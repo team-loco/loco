@@ -28,8 +28,8 @@ func Declares(procedure, action string) bool {
 	return slices.Contains(declared[procedure], action)
 }
 
-// declared maps each state-changing RPC to the audit actions it records. Read-only RPCs and those
-// in notAudited are not listed.
+// declared maps each state-changing RPC to the audit actions it records, the first being what a
+// denied call records. Read-only RPCs and those in notAudited are not listed.
 var declared = map[string][]string{
 	adminv1connect.SystemRoleServiceGrantSystemRoleProcedure:  {SystemRoleGranted},
 	adminv1connect.SystemRoleServiceRevokeSystemRoleProcedure: {SystemRoleRevoked},

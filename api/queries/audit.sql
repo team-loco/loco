@@ -49,3 +49,16 @@ SELECT audit_log_expire(sqlc.arg('cutoff'), sqlc.arg('after_seq'), sqlc.arg('bat
 
 -- name: ListAuditPrincipals :many
 SELECT id, principal FROM audit_principals WHERE id = ANY(sqlc.arg(ids)::uuid[]);
+
+-- name: FoldDeniedAuditRecord :execrows
+-- Counts a repeat on the principal's denied record of the same action and target from the last minute.
+UPDATE audit_log SET repeat_count = repeat_count + 1
+WHERE seq = (
+    SELECT denied.seq FROM audit_log denied
+    WHERE denied.outcome = 'denied' AND denied.principal_id = sqlc.arg(principal_id)
+        AND denied.action = sqlc.arg(action) AND denied.occurred_at > now() - interval '1 minute'
+        AND denied.target_type IS NOT DISTINCT FROM sqlc.narg(target_type)::text
+        AND denied.target_id IS NOT DISTINCT FROM sqlc.narg(target_id)::uuid
+    ORDER BY denied.occurred_at DESC
+    LIMIT 1
+);

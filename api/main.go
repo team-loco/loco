@@ -260,7 +260,7 @@ func run() (err error) {
 }
 
 type deps struct {
-	eventPool          *pgxpool.Pool
+	pool               *pgxpool.Pool
 	machine            *tvm.VendingMachine
 	queries            *genDb.Queries
 	verifier           *auth.Verifier
@@ -436,7 +436,7 @@ func newDeps(
 		resolver:           resolver,
 		authorizer:         authorizer,
 		webhookDispatcher:  webhookDispatcher,
-		eventPool:          pool,
+		pool:               pool,
 		placementNotifier:  placementNotifier,
 		deploymentNotifier: deploymentNotifier,
 		sourceSweeper:      sourceSweeper,
@@ -565,6 +565,7 @@ func newRPCServers(
 		interceptor.NewContextInterceptor(ac.TrustedProxyHops).Interceptor(),
 		interceptor.NewAuthInterceptor(d.machine, d.verifier, d.resolver, d.authorizer, ac.StreamAuth).
 			WebCookies(auth.NewWebCookies(ac.WebURL, ac.CORSAllowedOrigins)).Interceptor(),
+		interceptor.NewDeniedInterceptor(d.pool),
 		streamLimiter.Interceptor(),
 		validate.NewServerInterceptor(),
 	)
@@ -619,7 +620,7 @@ func startBackground(ctx context.Context, background *sync.WaitGroup, ac *APICon
 	background.Go(func() { d.placementWindowSweeper.Run(ctx) })
 	background.Go(func() { d.clusterSilenceSweeper.Run(ctx) })
 	background.Go(func() { d.webhookDispatcher.Run(ctx) })
-	background.Go(func() { events.RunPublisher(ctx, d.eventPool) })
+	background.Go(func() { events.RunPublisher(ctx, d.pool) })
 	background.Go(func() { d.placementNotifier.Run(ctx) })
 	background.Go(func() { d.deploymentNotifier.Run(ctx) })
 	if d.sourceSweeper != nil {

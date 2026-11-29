@@ -7,6 +7,7 @@ import (
 	"connectrpc.com/connect/v2"
 	"github.com/google/uuid"
 
+	"github.com/team-loco/loco/api/audit"
 	"github.com/team-loco/loco/api/authz"
 	"github.com/team-loco/loco/api/authz/actions"
 	genDb "github.com/team-loco/loco/api/gen/db"
@@ -71,10 +72,17 @@ func check(ctx context.Context, authorizer *authz.Authorizer, p reqctx.Principal
 	if err == nil {
 		return nil
 	}
-	if accessDenied(err) {
-		return connect.NewError(connect.CodePermissionDenied, publicPermissionDenied).WithCause(err)
+	if !accessDenied(err) {
+		return fmt.Errorf("check access: %w", err)
 	}
-	return fmt.Errorf("check access: %w", err)
+	// The denied record names the first scope refused; finding it costs lookups only on refusal.
+	for _, scope := range required {
+		if accessDenied(authorizer.Check(ctx, p.Scopes, scope)) {
+			audit.Deny(ctx, scope)
+			break
+		}
+	}
+	return connect.NewError(connect.CodePermissionDenied, publicPermissionDenied).WithCause(err)
 }
 
 // parseIDs parses a repeated request field holding entity IDs; it returns nil for an empty field.

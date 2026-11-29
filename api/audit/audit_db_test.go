@@ -355,3 +355,44 @@ func TestEventsAndRecordsShareOneStream(t *testing.T) {
 		t.Fatalf("stream position = %d (%v), want 3", position, err)
 	}
 }
+
+func TestDeniedRecordsOnlyCountRepeats(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	ctx, denial := audit.WithDenial(f.userRequest(t.Context(), orgv1connect.OrgServiceUpdateOrgProcedure))
+	audit.Deny(ctx, genDb.EntityScope{
+		EntityType: genDb.EntityTypeOrganization, EntityID: f.orgID, Scope: genDb.ScopeWrite,
+	})
+	if err := audit.RecordDenied(ctx, f.pool, denial, errors.New("refused")); err != nil {
+		t.Fatal(err)
+	}
+	if err := audit.Record(ctx, f.queries, f.updateOrg()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.pool.Exec(t.Context(),
+		`UPDATE audit_log SET repeat_count = repeat_count + 1 WHERE outcome = 'denied'`); err != nil {
+		t.Fatalf("counting a repeat: %v", err)
+	}
+	for name, update := range map[string]string{
+		"succeeded record": `UPDATE audit_log SET repeat_count = repeat_count + 1 WHERE outcome = 'succeeded'`,
+		"other field": `UPDATE audit_log SET repeat_count = repeat_count + 1, outcome_reason = 'x'
+WHERE outcome = 'denied'`,
+		"more than one":     `UPDATE audit_log SET repeat_count = repeat_count + 2 WHERE outcome = 'denied'`,
+		"decrementing back": `UPDATE audit_log SET repeat_count = repeat_count - 1 WHERE outcome = 'denied'`,
+	} {
+		if _, err := f.pool.Exec(t.Context(), update); err == nil {
+			t.Errorf("%s: update was allowed", name)
+		}
+	}
+	var reason string
+	var repeats int
+	if err := f.pool.QueryRow(
+		t.Context(),
+		`SELECT outcome_reason, repeat_count FROM audit_log WHERE outcome = 'denied'`,
+	).Scan(&reason, &repeats); err != nil {
+		t.Fatal(err)
+	}
+	if reason != "requires organization:write" || repeats != 2 {
+		t.Fatalf("denied record = %q x%d, want requires organization:write x2", reason, repeats)
+	}
+}

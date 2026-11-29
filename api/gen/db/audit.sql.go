@@ -31,6 +31,40 @@ func (q *Queries) ExpireAuditRecords(ctx context.Context, arg ExpireAuditRecords
 	return result, err
 }
 
+const foldDeniedAuditRecord = `-- name: FoldDeniedAuditRecord :execrows
+UPDATE audit_log SET repeat_count = repeat_count + 1
+WHERE seq = (
+    SELECT denied.seq FROM audit_log denied
+    WHERE denied.outcome = 'denied' AND denied.principal_id = $1
+        AND denied.action = $2 AND denied.occurred_at > now() - interval '1 minute'
+        AND denied.target_type IS NOT DISTINCT FROM $3::text
+        AND denied.target_id IS NOT DISTINCT FROM $4::uuid
+    ORDER BY denied.occurred_at DESC
+    LIMIT 1
+)
+`
+
+type FoldDeniedAuditRecordParams struct {
+	PrincipalID *uuid.UUID `json:"principalId"`
+	Action      string     `json:"action"`
+	TargetType  *string    `json:"targetType"`
+	TargetID    *uuid.UUID `json:"targetId"`
+}
+
+// Counts a repeat on the principal's denied record of the same action and target from the last minute.
+func (q *Queries) FoldDeniedAuditRecord(ctx context.Context, arg FoldDeniedAuditRecordParams) (int64, error) {
+	result, err := q.db.Exec(ctx, foldDeniedAuditRecord,
+		arg.PrincipalID,
+		arg.Action,
+		arg.TargetType,
+		arg.TargetID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const getAuditTargetName = `-- name: GetAuditTargetName :one
 SELECT COALESCE(CASE $1::text
     WHEN 'organization' THEN (SELECT name FROM organizations WHERE id = $2::uuid)

@@ -68,6 +68,15 @@ func Record(ctx context.Context, q genDb.Querier, a Action) error {
 		slog.ErrorContext(ctx, "procedure records an audit action it does not declare",
 			"procedure", request.Procedure, "action", a.Name)
 	}
+	params, err := recordParams(ctx, q, requestPrincipal(p), a)
+	if err != nil {
+		return err
+	}
+	return insert(ctx, q, params)
+}
+
+// requestPrincipal is who a request's principal is in an audit record.
+func requestPrincipal(p reqctx.Principal) principal {
 	who := principal{userID: p.UserID}
 	switch p.ActorType {
 	case genDb.DeploymentActorTypeApiToken:
@@ -82,7 +91,7 @@ func Record(ctx context.Context, q genDb.Querier, a Action) error {
 			who.credentialID = &p.SessionID
 		}
 	}
-	return write(ctx, q, who, a)
+	return who
 }
 
 // RecordUser writes a succeeded action by a user who signs in with credential, before the request
@@ -111,8 +120,26 @@ type principal struct {
 }
 
 func write(ctx context.Context, q genDb.Querier, who principal, a Action) error {
-	if err := scope(ctx, q, &a); err != nil {
+	params, err := recordParams(ctx, q, who, a)
+	if err != nil {
 		return err
+	}
+	return insert(ctx, q, params)
+}
+
+func insert(ctx context.Context, q genDb.Querier, params genDb.InsertAuditRecordParams) error {
+	if _, err := q.InsertAuditRecord(ctx, params); err != nil {
+		return fmt.Errorf("insert audit record %s: %w", params.Action, err)
+	}
+	return nil
+}
+
+// recordParams is a succeeded record of a by who.
+func recordParams(
+	ctx context.Context, q genDb.Querier, who principal, a Action,
+) (genDb.InsertAuditRecordParams, error) {
+	if err := scope(ctx, q, &a); err != nil {
+		return genDb.InsertAuditRecordParams{}, err
 	}
 	params := genDb.InsertAuditRecordParams{
 		Action:         a.Name,
@@ -135,11 +162,11 @@ func write(ctx context.Context, q genDb.Querier, who principal, a Action) error 
 		return err
 	}
 	if err := snapshot(ctx, q, who, &params); err != nil {
-		return err
+		return genDb.InsertAuditRecordParams{}, err
 	}
 	operator, err := actedAsOperator(ctx, q, a.OrgID, who.userID)
 	if err != nil {
-		return err
+		return genDb.InsertAuditRecordParams{}, err
 	}
 	params.ActedAsOperator = operator
 	if request, ok := reqctx.RequestFrom(ctx); ok {
@@ -154,18 +181,15 @@ func write(ctx context.Context, q genDb.Querier, who principal, a Action) error 
 		}
 	}
 	if params.Changes, err = encode(a.Changes); err != nil {
-		return fmt.Errorf("encode audit changes: %w", err)
+		return genDb.InsertAuditRecordParams{}, fmt.Errorf("encode audit changes: %w", err)
 	}
 	if params.Data, err = encode(a.Data); err != nil {
-		return fmt.Errorf("encode audit data: %w", err)
+		return genDb.InsertAuditRecordParams{}, fmt.Errorf("encode audit data: %w", err)
 	}
 	if a.ID != uuid.Nil {
 		params.ID = &a.ID
 	}
-	if _, err = q.InsertAuditRecord(ctx, params); err != nil {
-		return fmt.Errorf("insert audit record %s: %w", a.Name, err)
-	}
-	return nil
+	return params, nil
 }
 
 // snapshot copies the principal's name and email, or the token's name, into params. A principal

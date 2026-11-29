@@ -130,9 +130,28 @@ CREATE INDEX audit_log_unpublished_seq_idx ON audit_log (seq) WHERE stream_posit
 CREATE UNIQUE INDEX audit_log_stream_position_idx ON audit_log (stream_position);
 CREATE INDEX audit_log_org_stream_position_idx ON audit_log (org_id, stream_position);
 
+CREATE INDEX audit_log_denied_idx ON audit_log (principal_id, action, occurred_at DESC) WHERE outcome = 'denied';
+
+-- +goose StatementBegin
+-- A denied record also counts its repeats: an update may add one to repeat_count and change nothing else.
+CREATE FUNCTION audit_log_reject_update() RETURNS trigger AS $$
+BEGIN
+    IF OLD.outcome = 'denied' AND NEW.repeat_count = OLD.repeat_count + 1
+        AND (to_jsonb(OLD) - 'repeat_count') = (to_jsonb(NEW) - 'repeat_count') THEN
+        RETURN NEW;
+    END IF;
+    IF OLD.stream_position IS NULL AND NEW.stream_position > 0
+        AND (to_jsonb(OLD) - 'stream_position') = (to_jsonb(NEW) - 'stream_position') THEN
+        RETURN NEW;
+    END IF;
+    RAISE EXCEPTION 'audit records are append-only';
+END;
+$$ LANGUAGE plpgsql;
+-- +goose StatementEnd
+
 CREATE TRIGGER audit_log_append_only
 BEFORE UPDATE ON audit_log
-FOR EACH ROW EXECUTE FUNCTION events_reject_update();
+FOR EACH ROW EXECUTE FUNCTION audit_log_reject_update();
 
 -- +goose StatementBegin
 -- Only the audit retention job deletes audit records; it sets loco.audit_retention for its transaction.
@@ -379,6 +398,7 @@ DROP TABLE IF EXISTS events;
 DROP SEQUENCE IF EXISTS record_seq;
 DROP TABLE IF EXISTS event_stream_counter;
 DROP FUNCTION IF EXISTS audit_log_expire(TIMESTAMPTZ, BIGINT, INT);
+DROP FUNCTION IF EXISTS audit_log_reject_update();
 DROP FUNCTION IF EXISTS audit_log_reject_delete();
 DROP FUNCTION IF EXISTS audit_log_enqueue_webhooks();
 DROP FUNCTION IF EXISTS events_reject_update();
