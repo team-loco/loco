@@ -9,7 +9,6 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
-	"github.com/team-loco/loco/api/audit"
 	"github.com/team-loco/loco/api/db/dbtest"
 	"github.com/team-loco/loco/api/events"
 	genDb "github.com/team-loco/loco/api/gen/db"
@@ -29,7 +28,7 @@ func TestPublisherIgnoresOtherDatabasesAndRollbacks(t *testing.T) {
 	if err = events.Observe(
 		t.Context(),
 		genDb.New(pool),
-		events.Observation{Type: audit.OrgCreated, OrgID: &org},
+		events.Observation{Type: events.BuildCreated, OrgID: &org},
 	); err != nil {
 		t.Fatal(err)
 	}
@@ -41,7 +40,7 @@ func TestPublisherIgnoresOtherDatabasesAndRollbacks(t *testing.T) {
 	if err = events.Observe(
 		t.Context(),
 		genDb.New(rollback),
-		events.Observation{Type: audit.OrgDeleted},
+		events.Observation{Type: events.BuildCanceled},
 	); err != nil {
 		t.Fatal(err)
 	}
@@ -55,8 +54,8 @@ func TestPublisherIgnoresOtherDatabasesAndRollbacks(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := eventTypesOf(rows); !slices.Equal(got, []string{audit.OrgCreated}) {
-		t.Fatalf("stream = %v, want %s", got, audit.OrgCreated)
+	if got := eventTypesOf(rows); !slices.Equal(got, []string{events.BuildCreated}) {
+		t.Fatalf("stream = %v, want %s", got, events.BuildCreated)
 	}
 	scoped, err := events.List(t.Context(), pool, events.Query{OrgID: org, Stream: true, Limit: 10})
 	if err != nil || len(scoped) != 1 {
@@ -68,7 +67,7 @@ func TestConcurrentPublishersAssignGapFreePositions(t *testing.T) {
 	pool := dbtest.NewPool(t)
 	if _, err := pool.Exec(
 		t.Context(),
-		"INSERT INTO events(type, producer_type) SELECT 'org.created', 'api' FROM generate_series(1, 1000)",
+		"INSERT INTO events(type, producer_type) SELECT 'build.created', 'api' FROM generate_series(1, 1000)",
 	); err != nil {
 		t.Fatal(err)
 	}
@@ -114,12 +113,12 @@ func TestPublisherStreamsLateCommitOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 	rollbackOnCleanup(t, tx)
-	first := events.Observation{Type: audit.OrgCreated, OrgID: &org}
+	first := events.Observation{Type: events.BuildCreated, OrgID: &org}
 	if err = events.Observe(t.Context(), genDb.New(tx), first); err != nil {
 		t.Fatal(err)
 	}
 	second := first
-	second.Type = audit.OrgUpdated
+	second.Type = events.BuildStarted
 	if err = events.Observe(t.Context(), genDb.New(pool), second); err != nil {
 		t.Fatal(err)
 	}

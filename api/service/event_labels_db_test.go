@@ -6,7 +6,6 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/team-loco/loco/api/audit"
 	"github.com/team-loco/loco/api/events"
 	eventv1 "github.com/team-loco/loco/gen/go/loco/event/v1"
 )
@@ -18,14 +17,14 @@ func TestListEventsLabelsFiltersAndFacets(t *testing.T) {
 	for _, e := range []events.Observation{
 		{Type: events.ResourceDegraded, Reason: "out_of_memory", Data: map[string]any{"region": "us-va-1"}},
 		{Type: events.DeploymentFailed, Data: map[string]any{"regions": []any{"us-ca-1", "us-va-1"}}},
-		{Type: audit.ResourceScaled, Data: map[string]any{"replicas": "3"}},
+		{Type: events.ResourceRecovered, Data: map[string]any{"replicas": "3"}},
 	} {
 		e.OrgID = &orgID
 		if err := events.Observe(f.owner, f.queries, e); err != nil {
 			t.Fatal(err)
 		}
 	}
-	runtime := []string{events.ResourceDegraded, events.DeploymentFailed, audit.ResourceScaled}
+	runtime := []string{events.ResourceDegraded, events.DeploymentFailed, events.ResourceRecovered}
 	list := func(t *testing.T, query string) []string {
 		t.Helper()
 		got, err := f.events.ListEvents(f.owner, &eventv1.ListEventsRequest{
@@ -41,7 +40,7 @@ func TestListEventsLabelsFiltersAndFacets(t *testing.T) {
 		return titles
 	}
 	if got := list(t, ""); !slices.Equal(got, []string{
-		"Scaled|normal|",
+		"Recovered|normal|",
 		"Deploy failed in us-ca-1, us-va-1|error|us-ca-1, us-va-1",
 		"Degraded in us-va-1|warning|us-va-1",
 	}) {

@@ -10,7 +10,6 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgconn"
-	"github.com/team-loco/loco/api/audit"
 	"github.com/team-loco/loco/api/events"
 	"github.com/team-loco/loco/api/pkg/secretkeys"
 	"github.com/team-loco/loco/api/pkg/webhooksig"
@@ -105,24 +104,24 @@ func TestInstallWebhooksReceiveEveryEvent(t *testing.T) {
 		webhooks.InstallWebhook{
 			URL:        installFiltered,
 			Secret:     newSecret(t),
-			EventTypes: []string{audit.ClusterRegistered},
+			EventTypes: []string{events.ClusterRecovered},
 		},
 	)
 	workspace, _ := f.webhook(t, f.workspaceID)
 
-	f.record(t, f.workspaceID, audit.ResourceCreated)
-	f.record(t, f.other, audit.EnvironmentCreated)
+	f.record(t, f.workspaceID, events.BuildSucceeded)
+	f.record(t, f.other, events.BuildCreated)
 	if err := events.Observe(
 		t.Context(),
 		f.queries,
-		events.Observation{Type: audit.OrgUpdated, OrgID: &f.orgID},
+		events.Observation{Type: events.BuildStarted, OrgID: &f.orgID},
 	); err != nil {
 		t.Fatalf("org event: %v", err)
 	}
 	if err := events.Observe(
 		t.Context(),
 		f.queries,
-		events.Observation{Type: audit.ClusterRegistered},
+		events.Observation{Type: events.ClusterRecovered},
 	); err != nil {
 		t.Fatalf("org-less event: %v", err)
 	}
@@ -138,19 +137,19 @@ func TestInstallWebhooksReceiveEveryEvent(t *testing.T) {
 		return out
 	}
 	everything := []string{
-		audit.ClusterRegistered,
-		audit.EnvironmentCreated,
-		audit.OrgUpdated,
-		audit.ResourceCreated,
+		events.ClusterRecovered,
+		events.BuildCreated,
+		events.BuildStarted,
+		events.BuildSucceeded,
 	}
 	slices.Sort(everything)
 	if got := typesOf(installed[installAll].id); !slices.Equal(got, everything) {
 		t.Fatalf("install-wide webhook got %v, want %v", got, everything)
 	}
-	if got := typesOf(installed[installFiltered].id); !slices.Equal(got, []string{audit.ClusterRegistered}) {
+	if got := typesOf(installed[installFiltered].id); !slices.Equal(got, []string{events.ClusterRecovered}) {
 		t.Fatalf("filtered install-wide webhook got %v", got)
 	}
-	if got := typesOf(workspace.ID); !slices.Equal(got, []string{audit.ResourceCreated}) {
+	if got := typesOf(workspace.ID); !slices.Equal(got, []string{events.BuildSucceeded}) {
 		t.Fatalf("workspace webhook got %v", got)
 	}
 }
@@ -160,18 +159,18 @@ func TestSyncInstallWebhooks(t *testing.T) {
 	first, second := newSecret(t), newSecret(t)
 	f.sync(t,
 		webhooks.InstallWebhook{URL: installAll, Secret: first, EventTypes: []string{}},
-		webhooks.InstallWebhook{URL: installFiltered, Secret: first, EventTypes: []string{audit.ResourceUpdated}},
+		webhooks.InstallWebhook{URL: installFiltered, Secret: first, EventTypes: []string{events.BuildFailed}},
 	)
 	workspaceHook, _ := f.webhook(t, f.workspaceID)
 	f.setURL(t, workspaceHook.ID, installFiltered)
-	f.record(t, f.workspaceID, audit.ResourceUpdated)
+	f.record(t, f.workspaceID, events.BuildFailed)
 	before := f.installRows(t)
 	if len(before) != 2 || f.deliveryCount(t, before[installFiltered].id) != 1 {
 		t.Fatalf("after first sync = %+v", before)
 	}
 
 	updated := []webhooks.InstallWebhook{
-		{URL: installAll, Secret: second, EventTypes: []string{audit.ClusterRegistered}},
+		{URL: installAll, Secret: second, EventTypes: []string{events.ClusterRecovered}},
 		{URL: installExtra, Secret: first, EventTypes: []string{}},
 	}
 	for range 2 {
@@ -184,8 +183,8 @@ func TestSyncInstallWebhooks(t *testing.T) {
 		if all.id != before[installAll].id || all.secret != second {
 			t.Fatalf("updated webhook = %+v, before %+v", all, before[installAll])
 		}
-		if !slices.Equal(all.eventTypes, []string{audit.ClusterRegistered}) {
-			t.Fatalf("updated webhook types = %v, want only %s", all.eventTypes, audit.ClusterRegistered)
+		if !slices.Equal(all.eventTypes, []string{events.ClusterRecovered}) {
+			t.Fatalf("updated webhook types = %v, want only %s", all.eventTypes, events.ClusterRecovered)
 		}
 		extra, ok := after[installExtra]
 		if !ok {
@@ -236,13 +235,13 @@ func TestInstallWebhooksBypassPrivateNetworkGuard(t *testing.T) {
 	f.sync(t, webhooks.InstallWebhook{URL: r.srv.URL, Secret: secret, EventTypes: []string{}})
 	workspace, _ := f.webhook(t, f.workspaceID)
 	f.setURL(t, workspace.ID, r.srv.URL)
-	f.record(t, f.workspaceID, audit.ResourceUpdated)
+	f.record(t, f.workspaceID, events.BuildFailed)
 
 	d := f.dispatcher(false)
 	if sent, err := d.DispatchDue(t.Context()); err != nil || sent != 2 {
 		t.Fatalf("dispatch = %d, %v", sent, err)
 	}
-	if got := r.types(); !slices.Equal(got, []string{audit.ResourceUpdated}) {
+	if got := r.types(); !slices.Equal(got, []string{events.BuildFailed}) {
 		t.Fatalf("receiver got %v", got)
 	}
 	install := f.deliveries(t, f.installRows(t)[r.srv.URL].id)[0]

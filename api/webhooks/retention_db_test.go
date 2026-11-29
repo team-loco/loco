@@ -7,7 +7,6 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/team-loco/loco/api/audit"
 	"github.com/team-loco/loco/api/db/dbtest"
 	"github.com/team-loco/loco/api/events"
 	genDb "github.com/team-loco/loco/api/gen/db"
@@ -109,7 +108,7 @@ func TestHistoryListsDeliveriesAfterTheirRecordIsDeleted(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
 	hook, _ := f.webhook(t, f.workspaceID)
-	f.record(t, f.workspaceID, audit.ResourceUpdated)
+	f.record(t, f.workspaceID, events.BuildFailed)
 	if _, err := f.pool.Exec(t.Context(), `DELETE FROM events`); err != nil {
 		t.Fatal(err)
 	}
@@ -117,8 +116,8 @@ func TestHistoryListsDeliveriesAfterTheirRecordIsDeleted(t *testing.T) {
 	if len(rows) != 1 {
 		t.Fatalf("deliveries = %d, want 1", len(rows))
 	}
-	if rows[0].EventType != audit.ResourceUpdated {
-		t.Fatalf("event type = %q, want %q", rows[0].EventType, audit.ResourceUpdated)
+	if rows[0].EventType != events.BuildFailed {
+		t.Fatalf("event type = %q, want %q", rows[0].EventType, events.BuildFailed)
 	}
 }
 
@@ -126,7 +125,7 @@ func TestDeliveryWhoseRecordIsDeletedFailsOnce(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
 	hook, _ := f.webhook(t, f.workspaceID)
-	f.record(t, f.workspaceID, audit.ResourceUpdated)
+	f.record(t, f.workspaceID, events.BuildFailed)
 	if _, err := f.pool.Exec(t.Context(), `DELETE FROM events`); err != nil {
 		t.Fatal(err)
 	}

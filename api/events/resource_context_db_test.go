@@ -4,7 +4,6 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
-	"github.com/team-loco/loco/api/audit"
 	"github.com/team-loco/loco/api/db/dbtest"
 	"github.com/team-loco/loco/api/events"
 	genDb "github.com/team-loco/loco/api/gen/db"
@@ -24,15 +23,15 @@ func TestRecordPersistsResourceIdentityWithoutCurrentChildren(t *testing.T) {
 		t.Fatal(err)
 	}
 	cases := []events.Observation{
-		{Type: audit.ResourceDeleted, SubjectType: events.SubjectResource, SubjectID: &resourceID},
+		{Type: events.ResourceDeleted, SubjectType: events.SubjectResource, SubjectID: &resourceID},
 		{
-			Type:        audit.DeploymentDeleted,
+			Type:        events.DeploymentCanceled,
 			SubjectType: events.SubjectDeployment,
 			SubjectID:   new(uuid.New()),
 			ResourceID:  &resourceID,
 		},
 		{
-			Type:        audit.DomainDeleted,
+			Type:        events.DeploymentReady,
 			SubjectType: events.SubjectDomain,
 			SubjectID:   new(uuid.New()),
 			ResourceID:  &resourceID,
@@ -43,7 +42,7 @@ func TestRecordPersistsResourceIdentityWithoutCurrentChildren(t *testing.T) {
 			SubjectID:   new(uuid.New()),
 			ResourceID:  &resourceID,
 		},
-		{Type: audit.SecretDeleted, SubjectType: events.SubjectResource, SubjectID: &resourceID},
+		{Type: events.ResourceRecovered, SubjectType: events.SubjectResource, SubjectID: &resourceID},
 	}
 	for _, event := range cases {
 		t.Run(event.Type, func(t *testing.T) {

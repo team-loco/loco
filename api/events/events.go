@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -187,6 +188,9 @@ type Observation struct {
 
 // Observe records ev in the caller's transaction.
 func Observe(ctx context.Context, q genDb.Querier, ev Observation) error {
+	if !slices.Contains(Types, ev.Type) {
+		return fmt.Errorf("event type %q is not in events.Types", ev.Type)
+	}
 	if ev.ResourceID == nil && ev.SubjectType == SubjectResource {
 		ev.ResourceID = ev.SubjectID
 	}

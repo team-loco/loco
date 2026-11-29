@@ -417,7 +417,7 @@ func TestStreamEventsDeliversLateCommitsAfterPublishedEvents(t *testing.T) {
 	if recordErr := events.Observe(
 		t.Context(),
 		f.queries,
-		events.Observation{Type: audit.WorkspaceDeleted},
+		events.Observation{Type: events.ClusterSilent},
 	); recordErr != nil {
 		t.Fatalf("record after reconnect: %v", recordErr)
 	}
@@ -432,7 +432,7 @@ func TestStreamEventsDeliversLateCommitsAfterPublishedEvents(t *testing.T) {
 	if receiveErr != nil {
 		t.Fatalf("no batch after resume: %v", receiveErr)
 	}
-	if got := eventTypes(resumedMessage.GetEvents()); !slices.Equal(got, []string{audit.WorkspaceDeleted}) {
+	if got := eventTypes(resumedMessage.GetEvents()); !slices.Equal(got, []string{events.ClusterSilent}) {
 		t.Fatalf("resumed batch = %v", got)
 	}
 

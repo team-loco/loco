@@ -316,7 +316,7 @@ func TestTokenRequestActorReachesAuditAndWebhook(t *testing.T) {
 func TestEventsFanOutToMatchingWebhooks(t *testing.T) {
 	f := newFixture(t)
 	all, allSecret := f.webhook(t, f.workspaceID)
-	filtered, filteredSecret := f.webhook(t, f.workspaceID, audit.EnvironmentCreated)
+	filtered, filteredSecret := f.webhook(t, f.workspaceID, events.BuildCreated)
 	foreign, foreignSecret := f.webhook(t, f.other)
 	everything := newReceiver(t, allSecret)
 	onlyEnvironments := newReceiver(t, filteredSecret)
@@ -325,20 +325,20 @@ func TestEventsFanOutToMatchingWebhooks(t *testing.T) {
 	f.setURL(t, filtered.ID, onlyEnvironments.srv.URL)
 	f.setURL(t, foreign.ID, otherWorkspace.srv.URL)
 
-	f.record(t, f.workspaceID, audit.EnvironmentCreated)
-	f.record(t, f.workspaceID, audit.ResourceCreated)
-	f.record(t, f.other, audit.ResourceCreated)
+	f.record(t, f.workspaceID, events.BuildCreated)
+	f.record(t, f.workspaceID, events.BuildSucceeded)
+	f.record(t, f.other, events.BuildSucceeded)
 	if err := events.Observe(
 		t.Context(),
 		f.queries,
-		events.Observation{Type: audit.OrgUpdated, OrgID: &f.orgID},
+		events.Observation{Type: events.BuildStarted, OrgID: &f.orgID},
 	); err != nil {
 		t.Fatalf("org event: %v", err)
 	}
 	if err := events.Observe(
 		t.Context(),
 		f.queries,
-		events.Observation{Type: audit.ClusterRegistered},
+		events.Observation{Type: events.ClusterRecovered},
 	); err != nil {
 		t.Fatalf("org-less event: %v", err)
 	}
@@ -358,13 +358,13 @@ func TestEventsFanOutToMatchingWebhooks(t *testing.T) {
 	if err != nil || sent != 4 {
 		t.Fatalf("dispatch = %d, %v", sent, err)
 	}
-	if got := onlyEnvironments.types(); len(got) != 1 || got[0] != audit.EnvironmentCreated {
+	if got := onlyEnvironments.types(); len(got) != 1 || got[0] != events.BuildCreated {
 		t.Fatalf("filtered receiver got %v", got)
 	}
 	if got := everything.types(); len(got) != 2 {
 		t.Fatalf("all-events receiver got %v", got)
 	}
-	if got := otherWorkspace.types(); len(got) != 1 || got[0] != audit.ResourceCreated {
+	if got := otherWorkspace.types(); len(got) != 1 || got[0] != events.BuildSucceeded {
 		t.Fatalf("other workspace's receiver got %v", got)
 	}
 	everything.mu.Lock()
@@ -480,7 +480,7 @@ func assertRejectedDeliveryFails(t *testing.T, status int) {
 	r := newReceiver(t, secret)
 	r.status.Store(int32(status))
 	f.setURL(t, hook.ID, r.srv.URL)
-	f.record(t, f.workspaceID, audit.ResourceUpdated)
+	f.record(t, f.workspaceID, events.BuildFailed)
 	d := f.dispatcher(true)
 	if _, err := d.DispatchDue(t.Context()); err != nil {
 		t.Fatalf("dispatch: %v", err)
@@ -517,7 +517,7 @@ func assertDeliveryRetriesThenFails(t *testing.T, status int) {
 	r := newReceiver(t, secret)
 	r.status.Store(int32(status))
 	f.setURL(t, hook.ID, r.srv.URL)
-	f.record(t, f.workspaceID, audit.ResourceUpdated)
+	f.record(t, f.workspaceID, events.BuildFailed)
 	d := f.dispatcher(true)
 
 	if _, err := d.DispatchDue(t.Context()); err != nil {
@@ -547,7 +547,7 @@ func assertDeliveryRetriesThenFails(t *testing.T, status int) {
 	}
 
 	r.status.Store(http.StatusOK)
-	f.record(t, f.workspaceID, audit.ResourceUpdated)
+	f.record(t, f.workspaceID, events.BuildFailed)
 	if _, err := d.DispatchDue(t.Context()); err != nil {
 		t.Fatalf("dispatch: %v", err)
 	}
@@ -563,7 +563,7 @@ func TestConcurrentDispatchersDeliverOnce(t *testing.T) {
 	f.setURL(t, hook.ID, r.srv.URL)
 	const total = 30
 	for range total {
-		f.record(t, f.workspaceID, audit.ResourceUpdated)
+		f.record(t, f.workspaceID, events.BuildFailed)
 	}
 	var wg sync.WaitGroup
 	var dispatched atomic.Int64
@@ -586,7 +586,7 @@ func TestConcurrentDispatchersDeliverOnce(t *testing.T) {
 func TestStaleHolderCannotFinishReclaimedDelivery(t *testing.T) {
 	f := newFixture(t)
 	hook, _ := f.webhook(t, f.workspaceID)
-	f.record(t, f.workspaceID, audit.ResourceUpdated)
+	f.record(t, f.workspaceID, events.BuildFailed)
 	claim := func() genDb.ClaimWebhookDeliveriesRow {
 		t.Helper()
 		f.makeDue(t)
@@ -634,7 +634,7 @@ func TestOutcomeIsRecordedAfterShutdown(t *testing.T) {
 	}))
 	t.Cleanup(srv.Close)
 	f.setURL(t, hook.ID, srv.URL)
-	f.record(t, f.workspaceID, audit.ResourceUpdated)
+	f.record(t, f.workspaceID, events.BuildFailed)
 	d := f.dispatcher(true)
 
 	if _, err := d.DispatchDue(ctx); err != nil {
@@ -694,7 +694,7 @@ func TestDeliveriesCarryThePreviousSecretUntilItExpires(t *testing.T) {
 			expiresIn, hook.ID); execErr != nil {
 			t.Fatalf("set expiry: %v", execErr)
 		}
-		f.record(t, f.workspaceID, audit.ResourceUpdated)
+		f.record(t, f.workspaceID, events.BuildFailed)
 		if _, dispatchErr := d.DispatchDue(t.Context()); dispatchErr != nil {
 			t.Fatalf("dispatch: %v", dispatchErr)
 		}
@@ -729,7 +729,7 @@ func TestDeliveriesWaitOutAKeyProviderOutage(t *testing.T) {
 	hook, secret := f.webhook(t, f.workspaceID)
 	r := newReceiver(t, secret)
 	f.setURL(t, hook.ID, r.srv.URL)
-	f.record(t, f.workspaceID, audit.ResourceUpdated)
+	f.record(t, f.workspaceID, events.BuildFailed)
 	down := webhooks.NewDispatcher(
 		f.queries, unavailableProvider{f.provider}, testConfig,
 		webhooks.NewClient(testConfig, true), webhooks.NewClient(testConfig, true),
@@ -767,7 +767,7 @@ func TestASecretThatDoesNotOpenUsesAnAttempt(t *testing.T) {
 		hook.ID); err != nil {
 		t.Fatalf("corrupt secret: %v", err)
 	}
-	f.record(t, f.workspaceID, audit.ResourceUpdated)
+	f.record(t, f.workspaceID, events.BuildFailed)
 	if _, err := f.dispatcher(true).DispatchDue(t.Context()); err != nil {
 		t.Fatalf("dispatch: %v", err)
 	}
