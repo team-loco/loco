@@ -1,3 +1,6 @@
+import { useLayoutEffect } from "react";
+import { clearStringCache } from "recharts/es6/util/DOMUtils";
+import { useTheme } from "@/lib/use-theme";
 import {
 	ChartContainer as ChartContainerBase,
 	ChartTooltipContent as ChartTooltipContentBase,
@@ -18,7 +21,10 @@ function closeTooltipOnScroll(node: HTMLDivElement | null) {
 }
 
 function ChartContainer(props: React.ComponentProps<typeof ChartContainerBase>) {
-	return <ChartContainerBase ref={closeTooltipOnScroll} {...props} />;
+	const { color } = useTheme();
+	// Recharts caches label widths without the font family; clear them before remounted axes re-measure.
+	useLayoutEffect(clearStringCache, [color]);
+	return <ChartContainerBase key={color} ref={closeTooltipOnScroll} {...props} />;
 }
 
 function ChartTooltipContent({ payload, ...props }: React.ComponentProps<typeof ChartTooltipContentBase>) {
