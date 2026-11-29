@@ -81,7 +81,7 @@ func TestRuntimeEventsTransitionsAndConcurrentReplay(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ctx := auditScope(t, genDb.EntityTypeSystem, uuid.Nil, genDb.ScopeAdmin)
+	ctx := scopedPrincipal(t, genDb.EntityTypeSystem, uuid.Nil, genDb.ScopeAdmin)
 	eventServer := NewEventServer(f.pool, f.queries)
 	req := &eventv1.ListEventsRequest{
 		OrgId:         parents.OrgID.String(),
@@ -174,7 +174,7 @@ func TestListRuntimeEventTimeBoundariesAtEveryScope(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ctx := auditScope(t, genDb.EntityTypeSystem, uuid.Nil, genDb.ScopeAdmin)
+	ctx := scopedPrincipal(t, genDb.EntityTypeSystem, uuid.Nil, genDb.ScopeAdmin)
 	server := NewEventServer(f.pool, f.queries)
 	req := &eventv1.ListEventsRequest{OrgId: parents.OrgID.String(), WorkspaceId: parents.WorkspaceID.String(),
 		ResourceId: f.resourceID.String(), EnvironmentId: f.envID.String(), Query: "@type:" + events.ResourceDegraded}
@@ -469,7 +469,7 @@ func TestRuntimeEventsCarryTheirDeploymentID(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ctx := auditScope(t, genDb.EntityTypeSystem, uuid.Nil, genDb.ScopeAdmin)
+	ctx := scopedPrincipal(t, genDb.EntityTypeSystem, uuid.Nil, genDb.ScopeAdmin)
 	listed, err := NewEventServer(f.pool, f.queries).ListEvents(ctx, &eventv1.ListEventsRequest{
 		OrgId: parents.OrgID.String(), ResourceId: f.resourceID.String(),
 	})

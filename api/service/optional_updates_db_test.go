@@ -33,7 +33,7 @@ func optionalSettingsContext(t *testing.T) context.Context {
 func optionalAuditCount(t *testing.T, f *deployFixture) int {
 	t.Helper()
 	var count int
-	if err := f.pool.QueryRow(t.Context(), "SELECT count(*) FROM events").Scan(&count); err != nil {
+	if err := f.pool.QueryRow(t.Context(), "SELECT count(*) FROM audit_log").Scan(&count); err != nil {
 		t.Fatal(err)
 	}
 	return count

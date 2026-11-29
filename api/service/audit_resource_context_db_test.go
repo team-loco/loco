@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/team-loco/loco/api/audit"
+
 	"github.com/google/uuid"
 	"github.com/team-loco/loco/api/events"
 	genDb "github.com/team-loco/loco/api/gen/db"
@@ -90,10 +92,10 @@ func TestImperativeChildAuditEventsRetainResource(t *testing.T) {
 		t,
 		0,
 		f.resourceID,
-		events.DomainCreated,
-		events.DomainDeleted,
+		audit.DomainCreated,
+		audit.DomainDeleted,
 		events.DeploymentCreated,
-		events.DeploymentDeleted,
+		audit.DeploymentDeleted,
 	)
 }
 
@@ -115,8 +117,8 @@ func TestApplyChildAuditEventsRetainResource(t *testing.T) {
 	}
 	applyOK(t, f, emptyServicesFile, applyOptions{confirmDestructive: true})
 	f.assertResourceAuditContext(t, seeded, resource.ID,
-		events.ResourceCreated, events.ResourceUpdated, events.ResourceDeleted,
-		events.DomainCreated, events.DomainUpdated, events.DomainDeleted, events.DeploymentCreated)
+		audit.ResourceCreated, audit.ResourceUpdated, audit.ResourceDeleted,
+		audit.DomainCreated, audit.DomainUpdated, audit.DomainDeleted, events.DeploymentCreated)
 	for _, owned := range []struct{ table, key string }{
 		{"resources", "id"},
 		{"resource_domains", "resource_id"},

@@ -8,6 +8,8 @@ import (
 	"slices"
 	"time"
 
+	"github.com/team-loco/loco/api/audit"
+
 	"buf.build/go/protovalidate"
 	"connectrpc.com/connect/v2"
 	"github.com/google/uuid"
@@ -89,6 +91,12 @@ func agentAuthError(err error) error {
 	return connect.NewError(connect.CodeUnavailable, publicRequestFailed).WithCause(err)
 }
 
+// How an agent proved it is the cluster's, recorded as FieldFlow on cluster.registered.
+const (
+	registerFlowJoinToken = "join_token"
+	registerFlowAssertion = "cluster_assertion"
+)
+
 type registeredCluster struct {
 	id     uuid.UUID
 	name   string
@@ -151,13 +159,15 @@ func (s *AgentServer) Register(
 		}); updateErr != nil {
 			return fmt.Errorf("update cluster %s agent info: %w", cluster.id, updateErr)
 		}
-		return events.Record(ctx, qtx, events.Event{
-			Type:        events.ClusterRegistered,
-			ActorType:   "agent",
-			ActorID:     new(cluster.id),
-			SubjectType: events.SubjectCluster,
-			SubjectID:   new(cluster.id),
-			Data:        map[string]any{events.FieldName: cluster.name},
+		// A join token has no ID or name of its own; the flow says which credential the agent used.
+		flow := registerFlowAssertion
+		if enrolled == nil {
+			flow = registerFlowJoinToken
+		}
+		return audit.RecordSystem(ctx, qtx, audit.Action{
+			Name:   audit.ClusterRegistered,
+			Target: audit.Target{Type: events.SubjectCluster, ID: new(cluster.id), Name: cluster.name},
+			Data:   map[string]any{events.FieldName: cluster.name, events.FieldFlow: flow},
 		})
 	})
 	if err != nil {

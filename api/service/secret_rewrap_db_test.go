@@ -6,11 +6,12 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/team-loco/loco/api/audit"
+
 	"connectrpc.com/connect/v2"
-	"github.com/team-loco/loco/api/events"
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/pkg/secretkeys"
-	eventv1 "github.com/team-loco/loco/gen/go/loco/event/v1"
+	auditv1 "github.com/team-loco/loco/gen/go/loco/audit/v1"
 	secretv1 "github.com/team-loco/loco/gen/go/loco/secret/v1"
 )
 
@@ -57,15 +58,15 @@ func TestRewrapEnvironmentKeysActsOnTheNamedEnvironmentOnly(t *testing.T) {
 	if res.GetRewrapped() != 1 || res.GetSkipped() != 0 {
 		t.Fatalf("rewrap = %+v, want one rewrapped", res)
 	}
-	response, err := NewEventServer(f.pool, f.queries).ListEvents(systemAdminContext(t), &eventv1.ListEventsRequest{
+	response, err := NewAuditServer(f.pool, f.queries).ListAudit(systemAdminContext(t), &auditv1.ListAuditRequest{
 		OrgId: f.orgID.String(), WorkspaceId: f.workspaceID.String(), EnvironmentId: f.environmentID.String(),
-		Query: "@type:" + events.SecretKeyRewrapped,
+		Actions: []string{audit.SecretKeyRewrapped},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(response.GetEvents()) != 1 || response.GetEvents()[0].GetEnvironmentId() != f.environmentID.String() {
-		t.Fatalf("rewrap events = %v, want the named environment", response.GetEvents())
+	if len(response.GetRecords()) != 1 || response.GetRecords()[0].GetEnvironmentId() != f.environmentID.String() {
+		t.Fatalf("rewrap records = %v, want the named environment", response.GetRecords())
 	}
 	untouched, err := f.queries.GetEnvironmentKey(t.Context(), other.environmentID)
 	if err != nil {

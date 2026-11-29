@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/team-loco/loco/api/audit"
+
 	"github.com/jackc/pgx/v5"
 	"github.com/team-loco/loco/api/authz/actions"
 	"github.com/team-loco/loco/api/events"
@@ -86,9 +88,9 @@ func (s *ResourceServer) RestartResource(
 		if req.Region != nil {
 			data[events.FieldRegion] = req.GetRegion()
 		}
-		return events.Record(ctx, qtx, events.Event{
-			Type: events.ResourceRestarted, WorkspaceID: &res.WorkspaceID, EnvironmentID: &environmentID,
-			SubjectType: events.SubjectResource, SubjectID: &resourceID, Data: data,
+		return audit.Record(ctx, qtx, audit.Action{
+			Name: audit.ResourceRestarted, WorkspaceID: &res.WorkspaceID, EnvironmentID: &environmentID,
+			Target: audit.Target{Type: events.SubjectResource, ID: &resourceID, Name: res.Name}, Data: data,
 		})
 	})
 	if err != nil {

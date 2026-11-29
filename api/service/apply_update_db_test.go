@@ -7,9 +7,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/team-loco/loco/api/audit"
+
 	"github.com/google/uuid"
 	"github.com/team-loco/loco/api/db/dbtest"
-	"github.com/team-loco/loco/api/events"
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/pkg/converter"
 	planv1 "github.com/team-loco/loco/gen/go/loco/plan/v1"
@@ -189,16 +190,16 @@ func TestApplyUpdateReplacesDomainsAndReroutes(t *testing.T) {
 		t.Fatalf("domains = %+v, want only api as primary", domains)
 	}
 	kinds := map[string]int{}
-	for _, event := range dbtest.Events(t, f.pool) {
-		switch event.Type {
-		case events.DomainCreated, events.DomainUpdated, events.DomainDeleted:
-			kinds[event.Type]++
-			if event.EnvironmentID == nil || *event.EnvironmentID != f.envID {
-				t.Fatalf("%s environment = %v, want %s", event.Type, event.EnvironmentID, f.envID)
+	for _, record := range dbtest.AuditRecords(t, f.pool) {
+		switch record.Action {
+		case audit.DomainCreated, audit.DomainUpdated, audit.DomainDeleted:
+			kinds[record.Action]++
+			if record.EnvironmentID == nil || *record.EnvironmentID != f.envID {
+				t.Fatalf("%s environment = %v, want %s", record.Action, record.EnvironmentID, f.envID)
 			}
 		}
 	}
-	for _, kind := range []string{events.DomainCreated, events.DomainUpdated, events.DomainDeleted} {
+	for _, kind := range []string{audit.DomainCreated, audit.DomainUpdated, audit.DomainDeleted} {
 		if kinds[kind] == 0 {
 			t.Fatalf("missing %s event", kind)
 		}
@@ -230,10 +231,10 @@ func TestApplyRecordsWhetherEachDomainEventMakesTheResourcePublic(t *testing.T) 
 		f.finishRollouts(t)
 		applyOK(t, f, planFileHeader+strings.Replace(applyFileWorker, "[worker.loco.test]", step.domains, 1),
 			applyOptions{confirmDestructive: true})
-		all := dbtest.Events(t, f.pool)
+		all := dbtest.AuditRecords(t, f.pool)
 		var got []string
 		for _, event := range all[seen:] {
-			if !strings.HasPrefix(event.Type, "domain.") {
+			if !strings.HasPrefix(event.Action, "domain.") {
 				continue
 			}
 			var data struct {
@@ -244,9 +245,9 @@ func TestApplyRecordsWhetherEachDomainEventMakesTheResourcePublic(t *testing.T) 
 				t.Fatal(err)
 			}
 			if data.Domain != "" {
-				names[*event.SubjectID] = data.Domain
+				names[*event.TargetID] = data.Domain
 			}
-			entry := event.Type + " " + names[*event.SubjectID]
+			entry := event.Action + " " + names[*event.TargetID]
 			if data.Primary {
 				entry += " primary"
 			}

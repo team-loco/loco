@@ -420,6 +420,233 @@
         }
       }
     },
+    "/loco.audit.v1.AuditService/ListAudit": {
+      "post": {
+        "tags": [
+          "loco.audit.v1.AuditService"
+        ],
+        "summary": "ListAudit",
+        "operationId": "loco.audit.v1.AuditService.ListAudit",
+        "parameters": [
+          {
+            "name": "Connect-Protocol-Version",
+            "in": "header",
+            "description": "Define the version of the Connect protocol",
+            "schema": {
+              "$ref": "#/components/schemas/connect-protocol-version"
+            },
+            "example": 1
+          },
+          {
+            "name": "Connect-Timeout-Ms",
+            "in": "header",
+            "description": "Define the timeout, in ms",
+            "schema": {
+              "$ref": "#/components/schemas/connect-timeout-header"
+            },
+            "example": 1000
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/loco.audit.v1.ListAuditRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/connect.error"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/loco.audit.v1.ListAuditResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/loco.audit.v1.AuditService/StreamAudit": {
+      "post": {
+        "tags": [
+          "loco.audit.v1.AuditService"
+        ],
+        "summary": "StreamAudit",
+        "operationId": "loco.audit.v1.AuditService.StreamAudit",
+        "parameters": [
+          {
+            "name": "Connect-Protocol-Version",
+            "in": "header",
+            "description": "Define the version of the Connect protocol",
+            "schema": {
+              "$ref": "#/components/schemas/connect-protocol-version"
+            },
+            "example": 1
+          },
+          {
+            "name": "Connect-Timeout-Ms",
+            "in": "header",
+            "description": "Define the timeout, in ms",
+            "schema": {
+              "$ref": "#/components/schemas/connect-timeout-header"
+            },
+            "example": 1000
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/connect+json": {
+              "schema": {
+                "$ref": "#/components/schemas/loco.audit.v1.StreamAuditRequest"
+              }
+            },
+            "application/connect+proto": {
+              "schema": {
+                "$ref": "#/components/schemas/loco.audit.v1.StreamAuditRequest"
+              }
+            },
+            "application/grpc": {
+              "schema": {
+                "$ref": "#/components/schemas/loco.audit.v1.StreamAuditRequest"
+              }
+            },
+            "application/grpc+proto": {
+              "schema": {
+                "$ref": "#/components/schemas/loco.audit.v1.StreamAuditRequest"
+              }
+            },
+            "application/grpc+json": {
+              "schema": {
+                "$ref": "#/components/schemas/loco.audit.v1.StreamAuditRequest"
+              }
+            },
+            "application/grpc-web": {
+              "schema": {
+                "$ref": "#/components/schemas/loco.audit.v1.StreamAuditRequest"
+              }
+            },
+            "application/grpc-web+proto": {
+              "schema": {
+                "$ref": "#/components/schemas/loco.audit.v1.StreamAuditRequest"
+              }
+            },
+            "application/grpc-web+json": {
+              "schema": {
+                "$ref": "#/components/schemas/loco.audit.v1.StreamAuditRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/connect+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/connect.error"
+                }
+              },
+              "application/connect+proto": {
+                "schema": {
+                  "$ref": "#/components/schemas/connect.error"
+                }
+              },
+              "application/grpc": {
+                "schema": {
+                  "$ref": "#/components/schemas/connect.error"
+                }
+              },
+              "application/grpc+proto": {
+                "schema": {
+                  "$ref": "#/components/schemas/connect.error"
+                }
+              },
+              "application/grpc+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/connect.error"
+                }
+              },
+              "application/grpc-web": {
+                "schema": {
+                  "$ref": "#/components/schemas/connect.error"
+                }
+              },
+              "application/grpc-web+proto": {
+                "schema": {
+                  "$ref": "#/components/schemas/connect.error"
+                }
+              },
+              "application/grpc-web+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/connect.error"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/connect+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/loco.audit.v1.StreamAuditResponse"
+                }
+              },
+              "application/connect+proto": {
+                "schema": {
+                  "$ref": "#/components/schemas/loco.audit.v1.StreamAuditResponse"
+                }
+              },
+              "application/grpc": {
+                "schema": {
+                  "$ref": "#/components/schemas/loco.audit.v1.StreamAuditResponse"
+                }
+              },
+              "application/grpc+proto": {
+                "schema": {
+                  "$ref": "#/components/schemas/loco.audit.v1.StreamAuditResponse"
+                }
+              },
+              "application/grpc+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/loco.audit.v1.StreamAuditResponse"
+                }
+              },
+              "application/grpc-web": {
+                "schema": {
+                  "$ref": "#/components/schemas/loco.audit.v1.StreamAuditResponse"
+                }
+              },
+              "application/grpc-web+proto": {
+                "schema": {
+                  "$ref": "#/components/schemas/loco.audit.v1.StreamAuditResponse"
+                }
+              },
+              "application/grpc-web+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/loco.audit.v1.StreamAuditResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/loco.auth.v1.AuthService/ApproveCLILogin": {
       "post": {
         "tags": [
@@ -9889,6 +10116,443 @@
         "title": "SyncResponse",
         "additionalProperties": false,
         "description": "At most one of `apply`, `delete`, `startBuild`, `cancelBuild`, `keepWorkspaces` may be set."
+      },
+      "loco.audit.v1.AuditFacet": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "key",
+            "description": "type, outcome, actor or resource."
+          },
+          "values": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/loco.audit.v1.AuditFacetValue"
+            },
+            "title": "values"
+          }
+        },
+        "title": "AuditFacet",
+        "additionalProperties": false,
+        "description": "AuditFacet counts the records per value of one key."
+      },
+      "loco.audit.v1.AuditFacetValue": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string",
+            "title": "value"
+          },
+          "count": {
+            "type": "integer",
+            "title": "count",
+            "format": "int32"
+          }
+        },
+        "title": "AuditFacetValue",
+        "additionalProperties": false
+      },
+      "loco.audit.v1.AuditRecord": {
+        "type": "object",
+        "properties": {
+          "seq": {
+            "type": "string",
+            "title": "seq",
+            "format": "int64"
+          },
+          "id": {
+            "type": "string",
+            "title": "id"
+          },
+          "action": {
+            "type": "string",
+            "title": "action",
+            "description": "For example deployment.requested or org_member.removed."
+          },
+          "outcome": {
+            "type": "string",
+            "title": "outcome",
+            "description": "succeeded, denied or failed."
+          },
+          "outcomeReason": {
+            "type": "string",
+            "title": "outcome_reason",
+            "description": "The denial reason or the error, when the outcome is not succeeded."
+          },
+          "repeatCount": {
+            "type": "integer",
+            "title": "repeat_count",
+            "format": "int32",
+            "description": "Denied attempts folded into this record."
+          },
+          "orgId": {
+            "type": "string",
+            "title": "org_id"
+          },
+          "orgName": {
+            "type": "string",
+            "title": "org_name",
+            "description": "The organization's name, or the name a record about a deleted organization holds. Empty when unknown."
+          },
+          "workspaceId": {
+            "type": "string",
+            "title": "workspace_id"
+          },
+          "resourceId": {
+            "type": "string",
+            "title": "resource_id"
+          },
+          "environmentId": {
+            "type": "string",
+            "title": "environment_id"
+          },
+          "target": {
+            "title": "target",
+            "$ref": "#/components/schemas/loco.audit.v1.Target"
+          },
+          "principal": {
+            "title": "principal",
+            "$ref": "#/components/schemas/loco.audit.v1.Principal"
+          },
+          "credential": {
+            "title": "credential",
+            "$ref": "#/components/schemas/loco.audit.v1.Credential"
+          },
+          "tokenOwnerType": {
+            "type": "string",
+            "title": "token_owner_type",
+            "description": "The entity that owns the token: user, organization, workspace or resource. Empty unless a token acted."
+          },
+          "tokenOwnerId": {
+            "type": "string",
+            "title": "token_owner_id"
+          },
+          "actedAsOperator": {
+            "type": "boolean",
+            "title": "acted_as_operator",
+            "description": "The principal acted through an installation role in an organization it holds no role in."
+          },
+          "clientIp": {
+            "type": "string",
+            "title": "client_ip",
+            "description": "The request's client address and user agent; empty unless the caller is an admin of the\n record's organization or an installation admin."
+          },
+          "userAgent": {
+            "type": "string",
+            "title": "user_agent"
+          },
+          "requestId": {
+            "type": "string",
+            "title": "request_id"
+          },
+          "changes": {
+            "type": "object",
+            "title": "changes",
+            "additionalProperties": {
+              "title": "value",
+              "$ref": "#/components/schemas/loco.audit.v1.Change"
+            },
+            "description": "The fields an update changed, by name; secret fields read \"[masked]\"."
+          },
+          "data": {
+            "title": "data",
+            "$ref": "#/components/schemas/google.protobuf.Struct"
+          },
+          "occurredAt": {
+            "title": "occurred_at",
+            "$ref": "#/components/schemas/google.protobuf.Timestamp"
+          }
+        },
+        "title": "AuditRecord",
+        "additionalProperties": false
+      },
+      "loco.audit.v1.Change": {
+        "type": "object",
+        "properties": {
+          "before": {
+            "title": "before",
+            "$ref": "#/components/schemas/google.protobuf.Value"
+          },
+          "after": {
+            "title": "after",
+            "$ref": "#/components/schemas/google.protobuf.Value"
+          }
+        },
+        "title": "Change",
+        "additionalProperties": false,
+        "description": "Change is one field's value before and after an update."
+      },
+      "loco.audit.v1.Credential": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "title": "type",
+            "description": "session, cli_session, api_token or none."
+          },
+          "id": {
+            "type": "string",
+            "title": "id",
+            "description": "The session's or token's ID."
+          },
+          "name": {
+            "type": "string",
+            "title": "name",
+            "description": "The token's name; empty for a session."
+          }
+        },
+        "title": "Credential",
+        "additionalProperties": false,
+        "description": "Credential is how the principal proved who it was. It never holds a secret."
+      },
+      "loco.audit.v1.ListAuditRequest": {
+        "type": "object",
+        "properties": {
+          "orgId": {
+            "type": "string",
+            "title": "org_id",
+            "format": "uuid",
+            "description": "Empty lists every organization's records and the installation's, which needs installation read."
+          },
+          "installationOnly": {
+            "type": "boolean",
+            "title": "installation_only",
+            "description": "With no org_id: only the records that belong to no organization."
+          },
+          "pageToken": {
+            "type": "string",
+            "title": "page_token",
+            "maxLength": 64,
+            "description": "next_page_token from the previous page; empty for the newest records."
+          },
+          "pageSize": {
+            "type": "integer",
+            "title": "page_size",
+            "maximum": 500,
+            "minimum": 0,
+            "format": "int32"
+          },
+          "workspaceId": {
+            "type": "string",
+            "title": "workspace_id",
+            "format": "uuid"
+          },
+          "resourceId": {
+            "type": "string",
+            "title": "resource_id",
+            "format": "uuid"
+          },
+          "environmentId": {
+            "type": "string",
+            "title": "environment_id",
+            "format": "uuid"
+          },
+          "startTime": {
+            "title": "start_time",
+            "description": "Inclusive start and exclusive end of the time the actions occurred.",
+            "$ref": "#/components/schemas/google.protobuf.Timestamp"
+          },
+          "endTime": {
+            "title": "end_time",
+            "$ref": "#/components/schemas/google.protobuf.Timestamp"
+          },
+          "query": {
+            "type": "string",
+            "title": "query",
+            "description": "Audit query: free text matched against the principal, target, action, request ID and the\n denial reason, the @actor, @actor_type, @target, @type, @request, @resource and @outcome\n fields, AND, OR, - and parentheses. docs/content/reference/audit-queries.md describes the\n fields. Empty matches every record.\nstring.max_bytes = 4096\n"
+          },
+          "includeTotalCount": {
+            "type": "boolean",
+            "title": "include_total_count",
+            "description": "Sets total_count in the response."
+          },
+          "actions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "title": "actions",
+            "maxItems": 100,
+            "description": "Only records of these actions; empty matches every action. Facets count within these actions."
+          },
+          "includeFacets": {
+            "type": "boolean",
+            "title": "include_facets",
+            "description": "Sets facets in the response."
+          },
+          "afterCursor": {
+            "type": "string",
+            "title": "after_cursor",
+            "maxLength": 64,
+            "description": "Only published records after this StreamAudit cursor, for counting new arrivals."
+          }
+        },
+        "title": "ListAuditRequest",
+        "additionalProperties": false
+      },
+      "loco.audit.v1.ListAuditResponse": {
+        "type": "object",
+        "properties": {
+          "records": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/loco.audit.v1.AuditRecord"
+            },
+            "title": "records",
+            "description": "Newest first."
+          },
+          "nextPageToken": {
+            "type": "string",
+            "title": "next_page_token",
+            "description": "Empty on the last page."
+          },
+          "totalCount": {
+            "type": "integer",
+            "title": "total_count",
+            "format": "int32",
+            "description": "The records the filters match, ignoring page_token; set when include_total_count is.\n Exact up to 10,000; 10,001 means more than 10,000."
+          },
+          "facets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/loco.audit.v1.AuditFacet"
+            },
+            "title": "facets",
+            "description": "Set when include_facets is: counts per value of each facet key over the newest 10,001 records\n the scope, time range and actions match, ignoring query and page_token."
+          },
+          "streamCursor": {
+            "type": "string",
+            "title": "stream_cursor",
+            "description": "Publication boundary captured before reading history. Resume StreamAudit or count arrivals\n with after_cursor from here."
+          }
+        },
+        "title": "ListAuditResponse",
+        "additionalProperties": false
+      },
+      "loco.audit.v1.Principal": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "title": "type",
+            "description": "user, api_token or system."
+          },
+          "id": {
+            "type": "string",
+            "title": "id",
+            "description": "Empty for system."
+          },
+          "name": {
+            "type": "string",
+            "title": "name",
+            "description": "The user's name or the token's name."
+          },
+          "email": {
+            "type": "string",
+            "title": "email",
+            "description": "The user's email; empty for a token or system."
+          }
+        },
+        "title": "Principal",
+        "additionalProperties": false,
+        "description": "Principal is who performed an action, as it was when the record was written."
+      },
+      "loco.audit.v1.StreamAuditRequest": {
+        "type": "object",
+        "properties": {
+          "cursor": {
+            "type": "string",
+            "title": "cursor",
+            "maxLength": 64
+          },
+          "orgId": {
+            "type": "string",
+            "title": "org_id",
+            "format": "uuid"
+          },
+          "installationOnly": {
+            "type": "boolean",
+            "title": "installation_only"
+          },
+          "workspaceId": {
+            "type": "string",
+            "title": "workspace_id",
+            "format": "uuid"
+          },
+          "resourceId": {
+            "type": "string",
+            "title": "resource_id",
+            "format": "uuid"
+          },
+          "environmentId": {
+            "type": "string",
+            "title": "environment_id",
+            "format": "uuid"
+          },
+          "startTime": {
+            "title": "start_time",
+            "$ref": "#/components/schemas/google.protobuf.Timestamp"
+          },
+          "endTime": {
+            "title": "end_time",
+            "$ref": "#/components/schemas/google.protobuf.Timestamp"
+          },
+          "query": {
+            "type": "string",
+            "title": "query",
+            "description": "string.max_bytes = 4096\n"
+          },
+          "actions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "title": "actions",
+            "maxItems": 100
+          }
+        },
+        "title": "StreamAuditRequest",
+        "additionalProperties": false,
+        "description": "StreamAuditRequest takes ListAuditRequest's scope, time range, query and actions, and its authorization."
+      },
+      "loco.audit.v1.StreamAuditResponse": {
+        "type": "object",
+        "properties": {
+          "records": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/loco.audit.v1.AuditRecord"
+            },
+            "title": "records"
+          },
+          "cursor": {
+            "type": "string",
+            "title": "cursor"
+          }
+        },
+        "title": "StreamAuditResponse",
+        "additionalProperties": false
+      },
+      "loco.audit.v1.Target": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "title": "type"
+          },
+          "id": {
+            "type": "string",
+            "title": "id"
+          },
+          "name": {
+            "type": "string",
+            "title": "name",
+            "description": "The target's name when the record was written."
+          }
+        },
+        "title": "Target",
+        "additionalProperties": false
       },
       "loco.auth.v1.ApproveCLILoginRequest": {
         "type": "object",
@@ -19777,6 +20441,10 @@
     {
       "name": "loco.agent.v1.AgentService",
       "description": "AgentService handles communication between the control plane and data plane agents."
+    },
+    {
+      "name": "loco.audit.v1.AuditService",
+      "description": "AuditService reads the audit trail: who did what, with which credential, and what came of it.\n An organization's records need its admin role or installation read; records that belong to no\n organization, and every organization's at once, need installation read."
     },
     {
       "name": "loco.token.v1.TokenService",

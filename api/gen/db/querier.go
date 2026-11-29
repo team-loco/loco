@@ -125,6 +125,8 @@ type Querier interface {
 	FinishBuild(ctx context.Context, arg FinishBuildParams) (FinishBuildRow, error)
 	FinishWebhookDelivery(ctx context.Context, arg FinishWebhookDeliveryParams) (int64, error)
 	GetAPIToken(ctx context.Context, tokenHash string) (GetAPITokenRow, error)
+	GetAuditTokenName(ctx context.Context, id uuid.UUID) (string, error)
+	GetAuditUser(ctx context.Context, id uuid.UUID) (GetAuditUserRow, error)
 	GetAuthState(ctx context.Context, key string) ([]byte, error)
 	GetBuildByID(ctx context.Context, id uuid.UUID) (Build, error)
 	GetBuildCluster(ctx context.Context, arg GetBuildClusterParams) (uuid.UUID, error)
@@ -179,6 +181,7 @@ type Querier interface {
 	GetUserWithActivity(ctx context.Context, id uuid.UUID) (GetUserWithActivityRow, error)
 	// what users have scope z on entity y?
 	GetUsersWithScopeOnEntity(ctx context.Context, arg GetUsersWithScopeOnEntityParams) ([]uuid.UUID, error)
+	// The delivery's event, or its audit record with the principal as actor and the target as subject.
 	GetWebhookDeliveryPayload(ctx context.Context, id uuid.UUID) (GetWebhookDeliveryPayloadRow, error)
 	GetWorkspaceByIDQuery(ctx context.Context, id uuid.UUID) (GetWorkspaceByIDQueryRow, error)
 	GetWorkspaceDefaultEnvironment(ctx context.Context, workspaceID uuid.UUID) (Environment, error)
@@ -186,6 +189,7 @@ type Querier interface {
 	GetWorkspaceWebhook(ctx context.Context, arg GetWorkspaceWebhookParams) (Webhook, error)
 	HasInaccessibleAccountDeletionTokens(ctx context.Context, arg HasInaccessibleAccountDeletionTokensParams) (bool, error)
 	HasScopeInOrg(ctx context.Context, arg HasScopeInOrgParams) (*bool, error)
+	InsertAuditRecord(ctx context.Context, arg InsertAuditRecordParams) (uuid.UUID, error)
 	InsertDeploymentActivity(ctx context.Context, arg InsertDeploymentActivityParams) error
 	InsertEnvironmentKey(ctx context.Context, arg InsertEnvironmentKeyParams) (EnvironmentKey, error)
 	InsertEvent(ctx context.Context, arg InsertEventParams) (int64, error)
@@ -359,6 +363,7 @@ type Querier interface {
 	// Deletes the resource's deployments in the environment past the newest keep, except unfinished
 	// ones and those a region still runs or reports.
 	PruneDeploymentHistory(ctx context.Context, arg PruneDeploymentHistoryParams) (int64, error)
+	// Numbers the unpublished events and audit records together, in seq order.
 	PublishEvents(ctx context.Context, arg PublishEventsParams) (int64, error)
 	// Splits [since, until) into bucket_count equal buckets by creation time, in exact numeric arithmetic.
 	QueryDeploymentBuckets(ctx context.Context, arg QueryDeploymentBucketsParams) ([]QueryDeploymentBucketsRow, error)

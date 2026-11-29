@@ -8,6 +8,8 @@ import (
 	"slices"
 	"time"
 
+	"github.com/team-loco/loco/api/audit"
+
 	"connectrpc.com/connect/v2"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -167,12 +169,11 @@ func (s *DomainServer) CreateResourceDomain(
 		if bumpErr := bumpEnvironmentRevision(ctx, qtx, environmentID); bumpErr != nil {
 			return bumpErr
 		}
-		return events.Record(ctx, qtx, events.Event{
-			Type:          events.DomainCreated,
+		return audit.Record(ctx, qtx, audit.Action{
+			Name:          audit.DomainCreated,
 			EnvironmentID: new(environmentID),
 			ResourceID:    new(resourceID),
-			SubjectType:   events.SubjectDomain,
-			SubjectID:     new(resourceDomain),
+			Target:        audit.Target{Type: events.SubjectDomain, ID: new(resourceDomain)},
 			Data: domainEventData(fullDomain, genDb.DomainSourceApp, !hasPrimary,
 				map[string]any{events.FieldResourceID: resourceID.String()}),
 		})
@@ -256,12 +257,11 @@ func (s *DomainServer) UpdateResourceDomain(
 				return bumpErr
 			}
 		}
-		return events.Record(ctx, qtx, events.Event{
-			Type:          events.DomainUpdated,
+		return audit.Record(ctx, qtx, audit.Action{
+			Name:          audit.DomainUpdated,
 			EnvironmentID: new(domainRow.EnvironmentID),
 			ResourceID:    new(domainRow.ResourceID),
-			SubjectType:   events.SubjectDomain,
-			SubjectID:     new(domainID),
+			Target:        audit.Target{Type: events.SubjectDomain, ID: new(domainID)},
 			Data:          domainEventData(req.GetDomain(), domainRow.DomainSource, domainRow.IsPrimary, nil),
 		})
 	})
@@ -323,12 +323,11 @@ func (s *DomainServer) SetPrimaryResourceDomain(
 		if bumpErr := bumpEnvironmentRevision(ctx, qtx, domainRow.EnvironmentID); bumpErr != nil {
 			return bumpErr
 		}
-		return events.Record(ctx, qtx, events.Event{
-			Type:          events.DomainUpdated,
+		return audit.Record(ctx, qtx, audit.Action{
+			Name:          audit.DomainUpdated,
 			EnvironmentID: new(domainRow.EnvironmentID),
 			ResourceID:    new(resourceID),
-			SubjectType:   events.SubjectDomain,
-			SubjectID:     new(domainID),
+			Target:        audit.Target{Type: events.SubjectDomain, ID: new(domainID)},
 			Data:          map[string]any{events.FieldPrimary: true},
 		})
 	})
@@ -398,12 +397,11 @@ func (s *DomainServer) DeleteResourceDomain(
 		if bumpErr := bumpEnvironmentRevision(ctx, qtx, current.EnvironmentID); bumpErr != nil {
 			return bumpErr
 		}
-		return events.Record(ctx, qtx, events.Event{
-			Type:          events.DomainDeleted,
+		return audit.Record(ctx, qtx, audit.Action{
+			Name:          audit.DomainDeleted,
 			EnvironmentID: new(current.EnvironmentID),
 			ResourceID:    new(current.ResourceID),
-			SubjectType:   events.SubjectDomain,
-			SubjectID:     new(domainID),
+			Target:        audit.Target{Type: events.SubjectDomain, ID: new(domainID)},
 			Data:          domainEventData(current.Domain, current.DomainSource, current.IsPrimary, nil),
 		})
 	})

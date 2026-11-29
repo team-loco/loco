@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/team-loco/loco/api/audit"
 	"github.com/team-loco/loco/api/authz"
 	"github.com/team-loco/loco/api/events"
 	genDb "github.com/team-loco/loco/api/gen/db"
@@ -160,12 +161,10 @@ func revokeConfiguredRole(ctx context.Context, q *genDb.Queries, entry genDb.Rem
 		data[events.FieldIssuer] = *entry.Issuer
 		data[events.FieldSubject] = *entry.Subject
 	}
-	if err := events.Record(ctx, q, events.Event{
-		Type:        events.SystemRoleRevoked,
-		ActorType:   events.ActorSystem,
-		SubjectType: events.SubjectUser,
-		SubjectID:   entry.UserID,
-		Data:        data,
+	if err := audit.RecordSystem(ctx, q, audit.Action{
+		Name:   audit.SystemRoleRevoked,
+		Target: audit.Target{Type: events.SubjectUser, ID: entry.UserID, Name: entry.Email},
+		Data:   data,
 	}); err != nil {
 		return fmt.Errorf("record system role revoked for user %s: %w", *entry.UserID, err)
 	}
@@ -247,12 +246,9 @@ func (r *Resolver) claimSystemRole(
 	if _, err := ApplySystemRole(ctx, qtx, user.ID); err != nil {
 		return false, fmt.Errorf("%w: %w", ErrResolve, err)
 	}
-	if err := events.Record(ctx, qtx, events.Event{
-		Type:        events.SystemRoleClaimed,
-		ActorType:   string(genDb.EntityTypeUser),
-		ActorID:     new(user.ID),
-		SubjectType: events.SubjectUser,
-		SubjectID:   new(user.ID),
+	if err := audit.RecordUser(ctx, qtx, user.ID, genDb.CredentialTypeSession, audit.Action{
+		Name:   audit.SystemRoleClaimed,
+		Target: audit.Target{Type: events.SubjectUser, ID: new(user.ID), Name: email},
 		Data: map[string]any{
 			events.FieldEmail:   email,
 			events.FieldRole:    role,

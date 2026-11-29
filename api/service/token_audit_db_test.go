@@ -10,7 +10,7 @@ import (
 	tokenv1 "github.com/team-loco/loco/gen/go/loco/token/v1"
 )
 
-func TestPersonalTokenLifecycleIsNotAudited(t *testing.T) {
+func TestPersonalTokenLifecycleIsInTheInstallationAudit(t *testing.T) {
 	t.Parallel()
 	f := newSecretFixture(t)
 	server := NewTokenServer(f.pool, f.queries, f.machine, limits.Defaults())
@@ -29,15 +29,21 @@ func TestPersonalTokenLifecycleIsNotAudited(t *testing.T) {
 		t.Fatal(err)
 	}
 	var personal, orgOwned int
-	const count = "SELECT count(*) FROM events WHERE type LIKE 'token.%' AND data->>'entityType' = $1"
+	const count = "SELECT count(*) FROM audit_log WHERE action LIKE 'token.%' AND data->>'entityType' = $1"
 	if err := f.pool.QueryRow(t.Context(), count, string(genDb.EntityTypeUser)).Scan(&personal); err != nil {
 		t.Fatal(err)
 	}
 	if err := f.pool.QueryRow(t.Context(), count, string(genDb.EntityTypeOrganization)).Scan(&orgOwned); err != nil {
 		t.Fatal(err)
 	}
-	if personal != 0 || orgOwned != 1 {
-		t.Fatalf("token events: personal %d, organization %d, want 0 and 1", personal, orgOwned)
+	var personalInOrg int
+	if err := f.pool.QueryRow(t.Context(), `SELECT count(*) FROM audit_log WHERE action LIKE 'token.%'
+AND data->>'entityType' = 'user' AND org_id IS NOT NULL`).Scan(&personalInOrg); err != nil {
+		t.Fatal(err)
+	}
+	if personal != 2 || personalInOrg != 0 || orgOwned != 1 {
+		t.Fatalf("token records: personal %d (%d in an organization), organization %d, want 2 (0) and 1",
+			personal, personalInOrg, orgOwned)
 	}
 }
 
@@ -59,7 +65,7 @@ func TestPersonalTokenActionsAreAuditedInTheOrganization(t *testing.T) {
 	principal, _ := reqctx.PrincipalFrom(ctx)
 	var actorType string
 	var actorIsToken, inOrg bool
-	const latest = `SELECT actor_type, actor_id = $1, org_id = $2 FROM events WHERE type = 'secret.set'
+	const latest = `SELECT principal_type::text, principal_id = $1, org_id = $2 FROM audit_log WHERE action = 'secret.set'
 ORDER BY seq DESC LIMIT 1`
 	if err := f.pool.QueryRow(t.Context(), latest, principal.ActorID, f.orgID).
 		Scan(&actorType, &actorIsToken, &inOrg); err != nil {

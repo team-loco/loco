@@ -51,7 +51,7 @@ export function AuditFilterError({ error, onFix }: { error: Error; onFix: (field
 			art={
 				<ErrorReceipt
 					error={error}
-					rpc="EventService.ListEvents"
+					rpc="AuditService.ListAudit"
 					className="w-[min(520px,100%)]"
 					rows={violations.map((v) => ({ label: "field", value: `${v.field}: ${v.description}` }))}
 				/>

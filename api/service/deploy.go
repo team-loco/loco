@@ -8,6 +8,8 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/team-loco/loco/api/audit"
+
 	"connectrpc.com/connect/v2"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -225,17 +227,27 @@ func recordSupersededCancel(ctx context.Context, qtx *genDb.Queries, id, superse
 	if cancelErr := cancelUnusedBuild(ctx, qtx, canceled); cancelErr != nil {
 		return cancelErr
 	}
-	return events.Record(ctx, qtx, events.Event{
+	data := map[string]any{
+		events.FieldDeploymentID: id.String(),
+		events.FieldSupersededBy: supersededBy.String(),
+	}
+	if err := events.Record(ctx, qtx, events.Event{
 		Type:          events.DeploymentCanceled,
 		ActorType:     events.ActorSystem,
 		ResourceID:    new(canceled.ResourceID),
 		EnvironmentID: new(canceled.EnvironmentID),
 		SubjectType:   events.SubjectDeployment,
 		SubjectID:     new(id),
-		Data: map[string]any{
-			events.FieldDeploymentID: id.String(),
-			events.FieldSupersededBy: supersededBy.String(),
-		},
+		Data:          data,
+	}); err != nil {
+		return err
+	}
+	return audit.RecordSystem(ctx, qtx, audit.Action{
+		Name:          audit.DeploymentCancelRequested,
+		ResourceID:    new(canceled.ResourceID),
+		EnvironmentID: new(canceled.EnvironmentID),
+		Target:        audit.Target{Type: events.SubjectDeployment, ID: new(id)},
+		Data:          data,
 	})
 }
 
@@ -257,10 +269,16 @@ func pruneDeploymentHistory(
 	if err != nil {
 		return fmt.Errorf("prune deployment history: %w", err)
 	}
-	if pruned > 0 {
-		slog.InfoContext(ctx, "pruned deployment history", "resourceId", params.ResourceID, "deleted", pruned)
+	if pruned == 0 {
+		return nil
 	}
-	return nil
+	slog.InfoContext(ctx, "pruned deployment history", "resourceId", params.ResourceID, "deleted", pruned)
+	return audit.RecordSystem(ctx, qtx, audit.Action{
+		Name:          audit.DeploymentHistoryPruned,
+		EnvironmentID: new(params.EnvironmentID),
+		Target:        audit.Target{Type: events.SubjectResource, ID: new(params.ResourceID)},
+		Data:          map[string]any{events.FieldDeleted: pruned, events.FieldKeep: keep},
+	})
 }
 
 // retireDeployment takes one region of a deployment out of service: its placement is removed
@@ -284,13 +302,12 @@ func retireDeployment(ctx context.Context, qtx *genDb.Queries, res genDb.Resourc
 	if status.Status != genDb.DeploymentStatusCanceled || status.PreviousStatus == status.Status {
 		return nil
 	}
-	return events.Record(ctx, qtx, events.Event{
-		Type:          events.DeploymentDeleted,
+	return audit.Record(ctx, qtx, audit.Action{
+		Name:          audit.DeploymentDeleted,
 		EnvironmentID: new(live.EnvironmentID),
 		WorkspaceID:   new(res.WorkspaceID),
 		ResourceID:    new(res.ID),
-		SubjectType:   events.SubjectDeployment,
-		SubjectID:     new(live.ID),
+		Target:        audit.Target{Type: events.SubjectDeployment, ID: new(live.ID)},
 		Data:          map[string]any{events.FieldResourceID: res.ID.String()},
 	})
 }

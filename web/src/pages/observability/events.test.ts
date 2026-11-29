@@ -47,9 +47,7 @@ test("retains event context for filters and raw JSON", () => {
 		request_id: "req-1",
 		data: { region: "us-va-1" },
 	});
-	const scaled = { ...event, type: "resource.scaled", replicas: "3", region: "us-va-1", message: "" };
-	expect(eventSummary(scaled)).toBe("replicas 3, region us-va-1");
-	expect(eventSummary({ ...scaled, message: "Scaled by operator" })).toBe("Scaled by operator");
+	expect(eventSummary({ ...event, message: "Scaled by operator" })).toBe("Scaled by operator");
 });
 
 test("shows a degraded event's message, or its raw reason without one", () => {

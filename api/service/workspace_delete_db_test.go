@@ -108,7 +108,8 @@ AND (NOT desired_deleted OR desired_spec IS NOT NULL OR desired_revision != 2)`,
 		t.Fatalf("remaining workspaces = %d, error = %v, want the unrelated workspace", workspaces, err)
 	}
 	var deletedEvents int
-	if err := f.pool.QueryRow(ctx, `SELECT count(*) FROM events WHERE type IN ('resource.deleted', 'workspace.deleted')`).
+	if err := f.pool.QueryRow(ctx,
+		`SELECT count(*) FROM audit_log WHERE action IN ('resource.deleted', 'workspace.deleted')`).
 		Scan(&deletedEvents); err != nil ||
 		deletedEvents != 3 {
 		t.Fatalf("delete events = %d, error = %v, want 3", deletedEvents, err)
@@ -139,8 +140,8 @@ FOR EACH ROW EXECUTE FUNCTION reject_workspace_delete();`); err != nil {
 	}
 	var recorded int
 	if err := f.pool.QueryRow(t.Context(), `
-SELECT count(*) FROM events
-WHERE type IN ('resource.deleted', 'workspace.deleted')`).Scan(&recorded); err != nil || recorded != 0 {
+SELECT count(*) FROM audit_log
+WHERE action IN ('resource.deleted', 'workspace.deleted')`).Scan(&recorded); err != nil || recorded != 0 {
 		t.Fatalf("events after rollback = %d, error = %v, want none", recorded, err)
 	}
 }

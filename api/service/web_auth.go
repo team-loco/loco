@@ -17,6 +17,7 @@ import (
 
 	"github.com/team-loco/loco/api/auth"
 	genDb "github.com/team-loco/loco/api/gen/db"
+	"github.com/team-loco/loco/api/reqctx"
 	"github.com/team-loco/loco/api/tvm"
 	authv1 "github.com/team-loco/loco/gen/go/loco/auth/v1"
 	userv1 "github.com/team-loco/loco/gen/go/loco/user/v1"
@@ -246,7 +247,7 @@ func (s *AuthServer) issueWebSession(
 			return fmt.Errorf("get dashboard identity: %w", err)
 		}
 		access, refresh, err = s.machine.WithQueries(qtx).IssueWebSession(
-			ctx, userID, clientAddress(info, s.web.TrustedProxyHops), info.RequestHeader().Get(userAgentHeader),
+			ctx, userID, reqctx.ClientAddress(info, s.web.TrustedProxyHops), info.RequestHeader().Get(userAgentHeader),
 		)
 		return err
 	})

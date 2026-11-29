@@ -89,7 +89,7 @@ func newJourneyAPI(t *testing.T, mode string) *journeyAPI {
 
 	server := connect.NewServer(
 		interceptor.NewErrorInterceptor(),
-		interceptor.NewContextInterceptor().Interceptor(),
+		interceptor.NewContextInterceptor(0).Interceptor(),
 		interceptor.NewAuthInterceptor(machine, verifier, resolver, authorizer,
 			auth.StreamConfig{Interval: time.Minute, Timeout: time.Second},
 		).Interceptor(),

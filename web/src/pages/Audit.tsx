@@ -1,5 +1,5 @@
 import { createConnectQueryKey, createQueryOptions, useQuery, useTransport } from "@connectrpc/connect-query";
-import { listEvents } from "@gen/loco/event/v1/event-EventService_connectquery";
+import { listAudit } from "@gen/loco/audit/v1/audit-AuditService_connectquery";
 import { getWorkspace } from "@gen/loco/workspace/v1/workspace-WorkspaceService_connectquery";
 import { useQueries, useQueryClient, useQuery as useTanstackQuery } from "@tanstack/react-query";
 import { BoxIcon, BuildingIcon, GitBranchIcon, LayersIcon, PlayIcon, PauseIcon, ServerIcon } from "lucide-react";
@@ -28,7 +28,7 @@ import { useHeldWhileClosed } from "@/hooks/useHeldWhileClosed";
 import { useOrgFilterChoices } from "@/hooks/orgFilterChoices";
 import { useWorkspaceFilterChoices } from "@/hooks/orgWorkspaces";
 import { useNow } from "@/hooks/useNow";
-import { useEventSubscription } from "@/hooks/useEventSubscription";
+import { useAuditSubscription } from "@/hooks/useEventSubscription";
 import { EventStreamNotice } from "@/components/design/EventStreamNotice";
 import { useCoalescedRefresh } from "@/hooks/useCoalescedRefresh";
 import { useTokenPage } from "@/hooks/useTokenPage";
@@ -48,6 +48,7 @@ import { ActorFilter, EventFilter } from "./audit/AuditFilters";
 import { AuditTable } from "./audit/AuditTable";
 import {
 	ACTOR_KINDS,
+	auditEvent,
 	auditQuery,
 	auditRow,
 	DEFAULT_RANGE,
@@ -89,7 +90,7 @@ export function Audit({ system = false }: { system?: boolean }) {
 	const transport = useTransport();
 	const queryClient = useQueryClient();
 	const access = useAuditAccess(system ? null : routeOrgId);
-	const { orgs, activeWorkspaceId } = useOrgWorkspace();
+	const { orgs } = useOrgWorkspace();
 	const [openedAt, setOpenedAt] = useState(Date.now);
 	const now = useNow(NOW_TICK_MS).getTime();
 
@@ -100,14 +101,9 @@ export function Audit({ system = false }: { system?: boolean }) {
 	const custom = from !== null && to !== null && to > from;
 	const sent = auditQuery(types, actor, search);
 	const orgChoices = useWorkspaceFilterChoices(routeOrgId, wsParam, access.org);
-	const choices = access.org ? orgChoices.workspaces : access.workspaces;
+	const choices = access.org ? orgChoices.workspaces : [];
 	const choicesLoading = access.isLoading || orgChoices.selectedLoading;
-	// ListEvents reads one workspace per call, so a workspace admin always reads exactly one.
-	const workspaceId = choices.some((w) => w.id === wsParam)
-		? wsParam
-		: access.org
-			? ""
-			: ((choices.find((w) => w.id === activeWorkspaceId) ?? choices[0])?.id ?? "");
+	const workspaceId = choices.some((w) => w.id === wsParam) ? wsParam : "";
 	const selectedDetails = useWorkspaceDetails(workspaceId === "" ? [] : [workspaceId]);
 	const location = useLocation();
 	const [, setSearchParams] = useSearchParams();
@@ -181,14 +177,14 @@ export function Audit({ system = false }: { system?: boolean }) {
 	const filtersValidated = !choicesLoading;
 	const detailsReady = !(params.res || params.env) || !selectedDetails.isLoading;
 	const enabled = targetExists && filtersValidated && detailsReady;
-	const { query, nextPageToken, total } = useTokenPage(listEvents, input, stack, {
+	const { query, nextPageToken, total } = useTokenPage(listAudit, input, stack, {
 		enabled,
 	});
-	const facets = useQuery(listEvents, { ...input, query: "", pageSize: 1, includeFacets: true }, { enabled });
+	const facets = useQuery(listAudit, { ...input, query: "", pageSize: 1, includeFacets: true }, { enabled });
 	const refresh = useCoalescedRefresh(
 		async () => {
 			await queryClient.invalidateQueries({
-				queryKey: createConnectQueryKey({ schema: listEvents, cardinality: "finite" }),
+				queryKey: createConnectQueryKey({ schema: listAudit, cardinality: "finite" }),
 			});
 		},
 		2_000,
@@ -196,7 +192,7 @@ export function Audit({ system = false }: { system?: boolean }) {
 		filterKey,
 	);
 	const freshHistory = query.isSuccess && query.isFetchedAfterMount;
-	const subscription = useEventSubscription(
+	const subscription = useAuditSubscription(
 		{
 			orgId,
 			workspaceId,
@@ -223,9 +219,9 @@ export function Audit({ system = false }: { system?: boolean }) {
 
 	const [baseline, setBaseline] = useState<{ key: string; seq: bigint } | null>(null);
 	if (query.data !== undefined && baseline?.key !== filterKey) {
-		setBaseline({ key: filterKey, seq: query.data.events[0]?.seq ?? 0n });
+		setBaseline({ key: filterKey, seq: query.data.records[0]?.seq ?? 0n });
 	}
-	const events = query.data?.events ?? [];
+	const events = (query.data?.records ?? []).map(auditEvent);
 	const known = new Set(choices.map((w) => w.id));
 	const eventWorkspaceIds = [
 		...new Set(events.map((e) => e.workspaceId).filter((id) => id !== "" && (access.org || known.has(id)))),
@@ -346,7 +342,7 @@ export function Audit({ system = false }: { system?: boolean }) {
 			/>
 			<EventStreamNotice error={subscription.error} onRetry={subscription.retry} />
 			{loadError !== null && (
-				<ErrorState error={loadError} what="the audit log" rpc={listEvents} scope="audit" onRetry={query.refetch} />
+				<ErrorState error={loadError} what="the audit log" rpc={listAudit} scope="audit" onRetry={query.refetch} />
 			)}
 			<div className="flex flex-col gap-2">
 				<QueryInput

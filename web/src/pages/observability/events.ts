@@ -13,16 +13,6 @@ export function eventDataLabel(key: string): string {
 export function eventSummary(e: RuntimeEvent): string {
 	if (e.message !== "") return e.message;
 	if (e.type === "resource.degraded") return e.reason;
-	if (e.type === "resource.scaled")
-		return [
-			["replicas", e.replicas],
-			["cpu", e.cpu],
-			["memory", e.memory],
-			["region", e.region],
-		]
-			.filter(([, value]) => value !== "")
-			.map(([key, value]) => `${key} ${value}`)
-			.join(", ");
 	for (const [key, label] of [
 		["deploymentId", "deployment"],
 		["buildId", "build"],

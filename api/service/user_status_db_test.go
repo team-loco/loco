@@ -3,12 +3,13 @@ package service
 import (
 	"testing"
 
+	"github.com/team-loco/loco/api/audit"
+
 	"connectrpc.com/connect/v2"
 	"github.com/google/uuid"
 
 	"github.com/team-loco/loco/api/auth"
 	"github.com/team-loco/loco/api/authz"
-	"github.com/team-loco/loco/api/events"
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/reqctx"
 	userv1 "github.com/team-loco/loco/gen/go/loco/user/v1"
@@ -17,8 +18,12 @@ import (
 func (a *membershipAPI) countEvents(t *testing.T, eventType string, subject uuid.UUID) int {
 	t.Helper()
 	var n int
-	if err := a.pool.QueryRow(t.Context(),
-		`SELECT COUNT(*) FROM events WHERE type = $1 AND subject_id = $2`, eventType, subject).Scan(&n); err != nil {
+	if err := a.pool.QueryRow(
+		t.Context(),
+		`SELECT COUNT(*) FROM audit_log WHERE action = $1 AND target_id = $2`,
+		eventType,
+		subject,
+	).Scan(&n); err != nil {
 		t.Fatalf("count events: %v", err)
 	}
 	return n
@@ -61,7 +66,7 @@ func TestSetUserStatusSuspendsAndReinstates(t *testing.T) {
 	if code := connect.CodeOf(err); code != connect.CodeUnauthenticated {
 		t.Fatalf("suspended target code = %v (%v), want %v", code, err, connect.CodeUnauthenticated)
 	}
-	if n := a.countEvents(t, events.UserSuspended, target.id); n != 1 {
+	if n := a.countEvents(t, audit.UserSuspended, target.id); n != 1 {
 		t.Fatalf("user.suspended events = %d, want 1", n)
 	}
 
@@ -71,7 +76,7 @@ func TestSetUserStatusSuspendsAndReinstates(t *testing.T) {
 	if _, whoErr := target.clients.User.WhoAmI(t.Context(), &userv1.WhoAmIRequest{}); whoErr != nil {
 		t.Fatalf("reinstated target: %v", whoErr)
 	}
-	if n := a.countEvents(t, events.UserReinstated, target.id); n != 1 {
+	if n := a.countEvents(t, audit.UserReinstated, target.id); n != 1 {
 		t.Fatalf("user.reinstated events = %d, want 1", n)
 	}
 
@@ -148,7 +153,7 @@ func TestSetUserStatusRejectsSelf(t *testing.T) {
 	if _, err := admin.clients.User.WhoAmI(t.Context(), &userv1.WhoAmIRequest{}); err != nil {
 		t.Fatalf("admin remains active: %v", err)
 	}
-	for _, event := range []string{events.UserSuspended, events.UserReinstated} {
+	for _, event := range []string{audit.UserSuspended, audit.UserReinstated} {
 		if n := a.countEvents(t, event, admin.id); n != 0 {
 			t.Fatalf("%s events = %d, want 0", event, n)
 		}

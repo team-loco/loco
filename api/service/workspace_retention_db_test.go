@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/team-loco/loco/api/audit"
+
 	"connectrpc.com/connect/v2"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -104,7 +106,7 @@ func TestUpdateWorkspaceSetsAndClearsRetention(t *testing.T) {
 
 	changes := f.workspaceUpdates(t, workspaceID)
 	if len(changes) != 2 {
-		t.Fatalf("%d %s events, want 2", len(changes), events.WorkspaceUpdated)
+		t.Fatalf("%d %s events, want 2", len(changes), audit.WorkspaceUpdated)
 	}
 	requireChange(t, changes[1],
 		map[string]any{
@@ -131,7 +133,7 @@ func TestUpdateWorkspaceRecordsTheOldDescription(t *testing.T) {
 	}
 	changes := f.workspaceUpdates(t, workspaceID)
 	if len(changes) != 2 {
-		t.Fatalf("%d %s events, want 2", len(changes), events.WorkspaceUpdated)
+		t.Fatalf("%d %s events, want 2", len(changes), audit.WorkspaceUpdated)
 	}
 	requireChange(
 		t,
@@ -142,17 +144,18 @@ func TestUpdateWorkspaceRecordsTheOldDescription(t *testing.T) {
 }
 
 // requireChange fails unless the event data records exactly the given old and new values.
-func requireChange(t *testing.T, data []byte, old, changed map[string]any) {
+func requireChange(t *testing.T, recorded []byte, old, changed map[string]any) {
 	t.Helper()
-	var got struct {
-		Old map[string]any `json:"old"`
-		New map[string]any `json:"new"`
-	}
-	if err := json.Unmarshal(data, &got); err != nil {
+	var got map[string]audit.Change
+	if err := json.Unmarshal(recorded, &got); err != nil {
 		t.Fatal(err)
 	}
-	if !reflect.DeepEqual(got.Old, old) || !reflect.DeepEqual(got.New, changed) {
-		t.Fatalf("event data = %s, want old %v and new %v", data, old, changed)
+	want := map[string]audit.Change{}
+	for field, value := range changed {
+		want[field] = audit.Change{Before: old[field], After: value}
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("changes = %s, want old %v and new %v", recorded, old, changed)
 	}
 }
 
@@ -244,8 +247,8 @@ func TestOrganizationLimitCapsWorkspaceRetention(t *testing.T) {
 func (f *deployFixture) workspaceUpdates(t *testing.T, workspaceID uuid.UUID) [][]byte {
 	t.Helper()
 	rows, err := f.pool.Query(t.Context(),
-		`SELECT data FROM events WHERE type = $1 AND subject_type = $2 AND subject_id = $3 ORDER BY seq`,
-		events.WorkspaceUpdated, events.SubjectWorkspace, workspaceID)
+		`SELECT changes FROM audit_log WHERE action = $1 AND target_type = $2 AND target_id = $3 ORDER BY seq`,
+		audit.WorkspaceUpdated, events.SubjectWorkspace, workspaceID)
 	if err != nil {
 		t.Fatalf("list events: %v", err)
 	}

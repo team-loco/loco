@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/team-loco/loco/api/audit"
+
 	"connectrpc.com/connect/v2"
 	"github.com/google/uuid"
 
@@ -65,7 +67,7 @@ func TestInvitationEventsCarryEmailDetails(t *testing.T) {
 		o.api.pool,
 		newTestKeyProvider(t, "k1"),
 		[]webhooks.InstallWebhook{
-			{URL: installURL, Secret: secret, EventTypes: []string{events.InvitationCreated, events.InvitationResent}},
+			{URL: installURL, Secret: secret, EventTypes: []string{audit.InvitationCreated, audit.InvitationResent}},
 		},
 	); err != nil {
 		t.Fatal(err)
@@ -78,8 +80,8 @@ func TestInvitationEventsCarryEmailDetails(t *testing.T) {
 		var status string
 		var attempts int
 		row := o.api.pool.QueryRow(t.Context(), `SELECT e.data, d.status, d.attempts
-			FROM events e JOIN webhook_deliveries d ON d.event_seq = e.seq
-			WHERE e.type = $1 AND e.subject_id = $2`, eventType, uuid.MustParse(invitation.GetId()))
+			FROM audit_log e JOIN webhook_deliveries d ON d.audit_seq = e.seq
+			WHERE e.action = $1 AND e.target_id = $2`, eventType, uuid.MustParse(invitation.GetId()))
 		if err := row.Scan(&raw, &status, &attempts); err != nil {
 			t.Fatal(err)
 		}
@@ -110,7 +112,7 @@ func TestInvitationEventsCarryEmailDetails(t *testing.T) {
 			t.Fatalf("invitation = %v", invitation)
 		}
 	}
-	check(events.InvitationCreated, invitation)
+	check(audit.InvitationCreated, invitation)
 	o.expire(t, invitation)
 	resent, err := o.owner.clients.Org.ResendInvitation(
 		t.Context(),
@@ -119,7 +121,7 @@ func TestInvitationEventsCarryEmailDetails(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	check(events.InvitationResent, resent.GetInvitation())
+	check(audit.InvitationResent, resent.GetInvitation())
 	if !resent.GetInvitation().GetExpiresAt().AsTime().After(invitation.GetExpiresAt().AsTime()) {
 		t.Fatal("resend did not extend expiry")
 	}
@@ -399,8 +401,8 @@ func TestInvitationSurvivesDeletedInviter(t *testing.T) {
 	}
 	check(resent.GetInvitation())
 	var data []byte
-	if err := o.api.pool.QueryRow(t.Context(), "SELECT data FROM events WHERE type = $1 AND subject_id = $2",
-		events.InvitationResent, uuid.MustParse(invitation.GetId())).Scan(&data); err != nil {
+	if err := o.api.pool.QueryRow(t.Context(), "SELECT data FROM audit_log WHERE action = $1 AND target_id = $2",
+		audit.InvitationResent, uuid.MustParse(invitation.GetId())).Scan(&data); err != nil {
 		t.Fatal(err)
 	}
 	var fields map[string]string

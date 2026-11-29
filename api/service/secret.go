@@ -13,6 +13,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/team-loco/loco/api/audit"
+
 	"connectrpc.com/connect/v2"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -312,7 +314,7 @@ func (s *SecretServer) writeSecrets(
 	}
 	revision := lockedRevision + 1
 	response.Revision = revision
-	return events.Record(ctx, qtx, target.event(events.SecretSet, params.Names, revision))
+	return audit.Record(ctx, qtx, target.action(audit.SecretSet, params.Names, revision))
 }
 
 // checkPlacementSizes refuses values that make the secrets a placement reads too large.
@@ -342,13 +344,12 @@ func (s *SecretServer) checkPlacementSizes(
 	return nil
 }
 
-func (t secretTarget) event(eventType string, names []string, revision int64) events.Event {
-	return events.Event{
-		Type:          eventType,
+func (t secretTarget) action(name string, names []string, revision int64) audit.Action {
+	return audit.Action{
+		Name:          name,
 		EnvironmentID: new(t.env.ID),
 		WorkspaceID:   new(t.env.WorkspaceID),
-		SubjectType:   events.SubjectEnvironment,
-		SubjectID:     new(t.env.ID),
+		Target:        audit.Target{Type: events.SubjectEnvironment, ID: new(t.env.ID), Name: t.env.Name},
 		Data: map[string]any{
 			events.FieldNames:         names,
 			events.FieldEnvironmentID: t.env.ID,
@@ -508,7 +509,7 @@ func (s *SecretServer) DeleteSecrets(
 			return bumpErr
 		}
 		revision = lockedRevision + 1
-		return events.Record(ctx, qtx, target.event(events.SecretDeleted, names, revision))
+		return audit.Record(ctx, qtx, target.action(audit.SecretDeleted, names, revision))
 	})
 	if err != nil {
 		return nil, err
@@ -701,12 +702,11 @@ func (s *SecretServer) rewrapEnvironmentKey(
 		}); updateErr != nil {
 			return fmt.Errorf("rewrap environment key: %w", updateErr)
 		}
-		return events.Record(ctx, qtx, events.Event{
-			Type:          events.SecretKeyRewrapped,
+		return audit.Record(ctx, qtx, audit.Action{
+			Name:          audit.SecretKeyRewrapped,
 			EnvironmentID: new(env.ID),
 			WorkspaceID:   new(env.WorkspaceID),
-			SubjectType:   events.SubjectEnvironment,
-			SubjectID:     new(env.ID),
+			Target:        audit.Target{Type: events.SubjectEnvironment, ID: new(env.ID)},
 			Data: map[string]any{
 				events.FieldEnvironmentID: env.ID,
 				events.FieldKekID:         rewrapped.KeyID,

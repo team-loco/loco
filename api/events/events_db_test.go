@@ -5,6 +5,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/team-loco/loco/api/audit"
+
 	"github.com/google/uuid"
 	"github.com/team-loco/loco/api/db/dbtest"
 	"github.com/team-loco/loco/api/events"
@@ -45,7 +47,7 @@ func TestRecordFillsActorScopeAndRequest(t *testing.T) {
 	})
 	reqCtx = reqctx.WithRequest(reqCtx, reqctx.Request{ID: "req-1"})
 	if recordErr := events.Record(reqCtx, q, events.Event{
-		Type:        events.EnvironmentCreated,
+		Type:        audit.EnvironmentCreated,
 		WorkspaceID: new(wsID),
 		SubjectType: "environment",
 		SubjectID:   new(uuid.New()),
@@ -56,7 +58,7 @@ func TestRecordFillsActorScopeAndRequest(t *testing.T) {
 	if recordErr := events.Record(
 		reqCtx,
 		q,
-		events.Event{Type: events.ClusterRegistered, ActorType: "agent"},
+		events.Event{Type: audit.ClusterRegistered, ActorType: "agent"},
 	); recordErr != nil {
 		t.Fatalf("record agent event: %v", recordErr)
 	}
@@ -123,14 +125,14 @@ func TestRecordStoresTheCallersTraceparent(t *testing.T) {
 	if err := events.Record(
 		traced,
 		q,
-		events.Event{Type: events.ClusterRegistered, ActorType: events.ActorSystem},
+		events.Event{Type: audit.ClusterRegistered, ActorType: events.ActorSystem},
 	); err != nil {
 		t.Fatalf("record traced event: %v", err)
 	}
 	if err := events.Record(
 		t.Context(),
 		q,
-		events.Event{Type: events.OrgUpdated, ActorType: events.ActorSystem},
+		events.Event{Type: audit.OrgUpdated, ActorType: events.ActorSystem},
 	); err != nil {
 		t.Fatalf("record untraced event: %v", err)
 	}
@@ -149,10 +151,10 @@ func TestRecordStoresTheCallersTraceparent(t *testing.T) {
 		stored[eventType] = traceparent
 	}
 	want := tracing.Traceparent(traced)
-	if got := stored[events.ClusterRegistered]; got == nil || *got != want {
+	if got := stored[audit.ClusterRegistered]; got == nil || *got != want {
 		t.Fatalf("traced event traceparent = %v, want %q", got, want)
 	}
-	if got := stored[events.OrgUpdated]; got != nil {
+	if got := stored[audit.OrgUpdated]; got != nil {
 		t.Fatalf("untraced event traceparent = %q, want NULL", *got)
 	}
 }
@@ -234,7 +236,7 @@ func TestAuditNamesTokensAfterDeletion(t *testing.T) {
 			Entity: entity, ActorType: genDb.DeploymentActorTypeApiToken, ActorID: token.ID,
 		})
 		if err = events.Record(tokenCtx, q, events.Event{
-			Type: events.EnvironmentCreated, WorkspaceID: new(wsID),
+			Type: audit.EnvironmentCreated, WorkspaceID: new(wsID),
 		}); err != nil {
 			t.Fatal(err)
 		}

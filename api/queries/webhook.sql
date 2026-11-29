@@ -41,9 +41,10 @@ WHERE id = sqlc.arg('id') AND kind = 'workspace' AND workspace_id = sqlc.arg('wo
 
 -- name: ListWebhookDeliveries :many
 SELECT d.id, d.status, d.attempts, d.next_attempt_at, d.last_error, d.created_at, d.delivered_at,
-       e.type AS event_type, e.id AS event_id
+       COALESCE(e.type, a.action)::text AS event_type, COALESCE(e.id, a.id)::uuid AS event_id
 FROM webhook_delivery_results d
-JOIN events e ON e.seq = d.event_seq
+LEFT JOIN events e ON e.seq = d.event_seq
+LEFT JOIN audit_log a ON a.seq = d.audit_seq
 WHERE d.webhook_id = sqlc.arg('webhook_id')
   AND (sqlc.arg('status')::text = '' OR d.status = sqlc.arg('status'))
   AND (NOT sqlc.arg('failing')::boolean OR d.failing)
@@ -95,6 +96,7 @@ WHERE d.id IN (
 RETURNING d.id, d.attempts;
 
 -- name: GetWebhookDeliveryPayload :one
+-- The delivery's event, or its audit record with the principal as actor and the target as subject.
 SELECT d.id, w.id AS webhook_id, w.url, w.provider, w.kek_id, w.wrapped_dek,
        w.secret, w.previous_secret, w.previous_secret_expires_at, w.kind,
        e.seq, e.id AS event_id, e.type, e.org_id, e.workspace_id, e.resource_id, e.environment_id, e.actor_type, e.actor_id,
@@ -102,6 +104,15 @@ SELECT d.id, w.id AS webhook_id, w.url, w.provider, w.kek_id, w.wrapped_dek,
 FROM webhook_deliveries d
 JOIN webhooks w ON w.id = d.webhook_id
 JOIN events e ON e.seq = d.event_seq
+WHERE d.id = $1
+UNION ALL
+SELECT d.id, w.id, w.url, w.provider, w.kek_id, w.wrapped_dek,
+       w.secret, w.previous_secret, w.previous_secret_expires_at, w.kind,
+       a.seq, a.id, a.action, a.org_id, a.workspace_id, a.resource_id, a.environment_id, a.principal_type::text,
+       a.principal_id, a.target_type, a.target_id, a.request_id, a.traceparent, a.data, a.occurred_at
+FROM webhook_deliveries d
+JOIN webhooks w ON w.id = d.webhook_id
+JOIN audit_log a ON a.seq = d.audit_seq
 WHERE d.id = $1;
 
 -- name: FinishWebhookDelivery :execrows

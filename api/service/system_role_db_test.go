@@ -6,13 +6,14 @@ import (
 	"testing"
 	"time"
 
+	"github.com/team-loco/loco/api/audit"
+
 	"connectrpc.com/connect/v2"
 	"github.com/google/uuid"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/team-loco/loco/api/auth"
-	"github.com/team-loco/loco/api/events"
 	"github.com/team-loco/loco/api/limits"
 	adminv1 "github.com/team-loco/loco/gen/go/loco/admin/v1"
 	orgv1 "github.com/team-loco/loco/gen/go/loco/org/v1"
@@ -203,7 +204,7 @@ func TestGrantChangeAndRevokeSystemRole(t *testing.T) {
 	if err := grantRole(t, configAdmin, target, roleAdmin); err != nil {
 		t.Fatalf("change the grant to admin: %v", err)
 	}
-	if n := a.countEvents(t, events.SystemRoleGranted, target.id); n != 2 {
+	if n := a.countEvents(t, audit.SystemRoleGranted, target.id); n != 2 {
 		t.Fatalf("system_role.granted events = %d, want 2", n)
 	}
 	if _, granted := heldRoles(t, target, target.id); granted != roleAdmin {
@@ -213,7 +214,7 @@ func TestGrantChangeAndRevokeSystemRole(t *testing.T) {
 	if err := revoke(t, target, target); err != nil {
 		t.Fatalf("revoke own grant: %v", err)
 	}
-	if n := a.countEvents(t, events.SystemRoleRevoked, target.id); n != 1 {
+	if n := a.countEvents(t, audit.SystemRoleRevoked, target.id); n != 1 {
 		t.Fatalf("system_role.revoked events = %d, want 1", n)
 	}
 	if code := connect.CodeOf(grantRole(t, target, configAdmin, roleAdmin)); code != connect.CodePermissionDenied {

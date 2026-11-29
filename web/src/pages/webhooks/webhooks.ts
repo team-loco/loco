@@ -7,7 +7,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import { pluralize } from "@/lib/format";
 import { agoLabel, maybeTsMs, shortDurationLabel, tsMs } from "@/lib/time";
 
-import { AUDIT_EVENT_TYPES } from "../settings/auditEvents";
+import { WEBHOOK_EVENT_TYPES } from "../settings/auditEvents";
 
 export const DELIVERY_TICKS = 24;
 
@@ -129,7 +129,7 @@ export function chosenLabel(selected: number, total: number): string {
 	return selected === 0 ? "None chosen yet" : `${selected.toString()} of ${pluralize(total, "event")}`;
 }
 
-export function webhookEventGroups(types: readonly string[] = AUDIT_EVENT_TYPES): EventGroup[] {
+export function webhookEventGroups(types: readonly string[] = WEBHOOK_EVENT_TYPES): EventGroup[] {
 	const offered = types.filter((t) => t !== "webhook.test" && !ORGANIZATION_SUBJECTS.has(subjectOf(t)));
 	const known = new Set(GROUPS.flatMap((g) => g.subjects));
 	const groups = [

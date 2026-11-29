@@ -11,30 +11,33 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/team-loco/loco/cmd/internal/clitest"
-	eventv1 "github.com/team-loco/loco/gen/go/loco/event/v1"
-	"github.com/team-loco/loco/gen/go/loco/event/v1/eventv1connect"
+	auditv1 "github.com/team-loco/loco/gen/go/loco/audit/v1"
+	"github.com/team-loco/loco/gen/go/loco/audit/v1/auditv1connect"
 )
 
-type fakeEvents struct {
-	eventv1connect.UnimplementedEventServiceHandler
-	requests []*eventv1.ListEventsRequest
+type fakeAudit struct {
+	auditv1connect.UnimplementedAuditServiceHandler
+	requests []*auditv1.ListAuditRequest
 }
 
-func (f *fakeEvents) ListEvents(
-	_ context.Context, req *eventv1.ListEventsRequest,
-) (*eventv1.ListEventsResponse, error) {
+func (f *fakeAudit) ListAudit(
+	_ context.Context, req *auditv1.ListAuditRequest,
+) (*auditv1.ListAuditResponse, error) {
 	f.requests = append(f.requests, req)
 	at := timestamppb.New(timestamppb.Now().AsTime().UTC().Truncate(1e9))
-	return &eventv1.ListEventsResponse{Events: []*eventv1.Event{
-		{Type: "org.suspended", OrgId: "org-1", ActorEmail: "ops@loco.test", ActedAsOperator: true, CreatedAt: at},
-		{Type: "cluster.paused", ActorType: "user", ActorName: "Ada", CreatedAt: at},
+	return &auditv1.ListAuditResponse{Records: []*auditv1.AuditRecord{
+		{
+			Action: "org.suspended", OrgId: "org-1", ActedAsOperator: true, OccurredAt: at,
+			Principal: &auditv1.Principal{Type: "user", Email: "ops@loco.test"},
+		},
+		{Action: "cluster.paused", Principal: &auditv1.Principal{Type: "user", Name: "Ada"}, OccurredAt: at},
 	}}, nil
 }
 
-func runAuditCmd(t *testing.T, fake *fakeEvents, args ...string) (string, error) {
+func runAuditCmd(t *testing.T, fake *fakeAudit, args ...string) (string, error) {
 	t.Helper()
 	clitest.Session(t, func(server *connect.Server) {
-		eventv1connect.RegisterEventServiceHandler(server, fake)
+		auditv1connect.RegisterAuditServiceHandler(server, fake)
 	})
 	cmd := BuildAuditCmd()
 	output := new(bytes.Buffer)
@@ -45,9 +48,9 @@ func runAuditCmd(t *testing.T, fake *fakeEvents, args ...string) (string, error)
 	return output.String(), err
 }
 
-func TestAuditListsEventsAndLabelsOperators(t *testing.T) {
+func TestAuditListsRecordsAndLabelsOperators(t *testing.T) {
 	orgID := uuid.NewString()
-	fake := &fakeEvents{}
+	fake := &fakeAudit{}
 	output, err := runAuditCmd(t, fake, "--org", orgID, "--query", "@type:org.suspended", "--limit", "5")
 	if err != nil {
 		t.Fatalf("audit: %v\n%s", err, output)
@@ -64,7 +67,7 @@ func TestAuditListsEventsAndLabelsOperators(t *testing.T) {
 	if !strings.HasPrefix(lines[0], "TIME") {
 		t.Fatalf("header = %q", lines[0])
 	}
-	// Columns: time, type, organization, actor.
+	// Columns: time, action, organization, principal.
 	operator := strings.Fields(lines[1])
 	if operator[2] != "org-1" {
 		t.Fatalf("operator row organization = %q in %q", operator[2], lines[1])
@@ -82,7 +85,7 @@ func TestAuditListsEventsAndLabelsOperators(t *testing.T) {
 }
 
 func TestAuditInstallationOnlySendsTheFilter(t *testing.T) {
-	fake := &fakeEvents{}
+	fake := &fakeAudit{}
 	if output, err := runAuditCmd(t, fake, "--installation-only"); err != nil {
 		t.Fatalf("audit: %v\n%s", err, output)
 	}
@@ -92,7 +95,7 @@ func TestAuditInstallationOnlySendsTheFilter(t *testing.T) {
 }
 
 func TestAuditRejectsAnOrganizationWithInstallationOnly(t *testing.T) {
-	if _, err := runAuditCmd(t, &fakeEvents{}, "--installation-only", "--org", uuid.NewString()); err == nil {
+	if _, err := runAuditCmd(t, &fakeAudit{}, "--installation-only", "--org", uuid.NewString()); err == nil {
 		t.Fatal("audit accepted --org with --installation-only")
 	}
 }

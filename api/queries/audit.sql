@@ -1,0 +1,23 @@
+-- name: InsertAuditRecord :one
+INSERT INTO audit_log (
+    id, action, outcome, outcome_reason, org_id, workspace_id, resource_id, environment_id,
+    target_type, target_id, target_name, principal_type, principal_id, principal_name, principal_email,
+    credential_type, credential_id, credential_name, token_owner_type, token_owner_id, acted_as_operator,
+    client_ip, user_agent, request_id, traceparent, changes, data
+) VALUES (
+    COALESCE(sqlc.narg('id')::uuid, uuidv7()), sqlc.arg('action'), sqlc.arg('outcome'), sqlc.narg('outcome_reason'), sqlc.narg('org_id'),
+    sqlc.narg('workspace_id'), sqlc.narg('resource_id'), sqlc.narg('environment_id'),
+    sqlc.narg('target_type'), sqlc.narg('target_id'), sqlc.arg('target_name'),
+    sqlc.arg('principal_type'), sqlc.narg('principal_id'), sqlc.arg('principal_name'), sqlc.arg('principal_email'),
+    sqlc.arg('credential_type'), sqlc.narg('credential_id'), sqlc.arg('credential_name'),
+    sqlc.narg('token_owner_type'), sqlc.narg('token_owner_id'), sqlc.arg('acted_as_operator'),
+    sqlc.narg('client_ip'), sqlc.arg('user_agent'), sqlc.narg('request_id'), sqlc.narg('traceparent'),
+    sqlc.arg('changes'), sqlc.arg('data')
+)
+RETURNING id;
+
+-- name: GetAuditUser :one
+SELECT name, email FROM users WHERE id = $1;
+
+-- name: GetAuditTokenName :one
+SELECT name FROM api_tokens WHERE id = $1;

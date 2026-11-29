@@ -1,12 +1,11 @@
 import { Code, ConnectError } from "@connectrpc/connect";
-import type { Event } from "@gen/loco/event/v1/event_pb";
 
 const RETRY_MS = 15_000;
 
 /** Reconnects after transient failures from the last delivered cursor. */
-export async function followEvents(
-	open: (cursor: string, signal: AbortSignal) => AsyncIterable<{ events: Event[]; cursor: string }>,
-	onEvents: (events: Event[], cursor: string) => void,
+export async function followEvents<T>(
+	open: (cursor: string, signal: AbortSignal) => AsyncIterable<{ events: T[]; cursor: string }>,
+	onEvents: (events: T[], cursor: string) => void,
 	signal: AbortSignal,
 	{
 		retryMs = RETRY_MS,

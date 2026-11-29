@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/team-loco/loco/api/audit"
+
 	"github.com/jackc/pgx/v5"
 
 	"connectrpc.com/connect/v2"
@@ -59,7 +61,7 @@ func TestEventSubscriptionsMatchListedScope(t *testing.T) {
 			&eventv1.StreamEventsRequest{OrgId: f.otherOrgID.String(), ResourceId: f.resourceID.String()}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			caller := auditScope(t, tc.entity, tc.id, tc.scope)
+			caller := scopedPrincipal(t, tc.entity, tc.id, tc.scope)
 			r := tc.request
 			listed, listErr := f.events.ListEvents(caller, &eventv1.ListEventsRequest{
 				OrgId: r.GetOrgId(), WorkspaceId: r.GetWorkspaceId(), ResourceId: r.GetResourceId(),
@@ -205,7 +207,7 @@ func TestReadableEventSubscriptionDropsARevokedGrant(t *testing.T) {
 		if recordErr := events.Record(
 			f.owner,
 			f.queries,
-			events.Event{Type: events.ResourceUpdated, ResourceID: &resource},
+			events.Event{Type: audit.ResourceUpdated, ResourceID: &resource},
 		); recordErr != nil {
 			t.Fatal(recordErr)
 		}
@@ -236,7 +238,7 @@ func TestReadableEventSubscriptionIncludesNewResources(t *testing.T) {
 	f := newScopedAuditFixture(t)
 	f.events.poll = time.Millisecond
 	publishEvents(t, f.pool)
-	caller := auditScope(t, genDb.EntityTypeWorkspace, f.workspaceID, genDb.ScopeRead)
+	caller := scopedPrincipal(t, genDb.EntityTypeWorkspace, f.workspaceID, genDb.ScopeRead)
 	principal, _ := reqctx.PrincipalFrom(caller)
 	server := connect.NewServer(eventPrincipalInjector{principal}.Interceptor)
 	eventv1connect.RegisterEventServiceHandler(server, f.events)
@@ -266,7 +268,7 @@ func TestReadableEventSubscriptionIncludesNewResources(t *testing.T) {
 			if recordErr := events.Record(
 				f.owner,
 				q,
-				events.Event{Type: events.ResourceUpdated, ResourceID: new(id)},
+				events.Event{Type: audit.ResourceUpdated, ResourceID: new(id)},
 			); recordErr != nil {
 				return recordErr
 			}
@@ -313,14 +315,14 @@ SELECT 'resource.updated',$1,'system' FROM generate_series(1,$2::int)`, f.orgID,
 	if err = events.Record(
 		t.Context(),
 		genDb.New(late),
-		events.Event{Type: events.ResourceUpdated, OrgID: &org, ActorType: events.ActorSystem},
+		events.Event{Type: audit.ResourceUpdated, OrgID: &org, ActorType: events.ActorSystem},
 	); err != nil {
 		t.Fatal(err)
 	}
 	if err = events.Record(
 		t.Context(),
 		f.queries,
-		events.Event{Type: events.ResourceUpdated, OrgID: &org, ActorType: events.ActorSystem},
+		events.Event{Type: audit.ResourceUpdated, OrgID: &org, ActorType: events.ActorSystem},
 	); err != nil {
 		t.Fatal(err)
 	}
@@ -335,7 +337,7 @@ SELECT 'resource.updated',$1,'system' FROM generate_series(1,$2::int)`, f.orgID,
 	defer cancel()
 	stream, err := client.StreamEvents(
 		ctx,
-		&eventv1.StreamEventsRequest{OrgId: f.orgID, Types: []string{events.ResourceUpdated}},
+		&eventv1.StreamEventsRequest{OrgId: f.orgID, Types: []string{audit.ResourceUpdated}},
 	)
 	if err != nil {
 		t.Fatal(err)
@@ -352,7 +354,7 @@ SELECT 'resource.updated',$1,'system' FROM generate_series(1,$2::int)`, f.orgID,
 	}
 	request := &eventv1.ListEventsRequest{
 		OrgId:             f.orgID,
-		Types:             []string{events.ResourceUpdated},
+		Types:             []string{audit.ResourceUpdated},
 		IncludeTotalCount: true,
 		PageSize:          1,
 	}
@@ -429,7 +431,7 @@ func TestHistoryCursorPrecedesHistoryRead(t *testing.T) {
 	if err = events.Record(
 		t.Context(),
 		f.queries,
-		events.Event{Type: events.ResourceUpdated, OrgID: &org, ActorType: events.ActorSystem},
+		events.Event{Type: audit.ResourceUpdated, OrgID: &org, ActorType: events.ActorSystem},
 	); err != nil {
 		t.Fatal(err)
 	}
@@ -472,7 +474,7 @@ func TestZeroHistoryCursorExcludesUnpublishedEvents(t *testing.T) {
 	if err := events.Record(
 		t.Context(),
 		f.queries,
-		events.Event{Type: events.ResourceUpdated, OrgID: &org, ActorType: events.ActorSystem},
+		events.Event{Type: audit.ResourceUpdated, OrgID: &org, ActorType: events.ActorSystem},
 	); err != nil {
 		t.Fatal(err)
 	}

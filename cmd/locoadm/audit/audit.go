@@ -10,7 +10,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/team-loco/loco/cmd/internal/auth"
-	eventv1 "github.com/team-loco/loco/gen/go/loco/event/v1"
+	auditv1 "github.com/team-loco/loco/gen/go/loco/audit/v1"
 )
 
 func BuildAuditCmd() *cobra.Command {
@@ -19,7 +19,7 @@ func BuildAuditCmd() *cobra.Command {
 	var limit int32
 	command := &cobra.Command{
 		Use:   "audit",
-		Short: "List recent events of every organization and the installation (requires system read)",
+		Short: "List recent audit records of every organization and the installation (requires system read)",
 		Example: "  locoadm audit --installation-only\n" +
 			"  locoadm audit --org 0192... --query '@type:org.suspended'",
 		Args: cobra.NoArgs,
@@ -33,42 +33,42 @@ func BuildAuditCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			listed, err := login.Clients.Event.ListEvents(cmd.Context(), &eventv1.ListEventsRequest{
+			listed, err := login.Clients.Audit.ListAudit(cmd.Context(), &auditv1.ListAuditRequest{
 				OrgId: org, InstallationOnly: installationOnly, Query: query, PageSize: limit,
 			})
 			if err != nil {
-				return fmt.Errorf("unable to list events: %w", err)
+				return fmt.Errorf("unable to list audit records: %w", err)
 			}
 			table := tabwriter.NewWriter(cmd.OutOrStdout(), 0, 0, 2, ' ', 0)
-			fmt.Fprintln(table, "TIME\tTYPE\tORGANIZATION\tACTOR")
-			for _, event := range listed.GetEvents() {
-				fmt.Fprintf(table, "%s\t%s\t%s\t%s\n", event.GetCreatedAt().AsTime().Format(time.RFC3339),
-					event.GetType(), orDash(event.GetOrgId()), actor(event))
+			fmt.Fprintln(table, "TIME\tACTION\tORGANIZATION\tPRINCIPAL")
+			for _, record := range listed.GetRecords() {
+				fmt.Fprintf(table, "%s\t%s\t%s\t%s\n", record.GetOccurredAt().AsTime().Format(time.RFC3339),
+					record.GetAction(), orDash(record.GetOrgId()), principal(record))
 			}
 			return table.Flush()
 		},
 	}
 	command.Flags().String("host", "", "API host URL")
-	command.Flags().StringVar(&org, "org", "", "Only the events of this organization ID")
+	command.Flags().StringVar(&org, "org", "", "Only the records of this organization ID")
 	command.Flags().BoolVar(
-		&installationOnly, "installation-only", false, "Only the events that belong to no organization",
+		&installationOnly, "installation-only", false, "Only the records that belong to no organization",
 	)
 	command.Flags().StringVar(&query, "query", "", "Audit query, such as '@type:org.suspended'")
-	command.Flags().Int32Var(&limit, "limit", 100, "Number of events to list, at most 500")
+	command.Flags().Int32Var(&limit, "limit", 100, "Number of records to list, at most 500")
 	command.MarkFlagsMutuallyExclusive("org", "installation-only")
 	return command
 }
 
-// actor names who acted; an operator's change in an organization reads "Loco admin".
-func actor(event *eventv1.Event) string {
-	name := event.GetActorEmail()
+// principal names who acted; an operator's change in an organization reads "Loco admin".
+func principal(record *auditv1.AuditRecord) string {
+	name := record.GetPrincipal().GetEmail()
 	if name == "" {
-		name = event.GetActorName()
+		name = record.GetPrincipal().GetName()
 	}
 	if name == "" {
-		name = event.GetActorType()
+		name = record.GetPrincipal().GetType()
 	}
-	if event.GetActedAsOperator() {
+	if record.GetActedAsOperator() {
 		return name + " (Loco admin)"
 	}
 	return name

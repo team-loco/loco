@@ -136,9 +136,9 @@ func TestSetOrgMemberRole(t *testing.T) {
 		t.Fatalf("member retained inherited access: %v", err)
 	}
 	var count int
-	err = o.api.pool.QueryRow(ctx, `SELECT count(*) FROM events
-WHERE org_id=$1 AND type='org_member.role_changed'
-AND subject_id=$2 AND actor_id=$2 AND data->'scopes'='["member"]'::jsonb`, o.orgID, member.id).
+	err = o.api.pool.QueryRow(ctx, `SELECT count(*) FROM audit_log
+WHERE org_id=$1 AND action='org_member.role_changed'
+AND target_id=$2 AND principal_id=$2 AND data->'scopes'='["member"]'::jsonb`, o.orgID, member.id).
 		Scan(&count)
 	if err != nil || count != 1 {
 		t.Fatalf("self-demotion audit count = %d: %v", count, err)

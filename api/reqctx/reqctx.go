@@ -4,6 +4,7 @@ package reqctx
 
 import (
 	"context"
+	"net/netip"
 
 	"github.com/google/uuid"
 
@@ -18,10 +19,13 @@ const (
 	principalKey
 )
 
-// Request identifies one RPC call.
+// Request identifies one RPC call and where it came from.
 type Request struct {
 	ID        string
 	Procedure string
+	// ClientIP is ClientAddress's answer; invalid when unknown.
+	ClientIP  netip.Addr
+	UserAgent string
 }
 
 // Principal is the caller the auth interceptor authenticated.
@@ -43,13 +47,14 @@ type Principal struct {
 // WithRequest keeps the ID in rpc's context value, so outgoing RPC clients forward it.
 func WithRequest(ctx context.Context, r Request) context.Context {
 	ctx = rpc.WithRequestID(ctx, r.ID)
-	return context.WithValue(ctx, requestKey, r.Procedure)
+	r.ID = ""
+	return context.WithValue(ctx, requestKey, r)
 }
 
 func RequestFrom(ctx context.Context) (Request, bool) {
-	procedure, ok := ctx.Value(requestKey).(string)
-	id, _ := rpc.RequestIDFrom(ctx)
-	return Request{ID: id, Procedure: procedure}, ok
+	r, ok := ctx.Value(requestKey).(Request)
+	r.ID, _ = rpc.RequestIDFrom(ctx)
+	return r, ok
 }
 
 func WithPrincipal(ctx context.Context, p Principal) context.Context {

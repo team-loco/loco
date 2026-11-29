@@ -32,7 +32,7 @@ test("event history requests use the selected environment and window start", asy
 		expect(requests.map((r) => [r.environmentId, r.query, Number(r.startTime?.seconds)])).toEqual([
 			[
 				"production",
-				"(@type:resource.degraded OR @type:resource.recovered OR @type:resource.restarted OR @type:deployment.created OR @type:resource.scaled OR @type:build.created OR @type:build.started OR @type:build.succeeded OR @type:build.failed OR @type:build.canceled OR @type:deployment.ready OR @type:deployment.failed OR @type:deployment.crashed)",
+				"(@type:resource.degraded OR @type:resource.recovered OR @type:deployment.created OR @type:build.created OR @type:build.started OR @type:build.succeeded OR @type:build.failed OR @type:build.canceled OR @type:deployment.ready OR @type:deployment.failed OR @type:deployment.crashed)",
 				1_700_000_000,
 			],
 		]);

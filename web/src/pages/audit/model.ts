@@ -1,4 +1,7 @@
-import type { Event } from "@gen/loco/event/v1/event_pb";
+import { create, toJson, type JsonObject, type JsonValue } from "@bufbuild/protobuf";
+import { ValueSchema, type Value } from "@bufbuild/protobuf/wkt";
+import type { AuditRecord } from "@gen/loco/audit/v1/audit_pb";
+import { EventSchema, type Event } from "@gen/loco/event/v1/event_pb";
 
 import { eventTypesQuery } from "@/lib/audit-query";
 import { hasBoolean } from "@/pages/observability/query";
@@ -76,6 +79,38 @@ export function auditQuery(types: readonly string[], actor: string, search: stri
 	const filters = [eventTypesQuery(types), actor === "" ? "" : `@${actorField}:${actor}`].filter((p) => p !== "");
 	const text = search.trim();
 	return [...filters, filters.length > 0 && hasBoolean(text) ? `(${text})` : text].filter((p) => p !== "").join(" ");
+}
+
+/** The row model's shape for an audit record: the principal as actor, the target as subject, changes as old and new. */
+export function auditEvent(record: AuditRecord): Event {
+	const json = (value: Value | undefined): JsonValue => (value === undefined ? null : toJson(ValueSchema, value));
+	const changes = Object.entries(record.changes);
+	const data: JsonObject = { ...record.data };
+	if (changes.length > 0) {
+		data["old"] = Object.fromEntries(changes.map(([field, c]) => [field, json(c.before)]));
+		data["new"] = Object.fromEntries(changes.map(([field, c]) => [field, json(c.after)]));
+	}
+	return create(EventSchema, {
+		seq: record.seq,
+		id: record.id,
+		type: record.action,
+		orgId: record.orgId,
+		orgName: record.orgName,
+		workspaceId: record.workspaceId,
+		resourceId: record.resourceId,
+		environmentId: record.environmentId,
+		actorType: record.principal?.type ?? "",
+		actorId: record.principal?.id ?? "",
+		actorName: record.principal?.name ?? "",
+		actorEmail: record.principal?.email ?? "",
+		actorTokenType: record.tokenOwnerType,
+		actedAsOperator: record.actedAsOperator,
+		subjectType: record.target?.type ?? "",
+		subjectId: record.target?.id ?? "",
+		requestId: record.requestId,
+		data,
+		...(record.occurredAt === undefined ? {} : { createdAt: record.occurredAt }),
+	});
 }
 
 export interface AuditRow {

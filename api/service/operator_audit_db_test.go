@@ -5,6 +5,8 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/team-loco/loco/api/audit"
+
 	"connectrpc.com/connect/v2"
 	"github.com/google/uuid"
 
@@ -15,8 +17,8 @@ import (
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/limits"
 	"github.com/team-loco/loco/api/reqctx"
+	auditv1 "github.com/team-loco/loco/gen/go/loco/audit/v1"
 	clusterv1 "github.com/team-loco/loco/gen/go/loco/cluster/v1"
-	eventv1 "github.com/team-loco/loco/gen/go/loco/event/v1"
 	orgv1 "github.com/team-loco/loco/gen/go/loco/org/v1"
 	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
 )
@@ -46,26 +48,6 @@ func withInstallationRole(ctx context.Context, role genDb.Scope) context.Context
 	return reqctx.WithPrincipal(ctx, p)
 }
 
-func listOrgEvents(
-	t *testing.T, f *eventFixture, ctx context.Context, req *eventv1.ListEventsRequest,
-) []*eventv1.Event {
-	t.Helper()
-	resp, err := f.events.ListEvents(ctx, req)
-	if err != nil {
-		t.Fatalf("list events: %v", err)
-	}
-	return resp.GetEvents()
-}
-
-func eventOfType(list []*eventv1.Event, eventType string) *eventv1.Event {
-	for _, e := range list {
-		if e.GetType() == eventType {
-			return e
-		}
-	}
-	return nil
-}
-
 func TestOperatorChangeIsMarkedInTheOrganizationsLog(t *testing.T) {
 	t.Parallel()
 	f := newEventFixture(t)
@@ -76,12 +58,12 @@ func TestOperatorChangeIsMarkedInTheOrganizationsLog(t *testing.T) {
 	); err != nil {
 		t.Fatalf("suspend: %v", err)
 	}
-	list := listOrgEvents(t, f, f.owner, &eventv1.ListEventsRequest{OrgId: f.orgID})
-	suspended := eventOfType(list, events.OrgSuspended)
+	list := listOrgAudit(t, f, f.owner, &auditv1.ListAuditRequest{OrgId: f.orgID})
+	suspended := recordOf(list, audit.OrgSuspended)
 	if suspended == nil || !suspended.GetActedAsOperator() {
 		t.Fatalf("org.suspended = %v, want one marked as an operator's", suspended)
 	}
-	if created := eventOfType(list, events.OrgCreated); created == nil || created.GetActedAsOperator() {
+	if created := recordOf(list, audit.OrgCreated); created == nil || created.GetActedAsOperator() {
 		t.Fatalf("org.created = %v, want one unmarked", created)
 	}
 }
@@ -99,8 +81,8 @@ func TestMemberChangeIsNotMarked(t *testing.T) {
 		}
 	}
 	updated := 0
-	for _, e := range listOrgEvents(t, f, f.owner, &eventv1.ListEventsRequest{OrgId: f.orgID}) {
-		if e.GetType() == events.OrgUpdated {
+	for _, e := range listOrgAudit(t, f, f.owner, &auditv1.ListAuditRequest{OrgId: f.orgID}) {
+		if e.GetAction() == audit.OrgUpdated {
 			updated++
 			if e.GetActedAsOperator() {
 				t.Fatalf("org.updated by a member is marked: %v", e)
@@ -123,7 +105,7 @@ func TestRequestMixingAnInstallationCheckAndAMemberChangeIsNotMarked(t *testing.
 	if _, err := orgs.UpdateOrg(ctx, &orgv1.UpdateOrgRequest{OrgId: f.orgID, Name: new("renamed")}); err != nil {
 		t.Fatalf("update org: %v", err)
 	}
-	updated := eventOfType(listOrgEvents(t, f, f.owner, &eventv1.ListEventsRequest{OrgId: f.orgID}), events.OrgUpdated)
+	updated := recordOf(listOrgAudit(t, f, f.owner, &auditv1.ListAuditRequest{OrgId: f.orgID}), audit.OrgUpdated)
 	if updated == nil || updated.GetActedAsOperator() {
 		t.Fatalf("org.updated = %v, want one unmarked", updated)
 	}
@@ -147,11 +129,11 @@ func TestTokenActorsFollowTheirUser(t *testing.T) {
 	); err != nil {
 		t.Fatalf("operator token: %v", err)
 	}
-	list := listOrgEvents(t, f, f.owner, &eventv1.ListEventsRequest{OrgId: f.orgID})
-	if e := eventOfType(list, events.OrgUpdated); e == nil || e.GetActedAsOperator() {
+	list := listOrgAudit(t, f, f.owner, &auditv1.ListAuditRequest{OrgId: f.orgID})
+	if e := recordOf(list, audit.OrgUpdated); e == nil || e.GetActedAsOperator() {
 		t.Fatalf("org.updated by a member's token = %v, want one unmarked", e)
 	}
-	if e := eventOfType(list, events.OrgSuspended); e == nil || !e.GetActedAsOperator() {
+	if e := recordOf(list, audit.OrgSuspended); e == nil || !e.GetActedAsOperator() {
 		t.Fatalf("org.suspended by an operator's token = %v, want one marked", e)
 	}
 }
@@ -200,18 +182,18 @@ func TestClusterChangesAreRecordedWithoutAnOrganization(t *testing.T) {
 		}
 	}
 	want := []string{
-		events.ClusterRestored, events.ClusterRemoved, events.ClusterPaused, events.ClusterResumed,
-		events.ClusterPaused, events.ClusterTokenIssued, events.ClusterTokenIssued, events.ClusterCreated,
+		audit.ClusterRestored, audit.ClusterRemoved, audit.ClusterPaused, audit.ClusterResumed,
+		audit.ClusterPaused, audit.ClusterTokenIssued, audit.ClusterTokenIssued, audit.ClusterCreated,
 	}
 	var got []string
 	reader := operatorContext(t, genDb.ScopeRead)
-	listed := listOrgEvents(t, f, reader, &eventv1.ListEventsRequest{InstallationOnly: true})
+	listed := listOrgAudit(t, f, reader, &auditv1.ListAuditRequest{InstallationOnly: true})
 	for _, e := range listed {
 		if e.GetOrgId() != "" || e.GetActedAsOperator() {
 			t.Fatalf("installation event %v carries an organization or an operator mark", e)
 		}
-		if e.GetSubjectId() == id {
-			got = append(got, e.GetType())
+		if e.GetTarget().GetId() == id {
+			got = append(got, e.GetAction())
 		}
 	}
 	if !slices.Equal(got, want) {
@@ -223,16 +205,15 @@ func TestSystemReaderListsEveryOrganizationAndTheInstallation(t *testing.T) {
 	t.Parallel()
 	f := newEventFixture(t)
 	other := seedTenant(t, f.pool, f.queries, "other@acme.test", "other")
-	if err := events.Record(t.Context(), f.queries, events.Event{
-		Type: events.ClusterPaused, ActorType: events.ActorSystem, SubjectType: events.SubjectCluster,
-		SubjectID: new(uuid.New()),
+	if err := audit.RecordSystem(t.Context(), f.queries, audit.Action{
+		Name: audit.ClusterPaused, Target: audit.Target{Type: events.SubjectCluster, ID: new(uuid.New())},
 	}); err != nil {
 		t.Fatal(err)
 	}
 	reader := operatorContext(t, genDb.ScopeRead)
-	all := dbtest.Events(t, f.pool)
+	all := dbtest.AuditRecords(t, f.pool)
 	orgs := map[string]bool{}
-	for _, e := range listOrgEvents(t, f, reader, &eventv1.ListEventsRequest{}) {
+	for _, e := range listOrgAudit(t, f, reader, &auditv1.ListAuditRequest{}) {
 		orgs[e.GetOrgId()] = true
 	}
 	for _, id := range []string{f.orgID, other.orgID.String(), ""} {
@@ -243,14 +224,14 @@ func TestSystemReaderListsEveryOrganizationAndTheInstallation(t *testing.T) {
 	var wantOther []string
 	for _, e := range slices.Backward(all) {
 		if e.OrgID != nil && *e.OrgID == other.orgID {
-			wantOther = append(wantOther, e.Type)
+			wantOther = append(wantOther, e.Action)
 		}
 	}
-	page := listOrgEvents(t, f, reader, &eventv1.ListEventsRequest{OrgId: other.orgID.String()})
-	if !slices.Equal(eventTypes(page), wantOther) || len(wantOther) == 0 {
-		t.Errorf("organization filter returned %v, want %v", eventTypes(page), wantOther)
+	page := listOrgAudit(t, f, reader, &auditv1.ListAuditRequest{OrgId: other.orgID.String()})
+	if !slices.Equal(auditActions(page), wantOther) || len(wantOther) == 0 {
+		t.Errorf("organization filter returned %v, want %v", auditActions(page), wantOther)
 	}
-	installation := listOrgEvents(t, f, reader, &eventv1.ListEventsRequest{InstallationOnly: true})
+	installation := listOrgAudit(t, f, reader, &auditv1.ListAuditRequest{InstallationOnly: true})
 	if len(installation) == 0 {
 		t.Fatal("installation-only listing is empty")
 	}
@@ -259,22 +240,22 @@ func TestSystemReaderListsEveryOrganizationAndTheInstallation(t *testing.T) {
 			t.Errorf("installation-only listing returned %v", e)
 		}
 	}
-	paged, err := f.events.ListEvents(reader, &eventv1.ListEventsRequest{
+	paged, err := f.audit.ListAudit(reader, &auditv1.ListAuditRequest{
 		PageSize: 1, IncludeTotalCount: true, Query: "@type:org.created",
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if paged.GetTotalCount() != 2 || len(paged.GetEvents()) != 1 || paged.GetNextPageToken() == "" {
+	if paged.GetTotalCount() != 2 || len(paged.GetRecords()) != 1 || paged.GetNextPageToken() == "" {
 		t.Fatalf("paged = %v", paged)
 	}
-	next, err := f.events.ListEvents(reader, &eventv1.ListEventsRequest{
+	next, err := f.audit.ListAudit(reader, &auditv1.ListAuditRequest{
 		PageSize: 1, Query: "@type:org.created", PageToken: paged.GetNextPageToken(),
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(next.GetEvents()) != 1 || next.GetEvents()[0].GetSeq() >= paged.GetEvents()[0].GetSeq() ||
+	if len(next.GetRecords()) != 1 || next.GetRecords()[0].GetSeq() >= paged.GetRecords()[0].GetSeq() ||
 		next.GetNextPageToken() != "" {
 		t.Fatalf("next page = %v after %v", next, paged)
 	}
@@ -290,12 +271,12 @@ func TestSystemListingNamesEachEventsOrganization(t *testing.T) {
 	reader := operatorContext(t, genDb.ScopeRead)
 	orgNames := func() map[string]string {
 		names := map[string]string{}
-		for _, e := range listOrgEvents(t, f, reader, &eventv1.ListEventsRequest{}) {
-			names[e.GetType()+" "+e.GetOrgId()] = e.GetOrgName()
+		for _, e := range listOrgAudit(t, f, reader, &auditv1.ListAuditRequest{}) {
+			names[e.GetAction()+" "+e.GetOrgId()] = e.GetOrgName()
 		}
 		return names
 	}
-	created, updated := events.OrgCreated+" "+other.orgID.String(), events.OrgUpdated+" "+other.orgID.String()
+	created, updated := audit.OrgCreated+" "+other.orgID.String(), audit.OrgUpdated+" "+other.orgID.String()
 	if names := orgNames(); names[updated] != name || names[created] != name {
 		t.Fatalf("names = %v, want %q on both", names, name)
 	}
@@ -305,7 +286,7 @@ func TestSystemListingNamesEachEventsOrganization(t *testing.T) {
 	if names := orgNames(); names[updated] != "" || names[created] != name {
 		t.Errorf("after deletion names = %v, want empty for org.updated and %q for org.created", names, name)
 	}
-	for _, e := range listOrgEvents(t, f, reader, &eventv1.ListEventsRequest{InstallationOnly: true}) {
+	for _, e := range listOrgAudit(t, f, reader, &auditv1.ListAuditRequest{InstallationOnly: true}) {
 		if e.GetOrgName() != "" {
 			t.Errorf("installation event %v has an organization name", e)
 		}
@@ -315,27 +296,26 @@ func TestSystemListingNamesEachEventsOrganization(t *testing.T) {
 func TestMemberCannotListInstallationEvents(t *testing.T) {
 	t.Parallel()
 	f := newEventFixture(t)
-	if err := events.Record(t.Context(), f.queries, events.Event{
-		Type: events.ClusterPaused, ActorType: events.ActorSystem, SubjectType: events.SubjectCluster,
-		SubjectID: new(uuid.New()),
+	if err := audit.RecordSystem(t.Context(), f.queries, audit.Action{
+		Name: audit.ClusterPaused, Target: audit.Target{Type: events.SubjectCluster, ID: new(uuid.New())},
 	}); err != nil {
 		t.Fatal(err)
 	}
-	for _, e := range listOrgEvents(t, f, f.owner, &eventv1.ListEventsRequest{OrgId: f.orgID}) {
+	for _, e := range listOrgAudit(t, f, f.owner, &auditv1.ListAuditRequest{OrgId: f.orgID}) {
 		if e.GetOrgId() == "" {
 			t.Fatalf("a member sees the installation event %v", e)
 		}
 	}
-	for name, req := range map[string]*eventv1.ListEventsRequest{
+	for name, req := range map[string]*auditv1.ListAuditRequest{
 		"every organization": {},
 		"installation only":  {InstallationOnly: true},
 	} {
-		_, err := f.events.ListEvents(f.owner, req)
+		_, err := f.audit.ListAudit(f.owner, req)
 		if connect.CodeOf(err) != connect.CodePermissionDenied {
 			t.Errorf("%s: code = %v, want PermissionDenied", name, connect.CodeOf(err))
 		}
 	}
-	_, err := f.events.ListEvents(operatorContext(t, genDb.ScopeRead), &eventv1.ListEventsRequest{
+	_, err := f.audit.ListAudit(operatorContext(t, genDb.ScopeRead), &auditv1.ListAuditRequest{
 		OrgId: f.orgID, InstallationOnly: true,
 	})
 	if connect.CodeOf(err) != connect.CodeInvalidArgument {
@@ -350,9 +330,9 @@ func TestOwnerDeletingTheirOrganizationIsNotMarked(t *testing.T) {
 	if _, err := orgs.DeleteOrg(f.owner, &orgv1.DeleteOrgRequest{OrgId: f.orgID}); err != nil {
 		t.Fatalf("delete org: %v", err)
 	}
-	var deleted []genDb.Event
-	for _, e := range dbtest.Events(t, f.pool) {
-		if e.Type == events.OrgDeleted {
+	var deleted []genDb.AuditLog
+	for _, e := range dbtest.AuditRecords(t, f.pool) {
+		if e.Action == audit.OrgDeleted {
 			deleted = append(deleted, e)
 		}
 	}
@@ -361,23 +341,28 @@ func TestOwnerDeletingTheirOrganizationIsNotMarked(t *testing.T) {
 	}
 }
 
-// recordAs records an organization event for the request's user, or for actor when one is given.
+// recordAs records an organization change by the request's user, or by user when one is given.
 func recordAs(
-	t *testing.T, ctx context.Context, f *eventFixture, orgID uuid.UUID, actor *uuid.UUID,
-) genDb.Event {
+	t *testing.T, ctx context.Context, f *eventFixture, orgID uuid.UUID, user *uuid.UUID,
+) genDb.AuditLog {
 	t.Helper()
-	event := events.Event{Type: events.OrgUpdated, OrgID: &orgID, SubjectType: events.SubjectOrg, SubjectID: &orgID}
-	if actor != nil {
-		event.ActorType, event.ActorID = string(genDb.DeploymentActorTypeUser), actor
+	action := audit.Action{
+		Name: audit.OrgUpdated, OrgID: &orgID, Target: audit.Target{Type: events.SubjectOrg, ID: &orgID},
 	}
-	if err := events.Record(ctx, f.queries, event); err != nil {
+	var err error
+	if user == nil {
+		err = audit.Record(ctx, f.queries, action)
+	} else {
+		err = audit.RecordUser(ctx, f.queries, *user, genDb.CredentialTypeSession, action)
+	}
+	if err != nil {
 		t.Fatal(err)
 	}
-	all := dbtest.Events(t, f.pool)
+	all := dbtest.AuditRecords(t, f.pool)
 	return all[len(all)-1]
 }
 
-func TestEventMarkFollowsTheActingUsersRolesInTheEventsOrganization(t *testing.T) {
+func TestRecordMarkFollowsTheActingUsersRolesInTheRecordsOrganization(t *testing.T) {
 	t.Parallel()
 	f := newEventFixture(t)
 	orgID := uuid.MustParse(f.orgID)

@@ -75,25 +75,9 @@ const AUDIT_TYPES: Record<string, AuditType> = {
 	"resource.deleted": { label: "Deleted a resource", category: "deploys" },
 	"resource.scaled": { label: "Scaled a resource", category: "deploys" },
 	"resource.restarted": { label: "Restarted a resource", category: "deploys" },
-	"resource.partial_transferred": {
-		label: "Moved a resource to another partial",
-		category: "deploys",
-	},
-	"resource.degraded": { label: "Resource degraded", category: "deploys" },
-	"resource.recovered": { label: "Resource recovered", category: "deploys" },
 	"secret.set": { label: "Set secrets", category: "deploys" },
 	"secret.deleted": { label: "Removed secrets", category: "deploys" },
-	"deployment.created": { label: "Deployed", category: "deploys" },
-	"deployment.ready": { label: "Deployment ready", category: "deploys" },
-	"deployment.failed": { label: "Deployment failed", category: "deploys" },
-	"deployment.crashed": { label: "Deployment crashed", category: "deploys" },
-	"deployment.canceled": { label: "Canceled a deployment", category: "deploys" },
 	"deployment.deleted": { label: "Deleted a deployment", category: "deploys" },
-	"build.created": { label: "Created a build", category: "deploys" },
-	"build.started": { label: "Started a build", category: "deploys" },
-	"build.succeeded": { label: "Build succeeded", category: "deploys" },
-	"build.failed": { label: "Build failed", category: "deploys" },
-	"build.canceled": { label: "Canceled a build", category: "deploys" },
 	"domain.created": { label: "Added a domain", category: "deploys" },
 	"domain.updated": { label: "Updated a domain", category: "deploys" },
 	"domain.deleted": { label: "Removed a domain", category: "deploys" },
@@ -106,6 +90,35 @@ const AUDIT_TYPES: Record<string, AuditType> = {
 		category: "workspaces",
 	},
 	"webhook.deleted": { label: "Removed a webhook", category: "workspaces" },
+	"resource.transferred": { label: "Moved a resource to another partial", category: "deploys" },
+	"deployment.requested": { label: "Deployed", category: "deploys" },
+	"deployment.cancel_requested": { label: "Canceled a deployment", category: "deploys" },
+	"build.requested": { label: "Requested a build", category: "deploys" },
+	"build.cancel_requested": { label: "Canceled a build", category: "deploys" },
+	"build_image.deleted": { label: "Deleted an expired build image", category: "deploys" },
+	"build_history.pruned": { label: "Pruned build history", category: "deploys" },
+	"deployment_history.pruned": { label: "Pruned deployment history", category: "deploys" },
+	"webhook_delivery.redelivered": { label: "Redelivered a webhook", category: "workspaces" },
+};
+
+/** Operational event types, which webhooks subscribe to beside audit actions. */
+const EVENT_TYPES: Record<string, AuditType> = {
+	"resource.partial_transferred": {
+		label: "Moved a resource to another partial",
+		category: "deploys",
+	},
+	"resource.degraded": { label: "Resource degraded", category: "deploys" },
+	"resource.recovered": { label: "Resource recovered", category: "deploys" },
+	"deployment.created": { label: "Deployed", category: "deploys" },
+	"deployment.ready": { label: "Deployment ready", category: "deploys" },
+	"deployment.failed": { label: "Deployment failed", category: "deploys" },
+	"deployment.crashed": { label: "Deployment crashed", category: "deploys" },
+	"deployment.canceled": { label: "Canceled a deployment", category: "deploys" },
+	"build.created": { label: "Created a build", category: "deploys" },
+	"build.started": { label: "Started a build", category: "deploys" },
+	"build.succeeded": { label: "Build succeeded", category: "deploys" },
+	"build.failed": { label: "Build failed", category: "deploys" },
+	"build.canceled": { label: "Canceled a build", category: "deploys" },
 };
 
 /** Events of the installation, listed only in the System audit log. */
@@ -121,9 +134,15 @@ const INSTALLATION_LABELS: Record<string, string> = {
 	"system_role.claimed": "Claimed a system role",
 	"system_role.granted": "Granted a system role",
 	"system_role.revoked": "Revoked a system role",
+	"session.revoked": "Revoked a session",
+	"user_sessions.revoked": "Signed a user out everywhere",
+	"cluster.registered": "A cluster registered",
 };
 
 export const AUDIT_EVENT_TYPES: readonly string[] = Object.keys(AUDIT_TYPES);
+
+/** Every type a webhook can subscribe to: audit actions and operational events. */
+export const WEBHOOK_EVENT_TYPES: readonly string[] = [...AUDIT_EVENT_TYPES, ...Object.keys(EVENT_TYPES)];
 
 export const AUDIT_CATEGORIES: {
 	value: AuditCategory | "all";
@@ -221,7 +240,7 @@ export function auditLabel(type: string, data?: JsonObject): string {
 		if (source === "custom") return domain.custom;
 		return domain.app[data?.["primary"] === true ? 0 : 1];
 	}
-	return AUDIT_TYPES[type]?.label ?? INSTALLATION_LABELS[type] ?? type;
+	return (AUDIT_TYPES[type] ?? EVENT_TYPES[type])?.label ?? INSTALLATION_LABELS[type] ?? type;
 }
 
 export interface AuditUser {

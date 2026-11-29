@@ -9,6 +9,7 @@ import (
 
 	apiDb "github.com/team-loco/loco/api/db"
 	genDb "github.com/team-loco/loco/api/gen/db"
+	"github.com/team-loco/loco/api/pkg/filtersql"
 	"github.com/team-loco/loco/internal/logquery"
 )
 
@@ -109,66 +110,66 @@ func ListAudit(ctx context.Context, db genDb.DBTX, q AuditQuery) ([]AuditEvent, 
 
 // CountAudit counts the events q selects, at most q.Limit of them.
 func CountAudit(ctx context.Context, db genDb.DBTX, q AuditQuery) (int64, error) {
-	b := &binder{}
-	sql := "SELECT count(*) FROM (SELECT 1" + auditFrom + auditWhere(q, b) + " LIMIT " + b.bind(q.Limit) + ") capped"
+	b := &filtersql.Binder{}
+	sql := "SELECT count(*) FROM (SELECT 1" + auditFrom + auditWhere(q, b) + " LIMIT " + b.Bind(q.Limit) + ") capped"
 	var n int64
-	err := db.QueryRow(ctx, apiDb.Named("CountAuditEvents", sql), b.args...).Scan(&n)
+	err := db.QueryRow(ctx, apiDb.Named("CountAuditEvents", sql), b.Args...).Scan(&n)
 	return n, err
 }
 
 func auditSQL(q AuditQuery) (string, []any) {
-	b := &binder{}
+	b := &filtersql.Binder{}
 	sql := auditSelect + auditWhere(q, b)
 	if q.Stream {
 		sql += " ORDER BY e.stream_position"
 	} else {
 		sql += " ORDER BY e.seq DESC"
 	}
-	sql += " LIMIT " + b.bind(q.Limit)
-	return sql, b.args
+	sql += " LIMIT " + b.Bind(q.Limit)
+	return sql, b.Args
 }
 
 // auditWhere is the conditions after auditFrom's WHERE.
-func auditWhere(q AuditQuery, b *binder) string {
+func auditWhere(q AuditQuery, b *filtersql.Binder) string {
 	sql := ""
 	if q.OrgID != uuid.Nil {
-		sql += " AND e.org_id = " + b.bind(q.OrgID)
+		sql += " AND e.org_id = " + b.Bind(q.OrgID)
 	} else if q.InstallationOnly {
 		sql += " AND e.org_id IS NULL"
 	}
 	if len(q.Types) > 0 {
-		sql += " AND e.type = ANY(" + b.bind(q.Types) + ")"
+		sql += " AND e.type = ANY(" + b.Bind(q.Types) + ")"
 	}
 	if q.WorkspaceID != nil {
-		sql += " AND e.workspace_id = " + b.bind(*q.WorkspaceID)
+		sql += " AND e.workspace_id = " + b.Bind(*q.WorkspaceID)
 	}
 	if q.ResourceID != nil {
-		sql += " AND e.resource_id = " + b.bind(*q.ResourceID)
+		sql += " AND e.resource_id = " + b.Bind(*q.ResourceID)
 	}
 	if q.ResourceIDs != nil {
-		sql += " AND e.resource_id = ANY(" + b.bind(q.ResourceIDs) + ")"
+		sql += " AND e.resource_id = ANY(" + b.Bind(q.ResourceIDs) + ")"
 	}
 	if q.ResourcesOnly {
 		sql += " AND r.workspace_id = e.workspace_id"
 	}
 	if q.EnvironmentID != nil {
-		sql += " AND e.environment_id = " + b.bind(*q.EnvironmentID)
+		sql += " AND e.environment_id = " + b.Bind(*q.EnvironmentID)
 	}
 	if q.Start != nil {
-		sql += " AND e.created_at >= " + b.bind(*q.Start)
+		sql += " AND e.created_at >= " + b.Bind(*q.Start)
 	}
 	if q.End != nil {
-		sql += " AND e.created_at < " + b.bind(*q.End)
+		sql += " AND e.created_at < " + b.Bind(*q.End)
 	}
 	if q.BeforeSeq > 0 {
-		sql += " AND e.seq < " + b.bind(q.BeforeSeq)
+		sql += " AND e.seq < " + b.Bind(q.BeforeSeq)
 	}
 	if q.Stream || q.AfterPosition != nil {
 		var position int64
 		if q.AfterPosition != nil {
 			position = *q.AfterPosition
 		}
-		sql += " AND e.stream_position > " + b.bind(position)
+		sql += " AND e.stream_position > " + b.Bind(position)
 	}
 	if q.Filter != nil {
 		sql += " AND " + querySQL(q.Filter, b)
@@ -191,13 +192,13 @@ const facetValues = `(VALUES ('type', e.type), ('severity', event_severity(e.typ
 // FacetAudit counts each facet key's values over the newest q.Limit events q selects, ignoring q.Filter.
 func FacetAudit(ctx context.Context, db genDb.DBTX, q AuditQuery) ([]Facet, error) {
 	q.Filter = nil
-	b := &binder{}
+	b := &filtersql.Binder{}
 	sql := "SELECT f.key, f.value, count(*) FROM (SELECT e.type, e.data, e.actor_type, e.actor_token_name, " +
 		"u.name AS user_name, r.name AS resource_name" + auditFrom + auditWhere(q, b) +
-		" ORDER BY e.seq DESC LIMIT " + b.bind(q.Limit) + ") e" +
+		" ORDER BY e.seq DESC LIMIT " + b.Bind(q.Limit) + ") e" +
 		" CROSS JOIN LATERAL " + facetValues + " f(key, value) WHERE f.value <> '' GROUP BY f.key, f.value" +
 		" ORDER BY f.key, count(*) DESC, f.value"
-	rows, err := db.Query(ctx, apiDb.Named("CountAuditEventFacets", sql), b.args...)
+	rows, err := db.Query(ctx, apiDb.Named("CountAuditEventFacets", sql), b.Args...)
 	if err != nil {
 		return nil, err
 	}

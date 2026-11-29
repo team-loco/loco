@@ -49,6 +49,7 @@ import (
 	"github.com/team-loco/loco/api/webhooks"
 	"github.com/team-loco/loco/gen/go/loco/admin/v1/adminv1connect"
 	"github.com/team-loco/loco/gen/go/loco/agent/v1/agentv1connect"
+	"github.com/team-loco/loco/gen/go/loco/audit/v1/auditv1connect"
 	"github.com/team-loco/loco/gen/go/loco/auth/v1/authv1connect"
 	"github.com/team-loco/loco/gen/go/loco/build/v1/buildv1connect"
 	"github.com/team-loco/loco/gen/go/loco/cluster/v1/clusterv1connect"
@@ -282,6 +283,7 @@ type deps struct {
 	user          *service.UserServer
 	auth          *service.AuthServer
 	event         *service.EventServer
+	audit         *service.AuditServer
 	webhook       *service.WebhookServer
 	org           *service.OrgServer
 	workspace     *service.WorkspaceServer
@@ -472,6 +474,7 @@ func newDeps(
 		user:        service.NewUserServer(pool, queries, machine),
 		auth:        authServiceHandler,
 		event:       service.NewEventServer(pool, queries),
+		audit:       service.NewAuditServer(pool, queries),
 		webhook: service.NewWebhookServer(
 			pool, queries, secretKeyProvider, ac.WebhooksAllowPrivate, ac.CountLimits,
 		),
@@ -558,7 +561,7 @@ func newRPCServers(
 		tracingInterceptor,
 		deadlineInterceptor.Interceptor(),
 		errorInterceptor,
-		interceptor.NewContextInterceptor().Interceptor(),
+		interceptor.NewContextInterceptor(ac.TrustedProxyHops).Interceptor(),
 		interceptor.NewAuthInterceptor(d.machine, d.verifier, d.resolver, d.authorizer, ac.StreamAuth).
 			WebCookies(auth.NewWebCookies(ac.WebURL, ac.CORSAllowedOrigins)).Interceptor(),
 		streamLimiter.Interceptor(),
@@ -584,6 +587,7 @@ func registerHandlers(mux *http.ServeMux, baseServer, authenticatedServer *conne
 	userv1connect.RegisterUserServiceHandler(authenticatedServer, d.user)
 	authv1connect.RegisterAuthServiceHandler(authenticatedServer, d.auth)
 	eventv1connect.RegisterEventServiceHandler(authenticatedServer, d.event)
+	auditv1connect.RegisterAuditServiceHandler(authenticatedServer, d.audit)
 	webhookv1connect.RegisterWebhookServiceHandler(authenticatedServer, d.webhook)
 	orgv1connect.RegisterOrgServiceHandler(authenticatedServer, d.org)
 	workspacev1connect.RegisterWorkspaceServiceHandler(authenticatedServer, d.workspace)

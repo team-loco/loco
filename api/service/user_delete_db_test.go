@@ -218,7 +218,7 @@ func TestDeleteUserEventCarriesRemovedIdentity(t *testing.T) {
 
 	const recordedQuery = `SELECT COALESCE(
 		data->'identity' = '{"issuer": "https://idp.example.com", "subject": "sub-1"}', false)
-		FROM events WHERE type = 'user.deleted' AND subject_id = $1`
+		FROM audit_log WHERE action = 'user.deleted' AND target_id = $1`
 	var recorded bool
 	if err := f.pool.QueryRow(ctx, recordedQuery, userID).Scan(&recorded); err != nil {
 		t.Fatal(err)

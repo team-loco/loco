@@ -8,6 +8,8 @@ import (
 	"slices"
 	"time"
 
+	"github.com/team-loco/loco/api/audit"
+
 	"github.com/google/uuid"
 	"github.com/team-loco/loco/api/events"
 	genDb "github.com/team-loco/loco/api/gen/db"
@@ -130,11 +132,10 @@ func (a *applier) create(ctx context.Context, qtx *genDb.Queries, op configplan.
 	if domainErr := a.syncDomains(ctx, qtx, resourceID, op.Desired.Domains); domainErr != nil {
 		return domainErr
 	}
-	if eventErr := events.Record(ctx, qtx, events.Event{
-		Type:        events.ResourceCreated,
+	if eventErr := audit.Record(ctx, qtx, audit.Action{
+		Name:        audit.ResourceCreated,
 		WorkspaceID: new(a.env.WorkspaceID),
-		SubjectType: events.SubjectResource,
-		SubjectID:   new(resourceID),
+		Target:      audit.Target{Type: events.SubjectResource, ID: new(resourceID)},
 		Data:        map[string]any{events.FieldName: op.Service, events.FieldPartial: a.partial},
 	}); eventErr != nil {
 		return eventErr
@@ -157,13 +158,7 @@ func (a *applier) importService(ctx context.Context, qtx *genDb.Queries, op conf
 	if err := bumpResourceEnvironmentRevisions(ctx, qtx, res.ID); err != nil {
 		return err
 	}
-	if err := events.Record(ctx, qtx, events.Event{
-		Type:        events.ResourcePartial,
-		WorkspaceID: new(res.WorkspaceID),
-		SubjectType: events.SubjectResource,
-		SubjectID:   new(res.ID),
-		Data:        map[string]any{events.FieldPartial: a.partial, events.FieldFrom: ""},
-	}); err != nil {
+	if err := recordPartialTransfer(ctx, qtx, res, a.partial, ""); err != nil {
 		return err
 	}
 	return a.update(ctx, qtx, op)
@@ -191,11 +186,10 @@ func (a *applier) delete(ctx context.Context, qtx *genDb.Queries, op configplan.
 	if err := qtx.DeleteResource(ctx, res.ID); err != nil {
 		return fmt.Errorf("delete resource: %w", err)
 	}
-	return events.Record(ctx, qtx, events.Event{
-		Type:        events.ResourceDeleted,
+	return audit.Record(ctx, qtx, audit.Action{
+		Name:        audit.ResourceDeleted,
 		WorkspaceID: new(res.WorkspaceID),
-		SubjectType: events.SubjectResource,
-		SubjectID:   new(res.ID),
+		Target:      audit.Target{Type: events.SubjectResource, ID: new(res.ID)},
 		Data:        map[string]any{events.FieldName: res.Name, events.FieldPartial: a.partial},
 	})
 }
@@ -212,13 +206,12 @@ func (a *applier) removeFromEnvironment(ctx context.Context, qtx *genDb.Queries,
 		if err := qtx.DeleteResourceDomain(ctx, domain.ID); err != nil {
 			return fmt.Errorf("delete domain %s: %w", domain.Domain, err)
 		}
-		if err := events.Record(ctx, qtx, events.Event{
-			Type:          events.DomainDeleted,
+		if err := audit.Record(ctx, qtx, audit.Action{
+			Name:          audit.DomainDeleted,
 			EnvironmentID: new(a.env.ID),
 			WorkspaceID:   new(res.WorkspaceID),
 			ResourceID:    new(res.ID),
-			SubjectType:   events.SubjectDomain,
-			SubjectID:     new(domain.ID),
+			Target:        audit.Target{Type: events.SubjectDomain, ID: new(domain.ID)},
 			Data:          domainEventData(domain.Domain, domain.DomainSource, domain.IsPrimary, nil),
 		}); err != nil {
 			return err
@@ -259,13 +252,12 @@ func (a *applier) createDomain(
 	if err != nil {
 		return uuid.UUID{}, fmt.Errorf("create domain %s: %w", domain, err)
 	}
-	return domainID, events.Record(ctx, qtx, events.Event{
-		Type:          events.DomainCreated,
+	return domainID, audit.Record(ctx, qtx, audit.Action{
+		Name:          audit.DomainCreated,
 		EnvironmentID: new(a.env.ID),
 		WorkspaceID:   new(a.env.WorkspaceID),
 		ResourceID:    new(resourceID),
-		SubjectType:   events.SubjectDomain,
-		SubjectID:     new(domainID),
+		Target:        audit.Target{Type: events.SubjectDomain, ID: new(domainID)},
 		Data: domainEventData(domain, genDb.DomainSourceApp, isPrimary,
 			map[string]any{events.FieldResourceID: resourceID.String()}),
 	})
@@ -345,7 +337,8 @@ func (a *applier) deploy(
 	if bumpErr := bumpEnvironmentRevision(ctx, qtx, a.env.ID); bumpErr != nil {
 		return bumpErr
 	}
-	if eventErr := recordDeploymentCreated(ctx, qtx, res, a.env.ID, deploymentID, regions); eventErr != nil {
+	eventErr := recordDeploymentCreated(ctx, qtx, res, a.env.ID, deploymentID, regions, a.trigger())
+	if eventErr != nil {
 		return eventErr
 	}
 	a.started = append(a.started, &planv1.StartedDeployment{
@@ -364,14 +357,37 @@ func (a *applier) trigger() genDb.DeploymentTrigger {
 	return genDb.DeploymentTriggerDeploy
 }
 
+// recordDeploymentCreated records the request for the deployment and its deployment.created event.
 func recordDeploymentCreated(
 	ctx context.Context,
 	qtx *genDb.Queries,
 	res genDb.Resource,
 	environmentID, deploymentID uuid.UUID,
 	regions []string,
+	trigger genDb.DeploymentTrigger,
 ) error {
-	return events.Record(ctx, qtx, events.Event{
+	created := deploymentCreatedEvent(res, environmentID, deploymentID, regions, trigger)
+	if err := audit.Record(ctx, qtx, audit.Action{
+		Name:          audit.DeploymentRequested,
+		EnvironmentID: created.EnvironmentID,
+		WorkspaceID:   created.WorkspaceID,
+		ResourceID:    created.ResourceID,
+		Target:        audit.Target{Type: events.SubjectDeployment, ID: created.SubjectID},
+		Data:          created.Data,
+	}); err != nil {
+		return err
+	}
+	return events.Record(ctx, qtx, created)
+}
+
+// deploymentCreatedEvent is the deployment.created event, which names what triggered the deployment.
+func deploymentCreatedEvent(
+	res genDb.Resource,
+	environmentID, deploymentID uuid.UUID,
+	regions []string,
+	trigger genDb.DeploymentTrigger,
+) events.Event {
+	return events.Event{
 		Type:          events.DeploymentCreated,
 		EnvironmentID: new(environmentID),
 		WorkspaceID:   new(res.WorkspaceID),
@@ -382,8 +398,9 @@ func recordDeploymentCreated(
 			events.FieldResourceID:    res.ID.String(),
 			events.FieldEnvironmentID: environmentID.String(),
 			events.FieldRegions:       regions,
+			events.FieldTrigger:       string(trigger),
 		},
-	})
+	}
 }
 
 func (a *applier) currentBuild(

@@ -8,6 +8,8 @@ import (
 	"slices"
 	"time"
 
+	"github.com/team-loco/loco/api/audit"
+
 	"connectrpc.com/connect/v2"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -196,11 +198,10 @@ func (s *ResourceServer) CreateResource(
 				return domainErr
 			}
 		}
-		return events.Record(ctx, qtx, events.Event{
-			Type:        events.ResourceCreated,
+		return audit.Record(ctx, qtx, audit.Action{
+			Name:        audit.ResourceCreated,
 			WorkspaceID: new(workspaceID),
-			SubjectType: events.SubjectResource,
-			SubjectID:   new(resourceID),
+			Target:      audit.Target{Type: events.SubjectResource, ID: new(resourceID)},
 			Data:        map[string]any{events.FieldName: name},
 		})
 	})
@@ -433,12 +434,11 @@ func (s *ResourceServer) UpdateResource(
 		if !metadataChanged && environmentID != uuid.Nil {
 			eventEnvironment = &environmentID
 		}
-		return events.Record(ctx, qtx, events.Event{
+		return audit.Record(ctx, qtx, audit.Action{
+			Name:          audit.ResourceUpdated,
 			EnvironmentID: eventEnvironment,
-			Type:          events.ResourceUpdated,
 			ResourceID:    new(resourceID),
-			SubjectType:   events.SubjectResource,
-			SubjectID:     new(resourceID),
+			Target:        audit.Target{Type: events.SubjectResource, ID: new(resourceID)},
 		})
 	})
 	if err != nil {
@@ -572,11 +572,10 @@ func (s *ResourceServer) DeleteResource(
 		if deleteErr := qtx.DeleteResource(ctx, resourceID); deleteErr != nil {
 			return fmt.Errorf("delete resource: %w", deleteErr)
 		}
-		return events.Record(ctx, qtx, events.Event{
-			Type:        events.ResourceDeleted,
+		return audit.Record(ctx, qtx, audit.Action{
+			Name:        audit.ResourceDeleted,
 			WorkspaceID: new(res.WorkspaceID),
-			SubjectType: events.SubjectResource,
-			SubjectID:   new(resourceID),
+			Target:      audit.Target{Type: events.SubjectResource, ID: new(resourceID)},
 			Data:        map[string]any{events.FieldName: res.Name},
 		})
 	})
@@ -744,16 +743,17 @@ func (s *ResourceServer) scaleCurrentDeployments(
 	if req.Region != nil {
 		scaled[events.FieldRegion] = req.GetRegion()
 	}
-	scaledEvent := events.Event{
-		Type:          events.ResourceScaled,
+	if err = s.redeployRegions(ctx, qtx, res, environmentID, plans); err != nil {
+		return err
+	}
+	if err = audit.Record(ctx, qtx, audit.Action{
+		Name:          audit.ResourceScaled,
 		EnvironmentID: new(environmentID),
 		WorkspaceID:   new(res.WorkspaceID),
-		SubjectType:   events.SubjectResource,
-		SubjectID:     new(resourceID),
+		Target:        audit.Target{Type: events.SubjectResource, ID: new(resourceID), Name: res.Name},
 		Data:          scaled,
-	}
-	if deployErr := s.redeployRegions(ctx, qtx, res, environmentID, plans, scaledEvent); deployErr != nil {
-		return deployErr
+	}); err != nil {
+		return err
 	}
 	spec, err := converter.DeserializeResourceSpec(config.Spec, res.Type)
 	if err != nil {
@@ -855,7 +855,6 @@ func (s *ResourceServer) redeployRegions(
 	res genDb.Resource,
 	environmentID uuid.UUID,
 	plans []regionRedeploy,
-	ev events.Event,
 ) error {
 	principal, err := principalFrom(ctx)
 	if err != nil {
@@ -891,7 +890,7 @@ func (s *ResourceServer) redeployRegions(
 			return targetErr
 		}
 		source := plan.source[0]
-		if _, deployErr := createDeployment(ctx, qtx, &counts, newDeployment{
+		deploymentID, deployErr := createDeployment(ctx, qtx, &counts, newDeployment{
 			params: genDb.CreateDeploymentParams{
 				ResourceID:         res.ID,
 				EnvironmentID:      environmentID,
@@ -907,11 +906,16 @@ func (s *ResourceServer) redeployRegions(
 			resolved: storedResolution(source.Deployment),
 			targets:  targets,
 			render:   render.payload,
-		}); deployErr != nil {
+		})
+		if deployErr != nil {
 			return deployErr
 		}
+		created := deploymentCreatedEvent(res, environmentID, deploymentID, regions, genDb.DeploymentTriggerScale)
+		if eventErr := events.Record(ctx, qtx, created); eventErr != nil {
+			return eventErr
+		}
 	}
-	return events.Record(ctx, qtx, ev)
+	return nil
 }
 
 func validateScaleRequest(r *resourcev1.ScaleResourceRequest) error {

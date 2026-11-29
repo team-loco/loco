@@ -11,6 +11,8 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/team-loco/loco/api/audit"
+
 	"connectrpc.com/connect/v2/connectinprocess"
 	"github.com/team-loco/loco/gen/go/loco/auth/v1/authv1connect"
 
@@ -18,7 +20,6 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/team-loco/loco/api/auth"
 	"github.com/team-loco/loco/api/db/dbtest"
-	"github.com/team-loco/loco/api/events"
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/reqctx"
 	"github.com/team-loco/loco/api/tvm"
@@ -598,8 +599,8 @@ type commitCheckingStore struct {
 
 func (c *commitCheckingStore) Set(ctx context.Context, key string, value []byte, ttl time.Duration) error {
 	if strings.HasPrefix(key, c.key) {
-		query := "SELECT count(*) FROM events WHERE type = $1"
-		err := c.pool.QueryRow(ctx, query, events.CLILoginApproved).Scan(&c.approved)
+		query := "SELECT count(*) FROM audit_log WHERE action = $1"
+		err := c.pool.QueryRow(ctx, query, audit.CLILoginApproved).Scan(&c.approved)
 		if err != nil {
 			c.t.Fatalf("count approval events: %v", err)
 		}

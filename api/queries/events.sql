@@ -21,14 +21,29 @@ SELECT position FROM event_stream_counter WHERE singleton;
 SELECT position FROM event_stream_counter WHERE singleton FOR UPDATE;
 
 -- name: PublishEvents :one
-WITH batch AS (
-    SELECT seq, sqlc.arg('position')::bigint + row_number() OVER (ORDER BY seq) AS position
-    FROM (SELECT seq FROM events WHERE stream_position IS NULL ORDER BY seq LIMIT sqlc.arg('batch_size')) unpublished
-), published AS (
+-- Numbers the unpublished events and audit records together, in seq order.
+WITH unpublished AS (
+    SELECT u.seq FROM (
+        (SELECT seq FROM events WHERE stream_position IS NULL ORDER BY seq LIMIT sqlc.arg('batch_size'))
+        UNION ALL
+        (SELECT seq FROM audit_log WHERE stream_position IS NULL ORDER BY seq LIMIT sqlc.arg('batch_size'))
+    ) u
+    ORDER BY u.seq
+    LIMIT sqlc.arg('batch_size')
+), batch AS (
+    SELECT seq, sqlc.arg('position')::bigint + row_number() OVER (ORDER BY seq) AS position FROM unpublished
+), published_events AS (
     UPDATE events SET stream_position = batch.position FROM batch WHERE events.seq = batch.seq
     RETURNING events.stream_position
+), published_audit AS (
+    UPDATE audit_log SET stream_position = batch.position FROM batch WHERE audit_log.seq = batch.seq
+    RETURNING audit_log.stream_position
 )
 UPDATE event_stream_counter
-SET position = COALESCE((SELECT max(stream_position) FROM published), position)
+SET position = COALESCE((
+    SELECT max(p.stream_position) FROM (
+        SELECT stream_position FROM published_events UNION ALL SELECT stream_position FROM published_audit
+    ) p
+), position)
 WHERE singleton
 RETURNING position;

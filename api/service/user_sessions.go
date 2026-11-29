@@ -4,6 +4,9 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/team-loco/loco/api/audit"
+	"github.com/team-loco/loco/api/events"
+
 	"github.com/google/uuid"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
@@ -50,6 +53,9 @@ func (s *UserServer) ListSessions(
 	return &userv1.ListSessionsResponse{Sessions: sessions}, nil
 }
 
+// fieldSessionID names the revoked session in session.revoked.
+const fieldSessionID = "sessionId"
+
 func (s *UserServer) RevokeSession(
 	ctx context.Context,
 	req *userv1.RevokeSessionRequest,
@@ -62,9 +68,21 @@ func (s *UserServer) RevokeSession(
 	if err != nil {
 		return nil, err
 	}
-	err = s.queries.DeleteSessionForUser(ctx, genDb.DeleteSessionForUserParams{ID: id, UserID: userID})
+	err = withTx(ctx, s.db, func(qtx *genDb.Queries) error {
+		if deleteErr := qtx.DeleteSessionForUser(
+			ctx,
+			genDb.DeleteSessionForUserParams{ID: id, UserID: userID},
+		); deleteErr != nil {
+			return fmt.Errorf("revoke account session: %w", deleteErr)
+		}
+		return audit.Record(ctx, qtx, audit.Action{
+			Name:   audit.SessionRevoked,
+			Target: audit.Target{Type: events.SubjectUser, ID: new(userID)},
+			Data:   map[string]any{fieldSessionID: id.String()},
+		})
+	})
 	if err != nil {
-		return nil, fmt.Errorf("revoke account session: %w", err)
+		return nil, err
 	}
 	return &userv1.RevokeSessionResponse{}, nil
 }
@@ -80,8 +98,17 @@ func (s *UserServer) RevokeUserSessions(
 	if err != nil {
 		return nil, err
 	}
-	if err = s.queries.DeleteSessionsForUser(ctx, userID); err != nil {
-		return nil, fmt.Errorf("revoke user sessions: %w", err)
+	err = withTx(ctx, s.db, func(qtx *genDb.Queries) error {
+		if deleteErr := qtx.DeleteSessionsForUser(ctx, userID); deleteErr != nil {
+			return fmt.Errorf("revoke user sessions: %w", deleteErr)
+		}
+		return audit.Record(ctx, qtx, audit.Action{
+			Name:   audit.UserSessionsRevoked,
+			Target: audit.Target{Type: events.SubjectUser, ID: new(userID)},
+		})
+	})
+	if err != nil {
+		return nil, err
 	}
 	return &userv1.RevokeUserSessionsResponse{}, nil
 }

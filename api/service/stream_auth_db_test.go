@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/team-loco/loco/api/audit"
+
 	"connectrpc.com/connect/v2"
 	"connectrpc.com/connect/v2/connecthttp"
 	"github.com/google/uuid"
@@ -341,7 +343,7 @@ func TestOwnedEventStreamSurvivesIssuerDeletionUntilRevocation(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err = events.Record(f.owner, f.queries, events.Event{
-		Type: events.WorkspaceCreated, OrgID: new(uuid.MustParse(f.orgID)), WorkspaceID: &workspaceID,
+		Type: audit.WorkspaceCreated, OrgID: new(uuid.MustParse(f.orgID)), WorkspaceID: &workspaceID,
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -384,7 +386,7 @@ func newStreamCredentialFixture(t *testing.T) (*eventFixture, uuid.UUID, uuid.UU
 		t.Fatal(err)
 	}
 	if err = events.Record(f.owner, f.queries, events.Event{
-		Type: events.WorkspaceCreated, OrgID: new(uuid.MustParse(f.orgID)), WorkspaceID: &workspaceID,
+		Type: audit.WorkspaceCreated, OrgID: new(uuid.MustParse(f.orgID)), WorkspaceID: &workspaceID,
 	}); err != nil {
 		t.Fatal(err)
 	}

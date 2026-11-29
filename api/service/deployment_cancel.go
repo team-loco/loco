@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/team-loco/loco/api/audit"
+
 	"connectrpc.com/connect/v2"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -242,6 +244,12 @@ func (s *DeploymentServer) cancelDeployment(
 	if bumpErr := bumpEnvironmentRevision(ctx, qtx, deployment.EnvironmentID); bumpErr != nil {
 		return nil, bumpErr
 	}
+	data := map[string]any{
+		events.FieldDeploymentID: deploymentID.String(),
+		events.FieldReverted:     reverted,
+		events.FieldKept:         kept,
+		events.FieldRollbacks:    rollbacks,
+	}
 	if err = events.Record(ctx, qtx, events.Event{
 		Type:          events.DeploymentCanceled,
 		WorkspaceID:   new(resource.WorkspaceID),
@@ -249,12 +257,17 @@ func (s *DeploymentServer) cancelDeployment(
 		EnvironmentID: new(deployment.EnvironmentID),
 		SubjectType:   events.SubjectDeployment,
 		SubjectID:     new(deploymentID),
-		Data: map[string]any{
-			events.FieldDeploymentID: deploymentID.String(),
-			events.FieldReverted:     reverted,
-			events.FieldKept:         kept,
-			events.FieldRollbacks:    rollbacks,
-		},
+		Data:          data,
+	}); err != nil {
+		return nil, err
+	}
+	if err = audit.Record(ctx, qtx, audit.Action{
+		Name:          audit.DeploymentCancelRequested,
+		WorkspaceID:   new(resource.WorkspaceID),
+		ResourceID:    new(resource.ID),
+		EnvironmentID: new(deployment.EnvironmentID),
+		Target:        audit.Target{Type: events.SubjectDeployment, ID: new(deploymentID)},
+		Data:          data,
 	}); err != nil {
 		return nil, err
 	}
@@ -357,6 +370,7 @@ func rollbackRegions(
 		canceled.EnvironmentID,
 		restored,
 		regionNames,
+		genDb.DeploymentTriggerRollback,
 	); err != nil {
 		return uuid.Nil, err
 	}

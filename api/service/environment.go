@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/team-loco/loco/api/audit"
+
 	"connectrpc.com/connect/v2"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -116,12 +118,11 @@ func (s *EnvironmentServer) CreateEnvironment(
 			return fmt.Errorf("insert environment: %w", createErr)
 		}
 		env = created
-		return events.Record(ctx, qtx, events.Event{
-			Type:          events.EnvironmentCreated,
+		return audit.Record(ctx, qtx, audit.Action{
+			Name:          audit.EnvironmentCreated,
 			EnvironmentID: new(env.ID),
 			WorkspaceID:   new(workspaceID),
-			SubjectType:   events.SubjectEnvironment,
-			SubjectID:     new(env.ID),
+			Target:        audit.Target{Type: events.SubjectEnvironment, ID: new(env.ID)},
 			Data:          map[string]any{events.FieldName: env.Name},
 		})
 	})
@@ -237,12 +238,11 @@ func (s *EnvironmentServer) UpdateEnvironment(
 		if updateErr != nil {
 			return fmt.Errorf("update environment: %w", updateErr)
 		}
-		return events.Record(ctx, qtx, events.Event{
-			Type:          events.EnvironmentUpdated,
+		return audit.Record(ctx, qtx, audit.Action{
+			Name:          audit.EnvironmentUpdated,
 			EnvironmentID: new(envID),
 			WorkspaceID:   new(existing.WorkspaceID),
-			SubjectType:   events.SubjectEnvironment,
-			SubjectID:     new(envID),
+			Target:        audit.Target{Type: events.SubjectEnvironment, ID: new(envID)},
 			Data:          map[string]any{events.FieldName: updated.Name},
 		})
 	})
@@ -281,12 +281,11 @@ func (s *EnvironmentServer) DeleteEnvironment(
 		if deleteErr := qtx.DeleteEnvironment(ctx, envID); deleteErr != nil {
 			return fmt.Errorf("delete environment: %w", deleteErr)
 		}
-		return events.Record(ctx, qtx, events.Event{
-			Type:          events.EnvironmentDeleted,
+		return audit.Record(ctx, qtx, audit.Action{
+			Name:          audit.EnvironmentDeleted,
 			EnvironmentID: new(envID),
 			WorkspaceID:   new(existing.WorkspaceID),
-			SubjectType:   events.SubjectEnvironment,
-			SubjectID:     new(envID),
+			Target:        audit.Target{Type: events.SubjectEnvironment, ID: new(envID)},
 			Data:          map[string]any{events.FieldName: existing.Name},
 		})
 	})

@@ -10,11 +10,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/team-loco/loco/api/audit"
+
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/team-loco/loco/api/db/dbtest"
-	"github.com/team-loco/loco/api/events"
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/limits"
 )
@@ -416,8 +417,8 @@ func TestResolveRecordsTheAccountEmailMove(t *testing.T) {
 	}
 	var recorded int
 	if err := pool.QueryRow(t.Context(),
-		`SELECT COUNT(*) FROM events WHERE type = $1 AND subject_id = $2 AND data->>'email' = $3`,
-		events.UserUpdated, user.ID, newAccountEmail).Scan(&recorded); err != nil {
+		`SELECT COUNT(*) FROM audit_log WHERE action = $1 AND target_id = $2 AND data->>'email' = $3`,
+		audit.UserUpdated, user.ID, newAccountEmail).Scan(&recorded); err != nil {
 		t.Fatalf("count events: %v", err)
 	}
 	if recorded != 1 {
@@ -503,8 +504,12 @@ func (f *invitationFixture) claimedBy(t *testing.T, id uuid.UUID) *uuid.UUID {
 func (f *invitationFixture) events(t *testing.T, eventType string, subjectID uuid.UUID) int {
 	t.Helper()
 	var n int
-	if err := f.pool.QueryRow(t.Context(),
-		`SELECT COUNT(*) FROM events WHERE type = $1 AND subject_id = $2`, eventType, subjectID).Scan(&n); err != nil {
+	if err := f.pool.QueryRow(
+		t.Context(),
+		`SELECT COUNT(*) FROM audit_log WHERE action = $1 AND target_id = $2`,
+		eventType,
+		subjectID,
+	).Scan(&n); err != nil {
 		t.Fatalf("count events: %v", err)
 	}
 	return n
@@ -530,10 +535,10 @@ func TestResolveClaimsTheInvitationForANewUser(t *testing.T) {
 	if claimed := f.claimedBy(t, invitation.ID); claimed == nil || *claimed != user.ID {
 		t.Fatalf("claimed_by = %v, want %s", claimed, user.ID)
 	}
-	if n := f.events(t, events.OrgMemberAdded, user.ID); n != 1 {
+	if n := f.events(t, audit.OrgMemberAdded, user.ID); n != 1 {
 		t.Fatalf("org_member.added events = %d, want 1", n)
 	}
-	if n := f.events(t, events.InvitationClaimed, invitation.ID); n != 1 {
+	if n := f.events(t, audit.InvitationClaimed, invitation.ID); n != 1 {
 		t.Fatalf("invitation.claimed events = %d, want 1", n)
 	}
 }
@@ -547,8 +552,8 @@ func TestResolveInvitationClaimRollsBackWithTheSignup(t *testing.T) {
 		CREATE FUNCTION fail_claim() RETURNS trigger AS $$
 		BEGIN RAISE EXCEPTION 'injected failure'; END;
 		$$ LANGUAGE plpgsql;
-		CREATE TRIGGER fail_claim BEFORE INSERT ON events
-		FOR EACH ROW WHEN (NEW.type = 'invitation.claimed') EXECUTE FUNCTION fail_claim();`); err != nil {
+		CREATE TRIGGER fail_claim BEFORE INSERT ON audit_log
+		FOR EACH ROW WHEN (NEW.action = 'invitation.claimed') EXECUTE FUNCTION fail_claim();`); err != nil {
 		t.Fatalf("install failure trigger: %v", err)
 	}
 
@@ -568,8 +573,8 @@ func TestResolveInvitationClaimRollsBackWithTheSignup(t *testing.T) {
 		t.Fatalf("count scopes: %v", err)
 	}
 	if err := f.pool.QueryRow(t.Context(),
-		`SELECT COUNT(*) FROM events WHERE type = ANY($1)`,
-		[]string{events.UserCreated, events.OrgMemberAdded}).Scan(&memberEvents); err != nil {
+		`SELECT COUNT(*) FROM audit_log WHERE action = ANY($1)`,
+		[]string{audit.UserCreated, audit.OrgMemberAdded}).Scan(&memberEvents); err != nil {
 		t.Fatalf("count events: %v", err)
 	}
 	if scopes != 0 || memberEvents != 0 {
@@ -662,7 +667,7 @@ func TestResolveClaimsAnInvitationOnTheNextRequest(t *testing.T) {
 	if claimed := f.claimedBy(t, invitation.ID); claimed == nil || *claimed != user.ID {
 		t.Fatalf("claimed_by = %v, want %s", claimed, user.ID)
 	}
-	if n := f.events(t, events.InvitationClaimed, invitation.ID); n != 1 {
+	if n := f.events(t, audit.InvitationClaimed, invitation.ID); n != 1 {
 		t.Fatalf("invitation.claimed events = %d, want 1", n)
 	}
 }
@@ -719,7 +724,7 @@ func TestResolveClaimsInvitationsFromSeveralOrgsTogether(t *testing.T) {
 	if !f.isMember(t, user.ID, first) || !f.isMember(t, user.ID, second) {
 		t.Fatal("not a member of both inviting orgs")
 	}
-	if n := f.events(t, events.OrgMemberAdded, user.ID); n != 2 {
+	if n := f.events(t, audit.OrgMemberAdded, user.ID); n != 2 {
 		t.Fatalf("org_member.added events = %d, want 2", n)
 	}
 }

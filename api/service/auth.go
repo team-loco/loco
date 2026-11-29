@@ -11,9 +11,10 @@ import (
 	"fmt"
 	"log/slog"
 	"math/big"
-	"net/netip"
 	"strings"
 	"time"
+
+	"github.com/team-loco/loco/api/audit"
 
 	"connectrpc.com/connect/v2"
 	"github.com/google/uuid"
@@ -25,6 +26,7 @@ import (
 	"github.com/team-loco/loco/api/authz"
 	"github.com/team-loco/loco/api/events"
 	genDb "github.com/team-loco/loco/api/gen/db"
+	"github.com/team-loco/loco/api/reqctx"
 	"github.com/team-loco/loco/api/tvm"
 	authv1 "github.com/team-loco/loco/gen/go/loco/auth/v1"
 	"github.com/team-loco/loco/internal/bearer"
@@ -37,7 +39,6 @@ const (
 	devicePollInterval = 5 * time.Second
 	userCodeAlphabet   = "BCDFGHJKLMNPQRSTVWXZ"
 	userCodeLength     = 8
-	forwardedForHeader = "X-Forwarded-For"
 	maxStoredUserAgent = 256
 	maxUserCodeDraws   = 5
 )
@@ -145,32 +146,6 @@ func pkceMatches(verifier, challenge string) bool {
 	return subtle.ConstantTimeCompare([]byte(computed), []byte(challenge)) == 1
 }
 
-// clientAddress is where a request came from, recorded for display and audit only; never base an
-// access decision on it. Each of trustedProxyHops proxies in front of the API appends the address
-// it received the request from to X-Forwarded-For, so the entry that many places from the right is
-// the first one a client cannot choose. Without trusted proxies, or when the header is shorter or
-// unparsable, the peer address is used.
-func clientAddress(info *connect.CallInfo, trustedProxyHops int) netip.Addr {
-	if trustedProxyHops > 0 {
-		var entries []string
-		for _, line := range info.RequestHeader().Values(forwardedForHeader) {
-			for entry := range strings.SplitSeq(line, ",") {
-				entries = append(entries, strings.TrimSpace(entry))
-			}
-		}
-		if len(entries) >= trustedProxyHops {
-			if addr, err := netip.ParseAddr(entries[len(entries)-trustedProxyHops]); err == nil {
-				return addr
-			}
-		}
-	}
-	peer, err := netip.ParseAddrPort(info.PeerAddr)
-	if err != nil {
-		return netip.Addr{}
-	}
-	return peer.Addr()
-}
-
 func webGrant(ctx context.Context) (cliGrant, error) {
 	p, err := principalFrom(ctx)
 	if err != nil {
@@ -191,7 +166,7 @@ func (s *AuthServer) issue(
 	grant cliGrant,
 	info *connect.CallInfo,
 ) (*authv1.CLITokens, error) {
-	ip := clientAddress(info, s.web.TrustedProxyHops)
+	ip := reqctx.ClientAddress(info, s.web.TrustedProxyHops)
 	ua := info.RequestHeader().Get("User-Agent")
 	var access, refresh string
 	err := withTx(ctx, s.db, func(qtx *genDb.Queries) error {
@@ -208,13 +183,9 @@ func (s *AuthServer) issue(
 		if issueErr != nil {
 			return issueErr
 		}
-		return events.Record(ctx, qtx, events.Event{
-			Type:        events.CLILoginCompleted,
-			ActorType:   string(genDb.EntityTypeUser),
-			ActorID:     new(grant.UserID),
-			SubjectType: events.SubjectUser,
-			SubjectID:   new(grant.UserID),
-			Data:        map[string]any{events.FieldIP: ip, events.FieldUserAgent: ua},
+		return audit.RecordUser(ctx, qtx, grant.UserID, genDb.CredentialTypeCliSession, audit.Action{
+			Name:   audit.CLILoginCompleted,
+			Target: audit.Target{Type: events.SubjectUser, ID: new(grant.UserID)},
 		})
 	})
 	if errors.Is(err, tvm.ErrInvalidExpiredToken) {
@@ -245,11 +216,10 @@ func (s *AuthServer) ApproveCLILogin(
 		return nil, fmt.Errorf("encode cli grant: %w", err)
 	}
 	err = withTx(ctx, s.db, func(qtx *genDb.Queries) error {
-		return events.Record(ctx, qtx, events.Event{
-			Type:        events.CLILoginApproved,
-			SubjectType: events.SubjectUser,
-			SubjectID:   new(grant.UserID),
-			Data:        map[string]any{events.FieldFlow: "loopback"},
+		return audit.Record(ctx, qtx, audit.Action{
+			Name:   audit.CLILoginApproved,
+			Target: audit.Target{Type: events.SubjectUser, ID: new(grant.UserID)},
+			Data:   map[string]any{events.FieldFlow: "loopback"},
 		})
 	})
 	if err != nil {
@@ -306,7 +276,7 @@ func (s *AuthServer) StartDeviceLogin(
 		RequestedAt: requestedAt,
 		ExpiresAt:   requestedAt.Add(deviceCodeTTL),
 	}
-	if addr := clientAddress(info, s.web.TrustedProxyHops); addr.IsValid() {
+	if addr := reqctx.ClientAddress(info, s.web.TrustedProxyHops); addr.IsValid() {
 		grant.IPAddress = addr.String()
 	}
 	payload, err := json.Marshal(grant)
@@ -428,11 +398,10 @@ func (s *AuthServer) ApproveDeviceLogin(
 		return nil, fmt.Errorf("encode device grant: %w", err)
 	}
 	err = withTx(ctx, s.db, func(qtx *genDb.Queries) error {
-		return events.Record(ctx, qtx, events.Event{
-			Type:        events.CLILoginApproved,
-			SubjectType: events.SubjectUser,
-			SubjectID:   new(grant.UserID),
-			Data:        map[string]any{events.FieldFlow: "device"},
+		return audit.Record(ctx, qtx, audit.Action{
+			Name:   audit.CLILoginApproved,
+			Target: audit.Target{Type: events.SubjectUser, ID: new(grant.UserID)},
+			Data:   map[string]any{events.FieldFlow: "device"},
 		})
 	})
 	if err != nil {

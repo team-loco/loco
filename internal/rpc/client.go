@@ -8,6 +8,7 @@ import (
 	"connectrpc.com/connect/v2/connecthttp"
 	"github.com/team-loco/loco/gen/go/loco/admin/v1/adminv1connect"
 	"github.com/team-loco/loco/gen/go/loco/agent/v1/agentv1connect"
+	"github.com/team-loco/loco/gen/go/loco/audit/v1/auditv1connect"
 	"github.com/team-loco/loco/gen/go/loco/auth/v1/authv1connect"
 	"github.com/team-loco/loco/gen/go/loco/build/v1/buildv1connect"
 	"github.com/team-loco/loco/gen/go/loco/cluster/v1/clusterv1connect"
@@ -40,6 +41,7 @@ type Clients struct {
 	Domain        domainv1connect.DomainServiceClient
 	Environment   environmentv1connect.EnvironmentServiceClient
 	Event         eventv1connect.EventServiceClient
+	Audit         auditv1connect.AuditServiceClient
 	Org           orgv1connect.OrgServiceClient
 	Plan          planv1connect.PlanServiceClient
 	Resource      resourcev1connect.ResourceServiceClient
@@ -84,6 +86,7 @@ func NewClients(connectClient *connect.Client) *Clients {
 		Domain:        domainv1connect.NewDomainServiceClient(connectClient),
 		Environment:   environmentv1connect.NewEnvironmentServiceClient(connectClient),
 		Event:         eventv1connect.NewEventServiceClient(connectClient),
+		Audit:         auditv1connect.NewAuditServiceClient(connectClient),
 		Org:           orgv1connect.NewOrgServiceClient(connectClient),
 		Plan:          planv1connect.NewPlanServiceClient(connectClient),
 		Resource:      resourcev1connect.NewResourceServiceClient(connectClient),

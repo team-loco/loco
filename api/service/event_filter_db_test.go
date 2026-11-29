@@ -4,6 +4,8 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/team-loco/loco/api/audit"
+
 	"connectrpc.com/connect/v2"
 	"github.com/google/uuid"
 	"github.com/team-loco/loco/api/events"
@@ -34,7 +36,7 @@ func TestListEventsRequestIDAndActors(t *testing.T) {
 				id = nil
 			}
 			seq, err := f.queries.InsertEvent(t.Context(), genDb.InsertEventParams{
-				Type:        events.TokenCreated,
+				Type:        audit.TokenCreated,
 				OrgID:       &orgID,
 				WorkspaceID: &workspace,
 				ResourceID:  &f.resourceID,
@@ -75,7 +77,7 @@ func TestListEventsRequestIDAndActors(t *testing.T) {
 					OrgId:       f.orgID,
 					WorkspaceId: f.workspaceID.String(),
 					ResourceId:  resource,
-					Query:       "@type:" + events.TokenCreated + " " + tc.query,
+					Query:       "@type:" + audit.TokenCreated + " " + tc.query,
 					PageSize:    1,
 				}
 				var got []int64
@@ -100,13 +102,13 @@ func TestListEventsRequestIDAndActors(t *testing.T) {
 	}
 	req := &eventv1.ListEventsRequest{
 		OrgId: f.orgID,
-		Query: "@type:" + events.TokenCreated + " @request:" + requestIDs[0] + " " + person,
+		Query: "@type:" + audit.TokenCreated + " @request:" + requestIDs[0] + " " + person,
 	}
 	orgResult, err := f.events.ListEvents(f.owner, req)
 	if err != nil || len(orgResult.GetEvents()) != 2 {
 		t.Fatalf("org search=%v %v", orgResult, err)
 	}
-	admin := auditScope(t, genDb.EntityTypeWorkspace, f.workspaceID, genDb.ScopeAdmin)
+	admin := scopedPrincipal(t, genDb.EntityTypeWorkspace, f.workspaceID, genDb.ScopeAdmin)
 	for _, workspace := range []string{"", f.otherWorkspaceID.String()} {
 		req.WorkspaceId = workspace
 		if _, scopeErr := f.events.ListEvents(admin, req); codeOf(scopeErr) != connect.CodePermissionDenied {
@@ -128,7 +130,7 @@ func TestAuditRequestIDTimeBoundsAtEveryScope(t *testing.T) {
 	requestID := uuid.NewString()
 	ctx := reqctx.WithRequest(f.owner, reqctx.Request{ID: requestID})
 	if err := events.Record(ctx, f.queries, events.Event{
-		Type: events.TokenCreated, ResourceID: &f.resourceID,
+		Type: audit.TokenCreated, ResourceID: &f.resourceID,
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -137,7 +139,7 @@ func TestAuditRequestIDTimeBoundsAtEveryScope(t *testing.T) {
 	}
 	for _, scope := range scopes {
 		req := &eventv1.ListEventsRequest{OrgId: orgID.String(), Query: "@request:" + requestID +
-			" @actor:" + principal.Entity.ID.String() + " @type:" + events.TokenCreated}
+			" @actor:" + principal.Entity.ID.String() + " @type:" + audit.TokenCreated}
 		if scope != genDb.EntityTypeOrganization {
 			req.WorkspaceId = f.workspaceID.String()
 		}

@@ -1,12 +1,9 @@
 package events
 
 import (
-	"fmt"
-	"strconv"
-	"strings"
-
 	"github.com/google/uuid"
 
+	"github.com/team-loco/loco/api/pkg/filtersql"
 	"github.com/team-loco/loco/internal/logquery"
 )
 
@@ -41,115 +38,56 @@ const (
 		"e.data->>'buildId']))"
 )
 
-var likeEscaper = strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
-
 // ValidateQuery rejects fields an audit query does not have and number comparisons, which no audit
 // field holds.
 func ValidateQuery(expr logquery.Expr) error {
-	return logquery.CheckFields(expr, func(field logquery.Field) error {
-		if !queryFields[field.Key] {
-			return &logquery.SyntaxError{
-				Position: field.Position,
-				Message:  "unknown field @" + field.Key,
-			}
-		}
-		if field.Match != logquery.Equal && field.Match != logquery.Prefix {
-			return &logquery.SyntaxError{
-				Position: field.Position,
-				Message:  fmt.Sprintf("@%s does not compare numbers", field.Key),
-			}
-		}
-		return nil
-	})
+	return filtersql.ValidateFields(expr, queryFields)
 }
 
-// binder collects the arguments of a query and names each by its $n placeholder.
-type binder struct{ args []any }
-
-func (b *binder) bind(value any) string {
-	b.args = append(b.args, value)
-	return "$" + strconv.Itoa(len(b.args))
+// querySQL compiles a validated query into a WHERE condition, binding every value through b.
+func querySQL(expr logquery.Expr, b *filtersql.Binder) string {
+	return filtersql.Compile(expr, b, termSQL)
 }
 
-// querySQL compiles a validated audit query into a WHERE condition, binding every value through b.
-// A term on a value an event lacks is NULL; negation reads NULL as false, so -@request:x keeps the
-// events without a request ID. Terms outside a negation stay plain comparisons the indexes serve.
-func querySQL(expr logquery.Expr, b *binder) string {
+func termSQL(expr logquery.Expr, b *filtersql.Binder) string {
 	switch expr := expr.(type) {
-	case logquery.And:
-		return joinQueries(expr.Terms, " AND ", b)
-	case logquery.Or:
-		return joinQueries(expr.Terms, " OR ", b)
-	case logquery.Not:
-		return "NOT coalesce(" + querySQL(expr.Term, b) + ", false)"
 	case logquery.Text:
-		pattern := b.bind("%" + likeEscaper.Replace(expr.Value) + "%")
-		return "(EXISTS (SELECT 1 FROM " + textColumns + " t(v) WHERE t.v ILIKE " + pattern + ` ESCAPE '\') OR ` +
-			"EXISTS (SELECT 1 FROM " + targetValues + " t(v) WHERE t.v ILIKE " + pattern + ` ESCAPE '\') OR ` +
-			"e.request_id = " + b.bind(expr.Value) + ")"
+		return "(" + filtersql.Contains(textColumns, expr.Value, b) + " OR " +
+			filtersql.Contains(targetValues, expr.Value, b) + " OR e.request_id = " + b.Bind(expr.Value) + ")"
 	case logquery.Field:
 		return fieldSQL(expr, b)
 	}
 	panic("unknown audit query expression")
 }
 
-func joinQueries(terms []logquery.Expr, operator string, b *binder) string {
-	parts := make([]string, len(terms))
-	for i, term := range terms {
-		parts[i] = querySQL(term, b)
-	}
-	return "(" + strings.Join(parts, operator) + ")"
-}
-
-func fieldSQL(field logquery.Field, b *binder) string {
+func fieldSQL(field logquery.Field, b *filtersql.Binder) string {
 	id, idErr := uuid.Parse(field.Value)
 	isID := idErr == nil && field.Match == logquery.Equal
 	switch field.Key {
 	case actorField:
 		if isID {
-			return "e.actor_id = " + b.bind(id)
+			return "e.actor_id = " + b.Bind(id)
 		}
-		return anyMatches(actorValues, field, b)
+		return filtersql.AnyMatches(actorValues, field, b)
 	case targetField:
 		if isID {
-			return "e.subject_id = " + b.bind(id)
+			return "e.subject_id = " + b.Bind(id)
 		}
-		return anyMatches(targetValues, field, b)
+		return filtersql.AnyMatches(targetValues, field, b)
 	case actorTypeField:
-		return exactMatch("e.actor_type", field, b)
+		return filtersql.ExactMatch("e.actor_type", field, b)
 	case typeField:
-		return exactMatch("e.type", field, b)
+		return filtersql.ExactMatch("e.type", field, b)
 	case requestField:
-		return exactMatch("e.request_id", field, b)
+		return filtersql.ExactMatch("e.request_id", field, b)
 	case severityField:
-		return anyMatches("(SELECT event_severity(e.type))", field, b)
+		return filtersql.AnyMatches("(SELECT event_severity(e.type))", field, b)
 	case regionField:
-		return anyMatches("(SELECT event_region(e.data))", field, b)
+		return filtersql.AnyMatches("(SELECT event_region(e.data))", field, b)
 	case reasonField:
-		return anyMatches("(SELECT e.data->>'reason')", field, b)
+		return filtersql.AnyMatches("(SELECT e.data->>'reason')", field, b)
 	case resourceField:
-		return anyMatches("(SELECT unnest(ARRAY[r.name, r.slug]))", field, b)
+		return filtersql.AnyMatches("(SELECT unnest(ARRAY[r.name, r.slug]))", field, b)
 	}
 	panic("unknown audit query field " + field.Key)
-}
-
-// anyMatches matches when one of values equals the field's value or starts with it, ignoring case.
-func anyMatches(values string, field logquery.Field, b *binder) string {
-	return "EXISTS (SELECT 1 FROM " + values + " t(v) WHERE t.v ILIKE " + b.bind(likePattern(field)) + ` ESCAPE '\')`
-}
-
-// exactMatch compares column with the field's value, or its prefix, keeping case.
-func exactMatch(column string, field logquery.Field, b *binder) string {
-	if field.Match == logquery.Prefix {
-		return column + " LIKE " + b.bind(likePattern(field)) + ` ESCAPE '\'`
-	}
-	return column + " = " + b.bind(field.Value)
-}
-
-func likePattern(field logquery.Field) string {
-	pattern := likeEscaper.Replace(field.Value)
-	if field.Match == logquery.Prefix {
-		pattern += "%"
-	}
-	return pattern
 }

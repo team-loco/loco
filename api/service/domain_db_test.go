@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/team-loco/loco/api/audit"
+
 	"connectrpc.com/connect/v2"
 	"github.com/google/uuid"
 	"github.com/team-loco/loco/api/events"
@@ -257,7 +259,7 @@ type domainEventRow struct {
 
 func domainEvents(t *testing.T, f *deployFixture, domain string) []domainEventRow {
 	t.Helper()
-	query := `SELECT type, subject_id FROM events WHERE subject_type = $1 AND data->>$2 = $3 ORDER BY seq`
+	query := `SELECT action, target_id FROM audit_log WHERE target_type = $1 AND data->>$2 = $3 ORDER BY seq`
 	rows, err := f.pool.Query(context.Background(), query, events.SubjectDomain, events.FieldDomain, domain)
 	if err != nil {
 		t.Fatalf("list domain events: %v", err)
@@ -292,16 +294,16 @@ func TestAddingAndRemovingTheLastDomainRecordEvents(t *testing.T) {
 		t.Fatalf("remove the last domain: %v", err)
 	}
 
-	for _, kind := range []string{events.DomainCreated, events.DomainDeleted} {
-		data := wantEnvironmentEvent(t, f, f.resourceID, f.envID, kind).GetData().AsMap()
+	for _, kind := range []string{audit.DomainCreated, audit.DomainDeleted} {
+		data := wantEnvironmentRecord(t, f, f.resourceID, f.envID, kind).GetData().AsMap()
 		if data[events.FieldDomainSource] != "app" || data[events.FieldPrimary] != true {
 			t.Fatalf("%s data = %v, want a primary app domain", kind, data)
 		}
 	}
 	got := domainEvents(t, f, testPrimaryDomain)
 	want := []domainEventRow{
-		{eventType: events.DomainCreated, subjectID: id},
-		{eventType: events.DomainDeleted, subjectID: id},
+		{eventType: audit.DomainCreated, subjectID: id},
+		{eventType: audit.DomainDeleted, subjectID: id},
 	}
 	if !slices.Equal(got, want) {
 		t.Fatalf("domain events = %+v, want %+v", got, want)
@@ -338,7 +340,7 @@ func TestPrimaryDomainChangesUpdateRunningPlacement(t *testing.T) {
 	if _, err := client.server.SetPrimaryResourceDomain(client.ctx, request); err != nil {
 		t.Fatal(err)
 	}
-	wantEnvironmentEvent(t, f, f.resourceID, f.envID, events.DomainUpdated)
+	wantEnvironmentRecord(t, f, f.resourceID, f.envID, audit.DomainUpdated)
 	after := f.placement(t, f.clusterID)
 	if after.DesiredRevision != before.DesiredRevision+1 {
 		t.Fatalf("revision = %d, want %d", after.DesiredRevision, before.DesiredRevision+1)
@@ -382,7 +384,7 @@ func TestDomainRenameNotifiesTheAgentAndPreservesPlacementSettings(t *testing.T)
 	if _, updateErr := client.server.UpdateResourceDomain(client.ctx, request); updateErr != nil {
 		t.Fatal(updateErr)
 	}
-	wantEnvironmentEvent(t, f, f.resourceID, f.envID, events.DomainUpdated)
+	wantEnvironmentRecord(t, f, f.resourceID, f.envID, audit.DomainUpdated)
 	after := desiredPayload(t, f)
 	if after.AppSpec.ServiceSpec.Routing.HostName != testSecondDomain {
 		t.Fatalf("route = %+v", after.AppSpec.ServiceSpec.Routing)

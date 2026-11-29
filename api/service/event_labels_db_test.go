@@ -4,6 +4,8 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/team-loco/loco/api/audit"
+
 	"github.com/google/uuid"
 
 	"github.com/team-loco/loco/api/events"
@@ -17,14 +19,14 @@ func TestListEventsLabelsFiltersAndFacets(t *testing.T) {
 	for _, e := range []events.Event{
 		{Type: events.ResourceDegraded, Data: map[string]any{"region": "us-va-1", "reason": "out_of_memory"}},
 		{Type: events.DeploymentFailed, Data: map[string]any{"regions": []any{"us-ca-1", "us-va-1"}}},
-		{Type: events.ResourceScaled, Data: map[string]any{"replicas": "3"}},
+		{Type: audit.ResourceScaled, Data: map[string]any{"replicas": "3"}},
 	} {
 		e.OrgID = &orgID
 		if err := events.Record(f.owner, f.queries, e); err != nil {
 			t.Fatal(err)
 		}
 	}
-	runtime := []string{events.ResourceDegraded, events.DeploymentFailed, events.ResourceScaled}
+	runtime := []string{events.ResourceDegraded, events.DeploymentFailed, audit.ResourceScaled}
 	list := func(t *testing.T, query string) []string {
 		t.Helper()
 		got, err := f.events.ListEvents(f.owner, &eventv1.ListEventsRequest{

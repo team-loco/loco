@@ -7,6 +7,8 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/team-loco/loco/api/audit"
+
 	"connectrpc.com/connect/v2"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -163,7 +165,7 @@ func (s *TokenServer) CreateToken(
 		if issueErr != nil {
 			return issueErr
 		}
-		return recordTokenEvent(lockedCtx, qtx, events.TokenCreated, targetEntity, req.GetName())
+		return recordTokenEvent(lockedCtx, qtx, audit.TokenCreated, targetEntity, req.GetName())
 	})
 	if err != nil {
 		if accessDenied(err) {
@@ -315,7 +317,7 @@ func (s *TokenServer) RevokeToken(
 		}); deleteErr != nil {
 			return fmt.Errorf("delete token: %w", deleteErr)
 		}
-		return recordTokenEvent(ctx, qtx, events.TokenRevoked, targetEntity, req.GetName())
+		return recordTokenEvent(ctx, qtx, audit.TokenRevoked, targetEntity, req.GetName())
 	}); err != nil {
 		return nil, err
 	}
@@ -477,11 +479,12 @@ func dbScopeToProto(s genDb.Scope) tokenv1.Scope {
 	}
 }
 
-// recordTokenEvent records a token lifecycle event; user-owned tokens record none.
+// recordTokenEvent records a token's creation or revocation in its owner's organization; a
+// user-owned token's belongs to the installation audit.
 func recordTokenEvent(ctx context.Context, q genDb.Querier, eventType string, target genDb.Entity, name string) error {
-	ev := events.Event{
-		Type:        eventType,
-		SubjectType: events.SubjectToken,
+	action := audit.Action{
+		Name:   eventType,
+		Target: audit.Target{Type: events.SubjectToken, Name: name},
 		Data: map[string]any{
 			events.FieldName:       name,
 			events.FieldEntityType: string(target.Type),
@@ -490,14 +493,12 @@ func recordTokenEvent(ctx context.Context, q genDb.Querier, eventType string, ta
 	}
 	switch target.Type {
 	case genDb.EntityTypeOrganization:
-		ev.OrgID = new(target.ID)
+		action.OrgID = new(target.ID)
 	case genDb.EntityTypeWorkspace:
-		ev.WorkspaceID = new(target.ID)
+		action.WorkspaceID = new(target.ID)
 	case genDb.EntityTypeResource:
-		ev.ResourceID = new(target.ID)
-	case genDb.EntityTypeUser:
-		return nil
-	case genDb.EntityTypeSystem:
+		action.ResourceID = new(target.ID)
+	case genDb.EntityTypeUser, genDb.EntityTypeSystem:
 	}
-	return events.Record(ctx, q, ev)
+	return audit.Record(ctx, q, action)
 }

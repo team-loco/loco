@@ -1,6 +1,9 @@
 -- +goose Up
+-- Events and audit records draw seq from one sequence, so the publisher orders both by it.
+CREATE SEQUENCE record_seq;
+
 CREATE TABLE events (
-    seq BIGSERIAL PRIMARY KEY,
+    seq BIGINT PRIMARY KEY DEFAULT nextval('record_seq'),
     stream_position BIGINT,
     id UUID NOT NULL UNIQUE DEFAULT uuidv7(),
     type TEXT NOT NULL,
@@ -60,6 +63,86 @@ CREATE TRIGGER events_append_only
 BEFORE UPDATE ON events
 FOR EACH ROW EXECUTE FUNCTION events_reject_update();
 
+CREATE TYPE audit_outcome AS ENUM ('succeeded', 'denied', 'failed');
+CREATE TYPE principal_type AS ENUM ('user', 'api_token', 'system');
+CREATE TYPE credential_type AS ENUM ('session', 'cli_session', 'api_token', 'none');
+
+-- Who did what. Identity, credential and target name are snapshots taken at write time, so the table
+-- has no foreign key to users, tokens, workspaces or organizations.
+CREATE TABLE audit_log (
+    seq BIGINT PRIMARY KEY DEFAULT nextval('record_seq'),
+    stream_position BIGINT,
+    id UUID NOT NULL UNIQUE DEFAULT uuidv7(),
+    action TEXT NOT NULL,
+    outcome audit_outcome NOT NULL DEFAULT 'succeeded',
+    outcome_reason TEXT,
+    repeat_count INT NOT NULL DEFAULT 1,
+    org_id UUID,
+    workspace_id UUID,
+    resource_id UUID,
+    environment_id UUID,
+    target_type TEXT,
+    target_id UUID,
+    target_name TEXT NOT NULL DEFAULT '',
+    principal_type principal_type NOT NULL,
+    principal_id UUID,
+    principal_name TEXT NOT NULL DEFAULT '',
+    principal_email TEXT NOT NULL DEFAULT '',
+    credential_type credential_type NOT NULL,
+    credential_id UUID,
+    credential_name TEXT NOT NULL DEFAULT '',
+    token_owner_type entity_type,
+    token_owner_id UUID,
+    -- The principal used installation authority in org_id, holding no role in it.
+    acted_as_operator BOOLEAN NOT NULL DEFAULT false,
+    client_ip INET,
+    user_agent TEXT NOT NULL DEFAULT '',
+    request_id TEXT,
+    traceparent TEXT,
+    -- Each changed field's before and after, secret fields masked.
+    changes JSONB NOT NULL DEFAULT '{}',
+    data JSONB NOT NULL DEFAULT '{}',
+    occurred_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    CONSTRAINT audit_log_principal CHECK ((principal_id IS NULL) = (principal_type = 'system')),
+    CONSTRAINT audit_log_credential CHECK ((credential_type = 'none') = (principal_type = 'system')),
+    CONSTRAINT audit_log_token_owner CHECK (
+        ((token_owner_type IS NOT NULL) = (principal_type = 'api_token'))
+        AND ((token_owner_id IS NOT NULL) = (principal_type = 'api_token'))
+    ),
+    CONSTRAINT audit_log_repeats CHECK (repeat_count >= 1 AND (repeat_count = 1 OR outcome = 'denied'))
+);
+
+CREATE INDEX audit_log_org_seq_idx ON audit_log (org_id, seq DESC);
+CREATE INDEX audit_log_workspace_seq_idx ON audit_log (workspace_id, seq DESC) WHERE workspace_id IS NOT NULL;
+CREATE INDEX audit_log_resource_seq_idx ON audit_log (resource_id, seq DESC) WHERE resource_id IS NOT NULL;
+CREATE INDEX audit_log_org_action_seq_idx ON audit_log (org_id, action, seq DESC);
+CREATE INDEX audit_log_org_principal_seq_idx ON audit_log (org_id, principal_id, seq DESC);
+CREATE INDEX audit_log_org_request_idx ON audit_log (org_id, request_id);
+CREATE INDEX audit_log_target_seq_idx ON audit_log (target_type, target_id, seq DESC) WHERE target_id IS NOT NULL;
+CREATE INDEX audit_log_occurred_at_idx ON audit_log (occurred_at);
+CREATE INDEX audit_log_unpublished_seq_idx ON audit_log (seq) WHERE stream_position IS NULL;
+CREATE UNIQUE INDEX audit_log_stream_position_idx ON audit_log (stream_position);
+
+CREATE TRIGGER audit_log_append_only
+BEFORE UPDATE ON audit_log
+FOR EACH ROW EXECUTE FUNCTION events_reject_update();
+
+-- +goose StatementBegin
+-- Only the audit retention job deletes audit records; it sets loco.audit_retention for its transaction.
+CREATE FUNCTION audit_log_reject_delete() RETURNS trigger AS $$
+BEGIN
+    IF current_setting('loco.audit_retention', true) = 'on' THEN
+        RETURN OLD;
+    END IF;
+    RAISE EXCEPTION 'audit records are append-only';
+END;
+$$ LANGUAGE plpgsql;
+-- +goose StatementEnd
+
+CREATE TRIGGER audit_log_retention_only
+BEFORE DELETE ON audit_log
+FOR EACH ROW EXECUTE FUNCTION audit_log_reject_delete();
+
 CREATE TYPE webhook_kind AS ENUM ('workspace', 'install');
 
 CREATE TABLE webhooks (
@@ -94,14 +177,17 @@ CREATE UNIQUE INDEX webhooks_install_url_idx ON webhooks (url) WHERE kind = 'ins
 CREATE TABLE webhook_deliveries (
     id UUID PRIMARY KEY DEFAULT uuidv7(),
     webhook_id UUID NOT NULL REFERENCES webhooks(id) ON DELETE CASCADE,
-    event_seq BIGINT NOT NULL REFERENCES events(seq) ON DELETE CASCADE,
+    event_seq BIGINT REFERENCES events(seq) ON DELETE CASCADE,
+    audit_seq BIGINT REFERENCES audit_log(seq) ON DELETE CASCADE,
     status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'succeeded', 'failed')),
     attempts INT NOT NULL DEFAULT 0,
     next_attempt_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     last_error TEXT,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     delivered_at TIMESTAMPTZ,
-    UNIQUE (webhook_id, event_seq)
+    UNIQUE (webhook_id, event_seq),
+    UNIQUE (webhook_id, audit_seq),
+    CONSTRAINT webhook_deliveries_record CHECK (num_nonnulls(event_seq, audit_seq) = 1)
 );
 
 CREATE VIEW webhook_delivery_results AS
@@ -109,6 +195,7 @@ SELECT d.*, (status = 'failed' OR (status = 'pending' AND COALESCE(last_error, '
 FROM webhook_deliveries d;
 
 CREATE INDEX webhook_deliveries_event_seq_idx ON webhook_deliveries (event_seq);
+CREATE INDEX webhook_deliveries_audit_seq_idx ON webhook_deliveries (audit_seq);
 CREATE INDEX webhook_deliveries_due_idx ON webhook_deliveries (next_attempt_at) WHERE status = 'pending';
 CREATE INDEX webhook_deliveries_webhook_idx ON webhook_deliveries (webhook_id, created_at DESC, id DESC);
 CREATE INDEX webhook_deliveries_webhook_status_idx ON webhook_deliveries (webhook_id, status, created_at DESC, id DESC);
@@ -116,15 +203,11 @@ CREATE INDEX webhook_deliveries_webhook_status_idx ON webhook_deliveries (webhoo
 -- +goose StatementBegin
 CREATE FUNCTION events_enqueue_webhooks() RETURNS trigger AS $$
 BEGIN
-    -- A test event goes only to the webhook it tests, whatever that webhook subscribes to.
     INSERT INTO webhook_deliveries (webhook_id, event_seq)
     SELECT w.id, NEW.seq
     FROM webhooks w
-    WHERE CASE
-        WHEN NEW.type = 'webhook.test' THEN w.id = NEW.subject_id
-        ELSE (w.kind = 'install' OR (w.kind = 'workspace' AND w.workspace_id = NEW.workspace_id))
-            AND (cardinality(w.event_types) = 0 OR NEW.type = ANY(w.event_types))
-    END;
+    WHERE (w.kind = 'install' OR (w.kind = 'workspace' AND w.workspace_id = NEW.workspace_id))
+        AND (cardinality(w.event_types) = 0 OR NEW.type = ANY(w.event_types));
     RETURN NULL;
 END;
 $$ LANGUAGE plpgsql;
@@ -133,6 +216,27 @@ $$ LANGUAGE plpgsql;
 CREATE TRIGGER events_enqueue_webhooks_insert
 AFTER INSERT ON events
 FOR EACH ROW EXECUTE FUNCTION events_enqueue_webhooks();
+
+-- +goose StatementBegin
+CREATE FUNCTION audit_log_enqueue_webhooks() RETURNS trigger AS $$
+BEGIN
+    -- A test record goes only to the webhook it tests, whatever that webhook subscribes to.
+    INSERT INTO webhook_deliveries (webhook_id, audit_seq)
+    SELECT w.id, NEW.seq
+    FROM webhooks w
+    WHERE NEW.outcome = 'succeeded' AND CASE
+        WHEN NEW.action = 'webhook.test' THEN w.id = NEW.target_id
+        ELSE (w.kind = 'install' OR (w.kind = 'workspace' AND w.workspace_id = NEW.workspace_id))
+            AND (cardinality(w.event_types) = 0 OR NEW.action = ANY(w.event_types))
+    END;
+    RETURN NULL;
+END;
+$$ LANGUAGE plpgsql;
+-- +goose StatementEnd
+
+CREATE TRIGGER audit_log_enqueue_webhooks_insert
+AFTER INSERT ON audit_log
+FOR EACH ROW EXECUTE FUNCTION audit_log_enqueue_webhooks();
 
 -- +goose StatementBegin
 -- The region an event names: its region, or its regions joined.
@@ -185,10 +289,17 @@ $$;
 DROP VIEW IF EXISTS webhook_delivery_results;
 DROP TABLE IF EXISTS webhook_deliveries;
 DROP TABLE IF EXISTS webhooks;
+DROP TABLE IF EXISTS audit_log;
 DROP TABLE IF EXISTS events;
+DROP SEQUENCE IF EXISTS record_seq;
 DROP TABLE IF EXISTS event_stream_counter;
+DROP FUNCTION IF EXISTS audit_log_reject_delete();
+DROP FUNCTION IF EXISTS audit_log_enqueue_webhooks();
 DROP FUNCTION IF EXISTS events_reject_update();
 DROP FUNCTION IF EXISTS events_enqueue_webhooks();
+DROP TYPE IF EXISTS credential_type;
+DROP TYPE IF EXISTS principal_type;
+DROP TYPE IF EXISTS audit_outcome;
 DROP TYPE IF EXISTS webhook_kind;
 DROP FUNCTION IF EXISTS event_title;
 DROP FUNCTION IF EXISTS event_severity;

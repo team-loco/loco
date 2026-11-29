@@ -6,6 +6,8 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/team-loco/loco/api/audit"
+
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/team-loco/loco/api/db/dbtest"
@@ -27,7 +29,7 @@ func TestPublisherIgnoresOtherDatabasesAndRollbacks(t *testing.T) {
 	if err = events.Record(
 		t.Context(),
 		genDb.New(pool),
-		events.Event{Type: events.OrgCreated, ActorType: events.ActorSystem, OrgID: &org},
+		events.Event{Type: audit.OrgCreated, ActorType: events.ActorSystem, OrgID: &org},
 	); err != nil {
 		t.Fatal(err)
 	}
@@ -39,7 +41,7 @@ func TestPublisherIgnoresOtherDatabasesAndRollbacks(t *testing.T) {
 	if err = events.Record(
 		t.Context(),
 		genDb.New(rollback),
-		events.Event{Type: events.OrgDeleted, ActorType: events.ActorSystem},
+		events.Event{Type: audit.OrgDeleted, ActorType: events.ActorSystem},
 	); err != nil {
 		t.Fatal(err)
 	}
@@ -50,12 +52,12 @@ func TestPublisherIgnoresOtherDatabasesAndRollbacks(t *testing.T) {
 		t.Fatal(err)
 	}
 	rows, err := events.ListAudit(t.Context(), pool, events.AuditQuery{Stream: true, Limit: 10})
-	if err != nil || len(rows) != 1 || rows[0].Type != events.OrgCreated {
+	if err != nil || len(rows) != 1 || rows[0].Type != audit.OrgCreated {
 		t.Fatalf("stream = %v (%v)", rows, err)
 	}
-	audit, err := events.ListAudit(t.Context(), pool, events.AuditQuery{OrgID: org, Stream: true, Limit: 10})
-	if err != nil || len(audit) != 1 {
-		t.Fatalf("audit stream = %v (%v)", audit, err)
+	scoped, err := events.ListAudit(t.Context(), pool, events.AuditQuery{OrgID: org, Stream: true, Limit: 10})
+	if err != nil || len(scoped) != 1 {
+		t.Fatalf("org stream = %v (%v)", scoped, err)
 	}
 }
 
@@ -109,12 +111,12 @@ func TestPublisherStreamsLateCommitOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 	rollbackOnCleanup(t, tx)
-	first := events.Event{Type: events.OrgCreated, ActorType: events.ActorSystem, OrgID: &org}
+	first := events.Event{Type: audit.OrgCreated, ActorType: events.ActorSystem, OrgID: &org}
 	if err = events.Record(t.Context(), genDb.New(tx), first); err != nil {
 		t.Fatal(err)
 	}
 	second := first
-	second.Type = events.OrgUpdated
+	second.Type = audit.OrgUpdated
 	if err = events.Record(t.Context(), genDb.New(pool), second); err != nil {
 		t.Fatal(err)
 	}

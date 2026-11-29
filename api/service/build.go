@@ -7,6 +7,8 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/team-loco/loco/api/audit"
+
 	"connectrpc.com/connect/v2"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -214,17 +216,28 @@ func (s *BuildServer) CreateBuild(
 		if err := s.pruneBuildHistory(ctx, qtx, resource); err != nil {
 			return err
 		}
-		return events.Record(ctx, qtx, events.Event{
+		data := map[string]any{
+			events.FieldResourceID: resource.ID.String(),
+			events.FieldSourceSize: sourceSize,
+		}
+		if err := events.Record(ctx, qtx, events.Event{
 			Type:          events.BuildCreated,
 			EnvironmentID: originEnvironmentID,
 			WorkspaceID:   new(resource.WorkspaceID),
 			ResourceID:    new(resource.ID),
 			SubjectType:   events.SubjectBuild,
 			SubjectID:     new(buildID),
-			Data: map[string]any{
-				events.FieldResourceID: resource.ID.String(),
-				events.FieldSourceSize: sourceSize,
-			},
+			Data:          data,
+		}); err != nil {
+			return err
+		}
+		return audit.Record(ctx, qtx, audit.Action{
+			Name:          audit.BuildRequested,
+			EnvironmentID: originEnvironmentID,
+			WorkspaceID:   new(resource.WorkspaceID),
+			ResourceID:    new(resource.ID),
+			Target:        audit.Target{Type: events.SubjectBuild, ID: new(buildID)},
+			Data:          data,
 		})
 	})
 	if createErr != nil {
@@ -261,10 +274,17 @@ func (s *BuildServer) pruneBuildHistory(ctx context.Context, qtx *genDb.Queries,
 	if err != nil {
 		return fmt.Errorf("prune build history: %w", err)
 	}
-	if pruned > 0 {
-		slog.InfoContext(ctx, "pruned build history", "resourceId", resource.ID, "deleted", pruned)
+	if pruned == 0 {
+		return nil
 	}
-	return nil
+	slog.InfoContext(ctx, "pruned build history", "resourceId", resource.ID, "deleted", pruned)
+	return audit.RecordSystem(ctx, qtx, audit.Action{
+		Name:        audit.BuildHistoryPruned,
+		OrgID:       new(orgID),
+		WorkspaceID: new(resource.WorkspaceID),
+		Target:      audit.Target{Type: events.SubjectResource, ID: new(resource.ID), Name: resource.Name},
+		Data:        map[string]any{events.FieldDeleted: pruned, events.FieldKeep: keep},
+	})
 }
 
 func (s *BuildServer) StartBuild(
@@ -577,8 +597,15 @@ func cancelBuild(
 		if errors.Is(cancelErr, pgx.ErrNoRows) {
 			return errBuildNotCancelable
 		}
+		if cancelErr != nil {
+			return cancelErr
+		}
 		source = canceled
-		return cancelErr
+		return audit.Record(ctx, qtx, audit.Action{
+			Name:       audit.BuildCancelRequested,
+			ResourceID: new(resourceID),
+			Target:     audit.Target{Type: events.SubjectBuild, ID: new(buildID)},
+		})
 	})
 	if err != nil {
 		return err

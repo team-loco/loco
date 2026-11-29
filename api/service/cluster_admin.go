@@ -10,6 +10,8 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/team-loco/loco/api/audit"
+
 	"buf.build/go/protovalidate"
 	"connectrpc.com/connect/v2"
 	"github.com/google/uuid"
@@ -140,7 +142,7 @@ func (s *ClusterAdminServer) CreateCluster(
 			return fmt.Errorf("set join token: %w", issueErr)
 		}
 		response.JoinToken = token.proto()
-		return recordCluster(ctx, queries, events.ClusterTokenIssued, row.ID, nil)
+		return recordCluster(ctx, queries, audit.ClusterTokenIssued, row.ID, nil)
 	})
 	if err != nil {
 		return nil, err
@@ -171,7 +173,7 @@ func createClusterRow(
 	if err = queries.CreateCluster(ctx, genDb.CreateClusterParams{Name: name, Region: region, ID: id}); err != nil {
 		return genDb.LockClusterRegistrationRow{}, fmt.Errorf("insert cluster: %w", err)
 	}
-	if err = recordCluster(ctx, queries, events.ClusterCreated, id, map[string]any{
+	if err = recordCluster(ctx, queries, audit.ClusterCreated, id, map[string]any{
 		events.FieldName: name, events.FieldRegion: region,
 	}); err != nil {
 		return genDb.LockClusterRegistrationRow{}, err
@@ -214,7 +216,7 @@ func (s *ClusterAdminServer) IssueJoinToken(
 		if setErr != nil {
 			return setErr
 		}
-		return recordCluster(ctx, queries, events.ClusterTokenIssued, id, nil)
+		return recordCluster(ctx, queries, audit.ClusterTokenIssued, id, nil)
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, rpcerr.New(connect.CodeFailedPrecondition, ErrClusterNotEnrollable)
@@ -226,10 +228,10 @@ func (s *ClusterAdminServer) IssueJoinToken(
 	return &clusterv1.IssueJoinTokenResponse{ClusterId: id.String(), JoinToken: token.proto()}, nil
 }
 
-// recordCluster records an installation-level event about a cluster.
+// recordCluster records an installation-level action on a cluster.
 func recordCluster(ctx context.Context, q genDb.Querier, eventType string, id uuid.UUID, data map[string]any) error {
-	err := events.Record(ctx, q, events.Event{
-		Type: eventType, SubjectType: events.SubjectCluster, SubjectID: &id, Data: data,
+	err := audit.Record(ctx, q, audit.Action{
+		Name: eventType, Target: audit.Target{Type: events.SubjectCluster, ID: &id}, Data: data,
 	})
 	if err != nil {
 		return fmt.Errorf("record %s: %w", eventType, err)

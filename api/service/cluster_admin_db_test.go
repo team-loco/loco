@@ -31,7 +31,7 @@ func clusterAdminHTTP(t *testing.T, pool *pgxpool.Pool, machine *tvm.VendingMach
 	queries := genDb.New(pool)
 	server := connect.NewServer(
 		interceptor.NewErrorInterceptor(),
-		interceptor.NewContextInterceptor().Interceptor(),
+		interceptor.NewContextInterceptor(0).Interceptor(),
 		interceptor.NewAuthInterceptor(machine, auth.NewVerifier(http.DefaultClient, nil), nil, authz.New(queries),
 			auth.StreamConfig{Interval: time.Minute, Timeout: time.Second},
 		).Interceptor(),

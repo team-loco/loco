@@ -12,23 +12,18 @@ export type RuntimeEvent = {
 	placementId: string;
 	region: string;
 	environmentId: string;
-	replicas: string;
-	cpu: string;
-	memory: string;
 	timestamp: Event["createdAt"];
 };
 
 export const RUNTIME_EVENT_TYPES = ["resource.degraded", "resource.recovered"];
 
-/** The events the Activity drawer lists for the resources. */
-export const ACTIVITY_EVENT_TYPES = [...RUNTIME_EVENT_TYPES, "resource.restarted", "resource.scaled"];
+/** The events the Activity drawer lists for the resources: runtime alerts and new deployments, a scale's included. */
+export const ACTIVITY_EVENT_TYPES = [...RUNTIME_EVENT_TYPES, "deployment.created"];
 
 /** Types the API records with an environment, so ListEvents can filter them by one. */
 export const ENVIRONMENT_EVENT_TYPES = [
 	...RUNTIME_EVENT_TYPES,
-	"resource.restarted",
 	"deployment.created",
-	"resource.scaled",
 	"build.created",
 	"build.started",
 	"build.succeeded",
@@ -55,9 +50,6 @@ export function runtimeEvent(event: Event): RuntimeEvent {
 		placementId: field("placementId"),
 		region: event.region,
 		environmentId: event.environmentId || field("environmentId"),
-		replicas: field("replicas"),
-		cpu: field("cpu"),
-		memory: field("memory"),
 		timestamp: event.createdAt,
 	};
 }

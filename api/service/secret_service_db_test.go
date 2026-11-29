@@ -12,16 +12,17 @@ import (
 	"testing"
 	"time"
 
+	"github.com/team-loco/loco/api/audit"
+
 	"connectrpc.com/connect/v2"
 	"github.com/google/uuid"
 	"github.com/team-loco/loco/api/db/dbtest"
-	"github.com/team-loco/loco/api/events"
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/limits"
 	"github.com/team-loco/loco/api/pkg/secretkeys"
 	"github.com/team-loco/loco/api/reqctx"
+	auditv1 "github.com/team-loco/loco/gen/go/loco/audit/v1"
 	configv1 "github.com/team-loco/loco/gen/go/loco/config/v1"
-	eventv1 "github.com/team-loco/loco/gen/go/loco/event/v1"
 	orgv1 "github.com/team-loco/loco/gen/go/loco/org/v1"
 	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
 	secretv1 "github.com/team-loco/loco/gen/go/loco/secret/v1"
@@ -123,7 +124,7 @@ func (f *secretFixture) set(t *testing.T, server *SecretServer, values map[strin
 func (f *secretFixture) eventData(t *testing.T, eventType string) (map[string]any, string) {
 	t.Helper()
 	var raw []byte
-	const latest = "SELECT data FROM events WHERE type = $1 ORDER BY seq DESC LIMIT 1"
+	const latest = "SELECT data FROM audit_log WHERE action = $1 ORDER BY seq DESC LIMIT 1"
 	if err := f.pool.QueryRow(t.Context(), latest, eventType).Scan(&raw); err != nil {
 		t.Fatalf("event %s: %v", eventType, err)
 	}
@@ -265,7 +266,7 @@ func TestSecretRequestsOverTheLimitChangeNothing(t *testing.T) {
 	if names := f.names(t); len(names) != 1 {
 		t.Fatalf("names after the refused requests = %v, want only A", names)
 	}
-	if f.eventCount(t, events.SecretDeleted) != 0 {
+	if f.eventCount(t, audit.SecretDeleted) != 0 {
 		t.Fatal("a refused delete recorded an event")
 	}
 }
@@ -325,7 +326,7 @@ func TestDeleteSecretsRemovesNamesAndBumpsRevision(t *testing.T) {
 	}
 	var subjectType string
 	var subjectID uuid.UUID
-	const latest = "SELECT subject_type, subject_id FROM events WHERE type = $1 ORDER BY seq DESC LIMIT 1"
+	const latest = "SELECT target_type, target_id FROM audit_log WHERE action = $1 ORDER BY seq DESC LIMIT 1"
 	if err := f.pool.QueryRow(t.Context(), latest, "secret.deleted").Scan(&subjectType, &subjectID); err != nil {
 		t.Fatalf("secret.deleted subject: %v", err)
 	}
@@ -479,7 +480,7 @@ func (f *secretFixture) plaintext(t *testing.T, provider secretkeys.Provider, na
 func (f *secretFixture) eventCount(t *testing.T, eventType string) int {
 	t.Helper()
 	var count int
-	if err := f.pool.QueryRow(t.Context(), `SELECT count(*) FROM events WHERE type = $1`, eventType).
+	if err := f.pool.QueryRow(t.Context(), `SELECT count(*) FROM audit_log WHERE action = $1`, eventType).
 		Scan(&count); err != nil {
 		t.Fatalf("count events: %v", err)
 	}
@@ -831,7 +832,8 @@ func TestWorkspaceTokenSetsListsAndDeletesSecrets(t *testing.T) {
 	}
 	var actorType string
 	var actorID uuid.UUID
-	const latestSet = "SELECT actor_type, actor_id FROM events WHERE type = $1 ORDER BY seq DESC LIMIT 1"
+	const latestSet = "SELECT principal_type::text, principal_id FROM audit_log WHERE action = $1 " +
+		"ORDER BY seq DESC LIMIT 1"
 	if scanErr := f.pool.QueryRow(t.Context(), latestSet, "secret.set").Scan(&actorType, &actorID); scanErr != nil {
 		t.Fatalf("secret.set event: %v", scanErr)
 	}
@@ -886,22 +888,22 @@ func TestSecretEventsStayInTheirEnvironment(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	eventServer := NewEventServer(f.pool, f.queries)
+	auditServer := NewAuditServer(f.pool, f.queries)
 	for _, environmentID := range []uuid.UUID{f.environmentID, stagingID} {
-		response, err := eventServer.ListEvents(f.owner, &eventv1.ListEventsRequest{
+		response, err := auditServer.ListAudit(f.owner, &auditv1.ListAuditRequest{
 			OrgId: f.orgID.String(), EnvironmentId: environmentID.String(),
 			Query: "@type:secret.*",
 		})
 		if err != nil {
 			t.Fatal(err)
 		}
-		if len(response.GetEvents()) != 2 {
-			t.Fatalf("secret events in %s = %v, want set and delete", environmentID, response.GetEvents())
+		if len(response.GetRecords()) != 2 {
+			t.Fatalf("secret records in %s = %v, want set and delete", environmentID, response.GetRecords())
 		}
-		for i, kind := range []string{events.SecretDeleted, events.SecretSet} {
-			event := response.GetEvents()[i]
-			if event.GetType() != kind || event.GetEnvironmentId() != environmentID.String() {
-				t.Fatalf("event = %v, want %s in %s", event, kind, environmentID)
+		for i, kind := range []string{audit.SecretDeleted, audit.SecretSet} {
+			record := response.GetRecords()[i]
+			if record.GetAction() != kind || record.GetEnvironmentId() != environmentID.String() {
+				t.Fatalf("record = %v, want %s in %s", record, kind, environmentID)
 			}
 		}
 	}

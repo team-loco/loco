@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/team-loco/loco/api/audit"
+
 	"connectrpc.com/connect/v2"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -176,16 +178,12 @@ func (s *OrgServer) SetOrgLimits(
 			old[string(limit.Field)] = limit.Value(before)
 			changed[string(limit.Field)] = limit.Value(after)
 		}
-		return events.Record(ctx, qtx, events.Event{
-			Type:        events.OrgLimitsChanged,
-			OrgID:       new(orgID),
-			SubjectType: events.SubjectOrg,
-			SubjectID:   new(orgID),
-			Data: map[string]any{
-				events.FieldReason: req.GetReason(),
-				events.FieldOld:    old,
-				events.FieldNew:    changed,
-			},
+		return audit.Record(ctx, qtx, audit.Action{
+			Name:    audit.OrgLimitsChanged,
+			OrgID:   new(orgID),
+			Target:  audit.Target{Type: events.SubjectOrg, ID: new(orgID)},
+			Changes: audit.Diff(old, changed),
+			Data:    map[string]any{events.FieldReason: req.GetReason()},
 		})
 	})
 	if err != nil {

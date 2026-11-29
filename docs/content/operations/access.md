@@ -17,7 +17,7 @@ A user holds one or more scopes on an organization:
 
 `read`, `write` and `admin` each include `member`. The user who creates an organization holds all three.
 
-`OrgService.SetOrgMemberRole` lets an organization admin set an existing member to Admin (`read`, `write`, `admin`) or Member (`member` only). Workspace and resource grants stay unchanged. Demoting or removing an organization admin requires another active admin, even when the target admin is suspended. Otherwise it fails with `FailedPrecondition`; self-demotion follows the same rule. Role changes record an `org_member.role_changed` audit event. Organization admins can also change roles from the dashboard’s Team page.
+`OrgService.SetOrgMemberRole` lets an organization admin set an existing member to Admin (`read`, `write`, `admin`) or Member (`member` only). Workspace and resource grants stay unchanged. Demoting or removing an organization admin requires another active admin, even when the target admin is suspended. Otherwise it fails with `FailedPrecondition`; self-demotion follows the same rule. Role changes record an `org_member.role_changed` audit record. Organization admins can also change roles from the dashboard’s Team page.
 
 ## Invite and remove members
 
@@ -132,7 +132,7 @@ While an organization is suspended:
 - Reads, secret and domain changes, deletes and member changes keep working.
 - The dashboard shows the reason in a banner on the organization's pages, and `OrgService.GetOrg` returns it in `suspended_at` and `suspension_reason`.
 
-`ResumeOrg` sends each active deployment's application back to its cluster, including secret and domain changes made during the suspension. Both calls are idempotent: suspending a suspended organization keeps the first reason and records nothing, and resuming an active one changes nothing. Each change records an `org.suspended` or `org.resumed` event, which the organization's audit log lists and install webhooks can subscribe to.
+`ResumeOrg` sends each active deployment's application back to its cluster, including secret and domain changes made during the suspension. Both calls are idempotent: suspending a suspended organization keeps the first reason and records nothing, and resuming an active one changes nothing. Each change records an `org.suspended` or `org.resumed` audit record, which the organization's audit log lists and install webhooks can subscribe to.
 
 ## Count limits
 
@@ -154,7 +154,7 @@ The API caps how many of each thing can exist, so one account cannot fill the co
 
 An invitation is refused while the organization is at its member or open-invitation limit. A user signing in with an open invitation to an organization at its member limit signs in without joining it, and the invitation stays open until it expires.
 
-Deployments and builds are not capped; the API deletes the oldest instead. Creating a deployment deletes the resource's deployments in that environment past the newest `LOCO_LIMIT_DEPLOYMENT_HISTORY` (100), except active and unfinished deployments and those a cluster still runs. Creating a build deletes the resource's builds past the newest `LOCO_LIMIT_BUILD_HISTORY` (100) once the image and source sweepers have deleted their image and source; with `LOCO_IMAGE_RETENTION=0` succeeded builds are kept. Their events stay in the audit log until `EVENTS_RETENTION` removes them.
+Deployments and builds are not capped; the API deletes the oldest instead. Creating a deployment deletes the resource's deployments in that environment past the newest `LOCO_LIMIT_DEPLOYMENT_HISTORY` (100), except active and unfinished deployments and those a cluster still runs. Creating a build deletes the resource's builds past the newest `LOCO_LIMIT_BUILD_HISTORY` (100) once the image and source sweepers have deleted their image and source; with `LOCO_IMAGE_RETENTION=0` succeeded builds are kept. Their events stay until `EVENTS_RETENTION` removes them; each pruning is an audit record with principal `system`.
 
 Logs, traces and metrics expire after `LOCO_LIMIT_LOG_RETENTION_DAYS`, `LOCO_LIMIT_TRACE_RETENTION_DAYS` and `LOCO_LIMIT_METRIC_RETENTION_DAYS` days (365 each), the organization's retention limits. A caller with workspace write can keep each signal for fewer days with `WorkspaceService.UpdateWorkspace`: `log_retention_days`, `trace_retention_days` and `metric_retention_days` take 1 to the organization's limit, `0` clears the workspace's value, and any other value fails with `InvalidArgument` naming the limit. A workspace without its own value keeps the limit. A workspace keeps each signal for the smaller of its own value and the organization's limit, so lowering a limit caps every workspace above it and raising it again restores their own values. Each change records a `workspace.updated` event with the old and new values. `GetWorkspace` and the workspace lists return each workspace's own values in `retention` and the days that apply in `effective_retention`. `loco workspace update` sets them with `--log-retention-days`, `--trace-retention-days` and `--metric-retention-days`, sends only the flags given, and prints each signal's own and applied days:
 

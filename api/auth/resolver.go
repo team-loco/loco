@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/team-loco/loco/api/audit"
 	"github.com/team-loco/loco/api/authz"
 	"github.com/team-loco/loco/api/events"
 	genDb "github.com/team-loco/loco/api/gen/db"
@@ -194,24 +195,18 @@ func claimInvitations(
 		if scopeErr := authz.ApplyRoles(ctx, qtx, user.ID, roleScopes, nil); scopeErr != nil {
 			return nil, fmt.Errorf("grant role for invitation %s: %w", claimed.ID, scopeErr)
 		}
-		if eventErr := events.Record(ctx, qtx, events.Event{
-			Type:        events.OrgMemberAdded,
-			OrgID:       new(claimed.OrgID),
-			ActorType:   string(genDb.EntityTypeUser),
-			ActorID:     new(user.ID),
-			SubjectType: events.SubjectUser,
-			SubjectID:   new(user.ID),
+		if eventErr := audit.RecordUser(ctx, qtx, user.ID, genDb.CredentialTypeSession, audit.Action{
+			Name:   audit.OrgMemberAdded,
+			OrgID:  new(claimed.OrgID),
+			Target: audit.Target{Type: events.SubjectUser, ID: new(user.ID), Name: user.Email},
 		}); eventErr != nil {
 			return nil, fmt.Errorf("record member added for invitation %s: %w", claimed.ID, eventErr)
 		}
-		if eventErr := events.Record(ctx, qtx, events.Event{
-			Type:        events.InvitationClaimed,
-			OrgID:       new(claimed.OrgID),
-			ActorType:   string(genDb.EntityTypeUser),
-			ActorID:     new(user.ID),
-			SubjectType: events.SubjectInvitation,
-			SubjectID:   new(claimed.ID),
-			Data:        map[string]any{events.FieldEmail: claimed.Email},
+		if eventErr := audit.RecordUser(ctx, qtx, user.ID, genDb.CredentialTypeSession, audit.Action{
+			Name:   audit.InvitationClaimed,
+			OrgID:  new(claimed.OrgID),
+			Target: audit.Target{Type: events.SubjectInvitation, ID: new(claimed.ID), Name: claimed.Email},
+			Data:   map[string]any{events.FieldEmail: claimed.Email},
 		}); eventErr != nil {
 			return nil, fmt.Errorf("record invitation %s claimed: %w", claimed.ID, eventErr)
 		}
@@ -297,13 +292,11 @@ func moveAccountEmail(ctx context.Context, qtx *genDb.Queries, user genDb.User, 
 	if err != nil {
 		return genDb.User{}, fmt.Errorf("%w: move the account email for user %s: %w", ErrResolve, user.ID, err)
 	}
-	if err := events.Record(ctx, qtx, events.Event{
-		Type:        events.UserUpdated,
-		ActorType:   string(genDb.EntityTypeUser),
-		ActorID:     new(user.ID),
-		SubjectType: events.SubjectUser,
-		SubjectID:   new(user.ID),
-		Data:        map[string]any{events.FieldEmail: email},
+	if err := audit.RecordUser(ctx, qtx, user.ID, genDb.CredentialTypeSession, audit.Action{
+		Name:    audit.UserUpdated,
+		Target:  audit.Target{Type: events.SubjectUser, ID: new(user.ID), Name: email},
+		Changes: map[string]audit.Change{events.FieldEmail: {Before: user.Email, After: email}},
+		Data:    map[string]any{events.FieldEmail: email},
 	}); err != nil {
 		return genDb.User{}, fmt.Errorf("%w: record the account email change for user %s: %w", ErrResolve, user.ID, err)
 	}
@@ -352,13 +345,10 @@ func (r *Resolver) provision(ctx context.Context, id Identity) (genDb.User, []Cl
 	if err != nil {
 		return genDb.User{}, nil, err
 	}
-	if err = events.Record(ctx, qtx, events.Event{
-		Type:        events.UserCreated,
-		ActorType:   string(genDb.EntityTypeUser),
-		ActorID:     new(user.ID),
-		SubjectType: events.SubjectUser,
-		SubjectID:   new(user.ID),
-		Data:        map[string]any{events.FieldIssuer: id.Issuer, events.FieldEmail: id.Email},
+	if err = audit.RecordUser(ctx, qtx, user.ID, genDb.CredentialTypeSession, audit.Action{
+		Name:   audit.UserCreated,
+		Target: audit.Target{Type: events.SubjectUser, ID: new(user.ID), Name: id.Email},
+		Data:   map[string]any{events.FieldIssuer: id.Issuer, events.FieldEmail: id.Email},
 	}); err != nil {
 		return genDb.User{}, nil, fmt.Errorf("%w: record identity event: %w", ErrResolve, err)
 	}

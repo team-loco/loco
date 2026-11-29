@@ -1,4 +1,4 @@
-package service
+package reqctx
 
 import (
 	"testing"
@@ -60,9 +60,9 @@ func TestClientAddress(t *testing.T) {
 			for _, value := range tc.forwarded {
 				info.RequestHeader().Add("X-Forwarded-For", value)
 			}
-			got := clientAddress(info, tc.hops)
+			got := ClientAddress(info, tc.hops)
 			if got.String() != tc.want {
-				t.Fatalf("clientAddress = %s, want %s", got, tc.want)
+				t.Fatalf("ClientAddress = %s, want %s", got, tc.want)
 			}
 		})
 	}

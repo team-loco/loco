@@ -4,10 +4,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/team-loco/loco/api/audit"
+
 	"connectrpc.com/connect/v2"
 	"github.com/google/uuid"
 	"github.com/team-loco/loco/api/db/dbtest"
-	"github.com/team-loco/loco/api/events"
 	"github.com/team-loco/loco/api/limits"
 	webhookv1 "github.com/team-loco/loco/gen/go/loco/webhook/v1"
 )
@@ -20,7 +21,7 @@ func TestConcurrentWebhookDeletionRecordsOneEvent(t *testing.T) {
 	created, err := server.CreateWebhook(f.owner, &webhookv1.CreateWebhookRequest{
 		WorkspaceId: f.workspaceID,
 		Url:         receiverURL,
-		EventTypes:  []string{events.ResourceScaled},
+		EventTypes:  []string{audit.ResourceScaled},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -68,9 +69,9 @@ func TestConcurrentWebhookDeletionRecordsOneEvent(t *testing.T) {
 		t.Fatalf("repeated deletion = %v, want not_found", deleteErr)
 	}
 	var recorded int
-	const deletionEvents = `SELECT count(*) FROM events
-WHERE subject_id=$1 AND type=$2`
-	if eventErr := f.pool.QueryRow(t.Context(), deletionEvents, hookID, events.WebhookDeleted).
+	const deletionEvents = `SELECT count(*) FROM audit_log
+WHERE target_id=$1 AND action=$2`
+	if eventErr := f.pool.QueryRow(t.Context(), deletionEvents, hookID, audit.WebhookDeleted).
 		Scan(&recorded); eventErr != nil {
 		t.Fatal(eventErr)
 	}

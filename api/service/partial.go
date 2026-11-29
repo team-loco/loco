@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/team-loco/loco/api/audit"
+
 	"connectrpc.com/connect/v2"
 
 	"github.com/team-loco/loco/api/authz/actions"
@@ -54,17 +56,33 @@ func (s *ResourceServer) TransferPartial(
 		if bumpErr := bumpResourceEnvironmentRevisions(ctx, qtx, resourceID); bumpErr != nil {
 			return bumpErr
 		}
-		return events.Record(ctx, qtx, events.Event{
-			Type:        events.ResourcePartial,
-			WorkspaceID: new(res.WorkspaceID),
-			SubjectType: events.SubjectResource,
-			SubjectID:   new(resourceID),
-			Data:        map[string]any{events.FieldPartial: partial, events.FieldFrom: previous},
-		})
+		return recordPartialTransfer(ctx, qtx, res, partial, previous)
 	})
 	if err != nil {
 		return nil, err
 	}
 
 	return &resourcev1.TransferPartialResponse{}, nil
+}
+
+// recordPartialTransfer records the transfer of the resource to the partial and its
+// resource.partial_transferred event.
+func recordPartialTransfer(ctx context.Context, qtx *genDb.Queries, res genDb.Resource, partial, from string) error {
+	data := map[string]any{events.FieldPartial: partial, events.FieldFrom: from}
+	if err := audit.Record(ctx, qtx, audit.Action{
+		Name:        audit.ResourceTransferred,
+		WorkspaceID: new(res.WorkspaceID),
+		Target:      audit.Target{Type: events.SubjectResource, ID: new(res.ID), Name: res.Name},
+		Changes:     map[string]audit.Change{events.FieldPartial: {Before: from, After: partial}},
+		Data:        data,
+	}); err != nil {
+		return err
+	}
+	return events.Record(ctx, qtx, events.Event{
+		Type:        events.ResourcePartial,
+		WorkspaceID: new(res.WorkspaceID),
+		SubjectType: events.SubjectResource,
+		SubjectID:   new(res.ID),
+		Data:        data,
+	})
 }

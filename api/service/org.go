@@ -8,6 +8,8 @@ import (
 	"slices"
 	"time"
 
+	"github.com/team-loco/loco/api/audit"
+
 	"connectrpc.com/connect/v2"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -160,12 +162,11 @@ func createOrgInTx(
 		return genDb.Organization{}, fmt.Errorf("grant roles on organization %s: %w", org.ID, err)
 	}
 
-	if err := events.Record(ctx, qtx, events.Event{
-		Type:        events.OrgCreated,
-		OrgID:       new(org.ID),
-		SubjectType: events.SubjectOrg,
-		SubjectID:   new(org.ID),
-		Data:        map[string]any{events.FieldName: org.Name},
+	if err := audit.Record(ctx, qtx, audit.Action{
+		Name:   audit.OrgCreated,
+		OrgID:  new(org.ID),
+		Target: audit.Target{Type: events.SubjectOrg, ID: new(org.ID)},
+		Data:   map[string]any{events.FieldName: org.Name},
 	}); err != nil {
 		return genDb.Organization{}, err
 	}
@@ -369,11 +370,10 @@ func (s *OrgServer) UpdateOrg(
 				return fmt.Errorf("get organization: %w", loadErr)
 			}
 		}
-		return events.Record(ctx, qtx, events.Event{
-			Type:        events.OrgUpdated,
-			OrgID:       new(orgID),
-			SubjectType: events.SubjectOrg,
-			SubjectID:   new(orgID),
+		return audit.Record(ctx, qtx, audit.Action{
+			Name:   audit.OrgUpdated,
+			OrgID:  new(orgID),
+			Target: audit.Target{Type: events.SubjectOrg, ID: new(orgID)},
 		})
 	})
 	if err != nil {
@@ -413,11 +413,10 @@ func (s *OrgServer) DeleteOrg(
 			return ErrOrgHasWorkspacesWithResources
 		}
 		// Recorded first: deleting the organization removes the actor's roles in it.
-		if recordErr := events.Record(ctx, qtx, events.Event{
-			Type:        events.OrgDeleted,
-			OrgID:       new(orgID),
-			SubjectType: events.SubjectOrg,
-			SubjectID:   new(orgID),
+		if recordErr := audit.Record(ctx, qtx, audit.Action{
+			Name:   audit.OrgDeleted,
+			OrgID:  new(orgID),
+			Target: audit.Target{Type: events.SubjectOrg, ID: new(orgID)},
 		}); recordErr != nil {
 			return recordErr
 		}
@@ -542,17 +541,12 @@ func (s *OrgServer) SetOrgMemberRole(
 		if err = authz.ApplyRoles(lockedCtx, qtx, userID, add, remove); err != nil {
 			return err
 		}
-		return events.Record(
-			lockedCtx,
-			qtx,
-			events.Event{
-				Type:        events.OrgMemberRoleChanged,
-				OrgID:       new(orgID),
-				SubjectType: events.SubjectUser,
-				SubjectID:   new(userID),
-				Data:        map[string]any{events.FieldScopes: scopes},
-			},
-		)
+		return audit.Record(lockedCtx, qtx, audit.Action{
+			Name:   audit.OrgMemberRoleChanged,
+			OrgID:  new(orgID),
+			Target: audit.Target{Type: events.SubjectUser, ID: new(userID)},
+			Data:   map[string]any{events.FieldScopes: scopes},
+		})
 	})
 	if err != nil {
 		return nil, err
@@ -630,11 +624,10 @@ func (s *OrgServer) RemoveOrgMember(
 		}); removeErr != nil {
 			return fmt.Errorf("remove organization member: %w", removeErr)
 		}
-		return events.Record(lockedCtx, qtx, events.Event{
-			Type:        events.OrgMemberRemoved,
-			OrgID:       new(orgID),
-			SubjectType: events.SubjectUser,
-			SubjectID:   new(userID),
+		return audit.Record(lockedCtx, qtx, audit.Action{
+			Name:   audit.OrgMemberRemoved,
+			OrgID:  new(orgID),
+			Target: audit.Target{Type: events.SubjectUser, ID: new(userID)},
 		})
 	})
 	if err != nil {

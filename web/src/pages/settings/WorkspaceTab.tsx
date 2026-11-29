@@ -150,7 +150,7 @@ export function WorkspaceTab({
 				title="General"
 				meta={<span className="font-mono">{ws.name}</span>}
 				actions={
-					audit.reads(ws.id) ? (
+					audit.org ? (
 						<Link
 							to={`${auditPath(ws.orgId)}?range=90d&ws=${ws.id}`}
 							className="inline-flex items-center gap-1 text-[12.5px] text-fg2 no-underline hover:text-foreground"

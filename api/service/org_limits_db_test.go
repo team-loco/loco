@@ -7,12 +7,13 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/team-loco/loco/api/audit"
+
 	"buf.build/go/protovalidate"
 	"connectrpc.com/connect/v2"
 	"github.com/google/uuid"
 	"google.golang.org/protobuf/types/known/fieldmaskpb"
 
-	"github.com/team-loco/loco/api/events"
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/limits"
 	"github.com/team-loco/loco/api/reqctx"
@@ -313,23 +314,33 @@ func TestSetOrgLimitsRecordsTheReasonAndValues(t *testing.T) {
 	f := newDeployFixture(t)
 	f.setLimit(t, limits.WebhooksPerWorkspace, 40)
 
-	recorded := f.orgEvents(t, events.OrgLimitsChanged)
+	recorded := f.orgEvents(t, audit.OrgLimitsChanged)
 	if len(recorded) != 1 {
-		t.Fatalf("%d %s events, want 1", len(recorded), events.OrgLimitsChanged)
+		t.Fatalf("%d %s events, want 1", len(recorded), audit.OrgLimitsChanged)
 	}
 	var data struct {
-		Reason string           `json:"reason"`
-		Old    map[string]int32 `json:"old"`
-		New    map[string]int32 `json:"new"`
+		Reason string `json:"reason"`
 	}
 	if err := json.Unmarshal(recorded[0].Data, &data); err != nil {
-		t.Fatalf("decode event: %v", err)
+		t.Fatalf("decode record: %v", err)
+	}
+	var raw []byte
+	if err := f.pool.QueryRow(t.Context(), `SELECT changes FROM audit_log WHERE action = $1`,
+		audit.OrgLimitsChanged).Scan(&raw); err != nil {
+		t.Fatal(err)
+	}
+	var changes map[string]struct {
+		Before int32 `json:"before"`
+		After  int32 `json:"after"`
+	}
+	if err := json.Unmarshal(raw, &changes); err != nil {
+		t.Fatalf("decode changes: %v", err)
 	}
 	field := string(limits.WebhooksPerWorkspace.Field)
-	if data.Reason != limitReason ||
-		data.Old[field] != limits.WebhooksPerWorkspace.Value(limits.Defaults()) ||
-		data.New[field] != 40 {
-		t.Fatalf("event data = %+v, want the reason and the old and new %s", data, field)
+	change := changes[field]
+	if data.Reason != limitReason || len(changes) != 1 ||
+		change.Before != limits.WebhooksPerWorkspace.Value(limits.Defaults()) || change.After != 40 {
+		t.Fatalf("record reason %q, changes %s, want the reason and the old and new %s", data.Reason, raw, field)
 	}
 }
 

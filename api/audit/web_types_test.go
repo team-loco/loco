@@ -1,4 +1,4 @@
-package events
+package audit
 
 import (
 	"os"
@@ -8,19 +8,19 @@ import (
 	"testing"
 )
 
-// notInDashboard are the recorded types the dashboard leaves out.
+// notInDashboard are the installation's actions, which an organization's audit log never lists.
 var notInDashboard = []string{
 	"user.created", "user.updated", "user.deleted", "user.suspended", "user.reinstated",
+	"session.revoked", "user_sessions.revoked",
 	"system_role.claimed", "system_role.granted", "system_role.revoked",
 	"cli_login.approved", "cli_login.completed",
-	"cluster.registered", "cluster.silent", "cluster.recovered", "cluster.health_changed",
-	"cluster.created", "cluster.join_token_issued", "cluster.paused", "cluster.resumed",
+	"cluster.registered", "cluster.created", "cluster.join_token_issued", "cluster.paused", "cluster.resumed",
 	"cluster.removed", "cluster.restored",
 }
 
-// TestDashboardListsEveryEventType compares the types events.go records with AUDIT_TYPES in the dashboard.
-func TestDashboardListsEveryEventType(t *testing.T) {
-	source, err := os.ReadFile("events.go")
+// TestDashboardListsEveryAuditAction compares the actions actions.go declares with AUDIT_TYPES in the dashboard.
+func TestDashboardListsEveryAuditAction(t *testing.T) {
+	source, err := os.ReadFile("actions.go")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -30,8 +30,8 @@ func TestDashboardListsEveryEventType(t *testing.T) {
 	for _, m := range matches {
 		recorded = append(recorded, strings.Trim(m[1], `"`))
 	}
-	if len(recorded) < 50 {
-		t.Fatalf("found %d event type constants in events.go; the pattern matches too few", len(recorded))
+	if len(recorded) < 40 {
+		t.Fatalf("found %d action constants in actions.go; the pattern matches too few", len(recorded))
 	}
 
 	web, err := os.ReadFile("../../web/src/pages/settings/auditEvents.ts")
@@ -48,17 +48,17 @@ func TestDashboardListsEveryEventType(t *testing.T) {
 	for _, m := range keyed.FindAllStringSubmatch(literal, -1) {
 		listed[m[1]] = true
 	}
-	if len(listed) < 50 {
+	if len(listed) < 40 {
 		t.Fatalf("found %d keys in AUDIT_TYPES; the pattern no longer matches its entries", len(listed))
 	}
 
 	for _, eventType := range recorded {
 		if !listed[eventType] && !slices.Contains(notInDashboard, eventType) {
-			t.Errorf("%s is recorded but not in AUDIT_TYPES; add it there or to notInDashboard", eventType)
+			t.Errorf("%s is an audit action but not in AUDIT_TYPES; add it there or to notInDashboard", eventType)
 		}
 		delete(listed, eventType)
 	}
 	for eventType := range listed {
-		t.Errorf("%s is in AUDIT_TYPES but events.go records no such type", eventType)
+		t.Errorf("%s is in AUDIT_TYPES but actions.go declares no such action", eventType)
 	}
 }

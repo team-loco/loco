@@ -13,6 +13,49 @@ import (
 	"github.com/google/uuid"
 )
 
+type AuditOutcome string
+
+const (
+	AuditOutcomeSucceeded AuditOutcome = "succeeded"
+	AuditOutcomeDenied    AuditOutcome = "denied"
+	AuditOutcomeFailed    AuditOutcome = "failed"
+)
+
+func (e *AuditOutcome) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = AuditOutcome(s)
+	case string:
+		*e = AuditOutcome(s)
+	default:
+		return fmt.Errorf("unsupported scan type for AuditOutcome: %T", src)
+	}
+	return nil
+}
+
+type NullAuditOutcome struct {
+	AuditOutcome AuditOutcome `json:"auditOutcome"`
+	Valid        bool         `json:"valid"` // Valid is true if AuditOutcome is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullAuditOutcome) Scan(value interface{}) error {
+	if value == nil {
+		ns.AuditOutcome, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.AuditOutcome.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullAuditOutcome) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.AuditOutcome), nil
+}
+
 type BuildStatus string
 
 const (
@@ -100,6 +143,50 @@ func (ns NullClusterRole) Value() (driver.Value, error) {
 		return nil, nil
 	}
 	return string(ns.ClusterRole), nil
+}
+
+type CredentialType string
+
+const (
+	CredentialTypeSession    CredentialType = "session"
+	CredentialTypeCliSession CredentialType = "cli_session"
+	CredentialTypeApiToken   CredentialType = "api_token"
+	CredentialTypeNone       CredentialType = "none"
+)
+
+func (e *CredentialType) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = CredentialType(s)
+	case string:
+		*e = CredentialType(s)
+	default:
+		return fmt.Errorf("unsupported scan type for CredentialType: %T", src)
+	}
+	return nil
+}
+
+type NullCredentialType struct {
+	CredentialType CredentialType `json:"credentialType"`
+	Valid          bool           `json:"valid"` // Valid is true if CredentialType is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullCredentialType) Scan(value interface{}) error {
+	if value == nil {
+		ns.CredentialType, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.CredentialType.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullCredentialType) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.CredentialType), nil
 }
 
 type DeploymentActorType string
@@ -456,6 +543,49 @@ func (ns NullPlacementStatus) Value() (driver.Value, error) {
 	return string(ns.PlacementStatus), nil
 }
 
+type PrincipalType string
+
+const (
+	PrincipalTypeUser     PrincipalType = "user"
+	PrincipalTypeApiToken PrincipalType = "api_token"
+	PrincipalTypeSystem   PrincipalType = "system"
+)
+
+func (e *PrincipalType) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = PrincipalType(s)
+	case string:
+		*e = PrincipalType(s)
+	default:
+		return fmt.Errorf("unsupported scan type for PrincipalType: %T", src)
+	}
+	return nil
+}
+
+type NullPrincipalType struct {
+	PrincipalType PrincipalType `json:"principalType"`
+	Valid         bool          `json:"valid"` // Valid is true if PrincipalType is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullPrincipalType) Scan(value interface{}) error {
+	if value == nil {
+		ns.PrincipalType, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.PrincipalType.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullPrincipalType) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.PrincipalType), nil
+}
+
 type ResourceType string
 
 const (
@@ -686,6 +816,40 @@ type ApiToken struct {
 	CreatedAt       time.Time     `json:"createdAt"`
 	ExpiresAt       time.Time     `json:"expiresAt"`
 	LastUsedAt      *time.Time    `json:"lastUsedAt"`
+}
+
+type AuditLog struct {
+	Seq             int64          `json:"seq"`
+	StreamPosition  *int64         `json:"streamPosition"`
+	ID              uuid.UUID      `json:"id"`
+	Action          string         `json:"action"`
+	Outcome         AuditOutcome   `json:"outcome"`
+	OutcomeReason   *string        `json:"outcomeReason"`
+	RepeatCount     int32          `json:"repeatCount"`
+	OrgID           *uuid.UUID     `json:"orgId"`
+	WorkspaceID     *uuid.UUID     `json:"workspaceId"`
+	ResourceID      *uuid.UUID     `json:"resourceId"`
+	EnvironmentID   *uuid.UUID     `json:"environmentId"`
+	TargetType      *string        `json:"targetType"`
+	TargetID        *uuid.UUID     `json:"targetId"`
+	TargetName      string         `json:"targetName"`
+	PrincipalType   PrincipalType  `json:"principalType"`
+	PrincipalID     *uuid.UUID     `json:"principalId"`
+	PrincipalName   string         `json:"principalName"`
+	PrincipalEmail  string         `json:"principalEmail"`
+	CredentialType  CredentialType `json:"credentialType"`
+	CredentialID    *uuid.UUID     `json:"credentialId"`
+	CredentialName  string         `json:"credentialName"`
+	TokenOwnerType  *EntityType    `json:"tokenOwnerType"`
+	TokenOwnerID    *uuid.UUID     `json:"tokenOwnerId"`
+	ActedAsOperator bool           `json:"actedAsOperator"`
+	ClientIp        *netip.Addr    `json:"clientIp"`
+	UserAgent       string         `json:"userAgent"`
+	RequestID       *string        `json:"requestId"`
+	Traceparent     *string        `json:"traceparent"`
+	Changes         []byte         `json:"changes"`
+	Data            []byte         `json:"data"`
+	OccurredAt      time.Time      `json:"occurredAt"`
 }
 
 type AuthState struct {
@@ -1159,7 +1323,8 @@ type Webhook struct {
 type WebhookDelivery struct {
 	ID            uuid.UUID  `json:"id"`
 	WebhookID     uuid.UUID  `json:"webhookId"`
-	EventSeq      int64      `json:"eventSeq"`
+	EventSeq      *int64     `json:"eventSeq"`
+	AuditSeq      *int64     `json:"auditSeq"`
 	Status        string     `json:"status"`
 	Attempts      int32      `json:"attempts"`
 	NextAttemptAt time.Time  `json:"nextAttemptAt"`
@@ -1171,7 +1336,8 @@ type WebhookDelivery struct {
 type WebhookDeliveryResult struct {
 	ID            uuid.UUID  `json:"id"`
 	WebhookID     uuid.UUID  `json:"webhookId"`
-	EventSeq      int64      `json:"eventSeq"`
+	EventSeq      *int64     `json:"eventSeq"`
+	AuditSeq      *int64     `json:"auditSeq"`
 	Status        string     `json:"status"`
 	Attempts      int32      `json:"attempts"`
 	NextAttemptAt time.Time  `json:"nextAttemptAt"`

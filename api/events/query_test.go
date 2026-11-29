@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/team-loco/loco/api/pkg/filtersql"
 	"github.com/team-loco/loco/internal/logquery"
 )
 
@@ -25,15 +26,15 @@ func FuzzQuerySQLBindsEveryValue(f *testing.F) {
 		if err != nil || expr == nil || ValidateQuery(expr) != nil {
 			return
 		}
-		b := &binder{}
+		b := &filtersql.Binder{}
 		sql := querySQL(expr, b)
-		for n := 1; n <= len(b.args); n++ {
+		for n := 1; n <= len(b.Args); n++ {
 			if !strings.Contains(sql, "$"+strconv.Itoa(n)) {
 				t.Fatalf("%q compiled without $%d: %s", query, n, sql)
 			}
 		}
-		if strings.Contains(sql, "$"+strconv.Itoa(len(b.args)+1)) {
-			t.Fatalf("%q compiled to more placeholders than its %d arguments: %s", query, len(b.args), sql)
+		if strings.Contains(sql, "$"+strconv.Itoa(len(b.Args)+1)) {
+			t.Fatalf("%q compiled to more placeholders than its %d arguments: %s", query, len(b.Args), sql)
 		}
 		if rest := compiledLiterals.Replace(sql); strings.ContainsAny(rest, "'\";") || strings.Contains(rest, "--") {
 			t.Fatalf("%q compiled to SQL with a literal: %s", query, sql)

@@ -9,6 +9,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/team-loco/loco/api/audit"
+
 	"connectrpc.com/connect/v2"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -114,7 +116,7 @@ func (s *OrgServer) InviteOrgMember(
 			return fmt.Errorf("insert invitation: %w", createErr)
 		}
 		var recordErr error
-		result, recordErr = s.recordInvitationEvent(lockedCtx, qtx, created, events.InvitationCreated)
+		result, recordErr = s.recordInvitationEvent(lockedCtx, qtx, created, audit.InvitationCreated)
 		return recordErr
 	})
 	if err != nil {
@@ -151,12 +153,11 @@ func revokeExpiredInvitations(ctx context.Context, qtx *genDb.Queries, orgID uui
 		return fmt.Errorf("revoke expired invitations: %w", err)
 	}
 	for _, invitation := range expired {
-		if eventErr := events.Record(ctx, qtx, events.Event{
-			Type:        events.InvitationRevoked,
-			OrgID:       new(invitation.OrgID),
-			SubjectType: events.SubjectInvitation,
-			SubjectID:   new(invitation.ID),
-			Data:        map[string]any{events.FieldEmail: invitation.Email},
+		if eventErr := audit.Record(ctx, qtx, audit.Action{
+			Name:   audit.InvitationRevoked,
+			OrgID:  new(invitation.OrgID),
+			Target: audit.Target{Type: events.SubjectInvitation, ID: new(invitation.ID)},
+			Data:   map[string]any{events.FieldEmail: invitation.Email},
 		}); eventErr != nil {
 			return eventErr
 		}
@@ -234,12 +235,11 @@ func (s *OrgServer) RevokeInvitation(
 		if revokeErr != nil {
 			return fmt.Errorf("revoke invitation: %w", revokeErr)
 		}
-		return events.Record(lockedCtx, qtx, events.Event{
-			Type:        events.InvitationRevoked,
-			OrgID:       new(revoked.OrgID),
-			SubjectType: events.SubjectInvitation,
-			SubjectID:   new(revoked.ID),
-			Data:        map[string]any{events.FieldEmail: revoked.Email},
+		return audit.Record(lockedCtx, qtx, audit.Action{
+			Name:   audit.InvitationRevoked,
+			OrgID:  new(revoked.OrgID),
+			Target: audit.Target{Type: events.SubjectInvitation, ID: new(revoked.ID)},
+			Data:   map[string]any{events.FieldEmail: revoked.Email},
 		})
 	})
 	if err != nil {
@@ -275,7 +275,7 @@ func (s *OrgServer) ResendInvitation(
 			return fmt.Errorf("extend invitation: %w", extendErr)
 		}
 		var recordErr error
-		result, recordErr = s.recordInvitationEvent(lockedCtx, qtx, extended, events.InvitationResent)
+		result, recordErr = s.recordInvitationEvent(lockedCtx, qtx, extended, audit.InvitationResent)
 		return recordErr
 	})
 	if err != nil {
@@ -315,11 +315,10 @@ func (s *OrgServer) recordInvitationEvent(
 		return nil, fmt.Errorf("get inviter: %w", err)
 	}
 	result := s.invitationProto(invitation, inviter)
-	if err := events.Record(ctx, qtx, events.Event{
-		Type:        eventType,
-		OrgID:       new(invitation.OrgID),
-		SubjectType: events.SubjectInvitation,
-		SubjectID:   new(invitation.ID),
+	if err := audit.Record(ctx, qtx, audit.Action{
+		Name:   eventType,
+		OrgID:  new(invitation.OrgID),
+		Target: audit.Target{Type: events.SubjectInvitation, ID: new(invitation.ID), Name: invitation.Email},
 		Data: map[string]any{
 			events.FieldEmail:        invitation.Email,
 			events.FieldOrgName:      org.Name,

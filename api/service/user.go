@@ -7,6 +7,8 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/team-loco/loco/api/audit"
+
 	"connectrpc.com/connect/v2"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -159,10 +161,9 @@ func (s *UserServer) UpdateUser(
 		if _, updateErr := qtx.UpdateUserProfile(ctx, params); updateErr != nil {
 			return fmt.Errorf("update user profile: %w", updateErr)
 		}
-		return events.Record(ctx, qtx, events.Event{
-			Type:        events.UserUpdated,
-			SubjectType: events.SubjectUser,
-			SubjectID:   new(userID),
+		return audit.Record(ctx, qtx, audit.Action{
+			Name:   audit.UserUpdated,
+			Target: audit.Target{Type: events.SubjectUser, ID: new(userID)},
 		})
 	})
 	if err != nil {
@@ -271,15 +272,22 @@ func (s *UserServer) DeleteUser(
 		case !errors.Is(identityErr, pgx.ErrNoRows):
 			return fmt.Errorf("get user identity: %w", identityErr)
 		}
+		deleted, lookupErr := qtx.GetAuditUser(lockedCtx, userID)
+		if lookupErr != nil {
+			return fmt.Errorf("get deleted user: %w", lookupErr)
+		}
+		// Recorded first, so a user deleting their own account is still named as the principal.
+		if recordErr := audit.Record(lockedCtx, qtx, audit.Action{
+			Name:   audit.UserDeleted,
+			Target: audit.Target{Type: events.SubjectUser, ID: new(userID), Name: deleted.Email},
+			Data:   data,
+		}); recordErr != nil {
+			return recordErr
+		}
 		if deleteErr := qtx.DeleteUser(lockedCtx, userID); deleteErr != nil {
 			return fmt.Errorf("delete user: %w", deleteErr)
 		}
-		return events.Record(lockedCtx, qtx, events.Event{
-			Type:        events.UserDeleted,
-			SubjectType: events.SubjectUser,
-			SubjectID:   new(userID),
-			Data:        data,
-		})
+		return nil
 	})
 	if err != nil {
 		return nil, err
@@ -321,9 +329,9 @@ func (s *UserServer) SetUserStatus(
 		return nil, connect.NewError(connect.CodePermissionDenied, "you cannot change your own account status")
 	}
 
-	status, eventType := genDb.UserStatusActive, events.UserReinstated
+	status, eventType := genDb.UserStatusActive, audit.UserReinstated
 	if req.GetStatus() == userv1.UserStatus_USER_STATUS_SUSPENDED {
-		status, eventType = genDb.UserStatusSuspended, events.UserSuspended
+		status, eventType = genDb.UserStatusSuspended, audit.UserSuspended
 	}
 	err := withTx(ctx, s.db, func(qtx *genDb.Queries) error {
 		lockedCtx, lockErr := lockUserMutation(ctx, qtx, userID)
@@ -343,10 +351,9 @@ func (s *UserServer) SetUserStatus(
 		if setErr != nil {
 			return fmt.Errorf("set user status: %w", setErr)
 		}
-		return events.Record(lockedCtx, qtx, events.Event{
-			Type:        eventType,
-			SubjectType: events.SubjectUser,
-			SubjectID:   new(userID),
+		return audit.Record(lockedCtx, qtx, audit.Action{
+			Name:   eventType,
+			Target: audit.Target{Type: events.SubjectUser, ID: new(userID)},
 		})
 	})
 	if err != nil {

@@ -1,0 +1,134 @@
+package audit
+
+import (
+	"slices"
+
+	"github.com/team-loco/loco/gen/go/loco/admin/v1/adminv1connect"
+	"github.com/team-loco/loco/gen/go/loco/agent/v1/agentv1connect"
+	"github.com/team-loco/loco/gen/go/loco/auth/v1/authv1connect"
+	"github.com/team-loco/loco/gen/go/loco/build/v1/buildv1connect"
+	"github.com/team-loco/loco/gen/go/loco/cluster/v1/clusterv1connect"
+	"github.com/team-loco/loco/gen/go/loco/deployment/v1/deploymentv1connect"
+	"github.com/team-loco/loco/gen/go/loco/domain/v1/domainv1connect"
+	"github.com/team-loco/loco/gen/go/loco/environment/v1/environmentv1connect"
+	"github.com/team-loco/loco/gen/go/loco/ingest/v1/ingestv1connect"
+	"github.com/team-loco/loco/gen/go/loco/org/v1/orgv1connect"
+	"github.com/team-loco/loco/gen/go/loco/plan/v1/planv1connect"
+	"github.com/team-loco/loco/gen/go/loco/registry/v1/registryv1connect"
+	"github.com/team-loco/loco/gen/go/loco/resource/v1/resourcev1connect"
+	"github.com/team-loco/loco/gen/go/loco/secret/v1/secretv1connect"
+	"github.com/team-loco/loco/gen/go/loco/token/v1/tokenv1connect"
+	"github.com/team-loco/loco/gen/go/loco/user/v1/userv1connect"
+	"github.com/team-loco/loco/gen/go/loco/webhook/v1/webhookv1connect"
+	"github.com/team-loco/loco/gen/go/loco/workspace/v1/workspacev1connect"
+)
+
+// Declares reports whether the procedure declares the audit action.
+func Declares(procedure, action string) bool {
+	return slices.Contains(declared[procedure], action)
+}
+
+// declared maps each state-changing RPC to the audit actions it records. Read-only RPCs and those
+// in notAudited are not listed.
+var declared = map[string][]string{
+	adminv1connect.SystemRoleServiceGrantSystemRoleProcedure:  {SystemRoleGranted},
+	adminv1connect.SystemRoleServiceRevokeSystemRoleProcedure: {SystemRoleRevoked},
+
+	authv1connect.AuthServiceApproveCLILoginProcedure:    {CLILoginApproved},
+	authv1connect.AuthServiceApproveDeviceLoginProcedure: {CLILoginApproved},
+	authv1connect.AuthServiceExchangeCLICodeProcedure:    {CLILoginCompleted},
+	authv1connect.AuthServicePollDeviceLoginProcedure:    {CLILoginCompleted},
+	authv1connect.AuthServiceCompleteWebLoginProcedure: {
+		UserCreated, UserUpdated, OrgMemberAdded, InvitationClaimed, SystemRoleClaimed,
+	},
+
+	buildv1connect.BuildServiceCreateBuildProcedure: {BuildRequested},
+	buildv1connect.BuildServiceCancelBuildProcedure: {BuildCancelRequested},
+
+	clusterv1connect.ClusterAdminServiceCreateClusterProcedure:  {ClusterCreated},
+	clusterv1connect.ClusterAdminServiceIssueJoinTokenProcedure: {ClusterTokenIssued},
+	clusterv1connect.ClusterAdminServicePauseClusterProcedure:   {ClusterPaused},
+	clusterv1connect.ClusterAdminServiceResumeClusterProcedure:  {ClusterResumed},
+	clusterv1connect.ClusterAdminServiceRemoveClusterProcedure:  {ClusterRemoved},
+	clusterv1connect.ClusterAdminServiceRestoreClusterProcedure: {ClusterRestored},
+
+	deploymentv1connect.DeploymentServiceCreateDeploymentProcedure: {DeploymentRequested, ResourceUpdated},
+	deploymentv1connect.DeploymentServiceDeleteDeploymentProcedure: {DeploymentDeleted},
+	deploymentv1connect.DeploymentServiceCancelDeploymentProcedure: {DeploymentCancelRequested, DeploymentRequested},
+
+	domainv1connect.DomainServiceCreateResourceDomainProcedure:     {DomainCreated},
+	domainv1connect.DomainServiceUpdateResourceDomainProcedure:     {DomainUpdated},
+	domainv1connect.DomainServiceSetPrimaryResourceDomainProcedure: {DomainUpdated},
+	domainv1connect.DomainServiceDeleteResourceDomainProcedure:     {DomainDeleted},
+
+	environmentv1connect.EnvironmentServiceCreateEnvironmentProcedure: {EnvironmentCreated},
+	environmentv1connect.EnvironmentServiceUpdateEnvironmentProcedure: {EnvironmentUpdated},
+	environmentv1connect.EnvironmentServiceDeleteEnvironmentProcedure: {EnvironmentDeleted},
+
+	orgv1connect.OrgServiceCreateOrgProcedure:        {OrgCreated},
+	orgv1connect.OrgServiceUpdateOrgProcedure:        {OrgUpdated},
+	orgv1connect.OrgServiceDeleteOrgProcedure:        {OrgDeleted},
+	orgv1connect.OrgServiceSetOrgMemberRoleProcedure: {OrgMemberRoleChanged},
+	orgv1connect.OrgServiceRemoveOrgMemberProcedure:  {OrgMemberRemoved},
+	orgv1connect.OrgServiceSuspendOrgProcedure:       {OrgSuspended},
+	orgv1connect.OrgServiceResumeOrgProcedure:        {OrgResumed},
+	orgv1connect.OrgServiceSetOrgLimitsProcedure:     {OrgLimitsChanged},
+	orgv1connect.OrgServiceInviteOrgMemberProcedure:  {InvitationCreated, InvitationResent, InvitationRevoked},
+	orgv1connect.OrgServiceListUserOrgsProcedure:     {OrgCreated, WorkspaceCreated},
+	orgv1connect.OrgServiceRevokeInvitationProcedure: {InvitationRevoked},
+	orgv1connect.OrgServiceResendInvitationProcedure: {InvitationResent},
+
+	planv1connect.PlanServiceApplyProcedure: {
+		ResourceCreated, ResourceUpdated, ResourceDeleted, ResourceTransferred,
+		DomainCreated, DomainUpdated, DomainDeleted, DeploymentRequested, DeploymentDeleted,
+	},
+
+	resourcev1connect.ResourceServiceCreateResourceProcedure:  {ResourceCreated},
+	resourcev1connect.ResourceServiceUpdateResourceProcedure:  {ResourceUpdated},
+	resourcev1connect.ResourceServiceDeleteResourceProcedure:  {ResourceDeleted},
+	resourcev1connect.ResourceServiceScaleResourceProcedure:   {ResourceScaled},
+	resourcev1connect.ResourceServiceRestartResourceProcedure: {ResourceRestarted},
+	resourcev1connect.ResourceServiceTransferPartialProcedure: {ResourceTransferred},
+
+	secretv1connect.SecretServiceSetSecretsProcedure:            {SecretSet},
+	secretv1connect.SecretServiceDeleteSecretsProcedure:         {SecretDeleted},
+	secretv1connect.SecretServiceRewrapEnvironmentKeysProcedure: {SecretKeyRewrapped},
+
+	tokenv1connect.TokenServiceCreateTokenProcedure: {TokenCreated},
+	tokenv1connect.TokenServiceRevokeTokenProcedure: {TokenRevoked},
+
+	userv1connect.UserServiceUpdateUserProcedure:         {UserUpdated},
+	userv1connect.UserServiceDeleteUserProcedure:         {UserDeleted},
+	userv1connect.UserServiceRevokeSessionProcedure:      {SessionRevoked},
+	userv1connect.UserServiceRevokeUserSessionsProcedure: {UserSessionsRevoked},
+	userv1connect.UserServiceSetUserStatusProcedure:      {UserSuspended, UserReinstated},
+
+	webhookv1connect.WebhookServiceCreateWebhookProcedure:            {WebhookCreated},
+	webhookv1connect.WebhookServiceUpdateWebhookProcedure:            {WebhookUpdated},
+	webhookv1connect.WebhookServiceDeleteWebhookProcedure:            {WebhookDeleted},
+	webhookv1connect.WebhookServiceRotateWebhookSecretProcedure:      {WebhookSecretRotated},
+	webhookv1connect.WebhookServiceRedeliverWebhookDeliveryProcedure: {WebhookDeliveryRedelivered},
+	webhookv1connect.WebhookServiceSendTestEventProcedure:            {WebhookTest},
+
+	workspacev1connect.WorkspaceServiceCreateWorkspaceProcedure: {WorkspaceCreated},
+	workspacev1connect.WorkspaceServiceUpdateWorkspaceProcedure: {WorkspaceUpdated},
+	workspacev1connect.WorkspaceServiceDeleteWorkspaceProcedure: {WorkspaceDeleted},
+	workspacev1connect.WorkspaceServiceCreateMemberProcedure:    {MemberAdded},
+	workspacev1connect.WorkspaceServiceDeleteMemberProcedure:    {MemberRemoved},
+}
+
+// notAudited are the state-changing RPCs that record no audit action, and why.
+var notAudited = map[string]string{
+	agentv1connect.AgentServiceRegisterProcedure: "a cluster's agent connecting; " +
+		"cluster.registered is recorded with principal system",
+	agentv1connect.AgentServiceSyncProcedure:                      "agent reports are operational events",
+	buildv1connect.BuildServiceStartBuildProcedure:                "the builder starting work is the build.started event",
+	authv1connect.AuthServiceStartWebLoginProcedure:               "sign-in step before any principal exists",
+	authv1connect.AuthServiceStartDeviceLoginProcedure:            "sign-in step before any principal exists",
+	authv1connect.AuthServiceRefreshCLITokenProcedure:             "renews an existing session",
+	authv1connect.AuthServiceRefreshWebSessionProcedure:           "renews an existing session",
+	authv1connect.AuthServiceSignOutProcedure:                     "ends the caller's own session",
+	userv1connect.UserServiceLogoutProcedure:                      "ends the caller's own session",
+	ingestv1connect.IngestServiceIssueTokenProcedure:              "telemetry credential for a cluster's collectors",
+	registryv1connect.RegistryServiceIssuePullCredentialProcedure: "short-lived image pull credential for a workload",
+}

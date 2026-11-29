@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/team-loco/loco/api/audit"
+
 	"connectrpc.com/connect/v2"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -59,7 +61,7 @@ func (f *deployFixture) orgEvents(t *testing.T, eventType string) []genDb.Event 
 	t.Helper()
 	rows, err := f.pool.Query(
 		t.Context(),
-		`SELECT data FROM events WHERE type = $1 AND org_id = $2 AND subject_type = $3 ORDER BY seq`,
+		`SELECT data FROM audit_log WHERE action = $1 AND org_id = $2 AND target_type = $3 ORDER BY seq`,
 		eventType,
 		f.organizationID(t),
 		events.SubjectOrg,
@@ -182,7 +184,7 @@ func TestSuspendAndResumeAreIdempotent(t *testing.T) {
 	if got := f.placement(t, f.clusterID).DesiredRevision; got != 2 {
 		t.Fatalf("desired revision after two suspensions = %d, want 2", got)
 	}
-	suspended := f.orgEvents(t, events.OrgSuspended)
+	suspended := f.orgEvents(t, audit.OrgSuspended)
 	if len(suspended) != 1 {
 		t.Fatalf("%d org.suspended events, want 1", len(suspended))
 	}
@@ -199,7 +201,7 @@ func TestSuspendAndResumeAreIdempotent(t *testing.T) {
 	if got := f.placement(t, f.clusterID).DesiredRevision; got != 3 {
 		t.Fatalf("desired revision after two resumes = %d, want 3", got)
 	}
-	if n := len(f.orgEvents(t, events.OrgResumed)); n != 1 {
+	if n := len(f.orgEvents(t, audit.OrgResumed)); n != 1 {
 		t.Fatalf("%d org.resumed events, want 1", n)
 	}
 }

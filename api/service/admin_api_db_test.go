@@ -5,6 +5,8 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/team-loco/loco/api/audit"
+
 	"github.com/team-loco/loco/api/authz"
 
 	"connectrpc.com/connect/v2"
@@ -86,8 +88,8 @@ func TestAPITokensAdministerInvitations(t *testing.T) {
 			var raw []byte
 			if err = o.api.pool.QueryRow(
 				t.Context(),
-				"SELECT actor_type, actor_id, data FROM events WHERE type=$1 AND subject_id=$2",
-				events.InvitationCreated, uuid.MustParse(invitation.GetId())).
+				"SELECT principal_type::text, principal_id, data FROM audit_log WHERE action=$1 AND target_id=$2",
+				audit.InvitationCreated, uuid.MustParse(invitation.GetId())).
 				Scan(&actorType, &actorID, &raw); err != nil {
 				t.Fatal(err)
 			}

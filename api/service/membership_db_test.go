@@ -80,7 +80,7 @@ func newMembershipAPIWith(t *testing.T, invitations InvitationConfig) *membershi
 	authorizer := authz.New(queries)
 	server := connect.NewServer(
 		interceptor.NewErrorInterceptor(),
-		interceptor.NewContextInterceptor().Interceptor(),
+		interceptor.NewContextInterceptor(0).Interceptor(),
 		interceptor.NewAuthInterceptor(machine, auth.NewVerifier(http.DefaultClient, nil), nil, authorizer,
 			auth.StreamConfig{Interval: time.Minute, Timeout: time.Second},
 		).Interceptor(),

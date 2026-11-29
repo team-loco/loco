@@ -8,6 +8,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/team-loco/loco/api/audit"
+	"github.com/team-loco/loco/api/events"
+
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -178,7 +181,12 @@ func (s *ImageSweeper) deleteBuildImage(ctx context.Context, buildID uuid.UUID) 
 			return fmt.Errorf("mark image deleted: %w", markErr)
 		}
 		marked = &rows[0]
-		return nil
+		return audit.RecordSystem(ctx, qtx, audit.Action{
+			Name:       audit.BuildImageDeleted,
+			ResourceID: new(marked.ResourceID),
+			Target:     audit.Target{Type: events.SubjectBuild, ID: new(buildID)},
+			Data:       map[string]any{events.FieldImageDigest: marked.ImageDigest},
+		})
 	})
 	if err != nil || marked == nil {
 		return false, err

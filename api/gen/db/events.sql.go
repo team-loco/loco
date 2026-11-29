@@ -105,26 +105,41 @@ func (q *Queries) LockEventStreamCounter(ctx context.Context) (int64, error) {
 }
 
 const publishEvents = `-- name: PublishEvents :one
-WITH batch AS (
-    SELECT seq, $1::bigint + row_number() OVER (ORDER BY seq) AS position
-    FROM (SELECT seq FROM events WHERE stream_position IS NULL ORDER BY seq LIMIT $2) unpublished
-), published AS (
+WITH unpublished AS (
+    SELECT u.seq FROM (
+        (SELECT seq FROM events WHERE stream_position IS NULL ORDER BY seq LIMIT $1)
+        UNION ALL
+        (SELECT seq FROM audit_log WHERE stream_position IS NULL ORDER BY seq LIMIT $1)
+    ) u
+    ORDER BY u.seq
+    LIMIT $1
+), batch AS (
+    SELECT seq, $2::bigint + row_number() OVER (ORDER BY seq) AS position FROM unpublished
+), published_events AS (
     UPDATE events SET stream_position = batch.position FROM batch WHERE events.seq = batch.seq
     RETURNING events.stream_position
+), published_audit AS (
+    UPDATE audit_log SET stream_position = batch.position FROM batch WHERE audit_log.seq = batch.seq
+    RETURNING audit_log.stream_position
 )
 UPDATE event_stream_counter
-SET position = COALESCE((SELECT max(stream_position) FROM published), position)
+SET position = COALESCE((
+    SELECT max(p.stream_position) FROM (
+        SELECT stream_position FROM published_events UNION ALL SELECT stream_position FROM published_audit
+    ) p
+), position)
 WHERE singleton
 RETURNING position
 `
 
 type PublishEventsParams struct {
-	Position  int64 `json:"position"`
 	BatchSize int32 `json:"batchSize"`
+	Position  int64 `json:"position"`
 }
 
+// Numbers the unpublished events and audit records together, in seq order.
 func (q *Queries) PublishEvents(ctx context.Context, arg PublishEventsParams) (int64, error) {
-	row := q.db.QueryRow(ctx, publishEvents, arg.Position, arg.BatchSize)
+	row := q.db.QueryRow(ctx, publishEvents, arg.BatchSize, arg.Position)
 	var position int64
 	err := row.Scan(&position)
 	return position, err

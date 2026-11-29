@@ -1,0 +1,191 @@
+syntax = "proto3";
+
+package loco.audit.v1;
+
+import "buf/validate/validate.proto";
+import "google/protobuf/struct.proto";
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/team-loco/loco/gen/go/loco/audit/v1;auditv1";
+
+// AuditService reads the audit trail: who did what, with which credential, and what came of it.
+// An organization's records need its admin role or installation read; records that belong to no
+// organization, and every organization's at once, need installation read.
+service AuditService {
+  rpc ListAudit(ListAuditRequest) returns (ListAuditResponse);
+  rpc StreamAudit(StreamAuditRequest) returns (stream StreamAuditResponse);
+}
+
+// Principal is who performed an action, as it was when the record was written.
+message Principal {
+  // user, api_token or system.
+  string type = 1;
+  // Empty for system.
+  string id = 2;
+  // The user's name or the token's name.
+  string name = 3;
+  // The user's email; empty for a token or system.
+  string email = 4;
+}
+
+// Credential is how the principal proved who it was. It never holds a secret.
+message Credential {
+  // session, cli_session, api_token or none.
+  string type = 1;
+  // The session's or token's ID.
+  string id = 2;
+  // The token's name; empty for a session.
+  string name = 3;
+}
+
+message Target {
+  string type = 1;
+  string id = 2;
+  // The target's name when the record was written.
+  string name = 3;
+}
+
+// Change is one field's value before and after an update.
+message Change {
+  google.protobuf.Value before = 1;
+  google.protobuf.Value after = 2;
+}
+
+message AuditRecord {
+  int64 seq = 1;
+  string id = 2;
+  // For example deployment.requested or org_member.removed.
+  string action = 3;
+  // succeeded, denied or failed.
+  string outcome = 4;
+  // The denial reason or the error, when the outcome is not succeeded.
+  string outcome_reason = 5;
+  // Denied attempts folded into this record.
+  int32 repeat_count = 6;
+  string org_id = 7;
+  // The organization's name, or the name a record about a deleted organization holds. Empty when unknown.
+  string org_name = 8;
+  string workspace_id = 9;
+  string resource_id = 10;
+  string environment_id = 11;
+  Target target = 12;
+  Principal principal = 13;
+  Credential credential = 14;
+  // The entity that owns the token: user, organization, workspace or resource. Empty unless a token acted.
+  string token_owner_type = 15;
+  string token_owner_id = 16;
+  // The principal acted through an installation role in an organization it holds no role in.
+  bool acted_as_operator = 17;
+  // The request's client address and user agent; empty unless the caller is an admin of the
+  // record's organization or an installation admin.
+  string client_ip = 18;
+  string user_agent = 19;
+  string request_id = 20;
+  // The fields an update changed, by name; secret fields read "[masked]".
+  map<string, Change> changes = 21;
+  google.protobuf.Struct data = 22;
+  google.protobuf.Timestamp occurred_at = 23;
+}
+
+message ListAuditRequest {
+  // Empty lists every organization's records and the installation's, which needs installation read.
+  string org_id = 1 [
+    (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE,
+    (buf.validate.field).string.uuid = true
+  ];
+  // With no org_id: only the records that belong to no organization.
+  bool installation_only = 2;
+  // next_page_token from the previous page; empty for the newest records.
+  string page_token = 3 [(buf.validate.field).string.max_len = 64];
+  int32 page_size = 4 [(buf.validate.field).int32 = {
+    gte: 0
+    lte: 500
+  }];
+  string workspace_id = 5 [
+    (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE,
+    (buf.validate.field).string.uuid = true
+  ];
+  string resource_id = 6 [
+    (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE,
+    (buf.validate.field).string.uuid = true
+  ];
+  string environment_id = 7 [
+    (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE,
+    (buf.validate.field).string.uuid = true
+  ];
+  // Inclusive start and exclusive end of the time the actions occurred.
+  google.protobuf.Timestamp start_time = 8;
+  google.protobuf.Timestamp end_time = 9;
+  // Audit query: free text matched against the principal, target, action, request ID and the
+  // denial reason, the @actor, @actor_type, @target, @type, @request, @resource and @outcome
+  // fields, AND, OR, - and parentheses. docs/content/reference/audit-queries.md describes the
+  // fields. Empty matches every record.
+  string query = 10 [(buf.validate.field).string.max_bytes = 4096];
+  // Sets total_count in the response.
+  bool include_total_count = 11;
+  // Only records of these actions; empty matches every action. Facets count within these actions.
+  repeated string actions = 12 [(buf.validate.field).repeated.max_items = 100];
+  // Sets facets in the response.
+  bool include_facets = 13;
+  // Only published records after this StreamAudit cursor, for counting new arrivals.
+  string after_cursor = 14 [(buf.validate.field).string.max_len = 64];
+}
+
+// AuditFacet counts the records per value of one key.
+message AuditFacet {
+  // type, outcome, actor or resource.
+  string key = 1;
+  repeated AuditFacetValue values = 2;
+}
+
+message AuditFacetValue {
+  string value = 1;
+  int32 count = 2;
+}
+
+message ListAuditResponse {
+  // Newest first.
+  repeated AuditRecord records = 1;
+  // Empty on the last page.
+  string next_page_token = 2;
+  // The records the filters match, ignoring page_token; set when include_total_count is.
+  // Exact up to 10,000; 10,001 means more than 10,000.
+  int32 total_count = 3;
+  // Set when include_facets is: counts per value of each facet key over the newest 10,001 records
+  // the scope, time range and actions match, ignoring query and page_token.
+  repeated AuditFacet facets = 4;
+  // Publication boundary captured before reading history. Resume StreamAudit or count arrivals
+  // with after_cursor from here.
+  string stream_cursor = 5;
+}
+
+// StreamAuditRequest takes ListAuditRequest's scope, time range, query and actions, and its authorization.
+message StreamAuditRequest {
+  string cursor = 1 [(buf.validate.field).string.max_len = 64];
+  string org_id = 2 [
+    (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE,
+    (buf.validate.field).string.uuid = true
+  ];
+  bool installation_only = 3;
+  string workspace_id = 4 [
+    (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE,
+    (buf.validate.field).string.uuid = true
+  ];
+  string resource_id = 5 [
+    (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE,
+    (buf.validate.field).string.uuid = true
+  ];
+  string environment_id = 6 [
+    (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE,
+    (buf.validate.field).string.uuid = true
+  ];
+  google.protobuf.Timestamp start_time = 7;
+  google.protobuf.Timestamp end_time = 8;
+  string query = 9 [(buf.validate.field).string.max_bytes = 4096];
+  repeated string actions = 10 [(buf.validate.field).repeated.max_items = 100];
+}
+
+message StreamAuditResponse {
+  repeated AuditRecord records = 1;
+  string cursor = 2;
+}

@@ -9,6 +9,10 @@ import (
 	"slices"
 	"time"
 
+	"github.com/team-loco/loco/api/events"
+
+	"github.com/team-loco/loco/api/audit"
+
 	"connectrpc.com/connect/v2"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -19,7 +23,6 @@ import (
 
 	"github.com/team-loco/loco/api/authz"
 	"github.com/team-loco/loco/api/authz/actions"
-	"github.com/team-loco/loco/api/events"
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/limits"
 	"github.com/team-loco/loco/api/pkg/converter"
@@ -386,7 +389,7 @@ func (s *DeploymentServer) CreateDeployment(
 		if bumpErr := bumpEnvironmentRevision(ctx, qtx, environmentID); bumpErr != nil {
 			return bumpErr
 		}
-		return recordDeploymentCreated(ctx, qtx, lockedResource, environmentID, deploymentID, regions)
+		return recordDeploymentCreated(ctx, qtx, lockedResource, environmentID, deploymentID, regions, trigger)
 	})
 	if err != nil {
 		return nil, err
@@ -422,12 +425,11 @@ func removeHealthCheck(
 	if err := bumpEnvironmentRevision(ctx, qtx, environmentID); err != nil {
 		return err
 	}
-	return events.Record(ctx, qtx, events.Event{
-		Type:          events.ResourceUpdated,
+	return audit.Record(ctx, qtx, audit.Action{
+		Name:          audit.ResourceUpdated,
 		EnvironmentID: new(environmentID),
 		ResourceID:    new(resourceID),
-		SubjectType:   events.SubjectResource,
-		SubjectID:     new(resourceID),
+		Target:        audit.Target{Type: events.SubjectResource, ID: new(resourceID)},
 	})
 }
 

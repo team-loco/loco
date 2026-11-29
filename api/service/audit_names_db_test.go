@@ -53,7 +53,7 @@ func TestUpdateAndDeleteEventsRecordTheNameOfTheirSubject(t *testing.T) {
 		"workspace.deleted":   "audit-renamed",
 	} {
 		var raw []byte
-		const latest = "SELECT data FROM events WHERE type = $1 AND workspace_id = $2 ORDER BY seq DESC LIMIT 1"
+		const latest = "SELECT data FROM audit_log WHERE action = $1 AND workspace_id = $2 ORDER BY seq DESC LIMIT 1"
 		if err = f.pool.QueryRow(t.Context(), latest, eventType, workspaceID).Scan(&raw); err != nil {
 			t.Fatalf("%s: %v", eventType, err)
 		}

@@ -39,7 +39,7 @@ func (*contextTestServer) GetConfig(
 
 func TestContextInterceptorUnaryResponseHeaders(t *testing.T) {
 	t.Parallel()
-	server := connect.NewServer(NewContextInterceptor().Interceptor())
+	server := connect.NewServer(NewContextInterceptor(0).Interceptor())
 	configv1connect.RegisterConfigServiceHandler(server, &contextTestServer{})
 	mux := http.NewServeMux()
 	connecthttp.Mount(mux, server)
@@ -64,7 +64,7 @@ func TestContextInterceptorRecordsRequestIDOnFailedRPCSpan(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	server := connect.NewServer(tracing, NewContextInterceptor().Interceptor())
+	server := connect.NewServer(tracing, NewContextInterceptor(0).Interceptor())
 	configv1connect.RegisterConfigServiceHandler(server, configv1connect.UnimplementedConfigServiceHandler{})
 	mux := http.NewServeMux()
 	connecthttp.Mount(mux, server)

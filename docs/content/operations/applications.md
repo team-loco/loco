@@ -196,7 +196,7 @@ Each restart adds an activity entry that names its cause and, under `on-failure`
 
 Runtime events use the deployment's problem reason, such as `restarting`, `restarts_exhausted`, `deploy_timeout`, `out_of_memory`, `image_pull_failed`, `unschedulable` or `health_check_failing`. Events include a Loco-written message, placement ID and region in their data, with organization, workspace, resource and environment IDs for filtering. The dashboard's events drawer and warning count use this history; its restarts card shows recent logs for the affected resource, environment and region. Kubernetes reasons and replica names are not included in events.
 
-`EventService.ListEvents` reads one organization, workspace or resource, optionally one environment and a creation time range, and its `query` field selects events by actor, target, event type and request ID with an [audit query](../reference/audit-queries.md). The dashboard's audit log search box sends its text as that query, so it searches the whole log.
+`EventService.ListEvents` reads the operational events of one organization, workspace or resource, optionally one environment and a creation time range, and its `query` field selects events by actor, target, event type and request ID with an [audit query](../reference/audit-queries.md). Who did what is in the audit log instead: `AuditService.ListAudit` reads an organization's audit records for its admins, and the dashboard's audit log search box sends its text as that query, so it searches the whole log.
 
 ```sh
 loco web
