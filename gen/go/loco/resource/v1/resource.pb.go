@@ -3464,11 +3464,8 @@ type ResourceReservation struct {
 	// Actual runtime pod reservations within the requested environment (or all environments).
 	CpuMillicores int64 `protobuf:"varint,3,opt,name=cpu_millicores,json=cpuMillicores,proto3" json:"cpu_millicores,omitempty"`
 	MemoryBytes   int64 `protobuf:"varint,4,opt,name=memory_bytes,json=memoryBytes,proto3" json:"memory_bytes,omitempty"`
-	// Actual builds belong to the workspace, independent of the environment filter.
-	WorkspaceBuildCpuMillicores int64 `protobuf:"varint,5,opt,name=workspace_build_cpu_millicores,json=workspaceBuildCpuMillicores,proto3" json:"workspace_build_cpu_millicores,omitempty"`
-	WorkspaceBuildMemoryBytes   int64 `protobuf:"varint,6,opt,name=workspace_build_memory_bytes,json=workspaceBuildMemoryBytes,proto3" json:"workspace_build_memory_bytes,omitempty"`
-	unknownFields               protoimpl.UnknownFields
-	sizeCache                   protoimpl.SizeCache
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ResourceReservation) Reset() {
@@ -3529,20 +3526,6 @@ func (x *ResourceReservation) GetMemoryBytes() int64 {
 	return 0
 }
 
-func (x *ResourceReservation) GetWorkspaceBuildCpuMillicores() int64 {
-	if x != nil {
-		return x.WorkspaceBuildCpuMillicores
-	}
-	return 0
-}
-
-func (x *ResourceReservation) GetWorkspaceBuildMemoryBytes() int64 {
-	if x != nil {
-		return x.WorkspaceBuildMemoryBytes
-	}
-	return 0
-}
-
 type ListResourceAllocationsResponse struct {
 	state         protoimpl.MessageState  `protogen:"open.v1"`
 	Resources     []*ResourceReservation  `protobuf:"bytes,1,rep,name=resources,proto3" json:"resources,omitempty"`
@@ -3551,8 +3534,11 @@ type ListResourceAllocationsResponse struct {
 	EnvironmentId string                  `protobuf:"bytes,4,opt,name=environment_id,json=environmentId,proto3" json:"environment_id,omitempty"`
 	Memory        bool                    `protobuf:"varint,5,opt,name=memory,proto3" json:"memory,omitempty"`
 	Coverage      *v12.AllocationCoverage `protobuf:"bytes,6,opt,name=coverage,proto3" json:"coverage,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	// Every build in the workspace, independent of the environment, resource filter and page.
+	WorkspaceBuildCpuMillicores int64 `protobuf:"varint,7,opt,name=workspace_build_cpu_millicores,json=workspaceBuildCpuMillicores,proto3" json:"workspace_build_cpu_millicores,omitempty"`
+	WorkspaceBuildMemoryBytes   int64 `protobuf:"varint,8,opt,name=workspace_build_memory_bytes,json=workspaceBuildMemoryBytes,proto3" json:"workspace_build_memory_bytes,omitempty"`
+	unknownFields               protoimpl.UnknownFields
+	sizeCache                   protoimpl.SizeCache
 }
 
 func (x *ListResourceAllocationsResponse) Reset() {
@@ -3625,6 +3611,20 @@ func (x *ListResourceAllocationsResponse) GetCoverage() *v12.AllocationCoverage 
 		return x.Coverage
 	}
 	return nil
+}
+
+func (x *ListResourceAllocationsResponse) GetWorkspaceBuildCpuMillicores() int64 {
+	if x != nil {
+		return x.WorkspaceBuildCpuMillicores
+	}
+	return 0
+}
+
+func (x *ListResourceAllocationsResponse) GetWorkspaceBuildMemoryBytes() int64 {
+	if x != nil {
+		return x.WorkspaceBuildMemoryBytes
+	}
+	return 0
 }
 
 var File_loco_resource_v1_resource_proto protoreflect.FileDescriptor
@@ -3919,15 +3919,13 @@ const file_loco_resource_v1_resource_proto_rawDesc = "" +
 	"\fresource_ids\x18\a \x03(\tB\x10\xbaH\r\x92\x01\n" +
 	"\x10\xc8\x01\"\x05r\x03\xb0\x01\x01R\vresourceIds\x12'\n" +
 	"\tpage_size\x18\b \x01(\x05B\n" +
-	"\xbaH\a\x1a\x05\x18\xc8\x01(\x00R\bpageSize\"\x9a\x02\n" +
+	"\xbaH\a\x1a\x05\x18\xc8\x01(\x00R\bpageSize\"\x94\x01\n" +
 	"\x13ResourceReservation\x12\x1f\n" +
 	"\vresource_id\x18\x01 \x01(\tR\n" +
 	"resourceId\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12%\n" +
 	"\x0ecpu_millicores\x18\x03 \x01(\x03R\rcpuMillicores\x12!\n" +
-	"\fmemory_bytes\x18\x04 \x01(\x03R\vmemoryBytes\x12C\n" +
-	"\x1eworkspace_build_cpu_millicores\x18\x05 \x01(\x03R\x1bworkspaceBuildCpuMillicores\x12?\n" +
-	"\x1cworkspace_build_memory_bytes\x18\x06 \x01(\x03R\x19workspaceBuildMemoryBytes\"\xab\x02\n" +
+	"\fmemory_bytes\x18\x04 \x01(\x03R\vmemoryBytes\"\xb1\x03\n" +
 	"\x1fListResourceAllocationsResponse\x12C\n" +
 	"\tresources\x18\x01 \x03(\v2%.loco.resource.v1.ResourceReservationR\tresources\x12\x1f\n" +
 	"\vtotal_count\x18\x02 \x01(\x05R\n" +
@@ -3935,7 +3933,9 @@ const file_loco_resource_v1_resource_proto_rawDesc = "" +
 	"\fworkspace_id\x18\x03 \x01(\tR\vworkspaceId\x12%\n" +
 	"\x0eenvironment_id\x18\x04 \x01(\tR\renvironmentId\x12\x16\n" +
 	"\x06memory\x18\x05 \x01(\bR\x06memory\x12@\n" +
-	"\bcoverage\x18\x06 \x01(\v2$.loco.capacity.v1.AllocationCoverageR\bcoverage*\xca\x01\n" +
+	"\bcoverage\x18\x06 \x01(\v2$.loco.capacity.v1.AllocationCoverageR\bcoverage\x12C\n" +
+	"\x1eworkspace_build_cpu_millicores\x18\a \x01(\x03R\x1bworkspaceBuildCpuMillicores\x12?\n" +
+	"\x1cworkspace_build_memory_bytes\x18\b \x01(\x03R\x19workspaceBuildMemoryBytes*\xca\x01\n" +
 	"\fResourceType\x12\x1d\n" +
 	"\x19RESOURCE_TYPE_UNSPECIFIED\x10\x00\x12\x19\n" +
 	"\x15RESOURCE_TYPE_SERVICE\x10\x01\x12\x1a\n" +

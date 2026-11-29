@@ -640,9 +640,6 @@ message ResourceReservation {
   // Actual runtime pod reservations within the requested environment (or all environments).
   int64 cpu_millicores = 3;
   int64 memory_bytes = 4;
-  // Actual builds belong to the workspace, independent of the environment filter.
-  int64 workspace_build_cpu_millicores = 5;
-  int64 workspace_build_memory_bytes = 6;
 }
 message ListResourceAllocationsResponse {
   repeated ResourceReservation resources = 1;
@@ -651,4 +648,7 @@ message ListResourceAllocationsResponse {
   string environment_id = 4;
   bool memory = 5;
   loco.capacity.v1.AllocationCoverage coverage = 6;
+  // Every build in the workspace, independent of the environment, resource filter and page.
+  int64 workspace_build_cpu_millicores = 7;
+  int64 workspace_build_memory_bytes = 8;
 }

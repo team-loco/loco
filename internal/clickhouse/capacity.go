@@ -185,7 +185,7 @@ func (c *Client) CapacityRanked(
 	}
 	key := "workspace"
 	if scope.Group == CapacityByResource {
-		key = "resource"
+		key = ResourceField
 	}
 	totals, args, err := capacityTotalsQuery(scope)
 	if err != nil {

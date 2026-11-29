@@ -18214,6 +18214,17 @@
           "coverage": {
             "title": "coverage",
             "$ref": "#/components/schemas/loco.capacity.v1.AllocationCoverage"
+          },
+          "workspaceBuildCpuMillicores": {
+            "type": "string",
+            "title": "workspace_build_cpu_millicores",
+            "format": "int64",
+            "description": "Every build in the workspace, independent of the environment, resource filter and page."
+          },
+          "workspaceBuildMemoryBytes": {
+            "type": "string",
+            "title": "workspace_build_memory_bytes",
+            "format": "int64"
           }
         },
         "title": "ListResourceAllocationsResponse",
@@ -18873,17 +18884,6 @@
           "memoryBytes": {
             "type": "string",
             "title": "memory_bytes",
-            "format": "int64"
-          },
-          "workspaceBuildCpuMillicores": {
-            "type": "string",
-            "title": "workspace_build_cpu_millicores",
-            "format": "int64",
-            "description": "Actual builds belong to the workspace, independent of the environment filter."
-          },
-          "workspaceBuildMemoryBytes": {
-            "type": "string",
-            "title": "workspace_build_memory_bytes",
             "format": "int64"
           }
         },

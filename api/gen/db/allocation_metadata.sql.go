@@ -12,7 +12,7 @@ import (
 )
 
 const listAllocationResources = `-- name: ListAllocationResources :many
-SELECT r.id, r.name, r.workspace_id, w.org_id
+SELECT r.id, r.name, r.workspace_id, w.org_id, (count(*) OVER ())::int AS total_count
 FROM resources r JOIN workspaces w ON w.id = r.workspace_id
 WHERE ($1::uuid IS NULL OR r.workspace_id = $1)
   AND ($2::uuid[] IS NULL OR r.id = ANY($2))
@@ -31,6 +31,7 @@ type ListAllocationResourcesRow struct {
 	Name        string    `json:"name"`
 	WorkspaceID uuid.UUID `json:"workspaceId"`
 	OrgID       uuid.UUID `json:"orgId"`
+	TotalCount  int32     `json:"totalCount"`
 }
 
 func (q *Queries) ListAllocationResources(ctx context.Context, arg ListAllocationResourcesParams) ([]ListAllocationResourcesRow, error) {
@@ -47,6 +48,7 @@ func (q *Queries) ListAllocationResources(ctx context.Context, arg ListAllocatio
 			&i.Name,
 			&i.WorkspaceID,
 			&i.OrgID,
+			&i.TotalCount,
 		); err != nil {
 			return nil, err
 		}
@@ -59,7 +61,8 @@ func (q *Queries) ListAllocationResources(ctx context.Context, arg ListAllocatio
 }
 
 const listAllocationWorkspaces = `-- name: ListAllocationWorkspaces :many
-SELECT w.id, w.name, w.org_id, o.name AS org_name, count(r.id)::int AS resource_count
+SELECT w.id, w.name, w.org_id, o.name AS org_name, count(r.id)::int AS resource_count,
+       (count(*) OVER ())::int AS total_count
 FROM workspaces w
 JOIN organizations o ON o.id = w.org_id
 LEFT JOIN resources r ON r.workspace_id = w.id
@@ -82,6 +85,7 @@ type ListAllocationWorkspacesRow struct {
 	OrgID         uuid.UUID `json:"orgId"`
 	OrgName       string    `json:"orgName"`
 	ResourceCount int32     `json:"resourceCount"`
+	TotalCount    int32     `json:"totalCount"`
 }
 
 func (q *Queries) ListAllocationWorkspaces(ctx context.Context, arg ListAllocationWorkspacesParams) ([]ListAllocationWorkspacesRow, error) {
@@ -99,6 +103,7 @@ func (q *Queries) ListAllocationWorkspaces(ctx context.Context, arg ListAllocati
 			&i.OrgID,
 			&i.OrgName,
 			&i.ResourceCount,
+			&i.TotalCount,
 		); err != nil {
 			return nil, err
 		}

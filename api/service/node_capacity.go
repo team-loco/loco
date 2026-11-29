@@ -1,12 +1,9 @@
 package service
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"fmt"
-	"slices"
-	"strings"
 
 	"buf.build/go/protovalidate"
 	"connectrpc.com/connect/v2"
@@ -45,12 +42,12 @@ func capacitySample(s *ch.CapacitySample) *capacityv1.AllocationSample {
 	return &capacityv1.AllocationSample{Id: s.ID(), ReportedAt: timestamppb.New(s.At), Stale: s.Stale()}
 }
 
-func clusterNodeResponse(data ch.CapacityCluster) *clusterv1.ListClusterNodesResponse {
-	out := &clusterv1.ListClusterNodesResponse{TotalCount: int32(len(data.Nodes))}
-	if data.Sample != nil {
-		out.Sample = capacitySample(data.Sample)
+func clusterNodeResponse(sample *ch.CapacitySample, nodes []ch.NodeCapacity) *clusterv1.ListClusterNodesResponse {
+	out := &clusterv1.ListClusterNodesResponse{TotalCount: int32(len(nodes))}
+	if sample != nil {
+		out.Sample = capacitySample(sample)
 	}
-	for _, node := range data.Nodes {
+	for _, node := range nodes {
 		n := &clusterv1.NodeCapacity{
 			Name:                     node.Name,
 			Ready:                    node.Ready,
@@ -93,7 +90,7 @@ func (s *ClusterAdminServer) ListClusterNodes(
 	if err != nil {
 		return nil, err
 	}
-	out := clusterNodeResponse(ch.CapacityCluster{Sample: page.Sample, Nodes: page.Nodes})
+	out := clusterNodeResponse(page.Sample, page.Nodes)
 	out.TotalCount = int32(page.Total)
 	return out, nil
 }
@@ -105,7 +102,7 @@ func (s *ClusterAdminServer) GetNodeAllocations(
 	if err := s.allocationRead(ctx, req); err != nil {
 		return nil, err
 	}
-	data, err := s.clickhouse.CapacityClusterAt(ctx, req.GetClusterId(), req.GetSampleId())
+	sample, err := s.clickhouse.CapacitySampleAt(ctx, req.GetClusterId(), req.GetSampleId())
 	if errors.Is(err, ch.ErrCapacitySampleID) {
 		return nil, connect.NewError(connect.CodeInvalidArgument, "invalid capacity sample ID")
 	}
@@ -115,93 +112,130 @@ func (s *ClusterAdminServer) GetNodeAllocations(
 	if err != nil {
 		return nil, err
 	}
-	sample := data.Sample
-	nodes := clusterNodeResponse(data).GetNodes()
+	node, err := s.clickhouse.CapacityNode(ctx, sample, req.GetNode())
+	if errors.Is(err, ch.ErrCapacityNodeUnavailable) {
+		return nil, connect.NewError(connect.CodeNotFound, "node not found in telemetry")
+	}
+	if err != nil {
+		return nil, err
+	}
+	matches, err := s.matchingConsumers(ctx, req.GetWorkspaceId(), req.GetQuery())
+	if err != nil {
+		return nil, err
+	}
+	page, err := s.clickhouse.CapacityConsumers(ctx, sample, ch.CapacityConsumerQuery{
+		Node:          req.GetNode(),
+		Workspace:     req.GetWorkspaceId(),
+		Memory:        req.GetMemory(),
+		RemainderOnly: req.GetRemainderOnly(),
+		Search:        req.GetQuery(),
+		Matches:       matches,
+		Limit:         consumerPage,
+		Offset:        int(req.GetPage()) * consumerPage,
+	})
+	if err != nil {
+		return nil, err
+	}
 	out := &clusterv1.GetNodeAllocationsResponse{
-		Sample:        capacitySample(sample),
+		Sample:        capacitySample(&sample),
+		Node:          clusterNodeResponse(&sample, []ch.NodeCapacity{node}).GetNodes()[0],
 		Memory:        req.GetMemory(),
 		WorkspaceId:   req.GetWorkspaceId(),
 		RemainderOnly: req.GetRemainderOnly(),
+		TotalCount:    int32(page.Total),
 	}
-	for _, node := range nodes {
-		if node.GetName() == req.GetNode() {
-			out.Node = node
-			break
-		}
+	listed := append(append([]ch.CapacityTotals{}, page.Top...), page.Consumers...)
+	if page.System != nil {
+		listed = append(listed, *page.System)
 	}
-	if out.GetNode() == nil {
-		return nil, connect.NewError(connect.CodeNotFound, "node not found in telemetry")
-	}
-	group := ch.CapacityByWorkspace
-	if req.GetWorkspaceId() != "" {
-		group = ch.CapacityByResource
-	}
-	totals, err := s.clickhouse.CapacityTotals(
-		ctx,
-		*sample,
-		ch.CapacityScope{Group: group, Node: req.GetNode(), Workspace: req.GetWorkspaceId()},
-	)
-	if err != nil {
-		return nil, err
-	}
-	consumers, err := s.allocationConsumers(ctx, totals, req.GetWorkspaceId())
+	consumers, err := s.allocationConsumers(ctx, listed, req.GetWorkspaceId())
 	if err != nil {
 		return nil, err
 	}
 	if req.GetWorkspaceId() != "" {
-		workspaceID, parseErr := uuid.Parse(req.GetWorkspaceId())
-		out.WorkspaceName = req.GetWorkspaceId()
-		if parseErr == nil {
-			ws, queryErr := s.queries.GetWorkspaceByIDQuery(ctx, workspaceID)
-			if queryErr != nil && !errors.Is(queryErr, pgx.ErrNoRows) {
-				return nil, queryErr
-			}
-			out.WorkspaceName = ws.Name
-			if errors.Is(queryErr, pgx.ErrNoRows) {
-				out.WorkspaceName = req.GetWorkspaceId()
-			} else {
-				for _, consumer := range consumers {
-					consumer.OrgId = ws.OrgID.String()
-					consumer.OrgName = ws.OrgName
-					consumer.OrgLinkAvailable = true
-				}
-			}
+		if err = s.nameWorkspace(ctx, out, consumers); err != nil {
+			return nil, err
 		}
 	}
-	var tenant []*clusterv1.AllocationConsumer
-	for _, consumer := range consumers {
-		if consumer.GetKind() == allocationKindSystem {
-			out.System = consumer
-		} else {
-			tenant = append(tenant, consumer)
-		}
+	out.Top = consumers[:len(page.Top)]
+	out.Consumers = consumers[len(page.Top) : len(page.Top)+len(page.Consumers)]
+	if page.System != nil {
+		out.System = consumers[len(consumers)-1]
 	}
-	sortAllocationConsumers(tenant, req.GetMemory(), false)
-	out.Top = tenant[:min(12, len(tenant))]
-	rest := tenant[len(out.GetTop()):]
-	if len(rest) > 0 {
+	if page.Remainder != nil {
 		out.Remainder = &clusterv1.AllocationConsumer{
-			Id:   "other",
-			Name: fmt.Sprintf("%d other", len(rest)),
-			Kind: "other",
-		}
-		for _, r := range rest {
-			addAllocationConsumer(out.GetRemainder(), r)
-		}
-	}
-	listed := tenant
-	if req.GetRemainderOnly() {
-		listed = rest
-	}
-	filtered := make([]*clusterv1.AllocationConsumer, 0, len(listed))
-	for _, consumer := range listed {
-		if allocationMatches(consumer.GetName()+" "+consumer.GetOrgName(), req.GetQuery()) {
-			filtered = append(filtered, consumer)
+			Id:            "other",
+			Name:          fmt.Sprintf("%d other", page.RemainderMembers),
+			Kind:          "other",
+			CpuMillicores: page.Remainder.CPU,
+			MemoryBytes:   page.Remainder.Memory,
+			ResourceCount: page.Remainder.Resources,
+			Pods:          page.Remainder.Pods,
 		}
 	}
-	out.TotalCount = int32(len(filtered))
-	out.Consumers = allocationPage(filtered, req.GetPage(), 10)
 	return out, nil
+}
+
+const consumerPage = 10
+
+// matchingConsumers resolves a search to the IDs whose names match it; nil without a search.
+func (s *ClusterAdminServer) matchingConsumers(ctx context.Context, workspace, query string) ([]string, error) {
+	if query == "" {
+		return nil, nil
+	}
+	ids := []string{}
+	if workspace == "" {
+		rows, err := s.queries.ListAllocationWorkspaces(ctx, genDb.ListAllocationWorkspacesParams{Query: query})
+		if err != nil {
+			return nil, err
+		}
+		for _, row := range rows {
+			ids = append(ids, row.ID.String())
+		}
+		return ids, nil
+	}
+	// Resources of an opaque, non-UUID workspace have no names to match.
+	if workspaceID, parseErr := uuid.Parse(workspace); parseErr == nil {
+		rows, err := s.queries.ListAllocationResources(
+			ctx,
+			genDb.ListAllocationResourcesParams{WorkspaceID: &workspaceID, Query: query},
+		)
+		if err != nil {
+			return nil, err
+		}
+		for _, row := range rows {
+			ids = append(ids, row.ID.String())
+		}
+	}
+	return ids, nil
+}
+
+// nameWorkspace names the selected workspace and links its resources to its organization.
+func (s *ClusterAdminServer) nameWorkspace(
+	ctx context.Context,
+	out *clusterv1.GetNodeAllocationsResponse,
+	consumers []*clusterv1.AllocationConsumer,
+) error {
+	out.WorkspaceName = out.GetWorkspaceId()
+	// An opaque, non-UUID workspace has no record and keeps its ID as its name.
+	workspaceID, parseErr := uuid.Parse(out.GetWorkspaceId())
+	if parseErr != nil {
+		workspaceID = uuid.Nil
+	}
+	ws, err := s.queries.GetWorkspaceByIDQuery(ctx, workspaceID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	out.WorkspaceName = ws.Name
+	for _, consumer := range consumers {
+		consumer.OrgId = ws.OrgID.String()
+		consumer.OrgName = ws.OrgName
+		consumer.OrgLinkAvailable = true
+	}
+	return nil
 }
 
 func (s *ClusterAdminServer) allocationConsumers(
@@ -285,38 +319,4 @@ func (s *ClusterAdminServer) allocationConsumers(
 		)
 	}
 	return out, nil
-}
-
-func addAllocationConsumer(to, from *clusterv1.AllocationConsumer) {
-	to.CpuMillicores += from.GetCpuMillicores()
-	to.MemoryBytes += from.GetMemoryBytes()
-	to.ResourceCount += from.GetResourceCount()
-	to.Pods += from.GetPods()
-}
-func sortAllocationConsumers(rows []*clusterv1.AllocationConsumer, memory, ascending bool) {
-	slices.SortFunc(rows, func(a, b *clusterv1.AllocationConsumer) int {
-		av, bv := a.GetCpuMillicores(), b.GetCpuMillicores()
-		if memory {
-			av, bv = a.GetMemoryBytes(), b.GetMemoryBytes()
-		}
-		order := cmp.Compare(bv, av)
-		if ascending {
-			order = -order
-		}
-		if order != 0 {
-			return order
-		}
-		if order = cmp.Compare(a.GetName(), b.GetName()); order != 0 {
-			return order
-		}
-		return cmp.Compare(a.GetId(), b.GetId())
-	})
-}
-func allocationMatches(name, query string) bool {
-	return strings.Contains(strings.ToLower(name), strings.ToLower(query))
-}
-func allocationPage[T any](rows []T, page, size int32) []T {
-	start := min(int64(page)*int64(size), int64(len(rows)))
-	end := min(start+int64(size), int64(len(rows)))
-	return rows[start:end]
 }

@@ -118,16 +118,20 @@ VALUES (?,?,?,fromUnixTimestamp64Milli(?),?)`,
 	if !sample.At.Equal(newer) {
 		t.Fatalf("completed latest=%+v %v", sample, err)
 	}
-	pinned, pinErr := f.client.CapacityClusterAt(t.Context(), cluster, pinnedID)
+	pinned, pinErr := f.client.CapacitySampleAt(t.Context(), cluster, pinnedID)
 	if pinErr != nil {
 		t.Fatal(pinErr)
 	}
 	pinnedCPU := int64(0)
-	for _, node := range pinned.Nodes {
+	for _, name := range []string{capacityTestNodeA, capacityTestNodeB} {
+		node, nodeErr := f.client.CapacityNode(t.Context(), pinned, name)
+		if nodeErr != nil {
+			t.Fatal(nodeErr)
+		}
 		pinnedCPU += node.RequestedCPU
 	}
-	if pinnedCPU != 2800 || pinned.Sample.ID() != pinnedID {
-		t.Fatalf("new collection replaced pinned reservations: %+v", pinned)
+	if pinnedCPU != 2800 || pinned.ID() != pinnedID {
+		t.Fatalf("new collection replaced pinned reservations: %+v %d", pinned, pinnedCPU)
 	}
 	empty := newer.Add(time.Second)
 	manifest(empty, 0)
@@ -178,11 +182,11 @@ VALUES (?,?,fromUnixTimestamp64Milli(?),?)`,
 			t.Fatal(err)
 		}
 	}
-	data, err := f.client.CapacityClusters(t.Context(), []string{"native-cluster"})
-	rows := data[0].Nodes
+	page, err := f.client.CapacityNodes(t.Context(), "native-cluster", "", false, 10, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
+	rows := page.Nodes
 	if len(rows) != 3 {
 		t.Fatalf("nodes=%+v", rows)
 	}
@@ -206,7 +210,7 @@ VALUES (?,?,fromUnixTimestamp64Milli(?),?)`,
 	}
 }
 
-func TestCapacityFleetBatchesIndependentClustersAndInventories(t *testing.T) {
+func TestCapacityKeepsClustersAndInventoriesIndependent(t *testing.T) {
 	t.Parallel()
 	f := newQueryFixture(t)
 	at := time.Now().UTC().Truncate(time.Millisecond).Add(-time.Minute)
@@ -255,31 +259,22 @@ func TestCapacityFleetBatchesIndependentClustersAndInventories(t *testing.T) {
 			insert(cluster, capacitymetrics.Memory, 128<<20, points)
 		}
 	}
-	fleet, err := f.client.CapacityClusters(
-		t.Context(),
-		[]string{capacityFleetRuntime, capacityFleetBuild, capacityFleetPartial, capacityFleetEmpty, "fleet-missing"},
-	)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(fleet) != 5 {
-		t.Fatalf("fleet=%+v", fleet)
-	}
-	for _, cluster := range fleet {
-		switch cluster.Cluster {
-		case capacityFleetRuntime, capacityFleetBuild:
-			if cluster.Sample == nil || len(cluster.Nodes) != 1 || cluster.Nodes[0].RequestedCPU != 500 ||
-				cluster.Nodes[0].Resources != 1 {
-				t.Fatalf("cluster reservations=%+v", cluster)
+	for cluster, requested := range map[string]int64{
+		capacityFleetRuntime: 500, capacityFleetBuild: 500, capacityFleetEmpty: 0,
+		capacityFleetPartial: -1, "fleet-missing": -1,
+	} {
+		page, err := f.client.CapacityNodes(t.Context(), cluster, "", false, 10, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if requested < 0 {
+			if page.Sample != nil {
+				t.Fatalf("unknown cluster %s presented as complete: %+v", cluster, page)
 			}
-		case capacityFleetPartial, "fleet-missing":
-			if cluster.Sample != nil {
-				t.Fatalf("unknown cluster presented as complete: %+v", cluster)
-			}
-		case capacityFleetEmpty:
-			if cluster.Sample == nil || len(cluster.Nodes) != 1 || cluster.Nodes[0].RequestedCPU != 0 {
-				t.Fatalf("known empty cluster=%+v", cluster)
-			}
+			continue
+		}
+		if page.Sample == nil || len(page.Nodes) != 1 || page.Nodes[0].RequestedCPU != requested {
+			t.Fatalf("cluster %s reservations=%+v", cluster, page)
 		}
 	}
 	totals, samples, err := f.client.CapacityInventory(
@@ -314,9 +309,12 @@ func TestCapacityFleetBatchesIndependentClustersAndInventories(t *testing.T) {
 
 func capacitySampleForTest(t *testing.T, f *queryFixture, cluster string) *CapacitySample {
 	t.Helper()
-	rows, err := f.client.CapacityClusters(t.Context(), []string{cluster})
+	samples, err := f.client.capacitySamples(t.Context(), []string{cluster})
 	if err != nil {
 		t.Fatal(err)
 	}
-	return rows[0].Sample
+	if len(samples) == 0 {
+		return nil
+	}
+	return &samples[0]
 }

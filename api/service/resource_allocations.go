@@ -74,26 +74,39 @@ func (s *ResourceServer) ListResourceAllocations(
 	if err != nil {
 		return nil, err
 	}
-	resources := make([]*resourcev1.ResourceReservation, 0, len(totals))
-	for _, total := range totals {
-		resources = append(
-			resources,
-			&resourcev1.ResourceReservation{
-				ResourceId:                  total.Resource,
-				Name:                        names[total.Resource],
-				CpuMillicores:               total.CPU,
-				MemoryBytes:                 total.Memory,
-				WorkspaceBuildCpuMillicores: total.BuildCPU,
-				WorkspaceBuildMemoryBytes:   total.BuildMemory,
-			},
-		)
+	// Builds cover every resource the caller can read, regardless of the requested IDs and page.
+	buildScope := ch.CapacityScope{Group: ch.CapacityByWorkspace, Workspace: workspace.String()}
+	if readable != nil {
+		buildScope.Resources = make([]string, 0, len(readable))
+		for _, id := range readable {
+			buildScope.Resources = append(buildScope.Resources, id.String())
+		}
 	}
-	return &resourcev1.ListResourceAllocationsResponse{
-		Resources:     resources,
-		TotalCount:    int32(len(metadata)),
+	builds, _, err := s.clickhouse.CapacityInventory(ctx, clusters, buildScope)
+	if err != nil {
+		return nil, err
+	}
+	out := &resourcev1.ListResourceAllocationsResponse{
+		Resources:     make([]*resourcev1.ResourceReservation, 0, len(totals)),
 		WorkspaceId:   workspace.String(),
 		EnvironmentId: req.GetEnvironmentId(),
 		Memory:        req.GetMemory(),
 		Coverage:      allocationCoverage(samples, len(clusters)),
-	}, nil
+	}
+	for _, total := range totals {
+		out.Resources = append(out.Resources, &resourcev1.ResourceReservation{
+			ResourceId:    total.Resource,
+			Name:          names[total.Resource],
+			CpuMillicores: total.CPU,
+			MemoryBytes:   total.Memory,
+		})
+	}
+	for _, total := range builds {
+		out.WorkspaceBuildCpuMillicores += total.BuildCPU
+		out.WorkspaceBuildMemoryBytes += total.BuildMemory
+	}
+	if len(metadata) > 0 {
+		out.TotalCount = metadata[0].TotalCount
+	}
+	return out, nil
 }

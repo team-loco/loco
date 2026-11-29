@@ -275,7 +275,7 @@ func TestCapacityTelemetryResourceReadsPreserveEnvironmentAndResourceGrants(t *t
 		if row.GetResourceId() != f.resourceID.String() || !runtimeCorrect {
 			t.Fatalf("runtime environment %s: %v", scope.environment, reply)
 		}
-		if row.GetWorkspaceBuildCpuMillicores() != 300 || row.GetWorkspaceBuildMemoryBytes() != 64*mebibyte {
+		if reply.GetWorkspaceBuildCpuMillicores() != 300 || reply.GetWorkspaceBuildMemoryBytes() != 64*mebibyte {
 			t.Fatalf("workspace build was filtered/assigned to runtime: %v", reply)
 		}
 		if reply.GetWorkspaceId() != workspace.String() || reply.GetEnvironmentId() != scope.environment.String() {
@@ -309,9 +309,10 @@ func TestCapacityTelemetryResourceReadsPreserveEnvironmentAndResourceGrants(t *t
 }
 
 const (
-	rankedA = "rank-a"
-	rankedB = "rank-b"
-	rankedC = "rank-c"
+	rankedA  = "rank-a"
+	rankedB  = "rank-b"
+	rankedC  = "rank-c"
+	unranked = "unranked"
 )
 
 func TestResourceAllocationsSearchRankAndPageInTheQuery(t *testing.T) {
@@ -321,11 +322,11 @@ func TestResourceAllocationsSearchRankAndPageInTheQuery(t *testing.T) {
 	workspace := f.tenant.workspace(t, "capacity-ranking")
 	environment := f.tenant.defaultEnvironment(t, workspace)
 	ids := map[string]uuid.UUID{}
-	for _, name := range []string{rankedA, rankedB, rankedC, "unranked"} {
+	for _, name := range []string{rankedA, rankedB, rankedC, unranked} {
 		ids[name] = f.tenant.resource(t, workspace, name, &resourcev1.ServiceSpec{})
 	}
-	pods := make([]reservationPod, 0, 3)
-	for name, memory := range map[string]int64{rankedA: 300, rankedB: 100, "unranked": 999} {
+	pods := make([]reservationPod, 0, 5)
+	for name, memory := range map[string]int64{rankedA: 300, rankedB: 100, unranked: 999} {
 		pods = append(pods, reservationPod{
 			node:        reservationNode,
 			workspace:   workspace.String(),
@@ -333,6 +334,17 @@ func TestResourceAllocationsSearchRankAndPageInTheQuery(t *testing.T) {
 			environment: environment.String(),
 			cpu:         1,
 			memory:      memory * mebibyte,
+		})
+	}
+	// Builds of a resource off the page and of one outside the search still count for the workspace.
+	for _, name := range []string{rankedC, unranked} {
+		pods = append(pods, reservationPod{
+			node:      reservationNode,
+			workspace: workspace.String(),
+			resource:  ids[name].String(),
+			build:     uuid.NewString(),
+			cpu:       250,
+			memory:    mebibyte,
 		})
 	}
 	publishReservationPods(t, client, f.clusterID, time.Now().UTC().Truncate(time.Millisecond).Add(-time.Minute), pods)
@@ -374,6 +386,9 @@ func TestResourceAllocationsSearchRankAndPageInTheQuery(t *testing.T) {
 		}
 		if reply.GetTotalCount() != 3 || !slices.Equal(got, tc.want) {
 			t.Fatalf("ascending=%v page=%d: total=%d rows=%v", tc.ascending, tc.page, reply.GetTotalCount(), got)
+		}
+		if reply.GetWorkspaceBuildCpuMillicores() != 500 || reply.GetWorkspaceBuildMemoryBytes() != 2*mebibyte {
+			t.Fatalf("workspace builds follow the page or search: %v", reply)
 		}
 	}
 }

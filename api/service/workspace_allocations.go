@@ -96,9 +96,8 @@ func (s *ClusterAdminServer) ListWorkspaceAllocations(
 		return nil, err
 	}
 	out := &clusterv1.ListWorkspaceAllocationsResponse{
-		TotalCount: int32(len(metadata)),
-		Coverage:   allocationCoverage(samples, len(clusters)),
-		Memory:     req.GetMemory(),
+		Coverage: allocationCoverage(samples, len(clusters)),
+		Memory:   req.GetMemory(),
 	}
 	for _, total := range totals {
 		row := byID[total.Workspace]
@@ -113,6 +112,9 @@ func (s *ClusterAdminServer) ListWorkspaceAllocations(
 				MemoryBytes:   total.Memory + total.BuildMemory,
 			},
 		)
+	}
+	if len(metadata) > 0 {
+		out.TotalCount = metadata[0].TotalCount
 	}
 	return out, nil
 }
