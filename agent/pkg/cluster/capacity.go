@@ -39,22 +39,25 @@ type capacityWatch struct {
 
 // StartCapacity waits for complete snapshots before the agent reports capacity.
 // Watches use their own client because the inspector's short request timeout would
-// otherwise disconnect them repeatedly.
-func (i *Inspector) StartCapacity(ctx context.Context, cfg *rest.Config) error {
+// otherwise disconnect them repeatedly. Pods in buildNamespace count toward the cluster's
+// requests but take no node's free room: a build job ends and frees it, and a deploy that
+// waits for a build starts only once that build has ended.
+func (i *Inspector) StartCapacity(ctx context.Context, cfg *rest.Config, buildNamespace string) error {
 	watchConfig := rest.CopyConfig(cfg)
 	watchConfig.Timeout = 0
 	client, err := kubernetes.NewForConfig(watchConfig)
 	if err != nil {
 		return fmt.Errorf("create capacity client: %w", err)
 	}
-	return i.startCapacity(ctx, client)
+	return i.startCapacity(ctx, client, buildNamespace)
 }
 
-func (i *Inspector) startCapacity(parent context.Context, client kubernetes.Interface) error {
+func (i *Inspector) startCapacity(parent context.Context, client kubernetes.Interface, buildNamespace string) error {
 	ctx, stop := context.WithCancel(parent)
 	ctx, onWatchError := kube.StopOnDeadWatch(ctx)
 	w := &capacityWatch{ctx: ctx, stop: stop, done: make(chan struct{}), ready: make(chan struct{}),
 		nodes: newCapacityStore(), pods: newCapacityStore()}
+	w.pods.buildNamespace = buildNamespace
 	i.capacity = w
 
 	var running sync.WaitGroup
@@ -292,15 +295,16 @@ func compactCapacityList(obj runtime.Object) (runtime.Object, error) {
 	return list, nil
 }
 
-// byNode sums the records by the node they are assigned to.
+// byNode sums the records by the node they are assigned to, leaving out Pods in buildNamespace.
 type capacityStore struct {
-	mu        sync.RWMutex
-	records   map[string]capacityRecord
-	total     capacityAmount
-	byNode    map[string]capacityAmount
-	platforms map[string]int
-	synced    chan struct{}
-	once      sync.Once
+	buildNamespace string
+	mu             sync.RWMutex
+	records        map[string]capacityRecord
+	total          capacityAmount
+	byNode         map[string]capacityAmount
+	platforms      map[string]int
+	synced         chan struct{}
+	once           sync.Once
 }
 
 func newCapacityStore() *capacityStore {
@@ -377,23 +381,26 @@ func (s *capacityStore) Update(obj any) error {
 	if err != nil {
 		return err
 	}
-	entry := value
-	key, err := cache.MetaNamespaceKeyFunc(entry)
+	key, err := cache.MetaNamespaceKeyFunc(value)
 	if err != nil {
 		return err
+	}
+	record := value.record
+	if value.Namespace == s.buildNamespace {
+		record.node = ""
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.remove(key)
-	s.records[key] = entry.record
-	s.total.add(entry.record.amount, 1)
-	if entry.record.node != "" {
-		assigned := s.byNode[entry.record.node]
-		assigned.add(entry.record.amount, 1)
-		s.byNode[entry.record.node] = assigned
+	s.records[key] = record
+	s.total.add(record.amount, 1)
+	if record.node != "" {
+		assigned := s.byNode[record.node]
+		assigned.add(record.amount, 1)
+		s.byNode[record.node] = assigned
 	}
-	if entry.record.platform != "" {
-		s.platforms[entry.record.platform]++
+	if record.platform != "" {
+		s.platforms[record.platform]++
 	}
 	return nil
 }
@@ -441,6 +448,7 @@ func (s *capacityStore) remove(key string) {
 
 func (s *capacityStore) Replace(objects []any, _ string) error {
 	replacement := newCapacityStore()
+	replacement.buildNamespace = s.buildNamespace
 	for _, obj := range objects {
 		if err := replacement.Add(obj); err != nil {
 			return err

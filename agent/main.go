@@ -132,7 +132,7 @@ func main() {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
-	if err = inspector.StartCapacity(ctx, restConfig); err != nil {
+	if err = inspector.StartCapacity(ctx, restConfig, cfg.BuildNamespace); err != nil {
 		slog.Error("failed to watch cluster capacity", "error", err)
 		os.Exit(1)
 	}

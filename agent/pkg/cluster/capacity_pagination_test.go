@@ -145,7 +145,7 @@ func TestCapacityRestartsExpiredPaginationWithoutPublishingPartialSnapshot(t *te
 	inspector := NewInspector(nil, "", "")
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
-	if err := inspector.StartCapacity(ctx, &rest.Config{Host: server.URL}); err != nil {
+	if err := inspector.StartCapacity(ctx, &rest.Config{Host: server.URL}, ""); err != nil {
 		t.Fatal(err)
 	}
 	defer inspector.StopCapacity()

@@ -192,7 +192,7 @@ func TestCapacityCountsEffectiveAssignedRequests(t *testing.T) {
 
 func startInspectorCapacity(t *testing.T, inspector *Inspector) {
 	t.Helper()
-	if err := inspector.startCapacity(t.Context(), inspector.client); err != nil {
+	if err := inspector.startCapacity(t.Context(), inspector.client, ""); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(inspector.StopCapacity)

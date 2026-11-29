@@ -135,11 +135,14 @@ func TestCapacityReportsFreeRoomPerSchedulableNode(t *testing.T) {
 	if err := inspector.capacity.nodes.Replace(objects, "1"); err != nil {
 		t.Fatal(err)
 	}
+	inspector.capacity.pods.buildNamespace = "loco-builds"
 	web := pod("web", corev1.PodRunning, "1500m", "1Gi")
+	build := pod("build", corev1.PodRunning, "2", "2Gi")
+	build.Namespace = "loco-builds"
 	done := pod("done", corev1.PodSucceeded, "2", "2Gi")
 	onCordoned := pod("drain", corev1.PodRunning, "1", "1Gi")
 	onCordoned.Spec.NodeName = "c"
-	if err := inspector.capacity.pods.Replace([]any{web, done, onCordoned}, "1"); err != nil {
+	if err := inspector.capacity.pods.Replace([]any{web, done, onCordoned, build}, "1"); err != nil {
 		t.Fatal(err)
 	}
 	assertRoom(t, inspector, "a(linux/amd64)=2500m/7Gi/109 b(linux/arm64)=2000m/4Gi/10 f(linux/amd64)=1000m/1Gi/5")
@@ -405,7 +408,7 @@ func TestCapacityUsesCompleteSnapshotsAndDoesNotRelistOnHeartbeat(t *testing.T) 
 			}
 			inspector := NewInspector(client, "", "")
 			started := make(chan error, 1)
-			go func() { started <- inspector.StartCapacity(t.Context(), cfg) }()
+			go func() { started <- inspector.StartCapacity(t.Context(), cfg, "") }()
 			<-api.nodeSeen
 			if _, err := inspector.Capacity(t.Context()); !errors.Is(err, errCapacityNotReady) {
 				t.Fatalf("partial snapshot error = %v", err)
@@ -482,7 +485,7 @@ func TestCapacityDoesNotWaitForeverForDeniedInitialSnapshot(t *testing.T) {
 	inspector := NewInspector(nil, "", "")
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
-	if err := inspector.StartCapacity(ctx, &rest.Config{Host: server.URL}); !apierrors.IsForbidden(err) {
+	if err := inspector.StartCapacity(ctx, &rest.Config{Host: server.URL}, ""); !apierrors.IsForbidden(err) {
 		t.Fatalf("start = %v", err)
 	}
 }
