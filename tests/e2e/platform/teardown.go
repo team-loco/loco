@@ -73,6 +73,7 @@ func (p *Platform) dump(ctx context.Context) {
 	}
 	if p.Observability {
 		group("obs-proxy ingest container", output("docker", "logs", "--tail", "200", p.ingestContainer()))
+		group("agent capacity relay container", output("docker", "logs", "--tail", "200", p.capacityContainer()))
 	}
 	if p.RegistryToken {
 		group("registry token endpoint proxy", output("docker", "logs", "--tail", "200", p.realmContainer()))

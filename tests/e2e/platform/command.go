@@ -116,12 +116,13 @@ func (c *Cluster) mise(ctx context.Context, env []string, args ...string) (strin
 	return stdout.String(), nil
 }
 
-func (p *Platform) registryAlias() string    { return p.composeProject + "-registry" }
-func (p *Platform) s3Alias() string          { return p.composeProject + "-s3.localhost" }
-func (p *Platform) realmContainer() string   { return p.composeProject + "-realm" }
-func (p *Platform) clickhouseName() string   { return p.composeProject + "-clickhouse" }
-func (p *Platform) ingestContainer() string  { return p.composeProject + "-obs-ingest" }
-func (p *Platform) registryTokenDir() string { return filepath.Join(p.dir, "registry") }
+func (p *Platform) registryAlias() string     { return p.composeProject + "-registry" }
+func (p *Platform) s3Alias() string           { return p.composeProject + "-s3.localhost" }
+func (p *Platform) realmContainer() string    { return p.composeProject + "-realm" }
+func (p *Platform) clickhouseName() string    { return p.composeProject + "-clickhouse" }
+func (p *Platform) ingestContainer() string   { return p.composeProject + "-obs-ingest" }
+func (p *Platform) capacityContainer() string { return p.composeProject + "-capacity" }
+func (p *Platform) registryTokenDir() string  { return filepath.Join(p.dir, "registry") }
 func (p *Platform) authIssuer() string {
 	return "http://127.0.0.1:" + strconv.Itoa(p.ports.auth) + "/dex"
 }

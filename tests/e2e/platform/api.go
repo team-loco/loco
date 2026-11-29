@@ -158,7 +158,7 @@ func (p *Platform) startAgent(ctx context.Context, apiURL, joinToken, tokenFile 
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return err
 	}
-	env := make([]string, 0, len(p.agentEnv)+5)
+	env := make([]string, 0, len(p.agentEnv)+6)
 	for _, variable := range p.agentEnv {
 		env = append(env, variable.Name+"="+variable.Value)
 	}
@@ -170,6 +170,9 @@ func (p *Platform) startAgent(ctx context.Context, apiURL, joinToken, tokenFile 
 		"LOG_LEVEL="+p.values.agentLogLevel,
 		"KUBECONFIG="+p.kubeconfig,
 	)
+	if p.Observability {
+		env = append(env, "LOCO_CAPACITY_METRICS_ADDRESS="+p.agentCapacityAddress())
+	}
 	if err := p.startProcess(agentProcess, env, filepath.Join(p.binDir, "loco-agent")); err != nil {
 		return err
 	}

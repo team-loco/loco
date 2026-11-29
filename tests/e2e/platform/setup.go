@@ -38,7 +38,8 @@ func (p *Platform) up(ctx context.Context) error {
 	if err := p.lease.Add(ctx, testres.Compose, p.composeProject); err != nil {
 		return err
 	}
-	for _, container := range []string{p.clickhouseName(), p.ingestContainer(), p.realmContainer()} {
+	containers := []string{p.clickhouseName(), p.ingestContainer(), p.realmContainer(), p.capacityContainer()}
+	for _, container := range containers {
 		if err := p.lease.Add(ctx, testres.Container, container); err != nil {
 			return err
 		}
@@ -104,6 +105,9 @@ func (p *Platform) up(ctx context.Context) error {
 	}
 	if p.Observability {
 		if err := p.installWorker(ctx, images, true); err != nil {
+			return err
+		}
+		if err := p.relayAgentCapacity(ctx); err != nil {
 			return err
 		}
 	}
