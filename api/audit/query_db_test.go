@@ -17,6 +17,7 @@ import (
 )
 
 const (
+	searchTimeout         = time.Minute
 	searchTerm            = "ada"
 	shortStatementTimeout = 100 * time.Millisecond
 	queryCanceled         = "57014"
@@ -32,15 +33,15 @@ func TestSearchOutlastsThePoolStatementTimeout(t *testing.T) {
 	field := audit.Query{OrgID: f.orgID, Filter: logquery.Field{Key: "actor", Value: searchTerm}, Limit: 10}
 	reads := map[string]func() error{
 		"list text": func() error {
-			_, err := audit.List(t.Context(), short, text)
+			_, err := audit.List(t.Context(), short, searchTimeout, text)
 			return err
 		},
 		"count text": func() error {
-			_, err := audit.Count(t.Context(), short, text)
+			_, err := audit.Count(t.Context(), short, searchTimeout, text)
 			return err
 		},
 		"list field": func() error {
-			_, err := audit.List(t.Context(), short, field)
+			_, err := audit.List(t.Context(), short, searchTimeout, field)
 			return err
 		},
 	}
@@ -63,13 +64,13 @@ func TestReadWithoutFilterKeepsThePoolStatementTimeoutAfterSearches(t *testing.T
 	short := f.shortTimeoutPool(t)
 	search := audit.Query{OrgID: f.orgID, Filter: logquery.Text{Value: searchTerm}, Limit: 10}
 	connection := backendPID(t, short)
-	if _, err := audit.List(t.Context(), short, search); err != nil {
+	if _, err := audit.List(t.Context(), short, searchTimeout, search); err != nil {
 		t.Fatal(err)
 	}
 	release := f.lockRecords(t)
 	done := make(chan error, 1)
 	go func() {
-		_, err := audit.List(t.Context(), short, search)
+		_, err := audit.List(t.Context(), short, searchTimeout, search)
 		done <- err
 	}()
 	dbtest.WaitForLockWaiters(t, f.pool, 1)
@@ -84,7 +85,7 @@ func TestReadWithoutFilterKeepsThePoolStatementTimeoutAfterSearches(t *testing.T
 	}
 	ctx, cancel := context.WithTimeout(t.Context(), unfilteredReadBound)
 	defer cancel()
-	_, err := audit.List(ctx, short, audit.Query{OrgID: f.orgID, Limit: 10})
+	_, err := audit.List(ctx, short, searchTimeout, audit.Query{OrgID: f.orgID, Limit: 10})
 	if !canceled(err) {
 		t.Fatalf("read blocked past the pool statement timeout = %v, want a statement timeout", err)
 	}

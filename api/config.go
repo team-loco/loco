@@ -112,8 +112,9 @@ const (
 	defaultMaxStreams         = 500
 	defaultMaxCallerStreams   = 50
 
-	defaultEventsRetention = 90 * 24 * time.Hour
-	defaultAuditRetention  = 365 * 24 * time.Hour
+	defaultEventsRetention    = 90 * 24 * time.Hour
+	defaultAuditRetention     = 365 * 24 * time.Hour
+	defaultAuditSearchTimeout = 60 * time.Second
 
 	defaultDatabaseMaxConns         = 25
 	defaultDatabaseMinConns         = 20
@@ -255,6 +256,7 @@ type APIConfig struct {
 	SchemaURL             string
 	EventsRetention       time.Duration
 	AuditRetention        time.Duration
+	AuditSearchTimeout    time.Duration
 	WebhooksAllowPrivate  bool
 	Webhooks              webhooks.Config
 	InstallWebhooks       []webhooks.InstallWebhook
@@ -384,6 +386,7 @@ func newAPIConfig() *APIConfig {
 		SchemaURL:             envconfig.String("LOCO_SCHEMA_URL", defaultSchemaURL),
 		EventsRetention:       eventsRetention,
 		AuditRetention:        auditRetention,
+		AuditSearchTimeout:    envconfig.PositiveDuration("AUDIT_SEARCH_TIMEOUT", defaultAuditSearchTimeout),
 		WebhooksAllowPrivate:  webhooksAllowPrivate,
 		Webhooks:              newWebhookConfig(),
 		InstallWebhooks:       installWebhooks,

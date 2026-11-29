@@ -475,7 +475,7 @@ func newDeps(
 		user:        service.NewUserServer(pool, queries, machine),
 		auth:        authServiceHandler,
 		event:       service.NewEventServer(pool, queries),
-		audit:       service.NewAuditServer(pool, queries),
+		audit:       service.NewAuditServer(pool, queries, ac.AuditSearchTimeout),
 		webhook: service.NewWebhookServer(
 			pool, queries, secretKeyProvider, ac.WebhooksAllowPrivate, ac.CountLimits,
 		),
@@ -547,7 +547,7 @@ func newRPCServers(
 	d *deps,
 	meter metric.Meter,
 ) (base, authenticated *connect.Server, err error) {
-	deadlineInterceptor := interceptor.NewDeadlineInterceptor(ctx, ac.RPCTimeout)
+	deadlineInterceptor := interceptor.NewDeadlineInterceptor(ctx, ac.RPCTimeout, ac.AuditSearchTimeout)
 	errorInterceptor := interceptor.NewErrorInterceptor()
 	tracingInterceptor, err := newTracingInterceptor()
 	if err != nil {

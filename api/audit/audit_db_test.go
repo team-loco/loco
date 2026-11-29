@@ -118,7 +118,7 @@ func identityOf(r audit.Entry) identity {
 
 func (f fixture) records(t *testing.T) []audit.Entry {
 	t.Helper()
-	rows, err := audit.List(t.Context(), f.pool, audit.Query{OrgID: f.orgID, Limit: 100})
+	rows, err := audit.List(t.Context(), f.pool, searchTimeout, audit.Query{OrgID: f.orgID, Limit: 100})
 	if err != nil {
 		t.Fatal(err)
 	}

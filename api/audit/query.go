@@ -89,13 +89,10 @@ func ValidateQuery(expr logquery.Expr) error {
 	return filtersql.ValidateFields(expr, queryFields)
 }
 
-// SearchStatementTimeout bounds a read with a filter, which scans every record in scope when few match.
-const SearchStatementTimeout = 60 * time.Second
-
-// List reads the records q selects, newest first, or in stream order for a stream.
-func List(ctx context.Context, pool *pgxpool.Pool, q Query) ([]Entry, error) {
+// List reads the records q selects, newest first, or in stream order; a filtered read runs up to searchTimeout.
+func List(ctx context.Context, pool *pgxpool.Pool, searchTimeout time.Duration, q Query) ([]Entry, error) {
 	var entries []Entry
-	err := read(ctx, pool, q, func(db genDb.DBTX) error {
+	err := read(ctx, pool, searchTimeout, q, func(db genDb.DBTX) error {
 		var err error
 		entries, err = list(ctx, db, q)
 		return err
@@ -103,24 +100,30 @@ func List(ctx context.Context, pool *pgxpool.Pool, q Query) ([]Entry, error) {
 	return entries, err
 }
 
-// Count counts the records q selects, at most q.Limit of them.
-func Count(ctx context.Context, pool *pgxpool.Pool, q Query) (int64, error) {
+// Count counts the records q selects, at most q.Limit of them; a filtered count runs up to searchTimeout.
+func Count(ctx context.Context, pool *pgxpool.Pool, searchTimeout time.Duration, q Query) (int64, error) {
 	b := &filtersql.Binder{}
 	sql := "SELECT count(*) FROM (SELECT 1" + fromRecords + where(q, b) + " LIMIT " + b.Bind(q.Limit) + ") capped"
 	var n int64
-	err := read(ctx, pool, q, func(db genDb.DBTX) error {
+	err := read(ctx, pool, searchTimeout, q, func(db genDb.DBTX) error {
 		return db.QueryRow(ctx, apiDb.Named("CountAuditRecords", sql), b.Args...).Scan(&n)
 	})
 	return n, err
 }
 
-// read runs query on pool, or with q.Filter in a read-only transaction under SearchStatementTimeout.
-func read(ctx context.Context, pool *pgxpool.Pool, q Query, query func(genDb.DBTX) error) error {
+// read runs query on pool, or with q.Filter in a read-only transaction under searchTimeout.
+func read(
+	ctx context.Context,
+	pool *pgxpool.Pool,
+	searchTimeout time.Duration,
+	q Query,
+	query func(genDb.DBTX) error,
+) error {
 	if q.Filter == nil {
 		return query(pool)
 	}
 	return pgx.BeginTxFunc(ctx, pool, pgx.TxOptions{AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
-		milliseconds := strconv.FormatInt(SearchStatementTimeout.Milliseconds(), 10)
+		milliseconds := strconv.FormatInt(searchTimeout.Milliseconds(), 10)
 		if _, err := tx.Exec(ctx, "SET LOCAL statement_timeout = "+milliseconds); err != nil {
 			return err
 		}

@@ -277,7 +277,7 @@ func TestTokenRequestActorReachesAuditAndWebhook(t *testing.T) {
 			}); err != nil {
 				t.Fatalf("record: %v", err)
 			}
-			rows, err := audit.List(t.Context(), f.pool, audit.Query{
+			rows, err := audit.List(t.Context(), f.pool, time.Minute, audit.Query{
 				OrgID:  f.orgID,
 				Filter: logquery.Field{Key: "actor", Match: logquery.Equal, Value: tokenID.String()},
 				Limit:  10,
