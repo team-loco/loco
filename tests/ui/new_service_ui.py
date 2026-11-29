@@ -221,9 +221,14 @@ with session(out) as browser:
     page.goto(base + "?env=production")
     expect(page.get_by_text("No resources", exact=True)).to_be_visible()
     expect(page.get_by_text("member-draft")).to_have_count(0)
-    for view in ("logs", "metrics", "traces"):
+    for view, title in (
+        ("logs", "No logs yet"),
+        ("metrics", "No metrics yet"),
+        ("traces", "No traces yet"),
+    ):
         page.goto(f"{base}/observability?view={view}&env=production")
-        expect(page.get_by_text("No resources", exact=True)).to_be_visible()
+        expect(page.get_by_text(title, exact=True)).to_be_visible()
+        expect(page.get_by_text("No resources", exact=True)).to_have_count(0)
     expect(
         page.get_by_role("link", name="Read the docs", exact=True)
     ).to_have_attribute("href", re.compile(r"/getting-started/install/$"))
