@@ -169,7 +169,14 @@ func TestListRegionsReportsOfflineClusters(t *testing.T) {
 func TestListRegionsReportsAFullRegionUntilItsClusterHasRoomAgain(t *testing.T) {
 	t.Parallel()
 	f := newDeployFixture(t)
-	server := NewResourceServer(f.pool, f.queries, testServiceDefaults(), testClusterSilentAfter, limits.Defaults())
+	server := NewResourceServer(
+		f.pool,
+		f.queries,
+		testServiceDefaults(),
+		testClusterSilentAfter,
+		limits.Defaults(),
+		nil,
+	)
 	availability := func() resourcev1.RegionAvailability {
 		t.Helper()
 		regions := listRegions(t, server, f.workspaceReadScopes(t), f.envID.String())

@@ -224,7 +224,14 @@ func TestAScaleToAZeroSizeIsRefusedAsInvalid(t *testing.T) {
 		t.Fatalf("create deployment: %v", err)
 	}
 	f.finishRollouts(t)
-	server := NewResourceServer(f.pool, f.queries, testServiceDefaults(), testClusterSilentAfter, limits.Defaults())
+	server := NewResourceServer(
+		f.pool,
+		f.queries,
+		testServiceDefaults(),
+		testClusterSilentAfter,
+		limits.Defaults(),
+		nil,
+	)
 	ctx := reqctx.WithPrincipal(context.Background(), reqctx.Principal{
 		ActorType: genDb.DeploymentActorTypeUser,
 		Method:    genDb.DeploymentMethodWeb,
