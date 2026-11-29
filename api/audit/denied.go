@@ -42,6 +42,9 @@ func RecordDenied(ctx context.Context, pool *pgxpool.Pool, err error) error {
 	if !denied {
 		return nil
 	}
+	if !recordable(name, true) {
+		return unlistedAction(name)
+	}
 	a := deniedAction(name, refused)
 	who := requestPrincipal(p)
 	// A refused action used no authority, so the record never marks an installation operator.

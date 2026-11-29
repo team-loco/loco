@@ -33,19 +33,14 @@ func TestRecordRejectsNamesOutsideActions(t *testing.T) {
 
 func TestDeniedRecordMayCarryAProcedureNameThatDeclaresActions(t *testing.T) {
 	procedure := deploymentv1connect.DeploymentServiceCreateDeploymentProcedure
-	denied := genDb.InsertAuditRecordParams{
-		Action: strings.TrimPrefix(procedure, "/"), Outcome: genDb.AuditOutcomeDenied,
-	}
-	if !audit.Recordable(denied) {
+	name := strings.TrimPrefix(procedure, "/")
+	if !audit.Recordable(name, true) {
 		t.Errorf("a denied record of %s was rejected", procedure)
 	}
-	succeeded := denied
-	succeeded.Outcome = genDb.AuditOutcomeSucceeded
-	if audit.Recordable(succeeded) {
+	if audit.Recordable(name, false) {
 		t.Errorf("a succeeded record named %s was accepted", procedure)
 	}
-	denied.Action = "made.up"
-	if audit.Recordable(denied) {
+	if audit.Recordable("made.up", true) {
 		t.Error("a denied record of an unknown name was accepted")
 	}
 }

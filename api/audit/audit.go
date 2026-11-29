@@ -117,6 +117,9 @@ type principal struct {
 }
 
 func write(ctx context.Context, q genDb.Querier, who principal, a Action) error {
+	if !recordable(a.Name, false) {
+		return unlistedAction(a.Name)
+	}
 	params, err := recordParams(ctx, q, who, a)
 	if err != nil {
 		return err
@@ -125,20 +128,20 @@ func write(ctx context.Context, q genDb.Querier, who principal, a Action) error 
 }
 
 func insert(ctx context.Context, q genDb.Querier, params genDb.InsertAuditRecordParams) error {
-	if !recordable(params) {
-		return fmt.Errorf("audit action %q is not in audit.Actions", params.Action)
-	}
 	if _, err := q.InsertAuditRecord(ctx, params); err != nil {
 		return fmt.Errorf("insert audit record %s: %w", params.Action, err)
 	}
 	return nil
 }
 
-// recordable reports whether the record's action is a listed one, or the name of a procedure that
-// declares several actions, which a denied record of that procedure carries.
-func recordable(params genDb.InsertAuditRecordParams) bool {
-	return slices.Contains(Actions, params.Action) ||
-		(params.Outcome == genDb.AuditOutcomeDenied && declared["/"+params.Action] != nil)
+func unlistedAction(name string) error {
+	return fmt.Errorf("audit action %q is not in audit.Actions", name)
+}
+
+// recordable reports whether name is a listed action, or, for a denied record, the name of a
+// procedure that declares several actions.
+func recordable(name string, denied bool) bool {
+	return slices.Contains(Actions, name) || (denied && declared["/"+name] != nil)
 }
 
 // recordParams is a succeeded record of a by who.
