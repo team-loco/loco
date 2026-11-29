@@ -142,6 +142,7 @@ type Querier interface {
 	GetBuildEventContext(ctx context.Context, id uuid.UUID) (GetBuildEventContextRow, error)
 	GetBuildTraceparent(ctx context.Context, id uuid.UUID) (*string, error)
 	GetClusterByID(ctx context.Context, id uuid.UUID) (GetClusterByIDRow, error)
+	GetClusterCapacityReport(ctx context.Context, clusterID uuid.UUID) (GetClusterCapacityReportRow, error)
 	GetClusterRole(ctx context.Context, id uuid.UUID) (ClusterRole, error)
 	GetClusterSyncGeneration(ctx context.Context, id uuid.UUID) (int64, error)
 	GetDeploymentByID(ctx context.Context, id uuid.UUID) (Deployment, error)
@@ -220,6 +221,9 @@ type Querier interface {
 	ListBuildsForResource(ctx context.Context, arg ListBuildsForResourceParams) ([]Build, error)
 	ListClusterAttention(ctx context.Context, arg ListClusterAttentionParams) ([]ListClusterAttentionRow, error)
 	ListClusterAuditRecords(ctx context.Context, arg ListClusterAuditRecordsParams) ([]AuditLog, error)
+	// The room admitted to the cluster that a capacity report taken at reported_at cannot show: placements of
+	// deployments created after it that have not been retired, and placements waiting for their build.
+	ListClusterCapacityHolds(ctx context.Context, arg ListClusterCapacityHoldsParams) ([]ListClusterCapacityHoldsRow, error)
 	ListClusterDomains(ctx context.Context, ids []uuid.UUID) ([]ListClusterDomainsRow, error)
 	// Each related subject contributes at most one page through its own index, so a quiet cluster never
 	// scans the installation's globally ordered event history. UNION removes events linked in several ways.
@@ -302,6 +306,8 @@ type Querier interface {
 	LockBuildImageForDeploy(ctx context.Context, id uuid.UUID) (Build, error)
 	LockBuildResource(ctx context.Context, id uuid.UUID) error
 	LockBuildResourceDigests(ctx context.Context, arg LockBuildResourceDigestsParams) error
+	// Orders the deploys that admit replicas to one cluster's free room.
+	LockClusterCapacity(ctx context.Context, arg LockClusterCapacityParams) error
 	LockClusterHeartbeat(ctx context.Context, clusterID uuid.UUID) (LockClusterHeartbeatRow, error)
 	LockClusterLifecycle(ctx context.Context, id uuid.UUID) (LockClusterLifecycleRow, error)
 	LockClusterRegistration(ctx context.Context, id uuid.UUID) (LockClusterRegistrationRow, error)

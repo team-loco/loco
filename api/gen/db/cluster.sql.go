@@ -175,6 +175,22 @@ func (q *Queries) GetClusterByID(ctx context.Context, id uuid.UUID) (GetClusterB
 	return i, err
 }
 
+const getClusterCapacityReport = `-- name: GetClusterCapacityReport :one
+SELECT capacity_reported_at, capacity_nodes FROM cluster_heartbeats WHERE cluster_id = $1
+`
+
+type GetClusterCapacityReportRow struct {
+	CapacityReportedAt *time.Time `json:"capacityReportedAt"`
+	CapacityNodes      []byte     `json:"capacityNodes"`
+}
+
+func (q *Queries) GetClusterCapacityReport(ctx context.Context, clusterID uuid.UUID) (GetClusterCapacityReportRow, error) {
+	row := q.db.QueryRow(ctx, getClusterCapacityReport, clusterID)
+	var i GetClusterCapacityReportRow
+	err := row.Scan(&i.CapacityReportedAt, &i.CapacityNodes)
+	return i, err
+}
+
 const getClusterRole = `-- name: GetClusterRole :one
 SELECT role FROM clusters WHERE id = $1
 `
@@ -401,6 +417,55 @@ func (q *Queries) ListClusterAttention(ctx context.Context, arg ListClusterAtten
 	return items, nil
 }
 
+const listClusterCapacityHolds = `-- name: ListClusterCapacityHolds :many
+SELECT dp.admitted_replicas, dp.admitted_cpu_millicores, dp.admitted_memory_bytes,
+       COALESCE(d.spec->>'platform', '')::text AS platform
+FROM deployment_placements dp
+JOIN deployments d ON d.id = dp.deployment_id
+WHERE dp.cluster_id = $1 AND dp.admitted_replicas > 0
+  AND (dp.status = 'pending'
+       OR (d.created_at > $2::timestamptz AND dp.status NOT IN ('canceled', 'superseded')))
+`
+
+type ListClusterCapacityHoldsParams struct {
+	ClusterID  uuid.UUID `json:"clusterId"`
+	ReportedAt time.Time `json:"reportedAt"`
+}
+
+type ListClusterCapacityHoldsRow struct {
+	AdmittedReplicas      int32  `json:"admittedReplicas"`
+	AdmittedCpuMillicores int64  `json:"admittedCpuMillicores"`
+	AdmittedMemoryBytes   int64  `json:"admittedMemoryBytes"`
+	Platform              string `json:"platform"`
+}
+
+// The room admitted to the cluster that a capacity report taken at reported_at cannot show: placements of
+// deployments created after it that have not been retired, and placements waiting for their build.
+func (q *Queries) ListClusterCapacityHolds(ctx context.Context, arg ListClusterCapacityHoldsParams) ([]ListClusterCapacityHoldsRow, error) {
+	rows, err := q.db.Query(ctx, listClusterCapacityHolds, arg.ClusterID, arg.ReportedAt)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListClusterCapacityHoldsRow
+	for rows.Next() {
+		var i ListClusterCapacityHoldsRow
+		if err := rows.Scan(
+			&i.AdmittedReplicas,
+			&i.AdmittedCpuMillicores,
+			&i.AdmittedMemoryBytes,
+			&i.Platform,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listClusterDomains = `-- name: ListClusterDomains :many
 SELECT id, name, region, domains FROM clusters
 WHERE id = ANY($1::uuid[])
@@ -568,6 +633,21 @@ func (q *Queries) LockAssignableCluster(ctx context.Context, id uuid.UUID) (Lock
 	var i LockAssignableClusterRow
 	err := row.Scan(&i.ID, &i.Role, &i.Platforms)
 	return i, err
+}
+
+const lockClusterCapacity = `-- name: LockClusterCapacity :exec
+SELECT pg_advisory_xact_lock($1::int, hashtext($2::uuid::text))
+`
+
+type LockClusterCapacityParams struct {
+	Class     int32     `json:"class"`
+	ClusterID uuid.UUID `json:"clusterId"`
+}
+
+// Orders the deploys that admit replicas to one cluster's free room.
+func (q *Queries) LockClusterCapacity(ctx context.Context, arg LockClusterCapacityParams) error {
+	_, err := q.db.Exec(ctx, lockClusterCapacity, arg.Class, arg.ClusterID)
+	return err
 }
 
 const lockClusterHeartbeat = `-- name: LockClusterHeartbeat :one

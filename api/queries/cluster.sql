@@ -244,3 +244,21 @@ WITH related AS (
 SELECT sqlc.embed(e), event_title(e.type, e.data)::text AS title, event_severity(e.type)::text AS severity
 FROM latest JOIN events e ON e.seq = latest.seq
 ORDER BY e.seq DESC;
+
+-- name: LockClusterCapacity :exec
+-- Orders the deploys that admit replicas to one cluster's free room.
+SELECT pg_advisory_xact_lock(sqlc.arg(class)::int, hashtext(sqlc.arg(cluster_id)::uuid::text));
+
+-- name: GetClusterCapacityReport :one
+SELECT capacity_reported_at, capacity_nodes FROM cluster_heartbeats WHERE cluster_id = $1;
+
+-- name: ListClusterCapacityHolds :many
+-- The room admitted to the cluster that a capacity report taken at reported_at cannot show: placements of
+-- deployments created after it that have not been retired, and placements waiting for their build.
+SELECT dp.admitted_replicas, dp.admitted_cpu_millicores, dp.admitted_memory_bytes,
+       COALESCE(d.spec->>'platform', '')::text AS platform
+FROM deployment_placements dp
+JOIN deployments d ON d.id = dp.deployment_id
+WHERE dp.cluster_id = sqlc.arg(cluster_id) AND dp.admitted_replicas > 0
+  AND (dp.status = 'pending'
+       OR (d.created_at > sqlc.arg(reported_at)::timestamptz AND dp.status NOT IN ('canceled', 'superseded')));

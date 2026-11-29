@@ -1,5 +1,8 @@
-// Package capacity holds the free room a cluster's agent reports for each of its nodes.
+// Package capacity decides how many replicas of a size a cluster has room for, from the free room
+// its agent last reported for each node and the room the API admitted since.
 package capacity
+
+import "slices"
 
 // Node is the room one schedulable node had free in the cluster's latest capacity report.
 type Node struct {
@@ -8,4 +11,77 @@ type Node struct {
 	CPU      int64  `json:"cpuMillicores"`
 	Memory   int64  `json:"memoryBytes"`
 	Pods     int64  `json:"pods"`
+}
+
+// Replica is the CPU in millicores and memory in bytes one replica requests.
+type Replica struct {
+	CPU    int64
+	Memory int64
+}
+
+// Hold is room the API admitted that the latest report does not show yet: Count replicas of a size.
+type Hold struct {
+	Platform string
+	Replica  Replica
+	Count    int64
+}
+
+// Room is a cluster's latest report and the holds placed since. Reported is false when the
+// cluster has not reported its free room.
+type Room struct {
+	Reported bool
+	Nodes    []Node
+	Holds    []Hold
+}
+
+// Fits returns how many replicas of size fit on the nodes of the platform. Each held replica
+// first takes room on the node with the most CPU free that still fits it, as the scheduler
+// spreads replicas over the least allocated nodes; a held replica that fits nowhere takes none.
+func (r Room) Fits(platform string, size Replica) int64 {
+	nodes := slices.Clone(r.Nodes)
+	for _, hold := range r.Holds {
+		for range hold.Count {
+			if best := roomiest(nodes, hold.Platform, hold.Replica); best >= 0 {
+				nodes[best].CPU -= hold.Replica.CPU
+				nodes[best].Memory -= hold.Replica.Memory
+				nodes[best].Pods--
+			}
+		}
+	}
+	var fits int64
+	for _, node := range nodes {
+		if node.Platform == platform {
+			fits += min(node.CPU/size.CPU, node.Memory/size.Memory, node.Pods)
+		}
+	}
+	return fits
+}
+
+// Hold returns the room with count more replicas of size held on the platform.
+func (r Room) Hold(platform string, size Replica, count int64) Room {
+	r.Holds = append(slices.Clone(r.Holds), Hold{Platform: platform, Replica: size, Count: count})
+	return r
+}
+
+func roomiest(nodes []Node, platform string, size Replica) int {
+	best := -1
+	for i, node := range nodes {
+		fits := node.Platform == platform && node.CPU >= size.CPU && node.Memory >= size.Memory && node.Pods > 0
+		if fits && (best < 0 || node.CPU > nodes[best].CPU) {
+			best = i
+		}
+	}
+	return best
+}
+
+// Added is how many replicas a deployment with replicas replicas adds to a region at once. A
+// service that does not run there adds all of them. A rollout of one that runs current replicas
+// there starts surgePercent of the new count, rounded up, beyond it before stopping any old
+// replica, so it adds the new count plus that surge less the replicas already running.
+func Added(replicas int32, running bool, current int32, surgePercent int32) int64 {
+	if !running {
+		return int64(replicas)
+	}
+	surge := (int64(replicas)*int64(surgePercent) + 99) / 100
+	return max(int64(replicas)+surge-int64(current), 0)
 }

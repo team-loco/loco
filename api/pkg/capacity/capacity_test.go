@@ -1,0 +1,80 @@
+package capacity
+
+import "testing"
+
+const amd64 = "linux/amd64"
+
+func TestFitsCountsReplicasPerNode(t *testing.T) {
+	replica := Replica{CPU: 500, Memory: 512 << 20}
+	cases := []struct {
+		name string
+		room Room
+		size Replica
+		fits int64
+	}{
+		{name: "the tightest resource of each node decides", size: replica, fits: 3, room: Room{Nodes: []Node{
+			{Platform: amd64, CPU: 1200, Memory: 4 << 30, Pods: 10},
+			{Platform: amd64, CPU: 4000, Memory: 512 << 20, Pods: 10},
+			{Platform: amd64, CPU: 4000, Memory: 4 << 30, Pods: 0},
+		}}},
+		{name: "room scattered over nodes fits nothing", size: Replica{CPU: 2000, Memory: 1 << 30}, fits: 0,
+			room: Room{Nodes: []Node{
+				{Platform: amd64, CPU: 1000, Memory: 4 << 30, Pods: 10},
+				{Platform: amd64, CPU: 1000, Memory: 4 << 30, Pods: 10},
+			}}},
+		{name: "nodes of another platform do not count", size: replica, fits: 1, room: Room{Nodes: []Node{
+			{Platform: amd64, CPU: 500, Memory: 1 << 30, Pods: 10},
+			{Platform: "linux/arm64", CPU: 4000, Memory: 4 << 30, Pods: 10},
+		}}},
+		{name: "held replicas take the roomiest node first", size: Replica{CPU: 1500, Memory: 1 << 20}, fits: 0,
+			room: Room{
+				Nodes: []Node{
+					{Platform: amd64, CPU: 1000, Memory: 1 << 30, Pods: 10},
+					{Platform: amd64, CPU: 2000, Memory: 1 << 30, Pods: 10},
+				},
+				Holds: []Hold{{Platform: amd64, Replica: Replica{CPU: 1000, Memory: 1 << 20}, Count: 1}},
+			}},
+		{name: "a held replica that fits nowhere takes nothing", size: replica, fits: 2, room: Room{
+			Nodes: []Node{{Platform: amd64, CPU: 1000, Memory: 1 << 30, Pods: 10}},
+			Holds: []Hold{{Platform: amd64, Replica: Replica{CPU: 2000, Memory: 1 << 20}, Count: 1}},
+		}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := tc.room.Fits(amd64, tc.size); got != tc.fits {
+				t.Fatalf("Fits = %d, want %d", got, tc.fits)
+			}
+		})
+	}
+}
+
+func TestHoldLeavesTheRoomItCameFromUnchanged(t *testing.T) {
+	room := Room{Nodes: []Node{{Platform: amd64, CPU: 1000, Memory: 1 << 30, Pods: 10}}}
+	held := room.Hold(amd64, Replica{CPU: 500, Memory: 1 << 20}, 1)
+	if room.Fits(amd64, Replica{CPU: 500, Memory: 1 << 20}) != 2 ||
+		held.Fits(amd64, Replica{CPU: 500, Memory: 1 << 20}) != 1 {
+		t.Fatalf("room fits %d and held room %d, want 2 and 1",
+			room.Fits(amd64, Replica{CPU: 500, Memory: 1 << 20}), held.Fits(amd64, Replica{CPU: 500, Memory: 1 << 20}))
+	}
+}
+
+func TestAddedCountsTheRolloutSurge(t *testing.T) {
+	cases := []struct {
+		name              string
+		replicas, current int32
+		running           bool
+		added             int64
+	}{
+		{name: "a new region starts every replica", replicas: 3, added: 3},
+		{name: "a redeploy starts a quarter more, rounded up", replicas: 3, current: 3, running: true, added: 1},
+		{name: "a scale up adds the difference and the surge", replicas: 8, current: 2, running: true, added: 8},
+		{name: "a scale down adds nothing", replicas: 2, current: 8, running: true, added: 0},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := Added(tc.replicas, tc.running, tc.current, 25); got != tc.added {
+				t.Fatalf("Added = %d, want %d", got, tc.added)
+			}
+		})
+	}
+}

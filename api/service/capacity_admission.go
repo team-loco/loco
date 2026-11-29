@@ -1,0 +1,214 @@
+package service
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"maps"
+	"slices"
+
+	"connectrpc.com/connect/v2"
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+
+	genDb "github.com/team-loco/loco/api/gen/db"
+	"github.com/team-loco/loco/api/pkg/advisorylock"
+	"github.com/team-loco/loco/api/pkg/capacity"
+	"github.com/team-loco/loco/api/pkg/configplan"
+	"github.com/team-loco/loco/api/pkg/servicedefaults"
+	"github.com/team-loco/loco/internal/rpcerr"
+	"github.com/team-loco/loco/internal/workloadplatform"
+	locoControllerV1 "github.com/team-loco/loco/k8sapi/v1alpha1"
+)
+
+var errNoRoom = rpcerr.NewCoded(connect.CodeFailedPrecondition, "not enough free room")
+
+// admission is the replicas one region admits to its cluster's free room, and the size of each.
+type admission struct {
+	replicas int64
+	size     capacity.Replica
+}
+
+// regionDemand is what one region of a deployment asks of its cluster: replicas of a size, on the
+// platform, beside the replicas live there.
+type regionDemand struct {
+	region   string
+	platform string
+	cpu      string
+	memory   string
+	replicas int32
+	live     []liveDeployment
+	cluster  uuid.UUID
+}
+
+// admit returns the replicas the demand adds to its cluster, or errNoRoom when fewer fit in room.
+func (d regionDemand) admit(room capacity.Room) (admission, error) {
+	size, err := replicaSize(d.cpu, d.memory)
+	if err != nil {
+		return admission{}, err
+	}
+	running, current := false, int32(0)
+	for _, live := range d.live {
+		if live.ClusterID == d.cluster && live.PlacementStatus != genDb.PlacementStatusPending {
+			running, current = true, live.Replicas
+		}
+	}
+	added := capacity.Added(d.replicas, running, current, locoControllerV1.RolloutSurgePercent)
+	if added == 0 {
+		return admission{size: size}, nil
+	}
+	if !room.Reported {
+		return admission{}, errNoRoom.Detail(
+			"%s has not reported its free room yet, so it has room for none of the %d replicas "+
+				"the deployment starts at once, %s CPU and %s memory each",
+			d.region, added, d.cpu, d.memory)
+	}
+	if fits := room.Fits(d.platform, size); fits < added {
+		return admission{}, errNoRoom.Detail(
+			"%s has room right now for %d of the %d replicas the deployment starts at once, %s CPU and %s memory each",
+			d.region, fits, added, d.cpu, d.memory)
+	}
+	return admission{replicas: added, size: size}, nil
+}
+
+func replicaSize(cpu, memory string) (capacity.Replica, error) {
+	cpuQuantity, err := servicedefaults.ParseCPU(cpu)
+	if err != nil {
+		return capacity.Replica{}, &invalidSpecError{err: err}
+	}
+	memoryQuantity, err := servicedefaults.ParseMemory(memory)
+	if err != nil {
+		return capacity.Replica{}, &invalidSpecError{err: err}
+	}
+	return capacity.Replica{CPU: cpuQuantity.MilliValue(), Memory: memoryQuantity.Value()}, nil
+}
+
+// clusterRoom reads the cluster's latest capacity report and the room admitted since it.
+func clusterRoom(ctx context.Context, q genDb.Querier, clusterID uuid.UUID) (capacity.Room, error) {
+	report, err := q.GetClusterCapacityReport(ctx, clusterID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return capacity.Room{}, nil
+	}
+	if err != nil {
+		return capacity.Room{}, fmt.Errorf("get capacity report: %w", err)
+	}
+	if report.CapacityReportedAt == nil {
+		return capacity.Room{}, nil
+	}
+	room := capacity.Room{Reported: true}
+	if err = json.Unmarshal(report.CapacityNodes, &room.Nodes); err != nil {
+		return capacity.Room{}, fmt.Errorf("decode capacity report: %w", err)
+	}
+	holds, err := q.ListClusterCapacityHolds(ctx, genDb.ListClusterCapacityHoldsParams{
+		ClusterID: clusterID, ReportedAt: *report.CapacityReportedAt,
+	})
+	if err != nil {
+		return capacity.Room{}, fmt.Errorf("list capacity holds: %w", err)
+	}
+	for _, hold := range holds {
+		room.Holds = append(room.Holds, capacity.Hold{
+			Platform: hold.Platform,
+			Replica:  capacity.Replica{CPU: hold.AdmittedCpuMillicores, Memory: hold.AdmittedMemoryBytes},
+			Count:    int64(hold.AdmittedReplicas),
+		})
+	}
+	return room, nil
+}
+
+// admitDeployment locks the free room of each target cluster, in cluster order, and admits the
+// deployment's replicas to it. A rollback admits nothing: it restores what its regions ran
+// before the canceled deployment, whose room is already taken.
+func admitDeployment(ctx context.Context, qtx *genDb.Queries, d newDeployment) (map[uuid.UUID]admission, error) {
+	admitted := make(map[uuid.UUID]admission, len(d.targets))
+	if d.params.Trigger == genDb.DeploymentTriggerRollback {
+		return admitted, nil
+	}
+	live, err := listLiveDeploymentsForEnvironment(ctx, qtx, d.params.ResourceID, d.params.EnvironmentID)
+	if err != nil {
+		return nil, err
+	}
+	targets := slices.SortedFunc(slices.Values(d.targets), func(a, b placementTarget) int {
+		return bytes.Compare(a.clusterID[:], b.clusterID[:])
+	})
+	for _, target := range targets {
+		if err = qtx.LockClusterCapacity(ctx, genDb.LockClusterCapacityParams{
+			Class: advisorylock.ClusterCapacity, ClusterID: target.clusterID,
+		}); err != nil {
+			return nil, fmt.Errorf("lock cluster capacity: %w", err)
+		}
+		room, roomErr := clusterRoom(ctx, qtx, target.clusterID)
+		if roomErr != nil {
+			return nil, roomErr
+		}
+		region := d.service.GetRegions()[target.region]
+		demand := regionDemand{
+			region: target.region, platform: d.service.GetPlatform(), cpu: region.GetCpu(),
+			memory: region.GetMemory(), replicas: region.GetMinReplicas(), live: live, cluster: target.clusterID,
+		}
+		admitted[target.clusterID], err = demand.admit(room)
+		if err != nil {
+			return nil, err
+		}
+	}
+	return admitted, nil
+}
+
+// roomErrors reports each region an apply of the operations deploys to whose cluster has no room
+// for the replicas it adds. It admits the services in operation order, as the apply does, so a
+// later service sees the room the earlier ones take.
+func roomErrors(
+	ctx context.Context,
+	q genDb.Querier,
+	operations []configplan.Operation,
+	clusters []genDb.ListEligibleClustersRow,
+	live liveEnvironment,
+	platform workloadplatform.Platform,
+) ([]configplan.Error, error) {
+	rooms := map[uuid.UUID]capacity.Room{}
+	var errs []configplan.Error
+	for _, op := range operations {
+		deployments := live.deployments[live.resources[op.Service].ID]
+		for _, region := range deployingRegions(op, deployments) {
+			cluster, found := clusterForRegion(clusters, region)
+			if !found {
+				continue
+			}
+			room, loaded := rooms[cluster.ID]
+			if !loaded {
+				var err error
+				if room, err = clusterRoom(ctx, q, cluster.ID); err != nil {
+					return nil, err
+				}
+			}
+			target := op.Desired.Regions[region]
+			demand := regionDemand{
+				region: region, platform: string(platform), cpu: target.CPU, memory: target.Memory,
+				replicas: target.MinReplicas, live: deployments, cluster: cluster.ID,
+			}
+			admitted, err := demand.admit(room)
+			if err != nil {
+				errs = append(errs, configplan.Error{Service: op.Service, Path: "regions." + region, Err: err})
+				continue
+			}
+			rooms[cluster.ID] = room.Hold(string(platform), admitted.size, admitted.replicas)
+		}
+	}
+	return errs, nil
+}
+
+// deployingRegions are the regions an apply of the operation deploys to when the request names
+// no build: none for a service that waits for a build or stops, every region of a new service,
+// and the regions an update affects.
+func deployingRegions(op configplan.Operation, live []liveDeployment) []string {
+	regions := slices.Sorted(maps.Keys(op.Desired.Regions))
+	switch {
+	case op.NeedsDeploy || stopsService(op):
+		return nil
+	case op.Kind == configplan.KindCreate:
+		return regions
+	default:
+		return affectedRegions(live, op.Changes, regions)
+	}
+}

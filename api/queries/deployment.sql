@@ -6,8 +6,11 @@ VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, sqlc.narg(traceparent
 RETURNING id;
 
 -- name: CreateDeploymentPlacement :exec
-INSERT INTO deployment_placements (deployment_id, cluster_id, region, replicas, status, image)
-VALUES ($1, $2, $3, $4, $5, $6);
+INSERT INTO deployment_placements (
+    deployment_id, cluster_id, region, replicas, status, image,
+    admitted_replicas, admitted_cpu_millicores, admitted_memory_bytes
+)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9);
 
 -- name: GetDeploymentByID :one
 SELECT * FROM deployments WHERE id = $1;

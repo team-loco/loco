@@ -40,7 +40,7 @@ func (a *applier) update(ctx context.Context, qtx *genDb.Queries, op configplan.
 		current = currentSpec.GetService()
 	}
 	regions := slices.Sorted(maps.Keys(op.Desired.Regions))
-	affected := a.affectedRegions(res.ID, op.Changes, regions)
+	affected := affectedRegions(a.live.deployments[res.ID], op.Changes, regions)
 
 	spec := a.updatedSpec(current, op.Desired)
 	specJSON, err := protojson.Marshal(spec)
@@ -164,9 +164,11 @@ func (a *applier) stopRemovedRegions(
 	return nil
 }
 
-func (a *applier) affectedRegions(resourceID uuid.UUID, changes []configplan.Change, regions []string) []string {
+// affectedRegions are the regions an update redeploys: every region for a change outside the
+// regions, else the changed regions and those the service does not run in yet.
+func affectedRegions(live []liveDeployment, changes []configplan.Change, regions []string) []string {
 	active := map[string]bool{}
-	for _, deployment := range a.live.deployments[resourceID] {
+	for _, deployment := range live {
 		active[deployment.Region] = true
 	}
 	global := false

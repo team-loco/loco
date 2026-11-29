@@ -13,3 +13,6 @@ const BuildDigests int32 = 0x6c6f0001
 
 // DeniedAudit is the lock class that orders denied audit records of one principal, action and target.
 const DeniedAudit int32 = 0x6c6f0002
+
+// ClusterCapacity is the lock class that orders the deploys admitting replicas to one cluster's free room.
+const ClusterCapacity int32 = 0x6c6f0003

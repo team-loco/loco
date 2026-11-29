@@ -64,6 +64,10 @@ func createDeployment(
 			return uuid.UUID{}, err
 		}
 	}
+	admitted, admitErr := admitDeployment(ctx, qtx, d)
+	if admitErr != nil {
+		return uuid.UUID{}, admitErr
+	}
 
 	params.Status = genDb.DeploymentStatusDeploying
 	placementStatus := genDb.PlacementStatusDeploying
@@ -109,6 +113,10 @@ func createDeployment(
 			Replicas:     d.service.GetRegions()[target.region].GetMinReplicas(),
 			Status:       placementStatus,
 			Image:        image,
+
+			AdmittedReplicas:      int32(admitted[target.clusterID].replicas),
+			AdmittedCpuMillicores: admitted[target.clusterID].size.CPU,
+			AdmittedMemoryBytes:   admitted[target.clusterID].size.Memory,
 		}); createErr != nil {
 			return uuid.UUID{}, fmt.Errorf("create deployment placement: %w", createErr)
 		}

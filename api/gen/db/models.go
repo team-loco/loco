@@ -1024,17 +1024,20 @@ type DeploymentActivity struct {
 }
 
 type DeploymentPlacement struct {
-	DeploymentID uuid.UUID       `json:"deploymentId"`
-	ClusterID    uuid.UUID       `json:"clusterId"`
-	Region       string          `json:"region"`
-	Replicas     int32           `json:"replicas"`
-	Status       PlacementStatus `json:"status"`
-	Image        string          `json:"image"`
-	SupersededBy *uuid.UUID      `json:"supersededBy"`
-	Deployed     bool            `json:"deployed"`
-	StartedAt    *time.Time      `json:"startedAt"`
-	CompletedAt  *time.Time      `json:"completedAt"`
-	UpdatedAt    time.Time       `json:"updatedAt"`
+	DeploymentID          uuid.UUID       `json:"deploymentId"`
+	ClusterID             uuid.UUID       `json:"clusterId"`
+	Region                string          `json:"region"`
+	Replicas              int32           `json:"replicas"`
+	AdmittedReplicas      int32           `json:"admittedReplicas"`
+	AdmittedCpuMillicores int64           `json:"admittedCpuMillicores"`
+	AdmittedMemoryBytes   int64           `json:"admittedMemoryBytes"`
+	Status                PlacementStatus `json:"status"`
+	Image                 string          `json:"image"`
+	SupersededBy          *uuid.UUID      `json:"supersededBy"`
+	Deployed              bool            `json:"deployed"`
+	StartedAt             *time.Time      `json:"startedAt"`
+	CompletedAt           *time.Time      `json:"completedAt"`
+	UpdatedAt             time.Time       `json:"updatedAt"`
 }
 
 type DeploymentRollout struct {

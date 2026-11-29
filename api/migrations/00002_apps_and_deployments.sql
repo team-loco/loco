@@ -294,6 +294,10 @@ CREATE TABLE
         cluster_id UUID NOT NULL REFERENCES clusters (id) ON DELETE RESTRICT,
         region TEXT NOT NULL,
         replicas INT NOT NULL,
+        -- the replicas the API admitted to the cluster's free room, and the size of each
+        admitted_replicas INT NOT NULL DEFAULT 0,
+        admitted_cpu_millicores BIGINT NOT NULL DEFAULT 0,
+        admitted_memory_bytes BIGINT NOT NULL DEFAULT 0,
         status placement_status NOT NULL,
         -- '' while the build runs
         image TEXT NOT NULL,

@@ -204,6 +204,13 @@ func (s *PlanServer) loadPlan(
 		return nil, fmt.Errorf("compute plan: %w", err)
 	}
 	plan.Errors = append(plan.Errors, nameErrors(plan.Operations, live.resources)...)
+	if len(plan.Errors) == 0 {
+		roomErrs, roomErr := roomErrors(ctx, s.queries, plan.Operations, clusters, live, s.defaults.TargetPlatform)
+		if roomErr != nil {
+			return nil, roomErr
+		}
+		plan.Errors = roomErrs
+	}
 	if len(plan.Errors) > 0 {
 		plan.Operations = nil
 		plan.Desired = nil

@@ -5,6 +5,11 @@ const (
 	FinalizerAppResourcesCleanup = "infra.loco.io/app-resources-cleanup"
 )
 
+// RolloutSurgePercent is the share of an Application's replicas, rounded up, a rollout starts
+// beyond the replica count before it stops an old replica. The API admits that room before a
+// deployment.
+const RolloutSurgePercent = 25
+
 // ApplicationName identifies one placement in the control namespace.
 func ApplicationName(placementID string) string {
 	return "placement-" + placementID

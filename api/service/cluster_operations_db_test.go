@@ -41,7 +41,7 @@ func capacityOf(t *testing.T, f *deployFixture) *clusterv1.ClusterCapacity {
 
 func TestClusterCapacityKeepsTheLastSuccessfulSnapshot(t *testing.T) {
 	t.Parallel()
-	f := newDeployFixture(t)
+	f := newSilentDeployFixture(t)
 	if got := capacityOf(t, f); got != nil {
 		t.Fatalf("unreported capacity = %v", got)
 	}

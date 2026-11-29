@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"sync"
 	"testing"
@@ -111,7 +112,7 @@ func TestAnUnchangedCapabilityReportDoesNotWaitForADeploy(t *testing.T) {
 
 func TestAnInvalidHeartbeatChangesNothing(t *testing.T) {
 	t.Parallel()
-	f := newDeployFixture(t)
+	f := newSilentDeployFixture(t)
 	session := newSyncSession(f.agentServer(), f.clusterID, func(*agentv1.SyncResponse) error { return nil })
 	if err := session.handle(t.Context(), heartbeatMessage(&agentv1.Heartbeat{})); err != nil {
 		t.Fatal(err)
@@ -234,8 +235,13 @@ func healthyHeartbeat() *agentv1.Heartbeat {
 	return &agentv1.Heartbeat{
 		Role:     clusterv1.ClusterRole_CLUSTER_ROLE_ALL,
 		Health:   &agentv1.AgentHealth{KubernetesHealthy: true, ControllerHealthy: true},
-		Capacity: &agentv1.AgentCapacity{Platforms: []string{testPlatform}},
+		Capacity: &agentv1.AgentCapacity{Platforms: []string{testPlatform}, Nodes: []*agentv1.NodeRoom{roomyNode}},
 	}
+}
+
+// roomyNode is a node with room for every deployment a test makes that does not test the room itself.
+var roomyNode = &agentv1.NodeRoom{
+	Name: "roomy", Platform: testPlatform, CpuMillicoresFree: 64000, MemoryBytesFree: 256 << 30, PodsFree: 1000,
 }
 
 func (f *deployFixture) storedHeartbeat(t *testing.T) (time.Time, string) {
@@ -260,15 +266,22 @@ func (f *deployFixture) role(t *testing.T) genDb.ClusterRole {
 }
 
 // setHeartbeats records a heartbeat at the time and health for the clusters, or for every cluster
-// when none is given.
+// when none is given. A cluster's first heartbeat reports the free room of roomyNode.
 func setHeartbeats(t *testing.T, pool *pgxpool.Pool, at time.Time, health string, ids ...uuid.UUID) {
 	t.Helper()
 	upsert := `
-INSERT INTO cluster_heartbeats (cluster_id, last_heartbeat, health_status)
-SELECT id, $2, $3 FROM clusters WHERE cardinality($1::uuid[]) = 0 OR id = ANY($1::uuid[])
+INSERT INTO cluster_heartbeats (cluster_id, last_heartbeat, health_status, capacity_reported_at, capacity_nodes)
+SELECT id, $2, $3, $2, $4 FROM clusters WHERE cardinality($1::uuid[]) = 0 OR id = ANY($1::uuid[])
 ON CONFLICT (cluster_id) DO UPDATE
 SET last_heartbeat = EXCLUDED.last_heartbeat, health_status = EXCLUDED.health_status`
-	if _, err := pool.Exec(context.Background(), upsert, append([]uuid.UUID{}, ids...), at, health); err != nil {
+	nodes := fmt.Sprintf(
+		`[{"name":"roomy","platform":%q,"cpuMillicores":%d,"memoryBytes":%d,"pods":%d}]`,
+		roomyNode.GetPlatform(),
+		roomyNode.GetCpuMillicoresFree(),
+		roomyNode.GetMemoryBytesFree(),
+		roomyNode.GetPodsFree(),
+	)
+	if _, err := pool.Exec(context.Background(), upsert, append([]uuid.UUID{}, ids...), at, health, nodes); err != nil {
 		t.Fatalf("set heartbeats: %v", err)
 	}
 }
@@ -321,7 +334,7 @@ func TestHeartbeatRecordsOneEventPerHealthChange(t *testing.T) {
 
 func TestConcurrentFirstHeartbeatsRecordTheHealthChange(t *testing.T) {
 	t.Parallel()
-	f := newDeployFixture(t)
+	f := newSilentDeployFixture(t)
 	server := f.agentServer()
 	var wg sync.WaitGroup
 	wg.Go(func() { server.recordCurrentHeartbeat(t.Context(), f.clusterID, healthyHeartbeat()) })

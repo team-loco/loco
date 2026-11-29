@@ -134,17 +134,23 @@ func (q *Queries) CreateDeployment(ctx context.Context, arg CreateDeploymentPara
 }
 
 const createDeploymentPlacement = `-- name: CreateDeploymentPlacement :exec
-INSERT INTO deployment_placements (deployment_id, cluster_id, region, replicas, status, image)
-VALUES ($1, $2, $3, $4, $5, $6)
+INSERT INTO deployment_placements (
+    deployment_id, cluster_id, region, replicas, status, image,
+    admitted_replicas, admitted_cpu_millicores, admitted_memory_bytes
+)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
 `
 
 type CreateDeploymentPlacementParams struct {
-	DeploymentID uuid.UUID       `json:"deploymentId"`
-	ClusterID    uuid.UUID       `json:"clusterId"`
-	Region       string          `json:"region"`
-	Replicas     int32           `json:"replicas"`
-	Status       PlacementStatus `json:"status"`
-	Image        string          `json:"image"`
+	DeploymentID          uuid.UUID       `json:"deploymentId"`
+	ClusterID             uuid.UUID       `json:"clusterId"`
+	Region                string          `json:"region"`
+	Replicas              int32           `json:"replicas"`
+	Status                PlacementStatus `json:"status"`
+	Image                 string          `json:"image"`
+	AdmittedReplicas      int32           `json:"admittedReplicas"`
+	AdmittedCpuMillicores int64           `json:"admittedCpuMillicores"`
+	AdmittedMemoryBytes   int64           `json:"admittedMemoryBytes"`
 }
 
 func (q *Queries) CreateDeploymentPlacement(ctx context.Context, arg CreateDeploymentPlacementParams) error {
@@ -155,6 +161,9 @@ func (q *Queries) CreateDeploymentPlacement(ctx context.Context, arg CreateDeplo
 		arg.Replicas,
 		arg.Status,
 		arg.Image,
+		arg.AdmittedReplicas,
+		arg.AdmittedCpuMillicores,
+		arg.AdmittedMemoryBytes,
 	)
 	return err
 }
@@ -244,7 +253,7 @@ func (q *Queries) GetDeploymentEvent(ctx context.Context, id uuid.UUID) (GetDepl
 }
 
 const getDeploymentPlacement = `-- name: GetDeploymentPlacement :one
-SELECT deployment_id, cluster_id, region, replicas, status, image, superseded_by, deployed, started_at, completed_at, updated_at FROM deployment_placements WHERE deployment_id = $1 AND cluster_id = $2
+SELECT deployment_id, cluster_id, region, replicas, admitted_replicas, admitted_cpu_millicores, admitted_memory_bytes, status, image, superseded_by, deployed, started_at, completed_at, updated_at FROM deployment_placements WHERE deployment_id = $1 AND cluster_id = $2
 `
 
 type GetDeploymentPlacementParams struct {
@@ -260,6 +269,9 @@ func (q *Queries) GetDeploymentPlacement(ctx context.Context, arg GetDeploymentP
 		&i.ClusterID,
 		&i.Region,
 		&i.Replicas,
+		&i.AdmittedReplicas,
+		&i.AdmittedCpuMillicores,
+		&i.AdmittedMemoryBytes,
 		&i.Status,
 		&i.Image,
 		&i.SupersededBy,
@@ -447,7 +459,7 @@ func (q *Queries) ListBuildingDeployments(ctx context.Context, buildID string) (
 }
 
 const listDeploymentPlacements = `-- name: ListDeploymentPlacements :many
-SELECT deployment_id, cluster_id, region, replicas, status, image, superseded_by, deployed, started_at, completed_at, updated_at FROM deployment_placements WHERE deployment_id = $1 ORDER BY region, cluster_id
+SELECT deployment_id, cluster_id, region, replicas, admitted_replicas, admitted_cpu_millicores, admitted_memory_bytes, status, image, superseded_by, deployed, started_at, completed_at, updated_at FROM deployment_placements WHERE deployment_id = $1 ORDER BY region, cluster_id
 `
 
 func (q *Queries) ListDeploymentPlacements(ctx context.Context, deploymentID uuid.UUID) ([]DeploymentPlacement, error) {
@@ -464,6 +476,9 @@ func (q *Queries) ListDeploymentPlacements(ctx context.Context, deploymentID uui
 			&i.ClusterID,
 			&i.Region,
 			&i.Replicas,
+			&i.AdmittedReplicas,
+			&i.AdmittedCpuMillicores,
+			&i.AdmittedMemoryBytes,
 			&i.Status,
 			&i.Image,
 			&i.SupersededBy,

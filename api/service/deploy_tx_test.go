@@ -115,6 +115,17 @@ SELECT c.id, c2.id FROM c, c2`)
 	}
 	enrollTestCluster(t, pool, f.clusterID)
 	enrollTestCluster(t, pool, f.otherCluster)
+	setHeartbeats(t, pool, time.Now(), clusterHealthHealthy, f.clusterID, f.otherCluster)
+	return f
+}
+
+// newSilentDeployFixture is newDeployFixture with clusters that have never sent a heartbeat.
+func newSilentDeployFixture(t *testing.T) *deployFixture {
+	t.Helper()
+	f := newDeployFixture(t)
+	if _, err := f.pool.Exec(t.Context(), "DELETE FROM cluster_heartbeats"); err != nil {
+		t.Fatal(err)
+	}
 	return f
 }
 

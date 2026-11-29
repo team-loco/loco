@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"maps"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -753,7 +754,7 @@ func desiredDeployment(
 
 	selectorLabels := map[string]string{labelApp: name}
 	selector := metav1ac.LabelSelector().WithMatchLabels(selectorLabels)
-	surge := intstr.FromString("25%")
+	surge := intstr.FromString(strconv.Itoa(locov1alpha1.RolloutSurgePercent) + "%")
 	// No old replica stops before a new one is available, so a rollout that never
 	// becomes ready leaves the previous version serving at full capacity.
 	unavailable := intstr.FromInt32(0)
