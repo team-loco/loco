@@ -226,13 +226,17 @@ func (ResourceOrder) EnumDescriptor() ([]byte, []int) {
 	return file_loco_resource_v1_resource_proto_rawDescGZIP(), []int{2}
 }
 
-// RegionAvailability describes whether a region has a cluster heard from recently.
+// RegionAvailability describes whether a region has a cluster heard from recently, and whether
+// that cluster has room for a replica.
 type RegionAvailability int32
 
 const (
 	RegionAvailability_REGION_AVAILABILITY_UNSPECIFIED RegionAvailability = 0
 	RegionAvailability_REGION_AVAILABILITY_AVAILABLE   RegionAvailability = 1
 	RegionAvailability_REGION_AVAILABILITY_OFFLINE     RegionAvailability = 2
+	// The cluster deploys to the region land on has no room for one replica of the smallest size
+	// GetConfig allows.
+	RegionAvailability_REGION_AVAILABILITY_FULL RegionAvailability = 3
 )
 
 // Enum value maps for RegionAvailability.
@@ -241,11 +245,13 @@ var (
 		0: "REGION_AVAILABILITY_UNSPECIFIED",
 		1: "REGION_AVAILABILITY_AVAILABLE",
 		2: "REGION_AVAILABILITY_OFFLINE",
+		3: "REGION_AVAILABILITY_FULL",
 	}
 	RegionAvailability_value = map[string]int32{
 		"REGION_AVAILABILITY_UNSPECIFIED": 0,
 		"REGION_AVAILABILITY_AVAILABLE":   1,
 		"REGION_AVAILABILITY_OFFLINE":     2,
+		"REGION_AVAILABILITY_FULL":        3,
 	}
 )
 
@@ -3652,11 +3658,12 @@ const file_loco_resource_v1_resource_proto_rawDesc = "" +
 	"\x13RESOURCE_ORDER_SIZE\x10\x04\x12\x19\n" +
 	"\x15RESOURCE_ORDER_REGION\x10\x05\x12\x1b\n" +
 	"\x17RESOURCE_ORDER_REPLICAS\x10\x06\x12\x1b\n" +
-	"\x17RESOURCE_ORDER_DEPLOYED\x10\a*}\n" +
+	"\x17RESOURCE_ORDER_DEPLOYED\x10\a*\x9b\x01\n" +
 	"\x12RegionAvailability\x12#\n" +
 	"\x1fREGION_AVAILABILITY_UNSPECIFIED\x10\x00\x12!\n" +
 	"\x1dREGION_AVAILABILITY_AVAILABLE\x10\x01\x12\x1f\n" +
-	"\x1bREGION_AVAILABILITY_OFFLINE\x10\x022\xef\n" +
+	"\x1bREGION_AVAILABILITY_OFFLINE\x10\x02\x12\x1c\n" +
+	"\x18REGION_AVAILABILITY_FULL\x10\x032\xef\n" +
 	"\n" +
 	"\x0fResourceService\x12c\n" +
 	"\x0eCreateResource\x12'.loco.resource.v1.CreateResourceRequest\x1a(.loco.resource.v1.CreateResourceResponse\x12Z\n" +

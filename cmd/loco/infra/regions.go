@@ -52,14 +52,19 @@ func listRegions(ctx context.Context, t cmdutil.Target) ([]*resourcev1.RegionInf
 	return resp.GetRegions(), nil
 }
 
+// regionStatus names each availability; a region the API reports neither available nor full is offline.
+var regionStatus = map[resourcev1.RegionAvailability]string{
+	resourcev1.RegionAvailability_REGION_AVAILABILITY_UNSPECIFIED: "offline",
+	resourcev1.RegionAvailability_REGION_AVAILABILITY_OFFLINE:     "offline",
+	resourcev1.RegionAvailability_REGION_AVAILABILITY_AVAILABLE:   "available",
+	resourcev1.RegionAvailability_REGION_AVAILABILITY_FULL:        "full",
+}
+
 func writeRegions(w io.Writer, regions []*resourcev1.RegionInfo, defaultRegion string) error {
 	table := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
 	fmt.Fprintln(table, "CODE\tSTATUS")
 	for _, region := range regions {
-		status := "offline"
-		if region.GetAvailability() == resourcev1.RegionAvailability_REGION_AVAILABILITY_AVAILABLE {
-			status = "available"
-		}
+		status := regionStatus[region.GetAvailability()]
 		if region.GetRegion() == defaultRegion {
 			status += ", default"
 		}

@@ -65,7 +65,9 @@ export function removeDraft(drafts: readonly Draft[], id: string): Draft[] {
 
 export function draftRegions(draft: Draft, regions: readonly RegionInfo[], defaultRegion: string): string[] {
 	if (draft.edits.regions !== undefined) return draft.edits.regions;
-	if (regions.some((r) => r.region === defaultRegion)) return [defaultRegion];
+	if (regions.some((r) => r.region === defaultRegion && r.availability !== RegionAvailability.FULL)) {
+		return [defaultRegion];
+	}
 	const available = regions.filter((r) => r.availability === RegionAvailability.AVAILABLE);
 	return available.length === 1 ? available.map((r) => r.region) : [];
 }

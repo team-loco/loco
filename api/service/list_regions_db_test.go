@@ -13,6 +13,7 @@ import (
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/limits"
 	"github.com/team-loco/loco/api/reqctx"
+	agentv1 "github.com/team-loco/loco/gen/go/loco/agent/v1"
 	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
 )
 
@@ -141,5 +142,39 @@ func TestListRegionsReportsOfflineClusters(t *testing.T) {
 	if len(regions) != 2 || regions[1].GetRegion() != statusSecondRegion ||
 		regions[1].GetAvailability() != resourcev1.RegionAvailability_REGION_AVAILABILITY_OFFLINE {
 		t.Fatalf("regions = %v, want the offline region second", regions)
+	}
+}
+
+func TestListRegionsReportsAFullRegionUntilItsClusterHasRoomAgain(t *testing.T) {
+	t.Parallel()
+	f := newDeployFixture(t)
+	server := NewResourceServer(f.pool, f.queries, testServiceDefaults(), testClusterSilentAfter, limits.Defaults())
+	availability := func() resourcev1.RegionAvailability {
+		t.Helper()
+		regions := listRegions(t, server, f.workspaceReadScopes(t), f.envID.String())
+		if len(regions) != 1 {
+			t.Fatalf("regions = %v, want %s alone", regions, testRegion)
+		}
+		return regions[0].GetAvailability()
+	}
+	if got := availability(); got != resourcev1.RegionAvailability_REGION_AVAILABILITY_AVAILABLE {
+		t.Fatalf("availability with room = %v, want available", got)
+	}
+
+	// 99m and 31Mi free on the nodes: below the smallest size of 100m and 32Mi.
+	heartbeat := healthyHeartbeat()
+	heartbeat.Capacity.Nodes = []*agentv1.NodeRoom{
+		{Name: "cpu", Platform: testPlatform, CpuMillicoresFree: 99, MemoryBytesFree: 1 << 30, PodsFree: 10},
+		{Name: "memory", Platform: testPlatform, CpuMillicoresFree: 4000, MemoryBytesFree: 31 << 20, PodsFree: 10},
+	}
+	f.agentServer().recordCurrentHeartbeat(t.Context(), f.clusterID, heartbeat)
+	if got := availability(); got != resourcev1.RegionAvailability_REGION_AVAILABILITY_FULL {
+		t.Fatalf("availability without room for the smallest replica = %v, want full", got)
+	}
+
+	heartbeat.Capacity.Nodes[0].CpuMillicoresFree = 100
+	f.agentServer().recordCurrentHeartbeat(t.Context(), f.clusterID, heartbeat)
+	if got := availability(); got != resourcev1.RegionAvailability_REGION_AVAILABILITY_AVAILABLE {
+		t.Fatalf("availability after room freed = %v, want available", got)
 	}
 }

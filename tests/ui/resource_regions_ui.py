@@ -275,6 +275,25 @@ with session(out) as browser:
         == "0"
     )
 
+    sql(
+        state,
+        "UPDATE cluster_heartbeats SET capacity_nodes='[]' WHERE cluster_id IN "
+        f"('{east_cluster}', '{west_cluster}');",
+    )
+    page.reload()
+    expect(west).to_contain_text("Full")
+    expect(west).to_be_disabled()
+    expect(east).to_contain_text("Full")
+    expect(east).to_be_enabled()
+    sql(
+        state,
+        f"UPDATE cluster_heartbeats SET capacity_nodes='{evidence.ROOMY_NODES}' WHERE cluster_id IN "
+        f"('{east_cluster}', '{west_cluster}');",
+    )
+    page.reload()
+    expect(west).to_be_enabled()
+    expect(west).not_to_contain_text("Full")
+
     west.click()
     page.get_by_role("textbox", name="Tag or digest", exact=True).fill("next")
     save()

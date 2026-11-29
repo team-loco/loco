@@ -80,6 +80,13 @@ describe("draft placement", () => {
 		expect(draftRegions(draft("a"), [...lone, up("us-ca-1", RegionAvailability.AVAILABLE)], "")).toEqual([]);
 	});
 
+	test("a full default region is not selected", () => {
+		const full = create(RegionInfoSchema, { region: "us-ca-1", availability: RegionAvailability.FULL });
+		const lone = create(RegionInfoSchema, { region: "us-va-1", availability: RegionAvailability.AVAILABLE });
+		expect(draftRegions(draft("a"), [full, lone], "us-ca-1")).toEqual(["us-va-1"]);
+		expect(draftRegions(draft("a"), [full], "us-ca-1")).toEqual([]);
+	});
+
 	test("sizing comes from the draft's edits, then the service defaults", () => {
 		const defaults = { cpu: "500m", memory: "1Gi", minReplicas: 1, cpuTarget: 65 };
 		expect(draftSizing(draft("a"), defaults)).toEqual({

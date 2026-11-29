@@ -3,6 +3,7 @@ exec loco region list
 stdout '^CODE +STATUS$'
 stdout '^us-ca-1 +available, default$'
 stdout '^us-va-1 +offline$'
+stdout '^us-tx-1 +full$'
 fakeapi called ListRegions 'Bearer test-token'
 
 -- home/.loco/credentials.json --

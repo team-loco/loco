@@ -425,11 +425,15 @@ message DeleteResourceRequest {
 // DeleteResourceResponse is the response after deleting a resource.
 message DeleteResourceResponse {}
 
-// RegionAvailability describes whether a region has a cluster heard from recently.
+// RegionAvailability describes whether a region has a cluster heard from recently, and whether
+// that cluster has room for a replica.
 enum RegionAvailability {
   REGION_AVAILABILITY_UNSPECIFIED = 0;
   REGION_AVAILABILITY_AVAILABLE = 1;
   REGION_AVAILABILITY_OFFLINE = 2;
+  // The cluster deploys to the region land on has no room for one replica of the smallest size
+  // GetConfig allows.
+  REGION_AVAILABILITY_FULL = 3;
 }
 
 // RegionInfo describes a region served by an environment's eligible clusters.

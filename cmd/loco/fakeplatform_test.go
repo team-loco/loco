@@ -54,6 +54,7 @@ const (
 	fakeAppDomain       = "onloco.test"
 	fakeDefaultRegion   = "us-ca-1"
 	fakeSecondaryRegion = "us-va-1"
+	fakeFullRegion      = "us-tx-1"
 	uploadModeOK        = "ok"
 	uploadModeDenied    = "forbidden"
 	uploadModeReset     = "reset"
@@ -335,6 +336,7 @@ func (s *fakeResourceService) ListRegions(
 	regions := []*resourcev1.RegionInfo{
 		{Region: fakeSecondaryRegion},
 		{Region: fakeDefaultRegion, Availability: resourcev1.RegionAvailability_REGION_AVAILABILITY_AVAILABLE},
+		{Region: fakeFullRegion, Availability: resourcev1.RegionAvailability_REGION_AVAILABILITY_FULL},
 	}
 	return &resourcev1.ListRegionsResponse{Regions: regions}, nil
 }

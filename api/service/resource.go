@@ -22,6 +22,7 @@ import (
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/limits"
 	"github.com/team-loco/loco/api/pkg/appdomain"
+	"github.com/team-loco/loco/api/pkg/capacity"
 	"github.com/team-loco/loco/api/pkg/converter"
 	"github.com/team-loco/loco/api/pkg/servicedefaults"
 	"github.com/team-loco/loco/api/pkg/varref"
@@ -654,10 +655,17 @@ func (s *ResourceServer) ListRegions(
 	if err != nil {
 		return nil, fmt.Errorf("list cluster regions: %w", err)
 	}
+	full, err := s.fullRegions(ctx)
+	if err != nil {
+		return nil, err
+	}
 	regions := make([]*resourcev1.RegionInfo, 0, len(clusters))
 	for _, cluster := range clusters {
 		availability := resourcev1.RegionAvailability_REGION_AVAILABILITY_OFFLINE
-		if cluster.Available {
+		switch {
+		case cluster.Available && full[cluster.Region]:
+			availability = resourcev1.RegionAvailability_REGION_AVAILABILITY_FULL
+		case cluster.Available:
 			availability = resourcev1.RegionAvailability_REGION_AVAILABILITY_AVAILABLE
 		}
 		regions = append(regions, &resourcev1.RegionInfo{
@@ -667,6 +675,25 @@ func (s *ResourceServer) ListRegions(
 		})
 	}
 	return &resourcev1.ListRegionsResponse{Regions: regions}, nil
+}
+
+// fullRegions reports, for each region with an eligible cluster, whether that cluster has no room
+// for one replica of the smallest size.
+func (s *ResourceServer) fullRegions(ctx context.Context) (map[string]bool, error) {
+	clusters, err := eligibleClusters(ctx, s.queries, s.clusterSilentAfter, s.defaults.TargetPlatform)
+	if err != nil {
+		return nil, err
+	}
+	smallest := capacity.Replica{CPU: locoControllerV1.MinCPUMillis, Memory: locoControllerV1.MinMemoryBytes}
+	full := make(map[string]bool, len(clusters))
+	for _, cluster := range clusters {
+		room, roomErr := clusterRoom(ctx, s.queries, cluster.ID)
+		if roomErr != nil {
+			return nil, roomErr
+		}
+		full[cluster.Region] = room.Fits(string(s.defaults.TargetPlatform), smallest) == 0
+	}
+	return full, nil
 }
 
 // ScaleResource scales a resource by creating a new deployment with updated resources

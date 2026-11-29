@@ -18,7 +18,7 @@ Each `locoadm cluster create --country --subdivision` creates a new region. Add 
 
 `locoadm cluster create --local` uses the development region `local-1` for kind and Docker Desktop clusters.
 
-`locoadm region list` prints every region's code and cluster count; `loco region list` prints the regions an environment can deploy to.
+`locoadm region list` prints every region's code and cluster count; `loco region list` prints the regions an environment can deploy to. Each is `available`, `offline` when no cluster there has sent a heartbeat recently, or `full` when the cluster deploys land on has no room for one replica of the smallest size `GetConfig` allows. The dashboard shows a full region as a disabled region card marked Full, except for a resource already configured there, which can still remove it.
 
 ## Default region
 

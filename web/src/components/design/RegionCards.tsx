@@ -6,6 +6,11 @@ import { ToggleGroup, ToggleGroupItem } from "./ToggleGroup";
 import { RegionHealth } from "./RegionHealth";
 import "./RegionCards.css";
 
+const unavailableNotes: Partial<Record<RegionAvailability, string>> = {
+	[RegionAvailability.OFFLINE]: "Offline",
+	[RegionAvailability.FULL]: "Full",
+};
+
 export function RegionCards({ className, ...props }: ComponentProps<typeof ToggleGroup>) {
 	return <ToggleGroup multiple variant="outline" className={cn("reg-cards w-full", className)} {...props} />;
 }
@@ -26,12 +31,7 @@ export function RegionCard({
 	note?: ReactNode;
 	noteTone?: "add" | "rm" | "warn" | undefined;
 }) {
-	const unavailable =
-		health === undefined
-			? "No cluster in this region"
-			: health.availability === RegionAvailability.OFFLINE
-				? "Offline"
-				: undefined;
+	const unavailable = health === undefined ? "No cluster in this region" : unavailableNotes[health.availability];
 	const warn = unavailable !== undefined && noteTone !== "rm";
 	return (
 		<ToggleGroupItem
