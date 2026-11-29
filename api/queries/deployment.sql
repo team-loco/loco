@@ -26,9 +26,6 @@ WHERE d.environment_id = $1 AND dp.placed_at IS NOT NULL AND dp.started_at IS NO
   AND dp.status NOT IN ('canceled', 'superseded', 'failed')
 ORDER BY d.resource_id, dp.cluster_id, dp.placed_at DESC;
 
--- name: MarkDeploymentPlacementPlaced :exec
-UPDATE deployment_placements SET placed_at = clock_timestamp()
-WHERE deployment_id = $1 AND cluster_id = $2;
 
 -- name: GetDeploymentByID :one
 SELECT * FROM deployments WHERE id = $1;
@@ -321,7 +318,7 @@ ORDER BY id FOR UPDATE;
 
 -- name: SetDeploymentBuildImage :exec
 WITH placed AS (
-    UPDATE deployment_placements SET image = sqlc.arg(image)::text, updated_at = NOW()
+    UPDATE deployment_placements SET image = sqlc.arg(image)::text, placed_at = clock_timestamp(), updated_at = NOW()
     WHERE deployment_id = sqlc.arg(id) AND status = 'pending'
 )
 UPDATE deployments SET spec = jsonb_set(spec, '{build,image}', to_jsonb(sqlc.arg(image)::text))

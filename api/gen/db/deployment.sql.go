@@ -965,21 +965,6 @@ func (q *Queries) LockPlacementResource(ctx context.Context, arg LockPlacementRe
 	return id, err
 }
 
-const markDeploymentPlacementPlaced = `-- name: MarkDeploymentPlacementPlaced :exec
-UPDATE deployment_placements SET placed_at = clock_timestamp()
-WHERE deployment_id = $1 AND cluster_id = $2
-`
-
-type MarkDeploymentPlacementPlacedParams struct {
-	DeploymentID uuid.UUID `json:"deploymentId"`
-	ClusterID    uuid.UUID `json:"clusterId"`
-}
-
-func (q *Queries) MarkDeploymentPlacementPlaced(ctx context.Context, arg MarkDeploymentPlacementPlacedParams) error {
-	_, err := q.db.Exec(ctx, markDeploymentPlacementPlaced, arg.DeploymentID, arg.ClusterID)
-	return err
-}
-
 const previousLiveDeploymentForCluster = `-- name: PreviousLiveDeploymentForCluster :one
 SELECT previous.id, previous.resource_id, previous.status, previous.environment_id, previous.spec, previous.spec_version, previous.trigger, previous.source_deployment_id, previous.requested_by_audit_id, previous.canceled_by_audit_id, previous.commit_sha, previous.commit_dirty, previous.plain_env, previous.secret_env, previous.activity_seq, previous.traceparent, previous.ready, previous.created_at, previous.started_at, previous.completed_at, previous.updated_at FROM deployment_placements dp
 JOIN deployments previous ON previous.id = dp.deployment_id
@@ -1292,7 +1277,7 @@ func (q *Queries) RecomputeDeploymentStatus(ctx context.Context, id uuid.UUID) (
 
 const setDeploymentBuildImage = `-- name: SetDeploymentBuildImage :exec
 WITH placed AS (
-    UPDATE deployment_placements SET image = $1::text, updated_at = NOW()
+    UPDATE deployment_placements SET image = $1::text, placed_at = clock_timestamp(), updated_at = NOW()
     WHERE deployment_id = $2 AND status = 'pending'
 )
 UPDATE deployments SET spec = jsonb_set(spec, '{build,image}', to_jsonb($1::text))
