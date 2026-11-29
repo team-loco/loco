@@ -25,6 +25,7 @@ type Query struct {
 	// ResourcesOnly keeps events of resources currently in the event's workspace.
 	ResourcesOnly bool
 	EnvironmentID *uuid.UUID
+	DeploymentID  *uuid.UUID
 	Start, End    *time.Time
 	// BeforeSeq, when positive, selects events with a lower seq.
 	BeforeSeq     int64
@@ -136,6 +137,9 @@ func where(q Query, b *filtersql.Binder) string {
 	}
 	if q.EnvironmentID != nil {
 		sql += " AND e.environment_id = " + b.Bind(*q.EnvironmentID)
+	}
+	if q.DeploymentID != nil {
+		sql += " AND e.deployment_id = " + b.Bind(*q.DeploymentID)
 	}
 	if q.Start != nil {
 		sql += " AND e.occurred_at >= " + b.Bind(*q.Start)

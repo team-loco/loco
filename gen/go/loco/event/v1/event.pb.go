@@ -338,7 +338,9 @@ type ListEventsRequest struct {
 	// readable_resources, only those of them the caller can list.
 	ResourceIds []string `protobuf:"bytes,18,rep,name=resource_ids,json=resourceIds,proto3" json:"resource_ids,omitempty"`
 	// Only published events after this StreamEvents cursor, for counting new arrivals.
-	AfterCursor   string `protobuf:"bytes,20,opt,name=after_cursor,json=afterCursor,proto3" json:"after_cursor,omitempty"`
+	AfterCursor string `protobuf:"bytes,20,opt,name=after_cursor,json=afterCursor,proto3" json:"after_cursor,omitempty"`
+	// Only events of this deployment. Authorized by the scope the other fields name.
+	DeploymentId  string `protobuf:"bytes,21,opt,name=deployment_id,json=deploymentId,proto3" json:"deployment_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -481,6 +483,13 @@ func (x *ListEventsRequest) GetResourceIds() []string {
 func (x *ListEventsRequest) GetAfterCursor() string {
 	if x != nil {
 		return x.AfterCursor
+	}
+	return ""
+}
+
+func (x *ListEventsRequest) GetDeploymentId() string {
+	if x != nil {
+		return x.DeploymentId
 	}
 	return ""
 }
@@ -695,6 +704,7 @@ type StreamEventsRequest struct {
 	Types             []string `protobuf:"bytes,15,rep,name=types,proto3" json:"types,omitempty"`
 	ReadableResources bool     `protobuf:"varint,17,opt,name=readable_resources,json=readableResources,proto3" json:"readable_resources,omitempty"`
 	ResourceIds       []string `protobuf:"bytes,18,rep,name=resource_ids,json=resourceIds,proto3" json:"resource_ids,omitempty"`
+	DeploymentId      string   `protobuf:"bytes,21,opt,name=deployment_id,json=deploymentId,proto3" json:"deployment_id,omitempty"`
 	unknownFields     protoimpl.UnknownFields
 	sizeCache         protoimpl.SizeCache
 }
@@ -813,6 +823,13 @@ func (x *StreamEventsRequest) GetResourceIds() []string {
 	return nil
 }
 
+func (x *StreamEventsRequest) GetDeploymentId() string {
+	if x != nil {
+		return x.DeploymentId
+	}
+	return ""
+}
+
 type StreamEventsResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Events        []*Event               `protobuf:"bytes,1,rep,name=events,proto3" json:"events,omitempty"`
@@ -904,7 +921,7 @@ const file_loco_event_v1_event_proto_rawDesc = "" +
 	"\tinitiator\x18\x1c \x01(\v2 .loco.audit.v1.PrincipalSnapshotR\tinitiatorJ\x04\b\x06\x10\aJ\x04\b\a\x10\bJ\x04\b\r\x10\x0eJ\x04\b\x0e\x10\x0fJ\x04\b\x11\x10\x12J\x04\b\x16\x10\x17R\n" +
 	"actor_typeR\bactor_idR\vactor_emailR\n" +
 	"actor_nameR\x10actor_token_typeR\x11acted_as_operatorR\n" +
-	"created_at\"\xdf\x05\n" +
+	"created_at\"\x91\x06\n" +
 	"\x11ListEventsRequest\x12\"\n" +
 	"\x06org_id\x18\x01 \x01(\tB\v\xbaH\b\xd8\x01\x01r\x03\xb0\x01\x01R\x05orgId\x12+\n" +
 	"\x11installation_only\x18\x13 \x01(\bR\x10installationOnly\x12&\n" +
@@ -925,7 +942,8 @@ const file_loco_event_v1_event_proto_rawDesc = "" +
 	"\x0einclude_facets\x18\x10 \x01(\bR\rincludeFacets\x12-\n" +
 	"\x12readable_resources\x18\x11 \x01(\bR\x11readableResources\x122\n" +
 	"\fresource_ids\x18\x12 \x03(\tB\x0f\xbaH\f\x92\x01\t\x10d\"\x05r\x03\xb0\x01\x01R\vresourceIds\x12*\n" +
-	"\fafter_cursor\x18\x14 \x01(\tB\a\xbaH\x04r\x02\x18@R\vafterCursor\"V\n" +
+	"\fafter_cursor\x18\x14 \x01(\tB\a\xbaH\x04r\x02\x18@R\vafterCursor\x120\n" +
+	"\rdeployment_id\x18\x15 \x01(\tB\v\xbaH\b\xd8\x01\x01r\x03\xb0\x01\x01R\fdeploymentId\"V\n" +
 	"\n" +
 	"EventFacet\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x126\n" +
@@ -939,7 +957,7 @@ const file_loco_event_v1_event_proto_rawDesc = "" +
 	"\vtotal_count\x18\x03 \x01(\x05R\n" +
 	"totalCount\x121\n" +
 	"\x06facets\x18\x04 \x03(\v2\x19.loco.event.v1.EventFacetR\x06facets\x12#\n" +
-	"\rstream_cursor\x18\x05 \x01(\tR\fstreamCursor\"\xae\x04\n" +
+	"\rstream_cursor\x18\x05 \x01(\tR\fstreamCursor\"\xe0\x04\n" +
 	"\x13StreamEventsRequest\x12\x1f\n" +
 	"\x06cursor\x18\x01 \x01(\tB\a\xbaH\x04r\x02\x18@R\x06cursor\x12\"\n" +
 	"\x06org_id\x18\x02 \x01(\tB\v\xbaH\b\xd8\x01\x01r\x03\xb0\x01\x01R\x05orgId\x12.\n" +
@@ -954,7 +972,8 @@ const file_loco_event_v1_event_proto_rawDesc = "" +
 	"\x11installation_only\x18\x13 \x01(\bR\x10installationOnly\x12\x1e\n" +
 	"\x05types\x18\x0f \x03(\tB\b\xbaH\x05\x92\x01\x02\x10dR\x05types\x12-\n" +
 	"\x12readable_resources\x18\x11 \x01(\bR\x11readableResources\x122\n" +
-	"\fresource_ids\x18\x12 \x03(\tB\x0f\xbaH\f\x92\x01\t\x10d\"\x05r\x03\xb0\x01\x01R\vresourceIds\"\\\n" +
+	"\fresource_ids\x18\x12 \x03(\tB\x0f\xbaH\f\x92\x01\t\x10d\"\x05r\x03\xb0\x01\x01R\vresourceIds\x120\n" +
+	"\rdeployment_id\x18\x15 \x01(\tB\v\xbaH\b\xd8\x01\x01r\x03\xb0\x01\x01R\fdeploymentId\"\\\n" +
 	"\x14StreamEventsResponse\x12,\n" +
 	"\x06events\x18\x01 \x03(\v2\x14.loco.event.v1.EventR\x06events\x12\x16\n" +
 	"\x06cursor\x18\x02 \x01(\tR\x06cursor2\xbc\x01\n" +

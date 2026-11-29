@@ -14284,6 +14284,12 @@
             "title": "after_cursor",
             "maxLength": 64,
             "description": "Only published events after this StreamEvents cursor, for counting new arrivals."
+          },
+          "deploymentId": {
+            "type": "string",
+            "title": "deployment_id",
+            "format": "uuid",
+            "description": "Only events of this deployment. Authorized by the scope the other fields name."
           }
         },
         "title": "ListEventsRequest",
@@ -14413,6 +14419,11 @@
             },
             "title": "resource_ids",
             "maxItems": 100
+          },
+          "deploymentId": {
+            "type": "string",
+            "title": "deployment_id",
+            "format": "uuid"
           }
         },
         "title": "StreamEventsRequest",

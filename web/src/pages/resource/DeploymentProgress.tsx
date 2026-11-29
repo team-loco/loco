@@ -52,6 +52,7 @@ import {
 	triggeredByLabel,
 	type RolloutStep,
 } from "./deployment-progress";
+import { DeploymentEvents } from "./DeploymentEvents";
 import { LogsLink, ProblemBanner, ReplicaGroups } from "./DeploymentRollout";
 import { formatFullTime } from "./format";
 import { depImage, depTag, regionDeployment, tookMs, type RegionView } from "./model";
@@ -335,6 +336,7 @@ function ProgressPanel({
 					</div>
 				)}
 			</div>
+			<DeploymentEvents deployment={deployment} workspaceId={workspaceId} />
 			{fields.length > 0 && (
 				<Collapsible>
 					<CollapsibleTrigger className="group flex items-center gap-1 text-[12.5px] text-fg3 hover:text-foreground">

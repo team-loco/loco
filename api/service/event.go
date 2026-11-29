@@ -400,6 +400,7 @@ func (s *EventServer) StreamEvents(
 		EnvironmentId: req.GetEnvironmentId(), InstallationOnly: req.GetInstallationOnly(),
 		StartTime: req.GetStartTime(), EndTime: req.GetEndTime(), Query: req.GetQuery(),
 		Types: req.GetTypes(), ReadableResources: req.GetReadableResources(), ResourceIds: req.GetResourceIds(),
+		DeploymentId: req.GetDeploymentId(),
 	}
 	filter, err := parseEventFilter(scoped)
 	if err != nil {
@@ -553,6 +554,13 @@ func auditQuery(req *eventv1.ListEventsRequest, scope eventScope, filter logquer
 			return events.Query{}, err
 		}
 		query.EnvironmentID = &id
+	}
+	if req.GetDeploymentId() != "" {
+		id, err := parseID("deployment_id", req.GetDeploymentId())
+		if err != nil {
+			return events.Query{}, err
+		}
+		query.DeploymentID = &id
 	}
 	if req.GetStartTime() != nil {
 		query.Start = new(req.GetStartTime().AsTime())

@@ -2,7 +2,7 @@
 title: "Audit queries"
 ---
 
-An audit query selects audit records by who acted, what they acted on, the action, the outcome and the request, and operational events by producer, target, type, severity, region, reason and resource. The dashboard's audit log search and the `query` field of `AuditService.ListAudit` and `StreamAudit` read audit records; `loco resource events --query` and the `query` field of `EventService.ListEvents` and `StreamEvents` read operational events. Both take the same syntax as [log queries](log-queries.md), with the fields below. The organization, workspace, resource, environment and time range stay separate request fields.
+An audit query selects audit records by who acted, what they acted on, the action, the outcome and the request, and operational events by producer, target, type, severity, region, reason and resource. The dashboard's audit log search and the `query` field of `AuditService.ListAudit` and `StreamAudit` read audit records; `loco resource events --query` and the `query` field of `EventService.ListEvents` and `StreamEvents` read operational events. Both take the same syntax as [log queries](log-queries.md), with the fields below. The organization, workspace, resource, environment, time range and, for events, deployment stay separate request fields.
 
 ```text
 @type:member.* -@actor_type:system ada
