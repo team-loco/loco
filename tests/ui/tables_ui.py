@@ -156,7 +156,7 @@ def seed():
         {
             "workspaceId": workspace,
             "url": "https://hooks.invalid/checkout/payments/reconciliation",
-            "eventTypes": ["resource.created", "deployment.succeeded"],
+            "eventTypes": ["resource.created", "deployment.ready"],
         },
     )
 
