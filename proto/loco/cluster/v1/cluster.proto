@@ -5,6 +5,7 @@ package loco.cluster.v1;
 import "buf/validate/validate.proto";
 import "google/protobuf/duration.proto";
 import "google/protobuf/timestamp.proto";
+import "loco/audit/v1/audit.proto";
 import "loco/event/v1/event.proto";
 
 option go_package = "github.com/team-loco/loco/gen/go/loco/cluster/v1;clusterv1";
@@ -194,7 +195,10 @@ message GetClusterOperationsRequest {
 message GetClusterOperationsResponse {
   repeated ClusterWorkloadAttention workloads = 1;
   bool has_more_workloads = 2;
+  // The newest events about the cluster and the work it runs.
   repeated loco.event.v1.Event events = 3;
+  // The newest audit records whose target is the cluster, such as pauses and join-token issues.
+  repeated loco.audit.v1.AuditRecord records = 4;
 }
 
 // ClusterWorkloadAttention identifies current Loco work that is blocked or failing.

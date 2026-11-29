@@ -511,6 +511,52 @@ with session(repo / "tests/ui/out/system") as browser:
             exact=True,
         )
     ).to_have_count(2)
+    # The cluster's audit records sit among its events, newest first.
+    context.unroute(operations)
+
+    def stamp(offset):
+        return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() - offset))
+
+    context.route(
+        operations,
+        lambda route: route.fulfill(
+            json={
+                "events": [
+                    {
+                        "id": "e1",
+                        "type": "cluster.silent",
+                        "title": "cluster.silent",
+                        "createdAt": stamp(120),
+                    }
+                ],
+                "records": [
+                    {
+                        "id": "r1",
+                        "action": "cluster.paused",
+                        "principal": {"type": "user", "name": "Olivia Ops"},
+                        "occurredAt": stamp(60),
+                    },
+                    {
+                        "id": "r2",
+                        "action": "cluster.resumed",
+                        "principal": {"type": "system"},
+                        "occurredAt": stamp(180),
+                    },
+                ],
+            }
+        ),
+    )
+    page.goto(ui + "/system/clusters")
+    row(page, "us-ca-1").click()
+    activity = page.get_by_role("region", name="Events", exact=True).get_by_role(
+        "listitem"
+    )
+    expect(activity).to_have_count(3)
+    expect(activity.nth(0)).to_contain_text("Paused a cluster")
+    expect(activity.nth(0)).to_contain_text("Olivia Ops")
+    expect(activity.nth(1)).to_contain_text("cluster.silent")
+    expect(activity.nth(2)).to_contain_text("Resumed a cluster")
+    expect(activity.nth(2)).to_contain_text("Loco")
     context.unroute(operations)
     context.route(operations, lambda route: route.fulfill(json={}))
     page.goto(ui + "/system/clusters")

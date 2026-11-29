@@ -11588,7 +11588,16 @@
             "items": {
               "$ref": "#/components/schemas/loco.event.v1.Event"
             },
-            "title": "events"
+            "title": "events",
+            "description": "The newest events about the cluster and the work it runs."
+          },
+          "records": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/loco.audit.v1.AuditRecord"
+            },
+            "title": "records",
+            "description": "The newest audit records whose target is the cluster, such as pauses and join-token issues."
           }
         },
         "title": "GetClusterOperationsResponse",
@@ -20425,6 +20434,10 @@
       "description": "SystemRoleService lists, grants and revokes installation roles. Listing requires system read;\n granting and revoking require system admin."
     },
     {
+      "name": "loco.audit.v1.AuditService",
+      "description": "AuditService reads the audit trail: who did what, with which credential, and what came of it.\n An organization's records need its admin role or installation read; records that belong to no\n organization, and every organization's at once, need installation read."
+    },
+    {
       "name": "loco.event.v1.EventService"
     },
     {
@@ -20441,10 +20454,6 @@
     {
       "name": "loco.agent.v1.AgentService",
       "description": "AgentService handles communication between the control plane and data plane agents."
-    },
-    {
-      "name": "loco.audit.v1.AuditService",
-      "description": "AuditService reads the audit trail: who did what, with which credential, and what came of it.\n An organization's records need its admin role or installation read; records that belong to no\n organization, and every organization's at once, need installation read."
     },
     {
       "name": "loco.token.v1.TokenService",

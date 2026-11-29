@@ -210,6 +210,7 @@ type Querier interface {
 	ListBuildingDeployments(ctx context.Context, buildID string) ([]Deployment, error)
 	ListBuildsForResource(ctx context.Context, arg ListBuildsForResourceParams) ([]Build, error)
 	ListClusterAttention(ctx context.Context, arg ListClusterAttentionParams) ([]ListClusterAttentionRow, error)
+	ListClusterAuditRecords(ctx context.Context, arg ListClusterAuditRecordsParams) ([]AuditLog, error)
 	ListClusterDomains(ctx context.Context, ids []uuid.UUID) ([]ListClusterDomainsRow, error)
 	// Each related subject contributes at most one page through its own index, so a quiet cluster never
 	// scans the installation's globally ordered event history. UNION removes events linked in several ways.

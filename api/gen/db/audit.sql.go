@@ -122,3 +122,67 @@ func (q *Queries) InsertAuditRecord(ctx context.Context, arg InsertAuditRecordPa
 	err := row.Scan(&id)
 	return id, err
 }
+
+const listClusterAuditRecords = `-- name: ListClusterAuditRecords :many
+SELECT seq, stream_position, id, action, outcome, outcome_reason, repeat_count, org_id, workspace_id, resource_id, environment_id, target_type, target_id, target_name, principal_type, principal_id, principal_name, principal_email, credential_type, credential_id, credential_name, token_owner_type, token_owner_id, acted_as_operator, client_ip, user_agent, request_id, traceparent, changes, data, occurred_at FROM audit_log
+WHERE target_type = 'cluster' AND target_id = $1
+ORDER BY seq DESC
+LIMIT $2
+`
+
+type ListClusterAuditRecordsParams struct {
+	ClusterID *uuid.UUID `json:"clusterId"`
+	RowLimit  int32      `json:"rowLimit"`
+}
+
+func (q *Queries) ListClusterAuditRecords(ctx context.Context, arg ListClusterAuditRecordsParams) ([]AuditLog, error) {
+	rows, err := q.db.Query(ctx, listClusterAuditRecords, arg.ClusterID, arg.RowLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []AuditLog
+	for rows.Next() {
+		var i AuditLog
+		if err := rows.Scan(
+			&i.Seq,
+			&i.StreamPosition,
+			&i.ID,
+			&i.Action,
+			&i.Outcome,
+			&i.OutcomeReason,
+			&i.RepeatCount,
+			&i.OrgID,
+			&i.WorkspaceID,
+			&i.ResourceID,
+			&i.EnvironmentID,
+			&i.TargetType,
+			&i.TargetID,
+			&i.TargetName,
+			&i.PrincipalType,
+			&i.PrincipalID,
+			&i.PrincipalName,
+			&i.PrincipalEmail,
+			&i.CredentialType,
+			&i.CredentialID,
+			&i.CredentialName,
+			&i.TokenOwnerType,
+			&i.TokenOwnerID,
+			&i.ActedAsOperator,
+			&i.ClientIp,
+			&i.UserAgent,
+			&i.RequestID,
+			&i.Traceparent,
+			&i.Changes,
+			&i.Data,
+			&i.OccurredAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}

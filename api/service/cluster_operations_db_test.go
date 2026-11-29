@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"google.golang.org/protobuf/proto"
 
+	"github.com/team-loco/loco/api/audit"
 	genDb "github.com/team-loco/loco/api/gen/db"
 	agentv1 "github.com/team-loco/loco/gen/go/loco/agent/v1"
 	clusterv1 "github.com/team-loco/loco/gen/go/loco/cluster/v1"
@@ -380,5 +381,46 @@ SELECT 'cluster.health_changed', 'agent', 'cluster', $1 FROM generate_series(1, 
 	}
 	if len(quiet.GetEvents()) != 0 {
 		t.Fatalf("quiet cluster inherited unrelated history: %v", quiet.GetEvents())
+	}
+}
+
+func TestClusterOperationsListTheClustersAuditRecords(t *testing.T) {
+	t.Parallel()
+	f := newDeployFixture(t)
+	server := operationsServer(f)
+	admin := systemAdminContext(t)
+	if _, err := server.PauseCluster(
+		admin,
+		&clusterv1.PauseClusterRequest{ClusterId: f.clusterID.String()},
+	); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := server.ResumeCluster(
+		admin,
+		&clusterv1.ResumeClusterRequest{ClusterId: f.clusterID.String()},
+	); err != nil {
+		t.Fatal(err)
+	}
+	response, err := server.GetClusterOperations(
+		admin, &clusterv1.GetClusterOperationsRequest{ClusterId: f.clusterID.String()},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	actions := make([]string, 0, len(response.GetRecords()))
+	for _, record := range response.GetRecords() {
+		if record.GetTarget().GetId() != f.clusterID.String() {
+			t.Fatalf("record of another target: %v", record)
+		}
+		actions = append(actions, record.GetAction())
+	}
+	if !slices.Equal(actions, []string{audit.ClusterResumed, audit.ClusterPaused}) {
+		t.Fatalf("cluster records = %v, want resumed then paused", actions)
+	}
+	other, err := server.GetClusterOperations(
+		admin, &clusterv1.GetClusterOperationsRequest{ClusterId: f.otherCluster.String()},
+	)
+	if err != nil || len(other.GetRecords()) != 0 {
+		t.Fatalf("other cluster records = %v (%v), want none", other.GetRecords(), err)
 	}
 }

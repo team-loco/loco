@@ -1,4 +1,4 @@
-import { maybeTsMs } from "@/lib/time";
+import { maybeTsMs, tsMs } from "@/lib/time";
 import { useQuery } from "@connectrpc/connect-query";
 import { getClusterOperations } from "@gen/loco/cluster/v1/cluster-ClusterAdminService_connectquery";
 import type { ClusterWorkloadAttention } from "@gen/loco/cluster/v1/cluster_pb";
@@ -9,7 +9,8 @@ import { ErrorState } from "@/components/design/ErrorState";
 import { Section } from "@/components/design/Page";
 import { Skeleton } from "@/components/design/Skeleton";
 import { buildLogsPath, logsAtHref, resourcePath } from "@/lib/routes";
-import { auditActor } from "@/pages/settings/auditEvents";
+import { auditEvent } from "@/pages/audit/model";
+import { auditActor, auditLabel } from "@/pages/settings/auditEvents";
 
 import { SystemTime } from "./shared";
 
@@ -43,7 +44,21 @@ export function ClusterOperations({ clusterId }: { clusterId: string }) {
 			</Section>
 		);
 	const workloads = result.data?.workloads ?? [];
-	const events = result.data?.events ?? [];
+	// The cluster's events and the audit records about it, newest first.
+	const entries = [
+		...(result.data?.events ?? []).map((event) => ({
+			id: event.id,
+			title: event.title || event.type,
+			by: auditActor(event).name,
+			at: event.createdAt,
+		})),
+		...(result.data?.records ?? []).map(auditEvent).map((record) => ({
+			id: record.id,
+			title: auditLabel(record.type, record.data),
+			by: auditActor(record).name,
+			at: record.createdAt,
+		})),
+	].toSorted((a, b) => tsMs(b.at) - tsMs(a.at));
 	return (
 		<>
 			<Section title="Issues" count={result.data?.hasMoreWorkloads ? "50+" : String(workloads.length)}>
@@ -90,17 +105,17 @@ export function ClusterOperations({ clusterId }: { clusterId: string }) {
 					</Link>
 				}
 			>
-				{events.length === 0 ? (
+				{entries.length === 0 ? (
 					<p className="m-0 px-5 py-5 text-[13px] text-fg3">No events</p>
 				) : (
 					<ul className="m-0 list-none divide-y divide-line p-0">
-						{events.map((event) => (
-							<li key={event.id} className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1 px-5 py-3">
+						{entries.map((entry) => (
+							<li key={entry.id} className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1 px-5 py-3">
 								<div className="min-w-0">
-									<p className="m-0 text-[13px]">{event.title || event.type}</p>
-									<p className="mt-1 mb-0 text-[12px] text-fg3">{auditActor(event).name}</p>
+									<p className="m-0 text-[13px]">{entry.title}</p>
+									<p className="mt-1 mb-0 text-[12px] text-fg3">{entry.by}</p>
 								</div>
-								<SystemTime ts={event.createdAt} />
+								<SystemTime ts={entry.at} />
 							</li>
 						))}
 					</ul>

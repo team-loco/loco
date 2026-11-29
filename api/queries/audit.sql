@@ -21,3 +21,9 @@ SELECT name, email FROM users WHERE id = $1;
 
 -- name: GetAuditTokenName :one
 SELECT name FROM api_tokens WHERE id = $1;
+
+-- name: ListClusterAuditRecords :many
+SELECT * FROM audit_log
+WHERE target_type = 'cluster' AND target_id = sqlc.arg(cluster_id)
+ORDER BY seq DESC
+LIMIT sqlc.arg(row_limit);

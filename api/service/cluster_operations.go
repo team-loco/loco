@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
+	"github.com/team-loco/loco/api/audit"
 	"github.com/team-loco/loco/api/authz/actions"
 	genDb "github.com/team-loco/loco/api/gen/db"
 	agentv1 "github.com/team-loco/loco/gen/go/loco/agent/v1"
@@ -18,7 +19,11 @@ import (
 	"github.com/team-loco/loco/internal/rpcerr"
 )
 
-const clusterAttentionLimit = 50
+const (
+	clusterAttentionLimit = 50
+	// clusterRecordLimit matches the events ListClusterEvents returns.
+	clusterRecordLimit = 20
+)
 
 func (s *ClusterAdminServer) GetClusterOperations(
 	ctx context.Context,
@@ -79,6 +84,15 @@ func (s *ClusterAdminServer) GetClusterOperations(
 		entry.Title, entry.Severity = row.Title, row.Severity
 		entry.ActorName, entry.ActorEmail = row.ActorName, row.ActorEmail
 		out.Events = append(out.Events, entry)
+	}
+	records, err := s.queries.ListClusterAuditRecords(ctx, genDb.ListClusterAuditRecordsParams{
+		ClusterID: &id, RowLimit: clusterRecordLimit,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("list cluster audit records: %w", err)
+	}
+	for _, record := range records {
+		out.Records = append(out.Records, auditRecordProto(audit.Entry{AuditLog: record}, false))
 	}
 	return out, nil
 }
