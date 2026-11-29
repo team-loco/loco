@@ -1,15 +1,17 @@
 package service
 
 import (
-	"errors"
+	"slices"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/team-loco/loco/api/audit"
 	"github.com/team-loco/loco/api/db/dbtest"
+	"github.com/team-loco/loco/api/events"
+	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/limits"
 )
 
@@ -65,20 +67,24 @@ func TestAuditRetentionCannotDeleteAReferencedRecord(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	retain := func(id uuid.UUID) error {
-		return pgx.BeginFunc(t.Context(), f.pool, func(tx pgx.Tx) error {
-			if _, err := tx.Exec(t.Context(), `SET LOCAL loco.audit_retention = 'on'`); err != nil {
-				return err
-			}
-			_, err := tx.Exec(t.Context(), `DELETE FROM audit_log WHERE id = $1`, id)
-			return err
-		})
+	if err := events.Publish(t.Context(), f.pool); err != nil {
+		t.Fatal(err)
 	}
-	if err := retain(unreferenced); err != nil {
-		t.Fatalf("retention deleted no unreferenced record: %v", err)
+	if _, err := f.queries.ExpireAuditRecords(t.Context(), genDb.ExpireAuditRecordsParams{
+		Cutoff: time.Now().Add(time.Hour), AfterSeq: 0, BatchSize: 1000,
+	}); err != nil {
+		t.Fatalf("audit retention: %v", err)
 	}
-	err := retain(requested)
-	if pgErr, ok := errors.AsType[*pgconn.PgError](err); !ok || pgErr.Code != "23001" {
-		t.Fatalf("retention delete of the record a build references = %v, want a restrict violation", err)
+	var left []uuid.UUID
+	rows, err := f.pool.Query(t.Context(), `SELECT id FROM audit_log WHERE id = ANY($1)`,
+		[]uuid.UUID{unreferenced, requested})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if left, err = pgx.CollectRows(rows, pgx.RowTo[uuid.UUID]); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(left, []uuid.UUID{requested}) {
+		t.Fatalf("records left after retention = %v, want only the one the build references (%s)", left, requested)
 	}
 }
