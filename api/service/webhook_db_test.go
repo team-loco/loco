@@ -7,11 +7,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/team-loco/loco/api/audit"
-
 	"connectrpc.com/connect/v2"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/team-loco/loco/api/audit"
 	"github.com/team-loco/loco/api/auth"
 	"github.com/team-loco/loco/api/db/dbtest"
 	"github.com/team-loco/loco/api/events"
@@ -595,7 +594,7 @@ func TestSendTestEventReachesOnlyItsWebhook(t *testing.T) {
 
 	var receivers []string
 	rows, err := f.pool.Query(t.Context(), `SELECT d.webhook_id::text FROM webhook_deliveries d
-		JOIN events e ON e.seq = d.event_seq WHERE e.type = $1`, audit.WebhookTest)
+		JOIN audit_log a ON a.seq = d.audit_seq WHERE a.action = $1`, audit.WebhookTest)
 	if err != nil {
 		t.Fatalf("test deliveries: %v", err)
 	}

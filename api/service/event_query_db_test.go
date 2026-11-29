@@ -4,10 +4,9 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/team-loco/loco/api/audit"
-
 	"github.com/google/uuid"
 
+	"github.com/team-loco/loco/api/audit"
 	"github.com/team-loco/loco/api/events"
 	genDb "github.com/team-loco/loco/api/gen/db"
 	eventv1 "github.com/team-loco/loco/gen/go/loco/event/v1"
@@ -118,7 +117,7 @@ func TestListEventsQuery(t *testing.T) {
 		}
 	}
 	all, err := f.events.ListEvents(f.owner, &eventv1.ListEventsRequest{OrgId: f.orgID})
-	if err != nil || len(all.GetEvents()) != 6 {
+	if err != nil || len(all.GetEvents()) != 5 {
 		t.Fatalf("events after the injection-shaped queries = %v, %v", all, err)
 	}
 }

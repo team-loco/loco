@@ -4,10 +4,9 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/team-loco/loco/api/audit"
-
 	"github.com/google/uuid"
 
+	"github.com/team-loco/loco/api/audit"
 	"github.com/team-loco/loco/api/events"
 	eventv1 "github.com/team-loco/loco/gen/go/loco/event/v1"
 )

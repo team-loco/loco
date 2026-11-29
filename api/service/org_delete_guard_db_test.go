@@ -145,7 +145,7 @@ func TestCreationReportsMissingParentWhenOrgDeletionWins(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer gate.Rollback(context.Background())
-			if _, err := gate.Exec(t.Context(), "LOCK TABLE events IN SHARE MODE"); err != nil {
+			if _, err := gate.Exec(t.Context(), "LOCK TABLE audit_log IN SHARE MODE"); err != nil {
 				t.Fatal(err)
 			}
 			deleted := make(chan error, 1)

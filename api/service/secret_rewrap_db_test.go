@@ -6,9 +6,8 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/team-loco/loco/api/audit"
-
 	"connectrpc.com/connect/v2"
+	"github.com/team-loco/loco/api/audit"
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/pkg/secretkeys"
 	auditv1 "github.com/team-loco/loco/gen/go/loco/audit/v1"

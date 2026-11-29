@@ -1478,13 +1478,13 @@ with session(out) as browser:
                     for item in [
                         event(
                             2,
-                            "resource.restarted",
+                            "resource.degraded",
                             -120,
                             {
                                 "region": "us-ca-1",
                                 "message": "Container exited with code 137",
                             },
-                            "Restarted in us-ca-1",
+                            "Degraded in us-ca-1",
                         ),
                         event(
                             1,
@@ -1634,12 +1634,12 @@ with session(out) as browser:
         marks = chart.get_by_role("group", name="Events on " + title, exact=True)
         expect(marks.get_by_role("button")).to_have_count(1)
         expect(
-            marks.get_by_role("button", name=re.compile("^Restarted in us-ca-1, "))
+            marks.get_by_role("button", name=re.compile("^Degraded in us-ca-1, "))
         ).to_be_visible()
     grid = cpu.locator(".recharts-cartesian-grid").bounding_box()
     band = cpu.locator(".recharts-reference-area").bounding_box()
     mark = cpu.get_by_role(
-        "button", name=re.compile("^Restarted in us-ca-1, ")
+        "button", name=re.compile("^Degraded in us-ca-1, ")
     ).bounding_box()
     # The restart is 120s before the trace in a ±10m window; the sub-second trace adds under a pixel.
     expected = band["x"] - grid["width"] * 120 / 1200
@@ -1755,7 +1755,7 @@ with session(out) as browser:
     events_tab.click()
     trace_events = drawer.get_by_role("region", name="Trace events")
     restarted = trace_events.get_by_role(
-        "button", name="Open Restarted in us-ca-1 in Events", exact=True
+        "button", name="Open Degraded in us-ca-1 in Events", exact=True
     )
     expect(restarted).to_contain_text("Container exited with code 137")
     expect(restarted).to_contain_text("checkout")
@@ -1800,7 +1800,7 @@ with session(out) as browser:
     drawer = page.get_by_role("dialog", name=root_name)
     drawer.get_by_role("tab", name=re.compile("^Events")).click()
     drawer.get_by_role("region", name="Trace events").get_by_role(
-        "button", name="Open Restarted in us-ca-1 in Events", exact=True
+        "button", name="Open Degraded in us-ca-1 in Events", exact=True
     ).click()
     wait_for_query(
         page,

@@ -253,7 +253,7 @@ def line_starts(locator):
 
 
 def observe_event_batches(page):
-    """Observe complete Connect JSON event messages, forwarding original chunks unchanged."""
+    """Observe complete Connect JSON event and audit messages, forwarding original chunks unchanged."""
     page.add_init_script("""
 window.__eventStreamBatches = 0;
 window.__eventStreamCursorById = {};
@@ -261,7 +261,7 @@ const originalFetch = window.fetch;
 window.fetch = async (...args) => {
   const response = await originalFetch(...args);
   const url = args[0] instanceof Request ? args[0].url : String(args[0]);
-  const isEventStream = url.endsWith('/StreamEvents') && response.ok && response.body !== null;
+  const isEventStream = (url.endsWith('/StreamEvents') || url.endsWith('/StreamAudit')) && response.ok && response.body !== null;
   if (!isEventStream) return response;
   let pending = new Uint8Array();
   const body = response.body.pipeThrough(new TransformStream({
@@ -278,7 +278,7 @@ window.fetch = async (...args) => {
         if (!(flags & 2)) {
           const message = JSON.parse(new TextDecoder().decode(pending.subarray(5, 5 + size)));
           window.__eventStreamBatches++;
-          for (const event of message.events ?? []) {
+          for (const event of message.events ?? message.records ?? []) {
             window.__eventStreamCursorById[event.id] = message.cursor;
           }
         }

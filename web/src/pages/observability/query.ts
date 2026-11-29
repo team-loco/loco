@@ -57,7 +57,8 @@ export type FieldKey =
 	| "actor"
 	| "actor_type"
 	| "target"
-	| "request";
+	| "request"
+	| "outcome";
 
 /** A page with a query bar: an observability view or the audit log. */
 export type QueryView = ObservabilityView | "audit";
@@ -73,7 +74,7 @@ export interface FieldDef {
 
 const ALL_VIEWS: QueryView[] = ["logs", "metrics", "traces", "events", "audit"];
 const SYSTEM_VIEWS: QueryView[] = ["logs", "metrics", "traces"];
-const REGION_VIEWS: QueryView[] = ["logs", "metrics", "events", "audit"];
+const REGION_VIEWS: QueryView[] = ["logs", "metrics", "events"];
 const AUDIT: QueryView[] = ["audit"];
 const EVENT_VIEWS: QueryView[] = ["events", "audit"];
 
@@ -86,13 +87,14 @@ export const FIELDS: FieldDef[] = [
 	{ key: "build", label: "Build ID", views: ["logs"], negate: ["logs"], scope: "workspace" },
 	{ key: "region", label: "Region", views: REGION_VIEWS, negate: REGION_VIEWS },
 	{ key: "method", label: "HTTP method", views: ["logs"], negate: ["logs"] },
-	{ key: "severity", label: "Severity", views: EVENT_VIEWS, negate: EVENT_VIEWS },
-	{ key: "reason", label: "Reason", views: EVENT_VIEWS, negate: EVENT_VIEWS },
+	{ key: "severity", label: "Severity", views: ["events"], negate: ["events"] },
+	{ key: "reason", label: "Reason", views: ["events"], negate: ["events"] },
 	{ key: "actor", label: "Actor", views: EVENT_VIEWS, negate: EVENT_VIEWS },
 	{ key: "actor_type", label: "How the actor signed in", views: AUDIT, negate: AUDIT },
 	{ key: "target", label: "Event subject", views: AUDIT, negate: AUDIT },
 	{ key: "type", label: "Event type", views: EVENT_VIEWS, negate: EVENT_VIEWS },
 	{ key: "request", label: "Request ID", views: AUDIT, negate: AUDIT },
+	{ key: "outcome", label: "Outcome", views: AUDIT, negate: AUDIT },
 	{ key: "status", label: "Trace status", views: ["traces"], negate: ["traces"] },
 	{ key: "trace", label: "Trace ID", views: ["logs", "traces"], negate: ["logs"] },
 	{ key: "duration", label: "Duration (ms)", views: ["traces"], negate: [] },

@@ -9,14 +9,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/team-loco/loco/api/audit"
-
 	"connectrpc.com/connect/v2/connectinprocess"
 
 	"connectrpc.com/connect/v2"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/team-loco/loco/api/audit"
 	"github.com/team-loco/loco/api/auth"
 	"github.com/team-loco/loco/api/authz"
 	"github.com/team-loco/loco/api/authz/actions"

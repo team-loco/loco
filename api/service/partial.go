@@ -4,10 +4,9 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/team-loco/loco/api/audit"
-
 	"connectrpc.com/connect/v2"
 
+	"github.com/team-loco/loco/api/audit"
 	"github.com/team-loco/loco/api/authz/actions"
 	"github.com/team-loco/loco/api/events"
 	genDb "github.com/team-loco/loco/api/gen/db"

@@ -46,7 +46,7 @@ if "audit" not in state:
     )
     checkout = resources["acme/shared/checkout"]
     inventory = resources["acme/sibling/inventory"]
-    # More than one page of events, so the pager has an older page.
+    # More than one page of records, so the pager has an older page.
     for index in range(55):
         call(
             state,
@@ -74,8 +74,8 @@ if "audit" not in state:
     )
     sql(
         state,
-        f"""INSERT INTO events(type,org_id,workspace_id,actor_type,actor_id,actor_token_name,actor_token_type)
-VALUES('webhook.created','{org}','{shared}','api_token',gen_random_uuid(),'deploy-bot','workspace');""",
+        f"""INSERT INTO audit_log(action,org_id,workspace_id,principal_type,principal_id,principal_name,credential_type,credential_id,credential_name,token_owner_type,token_owner_id)
+VALUES('webhook.created','{org}','{shared}','api_token',gen_random_uuid(),'deploy-bot','api_token',gen_random_uuid(),'deploy-bot','workspace','{shared}');""",
     )
     state["audit"] = {"checkout": checkout, "inventory": inventory}
     evidence.write_json(Path(args.state), state)
@@ -109,12 +109,12 @@ def open_page(browser, user, path=None):
     return context, page, calls, errors
 
 
-def list_events(calls):
-    """The ListEvents calls that read events, without the ones that count facet values."""
+def list_audit(calls):
+    """The ListAudit calls that read records, without the ones that count facet values."""
     return [
         call
         for call in calls
-        if call["method"] == "ListEvents" and not call["body"].get("includeFacets")
+        if call["method"] == "ListAudit" and not call["body"].get("includeFacets")
     ]
 
 
@@ -176,9 +176,9 @@ with session(out) as browser:
     expect(rows).to_have_count(50)
     assert all(
         call["body"]["orgId"] == org and not call["body"].get("workspaceId")
-        for call in list_events(calls)
-    ), list_events(calls)
-    assert any(call["body"].get("includeTotalCount") for call in list_events(calls))
+        for call in list_audit(calls)
+    ), list_audit(calls)
+    assert any(call["body"].get("includeTotalCount") for call in list_audit(calls))
     expect(page.get_by_text(re.compile(r"^1–50 of [\d,]+ events,"))).to_be_visible()
     expect(page.get_by_role("table", name="Audit events")).to_contain_text("ledger")
     events = page.get_by_role("table", name="Audit events")
@@ -192,7 +192,7 @@ with session(out) as browser:
     ).to_contain_text("shared / retired")
 
     with expect_rpc(
-        page, "ListEvents", lambda body: bool(body.get("pageToken"))
+        page, "ListAudit", lambda body: bool(body.get("pageToken"))
     ) as older:
         page.get_by_role("button", name="Older events", exact=True).click()
     assert older.value.request.post_data_json.get("pageToken"), (
@@ -220,7 +220,7 @@ with session(out) as browser:
     separator.focus()
     page.keyboard.press("ArrowRight")
     expect(separator).to_have_attribute("aria-valuenow", str(initial_width + 16))
-    with page.expect_request(lambda request: request.url.endswith("/StreamEvents")):
+    with page.expect_request(lambda request: request.url.endswith("/StreamAudit")):
         page.get_by_role("button", name="Live", exact=True).click()
     expect(page).to_have_url(re.compile(r"[?&]live=1"))
     call(
@@ -234,15 +234,15 @@ with session(out) as browser:
     # Synthetic earlier created_at models a transaction begun before the page mounted.
     sql(
         state,
-        f"""INSERT INTO events(type,org_id,workspace_id,actor_type,data,created_at)
-VALUES('workspace.created','{org}','{shared}','system',jsonb_build_object('name','late audit transaction'),NOW()-INTERVAL '2 minutes');""",
+        f"""INSERT INTO audit_log(action,org_id,workspace_id,principal_type,credential_type,data,occurred_at)
+VALUES('workspace.created','{org}','{shared}','system','none',jsonb_build_object('name','late audit transaction'),NOW()-INTERVAL '2 minutes');""",
     )
     expect(events).to_contain_text("late audit transaction", timeout=15000)
     # Pause after the real batch arrives, before its delayed history refresh can run.
     paused_id = sql(
         state,
-        f"""INSERT INTO events(type,org_id,workspace_id,actor_type,data)
-VALUES('workspace.created','{org}','{shared}','system',jsonb_build_object('name','paused audit update')) RETURNING id;""",
+        f"""INSERT INTO audit_log(action,org_id,workspace_id,principal_type,credential_type,data)
+VALUES('workspace.created','{org}','{shared}','system','none',jsonb_build_object('name','paused audit update')) RETURNING id;""",
     ).strip()
     page.wait_for_function(
         "id => Object.hasOwn(window.__eventStreamCursorById, id)", arg=paused_id
@@ -255,13 +255,13 @@ VALUES('workspace.created','{org}','{shared}','system',jsonb_build_object('name'
     page.wait_for_timeout(2500)
     expect(events).not_to_contain_text("paused audit update")
     with page.expect_request(
-        lambda request: request.url.endswith("/StreamEvents")
+        lambda request: request.url.endswith("/StreamAudit")
     ) as resumed:
         page.get_by_role("button", name="Live", exact=True).click()
     assert event_stream_input(resumed.value).get("cursor") == paused_cursor
     expect(events).to_contain_text("paused audit update", timeout=15000)
     # A refused live subscription leaves history visible and offers an explicit reconnect.
-    stream_url = "**/loco.event.v1.EventService/StreamEvents"
+    stream_url = "**/loco.audit.v1.AuditService/StreamAudit"
     page.route(
         stream_url,
         lambda route: route.fulfill(
@@ -274,7 +274,7 @@ VALUES('workspace.created','{org}','{shared}','system',jsonb_build_object('name'
     expect(notice).to_contain_text("HTTP 403")
     expect(events).to_contain_text("paused audit update")
     page.unroute(stream_url)
-    with page.expect_request(lambda request: request.url.endswith("/StreamEvents")):
+    with page.expect_request(lambda request: request.url.endswith("/StreamAudit")):
         notice.get_by_role("button", name="Reconnect", exact=True).click()
     expect(notice).to_have_count(0)
     page.get_by_role("button", name="Pause", exact=True).click()
@@ -288,7 +288,7 @@ VALUES('workspace.created','{org}','{shared}','system',jsonb_build_object('name'
     expect(
         presets.get_by_role("button", name=re.compile(r"Past 7 days$"))
     ).to_have_attribute("aria-pressed", "true")
-    with expect_rpc(page, "ListEvents", lambda body: "endTime" in body) as custom:
+    with expect_rpc(page, "ListAudit", lambda body: "endTime" in body) as custom:
         time_range.get_by_role("button", name="Apply", exact=True).click()
     assert (
         custom.value.request.post_data_json["startTime"]
@@ -302,7 +302,7 @@ VALUES('workspace.created','{org}','{shared}','system',jsonb_build_object('name'
         page.wait_for_timeout(1500)
         route.continue_()
 
-    page.route("**/loco.event.v1.EventService/ListEvents", slow_list)
+    page.route("**/loco.audit.v1.AuditService/ListAudit", slow_list)
     page.get_by_role("button", name=re.compile(r"–")).click()
     time_range.get_by_role("button", name=re.compile(r"Past 30 days")).click()
     events = page.get_by_role("table", name="Audit events")
@@ -313,7 +313,7 @@ VALUES('workspace.created','{org}','{shared}','system',jsonb_build_object('name'
     expect(events.locator("tbody tr[data-interactive]").first).to_be_visible(
         timeout=10000
     )
-    page.unroute("**/loco.event.v1.EventService/ListEvents", slow_list)
+    page.unroute("**/loco.audit.v1.AuditService/ListAudit", slow_list)
     expect(page).to_have_url(re.compile(r"[?&]range=30d"))
     expect(page).not_to_have_url(re.compile(r"[?&](from|to)="))
     expect(page.get_by_role("button", name="Live", exact=True)).to_be_enabled()
@@ -332,7 +332,7 @@ VALUES('workspace.created','{org}','{shared}','system',jsonb_build_object('name'
     page.keyboard.press("Escape")
     expect(page).to_have_url(re.compile(r"[?&]types=resource\.created"))
     expect(rows).to_have_count(4)
-    assert list_events(calls)[-1]["body"]["query"] == "(@type:resource.created)"
+    assert list_audit(calls)[-1]["body"]["query"] == "(@type:resource.created)"
 
     rows.first.click()
     drawer = page.get_by_role("dialog")
@@ -420,7 +420,7 @@ VALUES('workspace.created','{org}','{shared}','system',jsonb_build_object('name'
 
     with expect_rpc(
         page,
-        "ListEvents",
+        "ListAudit",
         lambda body: body.get("query") == "(@type:resource.created) ledger",
     ):
         search_for("ledger")
@@ -435,13 +435,13 @@ VALUES('workspace.created','{org}','{shared}','system',jsonb_build_object('name'
     )
     with expect_rpc(
         page,
-        "ListEvents",
+        "ListAudit",
         lambda body: body.get("query") == "INVENTORY",
     ):
         search_for("INVENTORY")
     expect(page.get_by_role("table", name="Audit events")).to_contain_text("inventory")
     # A token that acted is named, with its owner kind beneath, and the search matches its name.
-    with expect_rpc(page, "ListEvents", lambda body: body.get("query") == "deploy-bot"):
+    with expect_rpc(page, "ListAudit", lambda body: body.get("query") == "deploy-bot"):
         search_for("deploy-bot")
     token_row = (
         page.get_by_role("table", name="Audit events")
@@ -458,7 +458,7 @@ VALUES('workspace.created','{org}','{shared}','system',jsonb_build_object('name'
     ).to_be_visible()
     page.keyboard.press("Escape")
     # The search reads the Where column: the sibling workspace names events on its resources.
-    with expect_rpc(page, "ListEvents", lambda body: body.get("query") == "sibling"):
+    with expect_rpc(page, "ListAudit", lambda body: body.get("query") == "sibling"):
         search_for("sibling")
     expect(
         page.get_by_role("table", name="Audit events")
@@ -475,15 +475,13 @@ VALUES('workspace.created','{org}','{shared}','system',jsonb_build_object('name'
         "target",
         "type",
         "request",
-        "severity",
-        "region",
-        "reason",
         "resource",
+        "outcome",
     ):
         expect(
             suggestions.get_by_role("option", name=re.compile(rf"^@{key}\s*[A-Z]"))
         ).to_have_count(1)
-    expect(suggestions.get_by_role("option")).to_have_count(9)
+    expect(suggestions.get_by_role("option")).to_have_count(7)
     search.fill("@type:resource.cr")
     expect(
         suggestions.get_by_role("option").filter(has_text="@type:resource.created")
@@ -491,7 +489,7 @@ VALUES('workspace.created','{org}','{shared}','system',jsonb_build_object('name'
     # A suggested value is written so the API matches it.
     search.fill("@actor:oliv")
     with expect_rpc(
-        page, "ListEvents", lambda body: body.get("query") == '@actor:"Olivia Owner"'
+        page, "ListAudit", lambda body: body.get("query") == '@actor:"Olivia Owner"'
     ):
         suggestions.get_by_role("option").filter(
             has_text='@actor:"Olivia Owner"'
@@ -500,23 +498,23 @@ VALUES('workspace.created','{org}','{shared}','system',jsonb_build_object('name'
     expect(rows.first).to_be_visible()
     clear_query()
     # Typing sends nothing until a term is added, so a half-typed field neither reads nor fails.
-    typed_from = len(list_events(calls))
+    typed_from = len(list_audit(calls))
     search.fill("")
     with expect_rpc(
         page,
-        "ListEvents",
+        "ListAudit",
         lambda body: body.get("query") == "@type:secret.set",
     ):
         search.press_sequentially("@type:secret.set", delay=20)
         search.press("Enter")
     close_suggestions()
-    typed = [call["body"].get("query") for call in list_events(calls)[typed_from:]]
+    typed = [call["body"].get("query") for call in list_audit(calls)[typed_from:]]
     assert set(typed) == {"@type:secret.set"}, typed
     expect(page.get_by_role("alert")).to_have_count(0)
     clear_query()
     with expect_rpc(
         page,
-        "ListEvents",
+        "ListAudit",
         lambda body: body.get("query") == "@type:>1",
     ) as rejected:
         search_for("@type:>1")
@@ -531,7 +529,7 @@ VALUES('workspace.created','{org}','{shared}','system',jsonb_build_object('name'
     page.get_by_role("button", name="Remove type >1", exact=True).click()
     with expect_rpc(
         page,
-        "ListEvents",
+        "ListAudit",
         lambda body: body.get("query") == "@actor:" + users["owner"]["id"],
     ):
         search_for("@actor:" + users["owner"]["id"])
@@ -540,7 +538,7 @@ VALUES('workspace.created','{org}','{shared}','system',jsonb_build_object('name'
     clear_query()
     with expect_rpc(
         page,
-        "ListEvents",
+        "ListAudit",
         lambda body: body.get("query") == "@wrong:value",
     ):
         search_for("@wrong:value")
@@ -556,7 +554,7 @@ VALUES('workspace.created','{org}','{shared}','system',jsonb_build_object('name'
 
     with expect_rpc(
         page,
-        "ListEvents",
+        "ListAudit",
         lambda body: body.get("query") == request_id,
     ) as searched:
         search_for(request_id)
@@ -578,7 +576,7 @@ VALUES('workspace.created','{org}','{shared}','system',jsonb_build_object('name'
     expect(page.get_by_role("option", name="Cluster agent", exact=True)).to_be_visible()
     with expect_rpc(
         page,
-        "ListEvents",
+        "ListAudit",
         lambda body: "@actor_type:system" in body.get("query", ""),
     ) as system_events:
         page.get_by_role("option", name="Loco", exact=True).click()
@@ -601,7 +599,7 @@ VALUES('workspace.created','{org}','{shared}','system',jsonb_build_object('name'
     rows.first.click()
     with expect_rpc(
         page,
-        "ListEvents",
+        "ListAudit",
         lambda body: "@actor:" + users["owner"]["id"] in body.get("query", ""),
     ) as by_actor:
         page.get_by_role("dialog").get_by_role(
@@ -616,7 +614,7 @@ VALUES('workspace.created','{org}','{shared}','system',jsonb_build_object('name'
     expect(page).to_have_url(re.compile(r"[?&]actor=" + users["owner"]["id"]))
     page.reload()
     expect(rows).to_have_count(4)
-    assert "@actor:" + users["owner"]["id"] in list_events(calls)[-1]["body"]["query"]
+    assert "@actor:" + users["owner"]["id"] in list_audit(calls)[-1]["body"]["query"]
 
     page.goto(
         state["ui_url"]
@@ -638,10 +636,8 @@ VALUES('workspace.created','{org}','{shared}','system',jsonb_build_object('name'
     expect(rows).to_have_count(1)
     expect(search).to_have_value("checkout")
     expect(page).not_to_have_url(re.compile(r"[?&](range|res|env|size)="))
-    assert (
-        list_events(calls)[-1]["body"]["query"] == "(@type:resource.created) checkout"
-    )
-    assert list_events(calls)[-1]["body"]["workspaceId"] == shared
+    assert list_audit(calls)[-1]["body"]["query"] == "(@type:resource.created) checkout"
+    assert list_audit(calls)[-1]["body"]["workspaceId"] == shared
     page.get_by_role("button", name="Dismiss", exact=True).click()
     expect(banner).to_have_count(0)
     page.goto(state["ui_url"] + audit_path + "?ws=missing&res=missing&env=missing")
@@ -689,7 +685,7 @@ VALUES('workspace.created','{org}','{shared}','system',jsonb_build_object('name'
             },
         )
 
-    page.route("**/loco.event.v1.EventService/ListEvents", reject_filters)
+    page.route("**/loco.audit.v1.AuditService/ListAudit", reject_filters)
     page.goto(state["ui_url"] + audit_path + "?range=90d")
     alert = page.get_by_role("alert")
     expect(alert.get_by_role("heading")).to_have_text(
@@ -698,7 +694,7 @@ VALUES('workspace.created','{org}','{shared}','system',jsonb_build_object('name'
     expect(alert).to_contain_text("start_time")
     expect(alert).to_contain_text("Time range is outside retention.")
     expect(alert.get_by_title("Copy request ID", exact=True)).to_have_text(request_id)
-    expect(alert).to_contain_text("EventService.ListEvents")
+    expect(alert).to_contain_text("AuditService.ListAudit")
     expect(alert).to_contain_text("invalid_argument")
     expect(page.locator('[data-slot="table-header"]')).to_have_count(0)
     expect(page.get_by_role("table", name="Audit events")).to_have_count(0)
@@ -713,7 +709,7 @@ VALUES('workspace.created','{org}','{shared}','system',jsonb_build_object('name'
     expect(alert.get_by_title("Copied", exact=True)).to_be_visible()
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     page.set_viewport_size(evidence.DESKTOP)
-    page.unroute("**/loco.event.v1.EventService/ListEvents", reject_filters)
+    page.unroute("**/loco.audit.v1.AuditService/ListAudit", reject_filters)
     alert.get_by_role("button", name="Reset to Past 7 days", exact=True).click()
     expect(rows).to_have_count(50)
     expect(alert).to_have_count(0)
@@ -721,59 +717,10 @@ VALUES('workspace.created','{org}','{shared}','system',jsonb_build_object('name'
     assert not errors, errors
     context.close()
 
-    # Workspace admins read only the workspaces they administer, one at a time.
+    # Organization admins reach the log from workspace settings, filtered to that workspace and resource.
     context, page, calls, errors = open_page(
-        browser, "workspace_admin", f"/org/{org}/wks/{shared}"
+        browser, "owner", f"/org/{org}/wks/{sibling}/settings?scope=workspace"
     )
-    page.get_by_role("link", name="Audit log", exact=True).click()
-    rows = page.get_by_role("table", name="Audit events").locator(
-        "tbody tr[data-interactive]"
-    )
-    expect(rows.first).to_be_visible()
-    workspace_buttons = page.get_by_role(
-        "button", name=re.compile(r"^(shared|sibling)$")
-    )
-    workspace_filter = workspace_buttons.last
-    expect(
-        page.locator('[data-slot="top-bar"]').get_by_role("button", name="shared")
-    ).to_have_count(1)
-    expect(workspace_buttons).to_have_count(2)
-    expect(
-        page.get_by_role("button", name="Clear workspace filter", exact=True)
-    ).to_have_count(0)
-    expect(page.get_by_role("table", name="Audit events")).not_to_contain_text("ledger")
-    workspace_filter.click()
-    page.get_by_role("option", name="sibling", exact=True).click()
-    expect(page.get_by_role("table", name="Audit events")).to_contain_text(
-        "Wren Workspace"
-    )
-    expect(page.get_by_role("table", name="Audit events")).not_to_contain_text(
-        "checkout"
-    )
-    reads = list_events(calls)
-    assert reads and all(
-        call["body"].get("workspaceId") in (shared, sibling) for call in reads
-    ), reads
-    assert {call["body"]["workspaceId"] for call in reads} == {shared, sibling}, reads
-    assert all(call["status"] == 200 for call in reads), reads
-    page.get_by_role("button", name="Actor", exact=True).click()
-    with expect_rpc(
-        page,
-        "ListEvents",
-        lambda body: body.get("query") == "@actor:" + users["workspace_admin"]["id"],
-    ):
-        page.get_by_role("option", name=re.compile("Wren Workspace")).click()
-    expect(
-        page.get_by_role("button", name="Clear actor filter", exact=True)
-    ).to_be_visible()
-    assert (
-        list_events(calls)[-1]["body"]["query"]
-        == "@actor:" + users["workspace_admin"]["id"]
-    )
-    assert list_events(calls)[-1]["body"]["workspaceId"] == sibling
-
-    # Workspace settings link to the log filtered to that workspace, and a resource filter in the URL applies on first load.
-    page.goto(state["ui_url"] + f"/org/{org}/wks/{sibling}/settings?scope=workspace")
     page.get_by_role("link", name="Activity in audit log", exact=True).click()
     page.wait_for_url(f"**{audit_path}?range=90d&ws={sibling}")
     expect(
@@ -782,7 +729,7 @@ VALUES('workspace.created','{org}','{shared}','system',jsonb_build_object('name'
     expect(page.get_by_role("button", name="sibling", exact=True).last).to_be_visible()
     with expect_rpc(
         page,
-        "ListEvents",
+        "ListAudit",
         lambda body: (
             body.get("resourceId") == state["audit"]["inventory"]
             and body.get("workspaceId") == sibling
@@ -802,6 +749,25 @@ VALUES('workspace.created','{org}','{shared}','system',jsonb_build_object('name'
         and first["resourceId"] == state["audit"]["inventory"]
     ), first
     assert not errors, errors
+    context.close()
+
+    # Workspace admins see no entry or workspace link, and the page says only admins can read it.
+    context, page, calls, errors = open_page(
+        browser, "workspace_admin", f"/org/{org}/wks/{shared}"
+    )
+    page.get_by_role("link", name="Team", exact=True).wait_for()
+    expect(page.get_by_role("link", name="Audit log", exact=True)).to_have_count(0)
+    page.goto(state["ui_url"] + f"/org/{org}/wks/{sibling}/settings?scope=workspace")
+    expect(page.get_by_placeholder("storefront")).to_be_visible()
+    expect(
+        page.get_by_role("link", name="Activity in audit log", exact=True)
+    ).to_have_count(0)
+    page.goto(state["ui_url"] + audit_path)
+    expect(
+        page.get_by_text("Only admins can see the audit log", exact=True)
+    ).to_be_visible()
+    denied = [call for call in calls if call["method"] == "ListAudit"]
+    assert denied and all(call["status"] == 403 for call in denied), denied
     context.close()
 
     # A workspace admin without an organization scope reads the limits that apply to their workspace.

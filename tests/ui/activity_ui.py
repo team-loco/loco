@@ -121,9 +121,9 @@ def check_scoped_user(browser):
     other_rollout = dict(
         rollout,
         id="01a1c8b3-0000-7000-8000-00000000d002",
-        type="resource.scaled",
-        title="Scaled",
-        data={"environmentId": "01a1c8b3-0000-7000-8000-0000000000ff", "replicas": 3},
+        type="deployment.failed",
+        title="Deploy failed",
+        data={"environmentId": "01a1c8b3-0000-7000-8000-0000000000ff"},
     )
     down = {
         "environmentId": production,
@@ -191,7 +191,7 @@ def check_scoped_user(browser):
                     page.get_by_text("Back-off restarting failed container").first
                 ).to_be_visible(),
                 expect(page.get_by_text("Deploy created", exact=True)).to_be_visible(),
-                expect(page.get_by_text("Scaled", exact=True)).to_have_count(0),
+                expect(page.get_by_text("Deploy failed", exact=True)).to_have_count(0),
             ),
         ),
         (

@@ -63,15 +63,6 @@ def prepare_activity(state):
         + values
         + ";",
     )
-    for index in range(53):
-        call(
-            state,
-            "loco.resource.v1.ResourceService/UpdateResource",
-            {
-                "resourceId": resource,
-                "description": f"Checkout activity revision {index}",
-            },
-        )
     environments = call(
         state,
         "loco.environment.v1.EnvironmentService/ListEnvironments",
@@ -79,21 +70,16 @@ def prepare_activity(state):
     )["environments"]
     production = next(e["id"] for e in environments if e["slug"] == "production")
     staging = next(e["id"] for e in environments if e["slug"] == "staging")
+    owner = state["users"]["owner"]["id"]
+    # More than one page of the resource's events, a workspace-level event and one in another environment.
     sql(
         state,
         f"""INSERT INTO events(type,org_id,workspace_id,resource_id,environment_id,actor_type,actor_id)
-        SELECT 'resource.restarted','{org}','{workspace}','{resource}','{production}','user','{state["users"]["owner"]["id"]}' FROM generate_series(1,23);
+        SELECT 'resource.recovered','{org}','{workspace}','{resource}','{production}','user','{owner}' FROM generate_series(1,76);
+        INSERT INTO events(type,org_id,workspace_id,actor_type,actor_id)
+        VALUES('build.failed','{org}','{workspace}','user','{owner}');
         INSERT INTO events(type,org_id,workspace_id,resource_id,environment_id,actor_type,actor_id,data)
-        VALUES('secret.set','{org}','{workspace}','{resource}','{staging}','user','{state["users"]["owner"]["id"]}','{{"names":["STAGING_ONLY"]}}');""",
-    )
-    call(
-        state,
-        "loco.workspace.v1.WorkspaceService/UpdateWorkspace",
-        {
-            "workspaceId": workspace,
-            "description": "Commerce services managed by the checkout team",
-        },
-        user="workspace_admin",
+        VALUES('resource.degraded','{org}','{workspace}','{resource}','{staging}','user','{owner}','{{"reason":"STAGING_ONLY"}}');""",
     )
     return {
         "orgId": org,
@@ -148,11 +134,11 @@ def verify_activity_access(state, activity):
             event["id"] for event in second["events"]
         }
         filtered = call(
-            state, method, {**scope, "query": "@type:resource.created"}, user=user
+            state, method, {**scope, "query": "@type:resource.degraded"}, user=user
         )
         assert (
             len(filtered["events"]) == 1
-            and filtered["events"][0]["type"] == "resource.created"
+            and filtered["events"][0]["type"] == "resource.degraded"
         )
         denied = [
             {"orgId": activity["orgId"]},

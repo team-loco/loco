@@ -5,9 +5,8 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/team-loco/loco/api/audit"
-
 	"github.com/jackc/pgx/v5"
+	"github.com/team-loco/loco/api/audit"
 	"github.com/team-loco/loco/api/authz/actions"
 	"github.com/team-loco/loco/api/events"
 	genDb "github.com/team-loco/loco/api/gen/db"

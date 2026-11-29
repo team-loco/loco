@@ -8,10 +8,9 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/team-loco/loco/api/audit"
-
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/team-loco/loco/api/audit"
 	"github.com/team-loco/loco/api/events"
 	"github.com/team-loco/loco/api/pkg/secretkeys"
 	"github.com/team-loco/loco/api/pkg/webhooksig"

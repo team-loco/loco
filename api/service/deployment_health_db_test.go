@@ -20,7 +20,7 @@ const (
 	checkedRegionSpec = `{"routing":{"port":8080},"healthCheck":{"path":"/stored","initialDelaySeconds":7,` +
 		`"intervalSeconds":10,"timeoutSeconds":2,"failureThreshold":3},"regions":{"us-ca-1":{"enabled":true,` +
 		`"cpu":"100m","memory":"64Mi","minReplicas":1,"maxReplicas":1}}}`
-	resourceUpdatedEvents = `SELECT count(*) FROM events WHERE type = 'resource.updated' AND subject_id = $1`
+	resourceUpdatedEvents = `SELECT count(*) FROM audit_log WHERE action = 'resource.updated' AND target_id = $1`
 )
 
 func storedHealthCheck() *deploymentv1.HealthCheckConfig {

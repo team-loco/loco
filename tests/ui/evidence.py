@@ -1167,12 +1167,35 @@ def seed_resources(state, resources):
     return seeded
 
 
-def seed_events(state, events):
-    """Inserts events; `at` takes time placeholders.
+OPERATIONAL_EVENT_TYPES = frozenset(
+    {
+        "build.created",
+        "build.started",
+        "build.succeeded",
+        "build.failed",
+        "build.canceled",
+        "deployment.created",
+        "deployment.ready",
+        "deployment.failed",
+        "deployment.crashed",
+        "deployment.canceled",
+        "resource.degraded",
+        "resource.recovered",
+        "resource.partial_transferred",
+        "cluster.silent",
+        "cluster.recovered",
+        "cluster.health_changed",
+    }
+)
 
-    An event names a `workspace` or `resource` (`org/workspace[/name]`), or an `org` alone for an
-    organization event; with none of them it belongs to the installation. `actor` (a scenario user)
-    makes that user the actor and `operator` marks the change as a Loco operator's.
+
+def seed_events(state, events):
+    """Inserts operational events into `events` and every other type into `audit_log`; `at` takes time placeholders.
+
+    An entry names a `workspace` or `resource` (`org/workspace[/name]`), or an `org` alone for an
+    organization record; with none of them it belongs to the installation. `actor` (a scenario user)
+    makes that user the actor (an audit record's session principal) and `operator` marks the change
+    as a Loco operator's. An audit record without an `actor` is a system action.
     """
     q = sql_literal
     rows = []
@@ -1193,15 +1216,32 @@ def seed_events(state, events):
             else None
         )
         actor = state["users"][event["actor"]]["id"] if "actor" in event else None
-        actor_type = "user" if actor else event.get("actor_type", "agent")
-        rows.append(
-            "INSERT INTO events(type,org_id,workspace_id,resource_id,environment_id,actor_type,actor_id,acted_as_operator,data,created_at) "
-            f"VALUES({q(event['type'])},{q(org) if org else 'NULL'},{q(state['workspaces'][workspace]) if workspace else 'NULL'},"
-            f"{q(resource) if resource else 'NULL'},{q(environment) if environment else 'NULL'},"
-            f"{q(actor_type)},{q(actor) if actor else 'NULL'},{'true' if event.get('operator') else 'false'},"
-            f"{q(json.dumps(event.get('data', {})))},"
-            f"{q(event['at']) if 'at' in event else 'NOW()'});"
+        scope = (
+            f"{q(org) if org else 'NULL'},{q(state['workspaces'][workspace]) if workspace else 'NULL'},"
+            f"{q(resource) if resource else 'NULL'},{q(environment) if environment else 'NULL'}"
         )
+        operator = "true" if event.get("operator") else "false"
+        data = q(json.dumps(event.get("data", {})))
+        at = q(event["at"]) if "at" in event else "NOW()"
+        if event["type"] in OPERATIONAL_EVENT_TYPES:
+            actor_type = "user" if actor else event.get("actor_type", "agent")
+            rows.append(
+                "INSERT INTO events(type,org_id,workspace_id,resource_id,environment_id,actor_type,actor_id,acted_as_operator,data,created_at) "
+                f"VALUES({q(event['type'])},{scope},{q(actor_type)},{q(actor) if actor else 'NULL'},{operator},{data},{at});"
+            )
+        elif actor:
+            rows.append(
+                "INSERT INTO audit_log(action,org_id,workspace_id,resource_id,environment_id,principal_type,principal_id,"
+                "principal_name,principal_email,credential_type,acted_as_operator,data,occurred_at) "
+                f"SELECT {q(event['type'])},{scope},'user',u.id,u.name,u.email,'session',{operator},{data},{at} "
+                f"FROM users u WHERE u.id={q(actor)};"
+            )
+        else:
+            rows.append(
+                "INSERT INTO audit_log(action,org_id,workspace_id,resource_id,environment_id,principal_type,"
+                "credential_type,acted_as_operator,data,occurred_at) "
+                f"VALUES({q(event['type'])},{scope},'system','none',{operator},{data},{at});"
+            )
     if rows:
         psql(state, "BEGIN;\n" + "\n".join(rows) + "\nCOMMIT;")
 

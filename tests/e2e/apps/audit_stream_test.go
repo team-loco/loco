@@ -5,17 +5,17 @@ import (
 	"testing"
 	"time"
 
-	eventv1 "github.com/team-loco/loco/gen/go/loco/event/v1"
+	auditv1 "github.com/team-loco/loco/gen/go/loco/audit/v1"
 	workspacev1 "github.com/team-loco/loco/gen/go/loco/workspace/v1"
 )
 
-func TestWorkspaceEventStream(t *testing.T) {
+func TestWorkspaceAuditStream(t *testing.T) {
 	t.Parallel()
 	w := p.NewTenant(t)
 	sibling := w.NewWorkspace(t, "stream-sibling")
 	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
 	defer cancel()
-	request := &eventv1.StreamEventsRequest{OrgId: w.OrgID, WorkspaceId: w.ID, Query: "@type:workspace.updated"}
+	request := &auditv1.StreamAuditRequest{OrgId: w.OrgID, WorkspaceId: w.ID, Query: "@type:workspace.updated"}
 	for _, workspace := range []string{sibling.ID, w.ID} {
 		if _, err := p.User.Workspace.UpdateWorkspace(
 			ctx,
@@ -24,7 +24,7 @@ func TestWorkspaceEventStream(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	stream, err := p.User.Event.StreamEvents(ctx, request)
+	stream, err := p.User.Audit.StreamAudit(ctx, request)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -32,7 +32,7 @@ func TestWorkspaceEventStream(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(first.GetEvents()) != 1 || first.GetEvents()[0].GetWorkspaceId() != w.ID {
+	if len(first.GetRecords()) != 1 || first.GetRecords()[0].GetWorkspaceId() != w.ID {
 		t.Fatalf("batch = %v", first)
 	}
 	if err = stream.Close(); err != nil {
@@ -45,7 +45,7 @@ func TestWorkspaceEventStream(t *testing.T) {
 	); err != nil {
 		t.Fatal(err)
 	}
-	resumed, err := p.User.Event.StreamEvents(ctx, request)
+	resumed, err := p.User.Audit.StreamAudit(ctx, request)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -53,7 +53,7 @@ func TestWorkspaceEventStream(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(next.GetEvents()) != 1 || next.GetEvents()[0].GetSeq() <= first.GetEvents()[0].GetSeq() {
+	if len(next.GetRecords()) != 1 || next.GetRecords()[0].GetSeq() <= first.GetRecords()[0].GetSeq() {
 		t.Fatalf("resumed = %v", next)
 	}
 	if err = resumed.Close(); err != nil {
@@ -64,8 +64,8 @@ func TestWorkspaceEventStream(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	organization, err := p.User.Event.StreamEvents(ctx, &eventv1.StreamEventsRequest{
-		OrgId: w.OrgID, Cursor: next.GetCursor(), Types: []string{"workspace.updated"},
+	organization, err := p.User.Audit.StreamAudit(ctx, &auditv1.StreamAuditRequest{
+		OrgId: w.OrgID, Cursor: next.GetCursor(), Actions: []string{"workspace.updated"},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -75,7 +75,7 @@ func TestWorkspaceEventStream(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(organizationBatch.GetEvents()) != 1 || organizationBatch.GetEvents()[0].GetWorkspaceId() != sibling.ID {
+	if len(organizationBatch.GetRecords()) != 1 || organizationBatch.GetRecords()[0].GetWorkspaceId() != sibling.ID {
 		t.Fatalf("organization subscription = %v", organizationBatch)
 	}
 }

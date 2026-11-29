@@ -7,9 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/team-loco/loco/api/audit"
-
 	"github.com/google/uuid"
+	"github.com/team-loco/loco/api/audit"
 	"github.com/team-loco/loco/api/db/dbtest"
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/pkg/converter"

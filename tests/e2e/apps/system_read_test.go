@@ -9,8 +9,8 @@ import (
 	"github.com/google/uuid"
 
 	adminv1 "github.com/team-loco/loco/gen/go/loco/admin/v1"
+	auditv1 "github.com/team-loco/loco/gen/go/loco/audit/v1"
 	clusterv1 "github.com/team-loco/loco/gen/go/loco/cluster/v1"
-	eventv1 "github.com/team-loco/loco/gen/go/loco/event/v1"
 	orgv1 "github.com/team-loco/loco/gen/go/loco/org/v1"
 	userv1 "github.com/team-loco/loco/gen/go/loco/user/v1"
 )
@@ -118,19 +118,19 @@ func TestSystemReaderSeesAnInstallationClusterPauseInTheAuditLog(t *testing.T) {
 		}
 	})
 
-	listed, err := reader.session.Event.ListEvents(t.Context(), &eventv1.ListEventsRequest{
+	listed, err := reader.session.Audit.ListAudit(t.Context(), &auditv1.ListAuditRequest{
 		InstallationOnly: true, Query: "@type:cluster.paused",
 	})
 	if err != nil {
-		t.Fatalf("ListEvents as a system reader: %v", err)
+		t.Fatalf("ListAudit as a system reader: %v", err)
 	}
-	paused := func(event *eventv1.Event) bool { return event.GetSubjectId() == id }
-	i := slices.IndexFunc(listed.GetEvents(), paused)
+	paused := func(record *auditv1.AuditRecord) bool { return record.GetTarget().GetId() == id }
+	i := slices.IndexFunc(listed.GetRecords(), paused)
 	if i < 0 {
-		t.Fatalf("the installation audit log does not list the pause of %s: %v", id, listed.GetEvents())
+		t.Fatalf("the installation audit log does not list the pause of %s: %v", id, listed.GetRecords())
 	}
-	if event := listed.GetEvents()[i]; event.GetOrgId() != "" || event.GetActorId() == reader.id {
-		t.Fatalf("pause event = %v, want an installation event another user performed", event)
+	if record := listed.GetRecords()[i]; record.GetOrgId() != "" || record.GetPrincipal().GetId() == reader.id {
+		t.Fatalf("pause record = %v, want an installation record another user made", record)
 	}
 }
 

@@ -6,9 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/team-loco/loco/api/audit"
-
 	"connectrpc.com/connect/v2/connectinprocess"
+	"github.com/team-loco/loco/api/audit"
 	"github.com/team-loco/loco/gen/go/loco/event/v1/eventv1connect"
 
 	"connectrpc.com/connect/v2"
@@ -138,7 +137,7 @@ func TestListEventsUsesNarrowestScopeAndParents(t *testing.T) {
 		code        connect.Code
 		count       int
 	}{
-		{"organization admin", genDb.EntityTypeOrganization, orgID, genDb.ScopeAdmin, "", "", 0, 13},
+		{"organization admin", genDb.EntityTypeOrganization, orgID, genDb.ScopeAdmin, "", "", 0, 12},
 		{
 			"organization reader denied",
 			genDb.EntityTypeOrganization,
@@ -420,11 +419,13 @@ func wantEnvironmentEvent(
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(response.GetEvents()) != 1 {
-		t.Fatalf("%s events in %s = %v, want one", kind, environmentID, response.GetEvents())
+	if len(response.GetEvents()) == 0 {
+		t.Fatalf("no %s events in %s", kind, environmentID)
 	}
-	if event := response.GetEvents()[0]; event.GetEnvironmentId() != environmentID.String() {
-		t.Fatalf("event environment = %s, want %s", event.GetEnvironmentId(), environmentID)
+	for _, event := range response.GetEvents() {
+		if event.GetEnvironmentId() != environmentID.String() {
+			t.Fatalf("event environment = %s, want %s", event.GetEnvironmentId(), environmentID)
+		}
 	}
 	return response.GetEvents()[0]
 }
@@ -544,18 +545,18 @@ func TestEnvironmentLifecycleEventsStayInTheirEnvironment(t *testing.T) {
 	environmentID := created.GetEnvironmentId()
 	want := func(kind string) {
 		t.Helper()
-		response, listErr := f.events.ListEvents(f.owner, &eventv1.ListEventsRequest{
-			OrgId: f.orgID, WorkspaceId: f.workspaceID.String(), EnvironmentId: environmentID, Query: "@type:" + kind,
+		response, listErr := NewAuditServer(f.pool, f.queries).ListAudit(f.owner, &auditv1.ListAuditRequest{
+			OrgId: f.orgID, WorkspaceId: f.workspaceID.String(), EnvironmentId: environmentID, Actions: []string{kind},
 		})
 		if listErr != nil {
 			t.Fatal(listErr)
 		}
-		if len(response.GetEvents()) != 1 {
-			t.Fatalf("%s events = %v, want one", kind, response.GetEvents())
+		if len(response.GetRecords()) != 1 {
+			t.Fatalf("%s records = %v, want one", kind, response.GetRecords())
 		}
-		event := response.GetEvents()[0]
-		if event.GetEnvironmentId() != environmentID || event.GetSubjectId() != environmentID {
-			t.Fatalf("%s event = %v", kind, event)
+		record := response.GetRecords()[0]
+		if record.GetEnvironmentId() != environmentID || record.GetTarget().GetId() != environmentID {
+			t.Fatalf("%s record = %v", kind, record)
 		}
 	}
 	want(audit.EnvironmentCreated)

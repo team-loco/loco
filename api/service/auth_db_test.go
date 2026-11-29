@@ -11,9 +11,8 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/team-loco/loco/api/audit"
-
 	"connectrpc.com/connect/v2/connectinprocess"
+	"github.com/team-loco/loco/api/audit"
 	"github.com/team-loco/loco/gen/go/loco/auth/v1/authv1connect"
 
 	"connectrpc.com/connect/v2"

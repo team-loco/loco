@@ -5,9 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/team-loco/loco/api/audit"
-
 	"github.com/google/uuid"
+	"github.com/team-loco/loco/api/audit"
 	"github.com/team-loco/loco/api/events"
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/limits"
@@ -15,8 +14,8 @@ import (
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
 )
 
-// assertResourceAuditContext checks the resource, deployment and domain events recorded after
-// seq name resourceID and include expectedTypes.
+// assertResourceAuditContext checks the resource, deployment and domain events and audit records
+// written after seq name resourceID and include expectedTypes.
 func (f *deployFixture) assertResourceAuditContext(
 	t *testing.T,
 	seq int64,
@@ -25,7 +24,8 @@ func (f *deployFixture) assertResourceAuditContext(
 ) {
 	t.Helper()
 	rows, err := f.pool.Query(t.Context(),
-		"SELECT type, resource_id FROM events WHERE subject_type=ANY($1::text[]) AND seq > $2",
+		"SELECT type, resource_id FROM events WHERE subject_type=ANY($1::text[]) AND seq > $2 "+
+			"UNION ALL SELECT action, resource_id FROM audit_log WHERE target_type=ANY($1::text[]) AND seq > $2",
 		[]string{events.SubjectResource, events.SubjectDeployment, events.SubjectDomain}, seq)
 	if err != nil {
 		t.Fatal(err)
@@ -138,7 +138,8 @@ func TestApplyChildAuditEventsRetainResource(t *testing.T) {
 func (f *deployFixture) lastEventSeq(t *testing.T) int64 {
 	t.Helper()
 	var seq int64
-	if err := f.pool.QueryRow(t.Context(), "SELECT coalesce(max(seq), 0) FROM events").Scan(&seq); err != nil {
+	if err := f.pool.QueryRow(t.Context(), "SELECT coalesce(max(last_value), 0) FROM record_seq").
+		Scan(&seq); err != nil {
 		t.Fatal(err)
 	}
 	return seq

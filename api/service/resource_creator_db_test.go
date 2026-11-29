@@ -76,12 +76,12 @@ func TestApplyResourceRecordsTheCredentialActor(t *testing.T) {
 		t.Run(string(actor), func(t *testing.T) {
 			f := newDeployFixture(t)
 			f.prepareApply(t)
-			actorID := f.userID
+			actorID, entity := f.userID, genDb.Entity{Type: genDb.EntityTypeUser, ID: f.userID}
 			if actor == genDb.DeploymentActorTypeApiToken {
-				actorID = f.apiToken(t)
+				actorID, entity = f.apiToken(t), genDb.Entity{Type: genDb.EntityTypeResource, ID: f.resourceID}
 			}
 			ctx := reqctx.WithPrincipal(t.Context(), reqctx.Principal{
-				UserID: f.userID, ActorType: actor, ActorID: actorID,
+				Entity: entity, UserID: f.userID, ActorType: actor, ActorID: actorID,
 				Method: genDb.DeploymentMethodCli, Scopes: f.applyScopes(t),
 			})
 			_, err := newPlanServer(f).Apply(ctx, &planv1.ApplyRequest{

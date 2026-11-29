@@ -12,10 +12,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/team-loco/loco/api/audit"
-
 	"connectrpc.com/connect/v2"
 	"github.com/google/uuid"
+	"github.com/team-loco/loco/api/audit"
 	"github.com/team-loco/loco/api/db/dbtest"
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/limits"
@@ -732,7 +731,7 @@ func TestSecretWritesWaitOutLocksOutsideTheSecretLocks(t *testing.T) {
 		t.Fatalf("begin: %v", err)
 	}
 	rollbackOnCleanup(t, tx)
-	if _, err = tx.Exec(t.Context(), "LOCK TABLE events IN SHARE MODE"); err != nil {
+	if _, err = tx.Exec(t.Context(), "LOCK TABLE audit_log IN SHARE MODE"); err != nil {
 		t.Fatalf("lock events: %v", err)
 	}
 	set := make(chan error, 1)

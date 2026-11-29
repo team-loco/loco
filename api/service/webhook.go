@@ -7,9 +7,8 @@ import (
 	"net/url"
 	"time"
 
-	"github.com/team-loco/loco/api/events"
-
 	"github.com/team-loco/loco/api/audit"
+	"github.com/team-loco/loco/api/events"
 
 	"connectrpc.com/connect/v2"
 	"github.com/google/uuid"

@@ -7,8 +7,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/team-loco/loco/api/audit"
-
 	"github.com/jackc/pgx/v5"
 
 	"connectrpc.com/connect/v2"
@@ -16,6 +14,7 @@ import (
 	"github.com/google/uuid"
 	"google.golang.org/protobuf/proto"
 
+	"github.com/team-loco/loco/api/audit"
 	"github.com/team-loco/loco/api/events"
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/reqctx"
@@ -27,6 +26,11 @@ func TestEventSubscriptionsMatchListedScope(t *testing.T) {
 	t.Parallel()
 	f := newScopedAuditFixture(t)
 	f.events.poll = time.Millisecond
+	if err := events.Record(t.Context(), f.queries, events.Event{
+		Type: events.ClusterSilent, ActorType: events.ActorSystem, SubjectType: events.SubjectCluster,
+	}); err != nil {
+		t.Fatal(err)
+	}
 	publishEvents(t, f.pool)
 	org := uuid.MustParse(f.orgID)
 	for _, tc := range []struct {

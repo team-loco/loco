@@ -617,7 +617,10 @@ func TestTerminalStatusSurvivesAFailedWrite(t *testing.T) {
 	if f.bucket.wasDeleted(sourceKeyFor(id)) {
 		t.Fatal("source deleted before the build outcome committed")
 	}
-	if _, err := f.pool.Exec(f.ctx, "DROP TRIGGER fail_event_insert ON events"); err != nil {
+	if _, err := f.pool.Exec(
+		f.ctx,
+		"DROP TRIGGER fail_event_insert ON events; DROP TRIGGER fail_audit_insert ON audit_log",
+	); err != nil {
 		t.Fatalf("drop failing trigger: %v", err)
 	}
 	resynced := newSyncSession(session.server, f.clusterID, sent.send)

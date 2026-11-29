@@ -15,6 +15,7 @@ import (
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
 
+	auditv1 "github.com/team-loco/loco/gen/go/loco/audit/v1"
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
 	eventv1 "github.com/team-loco/loco/gen/go/loco/event/v1"
 	orgv1 "github.com/team-loco/loco/gen/go/loco/org/v1"
@@ -651,19 +652,14 @@ func (s *status) restartKeepsDeployment(t *testing.T) {
 	if got := deploymentCount(t, id); got != count {
 		t.Errorf("the restart created %d deployment records", got-count)
 	}
-	if out := w.MustLoco(
-		t,
-		dir,
-		"resource",
-		"events",
-		app,
-		"--output",
-		"json",
-	).Stdout; !strings.Contains(
-		out,
-		"resource.restarted",
-	) {
-		t.Errorf("the resource events lack resource.restarted:\n%s", out)
+	restarts, err := p.User.Audit.ListAudit(t.Context(), &auditv1.ListAuditRequest{
+		OrgId: w.OrgID, ResourceId: id, Actions: []string{"resource.restarted"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(restarts.GetRecords()) == 0 {
+		t.Error("the audit log lacks resource.restarted")
 	}
 }
 

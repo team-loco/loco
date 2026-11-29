@@ -6,7 +6,6 @@ import (
 	"testing"
 
 	"github.com/team-loco/loco/api/audit"
-
 	"github.com/team-loco/loco/api/authz"
 
 	"connectrpc.com/connect/v2"
