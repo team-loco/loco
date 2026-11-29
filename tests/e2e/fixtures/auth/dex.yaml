@@ -65,6 +65,10 @@ staticPasswords:
     username: system-audit-admin
     userID: c54a3377-a067-430f-9df8-088c8e62a47b
     hash: "$2y$10$vfSi9m1OEnaluYBI3vRm1.Wi6fm//wfdPE4aN.IvABgykcA.5NBsi"
+  - email: denied-viewer@test.local
+    username: denied-viewer
+    userID: 63a60509-18ac-4683-baba-382aec41271c
+    hash: "$2y$10$vfSi9m1OEnaluYBI3vRm1.Wi6fm//wfdPE4aN.IvABgykcA.5NBsi"
   - email: system-admin-org-owner@test.local
     username: system-admin-org-owner
     userID: 55aaa343-73e1-4ac1-9383-80d793c7da28
