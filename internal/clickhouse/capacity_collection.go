@@ -73,11 +73,11 @@ AND MetricName=? AND Attributes['source_id']=? AND TimeUnix=fromUnixTimestamp64M
 func (c *Client) CapacityNodeNative(ctx context.Context, cluster, name string) (NodeCapacity, bool, error) {
 	ctx, cancel := context.WithTimeout(ctx, c.queryTimeout)
 	defer cancel()
-	native, err := c.nodeCapacities(ctx, []string{cluster}, []string{name})
+	native, err := c.nodeCapacities(ctx, cluster, []string{name})
 	if err != nil {
 		return NodeCapacity{}, false, err
 	}
-	for _, node := range native[cluster] {
+	if node, ok := native[name]; ok {
 		return node, true, nil
 	}
 	return NodeCapacity{Name: name, Stale: true}, false, nil

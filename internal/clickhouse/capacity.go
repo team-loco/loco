@@ -258,57 +258,45 @@ type NodeCapacity struct {
 	Stale                         bool
 }
 
-// nodeCapacities reads native node capacity; nil names reads every node of the clusters.
-func (c *Client) nodeCapacities(
-	ctx context.Context,
-	clusters, names []string,
-) (map[string][]NodeCapacity, error) {
-	if len(clusters) == 0 {
-		return map[string][]NodeCapacity{}, nil
+// nodeCapacities reads the named nodes' native capacity in one cluster, keyed by node name.
+func (c *Client) nodeCapacities(ctx context.Context, cluster string, names []string) (map[string]NodeCapacity, error) {
+	if len(names) == 0 {
+		return map[string]NodeCapacity{}, nil
 	}
-	nameFilter := ""
-	args := []any{systemtenant.WorkspaceID, clusters}
-	if names != nil {
-		nameFilter = " AND has(?,NodeName)"
-		args = append(args, names)
-	}
-	args = append(args, time.Now().Add(-CapacityLookback))
-
 	rows, err := c.conn.Query(
 		ctx,
-		`SELECT ClusterId,NodeName,MetricName,
+		`SELECT NodeName,MetricName,
  argMax(Value,TimeUnix),max(TimeUnix),argMax(CollectionInterval,TimeUnix)
- FROM otel_metrics_gauge WHERE WorkspaceId=? AND has(?,ClusterId)
- AND NodeName!=''`+nameFilter+`
+ FROM otel_metrics_gauge WHERE WorkspaceId=? AND ClusterId=?
+ AND NodeName!='' AND has(?,NodeName)
  AND MetricName IN (`+nativeNodeMetrics+`)
  AND bitAnd(Flags,1)=0
 GROUP BY ClusterId,NodeName,MetricName
 HAVING max(TimeUnix)>=?`,
-		args...,
+		systemtenant.WorkspaceID,
+		cluster,
+		names,
+		time.Now().Add(-CapacityLookback),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("query node capacity: %w", err)
 	}
 	defer rows.Close()
-	nodes := map[string]map[string]*NodeCapacity{}
+	nodes := map[string]NodeCapacity{}
 	for rows.Next() {
-		var cluster, name, metric, interval string
+		var name, metric, interval string
 		var value float64
 		var at time.Time
-		if err = rows.Scan(&cluster, &name, &metric, &value, &at, &interval); err != nil {
+		if err = rows.Scan(&name, &metric, &value, &at, &interval); err != nil {
 			return nil, err
 		}
 		duration, parseErr := time.ParseDuration(interval)
 		if parseErr != nil || duration <= 0 {
 			return nil, fmt.Errorf("invalid native node collection interval %q", interval)
 		}
-		if nodes[cluster] == nil {
-			nodes[cluster] = map[string]*NodeCapacity{}
-		}
-		node := nodes[cluster][name]
-		if node == nil {
-			node = &NodeCapacity{Name: name}
-			nodes[cluster][name] = node
+		node, ok := nodes[name]
+		if !ok {
+			node = NodeCapacity{Name: name}
 		}
 		if node.At.IsZero() || at.Before(node.At) {
 			node.At = at
@@ -327,17 +315,9 @@ HAVING max(TimeUnix)>=?`,
 				node.Ready = new(true)
 			}
 		}
+		nodes[name] = node
 	}
-	if err = rows.Err(); err != nil {
-		return nil, err
-	}
-	out := map[string][]NodeCapacity{}
-	for cluster, rows := range nodes {
-		for _, node := range rows {
-			out[cluster] = append(out[cluster], *node)
-		}
-	}
-	return out, nil
+	return nodes, rows.Err()
 }
 
 const nativeNodeMetrics = "'k8s.node.allocatable_cpu','k8s.node.allocatable_memory','k8s.node.condition_ready'"
@@ -430,16 +410,12 @@ ORDER BY position`
 	if err = rows.Err(); err != nil {
 		return CapacityNodePage{}, err
 	}
-	native, err := c.nodeCapacities(ctx, []string{cluster}, names)
+	native, err := c.nodeCapacities(ctx, cluster, names)
 	if err != nil {
 		return CapacityNodePage{}, err
 	}
-	byName := map[string]NodeCapacity{}
-	for _, node := range native[cluster] {
-		byName[node.Name] = node
-	}
 	for i, node := range page.Nodes {
-		capacity, ok := byName[node.Name]
+		capacity, ok := native[node.Name]
 		if !ok {
 			page.Nodes[i].Stale = true
 			continue

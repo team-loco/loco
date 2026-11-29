@@ -14,8 +14,6 @@ import (
 	"github.com/team-loco/loco/internal/systemtenant"
 )
 
-const capacityCandidatePage = 1
-
 //nolint:usestdlibvars // This is a ClickHouse SQL type, not a Go constant kind.
 const capacityStringType column.Type = "String"
 
@@ -51,11 +49,12 @@ AND TimeUnix IN (SELECT Captured FROM capacity_cohorts)
 AND (ClusterId,Attributes['source_id'],TimeUnix)
  IN (SELECT Cluster,Source,Captured FROM capacity_cohorts)`
 
+// capacitySamples walks back one collection per cluster at a time until each has a complete one.
 func (c *Client) capacitySamples(ctx context.Context, clusters []string) ([]CapacitySample, error) {
 	pending := clusters
 	out := make([]CapacitySample, 0, len(clusters))
-	for offset := 0; len(pending) > 0; offset += capacityCandidatePage {
-		candidates, counts, err := c.capacityCandidates(ctx, pending, offset)
+	for offset := 0; len(pending) > 0; offset++ {
+		candidates, err := c.capacityCandidates(ctx, pending, offset)
 		if err != nil {
 			return nil, err
 		}
@@ -67,26 +66,18 @@ func (c *Client) capacitySamples(ctx context.Context, clusters []string) ([]Capa
 		if err != nil {
 			return nil, err
 		}
-		found := map[string]bool{}
+		var incomplete []string
 		for _, candidate := range candidates {
-			if found[candidate.Cluster] {
-				continue
-			}
 			members := membership[candidate.Cluster+":"+candidate.ID()]
 			complete := float64(members.cpu) == candidate.expected && float64(members.memory) == candidate.expected &&
 				float64(members.pods) == candidate.expected
 			if complete {
 				out = append(out, candidate.CapacitySample)
-				found[candidate.Cluster] = true
+			} else {
+				incomplete = append(incomplete, candidate.Cluster)
 			}
 		}
-		next := make([]string, 0, len(pending))
-		for _, cluster := range pending {
-			if !found[cluster] && counts[cluster] == capacityCandidatePage {
-				next = append(next, cluster)
-			}
-		}
-		pending = next
+		pending = incomplete
 	}
 	return out, nil
 }
@@ -95,22 +86,21 @@ func (c *Client) capacityCandidates(
 	ctx context.Context,
 	clusters []string,
 	offset int,
-) ([]capacityCandidate, map[string]int, error) {
+) ([]capacityCandidate, error) {
 	rows, err := c.conn.Query(ctx, `SELECT ClusterId,Attributes['source_id'],TimeUnix,
 max(Value),any(ResourceAttributes['loco.collection.interval'])
 FROM otel_metrics_gauge WHERE WorkspaceId=? AND has(?,ClusterId)
 AND MetricName=? AND bitAnd(Flags,1)=0 AND TimeUnix>=?
 GROUP BY ClusterId,Attributes['source_id'],TimeUnix
 ORDER BY ClusterId,TimeUnix DESC,Attributes['source_id']
-LIMIT ?,? BY ClusterId`,
+LIMIT ?,1 BY ClusterId`,
 		systemtenant.WorkspaceID, clusters, capacitymetrics.Pods, time.Now().Add(-CapacityLookback),
-		offset, capacityCandidatePage)
+		offset)
 	if err != nil {
-		return nil, nil, fmt.Errorf("query capacity manifests: %w", err)
+		return nil, fmt.Errorf("query capacity manifests: %w", err)
 	}
 	defer rows.Close()
 	out := []capacityCandidate{}
-	counts := map[string]int{}
 	for rows.Next() {
 		var candidate capacityCandidate
 		var interval string
@@ -121,20 +111,19 @@ LIMIT ?,? BY ClusterId`,
 			&candidate.expected,
 			&interval,
 		); err != nil {
-			return nil, nil, err
+			return nil, err
 		}
 		duration, parseErr := time.ParseDuration(interval)
 		if parseErr != nil || duration <= 0 {
-			return nil, nil, fmt.Errorf("invalid capacity collection interval %q", interval)
+			return nil, fmt.Errorf("invalid capacity collection interval %q", interval)
 		}
 		if !validCapacityCount(candidate.expected) {
-			return nil, nil, errors.New("invalid capacity manifest count")
+			return nil, errors.New("invalid capacity manifest count")
 		}
 		candidate.Interval = duration
 		out = append(out, candidate)
-		counts[candidate.Cluster]++
 	}
-	return out, counts, rows.Err()
+	return out, rows.Err()
 }
 
 func validCapacityCount(count float64) bool {
