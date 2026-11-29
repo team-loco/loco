@@ -40,33 +40,48 @@ curl -sS "$LOCO_API/loco.webhook.v1.WebhookService/CreateWebhook" \
 | --- | --- |
 | `workspace_id` | Workspace that owns the webhook |
 | `url` | Endpoint, at most 2048 characters: `https` with a host name and no user info. With `WEBHOOK_ALLOW_PRIVATE_NETWORKS` on the API, `http` and private addresses are accepted too |
-| `event_types` | Event types to deliver, at most 100; an empty list delivers every event |
+| `event_types` | Event types and audit actions to deliver, at most 100; an empty list delivers every record |
 | `name` | Optional label of at most 100 characters, shown in the webhook list |
 
 `UpdateWebhook` replaces a webhook's name, URL and event types, and pending retries go to the new URL. `DeleteWebhook` removes the webhook and its deliveries. The row's menu on the **Webhooks** page offers both as **Edit** and **Delete**.
 
 A workspace holds at most 20 webhooks, the API's `LOCO_LIMIT_WEBHOOKS_PER_WORKSPACE`. A create past the limit fails with `ResourceExhausted`. A system admin can raise or lower it for one organization with `OrgService.SetOrgLimits` (`webhooks_per_workspace`); see [count limits](access.md#count-limits).
 
-### Event types
+### Record types
 
-A webhook receives each event recorded in its workspace whose type it subscribes to, or every such event when its list is empty. **Choose events** offers these types:
+A webhook receives two kinds of record: operational events, which report what the platform observed, and audit actions, which record who changed what. `event_types` names records of either kind. An empty list delivers every record recorded in the workspace. Loco never gives an audit action the name of an event type, so a name selects one kind. `CreateWebhook` and `UpdateWebhook` reject any name that is in neither table with `InvalidArgument`.
+
+Operational events:
 
 | Group | Event types |
 | --- | --- |
-| Runtime alerts | `resource.degraded`, `resource.recovered` |
-| Deployments | `deployment.created`, `deployment.canceled`, `deployment.deleted` |
+| Resources | `resource.degraded`, `resource.recovered`, `resource.partial_transferred`, `resource.deleted` |
+| Deployments | `deployment.created`, `deployment.ready`, `deployment.failed`, `deployment.crashed`, `deployment.canceled` |
 | Builds | `build.created`, `build.started`, `build.succeeded`, `build.failed`, `build.canceled` |
-| Resources | `resource.created`, `resource.updated`, `resource.deleted`, `resource.scaled`, `resource.restarted`, `resource.partial_transferred` |
-| Domains | `domain.created`, `domain.updated`, `domain.deleted` |
+| Clusters | `cluster.silent`, `cluster.recovered`, `cluster.health_changed` |
+
+Audit actions:
+
+| Group | Audit actions |
+| --- | --- |
+| Users and sessions | `user.created`, `user.updated`, `user.deleted`, `user.suspended`, `user.reinstated`, `session.revoked`, `user_sessions.revoked`, `cli_login.approved`, `cli_login.completed` |
+| System roles | `system_role.claimed`, `system_role.granted`, `system_role.revoked` |
+| Organizations | `org.created`, `org.updated`, `org.deleted`, `org.suspended`, `org.resumed`, `org.limits_changed`, `org_member.added`, `org_member.role_changed`, `org_member.removed` |
+| Invitations | `invitation.created`, `invitation.resent`, `invitation.claimed`, `invitation.revoked` |
+| Workspaces | `workspace.created`, `workspace.updated`, `workspace.deleted`, `member.added`, `member.removed` |
 | Environments | `environment.created`, `environment.updated`, `environment.deleted` |
+| Resources | `resource.created`, `resource.updated`, `resource.delete_requested`, `resource.scaled`, `resource.restarted`, `resource.transferred` |
+| Domains | `domain.created`, `domain.updated`, `domain.deleted` |
 | Secrets | `secret.set`, `secret.deleted`, `secret_key.rewrapped` |
-| Members | `member.added`, `member.removed` |
 | Tokens | `token.created`, `token.revoked` |
-| Workspace | `workspace.created`, `workspace.updated`, `workspace.deleted`, `webhook.created`, `webhook.updated`, `webhook.secret_rotated`, `webhook.deleted` |
+| Webhooks | `webhook.created`, `webhook.updated`, `webhook.deleted`, `webhook.secret_rotated`, `webhook.test`, `webhook_delivery.redelivered` |
+| Builds and deployments | `build.requested`, `build.cancel_requested`, `deployment.requested`, `deployment.cancel_requested`, `deployment.deleted` |
+| Clusters | `cluster.registered`, `cluster.created`, `cluster.join_token_issued`, `cluster.paused`, `cluster.resumed`, `cluster.removed`, `cluster.restored` |
+| Loco itself | `build_image.deleted`, `build_history.pruned`, `deployment_history.pruned` |
 
-`event_types` in the API takes any event type name. `deployment.ready`, `deployment.failed` and `deployment.crashed` reach a webhook that subscribes to all events or names them through the API.
+The **Choose events** list on the **Webhooks** page offers the types the dashboard shows.
 
-**Send test event** on a webhook's row, or `SendTestEvent`, records a `webhook.test` event and delivers it to that webhook only, whatever event types it subscribes to.
+**Send test event** on a webhook's row, or `SendTestEvent`, records a `webhook.test` audit action and delivers it to that webhook only, whatever event types it subscribes to.
 
 ### Rotate the signing secret
 

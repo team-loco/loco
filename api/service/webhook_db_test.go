@@ -749,3 +749,37 @@ func sameScope(e genDb.AuditLog, workspaceID, orgID uuid.UUID) bool {
 func targets(e genDb.AuditLog, id string) bool {
 	return e.TargetID != nil && e.TargetID.String() == id
 }
+
+func TestWebhookSubscriptionsAcceptEventTypesAndAuditActionsOnly(t *testing.T) {
+	f := newWebhookFixture(t)
+	s := NewWebhookServer(f.pool, f.queries, f.provider, false, limits.Defaults())
+	both := []string{events.BuildFailed, audit.EnvironmentCreated}
+	created, err := s.CreateWebhook(f.owner, &webhookv1.CreateWebhookRequest{
+		WorkspaceId: f.workspaceID, Url: receiverURL, EventTypes: both,
+	})
+	if err != nil {
+		t.Fatalf("create with an event type and an audit action: %v", err)
+	}
+	hookID := created.GetWebhook().GetId()
+	_, err = s.CreateWebhook(f.owner, &webhookv1.CreateWebhookRequest{
+		WorkspaceId: f.workspaceID, Url: receiverURL, EventTypes: []string{events.BuildFailed, unknownRecordType},
+	})
+	if codeOf(err) != connect.CodeInvalidArgument {
+		t.Fatalf("create with an unknown name = %v, want InvalidArgument", err)
+	}
+	_, err = s.UpdateWebhook(f.owner, &webhookv1.UpdateWebhookRequest{
+		WorkspaceId: f.workspaceID, WebhookId: hookID, Url: receiverURL, EventTypes: []string{unknownRecordType},
+	})
+	if codeOf(err) != connect.CodeInvalidArgument {
+		t.Fatalf("update with an unknown name = %v, want InvalidArgument", err)
+	}
+	updated, err := s.UpdateWebhook(f.owner, &webhookv1.UpdateWebhookRequest{
+		WorkspaceId: f.workspaceID, WebhookId: hookID, Url: receiverURL, EventTypes: []string{audit.ResourceScaled},
+	})
+	if err != nil {
+		t.Fatalf("update with an audit action: %v", err)
+	}
+	if got := updated.GetWebhook().GetEventTypes(); !slices.Equal(got, []string{audit.ResourceScaled}) {
+		t.Fatalf("event types = %v", got)
+	}
+}

@@ -37,6 +37,27 @@ const (
 	ClusterHealthChanged = "cluster.health_changed"
 )
 
+// Types lists every operational event type name.
+var Types = []string{
+	ResourceDegraded,
+	ResourceRecovered,
+	ResourcePartial,
+	ResourceDeleted,
+	DeploymentCreated,
+	DeploymentReady,
+	DeploymentFailed,
+	DeploymentCrashed,
+	DeploymentCanceled,
+	BuildCreated,
+	BuildStarted,
+	BuildSucceeded,
+	BuildFailed,
+	BuildCanceled,
+	ClusterSilent,
+	ClusterRecovered,
+	ClusterHealthChanged,
+}
+
 const (
 	retentionSpan    = "events.retention"
 	deletedAttribute = "loco.events.deleted"

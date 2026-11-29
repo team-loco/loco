@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"slices"
 	"time"
 
 	"github.com/team-loco/loco/api/audit"
@@ -37,6 +38,7 @@ const (
 
 var (
 	ErrWebhookURL       = rpcerr.NewCoded(connect.CodeInvalidArgument, "use an https URL with a host name")
+	ErrWebhookEventType = rpcerr.NewCoded(connect.CodeInvalidArgument, "unknown event type")
 	ErrWebhookNotFound  = rpcerr.NewCoded(connect.CodeNotFound, "webhook not found in this workspace")
 	ErrDeliveryNotFound = rpcerr.NewCoded(connect.CodeNotFound, "delivery not found for this webhook")
 	ErrDeliveryPending  = rpcerr.NewCoded(
@@ -129,6 +131,9 @@ func (s *WebhookServer) CreateWebhook(
 		createdBy = new(p.Entity.ID)
 	}
 	types := req.GetEventTypes()
+	if !knownRecordTypes(types) {
+		return nil, ErrWebhookEventType
+	}
 	if types == nil {
 		types = []string{}
 	}
@@ -207,6 +212,9 @@ func (s *WebhookServer) UpdateWebhook(
 		return nil, ErrWebhookURL
 	}
 	types := req.GetEventTypes()
+	if !knownRecordTypes(types) {
+		return nil, ErrWebhookEventType
+	}
 	if types == nil {
 		types = []string{}
 	}
@@ -511,4 +519,12 @@ func (s *WebhookServer) SendTestEvent(
 		return nil, err
 	}
 	return &webhookv1.SendTestEventResponse{}, nil
+}
+
+// knownRecordTypes reports whether every name is an operational event type or an audit action,
+// the two kinds of record a webhook receives.
+func knownRecordTypes(names []string) bool {
+	return !slices.ContainsFunc(names, func(name string) bool {
+		return !slices.Contains(events.Types, name) && !slices.Contains(audit.Actions, name)
+	})
 }
