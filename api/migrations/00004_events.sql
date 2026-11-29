@@ -163,7 +163,7 @@ BEGIN
         BEGIN
             DELETE FROM audit_log WHERE audit_log.seq = candidate;
             deleted := deleted + 1;
-        EXCEPTION WHEN foreign_key_violation THEN
+        EXCEPTION WHEN foreign_key_violation OR restrict_violation THEN
             NULL;
         END;
     END LOOP;

@@ -63,15 +63,15 @@ func TestRetentionDeletesExpiredRecordsAndKeepsRecentOnes(t *testing.T) {
 func TestRetentionKeepsReferencedRecordsAndStillDeletesTheRest(t *testing.T) {
 	t.Parallel()
 	pool := dbtest.NewPool(t)
-	if _, err := pool.Exec(t.Context(),
-		`CREATE TABLE audit_reference (audit_seq BIGINT NOT NULL REFERENCES audit_log (seq))`); err != nil {
+	const table = `CREATE TABLE audit_reference (audit_id UUID NOT NULL REFERENCES audit_log (id) ON DELETE RESTRICT)`
+	if _, err := pool.Exec(t.Context(), table); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := pool.Exec(t.Context(), insertSystemRecord, "2 hours", audit.RetentionBatch+10); err != nil {
 		t.Fatal(err)
 	}
 	// The oldest records fill a whole batch, so the job must move past them.
-	const reference = `INSERT INTO audit_reference SELECT seq FROM audit_log ORDER BY seq LIMIT $1`
+	const reference = `INSERT INTO audit_reference SELECT id FROM audit_log ORDER BY seq LIMIT $1`
 	if _, err := pool.Exec(t.Context(), reference, audit.RetentionBatch); err != nil {
 		t.Fatal(err)
 	}
