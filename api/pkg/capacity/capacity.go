@@ -76,15 +76,20 @@ func (r Room) Without(service string) Room {
 func roomiest(nodes []Node, platform string, size Replica) int {
 	best := -1
 	for i, node := range nodes {
-		if node.fits(platform, size) && (best < 0 || node.CPU > nodes[best].CPU) {
+		if node.Platform != platform || !node.holds(size) {
+			continue
+		}
+		if best < 0 || node.CPU > nodes[best].CPU {
 			best = i
 		}
 	}
 	return best
 }
 
-func (n Node) fits(platform string, size Replica) bool {
-	return n.Platform == platform && n.CPU >= size.CPU && n.Memory >= size.Memory && n.Pods > 0
+// holds reports whether the node has room for one more replica of size.
+func (n Node) holds(size Replica) bool {
+	enough := n.CPU >= size.CPU && n.Memory >= size.Memory
+	return enough && n.Pods > 0
 }
 
 // Added is how many replicas a deployment with replicas replicas adds to a region at once. A

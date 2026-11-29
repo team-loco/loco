@@ -41,7 +41,9 @@ func (f *deployFixture) deployReplicas(resourceID uuid.UUID, replicas int32) err
 
 // deployWith is deployReplicas with the deployment's parameters changed by change.
 func (f *deployFixture) deployWith(resourceID uuid.UUID, replicas int32, change func(*testDeploymentParams)) error {
-	ctx := context.Background()
+	ctx := reqctx.WithPrincipal(context.Background(), reqctx.Principal{
+		UserID: f.userID, ActorType: genDb.DeploymentActorTypeUser, Method: genDb.DeploymentMethodCli,
+	})
 	return withTx(ctx, f.pool, func(qtx *genDb.Queries) error {
 		counts, err := f.counts(ctx, qtx)
 		if err != nil {
@@ -141,6 +143,7 @@ func TestARedeployNeedsRoomForTheReplicasItsRolloutAdds(t *testing.T) {
 	if err := f.deployReplicas(f.resourceID, 4); err != nil {
 		t.Fatalf("first deploy: %v", err)
 	}
+	f.finishRollouts(t)
 	f.reportRoom(t, 0)
 	wantNoRoom(t, f.deployReplicas(f.resourceID, 4), "for 0 of the 1 replicas")
 
@@ -245,6 +248,7 @@ func TestAnAutoscaledRedeploySurgesFromTheReplicasRunning(t *testing.T) {
 	if err := f.deployWith(f.resourceID, 2, autoscaled); err != nil {
 		t.Fatalf("first deploy: %v", err)
 	}
+	f.finishRollouts(t)
 	if _, err := f.pool.Exec(t.Context(), "UPDATE placements SET ready_replicas = 8 WHERE resource_id = $1",
 		f.resourceID); err != nil {
 		t.Fatal(err)
@@ -290,5 +294,60 @@ func TestAReplacementDoesNotWaitForTheRoomOfThePlacementItCancels(t *testing.T) 
 	}
 	if err := f.deployBuilt(f.resourceID, 2, buildID); err != nil {
 		t.Fatalf("replacing deploy: %v", err)
+	}
+}
+
+func TestADeployWaitingForItsBuildDoesNotHideTheReplicasRunning(t *testing.T) {
+	t.Parallel()
+	f := newBuildFixture(t)
+	buildID := f.queued(t)
+	f.reportRoom(t, 64000)
+	if err := f.deployReplicas(f.resourceID, 8); err != nil {
+		t.Fatalf("first deploy: %v", err)
+	}
+	f.finishRollouts(t)
+	// 8 replicas run; a rollout of 8 more starts 2 beyond them.
+	f.reportRoom(t, 300)
+	if err := f.deployBuilt(f.resourceID, 8, buildID); err != nil {
+		t.Fatalf("deploy waiting for the build: %v", err)
+	}
+	if err := f.deployReplicas(f.resourceID, 8); err != nil {
+		t.Fatalf("replacement of the deploy waiting for the build: %v", err)
+	}
+}
+
+func TestAReplacementDoesNotCountTheReplicasOfAPlacementThatNeverDeployed(t *testing.T) {
+	t.Parallel()
+	f := newDeployFixture(t)
+	f.reportRoom(t, 600)
+	if err := f.deployReplicas(f.resourceID, 4); err != nil {
+		t.Fatalf("first deploy: %v", err)
+	}
+	// The first deploy's replicas never started, so the replacement starts all 4 of its own.
+	f.reportRoom(t, 450)
+	wantNoRoom(t, f.deployReplicas(f.resourceID, 4), "for 3 of the 4 replicas")
+}
+
+func TestPlanFreesTheRoomOfThePlacementAnUpdateCancels(t *testing.T) {
+	t.Parallel()
+	f := newDeployFixture(t)
+	f.prepareApply(t)
+	worker := func(name, logLevel, replicas string) string {
+		return "  " + name + ":\n    image: nginx:1.27\n    port: 8080\n    env: { LOG_LEVEL: " + logLevel + " }\n" +
+			"    regions:\n      us-ca-1: { cpu: 150m, memory: 64Mi, replicas: { min: " + replicas +
+			", max: " + replicas + " } }\n"
+	}
+	f.reportRoom(t, 600)
+	applyOK(t, f, planFileHeader+worker(applyWorker, "info", "2"), applyOptions{})
+
+	// The update cancels the first placement, which never deployed, so its 300m return before the
+	// update takes 300m and the new service 150m.
+	planned, err := plan(t, f, planFileHeader+worker(applyWorker, "debug", "2")+worker("zworker", "info", "1"),
+		f.workspaceReadScopes(t))
+	if err != nil {
+		t.Fatalf("Plan: %v", err)
+	}
+	if len(planned.GetErrors()) != 0 {
+		t.Fatalf("plan errors = %v, want none", planned.GetErrors())
 	}
 }

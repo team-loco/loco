@@ -33,7 +33,8 @@ type admission struct {
 }
 
 // regionDemand is what one region of a deployment of a resource environment asks of its cluster:
-// replicas of a size on the platform, autoscaled or not, beside the replicas live there.
+// replicas of a size on the platform, autoscaled or not, beside the placements the environment
+// runs.
 type regionDemand struct {
 	service    string
 	region     string
@@ -42,23 +43,25 @@ type regionDemand struct {
 	memory     string
 	replicas   int32
 	autoscaled bool
-	live       []liveDeployment
+	resource   uuid.UUID
 	cluster    uuid.UUID
+	running    []genDb.ListRunningPlacementsRow
 }
 
 // admit returns the replicas the demand adds to its cluster, or errNoRoom when fewer fit in room.
-// The placement the deploy cancels leaves the room it held. A running region counts the replicas
-// its placement asks for, or the more the cluster last reported ready, as an autoscaler may have
-// added some; an autoscaled deployment keeps that many running, or its minimum when higher.
+// The placement the deploy cancels leaves the room it held. A region runs the placement handed to
+// the cluster that was deployed; it counts the replicas that placement asks for, or the more the
+// cluster last reported ready, as an autoscaler may have added some. An autoscaled deployment
+// keeps that many running, or its minimum when higher.
 func (d regionDemand) admit(room capacity.Room) (admission, error) {
 	size, err := replicaSize(d.cpu, d.memory)
 	if err != nil {
 		return admission{}, err
 	}
 	replicas, running, current := d.replicas, false, int32(0)
-	for _, live := range d.live {
-		if live.ClusterID == d.cluster && live.PlacementStatus != genDb.PlacementStatusPending {
-			running, current = true, max(live.Replicas, live.ReadyReplicas)
+	for _, placed := range d.running {
+		if placed.ResourceID == d.resource && placed.ClusterID == d.cluster {
+			running, current = true, max(placed.Replicas, placed.ReadyReplicas)
 		}
 	}
 	if d.autoscaled {
@@ -141,9 +144,9 @@ func admitDeployment(ctx context.Context, qtx *genDb.Queries, d newDeployment) (
 	if d.restores {
 		return admitted, nil
 	}
-	live, err := listLiveDeploymentsForEnvironment(ctx, qtx, d.params.ResourceID, d.params.EnvironmentID)
+	running, err := qtx.ListRunningPlacements(ctx, d.params.EnvironmentID)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("list running placements: %w", err)
 	}
 	targets := slices.SortedFunc(slices.Values(d.targets), func(a, b placementTarget) int {
 		return bytes.Compare(a.clusterID[:], b.clusterID[:])
@@ -166,7 +169,8 @@ func admitDeployment(ctx context.Context, qtx *genDb.Queries, d newDeployment) (
 			service: serviceKey(d.params.ResourceID, d.params.EnvironmentID),
 			region:  target.region, platform: d.service.GetPlatform(), cpu: region.GetCpu(),
 			memory: region.GetMemory(), replicas: region.GetMinReplicas(),
-			autoscaled: region.GetScalers().GetEnabled(), live: live, cluster: target.clusterID,
+			autoscaled: region.GetScalers().GetEnabled(), resource: d.params.ResourceID, cluster: target.clusterID,
+			running: running,
 		}
 		admitted[target.clusterID], err = demand.admit(room)
 		if err != nil {
@@ -188,6 +192,10 @@ func roomErrors(
 	environmentID uuid.UUID,
 	platform workloadplatform.Platform,
 ) ([]configplan.Error, error) {
+	running, err := q.ListRunningPlacements(ctx, environmentID)
+	if err != nil {
+		return nil, fmt.Errorf("list running placements: %w", err)
+	}
 	rooms := map[uuid.UUID]capacity.Room{}
 	var errs []configplan.Error
 	for _, op := range operations {
@@ -199,7 +207,6 @@ func roomErrors(
 			}
 			room, loaded := rooms[cluster.ID]
 			if !loaded {
-				var err error
 				if room, err = clusterRoom(ctx, q, cluster.ID); err != nil {
 					return nil, err
 				}
@@ -209,14 +216,14 @@ func roomErrors(
 				service: serviceKey(live.resources[op.Service].ID, environmentID),
 				region:  region, platform: string(platform), cpu: target.CPU, memory: target.Memory,
 				replicas: target.MinReplicas, autoscaled: target.Autoscaling != nil,
-				live: deployments, cluster: cluster.ID,
+				resource: live.resources[op.Service].ID, cluster: cluster.ID, running: running,
 			}
-			admitted, err := demand.admit(room)
-			if err != nil {
-				errs = append(errs, configplan.Error{Service: op.Service, Path: "regions." + region, Err: err})
+			admitted, admitErr := demand.admit(room)
+			if admitErr != nil {
+				errs = append(errs, configplan.Error{Service: op.Service, Path: "regions." + region, Err: admitErr})
 				continue
 			}
-			rooms[cluster.ID] = room.Hold(string(platform), admitted.size, admitted.replicas)
+			rooms[cluster.ID] = room.Without(demand.service).Hold(string(platform), admitted.size, admitted.replicas)
 		}
 	}
 	return errs, nil
