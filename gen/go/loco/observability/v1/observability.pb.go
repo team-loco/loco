@@ -1571,7 +1571,7 @@ func (x *QueryRequestMetricsResponse) GetBuckets() []*RequestMetricBucket {
 }
 
 // path is a route template: the URL path without its query string, with segments that look like
-// IDs (numbers, UUIDs, long hex strings, long tokens containing a digit) replaced by :id.
+// IDs (numbers, UUIDs, long hex strings, long letter-and-digit tokens containing a digit) replaced by :id.
 type RequestMetricBucket struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Timestamp     *timestamppb.Timestamp `protobuf:"bytes,1,opt,name=timestamp,proto3" json:"timestamp,omitempty"`

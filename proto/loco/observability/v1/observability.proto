@@ -383,7 +383,7 @@ message QueryRequestMetricsResponse {
 }
 
 // path is a route template: the URL path without its query string, with segments that look like
-// IDs (numbers, UUIDs, long hex strings, long tokens containing a digit) replaced by :id.
+// IDs (numbers, UUIDs, long hex strings, long letter-and-digit tokens containing a digit) replaced by :id.
 message RequestMetricBucket {
   google.protobuf.Timestamp timestamp = 1;
   string region = 2;

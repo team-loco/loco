@@ -1345,7 +1345,7 @@ export const QueryRequestMetricsResponseSchema: GenMessage<QueryRequestMetricsRe
 
 /**
  * path is a route template: the URL path without its query string, with segments that look like
- * IDs (numbers, UUIDs, long hex strings, long tokens containing a digit) replaced by :id.
+ * IDs (numbers, UUIDs, long hex strings, long letter-and-digit tokens containing a digit) replaced by :id.
  *
  * @generated from message loco.observability.v1.RequestMetricBucket
  */
@@ -1393,7 +1393,7 @@ export type RequestMetricBucket = Message<"loco.observability.v1.RequestMetricBu
 
 /**
  * path is a route template: the URL path without its query string, with segments that look like
- * IDs (numbers, UUIDs, long hex strings, long tokens containing a digit) replaced by :id.
+ * IDs (numbers, UUIDs, long hex strings, long letter-and-digit tokens containing a digit) replaced by :id.
  *
  * @generated from message loco.observability.v1.RequestMetricBucket
  */

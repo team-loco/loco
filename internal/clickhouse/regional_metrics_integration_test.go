@@ -166,6 +166,26 @@ func TestRequestMetricsGroupsRouteTemplatesByRegionWithinScope(t *testing.T) {
 	if len(got.GetBuckets()) != 1 || got.GetBuckets()[0].GetRequests() != 1 {
 		t.Fatalf("template filter=%v", got)
 	}
+	for _, path := range []string{"/files/a1B2c3D4e5F6g7H8i9J0", "/posts/release-2026-notes-edition"} {
+		insert(testWorkspaceID, testEnvironmentID, testResourceID, testRegion, path, "10", "200", true)
+	}
+	for filter, want := range map[string]string{
+		"/files/": "/files/:id",
+		"/posts/": "/posts/release-2026-notes-edition",
+	} {
+		req.Regions, req.Path = nil, filter
+		got, err = f.client.QueryRequestMetrics(
+			t.Context(),
+			req,
+			RequestMetricsLimits{MaxGroups: 100, MaxMemoryBytes: 256 * 1024 * 1024, MaxRowsRead: 10000000},
+		)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(got.GetBuckets()) != 1 || got.GetBuckets()[0].GetPath() != want {
+			t.Fatalf("filter %q=%v, want path %q", filter, got, want)
+		}
+	}
 	req.Regions = nil
 	req.Path = ""
 	if _, err = f.client.QueryRequestMetrics(

@@ -22,12 +22,12 @@ const (
 )
 
 // routeTemplate replaces path segments that look like IDs with :id: numbers, UUIDs, hex strings
-// of 16 or more characters, and tokens of 20 or more characters that contain a digit.
+// of 16 or more characters, and runs of 20 or more letters and digits that contain a digit.
 const rawPath = `splitByChar('?', LogAttributes['path'])[1]`
 
 const routeTemplate = `arrayStringConcat(arrayMap(s -> if(
  match(s, '^([0-9]+|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}|[0-9a-fA-F]{16,})$')
- OR (length(s) >= 20 AND match(s, '^[A-Za-z0-9_-]+$') AND match(s, '[0-9]')), ':id', s),
+ OR (length(s) >= 20 AND match(s, '^[A-Za-z0-9]+$') AND match(s, '[0-9]')), ':id', s),
  splitByChar('/', ` + rawPath + `)), '/')`
 
 var ErrRequestMetricsTooBroad = errors.New("request metrics query exceeds its limits")
