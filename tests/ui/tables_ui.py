@@ -570,7 +570,7 @@ def resources(page):
     ).to_have_attribute("aria-sort", "ascending")
     color = "node => getComputedStyle(node).color"
     assert table.locator("th[aria-sort]").evaluate(color) != table.get_by_role(
-        "columnheader", name="Size", exact=True
+        "columnheader", name="Configured size", exact=True
     ).evaluate(color), "the sorted column looks like the others"
     check_layout(table)
     name_width = head_width(table, "Resource")
@@ -586,7 +586,7 @@ def resources(page):
     expect_pointer(page, row.get_by_role("cell").nth(3))
     check_row_states(page, row)
     check_arrow(page, table, row, row.get_by_role("button", name="Actions for api"))
-    table = check_resize(page, table, "Resource", "Size", resources_table)
+    table = check_resize(page, table, "Resource", "Configured size", resources_table)
 
     show_all_columns(page, table)
     expect(table.get_by_role("columnheader", name="Image", exact=True)).to_be_visible()

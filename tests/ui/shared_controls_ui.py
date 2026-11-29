@@ -2009,7 +2009,7 @@ def resources(page):
             expect(table.get_by_role("row").nth(1)).to_contain_text("controls-zeta")
             name.press("Enter")
             expect(table.get_by_role("row").nth(1)).to_contain_text("controls-alpha")
-            first_click_sorts_descending(table, "Size", "controls-zeta")
+            first_click_sorts_descending(table, "Configured size", "controls-zeta")
             table.get_by_role("button", name="Add a column", exact=True).click()
             created = page.get_by_role("menuitemcheckbox", name="Created")
             created.click()
