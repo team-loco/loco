@@ -570,6 +570,7 @@ func TestDomainRPCUsesTheSelectedEnvironmentsPortAndPrimary(t *testing.T) {
 					testServiceDefaults(),
 					testClusterSilentAfter,
 					limits.Defaults(),
+					nil,
 				)
 				response, getErr := resources.GetResource(
 					f.tenant.owner(t),

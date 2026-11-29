@@ -78,7 +78,14 @@ func TestDeletingTheLastConfiguredEnvironmentKeepsTheResourceDiscoverable(t *tes
 	if err != nil || len(configurations) != 0 {
 		t.Fatalf("remaining configurations = %v (%v), want none", configurations, err)
 	}
-	resources := NewResourceServer(f.pool, f.queries, testServiceDefaults(), testClusterSilentAfter, limits.Defaults())
+	resources := NewResourceServer(
+		f.pool,
+		f.queries,
+		testServiceDefaults(),
+		testClusterSilentAfter,
+		limits.Defaults(),
+		nil,
+	)
 	listed, err := resources.ListWorkspaceResources(ctx, &resourcev1.ListWorkspaceResourcesRequest{
 		WorkspaceId: workspaceID.String(), EnvironmentId: staging.String(), EnvironmentScoped: true,
 	})

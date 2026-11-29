@@ -38,7 +38,14 @@ func TestUpdateResourceSetsTheFailurePolicyWithoutDeploying(t *testing.T) {
 	}
 	before := f.placement(t, f.clusterID)
 	count := f.count(t, `SELECT count(*) FROM deployments WHERE resource_id=$1`)
-	server := NewResourceServer(f.pool, f.queries, testServiceDefaults(), testClusterSilentAfter, limits.Defaults())
+	server := NewResourceServer(
+		f.pool,
+		f.queries,
+		testServiceDefaults(),
+		testClusterSilentAfter,
+		limits.Defaults(),
+		nil,
+	)
 	ctx := f.rolloutContext(t)
 	workspaceID := f.workspaceID(t)
 	reader := []genDb.EntityScope{
@@ -178,7 +185,14 @@ func TestCancelRestoresTheSnapshotsPolicyAfterConfigurationAndRegionsChange(t *t
 	}
 	f.finishRollouts(t)
 	original := f.getDeployment(t, previous.GetDeploymentId())
-	server := NewResourceServer(f.pool, f.queries, testServiceDefaults(), testClusterSilentAfter, limits.Defaults())
+	server := NewResourceServer(
+		f.pool,
+		f.queries,
+		testServiceDefaults(),
+		testClusterSilentAfter,
+		limits.Defaults(),
+		nil,
+	)
 	nextPolicy := &deploymentv1.FailurePolicy{
 		RestartPolicy:        deploymentv1.RestartPolicy_RESTART_POLICY_NEVER,
 		DeployTimeoutSeconds: 300,
@@ -269,7 +283,14 @@ func TestFailurePolicyUpdateDoesNotWaitForAnotherEnvironment(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(f.rolloutContext(t), 5*time.Second)
 	defer cancel()
-	server := NewResourceServer(f.pool, f.queries, testServiceDefaults(), testClusterSilentAfter, limits.Defaults())
+	server := NewResourceServer(
+		f.pool,
+		f.queries,
+		testServiceDefaults(),
+		testClusterSilentAfter,
+		limits.Defaults(),
+		nil,
+	)
 	policy := &deploymentv1.FailurePolicy{
 		RestartPolicy:        deploymentv1.RestartPolicy_RESTART_POLICY_NEVER,
 		DeployTimeoutSeconds: 300,
@@ -337,6 +358,7 @@ func TestExplicitReplayUsesItsSnapshotWithoutMutableEnvironmentDefaults(t *testi
 					testServiceDefaults(),
 					testClusterSilentAfter,
 					limits.Defaults(),
+					nil,
 				)
 				policy := &deploymentv1.FailurePolicy{
 					RestartPolicy:        deploymentv1.RestartPolicy_RESTART_POLICY_NEVER,
