@@ -16,11 +16,14 @@ SELECT r.id, r.name, r.workspace_id, w.org_id
 FROM resources r JOIN workspaces w ON w.id = r.workspace_id
 WHERE ($1::uuid IS NULL OR r.workspace_id = $1)
   AND ($2::uuid[] IS NULL OR r.id = ANY($2))
+  AND strpos(lower(r.name), lower($3::text)) > 0
+ORDER BY r.name, r.id
 `
 
 type ListAllocationResourcesParams struct {
 	WorkspaceID *uuid.UUID  `json:"workspaceId"`
 	Ids         []uuid.UUID `json:"ids"`
+	Query       string      `json:"query"`
 }
 
 type ListAllocationResourcesRow struct {
@@ -31,7 +34,7 @@ type ListAllocationResourcesRow struct {
 }
 
 func (q *Queries) ListAllocationResources(ctx context.Context, arg ListAllocationResourcesParams) ([]ListAllocationResourcesRow, error) {
-	rows, err := q.db.Query(ctx, listAllocationResources, arg.WorkspaceID, arg.Ids)
+	rows, err := q.db.Query(ctx, listAllocationResources, arg.WorkspaceID, arg.Ids, arg.Query)
 	if err != nil {
 		return nil, err
 	}
@@ -62,12 +65,15 @@ JOIN organizations o ON o.id = w.org_id
 LEFT JOIN resources r ON r.workspace_id = w.id
 WHERE ($1::uuid IS NULL OR w.org_id = $1)
   AND ($2::uuid[] IS NULL OR w.id = ANY($2))
+  AND strpos(lower(w.name), lower($3::text)) > 0
 GROUP BY w.id, o.name
+ORDER BY w.name, w.id
 `
 
 type ListAllocationWorkspacesParams struct {
 	OrgID *uuid.UUID  `json:"orgId"`
 	Ids   []uuid.UUID `json:"ids"`
+	Query string      `json:"query"`
 }
 
 type ListAllocationWorkspacesRow struct {
@@ -79,7 +85,7 @@ type ListAllocationWorkspacesRow struct {
 }
 
 func (q *Queries) ListAllocationWorkspaces(ctx context.Context, arg ListAllocationWorkspacesParams) ([]ListAllocationWorkspacesRow, error) {
-	rows, err := q.db.Query(ctx, listAllocationWorkspaces, arg.OrgID, arg.Ids)
+	rows, err := q.db.Query(ctx, listAllocationWorkspaces, arg.OrgID, arg.Ids, arg.Query)
 	if err != nil {
 		return nil, err
 	}

@@ -68,7 +68,40 @@ func (c *Client) capacityTotals(
 	if err != nil {
 		return nil, err
 	}
+	query, args, err := capacityTotalsQuery(scope)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := c.conn.Query(ctx, query, args...)
+	if err != nil {
+		return nil, fmt.Errorf("aggregate capacity: %w", err)
+	}
+	defer rows.Close()
+	out := []CapacityTotals{}
+	for rows.Next() {
+		var row CapacityTotals
+		if err = rows.Scan(
+			&row.Cluster,
+			&row.Node,
+			&row.Organization,
+			&row.Workspace,
+			&row.Resource,
+			&row.CPU,
+			&row.Memory,
+			&row.BuildCPU,
+			&row.BuildMemory,
+			&row.Pods,
+			&row.Resources,
+		); err != nil {
+			return nil, err
+		}
+		out = append(out, row)
+	}
+	return out, rows.Err()
+}
 
+// capacityTotalsQuery aggregates the pods of the cohorts in the capacity_cohorts external table.
+func capacityTotalsQuery(scope CapacityScope) (string, []any, error) {
 	var dimensions string
 	switch scope.Group {
 	case CapacityByNode:
@@ -78,7 +111,7 @@ func (c *Client) capacityTotals(
 	case CapacityByResource:
 		dimensions = "'' AS cluster,'' AS node,any(organization) AS organization,workspace,resource"
 	default:
-		return nil, errors.New("invalid capacity grouping")
+		return "", nil, errors.New("invalid capacity grouping")
 	}
 	args := []any{systemtenant.WorkspaceID, capacitymetrics.CPU, capacitymetrics.Memory}
 	filters := []string{}
@@ -114,27 +147,85 @@ any(Attributes['organization_id']) AS organization,
  maxIf(Value,MetricName='` + capacitymetrics.Memory + `') AS memory
  FROM otel_metrics_gauge WHERE ` + capacityCohortFilter + `
  AND MetricName IN (?,?)` + where + ` GROUP BY cluster,pod
- ) SELECT ` + dimensions + `,toInt64(round(sumIf(cpu,build='' AND (?='' OR environment=?))*1000)),
- toInt64(sumIf(memory,build='' AND (?='' OR environment=?))),
- toInt64(round(sumIf(cpu,build!='')*1000)),toInt64(sumIf(memory,build!='')),toInt32(count()),
- toInt32(uniqExactIf(tuple(pods.workspace,pods.resource),pods.workspace!='' AND pods.resource!=''))
+ ) SELECT ` + dimensions + `,toInt64(round(sumIf(cpu,build='' AND (?='' OR environment=?))*1000)) AS runtime_cpu,
+ toInt64(sumIf(memory,build='' AND (?='' OR environment=?))) AS runtime_memory,
+ toInt64(round(sumIf(cpu,build!='')*1000)) AS build_cpu,toInt64(sumIf(memory,build!='')) AS build_memory,
+ toInt32(count()) AS pod_count,
+ toInt32(uniqExactIf(tuple(pods.workspace,pods.resource),pods.workspace!='' AND pods.resource!='')) AS resource_count
 FROM pods GROUP BY cluster,node,workspace,resource`
 	// Each runtime dimension uses the same environment predicate.
 	args = append(args, scope.Environment, scope.Environment)
-	rows, err := c.conn.Query(ctx, query, args...)
+	return query, args, nil
+}
+
+// CapacityRank orders a known set of workspaces or resources by reservation and selects one page.
+// Keys without reservations rank as zero; Names break ties.
+type CapacityRank struct {
+	Keys, Names []string
+	Memory      bool
+	// Builds adds build reservations to the ordering value.
+	Builds        bool
+	Ascending     bool
+	Limit, Offset int
+}
+
+// CapacityRanked returns one page of rank.Keys, ordered by their reservations in the
+// latest complete collection of each cluster.
+func (c *Client) CapacityRanked(
+	ctx context.Context,
+	clusters []string,
+	scope CapacityScope,
+	rank CapacityRank,
+) ([]CapacityTotals, []CapacitySample, error) {
+	ctx, cancel := context.WithTimeout(ctx, c.queryTimeout)
+	defer cancel()
+	samples, err := c.capacitySamples(ctx, clusters)
 	if err != nil {
-		return nil, fmt.Errorf("aggregate capacity: %w", err)
+		return nil, nil, err
+	}
+	key := "workspace"
+	if scope.Group == CapacityByResource {
+		key = "resource"
+	}
+	totals, args, err := capacityTotalsQuery(scope)
+	if err != nil {
+		return nil, nil, err
+	}
+	cohorts, err := capacityCohorts(ctx, samples)
+	if err != nil {
+		return nil, nil, err
+	}
+	metric := "cpu"
+	if rank.Memory {
+		metric = "memory"
+	}
+	value := "t.runtime_" + metric
+	if rank.Builds {
+		value += "+t.build_" + metric
+	}
+	direction := "DESC"
+	if rank.Ascending {
+		direction = "ASC"
+	}
+	query := `SELECT k.1,t.organization,t.runtime_cpu,t.runtime_memory,t.build_cpu,t.build_memory,
+ t.pod_count,t.resource_count
+FROM (SELECT arrayJoin(arrayZip(CAST(? AS Array(String)),CAST(? AS Array(String)))) AS k) AS keys
+LEFT JOIN (` + totals + `) AS t ON t.` + key + `=k.1
+ORDER BY ` + value + ` ` + direction + `,k.2,k.1 LIMIT ? OFFSET ?`
+	args = append([]any{rank.Keys, rank.Names}, args...)
+	args = append(args, rank.Limit, rank.Offset)
+	rows, err := c.conn.Query(cohorts, query, args...)
+	if err != nil {
+		return nil, nil, fmt.Errorf("rank capacity: %w", err)
 	}
 	defer rows.Close()
 	out := []CapacityTotals{}
 	for rows.Next() {
-		var row CapacityTotals
+		var id string
+		row := CapacityTotals{Workspace: scope.Workspace}
 		if err = rows.Scan(
-			&row.Cluster,
-			&row.Node,
+			&id,
 			&row.Organization,
-			&row.Workspace,
-			&row.Resource,
 			&row.CPU,
 			&row.Memory,
 			&row.BuildCPU,
@@ -142,11 +233,19 @@ FROM pods GROUP BY cluster,node,workspace,resource`
 			&row.Pods,
 			&row.Resources,
 		); err != nil {
-			return nil, err
+			return nil, nil, err
+		}
+		if key == "resource" {
+			row.Resource = id
+		} else {
+			row.Workspace = id
 		}
 		out = append(out, row)
 	}
-	return out, rows.Err()
+	if err = rows.Err(); err != nil {
+		return nil, nil, err
+	}
+	return out, samples, nil
 }
 
 type NodeCapacity struct {
@@ -159,24 +258,33 @@ type NodeCapacity struct {
 	Stale                         bool
 }
 
-func (c *Client) nodeCapacities(ctx context.Context, clusters []string) (map[string][]NodeCapacity, error) {
+// nodeCapacities reads native node capacity; nil names reads every node of the clusters.
+func (c *Client) nodeCapacities(
+	ctx context.Context,
+	clusters, names []string,
+) (map[string][]NodeCapacity, error) {
 	if len(clusters) == 0 {
 		return map[string][]NodeCapacity{}, nil
 	}
+	nameFilter := ""
+	args := []any{systemtenant.WorkspaceID, clusters}
+	if names != nil {
+		nameFilter = " AND has(?,NodeName)"
+		args = append(args, names)
+	}
+	args = append(args, time.Now().Add(-CapacityLookback))
 
 	rows, err := c.conn.Query(
 		ctx,
 		`SELECT ClusterId,NodeName,MetricName,
  argMax(Value,TimeUnix),max(TimeUnix),argMax(CollectionInterval,TimeUnix)
  FROM otel_metrics_gauge WHERE WorkspaceId=? AND has(?,ClusterId)
- AND NodeName!=''
- AND MetricName IN ('k8s.node.allocatable_cpu','k8s.node.allocatable_memory','k8s.node.condition_ready')
+ AND NodeName!=''`+nameFilter+`
+ AND MetricName IN (`+nativeNodeMetrics+`)
  AND bitAnd(Flags,1)=0
 GROUP BY ClusterId,NodeName,MetricName
 HAVING max(TimeUnix)>=?`,
-		systemtenant.WorkspaceID,
-		clusters,
-		time.Now().Add(-CapacityLookback),
+		args...,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("query node capacity: %w", err)
@@ -230,6 +338,97 @@ HAVING max(TimeUnix)>=?`,
 		}
 	}
 	return out, nil
+}
+
+const nativeNodeMetrics = "'k8s.node.allocatable_cpu','k8s.node.allocatable_memory','k8s.node.condition_ready'"
+
+// CapacityNodePage is one page of a cluster's nodes, ranked by reservation.
+type CapacityNodePage struct {
+	Sample *CapacitySample
+	Nodes  []NodeCapacity
+	Total  int
+}
+
+// CapacityNodes searches, ranks and pages a cluster's nodes: every node with native
+// capacity or reservations in the latest complete collection.
+func (c *Client) CapacityNodes(
+	ctx context.Context,
+	cluster, search string,
+	memory bool,
+	limit, offset int,
+) (CapacityNodePage, error) {
+	ctx, cancel := context.WithTimeout(ctx, c.queryTimeout)
+	defer cancel()
+	samples, err := c.capacitySamples(ctx, []string{cluster})
+	if err != nil {
+		return CapacityNodePage{}, err
+	}
+	page := CapacityNodePage{}
+	if len(samples) > 0 {
+		page.Sample = &samples[0]
+	}
+	reserved, args, err := capacityTotalsQuery(CapacityScope{Group: CapacityByNode})
+	if err != nil {
+		return CapacityNodePage{}, err
+	}
+	cohorts, err := capacityCohorts(ctx, samples)
+	if err != nil {
+		return CapacityNodePage{}, err
+	}
+	value := "r.runtime_cpu+r.build_cpu"
+	if memory {
+		value = "r.runtime_memory+r.build_memory"
+	}
+	query := `WITH reserved AS (` + reserved + `)
+SELECT n.node,r.runtime_cpu+r.build_cpu,r.runtime_memory+r.build_memory,r.resource_count,
+ toInt64(count() OVER ())
+FROM (
+ SELECT DISTINCT NodeName AS node FROM otel_metrics_gauge
+ WHERE WorkspaceId=? AND ClusterId=? AND NodeName!='' AND MetricName IN (` + nativeNodeMetrics + `)
+ AND bitAnd(Flags,1)=0 AND TimeUnix>=?
+ UNION DISTINCT SELECT node FROM reserved
+) AS n LEFT JOIN reserved AS r ON r.node=n.node
+WHERE positionCaseInsensitive(n.node,?)>0
+ORDER BY ` + value + ` DESC,n.node LIMIT ? OFFSET ?`
+	args = append(args, systemtenant.WorkspaceID, cluster, time.Now().Add(-CapacityLookback), search, limit, offset)
+	rows, err := c.conn.Query(cohorts, query, args...)
+	if err != nil {
+		return CapacityNodePage{}, fmt.Errorf("rank nodes: %w", err)
+	}
+	defer rows.Close()
+	names := []string{}
+	for rows.Next() {
+		var node NodeCapacity
+		var total int64
+		if err = rows.Scan(&node.Name, &node.RequestedCPU, &node.RequestedMemory, &node.Resources, &total); err != nil {
+			return CapacityNodePage{}, err
+		}
+		page.Total = int(total)
+		page.Nodes = append(page.Nodes, node)
+		names = append(names, node.Name)
+	}
+	if err = rows.Err(); err != nil {
+		return CapacityNodePage{}, err
+	}
+	native, err := c.nodeCapacities(ctx, []string{cluster}, names)
+	if err != nil {
+		return CapacityNodePage{}, err
+	}
+	byName := map[string]NodeCapacity{}
+	for _, node := range native[cluster] {
+		byName[node.Name] = node
+	}
+	for i, node := range page.Nodes {
+		capacity, ok := byName[node.Name]
+		if !ok {
+			page.Nodes[i].Stale = true
+			continue
+		}
+		capacity.RequestedCPU, capacity.RequestedMemory = node.RequestedCPU, node.RequestedMemory
+		capacity.Resources = node.Resources
+		page.Nodes[i] = capacity
+	}
+	return page, nil
 }
 
 // CapacityInventory reads each cluster under one request budget and merges the

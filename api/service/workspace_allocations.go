@@ -14,6 +14,8 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
+const workspaceAllocationPage = 25
+
 func allocationClusters(ctx context.Context, queries genDb.Querier) ([]string, error) {
 	rows, err := queries.ListAdminClusters(ctx)
 	if err != nil {
@@ -58,7 +60,10 @@ func (s *ClusterAdminServer) ListWorkspaceAllocations(
 		}
 		return nil, err
 	}
-	metadata, err := s.queries.ListAllocationWorkspaces(ctx, genDb.ListAllocationWorkspacesParams{OrgID: &org})
+	metadata, err := s.queries.ListAllocationWorkspaces(
+		ctx,
+		genDb.ListAllocationWorkspacesParams{OrgID: &org, Query: req.GetQuery()},
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -66,56 +71,46 @@ func (s *ClusterAdminServer) ListWorkspaceAllocations(
 	if err != nil {
 		return nil, err
 	}
-	workspaceIDs := make([]string, 0, len(metadata))
-	for _, row := range metadata {
-		workspaceIDs = append(workspaceIDs, row.ID.String())
+	rank := ch.CapacityRank{
+		Keys:      make([]string, 0, len(metadata)),
+		Names:     make([]string, 0, len(metadata)),
+		Memory:    req.GetMemory(),
+		Builds:    true,
+		Ascending: req.GetAscending(),
+		Limit:     workspaceAllocationPage,
+		Offset:    int(req.GetPage()) * workspaceAllocationPage,
 	}
-	totals, samples, err := s.clickhouse.CapacityInventory(
+	byID := map[string]genDb.ListAllocationWorkspacesRow{}
+	for _, row := range metadata {
+		rank.Keys = append(rank.Keys, row.ID.String())
+		rank.Names = append(rank.Names, row.Name)
+		byID[row.ID.String()] = row
+	}
+	totals, samples, err := s.clickhouse.CapacityRanked(
 		ctx,
 		clusters,
-		ch.CapacityScope{Group: ch.CapacityByWorkspace, Workspaces: workspaceIDs},
+		ch.CapacityScope{Group: ch.CapacityByWorkspace, Workspaces: rank.Keys},
+		rank,
 	)
 	if err != nil {
 		return nil, err
 	}
-	byWorkspace := map[string]ch.CapacityTotals{}
-	for _, row := range totals {
-		byWorkspace[row.Workspace] = row
+	out := &clusterv1.ListWorkspaceAllocationsResponse{
+		TotalCount: int32(len(metadata)),
+		Coverage:   allocationCoverage(samples, len(clusters)),
+		Memory:     req.GetMemory(),
 	}
-	consumers := []*clusterv1.AllocationConsumer{}
-	for _, row := range metadata {
-		if !allocationMatches(row.Name, req.GetQuery()) {
-			continue
-		}
-		total := byWorkspace[row.ID.String()]
-		consumers = append(
-			consumers,
-			&clusterv1.AllocationConsumer{
-				Id:            row.ID.String(),
+	for _, total := range totals {
+		row := byID[total.Workspace]
+		out.Workspaces = append(
+			out.Workspaces,
+			&clusterv1.WorkspaceAllocation{
+				WorkspaceId:   total.Workspace,
 				Name:          row.Name,
 				OrgId:         org.String(),
 				ResourceCount: row.ResourceCount,
 				CpuMillicores: total.CPU + total.BuildCPU,
 				MemoryBytes:   total.Memory + total.BuildMemory,
-			},
-		)
-	}
-	sortAllocationConsumers(consumers, req.GetMemory(), req.GetAscending())
-	out := &clusterv1.ListWorkspaceAllocationsResponse{
-		TotalCount: int32(len(consumers)),
-		Coverage:   allocationCoverage(samples, len(clusters)),
-		Memory:     req.GetMemory(),
-	}
-	for _, row := range allocationPage(consumers, req.GetPage(), 25) {
-		out.Workspaces = append(
-			out.Workspaces,
-			&clusterv1.WorkspaceAllocation{
-				WorkspaceId:   row.GetId(),
-				Name:          row.GetName(),
-				OrgId:         row.GetOrgId(),
-				ResourceCount: row.GetResourceCount(),
-				CpuMillicores: row.GetCpuMillicores(),
-				MemoryBytes:   row.GetMemoryBytes(),
 			},
 		)
 	}

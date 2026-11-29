@@ -3,6 +3,7 @@ package service
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"testing"
 	"time"
 
@@ -323,6 +324,76 @@ func TestCapacityTelemetryResourceReadsPreserveEnvironmentAndResourceGrants(t *t
 	)
 	if !errors.Is(err, ErrEnvironmentNotFound) {
 		t.Fatalf("foreign environment = %v", err)
+	}
+}
+
+const (
+	rankedA = "rank-a"
+	rankedB = "rank-b"
+	rankedC = "rank-c"
+)
+
+func TestResourceAllocationsSearchRankAndPageInTheQuery(t *testing.T) {
+	t.Parallel()
+	f := newDeployFixture(t)
+	client := newTestClickHouse(t)
+	workspace := f.tenant.workspace(t, "capacity-ranking")
+	environment := f.tenant.defaultEnvironment(t, workspace)
+	ids := map[string]uuid.UUID{}
+	for _, name := range []string{rankedA, rankedB, rankedC, "unranked"} {
+		ids[name] = f.tenant.resource(t, workspace, name, &resourcev1.ServiceSpec{})
+	}
+	pods := make([]reservationPod, 0, 3)
+	for name, memory := range map[string]int64{rankedA: 300, rankedB: 100, "unranked": 999} {
+		pods = append(pods, reservationPod{
+			node:        reservationNode,
+			workspace:   workspace.String(),
+			resource:    ids[name].String(),
+			environment: environment.String(),
+			cpu:         1,
+			memory:      memory * mebibyte,
+		})
+	}
+	publishReservationPods(t, client, f.clusterID, time.Now().UTC().Truncate(time.Millisecond).Add(-time.Minute), pods)
+	server := NewResourceServer(
+		f.pool,
+		f.queries,
+		testServiceDefaults(),
+		testClusterSilentAfter,
+		limits.Defaults(),
+		client,
+	)
+	for _, tc := range []struct {
+		ascending bool
+		page      int32
+		want      []string
+	}{
+		{page: 0, want: []string{rankedA, rankedB}},
+		{page: 1, want: []string{rankedC}},
+		{ascending: true, page: 0, want: []string{rankedC, rankedB}},
+	} {
+		reply, err := server.ListResourceAllocations(
+			f.tenant.owner(t),
+			&resourcev1.ListResourceAllocationsRequest{
+				WorkspaceId:   workspace.String(),
+				EnvironmentId: environment.String(),
+				Query:         "RANK-",
+				Memory:        true,
+				Ascending:     tc.ascending,
+				Page:          tc.page,
+				PageSize:      2,
+			},
+		)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := []string{}
+		for _, row := range reply.GetResources() {
+			got = append(got, row.GetName())
+		}
+		if reply.GetTotalCount() != 3 || !slices.Equal(got, tc.want) {
+			t.Fatalf("ascending=%v page=%d: total=%d rows=%v", tc.ascending, tc.page, reply.GetTotalCount(), got)
+		}
 	}
 }
 

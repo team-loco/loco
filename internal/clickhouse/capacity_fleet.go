@@ -35,7 +35,7 @@ func (c *Client) capacityClusters(
 	clusters []string,
 	samples []CapacitySample,
 ) ([]CapacityCluster, error) {
-	native, err := c.nodeCapacities(ctx, clusters)
+	native, err := c.nodeCapacities(ctx, clusters, nil)
 	if err != nil {
 		return nil, err
 	}

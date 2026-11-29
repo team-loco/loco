@@ -5,10 +5,14 @@ JOIN organizations o ON o.id = w.org_id
 LEFT JOIN resources r ON r.workspace_id = w.id
 WHERE (sqlc.narg('org_id')::uuid IS NULL OR w.org_id = sqlc.narg('org_id'))
   AND (sqlc.narg('ids')::uuid[] IS NULL OR w.id = ANY(sqlc.narg('ids')))
-GROUP BY w.id, o.name;
+  AND strpos(lower(w.name), lower(sqlc.arg('query')::text)) > 0
+GROUP BY w.id, o.name
+ORDER BY w.name, w.id;
 
 -- name: ListAllocationResources :many
 SELECT r.id, r.name, r.workspace_id, w.org_id
 FROM resources r JOIN workspaces w ON w.id = r.workspace_id
 WHERE (sqlc.narg('workspace_id')::uuid IS NULL OR r.workspace_id = sqlc.narg('workspace_id'))
-  AND (sqlc.narg('ids')::uuid[] IS NULL OR r.id = ANY(sqlc.narg('ids')));
+  AND (sqlc.narg('ids')::uuid[] IS NULL OR r.id = ANY(sqlc.narg('ids')))
+  AND strpos(lower(r.name), lower(sqlc.arg('query')::text)) > 0
+ORDER BY r.name, r.id;

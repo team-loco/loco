@@ -22,6 +22,8 @@ import (
 	ch "github.com/team-loco/loco/internal/clickhouse"
 )
 
+const clusterNodePage = 10
+
 const allocationKindWorkspace = "workspace"
 const allocationKindResource = "resource"
 const allocationKindSystem = "system"
@@ -80,30 +82,19 @@ func (s *ClusterAdminServer) ListClusterNodes(
 		}
 		return nil, err
 	}
-	data, err := s.clickhouse.CapacityClusters(ctx, []string{req.GetClusterId()})
+	page, err := s.clickhouse.CapacityNodes(
+		ctx,
+		req.GetClusterId(),
+		req.GetQuery(),
+		req.GetMemory(),
+		clusterNodePage,
+		int(req.GetPage())*clusterNodePage,
+	)
 	if err != nil {
 		return nil, err
 	}
-	out := clusterNodeResponse(data[0])
-	nodes := out.GetNodes()
-	filtered := make([]*clusterv1.NodeCapacity, 0, len(nodes))
-	for _, node := range nodes {
-		if allocationMatches(node.GetName(), req.GetQuery()) {
-			filtered = append(filtered, node)
-		}
-	}
-	slices.SortFunc(filtered, func(a, b *clusterv1.NodeCapacity) int {
-		av, bv := a.GetCpuMillicoresRequested(), b.GetCpuMillicoresRequested()
-		if req.GetMemory() {
-			av, bv = a.GetMemoryBytesRequested(), b.GetMemoryBytesRequested()
-		}
-		if order := cmp.Compare(bv, av); order != 0 {
-			return order
-		}
-		return cmp.Compare(a.GetName(), b.GetName())
-	})
-	out.TotalCount = int32(len(filtered))
-	out.Nodes = allocationPage(filtered, req.GetPage(), 10)
+	out := clusterNodeResponse(ch.CapacityCluster{Sample: page.Sample, Nodes: page.Nodes})
+	out.TotalCount = int32(page.Total)
 	return out, nil
 }
 

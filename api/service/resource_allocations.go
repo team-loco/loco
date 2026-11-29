@@ -1,9 +1,7 @@
 package service
 
 import (
-	"cmp"
 	"context"
-	"slices"
 
 	"buf.build/go/protovalidate"
 	"connectrpc.com/connect/v2"
@@ -39,7 +37,7 @@ func (s *ResourceServer) ListResourceAllocations(
 	}
 	metadata, err := s.queries.ListAllocationResources(
 		ctx,
-		genDb.ListAllocationResourcesParams{WorkspaceID: &workspace, Ids: ids},
+		genDb.ListAllocationResourcesParams{WorkspaceID: &workspace, Ids: ids, Query: req.GetQuery()},
 	)
 	if err != nil {
 		return nil, err
@@ -48,36 +46,41 @@ func (s *ResourceServer) ListResourceAllocations(
 	if err != nil {
 		return nil, err
 	}
+	size := int(req.GetPageSize())
+	if size == 0 {
+		size = 25
+	}
+	rank := ch.CapacityRank{
+		Keys:      make([]string, 0, len(metadata)),
+		Names:     make([]string, 0, len(metadata)),
+		Memory:    req.GetMemory(),
+		Ascending: req.GetAscending(),
+		Limit:     size,
+		Offset:    int(req.GetPage()) * size,
+	}
+	names := map[string]string{}
+	for _, row := range metadata {
+		rank.Keys = append(rank.Keys, row.ID.String())
+		rank.Names = append(rank.Names, row.Name)
+		names[row.ID.String()] = row.Name
+	}
 	scope := ch.CapacityScope{
-		Group:       allocationKindResource,
+		Group:       ch.CapacityByResource,
 		Workspace:   workspace.String(),
 		Environment: req.GetEnvironmentId(),
+		Resources:   rank.Keys,
 	}
-	if ids != nil {
-		scope.Resources = make([]string, 0, len(ids))
-		for _, id := range ids {
-			scope.Resources = append(scope.Resources, id.String())
-		}
-	}
-	totals, samples, err := s.clickhouse.CapacityInventory(ctx, clusters, scope)
+	totals, samples, err := s.clickhouse.CapacityRanked(ctx, clusters, scope, rank)
 	if err != nil {
 		return nil, err
 	}
-	byResource := map[string]ch.CapacityTotals{}
-	for _, row := range totals {
-		byResource[row.Resource] = row
-	}
-	resources := []*resourcev1.ResourceReservation{}
-	for _, row := range metadata {
-		if !allocationMatches(row.Name, req.GetQuery()) {
-			continue
-		}
-		total := byResource[row.ID.String()]
+	resources := make([]*resourcev1.ResourceReservation, 0, len(totals))
+	for _, total := range totals {
 		resources = append(
 			resources,
 			&resourcev1.ResourceReservation{
-				ResourceId:                  row.ID.String(),
-				Name:                        row.Name,
+				ResourceId:                  total.Resource,
+				Name:                        names[total.Resource],
 				CpuMillicores:               total.CPU,
 				MemoryBytes:                 total.Memory,
 				WorkspaceBuildCpuMillicores: total.BuildCPU,
@@ -85,30 +88,9 @@ func (s *ResourceServer) ListResourceAllocations(
 			},
 		)
 	}
-	slices.SortFunc(resources, func(a, b *resourcev1.ResourceReservation) int {
-		av, bv := a.GetCpuMillicores(), b.GetCpuMillicores()
-		if req.GetMemory() {
-			av, bv = a.GetMemoryBytes(), b.GetMemoryBytes()
-		}
-		order := cmp.Compare(bv, av)
-		if req.GetAscending() {
-			order = -order
-		}
-		if order != 0 {
-			return order
-		}
-		if order = cmp.Compare(a.GetName(), b.GetName()); order != 0 {
-			return order
-		}
-		return cmp.Compare(a.GetResourceId(), b.GetResourceId())
-	})
-	size := req.GetPageSize()
-	if size == 0 {
-		size = 25
-	}
 	return &resourcev1.ListResourceAllocationsResponse{
-		Resources:     allocationPage(resources, req.GetPage(), size),
-		TotalCount:    int32(len(resources)),
+		Resources:     resources,
+		TotalCount:    int32(len(metadata)),
 		WorkspaceId:   workspace.String(),
 		EnvironmentId: req.GetEnvironmentId(),
 		Memory:        req.GetMemory(),

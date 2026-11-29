@@ -87,8 +87,8 @@ var (
 )
 
 type ResourceServer struct {
-	clickhouse *chClient.Client
 	resourcev1connect.UnimplementedResourceServiceHandler
+	clickhouse         *chClient.Client
 	db                 *pgxpool.Pool
 	queries            genDb.Querier
 	authz              *authz.Authorizer
