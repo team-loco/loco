@@ -256,7 +256,7 @@ func TestReadableEventSubscriptionIncludesNewResources(t *testing.T) {
 	owner, _ := reqctx.PrincipalFrom(f.owner)
 	resourceID, err := f.queries.CreateResource(t.Context(), genDb.CreateResourceParams{
 		WorkspaceID: f.workspaceID, CreatedBy: owner.UserID, Slug: "stream-added", Name: "stream-added",
-		Type: genDb.ResourceTypeService, Spec: []byte(`{}`), SpecVersion: 1,
+		Type: genDb.ResourceTypeService,
 	})
 	if err != nil {
 		t.Fatal(err)
