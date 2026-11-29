@@ -187,7 +187,8 @@ type Querier interface {
 	// what users have scope z on entity y?
 	GetUsersWithScopeOnEntity(ctx context.Context, arg GetUsersWithScopeOnEntityParams) ([]uuid.UUID, error)
 	// The delivery's event with its producer and, for a build or deployment, the principal that requested
-	// it; or its audit record with the principal, the target as subject and its changes.
+	// it; or its audit record with the principal, the target as subject and its changes. Principals carry
+	// the name and email the audit record holds.
 	GetWebhookDeliveryPayload(ctx context.Context, id uuid.UUID) (GetWebhookDeliveryPayloadRow, error)
 	GetWorkspaceByIDQuery(ctx context.Context, id uuid.UUID) (GetWorkspaceByIDQueryRow, error)
 	GetWorkspaceDefaultEnvironment(ctx context.Context, workspaceID uuid.UUID) (Environment, error)

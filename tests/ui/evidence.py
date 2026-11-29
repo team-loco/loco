@@ -863,6 +863,17 @@ def user_audit_sql(
     )
 
 
+def token_audit_sql(audit_id, token, workspace_id, action="deployment.requested"):
+    """Returns SQL inserting the audit record `audit_id` with the workspace API token `token` as its principal."""
+    q = sql_literal
+    return (
+        "INSERT INTO audit_log(id,action,principal_type,principal_id,principal_name,credential_type,"
+        "credential_name,token_owner_type,token_owner_id) "
+        f"VALUES({q(audit_id)},{q(action)},'api_token',gen_random_uuid(),{q(token)},'api_token',{q(token)},"
+        f"'workspace',{q(workspace_id)});"
+    )
+
+
 def sql_literal(value):
     return "'" + str(value).replace("'", "''") + "'"
 
@@ -1334,7 +1345,22 @@ def seed_deployments(state, resource_id, deployments, user="owner", then=()):
         live = deployment.get("live", True)
         audit_id = str(uuid.uuid4())
         credential = "cli_session" if deployment.get("method") == "cli" else "session"
-        rows.append(user_audit_sql(audit_id, actor, credential))
+        if "token" in deployment:
+            rows.append(
+                token_audit_sql(audit_id, deployment["token"], target["workspace"])
+            )
+        else:
+            rows.append(user_audit_sql(audit_id, actor, credential))
+        canceled_by = "NULL"
+        if "canceled_by" in deployment:
+            cancel_id = str(uuid.uuid4())
+            canceler = state["users"][deployment["canceled_by"]]["id"]
+            rows.append(
+                user_audit_sql(
+                    cancel_id, canceler, action="deployment.cancel_requested"
+                )
+            )
+            canceled_by = q(cancel_id)
         created = f"NOW()-{q(deployment.get('age', '0 seconds'))}::interval"
         started = created if deployment.get("started", True) else "NULL"
         if "build" in deployment:
@@ -1365,9 +1391,9 @@ def seed_deployments(state, resource_id, deployments, user="owner", then=()):
             )
         rows.append(
             "INSERT INTO deployments(id,resource_id,status,environment_id,spec,spec_version,trigger,"
-            "requested_by_audit_id,created_at,started_at) "
+            "requested_by_audit_id,canceled_by_audit_id,created_at,started_at) "
             f"VALUES({q(deployment_id)},{q(resource_id)},{q(status)},{q(environment)},{q(json.dumps(runtime))},"
-            f"1,{q(deployment.get('trigger', 'deploy'))},{q(audit_id)},"
+            f"1,{q(deployment.get('trigger', 'deploy'))},{q(audit_id)},{canceled_by},"
             f"{created},{started});"
         )
         for region, sizing in runtime["regions"].items():

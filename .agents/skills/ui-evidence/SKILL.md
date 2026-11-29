@@ -45,7 +45,8 @@ mise exec -- uv run --script "$E" <command>
    platform `domains` (`{"environment": "production", "domain": "web.apps.example.test"}`), which
    make it public. Give a deployment an `id` when another deployment's replica names it. A deployment's
    `build` seeds the build it came from, as `builds` columns such as `status`, `image_digest`,
-   `git_commit`, `created_at`, `started_at` and `finished_at`, and adds its ID to the spec; a
+   `git_commit`, `created_at`, `started_at` and `finished_at`, and adds its ID to the spec. `"token": "name"` makes a workspace API token of that name
+   request the deployment and its build, and `"canceled_by": "<user key>"` cancels it as that user. A
    shot's `respond` for `ObservabilityService/QueryLogs` supplies the build's log lines. Time
    placeholders such as `{"seconds": "{now-3h:s}"}` work in these fields. Start from
    `.agents/skills/ui-evidence/scenario.agent.example.json`. Resources use the API; synthetic
