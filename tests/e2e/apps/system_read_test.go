@@ -28,7 +28,7 @@ func grantSystemReader(t *testing.T, email string) lifecycleUser {
 		if _, err := p.Admin.SystemRole.RevokeSystemRole(context.Background(), &adminv1.RevokeSystemRoleRequest{
 			UserId: reader.id,
 		}); err != nil {
-			t.Errorf("revoke system admin: %v", err)
+			t.Errorf("revoke system read: %v", err)
 		}
 	})
 	return reader
@@ -82,15 +82,15 @@ func TestGrantedSystemReaderFindsAnOrganizationItDoesNotBelongTo(t *testing.T) {
 
 func TestSystemAdminSeesAnInstallationClusterPauseInTheAuditLog(t *testing.T) {
 	t.Parallel()
-	reader := signInLifecycleUser(t, "system-audit-reader@test.local")
+	admin := signInLifecycleUser(t, "system-audit-admin@test.local")
 	if _, err := p.Admin.SystemRole.GrantSystemRole(t.Context(), &adminv1.GrantSystemRoleRequest{
-		UserId: reader.id, Role: adminv1.SystemRole_SYSTEM_ROLE_ADMIN,
+		UserId: admin.id, Role: adminv1.SystemRole_SYSTEM_ROLE_ADMIN,
 	}); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
 		if _, err := p.Admin.SystemRole.RevokeSystemRole(context.Background(), &adminv1.RevokeSystemRoleRequest{
-			UserId: reader.id,
+			UserId: admin.id,
 		}); err != nil {
 			t.Errorf("revoke system admin: %v", err)
 		}
@@ -118,7 +118,12 @@ func TestSystemAdminSeesAnInstallationClusterPauseInTheAuditLog(t *testing.T) {
 		}
 	})
 
-	listed, err := reader.session.Audit.ListAudit(t.Context(), &auditv1.ListAuditRequest{
+	reader := grantSystemReader(t, "system-audit-reader@test.local")
+	_, err = reader.session.Audit.ListAudit(t.Context(), &auditv1.ListAuditRequest{InstallationOnly: true})
+	if connect.CodeOf(err) != connect.CodePermissionDenied {
+		t.Fatalf("ListAudit as a system reader: %v, want permission_denied", err)
+	}
+	listed, err := admin.session.Audit.ListAudit(t.Context(), &auditv1.ListAuditRequest{
 		InstallationOnly: true, Query: "@type:cluster.paused",
 	})
 	if err != nil {
@@ -129,7 +134,7 @@ func TestSystemAdminSeesAnInstallationClusterPauseInTheAuditLog(t *testing.T) {
 	if i < 0 {
 		t.Fatalf("the installation audit log does not list the pause of %s: %v", id, listed.GetRecords())
 	}
-	if record := listed.GetRecords()[i]; record.GetOrgId() != "" || record.GetPrincipal().GetId() == reader.id {
+	if record := listed.GetRecords()[i]; record.GetOrgId() != "" || record.GetPrincipal().GetId() == admin.id {
 		t.Fatalf("pause record = %v, want an installation record another user made", record)
 	}
 }
