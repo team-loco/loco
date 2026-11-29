@@ -76,13 +76,14 @@ func recomputeDeploymentStatus(
 }
 
 // liveDeployment is the deployment one region of a resource's environment runs or is about to
-// run, with that region's placement.
+// run, with that region's placement and the replicas the cluster last reported ready there.
 type liveDeployment struct {
 	genDb.Deployment
 	ClusterID       uuid.UUID
 	Region          string
 	Replicas        int32
 	PlacementStatus genDb.PlacementStatus
+	ReadyReplicas   int32
 }
 
 func liveDeployments(rows []genDb.ListLiveDeploymentsForResourceRow) []liveDeployment {
@@ -94,6 +95,7 @@ func liveDeployments(rows []genDb.ListLiveDeploymentsForResourceRow) []liveDeplo
 			Region:          row.Region,
 			Replicas:        row.Replicas,
 			PlacementStatus: row.PlacementStatus,
+			ReadyReplicas:   row.ReadyReplicas,
 		})
 	}
 	return live

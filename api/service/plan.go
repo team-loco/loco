@@ -205,7 +205,15 @@ func (s *PlanServer) loadPlan(
 	}
 	plan.Errors = append(plan.Errors, nameErrors(plan.Operations, live.resources)...)
 	if len(plan.Errors) == 0 {
-		roomErrs, roomErr := roomErrors(ctx, s.queries, plan.Operations, clusters, live, s.defaults.TargetPlatform)
+		roomErrs, roomErr := roomErrors(
+			ctx,
+			s.queries,
+			plan.Operations,
+			clusters,
+			live,
+			env.ID,
+			s.defaults.TargetPlatform,
+		)
 		if roomErr != nil {
 			return nil, roomErr
 		}

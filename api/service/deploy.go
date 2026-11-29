@@ -32,13 +32,15 @@ type placementTarget struct {
 }
 
 // newDeployment is one deployment to record: its row, its merged service spec with the
-// variables as written, those variables resolved, and the regions it targets.
+// variables as written, those variables resolved, and the regions it targets. restores marks
+// the rollback a cancel starts to what its regions ran before.
 type newDeployment struct {
 	params   genDb.CreateDeploymentParams
 	service  *deploymentv1.ServiceDeploymentSpec
 	resolved varref.Resolved
 	targets  []placementTarget
 	render   func(spec *deploymentv1.DeploymentSpec, deploymentID uuid.UUID, region string) ([]byte, error)
+	restores bool
 }
 
 const deploymentRenderSpan = "deployment.render"

@@ -253,12 +253,15 @@ SELECT pg_advisory_xact_lock(sqlc.arg(class)::int, hashtext(sqlc.arg(cluster_id)
 SELECT capacity_reported_at, capacity_nodes FROM cluster_heartbeats WHERE cluster_id = $1;
 
 -- name: ListClusterCapacityHolds :many
--- The room admitted to the cluster that a capacity report taken at reported_at cannot show: placements of
--- deployments created after it that have not been retired, and placements waiting for their build.
+-- The room admitted to the cluster that a capacity report taken at reported_at cannot show: live placements
+-- handed to the cluster after it, or still waiting for their build. canceled_by names the resource and
+-- environment whose next deploy cancels a placement that never started.
 SELECT dp.admitted_replicas, dp.admitted_cpu_millicores, dp.admitted_memory_bytes,
-       COALESCE(d.spec->>'platform', '')::text AS platform
+       COALESCE(d.spec->>'platform', '')::text AS platform,
+       (CASE WHEN dp.started_at IS NULL THEN d.resource_id::text || '/' || d.environment_id::text ELSE '' END)::text
+           AS canceled_by
 FROM deployment_placements dp
 JOIN deployments d ON d.id = dp.deployment_id
 WHERE dp.cluster_id = sqlc.arg(cluster_id) AND dp.admitted_replicas > 0
-  AND (dp.status = 'pending'
-       OR (d.created_at > sqlc.arg(reported_at)::timestamptz AND dp.status NOT IN ('canceled', 'superseded')));
+  AND dp.status NOT IN ('canceled', 'superseded', 'failed')
+  AND (dp.placed_at IS NULL OR dp.placed_at > sqlc.arg(reported_at)::timestamptz);

@@ -8,9 +8,13 @@ RETURNING id;
 -- name: CreateDeploymentPlacement :exec
 INSERT INTO deployment_placements (
     deployment_id, cluster_id, region, replicas, status, image,
-    admitted_replicas, admitted_cpu_millicores, admitted_memory_bytes
+    admitted_replicas, admitted_cpu_millicores, admitted_memory_bytes, placed_at
 )
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9);
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, CASE WHEN $5::placement_status = 'pending' THEN NULL ELSE clock_timestamp() END);
+
+-- name: MarkDeploymentPlacementPlaced :exec
+UPDATE deployment_placements SET placed_at = clock_timestamp()
+WHERE deployment_id = $1 AND cluster_id = $2;
 
 -- name: GetDeploymentByID :one
 SELECT * FROM deployments WHERE id = $1;
@@ -166,16 +170,22 @@ WHERE d.id = $1;
 SELECT resource_id FROM deployments WHERE id = $1;
 
 -- name: ListLiveDeploymentsForResource :many
-SELECT sqlc.embed(d), l.cluster_id, l.region, l.replicas, l.status AS placement_status
+SELECT sqlc.embed(d), l.cluster_id, l.region, l.replicas, l.status AS placement_status,
+       COALESCE(p.ready_replicas, 0)::int AS ready_replicas
 FROM live_deployment_placements l
 JOIN deployments d ON d.id = l.deployment_id
+LEFT JOIN placements p ON p.resource_id = l.resource_id AND p.environment_id = l.environment_id
+    AND p.cluster_id = l.cluster_id AND NOT p.desired_deleted
 WHERE l.resource_id = $1
 ORDER BY l.environment_id, d.created_at DESC, d.id DESC, l.region, l.cluster_id;
 
 -- name: ListLiveDeploymentsForEnvironment :many
-SELECT sqlc.embed(d), l.cluster_id, l.region, l.replicas, l.status AS placement_status
+SELECT sqlc.embed(d), l.cluster_id, l.region, l.replicas, l.status AS placement_status,
+       COALESCE(p.ready_replicas, 0)::int AS ready_replicas
 FROM live_deployment_placements l
 JOIN deployments d ON d.id = l.deployment_id
+LEFT JOIN placements p ON p.resource_id = l.resource_id AND p.environment_id = l.environment_id
+    AND p.cluster_id = l.cluster_id AND NOT p.desired_deleted
 WHERE l.environment_id = $1
 ORDER BY l.resource_id, d.created_at DESC, d.id DESC, l.region, l.cluster_id;
 

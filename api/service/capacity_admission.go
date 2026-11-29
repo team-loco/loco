@@ -17,6 +17,7 @@ import (
 	"github.com/team-loco/loco/api/pkg/advisorylock"
 	"github.com/team-loco/loco/api/pkg/capacity"
 	"github.com/team-loco/loco/api/pkg/configplan"
+	"github.com/team-loco/loco/api/pkg/converter"
 	"github.com/team-loco/loco/api/pkg/servicedefaults"
 	"github.com/team-loco/loco/internal/rpcerr"
 	"github.com/team-loco/loco/internal/workloadplatform"
@@ -31,31 +32,40 @@ type admission struct {
 	size     capacity.Replica
 }
 
-// regionDemand is what one region of a deployment asks of its cluster: replicas of a size, on the
-// platform, beside the replicas live there.
+// regionDemand is what one region of a deployment of a resource environment asks of its cluster:
+// replicas of a size on the platform, autoscaled or not, beside the replicas live there.
 type regionDemand struct {
-	region   string
-	platform string
-	cpu      string
-	memory   string
-	replicas int32
-	live     []liveDeployment
-	cluster  uuid.UUID
+	service    string
+	region     string
+	platform   string
+	cpu        string
+	memory     string
+	replicas   int32
+	autoscaled bool
+	live       []liveDeployment
+	cluster    uuid.UUID
 }
 
 // admit returns the replicas the demand adds to its cluster, or errNoRoom when fewer fit in room.
+// The placement the deploy cancels leaves the room it held. A running region counts the replicas
+// its placement asks for, or the more the cluster last reported ready, as an autoscaler may have
+// added some; an autoscaled deployment keeps that many running, or its minimum when higher.
 func (d regionDemand) admit(room capacity.Room) (admission, error) {
 	size, err := replicaSize(d.cpu, d.memory)
 	if err != nil {
 		return admission{}, err
 	}
-	running, current := false, int32(0)
+	replicas, running, current := d.replicas, false, int32(0)
 	for _, live := range d.live {
 		if live.ClusterID == d.cluster && live.PlacementStatus != genDb.PlacementStatusPending {
-			running, current = true, live.Replicas
+			running, current = true, max(live.Replicas, live.ReadyReplicas)
 		}
 	}
-	added := capacity.Added(d.replicas, running, current, locoControllerV1.RolloutSurgePercent)
+	if d.autoscaled {
+		replicas = max(replicas, current)
+	}
+	room = room.Without(d.service)
+	added := capacity.Added(replicas, running, current, locoControllerV1.RolloutSurgePercent)
 	if added == 0 {
 		return admission{size: size}, nil
 	}
@@ -71,6 +81,11 @@ func (d regionDemand) admit(room capacity.Room) (admission, error) {
 			d.region, fits, added, d.cpu, d.memory)
 	}
 	return admission{replicas: added, size: size}, nil
+}
+
+// serviceKey names a resource environment as ListClusterCapacityHolds does.
+func serviceKey(resourceID, environmentID uuid.UUID) string {
+	return resourceID.String() + "/" + environmentID.String()
 }
 
 func replicaSize(cpu, memory string) (capacity.Replica, error) {
@@ -109,20 +124,21 @@ func clusterRoom(ctx context.Context, q genDb.Querier, clusterID uuid.UUID) (cap
 	}
 	for _, hold := range holds {
 		room.Holds = append(room.Holds, capacity.Hold{
-			Platform: hold.Platform,
-			Replica:  capacity.Replica{CPU: hold.AdmittedCpuMillicores, Memory: hold.AdmittedMemoryBytes},
-			Count:    int64(hold.AdmittedReplicas),
+			Platform:   hold.Platform,
+			Replica:    capacity.Replica{CPU: hold.AdmittedCpuMillicores, Memory: hold.AdmittedMemoryBytes},
+			Count:      int64(hold.AdmittedReplicas),
+			CanceledBy: hold.CanceledBy,
 		})
 	}
 	return room, nil
 }
 
 // admitDeployment locks the free room of each target cluster, in cluster order, and admits the
-// deployment's replicas to it. A rollback admits nothing: it restores what its regions ran
-// before the canceled deployment, whose room is already taken.
+// deployment's replicas to it. The rollback a cancel starts admits nothing: it restores what its
+// regions ran before the canceled deployment, whose room is already taken.
 func admitDeployment(ctx context.Context, qtx *genDb.Queries, d newDeployment) (map[uuid.UUID]admission, error) {
 	admitted := make(map[uuid.UUID]admission, len(d.targets))
-	if d.params.Trigger == genDb.DeploymentTriggerRollback {
+	if d.restores {
 		return admitted, nil
 	}
 	live, err := listLiveDeploymentsForEnvironment(ctx, qtx, d.params.ResourceID, d.params.EnvironmentID)
@@ -143,9 +159,14 @@ func admitDeployment(ctx context.Context, qtx *genDb.Queries, d newDeployment) (
 			return nil, roomErr
 		}
 		region := d.service.GetRegions()[target.region]
+		if invalid := converter.ProtoToResourcesSpec(region).Validate(); invalid != nil {
+			return nil, &invalidSpecError{err: invalid}
+		}
 		demand := regionDemand{
-			region: target.region, platform: d.service.GetPlatform(), cpu: region.GetCpu(),
-			memory: region.GetMemory(), replicas: region.GetMinReplicas(), live: live, cluster: target.clusterID,
+			service: serviceKey(d.params.ResourceID, d.params.EnvironmentID),
+			region:  target.region, platform: d.service.GetPlatform(), cpu: region.GetCpu(),
+			memory: region.GetMemory(), replicas: region.GetMinReplicas(),
+			autoscaled: region.GetScalers().GetEnabled(), live: live, cluster: target.clusterID,
 		}
 		admitted[target.clusterID], err = demand.admit(room)
 		if err != nil {
@@ -164,6 +185,7 @@ func roomErrors(
 	operations []configplan.Operation,
 	clusters []genDb.ListEligibleClustersRow,
 	live liveEnvironment,
+	environmentID uuid.UUID,
 	platform workloadplatform.Platform,
 ) ([]configplan.Error, error) {
 	rooms := map[uuid.UUID]capacity.Room{}
@@ -184,8 +206,10 @@ func roomErrors(
 			}
 			target := op.Desired.Regions[region]
 			demand := regionDemand{
-				region: region, platform: string(platform), cpu: target.CPU, memory: target.Memory,
-				replicas: target.MinReplicas, live: deployments, cluster: cluster.ID,
+				service: serviceKey(live.resources[op.Service].ID, environmentID),
+				region:  region, platform: string(platform), cpu: target.CPU, memory: target.Memory,
+				replicas: target.MinReplicas, autoscaled: target.Autoscaling != nil,
+				live: deployments, cluster: cluster.ID,
 			}
 			admitted, err := demand.admit(room)
 			if err != nil {

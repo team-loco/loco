@@ -1031,6 +1031,7 @@ type DeploymentPlacement struct {
 	AdmittedReplicas      int32           `json:"admittedReplicas"`
 	AdmittedCpuMillicores int64           `json:"admittedCpuMillicores"`
 	AdmittedMemoryBytes   int64           `json:"admittedMemoryBytes"`
+	PlacedAt              *time.Time      `json:"placedAt"`
 	Status                PlacementStatus `json:"status"`
 	Image                 string          `json:"image"`
 	SupersededBy          *uuid.UUID      `json:"supersededBy"`

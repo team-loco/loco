@@ -20,10 +20,13 @@ type Replica struct {
 }
 
 // Hold is room the API admitted that the latest report does not show yet: Count replicas of a size.
+// CanceledBy names the service whose next deploy to the region cancels the hold's placement, and is
+// empty when none does.
 type Hold struct {
-	Platform string
-	Replica  Replica
-	Count    int64
+	Platform   string
+	Replica    Replica
+	Count      int64
+	CanceledBy string
 }
 
 // Room is a cluster's latest report and the holds placed since. Reported is false when the
@@ -34,7 +37,8 @@ type Room struct {
 	Holds    []Hold
 }
 
-// Fits returns how many replicas of size fit on the nodes of the platform. Each held replica
+// Fits returns how many replicas of size, which must be above zero, fit on the nodes of the
+// platform. Each held replica
 // first takes room on the node with the most CPU free that still fits it, as the scheduler
 // spreads replicas over the least allocated nodes; a held replica that fits nowhere takes none.
 func (r Room) Fits(platform string, size Replica) int64 {
@@ -63,21 +67,31 @@ func (r Room) Hold(platform string, size Replica, count int64) Room {
 	return r
 }
 
+// Without returns the room less the holds of placements a deploy of the service cancels.
+func (r Room) Without(service string) Room {
+	r.Holds = slices.DeleteFunc(slices.Clone(r.Holds), func(hold Hold) bool { return hold.CanceledBy == service })
+	return r
+}
+
 func roomiest(nodes []Node, platform string, size Replica) int {
 	best := -1
 	for i, node := range nodes {
-		fits := node.Platform == platform && node.CPU >= size.CPU && node.Memory >= size.Memory && node.Pods > 0
-		if fits && (best < 0 || node.CPU > nodes[best].CPU) {
+		if node.fits(platform, size) && (best < 0 || node.CPU > nodes[best].CPU) {
 			best = i
 		}
 	}
 	return best
 }
 
+func (n Node) fits(platform string, size Replica) bool {
+	return n.Platform == platform && n.CPU >= size.CPU && n.Memory >= size.Memory && n.Pods > 0
+}
+
 // Added is how many replicas a deployment with replicas replicas adds to a region at once. A
 // service that does not run there adds all of them. A rollout of one that runs current replicas
-// there starts surgePercent of the new count, rounded up, beyond it before stopping any old
-// replica, so it adds the new count plus that surge less the replicas already running.
+// there never stops an old replica before a new one is ready and lets the total reach the new
+// count plus surgePercent of it, rounded up, so it adds that total less the replicas running, or
+// none when that is not positive.
 func Added(replicas int32, running bool, current int32, surgePercent int32) int64 {
 	if !running {
 		return int64(replicas)

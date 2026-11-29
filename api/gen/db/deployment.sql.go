@@ -136,9 +136,9 @@ func (q *Queries) CreateDeployment(ctx context.Context, arg CreateDeploymentPara
 const createDeploymentPlacement = `-- name: CreateDeploymentPlacement :exec
 INSERT INTO deployment_placements (
     deployment_id, cluster_id, region, replicas, status, image,
-    admitted_replicas, admitted_cpu_millicores, admitted_memory_bytes
+    admitted_replicas, admitted_cpu_millicores, admitted_memory_bytes, placed_at
 )
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, CASE WHEN $5::placement_status = 'pending' THEN NULL ELSE clock_timestamp() END)
 `
 
 type CreateDeploymentPlacementParams struct {
@@ -253,7 +253,7 @@ func (q *Queries) GetDeploymentEvent(ctx context.Context, id uuid.UUID) (GetDepl
 }
 
 const getDeploymentPlacement = `-- name: GetDeploymentPlacement :one
-SELECT deployment_id, cluster_id, region, replicas, admitted_replicas, admitted_cpu_millicores, admitted_memory_bytes, status, image, superseded_by, deployed, started_at, completed_at, updated_at FROM deployment_placements WHERE deployment_id = $1 AND cluster_id = $2
+SELECT deployment_id, cluster_id, region, replicas, admitted_replicas, admitted_cpu_millicores, admitted_memory_bytes, placed_at, status, image, superseded_by, deployed, started_at, completed_at, updated_at FROM deployment_placements WHERE deployment_id = $1 AND cluster_id = $2
 `
 
 type GetDeploymentPlacementParams struct {
@@ -272,6 +272,7 @@ func (q *Queries) GetDeploymentPlacement(ctx context.Context, arg GetDeploymentP
 		&i.AdmittedReplicas,
 		&i.AdmittedCpuMillicores,
 		&i.AdmittedMemoryBytes,
+		&i.PlacedAt,
 		&i.Status,
 		&i.Image,
 		&i.SupersededBy,
@@ -459,7 +460,7 @@ func (q *Queries) ListBuildingDeployments(ctx context.Context, buildID string) (
 }
 
 const listDeploymentPlacements = `-- name: ListDeploymentPlacements :many
-SELECT deployment_id, cluster_id, region, replicas, admitted_replicas, admitted_cpu_millicores, admitted_memory_bytes, status, image, superseded_by, deployed, started_at, completed_at, updated_at FROM deployment_placements WHERE deployment_id = $1 ORDER BY region, cluster_id
+SELECT deployment_id, cluster_id, region, replicas, admitted_replicas, admitted_cpu_millicores, admitted_memory_bytes, placed_at, status, image, superseded_by, deployed, started_at, completed_at, updated_at FROM deployment_placements WHERE deployment_id = $1 ORDER BY region, cluster_id
 `
 
 func (q *Queries) ListDeploymentPlacements(ctx context.Context, deploymentID uuid.UUID) ([]DeploymentPlacement, error) {
@@ -479,6 +480,7 @@ func (q *Queries) ListDeploymentPlacements(ctx context.Context, deploymentID uui
 			&i.AdmittedReplicas,
 			&i.AdmittedCpuMillicores,
 			&i.AdmittedMemoryBytes,
+			&i.PlacedAt,
 			&i.Status,
 			&i.Image,
 			&i.SupersededBy,
@@ -617,9 +619,12 @@ func (q *Queries) ListEnvironmentDeployments(ctx context.Context, arg ListEnviro
 }
 
 const listLiveDeploymentsForEnvironment = `-- name: ListLiveDeploymentsForEnvironment :many
-SELECT d.id, d.resource_id, d.status, d.environment_id, d.spec, d.spec_version, d.trigger, d.source_deployment_id, d.requested_by_audit_id, d.canceled_by_audit_id, d.commit_sha, d.commit_dirty, d.plain_env, d.secret_env, d.activity_seq, d.traceparent, d.ready, d.created_at, d.started_at, d.completed_at, d.updated_at, l.cluster_id, l.region, l.replicas, l.status AS placement_status
+SELECT d.id, d.resource_id, d.status, d.environment_id, d.spec, d.spec_version, d.trigger, d.source_deployment_id, d.requested_by_audit_id, d.canceled_by_audit_id, d.commit_sha, d.commit_dirty, d.plain_env, d.secret_env, d.activity_seq, d.traceparent, d.ready, d.created_at, d.started_at, d.completed_at, d.updated_at, l.cluster_id, l.region, l.replicas, l.status AS placement_status,
+       COALESCE(p.ready_replicas, 0)::int AS ready_replicas
 FROM live_deployment_placements l
 JOIN deployments d ON d.id = l.deployment_id
+LEFT JOIN placements p ON p.resource_id = l.resource_id AND p.environment_id = l.environment_id
+    AND p.cluster_id = l.cluster_id AND NOT p.desired_deleted
 WHERE l.environment_id = $1
 ORDER BY l.resource_id, d.created_at DESC, d.id DESC, l.region, l.cluster_id
 `
@@ -630,6 +635,7 @@ type ListLiveDeploymentsForEnvironmentRow struct {
 	Region          string          `json:"region"`
 	Replicas        int32           `json:"replicas"`
 	PlacementStatus PlacementStatus `json:"placementStatus"`
+	ReadyReplicas   int32           `json:"readyReplicas"`
 }
 
 func (q *Queries) ListLiveDeploymentsForEnvironment(ctx context.Context, environmentID uuid.UUID) ([]ListLiveDeploymentsForEnvironmentRow, error) {
@@ -667,6 +673,7 @@ func (q *Queries) ListLiveDeploymentsForEnvironment(ctx context.Context, environ
 			&i.Region,
 			&i.Replicas,
 			&i.PlacementStatus,
+			&i.ReadyReplicas,
 		); err != nil {
 			return nil, err
 		}
@@ -679,9 +686,12 @@ func (q *Queries) ListLiveDeploymentsForEnvironment(ctx context.Context, environ
 }
 
 const listLiveDeploymentsForResource = `-- name: ListLiveDeploymentsForResource :many
-SELECT d.id, d.resource_id, d.status, d.environment_id, d.spec, d.spec_version, d.trigger, d.source_deployment_id, d.requested_by_audit_id, d.canceled_by_audit_id, d.commit_sha, d.commit_dirty, d.plain_env, d.secret_env, d.activity_seq, d.traceparent, d.ready, d.created_at, d.started_at, d.completed_at, d.updated_at, l.cluster_id, l.region, l.replicas, l.status AS placement_status
+SELECT d.id, d.resource_id, d.status, d.environment_id, d.spec, d.spec_version, d.trigger, d.source_deployment_id, d.requested_by_audit_id, d.canceled_by_audit_id, d.commit_sha, d.commit_dirty, d.plain_env, d.secret_env, d.activity_seq, d.traceparent, d.ready, d.created_at, d.started_at, d.completed_at, d.updated_at, l.cluster_id, l.region, l.replicas, l.status AS placement_status,
+       COALESCE(p.ready_replicas, 0)::int AS ready_replicas
 FROM live_deployment_placements l
 JOIN deployments d ON d.id = l.deployment_id
+LEFT JOIN placements p ON p.resource_id = l.resource_id AND p.environment_id = l.environment_id
+    AND p.cluster_id = l.cluster_id AND NOT p.desired_deleted
 WHERE l.resource_id = $1
 ORDER BY l.environment_id, d.created_at DESC, d.id DESC, l.region, l.cluster_id
 `
@@ -692,6 +702,7 @@ type ListLiveDeploymentsForResourceRow struct {
 	Region          string          `json:"region"`
 	Replicas        int32           `json:"replicas"`
 	PlacementStatus PlacementStatus `json:"placementStatus"`
+	ReadyReplicas   int32           `json:"readyReplicas"`
 }
 
 func (q *Queries) ListLiveDeploymentsForResource(ctx context.Context, resourceID uuid.UUID) ([]ListLiveDeploymentsForResourceRow, error) {
@@ -729,6 +740,7 @@ func (q *Queries) ListLiveDeploymentsForResource(ctx context.Context, resourceID
 			&i.Region,
 			&i.Replicas,
 			&i.PlacementStatus,
+			&i.ReadyReplicas,
 		); err != nil {
 			return nil, err
 		}
@@ -914,6 +926,21 @@ func (q *Queries) LockPlacementResource(ctx context.Context, arg LockPlacementRe
 	var id uuid.UUID
 	err := row.Scan(&id)
 	return id, err
+}
+
+const markDeploymentPlacementPlaced = `-- name: MarkDeploymentPlacementPlaced :exec
+UPDATE deployment_placements SET placed_at = clock_timestamp()
+WHERE deployment_id = $1 AND cluster_id = $2
+`
+
+type MarkDeploymentPlacementPlacedParams struct {
+	DeploymentID uuid.UUID `json:"deploymentId"`
+	ClusterID    uuid.UUID `json:"clusterId"`
+}
+
+func (q *Queries) MarkDeploymentPlacementPlaced(ctx context.Context, arg MarkDeploymentPlacementPlacedParams) error {
+	_, err := q.db.Exec(ctx, markDeploymentPlacementPlaced, arg.DeploymentID, arg.ClusterID)
+	return err
 }
 
 const previousLiveDeploymentForCluster = `-- name: PreviousLiveDeploymentForCluster :one

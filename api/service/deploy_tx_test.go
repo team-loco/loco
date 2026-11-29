@@ -135,6 +135,7 @@ type testDeploymentParams struct {
 	ClusterID uuid.UUID
 	Region    string
 	Replicas  int32
+	Scalers   *deploymentv1.Scalers
 	Resolved  varref.Resolved
 }
 
@@ -169,7 +170,7 @@ func recordTestDeployment(
 		return uuid.Nil, err
 	}
 	service.Regions = map[string]*deploymentv1.RegionDeploymentTarget{
-		params.Region: {MinReplicas: &params.Replicas},
+		params.Region: {MinReplicas: &params.Replicas, Scalers: params.Scalers},
 	}
 	resource, err := qtx.GetResourceByID(ctx, params.ResourceID)
 	if err != nil {

@@ -298,6 +298,8 @@ CREATE TABLE
         admitted_replicas INT NOT NULL DEFAULT 0,
         admitted_cpu_millicores BIGINT NOT NULL DEFAULT 0,
         admitted_memory_bytes BIGINT NOT NULL DEFAULT 0,
+        -- when the API handed the placement to its cluster; NULL while it waits for its build
+        placed_at TIMESTAMPTZ,
         status placement_status NOT NULL,
         -- '' while the build runs
         image TEXT NOT NULL,

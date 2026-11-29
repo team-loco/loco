@@ -221,8 +221,9 @@ type Querier interface {
 	ListBuildsForResource(ctx context.Context, arg ListBuildsForResourceParams) ([]Build, error)
 	ListClusterAttention(ctx context.Context, arg ListClusterAttentionParams) ([]ListClusterAttentionRow, error)
 	ListClusterAuditRecords(ctx context.Context, arg ListClusterAuditRecordsParams) ([]AuditLog, error)
-	// The room admitted to the cluster that a capacity report taken at reported_at cannot show: placements of
-	// deployments created after it that have not been retired, and placements waiting for their build.
+	// The room admitted to the cluster that a capacity report taken at reported_at cannot show: live placements
+	// handed to the cluster after it, or still waiting for their build. canceled_by names the resource and
+	// environment whose next deploy cancels a placement that never started.
 	ListClusterCapacityHolds(ctx context.Context, arg ListClusterCapacityHoldsParams) ([]ListClusterCapacityHoldsRow, error)
 	ListClusterDomains(ctx context.Context, ids []uuid.UUID) ([]ListClusterDomainsRow, error)
 	// Each related subject contributes at most one page through its own index, so a quiet cluster never
@@ -353,6 +354,7 @@ type Querier interface {
 	MarkBuildImageDeleted(ctx context.Context, id uuid.UUID) (int64, error)
 	MarkBuildRunning(ctx context.Context, arg MarkBuildRunningParams) (int64, error)
 	MarkBuildSourceDeleted(ctx context.Context, id uuid.UUID) error
+	MarkDeploymentPlacementPlaced(ctx context.Context, arg MarkDeploymentPlacementPlacedParams) error
 	MarkPlacementApplied(ctx context.Context, arg MarkPlacementAppliedParams) error
 	MarkPlacementDeleted(ctx context.Context, arg MarkPlacementDeletedParams) ([]MarkPlacementDeletedRow, error)
 	MarkResourcePlacementsDeleted(ctx context.Context, resourceID uuid.UUID) ([]MarkResourcePlacementsDeletedRow, error)

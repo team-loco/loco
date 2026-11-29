@@ -419,12 +419,14 @@ func (q *Queries) ListClusterAttention(ctx context.Context, arg ListClusterAtten
 
 const listClusterCapacityHolds = `-- name: ListClusterCapacityHolds :many
 SELECT dp.admitted_replicas, dp.admitted_cpu_millicores, dp.admitted_memory_bytes,
-       COALESCE(d.spec->>'platform', '')::text AS platform
+       COALESCE(d.spec->>'platform', '')::text AS platform,
+       (CASE WHEN dp.started_at IS NULL THEN d.resource_id::text || '/' || d.environment_id::text ELSE '' END)::text
+           AS canceled_by
 FROM deployment_placements dp
 JOIN deployments d ON d.id = dp.deployment_id
 WHERE dp.cluster_id = $1 AND dp.admitted_replicas > 0
-  AND (dp.status = 'pending'
-       OR (d.created_at > $2::timestamptz AND dp.status NOT IN ('canceled', 'superseded')))
+  AND dp.status NOT IN ('canceled', 'superseded', 'failed')
+  AND (dp.placed_at IS NULL OR dp.placed_at > $2::timestamptz)
 `
 
 type ListClusterCapacityHoldsParams struct {
@@ -437,10 +439,12 @@ type ListClusterCapacityHoldsRow struct {
 	AdmittedCpuMillicores int64  `json:"admittedCpuMillicores"`
 	AdmittedMemoryBytes   int64  `json:"admittedMemoryBytes"`
 	Platform              string `json:"platform"`
+	CanceledBy            string `json:"canceledBy"`
 }
 
-// The room admitted to the cluster that a capacity report taken at reported_at cannot show: placements of
-// deployments created after it that have not been retired, and placements waiting for their build.
+// The room admitted to the cluster that a capacity report taken at reported_at cannot show: live placements
+// handed to the cluster after it, or still waiting for their build. canceled_by names the resource and
+// environment whose next deploy cancels a placement that never started.
 func (q *Queries) ListClusterCapacityHolds(ctx context.Context, arg ListClusterCapacityHoldsParams) ([]ListClusterCapacityHoldsRow, error) {
 	rows, err := q.db.Query(ctx, listClusterCapacityHolds, arg.ClusterID, arg.ReportedAt)
 	if err != nil {
@@ -455,6 +459,7 @@ func (q *Queries) ListClusterCapacityHolds(ctx context.Context, arg ListClusterC
 			&i.AdmittedCpuMillicores,
 			&i.AdmittedMemoryBytes,
 			&i.Platform,
+			&i.CanceledBy,
 		); err != nil {
 			return nil, err
 		}

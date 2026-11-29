@@ -68,7 +68,20 @@ func TestAddedCountsTheRolloutSurge(t *testing.T) {
 		{name: "a new region starts every replica", replicas: 3, added: 3},
 		{name: "a redeploy starts a quarter more, rounded up", replicas: 3, current: 3, running: true, added: 1},
 		{name: "a scale up adds the difference and the surge", replicas: 8, current: 2, running: true, added: 8},
-		{name: "a scale down adds nothing", replicas: 2, current: 8, running: true, added: 0},
+		{
+			name:     "a small scale down still surges past the running count",
+			replicas: 9,
+			current:  10,
+			running:  true,
+			added:    2,
+		},
+		{
+			name:     "a scale down to the running count less the surge adds nothing",
+			replicas: 8,
+			current:  10,
+			running:  true,
+		},
+		{name: "a deep scale down adds nothing", replicas: 2, current: 8, running: true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -76,5 +89,22 @@ func TestAddedCountsTheRolloutSurge(t *testing.T) {
 				t.Fatalf("Added = %d, want %d", got, tc.added)
 			}
 		})
+	}
+}
+
+func TestWithoutDropsOnlyTheHoldsTheServiceCancels(t *testing.T) {
+	size := Replica{CPU: 500, Memory: 1 << 20}
+	room := Room{
+		Nodes: []Node{{Platform: amd64, CPU: 1000, Memory: 1 << 30, Pods: 10}},
+		Holds: []Hold{
+			{Platform: amd64, Replica: size, Count: 1, CanceledBy: "web"},
+			{Platform: amd64, Replica: size, Count: 1, CanceledBy: "api"},
+		},
+	}
+	if got := room.Without("web").Fits(amd64, size); got != 1 {
+		t.Fatalf("Fits without web's hold = %d, want 1", got)
+	}
+	if got := room.Fits(amd64, size); got != 0 {
+		t.Fatalf("Fits with both holds = %d, want 0", got)
 	}
 }

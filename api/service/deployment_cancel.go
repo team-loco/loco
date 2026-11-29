@@ -353,6 +353,7 @@ func rollbackRegions(
 		resolved: storedResolution(previous),
 		targets:  targets,
 		render:   render.payload,
+		restores: true,
 	})
 	if err != nil {
 		return uuid.Nil, err

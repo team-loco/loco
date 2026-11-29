@@ -6,10 +6,14 @@ import (
 	"strings"
 	"testing"
 
+	"connectrpc.com/connect/v2"
 	"github.com/google/uuid"
 
 	genDb "github.com/team-loco/loco/api/gen/db"
+	"github.com/team-loco/loco/api/limits"
+	"github.com/team-loco/loco/api/reqctx"
 	agentv1 "github.com/team-loco/loco/gen/go/loco/agent/v1"
+	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
 	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
 )
 
@@ -32,6 +36,11 @@ func (f *deployFixture) reportRoom(t *testing.T, freeCPU ...int64) {
 // deployReplicas deploys replicas of the test default size, 150m CPU and 192Mi memory, of the
 // resource to the fixture cluster.
 func (f *deployFixture) deployReplicas(resourceID uuid.UUID, replicas int32) error {
+	return f.deployWith(resourceID, replicas, func(*testDeploymentParams) {})
+}
+
+// deployWith is deployReplicas with the deployment's parameters changed by change.
+func (f *deployFixture) deployWith(resourceID uuid.UUID, replicas int32, change func(*testDeploymentParams)) error {
 	ctx := context.Background()
 	return withTx(ctx, f.pool, func(qtx *genDb.Queries) error {
 		counts, err := f.counts(ctx, qtx)
@@ -40,8 +49,23 @@ func (f *deployFixture) deployReplicas(resourceID uuid.UUID, replicas int32) err
 		}
 		params := f.paramsFor(f.clusterID)
 		params.ResourceID, params.Replicas = resourceID, replicas
+		change(&params)
 		_, err = recordTestDeployment(ctx, qtx, counts, params, staticSpec)
 		return err
+	})
+}
+
+// deployBuilt deploys replicas of the resource from the build, which has not finished.
+func (f *deployFixture) deployBuilt(resourceID uuid.UUID, replicas int32, buildID string) error {
+	return f.deployWith(resourceID, replicas, func(params *testDeploymentParams) {
+		params.Spec = []byte(`{"platform":"linux/amd64","build":{"type":"dockerfile","buildId":"` + buildID + `"}}`)
+	})
+}
+
+func (f *deployFixture) addService(t *testing.T, name string) uuid.UUID {
+	t.Helper()
+	return f.tenant.resource(t, f.workspaceID(t), name, &resourcev1.ServiceSpec{
+		Routing: &resourcev1.RoutingConfig{Port: new(int32(8080))},
 	})
 }
 
@@ -90,9 +114,7 @@ func TestADeployThatFitsOnlyInTheClusterSumIsRefused(t *testing.T) {
 func TestTheRoomAdmittedSinceTheLastReportIsHeld(t *testing.T) {
 	t.Parallel()
 	f := newDeployFixture(t)
-	other := f.tenant.resource(t, f.workspaceID(t), "other", &resourcev1.ServiceSpec{
-		Routing: &resourcev1.RoutingConfig{Port: new(int32(8080))},
-	})
+	other := f.addService(t, "other")
 	f.reportRoom(t, 300)
 	if err := f.deployReplicas(f.resourceID, 2); err != nil {
 		t.Fatalf("first deploy: %v", err)
@@ -177,5 +199,96 @@ func TestPlanCountsTheRoomItsEarlierServicesTake(t *testing.T) {
 	if len(errs) != 1 || errs[0].GetService() != "zworker" ||
 		!strings.Contains(errs[0].GetMessage(), "for 0 of the 1 replicas") {
 		t.Fatalf("plan errors = %v, want only the second service refused", errs)
+	}
+}
+
+func TestARollbackAUserAsksForNeedsRoom(t *testing.T) {
+	t.Parallel()
+	f := newDeployFixture(t)
+	f.reportRoom(t, 150)
+	if err := f.deployReplicas(f.resourceID, 1); err != nil {
+		t.Fatalf("first deploy: %v", err)
+	}
+	f.reportRoom(t, 0)
+	rollback := func(params *testDeploymentParams) { params.Trigger = genDb.DeploymentTriggerRollback }
+	wantNoRoom(t, f.deployWith(f.resourceID, 3, rollback), "for 0 of the 3 replicas")
+}
+
+func TestAScaleToAZeroSizeIsRefusedAsInvalid(t *testing.T) {
+	t.Parallel()
+	f := newDeployFixture(t)
+	if _, err := createTestDeployment(t, f, sameRegionSpec); err != nil {
+		t.Fatalf("create deployment: %v", err)
+	}
+	f.finishRollouts(t)
+	server := NewResourceServer(f.pool, f.queries, testServiceDefaults(), testClusterSilentAfter, limits.Defaults())
+	ctx := reqctx.WithPrincipal(context.Background(), reqctx.Principal{
+		ActorType: genDb.DeploymentActorTypeUser,
+		Method:    genDb.DeploymentMethodWeb,
+		Scopes: []genDb.EntityScope{
+			{EntityType: genDb.EntityTypeResource, EntityID: f.resourceID, Scope: genDb.ScopeWrite},
+		},
+	})
+	_, err := server.ScaleResource(ctx, &resourcev1.ScaleResourceRequest{
+		ResourceId: f.resourceID.String(), EnvironmentId: f.envID.String(), Cpu: new("0"),
+	})
+	wantCode(t, err, connect.CodeInvalidArgument)
+}
+
+func TestAnAutoscaledRedeploySurgesFromTheReplicasRunning(t *testing.T) {
+	t.Parallel()
+	f := newDeployFixture(t)
+	autoscaled := func(params *testDeploymentParams) {
+		params.Scalers = &deploymentv1.Scalers{Enabled: true, CpuTarget: new(int32(70))}
+	}
+	f.reportRoom(t, 600)
+	if err := f.deployWith(f.resourceID, 2, autoscaled); err != nil {
+		t.Fatalf("first deploy: %v", err)
+	}
+	if _, err := f.pool.Exec(t.Context(), "UPDATE placements SET ready_replicas = 8 WHERE resource_id = $1",
+		f.resourceID); err != nil {
+		t.Fatal(err)
+	}
+	// The autoscaler runs 8, so the rollout starts 2 more, not the 1 its minimum of 2 would.
+	f.reportRoom(t, 150)
+	wantNoRoom(t, f.deployWith(f.resourceID, 2, autoscaled), "for 1 of the 2 replicas")
+}
+
+func TestAPlacementWaitingForItsBuildHoldsItsRoomUntilAReportFollowsItsPlacement(t *testing.T) {
+	t.Parallel()
+	f := newBuildFixture(t)
+	other := f.addService(t, "other")
+	buildID := f.queued(t)
+	f.reportRoom(t, 300)
+	if err := f.deployBuilt(f.resourceID, 2, buildID); err != nil {
+		t.Fatalf("deploy waiting for the build: %v", err)
+	}
+	// Reports taken while the build runs cannot show its replicas.
+	f.reportRoom(t, 300)
+	wantNoRoom(t, f.deployReplicas(other, 1), "for 0 of the 1 replicas")
+
+	status := buildStatus(buildID, agentv1.BuildPhase_BUILD_PHASE_SUCCEEDED)
+	status.ImageDigest = testImageDigest
+	if err := f.agentServer().recordBuildStatus(f.ctx, f.clusterID, uuid.MustParse(buildID), status); err != nil {
+		t.Fatal(err)
+	}
+	wantNoRoom(t, f.deployReplicas(other, 1), "for 0 of the 1 replicas")
+
+	f.reportRoom(t, 150)
+	if err := f.deployReplicas(other, 1); err != nil {
+		t.Fatalf("deploy after a report taken once the build's replicas were placed: %v", err)
+	}
+}
+
+func TestAReplacementDoesNotWaitForTheRoomOfThePlacementItCancels(t *testing.T) {
+	t.Parallel()
+	f := newBuildFixture(t)
+	buildID := f.queued(t)
+	f.reportRoom(t, 300)
+	if err := f.deployBuilt(f.resourceID, 2, buildID); err != nil {
+		t.Fatalf("deploy waiting for the build: %v", err)
+	}
+	if err := f.deployBuilt(f.resourceID, 2, buildID); err != nil {
+		t.Fatalf("replacing deploy: %v", err)
 	}
 }
