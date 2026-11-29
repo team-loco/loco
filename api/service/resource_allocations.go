@@ -29,8 +29,14 @@ func (s *ResourceServer) ListResourceAllocations(
 	if err != nil {
 		return nil, err
 	}
-	if _, err = s.workspaceEnvironment(ctx, workspace, "environment_id", req.GetEnvironmentId()); err != nil {
+	environmentID, err := s.workspaceEnvironment(ctx, workspace, "environment_id", req.GetEnvironmentId())
+	if err != nil {
 		return nil, err
+	}
+	// The telemetry filter compares canonical UUID strings.
+	environment := ""
+	if environmentID != nil {
+		environment = environmentID.String()
 	}
 	if s.clickhouse == nil {
 		return nil, connect.NewError(connect.CodeUnavailable, "ClickHouse telemetry is not configured")
@@ -67,7 +73,7 @@ func (s *ResourceServer) ListResourceAllocations(
 	scope := ch.CapacityScope{
 		Group:       ch.CapacityByResource,
 		Workspace:   workspace.String(),
-		Environment: req.GetEnvironmentId(),
+		Environment: environment,
 		Resources:   rank.Keys,
 	}
 	totals, samples, err := s.clickhouse.CapacityRanked(ctx, clusters, scope, rank)
@@ -89,7 +95,7 @@ func (s *ResourceServer) ListResourceAllocations(
 	out := &resourcev1.ListResourceAllocationsResponse{
 		Resources:     make([]*resourcev1.ResourceReservation, 0, len(totals)),
 		WorkspaceId:   workspace.String(),
-		EnvironmentId: req.GetEnvironmentId(),
+		EnvironmentId: environment,
 		Memory:        req.GetMemory(),
 		Coverage:      allocationCoverage(samples, len(clusters)),
 	}

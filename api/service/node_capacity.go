@@ -73,7 +73,8 @@ func (s *ClusterAdminServer) ListClusterNodes(
 	if err := s.allocationRead(ctx, req); err != nil {
 		return nil, err
 	}
-	if _, err := s.queries.GetClusterByID(ctx, uuid.MustParse(req.GetClusterId())); err != nil {
+	cluster := uuid.MustParse(req.GetClusterId())
+	if _, err := s.queries.GetClusterByID(ctx, cluster); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, connect.NewError(connect.CodeNotFound, "cluster not found")
 		}
@@ -81,7 +82,7 @@ func (s *ClusterAdminServer) ListClusterNodes(
 	}
 	page, err := s.clickhouse.CapacityNodes(
 		ctx,
-		req.GetClusterId(),
+		cluster.String(),
 		req.GetQuery(),
 		req.GetMemory(),
 		clusterNodePage,
@@ -102,7 +103,8 @@ func (s *ClusterAdminServer) GetNodeAllocations(
 	if err := s.allocationRead(ctx, req); err != nil {
 		return nil, err
 	}
-	sample, err := s.clickhouse.CapacitySampleAt(ctx, req.GetClusterId(), req.GetSampleId())
+	workspace := canonicalID(req.GetWorkspaceId())
+	sample, err := s.clickhouse.CapacitySampleAt(ctx, canonicalID(req.GetClusterId()), req.GetSampleId())
 	if errors.Is(err, ch.ErrCapacitySampleID) {
 		return nil, connect.NewError(connect.CodeInvalidArgument, "invalid capacity sample ID")
 	}
@@ -116,13 +118,13 @@ func (s *ClusterAdminServer) GetNodeAllocations(
 	if err != nil {
 		return nil, err
 	}
-	matches, err := s.matchingConsumers(ctx, req.GetWorkspaceId(), req.GetQuery())
+	matches, err := s.matchingConsumers(ctx, workspace, req.GetQuery())
 	if err != nil {
 		return nil, err
 	}
 	page, err := s.clickhouse.CapacityConsumers(ctx, sample, ch.CapacityConsumerQuery{
 		Node:          req.GetNode(),
-		Workspace:     req.GetWorkspaceId(),
+		Workspace:     workspace,
 		Memory:        req.GetMemory(),
 		RemainderOnly: req.GetRemainderOnly(),
 		Search:        req.GetQuery(),
@@ -142,7 +144,7 @@ func (s *ClusterAdminServer) GetNodeAllocations(
 		Sample:        capacitySample(&sample),
 		Node:          clusterNodeResponse(&sample, []ch.NodeCapacity{node}).GetNodes()[0],
 		Memory:        req.GetMemory(),
-		WorkspaceId:   req.GetWorkspaceId(),
+		WorkspaceId:   workspace,
 		RemainderOnly: req.GetRemainderOnly(),
 		TotalCount:    int32(page.Total),
 	}
@@ -150,11 +152,11 @@ func (s *ClusterAdminServer) GetNodeAllocations(
 	if page.System != nil {
 		listed = append(listed, *page.System)
 	}
-	consumers, err := s.allocationConsumers(ctx, listed, req.GetWorkspaceId())
+	consumers, err := s.allocationConsumers(ctx, listed, workspace)
 	if err != nil {
 		return nil, err
 	}
-	if req.GetWorkspaceId() != "" {
+	if workspace != "" {
 		if err = s.nameWorkspace(ctx, out, consumers); err != nil {
 			return nil, err
 		}
@@ -321,4 +323,12 @@ func (s *ClusterAdminServer) allocationConsumers(
 		)
 	}
 	return out, nil
+}
+
+// canonicalID gives a UUID in the lowercase form telemetry stores; any other ID stays as given.
+func canonicalID(raw string) string {
+	if id, err := uuid.Parse(raw); err == nil {
+		return id.String()
+	}
+	return raw
 }

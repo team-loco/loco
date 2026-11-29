@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -56,19 +57,22 @@ func TestCapacityTelemetryPagesRankedConsumersAndPinsTheirCollection(t *testing.
 		pods = append(pods, reservationPod{node: fmt.Sprintf("system-node-%02d", i), cpu: 1, memory: mebibyte})
 	}
 	publishReservationPods(t, client, f.clusterID, at, pods)
-	listed, err := server.ListClusterNodes(ctx, &clusterv1.ListClusterNodesRequest{ClusterId: f.clusterID.String()})
+	// Uppercase UUIDs name the same cluster and workspace.
+	cluster := strings.ToUpper(f.clusterID.String())
+	listed, err := server.ListClusterNodes(ctx, &clusterv1.ListClusterNodesRequest{ClusterId: cluster})
 	if err != nil {
 		t.Fatal(err)
 	}
-	nodePageBounded := listed.GetTotalCount() == 12 && len(listed.GetNodes()) == 10
+	if listed.GetTotalCount() != 12 || len(listed.GetNodes()) != 10 {
+		t.Fatalf("node list page: %v", listed)
+	}
 	busiest := listed.GetNodes()[0]
-	busiestCorrect := busiest.GetName() == reservationNode && busiest.GetCpuMillicoresRequested() == 596
-	if !nodePageBounded || !busiestCorrect {
+	if busiest.GetName() != reservationNode || busiest.GetCpuMillicoresRequested() != 596 {
 		t.Fatalf("node list ranking/requests: %v", listed)
 	}
 	checkNodePages(t, server, f.clusterID.String())
 	req := &clusterv1.GetNodeAllocationsRequest{
-		ClusterId: f.clusterID.String(),
+		ClusterId: cluster,
 		Node:      reservationNode,
 		SampleId:  listed.GetSample().GetId(),
 	}
@@ -191,6 +195,19 @@ func checkNodeConsumerMembership(
 	if !memoryMemberCorrect || memory.GetRemainder().GetMemoryBytes() != 190*mebibyte {
 		t.Fatalf("memory Other membership/search: %v", memory)
 	}
+	scoped := &clusterv1.GetNodeAllocationsRequest{
+		ClusterId:   req.GetClusterId(),
+		Node:        req.GetNode(),
+		SampleId:    req.GetSampleId(),
+		WorkspaceId: strings.ToUpper(workspaces[30].String()),
+	}
+	workspace, err := server.GetNodeAllocations(systemAdminContext(t), scoped)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if workspace.GetTotalCount() != 1 || workspace.GetWorkspaceId() != workspaces[30].String() {
+		t.Fatalf("workspace-scoped node read: %v", workspace)
+	}
 }
 
 func TestCapacityTelemetryResourceReadsPreserveEnvironmentAndResourceGrants(t *testing.T) {
@@ -262,8 +279,9 @@ func TestCapacityTelemetryResourceReadsPreserveEnvironmentAndResourceGrants(t *t
 		reply, err := server.ListResourceAllocations(
 			ctx,
 			&resourcev1.ListResourceAllocationsRequest{
-				WorkspaceId:   workspace.String(),
-				EnvironmentId: scope.environment.String(),
+				WorkspaceId: workspace.String(),
+				// An uppercase UUID names the same environment.
+				EnvironmentId: strings.ToUpper(scope.environment.String()),
 				PageSize:      100,
 			},
 		)
