@@ -2,12 +2,11 @@ import { toJson } from "@bufbuild/protobuf";
 import { ValueSchema, type Value } from "@bufbuild/protobuf/wkt";
 import type { AuditRecord } from "@gen/loco/audit/v1/audit_pb";
 
-/** How the principal authenticated, such as "via token ci" or "via CLI"; empty for Loco itself. */
+/** How the principal authenticated, such as "via API token" or "via CLI"; empty for Loco itself. */
 export function credentialText(record: AuditRecord): string {
-	const name = record.credential?.name ?? "";
 	switch (record.credential?.type ?? "") {
 		case "api_token": {
-			return name === "" ? "via an API token" : `via token ${name}`;
+			return "via API token";
 		}
 		case "cli_session": {
 			return "via CLI";

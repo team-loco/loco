@@ -445,17 +445,11 @@ function eventColumns(nowMs: number): DataColumn<EventItem>[] {
 			cell: ({ row: { original: e } }) => (
 				<span className="flex min-w-0 flex-col gap-0.5">
 					<CellText text={e.title} className="text-[13px]" />
-					<CellText text={e.detail} className="font-mono text-[11.5px] text-fg3" />
+					<span className="flex min-w-0 items-baseline gap-2 font-mono text-[11.5px] text-fg3">
+						<span className="shrink-0">{producerText(e.event, e.region)}</span>
+						<CellText text={e.detail} />
+					</span>
 				</span>
-			),
-		},
-		{
-			id: "producer",
-			header: "Producer",
-			size: 180,
-			meta: { fit: true, fitMax: 260 },
-			cell: ({ row: { original: e } }) => (
-				<CellText text={producerText(e.event, e.region)} className="text-[13px] text-fg2" />
 			),
 		},
 		{

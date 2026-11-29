@@ -12,8 +12,7 @@ function record(fields: Parameters<typeof create<typeof AuditRecordSchema>>[1]) 
 test("the credential reads as how the principal signed in", () => {
 	const via = (type: string, name = "") =>
 		credentialText(record({ credential: create(CredentialSchema, { type, name }) }));
-	expect(via("api_token", "ci")).toBe("via token ci");
-	expect(via("api_token")).toBe("via an API token");
+	expect(via("api_token", "ci")).toBe("via API token");
 	expect(via("cli_session")).toBe("via CLI");
 	expect(via("session")).toBe("via the dashboard");
 	expect(via("none")).toBe("");

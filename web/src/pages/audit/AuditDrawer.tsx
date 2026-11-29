@@ -34,8 +34,8 @@ function Changes({ row }: { row: AuditRow }) {
 						<li key={change.field} className="grid grid-cols-[110px_minmax(0,1fr)] gap-x-4 font-mono">
 							<span className="text-fg3">{change.field}</span>
 							<span className="min-w-0 [overflow-wrap:anywhere]">
-								<span className="text-fg2 line-through">{change.before}</span>
-								{" → "}
+								<span className="text-muted-foreground">{change.before}</span>
+								<span className="text-muted-foreground">{" → "}</span>
 								<span>{change.after}</span>
 							</span>
 						</li>

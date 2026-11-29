@@ -493,7 +493,7 @@ VALUES('workspace.created','{org}','{shared}','system','none',jsonb_build_object
     )
     expect(token_row).to_contain_text("deploy-bot")
     expect(token_row).to_contain_text("Workspace token")
-    expect(token_row).to_contain_text("via token deploy-bot")
+    expect(token_row).to_contain_text("via API token")
     token_row.click()
     expect(
         page.get_by_role("dialog")
