@@ -78,7 +78,20 @@ func TestCapacityLargeCollectionSplitsBeforeRealIngestion(t *testing.T) {
 	}
 	var collector appsv1.StatefulSet
 	p.MustGet(t, &collector, "-n", p.CollectorNamespace(), "statefulset", "cluster-collector")
-	image := collector.Spec.Template.Spec.Containers[0].Image
+	container := collector.Spec.Template.Spec.Containers[0]
+	image := container.Image
+	// The collector runs with the chart's own budget.
+	cpus := container.Resources.Limits.Cpu().AsApproximateFloat64()
+	memory := container.Resources.Limits.Memory().Value()
+	var memoryLimit string
+	for _, variable := range container.Env {
+		if variable.Name == "GOMEMLIMIT" {
+			memoryLimit = variable.Value
+		}
+	}
+	if cpus == 0 || memory == 0 || memoryLimit == "" {
+		t.Fatalf("the cluster collector has no budget: %v %v", container.Resources.Limits, container.Env)
+	}
 	pipeline := config.Service.Pipelines["metrics/capacity"]
 	exporterName := pipeline.Exporters[0]
 	exporter := config.Exporters[exporterName]
@@ -135,9 +148,11 @@ func TestCapacityLargeCollectionSplitsBeforeRealIngestion(t *testing.T) {
 		"--add-host",
 		"host.docker.internal:host-gateway",
 		"--cpus",
-		"2",
+		strconv.FormatFloat(cpus, 'f', -1, 64),
 		"--memory",
-		"2g",
+		strconv.FormatInt(memory, 10),
+		"--env",
+		"GOMEMLIMIT="+memoryLimit,
 		"--publish",
 		"127.0.0.1::4318",
 		"--user",
@@ -253,9 +268,12 @@ WHERE WorkspaceId='%s' AND ResourceAttributes['e2e.capacity.source']='%s' AND le
 	}
 	t.Logf(
 		"Synthetic 100,000-pod scrape reaches ClickHouse with 200,000 request points + manifest; "+
-			"%d accepted exports; largest decompressed body %d bytes; collector budget 2CPU/2GiB",
+			"%d accepted exports; largest decompressed body %d bytes; collector budget %v CPU, %d MiB, GOMEMLIMIT %s",
 		len(stats.sizes),
 		maxBytes,
+		cpus,
+		memory>>20,
+		memoryLimit,
 	)
 }
 
