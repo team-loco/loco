@@ -155,7 +155,7 @@ func recordParams(
 		params.TargetType = &a.Target.Type
 	}
 	if err := nameTarget(ctx, q, &params); err != nil {
-		return err
+		return genDb.InsertAuditRecordParams{}, err
 	}
 	if err := snapshot(ctx, q, who, &params); err != nil {
 		return genDb.InsertAuditRecordParams{}, err

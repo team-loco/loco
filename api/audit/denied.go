@@ -65,15 +65,6 @@ func RecordDenied(ctx context.Context, pool *pgxpool.Pool, err error) error {
 		if folded > 0 {
 			return nil
 		}
-		if a.Target.ID != nil {
-			targetName, nameErr := q.GetDeniedTargetName(ctx, genDb.GetDeniedTargetNameParams{
-				TargetType: a.Target.Type, TargetID: *a.Target.ID,
-			})
-			if nameErr != nil {
-				return fmt.Errorf("read denied audit target name: %w", nameErr)
-			}
-			a.Target.Name = targetName
-		}
 		params, paramsErr := recordParams(ctx, q, who, a)
 		if paramsErr != nil {
 			return paramsErr

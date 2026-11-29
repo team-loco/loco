@@ -65,12 +65,3 @@ WHERE seq = (
 
 -- name: LockDeniedAuditKey :exec
 SELECT pg_advisory_xact_lock(sqlc.arg(class)::int, hashtext(sqlc.arg(key)::text));
-
--- name: GetDeniedTargetName :one
--- The name a denied record's target goes by: a user's email, another entity's name.
-SELECT COALESCE(CASE sqlc.arg(target_type)::text
-    WHEN 'resource' THEN (SELECT name FROM resources WHERE id = sqlc.arg(target_id)::uuid)
-    WHEN 'workspace' THEN (SELECT name FROM workspaces WHERE id = sqlc.arg(target_id)::uuid)
-    WHEN 'organization' THEN (SELECT name FROM organizations WHERE id = sqlc.arg(target_id)::uuid)
-    WHEN 'user' THEN (SELECT email FROM users WHERE id = sqlc.arg(target_id)::uuid)
-END, '')::text AS name;

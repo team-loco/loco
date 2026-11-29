@@ -120,28 +120,6 @@ func (q *Queries) GetAuditUser(ctx context.Context, id uuid.UUID) (GetAuditUserR
 	return i, err
 }
 
-const getDeniedTargetName = `-- name: GetDeniedTargetName :one
-SELECT COALESCE(CASE $1::text
-    WHEN 'resource' THEN (SELECT name FROM resources WHERE id = $2::uuid)
-    WHEN 'workspace' THEN (SELECT name FROM workspaces WHERE id = $2::uuid)
-    WHEN 'organization' THEN (SELECT name FROM organizations WHERE id = $2::uuid)
-    WHEN 'user' THEN (SELECT email FROM users WHERE id = $2::uuid)
-END, '')::text AS name
-`
-
-type GetDeniedTargetNameParams struct {
-	TargetType string    `json:"targetType"`
-	TargetID   uuid.UUID `json:"targetId"`
-}
-
-// The name a denied record's target goes by: a user's email, another entity's name.
-func (q *Queries) GetDeniedTargetName(ctx context.Context, arg GetDeniedTargetNameParams) (string, error) {
-	row := q.db.QueryRow(ctx, getDeniedTargetName, arg.TargetType, arg.TargetID)
-	var name string
-	err := row.Scan(&name)
-	return name, err
-}
-
 const insertAuditRecord = `-- name: InsertAuditRecord :one
 INSERT INTO audit_log (
     id, action, outcome, outcome_reason, org_id, workspace_id, resource_id, environment_id,
