@@ -68,9 +68,10 @@ func TestClusterCapacityReachesOperators(t *testing.T) {
 
 // TestTheAgentReportsTheFreeRoomOfEachNode checks the per-node room the API stores from the
 // agent's heartbeats against the kind cluster's nodes: every node that takes Loco's pods is
-// listed with its platform, and its free room fits within what it can allocate.
+// listed with its platform, and a pod with a known request outside Loco's namespaces takes
+// exactly that much from its node's room. It reserves room on a node the other tests deploy
+// to, so it does not run in parallel.
 func TestTheAgentReportsTheFreeRoomOfEachNode(t *testing.T) {
-	t.Parallel()
 	var nodes corev1.NodeList
 	p.MustGet(t, &nodes, "nodes")
 	want := map[string]corev1.Node{}
@@ -82,63 +83,87 @@ func TestTheAgentReportsTheFreeRoomOfEachNode(t *testing.T) {
 	if len(want) == 0 {
 		t.Fatal("no kind node takes Loco's pods")
 	}
-	type room struct {
-		Name     string `json:"name"`
-		Platform string `json:"platform"`
-		CPU      int64  `json:"cpuMillicores"`
-		Memory   int64  `json:"memoryBytes"`
-		Pods     int64  `json:"pods"`
+	before := storedRoom(t)
+	names := make([]string, 0, len(before))
+	for name, got := range before {
+		names = append(names, name)
+		if node, listed := want[name]; listed && got.Platform != "linux/"+node.Status.NodeInfo.Architecture {
+			t.Fatalf("node %s platform %q, want linux/%s", name, got.Platform, node.Status.NodeInfo.Architecture)
+		}
 	}
+	slices.Sort(names)
+	if wantNames := slices.Sorted(maps.Keys(want)); !slices.Equal(names, wantNames) {
+		t.Fatalf("stored nodes %v, want %v", names, wantNames)
+	}
+
+	const reservationCPU, reservationMemory = 100, 64 << 20
+	node := names[0]
+	p.MustKubectl(t, "create", "namespace", reservationNamespace)
+	p.DeleteOnCleanup(t, "namespace", reservationNamespace)
+	p.MustApply(t, fmt.Sprintf(`apiVersion: v1
+kind: Pod
+metadata: {name: reservation, namespace: %s}
+spec:
+  nodeName: %s
+  terminationGracePeriodSeconds: 0
+  containers:
+  - name: reservation
+    image: %s
+    resources: {requests: {cpu: %dm, memory: %d}}
+`, reservationNamespace, node, p.PublicImage, reservationCPU, reservationMemory))
+	wantRoom := before[node]
+	wantRoom.CPU -= reservationCPU
+	wantRoom.Memory -= reservationMemory
+	wantRoom.Pods--
+	waitRoom(t, node, wantRoom, "after the reservation")
+
+	// The next tests deploy to this node, so its room returns before this test ends.
+	p.MustKubectl(t, "-n", reservationNamespace, "delete", "pod", "reservation", "--wait=true", "--timeout=60s")
+	waitRoom(t, node, before[node], "once the reservation is deleted")
+}
+
+func waitRoom(t *testing.T, node string, want nodeRoom, when string) {
+	t.Helper()
 	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
 	defer cancel()
-	if err := platform.Poll(ctx, func(ctx context.Context) error {
-		var stored []byte
-		if err := p.DB.QueryRow(ctx, "SELECT capacity_nodes FROM cluster_heartbeats WHERE cluster_id = $1",
-			p.ClusterID).Scan(&stored); err != nil {
-			return err
-		}
-		var rooms []room
-		if err := json.Unmarshal(stored, &rooms); err != nil {
-			return err
-		}
-		names := make([]string, 0, len(rooms))
-		for _, got := range rooms {
-			names = append(names, got.Name)
-			node, listed := want[got.Name]
-			if !listed {
-				continue
-			}
-			allocatable := node.Status.Allocatable
-			if got.Platform != "linux/"+node.Status.NodeInfo.Architecture {
-				return fmt.Errorf(
-					"node %s platform %q, want linux/%s",
-					got.Name,
-					got.Platform,
-					node.Status.NodeInfo.Architecture,
-				)
-			}
-			// The node runs the platform's pods, so some but not all of each resource is free.
-			partlyFree := func(free int64, allocatable int64) bool { return free > 0 && free < allocatable }
-			cpuFree := partlyFree(got.CPU, allocatable.Cpu().MilliValue())
-			memoryFree := partlyFree(got.Memory, allocatable.Memory().Value())
-			podsFree := partlyFree(got.Pods, allocatable.Pods().Value())
-			if !cpuFree || !memoryFree || !podsFree {
-				return fmt.Errorf(
-					"node %s free room %+v is not below its allocatable %v with pods running",
-					got.Name,
-					got,
-					allocatable,
-				)
-			}
-		}
-		slices.Sort(names)
-		if wantNames := slices.Sorted(maps.Keys(want)); !slices.Equal(names, wantNames) {
-			return fmt.Errorf("stored nodes %v, want %v", names, wantNames)
+	if err := platform.Poll(ctx, func(context.Context) error {
+		if got := storedRoom(t)[node]; got != want {
+			return fmt.Errorf("node %s free room %+v, want %+v %s", node, got, want, when)
 		}
 		return nil
 	}); err != nil {
 		t.Fatal(err)
 	}
+}
+
+const reservationNamespace = "e2e-room-reservation"
+
+// nodeRoom is one node's entry in the capacity report the API stores.
+type nodeRoom struct {
+	Name     string `json:"name"`
+	Platform string `json:"platform"`
+	CPU      int64  `json:"cpuMillicores"`
+	Memory   int64  `json:"memoryBytes"`
+	Pods     int64  `json:"pods"`
+}
+
+// storedRoom reads the free room of each node from the cluster's latest stored capacity report.
+func storedRoom(t *testing.T) map[string]nodeRoom {
+	t.Helper()
+	var stored []byte
+	if err := p.DB.QueryRow(t.Context(), "SELECT capacity_nodes FROM cluster_heartbeats WHERE cluster_id = $1",
+		p.ClusterID).Scan(&stored); err != nil {
+		t.Fatal(err)
+	}
+	var rooms []nodeRoom
+	if err := json.Unmarshal(stored, &rooms); err != nil {
+		t.Fatal(err)
+	}
+	byName := make(map[string]nodeRoom, len(rooms))
+	for _, room := range rooms {
+		byName[room.Name] = room
+	}
+	return byName
 }
 
 // takesLocoPods matches the agent's rule: Loco's pods have no tolerations, so the node must be

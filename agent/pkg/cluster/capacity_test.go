@@ -146,6 +146,11 @@ func TestCapacityReportsFreeRoomPerSchedulableNode(t *testing.T) {
 		t.Fatal(err)
 	}
 	assertRoom(t, inspector, "a(linux/amd64)=2500m/7Gi/109 b(linux/arm64)=2000m/4Gi/10 f(linux/amd64)=1000m/1Gi/5")
+	// The build takes no node's room but still counts in the cluster's requests.
+	totals := assertCapacity(t, inspector, 47000, 4500, 3, 3)
+	if totals.GetMemoryBytesRequested() != 4<<30 {
+		t.Fatalf("memory requested = %d, want 4Gi with the build's 2Gi", totals.GetMemoryBytesRequested())
+	}
 
 	moved := web.DeepCopy()
 	moved.Spec.NodeName = "b"
