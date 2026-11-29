@@ -19,7 +19,7 @@ import (
 )
 
 // deploymentEventTypes are the types observeDeploymentEvents records for its deployment.
-var deploymentEventTypes = []string{events.ResourceDegraded, events.BuildStarted, events.DeploymentReady}
+var deploymentEventTypes = []string{events.BuildStarted, events.DeploymentReady, events.ResourceDegraded}
 
 // observeDeploymentEvents deploys a build on the fixture's resource and records the deployment's events as
 // the platform does: a ready event naming the deployment, a degraded event naming it beside a resource
@@ -27,12 +27,11 @@ var deploymentEventTypes = []string{events.ResourceDegraded, events.BuildStarted
 // same kinds. It returns the first deployment's ID.
 func observeDeploymentEvents(t *testing.T, f *scopedAuditFixture) uuid.UUID {
 	t.Helper()
-	var envID uuid.UUID
-	if err := f.pool.QueryRow(
-		t.Context(), `SELECT id FROM environments WHERE workspace_id = $1 LIMIT 1`, f.workspaceID,
-	).Scan(&envID); err != nil {
+	env, err := f.queries.GetWorkspaceDefaultEnvironment(t.Context(), f.workspaceID)
+	if err != nil {
 		t.Fatal(err)
 	}
+	envID := env.ID
 	auditID := dbtest.AuditRecord(t, f.pool, audit.DeploymentRequested)
 	var deployed [2]uuid.UUID
 	for i := range deployed {

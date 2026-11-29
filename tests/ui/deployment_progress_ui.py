@@ -270,10 +270,21 @@ with session(repo / "tests/ui/out/deployment-progress") as browser:
         state,
         f"SELECT spec->'build'->>'buildId' FROM deployments WHERE id='{p['current']}'",
     )
+    # The build keeps the environment it was made in, which is not the deployment's.
+    origin = sql(
+        state,
+        f"SELECT id FROM environments WHERE workspace_id='{workspace}' AND id<>'{p['environment']}' LIMIT 1",
+    )
+    if origin == "":
+        origin = call(
+            state,
+            "loco.environment.v1.EnvironmentService/CreateEnvironment",
+            {"workspaceId": workspace, "name": "staging"},
+        )["environmentId"]
     sql(
         state,
         f"""INSERT INTO events(type,org_id,workspace_id,resource_id,environment_id,producer_type,subject_type,subject_id,message,data)
-VALUES('build.started','{p["org"]}','{workspace}','{p["resource"]}','{p["environment"]}','builder','build','{build_id}','Building the image',
+VALUES('build.started','{p["org"]}','{workspace}','{p["resource"]}','{origin}','builder','build','{build_id}','Building the image',
 jsonb_build_object('buildId','{build_id}')),
 ('build.succeeded','{p["org"]}','{workspace}','{p["resource"]}','{p["environment"]}','builder','build','{uuid.uuid4()}','Built another image',
 jsonb_build_object('region','us-ca-1'));""",

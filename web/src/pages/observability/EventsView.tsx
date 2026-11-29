@@ -75,12 +75,15 @@ export function EventsView() {
 	if (window.key !== windowKey) setWindow({ key: windowKey, end: Math.max(window.end, nowMs) });
 	const span = resolveWindow(range, window.end);
 	const deploymentId = liveTokens("events", tokens, "deployment")[0]?.value ?? "";
-	const types = deploymentId === "" ? ENVIRONMENT_EVENT_TYPES : [];
+	// A deployment fixes the scope: its events keep their own environments and types.
+	const followsDeployment = deploymentId !== "";
+	const readEnvironmentId = followsDeployment ? "" : (environment?.id ?? "");
+	const types = followsDeployment ? [] : ENVIRONMENT_EVENT_TYPES;
 	const base = {
 		orgId,
 		workspaceId,
 		deploymentId,
-		environmentId: environment?.id ?? "",
+		environmentId: readEnvironmentId,
 		types,
 		readableResources: true,
 		startTime: msToTimestamp(span.from),
@@ -106,7 +109,7 @@ export function EventsView() {
 		endTime: range.kind === "absolute" ? span.to : undefined,
 		initialCursor,
 		on: live && enabled,
-		environmentId: environment?.id ?? "",
+		environmentId: readEnvironmentId,
 		query,
 		onFirstPage: params.page.length === 0,
 	});
@@ -129,7 +132,7 @@ export function EventsView() {
 			resourceId: e.resourceId,
 			resourceName: names.get(e.resourceId) ?? "",
 		}))
-		.filter((e) => eventInEnvironment(e, environment?.id ?? ""))
+		.filter((e) => followsDeployment || eventInEnvironment(e, environment?.id ?? ""))
 		.map(eventItem);
 	const error = useHeldError(page.query.error ?? facets.error, page.query.isFetching || facets.isFetching);
 	const refetch = async () => await Promise.all([page.query.refetch(), facets.refetch()]);
