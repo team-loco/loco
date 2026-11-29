@@ -139,9 +139,9 @@ func TestHealth(t *testing.T) {
 
 func TestCapacityReportsMixedWorkerPlatforms(t *testing.T) {
 	amd := node("amd", "2", "4Gi", "10")
-	amd.Status.NodeInfo = corev1.NodeSystemInfo{OperatingSystem: testCapacityOS, Architecture: "amd64"}
+	amd.Status.NodeInfo = corev1.NodeSystemInfo{OperatingSystem: testCapacityOS, Architecture: testCapacityAMD}
 	arm := node("arm", "2", "4Gi", "10")
-	arm.Status.NodeInfo = corev1.NodeSystemInfo{OperatingSystem: testCapacityOS, Architecture: "arm64"}
+	arm.Status.NodeInfo = corev1.NodeSystemInfo{OperatingSystem: testCapacityOS, Architecture: testCapacityARM}
 	secondARM := arm.DeepCopy()
 	secondARM.Name = "arm-2"
 	inspector := NewInspector(fake.NewClientset(amd, arm, secondARM), "loco-system", "loco-controller")

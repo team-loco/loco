@@ -29,6 +29,8 @@ import (
 
 const (
 	testCapacityOS         = "linux"
+	testCapacityARM        = "arm64"
+	testCapacityAMD        = "amd64"
 	testCapacityTrue       = "true"
 	testCapacityPodKind    = "Pod"
 	testCapacityApp        = "app"
@@ -42,7 +44,7 @@ func TestCapacityAppliesChangesAndReplacesLostObjects(t *testing.T) {
 	inspector.capacity = &capacityWatch{ctx: ctx, ready: make(chan struct{}),
 		nodes: newCapacityStore(), pods: newCapacityStore()}
 	first := node("a", "4", "8Gi", "110")
-	first.Status.NodeInfo = corev1.NodeSystemInfo{OperatingSystem: testCapacityOS, Architecture: "arm64"}
+	first.Status.NodeInfo = corev1.NodeSystemInfo{OperatingSystem: testCapacityOS, Architecture: testCapacityARM}
 	second := first.DeepCopy()
 	second.Name = "b"
 	if err := inspector.capacity.nodes.Replace([]any{first, second}, "1"); err != nil {
@@ -93,7 +95,7 @@ func TestCapacityReportsFreeRoomPerSchedulableNode(t *testing.T) {
 	inspector.capacity = &capacityWatch{ctx: t.Context(), ready: make(chan struct{}),
 		nodes: newCapacityStore(), pods: newCapacityStore()}
 	close(inspector.capacity.ready)
-	linux := corev1.NodeSystemInfo{OperatingSystem: testCapacityOS, Architecture: "amd64"}
+	linux := corev1.NodeSystemInfo{OperatingSystem: testCapacityOS, Architecture: testCapacityAMD}
 	first, second, cordoned := node("a", "4", "8Gi", "110"), node("b", "2", "4Gi", "10"), node("c", "8", "16Gi", "110")
 	tainted, evicting, preferred := node(
 		"d",
@@ -111,12 +113,14 @@ func TestCapacityReportsFreeRoomPerSchedulableNode(t *testing.T) {
 		"1Gi",
 		"5",
 	)
-	notReady := node("g", "8", "16Gi", "110")
-	nodes := []*corev1.Node{first, second, cordoned, tainted, evicting, preferred, notReady}
+	notReady, windows := node("g", "8", "16Gi", "110"), node("h", "8", "16Gi", "110")
+	nodes := []*corev1.Node{first, second, cordoned, tainted, evicting, preferred, notReady, windows}
 	for _, n := range nodes {
 		n.Status.NodeInfo = linux
 		n.Status.Conditions = []corev1.NodeCondition{{Type: corev1.NodeReady, Status: corev1.ConditionTrue}}
 	}
+	second.Status.NodeInfo.Architecture = testCapacityARM
+	windows.Status.NodeInfo.OperatingSystem = "windows"
 	cordoned.Spec.Unschedulable = true
 	tainted.Spec.Taints = []corev1.Taint{
 		{Key: "node-role.kubernetes.io/control-plane", Effect: corev1.TaintEffectNoSchedule},
@@ -138,31 +142,31 @@ func TestCapacityReportsFreeRoomPerSchedulableNode(t *testing.T) {
 	if err := inspector.capacity.pods.Replace([]any{web, done, onCordoned}, "1"); err != nil {
 		t.Fatal(err)
 	}
-	assertRoom(t, inspector, "a=2500m/7Gi/109 b=2000m/4Gi/10 f=1000m/1Gi/5")
+	assertRoom(t, inspector, "a(linux/amd64)=2500m/7Gi/109 b(linux/arm64)=2000m/4Gi/10 f(linux/amd64)=1000m/1Gi/5")
 
 	moved := web.DeepCopy()
 	moved.Spec.NodeName = "b"
 	if err := inspector.capacity.pods.Update(moved); err != nil {
 		t.Fatal(err)
 	}
-	assertRoom(t, inspector, "a=4000m/8Gi/110 b=500m/3Gi/9 f=1000m/1Gi/5")
+	assertRoom(t, inspector, "a(linux/amd64)=4000m/8Gi/110 b(linux/arm64)=500m/3Gi/9 f(linux/amd64)=1000m/1Gi/5")
 
 	if err := inspector.capacity.pods.Delete(moved); err != nil {
 		t.Fatal(err)
 	}
-	assertRoom(t, inspector, "a=4000m/8Gi/110 b=2000m/4Gi/10 f=1000m/1Gi/5")
+	assertRoom(t, inspector, "a(linux/amd64)=4000m/8Gi/110 b(linux/arm64)=2000m/4Gi/10 f(linux/amd64)=1000m/1Gi/5")
 
 	crowded := pod("crowded", corev1.PodPending, "3", "1Gi")
 	crowded.Spec.NodeName = "b"
 	if err := inspector.capacity.pods.Add(crowded); err != nil {
 		t.Fatal(err)
 	}
-	assertRoom(t, inspector, "a=4000m/8Gi/110 b=0m/3Gi/9 f=1000m/1Gi/5")
+	assertRoom(t, inspector, "a(linux/amd64)=4000m/8Gi/110 b(linux/arm64)=0m/3Gi/9 f(linux/amd64)=1000m/1Gi/5")
 	crowded.Status.Phase = corev1.PodFailed
 	if err := inspector.capacity.pods.Update(crowded); err != nil {
 		t.Fatal(err)
 	}
-	assertRoom(t, inspector, "a=4000m/8Gi/110 b=2000m/4Gi/10 f=1000m/1Gi/5")
+	assertRoom(t, inspector, "a(linux/amd64)=4000m/8Gi/110 b(linux/arm64)=2000m/4Gi/10 f(linux/amd64)=1000m/1Gi/5")
 }
 
 func assertRoom(t *testing.T, inspector *Inspector, want string) {
@@ -174,8 +178,8 @@ func assertRoom(t *testing.T, inspector *Inspector, want string) {
 	rooms := make([]string, 0, len(got.GetNodes()))
 	for _, room := range got.GetNodes() {
 		memory := resource.NewQuantity(room.GetMemoryBytesFree(), resource.BinarySI)
-		rooms = append(rooms, fmt.Sprintf("%s=%dm/%s/%d",
-			room.GetName(), room.GetCpuMillicoresFree(), memory, room.GetPodsFree()))
+		rooms = append(rooms, fmt.Sprintf("%s(%s)=%dm/%s/%d",
+			room.GetName(), room.GetPlatform(), room.GetCpuMillicoresFree(), memory, room.GetPodsFree()))
 	}
 	if strings.Join(rooms, " ") != want {
 		t.Fatalf("free room = %s, want %s", strings.Join(rooms, " "), want)
