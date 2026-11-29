@@ -375,23 +375,34 @@ func (c *Client) CapacityNodes(
 	if err != nil {
 		return CapacityNodePage{}, err
 	}
-	value := "r.runtime_cpu+r.build_cpu"
-	if memory {
-		value = "r.runtime_memory+r.build_memory"
+	matched := `WITH reserved AS (` + reserved + `),
+matched AS (
+ SELECT n.node AS node,r.runtime_cpu+r.build_cpu AS node_cpu,r.runtime_memory+r.build_memory AS node_memory,
+  r.resource_count AS node_resources
+ FROM (
+  SELECT DISTINCT NodeName AS node FROM otel_metrics_gauge
+  WHERE WorkspaceId=? AND ClusterId=? AND NodeName!='' AND MetricName IN (` + nativeNodeMetrics + `)
+  AND bitAnd(Flags,1)=0 AND TimeUnix>=?
+  UNION DISTINCT SELECT node FROM reserved
+ ) AS n LEFT JOIN reserved AS r ON r.node=n.node
+ WHERE positionCaseInsensitive(n.node,?)>0
+)
+`
+	args = append(args, systemtenant.WorkspaceID, cluster, time.Now().Add(-CapacityLookback), search)
+	var total uint64
+	if err = c.conn.QueryRow(cohorts, matched+`SELECT count() FROM matched`, args...).Scan(&total); err != nil {
+		return CapacityNodePage{}, fmt.Errorf("count nodes: %w", err)
 	}
-	query := `WITH reserved AS (` + reserved + `)
-SELECT n.node,r.runtime_cpu+r.build_cpu,r.runtime_memory+r.build_memory,r.resource_count,
- toInt64(count() OVER ())
-FROM (
- SELECT DISTINCT NodeName AS node FROM otel_metrics_gauge
- WHERE WorkspaceId=? AND ClusterId=? AND NodeName!='' AND MetricName IN (` + nativeNodeMetrics + `)
- AND bitAnd(Flags,1)=0 AND TimeUnix>=?
- UNION DISTINCT SELECT node FROM reserved
-) AS n LEFT JOIN reserved AS r ON r.node=n.node
-WHERE positionCaseInsensitive(n.node,?)>0
-ORDER BY ` + value + ` DESC,n.node LIMIT ? OFFSET ?`
-	args = append(args, systemtenant.WorkspaceID, cluster, time.Now().Add(-CapacityLookback), search, limit, offset)
-	rows, err := c.conn.Query(cohorts, query, args...)
+	page.Total = int(total)
+	order := "node_cpu"
+	if memory {
+		order = "node_memory"
+	}
+	rows, err := c.conn.Query(
+		cohorts,
+		matched+`SELECT node,node_cpu,node_memory,node_resources FROM matched ORDER BY `+order+` DESC,node LIMIT ? OFFSET ?`,
+		append(args, limit, offset)...,
+	)
 	if err != nil {
 		return CapacityNodePage{}, fmt.Errorf("rank nodes: %w", err)
 	}
@@ -399,11 +410,9 @@ ORDER BY ` + value + ` DESC,n.node LIMIT ? OFFSET ?`
 	names := []string{}
 	for rows.Next() {
 		var node NodeCapacity
-		var total int64
-		if err = rows.Scan(&node.Name, &node.RequestedCPU, &node.RequestedMemory, &node.Resources, &total); err != nil {
+		if err = rows.Scan(&node.Name, &node.RequestedCPU, &node.RequestedMemory, &node.Resources); err != nil {
 			return CapacityNodePage{}, err
 		}
-		page.Total = int(total)
 		page.Nodes = append(page.Nodes, node)
 		names = append(names, node.Name)
 	}

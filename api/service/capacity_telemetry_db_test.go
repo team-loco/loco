@@ -65,26 +65,7 @@ func TestCapacityTelemetryPagesRankedConsumersAndPinsTheirCollection(t *testing.
 	if !nodePageBounded || busiest.GetName() != reservationNode || busiest.GetCpuMillicoresRequested() != 596 {
 		t.Fatalf("node list ranking/requests: %v", listed)
 	}
-	last, err := server.ListClusterNodes(
-		ctx,
-		&clusterv1.ListClusterNodesRequest{ClusterId: f.clusterID.String(), Page: 1},
-	)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(last.GetNodes()) != 2 || last.GetTotalCount() != 12 {
-		t.Fatalf("last nodes page: %v", last)
-	}
-	found, err := server.ListClusterNodes(
-		ctx,
-		&clusterv1.ListClusterNodesRequest{ClusterId: f.clusterID.String(), Query: "system-node-10"},
-	)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(found.GetNodes()) != 1 || found.GetTotalCount() != 1 {
-		t.Fatalf("off-page node search: %v", found)
-	}
+	checkNodePages(t, server, f.clusterID.String())
 	req := &clusterv1.GetNodeAllocationsRequest{
 		ClusterId: f.clusterID.String(),
 		Node:      reservationNode,
@@ -393,6 +374,33 @@ func TestResourceAllocationsSearchRankAndPageInTheQuery(t *testing.T) {
 		}
 		if reply.GetTotalCount() != 3 || !slices.Equal(got, tc.want) {
 			t.Fatalf("ascending=%v page=%d: total=%d rows=%v", tc.ascending, tc.page, reply.GetTotalCount(), got)
+		}
+	}
+}
+
+// checkNodePages pages and searches the 12 nodes the ranking test publishes.
+func checkNodePages(t *testing.T, server *ClusterAdminServer, cluster string) {
+	t.Helper()
+	ctx := systemAdminContext(t)
+	for _, tc := range []struct {
+		page  int32
+		query string
+		nodes int
+		total int32
+	}{
+		{page: 1, nodes: 2, total: 12},
+		{page: 5, nodes: 0, total: 12},
+		{query: "system-node-10", nodes: 1, total: 1},
+	} {
+		reply, err := server.ListClusterNodes(
+			ctx,
+			&clusterv1.ListClusterNodesRequest{ClusterId: cluster, Page: tc.page, Query: tc.query},
+		)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(reply.GetNodes()) != tc.nodes || reply.GetTotalCount() != tc.total {
+			t.Fatalf("page=%d query=%q: %v", tc.page, tc.query, reply)
 		}
 	}
 }
