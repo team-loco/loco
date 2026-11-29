@@ -7,6 +7,9 @@ import (
 	"time"
 
 	"connectrpc.com/connect/v2"
+
+	"github.com/team-loco/loco/api/audit"
+	"github.com/team-loco/loco/gen/go/loco/audit/v1/auditv1connect"
 )
 
 func TestDeadlineInterceptorUnaryTimeout(t *testing.T) {
@@ -20,6 +23,24 @@ func TestDeadlineInterceptorUnaryTimeout(t *testing.T) {
 	err := wrapped(t.Context(), connect.Spec{StreamType: connect.StreamTypeUnary}, nil)
 	if !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("err = %v, want DeadlineExceeded", err)
+	}
+}
+
+func TestDeadlineInterceptorGivesListAuditTwoSearches(t *testing.T) {
+	t.Parallel()
+	ic := NewDeadlineInterceptor(t.Context(), 10*time.Millisecond)
+	var deadline time.Time
+	next := func(ctx context.Context, _ connect.Spec, _ connect.ServerStream) error {
+		deadline, _ = ctx.Deadline()
+		return nil
+	}
+	start := time.Now()
+	spec := connect.Spec{StreamType: connect.StreamTypeUnary, Procedure: auditv1connect.AuditServiceListAuditProcedure}
+	if err := ic.Interceptor()(next)(t.Context(), spec, nil); err != nil {
+		t.Fatal(err)
+	}
+	if want := start.Add(2 * audit.SearchStatementTimeout); deadline.Before(want) {
+		t.Fatalf("ListAudit deadline = %s after start, want at least %s", deadline.Sub(start), want.Sub(start))
 	}
 }
 
