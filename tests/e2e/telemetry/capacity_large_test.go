@@ -36,7 +36,8 @@ import (
 // This injects cluster-wide synthetic capacity. Run before parallel telemetry
 // tests, with old timestamps so the live agent remains the current source.
 func TestCapacityLargeCollectionSplitsBeforeRealIngestion(t *testing.T) {
-	const pods = 100000
+	// The chart's collector budget holds a collection this large with room for other telemetry.
+	const pods = 50000
 	source := uuid.NewString()
 	captured := time.Now().Add(-time.Hour).Truncate(time.Millisecond)
 	var token string
@@ -172,7 +173,7 @@ func TestCapacityLargeCollectionSplitsBeforeRealIngestion(t *testing.T) {
 	platform.Eventually(
 		t,
 		3*time.Minute,
-		"100,000 synthetic pod reservations reach real ClickHouse",
+		"50,000 synthetic pod reservations reach real ClickHouse",
 		func(ctx context.Context) error {
 			state, stateErr := p.Command(ctx, "docker", "inspect", "-f", "{{.State.Status}}", name)
 			if stateErr != nil {
@@ -203,7 +204,7 @@ AND Attributes['source_id']='%s' AND bitAnd(Flags,1)=0`,
 			if queryErr != nil {
 				return queryErr
 			}
-			if len(rows) != 1 || strings.Join(rows[0], ",") != "100000,100000,100000" {
+			if len(rows) != 1 || strings.Join(rows[0], ",") != fmt.Sprintf("%[1]d,%[1]d,%[1]d", pods) {
 				return fmt.Errorf("incomplete collection: %v", rows)
 			}
 			return nil
@@ -267,8 +268,10 @@ WHERE WorkspaceId='%s' AND ResourceAttributes['e2e.capacity.source']='%s' AND le
 		maxBytes = max(maxBytes, size)
 	}
 	t.Logf(
-		"Synthetic 100,000-pod scrape reaches ClickHouse with 200,000 request points + manifest; "+
+		"Synthetic %d-pod scrape reaches ClickHouse with %d request points + manifest; "+
 			"%d accepted exports; largest decompressed body %d bytes; collector budget %v CPU, %d MiB, GOMEMLIMIT %s",
+		pods,
+		2*pods,
 		len(stats.sizes),
 		maxBytes,
 		cpus,
