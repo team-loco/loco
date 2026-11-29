@@ -1076,6 +1076,20 @@ def seed_fleet(state, clusters):
         psql(state, "".join(statements))
 
 
+# The free room a seeded cluster reports: one node with room for every replica a suite deploys.
+ROOMY_NODES = json.dumps(
+    [
+        {
+            "name": "roomy",
+            "platform": "linux/amd64",
+            "cpuMillicores": 64000,
+            "memoryBytes": 256 << 30,
+            "pods": 1000,
+        }
+    ]
+)
+
+
 def seed_cluster(
     state, region, *, name=None, domains=(), health="healthy", default=False
 ):
@@ -1103,8 +1117,8 @@ def cluster_row(
         "INSERT INTO clusters(id,name,region,provider,platforms,domains,is_active,is_default) "
         f"VALUES({q(cluster_id)},{q(name or 'evidence-' + cluster_id)},{q(region)},'fixture',ARRAY['linux/amd64'],"
         f"{domain_array},true,{str(default).lower()});"
-        "INSERT INTO cluster_heartbeats(cluster_id,last_heartbeat,health_status) "
-        f"VALUES({q(cluster_id)},NOW(),{q(health)});"
+        "INSERT INTO cluster_heartbeats(cluster_id,last_heartbeat,health_status,capacity_reported_at,capacity_nodes) "
+        f"VALUES({q(cluster_id)},NOW(),{q(health)},NOW(),{q(ROOMY_NODES)});"
     )
 
 
