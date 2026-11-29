@@ -18,9 +18,8 @@ import (
 var forwarding = regexp.MustCompile(`Forwarding from 127\.0\.0\.1:([0-9]+)`)
 
 // PortForward forwards a stable local port to remotePort of target in namespace until the test
-// ends, and returns the local port. The port belongs to the test process; each connection goes
-// through a kubectl port-forward that is started again when it has exited, because kubectl ends the
-// whole forward when one forwarded connection breaks.
+// ends, and returns the local port. The port belongs to the test process; each connection is relayed
+// to a kubectl port-forward, and a new one is started when none is running.
 func (c *Cluster) PortForward(tb testing.TB, namespace, target string, remotePort int) int {
 	tb.Helper()
 	listener, err := (&net.ListenConfig{}).Listen(tb.Context(), "tcp", "127.0.0.1:0")
@@ -37,9 +36,9 @@ func (c *Cluster) PortForward(tb testing.TB, namespace, target string, remotePor
 			tb.Error(err)
 		}
 		f.wg.Wait()
-		if restarts, output := f.report(); restarts > 0 {
-			tb.Logf("port-forward to %s/%s restarted %d times; kubectl output:\n%s", namespace, target, restarts,
-				output)
+		if restarts, failures, output := f.report(); restarts > 0 || failures > 0 || tb.Failed() {
+			tb.Logf("port-forward to %s/%s: %d restarts, %d failed connections; kubectl output:\n%s", namespace, target,
+				restarts, failures, output)
 		}
 	})
 	if _, err := f.upstream(); err != nil {
@@ -71,18 +70,20 @@ type forward struct {
 	port   int
 	exited chan struct{}
 	starts int
+	failed int
+	stop   context.CancelFunc
 
 	outputMu sync.Mutex
 	output   strings.Builder
 }
 
-func (f *forward) report() (restarts int, output string) {
+func (f *forward) report() (restarts, failures int, output string) {
 	f.mu.Lock()
-	restarts = max(f.starts-1, 0)
+	restarts, failures = max(f.starts-1, 0), f.failed
 	f.mu.Unlock()
 	f.outputMu.Lock()
 	defer f.outputMu.Unlock()
-	return restarts, f.output.String()
+	return restarts, failures, f.output.String()
 }
 
 // serve relays each accepted connection to the running kubectl port-forward.
@@ -98,14 +99,12 @@ func (f *forward) serve(listener net.Listener) {
 
 func (f *forward) relay(client net.Conn) {
 	defer f.close(client)
-	port, err := f.upstream()
+	upstream, err := f.dial()
 	if err != nil {
-		f.log("start: " + err.Error())
-		return
-	}
-	upstream, err := (&net.Dialer{}).DialContext(f.ctx, "tcp", "127.0.0.1:"+strconv.Itoa(port))
-	if err != nil {
-		f.log("dial: " + err.Error())
+		f.log("relay: " + err.Error())
+		f.mu.Lock()
+		f.failed++
+		f.mu.Unlock()
 		return
 	}
 	defer f.close(upstream)
@@ -132,6 +131,34 @@ func (f *forward) relay(client net.Conn) {
 	<-done
 }
 
+// dial connects to a running kubectl port-forward. A forward that refuses the connection is
+// stopped and replaced once; nothing has been relayed at that point.
+func (f *forward) dial() (net.Conn, error) {
+	var err error
+	for range 2 {
+		var port int
+		if port, err = f.upstream(); err != nil {
+			return nil, err
+		}
+		var conn net.Conn
+		if conn, err = (&net.Dialer{}).DialContext(f.ctx, "tcp", "127.0.0.1:"+strconv.Itoa(port)); err == nil {
+			return conn, nil
+		}
+		f.discard(port)
+	}
+	return nil, err
+}
+
+// discard stops the forward on port so the next upstream call starts a new one.
+func (f *forward) discard(port int) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.exited != nil && f.port == port {
+		f.stop()
+		f.exited = nil
+	}
+}
+
 // upstream returns the local port of a running kubectl port-forward, starting one when none runs.
 func (f *forward) upstream() (int, error) {
 	f.mu.Lock()
@@ -146,24 +173,20 @@ func (f *forward) upstream() (int, error) {
 	ctx, stop := context.WithCancel(f.ctx)
 	cmd := exec.CommandContext(ctx, "kubectl", f.args...)
 	cmd.Env = f.env
-	reader, writer := io.Pipe()
-	cmd.Stdout = writer
-	cmd.Stderr = writer
+	output, err := cmd.StdoutPipe()
+	if err != nil {
+		stop()
+		return 0, err
+	}
+	cmd.Stderr = cmd.Stdout
 	if err := cmd.Start(); err != nil {
 		stop()
 		return 0, err
 	}
 	exited := make(chan struct{})
-	f.wg.Go(func() {
-		err := cmd.Wait()
-		f.log(fmt.Sprintf("kubectl exited: %v", err))
-		f.close(writer)
-		stop()
-		close(exited)
-	})
 	ports := make(chan int, 1)
 	f.wg.Go(func() {
-		scanner := bufio.NewScanner(reader)
+		scanner := bufio.NewScanner(output)
 		for scanner.Scan() {
 			line := scanner.Text()
 			if match := forwarding.FindStringSubmatch(line); match != nil {
@@ -177,12 +200,19 @@ func (f *forward) upstream() (int, error) {
 			}
 			f.log(line)
 		}
+		if err := scanner.Err(); err != nil {
+			f.log("kubectl output: " + err.Error())
+			stop()
+		}
+		f.log(fmt.Sprintf("kubectl exited: %v", cmd.Wait()))
+		stop()
+		close(exited)
 	})
 	timeout, cancel := context.WithTimeout(ctx, readyTimeout)
 	defer cancel()
 	select {
 	case f.port = <-ports:
-		f.exited = exited
+		f.exited, f.stop = exited, stop
 		f.starts++
 		return f.port, nil
 	case <-exited:
