@@ -498,7 +498,7 @@ VALUES('workspace.created','{org}','{shared}','system','none',jsonb_build_object
     expect(
         page.get_by_role("dialog")
         .get_by_role("definition")
-        .filter(has_text="deploy-bot")
+        .filter(has_text=re.compile(r"^deploy-bot\s*$"))
     ).to_be_visible()
     page.keyboard.press("Escape")
     # The search reads the Where column: the sibling workspace names events on its resources.

@@ -55,7 +55,7 @@ function auditColumns(
 		{
 			id: "actor",
 			header: "Actor",
-			size: 220,
+			size: 260,
 			minSize: 90,
 			maxSize: 640,
 			cell: ({ row: { original: row } }) => (
@@ -67,7 +67,7 @@ function auditColumns(
 							{row.event.actedAsOperator && <OperatorTag />}
 						</span>
 						<CellText
-							text={[row.actor.detail, row.credential].filter((part) => part !== "").join(" · ")}
+							text={[row.credential, row.actor.detail].filter((part) => part !== "").join(" · ")}
 							className="text-[11.5px] text-fg3"
 						/>
 					</span>
