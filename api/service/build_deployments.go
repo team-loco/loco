@@ -62,7 +62,8 @@ func finishedBuildActivity(build genDb.Build) activityEntry {
 }
 
 // updateBuildingDeployments moves the deployments waiting for a finished build on: each pending
-// placement is placed with the built image, or fails or is canceled with the build.
+// placement is placed with the built image, or fails or is canceled with the build, under the
+// audit record that canceled the build.
 func updateBuildingDeployments(
 	ctx context.Context,
 	qtx *genDb.Queries,
@@ -111,6 +112,13 @@ func updateBuildingDeployments(
 				FromStatuses: placementStatusNames(genDb.PlacementStatusPending),
 			}); err != nil {
 				return fmt.Errorf("advance building placement: %w", err)
+			}
+		}
+		if build.CanceledByAuditID != nil {
+			if err := qtx.SetDeploymentCanceledBy(ctx, genDb.SetDeploymentCanceledByParams{
+				ID: deployment.ID, CanceledByAuditID: *build.CanceledByAuditID,
+			}); err != nil {
+				return fmt.Errorf("record the cancel of deployment %s with its build: %w", deployment.ID, err)
 			}
 		}
 		cause := transitionCause{message: build.Message}

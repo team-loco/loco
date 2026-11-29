@@ -91,6 +91,7 @@ type fixture struct {
 	pool        *pgxpool.Pool
 	queries     *genDb.Queries
 	provider    secretkeys.Provider
+	userID      uuid.UUID
 	orgID       uuid.UUID
 	workspaceID uuid.UUID
 	other       uuid.UUID
@@ -124,6 +125,7 @@ func newFixture(t *testing.T) *fixture {
 		pool:        pool,
 		queries:     q,
 		provider:    newKeyProvider(t),
+		userID:      user.ID,
 		orgID:       org.ID,
 		workspaceID: workspace,
 		other:       other,
@@ -388,6 +390,59 @@ func TestEventsFanOutToMatchingWebhooks(t *testing.T) {
 	}
 	if again, againErr := d.DispatchDue(t.Context()); againErr != nil || again != 0 {
 		t.Fatalf("redelivered %d succeeded deliveries (%v)", again, againErr)
+	}
+}
+
+func TestDeploymentEventDeliveriesNameTheRequesterAsInitiator(t *testing.T) {
+	f := newFixture(t)
+	hook, secret := f.webhook(t, f.workspaceID)
+	got := newReceiver(t, secret)
+	f.setURL(t, hook.ID, got.srv.URL)
+	var resourceID, deploymentID uuid.UUID
+	if err := f.pool.QueryRow(t.Context(), `
+WITH a AS (
+    INSERT INTO audit_log (action, principal_type, principal_id, credential_type)
+    VALUES ('deployment.requested', 'user', $2, 'session') RETURNING id
+), e AS (
+    INSERT INTO environments (workspace_id, slug, name, created_by) VALUES ($1, 'prod', 'prod', $2) RETURNING id
+), r AS (
+    INSERT INTO resources (workspace_id, slug, name, type, description, created_by)
+    VALUES ($1, 'svc', 'svc', 'service', '', $2) RETURNING id
+), d AS (
+    INSERT INTO deployments (resource_id, status, environment_id, spec, spec_version, trigger, requested_by_audit_id)
+    SELECT r.id, 'deploying', e.id, '{}', 1, 'deploy', a.id FROM r, e, a RETURNING id
+)
+SELECT r.id, d.id FROM r, d`, f.workspaceID, f.userID).Scan(&resourceID, &deploymentID); err != nil {
+		t.Fatal(err)
+	}
+	for _, observation := range []events.Observation{
+		{Type: events.DeploymentReady, SubjectType: events.SubjectDeployment, SubjectID: &deploymentID},
+		{Type: events.ResourceDegraded, SubjectType: events.SubjectResource, SubjectID: &resourceID},
+	} {
+		observation.WorkspaceID, observation.ResourceID = &f.workspaceID, &resourceID
+		if err := events.Observe(t.Context(), f.queries, observation); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	if sent, err := f.dispatcher(true).DispatchDue(t.Context()); err != nil || sent != 2 {
+		t.Fatalf("dispatch = %d, %v", sent, err)
+	}
+	got.mu.Lock()
+	defer got.mu.Unlock()
+	initiators := map[string]*webhooks.Source{}
+	for _, p := range got.payloads {
+		initiators[p.Type] = p.Initiator
+	}
+	ready := initiators[events.DeploymentReady]
+	if ready == nil || ready.Type != string(genDb.PrincipalTypeUser) {
+		t.Fatalf("deployment.ready initiator = %+v, want the requesting user", ready)
+	}
+	if ready.ID == nil || *ready.ID != f.userID {
+		t.Fatalf("deployment.ready initiator ID = %v, want %s", ready.ID, f.userID)
+	}
+	if degraded := initiators[events.ResourceDegraded]; degraded != nil {
+		t.Fatalf("resource.degraded initiator = %+v, want none", degraded)
 	}
 }
 

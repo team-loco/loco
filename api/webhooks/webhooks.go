@@ -120,22 +120,24 @@ type Subject struct {
 const recordAudit = "audit"
 
 type Payload struct {
-	ID            uuid.UUID       `json:"id"`
-	Type          string          `json:"type"`
-	Seq           int64           `json:"seq"`
-	CreatedAt     time.Time       `json:"createdAt"`
-	OrgID         *uuid.UUID      `json:"orgId,omitempty"`
-	WorkspaceID   *uuid.UUID      `json:"workspaceId,omitempty"`
-	ResourceID    *uuid.UUID      `json:"resourceId,omitempty"`
-	EnvironmentID *uuid.UUID      `json:"environmentId,omitempty"`
-	Actor         *Source         `json:"actor,omitempty"`
-	Producer      *Source         `json:"producer,omitempty"`
-	Subject       Subject         `json:"subject"`
-	Reason        string          `json:"reason,omitempty"`
-	Message       string          `json:"message,omitempty"`
-	RequestID     string          `json:"requestId,omitempty"`
-	Data          json.RawMessage `json:"data"`
-	Changes       json.RawMessage `json:"changes,omitempty"`
+	ID            uuid.UUID  `json:"id"`
+	Type          string     `json:"type"`
+	Seq           int64      `json:"seq"`
+	CreatedAt     time.Time  `json:"createdAt"`
+	OrgID         *uuid.UUID `json:"orgId,omitempty"`
+	WorkspaceID   *uuid.UUID `json:"workspaceId,omitempty"`
+	ResourceID    *uuid.UUID `json:"resourceId,omitempty"`
+	EnvironmentID *uuid.UUID `json:"environmentId,omitempty"`
+	Actor         *Source    `json:"actor,omitempty"`
+	Producer      *Source    `json:"producer,omitempty"`
+	// Initiator is the principal that requested the build or deployment an event is about.
+	Initiator *Source         `json:"initiator,omitempty"`
+	Subject   Subject         `json:"subject"`
+	Reason    string          `json:"reason,omitempty"`
+	Message   string          `json:"message,omitempty"`
+	RequestID string          `json:"requestId,omitempty"`
+	Data      json.RawMessage `json:"data"`
+	Changes   json.RawMessage `json:"changes,omitempty"`
 }
 
 func payloadFrom(row genDb.GetWebhookDeliveryPayloadRow) Payload {
@@ -161,6 +163,9 @@ func payloadFrom(row genDb.GetWebhookDeliveryPayloadRow) Payload {
 		p.Actor = source
 	} else {
 		p.Producer = source
+	}
+	if row.InitiatorType != "" {
+		p.Initiator = &Source{Type: row.InitiatorType, ID: row.InitiatorID}
 	}
 	if row.SubjectType != nil {
 		p.Subject.Type = *row.SubjectType

@@ -316,9 +316,15 @@ func TestDeploymentReadyRecordedOnceAcrossConcurrentReports(t *testing.T) {
 			if actor == genDb.DeploymentActorTypeApiToken {
 				wantName = "ci"
 			}
-			if initiator := event.GetInitiator(); initiator.GetType() != string(actor) ||
-				initiator.GetId() != actorID.String() || initiator.GetName() != wantName {
-				t.Fatalf("deployment.ready initiator = %v, want %s %s named %s", initiator, actor, actorID, wantName)
+			initiator := event.GetInitiator()
+			if initiator.GetType() != string(actor) {
+				t.Errorf("deployment.ready initiator type = %q, want %s", initiator.GetType(), actor)
+			}
+			if initiator.GetId() != actorID.String() {
+				t.Errorf("deployment.ready initiator ID = %q, want %s", initiator.GetId(), actorID)
+			}
+			if initiator.GetName() != wantName {
+				t.Errorf("deployment.ready initiator name = %q, want %q", initiator.GetName(), wantName)
 			}
 			for key, want := range map[string]string{
 				events.FieldBuildID: failedDeployBuild, events.FieldResourceName: planSvc,

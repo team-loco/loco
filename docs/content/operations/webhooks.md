@@ -126,7 +126,7 @@ The enclosing event includes `orgId`, `subject.type` (`invitation`), and `subjec
 
 ## Failure events
 
-`deployment.failed` records a deployment entering the failed status, which happens once a region of it fails. `deployment.crashed` records a deployment whose replica restarted more often than its failure policy allows: a first version Loco stopped during its rollout, or a running version whose replica keeps restarting, once per transition; its data matches `deployment.failed`. When the previous version takes over, because its replicas still run or it proved itself by serving for the health window, the stopped deployment fails and records `deployment.failed` instead, as does a deployment that missed its deploy timeout. Both carry `restarts`, the replica's restarts since it last stayed up for the health window, when Loco stopped the version for restarts. `build.failed` records a failed build. Their `actor` is whoever created the deployment or build: `user` with the user ID, or `api_token` with the token ID. `build.succeeded` carries the same actor. Both carry these `data` fields:
+`deployment.failed` records a deployment entering the failed status, which happens once a region of it fails. `deployment.crashed` records a deployment whose replica restarted more often than its failure policy allows: a first version Loco stopped during its rollout, or a running version whose replica keeps restarting, once per transition; its data matches `deployment.failed`. When the previous version takes over, because its replicas still run or it proved itself by serving for the health window, the stopped deployment fails and records `deployment.failed` instead, as does a deployment that missed its deploy timeout. Both carry `restarts`, the replica's restarts since it last stayed up for the health window, when Loco stopped the version for restarts. `build.failed` records a failed build. Their `producer` is the component that reported it, and their `initiator` is whoever requested the deployment or build: `user` with the user ID, or `api_token` with the token ID. `build.succeeded` carries the same initiator. Both carry these `data` fields:
 
 | Field | Value |
 | --- | --- |
@@ -142,7 +142,7 @@ The `creator_*` fields are absent when that user no longer exists, and on `deplo
 
 ## Cancellation events
 
-`deployment.canceled` records a deployment that ended `canceled`, once. Its `subject.id` is the deployment ID and `data.deploymentId` repeats it. When a user or API token canceled it, `actor` is that caller, and `data.regionsReverted` and `data.regionsKept` list the regions that went back to the previous deployment and the regions that kept this one, and `data.rollbackDeploymentIds` lists the rollback deployments queued for the kept regions. When a newer deployment replaced it, `actor.type` is `system` and `data.supersededBy` is the newer deployment's ID.
+`deployment.canceled` records a deployment that ended `canceled`, once. Its `subject.id` is the deployment ID and `data.deploymentId` repeats it. When a user or API token canceled it, the `deployment.cancel_requested` audit record names that caller, `data.regionsReverted` and `data.regionsKept` list the regions that went back to the previous deployment and the regions that kept this one, and `data.rollbackDeploymentIds` lists the rollback deployments queued for the kept regions. When a newer deployment replaced it, that audit record's principal is `system` and `data.supersededBy` is the newer deployment's ID.
 
 ## User deletion
 

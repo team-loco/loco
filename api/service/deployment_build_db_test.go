@@ -15,6 +15,7 @@ import (
 	agentv1 "github.com/team-loco/loco/gen/go/loco/agent/v1"
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
 	loco "github.com/team-loco/loco/k8sapi/v1alpha1"
+	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
@@ -226,6 +227,13 @@ func TestDeploymentBuildOutcomes(t *testing.T) {
 			}
 			if got := f.deploymentStatus(t, id); got != want {
 				t.Fatalf("status=%s", got)
+			}
+			canceledBy := f.getDeployment(t, id.String()).GetCanceledBy()
+			if want := f.get(t, buildID).GetCanceledBy(); !proto.Equal(canceledBy, want) {
+				t.Fatalf("deployment canceled by %v, want its build's canceler %v", canceledBy, want)
+			}
+			if canceled && canceledBy.GetId() != f.userID.String() {
+				t.Fatalf("deployment canceled by %v, want the user who canceled its build", canceledBy)
 			}
 			if n := f.count(t, `SELECT count(*) FROM placements WHERE resource_id=$1`); n != 0 {
 				t.Fatalf("placements=%d", n)
