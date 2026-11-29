@@ -8,7 +8,7 @@ package buildv1
 
 import (
 	_ "buf.build/gen/go/bufbuild/protovalidate/protocolbuffers/go/buf/validate"
-	v1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
+	v1 "github.com/team-loco/loco/gen/go/loco/audit/v1"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	timestamppb "google.golang.org/protobuf/types/known/timestamppb"
@@ -98,7 +98,6 @@ type Build struct {
 	ImageRepository string                 `protobuf:"bytes,9,opt,name=image_repository,json=imageRepository,proto3" json:"image_repository,omitempty"`
 	ImageDigest     *string                `protobuf:"bytes,10,opt,name=image_digest,json=imageDigest,proto3,oneof" json:"image_digest,omitempty"`
 	Message         string                 `protobuf:"bytes,11,opt,name=message,proto3" json:"message,omitempty"`
-	CreatedBy       string                 `protobuf:"bytes,12,opt,name=created_by,json=createdBy,proto3" json:"created_by,omitempty"`
 	CreatedAt       *timestamppb.Timestamp `protobuf:"bytes,13,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
 	StartedAt       *timestamppb.Timestamp `protobuf:"bytes,14,opt,name=started_at,json=startedAt,proto3,oneof" json:"started_at,omitempty"`
 	FinishedAt      *timestamppb.Timestamp `protobuf:"bytes,15,opt,name=finished_at,json=finishedAt,proto3,oneof" json:"finished_at,omitempty"`
@@ -114,12 +113,10 @@ type Build struct {
 	Platform         string  `protobuf:"bytes,21,opt,name=platform,proto3" json:"platform,omitempty"`
 	// Historical context for the operation that initiated this build, not image ownership.
 	OriginEnvironmentId *string `protobuf:"bytes,22,opt,name=origin_environment_id,json=originEnvironmentId,proto3,oneof" json:"origin_environment_id,omitempty"`
-	// actor_type says whether created_by is a user or an API token.
-	ActorType v1.DeploymentActorType `protobuf:"varint,23,opt,name=actor_type,json=actorType,proto3,enum=loco.deployment.v1.DeploymentActorType" json:"actor_type,omitempty"`
-	// method is the client that called CreateBuild.
-	Method v1.DeploymentMethod `protobuf:"varint,24,opt,name=method,proto3,enum=loco.deployment.v1.DeploymentMethod" json:"method,omitempty"`
-	// actor_name is the name of the API token while it exists; empty for a user or a deleted token.
-	ActorName     string `protobuf:"bytes,25,opt,name=actor_name,json=actorName,proto3" json:"actor_name,omitempty"`
+	// The principal of the audit record that requested the build.
+	RequestedBy *v1.PrincipalSnapshot `protobuf:"bytes,26,opt,name=requested_by,json=requestedBy,proto3" json:"requested_by,omitempty"`
+	// The principal of the audit record that canceled it; absent unless it was canceled.
+	CanceledBy    *v1.PrincipalSnapshot `protobuf:"bytes,27,opt,name=canceled_by,json=canceledBy,proto3" json:"canceled_by,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -231,13 +228,6 @@ func (x *Build) GetMessage() string {
 	return ""
 }
 
-func (x *Build) GetCreatedBy() string {
-	if x != nil {
-		return x.CreatedBy
-	}
-	return ""
-}
-
 func (x *Build) GetCreatedAt() *timestamppb.Timestamp {
 	if x != nil {
 		return x.CreatedAt
@@ -308,25 +298,18 @@ func (x *Build) GetOriginEnvironmentId() string {
 	return ""
 }
 
-func (x *Build) GetActorType() v1.DeploymentActorType {
+func (x *Build) GetRequestedBy() *v1.PrincipalSnapshot {
 	if x != nil {
-		return x.ActorType
+		return x.RequestedBy
 	}
-	return v1.DeploymentActorType(0)
+	return nil
 }
 
-func (x *Build) GetMethod() v1.DeploymentMethod {
+func (x *Build) GetCanceledBy() *v1.PrincipalSnapshot {
 	if x != nil {
-		return x.Method
+		return x.CanceledBy
 	}
-	return v1.DeploymentMethod(0)
-}
-
-func (x *Build) GetActorName() string {
-	if x != nil {
-		return x.ActorName
-	}
-	return ""
+	return nil
 }
 
 type BuildsUnavailable struct {
@@ -938,7 +921,7 @@ var File_loco_build_v1_build_proto protoreflect.FileDescriptor
 
 const file_loco_build_v1_build_proto_rawDesc = "" +
 	"\n" +
-	"\x19loco/build/v1/build.proto\x12\rloco.build.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a#loco/deployment/v1/deployment.proto\"\xe0\t\n" +
+	"\x19loco/build/v1/build.proto\x12\rloco.build.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x19loco/audit/v1/audit.proto\"\xe8\t\n" +
 	"\x05Build\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1f\n" +
 	"\vresource_id\x18\x02 \x01(\tR\n" +
@@ -956,9 +939,7 @@ const file_loco_build_v1_build_proto_rawDesc = "" +
 	"\x10image_repository\x18\t \x01(\tR\x0fimageRepository\x12&\n" +
 	"\fimage_digest\x18\n" +
 	" \x01(\tH\x01R\vimageDigest\x88\x01\x01\x12\x18\n" +
-	"\amessage\x18\v \x01(\tR\amessage\x12\x1d\n" +
-	"\n" +
-	"created_by\x18\f \x01(\tR\tcreatedBy\x129\n" +
+	"\amessage\x18\v \x01(\tR\amessage\x129\n" +
 	"\n" +
 	"created_at\x18\r \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x12>\n" +
 	"\n" +
@@ -973,12 +954,10 @@ const file_loco_build_v1_build_proto_rawDesc = "" +
 	"git_branch\x18\x13 \x01(\tH\x06R\tgitBranch\x88\x01\x01\x121\n" +
 	"\x12git_commit_message\x18\x14 \x01(\tH\aR\x10gitCommitMessage\x88\x01\x01\x12\x1a\n" +
 	"\bplatform\x18\x15 \x01(\tR\bplatform\x127\n" +
-	"\x15origin_environment_id\x18\x16 \x01(\tH\bR\x13originEnvironmentId\x88\x01\x01\x12F\n" +
-	"\n" +
-	"actor_type\x18\x17 \x01(\x0e2'.loco.deployment.v1.DeploymentActorTypeR\tactorType\x12<\n" +
-	"\x06method\x18\x18 \x01(\x0e2$.loco.deployment.v1.DeploymentMethodR\x06method\x12\x1d\n" +
-	"\n" +
-	"actor_name\x18\x19 \x01(\tR\tactorNameB\r\n" +
+	"\x15origin_environment_id\x18\x16 \x01(\tH\bR\x13originEnvironmentId\x88\x01\x01\x12C\n" +
+	"\frequested_by\x18\x1a \x01(\v2 .loco.audit.v1.PrincipalSnapshotR\vrequestedBy\x12A\n" +
+	"\vcanceled_by\x18\x1b \x01(\v2 .loco.audit.v1.PrincipalSnapshotR\n" +
+	"canceledByB\r\n" +
 	"\v_cluster_idB\x0f\n" +
 	"\r_image_digestB\r\n" +
 	"\v_started_atB\x0e\n" +
@@ -987,7 +966,10 @@ const file_loco_build_v1_build_proto_rawDesc = "" +
 	"\v_git_commitB\r\n" +
 	"\v_git_branchB\x15\n" +
 	"\x13_git_commit_messageB\x18\n" +
-	"\x16_origin_environment_id\"\x13\n" +
+	"\x16_origin_environment_idJ\x04\b\f\x10\rJ\x04\b\x17\x10\x18J\x04\b\x18\x10\x19J\x04\b\x19\x10\x1aR\n" +
+	"created_byR\n" +
+	"actor_typeR\x06methodR\n" +
+	"actor_name\"\x13\n" +
 	"\x11BuildsUnavailable\"\xbb\a\n" +
 	"\x12CreateBuildRequest\x12)\n" +
 	"\vresource_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\n" +
@@ -1087,8 +1069,7 @@ var file_loco_build_v1_build_proto_goTypes = []any{
 	(*CancelBuildRequest)(nil),    // 11: loco.build.v1.CancelBuildRequest
 	(*CancelBuildResponse)(nil),   // 12: loco.build.v1.CancelBuildResponse
 	(*timestamppb.Timestamp)(nil), // 13: google.protobuf.Timestamp
-	(v1.DeploymentActorType)(0),   // 14: loco.deployment.v1.DeploymentActorType
-	(v1.DeploymentMethod)(0),      // 15: loco.deployment.v1.DeploymentMethod
+	(*v1.PrincipalSnapshot)(nil),  // 14: loco.audit.v1.PrincipalSnapshot
 }
 var file_loco_build_v1_build_proto_depIdxs = []int32{
 	0,  // 0: loco.build.v1.Build.status:type_name -> loco.build.v1.BuildStatus
@@ -1096,8 +1077,8 @@ var file_loco_build_v1_build_proto_depIdxs = []int32{
 	13, // 2: loco.build.v1.Build.started_at:type_name -> google.protobuf.Timestamp
 	13, // 3: loco.build.v1.Build.finished_at:type_name -> google.protobuf.Timestamp
 	13, // 4: loco.build.v1.Build.image_deleted_at:type_name -> google.protobuf.Timestamp
-	14, // 5: loco.build.v1.Build.actor_type:type_name -> loco.deployment.v1.DeploymentActorType
-	15, // 6: loco.build.v1.Build.method:type_name -> loco.deployment.v1.DeploymentMethod
+	14, // 5: loco.build.v1.Build.requested_by:type_name -> loco.audit.v1.PrincipalSnapshot
+	14, // 6: loco.build.v1.Build.canceled_by:type_name -> loco.audit.v1.PrincipalSnapshot
 	13, // 7: loco.build.v1.CreateBuildResponse.upload_expires_at:type_name -> google.protobuf.Timestamp
 	1,  // 8: loco.build.v1.StartBuildResponse.build:type_name -> loco.build.v1.Build
 	1,  // 9: loco.build.v1.GetBuildResponse.build:type_name -> loco.build.v1.Build

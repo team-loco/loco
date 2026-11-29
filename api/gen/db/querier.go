@@ -23,6 +23,7 @@ type Querier interface {
 	BumpResourceEnvironmentRevisions(ctx context.Context, id uuid.UUID) error
 	CancelBuild(ctx context.Context, arg CancelBuildParams) (CancelBuildRow, error)
 	CancelOrgActiveBuilds(ctx context.Context, arg CancelOrgActiveBuildsParams) ([]CancelOrgActiveBuildsRow, error)
+	// Each canceled build names a new audit record ID, which the caller records.
 	CancelOtherActiveBuilds(ctx context.Context, arg CancelOtherActiveBuildsParams) ([]CancelOtherActiveBuildsRow, error)
 	ChangePlacementProblemReason(ctx context.Context, arg ChangePlacementProblemReasonParams) (int64, error)
 	CheckDomainAvailability(ctx context.Context, domain string) (bool, error)
@@ -209,6 +210,7 @@ type Querier interface {
 	ListActiveBuildSourceKeys(ctx context.Context, keys []string) ([]string, error)
 	ListAdminClusters(ctx context.Context) ([]ListAdminClustersRow, error)
 	ListAdminRegions(ctx context.Context) ([]ListAdminRegionsRow, error)
+	ListAuditPrincipals(ctx context.Context, ids []uuid.UUID) ([]AuditPrincipal, error)
 	ListBuildStatesByIDs(ctx context.Context, ids []uuid.UUID) ([]ListBuildStatesByIDsRow, error)
 	ListBuildTagStates(ctx context.Context, ids []uuid.UUID) ([]ListBuildTagStatesRow, error)
 	ListBuildingDeployments(ctx context.Context, buildID string) ([]Deployment, error)
@@ -273,6 +275,7 @@ type Querier interface {
 	ListResourcesRunningOutsideEnvironment(ctx context.Context, arg ListResourcesRunningOutsideEnvironmentParams) ([]uuid.UUID, error)
 	ListSecretCiphertexts(ctx context.Context, arg ListSecretCiphertextsParams) ([]ListSecretCiphertextsRow, error)
 	ListSecretSizes(ctx context.Context, environmentID uuid.UUID) ([]ListSecretSizesRow, error)
+	// Who last set each secret: the user, or the entity that owns the token that set it.
 	ListSecrets(ctx context.Context, environmentID uuid.UUID) ([]ListSecretsRow, error)
 	ListSessionsForUser(ctx context.Context, userID uuid.UUID) ([]ListSessionsForUserRow, error)
 	ListSystemRoleEntriesExcept(ctx context.Context, arg ListSystemRoleEntriesExceptParams) ([]ListSystemRoleEntriesExceptRow, error)

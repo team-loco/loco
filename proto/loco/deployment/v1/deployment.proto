@@ -4,6 +4,7 @@ package loco.deployment.v1;
 
 import "buf/validate/validate.proto";
 import "google/protobuf/timestamp.proto";
+import "loco/audit/v1/audit.proto";
 
 option go_package = "github.com/team-loco/loco/gen/go/loco/deployment/v1;deploymentv1";
 
@@ -188,22 +189,11 @@ message DeploymentSpec {
   }
 }
 
-enum DeploymentActorType {
-  DEPLOYMENT_ACTOR_TYPE_UNSPECIFIED = 0;
-  DEPLOYMENT_ACTOR_TYPE_USER = 1;
-  DEPLOYMENT_ACTOR_TYPE_API_TOKEN = 2;
-}
-
-enum DeploymentMethod {
-  DEPLOYMENT_METHOD_UNSPECIFIED = 0;
-  DEPLOYMENT_METHOD_API_TOKEN = 1;
-  DEPLOYMENT_METHOD_CLI = 2;
-  DEPLOYMENT_METHOD_WEB = 3;
-}
-
 // Deployment is one rollout request for a resource in an environment. It fans out to one
 // placement per target region; the status aggregates the placements.
 message Deployment {
+  reserved 16, 17, 18, 19, 20, 29;
+  reserved "actor_type", "actor_id", "actor_name", "actor_avatar_url", "method", "canceled_by_name";
   string id = 1;
   string resource_id = 2;
   DeploymentStatus status = 6;
@@ -215,22 +205,19 @@ message Deployment {
   // Included by GetDeployment, WatchDeployment and the full list view.
   DeploymentSpec spec = 14;
   string environment_id = 15;
-  DeploymentActorType actor_type = 16;
-  string actor_id = 17;
-  string actor_name = 18;
-  string actor_avatar_url = 19;
-  DeploymentMethod method = 20;
   SourceCommit commit = 21;
   // One per target region, ordered by region.
   repeated DeploymentPlacement placements = 26;
   DeploymentTrigger trigger = 27;
   // The deployment a redeploy or rollback copied, if any.
   string source_deployment_id = 28;
-  // Who canceled the deployment; empty unless a user or token canceled it.
-  string canceled_by_name = 29;
   string resource_name = 30;
   // The build identity in the summary list view, without the runtime configuration.
   BuildSource build = 31;
+  // The principal of the audit record that requested the deployment.
+  loco.audit.v1.PrincipalSnapshot requested_by = 32;
+  // The principal of the audit record that canceled it; absent unless it was canceled.
+  loco.audit.v1.PrincipalSnapshot canceled_by = 33;
 }
 
 // DeploymentPlacement is one region of a deployment.

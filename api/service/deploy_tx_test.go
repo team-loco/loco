@@ -12,6 +12,7 @@ import (
 	"connectrpc.com/connect/v2"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/team-loco/loco/api/audit"
 	"github.com/team-loco/loco/api/db/dbtest"
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/limits"
@@ -32,6 +33,8 @@ type deployFixture struct {
 	resourceID   uuid.UUID
 	envID        uuid.UUID
 	userID       uuid.UUID
+	// requestedBy is the audit record the deployments tests record directly reference.
+	requestedBy uuid.UUID
 }
 
 // deployFixtureEmail is the email of the user newDeployFixture creates.
@@ -86,7 +89,9 @@ func newDeployFixture(t *testing.T) *deployFixture {
 	pool := dbtest.NewPool(t)
 	ctx := context.Background()
 
-	f := &deployFixture{pool: pool, queries: genDb.New(pool)}
+	f := &deployFixture{
+		pool: pool, queries: genDb.New(pool), requestedBy: dbtest.AuditRecord(t, pool, audit.DeploymentRequested),
+	}
 	tn := seedTenant(t, pool, f.queries, deployFixtureEmail, "org")
 	f.tenant = tn
 	workspaceID := tn.workspace(t, "ws")
@@ -124,19 +129,18 @@ type testDeploymentParams struct {
 
 func (f *deployFixture) paramsFor(clusterID uuid.UUID) testDeploymentParams {
 	return testDeploymentParams{
-		ActorType:     genDb.DeploymentActorTypeUser,
-		Method:        genDb.DeploymentMethodCli,
-		ResourceID:    f.resourceID,
-		Spec:          []byte(`{"platform":"linux/amd64"}`),
-		EnvironmentID: f.envID,
-		PlainEnv:      map[string]string{},
-		SecretEnv:     map[string]string{},
-		Trigger:       genDb.DeploymentTriggerDeploy,
-		Status:        genDb.DeploymentStatusDeploying,
-		ClusterID:     clusterID,
-		Region:        testRegion,
-		Replicas:      1,
-		Resolved:      varref.Resolved{Plain: map[string]string{}, Secret: map[string]string{}},
+		RequestedByAuditID: f.requestedBy,
+		ResourceID:         f.resourceID,
+		Spec:               []byte(`{"platform":"linux/amd64"}`),
+		EnvironmentID:      f.envID,
+		PlainEnv:           map[string]string{},
+		SecretEnv:          map[string]string{},
+		Trigger:            genDb.DeploymentTriggerDeploy,
+		Status:             genDb.DeploymentStatusDeploying,
+		ClusterID:          clusterID,
+		Region:             testRegion,
+		Replicas:           1,
+		Resolved:           varref.Resolved{Plain: map[string]string{}, Secret: map[string]string{}},
 	}
 }
 

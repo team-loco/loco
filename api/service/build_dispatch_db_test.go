@@ -482,10 +482,10 @@ func (f *buildFixture) insertBuild(t *testing.T, status genDb.BuildStatus) strin
 		digest = &value
 	}
 	if _, err := f.pool.Exec(f.ctx, `
-INSERT INTO builds (method, platform, id, resource_id, cluster_id, status, source_type, source_key, source_size,
-                    dockerfile_path, image_repository, image_digest, created_by)
-VALUES ('cli', 'linux/amd64', $1, $2, $3, $4, 'upload', $5, 10, 'Dockerfile', 'registry.loco.test/x', $6, $7)`,
-		id, resourceID, f.clusterID, status, key, digest, f.userID,
+INSERT INTO builds (platform, id, resource_id, cluster_id, status, source_type, source_key, source_size,
+                    dockerfile_path, image_repository, image_digest, requested_by_audit_id)
+VALUES ('linux/amd64', $1, $2, $3, $4, 'upload', $5, 10, 'Dockerfile', 'registry.loco.test/x', $6, $7)`,
+		id, resourceID, f.clusterID, status, key, digest, f.requestedBy,
 	); err != nil {
 		t.Fatalf("insert build: %v", err)
 	}

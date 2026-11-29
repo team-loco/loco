@@ -248,7 +248,7 @@ test("placementReadyLabel counts one region's ready replicas of this deployment"
 
 describe("canceledNote", () => {
 	test("names who canceled the deployment", () => {
-		const d = deployment("d", DeploymentStatus.CANCELED, 1, { canceledByName: "Nikhil" });
+		const d = deployment("d", DeploymentStatus.CANCELED, 1, { canceledBy: { type: "user", name: "Nikhil" } });
 		expect(canceledNote(d)).toBe("Canceled by Nikhil");
 	});
 	test("names the deployment that replaced it", () => {

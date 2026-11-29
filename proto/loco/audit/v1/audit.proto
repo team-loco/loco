@@ -28,6 +28,26 @@ message Principal {
   string email = 4;
 }
 
+// PrincipalSnapshot is the principal an audit record names, as it was when the record was written.
+// Builds, deployments and events that reference the record carry it.
+message PrincipalSnapshot {
+  // user, api_token or system.
+  string type = 1;
+  // Empty for system.
+  string id = 2;
+  // The user's name or the token's name.
+  string name = 3;
+  // The user's email; empty for a token or system.
+  string email = 4;
+  // session, cli_session, api_token or none.
+  string credential_type = 5;
+  // The token's name; empty for a session.
+  string credential_name = 6;
+  // The user's current picture, read live; empty when the user no longer exists or the principal
+  // is not a user.
+  string avatar_url = 7;
+}
+
 // Credential is how the principal proved who it was. It never holds a secret.
 message Credential {
   // session, cli_session, api_token or none.

@@ -851,6 +851,18 @@ def psql(state, sql):
     return result.stdout.strip()
 
 
+def user_audit_sql(
+    audit_id, user_id, credential="session", action="deployment.requested"
+):
+    """Returns SQL inserting the audit record `audit_id` with the user's name and email as its principal."""
+    q = sql_literal
+    return (
+        "INSERT INTO audit_log(id,action,principal_type,principal_id,principal_name,principal_email,credential_type) "
+        f"SELECT {q(audit_id)},{q(action)},'user',u.id,COALESCE(u.name,''),u.email,{q(credential)} "
+        f"FROM users u WHERE u.id={q(user_id)};"
+    )
+
+
 def sql_literal(value):
     return "'" + str(value).replace("'", "''") + "'"
 
@@ -1320,6 +1332,9 @@ def seed_deployments(state, resource_id, deployments, user="owner", then=()):
         )
         status = deployment.get("status", "running")
         live = deployment.get("live", True)
+        audit_id = str(uuid.uuid4())
+        credential = "cli_session" if deployment.get("method") == "cli" else "session"
+        rows.append(user_audit_sql(audit_id, actor, credential))
         created = f"NOW()-{q(deployment.get('age', '0 seconds'))}::interval"
         started = created if deployment.get("started", True) else "NULL"
         if "build" in deployment:
@@ -1335,8 +1350,7 @@ def seed_deployments(state, resource_id, deployments, user="owner", then=()):
                 "source_size": "0",
                 "dockerfile_path": "'Dockerfile'",
                 "image_repository": q(runtime["build"]["image"]),
-                "created_by": q(actor),
-                "method": q(deployment.get("method", "web")),
+                "requested_by_audit_id": q(audit_id),
                 "platform": "'linux/amd64'",
                 "created_at": created,
                 **{
@@ -1351,9 +1365,9 @@ def seed_deployments(state, resource_id, deployments, user="owner", then=()):
             )
         rows.append(
             "INSERT INTO deployments(id,resource_id,status,environment_id,spec,spec_version,trigger,"
-            "actor_type,actor_id,method,created_at,started_at) "
+            "requested_by_audit_id,created_at,started_at) "
             f"VALUES({q(deployment_id)},{q(resource_id)},{q(status)},{q(environment)},{q(json.dumps(runtime))},"
-            f"1,{q(deployment.get('trigger', 'deploy'))},'user',{q(actor)},{q(deployment.get('method', 'web'))},"
+            f"1,{q(deployment.get('trigger', 'deploy'))},{q(audit_id)},"
             f"{created},{started});"
         )
         for region, sizing in runtime["regions"].items():

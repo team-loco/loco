@@ -101,7 +101,7 @@ func waitDeployment(ctx context.Context, t cmdutil.Target, w io.Writer, deployme
 					}
 					if current.GetStatus() == deploymentv1.DeploymentStatus_DEPLOYMENT_STATUS_CANCELED {
 						outcome = "was canceled"
-						if by := current.GetCanceledByName(); by != "" {
+						if by := current.GetCanceledBy().GetName(); by != "" {
 							outcome += " by " + by
 						} else if newer := supersededBy(current); newer != "" {
 							_, writeErr := fmt.Fprintf(w, "Deployment %s for %s in %s was superseded by %s.\n",

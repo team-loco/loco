@@ -1,6 +1,7 @@
 import argparse
 import re
 import struct
+import uuid
 import zlib
 from datetime import UTC, datetime, timedelta
 
@@ -102,18 +103,22 @@ def seed():
         state,
         f"UPDATE resources SET description='Public API' WHERE id='{ids['acme/shared/api']}';",
     )
+    audit = str(uuid.uuid4())
     sql(
         state,
-        "INSERT INTO builds (method, origin_environment_id, platform, id, resource_id, status, source_type, source_key,"
-        " source_size, dockerfile_path, context, image_repository, image_digest, message, created_by, created_at,"
+        "BEGIN;"
+        + evidence.user_audit_sql(audit, owner, "cli_session", "build.requested")
+        + "INSERT INTO builds (origin_environment_id, platform, id, resource_id, status, source_type, source_key,"
+        " source_size, dockerfile_path, context, image_repository, image_digest, message, requested_by_audit_id, created_at,"
         " started_at, finished_at) VALUES"
         + ",".join(
-            f"('cli', '{production}', 'linux/amd64', gen_random_uuid(), '{ids['acme/shared/api']}', 'succeeded', 'upload',"
-            f" 'api/{i}', 1024, 'Dockerfile', '.', 'registry.example.test/team/checkout-payments', '{DIGEST}', '', '{owner}',"
+            f"('{production}', 'linux/amd64', gen_random_uuid(), '{ids['acme/shared/api']}', 'succeeded', 'upload',"
+            f" 'api/{i}', 1024, 'Dockerfile', '.', 'registry.example.test/team/checkout-payments', '{DIGEST}', '', '{audit}',"
             f" NOW() - INTERVAL '{i * 10 + 5} minutes', NOW() - INTERVAL '{i * 10 + 4} minutes',"
             f" NOW() - INTERVAL '{i * 10 + 2} minutes')"
             for i in range(3)
-        ),
+        )
+        + ";COMMIT;",
     )
     long_id = ids[f"acme/shared/{LONG_NAME}"]
     sql(

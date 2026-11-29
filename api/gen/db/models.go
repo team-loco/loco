@@ -897,6 +897,11 @@ type AuditLog struct {
 	OccurredAt      time.Time      `json:"occurredAt"`
 }
 
+type AuditPrincipal struct {
+	ID        uuid.UUID `json:"id"`
+	Principal []byte    `json:"principal"`
+}
+
 type AuthState struct {
 	Key       string     `json:"key"`
 	Value     []byte     `json:"value"`
@@ -905,34 +910,33 @@ type AuthState struct {
 }
 
 type Build struct {
-	ID                  uuid.UUID        `json:"id"`
-	ResourceID          uuid.UUID        `json:"resourceId"`
-	OriginEnvironmentID *uuid.UUID       `json:"originEnvironmentId"`
-	ClusterID           *uuid.UUID       `json:"clusterId"`
-	Status              BuildStatus      `json:"status"`
-	SourceType          string           `json:"sourceType"`
-	Stage               string           `json:"stage"`
-	SourceKey           string           `json:"sourceKey"`
-	SourceSize          int64            `json:"sourceSize"`
-	DockerfilePath      string           `json:"dockerfilePath"`
-	Context             string           `json:"context"`
-	GitCommit           *string          `json:"gitCommit"`
-	GitBranch           *string          `json:"gitBranch"`
-	GitCommitMessage    *string          `json:"gitCommitMessage"`
-	ImageRepository     string           `json:"imageRepository"`
-	Platform            string           `json:"platform"`
-	ImageDigest         *string          `json:"imageDigest"`
-	CacheDigest         *string          `json:"cacheDigest"`
-	Message             string           `json:"message"`
-	CreatedBy           uuid.UUID        `json:"createdBy"`
-	ApiTokenID          *uuid.UUID       `json:"apiTokenId"`
-	Method              DeploymentMethod `json:"method"`
-	Traceparent         *string          `json:"traceparent"`
-	CreatedAt           time.Time        `json:"createdAt"`
-	StartedAt           *time.Time       `json:"startedAt"`
-	FinishedAt          *time.Time       `json:"finishedAt"`
-	SourceDeletedAt     *time.Time       `json:"sourceDeletedAt"`
-	ImageDeletedAt      *time.Time       `json:"imageDeletedAt"`
+	ID                  uuid.UUID   `json:"id"`
+	ResourceID          uuid.UUID   `json:"resourceId"`
+	OriginEnvironmentID *uuid.UUID  `json:"originEnvironmentId"`
+	ClusterID           *uuid.UUID  `json:"clusterId"`
+	Status              BuildStatus `json:"status"`
+	SourceType          string      `json:"sourceType"`
+	Stage               string      `json:"stage"`
+	SourceKey           string      `json:"sourceKey"`
+	SourceSize          int64       `json:"sourceSize"`
+	DockerfilePath      string      `json:"dockerfilePath"`
+	Context             string      `json:"context"`
+	GitCommit           *string     `json:"gitCommit"`
+	GitBranch           *string     `json:"gitBranch"`
+	GitCommitMessage    *string     `json:"gitCommitMessage"`
+	ImageRepository     string      `json:"imageRepository"`
+	Platform            string      `json:"platform"`
+	ImageDigest         *string     `json:"imageDigest"`
+	CacheDigest         *string     `json:"cacheDigest"`
+	Message             string      `json:"message"`
+	RequestedByAuditID  uuid.UUID   `json:"requestedByAuditId"`
+	CanceledByAuditID   *uuid.UUID  `json:"canceledByAuditId"`
+	Traceparent         *string     `json:"traceparent"`
+	CreatedAt           time.Time   `json:"createdAt"`
+	StartedAt           *time.Time  `json:"startedAt"`
+	FinishedAt          *time.Time  `json:"finishedAt"`
+	SourceDeletedAt     *time.Time  `json:"sourceDeletedAt"`
+	ImageDeletedAt      *time.Time  `json:"imageDeletedAt"`
 }
 
 type Cluster struct {
@@ -982,30 +986,27 @@ type ClusterHeartbeat struct {
 }
 
 type Deployment struct {
-	ID                 uuid.UUID            `json:"id"`
-	ResourceID         uuid.UUID            `json:"resourceId"`
-	Status             DeploymentStatus     `json:"status"`
-	EnvironmentID      uuid.UUID            `json:"environmentId"`
-	Spec               []byte               `json:"spec"`
-	SpecVersion        int32                `json:"specVersion"`
-	Trigger            DeploymentTrigger    `json:"trigger"`
-	SourceDeploymentID *uuid.UUID           `json:"sourceDeploymentId"`
-	ActorType          DeploymentActorType  `json:"actorType"`
-	ActorID            uuid.UUID            `json:"actorId"`
-	Method             DeploymentMethod     `json:"method"`
-	CanceledByType     *DeploymentActorType `json:"canceledByType"`
-	CanceledByID       *uuid.UUID           `json:"canceledById"`
-	CommitSha          *string              `json:"commitSha"`
-	CommitDirty        bool                 `json:"commitDirty"`
-	PlainEnv           map[string]string    `json:"plainEnv"`
-	SecretEnv          map[string]string    `json:"secretEnv"`
-	ActivitySeq        int64                `json:"activitySeq"`
-	Traceparent        *string              `json:"traceparent"`
-	Ready              bool                 `json:"ready"`
-	CreatedAt          time.Time            `json:"createdAt"`
-	StartedAt          *time.Time           `json:"startedAt"`
-	CompletedAt        *time.Time           `json:"completedAt"`
-	UpdatedAt          time.Time            `json:"updatedAt"`
+	ID                 uuid.UUID         `json:"id"`
+	ResourceID         uuid.UUID         `json:"resourceId"`
+	Status             DeploymentStatus  `json:"status"`
+	EnvironmentID      uuid.UUID         `json:"environmentId"`
+	Spec               []byte            `json:"spec"`
+	SpecVersion        int32             `json:"specVersion"`
+	Trigger            DeploymentTrigger `json:"trigger"`
+	SourceDeploymentID *uuid.UUID        `json:"sourceDeploymentId"`
+	RequestedByAuditID uuid.UUID         `json:"requestedByAuditId"`
+	CanceledByAuditID  *uuid.UUID        `json:"canceledByAuditId"`
+	CommitSha          *string           `json:"commitSha"`
+	CommitDirty        bool              `json:"commitDirty"`
+	PlainEnv           map[string]string `json:"plainEnv"`
+	SecretEnv          map[string]string `json:"secretEnv"`
+	ActivitySeq        int64             `json:"activitySeq"`
+	Traceparent        *string           `json:"traceparent"`
+	Ready              bool              `json:"ready"`
+	CreatedAt          time.Time         `json:"createdAt"`
+	StartedAt          *time.Time        `json:"startedAt"`
+	CompletedAt        *time.Time        `json:"completedAt"`
+	UpdatedAt          time.Time         `json:"updatedAt"`
 }
 
 type DeploymentActivity struct {
@@ -1279,19 +1280,17 @@ type ResourceRegionInput struct {
 }
 
 type Secret struct {
-	ID            uuid.UUID `json:"id"`
-	EnvironmentID uuid.UUID `json:"environmentId"`
-	Name          string    `json:"name"`
-	Version       int32     `json:"version"`
-	Nonce         []byte    `json:"nonce"`
-	Ciphertext    []byte    `json:"ciphertext"`
-	FormatVersion int16     `json:"formatVersion"`
-	UpdatedByType string    `json:"updatedByType"`
-	UpdatedByID   uuid.UUID `json:"updatedById"`
-	CreatedByType string    `json:"createdByType"`
-	CreatedByID   uuid.UUID `json:"createdById"`
-	CreatedAt     time.Time `json:"createdAt"`
-	UpdatedAt     time.Time `json:"updatedAt"`
+	ID               uuid.UUID `json:"id"`
+	EnvironmentID    uuid.UUID `json:"environmentId"`
+	Name             string    `json:"name"`
+	Version          int32     `json:"version"`
+	Nonce            []byte    `json:"nonce"`
+	Ciphertext       []byte    `json:"ciphertext"`
+	FormatVersion    int16     `json:"formatVersion"`
+	CreatedByAuditID uuid.UUID `json:"createdByAuditId"`
+	UpdatedByAuditID uuid.UUID `json:"updatedByAuditId"`
+	CreatedAt        time.Time `json:"createdAt"`
+	UpdatedAt        time.Time `json:"updatedAt"`
 }
 
 type SessionToken struct {

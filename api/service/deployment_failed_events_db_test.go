@@ -64,23 +64,24 @@ func (f *deployFixture) deploymentFailedEvents(t *testing.T, id uuid.UUID) []dep
 	return out
 }
 
-// deployAs creates a deployment of a build attributed to the given actor.
+// deployAs creates a deployment of a build that the given user or API token requested.
 func (f *deployFixture) deployAs(
 	t *testing.T,
 	actorType genDb.DeploymentActorType,
 	actorID uuid.UUID,
 ) uuid.UUID {
 	t.Helper()
+	requested := f.requestedAs(t, actorType, actorID)
 	if _, err := f.pool.Exec(
 		t.Context(),
-		`INSERT INTO builds(method, platform, id,resource_id,status,source_type,source_key,source_size,
- dockerfile_path,image_repository,image_digest,created_by)
- VALUES ('cli', 'linux/amd64', $1::uuid,$2,'succeeded','upload',$1::uuid::text,1,
+		`INSERT INTO builds(platform, id,resource_id,status,source_type,source_key,source_size,
+ dockerfile_path,image_repository,image_digest,requested_by_audit_id)
+ VALUES ('linux/amd64', $1::uuid,$2,'succeeded','upload',$1::uuid::text,1,
  'Dockerfile','registry.test/svc','sha256:0',$3)
  ON CONFLICT DO NOTHING`,
 		uuid.MustParse(failedDeployBuild),
 		f.resourceID,
-		f.userID,
+		requested,
 	); err != nil {
 		t.Fatal(err)
 	}
@@ -91,8 +92,7 @@ func (f *deployFixture) deployAs(
 			return err
 		}
 		params := f.paramsFor(f.clusterID)
-		params.ActorType = actorType
-		params.ActorID = actorID
+		params.RequestedByAuditID = requested
 		params.Spec = []byte(
 			`{"platform":"linux/amd64","build":{"type":"dockerfile","image":"registry.test/svc@sha256:0","buildId":"` +
 				failedDeployBuild + `"}}`,
@@ -101,6 +101,28 @@ func (f *deployFixture) deployAs(
 		return err
 	})
 	if err != nil {
+		t.Fatal(err)
+	}
+	return id
+}
+
+// requestedAs commits a deployment.requested audit record by the fixture's user or one of its
+// resource's API tokens, named as they are now.
+func (f *deployFixture) requestedAs(t *testing.T, actorType genDb.DeploymentActorType, actorID uuid.UUID) uuid.UUID {
+	t.Helper()
+	query := `INSERT INTO audit_log
+ (action, principal_type, principal_id, principal_name, principal_email, credential_type)
+ SELECT 'deployment.requested', 'user', id, COALESCE(name, ''), email, 'cli_session' FROM users WHERE id = $1
+ RETURNING id`
+	if actorType == genDb.DeploymentActorTypeApiToken {
+		query = `INSERT INTO audit_log (action, principal_type, principal_id, principal_name, credential_type,
+ credential_id, credential_name, token_owner_type, token_owner_id)
+ SELECT 'deployment.requested', 'api_token', id, name, 'api_token', id, name, entity_type, entity_id
+ FROM api_tokens WHERE id = $1
+ RETURNING id`
+	}
+	var id uuid.UUID
+	if err := f.pool.QueryRow(t.Context(), query, actorID).Scan(&id); err != nil {
 		t.Fatal(err)
 	}
 	return id
@@ -289,6 +311,14 @@ func TestDeploymentReadyRecordedOnceAcrossConcurrentReports(t *testing.T) {
 			wantEnvironmentEvent(t, f, f.resourceID, stagingID, "deployment.ready")
 			if event.GetSubjectId() != id.String() || event.GetProducer().GetType() != string(genDb.ProducerTypeAgent) {
 				t.Fatalf("deployment.ready producer = %v", event)
+			}
+			wantName := failedDeployUser
+			if actor == genDb.DeploymentActorTypeApiToken {
+				wantName = "ci"
+			}
+			if initiator := event.GetInitiator(); initiator.GetType() != string(actor) ||
+				initiator.GetId() != actorID.String() || initiator.GetName() != wantName {
+				t.Fatalf("deployment.ready initiator = %v, want %s %s named %s", initiator, actor, actorID, wantName)
 			}
 			for key, want := range map[string]string{
 				events.FieldBuildID: failedDeployBuild, events.FieldResourceName: planSvc,

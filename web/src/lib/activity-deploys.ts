@@ -174,7 +174,8 @@ export function reportedReadyLabel(d: Deployment, ready: ReadonlyMap<string, num
 
 /** Who canceled a canceled deployment, or the deployment that replaced it. */
 export function canceledNote(d: Deployment): string | undefined {
-	if (d.canceledByName !== "") return `Canceled by ${d.canceledByName}`;
+	const canceler = d.canceledBy?.name ?? "";
+	if (canceler !== "") return `Canceled by ${canceler}`;
 	const newer = d.placements.find((p) => p.supersededBy !== "")?.supersededBy;
 	return newer === undefined ? undefined : `Replaced by ${formatShortId(newer)}`;
 }

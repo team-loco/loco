@@ -6,7 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/google/uuid"
+	"github.com/team-loco/loco/api/audit"
+	"github.com/team-loco/loco/api/db/dbtest"
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/limits"
 	"github.com/team-loco/loco/api/pkg/secretkeys"
@@ -41,10 +42,6 @@ func (f *deployFixture) storeSecret(t *testing.T, provider secretkeys.Provider, 
 	if err != nil {
 		t.Fatalf("seal: %v", err)
 	}
-	var userID uuid.UUID
-	if scanErr := f.pool.QueryRow(ctx, `SELECT id FROM users LIMIT 1`).Scan(&userID); scanErr != nil {
-		t.Fatalf("user: %v", scanErr)
-	}
 	err = f.queries.UpsertSecrets(ctx, genDb.UpsertSecretsParams{
 		EnvironmentID:  f.envID,
 		Names:          []string{name},
@@ -52,8 +49,7 @@ func (f *deployFixture) storeSecret(t *testing.T, provider secretkeys.Provider, 
 		Nonces:         [][]byte{nonce},
 		Ciphertexts:    [][]byte{ciphertext},
 		FormatVersions: []int16{secretFormatVersion},
-		UpdatedByType:  string(genDb.EntityTypeUser),
-		UpdatedByID:    userID,
+		AuditID:        dbtest.AuditRecord(t, f.pool, audit.SecretSet),
 	})
 	if err != nil {
 		t.Fatalf("upsert secret: %v", err)

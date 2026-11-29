@@ -1,6 +1,4 @@
 import {
-	DeploymentActorType,
-	DeploymentMethod,
 	DeploymentStatus,
 	DeploymentTrigger,
 	PlacementStatus,
@@ -123,18 +121,30 @@ export function isInFlight(phase: DeploymentStatus): boolean {
 }
 
 export function deploymentActor(d: Deployment): string {
-	return d.actorType === DeploymentActorType.USER ? d.actorName || d.actorId : d.actorName || "Deleted token";
+	const who = d.requestedBy;
+	if (who?.type === "api_token") return who.name === "" ? "Deleted token" : who.name;
+	return who === undefined ? "" : principalLabel(who);
 }
 
-export const METHOD_LABEL: Record<DeploymentMethod, string> = {
-	[DeploymentMethod.UNSPECIFIED]: "",
-	[DeploymentMethod.CLI]: "CLI",
-	[DeploymentMethod.WEB]: "Dashboard",
-	[DeploymentMethod.API_TOKEN]: "API token",
+/** A principal's name, else its email, else its id. */
+export function principalLabel(who: { name: string; email: string; id: string }): string {
+	if (who.name !== "") return who.name;
+	return who.email !== "" ? who.email : who.id;
+}
+
+const METHOD_LABEL: Record<string, string> = {
+	cli_session: "CLI",
+	session: "Dashboard",
+	api_token: "API token",
 };
 
+/** The client label for a credential type: CLI, Dashboard or API token; empty for any other. */
+export function credentialLabel(credentialType: string | undefined): string {
+	return METHOD_LABEL[credentialType ?? ""] ?? "";
+}
+
 export function deploymentMethod(d: Deployment): string {
-	return METHOD_LABEL[d.method];
+	return credentialLabel(d.requestedBy?.credentialType);
 }
 
 export function shortSha(sha: string): string {

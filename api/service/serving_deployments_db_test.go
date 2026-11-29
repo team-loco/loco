@@ -269,10 +269,10 @@ func insertObservedBuild(t *testing.T, f *deployFixture, deployment uuid.UUID, d
 	t.Helper()
 	id := uuid.New()
 	if _, err := f.pool.Exec(t.Context(), `INSERT INTO builds
-(method,id,resource_id,cluster_id,status,source_type,source_key,source_size,dockerfile_path,
- image_repository,image_digest,created_by,finished_at,platform)
-VALUES('cli',$1,$2,$3,'succeeded','upload',$1::uuid::text,10,'Dockerfile','registry.test/app',$4,$5,NOW(),$6)`,
-		id, f.resourceID, f.clusterID, digest, f.userID, testPlatform); err != nil {
+(id,resource_id,cluster_id,status,source_type,source_key,source_size,dockerfile_path,
+ image_repository,image_digest,requested_by_audit_id,finished_at,platform)
+VALUES($1,$2,$3,'succeeded','upload',$1::uuid::text,10,'Dockerfile','registry.test/app',$4,$5,NOW(),$6)`,
+		id, f.resourceID, f.clusterID, digest, f.requestedBy, testPlatform); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := f.pool.Exec(t.Context(),
@@ -343,8 +343,8 @@ func TestObservationDeploymentMustBelongToPlacement(t *testing.T) {
 	var foreign uuid.UUID
 	err := f.pool.QueryRow(t.Context(), `
 WITH d AS (
-    INSERT INTO deployments(resource_id,status,trigger,environment_id,spec,spec_version,actor_type,actor_id,method)
-    SELECT $2,d.status,d.trigger,d.environment_id,d.spec,d.spec_version,d.actor_type,d.actor_id,d.method
+    INSERT INTO deployments(resource_id,status,trigger,environment_id,spec,spec_version,requested_by_audit_id)
+    SELECT $2,d.status,d.trigger,d.environment_id,d.spec,d.spec_version,d.requested_by_audit_id
     FROM deployments d WHERE d.resource_id=$1 RETURNING id
 ), dp AS (
     INSERT INTO deployment_placements(deployment_id,cluster_id,region,replicas,status,image)

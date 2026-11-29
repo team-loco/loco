@@ -62,9 +62,11 @@ func (s *OrgServer) SuspendOrg(
 		for _, placement := range placements {
 			clusters = append(clusters, placement.ClusterID)
 		}
+		suspendedBy := uuid.Must(uuid.NewV7())
 		builds, cancelErr := qtx.CancelOrgActiveBuilds(ctx, genDb.CancelOrgActiveBuildsParams{
-			Message: suspendedBuildMessage,
-			OrgID:   orgID,
+			Message:           suspendedBuildMessage,
+			OrgID:             orgID,
+			CanceledByAuditID: suspendedBy,
 		})
 		if cancelErr != nil {
 			return fmt.Errorf("cancel builds: %w", cancelErr)
@@ -86,6 +88,7 @@ func (s *OrgServer) SuspendOrg(
 			"builds", len(builds),
 		)
 		return audit.Record(ctx, qtx, audit.Action{
+			ID:     suspendedBy,
 			Name:   audit.OrgSuspended,
 			OrgID:  new(orgID),
 			Target: audit.Target{Type: events.SubjectOrg, ID: new(orgID)},

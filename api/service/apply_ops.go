@@ -268,10 +268,6 @@ func (a *applier) deploy(
 	state configplan.State,
 	regions []string,
 ) error {
-	principal, err := principalFrom(ctx)
-	if err != nil {
-		return err
-	}
 	build, err := a.currentBuild(ctx, qtx, res, state)
 	if err != nil {
 		return err
@@ -313,16 +309,15 @@ func (a *applier) deploy(
 	if quantityErr := validateQuantities(service); quantityErr != nil {
 		return &invalidSpecError{err: quantityErr}
 	}
+	requested := uuid.Must(uuid.NewV7())
 	deploymentID, err := createDeployment(ctx, qtx, &a.counts, newDeployment{
 		params: genDb.CreateDeploymentParams{
-			ResourceID:    res.ID,
-			EnvironmentID: a.env.ID,
-			ActorType:     principal.ActorType,
-			ActorID:       principal.ActorID,
-			Method:        principal.Method,
-			CommitSha:     sourceCommitSHA(a.commit),
-			CommitDirty:   a.commit.GetDirty(),
-			Trigger:       a.trigger(),
+			ResourceID:         res.ID,
+			EnvironmentID:      a.env.ID,
+			RequestedByAuditID: requested,
+			CommitSha:          sourceCommitSHA(a.commit),
+			CommitDirty:        a.commit.GetDirty(),
+			Trigger:            a.trigger(),
 		},
 		service:  service,
 		resolved: a.resolved[res.Slug],
@@ -335,7 +330,7 @@ func (a *applier) deploy(
 	if bumpErr := bumpEnvironmentRevision(ctx, qtx, a.env.ID); bumpErr != nil {
 		return bumpErr
 	}
-	eventErr := recordDeploymentCreated(ctx, qtx, res, a.env.ID, deploymentID, regions, a.trigger())
+	eventErr := recordDeploymentCreated(ctx, qtx, requested, res, a.env.ID, deploymentID, regions, a.trigger())
 	if eventErr != nil {
 		return eventErr
 	}
@@ -355,10 +350,12 @@ func (a *applier) trigger() genDb.DeploymentTrigger {
 	return genDb.DeploymentTriggerDeploy
 }
 
-// recordDeploymentCreated records the request for the deployment and its deployment.created event.
+// recordDeploymentCreated records the request for the deployment, as the audit record requested,
+// and its deployment.created event.
 func recordDeploymentCreated(
 	ctx context.Context,
 	qtx *genDb.Queries,
+	requested uuid.UUID,
 	res genDb.Resource,
 	environmentID, deploymentID uuid.UUID,
 	regions []string,
@@ -366,6 +363,7 @@ func recordDeploymentCreated(
 ) error {
 	created := deploymentCreatedEvent(res, environmentID, deploymentID, regions, trigger)
 	if err := audit.Record(ctx, qtx, audit.Action{
+		ID:            requested,
 		Name:          audit.DeploymentRequested,
 		EnvironmentID: created.EnvironmentID,
 		WorkspaceID:   created.WorkspaceID,

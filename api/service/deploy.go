@@ -223,7 +223,13 @@ func recordSupersededCancel(ctx context.Context, qtx *genDb.Queries, id, superse
 	if err != nil {
 		return fmt.Errorf("read superseded deployment %s: %w", id, err)
 	}
-	if cancelErr := cancelUnusedBuild(ctx, qtx, canceled); cancelErr != nil {
+	canceledBy := uuid.Must(uuid.NewV7())
+	if setErr := qtx.SetDeploymentCanceledBy(ctx, genDb.SetDeploymentCanceledByParams{
+		ID: id, CanceledByAuditID: canceledBy,
+	}); setErr != nil {
+		return fmt.Errorf("record the cancel of superseded deployment %s: %w", id, setErr)
+	}
+	if cancelErr := cancelUnusedBuild(ctx, qtx, canceled, canceledBy); cancelErr != nil {
 		return cancelErr
 	}
 	data := map[string]any{
@@ -241,6 +247,7 @@ func recordSupersededCancel(ctx context.Context, qtx *genDb.Queries, id, superse
 		return err
 	}
 	return audit.RecordSystem(ctx, qtx, audit.Action{
+		ID:            canceledBy,
 		Name:          audit.DeploymentCancelRequested,
 		ResourceID:    new(canceled.ResourceID),
 		EnvironmentID: new(canceled.EnvironmentID),

@@ -1,8 +1,8 @@
 -- name: CreateBuild :one
-INSERT INTO builds (id, resource_id, status, source_type, source_key, source_size, dockerfile_path, context, image_repository, created_by,
-                    api_token_id, git_commit, git_branch, git_commit_message, platform, origin_environment_id, method, traceparent)
+INSERT INTO builds (id, resource_id, status, source_type, source_key, source_size, dockerfile_path, context, image_repository,
+                    requested_by_audit_id, git_commit, git_branch, git_commit_message, platform, origin_environment_id, traceparent)
 VALUES ($1, $2, 'awaiting_upload', $3, $4, $5, $6, $7, $8, $9,
-        sqlc.narg(api_token_id), sqlc.narg(git_commit), sqlc.narg(git_branch), sqlc.narg(git_commit_message), sqlc.arg(platform), sqlc.narg(origin_environment_id), sqlc.arg(method),
+        sqlc.narg(git_commit), sqlc.narg(git_branch), sqlc.narg(git_commit_message), sqlc.arg(platform), sqlc.narg(origin_environment_id),
         sqlc.narg(traceparent))
 RETURNING *;
 
@@ -32,20 +32,23 @@ SELECT COUNT(*) FROM (
 ) capped;
 
 -- name: CancelOtherActiveBuilds :many
+-- Each canceled build names a new audit record ID, which the caller records.
 UPDATE builds
 SET status = 'canceled',
     message = sqlc.arg(message),
-    finished_at = NOW()
+    finished_at = NOW(),
+    canceled_by_audit_id = uuidv7()
 WHERE resource_id = sqlc.arg(resource_id)
   AND id <> sqlc.arg(id)
   AND status IN ('awaiting_upload', 'queued', 'running')
-RETURNING id, cluster_id, source_key;
+RETURNING id, cluster_id, source_key, canceled_by_audit_id::uuid AS canceled_by_audit_id, origin_environment_id;
 
 -- name: CancelOrgActiveBuilds :many
 UPDATE builds
 SET status = 'canceled',
     message = sqlc.arg(message),
-    finished_at = NOW()
+    finished_at = NOW(),
+    canceled_by_audit_id = sqlc.arg(canceled_by_audit_id)::uuid
 FROM resources r
 JOIN workspaces w ON w.id = r.workspace_id
 WHERE builds.resource_id = r.id
@@ -65,7 +68,8 @@ WHERE id = sqlc.arg(id)
 UPDATE builds
 SET status = 'canceled',
     message = sqlc.arg(message),
-    finished_at = NOW()
+    finished_at = NOW(),
+    canceled_by_audit_id = sqlc.arg(canceled_by_audit_id)::uuid
 WHERE id = sqlc.arg(id)
   AND status IN ('awaiting_upload', 'queued', 'running')
 RETURNING id, cluster_id, source_key, origin_environment_id;

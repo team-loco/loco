@@ -51,15 +51,16 @@ func applyBuilds(t *testing.T, f *deployFixture, file string, builds map[string]
 func (f *deployFixture) addRunningBuild(t *testing.T, resourceName string) uuid.UUID {
 	t.Helper()
 	insert := `
-INSERT INTO builds (method, platform, resource_id, status, source_type, source_key, source_size, dockerfile_path,
+INSERT INTO builds (platform, resource_id, status, source_type, source_key, source_size, dockerfile_path,
                     context,
-                    image_repository, created_by)
-SELECT 'cli', 'linux/amd64', r.id, 'running', 'upload', 'src/' || gen_random_uuid(), 1, $2, '.',
-       'registry.loco.test/' || r.slug, u.id
-FROM resources r, users u WHERE r.slug = $1
+                    image_repository, requested_by_audit_id)
+SELECT 'linux/amd64', r.id, 'running', 'upload', 'src/' || gen_random_uuid(), 1, $2, '.',
+       'registry.loco.test/' || r.slug, $3
+FROM resources r WHERE r.slug = $1
 RETURNING id`
 	var id uuid.UUID
-	if err := f.pool.QueryRow(context.Background(), insert, resourceName, applyBuildDockerfile).Scan(&id); err != nil {
+	if err := f.pool.QueryRow(context.Background(), insert, resourceName, applyBuildDockerfile, f.requestedBy).
+		Scan(&id); err != nil {
 		t.Fatalf("add running build for %s: %v", resourceName, err)
 	}
 	return id

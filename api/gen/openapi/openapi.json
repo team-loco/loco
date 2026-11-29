@@ -10463,6 +10463,49 @@
         "additionalProperties": false,
         "description": "Principal is who performed an action, as it was when the record was written."
       },
+      "loco.audit.v1.PrincipalSnapshot": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "title": "type",
+            "description": "user, api_token or system."
+          },
+          "id": {
+            "type": "string",
+            "title": "id",
+            "description": "Empty for system."
+          },
+          "name": {
+            "type": "string",
+            "title": "name",
+            "description": "The user's name or the token's name."
+          },
+          "email": {
+            "type": "string",
+            "title": "email",
+            "description": "The user's email; empty for a token or system."
+          },
+          "credentialType": {
+            "type": "string",
+            "title": "credential_type",
+            "description": "session, cli_session, api_token or none."
+          },
+          "credentialName": {
+            "type": "string",
+            "title": "credential_name",
+            "description": "The token's name; empty for a session."
+          },
+          "avatarUrl": {
+            "type": "string",
+            "title": "avatar_url",
+            "description": "The user's current picture, read live; empty when the user no longer exists or the principal\n is not a user."
+          }
+        },
+        "title": "PrincipalSnapshot",
+        "additionalProperties": false,
+        "description": "PrincipalSnapshot is the principal an audit record names, as it was when the record was written.\n Builds, deployments and events that reference the record carry it."
+      },
       "loco.audit.v1.StreamAuditRequest": {
         "type": "object",
         "properties": {
@@ -10918,10 +10961,6 @@
             "type": "string",
             "title": "message"
           },
-          "createdBy": {
-            "type": "string",
-            "title": "created_by"
-          },
           "createdAt": {
             "title": "created_at",
             "$ref": "#/components/schemas/google.protobuf.Timestamp"
@@ -10999,20 +11038,15 @@
             "title": "origin_environment_id",
             "description": "Historical context for the operation that initiated this build, not image ownership."
           },
-          "actorType": {
-            "title": "actor_type",
-            "description": "actor_type says whether created_by is a user or an API token.",
-            "$ref": "#/components/schemas/loco.deployment.v1.DeploymentActorType"
+          "requestedBy": {
+            "title": "requested_by",
+            "description": "The principal of the audit record that requested the build.",
+            "$ref": "#/components/schemas/loco.audit.v1.PrincipalSnapshot"
           },
-          "method": {
-            "title": "method",
-            "description": "method is the client that called CreateBuild.",
-            "$ref": "#/components/schemas/loco.deployment.v1.DeploymentMethod"
-          },
-          "actorName": {
-            "type": "string",
-            "title": "actor_name",
-            "description": "actor_name is the name of the API token while it exists; empty for a user or a deleted token."
+          "canceledBy": {
+            "title": "canceled_by",
+            "description": "The principal of the audit record that canceled it; absent unless it was canceled.",
+            "$ref": "#/components/schemas/loco.audit.v1.PrincipalSnapshot"
           }
         },
         "title": "Build",
@@ -12388,26 +12422,6 @@
             "type": "string",
             "title": "environment_id"
           },
-          "actorType": {
-            "title": "actor_type",
-            "$ref": "#/components/schemas/loco.deployment.v1.DeploymentActorType"
-          },
-          "actorId": {
-            "type": "string",
-            "title": "actor_id"
-          },
-          "actorName": {
-            "type": "string",
-            "title": "actor_name"
-          },
-          "actorAvatarUrl": {
-            "type": "string",
-            "title": "actor_avatar_url"
-          },
-          "method": {
-            "title": "method",
-            "$ref": "#/components/schemas/loco.deployment.v1.DeploymentMethod"
-          },
           "commit": {
             "title": "commit",
             "$ref": "#/components/schemas/loco.deployment.v1.SourceCommit"
@@ -12429,11 +12443,6 @@
             "title": "source_deployment_id",
             "description": "The deployment a redeploy or rollback copied, if any."
           },
-          "canceledByName": {
-            "type": "string",
-            "title": "canceled_by_name",
-            "description": "Who canceled the deployment; empty unless a user or token canceled it."
-          },
           "resourceName": {
             "type": "string",
             "title": "resource_name"
@@ -12442,20 +12451,21 @@
             "title": "build",
             "description": "The build identity in the summary list view, without the runtime configuration.",
             "$ref": "#/components/schemas/loco.deployment.v1.BuildSource"
+          },
+          "requestedBy": {
+            "title": "requested_by",
+            "description": "The principal of the audit record that requested the deployment.",
+            "$ref": "#/components/schemas/loco.audit.v1.PrincipalSnapshot"
+          },
+          "canceledBy": {
+            "title": "canceled_by",
+            "description": "The principal of the audit record that canceled it; absent unless it was canceled.",
+            "$ref": "#/components/schemas/loco.audit.v1.PrincipalSnapshot"
           }
         },
         "title": "Deployment",
         "additionalProperties": false,
         "description": "Deployment is one rollout request for a resource in an environment. It fans out to one\n placement per target region; the status aggregates the placements."
-      },
-      "loco.deployment.v1.DeploymentActorType": {
-        "type": "string",
-        "title": "DeploymentActorType",
-        "enum": [
-          "DEPLOYMENT_ACTOR_TYPE_UNSPECIFIED",
-          "DEPLOYMENT_ACTOR_TYPE_USER",
-          "DEPLOYMENT_ACTOR_TYPE_API_TOKEN"
-        ]
       },
       "loco.deployment.v1.DeploymentBucket": {
         "type": "object",
@@ -12554,16 +12564,6 @@
           "DEPLOYMENT_LIST_VIEW_FULL"
         ],
         "description": "DeploymentListView controls whether a list includes immutable runtime configurations."
-      },
-      "loco.deployment.v1.DeploymentMethod": {
-        "type": "string",
-        "title": "DeploymentMethod",
-        "enum": [
-          "DEPLOYMENT_METHOD_UNSPECIFIED",
-          "DEPLOYMENT_METHOD_API_TOKEN",
-          "DEPLOYMENT_METHOD_CLI",
-          "DEPLOYMENT_METHOD_WEB"
-        ]
       },
       "loco.deployment.v1.DeploymentPlacement": {
         "type": "object",
@@ -14098,6 +14098,11 @@
             "title": "occurred_at",
             "description": "When the producer observed it.",
             "$ref": "#/components/schemas/google.protobuf.Timestamp"
+          },
+          "initiator": {
+            "title": "initiator",
+            "description": "For an event about a build or deployment, the principal of the audit record that requested\n it. Context for the event, never its actor.",
+            "$ref": "#/components/schemas/loco.audit.v1.PrincipalSnapshot"
           }
         },
         "title": "Event",

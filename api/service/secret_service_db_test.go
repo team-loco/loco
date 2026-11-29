@@ -847,17 +847,28 @@ func TestWorkspaceTokenSetsListsAndDeletesSecrets(t *testing.T) {
 	f.set(t, server, map[string]string{stripeKey: "owner-rotation"})
 	var creatorType, updaterType string
 	var creatorID, updaterID uuid.UUID
-	const attribution = `SELECT created_by_type, created_by_id, updated_by_type, updated_by_id
-FROM secrets WHERE environment_id = $1 AND name = $2`
+	const attribution = `SELECT c.principal_type::text, c.principal_id, u.principal_type::text, u.principal_id
+FROM secrets s
+JOIN audit_log c ON c.id = s.created_by_audit_id AND c.action = 'secret.set'
+JOIN audit_log u ON u.id = s.updated_by_audit_id AND u.action = 'secret.set'
+WHERE s.environment_id = $1 AND s.name = $2`
 	if scanErr := f.pool.QueryRow(t.Context(), attribution, f.environmentID, stripeKey).
 		Scan(&creatorType, &creatorID, &updaterType, &updaterID); scanErr != nil {
 		t.Fatalf("secret attribution: %v", scanErr)
 	}
-	if creatorType != workspaceType || creatorID != f.workspaceID {
-		t.Fatalf("secret creator = %s %s, want the workspace", creatorType, creatorID)
+	if creatorType != string(genDb.PrincipalTypeApiToken) || creatorID != principal.ActorID {
+		t.Fatalf("secret created by the record of %s %s, want the workspace token", creatorType, creatorID)
 	}
-	if updaterType != string(genDb.EntityTypeUser) || updaterID != f.ownerID {
-		t.Fatalf("secret updater = %s %s, want the user", updaterType, updaterID)
+	if updaterType != string(genDb.PrincipalTypeUser) || updaterID != f.ownerID {
+		t.Fatalf("secret updated by the record of %s %s, want the user", updaterType, updaterID)
+	}
+	rotated, err := server.ListSecrets(ctx, &secretv1.ListSecretsRequest{EnvironmentId: environmentID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := rotated.GetSecrets()[0]; got.GetUpdatedByType() != string(genDb.EntityTypeUser) ||
+		got.GetUpdatedById() != f.ownerID.String() {
+		t.Fatalf("listed after rotation = %+v, want STRIPE_KEY set by the user", got)
 	}
 
 	_, err = server.DeleteSecrets(ctx, &secretv1.DeleteSecretsRequest{

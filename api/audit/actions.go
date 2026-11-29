@@ -72,7 +72,7 @@ const (
 )
 
 // Actions Loco takes by itself, recorded with principal system. Superseding a deployment records
-// DeploymentCancelRequested with principal system.
+// DeploymentCancelRequested, and superseding a build BuildCancelRequested, with principal system.
 const (
 	BuildImageDeleted       = "build_image.deleted"
 	BuildHistoryPruned      = "build_history.pruned"

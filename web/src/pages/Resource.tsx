@@ -540,7 +540,6 @@ function ResourcePage({ resourceId }: { resourceId: string }) {
 						regions={regions}
 						buildLogsHref={buildLogsHref}
 						canWrite={canWrite}
-						canReadWorkspace={canListResources}
 						onRollback={openRollback}
 						onViewSpec={openSpec}
 						onCompareSpec={compareSpecs}

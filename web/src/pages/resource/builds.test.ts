@@ -1,7 +1,6 @@
 import { create, type MessageInitShape } from "@bufbuild/protobuf";
 import { describe, expect, test } from "bun:test";
 import { BuildSchema, BuildStatus } from "@gen/loco/build/v1/build_pb";
-import { DeploymentActorType, DeploymentMethod } from "@gen/loco/deployment/v1/deployment_pb";
 
 import { DAY_MS } from "@/lib/time";
 import { msToTimestamp } from "@/lib/time";
@@ -92,8 +91,9 @@ describe("builds", () => {
 describe("buildStarter", () => {
 	test("names a member and the client that started the build", () => {
 		const starter = buildStarter(
-			build(BuildStatus.SUCCEEDED, { actorType: DeploymentActorType.USER, method: DeploymentMethod.CLI }),
-			{ name: "Ada", email: "ada@example.com" },
+			build(BuildStatus.SUCCEEDED, {
+				requestedBy: { type: "user", name: "Ada", email: "ada@example.com", credentialType: "cli_session" },
+			}),
 		);
 		expect(starter).toEqual({ name: "Ada", detail: "CLI" });
 	});
@@ -101,23 +101,15 @@ describe("buildStarter", () => {
 	test("labels a token build as an API token", () => {
 		const starter = buildStarter(
 			build(BuildStatus.SUCCEEDED, {
-				actorType: DeploymentActorType.API_TOKEN,
-				method: DeploymentMethod.API_TOKEN,
-				createdBy: "0199d1c2-0000-7000-8000-00000000a001",
+				requestedBy: { type: "api_token", id: "0199d1c2-0000-7000-8000-00000000a001", credentialType: "api_token" },
 			}),
-			undefined,
 		);
 		expect(starter.name).toBe("API token (0000a001)");
 	});
 
-	test("names a token build after the token while it exists", () => {
+	test("names a token build after the token", () => {
 		const starter = buildStarter(
-			build(BuildStatus.SUCCEEDED, {
-				actorType: DeploymentActorType.API_TOKEN,
-				method: DeploymentMethod.API_TOKEN,
-				actorName: "ci",
-			}),
-			undefined,
+			build(BuildStatus.SUCCEEDED, { requestedBy: { type: "api_token", name: "ci", credentialType: "api_token" } }),
 		);
 		expect(starter).toEqual({ name: "ci", detail: "API token" });
 	});

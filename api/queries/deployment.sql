@@ -1,8 +1,8 @@
 -- Deployment queries
 
 -- name: CreateDeployment :one
-INSERT INTO deployments (resource_id, status, spec, spec_version, environment_id, plain_env, secret_env, actor_type, actor_id, method, commit_sha, commit_dirty, trigger, source_deployment_id, traceparent)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, sqlc.narg(traceparent))
+INSERT INTO deployments (resource_id, status, spec, spec_version, environment_id, plain_env, secret_env, requested_by_audit_id, commit_sha, commit_dirty, trigger, source_deployment_id, traceparent)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, sqlc.narg(traceparent))
 RETURNING id;
 
 -- name: CreateDeploymentPlacement :exec
@@ -18,17 +18,14 @@ SELECT * FROM deployment_placements WHERE deployment_id = $1 ORDER BY region, cl
 -- name: ListResourceDeployments :many
 SELECT sqlc.embed(d), r.type AS resource_type, r.name AS resource_name,
        deployment_placements_json(d.id)::jsonb AS placements,
-       COALESCE(u.name, t.name, '')::text AS actor_name,
-       COALESCE(u.avatar_url, '')::text AS actor_avatar_url,
-       COALESCE(cu.name, ct.name, '')::text AS canceled_by_name,
+       rb.principal AS requested_by,
+       cb.principal AS canceled_by,
        COALESCE(b.git_commit_message, '')::text AS commit_message
 FROM deployments d
 JOIN resources r ON r.id = d.resource_id
 JOIN workspaces w ON w.id = r.workspace_id
-LEFT JOIN users u ON d.actor_type = 'user' AND u.id = d.actor_id
-LEFT JOIN api_tokens t ON d.actor_type = 'api_token' AND t.id = d.actor_id
-LEFT JOIN users cu ON d.canceled_by_type = 'user' AND cu.id = d.canceled_by_id
-LEFT JOIN api_tokens ct ON d.canceled_by_type = 'api_token' AND ct.id = d.canceled_by_id
+JOIN audit_principals rb ON rb.id = d.requested_by_audit_id
+LEFT JOIN audit_principals cb ON cb.id = d.canceled_by_audit_id
 LEFT JOIN builds b ON b.id = (d.spec->'build'->>'buildId')::uuid
 WHERE d.resource_id = sqlc.arg('resource_id')
   AND (sqlc.narg('environment_id')::uuid IS NULL OR d.environment_id = sqlc.narg('environment_id'))
@@ -51,17 +48,14 @@ LIMIT sqlc.arg('page_size');
 -- name: ListEnvironmentDeployments :many
 SELECT sqlc.embed(d), r.type AS resource_type, r.name AS resource_name,
        deployment_placements_json(d.id)::jsonb AS placements,
-       COALESCE(u.name, t.name, '')::text AS actor_name,
-       COALESCE(u.avatar_url, '')::text AS actor_avatar_url,
-       COALESCE(cu.name, ct.name, '')::text AS canceled_by_name,
+       rb.principal AS requested_by,
+       cb.principal AS canceled_by,
        COALESCE(b.git_commit_message, '')::text AS commit_message
 FROM deployments d
 JOIN resources r ON r.id = d.resource_id
 JOIN workspaces w ON w.id = r.workspace_id
-LEFT JOIN users u ON d.actor_type = 'user' AND u.id = d.actor_id
-LEFT JOIN api_tokens t ON d.actor_type = 'api_token' AND t.id = d.actor_id
-LEFT JOIN users cu ON d.canceled_by_type = 'user' AND cu.id = d.canceled_by_id
-LEFT JOIN api_tokens ct ON d.canceled_by_type = 'api_token' AND ct.id = d.canceled_by_id
+JOIN audit_principals rb ON rb.id = d.requested_by_audit_id
+LEFT JOIN audit_principals cb ON cb.id = d.canceled_by_audit_id
 LEFT JOIN builds b ON b.id = (d.spec->'build'->>'buildId')::uuid
 WHERE r.workspace_id = sqlc.arg('workspace_id')
   AND d.environment_id = sqlc.arg('environment_id')
@@ -155,16 +149,13 @@ ORDER BY t.group_id, t.bucket;
 -- name: GetDeploymentView :one
 SELECT sqlc.embed(d), r.type AS resource_type, r.name AS resource_name,
        deployment_placements_json(d.id)::jsonb AS placements,
-       COALESCE(u.name, t.name, '')::text AS actor_name,
-       COALESCE(u.avatar_url, '')::text AS actor_avatar_url,
-       COALESCE(cu.name, ct.name, '')::text AS canceled_by_name,
+       rb.principal AS requested_by,
+       cb.principal AS canceled_by,
        COALESCE(b.git_commit_message, '')::text AS commit_message
 FROM deployments d
 JOIN resources r ON r.id = d.resource_id
-LEFT JOIN users u ON d.actor_type = 'user' AND u.id = d.actor_id
-LEFT JOIN api_tokens t ON d.actor_type = 'api_token' AND t.id = d.actor_id
-LEFT JOIN users cu ON d.canceled_by_type = 'user' AND cu.id = d.canceled_by_id
-LEFT JOIN api_tokens ct ON d.canceled_by_type = 'api_token' AND ct.id = d.canceled_by_id
+JOIN audit_principals rb ON rb.id = d.requested_by_audit_id
+LEFT JOIN audit_principals cb ON cb.id = d.canceled_by_audit_id
 LEFT JOIN builds b ON b.id = (d.spec->'build'->>'buildId')::uuid
 WHERE d.id = $1;
 
@@ -352,7 +343,7 @@ ORDER BY previous.created_at DESC, previous.id DESC
 LIMIT 1;
 
 -- name: SetDeploymentCanceledBy :exec
-UPDATE deployments SET canceled_by_type = sqlc.arg(actor_type), canceled_by_id = sqlc.arg(actor_id)
+UPDATE deployments SET canceled_by_audit_id = sqlc.arg(canceled_by_audit_id)::uuid
 WHERE id = sqlc.arg(id);
 
 -- name: BuildUsedByOtherDeployments :one

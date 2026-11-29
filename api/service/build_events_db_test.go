@@ -217,9 +217,8 @@ func TestTokenBuildFailureNamesTheBuilder(t *testing.T) {
 	f.ctx = reqctx.WithPrincipal(f.ctx, p)
 
 	id := f.queued(t)
-	if row := f.row(t, id); row.CreatedBy != tokenID || row.ApiTokenID == nil || *row.ApiTokenID != tokenID {
-		t.Fatalf("build created by %s with token %v, want %s with token %s",
-			row.CreatedBy, row.ApiTokenID, tokenID, tokenID)
+	if requester := f.get(t, id).GetRequestedBy(); requester.GetId() != tokenID.String() {
+		t.Fatalf("build requested by %v, want token %s", requester, tokenID)
 	}
 	session, _ := f.dispatchSession()
 	if err := session.handleBuildStatus(f.ctx, buildStatus(id, agentv1.BuildPhase_BUILD_PHASE_FAILED)); err != nil {

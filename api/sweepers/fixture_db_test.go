@@ -24,12 +24,17 @@ type fixture struct {
 	clusterID    uuid.UUID
 	otherCluster uuid.UUID
 	envID        uuid.UUID
+	// requestedBy is the audit record the builds and deployments the tests insert reference.
+	requestedBy uuid.UUID
 }
 
 func newFixture(t *testing.T) *fixture {
 	t.Helper()
 	pool := dbtest.NewPool(t)
-	f := &fixture{ctx: context.Background(), pool: pool, queries: genDb.New(pool)}
+	f := &fixture{
+		ctx: context.Background(), pool: pool, queries: genDb.New(pool),
+		requestedBy: dbtest.AuditRecord(t, pool, "build.requested"),
+	}
 	row := pool.QueryRow(f.ctx, `
 WITH u AS (
     INSERT INTO users (email) VALUES ('test@example.com') RETURNING id
@@ -73,10 +78,10 @@ func (f *fixture) insertBuildFinishedAt(t *testing.T, status genDb.BuildStatus, 
 	t.Helper()
 	id := uuid.Must(uuid.NewV7())
 	if _, err := f.pool.Exec(f.ctx, `
-INSERT INTO builds (method, platform, id, resource_id, cluster_id, status, source_type, source_key, source_size,
-                    dockerfile_path, image_repository, created_by, finished_at)
-VALUES ('cli', 'linux/amd64', $1, $2, $3, $4, 'upload', $5, 10, 'Dockerfile', $6, $7, $8)`,
-		id, f.resourceID, f.clusterID, status, buildsource.Key(id), testRegistryHost+"/x", uuid.New(), finished,
+INSERT INTO builds (platform, id, resource_id, cluster_id, status, source_type, source_key, source_size,
+                    dockerfile_path, image_repository, requested_by_audit_id, finished_at)
+VALUES ('linux/amd64', $1, $2, $3, $4, 'upload', $5, 10, 'Dockerfile', $6, $7, $8)`,
+		id, f.resourceID, f.clusterID, status, buildsource.Key(id), testRegistryHost+"/x", f.requestedBy, finished,
 	); err != nil {
 		t.Fatalf("insert build: %v", err)
 	}

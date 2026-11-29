@@ -17,7 +17,6 @@ import (
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/limits"
 	"github.com/team-loco/loco/api/pkg/converter"
-	"github.com/team-loco/loco/api/reqctx"
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
 	"github.com/team-loco/loco/internal/rpcerr"
 )
@@ -46,7 +45,6 @@ func (s *DeploymentServer) CancelDeployment(
 	if authErr := authorizeVisible(ctx, s.authz, required, ErrDeploymentNotFound); authErr != nil {
 		return nil, authErr
 	}
-	principal, _ := reqctx.PrincipalFrom(ctx)
 	var rollbacks []uuid.UUID
 	err = withTx(ctx, s.db, func(qtx *genDb.Queries) error {
 		resource, getErr := qtx.GetResourceByID(ctx, deployment.ResourceID)
@@ -72,7 +70,7 @@ func (s *DeploymentServer) CancelDeployment(
 		}
 		var cancelErr error
 		rollbacks, cancelErr = s.cancelDeployment(
-			ctx, qtx, resource, deploymentID, principal, rollback,
+			ctx, qtx, resource, deploymentID, rollback,
 		)
 		return cancelErr
 	})
@@ -174,7 +172,6 @@ func (s *DeploymentServer) cancelDeployment(
 	qtx *genDb.Queries,
 	resource genDb.Resource,
 	deploymentID uuid.UUID,
-	principal reqctx.Principal,
 	rollback *limits.Effective,
 ) ([]uuid.UUID, error) {
 	deployment, err := qtx.GetDeploymentByID(ctx, deploymentID)
@@ -222,12 +219,13 @@ func (s *DeploymentServer) cancelDeployment(
 	if len(reverted) == 0 {
 		return nil, errDeploymentFinished
 	}
+	canceledBy := uuid.Must(uuid.NewV7())
 	if setErr := qtx.SetDeploymentCanceledBy(ctx, genDb.SetDeploymentCanceledByParams{
-		ID: deploymentID, ActorType: &principal.ActorType, ActorID: &principal.ActorID,
+		ID: deploymentID, CanceledByAuditID: canceledBy,
 	}); setErr != nil {
 		return nil, fmt.Errorf("record who canceled deployment: %w", setErr)
 	}
-	if cancelErr := cancelUnusedBuild(ctx, qtx, deployment); cancelErr != nil {
+	if cancelErr := cancelUnusedBuild(ctx, qtx, deployment, canceledBy); cancelErr != nil {
 		return nil, cancelErr
 	}
 	if _, recomputeErr := recomputeDeploymentStatus(ctx, qtx, deploymentID); recomputeErr != nil {
@@ -235,7 +233,7 @@ func (s *DeploymentServer) cancelDeployment(
 	}
 	rollbacks := []uuid.UUID{}
 	if rollback != nil {
-		rollbacks, err = rollbackFinishedRegions(ctx, qtx, render, rollback, deployment, finished, principal)
+		rollbacks, err = rollbackFinishedRegions(ctx, qtx, render, rollback, deployment, finished)
 		if err != nil {
 			return nil, err
 		}
@@ -261,6 +259,7 @@ func (s *DeploymentServer) cancelDeployment(
 		return nil, err
 	}
 	if err = audit.Record(ctx, qtx, audit.Action{
+		ID:            canceledBy,
 		Name:          audit.DeploymentCancelRequested,
 		WorkspaceID:   new(resource.WorkspaceID),
 		ResourceID:    new(resource.ID),
@@ -282,7 +281,6 @@ func rollbackFinishedRegions(
 	counts *limits.Effective,
 	canceled genDb.Deployment,
 	finished []genDb.DeploymentPlacement,
-	principal reqctx.Principal,
 ) ([]uuid.UUID, error) {
 	var previousIDs []uuid.UUID
 	previous := map[uuid.UUID]genDb.Deployment{}
@@ -308,7 +306,7 @@ func rollbackFinishedRegions(
 	}
 	rollbacks := []uuid.UUID{}
 	for _, id := range previousIDs {
-		restored, err := rollbackRegions(ctx, qtx, render, counts, canceled, previous[id], targets[id], principal)
+		restored, err := rollbackRegions(ctx, qtx, render, counts, canceled, previous[id], targets[id])
 		if err != nil {
 			return nil, err
 		}
@@ -326,7 +324,6 @@ func rollbackRegions(
 	counts *limits.Effective,
 	canceled, previous genDb.Deployment,
 	targets []placementTarget,
-	principal reqctx.Principal,
 ) (uuid.UUID, error) {
 	spec, err := converter.DeserializeDeploymentSpec(previous.Spec, render.resource.Type)
 	if err != nil {
@@ -341,13 +338,12 @@ func rollbackRegions(
 		regions[target.region] = service.GetRegions()[target.region]
 	}
 	service.Regions = regions
+	requested := uuid.Must(uuid.NewV7())
 	restored, err := createDeployment(ctx, qtx, counts, newDeployment{
 		params: genDb.CreateDeploymentParams{
 			ResourceID:         canceled.ResourceID,
 			EnvironmentID:      canceled.EnvironmentID,
-			ActorType:          principal.ActorType,
-			ActorID:            principal.ActorID,
-			Method:             principal.Method,
+			RequestedByAuditID: requested,
 			CommitSha:          previous.CommitSha,
 			CommitDirty:        previous.CommitDirty,
 			Trigger:            genDb.DeploymentTriggerRollback,
@@ -365,6 +361,7 @@ func rollbackRegions(
 	if err = recordDeploymentCreated(
 		ctx,
 		qtx,
+		requested,
 		render.resource,
 		canceled.EnvironmentID,
 		restored,
@@ -429,9 +426,14 @@ func revertPlacement(
 	return nil
 }
 
-// cancelUnusedBuild cancels the deployment's unfinished build unless another deployment in
-// flight waits for or runs it.
-func cancelUnusedBuild(ctx context.Context, qtx *genDb.Queries, deployment genDb.Deployment) error {
+// cancelUnusedBuild cancels the deployment's unfinished build for the audit record canceledBy,
+// unless another deployment in flight waits for or runs it.
+func cancelUnusedBuild(
+	ctx context.Context,
+	qtx *genDb.Queries,
+	deployment genDb.Deployment,
+	canceledBy uuid.UUID,
+) error {
 	spec, err := converter.DeserializeDeploymentSpec(deployment.Spec, genDb.ResourceTypeService)
 	if err != nil {
 		return fmt.Errorf("%w: decode deployment %s: %w", errDesiredSpec, deployment.ID, err)
@@ -449,7 +451,7 @@ func cancelUnusedBuild(ctx context.Context, qtx *genDb.Queries, deployment genDb
 	if used {
 		return nil
 	}
-	_, err = cancelBuildTx(ctx, qtx, uuid.MustParse(rawBuildID), deployment.ResourceID)
+	_, err = cancelBuildTx(ctx, qtx, uuid.MustParse(rawBuildID), deployment.ResourceID, canceledBy)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil
 	}

@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { create } from "@bufbuild/protobuf";
 import { timestampFromMs } from "@bufbuild/protobuf/wkt";
-import { DeploymentActorType, DeploymentSchema, DeploymentStatus } from "@gen/loco/deployment/v1/deployment_pb";
+import { DeploymentSchema, DeploymentStatus } from "@gen/loco/deployment/v1/deployment_pb";
 import { EventSchema } from "@gen/loco/event/v1/event_pb";
 
 import { textOf } from "@/lib/node-text";
@@ -16,9 +16,7 @@ function deployment(status: DeploymentStatus, problem?: { reason: string; messag
 		id: "d1",
 		resourceId: "r1",
 		status,
-		actorType: DeploymentActorType.USER,
-		actorId,
-		actorName: "Ada",
+		requestedBy: { type: "user", id: actorId, name: "Ada" },
 		commit: { sha: "3e8a51d0c1" },
 		createdAt: timestampFromMs(OPENED + 1000),
 		updatedAt: timestampFromMs(OPENED + 1000),

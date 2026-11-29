@@ -794,10 +794,12 @@ func (s *ResourceServer) scaleCurrentDeployments(
 	if req.Region != nil {
 		scaled[events.FieldRegion] = req.GetRegion()
 	}
-	if err = s.redeployRegions(ctx, qtx, res, environmentID, plans); err != nil {
+	scaledBy := uuid.Must(uuid.NewV7())
+	if err = s.redeployRegions(ctx, qtx, res, environmentID, plans, scaledBy); err != nil {
 		return err
 	}
 	if err = audit.Record(ctx, qtx, audit.Action{
+		ID:            scaledBy,
 		Name:          audit.ResourceScaled,
 		EnvironmentID: new(environmentID),
 		WorkspaceID:   new(res.WorkspaceID),
@@ -906,11 +908,8 @@ func (s *ResourceServer) redeployRegions(
 	res genDb.Resource,
 	environmentID uuid.UUID,
 	plans []regionRedeploy,
+	requested uuid.UUID,
 ) error {
-	principal, err := principalFrom(ctx)
-	if err != nil {
-		return err
-	}
 	_, counts, err := workspaceLimits(ctx, qtx, s.counts, res.WorkspaceID)
 	if err != nil {
 		return err
@@ -945,9 +944,7 @@ func (s *ResourceServer) redeployRegions(
 			params: genDb.CreateDeploymentParams{
 				ResourceID:         res.ID,
 				EnvironmentID:      environmentID,
-				ActorType:          principal.ActorType,
-				ActorID:            principal.ActorID,
-				Method:             principal.Method,
+				RequestedByAuditID: requested,
 				CommitSha:          source.CommitSha,
 				CommitDirty:        source.CommitDirty,
 				Trigger:            genDb.DeploymentTriggerScale,

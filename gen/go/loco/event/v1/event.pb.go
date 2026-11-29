@@ -8,6 +8,7 @@ package eventv1
 
 import (
 	_ "buf.build/gen/go/bufbuild/protovalidate/protocolbuffers/go/buf/validate"
+	v1 "github.com/team-loco/loco/gen/go/loco/audit/v1"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	structpb "google.golang.org/protobuf/types/known/structpb"
@@ -112,7 +113,10 @@ type Event struct {
 	// The producer's own diagnostic text, as reported.
 	Message string `protobuf:"bytes,26,opt,name=message,proto3" json:"message,omitempty"`
 	// When the producer observed it.
-	OccurredAt    *timestamppb.Timestamp `protobuf:"bytes,27,opt,name=occurred_at,json=occurredAt,proto3" json:"occurred_at,omitempty"`
+	OccurredAt *timestamppb.Timestamp `protobuf:"bytes,27,opt,name=occurred_at,json=occurredAt,proto3" json:"occurred_at,omitempty"`
+	// For an event about a build or deployment, the principal of the audit record that requested
+	// it. Context for the event, never its actor.
+	Initiator     *v1.PrincipalSnapshot `protobuf:"bytes,28,opt,name=initiator,proto3" json:"initiator,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -290,6 +294,13 @@ func (x *Event) GetMessage() string {
 func (x *Event) GetOccurredAt() *timestamppb.Timestamp {
 	if x != nil {
 		return x.OccurredAt
+	}
+	return nil
+}
+
+func (x *Event) GetInitiator() *v1.PrincipalSnapshot {
+	if x != nil {
+		return x.Initiator
 	}
 	return nil
 }
@@ -858,10 +869,10 @@ var File_loco_event_v1_event_proto protoreflect.FileDescriptor
 
 const file_loco_event_v1_event_proto_rawDesc = "" +
 	"\n" +
-	"\x19loco/event/v1/event.proto\x12\rloco.event.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1cgoogle/protobuf/struct.proto\x1a\x1fgoogle/protobuf/timestamp.proto\".\n" +
+	"\x19loco/event/v1/event.proto\x12\rloco.event.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1cgoogle/protobuf/struct.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x19loco/audit/v1/audit.proto\".\n" +
 	"\bProducer\x12\x12\n" +
 	"\x04type\x18\x01 \x01(\tR\x04type\x12\x0e\n" +
-	"\x02id\x18\x02 \x01(\tR\x02id\"\xbc\x06\n" +
+	"\x02id\x18\x02 \x01(\tR\x02id\"\xfc\x06\n" +
 	"\x05Event\x12\x10\n" +
 	"\x03seq\x18\x01 \x01(\x03R\x03seq\x12\x0e\n" +
 	"\x02id\x18\x02 \x01(\tR\x02id\x12\x12\n" +
@@ -889,7 +900,8 @@ const file_loco_event_v1_event_proto_rawDesc = "" +
 	"\x06reason\x18\x19 \x01(\tR\x06reason\x12\x18\n" +
 	"\amessage\x18\x1a \x01(\tR\amessage\x12;\n" +
 	"\voccurred_at\x18\x1b \x01(\v2\x1a.google.protobuf.TimestampR\n" +
-	"occurredAtJ\x04\b\x06\x10\aJ\x04\b\a\x10\bJ\x04\b\r\x10\x0eJ\x04\b\x0e\x10\x0fJ\x04\b\x11\x10\x12J\x04\b\x16\x10\x17R\n" +
+	"occurredAt\x12>\n" +
+	"\tinitiator\x18\x1c \x01(\v2 .loco.audit.v1.PrincipalSnapshotR\tinitiatorJ\x04\b\x06\x10\aJ\x04\b\a\x10\bJ\x04\b\r\x10\x0eJ\x04\b\x0e\x10\x0fJ\x04\b\x11\x10\x12J\x04\b\x16\x10\x17R\n" +
 	"actor_typeR\bactor_idR\vactor_emailR\n" +
 	"actor_nameR\x10actor_token_typeR\x11acted_as_operatorR\n" +
 	"created_at\"\xdf\x05\n" +
@@ -975,29 +987,31 @@ var file_loco_event_v1_event_proto_goTypes = []any{
 	(*StreamEventsResponse)(nil),  // 7: loco.event.v1.StreamEventsResponse
 	(*structpb.Struct)(nil),       // 8: google.protobuf.Struct
 	(*timestamppb.Timestamp)(nil), // 9: google.protobuf.Timestamp
+	(*v1.PrincipalSnapshot)(nil),  // 10: loco.audit.v1.PrincipalSnapshot
 }
 var file_loco_event_v1_event_proto_depIdxs = []int32{
 	8,  // 0: loco.event.v1.Event.data:type_name -> google.protobuf.Struct
 	9,  // 1: loco.event.v1.Event.recorded_at:type_name -> google.protobuf.Timestamp
 	0,  // 2: loco.event.v1.Event.producer:type_name -> loco.event.v1.Producer
 	9,  // 3: loco.event.v1.Event.occurred_at:type_name -> google.protobuf.Timestamp
-	9,  // 4: loco.event.v1.ListEventsRequest.start_time:type_name -> google.protobuf.Timestamp
-	9,  // 5: loco.event.v1.ListEventsRequest.end_time:type_name -> google.protobuf.Timestamp
-	4,  // 6: loco.event.v1.EventFacet.values:type_name -> loco.event.v1.EventFacetValue
-	1,  // 7: loco.event.v1.ListEventsResponse.events:type_name -> loco.event.v1.Event
-	3,  // 8: loco.event.v1.ListEventsResponse.facets:type_name -> loco.event.v1.EventFacet
-	9,  // 9: loco.event.v1.StreamEventsRequest.start_time:type_name -> google.protobuf.Timestamp
-	9,  // 10: loco.event.v1.StreamEventsRequest.end_time:type_name -> google.protobuf.Timestamp
-	1,  // 11: loco.event.v1.StreamEventsResponse.events:type_name -> loco.event.v1.Event
-	2,  // 12: loco.event.v1.EventService.ListEvents:input_type -> loco.event.v1.ListEventsRequest
-	6,  // 13: loco.event.v1.EventService.StreamEvents:input_type -> loco.event.v1.StreamEventsRequest
-	5,  // 14: loco.event.v1.EventService.ListEvents:output_type -> loco.event.v1.ListEventsResponse
-	7,  // 15: loco.event.v1.EventService.StreamEvents:output_type -> loco.event.v1.StreamEventsResponse
-	14, // [14:16] is the sub-list for method output_type
-	12, // [12:14] is the sub-list for method input_type
-	12, // [12:12] is the sub-list for extension type_name
-	12, // [12:12] is the sub-list for extension extendee
-	0,  // [0:12] is the sub-list for field type_name
+	10, // 4: loco.event.v1.Event.initiator:type_name -> loco.audit.v1.PrincipalSnapshot
+	9,  // 5: loco.event.v1.ListEventsRequest.start_time:type_name -> google.protobuf.Timestamp
+	9,  // 6: loco.event.v1.ListEventsRequest.end_time:type_name -> google.protobuf.Timestamp
+	4,  // 7: loco.event.v1.EventFacet.values:type_name -> loco.event.v1.EventFacetValue
+	1,  // 8: loco.event.v1.ListEventsResponse.events:type_name -> loco.event.v1.Event
+	3,  // 9: loco.event.v1.ListEventsResponse.facets:type_name -> loco.event.v1.EventFacet
+	9,  // 10: loco.event.v1.StreamEventsRequest.start_time:type_name -> google.protobuf.Timestamp
+	9,  // 11: loco.event.v1.StreamEventsRequest.end_time:type_name -> google.protobuf.Timestamp
+	1,  // 12: loco.event.v1.StreamEventsResponse.events:type_name -> loco.event.v1.Event
+	2,  // 13: loco.event.v1.EventService.ListEvents:input_type -> loco.event.v1.ListEventsRequest
+	6,  // 14: loco.event.v1.EventService.StreamEvents:input_type -> loco.event.v1.StreamEventsRequest
+	5,  // 15: loco.event.v1.EventService.ListEvents:output_type -> loco.event.v1.ListEventsResponse
+	7,  // 16: loco.event.v1.EventService.StreamEvents:output_type -> loco.event.v1.StreamEventsResponse
+	15, // [15:17] is the sub-list for method output_type
+	13, // [13:15] is the sub-list for method input_type
+	13, // [13:13] is the sub-list for extension type_name
+	13, // [13:13] is the sub-list for extension extendee
+	0,  // [0:13] is the sub-list for field type_name
 }
 
 func init() { file_loco_event_v1_event_proto_init() }

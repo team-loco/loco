@@ -35,10 +35,15 @@ WHERE environment_id = $1
 ORDER BY name;
 
 -- name: ListSecrets :many
-SELECT name, version, updated_by_type, updated_by_id, created_at, updated_at
-FROM secrets
-WHERE environment_id = $1
-ORDER BY name;
+-- Who last set each secret: the user, or the entity that owns the token that set it.
+SELECT s.name, s.version,
+       (CASE WHEN a.principal_type = 'api_token' THEN a.token_owner_type::text ELSE a.principal_type::text END)::text AS updated_by_type,
+       COALESCE(a.token_owner_id, a.principal_id)::uuid AS updated_by_id,
+       s.created_at, s.updated_at
+FROM secrets s
+JOIN audit_log a ON a.id = s.updated_by_audit_id
+WHERE s.environment_id = $1
+ORDER BY s.name;
 
 -- name: CountSecrets :one
 SELECT COUNT(*) FROM secrets WHERE environment_id = $1;
@@ -51,24 +56,21 @@ ORDER BY name;
 
 -- name: UpsertSecrets :exec
 INSERT INTO secrets (environment_id, name, version, nonce, ciphertext, format_version,
-                     updated_by_type, updated_by_id, created_by_type, created_by_id)
+                     created_by_audit_id, updated_by_audit_id)
 SELECT sqlc.arg(environment_id),
        unnest(sqlc.arg(names)::text[]),
        unnest(sqlc.arg(versions)::int[]),
        unnest(sqlc.arg(nonces)::bytea[]),
        unnest(sqlc.arg(ciphertexts)::bytea[]),
        unnest(sqlc.arg(format_versions)::smallint[]),
-       sqlc.arg(updated_by_type),
-       sqlc.arg(updated_by_id),
-       sqlc.arg(updated_by_type),
-       sqlc.arg(updated_by_id)
+       sqlc.arg(audit_id),
+       sqlc.arg(audit_id)
 ON CONFLICT (environment_id, name) DO UPDATE
 SET version = EXCLUDED.version,
     nonce = EXCLUDED.nonce,
     ciphertext = EXCLUDED.ciphertext,
     format_version = EXCLUDED.format_version,
-    updated_by_type = EXCLUDED.updated_by_type,
-    updated_by_id = EXCLUDED.updated_by_id,
+    updated_by_audit_id = EXCLUDED.updated_by_audit_id,
     updated_at = NOW();
 
 -- name: DeleteSecrets :many

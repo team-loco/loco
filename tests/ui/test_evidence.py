@@ -596,6 +596,9 @@ def test_deployment_build_is_seeded_and_named_by_the_spec(monkeypatch):
     [inserted] = [s for s in statements if s.startswith("INSERT INTO deployments(")]
     build_id = re.search(r"VALUES\('([0-9a-f-]{36})'", build).group(1)
     assert f'"buildId": "{build_id}"' in inserted
+    [audit] = [s for s in statements if s.startswith("INSERT INTO audit_log(")]
+    audit_id = re.search(r"SELECT '([0-9a-f-]{36})'", audit).group(1)
+    assert f"'{audit_id}'" in build and f"'{audit_id}'" in inserted
     assert "'succeeded'" in build and re.search(r"'\d{4}-\d\d-\d\dT[\d:]+Z'", build)
     assert "buildId" not in spec["build"]
     assert f'"failurePolicy": {json.dumps(policy)}' in inserted

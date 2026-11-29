@@ -4,7 +4,7 @@ package loco.build.v1;
 
 import "buf/validate/validate.proto";
 import "google/protobuf/timestamp.proto";
-import "loco/deployment/v1/deployment.proto";
+import "loco/audit/v1/audit.proto";
 
 option go_package = "github.com/team-loco/loco/gen/go/loco/build/v1;buildv1";
 
@@ -27,6 +27,8 @@ service BuildService {
 }
 
 message Build {
+  reserved 12, 23, 24, 25;
+  reserved "created_by", "actor_type", "method", "actor_name";
   string id = 1;
   string resource_id = 2;
   optional string cluster_id = 3;
@@ -38,7 +40,6 @@ message Build {
   string image_repository = 9;
   optional string image_digest = 10;
   string message = 11;
-  string created_by = 12;
   google.protobuf.Timestamp created_at = 13;
   optional google.protobuf.Timestamp started_at = 14;
   optional google.protobuf.Timestamp finished_at = 15;
@@ -54,12 +55,10 @@ message Build {
   string platform = 21;
   // Historical context for the operation that initiated this build, not image ownership.
   optional string origin_environment_id = 22;
-  // actor_type says whether created_by is a user or an API token.
-  loco.deployment.v1.DeploymentActorType actor_type = 23;
-  // method is the client that called CreateBuild.
-  loco.deployment.v1.DeploymentMethod method = 24;
-  // actor_name is the name of the API token while it exists; empty for a user or a deleted token.
-  string actor_name = 25;
+  // The principal of the audit record that requested the build.
+  loco.audit.v1.PrincipalSnapshot requested_by = 26;
+  // The principal of the audit record that canceled it; absent unless it was canceled.
+  loco.audit.v1.PrincipalSnapshot canceled_by = 27;
 }
 
 message BuildsUnavailable {}

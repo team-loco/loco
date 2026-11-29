@@ -97,6 +97,108 @@ func (x *Principal) GetEmail() string {
 	return ""
 }
 
+// PrincipalSnapshot is the principal an audit record names, as it was when the record was written.
+// Builds, deployments and events that reference the record carry it.
+type PrincipalSnapshot struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// user, api_token or system.
+	Type string `protobuf:"bytes,1,opt,name=type,proto3" json:"type,omitempty"`
+	// Empty for system.
+	Id string `protobuf:"bytes,2,opt,name=id,proto3" json:"id,omitempty"`
+	// The user's name or the token's name.
+	Name string `protobuf:"bytes,3,opt,name=name,proto3" json:"name,omitempty"`
+	// The user's email; empty for a token or system.
+	Email string `protobuf:"bytes,4,opt,name=email,proto3" json:"email,omitempty"`
+	// session, cli_session, api_token or none.
+	CredentialType string `protobuf:"bytes,5,opt,name=credential_type,json=credentialType,proto3" json:"credential_type,omitempty"`
+	// The token's name; empty for a session.
+	CredentialName string `protobuf:"bytes,6,opt,name=credential_name,json=credentialName,proto3" json:"credential_name,omitempty"`
+	// The user's current picture, read live; empty when the user no longer exists or the principal
+	// is not a user.
+	AvatarUrl     string `protobuf:"bytes,7,opt,name=avatar_url,json=avatarUrl,proto3" json:"avatar_url,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PrincipalSnapshot) Reset() {
+	*x = PrincipalSnapshot{}
+	mi := &file_loco_audit_v1_audit_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PrincipalSnapshot) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PrincipalSnapshot) ProtoMessage() {}
+
+func (x *PrincipalSnapshot) ProtoReflect() protoreflect.Message {
+	mi := &file_loco_audit_v1_audit_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PrincipalSnapshot.ProtoReflect.Descriptor instead.
+func (*PrincipalSnapshot) Descriptor() ([]byte, []int) {
+	return file_loco_audit_v1_audit_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *PrincipalSnapshot) GetType() string {
+	if x != nil {
+		return x.Type
+	}
+	return ""
+}
+
+func (x *PrincipalSnapshot) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *PrincipalSnapshot) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *PrincipalSnapshot) GetEmail() string {
+	if x != nil {
+		return x.Email
+	}
+	return ""
+}
+
+func (x *PrincipalSnapshot) GetCredentialType() string {
+	if x != nil {
+		return x.CredentialType
+	}
+	return ""
+}
+
+func (x *PrincipalSnapshot) GetCredentialName() string {
+	if x != nil {
+		return x.CredentialName
+	}
+	return ""
+}
+
+func (x *PrincipalSnapshot) GetAvatarUrl() string {
+	if x != nil {
+		return x.AvatarUrl
+	}
+	return ""
+}
+
 // Credential is how the principal proved who it was. It never holds a secret.
 type Credential struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -112,7 +214,7 @@ type Credential struct {
 
 func (x *Credential) Reset() {
 	*x = Credential{}
-	mi := &file_loco_audit_v1_audit_proto_msgTypes[1]
+	mi := &file_loco_audit_v1_audit_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -124,7 +226,7 @@ func (x *Credential) String() string {
 func (*Credential) ProtoMessage() {}
 
 func (x *Credential) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_audit_v1_audit_proto_msgTypes[1]
+	mi := &file_loco_audit_v1_audit_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -137,7 +239,7 @@ func (x *Credential) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Credential.ProtoReflect.Descriptor instead.
 func (*Credential) Descriptor() ([]byte, []int) {
-	return file_loco_audit_v1_audit_proto_rawDescGZIP(), []int{1}
+	return file_loco_audit_v1_audit_proto_rawDescGZIP(), []int{2}
 }
 
 func (x *Credential) GetType() string {
@@ -173,7 +275,7 @@ type Target struct {
 
 func (x *Target) Reset() {
 	*x = Target{}
-	mi := &file_loco_audit_v1_audit_proto_msgTypes[2]
+	mi := &file_loco_audit_v1_audit_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -185,7 +287,7 @@ func (x *Target) String() string {
 func (*Target) ProtoMessage() {}
 
 func (x *Target) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_audit_v1_audit_proto_msgTypes[2]
+	mi := &file_loco_audit_v1_audit_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -198,7 +300,7 @@ func (x *Target) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Target.ProtoReflect.Descriptor instead.
 func (*Target) Descriptor() ([]byte, []int) {
-	return file_loco_audit_v1_audit_proto_rawDescGZIP(), []int{2}
+	return file_loco_audit_v1_audit_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *Target) GetType() string {
@@ -233,7 +335,7 @@ type Change struct {
 
 func (x *Change) Reset() {
 	*x = Change{}
-	mi := &file_loco_audit_v1_audit_proto_msgTypes[3]
+	mi := &file_loco_audit_v1_audit_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -245,7 +347,7 @@ func (x *Change) String() string {
 func (*Change) ProtoMessage() {}
 
 func (x *Change) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_audit_v1_audit_proto_msgTypes[3]
+	mi := &file_loco_audit_v1_audit_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -258,7 +360,7 @@ func (x *Change) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Change.ProtoReflect.Descriptor instead.
 func (*Change) Descriptor() ([]byte, []int) {
-	return file_loco_audit_v1_audit_proto_rawDescGZIP(), []int{3}
+	return file_loco_audit_v1_audit_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *Change) GetBefore() *structpb.Value {
@@ -316,7 +418,7 @@ type AuditRecord struct {
 
 func (x *AuditRecord) Reset() {
 	*x = AuditRecord{}
-	mi := &file_loco_audit_v1_audit_proto_msgTypes[4]
+	mi := &file_loco_audit_v1_audit_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -328,7 +430,7 @@ func (x *AuditRecord) String() string {
 func (*AuditRecord) ProtoMessage() {}
 
 func (x *AuditRecord) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_audit_v1_audit_proto_msgTypes[4]
+	mi := &file_loco_audit_v1_audit_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -341,7 +443,7 @@ func (x *AuditRecord) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AuditRecord.ProtoReflect.Descriptor instead.
 func (*AuditRecord) Descriptor() ([]byte, []int) {
-	return file_loco_audit_v1_audit_proto_rawDescGZIP(), []int{4}
+	return file_loco_audit_v1_audit_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *AuditRecord) GetSeq() int64 {
@@ -539,7 +641,7 @@ type ListAuditRequest struct {
 
 func (x *ListAuditRequest) Reset() {
 	*x = ListAuditRequest{}
-	mi := &file_loco_audit_v1_audit_proto_msgTypes[5]
+	mi := &file_loco_audit_v1_audit_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -551,7 +653,7 @@ func (x *ListAuditRequest) String() string {
 func (*ListAuditRequest) ProtoMessage() {}
 
 func (x *ListAuditRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_audit_v1_audit_proto_msgTypes[5]
+	mi := &file_loco_audit_v1_audit_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -564,7 +666,7 @@ func (x *ListAuditRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListAuditRequest.ProtoReflect.Descriptor instead.
 func (*ListAuditRequest) Descriptor() ([]byte, []int) {
-	return file_loco_audit_v1_audit_proto_rawDescGZIP(), []int{5}
+	return file_loco_audit_v1_audit_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *ListAuditRequest) GetOrgId() string {
@@ -677,7 +779,7 @@ type AuditFacet struct {
 
 func (x *AuditFacet) Reset() {
 	*x = AuditFacet{}
-	mi := &file_loco_audit_v1_audit_proto_msgTypes[6]
+	mi := &file_loco_audit_v1_audit_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -689,7 +791,7 @@ func (x *AuditFacet) String() string {
 func (*AuditFacet) ProtoMessage() {}
 
 func (x *AuditFacet) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_audit_v1_audit_proto_msgTypes[6]
+	mi := &file_loco_audit_v1_audit_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -702,7 +804,7 @@ func (x *AuditFacet) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AuditFacet.ProtoReflect.Descriptor instead.
 func (*AuditFacet) Descriptor() ([]byte, []int) {
-	return file_loco_audit_v1_audit_proto_rawDescGZIP(), []int{6}
+	return file_loco_audit_v1_audit_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *AuditFacet) GetKey() string {
@@ -729,7 +831,7 @@ type AuditFacetValue struct {
 
 func (x *AuditFacetValue) Reset() {
 	*x = AuditFacetValue{}
-	mi := &file_loco_audit_v1_audit_proto_msgTypes[7]
+	mi := &file_loco_audit_v1_audit_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -741,7 +843,7 @@ func (x *AuditFacetValue) String() string {
 func (*AuditFacetValue) ProtoMessage() {}
 
 func (x *AuditFacetValue) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_audit_v1_audit_proto_msgTypes[7]
+	mi := &file_loco_audit_v1_audit_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -754,7 +856,7 @@ func (x *AuditFacetValue) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AuditFacetValue.ProtoReflect.Descriptor instead.
 func (*AuditFacetValue) Descriptor() ([]byte, []int) {
-	return file_loco_audit_v1_audit_proto_rawDescGZIP(), []int{7}
+	return file_loco_audit_v1_audit_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *AuditFacetValue) GetValue() string {
@@ -792,7 +894,7 @@ type ListAuditResponse struct {
 
 func (x *ListAuditResponse) Reset() {
 	*x = ListAuditResponse{}
-	mi := &file_loco_audit_v1_audit_proto_msgTypes[8]
+	mi := &file_loco_audit_v1_audit_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -804,7 +906,7 @@ func (x *ListAuditResponse) String() string {
 func (*ListAuditResponse) ProtoMessage() {}
 
 func (x *ListAuditResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_audit_v1_audit_proto_msgTypes[8]
+	mi := &file_loco_audit_v1_audit_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -817,7 +919,7 @@ func (x *ListAuditResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListAuditResponse.ProtoReflect.Descriptor instead.
 func (*ListAuditResponse) Descriptor() ([]byte, []int) {
-	return file_loco_audit_v1_audit_proto_rawDescGZIP(), []int{8}
+	return file_loco_audit_v1_audit_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *ListAuditResponse) GetRecords() []*AuditRecord {
@@ -874,7 +976,7 @@ type StreamAuditRequest struct {
 
 func (x *StreamAuditRequest) Reset() {
 	*x = StreamAuditRequest{}
-	mi := &file_loco_audit_v1_audit_proto_msgTypes[9]
+	mi := &file_loco_audit_v1_audit_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -886,7 +988,7 @@ func (x *StreamAuditRequest) String() string {
 func (*StreamAuditRequest) ProtoMessage() {}
 
 func (x *StreamAuditRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_audit_v1_audit_proto_msgTypes[9]
+	mi := &file_loco_audit_v1_audit_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -899,7 +1001,7 @@ func (x *StreamAuditRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StreamAuditRequest.ProtoReflect.Descriptor instead.
 func (*StreamAuditRequest) Descriptor() ([]byte, []int) {
-	return file_loco_audit_v1_audit_proto_rawDescGZIP(), []int{9}
+	return file_loco_audit_v1_audit_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *StreamAuditRequest) GetCursor() string {
@@ -982,7 +1084,7 @@ type StreamAuditResponse struct {
 
 func (x *StreamAuditResponse) Reset() {
 	*x = StreamAuditResponse{}
-	mi := &file_loco_audit_v1_audit_proto_msgTypes[10]
+	mi := &file_loco_audit_v1_audit_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -994,7 +1096,7 @@ func (x *StreamAuditResponse) String() string {
 func (*StreamAuditResponse) ProtoMessage() {}
 
 func (x *StreamAuditResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_audit_v1_audit_proto_msgTypes[10]
+	mi := &file_loco_audit_v1_audit_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1007,7 +1109,7 @@ func (x *StreamAuditResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StreamAuditResponse.ProtoReflect.Descriptor instead.
 func (*StreamAuditResponse) Descriptor() ([]byte, []int) {
-	return file_loco_audit_v1_audit_proto_rawDescGZIP(), []int{10}
+	return file_loco_audit_v1_audit_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *StreamAuditResponse) GetRecords() []*AuditRecord {
@@ -1033,7 +1135,16 @@ const file_loco_audit_v1_audit_proto_rawDesc = "" +
 	"\x04type\x18\x01 \x01(\tR\x04type\x12\x0e\n" +
 	"\x02id\x18\x02 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x03 \x01(\tR\x04name\x12\x14\n" +
-	"\x05email\x18\x04 \x01(\tR\x05email\"D\n" +
+	"\x05email\x18\x04 \x01(\tR\x05email\"\xd2\x01\n" +
+	"\x11PrincipalSnapshot\x12\x12\n" +
+	"\x04type\x18\x01 \x01(\tR\x04type\x12\x0e\n" +
+	"\x02id\x18\x02 \x01(\tR\x02id\x12\x12\n" +
+	"\x04name\x18\x03 \x01(\tR\x04name\x12\x14\n" +
+	"\x05email\x18\x04 \x01(\tR\x05email\x12'\n" +
+	"\x0fcredential_type\x18\x05 \x01(\tR\x0ecredentialType\x12'\n" +
+	"\x0fcredential_name\x18\x06 \x01(\tR\x0ecredentialName\x12\x1d\n" +
+	"\n" +
+	"avatar_url\x18\a \x01(\tR\tavatarUrl\"D\n" +
 	"\n" +
 	"Credential\x12\x12\n" +
 	"\x04type\x18\x01 \x01(\tR\x04type\x12\x0e\n" +
@@ -1147,46 +1258,47 @@ func file_loco_audit_v1_audit_proto_rawDescGZIP() []byte {
 	return file_loco_audit_v1_audit_proto_rawDescData
 }
 
-var file_loco_audit_v1_audit_proto_msgTypes = make([]protoimpl.MessageInfo, 12)
+var file_loco_audit_v1_audit_proto_msgTypes = make([]protoimpl.MessageInfo, 13)
 var file_loco_audit_v1_audit_proto_goTypes = []any{
 	(*Principal)(nil),             // 0: loco.audit.v1.Principal
-	(*Credential)(nil),            // 1: loco.audit.v1.Credential
-	(*Target)(nil),                // 2: loco.audit.v1.Target
-	(*Change)(nil),                // 3: loco.audit.v1.Change
-	(*AuditRecord)(nil),           // 4: loco.audit.v1.AuditRecord
-	(*ListAuditRequest)(nil),      // 5: loco.audit.v1.ListAuditRequest
-	(*AuditFacet)(nil),            // 6: loco.audit.v1.AuditFacet
-	(*AuditFacetValue)(nil),       // 7: loco.audit.v1.AuditFacetValue
-	(*ListAuditResponse)(nil),     // 8: loco.audit.v1.ListAuditResponse
-	(*StreamAuditRequest)(nil),    // 9: loco.audit.v1.StreamAuditRequest
-	(*StreamAuditResponse)(nil),   // 10: loco.audit.v1.StreamAuditResponse
-	nil,                           // 11: loco.audit.v1.AuditRecord.ChangesEntry
-	(*structpb.Value)(nil),        // 12: google.protobuf.Value
-	(*structpb.Struct)(nil),       // 13: google.protobuf.Struct
-	(*timestamppb.Timestamp)(nil), // 14: google.protobuf.Timestamp
+	(*PrincipalSnapshot)(nil),     // 1: loco.audit.v1.PrincipalSnapshot
+	(*Credential)(nil),            // 2: loco.audit.v1.Credential
+	(*Target)(nil),                // 3: loco.audit.v1.Target
+	(*Change)(nil),                // 4: loco.audit.v1.Change
+	(*AuditRecord)(nil),           // 5: loco.audit.v1.AuditRecord
+	(*ListAuditRequest)(nil),      // 6: loco.audit.v1.ListAuditRequest
+	(*AuditFacet)(nil),            // 7: loco.audit.v1.AuditFacet
+	(*AuditFacetValue)(nil),       // 8: loco.audit.v1.AuditFacetValue
+	(*ListAuditResponse)(nil),     // 9: loco.audit.v1.ListAuditResponse
+	(*StreamAuditRequest)(nil),    // 10: loco.audit.v1.StreamAuditRequest
+	(*StreamAuditResponse)(nil),   // 11: loco.audit.v1.StreamAuditResponse
+	nil,                           // 12: loco.audit.v1.AuditRecord.ChangesEntry
+	(*structpb.Value)(nil),        // 13: google.protobuf.Value
+	(*structpb.Struct)(nil),       // 14: google.protobuf.Struct
+	(*timestamppb.Timestamp)(nil), // 15: google.protobuf.Timestamp
 }
 var file_loco_audit_v1_audit_proto_depIdxs = []int32{
-	12, // 0: loco.audit.v1.Change.before:type_name -> google.protobuf.Value
-	12, // 1: loco.audit.v1.Change.after:type_name -> google.protobuf.Value
-	2,  // 2: loco.audit.v1.AuditRecord.target:type_name -> loco.audit.v1.Target
+	13, // 0: loco.audit.v1.Change.before:type_name -> google.protobuf.Value
+	13, // 1: loco.audit.v1.Change.after:type_name -> google.protobuf.Value
+	3,  // 2: loco.audit.v1.AuditRecord.target:type_name -> loco.audit.v1.Target
 	0,  // 3: loco.audit.v1.AuditRecord.principal:type_name -> loco.audit.v1.Principal
-	1,  // 4: loco.audit.v1.AuditRecord.credential:type_name -> loco.audit.v1.Credential
-	11, // 5: loco.audit.v1.AuditRecord.changes:type_name -> loco.audit.v1.AuditRecord.ChangesEntry
-	13, // 6: loco.audit.v1.AuditRecord.data:type_name -> google.protobuf.Struct
-	14, // 7: loco.audit.v1.AuditRecord.occurred_at:type_name -> google.protobuf.Timestamp
-	14, // 8: loco.audit.v1.ListAuditRequest.start_time:type_name -> google.protobuf.Timestamp
-	14, // 9: loco.audit.v1.ListAuditRequest.end_time:type_name -> google.protobuf.Timestamp
-	7,  // 10: loco.audit.v1.AuditFacet.values:type_name -> loco.audit.v1.AuditFacetValue
-	4,  // 11: loco.audit.v1.ListAuditResponse.records:type_name -> loco.audit.v1.AuditRecord
-	6,  // 12: loco.audit.v1.ListAuditResponse.facets:type_name -> loco.audit.v1.AuditFacet
-	14, // 13: loco.audit.v1.StreamAuditRequest.start_time:type_name -> google.protobuf.Timestamp
-	14, // 14: loco.audit.v1.StreamAuditRequest.end_time:type_name -> google.protobuf.Timestamp
-	4,  // 15: loco.audit.v1.StreamAuditResponse.records:type_name -> loco.audit.v1.AuditRecord
-	3,  // 16: loco.audit.v1.AuditRecord.ChangesEntry.value:type_name -> loco.audit.v1.Change
-	5,  // 17: loco.audit.v1.AuditService.ListAudit:input_type -> loco.audit.v1.ListAuditRequest
-	9,  // 18: loco.audit.v1.AuditService.StreamAudit:input_type -> loco.audit.v1.StreamAuditRequest
-	8,  // 19: loco.audit.v1.AuditService.ListAudit:output_type -> loco.audit.v1.ListAuditResponse
-	10, // 20: loco.audit.v1.AuditService.StreamAudit:output_type -> loco.audit.v1.StreamAuditResponse
+	2,  // 4: loco.audit.v1.AuditRecord.credential:type_name -> loco.audit.v1.Credential
+	12, // 5: loco.audit.v1.AuditRecord.changes:type_name -> loco.audit.v1.AuditRecord.ChangesEntry
+	14, // 6: loco.audit.v1.AuditRecord.data:type_name -> google.protobuf.Struct
+	15, // 7: loco.audit.v1.AuditRecord.occurred_at:type_name -> google.protobuf.Timestamp
+	15, // 8: loco.audit.v1.ListAuditRequest.start_time:type_name -> google.protobuf.Timestamp
+	15, // 9: loco.audit.v1.ListAuditRequest.end_time:type_name -> google.protobuf.Timestamp
+	8,  // 10: loco.audit.v1.AuditFacet.values:type_name -> loco.audit.v1.AuditFacetValue
+	5,  // 11: loco.audit.v1.ListAuditResponse.records:type_name -> loco.audit.v1.AuditRecord
+	7,  // 12: loco.audit.v1.ListAuditResponse.facets:type_name -> loco.audit.v1.AuditFacet
+	15, // 13: loco.audit.v1.StreamAuditRequest.start_time:type_name -> google.protobuf.Timestamp
+	15, // 14: loco.audit.v1.StreamAuditRequest.end_time:type_name -> google.protobuf.Timestamp
+	5,  // 15: loco.audit.v1.StreamAuditResponse.records:type_name -> loco.audit.v1.AuditRecord
+	4,  // 16: loco.audit.v1.AuditRecord.ChangesEntry.value:type_name -> loco.audit.v1.Change
+	6,  // 17: loco.audit.v1.AuditService.ListAudit:input_type -> loco.audit.v1.ListAuditRequest
+	10, // 18: loco.audit.v1.AuditService.StreamAudit:input_type -> loco.audit.v1.StreamAuditRequest
+	9,  // 19: loco.audit.v1.AuditService.ListAudit:output_type -> loco.audit.v1.ListAuditResponse
+	11, // 20: loco.audit.v1.AuditService.StreamAudit:output_type -> loco.audit.v1.StreamAuditResponse
 	19, // [19:21] is the sub-list for method output_type
 	17, // [17:19] is the sub-list for method input_type
 	17, // [17:17] is the sub-list for extension type_name
@@ -1205,7 +1317,7 @@ func file_loco_audit_v1_audit_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_loco_audit_v1_audit_proto_rawDesc), len(file_loco_audit_v1_audit_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   12,
+			NumMessages:   13,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

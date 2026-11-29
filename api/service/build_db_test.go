@@ -18,6 +18,7 @@ import (
 	"github.com/team-loco/loco/api/pkg/buildsource"
 	"github.com/team-loco/loco/api/pkg/sourcebucket"
 	"github.com/team-loco/loco/api/reqctx"
+	auditv1 "github.com/team-loco/loco/gen/go/loco/audit/v1"
 	buildv1 "github.com/team-loco/loco/gen/go/loco/build/v1"
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
 	"google.golang.org/protobuf/proto"
@@ -630,14 +631,20 @@ func TestCreateBuildStoresTheContext(t *testing.T) {
 	}
 }
 
-func TestBuildRecordsWhoAndHowItStarted(t *testing.T) {
+func TestBuildNamesTheAuditRecordsThatRequestedAndCanceledIt(t *testing.T) {
 	t.Parallel()
 	f := newBuildFixture(t)
 
 	byUser := f.get(t, f.create(t, 1).GetBuildId())
-	if byUser.GetActorType() != deploymentv1.DeploymentActorType_DEPLOYMENT_ACTOR_TYPE_USER ||
-		byUser.GetMethod() != deploymentv1.DeploymentMethod_DEPLOYMENT_METHOD_CLI {
-		t.Fatalf("user build actor %v method %v, want user and cli", byUser.GetActorType(), byUser.GetMethod())
+	user := &auditv1.PrincipalSnapshot{
+		Type: string(genDb.PrincipalTypeUser), Id: f.userID.String(), Email: deployFixtureEmail,
+		CredentialType: string(genDb.CredentialTypeCliSession),
+	}
+	if !proto.Equal(byUser.GetRequestedBy(), user) {
+		t.Fatalf("user build requested by %v, want %v", byUser.GetRequestedBy(), user)
+	}
+	if byUser.GetCanceledBy() != nil {
+		t.Fatalf("uncanceled build canceled by %v", byUser.GetCanceledBy())
 	}
 
 	tokenID := f.apiToken(t)
@@ -649,20 +656,24 @@ func TestBuildRecordsWhoAndHowItStarted(t *testing.T) {
 	p.Method = genDb.DeploymentMethodApiToken
 	f.ctx = reqctx.WithPrincipal(f.ctx, p)
 	tokenBuild := f.create(t, 1).GetBuildId()
-	byToken := f.get(t, tokenBuild)
-	if byToken.GetActorName() != "ci" {
-		t.Fatalf("token build actor name = %q, want the token name ci", byToken.GetActorName())
-	}
-	if byToken.GetActorType() != deploymentv1.DeploymentActorType_DEPLOYMENT_ACTOR_TYPE_API_TOKEN ||
-		byToken.GetMethod() != deploymentv1.DeploymentMethod_DEPLOYMENT_METHOD_API_TOKEN {
-		t.Fatalf("token build actor %v method %v, want api token twice", byToken.GetActorType(), byToken.GetMethod())
-	}
-
-	if _, err := f.pool.Exec(t.Context(), `DELETE FROM api_tokens WHERE id = $1`, tokenID); err != nil {
+	canceled, err := f.cancel(tokenBuild)
+	if err != nil {
 		t.Fatal(err)
 	}
-	if got := f.get(t, tokenBuild).GetActorName(); got != "" {
-		t.Fatalf("deleted token actor name = %q, want empty", got)
+	if _, err = f.pool.Exec(t.Context(), `DELETE FROM api_tokens WHERE id = $1`, tokenID); err != nil {
+		t.Fatal(err)
+	}
+	byToken := f.get(t, tokenBuild)
+	token := &auditv1.PrincipalSnapshot{
+		Type: string(genDb.PrincipalTypeApiToken), Id: tokenID.String(), Name: "ci",
+		CredentialType: string(genDb.CredentialTypeApiToken), CredentialName: "ci",
+	}
+	for name, who := range map[string]*auditv1.PrincipalSnapshot{
+		"requested": byToken.GetRequestedBy(), "cancel": byToken.GetCanceledBy(), "cancel response": canceled.GetCanceledBy(),
+	} {
+		if !proto.Equal(who, token) {
+			t.Fatalf("token build %s by %v, want %v", name, who, token)
+		}
 	}
 }
 

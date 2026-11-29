@@ -23,9 +23,9 @@ import (
 	"github.com/team-loco/loco/api/pkg/imagepath"
 	"github.com/team-loco/loco/api/pkg/sourcebucket"
 	"github.com/team-loco/loco/api/pkg/tracing"
+	auditv1 "github.com/team-loco/loco/gen/go/loco/audit/v1"
 	buildv1 "github.com/team-loco/loco/gen/go/loco/build/v1"
 	configv1 "github.com/team-loco/loco/gen/go/loco/config/v1"
-	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
 	"github.com/team-loco/loco/internal/clip"
 	"github.com/team-loco/loco/internal/rpcerr"
 	"github.com/team-loco/loco/internal/workloadplatform"
@@ -186,10 +186,7 @@ func (s *BuildServer) CreateBuild(
 	if buildContext == "" {
 		buildContext = defaultBuildContext
 	}
-	var apiTokenID *uuid.UUID
-	if p.ActorType == genDb.DeploymentActorTypeApiToken {
-		apiTokenID = &p.ActorID
-	}
+	requested := uuid.Must(uuid.NewV7())
 	createErr := withTx(ctx, s.db, func(qtx *genDb.Queries) error {
 		if _, err := qtx.CreateBuild(ctx, genDb.CreateBuildParams{
 			ID:                  buildID,
@@ -202,9 +199,7 @@ func (s *BuildServer) CreateBuild(
 			Context:             buildContext,
 			ImageRepository:     repository,
 			Platform:            string(s.config.TargetPlatform),
-			CreatedBy:           p.ActorID,
-			ApiTokenID:          apiTokenID,
-			Method:              p.Method,
+			RequestedByAuditID:  requested,
 			GitCommit:           req.GitCommit,
 			GitBranch:           req.GitBranch,
 			GitCommitMessage:    gitCommitMessage,
@@ -231,6 +226,7 @@ func (s *BuildServer) CreateBuild(
 			return err
 		}
 		return audit.Record(ctx, qtx, audit.Action{
+			ID:            requested,
 			Name:          audit.BuildRequested,
 			EnvironmentID: originEnvironmentID,
 			WorkspaceID:   new(resource.WorkspaceID),
@@ -404,6 +400,16 @@ func queueBuild(
 		notify := map[uuid.UUID]struct{}{clusterID: {}}
 		for _, row := range superseded {
 			if err := FinishBuildDeployments(ctx, qtx, row.ID); err != nil {
+				return err
+			}
+			if err := audit.RecordSystem(ctx, qtx, audit.Action{
+				ID:            row.CanceledByAuditID,
+				Name:          audit.BuildCancelRequested,
+				ResourceID:    new(resourceID),
+				EnvironmentID: row.OriginEnvironmentID,
+				Target:        audit.Target{Type: events.SubjectBuild, ID: new(row.ID)},
+				Data:          map[string]any{events.FieldSupersededBy: buildID.String()},
+			}); err != nil {
 				return err
 			}
 			supersededSources = append(supersededSources, buildSource{id: row.ID, key: row.SourceKey})
@@ -592,7 +598,8 @@ func cancelBuild(
 		if lockErr := lockResource(ctx, qtx, resourceID); lockErr != nil {
 			return lockErr
 		}
-		canceled, cancelErr := cancelBuildTx(ctx, qtx, buildID, resourceID)
+		canceledBy := uuid.Must(uuid.NewV7())
+		canceled, cancelErr := cancelBuildTx(ctx, qtx, buildID, resourceID, canceledBy)
 		if errors.Is(cancelErr, pgx.ErrNoRows) {
 			return errBuildNotCancelable
 		}
@@ -601,6 +608,7 @@ func cancelBuild(
 		}
 		source = canceled
 		return audit.Record(ctx, qtx, audit.Action{
+			ID:         canceledBy,
 			Name:       audit.BuildCancelRequested,
 			ResourceID: new(resourceID),
 			Target:     audit.Target{Type: events.SubjectBuild, ID: new(buildID)},
@@ -613,10 +621,16 @@ func cancelBuild(
 	return nil
 }
 
-// cancelBuildTx cancels an unfinished build, settles the deployments waiting for it and tells
-// its cluster; pgx.ErrNoRows means the build already finished.
-func cancelBuildTx(ctx context.Context, qtx *genDb.Queries, buildID, resourceID uuid.UUID) (buildSource, error) {
-	row, err := qtx.CancelBuild(ctx, genDb.CancelBuildParams{Message: "canceled", ID: buildID})
+// cancelBuildTx cancels an unfinished build for the audit record canceledBy, settles the
+// deployments waiting for it and tells its cluster; pgx.ErrNoRows means the build already finished.
+func cancelBuildTx(
+	ctx context.Context,
+	qtx *genDb.Queries,
+	buildID, resourceID, canceledBy uuid.UUID,
+) (buildSource, error) {
+	row, err := qtx.CancelBuild(ctx, genDb.CancelBuildParams{
+		Message: "canceled", ID: buildID, CanceledByAuditID: canceledBy,
+	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return buildSource{}, err
 	}
@@ -684,29 +698,31 @@ func (s *BuildServer) buildProto(ctx context.Context, b genDb.Build) (*buildv1.B
 	return out[0], nil
 }
 
-// buildsProto names each build's API token while the token exists.
+// buildsProto reads the principals of the audit records that requested and canceled each build.
 func (s *BuildServer) buildsProto(ctx context.Context, rows []genDb.Build) ([]*buildv1.Build, error) {
-	var tokenIDs []uuid.UUID
+	ids := make([]uuid.UUID, 0, len(rows))
 	for _, b := range rows {
-		if b.ApiTokenID != nil {
-			tokenIDs = append(tokenIDs, *b.ApiTokenID)
+		ids = append(ids, b.RequestedByAuditID)
+		if b.CanceledByAuditID != nil {
+			ids = append(ids, *b.CanceledByAuditID)
 		}
 	}
-	names := map[uuid.UUID]string{}
-	if len(tokenIDs) > 0 {
-		tokens, err := s.queries.ListAPITokenNames(ctx, tokenIDs)
-		if err != nil {
-			return nil, fmt.Errorf("list build token names: %w", err)
-		}
-		for _, t := range tokens {
-			names[t.ID] = t.Name
+	principals, err := s.queries.ListAuditPrincipals(ctx, ids)
+	if err != nil {
+		return nil, fmt.Errorf("list build principals: %w", err)
+	}
+	snapshots := make(map[uuid.UUID]*auditv1.PrincipalSnapshot, len(principals))
+	for _, p := range principals {
+		if snapshots[p.ID], err = principalSnapshot(p.Principal); err != nil {
+			return nil, err
 		}
 	}
 	out := make([]*buildv1.Build, len(rows))
 	for i, b := range rows {
 		out[i] = buildToProto(b)
-		if b.ApiTokenID != nil {
-			out[i].ActorName = names[*b.ApiTokenID]
+		out[i].RequestedBy = snapshots[b.RequestedByAuditID]
+		if b.CanceledByAuditID != nil {
+			out[i].CanceledBy = snapshots[*b.CanceledByAuditID]
 		}
 	}
 	return out, nil
@@ -716,7 +732,6 @@ func buildToProto(b genDb.Build) *buildv1.Build {
 	id := b.ID.String()
 	resourceID := b.ResourceID.String()
 	status := buildStatusToProto(b.Status)
-	createdBy := b.CreatedBy.String()
 	createdAt := timestamppb.New(b.CreatedAt)
 	startedAt := optionalTimestamp(b.StartedAt)
 	finishedAt := optionalTimestamp(b.FinishedAt)
@@ -735,9 +750,6 @@ func buildToProto(b genDb.Build) *buildv1.Build {
 		ImageRepository:  b.ImageRepository,
 		ImageDigest:      b.ImageDigest,
 		Message:          b.Message,
-		CreatedBy:        createdBy,
-		ActorType:        buildActorType(b),
-		Method:           parseDeploymentMethod(b.Method),
 		CreatedAt:        createdAt,
 		StartedAt:        startedAt,
 		FinishedAt:       finishedAt,
@@ -755,11 +767,4 @@ func buildToProto(b genDb.Build) *buildv1.Build {
 		out.ClusterId = &clusterID
 	}
 	return out
-}
-
-func buildActorType(b genDb.Build) deploymentv1.DeploymentActorType {
-	if b.ApiTokenID != nil {
-		return deploymentv1.DeploymentActorType_DEPLOYMENT_ACTOR_TYPE_API_TOKEN
-	}
-	return deploymentv1.DeploymentActorType_DEPLOYMENT_ACTOR_TYPE_USER
 }

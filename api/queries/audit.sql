@@ -46,3 +46,6 @@ END, '')::text AS name;
 -- name: ExpireAuditRecords :one
 -- Returns the last seq examined and the number of records deleted.
 SELECT audit_log_expire(sqlc.arg('cutoff'), sqlc.arg('after_seq'), sqlc.arg('batch_size'))::bigint[] AS result;
+
+-- name: ListAuditPrincipals :many
+SELECT id, principal FROM audit_principals WHERE id = ANY(sqlc.arg(ids)::uuid[]);

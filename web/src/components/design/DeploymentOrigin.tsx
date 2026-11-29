@@ -1,4 +1,4 @@
-import { DeploymentActorType, type Deployment } from "@gen/loco/deployment/v1/deployment_pb";
+import type { Deployment } from "@gen/loco/deployment/v1/deployment_pb";
 import { KeyRoundIcon } from "lucide-react";
 
 import { deploymentActor, deploymentMethod } from "@/lib/deployment-utils";
@@ -11,7 +11,7 @@ export function DeploymentActor({ deployment: d }: { deployment: Deployment }) {
 	const method = deploymentMethod(d);
 	return (
 		<span className="flex min-w-0 items-center gap-2.5">
-			{d.actorType === DeploymentActorType.API_TOKEN ? (
+			{d.requestedBy?.type === "api_token" ? (
 				<span
 					aria-hidden
 					className="flex size-[22px] shrink-0 items-center justify-center rounded-md border border-line2 text-fg2"
@@ -20,9 +20,9 @@ export function DeploymentActor({ deployment: d }: { deployment: Deployment }) {
 				</span>
 			) : (
 				<MemberAvatar
-					name={d.actorName}
+					name={d.requestedBy?.name ?? ""}
 					email=""
-					avatarUrl={d.actorAvatarUrl}
+					avatarUrl={d.requestedBy?.avatarUrl ?? ""}
 					className="size-[22px] shrink-0 text-[9.5px]"
 				/>
 			)}

@@ -779,9 +779,9 @@ func (s *status) cancelKeepsPreviousServing(t *testing.T) {
 		t.Fatal(err)
 	}
 	if got.GetDeployment().GetStatus() != deploymentv1.DeploymentStatus_DEPLOYMENT_STATUS_CANCELED ||
-		got.GetDeployment().GetCanceledByName() == "" {
-		t.Errorf("the canceled deployment reads %v canceled by %q, want canceled by the user",
-			got.GetDeployment().GetStatus(), got.GetDeployment().GetCanceledByName())
+		got.GetDeployment().GetCanceledBy().GetType() != "user" {
+		t.Errorf("the canceled deployment reads %v canceled by %v, want canceled by the user",
+			got.GetDeployment().GetStatus(), got.GetDeployment().GetCanceledBy())
 	}
 	runsPrevious := func(ctx context.Context) error {
 		out, kubectlErr := p.Kubectl(

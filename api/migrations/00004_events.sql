@@ -177,6 +177,47 @@ END;
 $$ LANGUAGE plpgsql;
 -- +goose StatementEnd
 
+-- Builds, deployments and secrets name the audit record that requested, canceled, created or updated
+-- them. A restricting reference keeps that record through audit retention.
+ALTER TABLE builds
+    ADD CONSTRAINT builds_requested_by_audit_fk FOREIGN KEY (requested_by_audit_id)
+        REFERENCES audit_log (id) ON DELETE RESTRICT DEFERRABLE INITIALLY DEFERRED,
+    ADD CONSTRAINT builds_canceled_by_audit_fk FOREIGN KEY (canceled_by_audit_id)
+        REFERENCES audit_log (id) ON DELETE RESTRICT DEFERRABLE INITIALLY DEFERRED;
+CREATE INDEX builds_requested_by_audit_idx ON builds (requested_by_audit_id);
+CREATE INDEX builds_canceled_by_audit_idx ON builds (canceled_by_audit_id) WHERE canceled_by_audit_id IS NOT NULL;
+
+ALTER TABLE deployments
+    ADD CONSTRAINT deployments_requested_by_audit_fk FOREIGN KEY (requested_by_audit_id)
+        REFERENCES audit_log (id) ON DELETE RESTRICT DEFERRABLE INITIALLY DEFERRED,
+    ADD CONSTRAINT deployments_canceled_by_audit_fk FOREIGN KEY (canceled_by_audit_id)
+        REFERENCES audit_log (id) ON DELETE RESTRICT DEFERRABLE INITIALLY DEFERRED;
+CREATE INDEX deployments_requested_by_audit_idx ON deployments (requested_by_audit_id);
+CREATE INDEX deployments_canceled_by_audit_idx ON deployments (canceled_by_audit_id) WHERE canceled_by_audit_id IS NOT NULL;
+
+ALTER TABLE secrets
+    ADD CONSTRAINT secrets_created_by_audit_fk FOREIGN KEY (created_by_audit_id)
+        REFERENCES audit_log (id) ON DELETE RESTRICT DEFERRABLE INITIALLY DEFERRED,
+    ADD CONSTRAINT secrets_updated_by_audit_fk FOREIGN KEY (updated_by_audit_id)
+        REFERENCES audit_log (id) ON DELETE RESTRICT DEFERRABLE INITIALLY DEFERRED;
+CREATE INDEX secrets_created_by_audit_idx ON secrets (created_by_audit_id);
+CREATE INDEX secrets_updated_by_audit_idx ON secrets (updated_by_audit_id);
+
+-- The principal each audit record names, as loco.audit.v1.PrincipalSnapshot JSON, with the user's
+-- current picture. Build, deployment and event reads join it; audit record reads do not.
+CREATE VIEW audit_principals AS
+SELECT a.id, jsonb_build_object(
+    'type', a.principal_type::text,
+    'id', COALESCE(a.principal_id::text, ''),
+    'name', a.principal_name,
+    'email', a.principal_email,
+    'credentialType', a.credential_type::text,
+    'credentialName', a.credential_name,
+    'avatarUrl', COALESCE(u.avatar_url, '')
+) AS principal
+FROM audit_log a
+LEFT JOIN users u ON a.principal_type = 'user' AND u.id = a.principal_id;
+
 CREATE TYPE webhook_kind AS ENUM ('workspace', 'install');
 
 CREATE TABLE webhooks (
@@ -326,6 +367,13 @@ $$;
 DROP VIEW IF EXISTS webhook_delivery_results;
 DROP TABLE IF EXISTS webhook_deliveries;
 DROP TABLE IF EXISTS webhooks;
+DROP VIEW IF EXISTS audit_principals;
+ALTER TABLE secrets DROP CONSTRAINT IF EXISTS secrets_created_by_audit_fk,
+    DROP CONSTRAINT IF EXISTS secrets_updated_by_audit_fk;
+ALTER TABLE deployments DROP CONSTRAINT IF EXISTS deployments_requested_by_audit_fk,
+    DROP CONSTRAINT IF EXISTS deployments_canceled_by_audit_fk;
+ALTER TABLE builds DROP CONSTRAINT IF EXISTS builds_requested_by_audit_fk,
+    DROP CONSTRAINT IF EXISTS builds_canceled_by_audit_fk;
 DROP TABLE IF EXISTS audit_log;
 DROP TABLE IF EXISTS events;
 DROP SEQUENCE IF EXISTS record_seq;

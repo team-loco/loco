@@ -352,10 +352,14 @@ func (q *Queries) ListSecretSizes(ctx context.Context, environmentID uuid.UUID) 
 }
 
 const listSecrets = `-- name: ListSecrets :many
-SELECT name, version, updated_by_type, updated_by_id, created_at, updated_at
-FROM secrets
-WHERE environment_id = $1
-ORDER BY name
+SELECT s.name, s.version,
+       (CASE WHEN a.principal_type = 'api_token' THEN a.token_owner_type::text ELSE a.principal_type::text END)::text AS updated_by_type,
+       COALESCE(a.token_owner_id, a.principal_id)::uuid AS updated_by_id,
+       s.created_at, s.updated_at
+FROM secrets s
+JOIN audit_log a ON a.id = s.updated_by_audit_id
+WHERE s.environment_id = $1
+ORDER BY s.name
 `
 
 type ListSecretsRow struct {
@@ -367,6 +371,7 @@ type ListSecretsRow struct {
 	UpdatedAt     time.Time `json:"updatedAt"`
 }
 
+// Who last set each secret: the user, or the entity that owns the token that set it.
 func (q *Queries) ListSecrets(ctx context.Context, environmentID uuid.UUID) ([]ListSecretsRow, error) {
 	rows, err := q.db.Query(ctx, listSecrets, environmentID)
 	if err != nil {
@@ -498,7 +503,7 @@ func (q *Queries) SetLockTimeout(ctx context.Context, timeout string) error {
 
 const upsertSecrets = `-- name: UpsertSecrets :exec
 INSERT INTO secrets (environment_id, name, version, nonce, ciphertext, format_version,
-                     updated_by_type, updated_by_id, created_by_type, created_by_id)
+                     created_by_audit_id, updated_by_audit_id)
 SELECT $1,
        unnest($2::text[]),
        unnest($3::int[]),
@@ -506,16 +511,13 @@ SELECT $1,
        unnest($5::bytea[]),
        unnest($6::smallint[]),
        $7,
-       $8,
-       $7,
-       $8
+       $7
 ON CONFLICT (environment_id, name) DO UPDATE
 SET version = EXCLUDED.version,
     nonce = EXCLUDED.nonce,
     ciphertext = EXCLUDED.ciphertext,
     format_version = EXCLUDED.format_version,
-    updated_by_type = EXCLUDED.updated_by_type,
-    updated_by_id = EXCLUDED.updated_by_id,
+    updated_by_audit_id = EXCLUDED.updated_by_audit_id,
     updated_at = NOW()
 `
 
@@ -526,8 +528,7 @@ type UpsertSecretsParams struct {
 	Nonces         [][]byte  `json:"nonces"`
 	Ciphertexts    [][]byte  `json:"ciphertexts"`
 	FormatVersions []int16   `json:"formatVersions"`
-	UpdatedByType  string    `json:"updatedByType"`
-	UpdatedByID    uuid.UUID `json:"updatedById"`
+	AuditID        uuid.UUID `json:"auditId"`
 }
 
 func (q *Queries) UpsertSecrets(ctx context.Context, arg UpsertSecretsParams) error {
@@ -538,8 +539,7 @@ func (q *Queries) UpsertSecrets(ctx context.Context, arg UpsertSecretsParams) er
 		arg.Nonces,
 		arg.Ciphertexts,
 		arg.FormatVersions,
-		arg.UpdatedByType,
-		arg.UpdatedByID,
+		arg.AuditID,
 	)
 	return err
 }

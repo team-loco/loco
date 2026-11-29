@@ -231,11 +231,11 @@ func (f *imageSweepFixture) succeededWith(t *testing.T, image, cache string) swe
 	repository := testRegistryHost + "/" + f.repoPath
 	key := buildsource.Key(id)
 	if _, err := f.pool.Exec(f.ctx, `
-INSERT INTO builds (method, platform, id, resource_id, cluster_id, status, source_type, source_key, source_size,
-                    dockerfile_path, image_repository, image_digest, cache_digest, created_by,
+INSERT INTO builds (platform, id, resource_id, cluster_id, status, source_type, source_key, source_size,
+                    dockerfile_path, image_repository, image_digest, cache_digest, requested_by_audit_id,
                     finished_at)
-VALUES ('cli', 'linux/amd64', $1, $2, $3, 'succeeded', 'upload', $4, 10, 'Dockerfile', $5, $6, $7, $8, $9)`,
-		id, f.resourceID, f.clusterID, key, repository, image, cache, uuid.New(), finished,
+VALUES ('linux/amd64', $1, $2, $3, 'succeeded', 'upload', $4, 10, 'Dockerfile', $5, $6, $7, $8, $9)`,
+		id, f.resourceID, f.clusterID, key, repository, image, cache, f.requestedBy, finished,
 	); err != nil {
 		t.Fatalf("insert build: %v", err)
 	}
@@ -294,16 +294,15 @@ func (f *imageSweepFixture) activeDeployment(t *testing.T, image string) uuid.UU
 	var id uuid.UUID
 	err := f.pool.QueryRow(f.ctx, `
 WITH d AS (
-    INSERT INTO deployments (actor_type, actor_id, method, resource_id, status, trigger, spec, spec_version,
+    INSERT INTO deployments (requested_by_audit_id, resource_id, status, trigger, spec, spec_version,
                              environment_id)
-    VALUES ('user', (SELECT created_by FROM environments WHERE id = $4), 'cli',
-            $1, 'building', 'deploy', $3, 1, $4)
+    VALUES ($5, $1, 'building', 'deploy', $3, 1, $4)
     RETURNING id
 ), dp AS (
     INSERT INTO deployment_placements (deployment_id, cluster_id, region, replicas, status, image)
     SELECT id, $2, 'us-ca-1', 1, 'pending', '' FROM d
 )
-SELECT id FROM d`, f.resourceID, f.clusterID, []byte(spec), f.envID).Scan(&id)
+SELECT id FROM d`, f.resourceID, f.clusterID, []byte(spec), f.envID, f.requestedBy).Scan(&id)
 	if err != nil {
 		t.Fatalf("insert deployment: %v", err)
 	}
@@ -593,10 +592,10 @@ func (f *imageSweepFixture) unfinishedBuild(t *testing.T, status genDb.BuildStat
 	key := buildsource.Key(id)
 	repository := testRegistryHost + "/" + f.repoPath
 	if _, err := f.pool.Exec(f.ctx, `
-INSERT INTO builds (method, platform, id, resource_id, cluster_id, status, source_type, source_key, source_size,
-                    dockerfile_path, image_repository, created_by, finished_at)
-VALUES ('cli', 'linux/amd64', $1, $2, $3, $4, 'upload', $5, 10, 'Dockerfile', $6, $7, $8)`,
-		id, f.resourceID, f.clusterID, status, key, repository, uuid.New(), finished,
+INSERT INTO builds (platform, id, resource_id, cluster_id, status, source_type, source_key, source_size,
+                    dockerfile_path, image_repository, requested_by_audit_id, finished_at)
+VALUES ('linux/amd64', $1, $2, $3, $4, 'upload', $5, 10, 'Dockerfile', $6, $7, $8)`,
+		id, f.resourceID, f.clusterID, status, key, repository, f.requestedBy, finished,
 	); err != nil {
 		t.Fatalf("insert build: %v", err)
 	}
@@ -640,11 +639,11 @@ func TestImageSweepDeletesTagsOfUnfinishedBuilds(t *testing.T) {
 
 	sharedID := uuid.Must(uuid.NewV7())
 	if _, err := f.pool.Exec(f.ctx, `
-INSERT INTO builds (method, platform, id, resource_id, cluster_id, status, source_type, source_key, source_size,
-                    dockerfile_path, image_repository, created_by, finished_at)
-VALUES ('cli', 'linux/amd64', $1, $2, $3, 'failed', 'upload', $4, 10, 'Dockerfile', $5, $6, $7)`,
+INSERT INTO builds (platform, id, resource_id, cluster_id, status, source_type, source_key, source_size,
+                    dockerfile_path, image_repository, requested_by_audit_id, finished_at)
+VALUES ('linux/amd64', $1, $2, $3, 'failed', 'upload', $4, 10, 'Dockerfile', $5, $6, $7)`,
 		sharedID, f.resourceID, f.clusterID, buildsource.Key(sharedID), testRegistryHost+"/"+f.repoPath,
-		uuid.New(), old,
+		f.requestedBy, old,
 	); err != nil {
 		t.Fatalf("insert build: %v", err)
 	}

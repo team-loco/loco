@@ -32,11 +32,11 @@ func TestSyncAdmitsReportsWhileBuildCommandsFillTheResponseWindow(t *testing.T) 
 	f := newBuildFixture(t)
 	const builds = 500
 	if _, err := f.pool.Exec(f.ctx, `
-INSERT INTO builds (method, platform, id, resource_id, cluster_id, status, source_type, source_key,
-                    source_size, dockerfile_path, image_repository, created_by)
-SELECT 'cli', 'linux/amd64', gen_random_uuid(), $1, $2, 'queued', 'upload', 'duplex-' || n,
+INSERT INTO builds (platform, id, resource_id, cluster_id, status, source_type, source_key,
+                    source_size, dockerfile_path, image_repository, requested_by_audit_id)
+SELECT 'linux/amd64', gen_random_uuid(), $1, $2, 'queued', 'upload', 'duplex-' || n,
        10, 'Dockerfile', 'registry.loco.test/x', $3
-FROM generate_series(1, $4::int) n`, f.resourceID, f.clusterID, f.userID, builds); err != nil {
+FROM generate_series(1, $4::int) n`, f.resourceID, f.clusterID, f.requestedBy, builds); err != nil {
 		t.Fatal(err)
 	}
 	payload := make([]byte, 600)

@@ -1,10 +1,10 @@
 import { DeploymentListView } from "@gen/loco/deployment/v1/deployment_pb";
 import type { Build } from "@gen/loco/build/v1/build_pb";
 import { deploymentMessage } from "@/hooks/deployment-watch";
-import { skipToken, useQuery, useTransport } from "@connectrpc/connect-query";
+import { skipToken, useQuery } from "@connectrpc/connect-query";
 import { getBuild } from "@gen/loco/build/v1/build-BuildService_connectquery";
 import { listDeployments } from "@gen/loco/deployment/v1/deployment-DeploymentService_connectquery";
-import { keepPreviousData, useQuery as useTanstackQuery } from "@tanstack/react-query";
+import { keepPreviousData } from "@tanstack/react-query";
 import { functionalUpdate } from "@tanstack/react-table";
 import { CheckIcon, CopyIcon, FileCodeIcon, GitCompareIcon, Undo2Icon, XIcon } from "lucide-react";
 import { useState } from "react";
@@ -26,7 +26,6 @@ import { Spinner } from "@/components/design/Spinner";
 import { Pager } from "@/components/design/Pager";
 import { DeploymentStatusBadge, StatusBadge } from "@/components/design/StatusBadge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/design/Tabs";
-import { workspaceMembersOptions } from "@/hooks/completeMembers";
 import { useCopy } from "@/hooks/useCopy";
 import { useLayout } from "@/lib/layout";
 import { useShownPage, useTokenPage } from "@/hooks/useTokenPage";
@@ -38,15 +37,7 @@ import { maybeTsMs, readyMs } from "@/lib/time";
 import { formatShortId } from "@/lib/utils";
 
 import { buildStatusStyle, deploymentBuildId } from "./builds";
-import {
-	BuildDetail,
-	BuildsTable,
-	parseVisibility,
-	TIME_CELL,
-	TimeAgo,
-	type BuildActor,
-	type Visibility,
-} from "./BuildsTable";
+import { BuildDetail, BuildsTable, parseVisibility, TIME_CELL, TimeAgo, type Visibility } from "./BuildsTable";
 import { canRollBackTo, DEFAULT_PAGE_SIZE, depTag, PAGE_SIZES, REFRESH_MS, tookMs, type RegionView } from "./model";
 import { useResourceBuilds } from "./useBuilds";
 import { InlineCode } from "@/components/design/InlineCode";
@@ -334,7 +325,6 @@ export function DeploymentsSection({
 	regions,
 	buildLogsHref,
 	canWrite,
-	canReadWorkspace,
 	onRollback,
 	onViewSpec,
 	onCompareSpec,
@@ -347,7 +337,6 @@ export function DeploymentsSection({
 	regions: RegionView[];
 	buildLogsHref: (buildId: string, build?: Build) => string | undefined;
 	canWrite: boolean;
-	canReadWorkspace: boolean;
 	onRollback: (target: Deployment, current: Deployment | undefined) => void;
 	/** Opens dep's spec, offering the other deployments on the page to compare with. */
 	onViewSpec: (dep: Deployment, shown: Deployment[]) => void;
@@ -355,7 +344,6 @@ export function DeploymentsSection({
 	onCompareSpec: (dep: Deployment, current: Deployment) => void;
 	nowMs: number;
 }) {
-	const transport = useTransport();
 	const [deploySize, setDeploySize] = useState(DEFAULT_PAGE_SIZE);
 	const [deployPages, setDeployPages] = useState<string[]>([]);
 	const [buildFilter, setBuildFilter] = useState<string | null>(null);
@@ -394,10 +382,6 @@ export function DeploymentsSection({
 	const [selectedBuild, setSelectedBuild] = useState<string | null>(null);
 	const selected = useQuery(getBuild, selectedBuild === null ? skipToken : { buildId: selectedBuild });
 	const selectedStatus = selected.data?.build === undefined ? undefined : buildStatusStyle(selected.data.build.status);
-	const { data: membersRes } = useTanstackQuery({
-		...workspaceMembersOptions(transport, workspaceId),
-		enabled: canReadWorkspace,
-	});
 	const [hist, setHist] = useQueryState("hist", histParser);
 
 	const regionIndex = new Map(regions.map((r, i) => [r.name, i]));
@@ -449,12 +433,6 @@ export function DeploymentsSection({
 		},
 	});
 
-	const actors = new Map<string, BuildActor>(
-		(membersRes?.members ?? []).map((m) => [
-			m.userId,
-			{ name: m.userName, email: m.userEmail, avatarUrl: m.userAvatarUrl },
-		]),
-	);
 	const running = regions.flatMap((r) => (r.current === undefined ? [] : [r.current]));
 	const imageOnly = running.length > 0 && running.every((dep) => deploymentBuildId(dep) === undefined);
 
@@ -546,7 +524,6 @@ export function DeploymentsSection({
 					<div aria-busy={builds.isFetching}>
 						<BuildsTable
 							builds={builds.builds}
-							actors={actors}
 							workspaceId={workspaceId}
 							nowMs={nowMs}
 							canWrite={canWrite}
@@ -608,7 +585,6 @@ export function DeploymentsSection({
 						{selected.data?.build !== undefined && (
 							<BuildDetail
 								build={selected.data.build}
-								actors={actors}
 								workspaceId={workspaceId}
 								canWrite={canWrite}
 								deployment={buildDeployment(selected.data.build.id)}

@@ -41,7 +41,7 @@ func TestRecomputeDeploymentStatusAggregatesPlacements(t *testing.T) {
 			genDb.DeploymentStatusRunning},
 		{"replaced before it ran", [2]genDb.PlacementStatus{canceled, canceled}, false,
 			genDb.DeploymentStatusCanceled},
-		{"canceled by a user", [2]genDb.PlacementStatus{running, deploying}, true, genDb.DeploymentStatusCanceled},
+		{"cancel requested", [2]genDb.PlacementStatus{running, deploying}, true, genDb.DeploymentStatusCanceled},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
@@ -61,9 +61,9 @@ func TestRecomputeDeploymentStatusAggregatesPlacements(t *testing.T) {
 				}
 			}
 			if tt.canceledBy {
-				if _, err = f.pool.Exec(t.Context(),
-					`UPDATE deployments SET canceled_by_type='user', canceled_by_id=$2 WHERE id=$1`,
-					id, f.userID); err != nil {
+				if err = f.queries.SetDeploymentCanceledBy(t.Context(), genDb.SetDeploymentCanceledByParams{
+					ID: id, CanceledByAuditID: f.requestedBy,
+				}); err != nil {
 					t.Fatal(err)
 				}
 			}

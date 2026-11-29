@@ -369,17 +369,25 @@ func (s *EventServer) listEvents(ctx context.Context, query events.Query) ([]*ev
 	if err != nil {
 		return nil, err
 	}
-	return entriesProto(rows), nil
+	return entriesProto(rows)
 }
 
-func entriesProto(rows []events.Entry) []*eventv1.Event {
+func entriesProto(rows []events.Entry) ([]*eventv1.Event, error) {
 	out := make([]*eventv1.Event, len(rows))
 	for i, row := range rows {
 		out[i] = eventToProto(row.Event)
 		out[i].Title, out[i].Severity, out[i].Region = row.Title, row.Severity, row.Region
 		out[i].OrgName = row.OrgName
+		if row.Initiator == nil {
+			continue
+		}
+		initiator, err := principalSnapshot(row.Initiator)
+		if err != nil {
+			return nil, fmt.Errorf("decode initiator of event %s: %w", row.ID, err)
+		}
+		out[i].Initiator = initiator
 	}
-	return out
+	return out, nil
 }
 
 func (s *EventServer) StreamEvents(
@@ -447,7 +455,11 @@ func (s *EventServer) StreamEvents(
 		}
 		if len(rows) > 0 {
 			position = eventPosition(*rows[len(rows)-1].StreamPosition)
-			resp := &eventv1.StreamEventsResponse{Events: entriesProto(rows), Cursor: position.encode()}
+			streamed, convertErr := entriesProto(rows)
+			if convertErr != nil {
+				return convertErr
+			}
+			resp := &eventv1.StreamEventsResponse{Events: streamed, Cursor: position.encode()}
 			if err = ctx.Err(); err != nil {
 				return err
 			}

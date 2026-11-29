@@ -1,8 +1,8 @@
 import { BuildStatus, type Build } from "@gen/loco/build/v1/build_pb";
-import { DeploymentActorType, type Deployment } from "@gen/loco/deployment/v1/deployment_pb";
+import type { Deployment } from "@gen/loco/deployment/v1/deployment_pb";
 
 import type { Glyph } from "@/components/design/StatusGlyph";
-import { deploymentBuild, METHOD_LABEL } from "@/lib/deployment-utils";
+import { credentialLabel, deploymentBuild, principalLabel } from "@/lib/deployment-utils";
 import { shortDigest } from "@/lib/image";
 import { maybeTsMs, tsMs } from "@/lib/time";
 import { formatShortId } from "@/lib/utils";
@@ -101,13 +101,13 @@ interface BuildStarter {
 	detail: string;
 }
 
-export function buildStarter(build: Build, member: { name: string; email: string } | undefined): BuildStarter {
-	if (build.actorType === DeploymentActorType.API_TOKEN) {
-		if (build.actorName === "") return { name: `API token (${formatShortId(build.createdBy)})`, detail: "" };
-		return { name: build.actorName, detail: METHOD_LABEL[build.method] };
+export function buildStarter(build: Build): BuildStarter {
+	const who = build.requestedBy;
+	const detail = credentialLabel(who?.credentialType);
+	if (who?.type === "api_token") {
+		if (who.name === "") return { name: `API token (${formatShortId(who.id)})`, detail: "" };
+		return { name: who.name, detail };
 	}
-	return {
-		name: member === undefined ? formatShortId(build.createdBy) : member.name || member.email,
-		detail: METHOD_LABEL[build.method],
-	};
+	const label = who === undefined ? "" : principalLabel(who);
+	return { name: label === who?.id ? formatShortId(label) : label, detail };
 }

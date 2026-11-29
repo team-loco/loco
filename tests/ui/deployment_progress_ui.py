@@ -95,11 +95,13 @@ if "progress" not in state:
             }
         ],
     )["acme/shared/progress-ui"]
+    build_audit = str(uuid.uuid4())
     sql(
         state,
         f"""BEGIN;
-    INSERT INTO builds(method, origin_environment_id,platform, id,resource_id,status,source_type,source_key,source_size,dockerfile_path,image_repository,image_digest,created_by,started_at,finished_at,git_commit,git_branch,git_commit_message)
-    VALUES('cli', '{production}','linux/amd64', '{build}','{resource}','succeeded','upload','progress-{build}',100,'Dockerfile','registry.example.test/progress','sha256:{"2" * 64}','{owner["id"]}',NOW()-INTERVAL '2 minutes',NOW()-INTERVAL '52 seconds','{"a" * 40}','main','Show saved cards');
+    {evidence.user_audit_sql(build_audit, owner["id"], "cli_session", "build.requested")}
+    INSERT INTO builds(origin_environment_id,platform, id,resource_id,status,source_type,source_key,source_size,dockerfile_path,image_repository,image_digest,requested_by_audit_id,started_at,finished_at,git_commit,git_branch,git_commit_message)
+    VALUES('{production}','linux/amd64', '{build}','{resource}','succeeded','upload','progress-{build}',100,'Dockerfile','registry.example.test/progress','sha256:{"2" * 64}','{build_audit}',NOW()-INTERVAL '2 minutes',NOW()-INTERVAL '52 seconds','{"a" * 40}','main','Show saved cards');
     UPDATE deployments SET completed_at=NOW()-INTERVAL '9 minutes' WHERE id='{previous}';
     UPDATE deployments SET spec_version=2, commit_sha='{"a" * 40}' WHERE id='{current}';
     COMMIT;""",
@@ -533,9 +535,14 @@ with session(repo / "tests/ui/out/deployment-progress") as browser:
         )
     ).to_be_visible()
     phase("canceled")
+    cancel_audit = str(uuid.uuid4())
     sql(
         state,
-        f"UPDATE deployments SET canceled_by_type='user',canceled_by_id='{owner['id']}' WHERE id='{p['current']}';",
+        "BEGIN;"
+        + evidence.user_audit_sql(
+            cancel_audit, owner["id"], action="deployment.cancel_requested"
+        )
+        + f"UPDATE deployments SET canceled_by_audit_id='{cancel_audit}' WHERE id='{p['current']}';COMMIT;",
     )
     page.goto(state["ui_url"] + path)
     canceled = page.get_by_role("region", name="Deploy canceled", exact=True)
@@ -543,7 +550,7 @@ with session(repo / "tests/ui/out/deployment-progress") as browser:
     expect(canceled.get_by_text("Canceled by Olivia Owner", exact=True)).to_be_visible()
     sql(
         state,
-        f"UPDATE deployments SET canceled_by_type=NULL,canceled_by_id=NULL WHERE id='{p['current']}';",
+        f"UPDATE deployments SET canceled_by_audit_id=NULL WHERE id='{p['current']}';",
     )
     phase("running")
     page.reload()

@@ -11,7 +11,6 @@ import (
 	"connectrpc.com/connect/v2"
 	"connectrpc.com/connect/v2/connecthttp"
 	"connectrpc.com/validate"
-	"github.com/google/uuid"
 	"google.golang.org/protobuf/proto"
 
 	"github.com/team-loco/loco/api/auth"
@@ -20,6 +19,7 @@ import (
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/interceptor"
 	"github.com/team-loco/loco/api/limits"
+	auditv1 "github.com/team-loco/loco/gen/go/loco/audit/v1"
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
 	"github.com/team-loco/loco/gen/go/loco/deployment/v1/deploymentv1connect"
 	planv1 "github.com/team-loco/loco/gen/go/loco/plan/v1"
@@ -29,7 +29,7 @@ import (
 	"github.com/team-loco/loco/internal/rpc"
 )
 
-func TestDeploymentAttributionFromCredentials(t *testing.T) {
+func TestDeploymentRequestedByFromCredentials(t *testing.T) {
 	t.Parallel()
 	for _, method := range []genDb.DeploymentMethod{
 		genDb.DeploymentMethodCli, genDb.DeploymentMethodWeb, genDb.DeploymentMethodApiToken,
@@ -38,7 +38,7 @@ func TestDeploymentAttributionFromCredentials(t *testing.T) {
 			f := newDeployFixture(t)
 			seedDeployment(t, f, sameRegionSpec)
 			f.prepareApply(t)
-			clients, actorID := deploymentActorClients(t, f, method)
+			clients, requester := deploymentActorClients(t, f, method)
 			resolved, err := clients.Deployment.ResolveImage(t.Context(), &deploymentv1.ResolveImageRequest{
 				WorkspaceId: f.workspaceID(t).String(), Image: testPublicImage,
 			})
@@ -61,7 +61,7 @@ func TestDeploymentAttributionFromCredentials(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			assertDeploymentActor(t, clients, f.resourceID.String(), created.GetDeploymentId(), method, actorID, commit)
+			assertDeploymentActor(t, clients, f.resourceID.String(), created.GetDeploymentId(), requester, commit)
 
 			f.finishRollouts(t)
 			_, err = clients.Resource.RestartResource(t.Context(), &resourcev1.RestartResourceRequest{
@@ -73,7 +73,7 @@ func TestDeploymentAttributionFromCredentials(t *testing.T) {
 			if count := f.count(t, `SELECT count(*) FROM deployments WHERE resource_id = $1`); count != 1 {
 				t.Fatalf("restart created deployment rows: count = %d", count)
 			}
-			assertDeploymentActor(t, clients, f.resourceID.String(), created.GetDeploymentId(), method, actorID, commit)
+			assertDeploymentActor(t, clients, f.resourceID.String(), created.GetDeploymentId(), requester, commit)
 
 			f.finishRollouts(t)
 			_, err = clients.Resource.ScaleResource(t.Context(), &resourcev1.ScaleResourceRequest{
@@ -96,8 +96,7 @@ func TestDeploymentAttributionFromCredentials(t *testing.T) {
 				clients,
 				f.resourceID.String(),
 				active.Deployment.ID.String(),
-				method,
-				actorID,
+				requester,
 				commit,
 			)
 
@@ -131,22 +130,24 @@ func TestDeploymentAttributionFromCredentials(t *testing.T) {
 				clients,
 				worker.ID.String(),
 				applied.GetDeployments()[0].GetDeploymentId(),
-				method,
-				actorID,
+				requester,
 				commit,
 			)
 
-			name := "renamed-user"
 			avatar := "https://example.test/avatar.png"
-			query := `UPDATE users SET name = $2, avatar_url = $3 WHERE id = $1`
-			args := []any{actorID, name, avatar}
+			query, args := `UPDATE users SET name = 'renamed-user', avatar_url = $2 WHERE id = $1`, []any{
+				requester.GetId(),
+				avatar,
+			}
 			if method == genDb.DeploymentMethodApiToken {
-				name, avatar = "renamed-token", ""
-				query, args = `UPDATE api_tokens SET name = $2 WHERE id = $1`, []any{actorID, name}
+				avatar = ""
+				query, args = `UPDATE api_tokens SET name = 'renamed-token' WHERE id = $1`, []any{requester.GetId()}
 			}
 			if _, updateErr := f.pool.Exec(t.Context(), query, args...); updateErr != nil {
 				t.Fatal(updateErr)
 			}
+			renamed := proto.CloneOf(requester)
+			renamed.AvatarUrl = avatar
 			listed, err := clients.Deployment.ListDeployments(
 				t.Context(),
 				&deploymentv1.ListDeploymentsRequest{ResourceId: worker.ID.String()},
@@ -154,8 +155,8 @@ func TestDeploymentAttributionFromCredentials(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if got := listed.GetDeployments()[0]; got.GetActorName() != name || got.GetActorAvatarUrl() != avatar {
-				t.Fatalf("actor after rename = %q, %q", got.GetActorName(), got.GetActorAvatarUrl())
+			if got := listed.GetDeployments()[0].GetRequestedBy(); !proto.Equal(got, renamed) {
+				t.Fatalf("requested by after rename = %v, want the snapshot %v with the current picture", got, renamed)
 			}
 			environmentListed, err := clients.Deployment.ListDeployments(
 				t.Context(),
@@ -179,16 +180,39 @@ func TestDeploymentAttributionFromCredentials(t *testing.T) {
 			if !found {
 				t.Fatalf("environment list omitted deployment %s", want.GetId())
 			}
+			if method == genDb.DeploymentMethodApiToken {
+				return
+			}
+			if _, deleteErr := f.pool.Exec(
+				t.Context(),
+				`DELETE FROM users WHERE id = $1`,
+				requester.GetId(),
+			); deleteErr != nil {
+				t.Fatal(deleteErr)
+			}
+			if got := f.getDeployment(t, want.GetId()).GetRequestedBy(); !proto.Equal(got, requester) {
+				t.Fatalf("requested by after the user was deleted = %v, want %v", got, requester)
+			}
 		})
 	}
 }
 
-func deploymentActorClients(t *testing.T, f *deployFixture, method genDb.DeploymentMethod) (*rpc.Clients, uuid.UUID) {
+// deploymentActorClients signs in a user named Deployer by method and returns its clients and the
+// principal snapshot its deployments name.
+func deploymentActorClients(
+	t *testing.T,
+	f *deployFixture,
+	method genDb.DeploymentMethod,
+) (*rpc.Clients, *auditv1.PrincipalSnapshot) {
 	t.Helper()
 	issuer := authtest.NewIssuer(t)
 	resolver := openResolver(t, f.pool)
 	user, _, err := resolver.Resolve(t.Context(), auth.Identity{
-		Issuer: issuer.URL(), Subject: "deployer", Email: "deployer@example.test", EmailVerified: true,
+		Issuer:        issuer.URL(),
+		Subject:       "deployer",
+		Email:         "deployer@example.test",
+		EmailVerified: true,
+		Name:          "Deployer",
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -235,29 +259,35 @@ func deploymentActorClients(t *testing.T, f *deployFixture, method genDb.Deploym
 	endpoint := httptest.NewServer(mux)
 	t.Cleanup(endpoint.Close)
 
-	actorID := user.ID
+	requester := &auditv1.PrincipalSnapshot{
+		Type: string(genDb.PrincipalTypeUser), Id: user.ID.String(), Name: "Deployer", Email: "deployer@example.test",
+		CredentialType: string(genDb.CredentialTypeSession),
+	}
 	token := issuer.Sign("k1", issuer.Claims("deployer", "deployer@example.test", true))
 	switch method {
 	case genDb.DeploymentMethodCli:
+		requester.CredentialType = string(genDb.CredentialTypeCliSession)
 		token, _, err = machine.IssueSession(t.Context(), user.ID, netip.Addr{}, "")
 	case genDb.DeploymentMethodApiToken:
 		var metadata genDb.CreateAPITokenRow
 		token, metadata, err = machine.Issue(t.Context(), "deploy-token", user.ID,
 			genDb.Entity{Type: genDb.EntityTypeWorkspace, ID: f.workspaceID(t)}, f.adminScopes(t), time.Hour)
-		actorID = metadata.ID
+		requester = &auditv1.PrincipalSnapshot{
+			Type: string(genDb.PrincipalTypeApiToken), Id: metadata.ID.String(), Name: "deploy-token",
+			CredentialType: string(genDb.CredentialTypeApiToken), CredentialName: "deploy-token",
+		}
 	}
 	if err != nil {
 		t.Fatal(err)
 	}
-	return rpc.ForHost(endpoint.URL, token), actorID
+	return rpc.ForHost(endpoint.URL, token), requester
 }
 
 func assertDeploymentActor(
 	t *testing.T,
 	clients *rpc.Clients,
 	resource, id string,
-	method genDb.DeploymentMethod,
-	actorID uuid.UUID,
+	requester *auditv1.PrincipalSnapshot,
 	commit *deploymentv1.SourceCommit,
 ) {
 	t.Helper()
@@ -271,14 +301,17 @@ func assertDeploymentActor(
 		t.Fatal(err)
 	}
 	got := listed.GetDeployments()[0]
-	actorType := deploymentv1.DeploymentActorType_DEPLOYMENT_ACTOR_TYPE_USER
-	if method == genDb.DeploymentMethodApiToken {
-		actorType = deploymentv1.DeploymentActorType_DEPLOYMENT_ACTOR_TYPE_API_TOKEN
+	if got.GetId() != id {
+		t.Fatalf("newest deployment = %s, want %s", got.GetId(), id)
 	}
-	if got.GetId() != id || got.GetActorId() != actorID.String() || got.GetActorType() != actorType ||
-		got.GetMethod().String() != "DEPLOYMENT_METHOD_"+strings.ToUpper(string(method)) ||
-		!proto.Equal(got.GetCommit(), commit) {
-		t.Fatalf("deployment = %v, want actor %s/%s method %s commit %v", got, actorType, actorID, method, commit)
+	if !proto.Equal(got.GetRequestedBy(), requester) || !proto.Equal(got.GetCommit(), commit) {
+		t.Fatalf(
+			"deployment requested by %v commit %v, want %v and %v",
+			got.GetRequestedBy(),
+			got.GetCommit(),
+			requester,
+			commit,
+		)
 	}
 	detail, err := clients.Deployment.GetDeployment(t.Context(), &deploymentv1.GetDeploymentRequest{DeploymentId: id})
 	if err != nil {

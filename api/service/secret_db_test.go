@@ -7,6 +7,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/team-loco/loco/api/audit"
 	"github.com/team-loco/loco/api/auth"
 	"github.com/team-loco/loco/api/db/dbtest"
 	genDb "github.com/team-loco/loco/api/gen/db"
@@ -68,8 +69,7 @@ func (f *secretFixture) upsert(t *testing.T, names []string, versions []int32) {
 		Nonces:         nonces,
 		Ciphertexts:    ciphertexts,
 		FormatVersions: formatVersions,
-		UpdatedByType:  string(genDb.EntityTypeUser),
-		UpdatedByID:    f.ownerID,
+		AuditID:        dbtest.AuditRecord(t, f.pool, audit.SecretSet),
 	})
 	if err != nil {
 		t.Fatalf("upsert %v: %v", names, err)
@@ -113,8 +113,7 @@ func TestSecretQueriesRejectNamesThatAreNotEnvVarIdentifiers(t *testing.T) {
 		Nonces:         [][]byte{[]byte("n")},
 		Ciphertexts:    [][]byte{[]byte("c")},
 		FormatVersions: []int16{secretFormatVersion},
-		UpdatedByType:  string(genDb.EntityTypeUser),
-		UpdatedByID:    f.ownerID,
+		AuditID:        dbtest.AuditRecord(t, f.pool, audit.SecretSet),
 	})
 	if err == nil {
 		t.Fatal("upsert of a lowercase name succeeded, want the check constraint to refuse it")

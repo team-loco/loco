@@ -198,6 +198,8 @@ Runtime events use the deployment's problem reason, such as `restarting`, `resta
 
 `EventService.ListEvents` reads the operational events of one organization, workspace or resource, optionally one environment and a time range, and its `query` field selects events by producer, target, event type and request ID with an [audit query](../reference/audit-queries.md). Who did what is in the audit log instead: `AuditService.ListAudit` reads an organization's audit records for its admins, and the dashboard's audit log search box sends its text as that query, so it searches the whole log.
 
+Each build and deployment names the audit record that requested it, and the one that canceled it. Their `requested_by` and `canceled_by` fields carry that record's principal: its type, ID, name, email and credential as they were when the record was written, so renaming or deleting the user or revoking the token leaves them unchanged. Only `avatar_url` is read live: the user's current picture, empty once the user is deleted or for a token. A deployment that a newer one replaced before it ran is canceled by principal `system`. An event about a build or deployment carries its `initiator`, the principal that requested that build or deployment; the event's producer is still what observed it.
+
 ```sh
 loco web
 ```

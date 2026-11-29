@@ -24,14 +24,15 @@ func (f *deployFixture) seedDeployment(
 	if err := f.pool.QueryRow(t.Context(), `
 WITH d AS (
     INSERT INTO deployments (resource_id, status, environment_id, spec, spec_version, trigger,
-                             actor_type, actor_id, method, started_at, created_at)
-    VALUES ($1, $4, $6, '{}', 1, 'deploy', 'user', $1, 'cli', NOW(), NOW() - $7::interval)
+                             requested_by_audit_id, started_at, created_at)
+    VALUES ($1, $4, $6, '{}', 1, 'deploy', $8, NOW(), NOW() - $7::interval)
     RETURNING id
 ), dp AS (
     INSERT INTO deployment_placements (deployment_id, cluster_id, region, replicas, status, image)
     SELECT id, $2, $3, 1, $5, '' FROM d
 )
-SELECT id FROM d`, f.resourceID, clusterID, region, status, placement, f.envID, age).Scan(&id); err != nil {
+SELECT id FROM d`, f.resourceID, clusterID, region, status, placement, f.envID, age, f.requestedBy).
+		Scan(&id); err != nil {
 		t.Fatalf("seed deployment: %v", err)
 	}
 	return id
@@ -120,15 +121,15 @@ func (f *buildFixture) seedBuild(t *testing.T, status string, sourceDeleted, ima
 	t.Helper()
 	id := uuid.Must(uuid.NewV7())
 	if _, err := f.pool.Exec(t.Context(), `
-INSERT INTO builds (method, platform, id, resource_id, status, source_type, source_key, source_size, dockerfile_path,
-                    image_repository, image_digest, created_by, created_at, finished_at,
+INSERT INTO builds (platform, id, resource_id, status, source_type, source_key, source_size, dockerfile_path,
+                    image_repository, image_digest, requested_by_audit_id, created_at, finished_at,
                     source_deleted_at, image_deleted_at)
-VALUES ('cli', 'linux/amd64', $1, $2, $3::build_status, 'upload', $7, 1, 'Dockerfile', 'registry.test/app',
-        CASE WHEN $3 = 'succeeded' THEN 'sha256:' || md5($7) END, $2,
+VALUES ('linux/amd64', $1, $2, $3::build_status, 'upload', $7, 1, 'Dockerfile', 'registry.test/app',
+        CASE WHEN $3 = 'succeeded' THEN 'sha256:' || md5($7) END, $8,
         NOW() - $6::interval,
         CASE WHEN $3 IN ('succeeded', 'failed', 'canceled') THEN NOW() - $6::interval END,
         CASE WHEN $4 THEN NOW() END, CASE WHEN $5 THEN NOW() END)`,
-		id, f.resourceID, status, sourceDeleted, imageDeleted, age, id.String()); err != nil {
+		id, f.resourceID, status, sourceDeleted, imageDeleted, age, id.String(), f.requestedBy); err != nil {
 		t.Fatalf("seed build: %v", err)
 	}
 	return id

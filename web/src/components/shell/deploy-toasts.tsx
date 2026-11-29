@@ -96,7 +96,7 @@ export function deployToasts(
 		const { state, toast } = standing(d, name);
 		const known = seen.get(d.id);
 		const quiet = known === undefined && (maybeTsMs(d.updatedAt) ?? 0) < quietBeforeMs;
-		const own = state === "deploying" && d.actorId === viewerId;
+		const own = state === "deploying" && d.requestedBy?.id === viewerId;
 		if (toast !== undefined && !quiet && !own && known !== state)
 			toasts.push({ ...toast, deploymentId: d.id, resourceId: d.resourceId });
 		next.set(d.id, state);

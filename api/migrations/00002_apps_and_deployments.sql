@@ -193,10 +193,8 @@ CREATE TABLE
         nonce BYTEA NOT NULL,
         ciphertext BYTEA NOT NULL,
         format_version SMALLINT NOT NULL DEFAULT 1,
-        updated_by_type TEXT NOT NULL,
-        updated_by_id UUID NOT NULL,
-        created_by_type TEXT NOT NULL,
-        created_by_id UUID NOT NULL,
+        created_by_audit_id UUID NOT NULL,
+        updated_by_audit_id UUID NOT NULL,
         created_at TIMESTAMPTZ NOT NULL DEFAULT NOW (),
         updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW (),
         UNIQUE (environment_id, name)
@@ -258,11 +256,8 @@ CREATE TABLE
         spec_version INT NOT NULL,
         trigger deployment_trigger NOT NULL,
         source_deployment_id UUID REFERENCES deployments (id) ON DELETE SET NULL,
-        actor_type deployment_actor_type NOT NULL,
-        actor_id UUID NOT NULL,
-        method deployment_method NOT NULL,
-        canceled_by_type deployment_actor_type,
-        canceled_by_id UUID,
+        requested_by_audit_id UUID NOT NULL,
+        canceled_by_audit_id UUID,
         commit_sha TEXT,
         commit_dirty BOOLEAN NOT NULL DEFAULT false,
         -- the variables with references to other resources resolved, as plain values and as
@@ -279,8 +274,7 @@ CREATE TABLE
         -- when the deployment first became ready
         started_at TIMESTAMPTZ,
         completed_at TIMESTAMPTZ,
-        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW (),
-        CHECK ((canceled_by_type IS NULL) = (canceled_by_id IS NULL))
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW ()
     );
 
 CREATE INDEX idx_deployments_status_created_at ON deployments (status, created_at DESC);
@@ -318,11 +312,11 @@ CREATE INDEX idx_deployment_placements_cluster_id ON deployment_placements (clus
 CREATE INDEX idx_deployment_placements_superseded_by ON deployment_placements (superseded_by);
 
 -- +goose StatementBegin
--- The aggregate status of a deployment: canceled when a user canceled it or every placement
+-- The aggregate status of a deployment: canceled when a cancel was requested or every placement
 -- was canceled, building while every placement waits for the build, then the worst placement.
 CREATE FUNCTION deployment_status_from_placements (deployment UUID) RETURNS deployment_status LANGUAGE sql STABLE AS $$
     SELECT CASE
-        WHEN d.canceled_by_id IS NOT NULL OR NOT EXISTS (
+        WHEN d.canceled_by_audit_id IS NOT NULL OR NOT EXISTS (
             SELECT 1 FROM deployment_placements dp
             WHERE dp.deployment_id = d.id AND dp.status <> 'canceled') THEN 'canceled'
         WHEN bool_and(dp.status = 'pending') THEN 'building'
@@ -654,10 +648,8 @@ CREATE TABLE
         image_digest TEXT,
         cache_digest TEXT,
         message TEXT NOT NULL DEFAULT '',
-        created_by UUID NOT NULL,
-        -- Set when an API token created the build; created_by records the same token ID.
-        api_token_id UUID,
-        method deployment_method NOT NULL,
+        requested_by_audit_id UUID NOT NULL,
+        canceled_by_audit_id UUID,
         -- the W3C trace context of the request that created the build
         traceparent TEXT,
         created_at TIMESTAMPTZ NOT NULL DEFAULT NOW (),

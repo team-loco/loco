@@ -98,8 +98,8 @@ func TestCancelRevertsARegionToThePreviousDeployment(t *testing.T) {
 	}
 	canceled := f.getDeployment(t, second.GetDeploymentId())
 	if canceled.GetStatus() != deploymentv1.DeploymentStatus_DEPLOYMENT_STATUS_CANCELED ||
-		canceled.GetCanceledByName() != cancelUserName {
-		t.Fatalf("canceled deployment status=%v by=%q", canceled.GetStatus(), canceled.GetCanceledByName())
+		canceled.GetCanceledBy().GetName() != cancelUserName {
+		t.Fatalf("canceled deployment status=%v by=%v", canceled.GetStatus(), canceled.GetCanceledBy())
 	}
 	if got := f.deploymentStatus(t, uuid.MustParse(first.GetDeploymentId())); got != genDb.DeploymentStatusRunning {
 		t.Fatalf("previous deployment status = %s, want running", got)
@@ -468,9 +468,9 @@ func TestCancelImpactSkipsAnEarlierDeploymentThatFailed(t *testing.T) {
 	first, second, _, _ := twoRegionRollout(t, f)
 	failed := uuid.New()
 	if _, err := f.pool.Exec(t.Context(), `
-INSERT INTO deployments (id, resource_id, status, environment_id, spec, spec_version, trigger, actor_type, actor_id,
-  method, created_at)
-SELECT $1, resource_id, 'failed', environment_id, spec, spec_version, trigger, actor_type, actor_id, method,
+INSERT INTO deployments (id, resource_id, status, environment_id, spec, spec_version, trigger, requested_by_audit_id,
+  created_at)
+SELECT $1, resource_id, 'failed', environment_id, spec, spec_version, trigger, requested_by_audit_id,
   created_at + INTERVAL '1 microsecond'
 FROM deployments WHERE id = $2`, failed, uuid.MustParse(first)); err != nil {
 		t.Fatal(err)
@@ -495,9 +495,9 @@ func TestCancelWithRollbackPrunesHistory(t *testing.T) {
 	f.setLimit(t, limits.DeploymentHistory, 2)
 	old := uuid.New()
 	if _, err := f.pool.Exec(t.Context(), `
-INSERT INTO deployments (id, resource_id, status, environment_id, spec, spec_version, trigger, actor_type, actor_id,
-  method, created_at)
-SELECT $1, resource_id, 'superseded', environment_id, spec, spec_version, trigger, actor_type, actor_id, method,
+INSERT INTO deployments (id, resource_id, status, environment_id, spec, spec_version, trigger, requested_by_audit_id,
+  created_at)
+SELECT $1, resource_id, 'superseded', environment_id, spec, spec_version, trigger, requested_by_audit_id,
   created_at - INTERVAL '5 days'
 FROM deployments WHERE id = $2`, old, uuid.MustParse(first)); err != nil {
 		t.Fatal(err)

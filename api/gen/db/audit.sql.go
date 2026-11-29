@@ -170,6 +170,30 @@ func (q *Queries) InsertAuditRecord(ctx context.Context, arg InsertAuditRecordPa
 	return id, err
 }
 
+const listAuditPrincipals = `-- name: ListAuditPrincipals :many
+SELECT id, principal FROM audit_principals WHERE id = ANY($1::uuid[])
+`
+
+func (q *Queries) ListAuditPrincipals(ctx context.Context, ids []uuid.UUID) ([]AuditPrincipal, error) {
+	rows, err := q.db.Query(ctx, listAuditPrincipals, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []AuditPrincipal
+	for rows.Next() {
+		var i AuditPrincipal
+		if err := rows.Scan(&i.ID, &i.Principal); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listClusterAuditRecords = `-- name: ListClusterAuditRecords :many
 SELECT seq, stream_position, id, action, outcome, outcome_reason, repeat_count, org_id, workspace_id, resource_id, environment_id, target_type, target_id, target_name, principal_type, principal_id, principal_name, principal_email, credential_type, credential_id, credential_name, token_owner_type, token_owner_id, acted_as_operator, client_ip, user_agent, request_id, traceparent, changes, data, occurred_at FROM audit_log
 WHERE target_type = 'cluster' AND target_id = $1

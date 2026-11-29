@@ -46,12 +46,6 @@ import { useLayout } from "@/lib/layout";
 import { BUILD_LOG_LIMIT, useBuildLog } from "./useBuilds";
 import { withCode } from "@/components/design/InlineCode";
 
-export interface BuildActor {
-	name: string;
-	email: string;
-	avatarUrl: string;
-}
-
 export interface BuildDeploymentLink {
 	tag: string;
 	onOpen: () => void;
@@ -119,7 +113,6 @@ function BuildLog({ build, workspaceId }: { build: Build; workspaceId: string })
 
 export function BuildDetail({
 	build,
-	actors,
 	workspaceId,
 	deployment,
 	logsHref,
@@ -127,7 +120,6 @@ export function BuildDetail({
 	onCanceled,
 }: {
 	build: Build;
-	actors: ReadonlyMap<string, BuildActor>;
 	workspaceId: string;
 	deployment: BuildDeploymentLink | undefined;
 	logsHref: string | undefined;
@@ -141,7 +133,7 @@ export function BuildDetail({
 		build.originEnvironmentId ??
 		"Not recorded";
 	const message = buildMessage(build);
-	const starter = buildStarter(build, actors.get(build.createdBy));
+	const starter = buildStarter(build);
 	const starterFact = starter.detail === "" ? starter.name : `${starter.name}, ${starter.detail}`;
 	const facts: [string, string][] = [
 		["Build ID", build.id],
@@ -340,7 +332,6 @@ export function parseVisibility(value: unknown): Visibility {
 }
 
 function buildColumns(
-	actors: ReadonlyMap<string, BuildActor>,
 	nowMs: number,
 	openId: string | null,
 	onOpen: (id: string | null) => void,
@@ -373,14 +364,14 @@ function buildColumns(
 			size: 220,
 			minSize: 90,
 			cell: ({ row: { original: build } }) => {
-				const actor = actors.get(build.createdBy);
-				const starter = buildStarter(build, actor);
+				const requester = build.requestedBy;
+				const starter = buildStarter(build);
 				return (
 					<span className="flex min-w-0 items-center gap-2">
 						<MemberAvatar
-							name={actor?.name ?? starter.name}
-							email={actor?.email ?? ""}
-							avatarUrl={actor?.avatarUrl ?? ""}
+							name={starter.name}
+							email={requester?.email ?? ""}
+							avatarUrl={requester?.avatarUrl ?? ""}
 							className="size-5.5"
 						/>
 						<span className="flex min-w-0 flex-col">
@@ -441,7 +432,6 @@ function buildColumns(
 
 export function BuildsTable({
 	builds,
-	actors,
 	workspaceId,
 	nowMs,
 	canWrite,
@@ -454,7 +444,6 @@ export function BuildsTable({
 	emptyText,
 }: {
 	builds: Build[];
-	actors: ReadonlyMap<string, BuildActor>;
 	workspaceId: string;
 	nowMs: number;
 	canWrite: boolean;
@@ -469,7 +458,7 @@ export function BuildsTable({
 	const [shownColumns, setShownColumns] = useLayout("tables.history.builds", parseVisibility);
 	const columnVisibility: Visibility = { took: false, ...shownColumns };
 	const table = useDataTable("builds", {
-		columns: buildColumns(actors, nowMs, openId, onOpen, {
+		columns: buildColumns(nowMs, openId, onOpen, {
 			canWrite,
 			onCanceled,
 			onShowDeployments,
@@ -499,7 +488,6 @@ export function BuildsTable({
 				openId === row.id ? (
 					<BuildDetail
 						build={row.original}
-						actors={actors}
 						workspaceId={workspaceId}
 						deployment={deploymentFor(row.id)}
 						logsHref={logsHref(row.id, row.original)}

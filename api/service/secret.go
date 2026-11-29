@@ -148,8 +148,7 @@ func (s *SecretServer) SetSecrets(
 	if err != nil {
 		return nil, err
 	}
-	p, err := principalFrom(ctx)
-	if err != nil {
+	if _, err = principalFrom(ctx); err != nil {
 		return nil, err
 	}
 	values := req.GetValues()
@@ -165,7 +164,7 @@ func (s *SecretServer) SetSecrets(
 	}
 
 	for range setSecretsAttempts {
-		response, setErr := s.setSecretsOnce(ctx, target, p.Entity, names, values)
+		response, setErr := s.setSecretsOnce(ctx, target, names, values)
 		if errors.Is(setErr, errKeyChanged) {
 			continue
 		}
@@ -194,7 +193,6 @@ func (s *SecretServer) checkRequestSize(ctx context.Context, target secretTarget
 func (s *SecretServer) setSecretsOnce(
 	ctx context.Context,
 	target secretTarget,
-	updatedBy genDb.Entity,
 	names []string,
 	values map[string]string,
 ) (*secretv1.SetSecretsResponse, error) {
@@ -226,8 +224,7 @@ func (s *SecretServer) setSecretsOnce(
 
 		params := genDb.UpsertSecretsParams{
 			EnvironmentID: target.env.ID,
-			UpdatedByType: string(updatedBy.Type),
-			UpdatedByID:   updatedBy.ID,
+			AuditID:       uuid.Must(uuid.NewV7()),
 		}
 		added := int64(0)
 		for _, name := range names {
@@ -314,6 +311,7 @@ func (s *SecretServer) writeSecrets(
 	revision := lockedRevision + 1
 	response.Revision = revision
 	action := target.action(audit.SecretSet, params.Names, revision)
+	action.ID = params.AuditID
 	action.Changes = secretChanges(params)
 	return audit.Record(ctx, qtx, action)
 }

@@ -199,14 +199,14 @@ func TestClusterOperationsBuildAttention(t *testing.T) {
 			id := uuid.New()
 			if _, err := f.pool.Exec(
 				t.Context(),
-				`INSERT INTO builds (method, platform, id, resource_id, cluster_id, status, source_type,
- source_key, source_size, dockerfile_path, image_repository, created_by, message)
-VALUES ('cli', 'linux/amd64', $1, $2, $3, $6, 'upload', $4, 10, 'Dockerfile', 'registry.loco.test/x', $5, $7)`,
+				`INSERT INTO builds (platform, id, resource_id, cluster_id, status, source_type,
+ source_key, source_size, dockerfile_path, image_repository, requested_by_audit_id, message)
+VALUES ('linux/amd64', $1, $2, $3, $6, 'upload', $4, 10, 'Dockerfile', 'registry.loco.test/x', $5, $7)`,
 				id,
 				f.resourceID,
 				f.clusterID,
 				id.String(),
-				f.userID,
+				f.requestedBy,
 				status,
 				status,
 			); err != nil {
@@ -290,11 +290,11 @@ func TestClusterOperationsActivityCombinesIndexedRelatedSources(t *testing.T) {
 	deployment := f.deployAs(t, genDb.DeploymentActorTypeUser, f.userID)
 	build := uuid.New()
 	if _, err := f.pool.Exec(t.Context(), `INSERT INTO builds
-(method, platform, id, resource_id, cluster_id, status, source_type, source_key, source_size,
- dockerfile_path, image_repository, created_by, message)
-VALUES ('cli', 'linux/amd64', $1, $2, $3, 'failed', 'upload', $4, 10, 'Dockerfile',
+(platform, id, resource_id, cluster_id, status, source_type, source_key, source_size,
+ dockerfile_path, image_repository, requested_by_audit_id, message)
+VALUES ('linux/amd64', $1, $2, $3, 'failed', 'upload', $4, 10, 'Dockerfile',
         'registry.loco.test/x', $5, 'build failed')`,
-		build, f.resourceID, f.clusterID, build.String(), f.userID,
+		build, f.resourceID, f.clusterID, build.String(), f.requestedBy,
 	); err != nil {
 		t.Fatal(err)
 	}

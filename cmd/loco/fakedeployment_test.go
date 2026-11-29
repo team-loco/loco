@@ -10,6 +10,7 @@ import (
 
 	"google.golang.org/protobuf/types/known/timestamppb"
 
+	auditv1 "github.com/team-loco/loco/gen/go/loco/audit/v1"
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
 	"github.com/team-loco/loco/gen/go/loco/deployment/v1/deploymentv1connect"
 )
@@ -118,7 +119,9 @@ func (s *fakeDeploymentService) WatchDeployment(
 		outcome = deploymentv1.DeploymentStatus_DEPLOYMENT_STATUS_RUNNING
 	}
 	deployment.Status = outcome
-	deployment.CanceledByName = canceledBy
+	if canceledBy != "" {
+		deployment.CanceledBy = &auditv1.PrincipalSnapshot{Type: "user", Name: canceledBy}
+	}
 	placement.Status = deploymentv1.PlacementStatus(
 		deploymentv1.PlacementStatus_value["PLACEMENT_STATUS_"+strings.TrimPrefix(outcome.String(), "DEPLOYMENT_STATUS_")],
 	)

@@ -209,15 +209,15 @@ func TestPlanReportsCreateUpdateImportAndDelete(t *testing.T) {
 func (f *deployFixture) addSucceededBuild(t *testing.T, resourceName, dockerfile, buildContext string) uuid.UUID {
 	t.Helper()
 	insert := `
-INSERT INTO builds (method, platform, resource_id, status, source_type, source_key, source_size, dockerfile_path,
+INSERT INTO builds (platform, resource_id, status, source_type, source_key, source_size, dockerfile_path,
                     context,
-                    image_repository, image_digest, created_by, finished_at)
-SELECT 'cli', 'linux/amd64', r.id, 'succeeded', 'upload', 'src/' || gen_random_uuid(), 1, $3, $4,
+                    image_repository, image_digest, requested_by_audit_id, finished_at)
+SELECT 'linux/amd64', r.id, 'succeeded', 'upload', 'src/' || gen_random_uuid(), 1, $3, $4,
        'registry.loco.test/' || r.slug,
-       $2, u.id, NOW()
-FROM resources r, users u WHERE r.slug = $1
+       $2, $5, NOW()
+FROM resources r WHERE r.slug = $1
 RETURNING id`
-	args := []any{resourceName, testDigest, dockerfile, buildContext}
+	args := []any{resourceName, testDigest, dockerfile, buildContext, f.requestedBy}
 	var id uuid.UUID
 	if err := f.pool.QueryRow(context.Background(), insert, args...).Scan(&id); err != nil {
 		t.Fatalf("add build for %s: %v", resourceName, err)
@@ -232,9 +232,9 @@ func (f *deployFixture) runBuild(t *testing.T, resourceName string, buildID uuid
 		testRegistryHost, resourceName, testDigest, buildID, testRegion)
 	insert := `
 WITH d AS (
-    INSERT INTO deployments (actor_type, actor_id, method, resource_id, status, trigger,
+    INSERT INTO deployments (requested_by_audit_id, resource_id, status, trigger,
                              spec, spec_version, environment_id, started_at)
-    SELECT 'user', (SELECT created_by FROM environments WHERE id = $5), 'cli', id, 'running', 'deploy',
+    SELECT $6, id, 'running', 'deploy',
            $4, 1, $5, NOW() FROM resources WHERE name = $1
     RETURNING id, resource_id
 ), dp AS (
@@ -243,7 +243,7 @@ WITH d AS (
 )
 INSERT INTO placements (resource_id, cluster_id, region, deployment_id, environment_id, desired_spec)
 SELECT resource_id, $3, $2, id, $5, '{"app_spec":{}}' FROM d`
-	args := []any{resourceName, testRegion, f.clusterID, spec, f.envID}
+	args := []any{resourceName, testRegion, f.clusterID, spec, f.envID, f.requestedBy}
 	if _, err := f.pool.Exec(context.Background(), insert, args...); err != nil {
 		t.Fatalf("run build for %s: %v", resourceName, err)
 	}

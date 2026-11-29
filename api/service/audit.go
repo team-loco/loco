@@ -9,6 +9,7 @@ import (
 	"connectrpc.com/connect/v2"
 	"github.com/google/uuid"
 	"google.golang.org/genproto/googleapis/rpc/errdetails"
+	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/types/known/structpb"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
@@ -340,4 +341,13 @@ func auditRecordProto(e audit.Entry) *auditv1.AuditRecord {
 		}
 	}
 	return out
+}
+
+// principalSnapshot decodes a principal from the audit_principals view.
+func principalSnapshot(raw []byte) (*auditv1.PrincipalSnapshot, error) {
+	snapshot := &auditv1.PrincipalSnapshot{}
+	if err := protojson.Unmarshal(raw, snapshot); err != nil {
+		return nil, fmt.Errorf("decode principal snapshot: %w", err)
+	}
+	return snapshot, nil
 }

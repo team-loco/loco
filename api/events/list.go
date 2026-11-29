@@ -46,20 +46,30 @@ type Entry struct {
 	Region   string
 	// OrgName is the organization's name; empty when it is deleted or the event belongs to none.
 	OrgName string
+	// Initiator is the audit_principals principal that requested the build or deployment the
+	// event is about; nil for other events and for pruned builds and deployments.
+	Initiator []byte
 }
 
 const listSelect = `SELECT e.seq, e.stream_position, e.id, e.type, e.org_id, e.workspace_id, e.resource_id,
 	e.environment_id, e.deployment_id, e.producer_type, e.producer_id, e.subject_type, e.subject_id, e.reason,
 	e.message, e.request_id, e.traceparent, e.data, e.occurred_at, e.recorded_at,
-	event_title(e.type, e.data), event_severity(e.type), event_region(e.data), COALESCE(o.name, '')` + listFrom
+	event_title(e.type, e.data), event_severity(e.type), event_region(e.data), COALESCE(o.name, ''),
+	ip.principal` + listTables + `
+LEFT JOIN builds sb ON e.subject_type = '` + SubjectBuild + `' AND sb.id = e.subject_id
+LEFT JOIN deployments sd ON e.subject_type = '` + SubjectDeployment + `' AND sd.id = e.subject_id
+LEFT JOIN audit_principals ip ON ip.id = COALESCE(sb.requested_by_audit_id, sd.requested_by_audit_id)
+WHERE true`
 
-const listFrom = `
+const listFrom = listTables + `
+WHERE true`
+
+const listTables = `
 FROM events e
 LEFT JOIN organizations o ON o.id = e.org_id
 LEFT JOIN resources r ON r.id = e.resource_id
 LEFT JOIN workspaces w ON w.id = e.workspace_id
-LEFT JOIN environments n ON n.id = e.environment_id
-WHERE true`
+LEFT JOIN environments n ON n.id = e.environment_id`
 
 // List reads the events q selects, newest first, or in stream order for a stream.
 func List(ctx context.Context, db genDb.DBTX, q Query) ([]Entry, error) {
@@ -74,7 +84,7 @@ func List(ctx context.Context, db genDb.DBTX, q Query) ([]Entry, error) {
 			&e.Seq, &e.StreamPosition, &e.ID, &e.Type, &e.OrgID, &e.WorkspaceID, &e.ResourceID, &e.EnvironmentID,
 			&e.DeploymentID, &e.ProducerType, &e.ProducerID, &e.SubjectType, &e.SubjectID, &e.Reason, &e.Message,
 			&e.RequestID, &e.Traceparent, &e.Data, &e.OccurredAt, &e.RecordedAt,
-			&e.Title, &e.Severity, &e.Region, &e.OrgName,
+			&e.Title, &e.Severity, &e.Region, &e.OrgName, &e.Initiator,
 		)
 		return e, err
 	})

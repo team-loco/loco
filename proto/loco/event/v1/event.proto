@@ -5,6 +5,7 @@ package loco.event.v1;
 import "buf/validate/validate.proto";
 import "google/protobuf/struct.proto";
 import "google/protobuf/timestamp.proto";
+import "loco/audit/v1/audit.proto";
 
 option go_package = "github.com/team-loco/loco/gen/go/loco/event/v1;eventv1";
 
@@ -56,6 +57,9 @@ message Event {
   string message = 26;
   // When the producer observed it.
   google.protobuf.Timestamp occurred_at = 27;
+  // For an event about a build or deployment, the principal of the audit record that requested
+  // it. Context for the event, never its actor.
+  loco.audit.v1.PrincipalSnapshot initiator = 28;
 }
 
 message ListEventsRequest {

@@ -27,6 +27,7 @@ import (
 	"github.com/team-loco/loco/api/pkg/converter"
 	"github.com/team-loco/loco/api/pkg/pgnotify"
 	"github.com/team-loco/loco/api/pkg/servicedefaults"
+	auditv1 "github.com/team-loco/loco/gen/go/loco/audit/v1"
 	configv1 "github.com/team-loco/loco/gen/go/loco/config/v1"
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
 	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
@@ -113,7 +114,7 @@ func deploymentToProto(row genDb.GetDeploymentViewRow) (*deploymentv1.Deployment
 		commit = &deploymentv1.SourceCommit{Sha: *d.CommitSha, Dirty: d.CommitDirty, Message: row.CommitMessage}
 	}
 	var views []placementView
-	if err := json.Unmarshal(row.Placements, &views); err != nil {
+	if err = json.Unmarshal(row.Placements, &views); err != nil {
 		return nil, fmt.Errorf("decode placements of deployment %s: %w", d.ID, err)
 	}
 	placements := make([]*deploymentv1.DeploymentPlacement, 0, len(views))
@@ -135,7 +136,7 @@ func deploymentToProto(row genDb.GetDeploymentViewRow) (*deploymentv1.Deployment
 		if view.SupersededBy != nil {
 			placement.SupersededBy = view.SupersededBy.String()
 		}
-		if err := setPlacementRollout(
+		if err = setPlacementRollout(
 			placement,
 			spec.GetService().GetBuild().GetBuildId(),
 			view.Rollout,
@@ -144,6 +145,16 @@ func deploymentToProto(row genDb.GetDeploymentViewRow) (*deploymentv1.Deployment
 			return nil, err
 		}
 		placements = append(placements, placement)
+	}
+	requestedBy, err := principalSnapshot(row.RequestedBy)
+	if err != nil {
+		return nil, fmt.Errorf("decode requester of deployment %s: %w", d.ID, err)
+	}
+	var canceledBy *auditv1.PrincipalSnapshot
+	if row.CanceledBy != nil {
+		if canceledBy, err = principalSnapshot(row.CanceledBy); err != nil {
+			return nil, fmt.Errorf("decode canceler of deployment %s: %w", d.ID, err)
+		}
 	}
 	source := ""
 	if d.SourceDeploymentID != nil {
@@ -160,17 +171,13 @@ func deploymentToProto(row genDb.GetDeploymentViewRow) (*deploymentv1.Deployment
 		CompletedAt:        optionalTimestamp(d.CompletedAt),
 		SpecVersion:        d.SpecVersion,
 		Spec:               spec,
-		ActorType:          parseDeploymentActorType(d.ActorType),
-		ActorId:            d.ActorID.String(),
-		ActorName:          row.ActorName,
-		ActorAvatarUrl:     row.ActorAvatarUrl,
-		Method:             parseDeploymentMethod(d.Method),
 		Commit:             commit,
 		Placements:         placements,
 		Trigger:            deploymentTriggers[d.Trigger],
 		SourceDeploymentId: source,
-		CanceledByName:     row.CanceledByName,
 		ResourceName:       row.ResourceName,
+		RequestedBy:        requestedBy,
+		CanceledBy:         canceledBy,
 	}, nil
 }
 
@@ -244,8 +251,7 @@ func (s *DeploymentServer) CreateDeployment(
 	ctx context.Context,
 	req *deploymentv1.CreateDeploymentRequest,
 ) (*deploymentv1.CreateDeploymentResponse, error) {
-	principal, err := principalFrom(ctx)
-	if err != nil {
+	if _, err := principalFrom(ctx); err != nil {
 		return nil, err
 	}
 
@@ -365,13 +371,12 @@ func (s *DeploymentServer) CreateDeployment(
 		}
 
 		var txErr error
+		requested := uuid.Must(uuid.NewV7())
 		deploymentID, txErr = createDeployment(ctx, qtx, &counts, newDeployment{
 			params: genDb.CreateDeploymentParams{
 				ResourceID:         resourceID,
 				EnvironmentID:      environmentID,
-				ActorType:          principal.ActorType,
-				ActorID:            principal.ActorID,
-				Method:             principal.Method,
+				RequestedByAuditID: requested,
 				CommitSha:          sourceCommitSHA(input.commit),
 				CommitDirty:        input.commit.GetDirty(),
 				Trigger:            trigger,
@@ -388,7 +393,16 @@ func (s *DeploymentServer) CreateDeployment(
 		if bumpErr := bumpEnvironmentRevision(ctx, qtx, environmentID); bumpErr != nil {
 			return bumpErr
 		}
-		return recordDeploymentCreated(ctx, qtx, lockedResource, environmentID, deploymentID, regions, trigger)
+		return recordDeploymentCreated(
+			ctx,
+			qtx,
+			requested,
+			lockedResource,
+			environmentID,
+			deploymentID,
+			regions,
+			trigger,
+		)
 	})
 	if err != nil {
 		return nil, err
@@ -860,30 +874,6 @@ func sourceCommitSHA(commit *deploymentv1.SourceCommit) *string {
 		return nil
 	}
 	return new(commit.GetSha())
-}
-
-func parseDeploymentActorType(actor genDb.DeploymentActorType) deploymentv1.DeploymentActorType {
-	switch actor {
-	case genDb.DeploymentActorTypeUser:
-		return deploymentv1.DeploymentActorType_DEPLOYMENT_ACTOR_TYPE_USER
-	case genDb.DeploymentActorTypeApiToken:
-		return deploymentv1.DeploymentActorType_DEPLOYMENT_ACTOR_TYPE_API_TOKEN
-	default:
-		return deploymentv1.DeploymentActorType_DEPLOYMENT_ACTOR_TYPE_UNSPECIFIED
-	}
-}
-
-func parseDeploymentMethod(method genDb.DeploymentMethod) deploymentv1.DeploymentMethod {
-	switch method {
-	case genDb.DeploymentMethodApiToken:
-		return deploymentv1.DeploymentMethod_DEPLOYMENT_METHOD_API_TOKEN
-	case genDb.DeploymentMethodCli:
-		return deploymentv1.DeploymentMethod_DEPLOYMENT_METHOD_CLI
-	case genDb.DeploymentMethodWeb:
-		return deploymentv1.DeploymentMethod_DEPLOYMENT_METHOD_WEB
-	default:
-		return deploymentv1.DeploymentMethod_DEPLOYMENT_METHOD_UNSPECIFIED
-	}
 }
 
 // workspaceLimits returns the organization of a workspace and its limits.
