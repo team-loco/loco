@@ -26,11 +26,13 @@ func TestADeployThatDoesNotFitIsRefused(t *testing.T) {
 		t.Fatalf("deploy of 20 cores succeeded:\n%s", result.Output())
 	}
 	t.Logf("deploy refusal:\n%s", result.Output())
+	// The CLI wraps the message to the terminal width.
+	output := strings.Join(strings.Fields(result.Output()), " ")
 	for _, want := range []string{
 		"not enough free room: " + p.Region + " has room right now for ",
 		"of the 10 replicas the deployment starts at once, 2000m CPU and 4Gi memory each",
 	} {
-		if !strings.Contains(result.Output(), want) {
+		if !strings.Contains(output, want) {
 			t.Fatalf("deploy refusal:\n%s\nwant it to say %q", result.Output(), want)
 		}
 	}
