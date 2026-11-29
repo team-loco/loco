@@ -38,10 +38,22 @@ with session(repo / "tests/ui/out/system-audit") as browser:
         )
     ).to_have_count(0)
     page.goto(ui + "/system/audit")
+    denied = page.get_by_role("alert")
     expect(
-        page.get_by_text("Only admins can see the audit log", exact=True)
+        denied.get_by_text(
+            "Only installation admins can see the installation audit log", exact=True
+        )
     ).to_be_visible()
+    expect(denied).to_contain_text("System reader")
+    expect(denied).not_to_contain_text("Member")
+    # Nothing to search, filter or stream for someone who cannot read the log.
     expect(page.get_by_role("table", name="Audit events")).to_have_count(0)
+    expect(page.get_by_role("combobox", name="Search and filter")).to_have_count(0)
+    expect(page.get_by_role("button", name="Live", exact=True)).to_have_count(0)
+    expect(page.get_by_role("button", name=re.compile(r"^Past 7 days"))).to_have_count(
+        0
+    )
+    expect(page.get_by_role("button", name="Event", exact=True)).to_have_count(0)
     context.close()
 
     # A system admin reads every organization's records and the installation's own.

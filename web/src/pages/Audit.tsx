@@ -24,6 +24,7 @@ import { ToggleChip } from "@/components/design/ToggleChip";
 import { useOrgWorkspace } from "@/context/ContextProvider";
 import { orgMembersOptions } from "@/hooks/completeMembers";
 import { useAuditAccess } from "@/hooks/useAuditAccess";
+import { errorKind } from "@/lib/error-handler";
 import { useHeldWhileClosed } from "@/hooks/useHeldWhileClosed";
 import { useOrgFilterChoices } from "@/hooks/orgFilterChoices";
 import { useWorkspaceFilterChoices } from "@/hooks/orgWorkspaces";
@@ -313,6 +314,22 @@ export function Audit({ system = false }: { system?: boolean }) {
 		setFilters(fix.params);
 	};
 
+	const deniedScope = system ? "installation" : "audit";
+	if (loadError !== null && errorKind(loadError) === "denied") {
+		return (
+			<Page>
+				<PageHeader title="Audit log" />
+				<ErrorState
+					error={loadError}
+					what="the audit log"
+					rpc={listAudit}
+					scope={deniedScope}
+					onRetry={query.refetch}
+				/>
+			</Page>
+		);
+	}
+
 	return (
 		<Page>
 			<PageHeader
@@ -342,7 +359,13 @@ export function Audit({ system = false }: { system?: boolean }) {
 			/>
 			<EventStreamNotice error={subscription.error} onRetry={subscription.retry} />
 			{loadError !== null && (
-				<ErrorState error={loadError} what="the audit log" rpc={listAudit} scope="audit" onRetry={query.refetch} />
+				<ErrorState
+					error={loadError}
+					what="the audit log"
+					rpc={listAudit}
+					scope={deniedScope}
+					onRetry={query.refetch}
+				/>
 			)}
 			<div className="flex flex-col gap-2">
 				<QueryInput

@@ -809,6 +809,11 @@ VALUES('workspace.created','{org}','{shared}','system','none',jsonb_build_object
     expect(
         page.get_by_text("Only admins can see the audit log", exact=True)
     ).to_be_visible()
+    expect(page.get_by_role("button", name="Live", exact=True)).to_have_count(0)
+    expect(page.get_by_role("button", name=re.compile(r"^Past 7 days"))).to_have_count(
+        0
+    )
+    expect(page.get_by_role("combobox", name="Search and filter")).to_have_count(0)
     assert not errors, errors
     context.close()
     browser.close()

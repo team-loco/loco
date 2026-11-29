@@ -23,7 +23,8 @@ import { useEnvironments } from "@/hooks/useEnvironment";
 import { useWorkspace } from "@/hooks/useWorkspace";
 import { orgMembersOptions } from "@/hooks/completeMembers";
 import { useCopy } from "@/hooks/useCopy";
-import { useMyScopes } from "@/hooks/useMyScopes";
+import { scopeLevel, useMyScopes } from "@/hooks/useMyScopes";
+import { EntityType, Scope, type EntityScope } from "@gen/loco/token/v1/token_pb";
 import { errorKind, getErrorMessage, requestId } from "@/lib/error-handler";
 import { cn } from "@/lib/utils";
 import { userLabel } from "@/lib/user";
@@ -37,8 +38,8 @@ import { EmptyHero } from "./EmptyHero";
 import { Spinner } from "./Spinner";
 import { withCode } from "@/components/design/InlineCode";
 
-/** What the caller is missing when the load is denied: the workspace, an admin role, an admin role for the audit log, or the whole organization. */
-export type DeniedScope = "workspace" | "role" | "audit" | "org";
+/** What the caller is missing when the load is denied: the workspace, an admin role, an admin role for the audit log, the installation admin role for the installation's audit log, or the whole organization. */
+export type DeniedScope = "workspace" | "role" | "audit" | "installation" | "org";
 
 const RATE_RETRY_S = 12;
 const RING_R = 26;
@@ -236,9 +237,10 @@ function Denied({ scope, className }: { scope: DeniedScope; className: string | 
 	const { user } = useAuth();
 	const { activeOrgId, activeWorkspaceId, orgs } = useOrgWorkspace();
 	const { workspace } = useWorkspace(activeOrgId, activeWorkspaceId);
-	const { orgLevel } = useMyScopes();
+	const { orgLevel, scopes } = useMyScopes();
 	const orgId = activeOrgId ?? "";
-	const members = useQuery({ ...orgMembersOptions(transport, orgId), enabled: orgId !== "" && scope !== "org" });
+	const orgRole = scope !== "org" && scope !== "installation";
+	const members = useQuery({ ...orgMembersOptions(transport, orgId), enabled: orgId !== "" && orgRole });
 	const org = orgs.find((o) => o.id === activeOrgId)?.name ?? "this organization";
 	const ws = workspace?.name ?? "this workspace";
 	const admins = (members.data?.members ?? []).flatMap((m) =>
@@ -256,6 +258,10 @@ function Denied({ scope, className }: { scope: DeniedScope; className: string | 
 		audit: {
 			title: "Only admins can see the audit log",
 			body: "You’re a Member. Organization and workspace admins can see who changed what.",
+		},
+		installation: {
+			title: "Only installation admins can see the installation audit log",
+			body: "You’re a system reader. Installation admins can see who changed what across organizations and the installation.",
 		},
 		org: {
 			title: withCode`You’re not a member of ${org}`,
@@ -276,7 +282,8 @@ function Denied({ scope, className }: { scope: DeniedScope; className: string | 
 							className="size-6"
 						/>
 						You
-						{scope !== "org" && <Badge size="sm">{orgLevel(orgId) >= 3 ? "Admin" : "Member"}</Badge>}
+						{orgRole && <Badge size="sm">{orgLevel(orgId) >= 3 ? "Admin" : "Member"}</Badge>}
+						{scope === "installation" && <Badge size="sm">{systemRoleLabel(scopes)}</Badge>}
 						<LockIcon className="ml-0.5 size-[13px] text-err" />
 					</div>
 					{admins.length > 0 && (
@@ -301,6 +308,14 @@ function Denied({ scope, className }: { scope: DeniedScope; className: string | 
 			subtitle={copy.body}
 		/>
 	);
+}
+
+/** The caller's installation role as the denied panel names it. */
+function systemRoleLabel(scopes: readonly EntityScope[]): string {
+	const admin = scopes.some(
+		(s) => s.entityType === EntityType.SYSTEM && scopeLevel(s.scope) >= scopeLevel(Scope.ADMIN),
+	);
+	return admin ? "System admin" : "System reader";
 }
 
 class Countdown {
