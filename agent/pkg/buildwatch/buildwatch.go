@@ -326,6 +326,9 @@ func statusOf(build *locoControllerV1.Build) (*agentv1.BuildStatus, bool) {
 	if build.Status.StageSince != nil {
 		status.StageSince = timestamppb.New(build.Status.StageSince.Time)
 	}
+	if build.Status.FinishedAt != nil {
+		status.FinishedAt = timestamppb.New(build.Status.FinishedAt.Time)
+	}
 	if phase == agentv1.BuildPhase_BUILD_PHASE_SUCCEEDED {
 		status.ImageDigest = build.Status.ImageDigest
 		status.CacheDigest = build.Status.CacheDigest

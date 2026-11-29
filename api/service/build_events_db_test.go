@@ -88,10 +88,19 @@ func (f *buildFixture) wantBuildOutcome(
 		row.orgID == nil || row.orgID.String() != f.organizationID(t) {
 		t.Fatalf("build %s outcome scope = %+v", id, row)
 	}
-	wantCluster := producer == genDb.ProducerTypeBuilder
-	if row.producer != producer || (row.producerID != nil) != wantCluster ||
-		wantCluster && *row.producerID != f.clusterID {
-		t.Fatalf("build %s outcome producer = %s/%v, want %s", id, row.producer, row.producerID, producer)
+	var wantCluster *uuid.UUID
+	if producer == genDb.ProducerTypeBuilder {
+		wantCluster = &f.clusterID
+	}
+	if row.producer != producer || !sameID(row.producerID, wantCluster) {
+		t.Fatalf(
+			"build %s outcome producer = %s/%v, want %s/%v",
+			id,
+			row.producer,
+			row.producerID,
+			producer,
+			wantCluster,
+		)
 	}
 	if row.message != message {
 		t.Fatalf("build %s outcome message = %q, want %q", id, row.message, message)
@@ -226,10 +235,18 @@ func TestTokenBuildFailureNamesTheBuilder(t *testing.T) {
 		t.Fatalf("build.failed events = %v, want one", failed)
 	}
 	ev := failed[0]
-	if ev.producer != genDb.ProducerTypeBuilder || ev.producerID == nil || *ev.producerID != f.clusterID {
+	if ev.producer != genDb.ProducerTypeBuilder || !sameID(ev.producerID, &f.clusterID) {
 		t.Fatalf("build.failed producer = %s/%v, want the builder on %s", ev.producer, ev.producerID, f.clusterID)
 	}
 	if ev.reason != events.BuildFailureBuild || len(ev.data) != 3 {
 		t.Fatalf("build.failed reason %q, data %v, want the build's reason and no requester", ev.reason, ev.data)
 	}
+}
+
+// sameID reports whether two optional IDs are both unset or equal.
+func sameID(got, want *uuid.UUID) bool {
+	if got == nil || want == nil {
+		return got == want
+	}
+	return *got == *want
 }

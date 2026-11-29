@@ -24,6 +24,7 @@ type deploymentFailedEvent struct {
 	producer   genDb.ProducerType
 	producerID *uuid.UUID
 	envID      uuid.UUID
+	reason     string
 	message    string
 	data       map[string]any
 }
@@ -31,7 +32,7 @@ type deploymentFailedEvent struct {
 func (f *deployFixture) deploymentFailedEvents(t *testing.T, id uuid.UUID) []deploymentFailedEvent {
 	t.Helper()
 	rows, err := f.pool.Query(t.Context(),
-		`SELECT producer_type, producer_id, environment_id, message, data FROM events
+		`SELECT producer_type, producer_id, environment_id, reason, message, data FROM events
 		 WHERE type = $1 AND subject_type = $2 AND subject_id = $3 ORDER BY seq`,
 		events.DeploymentFailed, events.SubjectDeployment, id)
 	if err != nil {
@@ -42,7 +43,14 @@ func (f *deployFixture) deploymentFailedEvents(t *testing.T, id uuid.UUID) []dep
 	for rows.Next() {
 		var ev deploymentFailedEvent
 		var raw []byte
-		if scanErr := rows.Scan(&ev.producer, &ev.producerID, &ev.envID, &ev.message, &raw); scanErr != nil {
+		if scanErr := rows.Scan(
+			&ev.producer,
+			&ev.producerID,
+			&ev.envID,
+			&ev.reason,
+			&ev.message,
+			&raw,
+		); scanErr != nil {
 			t.Fatal(scanErr)
 		}
 		if jsonErr := json.Unmarshal(raw, &ev.data); jsonErr != nil {
@@ -123,10 +131,11 @@ func (f *deployFixture) apiToken(t *testing.T) uuid.UUID {
 
 func wantDeploymentFailedData(t *testing.T, f *deployFixture, got deploymentFailedEvent, id uuid.UUID, message string) {
 	t.Helper()
-	if got.producer != genDb.ProducerTypeAgent || got.producerID == nil || *got.producerID != f.clusterID ||
-		got.message != message {
-		t.Fatalf("deployment.failed producer %s/%v, message %q, want the agent on %s and %q",
-			got.producer, got.producerID, got.message, f.clusterID, message)
+	if got.producer != genDb.ProducerTypeAgent || !sameID(got.producerID, &f.clusterID) {
+		t.Fatalf("deployment.failed producer %s/%v, want the agent on %s", got.producer, got.producerID, f.clusterID)
+	}
+	if got.message != message {
+		t.Fatalf("deployment.failed message %q, want %q", got.message, message)
 	}
 	want := map[string]any{
 		events.FieldDeploymentID:  id.String(),
@@ -175,6 +184,9 @@ func TestDeploymentFailedRecordedOnceAcrossRepeatedReports(t *testing.T) {
 	if ev.envID != f.envID {
 		t.Fatalf("deployment.failed environment %s, want %s", ev.envID, f.envID)
 	}
+	if ev.reason != string(loco.ProblemDeployTimeout) {
+		t.Fatalf("deployment.failed reason %q, want %s", ev.reason, loco.ProblemDeployTimeout)
+	}
 	wantDeploymentFailedData(
 		t,
 		f,
@@ -206,6 +218,9 @@ func TestDeploymentFailedFromApplyErrorNamesTheAgentNotTheToken(t *testing.T) {
 		t.Fatalf("deployment.failed events = %d, want 1", len(got))
 	}
 	wantDeploymentFailedData(t, f, got[0], id, failedDeployMessage)
+	if got[0].reason != string(loco.ProblemApplyFailed) {
+		t.Fatalf("deployment.failed reason %q, want %s", got[0].reason, loco.ProblemApplyFailed)
+	}
 }
 
 func TestDeploymentFailedNotRecordedForOtherOutcomes(t *testing.T) {

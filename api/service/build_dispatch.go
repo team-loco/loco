@@ -365,10 +365,9 @@ func (s *AgentServer) failClusterBuilds(ctx context.Context, params genDb.FailCl
 			if err := FinishBuildDeployments(ctx, qtx, row.ID); err != nil {
 				return err
 			}
-			if err := events.ObserveBuild(
-				ctx, qtx, events.Producer{Type: genDb.ProducerTypeApi}, row.ID, row.ResourceID, events.BuildFailed,
-				events.BuildFailureBuild, params.Message, nil,
-			); err != nil {
+			if err := events.ObserveBuild(ctx, qtx, row.ID, row.ResourceID, events.Observation{
+				Type: events.BuildFailed, Reason: events.BuildFailureBuild, Message: params.Message,
+			}); err != nil {
 				return err
 			}
 		}
@@ -514,6 +513,10 @@ func (s *AgentServer) recordBuildStatus(
 			agentv1.BuildPhase_BUILD_PHASE_FAILED,
 			agentv1.BuildPhase_BUILD_PHASE_CANCELED:
 			params, publicFailure := buildFinishParams(status)
+			finishedAt := time.Time{}
+			if status.GetFinishedAt() != nil {
+				finishedAt = status.GetFinishedAt().AsTime()
+			}
 			params.ID, params.ClusterID = buildID, &clusterID
 			row, err := qtx.FinishBuild(ctx, params)
 			if errors.Is(err, pgx.ErrNoRows) {
@@ -523,35 +526,8 @@ func (s *AgentServer) recordBuildStatus(
 				return err
 			}
 			finished = &buildSource{id: row.ID, key: row.SourceKey}
-			switch params.Status {
-			case genDb.BuildStatusSucceeded:
-				if err := events.ObserveBuild(
-					ctx,
-					qtx,
-					builder,
-					row.ID,
-					row.ResourceID,
-					events.BuildSucceeded,
-					"",
-					"",
-					map[string]any{events.FieldImageDigest: *params.ImageDigest},
-				); err != nil {
-					return err
-				}
-			case genDb.BuildStatusFailed:
-				if err := events.ObserveBuild(
-					ctx,
-					qtx,
-					builder,
-					row.ID,
-					row.ResourceID,
-					events.BuildFailed,
-					events.BuildFailureBuild,
-					publicFailure,
-					nil,
-				); err != nil {
-					return err
-				}
+			if err := observeBuildOutcome(ctx, qtx, builder, row, params, publicFailure, finishedAt); err != nil {
+				return err
 			}
 		default:
 			return nil
@@ -597,6 +573,29 @@ func messageOr(message, fallback string) string {
 	return message
 }
 
+// observeBuildOutcome records the builder's report that a build succeeded or failed.
+func observeBuildOutcome(
+	ctx context.Context,
+	qtx *genDb.Queries,
+	builder events.Producer,
+	row genDb.FinishBuildRow,
+	params genDb.FinishBuildParams,
+	failure string,
+	finishedAt time.Time,
+) error {
+	outcome := events.Observation{Producer: &builder, OccurredAt: finishedAt}
+	switch params.Status {
+	case genDb.BuildStatusSucceeded:
+		outcome.Type = events.BuildSucceeded
+		outcome.Data = map[string]any{events.FieldImageDigest: *params.ImageDigest}
+	case genDb.BuildStatusFailed:
+		outcome.Type, outcome.Reason, outcome.Message = events.BuildFailed, events.BuildFailureBuild, failure
+	default:
+		return nil
+	}
+	return events.ObserveBuild(ctx, qtx, row.ID, row.ResourceID, outcome)
+}
+
 func buildFinishParams(status *agentv1.BuildStatus) (genDb.FinishBuildParams, string) {
 	params := genDb.FinishBuildParams{}
 	publicFailure := buildFailedMessage
@@ -617,6 +616,9 @@ func buildFinishParams(status *agentv1.BuildStatus) (genDb.FinishBuildParams, st
 	case agentv1.BuildPhase_BUILD_PHASE_FAILED:
 		params.Status = genDb.BuildStatusFailed
 		params.Message = messageOr(status.GetMessage(), buildFailedMessage)
+		if detail := status.GetMessage(); detail != "" {
+			publicFailure = buildFailedMessage + " " + detail
+		}
 	case agentv1.BuildPhase_BUILD_PHASE_CANCELED:
 		params.Status = genDb.BuildStatusCanceled
 		params.Message = messageOr(status.GetMessage(), buildCanceledMessage)

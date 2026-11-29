@@ -104,6 +104,8 @@ message BuildStatus {
   string message = 5 [(buf.validate.field).string.max_len = 4096];
   string stage = 6;
   google.protobuf.Timestamp stage_since = 7;
+  // When the build finished, for a succeeded, failed or canceled build.
+  google.protobuf.Timestamp finished_at = 8;
 }
 
 message Applied {

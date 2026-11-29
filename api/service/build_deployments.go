@@ -114,6 +114,9 @@ func updateBuildingDeployments(
 			}
 		}
 		cause := transitionCause{message: build.Message}
+		if build.Status == genDb.BuildStatusFailed {
+			cause.reason = string(loco.ProblemBuildFailed)
+		}
 		if err := recordDeploymentStatus(ctx, qtx, deployment.ID, cause); err != nil {
 			return err
 		}

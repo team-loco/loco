@@ -285,9 +285,17 @@ func TestStatusIsForwardedWhenItChanges(t *testing.T) {
 	succeeded := build(buildName(testBuildID), testBuildID, locoControllerV1.BuildPhaseSucceeded)
 	succeeded.Status.ImageDigest = testDigest
 	succeeded.Status.CacheDigest = testCache
+	finished := metav1.NewTime(time.Date(2026, 10, 6, 12, 0, 0, 0, time.UTC))
+	succeeded.Status.FinishedAt = &finished
 	w.observe(succeeded)
-	if len(got) != 3 || got[2].GetImageDigest() != testDigest || got[2].GetCacheDigest() != testCache {
-		t.Fatalf("statuses = %v, want a success with both digests", got)
+	if len(got) != 3 {
+		t.Fatalf("statuses = %v, want one more, succeeded", got)
+	}
+	if got[2].GetImageDigest() != testDigest || got[2].GetCacheDigest() != testCache {
+		t.Fatalf("success = %v, want both digests", got[2])
+	}
+	if !got[2].GetFinishedAt().AsTime().Equal(finished.Time) {
+		t.Fatalf("success finished at %v, want %s", got[2].GetFinishedAt(), finished.Time)
 	}
 
 	w.observe(build("e2e-app-1", "e2e-app-1", locoControllerV1.BuildPhaseRunning))

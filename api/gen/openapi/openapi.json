@@ -9463,6 +9463,11 @@
           "stageSince": {
             "title": "stage_since",
             "$ref": "#/components/schemas/google.protobuf.Timestamp"
+          },
+          "finishedAt": {
+            "title": "finished_at",
+            "description": "When the build finished, for a succeeded, failed or canceled build.",
+            "$ref": "#/components/schemas/google.protobuf.Timestamp"
           }
         },
         "title": "BuildStatus",

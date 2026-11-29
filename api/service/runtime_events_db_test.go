@@ -4,7 +4,10 @@ import (
 	"strings"
 	"sync"
 	"testing"
+
 	"time"
+
+	"google.golang.org/protobuf/proto"
 
 	"github.com/google/uuid"
 	"github.com/team-loco/loco/api/events"
@@ -114,10 +117,12 @@ func TestRuntimeEventsTransitionsAndConcurrentReplay(t *testing.T) {
 		t.Fatalf("second = %v", second)
 	}
 	for _, event := range append(first.Events, second.GetEvents()...) {
-		if event.GetEnvironmentId() != f.envID.String() || event.GetResourceId() != f.resourceID.String() ||
-			event.GetProducer().GetType() != string(genDb.ProducerTypeAgent) ||
-			event.GetProducer().GetId() != f.clusterID.String() {
+		if event.GetEnvironmentId() != f.envID.String() || event.GetResourceId() != f.resourceID.String() {
 			t.Fatalf("scope = %v", event)
+		}
+		agent := &eventv1.Producer{Type: string(genDb.ProducerTypeAgent), Id: f.clusterID.String()}
+		if !proto.Equal(event.GetProducer(), agent) {
+			t.Fatalf("producer = %v, want the agent on %s", event.GetProducer(), f.clusterID)
 		}
 		if event.GetReason() == string(locov1alpha1.ProblemRestarting) && event.GetMessage() != restartMessage {
 			t.Fatalf("degradation message = %v, want %q", event, restartMessage)

@@ -656,14 +656,16 @@ func (x *InventoryBuild) GetPhase() BuildPhase {
 }
 
 type BuildStatus struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	BuildId       string                 `protobuf:"bytes,1,opt,name=build_id,json=buildId,proto3" json:"build_id,omitempty"`
-	Phase         BuildPhase             `protobuf:"varint,2,opt,name=phase,proto3,enum=loco.agent.v1.BuildPhase" json:"phase,omitempty"`
-	ImageDigest   string                 `protobuf:"bytes,3,opt,name=image_digest,json=imageDigest,proto3" json:"image_digest,omitempty"`
-	CacheDigest   string                 `protobuf:"bytes,4,opt,name=cache_digest,json=cacheDigest,proto3" json:"cache_digest,omitempty"`
-	Message       string                 `protobuf:"bytes,5,opt,name=message,proto3" json:"message,omitempty"`
-	Stage         string                 `protobuf:"bytes,6,opt,name=stage,proto3" json:"stage,omitempty"`
-	StageSince    *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=stage_since,json=stageSince,proto3" json:"stage_since,omitempty"`
+	state       protoimpl.MessageState `protogen:"open.v1"`
+	BuildId     string                 `protobuf:"bytes,1,opt,name=build_id,json=buildId,proto3" json:"build_id,omitempty"`
+	Phase       BuildPhase             `protobuf:"varint,2,opt,name=phase,proto3,enum=loco.agent.v1.BuildPhase" json:"phase,omitempty"`
+	ImageDigest string                 `protobuf:"bytes,3,opt,name=image_digest,json=imageDigest,proto3" json:"image_digest,omitempty"`
+	CacheDigest string                 `protobuf:"bytes,4,opt,name=cache_digest,json=cacheDigest,proto3" json:"cache_digest,omitempty"`
+	Message     string                 `protobuf:"bytes,5,opt,name=message,proto3" json:"message,omitempty"`
+	Stage       string                 `protobuf:"bytes,6,opt,name=stage,proto3" json:"stage,omitempty"`
+	StageSince  *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=stage_since,json=stageSince,proto3" json:"stage_since,omitempty"`
+	// When the build finished, for a succeeded, failed or canceled build.
+	FinishedAt    *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=finished_at,json=finishedAt,proto3" json:"finished_at,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -743,6 +745,13 @@ func (x *BuildStatus) GetStage() string {
 func (x *BuildStatus) GetStageSince() *timestamppb.Timestamp {
 	if x != nil {
 		return x.StageSince
+	}
+	return nil
+}
+
+func (x *BuildStatus) GetFinishedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.FinishedAt
 	}
 	return nil
 }
@@ -1946,7 +1955,7 @@ const file_loco_agent_v1_agent_proto_rawDesc = "" +
 	"\x12env_secret_pending\x18\x03 \x01(\bR\x10envSecretPending\"p\n" +
 	"\x0eInventoryBuild\x12#\n" +
 	"\bbuild_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\abuildId\x129\n" +
-	"\x05phase\x18\x02 \x01(\x0e2\x19.loco.agent.v1.BuildPhaseB\b\xbaH\x05\x82\x01\x02\x10\x01R\x05phase\"\xee\x02\n" +
+	"\x05phase\x18\x02 \x01(\x0e2\x19.loco.agent.v1.BuildPhaseB\b\xbaH\x05\x82\x01\x02\x10\x01R\x05phase\"\xab\x03\n" +
 	"\vBuildStatus\x12#\n" +
 	"\bbuild_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\abuildId\x12;\n" +
 	"\x05phase\x18\x02 \x01(\x0e2\x19.loco.agent.v1.BuildPhaseB\n" +
@@ -1956,7 +1965,9 @@ const file_loco_agent_v1_agent_proto_rawDesc = "" +
 	"\amessage\x18\x05 \x01(\tB\b\xbaH\x05r\x03\x18\x80 R\amessage\x12\x14\n" +
 	"\x05stage\x18\x06 \x01(\tR\x05stage\x12;\n" +
 	"\vstage_since\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\n" +
-	"stageSince\"z\n" +
+	"stageSince\x12;\n" +
+	"\vfinished_at\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\n" +
+	"finishedAt\"z\n" +
 	"\aApplied\x12!\n" +
 	"\fplacement_id\x18\x01 \x01(\tR\vplacementId\x12\x1a\n" +
 	"\brevision\x18\x02 \x01(\x03R\brevision\x12\x14\n" +
@@ -2139,33 +2150,34 @@ var file_loco_agent_v1_agent_proto_depIdxs = []int32{
 	0,  // 11: loco.agent.v1.InventoryBuild.phase:type_name -> loco.agent.v1.BuildPhase
 	0,  // 12: loco.agent.v1.BuildStatus.phase:type_name -> loco.agent.v1.BuildPhase
 	27, // 13: loco.agent.v1.BuildStatus.stage_since:type_name -> google.protobuf.Timestamp
-	28, // 14: loco.agent.v1.PlacementStatus.replicas:type_name -> loco.deployment.v1.Replica
-	13, // 15: loco.agent.v1.PlacementStatus.problem:type_name -> loco.agent.v1.ProblemReport
-	27, // 16: loco.agent.v1.PlacementStatus.healthy_at:type_name -> google.protobuf.Timestamp
-	12, // 17: loco.agent.v1.PlacementStatus.stopped:type_name -> loco.agent.v1.StoppedRevision
-	1,  // 18: loco.agent.v1.StoppedRevision.reason:type_name -> loco.agent.v1.StopReason
-	29, // 19: loco.agent.v1.StoppedRevision.last_restart:type_name -> loco.deployment.v1.ReplicaRestart
-	27, // 20: loco.agent.v1.StoppedRevision.at:type_name -> google.protobuf.Timestamp
-	27, // 21: loco.agent.v1.ProblemReport.since:type_name -> google.protobuf.Timestamp
-	16, // 22: loco.agent.v1.SyncResponse.apply:type_name -> loco.agent.v1.Apply
-	18, // 23: loco.agent.v1.SyncResponse.delete:type_name -> loco.agent.v1.Delete
-	19, // 24: loco.agent.v1.SyncResponse.start_build:type_name -> loco.agent.v1.StartBuild
-	20, // 25: loco.agent.v1.SyncResponse.cancel_build:type_name -> loco.agent.v1.CancelBuild
-	15, // 26: loco.agent.v1.SyncResponse.keep_workspaces:type_name -> loco.agent.v1.KeepWorkspaces
-	17, // 27: loco.agent.v1.Apply.env_secret:type_name -> loco.agent.v1.EnvSecret
-	24, // 28: loco.agent.v1.EnvSecret.data:type_name -> loco.agent.v1.EnvSecret.DataEntry
-	22, // 29: loco.agent.v1.Heartbeat.capacity:type_name -> loco.agent.v1.AgentCapacity
-	23, // 30: loco.agent.v1.Heartbeat.health:type_name -> loco.agent.v1.AgentHealth
-	25, // 31: loco.agent.v1.Heartbeat.role:type_name -> loco.cluster.v1.ClusterRole
-	2,  // 32: loco.agent.v1.AgentService.Register:input_type -> loco.agent.v1.RegisterRequest
-	5,  // 33: loco.agent.v1.AgentService.Sync:input_type -> loco.agent.v1.SyncRequest
-	4,  // 34: loco.agent.v1.AgentService.Register:output_type -> loco.agent.v1.RegisterResponse
-	14, // 35: loco.agent.v1.AgentService.Sync:output_type -> loco.agent.v1.SyncResponse
-	34, // [34:36] is the sub-list for method output_type
-	32, // [32:34] is the sub-list for method input_type
-	32, // [32:32] is the sub-list for extension type_name
-	32, // [32:32] is the sub-list for extension extendee
-	0,  // [0:32] is the sub-list for field type_name
+	27, // 14: loco.agent.v1.BuildStatus.finished_at:type_name -> google.protobuf.Timestamp
+	28, // 15: loco.agent.v1.PlacementStatus.replicas:type_name -> loco.deployment.v1.Replica
+	13, // 16: loco.agent.v1.PlacementStatus.problem:type_name -> loco.agent.v1.ProblemReport
+	27, // 17: loco.agent.v1.PlacementStatus.healthy_at:type_name -> google.protobuf.Timestamp
+	12, // 18: loco.agent.v1.PlacementStatus.stopped:type_name -> loco.agent.v1.StoppedRevision
+	1,  // 19: loco.agent.v1.StoppedRevision.reason:type_name -> loco.agent.v1.StopReason
+	29, // 20: loco.agent.v1.StoppedRevision.last_restart:type_name -> loco.deployment.v1.ReplicaRestart
+	27, // 21: loco.agent.v1.StoppedRevision.at:type_name -> google.protobuf.Timestamp
+	27, // 22: loco.agent.v1.ProblemReport.since:type_name -> google.protobuf.Timestamp
+	16, // 23: loco.agent.v1.SyncResponse.apply:type_name -> loco.agent.v1.Apply
+	18, // 24: loco.agent.v1.SyncResponse.delete:type_name -> loco.agent.v1.Delete
+	19, // 25: loco.agent.v1.SyncResponse.start_build:type_name -> loco.agent.v1.StartBuild
+	20, // 26: loco.agent.v1.SyncResponse.cancel_build:type_name -> loco.agent.v1.CancelBuild
+	15, // 27: loco.agent.v1.SyncResponse.keep_workspaces:type_name -> loco.agent.v1.KeepWorkspaces
+	17, // 28: loco.agent.v1.Apply.env_secret:type_name -> loco.agent.v1.EnvSecret
+	24, // 29: loco.agent.v1.EnvSecret.data:type_name -> loco.agent.v1.EnvSecret.DataEntry
+	22, // 30: loco.agent.v1.Heartbeat.capacity:type_name -> loco.agent.v1.AgentCapacity
+	23, // 31: loco.agent.v1.Heartbeat.health:type_name -> loco.agent.v1.AgentHealth
+	25, // 32: loco.agent.v1.Heartbeat.role:type_name -> loco.cluster.v1.ClusterRole
+	2,  // 33: loco.agent.v1.AgentService.Register:input_type -> loco.agent.v1.RegisterRequest
+	5,  // 34: loco.agent.v1.AgentService.Sync:input_type -> loco.agent.v1.SyncRequest
+	4,  // 35: loco.agent.v1.AgentService.Register:output_type -> loco.agent.v1.RegisterResponse
+	14, // 36: loco.agent.v1.AgentService.Sync:output_type -> loco.agent.v1.SyncResponse
+	35, // [35:37] is the sub-list for method output_type
+	33, // [33:35] is the sub-list for method input_type
+	33, // [33:33] is the sub-list for extension type_name
+	33, // [33:33] is the sub-list for extension extendee
+	0,  // [0:33] is the sub-list for field type_name
 }
 
 func init() { file_loco_agent_v1_agent_proto_init() }

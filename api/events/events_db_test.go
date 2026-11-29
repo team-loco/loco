@@ -90,10 +90,19 @@ func TestObserveFillsProducerScopeAndRequest(t *testing.T) {
 		t.Fatalf("recorded events = %+v", all)
 	}
 	degraded, failed := all[1], all[2]
-	if degraded.ProducerType != genDb.ProducerTypeAgent || *degraded.ProducerID != cluster ||
-		degraded.Reason != "restarting" || degraded.Message != "container exited with code 42" ||
-		!degraded.OccurredAt.Equal(observedAt) || !degraded.RecordedAt.After(observedAt) {
-		t.Fatalf("agent event = %+v, want the agent's cluster, reason, message and observation time", degraded)
+	type observed struct {
+		Producer        genDb.ProducerType
+		Cluster         uuid.UUID
+		Reason, Message string
+	}
+	got := observed{degraded.ProducerType, *degraded.ProducerID, degraded.Reason, degraded.Message}
+	want := observed{genDb.ProducerTypeAgent, cluster, "restarting", "container exited with code 42"}
+	if got != want {
+		t.Fatalf("agent event = %+v, want %+v", got, want)
+	}
+	if !degraded.OccurredAt.Equal(observedAt) || !degraded.RecordedAt.After(observedAt) {
+		t.Fatalf("agent event observed %s, recorded %s, want observed at %s and recorded after",
+			degraded.OccurredAt, degraded.RecordedAt, observedAt)
 	}
 	if failed.ProducerType != genDb.ProducerTypeBuilder || *failed.ProducerID != cluster {
 		t.Fatalf("builder event = %+v, want the builder named over the stream's agent", failed)

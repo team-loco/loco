@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"google.golang.org/protobuf/types/known/timestamppb"
+
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/team-loco/loco/api/db/dbtest"
@@ -256,7 +258,9 @@ func TestFailedAndCanceledStatusesRecordTheMessage(t *testing.T) {
 	if err := session.handleBuildStatus(f.ctx, failed); err != nil {
 		t.Fatalf("replayed failure: %v", err)
 	}
-	f.wantBuildOutcome(t, failedID, events.BuildFailed, genDb.ProducerTypeBuilder, buildFailedMessage, nil)
+	f.wantBuildOutcome(
+		t, failedID, events.BuildFailed, genDb.ProducerTypeBuilder, buildFailedMessage+" build exited with 1", nil,
+	)
 
 	canceledID := f.queued(t)
 	canceled := buildStatus(canceledID, agentv1.BuildPhase_BUILD_PHASE_CANCELED)
@@ -264,6 +268,32 @@ func TestFailedAndCanceledStatusesRecordTheMessage(t *testing.T) {
 		t.Fatalf("canceled: %v", err)
 	}
 	wantStatus(t, f.get(t, canceledID), buildv1.BuildStatus_BUILD_STATUS_CANCELED)
+}
+
+func TestADelayedBuildReportKeepsWhenTheBuildFinished(t *testing.T) {
+	t.Parallel()
+	f := newBuildFixture(t)
+	session, _ := f.dispatchSession()
+	id := f.queued(t)
+	finished := time.Now().Add(-time.Hour).UTC().Truncate(time.Microsecond)
+	failed := buildStatus(id, agentv1.BuildPhase_BUILD_PHASE_FAILED)
+	failed.FinishedAt = timestamppb.New(finished)
+	if err := session.handleBuildStatus(f.ctx, failed); err != nil {
+		t.Fatalf("failed: %v", err)
+	}
+	var occurred, recorded time.Time
+	if err := f.pool.QueryRow(
+		t.Context(), "SELECT occurred_at, recorded_at FROM events WHERE subject_id = $1 AND type = $2",
+		id, events.BuildFailed,
+	).Scan(&occurred, &recorded); err != nil {
+		t.Fatal(err)
+	}
+	if !occurred.Equal(finished) {
+		t.Fatalf("occurred_at = %s, want when the build finished %s", occurred, finished)
+	}
+	if recorded.Sub(finished) < time.Hour {
+		t.Fatalf("recorded_at = %s, want when the API stored the late report", recorded)
+	}
 }
 
 func TestInvalidBuildStatusIsIgnored(t *testing.T) {

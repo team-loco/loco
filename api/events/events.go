@@ -274,37 +274,24 @@ func deleteExpired(ctx context.Context, q genDb.Querier, keep time.Duration) {
 	}
 }
 
-// ObserveBuild records an event about a build that producer reported. build.failed also names the
-// resource.
-func ObserveBuild(
-	ctx context.Context,
-	q genDb.Querier,
-	producer Producer,
-	buildID, resourceID uuid.UUID,
-	kind, reason, message string,
-	data map[string]any,
-) error {
+// ObserveBuild records an observation about a build of the resource, with the build's environment
+// and subject filled in. build.failed also names the resource.
+func ObserveBuild(ctx context.Context, q genDb.Querier, buildID, resourceID uuid.UUID, o Observation) error {
 	build, err := q.GetBuildEventContext(ctx, buildID)
 	if err != nil {
 		return fmt.Errorf("get build event context: %w", err)
 	}
-	if data == nil {
-		data = map[string]any{}
+	if o.Data == nil {
+		o.Data = map[string]any{}
 	}
-	data[FieldBuildID] = buildID.String()
-	data[FieldResourceID] = resourceID.String()
-	if kind == BuildFailed {
-		data[FieldResourceName] = build.ResourceName
+	o.Data[FieldBuildID] = buildID.String()
+	o.Data[FieldResourceID] = resourceID.String()
+	if o.Type == BuildFailed {
+		o.Data[FieldResourceName] = build.ResourceName
 	}
-	return Observe(ctx, q, Observation{
-		Type:          kind,
-		Producer:      &producer,
-		EnvironmentID: build.OriginEnvironmentID,
-		ResourceID:    new(resourceID),
-		SubjectType:   SubjectBuild,
-		SubjectID:     new(buildID),
-		Reason:        reason,
-		Message:       message,
-		Data:          data,
-	})
+	o.EnvironmentID = build.OriginEnvironmentID
+	o.ResourceID = new(resourceID)
+	o.SubjectType = SubjectBuild
+	o.SubjectID = new(buildID)
+	return Observe(ctx, q, o)
 }

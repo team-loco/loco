@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"strings"
 	"sync"
 	"time"
 
@@ -21,6 +22,7 @@ import (
 	agentv1 "github.com/team-loco/loco/gen/go/loco/agent/v1"
 	"github.com/team-loco/loco/gen/go/loco/agent/v1/agentv1connect"
 	"github.com/team-loco/loco/internal/rpcerr"
+	loco "github.com/team-loco/loco/k8sapi/v1alpha1"
 )
 
 var errSyncSuperseded = errors.New("a newer sync stream for this cluster is connected")
@@ -804,7 +806,7 @@ func (s *AgentServer) recordApplyError(
 			return nil
 		}
 		live := placementStatusNames(placementLiveStatuses...)
-		cause := transitionCause{message: errMessage}
+		cause := transitionCause{reason: string(loco.ProblemApplyFailed), message: errMessage}
 		return advancePlacementStatus(ctx, qtx, *row.DeploymentID, clusterID, genDb.PlacementStatusFailed,
 			live, cause)
 	})
@@ -969,12 +971,20 @@ func (*AgentServer) applyPlacementReport(
 // transitionCause is why a placement moved: the message events carry and, when the controller
 // stopped the revision, the stop.
 type transitionCause struct {
+	reason  string
 	message string
 	stopped *agentv1.StoppedRevision
 }
 
+// reportCause is why a placement report moves its deployment: the reason the controller stopped
+// the revision, or else the problem it reported.
 func reportCause(report *agentv1.PlacementStatus) transitionCause {
+	reason := report.GetProblem().GetReason()
+	if stop := report.GetStopped().GetReason(); stop != agentv1.StopReason_STOP_REASON_UNSPECIFIED {
+		reason = strings.ToLower(strings.TrimPrefix(stop.String(), "STOP_REASON_"))
+	}
 	return transitionCause{
+		reason:  reason,
 		message: problemReportMessage(report.GetProblem()),
 		stopped: report.GetStopped(),
 	}
@@ -1087,6 +1097,7 @@ func recordDeploymentEvent(
 		EnvironmentID: &d.EnvironmentID,
 		SubjectType:   events.SubjectDeployment,
 		SubjectID:     &id,
+		Reason:        cause.reason,
 		Message:       cause.message,
 		Data:          data,
 	}

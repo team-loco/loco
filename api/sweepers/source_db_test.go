@@ -176,6 +176,29 @@ func (f *sweepFixture) canceledWithFailingDeletes(t *testing.T, failures int) uu
 	return id
 }
 
+// buildingDeployment inserts a deployment waiting for build, with one pending placement.
+func (f *sweepFixture) buildingDeployment(t *testing.T, build uuid.UUID) uuid.UUID {
+	t.Helper()
+	spec := fmt.Sprintf(`{"build":{"type":"dockerfile","buildId":%q}}`, build)
+	var id uuid.UUID
+	err := f.pool.QueryRow(f.ctx, `
+WITH d AS (
+    INSERT INTO deployments (actor_type, actor_id, method, resource_id, status, trigger, spec, spec_version,
+                             environment_id)
+    VALUES ('user', (SELECT created_by FROM environments WHERE id = $4), 'cli',
+            $1, 'building', 'deploy', $3, 1, $4)
+    RETURNING id
+), dp AS (
+    INSERT INTO deployment_placements (deployment_id, cluster_id, region, replicas, status, image)
+    SELECT id, $2, 'us-ca-1', 1, 'pending', '' FROM d
+)
+SELECT id FROM d`, f.resourceID, f.clusterID, []byte(spec), f.envID).Scan(&id)
+	if err != nil {
+		t.Fatalf("insert deployment: %v", err)
+	}
+	return id
+}
+
 func (f *sweepFixture) sourceDeleted(t *testing.T, id uuid.UUID) bool {
 	t.Helper()
 	return f.build(t, id).SourceDeletedAt != nil
@@ -205,6 +228,7 @@ func TestSweepExpiresAbandonedUploads(t *testing.T) {
 	waitingID := f.insertBuild(t, genDb.BuildStatusAwaitingUpload)
 	uploadedID := f.insertBuild(t, genDb.BuildStatusAwaitingUpload)
 	f.upload(uploadedID)
+	deploymentID := f.buildingDeployment(t, waitingID)
 
 	expiry := buildsource.UploadURLTTL + testSourceSweep.UploadGrace
 	start := time.Now()
@@ -221,6 +245,14 @@ func TestSweepExpiresAbandonedUploads(t *testing.T) {
 	}
 	if result := f.sweep(t); result.Expired != 0 {
 		t.Fatalf("expired %d builds on retry, want 0", result.Expired)
+	}
+	var producer string
+	if err := f.pool.QueryRow(f.ctx, `SELECT producer_type FROM events WHERE subject_id = $1 AND type = $2`,
+		deploymentID, events.DeploymentFailed).Scan(&producer); err != nil {
+		t.Fatalf("deployment.failed of the waiting deployment: %v", err)
+	}
+	if producer != string(genDb.ProducerTypeScheduler) {
+		t.Fatalf("deployment.failed producer = %s, want scheduler", producer)
 	}
 	for _, id := range []uuid.UUID{waitingID, uploadedID} {
 		f.wantFailureEvent(t, id, sourceUploadExpired)

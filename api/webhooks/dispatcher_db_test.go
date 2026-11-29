@@ -284,8 +284,7 @@ func TestTokenRequestActorReachesAuditAndWebhook(t *testing.T) {
 				t.Fatalf("token audit records = %d (%v), want one", len(rows), err)
 			}
 			record := rows[0]
-			if record.PrincipalType != genDb.PrincipalTypeApiToken || record.PrincipalID == nil ||
-				*record.PrincipalID != tokenID {
+			if record.PrincipalType != genDb.PrincipalTypeApiToken || !sameID(record.PrincipalID, tokenID) {
 				t.Fatalf(
 					"audit principal = %s/%v, want api_token/%s",
 					record.PrincipalType,
@@ -302,7 +301,10 @@ func TestTokenRequestActorReachesAuditAndWebhook(t *testing.T) {
 				t.Fatalf("payloads = %d, want one", len(receiver.payloads))
 			}
 			actor := receiver.payloads[0].Actor
-			if actor == nil || actor.Type != string(record.PrincipalType) || actor.ID == nil || *actor.ID != tokenID {
+			if actor == nil {
+				t.Fatal("webhook payload has no actor")
+			}
+			if actor.Type != string(record.PrincipalType) || !sameID(actor.ID, tokenID) {
 				t.Fatalf("webhook actor = %+v, want api_token/%s", actor, tokenID)
 			}
 		})
@@ -370,9 +372,14 @@ func TestEventsFanOutToMatchingWebhooks(t *testing.T) {
 	if err := json.Unmarshal(p.Data, &data); err != nil || data[events.FieldName] != orgName {
 		t.Fatalf("payload data = %s (%v)", p.Data, err)
 	}
-	if p.WorkspaceID == nil || *p.WorkspaceID != f.workspaceID || p.OrgID == nil || *p.OrgID != f.orgID ||
-		p.Producer == nil || p.Producer.Type != string(genDb.ProducerTypeApi) || p.Actor != nil || p.Type == "" {
-		t.Fatalf("payload = %+v", p)
+	if !sameID(p.WorkspaceID, f.workspaceID) || !sameID(p.OrgID, f.orgID) {
+		t.Fatalf("payload scope = %v/%v, want %s/%s", p.OrgID, p.WorkspaceID, f.orgID, f.workspaceID)
+	}
+	if p.Producer == nil || p.Producer.Type != string(genDb.ProducerTypeApi) {
+		t.Fatalf("payload producer = %+v, want the API", p.Producer)
+	}
+	if p.Actor != nil || p.Type == "" {
+		t.Fatalf("payload = %+v, want a typed event without an actor", p)
 	}
 	for _, row := range f.deliveries(t, all.ID) {
 		if row.Status != webhooks.StatusSucceeded || row.DeliveredAt == nil || row.Attempts != 1 {
@@ -729,4 +736,9 @@ func TestAuditRecordDeliveriesCarryTheirChanges(t *testing.T) {
 	if got := changes[events.BuildFailed]; got != "" {
 		t.Fatalf("%s changes = %s, want none", events.BuildFailed, got)
 	}
+}
+
+// sameID reports whether id is set to want.
+func sameID(id *uuid.UUID, want uuid.UUID) bool {
+	return id != nil && *id == want
 }
