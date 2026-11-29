@@ -446,7 +446,7 @@ function eventColumns(nowMs: number): DataColumn<EventItem>[] {
 				<span className="flex min-w-0 flex-col gap-0.5">
 					<CellText text={e.title} className="text-[13px]" />
 					<span className="flex min-w-0 items-baseline gap-2 font-mono text-[11.5px] text-fg3">
-						<span className="shrink-0">{producerText(e.event, e.region)}</span>
+						<span className="shrink-0">{producerText(e.event, e.region) + (e.detail === "" ? "" : " ·")}</span>
 						<CellText text={e.detail} />
 					</span>
 				</span>

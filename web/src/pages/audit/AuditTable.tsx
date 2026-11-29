@@ -55,7 +55,7 @@ function auditColumns(
 		{
 			id: "actor",
 			header: "Actor",
-			size: 260,
+			size: 220,
 			minSize: 90,
 			maxSize: 640,
 			cell: ({ row: { original: row } }) => (
