@@ -135,13 +135,16 @@ CREATE INDEX audit_log_denied_idx ON audit_log (principal_id, action, occurred_a
 -- +goose StatementBegin
 -- A denied record also counts its repeats: an update may add one to repeat_count and change nothing else.
 CREATE FUNCTION audit_log_reject_update() RETURNS trigger AS $$
+DECLARE
+    counts_a_repeat BOOLEAN := OLD.outcome = 'denied' AND NEW.repeat_count = OLD.repeat_count + 1;
+    only_repeat_count BOOLEAN := (to_jsonb(OLD) - 'repeat_count') = (to_jsonb(NEW) - 'repeat_count');
+    publishes BOOLEAN := OLD.stream_position IS NULL AND NEW.stream_position > 0;
+    only_stream_position BOOLEAN := (to_jsonb(OLD) - 'stream_position') = (to_jsonb(NEW) - 'stream_position');
 BEGIN
-    IF OLD.outcome = 'denied' AND NEW.repeat_count = OLD.repeat_count + 1
-        AND (to_jsonb(OLD) - 'repeat_count') = (to_jsonb(NEW) - 'repeat_count') THEN
+    IF counts_a_repeat AND only_repeat_count THEN
         RETURN NEW;
     END IF;
-    IF OLD.stream_position IS NULL AND NEW.stream_position > 0
-        AND (to_jsonb(OLD) - 'stream_position') = (to_jsonb(NEW) - 'stream_position') THEN
+    IF publishes AND only_stream_position THEN
         RETURN NEW;
     END IF;
     RAISE EXCEPTION 'audit records are append-only';

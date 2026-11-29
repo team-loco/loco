@@ -4,19 +4,24 @@ import (
 	"context"
 	"errors"
 	"net/netip"
+	"slices"
+	"sync"
 	"testing"
 
+	"connectrpc.com/connect/v2"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/team-loco/loco/api/audit"
+	"github.com/team-loco/loco/api/authz"
 	"github.com/team-loco/loco/api/db/dbtest"
 	"github.com/team-loco/loco/api/events"
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/reqctx"
 	"github.com/team-loco/loco/gen/go/loco/org/v1/orgv1connect"
 	"github.com/team-loco/loco/gen/go/loco/token/v1/tokenv1connect"
+	"github.com/team-loco/loco/gen/go/loco/user/v1/userv1connect"
 )
 
 // cliSession is the session of the fixture user's requests.
@@ -356,14 +361,35 @@ func TestEventsAndRecordsShareOneStream(t *testing.T) {
 	}
 }
 
+// refusal is the error a check of required against no grants returns.
+func (f fixture) refusal(t *testing.T, required genDb.EntityScope) error {
+	t.Helper()
+	err := authz.New(f.queries).Check(t.Context(), nil, required)
+	if err == nil {
+		t.Fatal("a check without grants passed")
+	}
+	return connect.NewError(connect.CodePermissionDenied, "permission denied").WithCause(err)
+}
+
+func (f fixture) orgWrite() genDb.EntityScope {
+	return genDb.EntityScope{EntityType: genDb.EntityTypeOrganization, EntityID: f.orgID, Scope: genDb.ScopeWrite}
+}
+
+func (f fixture) deniedCount(t *testing.T) (records, attempts int) {
+	t.Helper()
+	if err := f.pool.QueryRow(t.Context(),
+		`SELECT count(*), COALESCE(sum(repeat_count), 0) FROM audit_log WHERE outcome = 'denied'`,
+	).Scan(&records, &attempts); err != nil {
+		t.Fatal(err)
+	}
+	return records, attempts
+}
+
 func TestDeniedRecordsOnlyCountRepeats(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
-	ctx, denial := audit.WithDenial(f.userRequest(t.Context(), orgv1connect.OrgServiceUpdateOrgProcedure))
-	audit.Deny(ctx, genDb.EntityScope{
-		EntityType: genDb.EntityTypeOrganization, EntityID: f.orgID, Scope: genDb.ScopeWrite,
-	})
-	if err := audit.RecordDenied(ctx, f.pool, denial, errors.New("refused")); err != nil {
+	ctx := f.userRequest(t.Context(), orgv1connect.OrgServiceUpdateOrgProcedure)
+	if err := audit.RecordDenied(ctx, f.pool, f.refusal(t, f.orgWrite())); err != nil {
 		t.Fatal(err)
 	}
 	if err := audit.Record(ctx, f.queries, f.updateOrg()); err != nil {
@@ -384,15 +410,134 @@ WHERE outcome = 'denied'`,
 			t.Errorf("%s: update was allowed", name)
 		}
 	}
-	var reason string
+	var reason, target string
 	var repeats int
 	if err := f.pool.QueryRow(
 		t.Context(),
-		`SELECT outcome_reason, repeat_count FROM audit_log WHERE outcome = 'denied'`,
-	).Scan(&reason, &repeats); err != nil {
+		`SELECT outcome_reason, target_name, repeat_count FROM audit_log WHERE outcome = 'denied'`,
+	).Scan(&reason, &target, &repeats); err != nil {
 		t.Fatal(err)
 	}
-	if reason != "requires organization:write" || repeats != 2 {
-		t.Fatalf("denied record = %q x%d, want requires organization:write x2", reason, repeats)
+	if reason != "requires organization:write" {
+		t.Errorf("denied reason = %q, want requires organization:write", reason)
+	}
+	if target != orgName {
+		t.Errorf("denied target name = %q, want %q", target, orgName)
+	}
+	if repeats != 2 {
+		t.Errorf("denied repeats = %d, want 2", repeats)
+	}
+}
+
+func TestDeniedRecordOutlivesTheRequest(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	ctx, cancel := context.WithCancel(f.userRequest(t.Context(), orgv1connect.OrgServiceUpdateOrgProcedure))
+	cancel()
+	if err := audit.RecordDenied(ctx, f.pool, f.refusal(t, f.orgWrite())); err != nil {
+		t.Fatal(err)
+	}
+	if records, _ := f.deniedCount(t); records != 1 {
+		t.Fatalf("denied records after the request ended = %d, want 1", records)
+	}
+}
+
+func TestConcurrentFirstDenialsFoldIntoOneRecord(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	ctx := f.userRequest(t.Context(), orgv1connect.OrgServiceUpdateOrgProcedure)
+	refused := f.refusal(t, f.orgWrite())
+	const attempts = 16
+	start := make(chan struct{})
+	errs := make(chan error, attempts)
+	var wg sync.WaitGroup
+	for range attempts {
+		wg.Go(func() {
+			<-start
+			errs <- audit.RecordDenied(ctx, f.pool, refused)
+		})
+	}
+	close(start)
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	records, counted := f.deniedCount(t)
+	if records != 1 {
+		t.Errorf("denied records = %d, want 1", records)
+	}
+	if counted != attempts {
+		t.Errorf("denied attempts = %d, want %d", counted, attempts)
+	}
+}
+
+func TestDeniedRecordMarksNoOperator(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	outsider, err := f.queries.CreateUser(t.Context(), genDb.CreateUserParams{Email: "eve@example.test"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := request(t.Context(), orgv1connect.OrgServiceUpdateOrgProcedure, reqctx.Principal{
+		Entity:    genDb.Entity{Type: genDb.EntityTypeUser, ID: outsider.ID},
+		ActorType: genDb.DeploymentActorTypeUser, ActorID: outsider.ID, UserID: outsider.ID,
+		SessionID: uuid.New(), Method: genDb.DeploymentMethodWeb,
+	})
+	if err = audit.RecordDenied(ctx, f.pool, f.refusal(t, f.orgWrite())); err != nil {
+		t.Fatal(err)
+	}
+	var operator bool
+	if err = f.pool.QueryRow(t.Context(),
+		`SELECT acted_as_operator FROM audit_log WHERE outcome = 'denied'`).Scan(&operator); err != nil {
+		t.Fatal(err)
+	}
+	if operator {
+		t.Fatal("a refused outsider is marked as an installation operator")
+	}
+}
+
+func TestDeniedRecordNamesTheAction(t *testing.T) {
+	t.Parallel()
+	cases := map[string]struct {
+		procedure string
+		// action is the recorded action; empty when nothing is recorded.
+		action string
+	}{
+		"one declared action": {orgv1connect.OrgServiceUpdateOrgProcedure, audit.OrgUpdated},
+		"several declared": {
+			userv1connect.UserServiceSetUserStatusProcedure,
+			"loco.user.v1.UserService/SetUserStatus",
+		},
+		"declared read":   {orgv1connect.OrgServiceListUserOrgsProcedure, ""},
+		"undeclared read": {orgv1connect.OrgServiceGetOrgProcedure, ""},
+		"not audited":     {userv1connect.UserServiceLogoutProcedure, ""},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f := newFixture(t)
+			ctx := f.userRequest(t.Context(), tc.procedure)
+			if err := audit.RecordDenied(ctx, f.pool, f.refusal(t, f.orgWrite())); err != nil {
+				t.Fatal(err)
+			}
+			rows, err := f.pool.Query(t.Context(), `SELECT action FROM audit_log WHERE outcome = 'denied'`)
+			if err != nil {
+				t.Fatal(err)
+			}
+			actions, err := pgx.CollectRows(rows, pgx.RowTo[string])
+			if err != nil {
+				t.Fatal(err)
+			}
+			var want []string
+			if tc.action != "" {
+				want = []string{tc.action}
+			}
+			if !slices.Equal(actions, want) {
+				t.Fatalf("denied actions = %v, want %v", actions, want)
+			}
+		})
 	}
 }

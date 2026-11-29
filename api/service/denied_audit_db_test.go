@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
+	"slices"
 	"testing"
 	"time"
 
@@ -14,7 +15,6 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
-	"github.com/team-loco/loco/api/audit"
 	"github.com/team-loco/loco/api/auth"
 	"github.com/team-loco/loco/api/auth/authtest"
 	"github.com/team-loco/loco/api/authz"
@@ -27,27 +27,32 @@ import (
 	"github.com/team-loco/loco/internal/rpc"
 )
 
+const otherResourceName = "other"
+
 type deniedRecord struct {
 	Action          string
-	TargetType      *string
-	TargetID        *uuid.UUID
-	OutcomeReason   *string
+	TargetType      string
+	TargetID        uuid.UUID
+	TargetName      string
+	OutcomeReason   string
 	RepeatCount     int32
-	PrincipalID     *uuid.UUID
+	PrincipalID     uuid.UUID
 	CredentialType  genDb.CredentialType
-	OrgID           *uuid.UUID
-	ResourceID      *uuid.UUID
+	OrgID           uuid.UUID
+	ResourceID      uuid.UUID
 	ActedAsOperator bool
 	HasClientIP     bool
-	UserAgent       string
+	HasUserAgent    bool
 }
 
 func deniedRecords(t *testing.T, f *deployFixture) []deniedRecord {
 	t.Helper()
 	rows, err := f.pool.Query(t.Context(), `
-SELECT action, target_type, target_id, outcome_reason, repeat_count, principal_id, credential_type,
-    org_id, resource_id, acted_as_operator, client_ip IS NOT NULL AS has_client_ip, user_agent
-FROM audit_log WHERE outcome = 'denied' ORDER BY seq`)
+SELECT action, COALESCE(target_type, '') AS target_type, COALESCE(target_id, $1) AS target_id, target_name,
+    COALESCE(outcome_reason, '') AS outcome_reason, repeat_count, principal_id, credential_type,
+    COALESCE(org_id, $1) AS org_id, COALESCE(resource_id, $1) AS resource_id, acted_as_operator,
+    client_ip IS NOT NULL AS has_client_ip, user_agent <> '' AS has_user_agent
+FROM audit_log WHERE outcome = 'denied' ORDER BY seq`, uuid.Nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -107,7 +112,7 @@ func TestDeniedCancelIsRecordedOnceAMinute(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	otherResource := f.tenant.resource(t, f.workspaceID(t), "other", &resourcev1.ServiceSpec{})
+	otherResource := f.tenant.resource(t, f.workspaceID(t), otherResourceName, &resourcev1.ServiceSpec{})
 	otherDeployment := f.deploymentOf(t, otherResource)
 	client, viewerID := viewerDeploymentClient(t, f)
 	cancel := func(id uuid.UUID) error {
@@ -124,17 +129,15 @@ func TestDeniedCancelIsRecordedOnceAMinute(t *testing.T) {
 	if len(records) != 1 {
 		t.Fatalf("denied records = %d, want 1", len(records))
 	}
-	got := records[0]
-	orgID := f.tenant.orgID
-	if got.Action != audit.DeploymentCancelRequested || *got.TargetType != string(genDb.EntityTypeResource) ||
-		*got.TargetID != f.resourceID || *got.ResourceID != f.resourceID || *got.OrgID != orgID {
-		t.Fatalf("denied record names %+v, want the cancel of resource %s in org %s", got, f.resourceID, orgID)
+	want := deniedRecord{
+		Action:     "loco.deployment.v1.DeploymentService/CancelDeployment",
+		TargetType: string(genDb.EntityTypeResource), TargetID: f.resourceID, TargetName: planSvc,
+		OutcomeReason: "requires resource:write", RepeatCount: 1,
+		PrincipalID: viewerID, CredentialType: genDb.CredentialTypeCliSession,
+		OrgID: f.tenant.orgID, ResourceID: f.resourceID, HasClientIP: true, HasUserAgent: true,
 	}
-	if *got.PrincipalID != viewerID || got.CredentialType != genDb.CredentialTypeCliSession || got.ActedAsOperator {
-		t.Fatalf("denied record principal = %+v, want the viewer's CLI session", got)
-	}
-	if *got.OutcomeReason != "requires resource:write" || !got.HasClientIP || got.UserAgent == "" {
-		t.Fatalf("denied record reason and origin = %+v", got)
+	if records[0] != want {
+		t.Fatalf("denied record = %+v, want %+v", records[0], want)
 	}
 	if status := f.deploymentStatus(t, deploymentID); status != genDb.DeploymentStatusDeploying {
 		t.Fatalf("deployment status = %s, want it still deploying", status)
@@ -149,17 +152,20 @@ AND action = 'deployment.cancel_requested'`); n != 0 {
 			t.Fatalf("repeated viewer cancel = %v, want PermissionDenied", err)
 		}
 	}
-	if records = deniedRecords(t, f); len(records) != 1 || records[0].RepeatCount != 11 {
-		t.Fatalf("denied records after repeats = %+v, want one with 11 attempts", records)
+	want.RepeatCount = 11
+	if records = deniedRecords(t, f); !slices.Equal(records, []deniedRecord{want}) {
+		t.Fatalf("denied records after repeats = %+v, want %+v", records, want)
 	}
 
 	// The viewer cannot read the other resource, so its deployment answers as missing.
 	if err = cancel(otherDeployment); connect.CodeOf(err) != connect.CodeNotFound {
 		t.Fatalf("cancel on an unreadable resource = %v, want NotFound", err)
 	}
-	records = deniedRecords(t, f)
-	if len(records) != 2 || *records[1].TargetID != otherResource || records[1].RepeatCount != 1 {
-		t.Fatalf("denied records after another target = %+v, want a new record for %s", records, otherResource)
+	other := want
+	other.TargetID, other.ResourceID, other.TargetName = otherResource, otherResource, otherResourceName
+	other.RepeatCount = 1
+	if records = deniedRecords(t, f); !slices.Equal(records, []deniedRecord{want, other}) {
+		t.Fatalf("denied records after another target = %+v, want %+v", records, []deniedRecord{want, other})
 	}
 
 	_, err = client.GetDeployment(t.Context(), &deploymentv1.GetDeploymentRequest{

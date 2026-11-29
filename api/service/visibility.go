@@ -9,7 +9,6 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
-	"github.com/team-loco/loco/api/audit"
 	"github.com/team-loco/loco/api/authz"
 	"github.com/team-loco/loco/api/authz/actions"
 	genDb "github.com/team-loco/loco/api/gen/db"
@@ -42,15 +41,14 @@ func authorizeVisible(
 		visible.Scope = scope
 		visibleErr := authorizer.Check(ctx, p.Scopes, visible)
 		if visibleErr == nil {
-			audit.Deny(ctx, required)
 			return connect.NewError(connect.CodePermissionDenied, publicPermissionDenied).WithCause(err)
 		}
 		if !accessDenied(visibleErr) {
 			return fmt.Errorf("check %s access: %w", scope, visibleErr)
 		}
 	}
-	audit.Deny(ctx, required)
-	return rpcerr.New(connect.CodeNotFound, notFound)
+	// The refusal stays the cause, so the denied audit record names what was refused.
+	return connect.NewError(connect.CodeNotFound, notFound.Error()).WithCause(errors.Join(notFound, err))
 }
 
 // visibleScopes are the scopes that let a caller see an entity: read, or membership, which is

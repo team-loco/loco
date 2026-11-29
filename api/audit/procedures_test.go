@@ -1,7 +1,6 @@
 package audit
 
 import (
-	"slices"
 	"strings"
 	"testing"
 
@@ -13,15 +12,6 @@ import (
 	_ "github.com/team-loco/loco/gen/go/loco/event/v1"
 	_ "github.com/team-loco/loco/gen/go/loco/observability/v1"
 )
-
-// readVerbs start the names of RPCs that change nothing.
-var readVerbs = []string{"Get", "List", "Stream", "Watch", "Query", "Tail", "Check", "WhoAmI", "Resolve", "Plan"}
-
-// readsOnly reports whether the procedure's name starts with a read verb.
-func readsOnly(procedure string) bool {
-	name := procedure[strings.LastIndex(procedure, "/")+1:]
-	return slices.ContainsFunc(readVerbs, func(verb string) bool { return strings.HasPrefix(name, verb) })
-}
 
 func TestEveryStateChangingRPCDeclaresAnAuditAction(t *testing.T) {
 	procedures := map[string]bool{}

@@ -2,6 +2,7 @@ package audit
 
 import (
 	"slices"
+	"strings"
 
 	"github.com/team-loco/loco/gen/go/loco/admin/v1/adminv1connect"
 	"github.com/team-loco/loco/gen/go/loco/agent/v1/agentv1connect"
@@ -28,8 +29,31 @@ func Declares(procedure, action string) bool {
 	return slices.Contains(declared[procedure], action)
 }
 
-// declared maps each state-changing RPC to the audit actions it records, the first being what a
-// denied call records. Read-only RPCs and those in notAudited are not listed.
+// readVerbs start the names of RPCs that change nothing.
+var readVerbs = []string{"Get", "List", "Stream", "Watch", "Query", "Tail", "Check", "WhoAmI", "Resolve", "Plan"}
+
+// readsOnly reports whether the procedure's name starts with a read verb.
+func readsOnly(procedure string) bool {
+	name := procedure[strings.LastIndex(procedure, "/")+1:]
+	return slices.ContainsFunc(readVerbs, func(verb string) bool { return strings.HasPrefix(name, verb) })
+}
+
+// deniedActionName is the action a refused call of procedure records: its one declared action,
+// or the procedure's own name when it declares several. A read records nothing.
+func deniedActionName(procedure string) (string, bool) {
+	actions := declared[procedure]
+	switch {
+	case len(actions) == 0 || readsOnly(procedure):
+		return "", false
+	case len(actions) == 1:
+		return actions[0], true
+	default:
+		return strings.TrimPrefix(procedure, "/"), true
+	}
+}
+
+// declared maps each state-changing RPC to the audit actions it records. Read-only RPCs and those
+// in notAudited are not listed.
 var declared = map[string][]string{
 	adminv1connect.SystemRoleServiceGrantSystemRoleProcedure:  {SystemRoleGranted},
 	adminv1connect.SystemRoleServiceRevokeSystemRoleProcedure: {SystemRoleRevoked},

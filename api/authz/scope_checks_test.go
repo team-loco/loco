@@ -87,7 +87,7 @@ func TestScopeCheckDecisions(t *testing.T) {
 							break
 						}
 					}
-					if got := a.Check(t.Context(), granted, required...); !errors.Is(got, want) {
+					if got := a.Check(t.Context(), granted, required...); !errors.Is(got, errors.Unwrap(want)) {
 						t.Fatalf(
 							"user %s entity %v scopes %s/%s: got %v, want %v",
 							user,

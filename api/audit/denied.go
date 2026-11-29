@@ -4,57 +4,58 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"sync/atomic"
+	"time"
 
 	"connectrpc.com/connect/v2"
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/team-loco/loco/api/authz"
 	genDb "github.com/team-loco/loco/api/gen/db"
+	"github.com/team-loco/loco/api/pkg/advisorylock"
 	"github.com/team-loco/loco/api/reqctx"
 )
 
-// Denial holds the permission a request was refused, once an authorization check notes one.
-type Denial struct {
-	required atomic.Pointer[genDb.EntityScope]
-}
+// deniedWriteTimeout bounds writing a denied record once the request that was refused has ended.
+const deniedWriteTimeout = 5 * time.Second
 
-type denialKey struct{}
-
-// WithDenial returns a context whose authorization checks note a refusal in the returned Denial.
-func WithDenial(ctx context.Context) (context.Context, *Denial) {
-	d := &Denial{}
-	return context.WithValue(ctx, denialKey{}, d), d
-}
-
-// Deny notes that the request was refused required; its denied record targets required's entity.
-func Deny(ctx context.Context, required genDb.EntityScope) {
-	if d, ok := ctx.Value(denialKey{}).(*Denial); ok {
-		d.required.CompareAndSwap(nil, &required)
-	}
-}
-
-// RecordDenied writes, in its own transaction, a denied record of the action a state-changing RPC
-// failed with err would have recorded. It writes nothing for a read-only RPC, a request without a
-// principal, or a failure no authorization check refused. A repeat of the principal's denied record
-// of the same action and target from the last minute adds to its repeat count.
-func RecordDenied(ctx context.Context, pool *pgxpool.Pool, d *Denial, err error) error {
+// RecordDenied writes, in its own transaction, a denied record of a state-changing RPC that failed
+// with err. It writes nothing for a read-only RPC, a request without a principal, or a failure that
+// is neither a refused authorization check nor PermissionDenied. A repeat of the principal's
+// denied record of the same action and target from the last minute adds to its repeat count.
+func RecordDenied(ctx context.Context, pool *pgxpool.Pool, err error) error {
 	p, ok := reqctx.PrincipalFrom(ctx)
 	if !ok {
 		return nil
 	}
 	request, ok := reqctx.RequestFrom(ctx)
-	if !ok || len(declared[request.Procedure]) == 0 {
+	if !ok {
 		return nil
 	}
-	reason, denied := d.reason(err)
+	name, audited := deniedActionName(request.Procedure)
+	if !audited {
+		return nil
+	}
+	refused, _ := errors.AsType[*authz.DeniedError](err)
+	reason, denied := deniedReason(refused, err)
 	if !denied {
 		return nil
 	}
-	a := deniedAction(declared[request.Procedure][0], d.required.Load())
+	a := deniedAction(name, refused)
 	who := requestPrincipal(p)
+	// A refused action used no authority, so the record never marks an installation operator.
+	who.userID = uuid.Nil
+	// The record outlives the request: a client that disconnects after its refusal is still recorded.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), deniedWriteTimeout)
+	defer cancel()
 	return pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
 		q := genDb.New(tx)
+		if lockErr := q.LockDeniedAuditKey(ctx, genDb.LockDeniedAuditKeyParams{
+			Class: advisorylock.DeniedAudit, Key: deniedKey(who.id, a),
+		}); lockErr != nil {
+			return fmt.Errorf("lock denied audit record %s: %w", a.Name, lockErr)
+		}
 		folded, foldErr := q.FoldDeniedAuditRecord(ctx, genDb.FoldDeniedAuditRecordParams{
 			PrincipalID: &who.id, Action: a.Name, TargetType: targetType(a.Target), TargetID: a.Target.ID,
 		})
@@ -63,6 +64,15 @@ func RecordDenied(ctx context.Context, pool *pgxpool.Pool, d *Denial, err error)
 		}
 		if folded > 0 {
 			return nil
+		}
+		if a.Target.ID != nil {
+			targetName, nameErr := q.GetDeniedTargetName(ctx, genDb.GetDeniedTargetNameParams{
+				TargetType: a.Target.Type, TargetID: *a.Target.ID,
+			})
+			if nameErr != nil {
+				return fmt.Errorf("read denied audit target name: %w", nameErr)
+			}
+			a.Target.Name = targetName
 		}
 		params, paramsErr := recordParams(ctx, q, who, a)
 		if paramsErr != nil {
@@ -73,11 +83,11 @@ func RecordDenied(ctx context.Context, pool *pgxpool.Pool, d *Denial, err error)
 	})
 }
 
-// reason is why the request was refused: the permission a check noted, or the message of a
-// PermissionDenied error a handler returned without one.
-func (d *Denial) reason(err error) (string, bool) {
-	if required := d.required.Load(); required != nil {
-		return fmt.Sprintf("requires %s:%s", required.EntityType, required.Scope), true
+// deniedReason is why the request was refused: the scope a check refused, or the message of a
+// PermissionDenied error a handler returned without a check.
+func deniedReason(refused *authz.DeniedError, err error) (string, bool) {
+	if refused != nil {
+		return fmt.Sprintf("requires %s:%s", refused.Required.EntityType, refused.Required.Scope), true
 	}
 	if connectErr, ok := errors.AsType[*connect.Error](err); ok && connectErr.Code() == connect.CodePermissionDenied {
 		return connectErr.Message(), true
@@ -85,22 +95,31 @@ func (d *Denial) reason(err error) (string, bool) {
 	return "", false
 }
 
-// deniedAction is a record of name targeting the entity required is on. A system permission
+// deniedAction is a record of name targeting the entity the refused scope is on. A system scope
 // has no target and belongs to the installation audit.
-func deniedAction(name string, required *genDb.EntityScope) Action {
+func deniedAction(name string, refused *authz.DeniedError) Action {
 	a := Action{Name: name}
-	if required == nil || required.EntityType == genDb.EntityTypeSystem {
+	if refused == nil || refused.Required.EntityType == genDb.EntityTypeSystem {
 		return a
 	}
-	id := required.EntityID
-	a.Target = Target{Type: string(required.EntityType), ID: &id}
-	switch required.EntityType {
+	id := refused.Required.EntityID
+	a.Target = Target{Type: string(refused.Required.EntityType), ID: &id}
+	switch refused.Required.EntityType {
 	case genDb.EntityTypeOrganization:
 		a.OrgID = &id
 	case genDb.EntityTypeWorkspace:
 		a.WorkspaceID = &id
 	}
 	return a
+}
+
+// deniedKey names the records one fold may count into: one principal, action and target.
+func deniedKey(principalID uuid.UUID, a Action) string {
+	target := ""
+	if a.Target.ID != nil {
+		target = a.Target.ID.String()
+	}
+	return principalID.String() + "/" + a.Name + "/" + a.Target.Type + "/" + target
 }
 
 func targetType(t Target) *string {

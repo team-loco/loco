@@ -68,11 +68,7 @@ func Record(ctx context.Context, q genDb.Querier, a Action) error {
 		slog.ErrorContext(ctx, "procedure records an audit action it does not declare",
 			"procedure", request.Procedure, "action", a.Name)
 	}
-	params, err := recordParams(ctx, q, requestPrincipal(p), a)
-	if err != nil {
-		return err
-	}
-	return insert(ctx, q, params)
+	return write(ctx, q, requestPrincipal(p), a)
 }
 
 // requestPrincipal is who a request's principal is in an audit record.

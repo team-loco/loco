@@ -16,6 +16,17 @@ var (
 	ErrEntityNotFound          = errors.New("entity not found or invalid entity")
 )
 
+// DeniedError is a refused Check: the scope no grant covered. It wraps ErrInsufficientPermissions
+// or ErrEntityNotFound.
+type DeniedError struct {
+	Required queries.EntityScope
+	err      error
+}
+
+func (e *DeniedError) Error() string { return e.err.Error() }
+
+func (e *DeniedError) Unwrap() error { return e.err }
+
 type Authorizer struct {
 	queries queries.Querier
 }
@@ -27,13 +38,17 @@ func New(q queries.Querier) *Authorizer {
 // Check reports whether granted covers required, either directly, through a system scope of the
 // same level or system admin for any level, or through the same scope on an organization or
 // workspace that owns the entity.
-// It returns [ErrEntityNotFound] when the entity does not exist,
+// It returns a [DeniedError] wrapping [ErrEntityNotFound] when the entity does not exist or
 // [ErrInsufficientPermissions] when no granted scope covers it, and the wrapped database error
 // when the owner lookup fails.
 func (a *Authorizer) Check(ctx context.Context, granted []queries.EntityScope, required ...queries.EntityScope) error {
 	parents := make(map[queries.Entity][]queries.EntityScope)
 	for _, scope := range required {
-		if err := a.check(ctx, granted, scope, parents); err != nil {
+		err := a.check(ctx, granted, scope, parents)
+		if errors.Is(err, ErrInsufficientPermissions) || errors.Is(err, ErrEntityNotFound) {
+			return &DeniedError{Required: scope, err: err}
+		}
+		if err != nil {
 			return err
 		}
 	}
