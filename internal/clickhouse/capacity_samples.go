@@ -49,12 +49,13 @@ AND TimeUnix IN (SELECT Captured FROM capacity_cohorts)
 AND (ClusterId,Attributes['source_id'],TimeUnix)
  IN (SELECT Cluster,Source,Captured FROM capacity_cohorts)`
 
-// capacitySamples walks back one collection per cluster at a time until each has a complete one.
+// capacitySamples walks back from each cluster's newest collection until it finds a complete one.
+// It checks one collection first, then batches eight times larger each round.
 func (c *Client) capacitySamples(ctx context.Context, clusters []string) ([]CapacitySample, error) {
 	pending := clusters
 	out := make([]CapacitySample, 0, len(clusters))
-	for offset := 0; len(pending) > 0; offset++ {
-		candidates, err := c.capacityCandidates(ctx, pending, offset)
+	for offset, batch := 0, 1; len(pending) > 0; offset, batch = offset+batch, batch*8 {
+		candidates, err := c.capacityCandidates(ctx, pending, offset, batch)
 		if err != nil {
 			return nil, err
 		}
@@ -66,15 +67,21 @@ func (c *Client) capacitySamples(ctx context.Context, clusters []string) ([]Capa
 		if err != nil {
 			return nil, err
 		}
-		var incomplete []string
+		found := map[string]bool{}
+		listed := map[string]bool{}
 		for _, candidate := range candidates {
+			listed[candidate.Cluster] = true
 			members := membership[candidate.Cluster+":"+candidate.ID()]
-			complete := float64(members.cpu) == candidate.expected && float64(members.memory) == candidate.expected &&
-				float64(members.pods) == candidate.expected
-			if complete {
-				out = append(out, candidate.CapacitySample)
-			} else {
-				incomplete = append(incomplete, candidate.Cluster)
+			if found[candidate.Cluster] || !members.covers(candidate.expected) {
+				continue
+			}
+			found[candidate.Cluster] = true
+			out = append(out, candidate.CapacitySample)
+		}
+		var incomplete []string
+		for _, cluster := range pending {
+			if listed[cluster] && !found[cluster] {
+				incomplete = append(incomplete, cluster)
 			}
 		}
 		pending = incomplete
@@ -82,10 +89,15 @@ func (c *Client) capacitySamples(ctx context.Context, clusters []string) ([]Capa
 	return out, nil
 }
 
+// covers reports whether every expected pod has both request points.
+func (m capacityMembership) covers(expected float64) bool {
+	return float64(m.cpu) == expected && float64(m.memory) == expected && float64(m.pods) == expected
+}
+
 func (c *Client) capacityCandidates(
 	ctx context.Context,
 	clusters []string,
-	offset int,
+	offset, limit int,
 ) ([]capacityCandidate, error) {
 	rows, err := c.conn.Query(ctx, `SELECT ClusterId,Attributes['source_id'],TimeUnix,
 max(Value),any(ResourceAttributes['loco.collection.interval'])
@@ -93,9 +105,9 @@ FROM otel_metrics_gauge WHERE WorkspaceId=? AND has(?,ClusterId)
 AND MetricName=? AND bitAnd(Flags,1)=0 AND TimeUnix>=?
 GROUP BY ClusterId,Attributes['source_id'],TimeUnix
 ORDER BY ClusterId,TimeUnix DESC,Attributes['source_id']
-LIMIT ?,1 BY ClusterId`,
+LIMIT ?,? BY ClusterId`,
 		systemtenant.WorkspaceID, clusters, capacitymetrics.Pods, time.Now().Add(-CapacityLookback),
-		offset)
+		offset, limit)
 	if err != nil {
 		return nil, fmt.Errorf("query capacity manifests: %w", err)
 	}

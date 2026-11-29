@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	chdriver "github.com/ClickHouse/clickhouse-go/v2"
+	"github.com/google/uuid"
 	"github.com/team-loco/loco/internal/capacitymetrics"
 	"github.com/team-loco/loco/internal/systemtenant"
 )
@@ -399,4 +401,59 @@ func nativeNode(node NodeCapacity) string {
 		ready = strconv.FormatBool(*node.Ready)
 	}
 	return fmt.Sprintf("cpu=%s memory=%s ready=%s stale=%t", value(node.CPU), value(node.Memory), ready, node.Stale)
+}
+
+func TestCapacitySampleSearchChecksIncompleteCollectionsInBatches(t *testing.T) {
+	t.Parallel()
+	f := newQueryFixture(t)
+	const cluster, source, incomplete = "many-incomplete", "batch-source", 40
+	complete := time.Now().UTC().Truncate(time.Millisecond).Add(-time.Hour)
+	insert := func(at time.Time, metric string, value float64) {
+		t.Helper()
+		attrs := map[string]string{
+			workspaceAttributeKey:    systemtenant.WorkspaceID,
+			retentionAttributeKey:    "1",
+			capacityClusterAttribute: cluster,
+			capacitymetrics.Interval: capacityTestInterval,
+		}
+		labels := map[string]string{capacitymetrics.Source: source}
+		if metric != capacitymetrics.Pods {
+			labels[capacitymetrics.PodUID] = "batch-uid"
+			labels[capacitymetrics.Node] = capacityTestNodeA
+		}
+		if err := f.conn.Exec(t.Context(), `INSERT INTO otel_metrics_gauge
+(ResourceAttributes,MetricName,Attributes,TimeUnix,Value) VALUES (?,?,?,fromUnixTimestamp64Milli(?),?)`,
+			attrs, metric, labels, at.UnixMilli(), value); err != nil {
+			t.Fatal(err)
+		}
+	}
+	insert(complete, capacitymetrics.Pods, 1)
+	insert(complete, capacitymetrics.CPU, 0.5)
+	insert(complete, capacitymetrics.Memory, 128<<20)
+	// Each newer collection lost its memory point.
+	for i := 1; i <= incomplete; i++ {
+		at := complete.Add(time.Duration(i) * time.Minute)
+		insert(at, capacitymetrics.Pods, 1)
+		insert(at, capacitymetrics.CPU, 0.5)
+	}
+	comment := "capacity-search-" + uuid.NewString()
+	ctx := chdriver.Context(t.Context(), chdriver.WithSettings(chdriver.Settings{"log_comment": comment}))
+	samples, err := f.client.capacitySamples(ctx, []string{cluster})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(samples) != 1 || !samples[0].At.Equal(complete) {
+		t.Fatalf("newest complete collection: %+v", samples)
+	}
+	if err = f.conn.Exec(t.Context(), "SYSTEM FLUSH LOGS"); err != nil {
+		t.Fatal(err)
+	}
+	var queries uint64
+	if err = f.conn.QueryRow(t.Context(), `SELECT count() FROM system.query_log
+WHERE log_comment=? AND type='QueryFinish'`, comment).Scan(&queries); err != nil {
+		t.Fatal(err)
+	}
+	if queries > 10 {
+		t.Fatalf("%d queries to pass %d incomplete collections", queries, incomplete)
+	}
 }
