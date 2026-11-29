@@ -62,7 +62,8 @@ func TestCapacityTelemetryPagesRankedConsumersAndPinsTheirCollection(t *testing.
 	}
 	nodePageBounded := listed.GetTotalCount() == 12 && len(listed.GetNodes()) == 10
 	busiest := listed.GetNodes()[0]
-	if !nodePageBounded || busiest.GetName() != reservationNode || busiest.GetCpuMillicoresRequested() != 596 {
+	busiestCorrect := busiest.GetName() == reservationNode && busiest.GetCpuMillicoresRequested() == 596
+	if !nodePageBounded || !busiestCorrect {
 		t.Fatalf("node list ranking/requests: %v", listed)
 	}
 	checkNodePages(t, server, f.clusterID.String())
@@ -115,8 +116,10 @@ func TestCapacityTelemetryPagesRankedConsumersAndPinsTheirCollection(t *testing.
 	if err != nil {
 		t.Fatal(err)
 	}
-	if newest.GetSample().GetId() == listed.GetSample().GetId() ||
-		newest.GetTotalCount() != 1 || newest.GetNodes()[0].GetCpuMillicoresRequested() != 2000 {
+	if newest.GetSample().GetId() == listed.GetSample().GetId() {
+		t.Fatalf("new collection not published: %v", newest)
+	}
+	if newest.GetTotalCount() != 1 || newest.GetNodes()[0].GetCpuMillicoresRequested() != 2000 {
 		t.Fatalf("new collection not published: %v", newest)
 	}
 	req.Memory = false

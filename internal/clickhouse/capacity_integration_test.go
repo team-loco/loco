@@ -1,7 +1,9 @@
 package clickhouse
 
 import (
+	"fmt"
 	"maps"
+	"strconv"
 	"testing"
 	"time"
 
@@ -88,15 +90,15 @@ VALUES (?,?,?,fromUnixTimestamp64Milli(?),?)`,
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(totals) != 1 || totals[0].CPU != 0 || totals[0].Memory != 0 || totals[0].BuildCPU != 2000 ||
-		totals[0].BuildMemory != 512<<20 {
+	if len(totals) != 1 || reservedAmounts(totals[0]) != [4]int64{0, 0, 2000, 512 << 20} {
 		t.Fatalf("environment/build scope=%+v", totals)
 	}
 	totals, err = f.client.CapacityTotals(t.Context(), *sample, CapacityScope{Group: CapacityByWorkspace})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(totals) != 1 || totals[0].CPU != 800 || totals[0].BuildCPU != 2000 || totals[0].Resources != 1 {
+	duplicateSafe := len(totals) == 1 && totals[0].Resources == 1
+	if !duplicateSafe || reservedCPU(totals[0]) != [2]int64{800, 2000} {
 		t.Fatalf("duplicate delivery/resource identity=%+v", totals)
 	}
 	nodes, err := f.client.CapacityTotals(
@@ -107,7 +109,8 @@ VALUES (?,?,?,fromUnixTimestamp64Milli(?),?)`,
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(nodes) != 1 || nodes[0].Node != capacityTestNodeB || nodes[0].BuildCPU != 2000 {
+	observedNode := len(nodes) == 1 && nodes[0].Node == capacityTestNodeB
+	if !observedNode || nodes[0].BuildCPU != 2000 {
 		t.Fatalf("observed node was replaced by exporter host: %+v", nodes)
 	}
 	pinnedID := sample.ID()
@@ -149,6 +152,61 @@ VALUES (?,?,?,fromUnixTimestamp64Milli(?),?)`,
 	}
 	if sample = capacitySampleForTest(t, f, "other-cluster"); sample != nil {
 		t.Fatalf("cross-cluster coverage=%+v", sample)
+	}
+}
+
+func TestWorkspaceDrillDownKeepsWholeNodeTotals(t *testing.T) {
+	t.Parallel()
+	f := newQueryFixture(t)
+	const cluster, source = "drill-cluster", "drill-source"
+	at := time.Now().UTC().Truncate(time.Millisecond).Add(-time.Minute)
+	insert := func(metric string, value float64, labels map[string]string) {
+		t.Helper()
+		attrs := map[string]string{
+			workspaceAttributeKey:    systemtenant.WorkspaceID,
+			retentionAttributeKey:    "1",
+			capacityClusterAttribute: cluster,
+			capacitymetrics.Interval: capacityTestInterval,
+		}
+		if err := f.conn.Exec(t.Context(), `INSERT INTO otel_metrics_gauge
+(ResourceAttributes,MetricName,Attributes,TimeUnix,Value) VALUES (?,?,?,fromUnixTimestamp64Milli(?),?)`,
+			attrs, metric, labels, at.UnixMilli(), value); err != nil {
+			t.Fatal(err)
+		}
+	}
+	pods := []struct {
+		workspace, resource string
+		cpu                 float64
+	}{{testWorkspaceID, testResourceID, 0.3}, {testOtherWorkspaceID, "other-resource", 0.7}, {"", "", 0.1}}
+	insert(capacitymetrics.Pods, float64(len(pods)), map[string]string{capacitymetrics.Source: source})
+	for i, pod := range pods {
+		labels := map[string]string{
+			capacitymetrics.Source:    source,
+			capacitymetrics.PodUID:    strconv.Itoa(i),
+			capacitymetrics.Node:      capacityTestNodeA,
+			capacitymetrics.Workspace: pod.workspace,
+			capacitymetrics.Resource:  pod.resource,
+		}
+		insert(capacitymetrics.CPU, pod.cpu, labels)
+		insert(capacitymetrics.Memory, 1<<20, labels)
+	}
+	sample := capacitySampleForTest(t, f, cluster)
+	if sample == nil {
+		t.Fatal("collection incomplete")
+	}
+	page, err := f.client.CapacityConsumers(
+		t.Context(),
+		*sample,
+		CapacityConsumerQuery{Node: capacityTestNodeA, Workspace: testWorkspaceID, Limit: 10},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if page.NodeCPU != 1100 {
+		t.Fatalf("node total followed the workspace filter: %+v", page)
+	}
+	if len(page.Top) != 1 || page.Top[0].CPU != 300 {
+		t.Fatalf("workspace consumers: %+v", page)
 	}
 }
 
@@ -197,9 +255,7 @@ VALUES (?,?,fromUnixTimestamp64Milli(?),?)`,
 	for _, row := range rows {
 		switch row.Name {
 		case capacityTestNodeA:
-			if row.CPU == nil || *row.CPU != 4000 || row.Memory == nil || *row.Memory != 8<<30 || row.Ready == nil ||
-				!*row.Ready ||
-				row.Stale {
+			if nativeNode(row) != "cpu=4000 memory=8589934592 ready=true stale=false" {
 				t.Fatalf("fresh node=%+v", row)
 			}
 		case "unknown-node":
@@ -207,7 +263,7 @@ VALUES (?,?,fromUnixTimestamp64Milli(?),?)`,
 				t.Fatalf("receiver unknown condition was treated as ready: %+v", row)
 			}
 		case capacityTestNodeB:
-			if row.CPU == nil || row.Memory != nil || row.Ready != nil || !row.Stale {
+			if nativeNode(row) != "cpu=2000 memory=- ready=- stale=true" {
 				t.Fatalf("missing dimensions represented as zero=%+v", row)
 			}
 		}
@@ -277,7 +333,8 @@ func TestCapacityKeepsClustersAndInventoriesIndependent(t *testing.T) {
 			}
 			continue
 		}
-		if page.Sample == nil || len(page.Nodes) != 1 || page.Nodes[0].RequestedCPU != requested {
+		oneNode := page.Sample != nil && len(page.Nodes) == 1
+		if !oneNode || page.Nodes[0].RequestedCPU != requested {
 			t.Fatalf("cluster %s reservations=%+v", cluster, page)
 		}
 	}
@@ -294,8 +351,8 @@ func TestCapacityKeepsClustersAndInventoriesIndependent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(samples) != 3 || len(totals) != 1 || totals[0].CPU != 500 || totals[0].BuildCPU != 500 ||
-		totals[0].Resources != 1 {
+	merged := len(samples) == 3 && len(totals) == 1 && totals[0].Resources == 1
+	if !merged || reservedCPU(totals[0]) != [2]int64{500, 500} {
 		t.Fatalf("inventory duplicates cross-cluster UID or mixes builds: %+v %+v", samples, totals)
 	}
 	totals, _, err = f.client.CapacityInventory(
@@ -321,4 +378,25 @@ func capacitySampleForTest(t *testing.T, f *queryFixture, cluster string) *Capac
 		return nil
 	}
 	return &samples[0]
+}
+
+func reservedAmounts(row CapacityTotals) [4]int64 {
+	return [4]int64{row.CPU, row.Memory, row.BuildCPU, row.BuildMemory}
+}
+
+func reservedCPU(row CapacityTotals) [2]int64 { return [2]int64{row.CPU, row.BuildCPU} }
+
+// nativeNode renders a node's native capacity, with "-" for an unreported dimension.
+func nativeNode(node NodeCapacity) string {
+	value := func(v *int64) string {
+		if v == nil {
+			return "-"
+		}
+		return strconv.FormatInt(*v, 10)
+	}
+	ready := "-"
+	if node.Ready != nil {
+		ready = strconv.FormatBool(*node.Ready)
+	}
+	return fmt.Sprintf("cpu=%s memory=%s ready=%s stale=%t", value(node.CPU), value(node.Memory), ready, node.Stale)
 }
