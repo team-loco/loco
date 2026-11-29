@@ -50,6 +50,8 @@ with session(repo / "tests/ui/out/system-audit") as browser:
     page.locator('[data-slot="account-button"]').click()
     page.get_by_role("menuitemcheckbox", name="System", exact=True).click()
     sidebar = page.locator('[data-slot="sidebar"]')
+    # An organization's sidebar has its own Audit log link; wait for the System sidebar.
+    expect(sidebar.get_by_role("link", name="Clusters", exact=True)).to_be_visible()
     sidebar.get_by_role("link", name="Audit log", exact=True).click()
     expect(page).to_have_url(re.compile(r"/system/audit"))
     expect(page.locator('[data-slot="system-tag"]')).to_have_text("System")
