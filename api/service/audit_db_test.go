@@ -158,7 +158,14 @@ func TestDeletingAResourceRecordsTheRequestAndTheEvent(t *testing.T) {
 	f := newEventFixture(t)
 	workspaceID := f.tenant.workspace(t, "web")
 	resourceID := f.tenant.resource(t, workspaceID, planSvc, &resourcev1.ServiceSpec{})
-	server := NewResourceServer(f.pool, f.queries, testServiceDefaults(), testClusterSilentAfter, limits.Defaults())
+	server := NewResourceServer(
+		f.pool,
+		f.queries,
+		testServiceDefaults(),
+		testClusterSilentAfter,
+		limits.Defaults(),
+		nil,
+	)
 	if _, err := server.DeleteResource(
 		f.owner,
 		&resourcev1.DeleteResourceRequest{ResourceId: resourceID.String()},
@@ -224,7 +231,14 @@ func TestAuditKeepsADeletedResourcesHistoryUnderItsScope(t *testing.T) {
 	f := newEventFixture(t)
 	workspaceID := f.tenant.workspace(t, "web")
 	resourceID := f.tenant.resource(t, workspaceID, planSvc, &resourcev1.ServiceSpec{})
-	server := NewResourceServer(f.pool, f.queries, testServiceDefaults(), testClusterSilentAfter, limits.Defaults())
+	server := NewResourceServer(
+		f.pool,
+		f.queries,
+		testServiceDefaults(),
+		testClusterSilentAfter,
+		limits.Defaults(),
+		nil,
+	)
 	if _, err := server.UpdateResource(f.owner, &resourcev1.UpdateResourceRequest{
 		ResourceId: resourceID.String(), Description: new("storefront"),
 	}); err != nil {
