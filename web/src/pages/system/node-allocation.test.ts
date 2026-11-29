@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { create } from "@bufbuild/protobuf";
-import { GetNodeAllocationsResponseSchema } from "@gen/loco/cluster/v1/cluster_pb";
-import { allocationRects, allocationTiles } from "./node-allocation";
+import { AllocationSampleSchema } from "@gen/loco/capacity/v1/capacity_pb";
+import { GetNodeAllocationsResponseSchema, NodeCapacitySchema } from "@gen/loco/cluster/v1/cluster_pb";
+import { allocationRects, allocationTiles, withListFreshness } from "./node-allocation";
 
 function snapshot() {
 	return create(GetNodeAllocationsResponseSchema, {
@@ -41,6 +42,13 @@ describe("node reservation map", () => {
 			expect(rect.x + rect.width).toBeLessThanOrEqual(100.00000001);
 			expect(rect.y + rect.height).toBeLessThanOrEqual(100.00000001);
 		}
+		for (const [index, a] of rects.entries()) {
+			for (const b of rects.slice(index + 1)) {
+				const overlapX = Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x);
+				const overlapY = Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y);
+				expect(Math.max(0, overlapX) * Math.max(0, overlapY)).toBeLessThan(1e-7);
+			}
+		}
 	});
 	test("keeps opaque workspace names distinct from system, remainder and available tiles", () => {
 		const data = snapshot();
@@ -73,5 +81,20 @@ describe("node reservation map", () => {
 		data.remainder = undefined;
 		data.top = [{ ...data.top[0]!, kind: "resource", cpuMillicores: 9000n, memoryBytes: 2000n }];
 		expect(allocationTiles(data).map((tile) => tile.value)).toEqual([2000]);
+	});
+	test("takes staleness of the pinned collection and node from the polled list", () => {
+		const data = snapshot();
+		expect(allocationTiles(data).some((tile) => tile.available)).toBe(true);
+		const staleList = create(AllocationSampleSchema, { id: "source:1000", stale: true });
+		const refreshed = withListFreshness(data, staleList, undefined);
+		expect(refreshed.sample?.id).toBe("source:1000");
+		expect(refreshed.sample?.stale).toBe(true);
+		expect(allocationTiles(refreshed).some((tile) => tile.available)).toBe(false);
+		const newer = create(AllocationSampleSchema, { id: "source:2000", stale: true });
+		expect(withListFreshness(data, newer, undefined).sample?.stale).toBe(false);
+		const staleNode = create(NodeCapacitySchema, { name: "node-a", capacityStale: true });
+		expect(withListFreshness(data, undefined, staleNode).node?.capacityStale).toBe(true);
+		const otherNode = create(NodeCapacitySchema, { name: "node-b", capacityStale: true });
+		expect(withListFreshness(data, undefined, otherNode).node?.capacityStale).toBe(false);
 	});
 });

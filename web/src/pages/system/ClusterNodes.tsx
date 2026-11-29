@@ -23,11 +23,13 @@ import { resourcePath } from "@/lib/routes";
 import { seriesColor } from "@/pages/observability/context";
 import { SpanTip, SpanTipTrigger } from "@/pages/observability/trace-viewer/SpanTip";
 
-import { allocationRects, allocationTiles } from "./node-allocation";
+import { allocationRects, allocationTiles, withListFreshness } from "./node-allocation";
 import { NodeRuntimeSignals } from "./RuntimeSignals";
 import { SystemTime } from "./shared";
 
 const PAGE_SIZE = 10;
+// GetNodeAllocationsRequest.query max_len.
+const CONSUMER_QUERY_LIMIT = 200;
 const PARAMS = {
 	node: parseAsString.withDefault(""),
 	workspace: parseAsString.withDefault(""),
@@ -80,7 +82,11 @@ function nodeColumns(known: boolean): DataColumn<NodeCapacity>[] {
 	];
 }
 
-function consumerColumns(workspace: string, choose: (id: string) => void): DataColumn<AllocationConsumer>[] {
+function consumerColumns(
+	workspace: string,
+	choose: (id: string) => void,
+	selectedMemory: boolean,
+): DataColumn<AllocationConsumer>[] {
 	return [
 		{
 			id: "name",
@@ -140,7 +146,7 @@ function consumerColumns(workspace: string, choose: (id: string) => void): DataC
 			header: memory ? "Reserved memory" : "Reserved CPU",
 			size: 145,
 			minSize: 105,
-			meta: { align: "end", cellClassName: "font-mono text-[12px]" },
+			meta: { align: "end", cellClassName: "font-mono text-[12px]", hideOnMobile: memory !== selectedMemory },
 			cell: ({ row: { original } }) =>
 				allocationQuantity(memory ? original.memoryBytes : original.cpuMillicores, memory),
 		})),
@@ -316,7 +322,13 @@ export function ClusterNodes({ clusterId }: { clusterId: string }) {
 			},
 		},
 	);
-	const data = inspector.data;
+	const data =
+		inspector.data &&
+		withListFreshness(
+			inspector.data,
+			sample,
+			nodes.data?.nodes.find((item) => item.name === selected),
+		);
 	const node = data?.node;
 	const choose = (id: string) => {
 		void setParams({
@@ -333,7 +345,7 @@ export function ClusterNodes({ clusterId }: { clusterId: string }) {
 	});
 	const consumerTable = useDataTable("node-consumers", {
 		data: data?.consumers ?? [],
-		columns: consumerColumns(data?.workspaceId ?? params.workspace, choose),
+		columns: consumerColumns(data?.workspaceId ?? params.workspace, choose, params.metric === "memory"),
 		getRowId: (item) => item.id,
 	});
 	const changedSample = inspector.error instanceof ConnectError && inspector.error.code === Code.Aborted;
@@ -467,42 +479,48 @@ export function ClusterNodes({ clusterId }: { clusterId: string }) {
 								</span>
 							</div>
 							<div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11.5px] text-fg3">
-								<span>{data.sample?.stale ? "Reservations stale" : "Reservations"}</span>
+								<span className={data.sample?.stale ? "text-warn-fg" : ""}>
+									{data.sample?.stale ? "Reservations stale" : "Reservations"}
+								</span>
 								<SystemTime ts={data.sample?.reportedAt} />
 								<span className={node.capacityStale ? "text-warn-fg" : ""}>
 									{node.capacityStale ? "Capacity stale" : "Capacity"}
 								</span>
 								<SystemTime ts={node.capacityReportedAt} />
 							</div>
-							<div className="mb-3 flex min-h-7 flex-wrap items-center gap-2 text-[12px]">
-								<Button
-									variant="plain-link"
-									onClick={() => {
-										choose("");
-									}}
-								>
-									All workspaces
-								</Button>
-								{data.workspaceId !== "" && (
-									<>
-										<span className="text-fg3">/</span>
-										<span className="font-mono">{data.workspaceName}</span>
-									</>
-								)}
-							</div>
-							<AllocationMap
-								data={data}
-								choose={choose}
-								onOthers={() => {
-									void setParams({
-										others: true,
-										consumersPage: 0,
-										consumerQ: "",
-									});
-									document.getElementById("node-consumers")?.scrollIntoView({ block: "nearest" });
-								}}
-							/>
 						</>
+					)}
+					{selected !== "" && sample !== undefined && (
+						<div className="mb-3 flex min-h-7 flex-wrap items-center gap-2 text-[12px]">
+							<Button
+								variant="plain-link"
+								onClick={() => {
+									choose("");
+								}}
+							>
+								All workspaces
+							</Button>
+							{params.workspace !== "" && (
+								<>
+									<span className="text-fg3">/</span>
+									<span className="font-mono">{data?.workspaceName ?? params.workspace}</span>
+								</>
+							)}
+						</div>
+					)}
+					{data !== undefined && node !== undefined && (
+						<AllocationMap
+							data={data}
+							choose={choose}
+							onOthers={() => {
+								void setParams({
+									others: true,
+									consumersPage: 0,
+									consumerQ: "",
+								});
+								document.getElementById("node-consumers")?.scrollIntoView({ block: "nearest" });
+							}}
+						/>
 					)}
 					{selected !== "" && (
 						<div className="mt-4">
@@ -512,18 +530,20 @@ export function ClusterNodes({ clusterId }: { clusterId: string }) {
 					)}
 				</div>
 			</div>
-			{data !== undefined && node !== undefined && (
+			{selected !== "" && sample !== undefined && (
 				<div className="border-t border-line" id="node-consumers" aria-busy={inspector.isFetching}>
 					<div className="flex flex-wrap items-center justify-between gap-3 px-5 py-3">
 						<h3 className="m-0 text-[13px] font-medium">
-							{data.workspaceId === "" ? "Workspaces" : "Resources"} on {node.name}
-							<span className="ml-2 font-mono text-[11.5px] font-normal text-fg3">
-								{data.totalCount.toLocaleString()}
-								{data.remainderOnly ? " in remainder" : ""}
-							</span>
+							{params.workspace === "" ? "Workspaces" : "Resources"} on {node?.name ?? selected}
+							{data !== undefined && (
+								<span className="ml-2 font-mono text-[11.5px] font-normal text-fg3">
+									{data.totalCount.toLocaleString()}
+									{data.remainderOnly ? " in remainder" : ""}
+								</span>
+							)}
 						</h3>
 						<div className="flex items-center gap-2">
-							{data.remainderOnly && (
+							{params.others && (
 								<Button
 									variant="ghost"
 									size="xs"
@@ -538,6 +558,7 @@ export function ClusterNodes({ clusterId }: { clusterId: string }) {
 								className="w-56 max-sm:w-full"
 								aria-label="Search node consumers"
 								placeholder="Find reservations"
+								maxLength={CONSUMER_QUERY_LIMIT}
 								value={params.consumerQ}
 								onChange={(event) => {
 									void setParams({
@@ -551,22 +572,26 @@ export function ClusterNodes({ clusterId }: { clusterId: string }) {
 							/>
 						</div>
 					</div>
-					<DataTable
-						table={consumerTable}
-						label="Node consumers"
-						band
-						empty={<p className="m-0 px-5 py-5 text-[13px] text-fg3">No reservations match</p>}
-					/>
-					<AllocationPager
-						page={params.consumersPage}
-						total={data.totalCount}
-						count={data.consumers.length}
-						loading={inspector.isFetching}
-						placeholder={inspector.isPlaceholderData}
-						onPage={(consumersPage) => {
-							void setParams({ consumersPage });
-						}}
-					/>
+					{data !== undefined && (
+						<>
+							<DataTable
+								table={consumerTable}
+								label="Node consumers"
+								band
+								empty={<p className="m-0 px-5 py-5 text-[13px] text-fg3">No reservations match</p>}
+							/>
+							<AllocationPager
+								page={params.consumersPage}
+								total={data.totalCount}
+								count={data.consumers.length}
+								loading={inspector.isFetching}
+								placeholder={inspector.isPlaceholderData}
+								onPage={(consumersPage) => {
+									void setParams({ consumersPage });
+								}}
+							/>
+						</>
+					)}
 				</div>
 			)}
 		</Section>

@@ -769,6 +769,37 @@ with session(repo / "tests/ui/out/system-metric-scope") as browser:
         consumers.get_by_role("button", name="Workspace 0999", exact=True)
     ).to_be_visible()
     expect(consumers.get_by_role("row")).to_have_count(2)
+
+    # A rejected search keeps the controls that correct it mounted.
+    def reject_search(route):
+        if (route.request.post_data_json or {}).get("query") == "rejected-search":
+            route.fulfill(
+                status=400,
+                json={
+                    "code": "invalid_argument",
+                    "message": "invalid allocation query",
+                },
+            )
+        else:
+            route.fallback()
+
+    rejected = "**/loco.cluster.v1.ClusterAdminService/GetNodeAllocations"
+    context.route(rejected, reject_search)
+    consumer_search = page.get_by_role(
+        "textbox", name="Search node consumers", exact=True
+    )
+    expect(consumer_search).to_have_attribute("maxlength", "200")
+    consumer_search.fill("rejected-search")
+    expect(
+        page.get_by_text("Node reservations unavailable", exact=True)
+    ).to_be_visible()
+    expect(consumer_search).to_be_visible()
+    expect(
+        page.get_by_role("button", name="All workspaces", exact=True)
+    ).to_be_visible()
+    consumer_search.fill("0999")
+    expect(consumers.get_by_role("row")).to_have_count(2)
+    context.unroute(rejected, reject_search)
     page.get_by_role("button", name=re.compile("^Inspect Workspace 0000:")).click()
     expect(
         consumers.get_by_role("columnheader", name="Resource", exact=True)
