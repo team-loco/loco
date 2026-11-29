@@ -263,21 +263,7 @@ function ReservationCell({ row, memory }: { row: ListRow; memory: boolean }) {
 	const reservation = reservations.get(row.resource.id);
 	if (reservation === undefined) return <Mono text="Not reported" />;
 	const value = memory ? reservation.memoryBytes : reservation.cpuMillicores;
-	const builds = memory ? reservation.workspaceBuildMemoryBytes : reservation.workspaceBuildCpuMillicores;
-	return (
-		<div className="flex flex-col gap-0.5 font-mono text-[12px]">
-			<span>{reservationLabel(value, memory, reservationCoverage)}</span>
-			{builds > 0n && (
-				<span
-					className="text-[11px] whitespace-normal text-fg3"
-					title="Workspace build reservations across all environments"
-				>
-					Workspace builds{" "}
-					<span className="whitespace-nowrap">{reservationLabel(builds, memory, reservationCoverage)}</span>
-				</span>
-			)}
-		</div>
-	);
+	return <Mono text={reservationLabel(value, memory, reservationCoverage)} />;
 }
 
 export function resourceColumns(environments: Environment[]): DataColumn<ListRow>[] {

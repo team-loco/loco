@@ -200,12 +200,12 @@ def install_inventory(context, state):
                         "name": "capacity-api",
                         "cpuMillicores": "125",
                         "memoryBytes": str(64 * MIB),
-                        "workspaceBuildCpuMillicores": "300",
-                        "workspaceBuildMemoryBytes": str(128 * MIB),
                     }
                 ],
                 "totalCount": 1,
                 "coverage": coverage,
+                "workspaceBuildCpuMillicores": "300",
+                "workspaceBuildMemoryBytes": str(128 * MIB),
             }
         )
 

@@ -1,5 +1,7 @@
 import { useQuery as useConnectQuery } from "@connectrpc/connect-query";
 import { listResourceAllocations } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
+import type { ListResourceAllocationsResponse } from "@gen/loco/resource/v1/resource_pb";
+import { reservationLabel } from "@/lib/reservation";
 import { ReservationCoverage } from "@/components/ReservationCoverage";
 import { useTransport } from "@connectrpc/connect-query";
 import { useQuery } from "@tanstack/react-query";
@@ -194,6 +196,7 @@ export function ResourceTable({
 			}
 		>
 			<ReservationCoverage coverage={reservations.data?.coverage} />
+			<WorkspaceBuilds reservations={reservations.data} />
 			{reservations.error !== null && (
 				<div className="px-5 py-3">
 					<ErrorState
@@ -258,5 +261,19 @@ export function ResourceTable({
 				<ErrorState error={listed.error} what="resources" rpc={listWorkspaceResources} onRetry={listed.query.refetch} />
 			)}
 		</Section>
+	);
+}
+
+/** Builds belong to the workspace, so their reservation shows once, beside the per-resource runtime columns. */
+function WorkspaceBuilds({ reservations }: { reservations: ListResourceAllocationsResponse | undefined }) {
+	if (reservations === undefined) return null;
+	const cpu = reservations.workspaceBuildCpuMillicores;
+	const memory = reservations.workspaceBuildMemoryBytes;
+	if (cpu === 0n && memory === 0n) return null;
+	return (
+		<p className="m-0 px-5 py-2 font-mono text-[12px] text-fg3" data-slot="workspace-builds">
+			Workspace builds {reservationLabel(cpu, false, reservations.coverage)} ·{" "}
+			{reservationLabel(memory, true, reservations.coverage)}
+		</p>
 	);
 }

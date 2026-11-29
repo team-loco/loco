@@ -18,6 +18,8 @@ import { WorkspaceTable } from "@/pages/settings/OrgTab";
 import { ReservationCoverage } from "@/components/ReservationCoverage";
 import { reservationLabel } from "@/lib/reservation";
 
+// ListWorkspaceAllocationsRequest.query max_len.
+const WORKSPACE_QUERY_LIMIT = 200;
 const PAGE_SIZE = 25;
 const PARAMS = {
 	wq: parseAsString.withDefault(""),
@@ -72,6 +74,7 @@ export function OrgWorkspaces({ orgId }: { orgId: string }) {
 				<SearchInput
 					aria-label="Search workspaces"
 					placeholder="Search workspaces"
+					maxLength={WORKSPACE_QUERY_LIMIT}
 					value={params.wq}
 					onChange={(event) => {
 						void setParams({ wq: event.target.value, wpage: 0 });

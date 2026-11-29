@@ -921,6 +921,7 @@ with session(repo / "tests/ui/out/system-allocations") as browser:
         first_name = "shared"
     expect(table.get_by_role("row").nth(1)).to_contain_text(first_name)
     search = workspaces.get_by_role("textbox", name="Search workspaces", exact=True)
+    expect(search).to_have_attribute("maxlength", "200")
     search.fill("Workspace 0030")
     expect(table.get_by_role("row")).to_have_count(2)
     expect(table.get_by_role("row").nth(1)).to_contain_text("Workspace 0030")
@@ -936,8 +937,10 @@ with session(repo / "tests/ui/out/system-allocations") as browser:
     )
     expect(row).to_contain_text("0.125 vCPU")
     expect(row).to_contain_text("64 MiB")
-    expect(row).to_contain_text("Workspace builds 0.3 vCPU")
-    expect(row).to_contain_text("Workspace builds 128 MiB")
+    expect(row).not_to_contain_text("Workspace builds")
+    expect(page.locator('[data-slot="workspace-builds"]')).to_have_text(
+        "Workspace builds 0.3 vCPU · 128 MiB"
+    )
     assert any(kind == "resources" for kind, _ in inventory_calls), inventory_calls
     assert not errors, errors
     context.close()
