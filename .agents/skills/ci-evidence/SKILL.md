@@ -1,6 +1,6 @@
 ---
 name: ci-evidence
-description: Run tests/ui browser suites, or take before and after screenshots of the web UI in light and dark mode, for a PR in CI with `mise run ci:evidence`. The default for both. Load before running browser suites or taking PR screenshots.
+description: Run tests/ui browser suites in CI with `mise run ci:evidence`, and take before and after screenshots of the web UI there when neither `mise run ui:staging` nor a local capture (the `ui-evidence` skill) can show the change. Load before running browser suites in CI.
 allowed-tools: Bash, Read, Write
 ---
 

@@ -186,9 +186,12 @@ Read [web/AGENTS.md](web/AGENTS.md) before frontend work.
 
 ## Code Review Rules
 
-Read each open automated Codex review thread on a PR before handing it off. Fix relevant
-findings and verify the pushed change before resolving a thread; explain findings that do not
-apply with evidence.
+Codex reviews every PR on GitHub as `chatgpt-codex-connector[bot]`, again on each pushed commit, and posts
+its findings as inline review comments. List them with
+`gh api repos/team-loco/loco/pulls/<pr>/comments --jq '.[] | select(.user.login == "chatgpt-codex-connector[bot]")'`
+after each push, before handoff and before merge. Every finding gets a fix or a reply: fix relevant findings
+and verify the pushed change before resolving the thread; answer a finding that does not apply with
+evidence in its thread. A PR with an unanswered Codex finding is not ready to hand off or merge.
 
 A pull-request review runs three passes in this order. Every finding gives `file:line` and the evidence its pass asks
 for. Material architecture, complexity and minmax findings are P1 even when nothing is broken; a design that cannot

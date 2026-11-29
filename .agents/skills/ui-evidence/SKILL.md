@@ -1,6 +1,6 @@
 ---
 name: ui-evidence
-description: Capture before and after screenshots of the web UI, in light and dark mode, for a PR that changes what the web UI looks like or how it behaves. Captures locally and clicks through a running app, with each commit built once into a machine-wide cache, run with its own database on a Postgres server and OpenBao every run shares, and shot in its own context of a shared headless Chromium; the `ci-evidence` skill takes them in CI. Load before taking PR screenshots.
+description: Capture before and after screenshots of the web UI, in light and dark mode, for a PR that changes what the web UI looks like or how it behaves. A web-only change is shot against `mise run ui:staging` with `scripts/staging.py`; a change staging cannot show is shot locally with `scripts/evidence.py`, each commit built once into a machine-wide cache and run with its own database. Load before taking PR screenshots.
 context: fork
 agent: ui-evidence
 allowed-tools: Bash, Read, Write
@@ -10,6 +10,38 @@ allowed-tools: Bash, Read, Write
 
 `scripts/evidence.py` does every brittle step. Run it with uv from the repository root; it never
 touches the dev stack (`mise run dev`), Dex or a person's browser windows.
+
+## Capture against staging
+
+A change the staging API already serves (a web-only change) is shot against `mise run ui:staging`:
+the checkout's UI on a local port, signed in to staging with the CLI login. It builds nothing and
+starts no database.
+
+1. Start `mise run ui:staging` in the branch's worktree and in a detached worktree of `origin/main`
+   (`git worktree add --detach <dir> origin/main`, then `bun install` in its `web/`). Each prints
+   its localhost URL. Clicks change real staging data, so shots only read.
+2. Write a shots spec in the scratchpad. `scripts/staging.py` reads `name`, `path`,
+   `ready_selector`, `respond` (`url`, `json`, `status`), `themes` and `crop` (`"full"`, else the
+   1440×900 viewport) from the format below. `{workspace}` in a path is the signed-in user's
+   landing workspace, `/org/<id>/wks/<id>`. `respond` shows states staging lacks, for example an
+   empty workspace:
+
+   ```json
+   {"shots": [{"name": "logs-empty", "path": "{workspace}/observability?view=logs",
+     "ready_selector": "h2:has-text(\"No \")",
+     "respond": [{"url": "**/loco.resource.v1.ResourceService/ListWorkspaceResources", "json": {"resources": []}}]}]}
+   ```
+3. Shoot both, then open every PNG with Read:
+
+   ```sh
+   S="${CLAUDE_SKILL_DIR}/scripts/staging.py"
+   mise exec -- uv run --script "$S" --base <main URL> --label before --spec "$capture/shots.json" --out "$capture/evidence"
+   mise exec -- uv run --script "$S" --base <branch URL> --label after --spec "$capture/shots.json" --out "$capture/evidence"
+   ```
+4. Stop both `ui:staging` runs by PID and remove the `origin/main` worktree. Upload as below.
+
+Capture locally instead when staging cannot show the change: an API change staging lacks,
+another user or role, a signed-out page, or seeded states a mocked response cannot fake.
 
 ## Capture locally
 
