@@ -1,5 +1,4 @@
-import type { AllocationSample } from "@gen/loco/capacity/v1/capacity_pb";
-import type { AllocationConsumer, GetNodeAllocationsResponse, NodeCapacity } from "@gen/loco/cluster/v1/cluster_pb";
+import type { AllocationConsumer, GetNodeAllocationsResponse } from "@gen/loco/cluster/v1/cluster_pb";
 
 export interface AllocationTile {
 	id: string;
@@ -40,26 +39,6 @@ export function allocationTiles(response: GetNodeAllocationsResponse): Allocatio
 		}
 	}
 	return tiles.filter((tile) => tile.value > 0);
-}
-
-/**
- * The inspector stays on one collection while the node list polls. Staleness is about age,
- * so the polled list's flags for the same collection and node replace the pinned ones.
- */
-export function withListFreshness(
-	response: GetNodeAllocationsResponse,
-	listSample: AllocationSample | undefined,
-	listNode: NodeCapacity | undefined,
-): GetNodeAllocationsResponse {
-	const sample = response.sample;
-	const node = response.node;
-	const sampleStale = listSample !== undefined && listSample.id === sample?.id && listSample.stale;
-	const sameNode = listNode !== undefined && listNode.name === node?.name;
-	return {
-		...response,
-		sample: sample === undefined ? undefined : { ...sample, stale: sample.stale || sampleStale },
-		node: node === undefined || !sameNode ? node : { ...node, capacityStale: listNode.capacityStale },
-	};
 }
 
 // The bounded server summary keeps every rectangle proportional to its reservation.

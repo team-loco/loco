@@ -835,6 +835,59 @@ with session(repo / "tests/ui/out/system-metric-scope") as browser:
     assert not errors, errors
     context.close()
 
+# The pinned inspector polls, so a selected node paged off the list still shows current capacity.
+with session(repo / "tests/ui/out/system-inspector-refresh") as browser:
+    context, page, errors = system_page(
+        browser, user="admin", state=state, now=int(time.time() * 1000)
+    )
+    page.goto(ui + "/system/clusters")
+    page.get_by_role("row", name="Open us-ca-1", exact=True).click()
+    inspector = page.locator('[data-node="node-0000"]')
+    expect(inspector).to_contain_text(re.compile(r"CPU [\d.]+ vCPU / 8 vCPU"))
+    expect(inspector.get_by_text("Reservations", exact=True)).to_be_visible()
+    nodes_region = page.get_by_role("region", name="Nodes", exact=True)
+    with expect_rpc(
+        page,
+        "loco.cluster.v1.ClusterAdminService/ListClusterNodes",
+        lambda body: body.get("page") == 1,
+    ):
+        nodes_region.get_by_role("button", name="Next page", exact=True).first.click()
+    expect(page.get_by_role("row", name="Inspect node-0000", exact=True)).to_have_count(
+        0
+    )
+
+    def shrunk(route):
+        body = route.request.post_data_json
+        route.fulfill(
+            json={
+                "sample": {"id": body["sampleId"], "stale": True},
+                "node": {
+                    "name": body["node"],
+                    "ready": True,
+                    "cpuMillicoresAllocatable": "4000",
+                    "memoryBytesAllocatable": str(8 * 1024**3),
+                    "cpuMillicoresRequested": "100",
+                    "memoryBytesRequested": str(1024**2),
+                    "capacityReportedAt": time.strftime(
+                        "%Y-%m-%dT%H:%M:%SZ", time.gmtime()
+                    ),
+                    "resourceCount": 1,
+                },
+                "consumers": [],
+                "totalCount": 0,
+                "memory": body.get("memory", False),
+            }
+        )
+
+    allocations = "**/loco.cluster.v1.ClusterAdminService/GetNodeAllocations"
+    context.route(allocations, shrunk)
+    page.clock.run_for(31_000)
+    expect(inspector).to_contain_text(re.compile(r"CPU 0\.1 vCPU / 4 vCPU"))
+    expect(inspector.get_by_text("Reservations stale", exact=True)).to_be_visible()
+    context.unroute(allocations, shrunk)
+    assert not errors, errors
+    context.close()
+
 with session(repo / "tests/ui/out/system-capacity-outage") as browser:
     context, page, errors = system_page(browser, user="admin", state=state)
     # A telemetry outage leaves the agent's capacity report and cluster management in place.

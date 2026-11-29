@@ -23,7 +23,7 @@ import { resourcePath } from "@/lib/routes";
 import { seriesColor } from "@/pages/observability/context";
 import { SpanTip, SpanTipTrigger } from "@/pages/observability/trace-viewer/SpanTip";
 
-import { allocationRects, allocationTiles, withListFreshness } from "./node-allocation";
+import { allocationRects, allocationTiles } from "./node-allocation";
 import { NodeRuntimeSignals } from "./RuntimeSignals";
 import { SystemTime } from "./shared";
 
@@ -311,6 +311,8 @@ export function ClusterNodes({ clusterId }: { clusterId: string }) {
 			remainderOnly: params.others,
 		},
 		{
+			// Polling keeps the selected node's capacity and freshness current, even off the list page.
+			refetchInterval: 30_000,
 			enabled: selected !== "" && sample !== undefined,
 			placeholderData: (previous) => {
 				const nodeMatches = previous?.node?.name === selected;
@@ -322,13 +324,7 @@ export function ClusterNodes({ clusterId }: { clusterId: string }) {
 			},
 		},
 	);
-	const data =
-		inspector.data &&
-		withListFreshness(
-			inspector.data,
-			sample,
-			nodes.data?.nodes.find((item) => item.name === selected),
-		);
+	const data = inspector.data;
 	const node = data?.node;
 	const choose = (id: string) => {
 		void setParams({
