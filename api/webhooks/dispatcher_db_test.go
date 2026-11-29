@@ -393,7 +393,7 @@ func TestEventsFanOutToMatchingWebhooks(t *testing.T) {
 	}
 }
 
-func TestDeploymentEventDeliveriesNameTheRequesterAsInitiator(t *testing.T) {
+func TestDeploymentDeliveriesNameTheRequester(t *testing.T) {
 	f := newFixture(t)
 	hook, secret := f.webhook(t, f.workspaceID)
 	got := newReceiver(t, secret)
@@ -401,8 +401,9 @@ func TestDeploymentEventDeliveriesNameTheRequesterAsInitiator(t *testing.T) {
 	var resourceID, deploymentID uuid.UUID
 	if err := f.pool.QueryRow(t.Context(), `
 WITH a AS (
-    INSERT INTO audit_log (action, principal_type, principal_id, credential_type)
-    VALUES ('deployment.requested', 'user', $2, 'session') RETURNING id
+    INSERT INTO audit_log (action, workspace_id, principal_type, principal_id, principal_name, principal_email,
+                           credential_type)
+    VALUES ('deployment.requested', $1, 'user', $2, 'Ada Owner', 'owner@acme.test', 'session') RETURNING id
 ), e AS (
     INSERT INTO environments (workspace_id, slug, name, created_by) VALUES ($1, 'prod', 'prod', $2) RETURNING id
 ), r AS (
@@ -425,24 +426,39 @@ SELECT r.id, d.id FROM r, d`, f.workspaceID, f.userID).Scan(&resourceID, &deploy
 		}
 	}
 
-	if sent, err := f.dispatcher(true).DispatchDue(t.Context()); err != nil || sent != 2 {
+	if sent, err := f.dispatcher(true).DispatchDue(t.Context()); err != nil || sent != 3 {
 		t.Fatalf("dispatch = %d, %v", sent, err)
 	}
 	got.mu.Lock()
 	defer got.mu.Unlock()
-	initiators := map[string]*webhooks.Source{}
+	payloads := map[string]webhooks.Payload{}
 	for _, p := range got.payloads {
-		initiators[p.Type] = p.Initiator
+		payloads[p.Type] = p
 	}
-	ready := initiators[events.DeploymentReady]
-	if ready == nil || ready.Type != string(genDb.PrincipalTypeUser) {
-		t.Fatalf("deployment.ready initiator = %+v, want the requesting user", ready)
+	for name, who := range map[string]*webhooks.Source{
+		"deployment.ready initiator": payloads[events.DeploymentReady].Initiator,
+		"deployment.requested actor": payloads[audit.DeploymentRequested].Actor,
+	} {
+		wantRequester(t, name, who, f.userID)
 	}
-	if ready.ID == nil || *ready.ID != f.userID {
-		t.Fatalf("deployment.ready initiator ID = %v, want %s", ready.ID, f.userID)
-	}
-	if degraded := initiators[events.ResourceDegraded]; degraded != nil {
+	if degraded := payloads[events.ResourceDegraded].Initiator; degraded != nil {
 		t.Fatalf("resource.degraded initiator = %+v, want none", degraded)
+	}
+}
+
+func wantRequester(t *testing.T, name string, who *webhooks.Source, userID uuid.UUID) {
+	t.Helper()
+	if who == nil || who.Type != string(genDb.PrincipalTypeUser) {
+		t.Fatalf("%s = %+v, want the requesting user", name, who)
+	}
+	if who.ID == nil || *who.ID != userID {
+		t.Errorf("%s ID = %v, want %s", name, who.ID, userID)
+	}
+	if who.Name != "Ada Owner" {
+		t.Errorf("%s name = %q, want the audit record's Ada Owner", name, who.Name)
+	}
+	if who.Email != "owner@acme.test" {
+		t.Errorf("%s email = %q, want owner@acme.test", name, who.Email)
 	}
 }
 

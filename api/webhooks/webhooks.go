@@ -105,10 +105,13 @@ func NewClient(cfg Config, allowPrivate bool) *http.Client {
 	}
 }
 
-// Source is who made an audit record, or which component reported an event.
+// Source is who made an audit record, or which component reported an event. A principal carries
+// the name and email its audit record holds.
 type Source struct {
-	Type string     `json:"type"`
-	ID   *uuid.UUID `json:"id,omitempty"`
+	Type  string     `json:"type"`
+	ID    *uuid.UUID `json:"id,omitempty"`
+	Name  string     `json:"name,omitempty"`
+	Email string     `json:"email,omitempty"`
 }
 
 type Subject struct {
@@ -158,14 +161,16 @@ func payloadFrom(row genDb.GetWebhookDeliveryPayloadRow) Payload {
 	if string(row.Changes) != "{}" {
 		p.Changes = json.RawMessage(row.Changes)
 	}
-	source := &Source{Type: row.SourceType, ID: row.SourceID}
+	source := &Source{Type: row.SourceType, ID: row.SourceID, Name: row.SourceName, Email: row.SourceEmail}
 	if row.Record == recordAudit {
 		p.Actor = source
 	} else {
 		p.Producer = source
 	}
 	if row.InitiatorType != "" {
-		p.Initiator = &Source{Type: row.InitiatorType, ID: row.InitiatorID}
+		p.Initiator = &Source{
+			Type: row.InitiatorType, ID: row.InitiatorID, Name: row.InitiatorName, Email: row.InitiatorEmail,
+		}
 	}
 	if row.SubjectType != nil {
 		p.Subject.Type = *row.SubjectType
