@@ -412,6 +412,10 @@ with session(out) as browser:
         spec_dialog.get_by_role("button", name="Download spec", exact=True)
     ).to_have_attribute("title", f"Download deployment-{older}.yaml")
     scroller = spec_dialog.locator('[data-slot="spec-body"]')
+    # The dialog scales in; measure once its opening animation has finished.
+    spec_dialog.evaluate(
+        "node => Promise.allSettled(node.getAnimations({subtree: true}).map(animation => animation.finished))"
+    )
     title_bar = spec_dialog.get_by_role("heading").locator("..").bounding_box()
     assert abs(scroller.bounding_box()["y"] - title_bar["y"] - title_bar["height"]) <= 2
     for name in ("Wrap lines", "Copy spec"):
