@@ -571,10 +571,9 @@ func (s *ResourceServer) DeleteResource(
 		if deleteErr := qtx.DeleteResource(ctx, resourceID); deleteErr != nil {
 			return fmt.Errorf("delete resource: %w", deleteErr)
 		}
-		return audit.Record(ctx, qtx, audit.Action{
-			Name:        audit.ResourceDeleted,
+		return recordResourceDeleted(ctx, qtx, audit.Action{
 			WorkspaceID: new(res.WorkspaceID),
-			Target:      audit.Target{Type: events.SubjectResource, ID: new(resourceID)},
+			Target:      audit.Target{Type: events.SubjectResource, ID: new(resourceID), Name: res.Name},
 			Data:        map[string]any{events.FieldName: res.Name},
 		})
 	})
@@ -1185,4 +1184,22 @@ func resourceKeyConflict(err error, name, slug string) error {
 		return ErrResourceSlugNotUnique.Detail("%s", slug)
 	}
 	return nil
+}
+
+// recordResourceDeleted records the request to delete the resource action targets and the
+// resource.deleted event workspace members follow.
+func recordResourceDeleted(ctx context.Context, qtx *genDb.Queries, action audit.Action) error {
+	action.Name = audit.ResourceDeleted
+	if err := audit.Record(ctx, qtx, action); err != nil {
+		return err
+	}
+	return events.Record(ctx, qtx, events.Event{
+		Type:        events.ResourceDeleted,
+		OrgID:       action.OrgID,
+		WorkspaceID: action.WorkspaceID,
+		ResourceID:  action.Target.ID,
+		SubjectType: events.SubjectResource,
+		SubjectID:   action.Target.ID,
+		Data:        action.Data,
+	})
 }

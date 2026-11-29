@@ -483,8 +483,7 @@ func (s *WorkspaceServer) DeleteWorkspace(
 			if deleteErr := qtx.DeleteResource(ctx, resource.ID); deleteErr != nil {
 				return fmt.Errorf("delete workspace resource: %w", deleteErr)
 			}
-			if eventErr := audit.Record(ctx, qtx, audit.Action{
-				Name:        audit.ResourceDeleted,
+			if eventErr := recordResourceDeleted(ctx, qtx, audit.Action{
 				OrgID:       new(deletedOrgID),
 				WorkspaceID: new(wsID),
 				Target:      audit.Target{Type: events.SubjectResource, ID: new(resource.ID), Name: resource.Name},
@@ -625,6 +624,14 @@ func (s *WorkspaceServer) DeleteMember(
 		if accessErr := authorize(lockedCtx, authz.New(qtx), actions.RemoveWorkspaceMember, wsID); accessErr != nil {
 			return accessErr
 		}
+		// Recorded first, so a member removing itself is marked by the roles it held when it acted.
+		if recordErr := audit.Record(lockedCtx, qtx, audit.Action{
+			Name:        audit.MemberRemoved,
+			WorkspaceID: new(wsID),
+			Target:      audit.Target{Type: events.SubjectUser, ID: new(userID)},
+		}); recordErr != nil {
+			return recordErr
+		}
 		if removeErr := qtx.RemoveAllScopesForUserOnEntity(lockedCtx, genDb.RemoveAllScopesForUserOnEntityParams{
 			UserID:     userID,
 			EntityType: genDb.EntityTypeWorkspace,
@@ -636,11 +643,7 @@ func (s *WorkspaceServer) DeleteMember(
 		if removeErr := qtx.RemoveResourceScopesForUserInWorkspace(lockedCtx, resourceScopes); removeErr != nil {
 			return fmt.Errorf("remove resource scopes: %w", removeErr)
 		}
-		return audit.Record(lockedCtx, qtx, audit.Action{
-			Name:        audit.MemberRemoved,
-			WorkspaceID: new(wsID),
-			Target:      audit.Target{Type: events.SubjectUser, ID: new(userID)},
-		})
+		return nil
 	})
 	if err != nil {
 		return nil, err

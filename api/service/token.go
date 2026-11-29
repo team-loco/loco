@@ -309,6 +309,10 @@ func (s *TokenServer) RevokeToken(
 	}
 
 	if err := withTx(ctx, s.db, func(qtx *genDb.Queries) error {
+		// Recorded first, so a token revoking itself is still named as the principal.
+		if recordErr := recordTokenEvent(ctx, qtx, audit.TokenRevoked, targetEntity, req.GetName()); recordErr != nil {
+			return recordErr
+		}
 		if deleteErr := qtx.DeleteAPITokenByNameAndEntity(ctx, genDb.DeleteAPITokenByNameAndEntityParams{
 			Name:       req.GetName(),
 			EntityType: targetEntity.Type,
@@ -316,7 +320,7 @@ func (s *TokenServer) RevokeToken(
 		}); deleteErr != nil {
 			return fmt.Errorf("delete token: %w", deleteErr)
 		}
-		return recordTokenEvent(ctx, qtx, audit.TokenRevoked, targetEntity, req.GetName())
+		return nil
 	}); err != nil {
 		return nil, err
 	}

@@ -72,7 +72,7 @@ const AUDIT_TYPES: Record<string, AuditType> = {
 	},
 	"resource.created": { label: "Created a resource", category: "deploys" },
 	"resource.updated": { label: "Updated a resource", category: "deploys" },
-	"resource.deleted": { label: "Deleted a resource", category: "deploys" },
+	"resource.delete_requested": { label: "Deleted a resource", category: "deploys" },
 	"resource.scaled": { label: "Scaled a resource", category: "deploys" },
 	"resource.restarted": { label: "Restarted a resource", category: "deploys" },
 	"secret.set": { label: "Set secrets", category: "deploys" },
@@ -103,6 +103,7 @@ const AUDIT_TYPES: Record<string, AuditType> = {
 
 /** Operational event types, which webhooks subscribe to beside audit actions. */
 const EVENT_TYPES: Record<string, AuditType> = {
+	"resource.deleted": { label: "Resource deleted", category: "deploys" },
 	"resource.partial_transferred": {
 		label: "Moved a resource to another partial",
 		category: "deploys",

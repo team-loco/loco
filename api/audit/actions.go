@@ -37,7 +37,7 @@ const (
 	EnvironmentDeleted   = "environment.deleted"
 	ResourceCreated      = "resource.created"
 	ResourceUpdated      = "resource.updated"
-	ResourceDeleted      = "resource.deleted"
+	ResourceDeleted      = "resource.delete_requested"
 	ResourceScaled       = "resource.scaled"
 	ResourceRestarted    = "resource.restarted"
 	ResourceTransferred  = "resource.transferred"

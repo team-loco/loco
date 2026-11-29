@@ -185,10 +185,9 @@ func (a *applier) delete(ctx context.Context, qtx *genDb.Queries, op configplan.
 	if err := qtx.DeleteResource(ctx, res.ID); err != nil {
 		return fmt.Errorf("delete resource: %w", err)
 	}
-	return audit.Record(ctx, qtx, audit.Action{
-		Name:        audit.ResourceDeleted,
+	return recordResourceDeleted(ctx, qtx, audit.Action{
 		WorkspaceID: new(res.WorkspaceID),
-		Target:      audit.Target{Type: events.SubjectResource, ID: new(res.ID)},
+		Target:      audit.Target{Type: events.SubjectResource, ID: new(res.ID), Name: res.Name},
 		Data:        map[string]any{events.FieldName: res.Name, events.FieldPartial: a.partial},
 	})
 }

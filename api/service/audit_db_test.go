@@ -12,10 +12,13 @@ import (
 	"github.com/team-loco/loco/api/audit"
 	"github.com/team-loco/loco/api/events"
 	genDb "github.com/team-loco/loco/api/gen/db"
+	"github.com/team-loco/loco/api/limits"
 	"github.com/team-loco/loco/api/reqctx"
 	auditv1 "github.com/team-loco/loco/gen/go/loco/audit/v1"
 	eventv1 "github.com/team-loco/loco/gen/go/loco/event/v1"
 	"github.com/team-loco/loco/gen/go/loco/org/v1/orgv1connect"
+	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
+	tokenv1 "github.com/team-loco/loco/gen/go/loco/token/v1"
 )
 
 const (
@@ -143,4 +146,63 @@ func auditActions(records []*auditv1.AuditRecord) []string {
 		out[i] = r.GetAction()
 	}
 	return out
+}
+
+func TestDeletingAResourceRecordsTheRequestAndTheEvent(t *testing.T) {
+	t.Parallel()
+	f := newEventFixture(t)
+	workspaceID := f.tenant.workspace(t, "web")
+	resourceID := f.tenant.resource(t, workspaceID, planSvc, &resourcev1.ServiceSpec{})
+	server := NewResourceServer(f.pool, f.queries, testServiceDefaults(), testClusterSilentAfter, limits.Defaults())
+	if _, err := server.DeleteResource(
+		f.owner,
+		&resourcev1.DeleteResourceRequest{ResourceId: resourceID.String()},
+	); err != nil {
+		t.Fatal(err)
+	}
+	deleted := listOrgEvents(t, f, f.owner, &eventv1.ListEventsRequest{
+		OrgId: f.orgID, WorkspaceId: workspaceID.String(), Types: []string{events.ResourceDeleted},
+	})
+	if len(deleted) != 1 || deleted[0].GetSubjectId() != resourceID.String() ||
+		deleted[0].GetData().GetFields()[events.FieldName].GetStringValue() != planSvc {
+		t.Fatalf("resource.deleted events = %v, want one naming svc", deleted)
+	}
+	requested := recordOf(listOrgAudit(t, f, f.owner, &auditv1.ListAuditRequest{OrgId: f.orgID}), audit.ResourceDeleted)
+	if requested == nil || requested.GetTarget().GetId() != resourceID.String() ||
+		requested.GetTarget().GetName() != planSvc {
+		t.Fatalf("%s record = %v, want one targeting svc", audit.ResourceDeleted, requested)
+	}
+}
+
+func TestATokenRevokingItselfStaysNamedInItsRecord(t *testing.T) {
+	t.Parallel()
+	f := newEventFixture(t)
+	org := genDb.Entity{Type: genDb.EntityTypeOrganization, ID: uuid.MustParse(f.orgID)}
+	server := NewTokenServer(f.pool, f.queries, f.machine, limits.Defaults())
+	request := tokenRequest(org, genDb.ScopeRead, genDb.ScopeWrite, genDb.ScopeAdmin)
+	if _, err := server.CreateToken(f.owner, request); err != nil {
+		t.Fatal(err)
+	}
+	var tokenID uuid.UUID
+	if err := f.pool.QueryRow(t.Context(), `SELECT id FROM api_tokens WHERE name = $1`, request.GetName()).
+		Scan(&tokenID); err != nil {
+		t.Fatal(err)
+	}
+	ctx := reqctx.WithPrincipal(t.Context(), reqctx.Principal{
+		Entity:    org,
+		Scopes:    []genDb.EntityScope{{EntityType: org.Type, EntityID: org.ID, Scope: genDb.ScopeAdmin}},
+		ActorType: genDb.DeploymentActorTypeApiToken, ActorID: tokenID, Method: genDb.DeploymentMethodApiToken,
+	})
+	if _, err := server.RevokeToken(ctx, &tokenv1.RevokeTokenRequest{
+		Name: request.GetName(), EntityType: request.GetEntityType(), EntityId: request.GetEntityId(),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	revoked := recordOf(listOrgAudit(t, f, f.owner, &auditv1.ListAuditRequest{OrgId: f.orgID}), audit.TokenRevoked)
+	if revoked == nil || revoked.GetPrincipal().GetId() != tokenID.String() ||
+		revoked.GetPrincipal().
+			GetName() !=
+			request.GetName() || revoked.GetCredential().GetName() != request.GetName() {
+		t.Fatalf("token.revoked = %v, want the revoked token named as its principal", revoked)
+	}
 }

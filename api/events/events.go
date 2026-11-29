@@ -21,6 +21,7 @@ const (
 	ResourceDegraded     = "resource.degraded"
 	ResourceRecovered    = "resource.recovered"
 	ResourcePartial      = "resource.partial_transferred"
+	ResourceDeleted      = "resource.deleted"
 	DeploymentCreated    = "deployment.created"
 	DeploymentReady      = "deployment.ready"
 	DeploymentFailed     = "deployment.failed"

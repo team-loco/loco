@@ -617,17 +617,21 @@ func (s *OrgServer) RemoveOrgMember(
 		if err = keepOrgAdmin(lockedCtx, qtx, orgID, userID); err != nil {
 			return err
 		}
+		// Recorded first, so the record sees the roles the principal held when it acted.
+		if recordErr := audit.Record(lockedCtx, qtx, audit.Action{
+			Name:   audit.OrgMemberRemoved,
+			OrgID:  new(orgID),
+			Target: audit.Target{Type: events.SubjectUser, ID: new(userID)},
+		}); recordErr != nil {
+			return recordErr
+		}
 		if removeErr := qtx.RemoveOrgMember(lockedCtx, genDb.RemoveOrgMemberParams{
 			UserID: userID,
 			OrgID:  orgID,
 		}); removeErr != nil {
 			return fmt.Errorf("remove organization member: %w", removeErr)
 		}
-		return audit.Record(lockedCtx, qtx, audit.Action{
-			Name:   audit.OrgMemberRemoved,
-			OrgID:  new(orgID),
-			Target: audit.Target{Type: events.SubjectUser, ID: new(userID)},
-		})
+		return nil
 	})
 	if err != nil {
 		return nil, err
