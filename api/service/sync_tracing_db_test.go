@@ -84,8 +84,10 @@ func TestSyncSpansStartTheirOwnTracesLinkedToTheDeployRequest(t *testing.T) {
 			t.Errorf("%s continues the deploy request's trace instead of starting its own", name)
 		}
 		links := span.Links()
-		if len(links) != 1 || links[0].SpanContext.SpanID() != origin.SpanID() ||
-			links[0].SpanContext.TraceID() != origin.TraceID() {
+		if len(links) != 1 {
+			t.Fatalf("%s links = %v, want one link to the deploy request's span %s", name, links, origin.SpanID())
+		}
+		if links[0].SpanContext.SpanID() != origin.SpanID() || links[0].SpanContext.TraceID() != origin.TraceID() {
 			t.Errorf("%s links = %v, want the deploy request's span %s", name, links, origin.SpanID())
 		}
 		placementID := ""
