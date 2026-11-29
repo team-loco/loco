@@ -292,6 +292,10 @@
 		@apply bg-background text-foreground font-sans text-base antialiased;
 		margin: 0;
 	}
+	/* Recharts sizes axis labels in this span to space them; chart time labels render in the mono font. */
+	#recharts_measurement_span {
+		font-family: var(--font-mono);
+	}
 	button,
 	input,
 	select,
