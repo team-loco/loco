@@ -14,7 +14,6 @@ import (
 
 var ErrCapacitySampleUnavailable = errors.New("capacity collection is unavailable")
 var ErrCapacitySampleID = errors.New("invalid capacity sample ID")
-var ErrCapacityNodeUnavailable = errors.New("node is not in the capacity collection")
 
 // CapacitySampleAt resolves a pinned collection ID and confirms the collection is still complete.
 func (c *Client) CapacitySampleAt(ctx context.Context, cluster, id string) (CapacitySample, error) {
@@ -70,33 +69,18 @@ AND MetricName=? AND Attributes['source_id']=? AND TimeUnix=fromUnixTimestamp64M
 	return sample, nil
 }
 
-// CapacityNode reads one node's native capacity and its reservations in a pinned collection.
-func (c *Client) CapacityNode(ctx context.Context, sample CapacitySample, name string) (NodeCapacity, error) {
+// CapacityNodeNative reads one node's native capacity; ok is false when it reports none.
+func (c *Client) CapacityNodeNative(ctx context.Context, cluster, name string) (NodeCapacity, bool, error) {
 	ctx, cancel := context.WithTimeout(ctx, c.queryTimeout)
 	defer cancel()
-	native, err := c.nodeCapacities(ctx, []string{sample.Cluster}, []string{name})
+	native, err := c.nodeCapacities(ctx, []string{cluster}, []string{name})
 	if err != nil {
-		return NodeCapacity{}, err
+		return NodeCapacity{}, false, err
 	}
-	totals, err := c.capacityTotals(ctx, []CapacitySample{sample}, CapacityScope{Group: CapacityByNode, Node: name})
-	if err != nil {
-		return NodeCapacity{}, err
+	for _, node := range native[cluster] {
+		return node, true, nil
 	}
-	node := NodeCapacity{Name: name, Stale: true}
-	found := false
-	for _, row := range native[sample.Cluster] {
-		node, found = row, true
-	}
-	for _, row := range totals {
-		found = true
-		node.RequestedCPU = row.CPU + row.BuildCPU
-		node.RequestedMemory = row.Memory + row.BuildMemory
-		node.Resources = row.Resources
-	}
-	if !found {
-		return NodeCapacity{}, ErrCapacityNodeUnavailable
-	}
-	return node, nil
+	return NodeCapacity{Name: name, Stale: true}, false, nil
 }
 
 // CapacityConsumerQuery selects one page of a node's workspaces, or of one workspace's resources.
@@ -118,6 +102,9 @@ type CapacityConsumerPage struct {
 	RemainderMembers  int
 	Consumers         []CapacityTotals
 	Total             int
+	// Every reservation on the node, including system pods.
+	NodeCPU, NodeMemory int64
+	NodeResources       int32
 }
 
 const TopConsumers = 12
@@ -150,38 +137,39 @@ func (c *Client) CapacityConsumers(
 		metric = "memory"
 	}
 	searching := q.Search != ""
-	query := `WITH ranked AS (
- SELECT ` + key + ` AS id,organization,workspace,runtime_cpu+build_cpu AS cpu,
-  runtime_memory+build_memory AS memory,toInt64(pod_count) AS pods,toInt64(resource_count) AS resources,
-  row_number() OVER (PARTITION BY id='' ORDER BY ` + metric + ` DESC,id) AS rank
- FROM (` + totals + `)
+	// One aggregation ranks every consumer. Window totals carry the remainder, the match
+	// count and the node's totals on every returned row, so an empty page keeps them.
+	query := `SELECT id,organization,workspace,cpu,memory,pods,resources,rank,hit,matched_position,matched,
+ rest_cpu,rest_memory,rest_pods,rest_resources,rest_members,node_cpu,node_memory,node_resources
+FROM (
+ SELECT *,
+  id!='' AND (NOT ? OR rank>?) AND (NOT ? OR has(?,id) OR positionCaseInsensitive(id,?)>0) AS hit,
+  toInt64(countIf(hit) OVER ()) AS matched,
+  toInt64(countIf(hit) OVER (ORDER BY id='',rank ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW)) AS matched_position,
+  sumIf(cpu,id!='' AND rank>?) OVER () AS rest_cpu,sumIf(memory,id!='' AND rank>?) OVER () AS rest_memory,
+  sumIf(pods,id!='' AND rank>?) OVER () AS rest_pods,sumIf(resources,id!='' AND rank>?) OVER () AS rest_resources,
+  toInt64(countIf(id!='' AND rank>?) OVER ()) AS rest_members,
+  sum(cpu) OVER () AS node_cpu,sum(memory) OVER () AS node_memory,sum(resources) OVER () AS node_resources
+ FROM (
+  SELECT ` + key + ` AS id,organization,workspace,runtime_cpu+build_cpu AS cpu,
+   runtime_memory+build_memory AS memory,toInt64(pod_count) AS pods,toInt64(resource_count) AS resources,
+   row_number() OVER (PARTITION BY id='' ORDER BY ` + metric + ` DESC,id) AS rank
+  FROM (` + totals + `)
+ )
 )
-SELECT part,consumer,org,ws,cpu_total,memory_total,pod_total,resource_total,members,ordinal FROM (
- SELECT multiIf(id='','system',rank<=?,'top','other') AS part,if(part='top',id,'') AS consumer,
-  any(organization) AS org,any(workspace) AS ws,sum(cpu) AS cpu_total,sum(memory) AS memory_total,
-  sum(pods) AS pod_total,sum(resources) AS resource_total,toInt64(count()) AS members,min(rank) AS ordinal
- FROM ranked GROUP BY part,consumer
- UNION ALL
- SELECT 'page',id,organization,workspace,cpu,memory,pods,resources,matched,position FROM (
-  SELECT *,toInt64(count() OVER ()) AS matched,row_number() OVER (ORDER BY rank) AS position FROM ranked
-  WHERE id!='' AND (NOT ? OR rank>?) AND (NOT ? OR has(?,id) OR positionCaseInsensitive(id,?)>0)
- ) WHERE position=1 OR (position>? AND position<=?)
-) ORDER BY part,ordinal`
+WHERE id='' OR rank<=? OR (hit AND matched_position>? AND matched_position<=?)
+ORDER BY id='',rank`
 	matches := q.Matches
 	if matches == nil {
 		matches = []string{}
 	}
-	args = append(
-		args,
-		TopConsumers,
-		q.RemainderOnly,
-		TopConsumers,
-		searching,
-		matches,
-		q.Search,
-		q.Offset,
-		q.Offset+q.Limit,
-	)
+	// Placeholders appear in this order: the match and remainder windows, the aggregation, the page.
+	windows := []any{q.RemainderOnly, TopConsumers, searching, matches, q.Search}
+	for range 5 {
+		windows = append(windows, TopConsumers)
+	}
+	args = append(windows, args...)
+	args = append(args, TopConsumers, q.Offset, q.Offset+q.Limit)
 	rows, err := c.conn.Query(cohorts, query, args...)
 	if err != nil {
 		return CapacityConsumerPage{}, fmt.Errorf("rank node consumers: %w", err)
@@ -189,32 +177,36 @@ SELECT part,consumer,org,ws,cpu_total,memory_total,pod_total,resource_total,memb
 	defer rows.Close()
 	page := CapacityConsumerPage{}
 	for rows.Next() {
-		var part, id string
-		var row CapacityTotals
-		var pods, resources, members int64
-		var position uint64
-		if err = rows.Scan(&part, &id, &row.Organization, &row.Workspace, &row.CPU, &row.Memory,
-			&pods, &resources, &members, &position); err != nil {
+		var id string
+		var row, rest CapacityTotals
+		var pods, resources, restPods, restResources, restMembers, matched, position, nodeResources int64
+		var rank uint64
+		var hit bool
+		if err = rows.Scan(&id, &row.Organization, &row.Workspace, &row.CPU, &row.Memory, &pods, &resources,
+			&rank, &hit, &position, &matched, &rest.CPU, &rest.Memory, &restPods, &restResources, &restMembers,
+			&page.NodeCPU, &page.NodeMemory, &nodeResources); err != nil {
 			return CapacityConsumerPage{}, err
 		}
 		row.Pods, row.Resources = int32(pods), int32(resources)
-		if key == "resource" {
+		rest.Pods, rest.Resources = int32(restPods), int32(restResources)
+		page.Total, page.NodeResources = int(matched), int32(nodeResources)
+		if restMembers > 0 {
+			page.Remainder, page.RemainderMembers = &rest, int(restMembers)
+		}
+		if key == ResourceField {
 			row.Resource = id
 		} else {
 			row.Workspace = id
 		}
-		switch part {
-		case "top":
-			page.Top = append(page.Top, row)
-		case "other":
-			page.Remainder, page.RemainderMembers = new(row), int(members)
-		case "system":
+		switch {
+		case id == "":
 			page.System = new(row)
-		case "page":
-			page.Total = int(members)
-			if int(position) > q.Offset {
-				page.Consumers = append(page.Consumers, row)
-			}
+			continue
+		case rank <= TopConsumers:
+			page.Top = append(page.Top, row)
+		}
+		if hit && int(position) > q.Offset && int(position) <= q.Offset+q.Limit {
+			page.Consumers = append(page.Consumers, row)
 		}
 	}
 	return page, rows.Err()

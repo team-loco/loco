@@ -112,10 +112,7 @@ func (s *ClusterAdminServer) GetNodeAllocations(
 	if err != nil {
 		return nil, err
 	}
-	node, err := s.clickhouse.CapacityNode(ctx, sample, req.GetNode())
-	if errors.Is(err, ch.ErrCapacityNodeUnavailable) {
-		return nil, connect.NewError(connect.CodeNotFound, "node not found in telemetry")
-	}
+	node, native, err := s.clickhouse.CapacityNodeNative(ctx, sample.Cluster, req.GetNode())
 	if err != nil {
 		return nil, err
 	}
@@ -136,6 +133,11 @@ func (s *ClusterAdminServer) GetNodeAllocations(
 	if err != nil {
 		return nil, err
 	}
+	reserved := len(page.Top) > 0 || page.System != nil
+	if !native && !reserved {
+		return nil, connect.NewError(connect.CodeNotFound, "node not found in telemetry")
+	}
+	node.RequestedCPU, node.RequestedMemory, node.Resources = page.NodeCPU, page.NodeMemory, page.NodeResources
 	out := &clusterv1.GetNodeAllocationsResponse{
 		Sample:        capacitySample(&sample),
 		Node:          clusterNodeResponse(&sample, []ch.NodeCapacity{node}).GetNodes()[0],

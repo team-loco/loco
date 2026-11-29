@@ -124,11 +124,15 @@ VALUES (?,?,?,fromUnixTimestamp64Milli(?),?)`,
 	}
 	pinnedCPU := int64(0)
 	for _, name := range []string{capacityTestNodeA, capacityTestNodeB} {
-		node, nodeErr := f.client.CapacityNode(t.Context(), pinned, name)
+		consumers, nodeErr := f.client.CapacityConsumers(
+			t.Context(),
+			pinned,
+			CapacityConsumerQuery{Node: name, Limit: 10},
+		)
 		if nodeErr != nil {
 			t.Fatal(nodeErr)
 		}
-		pinnedCPU += node.RequestedCPU
+		pinnedCPU += consumers.NodeCPU
 	}
 	if pinnedCPU != 2800 || pinned.ID() != pinnedID {
 		t.Fatalf("new collection replaced pinned reservations: %+v %d", pinned, pinnedCPU)
