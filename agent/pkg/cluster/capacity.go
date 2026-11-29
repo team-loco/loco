@@ -23,6 +23,7 @@ import (
 	"github.com/team-loco/loco/agent/pkg/kube"
 	agentv1 "github.com/team-loco/loco/gen/go/loco/agent/v1"
 	"github.com/team-loco/loco/internal/workloadplatform"
+	locolabels "github.com/team-loco/loco/k8sapi/labels"
 )
 
 var errCapacityNotReady = errors.New("capacity watches have not synced")
@@ -188,19 +189,8 @@ func (i *Inspector) WaitCapacity(ctx context.Context) error {
 }
 
 func (i *Inspector) Capacity(ctx context.Context) (*agentv1.AgentCapacity, error) {
-	if err := ctx.Err(); err != nil {
+	if err := i.capacityReady(ctx); err != nil {
 		return nil, err
-	}
-	if i.capacity == nil {
-		return nil, errCapacityNotReady
-	}
-	if err := context.Cause(i.capacity.ctx); err != nil {
-		return nil, err
-	}
-	select {
-	case <-i.capacity.ready:
-	default:
-		return nil, errCapacityNotReady
 	}
 	nodes, platforms := i.capacity.nodes.snapshot()
 	pods, _ := i.capacity.pods.snapshot()
@@ -255,6 +245,47 @@ type capacityRecord struct {
 	platform    string
 	node        string
 	acceptsPods bool
+	// pod identifies an assigned, non-terminal pod for the reservation export.
+	pod *capacityPod
+}
+
+// capacityPod is the identity a pod's reservation is exported with.
+type capacityPod struct {
+	node, name, namespace                                 string
+	organization, workspace, environment, resource, build string
+}
+
+// podReservation is the CPU (millicores) and memory (bytes) an assigned, non-terminal pod
+// holds on its node: Kubernetes' effective request, which counts init containers, pod
+// overhead and requests still allocated during an in-place resize. Node-allocatable DRA
+// claims are not counted; that Kubernetes feature is alpha and off by default.
+func podReservation(pod *corev1.Pod) (cpu, memory int64, ok bool) {
+	terminal := pod.Status.Phase == corev1.PodSucceeded || pod.Status.Phase == corev1.PodFailed
+	if pod.Spec.NodeName == "" || terminal {
+		return 0, 0, false
+	}
+	requests := podresource.PodRequests(pod, podresource.PodResourcesOptions{
+		UseStatusResources: true, InPlacePodLevelResourcesVerticalScalingEnabled: true,
+	})
+	return requests.Cpu().MilliValue(), requests.Memory().Value(), true
+}
+
+// podIdentity attributes Loco-managed pods to their workload. A build pod belongs to its
+// workspace, not to an environment.
+func podIdentity(pod *corev1.Pod) *capacityPod {
+	identity := &capacityPod{node: pod.Spec.NodeName, name: pod.Name, namespace: pod.Namespace}
+	labels := pod.Labels
+	if labels[locolabels.LabelManagedBy] != locolabels.ControllerManagedBy {
+		return identity
+	}
+	identity.organization = labels[locolabels.LabelOrganizationID]
+	identity.workspace = labels[locolabels.LabelWorkspaceID]
+	identity.resource = labels[locolabels.LabelResourceID]
+	identity.build = labels[locolabels.LabelBuildID]
+	if identity.build == "" {
+		identity.environment = labels[locolabels.LabelEnvironmentID]
+	}
+	return identity
 }
 
 // Only the initial streaming snapshot needs metadata for client-go's temporary
@@ -327,15 +358,13 @@ func capacityContribution(obj any) (*capacityObject, error) {
 		metadata = metav1.ObjectMeta{
 			Name: obj.Name, Namespace: obj.Namespace, UID: obj.UID, ResourceVersion: obj.ResourceVersion,
 		}
-		if obj.Spec.NodeName != "" && obj.Status.Phase != corev1.PodSucceeded && obj.Status.Phase != corev1.PodFailed {
-			requests := podresource.PodRequests(obj, podresource.PodResourcesOptions{
-				UseStatusResources: true, InPlacePodLevelResourcesVerticalScalingEnabled: true,
-			})
-			record.amount = capacityAmount{cpu: requests.Cpu().MilliValue(), memory: requests.Memory().Value(), pods: 1}
+		if cpu, memory, ok := podReservation(obj); ok {
+			record.amount = capacityAmount{cpu: cpu, memory: memory, pods: 1}
 			record.node = obj.Spec.NodeName
 			if obj.Status.Phase == corev1.PodRunning {
 				record.amount.running = 1
 			}
+			record.pod = podIdentity(obj)
 		}
 	case *corev1.Node:
 		metadata = metav1.ObjectMeta{Name: obj.Name, UID: obj.UID, ResourceVersion: obj.ResourceVersion}
@@ -473,4 +502,26 @@ func (s *capacityStore) snapshot() (capacityAmount, []string) {
 	}
 	slices.Sort(platforms)
 	return s.total, platforms
+}
+
+// exportedReservation is one exported pod with its UID and effective requests.
+type exportedReservation struct {
+	uid         types.UID
+	cpu, memory int64
+	pod         capacityPod
+}
+
+// reservations copies every assigned, non-terminal pod at one point in time.
+func (s *capacityStore) reservations() []exportedReservation {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	out := make([]exportedReservation, 0, s.total.pods)
+	for _, record := range s.records {
+		if record.pod != nil {
+			out = append(out, exportedReservation{
+				uid: record.uid, cpu: record.amount.cpu, memory: record.amount.memory, pod: *record.pod,
+			})
+		}
+	}
+	return out
 }

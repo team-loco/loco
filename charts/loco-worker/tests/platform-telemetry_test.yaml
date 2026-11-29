@@ -169,3 +169,45 @@ tests:
         template: templates/controller/deployment.yaml
       - contains: *instance
         template: templates/builds/deployment.yaml
+
+  - it: restricts capacity scraping to the cluster collector and agent
+    template: templates/collectors/capacity-metrics.yaml
+    documentSelector: {path: kind, value: NetworkPolicy}
+    asserts:
+      - equal:
+          path: spec.podSelector.matchLabels["app.kubernetes.io/name"]
+          value: loco-agent
+      - equal:
+          path: spec.ingress[0].from[0].podSelector.matchLabels["app.kubernetes.io/name"]
+          value: cluster-collector
+      - equal:
+          path: spec.ingress[0].ports[0].port
+          value: 9465
+
+  - it: creates no capacity scrape access while platform telemetry is disabled
+    template: templates/collectors/capacity-metrics.yaml
+    set:
+      global.platformTelemetry.enabled: false
+    asserts:
+      - hasDocuments: {count: 0}
+
+  - it: serves pod reservations from the agent on every cluster role
+    template: templates/agent-deployment.yaml
+    set:
+      cluster.role: builds
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: LOCO_CAPACITY_METRICS_ADDRESS, value: ":9465"}
+      - contains:
+          path: spec.template.spec.containers[0].ports
+          content: {name: capacity, containerPort: 9465}
+
+  - it: keeps the agent's reservation endpoint closed while platform telemetry is disabled
+    template: templates/agent-deployment.yaml
+    set:
+      global.platformTelemetry.enabled: false
+    asserts:
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content: {name: LOCO_CAPACITY_METRICS_ADDRESS, value: ":9465"}

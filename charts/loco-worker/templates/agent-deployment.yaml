@@ -105,6 +105,13 @@ spec:
               value: {{ .Values.registry.auth | quote }}
             - name: LOCO_REGISTRY_CREDENTIAL_CHECK_INTERVAL
               value: {{ .Values.agent.registryCredentialCheckInterval | quote }}
+            {{- if .Values.global.platformTelemetry.enabled }}
+            - name: LOCO_CAPACITY_METRICS_ADDRESS
+              value: {{ printf ":%v" .Values.agent.capacityMetricsPort | quote }}
+          ports:
+            - name: capacity
+              containerPort: {{ .Values.agent.capacityMetricsPort }}
+            {{- end }}
           envFrom:
             - secretRef:
                 name: {{ .Release.Name }}-env

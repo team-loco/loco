@@ -23,6 +23,9 @@
         "buildRetention": {
           "type": "string"
         },
+        "capacityMetricsPort": {
+          "type": "integer"
+        },
         "clusterQueryTimeout": {
           "type": "string"
         },
@@ -625,6 +628,9 @@
                   "properties": {
                     "flush_timeout": {
                       "type": "string"
+                    },
+                    "max_size": {
+                      "type": "integer"
                     },
                     "min_size": {
                       "type": "integer"

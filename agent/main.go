@@ -31,6 +31,7 @@ import (
 	"github.com/team-loco/loco/gen/go/loco/agent/v1/agentv1connect"
 	"github.com/team-loco/loco/gen/go/loco/ingest/v1/ingestv1connect"
 	"github.com/team-loco/loco/gen/go/loco/registry/v1/registryv1connect"
+	"github.com/team-loco/loco/internal/capacitymetrics"
 )
 
 // agentLoops is the number of goroutines Agent.Run starts. Each gets a slot in errCh so none
@@ -137,6 +138,9 @@ func main() {
 		os.Exit(1)
 	}
 	defer inspector.StopCapacity()
+	if cfg.CapacityMetricsAddress != "" {
+		go serveCapacityMetrics(ctx, cfg.CapacityMetricsAddress, inspector.CapacityMetrics())
+	}
 
 	watcher, err := appwatch.Start(ctx, restConfig, cfg.Namespace)
 	if err != nil {
@@ -262,3 +266,24 @@ func (a *Agent) Run(ctx context.Context) error {
 		return ctx.Err()
 	}
 }
+
+// serveCapacityMetrics serves pod reservations to the cluster collector until ctx ends.
+func serveCapacityMetrics(ctx context.Context, address string, handler http.Handler) {
+	mux := http.NewServeMux()
+	mux.Handle(capacitymetrics.Path, handler)
+	server := &http.Server{Addr: address, Handler: mux, ReadHeaderTimeout: capacityMetricsHeaderTimeout}
+	go func() {
+		<-ctx.Done()
+		shutdown, cancel := context.WithTimeout(context.WithoutCancel(ctx), capacityMetricsHeaderTimeout)
+		defer cancel()
+		if err := server.Shutdown(shutdown); err != nil {
+			slog.WarnContext(ctx, "stop capacity metrics server", "error", err)
+		}
+	}()
+	if err := server.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+		slog.ErrorContext(ctx, "serve capacity metrics", "error", err)
+		os.Exit(1)
+	}
+}
+
+const capacityMetricsHeaderTimeout = 10 * time.Second

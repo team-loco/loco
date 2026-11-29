@@ -53,6 +53,7 @@ const (
 	envIngestTokenNamespaces    = "LOCO_INGEST_TOKEN_NAMESPACES" //nolint:gosec
 	envRegistryAuth             = "LOCO_REGISTRY_AUTH"
 	envRegistryCheckInterval    = "LOCO_REGISTRY_CREDENTIAL_CHECK_INTERVAL"
+	envCapacityMetricsAddress   = "LOCO_CAPACITY_METRICS_ADDRESS"
 )
 
 var (
@@ -106,6 +107,8 @@ type Config struct {
 	IngestTokenSecret        telemetrytoken.Secret
 	RegistryAuth             string
 	RegistryCheckInterval    time.Duration
+	// CapacityMetricsAddress serves pod reservations for the cluster collector; empty disables it.
+	CapacityMetricsAddress string
 }
 
 func (c *Config) RunsBuilds() bool {
@@ -131,6 +134,8 @@ func parseAgentConfig(getenv func(string) string, agentVersion string) (*Config,
 		Kubeconfig:    getenv(envKubeconfig),
 		JoinToken:     getenv(envJoinToken),
 		JoinTokenFile: getenv(envJoinTokenFile),
+
+		CapacityMetricsAddress: getenv(envCapacityMetricsAddress),
 	}
 	if cfg.JoinToken != "" && cfg.JoinTokenFile != "" {
 		return nil, errors.New("LOCO_JOIN_TOKEN and LOCO_JOIN_TOKEN_FILE are mutually exclusive")

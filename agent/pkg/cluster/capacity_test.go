@@ -14,6 +14,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/team-loco/loco/internal/capacitymetrics"
+
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/resource"
@@ -150,6 +152,10 @@ func TestCapacityReportsFreeRoomPerSchedulableNode(t *testing.T) {
 	totals := assertCapacity(t, inspector, 47000, 4500, 3, 3)
 	if totals.GetMemoryBytesRequested() != 4<<30 {
 		t.Fatalf("memory requested = %d, want 4Gi with the build's 2Gi", totals.GetMemoryBytesRequested())
+	}
+	exported := exportedPod(t, scrape(t, inspector.CapacityMetrics()), capacitymetrics.CPU, "build")
+	if exported.value != 2 || exported.labels[capacitymetrics.Node] != "a" {
+		t.Fatalf("the build's export: %+v", exported)
 	}
 
 	moved := web.DeepCopy()
