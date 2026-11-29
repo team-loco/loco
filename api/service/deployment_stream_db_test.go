@@ -413,7 +413,7 @@ func TestDeploymentProblemComesFromLatestSnapshot(t *testing.T) {
 	if _, err = stream.Receive(); err != nil {
 		t.Fatal(err)
 	}
-	report.Problem.Detail = "container exited with code 42"
+	report.Problem.Detail = restartDetail
 	started := time.Now()
 	server.recordStatus(ctx, f.clusterID, 0, report)
 	event, err := stream.Receive()
