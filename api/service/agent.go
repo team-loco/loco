@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -18,6 +19,7 @@ import (
 	"github.com/team-loco/loco/api/audit"
 	"github.com/team-loco/loco/api/events"
 	genDb "github.com/team-loco/loco/api/gen/db"
+	"github.com/team-loco/loco/api/pkg/capacity"
 	"github.com/team-loco/loco/api/pkg/pgnotify"
 	"github.com/team-loco/loco/api/pkg/secretkeys"
 	"github.com/team-loco/loco/api/pkg/servicedefaults"
@@ -248,17 +250,22 @@ func (s *AgentServer) recordHeartbeat(
 		if err != nil {
 			return err
 		}
-		capacity := heartbeat.GetCapacity()
+		report := heartbeat.GetCapacity()
+		nodes, err := reportedNodes(report)
+		if err != nil {
+			return err
+		}
 		if err = qtx.RecordClusterCapacity(ctx, genDb.RecordClusterCapacityParams{
 			ID:                clusterID,
-			HasCapacity:       capacity != nil,
-			CpuAllocatable:    capacity.GetCpuMillicoresTotal(),
-			CpuRequested:      capacity.GetCpuMillicoresRequested(),
-			MemoryAllocatable: capacity.GetMemoryBytesTotal(),
-			MemoryRequested:   capacity.GetMemoryBytesRequested(),
-			PodsAllocatable:   capacity.GetPodsTotal(),
-			PodsAssigned:      capacity.GetPodsAssigned(),
-			PodsRunning:       capacity.GetPodsRunning(),
+			HasCapacity:       report != nil,
+			CpuAllocatable:    report.GetCpuMillicoresTotal(),
+			CpuRequested:      report.GetCpuMillicoresRequested(),
+			MemoryAllocatable: report.GetMemoryBytesTotal(),
+			MemoryRequested:   report.GetMemoryBytesRequested(),
+			PodsAllocatable:   report.GetPodsTotal(),
+			PodsAssigned:      report.GetPodsAssigned(),
+			PodsRunning:       report.GetPodsRunning(),
+			Nodes:             nodes,
 			HealthMessage:     heartbeat.GetHealth().GetMessage(),
 		}); err != nil {
 			return err
@@ -357,4 +364,20 @@ func healthStatusFromProto(h *agentv1.AgentHealth) string {
 		return clusterHealthUnhealthy
 	}
 	return clusterHealthDegraded
+}
+
+// reportedNodes is the stored form of the free room the report lists for each node.
+func reportedNodes(report *agentv1.AgentCapacity) ([]byte, error) {
+	nodes := make([]capacity.Node, 0, len(report.GetNodes()))
+	for _, node := range report.GetNodes() {
+		nodes = append(nodes, capacity.Node{
+			Name: node.GetName(), Platform: node.GetPlatform(), CPU: node.GetCpuMillicoresFree(),
+			Memory: node.GetMemoryBytesFree(), Pods: int64(node.GetPodsFree()),
+		})
+	}
+	data, err := json.Marshal(nodes)
+	if err != nil {
+		return nil, fmt.Errorf("encode node capacity: %w", err)
+	}
+	return data, nil
 }

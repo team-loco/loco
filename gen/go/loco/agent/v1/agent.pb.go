@@ -1758,7 +1758,9 @@ type AgentCapacity struct {
 	PodsRunning            int32                  `protobuf:"varint,6,opt,name=pods_running,json=podsRunning,proto3" json:"pods_running,omitempty"`
 	Platforms              []string               `protobuf:"bytes,7,rep,name=platforms,proto3" json:"platforms,omitempty"`
 	// Non-terminal pods assigned to a node; includes pods still starting.
-	PodsAssigned  int32 `protobuf:"varint,8,opt,name=pods_assigned,json=podsAssigned,proto3" json:"pods_assigned,omitempty"`
+	PodsAssigned int32 `protobuf:"varint,8,opt,name=pods_assigned,json=podsAssigned,proto3" json:"pods_assigned,omitempty"`
+	// The room each schedulable node of a supported platform has free. A cordoned node is left out.
+	Nodes         []*NodeRoom `protobuf:"bytes,9,rep,name=nodes,proto3" json:"nodes,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1849,6 +1851,91 @@ func (x *AgentCapacity) GetPodsAssigned() int32 {
 	return 0
 }
 
+func (x *AgentCapacity) GetNodes() []*NodeRoom {
+	if x != nil {
+		return x.Nodes
+	}
+	return nil
+}
+
+// NodeRoom is one node's allocatable resources minus the requests of the non-terminal pods
+// assigned to it, never below zero.
+type NodeRoom struct {
+	state             protoimpl.MessageState `protogen:"open.v1"`
+	Name              string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	Platform          string                 `protobuf:"bytes,2,opt,name=platform,proto3" json:"platform,omitempty"`
+	CpuMillicoresFree int64                  `protobuf:"varint,3,opt,name=cpu_millicores_free,json=cpuMillicoresFree,proto3" json:"cpu_millicores_free,omitempty"`
+	MemoryBytesFree   int64                  `protobuf:"varint,4,opt,name=memory_bytes_free,json=memoryBytesFree,proto3" json:"memory_bytes_free,omitempty"`
+	PodsFree          int32                  `protobuf:"varint,5,opt,name=pods_free,json=podsFree,proto3" json:"pods_free,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
+}
+
+func (x *NodeRoom) Reset() {
+	*x = NodeRoom{}
+	mi := &file_loco_agent_v1_agent_proto_msgTypes[21]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *NodeRoom) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*NodeRoom) ProtoMessage() {}
+
+func (x *NodeRoom) ProtoReflect() protoreflect.Message {
+	mi := &file_loco_agent_v1_agent_proto_msgTypes[21]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use NodeRoom.ProtoReflect.Descriptor instead.
+func (*NodeRoom) Descriptor() ([]byte, []int) {
+	return file_loco_agent_v1_agent_proto_rawDescGZIP(), []int{21}
+}
+
+func (x *NodeRoom) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *NodeRoom) GetPlatform() string {
+	if x != nil {
+		return x.Platform
+	}
+	return ""
+}
+
+func (x *NodeRoom) GetCpuMillicoresFree() int64 {
+	if x != nil {
+		return x.CpuMillicoresFree
+	}
+	return 0
+}
+
+func (x *NodeRoom) GetMemoryBytesFree() int64 {
+	if x != nil {
+		return x.MemoryBytesFree
+	}
+	return 0
+}
+
+func (x *NodeRoom) GetPodsFree() int32 {
+	if x != nil {
+		return x.PodsFree
+	}
+	return 0
+}
+
 // AgentHealth reports agent and cluster health status.
 type AgentHealth struct {
 	state             protoimpl.MessageState `protogen:"open.v1"`
@@ -1861,7 +1948,7 @@ type AgentHealth struct {
 
 func (x *AgentHealth) Reset() {
 	*x = AgentHealth{}
-	mi := &file_loco_agent_v1_agent_proto_msgTypes[21]
+	mi := &file_loco_agent_v1_agent_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1873,7 +1960,7 @@ func (x *AgentHealth) String() string {
 func (*AgentHealth) ProtoMessage() {}
 
 func (x *AgentHealth) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_agent_v1_agent_proto_msgTypes[21]
+	mi := &file_loco_agent_v1_agent_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1886,7 +1973,7 @@ func (x *AgentHealth) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AgentHealth.ProtoReflect.Descriptor instead.
 func (*AgentHealth) Descriptor() ([]byte, []int) {
-	return file_loco_agent_v1_agent_proto_rawDescGZIP(), []int{21}
+	return file_loco_agent_v1_agent_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *AgentHealth) GetKubernetesHealthy() bool {
@@ -2056,7 +2143,7 @@ const file_loco_agent_v1_agent_proto_rawDesc = "" +
 	"\x06health\x18\x02 \x01(\v2\x1a.loco.agent.v1.AgentHealthR\x06health\x12<\n" +
 	"\x04role\x18\x03 \x01(\x0e2\x1c.loco.cluster.v1.ClusterRoleB\n" +
 	"\xbaH\a\x82\x01\x04\x10\x01 \x00R\x04role\x12&\n" +
-	"\adomains\x18\x04 \x03(\tB\f\xbaH\t\x92\x01\x06\"\x04r\x02h\x01R\adomainsJ\x04\b\x05\x10\x06J\x04\b\x06\x10\aR\vdns_recordsR\x0fplatform_domain\"\x87\x03\n" +
+	"\adomains\x18\x04 \x03(\tB\f\xbaH\t\x92\x01\x06\"\x04r\x02h\x01R\adomainsJ\x04\b\x05\x10\x06J\x04\b\x06\x10\aR\vdns_recordsR\x0fplatform_domain\"\xb6\x03\n" +
 	"\rAgentCapacity\x120\n" +
 	"\x14cpu_millicores_total\x18\x01 \x01(\x03R\x12cpuMillicoresTotal\x128\n" +
 	"\x18cpu_millicores_requested\x18\x02 \x01(\x03R\x16cpuMillicoresRequested\x12,\n" +
@@ -2066,7 +2153,14 @@ const file_loco_agent_v1_agent_proto_rawDesc = "" +
 	"pods_total\x18\x05 \x01(\x05R\tpodsTotal\x12!\n" +
 	"\fpods_running\x18\x06 \x01(\x05R\vpodsRunning\x12?\n" +
 	"\tplatforms\x18\a \x03(\tB!\xbaH\x1e\x92\x01\x1b\"\x19r\x172\x15^linux/(amd64|arm64)$R\tplatforms\x12#\n" +
-	"\rpods_assigned\x18\b \x01(\x05R\fpodsAssigned\"\x85\x01\n" +
+	"\rpods_assigned\x18\b \x01(\x05R\fpodsAssigned\x12-\n" +
+	"\x05nodes\x18\t \x03(\v2\x17.loco.agent.v1.NodeRoomR\x05nodes\"\xf5\x01\n" +
+	"\bNodeRoom\x12\x1b\n" +
+	"\x04name\x18\x01 \x01(\tB\a\xbaH\x04r\x02\x10\x01R\x04name\x128\n" +
+	"\bplatform\x18\x02 \x01(\tB\x1c\xbaH\x19r\x172\x15^linux/(amd64|arm64)$R\bplatform\x127\n" +
+	"\x13cpu_millicores_free\x18\x03 \x01(\x03B\a\xbaH\x04\"\x02(\x00R\x11cpuMillicoresFree\x123\n" +
+	"\x11memory_bytes_free\x18\x04 \x01(\x03B\a\xbaH\x04\"\x02(\x00R\x0fmemoryBytesFree\x12$\n" +
+	"\tpods_free\x18\x05 \x01(\x05B\a\xbaH\x04\x1a\x02(\x00R\bpodsFree\"\x85\x01\n" +
 	"\vAgentHealth\x12-\n" +
 	"\x12kubernetes_healthy\x18\x01 \x01(\bR\x11kubernetesHealthy\x12-\n" +
 	"\x12controller_healthy\x18\x02 \x01(\bR\x11controllerHealthy\x12\x18\n" +
@@ -2102,7 +2196,7 @@ func file_loco_agent_v1_agent_proto_rawDescGZIP() []byte {
 }
 
 var file_loco_agent_v1_agent_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_loco_agent_v1_agent_proto_msgTypes = make([]protoimpl.MessageInfo, 23)
+var file_loco_agent_v1_agent_proto_msgTypes = make([]protoimpl.MessageInfo, 24)
 var file_loco_agent_v1_agent_proto_goTypes = []any{
 	(BuildPhase)(0),               // 0: loco.agent.v1.BuildPhase
 	(StopReason)(0),               // 1: loco.agent.v1.StopReason
@@ -2127,19 +2221,20 @@ var file_loco_agent_v1_agent_proto_goTypes = []any{
 	(*CancelBuild)(nil),           // 20: loco.agent.v1.CancelBuild
 	(*Heartbeat)(nil),             // 21: loco.agent.v1.Heartbeat
 	(*AgentCapacity)(nil),         // 22: loco.agent.v1.AgentCapacity
-	(*AgentHealth)(nil),           // 23: loco.agent.v1.AgentHealth
-	nil,                           // 24: loco.agent.v1.EnvSecret.DataEntry
-	(v1.ClusterRole)(0),           // 25: loco.cluster.v1.ClusterRole
-	(*durationpb.Duration)(nil),   // 26: google.protobuf.Duration
-	(*timestamppb.Timestamp)(nil), // 27: google.protobuf.Timestamp
-	(*v11.Replica)(nil),           // 28: loco.deployment.v1.Replica
-	(*v11.ReplicaRestart)(nil),    // 29: loco.deployment.v1.ReplicaRestart
+	(*NodeRoom)(nil),              // 23: loco.agent.v1.NodeRoom
+	(*AgentHealth)(nil),           // 24: loco.agent.v1.AgentHealth
+	nil,                           // 25: loco.agent.v1.EnvSecret.DataEntry
+	(v1.ClusterRole)(0),           // 26: loco.cluster.v1.ClusterRole
+	(*durationpb.Duration)(nil),   // 27: google.protobuf.Duration
+	(*timestamppb.Timestamp)(nil), // 28: google.protobuf.Timestamp
+	(*v11.Replica)(nil),           // 29: loco.deployment.v1.Replica
+	(*v11.ReplicaRestart)(nil),    // 30: loco.deployment.v1.ReplicaRestart
 }
 var file_loco_agent_v1_agent_proto_depIdxs = []int32{
 	22, // 0: loco.agent.v1.RegisterRequest.capacity:type_name -> loco.agent.v1.AgentCapacity
-	25, // 1: loco.agent.v1.RegisterRequest.role:type_name -> loco.cluster.v1.ClusterRole
+	26, // 1: loco.agent.v1.RegisterRequest.role:type_name -> loco.cluster.v1.ClusterRole
 	3,  // 2: loco.agent.v1.RegisterRequest.enrollment:type_name -> loco.agent.v1.Enrollment
-	26, // 3: loco.agent.v1.RegisterResponse.heartbeat_interval:type_name -> google.protobuf.Duration
+	27, // 3: loco.agent.v1.RegisterResponse.heartbeat_interval:type_name -> google.protobuf.Duration
 	6,  // 4: loco.agent.v1.SyncRequest.inventory_chunk:type_name -> loco.agent.v1.Inventory
 	10, // 5: loco.agent.v1.SyncRequest.applied:type_name -> loco.agent.v1.Applied
 	11, // 6: loco.agent.v1.SyncRequest.status:type_name -> loco.agent.v1.PlacementStatus
@@ -2149,35 +2244,36 @@ var file_loco_agent_v1_agent_proto_depIdxs = []int32{
 	8,  // 10: loco.agent.v1.Inventory.builds:type_name -> loco.agent.v1.InventoryBuild
 	0,  // 11: loco.agent.v1.InventoryBuild.phase:type_name -> loco.agent.v1.BuildPhase
 	0,  // 12: loco.agent.v1.BuildStatus.phase:type_name -> loco.agent.v1.BuildPhase
-	27, // 13: loco.agent.v1.BuildStatus.stage_since:type_name -> google.protobuf.Timestamp
-	27, // 14: loco.agent.v1.BuildStatus.finished_at:type_name -> google.protobuf.Timestamp
-	28, // 15: loco.agent.v1.PlacementStatus.replicas:type_name -> loco.deployment.v1.Replica
+	28, // 13: loco.agent.v1.BuildStatus.stage_since:type_name -> google.protobuf.Timestamp
+	28, // 14: loco.agent.v1.BuildStatus.finished_at:type_name -> google.protobuf.Timestamp
+	29, // 15: loco.agent.v1.PlacementStatus.replicas:type_name -> loco.deployment.v1.Replica
 	13, // 16: loco.agent.v1.PlacementStatus.problem:type_name -> loco.agent.v1.ProblemReport
-	27, // 17: loco.agent.v1.PlacementStatus.healthy_at:type_name -> google.protobuf.Timestamp
+	28, // 17: loco.agent.v1.PlacementStatus.healthy_at:type_name -> google.protobuf.Timestamp
 	12, // 18: loco.agent.v1.PlacementStatus.stopped:type_name -> loco.agent.v1.StoppedRevision
 	1,  // 19: loco.agent.v1.StoppedRevision.reason:type_name -> loco.agent.v1.StopReason
-	29, // 20: loco.agent.v1.StoppedRevision.last_restart:type_name -> loco.deployment.v1.ReplicaRestart
-	27, // 21: loco.agent.v1.StoppedRevision.at:type_name -> google.protobuf.Timestamp
-	27, // 22: loco.agent.v1.ProblemReport.since:type_name -> google.protobuf.Timestamp
+	30, // 20: loco.agent.v1.StoppedRevision.last_restart:type_name -> loco.deployment.v1.ReplicaRestart
+	28, // 21: loco.agent.v1.StoppedRevision.at:type_name -> google.protobuf.Timestamp
+	28, // 22: loco.agent.v1.ProblemReport.since:type_name -> google.protobuf.Timestamp
 	16, // 23: loco.agent.v1.SyncResponse.apply:type_name -> loco.agent.v1.Apply
 	18, // 24: loco.agent.v1.SyncResponse.delete:type_name -> loco.agent.v1.Delete
 	19, // 25: loco.agent.v1.SyncResponse.start_build:type_name -> loco.agent.v1.StartBuild
 	20, // 26: loco.agent.v1.SyncResponse.cancel_build:type_name -> loco.agent.v1.CancelBuild
 	15, // 27: loco.agent.v1.SyncResponse.keep_workspaces:type_name -> loco.agent.v1.KeepWorkspaces
 	17, // 28: loco.agent.v1.Apply.env_secret:type_name -> loco.agent.v1.EnvSecret
-	24, // 29: loco.agent.v1.EnvSecret.data:type_name -> loco.agent.v1.EnvSecret.DataEntry
+	25, // 29: loco.agent.v1.EnvSecret.data:type_name -> loco.agent.v1.EnvSecret.DataEntry
 	22, // 30: loco.agent.v1.Heartbeat.capacity:type_name -> loco.agent.v1.AgentCapacity
-	23, // 31: loco.agent.v1.Heartbeat.health:type_name -> loco.agent.v1.AgentHealth
-	25, // 32: loco.agent.v1.Heartbeat.role:type_name -> loco.cluster.v1.ClusterRole
-	2,  // 33: loco.agent.v1.AgentService.Register:input_type -> loco.agent.v1.RegisterRequest
-	5,  // 34: loco.agent.v1.AgentService.Sync:input_type -> loco.agent.v1.SyncRequest
-	4,  // 35: loco.agent.v1.AgentService.Register:output_type -> loco.agent.v1.RegisterResponse
-	14, // 36: loco.agent.v1.AgentService.Sync:output_type -> loco.agent.v1.SyncResponse
-	35, // [35:37] is the sub-list for method output_type
-	33, // [33:35] is the sub-list for method input_type
-	33, // [33:33] is the sub-list for extension type_name
-	33, // [33:33] is the sub-list for extension extendee
-	0,  // [0:33] is the sub-list for field type_name
+	24, // 31: loco.agent.v1.Heartbeat.health:type_name -> loco.agent.v1.AgentHealth
+	26, // 32: loco.agent.v1.Heartbeat.role:type_name -> loco.cluster.v1.ClusterRole
+	23, // 33: loco.agent.v1.AgentCapacity.nodes:type_name -> loco.agent.v1.NodeRoom
+	2,  // 34: loco.agent.v1.AgentService.Register:input_type -> loco.agent.v1.RegisterRequest
+	5,  // 35: loco.agent.v1.AgentService.Sync:input_type -> loco.agent.v1.SyncRequest
+	4,  // 36: loco.agent.v1.AgentService.Register:output_type -> loco.agent.v1.RegisterResponse
+	14, // 37: loco.agent.v1.AgentService.Sync:output_type -> loco.agent.v1.SyncResponse
+	36, // [36:38] is the sub-list for method output_type
+	34, // [34:36] is the sub-list for method input_type
+	34, // [34:34] is the sub-list for extension type_name
+	34, // [34:34] is the sub-list for extension extendee
+	0,  // [0:34] is the sub-list for field type_name
 }
 
 func init() { file_loco_agent_v1_agent_proto_init() }
@@ -2205,7 +2301,7 @@ func file_loco_agent_v1_agent_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_loco_agent_v1_agent_proto_rawDesc), len(file_loco_agent_v1_agent_proto_rawDesc)),
 			NumEnums:      2,
-			NumMessages:   23,
+			NumMessages:   24,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

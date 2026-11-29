@@ -707,8 +707,9 @@ SET health_message = $1,
     requested_memory_bytes = CASE WHEN $2::boolean THEN $6::bigint ELSE requested_memory_bytes END,
     capacity_pods = CASE WHEN $2::boolean THEN $7::int ELSE capacity_pods END,
     assigned_pods = CASE WHEN $2::boolean THEN $8::int ELSE assigned_pods END,
-    running_pods = CASE WHEN $2::boolean THEN $9::int ELSE running_pods END
-WHERE cluster_id = $10
+    running_pods = CASE WHEN $2::boolean THEN $9::int ELSE running_pods END,
+    capacity_nodes = CASE WHEN $2::boolean THEN $10::jsonb ELSE capacity_nodes END
+WHERE cluster_id = $11
 `
 
 type RecordClusterCapacityParams struct {
@@ -721,6 +722,7 @@ type RecordClusterCapacityParams struct {
 	PodsAllocatable   int32     `json:"podsAllocatable"`
 	PodsAssigned      int32     `json:"podsAssigned"`
 	PodsRunning       int32     `json:"podsRunning"`
+	Nodes             []byte    `json:"nodes"`
 	ID                uuid.UUID `json:"id"`
 }
 
@@ -736,6 +738,7 @@ func (q *Queries) RecordClusterCapacity(ctx context.Context, arg RecordClusterCa
 		arg.PodsAllocatable,
 		arg.PodsAssigned,
 		arg.PodsRunning,
+		arg.Nodes,
 		arg.ID,
 	)
 	return err

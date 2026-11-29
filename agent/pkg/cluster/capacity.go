@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"sync"
 
 	corev1 "k8s.io/api/core/v1"
@@ -204,7 +205,33 @@ func (i *Inspector) Capacity(ctx context.Context) (*agentv1.AgentCapacity, error
 		CpuMillicoresTotal: nodes.cpu, MemoryBytesTotal: nodes.memory, PodsTotal: int32(nodes.pods),
 		CpuMillicoresRequested: pods.cpu, MemoryBytesRequested: pods.memory,
 		PodsAssigned: int32(pods.pods), PodsRunning: int32(pods.running), Platforms: platforms,
+		Nodes: freeRoom(i.capacity.nodes, i.capacity.pods),
 	}, nil
+}
+
+// freeRoom lists, for each schedulable node of a supported platform, its allocatable resources
+// minus the requests of the pods assigned to it.
+func freeRoom(nodes, pods *capacityStore) []*agentv1.NodeRoom {
+	nodes.mu.RLock()
+	defer nodes.mu.RUnlock()
+	pods.mu.RLock()
+	defer pods.mu.RUnlock()
+	room := make([]*agentv1.NodeRoom, 0, len(nodes.records))
+	for name, node := range nodes.records {
+		if node.unschedulable || node.platform == "" {
+			continue
+		}
+		used := pods.byNode[name]
+		room = append(room, &agentv1.NodeRoom{
+			Name:              name,
+			Platform:          node.platform,
+			CpuMillicoresFree: max(node.amount.cpu-used.cpu, 0),
+			MemoryBytesFree:   max(node.amount.memory-used.memory, 0),
+			PodsFree:          int32(max(node.amount.pods-used.pods, 0)),
+		})
+	}
+	slices.SortFunc(room, func(a, b *agentv1.NodeRoom) int { return strings.Compare(a.GetName(), b.GetName()) })
+	return room
 }
 
 type capacityAmount struct {
@@ -218,10 +245,13 @@ func (a *capacityAmount) add(b capacityAmount, sign int64) {
 	a.running += sign * b.running
 }
 
+// node is the node an assigned Pod runs on; unschedulable marks a cordoned node.
 type capacityRecord struct {
-	uid      types.UID
-	amount   capacityAmount
-	platform string
+	uid           types.UID
+	amount        capacityAmount
+	platform      string
+	node          string
+	unschedulable bool
 }
 
 // Only the initial streaming snapshot needs metadata for client-go's temporary
@@ -262,18 +292,20 @@ func compactCapacityList(obj runtime.Object) (runtime.Object, error) {
 	return list, nil
 }
 
+// byNode sums the records by the node they are assigned to.
 type capacityStore struct {
 	mu        sync.RWMutex
 	records   map[string]capacityRecord
 	total     capacityAmount
+	byNode    map[string]capacityAmount
 	platforms map[string]int
 	synced    chan struct{}
 	once      sync.Once
 }
 
 func newCapacityStore() *capacityStore {
-	return &capacityStore{records: make(map[string]capacityRecord), platforms: make(map[string]int),
-		synced: make(chan struct{})}
+	return &capacityStore{records: make(map[string]capacityRecord), byNode: make(map[string]capacityAmount),
+		platforms: make(map[string]int), synced: make(chan struct{})}
 }
 
 func (*capacityStore) Transformer() cache.TransformFunc {
@@ -296,6 +328,7 @@ func capacityContribution(obj any) (*capacityObject, error) {
 				UseStatusResources: true, InPlacePodLevelResourcesVerticalScalingEnabled: true,
 			})
 			record.amount = capacityAmount{cpu: requests.Cpu().MilliValue(), memory: requests.Memory().Value(), pods: 1}
+			record.node = obj.Spec.NodeName
 			if obj.Status.Phase == corev1.PodRunning {
 				record.amount.running = 1
 			}
@@ -304,6 +337,7 @@ func capacityContribution(obj any) (*capacityObject, error) {
 		metadata = metav1.ObjectMeta{Name: obj.Name, UID: obj.UID, ResourceVersion: obj.ResourceVersion}
 		record.amount = capacityAmount{cpu: obj.Status.Allocatable.Cpu().MilliValue(),
 			memory: obj.Status.Allocatable.Memory().Value(), pods: obj.Status.Allocatable.Pods().Value()}
+		record.unschedulable = obj.Spec.Unschedulable
 		platform, err := workloadplatform.Parse(
 			obj.Status.NodeInfo.OperatingSystem + "/" + obj.Status.NodeInfo.Architecture,
 		)
@@ -334,6 +368,11 @@ func (s *capacityStore) Update(obj any) error {
 	s.remove(key)
 	s.records[key] = entry.record
 	s.total.add(entry.record.amount, 1)
+	if entry.record.node != "" {
+		assigned := s.byNode[entry.record.node]
+		assigned.add(entry.record.amount, 1)
+		s.byNode[entry.record.node] = assigned
+	}
 	if entry.record.platform != "" {
 		s.platforms[entry.record.platform]++
 	}
@@ -364,6 +403,15 @@ func (s *capacityStore) remove(key string) {
 	}
 	delete(s.records, key)
 	s.total.add(old.amount, -1)
+	if old.node != "" {
+		assigned := s.byNode[old.node]
+		assigned.add(old.amount, -1)
+		if assigned.pods == 0 {
+			delete(s.byNode, old.node)
+		} else {
+			s.byNode[old.node] = assigned
+		}
+	}
 	if old.platform != "" {
 		s.platforms[old.platform]--
 		if s.platforms[old.platform] == 0 {
@@ -381,6 +429,7 @@ func (s *capacityStore) Replace(objects []any, _ string) error {
 	}
 	s.mu.Lock()
 	s.records, s.total, s.platforms = replacement.records, replacement.total, replacement.platforms
+	s.byNode = replacement.byNode
 	s.mu.Unlock()
 	s.once.Do(func() { close(s.synced) })
 	return nil

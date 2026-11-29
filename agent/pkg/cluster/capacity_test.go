@@ -88,6 +88,71 @@ func TestCapacityAppliesChangesAndReplacesLostObjects(t *testing.T) {
 	}
 }
 
+func TestCapacityReportsFreeRoomPerSchedulableNode(t *testing.T) {
+	inspector := NewInspector(nil, "", "")
+	inspector.capacity = &capacityWatch{ctx: t.Context(), ready: make(chan struct{}),
+		nodes: newCapacityStore(), pods: newCapacityStore()}
+	close(inspector.capacity.ready)
+	linux := corev1.NodeSystemInfo{OperatingSystem: testCapacityOS, Architecture: "amd64"}
+	first, second, cordoned := node("a", "4", "8Gi", "110"), node("b", "2", "4Gi", "10"), node("c", "8", "16Gi", "110")
+	for _, n := range []*corev1.Node{first, second, cordoned} {
+		n.Status.NodeInfo = linux
+	}
+	cordoned.Spec.Unschedulable = true
+	if err := inspector.capacity.nodes.Replace([]any{first, second, cordoned}, "1"); err != nil {
+		t.Fatal(err)
+	}
+	web := pod("web", corev1.PodRunning, "1500m", "1Gi")
+	done := pod("done", corev1.PodSucceeded, "2", "2Gi")
+	onCordoned := pod("drain", corev1.PodRunning, "1", "1Gi")
+	onCordoned.Spec.NodeName = "c"
+	if err := inspector.capacity.pods.Replace([]any{web, done, onCordoned}, "1"); err != nil {
+		t.Fatal(err)
+	}
+	assertRoom(t, inspector, "a=2500m/7Gi/109 b=2000m/4Gi/10")
+
+	moved := web.DeepCopy()
+	moved.Spec.NodeName = "b"
+	if err := inspector.capacity.pods.Update(moved); err != nil {
+		t.Fatal(err)
+	}
+	assertRoom(t, inspector, "a=4000m/8Gi/110 b=500m/3Gi/9")
+
+	if err := inspector.capacity.pods.Delete(moved); err != nil {
+		t.Fatal(err)
+	}
+	assertRoom(t, inspector, "a=4000m/8Gi/110 b=2000m/4Gi/10")
+
+	crowded := pod("crowded", corev1.PodPending, "3", "1Gi")
+	crowded.Spec.NodeName = "b"
+	if err := inspector.capacity.pods.Add(crowded); err != nil {
+		t.Fatal(err)
+	}
+	assertRoom(t, inspector, "a=4000m/8Gi/110 b=0m/3Gi/9")
+	crowded.Status.Phase = corev1.PodFailed
+	if err := inspector.capacity.pods.Update(crowded); err != nil {
+		t.Fatal(err)
+	}
+	assertRoom(t, inspector, "a=4000m/8Gi/110 b=2000m/4Gi/10")
+}
+
+func assertRoom(t *testing.T, inspector *Inspector, want string) {
+	t.Helper()
+	got, err := inspector.Capacity(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	rooms := make([]string, 0, len(got.GetNodes()))
+	for _, room := range got.GetNodes() {
+		memory := resource.NewQuantity(room.GetMemoryBytesFree(), resource.BinarySI)
+		rooms = append(rooms, fmt.Sprintf("%s=%dm/%s/%d",
+			room.GetName(), room.GetCpuMillicoresFree(), memory, room.GetPodsFree()))
+	}
+	if strings.Join(rooms, " ") != want {
+		t.Fatalf("free room = %s, want %s", strings.Join(rooms, " "), want)
+	}
+}
+
 func TestCapacityCountsEffectiveResizeAndPodLevelRequests(t *testing.T) {
 	resources := func(cpu, memory string) corev1.ResourceList {
 		return corev1.ResourceList{

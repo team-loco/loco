@@ -186,7 +186,8 @@ SET health_message = sqlc.arg(health_message),
     requested_memory_bytes = CASE WHEN sqlc.arg(has_capacity)::boolean THEN sqlc.arg(memory_requested)::bigint ELSE requested_memory_bytes END,
     capacity_pods = CASE WHEN sqlc.arg(has_capacity)::boolean THEN sqlc.arg(pods_allocatable)::int ELSE capacity_pods END,
     assigned_pods = CASE WHEN sqlc.arg(has_capacity)::boolean THEN sqlc.arg(pods_assigned)::int ELSE assigned_pods END,
-    running_pods = CASE WHEN sqlc.arg(has_capacity)::boolean THEN sqlc.arg(pods_running)::int ELSE running_pods END
+    running_pods = CASE WHEN sqlc.arg(has_capacity)::boolean THEN sqlc.arg(pods_running)::int ELSE running_pods END,
+    capacity_nodes = CASE WHEN sqlc.arg(has_capacity)::boolean THEN sqlc.arg(nodes)::jsonb ELSE capacity_nodes END
 WHERE cluster_id = sqlc.arg(id);
 
 -- name: ListClusterAttention :many

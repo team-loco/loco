@@ -1,6 +1,7 @@
 package service
 
 import (
+	"encoding/json"
 	"slices"
 	"strings"
 	"testing"
@@ -12,6 +13,7 @@ import (
 
 	"github.com/team-loco/loco/api/audit"
 	genDb "github.com/team-loco/loco/api/gen/db"
+	"github.com/team-loco/loco/api/pkg/capacity"
 	agentv1 "github.com/team-loco/loco/gen/go/loco/agent/v1"
 	clusterv1 "github.com/team-loco/loco/gen/go/loco/cluster/v1"
 	loco "github.com/team-loco/loco/k8sapi/v1alpha1"
@@ -105,6 +107,52 @@ func TestClusterCapacityKeepsTheLastSuccessfulSnapshot(t *testing.T) {
 	}
 	if len(platforms) != 0 {
 		t.Fatalf("explicit empty capacity retained old platforms: %v", platforms)
+	}
+}
+
+func TestTheLatestReportReplacesTheStoredNodeRoom(t *testing.T) {
+	t.Parallel()
+	f := newDeployFixture(t)
+	stored := func() []capacity.Node {
+		t.Helper()
+		var data []byte
+		if err := f.pool.QueryRow(
+			t.Context(),
+			"SELECT capacity_nodes FROM cluster_heartbeats WHERE cluster_id = $1",
+			f.clusterID,
+		).Scan(&data); err != nil {
+			t.Fatal(err)
+		}
+		var nodes []capacity.Node
+		if err := json.Unmarshal(data, &nodes); err != nil {
+			t.Fatal(err)
+		}
+		return nodes
+	}
+	heartbeat := healthyHeartbeat()
+	heartbeat.Capacity.Nodes = []*agentv1.NodeRoom{
+		{Name: "a", Platform: testPlatform, CpuMillicoresFree: 1500, MemoryBytesFree: 2 << 30, PodsFree: 100},
+		{Name: "b", Platform: testPlatform, CpuMillicoresFree: 500, MemoryBytesFree: 1 << 30, PodsFree: 3},
+	}
+	f.agentServer().recordCurrentHeartbeat(t.Context(), f.clusterID, heartbeat)
+	first := []capacity.Node{
+		{Name: "a", Platform: testPlatform, CPU: 1500, Memory: 2 << 30, Pods: 100},
+		{Name: "b", Platform: testPlatform, CPU: 500, Memory: 1 << 30, Pods: 3},
+	}
+	if got := stored(); !slices.Equal(got, first) {
+		t.Fatalf("stored node room = %v, want %v", got, first)
+	}
+
+	heartbeat.Capacity.Nodes = heartbeat.GetCapacity().GetNodes()[1:]
+	f.agentServer().recordCurrentHeartbeat(t.Context(), f.clusterID, heartbeat)
+	if got := stored(); !slices.Equal(got, first[1:]) {
+		t.Fatalf("node room after a node left = %v, want %v", got, first[1:])
+	}
+
+	heartbeat.Capacity = nil
+	f.agentServer().recordCurrentHeartbeat(t.Context(), f.clusterID, heartbeat)
+	if got := stored(); !slices.Equal(got, first[1:]) {
+		t.Fatalf("a heartbeat without a report replaced the node room: %v", got)
 	}
 }
 

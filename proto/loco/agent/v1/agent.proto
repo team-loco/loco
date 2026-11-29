@@ -262,6 +262,18 @@ message AgentCapacity {
   repeated string platforms = 7 [(buf.validate.field).repeated.items.string.pattern = "^linux/(amd64|arm64)$"];
   // Non-terminal pods assigned to a node; includes pods still starting.
   int32 pods_assigned = 8;
+  // The room each schedulable node of a supported platform has free. A cordoned node is left out.
+  repeated NodeRoom nodes = 9;
+}
+
+// NodeRoom is one node's allocatable resources minus the requests of the non-terminal pods
+// assigned to it, never below zero.
+message NodeRoom {
+  string name = 1 [(buf.validate.field).string.min_len = 1];
+  string platform = 2 [(buf.validate.field).string.pattern = "^linux/(amd64|arm64)$"];
+  int64 cpu_millicores_free = 3 [(buf.validate.field).int64.gte = 0];
+  int64 memory_bytes_free = 4 [(buf.validate.field).int64.gte = 0];
+  int32 pods_free = 5 [(buf.validate.field).int32.gte = 0];
 }
 
 // AgentHealth reports agent and cluster health status.

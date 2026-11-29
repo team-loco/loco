@@ -9327,6 +9327,14 @@
             "title": "pods_assigned",
             "format": "int32",
             "description": "Non-terminal pods assigned to a node; includes pods still starting."
+          },
+          "nodes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/loco.agent.v1.NodeRoom"
+            },
+            "title": "nodes",
+            "description": "The room each schedulable node of a supported platform has free. A cordoned node is left out."
           }
         },
         "title": "AgentCapacity",
@@ -9656,6 +9664,42 @@
         "title": "KeepWorkspaces",
         "additionalProperties": false,
         "description": "KeepWorkspaces is the complete set of workspaces the cluster keeps; the agent deletes every other workspace."
+      },
+      "loco.agent.v1.NodeRoom": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "name",
+            "minLength": 1
+          },
+          "platform": {
+            "type": "string",
+            "title": "platform",
+            "pattern": "^linux/(amd64|arm64)$"
+          },
+          "cpuMillicoresFree": {
+            "type": "string",
+            "title": "cpu_millicores_free",
+            "format": "int64",
+            "description": "int64.gte = 0\n"
+          },
+          "memoryBytesFree": {
+            "type": "string",
+            "title": "memory_bytes_free",
+            "format": "int64",
+            "description": "int64.gte = 0\n"
+          },
+          "podsFree": {
+            "type": "integer",
+            "title": "pods_free",
+            "minimum": 0,
+            "format": "int32"
+          }
+        },
+        "title": "NodeRoom",
+        "additionalProperties": false,
+        "description": "NodeRoom is one node's allocatable resources minus the requests of the non-terminal pods\n assigned to it, never below zero."
       },
       "loco.agent.v1.PlacementStatus": {
         "type": "object",
