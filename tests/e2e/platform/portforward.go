@@ -36,7 +36,9 @@ func (c *Cluster) PortForward(tb testing.TB, namespace, target string, remotePor
 			tb.Error(err)
 		}
 		f.wg.Wait()
-		if restarts, failures, output := f.report(); restarts > 0 || failures > 0 || tb.Failed() {
+		restarts, failures, output := f.report()
+		troubled := restarts > 0 || failures > 0
+		if troubled || tb.Failed() {
 			tb.Logf("port-forward to %s/%s: %d restarts, %d failed connections; kubectl output:\n%s", namespace, target,
 				restarts, failures, output)
 		}
