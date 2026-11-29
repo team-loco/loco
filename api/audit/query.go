@@ -231,6 +231,9 @@ func fieldSQL(field logquery.Field, b *filtersql.Binder) string {
 	case outcomeField:
 		return filtersql.ExactMatch("a.outcome::text", field, b)
 	case resourceField:
+		if isID {
+			return "a.resource_id = " + b.Bind(id)
+		}
 		return filtersql.AnyMatches("(SELECT unnest(ARRAY[r.name, r.slug]))", field, b)
 	}
 	panic("unknown audit query field " + field.Key)

@@ -236,6 +236,9 @@ func TestAuditKeepsADeletedResourcesHistoryUnderItsScope(t *testing.T) {
 	for name, req := range map[string]*auditv1.ListAuditRequest{
 		events.SubjectResource:  {OrgId: f.orgID, ResourceId: resourceID.String()},
 		events.SubjectWorkspace: {OrgId: f.orgID, WorkspaceId: workspaceID.String()},
+		"@resource": {
+			OrgId: f.orgID, WorkspaceId: workspaceID.String(), Query: "@resource:" + resourceID.String(),
+		},
 	} {
 		got := auditActions(listOrgAudit(t, f, f.owner, req))
 		for _, action := range want {

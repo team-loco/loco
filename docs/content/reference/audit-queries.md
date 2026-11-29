@@ -35,7 +35,7 @@ Text also matches records whose request ID equals it exactly. `%`, `_` and `\` m
 | `@type` | The action, such as `deployment.requested`. |
 | `@outcome` | `succeeded`, `denied` or `failed`. |
 | `@request` | The request ID. |
-| `@resource` | The name or slug of the resource the record is about, ignoring case. |
+| `@resource` | The ID of the resource the record is about, which matches after the resource is deleted, or its current name or slug, ignoring case. |
 
 ## Operational events
 
