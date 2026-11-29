@@ -6,7 +6,7 @@ export function NoTelemetry({ what }: { what: "Logs" | "Metrics" | "Traces" }) {
 		<EmptyWorkspace
 			wholeWorkspace
 			title={`No ${what.toLowerCase()} yet`}
-			subtitle={`${what} come from deployed resources. Deploy one and they show up here.`}
+			subtitle={`${what} show up here once a resource is deployed.`}
 		/>
 	);
 }
