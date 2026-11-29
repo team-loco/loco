@@ -91,7 +91,7 @@ function consumerColumns(
 		{
 			id: "name",
 			header: workspace === "" ? "Workspace" : "Resource",
-			size: 220,
+			size: 160,
 			minSize: 120,
 			meta: { primary: true, grow: true },
 			cell: ({ row: { original } }) => {
