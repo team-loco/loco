@@ -430,8 +430,8 @@ type reservationPod struct {
 func publishReservationPods(t *testing.T, client *ch.Client, cluster uuid.UUID, at time.Time, pods []reservationPod) {
 	t.Helper()
 	attrs := map[string]string{
-		"loco.workspace.id":      systemtenant.WorkspaceID,
-		"loco.retention.days":    "1",
+		workspaceAttribute:       systemtenant.WorkspaceID,
+		retentionAttribute:       "1",
 		"loco.cluster.id":        cluster.String(),
 		capacitymetrics.Interval: "60s",
 	}

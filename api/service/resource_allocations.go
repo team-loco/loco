@@ -21,7 +21,7 @@ func (s *ResourceServer) ListResourceAllocations(
 	if err != nil {
 		return nil, err
 	}
-	readable, err := s.readableResources(ctx, workspace)
+	readable, err := readableWorkspaceResources(ctx, s.authz, s.queries, workspace)
 	if err != nil {
 		return nil, err
 	}
