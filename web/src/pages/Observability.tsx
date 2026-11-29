@@ -4,14 +4,16 @@ import { Page } from "@/components/design/Page";
 import { useOrgWorkspace } from "@/context/ContextProvider";
 import { observabilityViewParser, type ObservabilityView } from "@/lib/routes";
 
-import { EmptyWorkspace } from "./dashboard/EmptyWorkspace";
 import { ObsProvider, useObs } from "./observability/context";
 import { EventsView } from "./observability/EventsView";
 import { LogsView } from "./observability/LogsView";
 import { MetricsView } from "./observability/MetricsView";
+import { NoTelemetry } from "./observability/NoTelemetry";
 import { SystemMetricsView } from "./observability/SystemMetricsView";
 import { TracesView } from "./observability/TracesView";
 import { ViewHeader } from "./observability/ViewHeader";
+
+const TELEMETRY = { logs: "Logs", metrics: "Metrics", traces: "Traces" } as const;
 
 export function ViewBody({ view }: { view: ObservabilityView }) {
 	const { noResources, installation } = useObs();
@@ -20,7 +22,7 @@ export function ViewBody({ view }: { view: ObservabilityView }) {
 		return (
 			<>
 				<ViewHeader />
-				<EmptyWorkspace wholeWorkspace />
+				<NoTelemetry what={TELEMETRY[view]} />
 			</>
 		);
 	}

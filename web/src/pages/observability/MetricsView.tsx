@@ -31,9 +31,9 @@ import { formatPercent } from "@/lib/compute-chart";
 import { TRAFFIC_METRICS, trafficValue } from "@/lib/traffic";
 import { isWorker } from "@/lib/resource-regions";
 import { getErrorMessage } from "@/lib/error-handler";
-import { EmptyWorkspace } from "@/pages/dashboard/EmptyWorkspace";
 import { SpecDialogContent } from "@/pages/resource/SpecDialog";
 import { useObs } from "./context";
+import { NoTelemetry } from "./NoTelemetry";
 import { ViewHeader } from "./ViewHeader";
 import { type ChartMarker, type ChartSeries, type PinAction } from "./MetricChart";
 import { MetricActivity } from "./MetricActivity";
@@ -393,7 +393,7 @@ export function MetricsView() {
 		return (
 			<>
 				<ViewHeader />
-				<EmptyWorkspace wholeWorkspace />
+				<NoTelemetry what="Metrics" />
 			</>
 		);
 	}

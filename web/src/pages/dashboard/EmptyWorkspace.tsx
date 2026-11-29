@@ -165,18 +165,26 @@ function StackArt() {
 }
 
 /** Shown wherever a page has nothing to list because no resource is deployed; `wholeWorkspace` for pages that read every environment. */
-export function EmptyWorkspace({ wholeWorkspace = false }: { wholeWorkspace?: boolean }) {
+export function EmptyWorkspace({
+	wholeWorkspace = false,
+	title = "No resources",
+	subtitle,
+}: {
+	wholeWorkspace?: boolean;
+	title?: string;
+	subtitle?: string;
+}) {
 	const { activeOrgId, activeWorkspaceId } = useOrgWorkspace();
 	const { environments, active, setActive } = useEnvironments();
 	const otherEnv = wholeWorkspace ? undefined : environments.find((e) => e.id !== active?.id);
-	const scope = wholeWorkspace || active === undefined ? undefined : <InlineCode>{active.name}</InlineCode>;
+	const scope = wholeWorkspace || active === undefined ? subtitle : <InlineCode>{active.name}</InlineCode>;
 	const newHref = newResourcePath(
 		activeOrgId ?? "",
 		activeWorkspaceId ?? "",
 		active === undefined ? {} : { env: active.slug },
 	);
 	return (
-		<EmptyHero art={<StackArt />} title="No resources" subtitle={scope}>
+		<EmptyHero art={<StackArt />} title={title} subtitle={scope}>
 			<div className="my-2 flex w-[min(380px,100%)] items-center justify-between gap-6 rounded-lg bg-background py-3.5 pr-3.5 pl-4 text-left ring-1 ring-line">
 				<div className="flex flex-col gap-1.5 font-mono text-[13px]">
 					{COMMANDS.map((cmd) => (
