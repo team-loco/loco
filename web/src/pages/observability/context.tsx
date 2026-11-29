@@ -94,8 +94,11 @@ function useObsParams(view: ObservabilityView) {
 	const retentionMs = useEventsRetention();
 	if (queryMaxMs === undefined || retentionMs === undefined) return undefined;
 	const { tokens, text } = toQuery(params);
-	const maxMs = view === "events" ? eventsMaxMs(tokens, retentionMs) : queryMaxMs;
-	const range = toWindow(params, maxMs);
+	const followsDeployment = view === "events" && liveTokens("events", tokens, "deployment").length > 0;
+	const maxMs = followsDeployment ? retentionMs : view === "events" ? EVENTS_MAX_MS : queryMaxMs;
+	const hasRange = params.range !== null || params.from !== null;
+	const range: TimeWindow =
+		followsDeployment && !hasRange ? { kind: "relative", spanMs: retentionMs } : toWindow(params, maxMs);
 	return {
 		params,
 		maxMs,
@@ -117,11 +120,6 @@ function useObsParams(view: ObservabilityView) {
 			void setParams({ ...queryValues(nextTokens, nextText), page: null, log: null, event: null });
 		},
 	};
-}
-
-/** The events view reads the past week, or all retained events when it follows one deployment. */
-function eventsMaxMs(tokens: Token[], retentionMs: number): number {
-	return liveTokens("events", tokens, "deployment").length > 0 ? retentionMs : EVENTS_MAX_MS;
 }
 
 const NO_RESOURCES = {

@@ -8,15 +8,13 @@ import { Link } from "react-router";
 import { Button } from "@/components/design/Button";
 import { EventStreamNotice } from "@/components/design/EventStreamNotice";
 import { StatusGlyph } from "@/components/design/StatusGlyph";
-import { useNow } from "@/hooks/useNow";
 import { useOrgWorkspace } from "@/context/ContextProvider";
 import { useCoalescedRefresh } from "@/hooks/useCoalescedRefresh";
 import { useEventSubscription } from "@/hooks/useEventSubscription";
 import { getErrorMessage } from "@/lib/error-handler";
-import { HOUR_MS } from "@/lib/obs-time";
 import { runtimeEvent } from "@/lib/runtime-events";
 import { observabilityPath } from "@/lib/routes";
-import { maybeTsMs, tsMs } from "@/lib/time";
+import { maybeTsMs } from "@/lib/time";
 import { useTimePreferences } from "@/lib/use-time-preferences";
 import { asSeverity, eventSummary, producerText, severityStyle } from "@/pages/observability/events";
 
@@ -29,7 +27,6 @@ const REFRESH_MS = 2_000;
 export function DeploymentEvents({ deployment, workspaceId }: { deployment: Deployment; workspaceId: string }) {
 	const { activeOrgId } = useOrgWorkspace();
 	const timePref = useTimePreferences();
-	const nowMs = useNow(60_000).getTime();
 	const orgId = activeOrgId ?? "";
 	const scope = { orgId, workspaceId, resourceId: deployment.resourceId, deploymentId: deployment.id };
 	const enabled = orgId !== "";
@@ -46,11 +43,7 @@ export function DeploymentEvents({ deployment, workspaceId }: { deployment: Depl
 		const item = runtimeEvent(e);
 		return { ...item, time: timeLabel(item.timestamp) };
 	});
-	const sinceCreated = nowMs - tsMs(deployment.createdAt) + HOUR_MS;
-	const allHref = observabilityPath(orgId, workspaceId, "events", {
-		q: `@deployment:${deployment.id}`,
-		range: sinceCreated,
-	});
+	const allHref = observabilityPath(orgId, workspaceId, "events", { q: `@deployment:${deployment.id}` });
 	return (
 		<section aria-label="Deployment events" className="flex min-w-0 flex-col gap-2">
 			<div className="flex items-center justify-between gap-3">
