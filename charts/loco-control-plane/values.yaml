@@ -128,6 +128,8 @@ api:
   retention:
     # @schema type: string; pattern: ^$|^[+]?([0-9]+([.][0-9]*)?|[.][0-9]+)(ns|us|µs|μs|ms|s|m|h)(([0-9]+([.][0-9]*)?|[.][0-9]+)(ns|us|µs|μs|ms|s|m|h))*$; not: {pattern: '^[+]?([0]*([.][0]*)?(ns|us|µs|μs|ms|s|m|h))+$'}
     events: ""
+    # @schema type: string; pattern: ^$|^[+]?([0-9]+([.][0-9]*)?|[.][0-9]+)(ns|us|µs|μs|ms|s|m|h)(([0-9]+([.][0-9]*)?|[.][0-9]+)(ns|us|µs|μs|ms|s|m|h))*$; not: {pattern: '^[+]?([0]*([.][0]*)?(ns|us|µs|μs|ms|s|m|h))+$'}
+    audit: ""
     # @schema type: [integer, "null"]; minimum: 0; maximum: 2147483647
     images: null
   # @schema additionalProperties: false

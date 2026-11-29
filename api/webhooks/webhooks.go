@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/pkg/secretkeys"
 	"github.com/team-loco/loco/api/pkg/tracing"
@@ -38,6 +39,8 @@ const (
 	deliveryKindAttr      = "loco.webhook.kind"
 	deliveryEventTypeAttr = "loco.event.type"
 	deliveryStatusAttr    = "loco.webhook.status"
+
+	errRecordDeleted = "the event or audit record was deleted before delivery"
 
 	// Stored on a delivery instead of the provider's error, which can name internal hosts.
 	keyUnavailableMessage = "the secret key provider is unavailable; the delivery will be retried"
@@ -231,6 +234,11 @@ func (d *Dispatcher) deliver(ctx context.Context, id uuid.UUID, attempt int) {
 	attributes := trace.WithAttributes(deliveryID, attempted)
 	ctx, span := tracing.StartRoot(ctx, deliverySpan, consumer, attributes)
 	row, err := d.queries.GetWebhookDeliveryPayload(ctx, id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		d.failMissingRecord(ctx, id, attempt)
+		tracing.End(span, err)
+		return
+	}
 	if err != nil {
 		tracing.End(span, err)
 		slog.ErrorContext(ctx, "failed to load webhook delivery", "deliveryId", id, "error", err)
@@ -284,6 +292,17 @@ func (d *Dispatcher) deliver(ctx context.Context, id uuid.UUID, attempt int) {
 		)
 	}
 	tracing.End(span, sendErr)
+}
+
+// failMissingRecord ends a delivery whose event or audit record retention deleted before it was sent.
+func (d *Dispatcher) failMissingRecord(ctx context.Context, id uuid.UUID, attempt int) {
+	message := errRecordDeleted
+	_, err := d.queries.FinishWebhookDelivery(context.WithoutCancel(ctx), genDb.FinishWebhookDeliveryParams{
+		ID: id, Attempts: int32(attempt), Status: StatusFailed, LastError: &message, NextAttemptAt: d.now(),
+	})
+	if err != nil {
+		slog.ErrorContext(ctx, "failed to record webhook delivery", "deliveryId", id, "error", err)
+	}
 }
 
 // signingSecrets opens the webhook's current secret and, until it expires, the secret a rotation replaced.

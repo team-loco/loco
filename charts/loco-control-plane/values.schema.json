@@ -350,6 +350,12 @@
         "retention": {
           "type": "object",
           "properties": {
+            "audit": {
+              "not": {
+                "pattern": "^[+]?([0]*([.][0]*)?(ns|us|µs|μs|ms|s|m|h))+$"
+              },
+              "pattern": "^$|^[+]?([0-9]+([.][0-9]*)?|[.][0-9]+)(ns|us|µs|μs|ms|s|m|h)(([0-9]+([.][0-9]*)?|[.][0-9]+)(ns|us|µs|μs|ms|s|m|h))*$"
+            },
             "events": {
               "not": {
                 "pattern": "^[+]?([0]*([.][0]*)?(ns|us|µs|μs|ms|s|m|h))+$"

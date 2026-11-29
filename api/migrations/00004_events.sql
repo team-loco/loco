@@ -157,7 +157,7 @@ DECLARE
 BEGIN
     PERFORM set_config('loco.audit_retention', 'on', true);
     FOR candidate IN
-        SELECT a.seq FROM audit_log a WHERE a.occurred_at < cutoff AND a.seq > after_seq ORDER BY a.seq LIMIT batch_size
+        SELECT a.seq FROM audit_log a WHERE a.occurred_at < cutoff AND a.stream_position IS NOT NULL AND a.seq > after_seq ORDER BY a.seq LIMIT batch_size
     LOOP
         last_seq := candidate;
         BEGIN
@@ -210,6 +210,9 @@ CREATE TABLE webhook_deliveries (
     -- Delivery rows have their own retention; deleting an event or audit record leaves them.
     event_seq BIGINT,
     audit_seq BIGINT,
+    -- The record's type or action and id, kept so history reads without the record.
+    record_type TEXT NOT NULL,
+    record_id UUID NOT NULL,
     status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'succeeded', 'failed')),
     attempts INT NOT NULL DEFAULT 0,
     next_attempt_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -233,8 +236,8 @@ CREATE INDEX webhook_deliveries_webhook_status_idx ON webhook_deliveries (webhoo
 -- +goose StatementBegin
 CREATE FUNCTION events_enqueue_webhooks() RETURNS trigger AS $$
 BEGIN
-    INSERT INTO webhook_deliveries (webhook_id, event_seq)
-    SELECT w.id, NEW.seq
+    INSERT INTO webhook_deliveries (webhook_id, event_seq, record_type, record_id)
+    SELECT w.id, NEW.seq, NEW.type, NEW.id
     FROM webhooks w
     WHERE (w.kind = 'install' OR (w.kind = 'workspace' AND w.workspace_id = NEW.workspace_id))
         AND (cardinality(w.event_types) = 0 OR NEW.type = ANY(w.event_types));
@@ -251,8 +254,8 @@ FOR EACH ROW EXECUTE FUNCTION events_enqueue_webhooks();
 CREATE FUNCTION audit_log_enqueue_webhooks() RETURNS trigger AS $$
 BEGIN
     -- A test record goes only to the webhook it tests, whatever that webhook subscribes to.
-    INSERT INTO webhook_deliveries (webhook_id, audit_seq)
-    SELECT w.id, NEW.seq
+    INSERT INTO webhook_deliveries (webhook_id, audit_seq, record_type, record_id)
+    SELECT w.id, NEW.seq, NEW.action, NEW.id
     FROM webhooks w
     WHERE NEW.outcome = 'succeeded' AND CASE
         WHEN NEW.action = 'webhook.test' THEN w.id = NEW.target_id

@@ -1325,6 +1325,8 @@ type WebhookDelivery struct {
 	WebhookID     uuid.UUID  `json:"webhookId"`
 	EventSeq      *int64     `json:"eventSeq"`
 	AuditSeq      *int64     `json:"auditSeq"`
+	RecordType    string     `json:"recordType"`
+	RecordID      uuid.UUID  `json:"recordId"`
 	Status        string     `json:"status"`
 	Attempts      int32      `json:"attempts"`
 	NextAttemptAt time.Time  `json:"nextAttemptAt"`
@@ -1338,6 +1340,8 @@ type WebhookDeliveryResult struct {
 	WebhookID     uuid.UUID  `json:"webhookId"`
 	EventSeq      *int64     `json:"eventSeq"`
 	AuditSeq      *int64     `json:"auditSeq"`
+	RecordType    string     `json:"recordType"`
+	RecordID      uuid.UUID  `json:"recordId"`
 	Status        string     `json:"status"`
 	Attempts      int32      `json:"attempts"`
 	NextAttemptAt time.Time  `json:"nextAttemptAt"`

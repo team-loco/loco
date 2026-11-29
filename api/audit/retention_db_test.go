@@ -8,12 +8,22 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/team-loco/loco/api/audit"
 	"github.com/team-loco/loco/api/db/dbtest"
+	"github.com/team-loco/loco/api/events"
 	genDb "github.com/team-loco/loco/api/gen/db"
 )
 
 const insertSystemRecord = `
 	INSERT INTO audit_log (action, principal_type, credential_type, occurred_at)
 	SELECT 'org.updated', 'system', 'none', now() - $1::interval FROM generate_series(1, $2)`
+
+// publish marks every record as published to the stream.
+func publish(t *testing.T, pool *pgxpool.Pool) {
+	t.Helper()
+	const mark = `UPDATE audit_log SET stream_position = seq WHERE stream_position IS NULL`
+	if _, err := pool.Exec(t.Context(), mark); err != nil {
+		t.Fatal(err)
+	}
+}
 
 func seqs(t *testing.T, pool *pgxpool.Pool) map[int64]bool {
 	t.Helper()
@@ -43,6 +53,7 @@ func TestRetentionDeletesExpiredRecordsAndKeepsRecentOnes(t *testing.T) {
 	if _, err := pool.Exec(t.Context(), insertSystemRecord, "1 minute", 1); err != nil {
 		t.Fatal(err)
 	}
+	publish(t, pool)
 	audit.DeleteExpired(t.Context(), genDb.New(pool), time.Hour)
 	if left := seqs(t, pool); len(left) != 1 {
 		t.Fatalf("records left = %d, want the recent one", len(left))
@@ -64,6 +75,7 @@ func TestRetentionKeepsReferencedRecordsAndStillDeletesTheRest(t *testing.T) {
 	if _, err := pool.Exec(t.Context(), reference, audit.RetentionBatch); err != nil {
 		t.Fatal(err)
 	}
+	publish(t, pool)
 	q := genDb.New(pool)
 	audit.DeleteExpired(t.Context(), q, time.Hour)
 	if left := seqs(t, pool); len(left) != audit.RetentionBatch {
@@ -107,5 +119,25 @@ func TestDeletingAccountsAndTenantsKeepsAuditRecords(t *testing.T) {
 	}
 	if left := seqs(t, f.pool); len(left) != 1 {
 		t.Fatalf("audit records after deleting the workspace, organization and user = %d, want 1", len(left))
+	}
+}
+
+func TestRetentionKeepsExpiredRecordsTheStreamHasNotPublished(t *testing.T) {
+	t.Parallel()
+	pool := dbtest.NewPool(t)
+	if _, err := pool.Exec(t.Context(), insertSystemRecord, "2 hours", 1); err != nil {
+		t.Fatal(err)
+	}
+	q := genDb.New(pool)
+	audit.DeleteExpired(t.Context(), q, time.Hour)
+	if left := seqs(t, pool); len(left) != 1 {
+		t.Fatalf("unpublished records left = %d, want 1", len(left))
+	}
+	if err := events.Publish(t.Context(), pool); err != nil {
+		t.Fatal(err)
+	}
+	audit.DeleteExpired(t.Context(), q, time.Hour)
+	if left := seqs(t, pool); len(left) != 0 {
+		t.Fatalf("published records left = %d, want none", len(left))
 	}
 }

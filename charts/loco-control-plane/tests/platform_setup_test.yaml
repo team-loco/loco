@@ -26,6 +26,7 @@ tests:
       api.defaults.maxRestarts: 3
       api.defaults.deployTimeout: 300
       api.retention.events: 720h
+      api.retention.audit: 2160h
     asserts:
       - contains:
           path: spec.template.spec.containers[0].env
@@ -45,6 +46,9 @@ tests:
       - contains:
           path: spec.template.spec.containers[0].env
           content: {name: EVENTS_RETENTION, value: 720h}
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: AUDIT_RETENTION, value: 2160h}
   - it: passes the default region the values name
     template: templates/api-deployment.yaml
     set:

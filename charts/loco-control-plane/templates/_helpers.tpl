@@ -230,7 +230,7 @@ capabilities:
 {{- $_ := set $settings $env $value }}
 {{- end }}
 {{- end }}
-{{- range $key, $env := dict "events" "EVENTS_RETENTION" "images" "LOCO_IMAGE_RETENTION" }}
+{{- range $key, $env := dict "events" "EVENTS_RETENTION" "audit" "AUDIT_RETENTION" "images" "LOCO_IMAGE_RETENTION" }}
 {{- $value := index $.Values.api.retention $key }}
 {{- if and (ne (toString $value) "<nil>") (ne (toString $value) "") }}
 {{- $_ := set $settings $env $value }}

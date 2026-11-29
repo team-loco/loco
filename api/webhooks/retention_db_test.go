@@ -1,11 +1,13 @@
 package webhooks_test
 
 import (
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/team-loco/loco/api/audit"
 	"github.com/team-loco/loco/api/db/dbtest"
 	"github.com/team-loco/loco/api/events"
 	genDb "github.com/team-loco/loco/api/gen/db"
@@ -38,14 +40,14 @@ func TestDeliveryRetentionDeletesOldRowsAndKeepsRecentOnes(t *testing.T) {
 	pool := dbtest.NewPool(t)
 	hookID := insertInstallHook(t, pool)
 	if _, err := pool.Exec(t.Context(), `
-		INSERT INTO webhook_deliveries (webhook_id, event_seq, created_at)
-		SELECT $1, nextval('record_seq'), now() - $2::interval FROM generate_series(1, $3)`,
+		INSERT INTO webhook_deliveries (webhook_id, event_seq, record_type, record_id, created_at)
+		SELECT $1, nextval('record_seq'), 'org.created', uuidv7(), now() - $2::interval FROM generate_series(1, $3)`,
 		hookID, "31 days", webhooks.RetentionBatch+1); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := pool.Exec(t.Context(), `
-		INSERT INTO webhook_deliveries (webhook_id, event_seq, created_at)
-		VALUES ($1, nextval('record_seq'), now() - interval '29 days')`, hookID); err != nil {
+		INSERT INTO webhook_deliveries (webhook_id, event_seq, record_type, record_id, created_at)
+		VALUES ($1, nextval('record_seq'), 'org.created', uuidv7(), now() - interval '29 days')`, hookID); err != nil {
 		t.Fatal(err)
 	}
 	webhooks.DeleteExpired(t.Context(), genDb.New(pool), webhooks.DeliveryRetention)
@@ -86,11 +88,60 @@ func TestDeliveriesSurviveEventAndAuditDeletion(t *testing.T) {
 		t.Fatalf("deleted %d events (%v), want 1", n, err)
 	}
 	var records, evts int
-	if err := pool.QueryRow(t.Context(), `SELECT (SELECT count(*) FROM audit_log), (SELECT count(*) FROM events)`).
-		Scan(&records, &evts); err != nil || records != 0 || evts != 0 {
-		t.Fatalf("audit records = %d, events = %d (%v), want both deleted", records, evts, err)
+	err := pool.QueryRow(t.Context(), `SELECT (SELECT count(*) FROM audit_log), (SELECT count(*) FROM events)`).
+		Scan(&records, &evts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if records != 0 {
+		t.Fatalf("audit records left = %d, want none", records)
+	}
+	if evts != 0 {
+		t.Fatalf("events left = %d, want none", evts)
 	}
 	if n := deliveryCount(t, pool); n != 2 {
 		t.Fatalf("deliveries left = %d, want both", n)
+	}
+}
+
+func TestHistoryListsDeliveriesAfterTheirRecordIsDeleted(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	hook, _ := f.webhook(t, f.workspaceID)
+	f.record(t, f.workspaceID, audit.ResourceUpdated)
+	if _, err := f.pool.Exec(t.Context(), `DELETE FROM events`); err != nil {
+		t.Fatal(err)
+	}
+	rows := f.deliveries(t, hook.ID)
+	if len(rows) != 1 {
+		t.Fatalf("deliveries = %d, want 1", len(rows))
+	}
+	if rows[0].EventType != audit.ResourceUpdated {
+		t.Fatalf("event type = %q, want %q", rows[0].EventType, audit.ResourceUpdated)
+	}
+}
+
+func TestDeliveryWhoseRecordIsDeletedFailsOnce(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	hook, _ := f.webhook(t, f.workspaceID)
+	f.record(t, f.workspaceID, audit.ResourceUpdated)
+	if _, err := f.pool.Exec(t.Context(), `DELETE FROM events`); err != nil {
+		t.Fatal(err)
+	}
+	d := f.dispatcher(true)
+	if _, err := d.DispatchDue(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	row := f.deliveries(t, hook.ID)[0]
+	if row.Status != webhooks.StatusFailed {
+		t.Fatalf("status = %q, want failed", row.Status)
+	}
+	if row.LastError == nil || !strings.Contains(*row.LastError, "deleted before delivery") {
+		t.Fatalf("last error = %v, want the deleted record", row.LastError)
+	}
+	f.makeDue(t)
+	if claimed, err := d.DispatchDue(t.Context()); err != nil || claimed != 0 {
+		t.Fatalf("reclaimed a failed delivery: %d, %v", claimed, err)
 	}
 }
