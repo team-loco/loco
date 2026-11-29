@@ -85,6 +85,13 @@ func (s *ClusterAdminServer) GetClusterOperations(
 		entry.ActorName, entry.ActorEmail = row.ActorName, row.ActorEmail
 		out.Events = append(out.Events, entry)
 	}
+	// The cluster's audit records belong to the installation audit, which only its admins read.
+	if denied := authorizeSystem(ctx, s.authz, actions.ListInstallationAudit); denied != nil {
+		if accessDenied(denied) {
+			return out, nil
+		}
+		return nil, denied
+	}
 	records, err := s.queries.ListClusterAuditRecords(ctx, genDb.ListClusterAuditRecordsParams{
 		ClusterID: &id, RowLimit: clusterRecordLimit,
 	})
@@ -92,7 +99,7 @@ func (s *ClusterAdminServer) GetClusterOperations(
 		return nil, fmt.Errorf("list cluster audit records: %w", err)
 	}
 	for _, record := range records {
-		out.Records = append(out.Records, auditRecordProto(audit.Entry{AuditLog: record}, false))
+		out.Records = append(out.Records, auditRecordProto(audit.Entry{AuditLog: record}))
 	}
 	return out, nil
 }

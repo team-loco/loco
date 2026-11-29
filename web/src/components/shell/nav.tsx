@@ -71,7 +71,8 @@ const OBSERVABILITY_PAGES: { view: ObservabilityView; name: string; icon: ReactN
 const NAV_PARAMS = { env: parseAsString, view: observabilityViewParser };
 const loadCarried = createLoader({ ...WINDOW_PARSERS, ...QUERY_PARSERS });
 
-function systemSections(pathname: string, search: string): NavSection[] {
+/** The System area's sections; the audit log is only for installation admins. */
+function systemSections(pathname: string, search: string, installationAudit: boolean): NavSection[] {
 	const current = SYSTEM_OBSERVABILITY_VIEWS.find((view) => atPath(pathname, `${SYSTEM_PATH}/${view}`));
 	const { range, from, to, q, r } = loadCarried(search);
 	const carriedTokens = toQuery({ q, r }).tokens;
@@ -130,18 +131,22 @@ function systemSections(pathname: string, search: string): NavSection[] {
 				},
 			],
 		},
-		{
-			label: "Activity",
-			pages: [
-				{
-					name: "Audit log",
-					icon: <HistoryIcon />,
-					keywords: "system events activity history changes operators",
-					to: SYSTEM_AUDIT_PATH,
-					active: atPath(pathname, SYSTEM_AUDIT_PATH),
-				},
-			],
-		},
+		...(installationAudit
+			? [
+					{
+						label: "Activity",
+						pages: [
+							{
+								name: "Audit log",
+								icon: <HistoryIcon />,
+								keywords: "system events activity history changes operators",
+								to: SYSTEM_AUDIT_PATH,
+								active: atPath(pathname, SYSTEM_AUDIT_PATH),
+							},
+						],
+					},
+				]
+			: []),
 		{
 			label: "Observability",
 			pages: OBSERVABILITY_PAGES.flatMap((page) =>
@@ -182,7 +187,7 @@ export function useNavSections(): NavSection[] {
 	const scopes = useMyScopes();
 	const inSystem = useInSystem();
 
-	if (inSystem) return systemSections(pathname, search);
+	if (inSystem) return systemSections(pathname, search, audit.installation);
 
 	return [
 		{

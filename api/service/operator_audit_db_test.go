@@ -185,7 +185,7 @@ func TestClusterChangesAreRecordedWithoutAnOrganization(t *testing.T) {
 		audit.ClusterPaused, audit.ClusterTokenIssued, audit.ClusterTokenIssued, audit.ClusterCreated,
 	}
 	var got []string
-	reader := operatorContext(t, genDb.ScopeRead)
+	reader := operatorContext(t, genDb.ScopeAdmin)
 	listed := listOrgAudit(t, f, reader, &auditv1.ListAuditRequest{InstallationOnly: true})
 	for _, e := range listed {
 		if e.GetOrgId() != "" || e.GetActedAsOperator() {
@@ -209,7 +209,7 @@ func TestSystemReaderListsEveryOrganizationAndTheInstallation(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	reader := operatorContext(t, genDb.ScopeRead)
+	reader := operatorContext(t, genDb.ScopeAdmin)
 	all := dbtest.AuditRecords(t, f.pool)
 	orgs := map[string]bool{}
 	for _, e := range listOrgAudit(t, f, reader, &auditv1.ListAuditRequest{}) {
@@ -267,7 +267,7 @@ func TestSystemListingNamesEachEventsOrganization(t *testing.T) {
 	other := seedTenant(t, f.pool, f.queries, "second@acme.test", name)
 	// An org.updated event records no name, so its name comes from the organization.
 	recordAs(t, f.owner, f, other.orgID, nil)
-	reader := operatorContext(t, genDb.ScopeRead)
+	reader := operatorContext(t, genDb.ScopeAdmin)
 	orgNames := func() map[string]string {
 		names := map[string]string{}
 		for _, e := range listOrgAudit(t, f, reader, &auditv1.ListAuditRequest{}) {
@@ -314,7 +314,7 @@ func TestMemberCannotListInstallationEvents(t *testing.T) {
 			t.Errorf("%s: code = %v, want PermissionDenied", name, connect.CodeOf(err))
 		}
 	}
-	_, err := f.audit.ListAudit(operatorContext(t, genDb.ScopeRead), &auditv1.ListAuditRequest{
+	_, err := f.audit.ListAudit(operatorContext(t, genDb.ScopeAdmin), &auditv1.ListAuditRequest{
 		OrgId: f.orgID, InstallationOnly: true,
 	})
 	if connect.CodeOf(err) != connect.CodeInvalidArgument {

@@ -351,8 +351,8 @@ export type AuditRecord = Message<"loco.audit.v1.AuditRecord"> & {
   actedAsOperator: boolean;
 
   /**
-   * The request's client address and user agent; empty unless the caller is an admin of the
-   * record's organization or an installation admin.
+   * The request's client address and user agent. Only organization and installation admins read
+   * audit records.
    *
    * @generated from field: string client_ip = 18;
    */
@@ -490,8 +490,8 @@ export type AuditRecordJson = {
   actedAsOperator?: boolean;
 
   /**
-   * The request's client address and user agent; empty unless the caller is an admin of the
-   * record's organization or an installation admin.
+   * The request's client address and user agent. Only organization and installation admins read
+   * audit records.
    *
    * @generated from field: string client_ip = 18;
    */
@@ -537,7 +537,7 @@ export const AuditRecordSchema: GenMessage<AuditRecord, {jsonType: AuditRecordJs
  */
 export type ListAuditRequest = Message<"loco.audit.v1.ListAuditRequest"> & {
   /**
-   * Empty lists every organization's records and the installation's, which needs installation read.
+   * Empty lists every organization's records and the installation's, which needs installation admin.
    *
    * @generated from field: string org_id = 1;
    */
@@ -633,7 +633,7 @@ export type ListAuditRequest = Message<"loco.audit.v1.ListAuditRequest"> & {
  */
 export type ListAuditRequestJson = {
   /**
-   * Empty lists every organization's records and the installation's, which needs installation read.
+   * Empty lists every organization's records and the installation's, which needs installation admin.
    *
    * @generated from field: string org_id = 1;
    */
@@ -1066,8 +1066,8 @@ export const StreamAuditResponseSchema: GenMessage<StreamAuditResponse, {jsonTyp
 
 /**
  * AuditService reads the audit trail: who did what, with which credential, and what came of it.
- * An organization's records need its admin role or installation read; records that belong to no
- * organization, and every organization's at once, need installation read.
+ * An organization's records need its admin role or installation admin; records that belong to no
+ * organization, and every organization's at once, need installation admin.
  *
  * @generated from service loco.audit.v1.AuditService
  */

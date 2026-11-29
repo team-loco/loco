@@ -350,6 +350,14 @@ func (s *OrgServer) UpdateOrg(
 	}
 
 	err = withTx(ctx, s.db, func(qtx *genDb.Queries) error {
+		org, loadErr := qtx.GetOrgByID(ctx, orgID)
+		if errors.Is(loadErr, pgx.ErrNoRows) {
+			return ErrOrgNotFound
+		}
+		if loadErr != nil {
+			return fmt.Errorf("get organization: %w", loadErr)
+		}
+		var changes map[string]audit.Change
 		if rename {
 			_, updateErr := qtx.UpdateOrgName(ctx, genDb.UpdateOrgNameParams{
 				ID:   orgID,
@@ -361,18 +369,13 @@ func (s *OrgServer) UpdateOrg(
 			if updateErr != nil {
 				return fmt.Errorf("rename organization: %w", updateErr)
 			}
-		}
-		if !rename {
-			if _, loadErr := qtx.GetOrgByID(ctx, orgID); errors.Is(loadErr, pgx.ErrNoRows) {
-				return ErrOrgNotFound
-			} else if loadErr != nil {
-				return fmt.Errorf("get organization: %w", loadErr)
-			}
+			changes = map[string]audit.Change{events.FieldName: {Before: org.Name, After: req.GetName()}}
 		}
 		return audit.Record(ctx, qtx, audit.Action{
-			Name:   audit.OrgUpdated,
-			OrgID:  new(orgID),
-			Target: audit.Target{Type: events.SubjectOrg, ID: new(orgID)},
+			Name:    audit.OrgUpdated,
+			OrgID:   new(orgID),
+			Target:  audit.Target{Type: events.SubjectOrg, ID: new(orgID), Name: org.Name},
+			Changes: changes,
 		})
 	})
 	if err != nil {
@@ -528,6 +531,16 @@ func (s *OrgServer) SetOrgMemberRole(
 				return err
 			}
 		}
+		held, heldErr := qtx.GetUserScopesOnEntity(lockedCtx, genDb.GetUserScopesOnEntityParams{
+			UserID: userID, EntityType: genDb.EntityTypeOrganization, EntityID: orgID,
+		})
+		if heldErr != nil {
+			return fmt.Errorf("get organization member scopes: %w", heldErr)
+		}
+		previous := make([]genDb.Scope, len(held))
+		for i, grant := range held {
+			previous[i] = grant.Scope
+		}
 		var add, remove []genDb.EntityScope
 		for _, scope := range []genDb.Scope{genDb.ScopeMember, genDb.ScopeRead, genDb.ScopeWrite, genDb.ScopeAdmin} {
 			grant := genDb.EntityScope{EntityType: genDb.EntityTypeOrganization, EntityID: orgID, Scope: scope}
@@ -540,11 +553,16 @@ func (s *OrgServer) SetOrgMemberRole(
 		if err = authz.ApplyRoles(lockedCtx, qtx, userID, add, remove); err != nil {
 			return err
 		}
+		target, targetErr := audit.UserTarget(lockedCtx, qtx, userID)
+		if targetErr != nil {
+			return targetErr
+		}
 		return audit.Record(lockedCtx, qtx, audit.Action{
-			Name:   audit.OrgMemberRoleChanged,
-			OrgID:  new(orgID),
-			Target: audit.Target{Type: events.SubjectUser, ID: new(userID)},
-			Data:   map[string]any{events.FieldScopes: scopes},
+			Name:    audit.OrgMemberRoleChanged,
+			OrgID:   new(orgID),
+			Target:  target,
+			Changes: map[string]audit.Change{events.FieldScopes: {Before: previous, After: scopes}},
+			Data:    map[string]any{events.FieldScopes: scopes},
 		})
 	})
 	if err != nil {
@@ -617,11 +635,15 @@ func (s *OrgServer) RemoveOrgMember(
 		if err = keepOrgAdmin(lockedCtx, qtx, orgID, userID); err != nil {
 			return err
 		}
+		target, targetErr := audit.UserTarget(lockedCtx, qtx, userID)
+		if targetErr != nil {
+			return targetErr
+		}
 		// Recorded first, so the record sees the roles the principal held when it acted.
 		if recordErr := audit.Record(lockedCtx, qtx, audit.Action{
 			Name:   audit.OrgMemberRemoved,
 			OrgID:  new(orgID),
-			Target: audit.Target{Type: events.SubjectUser, ID: new(userID)},
+			Target: target,
 		}); recordErr != nil {
 			return recordErr
 		}

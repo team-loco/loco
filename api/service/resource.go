@@ -437,7 +437,8 @@ func (s *ResourceServer) UpdateResource(
 			Name:          audit.ResourceUpdated,
 			EnvironmentID: eventEnvironment,
 			ResourceID:    new(resourceID),
-			Target:        audit.Target{Type: events.SubjectResource, ID: new(resourceID)},
+			Target:        audit.Target{Type: events.SubjectResource, ID: new(resourceID), Name: resource.Name},
+			Changes:       resourceChanges(resource, updateParams),
 		})
 	})
 	if err != nil {
@@ -446,6 +447,24 @@ func (s *ResourceServer) UpdateResource(
 
 	return &resourcev1.UpdateResourceResponse{ResourceId: req.GetResourceId()}, nil
 }
+
+// resourceChanges pairs each metadata field the update sets with its value before.
+func resourceChanges(before genDb.Resource, update genDb.UpdateResourceParams) map[string]audit.Change {
+	changes := map[string]audit.Change{}
+	if update.Name != nil {
+		changes[events.FieldName] = audit.Change{Before: before.Name, After: *update.Name}
+	}
+	if update.Slug != nil {
+		changes[fieldSlug] = audit.Change{Before: before.Slug, After: *update.Slug}
+	}
+	if update.Description != nil {
+		changes[events.FieldDescription] = audit.Change{Before: before.Description, After: *update.Description}
+	}
+	return changes
+}
+
+// fieldSlug names a slug change in resource.updated.
+const fieldSlug = "slug"
 
 // lockResourceUpdate separates shared metadata changes from one environment's runtime settings.
 func lockResourceUpdate(

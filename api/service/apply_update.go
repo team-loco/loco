@@ -66,6 +66,7 @@ func (a *applier) update(ctx context.Context, qtx *genDb.Queries, op configplan.
 		EnvironmentID: new(a.env.ID),
 		WorkspaceID:   new(res.WorkspaceID),
 		Target:        audit.Target{Type: events.SubjectResource, ID: new(res.ID)},
+		Changes:       planChanges(op),
 		Data:          map[string]any{events.FieldPartial: a.partial, events.FieldPaths: changePaths(op)},
 	}); eventErr != nil {
 		return eventErr
@@ -121,8 +122,18 @@ func (a *applier) stop(ctx context.Context, qtx *genDb.Queries, res genDb.Resour
 		EnvironmentID: new(a.env.ID),
 		WorkspaceID:   new(res.WorkspaceID),
 		Target:        audit.Target{Type: events.SubjectResource, ID: new(res.ID)},
+		Changes:       planChanges(op),
 		Data:          map[string]any{events.FieldPartial: a.partial, events.FieldPaths: changePaths(op)},
 	})
+}
+
+// planChanges is each configuration path the operation changes, with its value before and after.
+func planChanges(op configplan.Operation) map[string]audit.Change {
+	changes := make(map[string]audit.Change, len(op.Changes))
+	for _, change := range op.Changes {
+		changes[change.Path] = audit.Change{Before: change.Before, After: change.After}
+	}
+	return changes
 }
 
 func changePaths(op configplan.Operation) []string {

@@ -80,7 +80,10 @@ func TestAuditAndEventsListOnlyTheirOwnKind(t *testing.T) {
 		t.Fatal(err)
 	}
 	records := listOrgAudit(t, f, f.owner, &auditv1.ListAuditRequest{OrgId: f.orgID})
-	if recordOf(records, audit.OrgCreated) == nil || recordOf(records, events.BuildFailed) != nil {
+	if recordOf(records, audit.OrgCreated) == nil {
+		t.Fatalf("audit = %v, want org.created", auditActions(records))
+	}
+	if recordOf(records, events.BuildFailed) != nil {
 		t.Fatalf("audit = %v, want org.created and no build.failed", auditActions(records))
 	}
 	listed := listOrgEvents(t, f, f.owner, &eventv1.ListEventsRequest{OrgId: f.orgID})
@@ -89,31 +92,29 @@ func TestAuditAndEventsListOnlyTheirOwnKind(t *testing.T) {
 	}
 }
 
-func TestAuditOriginGoesOnlyToAdmins(t *testing.T) {
+func TestAuditGoesToAdminsWithItsOrigin(t *testing.T) {
 	t.Parallel()
 	f := newEventFixture(t)
 	recordFromTheWeb(t, f)
-	for _, reader := range []struct {
-		name   string
-		ctx    context.Context
-		origin bool
-	}{
-		{orgAdminReader, f.owner, true},
-		{"installation admin", operatorContext(t, genDb.ScopeAdmin), true},
-		{"installation reader", operatorContext(t, genDb.ScopeRead), false},
+	for name, ctx := range map[string]context.Context{
+		orgAdminReader:       f.owner,
+		"installation admin": operatorContext(t, genDb.ScopeAdmin),
 	} {
-		updated := recordOf(listOrgAudit(t, f, reader.ctx, &auditv1.ListAuditRequest{OrgId: f.orgID}), audit.OrgUpdated)
+		updated := recordOf(listOrgAudit(t, f, ctx, &auditv1.ListAuditRequest{OrgId: f.orgID}), audit.OrgUpdated)
 		if updated == nil {
-			t.Fatalf("%s: no org.updated", reader.name)
+			t.Fatalf("%s: no org.updated", name)
 		}
-		got := updated.GetClientIp() == auditClientIP && updated.GetUserAgent() == "Mozilla/5.0"
-		if got != reader.origin || !reader.origin && (updated.GetClientIp() != "" || updated.GetUserAgent() != "") {
-			t.Fatalf("%s: origin = %q %q, want shown %v", reader.name, updated.GetClientIp(), updated.GetUserAgent(),
-				reader.origin)
+		if updated.GetClientIp() != auditClientIP || updated.GetUserAgent() != "Mozilla/5.0" {
+			t.Fatalf("%s: origin = %q %q, want the request's", name, updated.GetClientIp(), updated.GetUserAgent())
 		}
 		if updated.GetPrincipal().GetEmail() != auditOwnerEmail || updated.GetRequestId() != "req-web" {
-			t.Fatalf("%s: record = %v", reader.name, updated)
+			t.Fatalf("%s: record = %v", name, updated)
 		}
+	}
+	reader := operatorContext(t, genDb.ScopeRead)
+	for _, req := range []*auditv1.ListAuditRequest{{OrgId: f.orgID}, {}, {InstallationOnly: true}} {
+		_, err := f.audit.ListAudit(reader, req)
+		wantCode(t, err, connect.CodePermissionDenied)
 	}
 }
 
@@ -163,14 +164,17 @@ func TestDeletingAResourceRecordsTheRequestAndTheEvent(t *testing.T) {
 	deleted := listOrgEvents(t, f, f.owner, &eventv1.ListEventsRequest{
 		OrgId: f.orgID, WorkspaceId: workspaceID.String(), Types: []string{events.ResourceDeleted},
 	})
-	if len(deleted) != 1 || deleted[0].GetSubjectId() != resourceID.String() ||
-		deleted[0].GetData().GetFields()[events.FieldName].GetStringValue() != planSvc {
-		t.Fatalf("resource.deleted events = %v, want one naming svc", deleted)
+	if len(deleted) != 1 {
+		t.Fatalf("resource.deleted events = %v, want one", deleted)
+	}
+	named := deleted[0].GetData().GetFields()[events.FieldName].GetStringValue()
+	if deleted[0].GetSubjectId() != resourceID.String() || named != planSvc {
+		t.Fatalf("resource.deleted = %v, want svc", deleted[0])
 	}
 	requested := recordOf(listOrgAudit(t, f, f.owner, &auditv1.ListAuditRequest{OrgId: f.orgID}), audit.ResourceDeleted)
-	if requested == nil || requested.GetTarget().GetId() != resourceID.String() ||
-		requested.GetTarget().GetName() != planSvc {
-		t.Fatalf("%s record = %v, want one targeting svc", audit.ResourceDeleted, requested)
+	target := requested.GetTarget()
+	if target.GetId() != resourceID.String() || target.GetName() != planSvc {
+		t.Fatalf("%s target = %v, want svc", audit.ResourceDeleted, target)
 	}
 }
 
@@ -199,10 +203,14 @@ func TestATokenRevokingItselfStaysNamedInItsRecord(t *testing.T) {
 		t.Fatal(err)
 	}
 	revoked := recordOf(listOrgAudit(t, f, f.owner, &auditv1.ListAuditRequest{OrgId: f.orgID}), audit.TokenRevoked)
-	if revoked == nil || revoked.GetPrincipal().GetId() != tokenID.String() ||
-		revoked.GetPrincipal().
-			GetName() !=
-			request.GetName() || revoked.GetCredential().GetName() != request.GetName() {
-		t.Fatalf("token.revoked = %v, want the revoked token named as its principal", revoked)
+	principal := revoked.GetPrincipal()
+	if principal.GetId() != tokenID.String() || principal.GetName() != request.GetName() {
+		t.Fatalf("token.revoked principal = %v, want the revoked token", principal)
+	}
+	if got := revoked.GetCredential().GetName(); got != request.GetName() {
+		t.Fatalf("token.revoked credential = %q, want %q", got, request.GetName())
+	}
+	if got := revoked.GetTarget().GetId(); got != tokenID.String() {
+		t.Fatalf("token.revoked target = %q, want %s", got, tokenID)
 	}
 }

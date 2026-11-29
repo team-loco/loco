@@ -19,6 +19,9 @@ import (
 	"github.com/team-loco/loco/gen/go/loco/token/v1/tokenv1connect"
 )
 
+// cliSession is the session of the fixture user's requests.
+var cliSession = uuid.MustParse("00000000-0000-4000-8000-0000000000c1")
+
 const (
 	orgName   = "acme"
 	clientIP  = "203.0.113.9"
@@ -65,8 +68,47 @@ func (f fixture) userRequest(ctx context.Context, procedure string) context.Cont
 	return request(ctx, procedure, reqctx.Principal{
 		Entity:    genDb.Entity{Type: genDb.EntityTypeUser, ID: f.userID},
 		ActorType: genDb.DeploymentActorTypeUser, ActorID: f.userID, UserID: f.userID,
-		SessionID: uuid.New(), Method: genDb.DeploymentMethodCli,
+		SessionID: cliSession, Method: genDb.DeploymentMethodCli,
 	})
+}
+
+// identity is who made a record, how they signed in and where from, for comparing records.
+type identity struct {
+	PrincipalType                  genDb.PrincipalType
+	PrincipalID                    uuid.UUID
+	PrincipalName, PrincipalEmail  string
+	CredentialType                 genDb.CredentialType
+	CredentialID                   uuid.UUID
+	CredentialName                 string
+	TokenOwnerType                 genDb.EntityType
+	TokenOwnerID                   uuid.UUID
+	Operator                       bool
+	ClientIP, UserAgent, RequestID string
+}
+
+func identityOf(r audit.Entry) identity {
+	deref := func(id *uuid.UUID) uuid.UUID {
+		if id == nil {
+			return uuid.Nil
+		}
+		return *id
+	}
+	out := identity{
+		PrincipalType: r.PrincipalType, PrincipalID: deref(r.PrincipalID), PrincipalName: r.PrincipalName,
+		PrincipalEmail: r.PrincipalEmail, CredentialType: r.CredentialType, CredentialID: deref(r.CredentialID),
+		CredentialName: r.CredentialName, TokenOwnerID: deref(r.TokenOwnerID), Operator: r.ActedAsOperator,
+		UserAgent: r.UserAgent,
+	}
+	if r.TokenOwnerType != nil {
+		out.TokenOwnerType = *r.TokenOwnerType
+	}
+	if r.ClientIp != nil {
+		out.ClientIP = r.ClientIp.String()
+	}
+	if r.RequestID != nil {
+		out.RequestID = *r.RequestID
+	}
+	return out
 }
 
 func (f fixture) records(t *testing.T) []audit.Entry {
@@ -108,20 +150,20 @@ func TestRecordSnapshotsTheUserAndTheRequest(t *testing.T) {
 		t.Fatalf("records = %d, want 1", len(rows))
 	}
 	r := rows[0]
-	if r.PrincipalType != genDb.PrincipalTypeUser || *r.PrincipalID != f.userID ||
-		r.PrincipalName != "Ada" || r.PrincipalEmail != "ada@example.test" {
-		t.Fatalf("principal = %s %v %q %q, want the user as recorded", r.PrincipalType, r.PrincipalID,
-			r.PrincipalName, r.PrincipalEmail)
+	want := identity{
+		PrincipalType: genDb.PrincipalTypeUser, PrincipalID: f.userID, PrincipalName: "Ada",
+		PrincipalEmail: "ada@example.test", CredentialType: genDb.CredentialTypeCliSession, CredentialID: cliSession,
+		ClientIP: clientIP, UserAgent: userAgent, RequestID: requestID,
 	}
-	if r.CredentialType != genDb.CredentialTypeCliSession || r.ActedAsOperator {
-		t.Fatalf("credential = %s, operator = %v, want a CLI session by a member", r.CredentialType, r.ActedAsOperator)
+	if got := identityOf(r); got != want {
+		t.Fatalf("identity = %+v, want the member as recorded %+v", got, want)
 	}
-	if r.ClientIp == nil || r.ClientIp.String() != clientIP || r.UserAgent != userAgent ||
-		r.RequestID == nil || *r.RequestID != requestID {
-		t.Fatalf("origin = %v %q %v, want the request's", r.ClientIp, r.UserAgent, r.RequestID)
+	succeeded := r.Outcome == genDb.AuditOutcomeSucceeded
+	if !succeeded || r.TargetName != orgName {
+		t.Fatalf("outcome %s, target %q, want succeeded on %s", r.Outcome, r.TargetName, orgName)
 	}
-	if r.Outcome != genDb.AuditOutcomeSucceeded || r.TargetName != orgName || string(r.Changes) == "{}" {
-		t.Fatalf("record = %+v", r)
+	if string(r.Changes) == "{}" {
+		t.Fatalf("changes = %s, want the name change", r.Changes)
 	}
 }
 
@@ -150,18 +192,14 @@ func TestRecordNamesTheTokenNotItsCreator(t *testing.T) {
 	if _, err := f.pool.Exec(t.Context(), `DELETE FROM api_tokens WHERE id = $1`, tokenID); err != nil {
 		t.Fatal(err)
 	}
-	r := f.records(t)[0]
-	if r.PrincipalType != genDb.PrincipalTypeApiToken || *r.PrincipalID != tokenID || r.PrincipalName != "ci" ||
-		r.PrincipalEmail != "" {
-		t.Fatalf("principal = %s %v %q %q, want the token ci", r.PrincipalType, r.PrincipalID, r.PrincipalName,
-			r.PrincipalEmail)
+	want := identity{
+		PrincipalType: genDb.PrincipalTypeApiToken, PrincipalID: tokenID, PrincipalName: "ci",
+		CredentialType: genDb.CredentialTypeApiToken, CredentialID: tokenID, CredentialName: "ci",
+		TokenOwnerType: genDb.EntityTypeOrganization, TokenOwnerID: f.orgID,
+		ClientIP: clientIP, UserAgent: userAgent, RequestID: requestID,
 	}
-	if r.CredentialType != genDb.CredentialTypeApiToken || *r.CredentialID != tokenID || r.CredentialName != "ci" {
-		t.Fatalf("credential = %s %v %q, want the token", r.CredentialType, r.CredentialID, r.CredentialName)
-	}
-	if *r.TokenOwnerType != genDb.EntityTypeOrganization || *r.TokenOwnerID != f.orgID || r.ActedAsOperator {
-		t.Fatalf("owner = %v %v, operator = %v, want the organization", r.TokenOwnerType, r.TokenOwnerID,
-			r.ActedAsOperator)
+	if got := identityOf(f.records(t)[0]); got != want {
+		t.Fatalf("identity = %+v, want the token ci and its owner %+v", got, want)
 	}
 }
 
@@ -180,8 +218,12 @@ func TestRecordMarksAnInstallationOperator(t *testing.T) {
 	if err = audit.Record(ctx, f.queries, f.updateOrg()); err != nil {
 		t.Fatal(err)
 	}
-	if r := f.records(t)[0]; !r.ActedAsOperator || r.CredentialType != genDb.CredentialTypeSession {
-		t.Fatalf("operator = %v, credential = %s, want an operator's web session", r.ActedAsOperator, r.CredentialType)
+	got := identityOf(f.records(t)[0])
+	if !got.Operator {
+		t.Fatalf("identity = %+v, want marked as an operator's", got)
+	}
+	if got.CredentialType != genDb.CredentialTypeSession {
+		t.Fatalf("credential = %s, want a web session", got.CredentialType)
 	}
 }
 
@@ -206,10 +248,11 @@ func TestRecordSystemHasNoCredentialOrOrigin(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	r := f.records(t)[0]
-	if r.PrincipalType != genDb.PrincipalTypeSystem || r.PrincipalID != nil ||
-		r.CredentialType != genDb.CredentialTypeNone || r.ClientIp != nil || r.UserAgent != "" {
-		t.Fatalf("record = %+v, want principal system without credential or origin", r)
+	want := identity{
+		PrincipalType: genDb.PrincipalTypeSystem, CredentialType: genDb.CredentialTypeNone, RequestID: requestID,
+	}
+	if got := identityOf(f.records(t)[0]); got != want {
+		t.Fatalf("identity = %+v, want principal system without credential or origin %+v", got, want)
 	}
 }
 

@@ -212,6 +212,15 @@ func (s *WebhookServer) UpdateWebhook(
 	}
 	var row genDb.Webhook
 	err = withTx(ctx, s.db, func(qtx *genDb.Queries) error {
+		before, getErr := qtx.GetWorkspaceWebhook(ctx, genDb.GetWorkspaceWebhookParams{
+			ID: uuid.MustParse(req.GetWebhookId()), WorkspaceID: workspaceID,
+		})
+		if errors.Is(getErr, pgx.ErrNoRows) {
+			return ErrWebhookNotFound
+		}
+		if getErr != nil {
+			return fmt.Errorf("get webhook: %w", getErr)
+		}
 		updated, updateErr := qtx.UpdateWorkspaceWebhook(ctx, genDb.UpdateWorkspaceWebhookParams{
 			ID:          uuid.MustParse(req.GetWebhookId()),
 			WorkspaceID: workspaceID,
@@ -229,7 +238,19 @@ func (s *WebhookServer) UpdateWebhook(
 		return audit.Record(ctx, qtx, audit.Action{
 			Name:        audit.WebhookUpdated,
 			WorkspaceID: new(workspaceID),
-			Target:      audit.Target{Type: events.SubjectWebhook, ID: new(row.ID)},
+			Target:      audit.Target{Type: events.SubjectWebhook, ID: new(row.ID), Name: before.Name},
+			Changes: audit.Diff(
+				map[string]any{
+					fieldWebhookName:   before.Name,
+					fieldWebhookURL:    before.Url,
+					fieldWebhookEvents: before.EventTypes,
+				},
+				map[string]any{
+					fieldWebhookName:   row.Name,
+					fieldWebhookURL:    row.Url,
+					fieldWebhookEvents: row.EventTypes,
+				},
+			),
 			Data: map[string]any{
 				fieldWebhookName: row.Name, fieldWebhookURL: row.Url, fieldWebhookEvents: row.EventTypes,
 			},

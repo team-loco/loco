@@ -233,7 +233,7 @@ const getWebhookDeliveryPayload = `-- name: GetWebhookDeliveryPayload :one
 SELECT d.id, w.id AS webhook_id, w.url, w.provider, w.kek_id, w.wrapped_dek,
        w.secret, w.previous_secret, w.previous_secret_expires_at, w.kind,
        e.seq, e.id AS event_id, e.type, e.org_id, e.workspace_id, e.resource_id, e.environment_id, e.actor_type, e.actor_id,
-       e.subject_type, e.subject_id, e.request_id, e.traceparent, e.data, e.created_at
+       e.subject_type, e.subject_id, e.request_id, e.traceparent, e.data, '{}'::jsonb AS changes, e.created_at
 FROM webhook_deliveries d
 JOIN webhooks w ON w.id = d.webhook_id
 JOIN events e ON e.seq = d.event_seq
@@ -242,7 +242,7 @@ UNION ALL
 SELECT d.id, w.id, w.url, w.provider, w.kek_id, w.wrapped_dek,
        w.secret, w.previous_secret, w.previous_secret_expires_at, w.kind,
        a.seq, a.id, a.action, a.org_id, a.workspace_id, a.resource_id, a.environment_id, a.principal_type::text,
-       a.principal_id, a.target_type, a.target_id, a.request_id, a.traceparent, a.data, a.occurred_at
+       a.principal_id, a.target_type, a.target_id, a.request_id, a.traceparent, a.data, a.changes, a.occurred_at
 FROM webhook_deliveries d
 JOIN webhooks w ON w.id = d.webhook_id
 JOIN audit_log a ON a.seq = d.audit_seq
@@ -274,10 +274,11 @@ type GetWebhookDeliveryPayloadRow struct {
 	RequestID               *string     `json:"requestId"`
 	Traceparent             *string     `json:"traceparent"`
 	Data                    []byte      `json:"data"`
+	Changes                 []byte      `json:"changes"`
 	CreatedAt               time.Time   `json:"createdAt"`
 }
 
-// The delivery's event, or its audit record with the principal as actor and the target as subject.
+// The delivery's event, or its audit record with the principal as actor, the target as subject and its changes.
 func (q *Queries) GetWebhookDeliveryPayload(ctx context.Context, id uuid.UUID) (GetWebhookDeliveryPayloadRow, error) {
 	row := q.db.QueryRow(ctx, getWebhookDeliveryPayload, id)
 	var i GetWebhookDeliveryPayloadRow
@@ -306,6 +307,7 @@ func (q *Queries) GetWebhookDeliveryPayload(ctx context.Context, id uuid.UUID) (
 		&i.RequestID,
 		&i.Traceparent,
 		&i.Data,
+		&i.Changes,
 		&i.CreatedAt,
 	)
 	return i, err

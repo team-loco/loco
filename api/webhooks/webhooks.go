@@ -125,6 +125,7 @@ type Payload struct {
 	Subject       Subject         `json:"subject"`
 	RequestID     string          `json:"requestId,omitempty"`
 	Data          json.RawMessage `json:"data"`
+	Changes       json.RawMessage `json:"changes,omitempty"`
 }
 
 func payloadFrom(row genDb.GetWebhookDeliveryPayloadRow) Payload {
@@ -140,6 +141,9 @@ func payloadFrom(row genDb.GetWebhookDeliveryPayloadRow) Payload {
 		Actor:         Actor{Type: row.ActorType, ID: row.ActorID},
 		Subject:       Subject{ID: row.SubjectID},
 		Data:          json.RawMessage(row.Data),
+	}
+	if string(row.Changes) != "{}" {
+		p.Changes = json.RawMessage(row.Changes)
 	}
 	if row.SubjectType != nil {
 		p.Subject.Type = *row.SubjectType

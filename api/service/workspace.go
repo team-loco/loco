@@ -581,10 +581,14 @@ func (s *WorkspaceServer) CreateMember(
 		if applyErr != nil {
 			return applyErr
 		}
+		target, targetErr := audit.UserTarget(lockedCtx, qtx, userID)
+		if targetErr != nil {
+			return targetErr
+		}
 		return audit.Record(lockedCtx, qtx, audit.Action{
 			Name:        audit.MemberAdded,
 			WorkspaceID: new(wsID),
-			Target:      audit.Target{Type: events.SubjectUser, ID: new(userID)},
+			Target:      target,
 			Data:        map[string]any{events.FieldScopes: grantedScopes},
 		})
 	})
@@ -624,11 +628,15 @@ func (s *WorkspaceServer) DeleteMember(
 		if accessErr := authorize(lockedCtx, authz.New(qtx), actions.RemoveWorkspaceMember, wsID); accessErr != nil {
 			return accessErr
 		}
+		target, targetErr := audit.UserTarget(lockedCtx, qtx, userID)
+		if targetErr != nil {
+			return targetErr
+		}
 		// Recorded first, so a member removing itself is marked by the roles it held when it acted.
 		if recordErr := audit.Record(lockedCtx, qtx, audit.Action{
 			Name:        audit.MemberRemoved,
 			WorkspaceID: new(wsID),
-			Target:      audit.Target{Type: events.SubjectUser, ID: new(userID)},
+			Target:      target,
 		}); recordErr != nil {
 			return recordErr
 		}

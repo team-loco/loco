@@ -24,8 +24,28 @@ with session(repo / "tests/ui/out/system-audit") as browser:
     expect(page.get_by_role("table", name="Audit events")).to_have_count(0)
     context.close()
 
-    # A system reader reads every organization's events and the installation's own.
+    # A system reader has no audit log: the System sidebar leaves it out and the page says only admins read it.
     context, page, errors = open_page(browser, user="reader", state=state)
+    page.goto(ui + "/system/clusters")
+    expect(
+        page.locator('[data-slot="sidebar"]').get_by_role(
+            "link", name="Clusters", exact=True
+        )
+    ).to_be_visible()
+    expect(
+        page.locator('[data-slot="sidebar"]').get_by_role(
+            "link", name="Audit log", exact=True
+        )
+    ).to_have_count(0)
+    page.goto(ui + "/system/audit")
+    expect(
+        page.get_by_text("Only admins can see the audit log", exact=True)
+    ).to_be_visible()
+    expect(page.get_by_role("table", name="Audit events")).to_have_count(0)
+    context.close()
+
+    # A system admin reads every organization's records and the installation's own.
+    context, page, errors = open_page(browser, user="admin", state=state)
     page.goto(ui + "/dashboard")
     page.locator('[data-slot="account-button"]').click()
     page.get_by_role("menuitemcheckbox", name="System", exact=True).click()
@@ -49,7 +69,7 @@ with session(repo / "tests/ui/out/system-audit") as browser:
         1
     )
 
-    # The reader is not a member: the column names each organization.
+    # The column names each organization.
     expect(suspended).to_contain_text("acme")
     expect(updated.filter(has_text="labs")).to_have_count(1)
 

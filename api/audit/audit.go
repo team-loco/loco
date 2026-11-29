@@ -17,8 +17,12 @@ import (
 	"github.com/team-loco/loco/api/reqctx"
 )
 
-// targetResource is events.SubjectResource; an action on a resource is scoped to it.
-const targetResource = "resource"
+// targetResource and targetUser are events.SubjectResource and events.SubjectUser; an action on a
+// resource is scoped to it.
+const (
+	targetResource = "resource"
+	targetUser     = "user"
+)
 
 // Masked replaces a secret field's value in Changes.
 const Masked = "[masked]"
@@ -248,4 +252,18 @@ func Diff[T any](before, after map[string]T) map[string]Change {
 		changes[field] = Change{Before: before[field], After: value}
 	}
 	return changes
+}
+
+// UserTarget is the user as an action's target, named by the email they have now.
+func UserTarget(ctx context.Context, q genDb.Querier, userID uuid.UUID) (Target, error) {
+	target := Target{Type: targetUser, ID: &userID}
+	user, err := q.GetAuditUser(ctx, userID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return target, nil
+	}
+	if err != nil {
+		return Target{}, fmt.Errorf("read audit target user %s: %w", userID, err)
+	}
+	target.Name = user.Email
+	return target, nil
 }

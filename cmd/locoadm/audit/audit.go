@@ -19,7 +19,7 @@ func BuildAuditCmd() *cobra.Command {
 	var limit int32
 	command := &cobra.Command{
 		Use:   "audit",
-		Short: "List recent audit records of every organization and the installation (requires system read)",
+		Short: "List recent audit records of every organization and the installation (requires system admin)",
 		Example: "  locoadm audit --installation-only\n" +
 			"  locoadm audit --org 0192... --query '@type:org.suspended'",
 		Args: cobra.NoArgs,

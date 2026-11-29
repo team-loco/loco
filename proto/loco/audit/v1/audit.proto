@@ -9,8 +9,8 @@ import "google/protobuf/timestamp.proto";
 option go_package = "github.com/team-loco/loco/gen/go/loco/audit/v1;auditv1";
 
 // AuditService reads the audit trail: who did what, with which credential, and what came of it.
-// An organization's records need its admin role or installation read; records that belong to no
-// organization, and every organization's at once, need installation read.
+// An organization's records need its admin role or installation admin; records that belong to no
+// organization, and every organization's at once, need installation admin.
 service AuditService {
   rpc ListAudit(ListAuditRequest) returns (ListAuditResponse);
   rpc StreamAudit(StreamAuditRequest) returns (stream StreamAuditResponse);
@@ -76,8 +76,8 @@ message AuditRecord {
   string token_owner_id = 16;
   // The principal acted through an installation role in an organization it holds no role in.
   bool acted_as_operator = 17;
-  // The request's client address and user agent; empty unless the caller is an admin of the
-  // record's organization or an installation admin.
+  // The request's client address and user agent. Only organization and installation admins read
+  // audit records.
   string client_ip = 18;
   string user_agent = 19;
   string request_id = 20;
@@ -88,7 +88,7 @@ message AuditRecord {
 }
 
 message ListAuditRequest {
-  // Empty lists every organization's records and the installation's, which needs installation read.
+  // Empty lists every organization's records and the installation's, which needs installation admin.
   string org_id = 1 [
     (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE,
     (buf.validate.field).string.uuid = true

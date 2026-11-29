@@ -260,8 +260,11 @@ func (s *DomainServer) UpdateResourceDomain(
 			Name:          audit.DomainUpdated,
 			EnvironmentID: new(domainRow.EnvironmentID),
 			ResourceID:    new(domainRow.ResourceID),
-			Target:        audit.Target{Type: events.SubjectDomain, ID: new(domainID)},
-			Data:          domainEventData(req.GetDomain(), domainRow.DomainSource, domainRow.IsPrimary, nil),
+			Target:        audit.Target{Type: events.SubjectDomain, ID: new(domainID), Name: domainRow.Domain},
+			Changes: map[string]audit.Change{
+				events.FieldDomain: {Before: domainRow.Domain, After: req.GetDomain()},
+			},
+			Data: domainEventData(req.GetDomain(), domainRow.DomainSource, domainRow.IsPrimary, nil),
 		})
 	})
 	if err != nil {
@@ -326,7 +329,8 @@ func (s *DomainServer) SetPrimaryResourceDomain(
 			Name:          audit.DomainUpdated,
 			EnvironmentID: new(domainRow.EnvironmentID),
 			ResourceID:    new(resourceID),
-			Target:        audit.Target{Type: events.SubjectDomain, ID: new(domainID)},
+			Target:        audit.Target{Type: events.SubjectDomain, ID: new(domainID), Name: domainRow.Domain},
+			Changes:       map[string]audit.Change{events.FieldPrimary: {Before: domainRow.IsPrimary, After: true}},
 			Data:          map[string]any{events.FieldPrimary: true},
 		})
 	})

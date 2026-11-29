@@ -313,7 +313,30 @@ func (s *SecretServer) writeSecrets(
 	}
 	revision := lockedRevision + 1
 	response.Revision = revision
-	return audit.Record(ctx, qtx, target.action(audit.SecretSet, params.Names, revision))
+	action := target.action(audit.SecretSet, params.Names, revision)
+	action.Changes = secretChanges(params)
+	return audit.Record(ctx, qtx, action)
+}
+
+// secretChanges pairs each written secret's version before and after, its value masked; a new
+// secret has no version before.
+func secretChanges(params genDb.UpsertSecretsParams) map[string]audit.Change {
+	changes := make(map[string]audit.Change, len(params.Names))
+	for i, name := range params.Names {
+		version := params.Versions[i]
+		change := audit.Change{After: secretVersion{Version: version, Value: audit.Masked}}
+		if version > 1 {
+			change.Before = secretVersion{Version: version - 1, Value: audit.Masked}
+		}
+		changes[name] = change
+	}
+	return changes
+}
+
+// secretVersion is one side of a secret's change in secret.set.
+type secretVersion struct {
+	Version int32  `json:"version"`
+	Value   string `json:"value"`
 }
 
 // checkPlacementSizes refuses values that make the secrets a placement reads too large.

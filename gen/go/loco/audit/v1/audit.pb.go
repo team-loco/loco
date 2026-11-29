@@ -301,8 +301,8 @@ type AuditRecord struct {
 	TokenOwnerId   string `protobuf:"bytes,16,opt,name=token_owner_id,json=tokenOwnerId,proto3" json:"token_owner_id,omitempty"`
 	// The principal acted through an installation role in an organization it holds no role in.
 	ActedAsOperator bool `protobuf:"varint,17,opt,name=acted_as_operator,json=actedAsOperator,proto3" json:"acted_as_operator,omitempty"`
-	// The request's client address and user agent; empty unless the caller is an admin of the
-	// record's organization or an installation admin.
+	// The request's client address and user agent. Only organization and installation admins read
+	// audit records.
 	ClientIp  string `protobuf:"bytes,18,opt,name=client_ip,json=clientIp,proto3" json:"client_ip,omitempty"`
 	UserAgent string `protobuf:"bytes,19,opt,name=user_agent,json=userAgent,proto3" json:"user_agent,omitempty"`
 	RequestId string `protobuf:"bytes,20,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
@@ -507,7 +507,7 @@ func (x *AuditRecord) GetOccurredAt() *timestamppb.Timestamp {
 
 type ListAuditRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// Empty lists every organization's records and the installation's, which needs installation read.
+	// Empty lists every organization's records and the installation's, which needs installation admin.
 	OrgId string `protobuf:"bytes,1,opt,name=org_id,json=orgId,proto3" json:"org_id,omitempty"`
 	// With no org_id: only the records that belong to no organization.
 	InstallationOnly bool `protobuf:"varint,2,opt,name=installation_only,json=installationOnly,proto3" json:"installation_only,omitempty"`

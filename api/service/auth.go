@@ -182,9 +182,13 @@ func (s *AuthServer) issue(
 		if issueErr != nil {
 			return issueErr
 		}
+		target, targetErr := audit.UserTarget(ctx, qtx, grant.UserID)
+		if targetErr != nil {
+			return targetErr
+		}
 		return audit.RecordUser(ctx, qtx, grant.UserID, genDb.CredentialTypeCliSession, audit.Action{
 			Name:   audit.CLILoginCompleted,
-			Target: audit.Target{Type: events.SubjectUser, ID: new(grant.UserID)},
+			Target: target,
 		})
 	})
 	if errors.Is(err, tvm.ErrInvalidExpiredToken) {
@@ -215,9 +219,13 @@ func (s *AuthServer) ApproveCLILogin(
 		return nil, fmt.Errorf("encode cli grant: %w", err)
 	}
 	err = withTx(ctx, s.db, func(qtx *genDb.Queries) error {
+		target, targetErr := audit.UserTarget(ctx, qtx, grant.UserID)
+		if targetErr != nil {
+			return targetErr
+		}
 		return audit.Record(ctx, qtx, audit.Action{
 			Name:   audit.CLILoginApproved,
-			Target: audit.Target{Type: events.SubjectUser, ID: new(grant.UserID)},
+			Target: target,
 			Data:   map[string]any{events.FieldFlow: "loopback"},
 		})
 	})
@@ -397,9 +405,13 @@ func (s *AuthServer) ApproveDeviceLogin(
 		return nil, fmt.Errorf("encode device grant: %w", err)
 	}
 	err = withTx(ctx, s.db, func(qtx *genDb.Queries) error {
+		target, targetErr := audit.UserTarget(ctx, qtx, grant.UserID)
+		if targetErr != nil {
+			return targetErr
+		}
 		return audit.Record(ctx, qtx, audit.Action{
 			Name:   audit.CLILoginApproved,
-			Target: audit.Target{Type: events.SubjectUser, ID: new(grant.UserID)},
+			Target: target,
 			Data:   map[string]any{events.FieldFlow: "device"},
 		})
 	})

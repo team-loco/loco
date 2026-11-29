@@ -418,10 +418,8 @@ var (
 	ListResourceAuditAdminEvents = Action{entityType: db.EntityTypeResource, scope: db.ScopeAdmin}
 	// ListOrgAudit requires organization:admin.
 	ListOrgAudit = Action{entityType: db.EntityTypeOrganization, scope: db.ScopeAdmin}
-	// ListInstallationAudit requires system:read: the installation audit and every organization's.
-	ListInstallationAudit = Action{entityType: db.EntityTypeSystem, scope: db.ScopeRead}
-	// ReadInstallationAuditOrigin requires system:admin: client addresses and user agents of every record.
-	ReadInstallationAuditOrigin = Action{entityType: db.EntityTypeSystem, scope: db.ScopeAdmin}
+	// ListInstallationAudit requires system:admin: the installation audit and every organization's.
+	ListInstallationAudit = Action{entityType: db.EntityTypeSystem, scope: db.ScopeAdmin}
 	// ListInstallationEvents requires system:read.
 	ListInstallationEvents = Action{
 		entityType: db.EntityTypeSystem,

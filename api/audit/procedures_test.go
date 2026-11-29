@@ -1,6 +1,7 @@
 package audit
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -15,6 +16,12 @@ import (
 
 // readVerbs start the names of RPCs that change nothing.
 var readVerbs = []string{"Get", "List", "Stream", "Watch", "Query", "Tail", "Check", "WhoAmI", "Resolve", "Plan"}
+
+// readsOnly reports whether the procedure's name starts with a read verb.
+func readsOnly(procedure string) bool {
+	name := procedure[strings.LastIndex(procedure, "/")+1:]
+	return slices.ContainsFunc(readVerbs, func(verb string) bool { return strings.HasPrefix(name, verb) })
+}
 
 func TestEveryStateChangingRPCDeclaresAnAuditAction(t *testing.T) {
 	procedures := map[string]bool{}
@@ -44,14 +51,10 @@ func TestEveryStateChangingRPCDeclaresAnAuditAction(t *testing.T) {
 		if audited && len(declared[procedure]) == 0 {
 			t.Errorf("%s declares an empty list of audit actions", procedure)
 		}
-		name := procedure[strings.LastIndex(procedure, "/")+1:]
-		reads := false
-		for _, verb := range readVerbs {
-			reads = reads || strings.HasPrefix(name, verb)
+		if audited || exempt || readsOnly(procedure) {
+			continue
 		}
-		if !audited && !exempt && !reads {
-			t.Errorf("%s changes state but declares no audit action; add it to declared or notAudited", procedure)
-		}
+		t.Errorf("%s changes state but declares no audit action; add it to declared or notAudited", procedure)
 	}
 	for procedure := range declared {
 		if !procedures[procedure] {

@@ -28,7 +28,7 @@ func grantSystemReader(t *testing.T, email string) lifecycleUser {
 		if _, err := p.Admin.SystemRole.RevokeSystemRole(context.Background(), &adminv1.RevokeSystemRoleRequest{
 			UserId: reader.id,
 		}); err != nil {
-			t.Errorf("revoke system read: %v", err)
+			t.Errorf("revoke system admin: %v", err)
 		}
 	})
 	return reader
@@ -80,11 +80,11 @@ func TestGrantedSystemReaderFindsAnOrganizationItDoesNotBelongTo(t *testing.T) {
 	}
 }
 
-func TestSystemReaderSeesAnInstallationClusterPauseInTheAuditLog(t *testing.T) {
+func TestSystemAdminSeesAnInstallationClusterPauseInTheAuditLog(t *testing.T) {
 	t.Parallel()
 	reader := signInLifecycleUser(t, "system-audit-reader@test.local")
 	if _, err := p.Admin.SystemRole.GrantSystemRole(t.Context(), &adminv1.GrantSystemRoleRequest{
-		UserId: reader.id, Role: adminv1.SystemRole_SYSTEM_ROLE_READ,
+		UserId: reader.id, Role: adminv1.SystemRole_SYSTEM_ROLE_ADMIN,
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -92,7 +92,7 @@ func TestSystemReaderSeesAnInstallationClusterPauseInTheAuditLog(t *testing.T) {
 		if _, err := p.Admin.SystemRole.RevokeSystemRole(context.Background(), &adminv1.RevokeSystemRoleRequest{
 			UserId: reader.id,
 		}); err != nil {
-			t.Errorf("revoke system read: %v", err)
+			t.Errorf("revoke system admin: %v", err)
 		}
 	})
 	created, err := p.Admin.ClusterAdmin.CreateCluster(t.Context(), &clusterv1.CreateClusterRequest{
@@ -122,7 +122,7 @@ func TestSystemReaderSeesAnInstallationClusterPauseInTheAuditLog(t *testing.T) {
 		InstallationOnly: true, Query: "@type:cluster.paused",
 	})
 	if err != nil {
-		t.Fatalf("ListAudit as a system reader: %v", err)
+		t.Fatalf("ListAudit as a system admin: %v", err)
 	}
 	paused := func(record *auditv1.AuditRecord) bool { return record.GetTarget().GetId() == id }
 	i := slices.IndexFunc(listed.GetRecords(), paused)

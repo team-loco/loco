@@ -317,6 +317,23 @@ func (q *Queries) GetAPIToken(ctx context.Context, tokenHash string) (GetAPIToke
 	return i, err
 }
 
+const getAPITokenIDByNameAndEntity = `-- name: GetAPITokenIDByNameAndEntity :one
+SELECT id FROM api_tokens WHERE name = $1 AND entity_type = $2 AND entity_id = $3
+`
+
+type GetAPITokenIDByNameAndEntityParams struct {
+	Name       string     `json:"name"`
+	EntityType EntityType `json:"entityType"`
+	EntityID   uuid.UUID  `json:"entityId"`
+}
+
+func (q *Queries) GetAPITokenIDByNameAndEntity(ctx context.Context, arg GetAPITokenIDByNameAndEntityParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, getAPITokenIDByNameAndEntity, arg.Name, arg.EntityType, arg.EntityID)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
 const getSessionByRefreshToken = `-- name: GetSessionByRefreshToken :one
 SELECT st.id, st.user_id, st.kind, false AS used, NULL::timestamptz AS used_at
 FROM session_tokens st

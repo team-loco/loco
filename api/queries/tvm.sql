@@ -217,6 +217,9 @@ FROM api_tokens
 WHERE entity_type = $1 AND entity_id = $2
 ORDER BY created_at DESC;
 
+-- name: GetAPITokenIDByNameAndEntity :one
+SELECT id FROM api_tokens WHERE name = $1 AND entity_type = $2 AND entity_id = $3;
+
 -- name: DeleteAPITokenByNameAndEntity :exec
 DELETE FROM api_tokens WHERE name = $1 AND entity_type = $2 AND entity_id = $3;
 

@@ -134,6 +134,9 @@ func (s *UserServer) WhoAmI(
 	return &userv1.WhoAmIResponse{User: user, ClaimedOrgs: claimedOrgsProto(login.ClaimedOrgs)}, nil
 }
 
+// fieldAvatarURL names an avatar change in user.updated.
+const fieldAvatarURL = "avatarUrl"
+
 // UpdateUser updates user information
 func (s *UserServer) UpdateUser(
 	ctx context.Context,
@@ -157,12 +160,24 @@ func (s *UserServer) UpdateUser(
 		params.AvatarUrl = new(req.GetAvatarUrl())
 	}
 	err = withTx(ctx, s.db, func(qtx *genDb.Queries) error {
+		before, getErr := qtx.GetUserByID(ctx, userID)
+		if getErr != nil {
+			return fmt.Errorf("get user profile: %w", getErr)
+		}
 		if _, updateErr := qtx.UpdateUserProfile(ctx, params); updateErr != nil {
 			return fmt.Errorf("update user profile: %w", updateErr)
 		}
+		changes := map[string]audit.Change{}
+		if params.Name != nil {
+			changes[events.FieldName] = audit.Change{Before: derefString(before.Name), After: *params.Name}
+		}
+		if params.AvatarUrl != nil {
+			changes[fieldAvatarURL] = audit.Change{Before: derefString(before.AvatarUrl), After: *params.AvatarUrl}
+		}
 		return audit.Record(ctx, qtx, audit.Action{
-			Name:   audit.UserUpdated,
-			Target: audit.Target{Type: events.SubjectUser, ID: new(userID)},
+			Name:    audit.UserUpdated,
+			Target:  audit.Target{Type: events.SubjectUser, ID: new(userID), Name: before.Email},
+			Changes: changes,
 		})
 	})
 	if err != nil {
@@ -350,9 +365,13 @@ func (s *UserServer) SetUserStatus(
 		if setErr != nil {
 			return fmt.Errorf("set user status: %w", setErr)
 		}
+		target, targetErr := audit.UserTarget(lockedCtx, qtx, userID)
+		if targetErr != nil {
+			return targetErr
+		}
 		return audit.Record(lockedCtx, qtx, audit.Action{
 			Name:   eventType,
-			Target: audit.Target{Type: events.SubjectUser, ID: new(userID)},
+			Target: target,
 		})
 	})
 	if err != nil {

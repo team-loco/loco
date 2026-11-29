@@ -164,7 +164,7 @@ func (s *TokenServer) CreateToken(
 		if issueErr != nil {
 			return issueErr
 		}
-		return recordTokenEvent(lockedCtx, qtx, audit.TokenCreated, targetEntity, req.GetName())
+		return recordTokenEvent(lockedCtx, qtx, audit.TokenCreated, targetEntity, &tokenData.ID, req.GetName())
 	})
 	if err != nil {
 		if accessDenied(err) {
@@ -309,8 +309,19 @@ func (s *TokenServer) RevokeToken(
 	}
 
 	if err := withTx(ctx, s.db, func(qtx *genDb.Queries) error {
+		revoked, lookupErr := qtx.GetAPITokenIDByNameAndEntity(ctx, genDb.GetAPITokenIDByNameAndEntityParams{
+			Name: req.GetName(), EntityType: targetEntity.Type, EntityID: targetEntity.ID,
+		})
+		if lookupErr != nil && !errors.Is(lookupErr, pgx.ErrNoRows) {
+			return fmt.Errorf("get token: %w", lookupErr)
+		}
+		var revokedID *uuid.UUID
+		if lookupErr == nil {
+			revokedID = &revoked
+		}
 		// Recorded first, so a token revoking itself is still named as the principal.
-		if recordErr := recordTokenEvent(ctx, qtx, audit.TokenRevoked, targetEntity, req.GetName()); recordErr != nil {
+		recordErr := recordTokenEvent(ctx, qtx, audit.TokenRevoked, targetEntity, revokedID, req.GetName())
+		if recordErr != nil {
 			return recordErr
 		}
 		if deleteErr := qtx.DeleteAPITokenByNameAndEntity(ctx, genDb.DeleteAPITokenByNameAndEntityParams{
@@ -484,10 +495,12 @@ func dbScopeToProto(s genDb.Scope) tokenv1.Scope {
 
 // recordTokenEvent records a token's creation or revocation in its owner's organization; a
 // user-owned token's belongs to the installation audit.
-func recordTokenEvent(ctx context.Context, q genDb.Querier, eventType string, target genDb.Entity, name string) error {
+func recordTokenEvent(
+	ctx context.Context, q genDb.Querier, eventType string, target genDb.Entity, tokenID *uuid.UUID, name string,
+) error {
 	action := audit.Action{
 		Name:   eventType,
-		Target: audit.Target{Type: events.SubjectToken, Name: name},
+		Target: audit.Target{Type: events.SubjectToken, ID: tokenID, Name: name},
 		Data: map[string]any{
 			events.FieldName:       name,
 			events.FieldEntityType: string(target.Type),

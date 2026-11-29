@@ -10236,7 +10236,7 @@
           "clientIp": {
             "type": "string",
             "title": "client_ip",
-            "description": "The request's client address and user agent; empty unless the caller is an admin of the\n record's organization or an installation admin."
+            "description": "The request's client address and user agent. Only organization and installation admins read\n audit records."
           },
           "userAgent": {
             "type": "string",
@@ -10313,7 +10313,7 @@
             "type": "string",
             "title": "org_id",
             "format": "uuid",
-            "description": "Empty lists every organization's records and the installation's, which needs installation read."
+            "description": "Empty lists every organization's records and the installation's, which needs installation admin."
           },
           "installationOnly": {
             "type": "boolean",
@@ -20435,7 +20435,7 @@
     },
     {
       "name": "loco.audit.v1.AuditService",
-      "description": "AuditService reads the audit trail: who did what, with which credential, and what came of it.\n An organization's records need its admin role or installation read; records that belong to no\n organization, and every organization's at once, need installation read."
+      "description": "AuditService reads the audit trail: who did what, with which credential, and what came of it.\n An organization's records need its admin role or installation admin; records that belong to no\n organization, and every organization's at once, need installation admin."
     },
     {
       "name": "loco.event.v1.EventService"

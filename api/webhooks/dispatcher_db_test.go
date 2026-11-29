@@ -695,3 +695,34 @@ func TestASecretThatDoesNotOpenUsesAnAttempt(t *testing.T) {
 		t.Fatalf("delivery with a corrupt secret = %+v", row)
 	}
 }
+
+func TestAuditRecordDeliveriesCarryTheirChanges(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	hook, secret := f.webhook(t, f.workspaceID)
+	receiver := newReceiver(t, secret)
+	f.setURL(t, hook.ID, receiver.srv.URL)
+	if err := audit.RecordSystem(t.Context(), f.queries, audit.Action{
+		Name:        audit.ResourceUpdated,
+		WorkspaceID: &f.workspaceID,
+		Changes:     map[string]audit.Change{events.FieldName: {Before: "web", After: "storefront"}},
+	}); err != nil {
+		t.Fatalf("record: %v", err)
+	}
+	f.record(t, f.workspaceID, events.BuildFailed)
+	if sent, err := f.dispatcher(true).DispatchDue(t.Context()); err != nil || sent != 2 {
+		t.Fatalf("dispatch = %d (%v), want two", sent, err)
+	}
+	receiver.mu.Lock()
+	defer receiver.mu.Unlock()
+	changes := map[string]string{}
+	for _, p := range receiver.payloads {
+		changes[p.Type] = string(p.Changes)
+	}
+	if got := changes[audit.ResourceUpdated]; got != `{"name":{"after":"storefront","before":"web"}}` {
+		t.Fatalf("%s changes = %s, want the name before and after", audit.ResourceUpdated, got)
+	}
+	if got := changes[events.BuildFailed]; got != "" {
+		t.Fatalf("%s changes = %s, want none", events.BuildFailed, got)
+	}
+}

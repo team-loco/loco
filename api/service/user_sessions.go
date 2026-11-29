@@ -5,7 +5,6 @@ import (
 	"fmt"
 
 	"github.com/team-loco/loco/api/audit"
-	"github.com/team-loco/loco/api/events"
 
 	"github.com/google/uuid"
 	"google.golang.org/protobuf/types/known/timestamppb"
@@ -75,9 +74,13 @@ func (s *UserServer) RevokeSession(
 		); deleteErr != nil {
 			return fmt.Errorf("revoke account session: %w", deleteErr)
 		}
+		target, targetErr := audit.UserTarget(ctx, qtx, userID)
+		if targetErr != nil {
+			return targetErr
+		}
 		return audit.Record(ctx, qtx, audit.Action{
 			Name:   audit.SessionRevoked,
-			Target: audit.Target{Type: events.SubjectUser, ID: new(userID)},
+			Target: target,
 			Data:   map[string]any{fieldSessionID: id.String()},
 		})
 	})
@@ -102,9 +105,13 @@ func (s *UserServer) RevokeUserSessions(
 		if deleteErr := qtx.DeleteSessionsForUser(ctx, userID); deleteErr != nil {
 			return fmt.Errorf("revoke user sessions: %w", deleteErr)
 		}
+		target, targetErr := audit.UserTarget(ctx, qtx, userID)
+		if targetErr != nil {
+			return targetErr
+		}
 		return audit.Record(ctx, qtx, audit.Action{
 			Name:   audit.UserSessionsRevoked,
-			Target: audit.Target{Type: events.SubjectUser, ID: new(userID)},
+			Target: target,
 		})
 	})
 	if err != nil {

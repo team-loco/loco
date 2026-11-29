@@ -230,6 +230,10 @@ func (s *EnvironmentServer) UpdateEnvironment(
 	}
 
 	err = withTx(ctx, s.db, func(qtx *genDb.Queries) error {
+		before, getErr := qtx.GetEnvironmentByID(ctx, envID)
+		if getErr != nil {
+			return fmt.Errorf("get environment: %w", getErr)
+		}
 		updated, updateErr := qtx.UpdateEnvironment(ctx, params)
 		if isUniqueViolation(updateErr, pgEnvironmentNameUnique) {
 			return ErrEnvironmentNameNotUnique.Detail("%s", derefString(params.Name))
@@ -237,11 +241,19 @@ func (s *EnvironmentServer) UpdateEnvironment(
 		if updateErr != nil {
 			return fmt.Errorf("update environment: %w", updateErr)
 		}
+		changes := map[string]audit.Change{}
+		if params.Name != nil {
+			changes[events.FieldName] = audit.Change{Before: before.Name, After: updated.Name}
+		}
+		if params.Description != nil {
+			changes[events.FieldDescription] = audit.Change{Before: before.Description, After: updated.Description}
+		}
 		return audit.Record(ctx, qtx, audit.Action{
 			Name:          audit.EnvironmentUpdated,
 			EnvironmentID: new(envID),
 			WorkspaceID:   new(existing.WorkspaceID),
-			Target:        audit.Target{Type: events.SubjectEnvironment, ID: new(envID)},
+			Target:        audit.Target{Type: events.SubjectEnvironment, ID: new(envID), Name: before.Name},
+			Changes:       changes,
 			Data:          map[string]any{events.FieldName: updated.Name},
 		})
 	})

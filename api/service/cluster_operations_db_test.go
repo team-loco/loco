@@ -423,4 +423,12 @@ func TestClusterOperationsListTheClustersAuditRecords(t *testing.T) {
 	if err != nil || len(other.GetRecords()) != 0 {
 		t.Fatalf("other cluster records = %v (%v), want none", other.GetRecords(), err)
 	}
+	reader := secretAuthzContext(t, genDb.EntityScope{EntityType: genDb.EntityTypeSystem, Scope: genDb.ScopeRead})
+	read, err := server.GetClusterOperations(
+		reader,
+		&clusterv1.GetClusterOperationsRequest{ClusterId: f.clusterID.String()},
+	)
+	if err != nil || len(read.GetRecords()) != 0 {
+		t.Fatalf("installation reader records = %v (%v), want none", read.GetRecords(), err)
+	}
 }
