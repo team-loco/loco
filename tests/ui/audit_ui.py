@@ -458,7 +458,10 @@ VALUES('workspace.created','{org}','{shared}','system','none',jsonb_build_object
     expect(denied_row).to_contain_text("via CLI")
     denied_row.click()
     drawer = page.get_by_role("dialog")
-    expect(drawer.get_by_text("needs workspace admin")).to_be_visible()
+    outcome = drawer.locator("dt", has_text=re.compile("^Outcome$"))
+    expect(outcome.locator("xpath=following-sibling::dd")).to_have_text(
+        "Denied ×11 needs workspace admin"
+    )
     expect(drawer.get_by_text("203.0.113.7", exact=True)).to_be_visible()
     expect(drawer.get_by_text("loco-cli/1.4", exact=True)).to_be_visible()
     expect(drawer.get_by_text("Changes (", exact=False)).to_have_count(0)
@@ -474,8 +477,9 @@ VALUES('workspace.created','{org}','{shared}','system','none',jsonb_build_object
     expect(drawer.get_by_text("Mozilla/5.0 (fixture)", exact=True)).to_be_visible()
     drawer.get_by_role("button", name="Changes (2)").click()
     changes = drawer.get_by_role("list", name="Changes")
-    expect(changes).to_contain_text("replicas")
-    expect(changes).to_contain_text("3")
+    expect(changes.get_by_role("listitem").filter(has_text="replicas")).to_have_text(
+        "replicas1 → 3"
+    )
     expect(changes).to_contain_text("[masked]")
     page.screenshot(path=out / "changes-drawer.png")
     page.keyboard.press("Escape")
