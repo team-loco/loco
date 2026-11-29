@@ -29,6 +29,8 @@ A word or a quoted phrase matches records where any of these contains it, ignori
 
 Text also matches records whose request ID equals it exactly. `%`, `_` and `\` match themselves.
 
+A query with text reads every record in scope when few match, so it can take longer than other reads: it runs for up to 60 seconds, past `DATABASE_STATEMENT_TIMEOUT`.
+
 ### Fields
 
 | Field | Matches |

@@ -2,10 +2,13 @@ package audit
 
 import (
 	"context"
+	"slices"
+	"strconv"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	apiDb "github.com/team-loco/loco/api/db"
 	genDb "github.com/team-loco/loco/api/gen/db"
@@ -87,8 +90,61 @@ func ValidateQuery(expr logquery.Expr) error {
 	return filtersql.ValidateFields(expr, queryFields)
 }
 
+// searchStatementTimeout bounds a read with text, which scans every record in scope when few match.
+const searchStatementTimeout = 60 * time.Second
+
 // List reads the records q selects, newest first, or in stream order for a stream.
-func List(ctx context.Context, db genDb.DBTX, q Query) ([]Entry, error) {
+func List(ctx context.Context, pool *pgxpool.Pool, q Query) ([]Entry, error) {
+	var entries []Entry
+	err := read(ctx, pool, q, func(db genDb.DBTX) error {
+		var err error
+		entries, err = list(ctx, db, q)
+		return err
+	})
+	return entries, err
+}
+
+// Count counts the records q selects, at most q.Limit of them.
+func Count(ctx context.Context, pool *pgxpool.Pool, q Query) (int64, error) {
+	b := &filtersql.Binder{}
+	sql := "SELECT count(*) FROM (SELECT 1" + fromRecords + where(q, b) + " LIMIT " + b.Bind(q.Limit) + ") capped"
+	var n int64
+	err := read(ctx, pool, q, func(db genDb.DBTX) error {
+		return db.QueryRow(ctx, apiDb.Named("CountAuditRecords", sql), b.Args...).Scan(&n)
+	})
+	return n, err
+}
+
+// read runs query on pool, or with text in q.Filter in a read-only transaction under searchStatementTimeout.
+func read(ctx context.Context, pool *pgxpool.Pool, q Query, query func(genDb.DBTX) error) error {
+	if !hasText(q.Filter) {
+		return query(pool)
+	}
+	return pgx.BeginTxFunc(ctx, pool, pgx.TxOptions{AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
+		milliseconds := strconv.FormatInt(searchStatementTimeout.Milliseconds(), 10)
+		if _, err := tx.Exec(ctx, "SET LOCAL statement_timeout = "+milliseconds); err != nil {
+			return err
+		}
+		return query(tx)
+	})
+}
+
+// hasText reports whether expr has a free-text term.
+func hasText(expr logquery.Expr) bool {
+	switch expr := expr.(type) {
+	case logquery.And:
+		return slices.ContainsFunc(expr.Terms, hasText)
+	case logquery.Or:
+		return slices.ContainsFunc(expr.Terms, hasText)
+	case logquery.Not:
+		return hasText(expr.Term)
+	case logquery.Text:
+		return true
+	}
+	return false
+}
+
+func list(ctx context.Context, db genDb.DBTX, q Query) ([]Entry, error) {
 	b := &filtersql.Binder{}
 	sql := listColumns + fromRecords + where(q, b)
 	if q.Stream {
@@ -113,15 +169,6 @@ func List(ctx context.Context, db genDb.DBTX, q Query) ([]Entry, error) {
 		)
 		return e, err
 	})
-}
-
-// Count counts the records q selects, at most q.Limit of them.
-func Count(ctx context.Context, db genDb.DBTX, q Query) (int64, error) {
-	b := &filtersql.Binder{}
-	sql := "SELECT count(*) FROM (SELECT 1" + fromRecords + where(q, b) + " LIMIT " + b.Bind(q.Limit) + ") capped"
-	var n int64
-	err := db.QueryRow(ctx, apiDb.Named("CountAuditRecords", sql), b.Args...).Scan(&n)
-	return n, err
 }
 
 // Facet is the records per value of one key.

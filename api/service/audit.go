@@ -8,6 +8,7 @@ import (
 
 	"connectrpc.com/connect/v2"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"google.golang.org/genproto/googleapis/rpc/errdetails"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/types/known/structpb"
@@ -27,13 +28,13 @@ import (
 const auditStreamPollSpan = "audit.stream.poll"
 
 type AuditServer struct {
-	db      genDb.DBTX
+	db      *pgxpool.Pool
 	queries genDb.Querier
 	authz   *authz.Authorizer
 	poll    time.Duration
 }
 
-func NewAuditServer(db genDb.DBTX, queries genDb.Querier) *AuditServer {
+func NewAuditServer(db *pgxpool.Pool, queries genDb.Querier) *AuditServer {
 	return &AuditServer{db: db, queries: queries, poll: streamPollInterval, authz: authz.New(queries)}
 }
 
