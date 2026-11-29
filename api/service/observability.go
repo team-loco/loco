@@ -342,10 +342,7 @@ func (s *ObservabilityServer) ListDeletedResources(
 	if err := s.authorizeRead(ctx, req.GetWorkspaceId(), false, "", nil); err != nil {
 		return nil, err
 	}
-	rows, err := s.queries.ListDeletedResources(ctx, genDb.ListDeletedResourcesParams{
-		WorkspaceID:  uuid.MustParse(req.GetWorkspaceId()),
-		DeletedAfter: time.Now().Add(-s.cfg.Limits.MaxTimeRange),
-	})
+	rows, err := s.queries.ListDeletedResources(ctx, uuid.MustParse(req.GetWorkspaceId()))
 	if err != nil {
 		return nil, fmt.Errorf("list deleted resources: %w", err)
 	}

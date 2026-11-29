@@ -15,6 +15,7 @@ export function MetricResources({
 	workspaceId,
 	environmentId,
 	selected,
+	deleted,
 	ready,
 	pending,
 	onChange,
@@ -22,6 +23,8 @@ export function MetricResources({
 	workspaceId: string;
 	environmentId: string;
 	selected: Resource[];
+	/** Deleted resources whose metrics stay readable. */
+	deleted: Resource[];
 	ready: boolean;
 	pending: boolean;
 	onChange: (resources: Resource[]) => void;
@@ -40,6 +43,9 @@ export function MetricResources({
 	);
 	const listed = pages.data?.pages.flatMap((page) => page.resources) ?? [];
 	const pinned = selected.filter((resource) => !listed.some((item) => item.id === resource.id));
+	const matchingDeleted = deleted.filter(
+		(resource) => resource.slug.includes(query.toLowerCase()) && !pinned.some((item) => item.id === resource.id),
+	);
 	let value = pending ? "Loading resources…" : "All resources";
 	if (selected.length === 1) value = selected[0]?.name ?? value;
 	if (selected.length > 1) value = `${selected.length.toString()} resources`;
@@ -90,6 +96,7 @@ export function MetricResources({
 					)}
 					{pinned.length > 0 && <CommandGroup heading="Selected">{pinned.map(option)}</CommandGroup>}
 					<CommandGroup>{listed.map(option)}</CommandGroup>
+					{matchingDeleted.length > 0 && <CommandGroup heading="Deleted">{matchingDeleted.map(option)}</CommandGroup>}
 					{pages.isPending && (
 						<div role="status" className="px-3 py-2 text-[12px] text-fg3">
 							Loading resources…

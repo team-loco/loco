@@ -136,8 +136,8 @@ type ObservabilityServiceClient interface {
 	// per time bucket.
 	QueryTraceBuckets(context.Context, *v1.QueryTraceBucketsRequest) (*v1.QueryTraceBucketsResponse, error)
 	GetTrace(context.Context, *v1.GetTraceRequest) (*v1.GetTraceResponse, error)
-	// ListDeletedResources lists the workspace's resources deleted within the longest time range a
-	// query can read, newest first. Their logs, metrics and traces stay readable by ID and by name.
+	// ListDeletedResources lists the workspace's deleted resources, newest first. Their logs, metrics
+	// and traces stay readable by ID and by name until retention removes them.
 	ListDeletedResources(context.Context, *v1.ListDeletedResourcesRequest) (*v1.ListDeletedResourcesResponse, error)
 }
 
@@ -186,8 +186,8 @@ type ObservabilityServiceHandler interface {
 	// per time bucket.
 	QueryTraceBuckets(context.Context, *v1.QueryTraceBucketsRequest) (*v1.QueryTraceBucketsResponse, error)
 	GetTrace(context.Context, *v1.GetTraceRequest) (*v1.GetTraceResponse, error)
-	// ListDeletedResources lists the workspace's resources deleted within the longest time range a
-	// query can read, newest first. Their logs, metrics and traces stay readable by ID and by name.
+	// ListDeletedResources lists the workspace's deleted resources, newest first. Their logs, metrics
+	// and traces stay readable by ID and by name until retention removes them.
 	ListDeletedResources(context.Context, *v1.ListDeletedResourcesRequest) (*v1.ListDeletedResourcesResponse, error)
 }
 

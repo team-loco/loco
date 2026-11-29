@@ -226,14 +226,9 @@ func (q *Queries) ListClusterRegions(ctx context.Context, arg ListClusterRegions
 const listDeletedResources = `-- name: ListDeletedResources :many
 SELECT id, slug, deleted_at
 FROM deleted_resources
-WHERE workspace_id = $1 AND deleted_at > $2
+WHERE workspace_id = $1
 ORDER BY deleted_at DESC, id
 `
-
-type ListDeletedResourcesParams struct {
-	WorkspaceID  uuid.UUID `json:"workspaceId"`
-	DeletedAfter time.Time `json:"deletedAfter"`
-}
 
 type ListDeletedResourcesRow struct {
 	ID        uuid.UUID `json:"id"`
@@ -241,8 +236,8 @@ type ListDeletedResourcesRow struct {
 	DeletedAt time.Time `json:"deletedAt"`
 }
 
-func (q *Queries) ListDeletedResources(ctx context.Context, arg ListDeletedResourcesParams) ([]ListDeletedResourcesRow, error) {
-	rows, err := q.db.Query(ctx, listDeletedResources, arg.WorkspaceID, arg.DeletedAfter)
+func (q *Queries) ListDeletedResources(ctx context.Context, workspaceID uuid.UUID) ([]ListDeletedResourcesRow, error) {
+	rows, err := q.db.Query(ctx, listDeletedResources, workspaceID)
 	if err != nil {
 		return nil, err
 	}

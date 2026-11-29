@@ -164,7 +164,7 @@ func logResourceID(ctx context.Context, stderr io.Writer, t cmdutil.Target, name
 		ctx, &observabilityv1.ListDeletedResourcesRequest{WorkspaceId: t.WorkspaceID},
 	)
 	if listErr != nil {
-		return "", err
+		return "", errors.Join(err, listErr)
 	}
 	for _, deleted := range resp.GetResources() {
 		if deleted.GetSlug() == name {

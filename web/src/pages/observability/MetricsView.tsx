@@ -121,7 +121,7 @@ export function MetricsView() {
 		environmentId,
 		environmentLoading,
 		resourcesLoading,
-		resourceByName,
+		resources,
 		tokens,
 		text,
 		setQuery,
@@ -146,15 +146,14 @@ export function MetricsView() {
 			refetchInterval: REFRESH_MS,
 		})),
 	});
-	// A deleted resource's metrics stay readable; it stands in as a resource with only its ID and name.
-	const deletedResource = (slug: string, error: unknown): Resource | undefined => {
-		const gone = resourceByName.get(slug);
-		if (gone === undefined || gone.raw !== undefined || !resourceMissing(error, true)) return undefined;
-		return create(ResourceSchema, { id: gone.id, slug: gone.slug, name: gone.slug });
-	};
+	// Deleted resources keep their metrics; each stands in as a resource with only its ID and name.
+	const deletedResources = resources
+		.filter((r) => r.raw === undefined)
+		.map((r) => create(ResourceSchema, { id: r.id, slug: r.slug, name: r.slug }));
+	const deletedResource = (slug: string, error: unknown) =>
+		resourceMissing(error, true) ? deletedResources.find((r) => r.slug === slug) : undefined;
 	const resolved = selectedQueries.map((q, i) => q.data?.resource ?? deletedResource(slugs[i] ?? "", q.error));
 	const selected = resolved.filter((r) => r !== undefined);
-	const selectsDeleted = resolved.some((r, i) => r !== undefined && selectedQueries[i]?.data === undefined);
 	const ready = !environmentLoading && !resourcesLoading;
 	const resolving = selectedQueries.some((q) => q.isPending);
 	const selectedError = selectedQueries.find((q, i) => q.error !== null && resolved[i] === undefined)?.error ?? null;
@@ -184,7 +183,7 @@ export function MetricsView() {
 		),
 		enabled: ready && selectionReady,
 	});
-	const hasResources = (regionQuery.data?.resources.length ?? 0) > 0 || selectsDeleted;
+	const hasResources = (regionQuery.data?.resources.length ?? 0) > 0 || deletedResources.length > 0;
 	const selectionEnabled = scopeReady && selectionReady;
 	const enabled = selectionEnabled && hasResources;
 	const selectionLoading = !ready || resolving;
@@ -337,10 +336,10 @@ export function MetricsView() {
 			text,
 		);
 	};
-	const selectResources = (resources: Resource[]) => {
+	const selectResources = (picked: Resource[]) => {
 		changeFilter(
 			"resource",
-			resources.map((r) => r.slug),
+			picked.map((r) => r.slug),
 		);
 	};
 	const renderCard = (
@@ -409,7 +408,7 @@ export function MetricsView() {
 			</>
 		);
 	}
-	if (regionQuery.data?.resources.length === 0) {
+	if (!hasResources && regionQuery.data !== undefined) {
 		return (
 			<>
 				<ViewHeader />
@@ -426,6 +425,7 @@ export function MetricsView() {
 					workspaceId={workspaceId}
 					environmentId={environmentId}
 					selected={selected}
+					deleted={deletedResources}
 					ready={ready}
 					pending={resolving}
 					onChange={selectResources}

@@ -166,7 +166,7 @@ WHERE d.workspace_id = $1;
 -- name: ListDeletedResources :many
 SELECT id, slug, deleted_at
 FROM deleted_resources
-WHERE workspace_id = $1 AND deleted_at > sqlc.arg(deleted_after)
+WHERE workspace_id = $1
 ORDER BY deleted_at DESC, id;
 
 -- name: SetPlacementRegionStatus :exec

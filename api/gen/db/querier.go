@@ -233,7 +233,7 @@ type Querier interface {
 	// Lists the workspaces with a placement on the cluster that is open or was removed after since.
 	ListClusterWorkspacesSince(ctx context.Context, arg ListClusterWorkspacesSinceParams) ([]uuid.UUID, error)
 	ListDeletableBuildImages(ctx context.Context, arg ListDeletableBuildImagesParams) ([]ListDeletableBuildImagesRow, error)
-	ListDeletedResources(ctx context.Context, arg ListDeletedResourcesParams) ([]ListDeletedResourcesRow, error)
+	ListDeletedResources(ctx context.Context, workspaceID uuid.UUID) ([]ListDeletedResourcesRow, error)
 	ListDeploymentActivity(ctx context.Context, arg ListDeploymentActivityParams) ([]DeploymentActivity, error)
 	ListDeploymentPlacements(ctx context.Context, deploymentID uuid.UUID) ([]DeploymentPlacement, error)
 	ListEligibleClusters(ctx context.Context, arg ListEligibleClustersParams) ([]ListEligibleClustersRow, error)

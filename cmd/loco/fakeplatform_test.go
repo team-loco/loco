@@ -732,10 +732,18 @@ func (s *fakeProxyService) QueryLogs(
 	if err != nil {
 		return nil, err
 	}
+	resourceID := ""
+	if ids := req.GetResourceIds(); len(ids) > 0 {
+		resourceID = ids[0]
+	}
 	entries := make([]*observabilityv1.LogEntry, 0, len(lines))
 	for i, line := range lines {
 		ts := base.Add(time.Duration(i) * time.Second)
-		entries = append(entries, &observabilityv1.LogEntry{Timestamp: timestamppb.New(ts), Body: line})
+		entries = append(entries, &observabilityv1.LogEntry{
+			Timestamp:  timestamppb.New(ts),
+			Body:       line,
+			ResourceId: resourceID,
+		})
 	}
 	if req.GetOrder() == observabilityv1.LogOrder_LOG_ORDER_NEWEST_FIRST {
 		slices.Reverse(entries)

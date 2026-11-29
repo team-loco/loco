@@ -27,6 +27,8 @@ fakeapi deleted gone
 exec loco resource logs gone
 stdout 'listening on :8080'
 stderr '^gone was deleted at 2026-10-07T07:00:00Z$'
+exec loco resource logs gone --output json
+stdout '"resourceId":"01a22900-0000-7000-8000-000000000001"'
 
 ! exec loco resource logs missing
 stderr '(?i)service "missing" not found'

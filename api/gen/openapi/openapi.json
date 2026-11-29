@@ -4059,7 +4059,7 @@
           "loco.observability.v1.ObservabilityService"
         ],
         "summary": "ListDeletedResources",
-        "description": "ListDeletedResources lists the workspace's resources deleted within the longest time range a\n query can read, newest first. Their logs, metrics and traces stay readable by ID and by name.",
+        "description": "ListDeletedResources lists the workspace's deleted resources, newest first. Their logs, metrics\n and traces stay readable by ID and by name until retention removes them.",
         "operationId": "loco.observability.v1.ObservabilityService.ListDeletedResources",
         "parameters": [
           {
