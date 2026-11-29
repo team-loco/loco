@@ -73,7 +73,7 @@ func TestListEventsLabelsFiltersAndFacets(t *testing.T) {
 		}
 	}
 	for key, want := range map[string]int32{
-		"severity=warning": 1, "severity=error": 1, "severity=normal": 1, "type=resource.scaled": 1,
+		"severity=warning": 1, "severity=error": 1, "severity=normal": 1, "type=resource.recovered": 1,
 		"region=us-va-1": 1, "reason=out_of_memory": 1,
 	} {
 		if counts[key] != want {
