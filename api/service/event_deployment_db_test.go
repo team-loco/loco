@@ -27,7 +27,11 @@ var deploymentEventTypes = []string{events.BuildStarted, events.DeploymentReady,
 // same kinds. It returns the first deployment's ID.
 func observeDeploymentEvents(t *testing.T, f *scopedAuditFixture) uuid.UUID {
 	t.Helper()
-	env, err := f.queries.GetWorkspaceDefaultEnvironment(t.Context(), f.workspaceID)
+	principal, _ := reqctx.PrincipalFrom(f.owner)
+	env, err := f.queries.CreateEnvironment(t.Context(), genDb.CreateEnvironmentParams{
+		WorkspaceID: f.workspaceID, Slug: defaultEnvironmentName, Name: defaultEnvironmentName,
+		CreatedBy: principal.Entity.ID,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
