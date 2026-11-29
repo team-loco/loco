@@ -42,3 +42,5 @@ Paths and commands below are relative to `web/`.
   `gh pr edit --attach`. Keep authentication state and staging browser traces private.
   If local capture or suitable data is unavailable, use `mise run ci:evidence` with an isolated
   fixture. Deterministic browser suites continue to use isolated fixtures in CI.
+- **Changed text**: before opening a PR that changes text the UI shows, search `tests/` for the old
+  text and run each matching suite with `mise run test:ui <suite>`.
