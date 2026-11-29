@@ -115,9 +115,10 @@ export function ResourceTable({
 			workspaceId,
 			environmentId: active?.id ?? "",
 			resourceIds: resources.map((resource) => resource.id).toSorted(),
-			pageSize: resources.length,
+			// The workspace build total shows even when no resource matches the filters.
+			pageSize: Math.max(resources.length, 1),
 		},
-		{ enabled: active !== undefined && resources.length > 0, refetchInterval: 30_000 },
+		{ enabled: active !== undefined && listed.query.isSuccess, refetchInterval: 30_000 },
 	);
 	const reservationRows = new Map((reservations.data?.resources ?? []).map((row) => [row.resourceId, row]));
 	const deployments = useCurrentDeployments(resources);

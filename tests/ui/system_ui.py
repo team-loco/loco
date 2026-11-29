@@ -941,6 +941,14 @@ with session(repo / "tests/ui/out/system-allocations") as browser:
     expect(page.locator('[data-slot="workspace-builds"]')).to_have_text(
         "Workspace builds 0.3 vCPU · 128 MiB"
     )
+    # Builds belong to the workspace, so a search that matches no resource keeps them.
+    page.get_by_placeholder("Search name, image, version").fill("no-such-resource")
+    expect(
+        resources.get_by_role("link", name="capacity-api", exact=True)
+    ).to_have_count(0)
+    expect(page.locator('[data-slot="workspace-builds"]')).to_have_text(
+        "Workspace builds 0.3 vCPU · 128 MiB"
+    )
     assert any(kind == "resources" for kind, _ in inventory_calls), inventory_calls
     assert not errors, errors
     context.close()

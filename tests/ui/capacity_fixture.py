@@ -188,21 +188,24 @@ def install_inventory(context, state):
         calls.append(("resources", body))
         assert body["workspaceId"] == workspace, body
         assert body.get("environmentId"), body
-        assert body.get("resourceIds") == [resource], body
+        assert body.get("resourceIds", []) in ([resource], []), body
         assert body.get("pageSize") == 1, body
+        listed = [
+            {
+                "resourceId": resource,
+                "name": "capacity-api",
+                "cpuMillicores": "125",
+                "memoryBytes": str(64 * MIB),
+            }
+        ]
+        if not body.get("resourceIds"):
+            listed = []
         route.fulfill(
             json={
                 "workspaceId": workspace,
                 "environmentId": body["environmentId"],
-                "resources": [
-                    {
-                        "resourceId": resource,
-                        "name": "capacity-api",
-                        "cpuMillicores": "125",
-                        "memoryBytes": str(64 * MIB),
-                    }
-                ],
-                "totalCount": 1,
+                "resources": listed,
+                "totalCount": len(listed),
                 "coverage": coverage,
                 "workspaceBuildCpuMillicores": "300",
                 "workspaceBuildMemoryBytes": str(128 * MIB),
