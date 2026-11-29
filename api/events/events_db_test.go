@@ -266,3 +266,30 @@ func TestAuditNamesTokensAfterDeletion(t *testing.T) {
 		}
 	}
 }
+
+func TestEventRetentionNeverDeletesAuditRecords(t *testing.T) {
+	pool := dbtest.NewPool(t)
+	q := genDb.New(pool)
+	if _, err := pool.Exec(t.Context(), `
+		INSERT INTO audit_log (action, principal_type, credential_type, occurred_at)
+		VALUES ('org.updated', 'system', 'none', now() - interval '2 hours')`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(t.Context(), `
+		INSERT INTO events (type, actor_type, created_at)
+		VALUES ('org.created', 'system', now() - interval '2 hours')`); err != nil {
+		t.Fatal(err)
+	}
+	if err := events.Publish(t.Context(), pool); err != nil {
+		t.Fatal(err)
+	}
+	events.DeleteExpired(t.Context(), q, time.Hour)
+	var records, remaining int
+	if err := pool.QueryRow(t.Context(), `SELECT (SELECT count(*) FROM audit_log), (SELECT count(*) FROM events)`).
+		Scan(&records, &remaining); err != nil {
+		t.Fatal(err)
+	}
+	if records != 1 || remaining != 0 {
+		t.Fatalf("audit records = %d, events = %d, want 1 and 0", records, remaining)
+	}
+}

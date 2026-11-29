@@ -8,9 +8,28 @@ package db
 import (
 	"context"
 	"net/netip"
+	"time"
 
 	"github.com/google/uuid"
 )
+
+const expireAuditRecords = `-- name: ExpireAuditRecords :one
+SELECT audit_log_expire($1, $2, $3)::bigint[] AS result
+`
+
+type ExpireAuditRecordsParams struct {
+	Cutoff    time.Time `json:"cutoff"`
+	AfterSeq  int64     `json:"afterSeq"`
+	BatchSize int32     `json:"batchSize"`
+}
+
+// Returns the last seq examined and the number of records deleted.
+func (q *Queries) ExpireAuditRecords(ctx context.Context, arg ExpireAuditRecordsParams) ([]int64, error) {
+	row := q.db.QueryRow(ctx, expireAuditRecords, arg.Cutoff, arg.AfterSeq, arg.BatchSize)
+	var result []int64
+	err := row.Scan(&result)
+	return result, err
+}
 
 const getAuditTargetName = `-- name: GetAuditTargetName :one
 SELECT COALESCE(CASE $1::text

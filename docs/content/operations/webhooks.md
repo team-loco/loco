@@ -18,7 +18,7 @@ Operators route install webhook events to any notifier, such as ntfy or Slack, b
 
 The example's signing key is a placeholder. The API seals configured signing keys with the secrets key provider at startup.
 
-Events enter the webhook outbox in the transaction that changes platform state. The dispatcher posts them asynchronously and retries failures according to `WEBHOOK_RETRY_DELAYS`; `WEBHOOK_TIMEOUT` bounds each attempt. An invitation RPC does not wait for the consumer. Consumers must handle repeated deliveries.
+Events enter the webhook outbox in the transaction that changes platform state. The dispatcher posts them asynchronously and retries failures according to `WEBHOOK_RETRY_DELAYS`; `WEBHOOK_TIMEOUT` bounds each attempt. An invitation RPC does not wait for the consumer. Consumers must handle repeated deliveries. The API deletes a delivery's history 30 days after it was created, independent of `EVENTS_RETENTION` and `AUDIT_RETENTION`.
 
 Requests carry `Webhook-Id`, `Webhook-Timestamp`, and `Webhook-Signature`. Verify the HMAC-SHA256 signature over `Webhook-Id + "." + Webhook-Timestamp + "." + raw request body` using the decoded signing key. The signature header contains `v1,` followed by the base64 signature; secret rotation can produce multiple space-separated signatures. Accept a valid signature and reject stale timestamps before processing the event.
 

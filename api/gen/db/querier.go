@@ -112,11 +112,14 @@ type Querier interface {
 	DeleteStoppedBuildRegistryCredentials(ctx context.Context) (int64, error)
 	DeleteUser(ctx context.Context, id uuid.UUID) error
 	DeleteWebSessionByAccessHash(ctx context.Context, accessTokenHash string) error
+	DeleteWebhookDeliveriesBefore(ctx context.Context, arg DeleteWebhookDeliveriesBeforeParams) (int64, error)
 	DeleteWorkspace(ctx context.Context, id uuid.UUID) error
 	DeleteWorkspaceWebhook(ctx context.Context, arg DeleteWorkspaceWebhookParams) (int64, error)
 	// Records that a running placement's current revision became healthy with every replica available.
 	DeployDeploymentPlacement(ctx context.Context, arg DeployDeploymentPlacementParams) (int64, error)
 	EnrollCluster(ctx context.Context, arg EnrollClusterParams) (EnrollClusterRow, error)
+	// Returns the last seq examined and the number of records deleted.
+	ExpireAuditRecords(ctx context.Context, arg ExpireAuditRecordsParams) ([]int64, error)
 	// Locks each build's resource before the build, in resource id order.
 	ExpireAwaitingUploadBuilds(ctx context.Context, arg ExpireAwaitingUploadBuildsParams) ([]ExpireAwaitingUploadBuildsRow, error)
 	ExtendInvitation(ctx context.Context, arg ExtendInvitationParams) (Invitation, error)

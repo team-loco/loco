@@ -42,3 +42,7 @@ SELECT COALESCE(CASE sqlc.arg(target_type)::text
     WHEN 'user' THEN (SELECT email FROM users WHERE id = sqlc.arg(target_id)::uuid)
     WHEN 'token' THEN (SELECT name FROM api_tokens WHERE id = sqlc.arg(target_id)::uuid)
 END, '')::text AS name;
+
+-- name: ExpireAuditRecords :one
+-- Returns the last seq examined and the number of records deleted.
+SELECT audit_log_expire(sqlc.arg('cutoff'), sqlc.arg('after_seq'), sqlc.arg('batch_size'))::bigint[] AS result;

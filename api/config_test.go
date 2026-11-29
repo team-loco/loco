@@ -100,7 +100,7 @@ func clearAPIConfigEnv(t *testing.T) {
 		name, _, _ := strings.Cut(entry, "=")
 		for _, prefix := range []string{
 			"LOCO_", "DATABASE_", "CLICKHOUSE_", "OTEL_", "APP_", "WEB_", "WEBHOOK_",
-			"AUTH_", "INSTALL_", "MIN_CLI_", "ORG_", "INVITATION_", "EVENTS_", "LOG_", "CORS_", "PPROF_",
+			"AUTH_", "INSTALL_", "MIN_CLI_", "ORG_", "INVITATION_", "EVENTS_", "AUDIT_", "LOG_", "CORS_", "PPROF_",
 		} {
 			if strings.HasPrefix(name, prefix) {
 				t.Setenv(name, "")
@@ -262,6 +262,35 @@ func TestNewAPIConfigReadsEventsRetention(t *testing.T) {
 	ac := newAPIConfig()
 	if ac.EventsRetention != 168*time.Hour {
 		t.Errorf("events retention = %v, want 168h", ac.EventsRetention)
+	}
+}
+
+func TestNewAPIConfigDefaultsAuditRetentionToAYear(t *testing.T) {
+	clearAPIConfigEnv(t)
+	if got := newAPIConfig().AuditRetention; got != 365*24*time.Hour {
+		t.Errorf("audit retention = %v, want 8760h", got)
+	}
+}
+
+func TestNewAPIConfigRefusesAuditRetentionShorterThanEventsRetention(t *testing.T) {
+	clearAPIConfigEnv(t)
+	t.Setenv(retentionEnv, "720h")
+	t.Setenv("AUDIT_RETENTION", "168h")
+	defer func() {
+		if got, ok := recover().(error); !ok || !errors.Is(got, errAuditRetention) {
+			t.Fatalf("panic = %v, want %v", got, errAuditRetention)
+		}
+	}()
+	newAPIConfig()
+	t.Fatal("newAPIConfig accepted audit retention shorter than events retention")
+}
+
+func TestNewAPIConfigAcceptsAuditRetentionEqualToEventsRetention(t *testing.T) {
+	clearAPIConfigEnv(t)
+	t.Setenv(retentionEnv, "720h")
+	t.Setenv("AUDIT_RETENTION", "720h")
+	if got := newAPIConfig().AuditRetention; got != 720*time.Hour {
+		t.Errorf("audit retention = %v, want 720h", got)
 	}
 }
 

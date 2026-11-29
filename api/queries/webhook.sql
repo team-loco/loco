@@ -158,3 +158,11 @@ DO UPDATE SET provider = EXCLUDED.provider,
 -- name: DeleteInstallWebhooksExcept :execrows
 DELETE FROM webhooks
 WHERE kind = 'install' AND NOT (url = ANY(sqlc.arg('urls')::text[]));
+
+-- name: DeleteWebhookDeliveriesBefore :execrows
+DELETE FROM webhook_deliveries
+WHERE id IN (
+    SELECT d.id FROM webhook_deliveries d
+    WHERE d.created_at < sqlc.arg('cutoff')
+    LIMIT sqlc.arg('batch_size')
+);

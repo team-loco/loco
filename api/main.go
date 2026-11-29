@@ -31,6 +31,7 @@ import (
 	"go.opentelemetry.io/otel/metric"
 	"google.golang.org/protobuf/types/known/durationpb"
 
+	"github.com/team-loco/loco/api/audit"
 	"github.com/team-loco/loco/api/auth"
 	"github.com/team-loco/loco/api/authz"
 	"github.com/team-loco/loco/api/db"
@@ -75,9 +76,9 @@ import (
 )
 
 const (
-	envProduction           = "PRODUCTION"
-	eventsRetentionInterval = time.Hour
-	placementWindowSweep    = 10 * time.Minute
+	envProduction        = "PRODUCTION"
+	retentionInterval    = time.Hour
+	placementWindowSweep = 10 * time.Minute
 )
 
 var version string
@@ -612,7 +613,9 @@ func registerHandlers(mux *http.ServeMux, baseServer, authenticatedServer *conne
 func startBackground(ctx context.Context, background *sync.WaitGroup, ac *APIConfig, d *deps) {
 	tokenRetention := limits.ExpiredTokenRetentionDays.Value(ac.CountLimits)
 	background.Go(func() { d.machine.RunCleanup(ctx, ac.TokenCleanupInterval, tokenRetention) })
-	background.Go(func() { events.RunRetention(ctx, d.queries, ac.EventsRetention, eventsRetentionInterval) })
+	background.Go(func() { events.RunRetention(ctx, d.queries, ac.EventsRetention, retentionInterval) })
+	background.Go(func() { audit.RunRetention(ctx, d.queries, ac.AuditRetention, retentionInterval) })
+	background.Go(func() { webhooks.RunRetention(ctx, d.queries, webhooks.DeliveryRetention, retentionInterval) })
 	background.Go(func() { d.placementWindowSweeper.Run(ctx) })
 	background.Go(func() { d.clusterSilenceSweeper.Run(ctx) })
 	background.Go(func() { d.webhookDispatcher.Run(ctx) })

@@ -178,6 +178,28 @@ func (q *Queries) DeleteInstallWebhooksExcept(ctx context.Context, urls []string
 	return result.RowsAffected(), nil
 }
 
+const deleteWebhookDeliveriesBefore = `-- name: DeleteWebhookDeliveriesBefore :execrows
+DELETE FROM webhook_deliveries
+WHERE id IN (
+    SELECT d.id FROM webhook_deliveries d
+    WHERE d.created_at < $1
+    LIMIT $2
+)
+`
+
+type DeleteWebhookDeliveriesBeforeParams struct {
+	Cutoff    time.Time `json:"cutoff"`
+	BatchSize int32     `json:"batchSize"`
+}
+
+func (q *Queries) DeleteWebhookDeliveriesBefore(ctx context.Context, arg DeleteWebhookDeliveriesBeforeParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteWebhookDeliveriesBefore, arg.Cutoff, arg.BatchSize)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const deleteWorkspaceWebhook = `-- name: DeleteWorkspaceWebhook :execrows
 DELETE FROM webhooks
 WHERE id = $1 AND kind = 'workspace' AND workspace_id = $2::uuid

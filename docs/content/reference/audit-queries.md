@@ -12,6 +12,8 @@ This query matches membership changes, apart from those Loco made itself, whose 
 
 ## Audit records
 
+The API keeps audit records for `AUDIT_RETENTION` (365 days by default) and operational events for `EVENTS_RETENTION` (90 days by default). The retention job deletes an audit record only after that time and only when nothing references it.
+
 An audit record states who acted (the principal: a user, an API token or `system` for Loco itself), how they signed in (the credential), the target, the outcome and the request. The principal's name and email, the token's name and owner and the target's name are copied when the record is written, so renaming or deleting a user or revoking a token never changes a record.
 
 ### Text

@@ -41,7 +41,7 @@ const (
 	retentionSpan    = "events.retention"
 	deletedAttribute = "loco.events.deleted"
 
-	// Each batch is one statement; its cascade into webhook_deliveries must finish within the statement timeout.
+	// Each batch is one statement and must finish within the statement timeout.
 	retentionBatchSize = 5000
 )
 

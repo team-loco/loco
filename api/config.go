@@ -32,6 +32,7 @@ import (
 )
 
 var (
+	errAuditRetention          = errors.New("AUDIT_RETENTION must not be shorter than EVENTS_RETENTION")
 	errAPITokenLifetime        = errors.New("LOCO_API_TOKEN_MAX_LIFETIME must be at least one second")
 	errStreamAuthTimeout       = errors.New("LOCO_STREAM_AUTH_TIMEOUT must not exceed LOCO_STREAM_AUTH_INTERVAL")
 	errDatabaseURLMissing      = errors.New("DATABASE_URL is required")
@@ -112,6 +113,7 @@ const (
 	defaultMaxCallerStreams   = 50
 
 	defaultEventsRetention = 90 * 24 * time.Hour
+	defaultAuditRetention  = 365 * 24 * time.Hour
 
 	defaultDatabaseMaxConns         = 25
 	defaultDatabaseMinConns         = 20
@@ -252,6 +254,7 @@ type APIConfig struct {
 	Invitations           service.InvitationConfig
 	SchemaURL             string
 	EventsRetention       time.Duration
+	AuditRetention        time.Duration
 	WebhooksAllowPrivate  bool
 	Webhooks              webhooks.Config
 	InstallWebhooks       []webhooks.InstallWebhook
@@ -313,6 +316,10 @@ func newAPIConfig() *APIConfig {
 	signupPolicy := newSignupPolicy()
 	minCLIVersion := newMinCLIVersion()
 	eventsRetention := envconfig.PositiveDuration("EVENTS_RETENTION", defaultEventsRetention)
+	auditRetention := envconfig.PositiveDuration("AUDIT_RETENTION", defaultAuditRetention)
+	if auditRetention < eventsRetention {
+		panic(fmt.Errorf("%w: %s < %s", errAuditRetention, auditRetention, eventsRetention))
+	}
 	transitConfig := newTransitConfig()
 	secrets := newSecretsConfig()
 	registryAuth := newRegistryAuthConfig(registry, registryHost, secrets.Key, ingestConfig.TransitKey)
@@ -376,6 +383,7 @@ func newAPIConfig() *APIConfig {
 		Invitations:           invitations,
 		SchemaURL:             envconfig.String("LOCO_SCHEMA_URL", defaultSchemaURL),
 		EventsRetention:       eventsRetention,
+		AuditRetention:        auditRetention,
 		WebhooksAllowPrivate:  webhooksAllowPrivate,
 		Webhooks:              newWebhookConfig(),
 		InstallWebhooks:       installWebhooks,
