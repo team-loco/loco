@@ -50,8 +50,6 @@ func TestSyncSpansStartTheirOwnTracesLinkedToTheDeployRequest(t *testing.T) {
 		t.Fatalf("deploy: %v", err)
 	}
 	stream := openSync(t.Context(), t, client, f.clusterID)
-	// The stream sends the Apply twice: once for the pending placement and once because its empty inventory lacks it.
-	// Both sends end an apply span, so wait for both before counting the spans a heartbeat ends.
 	for range 2 {
 		got := nextResult(t, stream)
 		if got.err != nil || got.msg.GetApply() == nil {
