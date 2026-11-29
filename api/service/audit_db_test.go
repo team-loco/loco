@@ -214,3 +214,34 @@ func TestATokenRevokingItselfStaysNamedInItsRecord(t *testing.T) {
 		t.Fatalf("token.revoked target = %q, want %s", got, tokenID)
 	}
 }
+
+func TestAuditKeepsADeletedResourcesHistoryUnderItsScope(t *testing.T) {
+	t.Parallel()
+	f := newEventFixture(t)
+	workspaceID := f.tenant.workspace(t, "web")
+	resourceID := f.tenant.resource(t, workspaceID, planSvc, &resourcev1.ServiceSpec{})
+	server := NewResourceServer(f.pool, f.queries, testServiceDefaults(), testClusterSilentAfter, limits.Defaults())
+	if _, err := server.UpdateResource(f.owner, &resourcev1.UpdateResourceRequest{
+		ResourceId: resourceID.String(), Description: new("storefront"),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := server.DeleteResource(
+		f.owner,
+		&resourcev1.DeleteResourceRequest{ResourceId: resourceID.String()},
+	); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{audit.ResourceDeleted, audit.ResourceUpdated}
+	for name, req := range map[string]*auditv1.ListAuditRequest{
+		events.SubjectResource:  {OrgId: f.orgID, ResourceId: resourceID.String()},
+		events.SubjectWorkspace: {OrgId: f.orgID, WorkspaceId: workspaceID.String()},
+	} {
+		got := auditActions(listOrgAudit(t, f, f.owner, req))
+		for _, action := range want {
+			if !slices.Contains(got, action) {
+				t.Fatalf("%s filter = %v, want %s of the deleted resource", name, got, action)
+			}
+		}
+	}
+}

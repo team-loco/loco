@@ -261,8 +261,9 @@ const originalFetch = window.fetch;
 window.fetch = async (...args) => {
   const response = await originalFetch(...args);
   const url = args[0] instanceof Request ? args[0].url : String(args[0]);
-  const isEventStream = (url.endsWith('/StreamEvents') || url.endsWith('/StreamAudit')) && response.ok && response.body !== null;
+  const isEventStream = url.endsWith('/StreamEvents') || url.endsWith('/StreamAudit');
   if (!isEventStream) return response;
+  if (!response.ok || response.body === null) return response;
   let pending = new Uint8Array();
   const body = response.body.pipeThrough(new TransformStream({
     transform(chunk, controller) {

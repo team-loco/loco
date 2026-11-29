@@ -186,6 +186,27 @@ func (q *Queries) LockEnvironment(ctx context.Context, id uuid.UUID) (int64, err
 	return revision, err
 }
 
+const lockEnvironmentForUpdate = `-- name: LockEnvironmentForUpdate :one
+SELECT id, workspace_id, slug, name, description, created_by, revision, created_at, updated_at FROM environments WHERE id = $1 FOR UPDATE
+`
+
+func (q *Queries) LockEnvironmentForUpdate(ctx context.Context, id uuid.UUID) (Environment, error) {
+	row := q.db.QueryRow(ctx, lockEnvironmentForUpdate, id)
+	var i Environment
+	err := row.Scan(
+		&i.ID,
+		&i.WorkspaceID,
+		&i.Slug,
+		&i.Name,
+		&i.Description,
+		&i.CreatedBy,
+		&i.Revision,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const lockResourceEnvironments = `-- name: LockResourceEnvironments :exec
 WITH workspace_lock AS MATERIALIZED (
     SELECT w.id FROM workspaces w

@@ -337,9 +337,14 @@ func TestSetOrgLimitsRecordsTheReasonAndValues(t *testing.T) {
 	}
 	field := string(limits.WebhooksPerWorkspace.Field)
 	change := changes[field]
-	if data.Reason != limitReason || len(changes) != 1 ||
-		change.Before != limits.WebhooksPerWorkspace.Value(limits.Defaults()) || change.After != 40 {
-		t.Fatalf("record reason %q, changes %s, want the reason and the old and new %s", data.Reason, raw, field)
+	if data.Reason != limitReason {
+		t.Fatalf("record reason %q, want %q", data.Reason, limitReason)
+	}
+	if len(changes) != 1 {
+		t.Fatalf("changes = %s, want only %s", raw, field)
+	}
+	if change.Before != limits.WebhooksPerWorkspace.Value(limits.Defaults()) || change.After != 40 {
+		t.Fatalf("%s change = %+v, want the default to 40", field, change)
 	}
 }
 

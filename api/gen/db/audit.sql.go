@@ -12,6 +12,34 @@ import (
 	"github.com/google/uuid"
 )
 
+const getAuditTargetName = `-- name: GetAuditTargetName :one
+SELECT COALESCE(CASE $1::text
+    WHEN 'organization' THEN (SELECT name FROM organizations WHERE id = $2::uuid)
+    WHEN 'workspace' THEN (SELECT name FROM workspaces WHERE id = $2::uuid)
+    WHEN 'environment' THEN (SELECT name FROM environments WHERE id = $2::uuid)
+    WHEN 'resource' THEN (SELECT name FROM resources WHERE id = $2::uuid)
+    WHEN 'domain' THEN (SELECT domain FROM resource_domains WHERE id = $2::uuid)
+    WHEN 'webhook' THEN (SELECT name FROM webhooks WHERE id = $2::uuid)
+    WHEN 'invitation' THEN (SELECT email FROM invitations WHERE id = $2::uuid)
+    WHEN 'cluster' THEN (SELECT name FROM clusters WHERE id = $2::uuid)
+    WHEN 'user' THEN (SELECT email FROM users WHERE id = $2::uuid)
+    WHEN 'token' THEN (SELECT name FROM api_tokens WHERE id = $2::uuid)
+END, '')::text AS name
+`
+
+type GetAuditTargetNameParams struct {
+	TargetType string    `json:"targetType"`
+	TargetID   uuid.UUID `json:"targetId"`
+}
+
+// The current name of an action's target, or ” when it has none or no longer exists.
+func (q *Queries) GetAuditTargetName(ctx context.Context, arg GetAuditTargetNameParams) (string, error) {
+	row := q.db.QueryRow(ctx, getAuditTargetName, arg.TargetType, arg.TargetID)
+	var name string
+	err := row.Scan(&name)
+	return name, err
+}
+
 const getAuditTokenName = `-- name: GetAuditTokenName :one
 SELECT name FROM api_tokens WHERE id = $1
 `

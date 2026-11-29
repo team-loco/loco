@@ -160,7 +160,7 @@ func (s *UserServer) UpdateUser(
 		params.AvatarUrl = new(req.GetAvatarUrl())
 	}
 	err = withTx(ctx, s.db, func(qtx *genDb.Queries) error {
-		before, getErr := qtx.GetUserByID(ctx, userID)
+		before, getErr := qtx.LockUserForUpdate(ctx, userID)
 		if getErr != nil {
 			return fmt.Errorf("get user profile: %w", getErr)
 		}

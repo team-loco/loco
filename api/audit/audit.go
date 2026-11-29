@@ -131,6 +131,9 @@ func write(ctx context.Context, q genDb.Querier, who principal, a Action) error 
 	if a.Target.Type != "" {
 		params.TargetType = &a.Target.Type
 	}
+	if err := nameTarget(ctx, q, &params); err != nil {
+		return err
+	}
 	if err := snapshot(ctx, q, who, &params); err != nil {
 		return err
 	}
@@ -252,6 +255,24 @@ func Diff[T any](before, after map[string]T) map[string]Change {
 		changes[field] = Change{Before: before[field], After: value}
 	}
 	return changes
+}
+
+// nameTarget fills an unnamed target's name from the row it names, as the transaction sees it.
+func nameTarget(ctx context.Context, q genDb.Querier, params *genDb.InsertAuditRecordParams) error {
+	if params.TargetName != "" {
+		return nil
+	}
+	if params.TargetType == nil || params.TargetID == nil {
+		return nil
+	}
+	name, err := q.GetAuditTargetName(ctx, genDb.GetAuditTargetNameParams{
+		TargetType: *params.TargetType, TargetID: *params.TargetID,
+	})
+	if err != nil {
+		return fmt.Errorf("read audit target name: %w", err)
+	}
+	params.TargetName = name
+	return nil
 }
 
 // UserTarget is the user as an action's target, named by the email they have now.

@@ -181,12 +181,18 @@ func TestSyncInstallWebhooks(t *testing.T) {
 			t.Fatalf("after update = %+v", after)
 		}
 		all := after[installAll]
-		if all.id != before[installAll].id || all.secret != second ||
-			!slices.Equal(all.eventTypes, []string{audit.ClusterRegistered}) {
+		if all.id != before[installAll].id || all.secret != second {
 			t.Fatalf("updated webhook = %+v, before %+v", all, before[installAll])
 		}
-		if extra, ok := after[installExtra]; !ok || extra.secret != first || len(extra.eventTypes) != 0 {
-			t.Fatalf("added webhook = %+v (%v)", extra, ok)
+		if !slices.Equal(all.eventTypes, []string{audit.ClusterRegistered}) {
+			t.Fatalf("updated webhook types = %v, want only %s", all.eventTypes, audit.ClusterRegistered)
+		}
+		extra, ok := after[installExtra]
+		if !ok {
+			t.Fatal("added webhook is missing")
+		}
+		if extra.secret != first || len(extra.eventTypes) != 0 {
+			t.Fatalf("added webhook = %+v", extra)
 		}
 		if f.deliveryCount(t, before[installFiltered].id) != 0 {
 			t.Fatal("removed webhook kept its deliveries")

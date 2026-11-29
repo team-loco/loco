@@ -158,7 +158,7 @@ func (s *WebhookServer) CreateWebhook(
 		return audit.Record(ctx, qtx, audit.Action{
 			Name:        audit.WebhookCreated,
 			WorkspaceID: new(workspaceID),
-			Target:      audit.Target{Type: events.SubjectWebhook, ID: new(row.ID)},
+			Target:      audit.Target{Type: events.SubjectWebhook, ID: new(row.ID), Name: row.Name},
 			Data: map[string]any{
 				fieldWebhookName: row.Name, fieldWebhookURL: row.Url, fieldWebhookEvents: row.EventTypes,
 			},
@@ -212,7 +212,7 @@ func (s *WebhookServer) UpdateWebhook(
 	}
 	var row genDb.Webhook
 	err = withTx(ctx, s.db, func(qtx *genDb.Queries) error {
-		before, getErr := qtx.GetWorkspaceWebhook(ctx, genDb.GetWorkspaceWebhookParams{
+		before, getErr := qtx.LockWorkspaceWebhook(ctx, genDb.LockWorkspaceWebhookParams{
 			ID: uuid.MustParse(req.GetWebhookId()), WorkspaceID: workspaceID,
 		})
 		if errors.Is(getErr, pgx.ErrNoRows) {
@@ -305,7 +305,7 @@ func (s *WebhookServer) RotateWebhookSecret(
 		return audit.Record(ctx, qtx, audit.Action{
 			Name:        audit.WebhookSecretRotated,
 			WorkspaceID: new(workspaceID),
-			Target:      audit.Target{Type: events.SubjectWebhook, ID: new(row.ID)},
+			Target:      audit.Target{Type: events.SubjectWebhook, ID: new(row.ID), Name: row.Name},
 			Data:        map[string]any{fieldGracePeriod: req.GetGracePeriodSeconds()},
 		})
 	})
@@ -362,7 +362,7 @@ func (s *WebhookServer) DeleteWebhook(
 		return audit.Record(ctx, qtx, audit.Action{
 			Name:        audit.WebhookDeleted,
 			WorkspaceID: new(workspaceID),
-			Target:      audit.Target{Type: events.SubjectWebhook, ID: new(row.ID)},
+			Target:      audit.Target{Type: events.SubjectWebhook, ID: new(row.ID), Name: row.Name},
 			Data:        map[string]any{fieldWebhookURL: row.Url},
 		})
 	})
@@ -505,7 +505,7 @@ func (s *WebhookServer) SendTestEvent(
 	if err = audit.Record(ctx, s.queries, audit.Action{
 		Name:        audit.WebhookTest,
 		WorkspaceID: new(workspaceID),
-		Target:      audit.Target{Type: events.SubjectWebhook, ID: new(row.ID)},
+		Target:      audit.Target{Type: events.SubjectWebhook, ID: new(row.ID), Name: row.Name},
 		Data:        map[string]any{fieldWebhookURL: row.Url},
 	}); err != nil {
 		return nil, err

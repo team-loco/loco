@@ -230,7 +230,7 @@ func (s *EnvironmentServer) UpdateEnvironment(
 	}
 
 	err = withTx(ctx, s.db, func(qtx *genDb.Queries) error {
-		before, getErr := qtx.GetEnvironmentByID(ctx, envID)
+		before, getErr := qtx.LockEnvironmentForUpdate(ctx, envID)
 		if getErr != nil {
 			return fmt.Errorf("get environment: %w", getErr)
 		}
@@ -296,7 +296,7 @@ func (s *EnvironmentServer) DeleteEnvironment(
 			Name:          audit.EnvironmentDeleted,
 			EnvironmentID: new(envID),
 			WorkspaceID:   new(existing.WorkspaceID),
-			Target:        audit.Target{Type: events.SubjectEnvironment, ID: new(envID)},
+			Target:        audit.Target{Type: events.SubjectEnvironment, ID: new(envID), Name: existing.Name},
 			Data:          map[string]any{events.FieldName: existing.Name},
 		})
 	})

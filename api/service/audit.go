@@ -232,7 +232,13 @@ func (s *AuditServer) authorizeAudit(ctx context.Context, req *auditv1.ListAudit
 
 // auditNarrowed reports whether req filters below the organization.
 func auditNarrowed(req *auditv1.ListAuditRequest) bool {
-	return req.GetWorkspaceId() != "" || req.GetResourceId() != "" || req.GetEnvironmentId() != ""
+	if req.GetWorkspaceId() != "" {
+		return true
+	}
+	if req.GetResourceId() != "" {
+		return true
+	}
+	return req.GetEnvironmentId() != ""
 }
 
 func (s *AuditServer) facets(ctx context.Context, query audit.Query) ([]*auditv1.AuditFacet, error) {

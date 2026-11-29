@@ -126,6 +126,8 @@ type Querier interface {
 	FinishWebhookDelivery(ctx context.Context, arg FinishWebhookDeliveryParams) (int64, error)
 	GetAPIToken(ctx context.Context, tokenHash string) (GetAPITokenRow, error)
 	GetAPITokenIDByNameAndEntity(ctx context.Context, arg GetAPITokenIDByNameAndEntityParams) (uuid.UUID, error)
+	// The current name of an action's target, or '' when it has none or no longer exists.
+	GetAuditTargetName(ctx context.Context, arg GetAuditTargetNameParams) (string, error)
 	GetAuditTokenName(ctx context.Context, id uuid.UUID) (string, error)
 	GetAuditUser(ctx context.Context, id uuid.UUID) (GetAuditUserRow, error)
 	GetAuthState(ctx context.Context, key string) ([]byte, error)
@@ -299,6 +301,7 @@ type Querier interface {
 	LockClusterSyncGeneration(ctx context.Context, id uuid.UUID) (int64, error)
 	LockDeployment(ctx context.Context, id uuid.UUID) error
 	LockEnvironment(ctx context.Context, id uuid.UUID) (int64, error)
+	LockEnvironmentForUpdate(ctx context.Context, id uuid.UUID) (Environment, error)
 	LockEnvironmentKey(ctx context.Context, environmentID uuid.UUID) (EnvironmentKey, error)
 	LockEventStreamCounter(ctx context.Context) (int64, error)
 	LockInstallWebhooks(ctx context.Context, lockKey int64) error
@@ -306,10 +309,12 @@ type Querier interface {
 	LockOrgForDeletion(ctx context.Context, id uuid.UUID) error
 	LockOrgForMembership(ctx context.Context, id uuid.UUID) (uuid.UUID, error)
 	LockOrgForSuspension(ctx context.Context, id uuid.UUID) (Organization, error)
+	LockOrgForUpdate(ctx context.Context, id uuid.UUID) (Organization, error)
 	LockOrgResources(ctx context.Context, orgID uuid.UUID) error
 	LockOrgWorkspacesForDeletion(ctx context.Context, orgID uuid.UUID) error
 	LockPlacementResource(ctx context.Context, arg LockPlacementResourceParams) (uuid.UUID, error)
 	LockResourceDigests(ctx context.Context, arg LockResourceDigestsParams) error
+	LockResourceDomain(ctx context.Context, id uuid.UUID) (ResourceDomain, error)
 	LockResourceEnvironments(ctx context.Context, id uuid.UUID) error
 	LockResourceOrganization(ctx context.Context, id uuid.UUID) (*string, error)
 	LockResources(ctx context.Context, ids []uuid.UUID) ([]uuid.UUID, error)
@@ -320,6 +325,7 @@ type Querier interface {
 	LockTokenOwner(ctx context.Context, entityID uuid.UUID) error
 	LockUserAdminOrganizations(ctx context.Context, userID uuid.UUID) ([]LockUserAdminOrganizationsRow, error)
 	LockUserForMembership(ctx context.Context, id uuid.UUID) (uuid.UUID, error)
+	LockUserForUpdate(ctx context.Context, id uuid.UUID) (User, error)
 	// The user's organization, workspace and resource scopes in the organization, locked until the
 	// transaction ends so a concurrent removal waits for it.
 	LockUserRolesInOrganization(ctx context.Context, arg LockUserRolesInOrganizationParams) ([]Scope, error)
@@ -329,6 +335,7 @@ type Querier interface {
 	LockWorkspaceForCreate(ctx context.Context, id uuid.UUID) (uuid.UUID, error)
 	LockWorkspaceForDeletion(ctx context.Context, id uuid.UUID) (LockWorkspaceForDeletionRow, error)
 	LockWorkspaceOrganization(ctx context.Context, id uuid.UUID) error
+	LockWorkspaceWebhook(ctx context.Context, arg LockWorkspaceWebhookParams) (Webhook, error)
 	MarkBuildImageDeleted(ctx context.Context, id uuid.UUID) (int64, error)
 	MarkBuildRunning(ctx context.Context, arg MarkBuildRunningParams) (int64, error)
 	MarkBuildSourceDeleted(ctx context.Context, id uuid.UUID) error

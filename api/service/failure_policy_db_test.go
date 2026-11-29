@@ -3,6 +3,7 @@ package service
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"reflect"
 	"strings"
 	"testing"
@@ -11,6 +12,7 @@ import (
 	"connectrpc.com/connect/v2"
 	"google.golang.org/protobuf/proto"
 
+	"github.com/team-loco/loco/api/audit"
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/limits"
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
@@ -68,6 +70,24 @@ func TestUpdateResourceSetsTheFailurePolicyWithoutDeploying(t *testing.T) {
 		ResourceId: f.resourceID.String(), EnvironmentId: f.envID.String(), FailurePolicy: never,
 	}); err != nil {
 		t.Fatal(err)
+	}
+	var raw []byte
+	if err = f.pool.QueryRow(
+		t.Context(),
+		`SELECT changes FROM audit_log WHERE action = $1 AND target_id = $2 ORDER BY seq DESC LIMIT 1`,
+		audit.ResourceUpdated, f.resourceID,
+	).Scan(&raw); err != nil {
+		t.Fatal(err)
+	}
+	var changes map[string]audit.Change
+	if err = json.Unmarshal(raw, &changes); err != nil {
+		t.Fatal(err)
+	}
+	if got := changes[fieldRestartPolicy]; got.After != string(locoControllerV1.RestartNever) {
+		t.Fatalf("restart policy change = %+v in %s, want never after", got, raw)
+	}
+	if got := changes[fieldDeployTimeout]; got.After != float64(300) {
+		t.Fatalf("deploy timeout change = %+v in %s, want 300 after", got, raw)
 	}
 	identityAfter, err := f.queries.GetResourceByID(t.Context(), f.resourceID)
 	if err != nil {

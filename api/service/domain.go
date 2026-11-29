@@ -212,6 +212,13 @@ func (s *DomainServer) UpdateResourceDomain(
 		if lockErr := lockResourceDomains(ctx, qtx, domainRow.ResourceID, domainRow.EnvironmentID); lockErr != nil {
 			return lockErr
 		}
+		before, lockErr := qtx.LockResourceDomain(ctx, domainID)
+		if errors.Is(lockErr, pgx.ErrNoRows) {
+			return ErrDomainNotFound
+		}
+		if lockErr != nil {
+			return fmt.Errorf("lock resource domain: %w", lockErr)
+		}
 		var subdomainLabel *string
 		var appDomain *string
 		if changed {
@@ -260,9 +267,9 @@ func (s *DomainServer) UpdateResourceDomain(
 			Name:          audit.DomainUpdated,
 			EnvironmentID: new(domainRow.EnvironmentID),
 			ResourceID:    new(domainRow.ResourceID),
-			Target:        audit.Target{Type: events.SubjectDomain, ID: new(domainID), Name: domainRow.Domain},
+			Target:        audit.Target{Type: events.SubjectDomain, ID: new(domainID), Name: before.Domain},
 			Changes: map[string]audit.Change{
-				events.FieldDomain: {Before: domainRow.Domain, After: req.GetDomain()},
+				events.FieldDomain: {Before: before.Domain, After: req.GetDomain()},
 			},
 			Data: domainEventData(req.GetDomain(), domainRow.DomainSource, domainRow.IsPrimary, nil),
 		})
@@ -291,12 +298,15 @@ func (s *DomainServer) SetPrimaryResourceDomain(
 	domainID := uuid.MustParse(req.GetDomainId())
 
 	err = withTx(ctx, s.db, func(qtx *genDb.Queries) error {
-		domainRow, getErr := qtx.GetResourceDomainByID(ctx, domainID)
-		if errors.Is(getErr, pgx.ErrNoRows) || (getErr == nil && domainRow.ResourceID != resourceID) {
+		domainRow, getErr := qtx.LockResourceDomain(ctx, domainID)
+		if errors.Is(getErr, pgx.ErrNoRows) {
 			return ErrDomainNotFound
 		}
 		if getErr != nil {
-			return fmt.Errorf("get domain: %w", getErr)
+			return fmt.Errorf("lock domain: %w", getErr)
+		}
+		if domainRow.ResourceID != resourceID {
+			return ErrDomainNotFound
 		}
 		if lockErr := lockResourceDomains(ctx, qtx, resourceID, domainRow.EnvironmentID); lockErr != nil {
 			return lockErr
@@ -404,7 +414,7 @@ func (s *DomainServer) DeleteResourceDomain(
 			Name:          audit.DomainDeleted,
 			EnvironmentID: new(current.EnvironmentID),
 			ResourceID:    new(current.ResourceID),
-			Target:        audit.Target{Type: events.SubjectDomain, ID: new(domainID)},
+			Target:        audit.Target{Type: events.SubjectDomain, ID: new(domainID), Name: current.Domain},
 			Data:          domainEventData(current.Domain, current.DomainSource, current.IsPrimary, nil),
 		})
 	})

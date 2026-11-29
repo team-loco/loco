@@ -27,3 +27,18 @@ SELECT * FROM audit_log
 WHERE target_type = 'cluster' AND target_id = sqlc.arg(cluster_id)
 ORDER BY seq DESC
 LIMIT sqlc.arg(row_limit);
+
+-- name: GetAuditTargetName :one
+-- The current name of an action's target, or '' when it has none or no longer exists.
+SELECT COALESCE(CASE sqlc.arg(target_type)::text
+    WHEN 'organization' THEN (SELECT name FROM organizations WHERE id = sqlc.arg(target_id)::uuid)
+    WHEN 'workspace' THEN (SELECT name FROM workspaces WHERE id = sqlc.arg(target_id)::uuid)
+    WHEN 'environment' THEN (SELECT name FROM environments WHERE id = sqlc.arg(target_id)::uuid)
+    WHEN 'resource' THEN (SELECT name FROM resources WHERE id = sqlc.arg(target_id)::uuid)
+    WHEN 'domain' THEN (SELECT domain FROM resource_domains WHERE id = sqlc.arg(target_id)::uuid)
+    WHEN 'webhook' THEN (SELECT name FROM webhooks WHERE id = sqlc.arg(target_id)::uuid)
+    WHEN 'invitation' THEN (SELECT email FROM invitations WHERE id = sqlc.arg(target_id)::uuid)
+    WHEN 'cluster' THEN (SELECT name FROM clusters WHERE id = sqlc.arg(target_id)::uuid)
+    WHEN 'user' THEN (SELECT email FROM users WHERE id = sqlc.arg(target_id)::uuid)
+    WHEN 'token' THEN (SELECT name FROM api_tokens WHERE id = sqlc.arg(target_id)::uuid)
+END, '')::text AS name;

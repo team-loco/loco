@@ -3,6 +3,9 @@ INSERT INTO organizations (name, created_by)
 VALUES ($1, $2)
 RETURNING *;
 
+-- name: LockOrgForUpdate :one
+SELECT * FROM organizations WHERE id = $1 FOR UPDATE;
+
 -- name: GetOrgByID :one
 SELECT * FROM organizations WHERE id = $1;
 

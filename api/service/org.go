@@ -350,7 +350,7 @@ func (s *OrgServer) UpdateOrg(
 	}
 
 	err = withTx(ctx, s.db, func(qtx *genDb.Queries) error {
-		org, loadErr := qtx.GetOrgByID(ctx, orgID)
+		org, loadErr := qtx.LockOrgForUpdate(ctx, orgID)
 		if errors.Is(loadErr, pgx.ErrNoRows) {
 			return ErrOrgNotFound
 		}

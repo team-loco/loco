@@ -3,6 +3,7 @@ package events_test
 import (
 	"context"
 	"errors"
+	"slices"
 	"sync"
 	"testing"
 
@@ -51,8 +52,11 @@ func TestPublisherIgnoresOtherDatabasesAndRollbacks(t *testing.T) {
 		t.Fatal(err)
 	}
 	rows, err := events.ListAudit(t.Context(), pool, events.AuditQuery{Stream: true, Limit: 10})
-	if err != nil || len(rows) != 1 || rows[0].Type != audit.OrgCreated {
-		t.Fatalf("stream = %v (%v)", rows, err)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := eventTypesOf(rows); !slices.Equal(got, []string{audit.OrgCreated}) {
+		t.Fatalf("stream = %v, want %s", got, audit.OrgCreated)
 	}
 	scoped, err := events.ListAudit(t.Context(), pool, events.AuditQuery{OrgID: org, Stream: true, Limit: 10})
 	if err != nil || len(scoped) != 1 {
@@ -152,4 +156,12 @@ func rollbackOnCleanup(t *testing.T, tx pgx.Tx) {
 			t.Errorf("rollback: %v", err)
 		}
 	})
+}
+
+func eventTypesOf(rows []events.AuditEvent) []string {
+	out := make([]string, len(rows))
+	for i, r := range rows {
+		out[i] = r.Type
+	}
+	return out
 }

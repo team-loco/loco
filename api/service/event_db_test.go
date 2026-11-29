@@ -86,11 +86,15 @@ func eventTypes(list []*eventv1.Event) []string {
 func TestSignupAndOrgCreationAreRecorded(t *testing.T) {
 	f := newEventFixture(t)
 	all := dbtest.AuditRecords(t, f.pool)
-	if len(all) != 2 || all[0].Action != audit.UserCreated || all[1].Action != audit.OrgCreated {
-		t.Fatalf("audit records = %+v", all)
+	if got := recordActions(all); !slices.Equal(got, []string{audit.UserCreated, audit.OrgCreated}) {
+		t.Fatalf("audit records = %v, want user.created then org.created", got)
 	}
-	if all[1].OrgID == nil || all[1].OrgID.String() != f.orgID || all[1].PrincipalType != genDb.PrincipalTypeUser {
-		t.Fatalf("org record = %+v", all[1])
+	org := all[1]
+	if org.OrgID == nil || org.OrgID.String() != f.orgID {
+		t.Fatalf("org record scope = %v, want %s", org.OrgID, f.orgID)
+	}
+	if org.PrincipalType != genDb.PrincipalTypeUser {
+		t.Fatalf("org record principal = %s, want user", org.PrincipalType)
 	}
 	if got := dbtest.Events(t, f.pool); len(got) != 0 {
 		t.Fatalf("events = %+v, want none", got)
@@ -143,8 +147,14 @@ func TestListOrganizationAuditAuthorizationPagingAndFilter(t *testing.T) {
 	second, err := f.audit.ListAudit(f.owner, &auditv1.ListAuditRequest{
 		OrgId: f.orgID, PageSize: 4, PageToken: first.GetNextPageToken(),
 	})
-	if err != nil || len(second.GetRecords()) != 2 || second.GetNextPageToken() != "" || second.GetTotalCount() != 0 {
-		t.Fatalf("second page = %v (%v)", auditActions(second.GetRecords()), err)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(second.GetRecords()) != 2 {
+		t.Fatalf("second page = %v, want two records", auditActions(second.GetRecords()))
+	}
+	if second.GetNextPageToken() != "" || second.GetTotalCount() != 0 {
+		t.Fatalf("second page token %q, count %d, want neither", second.GetNextPageToken(), second.GetTotalCount())
 	}
 	full, err := f.audit.ListAudit(f.owner, &auditv1.ListAuditRequest{OrgId: f.orgID, PageSize: 3})
 	if err != nil || full.GetNextPageToken() == "" {
@@ -153,13 +163,21 @@ func TestListOrganizationAuditAuthorizationPagingAndFilter(t *testing.T) {
 	last, err := f.audit.ListAudit(f.owner, &auditv1.ListAuditRequest{
 		OrgId: f.orgID, PageSize: 3, PageToken: full.GetNextPageToken(),
 	})
-	if err != nil || len(last.GetRecords()) != 3 || last.GetNextPageToken() != "" {
-		t.Fatalf("exactly full last page = %d records, token %q (%v)",
-			len(last.GetRecords()), last.GetNextPageToken(), err)
+	if err != nil {
+		t.Fatal(err)
 	}
-	if got := second.GetRecords()[1]; got.GetAction() != audit.OrgCreated ||
-		got.GetData().GetFields()["name"].GetStringValue() != "acme" || got.GetPrincipal().GetEmail() != auditOwnerEmail {
-		t.Fatalf("oldest record = %+v", got)
+	if len(last.GetRecords()) != 3 || last.GetNextPageToken() != "" {
+		t.Fatalf("exactly full last page = %d records, token %q", len(last.GetRecords()), last.GetNextPageToken())
+	}
+	oldest := second.GetRecords()[1]
+	if oldest.GetAction() != audit.OrgCreated {
+		t.Fatalf("oldest record = %s, want %s", oldest.GetAction(), audit.OrgCreated)
+	}
+	if name := oldest.GetData().GetFields()["name"].GetStringValue(); name != membershipOrgName {
+		t.Fatalf("oldest record name = %q, want %s", name, membershipOrgName)
+	}
+	if email := oldest.GetPrincipal().GetEmail(); email != auditOwnerEmail {
+		t.Fatalf("oldest record principal = %q, want %s", email, auditOwnerEmail)
 	}
 
 	filtered, err := f.audit.ListAudit(f.owner, &auditv1.ListAuditRequest{
@@ -513,4 +531,12 @@ func TestListEventsRejectsAMalformedPageToken(t *testing.T) {
 	if codeOf(err) != connect.CodeInvalidArgument {
 		t.Fatalf("err = %v, want invalid argument", err)
 	}
+}
+
+func recordActions(records []genDb.AuditLog) []string {
+	out := make([]string, len(records))
+	for i, r := range records {
+		out[i] = r.Action
+	}
+	return out
 }

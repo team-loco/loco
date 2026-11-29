@@ -41,7 +41,8 @@ func TestPersonalTokenLifecycleIsInTheInstallationAudit(t *testing.T) {
 AND data->>'entityType' = 'user' AND org_id IS NOT NULL`).Scan(&personalInOrg); err != nil {
 		t.Fatal(err)
 	}
-	if personal != 2 || personalInOrg != 0 || orgOwned != 1 {
+	type tokenCounts struct{ personal, personalInOrg, orgOwned int }
+	if got, want := (tokenCounts{personal, personalInOrg, orgOwned}), (tokenCounts{2, 0, 1}); got != want {
 		t.Fatalf("token records: personal %d (%d in an organization), organization %d, want 2 (0) and 1",
 			personal, personalInOrg, orgOwned)
 	}

@@ -162,3 +162,24 @@ func TestMembershipRecordsNameTheMemberAndTheirRoles(t *testing.T) {
 		t.Fatalf("scopes change = %s, want admin added", raw)
 	}
 }
+
+func TestRecordsNameTheirTargetsAsTheyWere(t *testing.T) {
+	t.Parallel()
+	f := newEventFixture(t)
+	f.tenant.workspace(t, testPartial)
+	orgs := NewOrgServer(f.pool, f.queries, InvitationConfig{}, limits.Defaults())
+	if _, err := orgs.DeleteOrg(f.owner, &orgv1.DeleteOrgRequest{OrgId: f.orgID}); err != nil {
+		t.Fatal(err)
+	}
+	for action, want := range map[string]string{audit.WorkspaceCreated: testPartial, audit.OrgDeleted: membershipOrgName} {
+		var name string
+		if err := f.pool.QueryRow(
+			t.Context(), "SELECT target_name FROM audit_log WHERE action = $1 ORDER BY seq DESC LIMIT 1", action,
+		).Scan(&name); err != nil {
+			t.Fatalf("%s: %v", action, err)
+		}
+		if name != want {
+			t.Fatalf("%s target name = %q, want %q", action, name, want)
+		}
+	}
+}

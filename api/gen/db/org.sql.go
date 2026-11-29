@@ -576,6 +576,25 @@ func (q *Queries) LockOrgForSuspension(ctx context.Context, id uuid.UUID) (Organ
 	return i, err
 }
 
+const lockOrgForUpdate = `-- name: LockOrgForUpdate :one
+SELECT id, name, created_by, suspended_at, suspension_reason, created_at, updated_at FROM organizations WHERE id = $1 FOR UPDATE
+`
+
+func (q *Queries) LockOrgForUpdate(ctx context.Context, id uuid.UUID) (Organization, error) {
+	row := q.db.QueryRow(ctx, lockOrgForUpdate, id)
+	var i Organization
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.CreatedBy,
+		&i.SuspendedAt,
+		&i.SuspensionReason,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const lockOrgResources = `-- name: LockOrgResources :exec
 SELECT r.id FROM resources r
 JOIN workspaces w ON w.id = r.workspace_id

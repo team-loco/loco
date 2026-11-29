@@ -518,6 +518,39 @@ func (q *Queries) LockWebhookDeliveryStatus(ctx context.Context, arg LockWebhook
 	return status, err
 }
 
+const lockWorkspaceWebhook = `-- name: LockWorkspaceWebhook :one
+SELECT id, kind, workspace_id, name, url, provider, kek_id, wrapped_dek, secret, previous_secret, previous_secret_expires_at, event_types, created_by, created_at FROM webhooks
+WHERE id = $1 AND kind = 'workspace' AND workspace_id = $2::uuid
+FOR UPDATE
+`
+
+type LockWorkspaceWebhookParams struct {
+	ID          uuid.UUID `json:"id"`
+	WorkspaceID uuid.UUID `json:"workspaceId"`
+}
+
+func (q *Queries) LockWorkspaceWebhook(ctx context.Context, arg LockWorkspaceWebhookParams) (Webhook, error) {
+	row := q.db.QueryRow(ctx, lockWorkspaceWebhook, arg.ID, arg.WorkspaceID)
+	var i Webhook
+	err := row.Scan(
+		&i.ID,
+		&i.Kind,
+		&i.WorkspaceID,
+		&i.Name,
+		&i.Url,
+		&i.Provider,
+		&i.KekID,
+		&i.WrappedDek,
+		&i.Secret,
+		&i.PreviousSecret,
+		&i.PreviousSecretExpiresAt,
+		&i.EventTypes,
+		&i.CreatedBy,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
 const postponeWebhookDelivery = `-- name: PostponeWebhookDelivery :execrows
 UPDATE webhook_deliveries
 SET attempts = attempts - 1,

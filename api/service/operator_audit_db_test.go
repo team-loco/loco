@@ -245,8 +245,11 @@ func TestSystemReaderListsEveryOrganizationAndTheInstallation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if paged.GetTotalCount() != 2 || len(paged.GetRecords()) != 1 || paged.GetNextPageToken() == "" {
-		t.Fatalf("paged = %v", paged)
+	if paged.GetTotalCount() != 2 || len(paged.GetRecords()) != 1 {
+		t.Fatalf("paged = %d of %d, want 1 of 2", len(paged.GetRecords()), paged.GetTotalCount())
+	}
+	if paged.GetNextPageToken() == "" {
+		t.Fatal("paged has no next page token")
 	}
 	next, err := f.audit.ListAudit(reader, &auditv1.ListAuditRequest{
 		PageSize: 1, Query: "@type:org.created", PageToken: paged.GetNextPageToken(),
@@ -254,9 +257,11 @@ func TestSystemReaderListsEveryOrganizationAndTheInstallation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(next.GetRecords()) != 1 || next.GetRecords()[0].GetSeq() >= paged.GetRecords()[0].GetSeq() ||
-		next.GetNextPageToken() != "" {
-		t.Fatalf("next page = %v after %v", next, paged)
+	if len(next.GetRecords()) != 1 || next.GetNextPageToken() != "" {
+		t.Fatalf("next page = %v, want the last record", next)
+	}
+	if next.GetRecords()[0].GetSeq() >= paged.GetRecords()[0].GetSeq() {
+		t.Fatalf("next page seq %d, want below %d", next.GetRecords()[0].GetSeq(), paged.GetRecords()[0].GetSeq())
 	}
 }
 

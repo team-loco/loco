@@ -51,7 +51,10 @@ func TestEveryStateChangingRPCDeclaresAnAuditAction(t *testing.T) {
 		if audited && len(declared[procedure]) == 0 {
 			t.Errorf("%s declares an empty list of audit actions", procedure)
 		}
-		if audited || exempt || readsOnly(procedure) {
+		if audited || exempt {
+			continue
+		}
+		if readsOnly(procedure) {
 			continue
 		}
 		t.Errorf("%s changes state but declares no audit action; add it to declared or notAudited", procedure)

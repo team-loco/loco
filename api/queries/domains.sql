@@ -22,6 +22,9 @@ SELECT domain
 FROM resource_domains
 WHERE resource_id = $1 AND environment_id = $2 AND is_primary;
 
+-- name: LockResourceDomain :one
+SELECT * FROM resource_domains WHERE id = $1 FOR UPDATE;
+
 -- name: GetResourceDomainByID :one
 SELECT 
     rd.id,

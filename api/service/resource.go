@@ -403,10 +403,13 @@ func (s *ResourceServer) UpdateResource(
 				return envErr
 			}
 		}
+		changes := resourceChanges(resource, updateParams)
 		if req.GetRegions() != nil {
-			if updateErr := s.updateRegions(ctx, qtx, resource, req); updateErr != nil {
+			regionChanges, updateErr := s.updateRegions(ctx, qtx, resource, req)
+			if updateErr != nil {
 				return updateErr
 			}
+			maps.Copy(changes, regionChanges)
 		}
 		if policy := req.GetFailurePolicy(); policy != nil {
 			if resource.Type != genDb.ResourceTypeService {
@@ -416,9 +419,16 @@ func (s *ResourceServer) UpdateResource(
 			if policyErr != nil {
 				return policyErr
 			}
+			before, getErr := qtx.GetResourceEnvironment(ctx, genDb.GetResourceEnvironmentParams{
+				ResourceID: resourceID, EnvironmentID: environmentID,
+			})
+			if getErr != nil {
+				return fmt.Errorf("get resource failure policy: %w", getErr)
+			}
 			if _, updateErr := qtx.SetResourceEnvironmentDeployPolicy(ctx, params); updateErr != nil {
 				return fmt.Errorf("set resource failure policy: %w", updateErr)
 			}
+			maps.Copy(changes, failurePolicyChanges(before, params))
 		}
 		if metadataChanged {
 			if metadataErr := updateResourceMetadata(ctx, qtx, resource, updateParams); metadataErr != nil {
@@ -438,7 +448,7 @@ func (s *ResourceServer) UpdateResource(
 			EnvironmentID: eventEnvironment,
 			ResourceID:    new(resourceID),
 			Target:        audit.Target{Type: events.SubjectResource, ID: new(resourceID), Name: resource.Name},
-			Changes:       resourceChanges(resource, updateParams),
+			Changes:       changes,
 		})
 	})
 	if err != nil {
@@ -462,6 +472,30 @@ func resourceChanges(before genDb.Resource, update genDb.UpdateResourceParams) m
 	}
 	return changes
 }
+
+// failurePolicyChanges pairs each failure policy setting with its value before and after.
+func failurePolicyChanges(
+	before genDb.ResourceEnvironment,
+	after genDb.SetResourceEnvironmentDeployPolicyParams,
+) map[string]audit.Change {
+	return audit.Diff(
+		map[string]any{
+			fieldRestartPolicy: before.RestartPolicy, fieldMaxRestarts: before.MaxRestarts,
+			fieldDeployTimeout: before.DeployTimeoutSeconds,
+		},
+		map[string]any{
+			fieldRestartPolicy: after.RestartPolicy, fieldMaxRestarts: after.MaxRestarts,
+			fieldDeployTimeout: after.DeployTimeoutSeconds,
+		},
+	)
+}
+
+// Failure policy fields in resource.updated.
+const (
+	fieldRestartPolicy = "failurePolicy.restartPolicy"
+	fieldMaxRestarts   = "failurePolicy.maxRestarts"
+	fieldDeployTimeout = "failurePolicy.deployTimeoutSeconds"
+)
 
 // fieldSlug names a slug change in resource.updated.
 const fieldSlug = "slug"

@@ -3,6 +3,9 @@ INSERT INTO environments (workspace_id, slug, name, description, created_by)
 VALUES ($1, $2, $3, $4, $5)
 RETURNING *;
 
+-- name: LockEnvironmentForUpdate :one
+SELECT * FROM environments WHERE id = $1 FOR UPDATE;
+
 -- name: GetEnvironmentByID :one
 SELECT * FROM environments WHERE id = $1;
 

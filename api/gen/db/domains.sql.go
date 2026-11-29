@@ -290,6 +290,28 @@ func (q *Queries) ListResourceDomainsForResources(ctx context.Context, resourceI
 	return items, nil
 }
 
+const lockResourceDomain = `-- name: LockResourceDomain :one
+SELECT id, resource_id, environment_id, domain, domain_source, subdomain_label, app_domain, is_primary, created_at, updated_at FROM resource_domains WHERE id = $1 FOR UPDATE
+`
+
+func (q *Queries) LockResourceDomain(ctx context.Context, id uuid.UUID) (ResourceDomain, error) {
+	row := q.db.QueryRow(ctx, lockResourceDomain, id)
+	var i ResourceDomain
+	err := row.Scan(
+		&i.ID,
+		&i.ResourceID,
+		&i.EnvironmentID,
+		&i.Domain,
+		&i.DomainSource,
+		&i.SubdomainLabel,
+		&i.AppDomain,
+		&i.IsPrimary,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const resourceHasPrimaryDomain = `-- name: ResourceHasPrimaryDomain :one
 SELECT EXISTS(
     SELECT 1 FROM resource_domains

@@ -5,6 +5,12 @@ INSERT INTO users (email, name, avatar_url)
 VALUES ($1, $2, $3)
 RETURNING id, email, name, avatar_url, status, created_at, updated_at;
 
+-- name: LockUserForUpdate :one
+SELECT id, email, name, avatar_url, status, created_at, updated_at
+FROM users
+WHERE id = $1
+FOR UPDATE;
+
 -- name: GetUserByID :one
 SELECT id, email, name, avatar_url, status, created_at, updated_at
 FROM users

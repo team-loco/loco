@@ -499,7 +499,7 @@ func (s *WorkspaceServer) DeleteWorkspace(
 			Name:        audit.WorkspaceDeleted,
 			OrgID:       new(deletedOrgID),
 			WorkspaceID: new(wsID),
-			Target:      audit.Target{Type: events.SubjectWorkspace, ID: new(wsID)},
+			Target:      audit.Target{Type: events.SubjectWorkspace, ID: new(wsID), Name: deleted.Name},
 			Data:        map[string]any{events.FieldName: deleted.Name},
 		})
 	})

@@ -7,6 +7,7 @@ import (
 
 	"connectrpc.com/connect/v2"
 	"github.com/google/uuid"
+	"github.com/team-loco/loco/api/audit"
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/pkg/appdomain"
 	"github.com/team-loco/loco/api/pkg/configplan"
@@ -35,51 +36,51 @@ func (s *ResourceServer) updateRegions(
 	qtx *genDb.Queries,
 	res genDb.Resource,
 	req *resourcev1.UpdateResourceRequest,
-) error {
+) (map[string]audit.Change, error) {
 	if res.Partial != nil {
-		return errPartialRegionEdit
+		return nil, errPartialRegionEdit
 	}
 	environmentID, err := parseID("environment_id", req.GetEnvironmentId())
 	if err != nil {
-		return err
+		return nil, err
 	}
 	config, err := resourceEnvironment(ctx, qtx, res.ID, environmentID)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if config.Revision != req.GetRevision() {
-		return errResourceRevisionMoved
+		return nil, errResourceRevisionMoved
 	}
 	if res.Type != genDb.ResourceTypeService {
-		return errOnlyServiceResources
+		return nil, errOnlyServiceResources
 	}
 	latest, err := qtx.ListLatestResourceDeployments(ctx, res.ID)
 	if err != nil {
-		return fmt.Errorf("list resource deployments: %w", err)
+		return nil, fmt.Errorf("list resource deployments: %w", err)
 	}
 	if len(latest) == 0 {
-		return errRegionTemplateMissing
+		return nil, errRegionTemplateMissing
 	}
 	live, err := listLiveDeploymentsForResource(ctx, qtx, res.ID)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	domains, err := qtx.ListResourceDomains(ctx, res.ID)
 	if err != nil {
-		return fmt.Errorf("list resource domains: %w", err)
+		return nil, fmt.Errorf("list resource domains: %w", err)
 	}
 	organizationID, counts, err := workspaceLimits(ctx, qtx, s.counts, res.WorkspaceID)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	env, err := qtx.GetEnvironmentByID(ctx, environmentID)
 	if err != nil {
-		return fmt.Errorf("get environment: %w", err)
+		return nil, fmt.Errorf("get environment: %w", err)
 	}
 
 	index := slices.IndexFunc(latest, func(d genDb.Deployment) bool { return d.EnvironmentID == env.ID })
 	if index < 0 {
-		return errRegionTemplateMissing
+		return nil, errRegionTemplateMissing
 	}
 	var active []liveDeployment
 	for _, deployment := range live {
@@ -93,7 +94,7 @@ func (s *ResourceServer) updateRegions(
 	if len(runtime) == 0 {
 		placements, placementsErr := qtx.ListDeploymentPlacements(ctx, latest[index].ID)
 		if placementsErr != nil {
-			return fmt.Errorf("list deployment placements: %w", placementsErr)
+			return nil, fmt.Errorf("list deployment placements: %w", placementsErr)
 		}
 		runtime = []liveDeployment{{
 			Deployment: latest[index],
@@ -104,7 +105,7 @@ func (s *ResourceServer) updateRegions(
 	}
 	template, templateErr := currentServiceSpec(runtime[0].Deployment, res.Type)
 	if templateErr != nil {
-		return templateErr
+		return nil, templateErr
 	}
 	defaults := s.defaults
 	defaults.TargetPlatform = workloadplatform.Platform(template.GetPlatform())
@@ -116,7 +117,7 @@ func (s *ResourceServer) updateRegions(
 	}
 	state, stateErr := liveState(ctx, qtx, s.defaults, res, config, envDomains, runtime)
 	if stateErr != nil {
-		return stateErr
+		return nil, stateErr
 	}
 	current := configplan.Service{
 		Name:           res.Slug,
@@ -130,7 +131,7 @@ func (s *ResourceServer) updateRegions(
 	desired := state
 	desired.Regions, err = s.desiredRegions(req.GetRegions().GetTargets())
 	if err != nil {
-		return err
+		return nil, err
 	}
 	clusters, clusterErr := eligibleClusters(
 		ctx,
@@ -139,11 +140,11 @@ func (s *ResourceServer) updateRegions(
 		defaults.TargetPlatform,
 	)
 	if clusterErr != nil {
-		return clusterErr
+		return nil, clusterErr
 	}
 	targets := regionClusters(clusters)
 	if errs := configplan.ValidateState(res.Slug, desired, targets); len(errs) > 0 {
-		return applyRefused(errPlanHasErrors, &planv1.ApplyRefusal{Errors: planErrorsToProto(errs)})
+		return nil, applyRefused(errPlanHasErrors, &planv1.ApplyRefusal{Errors: planErrorsToProto(errs)})
 	}
 	builds := map[string]*deploymentv1.BuildSource{}
 	if len(active) == 0 && desired.Image == "" {
@@ -165,10 +166,11 @@ func (s *ResourceServer) updateRegions(
 	a.appDomains = appdomain.Served(targets)
 	a.commit = commit
 	a.regionTargets = req.GetRegions()
-	if applyErr := a.apply(ctx, qtx, configplan.Update(current, desired)); applyErr != nil {
-		return applyErr
+	op := configplan.Update(current, desired)
+	if applyErr := a.apply(ctx, qtx, op); applyErr != nil {
+		return nil, applyErr
 	}
-	return nil
+	return planChanges(op), nil
 }
 
 func (s *ResourceServer) desiredRegions(
