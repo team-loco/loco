@@ -371,9 +371,9 @@ VALUES('workspace.created','{org}','{shared}','system','none',jsonb_build_object
     wrap.press("Space")
     expect(wrap).to_have_attribute("aria-pressed", "true")
     drawer.get_by_role("button", name="Copy JSON", exact=True).press("Enter")
-    copied_event = json.loads(copied_text(page))
-    assert copied_event["type"] == "resource.created"
-    assert copied_event["requestId"] != ""
+    copied_record = json.loads(copied_text(page))
+    assert copied_record["action"] == "resource.created"
+    assert copied_record["requestId"] != ""
     expect(drawer.get_by_role("button", name="Newer", exact=True)).to_be_disabled()
     page.mouse.move(0, 0)
     request_cell = drawer.get_by_text("Request ID", exact=True).locator(
