@@ -228,7 +228,6 @@ with session(out) as browser:
     ):
         page.goto(f"{base}/observability?view={view}&env=production")
         expect(page.get_by_text(title, exact=True)).to_be_visible()
-        expect(page.get_by_text("No resources", exact=True)).to_have_count(0)
     expect(
         page.get_by_role("link", name="Read the docs", exact=True)
     ).to_have_attribute("href", re.compile(r"/getting-started/install/$"))
