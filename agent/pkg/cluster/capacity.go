@@ -209,7 +209,7 @@ func (i *Inspector) Capacity(ctx context.Context) (*agentv1.AgentCapacity, error
 	}, nil
 }
 
-// freeRoom lists, for each schedulable node of a supported platform, its allocatable resources
+// freeRoom lists, for each node of a supported platform that accepts Loco's Pods, its allocatable resources
 // minus the requests of the pods assigned to it.
 func freeRoom(nodes, pods *capacityStore) []*agentv1.NodeRoom {
 	nodes.mu.RLock()
@@ -218,7 +218,7 @@ func freeRoom(nodes, pods *capacityStore) []*agentv1.NodeRoom {
 	defer pods.mu.RUnlock()
 	room := make([]*agentv1.NodeRoom, 0, len(nodes.records))
 	for name, node := range nodes.records {
-		if node.unschedulable || node.platform == "" {
+		if !node.acceptsPods || node.platform == "" {
 			continue
 		}
 		used := pods.byNode[name]
@@ -245,13 +245,13 @@ func (a *capacityAmount) add(b capacityAmount, sign int64) {
 	a.running += sign * b.running
 }
 
-// node is the node an assigned Pod runs on; unschedulable marks a cordoned node.
+// node is the node an assigned Pod runs on; acceptsPods marks a node Loco's Pods can be scheduled on.
 type capacityRecord struct {
-	uid           types.UID
-	amount        capacityAmount
-	platform      string
-	node          string
-	unschedulable bool
+	uid         types.UID
+	amount      capacityAmount
+	platform    string
+	node        string
+	acceptsPods bool
 }
 
 // Only the initial streaming snapshot needs metadata for client-go's temporary
@@ -337,7 +337,7 @@ func capacityContribution(obj any) (*capacityObject, error) {
 		metadata = metav1.ObjectMeta{Name: obj.Name, UID: obj.UID, ResourceVersion: obj.ResourceVersion}
 		record.amount = capacityAmount{cpu: obj.Status.Allocatable.Cpu().MilliValue(),
 			memory: obj.Status.Allocatable.Memory().Value(), pods: obj.Status.Allocatable.Pods().Value()}
-		record.unschedulable = obj.Spec.Unschedulable
+		record.acceptsPods = acceptsPods(obj)
 		platform, err := workloadplatform.Parse(
 			obj.Status.NodeInfo.OperatingSystem + "/" + obj.Status.NodeInfo.Architecture,
 		)
@@ -349,6 +349,25 @@ func capacityContribution(obj any) (*capacityObject, error) {
 	}
 	record.uid = metadata.UID
 	return &capacityObject{ObjectMeta: metadata, record: record}, nil
+}
+
+// acceptsPods reports whether the scheduler can place a Loco Pod on the node: it is Ready, not
+// cordoned, and has no NoSchedule or NoExecute taint, as Loco's Pods carry no tolerations.
+func acceptsPods(node *corev1.Node) bool {
+	if node.Spec.Unschedulable {
+		return false
+	}
+	for _, taint := range node.Spec.Taints {
+		if taint.Effect == corev1.TaintEffectNoSchedule || taint.Effect == corev1.TaintEffectNoExecute {
+			return false
+		}
+	}
+	for _, condition := range node.Status.Conditions {
+		if condition.Type == corev1.NodeReady {
+			return condition.Status == corev1.ConditionTrue
+		}
+	}
+	return false
 }
 
 func (s *capacityStore) Add(obj any) error { return s.Update(obj) }

@@ -262,7 +262,8 @@ message AgentCapacity {
   repeated string platforms = 7 [(buf.validate.field).repeated.items.string.pattern = "^linux/(amd64|arm64)$"];
   // Non-terminal pods assigned to a node; includes pods still starting.
   int32 pods_assigned = 8;
-  // The room each schedulable node of a supported platform has free. A cordoned node is left out.
+  // The room each node of a supported platform has free. A node Loco's pods cannot be scheduled
+  // on is left out: one that is not Ready, cordoned, or has a NoSchedule or NoExecute taint.
   repeated NodeRoom nodes = 9;
 }
 

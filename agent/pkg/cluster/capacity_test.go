@@ -95,11 +95,40 @@ func TestCapacityReportsFreeRoomPerSchedulableNode(t *testing.T) {
 	close(inspector.capacity.ready)
 	linux := corev1.NodeSystemInfo{OperatingSystem: testCapacityOS, Architecture: "amd64"}
 	first, second, cordoned := node("a", "4", "8Gi", "110"), node("b", "2", "4Gi", "10"), node("c", "8", "16Gi", "110")
-	for _, n := range []*corev1.Node{first, second, cordoned} {
+	tainted, evicting, preferred := node(
+		"d",
+		"8",
+		"16Gi",
+		"110",
+	), node(
+		"e",
+		"8",
+		"16Gi",
+		"110",
+	), node(
+		"f",
+		"1",
+		"1Gi",
+		"5",
+	)
+	notReady := node("g", "8", "16Gi", "110")
+	nodes := []*corev1.Node{first, second, cordoned, tainted, evicting, preferred, notReady}
+	for _, n := range nodes {
 		n.Status.NodeInfo = linux
+		n.Status.Conditions = []corev1.NodeCondition{{Type: corev1.NodeReady, Status: corev1.ConditionTrue}}
 	}
 	cordoned.Spec.Unschedulable = true
-	if err := inspector.capacity.nodes.Replace([]any{first, second, cordoned}, "1"); err != nil {
+	tainted.Spec.Taints = []corev1.Taint{
+		{Key: "node-role.kubernetes.io/control-plane", Effect: corev1.TaintEffectNoSchedule},
+	}
+	evicting.Spec.Taints = []corev1.Taint{{Key: "node.kubernetes.io/unreachable", Effect: corev1.TaintEffectNoExecute}}
+	preferred.Spec.Taints = []corev1.Taint{{Key: "spot", Effect: corev1.TaintEffectPreferNoSchedule}}
+	notReady.Status.Conditions[0].Status = corev1.ConditionFalse
+	objects := make([]any, 0, len(nodes))
+	for _, n := range nodes {
+		objects = append(objects, n)
+	}
+	if err := inspector.capacity.nodes.Replace(objects, "1"); err != nil {
 		t.Fatal(err)
 	}
 	web := pod("web", corev1.PodRunning, "1500m", "1Gi")
@@ -109,31 +138,31 @@ func TestCapacityReportsFreeRoomPerSchedulableNode(t *testing.T) {
 	if err := inspector.capacity.pods.Replace([]any{web, done, onCordoned}, "1"); err != nil {
 		t.Fatal(err)
 	}
-	assertRoom(t, inspector, "a=2500m/7Gi/109 b=2000m/4Gi/10")
+	assertRoom(t, inspector, "a=2500m/7Gi/109 b=2000m/4Gi/10 f=1000m/1Gi/5")
 
 	moved := web.DeepCopy()
 	moved.Spec.NodeName = "b"
 	if err := inspector.capacity.pods.Update(moved); err != nil {
 		t.Fatal(err)
 	}
-	assertRoom(t, inspector, "a=4000m/8Gi/110 b=500m/3Gi/9")
+	assertRoom(t, inspector, "a=4000m/8Gi/110 b=500m/3Gi/9 f=1000m/1Gi/5")
 
 	if err := inspector.capacity.pods.Delete(moved); err != nil {
 		t.Fatal(err)
 	}
-	assertRoom(t, inspector, "a=4000m/8Gi/110 b=2000m/4Gi/10")
+	assertRoom(t, inspector, "a=4000m/8Gi/110 b=2000m/4Gi/10 f=1000m/1Gi/5")
 
 	crowded := pod("crowded", corev1.PodPending, "3", "1Gi")
 	crowded.Spec.NodeName = "b"
 	if err := inspector.capacity.pods.Add(crowded); err != nil {
 		t.Fatal(err)
 	}
-	assertRoom(t, inspector, "a=4000m/8Gi/110 b=0m/3Gi/9")
+	assertRoom(t, inspector, "a=4000m/8Gi/110 b=0m/3Gi/9 f=1000m/1Gi/5")
 	crowded.Status.Phase = corev1.PodFailed
 	if err := inspector.capacity.pods.Update(crowded); err != nil {
 		t.Fatal(err)
 	}
-	assertRoom(t, inspector, "a=4000m/8Gi/110 b=2000m/4Gi/10")
+	assertRoom(t, inspector, "a=4000m/8Gi/110 b=2000m/4Gi/10 f=1000m/1Gi/5")
 }
 
 func assertRoom(t *testing.T, inspector *Inspector, want string) {

@@ -1759,7 +1759,8 @@ type AgentCapacity struct {
 	Platforms              []string               `protobuf:"bytes,7,rep,name=platforms,proto3" json:"platforms,omitempty"`
 	// Non-terminal pods assigned to a node; includes pods still starting.
 	PodsAssigned int32 `protobuf:"varint,8,opt,name=pods_assigned,json=podsAssigned,proto3" json:"pods_assigned,omitempty"`
-	// The room each schedulable node of a supported platform has free. A cordoned node is left out.
+	// The room each node of a supported platform has free. A node Loco's pods cannot be scheduled
+	// on is left out: one that is not Ready, cordoned, or has a NoSchedule or NoExecute taint.
 	Nodes         []*NodeRoom `protobuf:"bytes,9,rep,name=nodes,proto3" json:"nodes,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

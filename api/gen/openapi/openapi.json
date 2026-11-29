@@ -9334,7 +9334,7 @@
               "$ref": "#/components/schemas/loco.agent.v1.NodeRoom"
             },
             "title": "nodes",
-            "description": "The room each schedulable node of a supported platform has free. A cordoned node is left out."
+            "description": "The room each node of a supported platform has free. A node Loco's pods cannot be scheduled\n on is left out: one that is not Ready, cordoned, or has a NoSchedule or NoExecute taint."
           }
         },
         "title": "AgentCapacity",

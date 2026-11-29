@@ -1468,7 +1468,8 @@ export type AgentCapacity = Message<"loco.agent.v1.AgentCapacity"> & {
   podsAssigned: number;
 
   /**
-   * The room each schedulable node of a supported platform has free. A cordoned node is left out.
+   * The room each node of a supported platform has free. A node Loco's pods cannot be scheduled
+   * on is left out: one that is not Ready, cordoned, or has a NoSchedule or NoExecute taint.
    *
    * @generated from field: repeated loco.agent.v1.NodeRoom nodes = 9;
    */
@@ -1524,7 +1525,8 @@ export type AgentCapacityJson = {
   podsAssigned?: number;
 
   /**
-   * The room each schedulable node of a supported platform has free. A cordoned node is left out.
+   * The room each node of a supported platform has free. A node Loco's pods cannot be scheduled
+   * on is left out: one that is not Ready, cordoned, or has a NoSchedule or NoExecute taint.
    *
    * @generated from field: repeated loco.agent.v1.NodeRoom nodes = 9;
    */
