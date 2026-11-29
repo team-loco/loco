@@ -14,6 +14,8 @@ This query matches membership changes, apart from those Loco made itself, whose 
 
 The API keeps audit records for `AUDIT_RETENTION` (365 days by default) and operational events for `EVENTS_RETENTION` (90 days by default). The retention job deletes an audit record only after that time and only when nothing references it.
 
+A search of audit records can read every record in scope when few match, so a `ListAudit` or `StreamAudit` read with a `query` runs for up to 60 seconds, past `DATABASE_STATEMENT_TIMEOUT`.
+
 An audit record states who acted (the principal: a user, an API token or `system` for Loco itself), how they signed in (the credential), the target, the outcome and the request. The principal's name and email, the token's name and owner and the target's name are copied when the record is written, so renaming or deleting a user or revoking a token never changes a record.
 
 When the API refuses a state-changing call for lack of permission, it writes a `denied` record of the action the call would have recorded, after the call's own changes roll back. Its target is the organization, workspace, resource or user the missing permission is on, and its outcome reason names that permission, such as `requires resource:write`; a call refused on the installation has no target and goes to the installation audit. A call the caller may not even see, answered as not found, is recorded the same way. Repeats by the same principal of the same action on the same target within a minute of the first each add one to that record's `repeat_count` and write no record of their own. Refused reads, and calls without a signed-in principal, write no record.
@@ -28,8 +30,6 @@ A word or a quoted phrase matches records where any of these contains it, ignori
 - the outcome reason, and the reason, message, deployment or build ID the record's data names
 
 Text also matches records whose request ID equals it exactly. `%`, `_` and `\` match themselves.
-
-A query with text reads every record in scope when few match, so it can take longer than other reads: it runs for up to 60 seconds, past `DATABASE_STATEMENT_TIMEOUT`.
 
 ### Fields
 

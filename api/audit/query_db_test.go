@@ -24,14 +24,19 @@ const (
 func TestSearchOutlastsThePoolStatementTimeout(t *testing.T) {
 	f := newFixture(t)
 	short := f.shortTimeoutPool(t)
-	search := audit.Query{OrgID: f.orgID, Filter: logquery.Text{Value: "ada"}, Limit: 10}
+	text := audit.Query{OrgID: f.orgID, Filter: logquery.Text{Value: "ada"}, Limit: 10}
+	field := audit.Query{OrgID: f.orgID, Filter: logquery.Field{Key: "actor", Value: "ada"}, Limit: 10}
 	reads := map[string]func() error{
-		"list": func() error {
-			_, err := audit.List(t.Context(), short, search)
+		"list text": func() error {
+			_, err := audit.List(t.Context(), short, text)
 			return err
 		},
-		"count": func() error {
-			_, err := audit.Count(t.Context(), short, search)
+		"count text": func() error {
+			_, err := audit.Count(t.Context(), short, text)
+			return err
+		},
+		"list field": func() error {
+			_, err := audit.List(t.Context(), short, field)
 			return err
 		},
 	}
@@ -49,7 +54,7 @@ func TestSearchOutlastsThePoolStatementTimeout(t *testing.T) {
 	}
 }
 
-func TestReadWithoutSearchKeepsThePoolStatementTimeout(t *testing.T) {
+func TestReadWithoutFilterKeepsThePoolStatementTimeout(t *testing.T) {
 	f := newFixture(t)
 	short := f.shortTimeoutPool(t)
 	defer f.lockRecords(t)()

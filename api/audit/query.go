@@ -2,7 +2,6 @@ package audit
 
 import (
 	"context"
-	"slices"
 	"strconv"
 	"time"
 
@@ -90,7 +89,7 @@ func ValidateQuery(expr logquery.Expr) error {
 	return filtersql.ValidateFields(expr, queryFields)
 }
 
-// searchStatementTimeout bounds a read with text, which scans every record in scope when few match.
+// searchStatementTimeout bounds a read with a filter, which scans every record in scope when few match.
 const searchStatementTimeout = 60 * time.Second
 
 // List reads the records q selects, newest first, or in stream order for a stream.
@@ -115,9 +114,9 @@ func Count(ctx context.Context, pool *pgxpool.Pool, q Query) (int64, error) {
 	return n, err
 }
 
-// read runs query on pool, or with text in q.Filter in a read-only transaction under searchStatementTimeout.
+// read runs query on pool, or with q.Filter in a read-only transaction under searchStatementTimeout.
 func read(ctx context.Context, pool *pgxpool.Pool, q Query, query func(genDb.DBTX) error) error {
-	if !hasText(q.Filter) {
+	if q.Filter == nil {
 		return query(pool)
 	}
 	return pgx.BeginTxFunc(ctx, pool, pgx.TxOptions{AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
@@ -127,21 +126,6 @@ func read(ctx context.Context, pool *pgxpool.Pool, q Query, query func(genDb.DBT
 		}
 		return query(tx)
 	})
-}
-
-// hasText reports whether expr has a free-text term.
-func hasText(expr logquery.Expr) bool {
-	switch expr := expr.(type) {
-	case logquery.And:
-		return slices.ContainsFunc(expr.Terms, hasText)
-	case logquery.Or:
-		return slices.ContainsFunc(expr.Terms, hasText)
-	case logquery.Not:
-		return hasText(expr.Term)
-	case logquery.Text:
-		return true
-	}
-	return false
 }
 
 func list(ctx context.Context, db genDb.DBTX, q Query) ([]Entry, error) {
