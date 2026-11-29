@@ -10,8 +10,8 @@ import (
 	"github.com/team-loco/loco/gen/go/loco/audit/v1/auditv1connect"
 )
 
-// procedureTimeouts are unary deadlines past the configured one; ListAudit counts and lists, each a search.
-var procedureTimeouts = map[string]time.Duration{
+// procedureExtraTime is added to a procedure's unary deadline; ListAudit counts and lists, each a search.
+var procedureExtraTime = map[string]time.Duration{
 	auditv1connect.AuditServiceListAuditProcedure: 2 * audit.SearchStatementTimeout,
 }
 
@@ -31,7 +31,7 @@ func (i *deadlineInterceptor) Interceptor() connect.ServerInterceptor {
 	return func(next connect.ServerFunc) connect.ServerFunc {
 		return func(ctx context.Context, spec connect.Spec, stream connect.ServerStream) error {
 			if spec.StreamType == connect.StreamTypeUnary {
-				unaryCtx, cancel := context.WithTimeout(ctx, max(i.unaryTimeout, procedureTimeouts[spec.Procedure]))
+				unaryCtx, cancel := context.WithTimeout(ctx, i.unaryTimeout+procedureExtraTime[spec.Procedure])
 				defer cancel()
 				return next(unaryCtx, spec, stream)
 			}

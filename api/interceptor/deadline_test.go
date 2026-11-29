@@ -28,7 +28,8 @@ func TestDeadlineInterceptorUnaryTimeout(t *testing.T) {
 
 func TestDeadlineInterceptorGivesListAuditTwoSearches(t *testing.T) {
 	t.Parallel()
-	ic := NewDeadlineInterceptor(t.Context(), 10*time.Millisecond)
+	configured := time.Hour
+	ic := NewDeadlineInterceptor(t.Context(), configured)
 	var deadline time.Time
 	next := func(ctx context.Context, _ connect.Spec, _ connect.ServerStream) error {
 		deadline, _ = ctx.Deadline()
@@ -39,7 +40,7 @@ func TestDeadlineInterceptorGivesListAuditTwoSearches(t *testing.T) {
 	if err := ic.Interceptor()(next)(t.Context(), spec, nil); err != nil {
 		t.Fatal(err)
 	}
-	if want := start.Add(2 * audit.SearchStatementTimeout); deadline.Before(want) {
+	if want := start.Add(configured + 2*audit.SearchStatementTimeout); deadline.Before(want) {
 		t.Fatalf("ListAudit deadline = %s after start, want at least %s", deadline.Sub(start), want.Sub(start))
 	}
 }

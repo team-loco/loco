@@ -12,20 +12,24 @@ import (
 
 	"github.com/team-loco/loco/api/audit"
 	apiDb "github.com/team-loco/loco/api/db"
+	"github.com/team-loco/loco/api/db/dbtest"
 	"github.com/team-loco/loco/internal/logquery"
 )
 
 const (
+	searchTerm            = "ada"
 	shortStatementTimeout = 100 * time.Millisecond
 	queryCanceled         = "57014"
 	waitPollInterval      = 10 * time.Millisecond
+	// unfilteredReadBound ends a read that outlives the pool statement timeout by far.
+	unfilteredReadBound = 5 * time.Second
 )
 
 func TestSearchOutlastsThePoolStatementTimeout(t *testing.T) {
 	f := newFixture(t)
 	short := f.shortTimeoutPool(t)
-	text := audit.Query{OrgID: f.orgID, Filter: logquery.Text{Value: "ada"}, Limit: 10}
-	field := audit.Query{OrgID: f.orgID, Filter: logquery.Field{Key: "actor", Value: "ada"}, Limit: 10}
+	text := audit.Query{OrgID: f.orgID, Filter: logquery.Text{Value: searchTerm}, Limit: 10}
+	field := audit.Query{OrgID: f.orgID, Filter: logquery.Field{Key: "actor", Value: searchTerm}, Limit: 10}
 	reads := map[string]func() error{
 		"list text": func() error {
 			_, err := audit.List(t.Context(), short, text)
@@ -54,21 +58,58 @@ func TestSearchOutlastsThePoolStatementTimeout(t *testing.T) {
 	}
 }
 
-func TestReadWithoutFilterKeepsThePoolStatementTimeout(t *testing.T) {
+func TestReadWithoutFilterKeepsThePoolStatementTimeoutAfterSearches(t *testing.T) {
 	f := newFixture(t)
 	short := f.shortTimeoutPool(t)
-	defer f.lockRecords(t)()
-	_, err := audit.List(t.Context(), short, audit.Query{OrgID: f.orgID, Limit: 10})
-	if pgErr, ok := errors.AsType[*pgconn.PgError](err); !ok || pgErr.Code != queryCanceled {
+	search := audit.Query{OrgID: f.orgID, Filter: logquery.Text{Value: searchTerm}, Limit: 10}
+	connection := backendPID(t, short)
+	if _, err := audit.List(t.Context(), short, search); err != nil {
+		t.Fatal(err)
+	}
+	release := f.lockRecords(t)
+	done := make(chan error, 1)
+	go func() {
+		_, err := audit.List(t.Context(), short, search)
+		done <- err
+	}()
+	dbtest.WaitForLockWaiters(t, f.pool, 1)
+	if _, err := f.pool.Exec(t.Context(), "SELECT pg_cancel_backend($1)", connection); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-done; !canceled(err) {
+		t.Fatalf("canceled search = %v, want a canceled statement", err)
+	}
+	if got := backendPID(t, short); got != connection {
+		t.Fatalf("pool connection %d replaced by %d", connection, got)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), unfilteredReadBound)
+	defer cancel()
+	_, err := audit.List(ctx, short, audit.Query{OrgID: f.orgID, Limit: 10})
+	if !canceled(err) {
 		t.Fatalf("read blocked past the pool statement timeout = %v, want a statement timeout", err)
 	}
+	release()
 }
 
-// shortTimeoutPool opens a pool on the fixture's database whose statement timeout is shortStatementTimeout.
+func canceled(err error) bool {
+	pgErr, ok := errors.AsType[*pgconn.PgError](err)
+	return ok && pgErr.Code == queryCanceled
+}
+
+func backendPID(t *testing.T, pool *pgxpool.Pool) int32 {
+	t.Helper()
+	var pid int32
+	if err := pool.QueryRow(t.Context(), "SELECT pg_backend_pid()").Scan(&pid); err != nil {
+		t.Fatal(err)
+	}
+	return pid
+}
+
+// shortTimeoutPool opens a one-connection pool on the fixture's database with shortStatementTimeout.
 func (f fixture) shortTimeoutPool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
 	pool, err := apiDb.NewPool(t.Context(), apiDb.Config{
-		URL: f.pool.Config().ConnString(), MaxConns: 2, StatementTimeout: shortStatementTimeout,
+		URL: f.pool.Config().ConnString(), MaxConns: 1, StatementTimeout: shortStatementTimeout,
 	})
 	if err != nil {
 		t.Fatal(err)
