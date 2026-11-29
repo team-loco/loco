@@ -23,7 +23,7 @@ func TestRecordPersistsResourceIdentityWithoutCurrentChildren(t *testing.T) {
  SELECT r.id,w.id,w.org_id FROM r,w`).Scan(&resourceID, &workspaceID, &orgID); err != nil {
 		t.Fatal(err)
 	}
-	cases := []events.Event{
+	cases := []events.Observation{
 		{Type: audit.ResourceDeleted, SubjectType: events.SubjectResource, SubjectID: &resourceID},
 		{
 			Type:        audit.DeploymentDeleted,
@@ -47,10 +47,9 @@ func TestRecordPersistsResourceIdentityWithoutCurrentChildren(t *testing.T) {
 	}
 	for _, event := range cases {
 		t.Run(event.Type, func(t *testing.T) {
-			event.ActorType = events.ActorSystem
 			event.WorkspaceID = &workspaceID
 			event.OrgID = &orgID
-			if err := events.Record(t.Context(), q, event); err != nil {
+			if err := events.Observe(t.Context(), q, event); err != nil {
 				t.Fatal(err)
 			}
 			var actual uuid.UUID

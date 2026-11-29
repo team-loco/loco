@@ -105,7 +105,8 @@ func NewClient(cfg Config, allowPrivate bool) *http.Client {
 	}
 }
 
-type Actor struct {
+// Source is who made an audit record, or which component reported an event.
+type Source struct {
 	Type string     `json:"type"`
 	ID   *uuid.UUID `json:"id,omitempty"`
 }
@@ -114,6 +115,9 @@ type Subject struct {
 	Type string     `json:"type,omitempty"`
 	ID   *uuid.UUID `json:"id,omitempty"`
 }
+
+// recordAudit marks a delivery of an audit record in GetWebhookDeliveryPayload.
+const recordAudit = "audit"
 
 type Payload struct {
 	ID            uuid.UUID       `json:"id"`
@@ -124,8 +128,11 @@ type Payload struct {
 	WorkspaceID   *uuid.UUID      `json:"workspaceId,omitempty"`
 	ResourceID    *uuid.UUID      `json:"resourceId,omitempty"`
 	EnvironmentID *uuid.UUID      `json:"environmentId,omitempty"`
-	Actor         Actor           `json:"actor"`
+	Actor         *Source         `json:"actor,omitempty"`
+	Producer      *Source         `json:"producer,omitempty"`
 	Subject       Subject         `json:"subject"`
+	Reason        string          `json:"reason,omitempty"`
+	Message       string          `json:"message,omitempty"`
 	RequestID     string          `json:"requestId,omitempty"`
 	Data          json.RawMessage `json:"data"`
 	Changes       json.RawMessage `json:"changes,omitempty"`
@@ -136,17 +143,24 @@ func payloadFrom(row genDb.GetWebhookDeliveryPayloadRow) Payload {
 		ID:            row.EventID,
 		Type:          row.Type,
 		Seq:           row.Seq,
-		CreatedAt:     row.CreatedAt,
+		CreatedAt:     row.RecordedAt,
 		OrgID:         row.OrgID,
 		WorkspaceID:   row.WorkspaceID,
 		ResourceID:    row.ResourceID,
 		EnvironmentID: row.EnvironmentID,
-		Actor:         Actor{Type: row.ActorType, ID: row.ActorID},
 		Subject:       Subject{ID: row.SubjectID},
+		Reason:        row.Reason,
+		Message:       row.Message,
 		Data:          json.RawMessage(row.Data),
 	}
 	if string(row.Changes) != "{}" {
 		p.Changes = json.RawMessage(row.Changes)
+	}
+	source := &Source{Type: row.SourceType, ID: row.SourceID}
+	if row.Record == recordAudit {
+		p.Actor = source
+	} else {
+		p.Producer = source
 	}
 	if row.SubjectType != nil {
 		p.Subject.Type = *row.SubjectType

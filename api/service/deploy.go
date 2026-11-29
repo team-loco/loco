@@ -230,9 +230,8 @@ func recordSupersededCancel(ctx context.Context, qtx *genDb.Queries, id, superse
 		events.FieldDeploymentID: id.String(),
 		events.FieldSupersededBy: supersededBy.String(),
 	}
-	if err := events.Record(ctx, qtx, events.Event{
+	if err := events.Observe(ctx, qtx, events.Observation{
 		Type:          events.DeploymentCanceled,
-		ActorType:     events.ActorSystem,
 		ResourceID:    new(canceled.ResourceID),
 		EnvironmentID: new(canceled.EnvironmentID),
 		SubjectType:   events.SubjectDeployment,

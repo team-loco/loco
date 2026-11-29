@@ -112,17 +112,17 @@ func TestInstallWebhooksReceiveEveryEvent(t *testing.T) {
 
 	f.record(t, f.workspaceID, audit.ResourceCreated)
 	f.record(t, f.other, audit.EnvironmentCreated)
-	if err := events.Record(
+	if err := events.Observe(
 		t.Context(),
 		f.queries,
-		events.Event{ActorType: events.ActorSystem, Type: audit.OrgUpdated, OrgID: &f.orgID},
+		events.Observation{Type: audit.OrgUpdated, OrgID: &f.orgID},
 	); err != nil {
 		t.Fatalf("org event: %v", err)
 	}
-	if err := events.Record(
+	if err := events.Observe(
 		t.Context(),
 		f.queries,
-		events.Event{Type: audit.ClusterRegistered, ActorType: events.ActorSystem},
+		events.Observation{Type: audit.ClusterRegistered},
 	); err != nil {
 		t.Fatalf("org-less event: %v", err)
 	}

@@ -20,16 +20,15 @@ workspace = state["workspaces"]["acme/shared"]
 resource = state["resources"]["acme/shared/svc-1"]
 other = state["resources"]["acme/shared/svc-2"]
 old = state["resources"]["acme/shared/svc-3"]
-owner = state["users"]["owner"]["id"]
 environment = sql(
     state,
     f"SELECT id FROM environments WHERE workspace_id='{workspace}' AND slug='production'",
 )
 sql(
     state,
-    f"""INSERT INTO events(type,org_id,workspace_id,resource_id,environment_id,actor_type,actor_id,subject_type,request_id,data,created_at)
-SELECT kind,'{org}','{workspace}','{resource}','{environment}','user','{owner}','resource','req-activity-drawer',
-jsonb_build_object('region','us-ca-1','environmentId','{environment}','reason','out_of_memory'),NOW()-n*INTERVAL '1 minute'
+    f"""INSERT INTO events(type,org_id,workspace_id,resource_id,environment_id,producer_type,subject_type,request_id,reason,data,occurred_at)
+SELECT kind,'{org}','{workspace}','{resource}','{environment}','agent','resource','req-activity-drawer','out_of_memory',
+jsonb_build_object('region','us-ca-1','environmentId','{environment}'),NOW()-n*INTERVAL '1 minute'
 FROM (VALUES(1,'resource.recovered'),(2,'resource.degraded')) AS records(n,kind);""",
 )
 out = Path(args.out)
@@ -57,8 +56,8 @@ with session(out) as browser:
     sql(
         state,
         f"""UPDATE deployments SET created_at=NOW(),updated_at=NOW() WHERE id=(SELECT id FROM deployments WHERE resource_id='{resource}' ORDER BY created_at DESC LIMIT 1);
-INSERT INTO events(type,org_id,workspace_id,resource_id,environment_id,actor_type,actor_id,subject_type,request_id,data,created_at)
-VALUES('deployment.ready','{org}','{workspace}','{resource}','{environment}','user','{owner}','deployment','req-activity-toast',
+INSERT INTO events(type,org_id,workspace_id,resource_id,environment_id,producer_type,subject_type,request_id,data,occurred_at)
+VALUES('deployment.ready','{org}','{workspace}','{resource}','{environment}','agent','deployment','req-activity-toast',
 jsonb_build_object('environmentId','{environment}'),NOW());""",
     )
     toast = page.locator("[data-sonner-toast]").filter(
@@ -98,8 +97,8 @@ jsonb_build_object('environmentId','{environment}'),NOW());""",
     sql(
         state,
         f"""UPDATE deployments SET status='failed',updated_at=NOW() WHERE id=(SELECT id FROM deployments WHERE resource_id='{other}' ORDER BY created_at DESC LIMIT 1);
-INSERT INTO events(type,org_id,workspace_id,resource_id,environment_id,actor_type,actor_id,subject_type,request_id,data,created_at)
-VALUES('deployment.failed','{org}','{workspace}','{other}','{environment}','user','{owner}','deployment','req-activity-failed',
+INSERT INTO events(type,org_id,workspace_id,resource_id,environment_id,producer_type,subject_type,request_id,data,occurred_at)
+VALUES('deployment.failed','{org}','{workspace}','{other}','{environment}','agent','deployment','req-activity-failed',
 jsonb_build_object('environmentId','{environment}'),NOW());""",
     )
     failed = page.locator("[data-sonner-toast]").filter(has_text="svc-2 deploy failed")
@@ -108,9 +107,9 @@ jsonb_build_object('environmentId','{environment}'),NOW());""",
     sql(
         state,
         f"""UPDATE deployments SET created_at=NOW()-INTERVAL '1 hour',updated_at=NOW()-INTERVAL '1 hour' WHERE resource_id='{old}';
-INSERT INTO events(type,org_id,workspace_id,resource_id,environment_id,deployment_id,actor_type,actor_id,subject_type,request_id,data,created_at)
-SELECT 'resource.degraded','{org}','{workspace}','{old}','{environment}',id,'agent','{owner}','resource','req-activity-degraded',
-jsonb_build_object('region','us-ca-1','environmentId','{environment}','reason','out_of_memory','message','The service ran out of memory.'),NOW()
+INSERT INTO events(type,org_id,workspace_id,resource_id,environment_id,deployment_id,producer_type,subject_type,request_id,reason,message,data,occurred_at)
+SELECT 'resource.degraded','{org}','{workspace}','{old}','{environment}',id,'agent','resource','req-activity-degraded','out_of_memory','The service ran out of memory.',
+jsonb_build_object('region','us-ca-1','environmentId','{environment}'),NOW()
 FROM deployments WHERE resource_id='{old}' ORDER BY created_at DESC LIMIT 1;""",
     )
     degraded = page.locator("[data-sonner-toast]").filter(

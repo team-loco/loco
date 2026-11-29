@@ -705,7 +705,13 @@ func (s *AgentServer) markApplied(ctx context.Context, clusterID, placementID uu
 	}
 }
 
+// agentReports makes the cluster's agent the producer of the events a report records.
+func agentReports(ctx context.Context, clusterID uuid.UUID) context.Context {
+	return events.WithProducer(ctx, events.Producer{Type: genDb.ProducerTypeAgent, ID: &clusterID})
+}
+
 func (s *AgentServer) recordApplied(ctx context.Context, clusterID uuid.UUID, applied *agentv1.Applied) {
+	ctx = agentReports(ctx, clusterID)
 	placementID, err := uuid.Parse(applied.GetPlacementId())
 	if err != nil {
 		slog.WarnContext(ctx, "ignoring applied report with invalid placement id",
@@ -813,6 +819,7 @@ func (s *AgentServer) recordStatus(
 	generation int64,
 	status *agentv1.PlacementStatus,
 ) {
+	ctx = agentReports(ctx, clusterID)
 	placementID, err := uuid.Parse(status.GetPlacementId())
 	if err != nil {
 		slog.WarnContext(ctx, "ignoring status with invalid placement id",
@@ -888,26 +895,27 @@ func (*AgentServer) applyPlacementReport(
 			return fmt.Errorf("change placement problem: %w", changeErr)
 		}
 		if changed > 0 {
-			message := problemReportMessage(status.GetProblem())
-			kind := events.ResourceDegraded
-			if reason == "" {
-				kind = events.ResourceRecovered
-			}
-			if recordErr := events.Record(ctx, qtx, events.Event{
-				Type:          kind,
-				ActorType:     events.ActorSystem,
+			observed := events.Observation{
+				Type:          events.ResourceRecovered,
+				Producer:      &events.Producer{Type: genDb.ProducerTypeAgent, ID: &clusterID},
 				ResourceID:    &row.ResourceID,
 				EnvironmentID: &row.EnvironmentID,
 				DeploymentID:  row.DeploymentID,
 				SubjectType:   events.SubjectResource,
 				SubjectID:     &row.ResourceID,
 				Data: map[string]any{
-					events.FieldReason:      reason,
-					events.FieldMessage:     message,
 					events.FieldPlacementID: placementID.String(),
 					events.FieldRegion:      row.Region,
 				},
-			}); recordErr != nil {
+			}
+			if reason != "" {
+				observed.Type, observed.Reason = events.ResourceDegraded, reason
+				observed.Message = problemReportMessage(status.GetProblem())
+				if since := status.GetProblem().GetSince(); since != nil {
+					observed.OccurredAt = since.AsTime()
+				}
+			}
+			if recordErr := events.Observe(ctx, qtx, observed); recordErr != nil {
 				return recordErr
 			}
 		}
@@ -1065,7 +1073,6 @@ func recordDeploymentEvent(
 		events.FieldResourceID:    d.ResourceID.String(),
 		events.FieldEnvironmentID: d.EnvironmentID.String(),
 		events.FieldRegions:       regions,
-		events.FieldMessage:       cause.message,
 		events.FieldResourceName:  d.ResourceName,
 	}
 	if restarts := cause.stopped.GetRestarts(); restarts > 0 {
@@ -1074,17 +1081,19 @@ func recordDeploymentEvent(
 	if buildID := spec.GetService().GetBuild().GetBuildId(); buildID != "" {
 		data[events.FieldBuildID] = buildID
 	}
-	events.AddCreator(data, d.CreatorID, d.CreatorEmail, d.CreatorName)
-	if err := events.Record(ctx, qtx, events.Event{
+	observed := events.Observation{
 		Type:          kind,
-		ActorType:     string(d.ActorType),
-		ActorID:       &d.ActorID,
 		ResourceID:    &d.ResourceID,
 		EnvironmentID: &d.EnvironmentID,
 		SubjectType:   events.SubjectDeployment,
 		SubjectID:     &id,
+		Message:       cause.message,
 		Data:          data,
-	}); err != nil {
+	}
+	if at := cause.stopped.GetAt(); at != nil {
+		observed.OccurredAt = at.AsTime()
+	}
+	if err := events.Observe(ctx, qtx, observed); err != nil {
 		return err
 	}
 	return nil

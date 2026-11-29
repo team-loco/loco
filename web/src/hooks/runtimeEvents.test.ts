@@ -53,8 +53,8 @@ test("warning counts include later pages with the same environment scope", async
 							events: Array.from({ length: 500 }, (_, i) => ({
 								id: i.toString(),
 								type: "resource.degraded",
-								createdAt: msToTimestamp(now),
-								data: { reason: "restarting" },
+								occurredAt: msToTimestamp(now),
+								reason: "restarting",
 							})),
 							nextPageToken: "next",
 						}
@@ -63,8 +63,8 @@ test("warning counts include later pages with the same environment scope", async
 								{
 									id: "last",
 									type: "resource.degraded",
-									createdAt: msToTimestamp(now),
-									data: { reason: "out_of_memory" },
+									occurredAt: msToTimestamp(now),
+									reason: "out_of_memory",
 								},
 							],
 						};

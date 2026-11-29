@@ -95,10 +95,10 @@ func TestWebhookLifecycle(t *testing.T) {
 
 	workspaceID := uuid.MustParse(f.workspaceID)
 	for _, eventType := range []string{audit.EnvironmentCreated, audit.ResourceCreated} {
-		if recordErr := events.Record(
+		if recordErr := events.Observe(
 			f.owner,
 			f.queries,
-			events.Event{Type: eventType, WorkspaceID: &workspaceID},
+			events.Observation{Type: eventType, WorkspaceID: &workspaceID},
 		); recordErr != nil {
 			t.Fatalf("record %s: %v", eventType, recordErr)
 		}
@@ -328,7 +328,7 @@ func TestUpdateWebhookReroutesPendingDeliveriesAndFiltersNewEvents(t *testing.T)
 	workspaceID := uuid.MustParse(f.workspaceID)
 	record := func(eventType string) {
 		t.Helper()
-		recordErr := events.Record(f.owner, f.queries, events.Event{Type: eventType, WorkspaceID: &workspaceID})
+		recordErr := events.Observe(f.owner, f.queries, events.Observation{Type: eventType, WorkspaceID: &workspaceID})
 		if recordErr != nil {
 			t.Fatalf("record %s: %v", eventType, recordErr)
 		}
@@ -407,8 +407,8 @@ func TestWebhookDeliveriesPageAndFilterByStatus(t *testing.T) {
 	hookID := created.GetWebhook().GetId()
 	workspaceID := uuid.MustParse(f.workspaceID)
 	for range 3 {
-		event := events.Event{Type: audit.ResourceUpdated, WorkspaceID: &workspaceID}
-		if recordErr := events.Record(f.owner, f.queries, event); recordErr != nil {
+		event := events.Observation{Type: audit.ResourceUpdated, WorkspaceID: &workspaceID}
+		if recordErr := events.Observe(f.owner, f.queries, event); recordErr != nil {
 			t.Fatalf("record: %v", recordErr)
 		}
 	}

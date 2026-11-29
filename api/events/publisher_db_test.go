@@ -26,10 +26,10 @@ func TestPublisherIgnoresOtherDatabasesAndRollbacks(t *testing.T) {
 		t.Fatal(err)
 	}
 	org := uuid.New()
-	if err = events.Record(
+	if err = events.Observe(
 		t.Context(),
 		genDb.New(pool),
-		events.Event{Type: audit.OrgCreated, ActorType: events.ActorSystem, OrgID: &org},
+		events.Observation{Type: audit.OrgCreated, OrgID: &org},
 	); err != nil {
 		t.Fatal(err)
 	}
@@ -38,10 +38,10 @@ func TestPublisherIgnoresOtherDatabasesAndRollbacks(t *testing.T) {
 		t.Fatal(err)
 	}
 	rollbackOnCleanup(t, rollback)
-	if err = events.Record(
+	if err = events.Observe(
 		t.Context(),
 		genDb.New(rollback),
-		events.Event{Type: audit.OrgDeleted, ActorType: events.ActorSystem},
+		events.Observation{Type: audit.OrgDeleted},
 	); err != nil {
 		t.Fatal(err)
 	}
@@ -51,14 +51,14 @@ func TestPublisherIgnoresOtherDatabasesAndRollbacks(t *testing.T) {
 	if err = events.Publish(t.Context(), pool); err != nil {
 		t.Fatal(err)
 	}
-	rows, err := events.ListAudit(t.Context(), pool, events.AuditQuery{Stream: true, Limit: 10})
+	rows, err := events.List(t.Context(), pool, events.Query{Stream: true, Limit: 10})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if got := eventTypesOf(rows); !slices.Equal(got, []string{audit.OrgCreated}) {
 		t.Fatalf("stream = %v, want %s", got, audit.OrgCreated)
 	}
-	scoped, err := events.ListAudit(t.Context(), pool, events.AuditQuery{OrgID: org, Stream: true, Limit: 10})
+	scoped, err := events.List(t.Context(), pool, events.Query{OrgID: org, Stream: true, Limit: 10})
 	if err != nil || len(scoped) != 1 {
 		t.Fatalf("org stream = %v (%v)", scoped, err)
 	}
@@ -68,7 +68,7 @@ func TestConcurrentPublishersAssignGapFreePositions(t *testing.T) {
 	pool := dbtest.NewPool(t)
 	if _, err := pool.Exec(
 		t.Context(),
-		"INSERT INTO events(type, actor_type) SELECT 'org.created', 'system' FROM generate_series(1, 1000)",
+		"INSERT INTO events(type, producer_type) SELECT 'org.created', 'api' FROM generate_series(1, 1000)",
 	); err != nil {
 		t.Fatal(err)
 	}
@@ -84,7 +84,7 @@ func TestConcurrentPublishersAssignGapFreePositions(t *testing.T) {
 	}
 	close(start)
 	wg.Wait()
-	rows, err := events.ListAudit(t.Context(), pool, events.AuditQuery{Stream: true, Limit: 1001})
+	rows, err := events.List(t.Context(), pool, events.Query{Stream: true, Limit: 1001})
 	if err != nil || len(rows) != 1000 {
 		t.Fatalf("published %d (%v)", len(rows), err)
 	}
@@ -96,10 +96,10 @@ func TestConcurrentPublishersAssignGapFreePositions(t *testing.T) {
 	if err = events.Publish(t.Context(), pool); err != nil {
 		t.Fatal(err)
 	}
-	rows, err = events.ListAudit(
+	rows, err = events.List(
 		t.Context(),
 		pool,
-		events.AuditQuery{Stream: true, AfterPosition: new(int64(1000)), Limit: 1},
+		events.Query{Stream: true, AfterPosition: new(int64(1000)), Limit: 1},
 	)
 	if err != nil || len(rows) != 0 {
 		t.Fatalf("duplicate publication: %v (%v)", rows, err)
@@ -114,20 +114,20 @@ func TestPublisherStreamsLateCommitOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 	rollbackOnCleanup(t, tx)
-	first := events.Event{Type: audit.OrgCreated, ActorType: events.ActorSystem, OrgID: &org}
-	if err = events.Record(t.Context(), genDb.New(tx), first); err != nil {
+	first := events.Observation{Type: audit.OrgCreated, OrgID: &org}
+	if err = events.Observe(t.Context(), genDb.New(tx), first); err != nil {
 		t.Fatal(err)
 	}
 	second := first
 	second.Type = audit.OrgUpdated
-	if err = events.Record(t.Context(), genDb.New(pool), second); err != nil {
+	if err = events.Observe(t.Context(), genDb.New(pool), second); err != nil {
 		t.Fatal(err)
 	}
 	if err = events.Publish(t.Context(), pool); err != nil {
 		t.Fatal(err)
 	}
-	query := events.AuditQuery{OrgID: org, Stream: true, Limit: 10}
-	rows, err := events.ListAudit(t.Context(), pool, query)
+	query := events.Query{OrgID: org, Stream: true, Limit: 10}
+	rows, err := events.List(t.Context(), pool, query)
 	if err != nil || len(rows) != 1 || rows[0].Type != second.Type {
 		t.Fatalf("first batch = %v (%v)", rows, err)
 	}
@@ -138,12 +138,12 @@ func TestPublisherStreamsLateCommitOnce(t *testing.T) {
 	if err = events.Publish(t.Context(), pool); err != nil {
 		t.Fatal(err)
 	}
-	rows, err = events.ListAudit(t.Context(), pool, query)
+	rows, err = events.List(t.Context(), pool, query)
 	if err != nil || len(rows) != 1 || rows[0].Type != first.Type {
 		t.Fatalf("late batch = %v (%v)", rows, err)
 	}
 	query.AfterPosition = rows[0].StreamPosition
-	rows, err = events.ListAudit(t.Context(), pool, query)
+	rows, err = events.List(t.Context(), pool, query)
 	if err != nil || len(rows) != 0 {
 		t.Fatalf("duplicates = %v (%v)", rows, err)
 	}
@@ -158,7 +158,7 @@ func rollbackOnCleanup(t *testing.T, tx pgx.Tx) {
 	})
 }
 
-func eventTypesOf(rows []events.AuditEvent) []string {
+func eventTypesOf(rows []events.Entry) []string {
 	out := make([]string, len(rows))
 	for i, r := range rows {
 		out[i] = r.Type

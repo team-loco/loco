@@ -208,10 +208,10 @@ func TestListOrganizationAuditAuthorizationPagingAndFilter(t *testing.T) {
 func recordEvents(t *testing.T, f *eventFixture, types ...string) {
 	t.Helper()
 	for _, kind := range types {
-		if err := events.Record(
+		if err := events.Observe(
 			t.Context(),
 			f.queries,
-			events.Event{Type: kind, ActorType: events.ActorSystem},
+			events.Observation{Type: kind},
 		); err != nil {
 			t.Fatal(err)
 		}
@@ -268,7 +268,7 @@ func TestStreamEventsRequiresSystemAndFollows(t *testing.T) {
 		t.Fatalf("initial events = %v, want %v", initial, want)
 	}
 
-	if recordErr := events.Record(f.owner, f.queries, events.Event{Type: events.BuildFailed}); recordErr != nil {
+	if recordErr := events.Observe(f.owner, f.queries, events.Observation{Type: events.BuildFailed}); recordErr != nil {
 		t.Fatalf("record: %v", recordErr)
 	}
 	publishEvents(t, f.pool)
@@ -281,10 +281,10 @@ func TestStreamEventsRequiresSystemAndFollows(t *testing.T) {
 	}
 	environmentID := uuid.New()
 	for _, kind := range []string{events.ResourceDegraded, events.ResourceRecovered} {
-		if recordErr := events.Record(
+		if recordErr := events.Observe(
 			f.owner,
 			f.queries,
-			events.Event{Type: kind, EnvironmentID: &environmentID},
+			events.Observation{Type: kind, EnvironmentID: &environmentID},
 		); recordErr != nil {
 			t.Fatal(recordErr)
 		}
@@ -355,17 +355,17 @@ func TestStreamEventsDeliversLateCommitsAfterPublishedEvents(t *testing.T) {
 			t.Errorf("rollback: %v", rollbackErr)
 		}
 	}()
-	if recordErr := events.Record(
+	if recordErr := events.Observe(
 		ctx,
 		genDb.New(open),
-		events.Event{Type: events.BuildFailed, ActorType: events.ActorSystem},
+		events.Observation{Type: events.BuildFailed},
 	); recordErr != nil {
 		t.Fatalf("record in open transaction: %v", recordErr)
 	}
-	if recordErr := events.Record(
+	if recordErr := events.Observe(
 		ctx,
 		f.queries,
-		events.Event{Type: events.BuildStarted, ActorType: events.ActorSystem},
+		events.Observation{Type: events.BuildStarted},
 	); recordErr != nil {
 		t.Fatalf("record committed: %v", recordErr)
 	}
@@ -414,10 +414,10 @@ func TestStreamEventsDeliversLateCommitsAfterPublishedEvents(t *testing.T) {
 	}
 	cancel()
 
-	if recordErr := events.Record(
+	if recordErr := events.Observe(
 		t.Context(),
 		f.queries,
-		events.Event{Type: audit.WorkspaceDeleted, ActorType: events.ActorSystem},
+		events.Observation{Type: audit.WorkspaceDeleted},
 	); recordErr != nil {
 		t.Fatalf("record after reconnect: %v", recordErr)
 	}
@@ -503,8 +503,8 @@ func TestListEventsCapsTotalCount(t *testing.T) {
 	t.Parallel()
 	f := newEventFixture(t)
 	if _, err := f.pool.Exec(t.Context(), `
-INSERT INTO events (type, org_id, actor_type)
-SELECT CASE WHEN g = 1 THEN 'build.failed' ELSE 'build.started' END, $1, 'system'
+INSERT INTO events (type, org_id, producer_type)
+SELECT CASE WHEN g = 1 THEN 'build.failed' ELSE 'build.started' END, $1, 'api'
 FROM generate_series(1, $2::int) g`, f.orgID, totalCountCap+5); err != nil {
 		t.Fatal(err)
 	}

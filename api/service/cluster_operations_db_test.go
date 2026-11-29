@@ -310,7 +310,7 @@ VALUES ('cli', 'linux/amd64', $1, $2, $3, 'failed', 'upload', $4, 10, 'Dockerfil
 	} {
 		rows, err := f.pool.Query(
 			t.Context(),
-			`INSERT INTO events(type, actor_type, subject_type, subject_id, deployment_id)
+			`INSERT INTO events(type, producer_type, subject_type, subject_id, deployment_id)
 SELECT $1, 'agent', $2, $3, $4 FROM generate_series(1, 15) RETURNING seq`,
 			subject.event, subject.kind, subject.id, subject.deployment,
 		)
@@ -335,7 +335,7 @@ SELECT $1, 'agent', $2, $3, $4 FROM generate_series(1, 15) RETURNING seq`,
 		}
 	}
 	// More recent unrelated history must not displace this cluster's older events.
-	if _, err := f.pool.Exec(t.Context(), `INSERT INTO events(type, actor_type, subject_type, subject_id)
+	if _, err := f.pool.Exec(t.Context(), `INSERT INTO events(type, producer_type, subject_type, subject_id)
 SELECT 'cluster.health_changed', 'agent', 'cluster', $1 FROM generate_series(1, 10000)`, uuid.New()); err != nil {
 		t.Fatal(err)
 	}

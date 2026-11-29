@@ -365,8 +365,9 @@ func (s *AgentServer) failClusterBuilds(ctx context.Context, params genDb.FailCl
 			if err := FinishBuildDeployments(ctx, qtx, row.ID); err != nil {
 				return err
 			}
-			if err := events.RecordBuildFailure(
-				ctx, qtx, row.ID, row.ResourceID, events.BuildFailureBuild, params.Message,
+			if err := events.ObserveBuild(
+				ctx, qtx, events.Producer{Type: genDb.ProducerTypeApi}, row.ID, row.ResourceID, events.BuildFailed,
+				events.BuildFailureBuild, params.Message, nil,
 			); err != nil {
 				return err
 			}
@@ -393,6 +394,8 @@ func (s *AgentServer) failClusterBuilds(ctx context.Context, params genDb.FailCl
 
 // applyBuildStatus records a build report; a finished build counts as finishing until it settles.
 func (ss *syncSession) applyBuildStatus(ctx context.Context, status *agentv1.BuildStatus) (settleFunc, error) {
+	// The builder reports the build, and the events of the deployments waiting for it.
+	ctx = events.WithProducer(ctx, events.Producer{Type: genDb.ProducerTypeBuilder, ID: &ss.clusterID})
 	if err := protovalidate.Validate(status); err != nil {
 		slog.WarnContext(ctx, "ignoring invalid build status",
 			"cluster_id", ss.clusterID,
@@ -481,6 +484,7 @@ func (s *AgentServer) recordBuildStatus(
 				return err
 			}
 		}
+		builder := events.Producer{Type: genDb.ProducerTypeBuilder, ID: &clusterID}
 		switch status.GetPhase() {
 		case agentv1.BuildPhase_BUILD_PHASE_PENDING:
 			if status.GetMessage() != "" {
@@ -521,24 +525,30 @@ func (s *AgentServer) recordBuildStatus(
 			finished = &buildSource{id: row.ID, key: row.SourceKey}
 			switch params.Status {
 			case genDb.BuildStatusSucceeded:
-				if err := events.RecordBuildOutcome(
+				if err := events.ObserveBuild(
 					ctx,
 					qtx,
+					builder,
 					row.ID,
 					row.ResourceID,
 					events.BuildSucceeded,
+					"",
+					"",
 					map[string]any{events.FieldImageDigest: *params.ImageDigest},
 				); err != nil {
 					return err
 				}
 			case genDb.BuildStatusFailed:
-				if err := events.RecordBuildFailure(
+				if err := events.ObserveBuild(
 					ctx,
 					qtx,
+					builder,
 					row.ID,
 					row.ResourceID,
+					events.BuildFailed,
 					events.BuildFailureBuild,
 					publicFailure,
+					nil,
 				); err != nil {
 					return err
 				}

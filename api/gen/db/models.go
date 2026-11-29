@@ -586,6 +586,51 @@ func (ns NullPrincipalType) Value() (driver.Value, error) {
 	return string(ns.PrincipalType), nil
 }
 
+type ProducerType string
+
+const (
+	ProducerTypeAgent      ProducerType = "agent"
+	ProducerTypeController ProducerType = "controller"
+	ProducerTypeBuilder    ProducerType = "builder"
+	ProducerTypeApi        ProducerType = "api"
+	ProducerTypeScheduler  ProducerType = "scheduler"
+)
+
+func (e *ProducerType) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = ProducerType(s)
+	case string:
+		*e = ProducerType(s)
+	default:
+		return fmt.Errorf("unsupported scan type for ProducerType: %T", src)
+	}
+	return nil
+}
+
+type NullProducerType struct {
+	ProducerType ProducerType `json:"producerType"`
+	Valid        bool         `json:"valid"` // Valid is true if ProducerType is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullProducerType) Scan(value interface{}) error {
+	if value == nil {
+		ns.ProducerType, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.ProducerType.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullProducerType) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.ProducerType), nil
+}
+
 type ResourceType string
 
 const (
@@ -1020,26 +1065,26 @@ type EnvironmentKey struct {
 }
 
 type Event struct {
-	Seq             int64      `json:"seq"`
-	StreamPosition  *int64     `json:"streamPosition"`
-	ID              uuid.UUID  `json:"id"`
-	Type            string     `json:"type"`
-	OrgID           *uuid.UUID `json:"orgId"`
-	WorkspaceID     *uuid.UUID `json:"workspaceId"`
-	ResourceID      *uuid.UUID `json:"resourceId"`
-	EnvironmentID   *uuid.UUID `json:"environmentId"`
-	DeploymentID    *uuid.UUID `json:"deploymentId"`
-	ActorType       string     `json:"actorType"`
-	ActorID         *uuid.UUID `json:"actorId"`
-	ActorTokenName  *string    `json:"actorTokenName"`
-	ActorTokenType  *string    `json:"actorTokenType"`
-	ActedAsOperator bool       `json:"actedAsOperator"`
-	SubjectType     *string    `json:"subjectType"`
-	SubjectID       *uuid.UUID `json:"subjectId"`
-	RequestID       *string    `json:"requestId"`
-	Traceparent     *string    `json:"traceparent"`
-	Data            []byte     `json:"data"`
-	CreatedAt       time.Time  `json:"createdAt"`
+	Seq            int64        `json:"seq"`
+	StreamPosition *int64       `json:"streamPosition"`
+	ID             uuid.UUID    `json:"id"`
+	Type           string       `json:"type"`
+	OrgID          *uuid.UUID   `json:"orgId"`
+	WorkspaceID    *uuid.UUID   `json:"workspaceId"`
+	ResourceID     *uuid.UUID   `json:"resourceId"`
+	EnvironmentID  *uuid.UUID   `json:"environmentId"`
+	DeploymentID   *uuid.UUID   `json:"deploymentId"`
+	ProducerType   ProducerType `json:"producerType"`
+	ProducerID     *uuid.UUID   `json:"producerId"`
+	SubjectType    *string      `json:"subjectType"`
+	SubjectID      *uuid.UUID   `json:"subjectId"`
+	Reason         string       `json:"reason"`
+	Message        string       `json:"message"`
+	RequestID      *string      `json:"requestId"`
+	Traceparent    *string      `json:"traceparent"`
+	Data           []byte       `json:"data"`
+	OccurredAt     time.Time    `json:"occurredAt"`
+	RecordedAt     time.Time    `json:"recordedAt"`
 }
 
 type EventStreamCounter struct {

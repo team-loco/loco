@@ -137,7 +137,7 @@ func TestBuildsQueuedOnAClusterThatDisabledBuildsFail(t *testing.T) {
 	if err := session.sendPendingNow(f.ctx); err != nil {
 		t.Fatalf("send pending again: %v", err)
 	}
-	f.wantBuildOutcome(t, id, events.BuildFailed, events.FieldMessage, buildsDisabledMessage)
+	f.wantBuildOutcome(t, id, events.BuildFailed, genDb.ProducerTypeApi, buildsDisabledMessage, nil)
 }
 
 func TestRegisterAndHeartbeatRecordTheClusterRole(t *testing.T) {

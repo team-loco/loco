@@ -526,7 +526,8 @@ with session(repo / "tests/ui/out/system") as browser:
                         "id": "e1",
                         "type": "cluster.silent",
                         "title": "cluster.silent",
-                        "createdAt": stamp(120),
+                        "producer": {"type": "scheduler"},
+                        "occurredAt": stamp(120),
                     }
                 ],
                 "records": [
@@ -555,6 +556,7 @@ with session(repo / "tests/ui/out/system") as browser:
     expect(activity.nth(0)).to_contain_text("Paused a cluster")
     expect(activity.nth(0)).to_contain_text("Olivia Ops")
     expect(activity.nth(1)).to_contain_text("cluster.silent")
+    expect(activity.nth(1)).to_contain_text("Loco scheduler")
     expect(activity.nth(2)).to_contain_text("Resumed a cluster")
     expect(activity.nth(2)).to_contain_text("Loco")
     context.unroute(operations)

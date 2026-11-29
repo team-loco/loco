@@ -249,7 +249,7 @@ func (s *DeploymentServer) cancelDeployment(
 		events.FieldKept:         kept,
 		events.FieldRollbacks:    rollbacks,
 	}
-	if err = events.Record(ctx, qtx, events.Event{
+	if err = events.Observe(ctx, qtx, events.Observation{
 		Type:          events.DeploymentCanceled,
 		WorkspaceID:   new(resource.WorkspaceID),
 		ResourceID:    new(resource.ID),

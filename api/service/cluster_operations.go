@@ -82,7 +82,6 @@ func (s *ClusterAdminServer) GetClusterOperations(
 	for _, row := range entries {
 		entry := eventToProto(row.Event)
 		entry.Title, entry.Severity = row.Title, row.Severity
-		entry.ActorName, entry.ActorEmail = row.ActorName, row.ActorEmail
 		out.Events = append(out.Events, entry)
 	}
 	// The cluster's audit records belong to the installation audit, which only its admins read.

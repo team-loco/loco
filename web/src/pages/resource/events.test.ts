@@ -11,8 +11,9 @@ function event(reason: string, type: string, minutesAgo: number, placementId = "
 		create(EventSchema, {
 			id: `${placementId}-${minutesAgo.toString()}`,
 			type,
-			data: { reason, placementId },
-			createdAt: msToTimestamp(NOW_MS - minutesAgo * 60_000),
+			reason,
+			data: { placementId },
+			occurredAt: msToTimestamp(NOW_MS - minutesAgo * 60_000),
 		}),
 	);
 }

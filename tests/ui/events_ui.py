@@ -37,12 +37,14 @@ environment = sql(
 base = f"/org/{org}/wks/{workspace}"
 sql(
     state,
-    f"""INSERT INTO events(type,org_id,workspace_id,resource_id,environment_id,deployment_id,actor_type,actor_id,subject_type,request_id,data,created_at)
-SELECT kind,'{org}','{workspace}','{resource}',CASE WHEN kind='resource.degraded' OR kind LIKE 'deployment.%' THEN '{environment}'::uuid ELSE NULL END,CASE WHEN kind='deployment.ready' OR (kind='resource.degraded' AND n=1) THEN '7c41e90a-31d2-4c8e-b5f6-0a9e8d7c6b5a'::uuid END,'user','{owner}',split_part(kind,'.',1),'req-events-ui',
+    f"""INSERT INTO events(type,org_id,workspace_id,resource_id,environment_id,deployment_id,producer_type,subject_type,request_id,reason,message,data,occurred_at)
+SELECT kind,'{org}','{workspace}','{resource}',CASE WHEN kind='resource.degraded' OR kind LIKE 'deployment.%' THEN '{environment}'::uuid ELSE NULL END,CASE WHEN kind='deployment.ready' OR (kind='resource.degraded' AND n=1) THEN '7c41e90a-31d2-4c8e-b5f6-0a9e8d7c6b5a'::uuid END,'agent',split_part(kind,'.',1),'req-events-ui',
+CASE WHEN kind='resource.degraded' THEN CASE WHEN n=1 THEN 'restarting' ELSE 'out_of_memory' END ELSE '' END,
+CASE WHEN kind='resource.degraded' THEN CASE WHEN n=1 THEN 'Back-off restarting app ' || repeat('layer-', 40) || repeat('0123456789abcdef', 12) ELSE 'The service ran out of memory. Increase its memory limit or reduce memory usage.' END WHEN kind='build.failed' THEN 'Build failed: package installation exited with code 1.' ELSE '' END,
 jsonb_build_object('region','us-ca-1','environmentId','{environment}') || CASE
-WHEN kind='resource.degraded' THEN jsonb_build_object('reason',CASE WHEN n=1 THEN 'restarting' ELSE 'out_of_memory' END,'message',CASE WHEN n=1 THEN 'Back-off restarting app ' || repeat('layer-', 40) || repeat('0123456789abcdef', 12) ELSE 'The service ran out of memory. Increase its memory limit or reduce memory usage.' END)
 WHEN kind LIKE 'deployment.%' THEN jsonb_build_object('deploymentId','7c41e90a-31d2-4c8e-b5f6-0a9e8d7c6b5a')
-ELSE jsonb_build_object('buildId','32c7419e-0000-4000-8000-000000000001','message','Build failed: package installation exited with code 1.') END,NOW()-n*INTERVAL '1 minute'
+WHEN kind='build.failed' THEN jsonb_build_object('buildId','32c7419e-0000-4000-8000-000000000001')
+ELSE '{{}}'::jsonb END,NOW()-n*INTERVAL '1 minute'
 FROM (VALUES(1,'resource.degraded'),(2,'resource.degraded'),(3,'deployment.ready'),(4,'deployment.failed'),(5,'build.failed')) AS records(n,kind)
 ORDER BY n DESC;""",
 )
@@ -117,10 +119,10 @@ with session(out) as browser:
     ).to_have_count(0)
     events.get_by_role("row", name="Degraded in us-ca-1", exact=True).first.click()
     drawer = page.get_by_role("dialog", name="Degraded in us-ca-1", exact=True)
-    expect(drawer.get_by_role("region", name="Attributes")).to_contain_text(
-        "Olivia Owner"
-    )
     attributes = drawer.get_by_role("region", name="Attributes")
+    expect(
+        drawer.get_by_role("button", name="Only events with producer agent", exact=True)
+    ).to_be_visible()
     expect(attributes).to_contain_text("production")
     expect(attributes).to_contain_text("restarting")
     expect(attributes.get_by_role("link")).to_have_count(1)
@@ -132,7 +134,8 @@ with session(out) as browser:
         )
     ).to_be_visible()
     raw_event = drawer.get_by_role("region", name="Raw event")
-    expect(raw_event).to_contain_text('"actor_type": "user"')
+    expect(raw_event).to_contain_text('"producer"')
+    expect(raw_event).to_contain_text('"type": "agent"')
     assert raw_event.locator("pre").evaluate("el => el.scrollWidth > el.clientWidth")
     expect(raw_event.get_by_role("button", name="Wrap lines")).to_have_count(0)
     wait_for_query(page, lambda query: "event" in query)
@@ -233,9 +236,9 @@ with session(out) as browser:
     before_count = int(re.search(r"\d+", all_events.inner_text()).group())
     sql(
         state,
-        f"""INSERT INTO events(type,org_id,workspace_id,resource_id,environment_id,actor_type,subject_type,subject_id,data)
-VALUES('resource.recovered','{org}','{workspace}','{resource}','{environment}','system','resource','{resource}',
-jsonb_build_object('region','us-ca-2','message','Recovered after reconnect'));""",
+        f"""INSERT INTO events(type,org_id,workspace_id,resource_id,environment_id,producer_type,subject_type,subject_id,message,data)
+VALUES('resource.recovered','{org}','{workspace}','{resource}','{environment}','api','resource','{resource}','Recovered after reconnect',
+jsonb_build_object('region','us-ca-2'));""",
     )
     expect(all_events).to_contain_text(str(before_count + 1), timeout=15000)
     expect(
@@ -248,8 +251,8 @@ jsonb_build_object('region','us-ca-2','message','Recovered after reconnect'));""
     # Mount directly on an older page: published history is already viewed, not new.
     sql(
         state,
-        f"""INSERT INTO events(type,org_id,workspace_id,resource_id,environment_id,actor_type,data,created_at)
-SELECT 'resource.recovered','{org}','{workspace}','{resource}','{environment}','system',jsonb_build_object('region','history','message','Published history '||n),NOW()-INTERVAL '3 minutes'
+        f"""INSERT INTO events(type,org_id,workspace_id,resource_id,environment_id,producer_type,message,data,occurred_at)
+SELECT 'resource.recovered','{org}','{workspace}','{resource}','{environment}','api','Published history '||n,jsonb_build_object('region','history'),NOW()-INTERVAL '3 minutes'
 FROM generate_series(1,30) n;""",
     )
     deadline = time.monotonic() + 10
@@ -271,8 +274,8 @@ FROM generate_series(1,30) n;""",
     # An event whose transaction timestamp predates mount still counts after publication.
     sql(
         state,
-        f"""INSERT INTO events(type,org_id,workspace_id,resource_id,environment_id,actor_type,data,created_at)
-VALUES('resource.recovered','{org}','{workspace}','{resource}','{environment}','system',jsonb_build_object('region','late-commit','message','Late transaction'),NOW()-INTERVAL '2 minutes');""",
+        f"""INSERT INTO events(type,org_id,workspace_id,resource_id,environment_id,producer_type,message,data,occurred_at)
+VALUES('resource.recovered','{org}','{workspace}','{resource}','{environment}','api','Late transaction',jsonb_build_object('region','late-commit'),NOW()-INTERVAL '2 minutes');""",
     )
     events.get_by_role("button", name="1 new event", exact=True).click(timeout=15000)
     expect(
@@ -280,8 +283,8 @@ VALUES('resource.recovered','{org}','{workspace}','{resource}','{environment}','
     ).to_be_visible()
     page_change_id = sql(
         state,
-        f"""INSERT INTO events(type,org_id,workspace_id,resource_id,environment_id,actor_type,data)
-VALUES('resource.recovered','{org}','{workspace}','{resource}','{environment}','system',jsonb_build_object('region','page-change','message','Delivered before paging')) RETURNING id;""",
+        f"""INSERT INTO events(type,org_id,workspace_id,resource_id,environment_id,producer_type,message,data)
+VALUES('resource.recovered','{org}','{workspace}','{resource}','{environment}','api','Delivered before paging',jsonb_build_object('region','page-change')) RETURNING id;""",
     ).strip()
     page.wait_for_function(
         "id => Object.hasOwn(window.__eventStreamCursorById, id)", arg=page_change_id
@@ -317,8 +320,8 @@ VALUES('resource.recovered','{org}','{workspace}','{resource}','{environment}','
     resumed_history.value.finished()
     paused_id = sql(
         state,
-        f"""INSERT INTO events(type,org_id,workspace_id,resource_id,environment_id,actor_type,data)
-VALUES('resource.recovered','{org}','{workspace}','{resource}','{environment}','system',jsonb_build_object('region','paused-update','message','Paused update')) RETURNING id;""",
+        f"""INSERT INTO events(type,org_id,workspace_id,resource_id,environment_id,producer_type,message,data)
+VALUES('resource.recovered','{org}','{workspace}','{resource}','{environment}','api','Paused update',jsonb_build_object('region','paused-update')) RETURNING id;""",
     ).strip()
     page.wait_for_function(
         "id => Object.hasOwn(window.__eventStreamCursorById, id)", arg=paused_id
@@ -367,8 +370,8 @@ VALUES('resource.recovered','{org}','{workspace}','{resource}','{environment}','
     expect(page).to_have_url(re.compile(r"view=logs"))
     sql(
         state,
-        f"""INSERT INTO events(type,org_id,workspace_id,resource_id,environment_id,actor_type,data,created_at)
-VALUES('resource.recovered','{org}','{workspace}','{resource}','{environment}','system',jsonb_build_object('region','before-remount','message','Published before remount'),NOW()-INTERVAL '2 minutes');""",
+        f"""INSERT INTO events(type,org_id,workspace_id,resource_id,environment_id,producer_type,message,data,occurred_at)
+VALUES('resource.recovered','{org}','{workspace}','{resource}','{environment}','api','Published before remount',jsonb_build_object('region','before-remount'),NOW()-INTERVAL '2 minutes');""",
     )
     deadline = time.monotonic() + 10
     while int(sql(state, "SELECT count(*) FROM events WHERE stream_position IS NULL")):
@@ -425,8 +428,8 @@ VALUES('resource.recovered','{org}','{workspace}','{resource}','{environment}','
     batches = page.evaluate("window.__eventStreamBatches")
     sql(
         state,
-        f"""INSERT INTO events(type,org_id,workspace_id,resource_id,environment_id,actor_type,data)
-VALUES('resource.recovered','{org}','{workspace}','{resource}','{environment}','system',jsonb_build_object('region','outside-range','message','Outside historical range'));""",
+        f"""INSERT INTO events(type,org_id,workspace_id,resource_id,environment_id,producer_type,message,data)
+VALUES('resource.recovered','{org}','{workspace}','{resource}','{environment}','api','Outside historical range',jsonb_build_object('region','outside-range'));""",
     )
     deadline = time.monotonic() + 10
     while int(sql(state, "SELECT count(*) FROM events WHERE stream_position IS NULL")):
@@ -488,9 +491,9 @@ VALUES('resource.recovered','{org}','{workspace}','{resource}','{environment}','
         page.goto(state["ui_url"] + base + "/observability?view=events")
     sql(
         state,
-        f"""INSERT INTO events(type,org_id,workspace_id,resource_id,environment_id,actor_type,subject_type,subject_id,data)
-VALUES('resource.recovered','{org}','{workspace}','{resource}','{environment}','system','resource','{resource}',
-jsonb_build_object('region','us-ca-3','message','Recovered for resource reader'));""",
+        f"""INSERT INTO events(type,org_id,workspace_id,resource_id,environment_id,producer_type,subject_type,subject_id,message,data)
+VALUES('resource.recovered','{org}','{workspace}','{resource}','{environment}','api','resource','{resource}','Recovered for resource reader',
+jsonb_build_object('region','us-ca-3'));""",
     )
     expect(
         page.get_by_role("row", name="Recovered in us-ca-3", exact=True)

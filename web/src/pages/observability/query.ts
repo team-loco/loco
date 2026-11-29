@@ -55,6 +55,7 @@ export type FieldKey =
 	| "severity"
 	| "reason"
 	| "actor"
+	| "producer"
 	| "actor_type"
 	| "target"
 	| "request"
@@ -89,7 +90,8 @@ export const FIELDS: FieldDef[] = [
 	{ key: "method", label: "HTTP method", views: ["logs"], negate: ["logs"] },
 	{ key: "severity", label: "Severity", views: ["events"], negate: ["events"] },
 	{ key: "reason", label: "Reason", views: ["events"], negate: ["events"] },
-	{ key: "actor", label: "Actor", views: EVENT_VIEWS, negate: EVENT_VIEWS },
+	{ key: "actor", label: "Actor", views: AUDIT, negate: AUDIT },
+	{ key: "producer", label: "Reported by", views: ["events"], negate: ["events"] },
 	{ key: "actor_type", label: "How the actor signed in", views: AUDIT, negate: AUDIT },
 	{ key: "target", label: "Event subject", views: AUDIT, negate: AUDIT },
 	{ key: "type", label: "Event type", views: EVENT_VIEWS, negate: EVENT_VIEWS },

@@ -341,7 +341,7 @@ func TestOwnedEventStreamSurvivesIssuerDeletionUntilRevocation(t *testing.T) {
 	if err = f.queries.DeleteUser(t.Context(), userID); err != nil {
 		t.Fatal(err)
 	}
-	if err = events.Record(f.owner, f.queries, events.Event{
+	if err = events.Observe(f.owner, f.queries, events.Observation{
 		Type: audit.WorkspaceCreated, OrgID: new(uuid.MustParse(f.orgID)), WorkspaceID: &workspaceID,
 	}); err != nil {
 		t.Fatal(err)
@@ -384,7 +384,7 @@ func newStreamCredentialFixture(t *testing.T) (*eventFixture, uuid.UUID, uuid.UU
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = events.Record(f.owner, f.queries, events.Event{
+	if err = events.Observe(f.owner, f.queries, events.Observation{
 		Type: audit.WorkspaceCreated, OrgID: new(uuid.MustParse(f.orgID)), WorkspaceID: &workspaceID,
 	}); err != nil {
 		t.Fatal(err)

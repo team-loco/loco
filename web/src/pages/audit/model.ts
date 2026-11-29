@@ -1,7 +1,6 @@
-import { create, toJson, type JsonObject, type JsonValue } from "@bufbuild/protobuf";
-import { ValueSchema, type Value } from "@bufbuild/protobuf/wkt";
+import { toJson, type JsonObject, type JsonValue } from "@bufbuild/protobuf";
+import { ValueSchema, type Timestamp, type Value } from "@bufbuild/protobuf/wkt";
 import type { AuditRecord } from "@gen/loco/audit/v1/audit_pb";
-import { EventSchema, type Event } from "@gen/loco/event/v1/event_pb";
 
 import { eventTypesQuery } from "@/lib/audit-query";
 import { hasBoolean } from "@/pages/observability/query";
@@ -81,8 +80,31 @@ export function auditQuery(types: readonly string[], actor: string, search: stri
 	return [...filters, filters.length > 0 && hasBoolean(text) ? `(${text})` : text].filter((p) => p !== "").join(" ");
 }
 
-/** The row model's shape for an audit record: the principal as actor, the target as subject, changes as old and new. */
-export function auditEvent(record: AuditRecord): Event {
+/** An audit record in the row model's shape: the principal as actor, the target as subject, changes as old and new. */
+export interface AuditEntry {
+	record: AuditRecord;
+	seq: bigint;
+	id: string;
+	type: string;
+	orgId: string;
+	orgName: string;
+	workspaceId: string;
+	resourceId: string;
+	environmentId: string;
+	actorType: string;
+	actorId: string;
+	actorName: string;
+	actorEmail: string;
+	actorTokenType: string;
+	actedAsOperator: boolean;
+	subjectType: string;
+	subjectId: string;
+	requestId: string;
+	data: JsonObject;
+	createdAt: Timestamp | undefined;
+}
+
+export function auditEvent(record: AuditRecord): AuditEntry {
 	const json = (value: Value | undefined): JsonValue => (value === undefined ? null : toJson(ValueSchema, value));
 	const changes = Object.entries(record.changes);
 	const data: JsonObject = { ...record.data };
@@ -90,7 +112,8 @@ export function auditEvent(record: AuditRecord): Event {
 		data["old"] = Object.fromEntries(changes.map(([field, c]) => [field, json(c.before)]));
 		data["new"] = Object.fromEntries(changes.map(([field, c]) => [field, json(c.after)]));
 	}
-	return create(EventSchema, {
+	return {
+		record,
 		seq: record.seq,
 		id: record.id,
 		type: record.action,
@@ -109,12 +132,12 @@ export function auditEvent(record: AuditRecord): Event {
 		subjectId: record.target?.id ?? "",
 		requestId: record.requestId,
 		data,
-		...(record.occurredAt === undefined ? {} : { createdAt: record.occurredAt }),
-	});
+		createdAt: record.occurredAt,
+	};
 }
 
 export interface AuditRow {
-	event: Event;
+	event: AuditEntry;
 	ms: number;
 	actor: AuditActor;
 	label: string;
@@ -126,13 +149,13 @@ export interface AuditRow {
 	environment: string;
 }
 
-function orgLabel(event: Event, names: ReadonlyMap<string, string>): string {
+function orgLabel(event: AuditEntry, names: ReadonlyMap<string, string>): string {
 	return event.orgName || (names.get(event.orgId) ?? event.orgId.slice(-8));
 }
 
 /** `names` maps the organization, workspace, resource and environment IDs the caller can read to their names. */
 export function auditRow(
-	event: Event,
+	event: AuditEntry,
 	users: ReadonlyMap<string, AuditUser>,
 	names: ReadonlyMap<string, string>,
 ): AuditRow {

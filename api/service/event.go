@@ -79,22 +79,22 @@ func uuidString(id *uuid.UUID) string {
 
 func eventToProto(e genDb.Event) *eventv1.Event {
 	out := &eventv1.Event{
-		Seq:             e.Seq,
-		Id:              e.ID.String(),
-		Type:            e.Type,
-		OrgId:           uuidString(e.OrgID),
-		WorkspaceId:     uuidString(e.WorkspaceID),
-		ResourceId:      uuidString(e.ResourceID),
-		EnvironmentId:   uuidString(e.EnvironmentID),
-		DeploymentId:    uuidString(e.DeploymentID),
-		ActorType:       e.ActorType,
-		ActorId:         uuidString(e.ActorID),
-		ActorTokenType:  derefString(e.ActorTokenType),
-		SubjectType:     derefString(e.SubjectType),
-		SubjectId:       uuidString(e.SubjectID),
-		RequestId:       derefString(e.RequestID),
-		CreatedAt:       timestamppb.New(e.CreatedAt),
-		ActedAsOperator: e.ActedAsOperator,
+		Seq:           e.Seq,
+		Id:            e.ID.String(),
+		Type:          e.Type,
+		OrgId:         uuidString(e.OrgID),
+		WorkspaceId:   uuidString(e.WorkspaceID),
+		ResourceId:    uuidString(e.ResourceID),
+		EnvironmentId: uuidString(e.EnvironmentID),
+		DeploymentId:  uuidString(e.DeploymentID),
+		Producer:      &eventv1.Producer{Type: string(e.ProducerType), Id: uuidString(e.ProducerID)},
+		SubjectType:   derefString(e.SubjectType),
+		SubjectId:     uuidString(e.SubjectID),
+		Reason:        e.Reason,
+		Message:       e.Message,
+		RequestId:     derefString(e.RequestID),
+		OccurredAt:    timestamppb.New(e.OccurredAt),
+		RecordedAt:    timestamppb.New(e.RecordedAt),
 	}
 	var data map[string]any
 	if err := json.Unmarshal(e.Data, &data); err == nil {
@@ -136,14 +136,14 @@ func (s *EventServer) ListEvents(
 	total, err := totalCount(ctx, req.GetIncludeTotalCount(), func(ctx context.Context, limit int32) (int64, error) {
 		counted := query
 		counted.Limit = limit
-		return events.CountAudit(ctx, s.db, counted)
+		return events.Count(ctx, s.db, counted)
 	})
 	if err != nil {
 		return nil, fmt.Errorf("count audit events: %w", err)
 	}
 	query.BeforeSeq = int64(before)
 	query.Limit = pageSize + 1
-	rows, err := s.listAuditEvents(ctx, query)
+	rows, err := s.listEvents(ctx, query)
 	if err != nil {
 		return nil, fmt.Errorf("list audit events: %w", err)
 	}
@@ -166,8 +166,8 @@ func (s *EventServer) ListEvents(
 	return response, nil
 }
 
-func (s *EventServer) facets(ctx context.Context, query events.AuditQuery) ([]*eventv1.EventFacet, error) {
-	rows, err := events.FacetAudit(ctx, s.db, query)
+func (s *EventServer) facets(ctx context.Context, query events.Query) ([]*eventv1.EventFacet, error) {
+	rows, err := events.Facets(ctx, s.db, query)
 	if err != nil {
 		return nil, fmt.Errorf("count event facets: %w", err)
 	}
@@ -364,20 +364,22 @@ func (s *EventServer) authorizeEventScope(
 	return eventScope{kind: eventScopeOrg, orgID: orgID}, nil
 }
 
-func (s *EventServer) listAuditEvents(ctx context.Context, query events.AuditQuery) ([]*eventv1.Event, error) {
-	rows, err := events.ListAudit(ctx, s.db, query)
+func (s *EventServer) listEvents(ctx context.Context, query events.Query) ([]*eventv1.Event, error) {
+	rows, err := events.List(ctx, s.db, query)
 	if err != nil {
 		return nil, err
 	}
+	return entriesProto(rows), nil
+}
+
+func entriesProto(rows []events.Entry) []*eventv1.Event {
 	out := make([]*eventv1.Event, len(rows))
 	for i, row := range rows {
 		out[i] = eventToProto(row.Event)
-		out[i].ActorEmail = derefString(row.ActorEmail)
-		out[i].ActorName = derefString(row.ActorName)
 		out[i].Title, out[i].Severity, out[i].Region = row.Title, row.Severity, row.Region
 		out[i].OrgName = row.OrgName
 	}
-	return out, nil
+	return out
 }
 
 func (s *EventServer) StreamEvents(
@@ -434,7 +436,7 @@ func (s *EventServer) StreamEvents(
 	for {
 		pollCtx, span := tracing.StartLinked(ctx, eventStreamPollSpan)
 		query.Stream, query.AfterPosition, query.Limit = true, new(int64(position)), streamBatch
-		rows, readErr := events.ListAudit(pollCtx, s.db, query)
+		rows, readErr := events.List(pollCtx, s.db, query)
 		err = readErr
 		tracing.EndLive(ctx, span, err)
 		if err != nil {
@@ -444,16 +446,8 @@ func (s *EventServer) StreamEvents(
 			return fmt.Errorf("read events for stream: %w", err)
 		}
 		if len(rows) > 0 {
-			batch := make([]*eventv1.Event, len(rows))
-			for i, row := range rows {
-				batch[i] = eventToProto(row.Event)
-				batch[i].Title, batch[i].Severity, batch[i].Region = row.Title, row.Severity, row.Region
-				batch[i].ActorEmail, batch[i].ActorName = derefString(row.ActorEmail), derefString(row.ActorName)
-				batch[i].OrgName = row.OrgName
-			}
-			last := rows[len(rows)-1]
-			position = eventPosition(*last.StreamPosition)
-			resp := &eventv1.StreamEventsResponse{Events: batch, Cursor: position.encode()}
+			position = eventPosition(*rows[len(rows)-1].StreamPosition)
+			resp := &eventv1.StreamEventsResponse{Events: entriesProto(rows), Cursor: position.encode()}
 			if err = ctx.Err(); err != nil {
 				return err
 			}
@@ -518,14 +512,14 @@ func parseEventFilter(req *eventv1.ListEventsRequest) (logquery.Expr, error) {
 	return filter, nil
 }
 
-func auditQuery(req *eventv1.ListEventsRequest, scope eventScope, filter logquery.Expr) (events.AuditQuery, error) {
-	query := events.AuditQuery{
+func auditQuery(req *eventv1.ListEventsRequest, scope eventScope, filter logquery.Expr) (events.Query, error) {
+	query := events.Query{
 		OrgID: scope.orgID, InstallationOnly: req.GetInstallationOnly(), Filter: filter, Types: req.GetTypes(),
 	}
 	if req.GetAfterCursor() != "" {
 		position, err := decodeEventPosition(req.GetAfterCursor())
 		if err != nil || position < 0 {
-			return events.AuditQuery{}, fieldError(
+			return events.Query{}, fieldError(
 				"after_cursor",
 				"invalid event cursor",
 				"",
@@ -544,7 +538,7 @@ func auditQuery(req *eventv1.ListEventsRequest, scope eventScope, filter logquer
 	if req.GetEnvironmentId() != "" {
 		id, err := parseID("environment_id", req.GetEnvironmentId())
 		if err != nil {
-			return events.AuditQuery{}, err
+			return events.Query{}, err
 		}
 		query.EnvironmentID = &id
 	}

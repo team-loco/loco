@@ -14,9 +14,9 @@ func TestAuditFilterScanBounds(t *testing.T) {
 	pool := dbtest.NewPool(t)
 	org, workspace, resource, environment := uuid.New(), uuid.New(), uuid.New(), uuid.New()
 	_, err := pool.Exec(t.Context(), `
-INSERT INTO events (type, org_id, workspace_id, resource_id, environment_id, actor_type, created_at)
+INSERT INTO events (type, org_id, workspace_id, resource_id, environment_id, producer_type, occurred_at)
 SELECT CASE WHEN g = 1 THEN 'rare' ELSE 'common' END,
-       $1, $2, $3, CASE WHEN g = 1 THEN $4::uuid END, 'system',
+       $1, $2, $3, CASE WHEN g = 1 THEN $4::uuid END, 'api',
        '2026-01-01'::timestamptz + (50001 - g) * interval '1 second'
 FROM generate_series(1, 50000) g`, org, workspace, resource, environment)
 	if err != nil {
@@ -55,7 +55,7 @@ FROM generate_series(1, 50000) g`, org, workspace, resource, environment)
 				if err != nil {
 					t.Fatal(err)
 				}
-				sql, args := auditSQL(AuditQuery{
+				sql, args := listSQL(Query{
 					OrgID: org, WorkspaceID: scope.workspaceID, ResourceID: scope.resourceID,
 					EnvironmentID: filter.environment, Start: filter.start, End: filter.end, Filter: expr, Limit: 101,
 				})

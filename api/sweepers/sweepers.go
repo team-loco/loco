@@ -10,8 +10,12 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/team-loco/loco/api/events"
 	genDb "github.com/team-loco/loco/api/gen/db"
 )
+
+// scheduler is the producer of the events the sweepers record.
+var scheduler = events.Producer{Type: genDb.ProducerTypeScheduler}
 
 const (
 	sweepRanAttr          = "loco.sweep.ran"

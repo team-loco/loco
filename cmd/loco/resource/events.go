@@ -33,7 +33,7 @@ func newEventsCmd() *cobra.Command {
 Examples:
   loco resource events myapp
   loco resource events myapp --limit 20
-  loco resource events myapp --query '@type:deployment.* -@actor_type:system'
+  loco resource events myapp --query '@type:deployment.* -@producer:api'
   loco resource events myapp --output json`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -109,7 +109,7 @@ Examples:
 	cmdutil.AddWorkspaceFlags(cmd)
 	cmd.Flags().String("output", "table", "Output format (table, json)")
 	cmd.Flags().Int32("limit", 0, "Maximum number of events to display (0 = all)")
-	cmd.Flags().StringP("query", "q", "", "Only events matching this audit query, such as '@type:deployment.*'")
+	cmd.Flags().StringP("query", "q", "", "Only events matching this event query, such as '@type:deployment.*'")
 
 	return cmd
 }
@@ -140,9 +140,10 @@ func renderEventsTable(stdout io.Writer, events []*eventv1.Event) error {
 	rows := make([][]string, 0, len(events))
 	for _, event := range events {
 		rows = append(rows, []string{
-			event.GetCreatedAt().AsTime().Format(time.RFC3339),
+			event.GetOccurredAt().AsTime().Format(time.RFC3339),
 			event.GetType(),
-			event.GetData().GetFields()["message"].GetStringValue(),
+			event.GetProducer().GetType(),
+			event.GetMessage(),
 		})
 	}
 	cellStyle := lipgloss.NewStyle().Padding(0, 1)
@@ -155,7 +156,7 @@ func renderEventsTable(stdout io.Writer, events []*eventv1.Event) error {
 		BorderLeft(false).
 		BorderRight(false).
 		BorderColumn(false).
-		Headers("TIME", "TYPE", "MESSAGE").
+		Headers("TIME", "TYPE", "PRODUCER", "MESSAGE").
 		Rows(rows...).
 		StyleFunc(func(row, _ int) lipgloss.Style {
 			if row == table.HeaderRow {

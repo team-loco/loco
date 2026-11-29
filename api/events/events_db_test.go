@@ -6,19 +6,17 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/team-loco/loco/api/audit"
 	"github.com/team-loco/loco/api/db/dbtest"
 	"github.com/team-loco/loco/api/events"
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/pkg/tracing"
 	"github.com/team-loco/loco/api/pkg/tracingtest"
 	"github.com/team-loco/loco/api/reqctx"
-	"github.com/team-loco/loco/internal/logquery"
 )
 
 const ownerEmail = "owner@acme.test"
 
-func TestRecordFillsActorScopeAndRequest(t *testing.T) {
+func TestObserveFillsProducerScopeAndRequest(t *testing.T) {
 	pool := dbtest.NewPool(t)
 	q := genDb.New(pool)
 	ctx := t.Context()
@@ -38,40 +36,46 @@ func TestRecordFillsActorScopeAndRequest(t *testing.T) {
 		t.Fatalf("workspace: %v", scanErr)
 	}
 
-	entity := genDb.Entity{Type: genDb.EntityTypeUser, ID: owner.ID}
 	reqCtx := reqctx.WithPrincipal(ctx, reqctx.Principal{
-		Entity:    entity,
+		Entity:    genDb.Entity{Type: genDb.EntityTypeUser, ID: owner.ID},
 		ActorType: genDb.DeploymentActorTypeUser,
 		ActorID:   owner.ID,
 	})
 	reqCtx = reqctx.WithRequest(reqCtx, reqctx.Request{ID: "req-1"})
-	if recordErr := events.Record(reqCtx, q, events.Event{
-		Type:        audit.EnvironmentCreated,
+	if recordErr := events.Observe(reqCtx, q, events.Observation{
+		Type:        events.BuildCreated,
 		WorkspaceID: new(wsID),
-		SubjectType: "environment",
+		SubjectType: events.SubjectBuild,
 		SubjectID:   new(uuid.New()),
 		Data:        map[string]any{"name": "staging"},
 	}); recordErr != nil {
 		t.Fatalf("record: %v", recordErr)
 	}
-	if recordErr := events.Record(
-		reqCtx,
-		q,
-		events.Event{Type: audit.ClusterRegistered, ActorType: "agent"},
-	); recordErr != nil {
+	cluster := uuid.New()
+	observedAt := time.Date(2026, time.March, 1, 12, 0, 0, 0, time.UTC)
+	agentCtx := events.WithProducer(ctx, events.Producer{Type: genDb.ProducerTypeAgent, ID: &cluster})
+	if recordErr := events.Observe(agentCtx, q, events.Observation{
+		Type: events.ResourceDegraded, Reason: "restarting", Message: "container exited with code 42",
+		OccurredAt: observedAt,
+	}); recordErr != nil {
 		t.Fatalf("record agent event: %v", recordErr)
 	}
+	builder := events.Producer{Type: genDb.ProducerTypeBuilder, ID: &cluster}
+	if recordErr := events.Observe(
+		agentCtx,
+		q,
+		events.Observation{Type: events.BuildFailed, Producer: &builder},
+	); recordErr != nil {
+		t.Fatalf("record builder event: %v", recordErr)
+	}
 
-	rows, err := events.ListAudit(ctx, pool, events.AuditQuery{OrgID: org.ID, Limit: 10})
+	rows, err := events.List(ctx, pool, events.Query{OrgID: org.ID, Limit: 10})
 	if err != nil || len(rows) != 1 {
 		t.Fatalf("org events = %d (%v)", len(rows), err)
 	}
-	if rows[0].ActorEmail == nil || *rows[0].ActorEmail != ownerEmail {
-		t.Fatalf("actor email = %v", rows[0].ActorEmail)
-	}
 	ev := rows[0].Event
-	if ev.ActorType != "user" || ev.ActorID == nil || *ev.ActorID != owner.ID {
-		t.Fatalf("actor = %s %v", ev.ActorType, ev.ActorID)
+	if ev.ProducerType != genDb.ProducerTypeApi || ev.ProducerID != nil {
+		t.Fatalf("producer = %s %v, want the API", ev.ProducerType, ev.ProducerID)
 	}
 	if ev.RequestID == nil || *ev.RequestID != "req-1" || ev.WorkspaceID == nil || *ev.WorkspaceID != wsID {
 		t.Fatalf("event = %+v", ev)
@@ -82,10 +86,29 @@ func TestRecordFillsActorScopeAndRequest(t *testing.T) {
 	}
 
 	all := dbtest.Events(t, pool)
-	if len(all) != 2 || all[1].ActorType != "agent" || all[0].Seq >= all[1].Seq {
+	if len(all) != 3 || all[0].Seq >= all[1].Seq {
 		t.Fatalf("recorded events = %+v", all)
 	}
+	degraded, failed := all[1], all[2]
+	if degraded.ProducerType != genDb.ProducerTypeAgent || *degraded.ProducerID != cluster ||
+		degraded.Reason != "restarting" || degraded.Message != "container exited with code 42" ||
+		!degraded.OccurredAt.Equal(observedAt) || !degraded.RecordedAt.After(observedAt) {
+		t.Fatalf("agent event = %+v, want the agent's cluster, reason, message and observation time", degraded)
+	}
+	if failed.ProducerType != genDb.ProducerTypeBuilder || *failed.ProducerID != cluster {
+		t.Fatalf("builder event = %+v, want the builder named over the stream's agent", failed)
+	}
+}
 
+func TestEventsAreAppendOnlyAndRetentionDeletesPublished(t *testing.T) {
+	pool := dbtest.NewPool(t)
+	q := genDb.New(pool)
+	ctx := t.Context()
+	for _, kind := range []string{events.BuildCreated, events.BuildStarted, events.BuildFailed} {
+		if err := events.Observe(ctx, q, events.Observation{Type: kind}); err != nil {
+			t.Fatal(err)
+		}
+	}
 	if _, updateErr := pool.Exec(ctx, "UPDATE events SET type = 'tampered'"); updateErr == nil {
 		t.Fatal("events could be updated")
 	}
@@ -111,27 +134,27 @@ func TestRecordFillsActorScopeAndRequest(t *testing.T) {
 		Cutoff:    time.Now().Add(time.Minute),
 		BatchSize: 10,
 	})
-	if err != nil || deleted != 1 {
+	if err != nil || deleted != 2 {
 		t.Fatalf("retention deleted %d (%v)", deleted, err)
 	}
 }
 
-func TestRecordStoresTheCallersTraceparent(t *testing.T) {
+func TestObserveStoresTheCallersTraceparent(t *testing.T) {
 	tracingtest.Record(t)
 	pool := dbtest.NewPool(t)
 	q := genDb.New(pool)
 	traced := tracingtest.StartParent(t)
-	if err := events.Record(
+	if err := events.Observe(
 		traced,
 		q,
-		events.Event{Type: audit.ClusterRegistered, ActorType: events.ActorSystem},
+		events.Observation{Type: events.ClusterSilent},
 	); err != nil {
 		t.Fatalf("record traced event: %v", err)
 	}
-	if err := events.Record(
+	if err := events.Observe(
 		t.Context(),
 		q,
-		events.Event{Type: audit.OrgUpdated, ActorType: events.ActorSystem},
+		events.Observation{Type: events.ClusterRecovered},
 	); err != nil {
 		t.Fatalf("record untraced event: %v", err)
 	}
@@ -150,10 +173,10 @@ func TestRecordStoresTheCallersTraceparent(t *testing.T) {
 		stored[eventType] = traceparent
 	}
 	want := tracing.Traceparent(traced)
-	if got := stored[audit.ClusterRegistered]; got == nil || *got != want {
+	if got := stored[events.ClusterSilent]; got == nil || *got != want {
 		t.Fatalf("traced event traceparent = %v, want %q", got, want)
 	}
-	if got := stored[audit.OrgUpdated]; got != nil {
+	if got := stored[events.ClusterRecovered]; got != nil {
 		t.Fatalf("untraced event traceparent = %q, want NULL", *got)
 	}
 }
@@ -178,12 +201,12 @@ func TestDeleteExpiredRemovesEveryBatchAndSparesRecentEvents(t *testing.T) {
 	q := genDb.New(pool)
 	expired := 2*events.RetentionBatchSize + 1
 	_, err := pool.Exec(t.Context(), `
-		INSERT INTO events (type, actor_type, created_at)
-		SELECT 'org.created', 'system', now() - interval '2 hours' FROM generate_series(1, $1)`, expired)
+		INSERT INTO events (type, producer_type, recorded_at)
+		SELECT 'org.created', 'api', now() - interval '2 hours' FROM generate_series(1, $1)`, expired)
 	if err != nil {
 		t.Fatalf("insert expired events: %v", err)
 	}
-	_, err = pool.Exec(t.Context(), "INSERT INTO events (type, actor_type) VALUES ('org.created', 'system')")
+	_, err = pool.Exec(t.Context(), "INSERT INTO events (type, producer_type) VALUES ('org.created', 'api')")
 	if err != nil {
 		t.Fatalf("insert recent event: %v", err)
 	}
@@ -199,74 +222,6 @@ func TestDeleteExpiredRemovesEveryBatchAndSparesRecentEvents(t *testing.T) {
 	}
 }
 
-func TestAuditNamesTokensAfterDeletion(t *testing.T) {
-	pool := dbtest.NewPool(t)
-	q := genDb.New(pool)
-	ctx := t.Context()
-
-	owner, err := q.CreateUser(ctx, genDb.CreateUserParams{Email: ownerEmail})
-	if err != nil {
-		t.Fatal(err)
-	}
-	org, err := q.CreateOrganization(ctx, genDb.CreateOrganizationParams{Name: "acme", CreatedBy: owner.ID})
-	if err != nil {
-		t.Fatal(err)
-	}
-	var wsID uuid.UUID
-	if err = pool.QueryRow(ctx,
-		"INSERT INTO workspaces (org_id, name, created_by) VALUES ($1, 'default', $2) RETURNING id",
-		org.ID, owner.ID).Scan(&wsID); err != nil {
-		t.Fatal(err)
-	}
-	entity := genDb.Entity{Type: genDb.EntityTypeWorkspace, ID: wsID}
-	tokenIDs := map[string]uuid.UUID{}
-	for _, name := range []string{"ci", "deploy"} {
-		token, tokenErr := q.CreateAPIToken(ctx, genDb.CreateAPITokenParams{
-			ID: uuid.New(), TokenHash: "hash-" + name, Name: name,
-			EntityType: entity.Type, EntityID: entity.ID, CreatedBy: owner.ID,
-			Scopes:    []genDb.EntityScope{{EntityType: entity.Type, EntityID: entity.ID, Scope: genDb.ScopeRead}},
-			ExpiresAt: time.Now().Add(time.Hour), DisplaySuffix: "12345678",
-		})
-		if tokenErr != nil {
-			t.Fatal(tokenErr)
-		}
-		tokenIDs[name] = token.ID
-		tokenCtx := reqctx.WithPrincipal(ctx, reqctx.Principal{
-			Entity: entity, ActorType: genDb.DeploymentActorTypeApiToken, ActorID: token.ID,
-		})
-		if err = events.Record(tokenCtx, q, events.Event{
-			Type: audit.EnvironmentCreated, WorkspaceID: new(wsID),
-		}); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if _, err = pool.Exec(ctx, "DELETE FROM api_tokens"); err != nil {
-		t.Fatal(err)
-	}
-
-	rows, err := events.ListAudit(ctx, pool, events.AuditQuery{OrgID: org.ID, Limit: 10})
-	if err != nil || len(rows) != 2 {
-		t.Fatalf("events = %d (%v)", len(rows), err)
-	}
-	for _, row := range rows {
-		name := *row.ActorName
-		if *row.ActorID != tokenIDs[name] || *row.ActorTokenType != "workspace" {
-			t.Fatalf("event actor = %v %s %v", row.ActorID, name, row.ActorTokenType)
-		}
-	}
-
-	for _, query := range []string{"@actor:" + tokenIDs["ci"].String(), "@actor:ci"} {
-		expr, parseErr := logquery.Parse(query)
-		if parseErr != nil {
-			t.Fatal(parseErr)
-		}
-		rows, err = events.ListAudit(ctx, pool, events.AuditQuery{OrgID: org.ID, Filter: expr, Limit: 10})
-		if err != nil || len(rows) != 1 || *rows[0].ActorName != "ci" {
-			t.Fatalf("%s matched %d events (%v)", query, len(rows), err)
-		}
-	}
-}
-
 func TestEventRetentionNeverDeletesAuditRecords(t *testing.T) {
 	pool := dbtest.NewPool(t)
 	q := genDb.New(pool)
@@ -276,8 +231,8 @@ func TestEventRetentionNeverDeletesAuditRecords(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := pool.Exec(t.Context(), `
-		INSERT INTO events (type, actor_type, created_at)
-		VALUES ('org.created', 'system', now() - interval '2 hours')`); err != nil {
+		INSERT INTO events (type, producer_type, occurred_at, recorded_at)
+		VALUES ('build.failed', 'api', now() - interval '2 hours', now() - interval '2 hours')`); err != nil {
 		t.Fatal(err)
 	}
 	if err := events.Publish(t.Context(), pool); err != nil {

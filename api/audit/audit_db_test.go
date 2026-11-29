@@ -307,13 +307,21 @@ func TestEventsAndRecordsShareOneStream(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
 	ctx := f.userRequest(t.Context(), orgv1connect.OrgServiceUpdateOrgProcedure)
-	if err := events.Record(ctx, f.queries, events.Event{Type: events.BuildStarted, OrgID: &f.orgID}); err != nil {
+	if err := events.Observe(
+		ctx,
+		f.queries,
+		events.Observation{Type: events.BuildStarted, OrgID: &f.orgID},
+	); err != nil {
 		t.Fatal(err)
 	}
 	if err := audit.Record(ctx, f.queries, f.updateOrg()); err != nil {
 		t.Fatal(err)
 	}
-	if err := events.Record(ctx, f.queries, events.Event{Type: events.BuildFailed, OrgID: &f.orgID}); err != nil {
+	if err := events.Observe(
+		ctx,
+		f.queries,
+		events.Observation{Type: events.BuildFailed, OrgID: &f.orgID},
+	); err != nil {
 		t.Fatal(err)
 	}
 	if err := events.Publish(t.Context(), f.pool); err != nil {

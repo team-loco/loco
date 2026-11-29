@@ -215,8 +215,7 @@ func (f *fixture) webhook(t *testing.T, workspace uuid.UUID, types ...string) (g
 
 func (f *fixture) record(t *testing.T, workspace uuid.UUID, eventType string) {
 	t.Helper()
-	if err := events.Record(context.Background(), f.queries, events.Event{
-		ActorType:   events.ActorSystem,
+	if err := events.Observe(context.Background(), f.queries, events.Observation{
 		Type:        eventType,
 		WorkspaceID: &workspace,
 		Data:        map[string]any{events.FieldName: orgName},
@@ -271,23 +270,28 @@ func TestTokenRequestActorReachesAuditAndWebhook(t *testing.T) {
 				ActorID:   tokenID,
 				UserID:    uuid.New(),
 			})
-			if err := events.Record(ctx, f.queries, events.Event{
-				Type: audit.ResourceUpdated, WorkspaceID: &f.workspaceID,
+			if err := audit.Record(ctx, f.queries, audit.Action{
+				Name: audit.ResourceUpdated, WorkspaceID: &f.workspaceID,
 			}); err != nil {
 				t.Fatalf("record: %v", err)
 			}
-			rows, err := events.ListAudit(t.Context(), f.pool, events.AuditQuery{
+			rows, err := audit.List(t.Context(), f.pool, audit.Query{
 				OrgID:  f.orgID,
 				Filter: logquery.Field{Key: "actor", Match: logquery.Equal, Value: tokenID.String()},
 				Limit:  10,
 			})
 			if err != nil || len(rows) != 1 {
-				t.Fatalf("token audit events = %d (%v), want one", len(rows), err)
+				t.Fatalf("token audit records = %d (%v), want one", len(rows), err)
 			}
-			event := rows[0].Event
-			if event.ActorType != string(genDb.DeploymentActorTypeApiToken) ||
-				event.ActorID == nil || *event.ActorID != tokenID {
-				t.Fatalf("audit actor = %s/%v, want api_token/%s", event.ActorType, event.ActorID, tokenID)
+			record := rows[0]
+			if record.PrincipalType != genDb.PrincipalTypeApiToken || record.PrincipalID == nil ||
+				*record.PrincipalID != tokenID {
+				t.Fatalf(
+					"audit principal = %s/%v, want api_token/%s",
+					record.PrincipalType,
+					record.PrincipalID,
+					tokenID,
+				)
 			}
 			if sent, err := f.dispatcher(true).DispatchDue(t.Context()); err != nil || sent != 1 {
 				t.Fatalf("dispatch = %d (%v), want one", sent, err)
@@ -298,7 +302,7 @@ func TestTokenRequestActorReachesAuditAndWebhook(t *testing.T) {
 				t.Fatalf("payloads = %d, want one", len(receiver.payloads))
 			}
 			actor := receiver.payloads[0].Actor
-			if actor.Type != event.ActorType || actor.ID == nil || *actor.ID != tokenID {
+			if actor == nil || actor.Type != string(record.PrincipalType) || actor.ID == nil || *actor.ID != tokenID {
 				t.Fatalf("webhook actor = %+v, want api_token/%s", actor, tokenID)
 			}
 		})
@@ -320,17 +324,17 @@ func TestEventsFanOutToMatchingWebhooks(t *testing.T) {
 	f.record(t, f.workspaceID, audit.EnvironmentCreated)
 	f.record(t, f.workspaceID, audit.ResourceCreated)
 	f.record(t, f.other, audit.ResourceCreated)
-	if err := events.Record(
+	if err := events.Observe(
 		t.Context(),
 		f.queries,
-		events.Event{ActorType: events.ActorSystem, Type: audit.OrgUpdated, OrgID: &f.orgID},
+		events.Observation{Type: audit.OrgUpdated, OrgID: &f.orgID},
 	); err != nil {
 		t.Fatalf("org event: %v", err)
 	}
-	if err := events.Record(
+	if err := events.Observe(
 		t.Context(),
 		f.queries,
-		events.Event{Type: audit.ClusterRegistered, ActorType: events.ActorSystem},
+		events.Observation{Type: audit.ClusterRegistered},
 	); err != nil {
 		t.Fatalf("org-less event: %v", err)
 	}
@@ -367,7 +371,7 @@ func TestEventsFanOutToMatchingWebhooks(t *testing.T) {
 		t.Fatalf("payload data = %s (%v)", p.Data, err)
 	}
 	if p.WorkspaceID == nil || *p.WorkspaceID != f.workspaceID || p.OrgID == nil || *p.OrgID != f.orgID ||
-		p.Actor.Type != events.ActorSystem || p.Type == "" {
+		p.Producer == nil || p.Producer.Type != string(genDb.ProducerTypeApi) || p.Actor != nil || p.Type == "" {
 		t.Fatalf("payload = %+v", p)
 	}
 	for _, row := range f.deliveries(t, all.ID) {

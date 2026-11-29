@@ -16,7 +16,7 @@ const deleteEventsBefore = `-- name: DeleteEventsBefore :execrows
 DELETE FROM events
 WHERE seq IN (
     SELECT e.seq FROM events e
-    WHERE e.created_at < $1 AND e.stream_position IS NOT NULL
+    WHERE e.recorded_at < $1 AND e.stream_position IS NOT NULL
     LIMIT $2
 )
 `
@@ -46,29 +46,36 @@ func (q *Queries) GetEventStreamPosition(ctx context.Context) (int64, error) {
 }
 
 const insertEvent = `-- name: InsertEvent :one
-INSERT INTO events (type, org_id, workspace_id, resource_id, environment_id, deployment_id, actor_type, actor_id, subject_type, subject_id, request_id, traceparent, data,
-                    actor_token_name, actor_token_type, acted_as_operator)
-SELECT $1, $2, $3, $4, $12, $13, $5, $6, $7, $8, $9, $10, $11, t.name, t.entity_type::text, $14::boolean
-FROM (SELECT 1) one
-LEFT JOIN api_tokens t ON $5 = 'api_token' AND t.id = $6
+INSERT INTO events (
+    type, org_id, workspace_id, resource_id, environment_id, deployment_id, producer_type, producer_id,
+    subject_type, subject_id, reason, message, request_id, traceparent, data, occurred_at
+) VALUES (
+    $1, $2, $3, $4,
+    $5, $6, $7, $8,
+    $9, $10, $11, $12,
+    $13, $14, $15,
+    COALESCE($16::timestamptz, NOW())
+)
 RETURNING seq
 `
 
 type InsertEventParams struct {
-	Type            string     `json:"type"`
-	OrgID           *uuid.UUID `json:"orgId"`
-	WorkspaceID     *uuid.UUID `json:"workspaceId"`
-	ResourceID      *uuid.UUID `json:"resourceId"`
-	ActorType       string     `json:"actorType"`
-	ActorID         *uuid.UUID `json:"actorId"`
-	SubjectType     *string    `json:"subjectType"`
-	SubjectID       *uuid.UUID `json:"subjectId"`
-	RequestID       *string    `json:"requestId"`
-	Traceparent     *string    `json:"traceparent"`
-	Data            []byte     `json:"data"`
-	EnvironmentID   *uuid.UUID `json:"environmentId"`
-	DeploymentID    *uuid.UUID `json:"deploymentId"`
-	ActedAsOperator bool       `json:"actedAsOperator"`
+	Type          string       `json:"type"`
+	OrgID         *uuid.UUID   `json:"orgId"`
+	WorkspaceID   *uuid.UUID   `json:"workspaceId"`
+	ResourceID    *uuid.UUID   `json:"resourceId"`
+	EnvironmentID *uuid.UUID   `json:"environmentId"`
+	DeploymentID  *uuid.UUID   `json:"deploymentId"`
+	ProducerType  ProducerType `json:"producerType"`
+	ProducerID    *uuid.UUID   `json:"producerId"`
+	SubjectType   *string      `json:"subjectType"`
+	SubjectID     *uuid.UUID   `json:"subjectId"`
+	Reason        string       `json:"reason"`
+	Message       string       `json:"message"`
+	RequestID     *string      `json:"requestId"`
+	Traceparent   *string      `json:"traceparent"`
+	Data          []byte       `json:"data"`
+	OccurredAt    *time.Time   `json:"occurredAt"`
 }
 
 func (q *Queries) InsertEvent(ctx context.Context, arg InsertEventParams) (int64, error) {
@@ -77,16 +84,18 @@ func (q *Queries) InsertEvent(ctx context.Context, arg InsertEventParams) (int64
 		arg.OrgID,
 		arg.WorkspaceID,
 		arg.ResourceID,
-		arg.ActorType,
-		arg.ActorID,
+		arg.EnvironmentID,
+		arg.DeploymentID,
+		arg.ProducerType,
+		arg.ProducerID,
 		arg.SubjectType,
 		arg.SubjectID,
+		arg.Reason,
+		arg.Message,
 		arg.RequestID,
 		arg.Traceparent,
 		arg.Data,
-		arg.EnvironmentID,
-		arg.DeploymentID,
-		arg.ActedAsOperator,
+		arg.OccurredAt,
 	)
 	var seq int64
 	err := row.Scan(&seq)

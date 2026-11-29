@@ -1194,8 +1194,10 @@ def seed_events(state, events):
 
     An entry names a `workspace` or `resource` (`org/workspace[/name]`), or an `org` alone for an
     organization record; with none of them it belongs to the installation. `actor` (a scenario user)
-    makes that user the actor (an audit record's session principal) and `operator` marks the change
-    as a Loco operator's. An audit record without an `actor` is a system action.
+    makes that user an audit record's session principal and `operator` marks the change as a Loco
+    operator's; an audit record without an `actor` is a system action. An event is reported by the
+    `agent` (the default) or, with an `actor` or another `actor_type`, the API; its data's `reason`
+    and `message` fill their columns.
     """
     q = sql_literal
     rows = []
@@ -1225,9 +1227,12 @@ def seed_events(state, events):
         at = q(event["at"]) if "at" in event else "NOW()"
         if event["type"] in OPERATIONAL_EVENT_TYPES:
             actor_type = "user" if actor else event.get("actor_type", "agent")
+            producer = "agent" if actor_type == "agent" else "api"
+            fields = dict(event.get("data", {}))
+            reason, message = fields.pop("reason", ""), fields.pop("message", "")
             rows.append(
-                "INSERT INTO events(type,org_id,workspace_id,resource_id,environment_id,actor_type,actor_id,acted_as_operator,data,created_at) "
-                f"VALUES({q(event['type'])},{scope},{q(actor_type)},{q(actor) if actor else 'NULL'},{operator},{data},{at});"
+                "INSERT INTO events(type,org_id,workspace_id,resource_id,environment_id,producer_type,reason,message,data,occurred_at) "
+                f"VALUES({q(event['type'])},{scope},{q(producer)},{q(reason)},{q(message)},{q(json.dumps(fields))},{at});"
             )
         elif actor:
             rows.append(

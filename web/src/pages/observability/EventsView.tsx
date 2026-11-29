@@ -52,7 +52,7 @@ const NOW_TICK_MS = 30_000;
 // With the stream, a burst of new events refreshes the page and the counts at most this often.
 const PAGE_REFRESH_MS = 2_000;
 const COUNT_REFRESH_MS = 10_000;
-const EVENT_KEYS = ["type", "severity", "region", "reason", "actor", "resource"] as const;
+const EVENT_KEYS = ["type", "severity", "region", "reason", "producer", "resource"] as const;
 
 type Show = "all" | "warning" | "error";
 

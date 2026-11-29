@@ -70,13 +70,10 @@ WHERE id = sqlc.arg(id)
   AND status IN ('awaiting_upload', 'queued', 'running')
 RETURNING id, cluster_id, source_key, origin_environment_id;
 
--- name: GetBuildCreator :one
--- creator_* is NULL when the creating user no longer exists.
-SELECT b.created_by, b.api_token_id, b.origin_environment_id, r.name AS resource_name,
-       u.id AS creator_id, u.email AS creator_email, u.name AS creator_name
+-- name: GetBuildEventContext :one
+SELECT b.origin_environment_id, r.name AS resource_name
 FROM builds b
 JOIN resources r ON r.id = b.resource_id
-LEFT JOIN users u ON u.id = b.created_by
 WHERE b.id = $1;
 
 -- name: GetBuildCluster :one

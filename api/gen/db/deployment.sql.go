@@ -223,30 +223,20 @@ func (q *Queries) GetDeploymentByID(ctx context.Context, id uuid.UUID) (Deployme
 }
 
 const getDeploymentEvent = `-- name: GetDeploymentEvent :one
-SELECT d.resource_id, d.environment_id, d.spec, d.actor_type, d.actor_id,
-       r.name AS resource_name, r.type AS resource_type,
-       u.id AS creator_id, u.email AS creator_email, u.name AS creator_name
+SELECT d.resource_id, d.environment_id, d.spec, r.name AS resource_name, r.type AS resource_type
 FROM deployments d
 JOIN resources r ON r.id = d.resource_id
-LEFT JOIN api_tokens t ON d.actor_type = 'api_token' AND t.id = d.actor_id
-LEFT JOIN users u ON u.id = CASE WHEN d.actor_type = 'user' THEN d.actor_id ELSE t.created_by END
 WHERE d.id = $1
 `
 
 type GetDeploymentEventRow struct {
-	ResourceID    uuid.UUID           `json:"resourceId"`
-	EnvironmentID uuid.UUID           `json:"environmentId"`
-	Spec          []byte              `json:"spec"`
-	ActorType     DeploymentActorType `json:"actorType"`
-	ActorID       uuid.UUID           `json:"actorId"`
-	ResourceName  string              `json:"resourceName"`
-	ResourceType  ResourceType        `json:"resourceType"`
-	CreatorID     *uuid.UUID          `json:"creatorId"`
-	CreatorEmail  *string             `json:"creatorEmail"`
-	CreatorName   *string             `json:"creatorName"`
+	ResourceID    uuid.UUID    `json:"resourceId"`
+	EnvironmentID uuid.UUID    `json:"environmentId"`
+	Spec          []byte       `json:"spec"`
+	ResourceName  string       `json:"resourceName"`
+	ResourceType  ResourceType `json:"resourceType"`
 }
 
-// creator_* is NULL when the creating user, or the API token that names it, no longer exists.
 func (q *Queries) GetDeploymentEvent(ctx context.Context, id uuid.UUID) (GetDeploymentEventRow, error) {
 	row := q.db.QueryRow(ctx, getDeploymentEvent, id)
 	var i GetDeploymentEventRow
@@ -254,13 +244,8 @@ func (q *Queries) GetDeploymentEvent(ctx context.Context, id uuid.UUID) (GetDepl
 		&i.ResourceID,
 		&i.EnvironmentID,
 		&i.Spec,
-		&i.ActorType,
-		&i.ActorID,
 		&i.ResourceName,
 		&i.ResourceType,
-		&i.CreatorID,
-		&i.CreatorEmail,
-		&i.CreatorName,
 	)
 	return i, err
 }

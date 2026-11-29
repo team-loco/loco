@@ -297,8 +297,8 @@ func requireServingReplicas(t *testing.T, observed *deploymentv1.Deployment, dep
 	}
 }
 
-// checkDeploymentFailedEvent checks one deployment.failed event names the deployment, its region,
-// its resource and creator, and the user who deployed it.
+// checkDeploymentFailedEvent checks one deployment.failed event names the deployment, its region and
+// its resource, and the cluster's agent that reported it.
 func checkDeploymentFailedEvent(t *testing.T, w *platform.Workspace, resourceID, deploymentID, app string) {
 	t.Helper()
 	failedEvents := slices.DeleteFunc(
@@ -316,11 +316,8 @@ func checkDeploymentFailedEvent(t *testing.T, w *platform.Workspace, resourceID,
 	if name := data["resource_name"].GetStringValue(); name != app {
 		t.Errorf("the deployment.failed event names resource %q, want %q", name, app)
 	}
-	if data["creator_email"].GetStringValue() == "" {
-		t.Error("the deployment.failed event names no creator")
-	}
-	if actor := failedEvents[0].GetActorType(); actor != "user" {
-		t.Errorf("the deployment.failed event's actor is %q, want user", actor)
+	if producer := failedEvents[0].GetProducer(); producer.GetType() != "agent" || producer.GetId() == "" {
+		t.Errorf("the deployment.failed event's producer is %v, want a cluster's agent", producer)
 	}
 }
 
@@ -494,7 +491,7 @@ func restartingEvents(ctx context.Context, t *testing.T, w *platform.Workspace, 
 	t.Helper()
 	var crashes []*eventv1.Event
 	for _, event := range resourceEvents(ctx, t, w, resourceID, "resource.degraded") {
-		if event.GetData().GetFields()["reason"].GetStringValue() == "restarting" {
+		if event.GetReason() == "restarting" {
 			crashes = append(crashes, event)
 		}
 	}

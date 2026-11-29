@@ -471,38 +471,22 @@ func (q *Queries) GetBuildCluster(ctx context.Context, arg GetBuildClusterParams
 	return id, err
 }
 
-const getBuildCreator = `-- name: GetBuildCreator :one
-SELECT b.created_by, b.api_token_id, b.origin_environment_id, r.name AS resource_name,
-       u.id AS creator_id, u.email AS creator_email, u.name AS creator_name
+const getBuildEventContext = `-- name: GetBuildEventContext :one
+SELECT b.origin_environment_id, r.name AS resource_name
 FROM builds b
 JOIN resources r ON r.id = b.resource_id
-LEFT JOIN users u ON u.id = b.created_by
 WHERE b.id = $1
 `
 
-type GetBuildCreatorRow struct {
-	CreatedBy           uuid.UUID  `json:"createdBy"`
-	ApiTokenID          *uuid.UUID `json:"apiTokenId"`
+type GetBuildEventContextRow struct {
 	OriginEnvironmentID *uuid.UUID `json:"originEnvironmentId"`
 	ResourceName        string     `json:"resourceName"`
-	CreatorID           *uuid.UUID `json:"creatorId"`
-	CreatorEmail        *string    `json:"creatorEmail"`
-	CreatorName         *string    `json:"creatorName"`
 }
 
-// creator_* is NULL when the creating user no longer exists.
-func (q *Queries) GetBuildCreator(ctx context.Context, id uuid.UUID) (GetBuildCreatorRow, error) {
-	row := q.db.QueryRow(ctx, getBuildCreator, id)
-	var i GetBuildCreatorRow
-	err := row.Scan(
-		&i.CreatedBy,
-		&i.ApiTokenID,
-		&i.OriginEnvironmentID,
-		&i.ResourceName,
-		&i.CreatorID,
-		&i.CreatorEmail,
-		&i.CreatorName,
-	)
+func (q *Queries) GetBuildEventContext(ctx context.Context, id uuid.UUID) (GetBuildEventContextRow, error) {
+	row := q.db.QueryRow(ctx, getBuildEventContext, id)
+	var i GetBuildEventContextRow
+	err := row.Scan(&i.OriginEnvironmentID, &i.ResourceName)
 	return i, err
 }
 

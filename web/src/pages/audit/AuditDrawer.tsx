@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { toJsonString } from "@bufbuild/protobuf";
-import { EventSchema } from "@gen/loco/event/v1/event_pb";
+import { AuditRecordSchema } from "@gen/loco/audit/v1/audit_pb";
 import { BoxIcon, CopyIcon, UserIcon } from "lucide-react";
 
 import { CodeBlock } from "@/components/design/CodeBlock";
@@ -46,7 +46,7 @@ export function AuditDrawer({
 }) {
 	const timePref = useTimePreferences();
 	const [, copy] = useCopy();
-	const raw = row === undefined ? "" : toJsonString(EventSchema, row.event, { prettySpaces: 2 });
+	const raw = row === undefined ? "" : toJsonString(AuditRecordSchema, row.event.record, { prettySpaces: 2 });
 	return (
 		<Sheet
 			open={open}

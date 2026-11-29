@@ -107,7 +107,7 @@ func TestRuntimeEventsTransitionsAndConcurrentReplay(t *testing.T) {
 		t.Fatal(err)
 	}
 	if len(second.GetEvents()) != 1 ||
-		second.GetEvents()[0].GetData().GetFields()["reason"].GetStringValue() != string(
+		second.GetEvents()[0].GetReason() != string(
 			locov1alpha1.ProblemRestarting,
 		) ||
 		second.GetNextPageToken() != "" {
@@ -115,11 +115,11 @@ func TestRuntimeEventsTransitionsAndConcurrentReplay(t *testing.T) {
 	}
 	for _, event := range append(first.Events, second.GetEvents()...) {
 		if event.GetEnvironmentId() != f.envID.String() || event.GetResourceId() != f.resourceID.String() ||
-			event.GetActorType() != events.ActorSystem {
+			event.GetProducer().GetType() != string(genDb.ProducerTypeAgent) ||
+			event.GetProducer().GetId() != f.clusterID.String() {
 			t.Fatalf("scope = %v", event)
 		}
-		if event.GetData().GetFields()["reason"].GetStringValue() == string(locov1alpha1.ProblemRestarting) &&
-			event.GetData().GetFields()["message"].GetStringValue() != restartMessage {
+		if event.GetReason() == string(locov1alpha1.ProblemRestarting) && event.GetMessage() != restartMessage {
 			t.Fatalf("degradation message = %v, want %q", event, restartMessage)
 		}
 	}
@@ -182,7 +182,7 @@ func TestListRuntimeEventTimeBoundariesAtEveryScope(t *testing.T) {
 	if err != nil || len(response.GetEvents()) != 1 {
 		t.Fatalf("initial = %v (%v)", response, err)
 	}
-	at := response.GetEvents()[0].GetCreatedAt()
+	at := response.GetEvents()[0].GetOccurredAt()
 	scopes := []genDb.EntityType{genDb.EntityTypeResource, genDb.EntityTypeWorkspace, genDb.EntityTypeOrganization}
 	for _, scope := range scopes {
 		if scope == genDb.EntityTypeWorkspace {

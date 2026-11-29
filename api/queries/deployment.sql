@@ -271,14 +271,9 @@ WHERE d.id = previous.id
 RETURNING previous.status AS previous_status, d.status, previous.ready AS previously_ready, d.ready;
 
 -- name: GetDeploymentEvent :one
--- creator_* is NULL when the creating user, or the API token that names it, no longer exists.
-SELECT d.resource_id, d.environment_id, d.spec, d.actor_type, d.actor_id,
-       r.name AS resource_name, r.type AS resource_type,
-       u.id AS creator_id, u.email AS creator_email, u.name AS creator_name
+SELECT d.resource_id, d.environment_id, d.spec, r.name AS resource_name, r.type AS resource_type
 FROM deployments d
 JOIN resources r ON r.id = d.resource_id
-LEFT JOIN api_tokens t ON d.actor_type = 'api_token' AND t.id = d.actor_id
-LEFT JOIN users u ON u.id = CASE WHEN d.actor_type = 'user' THEN d.actor_id ELSE t.created_by END
 WHERE d.id = $1;
 
 -- name: PruneDeploymentHistory :execrows

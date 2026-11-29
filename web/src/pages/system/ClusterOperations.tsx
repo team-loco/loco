@@ -10,6 +10,7 @@ import { Section } from "@/components/design/Page";
 import { Skeleton } from "@/components/design/Skeleton";
 import { buildLogsPath, logsAtHref, resourcePath } from "@/lib/routes";
 import { auditEvent } from "@/pages/audit/model";
+import { producerLabel } from "@/pages/observability/events";
 import { auditActor, auditLabel } from "@/pages/settings/auditEvents";
 
 import { SystemTime } from "./shared";
@@ -49,8 +50,8 @@ export function ClusterOperations({ clusterId }: { clusterId: string }) {
 		...(result.data?.events ?? []).map((event) => ({
 			id: event.id,
 			title: event.title || event.type,
-			by: auditActor(event).name,
-			at: event.createdAt,
+			by: producerLabel(event),
+			at: event.occurredAt,
 		})),
 		...(result.data?.records ?? []).map(auditEvent).map((record) => ({
 			id: record.id,

@@ -278,10 +278,9 @@ func (s *AgentServer) recordHeartbeat(
 		}
 		event := func(eventType string, data map[string]any) error {
 			data[events.FieldName], data[events.FieldRegion] = cluster.Name, cluster.Region
-			return events.Record(ctx, qtx, events.Event{
+			return events.Observe(ctx, qtx, events.Observation{
 				Type:        eventType,
-				ActorType:   "agent",
-				ActorID:     new(clusterID),
+				Producer:    &events.Producer{Type: genDb.ProducerTypeAgent, ID: new(clusterID)},
 				SubjectType: events.SubjectCluster,
 				SubjectID:   new(clusterID),
 				Data:        data,

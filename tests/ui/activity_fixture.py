@@ -70,16 +70,15 @@ def prepare_activity(state):
     )["environments"]
     production = next(e["id"] for e in environments if e["slug"] == "production")
     staging = next(e["id"] for e in environments if e["slug"] == "staging")
-    owner = state["users"]["owner"]["id"]
     # More than one page of the resource's events, a workspace-level event and one in another environment.
     sql(
         state,
-        f"""INSERT INTO events(type,org_id,workspace_id,resource_id,environment_id,actor_type,actor_id)
-        SELECT 'resource.recovered','{org}','{workspace}','{resource}','{production}','user','{owner}' FROM generate_series(1,76);
-        INSERT INTO events(type,org_id,workspace_id,actor_type,actor_id)
-        VALUES('build.failed','{org}','{workspace}','user','{owner}');
-        INSERT INTO events(type,org_id,workspace_id,resource_id,environment_id,actor_type,actor_id,data)
-        VALUES('resource.degraded','{org}','{workspace}','{resource}','{staging}','user','{owner}','{{"reason":"STAGING_ONLY"}}');""",
+        f"""INSERT INTO events(type,org_id,workspace_id,resource_id,environment_id,producer_type)
+        SELECT 'resource.recovered','{org}','{workspace}','{resource}','{production}','agent' FROM generate_series(1,76);
+        INSERT INTO events(type,org_id,workspace_id,producer_type)
+        VALUES('build.failed','{org}','{workspace}','builder');
+        INSERT INTO events(type,org_id,workspace_id,resource_id,environment_id,producer_type,reason)
+        VALUES('resource.degraded','{org}','{workspace}','{resource}','{staging}','agent','STAGING_ONLY');""",
     )
     return {
         "orgId": org,

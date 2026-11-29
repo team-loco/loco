@@ -97,20 +97,25 @@ func newScopedAuditFixture(t *testing.T) *scopedAuditFixture {
 				subject = events.SubjectBuild
 				subjectID = uuid.New()
 			}
-			ev := events.Event{Type: kind, ResourceID: new(resourceID), SubjectType: subject, SubjectID: &subjectID}
-			if err := events.Record(f.owner, f.queries, ev); err != nil {
+			ev := events.Observation{
+				Type:        kind,
+				ResourceID:  new(resourceID),
+				SubjectType: subject,
+				SubjectID:   &subjectID,
+			}
+			if err := events.Observe(f.owner, f.queries, ev); err != nil {
 				t.Fatal(err)
 			}
 		}
 	}
 	for _, workspaceID := range workspaces {
-		ev := events.Event{
+		ev := events.Observation{
 			Type:        events.ResourceDeleted,
 			WorkspaceID: new(workspaceID),
 			SubjectType: events.SubjectWorkspace,
 			SubjectID:   new(workspaceID),
 		}
-		if err := events.Record(f.owner, f.queries, ev); err != nil {
+		if err := events.Observe(f.owner, f.queries, ev); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -302,7 +307,8 @@ func TestListEventsPagesMatchingHistoryAndRetainsDeletedResource(t *testing.T) {
 			t.Fatal(err)
 		}
 		for _, ev := range response.GetEvents() {
-			if ev.GetResourceId() != f.resourceID.String() || ev.GetActorEmail() != auditOwnerEmail {
+			if ev.GetResourceId() != f.resourceID.String() ||
+				ev.GetProducer().GetType() != string(genDb.ProducerTypeApi) {
 				t.Fatalf("event=%v", ev)
 			}
 			if len(seqs) > 0 && ev.GetSeq() >= seqs[len(seqs)-1] {
@@ -318,10 +324,10 @@ func TestListEventsPagesMatchingHistoryAndRetainsDeletedResource(t *testing.T) {
 			t.Fatal("exact final page should have no cursor")
 		}
 		request.PageToken = response.GetNextPageToken()
-		if err := events.Record(
+		if err := events.Observe(
 			f.owner,
 			f.queries,
-			events.Event{
+			events.Observation{
 				Type:        events.DeploymentReady,
 				ResourceID:  new(f.resourceID),
 				SubjectType: events.SubjectResource,
@@ -511,10 +517,10 @@ func TestWorkspaceEventStreamFiltersAndReconnects(t *testing.T) {
 	if err = stream.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if err = events.Record(
+	if err = events.Observe(
 		f.owner,
 		f.queries,
-		events.Event{Type: events.ResourceRecovered, ResourceID: &f.resourceID},
+		events.Observation{Type: events.ResourceRecovered, ResourceID: &f.resourceID},
 	); err != nil {
 		t.Fatal(err)
 	}

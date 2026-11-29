@@ -51,7 +51,7 @@ func (plan clusterEventPlan) eventRowsExamined() float64 {
 func TestQuietClusterActivityDoesNotReadUnrelatedEventRows(t *testing.T) {
 	t.Parallel()
 	f := newDeployFixture(t)
-	if _, err := f.pool.Exec(t.Context(), `INSERT INTO events(type, actor_type, subject_type, subject_id)
+	if _, err := f.pool.Exec(t.Context(), `INSERT INTO events(type, producer_type, subject_type, subject_id)
 SELECT 'cluster.health_changed', 'agent', 'cluster', $1 FROM generate_series(1, 20000)`, uuid.New()); err != nil {
 		t.Fatal(err)
 	}

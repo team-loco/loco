@@ -375,7 +375,7 @@ func recordDeploymentCreated(
 	}); err != nil {
 		return err
 	}
-	return events.Record(ctx, qtx, created)
+	return events.Observe(ctx, qtx, created)
 }
 
 // deploymentCreatedEvent is the deployment.created event, which names what triggered the deployment.
@@ -384,8 +384,8 @@ func deploymentCreatedEvent(
 	environmentID, deploymentID uuid.UUID,
 	regions []string,
 	trigger genDb.DeploymentTrigger,
-) events.Event {
-	return events.Event{
+) events.Observation {
+	return events.Observation{
 		Type:          events.DeploymentCreated,
 		EnvironmentID: new(environmentID),
 		WorkspaceID:   new(res.WorkspaceID),

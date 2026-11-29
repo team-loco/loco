@@ -2,6 +2,9 @@
 -- Events and audit records draw seq from one sequence, so the publisher orders both by it.
 CREATE SEQUENCE record_seq;
 
+CREATE TYPE producer_type AS ENUM ('agent', 'controller', 'builder', 'api', 'scheduler');
+
+-- What a component observed. An event names the component that reported it, never a person.
 CREATE TABLE events (
     seq BIGINT PRIMARY KEY DEFAULT nextval('record_seq'),
     stream_position BIGINT,
@@ -12,22 +15,22 @@ CREATE TABLE events (
     resource_id UUID,
     environment_id UUID,
     deployment_id UUID,
-    actor_type TEXT NOT NULL,
-    actor_id UUID,
-    actor_token_name TEXT,
-    actor_token_type TEXT,
-    -- The actor changed the organization through an installation role, not as one of its members.
-    acted_as_operator BOOLEAN NOT NULL DEFAULT false,
+    producer_type producer_type NOT NULL,
+    -- The producer's ID: the cluster of an agent, a builder or a controller.
+    producer_id UUID,
     subject_type TEXT,
     subject_id UUID,
+    -- A machine-readable cause, such as crash_loop, and the producer's own diagnostic text.
+    reason TEXT NOT NULL DEFAULT '',
+    message TEXT NOT NULL DEFAULT '',
     request_id TEXT,
     traceparent TEXT,
     data JSONB NOT NULL DEFAULT '{}',
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    -- When the producer observed it, and when the API stored it.
+    occurred_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    recorded_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
-CREATE INDEX events_org_actor_seq_idx ON events (org_id, actor_id, seq DESC);
-CREATE INDEX events_org_actor_type_seq_idx ON events (org_id, actor_type, seq DESC);
 CREATE INDEX events_org_request_idx ON events (org_id, request_id);
 
 CREATE INDEX events_org_type_seq_idx ON events (org_id, type, seq DESC);
@@ -37,7 +40,8 @@ CREATE INDEX events_org_environment_seq_idx ON events (org_id, environment_id, s
 CREATE INDEX events_workspace_seq_idx ON events (workspace_id, seq DESC);
 CREATE INDEX events_resource_seq_idx ON events (resource_id, seq DESC);
 CREATE INDEX events_org_seq_idx ON events (org_id, seq DESC);
-CREATE INDEX events_created_at_idx ON events (created_at);
+CREATE INDEX events_recorded_at_idx ON events (recorded_at);
+CREATE INDEX events_occurred_at_idx ON events (occurred_at);
 CREATE INDEX events_unpublished_seq_idx ON events (seq) WHERE stream_position IS NULL;
 CREATE UNIQUE INDEX events_stream_position_idx ON events (stream_position);
 
@@ -331,6 +335,7 @@ DROP FUNCTION IF EXISTS audit_log_reject_delete();
 DROP FUNCTION IF EXISTS audit_log_enqueue_webhooks();
 DROP FUNCTION IF EXISTS events_reject_update();
 DROP FUNCTION IF EXISTS events_enqueue_webhooks();
+DROP TYPE IF EXISTS producer_type;
 DROP TYPE IF EXISTS credential_type;
 DROP TYPE IF EXISTS principal_type;
 DROP TYPE IF EXISTS audit_outcome;

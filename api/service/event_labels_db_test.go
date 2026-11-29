@@ -15,13 +15,13 @@ func TestListEventsLabelsFiltersAndFacets(t *testing.T) {
 	t.Parallel()
 	f := newEventFixture(t)
 	orgID := uuid.MustParse(f.orgID)
-	for _, e := range []events.Event{
-		{Type: events.ResourceDegraded, Data: map[string]any{"region": "us-va-1", "reason": "out_of_memory"}},
+	for _, e := range []events.Observation{
+		{Type: events.ResourceDegraded, Reason: "out_of_memory", Data: map[string]any{"region": "us-va-1"}},
 		{Type: events.DeploymentFailed, Data: map[string]any{"regions": []any{"us-ca-1", "us-va-1"}}},
 		{Type: audit.ResourceScaled, Data: map[string]any{"replicas": "3"}},
 	} {
 		e.OrgID = &orgID
-		if err := events.Record(f.owner, f.queries, e); err != nil {
+		if err := events.Observe(f.owner, f.queries, e); err != nil {
 			t.Fatal(err)
 		}
 	}

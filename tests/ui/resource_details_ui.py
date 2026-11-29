@@ -106,8 +106,8 @@ sql(
     state,
     f"""BEGIN;
 UPDATE resources SET partial='recommendation', description='Ranks products for each shopper' WHERE id='{resource}';
-INSERT INTO events(type,org_id,workspace_id,resource_id,environment_id,actor_type,data)
-VALUES('resource.degraded','{org}','{workspace}','{resource}','{production}','agent',jsonb_build_object('reason','restarting','message','The service exited with code 1.','region','us-ca-1','placementId',(SELECT id::text FROM placements WHERE resource_id='{resource}')));
+INSERT INTO events(type,org_id,workspace_id,resource_id,environment_id,producer_type,reason,message,data)
+VALUES('resource.degraded','{org}','{workspace}','{resource}','{production}','agent','restarting','The service exited with code 1.',jsonb_build_object('region','us-ca-1','placementId',(SELECT id::text FROM placements WHERE resource_id='{resource}')));
 INSERT INTO deployment_rollouts(deployment_id,cluster_id,revision,snapshot) VALUES('{deployment}',(SELECT cluster_id FROM deployment_placements WHERE deployment_id='{deployment}'),1,'{{"problem":{{"reason":"restarting","detail":"The pod restarted"}}}}');
 COMMIT;""",
 )

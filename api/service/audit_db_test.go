@@ -76,7 +76,11 @@ func TestAuditAndEventsListOnlyTheirOwnKind(t *testing.T) {
 	t.Parallel()
 	f := newEventFixture(t)
 	orgID := uuid.MustParse(f.orgID)
-	if err := events.Record(f.owner, f.queries, events.Event{Type: events.BuildFailed, OrgID: &orgID}); err != nil {
+	if err := events.Observe(
+		f.owner,
+		f.queries,
+		events.Observation{Type: events.BuildFailed, OrgID: &orgID},
+	); err != nil {
 		t.Fatal(err)
 	}
 	records := listOrgAudit(t, f, f.owner, &auditv1.ListAuditRequest{OrgId: f.orgID})

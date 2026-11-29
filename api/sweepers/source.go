@@ -143,8 +143,9 @@ func (s *SourceSweeper) expireUploads(ctx context.Context) (int, error) {
 			if err := s.failDeployments(ctx, qtx, row.ID); err != nil {
 				return err
 			}
-			if err := events.RecordBuildFailure(
-				ctx, qtx, row.ID, row.ResourceID, events.BuildFailureUploadExpired, sourceUploadExpired,
+			if err := events.ObserveBuild(
+				ctx, qtx, scheduler, row.ID, row.ResourceID, events.BuildFailed,
+				events.BuildFailureUploadExpired, sourceUploadExpired, nil,
 			); err != nil {
 				return err
 			}

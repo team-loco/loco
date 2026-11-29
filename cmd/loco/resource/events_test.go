@@ -15,8 +15,8 @@ import (
 func TestWriteEventsJSONPrintsRFC3339Timestamps(t *testing.T) {
 	at := time.Date(2026, time.October, 9, 12, 30, 45, 0, time.UTC)
 	events := []*eventv1.Event{
-		{Type: "Scheduled", Data: eventData("Service cannot be scheduled"), CreatedAt: timestamppb.New(at)},
-		{Type: "Pulled", Data: eventData("Service recovered"), CreatedAt: timestamppb.New(at.Add(time.Second))},
+		{Type: "Scheduled", Data: eventData("Service cannot be scheduled"), OccurredAt: timestamppb.New(at)},
+		{Type: "Pulled", Data: eventData("Service recovered"), OccurredAt: timestamppb.New(at.Add(time.Second))},
 	}
 
 	var out bytes.Buffer
@@ -32,26 +32,37 @@ func TestWriteEventsJSONPrintsRFC3339Timestamps(t *testing.T) {
 		t.Fatalf("%d items, want %d\n%s", len(decoded), len(events), out.String())
 	}
 	for i, item := range decoded {
-		stamp, ok := item["createdAt"].(string)
+		stamp, ok := item["occurredAt"].(string)
 		if !ok {
-			t.Fatalf("event %d timestamp = %v, want an RFC 3339 string\n%s", i, item["createdAt"], out.String())
+			t.Fatalf("event %d timestamp = %v, want an RFC 3339 string\n%s", i, item["occurredAt"], out.String())
 		}
 		parsed, err := time.Parse(time.RFC3339Nano, stamp)
 		if err != nil {
 			t.Fatalf("event %d timestamp %q: %v", i, stamp, err)
 		}
-		if !parsed.Equal(events[i].GetCreatedAt().AsTime()) {
-			t.Fatalf("event %d timestamp = %s, want %s", i, parsed, events[i].GetCreatedAt().AsTime())
+		if !parsed.Equal(events[i].GetOccurredAt().AsTime()) {
+			t.Fatalf("event %d timestamp = %s, want %s", i, parsed, events[i].GetOccurredAt().AsTime())
 		}
 	}
 }
 
 func TestEventsTableShowsEveryEvent(t *testing.T) {
+	agent, api := &eventv1.Producer{Type: "agent"}, &eventv1.Producer{Type: "api"}
 	at := time.Date(2026, time.October, 9, 12, 30, 45, 0, time.UTC)
 	events := []*eventv1.Event{
-		{Type: "Scheduled", Data: eventData("Service cannot be scheduled"), CreatedAt: timestamppb.New(at)},
-		{Type: "Pulled", Data: eventData("Service recovered"), CreatedAt: timestamppb.New(at.Add(time.Second))},
-		{Type: "Started", Data: eventData("Service started"), CreatedAt: timestamppb.New(at.Add(2 * time.Second))},
+		{Type: "Scheduled", Message: "Service cannot be scheduled", Producer: agent, OccurredAt: timestamppb.New(at)},
+		{
+			Type:       "Pulled",
+			Message:    "Service recovered",
+			Producer:   agent,
+			OccurredAt: timestamppb.New(at.Add(time.Second)),
+		},
+		{
+			Type:       "Started",
+			Message:    "Service started",
+			Producer:   api,
+			OccurredAt: timestamppb.New(at.Add(2 * time.Second)),
+		},
 	}
 
 	var out bytes.Buffer
@@ -60,8 +71,8 @@ func TestEventsTableShowsEveryEvent(t *testing.T) {
 	}
 	view := out.String()
 	for _, event := range events {
-		stamp := event.GetCreatedAt().AsTime().Format(time.RFC3339)
-		for _, want := range []string{stamp, event.GetType(), event.GetData().GetFields()["message"].GetStringValue()} {
+		stamp := event.GetOccurredAt().AsTime().Format(time.RFC3339)
+		for _, want := range []string{stamp, event.GetType(), event.GetProducer().GetType(), event.GetMessage()} {
 			if !strings.Contains(view, want) {
 				t.Errorf("table is missing %q:\n%s", want, view)
 			}

@@ -11,9 +11,9 @@ test("ORs chips of one key, ANDs keys, and keeps negations", () => {
 	).toBe("(@type:build.failed OR @type:deployment.failed) -@region:us-va-1");
 });
 
-test("reads the system actor as an actor type and sends quoted chip values once", () => {
-	expect(eventsQuery([chip("actor", "system"), chip("reason", "image pull: failed")], "")).toBe(
-		'@actor_type:system @reason:"image pull: failed"',
+test("sends producer chips as fields and quoted chip values once", () => {
+	expect(eventsQuery([chip("producer", "agent"), chip("reason", "image pull: failed")], "")).toBe(
+		'@producer:agent @reason:"image pull: failed"',
 	);
 	expect(eventsQuery([chip("reason", 'say "hi" \\ (now)')], "")).toBe(String.raw`@reason:"say \"hi\" \\ (now)"`);
 	expect(eventsQuery([{ key: "reason", value: "out_of*", neg: true }], "")).toBe("-@reason:out_of*");

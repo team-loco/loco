@@ -118,12 +118,12 @@ def seed():
     long_id = ids[f"acme/shared/{LONG_NAME}"]
     sql(
         state,
-        "INSERT INTO events(type, org_id, workspace_id, resource_id, environment_id, actor_type, actor_id, subject_type,"
-        " request_id, data, created_at) VALUES"
+        "INSERT INTO events(type, org_id, workspace_id, resource_id, environment_id, producer_type, subject_type,"
+        " request_id, reason, message, data, occurred_at) VALUES"
         + ",".join(
-            f"('resource.degraded', '{org}', '{workspace}', '{long_id}', '{production}', 'user', '{owner}', 'resource',"
-            f" 'req-tables-{i}', jsonb_build_object('region', 'us-ca-1', 'environmentId', '{production}',"
-            f" 'reason', 'restarting', 'message', 'Back-off restarting app ' || repeat('layer-', 30)),"
+            f"('resource.degraded', '{org}', '{workspace}', '{long_id}', '{production}', 'agent', 'resource',"
+            f" 'req-tables-{i}', 'restarting', 'Back-off restarting app ' || repeat('layer-', 30),"
+            f" jsonb_build_object('region', 'us-ca-1', 'environmentId', '{production}'),"
             f" NOW() - INTERVAL '{i + 1} minutes')"
             for i in range(3)
         ),

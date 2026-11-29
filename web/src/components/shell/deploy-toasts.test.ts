@@ -75,7 +75,8 @@ test("a degraded event toasts the problem, whatever the deployment's age", () =>
 			type: "resource.degraded",
 			resourceId: "r1",
 			deploymentId: "d-yesterday",
-			data: { reason, message: "The service ran out of memory." },
+			reason,
+			message: "The service ran out of memory.",
 		});
 	const oom = degradedToast(degraded("out_of_memory"), NAMES);
 	expect(oom).toMatchObject({

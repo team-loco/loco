@@ -14021,14 +14021,6 @@
             "type": "string",
             "title": "workspace_id"
           },
-          "actorType": {
-            "type": "string",
-            "title": "actor_type"
-          },
-          "actorId": {
-            "type": "string",
-            "title": "actor_id"
-          },
           "subjectType": {
             "type": "string",
             "title": "subject_type"
@@ -14045,18 +14037,10 @@
             "title": "data",
             "$ref": "#/components/schemas/google.protobuf.Struct"
           },
-          "createdAt": {
-            "title": "created_at",
+          "recordedAt": {
+            "title": "recorded_at",
+            "description": "When the API stored the event.",
             "$ref": "#/components/schemas/google.protobuf.Timestamp"
-          },
-          "actorEmail": {
-            "type": "string",
-            "title": "actor_email"
-          },
-          "actorName": {
-            "type": "string",
-            "title": "actor_name",
-            "description": "The user's name, or the name the acting API token had when the event was recorded."
           },
           "resourceId": {
             "type": "string",
@@ -14065,11 +14049,6 @@
           "environmentId": {
             "type": "string",
             "title": "environment_id"
-          },
-          "actorTokenType": {
-            "type": "string",
-            "title": "actor_token_type",
-            "description": "The entity type that owns the API token that acted: user, organization, workspace or resource."
           },
           "deploymentId": {
             "type": "string",
@@ -14091,19 +14070,34 @@
             "title": "region",
             "description": "The region the event names: its region, or its regions joined with \", \"."
           },
-          "actedAsOperator": {
-            "type": "boolean",
-            "title": "acted_as_operator",
-            "description": "The actor changed the organization through an installation role (a Loco operator), not as one of\n its members."
-          },
           "orgName": {
             "type": "string",
             "title": "org_name",
-            "description": "The organization's name, or the name an event about it recorded when it is deleted. Empty when\n unknown. Set on every listing."
+            "description": "The organization's name. Empty when it is deleted or unknown."
+          },
+          "producer": {
+            "title": "producer",
+            "$ref": "#/components/schemas/loco.event.v1.Producer"
+          },
+          "reason": {
+            "type": "string",
+            "title": "reason",
+            "description": "A machine-readable cause, such as restarting or source_upload_expired."
+          },
+          "message": {
+            "type": "string",
+            "title": "message",
+            "description": "The producer's own diagnostic text, as reported."
+          },
+          "occurredAt": {
+            "title": "occurred_at",
+            "description": "When the producer observed it.",
+            "$ref": "#/components/schemas/google.protobuf.Timestamp"
           }
         },
         "title": "Event",
-        "additionalProperties": false
+        "additionalProperties": false,
+        "description": "Event is what a component observed. It names its producer, never a person."
       },
       "loco.event.v1.EventFacet": {
         "type": "object",
@@ -14111,7 +14105,7 @@
           "key": {
             "type": "string",
             "title": "key",
-            "description": "type, severity, region, reason, actor or resource."
+            "description": "type, severity, region, reason, producer or resource."
           },
           "values": {
             "type": "array",
@@ -14185,7 +14179,7 @@
           },
           "startTime": {
             "title": "start_time",
-            "description": "Inclusive start and exclusive end of the event creation time range.",
+            "description": "Inclusive start and exclusive end of the time the events occurred.",
             "$ref": "#/components/schemas/google.protobuf.Timestamp"
           },
           "endTime": {
@@ -14195,7 +14189,7 @@
           "query": {
             "type": "string",
             "title": "query",
-            "description": "Audit query: free text matched against the actor, target, event type, title, reason, region,\n message and request ID, the @actor, @actor_type, @target, @type, @request, @severity, @region,\n @reason and @resource fields, AND, OR, - and parentheses.\n docs/content/reference/audit-queries.md describes the fields. Empty matches every event.\nstring.max_bytes = 4096\n"
+            "description": "Event query: free text matched against the producer, target, event type, title, reason, region,\n message and request ID, the @producer, @target, @type, @request, @severity, @region, @reason and\n @resource fields, AND, OR, - and parentheses.\n docs/content/reference/audit-queries.md describes the fields. Empty matches every event.\nstring.max_bytes = 4096\n"
           },
           "includeTotalCount": {
             "type": "boolean",
@@ -14280,6 +14274,24 @@
         "title": "ListEventsResponse",
         "additionalProperties": false
       },
+      "loco.event.v1.Producer": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "title": "type",
+            "description": "agent, controller, builder, api or scheduler."
+          },
+          "id": {
+            "type": "string",
+            "title": "id",
+            "description": "The cluster of an agent, builder or controller; empty for the API and the scheduler."
+          }
+        },
+        "title": "Producer",
+        "additionalProperties": false,
+        "description": "Producer is the component that observed an event."
+      },
       "loco.event.v1.StreamEventsRequest": {
         "type": "object",
         "properties": {
@@ -14310,7 +14322,7 @@
           },
           "startTime": {
             "title": "start_time",
-            "description": "Inclusive start and exclusive end of the event creation time range.",
+            "description": "Inclusive start and exclusive end of the time the events occurred.",
             "$ref": "#/components/schemas/google.protobuf.Timestamp"
           },
           "endTime": {
@@ -14320,7 +14332,7 @@
           "query": {
             "type": "string",
             "title": "query",
-            "description": "Audit query: free text matched against the actor, target, event type, title, reason, region,\n message and request ID, the @actor, @actor_type, @target, @type, @request, @severity, @region,\n @reason and @resource fields, AND, OR, - and parentheses.\n docs/content/reference/audit-queries.md describes the fields. Empty matches every event.\nstring.max_bytes = 4096\n"
+            "description": "Event query: free text matched against the producer, target, event type, title, reason, region,\n message and request ID, the @producer, @target, @type, @request, @severity, @region, @reason and\n @resource fields, AND, OR, - and parentheses.\n docs/content/reference/audit-queries.md describes the fields. Empty matches every event.\nstring.max_bytes = 4096\n"
           },
           "installationOnly": {
             "type": "boolean",

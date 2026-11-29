@@ -13,9 +13,60 @@ import type { JsonObject, Message } from "@bufbuild/protobuf";
  * Describes the file loco/event/v1/event.proto.
  */
 export const file_loco_event_v1_event: GenFile = /*@__PURE__*/
-  fileDesc("Chlsb2NvL2V2ZW50L3YxL2V2ZW50LnByb3RvEg1sb2NvLmV2ZW50LnYxIvQDCgVFdmVudBILCgNzZXEYASABKAMSCgoCaWQYAiABKAkSDAoEdHlwZRgDIAEoCRIOCgZvcmdfaWQYBCABKAkSFAoMd29ya3NwYWNlX2lkGAUgASgJEhIKCmFjdG9yX3R5cGUYBiABKAkSEAoIYWN0b3JfaWQYByABKAkSFAoMc3ViamVjdF90eXBlGAggASgJEhIKCnN1YmplY3RfaWQYCSABKAkSEgoKcmVxdWVzdF9pZBgKIAEoCRIlCgRkYXRhGAsgASgLMhcuZ29vZ2xlLnByb3RvYnVmLlN0cnVjdBIuCgpjcmVhdGVkX2F0GAwgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBITCgthY3Rvcl9lbWFpbBgNIAEoCRISCgphY3Rvcl9uYW1lGA4gASgJEhMKC3Jlc291cmNlX2lkGA8gASgJEhYKDmVudmlyb25tZW50X2lkGBAgASgJEhgKEGFjdG9yX3Rva2VuX3R5cGUYESABKAkSFQoNZGVwbG95bWVudF9pZBgSIAEoCRINCgV0aXRsZRgTIAEoCRIQCghzZXZlcml0eRgUIAEoCRIOCgZyZWdpb24YFSABKAkSGQoRYWN0ZWRfYXNfb3BlcmF0b3IYFiABKAgSEAoIb3JnX25hbWUYFyABKAkimAQKEUxpc3RFdmVudHNSZXF1ZXN0EhsKBm9yZ19pZBgBIAEoCUILukgI2AEBcgOwAQESGQoRaW5zdGFsbGF0aW9uX29ubHkYEyABKAgSGwoKcGFnZV90b2tlbhgCIAEoCUIHukgEcgIYQBIdCglwYWdlX3NpemUYBCABKAVCCrpIBxoFGPQDKAASIQoMd29ya3NwYWNlX2lkGAUgASgJQgu6SAjYAQFyA7ABARIgCgtyZXNvdXJjZV9pZBgGIAEoCUILukgI2AEBcgOwAQESIwoOZW52aXJvbm1lbnRfaWQYByABKAlCC7pICNgBAXIDsAEBEi4KCnN0YXJ0X3RpbWUYCCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEiwKCGVuZF90aW1lGAkgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIXCgVxdWVyeRgNIAEoCUIIukgFcgMogCASGwoTaW5jbHVkZV90b3RhbF9jb3VudBgOIAEoCBIXCgV0eXBlcxgPIAMoCUIIukgFkgECEGQSFgoOaW5jbHVkZV9mYWNldHMYECABKAgSGgoScmVhZGFibGVfcmVzb3VyY2VzGBEgASgIEiUKDHJlc291cmNlX2lkcxgSIAMoCUIPukgMkgEJEGQiBXIDsAEBEh0KDGFmdGVyX2N1cnNvchgUIAEoCUIHukgEcgIYQCJJCgpFdmVudEZhY2V0EgsKA2tleRgBIAEoCRIuCgZ2YWx1ZXMYAiADKAsyHi5sb2NvLmV2ZW50LnYxLkV2ZW50RmFjZXRWYWx1ZSIvCg9FdmVudEZhY2V0VmFsdWUSDQoFdmFsdWUYASABKAkSDQoFY291bnQYAiABKAUiqgEKEkxpc3RFdmVudHNSZXNwb25zZRIkCgZldmVudHMYASADKAsyFC5sb2NvLmV2ZW50LnYxLkV2ZW50EhcKD25leHRfcGFnZV90b2tlbhgCIAEoCRITCgt0b3RhbF9jb3VudBgDIAEoBRIpCgZmYWNldHMYBCADKAsyGS5sb2NvLmV2ZW50LnYxLkV2ZW50RmFjZXQSFQoNc3RyZWFtX2N1cnNvchgFIAEoCSKjAwoTU3RyZWFtRXZlbnRzUmVxdWVzdBIXCgZjdXJzb3IYASABKAlCB7pIBHICGEASGwoGb3JnX2lkGAIgASgJQgu6SAjYAQFyA7ABARIhCgx3b3Jrc3BhY2VfaWQYBSABKAlCC7pICNgBAXIDsAEBEiAKC3Jlc291cmNlX2lkGAYgASgJQgu6SAjYAQFyA7ABARIjCg5lbnZpcm9ubWVudF9pZBgHIAEoCUILukgI2AEBcgOwAQESLgoKc3RhcnRfdGltZRgIIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLAoIZW5kX3RpbWUYCSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhcKBXF1ZXJ5GA0gASgJQgi6SAVyAyiAIBIZChFpbnN0YWxsYXRpb25fb25seRgTIAEoCBIXCgV0eXBlcxgPIAMoCUIIukgFkgECEGQSGgoScmVhZGFibGVfcmVzb3VyY2VzGBEgASgIEiUKDHJlc291cmNlX2lkcxgSIAMoCUIPukgMkgEJEGQiBXIDsAEBIkwKFFN0cmVhbUV2ZW50c1Jlc3BvbnNlEiQKBmV2ZW50cxgBIAMoCzIULmxvY28uZXZlbnQudjEuRXZlbnQSDgoGY3Vyc29yGAIgASgJMrwBCgxFdmVudFNlcnZpY2USUQoKTGlzdEV2ZW50cxIgLmxvY28uZXZlbnQudjEuTGlzdEV2ZW50c1JlcXVlc3QaIS5sb2NvLmV2ZW50LnYxLkxpc3RFdmVudHNSZXNwb25zZRJZCgxTdHJlYW1FdmVudHMSIi5sb2NvLmV2ZW50LnYxLlN0cmVhbUV2ZW50c1JlcXVlc3QaIy5sb2NvLmV2ZW50LnYxLlN0cmVhbUV2ZW50c1Jlc3BvbnNlMAFCOFo2Z2l0aHViLmNvbS90ZWFtLWxvY28vbG9jby9nZW4vZ28vbG9jby9ldmVudC92MTtldmVudHYxYgZwcm90bzM", [file_buf_validate_validate, file_google_protobuf_struct, file_google_protobuf_timestamp]);
+  fileDesc("Chlsb2NvL2V2ZW50L3YxL2V2ZW50LnByb3RvEg1sb2NvLmV2ZW50LnYxIiQKCFByb2R1Y2VyEgwKBHR5cGUYASABKAkSCgoCaWQYAiABKAki8gQKBUV2ZW50EgsKA3NlcRgBIAEoAxIKCgJpZBgCIAEoCRIMCgR0eXBlGAMgASgJEg4KBm9yZ19pZBgEIAEoCRIUCgx3b3Jrc3BhY2VfaWQYBSABKAkSFAoMc3ViamVjdF90eXBlGAggASgJEhIKCnN1YmplY3RfaWQYCSABKAkSEgoKcmVxdWVzdF9pZBgKIAEoCRIlCgRkYXRhGAsgASgLMhcuZ29vZ2xlLnByb3RvYnVmLlN0cnVjdBIvCgtyZWNvcmRlZF9hdBgMIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASEwoLcmVzb3VyY2VfaWQYDyABKAkSFgoOZW52aXJvbm1lbnRfaWQYECABKAkSFQoNZGVwbG95bWVudF9pZBgSIAEoCRINCgV0aXRsZRgTIAEoCRIQCghzZXZlcml0eRgUIAEoCRIOCgZyZWdpb24YFSABKAkSEAoIb3JnX25hbWUYFyABKAkSKQoIcHJvZHVjZXIYGCABKAsyFy5sb2NvLmV2ZW50LnYxLlByb2R1Y2VyEg4KBnJlYXNvbhgZIAEoCRIPCgdtZXNzYWdlGBogASgJEi8KC29jY3VycmVkX2F0GBsgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcEoECAYQB0oECAcQCEoECA0QDkoECA4QD0oECBEQEkoECBYQF1IKYWN0b3JfdHlwZVIIYWN0b3JfaWRSC2FjdG9yX2VtYWlsUgphY3Rvcl9uYW1lUhBhY3Rvcl90b2tlbl90eXBlUhFhY3RlZF9hc19vcGVyYXRvclIKY3JlYXRlZF9hdCKYBAoRTGlzdEV2ZW50c1JlcXVlc3QSGwoGb3JnX2lkGAEgASgJQgu6SAjYAQFyA7ABARIZChFpbnN0YWxsYXRpb25fb25seRgTIAEoCBIbCgpwYWdlX3Rva2VuGAIgASgJQge6SARyAhhAEh0KCXBhZ2Vfc2l6ZRgEIAEoBUIKukgHGgUY9AMoABIhCgx3b3Jrc3BhY2VfaWQYBSABKAlCC7pICNgBAXIDsAEBEiAKC3Jlc291cmNlX2lkGAYgASgJQgu6SAjYAQFyA7ABARIjCg5lbnZpcm9ubWVudF9pZBgHIAEoCUILukgI2AEBcgOwAQESLgoKc3RhcnRfdGltZRgIIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLAoIZW5kX3RpbWUYCSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhcKBXF1ZXJ5GA0gASgJQgi6SAVyAyiAIBIbChNpbmNsdWRlX3RvdGFsX2NvdW50GA4gASgIEhcKBXR5cGVzGA8gAygJQgi6SAWSAQIQZBIWCg5pbmNsdWRlX2ZhY2V0cxgQIAEoCBIaChJyZWFkYWJsZV9yZXNvdXJjZXMYESABKAgSJQoMcmVzb3VyY2VfaWRzGBIgAygJQg+6SAySAQkQZCIFcgOwAQESHQoMYWZ0ZXJfY3Vyc29yGBQgASgJQge6SARyAhhAIkkKCkV2ZW50RmFjZXQSCwoDa2V5GAEgASgJEi4KBnZhbHVlcxgCIAMoCzIeLmxvY28uZXZlbnQudjEuRXZlbnRGYWNldFZhbHVlIi8KD0V2ZW50RmFjZXRWYWx1ZRINCgV2YWx1ZRgBIAEoCRINCgVjb3VudBgCIAEoBSKqAQoSTGlzdEV2ZW50c1Jlc3BvbnNlEiQKBmV2ZW50cxgBIAMoCzIULmxvY28uZXZlbnQudjEuRXZlbnQSFwoPbmV4dF9wYWdlX3Rva2VuGAIgASgJEhMKC3RvdGFsX2NvdW50GAMgASgFEikKBmZhY2V0cxgEIAMoCzIZLmxvY28uZXZlbnQudjEuRXZlbnRGYWNldBIVCg1zdHJlYW1fY3Vyc29yGAUgASgJIqMDChNTdHJlYW1FdmVudHNSZXF1ZXN0EhcKBmN1cnNvchgBIAEoCUIHukgEcgIYQBIbCgZvcmdfaWQYAiABKAlCC7pICNgBAXIDsAEBEiEKDHdvcmtzcGFjZV9pZBgFIAEoCUILukgI2AEBcgOwAQESIAoLcmVzb3VyY2VfaWQYBiABKAlCC7pICNgBAXIDsAEBEiMKDmVudmlyb25tZW50X2lkGAcgASgJQgu6SAjYAQFyA7ABARIuCgpzdGFydF90aW1lGAggASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIsCghlbmRfdGltZRgJIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASFwoFcXVlcnkYDSABKAlCCLpIBXIDKIAgEhkKEWluc3RhbGxhdGlvbl9vbmx5GBMgASgIEhcKBXR5cGVzGA8gAygJQgi6SAWSAQIQZBIaChJyZWFkYWJsZV9yZXNvdXJjZXMYESABKAgSJQoMcmVzb3VyY2VfaWRzGBIgAygJQg+6SAySAQkQZCIFcgOwAQEiTAoUU3RyZWFtRXZlbnRzUmVzcG9uc2USJAoGZXZlbnRzGAEgAygLMhQubG9jby5ldmVudC52MS5FdmVudBIOCgZjdXJzb3IYAiABKAkyvAEKDEV2ZW50U2VydmljZRJRCgpMaXN0RXZlbnRzEiAubG9jby5ldmVudC52MS5MaXN0RXZlbnRzUmVxdWVzdBohLmxvY28uZXZlbnQudjEuTGlzdEV2ZW50c1Jlc3BvbnNlElkKDFN0cmVhbUV2ZW50cxIiLmxvY28uZXZlbnQudjEuU3RyZWFtRXZlbnRzUmVxdWVzdBojLmxvY28uZXZlbnQudjEuU3RyZWFtRXZlbnRzUmVzcG9uc2UwAUI4WjZnaXRodWIuY29tL3RlYW0tbG9jby9sb2NvL2dlbi9nby9sb2NvL2V2ZW50L3YxO2V2ZW50djFiBnByb3RvMw", [file_buf_validate_validate, file_google_protobuf_struct, file_google_protobuf_timestamp]);
 
 /**
+ * Producer is the component that observed an event.
+ *
+ * @generated from message loco.event.v1.Producer
+ */
+export type Producer = Message<"loco.event.v1.Producer"> & {
+  /**
+   * agent, controller, builder, api or scheduler.
+   *
+   * @generated from field: string type = 1;
+   */
+  type: string;
+
+  /**
+   * The cluster of an agent, builder or controller; empty for the API and the scheduler.
+   *
+   * @generated from field: string id = 2;
+   */
+  id: string;
+};
+
+/**
+ * Producer is the component that observed an event.
+ *
+ * @generated from message loco.event.v1.Producer
+ */
+export type ProducerJson = {
+  /**
+   * agent, controller, builder, api or scheduler.
+   *
+   * @generated from field: string type = 1;
+   */
+  type?: string;
+
+  /**
+   * The cluster of an agent, builder or controller; empty for the API and the scheduler.
+   *
+   * @generated from field: string id = 2;
+   */
+  id?: string;
+};
+
+/**
+ * Describes the message loco.event.v1.Producer.
+ * Use `create(ProducerSchema)` to create a new message.
+ */
+export const ProducerSchema: GenMessage<Producer, {jsonType: ProducerJson}> = /*@__PURE__*/
+  messageDesc(file_loco_event_v1_event, 0);
+
+/**
+ * Event is what a component observed. It names its producer, never a person.
+ *
  * @generated from message loco.event.v1.Event
  */
 export type Event = Message<"loco.event.v1.Event"> & {
@@ -45,16 +96,6 @@ export type Event = Message<"loco.event.v1.Event"> & {
   workspaceId: string;
 
   /**
-   * @generated from field: string actor_type = 6;
-   */
-  actorType: string;
-
-  /**
-   * @generated from field: string actor_id = 7;
-   */
-  actorId: string;
-
-  /**
    * @generated from field: string subject_type = 8;
    */
   subjectType: string;
@@ -75,21 +116,11 @@ export type Event = Message<"loco.event.v1.Event"> & {
   data?: JsonObject | undefined;
 
   /**
-   * @generated from field: google.protobuf.Timestamp created_at = 12;
-   */
-  createdAt?: Timestamp | undefined;
-
-  /**
-   * @generated from field: string actor_email = 13;
-   */
-  actorEmail: string;
-
-  /**
-   * The user's name, or the name the acting API token had when the event was recorded.
+   * When the API stored the event.
    *
-   * @generated from field: string actor_name = 14;
+   * @generated from field: google.protobuf.Timestamp recorded_at = 12;
    */
-  actorName: string;
+  recordedAt?: Timestamp | undefined;
 
   /**
    * @generated from field: string resource_id = 15;
@@ -100,13 +131,6 @@ export type Event = Message<"loco.event.v1.Event"> & {
    * @generated from field: string environment_id = 16;
    */
   environmentId: string;
-
-  /**
-   * The entity type that owns the API token that acted: user, organization, workspace or resource.
-   *
-   * @generated from field: string actor_token_type = 17;
-   */
-  actorTokenType: string;
 
   /**
    * The deployment the event concerns: the one a deployment event is about, or the one running
@@ -138,23 +162,42 @@ export type Event = Message<"loco.event.v1.Event"> & {
   region: string;
 
   /**
-   * The actor changed the organization through an installation role (a Loco operator), not as one of
-   * its members.
-   *
-   * @generated from field: bool acted_as_operator = 22;
-   */
-  actedAsOperator: boolean;
-
-  /**
-   * The organization's name, or the name an event about it recorded when it is deleted. Empty when
-   * unknown. Set on every listing.
+   * The organization's name. Empty when it is deleted or unknown.
    *
    * @generated from field: string org_name = 23;
    */
   orgName: string;
+
+  /**
+   * @generated from field: loco.event.v1.Producer producer = 24;
+   */
+  producer?: Producer | undefined;
+
+  /**
+   * A machine-readable cause, such as restarting or source_upload_expired.
+   *
+   * @generated from field: string reason = 25;
+   */
+  reason: string;
+
+  /**
+   * The producer's own diagnostic text, as reported.
+   *
+   * @generated from field: string message = 26;
+   */
+  message: string;
+
+  /**
+   * When the producer observed it.
+   *
+   * @generated from field: google.protobuf.Timestamp occurred_at = 27;
+   */
+  occurredAt?: Timestamp | undefined;
 };
 
 /**
+ * Event is what a component observed. It names its producer, never a person.
+ *
  * @generated from message loco.event.v1.Event
  */
 export type EventJson = {
@@ -184,16 +227,6 @@ export type EventJson = {
   workspaceId?: string;
 
   /**
-   * @generated from field: string actor_type = 6;
-   */
-  actorType?: string;
-
-  /**
-   * @generated from field: string actor_id = 7;
-   */
-  actorId?: string;
-
-  /**
    * @generated from field: string subject_type = 8;
    */
   subjectType?: string;
@@ -214,21 +247,11 @@ export type EventJson = {
   data?: StructJson;
 
   /**
-   * @generated from field: google.protobuf.Timestamp created_at = 12;
-   */
-  createdAt?: TimestampJson;
-
-  /**
-   * @generated from field: string actor_email = 13;
-   */
-  actorEmail?: string;
-
-  /**
-   * The user's name, or the name the acting API token had when the event was recorded.
+   * When the API stored the event.
    *
-   * @generated from field: string actor_name = 14;
+   * @generated from field: google.protobuf.Timestamp recorded_at = 12;
    */
-  actorName?: string;
+  recordedAt?: TimestampJson;
 
   /**
    * @generated from field: string resource_id = 15;
@@ -239,13 +262,6 @@ export type EventJson = {
    * @generated from field: string environment_id = 16;
    */
   environmentId?: string;
-
-  /**
-   * The entity type that owns the API token that acted: user, organization, workspace or resource.
-   *
-   * @generated from field: string actor_token_type = 17;
-   */
-  actorTokenType?: string;
 
   /**
    * The deployment the event concerns: the one a deployment event is about, or the one running
@@ -277,20 +293,37 @@ export type EventJson = {
   region?: string;
 
   /**
-   * The actor changed the organization through an installation role (a Loco operator), not as one of
-   * its members.
-   *
-   * @generated from field: bool acted_as_operator = 22;
-   */
-  actedAsOperator?: boolean;
-
-  /**
-   * The organization's name, or the name an event about it recorded when it is deleted. Empty when
-   * unknown. Set on every listing.
+   * The organization's name. Empty when it is deleted or unknown.
    *
    * @generated from field: string org_name = 23;
    */
   orgName?: string;
+
+  /**
+   * @generated from field: loco.event.v1.Producer producer = 24;
+   */
+  producer?: ProducerJson;
+
+  /**
+   * A machine-readable cause, such as restarting or source_upload_expired.
+   *
+   * @generated from field: string reason = 25;
+   */
+  reason?: string;
+
+  /**
+   * The producer's own diagnostic text, as reported.
+   *
+   * @generated from field: string message = 26;
+   */
+  message?: string;
+
+  /**
+   * When the producer observed it.
+   *
+   * @generated from field: google.protobuf.Timestamp occurred_at = 27;
+   */
+  occurredAt?: TimestampJson;
 };
 
 /**
@@ -298,7 +331,7 @@ export type EventJson = {
  * Use `create(EventSchema)` to create a new message.
  */
 export const EventSchema: GenMessage<Event, {jsonType: EventJson}> = /*@__PURE__*/
-  messageDesc(file_loco_event_v1_event, 0);
+  messageDesc(file_loco_event_v1_event, 1);
 
 /**
  * @generated from message loco.event.v1.ListEventsRequest
@@ -346,7 +379,7 @@ export type ListEventsRequest = Message<"loco.event.v1.ListEventsRequest"> & {
   environmentId: string;
 
   /**
-   * Inclusive start and exclusive end of the event creation time range.
+   * Inclusive start and exclusive end of the time the events occurred.
    *
    * @generated from field: google.protobuf.Timestamp start_time = 8;
    */
@@ -358,9 +391,9 @@ export type ListEventsRequest = Message<"loco.event.v1.ListEventsRequest"> & {
   endTime?: Timestamp | undefined;
 
   /**
-   * Audit query: free text matched against the actor, target, event type, title, reason, region,
-   * message and request ID, the @actor, @actor_type, @target, @type, @request, @severity, @region,
-   * @reason and @resource fields, AND, OR, - and parentheses.
+   * Event query: free text matched against the producer, target, event type, title, reason, region,
+   * message and request ID, the @producer, @target, @type, @request, @severity, @region, @reason and
+   * @resource fields, AND, OR, - and parentheses.
    * docs/content/reference/audit-queries.md describes the fields. Empty matches every event.
    *
    * @generated from field: string query = 13;
@@ -458,7 +491,7 @@ export type ListEventsRequestJson = {
   environmentId?: string;
 
   /**
-   * Inclusive start and exclusive end of the event creation time range.
+   * Inclusive start and exclusive end of the time the events occurred.
    *
    * @generated from field: google.protobuf.Timestamp start_time = 8;
    */
@@ -470,9 +503,9 @@ export type ListEventsRequestJson = {
   endTime?: TimestampJson;
 
   /**
-   * Audit query: free text matched against the actor, target, event type, title, reason, region,
-   * message and request ID, the @actor, @actor_type, @target, @type, @request, @severity, @region,
-   * @reason and @resource fields, AND, OR, - and parentheses.
+   * Event query: free text matched against the producer, target, event type, title, reason, region,
+   * message and request ID, the @producer, @target, @type, @request, @severity, @region, @reason and
+   * @resource fields, AND, OR, - and parentheses.
    * docs/content/reference/audit-queries.md describes the fields. Empty matches every event.
    *
    * @generated from field: string query = 13;
@@ -529,7 +562,7 @@ export type ListEventsRequestJson = {
  * Use `create(ListEventsRequestSchema)` to create a new message.
  */
 export const ListEventsRequestSchema: GenMessage<ListEventsRequest, {jsonType: ListEventsRequestJson}> = /*@__PURE__*/
-  messageDesc(file_loco_event_v1_event, 1);
+  messageDesc(file_loco_event_v1_event, 2);
 
 /**
  * EventFacet counts the events per value of one key.
@@ -538,7 +571,7 @@ export const ListEventsRequestSchema: GenMessage<ListEventsRequest, {jsonType: L
  */
 export type EventFacet = Message<"loco.event.v1.EventFacet"> & {
   /**
-   * type, severity, region, reason, actor or resource.
+   * type, severity, region, reason, producer or resource.
    *
    * @generated from field: string key = 1;
    */
@@ -557,7 +590,7 @@ export type EventFacet = Message<"loco.event.v1.EventFacet"> & {
  */
 export type EventFacetJson = {
   /**
-   * type, severity, region, reason, actor or resource.
+   * type, severity, region, reason, producer or resource.
    *
    * @generated from field: string key = 1;
    */
@@ -574,7 +607,7 @@ export type EventFacetJson = {
  * Use `create(EventFacetSchema)` to create a new message.
  */
 export const EventFacetSchema: GenMessage<EventFacet, {jsonType: EventFacetJson}> = /*@__PURE__*/
-  messageDesc(file_loco_event_v1_event, 2);
+  messageDesc(file_loco_event_v1_event, 3);
 
 /**
  * @generated from message loco.event.v1.EventFacetValue
@@ -611,7 +644,7 @@ export type EventFacetValueJson = {
  * Use `create(EventFacetValueSchema)` to create a new message.
  */
 export const EventFacetValueSchema: GenMessage<EventFacetValue, {jsonType: EventFacetValueJson}> = /*@__PURE__*/
-  messageDesc(file_loco_event_v1_event, 3);
+  messageDesc(file_loco_event_v1_event, 4);
 
 /**
  * @generated from message loco.event.v1.ListEventsResponse
@@ -704,7 +737,7 @@ export type ListEventsResponseJson = {
  * Use `create(ListEventsResponseSchema)` to create a new message.
  */
 export const ListEventsResponseSchema: GenMessage<ListEventsResponse, {jsonType: ListEventsResponseJson}> = /*@__PURE__*/
-  messageDesc(file_loco_event_v1_event, 4);
+  messageDesc(file_loco_event_v1_event, 5);
 
 /**
  * @generated from message loco.event.v1.StreamEventsRequest
@@ -736,7 +769,7 @@ export type StreamEventsRequest = Message<"loco.event.v1.StreamEventsRequest"> &
   environmentId: string;
 
   /**
-   * Inclusive start and exclusive end of the event creation time range.
+   * Inclusive start and exclusive end of the time the events occurred.
    *
    * @generated from field: google.protobuf.Timestamp start_time = 8;
    */
@@ -748,9 +781,9 @@ export type StreamEventsRequest = Message<"loco.event.v1.StreamEventsRequest"> &
   endTime?: Timestamp | undefined;
 
   /**
-   * Audit query: free text matched against the actor, target, event type, title, reason, region,
-   * message and request ID, the @actor, @actor_type, @target, @type, @request, @severity, @region,
-   * @reason and @resource fields, AND, OR, - and parentheses.
+   * Event query: free text matched against the producer, target, event type, title, reason, region,
+   * message and request ID, the @producer, @target, @type, @request, @severity, @region, @reason and
+   * @resource fields, AND, OR, - and parentheses.
    * docs/content/reference/audit-queries.md describes the fields. Empty matches every event.
    *
    * @generated from field: string query = 13;
@@ -810,7 +843,7 @@ export type StreamEventsRequestJson = {
   environmentId?: string;
 
   /**
-   * Inclusive start and exclusive end of the event creation time range.
+   * Inclusive start and exclusive end of the time the events occurred.
    *
    * @generated from field: google.protobuf.Timestamp start_time = 8;
    */
@@ -822,9 +855,9 @@ export type StreamEventsRequestJson = {
   endTime?: TimestampJson;
 
   /**
-   * Audit query: free text matched against the actor, target, event type, title, reason, region,
-   * message and request ID, the @actor, @actor_type, @target, @type, @request, @severity, @region,
-   * @reason and @resource fields, AND, OR, - and parentheses.
+   * Event query: free text matched against the producer, target, event type, title, reason, region,
+   * message and request ID, the @producer, @target, @type, @request, @severity, @region, @reason and
+   * @resource fields, AND, OR, - and parentheses.
    * docs/content/reference/audit-queries.md describes the fields. Empty matches every event.
    *
    * @generated from field: string query = 13;
@@ -859,7 +892,7 @@ export type StreamEventsRequestJson = {
  * Use `create(StreamEventsRequestSchema)` to create a new message.
  */
 export const StreamEventsRequestSchema: GenMessage<StreamEventsRequest, {jsonType: StreamEventsRequestJson}> = /*@__PURE__*/
-  messageDesc(file_loco_event_v1_event, 5);
+  messageDesc(file_loco_event_v1_event, 6);
 
 /**
  * @generated from message loco.event.v1.StreamEventsResponse
@@ -896,7 +929,7 @@ export type StreamEventsResponseJson = {
  * Use `create(StreamEventsResponseSchema)` to create a new message.
  */
 export const StreamEventsResponseSchema: GenMessage<StreamEventsResponse, {jsonType: StreamEventsResponseJson}> = /*@__PURE__*/
-  messageDesc(file_loco_event_v1_event, 6);
+  messageDesc(file_loco_event_v1_event, 7);
 
 /**
  * @generated from service loco.event.v1.EventService

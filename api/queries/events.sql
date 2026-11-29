@@ -1,16 +1,21 @@
 -- name: InsertEvent :one
-INSERT INTO events (type, org_id, workspace_id, resource_id, environment_id, deployment_id, actor_type, actor_id, subject_type, subject_id, request_id, traceparent, data,
-                    actor_token_name, actor_token_type, acted_as_operator)
-SELECT $1, $2, $3, $4, $12, $13, $5, $6, $7, $8, $9, $10, $11, t.name, t.entity_type::text, sqlc.arg('acted_as_operator')::boolean
-FROM (SELECT 1) one
-LEFT JOIN api_tokens t ON $5 = 'api_token' AND t.id = $6
+INSERT INTO events (
+    type, org_id, workspace_id, resource_id, environment_id, deployment_id, producer_type, producer_id,
+    subject_type, subject_id, reason, message, request_id, traceparent, data, occurred_at
+) VALUES (
+    sqlc.arg('type'), sqlc.narg('org_id'), sqlc.narg('workspace_id'), sqlc.narg('resource_id'),
+    sqlc.narg('environment_id'), sqlc.narg('deployment_id'), sqlc.arg('producer_type'), sqlc.narg('producer_id'),
+    sqlc.narg('subject_type'), sqlc.narg('subject_id'), sqlc.arg('reason'), sqlc.arg('message'),
+    sqlc.narg('request_id'), sqlc.narg('traceparent'), sqlc.arg('data'),
+    COALESCE(sqlc.narg('occurred_at')::timestamptz, NOW())
+)
 RETURNING seq;
 
 -- name: DeleteEventsBefore :execrows
 DELETE FROM events
 WHERE seq IN (
     SELECT e.seq FROM events e
-    WHERE e.created_at < sqlc.arg('cutoff') AND e.stream_position IS NOT NULL
+    WHERE e.recorded_at < sqlc.arg('cutoff') AND e.stream_position IS NOT NULL
     LIMIT sqlc.arg('batch_size')
 );
 

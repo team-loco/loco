@@ -81,8 +81,8 @@ function EventBody({ item, onPrev, onNext, onClose }: Omit<Props, "item" | "onKe
 			filter: false,
 			href: resourcePath(orgId, workspaceId, item.resourceId, { env: envSlug }),
 		},
-		{ key: "actor", value: eventValue(item, "actor"), filter: true },
-		{ key: "email", value: item.event.actorEmail, filter: false },
+		{ key: "producer", value: eventValue(item, "producer"), filter: true },
+		{ key: "cluster", value: item.event.producer?.id ?? "", filter: false },
 		...Object.entries(item.event.data ?? {})
 			.filter(
 				([key, value]) =>

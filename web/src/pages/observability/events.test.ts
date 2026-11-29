@@ -19,13 +19,11 @@ test("retains event context for filters and raw JSON", () => {
 				title: "Deploy ready in us-va-1",
 				severity: "normal",
 				region: "us-va-1",
-				actorType: "user",
-				actorName: "Olivia",
-				actorEmail: "owner@acme.test",
+				producer: { type: "agent", id: "c1" },
 				subjectType: "deployment",
 				requestId: "req-1",
 				environmentId: "production",
-				createdAt: { seconds: 1800000000n },
+				occurredAt: { seconds: 1800000000n },
 				data: { deploymentId: "019ab668-1111-7000-8000-000011112222", region: "us-va-1" },
 			}),
 		),
@@ -34,15 +32,14 @@ test("retains event context for filters and raw JSON", () => {
 	});
 	expect(event.title).toBe("Deploy ready in us-va-1");
 	expect(eventSummary(event)).toBe("deployment 11112222");
-	expect(eventValue(event, "actor")).toBe("Olivia");
+	expect(eventValue(event, "producer")).toBe("agent");
 	expect(eventValue(event, "severity")).toBe("normal");
 	expect(eventValue(event, "type")).toBe("deployment.ready");
 	expect(event.environmentId).toBe("production");
 	expect(JSON.parse(eventJson(event))).toMatchObject({
 		seq: "17",
 		id: "event",
-		actor_type: "user",
-		actor_name: "Olivia",
+		producer: { type: "agent", id: "c1" },
 		subject_type: "deployment",
 		request_id: "req-1",
 		data: { region: "us-va-1" },
@@ -52,7 +49,7 @@ test("retains event context for filters and raw JSON", () => {
 
 test("shows a degraded event's message, or its raw reason without one", () => {
 	const event = eventItem({
-		...runtimeEvent(create(EventSchema, { type: "resource.degraded", data: { reason: "restarting" } })),
+		...runtimeEvent(create(EventSchema, { type: "resource.degraded", reason: "restarting" })),
 		resourceId: "resource",
 		resourceName: "web",
 	});

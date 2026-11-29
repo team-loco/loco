@@ -25,8 +25,8 @@ func TestEventSubscriptionsMatchListedScope(t *testing.T) {
 	t.Parallel()
 	f := newScopedAuditFixture(t)
 	f.events.poll = time.Millisecond
-	if err := events.Record(t.Context(), f.queries, events.Event{
-		Type: events.ClusterSilent, ActorType: events.ActorSystem, SubjectType: events.SubjectCluster,
+	if err := events.Observe(t.Context(), f.queries, events.Observation{
+		Type: events.ClusterSilent, SubjectType: events.SubjectCluster,
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -208,10 +208,10 @@ func TestReadableEventSubscriptionDropsARevokedGrant(t *testing.T) {
 		t.Fatal("recheck did not finish")
 	}
 	for _, resource := range []uuid.UUID{f.otherResourceID, f.resourceID} {
-		if recordErr := events.Record(
+		if recordErr := events.Observe(
 			f.owner,
 			f.queries,
-			events.Event{Type: events.ResourceRecovered, ResourceID: &resource},
+			events.Observation{Type: events.ResourceRecovered, ResourceID: &resource},
 		); recordErr != nil {
 			t.Fatal(recordErr)
 		}
@@ -269,10 +269,10 @@ func TestReadableEventSubscriptionIncludesNewResources(t *testing.T) {
 	}
 	if err = withTx(t.Context(), f.pool, func(q *genDb.Queries) error {
 		for _, id := range []uuid.UUID{resourceID, f.resourceID} {
-			if recordErr := events.Record(
+			if recordErr := events.Observe(
 				f.owner,
 				q,
-				events.Event{Type: events.ResourceRecovered, ResourceID: new(id)},
+				events.Observation{Type: events.ResourceRecovered, ResourceID: new(id)},
 			); recordErr != nil {
 				return recordErr
 			}
@@ -301,8 +301,8 @@ func TestEventArrivalCountUsesCursorBeyondCappedHistory(t *testing.T) {
 	t.Parallel()
 	f := newEventFixture(t)
 	f.events.poll = time.Millisecond
-	if _, err := f.pool.Exec(t.Context(), `INSERT INTO events(type,org_id,actor_type)
-SELECT 'resource.recovered',$1,'system' FROM generate_series(1,$2::int)`, f.orgID, totalCountCap+1); err != nil {
+	if _, err := f.pool.Exec(t.Context(), `INSERT INTO events(type,org_id,producer_type)
+SELECT 'resource.recovered',$1,'api' FROM generate_series(1,$2::int)`, f.orgID, totalCountCap+1); err != nil {
 		t.Fatal(err)
 	}
 	late, err := f.pool.Begin(t.Context())
@@ -316,17 +316,17 @@ SELECT 'resource.recovered',$1,'system' FROM generate_series(1,$2::int)`, f.orgI
 		}
 	})
 	org := uuid.MustParse(f.orgID)
-	if err = events.Record(
+	if err = events.Observe(
 		t.Context(),
 		genDb.New(late),
-		events.Event{Type: events.ResourceRecovered, OrgID: &org, ActorType: events.ActorSystem},
+		events.Observation{Type: events.ResourceRecovered, OrgID: &org},
 	); err != nil {
 		t.Fatal(err)
 	}
-	if err = events.Record(
+	if err = events.Observe(
 		t.Context(),
 		f.queries,
-		events.Event{Type: events.ResourceRecovered, OrgID: &org, ActorType: events.ActorSystem},
+		events.Observation{Type: events.ResourceRecovered, OrgID: &org},
 	); err != nil {
 		t.Fatal(err)
 	}
@@ -432,10 +432,10 @@ func TestHistoryCursorPrecedesHistoryRead(t *testing.T) {
 		t.Fatal("history read did not start")
 	}
 	org := uuid.MustParse(f.orgID)
-	if err = events.Record(
+	if err = events.Observe(
 		t.Context(),
 		f.queries,
-		events.Event{Type: events.ResourceRecovered, OrgID: &org, ActorType: events.ActorSystem},
+		events.Observation{Type: events.ResourceRecovered, OrgID: &org},
 	); err != nil {
 		t.Fatal(err)
 	}
@@ -475,10 +475,10 @@ func TestZeroHistoryCursorExcludesUnpublishedEvents(t *testing.T) {
 		t.Fatal(err)
 	}
 	org := uuid.MustParse(f.orgID)
-	if err := events.Record(
+	if err := events.Observe(
 		t.Context(),
 		f.queries,
-		events.Event{Type: events.ResourceRecovered, OrgID: &org, ActorType: events.ActorSystem},
+		events.Observation{Type: events.ResourceRecovered, OrgID: &org},
 	); err != nil {
 		t.Fatal(err)
 	}

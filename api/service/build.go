@@ -219,7 +219,7 @@ func (s *BuildServer) CreateBuild(
 			events.FieldResourceID: resource.ID.String(),
 			events.FieldSourceSize: sourceSize,
 		}
-		if err := events.Record(ctx, qtx, events.Event{
+		if err := events.Observe(ctx, qtx, events.Observation{
 			Type:          events.BuildCreated,
 			EnvironmentID: originEnvironmentID,
 			WorkspaceID:   new(resource.WorkspaceID),
@@ -432,7 +432,7 @@ func queueBuild(
 		for i, source := range supersededSources {
 			supersededIDs[i] = source.id.String()
 		}
-		return events.Record(ctx, qtx, events.Event{
+		return events.Observe(ctx, qtx, events.Observation{
 			Type:          events.BuildStarted,
 			EnvironmentID: build.OriginEnvironmentID,
 			ResourceID:    new(resourceID),
@@ -631,7 +631,7 @@ func cancelBuildTx(ctx context.Context, qtx *genDb.Queries, buildID, resourceID 
 			return buildSource{}, notifyErr
 		}
 	}
-	return buildSource{id: row.ID, key: row.SourceKey}, events.Record(ctx, qtx, events.Event{
+	return buildSource{id: row.ID, key: row.SourceKey}, events.Observe(ctx, qtx, events.Observation{
 		Type:          events.BuildCanceled,
 		EnvironmentID: row.OriginEnvironmentID,
 		ResourceID:    new(resourceID),

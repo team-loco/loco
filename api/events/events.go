@@ -51,8 +51,6 @@ const (
 	SourceGrant  = "grant"
 )
 
-const ActorSystem = "system"
-
 // Machine-readable causes of build.failed, recorded as FieldReason.
 const (
 	BuildFailureUploadExpired = "source_upload_expired"
@@ -101,9 +99,6 @@ const (
 	FieldInviterName   = "inviter_name"
 	FieldInviterEmail  = "inviter_email"
 	FieldResourceName  = "resource_name"
-	FieldCreatorID     = "creator_id"
-	FieldCreatorName   = "creator_name"
-	FieldCreatorEmail  = "creator_email"
 	FieldExpiresAt     = "expires_at"
 	FieldLink          = "link"
 	FieldScopes        = "scopes"
@@ -135,8 +130,25 @@ const (
 	FieldTrigger       = "trigger"
 )
 
-type Event struct {
+// Producer is the component that observed an event: an agent, builder or controller with its
+// cluster's ID, or the API or the scheduler.
+type Producer struct {
+	Type genDb.ProducerType
+	ID   *uuid.UUID
+}
+
+type producerKey struct{}
+
+// WithProducer makes p the producer of the events recorded under ctx that name none.
+func WithProducer(ctx context.Context, p Producer) context.Context {
+	return context.WithValue(ctx, producerKey{}, p)
+}
+
+// Observation is one operational event. Its producer is Producer, or the producer of the context,
+// or the API.
+type Observation struct {
 	Type          string
+	Producer      *Producer
 	OrgID         *uuid.UUID
 	WorkspaceID   *uuid.UUID
 	ResourceID    *uuid.UUID
@@ -144,18 +156,16 @@ type Event struct {
 	DeploymentID  *uuid.UUID
 	SubjectType   string
 	SubjectID     *uuid.UUID
-	ActorType     string
-	ActorID       *uuid.UUID
-	Data          map[string]any
+	// Reason is a machine-readable cause; Message is the producer's own text, as reported.
+	Reason  string
+	Message string
+	// OccurredAt is when the producer observed it; zero means when it is recorded.
+	OccurredAt time.Time
+	Data       map[string]any
 }
 
-var errActorRequired = errors.New("event actor or principal is required")
-
-func Record(ctx context.Context, q genDb.Querier, ev Event) error {
-	actorType, actorID, actorErr := actor(ctx, ev)
-	if actorErr != nil {
-		return actorErr
-	}
+// Observe records ev in the caller's transaction.
+func Observe(ctx context.Context, q genDb.Querier, ev Observation) error {
 	if ev.ResourceID == nil && ev.SubjectType == SubjectResource {
 		ev.ResourceID = ev.SubjectID
 	}
@@ -188,6 +198,13 @@ func Record(ctx context.Context, q genDb.Querier, ev Event) error {
 	if err != nil {
 		return fmt.Errorf("encode event data: %w", err)
 	}
+	producer := Producer{Type: genDb.ProducerTypeApi}
+	if from, ok := ctx.Value(producerKey{}).(Producer); ok {
+		producer = from
+	}
+	if ev.Producer != nil {
+		producer = *ev.Producer
+	}
 	params := genDb.InsertEventParams{
 		Type:          ev.Type,
 		OrgID:         ev.OrgID,
@@ -195,69 +212,27 @@ func Record(ctx context.Context, q genDb.Querier, ev Event) error {
 		ResourceID:    ev.ResourceID,
 		EnvironmentID: ev.EnvironmentID,
 		DeploymentID:  ev.DeploymentID,
-		ActorType:     actorType,
-		ActorID:       actorID,
+		ProducerType:  producer.Type,
+		ProducerID:    producer.ID,
 		SubjectID:     ev.SubjectID,
+		Reason:        ev.Reason,
+		Message:       ev.Message,
 		Data:          raw,
+		Traceparent:   tracing.Origin(ctx),
 	}
-	operator, err := actedAsOperator(ctx, q, ev, actorType, actorID)
-	if err != nil {
-		return err
+	if !ev.OccurredAt.IsZero() {
+		params.OccurredAt = &ev.OccurredAt
 	}
-	params.ActedAsOperator = operator
 	if ev.SubjectType != "" {
-		subjectType := ev.SubjectType
-		params.SubjectType = &subjectType
+		params.SubjectType = &ev.SubjectType
 	}
 	if request, ok := reqctx.RequestFrom(ctx); ok && request.ID != "" {
 		params.RequestID = &request.ID
 	}
-	params.Traceparent = tracing.Origin(ctx)
 	if _, err := q.InsertEvent(ctx, params); err != nil {
 		return fmt.Errorf("insert event: %w", err)
 	}
 	return nil
-}
-
-// actedAsOperator reports whether the acting user holds no role in the event's organization, an
-// organization, workspace or resource scope in it, when the event is recorded. The lookup locks
-// the roles it finds, so a removal racing the insert waits and the event sees the role the actor
-// had. The acting user is the explicit user actor, or the request's user when no actor is set.
-func actedAsOperator(
-	ctx context.Context, q genDb.Querier, ev Event, actorType string, actorID *uuid.UUID,
-) (bool, error) {
-	if ev.OrgID == nil {
-		return false, nil
-	}
-	var userID uuid.UUID
-	switch {
-	case actorType == string(genDb.DeploymentActorTypeUser) && actorID != nil:
-		userID = *actorID
-	case ev.ActorType == "":
-		principal, _ := reqctx.PrincipalFrom(ctx)
-		userID = principal.UserID
-	}
-	if userID == uuid.Nil {
-		return false, nil
-	}
-	roles, err := q.LockUserRolesInOrganization(ctx, genDb.LockUserRolesInOrganizationParams{
-		OrgID: ev.OrgID, UserID: userID,
-	})
-	if err != nil {
-		return false, fmt.Errorf("look up the actor's roles in the event's organization: %w", err)
-	}
-	return len(roles) == 0, nil
-}
-
-func actor(ctx context.Context, ev Event) (string, *uuid.UUID, error) {
-	if ev.ActorType != "" {
-		return ev.ActorType, ev.ActorID, nil
-	}
-	principal, ok := reqctx.PrincipalFrom(ctx)
-	if !ok {
-		return "", nil, errActorRequired
-	}
-	return string(principal.ActorType), &principal.ActorID, nil
 }
 
 func RunRetention(ctx context.Context, q genDb.Querier, keep time.Duration, every time.Duration) {
@@ -299,63 +274,37 @@ func deleteExpired(ctx context.Context, q genDb.Querier, keep time.Duration) {
 	}
 }
 
-func RecordBuildFailure(
+// ObserveBuild records an event about a build that producer reported. build.failed also names the
+// resource.
+func ObserveBuild(
 	ctx context.Context,
 	q genDb.Querier,
+	producer Producer,
 	buildID, resourceID uuid.UUID,
-	reason, message string,
-) error {
-	return RecordBuildOutcome(ctx, q, buildID, resourceID, BuildFailed, map[string]any{
-		FieldReason:  reason,
-		FieldMessage: message,
-	})
-}
-
-// RecordBuildOutcome attributes the event to the build's creator. build.failed also names the
-// resource and carries the creator's contact details.
-func RecordBuildOutcome(
-	ctx context.Context,
-	q genDb.Querier,
-	buildID, resourceID uuid.UUID,
-	kind string,
+	kind, reason, message string,
 	data map[string]any,
 ) error {
-	creator, err := q.GetBuildCreator(ctx, buildID)
+	build, err := q.GetBuildEventContext(ctx, buildID)
 	if err != nil {
-		return fmt.Errorf("get build creator: %w", err)
+		return fmt.Errorf("get build event context: %w", err)
 	}
-	actorType, actorID := string(genDb.DeploymentActorTypeUser), creator.CreatedBy
-	if creator.ApiTokenID != nil {
-		actorType, actorID = string(genDb.DeploymentActorTypeApiToken), *creator.ApiTokenID
+	if data == nil {
+		data = map[string]any{}
 	}
 	data[FieldBuildID] = buildID.String()
 	data[FieldResourceID] = resourceID.String()
 	if kind == BuildFailed {
-		data[FieldResourceName] = creator.ResourceName
-		AddCreator(data, creator.CreatorID, creator.CreatorEmail, creator.CreatorName)
+		data[FieldResourceName] = build.ResourceName
 	}
-	return Record(ctx, q, Event{
+	return Observe(ctx, q, Observation{
 		Type:          kind,
-		EnvironmentID: creator.OriginEnvironmentID,
-		ActorType:     actorType,
-		ActorID:       &actorID,
+		Producer:      &producer,
+		EnvironmentID: build.OriginEnvironmentID,
 		ResourceID:    new(resourceID),
 		SubjectType:   SubjectBuild,
 		SubjectID:     new(buildID),
+		Reason:        reason,
+		Message:       message,
 		Data:          data,
 	})
-}
-
-// AddCreator adds the creating user's ID and contact details to data. A nil id means the user no
-// longer exists, and the fields are left out.
-func AddCreator(data map[string]any, id *uuid.UUID, email, name *string) {
-	if id == nil {
-		return
-	}
-	data[FieldCreatorID] = id.String()
-	data[FieldCreatorEmail] = *email
-	data[FieldCreatorName] = ""
-	if name != nil {
-		data[FieldCreatorName] = *name
-	}
 }

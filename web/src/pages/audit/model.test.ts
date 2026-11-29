@@ -1,10 +1,37 @@
 import { create } from "@bufbuild/protobuf";
-import { EventSchema } from "@gen/loco/event/v1/event_pb";
+import { AuditRecordSchema } from "@gen/loco/audit/v1/audit_pb";
 import { expect, test } from "bun:test";
 
 import { typesIn } from "@/pages/settings/auditEvents";
 
-import { auditQuery, auditRow, orgFilterItems, toggleCategory, toggleType, typesLabel } from "./model";
+import { auditQuery, auditRow, orgFilterItems, toggleCategory, toggleType, typesLabel, type AuditEntry } from "./model";
+
+/** An audit entry with the given fields and empty defaults. */
+function entry(fields: Partial<Omit<AuditEntry, "record">>): AuditEntry {
+	return {
+		record: create(AuditRecordSchema),
+		seq: 0n,
+		id: "",
+		type: "",
+		orgId: "",
+		orgName: "",
+		workspaceId: "",
+		resourceId: "",
+		environmentId: "",
+		actorType: "",
+		actorId: "",
+		actorName: "",
+		actorEmail: "",
+		actorTokenType: "",
+		actedAsOperator: false,
+		subjectType: "",
+		subjectId: "",
+		requestId: "",
+		data: {},
+		createdAt: undefined,
+		...fields,
+	};
+}
 
 test("the event filter names one type, whole categories, or the first type and a count", () => {
 	expect(typesLabel([])).toBe("");
@@ -38,7 +65,7 @@ test("rows name where an event happened from the IDs the caller can read", () =>
 		["r1", "web"],
 		["e1", "production"],
 	]);
-	const deploy = create(EventSchema, {
+	const deploy = entry({
 		type: "deployment.created",
 		workspaceId: "w1",
 		resourceId: "r1",
@@ -54,9 +81,9 @@ test("rows name where an event happened from the IDs the caller can read", () =>
 		environment: "production",
 		actor: { name: "ci", detail: "Workspace token" },
 	});
-	const gone = create(EventSchema, { type: "resource.deleted", workspaceId: "w1", resourceId: "0199aaaa-bbbb" });
+	const gone = entry({ type: "resource.deleted", workspaceId: "w1", resourceId: "0199aaaa-bbbb" });
 	expect(auditRow(gone, new Map(), names).where).toBe("storefront / 0199aaaa");
-	const named = create(EventSchema, {
+	const named = entry({
 		type: "resource.deleted",
 		workspaceId: "w1",
 		resourceId: "0199aaaa-bbbb",
@@ -64,31 +91,21 @@ test("rows name where an event happened from the IDs the caller can read", () =>
 		data: { name: "web-old" },
 	});
 	expect(auditRow(named, new Map(), names).where).toBe("storefront / web-old");
-	const invited = create(EventSchema, { type: "invitation.created", data: { email: "ana@example.com" } });
+	const invited = entry({ type: "invitation.created", data: { email: "ana@example.com" } });
 	expect(auditRow(invited, new Map(), names).detail).toBe("ana@example.com");
-	const removedHook = create(EventSchema, {
+	const removedHook = entry({
 		type: "webhook.deleted",
 		workspaceId: "w1",
 		data: { url: "https://x.test/h" },
 	});
 	expect(auditRow(removedHook, new Map(), names).detail).toBe("https://x.test/h");
-	const orgEvent = auditRow(
-		create(EventSchema, { type: "org.updated", orgId: "o1" }),
-		new Map(),
-		new Map([["o1", "acme"]]),
-	);
+	const orgEvent = auditRow(entry({ type: "org.updated", orgId: "o1" }), new Map(), new Map([["o1", "acme"]]));
 	expect(orgEvent.where).toBe("Organization");
 	expect(orgEvent.org).toBe("acme");
+	expect(auditRow(entry({ type: "org.updated", orgId: "o2", orgName: "labs" }), new Map(), new Map()).org).toBe("labs");
+	const installation = auditRow(entry({ type: "cluster.paused" }), new Map(), names);
 	expect(
-		auditRow(create(EventSchema, { type: "org.updated", orgId: "o2", orgName: "labs" }), new Map(), new Map()).org,
-	).toBe("labs");
-	const installation = auditRow(create(EventSchema, { type: "cluster.paused" }), new Map(), names);
-	expect(
-		auditRow(
-			create(EventSchema, { type: "org.updated", orgId: "0198f2a4-6c1e-7c3b-9d4e-2f6a1b3c5d7e" }),
-			new Map(),
-			names,
-		).org,
+		auditRow(entry({ type: "org.updated", orgId: "0198f2a4-6c1e-7c3b-9d4e-2f6a1b3c5d7e" }), new Map(), names).org,
 	).toBe("2f6a1b3c5d7e".slice(-8));
 	expect(installation.org).toBe("Installation");
 	expect(installation.where).toBe("");
@@ -96,10 +113,10 @@ test("rows name where an event happened from the IDs the caller can read", () =>
 
 test("the organization filter keeps a deleted organization the shown events still name", () => {
 	const rows = [
-		create(EventSchema, { type: "org.updated", orgId: "o1", orgName: "acme" }),
-		create(EventSchema, { type: "org.deleted", orgId: "o2", orgName: "gone-co" }),
-		create(EventSchema, { type: "org.deleted", orgId: "o2", orgName: "gone-co" }),
-		create(EventSchema, { type: "cluster.paused" }),
+		entry({ type: "org.updated", orgId: "o1", orgName: "acme" }),
+		entry({ type: "org.deleted", orgId: "o2", orgName: "gone-co" }),
+		entry({ type: "org.deleted", orgId: "o2", orgName: "gone-co" }),
+		entry({ type: "cluster.paused" }),
 	].map((event) => auditRow(event, new Map(), new Map()));
 	expect(orgFilterItems([{ id: "o1", name: "acme" }], rows, "")).toEqual([
 		{ id: "o1", name: "acme" },

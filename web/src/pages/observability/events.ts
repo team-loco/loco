@@ -1,3 +1,4 @@
+import type { Event } from "@gen/loco/event/v1/event_pb";
 import type { Glyph } from "@/components/design/StatusGlyph";
 import type { WorkspaceEventWithResource } from "@/hooks/useWorkspaceEvents";
 import type { RuntimeEvent } from "@/lib/runtime-events";
@@ -68,6 +69,20 @@ export function eventItem(e: WorkspaceEventWithResource): EventItem {
 	};
 }
 
+const PRODUCERS: Record<string, string> = {
+	agent: "Cluster agent",
+	controller: "Controller",
+	builder: "Builder",
+	api: "Loco API",
+	scheduler: "Loco scheduler",
+};
+
+/** Who reported an event, such as "Cluster agent". */
+export function producerLabel(event: Event): string {
+	const type = event.producer?.type ?? "";
+	return PRODUCERS[type] ?? type;
+}
+
 export function eventValue(e: EventItem, key: string): string {
 	switch (key) {
 		case "resource":
@@ -80,8 +95,8 @@ export function eventValue(e: EventItem, key: string): string {
 			return e.region;
 		case "reason":
 			return e.reason;
-		case "actor":
-			return e.event.actorType === "system" ? "system" : e.event.actorName;
+		case "producer":
+			return e.event.producer?.type ?? "";
 		default:
 			return "";
 	}
@@ -93,12 +108,13 @@ export function eventJson(e: EventItem): string {
 			seq: e.event.seq.toString(),
 			id: e.id,
 			type: e.type,
-			actor_type: e.event.actorType,
-			actor_name: e.event.actorName,
+			producer: { type: e.event.producer?.type ?? "", id: e.event.producer?.id ?? "" },
 			subject_type: e.event.subjectType,
+			reason: e.reason,
+			message: e.event.message,
 			request_id: e.event.requestId,
 			data: e.event.data ?? {},
-			created_at: new Date(e.ts).toISOString(),
+			occurred_at: new Date(e.ts).toISOString(),
 		},
 		null,
 		2,

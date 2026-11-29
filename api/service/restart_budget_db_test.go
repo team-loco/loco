@@ -21,10 +21,13 @@ const (
 	timeoutDetail   = "not healthy within 10 min · 0/1 nodes are available: insufficient memory"
 )
 
+// eventsOf returns the data of the deployment's events of kind, with each event's message under
+// events.FieldMessage.
 func (f *deployFixture) eventsOf(t *testing.T, kind string, id uuid.UUID) []map[string]any {
 	t.Helper()
 	rows, err := f.pool.Query(t.Context(),
-		`SELECT data FROM events WHERE type = $1 AND subject_type = $2 AND subject_id = $3 ORDER BY seq`,
+		`SELECT data || jsonb_build_object('message', message) FROM events
+		 WHERE type = $1 AND subject_type = $2 AND subject_id = $3 ORDER BY seq`,
 		kind, events.SubjectDeployment, id)
 	if err != nil {
 		t.Fatal(err)

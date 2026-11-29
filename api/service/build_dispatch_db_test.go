@@ -212,7 +212,8 @@ func TestBuildStatusMovesTheBuildThroughItsPhases(t *testing.T) {
 	if err := session.handleBuildStatus(f.ctx, succeeded); err != nil {
 		t.Fatalf("replayed success: %v", err)
 	}
-	f.wantBuildOutcome(t, id, events.BuildSucceeded, events.FieldImageDigest, testImageDigest)
+	f.wantBuildOutcome(t, id, events.BuildSucceeded, genDb.ProducerTypeBuilder, "",
+		map[string]any{events.FieldImageDigest: testImageDigest})
 	if msgs := sent.take(); len(msgs) != 0 {
 		t.Fatalf("sent %v in response to statuses of a build the cluster finished", msgs)
 	}
@@ -232,7 +233,7 @@ func TestSucceededWithoutADigestFailsTheBuild(t *testing.T) {
 	if build.GetMessage() != buildMissingDigestMessage {
 		t.Fatalf("message = %q", build.GetMessage())
 	}
-	f.wantBuildOutcome(t, id, events.BuildFailed, events.FieldMessage, buildMissingDigestMessage)
+	f.wantBuildOutcome(t, id, events.BuildFailed, genDb.ProducerTypeBuilder, buildMissingDigestMessage, nil)
 }
 
 func TestFailedAndCanceledStatusesRecordTheMessage(t *testing.T) {
@@ -255,7 +256,7 @@ func TestFailedAndCanceledStatusesRecordTheMessage(t *testing.T) {
 	if err := session.handleBuildStatus(f.ctx, failed); err != nil {
 		t.Fatalf("replayed failure: %v", err)
 	}
-	f.wantBuildOutcome(t, failedID, events.BuildFailed, events.FieldMessage, buildFailedMessage)
+	f.wantBuildOutcome(t, failedID, events.BuildFailed, genDb.ProducerTypeBuilder, buildFailedMessage, nil)
 
 	canceledID := f.queued(t)
 	canceled := buildStatus(canceledID, agentv1.BuildPhase_BUILD_PHASE_CANCELED)
@@ -533,7 +534,7 @@ func TestInventoryRecoversBuildsAfterAReconnect(t *testing.T) {
 	if starts := startedBuilds(sent.take()); len(starts) != 1 || starts[0].GetBuildId() != queued {
 		t.Fatalf("started %v, want the queued build resent once the cluster lost it", starts)
 	}
-	f.wantBuildOutcome(t, lost, events.BuildFailed, events.FieldMessage, buildMissingMessage)
+	f.wantBuildOutcome(t, lost, events.BuildFailed, genDb.ProducerTypeApi, buildMissingMessage, nil)
 }
 
 func TestSyncStreamDeliversQueuedAndCanceledBuilds(t *testing.T) {
@@ -638,7 +639,8 @@ func TestTerminalStatusSurvivesAFailedWrite(t *testing.T) {
 	if build.GetImageDigest() != testImageDigest {
 		t.Fatalf("image digest = %q, want %q", build.GetImageDigest(), testImageDigest)
 	}
-	f.wantBuildOutcome(t, id, events.BuildSucceeded, events.FieldImageDigest, testImageDigest)
+	f.wantBuildOutcome(t, id, events.BuildSucceeded, genDb.ProducerTypeBuilder, "",
+		map[string]any{events.FieldImageDigest: testImageDigest})
 }
 
 func TestABuildFinishingOnTheWorkerIsNotCanceled(t *testing.T) {

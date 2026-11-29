@@ -1461,10 +1461,12 @@ with session(out) as browser:
                 # The Events view lists the whole workspace; the trace drawer names its resources.
                 "resourceId": (body.get("resourceIds") or [""])[0],
                 "environmentId": body.get("environmentId", ""),
-                "createdAt": time.strftime(
+                "producer": {"type": "agent"},
+                "message": data.get("message", ""),
+                "occurredAt": time.strftime(
                     "%Y-%m-%dT%H:%M:%SZ", time.gmtime(start + offset)
                 ),
-                "data": data,
+                "data": {k: v for k, v in data.items() if k != "message"},
             }
 
         window = (
@@ -1494,7 +1496,7 @@ with session(out) as browser:
                             "Deploy ready in us-ca-1",
                         ),
                     ]
-                    if window[0] <= iso_seconds(item["createdAt"]) < window[1]
+                    if window[0] <= iso_seconds(item["occurredAt"]) < window[1]
                 ]
             }
         )

@@ -12,7 +12,7 @@ export type RuntimeEvent = {
 	placementId: string;
 	region: string;
 	environmentId: string;
-	timestamp: Event["createdAt"];
+	timestamp: Event["occurredAt"];
 };
 
 export const RUNTIME_EVENT_TYPES = ["resource.degraded", "resource.recovered"];
@@ -45,12 +45,12 @@ export function runtimeEvent(event: Event): RuntimeEvent {
 		type: event.type,
 		title: event.title,
 		severity: event.severity,
-		reason: field("reason"),
-		message: field("message"),
+		reason: event.reason,
+		message: event.message,
 		placementId: field("placementId"),
 		region: event.region,
 		environmentId: event.environmentId || field("environmentId"),
-		timestamp: event.createdAt,
+		timestamp: event.occurredAt,
 	};
 }
 

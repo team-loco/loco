@@ -6,43 +6,35 @@ import (
 
 	"connectrpc.com/connect/v2"
 	"github.com/google/uuid"
-	"github.com/team-loco/loco/api/audit"
 	"github.com/team-loco/loco/api/events"
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/reqctx"
 	eventv1 "github.com/team-loco/loco/gen/go/loco/event/v1"
 )
 
-func TestListEventsRequestIDAndActors(t *testing.T) {
+func TestListEventsRequestIDAndProducers(t *testing.T) {
 	t.Parallel()
 	f := newScopedAuditFixture(t)
-	principal, _ := reqctx.PrincipalFrom(f.owner)
 	orgID := uuid.MustParse(f.orgID)
-	tokenID := uuid.New()
+	cluster, other := uuid.New(), uuid.New()
 	var primary []int64
 	requestIDs := []string{uuid.NewString(), uuid.NewString(), uuid.NewString(), uuid.NewString(), uuid.NewString()}
 	for _, workspace := range []uuid.UUID{f.workspaceID, f.otherWorkspaceID} {
-		actors := []string{
-			string(genDb.EntityTypeUser), string(genDb.EntityTypeWorkspace),
-			events.ActorSystem, "agent", string(genDb.EntityTypeUser),
+		producers := []events.Producer{
+			{Type: genDb.ProducerTypeApi}, {Type: genDb.ProducerTypeAgent, ID: &cluster},
+			{Type: genDb.ProducerTypeScheduler}, {Type: genDb.ProducerTypeAgent, ID: &other},
+			{Type: genDb.ProducerTypeApi},
 		}
-		for i, actor := range actors {
-			id := &principal.Entity.ID
-			if actor == string(genDb.EntityTypeWorkspace) {
-				id = &tokenID
-			}
-			if actor != string(genDb.EntityTypeUser) && actor != string(genDb.EntityTypeWorkspace) {
-				id = nil
-			}
+		for i, producer := range producers {
 			seq, err := f.queries.InsertEvent(t.Context(), genDb.InsertEventParams{
-				Type:        audit.TokenCreated,
-				OrgID:       &orgID,
-				WorkspaceID: &workspace,
-				ResourceID:  &f.resourceID,
-				ActorType:   actor,
-				ActorID:     id,
-				RequestID:   new(requestIDs[i]),
-				Data:        []byte(`{}`),
+				Type:         events.BuildFailed,
+				OrgID:        &orgID,
+				WorkspaceID:  &workspace,
+				ResourceID:   &f.resourceID,
+				ProducerType: producer.Type,
+				ProducerID:   producer.ID,
+				RequestID:    new(requestIDs[i]),
+				Data:         []byte(`{}`),
 			})
 			if err != nil {
 				t.Fatal(err)
@@ -52,23 +44,23 @@ func TestListEventsRequestIDAndActors(t *testing.T) {
 			}
 		}
 	}
-	person := "@actor:" + principal.Entity.ID.String()
+	api := "@producer:" + string(genDb.ProducerTypeApi)
 	for _, tc := range []struct {
 		name  string
 		query string
 		want  []int64
 	}{
-		{name: "person", query: person, want: []int64{primary[4], primary[0]}},
-		{name: "token", query: "@actor:" + tokenID.String(), want: []int64{primary[1]}},
-		{name: "Loco", query: "@actor_type:" + events.ActorSystem, want: []int64{primary[2]}},
-		{name: "cluster agent", query: "@actor_type:agent", want: []int64{primary[3]}},
-		{name: "person and Loco", query: "(" + person + " OR @actor_type:system)",
+		{name: "the API", query: api, want: []int64{primary[4], primary[0]}},
+		{name: "one cluster's agent", query: "@producer:" + cluster.String(), want: []int64{primary[1]}},
+		{name: "every agent", query: "@producer:agent", want: []int64{primary[3], primary[1]}},
+		{name: "scheduler", query: "@producer:scheduler", want: []int64{primary[2]}},
+		{name: "API and scheduler", query: "(" + api + " OR @producer:scheduler)",
 			want: []int64{primary[4], primary[2], primary[0]}},
 		{name: "request ID", query: "@request:" + requestIDs[1], want: []int64{primary[1]}},
 		{name: "request ID as text", query: requestIDs[1], want: []int64{primary[1]}},
-		{name: "combined", query: "@actor:" + tokenID.String() + " @request:" + requestIDs[1], want: []int64{primary[1]}},
+		{name: "combined", query: "@producer:" + cluster.String() + " @request:" + requestIDs[1], want: []int64{primary[1]}},
 		{name: "different request", query: "@request:" + uuid.NewString()},
-		{name: "different actor", query: "@actor:" + uuid.NewString()},
+		{name: "different producer", query: "@producer:" + uuid.NewString()},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			for _, resource := range []string{"", f.resourceID.String()} {
@@ -76,7 +68,7 @@ func TestListEventsRequestIDAndActors(t *testing.T) {
 					OrgId:       f.orgID,
 					WorkspaceId: f.workspaceID.String(),
 					ResourceId:  resource,
-					Query:       "@type:" + audit.TokenCreated + " " + tc.query,
+					Query:       "@type:" + events.BuildFailed + " " + tc.query,
 					PageSize:    1,
 				}
 				var got []int64
@@ -101,7 +93,7 @@ func TestListEventsRequestIDAndActors(t *testing.T) {
 	}
 	req := &eventv1.ListEventsRequest{
 		OrgId: f.orgID,
-		Query: "@type:" + audit.TokenCreated + " @request:" + requestIDs[0] + " " + person,
+		Query: "@type:" + events.BuildFailed + " @request:" + requestIDs[0] + " " + api,
 	}
 	orgResult, err := f.events.ListEvents(f.owner, req)
 	if err != nil || len(orgResult.GetEvents()) != 2 {
@@ -121,15 +113,14 @@ func TestListEventsRequestIDAndActors(t *testing.T) {
 	}
 }
 
-func TestAuditRequestIDTimeBoundsAtEveryScope(t *testing.T) {
+func TestEventRequestIDTimeBoundsAtEveryScope(t *testing.T) {
 	t.Parallel()
 	f := newScopedAuditFixture(t)
-	principal, _ := reqctx.PrincipalFrom(f.owner)
 	orgID := uuid.MustParse(f.orgID)
 	requestID := uuid.NewString()
 	ctx := reqctx.WithRequest(f.owner, reqctx.Request{ID: requestID})
-	if err := events.Record(ctx, f.queries, events.Event{
-		Type: audit.TokenCreated, ResourceID: &f.resourceID,
+	if err := events.Observe(ctx, f.queries, events.Observation{
+		Type: events.BuildFailed, ResourceID: &f.resourceID,
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -138,7 +129,7 @@ func TestAuditRequestIDTimeBoundsAtEveryScope(t *testing.T) {
 	}
 	for _, scope := range scopes {
 		req := &eventv1.ListEventsRequest{OrgId: orgID.String(), Query: "@request:" + requestID +
-			" @actor:" + principal.Entity.ID.String() + " @type:" + audit.TokenCreated}
+			" @producer:api @type:" + events.BuildFailed}
 		if scope != genDb.EntityTypeOrganization {
 			req.WorkspaceId = f.workspaceID.String()
 		}
@@ -149,7 +140,7 @@ func TestAuditRequestIDTimeBoundsAtEveryScope(t *testing.T) {
 		if err != nil || len(res.GetEvents()) != 1 {
 			t.Fatalf("initial: %v %v", res, err)
 		}
-		at := res.GetEvents()[0].GetCreatedAt()
+		at := res.GetEvents()[0].GetOccurredAt()
 		req.StartTime = at
 		included, err := f.events.ListEvents(f.owner, req)
 		if err != nil || len(included.GetEvents()) != 1 {

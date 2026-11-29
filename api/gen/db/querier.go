@@ -136,14 +136,12 @@ type Querier interface {
 	GetAuthState(ctx context.Context, key string) ([]byte, error)
 	GetBuildByID(ctx context.Context, id uuid.UUID) (Build, error)
 	GetBuildCluster(ctx context.Context, arg GetBuildClusterParams) (uuid.UUID, error)
-	// creator_* is NULL when the creating user no longer exists.
-	GetBuildCreator(ctx context.Context, id uuid.UUID) (GetBuildCreatorRow, error)
+	GetBuildEventContext(ctx context.Context, id uuid.UUID) (GetBuildEventContextRow, error)
 	GetBuildTraceparent(ctx context.Context, id uuid.UUID) (*string, error)
 	GetClusterByID(ctx context.Context, id uuid.UUID) (GetClusterByIDRow, error)
 	GetClusterRole(ctx context.Context, id uuid.UUID) (ClusterRole, error)
 	GetClusterSyncGeneration(ctx context.Context, id uuid.UUID) (int64, error)
 	GetDeploymentByID(ctx context.Context, id uuid.UUID) (Deployment, error)
-	// creator_* is NULL when the creating user, or the API token that names it, no longer exists.
 	GetDeploymentEvent(ctx context.Context, id uuid.UUID) (GetDeploymentEventRow, error)
 	GetDeploymentPlacement(ctx context.Context, arg GetDeploymentPlacementParams) (DeploymentPlacement, error)
 	GetDeploymentResourceID(ctx context.Context, id uuid.UUID) (uuid.UUID, error)
@@ -187,7 +185,7 @@ type Querier interface {
 	GetUserWithActivity(ctx context.Context, id uuid.UUID) (GetUserWithActivityRow, error)
 	// what users have scope z on entity y?
 	GetUsersWithScopeOnEntity(ctx context.Context, arg GetUsersWithScopeOnEntityParams) ([]uuid.UUID, error)
-	// The delivery's event, or its audit record with the principal as actor, the target as subject and its changes.
+	// The delivery's event with its producer, or its audit record with the principal, the target as subject and its changes.
 	GetWebhookDeliveryPayload(ctx context.Context, id uuid.UUID) (GetWebhookDeliveryPayloadRow, error)
 	GetWorkspaceByIDQuery(ctx context.Context, id uuid.UUID) (GetWorkspaceByIDQueryRow, error)
 	GetWorkspaceDefaultEnvironment(ctx context.Context, workspaceID uuid.UUID) (Environment, error)

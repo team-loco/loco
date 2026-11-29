@@ -962,7 +962,7 @@ func (s *ResourceServer) redeployRegions(
 			return deployErr
 		}
 		created := deploymentCreatedEvent(res, environmentID, deploymentID, regions, genDb.DeploymentTriggerScale)
-		if eventErr := events.Record(ctx, qtx, created); eventErr != nil {
+		if eventErr := events.Observe(ctx, qtx, created); eventErr != nil {
 			return eventErr
 		}
 	}
@@ -1246,7 +1246,7 @@ func recordResourceDeleted(ctx context.Context, qtx *genDb.Queries, action audit
 	if err := audit.Record(ctx, qtx, action); err != nil {
 		return err
 	}
-	return events.Record(ctx, qtx, events.Event{
+	return events.Observe(ctx, qtx, events.Observation{
 		Type:        events.ResourceDeleted,
 		OrgID:       action.OrgID,
 		WorkspaceID: action.WorkspaceID,

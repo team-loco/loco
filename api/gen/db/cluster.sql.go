@@ -459,19 +459,15 @@ WITH related AS (
 ), latest AS (
     SELECT seq FROM related ORDER BY seq DESC LIMIT 20
 )
-SELECT e.seq, e.stream_position, e.id, e.type, e.org_id, e.workspace_id, e.resource_id, e.environment_id, e.deployment_id, e.actor_type, e.actor_id, e.actor_token_name, e.actor_token_type, e.acted_as_operator, e.subject_type, e.subject_id, e.request_id, e.traceparent, e.data, e.created_at, event_title(e.type, e.data)::text AS title, event_severity(e.type)::text AS severity,
-       COALESCE(u.name, e.actor_token_name, '')::text AS actor_name, COALESCE(u.email, '')::text AS actor_email
+SELECT e.seq, e.stream_position, e.id, e.type, e.org_id, e.workspace_id, e.resource_id, e.environment_id, e.deployment_id, e.producer_type, e.producer_id, e.subject_type, e.subject_id, e.reason, e.message, e.request_id, e.traceparent, e.data, e.occurred_at, e.recorded_at, event_title(e.type, e.data)::text AS title, event_severity(e.type)::text AS severity
 FROM latest JOIN events e ON e.seq = latest.seq
-LEFT JOIN users u ON e.actor_type = 'user' AND u.id = e.actor_id
 ORDER BY e.seq DESC
 `
 
 type ListClusterEventsRow struct {
-	Event      Event  `json:"event"`
-	Title      string `json:"title"`
-	Severity   string `json:"severity"`
-	ActorName  string `json:"actorName"`
-	ActorEmail string `json:"actorEmail"`
+	Event    Event  `json:"event"`
+	Title    string `json:"title"`
+	Severity string `json:"severity"`
 }
 
 // Each related subject contributes at most one page through its own index, so a quiet cluster never
@@ -495,21 +491,19 @@ func (q *Queries) ListClusterEvents(ctx context.Context, clusterID *uuid.UUID) (
 			&i.Event.ResourceID,
 			&i.Event.EnvironmentID,
 			&i.Event.DeploymentID,
-			&i.Event.ActorType,
-			&i.Event.ActorID,
-			&i.Event.ActorTokenName,
-			&i.Event.ActorTokenType,
-			&i.Event.ActedAsOperator,
+			&i.Event.ProducerType,
+			&i.Event.ProducerID,
 			&i.Event.SubjectType,
 			&i.Event.SubjectID,
+			&i.Event.Reason,
+			&i.Event.Message,
 			&i.Event.RequestID,
 			&i.Event.Traceparent,
 			&i.Event.Data,
-			&i.Event.CreatedAt,
+			&i.Event.OccurredAt,
+			&i.Event.RecordedAt,
 			&i.Title,
 			&i.Severity,
-			&i.ActorName,
-			&i.ActorEmail,
 		); err != nil {
 			return nil, err
 		}

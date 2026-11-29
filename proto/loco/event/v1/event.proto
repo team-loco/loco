@@ -13,26 +13,31 @@ service EventService {
   rpc StreamEvents(StreamEventsRequest) returns (stream StreamEventsResponse);
 }
 
+// Producer is the component that observed an event.
+message Producer {
+  // agent, controller, builder, api or scheduler.
+  string type = 1;
+  // The cluster of an agent, builder or controller; empty for the API and the scheduler.
+  string id = 2;
+}
+
+// Event is what a component observed. It names its producer, never a person.
 message Event {
+  reserved 6, 7, 13, 14, 17, 22;
+  reserved "actor_type", "actor_id", "actor_email", "actor_name", "actor_token_type", "acted_as_operator", "created_at";
   int64 seq = 1;
   string id = 2;
   string type = 3;
   string org_id = 4;
   string workspace_id = 5;
-  string actor_type = 6;
-  string actor_id = 7;
   string subject_type = 8;
   string subject_id = 9;
   string request_id = 10;
   google.protobuf.Struct data = 11;
-  google.protobuf.Timestamp created_at = 12;
-  string actor_email = 13;
-  // The user's name, or the name the acting API token had when the event was recorded.
-  string actor_name = 14;
+  // When the API stored the event.
+  google.protobuf.Timestamp recorded_at = 12;
   string resource_id = 15;
   string environment_id = 16;
-  // The entity type that owns the API token that acted: user, organization, workspace or resource.
-  string actor_token_type = 17;
   // The deployment the event concerns: the one a deployment event is about, or the one running
   // when resource.degraded or resource.recovered fired. Empty for other events.
   string deployment_id = 18;
@@ -42,12 +47,15 @@ message Event {
   string severity = 20;
   // The region the event names: its region, or its regions joined with ", ".
   string region = 21;
-  // The actor changed the organization through an installation role (a Loco operator), not as one of
-  // its members.
-  bool acted_as_operator = 22;
-  // The organization's name, or the name an event about it recorded when it is deleted. Empty when
-  // unknown. Set on every listing.
+  // The organization's name. Empty when it is deleted or unknown.
   string org_name = 23;
+  Producer producer = 24;
+  // A machine-readable cause, such as restarting or source_upload_expired.
+  string reason = 25;
+  // The producer's own diagnostic text, as reported.
+  string message = 26;
+  // When the producer observed it.
+  google.protobuf.Timestamp occurred_at = 27;
 }
 
 message ListEventsRequest {
@@ -76,12 +84,12 @@ message ListEventsRequest {
     (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE,
     (buf.validate.field).string.uuid = true
   ];
-  // Inclusive start and exclusive end of the event creation time range.
+  // Inclusive start and exclusive end of the time the events occurred.
   google.protobuf.Timestamp start_time = 8;
   google.protobuf.Timestamp end_time = 9;
-  // Audit query: free text matched against the actor, target, event type, title, reason, region,
-  // message and request ID, the @actor, @actor_type, @target, @type, @request, @severity, @region,
-  // @reason and @resource fields, AND, OR, - and parentheses.
+  // Event query: free text matched against the producer, target, event type, title, reason, region,
+  // message and request ID, the @producer, @target, @type, @request, @severity, @region, @reason and
+  // @resource fields, AND, OR, - and parentheses.
   // docs/content/reference/audit-queries.md describes the fields. Empty matches every event.
   string query = 13 [(buf.validate.field).string.max_bytes = 4096];
   // Sets total_count in the response.
@@ -107,7 +115,7 @@ message ListEventsRequest {
 
 // EventFacet counts the events per value of one key.
 message EventFacet {
-  // type, severity, region, reason, actor or resource.
+  // type, severity, region, reason, producer or resource.
   string key = 1;
   repeated EventFacetValue values = 2;
 }
@@ -151,12 +159,12 @@ message StreamEventsRequest {
     (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE,
     (buf.validate.field).string.uuid = true
   ];
-  // Inclusive start and exclusive end of the event creation time range.
+  // Inclusive start and exclusive end of the time the events occurred.
   google.protobuf.Timestamp start_time = 8;
   google.protobuf.Timestamp end_time = 9;
-  // Audit query: free text matched against the actor, target, event type, title, reason, region,
-  // message and request ID, the @actor, @actor_type, @target, @type, @request, @severity, @region,
-  // @reason and @resource fields, AND, OR, - and parentheses.
+  // Event query: free text matched against the producer, target, event type, title, reason, region,
+  // message and request ID, the @producer, @target, @type, @request, @severity, @region, @reason and
+  // @resource fields, AND, OR, - and parentheses.
   // docs/content/reference/audit-queries.md describes the fields. Empty matches every event.
   string query = 13 [(buf.validate.field).string.max_bytes = 4096];
   // Uses the same scope, authorization and type filters as ListEvents.

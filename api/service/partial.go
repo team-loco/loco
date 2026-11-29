@@ -77,7 +77,7 @@ func recordPartialTransfer(ctx context.Context, qtx *genDb.Queries, res genDb.Re
 	}); err != nil {
 		return err
 	}
-	return events.Record(ctx, qtx, events.Event{
+	return events.Observe(ctx, qtx, events.Observation{
 		Type:        events.ResourcePartial,
 		WorkspaceID: new(res.WorkspaceID),
 		SubjectType: events.SubjectResource,

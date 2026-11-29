@@ -20,7 +20,6 @@ import (
 	"connectrpc.com/connect/v2"
 	"connectrpc.com/connect/v2/connecthttp"
 	"connectrpc.com/connect/v2/connectproto"
-	"google.golang.org/protobuf/types/known/structpb"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	buildv1 "github.com/team-loco/loco/gen/go/loco/build/v1"
@@ -791,10 +790,8 @@ func (s *fakeEventService) ListEvents(
 	seq := before - 1
 	for ; seq > 0 && len(events) < size; seq-- {
 		event := &eventv1.Event{
-			Seq: seq, Type: fmt.Sprintf("event-%d", seq),
-			Data: &structpb.Struct{Fields: map[string]*structpb.Value{
-				"message": structpb.NewStringValue(s.api.platform.message),
-			}},
+			Seq: seq, Type: fmt.Sprintf("event-%d", seq), Message: s.api.platform.message,
+			Producer: &eventv1.Producer{Type: "agent"},
 		}
 		if req.GetQuery() == "" || req.GetQuery() == "@type:"+event.GetType() {
 			events = append(events, event)

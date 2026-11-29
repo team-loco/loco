@@ -1,16 +1,20 @@
 import { expect, test } from "bun:test";
-import { create, type JsonObject } from "@bufbuild/protobuf";
-import { EventSchema } from "@gen/loco/event/v1/event_pb";
+import type { JsonObject } from "@bufbuild/protobuf";
 import { auditActor, auditDetail, auditLabel, typesIn } from "./auditEvents";
 
+/** The actor fields of an audit row, empty unless given. */
+function actor(fields: Partial<Parameters<typeof auditActor>[0]>): Parameters<typeof auditActor>[0] {
+	return { actorType: "", actorId: "", actorName: "", actorEmail: "", actorTokenType: "", ...fields };
+}
+
 test("uses the returned actor identity without organization members", () => {
-	const actor = create(EventSchema, {
+	const wren = actor({
 		actorType: "user",
 		actorName: "Wren Workspace",
 		actorEmail: "wren@example.test",
 	});
-	expect(auditActor(actor)).toEqual({ name: "Wren Workspace", detail: "wren@example.test" });
-	expect(auditActor(create(EventSchema, { actorType: "user" }))).toEqual({
+	expect(auditActor(wren)).toEqual({ name: "Wren Workspace", detail: "wren@example.test" });
+	expect(auditActor(actor({ actorType: "user" }))).toEqual({
 		name: "Deleted user",
 		detail: "",
 	});
@@ -32,9 +36,9 @@ test("app domains read as public or internal and only user domains read as custo
 });
 
 test("names an API token by its recorded name and owner kind, also after deletion", () => {
-	const token = create(EventSchema, { actorType: "api_token", actorName: "ci", actorTokenType: "workspace" });
+	const token = actor({ actorType: "api_token", actorName: "ci", actorTokenType: "workspace" });
 	expect(auditActor(token)).toEqual({ name: "ci", detail: "Workspace token" });
-	expect(auditActor(create(EventSchema, { actorType: "api_token" }))).toEqual({
+	expect(auditActor(actor({ actorType: "api_token" }))).toEqual({
 		name: "Deleted token",
 		detail: "API token",
 	});

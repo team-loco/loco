@@ -17,8 +17,10 @@ const maxBuildsListed = 10
 
 type buildEventRow struct {
 	eventType   string
-	actorType   string
-	actorID     *uuid.UUID
+	producer    genDb.ProducerType
+	producerID  *uuid.UUID
+	reason      string
+	message     string
 	subjectID   uuid.UUID
 	workspaceID *uuid.UUID
 	orgID       *uuid.UUID
@@ -30,7 +32,7 @@ func (f *buildFixture) buildEvents(t *testing.T) []buildEventRow {
 	t.Helper()
 	rows, err := f.pool.Query(
 		t.Context(),
-		`SELECT type, actor_type, actor_id, subject_id, workspace_id, org_id, resource_id, data
+		`SELECT type, producer_type, producer_id, reason, message, subject_id, workspace_id, org_id, resource_id, data
 		 FROM events WHERE subject_type = $1 ORDER BY seq`,
 		events.SubjectBuild,
 	)
@@ -43,8 +45,10 @@ func (f *buildFixture) buildEvents(t *testing.T) []buildEventRow {
 		var row buildEventRow
 		if scanErr := rows.Scan(
 			&row.eventType,
-			&row.actorType,
-			&row.actorID,
+			&row.producer,
+			&row.producerID,
+			&row.reason,
+			&row.message,
 			&row.subjectID,
 			&row.workspaceID,
 			&row.orgID,
@@ -61,7 +65,11 @@ func (f *buildFixture) buildEvents(t *testing.T) []buildEventRow {
 	return out
 }
 
-func (f *buildFixture) wantBuildOutcome(t *testing.T, id, kind, key, value string) {
+// wantBuildOutcome checks the build's one outcome event: its kind, producer, message and data beside
+// the build and resource IDs.
+func (f *buildFixture) wantBuildOutcome(
+	t *testing.T, id, kind string, producer genDb.ProducerType, message string, data map[string]any,
+) {
 	t.Helper()
 	var outcomes []buildEventRow
 	for _, row := range f.buildEvents(t) {
@@ -80,20 +88,27 @@ func (f *buildFixture) wantBuildOutcome(t *testing.T, id, kind, key, value strin
 		row.orgID == nil || row.orgID.String() != f.organizationID(t) {
 		t.Fatalf("build %s outcome scope = %+v", id, row)
 	}
-	if row.actorType != string(genDb.DeploymentActorTypeUser) || row.actorID == nil || *row.actorID != f.userID {
-		t.Fatalf("build %s outcome actor = %s/%v, want user %s", id, row.actorType, row.actorID, f.userID)
+	wantCluster := producer == genDb.ProducerTypeBuilder
+	if row.producer != producer || (row.producerID != nil) != wantCluster ||
+		wantCluster && *row.producerID != f.clusterID {
+		t.Fatalf("build %s outcome producer = %s/%v, want %s", id, row.producer, row.producerID, producer)
+	}
+	if row.message != message {
+		t.Fatalf("build %s outcome message = %q, want %q", id, row.message, message)
 	}
 	resource, err := f.queries.GetResourceByID(t.Context(), resourceID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := map[string]any{events.FieldBuildID: id, events.FieldResourceID: resourceID.String(), key: value}
+	want := map[string]any{events.FieldBuildID: id, events.FieldResourceID: resourceID.String()}
+	maps.Copy(want, data)
+	wantReason := ""
 	if kind == events.BuildFailed {
-		want[events.FieldReason] = events.BuildFailureBuild
+		wantReason = events.BuildFailureBuild
 		want[events.FieldResourceName] = resource.Name
-		want[events.FieldCreatorID] = f.userID.String()
-		want[events.FieldCreatorEmail] = deployFixtureEmail
-		want[events.FieldCreatorName] = ""
+	}
+	if row.reason != wantReason {
+		t.Fatalf("build %s outcome reason = %q, want %q", id, row.reason, wantReason)
 	}
 	if !maps.Equal(row.data, want) {
 		t.Fatalf("build %s outcome data = %v, want %v", id, row.data, want)
@@ -177,7 +192,7 @@ func TestBuildMutationsFailWithoutTheirEvents(t *testing.T) {
 	wantStatus(t, f.get(t, buildID), buildv1.BuildStatus_BUILD_STATUS_AWAITING_UPLOAD)
 }
 
-func TestTokenBuildFailureNamesTheTokenActor(t *testing.T) {
+func TestTokenBuildFailureNamesTheBuilder(t *testing.T) {
 	t.Parallel()
 	f := newBuildFixture(t)
 	tokenID := f.apiToken(t)
@@ -211,15 +226,10 @@ func TestTokenBuildFailureNamesTheTokenActor(t *testing.T) {
 		t.Fatalf("build.failed events = %v, want one", failed)
 	}
 	ev := failed[0]
-	if ev.actorType != string(genDb.DeploymentActorTypeApiToken) || ev.actorID == nil || *ev.actorID != tokenID {
-		t.Fatalf("build.failed actor = %s/%v, want api_token/%s", ev.actorType, ev.actorID, tokenID)
+	if ev.producer != genDb.ProducerTypeBuilder || ev.producerID == nil || *ev.producerID != f.clusterID {
+		t.Fatalf("build.failed producer = %s/%v, want the builder on %s", ev.producer, ev.producerID, f.clusterID)
 	}
-	for _, field := range []string{events.FieldCreatorID, events.FieldCreatorEmail, events.FieldCreatorName} {
-		if _, exists := ev.data[field]; exists {
-			t.Fatalf("token actor has human creator field %s: %v", field, ev.data)
-		}
-	}
-	if ev.data[events.FieldReason] != events.BuildFailureBuild {
-		t.Fatalf("build.failed data = %v", ev.data)
+	if ev.reason != events.BuildFailureBuild || len(ev.data) != 3 {
+		t.Fatalf("build.failed reason %q, data %v, want the build's reason and no requester", ev.reason, ev.data)
 	}
 }

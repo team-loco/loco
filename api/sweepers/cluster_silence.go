@@ -59,9 +59,9 @@ func (s *ClusterSilenceSweeper) Sweep(ctx context.Context) (int, error) {
 			return fmt.Errorf("mark silent clusters: %w", err)
 		}
 		for _, c := range marked {
-			err = events.Record(ctx, q, events.Event{
+			err = events.Observe(ctx, q, events.Observation{
 				Type:        events.ClusterSilent,
-				ActorType:   events.ActorSystem,
+				Producer:    &scheduler,
 				SubjectType: events.SubjectCluster,
 				SubjectID:   new(c.ID),
 				Data:        map[string]any{events.FieldName: c.Name, events.FieldRegion: c.Region},
