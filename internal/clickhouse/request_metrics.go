@@ -23,10 +23,12 @@ const (
 
 // routeTemplate replaces path segments that look like IDs with :id: numbers, UUIDs, hex strings
 // of 16 or more characters, and tokens of 20 or more characters that contain a digit.
+const rawPath = `splitByChar('?', LogAttributes['path'])[1]`
+
 const routeTemplate = `arrayStringConcat(arrayMap(s -> if(
  match(s, '^([0-9]+|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}|[0-9a-fA-F]{16,})$')
  OR (length(s) >= 20 AND match(s, '^[A-Za-z0-9_-]+$') AND match(s, '[0-9]')), ':id', s),
- splitByChar('/', raw_path)), '/')`
+ splitByChar('/', ` + rawPath + `)), '/')`
 
 var ErrRequestMetricsTooBroad = errors.New("request metrics query exceeds its limits")
 
@@ -115,13 +117,13 @@ func requestMetricsQuery(
 		filters = append(filters, "ResourceAttributes['loco.region'] IN ("+strings.Join(regions, ", ")+")")
 	}
 	if req.GetPath() != "" {
-		filter := b.str(req.GetPath())
-		filters = append(filters, "(position(raw_path, "+filter+") > 0 OR position(path, "+filter+") > 0)")
+		raw := "position(" + rawPath + ", " + b.str(req.GetPath()) + ") > 0"
+		template := "position(" + routeTemplate + ", " + b.str(req.GetPath()) + ") > 0"
+		filters = append(filters, "("+raw+" OR "+template+")")
 	}
 	query := fmt.Sprintf(
 		`SELECT toInt64(toUnixTimestamp(toStartOfInterval(Timestamp, INTERVAL %d SECOND))) AS bucket,
- ResourceAttributes['loco.region'] AS region, splitByChar('?', LogAttributes['path'])[1] AS raw_path,
- `+routeTemplate+` AS path,
+ ResourceAttributes['loco.region'] AS region, `+routeTemplate+` AS path,
  count(), countIf(toUInt16OrZero(LogAttributes['response_code']) BETWEEN 500 AND 599),
  quantilesTDigest(0.5, 0.95, 0.99)(toFloat64OrNull(LogAttributes['duration']))
  FROM otel_logs WHERE %s AND startsWith(LogAttributes['path'], '/')

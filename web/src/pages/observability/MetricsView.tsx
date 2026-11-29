@@ -149,7 +149,7 @@ export function MetricsView() {
 	const readyReplicas = statusRegions?.reduce((total, status) => total + status.readyReplicas, 0);
 	const desiredReplicas = statusRegions?.reduce((total, status) => total + status.desiredReplicas, 0);
 	const current = useCurrentDeployments(single ? selected : [], environmentId)[0] ?? [];
-	const worker = single && isWorker(selected[0]!, current);
+	const worker = single && isWorker(selected[0]!, current, environmentId);
 	const pathGrouping = single && prefs.latency === "By path";
 	const pathMode = !worker && pathGrouping;
 	const visibility = [true, true, !worker, !worker && prefs.traffic === "5xx", !worker && !pathMode, single, single];
