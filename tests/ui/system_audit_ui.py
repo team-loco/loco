@@ -73,6 +73,8 @@ with session(repo / "tests/ui/out/system-audit") as browser:
     suspended = table.get_by_role("row").filter(has_text="Suspended the organization")
     expect(suspended).to_have_count(1)
     expect(suspended.locator('[data-slot="operator-tag"]')).to_have_text("Loco admin")
+    expect(suspended).to_contain_text("via the dashboard")
+    expect(suspended.locator('[data-slot="outcome"]')).to_have_count(0)
     updated = table.get_by_role("row").filter(has_text="Updated the organization")
     expect(updated).to_have_count(2)
     expect(updated.locator('[data-slot="operator-tag"]')).to_have_count(0)

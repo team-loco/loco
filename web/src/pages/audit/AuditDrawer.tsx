@@ -1,9 +1,11 @@
 import type { ReactNode } from "react";
 import { toJsonString } from "@bufbuild/protobuf";
 import { AuditRecordSchema } from "@gen/loco/audit/v1/audit_pb";
-import { BoxIcon, CopyIcon, UserIcon } from "lucide-react";
+import { BoxIcon, ChevronRightIcon, CopyIcon, UserIcon } from "lucide-react";
 
+import { Badge } from "@/components/design/Badge";
 import { CodeBlock } from "@/components/design/CodeBlock";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/design/Collapsible";
 import { DropdownMenuItem, DropdownMenuSeparator } from "@/components/design/DropdownMenu";
 import { RowMenu } from "@/components/design/RowMenu";
 import { Sheet, SheetBody, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/design/Sheet";
@@ -15,6 +17,34 @@ import { PanelNav } from "@/pages/observability/shared";
 
 import type { AuditRow } from "./model";
 import { OperatorTag } from "./OperatorTag";
+import { fieldChanges } from "./record";
+
+function Changes({ row }: { row: AuditRow }) {
+	const changes = fieldChanges(row.event.record);
+	if (changes.length === 0) return null;
+	return (
+		<Collapsible className="shrink-0">
+			<CollapsibleTrigger className="group/changes flex items-center gap-1 text-[12.5px] text-fg3 hover:text-foreground">
+				<ChevronRightIcon className="size-3.5 transition-transform group-data-[panel-open]/changes:rotate-90" />
+				Changes ({changes.length})
+			</CollapsibleTrigger>
+			<CollapsibleContent>
+				<ul aria-label="Changes" className="m-0 mt-1.5 flex list-none flex-col gap-1.5 p-0 text-[12.5px]">
+					{changes.map((change) => (
+						<li key={change.field} className="grid grid-cols-[110px_minmax(0,1fr)] gap-x-4 font-mono">
+							<span className="text-fg3">{change.field}</span>
+							<span className="min-w-0 [overflow-wrap:anywhere]">
+								<span className="text-fg2 line-through">{change.before}</span>
+								{" → "}
+								<span>{change.after}</span>
+							</span>
+						</li>
+					))}
+				</ul>
+			</CollapsibleContent>
+		</Collapsible>
+	);
+}
 
 function Field({ term, children, mono = true }: { term: string; children: ReactNode; mono?: boolean }) {
 	return (
@@ -106,13 +136,29 @@ export function AuditDrawer({
 										<span className="font-mono text-[12px] text-fg3"> {row.actor.detail}</span>
 									)}
 								</Field>
+								{row.credential !== "" && (
+									<Field term="Credential" mono={false}>
+										{row.credential}
+									</Field>
+								)}
+								{row.outcome !== null && (
+									<Field term="Outcome" mono={false}>
+										<Badge tone={row.outcome.tone} size="sm">
+											{row.outcome.label}
+										</Badge>
+										{row.outcome.reason !== "" && <span className="text-fg2"> {row.outcome.reason}</span>}
+									</Field>
+								)}
 								<Field term="Event">{row.event.type}</Field>
 								{showOrg && <Field term="Organization">{row.org}</Field>}
 								<Field term="Where">{row.where}</Field>
 								<Field term="Environment">{row.environment === "" ? "—" : row.environment}</Field>
 								<Field term="Request ID">{row.event.requestId === "" ? "—" : row.event.requestId}</Field>
+								{row.event.record.clientIp !== "" && <Field term="IP address">{row.event.record.clientIp}</Field>}
+								{row.event.record.userAgent !== "" && <Field term="User agent">{row.event.record.userAgent}</Field>}
 								<Field term="Sequence">#{row.event.seq.toLocaleString()}</Field>
 							</dl>
+							<Changes row={row} />
 							<div className="flex min-h-64 flex-1 flex-col gap-1.5">
 								<span className="shrink-0 text-[12.5px] text-fg3">Raw event</span>
 								<CodeBlock

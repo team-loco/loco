@@ -16,6 +16,8 @@ import {
 	typesIn,
 } from "@/pages/settings/auditEvents";
 
+import { credentialText, outcomeMark, type Outcome } from "./record";
+
 export const RANGES = [
 	{ value: "24h", label: "Past 24 hours", ms: DAY_MS },
 	{ value: "7d", label: "Past 7 days", ms: 7 * DAY_MS },
@@ -142,6 +144,10 @@ export interface AuditRow {
 	actor: AuditActor;
 	label: string;
 	detail: string;
+	/** How the principal signed in, such as "via CLI". */
+	credential: string;
+	/** Set when the record is denied or failed. */
+	outcome: Outcome | null;
 	/** The organization name, or "Installation" for an event that belongs to none. */
 	org: string;
 	where: string;
@@ -170,6 +176,8 @@ export function auditRow(
 		actor: auditActor(event),
 		label: auditLabel(event.type, event.data),
 		detail: auditDetail(event, users) ?? "",
+		credential: credentialText(event.record),
+		outcome: outcomeMark(event.record),
 		org: event.orgId === "" ? "Installation" : orgLabel(event, names),
 		where: resource === "" ? workspace : `${workspace} / ${resource}`,
 		resource,

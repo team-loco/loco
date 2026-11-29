@@ -23,7 +23,7 @@ import { useTimePreferences } from "@/lib/use-time-preferences";
 
 import { useObs } from "./context";
 import { PlainCode } from "./shared";
-import { eventDataLabel, eventJson, eventValue, severityStyle, type EventItem } from "./events";
+import { eventDataLabel, eventJson, eventValue, producerText, severityStyle, type EventItem } from "./events";
 import { quoteValue, withToken } from "./query";
 
 export function EventIcon({ item }: { item: EventItem }) {
@@ -69,7 +69,7 @@ function EventBody({ item, onPrev, onNext, onClose }: Omit<Props, "item" | "onKe
 	const raw = eventJson(item);
 	const envSlug = environments.find((e) => e.id === item.environmentId)?.slug ?? null;
 	const environment = envSlug ?? item.environmentId;
-	const fields: { key: string; value: string; filter: boolean; href?: string }[] = [
+	const fields: { key: string; value: string; shown?: string; filter: boolean; href?: string }[] = [
 		{ key: "type", value: item.type, filter: true },
 		{ key: "resource", value: item.resourceName, filter: true },
 		{ key: "environment", value: environment, filter: false },
@@ -81,7 +81,12 @@ function EventBody({ item, onPrev, onNext, onClose }: Omit<Props, "item" | "onKe
 			filter: false,
 			href: resourcePath(orgId, workspaceId, item.resourceId, { env: envSlug }),
 		},
-		{ key: "producer", value: eventValue(item, "producer"), filter: true },
+		{
+			key: "producer",
+			value: eventValue(item, "producer"),
+			shown: producerText(item.event, item.region),
+			filter: true,
+		},
 		{ key: "cluster", value: item.event.producer?.id ?? "", filter: false },
 		...Object.entries(item.event.data ?? {})
 			.filter(
@@ -233,7 +238,7 @@ function EventBody({ item, onPrev, onNext, onClose }: Omit<Props, "item" | "onKe
 								</dt>
 								<dd className="m-0 break-words font-mono text-[12px]">
 									{field.href === undefined ? (
-										field.value
+										(field.shown ?? field.value)
 									) : (
 										<Link to={field.href} className="group/nav text-foreground no-underline">
 											{field.value}

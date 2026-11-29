@@ -83,6 +83,12 @@ export function producerLabel(event: Event): string {
 	return PRODUCERS[type] ?? type;
 }
 
+/** The producer with its place, such as "Cluster agent on us-ca-1". */
+export function producerText(event: Event, region: string): string {
+	const label = producerLabel(event);
+	return event.producer?.type === "agent" && region !== "" ? `${label} on ${region}` : label;
+}
+
 export function eventValue(e: EventItem, key: string): string {
 	switch (key) {
 		case "resource":

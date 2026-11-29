@@ -29,7 +29,7 @@ import { ENVIRONMENT_EVENT_TYPES, eventInEnvironment, runtimeEvent } from "@/lib
 
 import { useObs } from "./context";
 import { EventDetail } from "./EventDetail";
-import { eventItem, type EventItem, type Severity } from "./events";
+import { eventItem, producerText, type EventItem, type Severity } from "./events";
 import { useCoalescedRefresh } from "@/hooks/useCoalescedRefresh";
 import { eventsQuery } from "./eventsQuery";
 import { ObsHero, WidenRangeButton } from "./ObsEmpty";
@@ -447,6 +447,15 @@ function eventColumns(nowMs: number): DataColumn<EventItem>[] {
 					<CellText text={e.title} className="text-[13px]" />
 					<CellText text={e.detail} className="font-mono text-[11.5px] text-fg3" />
 				</span>
+			),
+		},
+		{
+			id: "producer",
+			header: "Producer",
+			size: 180,
+			meta: { fit: true, fitMax: 260 },
+			cell: ({ row: { original: e } }) => (
+				<CellText text={producerText(e.event, e.region)} className="text-[13px] text-fg2" />
 			),
 		},
 		{

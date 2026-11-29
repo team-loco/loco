@@ -77,6 +77,15 @@ if "audit" not in state:
         f"""INSERT INTO audit_log(action,org_id,workspace_id,principal_type,principal_id,principal_name,credential_type,credential_id,credential_name,token_owner_type,token_owner_id)
 VALUES('webhook.created','{org}','{shared}','api_token',gen_random_uuid(),'deploy-bot','api_token',gen_random_uuid(),'deploy-bot','workspace','{shared}');""",
     )
+    owner = users["owner"]["id"]
+    sql(
+        state,
+        f"""INSERT INTO audit_log(action,outcome,outcome_reason,repeat_count,org_id,workspace_id,principal_type,principal_id,principal_name,principal_email,credential_type,client_ip,user_agent)
+VALUES('webhook.deleted','denied','needs workspace admin',11,'{org}','{shared}','user','{owner}','Olivia Owner','owner@acme.test','cli_session','203.0.113.7','loco-cli/1.4');
+INSERT INTO audit_log(action,org_id,workspace_id,resource_id,principal_type,principal_id,principal_name,principal_email,credential_type,client_ip,user_agent,changes)
+VALUES('resource.scaled','{org}','{shared}','{checkout}','user','{owner}','Olivia Owner','owner@acme.test','session','203.0.113.8','Mozilla/5.0 (fixture)',
+'{{"replicas":{{"before":1,"after":3}},"webhook_secret":{{"before":"[masked]","after":"[masked]"}}}}');""",
+    )
     state["audit"] = {"checkout": checkout, "inventory": inventory}
     evidence.write_json(Path(args.state), state)
 audit_path = f"/org/{org}/audit"
@@ -440,6 +449,36 @@ VALUES('workspace.created','{org}','{shared}','system','none',jsonb_build_object
     ):
         search_for("INVENTORY")
     expect(page.get_by_role("table", name="Audit events")).to_contain_text("inventory")
+    # A denied attempt is marked with its repeat count and reason, and says how the principal signed in.
+    clear_query()
+    denied_row = events.locator("tbody tr[data-interactive]").filter(
+        has_text="Removed a webhook"
+    )
+    expect(denied_row.locator('[data-slot="outcome"]')).to_have_text("Denied ×11")
+    expect(denied_row).to_contain_text("via CLI")
+    denied_row.click()
+    drawer = page.get_by_role("dialog")
+    expect(drawer.get_by_text("needs workspace admin")).to_be_visible()
+    expect(drawer.get_by_text("203.0.113.7", exact=True)).to_be_visible()
+    expect(drawer.get_by_text("loco-cli/1.4", exact=True)).to_be_visible()
+    expect(drawer.get_by_text("Changes (", exact=False)).to_have_count(0)
+    page.keyboard.press("Escape")
+    # An update lists each changed field once expanded, with secret values masked.
+    updated_row = events.locator("tbody tr[data-interactive]").filter(
+        has_text="Scaled a resource"
+    )
+    expect(updated_row).to_contain_text("via the dashboard")
+    expect(updated_row.locator('[data-slot="outcome"]')).to_have_count(0)
+    updated_row.click()
+    drawer = page.get_by_role("dialog")
+    expect(drawer.get_by_text("Mozilla/5.0 (fixture)", exact=True)).to_be_visible()
+    drawer.get_by_role("button", name="Changes (2)").click()
+    changes = drawer.get_by_role("list", name="Changes")
+    expect(changes).to_contain_text("replicas")
+    expect(changes).to_contain_text("3")
+    expect(changes).to_contain_text("[masked]")
+    page.screenshot(path=out / "changes-drawer.png")
+    page.keyboard.press("Escape")
     # A token that acted is named, with its owner kind beneath, and the search matches its name.
     with expect_rpc(page, "ListAudit", lambda body: body.get("query") == "deploy-bot"):
         search_for("deploy-bot")
@@ -450,6 +489,7 @@ VALUES('workspace.created','{org}','{shared}','system','none',jsonb_build_object
     )
     expect(token_row).to_contain_text("deploy-bot")
     expect(token_row).to_contain_text("Workspace token")
+    expect(token_row).to_contain_text("via token deploy-bot")
     token_row.click()
     expect(
         page.get_by_role("dialog")

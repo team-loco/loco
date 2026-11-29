@@ -9,6 +9,7 @@ import { cn } from "@/lib/utils";
 import { MemberAvatar } from "@/pages/team/MemberAvatar";
 
 import { dayLabel, type AuditRow } from "./model";
+import { Badge } from "@/components/design/Badge";
 import { OperatorTag } from "./OperatorTag";
 
 function ActorBadge({ row }: { row: AuditRow }) {
@@ -65,7 +66,10 @@ function auditColumns(
 							<CellText text={row.actor.name} />
 							{row.event.actedAsOperator && <OperatorTag />}
 						</span>
-						{row.actor.detail !== "" && <CellText text={row.actor.detail} className="text-[11.5px] text-fg3" />}
+						<CellText
+							text={[row.actor.detail, row.credential].filter((part) => part !== "").join(" · ")}
+							className="text-[11.5px] text-fg3"
+						/>
 					</span>
 				</span>
 			),
@@ -80,6 +84,17 @@ function auditColumns(
 			cell: ({ row: { original: row } }) => (
 				<span className="flex min-w-0 items-baseline gap-2">
 					<span className="shrink-0">{row.label}</span>
+					{row.outcome !== null && (
+						<Badge
+							tone={row.outcome.tone}
+							size="sm"
+							data-slot="outcome"
+							title={row.outcome.reason}
+							className="shrink-0"
+						>
+							{row.outcome.label}
+						</Badge>
+					)}
 					<CellText text={row.detail} className="font-mono text-[12px] text-fg2" />
 				</span>
 			),

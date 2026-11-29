@@ -124,6 +124,7 @@ with session(out) as browser:
         drawer.get_by_role("button", name="Only events with producer agent", exact=True)
     ).to_be_visible()
     expect(attributes).to_contain_text("production")
+    expect(attributes).to_contain_text("Cluster agent on us-ca-1")
     expect(attributes).to_contain_text("restarting")
     expect(attributes.get_by_role("link")).to_have_count(1)
     expect(attributes.get_by_text("environmentId", exact=True)).to_have_count(0)

@@ -2,7 +2,7 @@ import { create } from "@bufbuild/protobuf";
 import { EventSchema } from "@gen/loco/event/v1/event_pb";
 import { runtimeEvent } from "@/lib/runtime-events";
 import { expect, test } from "bun:test";
-import { eventDataLabel, eventItem, eventJson, eventSummary, asSeverity, eventValue } from "./events";
+import { eventDataLabel, eventItem, eventJson, eventSummary, asSeverity, eventValue, producerText } from "./events";
 test("unknown severities show as normal", () => {
 	expect(asSeverity("warning")).toBe("warning");
 	expect(asSeverity("error")).toBe("error");
@@ -58,4 +58,11 @@ test("shows a degraded event's message, or its raw reason without one", () => {
 	expect(eventSummary({ ...event, message: "Restart backoff" })).toBe("Restart backoff");
 	expect(eventDataLabel("deploymentId")).toBe("deployment_id");
 	expect(eventDataLabel("actor_type")).toBe("actor_type");
+});
+
+test("an agent's producer names the region it reported from", () => {
+	const agent = create(EventSchema, { producer: { type: "agent", id: "c1" } });
+	expect(producerText(agent, "us-ca-1")).toBe("Cluster agent on us-ca-1");
+	expect(producerText(agent, "")).toBe("Cluster agent");
+	expect(producerText(create(EventSchema, { producer: { type: "builder", id: "" } }), "us-ca-1")).toBe("Builder");
 });
