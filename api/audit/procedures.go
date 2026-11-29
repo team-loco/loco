@@ -45,7 +45,7 @@ var declared = map[string][]string{
 	buildv1connect.BuildServiceCreateBuildProcedure: {BuildRequested},
 	buildv1connect.BuildServiceCancelBuildProcedure: {BuildCancelRequested},
 
-	clusterv1connect.ClusterAdminServiceCreateClusterProcedure:  {ClusterCreated},
+	clusterv1connect.ClusterAdminServiceCreateClusterProcedure:  {ClusterCreated, ClusterTokenIssued},
 	clusterv1connect.ClusterAdminServiceIssueJoinTokenProcedure: {ClusterTokenIssued},
 	clusterv1connect.ClusterAdminServicePauseClusterProcedure:   {ClusterPaused},
 	clusterv1connect.ClusterAdminServiceResumeClusterProcedure:  {ClusterResumed},
@@ -78,13 +78,11 @@ var declared = map[string][]string{
 	orgv1connect.OrgServiceRevokeInvitationProcedure: {InvitationRevoked},
 	orgv1connect.OrgServiceResendInvitationProcedure: {InvitationResent},
 
-	planv1connect.PlanServiceApplyProcedure: {
-		ResourceCreated, ResourceUpdated, ResourceDeleted, ResourceTransferred,
-		DomainCreated, DomainUpdated, DomainDeleted, DeploymentRequested, DeploymentDeleted,
-	},
+	planv1connect.PlanServiceApplyProcedure: applyActions,
 
-	resourcev1connect.ResourceServiceCreateResourceProcedure:  {ResourceCreated},
-	resourcev1connect.ResourceServiceUpdateResourceProcedure:  {ResourceUpdated},
+	resourcev1connect.ResourceServiceCreateResourceProcedure: {ResourceCreated},
+	// Changing regions applies the resource's configuration as Apply does.
+	resourcev1connect.ResourceServiceUpdateResourceProcedure:  applyActions,
 	resourcev1connect.ResourceServiceDeleteResourceProcedure:  {ResourceDeleted},
 	resourcev1connect.ResourceServiceScaleResourceProcedure:   {ResourceScaled},
 	resourcev1connect.ResourceServiceRestartResourceProcedure: {ResourceRestarted},
@@ -112,9 +110,15 @@ var declared = map[string][]string{
 
 	workspacev1connect.WorkspaceServiceCreateWorkspaceProcedure: {WorkspaceCreated},
 	workspacev1connect.WorkspaceServiceUpdateWorkspaceProcedure: {WorkspaceUpdated},
-	workspacev1connect.WorkspaceServiceDeleteWorkspaceProcedure: {WorkspaceDeleted},
+	workspacev1connect.WorkspaceServiceDeleteWorkspaceProcedure: {WorkspaceDeleted, ResourceDeleted},
 	workspacev1connect.WorkspaceServiceCreateMemberProcedure:    {MemberAdded},
 	workspacev1connect.WorkspaceServiceDeleteMemberProcedure:    {MemberRemoved},
+}
+
+// applyActions are what applying a configuration records.
+var applyActions = []string{
+	ResourceCreated, ResourceUpdated, ResourceDeleted, ResourceTransferred,
+	DomainCreated, DomainUpdated, DomainDeleted, DeploymentRequested, DeploymentDeleted,
 }
 
 // notAudited are the state-changing RPCs that record no audit action, and why.

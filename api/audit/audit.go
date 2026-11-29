@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -50,10 +51,7 @@ type Action struct {
 	Data          map[string]any
 }
 
-var (
-	errNoPrincipal = errors.New("an audit record needs the request's principal")
-	errUndeclared  = errors.New("the procedure does not declare this audit action")
-)
+var errNoPrincipal = errors.New("an audit record needs the request's principal")
 
 // Record writes a succeeded action by the request's principal, in the caller's transaction.
 func Record(ctx context.Context, q genDb.Querier, a Action) error {
@@ -62,7 +60,9 @@ func Record(ctx context.Context, q genDb.Querier, a Action) error {
 		return errNoPrincipal
 	}
 	if request, ok := reqctx.RequestFrom(ctx); ok && !Declares(request.Procedure, a.Name) {
-		return fmt.Errorf("%w: %s records %s", errUndeclared, request.Procedure, a.Name)
+		// The record is still written: a missing declaration is a code defect, not the caller's error.
+		slog.ErrorContext(ctx, "procedure records an audit action it does not declare",
+			"procedure", request.Procedure, "action", a.Name)
 	}
 	who := principal{userID: p.UserID}
 	switch p.ActorType {

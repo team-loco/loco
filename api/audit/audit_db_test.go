@@ -185,15 +185,15 @@ func TestRecordMarksAnInstallationOperator(t *testing.T) {
 	}
 }
 
-func TestRecordRefusesAnActionTheProcedureDoesNotDeclare(t *testing.T) {
+func TestRecordKeepsAnActionTheProcedureDoesNotDeclare(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
 	ctx := f.userRequest(t.Context(), orgv1connect.OrgServiceGetOrgProcedure)
-	if err := audit.Record(ctx, f.queries, f.updateOrg()); err == nil {
-		t.Fatal("recorded org.updated for GetOrg")
+	if err := audit.Record(ctx, f.queries, f.updateOrg()); err != nil {
+		t.Fatalf("record an undeclared action: %v", err)
 	}
-	if rows := f.records(t); len(rows) != 0 {
-		t.Fatalf("records = %d, want none", len(rows))
+	if rows := f.records(t); len(rows) != 1 {
+		t.Fatalf("records = %d, want the undeclared action recorded", len(rows))
 	}
 }
 
