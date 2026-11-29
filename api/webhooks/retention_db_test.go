@@ -61,7 +61,8 @@ func TestDeliveriesSurviveEventAndAuditDeletion(t *testing.T) {
 	pool := dbtest.NewPool(t)
 	insertInstallHook(t, pool)
 	if err := pool.QueryRow(t.Context(), `
-		INSERT INTO events (type, actor_type, created_at) VALUES ('org.created', 'system', now() - interval '2 hours')
+		INSERT INTO events (type, producer_type, occurred_at, recorded_at)
+		VALUES ('build.failed', 'api', now() - interval '2 hours', now() - interval '2 hours')
 		RETURNING seq`).Scan(new(int64)); err != nil {
 		t.Fatal(err)
 	}
