@@ -71,7 +71,7 @@ export function MetricActivity({
 								}}
 							>
 								<time className="shrink-0 font-mono text-[11px] text-fg3">
-									{formatHourMinute(tsMs(event.createdAt), timePref)}
+									{formatHourMinute(tsMs(event.occurredAt), timePref)}
 								</time>
 								<span className="min-w-0 flex-1">
 									<span className="block">{event.title}</span>
