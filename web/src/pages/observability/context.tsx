@@ -5,7 +5,7 @@ import { parseAsString, useQueryStates } from "nuqs";
 import { useNavigate } from "react-router";
 import type { Resource } from "@gen/loco/resource/v1/resource_pb";
 
-import { useObservabilityMaxRange } from "@/hooks/useObservabilityMaxRange";
+import { useEventsRetention, useObservabilityMaxRange } from "@/hooks/useObservabilityMaxRange";
 import { Skeleton } from "@/components/design/Skeleton";
 import { useMyScopes } from "@/hooks/useMyScopes";
 import { workspaceResourcesOptions } from "@/hooks/workspaceResources";
@@ -91,10 +91,11 @@ const ObsContext = createContext<ObsContextValue | null>(null);
 function useObsParams(view: ObservabilityView) {
 	const [params, setParams] = useQueryStates(OBS_PARAMS);
 	const queryMaxMs = useObservabilityMaxRange();
-	if (queryMaxMs === undefined) return undefined;
-	const maxMs = view === "events" ? EVENTS_MAX_MS : queryMaxMs;
-	const range = toWindow(params, maxMs);
+	const retentionMs = useEventsRetention();
+	if (queryMaxMs === undefined || retentionMs === undefined) return undefined;
 	const { tokens, text } = toQuery(params);
+	const maxMs = view === "events" ? eventsMaxMs(tokens, retentionMs) : queryMaxMs;
+	const range = toWindow(params, maxMs);
 	return {
 		params,
 		maxMs,
@@ -116,6 +117,11 @@ function useObsParams(view: ObservabilityView) {
 			void setParams({ ...queryValues(nextTokens, nextText), page: null, log: null, event: null });
 		},
 	};
+}
+
+/** The events view reads the past week, or all retained events when it follows one deployment. */
+function eventsMaxMs(tokens: Token[], retentionMs: number): number {
+	return liveTokens("events", tokens, "deployment").length > 0 ? retentionMs : EVENTS_MAX_MS;
 }
 
 const NO_RESOURCES = {

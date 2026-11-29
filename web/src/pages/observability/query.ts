@@ -41,6 +41,7 @@ export function queryLevel(value: string): Level {
 
 export type FieldKey =
 	| "resource"
+	| "deployment"
 	| "component"
 	| "cluster"
 	| "level"
@@ -81,6 +82,7 @@ const EVENT_VIEWS: QueryView[] = ["events", "audit"];
 
 export const FIELDS: FieldDef[] = [
 	{ key: "resource", label: "Resource", views: ALL_VIEWS, negate: ALL_VIEWS, scope: "workspace" },
+	{ key: "deployment", label: "Deployment", views: ["events"], negate: [], scope: "workspace" },
 	{ key: "component", label: "Component", views: SYSTEM_VIEWS, negate: ["logs", "traces"], scope: "installation" },
 	{ key: "cluster", label: "Cluster", views: SYSTEM_VIEWS, negate: ["logs", "traces"], scope: "installation" },
 	{ key: "level", label: "Level", views: ["logs"], negate: ["logs"] },

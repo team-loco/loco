@@ -845,6 +845,8 @@ export type StreamEventsRequest = Message<"loco.event.v1.StreamEventsRequest"> &
   resourceIds: string[];
 
   /**
+   * Only events of this deployment. Authorized by the scope the other fields name.
+   *
    * @generated from field: string deployment_id = 21;
    */
   deploymentId: string;
@@ -924,6 +926,8 @@ export type StreamEventsRequestJson = {
   resourceIds?: string[];
 
   /**
+   * Only events of this deployment. Authorized by the scope the other fields name.
+   *
    * @generated from field: string deployment_id = 21;
    */
   deploymentId?: string;

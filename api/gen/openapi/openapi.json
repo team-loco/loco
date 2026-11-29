@@ -14423,7 +14423,8 @@
           "deploymentId": {
             "type": "string",
             "title": "deployment_id",
-            "format": "uuid"
+            "format": "uuid",
+            "description": "Only events of this deployment. Authorized by the scope the other fields name."
           }
         },
         "title": "StreamEventsRequest",

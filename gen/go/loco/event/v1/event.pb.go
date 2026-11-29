@@ -704,9 +704,10 @@ type StreamEventsRequest struct {
 	Types             []string `protobuf:"bytes,15,rep,name=types,proto3" json:"types,omitempty"`
 	ReadableResources bool     `protobuf:"varint,17,opt,name=readable_resources,json=readableResources,proto3" json:"readable_resources,omitempty"`
 	ResourceIds       []string `protobuf:"bytes,18,rep,name=resource_ids,json=resourceIds,proto3" json:"resource_ids,omitempty"`
-	DeploymentId      string   `protobuf:"bytes,21,opt,name=deployment_id,json=deploymentId,proto3" json:"deployment_id,omitempty"`
-	unknownFields     protoimpl.UnknownFields
-	sizeCache         protoimpl.SizeCache
+	// Only events of this deployment. Authorized by the scope the other fields name.
+	DeploymentId  string `protobuf:"bytes,21,opt,name=deployment_id,json=deploymentId,proto3" json:"deployment_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *StreamEventsRequest) Reset() {

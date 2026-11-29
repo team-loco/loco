@@ -74,11 +74,14 @@ export function EventsView() {
 	const [window, setWindow] = useState({ key: windowKey, end: openedAt });
 	if (window.key !== windowKey) setWindow({ key: windowKey, end: Math.max(window.end, nowMs) });
 	const span = resolveWindow(range, window.end);
+	const deploymentId = liveTokens("events", tokens, "deployment")[0]?.value ?? "";
+	const types = deploymentId === "" ? ENVIRONMENT_EVENT_TYPES : [];
 	const base = {
 		orgId,
 		workspaceId,
+		deploymentId,
 		environmentId: environment?.id ?? "",
-		types: ENVIRONMENT_EVENT_TYPES,
+		types,
 		readableResources: true,
 		startTime: msToTimestamp(span.from),
 		...(range.kind === "absolute" ? { endTime: msToTimestamp(span.to) } : {}),
@@ -97,6 +100,8 @@ export function EventsView() {
 	const stream = useEventStream({
 		orgId,
 		workspaceId,
+		deploymentId,
+		types,
 		startTime: span.from,
 		endTime: range.kind === "absolute" ? span.to : undefined,
 		initialCursor,
@@ -309,6 +314,8 @@ export function EventsView() {
 function useEventStream({
 	orgId,
 	workspaceId,
+	deploymentId,
+	types,
 	environmentId,
 	query,
 	startTime,
@@ -319,6 +326,8 @@ function useEventStream({
 }: {
 	orgId: string;
 	workspaceId: string;
+	deploymentId: string;
+	types: string[];
 	environmentId: string;
 	query: string;
 	startTime: number;
@@ -328,7 +337,7 @@ function useEventStream({
 	onFirstPage: boolean;
 }) {
 	const queryClient = useQueryClient();
-	const scope = `${orgId}/${workspaceId}/${environmentId}/${startTime}/${endTime ?? ""}`;
+	const scope = `${orgId}/${workspaceId}/${deploymentId}/${environmentId}/${startTime}/${endTime ?? ""}`;
 	const bounds = {
 		startTime: msToTimestamp(startTime),
 		...(endTime === undefined ? {} : { endTime: msToTimestamp(endTime) }),
@@ -351,8 +360,9 @@ function useEventStream({
 		{
 			orgId,
 			workspaceId,
+			deploymentId,
 			environmentId,
-			types: ENVIRONMENT_EVENT_TYPES,
+			types,
 			readableResources: true,
 			...bounds,
 		},
@@ -374,9 +384,10 @@ function useEventStream({
 		{
 			orgId,
 			workspaceId,
+			deploymentId,
 			environmentId,
 			query,
-			types: ENVIRONMENT_EVENT_TYPES,
+			types,
 			readableResources: true,
 			...bounds,
 			pageSize: 1,

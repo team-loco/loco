@@ -186,6 +186,7 @@ message StreamEventsRequest {
       string: {uuid: true}
     }
   }];
+  // Only events of this deployment. Authorized by the scope the other fields name.
   string deployment_id = 21 [
     (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE,
     (buf.validate.field).string.uuid = true
