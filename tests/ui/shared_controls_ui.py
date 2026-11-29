@@ -2216,7 +2216,13 @@ def metrics(page):
         response = route.fetch().json()
         current = response.get("resource")
         if current and current["id"] == resource:
-            current["spec"] = {"service": {"routing": {}}}
+            production = state["environments"]["acme/shared/production"]
+            current["environments"] = [
+                {**config, "spec": {"service": {"routing": {}}}}
+                if config["environmentId"] == production
+                else config
+                for config in current.get("environments", [])
+            ]
             current["environmentStatuses"] = [
                 {
                     "environmentId": state["environments"]["acme/shared/production"],

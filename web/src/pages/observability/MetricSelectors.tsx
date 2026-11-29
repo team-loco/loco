@@ -1,9 +1,8 @@
 import { useDeferredValue, useState } from "react";
-import { useInfiniteQuery } from "@tanstack/react-query";
-import { createClient } from "@connectrpc/connect";
-import { createConnectQueryKey, useTransport } from "@connectrpc/connect-query";
+import { useInfiniteQuery } from "@connectrpc/connect-query";
 import { BoxIcon, CheckIcon, GlobeIcon } from "lucide-react";
-import { ResourceOrder, ResourceService, type Resource } from "@gen/loco/resource/v1/resource_pb";
+import { ResourceOrder, type Resource } from "@gen/loco/resource/v1/resource_pb";
+import { listWorkspaceResources } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
 
 import { Button } from "@/components/design/Button";
 import { CommandGroup, CommandItem } from "@/components/design/Command";
@@ -27,33 +26,18 @@ export function MetricResources({
 	pending: boolean;
 	onChange: (resources: Resource[]) => void;
 }) {
-	const transport = useTransport();
 	const [search, setSearch] = useState("");
 	const query = useDeferredValue(search);
-	const input = {
-		workspaceId,
-		environmentId,
-		query,
-		pageSize: RESOURCE_PAGE_SIZE,
-		orderBy: ResourceOrder.NAME,
-	};
 	const scopeReady = workspaceId !== "" && environmentId !== "";
-	const pages = useInfiniteQuery({
-		queryKey: createConnectQueryKey({
-			schema: ResourceService.method.listWorkspaceResources,
-			transport,
-			input,
-			cardinality: "infinite",
-		}),
-		initialPageParam: "",
-		queryFn: async ({ pageParam, signal }) =>
-			await createClient(ResourceService, transport).listWorkspaceResources(
-				{ ...input, pageToken: pageParam },
-				{ signal },
-			),
-		getNextPageParam: (last) => last.nextPageToken || undefined,
-		enabled: ready && scopeReady,
-	});
+	const pages = useInfiniteQuery(
+		listWorkspaceResources,
+		{ workspaceId, environmentId, query, pageSize: RESOURCE_PAGE_SIZE, orderBy: ResourceOrder.NAME, pageToken: "" },
+		{
+			enabled: ready && scopeReady,
+			pageParamKey: "pageToken",
+			getNextPageParam: (last) => last.nextPageToken || undefined,
+		},
+	);
 	const listed = pages.data?.pages.flatMap((page) => page.resources) ?? [];
 	const pinned = selected.filter((resource) => !listed.some((item) => item.id === resource.id));
 	let value = pending ? "Loading resources…" : "All resources";

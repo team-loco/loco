@@ -210,6 +210,7 @@ func trafficSeries(
 		return a.time.Compare(b.time)
 	})
 	var result []*observabilityv1.MetricSeries
+	var current trafficBucket
 	for _, key := range keys {
 		value := buckets[key][math.Inf(1)]
 		if histogram {
@@ -228,9 +229,9 @@ func trafficSeries(
 			}
 			value /= to.Sub(from).Seconds()
 		}
-		if len(result) == 0 || result[len(result)-1].GetResourceId() != key.resource ||
-			result[len(result)-1].GetLabels()[podAttribute] != key.pod ||
-			result[len(result)-1].GetLabels()[regionAttribute] != key.region {
+		identity := trafficBucket{resource: key.resource, pod: key.pod, region: key.region}
+		if len(result) == 0 || identity != current {
+			current = identity
 			series := &observabilityv1.MetricSeries{ResourceId: key.resource}
 			labelPod(series, req, key.pod)
 			labelRegion(series, req, key.region)

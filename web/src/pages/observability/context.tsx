@@ -139,15 +139,17 @@ export function ObsProvider({
 	const navigate = useNavigate();
 	const shared = useObsParams(view);
 	const grants = useMyScopes().resourceGrants(orgId, workspaceId);
+	// The metrics view pages resources from the server and needs no workspace inventory.
+	const loadsInventory = view !== "metrics";
 	const { data: resourcesData, isLoading: resourcesLoading } = useQuery({
 		...workspaceResourcesOptions(transport, workspaceId, grants),
-		enabled: view !== "metrics",
+		enabled: loadsInventory,
 	});
 	const { active: environment, isLoading: environmentLoading } = useEnvironments();
 	if (shared === undefined) return <Skeleton className="h-64 w-full" />;
 	const { params, maxMs, range, tokens, text, link, setRange, setQuery } = shared;
 
-	const sourceResources = view === "metrics" ? [] : (resourcesData?.resources ?? []);
+	const sourceResources = loadsInventory ? (resourcesData?.resources ?? []) : [];
 	const sorted = sourceResources.toSorted((a, b) => a.slug.localeCompare(b.slug));
 	const resources: ObsResource[] = sorted.map((r, i) => ({
 		id: r.id,
@@ -164,7 +166,8 @@ export function ObsProvider({
 		void navigate(observabilityPath(orgId, workspaceId, next, { env: params.env, ...link(opts) }));
 	};
 
-	const noResources = view !== "metrics" && grants === "workspace" && !resourcesLoading && resources.length === 0;
+	const inventoryEmpty = !resourcesLoading && resources.length === 0;
+	const noResources = loadsInventory && grants === "workspace" && inventoryEmpty;
 
 	const value: ObsContextValue = {
 		orgId,
@@ -174,7 +177,7 @@ export function ObsProvider({
 		environmentLoading,
 		view,
 		resources,
-		resourcesLoading: view === "metrics" ? grants === undefined : resourcesLoading,
+		resourcesLoading: loadsInventory ? resourcesLoading : grants === undefined,
 		noResources,
 		scopedResourceIds,
 		resourceByName,
