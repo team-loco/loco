@@ -1,8 +1,10 @@
 import { createContext, use, type ReactNode } from "react";
 import { useTransport } from "@connectrpc/connect-query";
+import { createQueryOptions } from "@connectrpc/connect-query";
 import { useQuery } from "@tanstack/react-query";
 import { parseAsString, useQueryStates } from "nuqs";
 import { useNavigate } from "react-router";
+import { listDeletedResources } from "@gen/loco/observability/v1/observability-ObservabilityService_connectquery";
 import type { Resource } from "@gen/loco/resource/v1/resource_pb";
 
 import { useObservabilityMaxRange } from "@/hooks/useObservabilityMaxRange";
@@ -46,7 +48,8 @@ export interface ObsResource {
 	slug: string;
 	color: string;
 	regions: string[];
-	raw: Resource;
+	/** Undefined for a deleted resource, whose telemetry stays readable. */
+	raw?: Resource;
 }
 
 export interface GoToOptions {
@@ -145,21 +148,38 @@ export function ObsProvider({
 		...workspaceResourcesOptions(transport, workspaceId, grants),
 		enabled: loadsInventory,
 	});
+	const { data: deletedData, isLoading: deletedLoading } = useQuery({
+		...createQueryOptions(listDeletedResources, { workspaceId }, { transport }),
+		enabled: grants === "workspace",
+	});
 	const { active: environment, isLoading: environmentLoading } = useEnvironments();
 	if (shared === undefined) return <Skeleton className="h-64 w-full" />;
 	const { params, maxMs, range, tokens, text, link, setRange, setQuery } = shared;
 
 	const sourceResources = loadsInventory ? (resourcesData?.resources ?? []) : [];
 	const sorted = sourceResources.toSorted((a, b) => a.slug.localeCompare(b.slug));
-	const resources: ObsResource[] = sorted.map((r, i) => ({
-		id: r.id,
-		slug: r.slug,
-		color: seriesColor(i),
-		regions: configuredRegions(r, environment?.id ?? ""),
-		raw: r,
-	}));
-	const resourceByName = new Map(resources.map((r) => [r.slug, r]));
-	const resourceById = new Map(resources.map((r) => [r.id, r]));
+	const deleted = (deletedData?.resources ?? []).toSorted((a, b) => a.slug.localeCompare(b.slug));
+	// A live resource keeps its name over a deleted one that had it; every ID still finds its name.
+	const resources: ObsResource[] = [];
+	const resourceByName = new Map<string, ObsResource>();
+	const resourceById = new Map<string, ObsResource>();
+	for (const r of [
+		...sorted.map((raw) => ({
+			id: raw.id,
+			slug: raw.slug,
+			regions: configuredRegions(raw, environment?.id ?? ""),
+			raw,
+		})),
+		...deleted.map((d) => ({ id: d.id, slug: d.slug, regions: [] })),
+	]) {
+		const named = resourceByName.get(r.slug);
+		const resource = { ...r, color: named?.color ?? seriesColor(resources.length) };
+		if (named === undefined) {
+			resources.push(resource);
+			resourceByName.set(r.slug, resource);
+		}
+		resourceById.set(r.id, resource);
+	}
 	const scopedResourceIds = grants === "workspace" ? null : resources.map((r) => r.id);
 
 	const goTo = (next: ObservabilityView, opts: GoToOptions = {}) => {
@@ -177,7 +197,7 @@ export function ObsProvider({
 		environmentLoading,
 		view,
 		resources,
-		resourcesLoading: loadsInventory ? resourcesLoading : grants === undefined,
+		resourcesLoading: (loadsInventory ? resourcesLoading : grants === undefined) || deletedLoading,
 		noResources,
 		scopedResourceIds,
 		resourceByName,

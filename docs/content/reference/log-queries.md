@@ -21,7 +21,7 @@ A word, such as `timeout`, matches lines whose message contains it. A quoted phr
 | Field | Matches |
 | --- | --- |
 | `@level` | The level: `error`, `warn`, `info` or `debug`. A line's OpenTelemetry severity number sets its level (1–8 debug, 9–12 info, 13–16 warn, 17–24 error); a line without one takes it from its severity text, ignoring case, such as `Warning`, `ERR` or `fatal`, and is info otherwise. Those texts work as values too, so `@level:warning` matches warn lines. Any other value is an error. |
-| `@resource` | The resource with this name, ignoring case. |
+| `@resource` | The resource with this name, ignoring case. A deleted resource keeps its name here, so its lines stay findable; a name a deleted and a current resource share matches both. |
 | `@trace` | The OpenTelemetry trace ID, ignoring case. |
 | `@replica` | The pod name, such as `web-7c41e9-x2kd9`. |
 | `@build` | The build ID of a build log. |
@@ -84,7 +84,7 @@ Text matches the root span's name, ignoring case: `checkout` matches a trace who
 | `@status` | `error` when any span failed, otherwise `ok`, ignoring case. |
 | `@duration` | The trace's duration in milliseconds, from its first span's start to its last span's end, compared as a number: `@duration:>500`, `@duration:100..250`. |
 | `@trace` | The OpenTelemetry trace ID, ignoring case. A value ending in `*` matches IDs that start with it. |
-| `@resource` | Traces with a span from the resource with this name, ignoring case. |
+| `@resource` | Traces with a span from the resource with this name, ignoring case, deleted resources included. |
 | any other key | The span attribute of that name, or the resource attribute when the span has no such span attribute. |
 
 Keys starting with `loco.` are reserved, apart from Kubernetes labels under `loco.io/`. Traces count only the spans within the time range and the resources and environment the request selects, so a span outside them does not make its trace match.

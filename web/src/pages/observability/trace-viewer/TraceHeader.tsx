@@ -166,8 +166,8 @@ export function TraceHeader({
 						<MetaLine>
 							<span className="font-mono text-[13px] font-medium text-foreground">{durationLabel(trace.duration)}</span>
 							{shares.length === 1 &&
-								(resource === undefined ? (
-									<span>{traceServiceLabel(trace.root)}</span>
+								(resource?.raw === undefined ? (
+									<span>{traceServiceLabel(trace.root, resource?.slug)}</span>
 								) : (
 									<Link
 										className="inline-flex items-center gap-1.5 text-foreground"
@@ -321,7 +321,7 @@ export function TraceHeader({
 								<ScrollTextIcon />
 								<MenuLabel sub="Filter logs by @trace">Logs for this trace</MenuLabel>
 							</DropdownMenuItem>
-							{resource !== undefined && (
+							{resource?.raw !== undefined && (
 								<DropdownMenuItem
 									className="items-start"
 									render={<Link to={resourcePath(orgId, workspaceId, resource.id)} />}

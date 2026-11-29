@@ -26,6 +26,10 @@ service ObservabilityService {
   // per time bucket.
   rpc QueryTraceBuckets(QueryTraceBucketsRequest) returns (QueryTraceBucketsResponse);
   rpc GetTrace(GetTraceRequest) returns (GetTraceResponse);
+
+  // ListDeletedResources lists the workspace's resources deleted within the longest time range a
+  // query can read, newest first. Their logs, metrics and traces stay readable by ID and by name.
+  rpc ListDeletedResources(ListDeletedResourcesRequest) returns (ListDeletedResourcesResponse);
 }
 
 enum LogBucketGroup {
@@ -563,4 +567,19 @@ message TraceSpanLink {
   string trace_id = 1;
   string span_id = 2;
   map<string, string> attributes = 3;
+}
+
+message ListDeletedResourcesRequest {
+  string workspace_id = 1 [(buf.validate.field).string.uuid = true];
+}
+
+message DeletedResource {
+  string id = 1;
+  // The name the resource had; a later resource can take it.
+  string slug = 2;
+  google.protobuf.Timestamp deleted_at = 3;
+}
+
+message ListDeletedResourcesResponse {
+  repeated DeletedResource resources = 1;
 }

@@ -160,6 +160,16 @@ CREATE UNIQUE INDEX uniq_resources_workspace_lower_name ON resources (workspace_
 
 CREATE INDEX IF NOT EXISTS idx_resources_workspace_created_id_desc ON resources (workspace_id, created_at DESC, id DESC);
 
+-- A deleted resource's name. Its logs, metrics and traces outlive it, and queries name it by this slug.
+CREATE TABLE deleted_resources (
+    id UUID PRIMARY KEY,
+    workspace_id UUID NOT NULL REFERENCES workspaces (id) ON DELETE CASCADE,
+    slug TEXT NOT NULL,
+    deleted_at TIMESTAMPTZ NOT NULL DEFAULT NOW ()
+);
+
+CREATE INDEX idx_deleted_resources_workspace_deleted ON deleted_resources (workspace_id, deleted_at DESC);
+
 -- Desired runtime configuration belongs to one resource in one environment. The workspace
 -- key makes it impossible to attach a resource to another workspace's environment.
 CREATE TABLE resource_environments (
@@ -770,6 +780,7 @@ DROP TYPE IF EXISTS deployment_actor_type;
 DROP TABLE IF EXISTS resource_domains;
 DROP TABLE IF EXISTS secrets;
 DROP TABLE IF EXISTS resource_environments;
+DROP TABLE IF EXISTS deleted_resources;
 DROP TABLE IF EXISTS resources;
 DROP TABLE IF EXISTS cluster_assertions;
 DROP TABLE IF EXISTS cluster_heartbeats;

@@ -985,6 +985,13 @@ type ClusterHeartbeat struct {
 	HealthMessage          string     `json:"healthMessage"`
 }
 
+type DeletedResource struct {
+	ID          uuid.UUID `json:"id"`
+	WorkspaceID uuid.UUID `json:"workspaceId"`
+	Slug        string    `json:"slug"`
+	DeletedAt   time.Time `json:"deletedAt"`
+}
+
 type Deployment struct {
 	ID                 uuid.UUID         `json:"id"`
 	ResourceID         uuid.UUID         `json:"resourceId"`

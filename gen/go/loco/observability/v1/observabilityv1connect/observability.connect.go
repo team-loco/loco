@@ -48,6 +48,9 @@ const (
 	// ObservabilityServiceGetTraceProcedure is the procedure name of the ObservabilityService's
 	// GetTrace RPC.
 	ObservabilityServiceGetTraceProcedure = "/loco.observability.v1.ObservabilityService/GetTrace"
+	// ObservabilityServiceListDeletedResourcesProcedure is the procedure name of the
+	// ObservabilityService's ListDeletedResources RPC.
+	ObservabilityServiceListDeletedResourcesProcedure = "/loco.observability.v1.ObservabilityService/ListDeletedResources"
 )
 
 var (
@@ -107,6 +110,13 @@ var (
 			Procedure:  ObservabilityServiceGetTraceProcedure,
 		}
 	})
+	observabilityServiceListDeletedResourcesSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_loco_observability_v1_observability_proto.Services().ByName("ObservabilityService").Methods().ByName("ListDeletedResources"),
+			Procedure:  ObservabilityServiceListDeletedResourcesProcedure,
+		}
+	})
 )
 
 // ObservabilityServiceClient is a client for the loco.observability.v1.ObservabilityService
@@ -126,6 +136,9 @@ type ObservabilityServiceClient interface {
 	// per time bucket.
 	QueryTraceBuckets(context.Context, *v1.QueryTraceBucketsRequest) (*v1.QueryTraceBucketsResponse, error)
 	GetTrace(context.Context, *v1.GetTraceRequest) (*v1.GetTraceResponse, error)
+	// ListDeletedResources lists the workspace's resources deleted within the longest time range a
+	// query can read, newest first. Their logs, metrics and traces stay readable by ID and by name.
+	ListDeletedResources(context.Context, *v1.ListDeletedResourcesRequest) (*v1.ListDeletedResourcesResponse, error)
 }
 
 // NewObservabilityServiceClient constructs a client for the
@@ -173,6 +186,9 @@ type ObservabilityServiceHandler interface {
 	// per time bucket.
 	QueryTraceBuckets(context.Context, *v1.QueryTraceBucketsRequest) (*v1.QueryTraceBucketsResponse, error)
 	GetTrace(context.Context, *v1.GetTraceRequest) (*v1.GetTraceResponse, error)
+	// ListDeletedResources lists the workspace's resources deleted within the longest time range a
+	// query can read, newest first. Their logs, metrics and traces stay readable by ID and by name.
+	ListDeletedResources(context.Context, *v1.ListDeletedResourcesRequest) (*v1.ListDeletedResourcesResponse, error)
 }
 
 // RegisterObservabilityServiceHandler registers svc as the
@@ -188,6 +204,7 @@ func RegisterObservabilityServiceHandler(server *connect.Server, svc Observabili
 		connect.Method{Spec: observabilityServiceListTracesSpec(), Handler: adapter.listTraces},
 		connect.Method{Spec: observabilityServiceQueryTraceBucketsSpec(), Handler: adapter.queryTraceBuckets},
 		connect.Method{Spec: observabilityServiceGetTraceSpec(), Handler: adapter.getTrace},
+		connect.Method{Spec: observabilityServiceListDeletedResourcesSpec(), Handler: adapter.listDeletedResources},
 	)
 }
 
@@ -240,6 +257,10 @@ func (UnimplementedObservabilityServiceHandler) QueryTraceBuckets(context.Contex
 
 func (UnimplementedObservabilityServiceHandler) GetTrace(context.Context, *v1.GetTraceRequest) (*v1.GetTraceResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "loco.observability.v1.ObservabilityService.GetTrace is not implemented")
+}
+
+func (UnimplementedObservabilityServiceHandler) ListDeletedResources(context.Context, *v1.ListDeletedResourcesRequest) (*v1.ListDeletedResourcesResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "loco.observability.v1.ObservabilityService.ListDeletedResources is not implemented")
 }
 
 type observabilityServiceClient struct {
@@ -305,6 +326,14 @@ func (c *observabilityServiceClient) QueryTraceBuckets(ctx context.Context, req 
 func (c *observabilityServiceClient) GetTrace(ctx context.Context, req *v1.GetTraceRequest) (*v1.GetTraceResponse, error) {
 	var res v1.GetTraceResponse
 	if err := c.client.CallUnary(ctx, observabilityServiceGetTraceSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *observabilityServiceClient) ListDeletedResources(ctx context.Context, req *v1.ListDeletedResourcesRequest) (*v1.ListDeletedResourcesResponse, error) {
+	var res v1.ListDeletedResourcesResponse
+	if err := c.client.CallUnary(ctx, observabilityServiceListDeletedResourcesSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
@@ -398,6 +427,18 @@ func (h observabilityServiceHandler) getTrace(ctx context.Context, _ connect.Spe
 		return err
 	}
 	res, err := h.svc.GetTrace(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h observabilityServiceHandler) listDeletedResources(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.ListDeletedResourcesRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.ListDeletedResources(ctx, &req)
 	if err != nil {
 		return err
 	}

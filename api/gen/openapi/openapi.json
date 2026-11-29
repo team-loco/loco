@@ -4053,6 +4053,68 @@
         }
       }
     },
+    "/loco.observability.v1.ObservabilityService/ListDeletedResources": {
+      "post": {
+        "tags": [
+          "loco.observability.v1.ObservabilityService"
+        ],
+        "summary": "ListDeletedResources",
+        "description": "ListDeletedResources lists the workspace's resources deleted within the longest time range a\n query can read, newest first. Their logs, metrics and traces stay readable by ID and by name.",
+        "operationId": "loco.observability.v1.ObservabilityService.ListDeletedResources",
+        "parameters": [
+          {
+            "name": "Connect-Protocol-Version",
+            "in": "header",
+            "description": "Define the version of the Connect protocol",
+            "schema": {
+              "$ref": "#/components/schemas/connect-protocol-version"
+            },
+            "example": 1
+          },
+          {
+            "name": "Connect-Timeout-Ms",
+            "in": "header",
+            "description": "Define the timeout, in ms",
+            "schema": {
+              "$ref": "#/components/schemas/connect-timeout-header"
+            },
+            "example": 1000
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/loco.observability.v1.ListDeletedResourcesRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/connect.error"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/loco.observability.v1.ListDeletedResourcesResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/loco.observability.v1.ObservabilityService/ListTraces": {
       "post": {
         "tags": [
@@ -14516,6 +14578,26 @@
         "additionalProperties": false,
         "description": "Retention is how many days ClickHouse keeps each signal's rows."
       },
+      "loco.observability.v1.DeletedResource": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "id"
+          },
+          "slug": {
+            "type": "string",
+            "title": "slug",
+            "description": "The name the resource had; a later resource can take it."
+          },
+          "deletedAt": {
+            "title": "deleted_at",
+            "$ref": "#/components/schemas/google.protobuf.Timestamp"
+          }
+        },
+        "title": "DeletedResource",
+        "additionalProperties": false
+      },
       "loco.observability.v1.GetTraceRequest": {
         "type": "object",
         "properties": {
@@ -14567,6 +14649,32 @@
         "title": "Heartbeat",
         "additionalProperties": false,
         "description": "Heartbeat indicates the stream is still active (no new logs yet)."
+      },
+      "loco.observability.v1.ListDeletedResourcesRequest": {
+        "type": "object",
+        "properties": {
+          "workspaceId": {
+            "type": "string",
+            "title": "workspace_id",
+            "format": "uuid"
+          }
+        },
+        "title": "ListDeletedResourcesRequest",
+        "additionalProperties": false
+      },
+      "loco.observability.v1.ListDeletedResourcesResponse": {
+        "type": "object",
+        "properties": {
+          "resources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/loco.observability.v1.DeletedResource"
+            },
+            "title": "resources"
+          }
+        },
+        "title": "ListDeletedResourcesResponse",
+        "additionalProperties": false
       },
       "loco.observability.v1.ListTracesRequest": {
         "type": "object",

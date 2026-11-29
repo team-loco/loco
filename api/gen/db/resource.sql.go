@@ -83,7 +83,11 @@ func (q *Queries) CreateResource(ctx context.Context, arg CreateResourceParams) 
 }
 
 const deleteResource = `-- name: DeleteResource :exec
-DELETE FROM resources WHERE id = $1
+WITH deleted AS (
+    DELETE FROM resources r WHERE r.id = $1 RETURNING r.id, r.workspace_id, r.slug
+)
+INSERT INTO deleted_resources (id, workspace_id, slug)
+SELECT id, workspace_id, slug FROM deleted
 `
 
 func (q *Queries) DeleteResource(ctx context.Context, id uuid.UUID) error {
@@ -209,6 +213,44 @@ func (q *Queries) ListClusterRegions(ctx context.Context, arg ListClusterRegions
 	for rows.Next() {
 		var i ListClusterRegionsRow
 		if err := rows.Scan(&i.Region, &i.HealthStatus, &i.Available); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listDeletedResources = `-- name: ListDeletedResources :many
+SELECT id, slug, deleted_at
+FROM deleted_resources
+WHERE workspace_id = $1 AND deleted_at > $2
+ORDER BY deleted_at DESC, id
+`
+
+type ListDeletedResourcesParams struct {
+	WorkspaceID  uuid.UUID `json:"workspaceId"`
+	DeletedAfter time.Time `json:"deletedAfter"`
+}
+
+type ListDeletedResourcesRow struct {
+	ID        uuid.UUID `json:"id"`
+	Slug      string    `json:"slug"`
+	DeletedAt time.Time `json:"deletedAt"`
+}
+
+func (q *Queries) ListDeletedResources(ctx context.Context, arg ListDeletedResourcesParams) ([]ListDeletedResourcesRow, error) {
+	rows, err := q.db.Query(ctx, listDeletedResources, arg.WorkspaceID, arg.DeletedAfter)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListDeletedResourcesRow
+	for rows.Next() {
+		var i ListDeletedResourcesRow
+		if err := rows.Scan(&i.ID, &i.Slug, &i.DeletedAt); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -634,6 +676,10 @@ const listWorkspaceResourceSlugs = `-- name: ListWorkspaceResourceSlugs :many
 SELECT r.id, r.slug
 FROM resources r
 WHERE r.workspace_id = $1
+UNION ALL
+SELECT d.id, d.slug
+FROM deleted_resources d
+WHERE d.workspace_id = $1
 `
 
 type ListWorkspaceResourceSlugsRow struct {

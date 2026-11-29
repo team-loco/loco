@@ -22,6 +22,15 @@ stderr '(?i)the API reads logs at most 24h back'
 exec loco resource logs app
 stdout 'listening on :8080'
 
+# A deleted service's logs stay readable by its name.
+fakeapi deleted gone
+exec loco resource logs gone
+stdout 'listening on :8080'
+stderr '^gone was deleted at 2026-10-07T07:00:00Z$'
+
+! exec loco resource logs missing
+stderr '(?i)service "missing" not found'
+
 -- home/.loco/credentials.json --
 {"Host":"${LOCO_HOST}","ExpiresAt":"2099-01-01T00:00:00Z","Token":"test-token","RefreshToken":""}
 -- home/.loco/config.yaml --

@@ -8,6 +8,7 @@ import (
 
 	"connectrpc.com/connect/v2"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/team-loco/loco/api/authz"
@@ -40,13 +41,14 @@ type observabilityFixture struct {
 	callers         map[string][]genDb.EntityScope
 	authorizer      *authz.Authorizer
 	queries         *genDb.Queries
+	pool            *pgxpool.Pool
 }
 
 func newObservabilityFixture(t *testing.T) *observabilityFixture {
 	t.Helper()
 	pool := dbtest.NewPool(t)
 	queries := genDb.New(pool)
-	f := &observabilityFixture{authorizer: authz.New(queries), queries: queries}
+	f := &observabilityFixture{authorizer: authz.New(queries), queries: queries, pool: pool}
 	tn := seedTenant(t, pool, queries, "observability@example.com", "org")
 	f.org = tn.orgID
 	f.workspace = tn.workspace(t, "ws")
@@ -287,6 +289,55 @@ func TestRequestMetricsAuthorizesTheNamedResource(t *testing.T) {
 				t.Fatalf("error=%v, want %v", err, tc.code)
 			}
 		})
+	}
+}
+
+func TestDeletedResourcesKeepTheirNamesForTelemetry(t *testing.T) {
+	f := newObservabilityFixture(t)
+	ctx := t.Context()
+	if err := f.queries.DeleteResource(ctx, f.otherResource); err != nil {
+		t.Fatal(err)
+	}
+	expired := uuid.New()
+	_, err := f.pool.Exec(ctx, `INSERT INTO deleted_resources (id, workspace_id, slug, deleted_at)
+		VALUES ($1, $2, 'expired', NOW() - INTERVAL '2 hours')`, expired, f.workspace)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	slugs, err := f.queries.ListWorkspaceResourceSlugs(ctx, f.workspace)
+	if err != nil {
+		t.Fatal(err)
+	}
+	named := map[string]uuid.UUID{}
+	for _, row := range slugs {
+		named[row.Slug] = row.ID
+	}
+	if named[applyWorker] != f.otherResource || named["web"] != f.resource {
+		t.Fatalf("@resource names = %v, want web and the deleted worker", named)
+	}
+
+	client := f.client(t, unreachableClickHouse(t))
+	list := func(caller, workspace string) (*observabilityv1.ListDeletedResourcesResponse, error) {
+		return client.ListDeletedResources(callerContext(t, caller),
+			&observabilityv1.ListDeletedResourcesRequest{WorkspaceId: workspace})
+	}
+	resp, err := list(workspaceReader, f.workspace.String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := resp.GetResources()
+	if len(got) != 1 || got[0].GetId() != f.otherResource.String() || got[0].GetSlug() != applyWorker {
+		t.Fatalf("deleted resources = %v, want only worker inside the query range", got)
+	}
+	for _, tc := range []struct{ caller, workspace string }{
+		{resourceReader, f.workspace.String()},
+		{workspaceReader, f.otherWorkspace.String()},
+		{stranger, f.workspace.String()},
+	} {
+		if _, err := list(tc.caller, tc.workspace); connect.CodeOf(err) != connect.CodePermissionDenied {
+			t.Fatalf("%s in %s: error = %v, want permission denied", tc.caller, tc.workspace, err)
+		}
 	}
 }
 

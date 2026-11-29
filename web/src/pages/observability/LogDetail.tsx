@@ -177,7 +177,7 @@ export function LogDetail({
 							<EllipsisIcon className="size-4" />
 						</DropdownMenuTrigger>
 						<DropdownMenuContent align="end" className="w-[250px]">
-							{known !== undefined && (
+							{known?.raw !== undefined && (
 								<DropdownMenuItem
 									render={<Link to={resourcePath(orgId, workspaceId, known.id)} />}
 									className="items-start"

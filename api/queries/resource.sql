@@ -30,7 +30,11 @@ WHERE id = $1
 RETURNING id;
 
 -- name: DeleteResource :exec
-DELETE FROM resources WHERE id = $1;
+WITH deleted AS (
+    DELETE FROM resources r WHERE r.id = sqlc.arg(id) RETURNING r.id, r.workspace_id, r.slug
+)
+INSERT INTO deleted_resources (id, workspace_id, slug)
+SELECT id, workspace_id, slug FROM deleted;
 
 -- name: SetResourcePartial :exec
 UPDATE resources
@@ -153,7 +157,17 @@ ORDER BY environment_id, created_at DESC, id DESC;
 -- name: ListWorkspaceResourceSlugs :many
 SELECT r.id, r.slug
 FROM resources r
-WHERE r.workspace_id = $1;
+WHERE r.workspace_id = $1
+UNION ALL
+SELECT d.id, d.slug
+FROM deleted_resources d
+WHERE d.workspace_id = $1;
+
+-- name: ListDeletedResources :many
+SELECT id, slug, deleted_at
+FROM deleted_resources
+WHERE workspace_id = $1 AND deleted_at > sqlc.arg(deleted_after)
+ORDER BY deleted_at DESC, id;
 
 -- name: SetPlacementRegionStatus :exec
 UPDATE placements

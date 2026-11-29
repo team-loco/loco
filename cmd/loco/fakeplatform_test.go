@@ -88,6 +88,7 @@ type fakePlatform struct {
 	buildsUnavailable string
 	uploads           map[string]fakeUpload
 	logQueries        []*observabilityv1.QueryLogsRequest
+	deletedResources  []*observabilityv1.DeletedResource
 	eventPageSizes    []int32
 	buildPageSizes    []int32
 	message           string
@@ -740,6 +741,23 @@ func (s *fakeProxyService) QueryLogs(
 		slices.Reverse(entries)
 	}
 	return &observabilityv1.QueryLogsResponse{Entries: entries}, nil
+}
+
+func (s *fakeProxyService) ListDeletedResources(
+	ctx context.Context,
+	_ *observabilityv1.ListDeletedResourcesRequest,
+) (*observabilityv1.ListDeletedResourcesResponse, error) {
+	info, _ := connect.CallInfoForServerContext(ctx)
+	f := s.api
+	if _, _, err := f.authenticate(
+		connect.Spec{Procedure: observabilityv1connect.ObservabilityServiceListDeletedResourcesProcedure},
+		info.RequestHeader(),
+	); err != nil {
+		return nil, err
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return &observabilityv1.ListDeletedResourcesResponse{Resources: f.platform.deletedResources}, nil
 }
 
 func (s *fakeProxyService) TailLogs(

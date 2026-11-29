@@ -47,3 +47,11 @@ export const queryTraceBuckets = ObservabilityService.method.queryTraceBuckets;
  * @generated from rpc loco.observability.v1.ObservabilityService.GetTrace
  */
 export const getTrace = ObservabilityService.method.getTrace;
+
+/**
+ * ListDeletedResources lists the workspace's resources deleted within the longest time range a
+ * query can read, newest first. Their logs, metrics and traces stay readable by ID and by name.
+ *
+ * @generated from rpc loco.observability.v1.ObservabilityService.ListDeletedResources
+ */
+export const listDeletedResources = ObservabilityService.method.listDeletedResources;

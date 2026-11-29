@@ -9,6 +9,7 @@ import (
 	"connectrpc.com/connect/v2"
 	"github.com/google/uuid"
 	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/team-loco/loco/api/authz"
 	"github.com/team-loco/loco/api/authz/actions"
@@ -330,6 +331,33 @@ func (s *ObservabilityServer) GetTrace(
 		return nil, fmt.Errorf("get trace: %w", err)
 	}
 	return response, nil
+}
+
+// ListDeletedResources needs read on the workspace's telemetry; a reader of single resources
+// loses its grant when the resource is deleted.
+func (s *ObservabilityServer) ListDeletedResources(
+	ctx context.Context,
+	req *observabilityv1.ListDeletedResourcesRequest,
+) (*observabilityv1.ListDeletedResourcesResponse, error) {
+	if err := s.authorizeRead(ctx, req.GetWorkspaceId(), false, "", nil); err != nil {
+		return nil, err
+	}
+	rows, err := s.queries.ListDeletedResources(ctx, genDb.ListDeletedResourcesParams{
+		WorkspaceID:  uuid.MustParse(req.GetWorkspaceId()),
+		DeletedAfter: time.Now().Add(-s.cfg.Limits.MaxTimeRange),
+	})
+	if err != nil {
+		return nil, fmt.Errorf("list deleted resources: %w", err)
+	}
+	resources := make([]*observabilityv1.DeletedResource, len(rows))
+	for i, row := range rows {
+		resources[i] = &observabilityv1.DeletedResource{
+			Id:        row.ID.String(),
+			Slug:      row.Slug,
+			DeletedAt: timestamppb.New(row.DeletedAt),
+		}
+	}
+	return &observabilityv1.ListDeletedResourcesResponse{Resources: resources}, nil
 }
 
 // authorizeRead checks that the caller can read the workspace or, for a request that names

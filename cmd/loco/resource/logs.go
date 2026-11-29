@@ -1,6 +1,7 @@
 package resource
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -8,6 +9,7 @@ import (
 	"os/signal"
 	"time"
 
+	"connectrpc.com/connect/v2"
 	"github.com/spf13/cobra"
 	"github.com/team-loco/loco/cmd/internal/logstream"
 	"github.com/team-loco/loco/cmd/loco/cmdutil"
@@ -131,12 +133,12 @@ func runResourceLogs(cmd *cobra.Command, name string) error {
 	if err != nil {
 		return err
 	}
-	resource, err := t.Service(ctx, name)
+	resourceID, err := logResourceID(ctx, cmd.ErrOrStderr(), t, name)
 	if err != nil {
 		return err
 	}
 
-	filter := logstream.Filter{WorkspaceID: t.WorkspaceID, ResourceIDs: []string{resource.GetId()}, Query: opts.query}
+	filter := logstream.Filter{WorkspaceID: t.WorkspaceID, ResourceIDs: []string{resourceID}, Query: opts.query}
 	end := time.Now()
 	start := end.Add(-opts.since)
 	logs := &logstream.Client{Observability: t.Clients.Observability}
@@ -146,4 +148,32 @@ func runResourceLogs(cmd *cobra.Command, name string) error {
 		return nil
 	}
 	return streamErr
+}
+
+// logResourceID is the ID of the service called name or, when none exists, of the latest deleted
+// resource that had the name.
+func logResourceID(ctx context.Context, stderr io.Writer, t cmdutil.Target, name string) (string, error) {
+	resource, err := t.Service(ctx, name)
+	if err == nil {
+		return resource.GetId(), nil
+	}
+	if connect.CodeOf(err) != connect.CodeNotFound {
+		return "", err
+	}
+	resp, listErr := t.Clients.Observability.ListDeletedResources(
+		ctx, &observabilityv1.ListDeletedResourcesRequest{WorkspaceId: t.WorkspaceID},
+	)
+	if listErr != nil {
+		return "", err
+	}
+	for _, deleted := range resp.GetResources() {
+		if deleted.GetSlug() == name {
+			at := deleted.GetDeletedAt().AsTime().UTC().Format(time.RFC3339)
+			if _, printErr := fmt.Fprintf(stderr, "%s was deleted at %s\n", name, at); printErr != nil {
+				return "", printErr
+			}
+			return deleted.GetId(), nil
+		}
+	}
+	return "", err
 }

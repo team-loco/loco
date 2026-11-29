@@ -13,7 +13,8 @@ import {
 	queryRequestMetrics,
 } from "@gen/loco/observability/v1/observability-ObservabilityService_connectquery";
 import { RocketIcon, ScrollTextIcon } from "lucide-react";
-import type { Resource } from "@gen/loco/resource/v1/resource_pb";
+import { create } from "@bufbuild/protobuf";
+import { ResourceSchema, type Resource } from "@gen/loco/resource/v1/resource_pb";
 import { Button } from "@/components/design/Button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/design/Dialog";
 import { ErrorState } from "@/components/design/ErrorState";
@@ -31,6 +32,7 @@ import { formatPercent } from "@/lib/compute-chart";
 import { TRAFFIC_METRICS, trafficValue } from "@/lib/traffic";
 import { isWorker } from "@/lib/resource-regions";
 import { getErrorMessage } from "@/lib/error-handler";
+import { resourceMissing } from "@/lib/not-found";
 import { SpecDialogContent } from "@/pages/resource/SpecDialog";
 import { useObs } from "./context";
 import { NoTelemetry } from "./NoTelemetry";
@@ -114,8 +116,18 @@ function DeploymentDetails({ id, onClose }: { id: string; onClose: () => void })
 	);
 }
 export function MetricsView() {
-	const { workspaceId, environmentId, environmentLoading, resourcesLoading, tokens, text, setQuery, range, goTo } =
-		useObs();
+	const {
+		workspaceId,
+		environmentId,
+		environmentLoading,
+		resourcesLoading,
+		resourceByName,
+		tokens,
+		text,
+		setQuery,
+		range,
+		goTo,
+	} = useObs();
 	const transport = useTransport();
 	const [prefs, setPrefs] = useQueryStates(PREFS);
 	const [path, setPath] = useState("");
@@ -134,10 +146,18 @@ export function MetricsView() {
 			refetchInterval: REFRESH_MS,
 		})),
 	});
-	const selected = selectedQueries.flatMap((q) => (q.data?.resource === undefined ? [] : [q.data.resource]));
+	// A deleted resource's metrics stay readable; it stands in as a resource with only its ID and name.
+	const deletedResource = (slug: string, error: unknown): Resource | undefined => {
+		const gone = resourceByName.get(slug);
+		if (gone === undefined || gone.raw !== undefined || !resourceMissing(error, true)) return undefined;
+		return create(ResourceSchema, { id: gone.id, slug: gone.slug, name: gone.slug });
+	};
+	const resolved = selectedQueries.map((q, i) => q.data?.resource ?? deletedResource(slugs[i] ?? "", q.error));
+	const selected = resolved.filter((r) => r !== undefined);
+	const selectsDeleted = resolved.some((r, i) => r !== undefined && selectedQueries[i]?.data === undefined);
 	const ready = !environmentLoading && !resourcesLoading;
 	const resolving = selectedQueries.some((q) => q.isPending);
-	const selectedError = selectedQueries.find((q) => q.error !== null)?.error ?? null;
+	const selectedError = selectedQueries.find((q, i) => q.error !== null && resolved[i] === undefined)?.error ?? null;
 	const supported = tokens.every(isMetricToken) && text === "";
 	const selectionReady = !resolving && selectedError === null;
 	const scopeReady = ready && supported;
@@ -164,7 +184,7 @@ export function MetricsView() {
 		),
 		enabled: ready && selectionReady,
 	});
-	const hasResources = (regionQuery.data?.resources.length ?? 0) > 0;
+	const hasResources = (regionQuery.data?.resources.length ?? 0) > 0 || selectsDeleted;
 	const selectionEnabled = scopeReady && selectionReady;
 	const enabled = selectionEnabled && hasResources;
 	const selectionLoading = !ready || resolving;

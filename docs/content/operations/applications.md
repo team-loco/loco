@@ -13,7 +13,7 @@ loco resource events --help
 
 `loco resource` also includes `scale`, `restart`, `cancel`, and `destroy`; `loco secret` manages an environment's secrets. Inspect an operation's help before changing resources or removing an application.
 
-`loco resource logs --query` prints only the lines that match a [log query](../reference/log-queries.md), such as `loco resource logs api --query '@level:error -@path:/healthz'`.
+`loco resource logs --query` prints only the lines that match a [log query](../reference/log-queries.md), such as `loco resource logs api --query '@level:error -@path:/healthz'`. A deleted service's logs stay readable by its name until they age out of the query range.
 
 ## Metrics
 

@@ -11,6 +11,7 @@ import (
 	"github.com/rogpeppe/go-internal/testscript"
 	buildv1 "github.com/team-loco/loco/gen/go/loco/build/v1"
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
+	observabilityv1 "github.com/team-loco/loco/gen/go/loco/observability/v1"
 	planv1 "github.com/team-loco/loco/gen/go/loco/plan/v1"
 	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
 	"github.com/team-loco/loco/internal/locofile"
@@ -65,11 +66,8 @@ func cmdFakePlatform(ts *testscript.TestScript, api *fakeAPI, neg bool, args []s
 	case "seed":
 		requireArgs(ts, neg, args, 2, "fakeapi seed <service>")
 		seedBuild(api, args[1])
-	case "resource":
-		requireArgs(ts, neg, args, 2, "fakeapi resource <service>")
-		api.mu.Lock()
-		api.platform.addResource(args[1])
-		api.mu.Unlock()
+	case "resource", "deleted":
+		addFakeResource(ts, api, neg, args)
 	case "environment":
 		requireArgs(ts, neg, args, 2, "fakeapi environment <name>")
 		api.mu.Lock()
@@ -190,6 +188,22 @@ func checkCanceled(ts *testscript.TestScript, api *fakeAPI, neg bool, args []str
 	if !slices.Contains(api.platform.canceledDeployments, args[1]) {
 		ts.Fatalf("fakeapi: %s was not canceled; canceled: %v", args[1], api.platform.canceledDeployments)
 	}
+}
+
+// addFakeResource adds a live resource or one deleted at 2026-10-07T07:00:00Z.
+func addFakeResource(ts *testscript.TestScript, api *fakeAPI, neg bool, args []string) {
+	requireArgs(ts, neg, args, 2, "fakeapi resource|deleted <service>")
+	api.mu.Lock()
+	defer api.mu.Unlock()
+	if args[0] == "resource" {
+		api.platform.addResource(args[1])
+		return
+	}
+	api.platform.deletedResources = append(api.platform.deletedResources, &observabilityv1.DeletedResource{
+		Id:        "01a22900-0000-7000-8000-000000000001",
+		Slug:      args[1],
+		DeletedAt: timestamppb.New(time.Date(2026, 10, 7, 7, 0, 0, 0, time.UTC)),
+	})
 }
 
 func requireArgs(ts *testscript.TestScript, neg bool, args []string, n int, usage string) {
