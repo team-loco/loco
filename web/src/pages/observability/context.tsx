@@ -91,8 +91,8 @@ const ObsContext = createContext<ObsContextValue | null>(null);
 function useObsParams(view: ObservabilityView) {
 	const [params, setParams] = useQueryStates(OBS_PARAMS);
 	const queryMaxMs = useObservabilityMaxRange();
-	const retentionMs = useEventsRetention();
-	if (queryMaxMs === undefined || retentionMs === undefined) return undefined;
+	const retentionMs = useEventsRetention() ?? EVENTS_MAX_MS;
+	if (queryMaxMs === undefined) return undefined;
 	const { tokens, text } = toQuery(params);
 	const followsDeployment = view === "events" && liveTokens("events", tokens, "deployment").length > 0;
 	const maxMs = followsDeployment ? retentionMs : view === "events" ? EVENTS_MAX_MS : queryMaxMs;

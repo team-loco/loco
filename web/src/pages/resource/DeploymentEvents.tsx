@@ -3,6 +3,7 @@ import { Code, ConnectError } from "@connectrpc/connect";
 import { listEvents } from "@gen/loco/event/v1/event-EventService_connectquery";
 import type { Deployment } from "@gen/loco/deployment/v1/deployment_pb";
 import type { Timestamp } from "@bufbuild/protobuf/wkt";
+import { useRef } from "react";
 import { Link } from "react-router";
 
 import { Button } from "@/components/design/Button";
@@ -31,7 +32,13 @@ export function DeploymentEvents({ deployment, workspaceId }: { deployment: Depl
 	const scope = { orgId, workspaceId, resourceId: deployment.resourceId, deploymentId: deployment.id };
 	const enabled = orgId !== "";
 	const history = useQuery(listEvents, { ...scope, pageSize: EVENT_LIMIT }, { enabled });
-	const refresh = useCoalescedRefresh(history.refetch, REFRESH_MS, enabled, deployment.id);
+	const pokeRefresh = useCoalescedRefresh(history.refetch, REFRESH_MS, enabled, deployment.id);
+	// The stream's first refresh is its connection; the history was just read.
+	const connectedRef = useRef(false);
+	const refresh = () => {
+		if (connectedRef.current) pokeRefresh();
+		connectedRef.current = true;
+	};
 	const historyReady = history.isSuccess && history.isFetchedAfterMount;
 	const stream = useEventSubscription(scope, enabled, historyReady ? history.data.streamCursor : "", refresh);
 	if (history.error instanceof ConnectError && history.error.code === Code.PermissionDenied) return null;
