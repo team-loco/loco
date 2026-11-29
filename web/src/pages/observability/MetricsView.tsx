@@ -150,13 +150,17 @@ export function MetricsView() {
 	const deletedResources = resources
 		.filter((r) => r.raw === undefined)
 		.map((r) => create(ResourceSchema, { id: r.id, slug: r.slug, name: r.slug }));
-	const deletedResource = (slug: string, error: unknown) =>
-		resourceMissing(error, true) ? deletedResources.find((r) => r.slug === slug) : undefined;
-	const resolved = selectedQueries.map((q, i) => q.data?.resource ?? deletedResource(slugs[i] ?? "", q.error));
-	const selected = resolved.filter((r) => r !== undefined);
+	// A name selects the live resource and every deleted one that had it, as @resource does in logs.
+	const deletedNamed = (slug: string) => deletedResources.filter((r) => r.slug === slug);
+	const selected = selectedQueries.flatMap((q, i) => [
+		...(q.data?.resource === undefined ? [] : [q.data.resource]),
+		...deletedNamed(slugs[i] ?? ""),
+	]);
 	const ready = !environmentLoading && !resourcesLoading;
 	const resolving = selectedQueries.some((q) => q.isPending);
-	const selectedError = selectedQueries.find((q, i) => q.error !== null && resolved[i] === undefined)?.error ?? null;
+	const unresolved = (error: unknown, slug: string) =>
+		error !== null && (!resourceMissing(error, true) || deletedNamed(slug).length === 0);
+	const selectedError = selectedQueries.find((q, i) => unresolved(q.error, slugs[i] ?? ""))?.error ?? null;
 	const supported = tokens.every(isMetricToken) && text === "";
 	const selectionReady = !resolving && selectedError === null;
 	const scopeReady = ready && supported;
@@ -337,10 +341,7 @@ export function MetricsView() {
 		);
 	};
 	const selectResources = (picked: Resource[]) => {
-		changeFilter(
-			"resource",
-			picked.map((r) => r.slug),
-		);
+		changeFilter("resource", [...new Set(picked.map((r) => r.slug))]);
 	};
 	const renderCard = (
 		index: number,

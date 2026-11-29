@@ -298,6 +298,13 @@ func TestDeletedResourcesKeepTheirNamesForTelemetry(t *testing.T) {
 	if err := f.queries.DeleteResource(ctx, f.otherResource); err != nil {
 		t.Fatal(err)
 	}
+	old := uuid.New()
+	_, err := f.pool.Exec(ctx, `INSERT INTO deleted_resources (id, workspace_id, slug, deleted_at)
+		VALUES ($1, $2, 'old', NOW() - INTERVAL '30 days')`, old, f.workspace)
+	if err != nil {
+		t.Fatal(err)
+	}
+
 	slugs, err := f.queries.ListWorkspaceResourceSlugs(ctx, f.workspace)
 	if err != nil {
 		t.Fatal(err)
@@ -320,8 +327,8 @@ func TestDeletedResourcesKeepTheirNamesForTelemetry(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := resp.GetResources()
-	if len(got) != 1 || got[0].GetId() != f.otherResource.String() || got[0].GetSlug() != applyWorker {
-		t.Fatalf("deleted resources = %v, want worker", got)
+	if len(got) != 2 || got[0].GetId() != f.otherResource.String() || got[1].GetId() != old.String() {
+		t.Fatalf("deleted resources = %v, want worker, then old", got)
 	}
 	for _, tc := range []struct{ caller, workspace string }{
 		{resourceReader, f.workspace.String()},
