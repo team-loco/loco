@@ -117,11 +117,14 @@ CREATE INDEX audit_log_workspace_seq_idx ON audit_log (workspace_id, seq DESC) W
 CREATE INDEX audit_log_resource_seq_idx ON audit_log (resource_id, seq DESC) WHERE resource_id IS NOT NULL;
 CREATE INDEX audit_log_org_action_seq_idx ON audit_log (org_id, action, seq DESC);
 CREATE INDEX audit_log_org_principal_seq_idx ON audit_log (org_id, principal_id, seq DESC);
+CREATE INDEX audit_log_principal_seq_idx ON audit_log (principal_id, seq DESC) WHERE principal_id IS NOT NULL;
+CREATE INDEX audit_log_org_environment_seq_idx ON audit_log (org_id, environment_id, seq DESC);
 CREATE INDEX audit_log_org_request_idx ON audit_log (org_id, request_id);
 CREATE INDEX audit_log_target_seq_idx ON audit_log (target_type, target_id, seq DESC) WHERE target_id IS NOT NULL;
 CREATE INDEX audit_log_occurred_at_idx ON audit_log (occurred_at);
 CREATE INDEX audit_log_unpublished_seq_idx ON audit_log (seq) WHERE stream_position IS NULL;
 CREATE UNIQUE INDEX audit_log_stream_position_idx ON audit_log (stream_position);
+CREATE INDEX audit_log_org_stream_position_idx ON audit_log (org_id, stream_position);
 
 CREATE TRIGGER audit_log_append_only
 BEFORE UPDATE ON audit_log
