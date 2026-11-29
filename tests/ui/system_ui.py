@@ -837,11 +837,11 @@ with session(repo / "tests/ui/out/system-metric-scope") as browser:
 
 # The pinned inspector polls, so a selected node paged off the list still shows current capacity.
 with session(repo / "tests/ui/out/system-inspector-refresh") as browser:
-    context, page, errors = system_page(
-        browser, user="admin", state=state, now=int(time.time() * 1000)
-    )
+    context, page, errors = system_page(browser, user="admin", state=state)
+    page.clock.install()
     page.goto(ui + "/system/clusters")
     page.get_by_role("row", name="Open us-ca-1", exact=True).click()
+    page.get_by_role("row", name="Inspect node-0000", exact=True).click()
     inspector = page.locator('[data-node="node-0000"]')
     expect(inspector).to_contain_text(re.compile(r"CPU [\d.]+ vCPU / 8 vCPU"))
     expect(inspector.get_by_text("Reservations", exact=True)).to_be_visible()
