@@ -1,7 +1,6 @@
 package clickhouse
 
 import (
-	"context"
 	"fmt"
 	"log/slog"
 	"time"
@@ -9,17 +8,6 @@ import (
 	"github.com/ClickHouse/clickhouse-go/v2"
 	"github.com/ClickHouse/clickhouse-go/v2/lib/driver"
 )
-
-// CheckStorage executes a query: the native protocol's ping can succeed while queries are rejected.
-func (c *Client) CheckStorage(ctx context.Context) error {
-	ctx, cancel := context.WithTimeout(ctx, c.queryTimeout)
-	defer cancel()
-	var value uint8
-	if err := c.conn.QueryRow(ctx, "SELECT 1 SETTINGS max_threads = 1").Scan(&value); err != nil {
-		return fmt.Errorf("check telemetry storage: %w", err)
-	}
-	return nil
-}
 
 type Client struct {
 	conn         driver.Conn

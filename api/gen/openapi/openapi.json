@@ -4175,68 +4175,6 @@
         }
       }
     },
-    "/loco.observability.v1.ObservabilityService/GetTelemetryStatus": {
-      "post": {
-        "tags": [
-          "loco.observability.v1.ObservabilityService"
-        ],
-        "summary": "GetTelemetryStatus",
-        "description": "Checks storage directly, without reading stored telemetry. Requires system:read.",
-        "operationId": "loco.observability.v1.ObservabilityService.GetTelemetryStatus",
-        "parameters": [
-          {
-            "name": "Connect-Protocol-Version",
-            "in": "header",
-            "description": "Define the version of the Connect protocol",
-            "schema": {
-              "$ref": "#/components/schemas/connect-protocol-version"
-            },
-            "example": 1
-          },
-          {
-            "name": "Connect-Timeout-Ms",
-            "in": "header",
-            "description": "Define the timeout, in ms",
-            "schema": {
-              "$ref": "#/components/schemas/connect-timeout-header"
-            },
-            "example": 1000
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/loco.observability.v1.GetTelemetryStatusRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "default": {
-            "description": "Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/connect.error"
-                }
-              }
-            }
-          },
-          "200": {
-            "description": "Success",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/loco.observability.v1.GetTelemetryStatusResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/loco.observability.v1.ObservabilityService/GetTrace": {
       "post": {
         "tags": [
@@ -15302,35 +15240,6 @@
         "title": "Retention",
         "additionalProperties": false,
         "description": "Retention is how many days ClickHouse keeps each signal's rows."
-      },
-      "loco.observability.v1.GetTelemetryStatusRequest": {
-        "type": "object",
-        "title": "GetTelemetryStatusRequest",
-        "additionalProperties": false
-      },
-      "loco.observability.v1.GetTelemetryStatusResponse": {
-        "type": "object",
-        "properties": {
-          "available": {
-            "type": "boolean",
-            "title": "available"
-          },
-          "message": {
-            "type": "string",
-            "title": "message"
-          },
-          "storageErrorCode": {
-            "type": "integer",
-            "title": "storage_error_code",
-            "format": "int32"
-          },
-          "checkedAt": {
-            "title": "checked_at",
-            "$ref": "#/components/schemas/google.protobuf.Timestamp"
-          }
-        },
-        "title": "GetTelemetryStatusResponse",
-        "additionalProperties": false
       },
       "loco.observability.v1.GetTraceRequest": {
         "type": "object",

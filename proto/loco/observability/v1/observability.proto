@@ -9,8 +9,6 @@ option go_package = "github.com/team-loco/loco/gen/go/loco/observability/v1;obse
 
 // ObservabilityService queries the telemetry the selected regional control plane stores in ClickHouse.
 service ObservabilityService {
-  // Checks storage directly, without reading stored telemetry. Requires system:read.
-  rpc GetTelemetryStatus(GetTelemetryStatusRequest) returns (GetTelemetryStatusResponse);
   // QueryLogs returns historical log entries matching the given filters.
   rpc QueryLogs(QueryLogsRequest) returns (QueryLogsResponse);
   rpc QueryLogBuckets(QueryLogBucketsRequest) returns (QueryLogBucketsResponse);
@@ -28,15 +26,6 @@ service ObservabilityService {
   // per time bucket.
   rpc QueryTraceBuckets(QueryTraceBucketsRequest) returns (QueryTraceBucketsResponse);
   rpc GetTrace(GetTraceRequest) returns (GetTraceResponse);
-}
-
-message GetTelemetryStatusRequest {}
-
-message GetTelemetryStatusResponse {
-  bool available = 1;
-  string message = 2;
-  int32 storage_error_code = 3;
-  google.protobuf.Timestamp checked_at = 4;
 }
 
 enum LogBucketGroup {

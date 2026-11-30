@@ -1,4 +1,3 @@
-import { TelemetryStatus } from "./TelemetryStatus";
 import { ServerIcon } from "lucide-react";
 
 import { ErrorCard } from "@/components/ErrorCard";
@@ -25,7 +24,6 @@ export function SystemOverview() {
 	return (
 		<Page>
 			<PageHeader title="Overview" />
-			<TelemetryStatus />
 			{groups.length === 0 ? (
 				<Section>
 					<EmptyState icon={<ServerIcon />} title="No clusters" />
