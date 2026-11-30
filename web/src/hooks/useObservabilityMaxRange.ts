@@ -27,7 +27,8 @@ export function useTelemetryMaxRange(
 	workspaceId: string | null,
 ): number | undefined {
 	const maximum = useObservabilityMaxRange();
-	const { workspace } = useWorkspace(orgId, workspaceId);
+	const { workspace, isLoading } = useWorkspace(orgId, workspaceId);
+	if (workspaceId !== null && isLoading) return undefined;
 	const days = workspace?.effectiveRetention?.[signal];
 	if (maximum === undefined || days === undefined) return maximum;
 	return Math.min(maximum, days * DAY_MS);
