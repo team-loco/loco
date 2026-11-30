@@ -288,7 +288,6 @@ func TestAnAutoscaledRedeployWithStartingReplicasNeedsSurgeRoom(t *testing.T) {
 	})
 	f.reportRoom(t, 150)
 	err := f.deployWith(f.resourceID, 2, autoscaled)
-	t.Logf("redeploy with minimum 2, ready 2, desired 8 and room for 1 replica: %v", err)
 	wantNoRoom(t, err, "for 1 of the 2 replicas")
 }
 

@@ -14,7 +14,8 @@ VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, CASE WHEN $5::placement_status = 'pe
 
 -- name: ListRunningPlacements :many
 -- The placement each resource of the environment runs on each cluster: the newest one handed to the cluster
--- that has been deployed and is still live, with its reported ready and desired replica counts.
+-- that has been deployed and is still live, with its reported ready and desired replica counts. A deploy
+-- cancels a placement that was never deployed, so its replicas are not counted as running.
 SELECT DISTINCT ON (d.resource_id, dp.cluster_id) d.resource_id, dp.cluster_id, dp.replicas,
        COALESCE(p.ready_replicas, 0)::int AS ready_replicas,
        COALESCE((observed.snapshot->>'desiredReplicas')::int, 0)::int AS desired_replicas

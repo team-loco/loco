@@ -915,7 +915,8 @@ type ListRunningPlacementsRow struct {
 }
 
 // The placement each resource of the environment runs on each cluster: the newest one handed to the cluster
-// that has been deployed and is still live, with its reported ready and desired replica counts.
+// that has been deployed and is still live, with its reported ready and desired replica counts. A deploy
+// cancels a placement that was never deployed, so its replicas are not counted as running.
 func (q *Queries) ListRunningPlacements(ctx context.Context, environmentID uuid.UUID) ([]ListRunningPlacementsRow, error) {
 	rows, err := q.db.Query(ctx, listRunningPlacements, environmentID)
 	if err != nil {
