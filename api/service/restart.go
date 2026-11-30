@@ -35,6 +35,9 @@ func (s *ResourceServer) RestartResource(
 	if err != nil {
 		return nil, fmt.Errorf("get resource: %w", err)
 	}
+	if res.Type == genDb.ResourceTypeCron {
+		return nil, errCronRestart
+	}
 	if res.Type != genDb.ResourceTypeService {
 		return nil, errOnlyServiceResources
 	}

@@ -20,6 +20,7 @@ import (
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/limits"
 	agentv1 "github.com/team-loco/loco/gen/go/loco/agent/v1"
+	configv1 "github.com/team-loco/loco/gen/go/loco/config/v1"
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
 	"github.com/team-loco/loco/internal/rpcerr"
 )
@@ -113,8 +114,25 @@ func (s *AgentServer) recordCronRun(
 			}
 		}
 		if run.inserted {
-			if pruneErr := s.pruneCronRunHistory(ctx, qtx, placement); pruneErr != nil {
+			pruneErr := pruneCronRunHistory(
+				ctx,
+				qtx,
+				s.config.CountLimits,
+				placement.ResourceID,
+				placement.EnvironmentID,
+			)
+			if pruneErr != nil {
 				return pruneErr
+			}
+		}
+		if run.carried && run.finished() {
+			resource, getErr := qtx.GetResourceByID(ctx, placement.ResourceID)
+			if getErr != nil {
+				return fmt.Errorf("get cron job: %w", getErr)
+			}
+			renderErr := rerenderCronPlacements(ctx, qtx, resource, placement.EnvironmentID, s.config.ServiceDefaults)
+			if renderErr != nil {
+				return renderErr
 			}
 		}
 		saved = cronRunOutcome(run.after)
@@ -216,13 +234,24 @@ func lockCronPlacement(
 	return placement, placement.ResourceType == genDb.ResourceTypeCron, nil
 }
 
-// savedCronRun is a run row a report moved: its outcome before and after, and whether the report
-// created it. A zero id means the report named a run that is gone.
+// savedCronRun is a run row a report moved: its outcome before and after, whether the report
+// created it, and whether its placement carries it down as a Run now request or a cancel. A zero
+// id means the report named a run that is gone.
 type savedCronRun struct {
 	id       uuid.UUID
 	before   genDb.CronRunOutcome
 	after    genDb.CronRunOutcome
 	inserted bool
+	carried  bool
+}
+
+// finished reports whether the report moved the run to a terminal outcome.
+func (r savedCronRun) finished() bool {
+	return r.before != r.after && cronOutcomeTerminal(r.after)
+}
+
+func cronOutcomeTerminal(outcome genDb.CronRunOutcome) bool {
+	return outcome != genDb.CronRunOutcomePending && outcome != genDb.CronRunOutcomeRunning
 }
 
 func saveCronRun(
@@ -251,7 +280,9 @@ func saveCronRun(
 		if err != nil {
 			return savedCronRun{}, fmt.Errorf("save cron run: %w", err)
 		}
-		return savedCronRun{id: row.ID, before: row.Before, after: row.Outcome, inserted: row.Inserted}, nil
+		return savedCronRun{
+			id: row.ID, before: row.Before, after: row.Outcome, inserted: row.Inserted, carried: row.CancelRequested,
+		}, nil
 	}
 	runID := uuid.MustParse(report.GetRunId())
 	locked, err := qtx.LockManualCronRun(ctx, genDb.LockManualCronRunParams{
@@ -276,7 +307,7 @@ func saveCronRun(
 	if err != nil {
 		return savedCronRun{}, fmt.Errorf("save manual cron run: %w", err)
 	}
-	return savedCronRun{id: runID, before: locked.Outcome, after: after}, nil
+	return savedCronRun{id: runID, before: locked.Outcome, after: after, carried: true}, nil
 }
 
 func cronRunFailed(outcome genDb.CronRunOutcome) bool {
@@ -315,17 +346,20 @@ func recordCronRunFailed(
 	return events.Observe(ctx, qtx, observed)
 }
 
-func (s *AgentServer) pruneCronRunHistory(
+// pruneCronRunHistory deletes a cron job's finished runs in the environment past its
+// organization's cron_run_history.
+func pruneCronRunHistory(
 	ctx context.Context,
 	qtx *genDb.Queries,
-	placement genDb.GetCronPlacementRow,
+	defaults *configv1.CountLimits,
+	resourceID, environmentID uuid.UUID,
 ) error {
-	keep, err := s.cronRunHistory(ctx, qtx, placement.ResourceID)
+	keep, err := cronRunHistory(ctx, qtx, defaults, resourceID)
 	if err != nil {
 		return err
 	}
 	pruned, err := qtx.PruneCronRunHistory(ctx, genDb.PruneCronRunHistoryParams{
-		ResourceID: placement.ResourceID, EnvironmentID: placement.EnvironmentID, Keep: keep,
+		ResourceID: resourceID, EnvironmentID: environmentID, Keep: keep,
 	})
 	if err != nil {
 		return fmt.Errorf("prune cron run history: %w", err)
@@ -335,8 +369,8 @@ func (s *AgentServer) pruneCronRunHistory(
 	}
 	return audit.RecordSystem(ctx, qtx, audit.Action{
 		Name:          audit.CronRunHistoryPruned,
-		EnvironmentID: &placement.EnvironmentID,
-		Target:        audit.Target{Type: events.SubjectResource, ID: &placement.ResourceID},
+		EnvironmentID: &environmentID,
+		Target:        audit.Target{Type: events.SubjectResource, ID: &resourceID},
 		Data:          map[string]any{events.FieldDeleted: pruned, events.FieldKeep: keep},
 	})
 }
@@ -346,7 +380,7 @@ func (s *AgentServer) pruneCronMissedTicks(
 	qtx *genDb.Queries,
 	placement genDb.GetCronPlacementRow,
 ) error {
-	keep, err := s.cronRunHistory(ctx, qtx, placement.ResourceID)
+	keep, err := cronRunHistory(ctx, qtx, s.config.CountLimits, placement.ResourceID)
 	if err != nil {
 		return err
 	}
@@ -359,12 +393,17 @@ func (s *AgentServer) pruneCronMissedTicks(
 }
 
 // cronRunHistory is how many runs the resource's organization keeps per cron job and environment.
-func (s *AgentServer) cronRunHistory(ctx context.Context, qtx *genDb.Queries, resourceID uuid.UUID) (int32, error) {
+func cronRunHistory(
+	ctx context.Context,
+	qtx *genDb.Queries,
+	defaults *configv1.CountLimits,
+	resourceID uuid.UUID,
+) (int32, error) {
 	owner, err := qtx.GetWorkspaceOrganizationIDByResourceID(ctx, resourceID)
 	if err != nil {
 		return 0, fmt.Errorf("get cron job organization: %w", err)
 	}
-	counts, err := limits.ForOrg(ctx, qtx, s.config.CountLimits, owner.OrgID)
+	counts, err := limits.ForOrg(ctx, qtx, defaults, owner.OrgID)
 	if err != nil {
 		return 0, err
 	}

@@ -51,6 +51,9 @@ func (s *ResourceServer) updateRegions(
 	if config.Revision != req.GetRevision() {
 		return nil, errResourceRevisionMoved
 	}
+	if res.Type == genDb.ResourceTypeCron {
+		return nil, errCronRegions
+	}
 	if res.Type != genDb.ResourceTypeService {
 		return nil, errOnlyServiceResources
 	}

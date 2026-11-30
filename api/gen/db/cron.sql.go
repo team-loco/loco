@@ -58,6 +58,146 @@ func (q *Queries) AdvanceManualCronRun(ctx context.Context, arg AdvanceManualCro
 	return outcome, err
 }
 
+const cancelCronRun = `-- name: CancelCronRun :one
+UPDATE cron_runs SET canceled_by_audit_id = $1, updated_at = NOW()
+WHERE id = $2 AND outcome IN ('pending', 'running')
+RETURNING id, resource_id, environment_id, cluster_id, region, deployment_id, job_uid, job_name, trigger, requested_by_audit_id, canceled_by_audit_id, scheduled_at, started_at, finished_at, outcome, message, created_at, updated_at
+`
+
+type CancelCronRunParams struct {
+	CanceledByAuditID *uuid.UUID `json:"canceledByAuditId"`
+	ID                uuid.UUID  `json:"id"`
+}
+
+// Records a cancel request on an unfinished run; its outcome stays until its cluster reports how
+// the run ended.
+func (q *Queries) CancelCronRun(ctx context.Context, arg CancelCronRunParams) (CronRun, error) {
+	row := q.db.QueryRow(ctx, cancelCronRun, arg.CanceledByAuditID, arg.ID)
+	var i CronRun
+	err := row.Scan(
+		&i.ID,
+		&i.ResourceID,
+		&i.EnvironmentID,
+		&i.ClusterID,
+		&i.Region,
+		&i.DeploymentID,
+		&i.JobUid,
+		&i.JobName,
+		&i.Trigger,
+		&i.RequestedByAuditID,
+		&i.CanceledByAuditID,
+		&i.ScheduledAt,
+		&i.StartedAt,
+		&i.FinishedAt,
+		&i.Outcome,
+		&i.Message,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const cancelQueuedCronRuns = `-- name: CancelQueuedCronRuns :exec
+UPDATE cron_runs SET canceled_by_audit_id = $1, updated_at = NOW()
+WHERE resource_id = $2 AND environment_id = $3
+  AND trigger = 'manual' AND outcome = 'pending' AND canceled_by_audit_id IS NULL
+`
+
+type CancelQueuedCronRunsParams struct {
+	CanceledByAuditID *uuid.UUID `json:"canceledByAuditId"`
+	ResourceID        uuid.UUID  `json:"resourceId"`
+	EnvironmentID     uuid.UUID  `json:"environmentId"`
+}
+
+// Records a cancel request on every Run now request of the cron job in the environment that has
+// not started.
+func (q *Queries) CancelQueuedCronRuns(ctx context.Context, arg CancelQueuedCronRunsParams) error {
+	_, err := q.db.Exec(ctx, cancelQueuedCronRuns, arg.CanceledByAuditID, arg.ResourceID, arg.EnvironmentID)
+	return err
+}
+
+const countUnfinishedManualCronRuns = `-- name: CountUnfinishedManualCronRuns :one
+SELECT count(*) FROM cron_runs
+WHERE resource_id = $1 AND environment_id = $2
+  AND region = $3 AND trigger = 'manual' AND outcome IN ('pending', 'running')
+`
+
+type CountUnfinishedManualCronRunsParams struct {
+	ResourceID    uuid.UUID `json:"resourceId"`
+	EnvironmentID uuid.UUID `json:"environmentId"`
+	Region        string    `json:"region"`
+}
+
+func (q *Queries) CountUnfinishedManualCronRuns(ctx context.Context, arg CountUnfinishedManualCronRunsParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countUnfinishedManualCronRuns, arg.ResourceID, arg.EnvironmentID, arg.Region)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const createManualCronRun = `-- name: CreateManualCronRun :one
+INSERT INTO cron_runs (resource_id, environment_id, cluster_id, region, trigger, requested_by_audit_id,
+                       scheduled_at, outcome)
+VALUES ($1, $2, $3, $4, 'manual',
+        $5, clock_timestamp(), 'pending')
+RETURNING id, resource_id, environment_id, cluster_id, region, deployment_id, job_uid, job_name, trigger, requested_by_audit_id, canceled_by_audit_id, scheduled_at, started_at, finished_at, outcome, message, created_at, updated_at
+`
+
+type CreateManualCronRunParams struct {
+	ResourceID         uuid.UUID  `json:"resourceId"`
+	EnvironmentID      uuid.UUID  `json:"environmentId"`
+	ClusterID          uuid.UUID  `json:"clusterId"`
+	Region             string     `json:"region"`
+	RequestedByAuditID *uuid.UUID `json:"requestedByAuditId"`
+}
+
+func (q *Queries) CreateManualCronRun(ctx context.Context, arg CreateManualCronRunParams) (CronRun, error) {
+	row := q.db.QueryRow(ctx, createManualCronRun,
+		arg.ResourceID,
+		arg.EnvironmentID,
+		arg.ClusterID,
+		arg.Region,
+		arg.RequestedByAuditID,
+	)
+	var i CronRun
+	err := row.Scan(
+		&i.ID,
+		&i.ResourceID,
+		&i.EnvironmentID,
+		&i.ClusterID,
+		&i.Region,
+		&i.DeploymentID,
+		&i.JobUid,
+		&i.JobName,
+		&i.Trigger,
+		&i.RequestedByAuditID,
+		&i.CanceledByAuditID,
+		&i.ScheduledAt,
+		&i.StartedAt,
+		&i.FinishedAt,
+		&i.Outcome,
+		&i.Message,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const finishUnstartedCronRuns = `-- name: FinishUnstartedCronRuns :exec
+UPDATE cron_runs c SET outcome = 'canceled', finished_at = clock_timestamp(),
+    message = 'the region was removed before the run started', updated_at = NOW()
+FROM placements p
+WHERE p.id = $1 AND c.resource_id = p.resource_id
+  AND c.environment_id = p.environment_id AND c.cluster_id = p.cluster_id
+  AND c.outcome = 'pending' AND c.job_uid IS NULL
+`
+
+// Ends the Run now requests a removed placement never started; its cluster no longer runs them.
+func (q *Queries) FinishUnstartedCronRuns(ctx context.Context, placementID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, finishUnstartedCronRuns, placementID)
+	return err
+}
+
 const getCronPlacement = `-- name: GetCronPlacement :one
 
 SELECT p.id, p.resource_id, p.environment_id, p.cluster_id, p.region, r.type AS resource_type
@@ -124,6 +264,59 @@ func (q *Queries) GetCronRun(ctx context.Context, id uuid.UUID) (CronRun, error)
 		&i.UpdatedAt,
 	)
 	return i, err
+}
+
+const listCronDesiredRuns = `-- name: ListCronDesiredRuns :many
+SELECT c.id, c.region, c.job_uid, c.trigger, c.outcome, c.canceled_by_audit_id FROM cron_runs c
+JOIN placements p ON p.resource_id = c.resource_id AND p.environment_id = c.environment_id
+    AND p.cluster_id = c.cluster_id AND NOT p.desired_deleted
+WHERE c.resource_id = $1 AND c.environment_id = $2
+  AND c.outcome IN ('pending', 'running')
+  AND (c.trigger = 'manual' OR c.canceled_by_audit_id IS NOT NULL)
+ORDER BY c.created_at, c.id
+`
+
+type ListCronDesiredRunsParams struct {
+	ResourceID    uuid.UUID `json:"resourceId"`
+	EnvironmentID uuid.UUID `json:"environmentId"`
+}
+
+type ListCronDesiredRunsRow struct {
+	ID                uuid.UUID      `json:"id"`
+	Region            string         `json:"region"`
+	JobUid            *string        `json:"jobUid"`
+	Trigger           CronRunTrigger `json:"trigger"`
+	Outcome           CronRunOutcome `json:"outcome"`
+	CanceledByAuditID *uuid.UUID     `json:"canceledByAuditId"`
+}
+
+// The runs a cron job's placements carry down: Run now requests not yet finished, and running
+// runs whose cancel was requested, each on the cluster that holds its placement.
+func (q *Queries) ListCronDesiredRuns(ctx context.Context, arg ListCronDesiredRunsParams) ([]ListCronDesiredRunsRow, error) {
+	rows, err := q.db.Query(ctx, listCronDesiredRuns, arg.ResourceID, arg.EnvironmentID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListCronDesiredRunsRow
+	for rows.Next() {
+		var i ListCronDesiredRunsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Region,
+			&i.JobUid,
+			&i.Trigger,
+			&i.Outcome,
+			&i.CanceledByAuditID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listCronMissedTicks = `-- name: ListCronMissedTicks :many
@@ -329,6 +522,36 @@ func (q *Queries) ListCronRuns(ctx context.Context, arg ListCronRunsParams) ([]C
 		return nil, err
 	}
 	return items, nil
+}
+
+const lockCronRun = `-- name: LockCronRun :one
+SELECT id, resource_id, environment_id, cluster_id, region, deployment_id, job_uid, job_name, trigger, requested_by_audit_id, canceled_by_audit_id, scheduled_at, started_at, finished_at, outcome, message, created_at, updated_at FROM cron_runs WHERE id = $1 FOR UPDATE
+`
+
+func (q *Queries) LockCronRun(ctx context.Context, id uuid.UUID) (CronRun, error) {
+	row := q.db.QueryRow(ctx, lockCronRun, id)
+	var i CronRun
+	err := row.Scan(
+		&i.ID,
+		&i.ResourceID,
+		&i.EnvironmentID,
+		&i.ClusterID,
+		&i.Region,
+		&i.DeploymentID,
+		&i.JobUid,
+		&i.JobName,
+		&i.Trigger,
+		&i.RequestedByAuditID,
+		&i.CanceledByAuditID,
+		&i.ScheduledAt,
+		&i.StartedAt,
+		&i.FinishedAt,
+		&i.Outcome,
+		&i.Message,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
 }
 
 const lockManualCronRun = `-- name: LockManualCronRun :one
@@ -545,9 +768,9 @@ WITH old AS (
             THEN EXCLUDED.outcome ELSE cron_runs.outcome END,
         updated_at = NOW()
     WHERE cron_runs.resource_id = EXCLUDED.resource_id AND cron_runs.cluster_id = EXCLUDED.cluster_id
-    RETURNING id, outcome
+    RETURNING id, outcome, canceled_by_audit_id
 )
-SELECT saved.id, saved.outcome,
+SELECT saved.id, saved.outcome, (saved.canceled_by_audit_id IS NOT NULL)::boolean AS cancel_requested,
        COALESCE((SELECT outcome FROM old), 'pending')::cron_run_outcome AS before,
        NOT EXISTS (SELECT 1 FROM old) AS inserted
 FROM saved
@@ -569,10 +792,11 @@ type UpsertScheduledCronRunParams struct {
 }
 
 type UpsertScheduledCronRunRow struct {
-	ID       uuid.UUID      `json:"id"`
-	Outcome  CronRunOutcome `json:"outcome"`
-	Before   CronRunOutcome `json:"before"`
-	Inserted bool           `json:"inserted"`
+	ID              uuid.UUID      `json:"id"`
+	Outcome         CronRunOutcome `json:"outcome"`
+	CancelRequested bool           `json:"cancelRequested"`
+	Before          CronRunOutcome `json:"before"`
+	Inserted        bool           `json:"inserted"`
 }
 
 // Records a report of a scheduled run, keyed by its Job's UID. The outcome only moves forward, so
@@ -597,6 +821,7 @@ func (q *Queries) UpsertScheduledCronRun(ctx context.Context, arg UpsertSchedule
 	err := row.Scan(
 		&i.ID,
 		&i.Outcome,
+		&i.CancelRequested,
 		&i.Before,
 		&i.Inserted,
 	)

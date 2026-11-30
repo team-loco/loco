@@ -178,7 +178,7 @@ func placeBuiltDeployment(
 		return err
 	}
 	image := buildImage(build)
-	spec.GetService().GetBuild().Image = image
+	deploymentBuild(spec).Image = image
 	for _, placement := range placements {
 		if placement.Status != genDb.PlacementStatusPending {
 			continue

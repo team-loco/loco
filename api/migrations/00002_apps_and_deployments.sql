@@ -454,8 +454,7 @@ CREATE TABLE
         message TEXT NOT NULL DEFAULT '',
         created_at TIMESTAMPTZ NOT NULL DEFAULT NOW (),
         updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW (),
-        CHECK (trigger = 'manual' OR job_uid IS NOT NULL),
-        CHECK (outcome = 'pending' OR job_uid IS NOT NULL OR canceled_by_audit_id IS NOT NULL)
+        CHECK (trigger = 'manual' OR job_uid IS NOT NULL)
     );
 
 CREATE INDEX idx_cron_runs_resource_environment_scheduled ON cron_runs (resource_id, environment_id, scheduled_at DESC, id DESC);

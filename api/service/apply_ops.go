@@ -24,6 +24,7 @@ import (
 	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
 	"github.com/team-loco/loco/internal/locofile"
 	"google.golang.org/protobuf/encoding/protojson"
+	"google.golang.org/protobuf/proto"
 )
 
 const (
@@ -445,8 +446,8 @@ func (a *applier) deployBuilds(ctx context.Context, qtx *genDb.Queries) error {
 	return nil
 }
 
-func deploymentSpecJSON(service *deploymentv1.ServiceDeploymentSpec) ([]byte, error) {
-	specJSON, err := protojson.Marshal(service)
+func deploymentSpecJSON(spec proto.Message) ([]byte, error) {
+	specJSON, err := protojson.Marshal(spec)
 	if err != nil {
 		return nil, fmt.Errorf("marshal deployment spec: %w", err)
 	}

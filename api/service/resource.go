@@ -64,8 +64,8 @@ var (
 		connect.CodeFailedPrecondition,
 		"loco.yaml names this resource by its slug, so the slug can't change here",
 	)
-	ErrClusterNotFound     = errors.New("cluster not found")
-	ErrInvalidResourceType = errors.New("invalid resource type")
+	ErrClusterNotFound  = errors.New("cluster not found")
+	errSpecTypeMismatch = errors.New("the spec does not match the resource type")
 
 	errDomainInUse          = rpcerr.NewCoded(connect.CodeAlreadyExists, "domain already in use")
 	errOnlyServiceResources = rpcerr.NewCoded(
@@ -139,24 +139,9 @@ func (s *ResourceServer) CreateResource(
 		return nil, err
 	}
 
-	if req.GetSpec().GetService() == nil {
-		return nil, errOnlyServiceResources
-	}
-	if req.GetType() != resourcev1.ResourceType_RESOURCE_TYPE_SERVICE {
-		return nil, connect.NewError(connect.CodeInvalidArgument, publicInvalidRequest).
-			WithCause(ErrInvalidResourceType)
-	}
-
-	for _, target := range req.GetSpec().GetService().GetRegions() {
-		size := s.defaults.Fill(target, nil)
-		if sizeErr := validateSize(size.CPU, size.Memory); sizeErr != nil {
-			return nil, &invalidInputError{public: publicInvalidRequest, err: sizeErr}
-		}
-	}
-
-	specJSON, err := protojson.Marshal(req.GetSpec().GetService())
+	resourceType, specJSON, err := s.newResourceSpec(req)
 	if err != nil {
-		return nil, fmt.Errorf("marshal resource spec: %w", err)
+		return nil, err
 	}
 
 	params := genDb.CreateResourceParams{
@@ -164,7 +149,7 @@ func (s *ResourceServer) CreateResource(
 		CreatedBy:   p.ActorID,
 		Slug:        slug,
 		Name:        name,
-		Type:        genDb.ResourceTypeService,
+		Type:        resourceType,
 		Description: req.GetDescription(),
 	}
 	var resourceID uuid.UUID
@@ -215,6 +200,38 @@ func (s *ResourceServer) CreateResource(
 	}
 
 	return &resourcev1.CreateResourceResponse{ResourceId: resourceID.String()}, nil
+}
+
+// newResourceSpec checks the configuration a new service or cron job starts with and encodes it.
+func (s *ResourceServer) newResourceSpec(req *resourcev1.CreateResourceRequest) (genDb.ResourceType, []byte, error) {
+	switch {
+	case req.GetType() == resourcev1.ResourceType_RESOURCE_TYPE_SERVICE && req.GetSpec().GetService() != nil:
+	case req.GetType() == resourcev1.ResourceType_RESOURCE_TYPE_CRON && req.GetSpec().GetCron() != nil:
+	default:
+		return "", nil, connect.NewError(connect.CodeInvalidArgument, publicInvalidRequest).
+			WithCause(errSpecTypeMismatch)
+	}
+	if cron := req.GetSpec().GetCron(); cron != nil {
+		if err := validateCronSpec(cron, s.defaults); err != nil {
+			return "", nil, err
+		}
+		specJSON, err := protojson.Marshal(cron)
+		if err != nil {
+			return "", nil, fmt.Errorf("marshal resource spec: %w", err)
+		}
+		return genDb.ResourceTypeCron, specJSON, nil
+	}
+	for _, target := range req.GetSpec().GetService().GetRegions() {
+		size := s.defaults.Fill(target, nil)
+		if sizeErr := validateSize(size.CPU, size.Memory); sizeErr != nil {
+			return "", nil, &invalidInputError{public: publicInvalidRequest, err: sizeErr}
+		}
+	}
+	specJSON, err := protojson.Marshal(req.GetSpec().GetService())
+	if err != nil {
+		return "", nil, fmt.Errorf("marshal resource spec: %w", err)
+	}
+	return genDb.ResourceTypeService, specJSON, nil
 }
 
 func (s *ResourceServer) createAppDomain(
@@ -418,6 +435,9 @@ func (s *ResourceServer) UpdateResource(
 			maps.Copy(changes, regionChanges)
 		}
 		if policy := req.GetFailurePolicy(); policy != nil {
+			if resource.Type == genDb.ResourceTypeCron {
+				return errCronFailurePolicy
+			}
 			if resource.Type != genDb.ResourceTypeService {
 				return errOnlyServiceResources
 			}
@@ -756,6 +776,9 @@ func (s *ResourceServer) ScaleResource(
 		if getErr != nil {
 			return fmt.Errorf("read resource before scaling: %w", getErr)
 		}
+		if currentResource.Type == genDb.ResourceTypeCron {
+			return s.scaleCronDeployments(ctx, qtx, currentResource, env.ID, req)
+		}
 		return s.scaleCurrentDeployments(ctx, qtx, currentResource, env.ID, req)
 	})
 	if err != nil {
@@ -868,10 +891,19 @@ func (s *ResourceServer) scaleCurrentDeployments(
 	return nil
 }
 
-// regionRedeploy is a copy of the deployment live in some regions with a new spec.
+// regionRedeploy is a copy of the deployment live in some regions with a new spec: a service's,
+// or a cron job's in cron.
 type regionRedeploy struct {
 	source  []liveDeployment
 	service *deploymentv1.ServiceDeploymentSpec
+	cron    *deploymentv1.CronDeploymentSpec
+}
+
+func (r regionRedeploy) platform() string {
+	if r.cron != nil {
+		return r.cron.GetPlatform()
+	}
+	return r.service.GetPlatform()
 }
 
 var (
@@ -963,7 +995,7 @@ func (s *ResourceServer) redeployRegions(
 			ctx,
 			qtx,
 			s.clusterSilentAfter,
-			workloadplatform.Platform(plan.service.GetPlatform()),
+			workloadplatform.Platform(plan.platform()),
 		)
 		if clusterErr != nil {
 			return clusterErr
@@ -972,7 +1004,7 @@ func (s *ResourceServer) redeployRegions(
 		for _, region := range plan.source {
 			regions = append(regions, region.Region)
 		}
-		targets, targetErr := placementTargets(clusters, regions, plan.service.GetPlatform())
+		targets, targetErr := placementTargets(clusters, regions, plan.platform())
 		if targetErr != nil {
 			return targetErr
 		}
@@ -988,6 +1020,7 @@ func (s *ResourceServer) redeployRegions(
 				SourceDeploymentID: &source.ID,
 			},
 			service:  plan.service,
+			cron:     plan.cron,
 			resolved: storedResolution(source.Deployment),
 			targets:  targets,
 			render:   render.payload,

@@ -91,6 +91,9 @@ func notifyRemovedPlacements(
 	removed []genDb.MarkPlacementDeletedRow,
 ) error {
 	for _, placement := range removed {
+		if err := qtx.FinishUnstartedCronRuns(ctx, placement.ID); err != nil {
+			return fmt.Errorf("finish unstarted cron runs: %w", err)
+		}
 		window := genDb.ClosePlacementWindowParams{
 			ResourceID: resourceID,
 			ClusterID:  placement.ClusterID,

@@ -76,6 +76,21 @@ var (
 		entityType: db.EntityTypeResource,
 		scope:      db.ScopeRead,
 	}
+	// TriggerCronRun requires resource:write.
+	TriggerCronRun = Action{
+		entityType: db.EntityTypeResource,
+		scope:      db.ScopeWrite,
+	}
+	// CancelCronRun requires resource:write.
+	CancelCronRun = Action{
+		entityType: db.EntityTypeResource,
+		scope:      db.ScopeWrite,
+	}
+	// PauseCron requires resource:write.
+	PauseCron = Action{
+		entityType: db.EntityTypeResource,
+		scope:      db.ScopeWrite,
+	}
 	// DeleteResource requires resource:admin.
 	DeleteResource = Action{
 		entityType: db.EntityTypeResource,

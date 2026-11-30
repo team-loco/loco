@@ -136,6 +136,15 @@ func (s *ResourceServer) visibleCronEnvironment(
 	if err := authorizeVisible(ctx, s.authz, required, ErrResourceNotFound); err != nil {
 		return genDb.Resource{}, genDb.Environment{}, err
 	}
+	return s.cronEnvironment(ctx, resourceID, rawEnvironmentID)
+}
+
+// cronEnvironment reads a cron job and one environment of its workspace.
+func (s *ResourceServer) cronEnvironment(
+	ctx context.Context,
+	resourceID uuid.UUID,
+	rawEnvironmentID string,
+) (genDb.Resource, genDb.Environment, error) {
 	res, err := s.queries.GetResourceByID(ctx, resourceID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return genDb.Resource{}, genDb.Environment{}, ErrResourceNotFound

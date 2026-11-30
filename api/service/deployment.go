@@ -27,6 +27,7 @@ import (
 	"github.com/team-loco/loco/api/pkg/converter"
 	"github.com/team-loco/loco/api/pkg/pgnotify"
 	"github.com/team-loco/loco/api/pkg/servicedefaults"
+	"github.com/team-loco/loco/api/pkg/varref"
 	auditv1 "github.com/team-loco/loco/gen/go/loco/audit/v1"
 	configv1 "github.com/team-loco/loco/gen/go/loco/config/v1"
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
@@ -138,7 +139,7 @@ func deploymentToProto(row genDb.GetDeploymentViewRow) (*deploymentv1.Deployment
 		}
 		if err = setPlacementRollout(
 			placement,
-			spec.GetService().GetBuild().GetBuildId(),
+			deploymentBuild(spec).GetBuildId(),
 			view.Rollout,
 			view.Observed,
 		); err != nil {
@@ -290,6 +291,9 @@ func (s *DeploymentServer) CreateDeployment(
 	if err != nil {
 		return nil, err
 	}
+	if resource.Type == genDb.ResourceTypeCron {
+		return s.createCronDeployment(ctx, req, resource, env, trigger, source)
+	}
 
 	input, err := s.loadDeploymentInput(ctx, req, source, resource)
 	if err != nil {
@@ -362,8 +366,8 @@ func (s *DeploymentServer) CreateDeployment(
 			qtx,
 			lockedResource,
 			environmentID,
-			render.hostname,
-			mergedServiceSpec,
+			varref.Target{Port: mergedServiceSpec.GetPort(), PublicHost: render.hostname},
+			mergedServiceSpec.GetEnv(),
 			source,
 		)
 		if resolveErr != nil {
@@ -490,7 +494,7 @@ func lockDeploymentInput(
 	if err := lockResource(ctx, qtx, resource.ID); err != nil {
 		return genDb.Resource{}, err
 	}
-	if err := lockPinnedBuildImage(ctx, qtx, input.spec.GetService().GetBuild()); err != nil {
+	if err := lockPinnedBuildImage(ctx, qtx, deploymentBuild(input.spec)); err != nil {
 		return genDb.Resource{}, err
 	}
 	locked, err := qtx.GetResourceByID(ctx, resource.ID)
@@ -763,7 +767,7 @@ func (s *DeploymentServer) ListDeployments(
 			placement.Replicas = nil
 		}
 		if req.GetView() != deploymentv1.DeploymentListView_DEPLOYMENT_LIST_VIEW_FULL {
-			deployment.Build = deployment.GetSpec().GetService().GetBuild()
+			deployment.Build = deploymentBuild(deployment.GetSpec())
 			deployment.Spec = nil
 		}
 		deployments = append(deployments, deployment)

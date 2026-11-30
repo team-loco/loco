@@ -9,7 +9,6 @@ import (
 	"github.com/team-loco/loco/api/authz/actions"
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/pkg/varref"
-	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
 )
 
 // resolveVariables resolves the variables of a deployment of resource to the environment. The
@@ -21,8 +20,8 @@ func (s *DeploymentServer) resolveVariables(
 	qtx *genDb.Queries,
 	resource genDb.Resource,
 	environmentID uuid.UUID,
-	hostname string,
-	service *deploymentv1.ServiceDeploymentSpec,
+	target varref.Target,
+	env map[string]string,
 	source *genDb.Deployment,
 ) (varref.Resolved, error) {
 	references, err := loadVariableReferences(ctx, qtx, resource.WorkspaceID, environmentID)
@@ -31,15 +30,13 @@ func (s *DeploymentServer) resolveVariables(
 	}
 	var resolved varref.Resolved
 	if source == nil {
-		resolved, err = references.environment.Resolve(
-			resource.Slug, varref.Target{Port: service.GetPort(), PublicHost: hostname}, service.GetEnv(),
-		)
+		resolved, err = references.environment.Resolve(resource.Slug, target, env)
 		if err != nil {
 			return varref.Resolved{}, err
 		}
 	} else {
 		resolved = storedResolution(*source)
-		resolved.Resources = varref.ReferencedResources(service.GetEnv())
+		resolved.Resources = varref.ReferencedResources(env)
 	}
 	if err = references.validateSecrets(resolved.Secret, s.maxSecretBytes); err != nil {
 		return varref.Resolved{}, err

@@ -24,9 +24,15 @@ type Querier interface {
 	BumpEnvironmentRevision(ctx context.Context, id uuid.UUID) error
 	BumpResourceEnvironmentRevisions(ctx context.Context, id uuid.UUID) error
 	CancelBuild(ctx context.Context, arg CancelBuildParams) (CancelBuildRow, error)
+	// Records a cancel request on an unfinished run; its outcome stays until its cluster reports how
+	// the run ended.
+	CancelCronRun(ctx context.Context, arg CancelCronRunParams) (CronRun, error)
 	CancelOrgActiveBuilds(ctx context.Context, arg CancelOrgActiveBuildsParams) ([]CancelOrgActiveBuildsRow, error)
 	// Each canceled build names a new audit record ID, which the caller records.
 	CancelOtherActiveBuilds(ctx context.Context, arg CancelOtherActiveBuildsParams) ([]CancelOtherActiveBuildsRow, error)
+	// Records a cancel request on every Run now request of the cron job in the environment that has
+	// not started.
+	CancelQueuedCronRuns(ctx context.Context, arg CancelQueuedCronRunsParams) error
 	ChangePlacementProblemReason(ctx context.Context, arg ChangePlacementProblemReasonParams) (int64, error)
 	CheckDomainAvailability(ctx context.Context, domain string) (bool, error)
 	ClaimInvitation(ctx context.Context, arg ClaimInvitationParams) (Invitation, error)
@@ -45,6 +51,7 @@ type Querier interface {
 	CountOrgsCreatedBy(ctx context.Context, createdBy uuid.UUID) (int64, error)
 	CountOrgsForUser(ctx context.Context, arg CountOrgsForUserParams) (int64, error)
 	CountSecrets(ctx context.Context, environmentID uuid.UUID) (int64, error)
+	CountUnfinishedManualCronRuns(ctx context.Context, arg CountUnfinishedManualCronRunsParams) (int64, error)
 	CountUsers(ctx context.Context, arg CountUsersParams) (int64, error)
 	CountWebhookDeliveries(ctx context.Context, arg CountWebhookDeliveriesParams) (CountWebhookDeliveriesRow, error)
 	CountWorkspaceContents(ctx context.Context, workspaceIds []uuid.UUID) ([]CountWorkspaceContentsRow, error)
@@ -70,6 +77,7 @@ type Querier interface {
 	CreateEnvironment(ctx context.Context, arg CreateEnvironmentParams) (Environment, error)
 	CreateIdentity(ctx context.Context, arg CreateIdentityParams) (Identity, error)
 	CreateInvitation(ctx context.Context, arg CreateInvitationParams) (Invitation, error)
+	CreateManualCronRun(ctx context.Context, arg CreateManualCronRunParams) (CronRun, error)
 	CreateOrg(ctx context.Context, arg CreateOrgParams) (Organization, error)
 	// Organization queries
 	CreateOrganization(ctx context.Context, arg CreateOrganizationParams) (CreateOrganizationRow, error)
@@ -129,6 +137,8 @@ type Querier interface {
 	// Locks each build's resource before the build, in resource id order.
 	FailClusterBuilds(ctx context.Context, arg FailClusterBuildsParams) ([]FailClusterBuildsRow, error)
 	FinishBuild(ctx context.Context, arg FinishBuildParams) (FinishBuildRow, error)
+	// Ends the Run now requests a removed placement never started; its cluster no longer runs them.
+	FinishUnstartedCronRuns(ctx context.Context, placementID uuid.UUID) error
 	FinishWebhookDelivery(ctx context.Context, arg FinishWebhookDeliveryParams) (int64, error)
 	// Counts a repeat on the principal's denied record of the same action and target from the last minute.
 	FoldDeniedAuditRecord(ctx context.Context, arg FoldDeniedAuditRecordParams) (int64, error)
@@ -245,6 +255,9 @@ type Querier interface {
 	ListClusterWorkloads(ctx context.Context, clusterID uuid.UUID) ([]ListClusterWorkloadsRow, error)
 	// Lists the workspaces with a placement on the cluster that is open or was removed after since.
 	ListClusterWorkspacesSince(ctx context.Context, arg ListClusterWorkspacesSinceParams) ([]uuid.UUID, error)
+	// The runs a cron job's placements carry down: Run now requests not yet finished, and running
+	// runs whose cancel was requested, each on the cluster that holds its placement.
+	ListCronDesiredRuns(ctx context.Context, arg ListCronDesiredRunsParams) ([]ListCronDesiredRunsRow, error)
 	ListCronMissedTicks(ctx context.Context, arg ListCronMissedTicksParams) ([]CronMissedTick, error)
 	// The newest finished run and the running run of each region of the cron jobs.
 	ListCronRegionRuns(ctx context.Context, resourceIds []uuid.UUID) ([]CronRun, error)
@@ -330,6 +343,7 @@ type Querier interface {
 	LockClusterLifecycle(ctx context.Context, id uuid.UUID) (LockClusterLifecycleRow, error)
 	LockClusterRegistration(ctx context.Context, id uuid.UUID) (LockClusterRegistrationRow, error)
 	LockClusterSyncGeneration(ctx context.Context, id uuid.UUID) (int64, error)
+	LockCronRun(ctx context.Context, id uuid.UUID) (CronRun, error)
 	LockDeniedAuditKey(ctx context.Context, arg LockDeniedAuditKeyParams) error
 	LockDeployment(ctx context.Context, id uuid.UUID) error
 	LockEnvironment(ctx context.Context, id uuid.UUID) (int64, error)

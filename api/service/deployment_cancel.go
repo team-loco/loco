@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -329,15 +330,22 @@ func rollbackRegions(
 	if err != nil {
 		return uuid.Nil, fmt.Errorf("%w: decode deployment %s: %w", errDesiredSpec, previous.ID, err)
 	}
-	service := spec.GetService()
-	if lockErr := lockPinnedBuildImage(ctx, qtx, service.GetBuild()); lockErr != nil {
+	if lockErr := lockPinnedBuildImage(ctx, qtx, deploymentBuild(spec)); lockErr != nil {
 		return uuid.Nil, lockErr
 	}
+	service, cron := spec.GetService(), spec.GetCron()
 	regions := make(map[string]*deploymentv1.RegionDeploymentTarget, len(targets))
 	for _, target := range targets {
 		regions[target.region] = service.GetRegions()[target.region]
+		if cron != nil {
+			regions[target.region] = cron.GetRegions()[target.region]
+		}
 	}
-	service.Regions = regions
+	if cron != nil {
+		cron.Regions = regions
+	} else {
+		service.Regions = regions
+	}
 	requested := uuid.Must(uuid.NewV7())
 	restored, err := createDeployment(ctx, qtx, counts, newDeployment{
 		params: genDb.CreateDeploymentParams{
@@ -350,6 +358,7 @@ func rollbackRegions(
 			SourceDeploymentID: &previous.ID,
 		},
 		service:  service,
+		cron:     cron,
 		resolved: storedResolution(previous),
 		targets:  targets,
 		render:   render.payload,
@@ -435,11 +444,16 @@ func cancelUnusedBuild(
 	deployment genDb.Deployment,
 	canceledBy uuid.UUID,
 ) error {
-	spec, err := converter.DeserializeDeploymentSpec(deployment.Spec, genDb.ResourceTypeService)
-	if err != nil {
+	// Services and cron jobs keep their build at the same place in a deployment's spec.
+	var spec struct {
+		Build struct {
+			BuildID string `json:"buildId"`
+		} `json:"build"`
+	}
+	if err := json.Unmarshal(deployment.Spec, &spec); err != nil {
 		return fmt.Errorf("%w: decode deployment %s: %w", errDesiredSpec, deployment.ID, err)
 	}
-	rawBuildID := spec.GetService().GetBuild().GetBuildId()
+	rawBuildID := spec.Build.BuildID
 	if rawBuildID == "" {
 		return nil
 	}

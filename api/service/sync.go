@@ -1104,7 +1104,7 @@ func recordDeploymentEvent(
 	if restarts := cause.stopped.GetRestarts(); restarts > 0 {
 		data[events.FieldRestarts] = restarts
 	}
-	if buildID := spec.GetService().GetBuild().GetBuildId(); buildID != "" {
+	if buildID := deploymentBuild(spec).GetBuildId(); buildID != "" {
 		data[events.FieldBuildID] = buildID
 	}
 	observed := events.Observation{

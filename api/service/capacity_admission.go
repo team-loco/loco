@@ -161,13 +161,13 @@ func admitDeployment(ctx context.Context, qtx *genDb.Queries, d newDeployment) (
 		if roomErr != nil {
 			return nil, roomErr
 		}
-		region := d.service.GetRegions()[target.region]
+		region := d.region(target.region)
 		if invalid := converter.ProtoToResourcesSpec(region).Validate(); invalid != nil {
 			return nil, &invalidSpecError{err: invalid}
 		}
 		demand := regionDemand{
 			service: serviceKey(d.params.ResourceID, d.params.EnvironmentID),
-			region:  target.region, platform: d.service.GetPlatform(), cpu: region.GetCpu(),
+			region:  target.region, platform: d.platform(), cpu: region.GetCpu(),
 			memory: region.GetMemory(), replicas: region.GetMinReplicas(),
 			autoscaled: region.GetScalers().GetEnabled(), resource: d.params.ResourceID, cluster: target.clusterID,
 			running: running,

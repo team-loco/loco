@@ -33,18 +33,12 @@ type cronFixture struct {
 
 func newCronFixture(t *testing.T) *cronFixture {
 	t.Helper()
-	f := newDeployFixture(t)
+	job := newCronJobFixture(t)
+	f := job.deployFixture
 	ctx := context.Background()
-	deploymentID, err := f.deploy(ctx, staticSpec)
-	if err != nil {
-		t.Fatalf("deploy: %v", err)
-	}
-	if _, err = f.pool.Exec(ctx, `UPDATE resources SET type = 'cron' WHERE id = $1`, f.resourceID); err != nil {
-		t.Fatalf("make the resource a cron job: %v", err)
-	}
-	f.setCronSpec(t, false)
-	if _, err = f.pool.Exec(ctx, `UPDATE deployment_placements SET status = 'running', deployed = true
-WHERE deployment_id = $1`, deploymentID); err != nil {
+	placement := f.placement(t, f.clusterID)
+	if _, err := f.pool.Exec(ctx, `UPDATE deployment_placements SET status = 'running', deployed = true
+WHERE deployment_id = $1`, *placement.DeploymentID); err != nil {
 		t.Fatalf("accept the version: %v", err)
 	}
 	generation, err := f.queries.BeginClusterSync(ctx, f.clusterID)
@@ -54,8 +48,8 @@ WHERE deployment_id = $1`, deploymentID); err != nil {
 	return &cronFixture{
 		deployFixture: f,
 		server:        f.agentServer(),
-		placementID:   f.placement(t, f.clusterID).ID,
-		deploymentID:  deploymentID,
+		placementID:   placement.ID,
+		deploymentID:  *placement.DeploymentID,
 		generation:    generation,
 	}
 }

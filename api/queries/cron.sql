@@ -34,9 +34,9 @@ WITH old AS (
             THEN EXCLUDED.outcome ELSE cron_runs.outcome END,
         updated_at = NOW()
     WHERE cron_runs.resource_id = EXCLUDED.resource_id AND cron_runs.cluster_id = EXCLUDED.cluster_id
-    RETURNING id, outcome
+    RETURNING id, outcome, canceled_by_audit_id
 )
-SELECT saved.id, saved.outcome,
+SELECT saved.id, saved.outcome, (saved.canceled_by_audit_id IS NOT NULL)::boolean AS cancel_requested,
        COALESCE((SELECT outcome FROM old), 'pending')::cron_run_outcome AS before,
        NOT EXISTS (SELECT 1 FROM old) AS inserted
 FROM saved;
@@ -161,3 +161,52 @@ SET cron_held_deployment_ids = ARRAY(
     SELECT jsonb_array_elements_text(COALESCE(sqlc.arg(held)::jsonb -> p.id::text, '[]'::jsonb))::uuid)
 WHERE p.cluster_id = sqlc.arg(cluster_id)
   AND (cardinality(p.cron_held_deployment_ids) > 0 OR sqlc.arg(held)::jsonb ? p.id::text);
+
+-- name: ListCronDesiredRuns :many
+-- The runs a cron job's placements carry down: Run now requests not yet finished, and running
+-- runs whose cancel was requested, each on the cluster that holds its placement.
+SELECT c.id, c.region, c.job_uid, c.trigger, c.outcome, c.canceled_by_audit_id FROM cron_runs c
+JOIN placements p ON p.resource_id = c.resource_id AND p.environment_id = c.environment_id
+    AND p.cluster_id = c.cluster_id AND NOT p.desired_deleted
+WHERE c.resource_id = sqlc.arg(resource_id) AND c.environment_id = sqlc.arg(environment_id)
+  AND c.outcome IN ('pending', 'running')
+  AND (c.trigger = 'manual' OR c.canceled_by_audit_id IS NOT NULL)
+ORDER BY c.created_at, c.id;
+
+-- name: CountUnfinishedManualCronRuns :one
+SELECT count(*) FROM cron_runs
+WHERE resource_id = sqlc.arg(resource_id) AND environment_id = sqlc.arg(environment_id)
+  AND region = sqlc.arg(region) AND trigger = 'manual' AND outcome IN ('pending', 'running');
+
+-- name: CreateManualCronRun :one
+INSERT INTO cron_runs (resource_id, environment_id, cluster_id, region, trigger, requested_by_audit_id,
+                       scheduled_at, outcome)
+VALUES (sqlc.arg(resource_id), sqlc.arg(environment_id), sqlc.arg(cluster_id), sqlc.arg(region), 'manual',
+        sqlc.arg(requested_by_audit_id), clock_timestamp(), 'pending')
+RETURNING *;
+
+-- name: LockCronRun :one
+SELECT * FROM cron_runs WHERE id = $1 FOR UPDATE;
+
+-- name: CancelCronRun :one
+-- Records a cancel request on an unfinished run; its outcome stays until its cluster reports how
+-- the run ended.
+UPDATE cron_runs SET canceled_by_audit_id = sqlc.arg(canceled_by_audit_id), updated_at = NOW()
+WHERE id = sqlc.arg(id) AND outcome IN ('pending', 'running')
+RETURNING *;
+
+-- name: CancelQueuedCronRuns :exec
+-- Records a cancel request on every Run now request of the cron job in the environment that has
+-- not started.
+UPDATE cron_runs SET canceled_by_audit_id = sqlc.arg(canceled_by_audit_id), updated_at = NOW()
+WHERE resource_id = sqlc.arg(resource_id) AND environment_id = sqlc.arg(environment_id)
+  AND trigger = 'manual' AND outcome = 'pending' AND canceled_by_audit_id IS NULL;
+
+-- name: FinishUnstartedCronRuns :exec
+-- Ends the Run now requests a removed placement never started; its cluster no longer runs them.
+UPDATE cron_runs c SET outcome = 'canceled', finished_at = clock_timestamp(),
+    message = 'the region was removed before the run started', updated_at = NOW()
+FROM placements p
+WHERE p.id = sqlc.arg(placement_id) AND c.resource_id = p.resource_id
+  AND c.environment_id = p.environment_id AND c.cluster_id = p.cluster_id
+  AND c.outcome = 'pending' AND c.job_uid IS NULL;
