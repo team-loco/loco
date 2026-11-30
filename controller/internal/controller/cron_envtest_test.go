@@ -420,6 +420,36 @@ var _ = Describe("Cron applications", func() {
 		Expect(f.app.Status.Cron.ActiveRun).To(BeNil())
 	})
 
+	It("cancels a Run now by its id, queued or running", func() {
+		f := newCronFixture("cancel-run", "*/5 * * * *")
+		f.update(func(spec *locov1alpha1.CronSpec) { spec.ManualRuns = []string{"running", "queued"} })
+		f.reconcile()
+		running := f.job(manualJobName(f.app, "running"))
+		pod := runPod(running, "a", corev1.PodRunning, 0)
+
+		f.update(func(spec *locov1alpha1.CronSpec) { spec.CancelRunIDs = []string{"running", "queued"} })
+		f.reconcile()
+		queued := f.job(manualJobName(f.app, "queued"))
+		Expect(*queued.Spec.Suspend).To(BeTrue())
+		Expect(queued.Finalizers).To(ContainElement(locov1alpha1.FinalizerCronRunReport))
+		Expect(
+			queued.Annotations,
+		).To(HaveKeyWithValue(locov1alpha1.AnnotationCronOutcome, string(locov1alpha1.CronCanceled)))
+		Expect(f.app.Status.Cron.StartedManualRuns).To(ConsistOf("running", "queued"))
+		Expect(
+			f.app.Status.Cron.ActiveRun.RunID,
+		).To(Equal("running"), "a run canceled before it started takes no claim")
+		Expect(*f.job(running.Name).Spec.Suspend).To(BeTrue())
+
+		setPodPhase(pod, corev1.PodFailed, 143)
+		suspendJob(running)
+		f.reconcile()
+		Expect(f.job(running.Name).Annotations).
+			To(HaveKeyWithValue(locov1alpha1.AnnotationCronOutcome, string(locov1alpha1.CronCanceled)))
+		Expect(f.app.Status.Cron.ActiveRun).To(BeNil())
+		Expect(f.jobs()).To(HaveLen(2))
+	})
+
 	It("ends a run that hit its time limit timed out", func() {
 		f := newCronFixture("timeout", "*/5 * * * *")
 		f.reconcile()

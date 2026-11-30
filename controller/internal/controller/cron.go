@@ -161,6 +161,10 @@ func (c *cronRun) settle(ctx context.Context) error {
 		status.ActiveRun = nil
 		return nil
 	}
+	if slices.Contains(c.app.Spec.CronSpec.CancelRunIDs, claim.RunID) {
+		status.ActiveRun = nil
+		return c.cancelUnstarted(ctx, claim.RunID)
+	}
 	if claim.RunID == "" && c.now.Sub(claim.ScheduledAt.Time) > cronLateStart {
 		c.miss(locov1alpha1.CronMissedClusterDown, claim.ScheduledAt.Time, claim.ScheduledAt.Time, 1)
 		status.LastTick = &claim.ScheduledAt
@@ -229,22 +233,52 @@ func (c *cronRun) replaceSchedule() {
 	status.LastTick = &metav1.Time{Time: c.now}
 }
 
-// startManual starts the oldest queued manual run once no run is active.
+// startManual cancels the queued manual runs the control plane stopped, then starts the oldest
+// other one once no run is active.
 func (c *cronRun) startManual(ctx context.Context, backlogged bool) error {
 	spec, status := c.app.Spec.CronSpec, c.app.Status.Cron
+	var queued []string
+	for _, id := range spec.ManualRuns {
+		claimed := status.ActiveRun != nil && status.ActiveRun.RunID == id
+		if slices.Contains(status.StartedManualRuns, id) || claimed {
+			continue
+		}
+		if !slices.Contains(spec.CancelRunIDs, id) {
+			queued = append(queued, id)
+			continue
+		}
+		if err := c.cancelUnstarted(ctx, id); err != nil {
+			return err
+		}
+	}
 	busy := status.ActiveRun != nil || backlogged
 	if busy || spec.Suspend {
 		return nil
 	}
-	for _, id := range spec.ManualRuns {
-		if slices.Contains(status.StartedManualRuns, id) {
-			continue
-		}
+	for _, id := range queued {
 		claim := locov1alpha1.CronRunRef{
 			JobName: manualJobName(c.app, id), ScheduledAt: metav1.NewTime(c.now), RunID: id,
 		}
 		return c.start(ctx, claim)
 	}
+	return nil
+}
+
+// cancelUnstarted records a manual run canceled before it started as a Job that never runs.
+func (c *cronRun) cancelUnstarted(ctx context.Context, runID string) error {
+	claim := locov1alpha1.CronRunRef{
+		JobName: manualJobName(c.app, runID), ScheduledAt: metav1.NewTime(c.now), RunID: runID,
+	}
+	job, err := c.r.desiredCronJob(c.app, claim, c.envSecret)
+	if err != nil {
+		return err
+	}
+	job.Spec.Suspend = new(true)
+	job.Annotations[locov1alpha1.AnnotationCronOutcome] = string(locov1alpha1.CronCanceled)
+	if err = c.r.createJob(ctx, c.app, claim, job); err != nil {
+		return err
+	}
+	c.started(&claim)
 	return nil
 }
 
@@ -381,7 +415,17 @@ func (r *ApplicationReconciler) createCronJob(
 	if err != nil {
 		return err
 	}
-	err = r.Create(ctx, job)
+	return r.createJob(ctx, app, claim, job)
+}
+
+// createJob creates job for the claim; the claim's own Job already existing counts as created.
+func (r *ApplicationReconciler) createJob(
+	ctx context.Context,
+	app *locov1alpha1.Application,
+	claim locov1alpha1.CronRunRef,
+	job *batchv1.Job,
+) error {
+	err := r.Create(ctx, job)
 	if apierrors.IsAlreadyExists(err) {
 		existing, getErr := r.claimedJob(ctx, app, &claim)
 		if getErr == nil && existing == nil {
@@ -482,7 +526,7 @@ func (r *ApplicationReconciler) observeCronJob(
 		}
 		metav1.SetMetaDataAnnotation(&job.ObjectMeta, locov1alpha1.AnnotationCronAttempts, string(raw))
 	}
-	canceled := !app.DeletionTimestamp.IsZero() || slices.Contains(app.Spec.CronSpec.CancelJobUIDs, string(job.UID))
+	canceled := !app.DeletionTimestamp.IsZero() || cancelRequested(app.Spec.CronSpec, job)
 	if canceled && !ptr.Deref(job.Spec.Suspend, false) {
 		job.Spec.Suspend = new(true)
 	}
@@ -502,6 +546,14 @@ func (r *ApplicationReconciler) observeCronJob(
 		return fmt.Errorf("record cron job %s/%s: %w", job.Namespace, job.Name, err)
 	}
 	return nil
+}
+
+func cancelRequested(spec *locov1alpha1.CronSpec, job *batchv1.Job) bool {
+	if slices.Contains(spec.CancelJobUIDs, string(job.UID)) {
+		return true
+	}
+	runID := job.Labels[locov1alpha1.LabelCronRunID]
+	return runID != "" && slices.Contains(spec.CancelRunIDs, runID)
 }
 
 // jobSuspended is whether the Job controller has acted on the Job's suspension.
