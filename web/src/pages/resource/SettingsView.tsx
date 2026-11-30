@@ -373,7 +373,7 @@ export function SettingsView({
 							}}
 							onSave={() => {
 								setTried(true);
-								if (namesUnavailable || errorCount > 0) return;
+								if (errorCount > 0) return;
 								confirmDomains();
 							}}
 						/>
