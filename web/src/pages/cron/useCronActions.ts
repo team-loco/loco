@@ -5,6 +5,7 @@ import {
 	getCronRun,
 	getResource,
 	listCronRuns,
+	queryCronActivity,
 	setCronPaused,
 	triggerCronRun,
 } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
@@ -25,6 +26,7 @@ export function useCronActions(resourceId: string, environmentId: string, name: 
 			createConnectQueryKey({ schema: getResource, cardinality: undefined, transport }),
 			createConnectQueryKey({ schema: listCronRuns, cardinality: undefined, transport }),
 			createConnectQueryKey({ schema: getCronRun, cardinality: undefined, transport }),
+			createConnectQueryKey({ schema: queryCronActivity, cardinality: undefined, transport }),
 		];
 		await Promise.all(
 			keys.map(async (queryKey) => {

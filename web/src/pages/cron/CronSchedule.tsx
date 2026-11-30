@@ -4,7 +4,6 @@ import type { CronRun } from "@gen/loco/deployment/v1/cron_pb";
 import { Notice } from "@/components/design/Notice";
 import { Button } from "@/components/design/Button";
 import { MULTI_REGION_NOTE, describeSchedule } from "@/lib/cron";
-import { nextRuns } from "@/lib/cron-times";
 import { runsInSeveralRegions } from "@/lib/cron-form";
 import { formatDateTime, maybeTsMs } from "@/lib/time";
 import { useTimePreferences } from "@/lib/use-time-preferences";
@@ -25,7 +24,7 @@ export function CronSchedule({
 	regions,
 	paused,
 	last,
-	nextMs,
+	upcoming,
 	nowMs,
 	onChange,
 	onOpenRun,
@@ -37,14 +36,15 @@ export function CronSchedule({
 	regions: readonly string[];
 	paused: boolean;
 	last: CronRun | undefined;
-	nextMs: number | undefined;
+	/** The scheduled times after now, soonest first. */
+	upcoming: readonly number[];
 	nowMs: number;
 	onChange: () => void;
 	onOpenRun: (runId: string) => void;
 }) {
 	const pref = useTimePreferences();
 	const plain = describeSchedule(schedule);
-	const upcoming = paused || nextMs === undefined ? [] : nextRuns(schedule, timeZone, nextMs, THEN_COUNT);
+	const [nextMs, ...later] = upcoming;
 	const when = (ms: number) => formatDateTime(ms, false, false, pref);
 	const lastEnd = last === undefined ? undefined : maybeTsMs(last.finishedAt);
 	const lastDuration = last === undefined ? undefined : runDurationMs(last, nowMs);
@@ -130,10 +130,10 @@ export function CronSchedule({
 							<span className="font-mono text-[20px] tracking-[-0.01em]">{when(nextMs)}</span>
 							<span className="text-[12.5px] text-fg3">{relativeLabel(nextMs, nowMs)}</span>
 						</div>
-						{upcoming.length > 0 && (
+						{later.length > 0 && (
 							<div className="mt-1 flex flex-col border-t border-line pt-2.5" data-slot="cron-then">
 								<Label>Then</Label>
-								{upcoming.map((t) => (
+								{later.slice(0, THEN_COUNT).map((t) => (
 									<div key={t} className="flex h-[26px] items-center justify-between gap-2.5 text-[12.5px]">
 										<span className="font-mono">{when(t)}</span>
 										<span className="text-fg3">{relativeLabel(t, nowMs)}</span>

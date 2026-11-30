@@ -1,9 +1,10 @@
-import { useQuery } from "@connectrpc/connect-query";
-import { keepPreviousData } from "@tanstack/react-query";
-import { listCronRuns } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
+import type { ConnectError } from "@connectrpc/connect";
+import { queryCronActivity } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
+import type { CronActivity } from "@gen/loco/resource/v1/resource_pb";
 
 import { ErrorState } from "@/components/design/ErrorState";
 import { Section } from "@/components/design/Page";
+import { Skeleton } from "@/components/design/Skeleton";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/design/Tooltip";
 import { ToggleGroup, ToggleGroupItem } from "@/components/design/ToggleGroup";
 import { formatClock, formatDateTime, formatMonthDay, type TimePreferences } from "@/lib/time";
@@ -11,41 +12,41 @@ import { useTimePreferences } from "@/lib/use-time-preferences";
 import { cn } from "@/lib/utils";
 
 import {
+	BUCKETS,
 	MARK_CLASS,
 	MARK_LABEL,
 	RANGES,
 	axisLabel,
-	chartMarks,
+	bucketMarks,
+	countNotes,
 	durationAxis,
 	runStats,
 	timeTicks,
+	totalRuns,
 	type MarkKind,
 	type RangeValue,
 	type RunMark,
 } from "./chart";
 import { durationLabel } from "./runs";
 
-const POLL_MS = 10_000;
-const MAX_RUNS = 200;
-const MAX_BARS = 160;
-const MIN_BAR_PCT = 0.2;
-const MAX_BAR_PCT = 1.6;
+const MIN_BAR_PCT = 0.5;
+const BAR_FILL = 0.7;
 const PLOT_HEIGHT = 170;
 const MIN_BAR_PX = 3;
 const MISSED_BAR_PX = 5;
 
 const LEGEND_ORDER: MarkKind[] = ["ok", "retry", "fail", "missed", "stopped", "active"];
 
-function markTip(mark: RunMark, showRegion: boolean, pref: TimePreferences): string {
+function markTip(mark: RunMark, pref: TimePreferences): string {
 	const when = formatDateTime(mark.atMs, false, false, pref);
-	if (mark.ids.length > 1) {
-		const notes = mark.notes.map((n) => `${MARK_LABEL[n.kind]} at ${formatClock(n.atMs, false, pref)}`);
-		return [`${String(mark.ids.length)} runs around ${when}, longest ${durationLabel(mark.durationMs)}`, ...notes].join(
-			"\n",
-		);
+	const runs = totalRuns(mark.counts);
+	if (runs > 1) {
+		return [
+			`${runs.toString()} runs around ${when}, longest ${durationLabel(mark.durationMs)}`,
+			...countNotes(mark.counts),
+		].join("\n");
 	}
 	const parts = [MARK_LABEL[mark.kind], when];
-	if (showRegion) parts.push(mark.region);
 	if (mark.kind !== "missed") parts.push(durationLabel(mark.durationMs));
 	return parts.join(", ");
 }
@@ -64,43 +65,41 @@ function Stat({ label, value, sub, bad = false }: { label: string; value: string
 	);
 }
 
-/** How long each recent run took, one bar per run, with the success rate and typical duration of the range. */
+/** How long each run took, the worst run of each slice of the range as a bar, with the success rate and typical duration. */
 export function CronChart({
-	resourceId,
-	environmentId,
-	regions,
+	activity,
+	loading,
+	error,
+	onRetry,
 	range,
 	onRange,
+	startMs,
 	selectedRunId,
 	firstRun,
 	nowMs,
 	onOpenRun,
 }: {
-	resourceId: string;
-	environmentId: string;
-	regions: readonly string[];
+	activity: CronActivity | undefined;
+	loading: boolean;
+	error: ConnectError | null;
+	onRetry: () => Promise<unknown>;
 	range: RangeValue;
 	onRange: (range: RangeValue) => void;
+	/** Where the activity's window starts. */
+	startMs: number;
 	selectedRunId: string | null;
-	/** When the first run is due, for the empty state; empty when unknown. */
+	/** When the next run starts, for the empty state; empty when unknown. */
 	firstRun: string;
 	nowMs: number;
 	onOpenRun: (runId: string) => void;
 }) {
 	const pref = useTimePreferences();
-	const listed = useQuery(
-		listCronRuns,
-		{ resourceId, environmentId, region: "", outcomes: [], pageSize: MAX_RUNS, pageToken: "" },
-		{ placeholderData: keepPreviousData, refetchInterval: POLL_MS },
-	);
-	const runs = listed.data?.runs ?? [];
 	const rangeMs = RANGES.find((r) => r.value === range)?.ms ?? 0;
-	const marks = chartMarks(runs, nowMs, rangeMs, MAX_BARS);
-	const stats = runStats(runs, nowMs, rangeMs);
+	const bucketCount = BUCKETS[range];
+	const marks = bucketMarks(activity?.buckets ?? [], bucketCount, startMs, rangeMs);
+	const stats = runStats(activity?.stats);
 	const axis = durationAxis(Math.max(0, ...marks.map((m) => m.durationMs)));
-	const from = nowMs - rangeMs;
-	const barPct = Math.min(MAX_BAR_PCT, Math.max(MIN_BAR_PCT, (100 / Math.max(marks.length, 24)) * 0.62));
-	const split = regions.length > 1 ? regions.length : 1;
+	const barPct = Math.max(MIN_BAR_PCT, (100 / bucketCount) * BAR_FILL);
 	const present = LEGEND_ORDER.filter((k) => k === "ok" || marks.some((m) => m.kind === k));
 	const toggle = (
 		<ToggleGroup
@@ -119,19 +118,27 @@ export function CronChart({
 			))}
 		</ToggleGroup>
 	);
-	if (listed.error !== null)
+	if (error !== null)
 		return (
 			<Section title="Runs" actions={toggle}>
-				<ErrorState error={listed.error} what="runs" rpc={listCronRuns} onRetry={listed.refetch} />
+				<ErrorState error={error} what="run activity" rpc={queryCronActivity} onRetry={onRetry} />
 			</Section>
 		);
-	if (!listed.isPending && runs.length === 0)
+	if (loading)
+		return (
+			<Section title="Runs" actions={toggle}>
+				<Skeleton className="m-5 h-[230px]" />
+			</Section>
+		);
+	if (marks.length === 0)
 		return (
 			<Section title="Runs" actions={toggle}>
 				<div className="flex flex-col gap-1.5 px-6 py-7">
-					<h3 className="m-0 text-[16px] font-medium">No runs yet</h3>
+					<h3 className="m-0 text-[16px] font-medium">
+						{activity?.lastFinishedRun === undefined ? "No runs yet" : `No runs in the last ${range}`}
+					</h3>
 					<p className="m-0 text-[13.5px] text-fg2">
-						{firstRun === "" ? "" : `The first run starts ${firstRun}. `}Use Run now to try it sooner.
+						{firstRun === "" ? "" : `The next run starts ${firstRun}. `}Use Run now to try it sooner.
 					</p>
 				</div>
 			</Section>
@@ -184,26 +191,24 @@ export function CronChart({
 							</div>
 						))}
 						{marks.map((mark) => {
-							const index = Math.max(0, regions.indexOf(mark.region));
-							const width = barPct / split;
-							const left = ((mark.atMs - from) / rangeMs) * 100 - barPct / 2 + index * width;
+							const left = ((mark.atMs - startMs) / rangeMs) * 100 - barPct / 2;
 							const height =
 								mark.kind === "missed"
 									? MISSED_BAR_PX
 									: Math.max(MIN_BAR_PX, (mark.durationMs / axis.maxMs) * PLOT_HEIGHT);
-							const selected = selectedRunId !== null && mark.ids.includes(selectedRunId);
+							const selected = mark.id === selectedRunId;
 							return (
 								<Tooltip key={mark.id}>
 									<TooltipTrigger
 										render={<button type="button" />}
 										data-slot="cron-bar"
 										data-selected={selected ? "" : undefined}
-										aria-label={markTip(mark, split > 1, pref).replaceAll("\n", ", ")}
+										aria-label={markTip(mark, pref).replaceAll("\n", ", ")}
 										onClick={() => {
 											onOpenRun(mark.id);
 										}}
 										className="group/bar absolute bottom-0 flex h-full cursor-pointer items-end border-0 bg-transparent p-0 outline-none data-selected:bg-[color-mix(in_oklch,var(--fg)_9%,transparent)]"
-										style={{ left: `${left.toFixed(2)}%`, width: `${Math.max(width, 0.3).toFixed(2)}%` }}
+										style={{ left: `${left.toFixed(2)}%`, width: `${barPct.toFixed(2)}%` }}
 									>
 										<span
 											className={cn(
@@ -214,7 +219,7 @@ export function CronChart({
 										/>
 									</TooltipTrigger>
 									<TooltipContent className="font-mono text-[11.5px] whitespace-pre-line">
-										{markTip(mark, split > 1, pref)}
+										{markTip(mark, pref)}
 									</TooltipContent>
 								</Tooltip>
 							);

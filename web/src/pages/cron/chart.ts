@@ -1,8 +1,13 @@
-import { CronRunOutcome, type CronRun } from "@gen/loco/deployment/v1/cron_pb";
+import type { Duration } from "@bufbuild/protobuf/wkt";
+import {
+	CronRunOutcome,
+	type CronRun,
+	type CronRunBucket,
+	type CronRunCounts,
+	type CronRunStats,
+} from "@gen/loco/deployment/v1/cron_pb";
 
 import { maybeTsMs } from "@/lib/time";
-
-import { runDurationMs } from "./runs";
 
 const HOUR_MS = 3_600_000;
 const DAY_MS = 24 * HOUR_MS;
@@ -36,9 +41,6 @@ export const MARK_CLASS: Record<MarkKind, string> = {
 	active: "bg-info",
 };
 
-/** The worst kinds win when several runs share one bar. */
-const RANK: Record<MarkKind, number> = { ok: 0, stopped: 1, missed: 2, active: 3, retry: 4, fail: 5 };
-
 export function runKind(run: CronRun): MarkKind {
 	switch (run.outcome) {
 		case CronRunOutcome.SUCCEEDED:
@@ -62,95 +64,79 @@ export function runAtMs(run: CronRun): number {
 	return maybeTsMs(run.startedAt) ?? maybeTsMs(run.scheduledAt) ?? 0;
 }
 
-function durationOf(run: CronRun, nowMs: number): number {
-	return run.outcome === CronRunOutcome.MISSED ? 0 : (runDurationMs(run, nowMs) ?? 0);
-}
-
-/** The run with the worst kind; the first of equals. */
-export function worstRun(runs: readonly CronRun[]): CronRun | undefined {
-	return runs.reduce<CronRun | undefined>(
-		(worst, r) => (worst === undefined || RANK[runKind(r)] > RANK[runKind(worst)] ? r : worst),
-		undefined,
-	);
-}
-
-/** One bar: a run, or the worst run of the time slice it stands for. */
+/** One bar of the runs chart: the worst run of an equal slice of the window. */
 export interface RunMark {
 	/** The run a click opens. */
 	id: string;
-	/** The region of the run; empty for a bar that stands for several. */
-	region: string;
 	atMs: number;
 	durationMs: number;
 	kind: MarkKind;
-	/** Every run the bar stands for. */
-	ids: string[];
-	/** Runs in the bar that did not succeed first time, by kind. */
-	notes: { atMs: number; kind: MarkKind }[];
+	/** The runs the bar stands for. */
+	counts: CronRunCounts;
 }
 
-/** The runs inside a range as bars, oldest first; past maxMarks runs, runs share a bar per time slice. */
-export function chartMarks(runs: readonly CronRun[], nowMs: number, rangeMs: number, maxMarks: number): RunMark[] {
-	const from = nowMs - rangeMs;
-	const inRange = runs.filter((r) => runAtMs(r) >= from).toSorted((a, b) => runAtMs(a) - runAtMs(b));
-	const single = (r: CronRun): RunMark => ({
-		id: r.id,
-		region: r.region,
-		atMs: runAtMs(r),
-		durationMs: durationOf(r, nowMs),
-		kind: runKind(r),
-		ids: [r.id],
-		notes: [],
-	});
-	if (inRange.length <= maxMarks) return inRange.map(single);
-	const slice = rangeMs / maxMarks;
-	const slots = new Map<number, CronRun[]>();
-	for (const r of inRange) {
-		const slot = Math.min(maxMarks - 1, Math.floor((runAtMs(r) - from) / slice));
-		slots.set(slot, [...(slots.get(slot) ?? []), r]);
-	}
-	return [...slots.entries()].flatMap(([slot, group]) => {
-		const worst = worstRun(group);
-		if (worst === undefined) return [];
+/** How long a protobuf duration lasts. */
+export function durationToMs(d: Duration | undefined): number {
+	return d === undefined ? 0 : Number(d.seconds) * 1000 + d.nanos / 1e6;
+}
+
+/** The runs of each bucket as bars; buckets split the window into bucketCount equal slices. */
+export function bucketMarks(
+	buckets: readonly CronRunBucket[],
+	bucketCount: number,
+	startMs: number,
+	windowMs: number,
+): RunMark[] {
+	return buckets.flatMap((bucket) => {
+		const run = bucket.worstRun;
+		if (run === undefined || bucket.counts === undefined) return [];
 		return [
 			{
-				id: worst.id,
-				region: "",
-				atMs: from + (slot + 0.5) * slice,
-				durationMs: Math.max(...group.map((r) => durationOf(r, nowMs))),
-				kind: runKind(worst),
-				ids: group.map((r) => r.id),
-				notes: group.filter((r) => runKind(r) !== "ok").map((r) => ({ atMs: runAtMs(r), kind: runKind(r) })),
+				id: run.id,
+				atMs: startMs + ((bucket.index + 0.5) / bucketCount) * windowMs,
+				durationMs: durationToMs(bucket.longestDuration),
+				kind: runKind(run),
+				counts: bucket.counts,
 			},
 		];
 	});
 }
 
+/** The runs in a bucket that did not succeed first time, one line per kind: "2 failed". */
+export function countNotes(counts: CronRunCounts): string[] {
+	const notes: [number, string][] = [
+		[counts.failed + counts.timedOut, "failed"],
+		[counts.retried, "succeeded on retry"],
+		[counts.missed, "missed"],
+		[counts.canceled, "canceled"],
+		[counts.active, "running"],
+	];
+	return notes.filter(([n]) => n > 0).map(([n, label]) => `${n.toString()} ${label}`);
+}
+
+/** The runs a counts message adds up. */
+export function totalRuns(counts: CronRunCounts): number {
+	return counts.succeeded + counts.failed + counts.timedOut + counts.canceled + counts.missed + counts.active;
+}
+
 export interface RunStats {
-	/** Share of finished runs that succeeded, retried or not; undefined with none. */
+	/** Share of finished runs that succeeded, retried or not, from 0 to 100; undefined with none. */
 	successRate: number | undefined;
 	medianMs: number | undefined;
 	longestMs: number | undefined;
 	longestAtMs: number | undefined;
 }
 
-/** Statistics over the finished runs in a range; missed, queued and running runs never finished and do not count. */
-export function runStats(runs: readonly CronRun[], nowMs: number, rangeMs: number): RunStats {
-	const from = nowMs - rangeMs;
-	const done = runs.filter((r) => {
-		const kind = runKind(r);
-		return runAtMs(r) >= from && kind !== "active" && kind !== "missed" && kind !== "stopped";
-	});
-	if (done.length === 0)
-		return { successRate: undefined, medianMs: undefined, longestMs: undefined, longestAtMs: undefined };
-	const timed = done.map((r) => ({ atMs: runAtMs(r), ms: durationOf(r, nowMs) })).toSorted((a, b) => a.ms - b.ms);
-	const longest = timed[timed.length - 1];
-	const succeeded = done.filter((r) => r.outcome === CronRunOutcome.SUCCEEDED).length;
+/** The statistics the API computed for the window. */
+export function runStats(stats: CronRunStats | undefined): RunStats {
+	const longest = stats?.longestRun;
+	const started = maybeTsMs(longest?.startedAt);
+	const finished = maybeTsMs(longest?.finishedAt);
 	return {
-		successRate: (succeeded / done.length) * 100,
-		medianMs: timed[Math.floor(timed.length / 2)]?.ms,
-		longestMs: longest?.ms,
-		longestAtMs: longest?.atMs,
+		successRate: stats?.successRate === undefined ? undefined : stats.successRate * 100,
+		medianMs: stats?.successRate === undefined ? undefined : durationToMs(stats.medianDuration),
+		longestMs: started === undefined || finished === undefined ? undefined : finished - started,
+		longestAtMs: started,
 	};
 }
 
@@ -189,8 +175,15 @@ export function axisLabel(ms: number): string {
 	return `${(ms / HOUR_MS).toString()}h`;
 }
 
-/** The range that shows enough runs to read: a day for jobs more than hourly, a week for daily, else a month. */
-export function defaultRange(stepMs: number | undefined): RangeValue {
-	if (stepMs === undefined) return "30d";
-	return stepMs < HOUR_MS ? "24h" : stepMs < DAY_MS ? "7d" : "30d";
+/** The range that shows enough runs to read: a day for jobs more than hourly, a week for hourly, else a month. */
+export function defaultRangeFor(schedule: string): RangeValue {
+	const text = schedule.trim().toLowerCase();
+	if (text === "@hourly") return "7d";
+	const [minute = "", hour = ""] = text.split(/\s+/);
+	if (/[*/,-]/.test(minute) && !text.startsWith("@")) return "24h";
+	if (/[*/,-]/.test(hour) && !text.startsWith("@")) return "7d";
+	return "30d";
 }
+
+/** How many buckets split each range into bars wide enough to read. */
+export const BUCKETS: Record<RangeValue, number> = { "24h": 96, "7d": 84, "30d": 60 };

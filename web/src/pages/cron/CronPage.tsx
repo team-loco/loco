@@ -44,8 +44,7 @@ import { useNow } from "@/hooks/useNow";
 import { useWidth } from "@/hooks/useWidth";
 import { workspaceResourcesKey, workspaceResourcesOptions } from "@/hooks/workspaceResources";
 import { configuredCron, describeSchedule } from "@/lib/cron";
-import { nextRuns } from "@/lib/cron-times";
-import { deploymentImage, deploymentRegions, getCronSpec } from "@/lib/deployment-utils";
+import { deploymentImage, deploymentRegions, getCronSpec, principalLabel } from "@/lib/deployment-utils";
 import { windowValues } from "@/lib/obs-time";
 import { toastConnectError } from "@/lib/error-handler";
 import { environmentStatus } from "@/lib/resource-status";
@@ -60,26 +59,21 @@ import { createDeployments } from "@/pages/resource/redeploy";
 import { Switcher } from "@/pages/resource/ResourceHeader";
 import { SpecDialogContent } from "@/pages/resource/SpecDialog";
 
-import { defaultRange, RANGES } from "./chart";
+import { BUCKETS, RANGES, defaultRangeFor } from "./chart";
 import { CronChart } from "./CronChart";
 import { CronIncident } from "./CronIncident";
 import { CronRegions } from "./CronRegions";
 import { CronSchedule } from "./CronSchedule";
-import { logWindow, runLogQuery } from "./runs";
+import { logWindow, relativeLabel, runLogQuery } from "./runs";
 import { CRON_STATE_STYLE, cronSnapshot, cronState } from "./state";
 import { CronRuns, RUN_PARAMS } from "./CronRuns";
 import { CronRunSheet } from "./CronRunSheet";
 import { CronSettingsView } from "./CronSettings";
 import { useCronActions } from "./useCronActions";
+import { useCronActivity } from "./useCronActivity";
 
 const CLOCK_TICK_MS = 30_000;
 const HISTORY = ["runs", "deployments"] as const;
-
-/** The gap between two scheduled times, undefined when the schedule gives fewer than two. */
-function scheduleStepMs(schedule: string, timeZone: string, nowMs: number): number | undefined {
-	const [first, second] = nextRuns(schedule, timeZone, nowMs, 2);
-	return first === undefined || second === undefined ? undefined : second - first;
-}
 
 type Modal =
 	| { kind: "spec"; deploymentId: string; compareId: string | null; shown: Deployment[] }
@@ -198,15 +192,28 @@ export function CronPage({
 	const canAct = canWrite && !actions.pending && environmentId !== undefined;
 	const writeHint = canWrite ? undefined : NEEDS_WRITE;
 	const snapshot = cronSnapshot(environment);
-	const state = cronState(paused, snapshot.actives, snapshot.last);
-	const failed = state === "failing" ? snapshot.last : undefined;
+	const chartRange = range ?? defaultRangeFor(config?.schedule ?? version?.schedule ?? "");
+	const rangeMs = RANGES.find((r) => r.value === chartRange)?.ms ?? 0;
+	const { query: activityQuery, startMs } = useCronActivity({
+		environmentId: envId,
+		resourceIds: [resource.id],
+		windowMs: rangeMs,
+		bucketCount: BUCKETS[chartRange],
+		nowMs,
+	});
+	const activity = activityQuery.data?.crons[0];
+	const last = activity?.lastFinishedRun ?? snapshot.last;
+	const upcoming = (activity?.nextRuns ?? []).map((t) => maybeTsMs(t) ?? 0);
+	const state = cronState(paused, snapshot.actives, last);
+	const failed = state === "failing" ? last : undefined;
 	const configured = Object.entries(config?.regions ?? {})
 		.filter(([, target]) => target.enabled)
 		.map(([name]) => name);
 	const schedule = config?.schedule ?? version?.schedule ?? "";
 	const timeZone = (config?.timeZone ?? version?.timeZone ?? "") || "UTC";
-	const nextLabel = snapshot.nextMs === undefined ? "" : formatDateTime(snapshot.nextMs, false, false, pref);
-	const chartRange = range ?? defaultRange(scheduleStepMs(schedule, timeZone, nowMs));
+	const nextLabel = upcoming[0] === undefined ? "" : formatDateTime(upcoming[0], false, false, pref);
+	const pausedBy = activity?.pause?.pausedBy;
+	const pausedAt = maybeTsMs(activity?.pause?.pausedAt);
 	const incidentLogsHref = (run: CronRun) => {
 		const span = logWindow(maybeTsMs(run.startedAt), maybeTsMs(run.finishedAt), nowMs);
 		return runLogsLink(run.id, span.from, span.to);
@@ -265,8 +272,8 @@ export function CronPage({
 					<Button
 						variant="outline"
 						size="sm"
-						disabled={!canAct || paused}
-						title={writeHint ?? (paused ? "Resume the cron job to run it" : undefined)}
+						disabled={!canAct}
+						title={writeHint}
 						onClick={() => void actions.runNow()}
 					>
 						<PlayIcon />
@@ -357,7 +364,10 @@ export function CronPage({
 										</Button>
 									}
 								>
-									Schedule paused. No runs start until you resume it, and Run now is off too.
+									Schedule paused
+									{pausedBy === undefined ? "" : ` by ${principalLabel(pausedBy)}`}
+									{pausedAt === undefined ? "" : ` ${relativeLabel(pausedAt, nowMs)}`}. No runs start until you resume
+									it. Run now still works.
 								</Notice>
 							)}
 							{snapshot.actives.map((run) => (
@@ -400,8 +410,8 @@ export function CronPage({
 								timeZone={timeZone}
 								regions={configured}
 								paused={paused}
-								last={snapshot.last}
-								nextMs={snapshot.nextMs}
+								last={last}
+								upcoming={upcoming}
 								nowMs={nowMs}
 								onChange={changeSchedule}
 								onOpenRun={(id) => void setParams({ run: id })}
@@ -413,13 +423,15 @@ export function CronPage({
 								onOpenRun={(id) => void setParams({ run: id })}
 							/>
 							<CronChart
-								resourceId={resource.id}
-								environmentId={envId}
-								regions={regionNames}
+								activity={activity}
+								loading={activityQuery.isPending}
+								error={activityQuery.error}
+								onRetry={activityQuery.refetch}
 								range={chartRange}
 								onRange={(next) => void setParams({ range: next })}
+								startMs={startMs}
 								selectedRunId={runId}
-								firstRun={paused ? "" : nextLabel}
+								firstRun={nextLabel}
 								nowMs={nowMs}
 								onOpenRun={(id) => void setParams({ run: id })}
 							/>
