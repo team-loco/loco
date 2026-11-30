@@ -117,7 +117,6 @@ export function Dashboard() {
 			) : (
 				<>
 					<Totals
-						key={active.id}
 						actions={
 							<NewResourceMenu
 								serviceHref={newResourcePath(orgId, workspaceId, { env: active.slug })}

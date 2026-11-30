@@ -393,10 +393,9 @@ function TrafficCard({
 	buckets: readonly DeploymentBucket[];
 	nowMs: number;
 }) {
-	const priorStepMs = stepSeconds(windows.prior.endMs - windows.prior.startMs) * 1000;
 	const perResource = trafficTotals(current, spec.field, stepMs, windows.current);
 	const total = sumTotals(perResource);
-	const change = changeLabel(total, sumTotals(trafficTotals(prior, spec.field, priorStepMs, windows.prior)));
+	const change = changeLabel(total, sumTotals(trafficTotals(prior, spec.field, stepMs, windows.prior)));
 	const shown = state === "error" || total === undefined ? "—" : spec.format(total);
 	const rows = [...perResource.entries()]
 		.filter(([, amount]) => amount > 0)
@@ -488,16 +487,14 @@ export function Totals({
 	const [range, setRange] = useQueryState("range", rangeParser);
 	const multiTenant = useMultiTenant();
 	const spanMs = RANGE_DAYS[range] * DAY_MS;
-	const requestedStepMs = stepSeconds(spanMs) * 1000;
+	const stepMs = stepSeconds(spanMs) * 1000;
 	const scope = { workspaceId, environmentId, resourceIds: [], spanMs };
-	const priorEndMs = Math.floor(nowMs / requestedStepMs) * requestedStepMs - spanMs;
 	const traffic = useTraffic(scope);
+	const priorEndMs = Math.floor(nowMs / stepMs) * stepMs - spanMs;
 	const prior = useTraffic({ ...scope, endMs: priorEndMs });
-	const stepMs = stepSeconds(traffic.spanMs) * 1000;
-	const displayedRange = RANGES.find((r) => RANGE_DAYS[r] * DAY_MS === traffic.spanMs) ?? range;
 	const windows = {
-		current: { startMs: traffic.endMs - traffic.spanMs, endMs: traffic.endMs },
-		prior: { startMs: prior.endMs - prior.spanMs, endMs: prior.endMs },
+		current: { startMs: traffic.endMs - spanMs, endMs: traffic.endMs },
+		prior: { startMs: priorEndMs - spanMs, endMs: priorEndMs },
 	};
 	const state = traffic.isLoading ? "loading" : traffic.error !== null ? "error" : "ready";
 	const trafficIds = [...new Set([...traffic.points, ...prior.points].map((p) => p.resourceId))].toSorted();
@@ -511,7 +508,7 @@ export function Totals({
 			environmentId,
 			startTime: msToTimestamp(windows.current.startMs),
 			endTime: msToTimestamp(windows.current.endMs),
-			bucketCount: RANGE_BUCKETS[displayedRange],
+			bucketCount: RANGE_BUCKETS[range],
 			maxResourceNames: MARKER_NAMES,
 		},
 		{ enabled: state === "ready" },
@@ -574,10 +571,10 @@ export function Totals({
 						key={spec.label}
 						spec={spec}
 						current={traffic.points}
-						prior={prior.spanMs === traffic.spanMs ? prior.points : []}
+						prior={prior.points}
 						stepMs={stepMs}
 						windows={windows}
-						range={displayedRange}
+						range={range}
 						state={state}
 						names={names}
 						deleted={deleted}
