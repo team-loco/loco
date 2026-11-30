@@ -22,6 +22,7 @@ import { SegmentedChoice } from "@/components/design/SegmentedChoice";
 import { Skeleton } from "@/components/design/Skeleton";
 import { Input } from "@/components/design/Input";
 import { metricsQueryOptions } from "@/hooks/useQueryMetrics";
+import { useHeldError } from "@/hooks/useHeldError";
 import { useNow } from "@/hooks/useNow";
 import { useCurrentDeployments } from "@/hooks/useWorkspaceDeployments";
 import { aroundWindow, resolveWindow, stepSeconds, windowSpan } from "@/lib/obs-time";
@@ -355,6 +356,11 @@ export function MetricsView() {
 		? pathLatencySeries(pathQuery.data?.buckets ?? [], prefs.percentile, colors)
 		: (series[4] ?? []);
 	const latencyQuery = pathMode ? pathQuery : queries[4]!;
+	const metricQueries = [...queries.filter((_, index) => visibility[index]), ...(pathMode ? [pathQuery] : [])];
+	const allMetricsFailed = metricQueries.every((query) => query.isError);
+	const metricsFetching = metricQueries.some((query) => query.isFetching);
+	const metricsRecovered = metricQueries.some((query) => query.isSuccess);
+	const metricsError = useHeldError(allMetricsFailed ? queries[0]!.error : null, metricsFetching && !metricsRecovered);
 	let selectionError: ReactNode;
 	if (selectedError !== null)
 		selectionError = (
@@ -397,13 +403,12 @@ export function MetricsView() {
 			</>
 		);
 	}
-	const metricQueries = [...queries.filter((_, index) => visibility[index]), ...(pathMode ? [pathQuery] : [])];
-	if (enabled && metricQueries.every((query) => query.isError)) {
+	if (enabled && metricsError !== null) {
 		return (
 			<>
 				<ViewHeader />
 				<ErrorState
-					error={queries[0]!.error}
+					error={metricsError}
 					what="metrics"
 					rpc={queryMetrics}
 					onRetry={async () => await Promise.all(metricQueries.map(async (query) => await query.refetch()))}
