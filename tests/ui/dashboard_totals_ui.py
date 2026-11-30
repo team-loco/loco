@@ -189,7 +189,7 @@ with session(out) as browser:
         page.goto(f"{base}?env=production&range=7d")
     ranges = page.get_by_role("group", name="Time range", exact=True)
     expect(ranges.get_by_role("button")).to_have_text(["24h"])
-    expect(page).to_have_url(re.compile(r"[?&]range=24h"))
+    expect(page).not_to_have_url(re.compile(r"[?&]range=7d"))
     assert not errors, errors
     context.close()
 

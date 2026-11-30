@@ -974,6 +974,9 @@ with session(out) as browser:
     expect(malformed).to_contain_text("The trace ID looks invalid")
     expect(malformed).not_to_contain_text("no longer available")
     page.goto(state["ui_url"] + base + "&trace=" + trace)
+    context.unroute(
+        "**/loco.workspace.v1.WorkspaceService/GetWorkspace*", one_day_retention
+    )
     call(
         state,
         "loco.workspace.v1.WorkspaceService/UpdateWorkspace",
