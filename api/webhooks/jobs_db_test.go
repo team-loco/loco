@@ -87,3 +87,23 @@ func TestARolledBackRecordQueuesNoDelivery(t *testing.T) {
 		t.Fatalf("after rollback: %d deliveries, %d jobs, want none", deliveries, jobs)
 	}
 }
+
+func TestAJobRunAgainAfterItsOutcomeSendsNothing(t *testing.T) {
+	f := newFixture(t)
+	hook, secret := f.webhook(t, f.workspaceID)
+	r := newReceiver(t, secret)
+	f.setURL(t, hook.ID, r.srv.URL)
+	f.record(t, f.workspaceID, events.BuildFailed)
+	worker := f.worker(f.provider, true)
+	f.deliverDue(t.Context(), t, worker)
+	if _, err := f.pool.Exec(t.Context(), "UPDATE river_job SET state = 'available', finalized_at = NULL"); err != nil {
+		t.Fatal(err)
+	}
+	f.deliverDue(t.Context(), t, worker)
+	if got := len(r.types()); got != 1 {
+		t.Fatalf("receiver got %d deliveries, want 1", got)
+	}
+	if row := f.deliveries(t, hook.ID)[0]; row.Status != webhooks.StatusSucceeded || row.Attempts != 1 {
+		t.Fatalf("delivery = %+v, want succeeded after one attempt", row)
+	}
+}
