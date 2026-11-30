@@ -133,7 +133,9 @@ function ProblemLog({
 					</span>
 				</div>
 			))}
-			{href !== undefined && <LogsLink href={href} />}
+			{href !== undefined && (
+				<LogsLink href={href} className="static justify-end px-3 pt-1 sm:absolute sm:px-0 sm:pt-0" />
+			)}
 		</div>
 	);
 }
