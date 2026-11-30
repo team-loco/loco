@@ -4,7 +4,7 @@ import { useState, type PointerEvent, type ReactNode } from "react";
 import { Skeleton } from "@/components/design/Skeleton";
 import { PartialError } from "@/components/design/ErrorState";
 import { TimeAxis } from "@/components/design/TimeAxis";
-import { getErrorMessage } from "@/lib/error-handler";
+import { getErrorDetail } from "@/lib/error-handler";
 import { formatCount } from "@/lib/format";
 import { tsMs } from "@/lib/time";
 import { useTimePreferences } from "@/lib/use-time-preferences";
@@ -174,7 +174,7 @@ export function TraceOverview({
 		return (
 			<PartialError
 				title="Couldn’t load the trace overview"
-				detail={getErrorMessage(error, "The trace overview could not load")}
+				detail={getErrorDetail(error, "The trace overview could not load")}
 				error={error}
 				onRetry={onRetry}
 			/>

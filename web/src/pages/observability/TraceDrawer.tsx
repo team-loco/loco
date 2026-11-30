@@ -2,7 +2,7 @@ import { useQuery } from "@connectrpc/connect-query";
 import { getWorkspace } from "@gen/loco/workspace/v1/workspace-WorkspaceService_connectquery";
 import { EmptyHero } from "@/components/design/EmptyHero";
 import { PartialError } from "@/components/design/ErrorState";
-import { getErrorMessage } from "@/lib/error-handler";
+import { getErrorDetail } from "@/lib/error-handler";
 import { Spinner } from "@/components/design/Spinner";
 import { useRef, useState, type KeyboardEventHandler } from "react";
 
@@ -132,7 +132,7 @@ function TraceView({
 							<PartialError
 								error={error}
 								title={trace === undefined ? "Couldn’t load this trace" : "Couldn’t refresh this trace"}
-								detail={getErrorMessage(error, "The trace request failed")}
+								detail={getErrorDetail(error, "The trace request failed")}
 								onRetry={onRetry}
 							/>
 							{trace !== undefined && (

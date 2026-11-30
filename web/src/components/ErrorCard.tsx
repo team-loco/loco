@@ -3,7 +3,7 @@ import { toast } from "@/lib/toast";
 
 import { Button } from "@/components/design/Button";
 import { useCopy } from "@/hooks/useCopy";
-import { getErrorMessage, requestId as errorRequestId } from "@/lib/error-handler";
+import { getErrorDetail, requestId as errorRequestId } from "@/lib/error-handler";
 import { cn } from "@/lib/utils";
 
 interface ErrorCardProps {
@@ -15,7 +15,7 @@ interface ErrorCardProps {
 export function ErrorCard({ error, fallbackMessage = "Failed to load data", minHeight = "min-h-96" }: ErrorCardProps) {
 	const [copiedKey, copy] = useCopy(2000);
 	const copied = copiedKey !== null;
-	const errorMessage = getErrorMessage(error, fallbackMessage);
+	const errorMessage = getErrorDetail(error, fallbackMessage);
 	const requestId = errorRequestId(error);
 
 	const handleCopy = () => {

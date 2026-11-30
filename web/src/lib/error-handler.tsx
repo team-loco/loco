@@ -25,6 +25,13 @@ function rawMessage(error: unknown): string {
 }
 
 export function getErrorMessage(error: unknown, fallback = "An error occurred"): string {
+	const detail = getErrorDetail(error, fallback);
+	const id = requestId(error);
+	return id === null ? detail : `${detail} Request ID: ${id}`;
+}
+
+/** A readable cause for renderers that display request metadata separately. */
+export function getErrorDetail(error: unknown, fallback = "An error occurred"): string {
 	if (error instanceof ConnectError) {
 		return formatErrorMessage(rawMessage(error) || fallback);
 	} else if (error instanceof Error) {

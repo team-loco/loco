@@ -18,7 +18,7 @@ import { useHeldWhileClosed } from "@/hooks/useHeldWhileClosed";
 import { scopeReady as canRun } from "@/hooks/observabilityScope";
 import { useTokenPage } from "@/hooks/useTokenPage";
 import { useTraceBuckets } from "@/hooks/useTraceBuckets";
-import { getErrorMessage, isUnimplemented } from "@/lib/error-handler";
+import { getErrorDetail, isUnimplemented } from "@/lib/error-handler";
 import { formatCount } from "@/lib/format";
 import { resolveWindow, WINDOW_PARSERS, windowValues, type TimeWindow } from "@/lib/obs-time";
 import { pageTokensParser, pagingParsers, tokenPageLabel, tokenPager } from "@/lib/paging";
@@ -328,7 +328,7 @@ function TraceSession({
 					<div className="px-5 py-3">
 						<PartialError
 							title="Couldn’t load traces"
-							detail={getErrorMessage(listFailure, "The trace list request failed")}
+							detail={getErrorDetail(listFailure, "The trace list request failed")}
 							error={listFailure}
 							onRetry={browse.refetch}
 						/>
