@@ -1,0 +1,255 @@
+package apps
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"testing"
+	"time"
+
+	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
+	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
+	"github.com/team-loco/loco/internal/locofile"
+	"github.com/team-loco/loco/tests/e2e/platform"
+)
+
+const (
+	// cronRunTimeout covers a tick a minute away, the Job's pod start and the run report.
+	cronRunTimeout = 4 * time.Minute
+	everyMinute    = "* * * * *"
+	// yearly never ticks during a test, so only Run now starts runs.
+	yearly = "0 0 1 1 *"
+	// queuedRunHold is how long a queued run must stay pending behind an active run.
+	queuedRunHold = 20 * time.Second
+)
+
+var (
+	errNoMatchingRun   = errors.New("no run matches yet")
+	errNoMissedTicks   = errors.New("no paused scheduled time is recorded yet")
+	errNotYearly       = errors.New("the next scheduled time is not the yearly one")
+	errNoNextRun       = errors.New("the cluster reports no next scheduled time")
+	errCronJobsRemain  = errors.New("the cron job's Jobs remain")
+	errResourceRemains = errors.New("the cron job still exists")
+	queuedRun          = regexp.MustCompile(`Queued run (\S+) of`)
+)
+
+// TestACronJobRunsOnItsSchedule checks a crons-only file creates a cron job whose scheduled run
+// succeeds, that a new schedule reaches the cluster, and that dropping the cron job from the file
+// deletes it and its Jobs.
+func TestACronJobRunsOnItsSchedule(t *testing.T) {
+	t.Parallel()
+	w := p.NewTenant(t)
+	const app = "e2e-cron-schedule"
+	marker := "cron-ran-" + platform.RandomHex(8)
+	dir := t.TempDir()
+	platform.WriteLocoFile(t, dir, cronFile(app, everyMinute, "sh", "-ec", "echo "+marker))
+	w.MustLoco(t, dir, "deploy", "--yes", "--wait")
+	resourceID := w.ResourceID(t, app)
+
+	run := waitRun(t, resourceID, w.EnvironmentID, "a scheduled run to succeed", func(run *deploymentv1.CronRun) bool {
+		return run.GetTrigger() == deploymentv1.CronRunTrigger_CRON_RUN_TRIGGER_SCHEDULE &&
+			run.GetOutcome() == deploymentv1.CronRunOutcome_CRON_RUN_OUTCOME_SUCCEEDED
+	})
+	if run.GetExitCode() != 0 || run.GetAttemptCount() != 1 {
+		t.Fatalf("run = %v, want one attempt that exited 0", run)
+	}
+	platform.WriteLocoFile(t, dir, cronFile(app, yearly, "sh", "-ec", "echo "+marker))
+	w.MustLoco(t, dir, "deploy", "--yes", "--wait")
+	platform.Eventually(t, cronRunTimeout, "the yearly schedule on the cluster", func(ctx context.Context) error {
+		next, err := nextRunAt(ctx, w, app)
+		if err != nil {
+			return err
+		}
+		if want := nextNewYear(time.Now()); !next.Equal(want) {
+			return fmt.Errorf("%w: %s, want %s", errNotYearly, next, want)
+		}
+		return nil
+	})
+
+	emptyFile := "version: 1\npartial: " + app + "\ncrons: {}\n"
+	if err := os.WriteFile(filepath.Join(dir, locofile.FileName), []byte(emptyFile), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	w.MustLoco(t, dir, "infra", "apply", "--yes", "--confirm-destructive")
+	platform.Eventually(t, cronRunTimeout, "the cron job and its Jobs to be deleted", func(ctx context.Context) error {
+		_, err := w.Resource(ctx, app)
+		if err == nil {
+			return errResourceRemains
+		}
+		if !platform.IsNotFound(err) {
+			return err
+		}
+		jobs, err := p.Kubectl(ctx, "-n", w.Namespace, "get", "jobs", "-o", "name")
+		if err != nil {
+			return err
+		}
+		if strings.Contains(jobs, resourceID) {
+			return fmt.Errorf("%w:\n%s", errCronJobsRemain, jobs)
+		}
+		return nil
+	})
+}
+
+// TestRunNowRetriesAFailedRunAndCancelsARunningOne checks Run now starts a run that fails after
+// its retry with the exit code reported, that a second Run now waits while a run is active, and
+// that canceling a running run stops it and starts the waiting one.
+func TestRunNowRetriesAFailedRunAndCancelsARunningOne(t *testing.T) {
+	t.Parallel()
+	w := p.NewTenant(t)
+	const app = "e2e-cron-run-now"
+	dir := t.TempDir()
+	file := cronFile(app, yearly, "sh", "-ec", "exit 3")
+	failing := file.Crons[app]
+	failing.Retries = new(int32(1))
+	file.Crons[app] = failing
+	platform.WriteLocoFile(t, dir, file)
+	w.MustLoco(t, dir, "deploy", "--yes", "--wait")
+	resourceID := w.ResourceID(t, app)
+
+	result := w.Loco(t.Context(), dir, nil, "resource", "run", app, "--wait")
+	if result.Err == nil || !strings.Contains(result.Stdout, "· failed") {
+		t.Fatalf("Run now of a failing job: %v\n%s", result.Err, result.Output())
+	}
+	failed := waitRun(t, resourceID, w.EnvironmentID, "the failed manual run", func(run *deploymentv1.CronRun) bool {
+		return run.GetTrigger() == deploymentv1.CronRunTrigger_CRON_RUN_TRIGGER_MANUAL &&
+			run.GetOutcome() == deploymentv1.CronRunOutcome_CRON_RUN_OUTCOME_FAILED
+	})
+	if failed.GetExitCode() != 3 || failed.GetAttemptCount() != 2 {
+		t.Fatalf("run = %v, want two attempts that exited 3", failed)
+	}
+
+	platform.WriteLocoFile(t, dir, cronFile(app, yearly, "sh", "-ec", "sleep 600"))
+	w.MustLoco(t, dir, "deploy", "--yes", "--wait")
+	runID := runNow(t, w, dir, app)
+	waitOutcome(t, resourceID, w.EnvironmentID, runID, deploymentv1.CronRunOutcome_CRON_RUN_OUTCOME_RUNNING)
+
+	queuedID := runNow(t, w, dir, app)
+	time.Sleep(queuedRunHold)
+	waitOutcome(t, resourceID, w.EnvironmentID, queuedID, deploymentv1.CronRunOutcome_CRON_RUN_OUTCOME_PENDING)
+
+	w.MustLoco(t, dir, "resource", "cancel", app, "--run", runID)
+	waitOutcome(t, resourceID, w.EnvironmentID, runID, deploymentv1.CronRunOutcome_CRON_RUN_OUTCOME_CANCELED)
+	waitOutcome(t, resourceID, w.EnvironmentID, queuedID, deploymentv1.CronRunOutcome_CRON_RUN_OUTCOME_RUNNING)
+	w.MustLoco(t, dir, "resource", "cancel", app, "--run", queuedID)
+	waitOutcome(t, resourceID, w.EnvironmentID, queuedID, deploymentv1.CronRunOutcome_CRON_RUN_OUTCOME_CANCELED)
+}
+
+// runNow starts a run with Run now and returns its ID.
+func runNow(t *testing.T, w *platform.Workspace, dir, app string) string {
+	t.Helper()
+	queued := w.MustLoco(t, dir, "resource", "run", app)
+	match := queuedRun.FindStringSubmatch(queued.Stdout)
+	if match == nil {
+		t.Fatalf("Run now printed no run:\n%s", queued.Output())
+	}
+	return match[1]
+}
+
+// waitOutcome waits for the run to reach outcome.
+func waitOutcome(t *testing.T, resourceID, environmentID, runID string, outcome deploymentv1.CronRunOutcome) {
+	t.Helper()
+	waitRun(t, resourceID, environmentID, "run "+runID+" "+outcome.String(), func(run *deploymentv1.CronRun) bool {
+		return run.GetId() == runID && run.GetOutcome() == outcome
+	})
+}
+
+// TestPausingACronJobRecordsItsMissedTimes checks a paused cron job refuses Run now and records
+// its scheduled times as missed, and runs on schedule again once resumed.
+func TestPausingACronJobRecordsItsMissedTimes(t *testing.T) {
+	t.Parallel()
+	w := p.NewTenant(t)
+	const app = "e2e-cron-pause"
+	dir := t.TempDir()
+	platform.WriteLocoFile(t, dir, cronFile(app, everyMinute, "sh", "-ec", "true"))
+	w.MustLoco(t, dir, "deploy", "--yes", "--wait")
+	resourceID := w.ResourceID(t, app)
+
+	w.MustLoco(t, dir, "resource", "pause", app)
+	if result := w.Loco(t.Context(), dir, nil, "resource", "run", app); result.Err == nil {
+		t.Fatalf("Run now of a paused job started a run:\n%s", result.Output())
+	}
+	platform.Eventually(t, cronRunTimeout, "a scheduled time missed while paused", func(ctx context.Context) error {
+		missed, err := p.User.Resource.ListCronMissedTicks(ctx, &resourcev1.ListCronMissedTicksRequest{
+			ResourceId: resourceID, EnvironmentId: w.EnvironmentID,
+		})
+		if err != nil {
+			return err
+		}
+		for _, ticks := range missed.GetMissed() {
+			if ticks.GetReason() == deploymentv1.CronMissedReason_CRON_MISSED_REASON_PAUSED {
+				return nil
+			}
+		}
+		return errNoMissedTicks
+	})
+
+	resumed := time.Now()
+	w.MustLoco(t, dir, "resource", "resume", app)
+	waitRun(t, resourceID, w.EnvironmentID, "a scheduled run after resuming", func(run *deploymentv1.CronRun) bool {
+		return run.GetTrigger() == deploymentv1.CronRunTrigger_CRON_RUN_TRIGGER_SCHEDULE &&
+			run.GetOutcome() == deploymentv1.CronRunOutcome_CRON_RUN_OUTCOME_SUCCEEDED &&
+			run.GetScheduledAt().AsTime().After(resumed)
+	})
+}
+
+// cronFile declares one cron job of the public image in the run's region.
+func cronFile(name, schedule string, command ...string) locofile.File {
+	size := platform.OneReplica()
+	return locofile.File{Partial: name, Crons: map[string]locofile.Cron{name: {
+		Image:    p.PublicImage,
+		Command:  command,
+		Schedule: schedule,
+		Regions:  map[string]locofile.CronRegion{p.Region: {CPU: size.CPU, Memory: size.Memory}},
+	}}}
+}
+
+// waitRun waits for a run of the cron job that match accepts and returns it.
+func waitRun(
+	t *testing.T,
+	resourceID, environmentID, what string,
+	match func(*deploymentv1.CronRun) bool,
+) *deploymentv1.CronRun {
+	t.Helper()
+	var found *deploymentv1.CronRun
+	platform.Eventually(t, cronRunTimeout, what, func(ctx context.Context) error {
+		runs, err := p.User.Resource.ListCronRuns(ctx, &resourcev1.ListCronRunsRequest{
+			ResourceId: resourceID, EnvironmentId: environmentID,
+		})
+		if err != nil {
+			return err
+		}
+		for _, run := range runs.GetRuns() {
+			if match(run) {
+				found = run
+				return nil
+			}
+		}
+		return fmt.Errorf("%w: %v", errNoMatchingRun, runs.GetRuns())
+	})
+	return found
+}
+
+// nextNewYear is the first midnight of January 1, UTC, after now: the yearly schedule's next tick.
+func nextNewYear(now time.Time) time.Time {
+	return time.Date(now.UTC().Year()+1, time.January, 1, 0, 0, 0, 0, time.UTC)
+}
+
+// nextRunAt is the next scheduled time the cron job's cluster reports for the run's region.
+func nextRunAt(ctx context.Context, w *platform.Workspace, app string) (time.Time, error) {
+	resource, err := w.Resource(ctx, app)
+	if err != nil {
+		return time.Time{}, err
+	}
+	for _, environment := range resource.GetEnvironmentStatuses() {
+		for _, region := range environment.GetRegions() {
+			if next := region.GetCron().GetNextRunAt(); next != nil {
+				return next.AsTime(), nil
+			}
+		}
+	}
+	return time.Time{}, errNoNextRun
+}
