@@ -174,7 +174,9 @@ export function CronSettingsView({
 		imageProblem !== null,
 		nameProblem !== null,
 	];
-	const blocked = problems.some(Boolean) ? "Fix the highlighted fields first." : null;
+	let blocked: string | null = null;
+	if (nameEdited && !taken.ready) blocked = "Resource names must load before saving";
+	else if (problems.some(Boolean)) blocked = "Fix the highlighted fields first.";
 	const defaults = configQuery.data;
 	const regions = regionsQuery.data?.regions ?? [];
 	const existing = sizesOf(config, version);
