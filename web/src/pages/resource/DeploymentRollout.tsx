@@ -61,22 +61,9 @@ interface Line {
 	replica?: string;
 }
 
-export function LogsLink({
-	href,
-	replicaHref,
-	className,
-}: {
-	href: string;
-	replicaHref?: string | undefined;
-	className?: string;
-}) {
+export function LogsLink({ href, className }: { href: string; className?: string }) {
 	return (
 		<span className={cn("absolute top-2.5 right-3.5 flex items-center gap-3 font-sans", className)}>
-			{replicaHref !== undefined && (
-				<Button variant="link" nativeButton={false} render={<Link to={replicaHref} />}>
-					Replica logs
-				</Button>
-			)}
 			<Button variant="link" nativeButton={false} render={<Link to={href} />}>
 				Open in Logs
 			</Button>
@@ -146,13 +133,7 @@ function ProblemLog({
 					</span>
 				</div>
 			))}
-			{href !== undefined && (
-				<LogsLink
-					href={href}
-					replicaHref={replica === "" ? undefined : href}
-					className="static justify-end px-3 pt-1 sm:absolute sm:px-0 sm:pt-0"
-				/>
-			)}
+			{href !== undefined && <LogsLink href={href} />}
 		</div>
 	);
 }

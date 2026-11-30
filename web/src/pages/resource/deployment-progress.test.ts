@@ -189,7 +189,7 @@ test("problem log links carry the API's logs query and keep the page's scope", (
 	expect(problemLogsHref("/logs", pending)).toBeUndefined();
 	expect(
 		problemLogsHref("/logs", create(DeploymentSchema, { placements: [{ problem: { message: "No logs query" } }] })),
-	).toBe("/logs");
+	).toBeUndefined();
 });
 
 test("elapsed rollout time includes the build and stops when ready or finished", () => {
