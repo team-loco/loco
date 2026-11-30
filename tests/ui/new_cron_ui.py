@@ -110,7 +110,7 @@ with session(out) as browser:
     assert sql(state, f"SELECT type FROM resources WHERE id='{resource}';") == "cron"
     expect(page.get_by_role("heading", level=1)).to_have_text(name)
     expect(page.get_by_role("button", name="Run now", exact=True)).to_be_visible()
-    expect(page.get_by_text("Every day at 03:00").first).to_be_visible()
+    expect(page.locator("dd", has_text="Every day at 03:00")).to_be_visible()
     with expect_rpc(
         page, "TriggerCronRun", lambda body: body.get("resourceId") == resource
     ):
