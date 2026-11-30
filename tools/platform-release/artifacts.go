@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 )
 
 const (
@@ -321,10 +322,23 @@ func (t *tool) pullUpstream(directory, name, settingsPath, version string) (arti
 	if !ok {
 		return artifact{}, fmt.Errorf("%s repository must be a string", settingsPath)
 	}
-	if _, err = t.run(
-		"helm", "pull", chart, "--repo", repository, "--version", version, "--destination", directory,
-	); err != nil {
-		return artifact{}, err
+	for attempt := range 3 {
+		_, err = t.run(
+			"helm", "pull", chart, "--repo", repository, "--version", version, "--destination", directory,
+		)
+		if err == nil {
+			break
+		}
+		if attempt == 2 {
+			return artifact{}, err
+		}
+		delay := time.Duration(attempt+1) * 5 * time.Second
+		fmt.Fprintf(os.Stderr, "helm pull %s failed; retrying in %s\n", chart, delay)
+		select {
+		case <-t.ctx.Done():
+			return artifact{}, t.ctx.Err()
+		case <-time.After(delay):
+		}
 	}
 	data, err := os.ReadFile(filepath.Join(directory, chart+"-"+version+".tgz"))
 	if err != nil {
