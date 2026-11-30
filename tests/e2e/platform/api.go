@@ -23,6 +23,8 @@ const (
 	registryAccessTokenLifetime     = "1m"
 	registryPullCredentialLifetime  = "1m"
 	registryCredentialCheckInterval = "10s"
+	// telemetryPurgeDelay outlasts the proxy's 30s placement cache and keeps purge tests short.
+	telemetryPurgeDelay = "40s"
 	// systemAdmin is the admin the API's LOCO_SYSTEM_ADMINS lists.
 	systemAdmin = "loco-admin@test.local"
 	// DashboardOrigin is the browser origin the API allows.
@@ -79,6 +81,7 @@ func (p *Platform) startAPI(ctx context.Context, name string, port int) error {
 		"CLICKHOUSE_DB=" + p.values.clickhouseDB,
 		"CLICKHOUSE_QUERY_TIMEOUT=5s",
 		"LOCO_OBS_PROXY_URL=" + p.ObsProxyURL,
+		"LOCO_TELEMETRY_PURGE_DELAY=" + telemetryPurgeDelay,
 		"LOCO_OBSERVABILITY_DEFAULT_LIMIT=100",
 		"LOCO_OBSERVABILITY_MAX_LIMIT=1000",
 		"LOCO_OBSERVABILITY_MAX_TAIL_DURATION=10m",
