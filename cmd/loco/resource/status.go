@@ -20,6 +20,7 @@ import (
 const (
 	notDeployedMessage   = "Not deployed to any environment."
 	placementPhasePrefix = "PLACEMENT_STATUS_"
+	headerRegion         = "REGION"
 )
 
 var (
@@ -31,8 +32,10 @@ var (
 func newStatusCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "status <name>",
-		Short: "Show service status",
-		Long: `Display the current status of a service.
+		Short: "Show service or cron job status",
+		Long: `Display the current status of a service or cron job. For a cron job it shows the schedule,
+the next scheduled time, the last and active run in each region, recent runs and scheduled
+times that started no run.
 
 Examples:
   loco resource status myapp
@@ -66,6 +69,9 @@ Examples:
 				return err
 			}
 
+			if cmdutil.IsCron(resource) {
+				return renderCronStatus(ctx, t, cmd.OutOrStdout(), cmd.ErrOrStderr(), resource)
+			}
 			return renderStatusView(cmd.OutOrStdout(), name, resource)
 		},
 	}
@@ -135,14 +141,7 @@ func renderEnvironmentStatus(
 	environment *resourcev1.EnvironmentStatus,
 	now time.Time,
 ) error {
-	nameStyle := lipgloss.NewStyle().Foreground(ui.Fg).Bold(true)
-	status := environment.GetStatus()
-	statusStyle := lipgloss.NewStyle().Foreground(statusColor(status))
-	heading := nameStyle.Render(environment.GetEnvironmentSlug()) + "  " + statusStyle.Render(statusLabel(status))
-	if since := environment.GetStatusSince(); since != nil {
-		heading += "  " + lipgloss.NewStyle().Foreground(ui.Fg3).Render("since "+age(now.Sub(since.AsTime()))+" ago")
-	}
-	if _, err := lipgloss.Fprintln(stdout, sectionStyle.Render(heading)); err != nil {
+	if err := renderEnvironmentHeading(stdout, environment, now); err != nil {
 		return err
 	}
 
@@ -157,7 +156,7 @@ func renderEnvironmentStatus(
 			region.GetMessage(),
 		})
 	}
-	if err := printTable(stdout, []string{"REGION", "STATUS", "READY", "DEPLOYMENT", "MESSAGE"}, rows); err != nil {
+	if err := printTable(stdout, []string{headerRegion, "STATUS", "READY", "DEPLOYMENT", "MESSAGE"}, rows); err != nil {
 		return err
 	}
 	for _, region := range environment.GetRegions() {
@@ -166,6 +165,18 @@ func renderEnvironmentStatus(
 		}
 	}
 	return nil
+}
+
+func renderEnvironmentHeading(stdout io.Writer, environment *resourcev1.EnvironmentStatus, now time.Time) error {
+	nameStyle := lipgloss.NewStyle().Foreground(ui.Fg).Bold(true)
+	status := environment.GetStatus()
+	statusStyle := lipgloss.NewStyle().Foreground(statusColor(status))
+	heading := nameStyle.Render(environment.GetEnvironmentSlug()) + "  " + statusStyle.Render(statusLabel(status))
+	if since := environment.GetStatusSince(); since != nil {
+		heading += "  " + lipgloss.NewStyle().Foreground(ui.Fg3).Render("since "+age(now.Sub(since.AsTime()))+" ago")
+	}
+	_, err := lipgloss.Fprintln(stdout, sectionStyle.Render(heading))
+	return err
 }
 
 // replicaStateLabel is the replica's state, or Restarting with the restarts its restart policy
@@ -286,6 +297,8 @@ func statusLabel(status resourcev1.ResourceStatus) string {
 		return "Unavailable"
 	case resourcev1.ResourceStatus_RESOURCE_STATUS_UNKNOWN:
 		return "Unknown"
+	case resourcev1.ResourceStatus_RESOURCE_STATUS_PAUSED:
+		return "Paused"
 	case resourcev1.ResourceStatus_RESOURCE_STATUS_UNSPECIFIED:
 		return "Not deployed"
 	default:
@@ -304,6 +317,8 @@ func statusColor(status resourcev1.ResourceStatus) ui.Color {
 	case resourcev1.ResourceStatus_RESOURCE_STATUS_UNAVAILABLE:
 		return ui.Bad
 	case resourcev1.ResourceStatus_RESOURCE_STATUS_UNKNOWN:
+		return ui.Fg3
+	case resourcev1.ResourceStatus_RESOURCE_STATUS_PAUSED:
 		return ui.Fg3
 	case resourcev1.ResourceStatus_RESOURCE_STATUS_UNSPECIFIED:
 		return ui.Fg3

@@ -58,8 +58,12 @@ func validateCmdFunc(path string) error {
 	style := lipgloss.NewStyle().Foreground(ui.Ok).Bold(true)
 	fmt.Printf("%s %s is valid\n", style.Render("✓"), path)
 	fmt.Printf("Partial: %s\n", file.Partial)
-	fmt.Printf("Services: %s\n", strings.Join(serviceNames(file), ", "))
-	return nil
+	fmt.Printf("Services: %s\n", strings.Join(slices.Sorted(maps.Keys(file.Services)), ", "))
+	if len(file.Crons) > 0 {
+		fmt.Printf("Crons: %s\n", strings.Join(slices.Sorted(maps.Keys(file.Crons)), ", "))
+	}
+	environments := append([]string{""}, locofile.EnvironmentNames(file)...)
+	return warnMultiRegionCrons(os.Stderr, file, environments)
 }
 
 // validateAgainstSchema reports each schema violation on its own line, prefixed with the
@@ -180,9 +184,4 @@ func indent(text string) string {
 		lines[i] = "  " + line
 	}
 	return strings.Join(lines, "\n")
-}
-
-func serviceNames(file *locofile.File) []string {
-	names := maps.Keys(file.Services)
-	return slices.Sorted(names)
 }

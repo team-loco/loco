@@ -1,0 +1,455 @@
+package resource
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"maps"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/spf13/cobra"
+	"github.com/team-loco/loco/cmd/loco/cmdutil"
+	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
+	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
+	"google.golang.org/protobuf/types/known/timestamppb"
+)
+
+const (
+	outcomePrefix    = "CRON_RUN_OUTCOME_"
+	defaultRunsLimit = 20
+	runPollInterval  = 2 * time.Second
+	noValue          = "—"
+)
+
+var (
+	errRunNotSucceeded = errors.New("run did not succeed")
+	errRunOfOtherCron  = errors.New("the run belongs to another cron job")
+	errUnknownOutcome  = errors.New("unknown run status")
+)
+
+func newRunsCmd() *cobra.Command {
+	cmd := &cobra.Command{
+		Use:   "runs <name> [run-id]",
+		Short: "List a cron job's runs, or show one run with its attempts",
+		Long: `List the runs of a cron job in one environment, newest scheduled first. With a run ID,
+show that run and each attempt: a run with retries has one attempt per try.
+
+--env or LOCO_ENV names the environment; a workspace with a single environment uses it.
+
+Examples:
+  loco resource runs nightly-backup --env production
+  loco resource runs nightly-backup --status failed,timed-out --limit 50
+  loco resource runs nightly-backup 0199b6c4-5d1e-7f00-8000-000000000001`,
+		Args: cobra.RangeArgs(1, 2),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			output, err := cmd.Flags().GetString("output")
+			if err != nil {
+				return fmt.Errorf("error reading output flag: %w", err)
+			}
+			ctx := cmd.Context()
+			t, err := cmdutil.ResolveTarget(ctx, cmd)
+			if err != nil {
+				return err
+			}
+			resource, err := t.Cron(ctx, args[0])
+			if err != nil {
+				return err
+			}
+			if len(args) == 2 {
+				run, getErr := getRun(ctx, t, resource, args[1])
+				if getErr != nil {
+					return getErr
+				}
+				if output == outputJSON {
+					return writeJSON(cmd.OutOrStdout(), &resourcev1.GetCronRunResponse{Run: run})
+				}
+				return renderRun(cmd.OutOrStdout(), args[0], run, time.Now())
+			}
+			req, err := listRunsRequest(cmd)
+			if err != nil {
+				return err
+			}
+			if t, err = t.WithEnvironment(ctx, cmd, false); err != nil {
+				return err
+			}
+			req.ResourceId, req.EnvironmentId = resource.GetId(), t.Environment.GetId()
+			resp, err := t.Clients.Resource.ListCronRuns(ctx, req)
+			if err != nil {
+				return fmt.Errorf("list runs of %q: %w", args[0], err)
+			}
+			if output == outputJSON {
+				return writeJSON(cmd.OutOrStdout(), resp)
+			}
+			if len(resp.GetRuns()) == 0 {
+				_, err = fmt.Fprintf(cmd.OutOrStdout(), "%s has no runs in %s.\n", args[0], t.Environment.GetSlug())
+				return err
+			}
+			return printTable(cmd.OutOrStdout(), runHeaders, runRows(resp.GetRuns(), time.Now()))
+		},
+	}
+	cmdutil.AddWorkspaceFlags(cmd)
+	cmdutil.AddEnvironmentFlag(cmd)
+	cmd.Flags().String("region", "", "Only runs in this region")
+	cmd.Flags().StringSlice("status", nil,
+		"Only runs with these results: pending, running, succeeded, failed, timed-out, canceled")
+	cmd.Flags().Int32("limit", defaultRunsLimit, "Most runs to list, up to 200")
+	cmd.Flags().StringP("output", "o", "table", "Output format: table | json")
+	return cmd
+}
+
+func listRunsRequest(cmd *cobra.Command) (*resourcev1.ListCronRunsRequest, error) {
+	region, err := cmd.Flags().GetString("region")
+	if err != nil {
+		return nil, fmt.Errorf("error reading region flag: %w", err)
+	}
+	statuses, err := cmd.Flags().GetStringSlice("status")
+	if err != nil {
+		return nil, fmt.Errorf("error reading status flag: %w", err)
+	}
+	limit, err := cmd.Flags().GetInt32("limit")
+	if err != nil {
+		return nil, fmt.Errorf("error reading limit flag: %w", err)
+	}
+	req := &resourcev1.ListCronRunsRequest{Region: region, PageSize: limit}
+	for _, status := range statuses {
+		name := outcomePrefix + strings.ToUpper(strings.ReplaceAll(strings.TrimSpace(status), "-", "_"))
+		value, known := deploymentv1.CronRunOutcome_value[name]
+		if !known || value == 0 {
+			return nil, fmt.Errorf("%w %q: use pending, running, succeeded, failed, timed-out or canceled",
+				errUnknownOutcome, status)
+		}
+		req.Outcomes = append(req.Outcomes, deploymentv1.CronRunOutcome(value))
+	}
+	return req, nil
+}
+
+// getRun returns the run with its attempts, refusing a run of another resource.
+func getRun(
+	ctx context.Context,
+	t cmdutil.Target,
+	resource *resourcev1.Resource,
+	runID string,
+) (*deploymentv1.CronRun, error) {
+	resp, err := t.Clients.Resource.GetCronRun(ctx, &resourcev1.GetCronRunRequest{RunId: runID})
+	if err != nil {
+		return nil, fmt.Errorf("get run %s: %w", runID, err)
+	}
+	if resp.GetRun().GetResourceId() != resource.GetId() {
+		return nil, fmt.Errorf("%w: %s is not a run of %s", errRunOfOtherCron, runID, resource.GetSlug())
+	}
+	return resp.GetRun(), nil
+}
+
+var runHeaders = []string{"RUN", headerRegion, "TRIGGER", "SCHEDULED", "DURATION", "RESULT", "EXIT", "ATTEMPTS"}
+
+func runRows(runs []*deploymentv1.CronRun, now time.Time) [][]string {
+	rows := make([][]string, 0, len(runs))
+	for _, run := range runs {
+		rows = append(rows, []string{
+			run.GetId(),
+			run.GetRegion(),
+			triggerLabel(run.GetTrigger()),
+			formatTime(run.GetScheduledAt()),
+			runDuration(run.GetStartedAt(), run.GetFinishedAt(), now),
+			outcomeLabel(run),
+			exitLabel(run.ExitCode),
+			strconv.Itoa(int(run.GetAttemptCount())),
+		})
+	}
+	return rows
+}
+
+func renderRun(w io.Writer, name string, run *deploymentv1.CronRun, now time.Time) error {
+	lines := []string{
+		"Cron job:   " + name,
+		"Run:        " + run.GetId(),
+		"Region:     " + run.GetRegion(),
+		"Trigger:    " + triggerLabel(run.GetTrigger()),
+		"Version:    " + run.GetDeploymentId(),
+		"Scheduled:  " + formatTime(run.GetScheduledAt()),
+		"Started:    " + formatTime(run.GetStartedAt()),
+		"Finished:   " + formatTime(run.GetFinishedAt()),
+		"Duration:   " + runDuration(run.GetStartedAt(), run.GetFinishedAt(), now),
+		"Result:     " + outcomeLabel(run),
+	}
+	if by := run.GetRequestedBy().GetName(); by != "" {
+		lines = append(lines, "Started by: "+by)
+	}
+	if message := run.GetMessage(); message != "" {
+		lines = append(lines, "Message:    "+message)
+	}
+	if _, err := fmt.Fprintln(w, sectionStyle.Render(strings.Join(lines, "\n"))+"\n"); err != nil {
+		return err
+	}
+	if len(run.GetAttempts()) == 0 {
+		_, err := fmt.Fprintln(w, sectionStyle.Render("No attempt started yet."))
+		return err
+	}
+	rows := make([][]string, 0, len(run.GetAttempts()))
+	for i, attempt := range run.GetAttempts() {
+		rows = append(rows, []string{
+			strconv.Itoa(i + 1),
+			attempt.GetPodName(),
+			formatTime(attempt.GetStartedAt()),
+			runDuration(attempt.GetStartedAt(), attempt.GetFinishedAt(), now),
+			exitLabel(attempt.ExitCode),
+			attempt.GetReason(),
+		})
+	}
+	return printTable(w, []string{"ATTEMPT", "REPLICA", "STARTED", "DURATION", "EXIT", "REASON"}, rows)
+}
+
+func newRunNowCmd() *cobra.Command {
+	var region string
+	cmd := &cobra.Command{
+		Use:   "run <name>",
+		Short: "Run a cron job now",
+		Long: `Queue one run of a cron job's live version in each region it runs in, or in --region.
+
+A region runs one run at a time, so a queued run starts once the active run ends. A paused
+cron job refuses. With --wait the command follows each run and exits with an error when one
+does not succeed. --env or LOCO_ENV names the environment; a workspace with a single
+environment uses it.
+
+Examples:
+  loco resource run nightly-backup --env production
+  loco resource run nightly-backup --region us-ca-1 --wait`,
+		Args: cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			wait, err := cmd.Flags().GetBool("wait")
+			if err != nil {
+				return fmt.Errorf("error reading wait flag: %w", err)
+			}
+			ctx := cmd.Context()
+			t, resource, err := resolveCronInEnvironment(ctx, cmd, args[0])
+			if err != nil {
+				return err
+			}
+			req := &resourcev1.TriggerCronRunRequest{ResourceId: resource.GetId(), EnvironmentId: t.Environment.GetId()}
+			if region != "" {
+				req.Region = &region
+			}
+			resp, err := t.Clients.Resource.TriggerCronRun(ctx, req)
+			if err != nil {
+				return fmt.Errorf("run %q: %w", args[0], err)
+			}
+			out := cmd.OutOrStdout()
+			regions := make([]string, 0, len(resp.GetRuns()))
+			for _, run := range resp.GetRuns() {
+				regions = append(regions, run.GetRegion())
+				fmt.Fprintf(out, "Queued run %s of %s in %s (%s).\n",
+					run.GetId(), args[0], run.GetRegion(), t.Environment.GetSlug())
+			}
+			if len(regions) > 1 {
+				if err = cmdutil.WarnMultiRegionCron(cmd.ErrOrStderr(), args[0], regions); err != nil {
+					return err
+				}
+			}
+			if !wait {
+				return nil
+			}
+			return waitRuns(ctx, t, out, resp.GetRuns())
+		},
+	}
+	cmdutil.AddWorkspaceFlags(cmd)
+	cmdutil.AddEnvironmentFlag(cmd)
+	cmd.Flags().StringVar(&region, "region", "", "Region to run in (defaults to every region)")
+	cmd.Flags().Bool("wait", false, "Wait until every run ends, and fail if one does not succeed")
+	return cmd
+}
+
+func resolveCronInEnvironment(
+	ctx context.Context,
+	cmd *cobra.Command,
+	name string,
+) (cmdutil.Target, *resourcev1.Resource, error) {
+	t, err := cmdutil.ResolveTarget(ctx, cmd)
+	if err != nil {
+		return cmdutil.Target{}, nil, err
+	}
+	if t, err = t.WithEnvironment(ctx, cmd, false); err != nil {
+		return cmdutil.Target{}, nil, err
+	}
+	resource, err := t.Cron(ctx, name)
+	if err != nil {
+		return cmdutil.Target{}, nil, err
+	}
+	return t, resource, nil
+}
+
+// waitRuns prints each run's result as it changes and returns once every run has ended.
+func waitRuns(ctx context.Context, t cmdutil.Target, w io.Writer, runs []*deploymentv1.CronRun) error {
+	pending := map[string]*deploymentv1.CronRun{}
+	for _, run := range runs {
+		pending[run.GetId()] = run
+	}
+	var failed []string
+	for len(pending) > 0 {
+		for _, id := range slices.Sorted(maps.Keys(pending)) {
+			resp, err := t.Clients.Resource.GetCronRun(ctx, &resourcev1.GetCronRunRequest{RunId: id})
+			if err != nil {
+				return fmt.Errorf("get run %s: %w", id, err)
+			}
+			run := resp.GetRun()
+			if run.GetOutcome() != pending[id].GetOutcome() {
+				fmt.Fprintf(w, "%s · %s\n", run.GetRegion(), outcomeLabel(run))
+			}
+			pending[id] = run
+			if !finished(run.GetOutcome()) {
+				continue
+			}
+			delete(pending, id)
+			if run.GetOutcome() != deploymentv1.CronRunOutcome_CRON_RUN_OUTCOME_SUCCEEDED {
+				failed = append(failed, run.GetRegion()+": "+outcomeLabel(run))
+			}
+		}
+		if len(pending) == 0 {
+			break
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(runPollInterval):
+		}
+	}
+	if len(failed) > 0 {
+		return fmt.Errorf("%w: %s", errRunNotSucceeded, strings.Join(failed, "; "))
+	}
+	return nil
+}
+
+const pauseLong = `Stop starting scheduled runs of a cron job in one environment. Each scheduled time while
+paused is recorded as missed, Run now is refused, and a run already going finishes.
+
+The pause is the paused setting of the environment's configuration: applying a loco.yaml
+without paused: true resumes the job. --env or LOCO_ENV names the environment; a workspace
+with a single environment uses it.
+
+Examples:
+  loco resource pause nightly-backup --env production`
+
+const resumeLong = `Start scheduled runs of a paused cron job again. Scheduled times missed while it was
+paused are not run.
+
+--env or LOCO_ENV names the environment; a workspace with a single environment uses it.
+
+Examples:
+  loco resource resume nightly-backup --env production`
+
+func newPauseCmd(paused bool) *cobra.Command {
+	use, short, long := "pause <name>", "Pause a cron job's schedule in one environment", pauseLong
+	if !paused {
+		use, short, long = "resume <name>", "Resume a paused cron job in one environment", resumeLong
+	}
+	cmd := &cobra.Command{
+		Use:   use,
+		Short: short,
+		Long:  long,
+		Args:  cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			ctx := cmd.Context()
+			t, resource, err := resolveCronInEnvironment(ctx, cmd, args[0])
+			if err != nil {
+				return err
+			}
+			if _, err = t.Clients.Resource.SetCronPaused(ctx, &resourcev1.SetCronPausedRequest{
+				ResourceId: resource.GetId(), EnvironmentId: t.Environment.GetId(), Paused: paused,
+			}); err != nil {
+				return fmt.Errorf("%s %q: %w", strings.Fields(use)[0], args[0], err)
+			}
+			verb := "Paused"
+			if !paused {
+				verb = "Resumed"
+			}
+			_, err = fmt.Fprintf(cmd.OutOrStdout(), "%s %s in %s.\n", verb, args[0], t.Environment.GetSlug())
+			return err
+		},
+	}
+	cmdutil.AddWorkspaceFlags(cmd)
+	cmdutil.AddEnvironmentFlag(cmd)
+	return cmd
+}
+
+func cancelRun(cmd *cobra.Command, name, runID string) error {
+	ctx := cmd.Context()
+	t, err := cmdutil.ResolveTarget(ctx, cmd)
+	if err != nil {
+		return err
+	}
+	resource, err := t.Cron(ctx, name)
+	if err != nil {
+		return err
+	}
+	if _, err = getRun(ctx, t, resource, runID); err != nil {
+		return err
+	}
+	resp, err := t.Clients.Resource.CancelCronRun(ctx, &resourcev1.CancelCronRunRequest{RunId: runID})
+	if err != nil {
+		return fmt.Errorf("cancel run %s: %w", runID, err)
+	}
+	run := resp.GetRun()
+	if run.GetOutcome() != deploymentv1.CronRunOutcome_CRON_RUN_OUTCOME_CANCELED {
+		_, err = fmt.Fprintf(cmd.OutOrStdout(), "Run %s of %s had already ended: %s.\n", runID, name, outcomeLabel(run))
+		return err
+	}
+	_, err = fmt.Fprintf(cmd.OutOrStdout(), "Canceled run %s of %s in %s.\n", runID, name, run.GetRegion())
+	return err
+}
+
+func finished(outcome deploymentv1.CronRunOutcome) bool {
+	switch outcome {
+	case deploymentv1.CronRunOutcome_CRON_RUN_OUTCOME_SUCCEEDED,
+		deploymentv1.CronRunOutcome_CRON_RUN_OUTCOME_FAILED,
+		deploymentv1.CronRunOutcome_CRON_RUN_OUTCOME_TIMED_OUT,
+		deploymentv1.CronRunOutcome_CRON_RUN_OUTCOME_CANCELED:
+		return true
+	default:
+		return false
+	}
+}
+
+// outcomeLabel is the run's result in words, with the newest attempt's exit code once it failed.
+func outcomeLabel(run *deploymentv1.CronRun) string {
+	label := strings.ReplaceAll(strings.ToLower(strings.TrimPrefix(run.GetOutcome().String(), outcomePrefix)), "_", " ")
+	if run.GetOutcome() == deploymentv1.CronRunOutcome_CRON_RUN_OUTCOME_FAILED && run.ExitCode != nil {
+		label += " (exit " + strconv.Itoa(int(run.GetExitCode())) + ")"
+	}
+	return label
+}
+
+func triggerLabel(trigger deploymentv1.CronRunTrigger) string {
+	if trigger == deploymentv1.CronRunTrigger_CRON_RUN_TRIGGER_MANUAL {
+		return "manual"
+	}
+	return "schedule"
+}
+
+func exitLabel(code *int32) string {
+	if code == nil {
+		return noValue
+	}
+	return strconv.Itoa(int(*code))
+}
+
+func formatTime(ts *timestamppb.Timestamp) string {
+	if ts == nil {
+		return noValue
+	}
+	return ts.AsTime().UTC().Format("2006-01-02 15:04:05 UTC")
+}
+
+// runDuration is how long a run or attempt took, or has taken so far while it goes on.
+func runDuration(started, ended *timestamppb.Timestamp, now time.Time) string {
+	if started == nil {
+		return noValue
+	}
+	end := now
+	if ended != nil {
+		end = ended.AsTime()
+	}
+	return end.Sub(started.AsTime()).Round(time.Second).String()
+}

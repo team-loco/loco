@@ -1,0 +1,47 @@
+# loco deploy builds a source cron job like a source service, says when it runs, and warns
+# when it runs in more than one region.
+fakeapi resource backup
+fakeapi plan plan.json
+cd repo
+exec loco deploy --yes
+stdout '^Building backup from Dockerfile in backup$'
+stdout '^backup runs on schedule "0 3 \* \* \*" in America/New_York\.$'
+stderr '(?i)Warning: cron job backup runs in 2 regions \(us-ca-1, us-va-1\)'
+fakeapi built backup Dockerfile backup
+
+exec loco infra validate
+stdout '^Crons: backup$'
+stderr '(?i)Warning: cron job backup runs in 2 regions'
+
+-- home/.loco/credentials.json --
+{"Host":"${LOCO_HOST}","ExpiresAt":"2099-01-01T00:00:00Z","Token":"test-token","RefreshToken":""}
+-- home/.loco/config.yaml --
+organization:
+  name: acme
+  id: "1"
+workspace:
+  name: production
+  id: "2"
+-- repo/loco.yaml --
+version: 1
+partial: jobs
+crons:
+  backup:
+    context: backup
+    schedule: "0 3 * * *"
+    timezone: America/New_York
+    regions:
+      us-ca-1: { cpu: 100m, memory: 256Mi }
+      us-va-1: { cpu: 100m, memory: 256Mi }
+-- repo/backup/Dockerfile --
+FROM scratch
+COPY backup.sh /
+-- repo/backup/backup.sh --
+echo backup
+-- plan.json --
+{
+  "revision": "7",
+  "operations": [
+    {"kind": "PLAN_OPERATION_KIND_UPDATE", "service": "backup", "needsDeploy": true}
+  ]
+}

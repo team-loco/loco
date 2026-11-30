@@ -1,0 +1,33 @@
+# loco resource status shows a cron job's schedule, regions, recent runs and missed scheduled
+# times; loco resource logs --run reads one run's logs.
+fakeapi cron backup us-ca-1 us-va-1
+env NO_COLOR=1
+
+exec loco resource status backup
+stdout 'Cron Job Status'
+stdout 'Schedule: 0 3 \* \* \* \(America/New_York\) · retries 1'
+stdout 'REGION\s+STATUS\s+NEXT RUN\s+LAST RUN\s+ACTIVE RUN'
+stdout 'us-ca-1\s+Degraded\s+.*\(in 2h\)\s+failed \(exit 1\) 58m ago\s+—'
+stdout 'Recent runs'
+stdout 'Scheduled times that started no run'
+stdout 'us-ca-1\s+.*\s+3\s+still running'
+stderr '(?i)Warning: cron job backup runs in 2 regions'
+
+exec loco resource logs backup --run 00000000-0000-7000-8000-000000000901
+fakeapi log-query '@replica:resource-cron-29000000-*'
+
+exec loco resource logs backup --run 00000000-0000-7000-8000-000000000901 --query timeout
+fakeapi log-query '@replica:resource-cron-29000000-* (timeout)'
+
+! exec loco resource logs backup --run 00000000-0000-7000-8000-000000000901 --since 1h
+stderr '(?i)none of the others can be'
+
+-- home/.loco/credentials.json --
+{"Host":"${LOCO_HOST}","ExpiresAt":"2099-01-01T00:00:00Z","Token":"test-token","RefreshToken":""}
+-- home/.loco/config.yaml --
+organization:
+  name: acme
+  id: "1"
+workspace:
+  name: production
+  id: "2"

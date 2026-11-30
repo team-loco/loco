@@ -11,6 +11,7 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/team-loco/loco/cmd/internal/logstream"
 	"github.com/team-loco/loco/cmd/loco/cmdutil"
+	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
 	observabilityv1 "github.com/team-loco/loco/gen/go/loco/observability/v1"
 	"google.golang.org/protobuf/encoding/protojson"
 )
@@ -25,14 +26,18 @@ const (
 func newLogsCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "logs <name>",
-		Short: "View service logs",
-		Long: `Show a service's logs from every region it runs in, oldest first.
+		Short: "View service and cron job logs",
+		Long: `Show a service's or cron job's logs from every region it runs in, oldest first.
+
+With --run, show the logs of one run of a cron job, every attempt included, from the time
+it started to the time it ended.
 
 Examples:
   loco resource logs myapp
   loco resource logs myapp --follow
   loco resource logs myapp --since 6h --lines 500 --output json
-  loco resource logs myapp --query '@level:error -@path:/healthz'`,
+  loco resource logs myapp --query '@level:error -@path:/healthz'
+  loco resource logs nightly-backup --run 0199b6c4-5d1e-7f00-8000-000000000001`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return runResourceLogs(cmd, args[0])
@@ -45,6 +50,8 @@ Examples:
 	cmd.Flags().Duration("since", defaultLogWindow, "How far back to look, up to 24h")
 	cmd.Flags().StringP("output", "o", outputText, "Output format (text, json)")
 	cmd.Flags().StringP("query", "q", "", "Only lines matching this log query, such as '@level:error timeout'")
+	cmd.Flags().String("run", "", "ID of a cron job's run whose logs to show")
+	cmd.MarkFlagsMutuallyExclusive("run", "since")
 
 	return cmd
 }
@@ -118,6 +125,32 @@ func logEmitter(out io.Writer, output string) (logstream.Emit, error) {
 	}
 }
 
+// runLogMargin widens a run's window for lines logged just before it was seen starting or after it ended.
+const runLogMargin = time.Minute
+
+var errRunNotStarted = errors.New("the run has not started yet, so it has no logs")
+
+// runLogScope selects the pods of one run, named after its Job, over the time the run took.
+func runLogScope(run *deploymentv1.CronRun, opts logOptions, now time.Time) (string, logstream.Window, error) {
+	if run.GetJobName() == "" {
+		return "", logstream.Window{}, errRunNotStarted
+	}
+	query := "@replica:" + run.GetJobName() + "-*"
+	if opts.query != "" {
+		query += " (" + opts.query + ")"
+	}
+	start := run.GetScheduledAt().AsTime()
+	if run.GetStartedAt() != nil {
+		start = run.GetStartedAt().AsTime()
+	}
+	window := logstream.Window{Start: start.Add(-runLogMargin), End: now, Limit: opts.lines, Follow: opts.follow}
+	if run.GetFinishedAt() != nil {
+		window.End = run.GetFinishedAt().AsTime().Add(runLogMargin)
+		window.Follow = false
+	}
+	return query, window, nil
+}
+
 func runResourceLogs(cmd *cobra.Command, name string) error {
 	opts, err := readLogOptions(cmd, cmd.OutOrStdout())
 	if err != nil {
@@ -138,9 +171,21 @@ func runResourceLogs(cmd *cobra.Command, name string) error {
 
 	filter := logstream.Filter{WorkspaceID: t.WorkspaceID, ResourceIDs: []string{resource.GetId()}, Query: opts.query}
 	end := time.Now()
-	start := end.Add(-opts.since)
+	window := logstream.Window{Start: end.Add(-opts.since), End: end, Limit: opts.lines, Follow: opts.follow}
+	runID, err := cmd.Flags().GetString("run")
+	if err != nil {
+		return fmt.Errorf("error reading run flag: %w", err)
+	}
+	if runID != "" {
+		run, runErr := getRun(ctx, t, resource, runID)
+		if runErr != nil {
+			return runErr
+		}
+		if filter.Query, window, err = runLogScope(run, opts, end); err != nil {
+			return err
+		}
+	}
 	logs := &logstream.Client{Observability: t.Clients.Observability}
-	window := logstream.Window{Start: start, End: end, Limit: opts.lines, Follow: opts.follow}
 	streamErr := logs.Stream(ctx, filter, window, opts.emit)
 	if ctx.Err() != nil {
 		return nil

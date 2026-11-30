@@ -15,6 +15,7 @@ import (
 var (
 	errNoScaleFlags   = errors.New("at least one of --replicas, --cpu, or --memory must be provided")
 	errReplicasTooLow = errors.New("replicas must be >= 1")
+	errScaleCron      = errors.New("is a cron job and runs one run at a time; set only --cpu or --memory")
 )
 
 func newScaleCmd() *cobra.Command {
@@ -72,6 +73,9 @@ Examples:
 			resource, err := t.Service(ctx, name)
 			if err != nil {
 				return err
+			}
+			if cmdutil.IsCron(resource) && replicas != -1 {
+				return fmt.Errorf("%s %w", name, errScaleCron)
 			}
 			slog.Debug("scaling service", "resource_id", resource.GetId(), "name", name, "environment", env.GetSlug())
 

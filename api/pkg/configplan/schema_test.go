@@ -24,7 +24,7 @@ const (
 
 func TestSchemaSizeBoundsMatchResourceValidation(t *testing.T) {
 	compiler := schemaCompiler(t)
-	for _, def := range []string{"Region", "OverrideRegion"} {
+	for _, def := range []string{"Region", "OverrideRegion", "CronRegion", "OverrideCronRegion"} {
 		t.Run(def, func(t *testing.T) {
 			cpuSchema := compileProperty(t, compiler, def, "cpu")
 			for millis := range 2 * locoControllerV1.MaxCPUMillis {
@@ -74,8 +74,8 @@ func TestSchemaSizeDescriptionsStateTheBounds(t *testing.T) {
 		resource.NewQuantity(locoControllerV1.MinMemoryBytes, resource.BinarySI),
 		resource.NewQuantity(locoControllerV1.MaxMemoryBytes, resource.BinarySI))
 	for _, bounds := range []string{cpu, memory} {
-		if got := strings.Count(string(data), bounds); got != 2 {
-			t.Errorf("schema states %q %d times, want once in Region and once in OverrideRegion", bounds, got)
+		if got := strings.Count(string(data), bounds); got != 4 {
+			t.Errorf("schema states %q %d times, want once in each region definition", bounds, got)
 		}
 	}
 }

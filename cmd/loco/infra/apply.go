@@ -104,13 +104,16 @@ func runApply(cmd *cobra.Command, path string) error {
 	if err != nil {
 		return err
 	}
-	_, data, err := loadLocoFile(path)
+	file, data, err := loadLocoFile(path)
 	if err != nil {
 		return err
 	}
 	ctx := cmd.Context()
 	t, err := resolveTarget(ctx, cmd)
 	if err != nil {
+		return err
+	}
+	if err = warnMultiRegionCrons(os.Stderr, file, []string{t.Environment.GetSlug()}); err != nil {
 		return err
 	}
 	plan, err := reviewPlan(ctx, t, path, data, confirm)

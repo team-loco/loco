@@ -27,14 +27,38 @@ var (
 		"--image requires selecting exactly one service; omit the name only for a single-service environment",
 	)
 	errEmptyImage       = errors.New("image reference must not be empty")
-	errServiceNotInFile = errors.New("the file does not run the service in this environment")
-	errServiceHasImage  = errors.New("the service runs a public image and is not built")
+	errServiceNotInFile = errors.New("the file does not run the service or cron job in this environment")
+	errServiceHasImage  = errors.New("the service or cron job runs a public image and is not built")
 )
 
 type buildTarget struct {
 	name       string
 	dockerfile string
 	context    string
+}
+
+// resolvedFile is what the file runs in one environment.
+type resolvedFile struct {
+	services map[string]locofile.Service
+	crons    map[string]locofile.Cron
+}
+
+// source is how a service or cron job gets its image: a public image or a source build.
+type source struct {
+	image      string
+	dockerfile string
+	context    string
+}
+
+func (r resolvedFile) sources() map[string]source {
+	sources := make(map[string]source, len(r.services)+len(r.crons))
+	for name, service := range r.services {
+		sources[name] = source{image: service.Image, dockerfile: service.Dockerfile, context: service.Context}
+	}
+	for name, cron := range r.crons {
+		sources[name] = source{image: cron.Image, dockerfile: cron.Dockerfile, context: cron.Context}
+	}
+	return sources
 }
 
 func BuildDeployCmd() *cobra.Command {
@@ -62,7 +86,8 @@ that directory, keeps every Dockerfile it builds, and never contains .git, .env 
 files. A new source service is created first so it can be built; every other change of the
 plan is applied with the builds. With --wait, Ctrl-C detaches without canceling builds or deployments.
 Image services are applied without a build. Without service names, every source service the
-file runs in the environment is built.
+file runs in the environment is built. Cron jobs under crons: build and deploy the same way;
+name one like a service.
 
 --image deploys a public image without a source build. With loco.yaml, it overrides
 one service's image for this deployment without editing the file. Name exactly one
@@ -142,12 +167,15 @@ func runDeploy(cmd *cobra.Command, names []string) error {
 		names = nil
 	}
 	environment := t.Environment.GetSlug()
-	services, err := resolveServices(file, filePath, environment)
+	resolved, err := resolveFile(file, filePath, environment)
 	if err != nil {
 		return err
 	}
-	services, targets, data, err := deployTargets(cmd, file, services, data, names, environment, quickDeploy)
+	resolved, targets, data, err := deployTargets(cmd, file, resolved, data, names, environment, quickDeploy)
 	if err != nil {
+		return err
+	}
+	if err = warnMultiRegionCrons(os.Stderr, file, []string{environment}); err != nil {
 		return err
 	}
 
@@ -215,91 +243,95 @@ func runDeploy(cmd *cobra.Command, names []string) error {
 	if writeErr := writeApplied(os.Stdout, applied); writeErr != nil {
 		return writeErr
 	}
-	if reachErr := writeReachability(os.Stdout, services); reachErr != nil || !wait {
+	if reachErr := writeReachability(os.Stdout, resolved); reachErr != nil || !wait {
 		return reachErr
 	}
 	return waitRunning(ctx, t, os.Stdout, applied.GetDeployments())
 }
 
-func resolveServices(file *locofile.File, filePath, environment string) (map[string]locofile.Service, error) {
+func resolveFile(file *locofile.File, filePath, environment string) (resolvedFile, error) {
 	services, err := locofile.Resolve(file, environment)
 	if err != nil {
-		return nil, fmt.Errorf("%s does not resolve for environment %s: %w", filePath, environment, err)
+		return resolvedFile{}, fmt.Errorf("%s does not resolve for environment %s: %w", filePath, environment, err)
 	}
-	return services, nil
+	crons, err := locofile.ResolveCrons(file, environment)
+	if err != nil {
+		return resolvedFile{}, fmt.Errorf("%s does not resolve for environment %s: %w", filePath, environment, err)
+	}
+	return resolvedFile{services: services, crons: crons}, nil
 }
 
 func deployTargets(
 	cmd *cobra.Command,
 	file *locofile.File,
-	services map[string]locofile.Service,
+	resolved resolvedFile,
 	data []byte,
 	names []string,
 	environment string,
 	quickDeploy bool,
-) (map[string]locofile.Service, []buildTarget, []byte, error) {
+) (resolvedFile, []buildTarget, []byte, error) {
 	if cmd.Flags().Changed("image") && !quickDeploy {
 		image, err := cmd.Flags().GetString("image")
 		if err != nil {
-			return nil, nil, nil, fmt.Errorf("read image flag: %w", err)
+			return resolvedFile{}, nil, nil, fmt.Errorf("read image flag: %w", err)
 		}
-		data, err = imageOverride(file, services, names, environment, image)
+		data, err = imageOverride(file, resolved.sources(), names, environment, image)
 		if err != nil {
-			return nil, nil, nil, err
+			return resolvedFile{}, nil, nil, err
 		}
 		file, err = locofile.Parse(data)
 		if err != nil {
-			return nil, nil, nil, err
+			return resolvedFile{}, nil, nil, err
 		}
-		services, err = locofile.Resolve(file, environment)
-		return services, nil, data, err
+		resolved, err = resolveFile(file, "the file with --image", environment)
+		return resolved, nil, data, err
 	}
-	targets, err := buildTargets(services, names)
-	return services, targets, data, err
+	targets, err := buildTargets(resolved.sources(), names)
+	return resolved, targets, data, err
 }
 
 func imageOverride(
 	file *locofile.File,
-	services map[string]locofile.Service,
+	sources map[string]source,
 	names []string,
 	environment, image string,
 ) ([]byte, error) {
 	if strings.TrimSpace(image) == "" {
 		return nil, errEmptyImage
 	}
-	if len(names) == 0 && len(services) == 1 {
-		names = slices.Collect(maps.Keys(services))
+	if len(names) == 0 && len(sources) == 1 {
+		names = slices.Collect(maps.Keys(sources))
 	}
 	if len(names) != 1 {
 		return nil, errImageTarget
 	}
-	if _, exists := services[names[0]]; !exists {
+	if _, exists := sources[names[0]]; !exists {
 		return nil, fmt.Errorf("%w: %s", errServiceNotInFile, names[0])
 	}
 	return locofile.OverrideImage(file, names[0], environment, image)
 }
 
-func buildTargets(services map[string]locofile.Service, names []string) ([]buildTarget, error) {
+func buildTargets(sources map[string]source, names []string) ([]buildTarget, error) {
 	if len(names) == 0 {
-		for _, name := range slices.Sorted(maps.Keys(services)) {
-			if services[name].Image == "" {
+		for _, name := range slices.Sorted(maps.Keys(sources)) {
+			if sources[name].image == "" {
 				names = append(names, name)
 			}
 		}
 	}
 	targets := make([]buildTarget, 0, len(names))
 	for _, name := range names {
-		service, inFile := services[name]
+		source, inFile := sources[name]
 		if !inFile {
 			return nil, fmt.Errorf("%w: %s", errServiceNotInFile, name)
 		}
-		if service.Image != "" {
+		if source.image != "" {
 			return nil, fmt.Errorf("%w: %s", errServiceHasImage, name)
 		}
 		targets = append(targets, buildTarget{
 			name:       name,
-			dockerfile: firstSet(service.Dockerfile, locofile.DefaultDockerfile),
-			context:    firstSet(service.Context, locofile.DefaultContext),
+			dockerfile: firstSet(source.dockerfile, locofile.DefaultDockerfile),
+			context:    firstSet(source.context, locofile.DefaultContext),
 		})
 	}
 	return targets, nil
@@ -370,8 +402,13 @@ func buildServices(
 	return builds, nil
 }
 
-func writeReachability(w io.Writer, services map[string]locofile.Service) error {
+func writeReachability(w io.Writer, resolved resolvedFile) error {
+	services := resolved.services
 	var b strings.Builder
+	for _, name := range slices.Sorted(maps.Keys(resolved.crons)) {
+		cron := resolved.crons[name]
+		fmt.Fprintf(&b, "%s runs on schedule %q in %s.\n", name, cron.Schedule, firstSet(cron.Timezone, "UTC"))
+	}
 	for _, name := range slices.Sorted(maps.Keys(services)) {
 		if domains := services[name].Domains; len(domains) > 0 {
 			fmt.Fprintf(&b, "%s: https://%s\n", name, domains[0])

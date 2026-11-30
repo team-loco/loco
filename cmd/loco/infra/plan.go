@@ -64,7 +64,7 @@ func runPlan(cmd *cobra.Command, path string) error {
 		return fmt.Errorf("error reading detailed-exit-code flag: %w", err)
 	}
 
-	_, file, err := loadLocoFile(path)
+	file, data, err := loadLocoFile(path)
 	if err != nil {
 		return err
 	}
@@ -73,7 +73,10 @@ func runPlan(cmd *cobra.Command, path string) error {
 	if err != nil {
 		return err
 	}
-	plan, err := requestPlan(ctx, t, file)
+	if err = warnMultiRegionCrons(os.Stderr, file, []string{t.Environment.GetSlug()}); err != nil {
+		return err
+	}
+	plan, err := requestPlan(ctx, t, data)
 	if err != nil {
 		return err
 	}

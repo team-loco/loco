@@ -153,6 +153,11 @@ func IsDNSLabel(name string) bool {
 	return len(name) <= MaxServiceNameLength && dnsLabelPattern.MatchString(name)
 }
 
+// EnvironmentNames returns, sorted, the environments the file's overrides name.
+func EnvironmentNames(file *File) []string {
+	return environmentNames(file)
+}
+
 func environmentNames(file *File) []string {
 	names := map[string]struct{}{}
 	for _, service := range file.Services {

@@ -1,12 +1,15 @@
 package resource
 
 import (
+	"errors"
 	"fmt"
 
 	"github.com/spf13/cobra"
 	"github.com/team-loco/loco/cmd/loco/cmdutil"
 	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
 )
+
+var errRestartCron = errors.New("is a cron job and has no replicas to restart; start a run with loco resource run")
 
 func newRestartCmd() *cobra.Command {
 	var region string
@@ -35,6 +38,9 @@ Examples:
 			resource, err := target.Service(ctx, args[0])
 			if err != nil {
 				return err
+			}
+			if cmdutil.IsCron(resource) {
+				return fmt.Errorf("%s %w", args[0], errRestartCron)
 			}
 			var requestedRegion *string
 			if region != "" {

@@ -14,17 +14,29 @@ var errNothingToCancel = errors.New("no deployment is building or rolling out")
 func newCancelCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "cancel <name>",
-		Short: "Cancel a service's deployment that is building or rolling out",
-		Long: `Cancel the newest deployment of a service that is still building or rolling out in one environment.
+		Short: "Cancel a deployment that is building or rolling out, or a cron job's run",
+		Long: `Cancel the newest deployment of a service or cron job that is still building or rolling out
+in one environment.
 
 Regions the deployment does not run yet go back to the version that served them before; regions
 it already runs keep it. --env or LOCO_ENV names the environment; a workspace with a single
 environment uses it.
 
+With --run, stop one pending or running run of a cron job instead; a run that already ended
+stays as it is.
+
 Examples:
-  loco resource cancel web --env production`,
+  loco resource cancel web --env production
+  loco resource cancel nightly-backup --run 0199b6c4-5d1e-7f00-8000-000000000001`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			runID, err := cmd.Flags().GetString("run")
+			if err != nil {
+				return fmt.Errorf("error reading run flag: %w", err)
+			}
+			if runID != "" {
+				return cancelRun(cmd, args[0], runID)
+			}
 			ctx := cmd.Context()
 			target, err := cmdutil.ResolveTarget(ctx, cmd)
 			if err != nil {
@@ -66,6 +78,7 @@ Examples:
 	}
 	cmdutil.AddWorkspaceFlags(cmd)
 	cmdutil.AddEnvironmentFlag(cmd)
+	cmd.Flags().String("run", "", "ID of a cron job's run to cancel")
 	return cmd
 }
 

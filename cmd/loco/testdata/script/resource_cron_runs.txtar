@@ -1,0 +1,37 @@
+# loco resource runs lists a cron job's runs, shows one run with its attempts, and refuses a service.
+fakeapi cron backup us-ca-1
+fakeapi resource web
+env NO_COLOR=1
+
+exec loco resource runs backup
+stdout 'RUN\s+REGION\s+TRIGGER\s+SCHEDULED\s+DURATION\s+RESULT\s+EXIT\s+ATTEMPTS'
+stdout '00000000-0000-7000-8000-000000000901\s+us-ca-1\s+schedule\s+.*\s+42s\s+succeeded\s+0\s+1'
+stdout '00000000-0000-7000-8000-000000000902\s+us-ca-1\s+manual\s+.*\s+2m0s\s+failed \(exit 1\)\s+1\s+2'
+
+exec loco resource runs backup --status failed
+stdout '000000000902'
+! stdout '000000000901'
+
+! exec loco resource runs backup --status broken
+stderr '(?i)unknown run status "broken"'
+
+exec loco resource runs backup 00000000-0000-7000-8000-000000000901
+stdout 'Result:\s+succeeded'
+stdout 'ATTEMPT\s+REPLICA\s+STARTED\s+DURATION\s+EXIT\s+REASON'
+stdout '1\s+resource-cron-29000000-abcde\s+.*\s+42s\s+0\s+Completed'
+
+exec loco resource runs backup 00000000-0000-7000-8000-000000000901 -o json
+stdout '"podName":\s*"resource-cron-29000000-abcde"'
+
+! exec loco resource runs web
+stderr '(?i)web is not a cron job'
+
+-- home/.loco/credentials.json --
+{"Host":"${LOCO_HOST}","ExpiresAt":"2099-01-01T00:00:00Z","Token":"test-token","RefreshToken":""}
+-- home/.loco/config.yaml --
+organization:
+  name: acme
+  id: "1"
+workspace:
+  name: production
+  id: "2"

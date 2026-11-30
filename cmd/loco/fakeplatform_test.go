@@ -116,6 +116,7 @@ type fakePlatform struct {
 	// orgs are the organizations ListUserOrgs returns outside login.
 	orgs       []*orgv1.Organization
 	workspaces []*workspacev1.Workspace
+	cron       fakeCron
 }
 
 func newFakePlatform() *fakePlatform {
