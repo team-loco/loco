@@ -346,6 +346,7 @@ function buildColumns(
 			header: "Status",
 			size: 140,
 			minSize: 90,
+			meta: { fit: true, fitMax: 140 },
 			enableHiding: false,
 			cell: ({ row: { original: build } }) => <StatusBadge {...buildStatusStyle(build.status)} />,
 		},
@@ -355,7 +356,7 @@ function buildColumns(
 			size: 100,
 			minSize: 80,
 			enableHiding: false,
-			meta: { cellClassName: "font-mono text-[12.5px]" },
+			meta: { fit: true, fitMax: 100, cellClassName: "font-mono text-[12.5px]" },
 			cell: ({ row: { original: build } }) => formatShortId(build.id),
 		},
 		{
@@ -363,6 +364,7 @@ function buildColumns(
 			header: "Started by",
 			size: 220,
 			minSize: 90,
+			meta: { fit: true, fitMax: 220 },
 			cell: ({ row: { original: build } }) => {
 				const requester = build.requestedBy;
 				const starter = buildStarter(build);
@@ -409,7 +411,7 @@ function buildColumns(
 			header: "Time",
 			size: 100,
 			minSize: 72,
-			meta: { align: "end", cellClassName: TIME_CELL },
+			meta: { fit: true, fitMax: 100, align: "end", cellClassName: TIME_CELL },
 			cell: ({ row: { original: build } }) => <TimeAgo ms={maybeTsMs(build.createdAt)} nowMs={nowMs} />,
 		},
 		{

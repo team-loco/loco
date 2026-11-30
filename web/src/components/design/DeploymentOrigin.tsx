@@ -1,7 +1,11 @@
-import type { Deployment } from "@gen/loco/deployment/v1/deployment_pb";
+import { DeploymentStatus, type Deployment } from "@gen/loco/deployment/v1/deployment_pb";
 import { KeyRoundIcon } from "lucide-react";
+import { CellText } from "./DataTable";
+import { DeploymentStatusBadge } from "./StatusBadge";
+import { useTimePreferences } from "@/lib/use-time-preferences";
+import { agoLabel, formatStarted, readyMs } from "@/lib/time";
 
-import { deploymentActor, deploymentMethod } from "@/lib/deployment-utils";
+import { deploymentActor, deploymentMethod, deploymentRegions } from "@/lib/deployment-utils";
 import { formatShortId } from "@/lib/utils";
 import { depTag } from "@/pages/resource/model";
 import { MemberAvatar } from "@/pages/team/MemberAvatar";
@@ -45,4 +49,30 @@ export function DeploymentId({ deployment: d }: { deployment: Deployment }) {
 			<span className="truncate font-mono text-[11px] text-fg3">{depTag(d)}</span>
 		</span>
 	);
+}
+
+export const DEPLOYMENT_TIME_CELL = "font-mono text-[12px] whitespace-nowrap text-fg3";
+
+export function DeploymentWhen({ deployment, nowMs }: { deployment: Deployment; nowMs: number }) {
+	const timePref = useTimePreferences();
+	const ready = readyMs(deployment);
+	return (
+		<span title={ready === undefined ? undefined : formatStarted(ready, timePref)}>
+			{ready === undefined ? "—" : agoLabel(ready, nowMs)}
+		</span>
+	);
+}
+
+export function DeploymentStatusCell({ deployment }: { deployment: Deployment }) {
+	return (
+		<DeploymentStatusBadge phase={deployment.status} superseded={deployment.status === DeploymentStatus.SUPERSEDED} />
+	);
+}
+
+export function DeploymentRegionsCell({ deployment }: { deployment: Deployment }) {
+	return <CellText text={deploymentRegions(deployment).join(", ")} className="font-mono text-[12px] text-fg2" />;
+}
+
+export function DeploymentMessageCell({ message }: { message: string }) {
+	return <CellText text={message} className="text-fg2" />;
 }

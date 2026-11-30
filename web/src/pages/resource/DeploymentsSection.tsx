@@ -40,13 +40,15 @@ import { buildStatusStyle, deploymentBuildId } from "./builds";
 import { BuildDetail, BuildsTable, parseVisibility, TIME_CELL, TimeAgo, type Visibility } from "./BuildsTable";
 import { canRollBackTo, DEFAULT_PAGE_SIZE, depTag, PAGE_SIZES, REFRESH_MS, tookMs, type RegionView } from "./model";
 import { useResourceBuilds } from "./useBuilds";
-import { DeploymentActor, DeploymentId } from "@/components/design/DeploymentOrigin";
 import {
+	DeploymentActor,
+	DeploymentId,
+	DEPLOYMENT_TIME_CELL,
 	DeploymentMessageCell,
 	DeploymentRegionsCell,
 	DeploymentStatusCell,
 	DeploymentWhen,
-} from "@/pages/deployments/columns";
+} from "@/components/design/DeploymentOrigin";
 import { InlineCode } from "@/components/design/InlineCode";
 
 const BUILD_PAGE_SIZE = 5;
@@ -268,8 +270,8 @@ function rolloutColumns({
 			id: "started",
 			header: "Started",
 			size: 100,
-			minSize: 72,
-			meta: { align: "end", cellClassName: TIME_CELL },
+			minSize: 88,
+			meta: { fit: true, fitMax: 100, align: "end", cellClassName: TIME_CELL },
 			cell: ({ row: { original: rollout } }) => <TimeAgo ms={maybeTsMs(rollout.rows[0].dep.createdAt)} nowMs={nowMs} />,
 		},
 		{
@@ -279,7 +281,7 @@ function rolloutColumns({
 			minSize: 72,
 			meta: {
 				align: "end",
-				cellClassName: "font-mono text-[12px] whitespace-nowrap text-fg3",
+				cellClassName: DEPLOYMENT_TIME_CELL,
 				defaultHidden: true,
 			},
 			cell: ({ row: { original: rollout } }) => <DeploymentWhen deployment={lead(rollout)} nowMs={nowMs} />,
