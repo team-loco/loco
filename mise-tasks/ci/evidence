@@ -38,7 +38,8 @@ if [[ -z $out || (-z $shots && ${#suites[@]} -eq 0) ]]; then
 fi
 
 if [[ -n $shots ]]; then
-	check=(--spec "$shots_file" --base "$base")
+	check_base=$(git rev-parse --verify --quiet "origin/$base^{commit}" || git rev-parse --verify "$base^{commit}")
+	check=(--spec "$shots_file" --base "$check_base")
 	if [[ -n $scenario_file ]]; then check+=(--scenario "$scenario_file"); fi
 	uv run --frozen --project tests python tests/ui/evidence.py check "${check[@]}"
 	size=$((${#shots} + ${#scenario}))
