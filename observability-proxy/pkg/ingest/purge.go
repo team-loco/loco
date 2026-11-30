@@ -27,24 +27,32 @@ var purgeTables = []string{
 	"otel_metrics_summary",
 }
 
-// PurgeService serves TelemetryService.Purge to the API.
+// PurgeService serves TelemetryService.Purge to the API behind PurgeAuthInterceptor.
 type PurgeService struct {
-	gate     *Gate
 	conn     driver.Conn
 	database string
 }
 
-func NewPurgeService(gate *Gate, conn driver.Conn, database string) *PurgeService {
-	return &PurgeService{gate: gate, conn: conn, database: database}
+func NewPurgeService(conn driver.Conn, database string) *PurgeService {
+	return &PurgeService{conn: conn, database: database}
+}
+
+// PurgeAuthInterceptor refuses every call without a purge token before its body is decoded.
+func PurgeAuthInterceptor(gate *Gate) connect.ServerInterceptor {
+	return func(next connect.ServerFunc) connect.ServerFunc {
+		return func(ctx context.Context, spec connect.Spec, stream connect.ServerStream) error {
+			info, _ := connect.CallInfoForServerContext(ctx)
+			if err := gate.AuthorizePurge(ctx, info.RequestHeader().Get(authorizationHeader)); err != nil {
+				return purgeAuthError(err)
+			}
+			return next(ctx, spec, stream)
+		}
+	}
 }
 
 // Purge queues a lightweight delete of the scope's rows on every telemetry table. ClickHouse
 // returns once each delete is queued and removes the rows in the background.
 func (s *PurgeService) Purge(ctx context.Context, req *telemetryv1.PurgeRequest) (*telemetryv1.PurgeResponse, error) {
-	info, _ := connect.CallInfoForServerContext(ctx)
-	if err := s.gate.AuthorizePurge(ctx, info.RequestHeader().Get(authorizationHeader)); err != nil {
-		return nil, purgeAuthError(err)
-	}
 	filter, args, err := purgeFilter(req)
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInvalidArgument, err.Error())

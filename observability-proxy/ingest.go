@@ -10,6 +10,7 @@ import (
 	"os"
 	"sync/atomic"
 
+	"connectrpc.com/connect/v2"
 	"github.com/ClickHouse/clickhouse-go/v2"
 	"github.com/ClickHouse/clickhouse-go/v2/lib/driver"
 	"github.com/prometheus/client_golang/prometheus"
@@ -17,6 +18,7 @@ import (
 	"go.uber.org/zap/zapcore"
 	"google.golang.org/grpc"
 
+	"github.com/team-loco/loco/gen/go/loco/telemetry/v1/telemetryv1connect"
 	"github.com/team-loco/loco/internal/clickhouse/migrationlock"
 	"github.com/team-loco/loco/internal/clickhouse/migrations"
 	"github.com/team-loco/loco/observability-proxy/pkg/config"
@@ -36,7 +38,7 @@ type ingestServer struct {
 	writer  *ingest.Writer
 	grpc    *grpc.Server
 	http    *http.Server
-	purge   *ingest.PurgeService
+	purge   *connect.Server
 	started atomic.Bool
 }
 
@@ -70,8 +72,15 @@ func newIngestServer(
 		writer: writer,
 		grpc:   service.GRPCServer(),
 		http:   server,
-		purge:  ingest.NewPurgeService(gate, conn, cfg.ClickHouseDB),
+		purge:  newPurgeServer(gate, conn, cfg.ClickHouseDB),
 	}, nil
+}
+
+// newPurgeServer serves TelemetryService.Purge, authorized by a purge token.
+func newPurgeServer(gate *ingest.Gate, conn driver.Conn, database string) *connect.Server {
+	server := connect.NewServer(ingest.PurgeAuthInterceptor(gate))
+	telemetryv1connect.RegisterTelemetryServiceHandler(server, ingest.NewPurgeService(conn, database))
+	return server
 }
 
 func openConn(cfg *config.Config) (driver.Conn, error) {

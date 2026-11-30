@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -102,14 +103,21 @@ func (t tenant) metrics(now time.Time) pmetric.Metrics {
 	return metrics
 }
 
-func purgeClient(t *testing.T, service *PurgeService) telemetryv1connect.TelemetryServiceClient {
+// purgeServer serves service behind the purge token check of the control plane's keys.
+func purgeServer(t *testing.T, cp *controlPlane, service *PurgeService) *httptest.Server {
 	t.Helper()
-	server := connect.NewServer()
+	server := connect.NewServer(PurgeAuthInterceptor(cp.gate()))
 	telemetryv1connect.RegisterTelemetryServiceHandler(server, service)
 	mux := http.NewServeMux()
 	connecthttp.Mount(mux, server)
 	httpServer := httptest.NewServer(mux)
 	t.Cleanup(httpServer.Close)
+	return httpServer
+}
+
+func purgeClient(t *testing.T, cp *controlPlane, service *PurgeService) telemetryv1connect.TelemetryServiceClient {
+	t.Helper()
+	httpServer := purgeServer(t, cp, service)
 	transport := connecthttp.NewTransport(httpServer.Client(), httpServer.URL)
 	return telemetryv1connect.NewTelemetryServiceClient(connect.NewClient(transport))
 }
@@ -146,7 +154,7 @@ func purgeWith(
 
 func TestPurgeRefusesEveryTokenButAPurgeToken(t *testing.T) {
 	cp := newControlPlane(t)
-	client := purgeClient(t, NewPurgeService(cp.gate(), nil, "unused"))
+	client := purgeClient(t, cp, NewPurgeService(nil, "unused"))
 	req := &telemetryv1.PurgeRequest{Scope: &telemetryv1.PurgeRequest_WorkspaceId{WorkspaceId: testWorkspaceID}}
 	for name, authorization := range map[string]string{
 		"no token":     "",
@@ -166,9 +174,30 @@ func TestPurgeRefusesEveryTokenButAPurgeToken(t *testing.T) {
 	}
 }
 
+func TestPurgeRefusesAnUnauthenticatedCallBeforeReadingItsBody(t *testing.T) {
+	cp := newControlPlane(t)
+	server := purgeServer(t, cp, NewPurgeService(nil, "unused"))
+	request, err := http.NewRequestWithContext(t.Context(), http.MethodPost,
+		server.URL+telemetryv1connect.TelemetryServicePurgeProcedure, strings.NewReader("{not json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	request.Header.Set("Content-Type", "application/json")
+	response, err := server.Client().Do(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := response.Body.Close(); err != nil {
+		t.Error(err)
+	}
+	if response.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("status = %d, want %d", response.StatusCode, http.StatusUnauthorized)
+	}
+}
+
 func TestPurgeRefusesAnEmptyScope(t *testing.T) {
 	cp := newControlPlane(t)
-	client := purgeClient(t, NewPurgeService(cp.gate(), nil, "unused"))
+	client := purgeClient(t, cp, NewPurgeService(nil, "unused"))
 	for name, req := range map[string]*telemetryv1.PurgeRequest{
 		"no scope": {},
 		"no resource": {Scope: &telemetryv1.PurgeRequest_Resource{
@@ -228,7 +257,7 @@ func TestPurgeDeletesOnlyTheScopesRows(t *testing.T) {
 		}
 	}
 	cp := newControlPlane(t)
-	client := purgeClient(t, NewPurgeService(cp.gate(), f.ingestConn(t), f.database))
+	client := purgeClient(t, cp, NewPurgeService(f.ingestConn(t), f.database))
 	f.waitForRows(t, everyTenant)
 
 	steps := []struct {
