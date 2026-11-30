@@ -1,7 +1,6 @@
 import { useListNavigation } from "@/hooks/useListNavigation";
 import { useTimePreferences } from "@/lib/use-time-preferences";
 import { TimeAxis } from "@/components/design/TimeAxis";
-import { keepPreviousData } from "@tanstack/react-query";
 import { createParser, parseAsString, parseAsStringLiteral, useQueryStates } from "nuqs";
 import { useEffect, useRef, useState } from "react";
 import { queryLogBuckets, queryLogs } from "@gen/loco/observability/v1/observability-ObservabilityService_connectquery";
@@ -181,25 +180,23 @@ export function LogsView() {
 	const historyTo =
 		range.kind === "absolute" ? range.to : anchor === null ? windowEnd : Math.min(windowEnd, anchor + spanMs / 2);
 
-	const logs = useQueryLogs(
-		{
-			workspaceId,
-			installation,
-			environmentId,
-			allEnvironments: backend.allEnvironments,
-			resourceIds: backend.resourceIds,
-			spanMs,
-			query: backend.query,
-			cursor,
-			order: history.current.order,
-			startTime: msToTimestamp(historyFrom),
-			endTime: msToTimestamp(historyTo),
-			around: anchor ?? undefined,
-			limit: BATCH,
-			enabled: !backend.impossible,
-		},
-		{ placeholderData: keepPreviousData },
-	);
+	const logs = useQueryLogs({
+		workspaceId,
+		installation,
+		environmentId,
+		allEnvironments: backend.allEnvironments,
+		resourceIds: backend.resourceIds,
+		spanMs,
+		query: backend.query,
+		cursor,
+		order: history.current.order,
+		startTime: msToTimestamp(historyFrom),
+		endTime: msToTimestamp(historyTo),
+		around: anchor ?? undefined,
+		limit: BATCH,
+		enabled: !backend.impossible,
+		keepPrevious: true,
+	});
 	const tailState = useTailLogs({
 		workspaceId,
 		installation,

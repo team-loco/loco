@@ -1,4 +1,4 @@
-import { type keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createClient, type Transport } from "@connectrpc/connect";
 import { createConnectQueryKey, useTransport } from "@connectrpc/connect-query";
 import type { Timestamp } from "@bufbuild/protobuf/wkt";
@@ -25,6 +25,7 @@ interface UseQueryLogsOptions {
 	endTime?: Timestamp;
 	around?: number | undefined;
 	enabled?: boolean;
+	keepPrevious?: boolean;
 }
 
 export function logsQueryOptions(
@@ -129,13 +130,13 @@ export function latestLogsQueryOptions(transport: Transport, options: UseQueryLo
 	};
 }
 
-export function useQueryLogs(
-	options: UseQueryLogsOptions,
-	queryOptions: { placeholderData?: typeof keepPreviousData } = {},
-) {
+export function useQueryLogs(options: UseQueryLogsOptions) {
 	const transport = useTransport();
 	const client = useQueryClient();
-	const query = useQuery({ ...logsQueryOptions(transport, options), ...queryOptions });
+	const query = useQuery({
+		...logsQueryOptions(transport, options),
+		...(options.keepPrevious ? { placeholderData: keepPreviousData } : {}),
+	});
 	return {
 		entries: query.data?.entries ?? [],
 		olderCursor: query.data?.olderCursor ?? "",
