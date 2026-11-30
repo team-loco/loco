@@ -368,8 +368,10 @@ export function MetricsView() {
 		);
 	};
 	const totalRequests = prefs.traffic === "Requests" && prefs.requests === "Total";
+	// Totals clip against the end the metrics query used when it fetched.
+	const requestWindow = (end: number) => ({ startMs: end - spanMs, endMs: end });
 	const requestSeries = totalRequests
-		? requestTotalSeries(series[2] ?? [], stepSeconds(spanMs), { startMs: from, endMs: to })
+		? requestTotalSeries(series[2] ?? [], stepSeconds(spanMs), requestWindow(endMs ?? queries[2]!.dataUpdatedAt))
 		: (series[2] ?? []);
 	const requestUnit = totalRequests ? " requests" : "req/s";
 	const trafficUnit = prefs.traffic === "5xx" ? "%" : requestUnit;

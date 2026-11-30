@@ -2072,7 +2072,10 @@ def metrics(page):
             held_resources.append(route)
             return
         if fail_selection:
-            route.fulfill(status=503, json={"code": "unavailable", "message": "Resource query failed"})
+            route.fulfill(
+                status=503,
+                json={"code": "unavailable", "message": "Resource query failed"},
+            )
             return
         response = route.fetch().json()
         current = response.get("resource")
@@ -2274,7 +2277,9 @@ def metrics(page):
         )
         expect(page.get_by_role("heading", name="CPU", exact=True)).to_be_visible()
         if hold_selection:
-            expect(page.get_by_role("heading", name="Traffic", exact=True)).to_be_visible()
+            expect(
+                page.get_by_role("heading", name="Traffic", exact=True)
+            ).to_be_visible()
             hold_selection = False
             assert held_resources
             for route in held_resources:
@@ -2289,7 +2294,9 @@ def metrics(page):
             expect(traffic).to_have_count(0)
     fail_selection = True
     page.reload()
-    expect(page.get_by_role("alert").filter(has_text="Resource query failed")).to_be_visible(timeout=30_000)
+    expect(
+        page.get_by_role("alert").filter(has_text="Resource query failed")
+    ).to_be_visible(timeout=30_000)
     expect(page.get_by_role("heading", name="Traffic", exact=True)).to_be_visible()
     fail_selection = False
     # Date-and-time labels must fit at phone width when the range crosses midnight.
