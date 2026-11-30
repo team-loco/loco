@@ -59,6 +59,14 @@ with session(out) as browser:
         "**/loco.deployment.v1.DeploymentService/CreateDeployment",
         lambda route: route.fulfill(json={"deploymentId": str(uuid.uuid4())}),
     )
+    context.route(
+        "**/loco.resource.v1.ResourceService/TriggerCronRun",
+        lambda route: route.fulfill(json={"runs": []}),
+    )
+    context.route(
+        "**/loco.resource.v1.ResourceService/SetCronPaused",
+        lambda route: route.fulfill(json={}),
+    )
     page.goto(base + "/resources?env=production")
     page.get_by_role("button", name="New resource", exact=True).click()
     page.get_by_role("menuitem", name="New cron job", exact=True).click()
@@ -100,5 +108,18 @@ with session(out) as browser:
     expect(page).to_have_url(re.compile(r"/resource/[0-9a-f-]+\?env=production$"))
     resource = urlparse(page.url).path.rsplit("/", 1)[-1]
     assert sql(state, f"SELECT type FROM resources WHERE id='{resource}';") == "cron"
+    expect(page.get_by_role("heading", level=1)).to_have_text(name)
+    expect(page.get_by_role("button", name="Run now", exact=True)).to_be_visible()
+    expect(page.locator("dd", has_text="Every day at 03:00")).to_be_visible()
+    with expect_rpc(
+        page, "TriggerCronRun", lambda body: body.get("resourceId") == resource
+    ):
+        page.get_by_role("button", name="Run now", exact=True).click()
+    with expect_rpc(
+        page,
+        "SetCronPaused",
+        lambda body: body.get("resourceId") == resource and body.get("paused") is True,
+    ):
+        page.get_by_role("button", name="Pause", exact=True).click()
     assert not errors, errors
     context.close()

@@ -1,0 +1,204 @@
+import { useQuery } from "@connectrpc/connect-query";
+import { keepPreviousData } from "@tanstack/react-query";
+import { GlobeIcon, SearchXIcon } from "lucide-react";
+import { parseAsString, parseAsStringLiteral, useQueryStates } from "nuqs";
+import type { CronRun } from "@gen/loco/deployment/v1/cron_pb";
+import { listCronRuns } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
+
+import { CellText, DataTable, useDataTable, type DataColumn } from "@/components/design/DataTable";
+import { EmptyState } from "@/components/design/EmptyState";
+import { ErrorState } from "@/components/design/ErrorState";
+import { FilterMenu } from "@/components/design/FilterMenu";
+import { Pager } from "@/components/design/Pager";
+import { Section } from "@/components/design/Page";
+import { ToggleGroup, ToggleGroupItem } from "@/components/design/ToggleGroup";
+import { useShownPage } from "@/hooks/useTokenPage";
+import { pageTokensParser, tokenPageLabel, tokenPager } from "@/lib/paging";
+import { agoLabel, formatDateTime, maybeTsMs } from "@/lib/time";
+import { useTimePreferences } from "@/lib/use-time-preferences";
+
+import { OutcomeBadge } from "./OutcomeBadge";
+import { ALL, OUTCOME_FILTERS, durationLabel, filterOutcomes, runDurationMs, triggerLabel } from "./runs";
+
+const PAGE_SIZE = 25;
+const POLL_MS = 10_000;
+
+export const RUN_PARAMS = {
+	run: parseAsString,
+	outcome: parseAsStringLiteral(OUTCOME_FILTERS.map((f) => f.value)).withDefault(ALL),
+	runRegion: parseAsString.withDefault(ALL),
+	runPage: pageTokensParser,
+};
+
+function columns(
+	nowMs: number,
+	showRegion: boolean,
+	pref: ReturnType<typeof useTimePreferences>,
+): DataColumn<CronRun>[] {
+	const cols: DataColumn<CronRun>[] = [
+		{
+			id: "outcome",
+			header: "Result",
+			size: 120,
+			meta: { fit: true },
+			cell: ({ row }) => <OutcomeBadge outcome={row.original.outcome} />,
+		},
+		{
+			id: "scheduled",
+			header: "Scheduled",
+			size: 190,
+			meta: { grow: true, primary: true },
+			cell: ({ row }) => {
+				const ms = maybeTsMs(row.original.scheduledAt);
+				return (
+					<div className="flex min-w-0 flex-col gap-0.5">
+						<CellText
+							text={ms === undefined ? "—" : formatDateTime(ms, true, false, pref)}
+							className="font-mono text-[12.5px]"
+						/>
+						<CellText text={ms === undefined ? "" : agoLabel(ms, nowMs)} className="text-[12px] text-fg3" />
+					</div>
+				);
+			},
+		},
+	];
+	if (showRegion)
+		cols.push({
+			id: "region",
+			header: "Region",
+			size: 110,
+			meta: { fit: true },
+			cell: ({ row }) => <CellText text={row.original.region} className="font-mono text-[12px] text-fg2" />,
+		});
+	cols.push(
+		{
+			id: "trigger",
+			header: "Started by",
+			size: 160,
+			meta: { fit: true },
+			cell: ({ row }) => <CellText text={triggerLabel(row.original)} className="text-[12.5px] text-fg2" />,
+		},
+		{
+			id: "duration",
+			header: "Duration",
+			size: 96,
+			meta: { fit: true },
+			cell: ({ row }) => {
+				const ms = runDurationMs(row.original, nowMs);
+				return <span className="font-mono text-[12px]">{ms === undefined ? "—" : durationLabel(ms)}</span>;
+			},
+		},
+		{
+			id: "exit",
+			header: "Exit code",
+			size: 92,
+			meta: { fit: true },
+			cell: ({ row }) => <span className="font-mono text-[12px]">{row.original.exitCode ?? "—"}</span>,
+		},
+		{
+			id: "attempts",
+			header: "Attempts",
+			size: 92,
+			meta: { fit: true },
+			cell: ({ row }) => <span className="font-mono text-[12px]">{row.original.attemptCount}</span>,
+		},
+	);
+	return cols;
+}
+
+/** The runs of a cron job, newest first, with an outcome filter and paging. */
+export function CronRuns({
+	resourceId,
+	environmentId,
+	regions,
+	nowMs,
+}: {
+	resourceId: string;
+	environmentId: string;
+	regions: readonly string[];
+	nowMs: number;
+}) {
+	const pref = useTimePreferences();
+	const [state, setState] = useQueryStates(RUN_PARAMS, { history: "replace" });
+	const shownRegion = regions.includes(state.runRegion) ? state.runRegion : ALL;
+	const region = shownRegion === ALL ? "" : shownRegion;
+	const request = { resourceId, environmentId, region, outcomes: filterOutcomes(state.outcome), pageSize: PAGE_SIZE };
+	const listed = useQuery(
+		listCronRuns,
+		{ ...request, pageToken: state.runPage.at(-1) ?? "" },
+		{ placeholderData: keepPreviousData, refetchInterval: POLL_MS },
+	);
+	const pager = tokenPager(state.runPage, listed.data?.nextPageToken ?? "", (page) => void setState({ runPage: page }));
+	const runs = listed.data?.runs ?? [];
+	const shown = useShownPage(
+		pager.page,
+		tokenPageLabel(pager.page, PAGE_SIZE, runs.length, undefined),
+		listed.isPlaceholderData,
+	);
+	const table = useDataTable("cron-runs", {
+		columns: columns(nowMs, regions.length > 1, pref),
+		data: runs,
+		getRowId: (run) => run.id,
+	});
+	const filtered = state.outcome !== ALL || region !== "";
+	const regionOptions = [
+		{ value: ALL, label: "All regions" },
+		...regions.map((name) => ({ value: name, label: name })),
+	];
+	const filters = (
+		<>
+			<ToggleGroup
+				variant="segmented"
+				aria-label="Filter runs by result"
+				className="max-w-full overflow-x-auto"
+				value={[state.outcome]}
+				onValueChange={(v: string[]) => {
+					if (v[0] !== undefined) void setState({ outcome: v[0], runPage: null });
+				}}
+			>
+				{OUTCOME_FILTERS.map((f) => (
+					<ToggleGroupItem key={f.value} value={f.value}>
+						{f.label}
+					</ToggleGroupItem>
+				))}
+			</ToggleGroup>
+			{regions.length > 1 && (
+				<FilterMenu
+					label="Region"
+					icon={<GlobeIcon />}
+					mono
+					value={shownRegion}
+					options={regionOptions}
+					onChange={(next) => {
+						void setState({ runRegion: next, runPage: null });
+					}}
+				/>
+			)}
+		</>
+	);
+	return (
+		<Section title="Runs" filters={filters}>
+			{listed.error === null ? (
+				<>
+					<DataTable
+						table={table}
+						label="Runs"
+						loading={listed.isPending}
+						onRowClick={(row) => void setState({ run: row.original.id })}
+						rowAction="navigate"
+						empty={
+							<EmptyState icon={<SearchXIcon />} title={filtered ? "No runs match" : "No runs yet"}>
+								{filtered
+									? "Try another result or region."
+									: "A run appears here when the schedule fires or you press Run now."}
+							</EmptyState>
+						}
+					/>
+					<Pager {...pager} {...shown} total={runs.length} pageSizes={[PAGE_SIZE]} pageSize={PAGE_SIZE} />
+				</>
+			) : (
+				<ErrorState error={listed.error} what="runs" rpc={listCronRuns} onRetry={listed.refetch} />
+			)}
+		</Section>
+	);
+}

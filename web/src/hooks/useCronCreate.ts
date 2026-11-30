@@ -8,26 +8,8 @@ import { ResourceService, ResourceType } from "@gen/loco/resource/v1/resource_pb
 import { resolveDraftImage } from "@/hooks/useImageCheck";
 import { invalidateDeploys } from "@/hooks/workspaceDeployments";
 import { getErrorMessage } from "@/lib/error-handler";
-import type { CronSettings } from "@/lib/cron-form";
-import { commandEntries, envVars, type EnvRow } from "@/lib/new-resource";
-
-export interface CronCreateForm extends CronSettings {
-	name: string;
-	image: string;
-	vars: EnvRow[];
-}
-
-/** The size and run limits both requests carry, from the typed fields. */
-function cronRunFields(form: CronSettings) {
-	const size = { cpu: form.cpu.trim(), memory: form.memory.trim() };
-	return {
-		schedule: form.schedule.trim(),
-		timeZone: form.timeZone.trim(),
-		timeoutSeconds: Number(form.timeoutSeconds),
-		retries: Number(form.retries),
-		size,
-	};
-}
+import { cronDeploymentSpec, regionSizes, type CronCreateForm } from "@/lib/cron-form";
+import { envVars } from "@/lib/new-resource";
 
 /** Creates the cron job in the environment and deploys its first version; a failed deploy removes the job again. */
 export function useCronCreate(workspaceId: string, env: Environment) {
@@ -44,7 +26,7 @@ export function useCronCreate(workspaceId: string, env: Environment) {
 		let resourceId: string | undefined;
 		try {
 			const { image } = await resolveDraftImage(queryClient, transport, workspaceId, form.image);
-			const { schedule, timeZone, timeoutSeconds, retries, size } = cronRunFields(form);
+			const sizes = regionSizes(form, {}, true);
 			const resources = createClient(ResourceService, transport);
 			({ resourceId } = await resources.createResource({
 				workspaceId,
@@ -55,11 +37,13 @@ export function useCronCreate(workspaceId: string, env: Environment) {
 					spec: {
 						case: "cron",
 						value: {
-							regions: Object.fromEntries(form.regions.map((r) => [r, { enabled: true, ...size }])),
-							schedule,
-							timeZone,
-							timeoutSeconds,
-							retries,
+							regions: Object.fromEntries(
+								Object.entries(sizes).map(([region, size]) => [region, { enabled: true, ...size }]),
+							),
+							schedule: form.schedule.trim(),
+							timeZone: form.timeZone.trim(),
+							timeoutSeconds: Number(form.timeoutSeconds),
+							retries: Number(form.retries),
 						},
 					},
 				},
@@ -72,17 +56,7 @@ export function useCronCreate(workspaceId: string, env: Environment) {
 					spec: {
 						spec: {
 							case: "cron",
-							value: {
-								build: { type: "image", image },
-								regions: Object.fromEntries(form.regions.map((r) => [r, size])),
-								env: Object.fromEntries(envVars(form.vars)),
-								command: commandEntries(form.command),
-								args: commandEntries(form.args),
-								schedule,
-								timeZone,
-								timeoutSeconds,
-								retries,
-							},
+							value: cronDeploymentSpec(form, { type: "image", image }, Object.fromEntries(envVars(form.vars)), sizes),
 						},
 					},
 				});

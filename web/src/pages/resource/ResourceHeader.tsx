@@ -46,7 +46,7 @@ interface SwitcherItem {
 
 const SWITCHER_FILTER_FROM = 8;
 
-function Switcher({ items, currentId, offset }: { items: SwitcherItem[]; currentId: string; offset: number }) {
+export function Switcher({ items, currentId, offset }: { items: SwitcherItem[]; currentId: string; offset: number }) {
 	const [open, setOpen] = useState(false);
 	const navigate = useNavigate();
 	const sorted = items.toSorted((a, b) => a.name.localeCompare(b.name));
