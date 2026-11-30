@@ -304,7 +304,7 @@ CREATE INDEX webhook_deliveries_webhook_status_idx ON webhook_deliveries (webhoo
 CREATE FUNCTION webhook_deliveries_enqueue() RETURNS trigger AS $$
 BEGIN
     INSERT INTO river_job (kind, args, queue, max_attempts)
-    VALUES ('webhook_delivery', jsonb_build_object('delivery_id', NEW.id), 'webhooks', 25);
+    VALUES ('webhook_delivery', jsonb_build_object('delivery_id', NEW.id), 'webhooks', 32767);
     RETURN NULL;
 END;
 $$ LANGUAGE plpgsql;

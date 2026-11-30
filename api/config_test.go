@@ -667,11 +667,6 @@ func TestNewAPIConfigPanicsOnInvalidConfig(t *testing.T) {
 		{"zero system retention", map[string]string{systemRetentionEnv: "0"}, envconfig.ErrNotPositive},
 		{"malformed install webhooks", map[string]string{installHooksEnv: "{"}, errInvalidInstallWebhooks},
 		{
-			"more webhook retries than a delivery job allows",
-			map[string]string{webhookRetryEnv: strings.Repeat("1s,", webhooks.MaxAttempts-1) + "1s"},
-			errWebhookRetryDelays,
-		},
-		{
 			"install webhook without a secret",
 			map[string]string{installHooksEnv: `[{"url":"` + testHookURL + `"}]`},
 			errInvalidInstallWebhooks,

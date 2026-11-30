@@ -177,7 +177,7 @@ A dashboard sign-in, `loco login` and `loco login --device` keep their state in 
 | `AUDIT_SEARCH_TIMEOUT` | `60s` | PostgreSQL `statement_timeout` of an audit read with a `query`, which can read every record in scope. |
 | `INSTALL_WEBHOOKS` | empty | JSON array of install webhooks. See [webhooks](../operations/webhooks.md). |
 | `WEBHOOK_TIMEOUT` | `10s` | Limit on each delivery attempt. |
-| `WEBHOOK_RETRY_DELAYS` | `30s,2m,10m,1h,6h,24h` | Comma-separated waits between delivery attempts, at most 24. |
+| `WEBHOOK_RETRY_DELAYS` | `30s,2m,10m,1h,6h,24h` | Comma-separated waits between delivery attempts. |
 | `WEBHOOK_ALLOW_PRIVATE_NETWORKS` | `false` | Allow workspace webhooks to use `http` URLs and deliver to private, loopback and link-local addresses. |
 
 ## CLI and dashboard

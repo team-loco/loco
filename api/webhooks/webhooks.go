@@ -31,9 +31,6 @@ const (
 	// Queue is the River queue that sends deliveries, and Workers how many one API replica sends at once.
 	Queue   = "webhooks"
 	Workers = 10
-	// MaxAttempts is the max_attempts webhook_deliveries_enqueue gives each job; River stops a job there.
-	MaxAttempts = 25
-
 	// timeoutMargin lets a delivery record its outcome after its request times out.
 	timeoutMargin   = 30 * time.Second
 	maxErrorLength  = 500
