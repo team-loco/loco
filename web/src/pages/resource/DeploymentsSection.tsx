@@ -207,7 +207,7 @@ function rolloutColumns({
 		{
 			id: "actor",
 			header: "Deployed by",
-			size: 120,
+			size: 200,
 			minSize: 120,
 			meta: { grow: true },
 			cell: ({ row: { original: rollout } }) => <DeploymentActor deployment={lead(rollout)} />,
@@ -270,8 +270,8 @@ function rolloutColumns({
 			id: "started",
 			header: "Started",
 			size: 100,
-			minSize: 88,
-			meta: { fit: true, fitMax: 100, align: "end", cellClassName: TIME_CELL },
+			minSize: 72,
+			meta: { align: "end", cellClassName: TIME_CELL },
 			cell: ({ row: { original: rollout } }) => <TimeAgo ms={maybeTsMs(rollout.rows[0].dep.createdAt)} nowMs={nowMs} />,
 		},
 		{
@@ -355,11 +355,7 @@ export function DeploymentsSection({
 	};
 	const history = useTokenPage(
 		listDeployments,
-		{
-			...deploymentFilters,
-			pageSize: deploySize,
-			view: DeploymentListView.FULL,
-		},
+		{ ...deploymentFilters, pageSize: deploySize, view: DeploymentListView.FULL },
 		deployPages,
 		{
 			enabled: environmentId !== undefined,

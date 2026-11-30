@@ -23,7 +23,6 @@ export function deploymentColumns(hrefOf: (row: DeploymentRow) => string, nowMs:
 			header: "Status",
 			size: 120,
 			minSize: 90,
-			meta: { fit: true, fitMax: 120 },
 			cell: ({ row: { original: r } }) => <DeploymentStatusCell deployment={r.deployment} />,
 		},
 		{
@@ -31,7 +30,7 @@ export function deploymentColumns(hrefOf: (row: DeploymentRow) => string, nowMs:
 			header: "Resource",
 			size: 160,
 			minSize: 90,
-			meta: { primary: true, fit: true, fitMax: 160 },
+			meta: { primary: true },
 			cell: ({ row: { original: r } }) => (
 				<CellText
 					text={r.deployment.resourceName}
@@ -45,7 +44,6 @@ export function deploymentColumns(hrefOf: (row: DeploymentRow) => string, nowMs:
 			header: "Region",
 			size: 110,
 			minSize: 80,
-			meta: { fit: true, fitMax: 110 },
 			cell: ({ row: { original: r } }) => <DeploymentRegionsCell deployment={r.deployment} />,
 		},
 		{
@@ -53,7 +51,6 @@ export function deploymentColumns(hrefOf: (row: DeploymentRow) => string, nowMs:
 			header: "Deployment",
 			size: 130,
 			minSize: 90,
-			meta: { fit: true, fitMax: 130 },
 			cell: ({ row: { original: r } }) => <DeploymentId deployment={r.deployment} />,
 		},
 		{
@@ -61,7 +58,6 @@ export function deploymentColumns(hrefOf: (row: DeploymentRow) => string, nowMs:
 			header: "Deployed by",
 			size: 170,
 			minSize: 90,
-			meta: { fit: true, fitMax: 170 },
 			cell: ({ row: { original: r } }) => <DeploymentActor deployment={r.deployment} />,
 		},
 		{
@@ -78,8 +74,6 @@ export function deploymentColumns(hrefOf: (row: DeploymentRow) => string, nowMs:
 			size: 80,
 			minSize: 64,
 			meta: {
-				fit: true,
-				fitMax: 80,
 				align: "end",
 				cellClassName: DEPLOYMENT_TIME_CELL,
 			},
