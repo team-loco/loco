@@ -188,12 +188,20 @@ func (p *fakePlatform) environmentID(name string) (string, bool) {
 }
 
 func (p *fakePlatform) resourceID(name string) (string, bool) {
-	for _, res := range p.resources {
-		if res.GetSlug() == name {
-			return res.GetId(), true
+	resource := p.resourceBySlug(name)
+	if resource == nil {
+		return "", false
+	}
+	return resource.GetId(), true
+}
+
+func (p *fakePlatform) resourceBySlug(name string) *resourcev1.Resource {
+	for _, resource := range p.resources {
+		if resource.GetSlug() == name {
+			return resource
 		}
 	}
-	return "", false
+	return nil
 }
 
 func (f *fakeAPI) findBuild(id string) *buildv1.Build {

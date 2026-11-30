@@ -42,6 +42,10 @@ describe("secretHint", () => {
 			"api and web get the new value on their next deploy or restart.",
 		);
 	});
+	test("keeps service guidance when the resource type is unspecified", () => {
+		const user = create(SecretUserSchema, { resourceSlug: "api" });
+		expect(textOf(secretHint("API_KEY", [user], true))).toBe("api gets the new value on its next deploy or restart.");
+	});
 	test("explains cron-only updates", () => {
 		expect(textOf(secretHint("API_KEY", [cron], true))).toBe(
 			"nightly-backup gets the new value on its next run after a deploy, settings change, Run now, pause or resume.",

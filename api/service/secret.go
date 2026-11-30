@@ -395,9 +395,9 @@ func secretUsers(ctx context.Context, q genDb.Querier, env genDb.Environment) ([
 	users := make([]secretUser, 0, len(targets))
 	for _, target := range targets {
 		if names := varref.SecretNames(target.secretEnv); len(names) > 0 {
-			resourceType := resourcev1.ResourceType_RESOURCE_TYPE_SERVICE
-			if target.cron {
-				resourceType = resourcev1.ResourceType_RESOURCE_TYPE_CRON
+			resourceType, typeErr := resourceTypeProto(string(target.resourceType))
+			if typeErr != nil {
+				return nil, typeErr
 			}
 			users = append(users, secretUser{
 				id: target.id, slug: target.slug, resourceType: resourceType, secrets: names,

@@ -33,7 +33,7 @@ const (
 type fakeSecret struct {
 	value   string
 	version int32
-	// users are the slugs of the services whose latest deployment reads the secret.
+	// users are the slugs of the resources whose latest deployment reads the secret.
 	users []string
 }
 
@@ -165,13 +165,13 @@ func (f *fakeAPI) authorizeSecrets(ctx context.Context, procedure, environmentID
 func (p *fakePlatform) secretUsers(names []string) []*secretv1.SecretUser {
 	users := make([]*secretv1.SecretUser, 0, len(names))
 	for _, name := range names {
-		for _, resource := range p.resources {
-			if resource.GetSlug() == name {
-				users = append(users, &secretv1.SecretUser{
-					ResourceId: resource.GetId(), ResourceSlug: name, ResourceType: resource.GetType(),
-				})
-			}
+		resource := p.resourceBySlug(name)
+		if resource == nil {
+			panic(fmt.Sprintf("fakeapi: unknown resource %q", name))
 		}
+		users = append(users, &secretv1.SecretUser{
+			ResourceId: resource.GetId(), ResourceSlug: name, ResourceType: resource.GetType(),
+		})
 	}
 	return users
 }
@@ -185,10 +185,10 @@ func (p *fakePlatform) secretKey(ts *testscript.TestScript, environment, name st
 }
 
 // cmdFakeSecrets runs "fakeapi secret <env> <name> <value>", which checks a stored value, and
-// "fakeapi secret-usage <env> <name> [service...]", which records the services reading a secret.
+// "fakeapi secret-usage <env> <name> [resource...]", which records the resources reading a secret.
 func cmdFakeSecrets(ts *testscript.TestScript, api *fakeAPI, neg bool, args []string) {
 	if len(args) < 3 || (args[0] == "secret" && len(args) != 4) {
-		ts.Fatalf("usage: fakeapi secret <env> <name> <value> | fakeapi secret-usage <env> <name> [service...]")
+		ts.Fatalf("usage: fakeapi secret <env> <name> <value> | fakeapi secret-usage <env> <name> [resource...]")
 	}
 	api.mu.Lock()
 	defer api.mu.Unlock()

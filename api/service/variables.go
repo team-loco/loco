@@ -24,12 +24,11 @@ var ErrSecretEnvTooLarge = rpcerr.NewCoded(
 
 // environmentTarget is one resource of the workspace as references in an environment see it.
 type environmentTarget struct {
-	id        uuid.UUID
-	slug      string
-	target    varref.Target
-	secretEnv map[string]string
-	// cron is set for a cron job, which other resources cannot refer to.
-	cron bool
+	id           uuid.UUID
+	slug         string
+	target       varref.Target
+	secretEnv    map[string]string
+	resourceType genDb.ResourceType
 }
 
 // listEnvironmentTargets reads every resource of the workspace with its latest deployment in the
@@ -62,7 +61,7 @@ func listEnvironmentTargets(
 		}
 		targets = append(targets, environmentTarget{
 			id: row.ID, slug: row.Slug, target: target, secretEnv: row.SecretEnv,
-			cron: row.Type == genDb.ResourceTypeCron,
+			resourceType: row.Type,
 		})
 	}
 	return targets, nil
@@ -117,7 +116,7 @@ func loadVariableReferences(
 	resources := make(map[string]varref.Target, len(targets))
 	ids := make(map[string]uuid.UUID, len(targets))
 	for _, target := range targets {
-		if target.cron {
+		if target.resourceType == genDb.ResourceTypeCron {
 			continue
 		}
 		resources[target.slug] = target.target

@@ -22,7 +22,7 @@ export function secretHint(name: string, users: SecretUser[], updating: boolean)
 	if (!updating)
 		return withCode`Refer to it from a resource’s variables as ${referenceOf("secrets", name === "" ? "NAME" : name)}.`;
 	if (users.length === 0) return "No resource refers to it yet.";
-	const services = users.filter((user) => user.resourceType === ResourceType.SERVICE).map((user) => user.resourceSlug);
+	const services = users.filter((user) => user.resourceType !== ResourceType.CRON).map((user) => user.resourceSlug);
 	const crons = users.filter((user) => user.resourceType === ResourceType.CRON).map((user) => user.resourceSlug);
 	const oneService = services.length === 1;
 	const oneCron = crons.length === 1;

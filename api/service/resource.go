@@ -1248,7 +1248,7 @@ func (s *ResourceServer) ListResourceOutputs(
 	}
 	resources := make([]*resourcev1.ResourceOutputs, 0, len(targets))
 	for _, target := range targets {
-		if target.cron {
+		if target.resourceType == genDb.ResourceTypeCron {
 			continue
 		}
 		outputs := []*resourcev1.ResourceOutput{}
