@@ -140,3 +140,26 @@ with session(out) as browser:
         page.get_by_role("button", name="Pause", exact=True).click()
     assert not errors, errors
     context.close()
+
+    # Renaming waits for the workspace names, so the duplicate check always runs.
+    context, page, errors = open_page(browser, "owner")
+    names_requests = []
+    context.route(
+        "**/loco.resource.v1.ResourceService/ListWorkspaceResources",
+        lambda route: names_requests.append(route),
+    )
+    page.goto(base + f"/resource/{resource}?env=production&tab=settings")
+    general = page.locator("#set-general")
+    general.get_by_role("textbox", name="Name", exact=True).fill("renamed-backup")
+    save = page.get_by_role("button", name="Save", exact=True)
+    expect(save).to_be_disabled()
+    save.locator("xpath=..").hover()
+    expect(
+        page.get_by_text("Resource names must load before saving", exact=True)
+    ).to_be_visible()
+    context.unroute("**/loco.resource.v1.ResourceService/ListWorkspaceResources")
+    for request in names_requests:
+        request.continue_()
+    expect(save).to_be_enabled()
+    assert not errors, errors
+    context.close()
