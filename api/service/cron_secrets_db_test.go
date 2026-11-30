@@ -5,48 +5,46 @@ import (
 
 	"github.com/google/uuid"
 
-	genDb "github.com/team-loco/loco/api/gen/db"
-	secretv1 "github.com/team-loco/loco/gen/go/loco/secret/v1"
-
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
+	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
 )
 
-const (
-	oldSecretValue = "value-before-the-edit"
-	newSecretValue = "value-after-the-edit"
-)
-
-func TestCronRunsReadTheSecretValuesOfTheirVersion(t *testing.T) {
+func TestCronJobSendsTheEnvironmentsCurrentSecretValues(t *testing.T) {
 	t.Parallel()
 	f := newCronJobFixture(t)
 	provider := newTestKeyProvider(t, "k1")
 	server := NewAgentServer(f.pool, f.queries, nil, nil, provider, testHeartbeatInterval, testAgentConfig())
-	f.storeSecret(t, provider, databaseURLName, oldSecretValue)
-	withSecret := &deploymentv1.CronDeploymentSpec{
+	f.storeSecret(t, provider, databaseURLName, "first")
+	f.deployCron(t, &deploymentv1.CronDeploymentSpec{
 		Build: &deploymentv1.BuildSource{Type: buildSourceTypeImage, Image: testPublicImage},
 		Env:   secretEnvOf([]string{databaseURLName}),
+	})
+	first := *f.placement(t, f.clusterID).DeploymentID
+	if got := f.sentSecret(t, server); got != "first" {
+		t.Fatalf("deploy sends %q, want %q", got, "first")
 	}
-	f.deployCron(t, withSecret)
-	f.storeSecret(t, provider, databaseURLName, newSecretValue)
 
+	f.storeSecret(t, provider, databaseURLName, "second")
 	f.trigger(t)
-	if got := f.sentSecret(t, server); got != oldSecretValue {
-		t.Fatalf("Run now after a secret edit sends %q, want the version's %q", got, oldSecretValue)
+	if got := f.sentSecret(t, server); got != "second" {
+		t.Fatalf("Run now after a secret edit sends %q, want %q", got, "second")
 	}
 
-	first := f.placement(t, f.clusterID).DeploymentID
-	f.deployCron(t, withSecret)
-	if got := f.sentSecret(t, server); got != newSecretValue {
-		t.Fatalf("a new deploy sends %q, want the edited %q", got, newSecretValue)
+	f.storeSecret(t, provider, databaseURLName, "third")
+	f.updateSettings(t, func(spec *resourcev1.CronSpec) { spec.Schedule = testNightlySchedule })
+	if got := f.sentSecret(t, server); got != "third" {
+		t.Fatalf("a settings edit after a secret edit sends %q, want %q", got, "third")
 	}
 
-	f.redeployCron(t, *first, deploymentv1.DeploymentTrigger_DEPLOYMENT_TRIGGER_ROLLBACK)
-	if got := f.sentSecret(t, server); got != oldSecretValue {
-		t.Fatalf("a rollback sends %q, want the restored version's %q", got, oldSecretValue)
-	}
-	f.redeployCron(t, *first, deploymentv1.DeploymentTrigger_DEPLOYMENT_TRIGGER_REDEPLOY)
-	if got := f.sentSecret(t, server); got != newSecretValue {
-		t.Fatalf("a redeploy sends %q, want the current %q", got, newSecretValue)
+	f.deployCron(t, &deploymentv1.CronDeploymentSpec{
+		Build: &deploymentv1.BuildSource{Type: buildSourceTypeImage, Image: testPublicImage},
+		Env:   secretEnvOf([]string{databaseURLName}),
+	})
+	f.sendPending(t, server)
+	f.storeSecret(t, provider, databaseURLName, "fourth")
+	f.redeployCron(t, first, deploymentv1.DeploymentTrigger_DEPLOYMENT_TRIGGER_ROLLBACK)
+	if got := f.sentSecret(t, server); got != "fourth" {
+		t.Fatalf("a rollback after a secret edit sends %q, want %q", got, "fourth")
 	}
 }
 
@@ -67,26 +65,4 @@ func (f *cronJobFixture) sentSecret(t *testing.T, server *AgentServer) string {
 		t.Fatal("nothing was sent")
 	}
 	return string(sent[len(sent)-1].GetApply().GetEnvSecret().GetData()[databaseURLName])
-}
-
-func TestCronSecretSnapshotsSurviveADataKeyRotation(t *testing.T) {
-	t.Parallel()
-	f := newCronJobFixture(t)
-	provider := newTestKeyProvider(t, "k1")
-	server := NewAgentServer(f.pool, f.queries, nil, nil, provider, testHeartbeatInterval, testAgentConfig())
-	f.storeSecret(t, provider, databaseURLName, oldSecretValue)
-	f.deployCron(t, &deploymentv1.CronDeploymentSpec{
-		Build: &deploymentv1.BuildSource{Type: buildSourceTypeImage, Image: testPublicImage},
-		Env:   secretEnvOf([]string{databaseURLName}),
-	})
-	admin := secretAuthzContext(t, genDb.EntityScope{EntityType: genDb.EntityTypeSystem, Scope: genDb.ScopeAdmin})
-	if _, err := f.secretServer(provider).RewrapEnvironmentKeys(admin, &secretv1.RewrapEnvironmentKeysRequest{
-		EnvironmentId: f.envID.String(), NewDek: true,
-	}); err != nil {
-		t.Fatalf("rotate the data key: %v", err)
-	}
-	f.trigger(t)
-	if got := f.sentSecret(t, server); got != oldSecretValue {
-		t.Fatalf("Run now after a data key rotation sends %q, want %q", got, oldSecretValue)
-	}
 }

@@ -100,11 +100,6 @@ func createDeployment(
 	if err != nil {
 		return uuid.UUID{}, fmt.Errorf("failed to create deployment: %w", err)
 	}
-	if d.cron != nil && len(d.resolved.Secret) > 0 {
-		if err = snapshotCronSecrets(ctx, qtx, deploymentID, params, d.resolved.Secret); err != nil {
-			return uuid.UUID{}, err
-		}
-	}
 
 	spec := withPlainEnv(d.spec(), d.resolved.Plain)
 	image := ""

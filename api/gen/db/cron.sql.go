@@ -116,24 +116,6 @@ func (q *Queries) CancelQueuedCronRuns(ctx context.Context, arg CancelQueuedCron
 	return err
 }
 
-const copyDeploymentSecretSnapshot = `-- name: CopyDeploymentSecretSnapshot :exec
-INSERT INTO deployment_secret_snapshots (deployment_id, name, version, nonce, ciphertext, format_version)
-SELECT $1, src.name, src.version, src.nonce, src.ciphertext, src.format_version
-FROM deployment_secret_snapshots src
-WHERE src.deployment_id = $2
-`
-
-type CopyDeploymentSecretSnapshotParams struct {
-	DeploymentID uuid.UUID `json:"deploymentId"`
-	SourceID     uuid.UUID `json:"sourceId"`
-}
-
-// Copies the secrets a source version read to a version made from it.
-func (q *Queries) CopyDeploymentSecretSnapshot(ctx context.Context, arg CopyDeploymentSecretSnapshotParams) error {
-	_, err := q.db.Exec(ctx, copyDeploymentSecretSnapshot, arg.DeploymentID, arg.SourceID)
-	return err
-}
-
 const countUnfinishedManualCronRuns = `-- name: CountUnfinishedManualCronRuns :one
 SELECT count(*) FROM cron_runs
 WHERE resource_id = $1 AND environment_id = $2
@@ -584,82 +566,6 @@ func (q *Queries) ListCronRuns(ctx context.Context, arg ListCronRunsParams) ([]C
 	return items, nil
 }
 
-const listDeploymentSecretCiphertexts = `-- name: ListDeploymentSecretCiphertexts :many
-SELECT name, version, nonce, ciphertext, format_version
-FROM deployment_secret_snapshots
-WHERE deployment_id = $1
-ORDER BY name
-`
-
-type ListDeploymentSecretCiphertextsRow struct {
-	Name          string `json:"name"`
-	Version       int32  `json:"version"`
-	Nonce         []byte `json:"nonce"`
-	Ciphertext    []byte `json:"ciphertext"`
-	FormatVersion int16  `json:"formatVersion"`
-}
-
-func (q *Queries) ListDeploymentSecretCiphertexts(ctx context.Context, deploymentID uuid.UUID) ([]ListDeploymentSecretCiphertextsRow, error) {
-	rows, err := q.db.Query(ctx, listDeploymentSecretCiphertexts, deploymentID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []ListDeploymentSecretCiphertextsRow
-	for rows.Next() {
-		var i ListDeploymentSecretCiphertextsRow
-		if err := rows.Scan(
-			&i.Name,
-			&i.Version,
-			&i.Nonce,
-			&i.Ciphertext,
-			&i.FormatVersion,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listEnvironmentSecretSnapshots = `-- name: ListEnvironmentSecretSnapshots :many
-SELECT s.deployment_id, s.name, s.version, s.nonce, s.ciphertext, s.format_version
-FROM deployment_secret_snapshots s
-JOIN deployments d ON d.id = s.deployment_id
-WHERE d.environment_id = $1
-ORDER BY s.deployment_id, s.name
-`
-
-func (q *Queries) ListEnvironmentSecretSnapshots(ctx context.Context, environmentID uuid.UUID) ([]DeploymentSecretSnapshot, error) {
-	rows, err := q.db.Query(ctx, listEnvironmentSecretSnapshots, environmentID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []DeploymentSecretSnapshot
-	for rows.Next() {
-		var i DeploymentSecretSnapshot
-		if err := rows.Scan(
-			&i.DeploymentID,
-			&i.Name,
-			&i.Version,
-			&i.Nonce,
-			&i.Ciphertext,
-			&i.FormatVersion,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const listWorkspaceCronRunJobs = `-- name: ListWorkspaceCronRunJobs :many
 SELECT c.id, c.job_uid::text AS job_uid FROM cron_runs c
 JOIN resources r ON r.id = c.resource_id
@@ -809,38 +715,6 @@ func (q *Queries) PruneCronRunHistory(ctx context.Context, arg PruneCronRunHisto
 	return result.RowsAffected(), nil
 }
 
-const reencryptSecretSnapshots = `-- name: ReencryptSecretSnapshots :execrows
-UPDATE deployment_secret_snapshots s
-SET nonce = v.nonce, ciphertext = v.ciphertext
-FROM (
-    SELECT unnest($1::uuid[]) AS deployment_id,
-           unnest($2::text[]) AS name,
-           unnest($3::bytea[]) AS nonce,
-           unnest($4::bytea[]) AS ciphertext
-) AS v
-WHERE s.deployment_id = v.deployment_id AND s.name = v.name
-`
-
-type ReencryptSecretSnapshotsParams struct {
-	DeploymentIds []uuid.UUID `json:"deploymentIds"`
-	Names         []string    `json:"names"`
-	Nonces        [][]byte    `json:"nonces"`
-	Ciphertexts   [][]byte    `json:"ciphertexts"`
-}
-
-func (q *Queries) ReencryptSecretSnapshots(ctx context.Context, arg ReencryptSecretSnapshotsParams) (int64, error) {
-	result, err := q.db.Exec(ctx, reencryptSecretSnapshots,
-		arg.DeploymentIds,
-		arg.Names,
-		arg.Nonces,
-		arg.Ciphertexts,
-	)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
-}
-
 const setCronHeldDeployments = `-- name: SetCronHeldDeployments :exec
 UPDATE placements p
 SET cron_held_deployment_ids = ARRAY(
@@ -874,25 +748,6 @@ type SetPlacementCronNextRunParams struct {
 
 func (q *Queries) SetPlacementCronNextRun(ctx context.Context, arg SetPlacementCronNextRunParams) error {
 	_, err := q.db.Exec(ctx, setPlacementCronNextRun, arg.NextRunAt, arg.ID, arg.ClusterID)
-	return err
-}
-
-const snapshotDeploymentSecrets = `-- name: SnapshotDeploymentSecrets :exec
-INSERT INTO deployment_secret_snapshots (deployment_id, name, version, nonce, ciphertext, format_version)
-SELECT $1, s.name, s.version, s.nonce, s.ciphertext, s.format_version
-FROM secrets s
-WHERE s.environment_id = $2 AND s.name = ANY($3::text[])
-`
-
-type SnapshotDeploymentSecretsParams struct {
-	DeploymentID  uuid.UUID `json:"deploymentId"`
-	EnvironmentID uuid.UUID `json:"environmentId"`
-	Names         []string  `json:"names"`
-}
-
-// Copies the secrets a version reads as they are now.
-func (q *Queries) SnapshotDeploymentSecrets(ctx context.Context, arg SnapshotDeploymentSecretsParams) error {
-	_, err := q.db.Exec(ctx, snapshotDeploymentSecrets, arg.DeploymentID, arg.EnvironmentID, arg.Names)
 	return err
 }
 

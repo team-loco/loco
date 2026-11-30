@@ -774,48 +774,6 @@ func reencryptSecrets(
 	if updated != int64(len(rows)) {
 		return fmt.Errorf("re-encrypted %d of %d secrets of environment %s", updated, len(rows), env.ID)
 	}
-	return reencryptSecretSnapshots(ctx, qtx, env, oldDEK, newDEK)
-}
-
-// reencryptSecretSnapshots re-encrypts the secret values the environment's cron versions keep.
-func reencryptSecretSnapshots(
-	ctx context.Context,
-	qtx *genDb.Queries,
-	env genDb.Environment,
-	oldDEK []byte,
-	newDEK []byte,
-) error {
-	rows, err := qtx.ListEnvironmentSecretSnapshots(ctx, env.ID)
-	if err != nil {
-		return fmt.Errorf("list secret snapshots: %w", err)
-	}
-	params := genDb.ReencryptSecretSnapshotsParams{}
-	target := secretTarget{env: env}
-	for _, row := range rows {
-		plaintext, openErr := openSecret(oldDEK, target, genDb.ListSecretCiphertextsRow{
-			Name: row.Name, Version: row.Version, Nonce: row.Nonce, Ciphertext: row.Ciphertext,
-			FormatVersion: row.FormatVersion,
-		})
-		if openErr != nil {
-			return openErr
-		}
-		nonce, ciphertext, sealErr := secretkeys.Seal(newDEK, plaintext, target.aad(row.Name, row.Version))
-		secretkeys.Zero(plaintext)
-		if sealErr != nil {
-			return fmt.Errorf("seal %s: %w", row.Name, sealErr)
-		}
-		params.DeploymentIds = append(params.DeploymentIds, row.DeploymentID)
-		params.Names = append(params.Names, row.Name)
-		params.Nonces = append(params.Nonces, nonce)
-		params.Ciphertexts = append(params.Ciphertexts, ciphertext)
-	}
-	updated, err := qtx.ReencryptSecretSnapshots(ctx, params)
-	if err != nil {
-		return fmt.Errorf("re-encrypt secret snapshots: %w", err)
-	}
-	if updated != int64(len(rows)) {
-		return fmt.Errorf("re-encrypted %d of %d secret snapshots of environment %s", updated, len(rows), env.ID)
-	}
 	return nil
 }
 

@@ -39,8 +39,6 @@ type Querier interface {
 	ClaimSystemRole(ctx context.Context, arg ClaimSystemRoleParams) (int64, error)
 	ClaimWebhookDeliveries(ctx context.Context, arg ClaimWebhookDeliveriesParams) ([]ClaimWebhookDeliveriesRow, error)
 	ClosePlacementWindow(ctx context.Context, arg ClosePlacementWindowParams) error
-	// Copies the secrets a source version read to a version made from it.
-	CopyDeploymentSecretSnapshot(ctx context.Context, arg CopyDeploymentSecretSnapshotParams) error
 	CountBuildsForResource(ctx context.Context, arg CountBuildsForResourceParams) (int64, error)
 	CountDeployments(ctx context.Context, arg CountDeploymentsParams) (int64, error)
 	CountDeploymentsByEnvironment(ctx context.Context, environmentID uuid.UUID) (int64, error)
@@ -270,7 +268,6 @@ type Querier interface {
 	ListDeletableBuildImages(ctx context.Context, arg ListDeletableBuildImagesParams) ([]ListDeletableBuildImagesRow, error)
 	ListDeploymentActivity(ctx context.Context, arg ListDeploymentActivityParams) ([]DeploymentActivity, error)
 	ListDeploymentPlacements(ctx context.Context, deploymentID uuid.UUID) ([]DeploymentPlacement, error)
-	ListDeploymentSecretCiphertexts(ctx context.Context, deploymentID uuid.UUID) ([]ListDeploymentSecretCiphertextsRow, error)
 	ListEligibleClusters(ctx context.Context, arg ListEligibleClustersParams) ([]ListEligibleClustersRow, error)
 	// The six largest allocations of the workspace's resources in the environment, each row carrying
 	// the totals and count over every resource with an allocation. A resource's allocation sums, over
@@ -281,7 +278,6 @@ type Querier interface {
 	ListEnvironmentKeys(ctx context.Context) ([]EnvironmentKey, error)
 	ListEnvironmentResourceDomains(ctx context.Context, arg ListEnvironmentResourceDomainsParams) ([]ResourceDomain, error)
 	ListEnvironmentSecretCiphertexts(ctx context.Context, environmentID uuid.UUID) ([]ListEnvironmentSecretCiphertextsRow, error)
-	ListEnvironmentSecretSnapshots(ctx context.Context, environmentID uuid.UUID) ([]DeploymentSecretSnapshot, error)
 	// Every resource of the workspace with what references to it read in the environment: its latest
 	// deployment there that was not canceled, and its primary domain there.
 	ListEnvironmentTargets(ctx context.Context, arg ListEnvironmentTargetsParams) ([]ListEnvironmentTargetsRow, error)
@@ -444,7 +440,6 @@ type Querier interface {
 	// Stamps the heartbeat with the database clock under the row lock, so the time never moves backwards, and ends
 	// any silence mark.
 	RecordClusterHeartbeat(ctx context.Context, arg RecordClusterHeartbeatParams) (time.Time, error)
-	ReencryptSecretSnapshots(ctx context.Context, arg ReencryptSecretSnapshotsParams) (int64, error)
 	ReencryptSecrets(ctx context.Context, arg ReencryptSecretsParams) (int64, error)
 	RegionHasClusters(ctx context.Context, region string) (bool, error)
 	RemoveAllScopesForUserOnEntity(ctx context.Context, arg RemoveAllScopesForUserOnEntityParams) error
@@ -485,8 +480,6 @@ type Querier interface {
 	SetResourcePartial(ctx context.Context, arg SetResourcePartialParams) error
 	SetSystemRoleGrant(ctx context.Context, arg SetSystemRoleGrantParams) error
 	SetUserStatus(ctx context.Context, arg SetUserStatusParams) (User, error)
-	// Copies the secrets a version reads as they are now.
-	SnapshotDeploymentSecrets(ctx context.Context, arg SnapshotDeploymentSecretsParams) error
 	// Stores the entries of one new sign-in after deleting the sign-ins older than the newest keep, and
 	// stores none of them while any of their keys is live. An expired row counts as absent, so its key can
 	// be stored again.

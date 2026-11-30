@@ -75,9 +75,12 @@ func (snap *secretSnapshot) load(ctx context.Context, q *genDb.Queries, placemen
 	if placement.DesiredDeleted || len(placement.SecretEnv) == 0 {
 		return nil
 	}
-	rows, err := placementSecretCiphertexts(ctx, q, placement)
+	rows, err := q.ListSecretCiphertexts(ctx, genDb.ListSecretCiphertextsParams{
+		EnvironmentID: placement.EnvironmentID,
+		Names:         varref.SecretNames(placement.SecretEnv),
+	})
 	if err != nil {
-		return err
+		return fmt.Errorf("list secrets: %w", err)
 	}
 	snap.ciphertexts[placement.ID] = rows
 	if _, ok := snap.environments[placement.EnvironmentID]; ok {
@@ -97,41 +100,6 @@ func (snap *secretSnapshot) load(ctx context.Context, q *genDb.Queries, placemen
 	}
 	snap.keys[env.ID] = key
 	return nil
-}
-
-// placementSecretCiphertexts reads the secrets a placement's variables refer to: the values a cron
-// version snapshotted, or a service's environment's current values.
-func placementSecretCiphertexts(
-	ctx context.Context,
-	q *genDb.Queries,
-	placement genDb.Placement,
-) ([]genDb.ListSecretCiphertextsRow, error) {
-	resource, err := q.GetResourceByID(ctx, placement.ResourceID)
-	if err != nil {
-		return nil, fmt.Errorf("get placement resource: %w", err)
-	}
-	if resource.Type != genDb.ResourceTypeCron {
-		rows, listErr := q.ListSecretCiphertexts(ctx, genDb.ListSecretCiphertextsParams{
-			EnvironmentID: placement.EnvironmentID,
-			Names:         varref.SecretNames(placement.SecretEnv),
-		})
-		if listErr != nil {
-			return nil, fmt.Errorf("list secrets: %w", listErr)
-		}
-		return rows, nil
-	}
-	if placement.DeploymentID == nil {
-		return nil, fmt.Errorf("%w: the cron version is gone", errSecretMissing)
-	}
-	snapshotted, err := q.ListDeploymentSecretCiphertexts(ctx, *placement.DeploymentID)
-	if err != nil {
-		return nil, fmt.Errorf("list snapshotted secrets: %w", err)
-	}
-	rows := make([]genDb.ListSecretCiphertextsRow, 0, len(snapshotted))
-	for _, row := range snapshotted {
-		rows = append(rows, genDb.ListSecretCiphertextsRow(row))
-	}
-	return rows, nil
 }
 
 func (snap *secretSnapshot) zero() {
