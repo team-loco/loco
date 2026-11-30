@@ -176,7 +176,7 @@ export function auditRow(
 		ms: tsMs(event.createdAt),
 		actor: auditActor(event),
 		label: auditLabel(event.type, event.data),
-		detail: auditDetail(event, users) ?? "",
+		detail: auditDetail(event, users) ?? event.record.target?.name ?? "",
 		credential: credentialText(event.record),
 		outcome: outcomeMark(event.record),
 		org: event.orgId === "" ? "Installation" : orgLabel(event, names),
