@@ -201,7 +201,7 @@ func (q *Queries) GetResourceEnvironmentPlacement(ctx context.Context, arg GetRe
 }
 
 const listClusterPlacementResources = `-- name: ListClusterPlacementResources :many
-SELECT r.id FROM resources r
+SELECT r.id::text AS id, r.workspace_id::text AS workspace_id FROM resources r
 WHERE r.workspace_id IN (
     SELECT workspace_id FROM placement_windows
     WHERE cluster_id = $1
@@ -214,20 +214,25 @@ type ListClusterPlacementResourcesParams struct {
 	Since     time.Time `json:"since"`
 }
 
+type ListClusterPlacementResourcesRow struct {
+	ID          string `json:"id"`
+	WorkspaceID string `json:"workspaceId"`
+}
+
 // Lists the resources of the workspaces with a placement on the cluster that is open or was removed after since.
-func (q *Queries) ListClusterPlacementResources(ctx context.Context, arg ListClusterPlacementResourcesParams) ([]uuid.UUID, error) {
+func (q *Queries) ListClusterPlacementResources(ctx context.Context, arg ListClusterPlacementResourcesParams) ([]ListClusterPlacementResourcesRow, error) {
 	rows, err := q.db.Query(ctx, listClusterPlacementResources, arg.ClusterID, arg.Since)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []uuid.UUID
+	var items []ListClusterPlacementResourcesRow
 	for rows.Next() {
-		var id uuid.UUID
-		if err := rows.Scan(&id); err != nil {
+		var i ListClusterPlacementResourcesRow
+		if err := rows.Scan(&i.ID, &i.WorkspaceID); err != nil {
 			return nil, err
 		}
-		items = append(items, id)
+		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

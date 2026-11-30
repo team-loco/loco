@@ -29,8 +29,8 @@ const (
 type State struct {
 	Keys    []Signer
 	Windows []*ingestv1.PlacementWindow
-	// ResourceIDs lists the resources the placed workspaces hold.
-	ResourceIDs []string
+	// ResourceWorkspaces maps each resource of the placed workspaces to its workspace.
+	ResourceWorkspaces map[string]string
 	// Retention applies to records that name no workspace.
 	Retention *ingestv1.Retention
 	// WorkspaceRetention is each workspace's effective retention.
@@ -64,6 +64,7 @@ func Serve(listener net.Listener, keys []Signer) *ControlPlane {
 		Keys:               keys,
 		Retention:          retention(),
 		WorkspaceRetention: map[string]*ingestv1.Retention{},
+		ResourceWorkspaces: map[string]string{},
 	}}
 	rpcServer := connect.NewServer()
 	ingestv1connect.RegisterIngestServiceHandler(rpcServer, cp)
@@ -110,7 +111,9 @@ func (c *ControlPlane) Place(workspaceID string, placedAt, removedAt time.Time, 
 	c.Update(func(s *State) {
 		s.Windows = append(s.Windows, window)
 		s.WorkspaceRetention[workspaceID] = retention()
-		s.ResourceIDs = append(s.ResourceIDs, resourceIDs...)
+		for _, resourceID := range resourceIDs {
+			s.ResourceWorkspaces[resourceID] = workspaceID
+		}
 	})
 }
 
@@ -165,9 +168,9 @@ func (c *ControlPlane) ListPlacementWindows(
 		return nil, connect.NewError(connect.CodeInvalidArgument, err.Error())
 	}
 	return &ingestv1.ListPlacementWindowsResponse{
-		Windows:     c.state.Windows,
-		Retention:   c.state.Retention,
-		ResourceIds: c.state.ResourceIDs,
+		Windows:            c.state.Windows,
+		Retention:          c.state.Retention,
+		ResourceWorkspaces: c.state.ResourceWorkspaces,
 	}, nil
 }
 

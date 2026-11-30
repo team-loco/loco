@@ -5,9 +5,9 @@ import (
 	"crypto/ed25519"
 	"encoding/json"
 	"errors"
+	"maps"
 	"net/http"
 	"net/http/httptest"
-	"slices"
 	"testing"
 	"time"
 
@@ -342,8 +342,9 @@ func TestPlacementWindowsListTheResourcesOfPlacedWorkspaces(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := []string{f.resourceID.String()}; !slices.Equal(resp.GetResourceIds(), want) {
-		t.Fatalf("resource IDs = %v, want %v", resp.GetResourceIds(), want)
+	want := map[string]string{f.resourceID.String(): f.workspaceID(t).String()}
+	if !maps.Equal(resp.GetResourceWorkspaces(), want) {
+		t.Fatalf("resource workspaces = %v, want %v", resp.GetResourceWorkspaces(), want)
 	}
 
 	if deleteErr := withTx(ctx, f.pool, func(qtx *genDb.Queries) error {
@@ -358,9 +359,9 @@ func TestPlacementWindowsListTheResourcesOfPlacedWorkspaces(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(resp.GetWindows()) != 1 || len(resp.GetResourceIds()) != 0 {
-		t.Fatalf("after deleting the resource: windows %v, resource IDs %v, want its closed window and no resources",
-			resp.GetWindows(), resp.GetResourceIds())
+	if len(resp.GetWindows()) != 1 || len(resp.GetResourceWorkspaces()) != 0 {
+		t.Fatalf("after deleting the resource: windows %v, resources %v, want its closed window and no resources",
+			resp.GetWindows(), resp.GetResourceWorkspaces())
 	}
 }
 
@@ -505,8 +506,8 @@ VALUES ($1, $2, $3, $4, $5)`, uuid.New(), cluster, workspace, placed, removedAt)
 			window(second, now.Add(-50*time.Minute), now.Add(-20*time.Minute)),
 			window(second, now.Add(-10*time.Minute), open),
 		},
-		Retention:   resp.GetRetention(),
-		ResourceIds: []string{f.resourceID.String()},
+		Retention:          resp.GetRetention(),
+		ResourceWorkspaces: map[string]string{f.resourceID.String(): first.String()},
 	}
 	if !proto.Equal(resp, want) {
 		t.Fatalf("response = %v\nwant %v", resp, want)

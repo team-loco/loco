@@ -76,8 +76,8 @@ type window struct {
 type snapshot struct {
 	windows   []window
 	retention *ingestv1.Retention
-	// resources holds the IDs of the placed workspaces' resources.
-	resources map[string]bool
+	// workspaces maps each resource of the placed workspaces to its workspace.
+	workspaces map[string]string
 }
 
 type clusterPlacements struct {
@@ -255,11 +255,7 @@ func (c *clusterPlacements) fetch(ctx context.Context, g *Gate, token string) er
 		}
 		windows = append(windows, entry)
 	}
-	resources := make(map[string]bool, len(resp.GetResourceIds()))
-	for _, id := range resp.GetResourceIds() {
-		resources[id] = true
-	}
-	c.snapshot = snapshot{windows: windows, retention: resp.GetRetention(), resources: resources}
+	c.snapshot = snapshot{windows: windows, retention: resp.GetRetention(), workspaces: resp.GetResourceWorkspaces()}
 	c.revoked = false
 	c.fetchedAt = time.Now()
 	return nil
@@ -323,7 +319,7 @@ func (a *Admission) check(ctx context.Context, workspaceID, resourceID string, a
 
 func (a *Admission) match(workspaceID, resourceID string, at time.Time) verdict {
 	result := a.matchWindow(workspaceID, at)
-	if result == accepted && resourceID != "" && !a.placements.resources[resourceID] {
+	if result == accepted && resourceID != "" && a.placements.workspaces[resourceID] != workspaceID {
 		return rejectNoResource
 	}
 	return result

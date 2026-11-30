@@ -237,7 +237,7 @@ WHERE cluster_id = sqlc.arg(cluster_id)
 
 -- name: ListClusterPlacementResources :many
 -- Lists the resources of the workspaces with a placement on the cluster that is open or was removed after since.
-SELECT r.id FROM resources r
+SELECT r.id::text AS id, r.workspace_id::text AS workspace_id FROM resources r
 WHERE r.workspace_id IN (
     SELECT workspace_id FROM placement_windows
     WHERE cluster_id = sqlc.arg(cluster_id)

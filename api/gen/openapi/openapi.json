@@ -16143,13 +16143,14 @@
             "description": "retention applies to records that name no workspace: the installation's defaults.",
             "$ref": "#/components/schemas/loco.ingest.v1.Retention"
           },
-          "resourceIds": {
-            "type": "array",
-            "items": {
-              "type": "string"
+          "resourceWorkspaces": {
+            "type": "object",
+            "title": "resource_workspaces",
+            "additionalProperties": {
+              "type": "string",
+              "title": "value"
             },
-            "title": "resource_ids",
-            "description": "resource_ids lists every resource of the workspaces in windows; a deleted resource is left out."
+            "description": "resource_workspaces maps every resource of the workspaces in windows to its workspace; a deleted resource is left out."
           }
         },
         "title": "ListPlacementWindowsResponse",

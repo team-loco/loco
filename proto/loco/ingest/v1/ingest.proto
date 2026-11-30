@@ -38,8 +38,8 @@ message ListPlacementWindowsResponse {
   repeated PlacementWindow windows = 1;
   // retention applies to records that name no workspace: the installation's defaults.
   Retention retention = 2;
-  // resource_ids lists every resource of the workspaces in windows; a deleted resource is left out.
-  repeated string resource_ids = 3;
+  // resource_workspaces maps every resource of the workspaces in windows to its workspace; a deleted resource is left out.
+  map<string, string> resource_workspaces = 3;
 }
 
 // PlacementWindow is the interval [placed_at, removed_at) during which a workspace had a placement on the cluster;

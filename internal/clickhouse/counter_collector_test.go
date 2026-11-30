@@ -26,6 +26,7 @@ const (
 	collectorEnvironment        = "66666666-7777-8888-9999-000000000000"
 	collectorOtherEnvironment   = "77777777-8888-9999-0000-111111111111"
 	collectorOtherResource      = "ffffffff-eeee-dddd-cccc-bbbbbbbbbbbb"
+	collectorOtherWorkspaceRes  = "eeeeeeee-dddd-cccc-bbbb-aaaaaaaaaaaa"
 	collectorPollTimeout        = 30 * time.Second
 	collectorPollInterval       = 100 * time.Millisecond
 	collectorInterval           = 60
@@ -42,9 +43,9 @@ const (
 	collectorOtherResourceValue = 300
 )
 
-func collectorRequest(workspace string, timestamp time.Time) *observabilityv1.QueryMetricsRequest {
+func collectorRequest(workspace, resource string, timestamp time.Time) *observabilityv1.QueryMetricsRequest {
 	return &observabilityv1.QueryMetricsRequest{
-		WorkspaceId: workspace, ResourceIds: []string{testResourceID},
+		WorkspaceId: workspace, ResourceIds: []string{resource},
 		EnvironmentId: collectorEnvironment, Region: testRegion,
 		StartTime: timestamppb.New(timestamp.Add(-time.Second)), EndTime: timestamppb.New(timestamp.Add(time.Minute)),
 		MetricName: collectorMetric, IntervalSeconds: collectorInterval, Aggregation: collectorAggregation,
@@ -83,15 +84,15 @@ func TestCounterMetricsFromTheCollectorAreQueryable(t *testing.T) {
 	postCollectorMetrics(t, endpoint, collectorPayload(t, timestamp))
 
 	for _, tc := range []struct {
-		workspace string
-		want      float64
+		workspace, resource string
+		want                float64
 	}{
-		{testWorkspaceID, collectorValue},
-		{testOtherWorkspaceID, collectorOtherValue},
+		{testWorkspaceID, testResourceID, collectorValue},
+		{testOtherWorkspaceID, collectorOtherWorkspaceRes, collectorOtherValue},
 	} {
 		deadline := time.Now().Add(collectorPollTimeout)
 		for {
-			series, queryErr := ch.QueryMetrics(t.Context(), collectorRequest(tc.workspace, timestamp))
+			series, queryErr := ch.QueryMetrics(t.Context(), collectorRequest(tc.workspace, tc.resource, timestamp))
 			if queryErr != nil {
 				t.Fatal(queryErr)
 			}
@@ -99,7 +100,7 @@ func TestCounterMetricsFromTheCollectorAreQueryable(t *testing.T) {
 				if len(series) != 1 {
 					t.Fatalf("series=%v, want one scoped counter", series)
 				}
-				if series[0].GetResourceId() != testResourceID || len(series[0].GetPoints()) != 1 ||
+				if series[0].GetResourceId() != tc.resource || len(series[0].GetPoints()) != 1 ||
 					series[0].GetPoints()[0].GetValue() != tc.want {
 					t.Fatalf("series=%v, want scoped max=%v", series[0], tc.want)
 				}
@@ -159,7 +160,7 @@ func startCollectorControlPlane(t *testing.T, keyFile, addr string, placedAt tim
 	controlPlane := ingesttest.Serve(listener, []ingesttest.Signer{signer})
 	t.Cleanup(controlPlane.Close)
 	controlPlane.Place(testWorkspaceID, placedAt, time.Time{}, testResourceID, collectorOtherResource)
-	controlPlane.Place(testOtherWorkspaceID, placedAt, time.Time{})
+	controlPlane.Place(testOtherWorkspaceID, placedAt, time.Time{}, collectorOtherWorkspaceRes)
 }
 
 // collectorPayload holds one recorded counter point per workspace, plus points in another
@@ -172,7 +173,7 @@ func collectorPayload(t *testing.T, timestamp time.Time) []byte {
 		value                                    float64
 	}{
 		{testWorkspaceID, collectorEnvironment, testRegion, testResourceID, collectorValue},
-		{testOtherWorkspaceID, collectorEnvironment, testRegion, testResourceID, collectorOtherValue},
+		{testOtherWorkspaceID, collectorEnvironment, testRegion, collectorOtherWorkspaceRes, collectorOtherValue},
 		{testWorkspaceID, collectorOtherEnvironment, testRegion, testResourceID, collectorOtherEnvValue},
 		{testWorkspaceID, collectorEnvironment, collectorWorkerRegion, testResourceID, collectorOtherRegionValue},
 		{testWorkspaceID, collectorEnvironment, testRegion, collectorOtherResource, collectorOtherResourceValue},

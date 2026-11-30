@@ -160,10 +160,10 @@ type ListPlacementWindowsResponse struct {
 	Windows []*PlacementWindow     `protobuf:"bytes,1,rep,name=windows,proto3" json:"windows,omitempty"`
 	// retention applies to records that name no workspace: the installation's defaults.
 	Retention *Retention `protobuf:"bytes,2,opt,name=retention,proto3" json:"retention,omitempty"`
-	// resource_ids lists every resource of the workspaces in windows; a deleted resource is left out.
-	ResourceIds   []string `protobuf:"bytes,3,rep,name=resource_ids,json=resourceIds,proto3" json:"resource_ids,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	// resource_workspaces maps every resource of the workspaces in windows to its workspace; a deleted resource is left out.
+	ResourceWorkspaces map[string]string `protobuf:"bytes,3,rep,name=resource_workspaces,json=resourceWorkspaces,proto3" json:"resource_workspaces,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
 }
 
 func (x *ListPlacementWindowsResponse) Reset() {
@@ -210,9 +210,9 @@ func (x *ListPlacementWindowsResponse) GetRetention() *Retention {
 	return nil
 }
 
-func (x *ListPlacementWindowsResponse) GetResourceIds() []string {
+func (x *ListPlacementWindowsResponse) GetResourceWorkspaces() map[string]string {
 	if x != nil {
-		return x.ResourceIds
+		return x.ResourceWorkspaces
 	}
 	return nil
 }
@@ -440,11 +440,14 @@ const file_loco_ingest_v1_ingest_proto_rawDesc = "" +
 	"\n" +
 	"expires_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\"O\n" +
 	"\x1bListPlacementWindowsRequest\x120\n" +
-	"\x05since\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\x05since\"\xb5\x01\n" +
+	"\x05since\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\x05since\"\xd0\x02\n" +
 	"\x1cListPlacementWindowsResponse\x129\n" +
 	"\awindows\x18\x01 \x03(\v2\x1f.loco.ingest.v1.PlacementWindowR\awindows\x127\n" +
-	"\tretention\x18\x02 \x01(\v2\x19.loco.ingest.v1.RetentionR\tretention\x12!\n" +
-	"\fresource_ids\x18\x03 \x03(\tR\vresourceIds\"\xa8\x01\n" +
+	"\tretention\x18\x02 \x01(\v2\x19.loco.ingest.v1.RetentionR\tretention\x12u\n" +
+	"\x13resource_workspaces\x18\x03 \x03(\v2D.loco.ingest.v1.ListPlacementWindowsResponse.ResourceWorkspacesEntryR\x12resourceWorkspaces\x1aE\n" +
+	"\x17ResourceWorkspacesEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xa8\x01\n" +
 	"\x0fPlacementWindow\x12!\n" +
 	"\fworkspace_id\x18\x01 \x01(\tR\vworkspaceId\x127\n" +
 	"\tplaced_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\bplacedAt\x129\n" +
@@ -481,7 +484,7 @@ func file_loco_ingest_v1_ingest_proto_rawDescGZIP() []byte {
 	return file_loco_ingest_v1_ingest_proto_rawDescData
 }
 
-var file_loco_ingest_v1_ingest_proto_msgTypes = make([]protoimpl.MessageInfo, 9)
+var file_loco_ingest_v1_ingest_proto_msgTypes = make([]protoimpl.MessageInfo, 10)
 var file_loco_ingest_v1_ingest_proto_goTypes = []any{
 	(*IssueTokenRequest)(nil),            // 0: loco.ingest.v1.IssueTokenRequest
 	(*IssueTokenResponse)(nil),           // 1: loco.ingest.v1.IssueTokenResponse
@@ -491,29 +494,31 @@ var file_loco_ingest_v1_ingest_proto_goTypes = []any{
 	(*Retention)(nil),                    // 5: loco.ingest.v1.Retention
 	(*GetRetentionRequest)(nil),          // 6: loco.ingest.v1.GetRetentionRequest
 	(*GetRetentionResponse)(nil),         // 7: loco.ingest.v1.GetRetentionResponse
-	nil,                                  // 8: loco.ingest.v1.GetRetentionResponse.RetentionEntry
-	(*timestamppb.Timestamp)(nil),        // 9: google.protobuf.Timestamp
+	nil,                                  // 8: loco.ingest.v1.ListPlacementWindowsResponse.ResourceWorkspacesEntry
+	nil,                                  // 9: loco.ingest.v1.GetRetentionResponse.RetentionEntry
+	(*timestamppb.Timestamp)(nil),        // 10: google.protobuf.Timestamp
 }
 var file_loco_ingest_v1_ingest_proto_depIdxs = []int32{
-	9,  // 0: loco.ingest.v1.IssueTokenResponse.expires_at:type_name -> google.protobuf.Timestamp
-	9,  // 1: loco.ingest.v1.ListPlacementWindowsRequest.since:type_name -> google.protobuf.Timestamp
+	10, // 0: loco.ingest.v1.IssueTokenResponse.expires_at:type_name -> google.protobuf.Timestamp
+	10, // 1: loco.ingest.v1.ListPlacementWindowsRequest.since:type_name -> google.protobuf.Timestamp
 	4,  // 2: loco.ingest.v1.ListPlacementWindowsResponse.windows:type_name -> loco.ingest.v1.PlacementWindow
 	5,  // 3: loco.ingest.v1.ListPlacementWindowsResponse.retention:type_name -> loco.ingest.v1.Retention
-	9,  // 4: loco.ingest.v1.PlacementWindow.placed_at:type_name -> google.protobuf.Timestamp
-	9,  // 5: loco.ingest.v1.PlacementWindow.removed_at:type_name -> google.protobuf.Timestamp
-	8,  // 6: loco.ingest.v1.GetRetentionResponse.retention:type_name -> loco.ingest.v1.GetRetentionResponse.RetentionEntry
-	5,  // 7: loco.ingest.v1.GetRetentionResponse.RetentionEntry.value:type_name -> loco.ingest.v1.Retention
-	0,  // 8: loco.ingest.v1.IngestService.IssueToken:input_type -> loco.ingest.v1.IssueTokenRequest
-	2,  // 9: loco.ingest.v1.IngestService.ListPlacementWindows:input_type -> loco.ingest.v1.ListPlacementWindowsRequest
-	6,  // 10: loco.ingest.v1.IngestService.GetRetention:input_type -> loco.ingest.v1.GetRetentionRequest
-	1,  // 11: loco.ingest.v1.IngestService.IssueToken:output_type -> loco.ingest.v1.IssueTokenResponse
-	3,  // 12: loco.ingest.v1.IngestService.ListPlacementWindows:output_type -> loco.ingest.v1.ListPlacementWindowsResponse
-	7,  // 13: loco.ingest.v1.IngestService.GetRetention:output_type -> loco.ingest.v1.GetRetentionResponse
-	11, // [11:14] is the sub-list for method output_type
-	8,  // [8:11] is the sub-list for method input_type
-	8,  // [8:8] is the sub-list for extension type_name
-	8,  // [8:8] is the sub-list for extension extendee
-	0,  // [0:8] is the sub-list for field type_name
+	8,  // 4: loco.ingest.v1.ListPlacementWindowsResponse.resource_workspaces:type_name -> loco.ingest.v1.ListPlacementWindowsResponse.ResourceWorkspacesEntry
+	10, // 5: loco.ingest.v1.PlacementWindow.placed_at:type_name -> google.protobuf.Timestamp
+	10, // 6: loco.ingest.v1.PlacementWindow.removed_at:type_name -> google.protobuf.Timestamp
+	9,  // 7: loco.ingest.v1.GetRetentionResponse.retention:type_name -> loco.ingest.v1.GetRetentionResponse.RetentionEntry
+	5,  // 8: loco.ingest.v1.GetRetentionResponse.RetentionEntry.value:type_name -> loco.ingest.v1.Retention
+	0,  // 9: loco.ingest.v1.IngestService.IssueToken:input_type -> loco.ingest.v1.IssueTokenRequest
+	2,  // 10: loco.ingest.v1.IngestService.ListPlacementWindows:input_type -> loco.ingest.v1.ListPlacementWindowsRequest
+	6,  // 11: loco.ingest.v1.IngestService.GetRetention:input_type -> loco.ingest.v1.GetRetentionRequest
+	1,  // 12: loco.ingest.v1.IngestService.IssueToken:output_type -> loco.ingest.v1.IssueTokenResponse
+	3,  // 13: loco.ingest.v1.IngestService.ListPlacementWindows:output_type -> loco.ingest.v1.ListPlacementWindowsResponse
+	7,  // 14: loco.ingest.v1.IngestService.GetRetention:output_type -> loco.ingest.v1.GetRetentionResponse
+	12, // [12:15] is the sub-list for method output_type
+	9,  // [9:12] is the sub-list for method input_type
+	9,  // [9:9] is the sub-list for extension type_name
+	9,  // [9:9] is the sub-list for extension extendee
+	0,  // [0:9] is the sub-list for field type_name
 }
 
 func init() { file_loco_ingest_v1_ingest_proto_init() }
@@ -527,7 +532,7 @@ func file_loco_ingest_v1_ingest_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_loco_ingest_v1_ingest_proto_rawDesc), len(file_loco_ingest_v1_ingest_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   9,
+			NumMessages:   10,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

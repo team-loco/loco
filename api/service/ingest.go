@@ -122,11 +122,15 @@ func (s *IngestServer) ListPlacementWindows(
 		}
 		windows = append(windows, window)
 	}
-	resourceIDs := make([]string, 0, len(resources))
-	for _, id := range resources {
-		resourceIDs = append(resourceIDs, id.String())
+	workspaces := make(map[string]string, len(resources))
+	for _, row := range resources {
+		workspaces[row.ID] = row.WorkspaceID
 	}
-	return &ingestv1.ListPlacementWindowsResponse{Windows: windows, Retention: install, ResourceIds: resourceIDs}, nil
+	return &ingestv1.ListPlacementWindowsResponse{
+		Windows:            windows,
+		Retention:          install,
+		ResourceWorkspaces: workspaces,
+	}, nil
 }
 
 func (s *IngestServer) GetRetention(
