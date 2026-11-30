@@ -1,5 +1,6 @@
 import argparse
 import re
+from datetime import UTC, datetime
 from pathlib import Path
 
 from harness import expect_rpc, load_state, open_page, repo, session
@@ -133,6 +134,104 @@ with session(out) as browser:
     unallocated.get_by_role("button", name="Retry", exact=True).click()
     expect(unallocated).to_have_count(0)
     expect(allocated).to_contain_text("GiB memory")
+    assert not errors, errors
+    context.close()
+
+    context, page, errors = open_page(browser, state=state)
+    held_metrics = []
+    hold_metrics = False
+    fail_comparison = False
+    current_cutoff = datetime.now(UTC).timestamp() - 86_400
+
+    def populated_metrics(route):
+        if hold_metrics:
+            held_metrics.append(route)
+            return
+        body = route.request.post_data_json
+        end = datetime.fromisoformat(body["endTime"].replace("Z", "+00:00")).timestamp()
+        if fail_comparison and end < current_cutoff:
+            route.fulfill(
+                status=500,
+                json={"code": "internal", "message": "comparison unavailable"},
+            )
+            return
+        start = datetime.fromisoformat(
+            body["startTime"].replace("Z", "+00:00")
+        ).timestamp()
+        days = round((end - start) / 86_400)
+        step = body["intervalSeconds"]
+        points = [
+            {
+                "timestamp": datetime.fromtimestamp(
+                    (int(end // step) - offset) * step, UTC
+                ).isoformat(),
+                "value": offset + (days if offset == 2 else 0),
+            }
+            for offset in (3, 2, 1)
+        ]
+        route.fulfill(
+            json={
+                "series": [
+                    {
+                        "resourceId": state["resources"]["acme/shared/svc-1"],
+                        "points": points,
+                    }
+                ]
+            }
+        )
+
+    page.route(METRICS, populated_metrics)
+    page.goto(f"{base}?env=production")
+    totals = page.get_by_role("region", name="Totals", exact=True)
+    cards = [
+        page.get_by_role("group", name=re.compile(f"^{label}: "))
+        for label in ("Requests", "Errors", "Bandwidth out")
+    ]
+    expect(totals).to_contain_text("vs prior 24h")
+    for next_range in ("7d", "30d"):
+        values = [
+            card.locator('[data-slot="stat-value"]').inner_text() for card in cards
+        ]
+        charts = [card.locator("svg").first.inner_html() for card in cards]
+        comparison = cards[0].get_attribute("aria-label")
+        section_boxes = page.locator("main section").evaluate_all(
+            "nodes => nodes.map(node => { const box = node.getBoundingClientRect(); return [box.y, box.height]; })"
+        )
+        hold_metrics = True
+        held_metrics.clear()
+        fail_comparison = next_range == "30d"
+        with page.expect_request(METRICS):
+            page.get_by_role("group", name="Time range", exact=True).get_by_role(
+                "button", name=next_range, exact=True
+            ).click()
+        expect(page).to_have_url(re.compile(f"[?&]range={next_range}"))
+        expect(cards[0]).to_have_attribute("aria-label", comparison)
+        for index, card in enumerate(cards):
+            expect(card.locator('[data-slot="stat-value"]')).to_have_text(values[index])
+            assert card.locator("svg").first.inner_html() == charts[index]
+        assert (
+            page.locator("main section").evaluate_all(
+                "nodes => nodes.map(node => { const box = node.getBoundingClientRect(); return [box.y, box.height]; })"
+            )
+            == section_boxes
+        )
+        hold_metrics = False
+        for route in held_metrics:
+            populated_metrics(route)
+        if fail_comparison:
+            expect(cards[0]).to_have_attribute(
+                "aria-label", re.compile("No prior 30d data to compare"), timeout=30_000
+            )
+            expect(
+                page.get_by_role("alert").filter(has_text="Couldn’t load metrics")
+            ).to_have_count(0)
+        else:
+            expect(totals).to_contain_text(f"vs prior {next_range}")
+        for index, card in enumerate(cards):
+            expect(card.locator('[data-slot="stat-value"]')).not_to_have_text(
+                values[index]
+            )
+            assert card.locator("svg").first.inner_html() != charts[index]
     assert not errors, errors
     context.close()
 

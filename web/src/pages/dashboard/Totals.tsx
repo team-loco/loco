@@ -1,5 +1,5 @@
 import { parseAsStringLiteral, useQueryState } from "nuqs";
-import { keepPreviousData, useQueries } from "@tanstack/react-query";
+import { useQueries } from "@tanstack/react-query";
 import { createQueryOptions, useQuery, useTransport } from "@connectrpc/connect-query";
 import { queryDeploymentBuckets } from "@gen/loco/deployment/v1/deployment-DeploymentService_connectquery";
 import type { DeploymentBucket } from "@gen/loco/deployment/v1/deployment_pb";
@@ -512,7 +512,7 @@ export function Totals({
 			bucketCount: RANGE_BUCKETS[displayedRange],
 			maxResourceNames: MARKER_NAMES,
 		},
-		{ enabled: state === "ready", placeholderData: keepPreviousData },
+		{ enabled: state === "ready" },
 	).data?.buckets;
 	const allocation = useQuery(
 		getEnvironmentAllocation,

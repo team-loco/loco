@@ -23,16 +23,18 @@ function trafficQueryOptions(transport: Transport, options: TrafficOptions) {
 		queryKey: [...current, ...prior].map((query) => query.queryKey),
 		queryFn: async ({ signal }: { signal: AbortSignal }) => {
 			const endMs = Date.now();
-			const [currentSeries, priorSeries] = await Promise.all([
+			const [currentSeries, priorResults] = await Promise.all([
 				Promise.all(current.map(async (query) => await query.queryFn({ signal }))),
-				Promise.all(prior.map(async (query) => await query.queryFn({ signal }))),
+				Promise.allSettled(prior.map(async (query) => await query.queryFn({ signal }))),
 			]);
 			return {
 				endMs,
 				spanMs: options.spanMs,
 				priorEndMs: options.priorEndMs,
 				points: trafficPoints(currentSeries),
-				priorPoints: trafficPoints(priorSeries),
+				priorPoints: trafficPoints(
+					priorResults.map((result) => (result.status === "fulfilled" ? result.value : undefined)),
+				),
 			};
 		},
 		enabled: current.every((query) => query.enabled),
