@@ -16,7 +16,7 @@ import { configuredCron, describeSchedule } from "@/lib/cron";
 import { principalLabel } from "@/lib/deployment-utils";
 import { environmentStatus } from "@/lib/resource-status";
 import { resourcePath, resourcesPath } from "@/lib/routes";
-import { formatClock, formatDateTime, maybeTsMs } from "@/lib/time";
+import { formatDateTime, formatHourMinute, maybeTsMs } from "@/lib/time";
 import { useTimePreferences } from "@/lib/use-time-preferences";
 import { cn } from "@/lib/utils";
 import { MARK_CLASS, MARK_LABEL, runKind } from "@/pages/cron/chart";
@@ -44,7 +44,7 @@ function Timeline({ activity, paused, nowMs }: { activity: CronActivity | undefi
 		PAST_BUCKETS,
 		(activity?.nextRuns ?? []).map((t) => maybeTsMs(t) ?? 0),
 		nowMs,
-		(ms) => formatClock(ms, false, pref),
+		(ms) => formatHourMinute(ms, pref),
 	);
 	return (
 		<span

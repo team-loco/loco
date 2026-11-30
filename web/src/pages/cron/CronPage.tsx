@@ -19,7 +19,7 @@ import { createDeployment } from "@gen/loco/deployment/v1/deployment-DeploymentS
 import { DeploymentTrigger, type Deployment } from "@gen/loco/deployment/v1/deployment_pb";
 import { deleteResource } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
 import { Scope } from "@gen/loco/token/v1/token_pb";
-import type { Resource } from "@gen/loco/resource/v1/resource_pb";
+import { ResourceStatus, type Resource } from "@gen/loco/resource/v1/resource_pb";
 
 import { DeleteResourceDialog } from "@/components/DeleteResourceDialog";
 import { Button } from "@/components/design/Button";
@@ -259,7 +259,9 @@ export function CronPage({
 							Cron
 						</span>
 						<ResourceStatusBadge status={environment?.status} />
-						{state !== "scheduled" && <StatusBadge {...CRON_STATE_STYLE[state]} />}
+						{state !== "scheduled" && !(state === "paused" && environment?.status === ResourceStatus.PAUSED) && (
+							<StatusBadge {...CRON_STATE_STYLE[state]} />
+						)}
 					</div>
 					{(resource.description ?? "") !== "" && <p className="m-0 text-[13.5px] text-fg2">{resource.description}</p>}
 					{tab === "settings" && schedule !== "" && (

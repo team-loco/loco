@@ -7,7 +7,7 @@ import { Section } from "@/components/design/Page";
 import { Skeleton } from "@/components/design/Skeleton";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/design/Tooltip";
 import { ToggleGroup, ToggleGroupItem } from "@/components/design/ToggleGroup";
-import { formatClock, formatDateTime, formatMonthDay, type TimePreferences } from "@/lib/time";
+import { formatDateTime, formatHourMinute, formatMonthDay, type TimePreferences } from "@/lib/time";
 import { useTimePreferences } from "@/lib/use-time-preferences";
 import { cn } from "@/lib/utils";
 
@@ -232,7 +232,7 @@ export function CronChart({
 								className="absolute -translate-x-1/2 font-mono text-[10.5px] whitespace-nowrap text-fg4"
 								style={{ left: `${(t.at * 100).toFixed(2)}%` }}
 							>
-								{range === "24h" ? formatClock(t.atMs, false, pref) : formatMonthDay(t.atMs, pref)}
+								{range === "24h" ? formatHourMinute(t.atMs, pref) : formatMonthDay(t.atMs, pref)}
 							</span>
 						))}
 					</div>
