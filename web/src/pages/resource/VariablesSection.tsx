@@ -170,7 +170,7 @@ function VariableRow({
 					aria-label={`Value of ${label}`}
 					className={cn(CELL, (!editable || removed) && "bg-panel text-fg2")}
 					value={value}
-					placeholder="VALUE or ${{REF}}"
+					placeholder="value or ${{ secrets.NAME }}"
 					spellCheck={false}
 					autoComplete="off"
 					readOnly={!editable || removed}
