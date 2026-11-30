@@ -1,4 +1,4 @@
-import { Fragment, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { toJsonString } from "@bufbuild/protobuf";
 import { AuditRecordSchema } from "@gen/loco/audit/v1/audit_pb";
 import { BoxIcon, CopyIcon, UserIcon } from "lucide-react";
@@ -28,14 +28,7 @@ function Changes({ row }: { row: AuditRow }) {
 			<ul aria-label="Changes" className="m-0 flex list-none flex-col gap-3 p-0 text-[12.5px]">
 				{changes.map((change) => (
 					<li key={change.field} className="flex min-w-0 flex-col gap-1 font-mono">
-						<span className="min-w-0 overflow-x-auto text-fg3">
-							{change.field.split(/(?<=\.)/).map((part, index) => (
-								<Fragment key={index}>
-									<span className="whitespace-nowrap">{part}</span>
-									<wbr />
-								</Fragment>
-							))}
-						</span>
+						<span className="min-w-0 overflow-x-auto whitespace-nowrap text-fg3">{change.field}</span>
 						<span className="min-w-0 [overflow-wrap:anywhere]">
 							<span className="text-muted-foreground">{change.before}</span>
 							<span className="text-muted-foreground">{" → "}</span>
