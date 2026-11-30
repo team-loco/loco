@@ -17,7 +17,7 @@ import (
 	workspacev1 "github.com/team-loco/loco/gen/go/loco/workspace/v1"
 )
 
-const testPurgeDelay = 20 * time.Minute
+const testPurgeDelay = time.Minute
 
 type queuedPurge struct {
 	Args        purge.Args
@@ -58,30 +58,21 @@ func queuedPurges(t *testing.T, pool *pgxpool.Pool) []queuedPurge {
 	return purges
 }
 
-// assertPurgesQueued checks that a delete between from and the call queued one purge of want to run
-// at once and one to run testPurgeDelay later.
-func assertPurgesQueued(t *testing.T, pool *pgxpool.Pool, want purge.Args, from time.Time) {
+// assertPurgeQueued checks that a delete between from and the call queued one purge of want to run
+// testPurgeDelay later.
+func assertPurgeQueued(t *testing.T, pool *pgxpool.Pool, want purge.Args, from time.Time) {
 	t.Helper()
 	purges := queuedPurges(t, pool)
-	if len(purges) != 2 {
-		t.Fatalf("queued purges = %+v, want 2", purges)
+	if len(purges) != 1 || purges[0].Args != want {
+		t.Fatalf("queued purges = %+v, want one of %+v", purges, want)
 	}
-	now := time.Now()
-	for _, queued := range purges {
-		if queued.Args != want {
-			t.Errorf("queued purge of %+v, want %+v", queued.Args, want)
-		}
-	}
-	if first := purges[0].ScheduledAt; first.After(now) {
-		t.Errorf("first purge scheduled at %s, after the delete returned at %s", first, now)
-	}
-	second := purges[1].ScheduledAt
-	if second.Before(from.Add(testPurgeDelay)) || second.After(now.Add(testPurgeDelay)) {
-		t.Errorf("second purge scheduled at %s, want %s after the delete", second, testPurgeDelay)
+	scheduled := purges[0].ScheduledAt
+	if scheduled.Before(from.Add(testPurgeDelay)) || scheduled.After(time.Now().Add(testPurgeDelay)) {
+		t.Errorf("purge scheduled at %s, want %s after the delete", scheduled, testPurgeDelay)
 	}
 }
 
-func TestDeleteResourceQueuesItsTelemetryPurges(t *testing.T) {
+func TestDeleteResourceQueuesItsTelemetryPurge(t *testing.T) {
 	t.Parallel()
 	f := newOrgDeleteFixture(t)
 	_, _, resources := purgeServers(t, f)
@@ -97,10 +88,10 @@ func TestDeleteResourceQueuesItsTelemetryPurges(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := purge.Resource(uuid.MustParse(f.workspaceID), uuid.MustParse(resourceID))
-	assertPurgesQueued(t, f.pool, want, from)
+	assertPurgeQueued(t, f.pool, want, from)
 }
 
-func TestDeleteWorkspaceQueuesItsTelemetryPurges(t *testing.T) {
+func TestDeleteWorkspaceQueuesItsTelemetryPurge(t *testing.T) {
 	t.Parallel()
 	f := newOrgDeleteFixture(t)
 	_, workspaces, _ := purgeServers(t, f)
@@ -113,10 +104,10 @@ func TestDeleteWorkspaceQueuesItsTelemetryPurges(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	assertPurgesQueued(t, f.pool, purge.Workspace(uuid.MustParse(f.workspaceID)), from)
+	assertPurgeQueued(t, f.pool, purge.Workspace(uuid.MustParse(f.workspaceID)), from)
 }
 
-func TestDeleteOrgQueuesItsTelemetryPurges(t *testing.T) {
+func TestDeleteOrgQueuesItsTelemetryPurge(t *testing.T) {
 	t.Parallel()
 	f := newOrgDeleteFixture(t)
 	orgs, _, _ := purgeServers(t, f)
@@ -124,7 +115,7 @@ func TestDeleteOrgQueuesItsTelemetryPurges(t *testing.T) {
 	if _, err := orgs.DeleteOrg(f.owner, &orgv1.DeleteOrgRequest{OrgId: f.orgID}); err != nil {
 		t.Fatal(err)
 	}
-	assertPurgesQueued(t, f.pool, purge.Org(uuid.MustParse(f.orgID)), from)
+	assertPurgeQueued(t, f.pool, purge.Org(uuid.MustParse(f.orgID)), from)
 }
 
 func TestRefusedDeletesQueueNoTelemetryPurge(t *testing.T) {
@@ -147,7 +138,7 @@ func TestRefusedDeletesQueueNoTelemetryPurge(t *testing.T) {
 	}
 }
 
-func TestApplyDeletingAServiceQueuesItsTelemetryPurges(t *testing.T) {
+func TestApplyDeletingAServiceQueuesItsTelemetryPurge(t *testing.T) {
 	t.Parallel()
 	f := newDeployFixture(t)
 	file := seedOwnedAsLive(t, f)
@@ -160,5 +151,5 @@ func TestApplyDeletingAServiceQueuesItsTelemetryPurges(t *testing.T) {
 	if _, err := applyFile(t, f, file, applyOptions{confirmDestructive: true}, f.adminScopes(t)); err != nil {
 		t.Fatal(err)
 	}
-	assertPurgesQueued(t, f.pool, purge.Resource(f.workspaceID(t), old.ID), from)
+	assertPurgeQueued(t, f.pool, purge.Resource(f.workspaceID(t), old.ID), from)
 }

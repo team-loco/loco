@@ -24,6 +24,7 @@ import (
 
 const (
 	testDelay      = 20 * time.Minute
+	testShortDelay = time.Second
 	testRunTimeout = 30 * time.Second
 )
 
@@ -135,8 +136,8 @@ func TestEnqueueRollsBackWithItsTransaction(t *testing.T) {
 		if enqueueErr := queue.Enqueue(t.Context(), tx, purge.Workspace(testWorkspaceID)); enqueueErr != nil {
 			return enqueueErr
 		}
-		if got := countJobs(t, tx); got != 2 {
-			t.Errorf("jobs inside the transaction = %d, want 2", got)
+		if got := countJobs(t, tx); got != 1 {
+			t.Errorf("jobs inside the transaction = %d, want 1", got)
 		}
 		return errProxyDown
 	})
@@ -162,7 +163,7 @@ func TestNilQueueEnqueuesNothing(t *testing.T) {
 	}
 }
 
-func TestQueuedPurgeRunsAtOnceAndAgainAfterTheDelay(t *testing.T) {
+func TestQueuedPurgeRunsOnceAfterTheDelay(t *testing.T) {
 	pool := dbtest.NewPool(t)
 	proxy := newFakeProxy()
 	workers := river.NewWorkers()
@@ -182,7 +183,8 @@ func TestQueuedPurgeRunsAtOnceAndAgainAfterTheDelay(t *testing.T) {
 			t.Error(stopErr)
 		}
 	})
-	queue := purge.NewQueue(client, testDelay)
+	queue := purge.NewQueue(client, testShortDelay)
+	queued := time.Now()
 	if err = pgx.BeginFunc(t.Context(), pool, func(tx pgx.Tx) error {
 		return queue.Enqueue(t.Context(), tx, purge.Resource(testWorkspaceID, testResourceID))
 	}); err != nil {
@@ -191,19 +193,19 @@ func TestQueuedPurgeRunsAtOnceAndAgainAfterTheDelay(t *testing.T) {
 	select {
 	case <-proxy.called:
 	case <-time.After(testRunTimeout):
-		t.Fatal("the immediate purge did not run")
+		t.Fatal("the purge did not run")
 	}
-	var scheduled int
-	if err = pool.QueryRow(t.Context(),
-		"SELECT count(*) FROM river_job WHERE state = 'scheduled' AND scheduled_at > now() + interval '19 minutes'",
-	).Scan(&scheduled); err != nil {
-		t.Fatal(err)
+	if waited := time.Since(queued); waited < testShortDelay {
+		t.Fatalf("the purge ran %s after it was queued, want at least %s", waited, testShortDelay)
 	}
-	if scheduled != 1 {
-		t.Fatalf("scheduled purges = %d, want the one %s later", scheduled, testDelay)
+	if got := countJobs(t, pool); got != 1 {
+		t.Fatalf("jobs = %d, want only the purge that ran", got)
 	}
 	proxy.mu.Lock()
 	defer proxy.mu.Unlock()
+	if len(proxy.calls) != 1 {
+		t.Fatalf("purge calls = %d, want 1", len(proxy.calls))
+	}
 	if got := proxy.calls[0].GetResource().GetResourceId(); got != testResourceID.String() {
 		t.Fatalf("purged resource %q, want %q", got, testResourceID)
 	}

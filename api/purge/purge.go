@@ -68,22 +68,19 @@ type Queue struct {
 	delay  time.Duration
 }
 
-// NewQueue returns a queue whose second purge of each scope runs delay after the first.
+// NewQueue returns a queue whose purges run delay after they are queued.
 func NewQueue(client *river.Client[pgx.Tx], delay time.Duration) *Queue {
 	return &Queue{client: client, delay: delay}
 }
 
-// Enqueue inserts in tx a purge that runs at once and one that runs after the queue's delay, for
-// the telemetry that reaches ClickHouse after the first. A nil Queue, which an API without an
-// observability proxy has, inserts nothing.
+// Enqueue inserts in tx a purge that runs after the queue's delay, once every record the
+// observability proxy admitted before the delete has reached ClickHouse. A nil Queue, which an API
+// without an observability proxy has, inserts nothing.
 func (q *Queue) Enqueue(ctx context.Context, tx pgx.Tx, args Args) error {
 	if q == nil {
 		return nil
 	}
-	_, err := q.client.InsertManyTx(ctx, tx, []river.InsertManyParams{
-		{Args: args},
-		{Args: args, InsertOpts: &river.InsertOpts{ScheduledAt: time.Now().Add(q.delay)}},
-	})
+	_, err := q.client.InsertTx(ctx, tx, args, &river.InsertOpts{ScheduledAt: time.Now().Add(q.delay)})
 	if err != nil {
 		return fmt.Errorf("queue telemetry purge: %w", err)
 	}

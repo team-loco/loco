@@ -123,10 +123,8 @@ const (
 	defaultDatabaseStatementTimeout = 15 * time.Second
 
 	defaultClickHouseMaxConns = 16
-	// defaultTelemetryPurgeDelay is the proxy's default INGEST_MAX_RECORD_LATENESS (15 minutes) plus
-	// INGEST_CLOCK_SKEW (5 minutes), the oldest record the proxy accepts. A record an app sends
-	// after it, from a cluster still running a deleted resource, stays until retention.
-	defaultTelemetryPurgeDelay     = 20 * time.Minute
+	// defaultTelemetryPurgeDelay outlasts the proxy's 30s placement cache plus its 5s control-plane and write timeouts.
+	defaultTelemetryPurgeDelay     = time.Minute
 	defaultClickHouseQueryTimeout  = 10 * time.Second
 	defaultObservabilityLimit      = 1000
 	defaultObservabilityMaxLimit   = 10000
