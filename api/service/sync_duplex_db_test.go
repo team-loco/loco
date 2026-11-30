@@ -104,13 +104,8 @@ FROM generate_series(1, $4::int) n`, f.resourceID, f.clusterID, f.requestedBy, b
 			t.Fatal("parent test deadline leaves no time for agent sync fixture")
 		}
 	}
-	cmd := exec.CommandContext(
-		ctx,
-		agentBinary,
-		"-test.run=^TestSyncAgainstRealAPIBacklog$",
-		"-test.v",
-		"-test.timeout="+fixtureTimeout.String(),
-	)
+	cmd := exec.CommandContext(ctx, agentBinary, "-test.run=^TestSyncAgainstRealAPIBacklog$",
+		"-test.v", "-test.timeout="+fixtureTimeout.String())
 	cmd.Dir = agentDir
 	certificate := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: srv.Certificate().Raw})
 	cmd.Env = append(os.Environ(), "LOCO_TEST_SYNC_URL="+srv.URL, "LOCO_TEST_SYNC_CERTIFICATE="+string(certificate),
