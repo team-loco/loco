@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"slices"
+	"strings"
 	"testing"
 
 	"connectrpc.com/connect/v2"
@@ -133,19 +134,28 @@ WHERE d.resource_id = $1 AND dp.replicas = 1`); n != 1 {
 func TestCronScheduleBelowTheMinimumIntervalIsRefused(t *testing.T) {
 	t.Parallel()
 	f := newCronJobFixture(t)
+	const everyTwoMinutes = "*/2 * * * *"
 	spec := &deploymentv1.CronDeploymentSpec{
 		Build:    &deploymentv1.BuildSource{Type: buildSourceTypeImage, Image: testPublicImage},
-		Schedule: "* * * * * *",
+		Schedule: everyTwoMinutes,
 	}
 	_, err := deployRequest(t, f.deployFixture, &deploymentv1.CreateDeploymentRequest{
 		ResourceId: f.resourceID.String(), EnvironmentId: f.envID.String(),
 		Spec: &deploymentv1.DeploymentSpec{Spec: &deploymentv1.DeploymentSpec_Cron{Cron: spec}},
 	})
 	wantCode(t, err, connect.CodeInvalidArgument)
-	if err := validateCronSchedule("*/1 * * * *", "", 300); codeOf(err) != connect.CodeInvalidArgument {
-		t.Fatalf("every-minute schedule under a five-minute minimum: err = %v, want InvalidArgument", err)
+	if !strings.Contains(err.Error(), "the minimum is 5m0s") {
+		t.Fatalf("deploy error = %v, want it to name the five-minute minimum", err)
 	}
-	if err := validateCronSchedule("0 3 * * *", "Mars/Olympus", 60); codeOf(err) != connect.CodeInvalidArgument {
+	settings, revision := f.settings(t)
+	settings.Schedule = everyTwoMinutes
+	_, err = f.resources.UpdateResource(f.ctx, &resourcev1.UpdateResourceRequest{
+		ResourceId: f.resourceID.String(), EnvironmentId: f.envID.String(), Revision: revision, Cron: settings,
+	})
+	if codeOf(err) != connect.CodeInvalidArgument || !strings.Contains(err.Error(), "the minimum is 5m0s") {
+		t.Fatalf("settings edit to every two minutes: err = %v, want InvalidArgument naming the minimum", err)
+	}
+	if err := validateCronSchedule("0 3 * * *", "Mars/Olympus", 300); codeOf(err) != connect.CodeInvalidArgument {
 		t.Fatalf("unknown time zone: err = %v, want InvalidArgument", err)
 	}
 }

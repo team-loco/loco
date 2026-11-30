@@ -11,8 +11,8 @@ import (
 )
 
 const (
-	// intervalSamples bounds the ticks ShortestInterval compares.
-	intervalSamples = 1000
+	// intervalHorizon spans every weekday, day of month and daylight saving change once.
+	intervalHorizon = 366 * 24 * time.Hour
 	// maxDueCount bounds how many ticks Due counts after a long outage.
 	maxDueCount = 1_000_000
 )
@@ -69,13 +69,14 @@ func ParseCronSchedule(schedule, timeZone string) (CronSchedule, error) {
 	return result, nil
 }
 
-// ValidateCronSchedule parses a schedule and checks its ticks are at least minInterval apart after now.
+// ValidateCronSchedule parses a schedule and checks its ticks in the year after now are at least
+// minInterval apart.
 func ValidateCronSchedule(schedule, timeZone string, minInterval time.Duration, now time.Time) error {
 	parsed, err := ParseCronSchedule(schedule, timeZone)
 	if err != nil {
 		return err
 	}
-	if gap := parsed.ShortestInterval(now); gap < minInterval {
+	if gap, found := parsed.gapUnder(now, minInterval); found {
 		return fmt.Errorf(
 			"%w: schedule %q runs %s apart, the minimum is %s",
 			ErrCronScheduleTooOften,
@@ -92,21 +93,17 @@ func (s CronSchedule) Next(t time.Time) time.Time {
 	return s.schedule.Next(t)
 }
 
-// ShortestInterval is the smallest gap between consecutive ticks among the next ones after t.
-func (s CronSchedule) ShortestInterval(t time.Time) time.Duration {
-	shortest := time.Duration(0)
-	previous := s.Next(t)
-	for range intervalSamples {
+// gapUnder returns the first gap shorter than limit between consecutive ticks in the year after t.
+func (s CronSchedule) gapUnder(t time.Time, limit time.Duration) (time.Duration, bool) {
+	end := t.Add(intervalHorizon)
+	for previous := s.Next(t); !previous.IsZero() && previous.Before(end); {
 		next := s.Next(previous)
-		if next.IsZero() {
-			break
-		}
-		if gap := next.Sub(previous); shortest == 0 || gap < shortest {
-			shortest = gap
+		if !next.IsZero() && next.Sub(previous) < limit {
+			return next.Sub(previous), true
 		}
 		previous = next
 	}
-	return shortest
+	return 0, false
 }
 
 // Due returns the first and the newest tick in (after, until] and how many there are, counting

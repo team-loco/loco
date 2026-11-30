@@ -56,9 +56,9 @@ WHERE deployment_id = $1`, *placement.DeploymentID); err != nil {
 
 func (f *deployFixture) setCronSpec(t *testing.T, paused bool) {
 	t.Helper()
-	spec := `{"schedule":"* * * * *","regions":{"us-ca-1":{"enabled":true}},"paused":false}`
+	spec := `{"schedule":"*/5 * * * *","regions":{"us-ca-1":{"enabled":true}},"paused":false}`
 	if paused {
-		spec = `{"schedule":"* * * * *","regions":{"us-ca-1":{"enabled":true}},"paused":true}`
+		spec = `{"schedule":"*/5 * * * *","regions":{"us-ca-1":{"enabled":true}},"paused":true}`
 	}
 	if _, err := f.pool.Exec(context.Background(),
 		`UPDATE resource_environments SET spec = $2 WHERE resource_id = $1`, f.resourceID, spec); err != nil {

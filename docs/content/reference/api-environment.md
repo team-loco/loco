@@ -215,7 +215,7 @@ The API fills these into a service that leaves the field out. See [loco.yaml](..
 | `LOCO_DEFAULT_MAX_RESTARTS` | `2` (1 to 5, under the default `on-failure` restart policy) |
 | `LOCO_DEFAULT_DEPLOY_TIMEOUT` | `600` (seconds, 60 to 3600) |
 | `LOCO_DEFAULT_CRON_TIMEOUT` | `3600` (seconds a cron job's run may take, retries included, 1 to 86400) |
-| `LOCO_CRON_MIN_INTERVAL` | `60` (seconds; the shortest interval a cron job's schedule may have) |
+| `LOCO_CRON_MIN_INTERVAL` | `300` (seconds, at least 60; the shortest gap a cron job's schedule may leave between two scheduled times) |
 
 ## Count limits
 

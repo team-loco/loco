@@ -26,7 +26,7 @@ func missedRange(
 func cronApp(missed ...locoControllerV1.CronMissedRange) *locoControllerV1.Application {
 	a := app(locoControllerV1.ApplicationName(testPlacementID), testPlacementID, "1")
 	a.Spec.Type = locoControllerV1.ResourceTypeCron
-	a.Spec.CronSpec = &locoControllerV1.CronSpec{Schedule: "* * * * *"}
+	a.Spec.CronSpec = &locoControllerV1.CronSpec{Schedule: "*/5 * * * *"}
 	a.Status.Cron = &locoControllerV1.CronStatus{NextTick: &metav1.Time{Time: testTick}, Missed: missed}
 	return a
 }

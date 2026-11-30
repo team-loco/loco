@@ -39,7 +39,7 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 128,
-          "description": "When a run starts: five cron fields (minute, hour, day of month, month, day of week) such as \"0 3 * * *\", or @yearly, @monthly, @weekly, @daily or @hourly."
+          "description": "When a run starts: five cron fields (minute, hour, day of month, month, day of week) such as \"0 3 * * *\", or @yearly, @monthly, @weekly, @daily or @hourly. Scheduled times must be at least 5 minutes apart unless the installation sets another minimum."
         },
         "timezone": {
           "type": "string",

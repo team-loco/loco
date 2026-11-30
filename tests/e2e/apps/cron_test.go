@@ -18,9 +18,10 @@ import (
 )
 
 const (
-	// cronRunTimeout covers a tick a minute away, the Job's pod start and the run report.
-	cronRunTimeout = 4 * time.Minute
-	everyMinute    = "* * * * *"
+	// cronRunTimeout covers a tick five minutes away, the Job's pod start and the run report.
+	cronRunTimeout = 8 * time.Minute
+	// everyFiveMinutes is the most frequent schedule the API accepts.
+	everyFiveMinutes = "*/5 * * * *"
 	// yearly never ticks during a test, so only Run now starts runs.
 	yearly = "0 0 1 1 *"
 	// queuedRunHold is how long a queued run must stay pending behind an active run.
@@ -46,7 +47,7 @@ func TestACronJobRunsOnItsSchedule(t *testing.T) {
 	const app = "e2e-cron-schedule"
 	marker := "cron-ran-" + platform.RandomHex(8)
 	dir := t.TempDir()
-	platform.WriteLocoFile(t, dir, cronFile(app, everyMinute, "sh", "-ec", "echo "+marker))
+	platform.WriteLocoFile(t, dir, cronFile(app, everyFiveMinutes, "sh", "-ec", "echo "+marker))
 	w.MustLoco(t, dir, "deploy", "--yes", "--wait")
 	resourceID := w.ResourceID(t, app)
 
@@ -164,7 +165,7 @@ func TestPausingACronJobRecordsItsMissedTimes(t *testing.T) {
 	w := p.NewTenant(t)
 	const app = "e2e-cron-pause"
 	dir := t.TempDir()
-	platform.WriteLocoFile(t, dir, cronFile(app, everyMinute, "sh", "-ec", "true"))
+	platform.WriteLocoFile(t, dir, cronFile(app, everyFiveMinutes, "sh", "-ec", "true"))
 	w.MustLoco(t, dir, "deploy", "--yes", "--wait")
 	resourceID := w.ResourceID(t, app)
 

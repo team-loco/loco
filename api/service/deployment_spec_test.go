@@ -53,7 +53,7 @@ func testServiceDefaults() servicedefaults.Defaults {
 		MaxRestarts:              5,
 		DeployTimeout:            600,
 		CronTimeout:              3600,
-		CronMinInterval:          60,
+		CronMinInterval:          300,
 	}
 }
 

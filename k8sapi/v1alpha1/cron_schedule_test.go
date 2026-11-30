@@ -2,6 +2,7 @@ package v1alpha1
 
 import (
 	"errors"
+	"strings"
 	"testing"
 	"time"
 )
@@ -91,40 +92,45 @@ func TestCronScheduleDue(t *testing.T) {
 }
 
 func TestValidateCronScheduleEnforcesTheMinimumInterval(t *testing.T) {
-	now := time.Date(2027, time.January, 1, 0, 0, 0, 0, time.UTC)
-	if err := ValidateCronSchedule("*/5 * * * *", "", 5*time.Minute, now); err != nil {
-		t.Fatalf("schedule at the minimum rejected: %v", err)
+	const minimum = 5 * time.Minute
+	// A Tuesday in April: the next Monday, month boundary and spring-forward are all ahead.
+	now := time.Date(2027, time.April, 6, 12, 0, 0, 0, time.UTC)
+	accepted := map[string]string{
+		"every five minutes":           "*/5 * * * *",
+		"five minutes across the hour": "0,55 * * * *",
+		"hourly":                       "@hourly",
+		"business hours":               "0,30 9-17 * * 1-5",
+		"before and after midnight":    "55 23,0 * * *",
+		"once a year":                  "0 0 1 1 *",
 	}
-	if err := ValidateCronSchedule("*/5 * * * *", "", 10*time.Minute, now); !errors.Is(err, ErrCronScheduleTooOften) {
-		t.Errorf("schedule under the minimum error = %v, want %v", err, ErrCronScheduleTooOften)
+	for name, schedule := range accepted {
+		if err := ValidateCronSchedule(schedule, "", minimum, now); err != nil {
+			t.Errorf("%s %q rejected: %v", name, schedule, err)
+		}
+	}
+	rejected := map[string]struct{ schedule, timeZone string }{
+		"every minute":                       {"* * * * *", ""},
+		"every two minutes":                  {"*/2 * * * *", ""},
+		"three minutes in the hour":          {"0,3 * * * *", ""},
+		"three minutes across the hour":      {"58,1 * * * *", ""},
+		"every four minutes on Mondays":      {"*/4 * * * 1", ""},
+		"across midnight into the 1st":       {"58,1 23,0 1,31 * *", ""},
+		"across midnight into Sunday":        {"58,1 23,0 * * 6,0", ""},
+		"across the spring-forward hour gap": {"1,58 1,3 * * *", "America/New_York"},
+	}
+	for name, c := range rejected {
+		err := ValidateCronSchedule(c.schedule, c.timeZone, minimum, now)
+		if !errors.Is(err, ErrCronScheduleTooOften) || !strings.Contains(err.Error(), "the minimum is 5m0s") {
+			t.Errorf("%s %q error = %v, want %v naming 5m0s", name, c.schedule, err, ErrCronScheduleTooOften)
+		}
 	}
 	if err := ValidateCronSchedule(
 		"@every 1h",
 		"",
-		time.Minute,
+		minimum,
 		now,
 	); err == nil ||
 		errors.Is(err, ErrCronScheduleTooOften) {
 		t.Errorf("unparsable schedule error = %v, want a parse error", err)
-	}
-}
-
-func TestCronScheduleShortestInterval(t *testing.T) {
-	from := time.Date(2027, time.January, 1, 0, 0, 0, 0, time.UTC)
-	for schedule, want := range map[string]time.Duration{
-		"*/5 * * * *":  5 * time.Minute,
-		"0,1 0 * * *":  time.Minute,
-		"0 */6 * * *":  6 * time.Hour,
-		"@daily":       24 * time.Hour,
-		"* * * * *":    time.Minute,
-		"0 9,17 * * *": 8 * time.Hour,
-	} {
-		parsed, err := ParseCronSchedule(schedule, "")
-		if err != nil {
-			t.Fatal(err)
-		}
-		if got := parsed.ShortestInterval(from); got != want {
-			t.Errorf("%q ShortestInterval = %s, want %s", schedule, got, want)
-		}
 	}
 }

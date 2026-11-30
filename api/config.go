@@ -89,7 +89,7 @@ const (
 	defaultMaxRestarts        = 2
 	defaultDeployTimeout      = int32(10 * time.Minute / time.Second)
 	defaultCronTimeout        = int32(time.Hour / time.Second)
-	defaultCronMinInterval    = int32(time.Minute / time.Second)
+	defaultCronMinInterval    = int32(5 * time.Minute / time.Second)
 	defaultSchemaURL          = "https://loco.build/schemas/loco.v1.json"
 
 	defaultRegistryScheme            = "https://"

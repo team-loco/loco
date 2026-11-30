@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { describeSchedule, scheduleError } from "./cron";
+import { describeSchedule, frequencyError, scheduleError, shortestGapMinutes } from "./cron";
 
 describe("describeSchedule", () => {
 	test("reads common expressions in words", () => {
@@ -35,5 +35,38 @@ describe("scheduleError", () => {
 		expect(scheduleError("")).not.toBeNull();
 		expect(scheduleError("0 3 * *")).not.toBeNull();
 		expect(scheduleError("@sometimes")).not.toBeNull();
+	});
+});
+
+describe("shortestGapMinutes", () => {
+	test("finds the shortest gap on one day", () => {
+		const cases: [string, number | null][] = [
+			["* * * * *", 1],
+			["*/2 * * * *", 2],
+			["*/5 * * * *", 5],
+			["0,3 * * * *", 3],
+			["58,1 * * * *", 3],
+			["58,1 9,10 * * 1", 3],
+			["5/20 * * * *", 20],
+			["0-10/5 8 * * *", 5],
+			["0 3 * * *", null],
+			["58,1 9,11 * * *", 57],
+			["@hourly", null],
+			["0 3 * *", null],
+		];
+		for (const [schedule, gap] of cases) expect([schedule, shortestGapMinutes(schedule)]).toEqual([schedule, gap]);
+	});
+});
+
+describe("frequencyError", () => {
+	test("names the minimum for a schedule under it", () => {
+		expect(frequencyError("*/2 * * * *", 300)).toBe("Scheduled times must be at least 5 minutes apart.");
+		expect(frequencyError("58,1 * * * *", 300)).not.toBeNull();
+	});
+
+	test("accepts a schedule at or over the minimum", () => {
+		expect(frequencyError("*/5 * * * *", 300)).toBeNull();
+		expect(frequencyError("0 3 * * *", 300)).toBeNull();
+		expect(frequencyError("* * * * *", 60)).toBeNull();
 	});
 });
