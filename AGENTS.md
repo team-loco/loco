@@ -17,7 +17,7 @@ Clients can use infrastructure as code through `loco.yaml`: a declarative file d
 - **Resource environment**: A resource's desired runtime defaults in one environment, keyed by resource and environment; regions, sizing, routing, health checks and failure policy are independent across environments.
 - **Build**: A source-to-container-image job; its output image can be deployed to environments.
 - **Deployment**: One rollout request for a resource in an environment: an immutable runtime configuration snapshot that fans out to one placement per target region. Each placement has its own status, replicas and image; the deployment's status aggregates them.
-- **Domain**: A hostname assigned to a resource in one environment for public routing.
+- **Domain**: The hostname assigned to a resource in one environment for public routing; a resource has at most one per environment.
 
 ## Architecture
 
@@ -177,8 +177,8 @@ Read [charts/AGENTS.md](charts/AGENTS.md) before chart work.
 - **Commands**: `loco infra init|validate|plan|apply|transfer` and `loco deploy`. A file belongs to
   one `partial`; `transfer` moves a service between partials. `deploy` builds the source services
   once and calls `PlanService.Apply`.
-- **Domains**: `domains` lists full hostnames under an app domain a cluster reports; without it the
-  service is private. The app domain comes from the API, never from the CLI.
+- **Domains**: `domains` holds at most one full hostname under an app domain a cluster reports; without
+  it the service is private. The app domain comes from the API, never from the CLI.
 - **Defaults and limits**: the API owns them (`GetConfig`, plan validation); the CLI hard-codes none.
 - **Reference**: `docs/content/deployment/loco-yaml.md` documents every field.
 
