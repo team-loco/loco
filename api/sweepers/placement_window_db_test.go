@@ -33,12 +33,12 @@ VALUES ($1, $2, $3, $4, $5) RETURNING id`,
 	recent := insert(*at(10 * keep), at(keep-time.Minute))
 	insert(*at(10 * keep), at(keep+time.Minute))
 
-	result, err := NewPlacementWindowSweeper(f.pool, time.Minute).Sweep(t.Context())
+	deleted, err := NewPlacementWindowSweeper(f.pool).Sweep(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !result.Ran || result.WindowsDeleted != 1 {
-		t.Fatalf("sweep = %+v, want one window deleted", result)
+	if deleted != 1 {
+		t.Fatalf("deleted %d windows, want 1", deleted)
 	}
 	rows, err := f.pool.Query(f.ctx, "SELECT id FROM placement_windows ORDER BY removed_at NULLS FIRST")
 	if err != nil {

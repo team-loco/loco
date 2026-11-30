@@ -49,7 +49,9 @@ func TestDeliveryRetentionDeletesOldRowsAndKeepsRecentOnes(t *testing.T) {
 		VALUES ($1, nextval('record_seq'), 'org.created', uuidv7(), now() - interval '29 days')`, hookID); err != nil {
 		t.Fatal(err)
 	}
-	webhooks.DeleteExpired(t.Context(), genDb.New(pool), webhooks.DeliveryRetention)
+	if err := webhooks.DeleteExpired(t.Context(), genDb.New(pool), webhooks.DeliveryRetention); err != nil {
+		t.Fatal(err)
+	}
 	if n := deliveryCount(t, pool); n != 1 {
 		t.Fatalf("deliveries left = %d, want the recent one", n)
 	}

@@ -1,52 +1,41 @@
 package sweepers
 
 import (
-	"slices"
 	"testing"
 
-	"go.opentelemetry.io/otel/attribute"
-	sdktrace "go.opentelemetry.io/otel/sdk/trace"
-	"go.opentelemetry.io/otel/sdk/trace/tracetest"
-
 	"github.com/team-loco/loco/api/pkg/tracingtest"
+	"go.opentelemetry.io/otel/sdk/trace/tracetest"
+	"go.opentelemetry.io/otel/trace"
 )
 
 const testImageRetention = 1
 
-func requireRootSweepSpan(t *testing.T, recorder *tracetest.SpanRecorder, name string) {
+func requireChildSpan(t *testing.T, recorder *tracetest.SpanRecorder, job trace.SpanContext, name string) {
 	t.Helper()
-	var root sdktrace.ReadOnlySpan
 	for _, span := range recorder.Ended() {
-		if span.Name() == name {
-			root = span
+		if span.Name() == name && span.Parent().SpanID() == job.SpanID() {
+			return
 		}
 	}
-	if root == nil {
-		t.Fatalf("no %s span", name)
-	}
-	if root.Parent().IsValid() {
-		t.Fatalf("%s span has parent %v", name, root.Parent())
-	}
-	ran := attribute.Bool(sweepRanAttr, true)
-	if !slices.Contains(root.Attributes(), ran) {
-		t.Fatalf("%s attributes = %v, want %v", name, root.Attributes(), ran)
-	}
+	t.Fatalf("no %s span under the job span", name)
 }
 
-func TestSourceSweepRecordsARootSpan(t *testing.T) {
+func TestSourceSweepRecordsASpanUnderTheJob(t *testing.T) {
 	recorder := tracingtest.Record(t)
 	f := newSweepFixture(t)
-	if _, err := f.sweeper.tracedSweep(f.ctx); err != nil {
+	job := tracingtest.StartParent(t)
+	if err := f.sweeper.Run(job); err != nil {
 		t.Fatalf("sweep: %v", err)
 	}
-	requireRootSweepSpan(t, recorder, sourceSweepSpan)
+	requireChildSpan(t, recorder, trace.SpanContextFromContext(job), sourceSweepSpan)
 }
 
-func TestImageSweepRecordsARootSpan(t *testing.T) {
+func TestImageSweepRecordsASpanUnderTheJob(t *testing.T) {
 	recorder := tracingtest.Record(t)
 	f := newImageSweepFixture(t, testImageRetention)
-	if _, err := f.sweeper.tracedSweep(f.ctx); err != nil {
+	job := tracingtest.StartParent(t)
+	if err := f.sweeper.Run(job); err != nil {
 		t.Fatalf("sweep: %v", err)
 	}
-	requireRootSweepSpan(t, recorder, imageSweepSpan)
+	requireChildSpan(t, recorder, trace.SpanContextFromContext(job), imageSweepSpan)
 }

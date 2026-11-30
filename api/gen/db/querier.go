@@ -17,7 +17,6 @@ type Querier interface {
 	// Records a report of a Run now request's Job on its pending row, moving the outcome forward only.
 	AdvanceManualCronRun(ctx context.Context, arg AdvanceManualCronRunParams) (CronRunOutcome, error)
 	AdvancePlacementPastRevision(ctx context.Context, arg AdvancePlacementPastRevisionParams) (int64, error)
-	AdvisoryUnlock(ctx context.Context, lockKey int64) (bool, error)
 	AllocateActivitySeq(ctx context.Context, arg AllocateActivitySeqParams) (int64, error)
 	BeginClusterSync(ctx context.Context, id uuid.UUID) (int64, error)
 	BuildUsedByOtherDeployments(ctx context.Context, arg BuildUsedByOtherDeploymentsParams) (bool, error)
@@ -494,7 +493,6 @@ type Querier interface {
 	TouchAPITokenLastUsed(ctx context.Context, id uuid.UUID) error
 	TouchIdentity(ctx context.Context, arg TouchIdentityParams) error
 	TouchSessionLastUsed(ctx context.Context, id uuid.UUID) error
-	TryAdvisoryLock(ctx context.Context, lockKey int64) (bool, error)
 	UpdateBuildStage(ctx context.Context, arg UpdateBuildStageParams) error
 	// Cluster queries for agent operations
 	UpdateClusterAgentInfo(ctx context.Context, arg UpdateClusterAgentInfoParams) error

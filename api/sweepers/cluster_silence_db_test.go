@@ -31,7 +31,7 @@ func (f *fixture) clusterEvents(t *testing.T, eventType string, cluster uuid.UUI
 
 func (f *fixture) sweepClusters(t *testing.T) {
 	t.Helper()
-	if _, err := NewClusterSilenceSweeper(f.pool, testSilentAfter, time.Minute).Sweep(f.ctx); err != nil {
+	if _, err := NewClusterSilenceSweeper(f.pool, testSilentAfter).Sweep(f.ctx); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -75,7 +75,7 @@ func TestClusterSilenceWaitsForAPauseThatIsCommitting(t *testing.T) {
 
 	swept := make(chan int, 1)
 	go func() {
-		silenced, sweepErr := NewClusterSilenceSweeper(f.pool, testSilentAfter, time.Minute).Sweep(f.ctx)
+		silenced, sweepErr := NewClusterSilenceSweeper(f.pool, testSilentAfter).Sweep(f.ctx)
 		if sweepErr != nil {
 			t.Error(sweepErr)
 		}

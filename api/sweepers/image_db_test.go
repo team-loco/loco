@@ -250,9 +250,6 @@ func (f *imageSweepFixture) sweep(t *testing.T) ImageSweepResult {
 	if err != nil {
 		t.Fatalf("sweep: %v", err)
 	}
-	if !result.Ran {
-		t.Fatal("sweep did not take the lock")
-	}
 	return result
 }
 
@@ -317,24 +314,6 @@ INSERT INTO placements (resource_id, cluster_id, region, desired_spec, environme
 VALUES ($1, $2, 'us-ca-1', $3, $4)`, f.resourceID, clusterID, spec, f.envID); err != nil {
 		t.Fatalf("insert placement: %v", err)
 	}
-}
-
-func (f *imageSweepFixture) blockFirstDelete(t *testing.T) (<-chan struct{}, func()) {
-	t.Helper()
-	entered := make(chan struct{})
-	unblock := make(chan struct{})
-	var enterOnce, releaseOnce sync.Once
-	release := func() { releaseOnce.Do(func() { close(unblock) }) }
-	t.Cleanup(release)
-	f.registry.mu.Lock()
-	f.registry.onDelete = func(string) {
-		enterOnce.Do(func() {
-			close(entered)
-			<-unblock
-		})
-	}
-	f.registry.mu.Unlock()
-	return entered, release
 }
 
 func TestImageSweepKeepsTheNewestBuilds(t *testing.T) {
@@ -542,65 +521,6 @@ func TestImageSweepPurgesOrphanedRepositories(t *testing.T) {
 		if !f.registry.has(path, digest) {
 			t.Fatalf("%s outside the loco repository layout was purged", path)
 		}
-	}
-}
-
-func TestConcurrentImageSweepsRunOnce(t *testing.T) {
-	t.Parallel()
-	f := newImageSweepFixture(t, 1)
-	old := f.succeeded(t)
-	f.succeeded(t)
-
-	entered, release := f.blockFirstDelete(t)
-
-	type outcome struct {
-		result ImageSweepResult
-		err    error
-	}
-	first := make(chan outcome, 1)
-	go func() {
-		result, err := f.sweeper.Sweep(f.ctx)
-		first <- outcome{result: result, err: err}
-	}()
-
-	select {
-	case <-entered:
-	case <-time.After(testSweepDeadline):
-		t.Fatal("the first sweep never reached the registry")
-	}
-
-	other := f.newSweeper(1)
-	second, err := other.Sweep(context.Background())
-	if err != nil {
-		t.Fatalf("second sweep: %v", err)
-	}
-	if second.Ran {
-		t.Fatal("a second sweep ran while the first held the lock")
-	}
-
-	release()
-	var done outcome
-	select {
-	case done = <-first:
-	case <-time.After(testSweepDeadline):
-		t.Fatal("the first sweep did not finish")
-	}
-	if done.err != nil {
-		t.Fatalf("first sweep: %v", done.err)
-	}
-	if !done.result.Ran || done.result.ImagesDeleted != 1 {
-		t.Fatalf("first sweep = %+v, want it to run and delete one image", done.result)
-	}
-	if n := f.registry.deleteCount(old.image); n != 1 {
-		t.Fatalf("image deleted %d times, want 1", n)
-	}
-
-	after, err := other.Sweep(context.Background())
-	if err != nil {
-		t.Fatalf("sweep after release: %v", err)
-	}
-	if !after.Ran {
-		t.Fatal("the lock was not released after the first sweep")
 	}
 }
 

@@ -3,7 +3,6 @@ package sweepers
 import (
 	"context"
 	"fmt"
-	"log/slog"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -25,23 +24,15 @@ const (
 type ClusterSilenceSweeper struct {
 	db          *pgxpool.Pool
 	silentAfter time.Duration
-	interval    time.Duration
 }
 
-func NewClusterSilenceSweeper(db *pgxpool.Pool, silentAfter, interval time.Duration) *ClusterSilenceSweeper {
-	return &ClusterSilenceSweeper{db: db, silentAfter: silentAfter, interval: interval}
+func NewClusterSilenceSweeper(db *pgxpool.Pool, silentAfter time.Duration) *ClusterSilenceSweeper {
+	return &ClusterSilenceSweeper{db: db, silentAfter: silentAfter}
 }
 
-func (s *ClusterSilenceSweeper) Run(ctx context.Context) {
-	runEvery(ctx, s.interval, func(ctx context.Context) {
-		if err := s.tracedSweep(ctx); err != nil && ctx.Err() == nil {
-			slog.ErrorContext(ctx, "cluster silence sweep failed", "error", err)
-		}
-	})
-}
-
-func (s *ClusterSilenceSweeper) tracedSweep(ctx context.Context) error {
-	ctx, span := tracing.StartRoot(ctx, clusterSilenceSweepSpan)
+// Run sweeps once in a span.
+func (s *ClusterSilenceSweeper) Run(ctx context.Context) error {
+	ctx, span := tracing.Start(ctx, clusterSilenceSweepSpan)
 	silenced, err := s.Sweep(ctx)
 	span.SetAttributes(attribute.Int(clustersSilencedAttr, silenced))
 	tracing.End(span, err)

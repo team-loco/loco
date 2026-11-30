@@ -54,7 +54,9 @@ func TestRetentionDeletesExpiredRecordsAndKeepsRecentOnes(t *testing.T) {
 		t.Fatal(err)
 	}
 	publish(t, pool)
-	audit.DeleteExpired(t.Context(), genDb.New(pool), time.Hour)
+	if err := audit.DeleteExpired(t.Context(), genDb.New(pool), time.Hour); err != nil {
+		t.Fatal(err)
+	}
 	if left := seqs(t, pool); len(left) != 1 {
 		t.Fatalf("records left = %d, want the recent one", len(left))
 	}
@@ -77,14 +79,18 @@ func TestRetentionKeepsReferencedRecordsAndStillDeletesTheRest(t *testing.T) {
 	}
 	publish(t, pool)
 	q := genDb.New(pool)
-	audit.DeleteExpired(t.Context(), q, time.Hour)
+	if err := audit.DeleteExpired(t.Context(), q, time.Hour); err != nil {
+		t.Fatal(err)
+	}
 	if left := seqs(t, pool); len(left) != audit.RetentionBatch {
 		t.Fatalf("records left = %d, want the %d referenced", len(left), audit.RetentionBatch)
 	}
 	if _, err := pool.Exec(t.Context(), `DELETE FROM audit_reference`); err != nil {
 		t.Fatal(err)
 	}
-	audit.DeleteExpired(t.Context(), q, time.Hour)
+	if err := audit.DeleteExpired(t.Context(), q, time.Hour); err != nil {
+		t.Fatal(err)
+	}
 	if left := seqs(t, pool); len(left) != 0 {
 		t.Fatalf("records left = %d after the references went, want none", len(left))
 	}
@@ -129,14 +135,18 @@ func TestRetentionKeepsExpiredRecordsTheStreamHasNotPublished(t *testing.T) {
 		t.Fatal(err)
 	}
 	q := genDb.New(pool)
-	audit.DeleteExpired(t.Context(), q, time.Hour)
+	if err := audit.DeleteExpired(t.Context(), q, time.Hour); err != nil {
+		t.Fatal(err)
+	}
 	if left := seqs(t, pool); len(left) != 1 {
 		t.Fatalf("unpublished records left = %d, want 1", len(left))
 	}
 	if err := events.Publish(t.Context(), pool); err != nil {
 		t.Fatal(err)
 	}
-	audit.DeleteExpired(t.Context(), q, time.Hour)
+	if err := audit.DeleteExpired(t.Context(), q, time.Hour); err != nil {
+		t.Fatal(err)
+	}
 	if left := seqs(t, pool); len(left) != 0 {
 		t.Fatalf("published records left = %d, want none", len(left))
 	}

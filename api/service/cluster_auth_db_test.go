@@ -46,20 +46,11 @@ func TestTokenCleanupSweepsExpiredClusterAssertions(t *testing.T) {
 	}
 	insertExpiredAssertion(t, f, f.otherCluster)
 
-	ctx, cancel := context.WithCancel(t.Context())
-	done := make(chan struct{})
-	go func() {
-		tvm.NewVendingMachine(f.queries, tvm.Config{}).RunCleanup(ctx, time.Millisecond, 1)
-		close(done)
-	}()
-	defer func() { cancel(); <-done }()
-
-	deadline := time.Now().Add(5 * time.Second)
-	for assertionCount(t, f, f.otherCluster) > 0 {
-		if time.Now().After(deadline) {
-			t.Fatal("expired assertion was not swept")
-		}
-		time.Sleep(10 * time.Millisecond)
+	if err := tvm.NewVendingMachine(f.queries, tvm.Config{}).Cleanup(t.Context(), 1); err != nil {
+		t.Fatal(err)
+	}
+	if expired := assertionCount(t, f, f.otherCluster); expired != 0 {
+		t.Fatalf("expired assertions = %d, want 0", expired)
 	}
 	if live := assertionCount(t, f, f.clusterID); live != 1 {
 		t.Fatalf("live assertions = %d, want 1", live)

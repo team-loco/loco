@@ -372,7 +372,7 @@ func TestHeartbeatsEndASilenceOnceAndTheNextOutageIsReported(t *testing.T) {
 	t.Parallel()
 	f := newDeployFixture(t)
 	server := f.agentServer()
-	sweeper := sweepers.NewClusterSilenceSweeper(f.pool, ClusterSilentAfter(testHeartbeatInterval), time.Minute)
+	sweeper := sweepers.NewClusterSilenceSweeper(f.pool, ClusterSilentAfter(testHeartbeatInterval))
 	silence := func() {
 		t.Helper()
 		f.setLastHeartbeat(t, 10*time.Minute)

@@ -33,14 +33,12 @@ import (
 	"go.opentelemetry.io/otel/metric"
 	"google.golang.org/protobuf/types/known/durationpb"
 
-	"github.com/team-loco/loco/api/audit"
 	"github.com/team-loco/loco/api/auth"
 	"github.com/team-loco/loco/api/authz"
 	"github.com/team-loco/loco/api/db"
 	"github.com/team-loco/loco/api/events"
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/interceptor"
-	"github.com/team-loco/loco/api/limits"
 	"github.com/team-loco/loco/api/migrations"
 	"github.com/team-loco/loco/api/pkg/imageresolver"
 	"github.com/team-loco/loco/api/pkg/pgnotify"
@@ -77,11 +75,7 @@ import (
 	"github.com/team-loco/loco/internal/ingesttoken"
 )
 
-const (
-	envProduction        = "PRODUCTION"
-	retentionInterval    = time.Hour
-	placementWindowSweep = 10 * time.Minute
-)
+const envProduction = "PRODUCTION"
 
 var version string
 
@@ -217,13 +211,11 @@ func run() (err error) {
 	if err != nil {
 		return err
 	}
-	if d.jobs != nil {
-		// stopJobs ends running jobs within the soft stop timeout; the signal context would cancel them.
-		if err = d.jobs.Start(context.WithoutCancel(ctx)); err != nil {
-			return fmt.Errorf("start job queue: %w", err)
-		}
-		defer stopJobs(d.jobs)
+	// stopJobs ends running jobs within the soft stop timeout; the signal context would cancel them.
+	if err = d.jobs.Start(context.WithoutCancel(ctx)); err != nil {
+		return fmt.Errorf("start job queue: %w", err)
 	}
+	defer stopJobs(d.jobs)
 	baseServer, authenticatedServer, err := newRPCServers(ctx, ac, d, apiMeter(meterProvider))
 	if err != nil {
 		return err
@@ -245,7 +237,7 @@ func run() (err error) {
 		}
 		background.Wait()
 	}()
-	startBackground(ctx, &background, ac, d)
+	startBackground(ctx, &background, d)
 
 	server := newServer(ac, mux)
 	if ac.PprofAddr != "" {
@@ -272,8 +264,7 @@ func run() (err error) {
 }
 
 type deps struct {
-	pool *pgxpool.Pool
-	// jobs is nil without an observability proxy, the only target of its jobs.
+	pool               *pgxpool.Pool
 	jobs               *river.Client[pgx.Tx]
 	machine            *tvm.VendingMachine
 	queries            *genDb.Queries
@@ -283,13 +274,6 @@ type deps struct {
 	webhookDispatcher  *webhooks.Dispatcher
 	placementNotifier  *pgnotify.Notifier
 	deploymentNotifier *pgnotify.Notifier
-	// The sweepers are nil when the store they sweep is not configured.
-	sourceSweeper   *sweepers.SourceSweeper
-	imageSweeper    *sweepers.ImageSweeper
-	registrySweeper *sweepers.RegistrySweeper
-
-	placementWindowSweeper *sweepers.PlacementWindowSweeper
-	clusterSilenceSweeper  *sweepers.ClusterSilenceSweeper
 
 	config        *service.ConfigServer
 	clusterAdmin  *service.ClusterAdminServer
@@ -399,10 +383,6 @@ func newDeps(
 		return nil, fmt.Errorf("verify the transit keys: %w", err)
 	}
 	secretKeyProvider := transitKeys.Provider
-	jobs, purges, err := newJobs(ac.Purge, ac.ShutdownDrainTimeout, pool, transitKeys.Ingest, otel)
-	if err != nil {
-		return nil, err
-	}
 	if err = webhooks.SyncInstallWebhooks(ctx, pool, secretKeyProvider, ac.InstallWebhooks); err != nil {
 		return nil, fmt.Errorf("INSTALL_WEBHOOKS: %w", err)
 	}
@@ -442,7 +422,22 @@ func newDeps(
 		if err != nil {
 			return nil, fmt.Errorf("encode the registry public key: %w", err)
 		}
-		registrySweeper = sweepers.NewRegistrySweeper(pool, ac.RegistryAuth.CredentialSweep)
+		registrySweeper = sweepers.NewRegistrySweeper(pool)
+	}
+	periodic := housekeeping{
+		machine:          machine,
+		queries:          queries,
+		placementWindows: sweepers.NewPlacementWindowSweeper(pool),
+		clusterSilence:   sweepers.NewClusterSilenceSweeper(pool, clusterSilentAfter),
+		sources:          sourceSweeper,
+		images:           imageSweeper,
+		registry:         registrySweeper,
+	}
+	jobs, purges, err := newJobs(
+		ac.Purge, ac.ShutdownDrainTimeout, pool, transitKeys.Ingest, otel, periodic.jobs(ac),
+	)
+	if err != nil {
+		return nil, err
 	}
 
 	webhookDispatcher := webhooks.NewDispatcher(
@@ -459,12 +454,6 @@ func newDeps(
 		pool:               pool,
 		placementNotifier:  placementNotifier,
 		deploymentNotifier: deploymentNotifier,
-		sourceSweeper:      sourceSweeper,
-		imageSweeper:       imageSweeper,
-		registrySweeper:    registrySweeper,
-
-		placementWindowSweeper: sweepers.NewPlacementWindowSweeper(pool, placementWindowSweep),
-		clusterSilenceSweeper:  sweepers.NewClusterSilenceSweeper(pool, clusterSilentAfter, ac.HeartbeatInterval),
 
 		config: service.NewConfigServer(service.ConfigSettings{
 			APIVersion:          ac.Version,
@@ -631,27 +620,11 @@ func registerHandlers(mux *http.ServeMux, baseServer, authenticatedServer *conne
 	}
 }
 
-func startBackground(ctx context.Context, background *sync.WaitGroup, ac *APIConfig, d *deps) {
-	tokenRetention := limits.ExpiredTokenRetentionDays.Value(ac.CountLimits)
-	background.Go(func() { d.machine.RunCleanup(ctx, ac.TokenCleanupInterval, tokenRetention) })
-	background.Go(func() { events.RunRetention(ctx, d.queries, ac.EventsRetention, retentionInterval) })
-	background.Go(func() { audit.RunRetention(ctx, d.queries, ac.AuditRetention, retentionInterval) })
-	background.Go(func() { webhooks.RunRetention(ctx, d.queries, webhooks.DeliveryRetention, retentionInterval) })
-	background.Go(func() { d.placementWindowSweeper.Run(ctx) })
-	background.Go(func() { d.clusterSilenceSweeper.Run(ctx) })
+func startBackground(ctx context.Context, background *sync.WaitGroup, d *deps) {
 	background.Go(func() { d.webhookDispatcher.Run(ctx) })
 	background.Go(func() { events.RunPublisher(ctx, d.pool) })
 	background.Go(func() { d.placementNotifier.Run(ctx) })
 	background.Go(func() { d.deploymentNotifier.Run(ctx) })
-	if d.sourceSweeper != nil {
-		background.Go(func() { d.sourceSweeper.Run(ctx) })
-	}
-	if d.imageSweeper != nil {
-		background.Go(func() { d.imageSweeper.Run(ctx) })
-	}
-	if d.registrySweeper != nil {
-		background.Go(func() { d.registrySweeper.Run(ctx) })
-	}
 }
 
 func newServer(ac *APIConfig, mux *http.ServeMux) *http.Server {

@@ -128,9 +128,6 @@ func (f *imageSweepFixture) sweep(t *testing.T) sweepers.ImageSweepResult {
 	if err != nil {
 		t.Fatalf("sweep: %v", err)
 	}
-	if !result.Ran {
-		t.Fatal("sweep did not take the lock")
-	}
 	return result
 }
 

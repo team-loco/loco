@@ -12,17 +12,6 @@ import (
 	"github.com/google/uuid"
 )
 
-const advisoryUnlock = `-- name: AdvisoryUnlock :one
-SELECT pg_advisory_unlock($1::bigint)
-`
-
-func (q *Queries) AdvisoryUnlock(ctx context.Context, lockKey int64) (bool, error) {
-	row := q.db.QueryRow(ctx, advisoryUnlock, lockKey)
-	var pg_advisory_unlock bool
-	err := row.Scan(&pg_advisory_unlock)
-	return pg_advisory_unlock, err
-}
-
 const cancelBuild = `-- name: CancelBuild :one
 UPDATE builds
 SET status = 'canceled',
@@ -1236,17 +1225,6 @@ WHERE id = $1
 func (q *Queries) StartBuildImageDeletion(ctx context.Context, id uuid.UUID) error {
 	_, err := q.db.Exec(ctx, startBuildImageDeletion, id)
 	return err
-}
-
-const tryAdvisoryLock = `-- name: TryAdvisoryLock :one
-SELECT pg_try_advisory_lock($1::bigint)
-`
-
-func (q *Queries) TryAdvisoryLock(ctx context.Context, lockKey int64) (bool, error) {
-	row := q.db.QueryRow(ctx, tryAdvisoryLock, lockKey)
-	var pg_try_advisory_lock bool
-	err := row.Scan(&pg_try_advisory_lock)
-	return pg_try_advisory_lock, err
 }
 
 const updateBuildStage = `-- name: UpdateBuildStage :exec

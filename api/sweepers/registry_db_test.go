@@ -4,7 +4,6 @@ import (
 	"crypto/sha256"
 	"reflect"
 	"testing"
-	"time"
 
 	"github.com/google/uuid"
 
@@ -46,13 +45,12 @@ VALUES ('build', $1, $2, $3, $4)`,
 	buildHash(moved)
 	exec("UPDATE builds SET cluster_id = $2 WHERE id = $1", moved, f.otherCluster)
 
-	sweeper := NewRegistrySweeper(f.pool, time.Minute)
-	result, err := sweeper.Sweep(t.Context())
+	deleted, err := NewRegistrySweeper(f.pool).Sweep(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !result.Ran || result.CredentialsDeleted != 3 {
-		t.Fatalf("deleted %d registry credentials, want 3", result.CredentialsDeleted)
+	if deleted != 3 {
+		t.Fatalf("deleted %d registry credentials, want 3", deleted)
 	}
 	rows, err := f.pool.Query(t.Context(), "SELECT secret_hash FROM registry_credentials ORDER BY kind DESC")
 	if err != nil {

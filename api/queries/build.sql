@@ -174,12 +174,6 @@ WHERE builds.cluster_id = sqlc.arg(cluster_id)
   AND builds.resource_id IN (SELECT id FROM locked)
 RETURNING id, source_key, resource_id;
 
--- name: TryAdvisoryLock :one
-SELECT pg_try_advisory_lock(sqlc.arg(lock_key)::bigint);
-
--- name: AdvisoryUnlock :one
-SELECT pg_advisory_unlock(sqlc.arg(lock_key)::bigint);
-
 -- name: ExpireAwaitingUploadBuilds :many
 -- Locks each build's resource before the build, in resource id order.
 WITH expired AS MATERIALIZED (

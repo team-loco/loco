@@ -146,9 +146,6 @@ func (f *sweepFixture) sweep(t *testing.T) SourceSweepResult {
 	if err != nil {
 		t.Fatalf("sweep: %v", err)
 	}
-	if !result.Ran {
-		t.Fatal("sweep did not take the lock")
-	}
 	return result
 }
 
@@ -399,75 +396,6 @@ func TestSweepDeletesOrphanedSources(t *testing.T) {
 		if !f.bucket.has(key) {
 			t.Fatalf("%s was deleted", key)
 		}
-	}
-}
-
-func TestConcurrentSweepsRunOnce(t *testing.T) {
-	t.Parallel()
-	f := newSweepFixture(t)
-	id := f.canceledWithFailingDeletes(t, 0)
-	key := buildsource.Key(id)
-
-	entered := make(chan struct{})
-	release := make(chan struct{})
-	var once sync.Once
-	f.bucket.mu.Lock()
-	f.bucket.onDelete = func(string) {
-		once.Do(func() {
-			close(entered)
-			<-release
-		})
-	}
-	f.bucket.mu.Unlock()
-
-	type outcome struct {
-		result SourceSweepResult
-		err    error
-	}
-	first := make(chan outcome, 1)
-	go func() {
-		result, err := f.sweeper.Sweep(f.ctx)
-		first <- outcome{result: result, err: err}
-	}()
-
-	select {
-	case <-entered:
-	case <-time.After(testSweepDeadline):
-		t.Fatal("the first sweep never reached the bucket")
-	}
-
-	other := NewSourceSweeper(f.pool, f.queries, f.bucket, testSourceSweep, service.FinishBuildDeployments)
-	second, err := other.Sweep(context.Background())
-	if err != nil {
-		t.Fatalf("second sweep: %v", err)
-	}
-	if second.Ran {
-		t.Fatal("a second sweep ran while the first held the lock")
-	}
-
-	close(release)
-	var done outcome
-	select {
-	case done = <-first:
-	case <-time.After(testSweepDeadline):
-		t.Fatal("the first sweep did not finish")
-	}
-	if done.err != nil {
-		t.Fatalf("first sweep: %v", done.err)
-	}
-	if !done.result.Ran || done.result.SourcesDeleted != 1 {
-		t.Fatalf("first sweep = %+v, want it to run and delete one source", done.result)
-	}
-	if n := f.bucket.deleteCount(key); n != 1 {
-		t.Fatalf("source deleted %d times, want 1", n)
-	}
-
-	after, err := other.Sweep(context.Background())
-	if err != nil {
-		t.Fatalf("sweep after release: %v", err)
-	}
-	if !after.Ran {
-		t.Fatal("the lock was not released after the first sweep")
 	}
 }
 

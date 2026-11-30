@@ -2,7 +2,8 @@ package tvm
 
 import (
 	"context"
-	"log/slog"
+	"errors"
+	"fmt"
 	"time"
 
 	"github.com/team-loco/loco/api/authz"
@@ -45,32 +46,24 @@ func (tvm *VendingMachine) WithQueries(q queries.Querier) *VendingMachine {
 	return &scoped
 }
 
-// RunCleanup deletes expired tokens, cluster assertions and sign-in state every interval until ctx is
-// canceled, keeping expired API tokens for their organization's retention, retentionDays by default.
-func (tvm *VendingMachine) RunCleanup(ctx context.Context, every time.Duration, retentionDays int32) {
-	ticker := time.NewTicker(every)
-	defer ticker.Stop()
-
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case <-ticker.C:
-			if err := tvm.queries.DeleteExpiredSessionTokens(ctx); err != nil {
-				slog.ErrorContext(ctx, "failed to delete expired session tokens", "err", err)
-			}
-			if err := tvm.queries.DeleteExpiredUsedRefreshTokens(ctx); err != nil {
-				slog.ErrorContext(ctx, "failed to delete expired used refresh tokens", "err", err)
-			}
-			if err := tvm.queries.DeleteExpiredAPITokens(ctx, retentionDays); err != nil {
-				slog.ErrorContext(ctx, "failed to delete expired api tokens", "err", err)
-			}
-			if err := tvm.queries.DeleteExpiredClusterAssertions(ctx); err != nil {
-				slog.ErrorContext(ctx, "failed to delete expired cluster assertions", "err", err)
-			}
-			if err := tvm.queries.DeleteExpiredAuthStates(ctx); err != nil {
-				slog.ErrorContext(ctx, "failed to delete expired sign-in state", "err", err)
-			}
-		}
+// Cleanup deletes expired tokens, cluster assertions and sign-in state, keeping expired API tokens for
+// their organization's retention, retentionDays by default. One failed delete does not stop the others.
+func (tvm *VendingMachine) Cleanup(ctx context.Context, retentionDays int32) error {
+	var errs []error
+	if err := tvm.queries.DeleteExpiredSessionTokens(ctx); err != nil {
+		errs = append(errs, fmt.Errorf("delete expired session tokens: %w", err))
 	}
+	if err := tvm.queries.DeleteExpiredUsedRefreshTokens(ctx); err != nil {
+		errs = append(errs, fmt.Errorf("delete expired used refresh tokens: %w", err))
+	}
+	if err := tvm.queries.DeleteExpiredAPITokens(ctx, retentionDays); err != nil {
+		errs = append(errs, fmt.Errorf("delete expired api tokens: %w", err))
+	}
+	if err := tvm.queries.DeleteExpiredClusterAssertions(ctx); err != nil {
+		errs = append(errs, fmt.Errorf("delete expired cluster assertions: %w", err))
+	}
+	if err := tvm.queries.DeleteExpiredAuthStates(ctx); err != nil {
+		errs = append(errs, fmt.Errorf("delete expired sign-in state: %w", err))
+	}
+	return errors.Join(errs...)
 }

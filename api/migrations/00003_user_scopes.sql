@@ -69,7 +69,7 @@ CREATE UNLOGGED TABLE session_tokens (
 
 CREATE INDEX session_tokens_user_idx ON session_tokens (user_id);
 CREATE INDEX session_tokens_access_expires_idx ON session_tokens (access_expires_at);
--- VendingMachine.RunCleanup uses refresh expiry to determine if a session is fully dead
+-- VendingMachine.Cleanup uses refresh expiry to determine if a session is fully dead
 CREATE INDEX session_tokens_refresh_expires_idx ON session_tokens (refresh_expires_at);
 
 -- Retain consumed refresh hashes until their original expiry to detect reuse.

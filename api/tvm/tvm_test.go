@@ -310,39 +310,28 @@ func TestDatabaseFailureIsNotAnInvalidToken(t *testing.T) {
 	}
 }
 
+var errDeleteFailed = errors.New("delete failed")
+
 type cleanupQueries struct {
 	*TestingQueries
-	sweeps chan struct{}
+	authStatesDeleted bool
 }
 
-func (c cleanupQueries) DeleteExpiredSessionTokens(context.Context) error {
-	select {
-	case c.sweeps <- struct{}{}:
-	default:
-	}
+func (*cleanupQueries) DeleteExpiredSessionTokens(context.Context) error { return errDeleteFailed }
+
+func (c *cleanupQueries) DeleteExpiredAuthStates(context.Context) error {
+	c.authStatesDeleted = true
 	return nil
 }
 
-func TestRunCleanupSweepsUntilContextIsCanceled(t *testing.T) {
+func TestCleanupRunsEveryDeleteAndReturnsTheFailures(t *testing.T) {
 	t.Parallel()
-	q := cleanupQueries{newTestingQueries(), make(chan struct{}, 1)}
-	machine := tvm.NewVendingMachine(q, testConfig())
-	ctx, cancel := context.WithCancel(t.Context())
-	done := make(chan struct{})
-	go func() {
-		machine.RunCleanup(ctx, time.Millisecond, 1)
-		close(done)
-	}()
-
-	select {
-	case <-q.sweeps:
-	case <-time.After(5 * time.Second):
-		t.Fatal("no sweep ran")
+	q := &cleanupQueries{TestingQueries: newTestingQueries()}
+	err := tvm.NewVendingMachine(q, testConfig()).Cleanup(t.Context(), 1)
+	if !errors.Is(err, errDeleteFailed) {
+		t.Fatalf("Cleanup = %v, want %v", err, errDeleteFailed)
 	}
-	cancel()
-	select {
-	case <-done:
-	case <-time.After(5 * time.Second):
-		t.Fatal("RunCleanup did not return after its context was canceled")
+	if !q.authStatesDeleted {
+		t.Fatal("a failed delete stopped the deletes after it")
 	}
 }

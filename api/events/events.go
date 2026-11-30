@@ -269,25 +269,13 @@ func Observe(ctx context.Context, q genDb.Querier, ev Observation) error {
 	return nil
 }
 
-func RunRetention(ctx context.Context, q genDb.Querier, keep time.Duration, every time.Duration) {
-	ticker := time.NewTicker(every)
-	defer ticker.Stop()
-	for {
-		deleteExpired(ctx, q, keep)
-		select {
-		case <-ctx.Done():
-			return
-		case <-ticker.C:
-		}
-	}
-}
-
-func deleteExpired(ctx context.Context, q genDb.Querier, keep time.Duration) {
-	ctx, span := tracing.StartRoot(ctx, retentionSpan)
+// DeleteExpired deletes the events recorded longer than keep ago, in batches.
+func DeleteExpired(ctx context.Context, q genDb.Querier, keep time.Duration) error {
+	ctx, span := tracing.Start(ctx, retentionSpan)
 	cutoff := time.Now().Add(-keep)
 	var deleted int64
 	var err error
-	for ctx.Err() == nil {
+	for {
 		var batch int64
 		batch, err = q.DeleteEventsBefore(ctx, genDb.DeleteEventsBeforeParams{
 			Cutoff:    cutoff,
@@ -300,12 +288,13 @@ func deleteExpired(ctx context.Context, q genDb.Querier, keep time.Duration) {
 	}
 	span.SetAttributes(attribute.Int64(deletedAttribute, deleted))
 	tracing.End(span, err)
-	switch {
-	case err != nil && ctx.Err() == nil:
-		slog.ErrorContext(ctx, "failed to delete expired events", "error", err)
-	case deleted > 0:
+	if err != nil {
+		return fmt.Errorf("delete expired events: %w", err)
+	}
+	if deleted > 0 {
 		slog.InfoContext(ctx, "deleted expired events", "count", deleted)
 	}
+	return nil
 }
 
 // ObserveBuild records an observation about a build of the resource, with the build's environment

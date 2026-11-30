@@ -4,13 +4,11 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
-	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"go.opentelemetry.io/otel/attribute"
 
 	genDb "github.com/team-loco/loco/api/gen/db"
-	"github.com/team-loco/loco/api/pkg/advisorylock"
 	"github.com/team-loco/loco/api/pkg/tracing"
 )
 
@@ -19,63 +17,37 @@ const (
 	credentialsDeletedAttr = "loco.sweep.registry_credentials_deleted"
 )
 
-type RegistrySweepResult struct {
-	Ran                bool
-	CredentialsDeleted int64
-}
-
+// RegistrySweeper deletes expired pull credentials and build credentials whose build stopped running.
 type RegistrySweeper struct {
-	db       *pgxpool.Pool
-	interval time.Duration
+	db *pgxpool.Pool
 }
 
-func NewRegistrySweeper(db *pgxpool.Pool, interval time.Duration) *RegistrySweeper {
-	return &RegistrySweeper{db: db, interval: interval}
+func NewRegistrySweeper(db *pgxpool.Pool) *RegistrySweeper {
+	return &RegistrySweeper{db: db}
 }
 
-func (s *RegistrySweeper) Run(ctx context.Context) {
-	runEvery(ctx, s.interval, func(ctx context.Context) {
-		result, err := s.tracedSweep(ctx)
-		if err != nil && ctx.Err() == nil {
-			slog.ErrorContext(ctx, "registry credential sweep failed", "error", err)
-		}
-		if result.CredentialsDeleted > 0 {
-			slog.InfoContext(ctx, "registry credential sweep finished", "deleted", result.CredentialsDeleted)
-		}
-	})
-}
-
-func (s *RegistrySweeper) tracedSweep(ctx context.Context) (RegistrySweepResult, error) {
-	ctx, span := tracing.StartRoot(ctx, registrySweepSpan)
-	result, err := s.Sweep(ctx)
-	span.SetAttributes(
-		attribute.Bool(sweepRanAttr, result.Ran),
-		attribute.Int64(credentialsDeletedAttr, result.CredentialsDeleted),
-	)
+// Run sweeps once in a span and logs what it deleted.
+func (s *RegistrySweeper) Run(ctx context.Context) error {
+	ctx, span := tracing.Start(ctx, registrySweepSpan)
+	deleted, err := s.Sweep(ctx)
+	span.SetAttributes(attribute.Int64(credentialsDeletedAttr, deleted))
 	tracing.End(span, err)
-	return result, err
+	if deleted > 0 {
+		slog.InfoContext(ctx, "registry credential sweep finished", "deleted", deleted)
+	}
+	return err
 }
 
-func (s *RegistrySweeper) Sweep(ctx context.Context) (RegistrySweepResult, error) {
-	var result RegistrySweepResult
-	ran, err := runLocked(ctx, s.db, advisorylock.RegistrySweep, func() error {
-		return s.deleteCredentials(ctx, &result)
-	})
-	result.Ran = ran
-	return result, err
-}
-
-func (s *RegistrySweeper) deleteCredentials(ctx context.Context, result *RegistrySweepResult) error {
+// Sweep deletes the dead credentials and returns how many.
+func (s *RegistrySweeper) Sweep(ctx context.Context) (int64, error) {
 	queries := genDb.New(s.db)
 	expired, err := queries.DeleteExpiredPullRegistryCredentials(ctx)
-	result.CredentialsDeleted = expired
 	if err != nil {
-		return fmt.Errorf("delete expired pull registry credentials: %w", err)
+		return expired, fmt.Errorf("delete expired pull registry credentials: %w", err)
 	}
 	stopped, err := queries.DeleteStoppedBuildRegistryCredentials(ctx)
-	result.CredentialsDeleted += stopped
 	if err != nil {
-		return fmt.Errorf("delete stopped build registry credentials: %w", err)
+		return expired + stopped, fmt.Errorf("delete stopped build registry credentials: %w", err)
 	}
-	return nil
+	return expired + stopped, nil
 }

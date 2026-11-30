@@ -53,7 +53,6 @@ type ImageSweepConfig struct {
 }
 
 type ImageSweepResult struct {
-	Ran                bool
 	ImagesDeleted      int
 	OrphanRepositories int
 	OrphanManifests    int
@@ -84,48 +83,36 @@ func NewImageSweeper(
 	}
 }
 
-func (s *ImageSweeper) Run(ctx context.Context) {
-	runEvery(ctx, s.config.Interval, func(ctx context.Context) {
-		result, err := s.tracedSweep(ctx)
-		if err != nil && ctx.Err() == nil {
-			slog.ErrorContext(ctx, "image sweep failed", "error", err)
-		}
-		if result.ImagesDeleted+result.OrphanManifests+result.StaleTags > 0 {
-			slog.InfoContext(ctx, "image sweep finished",
-				"imagesDeleted", result.ImagesDeleted,
-				"orphanRepositories", result.OrphanRepositories,
-				"orphanManifests", result.OrphanManifests,
-				"staleTags", result.StaleTags,
-			)
-		}
-	})
-}
-
-func (s *ImageSweeper) tracedSweep(ctx context.Context) (ImageSweepResult, error) {
-	ctx, span := tracing.StartRoot(ctx, imageSweepSpan)
+// Run sweeps once in a span and logs what it did.
+func (s *ImageSweeper) Run(ctx context.Context) error {
+	ctx, span := tracing.Start(ctx, imageSweepSpan)
 	result, err := s.Sweep(ctx)
 	span.SetAttributes(
-		attribute.Bool(sweepRanAttr, result.Ran),
 		attribute.Int(imagesDeletedAttr, result.ImagesDeleted),
 		attribute.Int(orphanRepositoriesAttr, result.OrphanRepositories),
 		attribute.Int(orphanManifestsAttr, result.OrphanManifests),
 		attribute.Int(staleTagsAttr, result.StaleTags),
 	)
 	tracing.End(span, err)
-	return result, err
+	if result.ImagesDeleted+result.OrphanManifests+result.StaleTags > 0 {
+		slog.InfoContext(ctx, "image sweep finished",
+			"imagesDeleted", result.ImagesDeleted,
+			"orphanRepositories", result.OrphanRepositories,
+			"orphanManifests", result.OrphanManifests,
+			"staleTags", result.StaleTags,
+		)
+	}
+	return err
 }
 
 func (s *ImageSweeper) Sweep(ctx context.Context) (ImageSweepResult, error) {
 	var result ImageSweepResult
-	ran, err := runLocked(ctx, s.db, advisorylock.ImageSweep, func() error {
-		deleted, deleteErr := s.deleteExpiredImages(ctx)
-		result.ImagesDeleted = deleted
-		if deleteErr != nil {
-			return deleteErr
-		}
-		return s.sweepRepositories(ctx, &result)
-	})
-	result.Ran = ran
+	deleted, err := s.deleteExpiredImages(ctx)
+	result.ImagesDeleted = deleted
+	if err != nil {
+		return result, err
+	}
+	err = s.sweepRepositories(ctx, &result)
 	return result, err
 }
 
