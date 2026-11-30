@@ -16,13 +16,15 @@ func TestFailedOperatorSnapshotsOnlySafeStateAndKeepsExitError(t *testing.T) {
 {"kind":"Build","status":{"phase":"Running credential-canary"}},
 {"kind":"Job","status":{"conditions":[{"type":"Failed","status":"True",
  "reason":"DeadlineExceeded","message":"credential-canary"}]}},
-{"kind":"Pod","metadata":{"name":"api-0","namespace":"loco-system"},"status":{"phase":"Pending",
+{"kind":"Pod","metadata":{"name":"credential-canary/unsafe","namespace":"loco-system"},"status":{"phase":"Pending",
  "conditions":[{"type":"PodScheduled","status":"False",
  "reason":"Unschedulable","message":"Insufficient cpu, Insufficient memory credential-canary"}],
- "containerStatuses":[{"name":"api","ready":false,"restartCount":2,
- "state":{"waiting":{"reason":"ImagePullBackOff","message":"sysfs information credential-canary"}}},
+ "containerStatuses":[{"name":"credential-canary/unsafe","ready":false,"restartCount":2,
+ "state":{"waiting":{"reason":"ImagePullBackOff","message":"sysfs information credential-canary"}},
+ "lastState":{"terminated":{"reason":"Error","exitCode":1,"message":"credential-canary"}}},
  {"name":"init","state":{"terminated":{"reason":"OOMKilled","exitCode":137,"message":"credential-canary"}}},
- {"state":{"waiting":{"reason":"CrashLoopBackOff credential-canary"}}},
+ {"name":"credential-canaryaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+ "state":{"waiting":{"reason":"CrashLoopBackOff credential-canary"}}},
  {"state":{"waiting":null,"terminated":null}}]}},
 {"kind":"Event","metadata":{"namespace":"loco-system"},"count":3,
  "reason":"FailedScheduling","message":"Insufficient cpu credential-canary",
@@ -31,6 +33,10 @@ func TestFailedOperatorSnapshotsOnlySafeStateAndKeepsExitError(t *testing.T) {
  "involvedObject":{"kind":"Pod","name":"api-0"},"reason":"FailedScheduling","message":"credential-canary"},
 {"kind":"Event","metadata":{"namespace":"loco-system"},"count":2,"series":{"count":12},
  "involvedObject":{"kind":"Pod","name":"api-0"},"reason":"FailedScheduling","message":"credential-canary"},
+{"kind":"Event","metadata":{"namespace":"loco-system"},
+ "involvedObject":{"kind":"Pod credential-canary","name":"credential-canary/unsafe"},
+ "reason":"BackOff","message":"credential-canary"},
+{"kind":"Pod","metadata":{"name":"completed","namespace":"loco-system"},"status":{"phase":"Succeeded"}},
 {"kind":"Event","reason":"BackOff credential-canary","message":"credential-canary"}
 ]}`
 	nodes := `{"items":[
@@ -91,6 +97,7 @@ esac
 installation-e2e snapshot: ContainerTerminated=OOMKilled count=1
 installation-e2e snapshot: ContainerWaiting=CreateContainerError count=1
 installation-e2e snapshot: ContainerWaiting=ImagePullBackOff count=1
+installation-e2e snapshot: EventReason=BackOff count=1
 installation-e2e snapshot: EventReason=FailedCreatePodSandBox count=2
 installation-e2e snapshot: EventReason=FailedScheduling count=3
 installation-e2e snapshot: Flux HelmRelease/loco-control-plane Ready=False reason=InstallFailed count=1
@@ -107,16 +114,19 @@ installation-e2e snapshot: NodeCondition=PIDPressure status=False count=1
 installation-e2e snapshot: NodeCondition=Ready status=False count=1
 installation-e2e snapshot: PodCondition=Ready status=False count=1
 installation-e2e snapshot: PodPhase=Pending count=2
+installation-e2e snapshot: PodPhase=Succeeded count=1
 installation-e2e snapshot: PodScheduledUnschedulable count=1
 installation-e2e snapshot: SysfsMountDenied count=3
 `
-	controlPlane := `installation-e2e snapshot: control-plane pod/api-0 phase=Pending
-installation-e2e snapshot: container="api" ready=false restarts=2 waiting=ImagePullBackOff terminated=unknown exitCode=0
+	controlPlane := `installation-e2e snapshot: control-plane pod/unknown phase=Pending
+installation-e2e snapshot: container="unknown" ready=false restarts=2 waiting=ImagePullBackOff` +
+		` previousTerminated=Error previousExitCode=1
 installation-e2e snapshot: container="init" ready=false restarts=0 waiting=unknown terminated=OOMKilled exitCode=137
-installation-e2e snapshot: container="" ready=false restarts=0 waiting=unknown terminated=unknown exitCode=0
-installation-e2e snapshot: container="" ready=false restarts=0 waiting=unknown terminated=unknown exitCode=0
+installation-e2e snapshot: container="unknown" ready=false restarts=0 waiting=unknown
+installation-e2e snapshot: container="unknown" ready=false restarts=0 waiting=unknown
 installation-e2e snapshot: control-plane HelmRelease/loco-control-plane Ready=False reason=InstallFailed
 installation-e2e snapshot: control-plane event object="Pod"/"api-0" reason=FailedScheduling count=16
+installation-e2e snapshot: control-plane event object="unknown"/"unknown" reason=BackOff count=1
 `
 	cases := []struct{ phase, fail, snapshot string }{
 		{phaseSourceDeploy, "", summary},

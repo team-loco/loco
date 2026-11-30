@@ -1,14 +1,15 @@
 package main
 
 import (
-	"context"
 	"fmt"
-	"io"
 	"maps"
-	"os/exec"
+	"regexp"
 	"slices"
-	"time"
 )
+
+const snapshotUnrecognized = "unknown"
+
+var snapshotName = regexp.MustCompile(`^[a-z0-9]([a-z0-9.-]{0,61}[a-z0-9])?$`)
 
 func controlPlaneSnapshot(objects []snapshotObject) {
 	events := map[string]int{}
@@ -31,8 +32,12 @@ func controlPlaneSnapshot(objects []snapshotObject) {
 		case snapshotPod:
 			printControlPlanePod(object)
 		case "Event":
-			key := fmt.Sprintf("object=%q/%q reason=%s", object.InvolvedObject.Kind, object.InvolvedObject.Name,
-				controlPlaneReason(object.Reason))
+			key := fmt.Sprintf(
+				"object=%q/%q reason=%s",
+				controlPlaneReason(object.InvolvedObject.Kind),
+				controlPlaneName(object.InvolvedObject.Name),
+				controlPlaneReason(object.Reason),
+			)
 			count := object.Count
 			if object.Series.Count > 0 {
 				count = object.Series.Count
@@ -46,6 +51,9 @@ func controlPlaneSnapshot(objects []snapshotObject) {
 }
 
 func printControlPlanePod(pod snapshotObject) {
+	if pod.Status.Phase == snapshotSucceeded {
+		return
+	}
 	for _, condition := range pod.Status.Conditions {
 		if condition.Type == snapshotReady && condition.Status == snapshotTrue {
 			return
@@ -55,17 +63,28 @@ func printControlPlanePod(pod snapshotObject) {
 	if slices.Contains(snapshotPodPhases, pod.Status.Phase) {
 		phase = pod.Status.Phase
 	}
-	fmt.Printf("installation-e2e snapshot: control-plane pod/%s phase=%s\n", pod.Metadata.Name, phase)
+	fmt.Printf("installation-e2e snapshot: control-plane pod/%s phase=%s\n", controlPlaneName(pod.Metadata.Name), phase)
 	for _, container := range slices.Concat(pod.Status.InitContainerStatuses, pod.Status.ContainerStatuses) {
 		fmt.Printf(
-			"installation-e2e snapshot: container=%q ready=%t restarts=%d waiting=%s terminated=%s exitCode=%d\n",
-			container.Name,
+			"installation-e2e snapshot: container=%q ready=%t restarts=%d waiting=%s",
+			controlPlaneName(
+				container.Name,
+			),
 			container.Ready,
 			container.RestartCount,
 			controlPlaneReason(container.State.Waiting.Reason),
-			controlPlaneReason(container.State.Terminated.Reason),
-			container.State.Terminated.ExitCode,
 		)
+		if terminated := container.State.Terminated; terminated.Reason != "" {
+			fmt.Printf(" terminated=%s exitCode=%d", controlPlaneReason(terminated.Reason), terminated.ExitCode)
+		}
+		if terminated := container.LastState.Terminated; terminated.Reason != "" {
+			fmt.Printf(
+				" previousTerminated=%s previousExitCode=%d",
+				controlPlaneReason(terminated.Reason),
+				terminated.ExitCode,
+			)
+		}
+		fmt.Println()
 	}
 }
 
@@ -73,19 +92,12 @@ func controlPlaneReason(reason string) string {
 	if snapshotReason.MatchString(reason) {
 		return reason
 	}
-	return "unknown"
+	return snapshotUnrecognized
 }
 
-func (f *fixture) snapshotQuery(ctx context.Context, args ...string) []byte {
-	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
-	defer cancel()
-	cmd := exec.CommandContext(ctx, kubectlExecutable, append([]string{"--kubeconfig", f.kubeconfig}, args...)...)
-	cmd.Dir = f.root
-	var output boundedOutput
-	// kubectl warnings and errors can contain private data and are not JSON.
-	cmd.Stdout, cmd.Stderr = &output, io.Discard
-	if err := cmd.Run(); err != nil || output.exceeded {
-		return nil
+func controlPlaneName(name string) string {
+	if snapshotName.MatchString(name) {
+		return name
 	}
-	return output.Bytes()
+	return snapshotUnrecognized
 }

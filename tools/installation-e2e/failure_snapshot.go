@@ -4,7 +4,9 @@ import (
 	"context"
 	"encoding/json/v2"
 	"fmt"
+	"io"
 	"maps"
+	"os/exec"
 	"regexp"
 	"slices"
 	"strings"
@@ -72,6 +74,7 @@ type snapshotContainer struct {
 	Ready        bool                   `json:"ready"`
 	RestartCount int32                  `json:"restartCount,omitempty"`
 	State        snapshotContainerState `json:"state,omitzero"`
+	LastState    snapshotContainerState `json:"lastState,omitzero"`
 }
 
 type snapshotContainerState struct {
@@ -94,11 +97,17 @@ func (f *fixture) failureSnapshot(ctx context.Context, phase string) {
 		{kubectlGet, "kustomizations,helmreleases,ocirepositories", "--all-namespaces"},
 	} {
 		args = append(args, "-o", "json")
-		data := f.snapshotQuery(ctx, args...)
+		invocation := append([]string{"--kubeconfig", f.kubeconfig}, args...)
+		cmd := exec.CommandContext(ctx, kubectlExecutable, invocation...)
+		cmd.Dir = f.root
+		var output boundedOutput
+		cmd.Stdout, cmd.Stderr = &output, io.Discard
 		var result struct {
 			Items []snapshotObject `json:"items"`
 		}
-		if json.Unmarshal(data, &result) != nil {
+		err := cmd.Run()
+		data := output.Bytes()
+		if err != nil || output.exceeded || json.Unmarshal(data, &result) != nil {
 			counts["QueryUnavailable"]++
 			continue
 		}
@@ -211,7 +220,7 @@ func countFluxState(counts map[string]int, object snapshotObject) {
 			!slices.Contains(snapshotConditionStatuses, condition.Status) {
 			continue
 		}
-		reason := "unknown"
+		reason := snapshotUnrecognized
 		if snapshotReason.MatchString(condition.Reason) {
 			reason = condition.Reason
 		}

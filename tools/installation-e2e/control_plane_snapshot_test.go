@@ -44,7 +44,7 @@ esac
 	for _, want := range []string{
 		"control-plane pod/api-0 phase=Running",
 		`container="init-failed" ready=false restarts=0 waiting=unknown terminated=Error exitCode=2`,
-		`container="api" ready=false restarts=2 waiting=CrashLoopBackOff terminated=unknown exitCode=0`,
+		`container="api" ready=false restarts=2 waiting=CrashLoopBackOff`,
 		`container="sidecar" ready=true restarts=0`,
 		"control-plane pod/openbao-0 phase=Running",
 	} {
