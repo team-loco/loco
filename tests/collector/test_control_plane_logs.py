@@ -276,3 +276,83 @@ def test_control_plane_logs_preserve_typed_fields_and_drop_export_feedback(tmp_p
         item["key"]: item["value"]
         for item in attributes["request"]["kvlistValue"]["values"]
     } == {"id": {"stringValue": "synthetic"}, "attempt": {"doubleValue": 2}}
+
+
+@pytest.mark.parametrize("chart", ["loco-control-plane", "loco-worker"])
+def test_host_log_exclusions_break_storage_feedback(tmp_path, chart):
+    from helpers import collector_relays
+    from test_platform_telemetry import configured
+
+    settings = {
+        "logs": {
+            "exclude": [
+                'resource.attributes["service.name"] == "clickhouse"',
+                'IsMatch(log.body, "^host-private:")',
+            ]
+        }
+    }
+    if chart == "loco-control-plane":
+        documents = render_chart(
+            chart,
+            {
+                "platformTelemetry": {
+                    "enabled": True,
+                    "region": "test-region",
+                    **settings,
+                }
+            },
+        )
+        rendered = control_plane_config(documents, "node-collector")
+        pipeline = "logs"
+    else:
+        rendered = collector_relays(render_chart(chart, configured(**settings)))[
+            "node-collector-agent"
+        ]
+        pipeline = "logs/platform"
+    config = platform_pipeline_config(rendered, pipeline)
+    processors = config["service"]["pipelines"]["logs"]["processors"]
+    processors[:] = [
+        name
+        for name in processors
+        if not name.startswith(("memory_limiter", "k8s_attributes"))
+    ]
+    config["processors"] = {name: config["processors"][name] for name in processors}
+    payload = {
+        "resourceLogs": [
+            {
+                "resource": {
+                    "attributes": [
+                        {
+                            "key": "k8s.namespace.name",
+                            "value": {"stringValue": "platform-test"},
+                        },
+                        {"key": "service.name", "value": {"stringValue": service}},
+                    ]
+                },
+                "scopeLogs": [{"logRecords": [{"body": {"stringValue": body}}]}],
+            }
+            for service, body in [
+                ("clickhouse", "Code: 241 memory limit exceeded"),
+                ("loco-api", "host-private: diagnostic"),
+                ("loco-api", "request served"),
+            ]
+        ]
+    }
+    with run_collector(
+        tmp_path, config, "node-collector-agent", chart=chart
+    ) as collector:
+        post_otlp(collector, "logs", payload)
+        received = read_output(
+            collector,
+            lambda document: [
+                record["body"]
+                for resource in document["resourceLogs"]
+                for scope in resource["scopeLogs"]
+                for record in scope["logRecords"]
+            ],
+            1,
+        )
+    assert received == [{"stringValue": "request served"}]
+    print(
+        f"{chart}: storage errors and custom host exclusions dropped; API logs retained"
+    )

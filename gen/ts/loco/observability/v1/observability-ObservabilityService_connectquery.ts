@@ -5,6 +5,13 @@
 import { ObservabilityService } from "./observability_pb";
 
 /**
+ * Checks storage directly, without reading stored telemetry. Requires system:read.
+ *
+ * @generated from rpc loco.observability.v1.ObservabilityService.GetTelemetryStatus
+ */
+export const getTelemetryStatus = ObservabilityService.method.getTelemetryStatus;
+
+/**
  * QueryLogs returns historical log entries matching the given filters.
  *
  * @generated from rpc loco.observability.v1.ObservabilityService.QueryLogs

@@ -1,8 +1,8 @@
 import { useQuery } from "@connectrpc/connect-query";
-import { ObservabilityService } from "@gen/loco/observability/v1/observability_pb";
 import { getWorkspace } from "@gen/loco/workspace/v1/workspace-WorkspaceService_connectquery";
 import { EmptyHero } from "@/components/design/EmptyHero";
-import { ErrorState } from "@/components/design/ErrorState";
+import { PartialError } from "@/components/design/ErrorState";
+import { getErrorMessage } from "@/lib/error-handler";
 import { Spinner } from "@/components/design/Spinner";
 import { useRef, useState, type KeyboardEventHandler } from "react";
 
@@ -128,13 +128,16 @@ function TraceView({
 						</div>
 					)}
 					{!loading && error !== null && (
-						<div className="px-6 py-5">
-							<ErrorState
+						<div className="px-5 py-3">
+							<PartialError
 								error={error}
-								what="this trace"
-								rpc={ObservabilityService.method.getTrace}
+								title={trace === undefined ? "Couldn’t load this trace" : "Couldn’t refresh this trace"}
+								detail={getErrorMessage(error, "The trace request failed")}
 								onRetry={onRetry}
 							/>
+							{trace !== undefined && (
+								<p className="mt-2 mb-0 text-[12.5px] text-fg2">Showing previously loaded spans.</p>
+							)}
 						</div>
 					)}
 					{!loading && error === null && trace === undefined && (

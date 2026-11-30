@@ -26,12 +26,6 @@ function rawMessage(error: unknown): string {
 
 export function getErrorMessage(error: unknown, fallback = "An error occurred"): string {
 	if (error instanceof ConnectError) {
-		if (error.code === Code.Internal) {
-			const id = requestId(error);
-			if (id !== null) {
-				return `Please reach out to a Loco support engineer and provide this requestId ${id}`;
-			}
-		}
 		return formatErrorMessage(rawMessage(error) || fallback);
 	} else if (error instanceof Error) {
 		return formatErrorMessage(rawMessage(error) || fallback);

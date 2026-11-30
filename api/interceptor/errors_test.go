@@ -8,6 +8,7 @@ import (
 
 	"connectrpc.com/connect/v2"
 	"connectrpc.com/connect/v2/connectinprocess"
+	"github.com/ClickHouse/clickhouse-go/v2"
 	configv1 "github.com/team-loco/loco/gen/go/loco/config/v1"
 	"github.com/team-loco/loco/gen/go/loco/config/v1/configv1connect"
 	"github.com/team-loco/loco/internal/rpcerr"
@@ -32,6 +33,19 @@ func TestHandlerErrorsOnTheWire(t *testing.T) {
 		wantCode    connect.Code
 		wantMessage string
 	}{
+		"storage memory exhausted": {
+			err: fmt.Errorf(
+				"query telemetry: %w",
+				&clickhouse.Exception{Code: 241, Message: "private server diagnostic"},
+			),
+			wantCode:    connect.CodeUnavailable,
+			wantMessage: publicTelemetryMemoryLimit,
+		},
+		"unrelated storage exception": {
+			err:         &clickhouse.Exception{Code: 60, Message: "private table missing"},
+			wantCode:    connect.CodeInternal,
+			wantMessage: publicRequestFailed,
+		},
 		"plain failure": {
 			err:         fmt.Errorf("load thing 0190: %w", errPrivateFailure),
 			wantCode:    connect.CodeInternal,

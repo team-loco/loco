@@ -24,6 +24,9 @@ const (
 // reflection-formatted method names, remove the leading slash and convert the remaining slash to a
 // period.
 const (
+	// ObservabilityServiceGetTelemetryStatusProcedure is the procedure name of the
+	// ObservabilityService's GetTelemetryStatus RPC.
+	ObservabilityServiceGetTelemetryStatusProcedure = "/loco.observability.v1.ObservabilityService/GetTelemetryStatus"
 	// ObservabilityServiceQueryLogsProcedure is the procedure name of the ObservabilityService's
 	// QueryLogs RPC.
 	ObservabilityServiceQueryLogsProcedure = "/loco.observability.v1.ObservabilityService/QueryLogs"
@@ -51,6 +54,13 @@ const (
 )
 
 var (
+	observabilityServiceGetTelemetryStatusSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_loco_observability_v1_observability_proto.Services().ByName("ObservabilityService").Methods().ByName("GetTelemetryStatus"),
+			Procedure:  ObservabilityServiceGetTelemetryStatusProcedure,
+		}
+	})
 	observabilityServiceQueryLogsSpec = sync.OnceValue(func() connect.Spec {
 		return connect.Spec{
 			StreamType: connect.StreamTypeUnary,
@@ -112,6 +122,8 @@ var (
 // ObservabilityServiceClient is a client for the loco.observability.v1.ObservabilityService
 // service.
 type ObservabilityServiceClient interface {
+	// Checks storage directly, without reading stored telemetry. Requires system:read.
+	GetTelemetryStatus(context.Context, *v1.GetTelemetryStatusRequest) (*v1.GetTelemetryStatusResponse, error)
 	// QueryLogs returns historical log entries matching the given filters.
 	QueryLogs(context.Context, *v1.QueryLogsRequest) (*v1.QueryLogsResponse, error)
 	QueryLogBuckets(context.Context, *v1.QueryLogBucketsRequest) (*v1.QueryLogBucketsResponse, error)
@@ -159,6 +171,8 @@ func (s ObservabilityServiceTailLogsClientStream) Close() error {
 // ObservabilityServiceHandler is an implementation of the
 // loco.observability.v1.ObservabilityService service.
 type ObservabilityServiceHandler interface {
+	// Checks storage directly, without reading stored telemetry. Requires system:read.
+	GetTelemetryStatus(context.Context, *v1.GetTelemetryStatusRequest) (*v1.GetTelemetryStatusResponse, error)
 	// QueryLogs returns historical log entries matching the given filters.
 	QueryLogs(context.Context, *v1.QueryLogsRequest) (*v1.QueryLogsResponse, error)
 	QueryLogBuckets(context.Context, *v1.QueryLogBucketsRequest) (*v1.QueryLogBucketsResponse, error)
@@ -180,6 +194,7 @@ type ObservabilityServiceHandler interface {
 func RegisterObservabilityServiceHandler(server *connect.Server, svc ObservabilityServiceHandler) {
 	adapter := observabilityServiceHandler{svc: svc}
 	server.Register(
+		connect.Method{Spec: observabilityServiceGetTelemetryStatusSpec(), Handler: adapter.getTelemetryStatus},
 		connect.Method{Spec: observabilityServiceQueryLogsSpec(), Handler: adapter.queryLogs},
 		connect.Method{Spec: observabilityServiceQueryLogBucketsSpec(), Handler: adapter.queryLogBuckets},
 		connect.Method{Spec: observabilityServiceTailLogsSpec(), Handler: adapter.tailLogs},
@@ -209,6 +224,10 @@ func (s ObservabilityServiceTailLogsServerStream) Send(res *v1.TailLogsResponse)
 
 // UnimplementedObservabilityServiceHandler returns CodeUnimplemented from all methods.
 type UnimplementedObservabilityServiceHandler struct{}
+
+func (UnimplementedObservabilityServiceHandler) GetTelemetryStatus(context.Context, *v1.GetTelemetryStatusRequest) (*v1.GetTelemetryStatusResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "loco.observability.v1.ObservabilityService.GetTelemetryStatus is not implemented")
+}
 
 func (UnimplementedObservabilityServiceHandler) QueryLogs(context.Context, *v1.QueryLogsRequest) (*v1.QueryLogsResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "loco.observability.v1.ObservabilityService.QueryLogs is not implemented")
@@ -244,6 +263,14 @@ func (UnimplementedObservabilityServiceHandler) GetTrace(context.Context, *v1.Ge
 
 type observabilityServiceClient struct {
 	client *connect.Client
+}
+
+func (c *observabilityServiceClient) GetTelemetryStatus(ctx context.Context, req *v1.GetTelemetryStatusRequest) (*v1.GetTelemetryStatusResponse, error) {
+	var res v1.GetTelemetryStatusResponse
+	if err := c.client.CallUnary(ctx, observabilityServiceGetTelemetryStatusSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
 }
 
 func (c *observabilityServiceClient) QueryLogs(ctx context.Context, req *v1.QueryLogsRequest) (*v1.QueryLogsResponse, error) {
@@ -311,6 +338,18 @@ func (c *observabilityServiceClient) GetTrace(ctx context.Context, req *v1.GetTr
 }
 
 type observabilityServiceHandler struct{ svc ObservabilityServiceHandler }
+
+func (h observabilityServiceHandler) getTelemetryStatus(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.GetTelemetryStatusRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.GetTelemetryStatus(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
 
 func (h observabilityServiceHandler) queryLogs(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
 	var req v1.QueryLogsRequest

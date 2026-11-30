@@ -33,6 +33,8 @@ true
 {{- $_ := set $config.receivers.kubeletstats "collection_interval" $settings.collectionInterval -}}
 {{- if $settings.logs.enabled -}}
 {{- $extensions = append $extensions "file_storage" -}}
+{{- $feedback := index $config.processors "filter/platform_feedback" -}}
+{{- $_ := set $feedback "log_conditions" (concat $feedback.log_conditions $settings.logs.exclude) -}}
 {{- $_ := set $config "receivers" (pick $config.receivers "file_log" "kubeletstats") -}}
 {{- else -}}
 {{- $_ := set $config.service "pipelines" (pick $config.service.pipelines "metrics") -}}

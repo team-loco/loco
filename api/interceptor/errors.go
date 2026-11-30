@@ -8,13 +8,16 @@ import (
 
 	"connectrpc.com/connect/v2"
 
+	"github.com/team-loco/loco/internal/clickhouse/clickhouseerr"
 	"github.com/team-loco/loco/internal/rpcerr"
 )
 
 const (
-	publicRequestFailed    = "request failed"
-	publicRequestCanceled  = "request canceled"
-	publicDeadlineExceeded = "request deadline exceeded"
+	publicRequestFailed        = "request failed"
+	publicRequestCanceled      = "request canceled"
+	publicDeadlineExceeded     = "request deadline exceeded"
+	publicTelemetryMemoryLimit = "Telemetry storage has reached a memory limit. " +
+		"Logs, metrics and traces may be unavailable."
 )
 
 func NewErrorInterceptor() connect.ServerInterceptor {
@@ -43,6 +46,9 @@ func NewErrorInterceptor() connect.ServerInterceptor {
 				return connect.NewError(connect.CodeDeadlineExceeded, publicDeadlineExceeded).WithCause(err)
 			}
 			slog.ErrorContext(ctx, "handler failed", "procedure", spec.Procedure, "error", err)
+			if clickhouseerr.MemoryLimitExceeded(err) {
+				return connect.NewError(connect.CodeUnavailable, publicTelemetryMemoryLimit).WithCause(err)
+			}
 			return connect.NewError(connect.CodeInternal, publicRequestFailed).WithCause(err)
 		}
 	}

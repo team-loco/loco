@@ -1,3 +1,4 @@
+import { TelemetryStatus } from "./TelemetryStatus";
 import { Page } from "@/components/design/Page";
 import type { SystemObservabilityView } from "@/lib/routes";
 
@@ -8,6 +9,7 @@ import { InstallationObsProvider } from "../observability/context";
 export function SystemObservability({ view }: { view: SystemObservabilityView }) {
 	return (
 		<Page className="max-w-[1440px] gap-4">
+			<TelemetryStatus />
 			<InstallationObsProvider key={view} view={view}>
 				<ViewBody view={view} />
 			</InstallationObsProvider>

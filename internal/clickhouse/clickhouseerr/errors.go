@@ -7,11 +7,18 @@ import (
 )
 
 const (
+	CodeMemoryLimitExceeded  = 241
 	codeUnknownDatabase      = 81
 	codeRequiredPassword     = 194
 	codeAccessDenied         = 497
 	codeAuthenticationFailed = 516
 )
+
+// MemoryLimitExceeded recognizes the storage failure through query and iteration wrappers.
+func MemoryLimitExceeded(err error) bool {
+	exception, ok := errors.AsType[*clickhouse.Exception](err)
+	return ok && exception.Code == CodeMemoryLimitExceeded
+}
 
 var rejectedCodes = map[int32]bool{
 	codeUnknownDatabase:      true,

@@ -310,6 +310,7 @@ function TraceSession({
 					from={bounds.from}
 					to={bounds.to}
 					onZoom={zoom}
+					onRetry={overview.refetch}
 				/>
 			</Section>
 			<section aria-label="Trace list" className="flex min-w-0 flex-col rounded-card bg-panel">

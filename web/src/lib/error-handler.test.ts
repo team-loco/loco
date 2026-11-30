@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { Code, ConnectError } from "@connectrpc/connect";
 
-import { errorKind, type ErrorKind } from "./error-handler";
+import { errorKind, getErrorMessage, requestId, type ErrorKind } from "./error-handler";
 
 describe("errorKind", () => {
 	const cases: [Code, ErrorKind | null][] = [
@@ -27,4 +27,15 @@ describe("errorKind", () => {
 	test("an error from outside Connect is internal", () => {
 		expect(errorKind(new Error("boom"))).toBe("internal");
 	});
+});
+
+test("a public failure message stays readable alongside its request ID", () => {
+	const error = new ConnectError("Telemetry storage has reached its memory limit", Code.Unavailable, {
+		"x-loco-request-id": "failure-request",
+	});
+	expect(getErrorMessage(error)).toBe("Telemetry storage has reached its memory limit.");
+	expect(requestId(error)).toBe("failure-request");
+	const internal = new ConnectError("request failed", Code.Internal, { "x-loco-request-id": "failure-request" });
+	expect(getErrorMessage(internal)).toBe("Request failed.");
+	expect(requestId(internal)).toBe("failure-request");
 });

@@ -78,6 +78,15 @@ def mock_telemetry(context, requests):
 
     def respond(route):
         method = route.request.url.rsplit("/", 1)[-1]
+        if method == "GetTelemetryStatus":
+            route.fulfill(
+                json={
+                    "available": True,
+                    "message": "ClickHouse is accepting queries",
+                    "checkedAt": stamp(0),
+                }
+            )
+            return
         body = request_body(route.request, method)
         requests.append((method, body))
         query = body.get("query", "")
@@ -289,4 +298,43 @@ with session(repo / "tests/ui/out/system-telemetry") as browser:
         for field in ("workspaceId", "environmentId", "resourceIds"):
             assert not scope.get(field), (method, body)
     assert not errors, errors
+    context.close()
+
+    # Storage diagnostics remain readable when stored telemetry cannot be queried.
+    context, page, errors = open_page(browser, user="reader", state=state)
+    context.route(
+        OBS + "GetTelemetryStatus",
+        lambda route: route.fulfill(
+            json={
+                "available": False,
+                "storageErrorCode": 241,
+                "message": "Memory limit exceeded: current RSS 1.81 GiB, maximum 1.80 GiB",
+                "checkedAt": stamp(0),
+            }
+        ),
+    )
+    context.route(
+        OBS + "QueryTraceBuckets",
+        lambda route: route.fulfill(
+            status=503,
+            json={
+                "code": "unavailable",
+                "message": "Telemetry storage has reached a memory limit. Logs, metrics and traces may be unavailable.",
+            },
+        ),
+    )
+    page.goto(ui + "/system/traces")
+    storage = page.get_by_role("region", name="Telemetry storage")
+    expect(storage.get_by_text("Unavailable", exact=True)).to_be_visible()
+    expect(storage.get_by_text("Code 241", exact=True)).to_be_visible()
+    expect(storage).to_contain_text("current RSS 1.81 GiB")
+    expect(storage.get_by_role("link", name="View logs")).to_have_attribute(
+        "href", "/system/logs?q=%40component%3Aloco-api"
+    )
+    expect(
+        page.get_by_text(
+            "Telemetry storage has reached a memory limit. Logs, metrics and traces may be unavailable.",
+            exact=True,
+        )
+    ).to_be_visible()
     context.close()

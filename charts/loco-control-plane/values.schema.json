@@ -1047,6 +1047,12 @@
           "properties": {
             "enabled": {
               "type": "boolean"
+            },
+            "exclude": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
             }
           },
           "additionalProperties": false

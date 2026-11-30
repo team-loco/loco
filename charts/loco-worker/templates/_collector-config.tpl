@@ -22,6 +22,10 @@
 {{- $_ := set $config.service.pipelines.logs "processors" $processors -}}
 {{- end -}}
 {{- $settings := .root.Values.global.platformTelemetry -}}
+{{- if eq .name "nodeCollector" -}}
+{{- $feedback := index $config.processors "filter/platform_feedback" -}}
+{{- $_ := set $feedback "log_conditions" (concat $feedback.log_conditions $settings.logs.exclude) -}}
+{{- end -}}
 {{- $export := .root.Values.global.exporter -}}
 {{- if and $settings.enabled (eq .name "clusterCollector") (or (ne (int $collector.Values.replicaCount) 1) $collector.Values.autoscaling.enabled) -}}
 {{- fail "platform telemetry requires one clusterCollector replica with autoscaling disabled" -}}
