@@ -419,6 +419,8 @@ workflows:
     - ".github/workflows/**"
     - ".github/ci-paths.yml"
     - ".github/ci-duplicate.jq"
+    - ".github/retry.sh"
+    - ".github/retry-test.sh"
     - "mise.toml"
     - "mise.lock"
     - ".github/actions/**"
