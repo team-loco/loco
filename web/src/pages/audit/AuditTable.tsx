@@ -115,7 +115,7 @@ function auditColumns(
 			),
 		},
 		{
-			id: "action",
+			id: "event",
 			header: "Event",
 			size: 264,
 			minSize: 90,
@@ -123,7 +123,7 @@ function auditColumns(
 			meta: { grow: true },
 			cell: ({ row: { original: row } }) => (
 				<span className="flex min-w-0 items-baseline gap-2">
-					<span className="shrink-0 font-mono text-[12.5px]">{row.event.type}</span>
+					<span className="min-w-0 truncate font-mono text-[12.5px]">{row.event.type}</span>
 					<span className="min-w-0 truncate text-fg3">({row.label})</span>
 					{row.outcome !== null && (
 						<Badge

@@ -198,7 +198,7 @@ with session(out) as browser:
         events.locator("tbody tr[data-interactive]")
         .filter(has_text="Deleted a resource")
         .first
-    ).to_contain_text("shared / retired")
+    ).to_contain_text("retired")
 
     with expect_rpc(
         page, "ListAudit", lambda body: bool(body.get("pageToken"))

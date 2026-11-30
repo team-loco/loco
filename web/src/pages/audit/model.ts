@@ -171,12 +171,13 @@ export function auditRow(
 		names.get(id) ?? (event.subjectId === id ? dataText(event.data, "name") : undefined) ?? formatShortId(id);
 	const workspace = event.workspaceId === "" ? "" : name(event.workspaceId);
 	const resource = event.resourceId === "" ? "" : name(event.resourceId);
+	const detail = auditDetail(event, users) ?? "";
 	return {
 		event,
 		ms: tsMs(event.createdAt),
 		actor: auditActor(event),
 		label: auditLabel(event.type, event.data),
-		detail: auditDetail(event, users) ?? event.record.target?.name ?? "",
+		detail: detail === "" ? (event.record.target?.name ?? "") : detail,
 		credential: credentialText(event.record),
 		outcome: outcomeMark(event.record),
 		org: event.orgId === "" ? "Installation" : orgLabel(event, names),
