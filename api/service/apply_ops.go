@@ -97,17 +97,20 @@ func (a *applier) create(ctx context.Context, qtx *genDb.Queries, op configplan.
 		return err
 	}
 	regions := slices.Sorted(maps.Keys(op.Desired.Regions))
-	spec := serviceSpecFor(op.Desired)
-	specJSON, err := protojson.Marshal(spec)
+	specJSON, err := resourceSpecJSON(op.Desired)
 	if err != nil {
-		return fmt.Errorf("marshal resource spec: %w", err)
+		return err
+	}
+	resourceType := genDb.ResourceTypeService
+	if op.Desired.Cron != nil {
+		resourceType = genDb.ResourceTypeCron
 	}
 	resourceID, err := qtx.CreateResource(ctx, genDb.CreateResourceParams{
 		WorkspaceID: a.env.WorkspaceID,
 		CreatedBy:   principal.ActorID,
 		Slug:        op.Service,
 		Name:        op.Service,
-		Type:        genDb.ResourceTypeService,
+		Type:        resourceType,
 	})
 	if keyErr := resourceKeyConflict(err, op.Service, op.Service); keyErr != nil {
 		return keyErr
@@ -125,8 +128,10 @@ func (a *applier) create(ctx context.Context, qtx *genDb.Queries, op configplan.
 	}); configErr != nil {
 		return fmt.Errorf("create resource environment: %w", configErr)
 	}
-	if deployErr := setDeployPolicy(ctx, qtx, resourceID, a.env.ID, op.Desired.Deploy); deployErr != nil {
-		return deployErr
+	if op.Desired.Cron == nil {
+		if deployErr := setDeployPolicy(ctx, qtx, resourceID, a.env.ID, op.Desired.Deploy); deployErr != nil {
+			return deployErr
+		}
 	}
 	if bumpErr := bumpResourceEnvironmentRevisions(ctx, qtx, resourceID); bumpErr != nil {
 		return bumpErr
@@ -301,20 +306,12 @@ func (a *applier) deploy(
 	if err != nil {
 		return err
 	}
-	service := deploymentSpecFor(state, regions, build)
-	service.Platform = string(a.defaults.TargetPlatform)
 	config, configErr := resourceEnvironment(ctx, qtx, res.ID, a.env.ID)
 	if configErr != nil {
 		return configErr
 	}
-	if freezeErr := freezeDeploymentDefaults(service, config, a.defaults); freezeErr != nil {
-		return freezeErr
-	}
-	if quantityErr := validateQuantities(service); quantityErr != nil {
-		return &invalidSpecError{err: quantityErr}
-	}
 	requested := uuid.Must(uuid.NewV7())
-	deploymentID, err := createDeployment(ctx, qtx, &a.counts, newDeployment{
+	version := newDeployment{
 		params: genDb.CreateDeploymentParams{
 			ResourceID:         res.ID,
 			EnvironmentID:      a.env.ID,
@@ -323,11 +320,19 @@ func (a *applier) deploy(
 			CommitDirty:        a.commit.GetDirty(),
 			Trigger:            a.trigger(),
 		},
-		service:  service,
 		resolved: a.resolved[res.Slug],
 		targets:  targets,
 		render:   render.payload,
-	})
+	}
+	if state.Cron != nil {
+		version.cron, err = a.cronVersion(res, config, state, regions, build)
+	} else {
+		version.service, err = a.serviceVersion(config, state, regions, build)
+	}
+	if err != nil {
+		return err
+	}
+	deploymentID, err := createDeployment(ctx, qtx, &a.counts, version)
 	if err != nil {
 		return err
 	}
@@ -344,6 +349,25 @@ func (a *applier) deploy(
 		DeploymentId: deploymentID.String(),
 	})
 	return nil
+}
+
+// serviceVersion is the deployment snapshot of a service: the desired state with the
+// environment's frozen defaults.
+func (a *applier) serviceVersion(
+	config genDb.ResourceEnvironment,
+	state configplan.State,
+	regions []string,
+	build *deploymentv1.BuildSource,
+) (*deploymentv1.ServiceDeploymentSpec, error) {
+	service := deploymentSpecFor(state, regions, build)
+	service.Platform = string(a.defaults.TargetPlatform)
+	if err := freezeDeploymentDefaults(service, config, a.defaults); err != nil {
+		return nil, err
+	}
+	if err := validateQuantities(service); err != nil {
+		return nil, &invalidSpecError{err: err}
+	}
+	return service, nil
 }
 
 // trigger is what the deployments of this apply record as their cause.
@@ -419,7 +443,7 @@ func (a *applier) currentBuild(
 			if err != nil {
 				return nil, fmt.Errorf("deployment %s spec: %w", deployments[0].ID, err)
 			}
-			source = deploymentSpec.GetService().GetBuild()
+			source = deploymentBuild(deploymentSpec)
 		} else {
 			latest, built := a.live.builds[res.ID]
 			if !built {
@@ -453,6 +477,19 @@ func deploymentSpecJSON(spec proto.Message) ([]byte, error) {
 	specJSON, err := protojson.Marshal(spec)
 	if err != nil {
 		return nil, fmt.Errorf("marshal deployment spec: %w", err)
+	}
+	return specJSON, nil
+}
+
+// resourceSpecJSON is the environment configuration of a service or cron job as stored.
+func resourceSpecJSON(state configplan.State) ([]byte, error) {
+	var spec proto.Message = serviceSpecFor(state)
+	if state.Cron != nil {
+		spec = cronSpecFor(state)
+	}
+	specJSON, err := protojson.Marshal(spec)
+	if err != nil {
+		return nil, fmt.Errorf("marshal resource spec: %w", err)
 	}
 	return specJSON, nil
 }

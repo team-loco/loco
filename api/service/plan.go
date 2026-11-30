@@ -153,6 +153,10 @@ func (s *PlanServer) loadPlan(
 
 	_, mergeSpan := tracing.Start(ctx, planMergeSpan)
 	services, err := locofile.Resolve(file, env.Slug)
+	var crons map[string]locofile.Cron
+	if err == nil {
+		crons, err = locofile.ResolveCrons(file, env.Slug)
+	}
 	mergeSpan.End()
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInvalidArgument, publicInvalidLocofile).WithCause(err)
@@ -181,7 +185,7 @@ func (s *PlanServer) loadPlan(
 	}
 	targets := regionClusters(clusters)
 
-	images := s.resolveImages(ctx, services)
+	images := s.resolveImages(ctx, fileImages(services, crons))
 	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
 		return nil, connect.NewError(connect.CodeDeadlineExceeded, publicPlanOutOfTime).WithCause(ctx.Err())
 	}
@@ -192,8 +196,9 @@ func (s *PlanServer) loadPlan(
 	plan, err := configplan.Compute(configplan.Input{
 		Partial:          file.Partial,
 		Services:         services,
+		Crons:            crons,
 		Disabled:         locofile.Disabled(file, env.Slug),
-		FileEnvironments: fileEnvironments(file),
+		FileEnvironments: locofile.EnvironmentNames(file),
 		Environments:     environmentNames,
 		Clusters:         targets,
 		References:       references.environment,
@@ -202,6 +207,7 @@ func (s *PlanServer) loadPlan(
 		Live:             live.services,
 		Defaults:         s.defaults,
 		Images:           images,
+		Now:              time.Now(),
 	})
 	tracing.End(computeSpan, err)
 	if err != nil {
@@ -261,14 +267,17 @@ func nameErrors(operations []configplan.Operation, resources map[string]genDb.Re
 	return errs
 }
 
-func fileEnvironments(file *locofile.File) []string {
-	names := map[string]struct{}{}
-	for _, service := range file.Services {
-		for env := range service.Environments {
-			names[env] = struct{}{}
-		}
+// fileImages returns, sorted and once each, the public images the services and cron jobs run.
+func fileImages(services map[string]locofile.Service, crons map[string]locofile.Cron) []string {
+	images := make([]string, 0, len(services)+len(crons))
+	for _, service := range services {
+		images = append(images, service.Image)
 	}
-	return slices.Sorted(maps.Keys(names))
+	for _, cron := range crons {
+		images = append(images, cron.Image)
+	}
+	slices.Sort(images)
+	return slices.DeleteFunc(slices.Compact(images), func(image string) bool { return image == "" })
 }
 
 func pinnedImages(images map[string]configplan.ImageResult) map[string]string {
@@ -282,35 +291,31 @@ func pinnedImages(images map[string]configplan.ImageResult) map[string]string {
 	return pinned
 }
 
-// checkServiceCount refuses a file with more services than the limit, before any image lookup.
+// checkServiceCount refuses a file with more services and cron jobs than the limit, before any
+// image lookup.
 func (s *PlanServer) checkServiceCount(file *locofile.File) error {
 	limit, err := limits.ServicesPerFile.Get(limits.Install(s.counts))
 	if err != nil {
 		return err
 	}
-	if len(file.Services) <= int(limit) {
+	declared := len(file.Services) + len(file.Crons)
+	if declared <= int(limit) {
 		return nil
 	}
 	return limits.ErrLimitReached.Detail(
-		"the file declares %d services and the limit is %d; "+
+		"the file declares %d services and cron jobs and the limit is %d; "+
 			"split it into partials or ask a Loco administrator to raise %s",
-		len(file.Services), limit, limits.ServicesPerFile.Env,
+		declared, limit, limits.ServicesPerFile.Env,
 	)
 }
 
 // resolveImages pins each distinct image, up to imageLookups at once.
 func (s *PlanServer) resolveImages(
 	ctx context.Context,
-	services map[string]locofile.Service,
+	distinct []string,
 ) map[string]configplan.ImageResult {
 	ctx, span := tracing.Start(ctx, planResolveImagesSpan)
 	defer span.End()
-	var distinct []string
-	for _, service := range services {
-		if service.Image != "" && !slices.Contains(distinct, service.Image) {
-			distinct = append(distinct, service.Image)
-		}
-	}
 	images := make(map[string]configplan.ImageResult, len(distinct))
 	var mu sync.Mutex
 	var lookups sync.WaitGroup
@@ -344,7 +349,7 @@ func (s *PlanServer) resolveImage(ctx context.Context, image string) configplan.
 func (s *PlanServer) liveEnvironment(ctx context.Context, env genDb.Environment) (_ liveEnvironment, err error) {
 	ctx, span := tracing.Start(ctx, planLoadLiveSpan)
 	defer func() { tracing.End(span, err) }()
-	resources, err := s.queries.ListWorkspaceServiceResources(ctx, env.WorkspaceID)
+	resources, err := s.queries.ListWorkspacePlannedResources(ctx, env.WorkspaceID)
 	if err != nil {
 		return liveEnvironment{}, fmt.Errorf("list resources: %w", err)
 	}
@@ -424,6 +429,7 @@ func (s *PlanServer) liveEnvironment(ctx context.Context, env genDb.Environment)
 		live.resources[res.Slug] = res
 		live.services = append(live.services, configplan.Service{
 			Name:           res.Slug,
+			Cron:           res.Type == genDb.ResourceTypeCron,
 			Partial:        derefString(res.Partial),
 			Built:          built,
 			RunningRegions: deploymentRegions(live.deployments[res.ID]),
@@ -458,6 +464,9 @@ func liveState(
 	resourceSpec, err := converter.DeserializeResourceSpec(config.Spec, res.Type)
 	if err != nil {
 		return configplan.State{}, fmt.Errorf("resource spec: %w", err)
+	}
+	if cron := resourceSpec.GetCron(); cron != nil {
+		return liveCronState(ctx, queries, res, cron, deployments)
 	}
 	spec := resourceSpec.GetService()
 

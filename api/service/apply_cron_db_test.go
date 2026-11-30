@@ -1,0 +1,126 @@
+package service
+
+import (
+	"context"
+	"encoding/json"
+	"reflect"
+	"slices"
+	"strings"
+	"testing"
+
+	genDb "github.com/team-loco/loco/api/gen/db"
+	"github.com/team-loco/loco/api/pkg/converter"
+	locoControllerV1 "github.com/team-loco/loco/k8sapi/v1alpha1"
+)
+
+const (
+	applyCron     = "backup"
+	applyCronFile = "version: 1\npartial: web\ncrons:\n" + `  backup:
+    image: nginx:1.27
+    command: [/bin/backup]
+    schedule: "0 3 * * *"
+    regions:
+      us-ca-1: { cpu: 100m, memory: 64Mi }
+`
+)
+
+func (f *deployFixture) cronPayload(t *testing.T, res genDb.Resource) *locoControllerV1.CronSpec {
+	t.Helper()
+	placement, err := f.queries.GetResourceEnvironmentPlacement(context.Background(),
+		genDb.GetResourceEnvironmentPlacementParams{EnvironmentID: f.envID, ResourceID: res.ID, ClusterID: f.clusterID})
+	if err != nil {
+		t.Fatalf("get placement: %v", err)
+	}
+	var payload locoControllerV1.PlacementPayload
+	if decodeErr := json.Unmarshal(placement.DesiredSpec, &payload); decodeErr != nil {
+		t.Fatalf("decode desired spec: %v", decodeErr)
+	}
+	if payload.AppSpec.CronSpec == nil {
+		t.Fatalf("placement = %+v, want a cron spec", payload.AppSpec)
+	}
+	return payload.AppSpec.CronSpec
+}
+
+func TestApplyCreatesACronJobAndDeploysItsSchedule(t *testing.T) {
+	t.Parallel()
+	f := newDeployFixture(t)
+	f.prepareApply(t)
+
+	resp, err := applyFile(t, f, applyCronFile, applyOptions{}, f.applyScopes(t))
+	if err != nil {
+		t.Fatalf("Apply: %v", err)
+	}
+	if started := resp.GetDeployments(); len(started) != 1 || started[0].GetService() != applyCron {
+		t.Fatalf("deployments = %v, want one for the cron job", started)
+	}
+	res, found := f.resourceByName(t, applyCron)
+	if !found || res.Type != genDb.ResourceTypeCron || derefString(res.Partial) != planPartial {
+		t.Fatalf("resource = %+v found %v, want a cron job owned by %s", res, found, planPartial)
+	}
+	cron := f.cronPayload(t, res)
+	want := locoControllerV1.CronSpec{
+		Container: cron.Container, Resources: cron.Resources, Retries: cron.Retries,
+		Schedule: "0 3 * * *", TimeZone: converter.CronTimeZoneUTC, TimeoutSeconds: testServiceDefaults().CronTimeout,
+	}
+	if !reflect.DeepEqual(*cron, want) || !slices.Equal(cron.Container.Command, []string{"/bin/backup"}) {
+		t.Fatalf("cron spec = %+v, want the file's schedule and command with the API defaults", cron)
+	}
+
+	again, err := plan(t, f, applyCronFile, f.workspaceReadScopes(t))
+	if err != nil {
+		t.Fatalf("Plan after apply: %v", err)
+	}
+	if len(again.GetOperations()) != 0 || len(again.GetErrors()) != 0 {
+		t.Fatalf("plan after apply = %v, want no operations", again)
+	}
+}
+
+func TestApplyPausesACronJobWithoutANewVersion(t *testing.T) {
+	t.Parallel()
+	f := newDeployFixture(t)
+	f.prepareApply(t)
+	applyOK(t, f, applyCronFile, applyOptions{})
+	res, _ := f.resourceByName(t, applyCron)
+
+	paused := strings.Replace(applyCronFile, "    regions:", "    paused: true\n    regions:", 1)
+	resp, err := applyFile(t, f, paused, applyOptions{}, f.applyScopes(t))
+	if err != nil {
+		t.Fatalf("Apply: %v", err)
+	}
+	if len(resp.GetDeployments()) != 0 {
+		t.Fatalf("deployments = %v, want none for a pause", resp.GetDeployments())
+	}
+	if cron := f.cronPayload(t, res); !cron.Suspend {
+		t.Fatalf("cron spec = %+v, want the schedule suspended", cron)
+	}
+
+	hourly := strings.Replace(applyCronFile, "0 3 * * *", "@hourly", 1)
+	resp, err = applyFile(t, f, hourly, applyOptions{}, f.applyScopes(t))
+	if err != nil {
+		t.Fatalf("Apply: %v", err)
+	}
+	if len(resp.GetDeployments()) != 1 {
+		t.Fatalf("deployments = %v, want a new version for the new schedule", resp.GetDeployments())
+	}
+	if cron := f.cronPayload(t, res); cron.Schedule != "@hourly" || cron.Suspend {
+		t.Fatalf("cron spec = %+v, want the new schedule resumed", cron)
+	}
+}
+
+func TestPlanRefusesACronScheduleTheClusterCannotRead(t *testing.T) {
+	t.Parallel()
+	f := newDeployFixture(t)
+	f.prepareApply(t)
+	unreadable := strings.Replace(applyCronFile, "0 3 * * *", "@every 10s", 1)
+	resp, err := plan(t, f, unreadable, f.workspaceReadScopes(t))
+	if err != nil {
+		t.Fatalf("Plan: %v", err)
+	}
+	errs := resp.GetErrors()
+	if len(errs) != 1 {
+		t.Fatalf("errors = %v, want one", errs)
+	}
+	if errs[0].GetService() != applyCron || errs[0].GetPath() != "schedule" {
+		t.Fatalf("error = %v, want it on the cron job's schedule", errs[0])
+	}
+}

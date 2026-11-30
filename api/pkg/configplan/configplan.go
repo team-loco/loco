@@ -7,6 +7,7 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/team-loco/loco/api/pkg/appdomain"
 	"github.com/team-loco/loco/api/pkg/servicedefaults"
@@ -73,6 +74,7 @@ type Input struct {
 	Live             []Service
 	Defaults         servicedefaults.Defaults
 	Images           map[string]ImageResult
+	Now              time.Time
 }
 
 // Change is one field an apply would set.
@@ -138,6 +140,11 @@ func Compute(in Input) (Plan, error) {
 			desired = fileState(service, pinned, in.Defaults)
 		}
 		plan.Errors = append(plan.Errors, ValidateState(name, desired, in.Clusters)...)
+		if desired.Cron != nil {
+			plan.Errors = append(
+				plan.Errors,
+				validateSchedule(name, desired.Cron, in.Defaults.CronMinInterval, in.Now)...)
+		}
 		plan.Desired[name] = desired
 
 		current, exists := live[name]

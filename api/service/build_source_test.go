@@ -22,7 +22,6 @@ import (
 	"github.com/team-loco/loco/api/pkg/imageresolver"
 	"github.com/team-loco/loco/api/reqctx"
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
-	"github.com/team-loco/loco/internal/locofile"
 )
 
 const (
@@ -327,7 +326,7 @@ func TestImageErrorsOnWire(t *testing.T) {
 				}
 			}
 			planner := &PlanServer{resolver: resolver, registryHost: testRegistryHost}
-			images := planner.resolveImages(t.Context(), map[string]locofile.Service{"image-service": {Image: image}})
+			images := planner.resolveImages(t.Context(), []string{image})
 			planErrors := planErrorsToProto([]configplan.Error{{Err: images[image].Err}})
 			if got := planErrors[0].GetMessage(); got != tt.want {
 				t.Fatalf("plan message = %q", got)

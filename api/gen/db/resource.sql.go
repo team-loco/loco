@@ -644,6 +644,44 @@ func (q *Queries) ListResourcesByIDs(ctx context.Context, ids []uuid.UUID) ([]Re
 	return items, nil
 }
 
+const listWorkspacePlannedResources = `-- name: ListWorkspacePlannedResources :many
+SELECT r.id, r.workspace_id, r.slug, r.name, r.type, r.description, r.partial, r.created_by, r.created_at, r.updated_at
+FROM resources r
+WHERE r.workspace_id = $1 AND r.type IN ('service', 'cron')
+ORDER BY r.slug ASC
+`
+
+func (q *Queries) ListWorkspacePlannedResources(ctx context.Context, workspaceID uuid.UUID) ([]Resource, error) {
+	rows, err := q.db.Query(ctx, listWorkspacePlannedResources, workspaceID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Resource
+	for rows.Next() {
+		var i Resource
+		if err := rows.Scan(
+			&i.ID,
+			&i.WorkspaceID,
+			&i.Slug,
+			&i.Name,
+			&i.Type,
+			&i.Description,
+			&i.Partial,
+			&i.CreatedBy,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listWorkspaceResourceSlugs = `-- name: ListWorkspaceResourceSlugs :many
 SELECT r.id, r.slug
 FROM resources r
@@ -665,44 +703,6 @@ func (q *Queries) ListWorkspaceResourceSlugs(ctx context.Context, workspaceID uu
 	for rows.Next() {
 		var i ListWorkspaceResourceSlugsRow
 		if err := rows.Scan(&i.ID, &i.Slug); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listWorkspaceServiceResources = `-- name: ListWorkspaceServiceResources :many
-SELECT r.id, r.workspace_id, r.slug, r.name, r.type, r.description, r.partial, r.created_by, r.created_at, r.updated_at
-FROM resources r
-WHERE r.workspace_id = $1 AND r.type = 'service'
-ORDER BY r.slug ASC
-`
-
-func (q *Queries) ListWorkspaceServiceResources(ctx context.Context, workspaceID uuid.UUID) ([]Resource, error) {
-	rows, err := q.db.Query(ctx, listWorkspaceServiceResources, workspaceID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []Resource
-	for rows.Next() {
-		var i Resource
-		if err := rows.Scan(
-			&i.ID,
-			&i.WorkspaceID,
-			&i.Slug,
-			&i.Name,
-			&i.Type,
-			&i.Description,
-			&i.Partial,
-			&i.CreatedBy,
-			&i.CreatedAt,
-			&i.UpdatedAt,
-		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

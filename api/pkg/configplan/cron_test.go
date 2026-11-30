@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"testing"
 
+	"github.com/team-loco/loco/api/pkg/converter"
 	"github.com/team-loco/loco/internal/locofile"
 	"github.com/team-loco/loco/internal/observabilityconfig"
 )
@@ -30,7 +31,7 @@ func liveCronState() State {
 		Image:         testPinned,
 		Env:           map[string]string{logLevelKey: logLevelInfo},
 		Regions:       map[string]Region{testRegion: {CPU: testCPU, Memory: testMemory}},
-		Cron:          &Cron{Schedule: nightlySchedule, Timezone: defaultTimezone},
+		Cron:          &Cron{Schedule: nightlySchedule, Timezone: converter.CronTimeZoneUTC},
 	}
 }
 
@@ -49,11 +50,11 @@ func TestNewCronJobIsACreateWithoutReplicas(t *testing.T) {
 		{Path: logLevelPath, After: logLevelInfo},
 		{Path: pathImage, After: testPinned},
 		{Path: pathInjectOtel, After: strconv.FormatBool(true)},
-		{Path: pathPaused, After: strconv.FormatBool(false)},
+		{Path: PathPaused, After: strconv.FormatBool(false)},
 		{Path: "regions.us-ca-1.cpu", After: testCPU},
 		{Path: "regions.us-ca-1.memory", After: testMemory},
 		{Path: pathSchedule, After: nightlySchedule},
-		{Path: pathTimezone, After: defaultTimezone},
+		{Path: pathTimezone, After: converter.CronTimeZoneUTC},
 	}
 	if !reflect.DeepEqual(want, op.Changes) {
 		t.Fatalf("changes = %v, want %v", op.Changes, want)
@@ -71,7 +72,7 @@ func TestCronJobScheduleAndPauseChangesMakeAnUpdate(t *testing.T) {
 	}
 	op := onlyOperation(t, compute(t, cronInput(map[string]locofile.Cron{backupCron: cron}, live)))
 	want := []Change{
-		{Path: pathPaused, Before: strconv.FormatBool(false), After: "true"},
+		{Path: PathPaused, Before: strconv.FormatBool(false), After: "true"},
 		{Path: pathRetries, After: "2"},
 		{Path: pathSchedule, Before: nightlySchedule, After: "@hourly"},
 	}
@@ -121,5 +122,22 @@ func TestCronJobHasNoOutputsForReferences(t *testing.T) {
 	}
 	if errors.Is(plan.Errors[0].Err, ErrKindChanged) {
 		t.Fatalf("error = %v, want a reference error", plan.Errors[0].Err)
+	}
+}
+
+func TestCronScheduleIsCheckedAgainstTheSmallestInterval(t *testing.T) {
+	cron := fileCron()
+	cron.Schedule = "* * * * *"
+	in := cronInput(map[string]locofile.Cron{backupCron: cron})
+	in.Defaults.CronMinInterval = 300
+	planErr := onlyError(t, compute(t, in), ErrScheduleTooOften)
+	if planErr.Path != pathSchedule {
+		t.Fatalf("path = %q, want %q", planErr.Path, pathSchedule)
+	}
+
+	cron.Schedule = "every minute"
+	plan := compute(t, cronInput(map[string]locofile.Cron{backupCron: cron}))
+	if len(plan.Errors) != 1 || plan.Errors[0].Path != pathSchedule {
+		t.Fatalf("errors = %v, want one on the schedule", plan.Errors)
 	}
 }
