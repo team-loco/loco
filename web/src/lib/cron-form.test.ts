@@ -1,6 +1,12 @@
 import { describe, expect, test } from "bun:test";
 
-import { cronSettingsErrors, runsInSeveralRegions, type CronSettings } from "./cron-form";
+import {
+	cronDeploymentSpec,
+	cronSettingsErrors,
+	mergeVars,
+	runsInSeveralRegions,
+	type CronSettings,
+} from "./cron-form";
 
 const limits = { maxRetries: 5, maxTimeoutSeconds: 86_400 };
 
@@ -43,4 +49,28 @@ describe("cronSettingsErrors", () => {
 test("a job in two regions runs more than once", () => {
 	expect(runsInSeveralRegions(["a", "b"])).toBe(true);
 	expect(runsInSeveralRegions(["a"])).toBe(false);
+});
+
+describe("mergeVars", () => {
+	const row = (key: string, value: string) => ({ id: key, key, value });
+
+	test("keeps variables changed elsewhere and applies this edit", () => {
+		const fresh = { A: "1", B: "2", C: "3" };
+		const base = [row("A", "1"), row("B", "2")];
+		const edited = [row("A", "9"), row("D", "4")];
+		expect(mergeVars(fresh, base, edited)).toEqual({ A: "9", C: "3", D: "4" });
+	});
+
+	test("changes nothing when nothing was edited", () => {
+		const base = [row("A", "1")];
+		expect(mergeVars({ A: "7" }, base, base)).toEqual({ A: "7" });
+	});
+});
+
+describe("cronDeploymentSpec", () => {
+	test("sizes each region by its own size, else the form's", () => {
+		const spec = cronDeploymentSpec(valid, "img", {}, ["a", "b"], { a: { cpu: "1", memory: "1Gi" } });
+		expect(spec.regions).toEqual({ a: { cpu: "1", memory: "1Gi" }, b: { cpu: "250m", memory: "256Mi" } });
+		expect(spec.retries).toBe(2);
+	});
 });

@@ -1,10 +1,14 @@
-import { useMutation, useQuery, useTransport } from "@connectrpc/connect-query";
+import { callUnaryMethod, useMutation, useQuery, useTransport } from "@connectrpc/connect-query";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { getConfig } from "@gen/loco/config/v1/config-ConfigService_connectquery";
 import { createDeployment } from "@gen/loco/deployment/v1/deployment-DeploymentService_connectquery";
 import type { CronDeploymentSpec } from "@gen/loco/deployment/v1/deployment_pb";
-import { listRegions, updateResource } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
+import {
+	getResourceEnv,
+	listRegions,
+	updateResource,
+} from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
 import type { CronSpec, Resource } from "@gen/loco/resource/v1/resource_pb";
 
 import { DangerZone } from "@/components/design/DangerZone";
@@ -15,28 +19,43 @@ import { Input } from "@/components/design/Input";
 import { Notice } from "@/components/design/Notice";
 import { SaveBar } from "@/components/design/SaveBar";
 import { Skeleton } from "@/components/design/Skeleton";
+import { useOrgWorkspace } from "@/context/ContextProvider";
 import { resolveDraftImage, useImageCheck } from "@/hooks/useImageCheck";
 import { NEEDS_ADMIN, NEEDS_WRITE } from "@/hooks/useMyScopes";
-import { cronSettingsErrors, type CronSettings } from "@/lib/cron-form";
+import { useTakenKeys } from "@/hooks/useTakenKeys";
+import { cronDeploymentSpec, cronSettingsErrors, mergeVars, type CronCreateForm, type CronSize } from "@/lib/cron-form";
 import { getErrorMessage } from "@/lib/error-handler";
-import { commandEntries, commandText, envVars, imageError, type EnvRow } from "@/lib/new-resource";
+import { commandText, envError, envVars, imageError, type EnvRow } from "@/lib/new-resource";
+import { resourceConfiguration } from "@/lib/resource-regions";
 import { sizeOptions } from "@/lib/sizing";
+import { derivedSlugError, nameError } from "@/lib/slug";
 import { toast } from "@/lib/toast";
+import { LeaveGuard } from "@/pages/resource/LeaveGuard";
+import { SettingsBlock } from "@/pages/resource/SettingsSections";
 import { CronSettingsFields } from "@/pages/resources/CronSettingsFields";
 import { EnvSection } from "@/pages/resources/NewService";
-import { SettingsBlock } from "@/pages/resource/SettingsSections";
 
-interface CronForm extends CronSettings {
-	name: string;
+interface CronSettingsForm extends CronCreateForm {
 	description: string;
-	image: string;
-	vars: EnvRow[];
 }
+
+const SCHEDULE_KEYS = ["schedule", "timeZone", "regions", "cpu", "memory", "retries", "timeoutSeconds"] as const;
+const CONTAINER_KEYS = ["image", "command", "args"] as const;
 
 function varRows(env: Record<string, string>): EnvRow[] {
 	return Object.entries(env)
 		.toSorted(([a], [b]) => a.localeCompare(b))
 		.map(([key, value]) => ({ id: key, key, value }));
+}
+
+function sizesOf(config: CronSpec | undefined, version: CronDeploymentSpec | undefined): Record<string, CronSize> {
+	const sized = (name: string, target: { cpu?: string | undefined; memory?: string | undefined }) =>
+		[name, { cpu: target.cpu ?? "", memory: target.memory ?? "" }] as const;
+	const entries =
+		config === undefined
+			? Object.entries(version?.regions ?? {}).map(([name, target]) => sized(name, target))
+			: Object.entries(config.regions).map(([name, target]) => sized(name, target));
+	return Object.fromEntries(entries);
 }
 
 /** What the form shows before any edit: the configuration, else the version running. */
@@ -45,18 +64,20 @@ function baseline(
 	config: CronSpec | undefined,
 	version: CronDeploymentSpec | undefined,
 	image: string,
-): CronForm {
-	const size = Object.values(config?.regions ?? {})[0] ?? Object.values(version?.regions ?? {})[0];
-	const regions = Object.entries(config?.regions ?? {})
+): CronSettingsForm {
+	const sizes = sizesOf(config, version);
+	const names = Object.entries(config?.regions ?? {})
 		.filter(([, target]) => target.enabled)
 		.map(([name]) => name);
+	const regions = (config === undefined ? Object.keys(sizes) : names).toSorted();
+	const size = sizes[regions[0] ?? ""];
 	return {
 		name: resource.name,
 		description: resource.description ?? "",
 		image,
 		schedule: config?.schedule ?? version?.schedule ?? "",
 		timeZone: config?.timeZone ?? version?.timeZone ?? "",
-		regions: regions.length > 0 ? regions.toSorted() : Object.keys(version?.regions ?? {}).toSorted(),
+		regions,
 		cpu: size?.cpu ?? "",
 		memory: size?.memory ?? "",
 		command: commandText(version?.command ?? []),
@@ -67,34 +88,15 @@ function baseline(
 	};
 }
 
-const SPEC_KEYS = [
-	"image",
-	"schedule",
-	"timeZone",
-	"regions",
-	"cpu",
-	"memory",
-	"command",
-	"args",
-	"retries",
-	"timeoutSeconds",
-] as const;
-
 function sameVars(a: readonly EnvRow[], b: readonly EnvRow[]): boolean {
 	return JSON.stringify(envVars([...a])) === JSON.stringify(envVars([...b]));
 }
 
-/** The labels of the fields that differ from the baseline, in form order. */
-export function changedFields(form: CronForm, base: CronForm): string[] {
-	const names: string[] = [];
-	if (form.name !== base.name) names.push("name");
-	if (form.description !== base.description) names.push("description");
-	for (const key of SPEC_KEYS) if (JSON.stringify(form[key]) !== JSON.stringify(base[key])) names.push(key);
-	if (!sameVars(form.vars, base.vars)) names.push("variables");
-	return names;
+function differs<K extends keyof CronSettingsForm>(form: CronSettingsForm, base: CronSettingsForm, keys: readonly K[]) {
+	return keys.filter((key) => JSON.stringify(form[key]) !== JSON.stringify(base[key]));
 }
 
-/** The settings of a cron job; a change to its schedule, size or command deploys a new version. */
+/** The settings of a cron job; schedule, size and region changes save to its configuration, and a changed image, command or variable deploys a new version. */
 export function CronSettingsView({
 	resource,
 	environmentId,
@@ -118,23 +120,43 @@ export function CronSettingsView({
 }) {
 	const transport = useTransport();
 	const queryClient = useQueryClient();
+	const { activeOrgId } = useOrgWorkspace();
+	const taken = useTakenKeys(activeOrgId ?? "", resource.workspaceId, [], resource.id);
 	const configQuery = useQuery(getConfig, {});
 	const regionsQuery = useQuery(listRegions, { environmentId });
 	const update = useMutation(updateResource);
 	const deploy = useMutation(createDeployment);
 	const base = baseline(resource, config, version, image);
-	const [edits, setEdits] = useState<Partial<CronForm>>({});
+	const [edits, setEdits] = useState<Partial<CronSettingsForm>>({});
 	const [varsOpen, setVarsOpen] = useState(false);
 	const [saving, setSaving] = useState(false);
 	const [error, setError] = useState<string | null>(null);
-	const form: CronForm = { ...base, ...edits };
+	const form: CronSettingsForm = { ...base, ...edits };
 	const imageCheck = useImageCheck(resource.workspaceId, form.image);
-	const names = changedFields(form, base);
+	const scheduleChanges = differs(form, base, SCHEDULE_KEYS);
+	const containerChanges = differs(form, base, CONTAINER_KEYS);
+	const varsChanged = !sameVars(form.vars, base.vars);
+	const names = [
+		...differs(form, base, ["name", "description"]),
+		...scheduleChanges,
+		...containerChanges,
+		...(varsChanged ? ["variables"] : []),
+	];
 	const errors = cronSettingsErrors(form);
+	const nameProblem =
+		form.name === base.name ? null : (nameError(form.name, taken.names) ?? derivedSlugError(form.name, taken.slugs));
 	const imageProblem = imageError(form.image) ?? imageCheck.error;
-	const blocked = Object.keys(errors).length > 0 || imageProblem !== null ? "Fix the highlighted fields first." : null;
+	const problems = [
+		Object.keys(errors).length > 0,
+		envError(form.vars) !== null,
+		imageProblem !== null,
+		nameProblem !== null,
+	];
+	const blocked = problems.some(Boolean) ? "Fix the highlighted fields first." : null;
 	const defaults = configQuery.data;
 	const regions = regionsQuery.data?.regions;
+	const existing = sizesOf(config, version);
+	const sizesDiffer = new Set(Object.values(existing).map((s) => `${s.cpu}/${s.memory}`)).size > 1;
 
 	if (configQuery.error !== null || regionsQuery.error !== null) {
 		return (
@@ -156,34 +178,61 @@ export function CronSettingsView({
 		setSaving(true);
 		setError(null);
 		try {
-			if (form.name !== base.name || form.description !== base.description) {
+			const sizeEdited = scheduleChanges.includes("cpu") || scheduleChanges.includes("memory");
+			const sized = Object.fromEntries(
+				form.regions.map((region) => [
+					region,
+					sizeEdited
+						? { cpu: form.cpu.trim(), memory: form.memory.trim() }
+						: (existing[region] ?? { cpu: form.cpu.trim(), memory: form.memory.trim() }),
+				]),
+			);
+			const metadata = differs(form, base, ["name", "description"]);
+			if (metadata.length > 0 || scheduleChanges.length > 0) {
 				await update.mutateAsync({
 					resourceId: resource.id,
 					...(form.name === base.name ? {} : { name: form.name.trim() }),
 					...(form.description === base.description ? {} : { description: form.description.trim() }),
+					...(scheduleChanges.length === 0
+						? {}
+						: {
+								environmentId,
+								revision: resourceConfiguration(resource, environmentId)?.revision ?? 0n,
+								cron: {
+									...(config === undefined ? {} : { paused: config.paused, observability: config.observability }),
+									schedule: form.schedule.trim(),
+									timeZone: form.timeZone.trim(),
+									timeoutSeconds: Number(form.timeoutSeconds),
+									retries: Number(form.retries),
+									regions: Object.fromEntries(
+										Object.entries(sized).map(([region, size]) => [region, { enabled: true, ...size }]),
+									),
+								},
+							}),
 				});
 			}
-			if (names.some((n) => n !== "name" && n !== "description")) {
-				const resolved = await resolveDraftImage(queryClient, transport, resource.workspaceId, form.image);
-				const size = { cpu: form.cpu.trim(), memory: form.memory.trim() };
+			const added = form.regions.filter((region) => !base.regions.includes(region));
+			const deployRegions = containerChanges.length > 0 || varsChanged ? form.regions : added;
+			if (deployRegions.length > 0) {
+				const fresh = await callUnaryMethod(transport, getResourceEnv, { resourceId: resource.id, environmentId });
+				const resolved =
+					form.image === base.image
+						? form.image
+						: (await resolveDraftImage(queryClient, transport, resource.workspaceId, form.image)).image;
 				await deploy.mutateAsync({
 					resourceId: resource.id,
 					environmentId,
-					regions: form.regions,
+					regions: deployRegions,
 					spec: {
 						spec: {
 							case: "cron",
-							value: {
-								build: { type: "image", image: resolved.image },
-								regions: Object.fromEntries(form.regions.map((r) => [r, size])),
-								env: Object.fromEntries(envVars(form.vars)),
-								command: commandEntries(form.command),
-								args: commandEntries(form.args),
-								schedule: form.schedule.trim(),
-								timeZone: form.timeZone.trim(),
-								timeoutSeconds: Number(form.timeoutSeconds),
-								retries: Number(form.retries),
-							},
+							value: cronDeploymentSpec(
+								form,
+								resolved,
+								mergeVars(fresh.env, base.vars, form.vars),
+								deployRegions,
+								sized,
+							),
 						},
 					},
 				});
@@ -201,6 +250,7 @@ export function CronSettingsView({
 	const disabled = !canWrite || saving;
 	return (
 		<div className="flex flex-col gap-0 rounded-card bg-panel px-5 py-5">
+			<LeaveGuard dirty={names.length > 0 && !saving} resourceName={resource.name} />
 			{!canWrite && (
 				<div className="pb-4">
 					<Notice tone="lock">{NEEDS_WRITE}.</Notice>
@@ -208,10 +258,11 @@ export function CronSettingsView({
 			)}
 			<SettingsBlock id="set-general" title="General">
 				<div className="grid grid-cols-2 gap-x-[18px] gap-y-3.5 max-sm:grid-cols-1">
-					<Field label="Name" hint="Shown in the dashboard.">
+					<Field label="Name" hint="Shown in the dashboard." error={nameProblem}>
 						<Input
 							value={form.name}
 							disabled={disabled}
+							aria-invalid={nameProblem !== null}
 							onChange={(e) => {
 								setEdits((c) => ({ ...c, name: e.target.value }));
 							}}
@@ -230,7 +281,7 @@ export function CronSettingsView({
 				</div>
 			</SettingsBlock>
 			<SettingsBlock id="set-image" title="Image">
-				<Field label="Container image" error={imageProblem}>
+				<Field label="Container image" hint="Saving a new image deploys a new version." error={imageProblem}>
 					<Input
 						value={form.image}
 						className="font-mono"
@@ -244,7 +295,10 @@ export function CronSettingsView({
 					/>
 				</Field>
 			</SettingsBlock>
-			<SettingsBlock id="set-run" title="Schedule and runs" hint="Saving these deploys a new version of the cron job.">
+			<SettingsBlock id="set-run" title="Schedule and runs">
+				{sizesDiffer && (
+					<Notice tone="info">Regions run at different sizes. Choosing a size here sets it in every region.</Notice>
+				)}
 				<CronSettingsFields
 					value={form}
 					errors={errors}

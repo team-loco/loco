@@ -1,4 +1,5 @@
 import { scheduleError } from "@/lib/cron";
+import { commandEntries, envVars, type EnvRow } from "@/lib/new-resource";
 
 /** The cron fields a form edits, as typed. */
 export interface CronSettings {
@@ -45,4 +46,52 @@ export function cronSettingsErrors(settings: CronSettings, limits: CronLimits): 
 /** Whether a job placed in these regions runs more than once per scheduled time. */
 export function runsInSeveralRegions(regions: readonly string[]): boolean {
 	return regions.length > 1;
+}
+
+/** The fields of a new cron job: its settings, name, image and variables. */
+export interface CronCreateForm extends CronSettings {
+	name: string;
+	image: string;
+	vars: EnvRow[];
+}
+
+export interface CronSize {
+	cpu: string;
+	memory: string;
+}
+
+/** The version a cron deployment records; a region without its own size in `sizes` gets the form's. */
+export function cronDeploymentSpec(
+	form: CronSettings,
+	image: string,
+	env: Record<string, string>,
+	regions: readonly string[] = form.regions,
+	sizes: Readonly<Record<string, CronSize>> = {},
+) {
+	const size = { cpu: form.cpu.trim(), memory: form.memory.trim() };
+	return {
+		build: { type: "image", image },
+		regions: Object.fromEntries(regions.map((region) => [region, sizes[region] ?? size])),
+		env,
+		command: commandEntries(form.command),
+		args: commandEntries(form.args),
+		schedule: form.schedule.trim(),
+		timeZone: form.timeZone.trim(),
+		timeoutSeconds: Number(form.timeoutSeconds),
+		retries: Number(form.retries),
+	};
+}
+
+/** Applies the variable edits between `base` and `edited` to the variables as they are now. */
+export function mergeVars(
+	fresh: Readonly<Record<string, string>>,
+	base: readonly EnvRow[],
+	edited: readonly EnvRow[],
+): Record<string, string> {
+	const before = Object.fromEntries(envVars([...base]));
+	const after = Object.fromEntries(envVars([...edited]));
+	const merged = { ...fresh };
+	for (const key of Object.keys(before)) if (!(key in after)) delete merged[key];
+	for (const [key, value] of Object.entries(after)) if (before[key] !== value) merged[key] = value;
+	return merged;
 }
