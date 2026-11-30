@@ -302,6 +302,7 @@ with session(repo / "tests/ui/out/system-telemetry") as browser:
 
     # Storage diagnostics remain readable when stored telemetry cannot be queried.
     context, page, errors = open_page(browser, user="reader", state=state)
+    mock_telemetry(context, [])
     context.route(
         OBS + "GetTelemetryStatus",
         lambda route: route.fulfill(
