@@ -492,8 +492,9 @@ func (r *ApplicationReconciler) observeCronJob(
 	if job.Annotations[locov1alpha1.AnnotationCronOutcome] != "" {
 		return nil
 	}
+	// The pod cache can lag the Job's own status, and an outcome freezes the attempts it records.
 	var pods corev1.PodList
-	if err := r.List(ctx, &pods, client.InNamespace(job.Namespace),
+	if err := r.APIReader.List(ctx, &pods, client.InNamespace(job.Namespace),
 		client.MatchingLabels{labelCronJob: job.Name}); err != nil {
 		return fmt.Errorf("list pods of cron job %s/%s: %w", job.Namespace, job.Name, err)
 	}
@@ -553,7 +554,11 @@ func cancelRequested(spec *locov1alpha1.CronSpec, job *batchv1.Job) bool {
 		return true
 	}
 	runID := job.Labels[locov1alpha1.LabelCronRunID]
-	return runID != "" && slices.Contains(spec.CancelRunIDs, runID)
+	if runID == "" {
+		return false
+	}
+	// The control plane drops a run id only once it holds the run's result: an unfinished dropped run was canceled.
+	return slices.Contains(spec.CancelRunIDs, runID) || !slices.Contains(spec.ManualRuns, runID)
 }
 
 // jobSuspended is whether the Job controller has acted on the Job's suspension.

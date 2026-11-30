@@ -202,6 +202,21 @@ func (s staleReader) Get(ctx context.Context, key client.ObjectKey, obj client.O
 	return s.Reader.Get(ctx, key, obj, opts...)
 }
 
+// podlessClient lists no pods, as a pod cache that has not caught up would.
+func podlessClient() client.Client {
+	GinkgoHelper()
+	base, err := client.NewWithWatch(cfg, client.Options{Scheme: k8sClient.Scheme()})
+	Expect(err).NotTo(HaveOccurred())
+	return interceptor.NewClient(base, interceptor.Funcs{
+		List: func(ctx context.Context, c client.WithWatch, list client.ObjectList, opts ...client.ListOption) error {
+			if _, ok := list.(*corev1.PodList); ok {
+				return nil
+			}
+			return c.List(ctx, list, opts...)
+		},
+	})
+}
+
 // crashingClient fails every Job create, after creating the Job when created is true.
 func crashingClient(created bool) client.Client {
 	GinkgoHelper()
@@ -450,6 +465,22 @@ var _ = Describe("Cron applications", func() {
 		Expect(f.jobs()).To(HaveLen(2))
 	})
 
+	It("records every ended pod even when the pod cache lags the Job", func() {
+		f := newCronFixture("lagging", "*/5 * * * *")
+		f.reconcile()
+		f.at(tick(5).Add(10 * time.Second)).reconcile()
+		job := f.job(cronJobName(f.app, tick(5)))
+		runPod(job, "a", corev1.PodFailed, 3)
+		endJob(job, batchv1.JobFailed, "BackoffLimitExceeded")
+		_, err := f.reconcileWith(cronReconciler(podlessClient(), k8sClient, f.clock))
+		Expect(err).NotTo(HaveOccurred())
+		ended := f.job(job.Name)
+		Expect(
+			ended.Annotations,
+		).To(HaveKeyWithValue(locov1alpha1.AnnotationCronOutcome, string(locov1alpha1.CronFailed)))
+		Expect(ended.Annotations[locov1alpha1.AnnotationCronAttempts]).To(ContainSubstring(`"exitCode":3`))
+	})
+
 	It("ends a run that hit its time limit timed out", func() {
 		f := newCronFixture("timeout", "*/5 * * * *")
 		f.reconcile()
@@ -491,7 +522,7 @@ var _ = Describe("Cron applications", func() {
 		Expect(f.missed()).To(ConsistOf(missedRange(tick(5), tick(10), 2, locov1alpha1.CronMissedPaused)))
 	})
 
-	It("releases a Run now the control plane dropped while it ran, once it ends", func() {
+	It("stops a Run now the control plane dropped while it ran, and releases it once it ends", func() {
 		f := newCronFixture("dropped", "*/5 * * * *")
 		f.update(func(spec *locov1alpha1.CronSpec) { spec.ManualRuns = []string{"run-2"} })
 		f.reconcile()
@@ -499,9 +530,12 @@ var _ = Describe("Cron applications", func() {
 		f.update(func(spec *locov1alpha1.CronSpec) { spec.ManualRuns = nil })
 		f.reconcile()
 		Expect(f.app.Status.Cron.ActiveRun).NotTo(BeNil(), "the run still holds the claim while it runs")
+		Expect(
+			*f.job(manual.Name).Spec.Suspend,
+		).To(BeTrue(), "an unfinished run the control plane dropped was canceled")
 
 		runPod(manual, "a", corev1.PodSucceeded, 0)
-		endJob(manual, batchv1.JobComplete, "CompletionsReached")
+		endJob(f.job(manual.Name), batchv1.JobComplete, "CompletionsReached")
 		f.reconcile()
 		Expect(f.app.Status.Cron.ActiveRun).To(BeNil())
 		f.at(tick(5).Add(5 * time.Second)).reconcile()
