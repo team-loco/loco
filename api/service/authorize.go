@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"fmt"
+	"slices"
 
 	"connectrpc.com/connect/v2"
 	"github.com/google/uuid"
@@ -67,7 +68,7 @@ func principalFrom(ctx context.Context) (reqctx.Principal, error) {
 
 // check is authorize for a handler that already holds the principal.
 func check(ctx context.Context, authorizer *authz.Authorizer, p reqctx.Principal, required ...genDb.EntityScope) error {
-	err := authorizer.Check(ctx, p.Scopes, required...)
+	err := checkAuthority(ctx, authorizer, p.Scopes, required...)
 	if err == nil {
 		return nil
 	}
@@ -100,4 +101,31 @@ func parseID(field, value string) (uuid.UUID, error) {
 		return uuid.Nil, connect.NewError(connect.CodeInvalidArgument, "invalid "+field).WithCause(err)
 	}
 	return id, nil
+}
+
+// checkAuthority prefers entity grants when they suffice for the action.
+func checkAuthority(
+	ctx context.Context,
+	authorizer *authz.Authorizer,
+	granted []genDb.EntityScope,
+	required ...genDb.EntityScope,
+) error {
+	if err := authorizer.Check(ctx, granted, required...); err != nil {
+		return err
+	}
+	entityGrants := slices.DeleteFunc(slices.Clone(granted), func(scope genDb.EntityScope) bool {
+		return scope.EntityType == genDb.EntityTypeSystem
+	})
+	operator := false
+	if len(entityGrants) != len(granted) {
+		err := authorizer.Check(ctx, entityGrants, required...)
+		if err != nil && !accessDenied(err) {
+			return err
+		}
+		operator = err != nil
+	}
+	if operator {
+		reqctx.MarkOperatorAuthority(ctx)
+	}
+	return nil
 }

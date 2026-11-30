@@ -47,8 +47,6 @@ func RecordDenied(ctx context.Context, pool *pgxpool.Pool, err error) error {
 	}
 	a := deniedAction(name, refused)
 	who := requestPrincipal(p)
-	// A refused action used no authority, so the record never marks an installation operator.
-	who.userID = uuid.Nil
 	// The record outlives the request: a client that disconnects after its refusal is still recorded.
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), deniedWriteTimeout)
 	defer cancel()

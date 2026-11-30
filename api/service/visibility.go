@@ -29,7 +29,7 @@ func authorizeVisible(
 	if err != nil {
 		return err
 	}
-	err = authorizer.Check(ctx, p.Scopes, required)
+	err = checkAuthority(ctx, authorizer, p.Scopes, required)
 	if err == nil {
 		return nil
 	}

@@ -220,6 +220,7 @@ func TestRecordMarksAnInstallationOperator(t *testing.T) {
 		ActorType: genDb.DeploymentActorTypeUser, ActorID: operator.ID, UserID: operator.ID,
 		Method: genDb.DeploymentMethodWeb,
 	})
+	reqctx.MarkOperatorAuthority(ctx)
 	if err = audit.Record(ctx, f.queries, f.updateOrg()); err != nil {
 		t.Fatal(err)
 	}

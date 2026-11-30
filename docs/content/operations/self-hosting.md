@@ -76,7 +76,7 @@ A system admin grants a role with `locoadm admin grant USER_UUID --role read|adm
 
 Account creation, updates and deletion, session revocation, CLI sign-in, cluster registration, creation, join-token issue, pause, resume, removal and restore, user suspension and reinstatement, and installation role claims, grants and revokes are audit records with no organization. Organization members never see them.
 
-A record in an organization carries `acted_as_operator` when the user who made the change holds no role in that organization when it is recorded: no organization, workspace or resource scope in it. The organization's own audit log lists it, and `locoadm audit` labels the principal "Loco admin". A member of the organization is never marked, even when they also hold an installation role. An API token follows the user behind it.
+A record in an organization carries `acted_as_operator` when authorizing the request requires installation authority. An installation admin who belongs to the organization is marked when suspending it, but stays unmarked for a change their organization, workspace or resource grants allow. The decision precedes role changes and remains set across later permission checks in the request. The organization's own audit log lists it, and `locoadm audit` labels the principal "Loco admin". API tokens use the same authorization decision.
 
 Only an organization's admins and installation admins read audit records, with each record's client address and user agent; installation readers read none. The cluster page lists a cluster's audit records to installation admins only.
 

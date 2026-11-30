@@ -69,12 +69,14 @@ func Record(ctx context.Context, q genDb.Querier, a Action) error {
 		slog.ErrorContext(ctx, "procedure records an audit action it does not declare",
 			"procedure", request.Procedure, "action", a.Name)
 	}
-	return write(ctx, q, requestPrincipal(p), a)
+	who := requestPrincipal(p)
+	who.operator = reqctx.OperatorAuthority(ctx)
+	return write(ctx, q, who, a)
 }
 
 // requestPrincipal is who a request's principal is in an audit record.
 func requestPrincipal(p reqctx.Principal) principal {
-	who := principal{userID: p.UserID}
+	who := principal{}
 	switch p.ActorType {
 	case genDb.DeploymentActorTypeApiToken:
 		who.kind, who.id, who.credential = genDb.PrincipalTypeApiToken, p.ActorID, genDb.CredentialTypeApiToken
@@ -97,7 +99,7 @@ func RecordUser(
 	ctx context.Context, q genDb.Querier, userID uuid.UUID, credential genDb.CredentialType, a Action,
 ) error {
 	return write(ctx, q, principal{
-		kind: genDb.PrincipalTypeUser, id: userID, userID: userID, credential: credential,
+		kind: genDb.PrincipalTypeUser, id: userID, credential: credential,
 	}, a)
 }
 
@@ -109,7 +111,7 @@ func RecordSystem(ctx context.Context, q genDb.Querier, a Action) error {
 type principal struct {
 	kind         genDb.PrincipalType
 	id           uuid.UUID
-	userID       uuid.UUID
+	operator     bool
 	credential   genDb.CredentialType
 	credentialID *uuid.UUID
 	// tokenOwner is the entity that owns an API token principal.
@@ -174,11 +176,7 @@ func recordParams(
 	if err := snapshot(ctx, q, who, &params); err != nil {
 		return genDb.InsertAuditRecordParams{}, err
 	}
-	operator, err := actedAsOperator(ctx, q, a.OrgID, who.userID)
-	if err != nil {
-		return genDb.InsertAuditRecordParams{}, err
-	}
-	params.ActedAsOperator = operator
+	params.ActedAsOperator = a.OrgID != nil && who.operator
 	if request, ok := reqctx.RequestFrom(ctx); ok {
 		if request.ID != "" {
 			params.RequestID = &request.ID
@@ -190,6 +188,7 @@ func recordParams(
 			params.UserAgent = request.UserAgent
 		}
 	}
+	var err error
 	if params.Changes, err = encode(a.Changes); err != nil {
 		return genDb.InsertAuditRecordParams{}, fmt.Errorf("encode audit changes: %w", err)
 	}
@@ -257,22 +256,6 @@ func scope(ctx context.Context, q genDb.Querier, a *Action) error {
 		}
 	}
 	return nil
-}
-
-// actedAsOperator reports whether the acting user holds no role in the organization, an
-// organization, workspace or resource scope in it. The lookup locks the roles it finds, so a
-// removal racing the insert waits and the record sees the role the user had.
-func actedAsOperator(ctx context.Context, q genDb.Querier, orgID *uuid.UUID, userID uuid.UUID) (bool, error) {
-	if orgID == nil || userID == uuid.Nil {
-		return false, nil
-	}
-	roles, err := q.LockUserRolesInOrganization(ctx, genDb.LockUserRolesInOrganizationParams{
-		OrgID: orgID, UserID: userID,
-	})
-	if err != nil {
-		return false, fmt.Errorf("look up the principal's roles in the audit organization: %w", err)
-	}
-	return len(roles) == 0, nil
 }
 
 func encode[T any](value map[string]T) ([]byte, error) {

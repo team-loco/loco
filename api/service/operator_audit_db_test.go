@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"slices"
+	"strconv"
 	"testing"
 
 	"connectrpc.com/connect/v2"
@@ -18,8 +19,8 @@ import (
 	"github.com/team-loco/loco/api/reqctx"
 	auditv1 "github.com/team-loco/loco/gen/go/loco/audit/v1"
 	clusterv1 "github.com/team-loco/loco/gen/go/loco/cluster/v1"
+	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
 	orgv1 "github.com/team-loco/loco/gen/go/loco/org/v1"
-	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
 )
 
 const operatorReason = "unpaid invoice"
@@ -39,10 +40,10 @@ func operatorContext(t *testing.T, role genDb.Scope) context.Context {
 }
 
 // withInstallationRole adds the installation role to the principal of ctx.
-func withInstallationRole(ctx context.Context, role genDb.Scope) context.Context {
+func withInstallationRole(ctx context.Context) context.Context {
 	p, _ := reqctx.PrincipalFrom(ctx)
 	p.Scopes = append(slices.Clip(p.Scopes), genDb.EntityScope{
-		EntityType: genDb.EntityTypeSystem, Scope: role,
+		EntityType: genDb.EntityTypeSystem, Scope: genDb.ScopeAdmin,
 	})
 	return reqctx.WithPrincipal(ctx, p)
 }
@@ -52,7 +53,7 @@ func TestOperatorChangeIsMarkedInTheOrganizationsLog(t *testing.T) {
 	f := newEventFixture(t)
 	orgs := NewOrgServer(f.pool, f.queries, InvitationConfig{}, limits.Defaults(), nil)
 	if _, err := orgs.SuspendOrg(
-		operatorContext(t, genDb.ScopeAdmin),
+		withInstallationRole(f.owner),
 		&orgv1.SuspendOrgRequest{OrgId: f.orgID, Reason: operatorReason},
 	); err != nil {
 		t.Fatalf("suspend: %v", err)
@@ -73,7 +74,7 @@ func TestMemberChangeIsNotMarked(t *testing.T) {
 	orgs := NewOrgServer(f.pool, f.queries, InvitationConfig{}, limits.Defaults(), nil)
 	for name, ctx := range map[string]context.Context{
 		"owner":                    f.owner,
-		"owner who is an operator": withInstallationRole(f.owner, genDb.ScopeAdmin),
+		"owner who is an operator": withInstallationRole(f.owner),
 	} {
 		if _, err := orgs.UpdateOrg(ctx, &orgv1.UpdateOrgRequest{OrgId: f.orgID, Name: new(name)}); err != nil {
 			t.Fatalf("%s: update org: %v", name, err)
@@ -93,10 +94,10 @@ func TestMemberChangeIsNotMarked(t *testing.T) {
 	}
 }
 
-func TestRequestMixingAnInstallationCheckAndAMemberChangeIsNotMarked(t *testing.T) {
+func TestMemberChangeRetainsRequiredInstallationAuthority(t *testing.T) {
 	t.Parallel()
 	f := newEventFixture(t)
-	ctx := withInstallationRole(f.owner, genDb.ScopeAdmin)
+	ctx := withInstallationRole(f.owner)
 	if err := authorizeSystem(ctx, authz.New(f.queries), actions.ListUsers); err != nil {
 		t.Fatalf("installation check: %v", err)
 	}
@@ -105,8 +106,8 @@ func TestRequestMixingAnInstallationCheckAndAMemberChangeIsNotMarked(t *testing.
 		t.Fatalf("update org: %v", err)
 	}
 	updated := recordOf(listOrgAudit(t, f, f.owner, &auditv1.ListAuditRequest{OrgId: f.orgID}), audit.OrgUpdated)
-	if updated == nil || updated.GetActedAsOperator() {
-		t.Fatalf("org.updated = %v, want one unmarked", updated)
+	if updated == nil || !updated.GetActedAsOperator() {
+		t.Fatalf("org.updated = %v, want installation authority", updated)
 	}
 }
 
@@ -278,7 +279,7 @@ func TestSystemListingNamesEachEventsOrganization(t *testing.T) {
 	const name = "second"
 	other := seedTenant(t, f.pool, f.queries, "second@acme.test", name)
 	// An org.updated event records no name, so its name comes from the organization.
-	recordAs(t, f.owner, f, other.orgID, nil)
+	recordAs(t, f.owner, f, other.orgID)
 	reader := operatorContext(t, genDb.ScopeAdmin)
 	orgNames := func() map[string]string {
 		names := map[string]string{}
@@ -352,77 +353,103 @@ func TestOwnerDeletingTheirOrganizationIsNotMarked(t *testing.T) {
 	}
 }
 
-// recordAs records an organization change by the request's user, or by user when one is given.
+// recordAs records an organization change by the request's user.
 func recordAs(
-	t *testing.T, ctx context.Context, f *eventFixture, orgID uuid.UUID, user *uuid.UUID,
+	t *testing.T, ctx context.Context, f *eventFixture, orgID uuid.UUID,
 ) genDb.AuditLog {
 	t.Helper()
 	action := audit.Action{
 		Name: audit.OrgUpdated, OrgID: &orgID, Target: audit.Target{Type: events.SubjectOrg, ID: &orgID},
 	}
-	var err error
-	if user == nil {
-		err = audit.Record(ctx, f.queries, action)
-	} else {
-		err = audit.RecordUser(ctx, f.queries, *user, genDb.CredentialTypeSession, action)
-	}
-	if err != nil {
+	if err := audit.Record(ctx, f.queries, action); err != nil {
 		t.Fatal(err)
 	}
 	all := dbtest.AuditRecords(t, f.pool)
 	return all[len(all)-1]
 }
 
-func TestRecordMarkFollowsTheActingUsersRolesInTheRecordsOrganization(t *testing.T) {
+func TestOperatorAuthoritySurvivesRoleChanges(t *testing.T) {
 	t.Parallel()
-	f := newEventFixture(t)
-	orgID := uuid.MustParse(f.orgID)
-	workspaceID := f.tenant.workspace(t, "web")
-	resourceID := f.tenant.resource(t, workspaceID, "svc", &resourcev1.ServiceSpec{})
-	resolver := openResolver(t, f.pool)
-	userWith := func(name string, entityType genDb.EntityType, entityID uuid.UUID) uuid.UUID {
-		t.Helper()
-		id := signUp(t, resolver, name, name+"@acme.test")
-		if entityID != uuid.Nil {
-			err := f.queries.AddUserScope(t.Context(), genDb.AddUserScopeParams{
-				UserID: id, EntityType: entityType, EntityID: entityID, Scope: genDb.ScopeRead,
+	for _, operator := range []bool{false, true} {
+		t.Run(strconv.FormatBool(operator), func(t *testing.T) {
+			f := newEventFixture(t)
+			ctx := withInstallationRole(f.owner)
+			orgID := uuid.MustParse(f.orgID)
+			var err error
+			if operator {
+				err = authorizeSystem(ctx, authz.New(f.queries), actions.SuspendOrg)
+			} else {
+				err = authorize(ctx, authz.New(f.queries), actions.UpdateOrg, orgID)
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err = f.pool.Exec(
+				t.Context(), "DELETE FROM user_scopes WHERE user_id = $1", f.tenant.ownerID,
+			); err != nil {
+				t.Fatal(err)
+			}
+			if got := recordAs(t, ctx, f, orgID); got.ActedAsOperator != operator {
+				t.Fatalf("acted_as_operator = %v, want %v", got.ActedAsOperator, operator)
+			}
+		})
+	}
+}
+
+func TestDeploymentAuditPreservesAuthorityAcrossSecretReads(t *testing.T) {
+	t.Parallel()
+	for _, operator := range []bool{false, true} {
+		t.Run(strconv.FormatBool(operator), func(t *testing.T) {
+			f := newDeployFixture(t)
+			f.setSecrets(t, newTestKeyProvider(t, "k1"), map[string]string{passwordName: plaintextValue})
+			seedDeployment(t, f, sameRegionSpec)
+			scopes := f.workspaceReadScopes(t)
+			write := genDb.EntityScope{
+				EntityType: genDb.EntityTypeResource,
+				EntityID:   f.resourceID,
+				Scope:      genDb.ScopeWrite,
+			}
+			if operator {
+				write = genDb.EntityScope{EntityType: genDb.EntityTypeSystem, Scope: genDb.ScopeAdmin}
+			}
+			scopes = append(scopes, write)
+			ctx := reqctx.WithPrincipal(t.Context(), reqctx.Principal{
+				ActorType: genDb.DeploymentActorTypeUser, ActorID: f.userID, UserID: f.userID,
+				Method: genDb.DeploymentMethodWeb, Scopes: scopes,
+			})
+			server := NewDeploymentServer(
+				f.pool,
+				f.queries,
+				&fakeResolver{digest: testDigest},
+				testRegistryHost,
+				testServiceDefaults(),
+				testClusterSilentAfter,
+				testMaxPlacementBytes,
+				limits.Defaults(),
+				nil,
+			)
+			service := imageService()
+			service.Env = map[string]string{databaseURL: ref("secrets", passwordName)}
+			resp, err := server.CreateDeployment(ctx, &deploymentv1.CreateDeploymentRequest{
+				ResourceId: f.resourceID.String(), Regions: []string{testRegion}, EnvironmentId: f.envID.String(),
+				Spec: &deploymentv1.DeploymentSpec{Spec: &deploymentv1.DeploymentSpec_Service{Service: service}},
 			})
 			if err != nil {
 				t.Fatal(err)
 			}
-		}
-		return id
-	}
-	workspaceOnly := userWith("workspace-only", genDb.EntityTypeWorkspace, workspaceID)
-	resourceOnly := userWith("resource-only", genDb.EntityTypeResource, resourceID)
-	noRole := userWith("no-role", "", uuid.Nil)
-
-	for name, tc := range map[string]struct {
-		user   uuid.UUID
-		marked bool
-	}{
-		"owner":          {f.tenant.ownerID, false},
-		"workspace only": {workspaceOnly, false},
-		"resource only":  {resourceOnly, false},
-		"no role":        {noRole, true},
-	} {
-		asRequest := recordAs(t, scoped(t, f.queries, tc.user), f, orgID, nil)
-		asActor := recordAs(t, t.Context(), f, orgID, &tc.user)
-		if asRequest.ActedAsOperator != tc.marked || asActor.ActedAsOperator != tc.marked {
-			t.Errorf("%s: marked = %v as the request's user, %v as an explicit actor; want %v",
-				name, asRequest.ActedAsOperator, asActor.ActedAsOperator, tc.marked)
-		}
-	}
-}
-
-func TestOneRequestRecordingInTwoOrganizationsMarksEachByItsMembership(t *testing.T) {
-	t.Parallel()
-	f := newEventFixture(t)
-	other := seedTenant(t, f.pool, f.queries, "other@acme.test", "other")
-	if a := recordAs(t, f.owner, f, uuid.MustParse(f.orgID), nil); a.ActedAsOperator {
-		t.Errorf("event in the owner's organization is marked: %+v", a)
-	}
-	if b := recordAs(t, f.owner, f, other.orgID, nil); !b.ActedAsOperator {
-		t.Errorf("event in an organization the user is not in is unmarked: %+v", b)
+			for _, record := range dbtest.AuditRecords(t, f.pool) {
+				if record.Action != audit.DeploymentRequested {
+					continue
+				}
+				if record.TargetID == nil || record.TargetID.String() != resp.GetDeploymentId() {
+					continue
+				}
+				if record.ActedAsOperator != operator {
+					t.Fatalf("acted_as_operator = %v, want %v", record.ActedAsOperator, operator)
+				}
+				return
+			}
+			t.Fatal("deployment audit record missing")
+		})
 	}
 }

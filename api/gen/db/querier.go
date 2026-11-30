@@ -377,9 +377,6 @@ type Querier interface {
 	LockUserAdminOrganizations(ctx context.Context, userID uuid.UUID) ([]LockUserAdminOrganizationsRow, error)
 	LockUserForMembership(ctx context.Context, id uuid.UUID) (uuid.UUID, error)
 	LockUserForUpdate(ctx context.Context, id uuid.UUID) (User, error)
-	// The user's organization, workspace and resource scopes in the organization, locked until the
-	// transaction ends so a concurrent removal waits for it.
-	LockUserRolesInOrganization(ctx context.Context, arg LockUserRolesInOrganizationParams) ([]Scope, error)
 	LockWebhookDeliveryStatus(ctx context.Context, arg LockWebhookDeliveryStatusParams) (string, error)
 	LockWorkspace(ctx context.Context, id uuid.UUID) (LockWorkspaceRow, error)
 	LockWorkspaceEnvironments(ctx context.Context, id uuid.UUID) error
