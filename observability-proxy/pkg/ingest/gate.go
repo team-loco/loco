@@ -318,14 +318,6 @@ func (a *Admission) check(ctx context.Context, workspaceID, resourceID string, a
 }
 
 func (a *Admission) match(workspaceID, resourceID string, at time.Time) verdict {
-	result := a.matchWindow(workspaceID, at)
-	if result == accepted && resourceID != "" && a.placements.workspaces[resourceID] != workspaceID {
-		return rejectNoResource
-	}
-	return result
-}
-
-func (a *Admission) matchWindow(workspaceID string, at time.Time) verdict {
 	skew := a.gate.cfg.ClockSkew
 	result := rejectNotPlaced
 	for _, w := range a.placements.windows {
@@ -338,6 +330,9 @@ func (a *Admission) matchWindow(workspaceID string, at time.Time) verdict {
 		}
 		if !w.removedAt.IsZero() && !at.Before(w.removedAt.Add(skew)) {
 			continue
+		}
+		if resourceID != "" && a.placements.workspaces[resourceID] != workspaceID {
+			return rejectNoResource
 		}
 		return accepted
 	}
