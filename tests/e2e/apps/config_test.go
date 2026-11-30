@@ -13,8 +13,8 @@ func TestConfigReportsInstallHistoryRetention(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := response.GetObservabilityMaxTimeRange().AsDuration(); got != 24*time.Hour {
-		t.Errorf("observability range = %v, want 24h", got)
+	if got := response.GetObservabilityMaxTimeRange().AsDuration(); got != 30*24*time.Hour {
+		t.Errorf("observability range = %v, want 30 days", got)
 	}
 	retention := response.GetHistoryRetention()
 	// The platform starts its API with LOCO_IMAGE_RETENTION=1.

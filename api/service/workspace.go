@@ -335,11 +335,11 @@ func (s *WorkspaceServer) ListOrgWorkspaces(
 		}
 		// Resource readers need identity and effective retention to query their telemetry.
 		workspaces = append(workspaces, &workspacev1.Workspace{
-			Id:                 workspace.Id,
-			OrgId:              workspace.OrgId,
-			OrgName:            workspace.OrgName,
-			Name:               workspace.Name,
-			EffectiveRetention: workspace.EffectiveRetention,
+			Id:                 workspace.GetId(),
+			OrgId:              workspace.GetOrgId(),
+			OrgName:            workspace.GetOrgName(),
+			Name:               workspace.GetName(),
+			EffectiveRetention: workspace.GetEffectiveRetention(),
 		})
 	}
 

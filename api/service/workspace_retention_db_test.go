@@ -224,8 +224,13 @@ func TestOrganizationLimitCapsWorkspaceRetention(t *testing.T) {
 			t.Fatalf("organization limit %d: retention %v, effective %v; want 60 kept and %d applied",
 				step.limit, got.GetRetention(), got.GetEffectiveRetention(), step.effective)
 		}
-		resourceReader := f.asCreator(t,
-			genDb.EntityScope{EntityType: genDb.EntityTypeOrganization, EntityID: f.tenant.orgID, Scope: genDb.ScopeMember},
+		resourceReader := f.asCreator(
+			t,
+			genDb.EntityScope{
+				EntityType: genDb.EntityTypeOrganization,
+				EntityID:   f.tenant.orgID,
+				Scope:      genDb.ScopeMember,
+			},
 			genDb.EntityScope{EntityType: genDb.EntityTypeResource, EntityID: f.resourceID, Scope: genDb.ScopeRead},
 		)
 		listedForResource, err := server.ListOrgWorkspaces(resourceReader, &workspacev1.ListOrgWorkspacesRequest{
