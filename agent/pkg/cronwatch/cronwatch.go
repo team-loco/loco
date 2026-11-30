@@ -1,0 +1,403 @@
+// Package cronwatch reports the runs of cron Jobs to the control plane and releases each Job's
+// run-report finalizer once the control plane has saved the run's result.
+package cronwatch
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"google.golang.org/protobuf/types/known/timestamppb"
+	batchv1 "k8s.io/api/batch/v1"
+	corev1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/labels"
+	"k8s.io/apimachinery/pkg/selection"
+	"k8s.io/client-go/rest"
+	"sigs.k8s.io/controller-runtime/pkg/cache"
+	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
+
+	"github.com/team-loco/loco/agent/pkg/kube"
+	agentv1 "github.com/team-loco/loco/gen/go/loco/agent/v1"
+	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
+	locolabels "github.com/team-loco/loco/k8sapi/labels"
+	locoControllerV1 "github.com/team-loco/loco/k8sapi/v1alpha1"
+)
+
+// The CronRunReport bounds in proto/loco/agent/v1/agent.proto; update both together.
+const (
+	maxHeldDeployments = 100
+	maxAttempts        = 16
+	maxMessageLength   = 1024
+	maxReasonLength    = 256
+)
+
+var errUnknownOutcome = errors.New("unknown cron outcome")
+
+// Watcher reports every cron Job that holds the run-report finalizer and releases a Job once the
+// control plane acknowledged its terminal result and the controller has moved past its claim.
+type Watcher struct {
+	client client.Client
+	cache  *kube.Cache
+	feed   *kube.Feed[*agentv1.CronRunReport]
+
+	mu sync.Mutex
+	// held are the Jobs holding the finalizer, by UID.
+	held map[string]heldJob
+	// acked are the Jobs whose terminal result the control plane saved, by UID.
+	acked map[string]struct{}
+	wake  chan struct{}
+}
+
+type heldJob struct {
+	key          client.ObjectKey
+	placementID  string
+	deploymentID string
+}
+
+// Start watches the cron Jobs of every namespace and returns once the watch has synced.
+func Start(ctx context.Context, cfg *rest.Config) (*Watcher, error) {
+	scheme, err := kube.NewScheme()
+	if err != nil {
+		return nil, err
+	}
+	c, err := client.New(cfg, client.Options{Scheme: scheme})
+	if err != nil {
+		return nil, fmt.Errorf("failed to create the cron Job client: %w", err)
+	}
+	w := New(c)
+	scope := map[string]cache.Config{cache.AllNamespaces: {LabelSelector: cronJobSelector()}}
+	w.cache, err = kube.StartCache(ctx, cfg, scheme, scope, &batchv1.Job{}, w.observe, w.forget)
+	if err != nil {
+		return nil, err
+	}
+	return w, nil
+}
+
+// New returns a Watcher that reads Applications and releases Jobs through c; Start also watches the Jobs.
+func New(c client.Client) *Watcher {
+	return &Watcher{
+		client: c,
+		feed:   kube.NewFeed[*agentv1.CronRunReport](),
+		held:   map[string]heldJob{},
+		acked:  map[string]struct{}{},
+		wake:   make(chan struct{}, 1),
+	}
+}
+
+// cronJobSelector matches the Jobs the controller creates for cron placements.
+func cronJobSelector() labels.Selector {
+	placement, err := labels.NewRequirement(locoControllerV1.KeyPlacementID, selection.Exists, nil)
+	if err != nil {
+		panic(err)
+	}
+	managed, err := labels.NewRequirement(
+		locolabels.LabelManagedBy, selection.Equals, []string{locolabels.ControllerManagedBy},
+	)
+	if err != nil {
+		panic(err)
+	}
+	return labels.NewSelector().Add(*placement, *managed)
+}
+
+// Wait blocks until ctx ends or the Job watch stops for good, and returns why.
+func (w *Watcher) Wait(ctx context.Context) error {
+	return w.cache.Wait(ctx)
+}
+
+// Attach replays the report of every held Job to sink and forwards later changes to it.
+func (w *Watcher) Attach(sink func(*agentv1.CronRunReport)) func() {
+	return w.feed.Attach(sink)
+}
+
+// HeldDeployments lists, by placement, the deployments whose Jobs still hold the finalizer, at
+// most maxHeldDeployments each.
+func (w *Watcher) HeldDeployments() map[string][]string {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	deployments := map[string][]string{}
+	for _, job := range w.held {
+		ids := deployments[job.placementID]
+		if job.deploymentID != "" && len(ids) < maxHeldDeployments && !slices.Contains(ids, job.deploymentID) {
+			deployments[job.placementID] = append(ids, job.deploymentID)
+		}
+	}
+	return deployments
+}
+
+// Acknowledge records the control plane's ack of a run report; a terminal outcome lets Run
+// release the Job.
+func (w *Watcher) Acknowledge(ack *agentv1.CronRunAck) {
+	if !terminal(ack.GetOutcome()) {
+		return
+	}
+	w.mu.Lock()
+	w.acked[ack.GetJobUid()] = struct{}{}
+	w.mu.Unlock()
+	select {
+	case w.wake <- struct{}{}:
+	default:
+	}
+}
+
+// Run releases acknowledged Jobs as acks arrive, and retries the ones the controller has not
+// moved past every interval, until ctx ends.
+func (w *Watcher) Run(ctx context.Context, interval time.Duration) {
+	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-w.wake:
+		case <-ticker.C:
+		}
+		w.releaseAcked(ctx)
+	}
+}
+
+func (w *Watcher) releaseAcked(ctx context.Context) {
+	w.mu.Lock()
+	uids := make([]string, 0, len(w.acked))
+	for uid := range w.acked {
+		uids = append(uids, uid)
+	}
+	w.mu.Unlock()
+	for _, uid := range uids {
+		released, err := w.release(ctx, uid)
+		if err != nil {
+			slog.WarnContext(ctx, "failed to release a cron Job", "job_uid", uid, "error", err)
+			continue
+		}
+		if released {
+			w.mu.Lock()
+			delete(w.acked, uid)
+			w.mu.Unlock()
+		}
+	}
+}
+
+// release removes the finalizer of the Job with uid once the controller has moved past its claim,
+// and reports whether the Job no longer holds it.
+func (w *Watcher) release(ctx context.Context, uid string) (bool, error) {
+	w.mu.Lock()
+	held, ok := w.held[uid]
+	w.mu.Unlock()
+	if !ok {
+		return true, nil
+	}
+	job := &batchv1.Job{}
+	if err := w.client.Get(ctx, held.key, job); err != nil {
+		if client.IgnoreNotFound(err) == nil {
+			return true, nil
+		}
+		return false, fmt.Errorf("read cron Job %s: %w", held.key, err)
+	}
+	if string(job.UID) != uid || !controllerutil.ContainsFinalizer(job, locoControllerV1.FinalizerCronRunReport) {
+		return true, nil
+	}
+	app := &locoControllerV1.Application{}
+	appKey := client.ObjectKey{
+		Namespace: job.Annotations[locolabels.AnnotationApplicationNamespace],
+		Name:      job.Annotations[locolabels.AnnotationApplicationName],
+	}
+	err := w.client.Get(ctx, appKey, app)
+	if client.IgnoreNotFound(err) != nil {
+		return false, fmt.Errorf("read the Application of cron Job %s: %w", held.key, err)
+	}
+	if err == nil && !claimPassed(app, job) {
+		return false, nil
+	}
+	original := job.DeepCopy()
+	controllerutil.RemoveFinalizer(job, locoControllerV1.FinalizerCronRunReport)
+	patch := client.MergeFromWithOptions(original, client.MergeFromWithOptimisticLock{})
+	err = w.client.Patch(ctx, job, patch)
+	if client.IgnoreNotFound(err) != nil {
+		return false, fmt.Errorf("release cron Job %s: %w", held.key, err)
+	}
+	slog.InfoContext(ctx, "released cron Job", "job", held.key, "placement_id", held.placementID)
+	return true, nil
+}
+
+// claimPassed reports whether the controller will never create job again: a scheduled Job's tick
+// is behind the schedule cursor, and a manual Job's run is recorded as started or no longer requested.
+func claimPassed(app *locoControllerV1.Application, job *batchv1.Job) bool {
+	if !app.DeletionTimestamp.IsZero() || app.Spec.CronSpec == nil {
+		return true
+	}
+	status := app.Status.Cron
+	if status == nil {
+		return false
+	}
+	if runID := job.Labels[locoControllerV1.LabelCronRunID]; runID != "" {
+		started := slices.Contains(status.StartedManualRuns, runID)
+		return started || !slices.Contains(app.Spec.CronSpec.ManualRuns, runID)
+	}
+	scheduledAt, err := scheduledAt(job)
+	return err == nil && status.LastTick != nil && !status.LastTick.Time.Before(scheduledAt)
+}
+
+func (w *Watcher) observe(job *batchv1.Job) {
+	uid := string(job.UID)
+	if !controllerutil.ContainsFinalizer(job, locoControllerV1.FinalizerCronRunReport) {
+		w.forget(job)
+		return
+	}
+	w.mu.Lock()
+	w.held[uid] = heldJob{
+		key:          client.ObjectKeyFromObject(job),
+		placementID:  job.Labels[locoControllerV1.KeyPlacementID],
+		deploymentID: job.Annotations[locoControllerV1.AnnotationDeploymentID],
+	}
+	w.mu.Unlock()
+	report, err := runReport(job)
+	if err != nil {
+		slog.Error("cannot report cron Job", "job", client.ObjectKeyFromObject(job), "error", err)
+		return
+	}
+	w.feed.Publish(uid, report)
+}
+
+func (w *Watcher) forget(job *batchv1.Job) {
+	uid := string(job.UID)
+	w.mu.Lock()
+	delete(w.held, uid)
+	w.mu.Unlock()
+	w.feed.Forget(uid)
+}
+
+// runReport describes the run of job from the labels, annotations and status the controller set.
+func runReport(job *batchv1.Job) (*agentv1.CronRunReport, error) {
+	scheduled, err := scheduledAt(job)
+	if err != nil {
+		return nil, err
+	}
+	outcome, err := runOutcome(locoControllerV1.CronOutcome(job.Annotations[locoControllerV1.AnnotationCronOutcome]))
+	if err != nil {
+		return nil, err
+	}
+	var attempts []locoControllerV1.CronAttempt
+	if raw := job.Annotations[locoControllerV1.AnnotationCronAttempts]; raw != "" {
+		if err = json.Unmarshal([]byte(raw), &attempts); err != nil {
+			return nil, fmt.Errorf("decode attempts: %w", err)
+		}
+	}
+	report := &agentv1.CronRunReport{
+		PlacementId:  job.Labels[locoControllerV1.KeyPlacementID],
+		JobUid:       string(job.UID),
+		JobName:      job.Name,
+		RunId:        job.Labels[locoControllerV1.LabelCronRunID],
+		DeploymentId: job.Annotations[locoControllerV1.AnnotationDeploymentID],
+		ScheduledAt:  timestamppb.New(scheduled),
+		Outcome:      outcome,
+		Attempts:     attemptReports(attempts),
+	}
+	if job.Status.StartTime != nil {
+		report.StartedAt = timestamppb.New(job.Status.StartTime.Time)
+	}
+	if outcome == deploymentv1.CronRunOutcome_CRON_RUN_OUTCOME_RUNNING {
+		return report, nil
+	}
+	finished, message := jobEnd(job, attempts)
+	if !finished.IsZero() {
+		report.FinishedAt = timestamppb.New(finished)
+	}
+	report.Message = truncate(message, maxMessageLength)
+	return report, nil
+}
+
+func scheduledAt(job *batchv1.Job) (time.Time, error) {
+	raw := job.Annotations[locoControllerV1.AnnotationCronScheduledAt]
+	scheduled, err := time.Parse(time.RFC3339, raw)
+	if err != nil {
+		return time.Time{}, fmt.Errorf("parse %s %q: %w", locoControllerV1.AnnotationCronScheduledAt, raw, err)
+	}
+	return scheduled, nil
+}
+
+func runOutcome(outcome locoControllerV1.CronOutcome) (deploymentv1.CronRunOutcome, error) {
+	switch outcome {
+	case "":
+		return deploymentv1.CronRunOutcome_CRON_RUN_OUTCOME_RUNNING, nil
+	case locoControllerV1.CronSucceeded:
+		return deploymentv1.CronRunOutcome_CRON_RUN_OUTCOME_SUCCEEDED, nil
+	case locoControllerV1.CronFailed:
+		return deploymentv1.CronRunOutcome_CRON_RUN_OUTCOME_FAILED, nil
+	case locoControllerV1.CronTimedOut:
+		return deploymentv1.CronRunOutcome_CRON_RUN_OUTCOME_TIMED_OUT, nil
+	case locoControllerV1.CronCanceled:
+		return deploymentv1.CronRunOutcome_CRON_RUN_OUTCOME_CANCELED, nil
+	default:
+		return 0, fmt.Errorf("%w %q", errUnknownOutcome, outcome)
+	}
+}
+
+func terminal(outcome deploymentv1.CronRunOutcome) bool {
+	switch outcome {
+	case deploymentv1.CronRunOutcome_CRON_RUN_OUTCOME_SUCCEEDED,
+		deploymentv1.CronRunOutcome_CRON_RUN_OUTCOME_FAILED,
+		deploymentv1.CronRunOutcome_CRON_RUN_OUTCOME_TIMED_OUT,
+		deploymentv1.CronRunOutcome_CRON_RUN_OUTCOME_CANCELED:
+		return true
+	default:
+		return false
+	}
+}
+
+// attemptReports keeps the newest maxAttempts attempts, oldest first.
+func attemptReports(attempts []locoControllerV1.CronAttempt) []*agentv1.CronRunAttemptReport {
+	attempts = attempts[max(0, len(attempts)-maxAttempts):]
+	reports := make([]*agentv1.CronRunAttemptReport, 0, len(attempts))
+	for _, attempt := range attempts {
+		report := &agentv1.CronRunAttemptReport{
+			PodUid:   attempt.PodUID,
+			PodName:  attempt.PodName,
+			ExitCode: attempt.ExitCode,
+			Reason:   truncate(attempt.Reason, maxReasonLength),
+		}
+		if attempt.StartedAt != nil {
+			report.StartedAt = timestamppb.New(attempt.StartedAt.Time)
+		}
+		if attempt.FinishedAt != nil {
+			report.FinishedAt = timestamppb.New(attempt.FinishedAt.Time)
+		}
+		reports = append(reports, report)
+	}
+	return reports
+}
+
+// jobEnd is when a final Job ended and why: its terminal condition, or for a Job canceled before
+// one, its newest attempt's end.
+func jobEnd(job *batchv1.Job, attempts []locoControllerV1.CronAttempt) (time.Time, string) {
+	for _, condition := range job.Status.Conditions {
+		if condition.Status != corev1.ConditionTrue {
+			continue
+		}
+		switch condition.Type {
+		case batchv1.JobComplete:
+			return condition.LastTransitionTime.Time, ""
+		case batchv1.JobFailed:
+			return condition.LastTransitionTime.Time, condition.Message
+		}
+	}
+	var finished time.Time
+	for _, attempt := range attempts {
+		if attempt.FinishedAt != nil && attempt.FinishedAt.After(finished) {
+			finished = attempt.FinishedAt.Time
+		}
+	}
+	return finished, ""
+}
+
+func truncate(s string, limit int) string {
+	if len(s) <= limit {
+		return s
+	}
+	return strings.ToValidUTF8(s[:limit], "")
+}

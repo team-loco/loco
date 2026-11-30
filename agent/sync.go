@@ -144,6 +144,16 @@ func (a *Agent) syncLoop(ctx context.Context) error {
 				}
 				continue
 			}
+			if ack := msg.GetCronRunAck(); ack != nil {
+				a.crons.Acknowledge(ack)
+				continue
+			}
+			if ack := msg.GetCronMissedAck(); ack != nil {
+				if err := a.watcher.ClearMissed(streamCtx, ack); err != nil {
+					slog.WarnContext(ctx, "failed to clear saved missed ranges", "error", err)
+				}
+				continue
+			}
 			if isBuildMessage(msg) {
 				select {
 				case buildOps <- msg:
@@ -199,6 +209,14 @@ func (a *Agent) reportState(ctx context.Context, session *syncSession) error {
 		session.enqueue(&agentv1.SyncRequest{Message: &agentv1.SyncRequest_Status{Status: status}})
 	})
 	defer detach()
+	detachMissed := a.watcher.AttachMissed(func(report *agentv1.CronMissedReport) {
+		session.enqueue(&agentv1.SyncRequest{Message: &agentv1.SyncRequest_CronMissed{CronMissed: report}})
+	})
+	defer detachMissed()
+	detachRuns := a.crons.Attach(func(report *agentv1.CronRunReport) {
+		session.enqueue(&agentv1.SyncRequest{Message: &agentv1.SyncRequest_CronRun{CronRun: report}})
+	})
+	defer detachRuns()
 	detachBuilds := a.builds.Attach(func(status *agentv1.BuildStatus) {
 		session.enqueue(buildStatusRequest(status))
 	})
@@ -228,6 +246,10 @@ func (a *Agent) sendInventory(ctx context.Context, send func(*agentv1.Inventory)
 	return a.builds.WithInventory(ctx, func(builds []*agentv1.InventoryBuild) error {
 		return a.watcher.WithInventory(ctx, func(inventory *agentv1.Inventory) error {
 			inventory.Builds = builds
+			held := a.crons.HeldDeployments()
+			for _, entry := range inventory.GetEntries() {
+				entry.CronDeploymentIds = held[entry.GetPlacementId()]
+			}
 			return send(inventory)
 		})
 	})

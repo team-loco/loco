@@ -73,7 +73,15 @@ func Start(ctx context.Context, restConfig *rest.Config, cfg Config) (*Watcher, 
 		return nil, fmt.Errorf("failed to create Build client: %w", err)
 	}
 	w := newWatcher(writer, nil, cfg)
-	c, err := kube.StartCache(ctx, restConfig, scheme, cfg.Namespace, &locoControllerV1.Build{}, w.observe, w.forget)
+	c, err := kube.StartCache(
+		ctx,
+		restConfig,
+		scheme,
+		kube.Namespace(cfg.Namespace),
+		&locoControllerV1.Build{},
+		w.observe,
+		w.forget,
+	)
 	if err != nil {
 		return nil, err
 	}

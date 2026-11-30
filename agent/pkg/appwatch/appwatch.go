@@ -17,9 +17,10 @@ import (
 
 type Watcher struct {
 	reader    client.Reader
-	secrets   client.Reader
+	client    client.Client
 	namespace string
 	feed      *kube.Feed[*agentv1.PlacementStatus]
+	missed    *kube.Feed[*agentv1.CronMissedReport]
 	cache     *kube.Cache
 }
 
@@ -28,12 +29,20 @@ func Start(ctx context.Context, cfg *rest.Config, namespace string) (*Watcher, e
 	if err != nil {
 		return nil, err
 	}
-	secrets, err := client.New(cfg, client.Options{Scheme: scheme})
+	direct, err := client.New(cfg, client.Options{Scheme: scheme})
 	if err != nil {
-		return nil, fmt.Errorf("failed to create Secret client: %w", err)
+		return nil, fmt.Errorf("failed to create Application client: %w", err)
 	}
-	w := newWatcher(nil, secrets, namespace)
-	c, err := kube.StartCache(ctx, cfg, scheme, namespace, &locoControllerV1.Application{}, w.observe, w.forget)
+	w := newWatcher(nil, direct, namespace)
+	c, err := kube.StartCache(
+		ctx,
+		cfg,
+		scheme,
+		kube.Namespace(namespace),
+		&locoControllerV1.Application{},
+		w.observe,
+		w.forget,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -47,12 +56,13 @@ func (w *Watcher) Wait(ctx context.Context) error {
 	return w.cache.Wait(ctx)
 }
 
-func newWatcher(reader, secrets client.Reader, namespace string) *Watcher {
+func newWatcher(reader client.Reader, direct client.Client, namespace string) *Watcher {
 	return &Watcher{
 		reader:    reader,
-		secrets:   secrets,
+		client:    direct,
 		namespace: namespace,
 		feed:      kube.NewFeed[*agentv1.PlacementStatus](),
+		missed:    kube.NewFeed[*agentv1.CronMissedReport](),
 	}
 }
 
@@ -106,7 +116,7 @@ func (w *Watcher) inventory(ctx context.Context) (*agentv1.Inventory, error) {
 func (w *Watcher) stagedRevisions(ctx context.Context) (map[string]int64, error) {
 	var secrets corev1.SecretList
 	hasPlacement := client.HasLabels{locoControllerV1.KeyPlacementID}
-	if err := w.secrets.List(ctx, &secrets, client.InNamespace(w.namespace), hasPlacement); err != nil {
+	if err := w.client.List(ctx, &secrets, client.InNamespace(w.namespace), hasPlacement); err != nil {
 		return nil, fmt.Errorf("failed to list env Secrets: %w", err)
 	}
 	revisions := make(map[string]int64, len(secrets.Items))
@@ -139,6 +149,13 @@ func (w *Watcher) observe(app *locoControllerV1.Application) {
 		DeploymentId:     app.Status.ObservedDeploymentID,
 		ObservedRevision: app.Status.ObservedPlacementRevision,
 		ReadyReplicas:    app.Status.ReadyReplicas,
+	}
+	if app.Spec.Type == locoControllerV1.ResourceTypeCron {
+		status.Cron = &agentv1.CronPlacementStatus{}
+		if cron := app.Status.Cron; cron != nil && cron.NextTick != nil {
+			status.Cron.NextRunAt = timestamppb.New(cron.NextTick.Time)
+		}
+		w.observeMissed(placementID, app.Status.Cron)
 	}
 	if rollout := app.Status.Rollout; rollout != nil {
 		status.DesiredReplicas = rollout.DesiredReplicas
@@ -259,4 +276,5 @@ func (w *Watcher) forget(app *locoControllerV1.Application) {
 		return
 	}
 	w.feed.Forget(placementID)
+	w.missed.Forget(placementID)
 }

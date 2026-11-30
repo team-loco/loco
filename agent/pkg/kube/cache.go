@@ -16,20 +16,20 @@ import (
 
 var errCacheNotSynced = errors.New("cache did not sync")
 
-// Cache is a synced cache of one namespace that informs handlers about one object type.
+// Cache is a synced cache that informs handlers about one object type.
 type Cache struct {
 	cache.Cache
 	watching context.Context
 }
 
-// StartCache starts a cache of namespace and returns once it has synced. observe receives every
+// StartCache starts a cache of namespaces and returns once it has synced. observe receives every
 // added or updated object of obj's type, forget every deleted one. The cache stops when ctx ends
 // or a watch fails with an error no retry fixes (see StopOnDeadWatch); Wait reports which.
 func StartCache[O client.Object](
 	ctx context.Context,
 	cfg *rest.Config,
 	scheme *runtime.Scheme,
-	namespace string,
+	namespaces map[string]cache.Config,
 	obj O,
 	observe, forget func(O),
 ) (*Cache, error) {
@@ -42,7 +42,7 @@ func StartCache[O client.Object](
 	c, err := cache.New(cfg, cache.Options{
 		Scheme:                   scheme,
 		DefaultTransform:         cache.TransformStripManagedFields(),
-		DefaultNamespaces:        map[string]cache.Config{namespace: {}},
+		DefaultNamespaces:        namespaces,
 		DefaultWatchErrorHandler: onWatchError,
 	})
 	if err != nil {
@@ -85,6 +85,11 @@ func (c *Cache) Wait(ctx context.Context) error {
 	case <-c.watching.Done():
 		return context.Cause(c.watching)
 	}
+}
+
+// Namespace scopes a cache to one namespace.
+func Namespace(namespace string) map[string]cache.Config {
+	return map[string]cache.Config{namespace: {}}
 }
 
 func handle[O client.Object](o any, fn func(O)) {

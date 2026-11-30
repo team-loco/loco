@@ -55,7 +55,7 @@ func TestADeadWatchStopsTheCache(t *testing.T) {
 				t.Fatal(err)
 			}
 			ignore := func(*corev1.Pod) {}
-			c, err := StartCache(t.Context(), &rest.Config{Host: server.URL}, scheme, testNamespace,
+			c, err := StartCache(t.Context(), &rest.Config{Host: server.URL}, scheme, Namespace(testNamespace),
 				&corev1.Pod{}, ignore, ignore)
 			if !tc.synced {
 				if !errors.Is(err, errCacheNotSynced) || !tc.dead(err) {
@@ -173,7 +173,7 @@ func TestCacheStripsOwnershipAndPreservesWorkload(t *testing.T) {
 	if err := corev1.AddToScheme(scheme); err != nil {
 		t.Fatal(err)
 	}
-	c, err := StartCache(ctx, &rest.Config{Host: server.URL}, scheme, testNamespace, &corev1.Pod{},
+	c, err := StartCache(ctx, &rest.Config{Host: server.URL}, scheme, Namespace(testNamespace), &corev1.Pod{},
 		func(p *corev1.Pod) { observed <- p }, func(*corev1.Pod) {})
 	if err != nil {
 		t.Fatal(err)

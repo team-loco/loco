@@ -22,6 +22,7 @@ import (
 	"github.com/team-loco/loco/agent/pkg/appwatch"
 	"github.com/team-loco/loco/agent/pkg/buildwatch"
 	"github.com/team-loco/loco/agent/pkg/cluster"
+	"github.com/team-loco/loco/agent/pkg/cronwatch"
 	"github.com/team-loco/loco/agent/pkg/domains"
 	"github.com/team-loco/loco/agent/pkg/identity"
 	"github.com/team-loco/loco/agent/pkg/kube"
@@ -36,7 +37,7 @@ import (
 
 // agentLoops is the number of goroutines Agent.Run starts. Each gets a slot in errCh so none
 // blocks on its send after Run has returned.
-const agentLoops = 5
+const agentLoops = 6
 
 func isCleartext(controlPlaneURL string) bool {
 	return strings.HasPrefix(strings.ToLower(controlPlaneURL), "http://")
@@ -148,6 +149,12 @@ func main() {
 		os.Exit(1)
 	}
 
+	crons, err := cronwatch.Start(ctx, restConfig)
+	if err != nil {
+		slog.Error("failed to watch cron Jobs", "error", err)
+		os.Exit(1)
+	}
+
 	buildConfig := buildwatch.Config{
 		Namespace:           cfg.BuildNamespace,
 		Retention:           cfg.BuildRetention,
@@ -181,6 +188,7 @@ func main() {
 		identities:  identities,
 		credentials: credentials,
 		watcher:     watcher,
+		crons:       crons,
 		builds:      builds,
 		ingest:      telemetryTokens,
 		pullSecrets: pullSecrets,
@@ -218,6 +226,7 @@ type Agent struct {
 	identities        *identity.Store
 	credentials       *identity.Credentials
 	watcher           *appwatch.Watcher
+	crons             *cronwatch.Watcher
 	builds            buildRunner
 	heartbeatInterval time.Duration
 	ingest            *telemetrytoken.Renewer
@@ -234,6 +243,7 @@ func (a *Agent) Run(ctx context.Context) error {
 		go a.pullSecrets.Run(ctx)
 	}
 	go a.sweepEnvSecrets(ctx)
+	go a.crons.Run(ctx, a.cfg.InventoryInterval)
 
 	errCh := make(chan error, agentLoops)
 
@@ -253,6 +263,10 @@ func (a *Agent) Run(ctx context.Context) error {
 
 	go func() {
 		errCh <- a.watcher.Wait(ctx)
+	}()
+
+	go func() {
+		errCh <- a.crons.Wait(ctx)
 	}()
 
 	go func() {
