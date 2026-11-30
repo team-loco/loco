@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"slices"
 	"time"
 
 	. "github.com/onsi/ginkgo/v2"
@@ -294,7 +293,7 @@ var _ = Describe("Cron applications", func() {
 
 		former := cronReconciler(k8sClient, staleReader{Reader: k8sClient, app: stale}, f.clock)
 		_, err := f.reconcileWith(former)
-		Expect(isConflict(err)).To(BeTrue(), "error %v", err)
+		Expect(apierrors.IsConflict(err)).To(BeTrue(), "error %v", err)
 		Expect(f.jobs()).To(HaveLen(1))
 	})
 
@@ -428,7 +427,40 @@ var _ = Describe("Cron applications", func() {
 		Expect(f.jobs()).To(BeEmpty())
 		Expect(f.missed()).To(ConsistOf(missedRange(tick(5), tick(5), 1, locov1alpha1.CronMissedPaused)))
 		Expect(f.app.Status.Cron.NextTick).To(BeNil())
-		Expect(result.RequeueAfter).To(BeZero())
+		Expect(result.RequeueAfter).To(Equal(tick(10).Sub(tick(6))), "a paused job still wakes to record its ticks")
+	})
+
+	It("starts the first tick after a resume and records the paused ones as paused", func() {
+		f := newCronFixture("resume", "*/5 * * * *")
+		f.reconcile()
+		f.update(func(spec *locov1alpha1.CronSpec) { spec.Suspend = true })
+		f.at(tick(5).Add(5 * time.Second)).reconcile()
+		f.at(tick(10).Add(5 * time.Second)).reconcile()
+		f.at(tick(12))
+		f.update(func(spec *locov1alpha1.CronSpec) { spec.Suspend = false })
+		f.reconcile()
+		Expect(f.jobs()).To(BeEmpty())
+		f.at(tick(15).Add(5 * time.Second)).reconcile()
+		Expect(f.jobs()).To(HaveLen(1))
+		Expect(f.missed()).To(ConsistOf(missedRange(tick(5), tick(10), 2, locov1alpha1.CronMissedPaused)))
+	})
+
+	It("releases a Run now the control plane dropped while it ran, once it ends", func() {
+		f := newCronFixture("dropped", "*/5 * * * *")
+		f.update(func(spec *locov1alpha1.CronSpec) { spec.ManualRuns = []string{"run-2"} })
+		f.reconcile()
+		manual := f.job(manualJobName(f.app, "run-2"))
+		f.update(func(spec *locov1alpha1.CronSpec) { spec.ManualRuns = nil })
+		f.reconcile()
+		Expect(f.app.Status.Cron.ActiveRun).NotTo(BeNil(), "the run still holds the claim while it runs")
+
+		runPod(manual, "a", corev1.PodSucceeded, 0)
+		endJob(manual, batchv1.JobComplete, "CompletionsReached")
+		f.reconcile()
+		Expect(f.app.Status.Cron.ActiveRun).To(BeNil())
+		f.at(tick(5).Add(5 * time.Second)).reconcile()
+		Expect(f.jobs()).To(HaveLen(2), "the next tick starts")
+		Expect(f.missed()).To(BeEmpty())
 	})
 
 	It("misses new ticks while too many finished runs wait to be reported", func() {
@@ -501,18 +533,6 @@ var _ = Describe("Cron applications", func() {
 		Expect(apierrors.IsNotFound(err)).To(BeTrue(), "the old version's values go once no run uses them")
 	})
 })
-
-func isConflict(err error) bool {
-	for ; err != nil; err = errors.Unwrap(err) {
-		if apierrors.IsConflict(err) {
-			return true
-		}
-		if joined, ok := err.(interface{ Unwrap() []error }); ok && slices.ContainsFunc(joined.Unwrap(), isConflict) {
-			return true
-		}
-	}
-	return false
-}
 
 // missedRange matches a missed range by its bounds, count and reason.
 func missedRange(from, to time.Time, count int32, reason locov1alpha1.CronMissedReason) OmegaMatcher {
