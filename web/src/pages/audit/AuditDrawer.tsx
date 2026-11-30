@@ -153,7 +153,7 @@ export function AuditDrawer({
 								{row.event.record.userAgent !== "" && <Field term="User agent">{row.event.record.userAgent}</Field>}
 								<Field term="Sequence">#{row.event.seq.toLocaleString()}</Field>
 							</dl>
-							<Changes row={row} />
+							<Changes key={row.event.record.id} row={row} />
 							<div className="flex min-h-64 flex-1 flex-col gap-1.5">
 								<span className="shrink-0 text-[12.5px] text-fg3">Raw event</span>
 								<CodeBlock
