@@ -202,7 +202,8 @@ with session(out) as browser:
     variables.get_by_label("Value of FEATURE_FLAGS", exact=True).fill("beta")
     expect(variables.get_by_text("new", exact=True)).to_have_count(1)
 
-    variables.get_by_role("button", name="Add reference", exact=True).click()
+    variables.get_by_role("button", name="Add", exact=True).click()
+    variables.get_by_role("button", name="Add reference", exact=True).last.click()
     picker = page.get_by_role("dialog", name="Add a reference")
     expect(picker.get_by_text("Secrets in production", exact=True)).to_be_visible()
     picker.get_by_placeholder("Search secrets and resources").fill(
@@ -219,6 +220,23 @@ with session(out) as browser:
     expect(
         variables.get_by_text(f"→ http://{split_name}:8080", exact=True)
     ).to_be_visible()
+    value = variables.get_by_label(f"Value of {split_key}", exact=True)
+    value.fill("prefix--suffix")
+    value.press("Home")
+    for _ in range(7):
+        value.press("ArrowRight")
+    value.press("$")
+    picker = page.get_by_role("dialog", name="Add a reference")
+    picker.get_by_role("option", name="SESSION_KEY secret", exact=True).click()
+    expect(value).to_have_value("prefix-${{ secrets.SESSION_KEY }}-suffix")
+    value.press("Home")
+    variables.get_by_role("button", name=f"Insert reference into Value of {split_key}", exact=True).click()
+    picker.get_by_placeholder("Search secrets and resources").fill("no-match")
+    expect(picker.get_by_text("No matches found.", exact=True)).to_be_visible()
+    picker.get_by_placeholder("Search secrets and resources").fill("SESSION_KEY")
+    picker.get_by_role("option", name="SESSION_KEY secret", exact=True).click()
+    expect(value).to_have_value("${{ secrets.SESSION_KEY }}prefix-${{ secrets.SESSION_KEY }}-suffix")
+    value.fill(f"${{{{ {split_name}.PRIVATE_URL }}}}")
     expect(page.get_by_text("2 unsaved changes", exact=True)).to_be_visible()
 
     with expect_rpc(

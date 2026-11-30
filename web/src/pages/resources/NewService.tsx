@@ -10,6 +10,12 @@ import type { DefaultServiceConfig } from "@gen/loco/config/v1/config_pb";
 import { listAppDomains } from "@gen/loco/domain/v1/domain-DomainService_connectquery";
 import type { AppDomain } from "@gen/loco/domain/v1/domain_pb";
 import type { Environment } from "@gen/loco/environment/v1/environment_pb";
+import { listSecrets } from "@gen/loco/secret/v1/secret-SecretService_connectquery";
+import { listResourceOutputs } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
+import { useOrgWorkspace } from "@/context/ContextProvider";
+import { VariableReferenceInput } from "@/components/VariableReferenceInput";
+import { referenceKey, referenceOf } from "@/pages/resource/variables";
+import { secretsPath, withEnv } from "@/lib/routes";
 import { listRegions } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
 import type { RegionInfo } from "@gen/loco/resource/v1/resource_pb";
 import { Scope } from "@gen/loco/token/v1/token_pb";
@@ -834,6 +840,7 @@ function ServiceForm({
 				</CollapsibleRow>
 
 				<EnvSection
+					env={env}
 					open={varsOpen}
 					onOpenChange={setVarsOpen}
 					rows={form.vars}
@@ -899,16 +906,47 @@ function FooterError({ blocker, deployError }: { blocker: ReactNode; deployError
 }
 
 function EnvSection({
+	env,
 	rows,
 	open,
 	onOpenChange,
 	onChange,
 }: {
+	env: Environment;
 	rows: EnvRow[];
 	open: boolean;
 	onOpenChange: (open: boolean) => void;
 	onChange: (rows: EnvRow[]) => void;
 }) {
+	const { activeOrgId, activeWorkspaceId } = useOrgWorkspace();
+	const secrets = useRpcQuery(listSecrets, { environmentId: env.id });
+	const outputs = useRpcQuery(listResourceOutputs, { environmentId: env.id });
+	const references = {
+		environment: env.name,
+		manageHref: withEnv(secretsPath(activeOrgId ?? "", activeWorkspaceId ?? ""), env.slug),
+		groups: [
+			{
+				title: `Secrets in ${env.name}`,
+				items: (secrets.data?.secrets ?? []).map(({ name }) => ({
+					name,
+					key: name,
+					value: "secret",
+					ref: referenceOf("secrets", name),
+				})),
+			},
+			...(outputs.data?.resources ?? []).map((resource) => ({
+				title: resource.resourceSlug,
+				items: resource.outputs
+					.filter((output) => output.builtIn)
+					.map((output) => ({
+						name: `${resource.resourceSlug}.${output.key}`,
+						key: referenceKey(resource.resourceSlug, output.key),
+						value: output.value,
+						ref: referenceOf(resource.resourceSlug, output.key),
+					})),
+			})),
+		].filter((group) => group.items.length > 0),
+	};
 	const rowErrors = envRowErrors(rows);
 	const [pasteOpen, setPasteOpen] = useState(false);
 	const [pasteText, setPasteText] = useState("");
@@ -983,12 +1021,15 @@ function EnvSection({
 								key={r.id}
 								data-invalid={rowError !== undefined || undefined}
 								className={cn(
-									"grid grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] items-center border-b border-line last:border-b-0 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)_auto]",
+									"grid grid-cols-[minmax(0,1fr)_auto] items-center border-b border-line last:border-b-0",
 									rowError !== undefined && "bg-bad-bg",
 								)}
 							>
-								<span className="flex min-w-0 items-center border-r border-line">
-									<Input
+								<span className="col-span-full min-w-0 border-b border-line">
+									<VariableReferenceInput
+										references={references}
+										mode="key"
+										onReference={(key, value) => update(r.id, { key, value })}
 										autoFocus={r.id === focusId}
 										value={r.key}
 										placeholder="KEY"
@@ -1001,16 +1042,16 @@ function EnvSection({
 										}}
 									/>
 								</span>
-								<Input
+								<VariableReferenceInput
+									references={references}
+									mode="value"
 									value={r.value}
-									placeholder="value"
+									placeholder="VALUE or ${{REF}}"
 									aria-label={`Value of ${label}`}
 									autoComplete="off"
 									spellCheck={false}
 									className={ENV_CELL}
-									onChange={(e) => {
-										update(r.id, { value: e.target.value });
-									}}
+									onValue={(value) => update(r.id, { value })}
 								/>
 								<Button
 									type="button"
