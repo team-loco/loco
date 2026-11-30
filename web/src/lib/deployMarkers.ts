@@ -5,6 +5,7 @@ import { agoLabel, maybeTsMs, tsMs } from "@/lib/time";
 
 const EDGE = 0.015;
 const BAD_SHARE = 0.3;
+const SHORT_ID = 8;
 
 /** The most resource names a marker's tip lists. */
 export const MARKER_NAMES = 3;
@@ -19,7 +20,7 @@ export interface DeploySummary {
 	names: string[];
 	moreNames: number;
 	/** The bucket's deployment when it holds exactly one. */
-	only: { version: string; resource: string; createdMs: number; failed: boolean } | undefined;
+	only: { id: string; version: string; resource: string; createdMs: number; failed: boolean } | undefined;
 }
 
 /** The summary of each bucket with a mean creation time. */
@@ -39,6 +40,7 @@ export function deploySummaries(buckets: readonly DeploymentBucket[]): DeploySum
 					only === undefined
 						? undefined
 						: {
+								id: only.id,
 								version: imageTag(only.image),
 								resource: only.resourceName,
 								createdMs: tsMs(only.createdAt),
@@ -47,6 +49,11 @@ export function deploySummaries(buckets: readonly DeploymentBucket[]): DeploySum
 			},
 		];
 	});
+}
+
+/** A lone deployment's chart label: its version, or its short ID when it has none. */
+export function onlyLabel(only: { id: string; version: string }): string {
+	return only.version === "—" ? only.id.slice(0, SHORT_ID) : only.version;
 }
 
 export interface DeployMarker {

@@ -27,6 +27,8 @@ import { useHeldError } from "@/hooks/useHeldError";
 import { aroundWindow, resolveWindow, stepSeconds, windowSpan } from "@/lib/obs-time";
 import { msToTimestamp } from "@/lib/time";
 import { formatCpu, formatMemory, BYTES_PER_MI, MILLI_PER_CORE } from "@/lib/quantity";
+import { deploysLabel } from "@/lib/chartMarkers";
+import { onlyLabel, deploySummaries } from "@/lib/deployMarkers";
 import { formatPercent } from "@/lib/compute-chart";
 import { TRAFFIC_METRICS, trafficValue } from "@/lib/traffic";
 import { getErrorMessage } from "@/lib/error-handler";
@@ -287,18 +289,16 @@ export function MetricsView() {
 		refetchInterval: endMs === undefined ? REFRESH_MS : false,
 	});
 	const buckets = deploymentQuery.data?.buckets ?? [];
-	const markers: ChartMarker[] = buckets.flatMap((b) =>
-		b.meanCreatedAt === undefined
-			? []
-			: [
-					{
-						t: Number(b.meanCreatedAt.seconds) * 1000,
-						label: `${b.deploymentCount.toString()} deployment${b.deploymentCount === 1 ? "" : "s"}`,
-						title: "Deployment",
-						color: "var(--fg3)",
-					},
-				],
-	);
+	const markers: ChartMarker[] = deploySummaries(buckets).map((s) => {
+		const label = s.only === undefined ? deploysLabel(s.count) : onlyLabel(s.only);
+		return {
+			t: s.ms,
+			label,
+			count: s.count,
+			title: s.only === undefined ? label : `Deployed ${label} to ${s.only.resource}`,
+			color: "var(--fg3)",
+		};
+	});
 	const actions = (t: number): PinAction[] => {
 		const near = buckets.find((b) => Math.abs(Number(b.meanCreatedAt?.seconds ?? 0) * 1000 - t) < (to - from) * 0.02);
 		const result: PinAction[] = [

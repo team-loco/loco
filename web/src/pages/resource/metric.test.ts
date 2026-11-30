@@ -85,12 +85,16 @@ describe("deploymentMarkers", () => {
 				onlyDeployment: { image: "example.test/app:v2" },
 			}),
 			create(DeploymentBucketSchema, { deploymentCount: 3, meanCreatedAt: msToTimestamp(NOW_MS) }),
-			create(DeploymentBucketSchema, { deploymentCount: 1, meanCreatedAt: msToTimestamp(NOW_MS), onlyDeployment: {} }),
+			create(DeploymentBucketSchema, {
+				deploymentCount: 1,
+				meanCreatedAt: msToTimestamp(NOW_MS),
+				onlyDeployment: { id: "0123456789abcdef" },
+			}),
 		];
 		expect(deploymentMarkers(buckets)).toEqual([
-			{ ms: NOW_MS - 60_000, label: "deployed v2" },
-			{ ms: NOW_MS, label: "3 deployments" },
-			{ ms: NOW_MS, label: "deployed —" },
+			{ ms: NOW_MS - 60_000, label: "v2", count: 1 },
+			{ ms: NOW_MS, label: "3 deploys", count: 3 },
+			{ ms: NOW_MS, label: "01234567", count: 1 },
 		]);
 	});
 });

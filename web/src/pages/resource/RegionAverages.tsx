@@ -7,6 +7,7 @@ import { CartesianGrid, ComposedChart, Line, usePlotArea, XAxis, YAxis } from "r
 import { ChartContainer, ChartTooltip, ChartTooltipContent } from "@/components/design/Chart";
 import { Skeleton } from "@/components/design/Skeleton";
 import { metricsQueryOptions } from "@/hooks/useQueryMetrics";
+import { mergeMarkers } from "@/lib/chartMarkers";
 import type { LimitStep } from "@/lib/limit-history";
 import { formatAxisTime, timeAxis } from "@/lib/time";
 import { useTimePreferences } from "@/lib/use-time-preferences";
@@ -59,7 +60,12 @@ function ChartAnnotations({
 	if (area === undefined) return null;
 	const yAt = (value: number) => area.y + area.height * (1 - value / max);
 	const xAt = (ms: number) => area.x + ((ms - from) / Math.max(1, to - from)) * area.width;
-	const inRange = markers.filter((m) => m.ms >= from && m.ms <= to).map((m) => ({ x: xAt(m.ms), label: m.label }));
+	const inRange = mergeMarkers(
+		markers.filter((m) => m.ms >= from && m.ms <= to).map((m) => ({ x: xAt(m.ms), label: m.label, count: m.count })),
+		area.x,
+		area.x + area.width,
+		{ charPx: CHAR_PX, pad: 3, offset: 5 },
+	);
 	const placed = placeMarkers(inRange, area.x, area.x + area.width, CHAR_PX);
 	const limitY = yAt(limit ?? 0);
 	const labelWidth = limitLabel.length * CHAR_PX + 6;

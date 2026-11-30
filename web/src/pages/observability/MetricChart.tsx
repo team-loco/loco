@@ -1,7 +1,7 @@
 import { loneSampleDot } from "@/lib/chart-dot";
 import { axisTimeTick } from "@/components/design/AxisTimeTick";
 import { useTimePreferences } from "@/lib/use-time-preferences";
-import { Fragment, useRef, useState, type ReactNode } from "react";
+import { Fragment, useCallback, useRef, useState, type ReactNode } from "react";
 import { ListIcon } from "lucide-react";
 import { CartesianGrid, Line, LineChart, ReferenceLine, XAxis, YAxis } from "recharts";
 
@@ -16,14 +16,15 @@ import {
 	DropdownMenuSeparator,
 	DropdownMenuTrigger,
 } from "@/components/design/DropdownMenu";
+import { flipsLeft, mergeMarkers } from "@/lib/chartMarkers";
 import { formatPercent, quarterAxis } from "@/lib/compute-chart";
+import { useWidth } from "@/hooks/useWidth";
 import { limitAt, type LimitStep } from "@/lib/limit-history";
 import { trafficAxis } from "@/lib/traffic";
 import { cn } from "@/lib/utils";
 import { formatAxisTime, timeAxis } from "@/lib/time";
 
 import { fmtTs } from "./format";
-import { markerGroups } from "./metric-markers";
 
 export interface ChartSeries {
 	key: string;
@@ -38,6 +39,7 @@ export interface ChartSeries {
 export interface ChartMarker {
 	t: number;
 	label: string;
+	count: number;
 	title: string;
 	color: string;
 }
@@ -59,8 +61,6 @@ const DIMMED = 0.12;
 const X_AXIS_HEIGHT = 28;
 const TOP_MARGIN = 14;
 const MARGIN = 4;
-// Labels of deploys past this share of the range sit left of their line.
-const FLIP_SHARE = 0.8;
 const LABEL_CHAR_PX = 6;
 const LABEL_PAD_PX = 4;
 const LABEL_HEIGHT_PX = 14;
@@ -285,7 +285,23 @@ export function MetricChart({
 	const data = [...byT.values()].toSorted((a, b) => a.t - b.t);
 	const config: ChartConfig = Object.fromEntries(series.map((s) => [s.key, { label: s.name, color: s.color }]));
 	const ticks = timeAxis(from, to, timePref);
-	const groups = markerGroups(markers, from, to);
+	const [plotWidth, measurePlot] = useWidth();
+	const groups =
+		plotWidth === 0
+			? []
+			: mergeMarkers(
+					markers.map((m) => ({ ...m, x: ((m.t - from) / Math.max(1, to - from)) * plotWidth })),
+					0,
+					plotWidth,
+					{ charPx: LABEL_CHAR_PX, pad: LABEL_PAD_PX, offset: 2 },
+				);
+	const setTrigger = useCallback(
+		(el: HTMLDivElement | null) => {
+			triggerRef.current = el;
+			return measurePlot(el);
+		},
+		[measurePlot],
+	);
 
 	return (
 		<>
@@ -296,7 +312,7 @@ export function MetricChart({
 					if (!open) setPin(null);
 				}}
 			>
-				<DropdownMenuTrigger nativeButton={false} render={<div ref={triggerRef} />} aria-label={`${title} over time`}>
+				<DropdownMenuTrigger nativeButton={false} render={<div ref={setTrigger} />} aria-label={`${title} over time`}>
 					<ChartContainer
 						config={config}
 						className="aspect-auto w-full cursor-pointer [&_.recharts-wrapper]:cursor-pointer!"
@@ -392,7 +408,7 @@ export function MetricChart({
 									x={g.t}
 									stroke="var(--fg4)"
 									strokeDasharray="3 3"
-									label={<MarkerLabel value={g.label} flip={(g.t - from) / Math.max(1, to - from) > FLIP_SHARE} />}
+									label={<MarkerLabel value={g.label} flip={flipsLeft(g.x, 0, plotWidth)} />}
 								/>
 							))}
 							{pin !== null && <ReferenceLine x={pin.t} stroke="var(--fg3)" />}
