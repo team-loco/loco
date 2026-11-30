@@ -32,7 +32,9 @@ import { DeployMarkers } from "@/components/design/DeployMarkers";
 import { PartialError } from "@/components/design/ErrorState";
 import { SoonTag } from "@/components/design/SoonTag";
 import { Sparkline } from "@/components/design/Sparkline";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/design/Tooltip";
+import { Button } from "@/components/design/Button";
+import { Section } from "@/components/design/Page";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/design/Popover";
 import { ToggleGroup, ToggleGroupItem } from "@/components/design/ToggleGroup";
 import { useMultiTenant } from "@/hooks/useMultiTenant";
 import { deployMarkers, MARKER_NAMES } from "@/lib/deployMarkers";
@@ -411,12 +413,24 @@ function TrafficCard({
 		<StatCard
 			label={spec.label}
 			corner={
-				<Tooltip>
-					<TooltipTrigger aria-label="About public traffic" className="rounded-sm text-fg3 hover:text-foreground">
+				<Popover>
+					<PopoverTrigger
+						render={
+							<Button
+								type="button"
+								variant="ghost"
+								size="icon-xs"
+								className="size-4"
+								aria-label={`About ${spec.label}`}
+							/>
+						}
+					>
 						<InfoIcon className="size-3.5" />
-					</TooltipTrigger>
-					<TooltipContent>Measures public traffic from the internet.</TooltipContent>
-				</Tooltip>
+					</PopoverTrigger>
+					<PopoverContent side="top" align="end" aria-label={`About ${spec.label}`} className="w-64 text-[12.5px]">
+						Measures public traffic from the internet.
+					</PopoverContent>
+				</Popover>
 			}
 			ariaLabel={state === "loading" ? `${spec.label}: loading` : `${spec.label}: ${shown}, ${comparison}`}
 			breakdown={
@@ -530,10 +544,11 @@ export function Totals({
 	const metricsHref = observabilityPath(orgId, workspaceId, "metrics", { env: envName, range: spanMs });
 	const sizeHref = `${resourcesPath(orgId, workspaceId)}?${new URLSearchParams({ env: envName, sort: "size.desc" }).toString()}`;
 	return (
-		<div className="flex flex-col gap-3">
-			<div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-				<h2 className="m-0 flex items-baseline gap-2 text-[18px] font-normal tracking-[-0.02em]">Overview</h2>
-				<div className="ml-auto flex items-center gap-2">
+		<Section
+			title="Overview"
+			card={false}
+			actions={
+				<>
 					<ToggleGroup
 						variant="segmented"
 						aria-label="Time range"
@@ -550,8 +565,9 @@ export function Totals({
 						))}
 					</ToggleGroup>
 					{actions}
-				</div>
-			</div>
+				</>
+			}
+		>
 			{traffic.error !== null && (
 				<PartialError
 					title="Couldn’t load metrics"
@@ -598,6 +614,6 @@ export function Totals({
 					moreHref={sizeHref}
 				/>
 			</section>
-		</div>
+		</Section>
 	);
 }
