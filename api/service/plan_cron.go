@@ -8,6 +8,7 @@ import (
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/pkg/configplan"
 	"github.com/team-loco/loco/api/pkg/converter"
+	"github.com/team-loco/loco/api/pkg/servicedefaults"
 	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
 	"github.com/team-loco/loco/internal/observabilityconfig"
 )
@@ -26,14 +27,11 @@ func liveCronState(
 		Regions:       make(map[string]configplan.Region, len(spec.GetRegions())),
 		Cron: &configplan.Cron{
 			Schedule: spec.GetSchedule(),
-			Timezone: spec.GetTimeZone(),
+			Timezone: servicedefaults.FirstSet(spec.GetTimeZone(), converter.CronTimeZoneUTC),
 			Timeout:  spec.TimeoutSeconds,
 			Retries:  spec.Retries,
 			Paused:   spec.GetPaused(),
 		},
-	}
-	if state.Cron.Timezone == "" {
-		state.Cron.Timezone = converter.CronTimeZoneUTC
 	}
 	for region, target := range spec.GetRegions() {
 		if target.GetEnabled() {
@@ -53,17 +51,8 @@ func liveCronState(
 	state.Command = cron.GetCommand()
 	state.Args = cron.GetArgs()
 	state.Env = maps.Clone(cron.GetEnv())
-	build := cron.GetBuild()
-	switch build.GetType() {
-	case buildSourceTypeImage:
-		state.Image = build.GetImage()
-	case buildSourceTypeDockerfile:
-		deployed, buildErr := deployedBuild(ctx, queries, build)
-		if buildErr != nil {
-			return configplan.State{}, fmt.Errorf("deployment %s build: %w", newest.ID, buildErr)
-		}
-		state.Dockerfile = deployed.DockerfilePath
-		state.Context = deployed.Context
+	if err = setLiveSource(ctx, queries, &state, cron.GetBuild()); err != nil {
+		return configplan.State{}, fmt.Errorf("deployment %s build: %w", newest.ID, err)
 	}
 	return state, nil
 }

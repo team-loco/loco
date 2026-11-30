@@ -4,6 +4,7 @@ package loco.plan.v1;
 
 import "buf/validate/validate.proto";
 import "loco/deployment/v1/deployment.proto";
+import "loco/resource/v1/resource.proto";
 
 option go_package = "github.com/team-loco/loco/gen/go/loco/plan/v1;planv1";
 
@@ -142,6 +143,8 @@ message PlanOperation {
   bool destructive = 4;
   // needs_deploy marks a source service with no build: apply cannot start it until loco deploy runs.
   bool needs_deploy = 5;
+  // RESOURCE_TYPE_SERVICE or RESOURCE_TYPE_CRON: the kind of resource the operation acts on.
+  loco.resource.v1.ResourceType type = 6;
 }
 
 // FieldChange is one field the apply would change. Secret values never appear here.

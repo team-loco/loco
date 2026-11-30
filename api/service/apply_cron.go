@@ -1,7 +1,6 @@
 package service
 
 import (
-	"errors"
 	"fmt"
 
 	genDb "github.com/team-loco/loco/api/gen/db"
@@ -48,27 +47,11 @@ func (a *applier) cronVersion(
 		Args:          state.Args,
 		Observability: state.Observability.Proto(),
 	}
-	merged, err := converter.MergeCronDeploymentSpec(
+	return cronDeploymentSnapshot(
 		resourceSpec,
 		&deploymentv1.DeploymentSpec{Spec: &deploymentv1.DeploymentSpec_Cron{Cron: request}},
 		regions,
+		nil,
 		a.defaults,
 	)
-	if errors.Is(err, converter.ErrRegionNotFound) || errors.Is(err, converter.ErrRegionDisabled) {
-		return nil, &invalidInputError{public: publicInvalidRequest, err: err}
-	}
-	if err != nil {
-		return nil, fmt.Errorf("%w: merge cron deployment spec: %w", errDesiredSpec, err)
-	}
-	snapshot := merged.GetCron()
-	for _, target := range snapshot.GetRegions() {
-		if sizeErr := validateSize(target.GetCpu(), target.GetMemory()); sizeErr != nil {
-			return nil, &invalidInputError{public: publicInvalidRequest, err: sizeErr}
-		}
-	}
-	scheduleErr := validateCronSchedule(snapshot.GetSchedule(), snapshot.GetTimeZone(), a.defaults.CronMinInterval)
-	if scheduleErr != nil {
-		return nil, scheduleErr
-	}
-	return snapshot, nil
 }

@@ -28,6 +28,7 @@ import (
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
 	planv1 "github.com/team-loco/loco/gen/go/loco/plan/v1"
 	"github.com/team-loco/loco/gen/go/loco/plan/v1/planv1connect"
+	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
 	"github.com/team-loco/loco/internal/locofile"
 	"github.com/team-loco/loco/internal/observabilityconfig"
 )
@@ -197,7 +198,7 @@ func (s *PlanServer) loadPlan(
 		Partial:          file.Partial,
 		Services:         services,
 		Crons:            crons,
-		Disabled:         locofile.Disabled(file, env.Slug),
+		Disabled:         disabledKinds(file, env.Slug),
 		FileEnvironments: locofile.EnvironmentNames(file),
 		Environments:     environmentNames,
 		Clusters:         targets,
@@ -265,6 +266,16 @@ func nameErrors(operations []configplan.Operation, resources map[string]genDb.Re
 		}
 	}
 	return errs
+}
+
+// disabledKinds maps each name the file turns off in env to whether it is a cron job.
+func disabledKinds(file *locofile.File, env string) map[string]bool {
+	disabled := map[string]bool{}
+	for _, name := range locofile.Disabled(file, env) {
+		_, isCron := file.Crons[name]
+		disabled[name] = isCron
+	}
+	return disabled
 }
 
 // fileImages returns, sorted and once each, the public images the services and cron jobs run.
@@ -548,17 +559,8 @@ func liveState(
 			state.Routing = &configplan.Routing{PathPrefix: path, IdleTimeout: timeout}
 		}
 		state.Health = liveHealth(service.GetHealthCheck())
-		build := service.GetBuild()
-		switch build.GetType() {
-		case buildSourceTypeImage:
-			state.Image = build.GetImage()
-		case buildSourceTypeDockerfile:
-			deployed, buildErr := deployedBuild(ctx, queries, build)
-			if buildErr != nil {
-				return configplan.State{}, fmt.Errorf("deployment %s build: %w", deployment.ID, buildErr)
-			}
-			state.Dockerfile = deployed.DockerfilePath
-			state.Context = deployed.Context
+		if sourceErr := setLiveSource(ctx, queries, &state, service.GetBuild()); sourceErr != nil {
+			return configplan.State{}, fmt.Errorf("deployment %s build: %w", deployment.ID, sourceErr)
 		}
 		state.Env = service.GetEnv()
 	}
@@ -568,6 +570,27 @@ func liveState(
 		})
 	}
 	return state, nil
+}
+
+// setLiveSource sets the state's image, or the Dockerfile and context of the build it runs.
+func setLiveSource(
+	ctx context.Context,
+	queries genDb.Querier,
+	state *configplan.State,
+	build *deploymentv1.BuildSource,
+) error {
+	switch build.GetType() {
+	case buildSourceTypeImage:
+		state.Image = build.GetImage()
+	case buildSourceTypeDockerfile:
+		deployed, err := deployedBuild(ctx, queries, build)
+		if err != nil {
+			return err
+		}
+		state.Dockerfile = deployed.DockerfilePath
+		state.Context = deployed.Context
+	}
+	return nil
 }
 
 func deployedBuild(ctx context.Context, queries genDb.Querier, build *deploymentv1.BuildSource) (genDb.Build, error) {
@@ -630,9 +653,17 @@ func planOperationsToProto(operations []configplan.Operation) []*planv1.PlanOper
 			Changes:     changes,
 			Destructive: op.Destructive,
 			NeedsDeploy: op.NeedsDeploy,
+			Type:        operationType(op),
 		})
 	}
 	return result
+}
+
+func operationType(op configplan.Operation) resourcev1.ResourceType {
+	if op.Cron {
+		return resourcev1.ResourceType_RESOURCE_TYPE_CRON
+	}
+	return resourcev1.ResourceType_RESOURCE_TYPE_SERVICE
 }
 
 func planKindToProto(kind configplan.Kind) planv1.PlanOperationKind {

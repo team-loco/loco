@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/team-loco/loco/api/pkg/converter"
+	"github.com/team-loco/loco/api/pkg/servicedefaults"
 	locoControllerV1 "github.com/team-loco/loco/k8sapi/v1alpha1"
 
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
@@ -50,18 +51,15 @@ func cronFileState(cron locofile.Cron, pinnedImage string) State {
 		Regions:       make(map[string]Region, len(cron.Regions)),
 		Cron: &Cron{
 			Schedule: cron.Schedule,
-			Timezone: cron.Timezone,
+			Timezone: servicedefaults.FirstSet(cron.Timezone, converter.CronTimeZoneUTC),
 			Timeout:  cron.Timeout,
 			Retries:  cron.Retries,
 			Paused:   cron.Paused,
 		},
 	}
-	if state.Cron.Timezone == "" {
-		state.Cron.Timezone = converter.CronTimeZoneUTC
-	}
 	if pinnedImage == "" {
-		state.Dockerfile = firstSet(cron.Dockerfile, locofile.DefaultDockerfile)
-		state.Context = firstSet(cron.Context, locofile.DefaultContext)
+		state.Dockerfile = servicedefaults.FirstSet(cron.Dockerfile, locofile.DefaultDockerfile)
+		state.Context = servicedefaults.FirstSet(cron.Context, locofile.DefaultContext)
 	}
 	for name, region := range cron.Regions {
 		state.Regions[name] = Region{CPU: region.CPU, Memory: region.Memory}
@@ -79,13 +77,6 @@ func flattenCron(cron *Cron, fields map[string]string) {
 	if cron.Retries != nil {
 		fields[pathRetries] = formatInt(*cron.Retries)
 	}
-}
-
-func firstSet(value, fallback string) string {
-	if value != "" {
-		return value
-	}
-	return fallback
 }
 
 // validateSchedule checks that a cron job's schedule parses in its time zone and leaves at least

@@ -53,7 +53,8 @@ type ImageResult struct {
 }
 
 // Input is everything the planner needs. Services and Crons are the file's services and cron
-// jobs resolved for the environment, Disabled the names of both the environment turns off, FileEnvironments the
+// jobs resolved for the environment, Disabled the names of both the environment turns off, true
+// for a cron job, FileEnvironments the
 // environment names the file mentions, Environments the
 // names that exist in the workspace, Clusters the cluster a deployment to each region lands on,
 // References the environment's secrets and the workspace's resources the variables refer to,
@@ -64,7 +65,7 @@ type Input struct {
 	Partial          string
 	Services         map[string]locofile.Service
 	Crons            map[string]locofile.Cron
-	Disabled         []string
+	Disabled         map[string]bool
 	FileEnvironments []string
 	Environments     []string
 	Clusters         []appdomain.Cluster
@@ -93,6 +94,7 @@ type Operation struct {
 	Destructive bool
 	NeedsDeploy bool
 	Desired     State
+	Cron        bool
 }
 
 // Error is one reason the plan cannot be applied.
@@ -124,28 +126,13 @@ func Compute(in Input) (Plan, error) {
 	}
 
 	for _, name := range declaredNames(in) {
-		service, isService := in.Services[name]
-		image := service.Image
-		if !isService {
-			image = in.Crons[name].Image
-		}
-		plan.Errors = append(plan.Errors, checkImage(name, image, in)...)
-
-		pinned, err := pinnedImage(image, in.Images)
+		desired, stateErrs, err := declaredState(name, in)
 		if err != nil {
 			return Plan{}, err
 		}
-		desired := cronFileState(in.Crons[name], pinned)
-		if isService {
-			desired = fileState(service, pinned, in.Defaults)
-		}
-		plan.Errors = append(plan.Errors, ValidateState(name, desired, in.Clusters)...)
-		if desired.Cron != nil {
-			plan.Errors = append(
-				plan.Errors,
-				validateSchedule(name, desired.Cron, in.Defaults.CronMinInterval, in.Now)...)
-		}
+		plan.Errors = append(plan.Errors, stateErrs...)
 		plan.Desired[name] = desired
+		isService := desired.Cron == nil
 
 		current, exists := live[name]
 		switch {
@@ -158,6 +145,7 @@ func Compute(in Input) (Plan, error) {
 				Changes:     diff(nil, &desired),
 				NeedsDeploy: desired.Image == "",
 				Desired:     desired,
+				Cron:        !isService,
 			})
 		case current.Partial == in.Partial:
 			op := Update(current, desired)
@@ -172,6 +160,7 @@ func Compute(in Input) (Plan, error) {
 				Destructive: stopsRunningRegion(current, desired),
 				NeedsDeploy: needsBuild(current, desired),
 				Desired:     desired,
+				Cron:        current.Cron,
 			})
 		default:
 			owned := fmt.Errorf("%w: %s", ErrOwnedByOtherPartial, current.Partial)
@@ -179,9 +168,13 @@ func Compute(in Input) (Plan, error) {
 		}
 	}
 
-	for _, name := range in.Disabled {
+	for _, name := range slices.Sorted(maps.Keys(in.Disabled)) {
 		current, exists := live[name]
 		if !exists || !current.Running() {
+			continue
+		}
+		if current.Cron != in.Disabled[name] {
+			plan.Errors = append(plan.Errors, Error{Service: name, Err: kindChanged(current)})
 			continue
 		}
 		if current.Partial != in.Partial && current.Partial != "" {
@@ -198,6 +191,7 @@ func Compute(in Input) (Plan, error) {
 			Service:     name,
 			Changes:     []Change{disabledChange},
 			Destructive: true,
+			Cron:        current.Cron,
 		})
 	}
 
@@ -209,13 +203,16 @@ func Compute(in Input) (Plan, error) {
 		if _, inFile := plan.Desired[name]; inFile {
 			continue
 		}
-		if slices.Contains(in.Disabled, name) {
+		if _, disabled := in.Disabled[name]; disabled {
 			continue
 		}
 		if service.Elsewhere && !service.Running() && len(service.State.Domains) == 0 {
 			continue
 		}
-		plan.Operations = append(plan.Operations, Operation{Kind: KindDelete, Service: name, Destructive: true})
+		plan.Operations = append(
+			plan.Operations,
+			Operation{Kind: KindDelete, Service: name, Destructive: true, Cron: service.Cron},
+		)
 	}
 	slices.SortFunc(plan.Operations, func(a, b Operation) int {
 		return strings.Compare(a.Service, b.Service)
@@ -285,6 +282,30 @@ func unknownEnvironments(in Input) []Error {
 		errs = append(errs, Error{Path: "environments." + name, Err: unknown})
 	}
 	return errs
+}
+
+// declaredState is a service or cron job of the file as the apply would write it, with the
+// errors that stop it.
+func declaredState(name string, in Input) (State, []Error, error) {
+	service, isService := in.Services[name]
+	cron := in.Crons[name]
+	image := cron.Image
+	if isService {
+		image = service.Image
+	}
+	errs := checkImage(name, image, in)
+	pinned, err := pinnedImage(image, in.Images)
+	if err != nil {
+		return State{}, nil, err
+	}
+	var desired State
+	if isService {
+		desired = fileState(service, pinned, in.Defaults)
+	} else {
+		desired = cronFileState(cron, pinned)
+		errs = append(errs, validateSchedule(name, desired.Cron, in.Defaults.CronMinInterval, in.Now)...)
+	}
+	return desired, append(errs, ValidateState(name, desired, in.Clusters)...), nil
 }
 
 // declaredNames returns, sorted, the names of the file's services and cron jobs.
@@ -364,6 +385,7 @@ func Update(current Service, desired State) Operation {
 		Destructive: stopsRunningRegion(current, desired),
 		NeedsDeploy: needsBuild(current, desired),
 		Desired:     desired,
+		Cron:        current.Cron,
 	}
 }
 

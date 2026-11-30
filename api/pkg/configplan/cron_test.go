@@ -141,3 +141,23 @@ func TestCronScheduleIsCheckedAgainstTheSmallestInterval(t *testing.T) {
 		t.Fatalf("errors = %v, want one on the schedule", plan.Errors)
 	}
 }
+
+func TestDisablingANameOfAnotherKindIsAnError(t *testing.T) {
+	service := Service{Name: backupCron, Partial: testPartial, RunningRegions: []string{testRegion}, State: liveState()}
+	in := cronInput(nil, service)
+	in.Disabled = map[string]bool{backupCron: true}
+	onlyError(t, compute(t, in), ErrKindChanged)
+}
+
+func TestOperationsNameTheirKind(t *testing.T) {
+	live := Service{
+		Name: backupCron, Cron: true, Partial: testPartial, RunningRegions: []string{testRegion},
+		State: liveCronState(),
+	}
+	if op := onlyOperation(t, compute(t, cronInput(nil, live))); !op.Cron {
+		t.Fatalf("delete = %+v, want it marked as a cron job", op)
+	}
+	if op := onlyOperation(t, compute(t, cronInput(map[string]locofile.Cron{backupCron: fileCron()}))); !op.Cron {
+		t.Fatalf("create = %+v, want it marked as a cron job", op)
+	}
+}

@@ -7,6 +7,7 @@ import (
 
 	"charm.land/lipgloss/v2"
 	planv1 "github.com/team-loco/loco/gen/go/loco/plan/v1"
+	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
 )
 
 func plainPlan(t *testing.T, plan *planv1.PlanResponse) string {
@@ -30,7 +31,12 @@ func TestFormatPlanGroupsOperationsByKind(t *testing.T) {
 	plan := &planv1.PlanResponse{
 		Revision: 7,
 		Operations: []*planv1.PlanOperation{
-			{Kind: planv1.PlanOperationKind_PLAN_OPERATION_KIND_DELETE, Service: "worker", Destructive: true},
+			{
+				Kind:        planv1.PlanOperationKind_PLAN_OPERATION_KIND_DELETE,
+				Service:     "worker",
+				Destructive: true,
+				Type:        resourcev1.ResourceType_RESOURCE_TYPE_CRON,
+			},
 			{Kind: planv1.PlanOperationKind_PLAN_OPERATION_KIND_IMPORT, Service: "db"},
 			{
 				Kind:        planv1.PlanOperationKind_PLAN_OPERATION_KIND_UPDATE,
@@ -59,13 +65,13 @@ func TestFormatPlanGroupsOperationsByKind(t *testing.T) {
 		"      regions.us-ca-1.cpu: 250m -> 500m",
 		"      env.TRACE: on -> (removed)",
 		"Delete",
-		"  - worker  (destructive)",
+		"  - worker  (cron job, destructive)",
 		"Import",
 		"  ← db",
 		"Plan: 1 to create, 1 to update, 1 to delete, 1 to import.",
 		"Destructive operations need --confirm-destructive on apply.",
 		"Import operations need --confirm-import on apply.",
-		"Services marked needs deploy start after loco deploy builds them.",
+		"Services and cron jobs marked needs deploy start after loco deploy builds them.",
 	}
 	rest := got
 	for _, line := range wantInOrder {

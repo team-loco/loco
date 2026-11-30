@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/google/uuid"
+
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/pkg/converter"
 	locoControllerV1 "github.com/team-loco/loco/k8sapi/v1alpha1"
@@ -122,5 +124,52 @@ func TestPlanRefusesACronScheduleTheClusterCannotRead(t *testing.T) {
 	}
 	if errs[0].GetService() != applyCron || errs[0].GetPath() != "schedule" {
 		t.Fatalf("error = %v, want it on the cron job's schedule", errs[0])
+	}
+}
+
+func TestApplyDeploysASourceCronJobFromItsBuild(t *testing.T) {
+	t.Parallel()
+	f := newDeployFixture(t)
+	f.prepareApply(t)
+	file := strings.Replace(applyCronFile, "    image: nginx:1.27\n", "    dockerfile: build/Dockerfile\n", 1)
+	created := applyOK(t, f, file, applyOptions{})
+	if len(created.GetDeployments()) != 0 {
+		t.Fatalf("deployments = %v, want none before a build exists", created.GetDeployments())
+	}
+	buildID := f.addSucceededBuild(t, applyCron, applyBuildDockerfile, defaultBuildContext)
+
+	resp, err := applyBuilds(t, f, file, map[string]string{applyCron: buildID.String()})
+	if err != nil {
+		t.Fatalf("Apply: %v", err)
+	}
+	if len(resp.GetDeployments()) != 1 {
+		t.Fatalf("deployments = %v, want one for the cron job", resp.GetDeployments())
+	}
+	deployment, err := f.queries.GetDeploymentByID(context.Background(),
+		uuid.MustParse(resp.GetDeployments()[0].GetDeploymentId()))
+	if err != nil {
+		t.Fatalf("get deployment: %v", err)
+	}
+	spec, err := converter.DeserializeDeploymentSpec(deployment.Spec, genDb.ResourceTypeCron)
+	if err != nil {
+		t.Fatalf("deployment spec: %v", err)
+	}
+	if got := spec.GetCron().GetBuild().GetBuildId(); got != buildID.String() {
+		t.Fatalf("deployment runs build %s, want %s", got, buildID)
+	}
+	wantCleanPlan(t, f, file)
+
+	moved := strings.Replace(
+		file,
+		"    dockerfile: build/Dockerfile\n",
+		"    dockerfile: build/Dockerfile\n    context: jobs\n",
+		1,
+	)
+	replanned, err := plan(t, f, moved, f.workspaceReadScopes(t))
+	if err != nil {
+		t.Fatalf("Plan: %v", err)
+	}
+	if ops := replanned.GetOperations(); len(ops) != 1 || !ops[0].GetNeedsDeploy() {
+		t.Fatalf("operations = %v, want one update that needs a new build", ops)
 	}
 }

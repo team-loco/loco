@@ -7,6 +7,7 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/team-loco/loco/cmd/internal/ui"
 	planv1 "github.com/team-loco/loco/gen/go/loco/plan/v1"
+	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
 )
 
 const (
@@ -79,7 +80,7 @@ func formatPlan(path string, plan *planv1.PlanResponse) string {
 		b.WriteString("Import operations need --confirm-import on apply.\n")
 	}
 	if hasNeedsDeploy(operations) {
-		b.WriteString("Services marked needs deploy start after loco deploy builds them.\n")
+		b.WriteString("Services and cron jobs marked needs deploy start after loco deploy builds them.\n")
 	}
 	return b.String()
 }
@@ -88,6 +89,9 @@ func writeOperation(b *strings.Builder, style kindStyle, op *planv1.PlanOperatio
 	marker := lipgloss.NewStyle().Foreground(style.color).Bold(true).Render(style.marker)
 	line := fmt.Sprintf("  %s %s", marker, op.GetService())
 	var notes []string
+	if op.GetType() == resourcev1.ResourceType_RESOURCE_TYPE_CRON {
+		notes = append(notes, "cron job")
+	}
 	if op.GetDestructive() {
 		notes = append(notes, "destructive")
 	}
