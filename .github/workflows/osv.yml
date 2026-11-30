@@ -142,15 +142,11 @@ jobs:
         with:
           fetch-depth: 0
 
-      - uses: ./.github/actions/pr-base
-        id: base
-        if: github.event_name == 'pull_request'
-
       - name: Filter
         id: filter
         env:
           EVENT: ${{ github.event_name }}
-          BASE: ${{ steps.base.outputs.sha }}
+          BASE: origin/${{ github.base_ref }}
           HEAD: ${{ github.event.pull_request.head.sha }}
           BEFORE: ${{ github.event.before }}
           AFTER: ${{ github.sha }}

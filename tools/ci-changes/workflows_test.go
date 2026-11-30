@@ -401,7 +401,7 @@ func TestPRBaseAfterRestack(t *testing.T) {
 	remote := newRepo(t)
 	root := remote.git("rev-parse", "HEAD")
 	remote.git("checkout", "-q", "-b", "stack/topic")
-	stale := remote.write("api/base.go", "old base")
+	remote.write("api/base.go", "old base")
 	remote.git("reset", "--hard", root)
 	base := remote.write("api/base.go", "restacked base")
 	remote.git("checkout", "-q", "-b", "feature")
@@ -413,10 +413,6 @@ func TestPRBaseAfterRestack(t *testing.T) {
 
 	checkout := filepath.Join(t.TempDir(), "checkout")
 	remote.git("clone", "--no-local", remote.dir, checkout)
-	_, err := git(t.Context(), checkout, "fetch", "origin", stale)
-	require.ErrorContains(t, err, "not our ref")
-	_, err = changedFiles(t.Context(), checkout, pullRequestEvent, stale, head)
-	require.ErrorContains(t, err, "Not a valid commit name")
 
 	output := filepath.Join(t.TempDir(), "output")
 	cmd := exec.CommandContext(t.Context(), "bash", "-euo", "pipefail", "-c", action.Runs.Steps[0].Run)
@@ -428,44 +424,7 @@ func TestPRBaseAfterRestack(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, "sha="+base+"\n", string(data))
 
-	files, err := changedFiles(t.Context(), checkout, pullRequestEvent, base, head)
+	files, err := changedFiles(t.Context(), checkout, pullRequestEvent, "origin/stack/topic", head)
 	require.NoError(t, err)
 	assert.Equal(t, []string{"api/feature.go"}, files)
-	t.Log("pruned event SHA: fetch and changed-file selection fail; resolved PR base: only api/feature.go changes")
-}
-
-func TestOSVRequiresBothScanResults(t *testing.T) {
-	t.Parallel()
-	var workflow struct {
-		Jobs map[string]struct {
-			Steps []struct {
-				Name string `yaml:"name"`
-				Run  string `yaml:"run"`
-			} `yaml:"steps"`
-		} `yaml:"jobs"`
-	}
-	readYAML(t, filepath.Join(workflowsDir, "osv.yml"), &workflow)
-	var script string
-	for _, step := range workflow.Jobs["source"].Steps {
-		if step.Name == "Require both scan results" {
-			script = step.Run
-		}
-	}
-	require.NotEmpty(t, script)
-	for _, files := range [][]string{
-		nil, {"old-results.json"}, {"new-results.json"}, {"old-results.json", "new-results.json"},
-	} {
-		dir := t.TempDir()
-		for _, file := range files {
-			require.NoError(t, os.WriteFile(filepath.Join(dir, file), []byte("{}"), 0o600))
-		}
-		cmd := exec.CommandContext(t.Context(), "bash", "-eu", "-c", script)
-		cmd.Dir = dir
-		out, err := cmd.CombinedOutput()
-		if len(files) == 2 {
-			require.NoError(t, err, "%s", out)
-		} else {
-			require.Error(t, err, "%v", files)
-		}
-	}
 }

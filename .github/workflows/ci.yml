@@ -131,10 +131,6 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - uses: ./.github/actions/pr-base
-        id: base
-        if: github.event_name == 'pull_request'
-
       - uses: ./.github/actions/setup-tools
         with:
           go-cache: ci-changes
@@ -160,7 +156,7 @@ jobs:
       - name: Select the workflows the changed files need
         id: select
         env:
-          BASE: ${{ steps.base.outputs.sha || github.event.before }}
+          BASE: ${{ github.base_ref && format('origin/{0}', github.base_ref) || github.event.before }}
           HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
           GH_REPO: ${{ github.repository }}
           GH_TOKEN: ${{ github.token }}
