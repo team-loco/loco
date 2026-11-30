@@ -3,7 +3,6 @@ package v1alpha1
 import (
 	"errors"
 	"fmt"
-	"slices"
 	"strings"
 	"time"
 	_ "time/tzdata" // every binary that evaluates schedules carries the same zone rules
@@ -22,9 +21,6 @@ var (
 	errScheduleTimeZonePrefix = errors.New("schedule must not set a time zone; use timeZone")
 	errScheduleNeverFires     = errors.New("schedule never fires")
 
-	cronMacros = []string{
-		"@yearly", "@annually", "@monthly", "@weekly", "@daily", "@midnight", "@hourly",
-	}
 	cronParser = cron.MustNewParser(
 		cron.Minute | cron.Hour | cron.Dom | cron.Month | cron.Dow | cron.Descriptor | cron.DowOrDom | cron.StepWildcard,
 	)
@@ -44,9 +40,6 @@ func ParseCronSchedule(schedule, timeZone string) (CronSchedule, error) {
 		if strings.HasPrefix(expression, prefix) {
 			return CronSchedule{}, errScheduleTimeZonePrefix
 		}
-	}
-	if strings.HasPrefix(expression, "@") && !slices.Contains(cronMacros, expression) {
-		return CronSchedule{}, fmt.Errorf("schedule %q: macros are %s", schedule, strings.Join(cronMacros, ", "))
 	}
 	if timeZone == "" {
 		timeZone = "UTC"
