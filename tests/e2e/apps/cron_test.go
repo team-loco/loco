@@ -174,8 +174,8 @@ func TestPausingACronJobRecordsNoMissedRuns(t *testing.T) {
 	if result := w.Loco(t.Context(), dir, nil, "resource", "run", app); result.Err == nil {
 		t.Fatalf("Run now of a paused job started a run:\n%s", result.Output())
 	}
-	// Two ticks pass while paused.
-	time.Sleep(time.Until(paused.Truncate(time.Minute).Add(2*time.Minute + 20*time.Second)))
+	// A tick passes while paused.
+	time.Sleep(time.Until(paused.Truncate(5 * time.Minute).Add(5*time.Minute + 20*time.Second)))
 
 	resumed := time.Now()
 	w.MustLoco(t, dir, "resource", "resume", app)
@@ -206,7 +206,7 @@ func TestATickDuringARunIsMissedBehindIt(t *testing.T) {
 	w := p.NewTenant(t)
 	const app = "e2e-cron-overlap"
 	dir := t.TempDir()
-	platform.WriteLocoFile(t, dir, cronFile(app, everyMinute, "sh", "-ec", "sleep 100"))
+	platform.WriteLocoFile(t, dir, cronFile(app, everyFiveMinutes, "sh", "-ec", "sleep 330"))
 	w.MustLoco(t, dir, "deploy", "--yes", "--wait")
 	resourceID := w.ResourceID(t, app)
 
