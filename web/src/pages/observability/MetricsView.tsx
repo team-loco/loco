@@ -505,7 +505,7 @@ export function MetricsView() {
 										}}
 									>
 										<SearchInput
-											className="min-w-0 flex-1"
+											className="min-w-0 flex-1 [&_input::-webkit-calendar-picker-indicator]:hidden"
 											list="metric-paths"
 											aria-label="Filter paths"
 											placeholder="Filter paths…"
