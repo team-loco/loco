@@ -3,7 +3,7 @@ import { CopyIcon, PencilIcon, RocketIcon, ScrollTextIcon, Settings2Icon, Trash2
 import { createContext, use, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
 import type { AllocationCoverage } from "@gen/loco/capacity/v1/capacity_pb";
-import type { ResourceReservation } from "@gen/loco/resource/v1/resource_pb";
+import { ResourceType, type ResourceReservation } from "@gen/loco/resource/v1/resource_pb";
 import { Skeleton } from "@/components/design/Skeleton";
 import { reservationLabel } from "@/lib/reservation";
 import type { Environment } from "@gen/loco/environment/v1/environment_pb";
@@ -127,11 +127,21 @@ function NameCell({ row }: { row: ListRow }) {
 	const draft = isDraftRow(row);
 	return (
 		<div className="flex min-w-0 flex-col gap-0.5">
-			<CellText
-				text={rowName(row)}
-				render={<Link to={rowPath(row, orgId, workspaceId, search)} />}
-				className="text-[14.5px] font-medium text-foreground"
-			/>
+			<div className="flex min-w-0 items-center gap-2">
+				<CellText
+					text={rowName(row)}
+					render={<Link to={rowPath(row, orgId, workspaceId, search)} />}
+					className="text-[14.5px] font-medium text-foreground"
+				/>
+				{!draft && row.resource.type === ResourceType.CRON && (
+					<span
+						data-slot="cron-tag"
+						className="inline-flex h-[18px] shrink-0 items-center rounded-[4px] px-1.5 text-[11.5px] text-fg2 shadow-[inset_0_0_0_1px_var(--line2)]"
+					>
+						Cron
+					</span>
+				)}
+			</div>
 			<CellText text={draft ? DRAFT_NOTE : (row.resource.description ?? "")} className="text-[12.5px] text-fg3" />
 		</div>
 	);

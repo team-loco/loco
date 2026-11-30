@@ -140,6 +140,17 @@ with session(out) as browser:
     ):
         page.get_by_role("button", name="More actions", exact=True).click()
         page.get_by_role("menuitem", name="Pause schedule", exact=True).click()
+    # The dashboard lists the job in its Crons section, and the resources page tags it.
+    page.goto(base + "?env=production")
+    crons = page.get_by_role("table", name="Crons")
+    expect(crons.get_by_role("row").filter(has_text=name)).to_be_visible()
+    expect(
+        crons.get_by_role("row").filter(has_text="Every day at 03:00")
+    ).to_be_visible()
+    page.goto(base + "/resources?env=production&q=" + name)
+    expect(
+        page.get_by_role("row").filter(has_text=name).get_by_text("Cron", exact=True)
+    ).to_be_visible()
     assert not errors, errors
     context.close()
 

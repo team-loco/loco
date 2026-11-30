@@ -18,6 +18,7 @@ import { usePollingWorkspaceResources } from "@/hooks/useWorkspaceDeployments";
 import { DRAFT_PARAM, newCronPath, newResourcePath, resourcePath, settingsPath } from "@/lib/routes";
 import { EmptyWorkspace } from "@/pages/dashboard/EmptyWorkspace";
 import { RecentDeployments } from "@/pages/dashboard/RecentDeployments";
+import { CronsSection } from "@/pages/dashboard/CronsSection";
 import { draftItems } from "@/pages/dashboard/resourceRows";
 import { ResourcesTable } from "@/pages/dashboard/ResourcesTable";
 import { Totals } from "@/pages/dashboard/Totals";
@@ -142,6 +143,13 @@ export function Dashboard() {
 						envName={active.slug}
 						nowMs={nowMs}
 						hrefFor={hrefFor}
+					/>
+					<CronsSection
+						orgId={orgId}
+						workspaceId={workspaceId}
+						environmentId={active.id}
+						envName={active.slug}
+						nowMs={nowMs}
 					/>
 					<RecentDeployments
 						orgId={orgId}

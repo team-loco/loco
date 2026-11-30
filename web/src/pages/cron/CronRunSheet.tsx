@@ -143,7 +143,7 @@ function RunBody({
 						{missedReasonLabel(run.missedReason)}
 						{run.blockedByRunId !== "" && (
 							<>
-								{" · "}
+								{", "}
 								<Button
 									variant="link"
 									onClick={() => {
@@ -203,7 +203,7 @@ function RunBody({
 										<CellText text={a.podName} className="font-mono text-[12px]" />
 										<span className="text-fg3">
 											{a.reason === "" ? "Running" : a.reason}
-											{started !== undefined && ` · ${durationLabel((finished ?? nowMs) - started)}`}
+											{started !== undefined && `, ${durationLabel((finished ?? nowMs) - started)}`}
 										</span>
 									</span>
 									<span className="font-mono text-[12px]">

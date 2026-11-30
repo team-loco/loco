@@ -742,3 +742,74 @@
 		border-radius: 3px;
 	}
 }
+
+[data-theme="neobrutal"] :is([data-slot="cron-type"], [data-slot="cron-tag"]) {
+	border: 2px solid var(--ink);
+	border-radius: 4px;
+	background: var(--tint);
+	box-shadow: none;
+	color: #000000;
+	font-weight: 700;
+	& svg {
+		color: #000000;
+	}
+}
+.dark[data-theme="neobrutal"] :is([data-slot="cron-type"], [data-slot="cron-tag"]) {
+	color: var(--fg);
+	& svg {
+		color: var(--fg);
+	}
+}
+
+[data-theme="neobrutal"] [data-slot="cron-chip"] {
+	border: 2px solid var(--ink);
+	border-radius: 4px;
+	background: var(--raise);
+	box-shadow: none;
+	color: var(--fg);
+	font-weight: 600;
+}
+
+[data-theme="neobrutal"] :is([data-slot="cron-last-run"], [data-slot="cron-incident-logs"]) {
+	border: 2px solid var(--ink);
+	border-radius: 5px;
+	background: var(--raise);
+	box-shadow: 3px 3px 0 0 var(--ink);
+}
+
+[data-theme="neobrutal"] :is([data-slot="cron-failed"], [data-slot="cron-running"]) {
+	border: 2px solid var(--ink);
+	border-radius: 5px;
+	box-shadow: 4px 4px 0 0 var(--ink);
+}
+[data-theme="neobrutal"] [data-slot="cron-failed"] {
+	background: color-mix(in oklch, var(--err) 14%, var(--bg));
+}
+[data-theme="neobrutal"] [data-slot="cron-running"] {
+	background: color-mix(in oklch, var(--info) 14%, var(--bg));
+}
+
+[data-theme="neobrutal"] [data-slot="cron-next"] {
+	border-left: 2px solid var(--ink);
+	background: var(--raise);
+	@media (max-width: 900px) {
+		border-top: 2px solid var(--ink);
+		border-left: 0;
+	}
+}
+[data-theme="neobrutal"] [data-slot="cron-then"] {
+	border-top: 2px solid var(--ink);
+}
+
+[data-theme="neobrutal"] [data-slot="cron-bar"] > span,
+[data-theme="neobrutal"] [data-slot="cron-tick"] {
+	box-shadow: 0 0 0 1.5px var(--ink);
+}
+[data-theme="neobrutal"] [data-slot="cron-swatch"] {
+	box-shadow: 0 0 0 1.5px var(--ink);
+}
+[data-theme="neobrutal"] [data-slot="cron-now"] {
+	background: var(--ink);
+	opacity: 1;
+	width: 2px;
+}
