@@ -133,23 +133,13 @@ func (s *IngestServer) GetRetention(
 		}
 		ids = append(ids, id)
 	}
-	rows, err := s.queries.ListWorkspaceRetention(ctx, ids)
+	retention, err := effectiveRetentions(ctx, s.queries, s.counts, ids)
 	if err != nil {
 		return nil, connect.NewError(connect.CodeUnavailable, publicRequestFailed).WithCause(err)
 	}
-	orgs := orgLimits{queries: s.queries, defaults: s.counts}
-	days := make(map[string]*ingestv1.Retention, len(rows))
-	for _, row := range rows {
-		counts, limitsErr := orgs.get(ctx, row.OrgID)
-		if limitsErr != nil {
-			return nil, connect.NewError(connect.CodeUnavailable, publicRequestFailed).WithCause(limitsErr)
-		}
-		own := ownRetention(row.LogRetentionDays, row.TraceRetentionDays, row.MetricRetentionDays)
-		effective, effectiveErr := effectiveRetention(counts, own)
-		if effectiveErr != nil {
-			return nil, effectiveErr
-		}
-		days[row.ID.String()] = &ingestv1.Retention{
+	days := make(map[string]*ingestv1.Retention, len(retention))
+	for id, effective := range retention {
+		days[id.String()] = &ingestv1.Retention{
 			LogDays:    effective.GetLogDays(),
 			TraceDays:  effective.GetTraceDays(),
 			MetricDays: effective.GetMetricDays(),

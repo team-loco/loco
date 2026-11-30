@@ -555,11 +555,9 @@ func newDeps(
 		secret: service.NewSecretServer(
 			pool, queries, secretKeyProvider, ac.SecretLimits, ac.CountLimits,
 		),
-		observability: service.NewObservabilityServer(
-			clickhouse, authorizer, queries, ac.CountLimits, ac.Observability,
-		),
-		registryKey: registryKeyHandler,
-		ready:       newReadyHandler(pool, transitKeys.Ingest),
+		observability: service.NewObservabilityServer(clickhouse, authorizer, queries, ac.Observability),
+		registryKey:   registryKeyHandler,
+		ready:         newReadyHandler(pool, transitKeys.Ingest),
 	}, nil
 }
 

@@ -39,6 +39,7 @@ type ConfigSettings struct {
 	OrgLinks            []OrgLink
 	APITokenMaxLifetime time.Duration
 	CountLimits         *configv1.CountLimits
+	SystemRetentionDays int32
 	HistoryRetention    *configv1.HistoryRetention
 	DefaultRegion       string
 	DeploymentMode      configv1.DeploymentMode
@@ -99,6 +100,7 @@ func (s *ConfigServer) GetConfig(
 		DeploymentMode:             s.settings.DeploymentMode,
 		OrgLinks:                   s.orgLinks,
 		CountLimits:                s.settings.CountLimits,
+		SystemRetentionDays:        s.settings.SystemRetentionDays,
 		HistoryRetention:           s.settings.HistoryRetention,
 		SizeLimits: &configv1.SizeLimits{
 			MinCpuMillis:   locoControllerV1.MinCPUMillis,

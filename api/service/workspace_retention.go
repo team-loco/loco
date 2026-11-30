@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"fmt"
 
 	"connectrpc.com/connect/v2"
 	"github.com/google/uuid"
@@ -107,6 +108,32 @@ func effectiveRetention(counts limits.Effective, own *workspacev1.RetentionDays)
 		*signal.days(effective) = new(days)
 	}
 	return effective, nil
+}
+
+// effectiveRetentions returns the effective retention of each workspace of ids that exists, by ID.
+func effectiveRetentions(
+	ctx context.Context,
+	queries genDb.Querier,
+	defaults *configv1.CountLimits,
+	ids []uuid.UUID,
+) (map[uuid.UUID]*workspacev1.RetentionDays, error) {
+	rows, err := queries.ListWorkspaceRetention(ctx, ids)
+	if err != nil {
+		return nil, fmt.Errorf("list workspace retention: %w", err)
+	}
+	orgs := orgLimits{queries: queries, defaults: defaults}
+	retention := make(map[uuid.UUID]*workspacev1.RetentionDays, len(rows))
+	for _, row := range rows {
+		counts, err := orgs.get(ctx, row.OrgID)
+		if err != nil {
+			return nil, err
+		}
+		own := ownRetention(row.LogRetentionDays, row.TraceRetentionDays, row.MetricRetentionDays)
+		if retention[row.ID], err = effectiveRetention(counts, own); err != nil {
+			return nil, err
+		}
+	}
+	return retention, nil
 }
 
 func ownRetention(logs, traces, metrics *int32) *workspacev1.RetentionDays {

@@ -25,8 +25,7 @@ var (
 	errStartBeforeRetention = rpcerr.NewCoded(connect.CodeInvalidArgument, "start_time is older than the retention")
 )
 
-// retentionClockSkew is how far a client's clock may run behind the API's when it asks for its
-// whole retention.
+// retentionClockSkew is how far behind the API's clock a client asking for its whole retention may be.
 const retentionClockSkew = 5 * time.Minute
 
 // Limits bounds what one query may ask for.
@@ -92,7 +91,8 @@ func ValidateTailRequest(req *observabilityv1.TailLogsRequest, now time.Time) er
 	if req.GetStartTime() == nil {
 		return nil
 	}
-	if req.GetStartTime().AsTime().After(now) {
+	start := req.GetStartTime().AsTime()
+	if start.After(now) {
 		return errStartInFuture
 	}
 	return nil

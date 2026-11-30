@@ -501,7 +501,7 @@ func TestIdleLogTailClosesAfterRevocation(t *testing.T) {
 	})
 	server := streamCredentialServer(f.machine, f.queries)
 	observabilityv1connect.RegisterObservabilityServiceHandler(server,
-		NewObservabilityServer(clickhouse, authz.New(f.queries), f.queries, limits.Defaults(), observabilityTestConfig))
+		NewObservabilityServer(clickhouse, authz.New(f.queries), f.queries, observabilityTestConfig))
 	started := time.Now()
 	insertLogs(t, clickhouse, started, "before revocation", map[string]string{
 		workspaceAttribute: workspaceID.String(), environmentAttribute: uuid.NewString(),

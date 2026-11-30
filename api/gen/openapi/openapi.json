@@ -13530,6 +13530,12 @@
           "cronDefaults": {
             "title": "cron_defaults",
             "$ref": "#/components/schemas/loco.config.v1.DefaultCronConfig"
+          },
+          "systemRetentionDays": {
+            "type": "integer",
+            "title": "system_retention_days",
+            "format": "int32",
+            "description": "system_retention_days is how many days the installation scope keeps each signal."
           }
         },
         "title": "GetConfigResponse",

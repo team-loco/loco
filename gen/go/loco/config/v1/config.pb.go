@@ -135,8 +135,10 @@ type GetConfigResponse struct {
 	// deployment_mode says who runs this install, from LOCO_DEPLOYMENT_MODE.
 	DeploymentMode DeploymentMode     `protobuf:"varint,14,opt,name=deployment_mode,json=deploymentMode,proto3,enum=loco.config.v1.DeploymentMode" json:"deployment_mode,omitempty"`
 	CronDefaults   *DefaultCronConfig `protobuf:"bytes,15,opt,name=cron_defaults,json=cronDefaults,proto3" json:"cron_defaults,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// system_retention_days is how many days the installation scope keeps each signal.
+	SystemRetentionDays int32 `protobuf:"varint,16,opt,name=system_retention_days,json=systemRetentionDays,proto3" json:"system_retention_days,omitempty"`
+	unknownFields       protoimpl.UnknownFields
+	sizeCache           protoimpl.SizeCache
 }
 
 func (x *GetConfigResponse) Reset() {
@@ -258,6 +260,13 @@ func (x *GetConfigResponse) GetCronDefaults() *DefaultCronConfig {
 		return x.CronDefaults
 	}
 	return nil
+}
+
+func (x *GetConfigResponse) GetSystemRetentionDays() int32 {
+	if x != nil {
+		return x.SystemRetentionDays
+	}
+	return 0
 }
 
 // DefaultCronConfig holds the values a cron job runs with when it sets none, and the shortest
@@ -863,7 +872,7 @@ var File_loco_config_v1_config_proto protoreflect.FileDescriptor
 const file_loco_config_v1_config_proto_rawDesc = "" +
 	"\n" +
 	"\x1bloco/config/v1/config.proto\x12\x0eloco.config.v1\x1a\x1egoogle/protobuf/duration.proto\x1a#loco/deployment/v1/deployment.proto\"\x12\n" +
-	"\x10GetConfigRequest\"\xa4\x06\n" +
+	"\x10GetConfigRequest\"\xd8\x06\n" +
 	"\x11GetConfigResponse\x12O\n" +
 	"\x10service_defaults\x18\x01 \x01(\v2$.loco.config.v1.DefaultServiceConfigR\x0fserviceDefaults\x12&\n" +
 	"\x0fmin_cli_version\x18\x02 \x01(\tR\rminCliVersion\x12\x1d\n" +
@@ -880,7 +889,8 @@ const file_loco_config_v1_config_proto_rawDesc = "" +
 	"\x10web_auth_enabled\x18\f \x01(\bR\x0ewebAuthEnabled\x12%\n" +
 	"\x0edefault_region\x18\r \x01(\tR\rdefaultRegion\x12G\n" +
 	"\x0fdeployment_mode\x18\x0e \x01(\x0e2\x1e.loco.config.v1.DeploymentModeR\x0edeploymentMode\x12F\n" +
-	"\rcron_defaults\x18\x0f \x01(\v2!.loco.config.v1.DefaultCronConfigR\fcronDefaultsJ\x04\b\x03\x10\x04J\x04\b\n" +
+	"\rcron_defaults\x18\x0f \x01(\v2!.loco.config.v1.DefaultCronConfigR\fcronDefaults\x122\n" +
+	"\x15system_retention_days\x18\x10 \x01(\x05R\x13systemRetentionDaysJ\x04\b\x03\x10\x04J\x04\b\n" +
 	"\x10\vR\x04authR\x1cobservability_max_time_range\"\xd2\x02\n" +
 	"\x11DefaultCronConfig\x12\x10\n" +
 	"\x03cpu\x18\x01 \x01(\tR\x03cpu\x12\x16\n" +

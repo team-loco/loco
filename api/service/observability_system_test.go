@@ -11,7 +11,6 @@ import (
 	"connectrpc.com/connect/v2"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
-	"github.com/team-loco/loco/api/limits"
 	observabilityv1 "github.com/team-loco/loco/gen/go/loco/observability/v1"
 	"github.com/team-loco/loco/internal/systemtenant"
 )
@@ -122,8 +121,7 @@ func seedSystemTelemetry(t *testing.T) (client observabilityClient, start, end *
 	}
 	cfg := observabilityTestConfig
 	cfg.Limits.MaxLimit = 100
-	server := NewObservabilityServer(ch, f.authorizer, f.queries, limits.Defaults(), cfg)
-	client = observabilityTestClient(t, server, f.callers)
+	client = observabilityTestClient(t, NewObservabilityServer(ch, f.authorizer, f.queries, cfg), f.callers)
 	return client, timestamppb.New(at.Add(-time.Second)), timestamppb.New(at.Add(time.Second))
 }
 
@@ -275,8 +273,9 @@ func TestSystemReadersQueryMetricsByNode(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	server := NewObservabilityServer(ch, f.authorizer, f.queries, limits.Defaults(), observabilityTestConfig)
-	client := observabilityTestClient(t, server, f.callers)
+	client := observabilityTestClient(
+		t, NewObservabilityServer(ch, f.authorizer, f.queries, observabilityTestConfig), f.callers,
+	)
 	for node, want := range map[string]float64{nodeA: 0.4, nodeB: 0.9, "unreported-node": 0} {
 		t.Run(node, func(t *testing.T) {
 			response, err := client.QueryMetrics(callerContext(t, systemReader), &observabilityv1.QueryMetricsRequest{

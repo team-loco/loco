@@ -222,7 +222,6 @@ func TestValidateRetentionRejectsStartsOlderThanTheRetention(t *testing.T) {
 		"whole retention":      {start: oldest},
 		"client clock behind":  {start: oldest.Add(-retentionClockSkew)},
 		"older than retention": {start: oldest.Add(-retentionClockSkew - time.Nanosecond), want: errStartBeforeRetention},
-		"a day older":          {start: oldest.Add(-24 * time.Hour), want: errStartBeforeRetention},
 	} {
 		t.Run(name, func(t *testing.T) {
 			err := ValidateRetention(tc.start, now, "logs", days)

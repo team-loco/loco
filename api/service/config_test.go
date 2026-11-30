@@ -29,6 +29,7 @@ func TestGetConfigReturnsTheConfiguredDefaults(t *testing.T) {
 		ServiceDefaults:     defaults,
 		APITokenMaxLifetime: 42 * time.Hour,
 		CountLimits:         limits.Defaults(),
+		SystemRetentionDays: 14,
 		DeploymentMode:      configv1.DeploymentMode_DEPLOYMENT_MODE_MULTI_TENANT,
 	}, nil)
 	req := &configv1.GetConfigRequest{}
@@ -41,6 +42,9 @@ func TestGetConfigReturnsTheConfiguredDefaults(t *testing.T) {
 	}
 	if resp.GetApiTokenMaxLifetimeSeconds() != int64((42*time.Hour)/time.Second) {
 		t.Errorf("API token maximum = %d, want 42 hours", resp.GetApiTokenMaxLifetimeSeconds())
+	}
+	if resp.GetSystemRetentionDays() != 14 {
+		t.Errorf("system retention = %d days, want 14", resp.GetSystemRetentionDays())
 	}
 	got := resp.GetServiceDefaults()
 	if got.GetCpuTarget() != defaults.CPUTarget {

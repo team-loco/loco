@@ -14,7 +14,6 @@ import (
 	"github.com/google/uuid"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
-	"github.com/team-loco/loco/api/limits"
 	observabilityv1 "github.com/team-loco/loco/gen/go/loco/observability/v1"
 	chClient "github.com/team-loco/loco/internal/clickhouse"
 	"github.com/team-loco/loco/internal/clickhouse/clickhousetest"
@@ -81,7 +80,7 @@ func insertLogs(
 
 func TestTailLoopReturnsPromptlyWhenCanceledBetweenPolls(t *testing.T) {
 	t.Parallel()
-	server := NewObservabilityServer(newTestClickHouse(t), nil, nil, nil, ObservabilityConfig{})
+	server := NewObservabilityServer(newTestClickHouse(t), nil, nil, ObservabilityConfig{})
 	ctx, cancel := context.WithCancel(t.Context())
 	time.AfterFunc(tailLoopCancelDelay, cancel)
 
@@ -102,7 +101,7 @@ func TestTailLoopReturnsPromptlyWhenCanceledBetweenPolls(t *testing.T) {
 func TestTailPollDrainsEqualTimestampPagesAndKeepsItsCursor(t *testing.T) {
 	t.Parallel()
 	client := newTestClickHouse(t)
-	server := NewObservabilityServer(client, nil, nil, nil, ObservabilityConfig{})
+	server := NewObservabilityServer(client, nil, nil, ObservabilityConfig{})
 	timestamp := time.Now().UTC().Add(-time.Minute)
 	attrs := map[string]string{workspaceAttribute: tailTestWorkspace, environmentAttribute: tailTestEnvironment}
 	insertLogs(t, client, timestamp, "same log", attrs, tailTestBurstSize)
@@ -163,7 +162,7 @@ func TestTailPollDrainsEqualTimestampPagesAndKeepsItsCursor(t *testing.T) {
 func TestTailPollDeliversLateRecordsAcrossPartitionsAndMerges(t *testing.T) {
 	t.Parallel()
 	client := newTestClickHouse(t)
-	server := NewObservabilityServer(client, nil, nil, nil, ObservabilityConfig{})
+	server := NewObservabilityServer(client, nil, nil, ObservabilityConfig{})
 	midnight := time.Now().UTC().Truncate(24 * time.Hour)
 	since := midnight.Add(-time.Minute)
 	attrs := map[string]string{workspaceAttribute: tailTestWorkspace}
@@ -364,8 +363,7 @@ func TestQueryAndTailLogsApplyEveryQueryAlike(t *testing.T) {
 	}
 	cfg := observabilityTestConfig
 	cfg.Limits.MaxLimit = 100
-	server := NewObservabilityServer(ch, f.authorizer, f.queries, limits.Defaults(), cfg)
-	client := observabilityTestClient(t, server, f.callers)
+	client := observabilityTestClient(t, NewObservabilityServer(ch, f.authorizer, f.queries, cfg), f.callers)
 
 	for query, want := range map[string][]string{
 		"":                                  {web1, web2, worker},
@@ -481,8 +479,7 @@ func TestListTracesAndBucketsApplyEveryQueryAlike(t *testing.T) {
 	}
 	cfg := observabilityTestConfig
 	cfg.Limits.MaxLimit = 100
-	server := NewObservabilityServer(ch, f.authorizer, f.queries, limits.Defaults(), cfg)
-	client := observabilityTestClient(t, server, f.callers)
+	client := observabilityTestClient(t, NewObservabilityServer(ch, f.authorizer, f.queries, cfg), f.callers)
 	scope := &observabilityv1.TraceScope{WorkspaceId: f.workspace.String()}
 	for query, want := range map[string][]string{
 		"":                                      {traceA, traceB},

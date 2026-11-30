@@ -126,11 +126,13 @@ const (
 	// defaultTelemetryPurgeDelay is the proxy's default INGEST_MAX_RECORD_LATENESS (15 minutes) plus
 	// INGEST_CLOCK_SKEW (5 minutes), the oldest record the proxy accepts. A record an app sends
 	// after it, from a cluster still running a deleted resource, stays until retention.
-	defaultTelemetryPurgeDelay       = 20 * time.Minute
-	defaultClickHouseQueryTimeout    = 10 * time.Second
-	defaultObservabilityLimit        = 1000
-	defaultObservabilityMaxLimit     = 10000
-	defaultObservabilityMaxBuckets   = 1440
+	defaultTelemetryPurgeDelay     = 20 * time.Minute
+	defaultClickHouseQueryTimeout  = 10 * time.Second
+	defaultObservabilityLimit      = 1000
+	defaultObservabilityMaxLimit   = 10000
+	defaultObservabilityMaxBuckets = 1440
+	// defaultSystemRetentionDays is the proxy's default SYSTEM_RETENTION_DAYS.
+	defaultSystemRetentionDays       = 30
 	defaultRequestMetricsMaxGroups   = 10000
 	defaultRequestMetricsMaxRowsRead = 10000000
 	defaultRequestMetricsMaxMemory   = 256 * 1024 * 1024
@@ -377,7 +379,7 @@ func newAPIConfig() *APIConfig {
 		ShutdownDrainTimeout:  envconfig.PositiveDuration("LOCO_SHUTDOWN_DRAIN_TIMEOUT", defaultShutdownDrainTimeout),
 		Port:                  envconfig.String("APP_PORT", ""),
 		ClickHouse:            newClickHouseConfig(),
-		Observability:         newObservabilityConfig(),
+		Observability:         newObservabilityConfig(countLimits),
 		LogLevel:              logLevel,
 		CORSAllowedOrigins:    corsOrigins,
 		MinCLIVersion:         minCLIVersion,
@@ -444,8 +446,10 @@ func newClickHouseConfig() ClickHouseConfig {
 	return cfg
 }
 
-func newObservabilityConfig() service.ObservabilityConfig {
+func newObservabilityConfig(countLimits *configv1.CountLimits) service.ObservabilityConfig {
 	return service.ObservabilityConfig{
+		CountLimits:         countLimits,
+		SystemRetentionDays: positiveInt32Env("LOCO_SYSTEM_RETENTION_DAYS", defaultSystemRetentionDays),
 		RequestMetricsLimits: chClient.RequestMetricsLimits{
 			MaxGroups:      positiveInt32Env("LOCO_REQUEST_METRICS_MAX_GROUPS", defaultRequestMetricsMaxGroups),
 			MaxMemoryBytes: positiveInt32Env("LOCO_REQUEST_METRICS_MAX_MEMORY_BYTES", defaultRequestMetricsMaxMemory),

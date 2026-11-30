@@ -11,7 +11,6 @@ import (
 	"github.com/google/uuid"
 
 	genDb "github.com/team-loco/loco/api/gen/db"
-	"github.com/team-loco/loco/api/limits"
 	eventv1 "github.com/team-loco/loco/gen/go/loco/event/v1"
 	"github.com/team-loco/loco/gen/go/loco/event/v1/eventv1connect"
 	observabilityv1 "github.com/team-loco/loco/gen/go/loco/observability/v1"
@@ -24,9 +23,7 @@ const streamOpenLimit = 3 * time.Second
 func TestIdleTailLogsOpensAtOnce(t *testing.T) {
 	t.Parallel()
 	f := newObservabilityFixture(t)
-	server := NewObservabilityServer(
-		newTestClickHouse(t), f.authorizer, f.queries, limits.Defaults(), observabilityTestConfig,
-	)
+	server := NewObservabilityServer(newTestClickHouse(t), f.authorizer, f.queries, observabilityTestConfig)
 	ctx := callerContext(t, workspaceReader)
 	requireHeadersWithin(t, observabilityTestHandler(server, f.callers), func(transport connect.Transport) error {
 		client := observabilityv1connect.NewObservabilityServiceClient(connect.NewClient(transport))

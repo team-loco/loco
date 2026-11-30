@@ -12,7 +12,6 @@ import (
 
 	"github.com/team-loco/loco/api/authz"
 	genDb "github.com/team-loco/loco/api/gen/db"
-	"github.com/team-loco/loco/api/limits"
 	observabilityv1 "github.com/team-loco/loco/gen/go/loco/observability/v1"
 )
 
@@ -45,7 +44,7 @@ func TestRunQueriesReadTheLinesOfThatRunsJob(t *testing.T) {
 		}, 1)
 	}
 	client := observabilityTestClient(t, NewObservabilityServer(ch, authz.New(f.queries), f.queries,
-		limits.Defaults(), observabilityTestConfig), map[string][]genDb.EntityScope{
+		observabilityTestConfig), map[string][]genDb.EntityScope{
 		workspaceReader: {{EntityType: genDb.EntityTypeWorkspace, EntityID: workspace, Scope: genDb.ScopeRead}},
 	})
 
