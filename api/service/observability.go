@@ -16,9 +16,12 @@ import (
 	"github.com/team-loco/loco/api/authz"
 	"github.com/team-loco/loco/api/authz/actions"
 	genDb "github.com/team-loco/loco/api/gen/db"
+	"github.com/team-loco/loco/api/limits"
 	"github.com/team-loco/loco/api/pkg/guardrails"
+	configv1 "github.com/team-loco/loco/gen/go/loco/config/v1"
 	observabilityv1 "github.com/team-loco/loco/gen/go/loco/observability/v1"
 	"github.com/team-loco/loco/gen/go/loco/observability/v1/observabilityv1connect"
+	workspacev1 "github.com/team-loco/loco/gen/go/loco/workspace/v1"
 	chClient "github.com/team-loco/loco/internal/clickhouse"
 	"github.com/team-loco/loco/internal/logquery"
 	"github.com/team-loco/loco/internal/rpcerr"
@@ -36,7 +39,10 @@ var workspaceOnlyLogFields = []string{chClient.ResourceField, chClient.BuildFiel
 // systemScopeWorkspaceOnly names what a system-scope request cannot filter by.
 const systemScopeWorkspaceOnly = "resource_ids and environment_id apply to workspaces, not to the installation scope"
 
-var errObservabilityUnavailable = errors.New("observability is unavailable")
+var (
+	errObservabilityUnavailable  = errors.New("observability is unavailable")
+	errWorkspaceRetentionMissing = errors.New("workspace has no retention row")
+)
 
 var _ observabilityv1connect.ObservabilityServiceHandler = (*ObservabilityServer)(nil)
 
@@ -53,23 +59,26 @@ type ObservabilityServer struct {
 	clickhouse *chClient.Client
 	authz      *authz.Authorizer
 	queries    *genDb.Queries
-	cfg        ObservabilityConfig
+	// counts holds the install's retention defaults, which the installation scope keeps.
+	counts *configv1.CountLimits
+	cfg    ObservabilityConfig
 }
 
 func NewObservabilityServer(
 	clickhouse *chClient.Client,
 	authorizer *authz.Authorizer,
 	queries *genDb.Queries,
+	counts *configv1.CountLimits,
 	cfg ObservabilityConfig,
 ) *ObservabilityServer {
-	return &ObservabilityServer{clickhouse: clickhouse, authz: authorizer, queries: queries, cfg: cfg}
+	return &ObservabilityServer{clickhouse: clickhouse, authz: authorizer, queries: queries, counts: counts, cfg: cfg}
 }
 
 func (s *ObservabilityServer) QueryLogs(
 	ctx context.Context,
 	req *observabilityv1.QueryLogsRequest,
 ) (*observabilityv1.QueryLogsResponse, error) {
-	if err := guardrails.ValidateLogsRequest(req, s.cfg.Limits); err != nil {
+	if err := guardrails.ValidateLogsRequest(req); err != nil {
 		return nil, connect.NewError(connect.CodeInvalidArgument, publicInvalidRequest).WithCause(err)
 	}
 	query, err := s.logQuery(ctx, req)
@@ -77,6 +86,9 @@ func (s *ObservabilityServer) QueryLogs(
 		return nil, err
 	}
 	query.Start, query.End = req.GetStartTime().AsTime(), req.GetEndTime().AsTime()
+	if err = s.checkRetention(ctx, req.GetWorkspaceId(), req.GetInstallation(), logRetention, query.Start); err != nil {
+		return nil, err
+	}
 	query.Limit = guardrails.ClampLimit(req.GetPageSize(), s.cfg.Limits)
 	query.Cursor, query.Order, query.CountMatches = req.GetPageToken(), req.GetOrder(), req.GetIncludeTotalCount()
 	response, err := s.clickhouse.QueryLogs(ctx, query)
@@ -101,6 +113,9 @@ func (s *ObservabilityServer) QueryLogBuckets(
 		return nil, err
 	}
 	query.Start, query.End = req.GetStartTime().AsTime(), req.GetEndTime().AsTime()
+	if err = s.checkRetention(ctx, req.GetWorkspaceId(), req.GetInstallation(), logRetention, query.Start); err != nil {
+		return nil, err
+	}
 	response, err := s.clickhouse.QueryLogBuckets(ctx, query, req.GetIntervalSeconds(), req.GetGroupBy())
 	if err != nil {
 		return nil, fmt.Errorf("query log buckets: %w", err)
@@ -232,7 +247,7 @@ func (s *ObservabilityServer) QueryMetrics(
 	ctx context.Context,
 	req *observabilityv1.QueryMetricsRequest,
 ) (*observabilityv1.QueryMetricsResponse, error) {
-	if err := guardrails.ValidateMetricsRequest(req, s.cfg.Limits); err != nil {
+	if err := guardrails.ValidateMetricsRequest(req); err != nil {
 		return nil, connect.NewError(connect.CodeInvalidArgument, publicInvalidRequest).WithCause(err)
 	}
 	if req.GetWorkspaceId() == systemtenant.WorkspaceID {
@@ -254,6 +269,11 @@ func (s *ObservabilityServer) QueryMetrics(
 		}
 	} else if err := s.authorizeRead(
 		ctx, req.GetWorkspaceId(), req.GetInstallation(), req.GetEnvironmentId(), req.GetResourceIds(),
+	); err != nil {
+		return nil, err
+	}
+	if err := s.checkRetention(
+		ctx, req.GetWorkspaceId(), req.GetInstallation(), metricRetention, req.GetStartTime().AsTime(),
 	); err != nil {
 		return nil, err
 	}
@@ -281,6 +301,10 @@ func (s *ObservabilityServer) QueryRequestMetrics(
 	); err != nil {
 		return nil, err
 	}
+	start := req.GetStartTime().AsTime()
+	if err := s.checkRetention(ctx, req.GetWorkspaceId(), false, metricRetention, start); err != nil {
+		return nil, err
+	}
 	response, err := s.clickhouse.QueryRequestMetrics(ctx, req, s.cfg.RequestMetricsLimits)
 	if errors.Is(err, chClient.ErrRequestMetricsTooBroad) {
 		return nil, connect.NewError(connect.CodeFailedPrecondition, publicPathBreakdownTooBroad).
@@ -293,11 +317,14 @@ func (s *ObservabilityServer) ListTraces(
 	ctx context.Context,
 	req *observabilityv1.ListTracesRequest,
 ) (*observabilityv1.ListTracesResponse, error) {
-	if err := guardrails.ValidateListTracesRequest(req, s.cfg.Limits); err != nil {
+	if err := guardrails.ValidateListTracesRequest(req); err != nil {
 		return nil, connect.NewError(connect.CodeInvalidArgument, publicInvalidRequest).WithCause(err)
 	}
 	filter, err := s.traceFilter(ctx, req)
 	if err != nil {
+		return nil, err
+	}
+	if err = s.checkTraceRetention(ctx, req.GetScope(), req.GetStartTime().AsTime()); err != nil {
 		return nil, err
 	}
 	needsResourceNames := req.GetOrderBy() == observabilityv1.TraceOrder_TRACE_ORDER_RESOURCE &&
@@ -327,6 +354,9 @@ func (s *ObservabilityServer) QueryTraceBuckets(
 	}
 	filter, err := s.traceFilter(ctx, req)
 	if err != nil {
+		return nil, err
+	}
+	if err = s.checkTraceRetention(ctx, req.GetScope(), req.GetStartTime().AsTime()); err != nil {
 		return nil, err
 	}
 	response, err := s.clickhouse.QueryTraceBuckets(ctx, req, filter)
@@ -488,4 +518,56 @@ func (s *ObservabilityServer) canRead(
 		}
 	}
 	return nil
+}
+
+func (s *ObservabilityServer) checkTraceRetention(
+	ctx context.Context,
+	scope *observabilityv1.TraceScope,
+	start time.Time,
+) error {
+	return s.checkRetention(ctx, scope.GetWorkspaceId(), scope.GetInstallation(), traceRetention, start)
+}
+
+// checkRetention rejects a start older than the scope keeps signal: a workspace its effective
+// retention, the installation the install's defaults.
+func (s *ObservabilityServer) checkRetention(
+	ctx context.Context,
+	workspaceID string,
+	installation bool,
+	signal retentionSignal,
+	start time.Time,
+) error {
+	retention, err := s.retention(ctx, workspaceID, installation)
+	if err != nil {
+		return err
+	}
+	return guardrails.ValidateRetention(start, time.Now(), signal.name, **signal.days(retention))
+}
+
+func (s *ObservabilityServer) retention(
+	ctx context.Context,
+	workspaceID string,
+	installation bool,
+) (*workspacev1.RetentionDays, error) {
+	if installation {
+		return effectiveRetention(limits.Install(s.counts), &workspacev1.RetentionDays{})
+	}
+	workspace, err := parseID("workspace_id", workspaceID)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := s.queries.ListWorkspaceRetention(ctx, []uuid.UUID{workspace})
+	if err != nil {
+		return nil, fmt.Errorf("load workspace retention: %w", err)
+	}
+	if len(rows) != 1 {
+		return nil, fmt.Errorf("%w: %s", errWorkspaceRetentionMissing, workspace)
+	}
+	row := rows[0]
+	counts, err := limits.ForOrg(ctx, s.queries, s.counts, row.OrgID)
+	if err != nil {
+		return nil, err
+	}
+	own := ownRetention(row.LogRetentionDays, row.TraceRetentionDays, row.MetricRetentionDays)
+	return effectiveRetention(counts, own)
 }

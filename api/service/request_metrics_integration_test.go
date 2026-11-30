@@ -7,6 +7,7 @@ import (
 
 	"connectrpc.com/connect/v2"
 	genDb "github.com/team-loco/loco/api/gen/db"
+	"github.com/team-loco/loco/api/limits"
 	observabilityv1 "github.com/team-loco/loco/gen/go/loco/observability/v1"
 	chClient "github.com/team-loco/loco/internal/clickhouse"
 	"github.com/team-loco/loco/internal/clickhouse/clickhousetest"
@@ -23,7 +24,8 @@ func TestPathBreakdownLimitReturnsAnActionableError(t *testing.T) {
 	f := newObservabilityFixture(t)
 	config := observabilityTestConfig
 	config.RequestMetricsLimits.MaxGroups = 1
-	client := observabilityTestClient(t, NewObservabilityServer(store, f.authorizer, f.queries, config), f.callers)
+	server := NewObservabilityServer(store, f.authorizer, f.queries, limits.Defaults(), config)
+	client := observabilityTestClient(t, server, f.callers)
 	start := time.Now().Add(-time.Minute).Truncate(time.Minute)
 	attrs := map[string]string{
 		"loco.workspace.id":                         f.workspace.String(),

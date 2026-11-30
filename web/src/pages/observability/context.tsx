@@ -7,7 +7,7 @@ import type { Resource } from "@gen/loco/resource/v1/resource_pb";
 import { EventService } from "@gen/loco/event/v1/event_pb";
 import { ObservabilityService } from "@gen/loco/observability/v1/observability_pb";
 
-import { useEventsRetention, useTelemetryMaxRange } from "@/hooks/useObservabilityMaxRange";
+import { useEventsRetention, useTelemetryRetention } from "@/hooks/useTelemetryRetention";
 import { Skeleton } from "@/components/design/Skeleton";
 import { useMyScopes } from "@/hooks/useMyScopes";
 import { useNow } from "@/hooks/useNow";
@@ -120,7 +120,7 @@ function useObsParams(view: ObservabilityView, orgId: string | null, workspaceId
 	let signal: "metricDays" | "traceDays" | "logDays" = "logDays";
 	if (view === "metrics") signal = "metricDays";
 	if (view === "traces") signal = "traceDays";
-	const queryMaxMs = useTelemetryMaxRange(signal, orgId, workspaceId);
+	const queryMaxMs = useTelemetryRetention(signal, orgId, workspaceId);
 	const retentionMs = useEventsRetention() ?? EVENTS_MAX_MS;
 	const { tokens, text } = toQuery(params);
 	const followsDeployment = view === "events" && liveTokens("events", tokens, "deployment").length > 0;

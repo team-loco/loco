@@ -82,13 +82,14 @@ export function emptyBuildLogText(status: BuildStatus): string {
 export type BuildLogSource =
 	{ kind: "none" } | { kind: "tail"; sinceMs: number } | { kind: "query"; startMs: number; endMs: number };
 
-export function buildLogSource(build: Build, maxRangeMs: number): BuildLogSource {
+/** The build's logs from `keptSinceMs` on, the oldest time the workspace still keeps logs for. */
+export function buildLogSource(build: Build, keptSinceMs: number): BuildLogSource {
 	if (build.status === BuildStatus.AWAITING_UPLOAD) return { kind: "none" };
-	const createdMs = tsMs(build.createdAt);
+	const startMs = Math.max(tsMs(build.createdAt), keptSinceMs);
 	const finishedMs = maybeTsMs(build.finishedAt);
-	if (!isBuildFinished(build.status) || finishedMs === undefined) return { kind: "tail", sinceMs: createdMs };
+	if (!isBuildFinished(build.status) || finishedMs === undefined) return { kind: "tail", sinceMs: startMs };
 	const endMs = finishedMs + FINISHED_LOG_MARGIN_MS;
-	return { kind: "query", startMs: Math.max(createdMs, endMs - maxRangeMs), endMs };
+	return endMs > startMs ? { kind: "query", startMs, endMs } : { kind: "none" };
 }
 
 export function deploymentBuildId(dep: Deployment): string | undefined {

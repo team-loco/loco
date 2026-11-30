@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"connectrpc.com/connect/v2"
-	"google.golang.org/protobuf/types/known/durationpb"
 
 	"github.com/team-loco/loco/api/auth"
 	"github.com/team-loco/loco/api/pkg/configplan"
@@ -32,18 +31,17 @@ type ConfigServer struct {
 
 // ConfigSettings holds the install-wide values GetConfig reports.
 type ConfigSettings struct {
-	APIVersion                string
-	MinCLIVersion             string
-	SchemaURL                 string
-	ServiceDefaults           servicedefaults.Defaults
-	AuthIssuers               []auth.IssuerConfig
-	OrgLinks                  []OrgLink
-	APITokenMaxLifetime       time.Duration
-	ObservabilityMaxTimeRange time.Duration
-	CountLimits               *configv1.CountLimits
-	HistoryRetention          *configv1.HistoryRetention
-	DefaultRegion             string
-	DeploymentMode            configv1.DeploymentMode
+	APIVersion          string
+	MinCLIVersion       string
+	SchemaURL           string
+	ServiceDefaults     servicedefaults.Defaults
+	AuthIssuers         []auth.IssuerConfig
+	OrgLinks            []OrgLink
+	APITokenMaxLifetime time.Duration
+	CountLimits         *configv1.CountLimits
+	HistoryRetention    *configv1.HistoryRetention
+	DefaultRegion       string
+	DeploymentMode      configv1.DeploymentMode
 }
 
 type liveRegionChecker interface {
@@ -102,7 +100,6 @@ func (s *ConfigServer) GetConfig(
 		OrgLinks:                   s.orgLinks,
 		CountLimits:                s.settings.CountLimits,
 		HistoryRetention:           s.settings.HistoryRetention,
-		ObservabilityMaxTimeRange:  durationpb.New(s.settings.ObservabilityMaxTimeRange),
 		SizeLimits: &configv1.SizeLimits{
 			MinCpuMillis:   locoControllerV1.MinCPUMillis,
 			MaxCpuMillis:   locoControllerV1.MaxCPUMillis,

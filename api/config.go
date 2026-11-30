@@ -130,7 +130,6 @@ const (
 	defaultClickHouseQueryTimeout    = 10 * time.Second
 	defaultObservabilityLimit        = 1000
 	defaultObservabilityMaxLimit     = 10000
-	defaultObservabilityMaxTimeRange = 30 * 24 * time.Hour
 	defaultObservabilityMaxBuckets   = 1440
 	defaultRequestMetricsMaxGroups   = 10000
 	defaultRequestMetricsMaxRowsRead = 10000000
@@ -455,11 +454,7 @@ func newObservabilityConfig() service.ObservabilityConfig {
 		Limits: guardrails.Limits{
 			DefaultLimit: positiveInt32Env("LOCO_OBSERVABILITY_DEFAULT_LIMIT", defaultObservabilityLimit),
 			MaxLimit:     positiveInt32Env("LOCO_OBSERVABILITY_MAX_LIMIT", defaultObservabilityMaxLimit),
-			MaxTimeRange: envconfig.PositiveDuration(
-				"LOCO_OBSERVABILITY_MAX_TIME_RANGE",
-				defaultObservabilityMaxTimeRange,
-			),
-			MaxBuckets: positiveInt32Env("LOCO_OBSERVABILITY_MAX_BUCKETS", defaultObservabilityMaxBuckets),
+			MaxBuckets:   positiveInt32Env("LOCO_OBSERVABILITY_MAX_BUCKETS", defaultObservabilityMaxBuckets),
 		},
 		MaxTailDuration: envconfig.PositiveDuration(
 			"LOCO_OBSERVABILITY_MAX_TAIL_DURATION",

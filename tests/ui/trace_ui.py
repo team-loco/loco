@@ -438,13 +438,15 @@ with session(out) as browser:
     )
     context.route("**/loco.observability.v1.ObservabilityService/*Trace*", handle)
 
-    def six_hour_config(route):
+    def one_day_retention(route):
         response = route.fetch()
         body = response.json()
-        body["observabilityMaxTimeRange"] = "21600s"
+        body["workspace"]["effectiveRetention"]["traceDays"] = 1
         route.fulfill(response=response, json=body)
 
-    context.route("**/loco.config.v1.ConfigService/GetConfig*", six_hour_config)
+    context.route(
+        "**/loco.workspace.v1.WorkspaceService/GetWorkspace*", one_day_retention
+    )
     page.goto(state["ui_url"] + f"/org/{org_id}/wks/{workspace_id}/resources")
     expect(page).to_have_url(re.compile(r"[?&]env="))
     page.get_by_role("link", name="Traces", exact=True).click()
@@ -880,10 +882,10 @@ with session(out) as browser:
     expect(drawer).to_have_count(0)
     spans.pop()
     page.get_by_role("button", name=re.compile(r"^Past 15 minutes ")).click()
-    expect(page.get_by_text("Ranges up to 6h.", exact=True)).to_be_visible()
+    expect(page.get_by_text("Ranges up to 24h.", exact=True)).to_be_visible()
     expect(
         page.get_by_role("group", name="Presets").get_by_role(
-            "button", name=re.compile("Past 12 hours")
+            "button", name=re.compile("Past 2 days")
         )
     ).to_have_count(0)
     page.get_by_role("group", name="Presets").get_by_role(

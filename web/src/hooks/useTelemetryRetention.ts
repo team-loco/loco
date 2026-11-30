@@ -3,14 +3,6 @@ import { useWorkspace } from "@/hooks/useWorkspace";
 import { DAY_MS } from "@/lib/time";
 import { getConfig } from "@gen/loco/config/v1/config-ConfigService_connectquery";
 
-export function useObservabilityMaxRange(): number | undefined {
-	const { data, error } = useQuery(getConfig, {});
-	if (error !== null) throw error;
-	const range = data?.observabilityMaxTimeRange;
-	if (range === undefined) return undefined;
-	return Number(range.seconds) * 1000 + range.nanos / 1_000_000;
-}
-
 /** How far back events are kept, in milliseconds; undefined while the config loads or reports none. */
 export function useEventsRetention(): number | undefined {
 	const { data, error } = useQuery(getConfig, {});
@@ -21,15 +13,27 @@ export function useEventsRetention(): number | undefined {
 	return ms > 0 ? ms : undefined;
 }
 
-export function useTelemetryMaxRange(
+const INSTALL_RETENTION = {
+	logDays: "logRetentionDays",
+	traceDays: "traceRetentionDays",
+	metricDays: "metricRetentionDays",
+} as const;
+
+/**
+ * How far back the workspace keeps the signal, in milliseconds; the installation scope, a null
+ * workspace, keeps the install's default. Undefined while either loads.
+ */
+export function useTelemetryRetention(
 	signal: "logDays" | "traceDays" | "metricDays",
 	orgId: string | null,
 	workspaceId: string | null,
 ): number | undefined {
-	const maximum = useObservabilityMaxRange();
-	const { workspace, isLoading } = useWorkspace(orgId, workspaceId);
-	if (workspaceId !== null && isLoading) return undefined;
-	const days = workspace?.effectiveRetention?.[signal];
-	if (maximum === undefined || days === undefined) return maximum;
-	return Math.min(maximum, days * DAY_MS);
+	const config = useQuery(getConfig, {}, { enabled: workspaceId === null });
+	if (config.error !== null) throw config.error;
+	const { workspace } = useWorkspace(orgId, workspaceId);
+	const days =
+		workspaceId === null
+			? config.data?.countLimits?.[INSTALL_RETENTION[signal]]
+			: workspace?.effectiveRetention?.[signal];
+	return days === undefined ? undefined : days * DAY_MS;
 }

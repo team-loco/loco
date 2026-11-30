@@ -18,31 +18,36 @@ var errRetentionOutOfRange = rpcerr.NewCoded(
 	"retention is outside the organization's limit",
 )
 
-// retentionSignal is one signal's RetentionDays field, its UpdateWorkspaceRequest field and the
+// retentionSignal is one signal's name, RetentionDays field, UpdateWorkspaceRequest field and the
 // organization limit that caps it, whose name the request field shares.
 type retentionSignal struct {
+	name    string
 	limit   limits.Limit
 	days    func(*workspacev1.RetentionDays) **int32
 	request func(*workspacev1.UpdateWorkspaceRequest) *int32
 }
 
-var retentionSignals = []retentionSignal{
-	{
+var (
+	logRetention = retentionSignal{
+		name:    "logs",
 		limit:   limits.LogRetentionDays,
 		days:    func(d *workspacev1.RetentionDays) **int32 { return &d.LogDays },
 		request: func(r *workspacev1.UpdateWorkspaceRequest) *int32 { return r.LogRetentionDays },
-	},
-	{
+	}
+	traceRetention = retentionSignal{
+		name:    "traces",
 		limit:   limits.TraceRetentionDays,
 		days:    func(d *workspacev1.RetentionDays) **int32 { return &d.TraceDays },
 		request: func(r *workspacev1.UpdateWorkspaceRequest) *int32 { return r.TraceRetentionDays },
-	},
-	{
+	}
+	metricRetention = retentionSignal{
+		name:    "metrics",
 		limit:   limits.MetricRetentionDays,
 		days:    func(d *workspacev1.RetentionDays) **int32 { return &d.MetricDays },
 		request: func(r *workspacev1.UpdateWorkspaceRequest) *int32 { return r.MetricRetentionDays },
-	},
-}
+	}
+	retentionSignals = []retentionSignal{logRetention, traceRetention, metricRetention}
+)
 
 // updateRetention applies the request's retention fields to before under the organization's
 // limits in counts. A field of 0 clears the workspace's value.

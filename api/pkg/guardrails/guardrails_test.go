@@ -16,7 +16,6 @@ import (
 const (
 	testWorkspaceID          = "01a11886-e710-7fc9-a6e9-5e0c367f2cd0"
 	testEnvironmentID        = "66666666-7777-8888-9999-000000000000"
-	testMaxRange             = 24 * time.Hour
 	testWorkspaceAggregation = "max"
 	testTracePageSize        = 200
 	malformedID              = "invalid"
@@ -38,7 +37,7 @@ func tailRequest(now time.Time, change func(*observabilityv1.TailLogsRequest)) e
 	change(req)
 	return validated(
 		req,
-		func() error { return ValidateTailRequest(req, Limits{MaxTimeRange: testMaxRange}, now) },
+		func() error { return ValidateTailRequest(req, now) },
 	)
 }
 
@@ -54,10 +53,6 @@ func TestValidateTailRequestChecksStartTime(t *testing.T) {
 	if err := tailRequest(now, since(nil)); err != nil {
 		t.Errorf("no start_time rejected: %v", err)
 	}
-	old := timestamppb.New(now.Add(-testMaxRange - time.Second))
-	if err := tailRequest(now, since(old)); !errors.Is(err, errStartTooOld) {
-		t.Errorf("start_time beyond the maximum range = %v, want errStartTooOld", err)
-	}
 	future := timestamppb.New(now.Add(time.Minute))
 	if err := tailRequest(now, since(future)); !errors.Is(err, errStartInFuture) {
 		t.Errorf("start_time in the future = %v, want errStartInFuture", err)
@@ -65,7 +60,6 @@ func TestValidateTailRequestChecksStartTime(t *testing.T) {
 }
 
 func TestValidateListTracesRequest(t *testing.T) {
-	cfg := Limits{MaxTimeRange: testMaxRange}
 	now := time.Date(2026, time.October, 14, 0, 0, 0, 1, time.UTC)
 	cases := []struct {
 		name   string
@@ -100,14 +94,6 @@ func TestValidateListTracesRequest(t *testing.T) {
 			name:   "reversed range",
 			change: func(r *observabilityv1.ListTracesRequest) { r.StartTime = timestamppb.New(now.Add(time.Second)) },
 		},
-		{name: "excessive range", change: func(r *observabilityv1.ListTracesRequest) {
-			r.StartTime = timestamppb.New(now.Add(-testMaxRange - time.Nanosecond))
-		}},
-		{
-			name:   "exact maximum range",
-			valid:  true,
-			change: func(r *observabilityv1.ListTracesRequest) { r.StartTime = timestamppb.New(now.Add(-testMaxRange)) },
-		},
 		{
 			name:   "equal timestamps",
 			valid:  true,
@@ -129,7 +115,7 @@ func TestValidateListTracesRequest(t *testing.T) {
 			if tc.change != nil {
 				tc.change(req)
 			}
-			err := validated(req, func() error { return ValidateListTracesRequest(req, cfg) })
+			err := validated(req, func() error { return ValidateListTracesRequest(req) })
 			if (err == nil) != tc.valid {
 				t.Fatalf("validation = %v, valid = %v", err, tc.valid)
 			}
@@ -138,7 +124,6 @@ func TestValidateListTracesRequest(t *testing.T) {
 }
 
 func validateEveryQuery(workspace, environment string, resources []string) map[string]error {
-	cfg := Limits{MaxTimeRange: time.Hour}
 	now := time.Now()
 	start := timestamppb.New(now.Add(-time.Minute))
 	end := timestamppb.New(now)
@@ -161,10 +146,10 @@ func validateEveryQuery(workspace, environment string, resources []string) map[s
 	}
 	getTrace := &observabilityv1.GetTraceRequest{Scope: traces.GetScope(), TraceId: "0123456789abcdef0123456789abcdef"}
 	return map[string]error{
-		"logs":      validated(logs, func() error { return ValidateLogsRequest(logs, cfg) }),
-		"tail":      validated(tail, func() error { return ValidateTailRequest(tail, cfg, now) }),
-		"metrics":   validated(metrics, func() error { return ValidateMetricsRequest(metrics, cfg) }),
-		"traces":    validated(traces, func() error { return ValidateListTracesRequest(traces, cfg) }),
+		"logs":      validated(logs, func() error { return ValidateLogsRequest(logs) }),
+		"tail":      validated(tail, func() error { return ValidateTailRequest(tail, now) }),
+		"metrics":   validated(metrics, func() error { return ValidateMetricsRequest(metrics) }),
+		"traces":    validated(traces, func() error { return ValidateListTracesRequest(traces) }),
 		"get trace": validated(getTrace, func() error { return ValidateTraceScope(getTrace.GetScope()) }),
 	}
 }
@@ -217,7 +202,30 @@ func TestPodGroupingNeedsExactlyOneResource(t *testing.T) {
 				StartTime: timestamppb.New(now.Add(-time.Minute)), EndTime: timestamppb.New(now),
 				MetricName: "k8s.pod.cpu_limit_utilization", IntervalSeconds: 60, Aggregation: "avg", ByPod: true,
 			}
-			err := validated(req, func() error { return ValidateMetricsRequest(req, Limits{MaxTimeRange: time.Hour}) })
+			err := validated(req, func() error { return ValidateMetricsRequest(req) })
+			if !errors.Is(err, tc.want) || (tc.want == nil) != (err == nil) {
+				t.Fatalf("validation = %v, want %v", err, tc.want)
+			}
+		})
+	}
+}
+
+func TestValidateRetentionRejectsStartsOlderThanTheRetention(t *testing.T) {
+	now := time.Date(2026, 10, 7, 12, 0, 0, 0, time.UTC)
+	const days = 7
+	oldest := now.Add(-days * 24 * time.Hour)
+	for name, tc := range map[string]struct {
+		start time.Time
+		want  error
+	}{
+		"recent":               {start: now.Add(-time.Hour)},
+		"whole retention":      {start: oldest},
+		"client clock behind":  {start: oldest.Add(-retentionClockSkew)},
+		"older than retention": {start: oldest.Add(-retentionClockSkew - time.Nanosecond), want: errStartBeforeRetention},
+		"a day older":          {start: oldest.Add(-24 * time.Hour), want: errStartBeforeRetention},
+	} {
+		t.Run(name, func(t *testing.T) {
+			err := ValidateRetention(tc.start, now, "logs", days)
 			if !errors.Is(err, tc.want) || (tc.want == nil) != (err == nil) {
 				t.Fatalf("validation = %v, want %v", err, tc.want)
 			}

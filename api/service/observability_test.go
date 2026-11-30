@@ -37,7 +37,7 @@ const (
 )
 
 var observabilityTestConfig = ObservabilityConfig{
-	Limits:          guardrails.Limits{DefaultLimit: 1, MaxLimit: 2, MaxTimeRange: time.Hour, MaxBuckets: 60},
+	Limits:          guardrails.Limits{DefaultLimit: 1, MaxLimit: 2, MaxBuckets: 60},
 	MaxTailDuration: time.Minute,
 	RequestMetricsLimits: chClient.RequestMetricsLimits{
 		MaxGroups:      10000,
@@ -118,7 +118,7 @@ func TestObservabilityIsUnavailableWithoutClickHouse(t *testing.T) {
 	t.Parallel()
 	client := observabilityTestClient(
 		t,
-		NewObservabilityServer(nil, unreachableAuthorizer(t), nil, observabilityTestConfig),
+		NewObservabilityServer(nil, unreachableAuthorizer(t), nil, nil, observabilityTestConfig),
 		nil,
 	)
 	now := time.Now()
@@ -134,7 +134,9 @@ func TestObservabilityIsUnavailableWithoutClickHouse(t *testing.T) {
 
 func TestQueriesWithMalformedIDsFailBeforeThePermissionCheck(t *testing.T) {
 	t.Parallel()
-	server := NewObservabilityServer(unreachableClickHouse(t), unreachableAuthorizer(t), nil, observabilityTestConfig)
+	server := NewObservabilityServer(
+		unreachableClickHouse(t), unreachableAuthorizer(t), nil, nil, observabilityTestConfig,
+	)
 	client := observabilityTestClient(t, server, nil)
 	now := time.Now()
 	query := func(workspace string, resources []string) error {
@@ -172,7 +174,9 @@ func TestQueriesWithMalformedIDsFailBeforeThePermissionCheck(t *testing.T) {
 
 func TestTraceSummaryValidation(t *testing.T) {
 	t.Parallel()
-	server := NewObservabilityServer(unreachableClickHouse(t), unreachableAuthorizer(t), nil, observabilityTestConfig)
+	server := NewObservabilityServer(
+		unreachableClickHouse(t), unreachableAuthorizer(t), nil, nil, observabilityTestConfig,
+	)
 	client := observabilityTestClient(t, server, nil)
 	for _, tc := range []struct {
 		name   string
@@ -203,7 +207,9 @@ func TestTraceSummaryValidation(t *testing.T) {
 
 func TestTraceBucketValidation(t *testing.T) {
 	t.Parallel()
-	server := NewObservabilityServer(unreachableClickHouse(t), unreachableAuthorizer(t), nil, observabilityTestConfig)
+	server := NewObservabilityServer(
+		unreachableClickHouse(t), unreachableAuthorizer(t), nil, nil, observabilityTestConfig,
+	)
 	client := observabilityTestClient(t, server, nil)
 	end := time.Now().Truncate(time.Minute)
 	for _, tc := range []struct {
@@ -234,7 +240,9 @@ func TestTraceBucketValidation(t *testing.T) {
 
 func TestGetTraceRequiresTraceID(t *testing.T) {
 	t.Parallel()
-	server := NewObservabilityServer(unreachableClickHouse(t), unreachableAuthorizer(t), nil, observabilityTestConfig)
+	server := NewObservabilityServer(
+		unreachableClickHouse(t), unreachableAuthorizer(t), nil, nil, observabilityTestConfig,
+	)
 	client := observabilityTestClient(t, server, nil)
 	malformed := []string{"", "abcd", "00000000000000000000000000000000", strings.ToUpper(observabilityTestTraceID)}
 	for _, id := range malformed {
@@ -250,7 +258,7 @@ func TestGetTraceRequiresTraceID(t *testing.T) {
 
 func TestTailLoopEndsTheStreamWhenAPollFails(t *testing.T) {
 	t.Parallel()
-	server := NewObservabilityServer(unreachableClickHouse(t), nil, nil, ObservabilityConfig{})
+	server := NewObservabilityServer(unreachableClickHouse(t), nil, nil, nil, ObservabilityConfig{})
 	start := time.Now()
 	err := server.tailLoop(
 		t.Context(),
@@ -267,7 +275,9 @@ func TestTailLoopEndsTheStreamWhenAPollFails(t *testing.T) {
 
 func TestLogBucketValidation(t *testing.T) {
 	t.Parallel()
-	server := NewObservabilityServer(unreachableClickHouse(t), unreachableAuthorizer(t), nil, observabilityTestConfig)
+	server := NewObservabilityServer(
+		unreachableClickHouse(t), unreachableAuthorizer(t), nil, nil, observabilityTestConfig,
+	)
 	client := observabilityTestClient(t, server, nil)
 	for _, tc := range []struct {
 		name   string

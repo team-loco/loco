@@ -1,5 +1,7 @@
 import { useEnvironments } from "@/hooks/useEnvironment";
-import { useObservabilityMaxRange } from "@/hooks/useObservabilityMaxRange";
+import { useNow } from "@/hooks/useNow";
+import { useTelemetryRetention } from "@/hooks/useTelemetryRetention";
+import { useOrgWorkspace } from "@/context/ContextProvider";
 import { useTimePreferences } from "@/lib/use-time-preferences";
 import { useMutation } from "@connectrpc/connect-query";
 import { RocketIcon, ScrollTextIcon, XIcon } from "lucide-react";
@@ -52,8 +54,11 @@ export interface BuildDeploymentLink {
 }
 
 function BuildLog({ build, workspaceId }: { build: Build; workspaceId: string }) {
-	const maxRangeMs = useObservabilityMaxRange();
-	const source = maxRangeMs === undefined ? { kind: "none" as const } : buildLogSource(build, maxRangeMs);
+	const { activeOrgId } = useOrgWorkspace();
+	const now = useNow();
+	const retentionMs = useTelemetryRetention("logDays", activeOrgId, workspaceId);
+	const source =
+		retentionMs === undefined ? { kind: "none" as const } : buildLogSource(build, now.getTime() - retentionMs);
 	const log = useBuildLog(workspaceId, build.id, source);
 	if (log.error !== null) {
 		return (
@@ -68,10 +73,10 @@ function BuildLog({ build, workspaceId }: { build: Build; workspaceId: string })
 	if (log.entries.length === 0) {
 		return (
 			<div
-				aria-busy={log.isLoading || maxRangeMs === undefined}
+				aria-busy={log.isLoading || retentionMs === undefined}
 				className="rounded-lg bg-panel px-4 py-4 font-mono text-[12.5px] text-fg3 shadow-[inset_0_0_0_1px_var(--line)]"
 			>
-				{log.isLoading || maxRangeMs === undefined ? "Loading logs…" : emptyBuildLogText(build.status)}
+				{log.isLoading || retentionMs === undefined ? "Loading logs…" : emptyBuildLogText(build.status)}
 			</div>
 		);
 	}

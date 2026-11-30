@@ -65,26 +65,26 @@ describe("builds", () => {
 	});
 
 	test("waits for the upload, tails running builds and queries finished ones", () => {
-		expect(buildLogSource(build(BuildStatus.AWAITING_UPLOAD), DAY_MS)).toEqual({ kind: "none" });
+		const kept = CREATED_MS - DAY_MS;
+		expect(buildLogSource(build(BuildStatus.AWAITING_UPLOAD), kept)).toEqual({ kind: "none" });
 		expect(emptyBuildLogText(BuildStatus.AWAITING_UPLOAD)).toBe("Waiting for the CLI to upload source.");
-		expect(buildLogSource(build(BuildStatus.QUEUED), DAY_MS)).toEqual({ kind: "tail", sinceMs: CREATED_MS });
-		expect(buildLogSource(build(BuildStatus.RUNNING), DAY_MS)).toEqual({ kind: "tail", sinceMs: CREATED_MS });
+		expect(buildLogSource(build(BuildStatus.QUEUED), kept)).toEqual({ kind: "tail", sinceMs: CREATED_MS });
+		expect(buildLogSource(build(BuildStatus.RUNNING), kept)).toEqual({ kind: "tail", sinceMs: CREATED_MS });
 		const finished = CREATED_MS + 2 * MINUTE_MS;
-		expect(buildLogSource(build(BuildStatus.FAILED, { finishedAt: msToTimestamp(finished) }), DAY_MS)).toEqual({
+		expect(buildLogSource(build(BuildStatus.FAILED, { finishedAt: msToTimestamp(finished) }), kept)).toEqual({
 			kind: "query",
 			startMs: CREATED_MS,
 			endMs: finished + MINUTE_MS,
 		});
 	});
 
-	test("clamps a long finished build's log window to the query maximum", () => {
+	test("reads a build's logs only from where the log retention begins", () => {
 		const finished = CREATED_MS + 2 * DAY_MS;
-		const source = buildLogSource(build(BuildStatus.SUCCEEDED, { finishedAt: msToTimestamp(finished) }), DAY_MS / 4);
-		expect(source).toEqual({
-			kind: "query",
-			startMs: finished + MINUTE_MS - DAY_MS / 4,
-			endMs: finished + MINUTE_MS,
-		});
+		const done = build(BuildStatus.SUCCEEDED, { finishedAt: msToTimestamp(finished) });
+		const kept = CREATED_MS + DAY_MS;
+		expect(buildLogSource(done, kept)).toEqual({ kind: "query", startMs: kept, endMs: finished + MINUTE_MS });
+		expect(buildLogSource(build(BuildStatus.RUNNING), kept)).toEqual({ kind: "tail", sinceMs: kept });
+		expect(buildLogSource(done, finished + 2 * MINUTE_MS)).toEqual({ kind: "none" });
 	});
 });
 

@@ -23,14 +23,13 @@ func TestGetConfigReturnsTheConfiguredDefaults(t *testing.T) {
 	defaults := testServiceDefaults()
 	const schemaURL = "https://loco.test/schemas/loco.v1.json"
 	server := NewConfigServer(ConfigSettings{
-		APIVersion:                configAPIVersion,
-		MinCLIVersion:             "v1.2.3",
-		SchemaURL:                 schemaURL,
-		ServiceDefaults:           defaults,
-		APITokenMaxLifetime:       42 * time.Hour,
-		ObservabilityMaxTimeRange: 6 * time.Hour,
-		CountLimits:               limits.Defaults(),
-		DeploymentMode:            configv1.DeploymentMode_DEPLOYMENT_MODE_MULTI_TENANT,
+		APIVersion:          configAPIVersion,
+		MinCLIVersion:       "v1.2.3",
+		SchemaURL:           schemaURL,
+		ServiceDefaults:     defaults,
+		APITokenMaxLifetime: 42 * time.Hour,
+		CountLimits:         limits.Defaults(),
+		DeploymentMode:      configv1.DeploymentMode_DEPLOYMENT_MODE_MULTI_TENANT,
 	}, nil)
 	req := &configv1.GetConfigRequest{}
 	resp, err := server.GetConfig(t.Context(), req)
@@ -42,9 +41,6 @@ func TestGetConfigReturnsTheConfiguredDefaults(t *testing.T) {
 	}
 	if resp.GetApiTokenMaxLifetimeSeconds() != int64((42*time.Hour)/time.Second) {
 		t.Errorf("API token maximum = %d, want 42 hours", resp.GetApiTokenMaxLifetimeSeconds())
-	}
-	if got := resp.GetObservabilityMaxTimeRange().AsDuration(); got != 6*time.Hour {
-		t.Errorf("observability range = %v, want 6h", got)
 	}
 	got := resp.GetServiceDefaults()
 	if got.GetCpuTarget() != defaults.CPUTarget {

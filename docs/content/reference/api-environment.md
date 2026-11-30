@@ -154,7 +154,6 @@ A dashboard sign-in, `loco login` and `loco login --device` keep their state in 
 | `CLICKHOUSE_QUERY_TIMEOUT` | `10s` | Limit on each ClickHouse query, in whole seconds. |
 | `LOCO_OBSERVABILITY_DEFAULT_LIMIT` | `1000` | Rows a query returns when it sets no limit. |
 | `LOCO_OBSERVABILITY_MAX_LIMIT` | `10000` | Most rows a query may request. |
-| `LOCO_OBSERVABILITY_MAX_TIME_RANGE` | `720h` | Longest time range of a query. |
 | `LOCO_OBSERVABILITY_MAX_BUCKETS` | `1440` | Most buckets of a bucketed query. |
 | `LOCO_REQUEST_METRICS_MAX_GROUPS` | `10000` | Most time/region/path groups a path breakdown may produce. The query fails if it exceeds the limit. |
 | `LOCO_REQUEST_METRICS_MAX_MEMORY_BYTES` | `268435456` | ClickHouse memory limit for one path breakdown. |

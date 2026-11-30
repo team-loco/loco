@@ -17,8 +17,8 @@ service ConfigService {
 message GetConfigRequest {}
 
 message GetConfigResponse {
-  reserved 3;
-  reserved "auth";
+  reserved 3, 10;
+  reserved "auth", "observability_max_time_range";
 
   DefaultServiceConfig service_defaults = 1;
   string min_cli_version = 2;
@@ -30,7 +30,6 @@ message GetConfigResponse {
   CountLimits count_limits = 8;
   // history_retention applies across the installation and cannot be overridden per organization.
   HistoryRetention history_retention = 9;
-  google.protobuf.Duration observability_max_time_range = 10;
   string api_version = 11;
   bool web_auth_enabled = 12;
   // the region code new services default to, from LOCO_DEFAULT_REGION; empty when unset or when

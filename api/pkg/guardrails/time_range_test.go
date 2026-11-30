@@ -10,14 +10,14 @@ import (
 )
 
 func TestHistoryQueriesValidateTimestampPresenceAndPrecision(t *testing.T) {
-	cfg := Limits{MaxTimeRange: testMaxRange, MaxBuckets: math.MaxInt32}
+	cfg := Limits{MaxBuckets: math.MaxInt32}
 	checks := []struct {
 		name     string
 		validate func(start, end *timestamppb.Timestamp) error
 	}{
 		{name: "logs", validate: func(start, end *timestamppb.Timestamp) error {
 			req := &observabilityv1.QueryLogsRequest{WorkspaceId: testWorkspaceID, StartTime: start, EndTime: end}
-			return validated(req, func() error { return ValidateLogsRequest(req, cfg) })
+			return validated(req, func() error { return ValidateLogsRequest(req) })
 		}},
 		{name: "log buckets", validate: func(start, end *timestamppb.Timestamp) error {
 			req := &observabilityv1.QueryLogBucketsRequest{
@@ -34,7 +34,7 @@ func TestHistoryQueriesValidateTimestampPresenceAndPrecision(t *testing.T) {
 				WorkspaceId: testWorkspaceID, StartTime: start, EndTime: end,
 				MetricName: "dogfood.time.range", IntervalSeconds: 1, Aggregation: "avg",
 			}
-			return validated(req, func() error { return ValidateMetricsRequest(req, cfg) })
+			return validated(req, func() error { return ValidateMetricsRequest(req) })
 		}},
 		{name: "traces", validate: func(start, end *timestamppb.Timestamp) error {
 			req := &observabilityv1.ListTracesRequest{
@@ -42,7 +42,7 @@ func TestHistoryQueriesValidateTimestampPresenceAndPrecision(t *testing.T) {
 				StartTime: start,
 				EndTime:   end,
 			}
-			return validated(req, func() error { return ValidateListTracesRequest(req, cfg) })
+			return validated(req, func() error { return ValidateListTracesRequest(req) })
 		}},
 		{name: "trace buckets", validate: func(start, end *timestamppb.Timestamp) error {
 			req := &observabilityv1.QueryTraceBucketsRequest{
@@ -71,14 +71,6 @@ func TestHistoryQueriesValidateTimestampPresenceAndPrecision(t *testing.T) {
 		{name: "explicit epoch", start: epoch, end: epoch, valid: true},
 		{name: "recent", start: timestamppb.New(now.Add(-time.Minute)), end: timestamppb.New(now), valid: true},
 		{name: "equal times", start: timestamppb.New(now), end: timestamppb.New(now), valid: true},
-		{
-			name:  "maximum duration",
-			start: timestamppb.New(now.Add(-testMaxRange)), end: timestamppb.New(now), valid: true,
-		},
-		{
-			name:  "duration exceeded",
-			start: timestamppb.New(now.Add(-testMaxRange - time.Nanosecond)), end: timestamppb.New(now),
-		},
 		{name: "reversed", start: timestamppb.New(now), end: timestamppb.New(now.Add(-time.Minute))},
 		{name: "minimum nanos", start: timestamppb.New(minimum), end: timestamppb.New(minimum), valid: true},
 		{name: "maximum nanos", start: timestamppb.New(maximum), end: timestamppb.New(maximum), valid: true},

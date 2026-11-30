@@ -31,12 +31,18 @@ func (s *ObservabilityServer) TailLogs(
 	stream observabilityv1connect.ObservabilityServiceTailLogsServerStream,
 ) (err error) {
 	started := time.Now()
-	if validationErr := guardrails.ValidateTailRequest(req, s.cfg.Limits, started); validationErr != nil {
+	if validationErr := guardrails.ValidateTailRequest(req, started); validationErr != nil {
 		return connect.NewError(connect.CodeInvalidArgument, publicInvalidRequest).WithCause(validationErr)
 	}
 	query, err := s.logQuery(ctx, req)
 	if err != nil {
 		return err
+	}
+	if start := req.GetStartTime(); start != nil {
+		err = s.checkRetention(ctx, req.GetWorkspaceId(), req.GetInstallation(), logRetention, start.AsTime())
+		if err != nil {
+			return err
+		}
 	}
 	ctx, stop, err := auth.GuardStream(ctx, func(check context.Context) error {
 		return s.authorizeRead(

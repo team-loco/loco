@@ -8,41 +8,47 @@ import (
 	"strings"
 	"time"
 
+	"connectrpc.com/connect/v2"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	observabilityv1 "github.com/team-loco/loco/gen/go/loco/observability/v1"
 	"github.com/team-loco/loco/internal/clickhouse"
+	"github.com/team-loco/loco/internal/rpcerr"
 )
 
 var (
 	errNonCanonicalID = errors.New("IDs must be lowercase UUIDs")
-	errStartTooOld    = errors.New("start_time is older than the maximum time range")
 	errStartInFuture  = errors.New("start_time is in the future")
 	errTimestampRange = errors.New("timestamp is outside nanosecond precision range")
 	errTooManyBuckets = errors.New("time range holds too many buckets")
+
+	errStartBeforeRetention = rpcerr.NewCoded(connect.CodeInvalidArgument, "start_time is older than the retention")
 )
+
+// retentionClockSkew is how far a client's clock may run behind the API's when it asks for its
+// whole retention.
+const retentionClockSkew = 5 * time.Minute
 
 // Limits bounds what one query may ask for.
 type Limits struct {
 	DefaultLimit int32
 	MaxLimit     int32
-	MaxTimeRange time.Duration
 	MaxBuckets   int32
 }
 
 // ValidateLogsRequest validates the query parameters for a logs request.
-func ValidateLogsRequest(req *observabilityv1.QueryLogsRequest, limits Limits) error {
+func ValidateLogsRequest(req *observabilityv1.QueryLogsRequest) error {
 	if err := validateCanonicalIDs(req.GetWorkspaceId(), req.GetEnvironmentId(), req.GetResourceIds()); err != nil {
 		return err
 	}
-	return validateQueryTimeRange(req.GetStartTime(), req.GetEndTime(), limits.MaxTimeRange)
+	return validateQueryTimeRange(req.GetStartTime(), req.GetEndTime())
 }
 
 func ValidateLogBucketsRequest(req *observabilityv1.QueryLogBucketsRequest, limits Limits) error {
 	if err := validateCanonicalIDs(req.GetWorkspaceId(), req.GetEnvironmentId(), req.GetResourceIds()); err != nil {
 		return err
 	}
-	if err := validateQueryTimeRange(req.GetStartTime(), req.GetEndTime(), limits.MaxTimeRange); err != nil {
+	if err := validateQueryTimeRange(req.GetStartTime(), req.GetEndTime()); err != nil {
 		return err
 	}
 	buckets := clickhouse.BucketCount(req.GetStartTime().AsTime(), req.GetEndTime().AsTime(), req.GetIntervalSeconds())
@@ -53,11 +59,11 @@ func ValidateLogBucketsRequest(req *observabilityv1.QueryLogBucketsRequest, limi
 }
 
 // ValidateMetricsRequest validates the query parameters for a metrics request.
-func ValidateMetricsRequest(req *observabilityv1.QueryMetricsRequest, limits Limits) error {
+func ValidateMetricsRequest(req *observabilityv1.QueryMetricsRequest) error {
 	if err := validateCanonicalIDs(req.GetWorkspaceId(), req.GetEnvironmentId(), req.GetResourceIds()); err != nil {
 		return err
 	}
-	return validateQueryTimeRange(req.GetStartTime(), req.GetEndTime(), limits.MaxTimeRange)
+	return validateQueryTimeRange(req.GetStartTime(), req.GetEndTime())
 }
 
 func ValidateRequestMetricsRequest(req *observabilityv1.QueryRequestMetricsRequest, limits Limits) error {
@@ -68,7 +74,7 @@ func ValidateRequestMetricsRequest(req *observabilityv1.QueryRequestMetricsReque
 	); err != nil {
 		return err
 	}
-	if err := validateQueryTimeRange(req.GetStartTime(), req.GetEndTime(), limits.MaxTimeRange); err != nil {
+	if err := validateQueryTimeRange(req.GetStartTime(), req.GetEndTime()); err != nil {
 		return err
 	}
 	count := clickhouse.BucketCount(req.GetStartTime().AsTime(), req.GetEndTime().AsTime(), req.GetIntervalSeconds())
@@ -79,19 +85,24 @@ func ValidateRequestMetricsRequest(req *observabilityv1.QueryRequestMetricsReque
 }
 
 // ValidateTailRequest validates a tail logs request.
-func ValidateTailRequest(req *observabilityv1.TailLogsRequest, limits Limits, now time.Time) error {
+func ValidateTailRequest(req *observabilityv1.TailLogsRequest, now time.Time) error {
 	if err := validateCanonicalIDs(req.GetWorkspaceId(), req.GetEnvironmentId(), req.GetResourceIds()); err != nil {
 		return err
 	}
 	if req.GetStartTime() == nil {
 		return nil
 	}
-	start := req.GetStartTime().AsTime()
-	if start.After(now) {
+	if req.GetStartTime().AsTime().After(now) {
 		return errStartInFuture
 	}
-	if now.Sub(start) > limits.MaxTimeRange {
-		return fmt.Errorf("%w of %v", errStartTooOld, limits.MaxTimeRange)
+	return nil
+}
+
+// ValidateRetention rejects a start older than the days of signal the scope keeps.
+func ValidateRetention(start, now time.Time, signal string, days int32) error {
+	oldest := now.Add(-time.Duration(days)*24*time.Hour - retentionClockSkew)
+	if start.Before(oldest) {
+		return errStartBeforeRetention.Detail("%s are kept for %d days", signal, days)
 	}
 	return nil
 }
@@ -100,11 +111,11 @@ func ValidateTraceScope(scope *observabilityv1.TraceScope) error {
 	return validateCanonicalIDs(scope.GetWorkspaceId(), scope.GetEnvironmentId(), scope.GetResourceIds())
 }
 
-func ValidateListTracesRequest(req *observabilityv1.ListTracesRequest, limits Limits) error {
+func ValidateListTracesRequest(req *observabilityv1.ListTracesRequest) error {
 	if err := ValidateTraceScope(req.GetScope()); err != nil {
 		return err
 	}
-	return validateQueryTimeRange(req.GetStartTime(), req.GetEndTime(), limits.MaxTimeRange)
+	return validateQueryTimeRange(req.GetStartTime(), req.GetEndTime())
 }
 
 // ValidateTraceBucketsRequest also bounds the number of buckets the range spans.
@@ -112,7 +123,7 @@ func ValidateTraceBucketsRequest(req *observabilityv1.QueryTraceBucketsRequest, 
 	if err := ValidateTraceScope(req.GetScope()); err != nil {
 		return err
 	}
-	if err := validateQueryTimeRange(req.GetStartTime(), req.GetEndTime(), limits.MaxTimeRange); err != nil {
+	if err := validateQueryTimeRange(req.GetStartTime(), req.GetEndTime()); err != nil {
 		return err
 	}
 	buckets := clickhouse.BucketCount(req.GetStartTime().AsTime(), req.GetEndTime().AsTime(), req.GetIntervalSeconds())
@@ -144,7 +155,7 @@ func validateCanonicalIDs(workspaceID, environmentID string, resourceIDs []strin
 	return nil
 }
 
-func validateQueryTimeRange(startTimestamp, endTimestamp *timestamppb.Timestamp, maxRange time.Duration) error {
+func validateQueryTimeRange(startTimestamp, endTimestamp *timestamppb.Timestamp) error {
 	if err := startTimestamp.CheckValid(); err != nil {
 		return err
 	}
@@ -155,9 +166,6 @@ func validateQueryTimeRange(startTimestamp, endTimestamp *timestamppb.Timestamp,
 	end := endTimestamp.AsTime()
 	if !time.Unix(0, start.UnixNano()).Equal(start) || !time.Unix(0, end.UnixNano()).Equal(end) {
 		return errTimestampRange
-	}
-	if end.Sub(start) > maxRange {
-		return fmt.Errorf("time range exceeds maximum of %v", maxRange)
 	}
 	return nil
 }

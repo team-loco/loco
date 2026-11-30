@@ -467,15 +467,14 @@ func newDeps(
 		clusterSilenceSweeper:  sweepers.NewClusterSilenceSweeper(pool, clusterSilentAfter, ac.HeartbeatInterval),
 
 		config: service.NewConfigServer(service.ConfigSettings{
-			APIVersion:                ac.Version,
-			MinCLIVersion:             ac.MinCLIVersion,
-			SchemaURL:                 ac.SchemaURL,
-			ServiceDefaults:           ac.ServiceDefaults,
-			AuthIssuers:               ac.AuthIssuers,
-			OrgLinks:                  ac.OrgLinks,
-			APITokenMaxLifetime:       ac.Tokens.MaxAPITokenDuration,
-			ObservabilityMaxTimeRange: ac.Observability.Limits.MaxTimeRange,
-			CountLimits:               ac.CountLimits,
+			APIVersion:          ac.Version,
+			MinCLIVersion:       ac.MinCLIVersion,
+			SchemaURL:           ac.SchemaURL,
+			ServiceDefaults:     ac.ServiceDefaults,
+			AuthIssuers:         ac.AuthIssuers,
+			OrgLinks:            ac.OrgLinks,
+			APITokenMaxLifetime: ac.Tokens.MaxAPITokenDuration,
+			CountLimits:         ac.CountLimits,
 			HistoryRetention: &configv1.HistoryRetention{
 				BuildImagesPerResource: ac.ImageSweep.Retention,
 				Events:                 durationpb.New(ac.EventsRetention),
@@ -556,9 +555,11 @@ func newDeps(
 		secret: service.NewSecretServer(
 			pool, queries, secretKeyProvider, ac.SecretLimits, ac.CountLimits,
 		),
-		observability: service.NewObservabilityServer(clickhouse, authorizer, queries, ac.Observability),
-		registryKey:   registryKeyHandler,
-		ready:         newReadyHandler(pool, transitKeys.Ingest),
+		observability: service.NewObservabilityServer(
+			clickhouse, authorizer, queries, ac.CountLimits, ac.Observability,
+		),
+		registryKey: registryKeyHandler,
+		ready:       newReadyHandler(pool, transitKeys.Ingest),
 	}, nil
 }
 
