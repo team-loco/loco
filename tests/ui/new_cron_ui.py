@@ -124,7 +124,8 @@ with session(out) as browser:
     assert sql(state, f"SELECT type FROM resources WHERE id='{resource}';") == "cron"
     expect(page.get_by_role("heading", level=1)).to_have_text(name)
     expect(page.get_by_role("button", name="Run now", exact=True)).to_be_visible()
-    expect(page.locator("dd", has_text="Every day at 03:00")).to_be_visible()
+    expect(page.get_by_text("Every day at 03:00", exact=True)).to_be_visible()
+    expect(page.get_by_text("Cron", exact=True)).to_be_visible()
     # A missed run shows inline among the runs with the run that was still going.
     missed_row = page.get_by_role("row").filter(has_text="Missed")
     expect(missed_row).to_contain_text(f"Run {blocker[-8:]} was still going")
@@ -137,7 +138,8 @@ with session(out) as browser:
         "SetCronPaused",
         lambda body: body.get("resourceId") == resource and body.get("paused") is True,
     ):
-        page.get_by_role("button", name="Pause", exact=True).click()
+        page.get_by_role("button", name="More actions", exact=True).click()
+        page.get_by_role("menuitem", name="Pause schedule", exact=True).click()
     assert not errors, errors
     context.close()
 

@@ -1,6 +1,15 @@
 import { useMutation, useTransport } from "@connectrpc/connect-query";
 import { useQuery as useTanstackQuery, useQueryClient } from "@tanstack/react-query";
-import { EllipsisIcon, PauseIcon, PlayIcon, ScrollTextIcon, Settings2Icon, Trash2Icon } from "lucide-react";
+import {
+	CalendarIcon,
+	ClockIcon,
+	EllipsisIcon,
+	PauseIcon,
+	PlayIcon,
+	ScrollTextIcon,
+	Settings2Icon,
+	Trash2Icon,
+} from "lucide-react";
 import { parseAsString, parseAsStringLiteral, useQueryStates } from "nuqs";
 import { useState } from "react";
 import { Link, useNavigate } from "react-router";
@@ -25,19 +34,24 @@ import { withCode } from "@/components/design/InlineCode";
 import { EmptyState } from "@/components/design/EmptyState";
 import { Page } from "@/components/design/Page";
 import { ToggleChip } from "@/components/design/ToggleChip";
-import { ResourceStatusBadge } from "@/components/design/StatusBadge";
+import { Notice } from "@/components/design/Notice";
+import { StatusBadge } from "@/components/design/StatusBadge";
+import { ToggleGroup, ToggleGroupItem } from "@/components/design/ToggleGroup";
 import { useOrgWorkspace } from "@/context/ContextProvider";
 import { NEEDS_ADMIN, NEEDS_WRITE, scopeLevel, useMyScopes } from "@/hooks/useMyScopes";
 import { useNow } from "@/hooks/useNow";
 import { useWidth } from "@/hooks/useWidth";
 import { workspaceResourcesKey, workspaceResourcesOptions } from "@/hooks/workspaceResources";
-import { configuredCron } from "@/lib/cron";
+import { configuredCron, describeSchedule } from "@/lib/cron";
+import { nextRuns } from "@/lib/cron-times";
 import { deploymentImage, deploymentRegions, getCronSpec } from "@/lib/deployment-utils";
 import { windowValues } from "@/lib/obs-time";
 import { toastConnectError } from "@/lib/error-handler";
 import { environmentStatus } from "@/lib/resource-status";
 import { buildLogsPath, observabilityPath, resourcePath, resourcesPath, withEnv } from "@/lib/routes";
+import { formatDateTime, maybeTsMs } from "@/lib/time";
 import { toast } from "@/lib/toast";
+import { useTimePreferences } from "@/lib/use-time-preferences";
 import { DeploymentsSection } from "@/pages/resource/DeploymentsSection";
 import { RollbackDialogContent } from "@/pages/resource/Dialogs";
 import { buildRegions, rollbackChoices, specChoices, type RegionView } from "@/pages/resource/model";
@@ -45,14 +59,19 @@ import { createDeployments } from "@/pages/resource/redeploy";
 import { Switcher } from "@/pages/resource/ResourceHeader";
 import { SpecDialogContent } from "@/pages/resource/SpecDialog";
 
-import { runLogQuery } from "./runs";
+import { defaultRange, RANGES } from "./chart";
+import { CronChart } from "./CronChart";
+import { CronIncident } from "./CronIncident";
+import { CronSchedule } from "./CronSchedule";
+import { logWindow, runLogQuery } from "./runs";
+import { CRON_STATE_STYLE, cronSnapshot, cronState } from "./state";
 import { CronRuns, RUN_PARAMS } from "./CronRuns";
 import { CronRunSheet } from "./CronRunSheet";
 import { CronSettingsView } from "./CronSettings";
-import { CronSummary } from "./CronSummary";
 import { useCronActions } from "./useCronActions";
 
 const CLOCK_TICK_MS = 30_000;
+const HISTORY = ["runs", "deployments"] as const;
 
 type Modal =
 	| { kind: "spec"; deploymentId: string; compareId: string | null; shown: Deployment[] }
@@ -78,12 +97,15 @@ export function CronPage({
 	const transport = useTransport();
 	const queryClient = useQueryClient();
 	const nowMs = useNow(CLOCK_TICK_MS).getTime();
+	const pref = useTimePreferences();
 	const [titleWidth, measureTitle] = useWidth();
 	const { resourceLevel } = useMyScopes();
-	const [{ run: runId, env, tab }, setParams] = useQueryStates({
+	const [{ run: runId, env, tab, history, range }, setParams] = useQueryStates({
 		run: RUN_PARAMS.run,
 		env: parseAsString,
 		tab: parseAsStringLiteral(["overview", "settings"] as const).withDefault("overview"),
+		history: parseAsStringLiteral(HISTORY).withDefault("runs"),
+		range: parseAsStringLiteral(RANGES.map((r) => r.value)),
 	});
 	const [modal, setModal] = useState<Modal | null>(null);
 	const [settingsOpened, setSettingsOpened] = useState(tab === "settings");
@@ -116,13 +138,13 @@ export function CronPage({
 	const canWrite = level >= scopeLevel(Scope.WRITE);
 	const canDelete = level >= scopeLevel(Scope.ADMIN);
 	const envParam: Record<string, string> = env === null ? {} : { env };
-	const logsLink = (query: string | null, range: { from: number; to: number } | null = null): string | undefined =>
+	const logsLink = (query: string | null, window: { from: number; to: number } | null = null): string | undefined =>
 		hasWs
 			? observabilityPath(activeOrgId, activeWorkspaceId, "logs", {
 					...envParam,
 					r: [resource.slug],
 					q: query,
-					...(range === null ? {} : windowValues({ kind: "absolute", ...range })),
+					...(window === null ? {} : windowValues({ kind: "absolute", ...window })),
 				})
 			: undefined;
 	const runLogsLink = (id: string, from: number, to: number) => logsLink(runLogQuery(id), { from, to });
@@ -167,6 +189,37 @@ export function CronPage({
 
 	const canAct = canWrite && !actions.pending && environmentId !== undefined;
 	const writeHint = canWrite ? undefined : NEEDS_WRITE;
+	const snapshot = cronSnapshot(environment);
+	const state = cronState(paused, snapshot.active, snapshot.last);
+	const failed = state === "failing" ? snapshot.last : undefined;
+	const incident = snapshot.active ?? failed;
+	const schedule = config?.schedule ?? version?.schedule ?? "";
+	const timeZone = (config?.timeZone ?? version?.timeZone ?? "") || "UTC";
+	const nextLabel = snapshot.nextMs === undefined ? "" : formatDateTime(snapshot.nextMs, false, false, pref);
+	const stepMs = (() => {
+		const [first, second] = nextRuns(schedule, timeZone, nowMs, 2);
+		return first === undefined || second === undefined ? undefined : second - first;
+	})();
+	const chartRange = range ?? defaultRange(stepMs);
+	const changeSchedule = () => {
+		void setParams({ tab: "settings" }, { history: "push" }).then(() => {
+			requestAnimationFrame(() => document.getElementById("set-run")?.scrollIntoView());
+		});
+	};
+	const historyToggle = (
+		<ToggleGroup
+			variant="segmented"
+			aria-label="History"
+			value={[history]}
+			onValueChange={(v: string[]) => {
+				const next = HISTORY.find((h) => h === v[0]);
+				if (next !== undefined) void setParams({ history: next === "runs" ? null : next });
+			}}
+		>
+			<ToggleGroupItem value="runs">Runs</ToggleGroupItem>
+			<ToggleGroupItem value="deployments">Deployments</ToggleGroupItem>
+		</ToggleGroup>
+	);
 	return (
 		<Page className="gap-5">
 			<div className="flex flex-wrap items-start justify-between gap-4">
@@ -181,12 +234,25 @@ export function CronPage({
 							</h1>
 							<Switcher items={switcher} currentId={resource.id} offset={titleWidth + 4} />
 						</div>
-						<ResourceStatusBadge status={environment?.status} />
+						<span
+							data-slot="cron-type"
+							className="inline-flex h-6 items-center gap-[5px] rounded-[5px] px-2 text-[12.5px] text-fg2 shadow-[inset_0_0_0_1px_var(--line2)] [&_svg]:size-3.5 [&_svg]:text-fg3"
+						>
+							<ClockIcon />
+							Cron
+						</span>
+						{state !== "scheduled" && <StatusBadge {...CRON_STATE_STYLE[state]} />}
 					</div>
 					{(resource.description ?? "") !== "" && <p className="m-0 text-[13.5px] text-fg2">{resource.description}</p>}
+					{tab === "settings" && schedule !== "" && (
+						<span className="text-[14px] text-fg2">
+							{describeSchedule(schedule)} <span className="text-fg3">({timeZone})</span>
+						</span>
+					)}
 				</div>
 				<div className="flex max-w-full shrink-0 flex-wrap items-center gap-2">
 					<Button
+						variant="outline"
 						size="sm"
 						disabled={!canAct || paused}
 						title={writeHint ?? (paused ? "Resume the cron job to run it" : undefined)}
@@ -194,16 +260,6 @@ export function CronPage({
 					>
 						<PlayIcon />
 						Run now
-					</Button>
-					<Button
-						variant="outline"
-						size="sm"
-						disabled={!canAct}
-						title={writeHint}
-						onClick={() => void actions.setPaused(!paused)}
-					>
-						{paused ? <PlayIcon /> : <PauseIcon />}
-						{paused ? "Resume" : "Pause"}
 					</Button>
 					<ToggleChip
 						variant="button"
@@ -220,7 +276,15 @@ export function CronPage({
 						<DropdownMenuTrigger render={<Button variant="outline" size="icon" aria-label="More actions" />}>
 							<EllipsisIcon />
 						</DropdownMenuTrigger>
-						<DropdownMenuContent align="end" className="w-auto min-w-[180px] rounded-lg p-1">
+						<DropdownMenuContent align="end" className="w-auto min-w-[200px] rounded-lg p-1">
+							<DropdownMenuItem disabled={!canAct} title={writeHint} onClick={() => void actions.setPaused(!paused)}>
+								{paused ? <PlayIcon className="text-fg3" /> : <PauseIcon className="text-fg3" />}
+								{paused ? "Resume schedule" : "Pause schedule"}
+							</DropdownMenuItem>
+							<DropdownMenuItem disabled={environmentId === undefined} onClick={changeSchedule}>
+								<CalendarIcon className="text-fg3" />
+								Change schedule
+							</DropdownMenuItem>
 							<DropdownMenuItem disabled={logsLink(null) === undefined} render={<Link to={logsLink(null) ?? ""} />}>
 								<ScrollTextIcon className="text-fg3" />
 								Logs
@@ -267,39 +331,99 @@ export function CronPage({
 				<>
 					{environmentId !== undefined && (
 						<>
-							<CronSummary
+							{paused && (
+								<Notice
+									tone="info"
+									action={
+										<Button
+											variant="outline"
+											size="sm"
+											disabled={!canAct}
+											title={writeHint}
+											onClick={() => void actions.setPaused(false)}
+										>
+											Resume schedule
+										</Button>
+									}
+								>
+									Schedule paused. No runs start until you resume it, and Run now is off too.
+								</Notice>
+							)}
+							{incident !== undefined && (
+								<CronIncident
+									run={incident}
+									kind={snapshot.active === undefined ? "failed" : "running"}
+									next={paused || nextLabel === "" ? "" : nextLabel}
+									nowMs={nowMs}
+									workspaceId={resource.workspaceId}
+									environmentId={envId}
+									resourceId={resource.id}
+									canWrite={canWrite}
+									canceling={actions.pending}
+									logsHref={(() => {
+										const started = maybeTsMs(incident.startedAt);
+										const span = logWindow(started, maybeTsMs(incident.finishedAt), nowMs);
+										return runLogsLink(incident.id, span.from, span.to);
+									})()}
+									onOpenRun={(id) => void setParams({ run: id })}
+									onCancel={(id) => void actions.cancelRun(id)}
+								/>
+							)}
+							<CronSchedule
 								config={config}
 								version={version}
-								environment={environment}
 								paused={paused}
+								last={snapshot.last}
+								nextMs={snapshot.nextMs}
 								nowMs={nowMs}
-								canWrite={canWrite}
-								canceling={actions.pending}
+								onChange={changeSchedule}
 								onOpenRun={(id) => void setParams({ run: id })}
-								onCancel={(id) => void actions.cancelRun(id)}
 							/>
-							<CronRuns resourceId={resource.id} environmentId={envId} regions={regionNames} nowMs={nowMs} />
+							<CronChart
+								resourceId={resource.id}
+								environmentId={envId}
+								regions={regionNames}
+								range={chartRange}
+								onRange={(next) => void setParams({ range: next })}
+								selectedRunId={runId}
+								firstRun={paused ? "" : nextLabel}
+								nowMs={nowMs}
+								onOpenRun={(id) => void setParams({ run: id })}
+							/>
 						</>
 					)}
-					<DeploymentsSection
-						resourceName={resource.name}
-						environmentId={environmentId}
-						nowMs={nowMs}
-						resourceId={resource.id}
-						workspaceId={resource.workspaceId}
-						regions={regions}
-						buildLogsHref={buildLogsHref}
-						canWrite={canWrite}
-						onRollback={(target, current) => {
-							if (canWrite) setModal({ kind: "rollback", target, current });
-						}}
-						onViewSpec={(dep, shown) => {
-							setModal({ kind: "spec", deploymentId: dep.id, compareId: null, shown: [dep, ...shown] });
-						}}
-						onCompareSpec={(from, to) => {
-							setModal({ kind: "spec", deploymentId: from.id, compareId: to.id, shown: [from, to] });
-						}}
-					/>
+					{history === "runs" && environmentId !== undefined ? (
+						<CronRuns
+							title={historyToggle}
+							resourceId={resource.id}
+							environmentId={envId}
+							regions={regionNames}
+							nowMs={nowMs}
+						/>
+					) : (
+						<>
+							{environmentId !== undefined && <div className="-mb-2">{historyToggle}</div>}
+							<DeploymentsSection
+								resourceName={resource.name}
+								environmentId={environmentId}
+								nowMs={nowMs}
+								resourceId={resource.id}
+								workspaceId={resource.workspaceId}
+								regions={regions}
+								buildLogsHref={buildLogsHref}
+								canWrite={canWrite}
+								onRollback={(target, current) => {
+									if (canWrite) setModal({ kind: "rollback", target, current });
+								}}
+								onViewSpec={(dep, shown) => {
+									setModal({ kind: "spec", deploymentId: dep.id, compareId: null, shown: [dep, ...shown] });
+								}}
+								onCompareSpec={(from, to) => {
+									setModal({ kind: "spec", deploymentId: from.id, compareId: to.id, shown: [from, to] });
+								}}
+							/>
+						</>
+					)}
 				</>
 			)}
 			<CronRunSheet
