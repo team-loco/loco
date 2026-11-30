@@ -21,10 +21,10 @@ starts no database.
    (`git worktree add --detach <dir> origin/main`, then `bun install` in its `web/`). Each prints
    its localhost URL. Clicks change real staging data, so shots only read.
 2. Write a shots spec in the scratchpad. `scripts/staging.py` reads `name`, `path`,
-   `ready_selector`, `steps`, `respond` (`url`, `json`, `status`), `themes` and `crop`
-   (`"full"`, else the 1440×900 viewport) from the format below. `{workspace}` in a path is the signed-in user's
-   landing workspace, `/org/<id>/wks/<id>`. `respond` shows states staging lacks, for example an
-   empty workspace:
+   `ready_selector`, `steps`, `exclude_animations`, `respond` (`url`, `json`, `status`), `themes`
+   and `crop` (`"full"`, else the 1440×900 viewport) from the format below. `{workspace}` in a
+   path is the signed-in user's landing workspace, `/org/<id>/wks/<id>`. `respond` shows states
+   staging lacks, for example an empty workspace:
 
    ```json
    {"shots": [{"name": "logs-empty", "path": "{workspace}/observability?view=logs",
