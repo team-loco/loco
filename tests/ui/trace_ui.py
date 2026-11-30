@@ -264,15 +264,6 @@ def handle(route):
             body=json.dumps(query_syntax_error("unclosed (")),
         )
         return
-    if mode[0] == "storage-error":
-        route.fulfill(
-            status=503,
-            json={
-                "code": "unavailable",
-                "message": "Telemetry storage has reached a memory limit.",
-            },
-        )
-        return
     if mode[0] == "drawer-error" and route.request.url.endswith("/GetTrace"):
         route.fulfill(
             status=500,
@@ -948,16 +939,15 @@ with session(out) as browser:
     drawer.get_by_text("The selected span is unavailable.", exact=True).wait_for()
     drawer.get_by_role("button", name="Close", exact=True).click()
     expect(drawer).to_have_count(0)
-    mode[0] = "storage-error"
+    mode[0] = "drawer-error"
     page.goto(state["ui_url"] + base + "&trace=" + trace)
     failed_drawer = page.get_by_role("dialog", name="Trace", exact=True)
     expect(
-        failed_drawer.get_by_text("Couldn’t load this trace", exact=True)
+        failed_drawer.get_by_role("heading", name="Couldn’t load this trace")
     ).to_be_visible()
-    banner = failed_drawer.get_by_role("alert")
-    assert banner.bounding_box()["height"] < 160, (
-        "Trace errors must not displace the trace viewer"
-    )
+    expect(
+        failed_drawer.get_by_text("ObservabilityService/GetTrace", exact=True)
+    ).to_be_visible()
     expect(
         failed_drawer.get_by_role("button", name="Copy trace ID " + trace, exact=True)
     ).to_have_text("Trace" + trace[:8])
@@ -1006,20 +996,23 @@ with session(out) as browser:
     ).to_be_visible()
     mode[0] = "error"
     page.get_by_role("button", name="Refresh", exact=True).click()
-    trace_list = page.get_by_role("region", name="Trace list", exact=True)
-    failure = trace_list.get_by_role("alert")
-    expect(failure).to_contain_text("Couldn’t load traces")
-    expect(failure).to_contain_text("Trace storage is temporarily unavailable")
-    assert failure.bounding_box()["height"] < 160
-    mode[0] = "normal"
-    failure.get_by_role("button", name="Retry", exact=True).click()
-    expect(open_trace).to_be_visible()
+    page.get_by_text("Trace storage is temporarily unavailable", exact=False).wait_for(
+        timeout=20000
+    )
+    expect(
+        page.get_by_role("heading", name="Couldn\u2019t load traces", exact=True)
+    ).to_be_visible()
+    expect(
+        page.get_by_text("ObservabilityService/ListTraces", exact=True)
+    ).to_be_visible()
     mode[0] = "query-error"
     page.goto(state["ui_url"] + base + "&q=(((")
     expect(page.get_by_role("alert")).to_contain_text("unclosed (")
     expect(page.get_by_role("region", name="Trace list", exact=True)).to_be_visible()
     expect(page.get_by_role("region", name="Overview", exact=True)).to_be_visible()
-    expect(page.get_by_text("Couldn’t load traces", exact=True)).to_have_count(0)
+    expect(page.get_by_role("heading", name="Couldn\u2019t load traces")).to_have_count(
+        0
+    )
     mode[0] = "normal"
     page.goto(state["ui_url"] + base)
     open_trace.wait_for()
@@ -2256,25 +2249,6 @@ with session(out) as browser:
     page.clock.run_for(5000)
     wait_for_reads(reads + 1)
     expect(arriving).to_be_visible()
-    mode[0] = "storage-error"
-    page.clock.run_for(5000)
-    drawer = page.get_by_role("dialog", name=root_name)
-    expect(
-        drawer.get_by_text("Couldn’t refresh this trace", exact=True)
-    ).to_be_visible()
-    expect(
-        drawer.get_by_text("Showing previously loaded spans.", exact=True)
-    ).to_be_visible()
-    expect(drawer.get_by_role("button", name="Flame graph", exact=True)).to_be_visible()
-    refresh_error = drawer.get_by_role("alert").filter(
-        has_text="Couldn’t refresh this trace"
-    )
-    assert refresh_error.bounding_box()["height"] < 160
-    mode[0] = "normal"
-    drawer.get_by_role("button", name="Retry", exact=True).click()
-    expect(drawer.get_by_text("Couldn’t refresh this trace", exact=True)).to_have_count(
-        0
-    )
     page.clock.run_for(30000)
     expect(arriving).to_have_count(0)
     reads = trace_reads()

@@ -3,7 +3,7 @@ import { toast } from "@/lib/toast";
 
 import { Button } from "@/components/design/Button";
 import { useCopy } from "@/hooks/useCopy";
-import { getErrorDetail, requestId as errorRequestId } from "@/lib/error-handler";
+import { getErrorMessage } from "@/lib/error-handler";
 import { cn } from "@/lib/utils";
 
 interface ErrorCardProps {
@@ -15,8 +15,10 @@ interface ErrorCardProps {
 export function ErrorCard({ error, fallbackMessage = "Failed to load data", minHeight = "min-h-96" }: ErrorCardProps) {
 	const [copiedKey, copy] = useCopy(2000);
 	const copied = copiedKey !== null;
-	const errorMessage = getErrorDetail(error, fallbackMessage);
-	const requestId = errorRequestId(error);
+	const errorMessage = getErrorMessage(error, fallbackMessage);
+	const match = /^(.+?requestId)\s*(.+?)$/i.exec(errorMessage);
+	const mainMessage = match?.[1] ?? errorMessage;
+	const requestId = match?.[2] ?? null;
 
 	const handleCopy = () => {
 		if (requestId !== null) {
@@ -32,7 +34,7 @@ export function ErrorCard({ error, fallbackMessage = "Failed to load data", minH
 					<AlertTriangle className="size-[18px]" />
 				</span>
 				<span className="text-lg font-semibold">Error loading data</span>
-				<p className="m-0 whitespace-pre-wrap text-fg3">{errorMessage}</p>
+				<p className="m-0 whitespace-pre-wrap text-fg3">{mainMessage}</p>
 				{requestId !== null && (
 					<div className="mt-2 flex items-center gap-1.5">
 						<code className="rounded-xs bg-panel2 px-2 py-0.5 font-mono text-sm text-fg2">{requestId}</code>

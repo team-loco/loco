@@ -9,7 +9,7 @@ import { parseAsString, parseAsStringLiteral, useQueryStates } from "nuqs";
 
 import { Button } from "@/components/design/Button";
 import { CellText, DataTable, useDataTable, type DataColumn } from "@/components/design/DataTable";
-import { PartialError } from "@/components/design/ErrorState";
+import { ErrorState } from "@/components/design/ErrorState";
 import { Section } from "@/components/design/Page";
 import { Pager } from "@/components/design/Pager";
 import { ToggleGroup, ToggleGroupItem } from "@/components/design/ToggleGroup";
@@ -18,7 +18,7 @@ import { useHeldWhileClosed } from "@/hooks/useHeldWhileClosed";
 import { scopeReady as canRun } from "@/hooks/observabilityScope";
 import { useTokenPage } from "@/hooks/useTokenPage";
 import { useTraceBuckets } from "@/hooks/useTraceBuckets";
-import { getErrorDetail, isUnimplemented } from "@/lib/error-handler";
+import { isUnimplemented } from "@/lib/error-handler";
 import { formatCount } from "@/lib/format";
 import { resolveWindow, WINDOW_PARSERS, windowValues, type TimeWindow } from "@/lib/obs-time";
 import { pageTokensParser, pagingParsers, tokenPageLabel, tokenPager } from "@/lib/paging";
@@ -263,11 +263,18 @@ function TraceSession({
 		);
 	}
 	const rejected = listed.error === null ? null : queryError(listed.error, query);
-	const listFailure = loading || rejected !== null ? null : listed.error;
+	if (!loading && listed.error !== null && rejected === null) {
+		return (
+			<>
+				{header}
+				<QueryBar valueCounts={valueCounts} />
+				<ErrorState error={listed.error} what="traces" rpc={listTraces} onRetry={browse.refetch} />
+			</>
+		);
+	}
 	// An unfiltered first page with no rows means the range holds no traces at all.
 	const unfilteredFirstPage = pager.page === 0 && query === "";
-	const emptyFirstPage = unfilteredFirstPage && browse.data?.summaries.length === 0;
-	if (emptyFirstPage && listFailure === null) {
+	if (unfilteredFirstPage && browse.data?.summaries.length === 0) {
 		return (
 			<>
 				{header}
@@ -303,7 +310,6 @@ function TraceSession({
 					from={bounds.from}
 					to={bounds.to}
 					onZoom={zoom}
-					onRetry={overview.refetch}
 				/>
 			</Section>
 			<section aria-label="Trace list" className="flex min-w-0 flex-col rounded-card bg-panel">
@@ -324,16 +330,6 @@ function TraceSession({
 						</ToggleGroupItem>
 					</ToggleGroup>
 				</div>
-				{listFailure !== null && (
-					<div className="px-5 py-3">
-						<PartialError
-							title="Couldn’t load traces"
-							detail={getErrorDetail(listFailure, "The trace list request failed")}
-							error={listFailure}
-							onRetry={browse.refetch}
-						/>
-					</div>
-				)}
 				<TraceList
 					traces={traces}
 					loading={loading}
@@ -349,7 +345,7 @@ function TraceSession({
 					onWidths={(next) => {
 						void setParams({ widths: next }, { history: "replace" });
 					}}
-					empty={rejected === null && listFailure === null ? <NoMatches title="No requests match." /> : null}
+					empty={rejected === null ? <NoMatches title="No requests match." /> : null}
 				/>
 				<Pager
 					label={tokenPageLabel(pager.page, params.size, traces.length, total)}

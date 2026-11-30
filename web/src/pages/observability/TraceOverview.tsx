@@ -2,9 +2,8 @@ import type { QueryTraceBucketsResponse } from "@gen/loco/observability/v1/obser
 import { useState, type PointerEvent, type ReactNode } from "react";
 
 import { Skeleton } from "@/components/design/Skeleton";
-import { PartialError } from "@/components/design/ErrorState";
 import { TimeAxis } from "@/components/design/TimeAxis";
-import { getErrorDetail } from "@/lib/error-handler";
+import { getErrorMessage } from "@/lib/error-handler";
 import { formatCount } from "@/lib/format";
 import { tsMs } from "@/lib/time";
 import { useTimePreferences } from "@/lib/use-time-preferences";
@@ -54,7 +53,6 @@ export function TraceOverview({
 	from,
 	to,
 	onZoom,
-	onRetry,
 }: {
 	data: QueryTraceBucketsResponse | undefined;
 	loading: boolean;
@@ -63,7 +61,6 @@ export function TraceOverview({
 	from: number;
 	to: number;
 	onZoom: (from: number, to: number) => void;
-	onRetry: () => Promise<unknown>;
 }) {
 	const timePref = useTimePreferences();
 	const [brush, setBrush] = useState<Brush | null>(null);
@@ -159,10 +156,7 @@ export function TraceOverview({
 					aria-hidden
 					data-slot="chart-brush"
 					className="pointer-events-none absolute inset-y-0 border border-info/55 bg-info/12"
-					style={{
-						left: pct(Math.min(brush.x0, brush.x1)),
-						width: pct(Math.abs(brush.x1 - brush.x0)),
-					}}
+					style={{ left: pct(Math.min(brush.x0, brush.x1)), width: pct(Math.abs(brush.x1 - brush.x0)) }}
 				/>
 			)}
 		</>
@@ -172,12 +166,9 @@ export function TraceOverview({
 
 	if (error !== null) {
 		return (
-			<PartialError
-				title="Couldn’t load the trace overview"
-				detail={getErrorDetail(error, "The trace overview could not load")}
-				error={error}
-				onRetry={onRetry}
-			/>
+			<p role="alert" className="m-0 rounded-card bg-panel px-5 py-4 text-[12.5px] text-bad-fg">
+				{getErrorMessage(error, "The trace overview could not load.")}
+			</p>
 		);
 	}
 

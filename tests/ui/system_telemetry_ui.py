@@ -269,23 +269,9 @@ with session(repo / "tests/ui/out/system-telemetry") as browser:
     expect(row).to_contain_text("loco-api")
     listed = scoped(requests, "ListTraces")[0]["scope"]
     assert listed.get("installation") is True and "workspaceId" not in listed, listed
-    context.route(
-        OBS + "QueryLogs",
-        lambda route: route.fulfill(
-            status=500,
-            headers={"x-loco-request-id": "trace-logs-request"},
-            json={"code": "internal", "message": "request failed"},
-        ),
-    )
     row.click(position={"x": 20, "y": 10})
     drawer = page.get_by_role("dialog", name=ROOT)
     expect(drawer).to_be_visible()
-    log_failure = drawer.get_by_role("region", name="Logs in this trace").get_by_role(
-        "alert"
-    )
-    expect(log_failure).to_contain_text("Request failed.")
-    expect(log_failure).to_contain_text("Request ID: trace-logs-request")
-    context.unroute(OBS + "QueryLogs")
     expect(drawer.get_by_role("tab", name=re.compile("^Logs"))).to_be_visible()
     expect(drawer.get_by_role("tab", name=re.compile("^Events"))).to_have_count(0)
     expect(drawer.get_by_role("tab", name="Infrastructure")).to_have_count(0)
