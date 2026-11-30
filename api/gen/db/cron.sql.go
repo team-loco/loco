@@ -660,6 +660,44 @@ func (q *Queries) ListEnvironmentSecretSnapshots(ctx context.Context, environmen
 	return items, nil
 }
 
+const listWorkspaceCronRunJobs = `-- name: ListWorkspaceCronRunJobs :many
+SELECT c.id, c.job_uid::text AS job_uid FROM cron_runs c
+JOIN resources r ON r.id = c.resource_id
+WHERE c.id = ANY($1::uuid[]) AND r.workspace_id = $2
+  AND c.job_uid IS NOT NULL
+`
+
+type ListWorkspaceCronRunJobsParams struct {
+	RunIds      []uuid.UUID `json:"runIds"`
+	WorkspaceID uuid.UUID   `json:"workspaceId"`
+}
+
+type ListWorkspaceCronRunJobsRow struct {
+	ID     uuid.UUID `json:"id"`
+	JobUid string    `json:"jobUid"`
+}
+
+// The Job UIDs of the started runs among run_ids that belong to the workspace's resources.
+func (q *Queries) ListWorkspaceCronRunJobs(ctx context.Context, arg ListWorkspaceCronRunJobsParams) ([]ListWorkspaceCronRunJobsRow, error) {
+	rows, err := q.db.Query(ctx, listWorkspaceCronRunJobs, arg.RunIds, arg.WorkspaceID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListWorkspaceCronRunJobsRow
+	for rows.Next() {
+		var i ListWorkspaceCronRunJobsRow
+		if err := rows.Scan(&i.ID, &i.JobUid); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockCronRun = `-- name: LockCronRun :one
 SELECT id, resource_id, environment_id, cluster_id, region, deployment_id, job_uid, job_name, trigger, requested_by_audit_id, canceled_by_audit_id, scheduled_at, started_at, finished_at, outcome, message, created_at, updated_at FROM cron_runs WHERE id = $1 FOR UPDATE
 `

@@ -10,7 +10,7 @@ import (
 func FuzzLogFilterSQLBindsEveryValue(f *testing.F) {
 	for _, seed := range []string{
 		`@path:"/a:b" OR -@level:err*`, "@status:200..299 (@resource:web* OR timeout)",
-		`"'; DROP TABLE otel_logs; --"`, "@trace:ABC* -@region:us-* @replica:web-1 @build:b",
+		`"'; DROP TABLE otel_logs; --"`, "@trace:ABC* -@region:us-* @replica:web-1 @build:b @run:r",
 		`@user.name:"o'brien" @roles[0]:admin @ms:>=1e3`,
 	} {
 		f.Add(seed)
@@ -22,7 +22,7 @@ func FuzzLogFilterSQLBindsEveryValue(f *testing.F) {
 			return
 		}
 		b := &positionalBinder{}
-		sql := strings.ReplaceAll(logFilterSQL(expr, resources, b), levelColumn, "level")
+		sql := strings.ReplaceAll(logFilterSQL(expr, LogNames{Resources: resources}, b), levelColumn, "level")
 		if placeholders := strings.Count(sql, "?"); placeholders != len(b.args) {
 			t.Fatalf("%q compiled to %d placeholders for %d arguments: %s", query, placeholders, len(b.args), sql)
 		}
@@ -41,6 +41,7 @@ func TestValidateLogFilterRejectsReservedKeysAndNumbersOnLogFields(t *testing.T)
 		"@level:custom":                                  "@level is error, warn, info or debug at position 1",
 		"@level:warn* @level:Warning @level:FATAL":       "",
 		"@region:1..2":                                   "@region does not compare numbers at position 1",
+		"@run:0199b6c4*":                                 "@run takes a whole run ID at position 1",
 	} {
 		expr, err := logquery.Parse(query)
 		if err != nil {

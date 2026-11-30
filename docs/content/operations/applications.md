@@ -93,7 +93,7 @@ loco resource cancel nightly-backup --run 0199b6c4-5d1e-7f00-8000-000000000001
 loco resource logs nightly-backup --run 0199b6c4-5d1e-7f00-8000-000000000001
 ```
 
-`pause` stops scheduled runs in one environment and records each scheduled time as missed; a run already going finishes. `resume` starts the schedule again without running the times it missed. `cancel --run` stops a pending or running run; a running run shows `canceled` once its cluster has stopped it, and a run that already ended stays as it is. `logs --run` prints the logs of every attempt of one run, from a minute before it started to a minute after it ended. A run that has not started yet has no logs.
+`pause` stops scheduled runs in one environment and records each scheduled time as missed; a run already going finishes. `resume` starts the schedule again without running the times it missed. `cancel --run` stops a pending or running run; a running run shows `canceled` once its cluster has stopped it, and a run that already ended stays as it is. `logs --run` prints the logs of every attempt of one run, from a minute before it started to a minute after it ended: the lines the log query `@run:<run ID>` selects. A run that has not started yet has no logs.
 
 `restart` refuses a cron job, and `scale` refuses `--replicas` on one; `--cpu` and `--memory` change the size of its runs.
 
@@ -167,7 +167,7 @@ Container stdout and stderr records keep their original message. When a record h
 
 The collector drops empty lines and joins a multi-line entry into one record: lines that start with whitespace, Java `Caused by:` lines and the lines of a Go panic or goroutine trace continue the line before them. A Go panic therefore arrives as one `FATAL` record that holds its whole stack trace.
 
-A stderr line that names no level is `ERROR`; one that names a level, such as `INFO`, keeps it. Other lines with malformed JSON, an unknown level or no recognized level remain unclassified and appear as INFO in the dashboard. A word such as “warning” inside an ordinary message does not set its severity. Structured OTLP logs retain the severity supplied by the application SDK. When a replica exports logs over OTLP, the logs view shows those records and hides the replica's stdout lines, which repeat them; its stderr lines, where crashes are printed, stay visible.
+A stderr line that names no level is `ERROR`; one that names a level, such as `INFO`, keeps it. Other lines with malformed JSON, an unknown level or no recognized level remain unclassified and appear as INFO in the dashboard. A word such as “warning” inside an ordinary message does not set its severity. Structured OTLP logs retain the severity supplied by the application SDK. When a replica exports logs over OTLP, the logs view shows those records and hides the replica's stdout lines, which repeat them; its stderr lines, where crashes are printed, stay visible. A cron job run keeps its stdout lines too, since its SDK can exit before it exports the last ones.
 
 ## Public, private and worker applications
 

@@ -4,6 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
+	"strings"
 	"time"
 
 	"connectrpc.com/connect/v2"
@@ -26,6 +29,9 @@ import (
 const maxResourceReadChecks = 100
 
 const publicPathBreakdownTooBroad = "Path breakdown is too broad. Shorten the time range or filter paths."
+
+// workspaceOnlyLogFields are the log query fields the installation scope rejects.
+var workspaceOnlyLogFields = []string{chClient.ResourceField, chClient.BuildField, chClient.RunField}
 
 // systemScopeWorkspaceOnly names what a system-scope request cannot filter by.
 const systemScopeWorkspaceOnly = "resource_ids and environment_id apply to workspaces, not to the installation scope"
@@ -120,13 +126,52 @@ func (s *ObservabilityServer) logQuery(ctx context.Context, req logFilterRequest
 	if err != nil {
 		return chClient.LogQuery{}, err
 	}
+	names := chClient.LogNames{Resources: resources}
+	if names.RunJobs, err = s.runJobs(ctx, req.GetWorkspaceId(), filter); err != nil {
+		return chClient.LogQuery{}, err
+	}
 	return chClient.LogQuery{
 		WorkspaceID:   queryWorkspace(req.GetWorkspaceId(), req.GetInstallation()),
 		EnvironmentID: req.GetEnvironmentId(),
 		ResourceIDs:   req.GetResourceIds(),
 		Filter:        filter,
-		Resources:     resources,
+		Names:         names,
 	}, nil
+}
+
+// runJobs maps each @run value of the query that is a run ID to the UID of the run's Job; a run of
+// another workspace or one not started yet maps to nothing.
+func (s *ObservabilityServer) runJobs(
+	ctx context.Context,
+	workspaceID string,
+	filter logquery.Expr,
+) (map[string]string, error) {
+	values := map[uuid.UUID][]string{}
+	for _, value := range logquery.Values(filter, chClient.RunField) {
+		if id, err := uuid.Parse(value); err == nil {
+			values[id] = append(values[id], strings.ToLower(value))
+		}
+	}
+	jobs := map[string]string{}
+	if len(values) == 0 {
+		return jobs, nil
+	}
+	workspace, err := parseID("workspace_id", workspaceID)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := s.queries.ListWorkspaceCronRunJobs(ctx, genDb.ListWorkspaceCronRunJobsParams{
+		RunIds: slices.Collect(maps.Keys(values)), WorkspaceID: workspace,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("list the Jobs of cron runs: %w", err)
+	}
+	for _, row := range rows {
+		for _, value := range values[row.ID] {
+			jobs[value] = row.JobUid
+		}
+	}
+	return jobs, nil
 }
 
 // parseQuery parses text and checks it with validate, authorizes the caller to read the workspace
@@ -408,7 +453,7 @@ func queryWorkspace(workspaceID string, installation bool) string {
 // @cluster as the service and cluster attributes of Loco's own telemetry.
 func systemQuery(expr logquery.Expr) (logquery.Expr, error) {
 	err := logquery.CheckFields(expr, func(field logquery.Field) error {
-		if field.Key == chClient.ResourceField || field.Key == chClient.BuildField {
+		if slices.Contains(workspaceOnlyLogFields, field.Key) {
 			return &logquery.SyntaxError{
 				Position: field.Position,
 				Message:  "@" + field.Key + " applies to workspaces, not to the installation scope",

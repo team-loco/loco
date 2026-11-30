@@ -328,6 +328,8 @@ type Querier interface {
 	ListUndeletedBuildSources(ctx context.Context, maxBuilds int32) ([]ListUndeletedBuildSourcesRow, error)
 	ListUsers(ctx context.Context, arg ListUsersParams) ([]ListUsersRow, error)
 	ListWebhookDeliveries(ctx context.Context, arg ListWebhookDeliveriesParams) ([]ListWebhookDeliveriesRow, error)
+	// The Job UIDs of the started runs among run_ids that belong to the workspace's resources.
+	ListWorkspaceCronRunJobs(ctx context.Context, arg ListWorkspaceCronRunJobsParams) ([]ListWorkspaceCronRunJobsRow, error)
 	ListWorkspaceEnvironments(ctx context.Context, workspaceID uuid.UUID) ([]Environment, error)
 	ListWorkspaceMembersWithUserDetails(ctx context.Context, arg ListWorkspaceMembersWithUserDetailsParams) ([]ListWorkspaceMembersWithUserDetailsRow, error)
 	ListWorkspacePlannedResources(ctx context.Context, workspaceID uuid.UUID) ([]Resource, error)
