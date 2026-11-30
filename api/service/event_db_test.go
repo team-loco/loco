@@ -5,6 +5,7 @@ import (
 	"errors"
 	"reflect"
 	"slices"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -247,13 +248,12 @@ func testEventClient(
 	principal connect.ServerInterceptor,
 ) eventv1connect.EventServiceClient {
 	t.Helper()
+	var handlers sync.WaitGroup
+	t.Cleanup(handlers.Wait)
 	server := connect.NewServer(func(next connect.ServerFunc) connect.ServerFunc {
 		return func(ctx context.Context, spec connect.Spec, stream connect.ServerStream) error {
-			done := make(chan struct{})
-			t.Cleanup(func() {
-				<-done
-			})
-			defer close(done)
+			handlers.Add(1)
+			defer handlers.Done()
 			return next(ctx, spec, stream)
 		}
 	}, principal)
@@ -377,14 +377,18 @@ func TestStreamEventsDeliversLateCommitsAfterPublishedEvents(t *testing.T) {
 	}
 	var delivered []string
 	var cursor string
-	for len(delivered) < 2 {
-		next, receiveErr := stream.Receive()
-		if receiveErr != nil {
-			t.Fatalf("stream ended after %v: %v", delivered, receiveErr)
+	receiveUntil := func(n int) {
+		t.Helper()
+		for len(delivered) < n {
+			next, receiveErr := stream.Receive()
+			if receiveErr != nil {
+				t.Fatalf("stream ended after %v: %v", delivered, receiveErr)
+			}
+			delivered = append(delivered, eventTypes(next.GetEvents())...)
+			cursor = next.GetCursor()
 		}
-		delivered = append(delivered, eventTypes(next.GetEvents())...)
-		cursor = next.GetCursor()
 	}
+	receiveUntil(2)
 	if want := []string{
 		events.BuildCreated,
 		events.BuildStarted,
@@ -400,14 +404,7 @@ func TestStreamEventsDeliversLateCommitsAfterPublishedEvents(t *testing.T) {
 	}
 	publishEvents(t, f.pool)
 	want := []string{events.BuildCreated, events.BuildStarted, events.BuildFailed}
-	for len(delivered) < len(want) {
-		next, receiveErr := stream.Receive()
-		if receiveErr != nil {
-			t.Fatalf("stream ended after %v: %v", delivered, receiveErr)
-		}
-		delivered = append(delivered, eventTypes(next.GetEvents())...)
-		cursor = next.GetCursor()
-	}
+	receiveUntil(len(want))
 	if !slices.Equal(delivered, want) {
 		t.Fatalf("delivered %v, want %v", delivered, want)
 	}
