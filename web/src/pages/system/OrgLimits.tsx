@@ -38,7 +38,6 @@ const LIMITS: LimitRow[] = [
 	{ key: "resourcesPerWorkspace", label: "Resources per workspace" },
 	{ key: "webhooksPerWorkspace", label: "Webhooks per workspace" },
 	{ key: "tokensPerEntity", label: "API tokens per user, organization, workspace or resource" },
-	{ key: "domainsPerResource", label: "Custom domains per resource and environment" },
 	{ key: "secretsPerEnvironment", label: "Secrets per environment" },
 	{ key: "deploymentHistory", label: "Deployments kept per resource and environment" },
 	{ key: "buildHistory", label: "Builds kept per resource" },

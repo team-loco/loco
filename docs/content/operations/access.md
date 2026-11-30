@@ -148,7 +148,6 @@ The API caps how many of each thing can exist, so one account cannot fill the co
 | Resources | workspace | 100 | `LOCO_LIMIT_RESOURCES_PER_WORKSPACE` |
 | Webhooks | workspace | 20 | `LOCO_LIMIT_WEBHOOKS_PER_WORKSPACE` |
 | API tokens | user, organization, workspace or resource that owns them | 50 | `LOCO_LIMIT_TOKENS_PER_ENTITY` |
-| Domains | resource in one environment | 10 | `LOCO_LIMIT_DOMAINS_PER_RESOURCE` |
 | Secrets | environment | 256 | `LOCO_LIMIT_SECRETS_PER_ENVIRONMENT` |
 | Services | `loco.yaml` file in one plan or apply | 100 | `LOCO_LIMIT_SERVICES_PER_FILE` |
 

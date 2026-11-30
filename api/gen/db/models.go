@@ -1330,7 +1330,6 @@ type OrgLimitOverride struct {
 	ResourcesPerWorkspace     *int32     `json:"resourcesPerWorkspace"`
 	WebhooksPerWorkspace      *int32     `json:"webhooksPerWorkspace"`
 	TokensPerEntity           *int32     `json:"tokensPerEntity"`
-	DomainsPerResource        *int32     `json:"domainsPerResource"`
 	SecretsPerEnvironment     *int32     `json:"secretsPerEnvironment"`
 	DeploymentHistory         *int32     `json:"deploymentHistory"`
 	BuildHistory              *int32     `json:"buildHistory"`

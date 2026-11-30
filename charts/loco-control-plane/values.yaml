@@ -77,8 +77,6 @@ api:
     # @schema type: [integer, "null"]; minimum: 1; maximum: 2147483647
     tokensPerEntity: null
     # @schema type: [integer, "null"]; minimum: 1; maximum: 2147483647
-    domainsPerResource: null
-    # @schema type: [integer, "null"]; minimum: 1; maximum: 2147483647
     secretsPerEnvironment: null
     # @schema type: [integer, "null"]; minimum: 1; maximum: 2147483647
     deploymentHistory: null

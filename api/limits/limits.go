@@ -87,11 +87,6 @@ var (
 		counted:  "the token's owner has %d of %d API tokens",
 		override: func(o *genDb.OrgLimitOverride) **int32 { return &o.TokensPerEntity },
 	}
-	DomainsPerResource = Limit{
-		Field: "domains_per_resource", Env: "LOCO_LIMIT_DOMAINS_PER_RESOURCE", fallback: 10,
-		counted:  "the resource has %d of %d domains in the environment",
-		override: func(o *genDb.OrgLimitOverride) **int32 { return &o.DomainsPerResource },
-	}
 	SecretsPerEnvironment = Limit{
 		Field: "secrets_per_environment", Env: "LOCO_LIMIT_SECRETS_PER_ENVIRONMENT", fallback: 256,
 		counted:  "the environment has %d of %d secrets",
@@ -134,7 +129,7 @@ var (
 var All = []Limit{
 	OrgsPerUser, WorkspacesPerOrg, MembersPerOrg, InvitationsPerOrg,
 	EnvironmentsPerWorkspace, ResourcesPerWorkspace, WebhooksPerWorkspace, TokensPerEntity,
-	DomainsPerResource, SecretsPerEnvironment, DeploymentHistory, BuildHistory,
+	SecretsPerEnvironment, DeploymentHistory, BuildHistory,
 	LogRetentionDays, TraceRetentionDays, MetricRetentionDays, ExpiredTokenRetentionDays,
 	ServicesPerFile, CronRunHistory,
 }

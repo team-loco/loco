@@ -13231,12 +13231,6 @@
             "format": "int32",
             "description": "tokens_per_entity counts the unexpired API tokens of one user, organization, workspace or resource."
           },
-          "domainsPerResource": {
-            "type": "integer",
-            "title": "domains_per_resource",
-            "format": "int32",
-            "description": "domains_per_resource counts a resource's domains in one environment."
-          },
           "secretsPerEnvironment": {
             "type": "integer",
             "title": "secrets_per_environment",

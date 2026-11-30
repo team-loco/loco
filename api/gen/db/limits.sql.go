@@ -95,7 +95,7 @@ func (q *Queries) CountWorkspaceResources(ctx context.Context, workspaceID uuid.
 }
 
 const getOrgLimitOverrides = `-- name: GetOrgLimitOverrides :one
-SELECT org_id, workspaces_per_org, members_per_org, invitations_per_org, environments_per_workspace, resources_per_workspace, webhooks_per_workspace, tokens_per_entity, domains_per_resource, secrets_per_environment, deployment_history, build_history, log_retention_days, trace_retention_days, metric_retention_days, expired_token_retention_days, cron_run_history, reason, updated_by, updated_at FROM org_limit_overrides WHERE org_id = $1
+SELECT org_id, workspaces_per_org, members_per_org, invitations_per_org, environments_per_workspace, resources_per_workspace, webhooks_per_workspace, tokens_per_entity, secrets_per_environment, deployment_history, build_history, log_retention_days, trace_retention_days, metric_retention_days, expired_token_retention_days, cron_run_history, reason, updated_by, updated_at FROM org_limit_overrides WHERE org_id = $1
 `
 
 func (q *Queries) GetOrgLimitOverrides(ctx context.Context, orgID uuid.UUID) (OrgLimitOverride, error) {
@@ -110,7 +110,6 @@ func (q *Queries) GetOrgLimitOverrides(ctx context.Context, orgID uuid.UUID) (Or
 		&i.ResourcesPerWorkspace,
 		&i.WebhooksPerWorkspace,
 		&i.TokensPerEntity,
-		&i.DomainsPerResource,
 		&i.SecretsPerEnvironment,
 		&i.DeploymentHistory,
 		&i.BuildHistory,
@@ -186,7 +185,6 @@ INSERT INTO org_limit_overrides (
     resources_per_workspace,
     webhooks_per_workspace,
     tokens_per_entity,
-    domains_per_resource,
     secrets_per_environment,
     deployment_history,
     build_history,
@@ -216,8 +214,7 @@ VALUES (
     $15,
     $16,
     $17,
-    $18,
-    $19
+    $18
 )
 ON CONFLICT (org_id) DO UPDATE SET
     workspaces_per_org = EXCLUDED.workspaces_per_org,
@@ -227,7 +224,6 @@ ON CONFLICT (org_id) DO UPDATE SET
     resources_per_workspace = EXCLUDED.resources_per_workspace,
     webhooks_per_workspace = EXCLUDED.webhooks_per_workspace,
     tokens_per_entity = EXCLUDED.tokens_per_entity,
-    domains_per_resource = EXCLUDED.domains_per_resource,
     secrets_per_environment = EXCLUDED.secrets_per_environment,
     deployment_history = EXCLUDED.deployment_history,
     build_history = EXCLUDED.build_history,
@@ -239,7 +235,7 @@ ON CONFLICT (org_id) DO UPDATE SET
     reason = EXCLUDED.reason,
     updated_by = EXCLUDED.updated_by,
     updated_at = NOW()
-RETURNING org_id, workspaces_per_org, members_per_org, invitations_per_org, environments_per_workspace, resources_per_workspace, webhooks_per_workspace, tokens_per_entity, domains_per_resource, secrets_per_environment, deployment_history, build_history, log_retention_days, trace_retention_days, metric_retention_days, expired_token_retention_days, cron_run_history, reason, updated_by, updated_at
+RETURNING org_id, workspaces_per_org, members_per_org, invitations_per_org, environments_per_workspace, resources_per_workspace, webhooks_per_workspace, tokens_per_entity, secrets_per_environment, deployment_history, build_history, log_retention_days, trace_retention_days, metric_retention_days, expired_token_retention_days, cron_run_history, reason, updated_by, updated_at
 `
 
 type UpsertOrgLimitOverridesParams struct {
@@ -251,7 +247,6 @@ type UpsertOrgLimitOverridesParams struct {
 	ResourcesPerWorkspace     *int32     `json:"resourcesPerWorkspace"`
 	WebhooksPerWorkspace      *int32     `json:"webhooksPerWorkspace"`
 	TokensPerEntity           *int32     `json:"tokensPerEntity"`
-	DomainsPerResource        *int32     `json:"domainsPerResource"`
 	SecretsPerEnvironment     *int32     `json:"secretsPerEnvironment"`
 	DeploymentHistory         *int32     `json:"deploymentHistory"`
 	BuildHistory              *int32     `json:"buildHistory"`
@@ -274,7 +269,6 @@ func (q *Queries) UpsertOrgLimitOverrides(ctx context.Context, arg UpsertOrgLimi
 		arg.ResourcesPerWorkspace,
 		arg.WebhooksPerWorkspace,
 		arg.TokensPerEntity,
-		arg.DomainsPerResource,
 		arg.SecretsPerEnvironment,
 		arg.DeploymentHistory,
 		arg.BuildHistory,
@@ -296,7 +290,6 @@ func (q *Queries) UpsertOrgLimitOverrides(ctx context.Context, arg UpsertOrgLimi
 		&i.ResourcesPerWorkspace,
 		&i.WebhooksPerWorkspace,
 		&i.TokensPerEntity,
-		&i.DomainsPerResource,
 		&i.SecretsPerEnvironment,
 		&i.DeploymentHistory,
 		&i.BuildHistory,

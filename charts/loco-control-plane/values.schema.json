@@ -218,14 +218,6 @@
               "maximum": 2147483647,
               "minimum": 1
             },
-            "domainsPerResource": {
-              "type": [
-                "integer",
-                "null"
-              ],
-              "maximum": 2147483647,
-              "minimum": 1
-            },
             "environmentsPerWorkspace": {
               "type": [
                 "integer",

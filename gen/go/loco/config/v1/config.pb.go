@@ -445,8 +445,6 @@ type CountLimits struct {
 	WebhooksPerWorkspace     int32 `protobuf:"varint,7,opt,name=webhooks_per_workspace,json=webhooksPerWorkspace,proto3" json:"webhooks_per_workspace,omitempty"`
 	// tokens_per_entity counts the unexpired API tokens of one user, organization, workspace or resource.
 	TokensPerEntity int32 `protobuf:"varint,8,opt,name=tokens_per_entity,json=tokensPerEntity,proto3" json:"tokens_per_entity,omitempty"`
-	// domains_per_resource counts a resource's domains in one environment.
-	DomainsPerResource int32 `protobuf:"varint,9,opt,name=domains_per_resource,json=domainsPerResource,proto3" json:"domains_per_resource,omitempty"`
 	// secrets_per_environment counts an environment's secrets.
 	SecretsPerEnvironment int32 `protobuf:"varint,10,opt,name=secrets_per_environment,json=secretsPerEnvironment,proto3" json:"secrets_per_environment,omitempty"`
 	// deployment_history is how many deployments a resource keeps in each environment.
@@ -550,13 +548,6 @@ func (x *CountLimits) GetWebhooksPerWorkspace() int32 {
 func (x *CountLimits) GetTokensPerEntity() int32 {
 	if x != nil {
 		return x.TokensPerEntity
-	}
-	return 0
-}
-
-func (x *CountLimits) GetDomainsPerResource() int32 {
-	if x != nil {
-		return x.DomainsPerResource
 	}
 	return 0
 }
@@ -904,7 +895,7 @@ const file_loco_config_v1_config_proto_rawDesc = "" +
 	"maxRetries\"\x80\x01\n" +
 	"\x10HistoryRetention\x129\n" +
 	"\x19build_images_per_resource\x18\x01 \x01(\x05R\x16buildImagesPerResource\x121\n" +
-	"\x06events\x18\x02 \x01(\v2\x19.google.protobuf.DurationR\x06events\"\xf8\x06\n" +
+	"\x06events\x18\x02 \x01(\v2\x19.google.protobuf.DurationR\x06events\"\xe2\x06\n" +
 	"\vCountLimits\x12\"\n" +
 	"\rorgs_per_user\x18\x01 \x01(\x05R\vorgsPerUser\x12,\n" +
 	"\x12workspaces_per_org\x18\x02 \x01(\x05R\x10workspacesPerOrg\x12&\n" +
@@ -913,8 +904,7 @@ const file_loco_config_v1_config_proto_rawDesc = "" +
 	"\x1aenvironments_per_workspace\x18\x05 \x01(\x05R\x18environmentsPerWorkspace\x126\n" +
 	"\x17resources_per_workspace\x18\x06 \x01(\x05R\x15resourcesPerWorkspace\x124\n" +
 	"\x16webhooks_per_workspace\x18\a \x01(\x05R\x14webhooksPerWorkspace\x12*\n" +
-	"\x11tokens_per_entity\x18\b \x01(\x05R\x0ftokensPerEntity\x120\n" +
-	"\x14domains_per_resource\x18\t \x01(\x05R\x12domainsPerResource\x126\n" +
+	"\x11tokens_per_entity\x18\b \x01(\x05R\x0ftokensPerEntity\x126\n" +
 	"\x17secrets_per_environment\x18\n" +
 	" \x01(\x05R\x15secretsPerEnvironment\x12-\n" +
 	"\x12deployment_history\x18\v \x01(\x05R\x11deploymentHistory\x12#\n" +
@@ -924,7 +914,8 @@ const file_loco_config_v1_config_proto_rawDesc = "" +
 	"\x15metric_retention_days\x18\x0f \x01(\x05R\x13metricRetentionDays\x12?\n" +
 	"\x1cexpired_token_retention_days\x18\x10 \x01(\x05R\x19expiredTokenRetentionDays\x12*\n" +
 	"\x11services_per_file\x18\x11 \x01(\x05R\x0fservicesPerFile\x12(\n" +
-	"\x10cron_run_history\x18\x12 \x01(\x05R\x0ecronRunHistory\"\xf2\x01\n" +
+	"\x10cron_run_history\x18\x12 \x01(\x05R\x0ecronRunHistoryJ\x04\b\t\x10\n" +
+	"R\x14domains_per_resource\"\xf2\x01\n" +
 	"\n" +
 	"SizeLimits\x12$\n" +
 	"\x0emin_cpu_millis\x18\x01 \x01(\x05R\fminCpuMillis\x12$\n" +

@@ -156,7 +156,6 @@ func (s *OrgServer) SetOrgLimits(
 			ResourcesPerWorkspace:     row.ResourcesPerWorkspace,
 			WebhooksPerWorkspace:      row.WebhooksPerWorkspace,
 			TokensPerEntity:           row.TokensPerEntity,
-			DomainsPerResource:        row.DomainsPerResource,
 			SecretsPerEnvironment:     row.SecretsPerEnvironment,
 			DeploymentHistory:         row.DeploymentHistory,
 			BuildHistory:              row.BuildHistory,
