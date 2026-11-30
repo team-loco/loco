@@ -466,11 +466,33 @@ func TestImageSweepRetriesFailedDeletes(t *testing.T) {
 			}
 
 			if result := f.sweep(t); result.ImagesDeleted != 1 {
-				t.Fatalf("sweep after the registry recovered = %+v, want the failed tags retried", result)
+				t.Fatalf("sweep after the registry recovered = %+v, want one image deletion confirmed", result)
 			}
 			f.wantDeleted(t, old)
 		})
 	}
+}
+
+func TestImageSweepFinishesReservedDeletionAfterRetentionIncreases(t *testing.T) {
+	t.Parallel()
+	f := newImageSweepFixture(t, 1)
+	old := f.succeeded(t)
+	newest := f.succeeded(t)
+	f.registry.deleteFails[old.image] = 1
+	if result := f.sweep(t); result.ImagesDeleted != 0 {
+		t.Fatalf("deleted %d images while the registry failed, want 0", result.ImagesDeleted)
+	}
+	build := f.build(t, uuid.MustParse(old.id))
+	if build.ImageDeletionStartedAt == nil || build.ImageDeletedAt != nil {
+		t.Fatal("failed deletion was not left reserved")
+	}
+
+	f.sweeper = f.newSweeper(2)
+	if result := f.sweep(t); result.ImagesDeleted != 1 {
+		t.Fatalf("deleted %d images after retention increased, want 1", result.ImagesDeleted)
+	}
+	f.wantDeleted(t, old)
+	f.wantKept(t, newest)
 }
 
 func TestImageSweepRetriesUnacknowledgedDeletion(t *testing.T) {

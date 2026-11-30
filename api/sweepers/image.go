@@ -235,7 +235,7 @@ func (s *ImageSweeper) deleteUnusedManifest(
 		if live {
 			return nil
 		}
-		// A short deadline bounds how long a build's success waits; deleteStaleTags retries failures.
+		// A short deadline bounds how long a build's success waits for the registry.
 		deleteCtx, cancel := context.WithTimeout(ctx, manifestDeleteTimeout)
 		defer cancel()
 		if err := s.registry.DeleteManifest(deleteCtx, path, digest); err != nil {
