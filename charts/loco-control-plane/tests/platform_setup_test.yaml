@@ -25,6 +25,9 @@ tests:
       api.defaults.minReplicas: 2
       api.defaults.maxRestarts: 3
       api.defaults.deployTimeout: 300
+      api.limits.cronRunHistory: 50
+      api.defaults.cronTimeout: 900
+      api.defaults.cronMinInterval: 300
       api.retention.events: 720h
       api.retention.audit: 2160h
     asserts:
@@ -43,6 +46,15 @@ tests:
       - contains:
           path: spec.template.spec.containers[0].env
           content: {name: LOCO_DEFAULT_DEPLOY_TIMEOUT, value: '300'}
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: LOCO_LIMIT_CRON_RUN_HISTORY, value: '50'}
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: LOCO_DEFAULT_CRON_TIMEOUT, value: '900'}
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: LOCO_CRON_MIN_INTERVAL, value: '300'}
       - contains:
           path: spec.template.spec.containers[0].env
           content: {name: EVENTS_RETENTION, value: 720h}

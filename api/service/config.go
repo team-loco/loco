@@ -121,5 +121,14 @@ func (s *ConfigServer) GetConfig(
 			CpuTarget:     s.settings.ServiceDefaults.CPUTarget,
 			FailurePolicy: s.settings.ServiceDefaults.FailurePolicy(nil, nil, nil).Proto(),
 		},
+		CronDefaults: &configv1.DefaultCronConfig{
+			Observability:      observabilityconfig.Defaults().Proto(),
+			Cpu:                s.settings.ServiceDefaults.CPU,
+			Memory:             s.settings.ServiceDefaults.Memory,
+			TimeoutSeconds:     s.settings.ServiceDefaults.CronTimeout,
+			MinIntervalSeconds: s.settings.ServiceDefaults.CronMinInterval,
+			MaxTimeoutSeconds:  servicedefaults.MaxCronTimeoutSeconds,
+			MaxRetries:         servicedefaults.MaxCronRetries,
+		},
 	}, nil
 }

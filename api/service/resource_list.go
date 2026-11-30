@@ -34,7 +34,7 @@ regions AS MATERIALIZED (
     region_status(region_status_cause(
         i.last_heartbeat, i.health_status, make_interval(secs => $2::float8),
         i.ready_replicas, i.desired_replicas, i.placement_status, cardinality(i.unserved_domains)
-      ), i.ready_replicas, i.desired_replicas, i.placement_status) AS status
+      ), i.ready_replicas, i.desired_replicas, i.placement_status, i.cron_state) AS status
   FROM resource_region_inputs i
   JOIN deployments d ON d.id = i.deployment_id
   WHERE i.resource_id = ANY(ARRAY(SELECT id FROM ws))

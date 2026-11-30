@@ -189,6 +189,139 @@ func (ns NullCredentialType) Value() (driver.Value, error) {
 	return string(ns.CredentialType), nil
 }
 
+type CronMissedReason string
+
+const (
+	CronMissedReasonClusterDown     CronMissedReason = "cluster_down"
+	CronMissedReasonStillRunning    CronMissedReason = "still_running"
+	CronMissedReasonPaused          CronMissedReason = "paused"
+	CronMissedReasonBacklog         CronMissedReason = "backlog"
+	CronMissedReasonScheduleChanged CronMissedReason = "schedule_changed"
+)
+
+func (e *CronMissedReason) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = CronMissedReason(s)
+	case string:
+		*e = CronMissedReason(s)
+	default:
+		return fmt.Errorf("unsupported scan type for CronMissedReason: %T", src)
+	}
+	return nil
+}
+
+type NullCronMissedReason struct {
+	CronMissedReason CronMissedReason `json:"cronMissedReason"`
+	Valid            bool             `json:"valid"` // Valid is true if CronMissedReason is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullCronMissedReason) Scan(value interface{}) error {
+	if value == nil {
+		ns.CronMissedReason, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.CronMissedReason.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullCronMissedReason) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.CronMissedReason), nil
+}
+
+type CronRunOutcome string
+
+const (
+	CronRunOutcomePending   CronRunOutcome = "pending"
+	CronRunOutcomeRunning   CronRunOutcome = "running"
+	CronRunOutcomeSucceeded CronRunOutcome = "succeeded"
+	CronRunOutcomeFailed    CronRunOutcome = "failed"
+	CronRunOutcomeTimedOut  CronRunOutcome = "timed_out"
+	CronRunOutcomeCanceled  CronRunOutcome = "canceled"
+)
+
+func (e *CronRunOutcome) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = CronRunOutcome(s)
+	case string:
+		*e = CronRunOutcome(s)
+	default:
+		return fmt.Errorf("unsupported scan type for CronRunOutcome: %T", src)
+	}
+	return nil
+}
+
+type NullCronRunOutcome struct {
+	CronRunOutcome CronRunOutcome `json:"cronRunOutcome"`
+	Valid          bool           `json:"valid"` // Valid is true if CronRunOutcome is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullCronRunOutcome) Scan(value interface{}) error {
+	if value == nil {
+		ns.CronRunOutcome, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.CronRunOutcome.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullCronRunOutcome) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.CronRunOutcome), nil
+}
+
+type CronRunTrigger string
+
+const (
+	CronRunTriggerSchedule CronRunTrigger = "schedule"
+	CronRunTriggerManual   CronRunTrigger = "manual"
+)
+
+func (e *CronRunTrigger) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = CronRunTrigger(s)
+	case string:
+		*e = CronRunTrigger(s)
+	default:
+		return fmt.Errorf("unsupported scan type for CronRunTrigger: %T", src)
+	}
+	return nil
+}
+
+type NullCronRunTrigger struct {
+	CronRunTrigger CronRunTrigger `json:"cronRunTrigger"`
+	Valid          bool           `json:"valid"` // Valid is true if CronRunTrigger is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullCronRunTrigger) Scan(value interface{}) error {
+	if value == nil {
+		ns.CronRunTrigger, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.CronRunTrigger.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullCronRunTrigger) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.CronRunTrigger), nil
+}
+
 type DeploymentActorType string
 
 const (
@@ -640,6 +773,7 @@ const (
 	ResourceTypeCache    ResourceType = "cache"
 	ResourceTypeQueue    ResourceType = "queue"
 	ResourceTypeBlob     ResourceType = "blob"
+	ResourceTypeCron     ResourceType = "cron"
 )
 
 func (e *ResourceType) Scan(src interface{}) error {
@@ -986,6 +1120,50 @@ type ClusterHeartbeat struct {
 	HealthMessage          string     `json:"healthMessage"`
 }
 
+type CronMissedTick struct {
+	ID            uuid.UUID        `json:"id"`
+	ResourceID    uuid.UUID        `json:"resourceId"`
+	EnvironmentID uuid.UUID        `json:"environmentId"`
+	ClusterID     uuid.UUID        `json:"clusterId"`
+	Region        string           `json:"region"`
+	Reason        CronMissedReason `json:"reason"`
+	FromAt        time.Time        `json:"fromAt"`
+	ToAt          time.Time        `json:"toAt"`
+	TickCount     int32            `json:"tickCount"`
+	CreatedAt     time.Time        `json:"createdAt"`
+}
+
+type CronRun struct {
+	ID                 uuid.UUID      `json:"id"`
+	ResourceID         uuid.UUID      `json:"resourceId"`
+	EnvironmentID      uuid.UUID      `json:"environmentId"`
+	ClusterID          uuid.UUID      `json:"clusterId"`
+	Region             string         `json:"region"`
+	DeploymentID       *uuid.UUID     `json:"deploymentId"`
+	JobUid             *string        `json:"jobUid"`
+	JobName            string         `json:"jobName"`
+	Trigger            CronRunTrigger `json:"trigger"`
+	RequestedByAuditID *uuid.UUID     `json:"requestedByAuditId"`
+	CanceledByAuditID  *uuid.UUID     `json:"canceledByAuditId"`
+	ScheduledAt        time.Time      `json:"scheduledAt"`
+	StartedAt          *time.Time     `json:"startedAt"`
+	FinishedAt         *time.Time     `json:"finishedAt"`
+	Outcome            CronRunOutcome `json:"outcome"`
+	Message            string         `json:"message"`
+	CreatedAt          time.Time      `json:"createdAt"`
+	UpdatedAt          time.Time      `json:"updatedAt"`
+}
+
+type CronRunAttempt struct {
+	RunID      uuid.UUID  `json:"runId"`
+	PodUid     string     `json:"podUid"`
+	PodName    string     `json:"podName"`
+	StartedAt  *time.Time `json:"startedAt"`
+	FinishedAt *time.Time `json:"finishedAt"`
+	ExitCode   *int32     `json:"exitCode"`
+	Reason     string     `json:"reason"`
+}
+
 type Deployment struct {
 	ID                 uuid.UUID         `json:"id"`
 	ResourceID         uuid.UUID         `json:"resourceId"`
@@ -1160,6 +1338,7 @@ type OrgLimitOverride struct {
 	TraceRetentionDays        *int32     `json:"traceRetentionDays"`
 	MetricRetentionDays       *int32     `json:"metricRetentionDays"`
 	ExpiredTokenRetentionDays *int32     `json:"expiredTokenRetentionDays"`
+	CronRunHistory            *int32     `json:"cronRunHistory"`
 	Reason                    string     `json:"reason"`
 	UpdatedBy                 *uuid.UUID `json:"updatedBy"`
 	UpdatedAt                 time.Time  `json:"updatedAt"`
@@ -1176,30 +1355,32 @@ type Organization struct {
 }
 
 type Placement struct {
-	ID                uuid.UUID         `json:"id"`
-	ResourceID        uuid.UUID         `json:"resourceId"`
-	ClusterID         uuid.UUID         `json:"clusterId"`
-	Region            string            `json:"region"`
-	DeploymentID      *uuid.UUID        `json:"deploymentId"`
-	EnvironmentID     uuid.UUID         `json:"environmentId"`
-	SecretEnv         map[string]string `json:"secretEnv"`
-	DesiredRevision   int64             `json:"desiredRevision"`
-	DesiredSpec       []byte            `json:"desiredSpec"`
-	DesiredDeleted    bool              `json:"desiredDeleted"`
-	RestartedAt       *time.Time        `json:"restartedAt"`
-	AppliedRevision   int64             `json:"appliedRevision"`
-	AppliedError      *string           `json:"appliedError"`
-	RetryAfter        *time.Time        `json:"retryAfter"`
-	ApplyAttempts     int32             `json:"applyAttempts"`
-	ApplyFailed       bool              `json:"applyFailed"`
-	ObservedRevision  int64             `json:"observedRevision"`
-	ReadyReplicas     int32             `json:"readyReplicas"`
-	ProblemReason     string            `json:"problemReason"`
-	StatusUpdatedAt   *time.Time        `json:"statusUpdatedAt"`
-	RegionStatus      string            `json:"regionStatus"`
-	RegionStatusSince *time.Time        `json:"regionStatusSince"`
-	CreatedAt         time.Time         `json:"createdAt"`
-	UpdatedAt         time.Time         `json:"updatedAt"`
+	ID                    uuid.UUID         `json:"id"`
+	ResourceID            uuid.UUID         `json:"resourceId"`
+	ClusterID             uuid.UUID         `json:"clusterId"`
+	Region                string            `json:"region"`
+	DeploymentID          *uuid.UUID        `json:"deploymentId"`
+	EnvironmentID         uuid.UUID         `json:"environmentId"`
+	SecretEnv             map[string]string `json:"secretEnv"`
+	DesiredRevision       int64             `json:"desiredRevision"`
+	DesiredSpec           []byte            `json:"desiredSpec"`
+	DesiredDeleted        bool              `json:"desiredDeleted"`
+	RestartedAt           *time.Time        `json:"restartedAt"`
+	AppliedRevision       int64             `json:"appliedRevision"`
+	AppliedError          *string           `json:"appliedError"`
+	RetryAfter            *time.Time        `json:"retryAfter"`
+	ApplyAttempts         int32             `json:"applyAttempts"`
+	ApplyFailed           bool              `json:"applyFailed"`
+	ObservedRevision      int64             `json:"observedRevision"`
+	ReadyReplicas         int32             `json:"readyReplicas"`
+	ProblemReason         string            `json:"problemReason"`
+	StatusUpdatedAt       *time.Time        `json:"statusUpdatedAt"`
+	RegionStatus          string            `json:"regionStatus"`
+	RegionStatusSince     *time.Time        `json:"regionStatusSince"`
+	CronNextRunAt         *time.Time        `json:"cronNextRunAt"`
+	CronHeldDeploymentIds []uuid.UUID       `json:"cronHeldDeploymentIds"`
+	CreatedAt             time.Time         `json:"createdAt"`
+	UpdatedAt             time.Time         `json:"updatedAt"`
 }
 
 type PlacementWindow struct {
@@ -1281,6 +1462,8 @@ type ResourceRegionInput struct {
 	Replicas           []byte          `json:"replicas"`
 	LastHeartbeat      *time.Time      `json:"lastHeartbeat"`
 	HealthStatus       *string         `json:"healthStatus"`
+	CronState          string          `json:"cronState"`
+	CronNextRunAt      *time.Time      `json:"cronNextRunAt"`
 	UnservedDomains    []string        `json:"unservedDomains"`
 }
 

@@ -28,6 +28,8 @@ type environmentTarget struct {
 	slug      string
 	target    varref.Target
 	secretEnv map[string]string
+	// cron is set for a cron job, which other resources cannot refer to.
+	cron bool
 }
 
 // listEnvironmentTargets reads every resource of the workspace with its latest deployment in the
@@ -51,15 +53,16 @@ func listEnvironmentTargets(
 			target.PublicHost = *row.PrimaryDomain
 		}
 		if row.DeploymentSpec != nil {
-			spec, specErr := converter.DeserializeDeploymentSpec(row.DeploymentSpec, genDb.ResourceTypeService)
+			spec, specErr := converter.DeserializeDeploymentSpec(row.DeploymentSpec, row.Type)
 			if specErr != nil {
 				return nil, fmt.Errorf("decode the latest deployment of %s: %w", row.Slug, specErr)
 			}
 			target.Port = spec.GetService().GetPort()
-			target.Env = spec.GetService().GetEnv()
+			target.Env = deploymentEnv(spec)
 		}
 		targets = append(targets, environmentTarget{
 			id: row.ID, slug: row.Slug, target: target, secretEnv: row.SecretEnv,
+			cron: row.Type == genDb.ResourceTypeCron,
 		})
 	}
 	return targets, nil
@@ -114,6 +117,9 @@ func loadVariableReferences(
 	resources := make(map[string]varref.Target, len(targets))
 	ids := make(map[string]uuid.UUID, len(targets))
 	for _, target := range targets {
+		if target.cron {
+			continue
+		}
 		resources[target.slug] = target.target
 		ids[target.slug] = target.id
 	}
@@ -143,5 +149,16 @@ func withPlainEnv(spec *deploymentv1.DeploymentSpec, env map[string]string) *dep
 	if service := clone.GetService(); service != nil {
 		service.Env = env
 	}
+	if cron := clone.GetCron(); cron != nil {
+		cron.Env = env
+	}
 	return clone
+}
+
+// deploymentEnv is the variables a deployment of any resource type runs with, as written.
+func deploymentEnv(spec *deploymentv1.DeploymentSpec) map[string]string {
+	if cron := spec.GetCron(); cron != nil {
+		return cron.GetEnv()
+	}
+	return spec.GetService().GetEnv()
 }

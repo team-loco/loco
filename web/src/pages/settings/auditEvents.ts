@@ -102,6 +102,7 @@ const AUDIT_TYPES: Record<string, AuditType> = {
 	"build_image.deleted": { label: "Deleted an expired build image", category: "deploys" },
 	"build_history.pruned": { label: "Pruned build history", category: "deploys" },
 	"deployment_history.pruned": { label: "Pruned deployment history", category: "deploys" },
+	"cron_run_history.pruned": { label: "Pruned cron run history", category: "deploys" },
 	"webhook_delivery.redelivered": { label: "Redelivered a webhook", category: "workspaces" },
 };
 
@@ -124,6 +125,8 @@ const EVENT_TYPES: Record<string, AuditType> = {
 	"build.succeeded": { label: "Build succeeded", category: "deploys" },
 	"build.failed": { label: "Build failed", category: "deploys" },
 	"build.canceled": { label: "Canceled a build", category: "deploys" },
+	"cron.run.failed": { label: "Cron run failed", category: "deploys" },
+	"cron.run.missed": { label: "Cron run missed", category: "deploys" },
 };
 
 /** Events of the installation, listed only in the System audit log. */

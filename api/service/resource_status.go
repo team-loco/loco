@@ -58,12 +58,18 @@ func (s *ResourceServer) environmentStatuses(
 		return nil, fmt.Errorf("list region statuses: %w", err)
 	}
 	statuses := make(map[uuid.UUID][]*resourcev1.EnvironmentStatus, len(resourceIDs))
+	cronRegions := map[cronRegionKey]*resourcev1.CronRegionStatus{}
 	var current *resourcev1.EnvironmentStatus
 	var currentResource uuid.UUID
 	for _, row := range rows {
 		region, regionErr := regionStatus(row)
 		if regionErr != nil {
 			return nil, fmt.Errorf("resource %s region %s: %w", row.ResourceID, row.Region, regionErr)
+		}
+		if row.CronState != "" {
+			cron := &resourcev1.CronRegionStatus{NextRunAt: optionalTimestamp(row.CronNextRunAt)}
+			region.Cron = cron
+			cronRegions[cronRegionKey{row.ResourceID, row.EnvironmentID, row.ClusterID}] = cron
 		}
 		environmentID := row.EnvironmentID.String()
 		if current == nil || currentResource != row.ResourceID || current.GetEnvironmentId() != environmentID {
@@ -86,7 +92,49 @@ func (s *ResourceServer) environmentStatuses(
 			environment.StatusSince = environmentSince(environment.GetRegions(), environment.GetStatus())
 		}
 	}
+	if err := s.addCronRegionRuns(ctx, cronRegions); err != nil {
+		return nil, err
+	}
 	return statuses, nil
+}
+
+// cronRegionKey names one region of a cron job by the cluster that runs it.
+type cronRegionKey struct {
+	resourceID, environmentID, clusterID uuid.UUID
+}
+
+// addCronRegionRuns fills each cron region with its newest finished run and its running run.
+func (s *ResourceServer) addCronRegionRuns(
+	ctx context.Context,
+	regions map[cronRegionKey]*resourcev1.CronRegionStatus,
+) error {
+	if len(regions) == 0 {
+		return nil
+	}
+	ids := make([]uuid.UUID, 0, len(regions))
+	for key := range regions {
+		ids = append(ids, key.resourceID)
+	}
+	rows, err := s.queries.ListCronRegionRuns(ctx, ids)
+	if err != nil {
+		return fmt.Errorf("list cron region runs: %w", err)
+	}
+	runs, err := cronRunsProto(ctx, s.queries, rows, false)
+	if err != nil {
+		return err
+	}
+	for i, row := range rows {
+		region, ok := regions[cronRegionKey{row.ResourceID, row.EnvironmentID, row.ClusterID}]
+		if !ok {
+			continue
+		}
+		if row.Outcome == genDb.CronRunOutcomeRunning {
+			region.ActiveRun = runs[i]
+		} else {
+			region.LastFinishedRun = runs[i]
+		}
+	}
+	return nil
 }
 
 func regionStatus(row genDb.ListRegionStatusesForResourcesRow) (*resourcev1.RegionStatus, error) {

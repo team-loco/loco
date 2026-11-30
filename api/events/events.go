@@ -36,6 +36,8 @@ const (
 	ClusterSilent        = "cluster.silent"
 	ClusterRecovered     = "cluster.recovered"
 	ClusterHealthChanged = "cluster.health_changed"
+	CronRunFailed        = "cron.run.failed"
+	CronRunMissed        = "cron.run.missed"
 )
 
 // Types lists every operational event type name.
@@ -57,6 +59,8 @@ var Types = []string{
 	ClusterSilent,
 	ClusterRecovered,
 	ClusterHealthChanged,
+	CronRunFailed,
+	CronRunMissed,
 }
 
 const (
@@ -92,6 +96,7 @@ const (
 	SubjectCluster     = "cluster"
 	SubjectWebhook     = "webhook"
 	SubjectInvitation  = "invitation"
+	SubjectCronRun     = "cron_run"
 )
 
 const (
@@ -150,6 +155,11 @@ const (
 	FieldDeleted       = "deleted"
 	FieldKeep          = "keep"
 	FieldTrigger       = "trigger"
+	FieldRunID         = "runId"
+	FieldOutcome       = "outcome"
+	FieldScheduledAt   = "scheduledAt"
+	FieldTo            = "to"
+	FieldCount         = "count"
 )
 
 // Producer is the component that observed an event: an agent, builder or controller with its

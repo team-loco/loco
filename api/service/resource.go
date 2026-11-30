@@ -1095,13 +1095,17 @@ func (s *ResourceServer) dbResourceToProto(
 	if err != nil {
 		return nil, fmt.Errorf("decode spec of resource %s: %w", res.ID, err)
 	}
+	resourceType, err := resourceTypeProto(string(res.Type))
+	if err != nil {
+		return nil, err
+	}
 
 	return &resourcev1.Resource{
 		Id:                  res.ID.String(),
 		WorkspaceId:         res.WorkspaceID.String(),
 		Slug:                res.Slug,
 		Name:                res.Name,
-		Type:                resourcev1.ResourceType_RESOURCE_TYPE_SERVICE,
+		Type:                resourceType,
 		Environments:        environments,
 		Domains:             resourceDomainToListProto(domains),
 		CreatedBy:           res.CreatedBy.String(),
@@ -1154,7 +1158,7 @@ func (s *ResourceServer) GetResourceEnv(
 		if specErr != nil {
 			return nil, fmt.Errorf("decode spec of deployment %s: %w", deployment.ID, specErr)
 		}
-		maps.Copy(variables, spec.GetService().GetEnv())
+		maps.Copy(variables, deploymentEnv(spec))
 	}
 	return &resourcev1.GetResourceEnvResponse{Env: variables}, nil
 }
@@ -1193,6 +1197,9 @@ func (s *ResourceServer) ListResourceOutputs(
 	}
 	resources := make([]*resourcev1.ResourceOutputs, 0, len(targets))
 	for _, target := range targets {
+		if target.cron {
+			continue
+		}
 		outputs := []*resourcev1.ResourceOutput{}
 		for _, output := range varref.Outputs(target.slug, target.target) {
 			outputs = append(outputs, &resourcev1.ResourceOutput{Key: output.Key, Value: output.Value, BuiltIn: true})

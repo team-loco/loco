@@ -350,8 +350,8 @@ $$;
 -- How the dashboard's Events view grades an event type.
 CREATE FUNCTION event_severity (type TEXT) RETURNS TEXT LANGUAGE sql IMMUTABLE AS $$
   SELECT CASE
-    WHEN type IN ('build.failed', 'deployment.failed', 'deployment.crashed') THEN 'error'
-    WHEN type = 'resource.degraded' THEN 'warning'
+    WHEN type IN ('build.failed', 'deployment.failed', 'deployment.crashed', 'cron.run.failed') THEN 'error'
+    WHEN type IN ('resource.degraded', 'cron.run.missed') THEN 'warning'
     ELSE 'normal'
   END
 $$;
@@ -374,11 +374,14 @@ CREATE FUNCTION event_title (type TEXT, data JSONB) RETURNS TEXT LANGUAGE sql IM
       WHEN 'build.succeeded' THEN 'Build succeeded'
       WHEN 'build.failed' THEN 'Build failed'
       WHEN 'build.canceled' THEN 'Build canceled'
+      WHEN 'cron.run.failed' THEN 'Cron run failed'
+      WHEN 'cron.run.missed' THEN 'Cron run missed'
       ELSE type
     END
     || CASE
       WHEN type IN ('resource.degraded', 'resource.recovered', 'resource.restarted',
-                    'deployment.ready', 'deployment.failed', 'deployment.crashed')
+                    'deployment.ready', 'deployment.failed', 'deployment.crashed',
+                    'cron.run.failed', 'cron.run.missed')
         AND event_region(data) <> '' THEN ' in ' || event_region(data)
       ELSE ''
     END

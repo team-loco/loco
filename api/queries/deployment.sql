@@ -287,7 +287,7 @@ WHERE d.id = $1;
 
 -- name: PruneDeploymentHistory :execrows
 -- Deletes the resource's deployments in the environment past the newest keep, except unfinished
--- ones and those a region still runs or reports.
+-- ones, those a region still runs or reports, and those an unfinished or held cron Job runs.
 DELETE FROM deployments d
 WHERE d.id IN (
     SELECT old.id FROM deployments old
@@ -297,6 +297,9 @@ WHERE d.id IN (
 )
   AND d.status IN ('superseded', 'failed', 'canceled')
   AND NOT EXISTS (SELECT 1 FROM placements p WHERE p.deployment_id = d.id)
+  AND NOT EXISTS (
+      SELECT 1 FROM cron_runs cr WHERE cr.deployment_id = d.id AND cr.outcome IN ('pending', 'running'))
+  AND NOT EXISTS (SELECT 1 FROM placements p WHERE d.id = ANY(p.cron_held_deployment_ids))
   AND NOT EXISTS (
       SELECT 1 FROM observed_placement_rollouts ro
       WHERE ro.resource_id = d.resource_id AND ro.environment_id = d.environment_id

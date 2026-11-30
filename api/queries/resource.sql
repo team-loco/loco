@@ -80,7 +80,7 @@ SELECT s.*,
 FROM (
     SELECT i.*,
            c.cause AS status_cause,
-           region_status(c.cause, i.ready_replicas, i.desired_replicas, i.placement_status)::text AS status,
+           region_status(c.cause, i.ready_replicas, i.desired_replicas, i.placement_status, i.cron_state)::text AS status,
            COALESCE((SELECT d.id::text FROM deployments d
             JOIN deployment_placements dp ON dp.deployment_id = d.id AND dp.region = i.region
             WHERE d.resource_id = i.resource_id

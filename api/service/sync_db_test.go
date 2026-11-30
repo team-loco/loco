@@ -10,6 +10,7 @@ import (
 	"connectrpc.com/connect/v2"
 	"github.com/google/uuid"
 	genDb "github.com/team-loco/loco/api/gen/db"
+	"github.com/team-loco/loco/api/limits"
 	"github.com/team-loco/loco/api/pkg/pgnotify"
 	agentv1 "github.com/team-loco/loco/gen/go/loco/agent/v1"
 	"github.com/team-loco/loco/gen/go/loco/agent/v1/agentv1connect"
@@ -492,6 +493,7 @@ const (
 
 func testAgentConfig() AgentConfig {
 	return AgentConfig{ServiceDefaults: testServiceDefaults(),
+		CountLimits:          limits.Defaults(),
 		AssertionMaxLifetime: 5 * testAssertionLifetime,
 		JoinTokenTTL:         time.Hour,
 		JoinTokenMaxTTL:      7 * 24 * time.Hour,

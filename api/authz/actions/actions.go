@@ -71,6 +71,11 @@ var (
 		entityType: db.EntityTypeResource,
 		scope:      db.ScopeWrite,
 	}
+	// ReadCronRuns requires resource:read.
+	ReadCronRuns = Action{
+		entityType: db.EntityTypeResource,
+		scope:      db.ScopeRead,
+	}
 	// DeleteResource requires resource:admin.
 	DeleteResource = Action{
 		entityType: db.EntityTypeResource,

@@ -41,6 +41,22 @@
               "maximum": 100,
               "minimum": 1
             },
+            "cronMinInterval": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "maximum": 2147483647,
+              "minimum": 60
+            },
+            "cronTimeout": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "maximum": 86400,
+              "minimum": 1
+            },
             "deployTimeout": {
               "type": [
                 "integer",
@@ -179,6 +195,14 @@
           "type": "object",
           "properties": {
             "buildHistory": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "maximum": 2147483647,
+              "minimum": 1
+            },
+            "cronRunHistory": {
               "type": [
                 "integer",
                 "null"

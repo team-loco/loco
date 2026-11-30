@@ -24,6 +24,7 @@ import (
 	"github.com/team-loco/loco/api/pkg/secretkeys"
 	"github.com/team-loco/loco/api/pkg/servicedefaults"
 	agentv1 "github.com/team-loco/loco/gen/go/loco/agent/v1"
+	configv1 "github.com/team-loco/loco/gen/go/loco/config/v1"
 	"github.com/team-loco/loco/internal/bearer"
 	"github.com/team-loco/loco/internal/rpcerr"
 )
@@ -49,6 +50,8 @@ type AgentConfig struct {
 	ApplyAttempts     int32
 	ApplyRetryDelay   int32
 	RegistryTokenMode bool
+	// CountLimits are the install's count limits, which prune the cron run history a cluster reports.
+	CountLimits *configv1.CountLimits
 }
 
 // AgentServer implements the AgentService for agent communication.

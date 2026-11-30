@@ -152,6 +152,7 @@ export function LimitsSection({
 		...limitRows.map((row) => limitRow(row, limits)),
 		limitRow({ key: "deploymentHistory", label: "Deployments", per: "Resource, per environment" }, limits, HISTORY),
 		limitRow({ key: "buildHistory", label: "Builds", per: "Resource" }, limits, HISTORY),
+		limitRow({ key: "cronRunHistory", label: "Cron runs", per: "Cron job, per environment" }, limits, HISTORY),
 		retentionRow(
 			"Build images",
 			"Resource, plus images in use",

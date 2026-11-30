@@ -183,7 +183,7 @@ func (q *Queries) ListEnvironmentSecretCiphertexts(ctx context.Context, environm
 }
 
 const listEnvironmentTargets = `-- name: ListEnvironmentTargets :many
-SELECT r.id, r.slug,
+SELECT r.id, r.slug, r.type,
        d.spec AS deployment_spec,
        d.secret_env AS secret_env,
        dom.domain AS primary_domain
@@ -208,6 +208,7 @@ type ListEnvironmentTargetsParams struct {
 type ListEnvironmentTargetsRow struct {
 	ID             uuid.UUID         `json:"id"`
 	Slug           string            `json:"slug"`
+	Type           ResourceType      `json:"type"`
 	DeploymentSpec []byte            `json:"deploymentSpec"`
 	SecretEnv      map[string]string `json:"secretEnv"`
 	PrimaryDomain  *string           `json:"primaryDomain"`
@@ -227,6 +228,7 @@ func (q *Queries) ListEnvironmentTargets(ctx context.Context, arg ListEnvironmen
 		if err := rows.Scan(
 			&i.ID,
 			&i.Slug,
+			&i.Type,
 			&i.DeploymentSpec,
 			&i.SecretEnv,
 			&i.PrimaryDomain,

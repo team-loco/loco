@@ -19,6 +19,7 @@ INSERT INTO org_limit_overrides (
     trace_retention_days,
     metric_retention_days,
     expired_token_retention_days,
+    cron_run_history,
     reason,
     updated_by
 )
@@ -39,6 +40,7 @@ VALUES (
     sqlc.narg('trace_retention_days'),
     sqlc.narg('metric_retention_days'),
     sqlc.narg('expired_token_retention_days'),
+    sqlc.narg('cron_run_history'),
     sqlc.arg('reason'),
     sqlc.narg('updated_by')
 )
@@ -58,6 +60,7 @@ ON CONFLICT (org_id) DO UPDATE SET
     trace_retention_days = EXCLUDED.trace_retention_days,
     metric_retention_days = EXCLUDED.metric_retention_days,
     expired_token_retention_days = EXCLUDED.expired_token_retention_days,
+    cron_run_history = EXCLUDED.cron_run_history,
     reason = EXCLUDED.reason,
     updated_by = EXCLUDED.updated_by,
     updated_at = NOW()

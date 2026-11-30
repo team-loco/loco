@@ -23,6 +23,8 @@ func validDefaults() Defaults {
 		HealthFailThreshold: 3,
 		MaxRestarts:         5,
 		DeployTimeout:       600,
+		CronTimeout:         3600,
+		CronMinInterval:     60,
 	}
 }
 
@@ -60,6 +62,9 @@ func TestValidateRejectsInvalidDefaults(t *testing.T) {
 		"zero restarts":                {func(d *Defaults) { d.MaxRestarts = 0 }, errInvalidRestarts},
 		"6 restarts":                   {func(d *Defaults) { d.MaxRestarts = 6 }, errInvalidRestarts},
 		"59 second deploy timeout":     {func(d *Defaults) { d.DeployTimeout = 59 }, errInvalidRestarts},
+		"zero cron timeout":            {func(d *Defaults) { d.CronTimeout = 0 }, errInvalidCron},
+		"cron timeout over a day":      {func(d *Defaults) { d.CronTimeout = 86401 }, errInvalidCron},
+		"cron interval under a minute": {func(d *Defaults) { d.CronMinInterval = 59 }, errInvalidCron},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {

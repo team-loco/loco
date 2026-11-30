@@ -164,6 +164,7 @@ func (s *OrgServer) SetOrgLimits(
 			TraceRetentionDays:        row.TraceRetentionDays,
 			MetricRetentionDays:       row.MetricRetentionDays,
 			ExpiredTokenRetentionDays: row.ExpiredTokenRetentionDays,
+			CronRunHistory:            row.CronRunHistory,
 			Reason:                    req.GetReason(),
 			UpdatedBy:                 updatedBy,
 		})

@@ -40,7 +40,7 @@ func sqlRegionStatus(t *testing.T, pool *pgxpool.Pool, in regionInputs) (string,
 	}
 	var cause, status string
 	err := pool.QueryRow(context.Background(), `
-SELECT c.cause, region_status(c.cause, $4, $5, $6::placement_status)
+SELECT c.cause, region_status(c.cause, $4, $5, $6::placement_status, '')
 FROM (SELECT region_status_cause(
     now() - make_interval(secs => $1::float8), $2::text, make_interval(secs => $3::float8),
     $4, $5, $6::placement_status, $7

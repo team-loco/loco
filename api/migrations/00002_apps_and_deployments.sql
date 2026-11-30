@@ -32,7 +32,35 @@ CREATE TYPE resource_type AS ENUM (
     'database',
     'cache',
     'queue',
-    'blob'
+    'blob',
+    'cron'
+);
+
+-- Where a cron job's run stands; it only moves forward, from pending or running to one terminal outcome.
+CREATE TYPE cron_run_outcome AS ENUM (
+    'pending',
+    'running',
+    'succeeded',
+    'failed',
+    'timed_out',
+    'canceled'
+);
+
+-- +goose StatementBegin
+-- How far a run outcome has moved: pending, then running, then a terminal outcome.
+CREATE FUNCTION cron_outcome_rank (outcome cron_run_outcome) RETURNS INT LANGUAGE sql IMMUTABLE AS $$
+    SELECT CASE outcome WHEN 'pending' THEN 0 WHEN 'running' THEN 1 ELSE 2 END
+$$;
+-- +goose StatementEnd
+
+CREATE TYPE cron_run_trigger AS ENUM ('schedule', 'manual');
+
+CREATE TYPE cron_missed_reason AS ENUM (
+    'cluster_down',
+    'still_running',
+    'paused',
+    'backlog',
+    'schedule_changed'
 );
 
 CREATE TYPE build_status AS ENUM (
@@ -393,11 +421,94 @@ CREATE TABLE
         status_updated_at TIMESTAMPTZ,
         region_status TEXT NOT NULL DEFAULT '',
         region_status_since TIMESTAMPTZ,
+        -- a cron placement's next scheduled time, as the cluster last reported it
+        cron_next_run_at TIMESTAMPTZ,
+        -- the deployments a cron Job still held on the cluster runs, as its last inventory listed them
+        cron_held_deployment_ids UUID[] NOT NULL DEFAULT '{}',
         created_at TIMESTAMPTZ NOT NULL DEFAULT NOW (),
         updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW (),
         UNIQUE (resource_id, environment_id, cluster_id),
         CHECK (desired_deleted OR desired_spec IS NOT NULL)
     );
+
+-- One run of a cron job in one region. A scheduled run is known by its Job's UID; a Run now
+-- request waits as pending, without one, until its cluster starts the Job.
+CREATE TABLE
+    cron_runs (
+        id UUID PRIMARY KEY DEFAULT uuidv7 (),
+        resource_id UUID NOT NULL REFERENCES resources (id) ON DELETE CASCADE,
+        environment_id UUID NOT NULL REFERENCES environments (id) ON DELETE CASCADE,
+        cluster_id UUID NOT NULL REFERENCES clusters (id) ON DELETE CASCADE,
+        region TEXT NOT NULL,
+        -- the version the run executes; NULL for a pending run until its Job starts
+        deployment_id UUID REFERENCES deployments (id) ON DELETE SET NULL,
+        job_uid TEXT UNIQUE,
+        job_name TEXT NOT NULL DEFAULT '',
+        trigger cron_run_trigger NOT NULL,
+        requested_by_audit_id UUID,
+        canceled_by_audit_id UUID,
+        scheduled_at TIMESTAMPTZ NOT NULL,
+        started_at TIMESTAMPTZ,
+        finished_at TIMESTAMPTZ,
+        outcome cron_run_outcome NOT NULL,
+        message TEXT NOT NULL DEFAULT '',
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW (),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW (),
+        CHECK (trigger = 'manual' OR job_uid IS NOT NULL),
+        CHECK (outcome = 'pending' OR job_uid IS NOT NULL OR canceled_by_audit_id IS NOT NULL)
+    );
+
+CREATE INDEX idx_cron_runs_resource_environment_scheduled ON cron_runs (resource_id, environment_id, scheduled_at DESC, id DESC);
+
+CREATE INDEX idx_cron_runs_unfinished ON cron_runs (resource_id, environment_id, cluster_id)
+WHERE
+    outcome IN ('pending', 'running');
+
+CREATE INDEX idx_cron_runs_finished ON cron_runs (resource_id, environment_id, cluster_id, finished_at DESC, id DESC)
+WHERE
+    outcome IN ('succeeded', 'failed', 'timed_out');
+
+CREATE INDEX idx_cron_runs_deployment_id ON cron_runs (deployment_id);
+
+CREATE INDEX idx_cron_runs_cluster_id ON cron_runs (cluster_id);
+
+CREATE INDEX idx_cron_runs_environment_id ON cron_runs (environment_id);
+
+-- One pod of a run, keyed by its UID so a repeated report updates it in place.
+CREATE TABLE
+    cron_run_attempts (
+        run_id UUID NOT NULL REFERENCES cron_runs (id) ON DELETE CASCADE,
+        pod_uid TEXT NOT NULL,
+        pod_name TEXT NOT NULL,
+        started_at TIMESTAMPTZ,
+        finished_at TIMESTAMPTZ,
+        exit_code INT,
+        reason TEXT NOT NULL DEFAULT '',
+        PRIMARY KEY (run_id, pod_uid)
+    );
+
+-- Scheduled times of a cron job in one region that started no run, as ranges of one reason. A
+-- range is keyed by its start, so a range the cluster reports again as it grows updates in place.
+CREATE TABLE
+    cron_missed_ticks (
+        id UUID PRIMARY KEY DEFAULT uuidv7 (),
+        resource_id UUID NOT NULL REFERENCES resources (id) ON DELETE CASCADE,
+        environment_id UUID NOT NULL REFERENCES environments (id) ON DELETE CASCADE,
+        cluster_id UUID NOT NULL REFERENCES clusters (id) ON DELETE CASCADE,
+        region TEXT NOT NULL,
+        reason cron_missed_reason NOT NULL,
+        from_at TIMESTAMPTZ NOT NULL,
+        to_at TIMESTAMPTZ NOT NULL CHECK (to_at >= from_at),
+        tick_count INT NOT NULL CHECK (tick_count > 0),
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW (),
+        UNIQUE (resource_id, environment_id, cluster_id, reason, from_at)
+    );
+
+CREATE INDEX idx_cron_missed_ticks_resource_environment_to ON cron_missed_ticks (resource_id, environment_id, to_at DESC, id DESC);
+
+CREATE INDEX idx_cron_missed_ticks_cluster_id ON cron_missed_ticks (cluster_id);
+
+CREATE INDEX idx_cron_missed_ticks_environment_id ON cron_missed_ticks (environment_id);
 
 -- +goose StatementBegin
 CREATE FUNCTION resource_suspended (resource UUID) RETURNS BOOLEAN LANGUAGE sql STABLE AS $$
@@ -462,6 +573,15 @@ SELECT l.resource_id,
                 '[]'::jsonb)::jsonb AS replicas,
        h.last_heartbeat,
        h.health_status,
+       -- '' for a service; for a cron job, paused, failed when its newest finished run failed, or ok
+       CASE WHEN r.type = 'cron' THEN CASE
+           WHEN COALESCE((re.spec->>'paused')::boolean, false) THEN 'paused'
+           WHEN (SELECT cr.outcome FROM cron_runs cr
+                 WHERE cr.resource_id = l.resource_id AND cr.environment_id = l.environment_id
+                   AND cr.cluster_id = l.cluster_id AND cr.outcome IN ('succeeded', 'failed', 'timed_out')
+                 ORDER BY cr.finished_at DESC, cr.id DESC LIMIT 1) IN ('failed', 'timed_out') THEN 'failed'
+           ELSE 'ok' END ELSE '' END::text AS cron_state,
+       p.cron_next_run_at,
        ARRAY(
            SELECT rd.domain FROM resource_domains rd
            WHERE rd.resource_id = l.resource_id
@@ -471,8 +591,10 @@ SELECT l.resource_id,
            ORDER BY rd.domain
        )::text[] AS unserved_domains
 FROM live_deployment_placements l
+JOIN resources r ON r.id = l.resource_id
 JOIN environments e ON e.id = l.environment_id
 JOIN clusters c ON c.id = l.cluster_id
+LEFT JOIN resource_environments re ON re.resource_id = l.resource_id AND re.environment_id = l.environment_id
 LEFT JOIN cluster_heartbeats h ON h.cluster_id = l.cluster_id
 LEFT JOIN placements p ON p.resource_id = l.resource_id AND p.environment_id = l.environment_id
     AND p.cluster_id = l.cluster_id AND NOT p.desired_deleted;
@@ -494,10 +616,28 @@ $$;
 -- +goose StatementEnd
 
 -- +goose StatementBegin
--- A region's status as the ResourceStatus enum name, from its cause, replicas and placement.
-CREATE FUNCTION region_status (cause TEXT, ready INT, desired INT, placement placement_status)
+-- A cron job's region status as the ResourceStatus enum name, from its cause, placement and
+-- cron_state: its pause and newest finished run.
+CREATE FUNCTION cron_region_status (cause TEXT, placement placement_status, cron_state TEXT)
 RETURNS TEXT LANGUAGE sql IMMUTABLE AS $$
     SELECT CASE
+        WHEN cause IN ('cluster_never_reported', 'cluster_silent', 'cluster_unhealthy') THEN 'RESOURCE_STATUS_UNKNOWN'
+        WHEN cron_state = 'paused' THEN 'RESOURCE_STATUS_PAUSED'
+        WHEN placement IN ('pending', 'deploying') THEN 'RESOURCE_STATUS_DEPLOYING'
+        WHEN placement IN ('failed', 'crashed') THEN 'RESOURCE_STATUS_UNAVAILABLE'
+        WHEN cron_state = 'failed' THEN 'RESOURCE_STATUS_DEGRADED'
+        ELSE 'RESOURCE_STATUS_HEALTHY'
+    END
+$$;
+-- +goose StatementEnd
+
+-- +goose StatementBegin
+-- A region's status as the ResourceStatus enum name, from its cause, replicas and placement; a
+-- cron job (cron_state not '') takes cron_region_status.
+CREATE FUNCTION region_status (cause TEXT, ready INT, desired INT, placement placement_status, cron_state TEXT)
+RETURNS TEXT LANGUAGE sql IMMUTABLE AS $$
+    SELECT CASE
+        WHEN cron_state <> '' THEN cron_region_status(cause, placement, cron_state)
         WHEN cause IN ('cluster_never_reported', 'cluster_silent', 'cluster_unhealthy') THEN 'RESOURCE_STATUS_UNKNOWN'
         WHEN cause = 'domains_unserved' THEN 'RESOURCE_STATUS_DEGRADED'
         WHEN ready >= desired AND placement <> 'degraded' THEN 'RESOURCE_STATUS_HEALTHY'
@@ -514,10 +654,11 @@ CREATE FUNCTION environment_status (statuses TEXT[]) RETURNS TEXT LANGUAGE sql I
     SELECT CASE
         WHEN cardinality(statuses) = 0 OR NOT statuses <@ ARRAY[
             'RESOURCE_STATUS_HEALTHY', 'RESOURCE_STATUS_DEGRADED', 'RESOURCE_STATUS_UNAVAILABLE',
-            'RESOURCE_STATUS_DEPLOYING', 'RESOURCE_STATUS_UNKNOWN'] THEN NULL
+            'RESOURCE_STATUS_DEPLOYING', 'RESOURCE_STATUS_UNKNOWN', 'RESOURCE_STATUS_PAUSED'] THEN NULL
         WHEN statuses[1] = ALL(statuses) THEN statuses[1]
         WHEN statuses && ARRAY['RESOURCE_STATUS_UNAVAILABLE', 'RESOURCE_STATUS_DEGRADED'] THEN 'RESOURCE_STATUS_DEGRADED'
         WHEN 'RESOURCE_STATUS_UNKNOWN' = ANY(statuses) THEN 'RESOURCE_STATUS_UNKNOWN'
+        WHEN statuses <@ ARRAY['RESOURCE_STATUS_HEALTHY', 'RESOURCE_STATUS_PAUSED'] THEN 'RESOURCE_STATUS_PAUSED'
         ELSE 'RESOURCE_STATUS_DEPLOYING'
     END
 $$;
@@ -755,12 +896,16 @@ DROP FUNCTION IF EXISTS cpu_millicores;
 DROP FUNCTION IF EXISTS quantity_value;
 DROP FUNCTION IF EXISTS environment_status;
 DROP FUNCTION IF EXISTS region_status;
+DROP FUNCTION IF EXISTS cron_region_status;
 DROP FUNCTION IF EXISTS region_status_cause;
 DROP VIEW IF EXISTS resource_region_inputs;
 DROP VIEW IF EXISTS live_deployment_placements;
 DROP VIEW IF EXISTS observed_placement_rollouts;
 DROP FUNCTION IF EXISTS resource_suspended;
 DROP TABLE IF EXISTS placement_windows;
+DROP TABLE IF EXISTS cron_missed_ticks;
+DROP TABLE IF EXISTS cron_run_attempts;
+DROP TABLE IF EXISTS cron_runs;
 DROP TABLE IF EXISTS placements;
 DROP TABLE IF EXISTS deployment_activity;
 DROP TABLE IF EXISTS deployment_rollouts;
@@ -785,5 +930,9 @@ DROP TABLE IF EXISTS environments;
 DROP TYPE IF EXISTS cluster_role;
 DROP TYPE IF EXISTS domain_source;
 DROP TYPE IF EXISTS build_status;
+DROP TYPE IF EXISTS cron_missed_reason;
+DROP TYPE IF EXISTS cron_run_trigger;
+DROP FUNCTION IF EXISTS cron_outcome_rank;
+DROP TYPE IF EXISTS cron_run_outcome;
 DROP TYPE IF EXISTS resource_type;
 DROP TYPE IF EXISTS deployment_status;

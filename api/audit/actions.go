@@ -81,6 +81,7 @@ const (
 	BuildImageDeleted       = "build_image.deleted"
 	BuildHistoryPruned      = "build_history.pruned"
 	DeploymentHistoryPruned = "deployment_history.pruned"
+	CronRunHistoryPruned    = "cron_run_history.pruned"
 )
 
 // Actions lists every audit action name.
@@ -157,4 +158,5 @@ var Actions = []string{
 	BuildImageDeleted,
 	BuildHistoryPruned,
 	DeploymentHistoryPruned,
+	CronRunHistoryPruned,
 }

@@ -124,6 +124,10 @@ var (
 	ServicesPerFile = Limit{
 		Field: "services_per_file", Env: "LOCO_LIMIT_SERVICES_PER_FILE", fallback: 100,
 	}
+	CronRunHistory = Limit{
+		Field: "cron_run_history", Env: "LOCO_LIMIT_CRON_RUN_HISTORY", fallback: 1000,
+		override: func(o *genDb.OrgLimitOverride) **int32 { return &o.CronRunHistory },
+	}
 )
 
 // All lists every limit in CountLimits field order.
@@ -132,7 +136,7 @@ var All = []Limit{
 	EnvironmentsPerWorkspace, ResourcesPerWorkspace, WebhooksPerWorkspace, TokensPerEntity,
 	DomainsPerResource, SecretsPerEnvironment, DeploymentHistory, BuildHistory,
 	LogRetentionDays, TraceRetentionDays, MetricRetentionDays, ExpiredTokenRetentionDays,
-	ServicesPerFile,
+	ServicesPerFile, CronRunHistory,
 }
 
 // Defaults returns the built-in defaults; environment variables replace them at startup.

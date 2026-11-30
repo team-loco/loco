@@ -105,7 +105,7 @@ WHERE s.environment_id = sqlc.arg(environment_id)
 -- name: ListEnvironmentTargets :many
 -- Every resource of the workspace with what references to it read in the environment: its latest
 -- deployment there that was not canceled, and its primary domain there.
-SELECT r.id, r.slug,
+SELECT r.id, r.slug, r.type,
        d.spec AS deployment_spec,
        d.secret_env AS secret_env,
        dom.domain AS primary_domain

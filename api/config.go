@@ -88,6 +88,8 @@ const (
 	defaultApplyRetryDelay    = int32(5 * time.Minute / time.Second)
 	defaultMaxRestarts        = 2
 	defaultDeployTimeout      = int32(10 * time.Minute / time.Second)
+	defaultCronTimeout        = int32(time.Hour / time.Second)
+	defaultCronMinInterval    = int32(time.Minute / time.Second)
 	defaultSchemaURL          = "https://loco.build/schemas/loco.v1.json"
 
 	defaultRegistryScheme            = "https://"
@@ -291,6 +293,8 @@ func newAPIConfig() *APIConfig {
 	serviceDefaults := newServiceDefaults()
 	serviceDefaults.TargetPlatform = targetPlatform
 	agentConfig := newAgentConfig(serviceDefaults)
+	countLimits := newCountLimits()
+	agentConfig.CountLimits = countLimits
 	registry := newRegistryConfig(registryHost)
 	imageSweep := newImageSweepConfig(registryHost, registryPrefix)
 	sourceSweep := newSourceSweepConfig()
@@ -394,7 +398,7 @@ func newAPIConfig() *APIConfig {
 		Transit:               transitConfig,
 		Secrets:               secrets,
 		SecretLimits:          secretLimits,
-		CountLimits:           newCountLimits(),
+		CountLimits:           countLimits,
 		HeartbeatInterval:     heartbeatInterval,
 		SystemRoles:           systemRoles,
 		TracingEnabled:        tracingEnabled,
@@ -659,6 +663,8 @@ func newServiceDefaults() servicedefaults.Defaults {
 		HealthStartupGracePeriod: envconfig.Int32("LOCO_DEFAULT_HEALTH_STARTUP_GRACE_PERIOD", defaultHealthGracePeriod),
 		MaxRestarts:              positiveInt32Env("LOCO_DEFAULT_MAX_RESTARTS", defaultMaxRestarts),
 		DeployTimeout:            positiveInt32Env("LOCO_DEFAULT_DEPLOY_TIMEOUT", defaultDeployTimeout),
+		CronTimeout:              positiveInt32Env("LOCO_DEFAULT_CRON_TIMEOUT", defaultCronTimeout),
+		CronMinInterval:          positiveInt32Env("LOCO_CRON_MIN_INTERVAL", defaultCronMinInterval),
 	}
 	if err := defaults.Validate(); err != nil {
 		panic(fmt.Errorf("%w: %w", errInvalidServiceDefault, err))

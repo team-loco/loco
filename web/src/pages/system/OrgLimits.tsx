@@ -42,6 +42,7 @@ const LIMITS: LimitRow[] = [
 	{ key: "secretsPerEnvironment", label: "Secrets per environment" },
 	{ key: "deploymentHistory", label: "Deployments kept per resource and environment" },
 	{ key: "buildHistory", label: "Builds kept per resource" },
+	{ key: "cronRunHistory", label: "Cron runs kept per cron job and environment" },
 	{ key: "logRetentionDays", label: "Log retention", unit: "days" },
 	{ key: "traceRetentionDays", label: "Trace retention", unit: "days" },
 	{ key: "metricRetentionDays", label: "Metric retention", unit: "days" },
