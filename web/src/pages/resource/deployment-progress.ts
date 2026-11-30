@@ -125,12 +125,13 @@ export function rolloutActivity(activity: readonly Activity[], region: string, r
 
 export function problemLogsHref(logsHref: string | undefined, deployment: Deployment): string | undefined {
 	const problem = deploymentProblem(deployment);
-	const query = problem?.logsQuery;
-	if (logsHref === undefined || query === undefined || query === "") return undefined;
+	if (logsHref === undefined || problem === undefined) return undefined;
+	const query = problem.logsQuery;
+	if (query === "") return logsAtHref(logsHref, maybeTsMs(problem.since));
 	const [path, search] = logsHref.split("?");
 	const params = new URLSearchParams(search);
 	params.set("q", query);
-	return logsAtHref(`${path}?${params}`, maybeTsMs(problem?.since));
+	return logsAtHref(`${path}?${params}`, maybeTsMs(problem.since));
 }
 
 /** How long after a deployment finishes its card stays on the resource page. */

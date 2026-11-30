@@ -386,19 +386,40 @@ jsonb_build_object('region','us-ca-1'));""",
     assert query.get("r") == ["progress-ui"] and query.get("q") == [
         "@replica:progress-new-1"
     ], query
+    replica_logs = panel.get_by_role("link", name="Replica logs", exact=True)
+    expect(replica_logs).to_have_attribute("href", logs.get_attribute("href"))
+    replica_logs.click()
+    assert parse_qs(urlparse(page.url).query)["q"] == ["@replica:progress-new-1"]
+    page.go_back()
+    expect(panel).to_be_visible()
     expect(logs).to_have_count(1)
     panel.get_by_role("button", name=re.compile(r"^Build\s*,")).click()
     expect(logs).to_have_count(2)
     expect(logs.last).to_have_attribute("href", re.compile(r"@build"))
+    expect(replica_logs).to_have_count(1)
     panel.get_by_role("button", name=re.compile(r"^Deploy\s*,")).click()
     expect(
         panel.get_by_role("region", name="New version", exact=True).get_by_text(
             "Failing", exact=True
         )
     ).to_be_visible()
+    sql(
+        state,
+        f"UPDATE deployment_rollouts SET snapshot=snapshot #- '{{problem,replica_name}}' WHERE deployment_id='{p['current']}';",
+    )
+    page.reload()
+    expect(panel.get_by_role("link", name="Replica logs", exact=True)).to_have_count(0)
+    unfiltered_logs = panel.get_by_role("link", name="Open in Logs", exact=True)
+    expect(unfiltered_logs).to_have_count(1)
+    unfiltered_query = parse_qs(urlparse(unfiltered_logs.get_attribute("href")).query)
+    assert (
+        unfiltered_query.get("r") == ["progress-ui"] and "q" not in unfiltered_query
+    ), unfiltered_query
+    phase("failed")
+    page.reload()
     # An exited replica opens its historical failure, rather than recent logs.
     page.get_by_role("button", name="1, Failing", exact=True).click()
-    replica_link = page.get_by_role("link", name="Replica logs", exact=True)
+    replica_link = page.get_by_label("Replica logs", exact=True)
     replica_params = parse_qs(urlparse(replica_link.get_attribute("href")).query)
     assert replica_params["q"] == ["@replica:progress-new-1"], replica_params
     assert (
