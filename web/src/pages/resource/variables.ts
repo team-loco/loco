@@ -36,6 +36,23 @@ const REF_RE = /\$\{\{\s*([a-z0-9](?:[-a-z0-9]{0,61}[a-z0-9])?)\.([A-Za-z_][A-Za
 const SECRETS = "secrets";
 const HIDDEN = "••••";
 
+/** The navigation state that opens a resource's settings with a variable staged. */
+export interface AddVariableState {
+	addVariable: { key: string; value: string };
+}
+
+/** The variable a navigation asks to stage, when its state holds one. */
+export function stagedVariable(state: unknown): AddVariableState["addVariable"] | undefined {
+	const staged = isRecord(state) ? state["addVariable"] : undefined;
+	if (!isRecord(staged)) return undefined;
+	const { key, value } = staged;
+	return typeof key === "string" && typeof value === "string" ? { key, value } : undefined;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+	return typeof value === "object" && value !== null;
+}
+
 /** What the references in a value resolve against: the environment's secrets and each resource's outputs. */
 export interface ReferenceContext {
 	environment: string;

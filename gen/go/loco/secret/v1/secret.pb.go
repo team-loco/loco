@@ -656,10 +656,10 @@ var File_loco_secret_v1_secret_proto protoreflect.FileDescriptor
 
 const file_loco_secret_v1_secret_proto_rawDesc = "" +
 	"\n" +
-	"\x1bloco/secret/v1/secret.proto\x12\x0eloco.secret.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x1floco/resource/v1/resource.proto\"\xe8\x01\n" +
+	"\x1bloco/secret/v1/secret.proto\x12\x0eloco.secret.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x1floco/resource/v1/resource.proto\"\xee\x01\n" +
 	"\x11SetSecretsRequest\x12/\n" +
-	"\x0eenvironment_id\x18\x02 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\renvironmentId\x12g\n" +
-	"\x06values\x18\x03 \x03(\v2-.loco.secret.v1.SetSecretsRequest.ValuesEntryB \xbaH\x1d\x9a\x01\x1a\b\x01\"\x16r\x142\x12^[A-Z_][A-Z0-9_]*$R\x06values\x1a9\n" +
+	"\x0eenvironment_id\x18\x02 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\renvironmentId\x12m\n" +
+	"\x06values\x18\x03 \x03(\v2-.loco.secret.v1.SetSecretsRequest.ValuesEntryB&\xbaH#\x9a\x01 \b\x01\"\x1cr\x1a2\x18^[A-Za-z_][A-Za-z0-9_]*$R\x06values\x1a9\n" +
 	"\vValuesEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"=\n" +
@@ -675,10 +675,10 @@ const file_loco_secret_v1_secret_proto_rawDesc = "" +
 	"\vresource_id\x18\x01 \x01(\tR\n" +
 	"resourceId\x12#\n" +
 	"\rresource_slug\x18\x02 \x01(\tR\fresourceSlug\x12C\n" +
-	"\rresource_type\x18\x03 \x01(\x0e2\x1e.loco.resource.v1.ResourceTypeR\fresourceType\"\x7f\n" +
+	"\rresource_type\x18\x03 \x01(\x0e2\x1e.loco.resource.v1.ResourceTypeR\fresourceType\"\x85\x01\n" +
 	"\x14DeleteSecretsRequest\x12/\n" +
-	"\x0eenvironment_id\x18\x02 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\renvironmentId\x126\n" +
-	"\x05names\x18\x03 \x03(\tB \xbaH\x1d\x92\x01\x1a\b\x01\"\x16r\x142\x12^[A-Z_][A-Z0-9_]*$R\x05names\"3\n" +
+	"\x0eenvironment_id\x18\x02 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\renvironmentId\x12<\n" +
+	"\x05names\x18\x03 \x03(\tB&\xbaH#\x92\x01 \b\x01\"\x1cr\x1a2\x18^[A-Za-z_][A-Za-z0-9_]*$R\x05names\"3\n" +
 	"\x15DeleteSecretsResponse\x12\x1a\n" +
 	"\brevision\x18\x01 \x01(\x03R\brevision\"E\n" +
 	"\x12ListSecretsRequest\x12/\n" +

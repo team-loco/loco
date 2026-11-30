@@ -116,7 +116,24 @@ func TestSecretQueriesRejectNamesThatAreNotEnvVarIdentifiers(t *testing.T) {
 		AuditID:        dbtest.AuditRecord(t, f.pool, audit.SecretSet),
 	})
 	if err == nil {
-		t.Fatal("upsert of a lowercase name succeeded, want the check constraint to refuse it")
+		t.Fatal("upsert of a name with a hyphen succeeded, want the check constraint to refuse it")
+	}
+}
+
+func TestSecretQueriesAcceptLowercaseNames(t *testing.T) {
+	t.Parallel()
+	f := newSecretFixture(t)
+	err := f.queries.UpsertSecrets(t.Context(), genDb.UpsertSecretsParams{
+		EnvironmentID:  f.environmentID,
+		Names:          []string{"stripe_key"},
+		Versions:       []int32{1},
+		Nonces:         [][]byte{[]byte("n")},
+		Ciphertexts:    [][]byte{[]byte("c")},
+		FormatVersions: []int16{secretFormatVersion},
+		AuditID:        dbtest.AuditRecord(t, f.pool, audit.SecretSet),
+	})
+	if err != nil {
+		t.Fatalf("upsert of a lowercase name: %v", err)
 	}
 }
 

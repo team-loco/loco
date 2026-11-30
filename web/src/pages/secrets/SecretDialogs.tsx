@@ -13,7 +13,6 @@ import { Input } from "@/components/design/Input";
 import { StatusGlyph } from "@/components/design/StatusGlyph";
 import { Textarea } from "@/components/design/Textarea";
 import { getErrorMessage } from "@/lib/error-handler";
-import { cn } from "@/lib/utils";
 
 import { DotEnvNotes } from "@/components/DotEnvNotes";
 import { importPreview, secretHint, secretNameProblem } from "./secrets";
@@ -97,7 +96,7 @@ export function SecretDialog({
 									autoComplete="off"
 									aria-invalid={problem !== ""}
 									onChange={(e) => {
-										setName(e.target.value.toUpperCase().replace(/[^A-Z0-9_]/g, "_"));
+										setName(e.target.value.replace(/[^A-Za-z0-9_]/g, "_"));
 									}}
 								/>
 							</Field>
@@ -176,7 +175,7 @@ export function ImportDialog({
 	const save = useMutation(setSecrets);
 	const preview = importPreview(text, existing);
 	const count = Object.keys(preview.values).length;
-	const ready = count > 0 && preview.invalid.length === 0;
+	const ready = count > 0;
 	return (
 		<Dialog
 			open={open}
@@ -226,9 +225,7 @@ export function ImportDialog({
 								setText(e.target.value);
 							}}
 						/>
-						<span className={cn("font-mono text-[12px]", preview.invalid.length > 0 ? "text-bad-fg" : "text-fg3")}>
-							{preview.summary}
-						</span>
+						<span className="font-mono text-[12px] text-fg3">{preview.summary}</span>
 						<DotEnvNotes notes={preview.notes} />
 						{save.error !== null && (
 							<span role="alert" className="text-[12.5px] text-bad-fg">

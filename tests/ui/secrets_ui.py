@@ -100,6 +100,8 @@ with session(out) as browser:
     name_input = dialog.get_by_role("textbox", name="Name", exact=True)
     value = dialog.get_by_label("Value", exact=True)
     name_input.fill("database-url")
+    expect(name_input).to_have_value("database_url")
+    name_input.fill("DATABASE-URL")
     expect(name_input).to_have_value("DATABASE_URL")
     expect(
         dialog.get_by_text(
@@ -176,9 +178,7 @@ WHERE resource_id='{resource}';""",
     dialog = page.get_by_role("dialog", name="Import .env into production")
     text = dialog.get_by_role("textbox", name=".env contents")
     text.fill("lower=1")
-    expect(
-        dialog.get_by_text("Not valid secret names: lower", exact=True)
-    ).to_be_visible()
+    expect(dialog.get_by_text("1 found", exact=True)).to_be_visible()
     text.fill("# billing\nSTRIPE_KEY=sk_test\nDATABASE_URL=postgres://app:third@db/app")
     expect(
         dialog.get_by_text("2 found, 1 replace existing", exact=True)

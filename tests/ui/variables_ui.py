@@ -182,6 +182,13 @@ with session(out) as browser:
     expect(copy_url).to_be_visible()
     copy_url.click()
     assert copied_text(page) == f"${{{{ {name}.PRIVATE_URL }}}}"
+    variables.get_by_role(
+        "button", name="Use PRIVATE_URL in another resource", exact=True
+    ).click()
+    use_in = page.get_by_role("menu")
+    expect(use_in.get_by_role("menuitem", name=split_name, exact=True)).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(use_in).to_have_count(0)
 
     variables.get_by_role("button", name="Add", exact=True).click()
     new_name = variables.get_by_label("Name of new variable", exact=True)
@@ -191,8 +198,10 @@ with session(out) as browser:
     ).to_be_visible()
     new_name = variables.get_by_label("Name of LOG_LEVEL", exact=True).last
     new_name.fill("feature_flags")
+    new_name = variables.get_by_label("Name of feature_flags", exact=True)
+    expect(new_name).to_have_value("feature_flags")
+    new_name.fill("FEATURE_FLAGS")
     new_name = variables.get_by_label("Name of FEATURE_FLAGS", exact=True)
-    expect(new_name).to_have_value("FEATURE_FLAGS")
     variables.get_by_label("Value of FEATURE_FLAGS", exact=True).fill(
         "${{ secrets.NOPE }}"
     )
@@ -268,6 +277,23 @@ with session(out) as browser:
         "${{ secrets.SESSION_KEY }}prefix-${{ secrets.SESSION_KEY }}-suffix"
     )
     value.fill(f"${{{{ {split_name}.PRIVATE_URL }}}}")
+    expect(page.get_by_text("2 unsaved changes", exact=True)).to_be_visible()
+
+    variables.get_by_role("button", name="Add", exact=True).click()
+    suggested = variables.get_by_label(re.compile(r"^Name of ")).last
+    suggested.press_sequentially("session")
+    expect(page.get_by_role("dialog", name="Add a reference")).to_be_visible()
+    suggested.press("Enter")
+    expect(page.get_by_role("dialog", name="Add a reference")).to_have_count(0)
+    expect(suggested).to_have_value("session")
+    suggested.fill("")
+    suggested.press_sequentially("session")
+    suggested.press("ArrowDown")
+    suggested.press("Enter")
+    expect(
+        variables.get_by_label("Value of SESSION_KEY", exact=True).last
+    ).to_have_value("${{ secrets.SESSION_KEY }}")
+    variables.get_by_role("button", name="Remove SESSION_KEY", exact=True).last.click()
     expect(page.get_by_text("2 unsaved changes", exact=True)).to_be_visible()
 
     with expect_rpc(

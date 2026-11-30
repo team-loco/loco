@@ -15,7 +15,6 @@ func TestParseAssignmentsRejectsBadNames(t *testing.T) {
 		want error
 	}{
 		{name: "empty", arg: "=1", want: dotenv.ErrEmptyName},
-		{name: "lowercase", arg: "lower=1", want: dotenv.ErrInvalidName},
 		{name: "space", arg: "A B=1", want: dotenv.ErrInvalidName},
 		{name: "stdin name", arg: "bad-name", want: dotenv.ErrInvalidName},
 	}

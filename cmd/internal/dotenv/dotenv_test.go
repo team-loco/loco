@@ -62,6 +62,11 @@ func TestParse(t *testing.T) {
 			},
 		},
 		{
+			name:  "lowercase and mixed case names",
+			input: "db_url=x\nDb=y\n",
+			want:  map[string]string{"db_url": "x", "Db": "y"},
+		},
+		{
 			name:  "line longer than the default scanner token",
 			input: "A=" + strings.Repeat("x", longValueBytes) + "\n",
 			want:  map[string]string{"A": strings.Repeat("x", longValueBytes)},
@@ -96,8 +101,6 @@ func TestParseErrors(t *testing.T) {
 		{name: "unterminated double", input: "A=\"secret\n", want: ErrUnterminated, line: 1},
 		{name: "unterminated single", input: "\n\nA='secret\n", want: ErrUnterminated, line: 3},
 		{name: "unterminated multi-line", input: "\nA=\"secret\nmore\n\nB=1\n", want: ErrUnterminated, line: 2},
-		{name: "lowercase name", input: "db_url=x\n", want: ErrInvalidName, line: 1},
-		{name: "mixed case name", input: "Db=x\n", want: ErrInvalidName, line: 1},
 		{name: "escaped closing quote", input: "A=\"x\\\"\n", want: ErrUnterminated, line: 1},
 		{name: "trailing text", input: "A='x' y\n", want: ErrTrailingText, line: 1},
 	}

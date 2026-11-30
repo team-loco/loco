@@ -216,7 +216,7 @@ CREATE TABLE
     secrets (
         id UUID PRIMARY KEY DEFAULT uuidv7 (),
         environment_id UUID NOT NULL REFERENCES environments (id) ON DELETE CASCADE,
-        name TEXT NOT NULL CHECK (name ~ '^[A-Z_][A-Z0-9_]*$'),
+        name TEXT NOT NULL CHECK (name ~ '^[A-Za-z_][A-Za-z0-9_]*$'),
         version INT NOT NULL DEFAULT 1 CHECK (version > 0),
         nonce BYTEA NOT NULL,
         ciphertext BYTEA NOT NULL,

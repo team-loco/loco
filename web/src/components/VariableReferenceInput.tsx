@@ -13,6 +13,7 @@ import {
 import { InlineCode } from "@/components/design/InlineCode";
 import { Input } from "@/components/design/Input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/design/Popover";
+import { matchingGroups, shouldSuggest, valueQuery } from "@/lib/reference-suggest";
 import { cn } from "@/lib/utils";
 
 interface PickItem {
@@ -28,6 +29,11 @@ export interface ReferenceOptions {
 	environment: string;
 }
 
+// A value no option has: a plain word lists matches without highlighting one, so Enter keeps what was typed.
+const NONE = "\u0000";
+const NAME_MIN_LETTERS = 1;
+const VALUE_MIN_LETTERS = 2;
+
 export function VariableReferenceInput({
 	references: { groups, manageHref, environment },
 	onReference,
@@ -40,6 +46,8 @@ export function VariableReferenceInput({
 	onReference?: ((key: string, value: string) => void) | undefined;
 }) {
 	const [picker, setPicker] = useState<"typing" | "search" | null>(null);
+	const [query, setQuery] = useState("");
+	const [active, setActive] = useState("");
 	const keyMode = onReference !== undefined;
 	const commandRef = useRef<HTMLDivElement>(null);
 	const inputRef = useRef<HTMLInputElement>(null);
@@ -64,6 +72,8 @@ export function VariableReferenceInput({
 			});
 		}
 	};
+	const typing = picker === "typing";
+	const shown = typing ? matchingGroups(groups, query) : groups;
 	return (
 		<Popover
 			open={picker !== null}
@@ -81,7 +91,9 @@ export function VariableReferenceInput({
 					}}
 					onKeyDown={(event) => {
 						if (picker !== "typing") return;
-						if (event.key === "Escape") {
+						if (event.key === "Enter" && active === NONE) {
+							setPicker(null);
+						} else if (event.key === "Escape") {
 							event.preventDefault();
 							event.stopPropagation();
 							setPicker(null);
@@ -94,10 +106,13 @@ export function VariableReferenceInput({
 						onValue(event.target.value);
 						rememberSelection();
 						const cursor = event.target.selectionStart ?? 0;
-						const insertedDollar = event.nativeEvent instanceof InputEvent && event.nativeEvent.data === "$";
-						const typedReference = !keyMode && insertedDollar;
-						if (available && typedReference) {
-							selectionRef.current = { start: cursor - 1, end: cursor };
+						const typed = keyMode
+							? { start: 0, query: event.target.value, explicit: false }
+							: valueQuery(event.target.value, cursor);
+						if (available && shouldSuggest(typed, groups, keyMode ? NAME_MIN_LETTERS : VALUE_MIN_LETTERS)) {
+							if (!keyMode) selectionRef.current = { start: typed.start, end: cursor };
+							setQuery(typed.query);
+							setActive(typed.explicit ? "" : NONE);
 							setPicker("typing");
 						} else {
 							setPicker(null);
@@ -142,24 +157,38 @@ export function VariableReferenceInput({
 				aria-label="Add a reference"
 				className="flex max-h-[420px] w-[min(400px,calc(100vw-32px))] flex-col overflow-hidden p-0"
 			>
-				<Command ref={commandRef}>
-					<CommandInput compact placeholder="Search secrets and resources" aria-label="Search secrets and resources" />
+				{/* Remounting per query highlights the first match of a started reference again. */}
+				<Command
+					ref={commandRef}
+					key={typing ? query : "search"}
+					shouldFilter={!typing}
+					{...(typing && { value: active, onValueChange: setActive })}
+				>
+					{!typing && (
+						<CommandInput
+							compact
+							placeholder="Search secrets and resources"
+							aria-label="Search secrets and resources"
+						/>
+					)}
 					<CommandList className="p-1.5">
 						<CommandEmpty>No matches found.</CommandEmpty>
-						{groups.map((group) => (
+						{shown.map((group) => (
 							<CommandGroup key={group.title} heading={group.title}>
 								{group.items.map((item) => (
 									<CommandItem
 										key={item.ref}
 										value={item.name}
-										className="h-7.5 justify-between gap-3 text-[12.5px]"
+										className="h-8 gap-4 px-2.5 text-[12.5px] [&>svg:last-child]:hidden"
 										onSelect={() => {
 											onPick(item);
 											setPicker(null);
 										}}
 									>
-										<span className="font-mono">{item.name}</span>
-										<span className="min-w-0 truncate font-mono text-[11.5px] text-fg3">{item.value}</span>
+										<span className="max-w-[65%] shrink-0 truncate font-mono">{item.name}</span>
+										<span className="ml-auto min-w-0 truncate text-right font-mono text-[11.5px] text-fg3">
+											{item.value}
+										</span>
 									</CommandItem>
 								))}
 							</CommandGroup>

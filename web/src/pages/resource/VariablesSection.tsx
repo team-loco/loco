@@ -1,7 +1,7 @@
 import { useQuery } from "@connectrpc/connect-query";
-import { CheckIcon, CopyIcon, PlusIcon, Trash2Icon, Undo2Icon, UploadIcon } from "lucide-react";
-import { useState, type ReactNode } from "react";
-import { Link } from "react-router";
+import { CheckIcon, ChevronDownIcon, CopyIcon, PlusIcon, Trash2Icon, Undo2Icon, UploadIcon } from "lucide-react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Link, useLocation, useNavigate } from "react-router";
 import { listResourceOutputs } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
 import type { GetResourceEnvResponse } from "@gen/loco/resource/v1/resource_pb";
 import type { ConnectError } from "@connectrpc/connect";
@@ -12,6 +12,14 @@ import { VariableReferenceInput, type ReferenceOptions } from "@/components/Vari
 import { Badge } from "@/components/design/Badge";
 import { Button } from "@/components/design/Button";
 import { Dialog, DialogBody, DialogClose, DialogContent, DialogFooter } from "@/components/design/Dialog";
+import {
+	DropdownMenu,
+	DropdownMenuContent,
+	DropdownMenuGroup,
+	DropdownMenuItem,
+	DropdownMenuLabel,
+	DropdownMenuTrigger,
+} from "@/components/design/DropdownMenu";
 import { InlineCode, InlineCodeList } from "@/components/design/InlineCode";
 import { Skeleton } from "@/components/design/Skeleton";
 import { Textarea } from "@/components/design/Textarea";
@@ -21,12 +29,21 @@ import { useEnvironments } from "@/hooks/useEnvironment";
 import { DotEnvNotes } from "@/components/DotEnvNotes";
 import { dotEnvNotes, parseDotEnv } from "@/lib/dotenv";
 import { getErrorMessage } from "@/lib/error-handler";
-import { secretsPath, withEnv } from "@/lib/routes";
+import { resourcePath, secretsPath, withEnv } from "@/lib/routes";
 import { cn } from "@/lib/utils";
 
 import { addedProblems, type AddedVariable, type SettingsDraft } from "./settings-draft";
 import { SettingsBlock } from "./SettingsSections";
-import { referenceGroups, referenceOf, resolveReferences, type ReferenceContext, type Resolution } from "./variables";
+import {
+	referenceGroups,
+	referenceKey,
+	referenceOf,
+	resolveReferences,
+	stagedVariable,
+	type AddVariableState,
+	type ReferenceContext,
+	type Resolution,
+} from "./variables";
 
 const ROW =
 	"grid grid-cols-[minmax(0,1fr)_auto] items-start gap-2 border-b border-line py-2 pr-2.5 pl-3.5 last:border-b-0 md:grid-cols-[minmax(150px,0.7fr)_minmax(0,1.5fr)_72px]";
@@ -159,7 +176,7 @@ function VariableRow({
 					readOnly={onName === undefined || !editable || removed}
 					aria-invalid={problem !== undefined}
 					onValue={(nextName) => {
-						onName?.(nextName.toUpperCase().replace(/[^A-Z0-9_]/g, "_"));
+						onName?.(nextName.replace(/[^A-Za-z0-9_]/g, "_"));
 					}}
 				/>
 				{problem !== undefined && <span className="text-[12px] text-bad-fg">{problem}</span>}
@@ -204,14 +221,58 @@ function VariableRow({
 	);
 }
 
+function UseIn({
+	resourceSlug,
+	outputKey,
+	targets,
+}: {
+	resourceSlug: string;
+	outputKey: string;
+	targets: { slug: string; href: string }[];
+}) {
+	const state: AddVariableState = {
+		addVariable: { key: referenceKey(resourceSlug, outputKey), value: referenceOf(resourceSlug, outputKey) },
+	};
+	return (
+		<DropdownMenu>
+			<DropdownMenuTrigger
+				render={<Button variant="ghost" size="sm" className="h-6.5 text-[11.5px] text-fg3" />}
+				aria-label={`Use ${outputKey} in another resource`}
+			>
+				Use in
+				<ChevronDownIcon className="size-3" />
+			</DropdownMenuTrigger>
+			<DropdownMenuContent align="end" className="w-auto min-w-[220px]">
+				<DropdownMenuGroup>
+					<DropdownMenuLabel>
+						Add <span className="font-mono">{state.addVariable.key}</span> to
+					</DropdownMenuLabel>
+					{targets.map((target) => (
+						<DropdownMenuItem
+							key={target.href}
+							className="font-mono text-[12.5px]"
+							render={<Link to={target.href} state={state} />}
+						>
+							{target.slug}
+						</DropdownMenuItem>
+					))}
+				</DropdownMenuGroup>
+			</DropdownMenuContent>
+		</DropdownMenu>
+	);
+}
+
 function ConnectionVariables({
 	resourceSlug,
 	outputs,
 	usedBy,
+	targets,
 }: {
 	resourceSlug: string;
 	outputs: { key: string; value: string }[];
 	usedBy: string[];
+	/** The resources a connection variable can be added to; none hides Use in. */
+	targets: { slug: string; href: string }[];
 }) {
 	const [copied, copy] = useCopy();
 	return (
@@ -241,18 +302,21 @@ function ConnectionVariables({
 							<span className="col-span-full row-start-2 font-mono break-all text-fg2 md:col-span-1 md:row-start-auto">
 								{output.value}
 							</span>
-							<Button
-								variant="ghost"
-								size="sm"
-								className="h-6.5 text-[11.5px] text-fg3"
-								aria-label={`Copy ${ref}`}
-								onClick={() => {
-									copy(ref, ref);
-								}}
-							>
-								{copied === ref ? <CheckIcon /> : <CopyIcon />}
-								<span className="font-mono">{copied === ref ? "Copied" : ref}</span>
-							</Button>
+							<span className="flex items-center gap-0.5">
+								<Button
+									variant="ghost"
+									size="sm"
+									className="h-6.5 text-[11.5px] text-fg3"
+									aria-label={`Copy ${ref}`}
+									onClick={() => {
+										copy(ref, ref);
+									}}
+								>
+									{copied === ref ? <CheckIcon /> : <CopyIcon />}
+									<span className="font-mono">{copied === ref ? "Copied" : ref}</span>
+								</Button>
+								{targets.length > 0 && <UseIn resourceSlug={resourceSlug} outputKey={output.key} targets={targets} />}
+							</span>
 						</div>
 					);
 				})}
@@ -344,6 +408,29 @@ export function VariablesSection({
 		onChange({ env, added: rows, removedEnv: [...keep] });
 	};
 	const count = existing.length + added.length;
+
+	// A variable sent here by Use in joins the draft once the section can be edited; write access loads after mount.
+	const location = useLocation();
+	const navigate = useNavigate();
+	const consumedRef = useRef(false);
+	useEffect(() => {
+		if (consumedRef.current || !editable) return;
+		const staged = stagedVariable(location.state);
+		if (staged === undefined) return;
+		consumedRef.current = true;
+		void navigate({ search: location.search, hash: location.hash }, { replace: true, state: null });
+		addRow(staged.key, staged.value);
+	});
+	const targetEnvironment = canWrite ? environment : undefined;
+	const useInTargets =
+		activeOrgId !== null && targetEnvironment !== undefined
+			? resources
+					.filter((resource) => resource.resourceId !== resourceId)
+					.map((resource) => ({
+						slug: resource.resourceSlug,
+						href: `${resourcePath(activeOrgId, workspaceId, resource.resourceId, { tab: "settings", env: targetEnvironment.slug })}#set-env`,
+					}))
+			: [];
 
 	return (
 		<SettingsBlock
@@ -472,6 +559,7 @@ export function VariablesSection({
 					resourceSlug={resourceSlug}
 					outputs={me.outputs.filter((output) => output.builtIn)}
 					usedBy={me.usedBy}
+					targets={useInTargets}
 				/>
 			)}
 			<ImportDialog open={importing} onOpenChange={setImporting} existing={taken} onImport={importPairs} />

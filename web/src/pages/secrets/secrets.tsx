@@ -3,16 +3,15 @@ import type { Secret, SecretUser } from "@gen/loco/secret/v1/secret_pb";
 import type { ReactNode } from "react";
 
 import { InlineCodeList, withCode } from "@/components/design/InlineCode";
-import { dotEnvNotes, parseDotEnv } from "@/lib/dotenv";
+import { dotEnvNotes, isEnvKey, parseDotEnv } from "@/lib/dotenv";
 import { referenceOf } from "@/pages/resource/variables";
 
-export const SECRET_NAME = /^[A-Z_][A-Z0-9_]*$/;
 const USER_ENTITY = "user";
 const SHORT_ID = 8;
 
 export function secretNameProblem(name: string, taken: boolean, env: string): ReactNode {
 	if (name === "") return "";
-	if (!SECRET_NAME.test(name)) return "Use capital letters, digits and underscores, not starting with a digit.";
+	if (!isEnvKey(name)) return "Use letters, digits and underscores, not starting with a digit.";
 	if (taken) return withCode`${name} already exists in ${env}.`;
 	return "";
 }
@@ -58,7 +57,6 @@ export function deleteBlocked(users: string[]): ReactNode {
 
 export interface ImportPreview {
 	values: Record<string, string>;
-	invalid: string[];
 	summary: string;
 	notes: string[];
 }
@@ -66,17 +64,14 @@ export interface ImportPreview {
 export function importPreview(text: string, existing: ReadonlySet<string>): ImportPreview {
 	const parsed = parseDotEnv(text);
 	const pairs = parsed.pairs;
-	const invalid = pairs.filter(([name]) => !SECRET_NAME.test(name)).map(([name]) => name);
 	const values = Object.fromEntries(pairs);
 	const replacing = Object.keys(values).filter((name) => existing.has(name)).length;
 	const count = Object.keys(values).length;
 	const summary =
-		invalid.length > 0
-			? `Not valid secret names: ${invalid.join(", ")}`
-			: count === 0
-				? "Nothing found yet"
-				: `${count.toString()} found${replacing > 0 ? `, ${replacing.toString()} replace existing` : ""}`;
-	return { values, invalid, summary, notes: dotEnvNotes(parsed, existing) };
+		count === 0
+			? "Nothing found yet"
+			: `${count.toString()} found${replacing > 0 ? `, ${replacing.toString()} replace existing` : ""}`;
+	return { values, summary, notes: dotEnvNotes(parsed, existing) };
 }
 
 export function setterLabel(secret: Secret, members: ReadonlyMap<string, string>): string {

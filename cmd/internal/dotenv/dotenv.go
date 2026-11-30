@@ -12,7 +12,7 @@ import (
 var (
 	ErrMissingSeparator = errors.New("missing \"=\"")
 	ErrEmptyName        = errors.New("empty name")
-	ErrInvalidName      = errors.New("name must match ^[A-Z_][A-Z0-9_]*$")
+	ErrInvalidName      = errors.New("name must match ^[A-Za-z_][A-Za-z0-9_]*$")
 	ErrUnterminated     = errors.New("unterminated quote")
 	ErrTrailingText     = errors.New("text after the closing quote")
 
@@ -26,7 +26,7 @@ const (
 
 // Parse reads KEY=VALUE lines and returns the values by name; a later line replaces an earlier one.
 // Blank lines and lines starting with # are skipped, an optional export prefix is dropped,
-// and a value may be single-quoted, double-quoted or bare. Names match ^[A-Z_][A-Z0-9_]*$, the
+// and a value may be single-quoted, double-quoted or bare. Names match ^[A-Za-z_][A-Za-z0-9_]*$, the
 // rule the API enforces. A double-quoted value may span lines and keeps their newlines; it turns
 // the \n, \", \\ and \$ escapes into their characters and keeps any other backslash as written.
 // Bare values end at a # that follows whitespace, so a value of only whitespace and a comment is
@@ -165,7 +165,7 @@ func checkTrailing(rest string) error {
 func ValidName(name string) bool {
 	for i := range len(name) {
 		c := name[i]
-		letter := c == '_' || (c >= 'A' && c <= 'Z')
+		letter := c == '_' || (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z')
 		digit := c >= '0' && c <= '9' && i > 0
 		if !letter && !digit {
 			return false

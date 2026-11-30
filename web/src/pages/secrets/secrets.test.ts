@@ -7,10 +7,11 @@ import { SecretSchema, SecretUserSchema } from "@gen/loco/secret/v1/secret_pb";
 import { deleteBlocked, importPreview, matchesSearch, secretHint, secretNameProblem } from "./secrets";
 
 describe("secretNameProblem", () => {
-	test("asks for capital letters and refuses a name the environment has", () => {
+	test("accepts letters of either case and refuses a bad or taken name", () => {
 		expect(secretNameProblem("", false, "production")).toBe("");
-		expect(textOf(secretNameProblem("lower", false, "production"))).toBe(
-			"Use capital letters, digits and underscores, not starting with a digit.",
+		expect(secretNameProblem("db_url", false, "production")).toBe("");
+		expect(textOf(secretNameProblem("1KEY", false, "production"))).toBe(
+			"Use letters, digits and underscores, not starting with a digit.",
 		);
 		expect(textOf(secretNameProblem("API_KEY", true, "production"))).toBe("API_KEY already exists in production.");
 		expect(secretNameProblem("API_KEY", false, "production")).toBe("");
@@ -73,7 +74,7 @@ describe("importPreview", () => {
 		expect(preview.values).toEqual({ API_KEY: "a", NEW: "b" });
 		expect(preview.summary).toBe("2 found, 1 replace existing");
 		expect(importPreview("", new Set()).summary).toBe("Nothing found yet");
-		expect(importPreview("lower=1", new Set()).summary).toBe("Not valid secret names: lower");
+		expect(importPreview("db_url=1", new Set()).values).toEqual({ db_url: "1" });
 	});
 
 	test("notes the skipped lines, repeated names and replaced secrets", () => {
