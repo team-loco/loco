@@ -330,7 +330,7 @@ FROM (
            unnest($6::text[]) AS reason,
            unnest($7::text[]) AS blocked_by
 ) AS m
-ON CONFLICT (resource_id, environment_id, cluster_id, scheduled_at) WHERE outcome = 'missed' DO NOTHING
+ON CONFLICT (resource_id, environment_id, cluster_id, scheduled_at) WHERE trigger = 'schedule' DO NOTHING
 RETURNING scheduled_at, missed_reason
 `
 
@@ -349,7 +349,7 @@ type InsertMissedCronRunsRow struct {
 	MissedReason *CronMissedReason `json:"missedReason"`
 }
 
-// Records the scheduled times a placement missed, skipping times already recorded, and returns the
+// Records the scheduled times a placement missed, skipping times already recorded as a run or missed, and returns the
 // new ones. A still_running time names the run whose Job was still going, when that run is saved.
 func (q *Queries) InsertMissedCronRuns(ctx context.Context, arg InsertMissedCronRunsParams) ([]InsertMissedCronRunsRow, error) {
 	rows, err := q.db.Query(ctx, insertMissedCronRuns,
@@ -788,19 +788,21 @@ func (q *Queries) UpsertCronRunAttempt(ctx context.Context, arg UpsertCronRunAtt
 
 const upsertScheduledCronRun = `-- name: UpsertScheduledCronRun :one
 WITH old AS (
-    SELECT outcome FROM cron_runs WHERE job_uid = $1::text
+    SELECT o.outcome FROM cron_runs o
+    WHERE o.resource_id = $1 AND o.environment_id = $2
+      AND o.cluster_id = $3 AND o.scheduled_at = $4 AND o.trigger = 'schedule'
 ), saved AS (
     INSERT INTO cron_runs (
         resource_id, environment_id, cluster_id, region, deployment_id, job_uid, job_name, trigger,
         scheduled_at, started_at, finished_at, outcome, message
     ) VALUES (
-        $2, $3, $4, $5,
+        $1, $2, $3, $5,
         (SELECT d.id FROM deployments d WHERE d.id = $6::uuid
-            AND d.resource_id = $2 AND d.environment_id = $3),
-        $1::text, $7, 'schedule', $8, $9,
+            AND d.resource_id = $1 AND d.environment_id = $2),
+        $7::text, $8, 'schedule', $4, $9,
         $10, $11, $12
     )
-    ON CONFLICT (job_uid) DO UPDATE SET
+    ON CONFLICT (resource_id, environment_id, cluster_id, scheduled_at) WHERE trigger = 'schedule' DO UPDATE SET
         started_at = COALESCE(cron_runs.started_at, EXCLUDED.started_at),
         finished_at = CASE WHEN cron_outcome_rank(EXCLUDED.outcome) > cron_outcome_rank(cron_runs.outcome)
             THEN EXCLUDED.finished_at ELSE cron_runs.finished_at END,
@@ -809,7 +811,7 @@ WITH old AS (
         outcome = CASE WHEN cron_outcome_rank(EXCLUDED.outcome) > cron_outcome_rank(cron_runs.outcome)
             THEN EXCLUDED.outcome ELSE cron_runs.outcome END,
         updated_at = NOW()
-    WHERE cron_runs.resource_id = EXCLUDED.resource_id AND cron_runs.cluster_id = EXCLUDED.cluster_id
+    WHERE cron_runs.outcome <> 'missed'
     RETURNING id, outcome, canceled_by_audit_id
 )
 SELECT saved.id, saved.outcome, (saved.canceled_by_audit_id IS NOT NULL)::boolean AS cancel_requested,
@@ -819,14 +821,14 @@ FROM saved
 `
 
 type UpsertScheduledCronRunParams struct {
-	JobUid        string         `json:"jobUid"`
 	ResourceID    uuid.UUID      `json:"resourceId"`
 	EnvironmentID uuid.UUID      `json:"environmentId"`
 	ClusterID     uuid.UUID      `json:"clusterId"`
+	ScheduledAt   time.Time      `json:"scheduledAt"`
 	Region        string         `json:"region"`
 	DeploymentID  uuid.UUID      `json:"deploymentId"`
+	JobUid        string         `json:"jobUid"`
 	JobName       string         `json:"jobName"`
-	ScheduledAt   time.Time      `json:"scheduledAt"`
 	StartedAt     *time.Time     `json:"startedAt"`
 	FinishedAt    *time.Time     `json:"finishedAt"`
 	Outcome       CronRunOutcome `json:"outcome"`
@@ -841,19 +843,20 @@ type UpsertScheduledCronRunRow struct {
 	Inserted        bool           `json:"inserted"`
 }
 
-// Records a report of a scheduled run, keyed by its Job's UID. The outcome only moves forward, so
-// a late running report never replaces a finished one; the row's times and message come from the
-// report that moved it. The version is kept only when it is one of this resource environment's.
+// Records a report of a scheduled run, keyed by its placement and scheduled time. The outcome only
+// moves forward, so a late running report never replaces a finished one; the row's times and
+// message come from the report that moved it. A time already recorded missed stays missed. The
+// version is kept only when it is one of this resource environment's.
 func (q *Queries) UpsertScheduledCronRun(ctx context.Context, arg UpsertScheduledCronRunParams) (UpsertScheduledCronRunRow, error) {
 	row := q.db.QueryRow(ctx, upsertScheduledCronRun,
-		arg.JobUid,
 		arg.ResourceID,
 		arg.EnvironmentID,
 		arg.ClusterID,
+		arg.ScheduledAt,
 		arg.Region,
 		arg.DeploymentID,
+		arg.JobUid,
 		arg.JobName,
-		arg.ScheduledAt,
 		arg.StartedAt,
 		arg.FinishedAt,
 		arg.Outcome,

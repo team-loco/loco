@@ -8,11 +8,14 @@ WHERE p.id = sqlc.arg(id) AND p.cluster_id = sqlc.arg(cluster_id)
 FOR UPDATE OF r;
 
 -- name: UpsertScheduledCronRun :one
--- Records a report of a scheduled run, keyed by its Job's UID. The outcome only moves forward, so
--- a late running report never replaces a finished one; the row's times and message come from the
--- report that moved it. The version is kept only when it is one of this resource environment's.
+-- Records a report of a scheduled run, keyed by its placement and scheduled time. The outcome only
+-- moves forward, so a late running report never replaces a finished one; the row's times and
+-- message come from the report that moved it. A time already recorded missed stays missed. The
+-- version is kept only when it is one of this resource environment's.
 WITH old AS (
-    SELECT outcome FROM cron_runs WHERE job_uid = sqlc.arg(job_uid)::text
+    SELECT o.outcome FROM cron_runs o
+    WHERE o.resource_id = sqlc.arg(resource_id) AND o.environment_id = sqlc.arg(environment_id)
+      AND o.cluster_id = sqlc.arg(cluster_id) AND o.scheduled_at = sqlc.arg(scheduled_at) AND o.trigger = 'schedule'
 ), saved AS (
     INSERT INTO cron_runs (
         resource_id, environment_id, cluster_id, region, deployment_id, job_uid, job_name, trigger,
@@ -24,7 +27,7 @@ WITH old AS (
         sqlc.arg(job_uid)::text, sqlc.arg(job_name), 'schedule', sqlc.arg(scheduled_at), sqlc.narg(started_at),
         sqlc.narg(finished_at), sqlc.arg(outcome), sqlc.arg(message)
     )
-    ON CONFLICT (job_uid) DO UPDATE SET
+    ON CONFLICT (resource_id, environment_id, cluster_id, scheduled_at) WHERE trigger = 'schedule' DO UPDATE SET
         started_at = COALESCE(cron_runs.started_at, EXCLUDED.started_at),
         finished_at = CASE WHEN cron_outcome_rank(EXCLUDED.outcome) > cron_outcome_rank(cron_runs.outcome)
             THEN EXCLUDED.finished_at ELSE cron_runs.finished_at END,
@@ -33,7 +36,7 @@ WITH old AS (
         outcome = CASE WHEN cron_outcome_rank(EXCLUDED.outcome) > cron_outcome_rank(cron_runs.outcome)
             THEN EXCLUDED.outcome ELSE cron_runs.outcome END,
         updated_at = NOW()
-    WHERE cron_runs.resource_id = EXCLUDED.resource_id AND cron_runs.cluster_id = EXCLUDED.cluster_id
+    WHERE cron_runs.outcome <> 'missed'
     RETURNING id, outcome, canceled_by_audit_id
 )
 SELECT saved.id, saved.outcome, (saved.canceled_by_audit_id IS NOT NULL)::boolean AS cancel_requested,
@@ -76,7 +79,7 @@ ON CONFLICT (run_id, pod_uid) DO UPDATE SET
     reason = CASE WHEN cron_run_attempts.finished_at IS NULL THEN EXCLUDED.reason ELSE cron_run_attempts.reason END;
 
 -- name: InsertMissedCronRuns :many
--- Records the scheduled times a placement missed, skipping times already recorded, and returns the
+-- Records the scheduled times a placement missed, skipping times already recorded as a run or missed, and returns the
 -- new ones. A still_running time names the run whose Job was still going, when that run is saved.
 INSERT INTO cron_runs (
     resource_id, environment_id, cluster_id, region, trigger, scheduled_at, outcome, missed_reason,
@@ -93,7 +96,7 @@ FROM (
            unnest(sqlc.arg(reasons)::text[]) AS reason,
            unnest(sqlc.arg(blocked_by_job_names)::text[]) AS blocked_by
 ) AS m
-ON CONFLICT (resource_id, environment_id, cluster_id, scheduled_at) WHERE outcome = 'missed' DO NOTHING
+ON CONFLICT (resource_id, environment_id, cluster_id, scheduled_at) WHERE trigger = 'schedule' DO NOTHING
 RETURNING scheduled_at, missed_reason;
 
 -- name: SetPlacementCronNextRun :exec

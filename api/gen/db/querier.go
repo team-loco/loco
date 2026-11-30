@@ -221,7 +221,7 @@ type Querier interface {
 	InsertDeploymentActivity(ctx context.Context, arg InsertDeploymentActivityParams) error
 	InsertEnvironmentKey(ctx context.Context, arg InsertEnvironmentKeyParams) (EnvironmentKey, error)
 	InsertEvent(ctx context.Context, arg InsertEventParams) (int64, error)
-	// Records the scheduled times a placement missed, skipping times already recorded, and returns the
+	// Records the scheduled times a placement missed, skipping times already recorded as a run or missed, and returns the
 	// new ones. A still_running time names the run whose Job was still going, when that run is saved.
 	InsertMissedCronRuns(ctx context.Context, arg InsertMissedCronRunsParams) ([]InsertMissedCronRunsRow, error)
 	IsBuildDigestLive(ctx context.Context, arg IsBuildDigestLiveParams) (bool, error)
@@ -515,9 +515,10 @@ type Querier interface {
 	UpsertOrgLimitOverrides(ctx context.Context, arg UpsertOrgLimitOverridesParams) (OrgLimitOverride, error)
 	UpsertPlacement(ctx context.Context, arg UpsertPlacementParams) (UpsertPlacementRow, error)
 	UpsertResourceEnvironment(ctx context.Context, arg UpsertResourceEnvironmentParams) (ResourceEnvironment, error)
-	// Records a report of a scheduled run, keyed by its Job's UID. The outcome only moves forward, so
-	// a late running report never replaces a finished one; the row's times and message come from the
-	// report that moved it. The version is kept only when it is one of this resource environment's.
+	// Records a report of a scheduled run, keyed by its placement and scheduled time. The outcome only
+	// moves forward, so a late running report never replaces a finished one; the row's times and
+	// message come from the report that moved it. A time already recorded missed stays missed. The
+	// version is kept only when it is one of this resource environment's.
 	UpsertScheduledCronRun(ctx context.Context, arg UpsertScheduledCronRunParams) (UpsertScheduledCronRunRow, error)
 	UpsertSecrets(ctx context.Context, arg UpsertSecretsParams) error
 	WorkspaceHoldsAnyResource(ctx context.Context, arg WorkspaceHoldsAnyResourceParams) (bool, error)

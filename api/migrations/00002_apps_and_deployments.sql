@@ -463,10 +463,10 @@ CREATE TABLE
         CHECK (blocked_by_run_id IS NULL OR missed_reason = 'still_running')
     );
 
--- A scheduled time is missed once per placement, however often its cluster reports it.
-CREATE UNIQUE INDEX idx_cron_runs_missed ON cron_runs (resource_id, environment_id, cluster_id, scheduled_at)
+-- A scheduled time has one row per placement, run or missed, however often its cluster reports it.
+CREATE UNIQUE INDEX idx_cron_runs_scheduled ON cron_runs (resource_id, environment_id, cluster_id, scheduled_at)
 WHERE
-    outcome = 'missed';
+    trigger = 'schedule';
 
 CREATE INDEX idx_cron_runs_blocked_by_run_id ON cron_runs (blocked_by_run_id);
 

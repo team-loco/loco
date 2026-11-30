@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"maps"
 	"testing"
 	"time"
 
@@ -272,10 +273,11 @@ func TestMissedCronRunsAreRecordedOncePerScheduledTime(t *testing.T) {
 	}
 	f.recordMissed(t, ticks...)
 	f.recordMissed(t, ticks...)
+	f.recordMissed(t, missedTick(tick, deploymentv1.CronMissedReason_CRON_MISSED_REASON_CLUSTER_DOWN, ""))
 
 	runs := f.runs(t)
 	if len(runs) != 4 {
-		t.Fatalf("runs = %d, want the running run and three missed runs", len(runs))
+		t.Fatalf("runs = %d, want the running run and three missed runs, the run's own time not missed", len(runs))
 	}
 	blocker := runs[3].ID
 	for i, run := range runs[:3] {
@@ -320,6 +322,40 @@ SELECT w.org_id, 2, 'test' FROM resources r JOIN workspaces w ON w.id = r.worksp
 	if len(runs) != 2 || runs[0].Outcome != genDb.CronRunOutcomeMissed ||
 		!runs[1].ScheduledAt.Equal(tick.Add(time.Minute)) {
 		t.Fatalf("runs kept = %+v; want the missed run and the newest succeeded run", runs)
+	}
+}
+
+func TestCronRunHistoryKeepsARunningRunAndTheNewestFinishedOneBehindMissedRuns(t *testing.T) {
+	t.Parallel()
+	f := newCronFixture(t)
+	if _, err := f.pool.Exec(context.Background(), `
+INSERT INTO org_limit_overrides (org_id, cron_run_history, reason)
+SELECT w.org_id, 2, 'test' FROM resources r JOIN workspaces w ON w.id = r.workspace_id WHERE r.id = $1`,
+		f.resourceID); err != nil {
+		t.Fatalf("set the run history limit: %v", err)
+	}
+	tick := time.Now().Truncate(time.Minute)
+	finished := f.report("job-done", cronSucceeded, tick)
+	f.record(t, finished)
+	running := f.report("job-long", cronRunning, tick.Add(time.Minute))
+	running.JobName = "job-long"
+	f.record(t, running)
+	ticks := make([]*agentv1.CronMissedTick, 0, 5)
+	for i := range 5 {
+		ticks = append(ticks, missedTick(tick.Add(time.Duration(i+2)*time.Minute),
+			deploymentv1.CronMissedReason_CRON_MISSED_REASON_STILL_RUNNING, running.GetJobName()))
+	}
+	f.recordMissed(t, ticks...)
+
+	outcomes := map[genDb.CronRunOutcome]int{}
+	for _, run := range f.runs(t) {
+		outcomes[run.Outcome]++
+	}
+	want := map[genDb.CronRunOutcome]int{
+		genDb.CronRunOutcomeRunning: 1, genDb.CronRunOutcomeSucceeded: 1, genDb.CronRunOutcomeMissed: 2,
+	}
+	if !maps.Equal(outcomes, want) {
+		t.Fatalf("runs kept = %v, want the running run, the newest finished run and the newest 2 missed", outcomes)
 	}
 }
 
