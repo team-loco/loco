@@ -260,9 +260,10 @@ func readEffectiveResourceReservations(t *testing.T, w *platform.Workspace, reso
 			if err != nil {
 				return err
 			}
+			// The service replica requests 100m/128Mi and the pod 200m/256Mi.
 			found := false
 			for _, consumer := range inspector.GetConsumers() {
-				if consumer.GetId() == resource && consumer.GetCpuMillicores() >= 200 {
+				if consumer.GetId() == resource && consumer.GetCpuMillicores() >= 300 {
 					found = consumer.GetResourceLinkAvailable()
 				}
 			}
@@ -279,7 +280,7 @@ func readEffectiveResourceReservations(t *testing.T, w *platform.Workspace, reso
 				return fmt.Errorf("resource reservations unavailable: %v", rows)
 			}
 			row := rows.GetResources()[0]
-			if row.GetCpuMillicores() < 200 || row.GetMemoryBytes() < 256<<20 {
+			if row.GetCpuMillicores() < 300 || row.GetMemoryBytes() < 384<<20 {
 				return fmt.Errorf("effective init request missing from resource API: %v", row)
 			}
 			reservedCPU, reservedMemory = row.GetCpuMillicores(), row.GetMemoryBytes()
