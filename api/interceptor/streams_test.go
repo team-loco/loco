@@ -13,6 +13,7 @@ import (
 	"connectrpc.com/connect/v2"
 	"connectrpc.com/connect/v2/connecthttp"
 	"github.com/google/uuid"
+	"go.opentelemetry.io/otel/attribute"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 
@@ -79,11 +80,12 @@ func TestStreamLimitsAdmitExactlyTheLimitAtOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 	entity := genDb.Entity{Type: genDb.EntityTypeUser, ID: uuid.New()}
+	method := attribute.String(streamMethodAttr, "test")
 	var admitted atomic.Int32
 	var wg sync.WaitGroup
 	for range 32 {
 		wg.Go(func() {
-			if _, err := limiter.acquire(entity); err == nil {
+			if _, err := limiter.acquire(t.Context(), entity, method); err == nil {
 				admitted.Add(1)
 			}
 		})
@@ -93,7 +95,7 @@ func TestStreamLimitsAdmitExactlyTheLimitAtOnce(t *testing.T) {
 		t.Fatalf("admitted = %d, want 3", got)
 	}
 	for range admitted.Load() {
-		limiter.release(entity)
+		limiter.release(t.Context(), entity, method)
 	}
 	if limiter.open != 0 || len(limiter.byPrincipal) != 0 {
 		t.Fatalf("after release: %d open, principals %v", limiter.open, limiter.byPrincipal)

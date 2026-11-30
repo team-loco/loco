@@ -69,22 +69,19 @@ func (l *streamLimiter) Interceptor() connect.ServerInterceptor {
 				return next(ctx, spec, stream)
 			}
 			method := attribute.String(streamMethodAttr, spec.Procedure)
-			if limit, err := l.acquire(principal.Entity); err != nil {
+			if limit, err := l.acquire(ctx, principal.Entity, method); err != nil {
 				l.refusals.Add(ctx, 1, metric.WithAttributes(method, attribute.String(streamLimitAttr, limit)))
 				return err
 			}
-			l.openGauge.Add(ctx, 1, metric.WithAttributes(method))
-			defer func() {
-				l.release(principal.Entity)
-				l.openGauge.Add(context.WithoutCancel(ctx), -1, metric.WithAttributes(method))
-			}()
+			defer l.release(context.WithoutCancel(ctx), principal.Entity, method)
 			return next(ctx, spec, stream)
 		}
 	}
 }
 
-// acquire takes a stream slot for entity, or names the limit that refuses it.
-func (l *streamLimiter) acquire(entity genDb.Entity) (string, error) {
+// acquire takes a stream slot for entity and counts it open under method, or names the limit
+// that refuses it.
+func (l *streamLimiter) acquire(ctx context.Context, entity genDb.Entity, method attribute.KeyValue) (string, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if l.open >= l.limits.PerReplica {
@@ -95,12 +92,14 @@ func (l *streamLimiter) acquire(entity genDb.Entity) (string, error) {
 	}
 	l.open++
 	l.byPrincipal[entity]++
+	l.openGauge.Add(ctx, 1, metric.WithAttributes(method))
 	return "", nil
 }
 
-func (l *streamLimiter) release(entity genDb.Entity) {
+func (l *streamLimiter) release(ctx context.Context, entity genDb.Entity, method attribute.KeyValue) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	l.openGauge.Add(ctx, -1, metric.WithAttributes(method))
 	l.open--
 	l.byPrincipal[entity]--
 	if l.byPrincipal[entity] == 0 {
