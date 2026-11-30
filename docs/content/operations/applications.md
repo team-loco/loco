@@ -192,7 +192,7 @@ services:
       us-ca-1: { cpu: 100m, memory: 256Mi, replicas: { min: 1, max: 1 } }
 ```
 
-`loco deploy` prints that a private application has no public URL and that a worker takes no traffic, and `loco resource status` shows `URL: none` for both. In the dashboard, the New service drawer on the Resources page offers the same choice with its Public switch. Its Port field starts empty, which creates a worker. A domain added to an existing application takes effect on its next deployment, and removing an application's domain makes it private from its next deployment.
+`loco deploy` prints that a private application has no public URL and that a worker takes no traffic, and `loco resource status` shows `URL: none` for both. In the dashboard, the New service drawer on the Resources page offers the same choice with its Public switch. Its Port field starts empty, which creates a worker. Adding, changing or removing the domain of a running application updates its route right away; removing the domain makes it private.
 
 The Loco gateway serves a branded HTTP 404 page when no application route matches a hostname under an app domain. The page distinguishes an unknown application domain from a registered domain with no matching route. The browser URL stays unchanged. Responses from deployed applications, including their own 404 pages, pass through without replacement.
 

@@ -173,6 +173,9 @@ func TestConcurrentDomainAddAndRemoveKeepAtMostOneDomain(t *testing.T) {
 		if addErr != nil && !errors.Is(addErr, errResourceHasDomain) {
 			t.Fatalf("round %d: add %s: %v", round, added, addErr)
 		}
+		if n := f.count(t, `SELECT count(*) FROM resource_domains WHERE resource_id = $1`); n > 1 {
+			t.Fatalf("round %d: %d domains, want at most 1", round, n)
+		}
 		reset := `DELETE FROM resource_domains WHERE resource_id = $1`
 		if _, err := f.pool.Exec(context.Background(), reset, f.resourceID); err != nil {
 			t.Fatalf("round %d: reset domains: %v", round, err)
@@ -523,10 +526,6 @@ func TestDomainRPCUsesTheSelectedEnvironmentsPortAndDomain(t *testing.T) {
 				)
 				if !found {
 					t.Fatalf("resource response omitted staging association: %v", response)
-				}
-				_, createErr := create("stage-alternate")
-				if !errors.Is(createErr, errResourceHasDomain) {
-					t.Fatalf("second staging domain error = %v, want %v", createErr, errResourceHasDomain)
 				}
 			}
 			if after := testResourceConfiguration(

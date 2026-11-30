@@ -60,7 +60,7 @@ with session(out) as browser:
     with page.expect_request(
         lambda request: request.url.endswith("/DeleteResourceDomain")
     ):
-        dialog.get_by_role("button", name="Remove domains and save", exact=True).click()
+        dialog.get_by_role("button", name="Remove domain and save", exact=True).click()
     assert len(removals) == 1, removals
     assert not errors, errors
     context.close()

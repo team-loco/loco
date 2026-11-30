@@ -786,7 +786,7 @@ const file_loco_domain_v1_domain_proto_rawDesc = "" +
 	"\x17app.app_domain_required\x12&app_domain is required for app domains\x1aJthis.domain_source != 1 || (has(this.app_domain) && this.app_domain != '')B\f\n" +
 	"\n" +
 	"_subdomainB\r\n" +
-	"\v_app_domain\"\xac\x03\n" +
+	"\v_app_domain\"\xbe\x03\n" +
 	"\x0eResourceDomain\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1f\n" +
 	"\vresource_id\x18\x02 \x01(\tR\n" +
@@ -803,7 +803,8 @@ const file_loco_domain_v1_domain_proto_rawDesc = "" +
 	"\x0eenvironment_id\x18\n" +
 	" \x01(\tR\renvironmentIdB\x12\n" +
 	"\x10_subdomain_labelB\r\n" +
-	"\v_app_domain\"H\n" +
+	"\v_app_domainJ\x04\b\a\x10\bR\n" +
+	"is_primary\"H\n" +
 	"\x15ListAppDomainsRequest\x12/\n" +
 	"\x0eenvironment_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\renvironmentId\"T\n" +
 	"\x16ListAppDomainsResponse\x12:\n" +

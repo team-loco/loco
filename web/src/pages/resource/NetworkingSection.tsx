@@ -161,9 +161,7 @@ function DomainRow({
 									{ domainId: domain.id },
 									{
 										onSuccess: () => {
-											toast.success(
-												withCode`Removed ${domain.domain}. The service becomes private on its next deployment.`,
-											);
+											toast.success(withCode`Removed ${domain.domain}. The service is now private.`);
 											onChanged();
 										},
 										onError: (err) => {
@@ -293,9 +291,7 @@ export function NetworkingSection({
 							/>
 						))}
 					</div>
-					<span className="text-[12.5px] text-fg3">
-						Domain changes apply right away and take effect on the next deployment.
-					</span>
+					<span className="text-[12.5px] text-fg3">Domain changes reach the running service right away.</span>
 				</div>
 			)}
 		</SettingsBlock>

@@ -330,7 +330,7 @@ export function SettingsView({
 							onSaved({
 								tone: "info",
 								title: "Domain updated",
-								message: "It takes effect on the next deployment.",
+								message: "The running service uses it right away.",
 							});
 						}}
 					/>
@@ -383,8 +383,8 @@ export function SettingsView({
 								Make <InlineCode>{resource.name}</InlineCode> internal?
 							</>
 						}
-						description="Saving removes every domain below and redeploys, so the resource only answers inside the workspace."
-						confirmLabel="Remove domains and save"
+						description="Saving removes the domain below and redeploys, so the resource only answers inside the workspace."
+						confirmLabel="Remove domain and save"
 						onConfirm={() => {
 							setConfirming(null);
 							void submit();

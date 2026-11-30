@@ -311,7 +311,7 @@ A reference can sit inside a longer value, such as `postgres://app:${{ secrets.D
 | `PRIVATE_HOST` | the service's slug, such as `api` |
 | `PORT` | its `port`; only a service with `port` provides it |
 | `PRIVATE_URL` | `http://<slug>:<port>`; only a service with `port` provides it |
-| `PUBLIC_URL` | `https://` and its domain, the entry of its `domains`; only a service with a domain provides it |
+| `PUBLIC_URL` | `https://` followed by the hostname in its `domains`; only a service with a domain provides it |
 
 A reference names a service by its slug, the key it has under `services`. Any other key names one of that service's variables, such as `${{ api.LOG_LEVEL }}`, which can itself refer to secrets or other services. A reference to a service of the same file resolves against the file, and a reference to any other service against that service's latest deployment in the environment. A secret value reaches the container only; the plan and the deployment record keep the reference. The slug `secrets` is reserved for references to secrets. There is no escape for `${{`: every `${{ … }}` in a value is a reference. Deploying from the dashboard or `CreateDeployment` needs read access to each service a variable refers to directly, not to the services those refer to in turn, and read access to the workspace when a variable reads a secret.
 

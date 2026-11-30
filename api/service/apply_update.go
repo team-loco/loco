@@ -241,8 +241,7 @@ func (a *applier) syncDomains(ctx context.Context, qtx *genDb.Queries, resourceI
 		}
 	}
 	for _, domain := range desired {
-		exists := slices.ContainsFunc(live, func(row genDb.ResourceDomain) bool { return row.Domain == domain })
-		if exists {
+		if slices.ContainsFunc(live, func(row genDb.ResourceDomain) bool { return row.Domain == domain }) {
 			continue
 		}
 		if createErr := a.createDomain(ctx, qtx, resourceID, domain); createErr != nil {
