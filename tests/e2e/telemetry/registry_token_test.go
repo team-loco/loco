@@ -177,15 +177,27 @@ func pullPassword(t *testing.T, w *platform.Workspace) string {
 	return credential.Password
 }
 
-func annotation(t *testing.T, w *platform.Workspace, key string) string {
+// pullCredential reads the workspace's pull Secret once and returns its password, issue time and expiry.
+func pullCredential(t *testing.T, w *platform.Workspace) (password, issued, expires string) {
 	t.Helper()
 	var secret corev1.Secret
 	p.MustGet(t, &secret, "-n", p.Namespace, "secret", pullSecret(w))
-	value := secret.Annotations[key]
-	if value == "" {
-		t.Fatalf("%s has no %s annotation", pullSecret(w), key)
+	var config struct {
+		Auths map[string]platform.DockerConfigAuth `json:"auths"`
 	}
-	return value
+	if err := json.Unmarshal(secret.Data[corev1.DockerConfigJsonKey], &config); err != nil {
+		t.Fatal(err)
+	}
+	for _, auth := range config.Auths {
+		if auth.Password != "" {
+			password = auth.Password
+		}
+	}
+	issued, expires = secret.Annotations[issuedAt], secret.Annotations[expiresAt]
+	if password == "" || issued == "" || expires == "" {
+		t.Fatalf("%s lacks a password, an issue time or an expiry: %v", pullSecret(w), secret.Annotations)
+	}
+	return password, issued, expires
 }
 
 func secondsLeft(t *testing.T, expiry string) time.Duration {
@@ -680,21 +692,20 @@ func (r *registryRun) finishedCredential(t *testing.T) {
 
 func (r *registryRun) renewal(t *testing.T) {
 	b, repoB, digestB := r.b, r.repoB, r.digestB
-	before := pullPassword(t, b)
-	issued, previousExpiry := annotation(t, b, issuedAt), annotation(t, b, expiresAt)
-	var renewed string
+	before, issued, previousExpiry := pullCredential(t, b)
+	var renewed, reissued string
 	platform.Eventually(
 		t,
 		renewalTimeout,
 		"the agent to renew B's pull credential (issued "+issued+")",
 		func(context.Context) error {
-			if renewed = pullPassword(t, b); renewed == before {
+			if renewed, reissued, _ = pullCredential(t, b); renewed == before {
 				return errors.New("the password is unchanged")
 			}
 			return nil
 		},
 	)
-	if reissued := annotation(t, b, issuedAt); reissued <= issued {
+	if reissued <= issued {
 		t.Errorf("the renewed issue time %s is not after %s", reissued, issued)
 	}
 	requireRealmStatus(t, pullUser, renewed, repositoryScope+repoB+":pull", http.StatusOK)
@@ -742,8 +753,7 @@ func (r *registryRun) renewal(t *testing.T) {
 func (r *registryRun) removedWorkspace(t *testing.T) {
 	a, b, secondA := r.a, r.b, r.secondA
 	repository := repository(t, secondA)
-	password := pullPassword(t, a)
-	expiry := annotation(t, a, expiresAt)
+	password, _, expiry := pullCredential(t, a)
 	requireRealmStatus(t, pullUser, password, repositoryScope+repository+":pull", http.StatusOK)
 	if _, err := p.User.Resource.DeleteResource(
 		t.Context(),
