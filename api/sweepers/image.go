@@ -177,7 +177,7 @@ func (s *ImageSweeper) deleteBuildImage(ctx context.Context, buildID uuid.UUID) 
 		if len(rows) == 0 {
 			return nil
 		}
-		if _, markErr := qtx.StartBuildImageDeletion(ctx, buildID); markErr != nil {
+		if markErr := qtx.StartBuildImageDeletion(ctx, buildID); markErr != nil {
 			return fmt.Errorf("reserve image deletion: %w", markErr)
 		}
 		marked = &rows[0]

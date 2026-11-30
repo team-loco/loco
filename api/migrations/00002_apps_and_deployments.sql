@@ -804,6 +804,7 @@ CREATE TABLE
         source_deleted_at TIMESTAMPTZ,
         image_deletion_started_at TIMESTAMPTZ,
         image_deleted_at TIMESTAMPTZ,
+        CHECK (image_deleted_at IS NULL OR image_deletion_started_at IS NOT NULL),
         CHECK (
             status <> 'succeeded'
             OR image_digest IS NOT NULL

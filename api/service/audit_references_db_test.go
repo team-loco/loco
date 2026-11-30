@@ -25,7 +25,7 @@ func TestHistoryPruningKeepsTheAuditRecordsOfPrunedBuildsAndDeployments(t *testi
 	var buildRequest uuid.UUID
 	if err := f.pool.QueryRow(t.Context(), `
 UPDATE builds SET status = 'succeeded', image_digest = 'sha256:pruned', finished_at = NOW() - INTERVAL '6 days',
-    source_deleted_at = NOW(), image_deleted_at = NOW()
+    source_deleted_at = NOW(), image_deletion_started_at = NOW(), image_deleted_at = NOW()
 WHERE id = $1 RETURNING requested_by_audit_id`, build).Scan(&buildRequest); err != nil {
 		t.Fatal(err)
 	}

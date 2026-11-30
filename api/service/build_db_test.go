@@ -538,7 +538,7 @@ func TestPinDockerfileBuildFromDatabase(t *testing.T) {
 	deleted := f.create(t, 10).GetBuildId()
 	if _, err := f.pool.Exec(
 		f.ctx,
-		`UPDATE builds SET status = 'succeeded', image_digest = $2, image_deleted_at = now() WHERE id = $1`,
+		`UPDATE builds SET status = 'succeeded', image_digest = $2, image_deletion_started_at = now(), image_deleted_at = now() WHERE id = $1`,
 		deleted,
 		testDigest,
 	); err != nil {

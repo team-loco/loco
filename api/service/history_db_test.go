@@ -123,12 +123,12 @@ func (f *buildFixture) seedBuild(t *testing.T, status string, sourceDeleted, ima
 	if _, err := f.pool.Exec(t.Context(), `
 INSERT INTO builds (platform, id, resource_id, status, source_type, source_key, source_size, dockerfile_path,
                     image_repository, image_digest, requested_by_audit_id, created_at, finished_at,
-                    source_deleted_at, image_deleted_at)
+                    source_deleted_at, image_deletion_started_at, image_deleted_at)
 VALUES ('linux/amd64', $1, $2, $3::build_status, 'upload', $7, 1, 'Dockerfile', 'registry.test/app',
         CASE WHEN $3 = 'succeeded' THEN 'sha256:' || md5($7) END, $8,
         NOW() - $6::interval,
         CASE WHEN $3 IN ('succeeded', 'failed', 'canceled') THEN NOW() - $6::interval END,
-        CASE WHEN $4 THEN NOW() END, CASE WHEN $5 THEN NOW() END)`,
+        CASE WHEN $4 THEN NOW() END, CASE WHEN $5 THEN NOW() END, CASE WHEN $5 THEN NOW() END)`,
 		id, f.resourceID, status, sourceDeleted, imageDeleted, age, id.String(), f.requestedBy); err != nil {
 		t.Fatalf("seed build: %v", err)
 	}

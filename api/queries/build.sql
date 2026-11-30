@@ -107,7 +107,6 @@ SELECT b.id,
          WHERE p.resource_id = b.resource_id
            AND p.status = 'succeeded'
            AND p.cache_digest IS NOT NULL
-           AND p.image_deleted_at IS NULL
            AND p.image_deletion_started_at IS NULL
            AND p.image_repository = b.image_repository
            AND p.platform = b.platform
@@ -288,11 +287,10 @@ SELECT image_deleted_at FROM builds WHERE id = $1 FOR UPDATE;
 -- name: LockBuildImageForDeploy :one
 SELECT * FROM builds WHERE id = $1 FOR SHARE;
 
--- name: StartBuildImageDeletion :execrows
+-- name: StartBuildImageDeletion :exec
 UPDATE builds
 SET image_deletion_started_at = COALESCE(image_deletion_started_at, NOW())
-WHERE id = $1
-  AND image_deleted_at IS NULL;
+WHERE id = $1;
 
 -- name: MarkBuildImageDeleted :execrows
 UPDATE builds
@@ -319,7 +317,6 @@ SELECT EXISTS (
   SELECT 1 FROM builds
   WHERE resource_id = sqlc.arg(resource_id)
     AND status = 'succeeded'
-    AND image_deleted_at IS NULL
     AND image_deletion_started_at IS NULL
     AND sqlc.arg(digest)::text IN (image_digest, cache_digest)
 );
@@ -328,7 +325,6 @@ SELECT EXISTS (
 SELECT DISTINCT ON (resource_id) id, resource_id, dockerfile_path, context FROM builds
 WHERE resource_id = ANY(sqlc.arg(resource_ids)::uuid[])
   AND status = 'succeeded'
-  AND image_deleted_at IS NULL
   AND image_deletion_started_at IS NULL
 ORDER BY resource_id, finished_at DESC, id DESC;
 

@@ -516,7 +516,6 @@ SELECT EXISTS (
   SELECT 1 FROM builds
   WHERE resource_id = $1
     AND status = 'succeeded'
-    AND image_deleted_at IS NULL
     AND image_deletion_started_at IS NULL
     AND $2::text IN (image_digest, cache_digest)
 )
@@ -836,7 +835,6 @@ const listLatestSucceededBuildsForResources = `-- name: ListLatestSucceededBuild
 SELECT DISTINCT ON (resource_id) id, resource_id, dockerfile_path, context FROM builds
 WHERE resource_id = ANY($1::uuid[])
   AND status = 'succeeded'
-  AND image_deleted_at IS NULL
   AND image_deletion_started_at IS NULL
 ORDER BY resource_id, finished_at DESC, id DESC
 `
@@ -890,7 +888,6 @@ SELECT b.id,
          WHERE p.resource_id = b.resource_id
            AND p.status = 'succeeded'
            AND p.cache_digest IS NOT NULL
-           AND p.image_deleted_at IS NULL
            AND p.image_deletion_started_at IS NULL
            AND p.image_repository = b.image_repository
            AND p.platform = b.platform
@@ -1225,19 +1222,15 @@ func (q *Queries) QueueBuild(ctx context.Context, arg QueueBuildParams) (int64, 
 	return result.RowsAffected(), nil
 }
 
-const startBuildImageDeletion = `-- name: StartBuildImageDeletion :execrows
+const startBuildImageDeletion = `-- name: StartBuildImageDeletion :exec
 UPDATE builds
 SET image_deletion_started_at = COALESCE(image_deletion_started_at, NOW())
 WHERE id = $1
-  AND image_deleted_at IS NULL
 `
 
-func (q *Queries) StartBuildImageDeletion(ctx context.Context, id uuid.UUID) (int64, error) {
-	result, err := q.db.Exec(ctx, startBuildImageDeletion, id)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
+func (q *Queries) StartBuildImageDeletion(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.Exec(ctx, startBuildImageDeletion, id)
+	return err
 }
 
 const tryAdvisoryLock = `-- name: TryAdvisoryLock :one
