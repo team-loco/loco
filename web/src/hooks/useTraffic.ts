@@ -1,59 +1,49 @@
-import type { Transport } from "@connectrpc/connect";
 import { useTransport } from "@connectrpc/connect-query";
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { useQueries, useQueryClient } from "@tanstack/react-query";
+import { useMemo, useState } from "react";
+import type { MetricSeries } from "@gen/loco/observability/v1/observability_pb";
 
 import { metricsQueryOptions } from "@/hooks/useQueryMetrics";
 import { TRAFFIC_METRICS, trafficPoints } from "@/lib/traffic";
 
-interface TrafficOptions {
+export function useTraffic(options: {
 	workspaceId: string;
 	environmentId: string;
 	resourceIds: string[];
 	spanMs: number;
-	priorEndMs: number;
-}
-
-function trafficQueryOptions(transport: Transport, options: TrafficOptions) {
-	const current = TRAFFIC_METRICS.map((metric) => metricsQueryOptions(transport, { ...options, ...metric }));
-	const prior = TRAFFIC_METRICS.map((metric) =>
-		metricsQueryOptions(transport, { ...options, ...metric, endMs: options.priorEndMs }),
+	endMs?: number;
+	region?: string;
+}) {
+	const transport = useTransport();
+	const client = useQueryClient();
+	const [settled, setSettled] = useState({ ...options, updatedAt: 0 });
+	const previous = useMemo(
+		() =>
+			TRAFFIC_METRICS.map((metric) =>
+				client.getQueryData<MetricSeries[]>(metricsQueryOptions(transport, { ...settled, ...metric }).queryKey),
+			),
+		[client, transport, settled],
 	);
-	const refresh = metricsQueryOptions(transport, { ...options, ...TRAFFIC_METRICS[0] });
+	const results = useQueries({
+		queries: TRAFFIC_METRICS.map((metric, index) => ({
+			...metricsQueryOptions(transport, { ...options, ...metric }),
+			placeholderData: previous[index],
+		})),
+	});
+	const retaining = results.some((result) => result.isPlaceholderData);
+	const isLoading = results.some((result) => result.isLoading);
+	const updatedAt = Math.max(...results.map((result) => result.dataUpdatedAt));
+	const next = { ...options, updatedAt };
+	const changed = settled.spanMs !== next.spanMs || settled.endMs !== next.endMs || settled.updatedAt !== updatedAt;
+	const ready = !retaining && !isLoading;
+	if (ready && changed) setSettled(next);
+	const displayed = retaining ? settled : next;
 	return {
-		queryKey: [...current, ...prior].map((query) => query.queryKey),
-		queryFn: async ({ signal }: { signal: AbortSignal }) => {
-			const endMs = Date.now();
-			const [currentSeries, priorResults] = await Promise.all([
-				Promise.all(current.map(async (query) => await query.queryFn({ signal }))),
-				Promise.allSettled(prior.map(async (query) => await query.queryFn({ signal }))),
-			]);
-			return {
-				endMs,
-				spanMs: options.spanMs,
-				priorEndMs: options.priorEndMs,
-				points: trafficPoints(currentSeries),
-				priorPoints: trafficPoints(
-					priorResults.map((result) => (result.status === "fulfilled" ? result.value : undefined)),
-				),
-			};
-		},
-		enabled: current.every((query) => query.enabled),
-		staleTime: refresh.staleTime,
-		refetchInterval: refresh.refetchInterval,
-		placeholderData: keepPreviousData,
-	};
-}
-
-export function useTraffic(options: TrafficOptions) {
-	const query = useQuery(trafficQueryOptions(useTransport(), options));
-	return {
-		endMs: query.data?.endMs ?? 0,
-		spanMs: query.data?.spanMs ?? options.spanMs,
-		priorEndMs: query.data?.priorEndMs ?? options.priorEndMs,
-		points: query.data?.points ?? [],
-		priorPoints: query.data?.priorPoints ?? [],
-		isLoading: query.isLoading,
-		error: query.error,
-		refetch: query.refetch,
+		spanMs: displayed.spanMs,
+		endMs: displayed.endMs ?? displayed.updatedAt,
+		points: trafficPoints(retaining ? previous : results.map((result) => result.data)),
+		isLoading,
+		error: results.find((result) => result.error !== null)?.error ?? null,
+		refetch: async () => await Promise.all(results.map(async (result) => await result.refetch())),
 	};
 }

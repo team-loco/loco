@@ -393,9 +393,10 @@ function TrafficCard({
 	buckets: readonly DeploymentBucket[];
 	nowMs: number;
 }) {
+	const priorStepMs = stepSeconds(windows.prior.endMs - windows.prior.startMs) * 1000;
 	const perResource = trafficTotals(current, spec.field, stepMs, windows.current);
 	const total = sumTotals(perResource);
-	const change = changeLabel(total, sumTotals(trafficTotals(prior, spec.field, stepMs, windows.prior)));
+	const change = changeLabel(total, sumTotals(trafficTotals(prior, spec.field, priorStepMs, windows.prior)));
 	const shown = state === "error" || total === undefined ? "—" : spec.format(total);
 	const rows = [...perResource.entries()]
 		.filter(([, amount]) => amount > 0)
@@ -490,15 +491,16 @@ export function Totals({
 	const requestedStepMs = stepSeconds(spanMs) * 1000;
 	const scope = { workspaceId, environmentId, resourceIds: [], spanMs };
 	const priorEndMs = Math.floor(nowMs / requestedStepMs) * requestedStepMs - spanMs;
-	const traffic = useTraffic({ ...scope, priorEndMs });
+	const traffic = useTraffic(scope);
+	const prior = useTraffic({ ...scope, endMs: priorEndMs });
 	const stepMs = stepSeconds(traffic.spanMs) * 1000;
 	const displayedRange = RANGES.find((r) => RANGE_DAYS[r] * DAY_MS === traffic.spanMs) ?? range;
 	const windows = {
 		current: { startMs: traffic.endMs - traffic.spanMs, endMs: traffic.endMs },
-		prior: { startMs: traffic.priorEndMs - traffic.spanMs, endMs: traffic.priorEndMs },
+		prior: { startMs: prior.endMs - prior.spanMs, endMs: prior.endMs },
 	};
 	const state = traffic.isLoading ? "loading" : traffic.error !== null ? "error" : "ready";
-	const trafficIds = [...new Set([...traffic.points, ...traffic.priorPoints].map((p) => p.resourceId))].toSorted();
+	const trafficIds = [...new Set([...traffic.points, ...prior.points].map((p) => p.resourceId))].toSorted();
 	const names = useResourceNames(workspaceId, trafficIds);
 	const gone = names !== undefined && trafficIds.some((id) => !names.has(id));
 	const deleted = useDeletedResourceNames(orgId, workspaceId, gone);
@@ -572,7 +574,7 @@ export function Totals({
 						key={spec.label}
 						spec={spec}
 						current={traffic.points}
-						prior={traffic.priorPoints}
+						prior={prior.spanMs === traffic.spanMs ? prior.points : []}
 						stepMs={stepMs}
 						windows={windows}
 						range={displayedRange}
