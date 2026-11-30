@@ -78,6 +78,7 @@ func (p *Platform) startAPI(ctx context.Context, name string, port int) error {
 		"CLICKHOUSE_URL=" + p.clickhouseDSN(),
 		"CLICKHOUSE_DB=" + p.values.clickhouseDB,
 		"CLICKHOUSE_QUERY_TIMEOUT=5s",
+		"LOCO_OBS_PROXY_URL=" + p.ObsProxyURL,
 		"LOCO_OBSERVABILITY_DEFAULT_LIMIT=100",
 		"LOCO_OBSERVABILITY_MAX_LIMIT=1000",
 		"LOCO_OBSERVABILITY_MAX_TAIL_DURATION=10m",
