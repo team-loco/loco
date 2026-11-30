@@ -21,6 +21,7 @@ var (
 	errCronSpecOnService      = errors.New("cronSpec must not be set for SERVICE type")
 	errServiceSpecOnCron      = errors.New("serviceSpec must not be set for CRON type")
 	errManualRunEmpty         = errors.New("manualRuns entries must not be empty")
+	errCancelJobEmpty         = errors.New("cancelJobUids entries must not be empty")
 	errDeploymentMissing      = errors.New("serviceSpec.deployment must be set")
 	errImageMissing           = errors.New("image must be set")
 	errCommandEntryEmpty      = errors.New("command entries must not be empty")
@@ -71,6 +72,7 @@ const (
 	MaxCronTimeoutSeconds = 24 * 60 * 60
 	MaxCronRetries        = 5
 	MaxCronManualRuns     = 10
+	MaxCronCancelJobs     = 20
 )
 
 // Bounds of a RestartPolicySpec and a deploy timeout.
@@ -150,6 +152,12 @@ func (spec *CronSpec) Validate() error {
 	}
 	if slices.Contains(spec.ManualRuns, "") {
 		return errManualRunEmpty
+	}
+	if len(spec.CancelJobUIDs) > MaxCronCancelJobs {
+		return fmt.Errorf("cancelJobUids has %d entries (max %d)", len(spec.CancelJobUIDs), MaxCronCancelJobs)
+	}
+	if slices.Contains(spec.CancelJobUIDs, "") {
+		return errCancelJobEmpty
 	}
 	return nil
 }

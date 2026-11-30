@@ -43,12 +43,14 @@ type CronSpec struct {
 	// ManualRuns are the run ids the control plane wants started, oldest first.
 	// +optional
 	// +kubebuilder:validation:MaxItems=10
+	// +kubebuilder:validation:items:MinLength=1
 	// +listType=set
 	ManualRuns []string `json:"manualRuns,omitempty"`
 
 	// CancelJobUIDs are the Jobs whose runs the control plane wants stopped.
 	// +optional
 	// +kubebuilder:validation:MaxItems=20
+	// +kubebuilder:validation:items:MinLength=1
 	// +listType=set
 	CancelJobUIDs []string `json:"cancelJobUids,omitempty"`
 }
@@ -62,7 +64,8 @@ const (
 	CronMissedClusterDown CronMissedReason = "ClusterDown"
 	// CronMissedStillRunning is a tick that landed while another run of the job was active.
 	CronMissedStillRunning CronMissedReason = "StillRunning"
-	CronMissedPaused       CronMissedReason = "Paused"
+	// CronMissedPaused is a tick that landed while the job was suspended.
+	CronMissedPaused CronMissedReason = "Paused"
 	// CronMissedBacklog is a tick skipped while too many finished runs waited to be reported.
 	CronMissedBacklog CronMissedReason = "Backlog"
 	// CronMissedScheduleChanged is a tick of a schedule a newer one replaced before it ran.
@@ -103,7 +106,7 @@ type CronStatus struct {
 	LastTick *metav1.Time `json:"lastTick,omitempty"`
 	// NextTick is the next scheduled tick; unset while suspended.
 	NextTick *metav1.Time `json:"nextTick,omitempty"`
-	// ActiveRun is the run that holds the one-run-at-a-time claim.
+	// ActiveRun holds the one-run claim; a scheduled run whose ScheduledAt is after LastTick is still being created.
 	ActiveRun *CronRunRef `json:"activeRun,omitempty"`
 	// StartedManualRuns are the ManualRuns ids already turned into Jobs.
 	// +listType=set

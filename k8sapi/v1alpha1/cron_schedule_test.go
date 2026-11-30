@@ -59,11 +59,11 @@ func TestCronScheduleAcrossDaylightSaving(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// 2027-11-07 repeats 01:00-02:00 in New York.
+	// 2027-11-07 repeats 01:00-02:00 in New York, so 01:30 comes twice: 05:30 and 06:30 UTC.
 	day = time.Date(2027, time.November, 7, 0, 0, 0, 0, time.UTC)
-	_, _, count = fallBack.Due(day, day.Add(24*time.Hour))
-	if count < 1 || count > 2 {
-		t.Errorf("fall-back day has %d ticks, want 1 or 2", count)
+	first, last, count := fallBack.Due(day, day.Add(24*time.Hour))
+	if count != 2 || first.UTC().Hour() != 5 || last.UTC().Hour() != 6 {
+		t.Errorf("fall-back day ticks = %s, %s, %d; want 05:30 and 06:30 UTC", first.UTC(), last.UTC(), count)
 	}
 }
 

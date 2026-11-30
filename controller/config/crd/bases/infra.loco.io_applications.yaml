@@ -47,6 +47,7 @@ spec:
                     description: CancelJobUIDs are the Jobs whose runs the control
                       plane wants stopped.
                     items:
+                      minLength: 1
                       type: string
                     maxItems: 20
                     type: array
@@ -117,6 +118,7 @@ spec:
                     description: ManualRuns are the run ids the control plane wants
                       started, oldest first.
                     items:
+                      minLength: 1
                       type: string
                     maxItems: 10
                     type: array
@@ -400,8 +402,8 @@ spec:
                   claim for a cron Application.
                 properties:
                   activeRun:
-                    description: ActiveRun is the run that holds the one-run-at-a-time
-                      claim.
+                    description: ActiveRun holds the one-run claim; a scheduled run
+                      whose ScheduledAt is after LastTick is still being created.
                     properties:
                       jobName:
                         type: string
