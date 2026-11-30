@@ -1,7 +1,7 @@
 import { useMutation, useTransport } from "@connectrpc/connect-query";
 import { useQuery as useTanstackQuery, useQueryClient } from "@tanstack/react-query";
-import { EllipsisIcon, PauseIcon, PlayIcon, ScrollTextIcon, Trash2Icon } from "lucide-react";
-import { parseAsString, useQueryStates } from "nuqs";
+import { EllipsisIcon, PauseIcon, PlayIcon, ScrollTextIcon, Settings2Icon, Trash2Icon } from "lucide-react";
+import { parseAsString, parseAsStringLiteral, useQueryStates } from "nuqs";
 import { useState } from "react";
 import { Link, useNavigate } from "react-router";
 import type { Build } from "@gen/loco/build/v1/build_pb";
@@ -22,7 +22,9 @@ import {
 	DropdownMenuTrigger,
 } from "@/components/design/DropdownMenu";
 import { withCode } from "@/components/design/InlineCode";
+import { EmptyState } from "@/components/design/EmptyState";
 import { Page } from "@/components/design/Page";
+import { ToggleChip } from "@/components/design/ToggleChip";
 import { ResourceStatusBadge } from "@/components/design/StatusBadge";
 import { useOrgWorkspace } from "@/context/ContextProvider";
 import { NEEDS_ADMIN, NEEDS_WRITE, scopeLevel, useMyScopes } from "@/hooks/useMyScopes";
@@ -30,7 +32,7 @@ import { useNow } from "@/hooks/useNow";
 import { useWidth } from "@/hooks/useWidth";
 import { workspaceResourcesKey, workspaceResourcesOptions } from "@/hooks/workspaceResources";
 import { configuredCron } from "@/lib/cron";
-import { deploymentRegions, getCronSpec } from "@/lib/deployment-utils";
+import { deploymentImage, deploymentRegions, getCronSpec } from "@/lib/deployment-utils";
 import { windowValues } from "@/lib/obs-time";
 import { toastConnectError } from "@/lib/error-handler";
 import { environmentStatus } from "@/lib/resource-status";
@@ -47,6 +49,7 @@ import { SpecDialogContent } from "@/pages/resource/SpecDialog";
 import { CronMissed } from "./CronMissed";
 import { CronRuns, RUN_PARAMS } from "./CronRuns";
 import { CronRunSheet } from "./CronRunSheet";
+import { CronSettingsView } from "./CronSettings";
 import { CronSummary } from "./CronSummary";
 import { useCronActions } from "./useCronActions";
 
@@ -78,8 +81,14 @@ export function CronPage({
 	const nowMs = useNow(CLOCK_TICK_MS).getTime();
 	const [titleWidth, measureTitle] = useWidth();
 	const { resourceLevel } = useMyScopes();
-	const [{ run: runId, env }, setParams] = useQueryStates({ run: RUN_PARAMS.run, env: parseAsString });
+	const [{ run: runId, env, tab }, setParams] = useQueryStates({
+		run: RUN_PARAMS.run,
+		env: parseAsString,
+		tab: parseAsStringLiteral(["overview", "settings"] as const).withDefault("overview"),
+	});
 	const [modal, setModal] = useState<Modal | null>(null);
+	const [settingsOpened, setSettingsOpened] = useState(tab === "settings");
+	if (tab === "settings" && !settingsOpened) setSettingsOpened(true);
 	const envId = environmentId ?? "";
 	const actions = useCronActions(resource.id, envId, resource.name);
 	const deploy = useMutation(createDeployment);
@@ -102,6 +111,8 @@ export function CronPage({
 	const version = [...regions.map((r) => r.current), ...deployments]
 		.map((d) => (d === undefined ? undefined : getCronSpec(d)))
 		.find((spec) => spec !== undefined);
+	const running = regions.find((r) => r.current !== undefined)?.current ?? deployments[0];
+	const runningImage = running === undefined ? "" : deploymentImage(running);
 	const level = hasWs ? resourceLevel(activeOrgId, activeWorkspaceId, resource.id) : 0;
 	const canWrite = level >= scopeLevel(Scope.WRITE);
 	const canDelete = level >= scopeLevel(Scope.ADMIN);
@@ -196,6 +207,17 @@ export function CronPage({
 						{paused ? <PlayIcon /> : <PauseIcon />}
 						{paused ? "Resume" : "Pause"}
 					</Button>
+					<ToggleChip
+						variant="button"
+						className="h-7.5 px-2.5 text-[12.5px]"
+						pressed={tab === "settings"}
+						onPressedChange={(pressed) => {
+							void setParams({ tab: pressed ? "settings" : null }, { history: "push" });
+						}}
+					>
+						<Settings2Icon />
+						Resource settings
+					</ToggleChip>
 					<DropdownMenu>
 						<DropdownMenuTrigger render={<Button variant="outline" size="icon" aria-label="More actions" />}>
 							<EllipsisIcon />
@@ -222,43 +244,67 @@ export function CronPage({
 				</div>
 			</div>
 
-			{environmentId !== undefined && (
-				<>
-					<CronSummary
+			{tab === "settings" && environmentId === undefined && (
+				<EmptyState title="No environment">Choose an environment to edit this cron job's settings.</EmptyState>
+			)}
+			{environmentId !== undefined && settingsOpened && (
+				<div hidden={tab !== "settings"}>
+					<CronSettingsView
+						resource={resource}
+						environmentId={environmentId}
 						config={config}
 						version={version}
-						environment={environment}
-						paused={paused}
-						nowMs={nowMs}
+						image={runningImage}
+						build={version?.build}
 						canWrite={canWrite}
-						canceling={actions.pending}
-						onOpenRun={(id) => void setParams({ run: id })}
-						onCancel={(id) => void actions.cancelRun(id)}
+						canDelete={canDelete}
+						onDelete={() => {
+							setModal({ kind: "delete" });
+						}}
+						onSaved={refresh}
 					/>
-					<CronRuns resourceId={resource.id} environmentId={envId} regions={regionNames} nowMs={nowMs} />
-					<CronMissed resourceId={resource.id} environmentId={envId} showRegion={regionNames.length > 1} />
+				</div>
+			)}
+			{tab !== "settings" && (
+				<>
+					{environmentId !== undefined && (
+						<>
+							<CronSummary
+								config={config}
+								version={version}
+								environment={environment}
+								paused={paused}
+								nowMs={nowMs}
+								canWrite={canWrite}
+								canceling={actions.pending}
+								onOpenRun={(id) => void setParams({ run: id })}
+								onCancel={(id) => void actions.cancelRun(id)}
+							/>
+							<CronRuns resourceId={resource.id} environmentId={envId} regions={regionNames} nowMs={nowMs} />
+							<CronMissed resourceId={resource.id} environmentId={envId} showRegion={regionNames.length > 1} />
+						</>
+					)}
+					<DeploymentsSection
+						resourceName={resource.name}
+						environmentId={environmentId}
+						nowMs={nowMs}
+						resourceId={resource.id}
+						workspaceId={resource.workspaceId}
+						regions={regions}
+						buildLogsHref={buildLogsHref}
+						canWrite={canWrite}
+						onRollback={(target, current) => {
+							if (canWrite) setModal({ kind: "rollback", target, current });
+						}}
+						onViewSpec={(dep, shown) => {
+							setModal({ kind: "spec", deploymentId: dep.id, compareId: null, shown: [dep, ...shown] });
+						}}
+						onCompareSpec={(from, to) => {
+							setModal({ kind: "spec", deploymentId: from.id, compareId: to.id, shown: [from, to] });
+						}}
+					/>
 				</>
 			)}
-			<DeploymentsSection
-				resourceName={resource.name}
-				environmentId={environmentId}
-				nowMs={nowMs}
-				resourceId={resource.id}
-				workspaceId={resource.workspaceId}
-				regions={regions}
-				buildLogsHref={buildLogsHref}
-				canWrite={canWrite}
-				onRollback={(target, current) => {
-					if (canWrite) setModal({ kind: "rollback", target, current });
-				}}
-				onViewSpec={(dep, shown) => {
-					setModal({ kind: "spec", deploymentId: dep.id, compareId: null, shown: [dep, ...shown] });
-				}}
-				onCompareSpec={(from, to) => {
-					setModal({ kind: "spec", deploymentId: from.id, compareId: to.id, shown: [from, to] });
-				}}
-			/>
-
 			<CronRunSheet
 				runId={runId}
 				resourceId={resource.id}
