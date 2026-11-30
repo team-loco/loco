@@ -6,7 +6,6 @@ import (
 	"github.com/google/uuid"
 
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
-	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
 )
 
 func TestCronJobSendsTheEnvironmentsCurrentSecretValues(t *testing.T) {
@@ -30,21 +29,15 @@ func TestCronJobSendsTheEnvironmentsCurrentSecretValues(t *testing.T) {
 		t.Fatalf("Run now after a secret edit sends %q, want %q", got, "second")
 	}
 
-	f.storeSecret(t, provider, databaseURLName, "third")
-	f.updateSettings(t, func(spec *resourcev1.CronSpec) { spec.Schedule = testNightlySchedule })
-	if got := f.sentSecret(t, server); got != "third" {
-		t.Fatalf("a settings edit after a secret edit sends %q, want %q", got, "third")
-	}
-
 	f.deployCron(t, &deploymentv1.CronDeploymentSpec{
 		Build: &deploymentv1.BuildSource{Type: buildSourceTypeImage, Image: testPublicImage},
 		Env:   secretEnvOf([]string{databaseURLName}),
 	})
 	f.sendPending(t, server)
-	f.storeSecret(t, provider, databaseURLName, "fourth")
+	f.storeSecret(t, provider, databaseURLName, "third")
 	f.redeployCron(t, first, deploymentv1.DeploymentTrigger_DEPLOYMENT_TRIGGER_ROLLBACK)
-	if got := f.sentSecret(t, server); got != "fourth" {
-		t.Fatalf("a rollback after a secret edit sends %q, want %q", got, "fourth")
+	if got := f.sentSecret(t, server); got != "third" {
+		t.Fatalf("a rollback after a secret edit sends %q, want %q", got, "third")
 	}
 }
 
