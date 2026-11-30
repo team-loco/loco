@@ -1,6 +1,6 @@
 import { cn } from "@/lib/utils";
 
-type Glyph = "ok" | "done" | "spin" | "warn" | "err" | "off" | "draft";
+type Glyph = "ok" | "done" | "spin" | "warn" | "err" | "off" | "paused" | "draft";
 
 const INK = "var(--bg)";
 const STROKE = 1.6;
@@ -18,6 +18,8 @@ function glyphClass(glyph: Glyph): string {
 			return "text-err";
 		case "off":
 			return "text-fg4";
+		case "paused":
+			return "text-fg3";
 		case "draft":
 			return "text-fg3";
 	}
@@ -73,6 +75,13 @@ function GlyphParts({ glyph }: { glyph: Glyph }) {
 				<>
 					<circle cx={7} cy={7} r={6.1} fill="none" stroke="currentColor" strokeWidth={STROKE} />
 					<path d="M4.6 7h4.8" stroke="currentColor" strokeWidth={STROKE} strokeLinecap="round" />
+				</>
+			);
+		case "paused":
+			return (
+				<>
+					<circle cx={7} cy={7} r={6.1} fill="none" stroke="currentColor" strokeWidth={STROKE} />
+					<path d="M5.6 4.8v4.4M8.4 4.8v4.4" stroke="currentColor" strokeWidth={STROKE} strokeLinecap="round" />
 				</>
 			);
 		case "draft":

@@ -1,0 +1,93 @@
+syntax = "proto3";
+
+package loco.deployment.v1;
+
+import "google/protobuf/timestamp.proto";
+import "loco/audit/v1/audit.proto";
+
+option go_package = "github.com/team-loco/loco/gen/go/loco/deployment/v1;deploymentv1";
+
+// CronRunOutcome is where a cron job's run stands. It only moves forward: pending, running, then
+// one terminal outcome, and a step can be skipped.
+enum CronRunOutcome {
+  CRON_RUN_OUTCOME_UNSPECIFIED = 0;
+  // A Run now request waiting for its cluster to start it.
+  CRON_RUN_OUTCOME_PENDING = 1;
+  CRON_RUN_OUTCOME_RUNNING = 2;
+  CRON_RUN_OUTCOME_SUCCEEDED = 3;
+  CRON_RUN_OUTCOME_FAILED = 4;
+  // The run went past the job's timeout, retries included.
+  CRON_RUN_OUTCOME_TIMED_OUT = 5;
+  // Canceled before it started, or stopped by its cluster on a cancel request.
+  CRON_RUN_OUTCOME_CANCELED = 6;
+}
+
+// CronRunTrigger is what started a run.
+enum CronRunTrigger {
+  CRON_RUN_TRIGGER_UNSPECIFIED = 0;
+  CRON_RUN_TRIGGER_SCHEDULE = 1;
+  // Run now.
+  CRON_RUN_TRIGGER_MANUAL = 2;
+}
+
+// CronMissedReason is why a scheduled time started no run.
+enum CronMissedReason {
+  CRON_MISSED_REASON_UNSPECIFIED = 0;
+  // The cluster or its controller was down past the time a late start allows.
+  CRON_MISSED_REASON_CLUSTER_DOWN = 1;
+  // The previous run had not finished.
+  CRON_MISSED_REASON_STILL_RUNNING = 2;
+  CRON_MISSED_REASON_PAUSED = 3;
+  // Too many finished runs were waiting for the control plane to save them.
+  CRON_MISSED_REASON_BACKLOG = 4;
+  // A new schedule replaced the one these times belonged to.
+  CRON_MISSED_REASON_SCHEDULE_CHANGED = 5;
+}
+
+// CronRun is one execution of a cron job in one region: a Kubernetes Job and its attempts.
+message CronRun {
+  string id = 1;
+  string resource_id = 2;
+  string environment_id = 3;
+  // The version the run executes.
+  string deployment_id = 4;
+  string region = 5;
+  CronRunTrigger trigger = 6;
+  // The principal that pressed Run now; unset for scheduled runs.
+  loco.audit.v1.PrincipalSnapshot requested_by = 7;
+  // The tick a scheduled run belongs to, or when Run now was requested.
+  google.protobuf.Timestamp scheduled_at = 8;
+  optional google.protobuf.Timestamp started_at = 9;
+  optional google.protobuf.Timestamp finished_at = 10;
+  CronRunOutcome outcome = 11;
+  // Why the run failed, timed out or was canceled; empty otherwise.
+  string message = 12;
+  // The Kubernetes Job's name, which log queries select the run's pods by; empty while pending.
+  string job_name = 13;
+  // The exit code of the newest attempt that exited.
+  optional int32 exit_code = 14;
+  int32 attempt_count = 15;
+  // GetCronRun fills the attempts, oldest first; list responses leave them empty.
+  repeated CronRunAttempt attempts = 16;
+}
+
+// CronRunAttempt is one pod of a run; a run with retries has several.
+message CronRunAttempt {
+  string pod_name = 1;
+  optional google.protobuf.Timestamp started_at = 2;
+  optional google.protobuf.Timestamp finished_at = 3;
+  // Unset while the pod runs or when it ended without its container exiting.
+  optional int32 exit_code = 4;
+  // The kubelet's termination reason, such as Completed, Error, OOMKilled or DeadlineExceeded.
+  string reason = 5;
+}
+
+// CronMissedTicks is a range of scheduled times in one region that started no run, for one reason.
+message CronMissedTicks {
+  string region = 1;
+  // The first and last missed time.
+  google.protobuf.Timestamp from = 2;
+  google.protobuf.Timestamp to = 3;
+  int32 count = 4;
+  CronMissedReason reason = 5;
+}

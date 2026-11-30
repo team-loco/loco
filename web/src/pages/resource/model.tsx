@@ -133,6 +133,8 @@ export function regionProblem(region: RegionView): RegionProblem | undefined {
 			break;
 		case ResourceStatus.DEPLOYING:
 			break;
+		case ResourceStatus.PAUSED:
+			break;
 		case ResourceStatus.UNSPECIFIED:
 			break;
 	}

@@ -35,6 +35,8 @@ export function statusRank(status: ResourceStatus): number {
 			return 1;
 		case ResourceStatus.UNSPECIFIED:
 			return 2;
+		case ResourceStatus.PAUSED:
+			return 2;
 		case ResourceStatus.HEALTHY:
 			return 3;
 	}

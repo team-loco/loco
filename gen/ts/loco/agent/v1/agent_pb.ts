@@ -9,6 +9,8 @@ import type { Duration, DurationJson, Timestamp, TimestampJson } from "@bufbuild
 import { file_google_protobuf_duration, file_google_protobuf_timestamp } from "@bufbuild/protobuf/wkt";
 import type { ClusterRole, ClusterRoleJson } from "../../cluster/v1/cluster_pb";
 import { file_loco_cluster_v1_cluster } from "../../cluster/v1/cluster_pb";
+import type { CronMissedReason, CronMissedReasonJson, CronRunOutcome, CronRunOutcomeJson } from "../../deployment/v1/cron_pb";
+import { file_loco_deployment_v1_cron } from "../../deployment/v1/cron_pb";
 import type { Replica, ReplicaJson, ReplicaRestart, ReplicaRestartJson } from "../../deployment/v1/deployment_pb";
 import { file_loco_deployment_v1_deployment } from "../../deployment/v1/deployment_pb";
 import type { Message } from "@bufbuild/protobuf";
@@ -17,7 +19,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file loco/agent/v1/agent.proto.
  */
 export const file_loco_agent_v1_agent: GenFile = /*@__PURE__*/
-  fileDesc("Chlsb2NvL2FnZW50L3YxL2FnZW50LnByb3RvEg1sb2NvLmFnZW50LnYxIrwCCg9SZWdpc3RlclJlcXVlc3QSFQoNYWdlbnRfdmVyc2lvbhgBIAEoCRIuCghjYXBhY2l0eRgCIAEoCzIcLmxvY28uYWdlbnQudjEuQWdlbnRDYXBhY2l0eRI2CgRyb2xlGAMgASgOMhwubG9jby5jbHVzdGVyLnYxLkNsdXN0ZXJSb2xlQgq6SAeCAQQQASAAEh0KC2NsdXN0ZXJfa2V5GAQgASgJQgi6SAVyA7ABARItCgplbnJvbGxtZW50GAUgASgLMhkubG9jby5hZ2VudC52MS5FbnJvbGxtZW50Eh0KB2RvbWFpbnMYBiADKAlCDLpICZIBBiIEcgJoARIaChJyZWNvdmVyX2NsdXN0ZXJfaWQYCCABKAgSDgoGcmVnaW9uGAkgASgJSgQIBxAIUgtkbnNfcmVjb3JkcyJGCgpFbnJvbGxtZW50EhsKCmpvaW5fdG9rZW4YASABKAlCB7pIBHICEAESGwoKcHVibGljX2tleRgCIAEoDEIHukgEegJoICJdChBSZWdpc3RlclJlc3BvbnNlEhIKCmNsdXN0ZXJfaWQYASABKAkSNQoSaGVhcnRiZWF0X2ludGVydmFsGAIgASgLMhkuZ29vZ2xlLnByb3RvYnVmLkR1cmF0aW9uIp4CCgtTeW5jUmVxdWVzdBIzCg9pbnZlbnRvcnlfY2h1bmsYBiABKAsyGC5sb2NvLmFnZW50LnYxLkludmVudG9yeUgAEikKB2FwcGxpZWQYAiABKAsyFi5sb2NvLmFnZW50LnYxLkFwcGxpZWRIABIwCgZzdGF0dXMYAyABKAsyHi5sb2NvLmFnZW50LnYxLlBsYWNlbWVudFN0YXR1c0gAEjIKDGJ1aWxkX3N0YXR1cxgEIAEoCzIaLmxvY28uYWdlbnQudjEuQnVpbGRTdGF0dXNIABItCgloZWFydGJlYXQYBSABKAsyGC5sb2NvLmFnZW50LnYxLkhlYXJ0YmVhdEgAQgkKB21lc3NhZ2VKBAgBEAJSCWludmVudG9yeSKRAQoJSW52ZW50b3J5Ei4KB2VudHJpZXMYASADKAsyHS5sb2NvLmFnZW50LnYxLkludmVudG9yeUVudHJ5Ei0KBmJ1aWxkcxgCIAMoCzIdLmxvY28uYWdlbnQudjEuSW52ZW50b3J5QnVpbGQSEAoIY29tcGxldGUYBCABKAhKBAgDEARSDXdvcmtzcGFjZV9pZHMiVAoOSW52ZW50b3J5RW50cnkSFAoMcGxhY2VtZW50X2lkGAEgASgJEhAKCHJldmlzaW9uGAIgASgDEhoKEmVudl9zZWNyZXRfcGVuZGluZxgDIAEoCCJgCg5JbnZlbnRvcnlCdWlsZBIaCghidWlsZF9pZBgBIAEoCUIIukgFcgOwAQESMgoFcGhhc2UYAiABKA4yGS5sb2NvLmFnZW50LnYxLkJ1aWxkUGhhc2VCCLpIBYIBAhABItkCCgtCdWlsZFN0YXR1cxIaCghidWlsZF9pZBgBIAEoCUIIukgFcgOwAQESNAoFcGhhc2UYAiABKA4yGS5sb2NvLmFnZW50LnYxLkJ1aWxkUGhhc2VCCrpIB4IBBBABIAASNQoMaW1hZ2VfZGlnZXN0GAMgASgJQh+6SBxyGjIYXihzaGEyNTY6W2EtZjAtOV17NjR9KT8kEjUKDGNhY2hlX2RpZ2VzdBgEIAEoCUIfukgcchoyGF4oc2hhMjU2OlthLWYwLTldezY0fSk/JBIZCgdtZXNzYWdlGAUgASgJQgi6SAVyAxiAIBINCgVzdGFnZRgGIAEoCRIvCgtzdGFnZV9zaW5jZRgHIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLwoLZmluaXNoZWRfYXQYCCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIlIKB0FwcGxpZWQSFAoMcGxhY2VtZW50X2lkGAEgASgJEhAKCHJldmlzaW9uGAIgASgDEg0KBWVycm9yGAMgASgJEhAKCHJldHJ5aW5nGAQgASgIIqIDCg9QbGFjZW1lbnRTdGF0dXMSFAoMcGxhY2VtZW50X2lkGAEgASgJEhkKEW9ic2VydmVkX3JldmlzaW9uGAIgASgDEhYKDnJlYWR5X3JlcGxpY2FzGAQgASgFEhgKEGRlc2lyZWRfcmVwbGljYXMYCSABKAUSEQoJYXZhaWxhYmxlGAogASgIEi0KCHJlcGxpY2FzGAwgAygLMhsubG9jby5kZXBsb3ltZW50LnYxLlJlcGxpY2ESLQoHcHJvYmxlbRgNIAEoCzIcLmxvY28uYWdlbnQudjEuUHJvYmxlbVJlcG9ydBIVCg1kZXBsb3ltZW50X2lkGA4gASgJEg8KB2hlYWx0aHkYDyABKAgSLgoKaGVhbHRoeV9hdBgQIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLwoHc3RvcHBlZBgRIAEoCzIeLmxvY28uYWdlbnQudjEuU3RvcHBlZFJldmlzaW9uEhAKCGRlcGxveWVkGBQgASgISgQICxAMSgQIEhATSgQIExAUUg5mYWlsdXJlX3BvbGljeSL5AQoPU3RvcHBlZFJldmlzaW9uEhoKEnBsYWNlbWVudF9yZXZpc2lvbhgBIAEoAxIpCgZyZWFzb24YByABKA4yGS5sb2NvLmFnZW50LnYxLlN0b3BSZWFzb24SFAoMcmVwbGljYV9uYW1lGAIgASgJEhAKCHJlc3RhcnRzGAMgASgFEjgKDGxhc3RfcmVzdGFydBgEIAEoCzIiLmxvY28uZGVwbG95bWVudC52MS5SZXBsaWNhUmVzdGFydBImCgJhdBgFIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASDwoHcm9sbG91dBgGIAEoCEoECAgQCSJ6Cg1Qcm9ibGVtUmVwb3J0Eg4KBnJlYXNvbhgBIAEoCRIUCgxyZXBsaWNhX25hbWUYAiABKAkSGAoGZGV0YWlsGAMgASgJQgi6SAVyAxiACBIpCgVzaW5jZRgEIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAioQIKDFN5bmNSZXNwb25zZRIlCgVhcHBseRgBIAEoCzIULmxvY28uYWdlbnQudjEuQXBwbHlIABInCgZkZWxldGUYAiABKAsyFS5sb2NvLmFnZW50LnYxLkRlbGV0ZUgAEjAKC3N0YXJ0X2J1aWxkGAMgASgLMhkubG9jby5hZ2VudC52MS5TdGFydEJ1aWxkSAASMgoMY2FuY2VsX2J1aWxkGAQgASgLMhoubG9jby5hZ2VudC52MS5DYW5jZWxCdWlsZEgAEjgKD2tlZXBfd29ya3NwYWNlcxgGIAEoCzIdLmxvY28uYWdlbnQudjEuS2VlcFdvcmtzcGFjZXNIAEIJCgdtZXNzYWdlSgQIBRAGUhBkZWxldGVfd29ya3NwYWNlIjYKDktlZXBXb3Jrc3BhY2VzEiQKDXdvcmtzcGFjZV9pZHMYASADKAlCDbpICpIBByIFcgOwAQEipgEKBUFwcGx5EhQKDHBsYWNlbWVudF9pZBgBIAEoCRIQCghyZXZpc2lvbhgCIAEoAxITCgtyZXNvdXJjZV9pZBgDIAEoCRITCgthcHBsaWNhdGlvbhgEIAEoDBIsCgplbnZfc2VjcmV0GAUgASgLMhgubG9jby5hZ2VudC52MS5FbnZTZWNyZXQSHQoLdHJhY2VwYXJlbnQYBiABKAlCCLpIBXIDGIACInwKCUVudlNlY3JldBIQCghyZXZpc2lvbhgBIAEoAxIwCgRkYXRhGAIgAygLMiIubG9jby5hZ2VudC52MS5FbnZTZWNyZXQuRGF0YUVudHJ5GisKCURhdGFFbnRyeRILCgNrZXkYASABKAkSDQoFdmFsdWUYAiABKAw6AjgBIkUKBkRlbGV0ZRIUCgxwbGFjZW1lbnRfaWQYASABKAkSEAoIcmV2aXNpb24YAiABKAMSEwoLcmVzb3VyY2VfaWQYAyABKAkijAMKClN0YXJ0QnVpbGQSGgoIYnVpbGRfaWQYASABKAlCCLpIBXIDsAEBEh4KDHdvcmtzcGFjZV9pZBgCIAEoCUIIukgFcgOwAQESHQoLcmVzb3VyY2VfaWQYAyABKAlCCLpIBXIDsAEBEhwKCnNvdXJjZV91cmwYBCABKAlCCLpIBXIDiAEBEiAKD2RvY2tlcmZpbGVfcGF0aBgFIAEoCUIHukgEcgIQARIhChBpbWFnZV9yZXBvc2l0b3J5GAYgASgJQge6SARyAhABEhEKCWNhY2hlX3JlZhgHIAEoCRIYCgdjb250ZXh0GAggASgJQge6SARyAhABEiQKD29yZ2FuaXphdGlvbl9pZBgJIAEoCUILukgI2AEBcgOwAQESGwoTcmVnaXN0cnlfY3JlZGVudGlhbBgKIAEoCRIxCghwbGF0Zm9ybRgLIAEoCUIfukgcchpSC2xpbnV4L2FtZDY0UgtsaW51eC9hcm02NBIdCgt0cmFjZXBhcmVudBgMIAEoCUIIukgFcgMYgAIiKQoLQ2FuY2VsQnVpbGQSGgoIYnVpbGRfaWQYASABKAlCCLpIBXIDsAEBIugBCglIZWFydGJlYXQSLgoIY2FwYWNpdHkYASABKAsyHC5sb2NvLmFnZW50LnYxLkFnZW50Q2FwYWNpdHkSKgoGaGVhbHRoGAIgASgLMhoubG9jby5hZ2VudC52MS5BZ2VudEhlYWx0aBI2CgRyb2xlGAMgASgOMhwubG9jby5jbHVzdGVyLnYxLkNsdXN0ZXJSb2xlQgq6SAeCAQQQASAAEh0KB2RvbWFpbnMYBCADKAlCDLpICZIBBiIEcgJoAUoECAUQBkoECAYQB1ILZG5zX3JlY29yZHNSD3BsYXRmb3JtX2RvbWFpbiKqAgoNQWdlbnRDYXBhY2l0eRIcChRjcHVfbWlsbGljb3Jlc190b3RhbBgBIAEoAxIgChhjcHVfbWlsbGljb3Jlc19yZXF1ZXN0ZWQYAiABKAMSGgoSbWVtb3J5X2J5dGVzX3RvdGFsGAMgASgDEh4KFm1lbW9yeV9ieXRlc19yZXF1ZXN0ZWQYBCABKAMSEgoKcG9kc190b3RhbBgFIAEoBRIUCgxwb2RzX3J1bm5pbmcYBiABKAUSNAoJcGxhdGZvcm1zGAcgAygJQiG6SB6SARsiGXIXMhVebGludXgvKGFtZDY0fGFybTY0KSQSFQoNcG9kc19hc3NpZ25lZBgIIAEoBRImCgVub2RlcxgJIAMoCzIXLmxvY28uYWdlbnQudjEuTm9kZVJvb20itwEKCE5vZGVSb29tEhUKBG5hbWUYASABKAlCB7pIBHICEAESLgoIcGxhdGZvcm0YAiABKAlCHLpIGXIXMhVebGludXgvKGFtZDY0fGFybTY0KSQSJAoTY3B1X21pbGxpY29yZXNfZnJlZRgDIAEoA0IHukgEIgIoABIiChFtZW1vcnlfYnl0ZXNfZnJlZRgEIAEoA0IHukgEIgIoABIaCglwb2RzX2ZyZWUYBSABKAVCB7pIBBoCKAAiVgoLQWdlbnRIZWFsdGgSGgoSa3ViZXJuZXRlc19oZWFsdGh5GAEgASgIEhoKEmNvbnRyb2xsZXJfaGVhbHRoeRgCIAEoCBIPCgdtZXNzYWdlGAMgASgJKqgBCgpCdWlsZFBoYXNlEhsKF0JVSUxEX1BIQVNFX1VOU1BFQ0lGSUVEEAASFwoTQlVJTERfUEhBU0VfUEVORElORxABEhcKE0JVSUxEX1BIQVNFX1JVTk5JTkcQAhIZChVCVUlMRF9QSEFTRV9TVUNDRUVERUQQAxIWChJCVUlMRF9QSEFTRV9GQUlMRUQQBBIYChRCVUlMRF9QSEFTRV9DQU5DRUxFRBAFKo0BCgpTdG9wUmVhc29uEhsKF1NUT1BfUkVBU09OX1VOU1BFQ0lGSUVEEAASIgoeU1RPUF9SRUFTT05fUkVTVEFSVFNfRVhIQVVTVEVEEAESHgoaU1RPUF9SRUFTT05fREVQTE9ZX1RJTUVPVVQQAhIeChpTVE9QX1JFQVNPTl9TVEFSVFVQX0ZBSUxFRBADMqABCgxBZ2VudFNlcnZpY2USSwoIUmVnaXN0ZXISHi5sb2NvLmFnZW50LnYxLlJlZ2lzdGVyUmVxdWVzdBofLmxvY28uYWdlbnQudjEuUmVnaXN0ZXJSZXNwb25zZRJDCgRTeW5jEhoubG9jby5hZ2VudC52MS5TeW5jUmVxdWVzdBobLmxvY28uYWdlbnQudjEuU3luY1Jlc3BvbnNlKAEwAUI4WjZnaXRodWIuY29tL3RlYW0tbG9jby9sb2NvL2dlbi9nby9sb2NvL2FnZW50L3YxO2FnZW50djFiBnByb3RvMw", [file_buf_validate_validate, file_google_protobuf_duration, file_google_protobuf_timestamp, file_loco_cluster_v1_cluster, file_loco_deployment_v1_deployment]);
+  fileDesc("Chlsb2NvL2FnZW50L3YxL2FnZW50LnByb3RvEg1sb2NvLmFnZW50LnYxIrwCCg9SZWdpc3RlclJlcXVlc3QSFQoNYWdlbnRfdmVyc2lvbhgBIAEoCRIuCghjYXBhY2l0eRgCIAEoCzIcLmxvY28uYWdlbnQudjEuQWdlbnRDYXBhY2l0eRI2CgRyb2xlGAMgASgOMhwubG9jby5jbHVzdGVyLnYxLkNsdXN0ZXJSb2xlQgq6SAeCAQQQASAAEh0KC2NsdXN0ZXJfa2V5GAQgASgJQgi6SAVyA7ABARItCgplbnJvbGxtZW50GAUgASgLMhkubG9jby5hZ2VudC52MS5FbnJvbGxtZW50Eh0KB2RvbWFpbnMYBiADKAlCDLpICZIBBiIEcgJoARIaChJyZWNvdmVyX2NsdXN0ZXJfaWQYCCABKAgSDgoGcmVnaW9uGAkgASgJSgQIBxAIUgtkbnNfcmVjb3JkcyJGCgpFbnJvbGxtZW50EhsKCmpvaW5fdG9rZW4YASABKAlCB7pIBHICEAESGwoKcHVibGljX2tleRgCIAEoDEIHukgEegJoICJdChBSZWdpc3RlclJlc3BvbnNlEhIKCmNsdXN0ZXJfaWQYASABKAkSNQoSaGVhcnRiZWF0X2ludGVydmFsGAIgASgLMhkuZ29vZ2xlLnByb3RvYnVmLkR1cmF0aW9uIogDCgtTeW5jUmVxdWVzdBIzCg9pbnZlbnRvcnlfY2h1bmsYBiABKAsyGC5sb2NvLmFnZW50LnYxLkludmVudG9yeUgAEikKB2FwcGxpZWQYAiABKAsyFi5sb2NvLmFnZW50LnYxLkFwcGxpZWRIABIwCgZzdGF0dXMYAyABKAsyHi5sb2NvLmFnZW50LnYxLlBsYWNlbWVudFN0YXR1c0gAEjIKDGJ1aWxkX3N0YXR1cxgEIAEoCzIaLmxvY28uYWdlbnQudjEuQnVpbGRTdGF0dXNIABItCgloZWFydGJlYXQYBSABKAsyGC5sb2NvLmFnZW50LnYxLkhlYXJ0YmVhdEgAEjAKCGNyb25fcnVuGAcgASgLMhwubG9jby5hZ2VudC52MS5Dcm9uUnVuUmVwb3J0SAASNgoLY3Jvbl9taXNzZWQYCCABKAsyHy5sb2NvLmFnZW50LnYxLkNyb25NaXNzZWRSZXBvcnRIAEIJCgdtZXNzYWdlSgQIARACUglpbnZlbnRvcnkikQEKCUludmVudG9yeRIuCgdlbnRyaWVzGAEgAygLMh0ubG9jby5hZ2VudC52MS5JbnZlbnRvcnlFbnRyeRItCgZidWlsZHMYAiADKAsyHS5sb2NvLmFnZW50LnYxLkludmVudG9yeUJ1aWxkEhAKCGNvbXBsZXRlGAQgASgISgQIAxAEUg13b3Jrc3BhY2VfaWRzIoIBCg5JbnZlbnRvcnlFbnRyeRIUCgxwbGFjZW1lbnRfaWQYASABKAkSEAoIcmV2aXNpb24YAiABKAMSGgoSZW52X3NlY3JldF9wZW5kaW5nGAMgASgIEiwKE2Nyb25fZGVwbG95bWVudF9pZHMYBCADKAlCD7pIDJIBCRBkIgVyA7ABASJgCg5JbnZlbnRvcnlCdWlsZBIaCghidWlsZF9pZBgBIAEoCUIIukgFcgOwAQESMgoFcGhhc2UYAiABKA4yGS5sb2NvLmFnZW50LnYxLkJ1aWxkUGhhc2VCCLpIBYIBAhABItkCCgtCdWlsZFN0YXR1cxIaCghidWlsZF9pZBgBIAEoCUIIukgFcgOwAQESNAoFcGhhc2UYAiABKA4yGS5sb2NvLmFnZW50LnYxLkJ1aWxkUGhhc2VCCrpIB4IBBBABIAASNQoMaW1hZ2VfZGlnZXN0GAMgASgJQh+6SBxyGjIYXihzaGEyNTY6W2EtZjAtOV17NjR9KT8kEjUKDGNhY2hlX2RpZ2VzdBgEIAEoCUIfukgcchoyGF4oc2hhMjU2OlthLWYwLTldezY0fSk/JBIZCgdtZXNzYWdlGAUgASgJQgi6SAVyAxiAIBINCgVzdGFnZRgGIAEoCRIvCgtzdGFnZV9zaW5jZRgHIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLwoLZmluaXNoZWRfYXQYCCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIlIKB0FwcGxpZWQSFAoMcGxhY2VtZW50X2lkGAEgASgJEhAKCHJldmlzaW9uGAIgASgDEg0KBWVycm9yGAMgASgJEhAKCHJldHJ5aW5nGAQgASgIItQDCg9QbGFjZW1lbnRTdGF0dXMSFAoMcGxhY2VtZW50X2lkGAEgASgJEhkKEW9ic2VydmVkX3JldmlzaW9uGAIgASgDEhYKDnJlYWR5X3JlcGxpY2FzGAQgASgFEhgKEGRlc2lyZWRfcmVwbGljYXMYCSABKAUSEQoJYXZhaWxhYmxlGAogASgIEi0KCHJlcGxpY2FzGAwgAygLMhsubG9jby5kZXBsb3ltZW50LnYxLlJlcGxpY2ESLQoHcHJvYmxlbRgNIAEoCzIcLmxvY28uYWdlbnQudjEuUHJvYmxlbVJlcG9ydBIVCg1kZXBsb3ltZW50X2lkGA4gASgJEg8KB2hlYWx0aHkYDyABKAgSLgoKaGVhbHRoeV9hdBgQIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLwoHc3RvcHBlZBgRIAEoCzIeLmxvY28uYWdlbnQudjEuU3RvcHBlZFJldmlzaW9uEhAKCGRlcGxveWVkGBQgASgIEjAKBGNyb24YFSABKAsyIi5sb2NvLmFnZW50LnYxLkNyb25QbGFjZW1lbnRTdGF0dXNKBAgLEAxKBAgSEBNKBAgTEBRSDmZhaWx1cmVfcG9saWN5IkYKE0Nyb25QbGFjZW1lbnRTdGF0dXMSLwoLbmV4dF9ydW5fYXQYASABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIuADCg1Dcm9uUnVuUmVwb3J0Eh4KDHBsYWNlbWVudF9pZBgBIAEoCUIIukgFcgOwAQESGAoHam9iX3VpZBgCIAEoCUIHukgEcgIQARIZCghqb2JfbmFtZRgDIAEoCUIHukgEcgIQARIbCgZydW5faWQYBCABKAlCC7pICNgBAXIDsAEBEh8KDWRlcGxveW1lbnRfaWQYBSABKAlCCLpIBXIDsAEBEjgKDHNjaGVkdWxlZF9hdBgGIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXBCBrpIA8gBARJFCgdvdXRjb21lGAcgASgOMiIubG9jby5kZXBsb3ltZW50LnYxLkNyb25SdW5PdXRjb21lQhC6SA2CAQoYAhgDGAQYBRgGEi4KCnN0YXJ0ZWRfYXQYCCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEi8KC2ZpbmlzaGVkX2F0GAkgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIZCgdtZXNzYWdlGAogASgJQgi6SAVyAxiACBI/CghhdHRlbXB0cxgLIAMoCzIjLmxvY28uYWdlbnQudjEuQ3JvblJ1bkF0dGVtcHRSZXBvcnRCCLpIBZIBAhAQIuwBChRDcm9uUnVuQXR0ZW1wdFJlcG9ydBIYCgdwb2RfdWlkGAEgASgJQge6SARyAhABEhkKCHBvZF9uYW1lGAIgASgJQge6SARyAhABEi4KCnN0YXJ0ZWRfYXQYAyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEi8KC2ZpbmlzaGVkX2F0GAQgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIWCglleGl0X2NvZGUYBSABKAVIAIgBARIYCgZyZWFzb24YBiABKAlCCLpIBXIDGIACQgwKCl9leGl0X2NvZGUibgoQQ3Jvbk1pc3NlZFJlcG9ydBIeCgxwbGFjZW1lbnRfaWQYASABKAlCCLpIBXIDsAEBEjoKBnJhbmdlcxgCIAMoCzIeLmxvY28uYWdlbnQudjEuQ3Jvbk1pc3NlZFJhbmdlQgq6SAeSAQQIARAyIs0BCg9Dcm9uTWlzc2VkUmFuZ2USMAoEZnJvbRgBIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXBCBrpIA8gBARIuCgJ0bxgCIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXBCBrpIA8gBARIWCgVjb3VudBgDIAEoBUIHukgEGgIoARJACgZyZWFzb24YBCABKA4yJC5sb2NvLmRlcGxveW1lbnQudjEuQ3Jvbk1pc3NlZFJlYXNvbkIKukgHggEEEAEgACL5AQoPU3RvcHBlZFJldmlzaW9uEhoKEnBsYWNlbWVudF9yZXZpc2lvbhgBIAEoAxIpCgZyZWFzb24YByABKA4yGS5sb2NvLmFnZW50LnYxLlN0b3BSZWFzb24SFAoMcmVwbGljYV9uYW1lGAIgASgJEhAKCHJlc3RhcnRzGAMgASgFEjgKDGxhc3RfcmVzdGFydBgEIAEoCzIiLmxvY28uZGVwbG95bWVudC52MS5SZXBsaWNhUmVzdGFydBImCgJhdBgFIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASDwoHcm9sbG91dBgGIAEoCEoECAgQCSJ6Cg1Qcm9ibGVtUmVwb3J0Eg4KBnJlYXNvbhgBIAEoCRIUCgxyZXBsaWNhX25hbWUYAiABKAkSGAoGZGV0YWlsGAMgASgJQgi6SAVyAxiACBIpCgVzaW5jZRgEIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAijQMKDFN5bmNSZXNwb25zZRIlCgVhcHBseRgBIAEoCzIULmxvY28uYWdlbnQudjEuQXBwbHlIABInCgZkZWxldGUYAiABKAsyFS5sb2NvLmFnZW50LnYxLkRlbGV0ZUgAEjAKC3N0YXJ0X2J1aWxkGAMgASgLMhkubG9jby5hZ2VudC52MS5TdGFydEJ1aWxkSAASMgoMY2FuY2VsX2J1aWxkGAQgASgLMhoubG9jby5hZ2VudC52MS5DYW5jZWxCdWlsZEgAEjgKD2tlZXBfd29ya3NwYWNlcxgGIAEoCzIdLmxvY28uYWdlbnQudjEuS2VlcFdvcmtzcGFjZXNIABIxCgxjcm9uX3J1bl9hY2sYByABKAsyGS5sb2NvLmFnZW50LnYxLkNyb25SdW5BY2tIABI3Cg9jcm9uX21pc3NlZF9hY2sYCCABKAsyHC5sb2NvLmFnZW50LnYxLkNyb25NaXNzZWRBY2tIAEIJCgdtZXNzYWdlSgQIBRAGUhBkZWxldGVfd29ya3NwYWNlIjYKDktlZXBXb3Jrc3BhY2VzEiQKDXdvcmtzcGFjZV9pZHMYASADKAlCDbpICpIBByIFcgOwAQEiUgoKQ3JvblJ1bkFjaxIPCgdqb2JfdWlkGAEgASgJEjMKB291dGNvbWUYAiABKA4yIi5sb2NvLmRlcGxveW1lbnQudjEuQ3JvblJ1bk91dGNvbWUiVQoNQ3Jvbk1pc3NlZEFjaxIUCgxwbGFjZW1lbnRfaWQYASABKAkSLgoGcmFuZ2VzGAIgAygLMh4ubG9jby5hZ2VudC52MS5Dcm9uTWlzc2VkUmFuZ2UipgEKBUFwcGx5EhQKDHBsYWNlbWVudF9pZBgBIAEoCRIQCghyZXZpc2lvbhgCIAEoAxITCgtyZXNvdXJjZV9pZBgDIAEoCRITCgthcHBsaWNhdGlvbhgEIAEoDBIsCgplbnZfc2VjcmV0GAUgASgLMhgubG9jby5hZ2VudC52MS5FbnZTZWNyZXQSHQoLdHJhY2VwYXJlbnQYBiABKAlCCLpIBXIDGIACInwKCUVudlNlY3JldBIQCghyZXZpc2lvbhgBIAEoAxIwCgRkYXRhGAIgAygLMiIubG9jby5hZ2VudC52MS5FbnZTZWNyZXQuRGF0YUVudHJ5GisKCURhdGFFbnRyeRILCgNrZXkYASABKAkSDQoFdmFsdWUYAiABKAw6AjgBIkUKBkRlbGV0ZRIUCgxwbGFjZW1lbnRfaWQYASABKAkSEAoIcmV2aXNpb24YAiABKAMSEwoLcmVzb3VyY2VfaWQYAyABKAkijAMKClN0YXJ0QnVpbGQSGgoIYnVpbGRfaWQYASABKAlCCLpIBXIDsAEBEh4KDHdvcmtzcGFjZV9pZBgCIAEoCUIIukgFcgOwAQESHQoLcmVzb3VyY2VfaWQYAyABKAlCCLpIBXIDsAEBEhwKCnNvdXJjZV91cmwYBCABKAlCCLpIBXIDiAEBEiAKD2RvY2tlcmZpbGVfcGF0aBgFIAEoCUIHukgEcgIQARIhChBpbWFnZV9yZXBvc2l0b3J5GAYgASgJQge6SARyAhABEhEKCWNhY2hlX3JlZhgHIAEoCRIYCgdjb250ZXh0GAggASgJQge6SARyAhABEiQKD29yZ2FuaXphdGlvbl9pZBgJIAEoCUILukgI2AEBcgOwAQESGwoTcmVnaXN0cnlfY3JlZGVudGlhbBgKIAEoCRIxCghwbGF0Zm9ybRgLIAEoCUIfukgcchpSC2xpbnV4L2FtZDY0UgtsaW51eC9hcm02NBIdCgt0cmFjZXBhcmVudBgMIAEoCUIIukgFcgMYgAIiKQoLQ2FuY2VsQnVpbGQSGgoIYnVpbGRfaWQYASABKAlCCLpIBXIDsAEBIugBCglIZWFydGJlYXQSLgoIY2FwYWNpdHkYASABKAsyHC5sb2NvLmFnZW50LnYxLkFnZW50Q2FwYWNpdHkSKgoGaGVhbHRoGAIgASgLMhoubG9jby5hZ2VudC52MS5BZ2VudEhlYWx0aBI2CgRyb2xlGAMgASgOMhwubG9jby5jbHVzdGVyLnYxLkNsdXN0ZXJSb2xlQgq6SAeCAQQQASAAEh0KB2RvbWFpbnMYBCADKAlCDLpICZIBBiIEcgJoAUoECAUQBkoECAYQB1ILZG5zX3JlY29yZHNSD3BsYXRmb3JtX2RvbWFpbiKqAgoNQWdlbnRDYXBhY2l0eRIcChRjcHVfbWlsbGljb3Jlc190b3RhbBgBIAEoAxIgChhjcHVfbWlsbGljb3Jlc19yZXF1ZXN0ZWQYAiABKAMSGgoSbWVtb3J5X2J5dGVzX3RvdGFsGAMgASgDEh4KFm1lbW9yeV9ieXRlc19yZXF1ZXN0ZWQYBCABKAMSEgoKcG9kc190b3RhbBgFIAEoBRIUCgxwb2RzX3J1bm5pbmcYBiABKAUSNAoJcGxhdGZvcm1zGAcgAygJQiG6SB6SARsiGXIXMhVebGludXgvKGFtZDY0fGFybTY0KSQSFQoNcG9kc19hc3NpZ25lZBgIIAEoBRImCgVub2RlcxgJIAMoCzIXLmxvY28uYWdlbnQudjEuTm9kZVJvb20itwEKCE5vZGVSb29tEhUKBG5hbWUYASABKAlCB7pIBHICEAESLgoIcGxhdGZvcm0YAiABKAlCHLpIGXIXMhVebGludXgvKGFtZDY0fGFybTY0KSQSJAoTY3B1X21pbGxpY29yZXNfZnJlZRgDIAEoA0IHukgEIgIoABIiChFtZW1vcnlfYnl0ZXNfZnJlZRgEIAEoA0IHukgEIgIoABIaCglwb2RzX2ZyZWUYBSABKAVCB7pIBBoCKAAiVgoLQWdlbnRIZWFsdGgSGgoSa3ViZXJuZXRlc19oZWFsdGh5GAEgASgIEhoKEmNvbnRyb2xsZXJfaGVhbHRoeRgCIAEoCBIPCgdtZXNzYWdlGAMgASgJKqgBCgpCdWlsZFBoYXNlEhsKF0JVSUxEX1BIQVNFX1VOU1BFQ0lGSUVEEAASFwoTQlVJTERfUEhBU0VfUEVORElORxABEhcKE0JVSUxEX1BIQVNFX1JVTk5JTkcQAhIZChVCVUlMRF9QSEFTRV9TVUNDRUVERUQQAxIWChJCVUlMRF9QSEFTRV9GQUlMRUQQBBIYChRCVUlMRF9QSEFTRV9DQU5DRUxFRBAFKo0BCgpTdG9wUmVhc29uEhsKF1NUT1BfUkVBU09OX1VOU1BFQ0lGSUVEEAASIgoeU1RPUF9SRUFTT05fUkVTVEFSVFNfRVhIQVVTVEVEEAESHgoaU1RPUF9SRUFTT05fREVQTE9ZX1RJTUVPVVQQAhIeChpTVE9QX1JFQVNPTl9TVEFSVFVQX0ZBSUxFRBADMqABCgxBZ2VudFNlcnZpY2USSwoIUmVnaXN0ZXISHi5sb2NvLmFnZW50LnYxLlJlZ2lzdGVyUmVxdWVzdBofLmxvY28uYWdlbnQudjEuUmVnaXN0ZXJSZXNwb25zZRJDCgRTeW5jEhoubG9jby5hZ2VudC52MS5TeW5jUmVxdWVzdBobLmxvY28uYWdlbnQudjEuU3luY1Jlc3BvbnNlKAEwAUI4WjZnaXRodWIuY29tL3RlYW0tbG9jby9sb2NvL2dlbi9nby9sb2NvL2FnZW50L3YxO2FnZW50djFiBnByb3RvMw", [file_buf_validate_validate, file_google_protobuf_duration, file_google_protobuf_timestamp, file_loco_cluster_v1_cluster, file_loco_deployment_v1_cron, file_loco_deployment_v1_deployment]);
 
 /**
  * RegisterRequest is sent by the agent on startup to announce itself.
@@ -253,6 +255,18 @@ export type SyncRequest = Message<"loco.agent.v1.SyncRequest"> & {
      */
     value: Heartbeat;
     case: "heartbeat";
+  } | {
+    /**
+     * @generated from field: loco.agent.v1.CronRunReport cron_run = 7;
+     */
+    value: CronRunReport;
+    case: "cronRun";
+  } | {
+    /**
+     * @generated from field: loco.agent.v1.CronMissedReport cron_missed = 8;
+     */
+    value: CronMissedReport;
+    case: "cronMissed";
   } | { case: undefined; value?: undefined };
 };
 
@@ -284,6 +298,16 @@ export type SyncRequestJson = {
    * @generated from field: loco.agent.v1.Heartbeat heartbeat = 5;
    */
   heartbeat?: HeartbeatJson;
+
+  /**
+   * @generated from field: loco.agent.v1.CronRunReport cron_run = 7;
+   */
+  cronRun?: CronRunReportJson;
+
+  /**
+   * @generated from field: loco.agent.v1.CronMissedReport cron_missed = 8;
+   */
+  cronMissed?: CronMissedReportJson;
 };
 
 /**
@@ -362,6 +386,14 @@ export type InventoryEntry = Message<"loco.agent.v1.InventoryEntry"> & {
    * @generated from field: bool env_secret_pending = 3;
    */
   envSecretPending: boolean;
+
+  /**
+   * The deployments of a cron placement that a Job still holding its run-report finalizer runs;
+   * the control plane keeps them while they are listed.
+   *
+   * @generated from field: repeated string cron_deployment_ids = 4;
+   */
+  cronDeploymentIds: string[];
 };
 
 /**
@@ -382,6 +414,14 @@ export type InventoryEntryJson = {
    * @generated from field: bool env_secret_pending = 3;
    */
   envSecretPending?: boolean;
+
+  /**
+   * The deployments of a cron placement that a Job still holding its run-report finalizer runs;
+   * the control plane keeps them while they are listed.
+   *
+   * @generated from field: repeated string cron_deployment_ids = 4;
+   */
+  cronDeploymentIds?: string[];
 };
 
 /**
@@ -654,11 +694,19 @@ export type PlacementStatus = Message<"loco.agent.v1.PlacementStatus"> & {
   stopped?: StoppedRevision | undefined;
 
   /**
-   * Set once the observed revision became healthy with every replica available.
+   * Set once the observed revision became healthy with every replica available. For a cron job:
+   * set once the controller accepted the observed revision's schedule.
    *
    * @generated from field: bool deployed = 20;
    */
   deployed: boolean;
+
+  /**
+   * Set for a cron job.
+   *
+   * @generated from field: loco.agent.v1.CronPlacementStatus cron = 21;
+   */
+  cron?: CronPlacementStatus | undefined;
 };
 
 /**
@@ -729,11 +777,19 @@ export type PlacementStatusJson = {
   stopped?: StoppedRevisionJson;
 
   /**
-   * Set once the observed revision became healthy with every replica available.
+   * Set once the observed revision became healthy with every replica available. For a cron job:
+   * set once the controller accepted the observed revision's schedule.
    *
    * @generated from field: bool deployed = 20;
    */
   deployed?: boolean;
+
+  /**
+   * Set for a cron job.
+   *
+   * @generated from field: loco.agent.v1.CronPlacementStatus cron = 21;
+   */
+  cron?: CronPlacementStatusJson;
 };
 
 /**
@@ -742,6 +798,387 @@ export type PlacementStatusJson = {
  */
 export const PlacementStatusSchema: GenMessage<PlacementStatus, {jsonType: PlacementStatusJson}> = /*@__PURE__*/
   messageDesc(file_loco_agent_v1_agent, 9);
+
+/**
+ * CronPlacementStatus is the schedule state the controller reports for a cron placement.
+ *
+ * @generated from message loco.agent.v1.CronPlacementStatus
+ */
+export type CronPlacementStatus = Message<"loco.agent.v1.CronPlacementStatus"> & {
+  /**
+   * The next scheduled time; unset while suspended.
+   *
+   * @generated from field: google.protobuf.Timestamp next_run_at = 1;
+   */
+  nextRunAt?: Timestamp | undefined;
+};
+
+/**
+ * CronPlacementStatus is the schedule state the controller reports for a cron placement.
+ *
+ * @generated from message loco.agent.v1.CronPlacementStatus
+ */
+export type CronPlacementStatusJson = {
+  /**
+   * The next scheduled time; unset while suspended.
+   *
+   * @generated from field: google.protobuf.Timestamp next_run_at = 1;
+   */
+  nextRunAt?: TimestampJson;
+};
+
+/**
+ * Describes the message loco.agent.v1.CronPlacementStatus.
+ * Use `create(CronPlacementStatusSchema)` to create a new message.
+ */
+export const CronPlacementStatusSchema: GenMessage<CronPlacementStatus, {jsonType: CronPlacementStatusJson}> = /*@__PURE__*/
+  messageDesc(file_loco_agent_v1_agent, 10);
+
+/**
+ * CronRunReport is the state of one cron Job. The agent sends it when the Job starts and when it
+ * finishes, and again after a reconnect for every Job that still holds its run-report finalizer.
+ *
+ * @generated from message loco.agent.v1.CronRunReport
+ */
+export type CronRunReport = Message<"loco.agent.v1.CronRunReport"> & {
+  /**
+   * @generated from field: string placement_id = 1;
+   */
+  placementId: string;
+
+  /**
+   * The Job's UID: the run's identity on the cluster.
+   *
+   * @generated from field: string job_uid = 2;
+   */
+  jobUid: string;
+
+  /**
+   * @generated from field: string job_name = 3;
+   */
+  jobName: string;
+
+  /**
+   * The Run now request the Job serves; empty for a scheduled run.
+   *
+   * @generated from field: string run_id = 4;
+   */
+  runId: string;
+
+  /**
+   * The version the Job runs.
+   *
+   * @generated from field: string deployment_id = 5;
+   */
+  deploymentId: string;
+
+  /**
+   * The tick a scheduled Job belongs to; when the Job was created for a manual run.
+   *
+   * @generated from field: google.protobuf.Timestamp scheduled_at = 6;
+   */
+  scheduledAt?: Timestamp | undefined;
+
+  /**
+   * RUNNING while the Job runs; once every pod ended and the controller recorded the result,
+   * SUCCEEDED, FAILED, TIMED_OUT or CANCELED.
+   *
+   * @generated from field: loco.deployment.v1.CronRunOutcome outcome = 7;
+   */
+  outcome: CronRunOutcome;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp started_at = 8;
+   */
+  startedAt?: Timestamp | undefined;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp finished_at = 9;
+   */
+  finishedAt?: Timestamp | undefined;
+
+  /**
+   * @generated from field: string message = 10;
+   */
+  message: string;
+
+  /**
+   * Every pod the Job ran so far, oldest first.
+   *
+   * @generated from field: repeated loco.agent.v1.CronRunAttemptReport attempts = 11;
+   */
+  attempts: CronRunAttemptReport[];
+};
+
+/**
+ * CronRunReport is the state of one cron Job. The agent sends it when the Job starts and when it
+ * finishes, and again after a reconnect for every Job that still holds its run-report finalizer.
+ *
+ * @generated from message loco.agent.v1.CronRunReport
+ */
+export type CronRunReportJson = {
+  /**
+   * @generated from field: string placement_id = 1;
+   */
+  placementId?: string;
+
+  /**
+   * The Job's UID: the run's identity on the cluster.
+   *
+   * @generated from field: string job_uid = 2;
+   */
+  jobUid?: string;
+
+  /**
+   * @generated from field: string job_name = 3;
+   */
+  jobName?: string;
+
+  /**
+   * The Run now request the Job serves; empty for a scheduled run.
+   *
+   * @generated from field: string run_id = 4;
+   */
+  runId?: string;
+
+  /**
+   * The version the Job runs.
+   *
+   * @generated from field: string deployment_id = 5;
+   */
+  deploymentId?: string;
+
+  /**
+   * The tick a scheduled Job belongs to; when the Job was created for a manual run.
+   *
+   * @generated from field: google.protobuf.Timestamp scheduled_at = 6;
+   */
+  scheduledAt?: TimestampJson;
+
+  /**
+   * RUNNING while the Job runs; once every pod ended and the controller recorded the result,
+   * SUCCEEDED, FAILED, TIMED_OUT or CANCELED.
+   *
+   * @generated from field: loco.deployment.v1.CronRunOutcome outcome = 7;
+   */
+  outcome?: CronRunOutcomeJson;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp started_at = 8;
+   */
+  startedAt?: TimestampJson;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp finished_at = 9;
+   */
+  finishedAt?: TimestampJson;
+
+  /**
+   * @generated from field: string message = 10;
+   */
+  message?: string;
+
+  /**
+   * Every pod the Job ran so far, oldest first.
+   *
+   * @generated from field: repeated loco.agent.v1.CronRunAttemptReport attempts = 11;
+   */
+  attempts?: CronRunAttemptReportJson[];
+};
+
+/**
+ * Describes the message loco.agent.v1.CronRunReport.
+ * Use `create(CronRunReportSchema)` to create a new message.
+ */
+export const CronRunReportSchema: GenMessage<CronRunReport, {jsonType: CronRunReportJson}> = /*@__PURE__*/
+  messageDesc(file_loco_agent_v1_agent, 11);
+
+/**
+ * CronRunAttemptReport is one pod of a cron Job.
+ *
+ * @generated from message loco.agent.v1.CronRunAttemptReport
+ */
+export type CronRunAttemptReport = Message<"loco.agent.v1.CronRunAttemptReport"> & {
+  /**
+   * @generated from field: string pod_uid = 1;
+   */
+  podUid: string;
+
+  /**
+   * @generated from field: string pod_name = 2;
+   */
+  podName: string;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp started_at = 3;
+   */
+  startedAt?: Timestamp | undefined;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp finished_at = 4;
+   */
+  finishedAt?: Timestamp | undefined;
+
+  /**
+   * @generated from field: optional int32 exit_code = 5;
+   */
+  exitCode?: number | undefined;
+
+  /**
+   * @generated from field: string reason = 6;
+   */
+  reason: string;
+};
+
+/**
+ * CronRunAttemptReport is one pod of a cron Job.
+ *
+ * @generated from message loco.agent.v1.CronRunAttemptReport
+ */
+export type CronRunAttemptReportJson = {
+  /**
+   * @generated from field: string pod_uid = 1;
+   */
+  podUid?: string;
+
+  /**
+   * @generated from field: string pod_name = 2;
+   */
+  podName?: string;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp started_at = 3;
+   */
+  startedAt?: TimestampJson;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp finished_at = 4;
+   */
+  finishedAt?: TimestampJson;
+
+  /**
+   * @generated from field: optional int32 exit_code = 5;
+   */
+  exitCode?: number;
+
+  /**
+   * @generated from field: string reason = 6;
+   */
+  reason?: string;
+};
+
+/**
+ * Describes the message loco.agent.v1.CronRunAttemptReport.
+ * Use `create(CronRunAttemptReportSchema)` to create a new message.
+ */
+export const CronRunAttemptReportSchema: GenMessage<CronRunAttemptReport, {jsonType: CronRunAttemptReportJson}> = /*@__PURE__*/
+  messageDesc(file_loco_agent_v1_agent, 12);
+
+/**
+ * CronMissedReport carries the missed-tick ranges a cron placement holds in its status. The
+ * control plane keys a range by its placement's resource, environment and cluster, its reason
+ * and its from; a range reported again with the same key replaces the saved to and count.
+ *
+ * @generated from message loco.agent.v1.CronMissedReport
+ */
+export type CronMissedReport = Message<"loco.agent.v1.CronMissedReport"> & {
+  /**
+   * @generated from field: string placement_id = 1;
+   */
+  placementId: string;
+
+  /**
+   * @generated from field: repeated loco.agent.v1.CronMissedRange ranges = 2;
+   */
+  ranges: CronMissedRange[];
+};
+
+/**
+ * CronMissedReport carries the missed-tick ranges a cron placement holds in its status. The
+ * control plane keys a range by its placement's resource, environment and cluster, its reason
+ * and its from; a range reported again with the same key replaces the saved to and count.
+ *
+ * @generated from message loco.agent.v1.CronMissedReport
+ */
+export type CronMissedReportJson = {
+  /**
+   * @generated from field: string placement_id = 1;
+   */
+  placementId?: string;
+
+  /**
+   * @generated from field: repeated loco.agent.v1.CronMissedRange ranges = 2;
+   */
+  ranges?: CronMissedRangeJson[];
+};
+
+/**
+ * Describes the message loco.agent.v1.CronMissedReport.
+ * Use `create(CronMissedReportSchema)` to create a new message.
+ */
+export const CronMissedReportSchema: GenMessage<CronMissedReport, {jsonType: CronMissedReportJson}> = /*@__PURE__*/
+  messageDesc(file_loco_agent_v1_agent, 13);
+
+/**
+ * CronMissedRange is a run of consecutive scheduled times missed for one reason.
+ *
+ * @generated from message loco.agent.v1.CronMissedRange
+ */
+export type CronMissedRange = Message<"loco.agent.v1.CronMissedRange"> & {
+  /**
+   * @generated from field: google.protobuf.Timestamp from = 1;
+   */
+  from?: Timestamp | undefined;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp to = 2;
+   */
+  to?: Timestamp | undefined;
+
+  /**
+   * @generated from field: int32 count = 3;
+   */
+  count: number;
+
+  /**
+   * @generated from field: loco.deployment.v1.CronMissedReason reason = 4;
+   */
+  reason: CronMissedReason;
+};
+
+/**
+ * CronMissedRange is a run of consecutive scheduled times missed for one reason.
+ *
+ * @generated from message loco.agent.v1.CronMissedRange
+ */
+export type CronMissedRangeJson = {
+  /**
+   * @generated from field: google.protobuf.Timestamp from = 1;
+   */
+  from?: TimestampJson;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp to = 2;
+   */
+  to?: TimestampJson;
+
+  /**
+   * @generated from field: int32 count = 3;
+   */
+  count?: number;
+
+  /**
+   * @generated from field: loco.deployment.v1.CronMissedReason reason = 4;
+   */
+  reason?: CronMissedReasonJson;
+};
+
+/**
+ * Describes the message loco.agent.v1.CronMissedRange.
+ * Use `create(CronMissedRangeSchema)` to create a new message.
+ */
+export const CronMissedRangeSchema: GenMessage<CronMissedRange, {jsonType: CronMissedRangeJson}> = /*@__PURE__*/
+  messageDesc(file_loco_agent_v1_agent, 14);
 
 /**
  * StoppedRevision is a placement revision the controller stopped.
@@ -844,7 +1281,7 @@ export type StoppedRevisionJson = {
  * Use `create(StoppedRevisionSchema)` to create a new message.
  */
 export const StoppedRevisionSchema: GenMessage<StoppedRevision, {jsonType: StoppedRevisionJson}> = /*@__PURE__*/
-  messageDesc(file_loco_agent_v1_agent, 10);
+  messageDesc(file_loco_agent_v1_agent, 15);
 
 /**
  * @generated from message loco.agent.v1.ProblemReport
@@ -901,7 +1338,7 @@ export type ProblemReportJson = {
  * Use `create(ProblemReportSchema)` to create a new message.
  */
 export const ProblemReportSchema: GenMessage<ProblemReport, {jsonType: ProblemReportJson}> = /*@__PURE__*/
-  messageDesc(file_loco_agent_v1_agent, 11);
+  messageDesc(file_loco_agent_v1_agent, 16);
 
 /**
  * @generated from message loco.agent.v1.SyncResponse
@@ -940,6 +1377,18 @@ export type SyncResponse = Message<"loco.agent.v1.SyncResponse"> & {
      */
     value: KeepWorkspaces;
     case: "keepWorkspaces";
+  } | {
+    /**
+     * @generated from field: loco.agent.v1.CronRunAck cron_run_ack = 7;
+     */
+    value: CronRunAck;
+    case: "cronRunAck";
+  } | {
+    /**
+     * @generated from field: loco.agent.v1.CronMissedAck cron_missed_ack = 8;
+     */
+    value: CronMissedAck;
+    case: "cronMissedAck";
   } | { case: undefined; value?: undefined };
 };
 
@@ -971,6 +1420,16 @@ export type SyncResponseJson = {
    * @generated from field: loco.agent.v1.KeepWorkspaces keep_workspaces = 6;
    */
   keepWorkspaces?: KeepWorkspacesJson;
+
+  /**
+   * @generated from field: loco.agent.v1.CronRunAck cron_run_ack = 7;
+   */
+  cronRunAck?: CronRunAckJson;
+
+  /**
+   * @generated from field: loco.agent.v1.CronMissedAck cron_missed_ack = 8;
+   */
+  cronMissedAck?: CronMissedAckJson;
 };
 
 /**
@@ -978,7 +1437,7 @@ export type SyncResponseJson = {
  * Use `create(SyncResponseSchema)` to create a new message.
  */
 export const SyncResponseSchema: GenMessage<SyncResponse, {jsonType: SyncResponseJson}> = /*@__PURE__*/
-  messageDesc(file_loco_agent_v1_agent, 12);
+  messageDesc(file_loco_agent_v1_agent, 17);
 
 /**
  * KeepWorkspaces is the complete set of workspaces the cluster keeps; the agent deletes every other workspace.
@@ -1009,7 +1468,103 @@ export type KeepWorkspacesJson = {
  * Use `create(KeepWorkspacesSchema)` to create a new message.
  */
 export const KeepWorkspacesSchema: GenMessage<KeepWorkspaces, {jsonType: KeepWorkspacesJson}> = /*@__PURE__*/
-  messageDesc(file_loco_agent_v1_agent, 13);
+  messageDesc(file_loco_agent_v1_agent, 18);
+
+/**
+ * CronRunAck confirms the control plane committed a CronRunReport. The agent releases a Job only
+ * on an ack with a terminal outcome.
+ *
+ * @generated from message loco.agent.v1.CronRunAck
+ */
+export type CronRunAck = Message<"loco.agent.v1.CronRunAck"> & {
+  /**
+   * @generated from field: string job_uid = 1;
+   */
+  jobUid: string;
+
+  /**
+   * The outcome the control plane holds for the run after the commit: the reported one, the
+   * terminal one it already held, or CANCELED when the run's resource or placement is gone and the
+   * report was dropped.
+   *
+   * @generated from field: loco.deployment.v1.CronRunOutcome outcome = 2;
+   */
+  outcome: CronRunOutcome;
+};
+
+/**
+ * CronRunAck confirms the control plane committed a CronRunReport. The agent releases a Job only
+ * on an ack with a terminal outcome.
+ *
+ * @generated from message loco.agent.v1.CronRunAck
+ */
+export type CronRunAckJson = {
+  /**
+   * @generated from field: string job_uid = 1;
+   */
+  jobUid?: string;
+
+  /**
+   * The outcome the control plane holds for the run after the commit: the reported one, the
+   * terminal one it already held, or CANCELED when the run's resource or placement is gone and the
+   * report was dropped.
+   *
+   * @generated from field: loco.deployment.v1.CronRunOutcome outcome = 2;
+   */
+  outcome?: CronRunOutcomeJson;
+};
+
+/**
+ * Describes the message loco.agent.v1.CronRunAck.
+ * Use `create(CronRunAckSchema)` to create a new message.
+ */
+export const CronRunAckSchema: GenMessage<CronRunAck, {jsonType: CronRunAckJson}> = /*@__PURE__*/
+  messageDesc(file_loco_agent_v1_agent, 19);
+
+/**
+ * CronMissedAck confirms the control plane saved the ranges of a CronMissedReport, each named by
+ * its reason, from and to as reported. The controller drops a range of that reason and from whose
+ * to is not later than the acked to; a range that grew since keeps its from and is reported again.
+ *
+ * @generated from message loco.agent.v1.CronMissedAck
+ */
+export type CronMissedAck = Message<"loco.agent.v1.CronMissedAck"> & {
+  /**
+   * @generated from field: string placement_id = 1;
+   */
+  placementId: string;
+
+  /**
+   * @generated from field: repeated loco.agent.v1.CronMissedRange ranges = 2;
+   */
+  ranges: CronMissedRange[];
+};
+
+/**
+ * CronMissedAck confirms the control plane saved the ranges of a CronMissedReport, each named by
+ * its reason, from and to as reported. The controller drops a range of that reason and from whose
+ * to is not later than the acked to; a range that grew since keeps its from and is reported again.
+ *
+ * @generated from message loco.agent.v1.CronMissedAck
+ */
+export type CronMissedAckJson = {
+  /**
+   * @generated from field: string placement_id = 1;
+   */
+  placementId?: string;
+
+  /**
+   * @generated from field: repeated loco.agent.v1.CronMissedRange ranges = 2;
+   */
+  ranges?: CronMissedRangeJson[];
+};
+
+/**
+ * Describes the message loco.agent.v1.CronMissedAck.
+ * Use `create(CronMissedAckSchema)` to create a new message.
+ */
+export const CronMissedAckSchema: GenMessage<CronMissedAck, {jsonType: CronMissedAckJson}> = /*@__PURE__*/
+  messageDesc(file_loco_agent_v1_agent, 20);
 
 /**
  * @generated from message loco.agent.v1.Apply
@@ -1090,7 +1645,7 @@ export type ApplyJson = {
  * Use `create(ApplySchema)` to create a new message.
  */
 export const ApplySchema: GenMessage<Apply, {jsonType: ApplyJson}> = /*@__PURE__*/
-  messageDesc(file_loco_agent_v1_agent, 14);
+  messageDesc(file_loco_agent_v1_agent, 21);
 
 /**
  * EnvSecret carries the secret values a placement declares, beside the Application that never holds them.
@@ -1131,7 +1686,7 @@ export type EnvSecretJson = {
  * Use `create(EnvSecretSchema)` to create a new message.
  */
 export const EnvSecretSchema: GenMessage<EnvSecret, {jsonType: EnvSecretJson}> = /*@__PURE__*/
-  messageDesc(file_loco_agent_v1_agent, 15);
+  messageDesc(file_loco_agent_v1_agent, 22);
 
 /**
  * @generated from message loco.agent.v1.Delete
@@ -1178,7 +1733,7 @@ export type DeleteJson = {
  * Use `create(DeleteSchema)` to create a new message.
  */
 export const DeleteSchema: GenMessage<Delete, {jsonType: DeleteJson}> = /*@__PURE__*/
-  messageDesc(file_loco_agent_v1_agent, 16);
+  messageDesc(file_loco_agent_v1_agent, 23);
 
 /**
  * @generated from message loco.agent.v1.StartBuild
@@ -1329,7 +1884,7 @@ export type StartBuildJson = {
  * Use `create(StartBuildSchema)` to create a new message.
  */
 export const StartBuildSchema: GenMessage<StartBuild, {jsonType: StartBuildJson}> = /*@__PURE__*/
-  messageDesc(file_loco_agent_v1_agent, 17);
+  messageDesc(file_loco_agent_v1_agent, 24);
 
 /**
  * @generated from message loco.agent.v1.CancelBuild
@@ -1356,7 +1911,7 @@ export type CancelBuildJson = {
  * Use `create(CancelBuildSchema)` to create a new message.
  */
 export const CancelBuildSchema: GenMessage<CancelBuild, {jsonType: CancelBuildJson}> = /*@__PURE__*/
-  messageDesc(file_loco_agent_v1_agent, 18);
+  messageDesc(file_loco_agent_v1_agent, 25);
 
 /**
  * Heartbeat is sent periodically by the agent.
@@ -1417,7 +1972,7 @@ export type HeartbeatJson = {
  * Use `create(HeartbeatSchema)` to create a new message.
  */
 export const HeartbeatSchema: GenMessage<Heartbeat, {jsonType: HeartbeatJson}> = /*@__PURE__*/
-  messageDesc(file_loco_agent_v1_agent, 19);
+  messageDesc(file_loco_agent_v1_agent, 26);
 
 /**
  * AgentCapacity reports cluster resource capacity.
@@ -1538,7 +2093,7 @@ export type AgentCapacityJson = {
  * Use `create(AgentCapacitySchema)` to create a new message.
  */
 export const AgentCapacitySchema: GenMessage<AgentCapacity, {jsonType: AgentCapacityJson}> = /*@__PURE__*/
-  messageDesc(file_loco_agent_v1_agent, 20);
+  messageDesc(file_loco_agent_v1_agent, 27);
 
 /**
  * NodeRoom is one node's allocatable resources minus the requests of the non-terminal pods
@@ -1611,7 +2166,7 @@ export type NodeRoomJson = {
  * Use `create(NodeRoomSchema)` to create a new message.
  */
 export const NodeRoomSchema: GenMessage<NodeRoom, {jsonType: NodeRoomJson}> = /*@__PURE__*/
-  messageDesc(file_loco_agent_v1_agent, 21);
+  messageDesc(file_loco_agent_v1_agent, 28);
 
 /**
  * AgentHealth reports agent and cluster health status.
@@ -1662,7 +2217,7 @@ export type AgentHealthJson = {
  * Use `create(AgentHealthSchema)` to create a new message.
  */
 export const AgentHealthSchema: GenMessage<AgentHealth, {jsonType: AgentHealthJson}> = /*@__PURE__*/
-  messageDesc(file_loco_agent_v1_agent, 22);
+  messageDesc(file_loco_agent_v1_agent, 29);
 
 /**
  * @generated from enum loco.agent.v1.BuildPhase

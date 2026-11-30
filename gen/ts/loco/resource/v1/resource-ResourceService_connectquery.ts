@@ -107,3 +107,52 @@ export const restartResource = ResourceService.method.restartResource;
  * @generated from rpc loco.resource.v1.ResourceService.TransferPartial
  */
 export const transferPartial = ResourceService.method.transferPartial;
+
+/**
+ * Cron job operations
+ * ListCronRuns lists a cron job's runs in one environment, newest scheduled first.
+ *
+ * @generated from rpc loco.resource.v1.ResourceService.ListCronRuns
+ */
+export const listCronRuns = ResourceService.method.listCronRuns;
+
+/**
+ * GetCronRun returns one run with its attempts.
+ *
+ * @generated from rpc loco.resource.v1.ResourceService.GetCronRun
+ */
+export const getCronRun = ResourceService.method.getCronRun;
+
+/**
+ * ListCronMissedTicks lists the scheduled times of a cron job that started no run, newest first.
+ *
+ * @generated from rpc loco.resource.v1.ResourceService.ListCronMissedTicks
+ */
+export const listCronMissedTicks = ResourceService.method.listCronMissedTicks;
+
+/**
+ * TriggerCronRun is Run now: it queues one run in each region the job runs in, or in one
+ * region. A region runs one run at a time, so a queued run starts once the active run ends.
+ * Refused while the job is paused or ten runs already wait in a region.
+ *
+ * @generated from rpc loco.resource.v1.ResourceService.TriggerCronRun
+ */
+export const triggerCronRun = ResourceService.method.triggerCronRun;
+
+/**
+ * CancelCronRun stops a pending or running run. A pending run is canceled at once; a running
+ * one goes to its cluster as part of the placement's desired state, and its outcome is CANCELED
+ * only if the cluster stopped the Job. A run that finished first keeps its own outcome.
+ *
+ * @generated from rpc loco.resource.v1.ResourceService.CancelCronRun
+ */
+export const cancelCronRun = ResourceService.method.cancelCronRun;
+
+/**
+ * SetCronPaused sets CronSpec.paused of one environment, the field loco.yaml's paused writes, so a
+ * later apply of a file without paused: true resumes the job. A paused job starts no scheduled
+ * run and records each scheduled time as missed; a run already going finishes.
+ *
+ * @generated from rpc loco.resource.v1.ResourceService.SetCronPaused
+ */
+export const setCronPaused = ResourceService.method.setCronPaused;

@@ -6075,6 +6075,68 @@
         }
       }
     },
+    "/loco.resource.v1.ResourceService/CancelCronRun": {
+      "post": {
+        "tags": [
+          "loco.resource.v1.ResourceService"
+        ],
+        "summary": "CancelCronRun",
+        "description": "CancelCronRun stops a pending or running run. A pending run is canceled at once; a running\n one goes to its cluster as part of the placement's desired state, and its outcome is CANCELED\n only if the cluster stopped the Job. A run that finished first keeps its own outcome.",
+        "operationId": "loco.resource.v1.ResourceService.CancelCronRun",
+        "parameters": [
+          {
+            "name": "Connect-Protocol-Version",
+            "in": "header",
+            "description": "Define the version of the Connect protocol",
+            "schema": {
+              "$ref": "#/components/schemas/connect-protocol-version"
+            },
+            "example": 1
+          },
+          {
+            "name": "Connect-Timeout-Ms",
+            "in": "header",
+            "description": "Define the timeout, in ms",
+            "schema": {
+              "$ref": "#/components/schemas/connect-timeout-header"
+            },
+            "example": 1000
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/loco.resource.v1.CancelCronRunRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/connect.error"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/loco.resource.v1.CancelCronRunResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/loco.resource.v1.ResourceService/CreateResource": {
       "post": {
         "tags": [
@@ -6192,6 +6254,68 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/loco.resource.v1.DeleteResourceResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/loco.resource.v1.ResourceService/GetCronRun": {
+      "post": {
+        "tags": [
+          "loco.resource.v1.ResourceService"
+        ],
+        "summary": "GetCronRun",
+        "description": "GetCronRun returns one run with its attempts.",
+        "operationId": "loco.resource.v1.ResourceService.GetCronRun",
+        "parameters": [
+          {
+            "name": "Connect-Protocol-Version",
+            "in": "header",
+            "description": "Define the version of the Connect protocol",
+            "schema": {
+              "$ref": "#/components/schemas/connect-protocol-version"
+            },
+            "example": 1
+          },
+          {
+            "name": "Connect-Timeout-Ms",
+            "in": "header",
+            "description": "Define the timeout, in ms",
+            "schema": {
+              "$ref": "#/components/schemas/connect-timeout-header"
+            },
+            "example": 1000
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/loco.resource.v1.GetCronRunRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/connect.error"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/loco.resource.v1.GetCronRunResponse"
                 }
               }
             }
@@ -6378,6 +6502,130 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/loco.resource.v1.GetResourceEnvResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/loco.resource.v1.ResourceService/ListCronMissedTicks": {
+      "post": {
+        "tags": [
+          "loco.resource.v1.ResourceService"
+        ],
+        "summary": "ListCronMissedTicks",
+        "description": "ListCronMissedTicks lists the scheduled times of a cron job that started no run, newest first.",
+        "operationId": "loco.resource.v1.ResourceService.ListCronMissedTicks",
+        "parameters": [
+          {
+            "name": "Connect-Protocol-Version",
+            "in": "header",
+            "description": "Define the version of the Connect protocol",
+            "schema": {
+              "$ref": "#/components/schemas/connect-protocol-version"
+            },
+            "example": 1
+          },
+          {
+            "name": "Connect-Timeout-Ms",
+            "in": "header",
+            "description": "Define the timeout, in ms",
+            "schema": {
+              "$ref": "#/components/schemas/connect-timeout-header"
+            },
+            "example": 1000
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/loco.resource.v1.ListCronMissedTicksRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/connect.error"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/loco.resource.v1.ListCronMissedTicksResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/loco.resource.v1.ResourceService/ListCronRuns": {
+      "post": {
+        "tags": [
+          "loco.resource.v1.ResourceService"
+        ],
+        "summary": "ListCronRuns",
+        "description": "Cron job operations\n ListCronRuns lists a cron job's runs in one environment, newest scheduled first.",
+        "operationId": "loco.resource.v1.ResourceService.ListCronRuns",
+        "parameters": [
+          {
+            "name": "Connect-Protocol-Version",
+            "in": "header",
+            "description": "Define the version of the Connect protocol",
+            "schema": {
+              "$ref": "#/components/schemas/connect-protocol-version"
+            },
+            "example": 1
+          },
+          {
+            "name": "Connect-Timeout-Ms",
+            "in": "header",
+            "description": "Define the timeout, in ms",
+            "schema": {
+              "$ref": "#/components/schemas/connect-timeout-header"
+            },
+            "example": 1000
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/loco.resource.v1.ListCronRunsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/connect.error"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/loco.resource.v1.ListCronRunsResponse"
                 }
               }
             }
@@ -6818,6 +7066,68 @@
         }
       }
     },
+    "/loco.resource.v1.ResourceService/SetCronPaused": {
+      "post": {
+        "tags": [
+          "loco.resource.v1.ResourceService"
+        ],
+        "summary": "SetCronPaused",
+        "description": "SetCronPaused sets CronSpec.paused of one environment, the field loco.yaml's paused writes, so a\n later apply of a file without paused: true resumes the job. A paused job starts no scheduled\n run and records each scheduled time as missed; a run already going finishes.",
+        "operationId": "loco.resource.v1.ResourceService.SetCronPaused",
+        "parameters": [
+          {
+            "name": "Connect-Protocol-Version",
+            "in": "header",
+            "description": "Define the version of the Connect protocol",
+            "schema": {
+              "$ref": "#/components/schemas/connect-protocol-version"
+            },
+            "example": 1
+          },
+          {
+            "name": "Connect-Timeout-Ms",
+            "in": "header",
+            "description": "Define the timeout, in ms",
+            "schema": {
+              "$ref": "#/components/schemas/connect-timeout-header"
+            },
+            "example": 1000
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/loco.resource.v1.SetCronPausedRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/connect.error"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/loco.resource.v1.SetCronPausedResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/loco.resource.v1.ResourceService/TransferPartial": {
       "post": {
         "tags": [
@@ -6873,6 +7183,68 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/loco.resource.v1.TransferPartialResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/loco.resource.v1.ResourceService/TriggerCronRun": {
+      "post": {
+        "tags": [
+          "loco.resource.v1.ResourceService"
+        ],
+        "summary": "TriggerCronRun",
+        "description": "TriggerCronRun is Run now: it queues one run in each region the job runs in, or in one\n region. A region runs one run at a time, so a queued run starts once the active run ends.\n Refused while the job is paused or ten runs already wait in a region.",
+        "operationId": "loco.resource.v1.ResourceService.TriggerCronRun",
+        "parameters": [
+          {
+            "name": "Connect-Protocol-Version",
+            "in": "header",
+            "description": "Define the version of the Connect protocol",
+            "schema": {
+              "$ref": "#/components/schemas/connect-protocol-version"
+            },
+            "example": 1
+          },
+          {
+            "name": "Connect-Timeout-Ms",
+            "in": "header",
+            "description": "Define the timeout, in ms",
+            "schema": {
+              "$ref": "#/components/schemas/connect-timeout-header"
+            },
+            "example": 1000
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/loco.resource.v1.TriggerCronRunRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/connect.error"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/loco.resource.v1.TriggerCronRunResponse"
                 }
               }
             }
@@ -9737,6 +10109,229 @@
         "title": "CancelBuild",
         "additionalProperties": false
       },
+      "loco.agent.v1.CronMissedAck": {
+        "type": "object",
+        "properties": {
+          "placementId": {
+            "type": "string",
+            "title": "placement_id"
+          },
+          "ranges": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/loco.agent.v1.CronMissedRange"
+            },
+            "title": "ranges"
+          }
+        },
+        "title": "CronMissedAck",
+        "additionalProperties": false,
+        "description": "CronMissedAck confirms the control plane saved the ranges of a CronMissedReport, each named by\n its reason, from and to as reported. The controller drops a range of that reason and from whose\n to is not later than the acked to; a range that grew since keeps its from and is reported again."
+      },
+      "loco.agent.v1.CronMissedRange": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "title": "from",
+            "$ref": "#/components/schemas/google.protobuf.Timestamp"
+          },
+          "to": {
+            "title": "to",
+            "$ref": "#/components/schemas/google.protobuf.Timestamp"
+          },
+          "count": {
+            "type": "integer",
+            "title": "count",
+            "minimum": 1,
+            "format": "int32"
+          },
+          "reason": {
+            "not": {
+              "enum": [
+                "CRON_MISSED_REASON_UNSPECIFIED"
+              ]
+            },
+            "title": "reason",
+            "$ref": "#/components/schemas/loco.deployment.v1.CronMissedReason"
+          }
+        },
+        "title": "CronMissedRange",
+        "required": [
+          "from",
+          "to"
+        ],
+        "additionalProperties": false,
+        "description": "CronMissedRange is a run of consecutive scheduled times missed for one reason."
+      },
+      "loco.agent.v1.CronMissedReport": {
+        "type": "object",
+        "properties": {
+          "placementId": {
+            "type": "string",
+            "title": "placement_id",
+            "format": "uuid"
+          },
+          "ranges": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/loco.agent.v1.CronMissedRange"
+            },
+            "title": "ranges",
+            "maxItems": 50,
+            "minItems": 1
+          }
+        },
+        "title": "CronMissedReport",
+        "additionalProperties": false,
+        "description": "CronMissedReport carries the missed-tick ranges a cron placement holds in its status. The\n control plane keys a range by its placement's resource, environment and cluster, its reason\n and its from; a range reported again with the same key replaces the saved to and count."
+      },
+      "loco.agent.v1.CronPlacementStatus": {
+        "type": "object",
+        "properties": {
+          "nextRunAt": {
+            "title": "next_run_at",
+            "description": "The next scheduled time; unset while suspended.",
+            "$ref": "#/components/schemas/google.protobuf.Timestamp"
+          }
+        },
+        "title": "CronPlacementStatus",
+        "additionalProperties": false,
+        "description": "CronPlacementStatus is the schedule state the controller reports for a cron placement."
+      },
+      "loco.agent.v1.CronRunAck": {
+        "type": "object",
+        "properties": {
+          "jobUid": {
+            "type": "string",
+            "title": "job_uid"
+          },
+          "outcome": {
+            "title": "outcome",
+            "description": "The outcome the control plane holds for the run after the commit: the reported one, the\n terminal one it already held, or CANCELED when the run's resource or placement is gone and the\n report was dropped.",
+            "$ref": "#/components/schemas/loco.deployment.v1.CronRunOutcome"
+          }
+        },
+        "title": "CronRunAck",
+        "additionalProperties": false,
+        "description": "CronRunAck confirms the control plane committed a CronRunReport. The agent releases a Job only\n on an ack with a terminal outcome."
+      },
+      "loco.agent.v1.CronRunAttemptReport": {
+        "type": "object",
+        "properties": {
+          "podUid": {
+            "type": "string",
+            "title": "pod_uid",
+            "minLength": 1
+          },
+          "podName": {
+            "type": "string",
+            "title": "pod_name",
+            "minLength": 1
+          },
+          "startedAt": {
+            "title": "started_at",
+            "$ref": "#/components/schemas/google.protobuf.Timestamp"
+          },
+          "finishedAt": {
+            "title": "finished_at",
+            "$ref": "#/components/schemas/google.protobuf.Timestamp"
+          },
+          "exitCode": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "title": "exit_code",
+            "format": "int32"
+          },
+          "reason": {
+            "type": "string",
+            "title": "reason",
+            "maxLength": 256
+          }
+        },
+        "title": "CronRunAttemptReport",
+        "additionalProperties": false,
+        "description": "CronRunAttemptReport is one pod of a cron Job."
+      },
+      "loco.agent.v1.CronRunReport": {
+        "type": "object",
+        "properties": {
+          "placementId": {
+            "type": "string",
+            "title": "placement_id",
+            "format": "uuid"
+          },
+          "jobUid": {
+            "type": "string",
+            "title": "job_uid",
+            "minLength": 1,
+            "description": "The Job's UID: the run's identity on the cluster."
+          },
+          "jobName": {
+            "type": "string",
+            "title": "job_name",
+            "minLength": 1
+          },
+          "runId": {
+            "type": "string",
+            "title": "run_id",
+            "format": "uuid",
+            "description": "The Run now request the Job serves; empty for a scheduled run."
+          },
+          "deploymentId": {
+            "type": "string",
+            "title": "deployment_id",
+            "format": "uuid",
+            "description": "The version the Job runs."
+          },
+          "scheduledAt": {
+            "title": "scheduled_at",
+            "description": "The tick a scheduled Job belongs to; when the Job was created for a manual run.",
+            "$ref": "#/components/schemas/google.protobuf.Timestamp"
+          },
+          "outcome": {
+            "title": "outcome",
+            "enum": [
+              "CRON_RUN_OUTCOME_RUNNING",
+              "CRON_RUN_OUTCOME_SUCCEEDED",
+              "CRON_RUN_OUTCOME_FAILED",
+              "CRON_RUN_OUTCOME_TIMED_OUT",
+              "CRON_RUN_OUTCOME_CANCELED"
+            ],
+            "description": "RUNNING while the Job runs; once every pod ended and the controller recorded the result,\n SUCCEEDED, FAILED, TIMED_OUT or CANCELED.",
+            "$ref": "#/components/schemas/loco.deployment.v1.CronRunOutcome"
+          },
+          "startedAt": {
+            "title": "started_at",
+            "$ref": "#/components/schemas/google.protobuf.Timestamp"
+          },
+          "finishedAt": {
+            "title": "finished_at",
+            "$ref": "#/components/schemas/google.protobuf.Timestamp"
+          },
+          "message": {
+            "type": "string",
+            "title": "message",
+            "maxLength": 1024
+          },
+          "attempts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/loco.agent.v1.CronRunAttemptReport"
+            },
+            "title": "attempts",
+            "maxItems": 16,
+            "description": "Every pod the Job ran so far, oldest first."
+          }
+        },
+        "title": "CronRunReport",
+        "required": [
+          "scheduledAt"
+        ],
+        "additionalProperties": false,
+        "description": "CronRunReport is the state of one cron Job. The agent sends it when the Job starts and when it\n finishes, and again after a reconnect for every Job that still holds its run-report finalizer."
+      },
       "loco.agent.v1.Delete": {
         "type": "object",
         "properties": {
@@ -9888,6 +10483,16 @@
           "envSecretPending": {
             "type": "boolean",
             "title": "env_secret_pending"
+          },
+          "cronDeploymentIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "title": "cron_deployment_ids",
+            "maxItems": 100,
+            "description": "The deployments of a cron placement that a Job still holding its run-report finalizer runs;\n the control plane keeps them while they are listed."
           }
         },
         "title": "InventoryEntry",
@@ -10005,7 +10610,12 @@
           "deployed": {
             "type": "boolean",
             "title": "deployed",
-            "description": "Set once the observed revision became healthy with every replica available."
+            "description": "Set once the observed revision became healthy with every replica available. For a cron job:\n set once the controller accepted the observed revision's schedule."
+          },
+          "cron": {
+            "title": "cron",
+            "description": "Set for a cron job.",
+            "$ref": "#/components/schemas/loco.agent.v1.CronPlacementStatus"
           }
         },
         "title": "PlacementStatus",
@@ -10256,6 +10866,16 @@
                   "required": [
                     "heartbeat"
                   ]
+                },
+                {
+                  "required": [
+                    "cronRun"
+                  ]
+                },
+                {
+                  "required": [
+                    "cronMissed"
+                  ]
                 }
               ]
             },
@@ -10286,6 +10906,16 @@
                     "required": [
                       "heartbeat"
                     ]
+                  },
+                  {
+                    "required": [
+                      "cronRun"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "cronMissed"
+                    ]
                   }
                 ]
               }
@@ -10312,11 +10942,19 @@
           "heartbeat": {
             "title": "heartbeat",
             "$ref": "#/components/schemas/loco.agent.v1.Heartbeat"
+          },
+          "cronRun": {
+            "title": "cron_run",
+            "$ref": "#/components/schemas/loco.agent.v1.CronRunReport"
+          },
+          "cronMissed": {
+            "title": "cron_missed",
+            "$ref": "#/components/schemas/loco.agent.v1.CronMissedReport"
           }
         },
         "title": "SyncRequest",
         "additionalProperties": false,
-        "description": "At most one of `inventoryChunk`, `applied`, `status`, `buildStatus`, `heartbeat` may be set."
+        "description": "At most one of `inventoryChunk`, `applied`, `status`, `buildStatus`, `heartbeat`, `cronRun`, `cronMissed` may be set."
       },
       "loco.agent.v1.SyncResponse": {
         "type": "object",
@@ -10348,6 +10986,16 @@
                   "required": [
                     "keepWorkspaces"
                   ]
+                },
+                {
+                  "required": [
+                    "cronRunAck"
+                  ]
+                },
+                {
+                  "required": [
+                    "cronMissedAck"
+                  ]
                 }
               ]
             },
@@ -10378,6 +11026,16 @@
                     "required": [
                       "keepWorkspaces"
                     ]
+                  },
+                  {
+                    "required": [
+                      "cronRunAck"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "cronMissedAck"
+                    ]
                   }
                 ]
               }
@@ -10404,11 +11062,19 @@
           "keepWorkspaces": {
             "title": "keep_workspaces",
             "$ref": "#/components/schemas/loco.agent.v1.KeepWorkspaces"
+          },
+          "cronRunAck": {
+            "title": "cron_run_ack",
+            "$ref": "#/components/schemas/loco.agent.v1.CronRunAck"
+          },
+          "cronMissedAck": {
+            "title": "cron_missed_ack",
+            "$ref": "#/components/schemas/loco.agent.v1.CronMissedAck"
           }
         },
         "title": "SyncResponse",
         "additionalProperties": false,
-        "description": "At most one of `apply`, `delete`, `startBuild`, `cancelBuild`, `keepWorkspaces` may be set."
+        "description": "At most one of `apply`, `delete`, `startBuild`, `cancelBuild`, `keepWorkspaces`, `cronRunAck`, `cronMissedAck` may be set."
       },
       "loco.audit.v1.AuditFacet": {
         "type": "object",
@@ -12678,11 +13344,66 @@
             "title": "services_per_file",
             "format": "int32",
             "description": "services_per_file is how many services one loco.yaml file may declare."
+          },
+          "cronRunHistory": {
+            "type": "integer",
+            "title": "cron_run_history",
+            "format": "int32",
+            "description": "cron_run_history is how many runs a cron job keeps in each environment; older finished runs\n are deleted."
           }
         },
         "title": "CountLimits",
         "additionalProperties": false,
         "description": "CountLimits cap how many of each thing can exist. A create past a cap fails with\n RESOURCE_EXHAUSTED; deployment_history and build_history instead delete the oldest finished\n records, and the retention limits expire telemetry older than that many days. Per-workspace\n and per-resource limits apply to each workspace or resource."
+      },
+      "loco.config.v1.DefaultCronConfig": {
+        "type": "object",
+        "properties": {
+          "cpu": {
+            "type": "string",
+            "title": "cpu",
+            "description": "e.g., \"0.25\""
+          },
+          "memory": {
+            "type": "string",
+            "title": "memory",
+            "description": "e.g., \"256Mi\""
+          },
+          "timeoutSeconds": {
+            "type": "integer",
+            "title": "timeout_seconds",
+            "format": "int32"
+          },
+          "retries": {
+            "type": "integer",
+            "title": "retries",
+            "format": "int32"
+          },
+          "minIntervalSeconds": {
+            "type": "integer",
+            "title": "min_interval_seconds",
+            "format": "int32",
+            "description": "A schedule whose scheduled times come closer together than this is refused."
+          },
+          "observability": {
+            "title": "observability",
+            "$ref": "#/components/schemas/loco.deployment.v1.ObservabilityConfig"
+          },
+          "maxTimeoutSeconds": {
+            "type": "integer",
+            "title": "max_timeout_seconds",
+            "format": "int32",
+            "description": "The largest timeout_seconds and retries a cron job may set."
+          },
+          "maxRetries": {
+            "type": "integer",
+            "title": "max_retries",
+            "format": "int32"
+          }
+        },
+        "title": "DefaultCronConfig",
+        "additionalProperties": false,
+        "description": "DefaultCronConfig holds the values a cron job runs with when it sets none, and the shortest\n interval its schedule may have."
       },
       "loco.config.v1.DefaultServiceConfig": {
         "type": "object",
@@ -12809,6 +13530,10 @@
             "title": "deployment_mode",
             "description": "deployment_mode says who runs this install, from LOCO_DEPLOYMENT_MODE.",
             "$ref": "#/components/schemas/loco.config.v1.DeploymentMode"
+          },
+          "cronDefaults": {
+            "title": "cron_defaults",
+            "$ref": "#/components/schemas/loco.config.v1.DefaultCronConfig"
           }
         },
         "title": "GetConfigResponse",
@@ -13056,6 +13781,318 @@
         "title": "CreateDeploymentResponse",
         "additionalProperties": false,
         "description": "CreateDeploymentResponse is the response containing the created deployment ID."
+      },
+      "loco.deployment.v1.CronDeploymentSpec": {
+        "type": "object",
+        "properties": {
+          "build": {
+            "title": "build",
+            "$ref": "#/components/schemas/loco.deployment.v1.BuildSource"
+          },
+          "env": {
+            "type": "object",
+            "title": "env",
+            "additionalProperties": {
+              "type": "string",
+              "title": "value"
+            },
+            "description": "The variables each run gets, written and resolved like ServiceDeploymentSpec.env."
+          },
+          "command": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "title": "command",
+            "maxItems": 100,
+            "description": "command replaces the image entrypoint; without it the image's ENTRYPOINT runs."
+          },
+          "args": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "title": "args",
+            "maxItems": 100,
+            "description": "args replaces the image CMD; without it the image's CMD is passed to the entrypoint."
+          },
+          "platform": {
+            "type": "string",
+            "title": "platform",
+            "description": "The API assigns the installation target when recording this immutable snapshot."
+          },
+          "observability": {
+            "title": "observability",
+            "description": "Defaults to the environment configuration when omitted; stored in the deployment snapshot.",
+            "$ref": "#/components/schemas/loco.deployment.v1.ObservabilityConfig"
+          },
+          "regions": {
+            "type": "object",
+            "title": "regions",
+            "additionalProperties": {
+              "title": "value",
+              "$ref": "#/components/schemas/loco.deployment.v1.RegionDeploymentTarget"
+            },
+            "description": "The CPU and memory of a run in each region, keyed by region name; a cron job has no replicas\n or autoscaling. Each region runs the schedule on its own, so a job in two regions runs twice\n per scheduled time. In a request, an entry overrides the environment's region target; the\n stored snapshot carries every target region filled in."
+          },
+          "schedule": {
+            "type": "string",
+            "title": "schedule",
+            "maxLength": 128,
+            "description": "A five-field cron expression or a macro such as @hourly; empty in a request uses the\n environment's schedule."
+          },
+          "timeZone": {
+            "type": "string",
+            "title": "time_zone",
+            "maxLength": 64,
+            "description": "The IANA time zone the schedule is read in; empty in a request uses the environment's, and\n the stored snapshot carries UTC when neither sets one."
+          },
+          "timeoutSeconds": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "title": "timeout_seconds",
+            "maximum": 86400,
+            "minimum": 1,
+            "format": "int32",
+            "description": "How long a run may take, retries included, before Loco stops it as timed out."
+          },
+          "retries": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "title": "retries",
+            "maximum": 5,
+            "minimum": 0,
+            "format": "int32",
+            "description": "How many times a failed run starts again."
+          }
+        },
+        "title": "CronDeploymentSpec",
+        "required": [
+          "build"
+        ],
+        "additionalProperties": false,
+        "description": "CronDeploymentSpec is the deployment specification for CRON type resources: one version of the\n job, its container and its schedule together."
+      },
+      "loco.deployment.v1.CronMissedReason": {
+        "type": "string",
+        "title": "CronMissedReason",
+        "enum": [
+          "CRON_MISSED_REASON_UNSPECIFIED",
+          "CRON_MISSED_REASON_CLUSTER_DOWN",
+          "CRON_MISSED_REASON_STILL_RUNNING",
+          "CRON_MISSED_REASON_PAUSED",
+          "CRON_MISSED_REASON_BACKLOG",
+          "CRON_MISSED_REASON_SCHEDULE_CHANGED"
+        ],
+        "description": "CronMissedReason is why a scheduled time started no run."
+      },
+      "loco.deployment.v1.CronMissedTicks": {
+        "type": "object",
+        "properties": {
+          "region": {
+            "type": "string",
+            "title": "region"
+          },
+          "from": {
+            "title": "from",
+            "description": "The first and last missed time.",
+            "$ref": "#/components/schemas/google.protobuf.Timestamp"
+          },
+          "to": {
+            "title": "to",
+            "$ref": "#/components/schemas/google.protobuf.Timestamp"
+          },
+          "count": {
+            "type": "integer",
+            "title": "count",
+            "format": "int32"
+          },
+          "reason": {
+            "title": "reason",
+            "$ref": "#/components/schemas/loco.deployment.v1.CronMissedReason"
+          }
+        },
+        "title": "CronMissedTicks",
+        "additionalProperties": false,
+        "description": "CronMissedTicks is a range of scheduled times in one region that started no run, for one reason."
+      },
+      "loco.deployment.v1.CronRun": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "id"
+          },
+          "resourceId": {
+            "type": "string",
+            "title": "resource_id"
+          },
+          "environmentId": {
+            "type": "string",
+            "title": "environment_id"
+          },
+          "deploymentId": {
+            "type": "string",
+            "title": "deployment_id",
+            "description": "The version the run executes."
+          },
+          "region": {
+            "type": "string",
+            "title": "region"
+          },
+          "trigger": {
+            "title": "trigger",
+            "$ref": "#/components/schemas/loco.deployment.v1.CronRunTrigger"
+          },
+          "requestedBy": {
+            "title": "requested_by",
+            "description": "The principal that pressed Run now; unset for scheduled runs.",
+            "$ref": "#/components/schemas/loco.audit.v1.PrincipalSnapshot"
+          },
+          "scheduledAt": {
+            "title": "scheduled_at",
+            "description": "The tick a scheduled run belongs to, or when Run now was requested.",
+            "$ref": "#/components/schemas/google.protobuf.Timestamp"
+          },
+          "startedAt": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/google.protobuf.Timestamp"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "started_at"
+          },
+          "finishedAt": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/google.protobuf.Timestamp"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "finished_at"
+          },
+          "outcome": {
+            "title": "outcome",
+            "$ref": "#/components/schemas/loco.deployment.v1.CronRunOutcome"
+          },
+          "message": {
+            "type": "string",
+            "title": "message",
+            "description": "Why the run failed, timed out or was canceled; empty otherwise."
+          },
+          "jobName": {
+            "type": "string",
+            "title": "job_name",
+            "description": "The Kubernetes Job's name, which log queries select the run's pods by; empty while pending."
+          },
+          "exitCode": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "title": "exit_code",
+            "format": "int32",
+            "description": "The exit code of the newest attempt that exited."
+          },
+          "attemptCount": {
+            "type": "integer",
+            "title": "attempt_count",
+            "format": "int32"
+          },
+          "attempts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/loco.deployment.v1.CronRunAttempt"
+            },
+            "title": "attempts",
+            "description": "GetCronRun fills the attempts, oldest first; list responses leave them empty."
+          }
+        },
+        "title": "CronRun",
+        "additionalProperties": false,
+        "description": "CronRun is one execution of a cron job in one region: a Kubernetes Job and its attempts."
+      },
+      "loco.deployment.v1.CronRunAttempt": {
+        "type": "object",
+        "properties": {
+          "podName": {
+            "type": "string",
+            "title": "pod_name"
+          },
+          "startedAt": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/google.protobuf.Timestamp"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "started_at"
+          },
+          "finishedAt": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/google.protobuf.Timestamp"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "finished_at"
+          },
+          "exitCode": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "title": "exit_code",
+            "format": "int32",
+            "description": "Unset while the pod runs or when it ended without its container exiting."
+          },
+          "reason": {
+            "type": "string",
+            "title": "reason",
+            "description": "The kubelet's termination reason, such as Completed, Error, OOMKilled or DeadlineExceeded."
+          }
+        },
+        "title": "CronRunAttempt",
+        "additionalProperties": false,
+        "description": "CronRunAttempt is one pod of a run; a run with retries has several."
+      },
+      "loco.deployment.v1.CronRunOutcome": {
+        "type": "string",
+        "title": "CronRunOutcome",
+        "enum": [
+          "CRON_RUN_OUTCOME_UNSPECIFIED",
+          "CRON_RUN_OUTCOME_PENDING",
+          "CRON_RUN_OUTCOME_RUNNING",
+          "CRON_RUN_OUTCOME_SUCCEEDED",
+          "CRON_RUN_OUTCOME_FAILED",
+          "CRON_RUN_OUTCOME_TIMED_OUT",
+          "CRON_RUN_OUTCOME_CANCELED"
+        ],
+        "description": "CronRunOutcome is where a cron job's run stands. It only moves forward: pending, running, then\n one terminal outcome, and a step can be skipped."
+      },
+      "loco.deployment.v1.CronRunTrigger": {
+        "type": "string",
+        "title": "CronRunTrigger",
+        "enum": [
+          "CRON_RUN_TRIGGER_UNSPECIFIED",
+          "CRON_RUN_TRIGGER_SCHEDULE",
+          "CRON_RUN_TRIGGER_MANUAL"
+        ],
+        "description": "CronRunTrigger is what started a run."
       },
       "loco.deployment.v1.DeleteDeploymentRequest": {
         "type": "object",
@@ -13364,15 +14401,25 @@
       },
       "loco.deployment.v1.DeploymentSpec": {
         "type": "object",
+        "not": {
+          "required": [
+            "service",
+            "cron"
+          ]
+        },
         "properties": {
           "service": {
             "title": "service",
             "$ref": "#/components/schemas/loco.deployment.v1.ServiceDeploymentSpec"
+          },
+          "cron": {
+            "title": "cron",
+            "$ref": "#/components/schemas/loco.deployment.v1.CronDeploymentSpec"
           }
         },
         "title": "DeploymentSpec",
         "additionalProperties": false,
-        "description": "DeploymentSpec is the immutable runtime snapshot for a deployment.\n Uses oneof to support different resource types."
+        "description": "DeploymentSpec is the immutable runtime snapshot for a deployment.\n Uses oneof to support different resource types.\n\nAt most one of `service`, `cron` may be set."
       },
       "loco.deployment.v1.DeploymentStatus": {
         "type": "string",
@@ -17768,6 +18815,29 @@
         "title": "IssuePullCredentialResponse",
         "additionalProperties": false
       },
+      "loco.resource.v1.CancelCronRunRequest": {
+        "type": "object",
+        "properties": {
+          "runId": {
+            "type": "string",
+            "title": "run_id",
+            "format": "uuid"
+          }
+        },
+        "title": "CancelCronRunRequest",
+        "additionalProperties": false
+      },
+      "loco.resource.v1.CancelCronRunResponse": {
+        "type": "object",
+        "properties": {
+          "run": {
+            "title": "run",
+            "$ref": "#/components/schemas/loco.deployment.v1.CronRun"
+          }
+        },
+        "title": "CancelCronRunResponse",
+        "additionalProperties": false
+      },
       "loco.resource.v1.CreateResourceRequest": {
         "type": "object",
         "properties": {
@@ -17784,7 +18854,8 @@
           "type": {
             "title": "type",
             "enum": [
-              "RESOURCE_TYPE_SERVICE"
+              "RESOURCE_TYPE_SERVICE",
+              "RESOURCE_TYPE_CRON"
             ],
             "$ref": "#/components/schemas/loco.resource.v1.ResourceType"
           },
@@ -17831,7 +18902,7 @@
           "spec"
         ],
         "additionalProperties": false,
-        "description": "CreateResourceRequest is the request to create a new resource.\ncreate_resource.domain_requires_port // domain needs spec.service.routing.port: a service without a port receives no traffic\n"
+        "description": "CreateResourceRequest is the request to create a new resource.\ncreate_resource.domain_requires_port // domain needs spec.service.routing.port: a service without a port receives no traffic\ncreate_resource.no_domain_on_cron // cron jobs take no domain: they receive no traffic\ncreate_resource.spec_matches_type // spec must match type: service for SERVICE, cron for CRON\n"
       },
       "loco.resource.v1.CreateResourceResponse": {
         "type": "object",
@@ -17844,6 +18915,99 @@
         "title": "CreateResourceResponse",
         "additionalProperties": false,
         "description": "CreateResourceResponse is the response containing the created resource ID."
+      },
+      "loco.resource.v1.CronRegionStatus": {
+        "type": "object",
+        "properties": {
+          "nextRunAt": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/google.protobuf.Timestamp"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "next_run_at",
+            "description": "The next scheduled time the cluster reported. A scheduled time can still be missed. Unset\n while paused or before the cluster accepted the schedule."
+          },
+          "lastFinishedRun": {
+            "title": "last_finished_run",
+            "description": "The newest run that finished; unset before the first.",
+            "$ref": "#/components/schemas/loco.deployment.v1.CronRun"
+          },
+          "activeRun": {
+            "title": "active_run",
+            "description": "The run going now; unset when none is.",
+            "$ref": "#/components/schemas/loco.deployment.v1.CronRun"
+          }
+        },
+        "title": "CronRegionStatus",
+        "additionalProperties": false,
+        "description": "CronRegionStatus is a cron job's schedule and newest runs in one region."
+      },
+      "loco.resource.v1.CronSpec": {
+        "type": "object",
+        "properties": {
+          "regions": {
+            "type": "object",
+            "title": "regions",
+            "minProperties": 1,
+            "additionalProperties": {
+              "title": "value",
+              "$ref": "#/components/schemas/loco.resource.v1.RegionTarget"
+            },
+            "description": "key = region name. Each region runs the schedule on its own: a job in two regions runs twice\n per scheduled time. min_replicas, max_replicas and scalers stay unset."
+          },
+          "schedule": {
+            "type": "string",
+            "title": "schedule",
+            "maxLength": 128,
+            "minLength": 1,
+            "description": "A five-field cron expression or a macro such as @hourly."
+          },
+          "timeZone": {
+            "type": "string",
+            "title": "time_zone",
+            "maxLength": 64,
+            "description": "The IANA time zone the schedule is read in; empty is UTC."
+          },
+          "paused": {
+            "type": "boolean",
+            "title": "paused",
+            "description": "A paused job starts no scheduled run and refuses Run now."
+          },
+          "timeoutSeconds": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "title": "timeout_seconds",
+            "maximum": 86400,
+            "minimum": 1,
+            "format": "int32",
+            "description": "How long a run may take, retries included; unset uses the installation default."
+          },
+          "retries": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "title": "retries",
+            "maximum": 5,
+            "minimum": 0,
+            "format": "int32",
+            "description": "How many times a failed run starts again; unset uses the installation default."
+          },
+          "observability": {
+            "title": "observability",
+            "description": "Application SDK environment injection defaults to true.",
+            "$ref": "#/components/schemas/loco.deployment.v1.ObservabilityConfig"
+          }
+        },
+        "title": "CronSpec",
+        "additionalProperties": false,
+        "description": "CronSpec is the desired runtime configuration of a cron job in one environment."
       },
       "loco.resource.v1.DeleteResourceRequest": {
         "type": "object",
@@ -17902,6 +19066,29 @@
         "title": "EnvironmentStatus",
         "additionalProperties": false,
         "description": "EnvironmentStatus is a resource's status in one environment it has an active deployment in."
+      },
+      "loco.resource.v1.GetCronRunRequest": {
+        "type": "object",
+        "properties": {
+          "runId": {
+            "type": "string",
+            "title": "run_id",
+            "format": "uuid"
+          }
+        },
+        "title": "GetCronRunRequest",
+        "additionalProperties": false
+      },
+      "loco.resource.v1.GetCronRunResponse": {
+        "type": "object",
+        "properties": {
+          "run": {
+            "title": "run",
+            "$ref": "#/components/schemas/loco.deployment.v1.CronRun"
+          }
+        },
+        "title": "GetCronRunResponse",
+        "additionalProperties": false
       },
       "loco.resource.v1.GetEnvironmentAllocationRequest": {
         "type": "object",
@@ -18038,6 +19225,125 @@
         "title": "GetResourceSlugKey",
         "additionalProperties": false,
         "description": "GetResourceSlugKey looks up a resource by slug within a workspace."
+      },
+      "loco.resource.v1.ListCronMissedTicksRequest": {
+        "type": "object",
+        "properties": {
+          "resourceId": {
+            "type": "string",
+            "title": "resource_id",
+            "format": "uuid"
+          },
+          "environmentId": {
+            "type": "string",
+            "title": "environment_id",
+            "format": "uuid"
+          },
+          "pageSize": {
+            "type": "integer",
+            "title": "page_size",
+            "maximum": 200,
+            "minimum": 0,
+            "format": "int32",
+            "description": "default: 50, max: 200"
+          },
+          "pageToken": {
+            "type": "string",
+            "title": "page_token",
+            "maxLength": 1024,
+            "description": "next_page_token from the previous page of the same request; empty for the first page."
+          }
+        },
+        "title": "ListCronMissedTicksRequest",
+        "additionalProperties": false,
+        "description": "ListCronMissedTicksRequest names the cron job, the environment and the page of missed times."
+      },
+      "loco.resource.v1.ListCronMissedTicksResponse": {
+        "type": "object",
+        "properties": {
+          "missed": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/loco.deployment.v1.CronMissedTicks"
+            },
+            "title": "missed"
+          },
+          "nextPageToken": {
+            "type": "string",
+            "title": "next_page_token",
+            "description": "empty on the last page"
+          }
+        },
+        "title": "ListCronMissedTicksResponse",
+        "additionalProperties": false,
+        "description": "ListCronMissedTicksResponse is one page of missed ranges, newest first."
+      },
+      "loco.resource.v1.ListCronRunsRequest": {
+        "type": "object",
+        "properties": {
+          "resourceId": {
+            "type": "string",
+            "title": "resource_id",
+            "format": "uuid"
+          },
+          "environmentId": {
+            "type": "string",
+            "title": "environment_id",
+            "format": "uuid"
+          },
+          "region": {
+            "type": "string",
+            "title": "region",
+            "maxLength": 63,
+            "description": "Only runs in this region; empty lists every region."
+          },
+          "outcomes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/loco.deployment.v1.CronRunOutcome"
+            },
+            "title": "outcomes",
+            "uniqueItems": true,
+            "description": "Only runs with these outcomes; empty lists every outcome."
+          },
+          "pageSize": {
+            "type": "integer",
+            "title": "page_size",
+            "maximum": 200,
+            "minimum": 0,
+            "format": "int32",
+            "description": "default: 50, max: 200"
+          },
+          "pageToken": {
+            "type": "string",
+            "title": "page_token",
+            "maxLength": 1024,
+            "description": "next_page_token from the previous page of the same request; empty for the first page."
+          }
+        },
+        "title": "ListCronRunsRequest",
+        "additionalProperties": false,
+        "description": "ListCronRunsRequest names the cron job, the environment and the page of its runs to list."
+      },
+      "loco.resource.v1.ListCronRunsResponse": {
+        "type": "object",
+        "properties": {
+          "runs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/loco.deployment.v1.CronRun"
+            },
+            "title": "runs"
+          },
+          "nextPageToken": {
+            "type": "string",
+            "title": "next_page_token",
+            "description": "empty on the last page"
+          }
+        },
+        "title": "ListCronRunsResponse",
+        "additionalProperties": false,
+        "description": "ListCronRunsResponse is one page of runs, newest scheduled first."
       },
       "loco.resource.v1.ListOrgResourcesRequest": {
         "type": "object",
@@ -18578,6 +19884,11 @@
             },
             "title": "replicas",
             "description": "The replicas the cluster last reported for this region's placement. GetResource fills them;\n list responses leave them empty."
+          },
+          "cron": {
+            "title": "cron",
+            "description": "Set for a cron job.",
+            "$ref": "#/components/schemas/loco.resource.v1.CronRegionStatus"
           }
         },
         "title": "RegionStatus",
@@ -18930,15 +20241,25 @@
       },
       "loco.resource.v1.ResourceSpec": {
         "type": "object",
+        "not": {
+          "required": [
+            "service",
+            "cron"
+          ]
+        },
         "properties": {
           "service": {
             "title": "service",
             "$ref": "#/components/schemas/loco.resource.v1.ServiceSpec"
+          },
+          "cron": {
+            "title": "cron",
+            "$ref": "#/components/schemas/loco.resource.v1.CronSpec"
           }
         },
         "title": "ResourceSpec",
         "additionalProperties": false,
-        "description": "ResourceSpec defines the desired runtime configuration in one environment.\n Uses oneof to support different resource types."
+        "description": "ResourceSpec defines the desired runtime configuration in one environment.\n Uses oneof to support different resource types.\n\nAt most one of `service`, `cron` may be set."
       },
       "loco.resource.v1.ResourceStatus": {
         "type": "string",
@@ -18949,9 +20270,10 @@
           "RESOURCE_STATUS_DEPLOYING",
           "RESOURCE_STATUS_DEGRADED",
           "RESOURCE_STATUS_UNAVAILABLE",
-          "RESOURCE_STATUS_UNKNOWN"
+          "RESOURCE_STATUS_UNKNOWN",
+          "RESOURCE_STATUS_PAUSED"
         ],
-        "description": "ResourceStatus is whether a resource is serving, derived from the replicas its clusters report ready.\n HEALTHY: ready replicas of any version cover every desired replica. DEGRADED: some replicas or\n regions are not ready. UNAVAILABLE: no replica is ready. DEPLOYING: a first rollout has no ready\n replica yet.\n UNKNOWN: the cluster running it stopped reporting, so its last report cannot be trusted."
+        "description": "ResourceStatus is whether a resource is serving, derived from the replicas its clusters report ready.\n HEALTHY: ready replicas of any version cover every desired replica. DEGRADED: some replicas or\n regions are not ready. UNAVAILABLE: no replica is ready. DEPLOYING: a first rollout has no ready\n replica yet.\n UNKNOWN: the cluster running it stopped reporting, so its last report cannot be trusted.\n A cron job's status reads its runs instead of replicas: HEALTHY when its newest finished run in\n the region succeeded or none has finished yet, DEGRADED when that run failed or timed out,\n PAUSED while paused, DEPLOYING until the cluster accepted its first version, UNKNOWN as above."
       },
       "loco.resource.v1.ResourceStatusCount": {
         "type": "object",
@@ -18979,7 +20301,8 @@
           "RESOURCE_TYPE_FUNCTION",
           "RESOURCE_TYPE_CACHE",
           "RESOURCE_TYPE_QUEUE",
-          "RESOURCE_TYPE_BLOB"
+          "RESOURCE_TYPE_BLOB",
+          "RESOURCE_TYPE_CRON"
         ],
         "description": "ResourceType categorizes the type of resource being deployed."
       },
@@ -19155,6 +20478,32 @@
         "additionalProperties": false,
         "description": "ServiceSpec is the desired runtime configuration of a service in one environment.\nservice.health_check_requires_port // health_check needs routing.port: the HTTP check probes the service port\n"
       },
+      "loco.resource.v1.SetCronPausedRequest": {
+        "type": "object",
+        "properties": {
+          "resourceId": {
+            "type": "string",
+            "title": "resource_id",
+            "format": "uuid"
+          },
+          "environmentId": {
+            "type": "string",
+            "title": "environment_id",
+            "format": "uuid"
+          },
+          "paused": {
+            "type": "boolean",
+            "title": "paused"
+          }
+        },
+        "title": "SetCronPausedRequest",
+        "additionalProperties": false
+      },
+      "loco.resource.v1.SetCronPausedResponse": {
+        "type": "object",
+        "title": "SetCronPausedResponse",
+        "additionalProperties": false
+      },
       "loco.resource.v1.TransferPartialRequest": {
         "type": "object",
         "properties": {
@@ -19180,6 +20529,48 @@
         "title": "TransferPartialResponse",
         "additionalProperties": false,
         "description": "TransferPartialResponse is the response after moving a resource to another partial."
+      },
+      "loco.resource.v1.TriggerCronRunRequest": {
+        "type": "object",
+        "properties": {
+          "resourceId": {
+            "type": "string",
+            "title": "resource_id",
+            "format": "uuid"
+          },
+          "environmentId": {
+            "type": "string",
+            "title": "environment_id",
+            "format": "uuid"
+          },
+          "region": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "title": "region",
+            "minLength": 1,
+            "description": "Run only in this region; empty runs in every region the job runs in."
+          }
+        },
+        "title": "TriggerCronRunRequest",
+        "additionalProperties": false,
+        "description": "TriggerCronRunRequest asks for one run of the cron job's live version now."
+      },
+      "loco.resource.v1.TriggerCronRunResponse": {
+        "type": "object",
+        "properties": {
+          "runs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/loco.deployment.v1.CronRun"
+            },
+            "title": "runs"
+          }
+        },
+        "title": "TriggerCronRunResponse",
+        "additionalProperties": false,
+        "description": "TriggerCronRunResponse lists the queued runs, one per region, ordered by region."
       },
       "loco.resource.v1.UpdateResourceRequest": {
         "type": "object",
@@ -19247,11 +20638,23 @@
             "type": "string",
             "title": "environment_id",
             "format": "uuid"
+          },
+          "cron": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/loco.resource.v1.CronSpec"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "cron",
+            "description": "cron replaces a cron job's settings in this environment, checked against revision like\n regions. A region it leaves out or disables stops running the job; a region it adds gets the\n job on the next deploy; a changed schedule, time zone, timeout, retries or size takes effect\n at once as a new version of each live one."
           }
         },
         "title": "UpdateResourceRequest",
         "additionalProperties": false,
-        "description": "UpdateResourceRequest updates shared identity or one environment's runtime configuration.\nupdate_resource.configuration_requires_environment // regions and failure_policy require environment_id\n"
+        "description": "UpdateResourceRequest updates shared identity or one environment's runtime configuration.\nupdate_resource.configuration_requires_environment // regions, failure_policy and cron require environment_id\nupdate_resource.cron_without_regions // a cron job's regions are part of cron\n"
       },
       "loco.resource.v1.UpdateResourceResponse": {
         "type": "object",

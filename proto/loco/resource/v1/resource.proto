@@ -5,6 +5,7 @@ package loco.resource.v1;
 import "buf/validate/validate.proto";
 import "google/protobuf/timestamp.proto";
 import "loco/capacity/v1/capacity.proto";
+import "loco/deployment/v1/cron.proto";
 import "loco/deployment/v1/deployment.proto";
 import "loco/domain/v1/domain.proto";
 
@@ -19,6 +20,8 @@ enum ResourceType {
   RESOURCE_TYPE_CACHE = 4;
   RESOURCE_TYPE_QUEUE = 5;
   RESOURCE_TYPE_BLOB = 6;
+  // A job that runs on a schedule and exits.
+  RESOURCE_TYPE_CRON = 7;
 }
 
 // ResourceStatus is whether a resource is serving, derived from the replicas its clusters report ready.
@@ -26,6 +29,9 @@ enum ResourceType {
 // regions are not ready. UNAVAILABLE: no replica is ready. DEPLOYING: a first rollout has no ready
 // replica yet.
 // UNKNOWN: the cluster running it stopped reporting, so its last report cannot be trusted.
+// A cron job's status reads its runs instead of replicas: HEALTHY when its newest finished run in
+// the region succeeded or none has finished yet, DEGRADED when that run failed or timed out,
+// PAUSED while paused, DEPLOYING until the cluster accepted its first version, UNKNOWN as above.
 enum ResourceStatus {
   RESOURCE_STATUS_UNSPECIFIED = 0;
   RESOURCE_STATUS_HEALTHY = 1;
@@ -33,6 +39,7 @@ enum ResourceStatus {
   RESOURCE_STATUS_DEGRADED = 3;
   RESOURCE_STATUS_UNAVAILABLE = 4;
   RESOURCE_STATUS_UNKNOWN = 5;
+  RESOURCE_STATUS_PAUSED = 6;
 }
 
 // ResourceService manages resource lifecycle and operations.
@@ -74,6 +81,26 @@ service ResourceService {
   rpc RestartResource(RestartResourceRequest) returns (RestartResourceResponse);
   // TransferPartial moves a resource to another partial.
   rpc TransferPartial(TransferPartialRequest) returns (TransferPartialResponse);
+
+  // Cron job operations
+  // ListCronRuns lists a cron job's runs in one environment, newest scheduled first.
+  rpc ListCronRuns(ListCronRunsRequest) returns (ListCronRunsResponse);
+  // GetCronRun returns one run with its attempts.
+  rpc GetCronRun(GetCronRunRequest) returns (GetCronRunResponse);
+  // ListCronMissedTicks lists the scheduled times of a cron job that started no run, newest first.
+  rpc ListCronMissedTicks(ListCronMissedTicksRequest) returns (ListCronMissedTicksResponse);
+  // TriggerCronRun is Run now: it queues one run in each region the job runs in, or in one
+  // region. A region runs one run at a time, so a queued run starts once the active run ends.
+  // Refused while the job is paused or ten runs already wait in a region.
+  rpc TriggerCronRun(TriggerCronRunRequest) returns (TriggerCronRunResponse);
+  // CancelCronRun stops a pending or running run. A pending run is canceled at once; a running
+  // one goes to its cluster as part of the placement's desired state, and its outcome is CANCELED
+  // only if the cluster stopped the Job. A run that finished first keeps its own outcome.
+  rpc CancelCronRun(CancelCronRunRequest) returns (CancelCronRunResponse);
+  // SetCronPaused sets CronSpec.paused of one environment, the field loco.yaml's paused writes, so a
+  // later apply of a file without paused: true resumes the job. A paused job starts no scheduled
+  // run and records each scheduled time as missed; a run already going finishes.
+  rpc SetCronPaused(SetCronPausedRequest) returns (SetCronPausedResponse);
 }
 
 // RoutingConfig defines routing configuration for a resource. A service without a port is a
@@ -116,11 +143,40 @@ message ServiceSpec {
   reserved 5;
 }
 
+// CronSpec is the desired runtime configuration of a cron job in one environment.
+message CronSpec {
+  // key = region name. Each region runs the schedule on its own: a job in two regions runs twice
+  // per scheduled time. min_replicas, max_replicas and scalers stay unset.
+  map<string, RegionTarget> regions = 1 [(buf.validate.field).map.min_pairs = 1];
+  // A five-field cron expression or a macro such as @hourly.
+  string schedule = 2 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 128
+  }];
+  // The IANA time zone the schedule is read in; empty is UTC.
+  string time_zone = 3 [(buf.validate.field).string.max_len = 64];
+  // A paused job starts no scheduled run and refuses Run now.
+  bool paused = 4;
+  // How long a run may take, retries included; unset uses the installation default.
+  optional int32 timeout_seconds = 5 [(buf.validate.field).int32 = {
+    gte: 1
+    lte: 86400
+  }];
+  // How many times a failed run starts again; unset uses the installation default.
+  optional int32 retries = 6 [(buf.validate.field).int32 = {
+    gte: 0
+    lte: 5
+  }];
+  // Application SDK environment injection defaults to true.
+  deployment.v1.ObservabilityConfig observability = 7;
+}
+
 // ResourceSpec defines the desired runtime configuration in one environment.
 // Uses oneof to support different resource types.
 message ResourceSpec {
   oneof spec {
     ServiceSpec service = 1;
+    CronSpec cron = 2;
   }
 }
 
@@ -196,6 +252,19 @@ message RegionStatus {
   // list responses leave them empty.
   repeated deployment.v1.Replica replicas = 9;
   reserved 11;
+  // Set for a cron job.
+  CronRegionStatus cron = 15;
+}
+
+// CronRegionStatus is a cron job's schedule and newest runs in one region.
+message CronRegionStatus {
+  // The next scheduled time the cluster reported. A scheduled time can still be missed. Unset
+  // while paused or before the cluster accepted the schedule.
+  optional google.protobuf.Timestamp next_run_at = 1;
+  // The newest run that finished; unset before the first.
+  deployment.v1.CronRun last_finished_run = 2;
+  // The run going now; unset when none is.
+  deployment.v1.CronRun active_run = 3;
 }
 
 // --- CRUD ---
@@ -205,14 +274,27 @@ message CreateResourceRequest {
   option (buf.validate.message).cel = {
     id: "create_resource.domain_requires_port"
     message: "domain needs spec.service.routing.port: a service without a port receives no traffic"
-    expression: "!has(this.domain) || has(this.spec.service.routing.port)"
+    expression: "!has(this.domain) || this.type == 7 || has(this.spec.service.routing.port)"
+  };
+  option (buf.validate.message).cel = {
+    id: "create_resource.no_domain_on_cron"
+    message: "cron jobs take no domain: they receive no traffic"
+    expression: "!has(this.domain) || this.type != 7"
+  };
+  option (buf.validate.message).cel = {
+    id: "create_resource.spec_matches_type"
+    message: "spec must match type: service for SERVICE, cron for CRON"
+    expression: "this.type == 1 ? has(this.spec.service) : has(this.spec.cron)"
   };
 
   string workspace_id = 1 [(buf.validate.field).string.uuid = true];
   // The label the dashboard shows: 1 to 63 characters after trimming, unique in the workspace.
   string name = 2;
   ResourceType type = 3 [(buf.validate.field).enum = {
-    in: [1]
+    in: [
+      1,
+      7
+    ]
   }];
   optional domain.v1.DomainInput domain = 4;
   ResourceSpec spec = 5 [(buf.validate.field).required = true];
@@ -386,8 +468,13 @@ message ResourceTypeCount {
 message UpdateResourceRequest {
   option (buf.validate.message).cel = {
     id: "update_resource.configuration_requires_environment"
-    message: "regions and failure_policy require environment_id"
-    expression: "(!has(this.regions) && !has(this.failure_policy)) || this.environment_id != ''"
+    message: "regions, failure_policy and cron require environment_id"
+    expression: "(!has(this.regions) && !has(this.failure_policy) && !has(this.cron)) || this.environment_id != ''"
+  };
+  option (buf.validate.message).cel = {
+    id: "update_resource.cron_without_regions"
+    message: "a cron job's regions are part of cron"
+    expression: "!has(this.cron) || !has(this.regions)"
   };
 
   string resource_id = 1 [(buf.validate.field).string.uuid = true];
@@ -407,6 +494,11 @@ message UpdateResourceRequest {
     (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE,
     (buf.validate.field).string.uuid = true
   ];
+  // cron replaces a cron job's settings in this environment, checked against revision like
+  // regions. A region it leaves out or disables stops running the job; a region it adds gets the
+  // job on the next deploy; a changed schedule, time zone, timeout, retries or size takes effect
+  // at once as a new version of each live one.
+  optional CronSpec cron = 9;
 }
 
 // RegionTargets is one environment's desired region map, keyed by region name.
@@ -663,3 +755,90 @@ message ListResourceAllocationsResponse {
   int64 workspace_build_cpu_millicores = 7;
   int64 workspace_build_memory_bytes = 8;
 }
+
+// --- Cron job operations ---
+
+// ListCronRunsRequest names the cron job, the environment and the page of its runs to list.
+message ListCronRunsRequest {
+  string resource_id = 1 [(buf.validate.field).string.uuid = true];
+  string environment_id = 2 [(buf.validate.field).string.uuid = true];
+  // Only runs in this region; empty lists every region.
+  string region = 3 [(buf.validate.field).string.max_len = 63];
+  // Only runs with these outcomes; empty lists every outcome.
+  repeated deployment.v1.CronRunOutcome outcomes = 4 [(buf.validate.field).repeated = {
+    unique: true
+    items: {
+      enum: {
+        defined_only: true
+        not_in: [0]
+      }
+    }
+  }];
+  int32 page_size = 5 [(buf.validate.field).int32 = {
+    gte: 0
+    lte: 200
+  }]; // default: 50, max: 200
+  // next_page_token from the previous page of the same request; empty for the first page.
+  string page_token = 6 [(buf.validate.field).string.max_len = 1024];
+}
+
+// ListCronRunsResponse is one page of runs, newest scheduled first.
+message ListCronRunsResponse {
+  repeated deployment.v1.CronRun runs = 1;
+  string next_page_token = 2; // empty on the last page
+}
+
+message GetCronRunRequest {
+  string run_id = 1 [(buf.validate.field).string.uuid = true];
+}
+
+message GetCronRunResponse {
+  deployment.v1.CronRun run = 1;
+}
+
+// ListCronMissedTicksRequest names the cron job, the environment and the page of missed times.
+message ListCronMissedTicksRequest {
+  string resource_id = 1 [(buf.validate.field).string.uuid = true];
+  string environment_id = 2 [(buf.validate.field).string.uuid = true];
+  int32 page_size = 3 [(buf.validate.field).int32 = {
+    gte: 0
+    lte: 200
+  }]; // default: 50, max: 200
+  // next_page_token from the previous page of the same request; empty for the first page.
+  string page_token = 4 [(buf.validate.field).string.max_len = 1024];
+}
+
+// ListCronMissedTicksResponse is one page of missed ranges, newest first.
+message ListCronMissedTicksResponse {
+  repeated deployment.v1.CronMissedTicks missed = 1;
+  string next_page_token = 2; // empty on the last page
+}
+
+// TriggerCronRunRequest asks for one run of the cron job's live version now.
+message TriggerCronRunRequest {
+  string resource_id = 1 [(buf.validate.field).string.uuid = true];
+  string environment_id = 2 [(buf.validate.field).string.uuid = true];
+  // Run only in this region; empty runs in every region the job runs in.
+  optional string region = 3 [(buf.validate.field).string.min_len = 1];
+}
+
+// TriggerCronRunResponse lists the queued runs, one per region, ordered by region.
+message TriggerCronRunResponse {
+  repeated deployment.v1.CronRun runs = 1;
+}
+
+message CancelCronRunRequest {
+  string run_id = 1 [(buf.validate.field).string.uuid = true];
+}
+
+message CancelCronRunResponse {
+  deployment.v1.CronRun run = 1;
+}
+
+message SetCronPausedRequest {
+  string resource_id = 1 [(buf.validate.field).string.uuid = true];
+  string environment_id = 2 [(buf.validate.field).string.uuid = true];
+  bool paused = 3;
+}
+
+message SetCronPausedResponse {}

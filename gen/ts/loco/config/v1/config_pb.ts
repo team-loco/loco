@@ -14,7 +14,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file loco/config/v1/config.proto.
  */
 export const file_loco_config_v1_config: GenFile = /*@__PURE__*/
-  fileDesc("Chtsb2NvL2NvbmZpZy92MS9jb25maWcucHJvdG8SDmxvY28uY29uZmlnLnYxIhIKEEdldENvbmZpZ1JlcXVlc3QiwgQKEUdldENvbmZpZ1Jlc3BvbnNlEj4KEHNlcnZpY2VfZGVmYXVsdHMYASABKAsyJC5sb2NvLmNvbmZpZy52MS5EZWZhdWx0U2VydmljZUNvbmZpZxIXCg9taW5fY2xpX3ZlcnNpb24YAiABKAkSEgoKc2NoZW1hX3VybBgEIAEoCRIqCglvcmdfbGlua3MYBSADKAsyFy5sb2NvLmNvbmZpZy52MS5PcmdMaW5rEiYKHmFwaV90b2tlbl9tYXhfbGlmZXRpbWVfc2Vjb25kcxgGIAEoAxIvCgtzaXplX2xpbWl0cxgHIAEoCzIaLmxvY28uY29uZmlnLnYxLlNpemVMaW1pdHMSMQoMY291bnRfbGltaXRzGAggASgLMhsubG9jby5jb25maWcudjEuQ291bnRMaW1pdHMSOwoRaGlzdG9yeV9yZXRlbnRpb24YCSABKAsyIC5sb2NvLmNvbmZpZy52MS5IaXN0b3J5UmV0ZW50aW9uEj8KHG9ic2VydmFiaWxpdHlfbWF4X3RpbWVfcmFuZ2UYCiABKAsyGS5nb29nbGUucHJvdG9idWYuRHVyYXRpb24SEwoLYXBpX3ZlcnNpb24YCyABKAkSGAoQd2ViX2F1dGhfZW5hYmxlZBgMIAEoCBIWCg5kZWZhdWx0X3JlZ2lvbhgNIAEoCRI3Cg9kZXBsb3ltZW50X21vZGUYDiABKA4yHi5sb2NvLmNvbmZpZy52MS5EZXBsb3ltZW50TW9kZUoECAMQBFIEYXV0aCJgChBIaXN0b3J5UmV0ZW50aW9uEiEKGWJ1aWxkX2ltYWdlc19wZXJfcmVzb3VyY2UYASABKAUSKQoGZXZlbnRzGAIgASgLMhkuZ29vZ2xlLnByb3RvYnVmLkR1cmF0aW9uIoIECgtDb3VudExpbWl0cxIVCg1vcmdzX3Blcl91c2VyGAEgASgFEhoKEndvcmtzcGFjZXNfcGVyX29yZxgCIAEoBRIXCg9tZW1iZXJzX3Blcl9vcmcYAyABKAUSGwoTaW52aXRhdGlvbnNfcGVyX29yZxgEIAEoBRIiChplbnZpcm9ubWVudHNfcGVyX3dvcmtzcGFjZRgFIAEoBRIfChdyZXNvdXJjZXNfcGVyX3dvcmtzcGFjZRgGIAEoBRIeChZ3ZWJob29rc19wZXJfd29ya3NwYWNlGAcgASgFEhkKEXRva2Vuc19wZXJfZW50aXR5GAggASgFEhwKFGRvbWFpbnNfcGVyX3Jlc291cmNlGAkgASgFEh8KF3NlY3JldHNfcGVyX2Vudmlyb25tZW50GAogASgFEhoKEmRlcGxveW1lbnRfaGlzdG9yeRgLIAEoBRIVCg1idWlsZF9oaXN0b3J5GAwgASgFEhoKEmxvZ19yZXRlbnRpb25fZGF5cxgNIAEoBRIcChR0cmFjZV9yZXRlbnRpb25fZGF5cxgOIAEoBRIdChVtZXRyaWNfcmV0ZW50aW9uX2RheXMYDyABKAUSJAocZXhwaXJlZF90b2tlbl9yZXRlbnRpb25fZGF5cxgQIAEoBRIZChFzZXJ2aWNlc19wZXJfZmlsZRgRIAEoBSKcAQoKU2l6ZUxpbWl0cxIWCg5taW5fY3B1X21pbGxpcxgBIAEoBRIWCg5tYXhfY3B1X21pbGxpcxgCIAEoBRIYChBtaW5fbWVtb3J5X2J5dGVzGAMgASgDEhgKEG1heF9tZW1vcnlfYnl0ZXMYBCABKAMSFAoMbWluX3JlcGxpY2FzGAUgASgFEhQKDG1heF9yZXBsaWNhcxgGIAEoBSIlCgdPcmdMaW5rEg0KBWxhYmVsGAEgASgJEgsKA3VybBgCIAEoCSK9AgoURGVmYXVsdFNlcnZpY2VDb25maWcSOwoMaGVhbHRoX2NoZWNrGAEgASgLMiUubG9jby5kZXBsb3ltZW50LnYxLkhlYWx0aENoZWNrQ29uZmlnEgsKA2NwdRgCIAEoCRIOCgZtZW1vcnkYAyABKAkSFAoMbWluX3JlcGxpY2FzGAQgASgFEhQKDG1heF9yZXBsaWNhcxgFIAEoBRISCgpjcHVfdGFyZ2V0GAggASgFEj4KDW9ic2VydmFiaWxpdHkYCSABKAsyJy5sb2NvLmRlcGxveW1lbnQudjEuT2JzZXJ2YWJpbGl0eUNvbmZpZxI5Cg5mYWlsdXJlX3BvbGljeRgLIAEoCzIhLmxvY28uZGVwbG95bWVudC52MS5GYWlsdXJlUG9saWN5SgQIBhAHSgQIBxAISgQIChALKpMBCg5EZXBsb3ltZW50TW9kZRIfChtERVBMT1lNRU5UX01PREVfVU5TUEVDSUZJRUQQABIfChtERVBMT1lNRU5UX01PREVfU0VMRl9IT1NURUQQARIdChlERVBMT1lNRU5UX01PREVfREVESUNBVEVEEAISIAocREVQTE9ZTUVOVF9NT0RFX01VTFRJX1RFTkFOVBADMmYKDUNvbmZpZ1NlcnZpY2USVQoJR2V0Q29uZmlnEiAubG9jby5jb25maWcudjEuR2V0Q29uZmlnUmVxdWVzdBohLmxvY28uY29uZmlnLnYxLkdldENvbmZpZ1Jlc3BvbnNlIgOQAgFCOlo4Z2l0aHViLmNvbS90ZWFtLWxvY28vbG9jby9nZW4vZ28vbG9jby9jb25maWcvdjE7Y29uZmlndjFiBnByb3RvMw", [file_google_protobuf_duration, file_loco_deployment_v1_deployment]);
+  fileDesc("Chtsb2NvL2NvbmZpZy92MS9jb25maWcucHJvdG8SDmxvY28uY29uZmlnLnYxIhIKEEdldENvbmZpZ1JlcXVlc3Qi/AQKEUdldENvbmZpZ1Jlc3BvbnNlEj4KEHNlcnZpY2VfZGVmYXVsdHMYASABKAsyJC5sb2NvLmNvbmZpZy52MS5EZWZhdWx0U2VydmljZUNvbmZpZxIXCg9taW5fY2xpX3ZlcnNpb24YAiABKAkSEgoKc2NoZW1hX3VybBgEIAEoCRIqCglvcmdfbGlua3MYBSADKAsyFy5sb2NvLmNvbmZpZy52MS5PcmdMaW5rEiYKHmFwaV90b2tlbl9tYXhfbGlmZXRpbWVfc2Vjb25kcxgGIAEoAxIvCgtzaXplX2xpbWl0cxgHIAEoCzIaLmxvY28uY29uZmlnLnYxLlNpemVMaW1pdHMSMQoMY291bnRfbGltaXRzGAggASgLMhsubG9jby5jb25maWcudjEuQ291bnRMaW1pdHMSOwoRaGlzdG9yeV9yZXRlbnRpb24YCSABKAsyIC5sb2NvLmNvbmZpZy52MS5IaXN0b3J5UmV0ZW50aW9uEj8KHG9ic2VydmFiaWxpdHlfbWF4X3RpbWVfcmFuZ2UYCiABKAsyGS5nb29nbGUucHJvdG9idWYuRHVyYXRpb24SEwoLYXBpX3ZlcnNpb24YCyABKAkSGAoQd2ViX2F1dGhfZW5hYmxlZBgMIAEoCBIWCg5kZWZhdWx0X3JlZ2lvbhgNIAEoCRI3Cg9kZXBsb3ltZW50X21vZGUYDiABKA4yHi5sb2NvLmNvbmZpZy52MS5EZXBsb3ltZW50TW9kZRI4Cg1jcm9uX2RlZmF1bHRzGA8gASgLMiEubG9jby5jb25maWcudjEuRGVmYXVsdENyb25Db25maWdKBAgDEARSBGF1dGgi6gEKEURlZmF1bHRDcm9uQ29uZmlnEgsKA2NwdRgBIAEoCRIOCgZtZW1vcnkYAiABKAkSFwoPdGltZW91dF9zZWNvbmRzGAMgASgFEg8KB3JldHJpZXMYBCABKAUSHAoUbWluX2ludGVydmFsX3NlY29uZHMYBSABKAUSPgoNb2JzZXJ2YWJpbGl0eRgGIAEoCzInLmxvY28uZGVwbG95bWVudC52MS5PYnNlcnZhYmlsaXR5Q29uZmlnEhsKE21heF90aW1lb3V0X3NlY29uZHMYByABKAUSEwoLbWF4X3JldHJpZXMYCCABKAUiYAoQSGlzdG9yeVJldGVudGlvbhIhChlidWlsZF9pbWFnZXNfcGVyX3Jlc291cmNlGAEgASgFEikKBmV2ZW50cxgCIAEoCzIZLmdvb2dsZS5wcm90b2J1Zi5EdXJhdGlvbiKcBAoLQ291bnRMaW1pdHMSFQoNb3Jnc19wZXJfdXNlchgBIAEoBRIaChJ3b3Jrc3BhY2VzX3Blcl9vcmcYAiABKAUSFwoPbWVtYmVyc19wZXJfb3JnGAMgASgFEhsKE2ludml0YXRpb25zX3Blcl9vcmcYBCABKAUSIgoaZW52aXJvbm1lbnRzX3Blcl93b3Jrc3BhY2UYBSABKAUSHwoXcmVzb3VyY2VzX3Blcl93b3Jrc3BhY2UYBiABKAUSHgoWd2ViaG9va3NfcGVyX3dvcmtzcGFjZRgHIAEoBRIZChF0b2tlbnNfcGVyX2VudGl0eRgIIAEoBRIcChRkb21haW5zX3Blcl9yZXNvdXJjZRgJIAEoBRIfChdzZWNyZXRzX3Blcl9lbnZpcm9ubWVudBgKIAEoBRIaChJkZXBsb3ltZW50X2hpc3RvcnkYCyABKAUSFQoNYnVpbGRfaGlzdG9yeRgMIAEoBRIaChJsb2dfcmV0ZW50aW9uX2RheXMYDSABKAUSHAoUdHJhY2VfcmV0ZW50aW9uX2RheXMYDiABKAUSHQoVbWV0cmljX3JldGVudGlvbl9kYXlzGA8gASgFEiQKHGV4cGlyZWRfdG9rZW5fcmV0ZW50aW9uX2RheXMYECABKAUSGQoRc2VydmljZXNfcGVyX2ZpbGUYESABKAUSGAoQY3Jvbl9ydW5faGlzdG9yeRgSIAEoBSKcAQoKU2l6ZUxpbWl0cxIWCg5taW5fY3B1X21pbGxpcxgBIAEoBRIWCg5tYXhfY3B1X21pbGxpcxgCIAEoBRIYChBtaW5fbWVtb3J5X2J5dGVzGAMgASgDEhgKEG1heF9tZW1vcnlfYnl0ZXMYBCABKAMSFAoMbWluX3JlcGxpY2FzGAUgASgFEhQKDG1heF9yZXBsaWNhcxgGIAEoBSIlCgdPcmdMaW5rEg0KBWxhYmVsGAEgASgJEgsKA3VybBgCIAEoCSK9AgoURGVmYXVsdFNlcnZpY2VDb25maWcSOwoMaGVhbHRoX2NoZWNrGAEgASgLMiUubG9jby5kZXBsb3ltZW50LnYxLkhlYWx0aENoZWNrQ29uZmlnEgsKA2NwdRgCIAEoCRIOCgZtZW1vcnkYAyABKAkSFAoMbWluX3JlcGxpY2FzGAQgASgFEhQKDG1heF9yZXBsaWNhcxgFIAEoBRISCgpjcHVfdGFyZ2V0GAggASgFEj4KDW9ic2VydmFiaWxpdHkYCSABKAsyJy5sb2NvLmRlcGxveW1lbnQudjEuT2JzZXJ2YWJpbGl0eUNvbmZpZxI5Cg5mYWlsdXJlX3BvbGljeRgLIAEoCzIhLmxvY28uZGVwbG95bWVudC52MS5GYWlsdXJlUG9saWN5SgQIBhAHSgQIBxAISgQIChALKpMBCg5EZXBsb3ltZW50TW9kZRIfChtERVBMT1lNRU5UX01PREVfVU5TUEVDSUZJRUQQABIfChtERVBMT1lNRU5UX01PREVfU0VMRl9IT1NURUQQARIdChlERVBMT1lNRU5UX01PREVfREVESUNBVEVEEAISIAocREVQTE9ZTUVOVF9NT0RFX01VTFRJX1RFTkFOVBADMmYKDUNvbmZpZ1NlcnZpY2USVQoJR2V0Q29uZmlnEiAubG9jby5jb25maWcudjEuR2V0Q29uZmlnUmVxdWVzdBohLmxvY28uY29uZmlnLnYxLkdldENvbmZpZ1Jlc3BvbnNlIgOQAgFCOlo4Z2l0aHViLmNvbS90ZWFtLWxvY28vbG9jby9nZW4vZ28vbG9jby9jb25maWcvdjE7Y29uZmlndjFiBnByb3RvMw", [file_google_protobuf_duration, file_loco_deployment_v1_deployment]);
 
 /**
  * @generated from message loco.config.v1.GetConfigRequest
@@ -112,6 +112,11 @@ export type GetConfigResponse = Message<"loco.config.v1.GetConfigResponse"> & {
    * @generated from field: loco.config.v1.DeploymentMode deployment_mode = 14;
    */
   deploymentMode: DeploymentMode;
+
+  /**
+   * @generated from field: loco.config.v1.DefaultCronConfig cron_defaults = 15;
+   */
+  cronDefaults?: DefaultCronConfig | undefined;
 };
 
 /**
@@ -191,6 +196,11 @@ export type GetConfigResponseJson = {
    * @generated from field: loco.config.v1.DeploymentMode deployment_mode = 14;
    */
   deploymentMode?: DeploymentModeJson;
+
+  /**
+   * @generated from field: loco.config.v1.DefaultCronConfig cron_defaults = 15;
+   */
+  cronDefaults?: DefaultCronConfigJson;
 };
 
 /**
@@ -199,6 +209,125 @@ export type GetConfigResponseJson = {
  */
 export const GetConfigResponseSchema: GenMessage<GetConfigResponse, {jsonType: GetConfigResponseJson}> = /*@__PURE__*/
   messageDesc(file_loco_config_v1_config, 1);
+
+/**
+ * DefaultCronConfig holds the values a cron job runs with when it sets none, and the shortest
+ * interval its schedule may have.
+ *
+ * @generated from message loco.config.v1.DefaultCronConfig
+ */
+export type DefaultCronConfig = Message<"loco.config.v1.DefaultCronConfig"> & {
+  /**
+   * e.g., "0.25"
+   *
+   * @generated from field: string cpu = 1;
+   */
+  cpu: string;
+
+  /**
+   * e.g., "256Mi"
+   *
+   * @generated from field: string memory = 2;
+   */
+  memory: string;
+
+  /**
+   * @generated from field: int32 timeout_seconds = 3;
+   */
+  timeoutSeconds: number;
+
+  /**
+   * @generated from field: int32 retries = 4;
+   */
+  retries: number;
+
+  /**
+   * A schedule whose scheduled times come closer together than this is refused.
+   *
+   * @generated from field: int32 min_interval_seconds = 5;
+   */
+  minIntervalSeconds: number;
+
+  /**
+   * @generated from field: loco.deployment.v1.ObservabilityConfig observability = 6;
+   */
+  observability?: ObservabilityConfig | undefined;
+
+  /**
+   * The largest timeout_seconds and retries a cron job may set.
+   *
+   * @generated from field: int32 max_timeout_seconds = 7;
+   */
+  maxTimeoutSeconds: number;
+
+  /**
+   * @generated from field: int32 max_retries = 8;
+   */
+  maxRetries: number;
+};
+
+/**
+ * DefaultCronConfig holds the values a cron job runs with when it sets none, and the shortest
+ * interval its schedule may have.
+ *
+ * @generated from message loco.config.v1.DefaultCronConfig
+ */
+export type DefaultCronConfigJson = {
+  /**
+   * e.g., "0.25"
+   *
+   * @generated from field: string cpu = 1;
+   */
+  cpu?: string;
+
+  /**
+   * e.g., "256Mi"
+   *
+   * @generated from field: string memory = 2;
+   */
+  memory?: string;
+
+  /**
+   * @generated from field: int32 timeout_seconds = 3;
+   */
+  timeoutSeconds?: number;
+
+  /**
+   * @generated from field: int32 retries = 4;
+   */
+  retries?: number;
+
+  /**
+   * A schedule whose scheduled times come closer together than this is refused.
+   *
+   * @generated from field: int32 min_interval_seconds = 5;
+   */
+  minIntervalSeconds?: number;
+
+  /**
+   * @generated from field: loco.deployment.v1.ObservabilityConfig observability = 6;
+   */
+  observability?: ObservabilityConfigJson;
+
+  /**
+   * The largest timeout_seconds and retries a cron job may set.
+   *
+   * @generated from field: int32 max_timeout_seconds = 7;
+   */
+  maxTimeoutSeconds?: number;
+
+  /**
+   * @generated from field: int32 max_retries = 8;
+   */
+  maxRetries?: number;
+};
+
+/**
+ * Describes the message loco.config.v1.DefaultCronConfig.
+ * Use `create(DefaultCronConfigSchema)` to create a new message.
+ */
+export const DefaultCronConfigSchema: GenMessage<DefaultCronConfig, {jsonType: DefaultCronConfigJson}> = /*@__PURE__*/
+  messageDesc(file_loco_config_v1_config, 2);
 
 /**
  * @generated from message loco.config.v1.HistoryRetention
@@ -245,7 +374,7 @@ export type HistoryRetentionJson = {
  * Use `create(HistoryRetentionSchema)` to create a new message.
  */
 export const HistoryRetentionSchema: GenMessage<HistoryRetention, {jsonType: HistoryRetentionJson}> = /*@__PURE__*/
-  messageDesc(file_loco_config_v1_config, 2);
+  messageDesc(file_loco_config_v1_config, 3);
 
 /**
  * CountLimits cap how many of each thing can exist. A create past a cap fails with
@@ -360,6 +489,14 @@ export type CountLimits = Message<"loco.config.v1.CountLimits"> & {
    * @generated from field: int32 services_per_file = 17;
    */
   servicesPerFile: number;
+
+  /**
+   * cron_run_history is how many runs a cron job keeps in each environment; older finished runs
+   * are deleted.
+   *
+   * @generated from field: int32 cron_run_history = 18;
+   */
+  cronRunHistory: number;
 };
 
 /**
@@ -475,6 +612,14 @@ export type CountLimitsJson = {
    * @generated from field: int32 services_per_file = 17;
    */
   servicesPerFile?: number;
+
+  /**
+   * cron_run_history is how many runs a cron job keeps in each environment; older finished runs
+   * are deleted.
+   *
+   * @generated from field: int32 cron_run_history = 18;
+   */
+  cronRunHistory?: number;
 };
 
 /**
@@ -482,7 +627,7 @@ export type CountLimitsJson = {
  * Use `create(CountLimitsSchema)` to create a new message.
  */
 export const CountLimitsSchema: GenMessage<CountLimits, {jsonType: CountLimitsJson}> = /*@__PURE__*/
-  messageDesc(file_loco_config_v1_config, 3);
+  messageDesc(file_loco_config_v1_config, 4);
 
 /**
  * SizeLimits are the inclusive bounds a service's CPU, memory and replica counts must
@@ -565,7 +710,7 @@ export type SizeLimitsJson = {
  * Use `create(SizeLimitsSchema)` to create a new message.
  */
 export const SizeLimitsSchema: GenMessage<SizeLimits, {jsonType: SizeLimitsJson}> = /*@__PURE__*/
-  messageDesc(file_loco_config_v1_config, 4);
+  messageDesc(file_loco_config_v1_config, 5);
 
 /**
  * @generated from message loco.config.v1.OrgLink
@@ -602,7 +747,7 @@ export type OrgLinkJson = {
  * Use `create(OrgLinkSchema)` to create a new message.
  */
 export const OrgLinkSchema: GenMessage<OrgLink, {jsonType: OrgLinkJson}> = /*@__PURE__*/
-  messageDesc(file_loco_config_v1_config, 5);
+  messageDesc(file_loco_config_v1_config, 6);
 
 /**
  * DefaultServiceConfig contains default values for service deployments.
@@ -725,7 +870,7 @@ export type DefaultServiceConfigJson = {
  * Use `create(DefaultServiceConfigSchema)` to create a new message.
  */
 export const DefaultServiceConfigSchema: GenMessage<DefaultServiceConfig, {jsonType: DefaultServiceConfigJson}> = /*@__PURE__*/
-  messageDesc(file_loco_config_v1_config, 6);
+  messageDesc(file_loco_config_v1_config, 7);
 
 /**
  * DeploymentMode says who runs a Loco install and who shares it.

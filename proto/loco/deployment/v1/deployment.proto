@@ -181,11 +181,54 @@ message ServiceRouting {
   int32 idle_timeout = 2;
 }
 
+// CronDeploymentSpec is the deployment specification for CRON type resources: one version of the
+// job, its container and its schedule together.
+message CronDeploymentSpec {
+  BuildSource build = 1 [(buf.validate.field).required = true];
+  // The variables each run gets, written and resolved like ServiceDeploymentSpec.env.
+  map<string, string> env = 2;
+  // command replaces the image entrypoint; without it the image's ENTRYPOINT runs.
+  repeated string command = 3 [(buf.validate.field).repeated = {
+    max_items: 100
+    items: {
+      string: {min_len: 1}
+    }
+  }];
+  // args replaces the image CMD; without it the image's CMD is passed to the entrypoint.
+  repeated string args = 4 [(buf.validate.field).repeated.max_items = 100];
+  // The API assigns the installation target when recording this immutable snapshot.
+  string platform = 5;
+  // Defaults to the environment configuration when omitted; stored in the deployment snapshot.
+  ObservabilityConfig observability = 6;
+  // The CPU and memory of a run in each region, keyed by region name; a cron job has no replicas
+  // or autoscaling. Each region runs the schedule on its own, so a job in two regions runs twice
+  // per scheduled time. In a request, an entry overrides the environment's region target; the
+  // stored snapshot carries every target region filled in.
+  map<string, RegionDeploymentTarget> regions = 7;
+  // A five-field cron expression or a macro such as @hourly; empty in a request uses the
+  // environment's schedule.
+  string schedule = 8 [(buf.validate.field).string.max_len = 128];
+  // The IANA time zone the schedule is read in; empty in a request uses the environment's, and
+  // the stored snapshot carries UTC when neither sets one.
+  string time_zone = 9 [(buf.validate.field).string.max_len = 64];
+  // How long a run may take, retries included, before Loco stops it as timed out.
+  optional int32 timeout_seconds = 10 [(buf.validate.field).int32 = {
+    gte: 1
+    lte: 86400
+  }];
+  // How many times a failed run starts again.
+  optional int32 retries = 11 [(buf.validate.field).int32 = {
+    gte: 0
+    lte: 5
+  }];
+}
+
 // DeploymentSpec is the immutable runtime snapshot for a deployment.
 // Uses oneof to support different resource types.
 message DeploymentSpec {
   oneof spec {
     ServiceDeploymentSpec service = 1;
+    CronDeploymentSpec cron = 2;
   }
 }
 

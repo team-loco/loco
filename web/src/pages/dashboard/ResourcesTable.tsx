@@ -93,6 +93,8 @@ function statusNote(item: EnvResource): string {
 			return regionNote(item);
 		case ResourceStatus.HEALTHY:
 			return regionNote(item);
+		case ResourceStatus.PAUSED:
+			return regionNote(item);
 		case ResourceStatus.UNSPECIFIED:
 			return "";
 	}

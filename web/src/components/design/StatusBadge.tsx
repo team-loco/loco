@@ -24,6 +24,8 @@ export function resourceStatusStyle(status: ResourceStatus | undefined): StatusS
 			return { label: "Unavailable", glyph: "err" };
 		case ResourceStatus.UNKNOWN:
 			return { label: "Unknown", glyph: "off" };
+		case ResourceStatus.PAUSED:
+			return { label: "Paused", glyph: "paused" };
 		case ResourceStatus.UNSPECIFIED:
 			return { label: "Pending", glyph: "draft" };
 		case undefined:
@@ -65,6 +67,7 @@ const TONE: Record<Glyph, Tone> = {
 	warn: "warn",
 	err: "err",
 	off: "neutral",
+	paused: "neutral",
 	draft: "neutral",
 };
 

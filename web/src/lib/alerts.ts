@@ -29,6 +29,8 @@ function unhealthy(status: ResourceStatus): boolean {
 			return false;
 		case ResourceStatus.HEALTHY:
 			return false;
+		case ResourceStatus.PAUSED:
+			return false;
 		case ResourceStatus.UNSPECIFIED:
 			return false;
 	}

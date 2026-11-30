@@ -111,6 +111,9 @@ var declared = map[string][]string{
 	resourcev1connect.ResourceServiceScaleResourceProcedure:   {ResourceScaled},
 	resourcev1connect.ResourceServiceRestartResourceProcedure: {ResourceRestarted},
 	resourcev1connect.ResourceServiceTransferPartialProcedure: {ResourceTransferred},
+	resourcev1connect.ResourceServiceTriggerCronRunProcedure:  {ResourceRunTriggered},
+	resourcev1connect.ResourceServiceCancelCronRunProcedure:   {CronRunCancelRequested},
+	resourcev1connect.ResourceServiceSetCronPausedProcedure:   {ResourcePaused, ResourceResumed},
 
 	secretv1connect.SecretServiceSetSecretsProcedure:            {SecretSet},
 	secretv1connect.SecretServiceDeleteSecretsProcedure:         {SecretDeleted},
