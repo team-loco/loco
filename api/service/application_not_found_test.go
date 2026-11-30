@@ -60,6 +60,9 @@ func TestApplicationNotFound(t *testing.T) {
 			if tc.host == "missing.example.com" && !strings.Contains(w.Body.String(), want) {
 				t.Fatal("expected the requested host")
 			}
+			if tc.host == "<script>" && !strings.Contains(w.Body.String(), "Nothing is deployed at this address.") {
+				t.Fatal("expected the generic address for an invalid host")
+			}
 			if w.Header().Get("Cache-Control") != "no-store" {
 				t.Fatal("error page must not be cached")
 			}
