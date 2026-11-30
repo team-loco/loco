@@ -1,3 +1,5 @@
+import { CronMissedReason, CronRunOutcome } from "@gen/loco/deployment/v1/cron_pb";
+import type { StatusStyle } from "@/components/design/StatusBadge";
 import type { Deployment } from "@gen/loco/deployment/v1/deployment_pb";
 import type { CronSpec, Resource } from "@gen/loco/resource/v1/resource_pb";
 
@@ -88,6 +90,12 @@ export function describeSchedule(schedule: string): string {
 	return text;
 }
 
+/** The schedule in words with its time zone; empty means UTC. */
+export function scheduleSummary(schedule: string, timeZone: string): string {
+	const words = describeSchedule(schedule);
+	return words === schedule.trim() ? words : `${words} (${timeZone === "" ? "UTC" : timeZone})`;
+}
+
 const SCHEDULE_HINT = "Use five fields, such as 0 3 * * *, or a macro such as @daily.";
 
 /** A shape check the API repeats with the full parser; null when the text could be a schedule. */
@@ -112,3 +120,35 @@ export function cronSchedule(resource: Resource, environmentId: string, deployme
 /** The note shown whenever a cron job is set to run in more than one region. */
 export const MULTI_REGION_NOTE =
 	"This job runs once in each region at every scheduled time, so it must be safe to run more than once.";
+
+const OUTCOMES: Record<CronRunOutcome, StatusStyle> = {
+	[CronRunOutcome.UNSPECIFIED]: { label: "Unknown", glyph: "off" },
+	[CronRunOutcome.PENDING]: { label: "Queued", glyph: "draft" },
+	[CronRunOutcome.RUNNING]: { label: "Running", glyph: "spin" },
+	[CronRunOutcome.SUCCEEDED]: { label: "Succeeded", glyph: "ok" },
+	[CronRunOutcome.FAILED]: { label: "Failed", glyph: "err" },
+	[CronRunOutcome.TIMED_OUT]: { label: "Timed out", glyph: "err" },
+	[CronRunOutcome.CANCELED]: { label: "Canceled", glyph: "off" },
+};
+
+export function outcomeStyle(outcome: CronRunOutcome): StatusStyle {
+	return OUTCOMES[outcome];
+}
+
+/** Whether a run still holds its job's single run slot. */
+export function isActiveOutcome(outcome: CronRunOutcome): boolean {
+	return outcome === CronRunOutcome.PENDING || outcome === CronRunOutcome.RUNNING;
+}
+
+const MISSED: Record<CronMissedReason, string> = {
+	[CronMissedReason.UNSPECIFIED]: "Unknown reason",
+	[CronMissedReason.CLUSTER_DOWN]: "The cluster was down",
+	[CronMissedReason.STILL_RUNNING]: "Still running",
+	[CronMissedReason.PAUSED]: "Paused",
+	[CronMissedReason.BACKLOG]: "Waiting to save finished runs",
+	[CronMissedReason.SCHEDULE_CHANGED]: "The schedule changed",
+};
+
+export function missedReasonLabel(reason: CronMissedReason): string {
+	return MISSED[reason];
+}

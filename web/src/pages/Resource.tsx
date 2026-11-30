@@ -13,7 +13,9 @@ import { createDeployment } from "@gen/loco/deployment/v1/deployment-DeploymentS
 import { DeploymentTrigger, type Deployment } from "@gen/loco/deployment/v1/deployment_pb";
 import { deleteResource, getResource } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
 import { listSecrets } from "@gen/loco/secret/v1/secret-SecretService_connectquery";
+import { ResourceType } from "@gen/loco/resource/v1/resource_pb";
 import { Scope } from "@gen/loco/token/v1/token_pb";
+import { CronPage } from "@/pages/cron/CronPage";
 
 import { DeleteResourceDialog } from "@/components/DeleteResourceDialog";
 import { InlineCode, InlineCodeList, withCode } from "@/components/design/InlineCode";
@@ -205,6 +207,17 @@ function ResourcePage({ resourceId }: { resourceId: string }) {
 			</Page>
 		);
 	}
+
+	if (resource.type === ResourceType.CRON)
+		return (
+			<CronPage
+				resource={resource}
+				environmentId={environmentId}
+				deployments={deployments}
+				currentDeployments={currentDeployments}
+				refresh={refresh}
+			/>
+		);
 
 	const environment = environmentStatus(resource, environmentId);
 	const configuration = resourceConfiguration(resource, environmentId ?? "");
