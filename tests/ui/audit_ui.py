@@ -406,7 +406,6 @@ VALUES('workspace.created','{org}','{shared}','system','none',jsonb_build_object
     # Event ID and Target show by default; each event ID is distinct and copyable.
     table = page.get_by_role("table", name="Audit events")
     expect(table.get_by_role("columnheader", name="Target")).to_be_visible()
-    expect(table.get_by_role("columnheader", name="Where")).to_have_count(0)
     event_ids = table.get_by_role("button", name="Copy event ID")
     expect(event_ids.first).to_be_visible()
     id_texts = (
@@ -535,11 +534,17 @@ VALUES('workspace.created','{org}','{shared}','system','none',jsonb_build_object
     # The search matches a workspace name: the sibling workspace names events on its resources.
     with expect_rpc(page, "ListAudit", lambda body: body.get("query") == "sibling"):
         search_for("sibling")
-    expect(
+    page.get_by_role("button", name="Add column", exact=True).click()
+    page.get_by_role("checkbox", name="Workspace").click()
+    page.keyboard.press("Escape")
+    created_row = (
         page.get_by_role("table", name="Audit events")
         .locator("tbody tr[data-interactive]")
         .filter(has_text="Created a resource")
-    ).to_contain_text("inventory")
+    )
+    expect(created_row).to_contain_text("inventory")
+    expect(created_row).to_contain_text("sibling")
+    page.get_by_role("button", name="Remove column Workspace", exact=True).click()
     clear_query()
     expect(rows).to_have_count(50)
     # Typing @ lists every audit field; typing a field lists its values with their counts.

@@ -100,7 +100,7 @@ test("rows name where an event happened from the IDs the caller can read", () =>
 	});
 	expect(auditRow(removedHook, new Map(), names).detail).toBe("https://x.test/h");
 	const orgEvent = auditRow(entry({ type: "org.updated", orgId: "o1" }), new Map(), new Map([["o1", "acme"]]));
-	expect(orgEvent.workspace).toBe("Organization");
+	expect(orgEvent.workspace).toBe("");
 	expect(orgEvent.org).toBe("acme");
 	expect(auditRow(entry({ type: "org.updated", orgId: "o2", orgName: "labs" }), new Map(), new Map()).org).toBe("labs");
 	const installation = auditRow(entry({ type: "cluster.paused" }), new Map(), names);

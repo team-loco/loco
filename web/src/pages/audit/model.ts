@@ -151,7 +151,6 @@ export interface AuditRow {
 	outcome: Outcome | null;
 	/** The organization name, or "Installation" for an event that belongs to none. */
 	org: string;
-	/** The workspace name, or "Organization" for an organization's own event. */
 	workspace: string;
 	resource: string;
 	environment: string;
@@ -170,7 +169,7 @@ export function auditRow(
 	// A deleted resource has no live name; an event about it records the name it had.
 	const name = (id: string) =>
 		names.get(id) ?? (event.subjectId === id ? dataText(event.data, "name") : undefined) ?? formatShortId(id);
-	const workspace = event.workspaceId === "" ? (event.orgId === "" ? "" : "Organization") : name(event.workspaceId);
+	const workspace = event.workspaceId === "" ? "" : name(event.workspaceId);
 	const resource = event.resourceId === "" ? "" : name(event.resourceId);
 	return {
 		event,
