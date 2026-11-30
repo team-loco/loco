@@ -93,7 +93,7 @@ loco resource cancel nightly-backup --run 0199b6c4-5d1e-7f00-8000-000000000001
 loco resource logs nightly-backup --run 0199b6c4-5d1e-7f00-8000-000000000001
 ```
 
-`pause` stops scheduled runs in one environment and records each scheduled time as missed; a run already going finishes. `resume` starts the schedule again without running the times it missed. `cancel --run` stops a pending or running run; a run that already ended stays as it is. `logs --run` prints the logs of every attempt of one run, from a minute before it started to a minute after it ended. A run that has not started yet has no logs.
+`pause` stops scheduled runs in one environment and records each scheduled time as missed; a run already going finishes. `resume` starts the schedule again without running the times it missed. `cancel --run` stops a pending or running run; a running run shows `canceled` once its cluster has stopped it, and a run that already ended stays as it is. `logs --run` prints the logs of every attempt of one run, from a minute before it started to a minute after it ended. A run that has not started yet has no logs.
 
 `restart` refuses a cron job, and `scale` refuses `--replicas` on one; `--cpu` and `--memory` change the size of its runs.
 

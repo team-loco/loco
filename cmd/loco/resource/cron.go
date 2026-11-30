@@ -391,12 +391,16 @@ func cancelRun(cmd *cobra.Command, name, runID string) error {
 	if err != nil {
 		return fmt.Errorf("cancel run %s: %w", runID, err)
 	}
-	run := resp.GetRun()
-	if run.GetOutcome() != deploymentv1.CronRunOutcome_CRON_RUN_OUTCOME_CANCELED {
-		_, err = fmt.Fprintf(cmd.OutOrStdout(), "Run %s of %s had already ended: %s.\n", runID, name, outcomeLabel(run))
-		return err
+	run, out := resp.GetRun(), cmd.OutOrStdout()
+	switch {
+	case run.GetOutcome() == deploymentv1.CronRunOutcome_CRON_RUN_OUTCOME_CANCELED:
+		_, err = fmt.Fprintf(out, "Canceled run %s of %s in %s.\n", runID, name, run.GetRegion())
+	case finished(run.GetOutcome()):
+		_, err = fmt.Fprintf(out, "Run %s of %s had already ended: %s.\n", runID, name, outcomeLabel(run))
+	default:
+		_, err = fmt.Fprintf(out, "Stopping run %s of %s in %s; it shows canceled once its cluster stops it.\n",
+			runID, name, run.GetRegion())
 	}
-	_, err = fmt.Fprintf(cmd.OutOrStdout(), "Canceled run %s of %s in %s.\n", runID, name, run.GetRegion())
 	return err
 }
 

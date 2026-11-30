@@ -12,8 +12,69 @@ fakeapi cron-paused false
 fakeapi cron-outcome running
 exec loco resource run backup
 exec loco resource cancel backup --run 00000000-0000-7000-8000-000000000912
-stdout '^Canceled run 00000000-0000-7000-8000-000000000912 of backup in us-ca-1\.$'
+stdout '^Stopping run 00000000-0000-7000-8000-000000000912 of backup in us-ca-1; it shows canceled once its cluster stops it\.$'
 fakeapi cron-canceled 00000000-0000-7000-8000-000000000912
+
+fakeapi cron-outcome pending
+exec loco resource run backup
+exec loco resource cancel backup --run 00000000-0000-7000-8000-000000000913
+stdout '^Canceled run 00000000-0000-7000-8000-000000000913 of backup in us-ca-1\.$'
+
+exec loco resource cancel backup --run 00000000-0000-7000-8000-000000000901
+stdout 'had already ended: succeeded'
+
+! exec loco resource restart backup
+stderr '(?i)backup is a cron job and has no replicas to restart; start a run with loco resource run'
+
+! exec loco resource scale backup --replicas 2
+stderr '(?i)backup is a cron job and runs one run at a time'
+
+exec loco resource scale backup --cpu 200m
+stdout 'Scaled cron job backup'
+
+! exec loco resource cancel backup --run 00000000-0000-7000-8000-000000000901 --env production
+stderr '(?i)none of the others can be'
+
+-- home/.loco/credentials.json --
+{"Host":"${LOCO_HOST}","ExpiresAt":"2099-01-01T00:00:00Z","Token":"test-token","RefreshToken":""}
+-- home/.loco/config.yaml --
+organization:
+  name: acme
+  id: "1"
+workspace:
+  name: production
+  id: "2"
+
+fakeapi cron-canceled 00000000-0000-7000-8000-000000000912
+
+exec loco resource run backup
+exec loco resource cancel backup --run 00000000-0000-7000-8000-000000000913
+stdout '^Canceled run 00000000-0000-7000-8000-000000000913 of backup in us-ca-1\.
+exec loco resource cancel backup --run 00000000-0000-7000-8000-000000000901
+stdout 'had already ended: succeeded'
+
+! exec loco resource restart backup
+stderr '(?i)backup is a cron job and has no replicas to restart; start a run with loco resource run'
+
+! exec loco resource scale backup --replicas 2
+stderr '(?i)backup is a cron job and runs one run at a time'
+
+exec loco resource scale backup --cpu 200m
+stdout 'Scaled cron job backup'
+
+! exec loco resource cancel backup --run 00000000-0000-7000-8000-000000000901 --env production
+stderr '(?i)none of the others can be'
+
+-- home/.loco/credentials.json --
+{"Host":"${LOCO_HOST}","ExpiresAt":"2099-01-01T00:00:00Z","Token":"test-token","RefreshToken":""}
+-- home/.loco/config.yaml --
+organization:
+  name: acme
+  id: "1"
+workspace:
+  name: production
+  id: "2"
+
 
 exec loco resource cancel backup --run 00000000-0000-7000-8000-000000000901
 stdout 'had already ended: succeeded'

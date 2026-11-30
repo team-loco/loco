@@ -43,7 +43,7 @@ func cmdFakeCron(ts *testscript.TestScript, api *fakeAPI, neg bool, args []strin
 		}
 		addFakeCron(api.platform, args[1], args[2:])
 	case "cron-outcome":
-		requireArgs(ts, neg, args, 2, "fakeapi cron-outcome <succeeded|failed|running>")
+		requireArgs(ts, neg, args, 2, "fakeapi cron-outcome <succeeded|failed|running|pending>")
 		value := deploymentv1.CronRunOutcome_value["CRON_RUN_OUTCOME_"+strings.ToUpper(args[1])]
 		cron.outcome = deploymentv1.CronRunOutcome(value)
 	case "cron-triggered":
@@ -168,7 +168,8 @@ func (s *fakeResourceService) GetCronRun(
 		if run.GetId() != req.GetRunId() {
 			continue
 		}
-		if run.GetOutcome() == deploymentv1.CronRunOutcome_CRON_RUN_OUTCOME_PENDING {
+		advance := s.api.platform.cron.outcome != deploymentv1.CronRunOutcome_CRON_RUN_OUTCOME_PENDING
+		if advance && run.GetOutcome() == deploymentv1.CronRunOutcome_CRON_RUN_OUTCOME_PENDING {
 			run.Outcome = s.api.platform.cron.outcome
 			run.StartedAt, run.JobName = timestamppb.Now(), fakeJobName+"-now"
 			if run.GetOutcome() != deploymentv1.CronRunOutcome_CRON_RUN_OUTCOME_RUNNING {
@@ -239,7 +240,7 @@ func (s *fakeResourceService) CancelCronRun(
 			continue
 		}
 		s.api.platform.cron.canceled = append(s.api.platform.cron.canceled, run.GetId())
-		if run.GetFinishedAt() == nil {
+		if run.GetOutcome() == deploymentv1.CronRunOutcome_CRON_RUN_OUTCOME_PENDING {
 			run.Outcome = deploymentv1.CronRunOutcome_CRON_RUN_OUTCOME_CANCELED
 		}
 		return &resourcev1.CancelCronRunResponse{Run: run}, nil
