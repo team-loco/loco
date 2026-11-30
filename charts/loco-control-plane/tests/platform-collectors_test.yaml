@@ -168,3 +168,13 @@ tests:
                     app.kubernetes.io/instance: regional
                     app.kubernetes.io/name: cluster-collector
             ports: [{protocol: TCP, port: 5518}]
+
+  - it: excludes storage stdout from platform ingestion by default
+    set:
+      platformTelemetry.enabled: true
+    template: templates/platform-collectors.yaml
+    documentIndex: 1
+    asserts:
+      - matchRegex:
+          path: data.relay
+          pattern: 'resource\.attributes\["service\.name"\] == "clickhouse"'

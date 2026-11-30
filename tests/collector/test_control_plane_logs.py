@@ -279,7 +279,8 @@ def test_control_plane_logs_preserve_typed_fields_and_drop_export_feedback(tmp_p
 
 
 @pytest.mark.parametrize("chart", ["loco-control-plane", "loco-worker"])
-def test_host_log_exclusions_break_storage_feedback(tmp_path, chart):
+@pytest.mark.parametrize("custom", [False, True])
+def test_host_log_exclusions_break_storage_feedback(tmp_path, chart, custom):
     from helpers import collector_relays
     from test_platform_telemetry import configured
 
@@ -291,6 +292,8 @@ def test_host_log_exclusions_break_storage_feedback(tmp_path, chart):
             ]
         }
     }
+    if not custom:
+        settings = {}
     if chart == "loco-control-plane":
         documents = render_chart(
             chart,
@@ -350,9 +353,12 @@ def test_host_log_exclusions_break_storage_feedback(tmp_path, chart):
                 for scope in resource["scopeLogs"]
                 for record in scope["logRecords"]
             ],
-            1,
+            1 if custom else 2,
         )
-    assert received == [{"stringValue": "request served"}]
+    expected = [{"stringValue": "request served"}]
+    if not custom:
+        expected.insert(0, {"stringValue": "host-private: diagnostic"})
+    assert received == expected
     print(
         f"{chart}: storage errors and custom host exclusions dropped; API logs retained"
     )

@@ -264,6 +264,15 @@ def handle(route):
             body=json.dumps(query_syntax_error("unclosed (")),
         )
         return
+    if mode[0] == "storage-error":
+        route.fulfill(
+            status=503,
+            json={
+                "code": "unavailable",
+                "message": "Telemetry storage has reached a memory limit.",
+            },
+        )
+        return
     if mode[0] == "drawer-error" and route.request.url.endswith("/GetTrace"):
         route.fulfill(
             status=500,
@@ -939,7 +948,7 @@ with session(out) as browser:
     drawer.get_by_text("The selected span is unavailable.", exact=True).wait_for()
     drawer.get_by_role("button", name="Close", exact=True).click()
     expect(drawer).to_have_count(0)
-    mode[0] = "drawer-error"
+    mode[0] = "storage-error"
     page.goto(state["ui_url"] + base + "&trace=" + trace)
     failed_drawer = page.get_by_role("dialog", name="Trace", exact=True)
     expect(
@@ -2250,7 +2259,7 @@ with session(out) as browser:
     page.clock.run_for(5000)
     wait_for_reads(reads + 1)
     expect(arriving).to_be_visible()
-    mode[0] = "drawer-error"
+    mode[0] = "storage-error"
     page.clock.run_for(5000)
     drawer = page.get_by_role("dialog", name=root_name)
     expect(

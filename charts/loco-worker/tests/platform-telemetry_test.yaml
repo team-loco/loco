@@ -211,3 +211,11 @@ tests:
       - notContains:
           path: spec.template.spec.containers[0].env
           content: {name: LOCO_CAPACITY_METRICS_ADDRESS, value: ":9465"}
+
+  - it: excludes storage stdout from platform ingestion by default
+    template: templates/collectors/collector-configs.yaml
+    documentSelector: {path: metadata.name, value: node-collector-agent}
+    asserts:
+      - matchRegex:
+          path: data.relay
+          pattern: 'resource\.attributes\["service\.name"\] == "clickhouse"'
