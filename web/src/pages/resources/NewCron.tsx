@@ -216,7 +216,7 @@ function CronForm({ orgId, workspaceId, env }: { orgId: string; workspaceId: str
 			</DialogBody>
 			<DialogFooter>
 				<DialogClose render={<Button type="button" variant="outline" />}>Cancel</DialogClose>
-				<Button type="submit" disabled={create.isPending}>
+				<Button type="submit" disabled={create.isPending || !taken.ready}>
 					{create.isPending ? "Creating" : "Create cron job"}
 				</Button>
 			</DialogFooter>

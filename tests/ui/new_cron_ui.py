@@ -141,13 +141,30 @@ with session(out) as browser:
     assert not errors, errors
     context.close()
 
-    # Renaming waits for the workspace names, so the duplicate check always runs.
+    # Saving or creating waits for the workspace names, so the duplicate check always runs.
+    def hold_names(context):
+        held = []
+        holding = [True]
+
+        def handle(route):
+            if holding[0]:
+                held.append(route)
+            else:
+                route.continue_()
+
+        context.route(
+            "**/loco.resource.v1.ResourceService/ListWorkspaceResources", handle
+        )
+
+        def release():
+            holding[0] = False
+            for route in held:
+                route.continue_()
+
+        return release
+
     context, page, errors = open_page(browser, "owner")
-    names_requests = []
-    context.route(
-        "**/loco.resource.v1.ResourceService/ListWorkspaceResources",
-        lambda route: names_requests.append(route),
-    )
+    release = hold_names(context)
     page.goto(base + f"/resource/{resource}?env=production&tab=settings")
     general = page.locator("#set-general")
     general.get_by_role("textbox", name="Name", exact=True).fill("renamed-backup")
@@ -155,11 +172,25 @@ with session(out) as browser:
     expect(save).to_be_disabled()
     save.locator("xpath=..").hover()
     expect(
-        page.get_by_text("Resource names must load before saving", exact=True)
+        page.get_by_text("Resource names must load before saving.", exact=True)
     ).to_be_visible()
-    context.unroute("**/loco.resource.v1.ResourceService/ListWorkspaceResources")
-    for request in names_requests:
-        request.continue_()
+    release()
     expect(save).to_be_enabled()
+    assert not errors, errors
+    context.close()
+
+    context, page, errors = open_page(browser, "owner")
+    release = hold_names(context)
+    page.goto(base + "/resources?env=production")
+    page.get_by_role("button", name="New resource", exact=True).click()
+    page.get_by_role("menuitem", name="New cron job", exact=True).click()
+    dialog = page.get_by_role("dialog", name="New cron job", exact=True)
+    dialog.get_by_role("textbox", name="Container image", exact=True).fill(
+        "example.invalid/other:1"
+    )
+    create = dialog.get_by_role("button", name="Create cron job", exact=True)
+    expect(create).to_be_disabled()
+    release()
+    expect(create).to_be_enabled()
     assert not errors, errors
     context.close()
