@@ -8,6 +8,7 @@ package resourcev1
 
 import (
 	_ "buf.build/gen/go/bufbuild/protovalidate/protocolbuffers/go/buf/validate"
+	v13 "github.com/team-loco/loco/gen/go/loco/audit/v1"
 	v12 "github.com/team-loco/loco/gen/go/loco/capacity/v1"
 	v1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
 	v11 "github.com/team-loco/loco/gen/go/loco/domain/v1"
@@ -520,7 +521,7 @@ type CronSpec struct {
 	Schedule string `protobuf:"bytes,2,opt,name=schedule,proto3" json:"schedule,omitempty"`
 	// The IANA time zone the schedule is read in; empty is UTC.
 	TimeZone string `protobuf:"bytes,3,opt,name=time_zone,json=timeZone,proto3" json:"time_zone,omitempty"`
-	// A paused job starts no scheduled run and refuses Run now.
+	// A paused job starts no scheduled run; Run now still starts one.
 	Paused bool `protobuf:"varint,4,opt,name=paused,proto3" json:"paused,omitempty"`
 	// How long a run may take, retries included; unset uses the installation default.
 	TimeoutSeconds *int32 `protobuf:"varint,5,opt,name=timeout_seconds,json=timeoutSeconds,proto3,oneof" json:"timeout_seconds,omitempty"`
@@ -4432,11 +4433,286 @@ func (*SetCronPausedResponse) Descriptor() ([]byte, []int) {
 	return file_loco_resource_v1_resource_proto_rawDescGZIP(), []int{60}
 }
 
+type QueryCronActivityRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	EnvironmentId string                 `protobuf:"bytes,1,opt,name=environment_id,json=environmentId,proto3" json:"environment_id,omitempty"`
+	// Cron jobs of the environment's workspace; those the caller cannot read are left out.
+	ResourceIds []string `protobuf:"bytes,2,rep,name=resource_ids,json=resourceIds,proto3" json:"resource_ids,omitempty"`
+	// Only runs in this region; empty counts every region.
+	Region string `protobuf:"bytes,3,opt,name=region,proto3" json:"region,omitempty"`
+	// The window holds the runs scheduled from start_time up to, not including, end_time.
+	StartTime     *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=start_time,json=startTime,proto3" json:"start_time,omitempty"`
+	EndTime       *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=end_time,json=endTime,proto3" json:"end_time,omitempty"`
+	BucketCount   int32                  `protobuf:"varint,6,opt,name=bucket_count,json=bucketCount,proto3" json:"bucket_count,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *QueryCronActivityRequest) Reset() {
+	*x = QueryCronActivityRequest{}
+	mi := &file_loco_resource_v1_resource_proto_msgTypes[61]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *QueryCronActivityRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*QueryCronActivityRequest) ProtoMessage() {}
+
+func (x *QueryCronActivityRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_loco_resource_v1_resource_proto_msgTypes[61]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use QueryCronActivityRequest.ProtoReflect.Descriptor instead.
+func (*QueryCronActivityRequest) Descriptor() ([]byte, []int) {
+	return file_loco_resource_v1_resource_proto_rawDescGZIP(), []int{61}
+}
+
+func (x *QueryCronActivityRequest) GetEnvironmentId() string {
+	if x != nil {
+		return x.EnvironmentId
+	}
+	return ""
+}
+
+func (x *QueryCronActivityRequest) GetResourceIds() []string {
+	if x != nil {
+		return x.ResourceIds
+	}
+	return nil
+}
+
+func (x *QueryCronActivityRequest) GetRegion() string {
+	if x != nil {
+		return x.Region
+	}
+	return ""
+}
+
+func (x *QueryCronActivityRequest) GetStartTime() *timestamppb.Timestamp {
+	if x != nil {
+		return x.StartTime
+	}
+	return nil
+}
+
+func (x *QueryCronActivityRequest) GetEndTime() *timestamppb.Timestamp {
+	if x != nil {
+		return x.EndTime
+	}
+	return nil
+}
+
+func (x *QueryCronActivityRequest) GetBucketCount() int32 {
+	if x != nil {
+		return x.BucketCount
+	}
+	return 0
+}
+
+// QueryCronActivityResponse holds one entry per cron job configured in the environment, ordered by resource_id.
+type QueryCronActivityResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Crons         []*CronActivity        `protobuf:"bytes,1,rep,name=crons,proto3" json:"crons,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *QueryCronActivityResponse) Reset() {
+	*x = QueryCronActivityResponse{}
+	mi := &file_loco_resource_v1_resource_proto_msgTypes[62]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *QueryCronActivityResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*QueryCronActivityResponse) ProtoMessage() {}
+
+func (x *QueryCronActivityResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_loco_resource_v1_resource_proto_msgTypes[62]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use QueryCronActivityResponse.ProtoReflect.Descriptor instead.
+func (*QueryCronActivityResponse) Descriptor() ([]byte, []int) {
+	return file_loco_resource_v1_resource_proto_rawDescGZIP(), []int{62}
+}
+
+func (x *QueryCronActivityResponse) GetCrons() []*CronActivity {
+	if x != nil {
+		return x.Crons
+	}
+	return nil
+}
+
+// CronActivity is one cron job's runs and schedule in the environment.
+type CronActivity struct {
+	state      protoimpl.MessageState `protogen:"open.v1"`
+	ResourceId string                 `protobuf:"bytes,1,opt,name=resource_id,json=resourceId,proto3" json:"resource_id,omitempty"`
+	// The nonempty buckets, ordered by index.
+	Buckets []*v1.CronRunBucket `protobuf:"bytes,2,rep,name=buckets,proto3" json:"buckets,omitempty"`
+	Stats   *v1.CronRunStats    `protobuf:"bytes,3,opt,name=stats,proto3" json:"stats,omitempty"`
+	// The newest succeeded, failed or timed-out run in any region; unset before the first.
+	LastFinishedRun *v1.CronRun `protobuf:"bytes,4,opt,name=last_finished_run,json=lastFinishedRun,proto3" json:"last_finished_run,omitempty"`
+	// The scheduled times after now in the job's time zone: every one in the next 24 hours, and at
+	// least the next three, at most 300. Empty while paused or before a version is placed.
+	NextRuns []*timestamppb.Timestamp `protobuf:"bytes,5,rep,name=next_runs,json=nextRuns,proto3" json:"next_runs,omitempty"`
+	// Set while the job is paused.
+	Pause         *CronPause `protobuf:"bytes,6,opt,name=pause,proto3" json:"pause,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CronActivity) Reset() {
+	*x = CronActivity{}
+	mi := &file_loco_resource_v1_resource_proto_msgTypes[63]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CronActivity) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CronActivity) ProtoMessage() {}
+
+func (x *CronActivity) ProtoReflect() protoreflect.Message {
+	mi := &file_loco_resource_v1_resource_proto_msgTypes[63]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CronActivity.ProtoReflect.Descriptor instead.
+func (*CronActivity) Descriptor() ([]byte, []int) {
+	return file_loco_resource_v1_resource_proto_rawDescGZIP(), []int{63}
+}
+
+func (x *CronActivity) GetResourceId() string {
+	if x != nil {
+		return x.ResourceId
+	}
+	return ""
+}
+
+func (x *CronActivity) GetBuckets() []*v1.CronRunBucket {
+	if x != nil {
+		return x.Buckets
+	}
+	return nil
+}
+
+func (x *CronActivity) GetStats() *v1.CronRunStats {
+	if x != nil {
+		return x.Stats
+	}
+	return nil
+}
+
+func (x *CronActivity) GetLastFinishedRun() *v1.CronRun {
+	if x != nil {
+		return x.LastFinishedRun
+	}
+	return nil
+}
+
+func (x *CronActivity) GetNextRuns() []*timestamppb.Timestamp {
+	if x != nil {
+		return x.NextRuns
+	}
+	return nil
+}
+
+func (x *CronActivity) GetPause() *CronPause {
+	if x != nil {
+		return x.Pause
+	}
+	return nil
+}
+
+// CronPause is who paused a cron job and when; both are unset when the record of the pause is gone.
+type CronPause struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	PausedBy      *v13.PrincipalSnapshot `protobuf:"bytes,1,opt,name=paused_by,json=pausedBy,proto3" json:"paused_by,omitempty"`
+	PausedAt      *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=paused_at,json=pausedAt,proto3" json:"paused_at,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CronPause) Reset() {
+	*x = CronPause{}
+	mi := &file_loco_resource_v1_resource_proto_msgTypes[64]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CronPause) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CronPause) ProtoMessage() {}
+
+func (x *CronPause) ProtoReflect() protoreflect.Message {
+	mi := &file_loco_resource_v1_resource_proto_msgTypes[64]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CronPause.ProtoReflect.Descriptor instead.
+func (*CronPause) Descriptor() ([]byte, []int) {
+	return file_loco_resource_v1_resource_proto_rawDescGZIP(), []int{64}
+}
+
+func (x *CronPause) GetPausedBy() *v13.PrincipalSnapshot {
+	if x != nil {
+		return x.PausedBy
+	}
+	return nil
+}
+
+func (x *CronPause) GetPausedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.PausedAt
+	}
+	return nil
+}
+
 var File_loco_resource_v1_resource_proto protoreflect.FileDescriptor
 
 const file_loco_resource_v1_resource_proto_rawDesc = "" +
 	"\n" +
-	"\x1floco/resource/v1/resource.proto\x12\x10loco.resource.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x1floco/capacity/v1/capacity.proto\x1a\x1dloco/deployment/v1/cron.proto\x1a#loco/deployment/v1/deployment.proto\x1a\x1bloco/domain/v1/domain.proto\"\x94\x02\n" +
+	"\x1floco/resource/v1/resource.proto\x12\x10loco.resource.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x19loco/audit/v1/audit.proto\x1a\x1floco/capacity/v1/capacity.proto\x1a\x1dloco/deployment/v1/cron.proto\x1a#loco/deployment/v1/deployment.proto\x1a\x1bloco/domain/v1/domain.proto\"\x94\x02\n" +
 	"\rRoutingConfig\x12\x17\n" +
 	"\x04port\x18\x01 \x01(\x05H\x00R\x04port\x88\x01\x01\x12\x1f\n" +
 	"\vpath_prefix\x18\x02 \x01(\tR\n" +
@@ -4809,7 +5085,31 @@ const file_loco_resource_v1_resource_proto_rawDesc = "" +
 	"resourceId\x12/\n" +
 	"\x0eenvironment_id\x18\x02 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\renvironmentId\x12\x16\n" +
 	"\x06paused\x18\x03 \x01(\bR\x06paused\"\x17\n" +
-	"\x15SetCronPausedResponse*\xe2\x01\n" +
+	"\x15SetCronPausedResponse\"\xb9\x04\n" +
+	"\x18QueryCronActivityRequest\x12/\n" +
+	"\x0eenvironment_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\renvironmentId\x126\n" +
+	"\fresource_ids\x18\x02 \x03(\tB\x13\xbaH\x10\x92\x01\r\b\x01\x102\x18\x01\"\x05r\x03\xb0\x01\x01R\vresourceIds\x12\x1f\n" +
+	"\x06region\x18\x03 \x01(\tB\a\xbaH\x04r\x02\x18?R\x06region\x12A\n" +
+	"\n" +
+	"start_time\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampB\x06\xbaH\x03\xc8\x01\x01R\tstartTime\x12=\n" +
+	"\bend_time\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampB\x06\xbaH\x03\xc8\x01\x01R\aendTime\x12-\n" +
+	"\fbucket_count\x18\x06 \x01(\x05B\n" +
+	"\xbaH\a\x1a\x05\x18\xc8\x01(\x01R\vbucketCount:\xe1\x01\xbaH\xdd\x01\x1a_\n" +
+	"\x1aquery_cron_activity.window\x12 start_time must precede end_time\x1a\x1fthis.start_time < this.end_time\x1az\n" +
+	"!query_cron_activity.window_length\x12 the window spans at most 30 days\x1a3this.end_time - this.start_time <= duration('720h')\"Q\n" +
+	"\x19QueryCronActivityResponse\x124\n" +
+	"\x05crons\x18\x01 \x03(\v2\x1e.loco.resource.v1.CronActivityR\x05crons\"\xd9\x02\n" +
+	"\fCronActivity\x12\x1f\n" +
+	"\vresource_id\x18\x01 \x01(\tR\n" +
+	"resourceId\x12;\n" +
+	"\abuckets\x18\x02 \x03(\v2!.loco.deployment.v1.CronRunBucketR\abuckets\x126\n" +
+	"\x05stats\x18\x03 \x01(\v2 .loco.deployment.v1.CronRunStatsR\x05stats\x12G\n" +
+	"\x11last_finished_run\x18\x04 \x01(\v2\x1b.loco.deployment.v1.CronRunR\x0flastFinishedRun\x127\n" +
+	"\tnext_runs\x18\x05 \x03(\v2\x1a.google.protobuf.TimestampR\bnextRuns\x121\n" +
+	"\x05pause\x18\x06 \x01(\v2\x1b.loco.resource.v1.CronPauseR\x05pause\"\x83\x01\n" +
+	"\tCronPause\x12=\n" +
+	"\tpaused_by\x18\x01 \x01(\v2 .loco.audit.v1.PrincipalSnapshotR\bpausedBy\x127\n" +
+	"\tpaused_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\bpausedAt*\xe2\x01\n" +
 	"\fResourceType\x12\x1d\n" +
 	"\x19RESOURCE_TYPE_UNSPECIFIED\x10\x00\x12\x19\n" +
 	"\x15RESOURCE_TYPE_SERVICE\x10\x01\x12\x1a\n" +
@@ -4840,7 +5140,7 @@ const file_loco_resource_v1_resource_proto_rawDesc = "" +
 	"\x1fREGION_AVAILABILITY_UNSPECIFIED\x10\x00\x12!\n" +
 	"\x1dREGION_AVAILABILITY_AVAILABLE\x10\x01\x12\x1f\n" +
 	"\x1bREGION_AVAILABILITY_OFFLINE\x10\x02\x12\x1c\n" +
-	"\x18REGION_AVAILABILITY_FULL\x10\x032\xd0\x0f\n" +
+	"\x18REGION_AVAILABILITY_FULL\x10\x032\xbe\x10\n" +
 	"\x0fResourceService\x12~\n" +
 	"\x17ListResourceAllocations\x120.loco.resource.v1.ListResourceAllocationsRequest\x1a1.loco.resource.v1.ListResourceAllocationsResponse\x12c\n" +
 	"\x0eCreateResource\x12'.loco.resource.v1.CreateResourceRequest\x1a(.loco.resource.v1.CreateResourceResponse\x12Z\n" +
@@ -4861,7 +5161,8 @@ const file_loco_resource_v1_resource_proto_rawDesc = "" +
 	"GetCronRun\x12#.loco.resource.v1.GetCronRunRequest\x1a$.loco.resource.v1.GetCronRunResponse\x12c\n" +
 	"\x0eTriggerCronRun\x12'.loco.resource.v1.TriggerCronRunRequest\x1a(.loco.resource.v1.TriggerCronRunResponse\x12`\n" +
 	"\rCancelCronRun\x12&.loco.resource.v1.CancelCronRunRequest\x1a'.loco.resource.v1.CancelCronRunResponse\x12`\n" +
-	"\rSetCronPaused\x12&.loco.resource.v1.SetCronPausedRequest\x1a'.loco.resource.v1.SetCronPausedResponseB>Z<github.com/team-loco/loco/gen/go/loco/resource/v1;resourcev1b\x06proto3"
+	"\rSetCronPaused\x12&.loco.resource.v1.SetCronPausedRequest\x1a'.loco.resource.v1.SetCronPausedResponse\x12l\n" +
+	"\x11QueryCronActivity\x12*.loco.resource.v1.QueryCronActivityRequest\x1a+.loco.resource.v1.QueryCronActivityResponseB>Z<github.com/team-loco/loco/gen/go/loco/resource/v1;resourcev1b\x06proto3"
 
 var (
 	file_loco_resource_v1_resource_proto_rawDescOnce sync.Once
@@ -4876,7 +5177,7 @@ func file_loco_resource_v1_resource_proto_rawDescGZIP() []byte {
 }
 
 var file_loco_resource_v1_resource_proto_enumTypes = make([]protoimpl.EnumInfo, 4)
-var file_loco_resource_v1_resource_proto_msgTypes = make([]protoimpl.MessageInfo, 65)
+var file_loco_resource_v1_resource_proto_msgTypes = make([]protoimpl.MessageInfo, 69)
 var file_loco_resource_v1_resource_proto_goTypes = []any{
 	(ResourceType)(0),                        // 0: loco.resource.v1.ResourceType
 	(ResourceStatus)(0),                      // 1: loco.resource.v1.ResourceStatus
@@ -4943,55 +5244,62 @@ var file_loco_resource_v1_resource_proto_goTypes = []any{
 	(*CancelCronRunResponse)(nil),            // 62: loco.resource.v1.CancelCronRunResponse
 	(*SetCronPausedRequest)(nil),             // 63: loco.resource.v1.SetCronPausedRequest
 	(*SetCronPausedResponse)(nil),            // 64: loco.resource.v1.SetCronPausedResponse
-	nil,                                      // 65: loco.resource.v1.ServiceSpec.RegionsEntry
-	nil,                                      // 66: loco.resource.v1.CronSpec.RegionsEntry
-	nil,                                      // 67: loco.resource.v1.RegionTargets.TargetsEntry
-	nil,                                      // 68: loco.resource.v1.GetResourceEnvResponse.EnvEntry
-	(*v1.Scalers)(nil),                       // 69: loco.deployment.v1.Scalers
-	(*v1.HealthCheckConfig)(nil),             // 70: loco.deployment.v1.HealthCheckConfig
-	(*v1.ObservabilityConfig)(nil),           // 71: loco.deployment.v1.ObservabilityConfig
-	(*v11.ResourceDomain)(nil),               // 72: loco.domain.v1.ResourceDomain
-	(*timestamppb.Timestamp)(nil),            // 73: google.protobuf.Timestamp
-	(*v1.FailurePolicy)(nil),                 // 74: loco.deployment.v1.FailurePolicy
-	(v1.PlacementStatus)(0),                  // 75: loco.deployment.v1.PlacementStatus
-	(*v1.Replica)(nil),                       // 76: loco.deployment.v1.Replica
-	(*v1.CronRun)(nil),                       // 77: loco.deployment.v1.CronRun
-	(*v11.DomainInput)(nil),                  // 78: loco.domain.v1.DomainInput
-	(*v12.AllocationCoverage)(nil),           // 79: loco.capacity.v1.AllocationCoverage
-	(v1.CronRunOutcome)(0),                   // 80: loco.deployment.v1.CronRunOutcome
+	(*QueryCronActivityRequest)(nil),         // 65: loco.resource.v1.QueryCronActivityRequest
+	(*QueryCronActivityResponse)(nil),        // 66: loco.resource.v1.QueryCronActivityResponse
+	(*CronActivity)(nil),                     // 67: loco.resource.v1.CronActivity
+	(*CronPause)(nil),                        // 68: loco.resource.v1.CronPause
+	nil,                                      // 69: loco.resource.v1.ServiceSpec.RegionsEntry
+	nil,                                      // 70: loco.resource.v1.CronSpec.RegionsEntry
+	nil,                                      // 71: loco.resource.v1.RegionTargets.TargetsEntry
+	nil,                                      // 72: loco.resource.v1.GetResourceEnvResponse.EnvEntry
+	(*v1.Scalers)(nil),                       // 73: loco.deployment.v1.Scalers
+	(*v1.HealthCheckConfig)(nil),             // 74: loco.deployment.v1.HealthCheckConfig
+	(*v1.ObservabilityConfig)(nil),           // 75: loco.deployment.v1.ObservabilityConfig
+	(*v11.ResourceDomain)(nil),               // 76: loco.domain.v1.ResourceDomain
+	(*timestamppb.Timestamp)(nil),            // 77: google.protobuf.Timestamp
+	(*v1.FailurePolicy)(nil),                 // 78: loco.deployment.v1.FailurePolicy
+	(v1.PlacementStatus)(0),                  // 79: loco.deployment.v1.PlacementStatus
+	(*v1.Replica)(nil),                       // 80: loco.deployment.v1.Replica
+	(*v1.CronRun)(nil),                       // 81: loco.deployment.v1.CronRun
+	(*v11.DomainInput)(nil),                  // 82: loco.domain.v1.DomainInput
+	(*v12.AllocationCoverage)(nil),           // 83: loco.capacity.v1.AllocationCoverage
+	(v1.CronRunOutcome)(0),                   // 84: loco.deployment.v1.CronRunOutcome
+	(*v1.CronRunBucket)(nil),                 // 85: loco.deployment.v1.CronRunBucket
+	(*v1.CronRunStats)(nil),                  // 86: loco.deployment.v1.CronRunStats
+	(*v13.PrincipalSnapshot)(nil),            // 87: loco.audit.v1.PrincipalSnapshot
 }
 var file_loco_resource_v1_resource_proto_depIdxs = []int32{
-	69, // 0: loco.resource.v1.RegionTarget.scalers:type_name -> loco.deployment.v1.Scalers
+	73, // 0: loco.resource.v1.RegionTarget.scalers:type_name -> loco.deployment.v1.Scalers
 	4,  // 1: loco.resource.v1.ServiceSpec.routing:type_name -> loco.resource.v1.RoutingConfig
-	65, // 2: loco.resource.v1.ServiceSpec.regions:type_name -> loco.resource.v1.ServiceSpec.RegionsEntry
-	70, // 3: loco.resource.v1.ServiceSpec.health_check:type_name -> loco.deployment.v1.HealthCheckConfig
-	71, // 4: loco.resource.v1.ServiceSpec.observability:type_name -> loco.deployment.v1.ObservabilityConfig
-	66, // 5: loco.resource.v1.CronSpec.regions:type_name -> loco.resource.v1.CronSpec.RegionsEntry
-	71, // 6: loco.resource.v1.CronSpec.observability:type_name -> loco.deployment.v1.ObservabilityConfig
+	69, // 2: loco.resource.v1.ServiceSpec.regions:type_name -> loco.resource.v1.ServiceSpec.RegionsEntry
+	74, // 3: loco.resource.v1.ServiceSpec.health_check:type_name -> loco.deployment.v1.HealthCheckConfig
+	75, // 4: loco.resource.v1.ServiceSpec.observability:type_name -> loco.deployment.v1.ObservabilityConfig
+	70, // 5: loco.resource.v1.CronSpec.regions:type_name -> loco.resource.v1.CronSpec.RegionsEntry
+	75, // 6: loco.resource.v1.CronSpec.observability:type_name -> loco.deployment.v1.ObservabilityConfig
 	6,  // 7: loco.resource.v1.ResourceSpec.service:type_name -> loco.resource.v1.ServiceSpec
 	7,  // 8: loco.resource.v1.ResourceSpec.cron:type_name -> loco.resource.v1.CronSpec
 	0,  // 9: loco.resource.v1.Resource.type:type_name -> loco.resource.v1.ResourceType
-	72, // 10: loco.resource.v1.Resource.domains:type_name -> loco.domain.v1.ResourceDomain
-	73, // 11: loco.resource.v1.Resource.created_at:type_name -> google.protobuf.Timestamp
-	73, // 12: loco.resource.v1.Resource.updated_at:type_name -> google.protobuf.Timestamp
+	76, // 10: loco.resource.v1.Resource.domains:type_name -> loco.domain.v1.ResourceDomain
+	77, // 11: loco.resource.v1.Resource.created_at:type_name -> google.protobuf.Timestamp
+	77, // 12: loco.resource.v1.Resource.updated_at:type_name -> google.protobuf.Timestamp
 	11, // 13: loco.resource.v1.Resource.environment_statuses:type_name -> loco.resource.v1.EnvironmentStatus
 	10, // 14: loco.resource.v1.Resource.environments:type_name -> loco.resource.v1.ResourceEnvironment
 	8,  // 15: loco.resource.v1.ResourceEnvironment.spec:type_name -> loco.resource.v1.ResourceSpec
-	74, // 16: loco.resource.v1.ResourceEnvironment.failure_policy:type_name -> loco.deployment.v1.FailurePolicy
+	78, // 16: loco.resource.v1.ResourceEnvironment.failure_policy:type_name -> loco.deployment.v1.FailurePolicy
 	1,  // 17: loco.resource.v1.EnvironmentStatus.status:type_name -> loco.resource.v1.ResourceStatus
 	12, // 18: loco.resource.v1.EnvironmentStatus.regions:type_name -> loco.resource.v1.RegionStatus
-	73, // 19: loco.resource.v1.EnvironmentStatus.status_since:type_name -> google.protobuf.Timestamp
+	77, // 19: loco.resource.v1.EnvironmentStatus.status_since:type_name -> google.protobuf.Timestamp
 	1,  // 20: loco.resource.v1.RegionStatus.status:type_name -> loco.resource.v1.ResourceStatus
-	75, // 21: loco.resource.v1.RegionStatus.placement_status:type_name -> loco.deployment.v1.PlacementStatus
-	73, // 22: loco.resource.v1.RegionStatus.reported_at:type_name -> google.protobuf.Timestamp
-	73, // 23: loco.resource.v1.RegionStatus.status_since:type_name -> google.protobuf.Timestamp
-	76, // 24: loco.resource.v1.RegionStatus.replicas:type_name -> loco.deployment.v1.Replica
+	79, // 21: loco.resource.v1.RegionStatus.placement_status:type_name -> loco.deployment.v1.PlacementStatus
+	77, // 22: loco.resource.v1.RegionStatus.reported_at:type_name -> google.protobuf.Timestamp
+	77, // 23: loco.resource.v1.RegionStatus.status_since:type_name -> google.protobuf.Timestamp
+	80, // 24: loco.resource.v1.RegionStatus.replicas:type_name -> loco.deployment.v1.Replica
 	13, // 25: loco.resource.v1.RegionStatus.cron:type_name -> loco.resource.v1.CronRegionStatus
-	73, // 26: loco.resource.v1.CronRegionStatus.next_run_at:type_name -> google.protobuf.Timestamp
-	77, // 27: loco.resource.v1.CronRegionStatus.last_finished_run:type_name -> loco.deployment.v1.CronRun
-	77, // 28: loco.resource.v1.CronRegionStatus.active_run:type_name -> loco.deployment.v1.CronRun
+	77, // 26: loco.resource.v1.CronRegionStatus.next_run_at:type_name -> google.protobuf.Timestamp
+	81, // 27: loco.resource.v1.CronRegionStatus.last_finished_run:type_name -> loco.deployment.v1.CronRun
+	81, // 28: loco.resource.v1.CronRegionStatus.active_run:type_name -> loco.deployment.v1.CronRun
 	0,  // 29: loco.resource.v1.CreateResourceRequest.type:type_name -> loco.resource.v1.ResourceType
-	78, // 30: loco.resource.v1.CreateResourceRequest.domain:type_name -> loco.domain.v1.DomainInput
+	82, // 30: loco.resource.v1.CreateResourceRequest.domain:type_name -> loco.domain.v1.DomainInput
 	8,  // 31: loco.resource.v1.CreateResourceRequest.spec:type_name -> loco.resource.v1.ResourceSpec
 	16, // 32: loco.resource.v1.GetResourceRequest.slug_key:type_name -> loco.resource.v1.GetResourceSlugKey
 	9,  // 33: loco.resource.v1.GetResourceResponse.resource:type_name -> loco.resource.v1.Resource
@@ -5006,71 +5314,83 @@ var file_loco_resource_v1_resource_proto_depIdxs = []int32{
 	1,  // 42: loco.resource.v1.ResourceStatusCount.status:type_name -> loco.resource.v1.ResourceStatus
 	0,  // 43: loco.resource.v1.ResourceTypeCount.type:type_name -> loco.resource.v1.ResourceType
 	26, // 44: loco.resource.v1.UpdateResourceRequest.regions:type_name -> loco.resource.v1.RegionTargets
-	74, // 45: loco.resource.v1.UpdateResourceRequest.failure_policy:type_name -> loco.deployment.v1.FailurePolicy
+	78, // 45: loco.resource.v1.UpdateResourceRequest.failure_policy:type_name -> loco.deployment.v1.FailurePolicy
 	7,  // 46: loco.resource.v1.UpdateResourceRequest.cron:type_name -> loco.resource.v1.CronSpec
-	67, // 47: loco.resource.v1.RegionTargets.targets:type_name -> loco.resource.v1.RegionTargets.TargetsEntry
+	71, // 47: loco.resource.v1.RegionTargets.targets:type_name -> loco.resource.v1.RegionTargets.TargetsEntry
 	3,  // 48: loco.resource.v1.RegionInfo.availability:type_name -> loco.resource.v1.RegionAvailability
 	31, // 49: loco.resource.v1.RegionInfo.cluster:type_name -> loco.resource.v1.RegionCluster
 	34, // 50: loco.resource.v1.ListOrgResourcesResponse.resources:type_name -> loco.resource.v1.OrgResource
 	0,  // 51: loco.resource.v1.OrgResource.type:type_name -> loco.resource.v1.ResourceType
 	37, // 52: loco.resource.v1.GetEnvironmentAllocationResponse.resources:type_name -> loco.resource.v1.ResourceAllocation
 	30, // 53: loco.resource.v1.ListRegionsResponse.regions:type_name -> loco.resource.v1.RegionInfo
-	68, // 54: loco.resource.v1.GetResourceEnvResponse.env:type_name -> loco.resource.v1.GetResourceEnvResponse.EnvEntry
+	72, // 54: loco.resource.v1.GetResourceEnvResponse.env:type_name -> loco.resource.v1.GetResourceEnvResponse.EnvEntry
 	43, // 55: loco.resource.v1.ResourceOutputs.outputs:type_name -> loco.resource.v1.ResourceOutput
 	44, // 56: loco.resource.v1.ListResourceOutputsResponse.resources:type_name -> loco.resource.v1.ResourceOutputs
 	53, // 57: loco.resource.v1.ListResourceAllocationsResponse.resources:type_name -> loco.resource.v1.ResourceReservation
-	79, // 58: loco.resource.v1.ListResourceAllocationsResponse.coverage:type_name -> loco.capacity.v1.AllocationCoverage
-	80, // 59: loco.resource.v1.ListCronRunsRequest.outcomes:type_name -> loco.deployment.v1.CronRunOutcome
-	77, // 60: loco.resource.v1.ListCronRunsResponse.runs:type_name -> loco.deployment.v1.CronRun
-	77, // 61: loco.resource.v1.GetCronRunResponse.run:type_name -> loco.deployment.v1.CronRun
-	77, // 62: loco.resource.v1.TriggerCronRunResponse.runs:type_name -> loco.deployment.v1.CronRun
-	77, // 63: loco.resource.v1.CancelCronRunResponse.run:type_name -> loco.deployment.v1.CronRun
-	5,  // 64: loco.resource.v1.ServiceSpec.RegionsEntry.value:type_name -> loco.resource.v1.RegionTarget
-	5,  // 65: loco.resource.v1.CronSpec.RegionsEntry.value:type_name -> loco.resource.v1.RegionTarget
-	5,  // 66: loco.resource.v1.RegionTargets.TargetsEntry.value:type_name -> loco.resource.v1.RegionTarget
-	52, // 67: loco.resource.v1.ResourceService.ListResourceAllocations:input_type -> loco.resource.v1.ListResourceAllocationsRequest
-	14, // 68: loco.resource.v1.ResourceService.CreateResource:input_type -> loco.resource.v1.CreateResourceRequest
-	17, // 69: loco.resource.v1.ResourceService.GetResource:input_type -> loco.resource.v1.GetResourceRequest
-	25, // 70: loco.resource.v1.ResourceService.UpdateResource:input_type -> loco.resource.v1.UpdateResourceRequest
-	28, // 71: loco.resource.v1.ResourceService.DeleteResource:input_type -> loco.resource.v1.DeleteResourceRequest
-	19, // 72: loco.resource.v1.ResourceService.ListWorkspaceResources:input_type -> loco.resource.v1.ListWorkspaceResourcesRequest
-	32, // 73: loco.resource.v1.ResourceService.ListOrgResources:input_type -> loco.resource.v1.ListOrgResourcesRequest
-	35, // 74: loco.resource.v1.ResourceService.GetEnvironmentAllocation:input_type -> loco.resource.v1.GetEnvironmentAllocationRequest
-	38, // 75: loco.resource.v1.ResourceService.ListRegions:input_type -> loco.resource.v1.ListRegionsRequest
-	40, // 76: loco.resource.v1.ResourceService.GetResourceEnv:input_type -> loco.resource.v1.GetResourceEnvRequest
-	42, // 77: loco.resource.v1.ResourceService.ListResourceOutputs:input_type -> loco.resource.v1.ListResourceOutputsRequest
-	46, // 78: loco.resource.v1.ResourceService.ScaleResource:input_type -> loco.resource.v1.ScaleResourceRequest
-	50, // 79: loco.resource.v1.ResourceService.RestartResource:input_type -> loco.resource.v1.RestartResourceRequest
-	48, // 80: loco.resource.v1.ResourceService.TransferPartial:input_type -> loco.resource.v1.TransferPartialRequest
-	55, // 81: loco.resource.v1.ResourceService.ListCronRuns:input_type -> loco.resource.v1.ListCronRunsRequest
-	57, // 82: loco.resource.v1.ResourceService.GetCronRun:input_type -> loco.resource.v1.GetCronRunRequest
-	59, // 83: loco.resource.v1.ResourceService.TriggerCronRun:input_type -> loco.resource.v1.TriggerCronRunRequest
-	61, // 84: loco.resource.v1.ResourceService.CancelCronRun:input_type -> loco.resource.v1.CancelCronRunRequest
-	63, // 85: loco.resource.v1.ResourceService.SetCronPaused:input_type -> loco.resource.v1.SetCronPausedRequest
-	54, // 86: loco.resource.v1.ResourceService.ListResourceAllocations:output_type -> loco.resource.v1.ListResourceAllocationsResponse
-	15, // 87: loco.resource.v1.ResourceService.CreateResource:output_type -> loco.resource.v1.CreateResourceResponse
-	18, // 88: loco.resource.v1.ResourceService.GetResource:output_type -> loco.resource.v1.GetResourceResponse
-	27, // 89: loco.resource.v1.ResourceService.UpdateResource:output_type -> loco.resource.v1.UpdateResourceResponse
-	29, // 90: loco.resource.v1.ResourceService.DeleteResource:output_type -> loco.resource.v1.DeleteResourceResponse
-	20, // 91: loco.resource.v1.ResourceService.ListWorkspaceResources:output_type -> loco.resource.v1.ListWorkspaceResourcesResponse
-	33, // 92: loco.resource.v1.ResourceService.ListOrgResources:output_type -> loco.resource.v1.ListOrgResourcesResponse
-	36, // 93: loco.resource.v1.ResourceService.GetEnvironmentAllocation:output_type -> loco.resource.v1.GetEnvironmentAllocationResponse
-	39, // 94: loco.resource.v1.ResourceService.ListRegions:output_type -> loco.resource.v1.ListRegionsResponse
-	41, // 95: loco.resource.v1.ResourceService.GetResourceEnv:output_type -> loco.resource.v1.GetResourceEnvResponse
-	45, // 96: loco.resource.v1.ResourceService.ListResourceOutputs:output_type -> loco.resource.v1.ListResourceOutputsResponse
-	47, // 97: loco.resource.v1.ResourceService.ScaleResource:output_type -> loco.resource.v1.ScaleResourceResponse
-	51, // 98: loco.resource.v1.ResourceService.RestartResource:output_type -> loco.resource.v1.RestartResourceResponse
-	49, // 99: loco.resource.v1.ResourceService.TransferPartial:output_type -> loco.resource.v1.TransferPartialResponse
-	56, // 100: loco.resource.v1.ResourceService.ListCronRuns:output_type -> loco.resource.v1.ListCronRunsResponse
-	58, // 101: loco.resource.v1.ResourceService.GetCronRun:output_type -> loco.resource.v1.GetCronRunResponse
-	60, // 102: loco.resource.v1.ResourceService.TriggerCronRun:output_type -> loco.resource.v1.TriggerCronRunResponse
-	62, // 103: loco.resource.v1.ResourceService.CancelCronRun:output_type -> loco.resource.v1.CancelCronRunResponse
-	64, // 104: loco.resource.v1.ResourceService.SetCronPaused:output_type -> loco.resource.v1.SetCronPausedResponse
-	86, // [86:105] is the sub-list for method output_type
-	67, // [67:86] is the sub-list for method input_type
-	67, // [67:67] is the sub-list for extension type_name
-	67, // [67:67] is the sub-list for extension extendee
-	0,  // [0:67] is the sub-list for field type_name
+	83, // 58: loco.resource.v1.ListResourceAllocationsResponse.coverage:type_name -> loco.capacity.v1.AllocationCoverage
+	84, // 59: loco.resource.v1.ListCronRunsRequest.outcomes:type_name -> loco.deployment.v1.CronRunOutcome
+	81, // 60: loco.resource.v1.ListCronRunsResponse.runs:type_name -> loco.deployment.v1.CronRun
+	81, // 61: loco.resource.v1.GetCronRunResponse.run:type_name -> loco.deployment.v1.CronRun
+	81, // 62: loco.resource.v1.TriggerCronRunResponse.runs:type_name -> loco.deployment.v1.CronRun
+	81, // 63: loco.resource.v1.CancelCronRunResponse.run:type_name -> loco.deployment.v1.CronRun
+	77, // 64: loco.resource.v1.QueryCronActivityRequest.start_time:type_name -> google.protobuf.Timestamp
+	77, // 65: loco.resource.v1.QueryCronActivityRequest.end_time:type_name -> google.protobuf.Timestamp
+	67, // 66: loco.resource.v1.QueryCronActivityResponse.crons:type_name -> loco.resource.v1.CronActivity
+	85, // 67: loco.resource.v1.CronActivity.buckets:type_name -> loco.deployment.v1.CronRunBucket
+	86, // 68: loco.resource.v1.CronActivity.stats:type_name -> loco.deployment.v1.CronRunStats
+	81, // 69: loco.resource.v1.CronActivity.last_finished_run:type_name -> loco.deployment.v1.CronRun
+	77, // 70: loco.resource.v1.CronActivity.next_runs:type_name -> google.protobuf.Timestamp
+	68, // 71: loco.resource.v1.CronActivity.pause:type_name -> loco.resource.v1.CronPause
+	87, // 72: loco.resource.v1.CronPause.paused_by:type_name -> loco.audit.v1.PrincipalSnapshot
+	77, // 73: loco.resource.v1.CronPause.paused_at:type_name -> google.protobuf.Timestamp
+	5,  // 74: loco.resource.v1.ServiceSpec.RegionsEntry.value:type_name -> loco.resource.v1.RegionTarget
+	5,  // 75: loco.resource.v1.CronSpec.RegionsEntry.value:type_name -> loco.resource.v1.RegionTarget
+	5,  // 76: loco.resource.v1.RegionTargets.TargetsEntry.value:type_name -> loco.resource.v1.RegionTarget
+	52, // 77: loco.resource.v1.ResourceService.ListResourceAllocations:input_type -> loco.resource.v1.ListResourceAllocationsRequest
+	14, // 78: loco.resource.v1.ResourceService.CreateResource:input_type -> loco.resource.v1.CreateResourceRequest
+	17, // 79: loco.resource.v1.ResourceService.GetResource:input_type -> loco.resource.v1.GetResourceRequest
+	25, // 80: loco.resource.v1.ResourceService.UpdateResource:input_type -> loco.resource.v1.UpdateResourceRequest
+	28, // 81: loco.resource.v1.ResourceService.DeleteResource:input_type -> loco.resource.v1.DeleteResourceRequest
+	19, // 82: loco.resource.v1.ResourceService.ListWorkspaceResources:input_type -> loco.resource.v1.ListWorkspaceResourcesRequest
+	32, // 83: loco.resource.v1.ResourceService.ListOrgResources:input_type -> loco.resource.v1.ListOrgResourcesRequest
+	35, // 84: loco.resource.v1.ResourceService.GetEnvironmentAllocation:input_type -> loco.resource.v1.GetEnvironmentAllocationRequest
+	38, // 85: loco.resource.v1.ResourceService.ListRegions:input_type -> loco.resource.v1.ListRegionsRequest
+	40, // 86: loco.resource.v1.ResourceService.GetResourceEnv:input_type -> loco.resource.v1.GetResourceEnvRequest
+	42, // 87: loco.resource.v1.ResourceService.ListResourceOutputs:input_type -> loco.resource.v1.ListResourceOutputsRequest
+	46, // 88: loco.resource.v1.ResourceService.ScaleResource:input_type -> loco.resource.v1.ScaleResourceRequest
+	50, // 89: loco.resource.v1.ResourceService.RestartResource:input_type -> loco.resource.v1.RestartResourceRequest
+	48, // 90: loco.resource.v1.ResourceService.TransferPartial:input_type -> loco.resource.v1.TransferPartialRequest
+	55, // 91: loco.resource.v1.ResourceService.ListCronRuns:input_type -> loco.resource.v1.ListCronRunsRequest
+	57, // 92: loco.resource.v1.ResourceService.GetCronRun:input_type -> loco.resource.v1.GetCronRunRequest
+	59, // 93: loco.resource.v1.ResourceService.TriggerCronRun:input_type -> loco.resource.v1.TriggerCronRunRequest
+	61, // 94: loco.resource.v1.ResourceService.CancelCronRun:input_type -> loco.resource.v1.CancelCronRunRequest
+	63, // 95: loco.resource.v1.ResourceService.SetCronPaused:input_type -> loco.resource.v1.SetCronPausedRequest
+	65, // 96: loco.resource.v1.ResourceService.QueryCronActivity:input_type -> loco.resource.v1.QueryCronActivityRequest
+	54, // 97: loco.resource.v1.ResourceService.ListResourceAllocations:output_type -> loco.resource.v1.ListResourceAllocationsResponse
+	15, // 98: loco.resource.v1.ResourceService.CreateResource:output_type -> loco.resource.v1.CreateResourceResponse
+	18, // 99: loco.resource.v1.ResourceService.GetResource:output_type -> loco.resource.v1.GetResourceResponse
+	27, // 100: loco.resource.v1.ResourceService.UpdateResource:output_type -> loco.resource.v1.UpdateResourceResponse
+	29, // 101: loco.resource.v1.ResourceService.DeleteResource:output_type -> loco.resource.v1.DeleteResourceResponse
+	20, // 102: loco.resource.v1.ResourceService.ListWorkspaceResources:output_type -> loco.resource.v1.ListWorkspaceResourcesResponse
+	33, // 103: loco.resource.v1.ResourceService.ListOrgResources:output_type -> loco.resource.v1.ListOrgResourcesResponse
+	36, // 104: loco.resource.v1.ResourceService.GetEnvironmentAllocation:output_type -> loco.resource.v1.GetEnvironmentAllocationResponse
+	39, // 105: loco.resource.v1.ResourceService.ListRegions:output_type -> loco.resource.v1.ListRegionsResponse
+	41, // 106: loco.resource.v1.ResourceService.GetResourceEnv:output_type -> loco.resource.v1.GetResourceEnvResponse
+	45, // 107: loco.resource.v1.ResourceService.ListResourceOutputs:output_type -> loco.resource.v1.ListResourceOutputsResponse
+	47, // 108: loco.resource.v1.ResourceService.ScaleResource:output_type -> loco.resource.v1.ScaleResourceResponse
+	51, // 109: loco.resource.v1.ResourceService.RestartResource:output_type -> loco.resource.v1.RestartResourceResponse
+	49, // 110: loco.resource.v1.ResourceService.TransferPartial:output_type -> loco.resource.v1.TransferPartialResponse
+	56, // 111: loco.resource.v1.ResourceService.ListCronRuns:output_type -> loco.resource.v1.ListCronRunsResponse
+	58, // 112: loco.resource.v1.ResourceService.GetCronRun:output_type -> loco.resource.v1.GetCronRunResponse
+	60, // 113: loco.resource.v1.ResourceService.TriggerCronRun:output_type -> loco.resource.v1.TriggerCronRunResponse
+	62, // 114: loco.resource.v1.ResourceService.CancelCronRun:output_type -> loco.resource.v1.CancelCronRunResponse
+	64, // 115: loco.resource.v1.ResourceService.SetCronPaused:output_type -> loco.resource.v1.SetCronPausedResponse
+	66, // 116: loco.resource.v1.ResourceService.QueryCronActivity:output_type -> loco.resource.v1.QueryCronActivityResponse
+	97, // [97:117] is the sub-list for method output_type
+	77, // [77:97] is the sub-list for method input_type
+	77, // [77:77] is the sub-list for extension type_name
+	77, // [77:77] is the sub-list for extension extendee
+	0,  // [0:77] is the sub-list for field type_name
 }
 
 func init() { file_loco_resource_v1_resource_proto_init() }
@@ -5105,7 +5425,7 @@ func file_loco_resource_v1_resource_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_loco_resource_v1_resource_proto_rawDesc), len(file_loco_resource_v1_resource_proto_rawDesc)),
 			NumEnums:      4,
-			NumMessages:   65,
+			NumMessages:   69,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

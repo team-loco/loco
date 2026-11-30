@@ -324,7 +324,7 @@ func waitRuns(ctx context.Context, t cmdutil.Target, w io.Writer, runs []*deploy
 }
 
 const pauseLong = `Stop starting scheduled runs of a cron job in one environment. Scheduled times while
-paused start no run and are not recorded as missed, Run now is refused, and a run already going finishes.
+paused start no run and are not recorded as missed, Run now still starts a run, and a run already going finishes.
 
 The pause is the paused setting of the environment's configuration: applying a loco.yaml
 without paused: true resumes the job. --env or LOCO_ENV names the environment; a workspace

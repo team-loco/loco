@@ -60,7 +60,7 @@
         },
         "paused": {
           "type": "boolean",
-          "description": "true starts no scheduled run and refuses Run now. Defaults to false."
+          "description": "true starts no scheduled run; Run now still starts one. Defaults to false."
         },
         "env": {
           "additionalProperties": {

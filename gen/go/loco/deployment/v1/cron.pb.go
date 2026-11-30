@@ -10,6 +10,7 @@ import (
 	v1 "github.com/team-loco/loco/gen/go/loco/audit/v1"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
+	durationpb "google.golang.org/protobuf/types/known/durationpb"
 	timestamppb "google.golang.org/protobuf/types/known/timestamppb"
 	reflect "reflect"
 	sync "sync"
@@ -473,11 +474,252 @@ func (x *CronRunAttempt) GetReason() string {
 	return ""
 }
 
+// CronRunCounts counts runs by outcome.
+type CronRunCounts struct {
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	Succeeded int32                  `protobuf:"varint,1,opt,name=succeeded,proto3" json:"succeeded,omitempty"`
+	// The succeeded runs that took more than one attempt.
+	Retried  int32 `protobuf:"varint,2,opt,name=retried,proto3" json:"retried,omitempty"`
+	Failed   int32 `protobuf:"varint,3,opt,name=failed,proto3" json:"failed,omitempty"`
+	TimedOut int32 `protobuf:"varint,4,opt,name=timed_out,json=timedOut,proto3" json:"timed_out,omitempty"`
+	Canceled int32 `protobuf:"varint,5,opt,name=canceled,proto3" json:"canceled,omitempty"`
+	Missed   int32 `protobuf:"varint,6,opt,name=missed,proto3" json:"missed,omitempty"`
+	// Pending and running runs.
+	Active        int32 `protobuf:"varint,7,opt,name=active,proto3" json:"active,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CronRunCounts) Reset() {
+	*x = CronRunCounts{}
+	mi := &file_loco_deployment_v1_cron_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CronRunCounts) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CronRunCounts) ProtoMessage() {}
+
+func (x *CronRunCounts) ProtoReflect() protoreflect.Message {
+	mi := &file_loco_deployment_v1_cron_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CronRunCounts.ProtoReflect.Descriptor instead.
+func (*CronRunCounts) Descriptor() ([]byte, []int) {
+	return file_loco_deployment_v1_cron_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *CronRunCounts) GetSucceeded() int32 {
+	if x != nil {
+		return x.Succeeded
+	}
+	return 0
+}
+
+func (x *CronRunCounts) GetRetried() int32 {
+	if x != nil {
+		return x.Retried
+	}
+	return 0
+}
+
+func (x *CronRunCounts) GetFailed() int32 {
+	if x != nil {
+		return x.Failed
+	}
+	return 0
+}
+
+func (x *CronRunCounts) GetTimedOut() int32 {
+	if x != nil {
+		return x.TimedOut
+	}
+	return 0
+}
+
+func (x *CronRunCounts) GetCanceled() int32 {
+	if x != nil {
+		return x.Canceled
+	}
+	return 0
+}
+
+func (x *CronRunCounts) GetMissed() int32 {
+	if x != nil {
+		return x.Missed
+	}
+	return 0
+}
+
+func (x *CronRunCounts) GetActive() int32 {
+	if x != nil {
+		return x.Active
+	}
+	return 0
+}
+
+// CronRunBucket summarizes the runs scheduled in one equal slice of a window.
+type CronRunBucket struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The bucket's position in the window, from 0 to bucket_count - 1.
+	Index  int32          `protobuf:"varint,1,opt,name=index,proto3" json:"index,omitempty"`
+	Counts *CronRunCounts `protobuf:"bytes,2,opt,name=counts,proto3" json:"counts,omitempty"`
+	// The longest run, a running run counted until now; zero when no run of the bucket started.
+	LongestDuration *durationpb.Duration `protobuf:"bytes,3,opt,name=longest_duration,json=longestDuration,proto3" json:"longest_duration,omitempty"`
+	// The run the bucket stands for: failed or timed out first, then succeeded after a retry,
+	// pending or running, missed, canceled and succeeded, the newest on a tie. The bucket's only run
+	// when it holds one.
+	WorstRun      *CronRun `protobuf:"bytes,4,opt,name=worst_run,json=worstRun,proto3" json:"worst_run,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CronRunBucket) Reset() {
+	*x = CronRunBucket{}
+	mi := &file_loco_deployment_v1_cron_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CronRunBucket) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CronRunBucket) ProtoMessage() {}
+
+func (x *CronRunBucket) ProtoReflect() protoreflect.Message {
+	mi := &file_loco_deployment_v1_cron_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CronRunBucket.ProtoReflect.Descriptor instead.
+func (*CronRunBucket) Descriptor() ([]byte, []int) {
+	return file_loco_deployment_v1_cron_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *CronRunBucket) GetIndex() int32 {
+	if x != nil {
+		return x.Index
+	}
+	return 0
+}
+
+func (x *CronRunBucket) GetCounts() *CronRunCounts {
+	if x != nil {
+		return x.Counts
+	}
+	return nil
+}
+
+func (x *CronRunBucket) GetLongestDuration() *durationpb.Duration {
+	if x != nil {
+		return x.LongestDuration
+	}
+	return nil
+}
+
+func (x *CronRunBucket) GetWorstRun() *CronRun {
+	if x != nil {
+		return x.WorstRun
+	}
+	return nil
+}
+
+// CronRunStats summarizes the runs scheduled in a window.
+type CronRunStats struct {
+	state  protoimpl.MessageState `protogen:"open.v1"`
+	Counts *CronRunCounts         `protobuf:"bytes,1,opt,name=counts,proto3" json:"counts,omitempty"`
+	// The share of succeeded, failed and timed-out runs that succeeded, from 0 to 1; unset without any.
+	SuccessRate *float64 `protobuf:"fixed64,2,opt,name=success_rate,json=successRate,proto3,oneof" json:"success_rate,omitempty"`
+	// The median duration of the succeeded, failed and timed-out runs; zero without any.
+	MedianDuration *durationpb.Duration `protobuf:"bytes,3,opt,name=median_duration,json=medianDuration,proto3" json:"median_duration,omitempty"`
+	// The longest succeeded, failed or timed-out run; unset without any.
+	LongestRun    *CronRun `protobuf:"bytes,4,opt,name=longest_run,json=longestRun,proto3" json:"longest_run,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CronRunStats) Reset() {
+	*x = CronRunStats{}
+	mi := &file_loco_deployment_v1_cron_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CronRunStats) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CronRunStats) ProtoMessage() {}
+
+func (x *CronRunStats) ProtoReflect() protoreflect.Message {
+	mi := &file_loco_deployment_v1_cron_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CronRunStats.ProtoReflect.Descriptor instead.
+func (*CronRunStats) Descriptor() ([]byte, []int) {
+	return file_loco_deployment_v1_cron_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *CronRunStats) GetCounts() *CronRunCounts {
+	if x != nil {
+		return x.Counts
+	}
+	return nil
+}
+
+func (x *CronRunStats) GetSuccessRate() float64 {
+	if x != nil && x.SuccessRate != nil {
+		return *x.SuccessRate
+	}
+	return 0
+}
+
+func (x *CronRunStats) GetMedianDuration() *durationpb.Duration {
+	if x != nil {
+		return x.MedianDuration
+	}
+	return nil
+}
+
+func (x *CronRunStats) GetLongestRun() *CronRun {
+	if x != nil {
+		return x.LongestRun
+	}
+	return nil
+}
+
 var File_loco_deployment_v1_cron_proto protoreflect.FileDescriptor
 
 const file_loco_deployment_v1_cron_proto_rawDesc = "" +
 	"\n" +
-	"\x1dloco/deployment/v1/cron.proto\x12\x12loco.deployment.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x19loco/audit/v1/audit.proto\"\xff\x06\n" +
+	"\x1dloco/deployment/v1/cron.proto\x12\x12loco.deployment.v1\x1a\x1egoogle/protobuf/duration.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x19loco/audit/v1/audit.proto\"\xff\x06\n" +
 	"\aCronRun\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1f\n" +
 	"\vresource_id\x18\x02 \x01(\tR\n" +
@@ -516,7 +758,27 @@ const file_loco_deployment_v1_cron_proto_rawDesc = "" +
 	"\v_started_atB\x0e\n" +
 	"\f_finished_atB\f\n" +
 	"\n" +
-	"_exit_code*\x87\x02\n" +
+	"_exit_code\"\xc8\x01\n" +
+	"\rCronRunCounts\x12\x1c\n" +
+	"\tsucceeded\x18\x01 \x01(\x05R\tsucceeded\x12\x18\n" +
+	"\aretried\x18\x02 \x01(\x05R\aretried\x12\x16\n" +
+	"\x06failed\x18\x03 \x01(\x05R\x06failed\x12\x1b\n" +
+	"\ttimed_out\x18\x04 \x01(\x05R\btimedOut\x12\x1a\n" +
+	"\bcanceled\x18\x05 \x01(\x05R\bcanceled\x12\x16\n" +
+	"\x06missed\x18\x06 \x01(\x05R\x06missed\x12\x16\n" +
+	"\x06active\x18\a \x01(\x05R\x06active\"\xe0\x01\n" +
+	"\rCronRunBucket\x12\x14\n" +
+	"\x05index\x18\x01 \x01(\x05R\x05index\x129\n" +
+	"\x06counts\x18\x02 \x01(\v2!.loco.deployment.v1.CronRunCountsR\x06counts\x12D\n" +
+	"\x10longest_duration\x18\x03 \x01(\v2\x19.google.protobuf.DurationR\x0flongestDuration\x128\n" +
+	"\tworst_run\x18\x04 \x01(\v2\x1b.loco.deployment.v1.CronRunR\bworstRun\"\x84\x02\n" +
+	"\fCronRunStats\x129\n" +
+	"\x06counts\x18\x01 \x01(\v2!.loco.deployment.v1.CronRunCountsR\x06counts\x12&\n" +
+	"\fsuccess_rate\x18\x02 \x01(\x01H\x00R\vsuccessRate\x88\x01\x01\x12B\n" +
+	"\x0fmedian_duration\x18\x03 \x01(\v2\x19.google.protobuf.DurationR\x0emedianDuration\x12<\n" +
+	"\vlongest_run\x18\x04 \x01(\v2\x1b.loco.deployment.v1.CronRunR\n" +
+	"longestRunB\x0f\n" +
+	"\r_success_rate*\x87\x02\n" +
 	"\x0eCronRunOutcome\x12 \n" +
 	"\x1cCRON_RUN_OUTCOME_UNSPECIFIED\x10\x00\x12\x1c\n" +
 	"\x18CRON_RUN_OUTCOME_PENDING\x10\x01\x12\x1c\n" +
@@ -550,32 +812,42 @@ func file_loco_deployment_v1_cron_proto_rawDescGZIP() []byte {
 }
 
 var file_loco_deployment_v1_cron_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
-var file_loco_deployment_v1_cron_proto_msgTypes = make([]protoimpl.MessageInfo, 2)
+var file_loco_deployment_v1_cron_proto_msgTypes = make([]protoimpl.MessageInfo, 5)
 var file_loco_deployment_v1_cron_proto_goTypes = []any{
 	(CronRunOutcome)(0),           // 0: loco.deployment.v1.CronRunOutcome
 	(CronRunTrigger)(0),           // 1: loco.deployment.v1.CronRunTrigger
 	(CronMissedReason)(0),         // 2: loco.deployment.v1.CronMissedReason
 	(*CronRun)(nil),               // 3: loco.deployment.v1.CronRun
 	(*CronRunAttempt)(nil),        // 4: loco.deployment.v1.CronRunAttempt
-	(*v1.PrincipalSnapshot)(nil),  // 5: loco.audit.v1.PrincipalSnapshot
-	(*timestamppb.Timestamp)(nil), // 6: google.protobuf.Timestamp
+	(*CronRunCounts)(nil),         // 5: loco.deployment.v1.CronRunCounts
+	(*CronRunBucket)(nil),         // 6: loco.deployment.v1.CronRunBucket
+	(*CronRunStats)(nil),          // 7: loco.deployment.v1.CronRunStats
+	(*v1.PrincipalSnapshot)(nil),  // 8: loco.audit.v1.PrincipalSnapshot
+	(*timestamppb.Timestamp)(nil), // 9: google.protobuf.Timestamp
+	(*durationpb.Duration)(nil),   // 10: google.protobuf.Duration
 }
 var file_loco_deployment_v1_cron_proto_depIdxs = []int32{
 	1,  // 0: loco.deployment.v1.CronRun.trigger:type_name -> loco.deployment.v1.CronRunTrigger
-	5,  // 1: loco.deployment.v1.CronRun.requested_by:type_name -> loco.audit.v1.PrincipalSnapshot
-	6,  // 2: loco.deployment.v1.CronRun.scheduled_at:type_name -> google.protobuf.Timestamp
-	6,  // 3: loco.deployment.v1.CronRun.started_at:type_name -> google.protobuf.Timestamp
-	6,  // 4: loco.deployment.v1.CronRun.finished_at:type_name -> google.protobuf.Timestamp
+	8,  // 1: loco.deployment.v1.CronRun.requested_by:type_name -> loco.audit.v1.PrincipalSnapshot
+	9,  // 2: loco.deployment.v1.CronRun.scheduled_at:type_name -> google.protobuf.Timestamp
+	9,  // 3: loco.deployment.v1.CronRun.started_at:type_name -> google.protobuf.Timestamp
+	9,  // 4: loco.deployment.v1.CronRun.finished_at:type_name -> google.protobuf.Timestamp
 	0,  // 5: loco.deployment.v1.CronRun.outcome:type_name -> loco.deployment.v1.CronRunOutcome
 	4,  // 6: loco.deployment.v1.CronRun.attempts:type_name -> loco.deployment.v1.CronRunAttempt
 	2,  // 7: loco.deployment.v1.CronRun.missed_reason:type_name -> loco.deployment.v1.CronMissedReason
-	6,  // 8: loco.deployment.v1.CronRunAttempt.started_at:type_name -> google.protobuf.Timestamp
-	6,  // 9: loco.deployment.v1.CronRunAttempt.finished_at:type_name -> google.protobuf.Timestamp
-	10, // [10:10] is the sub-list for method output_type
-	10, // [10:10] is the sub-list for method input_type
-	10, // [10:10] is the sub-list for extension type_name
-	10, // [10:10] is the sub-list for extension extendee
-	0,  // [0:10] is the sub-list for field type_name
+	9,  // 8: loco.deployment.v1.CronRunAttempt.started_at:type_name -> google.protobuf.Timestamp
+	9,  // 9: loco.deployment.v1.CronRunAttempt.finished_at:type_name -> google.protobuf.Timestamp
+	5,  // 10: loco.deployment.v1.CronRunBucket.counts:type_name -> loco.deployment.v1.CronRunCounts
+	10, // 11: loco.deployment.v1.CronRunBucket.longest_duration:type_name -> google.protobuf.Duration
+	3,  // 12: loco.deployment.v1.CronRunBucket.worst_run:type_name -> loco.deployment.v1.CronRun
+	5,  // 13: loco.deployment.v1.CronRunStats.counts:type_name -> loco.deployment.v1.CronRunCounts
+	10, // 14: loco.deployment.v1.CronRunStats.median_duration:type_name -> google.protobuf.Duration
+	3,  // 15: loco.deployment.v1.CronRunStats.longest_run:type_name -> loco.deployment.v1.CronRun
+	16, // [16:16] is the sub-list for method output_type
+	16, // [16:16] is the sub-list for method input_type
+	16, // [16:16] is the sub-list for extension type_name
+	16, // [16:16] is the sub-list for extension extendee
+	0,  // [0:16] is the sub-list for field type_name
 }
 
 func init() { file_loco_deployment_v1_cron_proto_init() }
@@ -585,13 +857,14 @@ func file_loco_deployment_v1_cron_proto_init() {
 	}
 	file_loco_deployment_v1_cron_proto_msgTypes[0].OneofWrappers = []any{}
 	file_loco_deployment_v1_cron_proto_msgTypes[1].OneofWrappers = []any{}
+	file_loco_deployment_v1_cron_proto_msgTypes[4].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_loco_deployment_v1_cron_proto_rawDesc), len(file_loco_deployment_v1_cron_proto_rawDesc)),
 			NumEnums:      3,
-			NumMessages:   2,
+			NumMessages:   5,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

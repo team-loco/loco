@@ -162,8 +162,8 @@ spec:
                     minLength: 1
                     type: string
                   suspend:
-                    description: 'Suspend pauses the schedule: no run starts and no
-                      tick is recorded as missed.'
+                    description: 'Suspend pauses the schedule: no scheduled run starts
+                      and no tick is recorded as missed; manual runs still start.'
                     type: boolean
                   timeZone:
                     description: TimeZone is the IANA zone the schedule is read in;

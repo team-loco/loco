@@ -4,8 +4,8 @@
 
 import type { GenEnum, GenFile, GenMessage } from "@bufbuild/protobuf/codegenv2";
 import { enumDesc, fileDesc, messageDesc } from "@bufbuild/protobuf/codegenv2";
-import type { Timestamp, TimestampJson } from "@bufbuild/protobuf/wkt";
-import { file_google_protobuf_timestamp } from "@bufbuild/protobuf/wkt";
+import type { Duration, DurationJson, Timestamp, TimestampJson } from "@bufbuild/protobuf/wkt";
+import { file_google_protobuf_duration, file_google_protobuf_timestamp } from "@bufbuild/protobuf/wkt";
 import type { PrincipalSnapshot, PrincipalSnapshotJson } from "../../audit/v1/audit_pb";
 import { file_loco_audit_v1_audit } from "../../audit/v1/audit_pb";
 import type { Message } from "@bufbuild/protobuf";
@@ -14,7 +14,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file loco/deployment/v1/cron.proto.
  */
 export const file_loco_deployment_v1_cron: GenFile = /*@__PURE__*/
-  fileDesc("Ch1sb2NvL2RlcGxveW1lbnQvdjEvY3Jvbi5wcm90bxISbG9jby5kZXBsb3ltZW50LnYxIrUFCgdDcm9uUnVuEgoKAmlkGAEgASgJEhMKC3Jlc291cmNlX2lkGAIgASgJEhYKDmVudmlyb25tZW50X2lkGAMgASgJEhUKDWRlcGxveW1lbnRfaWQYBCABKAkSDgoGcmVnaW9uGAUgASgJEjMKB3RyaWdnZXIYBiABKA4yIi5sb2NvLmRlcGxveW1lbnQudjEuQ3JvblJ1blRyaWdnZXISNgoMcmVxdWVzdGVkX2J5GAcgASgLMiAubG9jby5hdWRpdC52MS5QcmluY2lwYWxTbmFwc2hvdBIwCgxzY2hlZHVsZWRfYXQYCCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEjMKCnN0YXJ0ZWRfYXQYCSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wSACIAQESNAoLZmluaXNoZWRfYXQYCiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wSAGIAQESMwoHb3V0Y29tZRgLIAEoDjIiLmxvY28uZGVwbG95bWVudC52MS5Dcm9uUnVuT3V0Y29tZRIPCgdtZXNzYWdlGAwgASgJEhAKCGpvYl9uYW1lGA0gASgJEhYKCWV4aXRfY29kZRgOIAEoBUgCiAEBEhUKDWF0dGVtcHRfY291bnQYDyABKAUSNAoIYXR0ZW1wdHMYECADKAsyIi5sb2NvLmRlcGxveW1lbnQudjEuQ3JvblJ1bkF0dGVtcHQSOwoNbWlzc2VkX3JlYXNvbhgRIAEoDjIkLmxvY28uZGVwbG95bWVudC52MS5Dcm9uTWlzc2VkUmVhc29uEhkKEWJsb2NrZWRfYnlfcnVuX2lkGBIgASgJQg0KC19zdGFydGVkX2F0Qg4KDF9maW5pc2hlZF9hdEIMCgpfZXhpdF9jb2RlIuIBCg5Dcm9uUnVuQXR0ZW1wdBIQCghwb2RfbmFtZRgBIAEoCRIzCgpzdGFydGVkX2F0GAIgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcEgAiAEBEjQKC2ZpbmlzaGVkX2F0GAMgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcEgBiAEBEhYKCWV4aXRfY29kZRgEIAEoBUgCiAEBEg4KBnJlYXNvbhgFIAEoCUINCgtfc3RhcnRlZF9hdEIOCgxfZmluaXNoZWRfYXRCDAoKX2V4aXRfY29kZSqHAgoOQ3JvblJ1bk91dGNvbWUSIAocQ1JPTl9SVU5fT1VUQ09NRV9VTlNQRUNJRklFRBAAEhwKGENST05fUlVOX09VVENPTUVfUEVORElORxABEhwKGENST05fUlVOX09VVENPTUVfUlVOTklORxACEh4KGkNST05fUlVOX09VVENPTUVfU1VDQ0VFREVEEAMSGwoXQ1JPTl9SVU5fT1VUQ09NRV9GQUlMRUQQBBIeChpDUk9OX1JVTl9PVVRDT01FX1RJTUVEX09VVBAFEh0KGUNST05fUlVOX09VVENPTUVfQ0FOQ0VMRUQQBhIbChdDUk9OX1JVTl9PVVRDT01FX01JU1NFRBAHKm4KDkNyb25SdW5UcmlnZ2VyEiAKHENST05fUlVOX1RSSUdHRVJfVU5TUEVDSUZJRUQQABIdChlDUk9OX1JVTl9UUklHR0VSX1NDSEVEVUxFEAESGwoXQ1JPTl9SVU5fVFJJR0dFUl9NQU5VQUwQAirrAQoQQ3Jvbk1pc3NlZFJlYXNvbhIiCh5DUk9OX01JU1NFRF9SRUFTT05fVU5TUEVDSUZJRUQQABIjCh9DUk9OX01JU1NFRF9SRUFTT05fQ0xVU1RFUl9ET1dOEAESJAogQ1JPTl9NSVNTRURfUkVBU09OX1NUSUxMX1JVTk5JTkcQAhIeChpDUk9OX01JU1NFRF9SRUFTT05fQkFDS0xPRxAEEicKI0NST05fTUlTU0VEX1JFQVNPTl9TQ0hFRFVMRV9DSEFOR0VEEAUiBAgDEAMqGUNST05fTUlTU0VEX1JFQVNPTl9QQVVTRURCQlpAZ2l0aHViLmNvbS90ZWFtLWxvY28vbG9jby9nZW4vZ28vbG9jby9kZXBsb3ltZW50L3YxO2RlcGxveW1lbnR2MWIGcHJvdG8z", [file_google_protobuf_timestamp, file_loco_audit_v1_audit]);
+  fileDesc("Ch1sb2NvL2RlcGxveW1lbnQvdjEvY3Jvbi5wcm90bxISbG9jby5kZXBsb3ltZW50LnYxIrUFCgdDcm9uUnVuEgoKAmlkGAEgASgJEhMKC3Jlc291cmNlX2lkGAIgASgJEhYKDmVudmlyb25tZW50X2lkGAMgASgJEhUKDWRlcGxveW1lbnRfaWQYBCABKAkSDgoGcmVnaW9uGAUgASgJEjMKB3RyaWdnZXIYBiABKA4yIi5sb2NvLmRlcGxveW1lbnQudjEuQ3JvblJ1blRyaWdnZXISNgoMcmVxdWVzdGVkX2J5GAcgASgLMiAubG9jby5hdWRpdC52MS5QcmluY2lwYWxTbmFwc2hvdBIwCgxzY2hlZHVsZWRfYXQYCCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEjMKCnN0YXJ0ZWRfYXQYCSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wSACIAQESNAoLZmluaXNoZWRfYXQYCiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wSAGIAQESMwoHb3V0Y29tZRgLIAEoDjIiLmxvY28uZGVwbG95bWVudC52MS5Dcm9uUnVuT3V0Y29tZRIPCgdtZXNzYWdlGAwgASgJEhAKCGpvYl9uYW1lGA0gASgJEhYKCWV4aXRfY29kZRgOIAEoBUgCiAEBEhUKDWF0dGVtcHRfY291bnQYDyABKAUSNAoIYXR0ZW1wdHMYECADKAsyIi5sb2NvLmRlcGxveW1lbnQudjEuQ3JvblJ1bkF0dGVtcHQSOwoNbWlzc2VkX3JlYXNvbhgRIAEoDjIkLmxvY28uZGVwbG95bWVudC52MS5Dcm9uTWlzc2VkUmVhc29uEhkKEWJsb2NrZWRfYnlfcnVuX2lkGBIgASgJQg0KC19zdGFydGVkX2F0Qg4KDF9maW5pc2hlZF9hdEIMCgpfZXhpdF9jb2RlIuIBCg5Dcm9uUnVuQXR0ZW1wdBIQCghwb2RfbmFtZRgBIAEoCRIzCgpzdGFydGVkX2F0GAIgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcEgAiAEBEjQKC2ZpbmlzaGVkX2F0GAMgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcEgBiAEBEhYKCWV4aXRfY29kZRgEIAEoBUgCiAEBEg4KBnJlYXNvbhgFIAEoCUINCgtfc3RhcnRlZF9hdEIOCgxfZmluaXNoZWRfYXRCDAoKX2V4aXRfY29kZSKIAQoNQ3JvblJ1bkNvdW50cxIRCglzdWNjZWVkZWQYASABKAUSDwoHcmV0cmllZBgCIAEoBRIOCgZmYWlsZWQYAyABKAUSEQoJdGltZWRfb3V0GAQgASgFEhAKCGNhbmNlbGVkGAUgASgFEg4KBm1pc3NlZBgGIAEoBRIOCgZhY3RpdmUYByABKAUitgEKDUNyb25SdW5CdWNrZXQSDQoFaW5kZXgYASABKAUSMQoGY291bnRzGAIgASgLMiEubG9jby5kZXBsb3ltZW50LnYxLkNyb25SdW5Db3VudHMSMwoQbG9uZ2VzdF9kdXJhdGlvbhgDIAEoCzIZLmdvb2dsZS5wcm90b2J1Zi5EdXJhdGlvbhIuCgl3b3JzdF9ydW4YBCABKAsyGy5sb2NvLmRlcGxveW1lbnQudjEuQ3JvblJ1biLTAQoMQ3JvblJ1blN0YXRzEjEKBmNvdW50cxgBIAEoCzIhLmxvY28uZGVwbG95bWVudC52MS5Dcm9uUnVuQ291bnRzEhkKDHN1Y2Nlc3NfcmF0ZRgCIAEoAUgAiAEBEjIKD21lZGlhbl9kdXJhdGlvbhgDIAEoCzIZLmdvb2dsZS5wcm90b2J1Zi5EdXJhdGlvbhIwCgtsb25nZXN0X3J1bhgEIAEoCzIbLmxvY28uZGVwbG95bWVudC52MS5Dcm9uUnVuQg8KDV9zdWNjZXNzX3JhdGUqhwIKDkNyb25SdW5PdXRjb21lEiAKHENST05fUlVOX09VVENPTUVfVU5TUEVDSUZJRUQQABIcChhDUk9OX1JVTl9PVVRDT01FX1BFTkRJTkcQARIcChhDUk9OX1JVTl9PVVRDT01FX1JVTk5JTkcQAhIeChpDUk9OX1JVTl9PVVRDT01FX1NVQ0NFRURFRBADEhsKF0NST05fUlVOX09VVENPTUVfRkFJTEVEEAQSHgoaQ1JPTl9SVU5fT1VUQ09NRV9USU1FRF9PVVQQBRIdChlDUk9OX1JVTl9PVVRDT01FX0NBTkNFTEVEEAYSGwoXQ1JPTl9SVU5fT1VUQ09NRV9NSVNTRUQQBypuCg5Dcm9uUnVuVHJpZ2dlchIgChxDUk9OX1JVTl9UUklHR0VSX1VOU1BFQ0lGSUVEEAASHQoZQ1JPTl9SVU5fVFJJR0dFUl9TQ0hFRFVMRRABEhsKF0NST05fUlVOX1RSSUdHRVJfTUFOVUFMEAIq6wEKEENyb25NaXNzZWRSZWFzb24SIgoeQ1JPTl9NSVNTRURfUkVBU09OX1VOU1BFQ0lGSUVEEAASIwofQ1JPTl9NSVNTRURfUkVBU09OX0NMVVNURVJfRE9XThABEiQKIENST05fTUlTU0VEX1JFQVNPTl9TVElMTF9SVU5OSU5HEAISHgoaQ1JPTl9NSVNTRURfUkVBU09OX0JBQ0tMT0cQBBInCiNDUk9OX01JU1NFRF9SRUFTT05fU0NIRURVTEVfQ0hBTkdFRBAFIgQIAxADKhlDUk9OX01JU1NFRF9SRUFTT05fUEFVU0VEQkJaQGdpdGh1Yi5jb20vdGVhbS1sb2NvL2xvY28vZ2VuL2dvL2xvY28vZGVwbG95bWVudC92MTtkZXBsb3ltZW50djFiBnByb3RvMw", [file_google_protobuf_duration, file_google_protobuf_timestamp, file_loco_audit_v1_audit]);
 
 /**
  * CronRun is one execution of a cron job in one region: a Kubernetes Job and its attempts.
@@ -331,6 +331,255 @@ export type CronRunAttemptJson = {
  */
 export const CronRunAttemptSchema: GenMessage<CronRunAttempt, {jsonType: CronRunAttemptJson}> = /*@__PURE__*/
   messageDesc(file_loco_deployment_v1_cron, 1);
+
+/**
+ * CronRunCounts counts runs by outcome.
+ *
+ * @generated from message loco.deployment.v1.CronRunCounts
+ */
+export type CronRunCounts = Message<"loco.deployment.v1.CronRunCounts"> & {
+  /**
+   * @generated from field: int32 succeeded = 1;
+   */
+  succeeded: number;
+
+  /**
+   * The succeeded runs that took more than one attempt.
+   *
+   * @generated from field: int32 retried = 2;
+   */
+  retried: number;
+
+  /**
+   * @generated from field: int32 failed = 3;
+   */
+  failed: number;
+
+  /**
+   * @generated from field: int32 timed_out = 4;
+   */
+  timedOut: number;
+
+  /**
+   * @generated from field: int32 canceled = 5;
+   */
+  canceled: number;
+
+  /**
+   * @generated from field: int32 missed = 6;
+   */
+  missed: number;
+
+  /**
+   * Pending and running runs.
+   *
+   * @generated from field: int32 active = 7;
+   */
+  active: number;
+};
+
+/**
+ * CronRunCounts counts runs by outcome.
+ *
+ * @generated from message loco.deployment.v1.CronRunCounts
+ */
+export type CronRunCountsJson = {
+  /**
+   * @generated from field: int32 succeeded = 1;
+   */
+  succeeded?: number;
+
+  /**
+   * The succeeded runs that took more than one attempt.
+   *
+   * @generated from field: int32 retried = 2;
+   */
+  retried?: number;
+
+  /**
+   * @generated from field: int32 failed = 3;
+   */
+  failed?: number;
+
+  /**
+   * @generated from field: int32 timed_out = 4;
+   */
+  timedOut?: number;
+
+  /**
+   * @generated from field: int32 canceled = 5;
+   */
+  canceled?: number;
+
+  /**
+   * @generated from field: int32 missed = 6;
+   */
+  missed?: number;
+
+  /**
+   * Pending and running runs.
+   *
+   * @generated from field: int32 active = 7;
+   */
+  active?: number;
+};
+
+/**
+ * Describes the message loco.deployment.v1.CronRunCounts.
+ * Use `create(CronRunCountsSchema)` to create a new message.
+ */
+export const CronRunCountsSchema: GenMessage<CronRunCounts, {jsonType: CronRunCountsJson}> = /*@__PURE__*/
+  messageDesc(file_loco_deployment_v1_cron, 2);
+
+/**
+ * CronRunBucket summarizes the runs scheduled in one equal slice of a window.
+ *
+ * @generated from message loco.deployment.v1.CronRunBucket
+ */
+export type CronRunBucket = Message<"loco.deployment.v1.CronRunBucket"> & {
+  /**
+   * The bucket's position in the window, from 0 to bucket_count - 1.
+   *
+   * @generated from field: int32 index = 1;
+   */
+  index: number;
+
+  /**
+   * @generated from field: loco.deployment.v1.CronRunCounts counts = 2;
+   */
+  counts?: CronRunCounts | undefined;
+
+  /**
+   * The longest run, a running run counted until now; zero when no run of the bucket started.
+   *
+   * @generated from field: google.protobuf.Duration longest_duration = 3;
+   */
+  longestDuration?: Duration | undefined;
+
+  /**
+   * The run the bucket stands for: failed or timed out first, then succeeded after a retry,
+   * pending or running, missed, canceled and succeeded, the newest on a tie. The bucket's only run
+   * when it holds one.
+   *
+   * @generated from field: loco.deployment.v1.CronRun worst_run = 4;
+   */
+  worstRun?: CronRun | undefined;
+};
+
+/**
+ * CronRunBucket summarizes the runs scheduled in one equal slice of a window.
+ *
+ * @generated from message loco.deployment.v1.CronRunBucket
+ */
+export type CronRunBucketJson = {
+  /**
+   * The bucket's position in the window, from 0 to bucket_count - 1.
+   *
+   * @generated from field: int32 index = 1;
+   */
+  index?: number;
+
+  /**
+   * @generated from field: loco.deployment.v1.CronRunCounts counts = 2;
+   */
+  counts?: CronRunCountsJson;
+
+  /**
+   * The longest run, a running run counted until now; zero when no run of the bucket started.
+   *
+   * @generated from field: google.protobuf.Duration longest_duration = 3;
+   */
+  longestDuration?: DurationJson;
+
+  /**
+   * The run the bucket stands for: failed or timed out first, then succeeded after a retry,
+   * pending or running, missed, canceled and succeeded, the newest on a tie. The bucket's only run
+   * when it holds one.
+   *
+   * @generated from field: loco.deployment.v1.CronRun worst_run = 4;
+   */
+  worstRun?: CronRunJson;
+};
+
+/**
+ * Describes the message loco.deployment.v1.CronRunBucket.
+ * Use `create(CronRunBucketSchema)` to create a new message.
+ */
+export const CronRunBucketSchema: GenMessage<CronRunBucket, {jsonType: CronRunBucketJson}> = /*@__PURE__*/
+  messageDesc(file_loco_deployment_v1_cron, 3);
+
+/**
+ * CronRunStats summarizes the runs scheduled in a window.
+ *
+ * @generated from message loco.deployment.v1.CronRunStats
+ */
+export type CronRunStats = Message<"loco.deployment.v1.CronRunStats"> & {
+  /**
+   * @generated from field: loco.deployment.v1.CronRunCounts counts = 1;
+   */
+  counts?: CronRunCounts | undefined;
+
+  /**
+   * The share of succeeded, failed and timed-out runs that succeeded, from 0 to 1; unset without any.
+   *
+   * @generated from field: optional double success_rate = 2;
+   */
+  successRate?: number | undefined;
+
+  /**
+   * The median duration of the succeeded, failed and timed-out runs; zero without any.
+   *
+   * @generated from field: google.protobuf.Duration median_duration = 3;
+   */
+  medianDuration?: Duration | undefined;
+
+  /**
+   * The longest succeeded, failed or timed-out run; unset without any.
+   *
+   * @generated from field: loco.deployment.v1.CronRun longest_run = 4;
+   */
+  longestRun?: CronRun | undefined;
+};
+
+/**
+ * CronRunStats summarizes the runs scheduled in a window.
+ *
+ * @generated from message loco.deployment.v1.CronRunStats
+ */
+export type CronRunStatsJson = {
+  /**
+   * @generated from field: loco.deployment.v1.CronRunCounts counts = 1;
+   */
+  counts?: CronRunCountsJson;
+
+  /**
+   * The share of succeeded, failed and timed-out runs that succeeded, from 0 to 1; unset without any.
+   *
+   * @generated from field: optional double success_rate = 2;
+   */
+  successRate?: number | "NaN" | "Infinity" | "-Infinity";
+
+  /**
+   * The median duration of the succeeded, failed and timed-out runs; zero without any.
+   *
+   * @generated from field: google.protobuf.Duration median_duration = 3;
+   */
+  medianDuration?: DurationJson;
+
+  /**
+   * The longest succeeded, failed or timed-out run; unset without any.
+   *
+   * @generated from field: loco.deployment.v1.CronRun longest_run = 4;
+   */
+  longestRun?: CronRunJson;
+};
+
+/**
+ * Describes the message loco.deployment.v1.CronRunStats.
+ * Use `create(CronRunStatsSchema)` to create a new message.
+ */
+export const CronRunStatsSchema: GenMessage<CronRunStats, {jsonType: CronRunStatsJson}> = /*@__PURE__*/
+  messageDesc(file_loco_deployment_v1_cron, 4);
 
 /**
  * CronRunOutcome is where a cron job's run stands. It only moves forward: pending, running, then

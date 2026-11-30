@@ -253,8 +253,7 @@ func (c *cronRun) startManual(ctx context.Context, backlogged bool) error {
 			return err
 		}
 	}
-	busy := status.ActiveRun != nil || backlogged
-	if busy || spec.Suspend {
+	if status.ActiveRun != nil || backlogged {
 		return nil
 	}
 	for _, id := range queued {

@@ -30,7 +30,7 @@ func (q *Queries) DeleteResourceEnvironment(ctx context.Context, arg DeleteResou
 }
 
 const getResourceEnvironment = `-- name: GetResourceEnvironment :one
-SELECT resource_id, environment_id, workspace_id, spec, spec_version, revision, restart_policy, max_restarts, deploy_timeout_seconds, created_at, updated_at FROM resource_environments
+SELECT resource_id, environment_id, workspace_id, spec, spec_version, revision, restart_policy, max_restarts, deploy_timeout_seconds, cron_paused_audit_id, created_at, updated_at FROM resource_environments
 WHERE resource_id = $1 AND environment_id = $2
 `
 
@@ -52,6 +52,7 @@ func (q *Queries) GetResourceEnvironment(ctx context.Context, arg GetResourceEnv
 		&i.RestartPolicy,
 		&i.MaxRestarts,
 		&i.DeployTimeoutSeconds,
+		&i.CronPausedAuditID,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
@@ -59,7 +60,7 @@ func (q *Queries) GetResourceEnvironment(ctx context.Context, arg GetResourceEnv
 }
 
 const listResourceEnvironments = `-- name: ListResourceEnvironments :many
-SELECT resource_id, environment_id, workspace_id, spec, spec_version, revision, restart_policy, max_restarts, deploy_timeout_seconds, created_at, updated_at FROM resource_environments
+SELECT resource_id, environment_id, workspace_id, spec, spec_version, revision, restart_policy, max_restarts, deploy_timeout_seconds, cron_paused_audit_id, created_at, updated_at FROM resource_environments
 WHERE resource_id = ANY($1::uuid[])
 ORDER BY resource_id, environment_id
 `
@@ -83,6 +84,7 @@ func (q *Queries) ListResourceEnvironments(ctx context.Context, resourceIds []uu
 			&i.RestartPolicy,
 			&i.MaxRestarts,
 			&i.DeployTimeoutSeconds,
+			&i.CronPausedAuditID,
 			&i.CreatedAt,
 			&i.UpdatedAt,
 		); err != nil {
@@ -129,18 +131,28 @@ func (q *Queries) SetResourceEnvironmentDeployPolicy(ctx context.Context, arg Se
 
 const updateResourceEnvironmentSpec = `-- name: UpdateResourceEnvironmentSpec :execrows
 UPDATE resource_environments
-SET spec = $1, revision = revision + 1, updated_at = NOW()
-WHERE resource_id = $2 AND environment_id = $3
+SET spec = $1,
+    cron_paused_audit_id = CASE WHEN ($1::jsonb -> 'paused') = 'true'
+        THEN COALESCE(cron_paused_audit_id, $2::uuid) END,
+    revision = revision + 1, updated_at = NOW()
+WHERE resource_id = $3 AND environment_id = $4
 `
 
 type UpdateResourceEnvironmentSpecParams struct {
-	Spec          []byte    `json:"spec"`
-	ResourceID    uuid.UUID `json:"resourceId"`
-	EnvironmentID uuid.UUID `json:"environmentId"`
+	Spec            []byte     `json:"spec"`
+	PausedByAuditID *uuid.UUID `json:"pausedByAuditId"`
+	ResourceID      uuid.UUID  `json:"resourceId"`
+	EnvironmentID   uuid.UUID  `json:"environmentId"`
 }
 
+// A cron job's pause keeps the record of the action that started it, as in UpsertResourceEnvironment.
 func (q *Queries) UpdateResourceEnvironmentSpec(ctx context.Context, arg UpdateResourceEnvironmentSpecParams) (int64, error) {
-	result, err := q.db.Exec(ctx, updateResourceEnvironmentSpec, arg.Spec, arg.ResourceID, arg.EnvironmentID)
+	result, err := q.db.Exec(ctx, updateResourceEnvironmentSpec,
+		arg.Spec,
+		arg.PausedByAuditID,
+		arg.ResourceID,
+		arg.EnvironmentID,
+	)
 	if err != nil {
 		return 0, err
 	}
@@ -148,22 +160,28 @@ func (q *Queries) UpdateResourceEnvironmentSpec(ctx context.Context, arg UpdateR
 }
 
 const upsertResourceEnvironment = `-- name: UpsertResourceEnvironment :one
-INSERT INTO resource_environments (resource_id, environment_id, workspace_id, spec, spec_version)
-VALUES ($1, $2, $3, $4, $5)
+INSERT INTO resource_environments (resource_id, environment_id, workspace_id, spec, spec_version, cron_paused_audit_id)
+VALUES ($1, $2, $3, $4, $5,
+        CASE WHEN ($4::jsonb -> 'paused') = 'true' THEN $6::uuid END)
 ON CONFLICT (resource_id, environment_id) DO UPDATE
 SET spec = EXCLUDED.spec, spec_version = EXCLUDED.spec_version,
+    cron_paused_audit_id = CASE WHEN (EXCLUDED.spec -> 'paused') = 'true'
+        THEN COALESCE(resource_environments.cron_paused_audit_id, EXCLUDED.cron_paused_audit_id) END,
     revision = resource_environments.revision + 1, updated_at = NOW()
-RETURNING resource_id, environment_id, workspace_id, spec, spec_version, revision, restart_policy, max_restarts, deploy_timeout_seconds, created_at, updated_at
+RETURNING resource_id, environment_id, workspace_id, spec, spec_version, revision, restart_policy, max_restarts, deploy_timeout_seconds, cron_paused_audit_id, created_at, updated_at
 `
 
 type UpsertResourceEnvironmentParams struct {
-	ResourceID    uuid.UUID `json:"resourceId"`
-	EnvironmentID uuid.UUID `json:"environmentId"`
-	WorkspaceID   uuid.UUID `json:"workspaceId"`
-	Spec          []byte    `json:"spec"`
-	SpecVersion   int32     `json:"specVersion"`
+	ResourceID      uuid.UUID  `json:"resourceId"`
+	EnvironmentID   uuid.UUID  `json:"environmentId"`
+	WorkspaceID     uuid.UUID  `json:"workspaceId"`
+	Spec            []byte     `json:"spec"`
+	SpecVersion     int32      `json:"specVersion"`
+	PausedByAuditID *uuid.UUID `json:"pausedByAuditId"`
 }
 
+// A cron job's pause keeps the record of the action that started it; paused_by_audit_id names the
+// action of this write.
 func (q *Queries) UpsertResourceEnvironment(ctx context.Context, arg UpsertResourceEnvironmentParams) (ResourceEnvironment, error) {
 	row := q.db.QueryRow(ctx, upsertResourceEnvironment,
 		arg.ResourceID,
@@ -171,6 +189,7 @@ func (q *Queries) UpsertResourceEnvironment(ctx context.Context, arg UpsertResou
 		arg.WorkspaceID,
 		arg.Spec,
 		arg.SpecVersion,
+		arg.PausedByAuditID,
 	)
 	var i ResourceEnvironment
 	err := row.Scan(
@@ -183,6 +202,7 @@ func (q *Queries) UpsertResourceEnvironment(ctx context.Context, arg UpsertResou
 		&i.RestartPolicy,
 		&i.MaxRestarts,
 		&i.DeployTimeoutSeconds,
+		&i.CronPausedAuditID,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)

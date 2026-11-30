@@ -4,6 +4,7 @@ package loco.resource.v1;
 
 import "buf/validate/validate.proto";
 import "google/protobuf/timestamp.proto";
+import "loco/audit/v1/audit.proto";
 import "loco/capacity/v1/capacity.proto";
 import "loco/deployment/v1/cron.proto";
 import "loco/deployment/v1/deployment.proto";
@@ -89,7 +90,7 @@ service ResourceService {
   rpc GetCronRun(GetCronRunRequest) returns (GetCronRunResponse);
   // TriggerCronRun is Run now: it queues one run in each region the job runs in, or in one
   // region. A region runs one run at a time, so a queued run starts once the active run ends.
-  // Refused while the job is paused or ten runs already wait in a region.
+  // Refused while ten runs already wait in a region; a paused job runs and stays paused.
   rpc TriggerCronRun(TriggerCronRunRequest) returns (TriggerCronRunResponse);
   // CancelCronRun stops a pending or running run. A pending run is canceled at once; a running
   // one goes to its cluster as part of the placement's desired state, and its outcome is CANCELED
@@ -99,6 +100,10 @@ service ResourceService {
   // later apply of a file without paused: true resumes the job. A paused job starts no scheduled
   // run and records no missed runs; a run already going finishes.
   rpc SetCronPaused(SetCronPausedRequest) returns (SetCronPausedResponse);
+  // QueryCronActivity summarizes, for each of the cron jobs the caller can read, its runs in one
+  // environment per equal bucket of a window, with the window's statistics, its last finished run,
+  // its next scheduled times and its pause.
+  rpc QueryCronActivity(QueryCronActivityRequest) returns (QueryCronActivityResponse);
 }
 
 // RoutingConfig defines routing configuration for a resource. A service without a port is a
@@ -153,7 +158,7 @@ message CronSpec {
   }];
   // The IANA time zone the schedule is read in; empty is UTC.
   string time_zone = 3 [(buf.validate.field).string.max_len = 64];
-  // A paused job starts no scheduled run and refuses Run now.
+  // A paused job starts no scheduled run; Run now still starts one.
   bool paused = 4;
   // How long a run may take, retries included; unset uses the installation default.
   optional int32 timeout_seconds = 5 [(buf.validate.field).int32 = {
@@ -822,3 +827,61 @@ message SetCronPausedRequest {
 }
 
 message SetCronPausedResponse {}
+
+message QueryCronActivityRequest {
+  option (buf.validate.message).cel = {
+    id: "query_cron_activity.window"
+    message: "start_time must precede end_time"
+    expression: "this.start_time < this.end_time"
+  };
+  option (buf.validate.message).cel = {
+    id: "query_cron_activity.window_length"
+    message: "the window spans at most 30 days"
+    expression: "this.end_time - this.start_time <= duration('720h')"
+  };
+  string environment_id = 1 [(buf.validate.field).string.uuid = true];
+  // Cron jobs of the environment's workspace; those the caller cannot read are left out.
+  repeated string resource_ids = 2 [(buf.validate.field).repeated = {
+    min_items: 1
+    max_items: 50
+    unique: true
+    items: {
+      string: {uuid: true}
+    }
+  }];
+  // Only runs in this region; empty counts every region.
+  string region = 3 [(buf.validate.field).string.max_len = 63];
+  // The window holds the runs scheduled from start_time up to, not including, end_time.
+  google.protobuf.Timestamp start_time = 4 [(buf.validate.field).required = true];
+  google.protobuf.Timestamp end_time = 5 [(buf.validate.field).required = true];
+  int32 bucket_count = 6 [(buf.validate.field).int32 = {
+    gte: 1
+    lte: 200
+  }];
+}
+
+// QueryCronActivityResponse holds one entry per cron job configured in the environment, ordered by resource_id.
+message QueryCronActivityResponse {
+  repeated CronActivity crons = 1;
+}
+
+// CronActivity is one cron job's runs and schedule in the environment.
+message CronActivity {
+  string resource_id = 1;
+  // The nonempty buckets, ordered by index.
+  repeated deployment.v1.CronRunBucket buckets = 2;
+  deployment.v1.CronRunStats stats = 3;
+  // The newest succeeded, failed or timed-out run in any region; unset before the first.
+  deployment.v1.CronRun last_finished_run = 4;
+  // The scheduled times after now in the job's time zone: every one in the next 24 hours, and at
+  // least the next three, at most 300. Empty while paused or before a version is placed.
+  repeated google.protobuf.Timestamp next_runs = 5;
+  // Set while the job is paused.
+  CronPause pause = 6;
+}
+
+// CronPause is who paused a cron job and when; both are unset when the record of the pause is gone.
+message CronPause {
+  loco.audit.v1.PrincipalSnapshot paused_by = 1;
+  google.protobuf.Timestamp paused_at = 2;
+}

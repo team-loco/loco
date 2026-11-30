@@ -80,6 +80,9 @@ const (
 	// ResourceServiceSetCronPausedProcedure is the procedure name of the ResourceService's
 	// SetCronPaused RPC.
 	ResourceServiceSetCronPausedProcedure = "/loco.resource.v1.ResourceService/SetCronPaused"
+	// ResourceServiceQueryCronActivityProcedure is the procedure name of the ResourceService's
+	// QueryCronActivity RPC.
+	ResourceServiceQueryCronActivityProcedure = "/loco.resource.v1.ResourceService/QueryCronActivity"
 )
 
 var (
@@ -216,6 +219,13 @@ var (
 			Procedure:  ResourceServiceSetCronPausedProcedure,
 		}
 	})
+	resourceServiceQueryCronActivitySpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_loco_resource_v1_resource_proto.Services().ByName("ResourceService").Methods().ByName("QueryCronActivity"),
+			Procedure:  ResourceServiceQueryCronActivityProcedure,
+		}
+	})
 )
 
 // ResourceServiceClient is a client for the loco.resource.v1.ResourceService service.
@@ -262,7 +272,7 @@ type ResourceServiceClient interface {
 	GetCronRun(context.Context, *v1.GetCronRunRequest) (*v1.GetCronRunResponse, error)
 	// TriggerCronRun is Run now: it queues one run in each region the job runs in, or in one
 	// region. A region runs one run at a time, so a queued run starts once the active run ends.
-	// Refused while the job is paused or ten runs already wait in a region.
+	// Refused while ten runs already wait in a region; a paused job runs and stays paused.
 	TriggerCronRun(context.Context, *v1.TriggerCronRunRequest) (*v1.TriggerCronRunResponse, error)
 	// CancelCronRun stops a pending or running run. A pending run is canceled at once; a running
 	// one goes to its cluster as part of the placement's desired state, and its outcome is CANCELED
@@ -272,6 +282,10 @@ type ResourceServiceClient interface {
 	// later apply of a file without paused: true resumes the job. A paused job starts no scheduled
 	// run and records no missed runs; a run already going finishes.
 	SetCronPaused(context.Context, *v1.SetCronPausedRequest) (*v1.SetCronPausedResponse, error)
+	// QueryCronActivity summarizes, for each of the cron jobs the caller can read, its runs in one
+	// environment per equal bucket of a window, with the window's statistics, its last finished run,
+	// its next scheduled times and its pause.
+	QueryCronActivity(context.Context, *v1.QueryCronActivityRequest) (*v1.QueryCronActivityResponse, error)
 }
 
 // NewResourceServiceClient constructs a client for the loco.resource.v1.ResourceService service.
@@ -324,7 +338,7 @@ type ResourceServiceHandler interface {
 	GetCronRun(context.Context, *v1.GetCronRunRequest) (*v1.GetCronRunResponse, error)
 	// TriggerCronRun is Run now: it queues one run in each region the job runs in, or in one
 	// region. A region runs one run at a time, so a queued run starts once the active run ends.
-	// Refused while the job is paused or ten runs already wait in a region.
+	// Refused while ten runs already wait in a region; a paused job runs and stays paused.
 	TriggerCronRun(context.Context, *v1.TriggerCronRunRequest) (*v1.TriggerCronRunResponse, error)
 	// CancelCronRun stops a pending or running run. A pending run is canceled at once; a running
 	// one goes to its cluster as part of the placement's desired state, and its outcome is CANCELED
@@ -334,6 +348,10 @@ type ResourceServiceHandler interface {
 	// later apply of a file without paused: true resumes the job. A paused job starts no scheduled
 	// run and records no missed runs; a run already going finishes.
 	SetCronPaused(context.Context, *v1.SetCronPausedRequest) (*v1.SetCronPausedResponse, error)
+	// QueryCronActivity summarizes, for each of the cron jobs the caller can read, its runs in one
+	// environment per equal bucket of a window, with the window's statistics, its last finished run,
+	// its next scheduled times and its pause.
+	QueryCronActivity(context.Context, *v1.QueryCronActivityRequest) (*v1.QueryCronActivityResponse, error)
 }
 
 // RegisterResourceServiceHandler registers svc as the loco.resource.v1.ResourceService
@@ -360,6 +378,7 @@ func RegisterResourceServiceHandler(server *connect.Server, svc ResourceServiceH
 		connect.Method{Spec: resourceServiceTriggerCronRunSpec(), Handler: adapter.triggerCronRun},
 		connect.Method{Spec: resourceServiceCancelCronRunSpec(), Handler: adapter.cancelCronRun},
 		connect.Method{Spec: resourceServiceSetCronPausedSpec(), Handler: adapter.setCronPaused},
+		connect.Method{Spec: resourceServiceQueryCronActivitySpec(), Handler: adapter.queryCronActivity},
 	)
 }
 
@@ -440,6 +459,10 @@ func (UnimplementedResourceServiceHandler) CancelCronRun(context.Context, *v1.Ca
 
 func (UnimplementedResourceServiceHandler) SetCronPaused(context.Context, *v1.SetCronPausedRequest) (*v1.SetCronPausedResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "loco.resource.v1.ResourceService.SetCronPaused is not implemented")
+}
+
+func (UnimplementedResourceServiceHandler) QueryCronActivity(context.Context, *v1.QueryCronActivityRequest) (*v1.QueryCronActivityResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "loco.resource.v1.ResourceService.QueryCronActivity is not implemented")
 }
 
 type resourceServiceClient struct {
@@ -593,6 +616,14 @@ func (c *resourceServiceClient) CancelCronRun(ctx context.Context, req *v1.Cance
 func (c *resourceServiceClient) SetCronPaused(ctx context.Context, req *v1.SetCronPausedRequest) (*v1.SetCronPausedResponse, error) {
 	var res v1.SetCronPausedResponse
 	if err := c.client.CallUnary(ctx, resourceServiceSetCronPausedSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *resourceServiceClient) QueryCronActivity(ctx context.Context, req *v1.QueryCronActivityRequest) (*v1.QueryCronActivityResponse, error) {
+	var res v1.QueryCronActivityResponse
+	if err := c.client.CallUnary(ctx, resourceServiceQueryCronActivitySpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
@@ -822,6 +853,18 @@ func (h resourceServiceHandler) setCronPaused(ctx context.Context, _ connect.Spe
 		return err
 	}
 	res, err := h.svc.SetCronPaused(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h resourceServiceHandler) queryCronActivity(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.QueryCronActivityRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.QueryCronActivity(ctx, &req)
 	if err != nil {
 		return err
 	}

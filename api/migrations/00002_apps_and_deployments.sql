@@ -202,6 +202,8 @@ CREATE TABLE resource_environments (
     restart_policy TEXT,
     max_restarts INT,
     deploy_timeout_seconds INT,
+    -- the audit record of the action that paused a cron job; NULL while it is not paused
+    cron_paused_audit_id UUID,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW (),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW (),
     PRIMARY KEY (resource_id, environment_id),

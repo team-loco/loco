@@ -2,6 +2,7 @@ syntax = "proto3";
 
 package loco.deployment.v1;
 
+import "google/protobuf/duration.proto";
 import "google/protobuf/timestamp.proto";
 import "loco/audit/v1/audit.proto";
 
@@ -87,4 +88,41 @@ message CronRunAttempt {
   optional int32 exit_code = 4;
   // The kubelet's termination reason, such as Completed, Error, OOMKilled or DeadlineExceeded.
   string reason = 5;
+}
+
+// CronRunCounts counts runs by outcome.
+message CronRunCounts {
+  int32 succeeded = 1;
+  // The succeeded runs that took more than one attempt.
+  int32 retried = 2;
+  int32 failed = 3;
+  int32 timed_out = 4;
+  int32 canceled = 5;
+  int32 missed = 6;
+  // Pending and running runs.
+  int32 active = 7;
+}
+
+// CronRunBucket summarizes the runs scheduled in one equal slice of a window.
+message CronRunBucket {
+  // The bucket's position in the window, from 0 to bucket_count - 1.
+  int32 index = 1;
+  CronRunCounts counts = 2;
+  // The longest run, a running run counted until now; zero when no run of the bucket started.
+  google.protobuf.Duration longest_duration = 3;
+  // The run the bucket stands for: failed or timed out first, then succeeded after a retry,
+  // pending or running, missed, canceled and succeeded, the newest on a tie. The bucket's only run
+  // when it holds one.
+  CronRun worst_run = 4;
+}
+
+// CronRunStats summarizes the runs scheduled in a window.
+message CronRunStats {
+  CronRunCounts counts = 1;
+  // The share of succeeded, failed and timed-out runs that succeeded, from 0 to 1; unset without any.
+  optional double success_rate = 2;
+  // The median duration of the succeeded, failed and timed-out runs; zero without any.
+  google.protobuf.Duration median_duration = 3;
+  // The longest succeeded, failed or timed-out run; unset without any.
+  CronRun longest_run = 4;
 }

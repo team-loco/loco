@@ -126,7 +126,7 @@ export const getCronRun = ResourceService.method.getCronRun;
 /**
  * TriggerCronRun is Run now: it queues one run in each region the job runs in, or in one
  * region. A region runs one run at a time, so a queued run starts once the active run ends.
- * Refused while the job is paused or ten runs already wait in a region.
+ * Refused while ten runs already wait in a region; a paused job runs and stays paused.
  *
  * @generated from rpc loco.resource.v1.ResourceService.TriggerCronRun
  */
@@ -149,3 +149,12 @@ export const cancelCronRun = ResourceService.method.cancelCronRun;
  * @generated from rpc loco.resource.v1.ResourceService.SetCronPaused
  */
 export const setCronPaused = ResourceService.method.setCronPaused;
+
+/**
+ * QueryCronActivity summarizes, for each of the cron jobs the caller can read, its runs in one
+ * environment per equal bucket of a window, with the window's statistics, its last finished run,
+ * its next scheduled times and its pause.
+ *
+ * @generated from rpc loco.resource.v1.ResourceService.QueryCronActivity
+ */
+export const queryCronActivity = ResourceService.method.queryCronActivity;

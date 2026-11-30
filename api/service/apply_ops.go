@@ -122,9 +122,10 @@ func (a *applier) create(ctx context.Context, qtx *genDb.Queries, op configplan.
 	if partialErr := qtx.SetResourcePartial(ctx, partialParams); partialErr != nil {
 		return fmt.Errorf("set resource partial: %w", partialErr)
 	}
+	actionID := uuid.Must(uuid.NewV7())
 	if _, configErr := qtx.UpsertResourceEnvironment(ctx, genDb.UpsertResourceEnvironmentParams{
 		ResourceID: resourceID, EnvironmentID: a.env.ID, WorkspaceID: a.env.WorkspaceID,
-		Spec: specJSON, SpecVersion: specVersion,
+		Spec: specJSON, SpecVersion: specVersion, PausedByAuditID: &actionID,
 	}); configErr != nil {
 		return fmt.Errorf("create resource environment: %w", configErr)
 	}
@@ -140,6 +141,7 @@ func (a *applier) create(ctx context.Context, qtx *genDb.Queries, op configplan.
 		return domainErr
 	}
 	if eventErr := audit.Record(ctx, qtx, audit.Action{
+		ID:          actionID,
 		Name:        audit.ResourceCreated,
 		WorkspaceID: new(a.env.WorkspaceID),
 		Target:      audit.Target{Type: events.SubjectResource, ID: new(resourceID)},

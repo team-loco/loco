@@ -178,9 +178,10 @@ func (s *ResourceServer) CreateResource(
 		if envErr != nil {
 			return envErr
 		}
+		actionID := uuid.Must(uuid.NewV7())
 		if _, configErr := qtx.UpsertResourceEnvironment(ctx, genDb.UpsertResourceEnvironmentParams{
 			ResourceID: resourceID, EnvironmentID: env.ID, WorkspaceID: workspaceID,
-			Spec: specJSON, SpecVersion: specVersion,
+			Spec: specJSON, SpecVersion: specVersion, PausedByAuditID: &actionID,
 		}); configErr != nil {
 			return fmt.Errorf("create resource environment: %w", configErr)
 		}
@@ -193,6 +194,7 @@ func (s *ResourceServer) CreateResource(
 			}
 		}
 		return audit.Record(ctx, qtx, audit.Action{
+			ID:          actionID,
 			Name:        audit.ResourceCreated,
 			WorkspaceID: new(workspaceID),
 			Target:      audit.Target{Type: events.SubjectResource, ID: new(resourceID)},

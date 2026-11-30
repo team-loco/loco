@@ -517,7 +517,7 @@ var _ = Describe("Cron applications", func() {
 			To(HaveKeyWithValue(locov1alpha1.AnnotationCronOutcome, string(locov1alpha1.CronTimedOut)))
 	})
 
-	It("records no ticks while paused and plans no next tick", func() {
+	It("records no ticks while paused, plans no next tick and still starts a Run now", func() {
 		f := newCronFixture("paused", "*/5 * * * *")
 		f.reconcile()
 		f.update(func(spec *locov1alpha1.CronSpec) {
@@ -525,7 +525,9 @@ var _ = Describe("Cron applications", func() {
 			spec.ManualRuns = []string{"held"}
 		})
 		result := f.at(tick(6)).reconcile()
-		Expect(f.jobs()).To(BeEmpty())
+		jobs := f.jobs()
+		Expect(jobs).To(HaveLen(1))
+		Expect(jobs[0].Name).To(Equal(manualJobName(f.app, "held")), "only the Run now starts")
 		Expect(f.missed()).To(BeEmpty())
 		Expect(f.app.Status.Cron.LastTick.Time).To(BeTemporally("==", tick(5)))
 		Expect(f.app.Status.Cron.NextTick).To(BeNil())

@@ -263,6 +263,9 @@ type Querier interface {
 	ListClusterWorkloads(ctx context.Context, clusterID uuid.UUID) ([]ListClusterWorkloadsRow, error)
 	// Lists the workspaces with a placement on the cluster that is open or was removed after since.
 	ListClusterWorkspacesSince(ctx context.Context, arg ListClusterWorkspacesSinceParams) ([]uuid.UUID, error)
+	// The cron jobs among resource_ids configured in the environment that the caller can read, with the
+	// record of their pause and whether a version of each is placed.
+	ListCronActivityJobs(ctx context.Context, arg ListCronActivityJobsParams) ([]ListCronActivityJobsRow, error)
 	// The runs a cron job's placements carry down: Run now requests not yet finished, and running
 	// runs whose cancel was requested, each on the cluster that holds its placement.
 	ListCronDesiredRuns(ctx context.Context, arg ListCronDesiredRunsParams) ([]ListCronDesiredRunsRow, error)
@@ -270,6 +273,7 @@ type Querier interface {
 	ListCronRegionRuns(ctx context.Context, resourceIds []uuid.UUID) ([]CronRun, error)
 	ListCronRunAttempts(ctx context.Context, runIds []uuid.UUID) ([]CronRunAttempt, error)
 	ListCronRuns(ctx context.Context, arg ListCronRunsParams) ([]CronRun, error)
+	ListCronRunsByID(ctx context.Context, ids []uuid.UUID) ([]CronRun, error)
 	ListDeletableBuildImages(ctx context.Context, arg ListDeletableBuildImagesParams) ([]ListDeletableBuildImagesRow, error)
 	ListDeploymentActivity(ctx context.Context, arg ListDeploymentActivityParams) ([]DeploymentActivity, error)
 	ListDeploymentPlacements(ctx context.Context, deploymentID uuid.UUID) ([]DeploymentPlacement, error)
@@ -289,6 +293,8 @@ type Querier interface {
 	ListExistingResourceIDs(ctx context.Context, ids []uuid.UUID) ([]uuid.UUID, error)
 	ListInstallWebhookIDs(ctx context.Context) ([]ListInstallWebhookIDsRow, error)
 	ListInvitationsByIDs(ctx context.Context, ids []uuid.UUID) ([]Invitation, error)
+	// The newest succeeded, failed or timed-out run of each cron job in the environment.
+	ListLatestFinishedCronRuns(ctx context.Context, arg ListLatestFinishedCronRunsParams) ([]CronRun, error)
 	ListLatestResourceDeployments(ctx context.Context, resourceID uuid.UUID) ([]Deployment, error)
 	ListLatestSucceededBuildsForResources(ctx context.Context, resourceIds []uuid.UUID) ([]ListLatestSucceededBuildsForResourcesRow, error)
 	ListLiveDeploymentsForEnvironment(ctx context.Context, environmentID uuid.UUID) ([]ListLiveDeploymentsForEnvironmentRow, error)
@@ -430,6 +436,11 @@ type Querier interface {
 	PruneDeploymentHistory(ctx context.Context, arg PruneDeploymentHistoryParams) (int64, error)
 	// Numbers the unpublished events and audit records together, in seq order.
 	PublishEvents(ctx context.Context, arg PublishEventsParams) (int64, error)
+	// Summarizes the runs scheduled in [since, until) per cron job and bucket_count equal buckets, and
+	// per cron job over the whole window in the row whose bucket is -1. severity orders the runs a
+	// bucket stands for: failed or timed out, succeeded after a retry, pending or running, missed,
+	// canceled, succeeded.
+	QueryCronRunBuckets(ctx context.Context, arg QueryCronRunBucketsParams) ([]QueryCronRunBucketsRow, error)
 	// Splits [since, until) into bucket_count equal buckets by creation time, in exact numeric arithmetic.
 	QueryDeploymentBuckets(ctx context.Context, arg QueryDeploymentBucketsParams) ([]QueryDeploymentBucketsRow, error)
 	QueueBuild(ctx context.Context, arg QueueBuildParams) (int64, error)
@@ -507,6 +518,7 @@ type Querier interface {
 	UpdateQueuedBuildMessage(ctx context.Context, arg UpdateQueuedBuildMessageParams) (int64, error)
 	UpdateResource(ctx context.Context, arg UpdateResourceParams) (uuid.UUID, error)
 	UpdateResourceDomain(ctx context.Context, arg UpdateResourceDomainParams) (uuid.UUID, error)
+	// A cron job's pause keeps the record of the action that started it, as in UpsertResourceEnvironment.
 	UpdateResourceEnvironmentSpec(ctx context.Context, arg UpdateResourceEnvironmentSpecParams) (int64, error)
 	UpdateUserProfile(ctx context.Context, arg UpdateUserProfileParams) (User, error)
 	UpdateWorkspace(ctx context.Context, arg UpdateWorkspaceParams) error
@@ -515,6 +527,8 @@ type Querier interface {
 	UpsertInstallWebhook(ctx context.Context, arg UpsertInstallWebhookParams) error
 	UpsertOrgLimitOverrides(ctx context.Context, arg UpsertOrgLimitOverridesParams) (OrgLimitOverride, error)
 	UpsertPlacement(ctx context.Context, arg UpsertPlacementParams) (UpsertPlacementRow, error)
+	// A cron job's pause keeps the record of the action that started it; paused_by_audit_id names the
+	// action of this write.
 	UpsertResourceEnvironment(ctx context.Context, arg UpsertResourceEnvironmentParams) (ResourceEnvironment, error)
 	// Records a report of a scheduled run, keyed by its placement and scheduled time. The outcome only
 	// moves forward, so a late running report never replaces a finished one; the row's times and

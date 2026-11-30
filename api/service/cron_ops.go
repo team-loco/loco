@@ -25,8 +25,7 @@ import (
 const maxQueuedCronRuns = 10
 
 var (
-	errCronPaused = rpcerr.NewCoded(connect.CodeFailedPrecondition, "the cron job is paused; resume it to run it")
-	errCronQueue  = rpcerr.NewCoded(
+	errCronQueue = rpcerr.NewCoded(
 		connect.CodeResourceExhausted,
 		fmt.Sprintf("%d runs already wait in this region", maxQueuedCronRuns),
 	)
@@ -43,12 +42,8 @@ func (s *ResourceServer) TriggerCronRun(
 	}
 	var runs []*deploymentv1.CronRun
 	err = withTx(ctx, s.db, func(qtx *genDb.Queries) error {
-		spec, lockErr := lockCron(ctx, qtx, res, env.ID)
-		if lockErr != nil {
+		if _, lockErr := lockCron(ctx, qtx, res, env.ID); lockErr != nil {
 			return lockErr
-		}
-		if spec.GetPaused() {
-			return errCronPaused
 		}
 		regions, regionErr := placedCronRegions(ctx, qtx, res.ID, env.ID, req.GetRegion())
 		if regionErr != nil {
@@ -193,15 +188,15 @@ func (s *ResourceServer) SetCronPaused(
 		if marshalErr != nil {
 			return fmt.Errorf("marshal cron configuration: %w", marshalErr)
 		}
+		actionID := uuid.Must(uuid.NewV7())
 		if _, updateErr := qtx.UpdateResourceEnvironmentSpec(ctx, genDb.UpdateResourceEnvironmentSpecParams{
-			ResourceID: res.ID, EnvironmentID: env.ID, Spec: data,
+			ResourceID: res.ID, EnvironmentID: env.ID, Spec: data, PausedByAuditID: &actionID,
 		}); updateErr != nil {
 			return fmt.Errorf("save cron pause: %w", updateErr)
 		}
 		if bumpErr := bumpEnvironmentRevision(ctx, qtx, env.ID); bumpErr != nil {
 			return bumpErr
 		}
-		actionID := uuid.Must(uuid.NewV7())
 		if req.GetPaused() {
 			if cancelErr := qtx.CancelQueuedCronRuns(ctx, genDb.CancelQueuedCronRunsParams{
 				ResourceID: res.ID, EnvironmentID: env.ID, CanceledByAuditID: &actionID,

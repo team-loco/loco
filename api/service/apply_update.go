@@ -35,8 +35,9 @@ func (a *applier) update(ctx context.Context, qtx *genDb.Queries, op configplan.
 	if err != nil {
 		return err
 	}
+	actionID := uuid.Must(uuid.NewV7())
 	specParams := genDb.UpsertResourceEnvironmentParams{ResourceID: res.ID, EnvironmentID: a.env.ID,
-		WorkspaceID: res.WorkspaceID, Spec: specJSON, SpecVersion: specVersion}
+		WorkspaceID: res.WorkspaceID, Spec: specJSON, SpecVersion: specVersion, PausedByAuditID: &actionID}
 	if _, updateErr := qtx.UpsertResourceEnvironment(ctx, specParams); updateErr != nil {
 		return fmt.Errorf("update resource spec: %w", updateErr)
 	}
@@ -52,6 +53,7 @@ func (a *applier) update(ctx context.Context, qtx *genDb.Queries, op configplan.
 		return domainErr
 	}
 	if eventErr := audit.Record(ctx, qtx, audit.Action{
+		ID:            actionID,
 		Name:          audit.ResourceUpdated,
 		EnvironmentID: new(a.env.ID),
 		WorkspaceID:   new(res.WorkspaceID),

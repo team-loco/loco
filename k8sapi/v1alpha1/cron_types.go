@@ -24,7 +24,7 @@ type CronSpec struct {
 	// +optional
 	TimeZone string `json:"timeZone,omitempty"`
 
-	// Suspend pauses the schedule: no run starts and no tick is recorded as missed.
+	// Suspend pauses the schedule: no scheduled run starts and no tick is recorded as missed; manual runs still start.
 	// +optional
 	Suspend bool `json:"suspend,omitzero"`
 

@@ -60,7 +60,7 @@ func (s *ResourceServer) updateCronSettings(
 	if err != nil {
 		return nil, fmt.Errorf("decode cron configuration: %w", err)
 	}
-	if err = saveCronSettings(ctx, qtx, res.ID, environmentID, desired); err != nil {
+	if err = saveCronSettings(ctx, qtx, res.ID, environmentID, desired, &actionID); err != nil {
 		return nil, err
 	}
 	if desired.GetPaused() && !before.GetCron().GetPaused() {
@@ -273,19 +273,21 @@ func cronSettingsChanges(before, after *resourcev1.CronSpec) (map[string]audit.C
 	), nil
 }
 
-// saveCronSettings stores a cron job's settings in one environment.
+// saveCronSettings stores a cron job's settings in one environment; pausedBy is the action that
+// pauses the job, when the settings do.
 func saveCronSettings(
 	ctx context.Context,
 	qtx *genDb.Queries,
 	resourceID, environmentID uuid.UUID,
 	spec *resourcev1.CronSpec,
+	pausedBy *uuid.UUID,
 ) error {
 	data, err := protojson.Marshal(spec)
 	if err != nil {
 		return fmt.Errorf("marshal cron configuration: %w", err)
 	}
 	if _, err = qtx.UpdateResourceEnvironmentSpec(ctx, genDb.UpdateResourceEnvironmentSpecParams{
-		ResourceID: resourceID, EnvironmentID: environmentID, Spec: data,
+		ResourceID: resourceID, EnvironmentID: environmentID, Spec: data, PausedByAuditID: pausedBy,
 	}); err != nil {
 		return fmt.Errorf("save cron configuration: %w", err)
 	}
@@ -319,5 +321,5 @@ func recordCronVersionSettings(
 			Memory:  target.GetMemory(),
 		}
 	}
-	return saveCronSettings(ctx, qtx, config.ResourceID, config.EnvironmentID, settings)
+	return saveCronSettings(ctx, qtx, config.ResourceID, config.EnvironmentID, settings, nil)
 }

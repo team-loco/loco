@@ -161,7 +161,7 @@ func waitOutcome(t *testing.T, resourceID, environmentID, runID string, outcome 
 	})
 }
 
-// TestPausingACronJobRecordsNoMissedRuns checks a paused cron job refuses Run now and records no
+// TestPausingACronJobRecordsNoMissedRuns checks a paused cron job still runs on Run now, records no
 // missed run for its scheduled times, and runs on schedule again once resumed.
 func TestPausingACronJobRecordsNoMissedRuns(t *testing.T) {
 	t.Parallel()
@@ -186,9 +186,7 @@ func TestPausingACronJobRecordsNoMissedRuns(t *testing.T) {
 		return nil
 	})
 	w.MustLoco(t, dir, "resource", "pause", app)
-	if result := w.Loco(t.Context(), dir, nil, "resource", "run", app); result.Err == nil {
-		t.Fatalf("Run now of a paused job started a run:\n%s", result.Output())
-	}
+	w.MustLoco(t, dir, "resource", "run", app, "--wait")
 	time.Sleep(time.Until(pausedTick.Add(pauseLead)))
 
 	w.MustLoco(t, dir, "resource", "resume", app)

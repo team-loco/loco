@@ -1418,17 +1418,18 @@ type ResourceDomain struct {
 }
 
 type ResourceEnvironment struct {
-	ResourceID           uuid.UUID `json:"resourceId"`
-	EnvironmentID        uuid.UUID `json:"environmentId"`
-	WorkspaceID          uuid.UUID `json:"workspaceId"`
-	Spec                 []byte    `json:"spec"`
-	SpecVersion          int32     `json:"specVersion"`
-	Revision             int64     `json:"revision"`
-	RestartPolicy        *string   `json:"restartPolicy"`
-	MaxRestarts          *int32    `json:"maxRestarts"`
-	DeployTimeoutSeconds *int32    `json:"deployTimeoutSeconds"`
-	CreatedAt            time.Time `json:"createdAt"`
-	UpdatedAt            time.Time `json:"updatedAt"`
+	ResourceID           uuid.UUID  `json:"resourceId"`
+	EnvironmentID        uuid.UUID  `json:"environmentId"`
+	WorkspaceID          uuid.UUID  `json:"workspaceId"`
+	Spec                 []byte     `json:"spec"`
+	SpecVersion          int32      `json:"specVersion"`
+	Revision             int64      `json:"revision"`
+	RestartPolicy        *string    `json:"restartPolicy"`
+	MaxRestarts          *int32     `json:"maxRestarts"`
+	DeployTimeoutSeconds *int32     `json:"deployTimeoutSeconds"`
+	CronPausedAuditID    *uuid.UUID `json:"cronPausedAuditId"`
+	CreatedAt            time.Time  `json:"createdAt"`
+	UpdatedAt            time.Time  `json:"updatedAt"`
 }
 
 type ResourceRegionInput struct {

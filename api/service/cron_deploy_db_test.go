@@ -222,18 +222,10 @@ func TestRunNowCarriesTheRunUntilItFinishes(t *testing.T) {
 	}
 }
 
-func TestRunNowIsRefusedWhilePausedAndPastTheQueue(t *testing.T) {
+func TestRunNowRunsWhilePausedAndIsRefusedPastTheQueue(t *testing.T) {
 	t.Parallel()
 	f := newCronJobFixture(t)
-	for range maxQueuedCronRuns {
-		f.trigger(t)
-	}
-	_, err := f.resources.TriggerCronRun(f.ctx, &resourcev1.TriggerCronRunRequest{
-		ResourceId: f.resourceID.String(), EnvironmentId: f.envID.String(),
-	})
-	wantCode(t, err, connect.CodeResourceExhausted)
-
-	if _, err = f.resources.SetCronPaused(f.ctx, &resourcev1.SetCronPausedRequest{
+	if _, err := f.resources.SetCronPaused(f.ctx, &resourcev1.SetCronPausedRequest{
 		ResourceId: f.resourceID.String(), EnvironmentId: f.envID.String(), Paused: true,
 	}); err != nil {
 		t.Fatalf("pause: %v", err)
@@ -241,10 +233,22 @@ func TestRunNowIsRefusedWhilePausedAndPastTheQueue(t *testing.T) {
 	if !f.cronSpec(t).Suspend {
 		t.Fatal("a paused cron job's placement is not suspended")
 	}
-	_, err = f.resources.TriggerCronRun(f.ctx, &resourcev1.TriggerCronRunRequest{
+	run := f.trigger(t)
+	spec := f.cronSpec(t)
+	if !spec.Suspend || !slices.Equal(spec.ManualRuns, []string{run.GetId()}) {
+		t.Fatalf("placement after Run now while paused = %+v, want it suspended and carrying run %s", spec, run.GetId())
+	}
+	if settings, _ := f.settings(t); !settings.GetPaused() {
+		t.Fatal("Run now resumed the paused job")
+	}
+
+	for range maxQueuedCronRuns - 1 {
+		f.trigger(t)
+	}
+	_, err := f.resources.TriggerCronRun(f.ctx, &resourcev1.TriggerCronRunRequest{
 		ResourceId: f.resourceID.String(), EnvironmentId: f.envID.String(),
 	})
-	wantCode(t, err, connect.CodeFailedPrecondition)
+	wantCode(t, err, connect.CodeResourceExhausted)
 
 	if _, err := f.resources.SetCronPaused(f.ctx, &resourcev1.SetCronPausedRequest{
 		ResourceId: f.resourceID.String(), EnvironmentId: f.envID.String(),
