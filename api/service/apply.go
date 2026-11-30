@@ -7,6 +7,8 @@ import (
 	"maps"
 	"slices"
 
+	"github.com/jackc/pgx/v5"
+
 	"connectrpc.com/connect/v2"
 	"github.com/google/uuid"
 	"go.opentelemetry.io/otel/attribute"
@@ -17,6 +19,7 @@ import (
 	"github.com/team-loco/loco/api/limits"
 	"github.com/team-loco/loco/api/pkg/configplan"
 	"github.com/team-loco/loco/api/pkg/tracing"
+	"github.com/team-loco/loco/api/purge"
 	configv1 "github.com/team-loco/loco/gen/go/loco/config/v1"
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
 	planv1 "github.com/team-loco/loco/gen/go/loco/plan/v1"
@@ -90,7 +93,8 @@ func (s *PlanServer) Apply(
 
 	var a *applier
 	var revision int64
-	err = withTx(ctx, s.db, func(qtx *genDb.Queries) error {
+	err = inTx(ctx, s.db, func(tx pgx.Tx) error {
+		qtx := genDb.New(tx)
 		if lockErr := lockOrganization(ctx, qtx, planned.env.WorkspaceID); lockErr != nil {
 			return lockErr
 		}
@@ -144,6 +148,15 @@ func (s *PlanServer) Apply(
 		}
 		if buildErr := a.deployBuilds(ctx, qtx); buildErr != nil {
 			return buildErr
+		}
+		for _, resourceID := range a.deleted {
+			if purgeErr := s.purges.Enqueue(
+				ctx,
+				tx,
+				purge.Resource(planned.env.WorkspaceID, resourceID),
+			); purgeErr != nil {
+				return purgeErr
+			}
 		}
 		applied, getErr := qtx.GetEnvironmentByID(ctx, planned.env.ID)
 		if getErr != nil {

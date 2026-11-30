@@ -546,6 +546,7 @@ func newDeps(
 			ac.SecretLimits,
 			clusterSilentAfter,
 			ac.CountLimits,
+			purges,
 		),
 		environment: service.NewEnvironmentServer(pool, queries, ac.CountLimits),
 		secret: service.NewSecretServer(

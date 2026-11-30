@@ -221,6 +221,7 @@ func TestListRegionsNamesTheClusterDeploysLandOn(t *testing.T) {
 		testClusterSilentAfter,
 		limits.Defaults(),
 		nil,
+		nil,
 	)
 	appsOnly := `UPDATE clusters SET role = 'apps' WHERE id = $1`
 	if _, err := f.pool.Exec(t.Context(), appsOnly, f.clusterID); err != nil {

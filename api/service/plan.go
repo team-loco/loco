@@ -23,6 +23,7 @@ import (
 	"github.com/team-loco/loco/api/pkg/converter"
 	"github.com/team-loco/loco/api/pkg/servicedefaults"
 	"github.com/team-loco/loco/api/pkg/tracing"
+	"github.com/team-loco/loco/api/purge"
 	configv1 "github.com/team-loco/loco/gen/go/loco/config/v1"
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
 	planv1 "github.com/team-loco/loco/gen/go/loco/plan/v1"
@@ -57,6 +58,7 @@ type PlanServer struct {
 	secrets      SecretConfig
 	silentAfter  time.Duration
 	counts       *configv1.CountLimits
+	purges       *purge.Queue
 }
 
 // NewPlanServer creates a PlanServer; secrets supplies the per-placement size limit the plan
@@ -70,8 +72,10 @@ func NewPlanServer(
 	secrets SecretConfig,
 	clusterSilentAfter time.Duration,
 	counts *configv1.CountLimits,
+	purges *purge.Queue,
 ) *PlanServer {
 	return &PlanServer{
+		purges:       purges,
 		db:           db,
 		queries:      queries,
 		authz:        authz.New(queries),

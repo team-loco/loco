@@ -24,14 +24,19 @@ type queuedPurge struct {
 	ScheduledAt time.Time
 }
 
+// mustPurgeQueue returns a queue that inserts purge jobs into pool's database.
+func mustPurgeQueue(pool *pgxpool.Pool) *purge.Queue {
+	client, err := river.NewClient(riverpgxv5.New(pool), &river.Config{})
+	if err != nil {
+		panic(err)
+	}
+	return purge.NewQueue(client, testPurgeDelay)
+}
+
 // purgeServers is the fixture's org, workspace and resource servers with one purge queue.
 func purgeServers(t *testing.T, f *orgDeleteFixture) (*OrgServer, *WorkspaceServer, *ResourceServer) {
 	t.Helper()
-	client, err := river.NewClient(riverpgxv5.New(f.pool), &river.Config{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	queue := purge.NewQueue(client, testPurgeDelay)
+	queue := mustPurgeQueue(f.pool)
 	return NewOrgServer(f.pool, f.queries, InvitationConfig{}, limits.Defaults(), queue),
 		NewWorkspaceServer(f.pool, f.queries, limits.Defaults(), queue),
 		NewResourceServer(
@@ -140,4 +145,20 @@ func TestRefusedDeletesQueueNoTelemetryPurge(t *testing.T) {
 	if purges := queuedPurges(t, f.pool); len(purges) != 0 {
 		t.Fatalf("queued purges = %+v, want none", purges)
 	}
+}
+
+func TestApplyDeletingAServiceQueuesItsTelemetryPurges(t *testing.T) {
+	t.Parallel()
+	f := newDeployFixture(t)
+	file := seedOwnedAsLive(t, f)
+	f.addResource(t, planOld, planPartial)
+	old, found := f.resourceByName(t, planOld)
+	if !found {
+		t.Fatalf("no %s resource", planOld)
+	}
+	from := time.Now()
+	if _, err := applyFile(t, f, file, applyOptions{confirmDestructive: true}, f.adminScopes(t)); err != nil {
+		t.Fatal(err)
+	}
+	assertPurgesQueued(t, f.pool, purge.Resource(f.workspaceID(t), old.ID), from)
 }

@@ -103,6 +103,7 @@ func newPlanServer(f *deployFixture) *PlanServer {
 		testSecretConfig(),
 		testClusterSilentAfter,
 		limits.Defaults(),
+		mustPurgeQueue(f.pool),
 	)
 }
 

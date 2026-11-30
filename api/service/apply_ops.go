@@ -51,7 +51,9 @@ type applier struct {
 	provisioning   bool
 	silentAfter    time.Duration
 	commit         *deploymentv1.SourceCommit
-	counts         limits.Effective
+	// deleted lists the resources the operations deleted, whose telemetry the apply purges.
+	deleted []uuid.UUID
+	counts  limits.Effective
 }
 
 // newApplier returns an applier for one environment with the organization's limits; the caller
@@ -185,6 +187,7 @@ func (a *applier) delete(ctx context.Context, qtx *genDb.Queries, op configplan.
 	if err := qtx.DeleteResource(ctx, res.ID); err != nil {
 		return fmt.Errorf("delete resource: %w", err)
 	}
+	a.deleted = append(a.deleted, res.ID)
 	return recordResourceDeleted(ctx, qtx, audit.Action{
 		WorkspaceID: new(res.WorkspaceID),
 		Target:      audit.Target{Type: events.SubjectResource, ID: new(res.ID), Name: res.Name},
