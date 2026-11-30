@@ -40,9 +40,11 @@ func TestTelemetryStatusReportsStorageMemoryFailureToSystemReaders(t *testing.T)
 		if callErr != nil {
 			t.Fatal(callErr)
 		}
-		if response.GetAvailable() || response.GetStorageErrorCode() != 241 ||
-			!strings.Contains(response.GetMessage(), "MEMORY_LIMIT_EXCEEDED") {
+		if response.GetAvailable() || response.GetStorageErrorCode() != 241 {
 			t.Fatalf("storage failure not reported: %v", response)
+		}
+		if !strings.Contains(response.GetMessage(), "MEMORY_LIMIT_EXCEEDED") {
+			t.Fatalf("storage diagnostic missing: %v", response)
 		}
 		if response.GetCheckedAt() == nil || !response.GetCheckedAt().IsValid() {
 			t.Fatalf("missing check time: %v", response)
@@ -61,8 +63,11 @@ func TestTelemetryStatusReportsMissingStorageAfterAuthorization(t *testing.T) {
 		callerContext(t, systemReader),
 		&observabilityv1.GetTelemetryStatusRequest{},
 	)
-	if err != nil || response.GetAvailable() || response.GetMessage() != "Telemetry storage is not configured." {
-		t.Fatalf("unconfigured status = %v, %v", response, err)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if response.GetAvailable() || response.GetMessage() != "Telemetry storage is not configured." {
+		t.Fatalf("unconfigured status = %v", response)
 	}
 	_, err = client.GetTelemetryStatus(t.Context(), &observabilityv1.GetTelemetryStatusRequest{})
 	if connect.CodeOf(err) != connect.CodeUnauthenticated {
@@ -78,8 +83,11 @@ func TestTelemetryStatusChecksRealStorage(t *testing.T) {
 		callerContext(t, systemReader),
 		&observabilityv1.GetTelemetryStatusRequest{},
 	)
-	if err != nil || !response.GetAvailable() || response.GetStorageErrorCode() != 0 {
-		t.Fatalf("healthy storage status = %v, %v", response, err)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !response.GetAvailable() || response.GetStorageErrorCode() != 0 {
+		t.Fatalf("healthy storage status = %v", response)
 	}
 }
 

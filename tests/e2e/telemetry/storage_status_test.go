@@ -11,8 +11,11 @@ import (
 func TestTelemetryStorageStatus(t *testing.T) {
 	t.Parallel()
 	status, err := p.Admin.Observability.GetTelemetryStatus(t.Context(), &observabilityv1.GetTelemetryStatusRequest{})
-	if err != nil || !status.GetAvailable() || status.GetCheckedAt() == nil {
-		t.Fatalf("system storage check = %v, %v", status, err)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !status.GetAvailable() || status.GetCheckedAt() == nil {
+		t.Fatalf("system storage check = %v", status)
 	}
 	workspace := p.NewTenant(t)
 	reader := p.Clients(workspace.MintToken(t, "storage-status-reader", tokenv1.Scope_SCOPE_READ))

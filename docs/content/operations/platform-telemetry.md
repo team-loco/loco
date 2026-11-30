@@ -31,6 +31,41 @@ Ingestion failure diagnostics stay visible on proxy stdout with `loco.telemetry.
 
 The proxy stops its trace provider before stopping ingestion listeners so it can flush telemetry to itself. Requests that finish after the provider has stopped do not export a final ingestion span.
 
+## Excluding platform stdout
+
+Control-plane and worker collectors exclude ClickHouse stdout by default. Forwarding storage errors back into the same database can amplify an outage. Excluded records remain in the container logs; metrics and traces keep their existing collection paths.
+
+Set `platformTelemetry.logs.exclude` for the control plane or `global.platformTelemetry.logs.exclude` for workers. Each entry is an [OTTL filter condition](https://github.com/open-telemetry/opentelemetry-collector-contrib/tree/main/processor/filterprocessor); any matching condition drops the platform log record after Kubernetes identity and structured fields are attached. Workload log pipelines are separate.
+
+The value replaces the entire default list. Include the ClickHouse condition when adding host rules:
+
+```yaml
+# loco-control-plane
+platformTelemetry:
+  logs:
+    exclude:
+      - 'resource.attributes["service.name"] == "clickhouse"'
+      - 'resource.attributes["service.name"] == "noisy-platform-service"'
+```
+
+```yaml
+# loco-worker
+global:
+  platformTelemetry:
+    logs:
+      exclude:
+        - 'resource.attributes["service.name"] == "clickhouse"'
+        - 'resource.attributes["service.name"] == "noisy-platform-service"'
+```
+
+Inspect ClickHouse stdout directly with the default installation names:
+
+```sh
+kubectl logs --namespace loco-system --selector clickhouse.altinity.com/chi=loco-clickhouse --container clickhouse --tail=100
+```
+
+Use the control-plane namespace and ClickHouse installation name you configured if they differ from these defaults.
+
 ## Where it goes
 
 By default, everything goes to the control plane's observability proxy, which stores it in ClickHouse under the **system tenant**: rows whose `WorkspaceId` is `00000000-0000-0000-0000-000000000001`. No workspace has that ID, so no customer query returns these rows. Each row names its sender in `ResourceAttributes['loco.cluster.id']`: the collecting cluster's ID for node-collected logs, or `control-plane` for directly exported API and proxy traces and metrics. `ServiceName` names the component, such as `loco-api`.
