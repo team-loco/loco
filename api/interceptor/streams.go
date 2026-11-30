@@ -79,8 +79,7 @@ func (l *streamLimiter) Interceptor() connect.ServerInterceptor {
 	}
 }
 
-// acquire takes a stream slot for entity and counts it open under method, or names the limit
-// that refuses it.
+// acquire takes and counts a stream slot for entity, or names the limit that refuses it.
 func (l *streamLimiter) acquire(ctx context.Context, entity genDb.Entity, method attribute.KeyValue) (string, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -96,6 +95,7 @@ func (l *streamLimiter) acquire(ctx context.Context, entity genDb.Entity, method
 	return "", nil
 }
 
+// release frees entity's slot; ctx must outlive the stream.
 func (l *streamLimiter) release(ctx context.Context, entity genDb.Entity, method attribute.KeyValue) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
