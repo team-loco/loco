@@ -55,6 +55,10 @@ with session(out) as browser:
             json={"image": "example.invalid/backup@sha256:" + "a" * 64}
         ),
     )
+    context.route(
+        "**/loco.deployment.v1.DeploymentService/CreateDeployment",
+        lambda route: route.fulfill(json={"deploymentId": str(uuid.uuid4())}),
+    )
     page.goto(base + "/resources?env=production")
     page.get_by_role("button", name="New resource", exact=True).click()
     page.get_by_role("menuitem", name="New cron job", exact=True).click()
