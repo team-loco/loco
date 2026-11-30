@@ -1,15 +1,8 @@
 import { useQuery } from "@connectrpc/connect-query";
+import { useEffect, useRef } from "react";
 import { queryCronActivity } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
 
 import { msToTimestamp } from "@/lib/time";
-
-/** The request a connect-query key stands for, undefined when the key has none. */
-function requestOf(key: readonly unknown[] | undefined): Map<string, unknown> | undefined {
-	const entry = key?.[1];
-	if (typeof entry !== "object" || entry === null || !("input" in entry)) return undefined;
-	const { input } = entry;
-	return typeof input === "object" && input !== null ? new Map(Object.entries(input)) : undefined;
-}
 
 const ACTIVITY_POLL_MS = 10_000;
 const MINUTE_MS = 60_000;
@@ -30,6 +23,8 @@ export function useCronActivity({
 }) {
 	const endMs = Math.ceil(nowMs / MINUTE_MS) * MINUTE_MS;
 	const startMs = endMs - windowMs;
+	const identity = `${environmentId}/${windowMs}/${bucketCount}/${resourceIds.join(",")}`;
+	const shownIdentityRef = useRef(identity);
 	const query = useQuery(
 		queryCronActivity,
 		{
@@ -42,17 +37,14 @@ export function useCronActivity({
 		},
 		{
 			enabled: environmentId !== "" && resourceIds.length > 0,
-			// A new minute moves the window; another job or bucket count never borrows the old data.
-			placeholderData: (previous, previousQuery) => {
-				const before = requestOf(previousQuery?.queryKey);
-				const same =
-					before?.get("environmentId") === environmentId &&
-					before.get("bucketCount") === bucketCount &&
-					JSON.stringify(before.get("resourceIds")) === JSON.stringify(resourceIds);
-				return same ? previous : undefined;
-			},
+			// A new minute moves the window; another job or range never borrows the old data.
+			placeholderData: (previous) => (shownIdentityRef.current === identity ? previous : undefined),
 			refetchInterval: ACTIVITY_POLL_MS,
 		},
 	);
+	const loaded = query.data !== undefined && !query.isPlaceholderData;
+	useEffect(() => {
+		if (loaded) shownIdentityRef.current = identity;
+	}, [loaded, identity]);
 	return { query, startMs };
 }
