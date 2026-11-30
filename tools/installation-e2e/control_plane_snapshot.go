@@ -14,17 +14,6 @@ var snapshotName = regexp.MustCompile(`^[a-z0-9]([a-z0-9.-]{0,61}[a-z0-9])?$`)
 func controlPlaneSnapshot(objects []snapshotObject) {
 	events := map[string]int{}
 	for _, object := range objects {
-		if object.Kind == "HelmRelease" {
-			if object.Metadata.Namespace != "flux-system" || object.Metadata.Name != controlPlaneRelease {
-				continue
-			}
-			for _, condition := range object.Status.Conditions {
-				if condition.Type == snapshotReady && slices.Contains(snapshotConditionStatuses, condition.Status) {
-					fmt.Printf("installation-e2e snapshot: control-plane HelmRelease/%s Ready=%s reason=%s\n",
-						controlPlaneRelease, condition.Status, controlPlaneReason(condition.Reason))
-				}
-			}
-		}
 		if object.Metadata.Namespace != controlNamespace {
 			continue
 		}
@@ -59,11 +48,8 @@ func printControlPlanePod(pod snapshotObject) {
 			return
 		}
 	}
-	phase := snapshotUnknown
-	if slices.Contains(snapshotPodPhases, pod.Status.Phase) {
-		phase = pod.Status.Phase
-	}
-	fmt.Printf("installation-e2e snapshot: control-plane pod/%s phase=%s\n", controlPlaneName(pod.Metadata.Name), phase)
+	fmt.Printf("installation-e2e snapshot: control-plane pod/%s phase=%s\n",
+		controlPlaneName(pod.Metadata.Name), controlPlaneReason(pod.Status.Phase))
 	for _, container := range slices.Concat(pod.Status.InitContainerStatuses, pod.Status.ContainerStatuses) {
 		fmt.Printf(
 			"installation-e2e snapshot: container=%q ready=%t restarts=%d waiting=%s",

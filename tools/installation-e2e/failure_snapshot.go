@@ -18,16 +18,13 @@ const snapshotFailed = "Failed"
 const snapshotSucceeded = "Succeeded"
 const snapshotTrue = "True"
 const snapshotReady = "Ready"
-const snapshotUnknown = "Unknown"
 const snapshotPod = "Pod"
-
-var snapshotPodPhases = []string{"Pending", "Running", snapshotSucceeded, snapshotFailed, snapshotUnknown}
 
 var snapshotCPU = regexp.MustCompile(`^[0-9]{1,12}(\.[0-9]{1,9})?m?$`)
 var snapshotMemory = regexp.MustCompile(`^[0-9]{1,12}(\.[0-9]{1,9})?([KMGTPE]i?|k)?$`)
 var snapshotReason = regexp.MustCompile(`^[A-Za-z]{1,64}$`)
 var snapshotSysfsDenied = regexp.MustCompile(`(?is)sysfs.*(permission denied|operation not permitted|too revealing)`)
-var snapshotConditionStatuses = []string{snapshotTrue, "False", snapshotUnknown}
+var snapshotConditionStatuses = []string{snapshotTrue, "False", "Unknown"}
 
 // snapshotFluxNames are the Flux objects the installation creates itself.
 var snapshotFluxNames = append(
@@ -70,22 +67,25 @@ type snapshotObject struct {
 }
 
 type snapshotContainer struct {
-	Name         string                 `json:"name,omitempty"`
-	Ready        bool                   `json:"ready"`
-	RestartCount int32                  `json:"restartCount,omitempty"`
-	State        snapshotContainerState `json:"state,omitzero"`
-	LastState    snapshotContainerState `json:"lastState,omitzero"`
-}
-
-type snapshotContainerState struct {
-	Waiting struct {
-		Reason  string `json:"reason,omitempty"`
-		Message string `json:"message,omitempty"`
-	} `json:"waiting,omitzero"`
-	Terminated struct {
-		Reason   string `json:"reason,omitempty"`
-		ExitCode int32  `json:"exitCode,omitempty"`
-	} `json:"terminated,omitzero"`
+	Name         string `json:"name"`
+	Ready        bool   `json:"ready"`
+	RestartCount int32  `json:"restartCount"`
+	State        struct {
+		Waiting struct {
+			Reason  string `json:"reason"`
+			Message string `json:"message"`
+		} `json:"waiting"`
+		Terminated struct {
+			Reason   string `json:"reason"`
+			ExitCode int32  `json:"exitCode"`
+		} `json:"terminated"`
+	} `json:"state"`
+	LastState struct {
+		Terminated struct {
+			Reason   string `json:"reason"`
+			ExitCode int32  `json:"exitCode"`
+		} `json:"terminated"`
+	} `json:"lastState"`
 }
 
 func (f *fixture) failureSnapshot(ctx context.Context, phase string) {
@@ -146,7 +146,7 @@ func countSnapshotState(counts map[string]int, object snapshotObject) {
 		}
 	case snapshotPod:
 		if slices.Contains(
-			snapshotPodPhases, object.Status.Phase,
+			[]string{"Pending", "Running", snapshotSucceeded, snapshotFailed, "Unknown"}, object.Status.Phase,
 		) {
 			counts["PodPhase="+object.Status.Phase]++
 		}
