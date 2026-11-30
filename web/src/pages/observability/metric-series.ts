@@ -93,3 +93,13 @@ export function pathLatencySeries(buckets: RequestMetricBucket[], percentile: "p
 		})
 		.toSorted((a, b) => a.name.localeCompare(b.name) || a.key.localeCompare(b.key));
 }
+
+export function requestTotalSeries(series: ChartSeries[], intervalSeconds: number): ChartSeries[] {
+	return series.map((entry) => ({
+		...entry,
+		points: entry.points.map((point) => ({
+			...point,
+			v: point.v * intervalSeconds,
+		})),
+	}));
+}

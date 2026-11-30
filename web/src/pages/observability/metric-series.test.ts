@@ -1,7 +1,13 @@
 import { expect, test } from "bun:test";
 import { create } from "@bufbuild/protobuf";
 import { MetricSeriesSchema, RequestMetricBucketSchema } from "@gen/loco/observability/v1/observability_pb";
-import { regionalColors, regionalSeries, errorPercentSeries, pathLatencySeries } from "./metric-series";
+import {
+	regionalColors,
+	regionalSeries,
+	errorPercentSeries,
+	pathLatencySeries,
+	requestTotalSeries,
+} from "./metric-series";
 
 const regions = ["us-ca-1", "us-va-1", "eu-de-1", "ap-sg-1"];
 test("regions keep distinct colors when the selection or discovery order changes", () => {
@@ -13,13 +19,27 @@ test("regions keep distinct colors when the selection or discovery order changes
 test("error percentages pair resource, region and timestamp without mixing their traffic", () => {
 	const point = (value: number) => ({ timestamp: { seconds: 60n }, value });
 	const raw = [
-		create(MetricSeriesSchema, { resourceId: "r", labels: { "loco.region": "a" }, points: [point(100)] }),
-		create(MetricSeriesSchema, { resourceId: "r", labels: { "loco.region": "b" }, points: [point(10)] }),
+		create(MetricSeriesSchema, {
+			resourceId: "r",
+			labels: { "loco.region": "a" },
+			points: [point(100)],
+		}),
+		create(MetricSeriesSchema, {
+			resourceId: "r",
+			labels: { "loco.region": "b" },
+			points: [point(10)],
+		}),
 	];
 	const colors = regionalColors(["a", "b"]);
 	const requests = regionalSeries(raw, new Map(), colors);
 	const errors = regionalSeries(
-		[create(MetricSeriesSchema, { resourceId: "r", labels: { "loco.region": "b" }, points: [point(2)] })],
+		[
+			create(MetricSeriesSchema, {
+				resourceId: "r",
+				labels: { "loco.region": "b" },
+				points: [point(2)],
+			}),
+		],
 		new Map(),
 		colors,
 	);
@@ -64,4 +84,35 @@ test("path colors distinguish paths while line styles distinguish regions", () =
 	expect(series[1]?.color).toBe(series[2]?.color);
 	expect(series[1]?.dash).not.toBe(series[2]?.dash);
 	expect(pathLatencySeries(buckets.toReversed(), "p95")).toEqual(series);
+});
+
+test("request totals use the query interval across resources, regions and missing samples", () => {
+	const rates = regionalSeries(
+		[
+			create(MetricSeriesSchema, {
+				resourceId: "web",
+				labels: { "loco.region": "a" },
+				points: [
+					{ timestamp: { seconds: 60n }, value: 2 },
+					{ timestamp: { seconds: 180n }, value: 0.5 },
+				],
+			}),
+			create(MetricSeriesSchema, {
+				resourceId: "api",
+				labels: { "loco.region": "b" },
+				points: [{ timestamp: { seconds: 60n }, value: 0 }],
+			}),
+		],
+		new Map(),
+		regionalColors(["a", "b"]),
+	);
+	const totals = requestTotalSeries(rates, 30);
+	expect(totals[0]?.points).toEqual([
+		{ t: 60_000, v: 60 },
+		{ t: 180_000, v: 15 },
+	]);
+	expect(totals[1]?.points).toEqual([{ t: 60_000, v: 0 }]);
+	expect(totals.flatMap((entry) => entry.points).reduce((sum, point) => sum + point.v, 0)).toBe(75);
+	expect(rates[0]?.points[0]?.v).toBe(2);
+	expect(requestTotalSeries(rates, 60)[0]?.points[0]?.v).toBe(120);
 });

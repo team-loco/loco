@@ -86,11 +86,11 @@ export function MetricActivity({
 		);
 	return (
 		<section
-			aria-label="Replica activity"
+			aria-label="Resource activity"
 			className="flex min-w-0 flex-col gap-2 rounded-card bg-panel px-5 pt-4 pb-3.5"
 		>
 			<div className="flex items-center justify-between gap-2">
-				<h3 className="m-0 text-[14px] font-medium">Replica activity</h3>
+				<h3 className="m-0 text-[14px] font-medium">Resource activity</h3>
 				<Button
 					variant="link"
 					onClick={() => {
