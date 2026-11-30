@@ -28,7 +28,7 @@ const (
 	defaultIngestRetentionCacheTTL   = 30 * time.Second
 	defaultIngestPlacementRefetch    = 5 * time.Second
 	defaultIngestClockSkew           = 5 * time.Minute
-	defaultIngestMaxRecordLateness   = time.Hour
+	defaultIngestMaxRecordLateness   = 15 * time.Minute
 	defaultIngestRetryAfter          = 30 * time.Second
 	defaultSystemRetentionDays       = 30
 )
