@@ -2063,8 +2063,17 @@ def metrics(page):
     resource_searches = []
     resource_url = "**/loco.resource.v1.ResourceService/GetResource"
     production = state["environments"]["acme/shared/production"]
+    held_resources = []
+    hold_selection = False
+    fail_selection = False
 
     def networking(route):
+        if hold_selection:
+            held_resources.append(route)
+            return
+        if fail_selection:
+            route.fulfill(status=503, json={"code": "unavailable", "message": "Resource query failed"})
+            return
         response = route.fetch().json()
         current = response.get("resource")
         if current:
@@ -2152,17 +2161,10 @@ def metrics(page):
     requests_card = page.get_by_role("region", name="Requests", exact=True)
     request_display = requests_card.get_by_role("group", name="Request display")
     request_display.get_by_role("button", name="Total", exact=True).click()
-    interval = next(
-        body["intervalSeconds"]
-        for body in requests
-        if body["metricName"] == "cluster.upstream_rq_completed"
-    )
-    total = sum(point["value"] for point in telemetry_points) * interval * len(regions)
     expect(
-        requests_card.get_by_text(f"Window total: {total:g} requests")
-    ).to_be_visible()
+        request_display.get_by_role("button", name="Total", exact=True)
+    ).to_have_attribute("aria-pressed", "true")
     request_display.get_by_role("button", name="Rate", exact=True).click()
-    expect(requests_card.get_by_text("Window total:", exact=False)).to_have_count(0)
     page.get_by_role("group", name="Replica view", exact=True).get_by_role(
         "button", name="Per replica", exact=True
     ).click()
@@ -2262,6 +2264,7 @@ def metrics(page):
         ("controls-alpha @resource:controls-zeta", False),
         ("controls-alpha @resource:controls-pilot", True),
     ):
+        hold_selection = selection == "controls-alpha"
         query = urllib.parse.quote("@resource:" + selection)
         page.goto(
             state["ui_url"]
@@ -2270,6 +2273,12 @@ def metrics(page):
             + query
         )
         expect(page.get_by_role("heading", name="CPU", exact=True)).to_be_visible()
+        if hold_selection:
+            expect(page.get_by_role("heading", name="Traffic", exact=True)).to_be_visible()
+            hold_selection = False
+            assert held_resources
+            for route in held_resources:
+                networking(route)
         expect(cpu.locator(".recharts-line")).to_have_count(
             8 if " @resource:" in selection else 4
         )
@@ -2278,6 +2287,11 @@ def metrics(page):
             expect(traffic).to_be_visible()
         else:
             expect(traffic).to_have_count(0)
+    fail_selection = True
+    page.reload()
+    expect(page.get_by_role("alert").filter(has_text="Resource query failed")).to_be_visible(timeout=30_000)
+    expect(page.get_by_role("heading", name="Traffic", exact=True)).to_be_visible()
+    fail_selection = False
     # Date-and-time labels must fit at phone width when the range crosses midnight.
     end = datetime.now(UTC).replace(
         hour=0, minute=30, second=0, microsecond=0

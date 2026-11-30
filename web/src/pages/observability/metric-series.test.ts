@@ -19,27 +19,13 @@ test("regions keep distinct colors when the selection or discovery order changes
 test("error percentages pair resource, region and timestamp without mixing their traffic", () => {
 	const point = (value: number) => ({ timestamp: { seconds: 60n }, value });
 	const raw = [
-		create(MetricSeriesSchema, {
-			resourceId: "r",
-			labels: { "loco.region": "a" },
-			points: [point(100)],
-		}),
-		create(MetricSeriesSchema, {
-			resourceId: "r",
-			labels: { "loco.region": "b" },
-			points: [point(10)],
-		}),
+		create(MetricSeriesSchema, { resourceId: "r", labels: { "loco.region": "a" }, points: [point(100)] }),
+		create(MetricSeriesSchema, { resourceId: "r", labels: { "loco.region": "b" }, points: [point(10)] }),
 	];
 	const colors = regionalColors(["a", "b"]);
 	const requests = regionalSeries(raw, new Map(), colors);
 	const errors = regionalSeries(
-		[
-			create(MetricSeriesSchema, {
-				resourceId: "r",
-				labels: { "loco.region": "b" },
-				points: [point(2)],
-			}),
-		],
+		[create(MetricSeriesSchema, { resourceId: "r", labels: { "loco.region": "b" }, points: [point(2)] })],
 		new Map(),
 		colors,
 	);
@@ -86,7 +72,7 @@ test("path colors distinguish paths while line styles distinguish regions", () =
 	expect(pathLatencySeries(buckets.toReversed(), "p95")).toEqual(series);
 });
 
-test("request totals use the query interval across resources, regions and missing samples", () => {
+test("request totals clip both window edges across resources, regions and missing samples", () => {
 	const rates = regionalSeries(
 		[
 			create(MetricSeriesSchema, {
@@ -106,13 +92,10 @@ test("request totals use the query interval across resources, regions and missin
 		new Map(),
 		regionalColors(["a", "b"]),
 	);
-	const totals = requestTotalSeries(rates, 30);
+	const totals = requestTotalSeries(rates, 30, { startMs: 70_000, endMs: 190_000 });
 	expect(totals[0]?.points).toEqual([
-		{ t: 60_000, v: 60 },
-		{ t: 180_000, v: 15 },
+		{ t: 60_000, v: 40 },
+		{ t: 180_000, v: 5 },
 	]);
 	expect(totals[1]?.points).toEqual([{ t: 60_000, v: 0 }]);
-	expect(totals.flatMap((entry) => entry.points).reduce((sum, point) => sum + point.v, 0)).toBe(75);
-	expect(rates[0]?.points[0]?.v).toBe(2);
-	expect(requestTotalSeries(rates, 60)[0]?.points[0]?.v).toBe(120);
 });

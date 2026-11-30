@@ -154,7 +154,9 @@ export function MetricsView() {
 	const publicSelection = selected.some((resource) =>
 		resource.domains.some((domain) => domain.environmentId === environmentId),
 	);
-	const showTraffic = slugs.length === 0 || publicSelection;
+	const selectionUnknown = selected.length < slugs.length || selectedError !== null;
+	const privateSelection = slugs.length > 0 && !publicSelection;
+	const showTraffic = selectionUnknown || !privateSelection;
 	const pathGrouping = single && prefs.latency === "By path";
 	const pathMode = showTraffic && pathGrouping;
 	const visibility = [
@@ -172,13 +174,7 @@ export function MetricsView() {
 	const regionQuery = useQuery({
 		...createQueryOptions(
 			listWorkspaceResources,
-			{
-				workspaceId,
-				environmentId,
-				resourceIds,
-				pageSize: 1,
-				includeFacets: true,
-			},
+			{ workspaceId, environmentId, resourceIds, pageSize: 1, includeFacets: true },
 			{ transport },
 		),
 		enabled: ready && selectionReady,
@@ -351,7 +347,6 @@ export function MetricsView() {
 		controls?: ReactNode,
 		override?: ChartSeries[],
 		dependencies: number[] = [],
-		filter?: ReactNode,
 	) => {
 		const results = [queries[index]!, ...dependencies.map((dependency) => queries[dependency]!)];
 		return (
@@ -369,18 +364,15 @@ export function MetricsView() {
 				markers={markers}
 				actions={actions}
 				controls={controls}
-				filter={filter}
 			/>
 		);
 	};
 	const totalRequests = prefs.traffic === "Requests" && prefs.requests === "Total";
-	const requestSeries = totalRequests ? requestTotalSeries(series[2] ?? [], stepSeconds(spanMs)) : (series[2] ?? []);
+	const requestSeries = totalRequests
+		? requestTotalSeries(series[2] ?? [], stepSeconds(spanMs), { startMs: from, endMs: to })
+		: (series[2] ?? []);
 	const requestUnit = totalRequests ? " requests" : "req/s";
 	const trafficUnit = prefs.traffic === "5xx" ? "%" : requestUnit;
-	const requestWindowTotal = requestSeries.reduce(
-		(total, entry) => total + entry.points.reduce((sum, point) => sum + point.v, 0),
-		0,
-	);
 	const latencySeries = pathMode
 		? pathLatencySeries(pathQuery.data?.buckets ?? [], prefs.percentile)
 		: (series[4] ?? []);
@@ -513,11 +505,6 @@ export function MetricsView() {
 							</div>,
 							prefs.traffic === "5xx" ? errorPercentSeries(series[2] ?? [], series[3] ?? []) : requestSeries,
 							prefs.traffic === "5xx" ? [3] : [],
-							totalRequests && requestSeries.some((entry) => entry.points.length > 0) && (
-								<p className="m-0 text-[12px] text-fg3">
-									Window total: {trafficValue(requestWindowTotal, " requests")}
-								</p>
-							),
 						)}
 						<MetricCard
 							title="Response time"

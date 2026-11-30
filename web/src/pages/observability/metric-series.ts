@@ -1,4 +1,5 @@
 import type { MetricSeries, RequestMetricBucket } from "@gen/loco/observability/v1/observability_pb";
+import { trafficBucketTotal, type TrafficWindow } from "@/lib/traffic";
 import type { ChartSeries } from "./MetricChart";
 
 export const REGION_LABEL = "loco.region";
@@ -94,12 +95,16 @@ export function pathLatencySeries(buckets: RequestMetricBucket[], percentile: "p
 		.toSorted((a, b) => a.name.localeCompare(b.name) || a.key.localeCompare(b.key));
 }
 
-export function requestTotalSeries(series: ChartSeries[], intervalSeconds: number): ChartSeries[] {
+export function requestTotalSeries(
+	series: ChartSeries[],
+	intervalSeconds: number,
+	window: TrafficWindow,
+): ChartSeries[] {
 	return series.map((entry) => ({
 		...entry,
 		points: entry.points.map((point) => ({
 			...point,
-			v: point.v * intervalSeconds,
+			v: trafficBucketTotal(point.v, point.t, intervalSeconds * 1000, window),
 		})),
 	}));
 }

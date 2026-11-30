@@ -141,6 +141,12 @@ export interface TrafficWindow {
 	endMs: number;
 }
 
+/** Integrates a bucket's per-second rate over its overlap with the query window. */
+export function trafficBucketTotal(rate: number, time: number, stepMs: number, window: TrafficWindow): number {
+	const widthMs = Math.max(0, Math.min(time + stepMs, window.endMs) - Math.max(time, window.startMs));
+	return (rate * widthMs) / 1000;
+}
+
 /**
  * Totals a per-second rate over buckets `stepMs` wide, per resource. The server divides each
  * bucket's count by the part of the bucket inside the query window, so each rate is
@@ -156,8 +162,10 @@ export function trafficTotals(
 	for (const point of points) {
 		const rate = point[field];
 		if (rate === undefined) continue;
-		const widthMs = Math.max(0, Math.min(point.time + stepMs, window.endMs) - Math.max(point.time, window.startMs));
-		totals.set(point.resourceId, (totals.get(point.resourceId) ?? 0) + (rate * widthMs) / 1000);
+		totals.set(
+			point.resourceId,
+			(totals.get(point.resourceId) ?? 0) + trafficBucketTotal(rate, point.time, stepMs, window),
+		);
 	}
 	return totals;
 }
