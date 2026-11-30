@@ -15,7 +15,7 @@ func TestSystemFieldsMatchOnlyTheSendersResourceAttributes(t *testing.T) {
 	}
 	system := SystemFields(expr)
 	for name, compile := range map[string]func(*positionalBinder) string{
-		"logs": func(b *positionalBinder) string { return logFilterSQL(system, nil, b) },
+		"logs": func(b *positionalBinder) string { return logFilterSQL(system, LogNames{}, b) },
 		"traces": func(b *positionalBinder) string {
 			return traceFilterSQL(system, nil, func() string { return "1" }, b)
 		},

@@ -53,10 +53,12 @@ const (
 	ReplicaField  = "replica"
 	BuildField    = "build"
 	RegionField   = "region"
+	RunField      = "run"
 )
 
 var logFields = map[string]bool{
 	LevelField: true, TraceField: true, ResourceField: true, ReplicaField: true, BuildField: true, RegionField: true,
+	RunField: true,
 }
 
 const (
@@ -84,6 +86,9 @@ func ValidateLogFilter(expr logquery.Expr) error {
 		if field.Key == LevelField && len(levelsMatching(field)) == 0 {
 			return fieldError(field, "@level is error, warn, info or debug")
 		}
+		if field.Key == RunField && field.Match != logquery.Equal {
+			return fieldError(field, "@run takes a whole run ID")
+		}
 		return nil
 	})
 }
@@ -108,11 +113,11 @@ func fieldError(field logquery.Field, format string, args ...any) error {
 
 // logFilterSQL compiles a parsed log query into a WHERE condition, binding every value through b.
 // A field a log lacks reads as an empty string or as no number, so a negated field keeps that log.
-func logFilterSQL(expr logquery.Expr, resources []ResourceName, b binder) string {
+func logFilterSQL(expr logquery.Expr, names LogNames, b binder) string {
 	return filterSQL(expr, func(text logquery.Text) string {
 		return "position(Body, " + b.str(text.Value) + ") > 0"
 	}, func(field logquery.Field) string {
-		return fieldSQL(field, resources, b)
+		return fieldSQL(field, names, b)
 	})
 }
 
@@ -147,12 +152,14 @@ func joinFilters(
 	return "(" + strings.Join(parts, operator) + ")"
 }
 
-func fieldSQL(field logquery.Field, resources []ResourceName, b binder) string {
+func fieldSQL(field logquery.Field, names LogNames, b binder) string {
 	switch field.Key {
 	case LevelField:
 		return levelSQL(field)
 	case ResourceField:
-		return resourceSQL(field, resources, b)
+		return resourceSQL(field, names.Resources, b)
+	case RunField:
+		return runSQL(field, names.RunJobs, b)
 	case TraceField:
 		field.Value = strings.ToLower(field.Value)
 		return stringMatch("TraceId", field, b)
@@ -238,6 +245,15 @@ func levelsMatching(field logquery.Field) []string {
 
 func levelSQL(field logquery.Field) string {
 	return levelColumn + " IN (" + strings.Join(levelsMatching(field), ",") + ")"
+}
+
+// runSQL matches the lines of the pods of the run's Job; a run without a Job matches nothing.
+func runSQL(field logquery.Field, runJobs map[string]string, b binder) string {
+	jobUID, ok := runJobs[strings.ToLower(field.Value)]
+	if !ok {
+		return "0"
+	}
+	return "JobUid = " + b.str(jobUID)
 }
 
 // resourceSQL matches the resources whose name equals the value or starts with it, ignoring case.

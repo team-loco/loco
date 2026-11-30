@@ -47,6 +47,7 @@ export type FieldKey =
 	| "level"
 	| "replica"
 	| "build"
+	| "run"
 	| "region"
 	| "method"
 	| "type"
@@ -88,6 +89,7 @@ export const FIELDS: FieldDef[] = [
 	{ key: "level", label: "Level", views: ["logs"], negate: ["logs"] },
 	{ key: "replica", label: "Replica", views: ["logs"], negate: ["logs"] },
 	{ key: "build", label: "Build ID", views: ["logs"], negate: ["logs"], scope: "workspace" },
+	{ key: "run", label: "Cron run ID", views: ["logs"], negate: ["logs"], scope: "workspace" },
 	{ key: "region", label: "Region", views: REGION_VIEWS, negate: REGION_VIEWS },
 	{ key: "method", label: "HTTP method", views: ["logs"], negate: ["logs"] },
 	{ key: "severity", label: "Severity", views: ["events"], negate: ["events"] },
@@ -147,7 +149,7 @@ export function hasBoolean(text: string): boolean {
 
 // keep in sync with the built-in fields and reserved keys in internal/clickhouse/log_filter.go and trace_filter.go
 const BUILTIN_KEYS = {
-	logs: new Set(["level", "trace", "resource", "replica", "build", "region"]),
+	logs: new Set(["level", "trace", "resource", "replica", "build", "run", "region"]),
 	traces: new Set(["status", "duration", "trace", "resource"]),
 };
 const RESERVED_HINT = { logs: "@resource or @region", traces: "@resource" };

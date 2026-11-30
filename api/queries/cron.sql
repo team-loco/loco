@@ -254,3 +254,10 @@ FROM (
            unnest(sqlc.arg(ciphertexts)::bytea[]) AS ciphertext
 ) AS v
 WHERE s.deployment_id = v.deployment_id AND s.name = v.name;
+
+-- name: ListWorkspaceCronRunJobs :many
+-- The Job UIDs of the started runs among run_ids that belong to the workspace's resources.
+SELECT c.id, c.job_uid::text AS job_uid FROM cron_runs c
+JOIN resources r ON r.id = c.resource_id
+WHERE c.id = ANY(sqlc.arg(run_ids)::uuid[]) AND r.workspace_id = sqlc.arg(workspace_id)
+  AND c.job_uid IS NOT NULL;

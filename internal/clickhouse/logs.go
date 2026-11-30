@@ -22,8 +22,15 @@ const (
 
 var ErrInvalidLogCursor = errors.New("invalid log cursor")
 
-// LogQuery selects the log rows of a scope that match Filter, a parsed log query; Resources are
-// the names its @resource fields match.
+// LogNames resolves the names a log query's fields take to what the log rows record.
+type LogNames struct {
+	// Resources are the resources @resource values name.
+	Resources []ResourceName
+	// RunJobs maps each run ID a @run value names, in lowercase, to the UID of the run's Job.
+	RunJobs map[string]string
+}
+
+// LogQuery selects the log rows of a scope that match Filter, a parsed log query.
 type LogQuery struct {
 	WorkspaceID   string
 	EnvironmentID string
@@ -31,7 +38,7 @@ type LogQuery struct {
 	Start         time.Time
 	End           time.Time
 	Filter        logquery.Expr
-	Resources     []ResourceName
+	Names         LogNames
 	Limit         int32
 	Cursor        string
 	Order         observabilityv1.LogOrder
@@ -220,11 +227,12 @@ func buildLogPageQuery(q LogQuery, queryTimeout time.Duration) (string, []any, e
 func logFilters(q LogQuery, b binder) []string {
 	whereParts := logScope(q, b)
 	if q.Filter != nil {
-		whereParts = append(whereParts, logFilterSQL(q.Filter, q.Resources, b))
+		whereParts = append(whereParts, logFilterSQL(q.Filter, q.Names, b))
 	}
-	// container stdout rows of a pod that exported OTLP log rows repeat what its SDK exported.
+	// container stdout rows of a pod that exported OTLP log rows repeat what its SDK exported; a Job
+	// pod's stdout stays, since its SDK can exit before exporting its last lines.
 	exporters := append(logScope(q, b), "LogIOStream = ''", "PodUid != ''")
-	return append(whereParts, "NOT (LogIOStream = 'stdout' AND has((SELECT groupUniqArray(PodUid) "+
+	return append(whereParts, "NOT (LogIOStream = 'stdout' AND JobUid = '' AND has((SELECT groupUniqArray(PodUid) "+
 		"FROM otel_logs WHERE "+strings.Join(exporters, " AND ")+"), PodUid))")
 }
 

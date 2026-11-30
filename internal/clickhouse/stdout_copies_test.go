@@ -22,6 +22,9 @@ const (
 	stoppedOTLPBody = "exported before the window"
 	stoppedBody     = "printed after exporting stopped"
 	stdoutStream    = "stdout"
+	jobPodUID       = "pod-job"
+	jobOTLPBody     = "backup started"
+	jobStdoutBody   = "backup failed: disk full"
 )
 
 func (f *queryFixture) insertPodLogs(t *testing.T, window time.Time) {
@@ -34,6 +37,8 @@ func (f *queryFixture) insertPodLogs(t *testing.T, window time.Time) {
 		pod, stream, body string
 		offset            time.Duration
 	}{
+		{jobPodUID, "", jobOTLPBody, 5 * time.Second},
+		{jobPodUID, stdoutStream, jobStdoutBody, 6 * time.Second},
 		{exportingPodUID, "", otlpBody, time.Second},
 		{exportingPodUID, stdoutStream, stdoutCopyBody, 2 * time.Second},
 		{exportingPodUID, "stderr", stderrBody, 3 * time.Second},
@@ -43,6 +48,9 @@ func (f *queryFixture) insertPodLogs(t *testing.T, window time.Time) {
 	} {
 		attributes := tenantAttributes(testUnknownWorkspaceID, testEnvironmentID, testResourceID)
 		attributes["k8s.pod.uid"] = row.pod
+		if row.pod == jobPodUID {
+			attributes["k8s.job.uid"] = "job-uid"
+		}
 		record := map[string]string{}
 		if row.stream != "" {
 			record["log.iostream"] = row.stream
@@ -66,10 +74,10 @@ func TestLogQueriesHideStdoutCopiesOfOTLPLogs(t *testing.T) {
 		want  []string
 	}{
 		{"pod stopped exporting before the window", window, []string{
-			otlpBody, otherStdoutBody, stderrBody, stoppedBody,
+			otlpBody, otherStdoutBody, stderrBody, stoppedBody, jobOTLPBody, jobStdoutBody,
 		}},
 		{"window covers every export", window.Add(-2 * time.Minute), []string{
-			stoppedOTLPBody, otlpBody, otherStdoutBody, stderrBody,
+			stoppedOTLPBody, otlpBody, otherStdoutBody, stderrBody, jobOTLPBody, jobStdoutBody,
 		}},
 	} {
 		t.Run(test.name, func(t *testing.T) {

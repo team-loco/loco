@@ -130,13 +130,12 @@ const runLogMargin = time.Minute
 
 var errRunNotStarted = errors.New("the run has not started yet, so it has no logs")
 
-// runLogScope selects the pods of one run, named after its Job, over the time the run took.
+// runLogScope selects the lines of one run over the time the run took.
 func runLogScope(run *deploymentv1.CronRun, opts logOptions, now time.Time) (string, logstream.Window, error) {
 	if run.GetJobName() == "" {
 		return "", logstream.Window{}, errRunNotStarted
 	}
-	// Job names end in a tick or run ID without a hyphen, so "<job>-" matches only that Job's pods.
-	query := "@replica:" + run.GetJobName() + "-*"
+	query := "@run:" + run.GetId()
 	if opts.query != "" {
 		query += " (" + opts.query + ")"
 	}
