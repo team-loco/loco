@@ -15,6 +15,7 @@ import {
 	msParser,
 	parseSpan,
 	presetsWithin,
+	rangesWithin,
 	shiftWindow,
 	spanExamples,
 	spanLabel,
@@ -172,4 +173,11 @@ test("uses a configured maximum for presets and URL windows", () => {
 	expect(presetsWithin(maximum)).toEqual([15 * MINUTE_MS, HOUR_MS, 4 * HOUR_MS]);
 	expect(toWindow(loadWindow("?range=7d"), maximum)).toEqual({ kind: "relative", spanMs: maximum });
 	expect(toWindow(loadWindow("?range=7d"), 7 * DAY_MS)).toEqual({ kind: "relative", spanMs: 7 * DAY_MS });
+});
+
+test("filters ranges at the inclusive retention boundary", () => {
+	expect(rangesWithin(["24h", "7d", "30d"], 7 * DAY_MS)).toEqual(["24h", "7d"]);
+	expect(rangesWithin(["1h", "6h", "24h", "7d"], DAY_MS)).toEqual(["1h", "6h", "24h"]);
+	expect(rangesWithin(["24h", "7d", "30d"], 30 * DAY_MS)).toEqual(["24h", "7d", "30d"]);
+	expect(rangesWithin(["24h", "7d"], 0)).toEqual([]);
 });

@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"reflect"
 	"slices"
@@ -21,10 +22,12 @@ import (
 	"github.com/team-loco/loco/api/sweepers"
 	"github.com/team-loco/loco/api/webhooks"
 	configv1 "github.com/team-loco/loco/gen/go/loco/config/v1"
+	observabilityv1 "github.com/team-loco/loco/gen/go/loco/observability/v1"
 	chClient "github.com/team-loco/loco/internal/clickhouse"
 	"github.com/team-loco/loco/internal/envconfig"
 	"github.com/team-loco/loco/internal/workloadplatform"
 	locoControllerV1 "github.com/team-loco/loco/k8sapi/v1alpha1"
+	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
 const (
@@ -1251,5 +1254,22 @@ func TestApplicationTargetPlatformConfiguration(t *testing.T) {
 	t.Setenv("LOCO_TARGET_PLATFORM", "darwin/arm64")
 	if got := panicValue(t, func() { newAPIConfig() }); got == nil {
 		t.Fatal("unsupported target accepted")
+	}
+}
+
+func TestDefaultObservabilityAllowsDashboardRanges(t *testing.T) {
+	clearAPIConfigEnv(t)
+	queryLimits := newAPIConfig().Observability.Limits
+	end := time.Now()
+	for _, days := range []int{7, 30} {
+		t.Run(fmt.Sprintf("%dd", days), func(t *testing.T) {
+			req := &observabilityv1.QueryMetricsRequest{
+				StartTime: timestamppb.New(end.Add(-time.Duration(days) * 24 * time.Hour)),
+				EndTime:   timestamppb.New(end),
+			}
+			if err := guardrails.ValidateMetricsRequest(req, queryLimits); err != nil {
+				t.Fatal(err)
+			}
+		})
 	}
 }

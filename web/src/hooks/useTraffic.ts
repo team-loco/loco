@@ -10,6 +10,7 @@ export function useTraffic(options: {
 	resourceIds: string[];
 	spanMs: number;
 	endMs?: number;
+	enabled?: boolean;
 	region?: string;
 }) {
 	const transport = useTransport();

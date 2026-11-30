@@ -145,6 +145,33 @@ with session(out) as browser:
     assert not errors, errors
     context.close()
 
+    context, page, errors = open_page(browser, state=state)
+    page.route(METRICS, metrics)
+
+    def retention(route):
+        response = route.fetch()
+        body = response.json()
+        body["workspace"]["effectiveRetention"]["metricDays"] = 7
+        route.fulfill(response=response, json=body)
+
+    page.route("**/loco.workspace.v1.WorkspaceService/GetWorkspace*", retention)
+    with expect_rpc(
+        page, "QueryMetrics", lambda body: body.get("intervalSeconds") == 1440
+    ):
+        page.goto(f"{base}?env=production&range=30d")
+    ranges = page.get_by_role("group", name="Time range", exact=True)
+    expect(ranges.get_by_role("button")).to_have_text(["24h", "7d"])
+    expect(ranges.get_by_role("button", name="24h", exact=True)).to_have_attribute(
+        "aria-pressed", "true"
+    )
+    with expect_rpc(
+        page, "QueryMetrics", lambda body: body.get("intervalSeconds") == 10080
+    ):
+        ranges.get_by_role("button", name="7d", exact=True).click()
+    expect(page).to_have_url(re.compile(r"[?&]range=7d"))
+    assert not errors, errors
+    context.close()
+
     # The hosted multi-tenant service shows Spend once the config says so.
     context, page, errors = open_page(browser, state=state)
     page.route(METRICS, metrics)

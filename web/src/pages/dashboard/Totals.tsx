@@ -20,7 +20,8 @@ import {
 	type TrafficField,
 	type TrafficPoint,
 } from "@/lib/traffic";
-import { stepSeconds } from "@/lib/obs-time";
+import { useTelemetryMaxRange } from "@/hooks/useObservabilityMaxRange";
+import { rangesWithin, stepSeconds } from "@/lib/obs-time";
 import { DAY_MS, msToTimestamp } from "@/lib/time";
 import { ChevronDownIcon, InfoIcon } from "lucide-react";
 import type { CSSProperties, ReactNode } from "react";
@@ -507,11 +508,20 @@ export function Totals({
 	nowMs: number;
 	actions?: ReactNode;
 }) {
-	const [range, setRange] = useQueryState("range", rangeParser);
+	const [requestedRange, setRange] = useQueryState("range", rangeParser);
+	const maximum = useTelemetryMaxRange("metricDays", orgId, workspaceId);
+	const ranges = rangesWithin(RANGES, maximum ?? 0);
+	const range = ranges.find((r) => r === requestedRange) ?? ranges[0] ?? "24h";
 	const multiTenant = useMultiTenant();
 	const spanMs = RANGE_DAYS[range] * DAY_MS;
 	const stepMs = stepSeconds(spanMs) * 1000;
-	const scope = { workspaceId, environmentId, resourceIds: [], spanMs };
+	const scope = {
+		workspaceId,
+		environmentId,
+		resourceIds: [],
+		spanMs,
+		enabled: maximum !== undefined,
+	};
 	const traffic = useTraffic(scope);
 	const priorEndMs = Math.floor(nowMs / stepMs) * stepMs - spanMs;
 	const prior = useTraffic({ ...scope, endMs: priorEndMs });
@@ -558,7 +568,7 @@ export function Totals({
 							if (next !== undefined) void setRange(next);
 						}}
 					>
-						{RANGES.map((r) => (
+						{ranges.map((r) => (
 							<ToggleGroupItem key={r} value={r}>
 								{r}
 							</ToggleGroupItem>

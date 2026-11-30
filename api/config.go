@@ -124,7 +124,7 @@ const (
 	defaultClickHouseQueryTimeout    = 10 * time.Second
 	defaultObservabilityLimit        = 1000
 	defaultObservabilityMaxLimit     = 10000
-	defaultObservabilityMaxTimeRange = 24 * time.Hour
+	defaultObservabilityMaxTimeRange = 30 * 24 * time.Hour
 	defaultObservabilityMaxBuckets   = 1440
 	defaultRequestMetricsMaxGroups   = 10000
 	defaultRequestMetricsMaxRowsRead = 10000000

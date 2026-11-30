@@ -33,7 +33,14 @@ export interface Bounds {
 }
 
 export function presetsWithin(maxMs: number): number[] {
-	return PRESETS_MS.filter((ms) => ms <= maxMs);
+	return rangesWithin(PRESETS_MS, maxMs);
+}
+
+export function rangesWithin<T extends string | number>(ranges: readonly T[], maxMs: number): T[] {
+	return ranges.filter((range) => {
+		const ms = typeof range === "number" ? range : parseSpan(range);
+		return ms !== null && ms <= maxMs;
+	});
 }
 
 /** Example spans for the typed range field, within `maxMs`. */

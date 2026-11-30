@@ -5,7 +5,7 @@ import { parseAsString, useQueryStates } from "nuqs";
 import { useNavigate } from "react-router";
 import type { Resource } from "@gen/loco/resource/v1/resource_pb";
 
-import { useEventsRetention, useObservabilityMaxRange } from "@/hooks/useObservabilityMaxRange";
+import { useEventsRetention, useTelemetryMaxRange } from "@/hooks/useObservabilityMaxRange";
 import { Skeleton } from "@/components/design/Skeleton";
 import { useMyScopes } from "@/hooks/useMyScopes";
 import { workspaceResourcesOptions } from "@/hooks/workspaceResources";
@@ -88,9 +88,12 @@ interface ObsContextValue {
 const ObsContext = createContext<ObsContextValue | null>(null);
 
 /** The range and query every observability page keeps in the URL, or undefined while the maximum range loads. */
-function useObsParams(view: ObservabilityView) {
+function useObsParams(view: ObservabilityView, orgId = "", workspaceId = "") {
 	const [params, setParams] = useQueryStates(OBS_PARAMS);
-	const queryMaxMs = useObservabilityMaxRange();
+	let signal: "metricDays" | "traceDays" | "logDays" = "logDays";
+	if (view === "metrics") signal = "metricDays";
+	if (view === "traces") signal = "traceDays";
+	const queryMaxMs = useTelemetryMaxRange(signal, orgId, workspaceId);
 	const retentionMs = useEventsRetention() ?? EVENTS_MAX_MS;
 	if (queryMaxMs === undefined) return undefined;
 	const { tokens, text } = toQuery(params);
@@ -141,7 +144,7 @@ export function ObsProvider({
 }) {
 	const transport = useTransport();
 	const navigate = useNavigate();
-	const shared = useObsParams(view);
+	const shared = useObsParams(view, orgId, workspaceId);
 	const grants = useMyScopes().resourceGrants(orgId, workspaceId);
 	// The metrics view pages resources from the server and needs no workspace inventory.
 	const loadsInventory = view !== "metrics";
