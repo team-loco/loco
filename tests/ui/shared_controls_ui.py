@@ -768,7 +768,7 @@ def live_focus(page):
     picker.click()
     live = page.locator("[data-live-button]")
     expect(live).to_have_attribute("aria-pressed", "true")
-    expect(live).to_have_text("Live")
+    expect(live).to_have_text("Pause")
     expect(page).not_to_have_url(re.compile(r"live="))
     live.focus()
     page.keyboard.press("Enter")
@@ -830,7 +830,7 @@ def live_focus(page):
         lambda query: "from" not in query and "to" not in query,
     )
     expect(live).to_have_attribute("aria-pressed", "true")
-    expect(live).to_have_text("Live")
+    expect(live).to_have_text("Pause")
 
 
 def observability_refresh(page):
@@ -846,31 +846,28 @@ def observability_refresh(page):
     ):
         pattern = f"**/{service}/{method}"
         held = []
-        requests = []
         hold = False
 
         def answer(route):
-            requests.append(route.request.post_data_json)
             if hold:
                 held.append(route)
             else:
                 route.fulfill(json=response)
 
         page.route(pattern, answer)
-        page.goto(
-            state["ui_url"]
-            + base
-            + f"/observability?env=production&view={view}{selection}"
-        )
+        with page.expect_request(pattern) as first:
+            page.goto(
+                state["ui_url"]
+                + base
+                + f"/observability?env=production&view={view}{selection}"
+            )
+        initial = first.value.post_data_json
         refresh = page.get_by_role("button", name="Refresh", exact=True)
         expect(refresh).to_be_enabled()
-        assert requests, view
-        initial = requests[-1]
         hold = True
         with page.expect_request(pattern):
             refresh.click()
         expect(refresh).to_be_disabled()
-        expect(refresh.locator("svg")).to_have_class(re.compile(r"animate-spin"))
         assert held, view
         assert held[-1].request.post_data_json["endTime"] > initial["endTime"], view
         hold = False
@@ -885,13 +882,14 @@ def observability_refresh(page):
         page.keyboard.press("Escape")
         # A fixed range keeps its bounds but must still fetch fresh results.
         now_ms = int(datetime.now(UTC).timestamp() * 1000)
-        page.goto(
-            state["ui_url"]
-            + base
-            + f"/observability?env=production&view={view}&from={now_ms - 7_200_000}&to={now_ms - 3_600_000}{selection}"
-        )
+        with page.expect_request(pattern) as first:
+            page.goto(
+                state["ui_url"]
+                + base
+                + f"/observability?env=production&view={view}&from={now_ms - 7_200_000}&to={now_ms - 3_600_000}{selection}"
+            )
+        initial = first.value.post_data_json
         expect(refresh).to_be_enabled()
-        initial = requests[-1]
         held.clear()
         hold = True
         with page.expect_request(pattern):
@@ -1080,7 +1078,11 @@ def time_presets(page):
     expect(time_range).not_to_be_visible()
     wait_for_query(page, lambda query: query.get("live") == ["0"])
     expect(page.locator("[data-time-range-picker]")).not_to_contain_text("Live")
+    # Leaving live keeps the streamed rows on screen, as pausing does.
     expect(streamed).to_be_visible()
+    # Refresh replaces them with the query's results.
+    page.get_by_role("button", name="Refresh", exact=True).click()
+    expect(streamed).not_to_be_visible()
     page.unroute(pattern)
 
 

@@ -15,7 +15,6 @@ import { Sheet, SheetContent, SheetTitle } from "@/components/design/Sheet";
 import { Skeleton } from "@/components/design/Skeleton";
 import { useWorkspace } from "@/hooks/useWorkspace";
 import { useHeldWhileClosed } from "@/hooks/useHeldWhileClosed";
-import { useNow } from "@/hooks/useNow";
 import { useHeldError } from "@/hooks/useHeldError";
 import { useLogBuckets } from "@/hooks/useLogBuckets";
 import { useQueryLogs } from "@/hooks/useQueryLogs";
@@ -29,7 +28,7 @@ import { DEFAULT_SPAN_MS, msParser, windowLabel, windowSpan } from "@/lib/obs-ti
 import { cn } from "@/lib/utils";
 
 import { columnsParser, SYSTEM_COLUMNS, widthsParser, type ColumnKey } from "./columns";
-import { useObs } from "./context";
+import { useObs, useObsNow } from "./context";
 import { fmtTs, LEVEL_LABEL } from "./format";
 import { LogDetail } from "./LogDetail";
 import { cancelLogResume, completeLogResume, logPlaybackForKey, type LogPlayback } from "./log-playback";
@@ -71,10 +70,7 @@ const LOGS_PARAMS = {
 	at: msParser,
 	live: parseAsStringLiteral(["0"]),
 };
-const SYSTEM_LOGS_PARAMS = {
-	...LOGS_PARAMS,
-	cols: columnsParser.withDefault(SYSTEM_COLUMNS),
-};
+const SYSTEM_LOGS_PARAMS = { ...LOGS_PARAMS, cols: columnsParser.withDefault(SYSTEM_COLUMNS) };
 const SAMPLED_KEYS: ReadonlySet<FieldKey> = new Set([
 	"component",
 	"cluster",
@@ -124,6 +120,7 @@ export function LogsView() {
 		tokens,
 		text,
 		setQuery,
+		refreshedAt,
 	} = useObs();
 	const [params, setParams] = useQueryStates(installation ? SYSTEM_LOGS_PARAMS : LOGS_PARAMS, { history: "replace" });
 	const { workspace } = useWorkspace(orgId, workspaceId);
@@ -145,6 +142,7 @@ export function LogsView() {
 		backend.impossible,
 		range,
 		anchor,
+		refreshedAt,
 	]);
 	const [prevKey, setPrevKey] = useState(queryKey);
 	const cursor = history.current.cursor;
@@ -168,8 +166,7 @@ export function LogsView() {
 	if (currentPlayback !== playback) setPlayback(currentPlayback);
 	const canTail = anchor === null && range.kind === "relative";
 	const tail = playback.on && canTail;
-	const now = useNow(tail ? TAIL_TICK_MS : IDLE_TICK_MS);
-	const nowMs = now.getTime();
+	const nowMs = useObsNow(tail ? TAIL_TICK_MS : IDLE_TICK_MS);
 	if (prevKey !== queryKey) {
 		setPrevKey(queryKey);
 		setHistory(createLogHistory());
@@ -226,34 +223,25 @@ export function LogsView() {
 		setPlayback({ ...playback, on: false, pending: null, paused: null });
 		void setParams({ live: "0" });
 	};
-	const pauseTail = () => {
-		void setParams({ page: 0, log: selectedKey, live: "0" });
-		setPlayback({
-			...playback,
-			on: false,
-			pending: null,
-			paused: {
-				rows,
-				olderCursor: cutoffCursor ?? "",
-				newerCursor: newerCursor ?? "",
-			},
-		});
-	};
 	const handleToggleTail = () => {
 		setFreezeTs(null);
 		if (!canTail) {
 			setRange({ kind: "relative", spanMs: DEFAULT_SPAN_MS });
 			void setParams({ live: null });
-			setPlayback({
-				...currentPlayback,
-				on: true,
-				pending: null,
-				paused: null,
-			});
+			setPlayback({ ...currentPlayback, on: true, pending: null, paused: null });
 			return;
 		}
 		if (tail) {
-			pauseTail();
+			void setParams({ page: 0, log: selectedKey, live: "0" });
+			setPlayback({
+				...playback,
+				on: false,
+				paused: {
+					rows: visibleLogRows(batchRows, allTail),
+					olderCursor: logs.olderCursor,
+					newerCursor: logs.newerCursor,
+				},
+			});
 			return;
 		}
 		const latest = logs.refetchLatest();
@@ -266,11 +254,9 @@ export function LogsView() {
 			backend.impossible,
 			range,
 			null,
+			refreshedAt,
 		]);
-		const pending = {
-			from: playbackKey,
-			to: JSON.stringify([latestKey, "", LogOrder.NEWEST_FIRST]),
-		};
+		const pending = { from: playbackKey, to: JSON.stringify([latestKey, "", LogOrder.NEWEST_FIRST]) };
 		setHistory(createLogHistory());
 		setWindowEnd(latest.end);
 		setView(0, null);
@@ -332,10 +318,7 @@ export function LogsView() {
 		const total = [...point.counts.values()].reduce((a, n) => a + n, 0);
 		return {
 			label: `${fmtTs(point.start, false, timePref)}, ${formatCount(total)} ${total === 1 ? "line" : "lines"}`,
-			segments: LEVELS.map((level) => ({
-				value: point.counts.get(level) ?? 0,
-				color: LEVEL_COLOR[level],
-			})),
+			segments: LEVELS.map((level) => ({ value: point.counts.get(level) ?? 0, color: LEVEL_COLOR[level] })),
 		};
 	});
 
@@ -436,36 +419,20 @@ export function LogsView() {
 	};
 	const header = (
 		<ViewHeader
-			fetching={logs.isFetching || volume.isFetching || resourceVolume.isFetching}
-			onRefresh={() => {
-				if (backend.impossible) return;
-				const refreshWindow = canTail && cursor === "";
-				if (refreshWindow) {
-					setWindowEnd(Date.now());
-					setPlayback({ ...playback, paused: null });
-				} else {
-					void logs.refetch();
-				}
-				if (tail || !refreshWindow) {
-					void volume.refetch();
-					if (sampleResourceCounts) void resourceVolume.refetch();
-				}
-			}}
 			live={{
 				on: tail,
 				pending: playback.pending !== null,
 				disabled: (canTail && cursor !== "") || backend.impossible,
+				title: tail ? "Pause live tail" : "Stream new logs as they arrive",
 				onToggle: handleToggleTail,
-				onLeave: pauseTail,
 			}}
+			refresh={backend.impossible ? "disabled" : "enabled"}
 			actions={
-				<>
-					{away && (
-						<Button variant="ghost" onClick={returnToLatest}>
-							Return to latest
-						</Button>
-					)}
-				</>
+				away && (
+					<Button variant="ghost" onClick={returnToLatest}>
+						Return to latest
+					</Button>
+				)
 			}
 		/>
 	);
@@ -597,11 +564,7 @@ export function LogsView() {
 										buckets={buckets}
 										label="Log volume over the selected range. Arrow keys move between bars, Enter zooms in."
 										onPick={(i) => {
-											setRange({
-												kind: "absolute",
-												from: chartStart + i * bw,
-												to: chartStart + (i + 1) * bw,
-											});
+											setRange({ kind: "absolute", from: chartStart + i * bw, to: chartStart + (i + 1) * bw });
 										}}
 									/>
 								)}

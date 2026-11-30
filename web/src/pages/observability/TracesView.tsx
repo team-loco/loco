@@ -1,5 +1,3 @@
-import { createConnectQueryKey } from "@connectrpc/connect-query";
-import { useQueryClient } from "@tanstack/react-query";
 import { useListNavigation } from "@/hooks/useListNavigation";
 import { useTimePreferences } from "@/lib/use-time-preferences";
 import { listTraces } from "@gen/loco/observability/v1/observability-ObservabilityService_connectquery";
@@ -84,7 +82,6 @@ function TraceSession({
 	setZoomPrev: (zoom: TimeWindow | null) => void;
 }) {
 	const timePref = useTimePreferences();
-	const queryClient = useQueryClient();
 	const {
 		workspaceId,
 		installation,
@@ -98,12 +95,14 @@ function TraceSession({
 		tokens,
 		text,
 		setQuery,
+		refreshedAt,
 	} = useObs();
 	const [params, setParams] = useQueryStates(TRACES_PARAMS);
 	const resetPage = useCallback(() => {
 		void setParams({ page: null }, { history: "replace" });
 	}, [setParams]);
-	const [frozenEnd, setFrozenEnd] = useState(Date.now);
+	const [openedAt] = useState(Date.now);
+	const frozenEnd = Math.max(openedAt, refreshedAt);
 	const bounds = resolveWindow(range, frozenEnd);
 	const scopeReady = scopedResourceIds === null || scopedResourceIds.length > 0;
 	const runnable = canRun({ workspaceId, environmentId, installation });
@@ -119,12 +118,7 @@ function TraceSession({
 		end: bounds.to,
 	};
 	const request = {
-		scope: {
-			workspaceId,
-			installation,
-			environmentId,
-			resourceIds: filters.resourceIds,
-		},
+		scope: { workspaceId, installation, environmentId, resourceIds: filters.resourceIds },
 		startTime: msToTimestamp(bounds.from),
 		endTime: msToTimestamp(bounds.to),
 		query,
@@ -222,12 +216,7 @@ function TraceSession({
 		setZoomPrev(null);
 		void setParams({ ...windowValues(zoomPrev), page: null });
 	};
-	const sorting = [
-		{
-			id: params.sort === "operation" ? "span" : (params.sort ?? START_TIME),
-			desc: !ascending,
-		},
-	];
+	const sorting = [{ id: params.sort === "operation" ? "span" : (params.sort ?? START_TIME), desc: !ascending }];
 	const onSorting = (next: { id: string; desc: boolean }) => {
 		const id = next.id === "span" ? "operation" : next.id;
 		void setParams({
@@ -237,25 +226,7 @@ function TraceSession({
 		});
 	};
 
-	const refreshQueries = [browse, overview, unfilteredOverview, detail];
-	const refresh = () => {
-		setFrozenEnd(Date.now);
-		void setParams({ page: null }, { history: "replace" });
-		if (range.kind === "absolute") {
-			for (const result of [overview, unfilteredOverview]) if (result.isEnabled) void result.refetch();
-			if (browse.isEnabled) {
-				void queryClient.invalidateQueries({
-					queryKey: createConnectQueryKey({
-						schema: listTraces,
-						cardinality: "finite",
-						input: { ...request, pageToken: "" },
-					}),
-				});
-			}
-		}
-		if (detail.isEnabled) void detail.refetch();
-	};
-	const header = <ViewHeader fetching={refreshQueries.some((q) => q.isFetching)} onRefresh={refresh} />;
+	const header = <ViewHeader />;
 
 	if (!loading && listed.error !== null && isUnimplemented(listed.error)) {
 		return (
@@ -513,12 +484,7 @@ function TraceList({
 	onWidths: (next: ColumnWidths) => void;
 	empty: ReactNode;
 }) {
-	const columns = traceColumns({
-		crossesDay,
-		today,
-		resourceName,
-		resourceHeader,
-	});
+	const columns = traceColumns({ crossesDay, today, resourceName, resourceHeader });
 	const table = useDataTable("traces", {
 		columns,
 		data: traces,

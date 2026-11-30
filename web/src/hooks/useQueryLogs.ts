@@ -88,22 +88,9 @@ export function logsQueryOptions(
 				if (cursor === "") {
 					const half = Math.max(1, Math.floor(limit / 2));
 					const [older, newer] = await Promise.all([
+						client.queryLogs({ ...request, endTime: before, pageSize: half, order: LogOrder.NEWEST_FIRST }, { signal }),
 						client.queryLogs(
-							{
-								...request,
-								endTime: before,
-								pageSize: half,
-								order: LogOrder.NEWEST_FIRST,
-							},
-							{ signal },
-						),
-						client.queryLogs(
-							{
-								...request,
-								startTime: target,
-								pageSize: half,
-								order: LogOrder.OLDEST_FIRST,
-							},
+							{ ...request, startTime: target, pageSize: half, order: LogOrder.OLDEST_FIRST },
 							{ signal },
 						),
 					]);
@@ -155,16 +142,12 @@ export function useQueryLogs(options: UseQueryLogsOptions) {
 		olderCursor: query.data?.olderCursor ?? "",
 		newerCursor: query.data?.newerCursor ?? "",
 		isLoading: query.isLoading,
-		isFetching: query.isFetching,
 		isPlaceholderData: query.isPlaceholderData,
 		error: query.error,
 		refetch: query.refetch,
 		refetchLatest: () => {
 			const end = Date.now();
-			return {
-				end,
-				result: client.query(latestLogsQueryOptions(transport, options, end)),
-			};
+			return { end, result: client.query(latestLogsQueryOptions(transport, options, end)) };
 		},
 	};
 }

@@ -1,8 +1,7 @@
-import { listEvents } from "@gen/loco/event/v1/event-EventService_connectquery";
 import { MetricCard } from "./MetricCard";
 import { useState, type ReactNode } from "react";
-import { createConnectQueryKey, createQueryOptions, useTransport } from "@connectrpc/connect-query";
-import { useIsFetching, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
+import { createQueryOptions, useTransport } from "@connectrpc/connect-query";
+import { useQueries, useQuery } from "@tanstack/react-query";
 import { parseAsStringLiteral, useQueryStates } from "nuqs";
 import { getResource, listWorkspaceResources } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
 import {
@@ -25,7 +24,6 @@ import { SearchInput } from "@/components/design/SearchInput";
 import { ToggleChip } from "@/components/design/ToggleChip";
 import { metricsQueryOptions } from "@/hooks/useQueryMetrics";
 import { useHeldError } from "@/hooks/useHeldError";
-import { useNow } from "@/hooks/useNow";
 import { aroundWindow, resolveWindow, stepSeconds, windowSpan } from "@/lib/obs-time";
 import { msToTimestamp } from "@/lib/time";
 import { formatCpu, formatMemory, BYTES_PER_MI, MILLI_PER_CORE } from "@/lib/quantity";
@@ -33,7 +31,7 @@ import { formatPercent } from "@/lib/compute-chart";
 import { TRAFFIC_METRICS, trafficValue } from "@/lib/traffic";
 import { getErrorMessage } from "@/lib/error-handler";
 import { SpecDialogContent } from "@/pages/resource/SpecDialog";
-import { useObs } from "./context";
+import { useObs, useObsNow } from "./context";
 import { NoTelemetry } from "./NoTelemetry";
 import { ViewHeader } from "./ViewHeader";
 import { type ChartMarker, type ChartSeries, type PinAction } from "./MetricChart";
@@ -126,15 +124,12 @@ export function MetricsView() {
 	const { workspaceId, environmentId, environmentLoading, resourcesLoading, tokens, text, setQuery, range, goTo } =
 		useObs();
 	const transport = useTransport();
-	const queryClient = useQueryClient();
 	const [prefs, setPrefs] = useQueryStates(PREFS);
 	const [path, setPath] = useState("");
 	const [pathInput, setPathInput] = useState("");
 	const [deploymentId, setDeploymentId] = useState<string | null>(null);
-	const tick = useNow(REFRESH_MS);
-	const [refreshedAt, setRefreshedAt] = useState(0);
-	const now = new Date(Math.max(tick.getTime(), refreshedAt));
-	const { from, to } = resolveWindow(range, now.getTime());
+	const now = useObsNow(REFRESH_MS);
+	const { from, to } = resolveWindow(range, now);
 	const spanMs = windowSpan(range);
 	const endMs = range.kind === "absolute" ? range.to : undefined;
 	const slugs = tokens.filter((t) => t.key === "resource" && !t.neg).map((t) => unquoteValue(t.value));
@@ -178,13 +173,7 @@ export function MetricsView() {
 	const regionQuery = useQuery({
 		...createQueryOptions(
 			listWorkspaceResources,
-			{
-				workspaceId,
-				environmentId,
-				resourceIds,
-				pageSize: 1,
-				includeFacets: true,
-			},
+			{ workspaceId, environmentId, resourceIds, pageSize: 1, includeFacets: true },
 			{ transport },
 		),
 		enabled: ready && selectionReady,
@@ -297,30 +286,6 @@ export function MetricsView() {
 		enabled: enabled && resourceIds.length <= 100,
 		refetchInterval: endMs === undefined ? REFRESH_MS : false,
 	});
-	const activityKey = createConnectQueryKey({
-		schema: listEvents,
-		transport,
-		cardinality: "finite",
-		input: { workspaceId, environmentId, resourceId: selected[0]?.id ?? "" },
-	});
-	const activityFetching = useIsFetching({ queryKey: activityKey }) > 0;
-	const refreshQueries = [...selectedQueries, regionQuery, ...queries, pathQuery, deploymentQuery];
-	const refresh = () => {
-		setRefreshedAt(Date.now);
-		for (const query of [...selectedQueries, regionQuery, ...queries]) {
-			if (query.isEnabled) void query.refetch();
-		}
-		if (range.kind === "absolute") {
-			void queryClient.refetchQueries({ queryKey: activityKey, type: "active" });
-			for (const query of [pathQuery, deploymentQuery]) {
-				if (query.isEnabled) void query.refetch();
-			}
-		}
-	};
-	const header = (
-		<ViewHeader fetching={activityFetching || refreshQueries.some((q) => q.isFetching)} onRefresh={refresh} />
-	);
-
 	const buckets = deploymentQuery.data?.buckets ?? [];
 	const markers: ChartMarker[] = buckets.flatMap((b) =>
 		b.meanCreatedAt === undefined
@@ -342,7 +307,7 @@ export function MetricsView() {
 				icon: <ScrollTextIcon />,
 				label: "View logs",
 				run: () => {
-					goTo("logs", { range: aroundWindow(t, now.getTime()), focusTs: t });
+					goTo("logs", { range: aroundWindow(t, now), focusTs: t });
 				},
 			},
 		];
@@ -403,10 +368,7 @@ export function MetricsView() {
 	};
 	const totalRequests = prefs.traffic === "Requests" && prefs.requests === "Total";
 	// Totals clip against the end the metrics query used when it fetched.
-	const requestWindow = (end: number) => ({
-		startMs: end - spanMs,
-		endMs: end,
-	});
+	const requestWindow = (end: number) => ({ startMs: end - spanMs, endMs: end });
 	const requestSeries = totalRequests
 		? requestTotalSeries(series[2] ?? [], stepSeconds(spanMs), requestWindow(endMs ?? queries[2]!.dataUpdatedAt))
 		: (series[2] ?? []);
@@ -448,7 +410,7 @@ export function MetricsView() {
 	if (regionQuery.error !== null) {
 		return (
 			<>
-				{header}
+				<ViewHeader />
 				<ErrorState
 					error={regionQuery.error}
 					what="resources"
@@ -461,7 +423,7 @@ export function MetricsView() {
 	if (regionQuery.data?.resources.length === 0) {
 		return (
 			<>
-				{header}
+				<ViewHeader />
 				<NoTelemetry what="Metrics" />
 			</>
 		);
@@ -469,7 +431,7 @@ export function MetricsView() {
 	if (enabled && metricsError !== null) {
 		return (
 			<>
-				{header}
+				<ViewHeader />
 				<ErrorState
 					error={metricsError}
 					what="metrics"
@@ -482,7 +444,7 @@ export function MetricsView() {
 
 	return (
 		<>
-			{header}
+			<ViewHeader />
 			<div className="flex flex-wrap items-center gap-2">
 				<MetricResources
 					workspaceId={workspaceId}

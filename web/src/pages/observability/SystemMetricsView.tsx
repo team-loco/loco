@@ -1,4 +1,3 @@
-import { useState } from "react";
 import { useTimePreferences } from "@/lib/use-time-preferences";
 import { useQuery, useTransport } from "@connectrpc/connect-query";
 import { listClusters } from "@gen/loco/cluster/v1/cluster-ClusterAdminService_connectquery";
@@ -9,13 +8,12 @@ import { ScrollTextIcon, WaypointsIcon } from "lucide-react";
 import { ErrorState } from "@/components/design/ErrorState";
 import { Section } from "@/components/design/Page";
 import { Skeleton } from "@/components/design/Skeleton";
-import { useNow } from "@/hooks/useNow";
 import { metricsQueryOptions } from "@/hooks/useQueryMetrics";
 import { isUnimplemented } from "@/lib/error-handler";
 import { aroundWindow, resolveWindow, windowSpan } from "@/lib/obs-time";
 import { maybeTsMs, formatHourMinute } from "@/lib/time";
 
-import { seriesColor, useObs } from "./context";
+import { seriesColor, useObs, useObsNow } from "./context";
 import { MetricChart, type ChartSeries, type PinAction } from "./MetricChart";
 import { ObsHero } from "./ObsEmpty";
 import { QueryBar, type ValueCounts } from "./QueryBar";
@@ -30,10 +28,8 @@ export function SystemMetricsView() {
 	const timePref = useTimePreferences();
 	const transport = useTransport();
 	const { range, tokens, goTo } = useObs();
-	const tick = useNow(NOW_TICK_MS);
-	const [refreshedAt, setRefreshedAt] = useState(0);
-	const now = new Date(Math.max(tick.getTime(), refreshedAt));
-	const { from, to } = resolveWindow(range, now.getTime());
+	const now = useObsNow(NOW_TICK_MS);
+	const { from, to } = resolveWindow(range, now);
 	const spanMs = windowSpan(range);
 	const endMs = range.kind === "absolute" ? range.to : undefined;
 	const groups = visibleGroups(tokens);
@@ -55,11 +51,7 @@ export function SystemMetricsView() {
 		return [];
 	};
 	const charts = groups.flatMap((group) =>
-		group.charts.map((chart) => ({
-			group,
-			chart,
-			key: `${group.key}/${chart.key}`,
-		})),
+		group.charts.map((chart) => ({ group, chart, key: `${group.key}/${chart.key}` })),
 	);
 	const results = useQueries({
 		queries: charts.flatMap(({ group, chart }) =>
@@ -118,21 +110,10 @@ export function SystemMetricsView() {
 		];
 	};
 
-	const header = (
-		<ViewHeader
-			fetching={clusters.isFetching || results.some((query) => query.isFetching)}
-			onRefresh={() => {
-				setRefreshedAt(Date.now());
-				void clusters.refetch();
-				for (const query of results) void query.refetch();
-			}}
-		/>
-	);
-
 	if (results.length > 0 && results.every((r) => r.error !== null && isUnimplemented(r.error))) {
 		return (
 			<>
-				{header}
+				<ViewHeader />
 				<ObsHero
 					view="metrics"
 					title="Metrics aren't available here yet"
@@ -193,7 +174,7 @@ export function SystemMetricsView() {
 
 	return (
 		<>
-			{header}
+			<ViewHeader />
 			<QueryBar valueCounts={valueCounts} />
 			{groups.length === 0 && <p className="m-0 text-fg3">No component matches these filters.</p>}
 			{groups.map((group) => (

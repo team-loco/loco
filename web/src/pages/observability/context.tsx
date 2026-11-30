@@ -1,13 +1,16 @@
-import { createContext, use, type ReactNode } from "react";
-import { useTransport } from "@connectrpc/connect-query";
-import { useQuery } from "@tanstack/react-query";
+import { createContext, use, useEffect, useState, type ReactNode } from "react";
+import { createConnectQueryKey, useTransport } from "@connectrpc/connect-query";
+import { matchQuery, useQuery, useQueryClient, type Query } from "@tanstack/react-query";
 import { parseAsString, useQueryStates } from "nuqs";
 import { useNavigate } from "react-router";
 import type { Resource } from "@gen/loco/resource/v1/resource_pb";
+import { EventService } from "@gen/loco/event/v1/event_pb";
+import { ObservabilityService } from "@gen/loco/observability/v1/observability_pb";
 
 import { useEventsRetention, useTelemetryMaxRange } from "@/hooks/useObservabilityMaxRange";
 import { Skeleton } from "@/components/design/Skeleton";
 import { useMyScopes } from "@/hooks/useMyScopes";
+import { useNow } from "@/hooks/useNow";
 import { workspaceResourcesOptions } from "@/hooks/workspaceResources";
 import { useEnvironments } from "@/hooks/useEnvironment";
 import {
@@ -22,6 +25,9 @@ import { liveTokens, narrow, QUERY_PARSERS, queryStr, queryValues, toQuery, type
 import { EVENTS_MAX_MS, toWindow, WINDOW_PARSERS, windowValues, type TimeWindow } from "@/lib/obs-time";
 
 const SERIES_COLORS = 8;
+const TELEMETRY_KEYS = [ObservabilityService, EventService].map((schema) =>
+	createConnectQueryKey({ schema, cardinality: undefined }),
+);
 
 // The views read page, at, trace, span, log and event with their own parsers; the provider only clears them.
 const OBS_PARAMS = {
@@ -83,6 +89,12 @@ interface ObsContextValue {
 	text: string;
 	setQuery: (tokens: Token[], text: string) => void;
 	goTo: (view: ObservabilityView, opts?: GoToOptions) => void;
+	/** When the user last refreshed, in milliseconds; 0 before the first refresh. */
+	refreshedAt: number;
+	/** True from a refresh until the telemetry queries it started settle. */
+	refreshing: boolean;
+	/** Moves relative ranges to now and refetches the telemetry on screen. */
+	refresh: () => void;
 }
 
 const ObsContext = createContext<ObsContextValue | null>(null);
@@ -90,6 +102,21 @@ const ObsContext = createContext<ObsContextValue | null>(null);
 /** The range and query every observability page keeps in the URL, or undefined while the maximum range loads. */
 function useObsParams(view: ObservabilityView, orgId: string | null, workspaceId: string | null) {
 	const [params, setParams] = useQueryStates(OBS_PARAMS);
+	const queryClient = useQueryClient();
+	const [refreshedAt, setRefreshedAt] = useState(0);
+	const [refreshing, setRefreshing] = useState(false);
+	// Runs after the views render the new refreshedAt: queries whose window moved are already fetching, and cancelRefetch: false joins them.
+	useEffect(() => {
+		if (refreshedAt === 0) return;
+		let current = true;
+		const telemetry = (query: Query) => TELEMETRY_KEYS.some((queryKey) => matchQuery({ queryKey }, query));
+		void queryClient.refetchQueries({ type: "active", predicate: telemetry }, { cancelRefetch: false }).then(() => {
+			if (current) setRefreshing(false);
+		});
+		return () => {
+			current = false;
+		};
+	}, [queryClient, refreshedAt]);
 	let signal: "metricDays" | "traceDays" | "logDays" = "logDays";
 	if (view === "metrics") signal = "metricDays";
 	if (view === "traces") signal = "traceDays";
@@ -123,6 +150,13 @@ function useObsParams(view: ObservabilityView, orgId: string | null, workspaceId
 		setQuery: (nextTokens: Token[], nextText: string) => {
 			void setParams({ ...queryValues(nextTokens, nextText), page: null, log: null, event: null });
 		},
+		refreshedAt,
+		refreshing,
+		refresh: () => {
+			setRefreshing(true);
+			setRefreshedAt(Date.now());
+			void setParams({ page: null }, { history: "replace" });
+		},
 	};
 }
 
@@ -155,7 +189,7 @@ export function ObsProvider({
 	});
 	const { active: environment, isLoading: environmentLoading } = useEnvironments();
 	if (shared === undefined) return <Skeleton className="h-64 w-full" />;
-	const { params, maxMs, range, tokens, text, link, setRange, setQuery } = shared;
+	const { params, maxMs, range, tokens, text, link, setRange, setQuery, refreshedAt, refreshing, refresh } = shared;
 
 	const sourceResources = loadsInventory ? (resourcesData?.resources ?? []) : [];
 	const sorted = sourceResources.toSorted((a, b) => a.slug.localeCompare(b.slug));
@@ -197,6 +231,9 @@ export function ObsProvider({
 		text,
 		setQuery,
 		goTo,
+		refreshedAt,
+		refreshing,
+		refresh,
 	};
 
 	return <ObsContext value={value}>{children}</ObsContext>;
@@ -207,7 +244,7 @@ export function InstallationObsProvider({ view, children }: { view: SystemObserv
 	const navigate = useNavigate();
 	const shared = useObsParams(view, null, null);
 	if (shared === undefined) return <Skeleton className="h-64 w-full" />;
-	const { maxMs, range, tokens, text, link, setRange, setQuery } = shared;
+	const { maxMs, range, tokens, text, link, setRange, setQuery, refreshedAt, refreshing, refresh } = shared;
 
 	const goTo = (next: ObservabilityView, opts: GoToOptions = {}) => {
 		if (next === "events") return;
@@ -232,6 +269,9 @@ export function InstallationObsProvider({ view, children }: { view: SystemObserv
 		text,
 		setQuery,
 		goTo,
+		refreshedAt,
+		refreshing,
+		refresh,
 	};
 
 	return <ObsContext value={value}>{children}</ObsContext>;
@@ -241,6 +281,12 @@ export function useObs(): ObsContextValue {
 	const ctx = use(ObsContext);
 	if (!ctx) throw new Error("useObs must be used within ObsProvider");
 	return ctx;
+}
+
+/** The clock a relative range ends at: it ticks every intervalMs and jumps to the last refresh. */
+export function useObsNow(intervalMs: number): number {
+	const { refreshedAt } = useObs();
+	return Math.max(useNow(intervalMs).getTime(), refreshedAt);
 }
 
 export function filteredResources(view: ObservabilityView, all: ObsResource[], tokens: Token[]): ObsResource[] {

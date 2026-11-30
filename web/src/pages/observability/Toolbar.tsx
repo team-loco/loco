@@ -1,7 +1,7 @@
 import { TimeZoneControl } from "@/components/design/TimeZoneControl";
 import { timeZoneLabel } from "@/lib/time";
 import { useTimePreferences } from "@/lib/use-time-preferences";
-import { useId, useState } from "react";
+import { useId, useState, type ComponentProps } from "react";
 import { ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, ClockIcon, PauseIcon, PlayIcon } from "lucide-react";
 
 import { DateTimePicker } from "@/components/design/DateTimePicker";
@@ -28,21 +28,14 @@ import {
 
 import { useObs } from "./context";
 
-export interface LiveControl {
-	on: boolean;
-	onToggle: () => void;
-	onLeave: () => void;
-	disabled: boolean;
-	pending: boolean;
-}
-
-export function TimePicker({ live }: { live?: LiveControl | undefined }) {
+/** The shared time range picker; `live` puts a live toggle in its menu, and picking a range leaves live. */
+export function TimePicker({ live }: { live?: ComponentProps<typeof LiveButton> | undefined }) {
 	const { range, setRange, maxMs } = useObs();
 	return (
 		<TimeRangePicker
 			range={range}
 			setRange={(next) => {
-				live?.onLeave();
+				if (live?.on) live.onToggle();
 				setRange(next);
 			}}
 			maxMs={maxMs}
@@ -63,7 +56,7 @@ export function TimeRangePicker({
 	setRange: (window: TimeWindow) => void;
 	maxMs: number;
 	presets?: readonly number[] | undefined;
-	live?: LiveControl | undefined;
+	live?: ComponentProps<typeof LiveButton> | undefined;
 }) {
 	const pref = useTimePreferences();
 	const [openedAt] = useState(Date.now);
@@ -142,7 +135,6 @@ export function TimeRangePicker({
 					) : (
 						<ClockIcon className="size-3.5 text-fg3" />
 					)}
-					{live?.pending && <span className="text-fg3">Starting…</span>}
 					{windowLabel(range, pref)}
 					<span className="font-mono text-[11px] text-fg3">
 						{timeZoneLabel(resolveWindow(range, openedAt).to, pref)}
@@ -150,22 +142,7 @@ export function TimeRangePicker({
 					<ChevronDownIcon className="size-3.5 text-fg3" />
 				</PopoverTrigger>
 				<PopoverContent align="end" aria-label="Time range" className="w-[340px] gap-2.5 p-3">
-					{live !== undefined && (
-						<ToggleChip
-							variant="button"
-							className="w-full justify-start"
-							data-live-button
-							pressed={live.on}
-							aria-busy={live.pending}
-							disabled={live.disabled}
-							onPressedChange={() => {
-								if (!live.pending) live.onToggle();
-							}}
-						>
-							{live.on ? <PauseIcon /> : <PlayIcon />}
-							{live.pending ? "Starting…" : "Live"}
-						</ToggleChip>
-					)}
+					{live !== undefined && <LiveButton {...live} className="w-full justify-start" />}
 					<Input
 						autoFocus
 						value={text}
@@ -297,16 +274,19 @@ export function LiveButton({
 	disabled = false,
 	pending = false,
 	title,
+	className,
 }: {
 	on: boolean;
 	onToggle: () => void;
 	disabled?: boolean;
 	pending?: boolean;
 	title: string;
+	className?: string;
 }) {
 	return (
 		<ToggleChip
 			variant="button"
+			className={className}
 			data-live-button
 			pressed={on}
 			aria-busy={pending}
