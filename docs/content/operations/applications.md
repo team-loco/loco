@@ -11,7 +11,7 @@ loco resource logs --help
 loco resource events --help
 ```
 
-`loco resource` also includes `scale`, `restart`, `cancel`, and `destroy`; `loco secret` manages an environment's secrets. Inspect an operation's help before changing resources or removing an application.
+`loco resource` also includes `scale`, `restart`, `cancel`, and `destroy`, and `runs`, `run`, `pause` and `resume` for [cron jobs](#cron-jobs); `loco secret` manages an environment's secrets. Inspect an operation's help before changing resources or removing an application.
 
 `loco resource logs --query` prints only the lines that match a [log query](../reference/log-queries.md), such as `loco resource logs api --query '@level:error -@path:/healthz'`.
 
@@ -68,6 +68,34 @@ loco resource restart web --env staging --region us-ca-1
 ```
 
 The dashboard's **Restart all replicas** action restarts the environment selected in the breadcrumb. The event history records the request as `resource.restarted`.
+
+## Cron jobs
+
+A [cron job](../deployment/loco-yaml.md#cron-jobs) has runs instead of replicas. Each run is one Kubernetes Job in one region, and a run with retries has one attempt per try. Every command below takes `--env` or `LOCO_ENV` like scale.
+
+`loco resource status` on a cron job shows its schedule, time zone, timeout, retries and whether it is paused, then for each region the next scheduled time, the last finished run and the run going now, then the newest runs and the scheduled times that started no run, with the reason: the cluster was down, the previous run was still going, the job was paused, too many finished runs waited to be saved, or the schedule changed. The next scheduled time is not a promise: a time can still be missed. A region's status is `Paused` while the job is paused, `Degraded` when its newest finished run failed or timed out, and `Healthy` when it succeeded or no run has finished yet.
+
+```sh
+loco resource status nightly-backup --env production
+loco resource runs nightly-backup --env production --status failed,timed-out
+loco resource runs nightly-backup 0199b6c4-5d1e-7f00-8000-000000000001
+```
+
+`loco resource runs` lists runs, newest scheduled first, with their region, trigger, duration, result, exit code and attempts; `--region`, `--status` and `--limit` narrow the list. With a run ID it shows that run and each attempt with its replica, exit code and reason, such as `OOMKilled`.
+
+`loco resource run` is Run now: it queues one run of the live version in each region the job runs in, or in `--region`. A region runs one run at a time, so a queued run starts once the active run ends. A paused job refuses. With `--wait` the command prints each run's result and exits with an error when one does not succeed.
+
+```sh
+loco resource run nightly-backup --env production --region us-ca-1 --wait
+loco resource pause nightly-backup --env production
+loco resource resume nightly-backup --env production
+loco resource cancel nightly-backup --run 0199b6c4-5d1e-7f00-8000-000000000001
+loco resource logs nightly-backup --run 0199b6c4-5d1e-7f00-8000-000000000001
+```
+
+`pause` stops scheduled runs in one environment and records each scheduled time as missed; a run already going finishes. `resume` starts the schedule again without running the times it missed. `cancel --run` stops a pending or running run; a run that already ended stays as it is. `logs --run` prints the logs of every attempt of one run, from a minute before it started to a minute after it ended. A run that has not started yet has no logs.
+
+`restart` refuses a cron job, and `scale` refuses `--replicas` on one; `--cpu` and `--memory` change the size of its runs.
 
 ## Secrets
 

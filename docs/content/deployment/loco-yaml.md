@@ -2,7 +2,7 @@
 title: "loco.yaml"
 ---
 
-`loco.yaml` declares the services of a workspace: what to run, where, and how much. The CLI sends the file to the API, which plans the difference against an environment and applies it. The file is optional for a single service: `loco deploy` can deploy from the current directory with API defaults, as a worker, or with `--port` as a service with a public hostname formed from the safe directory name and a four-letter suffix. `loco deploy --no-file <name>` does this even when the directory has a `loco.yaml`. The ad hoc service's partial is its name; a later deploy from a file whose `partial` has the same name plans the deletion of that service unless the file declares it.
+`loco.yaml` declares the services and [cron jobs](#cron-jobs) of a workspace: what to run, where, and how much. The CLI sends the file to the API, which plans the difference against an environment and applies it. The file is optional for a single service: `loco deploy` can deploy from the current directory with API defaults, as a worker, or with `--port` as a service with a public hostname formed from the safe directory name and a four-letter suffix. `loco deploy --no-file <name>` does this even when the directory has a `loco.yaml`. The ad hoc service's partial is its name; a later deploy from a file whose `partial` has the same name plans the deletion of that service unless the file declares it.
 
 ## Create a file
 
@@ -143,6 +143,42 @@ A stopped version runs no replicas. The previous version takes its place when it
 
 When a cluster's agent cannot apply a deployment and will not retry it itself, for example because Kubernetes rejects the Application, the API sends the deployment again after `LOCO_APPLY_RETRY_DELAY` seconds (300 by default) and marks it failed after `LOCO_APPLY_ATTEMPTS` tries (2 by default, at most 10).
 
+## Cron jobs
+
+A cron job runs a program on a schedule and lets it exit. Declare cron jobs under `crons:`, beside `services:`:
+
+```yaml
+crons:
+  nightly-backup:
+    dockerfile: Dockerfile
+    command: ["/app/backup", "--all"]
+    schedule: "0 3 * * *"
+    timezone: America/New_York
+    timeout: 3600
+    retries: 1
+    env:
+      BUCKET: backups
+    regions:
+      us-ca-1: { cpu: 500m, memory: 512Mi }
+    environments:
+      staging:
+        schedule: "0 */6 * * *"
+        paused: true
+```
+
+A cron job takes the container fields of a service: `image` or `dockerfile` and `context`, `command`, `args`, `env` and `observability`. It has no `port`, `domains`, `health`, `routing`, `deploy`, `replicas` or `autoscaling`. Each region sets only `cpu` and `memory`, the size of one run, with the same bounds as a service replica.
+
+- `schedule` is required: five fields (minute, hour, day of month, month, day of week) such as `0 3 * * *`, or one of `@yearly`, `@annually`, `@monthly`, `@weekly`, `@daily`, `@midnight` and `@hourly`. The plan rejects a schedule the API cannot read and one shorter than the installation's smallest interval.
+- `timezone` is the IANA zone the schedule is read in, such as `America/New_York`, and defaults to UTC. In a zone with daylight saving time, a time such as 02:30 is skipped or repeated on the days the clocks change.
+- `timeout` is how many seconds a run may take, retries included, from 1 to 86400, before Loco stops it as timed out. `retries` is how many times a failed run starts again, from 0 to 5. The API fills either when it is left out, and `GetConfig` reports the defaults.
+- `paused: true` starts no scheduled run and refuses Run now. Each scheduled time while paused is recorded as missed. `loco resource pause` and `resume` set the same field, so an apply of a file without `paused: true` resumes the job.
+
+A region runs one run of a job at a time. A scheduled time that comes while the previous run is still going starts no run and is recorded as missed. A run can start twice when a node fails during it, so a job must be safe to run more than once.
+
+Each region a cron job lists keeps its own schedule. A job in two regions runs twice at every scheduled time, once in each region. `loco infra validate`, `plan`, `apply` and `loco deploy` print a warning for every cron job with more than one region.
+
+Services and cron jobs share one set of names: a key under `crons:` cannot also be a key under `services:`. Environment overrides, `enabled: false`, partials, `${{ secrets.NAME }}` references and `loco deploy` work for cron jobs as for services. A cron job provides no outputs to `${{ … }}` references. A deploy is done once each region's cluster accepts the new version; the next scheduled run uses it, and a run already going finishes on its own version. [Cron job operations](../operations/applications.md#cron-jobs) lists the commands that show and control runs.
+
 ## Environment overrides
 
 `environments.<name>` changes a service for one environment. Objects merge key by key, lists and scalars replace the whole value, and `null` removes a key. `enabled: false` leaves the service out of that environment.
@@ -176,7 +212,7 @@ Commands pick the environment with `--env` or `LOCO_ENV`; a workspace with one e
 The `partial` key names the slice of the workspace that the file owns. A service belongs to one partial, so several repositories can each manage their own services in one workspace.
 
 - A service in the file that belongs to another partial is a plan error.
-- A service in the partial that the file no longer lists is deleted. `services: {}` deletes every service of the partial; a file without a `services` key is invalid.
+- A service or cron job in the partial that the file no longer lists is deleted. `services: {}` deletes every service of the partial. A file needs a `services` or a `crons` key; a file without `crons` declares no cron jobs, and one without `services` declares no services.
 - A running service that belongs to no partial and appears in the file is imported into the partial.
 
 Move a service to another partial, so that the file declaring that partial owns it from then on:
@@ -195,7 +231,7 @@ loco deploy --env staging
 
 `plan` prints the operations an apply would perform (create, update, delete, import) and changes nothing. With `--detailed-exit-code` it exits 2 when there are changes, and `--json` prints the plan as JSON. `apply` shows the plan and asks for confirmation; it fails if the environment changed since the plan was shown. Pass `--yes` when there is no terminal. Delete operations need `--confirm-destructive`, and imports need `--confirm-import`.
 
-`loco deploy` applies the file and builds its source services. It packs the directory that holds `loco.yaml` once, leaving out `.git`, `.env`, `.env.*` and anything the `.dockerignore` in that directory excludes except the Dockerfiles it builds, uploads it, and builds each service with its own `dockerfile` and `context`. When the directory is in a git work tree, each build records the commit it is checked out at, its branch and its subject line. A source service the environment does not have yet is created first so it can be built; the rest of the plan is applied as soon as the builds are queued. Each source deployment starts in `building` without changing its cluster placement. A successful build starts its rollout; a failed build fails its deployment with the build diagnostic; a canceled build cancels its deployment. Image services deploy without a build. Name services to build only those:
+`loco deploy` applies the file and builds its source services and cron jobs. It packs the directory that holds `loco.yaml` once, leaving out `.git`, `.env`, `.env.*` and anything the `.dockerignore` in that directory excludes except the Dockerfiles it builds, uploads it, and builds each service with its own `dockerfile` and `context`. When the directory is in a git work tree, each build records the commit it is checked out at, its branch and its subject line. A source service the environment does not have yet is created first so it can be built; the rest of the plan is applied as soon as the builds are queued. Each source deployment starts in `building` without changing its cluster placement. A successful build starts its rollout; a failed build fails its deployment with the build diagnostic; a canceled build cancels its deployment. Image services deploy without a build. Name services to build only those:
 
 ```sh
 loco deploy web --env production --yes

@@ -31,8 +31,8 @@ loco config --help
 | `loco org`, `loco workspace`, `loco use` | Manage organizations and workspaces and choose the current one |
 | `loco infra init`, `validate`, `plan`, `apply`, `transfer` | Work with [`loco.yaml`](../deployment/loco-yaml.md) |
 | `loco region list` | List the code and availability of each [region](regions.md) for an environment |
-| `loco deploy` | Deploy from the current directory with API defaults, or build and deploy the services of `loco.yaml` |
-| `loco resource` | Inspect and manage applications |
+| `loco deploy` | Deploy from the current directory with API defaults, or build and deploy the services and cron jobs of `loco.yaml` |
+| `loco resource` | Inspect and manage applications, and the runs of [cron jobs](../operations/applications.md#cron-jobs) |
 | `loco builds` | List, inspect, follow and cancel builds |
 | `loco secret` | Set, remove and list an environment's secrets |
 | `loco token` | Manage API tokens; creating one requires a saved login, and owned tokens require owner admin access |
