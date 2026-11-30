@@ -48,11 +48,7 @@ type regionDemand struct {
 	running    []genDb.ListRunningPlacementsRow
 }
 
-// admit returns the replicas the demand adds to its cluster, or errNoRoom when fewer fit in room.
-// The placement the deploy cancels leaves the room it held. A region runs the placement handed to
-// the cluster that was deployed; it counts the replicas that placement asks for, or the more the
-// cluster last reported ready, as an autoscaler may have added some. An autoscaled deployment
-// keeps that many running, or its minimum when higher.
+// admit checks room for the rollout using the highest requested, ready or reported desired count.
 func (d regionDemand) admit(room capacity.Room) (admission, error) {
 	size, err := replicaSize(d.cpu, d.memory)
 	if err != nil {
@@ -61,7 +57,7 @@ func (d regionDemand) admit(room capacity.Room) (admission, error) {
 	replicas, running, current := d.replicas, false, int32(0)
 	for _, placed := range d.running {
 		if placed.ResourceID == d.resource && placed.ClusterID == d.cluster {
-			running, current = true, max(placed.Replicas, placed.ReadyReplicas)
+			running, current = true, max(placed.Replicas, placed.ReadyReplicas, placed.DesiredReplicas)
 		}
 	}
 	if d.autoscaled {
