@@ -2080,16 +2080,16 @@ def new_resource_menu(page):
     expect(items).to_have_text(
         [
             "New service",
+            "New cron job",
             re.compile(r"^Database\s*Soon$"),
             re.compile(r"^Cache\s*Soon$"),
             re.compile(r"^Queue\s*Soon$"),
             re.compile(r"^Blob storage\s*Soon$"),
             re.compile(r"^Function\s*Soon$"),
-            "New cron job",
         ]
     )
     expect(items.first).to_be_enabled()
-    expect(items.last).to_be_enabled()
+    expect(items.nth(1)).to_be_enabled()
     for name in ("Database", "Cache", "Queue", "Blob storage", "Function"):
         expect(
             menu.get_by_role("menuitem", name=re.compile(f"^{name}"))

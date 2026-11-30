@@ -223,12 +223,12 @@ export const FILTER_URL_KEYS = { query: "q" };
 
 export const TYPE_FILTERS: { value: string; type: ResourceType; label: string }[] = [
 	{ value: "service", type: ResourceType.SERVICE, label: "Service" },
+	{ value: "cron", type: ResourceType.CRON, label: "Cron job" },
 	{ value: "database", type: ResourceType.DATABASE, label: "Database" },
 	{ value: "cache", type: ResourceType.CACHE, label: "Cache" },
 	{ value: "queue", type: ResourceType.QUEUE, label: "Queue" },
 	{ value: "blob", type: ResourceType.BLOB, label: "Blob storage" },
 	{ value: "function", type: ResourceType.FUNCTION, label: "Function" },
-	{ value: "cron", type: ResourceType.CRON, label: "Cron job" },
 ];
 
 export const FILTER_PARSERS = {
