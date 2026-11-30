@@ -314,6 +314,19 @@ var _ = Describe("Cron applications", func() {
 		Expect(f.missed()).To(Equal(missedTicks(locov1alpha1.CronMissedClusterDown, "", tick(5))))
 	})
 
+	It("records no miss for a claimed tick it came back to too late while paused", func() {
+		f := newCronFixture("crash-paused", "*/5 * * * *")
+		f.reconcile()
+		f.at(tick(5).Add(10 * time.Second))
+		_, err := f.reconcileWith(cronReconciler(crashingClient(false), k8sClient, f.clock))
+		Expect(err).To(MatchError(errSimulatedCrash))
+		f.update(func(spec *locov1alpha1.CronSpec) { spec.Suspend = true })
+
+		f.at(tick(11)).reconcile()
+		Expect(f.jobs()).To(BeEmpty())
+		Expect(f.missed()).To(BeEmpty())
+	})
+
 	It("fails a former leader's status write instead of starting a second run", func() {
 		f := newCronFixture("leader", "*/5 * * * *")
 		f.reconcile()

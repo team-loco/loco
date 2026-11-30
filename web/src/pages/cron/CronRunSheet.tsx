@@ -21,7 +21,7 @@ import { LevelBadge } from "@/pages/observability/format";
 import { logLevel } from "@/pages/observability/query";
 
 import { OutcomeBadge } from "./OutcomeBadge";
-import { durationLabel, isActiveOutcome, logWindow, runDurationMs, triggerLabel } from "./runs";
+import { durationLabel, isActiveOutcome, logWindow, missedReasonLabel, runDurationMs, triggerLabel } from "./runs";
 
 const POLL_MS = 5_000;
 const LOG_LINES = 200;
@@ -138,18 +138,25 @@ function RunBody({
 				<Fact term="Region">
 					<span className="font-mono text-[12.5px]">{run.region}</span>
 				</Fact>
-				<Fact term={run.outcome === CronRunOutcome.MISSED ? "Missed because" : "Started by"}>{triggerLabel(run)}</Fact>
-				{run.blockedByRunId !== "" && (
-					<Fact term="Blocking run">
-						<Button
-							variant="link"
-							onClick={() => {
-								onOpenRun(run.blockedByRunId);
-							}}
-						>
-							Run {formatShortId(run.blockedByRunId)}
-						</Button>
+				{run.outcome === CronRunOutcome.MISSED ? (
+					<Fact term="Missed because">
+						{missedReasonLabel(run.missedReason)}
+						{run.blockedByRunId !== "" && (
+							<>
+								{" · "}
+								<Button
+									variant="link"
+									onClick={() => {
+										onOpenRun(run.blockedByRunId);
+									}}
+								>
+									Run {formatShortId(run.blockedByRunId)}
+								</Button>
+							</>
+						)}
 					</Fact>
+				) : (
+					<Fact term="Started by">{triggerLabel(run)}</Fact>
 				)}
 				<Fact term="Scheduled">{when(run.scheduledAt)}</Fact>
 				<Fact term="Started">{when(run.startedAt)}</Fact>

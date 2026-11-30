@@ -24,6 +24,8 @@ const (
 	everyFiveMinutes = "*/5 * * * *"
 	// yearly never ticks during a test, so only Run now starts runs.
 	yearly = "0 0 1 1 *"
+	// pauseLead is how far a paused tick stays from the pause and the resume.
+	pauseLead = 30 * time.Second
 	// queuedRunHold is how long a queued run must stay pending behind an active run.
 	queuedRunHold = 20 * time.Second
 )
@@ -31,6 +33,7 @@ const (
 var (
 	errNoMatchingRun   = errors.New("no run matches yet")
 	errPausedMissed    = errors.New("a scheduled time while paused was recorded as missed")
+	errTickTooClose    = errors.New("the next scheduled time is not where the test needs it yet")
 	errNotYearly       = errors.New("the next scheduled time is not the yearly one")
 	errNoNextRun       = errors.New("the cluster reports no next scheduled time")
 	errCronJobsRemain  = errors.New("the cron job's Jobs remain")
@@ -169,20 +172,44 @@ func TestPausingACronJobRecordsNoMissedRuns(t *testing.T) {
 	w.MustLoco(t, dir, "deploy", "--yes", "--wait")
 	resourceID := w.ResourceID(t, app)
 
+	// The tick the job is paused across, far enough ahead that it cannot start before the pause lands.
+	var pausedTick time.Time
+	platform.Eventually(t, cronRunTimeout, "a next scheduled time to pause across", func(ctx context.Context) error {
+		next, err := nextRunAt(ctx, w, app)
+		if err != nil {
+			return err
+		}
+		if time.Until(next) < pauseLead {
+			return errTickTooClose
+		}
+		pausedTick = next
+		return nil
+	})
 	w.MustLoco(t, dir, "resource", "pause", app)
-	paused := time.Now()
 	if result := w.Loco(t.Context(), dir, nil, "resource", "run", app); result.Err == nil {
 		t.Fatalf("Run now of a paused job started a run:\n%s", result.Output())
 	}
-	// A tick passes while paused.
-	time.Sleep(time.Until(paused.Truncate(5 * time.Minute).Add(5*time.Minute + 20*time.Second)))
+	time.Sleep(time.Until(pausedTick.Add(pauseLead)))
 
-	resumed := time.Now()
 	w.MustLoco(t, dir, "resource", "resume", app)
+	platform.Eventually(
+		t,
+		cronRunTimeout,
+		"a next scheduled time past the paused one",
+		func(ctx context.Context) error {
+			next, err := nextRunAt(ctx, w, app)
+			if err != nil {
+				return err
+			}
+			if !next.After(pausedTick) {
+				return errTickTooClose
+			}
+			return nil
+		},
+	)
 	waitRun(t, resourceID, w.EnvironmentID, "a scheduled run after resuming", func(run *deploymentv1.CronRun) bool {
-		return run.GetTrigger() == deploymentv1.CronRunTrigger_CRON_RUN_TRIGGER_SCHEDULE &&
-			run.GetOutcome() == deploymentv1.CronRunOutcome_CRON_RUN_OUTCOME_SUCCEEDED &&
-			run.GetScheduledAt().AsTime().After(resumed)
+		return run.GetOutcome() == deploymentv1.CronRunOutcome_CRON_RUN_OUTCOME_SUCCEEDED &&
+			run.GetScheduledAt().AsTime().After(pausedTick)
 	})
 	runs, err := p.User.Resource.ListCronRuns(t.Context(), &resourcev1.ListCronRunsRequest{
 		ResourceId: resourceID, EnvironmentId: w.EnvironmentID,
@@ -192,8 +219,7 @@ func TestPausingACronJobRecordsNoMissedRuns(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, run := range runs.GetRuns() {
-		at := run.GetScheduledAt().AsTime()
-		if at.After(paused) && at.Before(resumed) {
+		if run.GetScheduledAt().AsTime().Equal(pausedTick) {
 			t.Fatalf("%v: %v", errPausedMissed, run)
 		}
 	}

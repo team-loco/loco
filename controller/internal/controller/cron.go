@@ -36,8 +36,7 @@ const (
 	cronKeptJobs = 10
 	// cronJobRetention is how long a reported Job beyond the kept ones stays.
 	cronJobRetention = time.Hour
-	// cronMissedLimit bounds the missed ticks status holds, a day at the shortest interval; the CRD and
-	// agent.proto match it.
+	// cronMissedLimit bounds held missed ticks to a day at 5 minutes; the CRD and agent.proto match it.
 	cronMissedLimit = 288
 	// cronDeletionRequeue is how often a deleting cron Application checks its Jobs are gone.
 	cronDeletionRequeue = 5 * time.Second
@@ -167,7 +166,9 @@ func (c *cronRun) settle(ctx context.Context) error {
 		return c.cancelUnstarted(ctx, claim.RunID)
 	}
 	if claim.RunID == "" && c.now.Sub(claim.ScheduledAt.Time) > cronLateStart {
-		c.miss(locov1alpha1.CronMissedClusterDown, claim.ScheduledAt.Time, claim.ScheduledAt.Time)
+		if !c.app.Spec.CronSpec.Suspend {
+			c.miss(locov1alpha1.CronMissedClusterDown, claim.ScheduledAt.Time, claim.ScheduledAt.Time)
+		}
 		status.LastTick = &claim.ScheduledAt
 		status.ActiveRun = nil
 		return nil

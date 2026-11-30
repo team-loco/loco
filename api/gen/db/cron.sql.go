@@ -811,6 +811,11 @@ WITH old AS (
         $10, $11, $12
     )
     ON CONFLICT (resource_id, environment_id, cluster_id, scheduled_at) WHERE trigger = 'schedule' DO UPDATE SET
+        job_uid = COALESCE(cron_runs.job_uid, EXCLUDED.job_uid),
+        job_name = EXCLUDED.job_name,
+        deployment_id = COALESCE(cron_runs.deployment_id, EXCLUDED.deployment_id),
+        missed_reason = NULL,
+        blocked_by_run_id = NULL,
         started_at = COALESCE(cron_runs.started_at, EXCLUDED.started_at),
         finished_at = CASE WHEN cron_outcome_rank(EXCLUDED.outcome) > cron_outcome_rank(cron_runs.outcome)
             THEN EXCLUDED.finished_at ELSE cron_runs.finished_at END,
@@ -819,7 +824,6 @@ WITH old AS (
         outcome = CASE WHEN cron_outcome_rank(EXCLUDED.outcome) > cron_outcome_rank(cron_runs.outcome)
             THEN EXCLUDED.outcome ELSE cron_runs.outcome END,
         updated_at = NOW()
-    WHERE cron_runs.outcome <> 'missed'
     RETURNING id, outcome, canceled_by_audit_id
 )
 SELECT saved.id, saved.outcome, (saved.canceled_by_audit_id IS NOT NULL)::boolean AS cancel_requested,
@@ -853,8 +857,8 @@ type UpsertScheduledCronRunRow struct {
 
 // Records a report of a scheduled run, keyed by its placement and scheduled time. The outcome only
 // moves forward, so a late running report never replaces a finished one; the row's times and
-// message come from the report that moved it. A time already recorded missed stays missed. The
-// version is kept only when it is one of this resource environment's.
+// message come from the report that moved it. A report for a time recorded missed turns that row
+// into the run. The version is kept only when it is one of this resource environment's.
 func (q *Queries) UpsertScheduledCronRun(ctx context.Context, arg UpsertScheduledCronRunParams) (UpsertScheduledCronRunRow, error) {
 	row := q.db.QueryRow(ctx, upsertScheduledCronRun,
 		arg.ResourceID,

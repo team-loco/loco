@@ -58,15 +58,15 @@ const MISSED_REASONS: Partial<Record<CronMissedReason, string>> = {
 	[CronMissedReason.SCHEDULE_CHANGED]: "The schedule changed",
 };
 
-/** Why a missed run started no run, naming the run that was still going when it is known. */
-export function missedLabel(run: CronRun): string {
-	if (run.blockedByRunId !== "") return `Run ${formatShortId(run.blockedByRunId)} was still going`;
-	return MISSED_REASONS[run.missedReason] ?? "Unknown reason";
+/** Why a missed run started no run. */
+export function missedReasonLabel(reason: CronMissedReason): string {
+	return MISSED_REASONS[reason] ?? "Unknown reason";
 }
 
-/** What started a run: the schedule, or Run now with the person who pressed it; a missed run says why it started none. */
+/** What started a run: the schedule, or Run now with the person who pressed it; a missed run says why it started none, naming the run still going when it is known. */
 export function triggerLabel(run: CronRun): string {
-	if (run.outcome === CronRunOutcome.MISSED) return missedLabel(run);
+	if (run.blockedByRunId !== "") return `Run ${formatShortId(run.blockedByRunId)} was still going`;
+	if (run.outcome === CronRunOutcome.MISSED) return missedReasonLabel(run.missedReason);
 	if (run.trigger !== CronRunTrigger.MANUAL) return "Schedule";
 	return run.requestedBy === undefined ? "Run now" : `Run now by ${principalLabel(run.requestedBy)}`;
 }

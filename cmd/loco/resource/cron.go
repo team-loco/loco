@@ -418,7 +418,6 @@ func finished(outcome deploymentv1.CronRunOutcome) bool {
 	}
 }
 
-// outcomeLabel is the run's result in words.
 // outcomeLabel is a run's result; a missed run adds its reason and the run that blocked it.
 func outcomeLabel(run *deploymentv1.CronRun) string {
 	label := enumLabel(run.GetOutcome().String(), outcomePrefix)

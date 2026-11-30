@@ -39,6 +39,8 @@ enum CronMissedReason {
   CRON_MISSED_REASON_CLUSTER_DOWN = 1;
   // The previous run had not finished.
   CRON_MISSED_REASON_STILL_RUNNING = 2;
+  reserved 3;
+  reserved "CRON_MISSED_REASON_PAUSED";
   // Too many finished runs were waiting for the control plane to save them.
   CRON_MISSED_REASON_BACKLOG = 4;
   // A new schedule replaced the one these times belonged to.

@@ -305,6 +305,27 @@ func TestMissedCronRunsAreRecordedOncePerScheduledTime(t *testing.T) {
 	}
 }
 
+func TestARunReportReplacesAMissedRunOfItsScheduledTime(t *testing.T) {
+	t.Parallel()
+	f := newCronFixture(t)
+	tick := time.Now().Truncate(time.Minute)
+	f.recordMissed(t, missedTick(tick, deploymentv1.CronMissedReason_CRON_MISSED_REASON_CLUSTER_DOWN, ""))
+	if got := f.record(t, f.report("job-late", cronSucceeded, tick)); got != cronSucceeded {
+		t.Fatalf("ack = %s, want SUCCEEDED", got)
+	}
+	runs := f.runs(t)
+	if len(runs) != 1 || runs[0].Outcome != genDb.CronRunOutcomeSucceeded || runs[0].MissedReason != nil {
+		t.Fatalf("runs = %+v, want the missed time turned into the succeeded run", runs)
+	}
+	if runs[0].JobUid == nil || *runs[0].JobUid != "job-late" {
+		t.Fatalf("run Job = %v, want job-late", runs[0].JobUid)
+	}
+	attempts := `SELECT count(*) FROM cron_run_attempts a JOIN cron_runs c ON c.id = a.run_id WHERE c.resource_id = $1`
+	if n := f.count(t, attempts); n != 1 {
+		t.Fatalf("attempts = %d, want the report's one", n)
+	}
+}
+
 func TestCronRunHistoryCountsMissedRuns(t *testing.T) {
 	t.Parallel()
 	f := newCronFixture(t)

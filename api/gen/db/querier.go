@@ -519,8 +519,8 @@ type Querier interface {
 	UpsertResourceEnvironment(ctx context.Context, arg UpsertResourceEnvironmentParams) (ResourceEnvironment, error)
 	// Records a report of a scheduled run, keyed by its placement and scheduled time. The outcome only
 	// moves forward, so a late running report never replaces a finished one; the row's times and
-	// message come from the report that moved it. A time already recorded missed stays missed. The
-	// version is kept only when it is one of this resource environment's.
+	// message come from the report that moved it. A report for a time recorded missed turns that row
+	// into the run. The version is kept only when it is one of this resource environment's.
 	UpsertScheduledCronRun(ctx context.Context, arg UpsertScheduledCronRunParams) (UpsertScheduledCronRunRow, error)
 	UpsertSecrets(ctx context.Context, arg UpsertSecretsParams) error
 	WorkspaceHoldsAnyResource(ctx context.Context, arg WorkspaceHoldsAnyResourceParams) (bool, error)

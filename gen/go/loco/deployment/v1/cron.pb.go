@@ -529,13 +529,13 @@ const file_loco_deployment_v1_cron_proto_rawDesc = "" +
 	"\x0eCronRunTrigger\x12 \n" +
 	"\x1cCRON_RUN_TRIGGER_UNSPECIFIED\x10\x00\x12\x1d\n" +
 	"\x19CRON_RUN_TRIGGER_SCHEDULE\x10\x01\x12\x1b\n" +
-	"\x17CRON_RUN_TRIGGER_MANUAL\x10\x02*\xca\x01\n" +
+	"\x17CRON_RUN_TRIGGER_MANUAL\x10\x02*\xeb\x01\n" +
 	"\x10CronMissedReason\x12\"\n" +
 	"\x1eCRON_MISSED_REASON_UNSPECIFIED\x10\x00\x12#\n" +
 	"\x1fCRON_MISSED_REASON_CLUSTER_DOWN\x10\x01\x12$\n" +
 	" CRON_MISSED_REASON_STILL_RUNNING\x10\x02\x12\x1e\n" +
 	"\x1aCRON_MISSED_REASON_BACKLOG\x10\x04\x12'\n" +
-	"#CRON_MISSED_REASON_SCHEDULE_CHANGED\x10\x05BBZ@github.com/team-loco/loco/gen/go/loco/deployment/v1;deploymentv1b\x06proto3"
+	"#CRON_MISSED_REASON_SCHEDULE_CHANGED\x10\x05\"\x04\b\x03\x10\x03*\x19CRON_MISSED_REASON_PAUSEDBBZ@github.com/team-loco/loco/gen/go/loco/deployment/v1;deploymentv1b\x06proto3"
 
 var (
 	file_loco_deployment_v1_cron_proto_rawDescOnce sync.Once

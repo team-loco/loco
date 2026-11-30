@@ -49,9 +49,10 @@ CREATE TYPE cron_run_outcome AS ENUM (
 );
 
 -- +goose StatementBegin
--- How far a run outcome has moved: pending, then running, then a terminal outcome.
+-- How far a run outcome has moved: pending, then running, then a terminal outcome. A missed time
+-- ranks lowest, so a report of a run for that time replaces it.
 CREATE FUNCTION cron_outcome_rank (outcome cron_run_outcome) RETURNS INT LANGUAGE sql IMMUTABLE AS $$
-    SELECT CASE outcome WHEN 'pending' THEN 0 WHEN 'running' THEN 1 ELSE 2 END
+    SELECT CASE outcome WHEN 'missed' THEN -1 WHEN 'pending' THEN 0 WHEN 'running' THEN 1 ELSE 2 END
 $$;
 -- +goose StatementEnd
 
@@ -458,7 +459,7 @@ CREATE TABLE
         blocked_by_run_id UUID REFERENCES cron_runs (id) ON DELETE SET NULL,
         created_at TIMESTAMPTZ NOT NULL DEFAULT NOW (),
         updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW (),
-        CHECK (trigger = 'manual' OR outcome = 'missed' OR job_uid IS NOT NULL),
+        CONSTRAINT cron_runs_scheduled_run_has_job CHECK (trigger = 'manual' OR outcome = 'missed' OR job_uid IS NOT NULL),
         CHECK ((outcome = 'missed') = (missed_reason IS NOT NULL)),
         CHECK (blocked_by_run_id IS NULL OR missed_reason = 'still_running')
     );
