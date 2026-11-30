@@ -278,6 +278,7 @@ func TestInventoryMarksAPlacementPendingWhileItsEnvSecretHasAnotherRevision(t *t
 	referencing := app("resource-a", testPlacementID, "3")
 	ref := &locoControllerV1.EnvSecretRef{Name: locoControllerV1.EnvSecretName(testPlacementID), Revision: 3}
 	deployment := &locoControllerV1.ServiceDeploymentSpec{Platform: "linux/amd64", EnvSecretRef: ref}
+	referencing.Spec.Type = locoControllerV1.ResourceTypeService
 	referencing.Spec.ServiceSpec = &locoControllerV1.ServiceSpec{Deployment: deployment}
 	staged := &corev1.Secret{
 		Name:      locoControllerV1.EnvSecretName(testPlacementID),
