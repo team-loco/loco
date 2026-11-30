@@ -24,7 +24,7 @@ const (
 	KindImport
 )
 
-// Service is a service as the environment runs it. Partial is empty when no file owns it.
+// Service is a service or cron job as the environment runs it. Partial is empty when no file owns it.
 // Built is true when a succeeded build exists for it, RunningRegions are the regions where it
 // has an active deployment in the environment, and Elsewhere is true when another environment
 // of the workspace has one. A service the file dropped is deleted only from the environment
@@ -32,6 +32,7 @@ const (
 // operation here.
 type Service struct {
 	Name           string
+	Cron           bool
 	Partial        string
 	Built          bool
 	RunningRegions []string
@@ -50,8 +51,8 @@ type ImageResult struct {
 	Err    error
 }
 
-// Input is everything the planner needs. Services are the file's services resolved for the
-// environment, Disabled the file's services the environment turns off, FileEnvironments the
+// Input is everything the planner needs. Services and Crons are the file's services and cron
+// jobs resolved for the environment, Disabled the names of both the environment turns off, FileEnvironments the
 // environment names the file mentions, Environments the
 // names that exist in the workspace, Clusters the cluster a deployment to each region lands on,
 // References the environment's secrets and the workspace's resources the variables refer to,
@@ -61,6 +62,7 @@ type ImageResult struct {
 type Input struct {
 	Partial          string
 	Services         map[string]locofile.Service
+	Crons            map[string]locofile.Cron
 	Disabled         []string
 	FileEnvironments []string
 	Environments     []string
@@ -111,7 +113,7 @@ type Plan struct {
 
 // Compute builds the plan. It returns an error only when the input violates its contract.
 func Compute(in Input) (Plan, error) {
-	plan := Plan{Desired: make(map[string]State, len(in.Services))}
+	plan := Plan{Desired: make(map[string]State, len(in.Services)+len(in.Crons))}
 	plan.Errors = append(plan.Errors, unknownEnvironments(in)...)
 
 	live := make(map[string]Service, len(in.Live))
@@ -119,20 +121,29 @@ func Compute(in Input) (Plan, error) {
 		live[service.Name] = service
 	}
 
-	for _, name := range slices.Sorted(maps.Keys(in.Services)) {
-		service := in.Services[name]
-		plan.Errors = append(plan.Errors, checkService(name, service, in)...)
+	for _, name := range declaredNames(in) {
+		service, isService := in.Services[name]
+		image := service.Image
+		if !isService {
+			image = in.Crons[name].Image
+		}
+		plan.Errors = append(plan.Errors, checkImage(name, image, in)...)
 
-		pinned, err := pinnedImage(service, in.Images)
+		pinned, err := pinnedImage(image, in.Images)
 		if err != nil {
 			return Plan{}, err
 		}
-		desired := fileState(service, pinned, in.Defaults)
+		desired := cronFileState(in.Crons[name], pinned)
+		if isService {
+			desired = fileState(service, pinned, in.Defaults)
+		}
 		plan.Errors = append(plan.Errors, ValidateState(name, desired, in.Clusters)...)
 		plan.Desired[name] = desired
 
 		current, exists := live[name]
 		switch {
+		case exists && current.Cron == isService:
+			plan.Errors = append(plan.Errors, Error{Service: name, Err: kindChanged(current)})
 		case !exists:
 			plan.Operations = append(plan.Operations, Operation{
 				Kind:        KindCreate,
@@ -188,7 +199,7 @@ func Compute(in Input) (Plan, error) {
 		if service.Partial != in.Partial {
 			continue
 		}
-		if _, inFile := in.Services[name]; inFile {
+		if _, inFile := plan.Desired[name]; inFile {
 			continue
 		}
 		if slices.Contains(in.Disabled, name) {
@@ -220,7 +231,9 @@ func resolveReferences(in Input, plan *Plan) []Error {
 		env.Resources = make(map[string]varref.Target, len(plan.Desired))
 	}
 	for name, desired := range plan.Desired {
-		env.Resources[name] = referenceTarget(desired)
+		if desired.Cron == nil {
+			env.Resources[name] = referenceTarget(desired)
+		}
 	}
 	plan.Resolved = make(map[string]varref.Resolved, len(plan.Desired))
 	var errs []Error
@@ -267,11 +280,26 @@ func unknownEnvironments(in Input) []Error {
 	return errs
 }
 
-func checkService(name string, service locofile.Service, in Input) []Error {
+// declaredNames returns, sorted, the names of the file's services and cron jobs.
+func declaredNames(in Input) []string {
+	names := slices.Collect(maps.Keys(in.Services))
+	names = slices.AppendSeq(names, maps.Keys(in.Crons))
+	slices.Sort(names)
+	return names
+}
+
+func kindChanged(current Service) error {
+	if current.Cron {
+		return fmt.Errorf("%w: %s is a cron job", ErrKindChanged, current.Name)
+	}
+	return fmt.Errorf("%w: %s is a service", ErrKindChanged, current.Name)
+}
+
+func checkImage(name, image string, in Input) []Error {
 	var errs []Error
-	if service.Image != "" {
-		if result, found := in.Images[service.Image]; found && result.Err != nil {
-			unresolved := fmt.Errorf("%w: %s: %w", ErrImageUnresolved, service.Image, result.Err)
+	if image != "" {
+		if result, found := in.Images[image]; found && result.Err != nil {
+			unresolved := fmt.Errorf("%w: %s: %w", ErrImageUnresolved, image, result.Err)
 			errs = append(errs, Error{Service: name, Path: pathImage, Err: unresolved})
 		}
 	}
@@ -310,13 +338,13 @@ func needsBuild(current Service, desired State) bool {
 	return current.State.Dockerfile != desired.Dockerfile || current.State.Context != desired.Context
 }
 
-func pinnedImage(service locofile.Service, images map[string]ImageResult) (string, error) {
-	if service.Image == "" {
+func pinnedImage(image string, images map[string]ImageResult) (string, error) {
+	if image == "" {
 		return "", nil
 	}
-	result, found := images[service.Image]
+	result, found := images[image]
 	if !found {
-		return "", fmt.Errorf("%w: %s", ErrImageNotResolved, service.Image)
+		return "", fmt.Errorf("%w: %s", ErrImageNotResolved, image)
 	}
 	return result.Pinned, nil
 }
@@ -336,7 +364,12 @@ func ValidateState(name string, desired State, clusters []appdomain.Cluster) []E
 	errs := validateDesired(name, desired)
 	var targets []appdomain.Cluster
 	for _, region := range slices.Sorted(maps.Keys(desired.Regions)) {
-		if err := validateRegion(region, desired.Regions[region], clusters); err != nil {
+		target := desired.Regions[region]
+		if desired.Cron != nil {
+			// A cron job runs one run at a time in a region.
+			target.MinReplicas, target.MaxReplicas = 1, 1
+		}
+		if err := validateRegion(region, target, clusters); err != nil {
 			errs = append(errs, Error{Service: name, Path: pathRegions + "." + region, Err: err})
 		}
 		for _, cluster := range clusters {

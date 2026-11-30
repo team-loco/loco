@@ -1,0 +1,125 @@
+package configplan
+
+import (
+	"errors"
+	"reflect"
+	"strconv"
+	"testing"
+
+	"github.com/team-loco/loco/internal/locofile"
+	"github.com/team-loco/loco/internal/observabilityconfig"
+)
+
+const (
+	backupCron      = "backup"
+	nightlySchedule = "0 3 * * *"
+)
+
+func fileCron() locofile.Cron {
+	return locofile.Cron{
+		Image:    testImage,
+		Schedule: nightlySchedule,
+		Env:      map[string]string{logLevelKey: logLevelInfo},
+		Regions:  map[string]locofile.CronRegion{testRegion: {CPU: testCPU, Memory: testMemory}},
+	}
+}
+
+func liveCronState() State {
+	return State{
+		Observability: observabilityconfig.Defaults(),
+		Image:         testPinned,
+		Env:           map[string]string{logLevelKey: logLevelInfo},
+		Regions:       map[string]Region{testRegion: {CPU: testCPU, Memory: testMemory}},
+		Cron:          &Cron{Schedule: nightlySchedule, Timezone: defaultTimezone},
+	}
+}
+
+func cronInput(crons map[string]locofile.Cron, live ...Service) Input {
+	in := input(nil, live...)
+	in.Crons = crons
+	return in
+}
+
+func TestNewCronJobIsACreateWithoutReplicas(t *testing.T) {
+	op := onlyOperation(t, compute(t, cronInput(map[string]locofile.Cron{backupCron: fileCron()})))
+	if op.Kind != KindCreate || op.NeedsDeploy {
+		t.Fatalf("operation = %+v, want a create of an image cron job", op)
+	}
+	want := []Change{
+		{Path: logLevelPath, After: logLevelInfo},
+		{Path: pathImage, After: testPinned},
+		{Path: pathInjectOtel, After: strconv.FormatBool(true)},
+		{Path: pathPaused, After: strconv.FormatBool(false)},
+		{Path: "regions.us-ca-1.cpu", After: testCPU},
+		{Path: "regions.us-ca-1.memory", After: testMemory},
+		{Path: pathSchedule, After: nightlySchedule},
+		{Path: pathTimezone, After: defaultTimezone},
+	}
+	if !reflect.DeepEqual(want, op.Changes) {
+		t.Fatalf("changes = %v, want %v", op.Changes, want)
+	}
+}
+
+func TestCronJobScheduleAndPauseChangesMakeAnUpdate(t *testing.T) {
+	cron := fileCron()
+	cron.Schedule = "@hourly"
+	cron.Paused = true
+	cron.Retries = new(int32(2))
+	live := Service{
+		Name: backupCron, Cron: true, Partial: testPartial, RunningRegions: []string{testRegion},
+		State: liveCronState(),
+	}
+	op := onlyOperation(t, compute(t, cronInput(map[string]locofile.Cron{backupCron: cron}, live)))
+	want := []Change{
+		{Path: pathPaused, Before: strconv.FormatBool(false), After: "true"},
+		{Path: pathRetries, After: "2"},
+		{Path: pathSchedule, Before: nightlySchedule, After: "@hourly"},
+	}
+	if op.Kind != KindUpdate || !reflect.DeepEqual(want, op.Changes) {
+		t.Fatalf("operation = %+v, want an update with changes %v", op, want)
+	}
+}
+
+func TestCronJobMatchingTheFileHasNoOperation(t *testing.T) {
+	live := Service{
+		Name: backupCron, Cron: true, Partial: testPartial, RunningRegions: []string{testRegion},
+		State: liveCronState(),
+	}
+	plan := compute(t, cronInput(map[string]locofile.Cron{backupCron: fileCron()}, live))
+	if len(plan.Operations) != 0 || len(plan.Errors) != 0 {
+		t.Fatalf("plan = %+v, want no operation", plan)
+	}
+}
+
+func TestNameOfAnotherKindIsAnError(t *testing.T) {
+	service := Service{Name: backupCron, Partial: testPartial, RunningRegions: []string{testRegion}, State: liveState()}
+	onlyError(t, compute(t, cronInput(map[string]locofile.Cron{backupCron: fileCron()}, service)), ErrKindChanged)
+
+	cron := Service{Name: webService, Cron: true, Partial: testPartial, State: liveCronState()}
+	onlyError(t, compute(t, input(map[string]locofile.Service{webService: fileService()}, cron)), ErrKindChanged)
+}
+
+func TestCronJobTheFileDropsIsDeleted(t *testing.T) {
+	live := Service{
+		Name: backupCron, Cron: true, Partial: testPartial, RunningRegions: []string{testRegion},
+		State: liveCronState(),
+	}
+	op := onlyOperation(t, compute(t, cronInput(nil, live)))
+	if op.Kind != KindDelete || !op.Destructive {
+		t.Fatalf("operation = %+v, want a destructive delete", op)
+	}
+}
+
+func TestCronJobHasNoOutputsForReferences(t *testing.T) {
+	service := fileService()
+	service.Env["BACKUP"] = "${{ backup.LOG_LEVEL }}"
+	in := cronInput(map[string]locofile.Cron{backupCron: fileCron()})
+	in.Services = map[string]locofile.Service{webService: service}
+	plan := compute(t, in)
+	if len(plan.Errors) != 1 || plan.Errors[0].Service != webService || plan.Errors[0].Path != "env.BACKUP" {
+		t.Fatalf("errors = %v, want the reference to the cron job refused", plan.Errors)
+	}
+	if errors.Is(plan.Errors[0].Err, ErrKindChanged) {
+		t.Fatalf("error = %v, want a reference error", plan.Errors[0].Err)
+	}
+}

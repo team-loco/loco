@@ -18,4 +18,7 @@ var (
 	)
 	ErrImageUnresolved  = errors.New("image could not be resolved")
 	ErrImageNotResolved = errors.New("no resolution was supplied for the image")
+	ErrKindChanged      = errors.New(
+		"the workspace has a resource of another kind with this name; rename one, or delete it first",
+	)
 )
