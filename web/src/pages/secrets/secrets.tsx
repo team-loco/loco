@@ -21,11 +21,10 @@ export function secretHint(name: string, users: string[], updating: boolean): Re
 	if (!updating)
 		return withCode`Refer to it from a resource’s variables as ${referenceOf("secrets", name === "" ? "NAME" : name)}.`;
 	if (users.length === 0) return "No resource refers to it yet.";
-	const one = users.length === 1;
 	return (
 		<>
-			<InlineCodeList names={users} /> {one ? "gets" : "get"} the new value on {one ? "its" : "their"} next deploy or
-			restart.
+			Read by <InlineCodeList names={users} />. Services get the new value on their next deploy or restart. Cron jobs
+			get it when you deploy, change their settings, use Run now, pause or resume them.
 		</>
 	);
 }

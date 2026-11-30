@@ -73,9 +73,11 @@ func setSecrets(ctx context.Context, cmd *cobra.Command, values map[string]strin
 	if len(resp.GetUsedBy()) == 0 {
 		return nil
 	}
-	fmt.Fprintln(out, "These services read a changed value and get it on their next deploy or restart:")
+	fmt.Fprintln(out, "These resources read a changed value:")
 	for _, user := range resp.GetUsedBy() {
-		fmt.Fprintf(out, "  loco resource restart %s --env %s\n", user.GetResourceSlug(), t.Environment.GetSlug())
+		fmt.Fprintf(out, "  %s\n", user.GetResourceSlug())
 	}
+	fmt.Fprintln(out, "Services get the new value on their next deploy or restart.")
+	fmt.Fprintln(out, "Cron jobs get it when you deploy, change their settings, use Run now, pause or resume them.")
 	return nil
 }

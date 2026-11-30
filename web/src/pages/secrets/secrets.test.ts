@@ -20,9 +20,11 @@ describe("secretHint", () => {
 	test("shows the reference for a new secret and who gets an updated value", () => {
 		expect(textOf(secretHint("", [], false))).toBe("Refer to it from a resource’s variables as ${{ secrets.NAME }}.");
 		expect(textOf(secretHint("API_KEY", [], true))).toBe("No resource refers to it yet.");
-		expect(textOf(secretHint("API_KEY", ["api"], true))).toBe("api gets the new value on its next deploy or restart.");
-		expect(textOf(secretHint("API_KEY", ["api", "web"], true))).toBe(
-			"api and web get the new value on their next deploy or restart.",
+		expect(textOf(secretHint("API_KEY", ["api"], true))).toBe(
+			"Read by api. Services get the new value on their next deploy or restart. Cron jobs get it when you deploy, change their settings, use Run now, pause or resume them.",
+		);
+		expect(textOf(secretHint("API_KEY", ["api", "nightly-backup"], true))).toBe(
+			"Read by api and nightly-backup. Services get the new value on their next deploy or restart. Cron jobs get it when you deploy, change their settings, use Run now, pause or resume them.",
 		);
 	});
 });
