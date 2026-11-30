@@ -31,5 +31,5 @@ export function useDeploymentMarkers(target: {
 		},
 		{ placeholderData: keepPreviousData, refetchInterval: REFRESH_MS },
 	);
-	return deploymentMarkers(buckets.data?.buckets ?? []);
+	return deploymentMarkers(buckets.data?.buckets ?? [], target.nowMs);
 }

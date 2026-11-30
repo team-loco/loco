@@ -1,8 +1,7 @@
 import type { DeploymentBucket } from "@gen/loco/deployment/v1/deployment_pb";
 import type { MetricSeries } from "@gen/loco/observability/v1/observability_pb";
 
-import { deploysLabel } from "@/lib/chartMarkers";
-import { deploySummaries, onlyLabel } from "@/lib/deployMarkers";
+import { deploySummaries, markerTip, summaryLabel } from "@/lib/deployMarkers";
 import { maybeTsMs } from "@/lib/time";
 import type { LimitStep } from "@/lib/limit-history";
 
@@ -10,6 +9,7 @@ export interface ChartMarker {
 	ms: number;
 	label: string;
 	count: number;
+	tip: string;
 }
 
 export const METRIC_RANGES = ["1h", "6h", "24h"] as const;
@@ -19,11 +19,12 @@ export type MetricRange = (typeof METRIC_RANGES)[number];
 export const RANGE_MS: Record<MetricRange, number> = { "1h": 3_600_000, "6h": 21_600_000, "24h": 86_400_000 };
 
 /** A chart marker per bucket of deployments, at their mean creation time, naming a lone one by its version. */
-export function deploymentMarkers(buckets: readonly DeploymentBucket[]): ChartMarker[] {
+export function deploymentMarkers(buckets: readonly DeploymentBucket[], nowMs: number): ChartMarker[] {
 	return deploySummaries(buckets).map((s) => ({
 		ms: s.ms,
-		label: s.only === undefined ? deploysLabel(s.count) : onlyLabel(s.only),
+		label: summaryLabel(s),
 		count: s.count,
+		tip: markerTip(s, nowMs),
 	}));
 }
 

@@ -27,8 +27,7 @@ import { useHeldError } from "@/hooks/useHeldError";
 import { aroundWindow, resolveWindow, stepSeconds, windowSpan } from "@/lib/obs-time";
 import { msToTimestamp } from "@/lib/time";
 import { formatCpu, formatMemory, BYTES_PER_MI, MILLI_PER_CORE } from "@/lib/quantity";
-import { deploysLabel } from "@/lib/chartMarkers";
-import { onlyLabel, deploySummaries } from "@/lib/deployMarkers";
+import { deploySummaries, markerTip, summaryLabel } from "@/lib/deployMarkers";
 import { formatPercent } from "@/lib/compute-chart";
 import { TRAFFIC_METRICS, trafficValue } from "@/lib/traffic";
 import { getErrorMessage } from "@/lib/error-handler";
@@ -290,12 +289,13 @@ export function MetricsView() {
 	});
 	const buckets = deploymentQuery.data?.buckets ?? [];
 	const markers: ChartMarker[] = deploySummaries(buckets).map((s) => {
-		const label = s.only === undefined ? deploysLabel(s.count) : onlyLabel(s.only);
+		const tip = markerTip(s, now);
 		return {
 			t: s.ms,
-			label,
+			label: summaryLabel(s),
 			count: s.count,
-			title: s.only === undefined ? label : `Deployed ${label} to ${s.only.resource}`,
+			tip,
+			title: tip.replace("\n", " · "),
 			color: "var(--fg3)",
 		};
 	});

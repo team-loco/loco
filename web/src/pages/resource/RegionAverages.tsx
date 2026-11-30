@@ -4,6 +4,7 @@ import { useTransport } from "@connectrpc/connect-query";
 import { useQueries } from "@tanstack/react-query";
 import { CartesianGrid, ComposedChart, Line, usePlotArea, XAxis, YAxis } from "recharts";
 
+import { MarkerTag } from "@/components/design/MarkerTag";
 import { ChartContainer, ChartTooltip, ChartTooltipContent } from "@/components/design/Chart";
 import { Skeleton } from "@/components/design/Skeleton";
 import { metricsQueryOptions } from "@/hooks/useQueryMetrics";
@@ -61,7 +62,9 @@ function ChartAnnotations({
 	const yAt = (value: number) => area.y + area.height * (1 - value / max);
 	const xAt = (ms: number) => area.x + ((ms - from) / Math.max(1, to - from)) * area.width;
 	const inRange = mergeMarkers(
-		markers.filter((m) => m.ms >= from && m.ms <= to).map((m) => ({ x: xAt(m.ms), label: m.label, count: m.count })),
+		markers
+			.filter((m) => m.ms >= from && m.ms <= to)
+			.map((m) => ({ x: xAt(m.ms), label: m.label, count: m.count, tip: m.tip })),
 		area.x,
 		area.x + area.width,
 		{ charPx: CHAR_PX, pad: 3, offset: 5 },
@@ -89,19 +92,16 @@ function ChartAnnotations({
 				/>
 			))}
 			{placed.map((m) => (
-				<g key={m.x}>
-					<rect
-						x={m.textX - 3}
-						y={area.y - MARKER_BAND}
-						width={m.label.length * CHAR_PX + 6}
-						height={LABEL_HEIGHT}
-						rx={3}
-						fill="var(--panel)"
-					/>
-					<text x={m.textX} y={area.y - MARKER_BAND + 10} fill="var(--fg3)">
-						{m.label}
-					</text>
-				</g>
+				<MarkerTag
+					key={m.x}
+					x={m.textX - 3}
+					y={area.y - MARKER_BAND}
+					width={m.label.length * CHAR_PX + 6}
+					height={LABEL_HEIGHT}
+					pad={3}
+					label={m.label}
+					tip={m.tip}
+				/>
 			))}
 			{GRID_FRACTIONS.slice(0, -1).map((q) => (
 				<text key={q} x={area.x + 2} y={yAt(max * q) - 4} fill="var(--fg4)">

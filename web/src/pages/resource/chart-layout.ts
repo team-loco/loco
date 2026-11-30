@@ -1,3 +1,5 @@
+import { flipsLeft } from "@/lib/chartMarkers";
+
 const HEADROOM = 1.06;
 const LIMIT_HEADROOM = 1.25;
 const MARKER_GAP_PX = 4;
@@ -30,25 +32,25 @@ export function fitLabel(label: string, room: number, charPx: number): string | 
  * Lays marker labels along the top of the plot, left to right. A label runs right from its line, or left of it
  * past three quarters of the width, and shrinks so it never crosses the next line or the label before it.
  */
-export function placeMarkers(
-	markers: readonly { x: number; label: string }[],
+export function placeMarkers<T extends { x: number; label: string }>(
+	markers: readonly T[],
 	left: number,
 	right: number,
 	charPx: number,
-): PlacedMarker[] {
+): (T & PlacedMarker)[] {
 	const sorted = markers.toSorted((a, b) => a.x - b.x);
-	const placed: PlacedMarker[] = [];
+	const placed: (T & PlacedMarker)[] = [];
 	let taken = left;
 	sorted.forEach((m, i) => {
 		const next = sorted[i + 1]?.x ?? right;
-		const flip = (m.x - left) / Math.max(1, right - left) > 0.75;
+		const flip = flipsLeft(m.x, left, right);
 		const start = flip ? Math.max(taken, (sorted[i - 1]?.x ?? left) + MARKER_GAP_PX) : m.x + MARKER_PAD_PX;
 		const end = flip ? m.x - MARKER_PAD_PX : Math.min(right, next - MARKER_GAP_PX);
 		const label = fitLabel(m.label, end - start, charPx);
 		if (label === undefined) return;
 		const width = label.length * charPx;
 		const textX = flip ? end - width : start;
-		placed.push({ x: m.x, label, flip, textX });
+		placed.push({ ...m, label, flip, textX });
 		taken = Math.max(taken, textX + width);
 	});
 	return placed;

@@ -1,5 +1,6 @@
 import { DeploymentStatus, type DeploymentBucket } from "@gen/loco/deployment/v1/deployment_pb";
 
+import { deploysLabel } from "@/lib/chartMarkers";
 import { imageTag } from "@/lib/image";
 import { agoLabel, maybeTsMs, tsMs } from "@/lib/time";
 
@@ -20,7 +21,8 @@ export interface DeploySummary {
 	names: string[];
 	moreNames: number;
 	/** The bucket's deployment when it holds exactly one. */
-	only: { id: string; version: string; resource: string; createdMs: number; failed: boolean } | undefined;
+	only:
+		{ id: string; version: string; label: string; resource: string; createdMs: number; failed: boolean } | undefined;
 }
 
 /** The summary of each bucket with a mean creation time. */
@@ -42,6 +44,7 @@ export function deploySummaries(buckets: readonly DeploymentBucket[]): DeploySum
 						: {
 								id: only.id,
 								version: imageTag(only.image),
+								label: only.image === "" ? only.id.slice(0, SHORT_ID) : imageTag(only.image),
 								resource: only.resourceName,
 								createdMs: tsMs(only.createdAt),
 								failed: only.status === DeploymentStatus.FAILED,
@@ -51,9 +54,9 @@ export function deploySummaries(buckets: readonly DeploymentBucket[]): DeploySum
 	});
 }
 
-/** A lone deployment's chart label: its version, or its short ID when it has none. */
-export function onlyLabel(only: { id: string; version: string }): string {
-	return only.version === "—" ? only.id.slice(0, SHORT_ID) : only.version;
+/** A bucket's chart label: a lone deployment's version or short ID, else the deployment count. */
+export function summaryLabel(s: DeploySummary): string {
+	return s.only?.label ?? deploysLabel(s.count);
 }
 
 export interface DeployMarker {
@@ -79,7 +82,8 @@ export function deployMarkers(
 	}));
 }
 
-function markerTip(s: DeploySummary, nowMs: number): string {
+/** What hovering a bucket's marker shows. */
+export function markerTip(s: DeploySummary, nowMs: number): string {
 	if (s.only !== undefined) {
 		const verb = s.only.failed ? "failed" : "deployed";
 		return `${s.only.version}, ${s.only.resource}\n${verb} ${agoLabel(s.only.createdMs, nowMs)}`;
