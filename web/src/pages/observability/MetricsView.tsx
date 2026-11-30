@@ -129,7 +129,9 @@ export function MetricsView() {
 	const [path, setPath] = useState("");
 	const [pathInput, setPathInput] = useState("");
 	const [deploymentId, setDeploymentId] = useState<string | null>(null);
-	const now = useNow(REFRESH_MS);
+	const tick = useNow(REFRESH_MS);
+	const [refreshedAt, setRefreshedAt] = useState(0);
+	const now = new Date(Math.max(tick.getTime(), refreshedAt));
 	const { from, to } = resolveWindow(range, now.getTime());
 	const spanMs = windowSpan(range);
 	const endMs = range.kind === "absolute" ? range.to : undefined;
@@ -174,7 +176,13 @@ export function MetricsView() {
 	const regionQuery = useQuery({
 		...createQueryOptions(
 			listWorkspaceResources,
-			{ workspaceId, environmentId, resourceIds, pageSize: 1, includeFacets: true },
+			{
+				workspaceId,
+				environmentId,
+				resourceIds,
+				pageSize: 1,
+				includeFacets: true,
+			},
 			{ transport },
 		),
 		enabled: ready && selectionReady,
@@ -287,6 +295,17 @@ export function MetricsView() {
 		enabled: enabled && resourceIds.length <= 100,
 		refetchInterval: endMs === undefined ? REFRESH_MS : false,
 	});
+	const refreshQueries = [...selectedQueries, regionQuery, ...queries, pathQuery, deploymentQuery];
+	const header = (
+		<ViewHeader
+			fetching={refreshQueries.some((q) => q.isFetching)}
+			onRefresh={() => {
+				setRefreshedAt(Date.now());
+				for (const query of refreshQueries) if (query.isEnabled) void query.refetch();
+			}}
+		/>
+	);
+
 	const buckets = deploymentQuery.data?.buckets ?? [];
 	const markers: ChartMarker[] = buckets.flatMap((b) =>
 		b.meanCreatedAt === undefined
@@ -369,7 +388,10 @@ export function MetricsView() {
 	};
 	const totalRequests = prefs.traffic === "Requests" && prefs.requests === "Total";
 	// Totals clip against the end the metrics query used when it fetched.
-	const requestWindow = (end: number) => ({ startMs: end - spanMs, endMs: end });
+	const requestWindow = (end: number) => ({
+		startMs: end - spanMs,
+		endMs: end,
+	});
 	const requestSeries = totalRequests
 		? requestTotalSeries(series[2] ?? [], stepSeconds(spanMs), requestWindow(endMs ?? queries[2]!.dataUpdatedAt))
 		: (series[2] ?? []);
@@ -411,7 +433,7 @@ export function MetricsView() {
 	if (regionQuery.error !== null) {
 		return (
 			<>
-				<ViewHeader />
+				{header}
 				<ErrorState
 					error={regionQuery.error}
 					what="resources"
@@ -424,7 +446,7 @@ export function MetricsView() {
 	if (regionQuery.data?.resources.length === 0) {
 		return (
 			<>
-				<ViewHeader />
+				{header}
 				<NoTelemetry what="Metrics" />
 			</>
 		);
@@ -432,7 +454,7 @@ export function MetricsView() {
 	if (enabled && metricsError !== null) {
 		return (
 			<>
-				<ViewHeader />
+				{header}
 				<ErrorState
 					error={metricsError}
 					what="metrics"
@@ -445,7 +467,7 @@ export function MetricsView() {
 
 	return (
 		<>
-			<ViewHeader />
+			{header}
 			<div className="flex flex-wrap items-center gap-2">
 				<MetricResources
 					workspaceId={workspaceId}

@@ -52,7 +52,11 @@ export function SystemMetricsView() {
 		return [];
 	};
 	const charts = groups.flatMap((group) =>
-		group.charts.map((chart) => ({ group, chart, key: `${group.key}/${chart.key}` })),
+		group.charts.map((chart) => ({
+			group,
+			chart,
+			key: `${group.key}/${chart.key}`,
+		})),
 	);
 	const results = useQueries({
 		queries: charts.flatMap(({ group, chart }) =>
@@ -111,10 +115,20 @@ export function SystemMetricsView() {
 		];
 	};
 
+	const header = (
+		<ViewHeader
+			fetching={clusters.isFetching || results.some((query) => query.isFetching)}
+			onRefresh={() => {
+				void clusters.refetch();
+				for (const query of results) void query.refetch();
+			}}
+		/>
+	);
+
 	if (results.length > 0 && results.every((r) => r.error !== null && isUnimplemented(r.error))) {
 		return (
 			<>
-				<ViewHeader />
+				{header}
 				<ObsHero
 					view="metrics"
 					title="Metrics aren't available here yet"
@@ -175,7 +189,7 @@ export function SystemMetricsView() {
 
 	return (
 		<>
-			<ViewHeader />
+			{header}
 			<QueryBar valueCounts={valueCounts} />
 			{groups.length === 0 && <p className="m-0 text-fg3">No component matches these filters.</p>}
 			{groups.map((group) => (

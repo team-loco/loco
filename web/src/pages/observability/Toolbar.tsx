@@ -28,9 +28,27 @@ import {
 
 import { useObs } from "./context";
 
-export function TimePicker() {
+export interface LiveControl {
+	on: boolean;
+	onToggle: () => void;
+	onLeave: () => void;
+	disabled: boolean;
+	pending: boolean;
+}
+
+export function TimePicker({ live }: { live?: LiveControl | undefined }) {
 	const { range, setRange, maxMs } = useObs();
-	return <TimeRangePicker range={range} setRange={setRange} maxMs={maxMs} />;
+	return (
+		<TimeRangePicker
+			range={range}
+			setRange={(next) => {
+				live?.onLeave();
+				setRange(next);
+			}}
+			maxMs={maxMs}
+			live={live}
+		/>
+	);
 }
 
 /** The time range popover: presets, a typed span and a custom range; `presets` overrides the spans within `maxMs`. */
@@ -39,11 +57,13 @@ export function TimeRangePicker({
 	setRange,
 	maxMs,
 	presets,
+	live,
 }: {
 	range: TimeWindow;
 	setRange: (window: TimeWindow) => void;
 	maxMs: number;
 	presets?: readonly number[] | undefined;
+	live?: LiveControl | undefined;
 }) {
 	const pref = useTimePreferences();
 	const [openedAt] = useState(Date.now);
@@ -110,8 +130,19 @@ export function TimeRangePicker({
 				<ChevronLeftIcon className="size-3.5" />
 			</button>
 			<Popover open={open} onOpenChange={onOpenChange}>
-				<PopoverTrigger className="flex items-center gap-[7px] border-x border-line2 px-2.5 text-[13px] whitespace-nowrap hover:bg-panel focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset aria-expanded:bg-panel">
-					<ClockIcon className="size-3.5 text-fg3" />
+				<PopoverTrigger
+					data-time-range-picker
+					className="flex items-center gap-[7px] border-x border-line2 px-2.5 text-[13px] whitespace-nowrap hover:bg-panel focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset aria-expanded:bg-panel"
+				>
+					{live?.on ? (
+						<span className="flex items-center gap-1.5 text-ok-fg">
+							<span className="size-1.5 rounded-full bg-current" />
+							Live
+						</span>
+					) : (
+						<ClockIcon className="size-3.5 text-fg3" />
+					)}
+					{live?.pending && <span className="text-fg3">Starting…</span>}
 					{windowLabel(range, pref)}
 					<span className="font-mono text-[11px] text-fg3">
 						{timeZoneLabel(resolveWindow(range, openedAt).to, pref)}
@@ -119,6 +150,22 @@ export function TimeRangePicker({
 					<ChevronDownIcon className="size-3.5 text-fg3" />
 				</PopoverTrigger>
 				<PopoverContent align="end" aria-label="Time range" className="w-[340px] gap-2.5 p-3">
+					{live !== undefined && (
+						<ToggleChip
+							variant="button"
+							className="w-full justify-start"
+							data-live-button
+							pressed={live.on}
+							aria-busy={live.pending}
+							disabled={live.disabled}
+							onPressedChange={() => {
+								if (!live.pending) live.onToggle();
+							}}
+						>
+							{live.on ? <PauseIcon /> : <PlayIcon />}
+							{live.pending ? "Starting…" : "Live"}
+						</ToggleChip>
+					)}
 					<Input
 						autoFocus
 						value={text}

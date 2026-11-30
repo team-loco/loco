@@ -764,9 +764,11 @@ def log_drawer(page):
 def live_focus(page):
     page.goto(state["ui_url"] + base + "/observability?env=production&view=logs")
     expect(page.get_by_text("Request completed (1)", exact=True)).to_be_visible()
+    picker = page.locator("[data-time-range-picker]")
+    picker.click()
     live = page.locator("[data-live-button]")
     expect(live).to_have_attribute("aria-pressed", "true")
-    expect(live).to_have_text("Pause")
+    expect(live).to_have_text("Live")
     expect(page).not_to_have_url(re.compile(r"live="))
     live.focus()
     page.keyboard.press("Enter")
@@ -774,6 +776,7 @@ def live_focus(page):
     expect(live).to_have_text("Live")
     wait_for_query(page, lambda query: query.get("live") == ["0"])
     page.reload()
+    picker.click()
     expect(live).to_have_attribute("aria-pressed", "false")
     # Resuming keeps the volume chart while its request is in flight.
     slider = page.get_by_role("slider", name=re.compile(r"^Log volume"))
@@ -818,6 +821,7 @@ def live_focus(page):
         + base
         + f"/observability?env=production&view=logs&from={now_ms - 7_200_000}&to={now_ms - 3_600_000}"
     )
+    picker.click()
     expect(live).to_be_enabled()
     expect(live).to_have_attribute("aria-pressed", "false")
     live.click()
@@ -826,7 +830,73 @@ def live_focus(page):
         lambda query: "from" not in query and "to" not in query,
     )
     expect(live).to_have_attribute("aria-pressed", "true")
-    expect(live).to_have_text("Pause")
+    expect(live).to_have_text("Live")
+
+
+def observability_refresh(page):
+    trace_buckets = "**/loco.observability.v1.ObservabilityService/QueryTraceBuckets"
+    page.route(trace_buckets, lambda route: route.fulfill(json={"buckets": []}))
+    for view, method, response in (
+        ("logs", "QueryLogs", {"entries": []}),
+        ("metrics", "QueryMetrics", {"series": []}),
+        ("traces", "ListTraces", {"summaries": []}),
+    ):
+        pattern = f"**/loco.observability.v1.ObservabilityService/{method}"
+        held = []
+        requests = []
+        hold = False
+
+        def answer(route):
+            requests.append(route.request.post_data_json)
+            if hold:
+                held.append(route)
+            else:
+                route.fulfill(json=response)
+
+        page.route(pattern, answer)
+        page.goto(state["ui_url"] + base + f"/observability?env=production&view={view}")
+        refresh = page.get_by_role("button", name="Refresh", exact=True)
+        expect(refresh).to_be_enabled()
+        assert requests, view
+        initial = requests[-1]
+        hold = True
+        with page.expect_request(pattern):
+            refresh.click()
+        expect(refresh).to_be_disabled()
+        expect(refresh.locator("svg")).to_have_class(re.compile(r"animate-spin"))
+        assert held, view
+        assert held[-1].request.post_data_json["endTime"] > initial["endTime"], view
+        hold = False
+        for route in held:
+            route.fulfill(json=response)
+        expect(refresh).to_be_enabled()
+        picker = page.locator("[data-time-range-picker]")
+        picker.click()
+        expect(page.locator("[data-live-button]")).to_have_count(
+            1 if view == "logs" else 0
+        )
+        page.keyboard.press("Escape")
+        # A fixed range keeps its bounds but must still fetch fresh results.
+        now_ms = int(datetime.now(UTC).timestamp() * 1000)
+        page.goto(
+            state["ui_url"]
+            + base
+            + f"/observability?env=production&view={view}&from={now_ms - 7_200_000}&to={now_ms - 3_600_000}"
+        )
+        expect(refresh).to_be_enabled()
+        initial = requests[-1]
+        held.clear()
+        hold = True
+        with page.expect_request(pattern):
+            refresh.click()
+        expect(refresh).to_be_disabled()
+        assert held[-1].request.post_data_json["endTime"] == initial["endTime"], view
+        hold = False
+        for route in held:
+            route.fulfill(json=response)
+        expect(refresh).to_be_enabled()
+        page.unroute(pattern, answer)
+    page.unroute(trace_buckets)
 
 
 def log_paging(page):
@@ -956,7 +1026,7 @@ def log_cap(page):
 
 def time_presets(page):
     page.goto(state["ui_url"] + base + "/observability?env=production&view=logs")
-    page.get_by_role("button", name=re.compile(r"^Past ")).click()
+    page.locator("[data-time-range-picker]").click()
     time_range = page.get_by_role("dialog", name="Time range")
     active = time_range.get_by_role("group", name="Presets").locator(
         '[aria-pressed="true"]'
@@ -964,6 +1034,8 @@ def time_presets(page):
     expect(active).to_have_count(1)
     active.click()
     expect(time_range).not_to_be_visible()
+    wait_for_query(page, lambda query: query.get("live") == ["0"])
+    expect(page.locator("[data-time-range-picker]")).not_to_contain_text("Live")
 
 
 def time_preferences(browser):
@@ -1022,7 +1094,7 @@ def volume_error(browser):
         ),
     )
     page.goto(state["ui_url"] + base + "/observability?env=production&view=logs")
-    expect(page.locator("[data-live-button]")).to_have_attribute("aria-pressed", "true")
+    expect(page.locator("[data-time-range-picker]")).to_contain_text("Live")
     expect(page.get_by_text("Request completed (1)", exact=True)).to_be_visible()
     panel = page.get_by_role("region", name="Log volume")
     failed = panel.get_by_role("alert")
@@ -1159,7 +1231,7 @@ def metrics_error(browser):
 
 def calendar(page):
     page.goto(state["ui_url"] + base + "/observability?env=production&view=logs")
-    page.get_by_role("button", name=re.compile(r"^Past ")).click()
+    page.locator("[data-time-range-picker]").click()
     time_range = page.get_by_role("dialog", name="Time range")
     date_trigger = time_range.get_by_role("button", name="From date")
     date_trigger.press("Space")
@@ -1183,7 +1255,7 @@ def calendar(page):
 
 def custom_range_future_end(page):
     page.goto(state["ui_url"] + base + "/observability?env=production&view=logs")
-    page.get_by_role("button", name=re.compile(r"^Past ")).click()
+    page.locator("[data-time-range-picker]").click()
     time_range = page.get_by_role("dialog", name="Time range")
     end_date = time_range.get_by_role("button", name="To date")
     end_date.click()
@@ -1204,7 +1276,7 @@ def custom_range_future_end(page):
 
 def typed_range_error(page):
     page.goto(state["ui_url"] + base + "/observability?env=production&view=logs")
-    page.get_by_role("button", name=re.compile(r"^Past ")).click()
+    page.locator("[data-time-range-picker]").click()
     time_range = page.get_by_role("dialog", name="Time range")
     typed = time_range.get_by_role("textbox", name="Type a time range")
     expect(typed).to_have_attribute(
@@ -2442,6 +2514,7 @@ with session(out) as browser:
         log_paging,
         log_cap,
         live_focus,
+        observability_refresh,
         time_presets,
         calendar,
         custom_range_future_end,

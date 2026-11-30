@@ -50,7 +50,6 @@ import { QueryBar, QueryErrorLine } from "./QueryBar";
 import { logVolume } from "./log-volume";
 import { CLUSTER_ATTRIBUTE, toRows, visibleLogRows, type LogRow } from "./rows";
 import { PAGE_SIZES, VOLUME_BARS_HEIGHT, VolumeBars, type VolumeBucket } from "./shared";
-import { LiveButton } from "./Toolbar";
 import { ViewHeader } from "./ViewHeader";
 import { InlineCode } from "@/components/design/InlineCode";
 
@@ -72,7 +71,10 @@ const LOGS_PARAMS = {
 	at: msParser,
 	live: parseAsStringLiteral(["0"]),
 };
-const SYSTEM_LOGS_PARAMS = { ...LOGS_PARAMS, cols: columnsParser.withDefault(SYSTEM_COLUMNS) };
+const SYSTEM_LOGS_PARAMS = {
+	...LOGS_PARAMS,
+	cols: columnsParser.withDefault(SYSTEM_COLUMNS),
+};
 const SAMPLED_KEYS: ReadonlySet<FieldKey> = new Set([
 	"component",
 	"cluster",
@@ -229,7 +231,12 @@ export function LogsView() {
 		if (!canTail) {
 			setRange({ kind: "relative", spanMs: DEFAULT_SPAN_MS });
 			void setParams({ live: null });
-			setPlayback({ ...currentPlayback, on: true, pending: null, paused: null });
+			setPlayback({
+				...currentPlayback,
+				on: true,
+				pending: null,
+				paused: null,
+			});
 			return;
 		}
 		if (tail) {
@@ -256,7 +263,10 @@ export function LogsView() {
 			range,
 			null,
 		]);
-		const pending = { from: playbackKey, to: JSON.stringify([latestKey, "", LogOrder.NEWEST_FIRST]) };
+		const pending = {
+			from: playbackKey,
+			to: JSON.stringify([latestKey, "", LogOrder.NEWEST_FIRST]),
+		};
 		setHistory(createLogHistory());
 		setWindowEnd(latest.end);
 		setView(0, null);
@@ -318,7 +328,10 @@ export function LogsView() {
 		const total = [...point.counts.values()].reduce((a, n) => a + n, 0);
 		return {
 			label: `${fmtTs(point.start, false, timePref)}, ${formatCount(total)} ${total === 1 ? "line" : "lines"}`,
-			segments: LEVELS.map((level) => ({ value: point.counts.get(level) ?? 0, color: LEVEL_COLOR[level] })),
+			segments: LEVELS.map((level) => ({
+				value: point.counts.get(level) ?? 0,
+				color: LEVEL_COLOR[level],
+			})),
 		};
 	});
 
@@ -419,6 +432,28 @@ export function LogsView() {
 	};
 	const header = (
 		<ViewHeader
+			fetching={logs.isFetching || volume.isFetching || resourceVolume.isFetching}
+			onRefresh={() => {
+				if (backend.impossible) return;
+				const refreshWindow = canTail && cursor === "";
+				if (refreshWindow) {
+					setWindowEnd(Date.now());
+					setPlayback({ ...playback, paused: null });
+				} else {
+					void logs.refetch();
+				}
+				if (tail || !refreshWindow) {
+					void volume.refetch();
+					if (sampleResourceCounts) void resourceVolume.refetch();
+				}
+			}}
+			live={{
+				on: tail,
+				pending: playback.pending !== null,
+				disabled: (canTail && cursor !== "") || backend.impossible,
+				onToggle: handleToggleTail,
+				onLeave: pauseLive,
+			}}
 			actions={
 				<>
 					{away && (
@@ -426,13 +461,6 @@ export function LogsView() {
 							Return to latest
 						</Button>
 					)}
-					<LiveButton
-						on={tail}
-						pending={playback.pending !== null}
-						disabled={(canTail && cursor !== "") || backend.impossible}
-						title={tail ? "Pause live tail" : "Stream new logs as they arrive"}
-						onToggle={handleToggleTail}
-					/>
 				</>
 			}
 		/>
@@ -565,7 +593,11 @@ export function LogsView() {
 										buckets={buckets}
 										label="Log volume over the selected range. Arrow keys move between bars, Enter zooms in."
 										onPick={(i) => {
-											setRange({ kind: "absolute", from: chartStart + i * bw, to: chartStart + (i + 1) * bw });
+											setRange({
+												kind: "absolute",
+												from: chartStart + i * bw,
+												to: chartStart + (i + 1) * bw,
+											});
 										}}
 									/>
 								)}

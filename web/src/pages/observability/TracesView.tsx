@@ -1,10 +1,12 @@
+import { createConnectQueryKey } from "@connectrpc/connect-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { useListNavigation } from "@/hooks/useListNavigation";
 import { useTimePreferences } from "@/lib/use-time-preferences";
 import { listTraces } from "@gen/loco/observability/v1/observability-ObservabilityService_connectquery";
 import { TraceOrder, TraceStatus, type TraceSummary } from "@gen/loco/observability/v1/observability_pb";
 import { useCallback, useState, type ReactNode } from "react";
 import { functionalUpdate } from "@tanstack/react-table";
-import { RefreshCwIcon, ZoomOutIcon } from "lucide-react";
+import { ZoomOutIcon } from "lucide-react";
 import { parseAsString, parseAsStringLiteral, useQueryStates } from "nuqs";
 
 import { Button } from "@/components/design/Button";
@@ -82,6 +84,7 @@ function TraceSession({
 	setZoomPrev: (zoom: TimeWindow | null) => void;
 }) {
 	const timePref = useTimePreferences();
+	const queryClient = useQueryClient();
 	const {
 		workspaceId,
 		installation,
@@ -116,7 +119,12 @@ function TraceSession({
 		end: bounds.to,
 	};
 	const request = {
-		scope: { workspaceId, installation, environmentId, resourceIds: filters.resourceIds },
+		scope: {
+			workspaceId,
+			installation,
+			environmentId,
+			resourceIds: filters.resourceIds,
+		},
 		startTime: msToTimestamp(bounds.from),
 		endTime: msToTimestamp(bounds.to),
 		query,
@@ -214,7 +222,12 @@ function TraceSession({
 		setZoomPrev(null);
 		void setParams({ ...windowValues(zoomPrev), page: null });
 	};
-	const sorting = [{ id: params.sort === "operation" ? "span" : (params.sort ?? START_TIME), desc: !ascending }];
+	const sorting = [
+		{
+			id: params.sort === "operation" ? "span" : (params.sort ?? START_TIME),
+			desc: !ascending,
+		},
+	];
 	const onSorting = (next: { id: string; desc: boolean }) => {
 		const id = next.id === "span" ? "operation" : next.id;
 		void setParams({
@@ -224,27 +237,25 @@ function TraceSession({
 		});
 	};
 
-	const header = (
-		<ViewHeader
-			actions={
-				<Button
-					variant="outline"
-					size="icon"
-					className="size-8"
-					aria-label="Refresh"
-					title="Refresh"
-					disabled={browse.isFetching}
-					onClick={() => {
-						setFrozenEnd(Date.now());
-						void setParams({ page: null }, { history: "replace" });
-						if (detail.isEnabled) void detail.refetch();
-					}}
-				>
-					<RefreshCwIcon className={cn(browse.isFetching && "animate-spin motion-reduce:animate-none")} />
-				</Button>
+	const refreshQueries = [browse, overview, unfilteredOverview, detail];
+	const refresh = () => {
+		setFrozenEnd(Date.now);
+		void setParams({ page: null }, { history: "replace" });
+		if (range.kind === "absolute") {
+			for (const result of [overview, unfilteredOverview]) if (result.isEnabled) void result.refetch();
+			if (browse.isEnabled) {
+				void queryClient.invalidateQueries({
+					queryKey: createConnectQueryKey({
+						schema: listTraces,
+						cardinality: "finite",
+						input: { ...request, pageToken: "" },
+					}),
+				});
 			}
-		/>
-	);
+		}
+		if (detail.isEnabled) void detail.refetch();
+	};
+	const header = <ViewHeader fetching={refreshQueries.some((q) => q.isFetching)} onRefresh={refresh} />;
 
 	if (!loading && listed.error !== null && isUnimplemented(listed.error)) {
 		return (
@@ -502,7 +513,12 @@ function TraceList({
 	onWidths: (next: ColumnWidths) => void;
 	empty: ReactNode;
 }) {
-	const columns = traceColumns({ crossesDay, today, resourceName, resourceHeader });
+	const columns = traceColumns({
+		crossesDay,
+		today,
+		resourceName,
+		resourceHeader,
+	});
 	const table = useDataTable("traces", {
 		columns,
 		data: traces,
