@@ -127,7 +127,7 @@ function CronForm({ orgId, workspaceId, env }: { orgId: string; workspaceId: str
 		...edits,
 	};
 	const name = editedName ?? nameFromImage(image, new Set([...taken.names, ...taken.slugs]));
-	const errors = cronSettingsErrors(settings);
+	const errors = cronSettingsErrors(settings, defaults);
 	const imageProblem = imageError(image);
 	const nameProblem = nameError(name, taken.names) ?? derivedSlugError(name, taken.slugs);
 	const problems = [

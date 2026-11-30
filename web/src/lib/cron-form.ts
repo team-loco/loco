@@ -13,8 +13,11 @@ export interface CronSettings {
 	timeoutSeconds: string;
 }
 
-const MAX_RETRIES = 5;
-const MAX_TIMEOUT_SECONDS = 86_400;
+/** The largest retries and time limit the installation accepts, from its cron defaults. */
+export interface CronLimits {
+	maxRetries: number;
+	maxTimeoutSeconds: number;
+}
 
 const DIGITS_RE = /^\d+$/;
 
@@ -27,13 +30,13 @@ function wholeNumberError(text: string, min: number, max: number, label: string)
 
 export type CronSettingsErrors = Partial<Record<"schedule" | "regions" | "retries" | "timeoutSeconds", string>>;
 
-export function cronSettingsErrors(settings: CronSettings): CronSettingsErrors {
+export function cronSettingsErrors(settings: CronSettings, limits: CronLimits): CronSettingsErrors {
 	const errors: CronSettingsErrors = {};
 	const entries: [keyof CronSettingsErrors, string | null][] = [
 		["schedule", scheduleError(settings.schedule)],
 		["regions", settings.regions.length === 0 ? "Choose at least one region." : null],
-		["retries", wholeNumberError(settings.retries, 0, MAX_RETRIES, "Retries")],
-		["timeoutSeconds", wholeNumberError(settings.timeoutSeconds, 1, MAX_TIMEOUT_SECONDS, "Time limit")],
+		["retries", wholeNumberError(settings.retries, 0, limits.maxRetries, "Retries")],
+		["timeoutSeconds", wholeNumberError(settings.timeoutSeconds, 1, limits.maxTimeoutSeconds, "Time limit")],
 	];
 	for (const [key, message] of entries) if (message !== null) errors[key] = message;
 	return errors;
