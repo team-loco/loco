@@ -285,7 +285,9 @@ with session(out) as browser:
         page.get_by_text(f"No builds. {name} runs a public image.", exact=True)
     ).to_be_visible()
     page.get_by_role("tab", name=re.compile(r"^Deployments")).click()
-    deployment_row = page.get_by_role("row").filter(has_text=deployment[-8:])
+    deployment_row = page.get_by_role("row").filter(
+        has=page.get_by_text(deployment[-8:], exact=True)
+    )
     expect(deployment_row.get_by_role("cell").filter(has_text="ago")).to_have_text(
         "30m ago"
     )

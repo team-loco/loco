@@ -1,12 +1,13 @@
 import { DeploymentListView } from "@gen/loco/deployment/v1/deployment_pb";
 import type { Build } from "@gen/loco/build/v1/build_pb";
+import { deploymentMessage } from "@/hooks/deployment-watch";
 import { skipToken, useQuery } from "@connectrpc/connect-query";
 import { getBuild } from "@gen/loco/build/v1/build-BuildService_connectquery";
 import { listDeployments } from "@gen/loco/deployment/v1/deployment-DeploymentService_connectquery";
 import { keepPreviousData } from "@tanstack/react-query";
 import { functionalUpdate } from "@tanstack/react-table";
 import { CheckIcon, CopyIcon, FileCodeIcon, GitCompareIcon, Undo2Icon, XIcon } from "lucide-react";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { parseAsStringLiteral, useQueryState } from "nuqs";
 import { type Deployment } from "@gen/loco/deployment/v1/deployment_pb";
 
@@ -65,17 +66,21 @@ interface RolloutRow {
 	rows: [Row, ...Row[]];
 }
 
+function historyMessage(dep: Deployment): string {
+	return deploymentMessage(dep) || (dep.commit?.message ?? "");
+}
+
 const HISTORY_CARD = "mt-2.5 min-w-0 rounded-card bg-panel pt-1.5";
 
 /** The ids of the columns the table shows when the viewer has not chosen. */
 const HIDDEN_DEPLOY_COLUMNS = ["commit", "region", "trigger", "message", "deployed"];
 
 /** Text with a copy button that shows while the row is hovered or the button has focus. */
-function CopyCell({ text, copy, label }: { text: string; copy: string; label: string }) {
+function CopyCell({ children, copy, label }: { children: ReactNode; copy: string; label: string }) {
 	const [copied, copyText] = useCopy();
 	return (
 		<span className="flex min-w-0 items-center gap-1">
-			<CellText text={text} className="font-mono text-[12px] text-foreground" />
+			{children}
 			<Button
 				variant="ghost"
 				size="icon-xs"
@@ -159,7 +164,11 @@ function rolloutColumns({
 			minSize: 100,
 			meta: { fit: true, fitMax: 160, label: "Deployment ID" },
 			enableHiding: false,
-			cell: ({ row: { original: rollout } }) => <DeploymentId deployment={lead(rollout)} />,
+			cell: ({ row: { original: rollout } }) => (
+				<CopyCell copy={lead(rollout).id} label="Copy deployment ID">
+					<DeploymentId deployment={lead(rollout)} />
+				</CopyCell>
+			),
 		},
 		{
 			id: "status",
@@ -212,7 +221,9 @@ function rolloutColumns({
 				return dep.commit === undefined ? (
 					<CellText text={depTag(dep)} className="font-mono text-[12px] text-foreground" />
 				) : (
-					<CopyCell text={depTag(dep)} copy={dep.commit.sha} label="Copy SHA" />
+					<CopyCell copy={dep.commit.sha} label="Copy SHA">
+						<CellText text={depTag(dep)} className="font-mono text-[12px] text-foreground" />
+					</CopyCell>
 				);
 			},
 		},
@@ -240,7 +251,7 @@ function rolloutColumns({
 			size: 160,
 			minSize: 72,
 			meta: { defaultHidden: true },
-			cell: ({ row: { original: rollout } }) => <DeploymentMessageCell deployment={lead(rollout)} />,
+			cell: ({ row: { original: rollout } }) => <DeploymentMessageCell message={historyMessage(lead(rollout))} />,
 		},
 		{
 			id: "took",
@@ -266,7 +277,11 @@ function rolloutColumns({
 			header: "Deployed",
 			size: 100,
 			minSize: 72,
-			meta: { align: "end", cellClassName: "font-mono text-[12px] whitespace-nowrap text-fg3", defaultHidden: true },
+			meta: {
+				align: "end",
+				cellClassName: "font-mono text-[12px] whitespace-nowrap text-fg3",
+				defaultHidden: true,
+			},
 			cell: ({ row: { original: rollout } }) => <DeploymentWhen deployment={lead(rollout)} nowMs={nowMs} />,
 		},
 		{
@@ -338,7 +353,11 @@ export function DeploymentsSection({
 	};
 	const history = useTokenPage(
 		listDeployments,
-		{ ...deploymentFilters, pageSize: deploySize, view: DeploymentListView.FULL },
+		{
+			...deploymentFilters,
+			pageSize: deploySize,
+			view: DeploymentListView.FULL,
+		},
 		deployPages,
 		{
 			enabled: environmentId !== undefined,

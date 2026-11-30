@@ -33,8 +33,8 @@ export function DeploymentRegionsCell({ deployment }: { deployment: Deployment }
 	return <CellText text={deploymentRegions(deployment).join(", ")} className="font-mono text-[12px] text-fg2" />;
 }
 
-export function DeploymentMessageCell({ deployment }: { deployment: Deployment }) {
-	return <CellText text={deploymentMessage(deployment)} className="text-fg2" />;
+export function DeploymentMessageCell({ message }: { message: string }) {
+	return <CellText text={message} className="text-fg2" />;
 }
 
 export function deploymentColumns(hrefOf: (row: DeploymentRow) => string, nowMs: number): DataColumn<DeploymentRow>[] {
@@ -87,7 +87,7 @@ export function deploymentColumns(hrefOf: (row: DeploymentRow) => string, nowMs:
 			size: 90,
 			minSize: 90,
 			meta: { grow: true },
-			cell: ({ row: { original: r } }) => <DeploymentMessageCell deployment={r.deployment} />,
+			cell: ({ row: { original: r } }) => <DeploymentMessageCell message={deploymentMessage(r.deployment)} />,
 		},
 		{
 			id: "when",
