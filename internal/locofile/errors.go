@@ -10,8 +10,10 @@ var (
 	ErrNotSupportedYet    = errors.New("not supported yet")
 	ErrUnsupportedVersion = errors.New("version must be 1")
 	ErrPartialRequired    = errors.New("partial is required")
-	ErrNoServices         = errors.New("services is required; services: {} removes every service of the partial")
-	ErrInvalidName        = errors.New(
+	ErrNoServices         = errors.New(
+		"services or crons is required; services: {} removes every service of the partial",
+	)
+	ErrInvalidName = errors.New(
 		"must be 1 to 63 lowercase letters, digits and hyphens, starting with a letter and ending with a letter or digit",
 	)
 	ErrImageWithBuild         = errors.New("image cannot be combined with dockerfile or context")
@@ -25,4 +27,9 @@ var (
 	ErrMaxRestarts            = fmt.Errorf("must be between %d and %d", MinRestarts, MaxRestarts)
 	ErrMaxRestartsMode        = fmt.Errorf("applies only to restart: %s", RestartOnFailure)
 	ErrDeployTimeout          = fmt.Errorf("must be between %d and %d seconds", MinDeployTimeout, MaxDeployTimeout)
+	ErrNameTaken              = errors.New("is also a service name; services and crons share one set of names")
+	ErrScheduleRequired       = errors.New("schedule is required, such as \"0 3 * * *\" or @daily")
+	ErrCronTimeout            = fmt.Errorf("must be between 1 and %d seconds", MaxCronTimeout)
+	ErrCronRetries            = fmt.Errorf("must be between 0 and %d", MaxCronRetries)
+	ErrCronRegionIncomplete   = errors.New("cpu and memory are required")
 )

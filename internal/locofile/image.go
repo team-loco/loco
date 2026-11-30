@@ -6,17 +6,23 @@ import (
 	"maps"
 )
 
-func OverrideImage(file *File, serviceName, environment, image string) ([]byte, error) {
-	services, err := rawServices(file)
+// OverrideImage returns the file with the service or cron job called name running image in
+// environment, in place of a source build.
+func OverrideImage(file *File, name, environment, image string) ([]byte, error) {
+	section := keyServices
+	if _, isCron := file.Crons[name]; isCron {
+		section = keyCrons
+	}
+	entries, err := rawEntries(file, section)
 	if err != nil {
 		return nil, err
 	}
-	fields, found := services[serviceName]
+	fields, found := entries[name]
 	if !found {
-		return nil, fmt.Errorf("%w: %s", ErrServiceNotFound, serviceName)
+		return nil, fmt.Errorf("%w: %s", ErrServiceNotFound, name)
 	}
-	service := maps.Clone(fields)
-	environments, hasEnvironments := service[keyEnvironments].(map[string]any)
+	entry := maps.Clone(fields)
+	environments, hasEnvironments := entry[keyEnvironments].(map[string]any)
 	if hasEnvironments {
 		environments = maps.Clone(environments)
 	} else {
@@ -32,9 +38,15 @@ func OverrideImage(file *File, serviceName, environment, image string) ([]byte, 
 	override["dockerfile"] = nil
 	override["context"] = nil
 	environments[environment] = override
-	service[keyEnvironments] = environments
-	services[serviceName] = service
-	document := map[string]any{keyVersion: file.Version, keyPartial: file.Partial, keyServices: services}
+	entry[keyEnvironments] = environments
+	entries[name] = entry
+
+	raw, err := rawDocument(file)
+	if err != nil {
+		return nil, err
+	}
+	document := maps.Clone(raw)
+	document[section] = entries
 	encoded, err := json.Marshal(document)
 	if err != nil {
 		return nil, fmt.Errorf("encode image override: %w", err)

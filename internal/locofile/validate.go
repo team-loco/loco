@@ -34,7 +34,7 @@ func validate(file *File) error {
 	case !IsDNSLabel(file.Partial):
 		errs = append(errs, &FieldError{Path: keyPartial, Err: ErrInvalidName})
 	}
-	if file.Services == nil {
+	if file.Services == nil && file.Crons == nil {
 		errs = append(errs, &FieldError{Path: keyServices, Err: ErrNoServices})
 	}
 
@@ -49,12 +49,26 @@ func validate(file *File) error {
 			errs = append(errs, validateOverride(servicePath(name, keyEnvironments, env), override)...)
 		}
 	}
+	for _, name := range sortedKeys(file.Crons) {
+		cron := file.Crons[name]
+		path := entryPath(keyCrons, name)
+		if !IsDNSLabel(name) {
+			errs = append(errs, &FieldError{Path: path, Err: ErrInvalidName})
+		}
+		if _, taken := file.Services[name]; taken {
+			errs = append(errs, &FieldError{Path: path, Err: ErrNameTaken})
+		}
+		errs = append(errs, validateCron(path, cron)...)
+	}
 	if len(errs) > 0 {
 		return errors.Join(errs...)
 	}
 
 	for _, env := range environmentNames(file) {
 		if _, err := Resolve(file, env); err != nil {
+			errs = append(errs, err)
+		}
+		if _, err := ResolveCrons(file, env); err != nil {
 			errs = append(errs, err)
 		}
 	}
@@ -143,6 +157,11 @@ func environmentNames(file *File) []string {
 	names := map[string]struct{}{}
 	for _, service := range file.Services {
 		for env := range service.Environments {
+			names[env] = struct{}{}
+		}
+	}
+	for _, cron := range file.Crons {
+		for env := range cron.Environments {
 			names[env] = struct{}{}
 		}
 	}

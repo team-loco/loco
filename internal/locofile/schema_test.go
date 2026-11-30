@@ -242,6 +242,7 @@ func TestSchemaMatchesTypes(t *testing.T) {
 		reflect.TypeFor[Region](),
 		reflect.TypeFor[Replicas](),
 		reflect.TypeFor[Autoscaling](),
+		reflect.TypeFor[CronRegion](),
 	}
 	for _, goType := range nested {
 		defs[goType.Name()] = goType
@@ -250,11 +251,13 @@ func TestSchemaMatchesTypes(t *testing.T) {
 	defs["Deploy"] = reflect.TypeFor[Deploy]()
 	defs["Service"] = reflect.TypeFor[Service]()
 	defs["Override"] = reflect.TypeFor[Override]()
+	defs["Cron"] = reflect.TypeFor[Cron]()
+	defs["CronOverride"] = reflect.TypeFor[CronOverride]()
 
 	for name, goType := range defs {
 		object, found := schema.Defs[name]
 		require.True(t, found, "$defs.%s is missing", name)
-		nullable := strings.HasPrefix(name, overridePrefix)
+		nullable := strings.HasPrefix(name, overridePrefix) || strings.HasSuffix(name, overridePrefix)
 		assertObjectMatchesType(t, name, object, goType, nullable)
 	}
 	assert.ElementsMatch(t, keys(defs), keys(schema.Defs))
@@ -300,6 +303,8 @@ func TestSchemaAcceptsWhatParseAndResolveAccept(t *testing.T) {
 		"null removals":        nullOverrideFile,
 		"empty services":       "version: 1\npartial: api\nservices: {}\n",
 		"overrides and toggle": tddExample,
+		"crons only":           cronFile,
+		"services and crons":   minimalFile + strings.TrimPrefix(cronFile, "version: 1\npartial: api\n"),
 	}
 	for name, file := range files {
 		t.Run(name, func(t *testing.T) {
@@ -323,6 +328,24 @@ func TestSchemaRejectsNullOutsideOverrides(t *testing.T) {
 	}
 	for name, file := range files {
 		t.Run(name, func(t *testing.T) {
+			assert.Error(t, validateAgainstSchema(t, schema, file))
+		})
+	}
+}
+
+func TestSchemaRejectsWhatParseRejectsForCrons(t *testing.T) {
+	schema := compileSchema(t)
+	files := map[string]string{
+		"neither services nor crons": "version: 1\npartial: api\n",
+		"cron without schedule":      strings.Replace(cronFile, "    schedule: \"0 3 * * *\"\n", "", 1),
+		"cron with replicas": strings.Replace(cronFile, "{ cpu: 100m, memory: 256Mi }",
+			"{ cpu: 100m, memory: 256Mi, replicas: { min: 1, max: 1 } }", 1),
+		"cron with a port": strings.Replace(cronFile, "    regions:", "    port: 8080\n    regions:", 1),
+	}
+	for name, file := range files {
+		t.Run(name, func(t *testing.T) {
+			_, parseErr := Parse([]byte(file))
+			require.Error(t, parseErr)
 			assert.Error(t, validateAgainstSchema(t, schema, file))
 		})
 	}

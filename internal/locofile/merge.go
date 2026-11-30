@@ -34,14 +34,18 @@ func merge(service, override map[string]any) map[string]any {
 // Resolve returns every service as it applies to env, with that environment's override merged
 // in and services the override disables left out. Each merged service is validated.
 func Resolve(file *File, env string) (map[string]Service, error) {
-	rawServices, err := rawServices(file)
+	return resolve(file, env, keyServices, validateService)
+}
+
+func resolve[T any](file *File, env, section string, check func(string, T) []error) (map[string]T, error) {
+	entries, err := rawEntries(file, section)
 	if err != nil {
 		return nil, err
 	}
 
-	resolved := make(map[string]Service, len(rawServices))
-	for _, name := range sortedKeys(rawServices) {
-		base := maps.Clone(rawServices[name])
+	resolved := make(map[string]T, len(entries))
+	for _, name := range sortedKeys(entries) {
+		base := maps.Clone(entries[name])
 		environments, hasEnvironments := base[keyEnvironments].(map[string]any)
 		delete(base, keyEnvironments)
 
@@ -55,15 +59,15 @@ func Resolve(file *File, env string) (map[string]Service, error) {
 			base = merge(base, override)
 		}
 
-		service, err := decodeService(base)
+		entry, err := decodeEntry[T](base)
 		if err != nil {
-			return nil, &FieldError{Path: servicePath(name, keyEnvironments, env), Err: err}
+			return nil, &FieldError{Path: entryPath(section, name, keyEnvironments, env), Err: err}
 		}
-		path := fmt.Sprintf("%s (environment %s)", servicePath(name), env)
-		if errs := validateService(path, service); len(errs) > 0 {
+		path := fmt.Sprintf("%s (environment %s)", entryPath(section, name), env)
+		if errs := check(path, entry); len(errs) > 0 {
 			return nil, errors.Join(errs...)
 		}
-		resolved[name] = service
+		resolved[name] = entry
 	}
 	return resolved, nil
 }
@@ -81,40 +85,51 @@ func Disabled(file *File, env string) []string {
 	return names
 }
 
-func rawServices(file *File) (map[string]map[string]any, error) {
-	raw := file.raw
-	if raw == nil {
-		encoded, err := json.Marshal(file)
-		if err != nil {
-			return nil, fmt.Errorf("encode file: %w", err)
-		}
-		if err := json.Unmarshal(encoded, &raw); err != nil {
-			return nil, fmt.Errorf("decode file: %w", err)
-		}
+// rawDocument is the file as decoded JSON, the form overrides merge in.
+func rawDocument(file *File) (map[string]any, error) {
+	if file.raw != nil {
+		return file.raw, nil
 	}
-	services, hasServices := raw[keyServices].(map[string]any)
-	if !hasServices {
-		return nil, &FieldError{Path: keyServices, Err: ErrNoServices}
+	encoded, err := json.Marshal(file)
+	if err != nil {
+		return nil, fmt.Errorf("encode file: %w", err)
 	}
-	result := make(map[string]map[string]any, len(services))
-	for name, value := range services {
+	var raw map[string]any
+	if err := json.Unmarshal(encoded, &raw); err != nil {
+		return nil, fmt.Errorf("decode file: %w", err)
+	}
+	return raw, nil
+}
+
+// rawEntries returns the entries of one section, services or crons; a missing section has none.
+func rawEntries(file *File, section string) (map[string]map[string]any, error) {
+	raw, err := rawDocument(file)
+	if err != nil {
+		return nil, err
+	}
+	entries, hasSection := raw[section].(map[string]any)
+	if !hasSection {
+		return map[string]map[string]any{}, nil
+	}
+	result := make(map[string]map[string]any, len(entries))
+	for name, value := range entries {
 		fields, ok := value.(map[string]any)
 		if !ok {
-			return nil, &FieldError{Path: servicePath(name), Err: ErrNotAnObject}
+			return nil, &FieldError{Path: entryPath(section, name), Err: ErrNotAnObject}
 		}
 		result[name] = fields
 	}
 	return result, nil
 }
 
-func decodeService(fields map[string]any) (Service, error) {
+func decodeEntry[T any](fields map[string]any) (T, error) {
+	var entry T
 	encoded, err := json.Marshal(fields)
 	if err != nil {
-		return Service{}, fmt.Errorf("encode service: %w", err)
+		return entry, fmt.Errorf("encode entry: %w", err)
 	}
-	var service Service
-	if err := json.Unmarshal(encoded, &service, json.RejectUnknownMembers(true)); err != nil {
-		return Service{}, newDecodeError(err)
+	if err := json.Unmarshal(encoded, &entry, json.RejectUnknownMembers(true)); err != nil {
+		return entry, newDecodeError(err)
 	}
-	return service, nil
+	return entry, nil
 }

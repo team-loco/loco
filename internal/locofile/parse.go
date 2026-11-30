@@ -16,6 +16,7 @@ const (
 	keyVersion      = "version"
 	keyPartial      = "partial"
 	keyServices     = "services"
+	keyCrons        = "crons"
 	keyEnvironments = "environments"
 	keyEnabled      = "enabled"
 )
@@ -110,12 +111,21 @@ func rejectReservedKeys(raw map[string]any) error {
 			return &FieldError{Path: key, Err: ErrNotSupportedYet}
 		}
 	}
-	services, found := raw[keyServices].(map[string]any)
+	for _, section := range []string{keyServices, keyCrons} {
+		if err := rejectNestedEnvironments(raw, section); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func rejectNestedEnvironments(raw map[string]any, section string) error {
+	entries, found := raw[section].(map[string]any)
 	if !found {
 		return nil
 	}
-	for name, service := range services {
-		fields, ok := service.(map[string]any)
+	for name, entry := range entries {
+		fields, ok := entry.(map[string]any)
 		if !ok {
 			continue
 		}
@@ -129,7 +139,7 @@ func rejectReservedKeys(raw map[string]any) error {
 				continue
 			}
 			if _, found := overrideFields[keyEnvironments]; found {
-				path := servicePath(name, keyEnvironments, env, keyEnvironments)
+				path := entryPath(section, name, keyEnvironments, env, keyEnvironments)
 				return &FieldError{Path: path, Err: ErrEnvironmentsInOverride}
 			}
 		}
@@ -138,6 +148,10 @@ func rejectReservedKeys(raw map[string]any) error {
 }
 
 func servicePath(name string, keys ...string) string {
-	parts := append([]string{keyServices, name}, keys...)
+	return entryPath(keyServices, name, keys...)
+}
+
+func entryPath(section, name string, keys ...string) string {
+	parts := append([]string{section, name}, keys...)
 	return strings.Join(parts, ".")
 }

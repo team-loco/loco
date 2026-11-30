@@ -2,6 +2,273 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://loco.build/schemas/loco.v1.json",
   "$defs": {
+    "Cron": {
+      "properties": {
+        "dockerfile": {
+          "type": "string",
+          "description": "Dockerfile path relative to context. A cron job without image is built from the uploaded source.",
+          "default": "Dockerfile"
+        },
+        "context": {
+          "type": "string",
+          "description": "Build context relative to the file. Not with image.",
+          "default": "."
+        },
+        "image": {
+          "type": "string",
+          "description": "Public image reference. A tag is resolved to a digest at plan time. Not with dockerfile or context."
+        },
+        "command": {
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "type": "array",
+          "maxItems": 100,
+          "description": "Replaces the image ENTRYPOINT, one list entry per word. Omitted runs the image's ENTRYPOINT."
+        },
+        "args": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "maxItems": 100,
+          "description": "Replaces the image CMD, one list entry per argument. Omitted passes the image's CMD."
+        },
+        "schedule": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "When a run starts: five cron fields (minute, hour, day of month, month, day of week) such as \"0 3 * * *\", or @yearly, @monthly, @weekly, @daily or @hourly."
+        },
+        "timezone": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "IANA time zone the schedule is read in, such as America/New_York. Defaults to UTC."
+        },
+        "timeout": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 86400,
+          "description": "Seconds a run may take, retries included, before Loco stops it as timed out. The API fills it when omitted."
+        },
+        "retries": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 5,
+          "description": "How many times a failed run starts again. Defaults to 0."
+        },
+        "paused": {
+          "type": "boolean",
+          "description": "true starts no scheduled run and refuses Run now. Defaults to false."
+        },
+        "env": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object",
+          "description": "Variables with their values. A value can refer to a secret of the environment as ${{ secrets.NAME }} and to an output of a service as ${{ service.NAME }}; references resolve at deploy time."
+        },
+        "regions": {
+          "additionalProperties": {
+            "$ref": "#/$defs/CronRegion"
+          },
+          "type": "object",
+          "description": "Regions the cron job runs in keyed by region name. At least one. Each region runs the schedule on its own, so a job in two regions runs twice per scheduled time."
+        },
+        "environments": {
+          "additionalProperties": {
+            "$ref": "#/$defs/CronOverride"
+          },
+          "type": "object",
+          "description": "Per-environment overrides keyed by environment name."
+        },
+        "observability": {
+          "$ref": "#/$defs/Observability",
+          "description": "Automatic OpenTelemetry SDK environment configuration, enabled by default."
+        }
+      },
+      "required": [
+        "schedule"
+      ],
+      "additionalProperties": false,
+      "type": "object"
+    },
+    "CronRegion": {
+      "properties": {
+        "cpu": {
+          "type": "string",
+          "pattern": "^((1\\d{2}|[2-9]\\d{2}|1\\d{3}|2000)m|0?\\.[1-9]\\d*|1(\\.\\d+)?|2(\\.0+)?)$",
+          "description": "CPU of a run, from 100m to 2000m, as whole millicores such as 250m or cores such as 0.5."
+        },
+        "memory": {
+          "type": "string",
+          "pattern": "^((3[2-9]|[4-9]\\d|[1-9]\\d{2}|[1-3]\\d{3}|40[0-8]\\d|409[0-6])Mi|([1-3](\\.\\d+)?|4(\\.0+)?)Gi)$",
+          "description": "Memory of a run, from 32Mi to 4Gi, as whole mebibytes such as 512Mi or gibibytes such as 1.5Gi."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object"
+    },
+    "CronOverride": {
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "description": "false excludes the cron job from this environment."
+        },
+        "dockerfile": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Dockerfile path relative to context."
+        },
+        "context": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Build context relative to the file."
+        },
+        "image": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Public image reference."
+        },
+        "command": {
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "type": [
+            "array",
+            "null"
+          ],
+          "maxItems": 100,
+          "description": "Replaces the cron job's command."
+        },
+        "args": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ],
+          "maxItems": 100,
+          "description": "Replaces the cron job's args."
+        },
+        "schedule": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Replaces the cron job's schedule."
+        },
+        "timezone": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 64,
+          "description": "Replaces the cron job's time zone."
+        },
+        "timeout": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1,
+          "maximum": 86400,
+          "description": "Replaces the cron job's timeout in seconds."
+        },
+        "retries": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 5,
+          "description": "Replaces the cron job's retries."
+        },
+        "paused": {
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "description": "Pauses or resumes the cron job in this environment."
+        },
+        "env": {
+          "additionalProperties": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "type": [
+            "object",
+            "null"
+          ],
+          "description": "Environment variables to merge. null removes one."
+        },
+        "regions": {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/OverrideCronRegion"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "type": [
+            "object",
+            "null"
+          ],
+          "description": "Region fields to merge keyed by region name."
+        },
+        "observability": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/OverrideObservability"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Automatic OpenTelemetry SDK environment configuration, enabled by default."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object"
+    },
+    "OverrideCronRegion": {
+      "properties": {
+        "cpu": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^((1\\d{2}|[2-9]\\d{2}|1\\d{3}|2000)m|0?\\.[1-9]\\d*|1(\\.\\d+)?|2(\\.0+)?)$",
+          "description": "CPU of a run, from 100m to 2000m, as whole millicores such as 250m or cores such as 0.5."
+        },
+        "memory": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^((3[2-9]|[4-9]\\d|[1-9]\\d{2}|[1-3]\\d{3}|40[0-8]\\d|409[0-6])Mi|([1-3](\\.\\d+)?|4(\\.0+)?)Gi)$",
+          "description": "Memory of a run, from 32Mi to 4Gi, as whole mebibytes such as 512Mi or gibibytes such as 1.5Gi."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object"
+    },
     "Autoscaling": {
       "properties": {
         "cpuTarget": {
@@ -554,16 +821,34 @@
         "pattern": "^[a-z]([-a-z0-9]*[a-z0-9])?$"
       },
       "type": "object",
-      "description": "Services keyed by name, a DNS label that is also the private hostname. The name is the identity: renaming is a delete and a create."
+      "description": "Services keyed by name, a DNS label that is also the private hostname. The name is the identity: renaming is a delete and a create. A file without services runs none."
+    },
+    "crons": {
+      "additionalProperties": {
+        "$ref": "#/$defs/Cron"
+      },
+      "propertyNames": {
+        "maxLength": 63,
+        "pattern": "^[a-z]([-a-z0-9]*[a-z0-9])?$"
+      },
+      "type": "object",
+      "description": "Cron jobs keyed by name, a DNS label no service uses. The name is the identity: renaming is a delete and a create. A file without crons runs none."
     }
   },
   "additionalProperties": false,
   "type": "object",
   "required": [
     "version",
-    "partial",
-    "services"
+    "partial"
+  ],
+  "anyOf": [
+    {
+      "required": ["services"]
+    },
+    {
+      "required": ["crons"]
+    }
   ],
   "title": "loco.yaml",
-  "description": "Services a Loco workspace runs, with per-environment overrides."
+  "description": "Services and cron jobs a Loco workspace runs, with per-environment overrides."
 }
