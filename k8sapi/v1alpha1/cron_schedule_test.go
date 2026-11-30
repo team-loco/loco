@@ -48,6 +48,24 @@ func TestParseCronScheduleTimeZone(t *testing.T) {
 	}
 }
 
+func TestCronScheduleMatchesTheDayOfTheMonthOrTheDayOfTheWeek(t *testing.T) {
+	schedule, err := ParseCronSchedule("0 0 13 * FRI", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := time.Date(2026, time.November, 30, 0, 0, 0, 0, time.UTC)
+	want := []time.Time{
+		time.Date(2026, time.December, 4, 0, 0, 0, 0, time.UTC),
+		time.Date(2026, time.December, 11, 0, 0, 0, 0, time.UTC),
+		time.Date(2026, time.December, 13, 0, 0, 0, 0, time.UTC),
+	}
+	for _, next := range want {
+		if at = schedule.Next(at); !at.Equal(next) {
+			t.Fatalf("Next = %s, want %s: Fridays and the 13th both match", at, next)
+		}
+	}
+}
+
 func TestCronScheduleAcrossDaylightSaving(t *testing.T) {
 	schedule, err := ParseCronSchedule("30 2 * * *", "America/New_York")
 	if err != nil {
