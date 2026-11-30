@@ -27,6 +27,7 @@ import { ResourceStatusBadge } from "@/components/design/StatusBadge";
 import { useOrgWorkspace } from "@/context/ContextProvider";
 import { NEEDS_ADMIN, NEEDS_WRITE, scopeLevel, useMyScopes } from "@/hooks/useMyScopes";
 import { useNow } from "@/hooks/useNow";
+import { useWidth } from "@/hooks/useWidth";
 import { workspaceResourcesKey, workspaceResourcesOptions } from "@/hooks/workspaceResources";
 import { configuredCron } from "@/lib/cron";
 import { deploymentRegions, getCronSpec } from "@/lib/deployment-utils";
@@ -34,11 +35,10 @@ import { toastConnectError } from "@/lib/error-handler";
 import { environmentStatus } from "@/lib/resource-status";
 import { buildLogsPath, observabilityPath, resourcePath, resourcesPath, withEnv } from "@/lib/routes";
 import { toast } from "@/lib/toast";
-import { tsMs } from "@/lib/time";
 import { queryStr, quoteValue } from "@/pages/observability/query";
 import { DeploymentsSection } from "@/pages/resource/DeploymentsSection";
 import { RollbackDialogContent } from "@/pages/resource/Dialogs";
-import { buildRegions, canRollBackTo, type RegionView } from "@/pages/resource/model";
+import { buildRegions, rollbackChoices, specChoices, type RegionView } from "@/pages/resource/model";
 import { createDeployments } from "@/pages/resource/redeploy";
 import { Switcher } from "@/pages/resource/ResourceHeader";
 import { SpecDialogContent } from "@/pages/resource/SpecDialog";
@@ -75,6 +75,7 @@ export function CronPage({
 	const transport = useTransport();
 	const queryClient = useQueryClient();
 	const nowMs = useNow(CLOCK_TICK_MS).getTime();
+	const [titleWidth, measureTitle] = useWidth();
 	const { resourceLevel } = useMyScopes();
 	const [{ run: runId, env }, setParams] = useQueryStates({ run: RUN_PARAMS.run, env: parseAsString });
 	const [modal, setModal] = useState<Modal | null>(null);
@@ -121,23 +122,8 @@ export function CronPage({
 			}))
 		: [];
 	const regionNames = regions.map((r) => r.name);
-	const specDeployments = [
-		...new Map(
-			[
-				...(modal?.kind === "spec" ? modal.shown : []),
-				...regions.flatMap((r) => [r.current ?? [], ...r.history].flat()),
-			]
-				.toSorted((a, b) => tsMs(b.createdAt) - tsMs(a.createdAt))
-				.map((d) => [d.id, d]),
-		).values(),
-	];
-	const rollbackOptions = (target: Deployment) => {
-		const names = deploymentRegions(target);
-		const inRegions = regions.filter((r) => names.includes(r.name));
-		return specDeployments.filter(
-			(d) => deploymentRegions(d).join() === names.join() && inRegions.every((r) => canRollBackTo(d, r)),
-		);
-	};
+	const specDeployments = specChoices(modal?.kind === "spec" ? modal.shown : [], [], regions);
+	const rollbackOptions = (target: Deployment) => rollbackChoices(target, regions, specDeployments);
 
 	const handleRollback = async (target: Deployment) => {
 		if (!canWrite) return;
@@ -163,6 +149,7 @@ export function CronPage({
 		}
 	};
 
+	const canAct = canWrite && !actions.pending && environmentId !== undefined;
 	const writeHint = canWrite ? undefined : NEEDS_WRITE;
 	return (
 		<Page className="gap-5">
@@ -170,10 +157,13 @@ export function CronPage({
 				<div className="flex min-w-0 grow basis-64 flex-col gap-2">
 					<div className="flex flex-wrap items-center gap-3">
 						<div className="flex items-center gap-1">
-							<h1 className="m-0 text-[28px] leading-[1.15] font-normal tracking-[-0.03em] break-all">
+							<h1
+								ref={measureTitle}
+								className="m-0 text-[28px] leading-[1.15] font-normal tracking-[-0.03em] break-all"
+							>
 								{resource.name}
 							</h1>
-							<Switcher items={switcher} currentId={resource.id} offset={0} />
+							<Switcher items={switcher} currentId={resource.id} offset={titleWidth + 4} />
 						</div>
 						<ResourceStatusBadge status={environment?.status} />
 					</div>
@@ -182,7 +172,7 @@ export function CronPage({
 				<div className="flex max-w-full shrink-0 flex-wrap items-center gap-2">
 					<Button
 						size="sm"
-						disabled={!canWrite || paused || actions.pending || environmentId === undefined}
+						disabled={!canAct || paused}
 						title={writeHint ?? (paused ? "Resume the cron job to run it" : undefined)}
 						onClick={() => void actions.runNow()}
 					>
@@ -192,7 +182,7 @@ export function CronPage({
 					<Button
 						variant="outline"
 						size="sm"
-						disabled={!canWrite || actions.pending || environmentId === undefined}
+						disabled={!canAct}
 						title={writeHint}
 						onClick={() => void actions.setPaused(!paused)}
 					>

@@ -16,7 +16,7 @@ import {
 
 import { useEnvironments } from "@/hooks/useEnvironment";
 import { needsAttention } from "@/lib/alerts";
-import { deploymentImage, isInFlight, placementIn } from "@/lib/deployment-utils";
+import { deploymentImage, deploymentRegions, isInFlight, placementIn } from "@/lib/deployment-utils";
 import { imageTag } from "@/lib/image";
 import { environmentStatus } from "@/lib/resource-status";
 import { maybeTsMs, tsMs } from "@/lib/time";
@@ -276,4 +276,32 @@ export function useResourceData(resourceId: string) {
 			null,
 		refresh,
 	};
+}
+
+/** The deployments the spec dialog can pick, newest first: the ones it shows and each region's history. */
+export function specChoices(
+	shown: readonly Deployment[],
+	currents: readonly Deployment[],
+	regions: readonly RegionView[],
+): Deployment[] {
+	return [
+		...new Map(
+			[...shown, ...currents, ...regions.flatMap((r) => r.history)]
+				.toSorted((a, b) => tsMs(b.createdAt) - tsMs(a.createdAt))
+				.map((d) => [d.id, d]),
+		).values(),
+	];
+}
+
+/** The deployments that run in the same regions as `target` and can be rolled back to. */
+export function rollbackChoices(
+	target: Deployment,
+	regions: readonly RegionView[],
+	choices: readonly Deployment[],
+): Deployment[] {
+	const names = deploymentRegions(target);
+	const targetRegions = regions.filter((r) => names.includes(r.name));
+	return choices.filter(
+		(d) => deploymentRegions(d).join() === names.join() && targetRegions.every((r) => canRollBackTo(d, r)),
+	);
 }

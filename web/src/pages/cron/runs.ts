@@ -1,12 +1,14 @@
-import { CronRunOutcome, type CronRun } from "@gen/loco/deployment/v1/cron_pb";
+import { CronRunOutcome, CronRunTrigger, type CronRun } from "@gen/loco/deployment/v1/cron_pb";
 
+import { principalLabel } from "@/lib/deployment-utils";
 import { maybeTsMs, shortDurationLabel } from "@/lib/time";
 
 export const ALL = "all";
 
 export const OUTCOME_FILTERS: { value: string; label: string; outcomes: CronRunOutcome[] }[] = [
 	{ value: ALL, label: "All runs", outcomes: [] },
-	{ value: "running", label: "Running", outcomes: [CronRunOutcome.PENDING, CronRunOutcome.RUNNING] },
+	{ value: "queued", label: "Queued", outcomes: [CronRunOutcome.PENDING] },
+	{ value: "running", label: "Running", outcomes: [CronRunOutcome.RUNNING] },
 	{ value: "succeeded", label: "Succeeded", outcomes: [CronRunOutcome.SUCCEEDED] },
 	{ value: "failed", label: "Failed", outcomes: [CronRunOutcome.FAILED, CronRunOutcome.TIMED_OUT] },
 	{ value: "canceled", label: "Canceled", outcomes: [CronRunOutcome.CANCELED] },
@@ -39,4 +41,15 @@ export function relativeLabel(ms: number, nowMs: number): string {
 	if (Math.abs(diff) < 60_000) return diff >= 0 ? "in under a minute" : "just now";
 	const short = shortDurationLabel(Math.abs(diff));
 	return diff >= 0 ? `in ${short}` : `${short} ago`;
+}
+
+/** Whether a run still holds its job's single run slot. */
+export function isActiveOutcome(outcome: CronRunOutcome): boolean {
+	return outcome === CronRunOutcome.PENDING || outcome === CronRunOutcome.RUNNING;
+}
+
+/** What started a run: the schedule, or Run now with the person who pressed it. */
+export function triggerLabel(run: CronRun): string {
+	if (run.trigger !== CronRunTrigger.MANUAL) return "Schedule";
+	return run.requestedBy === undefined ? "Run now" : `Run now by ${principalLabel(run.requestedBy)}`;
 }

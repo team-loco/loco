@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { describeSchedule, scheduleError, scheduleSummary } from "./cron";
+import { describeSchedule, scheduleError } from "./cron";
 
 describe("describeSchedule", () => {
 	test("reads common expressions in words", () => {
@@ -35,12 +35,5 @@ describe("scheduleError", () => {
 		expect(scheduleError("")).not.toBeNull();
 		expect(scheduleError("0 3 * *")).not.toBeNull();
 		expect(scheduleError("@sometimes")).not.toBeNull();
-	});
-});
-
-describe("scheduleSummary", () => {
-	test("adds the time zone to a reading", () => {
-		expect(scheduleSummary("0 3 * * *", "Europe/Berlin")).toBe("Every day at 03:00 (Europe/Berlin)");
-		expect(scheduleSummary("0 3 * * *", "")).toBe("Every day at 03:00 (UTC)");
 	});
 });

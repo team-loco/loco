@@ -55,7 +55,11 @@ export function CronSummary({
 	const timeZone = config?.timeZone ?? version?.timeZone ?? "";
 	const retries = config?.retries ?? version?.retries;
 	const timeout = config?.timeoutSeconds ?? version?.timeoutSeconds;
-	const size = Object.values(config?.regions ?? {})[0] ?? Object.values(version?.regions ?? {})[0];
+	const sizeOf = (size: { cpu?: string | undefined; memory?: string | undefined }) =>
+		`${formatCpu(parseCpuMilli(size.cpu ?? ""))}, ${formatMemory(parseMemMi(size.memory ?? ""))}`;
+	const sized = config === undefined ? Object.entries(version?.regions ?? {}) : Object.entries(config.regions);
+	const bySize = sized.map(([name, size]) => [name, sizeOf(size)]);
+	const sameSize = new Set(bySize.map(([, size]) => size)).size <= 1;
 	const regions = environment?.regions ?? [];
 	const configured = Object.entries(config?.regions ?? {})
 		.filter(([, target]) => target.enabled)
@@ -71,10 +75,15 @@ export function CronSummary({
 				<Stat label="Retries">{retries === undefined ? "—" : retries.toString()}</Stat>
 				<Stat label="Time limit">{timeout === undefined ? "—" : durationLabel(timeout * 1000)}</Stat>
 				<Stat label="Size of a run">
-					<span className="font-mono text-[13px]">
-						{size === undefined
-							? "—"
-							: `${formatCpu(parseCpuMilli(size.cpu ?? ""))}, ${formatMemory(parseMemMi(size.memory ?? ""))}`}
+					<span className="flex flex-col font-mono text-[13px]">
+						{bySize.length === 0 && "—"}
+						{sameSize
+							? bySize[0]?.[1]
+							: bySize.map(([name, size]) => (
+									<span key={name}>
+										{name}: {size}
+									</span>
+								))}
 					</span>
 				</Stat>
 			</dl>

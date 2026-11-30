@@ -1,8 +1,18 @@
-import type { CronRunOutcome } from "@gen/loco/deployment/v1/cron_pb";
+import { CronRunOutcome } from "@gen/loco/deployment/v1/cron_pb";
 
-import { StatusBadge } from "@/components/design/StatusBadge";
-import { outcomeStyle } from "@/lib/cron";
+import { StatusBadge, type StatusStyle } from "@/components/design/StatusBadge";
+
+const UNKNOWN: StatusStyle = { label: "Unknown", glyph: "off" };
+
+const OUTCOMES: Partial<Record<CronRunOutcome, StatusStyle>> = {
+	[CronRunOutcome.PENDING]: { label: "Queued", glyph: "draft" },
+	[CronRunOutcome.RUNNING]: { label: "Running", glyph: "spin" },
+	[CronRunOutcome.SUCCEEDED]: { label: "Succeeded", glyph: "ok" },
+	[CronRunOutcome.FAILED]: { label: "Failed", glyph: "err" },
+	[CronRunOutcome.TIMED_OUT]: { label: "Timed out", glyph: "err" },
+	[CronRunOutcome.CANCELED]: { label: "Canceled", glyph: "off" },
+};
 
 export function OutcomeBadge({ outcome }: { outcome: CronRunOutcome }) {
-	return <StatusBadge {...outcomeStyle(outcome)} />;
+	return <StatusBadge {...(OUTCOMES[outcome] ?? UNKNOWN)} />;
 }

@@ -37,13 +37,9 @@ export function useCronActions(resourceId: string, environmentId: string, name: 
 
 	return {
 		pending: trigger.isPending || pause.isPending || cancel.isPending,
-		runNow: async (region?: string) => {
+		runNow: async () => {
 			try {
-				const { runs } = await trigger.mutateAsync({
-					resourceId,
-					environmentId,
-					...(region === undefined ? {} : { region }),
-				});
+				const { runs } = await trigger.mutateAsync({ resourceId, environmentId });
 				toast.success(runs.length > 1 ? `Queued ${runs.length.toString()} runs of ${name}` : `Queued a run of ${name}`);
 				await refreshAll();
 			} catch (err) {

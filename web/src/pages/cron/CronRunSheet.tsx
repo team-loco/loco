@@ -3,7 +3,7 @@ import { ScrollTextIcon, XIcon } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router";
 import { LogOrder } from "@gen/loco/observability/v1/observability_pb";
-import { CronRunTrigger, type CronRun, type CronRunAttempt } from "@gen/loco/deployment/v1/cron_pb";
+import type { CronRun, CronRunAttempt } from "@gen/loco/deployment/v1/cron_pb";
 import { getCronRun } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
 
 import { Button } from "@/components/design/Button";
@@ -14,8 +14,6 @@ import { Skeleton } from "@/components/design/Skeleton";
 import { ToggleGroup, ToggleGroupItem } from "@/components/design/ToggleGroup";
 import { NEEDS_WRITE } from "@/hooks/useMyScopes";
 import { useQueryLogs } from "@/hooks/useQueryLogs";
-import { isActiveOutcome } from "@/lib/cron";
-import { principalLabel } from "@/lib/deployment-utils";
 import { formatClock, formatDateTime, maybeTsMs, msToTimestamp } from "@/lib/time";
 import { useTimePreferences } from "@/lib/use-time-preferences";
 import { formatShortId } from "@/lib/utils";
@@ -23,7 +21,7 @@ import { LevelBadge } from "@/pages/observability/format";
 import { logLevel } from "@/pages/observability/query";
 
 import { OutcomeBadge } from "./OutcomeBadge";
-import { durationLabel, runDurationMs } from "./runs";
+import { durationLabel, isActiveOutcome, runDurationMs, triggerLabel } from "./runs";
 
 const POLL_MS = 5_000;
 const LOG_LINES = 200;
@@ -146,13 +144,7 @@ function RunBody({
 				<Fact term="Region">
 					<span className="font-mono text-[12.5px]">{run.region}</span>
 				</Fact>
-				<Fact term="Started by">
-					{run.trigger === CronRunTrigger.MANUAL
-						? run.requestedBy === undefined
-							? "Run now"
-							: `Run now by ${principalLabel(run.requestedBy)}`
-						: "Schedule"}
-				</Fact>
+				<Fact term="Started by">{triggerLabel(run)}</Fact>
 				<Fact term="Scheduled">{when(run.scheduledAt)}</Fact>
 				<Fact term="Started">{when(run.startedAt)}</Fact>
 				<Fact term="Finished">{when(run.finishedAt)}</Fact>

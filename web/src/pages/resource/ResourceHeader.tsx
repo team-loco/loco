@@ -36,7 +36,7 @@ import { useWidth } from "@/hooks/useWidth";
 
 import { isDeployed, type RegionView } from "./model";
 
-export interface SwitcherItem {
+interface SwitcherItem {
 	id: string;
 	name: string;
 	description: string;

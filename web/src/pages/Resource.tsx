@@ -37,7 +37,6 @@ import { configuredRegions, resourceConfiguration } from "@/lib/resource-regions
 import { environmentStatus } from "@/lib/resource-status";
 import { activitySearch, buildLogsPath, observabilityPath, resourcePath, resourcesPath, withEnv } from "@/lib/routes";
 import { runtimeEvent } from "@/lib/runtime-events";
-import { tsMs } from "@/lib/time";
 import { NoticeBanner, SecretsChangedNotice } from "@/pages/resource/Banners";
 import { DeploymentsSection } from "@/pages/resource/DeploymentsSection";
 import { createDeployments, currentSources, toastRedeploying, type DeploymentSource } from "@/pages/resource/redeploy";
@@ -48,7 +47,8 @@ import { METRIC_RANGES } from "@/pages/resource/metric";
 import {
 	buildRegions,
 	changedSecrets,
-	canRollBackTo,
+	rollbackChoices,
+	specChoices,
 	depTag,
 	focusRegion,
 	isDeployed,
@@ -183,7 +183,18 @@ function ResourcePage({ resourceId }: { resourceId: string }) {
 		void setParams({ tab: next }, { history: "push" });
 	};
 
-	if (isLoading || configQuery.isPending) return <ResourceSkeleton />;
+	if (isLoading) return <ResourceSkeleton />;
+	if (loaded?.type === ResourceType.CRON)
+		return (
+			<CronPage
+				resource={loaded}
+				environmentId={environmentId}
+				deployments={deployments}
+				currentDeployments={currentDeployments}
+				refresh={refresh}
+			/>
+		);
+	if (configQuery.isPending) return <ResourceSkeleton />;
 	if (configQuery.error !== null)
 		return (
 			<Page>
@@ -207,17 +218,6 @@ function ResourcePage({ resourceId }: { resourceId: string }) {
 			</Page>
 		);
 	}
-
-	if (resource.type === ResourceType.CRON)
-		return (
-			<CronPage
-				resource={resource}
-				environmentId={environmentId}
-				deployments={deployments}
-				currentDeployments={currentDeployments}
-				refresh={refresh}
-			/>
-		);
 
 	const environment = environmentStatus(resource, environmentId);
 	const configuration = resourceConfiguration(resource, environmentId ?? "");
@@ -284,22 +284,8 @@ function ResourcePage({ resourceId }: { resourceId: string }) {
 	const problem = problemRegion === undefined ? undefined : regionProblem(problemRegion);
 	const focus = focusRegion(regions);
 	const rollbackTarget = focus?.lastGood;
-	const specDeployments = [
-		...new Map(
-			[...(modal?.kind === "spec" ? modal.shown : []), ...currents, ...regions.flatMap((r) => r.history)]
-				.toSorted((a, b) => tsMs(b.createdAt) - tsMs(a.createdAt))
-				.map((d) => [d.id, d]),
-		).values(),
-	];
-
-	/** The deployments that run in the same regions as `target` and can be rolled back to. */
-	const rollbackOptions = (target: Deployment) => {
-		const names = deploymentRegions(target);
-		const targetRegions = regions.filter((r) => names.includes(r.name));
-		return specDeployments.filter(
-			(d) => deploymentRegions(d).join() === names.join() && targetRegions.every((r) => canRollBackTo(d, r)),
-		);
-	};
+	const specDeployments = specChoices(modal?.kind === "spec" ? modal.shown : [], currents, regions);
+	const rollbackOptions = (target: Deployment) => rollbackChoices(target, regions, specDeployments);
 
 	const redeployFrom = async (sources: DeploymentSource[], trigger: DeploymentTrigger) => {
 		const failures = await createDeployments(deploy.mutateAsync, resourceId, sources, trigger);

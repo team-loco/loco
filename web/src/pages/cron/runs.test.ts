@@ -8,6 +8,7 @@ import { durationLabel, filterOutcomes, relativeLabel, runDurationMs } from "./r
 describe("filterOutcomes", () => {
 	test("groups the failing outcomes and lists every run for All", () => {
 		expect(filterOutcomes("failed")).toEqual([CronRunOutcome.FAILED, CronRunOutcome.TIMED_OUT]);
+		expect(filterOutcomes("queued")).toEqual([CronRunOutcome.PENDING]);
 		expect(filterOutcomes("all")).toEqual([]);
 		expect(filterOutcomes("unknown")).toEqual([]);
 	});
