@@ -12,7 +12,7 @@ func TestWithTxRunsATransactionAgainAfterADeadlock(t *testing.T) {
 	t.Parallel()
 	pool := dbtest.NewPool(t)
 	ctx := t.Context()
-	firstHeld, otherHeld := make(chan struct{}), make(chan struct{})
+	firstHeld := make(chan struct{})
 	otherDone := make(chan error, 1)
 	go func() {
 		<-firstHeld
@@ -31,7 +31,6 @@ func TestWithTxRunsATransactionAgainAfterADeadlock(t *testing.T) {
 			otherDone <- err
 			return
 		}
-		close(otherHeld)
 		if _, err = tx.Exec(ctx, "SELECT pg_advisory_xact_lock(1)"); err != nil {
 			otherDone <- err
 			return
@@ -47,7 +46,6 @@ func TestWithTxRunsATransactionAgainAfterADeadlock(t *testing.T) {
 		}
 		if attempts == 1 {
 			close(firstHeld)
-			<-otherHeld
 			dbtest.WaitForLockWaiters(t, pool, 1)
 		}
 		_, lockErr := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(2)")
