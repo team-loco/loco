@@ -4,6 +4,7 @@ import { ChevronRightIcon, CircleAlertIcon, PlusIcon, MinusIcon } from "lucide-r
 import { parseAsString, useQueryStates } from "nuqs";
 import { Badge } from "@/components/design/Badge";
 import { Button } from "@/components/design/Button";
+import { CopyButton } from "@/components/design/CopyButton";
 import { CopyId } from "@/components/design/CopyId";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/design/Tabs";
 import { formatClock } from "@/lib/time";
@@ -51,6 +52,9 @@ export function SpanPanel({
 			: `${key} isn't an attribute`;
 	const cause = useMemo(() => failingSpan(trace, selected), [trace, selected]);
 	const tabs = spanAttributes(selected);
+	const stack = selected.events.find((event) => event.attributes["exception.stacktrace"])?.attributes[
+		"exception.stacktrace"
+	];
 	const tabNames = [
 		...ATTRIBUTE_TABS.slice(0, 1),
 		...(selected.links.length > 0 ? ["Links"] : []),
@@ -61,7 +65,9 @@ export function SpanPanel({
 		trace.duration === 0n ? 100 : Math.round((Number(selected.durationNanos) / Number(trace.duration)) * 100);
 	const resource = resourceById.get(selected.resourceId);
 	const resourceFilter: DetailFilter | undefined = installation
-		? { key: "component", value: selected.serviceName }
+		? selected.serviceName === ""
+			? undefined
+			: { key: "component", value: selected.serviceName }
 		: resource && { key: "resource", value: resource.slug };
 	const facts: {
 		label: string;
@@ -160,6 +166,16 @@ export function SpanPanel({
 				>
 					{selected.statusMessage}
 				</pre>
+			)}
+			{stack !== undefined && (
+				<div className="relative min-w-0 rounded-lg border border-bad-fg/25 bg-bad-bg">
+					<div className="absolute top-1.5 right-1.5">
+						<CopyButton text={stack} name="Copy stack trace" toastText="Copied stack trace" />
+					</div>
+					<pre className="m-0 max-h-[360px] overflow-auto px-3 py-2.5 pr-24 font-mono text-[12px] whitespace-pre-wrap text-bad-fg [overflow-wrap:anywhere]">
+						{stack}
+					</pre>
+				</div>
 			)}
 			<section aria-label="Span attributes" className="min-w-0">
 				<Tabs

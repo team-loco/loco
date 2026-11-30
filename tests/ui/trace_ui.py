@@ -554,6 +554,10 @@ with session(out) as browser:
     expect(
         drawer.get_by_text("Payment authorization timed out after 90 ms", exact=True)
     ).to_be_visible()
+    stack = spans[10]["events"][1]["attributes"]["exception.stacktrace"]
+    expect(drawer.locator("pre").filter(has_text="TimeoutError")).to_have_text(stack)
+    drawer.get_by_role("button", name="Copy stack trace", exact=True).click()
+    assert copied_text(page) == stack
     attributes = drawer.get_by_role("region", name="Span attributes")
     expect(details.get_by_text(spans[10]["spanId"], exact=True)).to_be_visible()
 
