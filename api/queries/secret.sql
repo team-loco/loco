@@ -104,11 +104,11 @@ WHERE s.environment_id = sqlc.arg(environment_id)
 
 -- name: ListEnvironmentTargets :many
 -- Every resource of the workspace with what references to it read in the environment: its latest
--- deployment there that was not canceled, and its primary domain there.
+-- deployment there that was not canceled, and its domain there.
 SELECT r.id, r.slug, r.type,
        d.spec AS deployment_spec,
        d.secret_env AS secret_env,
-       dom.domain AS primary_domain
+       dom.domain AS domain
 FROM resources r
 LEFT JOIN LATERAL (
     SELECT dd.spec, dd.secret_env FROM deployments dd
@@ -117,6 +117,6 @@ LEFT JOIN LATERAL (
     LIMIT 1
 ) d ON true
 LEFT JOIN resource_domains dom
-    ON dom.resource_id = r.id AND dom.environment_id = sqlc.arg(environment_id) AND dom.is_primary
+    ON dom.resource_id = r.id AND dom.environment_id = sqlc.arg(environment_id)
 WHERE r.workspace_id = sqlc.arg(workspace_id)
 ORDER BY r.slug;

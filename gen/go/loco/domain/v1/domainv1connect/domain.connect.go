@@ -33,9 +33,6 @@ const (
 	// DomainServiceUpdateResourceDomainProcedure is the procedure name of the DomainService's
 	// UpdateResourceDomain RPC.
 	DomainServiceUpdateResourceDomainProcedure = "/loco.domain.v1.DomainService/UpdateResourceDomain"
-	// DomainServiceSetPrimaryResourceDomainProcedure is the procedure name of the DomainService's
-	// SetPrimaryResourceDomain RPC.
-	DomainServiceSetPrimaryResourceDomainProcedure = "/loco.domain.v1.DomainService/SetPrimaryResourceDomain"
 	// DomainServiceDeleteResourceDomainProcedure is the procedure name of the DomainService's
 	// DeleteResourceDomain RPC.
 	DomainServiceDeleteResourceDomainProcedure = "/loco.domain.v1.DomainService/DeleteResourceDomain"
@@ -66,13 +63,6 @@ var (
 			Procedure:  DomainServiceUpdateResourceDomainProcedure,
 		}
 	})
-	domainServiceSetPrimaryResourceDomainSpec = sync.OnceValue(func() connect.Spec {
-		return connect.Spec{
-			StreamType: connect.StreamTypeUnary,
-			Schema:     v1.File_loco_domain_v1_domain_proto.Services().ByName("DomainService").Methods().ByName("SetPrimaryResourceDomain"),
-			Procedure:  DomainServiceSetPrimaryResourceDomainProcedure,
-		}
-	})
 	domainServiceDeleteResourceDomainSpec = sync.OnceValue(func() connect.Spec {
 		return connect.Spec{
 			StreamType: connect.StreamTypeUnary,
@@ -98,8 +88,6 @@ type DomainServiceClient interface {
 	CreateResourceDomain(context.Context, *v1.CreateResourceDomainRequest) (*v1.CreateResourceDomainResponse, error)
 	// UpdateResourceDomain updates a resource's domain configuration.
 	UpdateResourceDomain(context.Context, *v1.UpdateResourceDomainRequest) (*v1.UpdateResourceDomainResponse, error)
-	// SetPrimaryResourceDomain sets the primary domain for a resource.
-	SetPrimaryResourceDomain(context.Context, *v1.SetPrimaryResourceDomainRequest) (*v1.SetPrimaryResourceDomainResponse, error)
 	// DeleteResourceDomain removes a domain from a resource.
 	DeleteResourceDomain(context.Context, *v1.DeleteResourceDomainRequest) (*v1.DeleteResourceDomainResponse, error)
 	// Queries
@@ -122,8 +110,6 @@ type DomainServiceHandler interface {
 	CreateResourceDomain(context.Context, *v1.CreateResourceDomainRequest) (*v1.CreateResourceDomainResponse, error)
 	// UpdateResourceDomain updates a resource's domain configuration.
 	UpdateResourceDomain(context.Context, *v1.UpdateResourceDomainRequest) (*v1.UpdateResourceDomainResponse, error)
-	// SetPrimaryResourceDomain sets the primary domain for a resource.
-	SetPrimaryResourceDomain(context.Context, *v1.SetPrimaryResourceDomainRequest) (*v1.SetPrimaryResourceDomainResponse, error)
 	// DeleteResourceDomain removes a domain from a resource.
 	DeleteResourceDomain(context.Context, *v1.DeleteResourceDomainRequest) (*v1.DeleteResourceDomainResponse, error)
 	// Queries
@@ -139,7 +125,6 @@ func RegisterDomainServiceHandler(server *connect.Server, svc DomainServiceHandl
 		connect.Method{Spec: domainServiceListAppDomainsSpec(), Handler: adapter.listAppDomains},
 		connect.Method{Spec: domainServiceCreateResourceDomainSpec(), Handler: adapter.createResourceDomain},
 		connect.Method{Spec: domainServiceUpdateResourceDomainSpec(), Handler: adapter.updateResourceDomain},
-		connect.Method{Spec: domainServiceSetPrimaryResourceDomainSpec(), Handler: adapter.setPrimaryResourceDomain},
 		connect.Method{Spec: domainServiceDeleteResourceDomainSpec(), Handler: adapter.deleteResourceDomain},
 		connect.Method{Spec: domainServiceCheckDomainAvailabilitySpec(), Handler: adapter.checkDomainAvailability},
 	)
@@ -158,10 +143,6 @@ func (UnimplementedDomainServiceHandler) CreateResourceDomain(context.Context, *
 
 func (UnimplementedDomainServiceHandler) UpdateResourceDomain(context.Context, *v1.UpdateResourceDomainRequest) (*v1.UpdateResourceDomainResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "loco.domain.v1.DomainService.UpdateResourceDomain is not implemented")
-}
-
-func (UnimplementedDomainServiceHandler) SetPrimaryResourceDomain(context.Context, *v1.SetPrimaryResourceDomainRequest) (*v1.SetPrimaryResourceDomainResponse, error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, "loco.domain.v1.DomainService.SetPrimaryResourceDomain is not implemented")
 }
 
 func (UnimplementedDomainServiceHandler) DeleteResourceDomain(context.Context, *v1.DeleteResourceDomainRequest) (*v1.DeleteResourceDomainResponse, error) {
@@ -195,14 +176,6 @@ func (c *domainServiceClient) CreateResourceDomain(ctx context.Context, req *v1.
 func (c *domainServiceClient) UpdateResourceDomain(ctx context.Context, req *v1.UpdateResourceDomainRequest) (*v1.UpdateResourceDomainResponse, error) {
 	var res v1.UpdateResourceDomainResponse
 	if err := c.client.CallUnary(ctx, domainServiceUpdateResourceDomainSpec(), req, &res); err != nil {
-		return nil, err
-	}
-	return &res, nil
-}
-
-func (c *domainServiceClient) SetPrimaryResourceDomain(ctx context.Context, req *v1.SetPrimaryResourceDomainRequest) (*v1.SetPrimaryResourceDomainResponse, error) {
-	var res v1.SetPrimaryResourceDomainResponse
-	if err := c.client.CallUnary(ctx, domainServiceSetPrimaryResourceDomainSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
@@ -256,18 +229,6 @@ func (h domainServiceHandler) updateResourceDomain(ctx context.Context, _ connec
 		return err
 	}
 	res, err := h.svc.UpdateResourceDomain(ctx, &req)
-	if err != nil {
-		return err
-	}
-	return stream.Send(res)
-}
-
-func (h domainServiceHandler) setPrimaryResourceDomain(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
-	var req v1.SetPrimaryResourceDomainRequest
-	if err := stream.Receive(&req); err != nil {
-		return err
-	}
-	res, err := h.svc.SetPrimaryResourceDomain(ctx, &req)
 	if err != nil {
 		return err
 	}

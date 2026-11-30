@@ -184,13 +184,12 @@ type Querier interface {
 	GetOrganizationIDByWorkspaceID(ctx context.Context, id uuid.UUID) (uuid.UUID, error)
 	GetPlacementTraceparent(ctx context.Context, id uuid.UUID) (*string, error)
 	GetPreviousPlacementRollout(ctx context.Context, arg GetPreviousPlacementRolloutParams) ([]byte, error)
-	GetPrimaryResourceDomain(ctx context.Context, arg GetPrimaryResourceDomainParams) (string, error)
 	GetRegistryGrant(ctx context.Context, arg GetRegistryGrantParams) (GetRegistryGrantRow, error)
 	GetResourceByID(ctx context.Context, id uuid.UUID) (Resource, error)
 	GetResourceBySlugAndWorkspace(ctx context.Context, arg GetResourceBySlugAndWorkspaceParams) (Resource, error)
 	GetResourceDomainByID(ctx context.Context, id uuid.UUID) (ResourceDomain, error)
-	GetResourceDomainCount(ctx context.Context, arg GetResourceDomainCountParams) (int64, error)
 	GetResourceEnvironment(ctx context.Context, arg GetResourceEnvironmentParams) (ResourceEnvironment, error)
+	GetResourceEnvironmentDomain(ctx context.Context, arg GetResourceEnvironmentDomainParams) (string, error)
 	GetResourceEnvironmentPlacement(ctx context.Context, arg GetResourceEnvironmentPlacementParams) (Placement, error)
 	GetResourceOrganizationSuspension(ctx context.Context, id uuid.UUID) (*string, error)
 	GetResourceWorkspaceID(ctx context.Context, id uuid.UUID) (uuid.UUID, error)
@@ -279,7 +278,7 @@ type Querier interface {
 	ListEnvironmentResourceDomains(ctx context.Context, arg ListEnvironmentResourceDomainsParams) ([]ResourceDomain, error)
 	ListEnvironmentSecretCiphertexts(ctx context.Context, environmentID uuid.UUID) ([]ListEnvironmentSecretCiphertextsRow, error)
 	// Every resource of the workspace with what references to it read in the environment: its latest
-	// deployment there that was not canceled, and its primary domain there.
+	// deployment there that was not canceled, and its domain there.
 	ListEnvironmentTargets(ctx context.Context, arg ListEnvironmentTargetsParams) ([]ListEnvironmentTargetsRow, error)
 	ListExistingResourceIDs(ctx context.Context, ids []uuid.UUID) ([]uuid.UUID, error)
 	ListInstallWebhookIDs(ctx context.Context) ([]ListInstallWebhookIDsRow, error)
@@ -449,7 +448,6 @@ type Querier interface {
 	RemoveWorkspace(ctx context.Context, id uuid.UUID) error
 	RequeueWebhookDelivery(ctx context.Context, id uuid.UUID) error
 	ResetLockTimeout(ctx context.Context) error
-	ResourceHasPrimaryDomain(ctx context.Context, arg ResourceHasPrimaryDomainParams) (bool, error)
 	RestartResourcePlacements(ctx context.Context, arg RestartResourcePlacementsParams) ([]RestartResourcePlacementsRow, error)
 	ResumeOrg(ctx context.Context, id uuid.UUID) (Organization, error)
 	ResumeOrgPlacements(ctx context.Context, orgID uuid.UUID) ([]ResumeOrgPlacementsRow, error)
@@ -472,7 +470,6 @@ type Querier interface {
 	SetPlacementApplyError(ctx context.Context, arg SetPlacementApplyErrorParams) (SetPlacementApplyErrorRow, error)
 	SetPlacementCronNextRun(ctx context.Context, arg SetPlacementCronNextRunParams) error
 	SetPlacementRegionStatus(ctx context.Context, arg SetPlacementRegionStatusParams) error
-	SetResourceDomainPrimary(ctx context.Context, arg SetResourceDomainPrimaryParams) (uuid.UUID, error)
 	SetResourceEnvironmentDeployPolicy(ctx context.Context, arg SetResourceEnvironmentDeployPolicyParams) (int64, error)
 	SetResourcePartial(ctx context.Context, arg SetResourcePartialParams) error
 	SetSystemRoleGrant(ctx context.Context, arg SetSystemRoleGrantParams) error
@@ -505,7 +502,6 @@ type Querier interface {
 	UpdateQueuedBuildMessage(ctx context.Context, arg UpdateQueuedBuildMessageParams) (int64, error)
 	UpdateResource(ctx context.Context, arg UpdateResourceParams) (uuid.UUID, error)
 	UpdateResourceDomain(ctx context.Context, arg UpdateResourceDomainParams) (uuid.UUID, error)
-	UpdateResourceDomainPrimary(ctx context.Context, arg UpdateResourceDomainPrimaryParams) error
 	UpdateResourceEnvironmentSpec(ctx context.Context, arg UpdateResourceEnvironmentSpecParams) (int64, error)
 	UpdateUserProfile(ctx context.Context, arg UpdateUserProfileParams) (User, error)
 	UpdateWorkspace(ctx context.Context, arg UpdateWorkspaceParams) error

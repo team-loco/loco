@@ -216,19 +216,22 @@ func TestAppSubdomainIsUniquePerDomain(t *testing.T) {
 	client := newDomainClient(t, f)
 	f.serveDomains(t, testAppDomain, otherAppDomain)
 
-	if err := client.add("api." + testAppDomain); err != nil {
-		t.Fatalf("add api.%s: %v", testAppDomain, err)
+	insert := `
+INSERT INTO resource_domains (resource_id, environment_id, domain, domain_source, subdomain_label, app_domain)
+VALUES ($1, $2, $3, 'app', 'api', $4)`
+	other := f.addService(t, "other")
+	if _, err := f.pool.Exec(t.Context(), insert, other, f.envID, "api."+testAppDomain, testAppDomain); err != nil {
+		t.Fatalf("add api.%s to another service: %v", testAppDomain, err)
 	}
 	if err := client.addUnder("api", otherAppDomain); err != nil {
 		t.Fatalf("add the same label under %s: %v", otherAppDomain, err)
 	}
+	if err := client.removeByID(client.domainID(t, "api."+otherAppDomain)); err != nil {
+		t.Fatalf("remove api.%s: %v", otherAppDomain, err)
+	}
 	wantCode(t, client.add("api."+testAppDomain), connect.CodeAlreadyExists)
 
-	duplicate := `
-INSERT INTO resource_domains
-    (resource_id, environment_id, domain, domain_source, subdomain_label, app_domain, is_primary)
-VALUES ($1, $2, 'api-copy.example.com', 'app', 'api', 'example.com', false)`
-	_, err := f.pool.Exec(context.Background(), duplicate, f.resourceID, f.envID)
+	_, err := f.pool.Exec(t.Context(), insert, f.resourceID, f.envID, "api-copy."+testAppDomain, testAppDomain)
 	if !isUniqueViolation(err, pgAppSubdomainUnique) {
 		t.Fatalf("insert a second api label under example.com: err = %v, want a unique violation", err)
 	}
@@ -296,8 +299,8 @@ func TestAClusterThatStopsServingADomainKeepsTheHostnameAndDegradesTheRegion(t *
 	f.setClusterDomains(t, f.clusterID, testAppDomain)
 	insert := `
 INSERT INTO resource_domains
-    (resource_id, environment_id, domain, domain_source, subdomain_label, app_domain, is_primary)
-VALUES ($1, $2, $3, 'app', 'app', $4, true)`
+    (resource_id, environment_id, domain, domain_source, subdomain_label, app_domain)
+VALUES ($1, $2, $3, 'app', 'app', $4)`
 	_, err := f.pool.Exec(
 		context.Background(),
 		insert,

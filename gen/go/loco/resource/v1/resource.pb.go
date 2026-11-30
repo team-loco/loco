@@ -3213,7 +3213,7 @@ func (x *ResourceOutput) GetBuiltIn() bool {
 }
 
 // ResourceOutputs is what one resource provides in the environment, read from its latest
-// deployment there and its primary domain.
+// deployment there and its domain there.
 type ResourceOutputs struct {
 	state      protoimpl.MessageState `protogen:"open.v1"`
 	ResourceId string                 `protobuf:"bytes,1,opt,name=resource_id,json=resourceId,proto3" json:"resource_id,omitempty"`

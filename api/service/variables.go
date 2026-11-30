@@ -49,8 +49,8 @@ func listEnvironmentTargets(
 	targets := make([]environmentTarget, 0, len(rows))
 	for _, row := range rows {
 		target := varref.Target{}
-		if row.PrimaryDomain != nil {
-			target.PublicHost = *row.PrimaryDomain
+		if row.Domain != nil {
+			target.PublicHost = *row.Domain
 		}
 		if row.DeploymentSpec != nil {
 			spec, specErr := converter.DeserializeDeploymentSpec(row.DeploymentSpec, row.Type)

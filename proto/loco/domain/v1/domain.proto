@@ -51,7 +51,6 @@ message ResourceDomain {
   DomainType domain_source = 4;
   optional string subdomain_label = 5;
   optional string app_domain = 6;
-  bool is_primary = 7;
   google.protobuf.Timestamp created_at = 8;
   google.protobuf.Timestamp updated_at = 9;
   string environment_id = 10;
@@ -69,8 +68,6 @@ service DomainService {
   rpc CreateResourceDomain(CreateResourceDomainRequest) returns (CreateResourceDomainResponse);
   // UpdateResourceDomain updates a resource's domain configuration.
   rpc UpdateResourceDomain(UpdateResourceDomainRequest) returns (UpdateResourceDomainResponse);
-  // SetPrimaryResourceDomain sets the primary domain for a resource.
-  rpc SetPrimaryResourceDomain(SetPrimaryResourceDomainRequest) returns (SetPrimaryResourceDomainResponse);
   // DeleteResourceDomain removes a domain from a resource.
   rpc DeleteResourceDomain(DeleteResourceDomainRequest) returns (DeleteResourceDomainResponse);
 
@@ -115,18 +112,6 @@ message UpdateResourceDomainRequest {
 // UpdateResourceDomainResponse is the response containing the updated resource domain ID.
 message UpdateResourceDomainResponse {
   string domain_id = 1;
-}
-
-// SetPrimaryResourceDomainRequest is the request to set the primary domain for a resource.
-message SetPrimaryResourceDomainRequest {
-  string resource_id = 1 [(buf.validate.field).string.uuid = true];
-  string domain_id = 2 [(buf.validate.field).string.uuid = true];
-}
-
-// SetPrimaryResourceDomainResponse is the response containing the resource and domain IDs.
-message SetPrimaryResourceDomainResponse {
-  string resource_id = 1;
-  string domain_id = 2;
 }
 
 // DeleteResourceDomainRequest is the request to remove a domain from a resource.

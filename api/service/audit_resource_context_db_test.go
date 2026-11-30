@@ -57,10 +57,10 @@ func TestImperativeChildAuditEventsRetainResource(t *testing.T) {
 	t.Parallel()
 	f := newDeployFixture(t)
 	client := newDomainClient(t, f)
-	if err := client.add(testPrimaryDomain); err != nil {
+	if err := client.add(testDomain); err != nil {
 		t.Fatal(err)
 	}
-	if err := client.removeByID(client.domainID(t, testPrimaryDomain)); err != nil {
+	if err := client.removeByID(client.domainID(t, testDomain)); err != nil {
 		t.Fatal(err)
 	}
 	created, err := createTestDeployment(t, f, sameRegionSpec)
@@ -106,11 +106,9 @@ func TestApplyChildAuditEventsRetainResource(t *testing.T) {
 	seeded := f.lastEventSeq(t)
 	applyOK(t, f, planFileHeader+applyFileWorker, applyOptions{})
 	f.finishRollouts(t)
-	for _, domains := range []string{applyAPIDomain + ", " + applyWorkerDomain, applyAPIDomain} {
-		file := strings.Replace(applyFileWorkerDebug, applyWorkerDomain, domains, 1)
-		applyOK(t, f, planFileHeader+file, applyOptions{})
-		f.finishRollouts(t)
-	}
+	file := strings.Replace(applyFileWorkerDebug, applyWorkerDomain, applyAPIDomain, 1)
+	applyOK(t, f, planFileHeader+file, applyOptions{})
+	f.finishRollouts(t)
 	resource, found := f.resourceByName(t, applyWorker)
 	if !found {
 		t.Fatal("worker resource missing")
@@ -118,7 +116,7 @@ func TestApplyChildAuditEventsRetainResource(t *testing.T) {
 	applyOK(t, f, emptyServicesFile, applyOptions{confirmDestructive: true})
 	f.assertResourceAuditContext(t, seeded, resource.ID,
 		audit.ResourceCreated, audit.ResourceUpdated, audit.ResourceDeleted,
-		audit.DomainCreated, audit.DomainUpdated, audit.DomainDeleted, events.DeploymentCreated)
+		audit.DomainCreated, audit.DomainDeleted, events.DeploymentCreated)
 	for _, owned := range []struct{ table, key string }{
 		{"resources", "id"},
 		{"resource_domains", "resource_id"},

@@ -58,7 +58,7 @@ func TestEnvironmentRevisionFollowsWrites(t *testing.T) {
 	}
 
 	client := newDomainClient(t, f)
-	if err := client.add(testPrimaryDomain); err != nil {
+	if err := client.add(testDomain); err != nil {
 		t.Fatalf("add domain: %v", err)
 	}
 	if rev := getEnvironment(t, f).GetRevision(); rev != start+3 {

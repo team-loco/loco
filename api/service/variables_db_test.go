@@ -55,8 +55,8 @@ func (f *deployFixture) referencedResource(t *testing.T, env map[string]string, 
 	if err != nil {
 		t.Fatalf("deploy %s: %v", referencedService, err)
 	}
-	insert := `INSERT INTO resource_domains (resource_id, environment_id, domain, domain_source, is_primary)
-VALUES ($1, $2, $3, 'custom', true)`
+	insert := `INSERT INTO resource_domains (resource_id, environment_id, domain, domain_source)
+VALUES ($1, $2, $3, 'custom')`
 	if _, err = f.pool.Exec(ctx, insert, id, f.envID, referencedDomain); err != nil {
 		t.Fatalf("domain of %s: %v", referencedService, err)
 	}

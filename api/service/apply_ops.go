@@ -219,7 +219,7 @@ func (a *applier) removeFromEnvironment(ctx context.Context, qtx *genDb.Queries,
 			WorkspaceID:   new(res.WorkspaceID),
 			ResourceID:    new(res.ID),
 			Target:        audit.Target{Type: events.SubjectDomain, ID: new(domain.ID)},
-			Data:          domainEventData(domain.Domain, domain.DomainSource, domain.IsPrimary, nil),
+			Data:          domainEventData(domain.Domain, domain.DomainSource, nil),
 		}); err != nil {
 			return err
 		}
@@ -238,11 +238,10 @@ func (a *applier) createDomain(
 	qtx *genDb.Queries,
 	resourceID uuid.UUID,
 	domain string,
-	isPrimary bool,
-) (uuid.UUID, error) {
+) error {
 	appDomain, label, err := appdomain.Match(domain, a.appDomains)
 	if err != nil {
-		return uuid.UUID{}, &invalidInputError{public: publicInvalidRequest, err: err}
+		return &invalidInputError{public: publicInvalidRequest, err: err}
 	}
 	domainID, err := qtx.CreateResourceDomain(ctx, genDb.CreateResourceDomainParams{
 		ResourceID:     resourceID,
@@ -251,21 +250,20 @@ func (a *applier) createDomain(
 		DomainSource:   genDb.DomainSourceApp,
 		SubdomainLabel: &label,
 		AppDomain:      &appDomain,
-		IsPrimary:      isPrimary,
 	})
 	if isDomainTaken(err) {
-		return uuid.UUID{}, errDomainInUse
+		return errDomainInUse
 	}
 	if err != nil {
-		return uuid.UUID{}, fmt.Errorf("create domain %s: %w", domain, err)
+		return fmt.Errorf("create domain %s: %w", domain, err)
 	}
-	return domainID, audit.Record(ctx, qtx, audit.Action{
+	return audit.Record(ctx, qtx, audit.Action{
 		Name:          audit.DomainCreated,
 		EnvironmentID: new(a.env.ID),
 		WorkspaceID:   new(a.env.WorkspaceID),
 		ResourceID:    new(resourceID),
 		Target:        audit.Target{Type: events.SubjectDomain, ID: new(domainID)},
-		Data: domainEventData(domain, genDb.DomainSourceApp, isPrimary,
+		Data: domainEventData(domain, genDb.DomainSourceApp,
 			map[string]any{events.FieldResourceID: resourceID.String()}),
 	})
 }

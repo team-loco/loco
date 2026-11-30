@@ -171,20 +171,11 @@ export function typesIn(category: AuditCategory | "all"): string[] {
 		.map(([type]) => type);
 }
 
-// An app domain is the resource's public address; the first one makes it public and removing it makes it internal.
-const DOMAIN_LABELS: Record<string, { app: [primary: string, other: string]; custom: string }> = {
-	"domain.created": {
-		app: ["Made a resource public", "Added an app domain"],
-		custom: "Added a custom domain",
-	},
-	"domain.updated": {
-		app: ["Updated an app domain", "Updated an app domain"],
-		custom: "Updated a custom domain",
-	},
-	"domain.deleted": {
-		app: ["Made a resource internal", "Removed an app domain"],
-		custom: "Removed a custom domain",
-	},
+// An app domain is the resource's public address: adding it makes the resource public and removing it makes it internal.
+const DOMAIN_LABELS: Record<string, { app: string; custom: string }> = {
+	"domain.created": { app: "Made a resource public", custom: "Added a custom domain" },
+	"domain.updated": { app: "Updated an app domain", custom: "Updated a custom domain" },
+	"domain.deleted": { app: "Made a resource internal", custom: "Removed a custom domain" },
 };
 
 const RETENTION_FIELDS: [field: string, name: string][] = [
@@ -245,8 +236,7 @@ export function auditLabel(type: string, data?: JsonObject): string {
 	const domain = DOMAIN_LABELS[type];
 	const source = text(data, "domainSource");
 	if (domain !== undefined && source !== undefined) {
-		if (source === "custom") return domain.custom;
-		return domain.app[data?.["primary"] === true ? 0 : 1];
+		return source === "custom" ? domain.custom : domain.app;
 	}
 	return (AUDIT_TYPES[type] ?? EVENT_TYPES[type])?.label ?? INSTALLATION_LABELS[type] ?? type;
 }

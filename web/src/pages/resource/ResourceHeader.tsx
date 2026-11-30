@@ -138,8 +138,7 @@ export function ResourceHeader({
 }) {
 	const [titleWidth, measureTitle] = useWidth();
 	const primary = regions.find(isDeployed)?.current;
-	const domains = resource.domains.filter((domain) => domain.environmentId === environmentId);
-	const domain = domains.find((d) => d.isPrimary) ?? domains[0];
+	const domain = resource.domains.find((d) => d.environmentId === environmentId);
 	const writeHint = canWrite ? undefined : NEEDS_WRITE;
 
 	return (

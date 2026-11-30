@@ -13,7 +13,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file loco/domain/v1/domain.proto.
  */
 export const file_loco_domain_v1_domain: GenFile = /*@__PURE__*/
-  fileDesc("Chtsb2NvL2RvbWFpbi92MS9kb21haW4ucHJvdG8SDmxvY28uZG9tYWluLnYxIiwKCUFwcERvbWFpbhIOCgZkb21haW4YASABKAkSDwoHcmVnaW9ucxgCIAMoCSLGAwoLRG9tYWluSW5wdXQSPQoNZG9tYWluX3NvdXJjZRgBIAEoDjIaLmxvY28uZG9tYWluLnYxLkRvbWFpblR5cGVCCrpIB4IBBBABIAASFgoJc3ViZG9tYWluGAIgASgJSACIAQESIAoKYXBwX2RvbWFpbhgDIAEoCUIHukgEcgJoAUgBiAEBOqACukicAhqJAQoWYXBwLnN1YmRvbWFpbl9yZXF1aXJlZBIlc3ViZG9tYWluIGlzIHJlcXVpcmVkIGZvciBhcHAgZG9tYWlucxpIdGhpcy5kb21haW5fc291cmNlICE9IDEgfHwgKGhhcyh0aGlzLnN1YmRvbWFpbikgJiYgdGhpcy5zdWJkb21haW4gIT0gJycpGo0BChdhcHAuYXBwX2RvbWFpbl9yZXF1aXJlZBImYXBwX2RvbWFpbiBpcyByZXF1aXJlZCBmb3IgYXBwIGRvbWFpbnMaSnRoaXMuZG9tYWluX3NvdXJjZSAhPSAxIHx8IChoYXModGhpcy5hcHBfZG9tYWluKSAmJiB0aGlzLmFwcF9kb21haW4gIT0gJycpQgwKCl9zdWJkb21haW5CDQoLX2FwcF9kb21haW4i2gIKDlJlc291cmNlRG9tYWluEgoKAmlkGAEgASgJEhMKC3Jlc291cmNlX2lkGAIgASgJEg4KBmRvbWFpbhgDIAEoCRIxCg1kb21haW5fc291cmNlGAQgASgOMhoubG9jby5kb21haW4udjEuRG9tYWluVHlwZRIcCg9zdWJkb21haW5fbGFiZWwYBSABKAlIAIgBARIXCgphcHBfZG9tYWluGAYgASgJSAGIAQESEgoKaXNfcHJpbWFyeRgHIAEoCBIuCgpjcmVhdGVkX2F0GAggASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIuCgp1cGRhdGVkX2F0GAkgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIWCg5lbnZpcm9ubWVudF9pZBgKIAEoCUISChBfc3ViZG9tYWluX2xhYmVsQg0KC19hcHBfZG9tYWluIjkKFUxpc3RBcHBEb21haW5zUmVxdWVzdBIgCg5lbnZpcm9ubWVudF9pZBgBIAEoCUIIukgFcgOwAQEiSAoWTGlzdEFwcERvbWFpbnNSZXNwb25zZRIuCgthcHBfZG9tYWlucxgBIAMoCzIZLmxvY28uZG9tYWluLnYxLkFwcERvbWFpbiKTAQobQ3JlYXRlUmVzb3VyY2VEb21haW5SZXF1ZXN0Eh0KC3Jlc291cmNlX2lkGAEgASgJQgi6SAVyA7ABARIzCgZkb21haW4YAiABKAsyGy5sb2NvLmRvbWFpbi52MS5Eb21haW5JbnB1dEIGukgDyAEBEiAKDmVudmlyb25tZW50X2lkGAMgASgJQgi6SAVyA7ABASIxChxDcmVhdGVSZXNvdXJjZURvbWFpblJlc3BvbnNlEhEKCWRvbWFpbl9pZBgBIAEoCSKUAQobVXBkYXRlUmVzb3VyY2VEb21haW5SZXF1ZXN0EhsKCWRvbWFpbl9pZBgBIAEoCUIIukgFcgOwAQESLwoLdXBkYXRlX21hc2sYAiABKAsyGi5nb29nbGUucHJvdG9idWYuRmllbGRNYXNrEhwKBmRvbWFpbhgDIAEoCUIHukgEcgIQAUgAiAEBQgkKB19kb21haW4iMQocVXBkYXRlUmVzb3VyY2VEb21haW5SZXNwb25zZRIRCglkb21haW5faWQYASABKAkiXQofU2V0UHJpbWFyeVJlc291cmNlRG9tYWluUmVxdWVzdBIdCgtyZXNvdXJjZV9pZBgBIAEoCUIIukgFcgOwAQESGwoJZG9tYWluX2lkGAIgASgJQgi6SAVyA7ABASJKCiBTZXRQcmltYXJ5UmVzb3VyY2VEb21haW5SZXNwb25zZRITCgtyZXNvdXJjZV9pZBgBIAEoCRIRCglkb21haW5faWQYAiABKAkiOgobRGVsZXRlUmVzb3VyY2VEb21haW5SZXF1ZXN0EhsKCWRvbWFpbl9pZBgBIAEoCUIIukgFcgOwAQEiHgocRGVsZXRlUmVzb3VyY2VEb21haW5SZXNwb25zZSI5Ch5DaGVja0RvbWFpbkF2YWlsYWJpbGl0eVJlcXVlc3QSFwoGZG9tYWluGAEgASgJQge6SARyAhABIjcKH0NoZWNrRG9tYWluQXZhaWxhYmlsaXR5UmVzcG9uc2USFAoMaXNfYXZhaWxhYmxlGAEgASgIKj4KCkRvbWFpblR5cGUSGwoXRE9NQUlOX1RZUEVfVU5TUEVDSUZJRUQQABITCg9ET01BSU5fVFlQRV9BUFAQATLEBQoNRG9tYWluU2VydmljZRJfCg5MaXN0QXBwRG9tYWlucxIlLmxvY28uZG9tYWluLnYxLkxpc3RBcHBEb21haW5zUmVxdWVzdBomLmxvY28uZG9tYWluLnYxLkxpc3RBcHBEb21haW5zUmVzcG9uc2UScQoUQ3JlYXRlUmVzb3VyY2VEb21haW4SKy5sb2NvLmRvbWFpbi52MS5DcmVhdGVSZXNvdXJjZURvbWFpblJlcXVlc3QaLC5sb2NvLmRvbWFpbi52MS5DcmVhdGVSZXNvdXJjZURvbWFpblJlc3BvbnNlEnEKFFVwZGF0ZVJlc291cmNlRG9tYWluEisubG9jby5kb21haW4udjEuVXBkYXRlUmVzb3VyY2VEb21haW5SZXF1ZXN0GiwubG9jby5kb21haW4udjEuVXBkYXRlUmVzb3VyY2VEb21haW5SZXNwb25zZRJ9ChhTZXRQcmltYXJ5UmVzb3VyY2VEb21haW4SLy5sb2NvLmRvbWFpbi52MS5TZXRQcmltYXJ5UmVzb3VyY2VEb21haW5SZXF1ZXN0GjAubG9jby5kb21haW4udjEuU2V0UHJpbWFyeVJlc291cmNlRG9tYWluUmVzcG9uc2UScQoURGVsZXRlUmVzb3VyY2VEb21haW4SKy5sb2NvLmRvbWFpbi52MS5EZWxldGVSZXNvdXJjZURvbWFpblJlcXVlc3QaLC5sb2NvLmRvbWFpbi52MS5EZWxldGVSZXNvdXJjZURvbWFpblJlc3BvbnNlEnoKF0NoZWNrRG9tYWluQXZhaWxhYmlsaXR5Ei4ubG9jby5kb21haW4udjEuQ2hlY2tEb21haW5BdmFpbGFiaWxpdHlSZXF1ZXN0Gi8ubG9jby5kb21haW4udjEuQ2hlY2tEb21haW5BdmFpbGFiaWxpdHlSZXNwb25zZUI6WjhnaXRodWIuY29tL3RlYW0tbG9jby9sb2NvL2dlbi9nby9sb2NvL2RvbWFpbi92MTtkb21haW52MWIGcHJvdG8z", [file_buf_validate_validate, file_google_protobuf_field_mask, file_google_protobuf_timestamp]);
+  fileDesc("Chtsb2NvL2RvbWFpbi92MS9kb21haW4ucHJvdG8SDmxvY28uZG9tYWluLnYxIiwKCUFwcERvbWFpbhIOCgZkb21haW4YASABKAkSDwoHcmVnaW9ucxgCIAMoCSLGAwoLRG9tYWluSW5wdXQSPQoNZG9tYWluX3NvdXJjZRgBIAEoDjIaLmxvY28uZG9tYWluLnYxLkRvbWFpblR5cGVCCrpIB4IBBBABIAASFgoJc3ViZG9tYWluGAIgASgJSACIAQESIAoKYXBwX2RvbWFpbhgDIAEoCUIHukgEcgJoAUgBiAEBOqACukicAhqJAQoWYXBwLnN1YmRvbWFpbl9yZXF1aXJlZBIlc3ViZG9tYWluIGlzIHJlcXVpcmVkIGZvciBhcHAgZG9tYWlucxpIdGhpcy5kb21haW5fc291cmNlICE9IDEgfHwgKGhhcyh0aGlzLnN1YmRvbWFpbikgJiYgdGhpcy5zdWJkb21haW4gIT0gJycpGo0BChdhcHAuYXBwX2RvbWFpbl9yZXF1aXJlZBImYXBwX2RvbWFpbiBpcyByZXF1aXJlZCBmb3IgYXBwIGRvbWFpbnMaSnRoaXMuZG9tYWluX3NvdXJjZSAhPSAxIHx8IChoYXModGhpcy5hcHBfZG9tYWluKSAmJiB0aGlzLmFwcF9kb21haW4gIT0gJycpQgwKCl9zdWJkb21haW5CDQoLX2FwcF9kb21haW4ixgIKDlJlc291cmNlRG9tYWluEgoKAmlkGAEgASgJEhMKC3Jlc291cmNlX2lkGAIgASgJEg4KBmRvbWFpbhgDIAEoCRIxCg1kb21haW5fc291cmNlGAQgASgOMhoubG9jby5kb21haW4udjEuRG9tYWluVHlwZRIcCg9zdWJkb21haW5fbGFiZWwYBSABKAlIAIgBARIXCgphcHBfZG9tYWluGAYgASgJSAGIAQESLgoKY3JlYXRlZF9hdBgIIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLgoKdXBkYXRlZF9hdBgJIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASFgoOZW52aXJvbm1lbnRfaWQYCiABKAlCEgoQX3N1YmRvbWFpbl9sYWJlbEINCgtfYXBwX2RvbWFpbiI5ChVMaXN0QXBwRG9tYWluc1JlcXVlc3QSIAoOZW52aXJvbm1lbnRfaWQYASABKAlCCLpIBXIDsAEBIkgKFkxpc3RBcHBEb21haW5zUmVzcG9uc2USLgoLYXBwX2RvbWFpbnMYASADKAsyGS5sb2NvLmRvbWFpbi52MS5BcHBEb21haW4ikwEKG0NyZWF0ZVJlc291cmNlRG9tYWluUmVxdWVzdBIdCgtyZXNvdXJjZV9pZBgBIAEoCUIIukgFcgOwAQESMwoGZG9tYWluGAIgASgLMhsubG9jby5kb21haW4udjEuRG9tYWluSW5wdXRCBrpIA8gBARIgCg5lbnZpcm9ubWVudF9pZBgDIAEoCUIIukgFcgOwAQEiMQocQ3JlYXRlUmVzb3VyY2VEb21haW5SZXNwb25zZRIRCglkb21haW5faWQYASABKAkilAEKG1VwZGF0ZVJlc291cmNlRG9tYWluUmVxdWVzdBIbCglkb21haW5faWQYASABKAlCCLpIBXIDsAEBEi8KC3VwZGF0ZV9tYXNrGAIgASgLMhouZ29vZ2xlLnByb3RvYnVmLkZpZWxkTWFzaxIcCgZkb21haW4YAyABKAlCB7pIBHICEAFIAIgBAUIJCgdfZG9tYWluIjEKHFVwZGF0ZVJlc291cmNlRG9tYWluUmVzcG9uc2USEQoJZG9tYWluX2lkGAEgASgJIjoKG0RlbGV0ZVJlc291cmNlRG9tYWluUmVxdWVzdBIbCglkb21haW5faWQYASABKAlCCLpIBXIDsAEBIh4KHERlbGV0ZVJlc291cmNlRG9tYWluUmVzcG9uc2UiOQoeQ2hlY2tEb21haW5BdmFpbGFiaWxpdHlSZXF1ZXN0EhcKBmRvbWFpbhgBIAEoCUIHukgEcgIQASI3Ch9DaGVja0RvbWFpbkF2YWlsYWJpbGl0eVJlc3BvbnNlEhQKDGlzX2F2YWlsYWJsZRgBIAEoCCo+CgpEb21haW5UeXBlEhsKF0RPTUFJTl9UWVBFX1VOU1BFQ0lGSUVEEAASEwoPRE9NQUlOX1RZUEVfQVBQEAEyxQQKDURvbWFpblNlcnZpY2USXwoOTGlzdEFwcERvbWFpbnMSJS5sb2NvLmRvbWFpbi52MS5MaXN0QXBwRG9tYWluc1JlcXVlc3QaJi5sb2NvLmRvbWFpbi52MS5MaXN0QXBwRG9tYWluc1Jlc3BvbnNlEnEKFENyZWF0ZVJlc291cmNlRG9tYWluEisubG9jby5kb21haW4udjEuQ3JlYXRlUmVzb3VyY2VEb21haW5SZXF1ZXN0GiwubG9jby5kb21haW4udjEuQ3JlYXRlUmVzb3VyY2VEb21haW5SZXNwb25zZRJxChRVcGRhdGVSZXNvdXJjZURvbWFpbhIrLmxvY28uZG9tYWluLnYxLlVwZGF0ZVJlc291cmNlRG9tYWluUmVxdWVzdBosLmxvY28uZG9tYWluLnYxLlVwZGF0ZVJlc291cmNlRG9tYWluUmVzcG9uc2UScQoURGVsZXRlUmVzb3VyY2VEb21haW4SKy5sb2NvLmRvbWFpbi52MS5EZWxldGVSZXNvdXJjZURvbWFpblJlcXVlc3QaLC5sb2NvLmRvbWFpbi52MS5EZWxldGVSZXNvdXJjZURvbWFpblJlc3BvbnNlEnoKF0NoZWNrRG9tYWluQXZhaWxhYmlsaXR5Ei4ubG9jby5kb21haW4udjEuQ2hlY2tEb21haW5BdmFpbGFiaWxpdHlSZXF1ZXN0Gi8ubG9jby5kb21haW4udjEuQ2hlY2tEb21haW5BdmFpbGFiaWxpdHlSZXNwb25zZUI6WjhnaXRodWIuY29tL3RlYW0tbG9jby9sb2NvL2dlbi9nby9sb2NvL2RvbWFpbi92MTtkb21haW52MWIGcHJvdG8z", [file_buf_validate_validate, file_google_protobuf_field_mask, file_google_protobuf_timestamp]);
 
 /**
  * AppDomain is a domain the clusters of an environment serve, with the regions whose cluster serves it.
@@ -152,11 +152,6 @@ export type ResourceDomain = Message<"loco.domain.v1.ResourceDomain"> & {
   appDomain?: string | undefined;
 
   /**
-   * @generated from field: bool is_primary = 7;
-   */
-  isPrimary: boolean;
-
-  /**
    * @generated from field: google.protobuf.Timestamp created_at = 8;
    */
   createdAt?: Timestamp | undefined;
@@ -207,11 +202,6 @@ export type ResourceDomainJson = {
    * @generated from field: optional string app_domain = 6;
    */
   appDomain?: string;
-
-  /**
-   * @generated from field: bool is_primary = 7;
-   */
-  isPrimary?: boolean;
 
   /**
    * @generated from field: google.protobuf.Timestamp created_at = 8;
@@ -463,88 +453,6 @@ export const UpdateResourceDomainResponseSchema: GenMessage<UpdateResourceDomain
   messageDesc(file_loco_domain_v1_domain, 8);
 
 /**
- * SetPrimaryResourceDomainRequest is the request to set the primary domain for a resource.
- *
- * @generated from message loco.domain.v1.SetPrimaryResourceDomainRequest
- */
-export type SetPrimaryResourceDomainRequest = Message<"loco.domain.v1.SetPrimaryResourceDomainRequest"> & {
-  /**
-   * @generated from field: string resource_id = 1;
-   */
-  resourceId: string;
-
-  /**
-   * @generated from field: string domain_id = 2;
-   */
-  domainId: string;
-};
-
-/**
- * SetPrimaryResourceDomainRequest is the request to set the primary domain for a resource.
- *
- * @generated from message loco.domain.v1.SetPrimaryResourceDomainRequest
- */
-export type SetPrimaryResourceDomainRequestJson = {
-  /**
-   * @generated from field: string resource_id = 1;
-   */
-  resourceId?: string;
-
-  /**
-   * @generated from field: string domain_id = 2;
-   */
-  domainId?: string;
-};
-
-/**
- * Describes the message loco.domain.v1.SetPrimaryResourceDomainRequest.
- * Use `create(SetPrimaryResourceDomainRequestSchema)` to create a new message.
- */
-export const SetPrimaryResourceDomainRequestSchema: GenMessage<SetPrimaryResourceDomainRequest, {jsonType: SetPrimaryResourceDomainRequestJson}> = /*@__PURE__*/
-  messageDesc(file_loco_domain_v1_domain, 9);
-
-/**
- * SetPrimaryResourceDomainResponse is the response containing the resource and domain IDs.
- *
- * @generated from message loco.domain.v1.SetPrimaryResourceDomainResponse
- */
-export type SetPrimaryResourceDomainResponse = Message<"loco.domain.v1.SetPrimaryResourceDomainResponse"> & {
-  /**
-   * @generated from field: string resource_id = 1;
-   */
-  resourceId: string;
-
-  /**
-   * @generated from field: string domain_id = 2;
-   */
-  domainId: string;
-};
-
-/**
- * SetPrimaryResourceDomainResponse is the response containing the resource and domain IDs.
- *
- * @generated from message loco.domain.v1.SetPrimaryResourceDomainResponse
- */
-export type SetPrimaryResourceDomainResponseJson = {
-  /**
-   * @generated from field: string resource_id = 1;
-   */
-  resourceId?: string;
-
-  /**
-   * @generated from field: string domain_id = 2;
-   */
-  domainId?: string;
-};
-
-/**
- * Describes the message loco.domain.v1.SetPrimaryResourceDomainResponse.
- * Use `create(SetPrimaryResourceDomainResponseSchema)` to create a new message.
- */
-export const SetPrimaryResourceDomainResponseSchema: GenMessage<SetPrimaryResourceDomainResponse, {jsonType: SetPrimaryResourceDomainResponseJson}> = /*@__PURE__*/
-  messageDesc(file_loco_domain_v1_domain, 10);
-
-/**
  * DeleteResourceDomainRequest is the request to remove a domain from a resource.
  *
  * @generated from message loco.domain.v1.DeleteResourceDomainRequest
@@ -573,7 +481,7 @@ export type DeleteResourceDomainRequestJson = {
  * Use `create(DeleteResourceDomainRequestSchema)` to create a new message.
  */
 export const DeleteResourceDomainRequestSchema: GenMessage<DeleteResourceDomainRequest, {jsonType: DeleteResourceDomainRequestJson}> = /*@__PURE__*/
-  messageDesc(file_loco_domain_v1_domain, 11);
+  messageDesc(file_loco_domain_v1_domain, 9);
 
 /**
  * DeleteResourceDomainResponse is the response after removing a domain from a resource.
@@ -596,7 +504,7 @@ export type DeleteResourceDomainResponseJson = {
  * Use `create(DeleteResourceDomainResponseSchema)` to create a new message.
  */
 export const DeleteResourceDomainResponseSchema: GenMessage<DeleteResourceDomainResponse, {jsonType: DeleteResourceDomainResponseJson}> = /*@__PURE__*/
-  messageDesc(file_loco_domain_v1_domain, 12);
+  messageDesc(file_loco_domain_v1_domain, 10);
 
 /**
  * CheckDomainAvailabilityRequest is the request to check if a domain is available.
@@ -627,7 +535,7 @@ export type CheckDomainAvailabilityRequestJson = {
  * Use `create(CheckDomainAvailabilityRequestSchema)` to create a new message.
  */
 export const CheckDomainAvailabilityRequestSchema: GenMessage<CheckDomainAvailabilityRequest, {jsonType: CheckDomainAvailabilityRequestJson}> = /*@__PURE__*/
-  messageDesc(file_loco_domain_v1_domain, 13);
+  messageDesc(file_loco_domain_v1_domain, 11);
 
 /**
  * CheckDomainAvailabilityResponse contains the availability check result.
@@ -658,7 +566,7 @@ export type CheckDomainAvailabilityResponseJson = {
  * Use `create(CheckDomainAvailabilityResponseSchema)` to create a new message.
  */
 export const CheckDomainAvailabilityResponseSchema: GenMessage<CheckDomainAvailabilityResponse, {jsonType: CheckDomainAvailabilityResponseJson}> = /*@__PURE__*/
-  messageDesc(file_loco_domain_v1_domain, 14);
+  messageDesc(file_loco_domain_v1_domain, 12);
 
 /**
  * DomainType indicates the source of a domain.
@@ -726,16 +634,6 @@ export const DomainService: GenService<{
     methodKind: "unary";
     input: typeof UpdateResourceDomainRequestSchema;
     output: typeof UpdateResourceDomainResponseSchema;
-  },
-  /**
-   * SetPrimaryResourceDomain sets the primary domain for a resource.
-   *
-   * @generated from rpc loco.domain.v1.DomainService.SetPrimaryResourceDomain
-   */
-  setPrimaryResourceDomain: {
-    methodKind: "unary";
-    input: typeof SetPrimaryResourceDomainRequestSchema;
-    output: typeof SetPrimaryResourceDomainResponseSchema;
   },
   /**
    * DeleteResourceDomain removes a domain from a resource.

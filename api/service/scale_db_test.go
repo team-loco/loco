@@ -107,14 +107,14 @@ func TestScaleResourceKeepsTheRouteOfTheDeployment(t *testing.T) {
 		domain   string
 		wantHost string
 	}{
-		"with a domain":    {domain: testPrimaryDomain, wantHost: testPrimaryDomain},
+		"with a domain":    {domain: testDomain, wantHost: testDomain},
 		"without a domain": {},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
 			f := newDeployFixture(t)
 			if tc.domain != "" {
-				f.addDomain(t, tc.domain, true)
+				f.addDomain(t, tc.domain)
 			}
 			if _, err := createTestDeployment(t, f, sameRegionSpec); err != nil {
 				t.Fatalf("create deployment: %v", err)

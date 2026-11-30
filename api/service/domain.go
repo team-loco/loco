@@ -19,11 +19,9 @@ import (
 	"github.com/team-loco/loco/api/authz/actions"
 	"github.com/team-loco/loco/api/events"
 	genDb "github.com/team-loco/loco/api/gen/db"
-	"github.com/team-loco/loco/api/limits"
 	"github.com/team-loco/loco/api/pkg/appdomain"
 	"github.com/team-loco/loco/api/pkg/converter"
 	"github.com/team-loco/loco/api/pkg/servicedefaults"
-	configv1 "github.com/team-loco/loco/gen/go/loco/config/v1"
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
 	domainv1 "github.com/team-loco/loco/gen/go/loco/domain/v1"
 	"github.com/team-loco/loco/internal/rpcerr"
@@ -31,9 +29,9 @@ import (
 
 var (
 	ErrDomainAlreadyExists = rpcerr.NewCoded(connect.CodeAlreadyExists, "domain already exists")
-	ErrCannotRemovePrimary = rpcerr.NewCoded(
+	errResourceHasDomain   = rpcerr.NewCoded(
 		connect.CodeFailedPrecondition,
-		"make another domain primary before removing the primary domain",
+		"the service already has a domain in this environment; change or remove it first",
 	)
 	errPlacementNotService = errors.New("domain placement has no service spec")
 	errDomainWithoutPort   = rpcerr.NewCoded(
@@ -48,7 +46,6 @@ type DomainServer struct {
 	authz       *authz.Authorizer
 	defaults    servicedefaults.Defaults
 	silentAfter time.Duration
-	counts      *configv1.CountLimits
 }
 
 func NewDomainServer(
@@ -56,7 +53,6 @@ func NewDomainServer(
 	queries genDb.Querier,
 	defaults servicedefaults.Defaults,
 	clusterSilentAfter time.Duration,
-	counts *configv1.CountLimits,
 ) *DomainServer {
 	return &DomainServer{
 		db:          db,
@@ -64,7 +60,6 @@ func NewDomainServer(
 		authz:       authz.New(queries),
 		defaults:    defaults,
 		silentAfter: clusterSilentAfter,
-		counts:      counts,
 	}
 }
 
@@ -127,25 +122,6 @@ func (s *DomainServer) CreateResourceDomain(
 		if checkErr != nil {
 			return fmt.Errorf("check the resource domain: %w", checkErr)
 		}
-		existing, countErr := qtx.GetResourceDomainCount(ctx, genDb.GetResourceDomainCountParams{
-			ResourceID:    resourceID,
-			EnvironmentID: environmentID,
-		})
-		if countErr != nil {
-			return fmt.Errorf("count domains: %w", countErr)
-		}
-		if limitErr := checkResourceLimit(
-			ctx, qtx, s.counts, limits.DomainsPerResource, resourceID, existing, 1,
-		); limitErr != nil {
-			return limitErr
-		}
-		hasPrimary, primaryErr := qtx.ResourceHasPrimaryDomain(ctx, genDb.ResourceHasPrimaryDomainParams{
-			ResourceID:    resourceID,
-			EnvironmentID: environmentID,
-		})
-		if primaryErr != nil {
-			return fmt.Errorf("check primary domain: %w", primaryErr)
-		}
 		created, createErr := qtx.CreateResourceDomain(ctx, genDb.CreateResourceDomainParams{
 			ResourceID:     resourceID,
 			EnvironmentID:  environmentID,
@@ -153,10 +129,12 @@ func (s *DomainServer) CreateResourceDomain(
 			DomainSource:   genDb.DomainSourceApp,
 			SubdomainLabel: &subdomain,
 			AppDomain:      &appDomain,
-			IsPrimary:      !hasPrimary,
 		})
 		if isDomainTaken(createErr) {
 			return ErrDomainAlreadyExists
+		}
+		if isUniqueViolation(createErr, pgResourceDomainUnique) {
+			return errResourceHasDomain
 		}
 		if createErr != nil {
 			return fmt.Errorf("insert resource domain: %w", createErr)
@@ -173,7 +151,7 @@ func (s *DomainServer) CreateResourceDomain(
 			EnvironmentID: new(environmentID),
 			ResourceID:    new(resourceID),
 			Target:        audit.Target{Type: events.SubjectDomain, ID: new(resourceDomain)},
-			Data: domainEventData(fullDomain, genDb.DomainSourceApp, !hasPrimary,
+			Data: domainEventData(fullDomain, genDb.DomainSourceApp,
 				map[string]any{events.FieldResourceID: resourceID.String()}),
 		})
 	})
@@ -271,7 +249,7 @@ func (s *DomainServer) UpdateResourceDomain(
 			Changes: map[string]audit.Change{
 				events.FieldDomain: {Before: before.Domain, After: req.GetDomain()},
 			},
-			Data: domainEventData(req.GetDomain(), domainRow.DomainSource, domainRow.IsPrimary, nil),
+			Data: domainEventData(req.GetDomain(), domainRow.DomainSource, nil),
 		})
 	})
 	if err != nil {
@@ -280,77 +258,6 @@ func (s *DomainServer) UpdateResourceDomain(
 
 	return &domainv1.UpdateResourceDomainResponse{
 		DomainId: req.GetDomainId(),
-	}, nil
-}
-
-// SetPrimaryResourceDomain sets which domain is primary for a resource
-func (s *DomainServer) SetPrimaryResourceDomain(
-	ctx context.Context,
-	req *domainv1.SetPrimaryResourceDomainRequest,
-) (*domainv1.SetPrimaryResourceDomainResponse, error) {
-	resourceID, err := parseID("resource_id", req.GetResourceId())
-	if err != nil {
-		return nil, err
-	}
-	if err = authorize(ctx, s.authz, actions.SetPrimaryDomain, resourceID); err != nil {
-		return nil, err
-	}
-	domainID := uuid.MustParse(req.GetDomainId())
-
-	err = withTx(ctx, s.db, func(qtx *genDb.Queries) error {
-		domainRow, getErr := qtx.LockResourceDomain(ctx, domainID)
-		if errors.Is(getErr, pgx.ErrNoRows) {
-			return ErrDomainNotFound
-		}
-		if getErr != nil {
-			return fmt.Errorf("lock domain: %w", getErr)
-		}
-		if domainRow.ResourceID != resourceID {
-			return ErrDomainNotFound
-		}
-		if lockErr := lockResourceDomains(ctx, qtx, resourceID, domainRow.EnvironmentID); lockErr != nil {
-			return lockErr
-		}
-		clearParams := genDb.UpdateResourceDomainPrimaryParams{
-			ResourceID:    resourceID,
-			EnvironmentID: domainRow.EnvironmentID,
-		}
-		if clearErr := qtx.UpdateResourceDomainPrimary(ctx, clearParams); clearErr != nil {
-			return fmt.Errorf("clear primary domain: %w", clearErr)
-		}
-		_, setErr := qtx.SetResourceDomainPrimary(ctx, genDb.SetResourceDomainPrimaryParams{
-			ID:            domainID,
-			ResourceID:    resourceID,
-			EnvironmentID: domainRow.EnvironmentID,
-		})
-		if errors.Is(setErr, pgx.ErrNoRows) {
-			return ErrDomainNotFound
-		}
-		if setErr != nil {
-			return fmt.Errorf("set primary domain: %w", setErr)
-		}
-		if routeErr := s.refreshDomainRouting(ctx, qtx, resourceID, domainRow.EnvironmentID); routeErr != nil {
-			return routeErr
-		}
-		if bumpErr := bumpEnvironmentRevision(ctx, qtx, domainRow.EnvironmentID); bumpErr != nil {
-			return bumpErr
-		}
-		return audit.Record(ctx, qtx, audit.Action{
-			Name:          audit.DomainUpdated,
-			EnvironmentID: new(domainRow.EnvironmentID),
-			ResourceID:    new(resourceID),
-			Target:        audit.Target{Type: events.SubjectDomain, ID: new(domainID), Name: domainRow.Domain},
-			Changes:       map[string]audit.Change{events.FieldPrimary: {Before: domainRow.IsPrimary, After: true}},
-			Data:          map[string]any{events.FieldPrimary: true},
-		})
-	})
-	if err != nil {
-		return nil, err
-	}
-
-	return &domainv1.SetPrimaryResourceDomainResponse{
-		ResourceId: req.GetResourceId(),
-		DomainId:   req.GetDomainId(),
 	}, nil
 }
 
@@ -389,18 +296,6 @@ func (s *DomainServer) DeleteResourceDomain(
 		if getErr != nil {
 			return fmt.Errorf("get domain: %w", getErr)
 		}
-		if current.IsPrimary {
-			count, countErr := qtx.GetResourceDomainCount(ctx, genDb.GetResourceDomainCountParams{
-				ResourceID:    current.ResourceID,
-				EnvironmentID: current.EnvironmentID,
-			})
-			if countErr != nil {
-				return fmt.Errorf("count resource domains: %w", countErr)
-			}
-			if count > 1 {
-				return ErrCannotRemovePrimary
-			}
-		}
 		if deleteErr := qtx.DeleteResourceDomain(ctx, domainID); deleteErr != nil {
 			return fmt.Errorf("delete resource domain: %w", deleteErr)
 		}
@@ -415,7 +310,7 @@ func (s *DomainServer) DeleteResourceDomain(
 			EnvironmentID: new(current.EnvironmentID),
 			ResourceID:    new(current.ResourceID),
 			Target:        audit.Target{Type: events.SubjectDomain, ID: new(domainID), Name: current.Domain},
-			Data:          domainEventData(current.Domain, current.DomainSource, current.IsPrimary, nil),
+			Data:          domainEventData(current.Domain, current.DomainSource, nil),
 		})
 	})
 	if err != nil {
@@ -537,7 +432,7 @@ func (s *DomainServer) refreshDomainRouting(
 	if len(placements) == 0 {
 		return nil
 	}
-	hostname, err := primaryHostname(ctx, qtx, resourceID, environmentID)
+	hostname, err := environmentHostname(ctx, qtx, resourceID, environmentID)
 	if err != nil {
 		return err
 	}
@@ -580,12 +475,11 @@ func (s *DomainServer) refreshDomainRouting(
 	return nil
 }
 
-// domainEventData is the audit data of a domain event: its hostname, its source and whether it is primary.
-func domainEventData(domain string, source genDb.DomainSource, primary bool, extra map[string]any) map[string]any {
+// domainEventData is the audit data of a domain event: its hostname and its source.
+func domainEventData(domain string, source genDb.DomainSource, extra map[string]any) map[string]any {
 	data := map[string]any{
 		events.FieldDomain:       domain,
 		events.FieldDomainSource: string(source),
-		events.FieldPrimary:      primary,
 	}
 	maps.Copy(data, extra)
 	return data

@@ -521,7 +521,7 @@ func newDeps(
 			RegistryPrefix:     ac.RegistryPrefix,
 			SourceMaxBytes:     ac.SourceMaxBytes,
 		}, ac.CountLimits),
-		domain: service.NewDomainServer(pool, queries, ac.ServiceDefaults, clusterSilentAfter, ac.CountLimits),
+		domain: service.NewDomainServer(pool, queries, ac.ServiceDefaults, clusterSilentAfter),
 		token:  service.NewTokenServer(pool, queries, machine, ac.CountLimits),
 		agent: service.NewAgentServer(
 			pool,

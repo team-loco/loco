@@ -1,7 +1,7 @@
 import { ResourceType, type RegionInfo, type ResourceFacets } from "@gen/loco/resource/v1/resource_pb";
 
 import { DRAFT_RANK, draftIsPublic, draftRegions, type Draft } from "@/lib/drafts";
-import { primaryDomain, statusRank } from "@/lib/resource-status";
+import { environmentDomain, statusRank } from "@/lib/resource-status";
 import { createSerializer } from "nuqs";
 
 import { FILTER_PARSERS, FILTER_URL_KEYS, TYPE_FILTERS } from "@/pages/resources/table";
@@ -43,7 +43,7 @@ export function itemRank(item: DashboardItem): number {
 }
 
 export function itemIsPublic(item: DashboardItem): boolean {
-	return isDraftItem(item) ? draftIsPublic(item.draft) : primaryDomain(item.resource, item.environmentId) !== null;
+	return isDraftItem(item) ? draftIsPublic(item.draft) : environmentDomain(item.resource, item.environmentId) !== null;
 }
 
 export const ALL = "all";

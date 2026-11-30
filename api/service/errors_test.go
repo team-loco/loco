@@ -114,8 +114,8 @@ func TestUniqueViolationMatchesOnlyItsConstraint(t *testing.T) {
 	if !isDomainTaken(violation(pgAppSubdomainUnique)) {
 		t.Fatal("a taken app subdomain is not a taken domain")
 	}
-	if isDomainTaken(violation("uniq_resource_primary_domain")) {
-		t.Fatal("a second primary domain was reported as a taken domain")
+	if isDomainTaken(violation(pgResourceDomainUnique)) {
+		t.Fatal("a second domain of one service was reported as a taken domain")
 	}
 	foreignKey := &pgconn.PgError{Code: "23503", ConstraintName: pgResourceNameUnique}
 	if isUniqueViolation(foreignKey, pgResourceNameUnique) {

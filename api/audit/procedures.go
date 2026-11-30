@@ -80,10 +80,9 @@ var declared = map[string][]string{
 	deploymentv1connect.DeploymentServiceDeleteDeploymentProcedure: {DeploymentDeleted},
 	deploymentv1connect.DeploymentServiceCancelDeploymentProcedure: {DeploymentCancelRequested, DeploymentRequested},
 
-	domainv1connect.DomainServiceCreateResourceDomainProcedure:     {DomainCreated},
-	domainv1connect.DomainServiceUpdateResourceDomainProcedure:     {DomainUpdated},
-	domainv1connect.DomainServiceSetPrimaryResourceDomainProcedure: {DomainUpdated},
-	domainv1connect.DomainServiceDeleteResourceDomainProcedure:     {DomainDeleted},
+	domainv1connect.DomainServiceCreateResourceDomainProcedure: {DomainCreated},
+	domainv1connect.DomainServiceUpdateResourceDomainProcedure: {DomainUpdated},
+	domainv1connect.DomainServiceDeleteResourceDomainProcedure: {DomainDeleted},
 
 	environmentv1connect.EnvironmentServiceCreateEnvironmentProcedure: {EnvironmentCreated},
 	environmentv1connect.EnvironmentServiceUpdateEnvironmentProcedure: {EnvironmentUpdated},

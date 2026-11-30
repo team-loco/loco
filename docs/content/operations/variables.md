@@ -40,7 +40,7 @@ A variable can also refer to an output of another resource in the workspace as `
 | `PRIVATE_HOST` | the resource's slug, such as `api` |
 | `PORT` | its port; only a resource with a port provides it |
 | `PRIVATE_URL` | `http://<slug>:<port>`; only a resource with a port provides it |
-| `PUBLIC_URL` | `https://` and its primary domain, the first entry of its `domains` in loco.yaml; only a resource with a domain provides it |
+| `PUBLIC_URL` | `https://` and its domain in the environment; only a resource with a domain provides it |
 
 Any other key names one of that resource's variables, as its latest deployment in the environment runs them. In the dashboard, **Add reference** picks a secret or an output, and each value shows what it resolves to, or why it does not resolve, as you type. There is no escape for `${{`: every `${{ … }}` in a value is a reference.
 

@@ -1424,7 +1424,6 @@ type ResourceDomain struct {
 	DomainSource   DomainSource `json:"domainSource"`
 	SubdomainLabel *string      `json:"subdomainLabel"`
 	AppDomain      *string      `json:"appDomain"`
-	IsPrimary      bool         `json:"isPrimary"`
 	CreatedAt      time.Time    `json:"createdAt"`
 	UpdatedAt      time.Time    `json:"updatedAt"`
 }

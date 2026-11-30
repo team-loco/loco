@@ -35,20 +35,6 @@ const (
     regions:
       us-ca-1: { cpu: 100m, memory: 64Mi, replicas: { min: 1, max: 3 } }
 `
-	applyFileWorkerSecondaries = `  worker:
-    image: nginx:1.27
-    port: 8080
-    domains: [worker.loco.test, z.loco.test, a.loco.test]
-    regions:
-      us-ca-1: { cpu: 100m, memory: 64Mi, replicas: { min: 1, max: 1 } }
-`
-	applyFileWorkerSecondariesReordered = `  worker:
-    image: nginx:1.27
-    port: 8080
-    domains: [worker.loco.test, a.loco.test, z.loco.test]
-    regions:
-      us-ca-1: { cpu: 100m, memory: 64Mi, replicas: { min: 1, max: 1 } }
-`
 )
 
 func (f *deployFixture) prepareStaging(t *testing.T) uuid.UUID {
@@ -124,14 +110,6 @@ func TestDisablingAServiceInOneEnvironmentKeepsTheOther(t *testing.T) {
 		t.Fatalf("production active deployments = %d after staging disabled it, want 1", got)
 	}
 	wantCleanPlanIn(t, f, f.envID, disabled)
-}
-
-func TestApplyConvergesWhenOnlySecondaryDomainsMove(t *testing.T) {
-	t.Parallel()
-	f := newDeployFixture(t)
-	f.prepareApply(t)
-	applyOK(t, f, planFileHeader+applyFileWorkerSecondaries, applyOptions{})
-	wantCleanPlan(t, f, planFileHeader+applyFileWorkerSecondariesReordered)
 }
 
 func TestApplyInTwoEnvironmentsDoNotDeadlock(t *testing.T) {

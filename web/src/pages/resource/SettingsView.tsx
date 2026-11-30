@@ -321,9 +321,7 @@ export function SettingsView({
 					<ObservabilitySection {...props} />
 					<NetworkingSection
 						{...props}
-						resourceId={resource.id}
 						domains={domains}
-						environmentId={environmentId}
 						appDomains={domainsQuery.data?.appDomains ?? []}
 						regions={regionsQuery.data?.regions ?? []}
 						served={served}

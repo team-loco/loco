@@ -22,8 +22,8 @@ import (
 )
 
 const (
-	testPrimaryDomain = "svc.example.com"
-	otherRegionSpec   = `{"routing":{"port":8080},"regions":{"us-va-1":{"enabled":true,"cpu":"100m",` +
+	testDomain      = "svc.example.com"
+	otherRegionSpec = `{"routing":{"port":8080},"regions":{"us-va-1":{"enabled":true,"cpu":"100m",` +
 		`"memory":"64Mi","minReplicas":1,"maxReplicas":1}}}`
 	sameRegionSpec = `{"routing":{"port":8080},"regions":{"us-ca-1":{"enabled":true,"cpu":"100m",` +
 		`"memory":"64Mi","minReplicas":1,"maxReplicas":1}}}`
@@ -113,12 +113,12 @@ func deployRequest(
 	return server.CreateDeployment(ctx, req)
 }
 
-func (f *deployFixture) addDomain(t *testing.T, domain string, primary bool) {
+func (f *deployFixture) addDomain(t *testing.T, domain string) {
 	t.Helper()
 	insert := `
-INSERT INTO resource_domains (resource_id, environment_id, domain, domain_source, is_primary)
-VALUES ($1, $2, $3, 'custom', $4)`
-	if _, err := f.pool.Exec(context.Background(), insert, f.resourceID, f.envID, domain, primary); err != nil {
+INSERT INTO resource_domains (resource_id, environment_id, domain, domain_source)
+VALUES ($1, $2, $3, 'custom')`
+	if _, err := f.pool.Exec(context.Background(), insert, f.resourceID, f.envID, domain); err != nil {
 		t.Fatalf("add domain %s: %v", domain, err)
 	}
 }
@@ -131,21 +131,20 @@ func (f *deployFixture) serveDomains(t *testing.T, domains ...string) {
 	setHeartbeats(t, f.pool, time.Now(), clusterHealthHealthy)
 }
 
-func TestCreateDeploymentRoutesThePrimaryDomain(t *testing.T) {
+func TestCreateDeploymentRoutesTheDomain(t *testing.T) {
 	t.Parallel()
 	f := newDeployFixture(t)
-	f.addDomain(t, "alt.example.com", false)
-	f.addDomain(t, testPrimaryDomain, true)
+	f.addDomain(t, testDomain)
 	if _, err := createTestDeployment(t, f, sameRegionSpec); err != nil {
 		t.Fatalf("create deployment: %v", err)
 	}
 
 	routing := desiredPayload(t, f).AppSpec.ServiceSpec.Routing
 	if routing == nil {
-		t.Fatal("routing is nil, want a route for the primary domain")
+		t.Fatal("routing is nil, want a route for the domain")
 	}
-	if routing.HostName != testPrimaryDomain {
-		t.Errorf("hostname = %q, want the primary %s", routing.HostName, testPrimaryDomain)
+	if routing.HostName != testDomain {
+		t.Errorf("hostname = %q, want %s", routing.HostName, testDomain)
 	}
 	if routing.PathPrefix != "/" || routing.IdleTimeout != testIdleTimeout {
 		t.Errorf("routing = %+v, want the configured path prefix and idle timeout", routing)

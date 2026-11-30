@@ -27,13 +27,6 @@ export const createResourceDomain = DomainService.method.createResourceDomain;
 export const updateResourceDomain = DomainService.method.updateResourceDomain;
 
 /**
- * SetPrimaryResourceDomain sets the primary domain for a resource.
- *
- * @generated from rpc loco.domain.v1.DomainService.SetPrimaryResourceDomain
- */
-export const setPrimaryResourceDomain = DomainService.method.setPrimaryResourceDomain;
-
-/**
  * DeleteResourceDomain removes a domain from a resource.
  *
  * @generated from rpc loco.domain.v1.DomainService.DeleteResourceDomain

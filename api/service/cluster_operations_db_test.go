@@ -284,8 +284,8 @@ func TestClusterOperationsShowsUnservedApplicationDomains(t *testing.T) {
 	f := newResourceStatusFixture(t)
 	f.setClusterDomains(t, f.clusterID, testAppDomain)
 	if _, err := f.pool.Exec(t.Context(), `INSERT INTO resource_domains
-(resource_id, environment_id, domain, domain_source, subdomain_label, app_domain, is_primary)
-VALUES ($1, $2, $3, 'app', 'app', $4, true)`, f.resourceID, f.envID, domainsServedHostname, testAppDomain); err != nil {
+(resource_id, environment_id, domain, domain_source, subdomain_label, app_domain)
+VALUES ($1, $2, $3, 'app', 'app', $4)`, f.resourceID, f.envID, domainsServedHostname, testAppDomain); err != nil {
 		t.Fatal(err)
 	}
 	f.deployProduction(t, 1)

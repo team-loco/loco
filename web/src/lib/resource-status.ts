@@ -42,10 +42,7 @@ export function statusRank(status: ResourceStatus): number {
 	}
 }
 
-export function primaryDomain(resource: Resource, environmentId?: string): string | null {
-	const domains = resource.domains.filter(
-		(domain) => environmentId === undefined || domain.environmentId === environmentId,
-	);
-	const domain = domains.find((d) => d.isPrimary) ?? domains[0];
+export function environmentDomain(resource: Resource, environmentId?: string): string | null {
+	const domain = resource.domains.find((d) => environmentId === undefined || d.environmentId === environmentId);
 	return domain?.domain ?? null;
 }

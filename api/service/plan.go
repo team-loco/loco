@@ -499,14 +499,9 @@ func liveState(
 		pathPrefix, idleTimeout := defaults.Routing(routing.GetPathPrefix(), routing.GetIdleTimeout())
 		state.Routing = &configplan.Routing{PathPrefix: pathPrefix, IdleTimeout: idleTimeout}
 	}
-	slices.SortStableFunc(domains, func(a, b genDb.ResourceDomain) int {
-		return boolCompare(b.IsPrimary, a.IsPrimary)
-	})
-	names := make([]string, 0, len(domains))
 	for _, domain := range domains {
-		names = append(names, domain.Domain)
+		state.Domains = append(state.Domains, domain.Domain)
 	}
-	state.Domains = configplan.CanonicalDomains(names)
 	for region, target := range spec.GetRegions() {
 		if !target.GetEnabled() {
 			continue
@@ -623,17 +618,6 @@ func liveAutoscaling(scalers *deploymentv1.Scalers) *configplan.Autoscaling {
 		return nil
 	}
 	return &configplan.Autoscaling{CPUTarget: scalers.GetCpuTarget()}
-}
-
-func boolCompare(a, b bool) int {
-	switch {
-	case a == b:
-		return 0
-	case a:
-		return 1
-	default:
-		return -1
-	}
 }
 
 func planOperationsToProto(operations []configplan.Operation) []*planv1.PlanOperation {

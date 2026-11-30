@@ -237,10 +237,10 @@ CREATE TABLE
         domain_source domain_source NOT NULL,
         subdomain_label TEXT,
         app_domain TEXT,
-        is_primary BOOLEAN NOT NULL,
         created_at TIMESTAMPTZ NOT NULL DEFAULT NOW (),
         updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW (),
         FOREIGN KEY (resource_id, environment_id) REFERENCES resource_environments (resource_id, environment_id) ON DELETE CASCADE,
+        CONSTRAINT uniq_resource_domain_per_environment UNIQUE (resource_id, environment_id),
         CONSTRAINT domain_source_check CHECK (
             (
                 domain_source = 'app'
@@ -255,14 +255,7 @@ CREATE TABLE
         )
     );
 
-CREATE INDEX IF NOT EXISTS idx_resource_domains_resource_id_primary_created ON resource_domains (resource_id, environment_id, is_primary DESC, created_at ASC);
-
 CREATE INDEX idx_resource_domains_environment_id ON resource_domains (environment_id);
-
--- Enforce max 1 primary domain per resource in each environment
-CREATE UNIQUE INDEX uniq_resource_primary_domain ON resource_domains (resource_id, environment_id)
-WHERE
-    is_primary = true;
 
 -- Ensure app subdomain uniqueness
 CREATE UNIQUE INDEX uniq_app_subdomain ON resource_domains (app_domain, subdomain_label)

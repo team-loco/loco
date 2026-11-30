@@ -200,10 +200,10 @@ func TestApplyCreatesAnImageServiceAndDeploysIt(t *testing.T) {
 	if err != nil {
 		t.Fatalf("list domains: %v", err)
 	}
-	if len(domains) != 1 || domains[0].Domain != applyWorkerDomain || !domains[0].IsPrimary ||
+	if len(domains) != 1 || domains[0].Domain != applyWorkerDomain ||
 		domains[0].DomainSource != genDb.DomainSourceApp ||
 		derefString(domains[0].SubdomainLabel) != applyWorker {
-		t.Fatalf("domains = %+v, want the primary app domain %s", domains, applyWorkerDomain)
+		t.Fatalf("domains = %+v, want the app domain %s", domains, applyWorkerDomain)
 	}
 
 	deploymentID := uuid.MustParse(resp.GetDeployments()[0].GetDeploymentId())
@@ -231,7 +231,7 @@ func TestApplyCreatesAnImageServiceAndDeploysIt(t *testing.T) {
 		t.Fatalf("deployment spec = %+v, want image %s with the file env", service.Deployment, wantImage)
 	}
 	if service.Routing == nil || service.Routing.HostName != applyWorkerDomain {
-		t.Fatalf("routing = %+v, want the primary domain", service.Routing)
+		t.Fatalf("routing = %+v, want the domain", service.Routing)
 	}
 
 	again, err := plan(t, f, file, f.workspaceReadScopes(t))

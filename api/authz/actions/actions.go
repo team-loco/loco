@@ -52,10 +52,6 @@ var (
 		entityType: db.EntityTypeResource,
 		scope:      db.ScopeWrite,
 	}
-	SetPrimaryDomain = Action{
-		entityType: db.EntityTypeResource,
-		scope:      db.ScopeWrite,
-	}
 	// UpdateResource requires resource:write.
 	UpdateResource = Action{
 		entityType: db.EntityTypeResource,

@@ -186,7 +186,7 @@ const listEnvironmentTargets = `-- name: ListEnvironmentTargets :many
 SELECT r.id, r.slug, r.type,
        d.spec AS deployment_spec,
        d.secret_env AS secret_env,
-       dom.domain AS primary_domain
+       dom.domain AS domain
 FROM resources r
 LEFT JOIN LATERAL (
     SELECT dd.spec, dd.secret_env FROM deployments dd
@@ -195,7 +195,7 @@ LEFT JOIN LATERAL (
     LIMIT 1
 ) d ON true
 LEFT JOIN resource_domains dom
-    ON dom.resource_id = r.id AND dom.environment_id = $1 AND dom.is_primary
+    ON dom.resource_id = r.id AND dom.environment_id = $1
 WHERE r.workspace_id = $2
 ORDER BY r.slug
 `
@@ -211,11 +211,11 @@ type ListEnvironmentTargetsRow struct {
 	Type           ResourceType      `json:"type"`
 	DeploymentSpec []byte            `json:"deploymentSpec"`
 	SecretEnv      map[string]string `json:"secretEnv"`
-	PrimaryDomain  *string           `json:"primaryDomain"`
+	Domain         *string           `json:"domain"`
 }
 
 // Every resource of the workspace with what references to it read in the environment: its latest
-// deployment there that was not canceled, and its primary domain there.
+// deployment there that was not canceled, and its domain there.
 func (q *Queries) ListEnvironmentTargets(ctx context.Context, arg ListEnvironmentTargetsParams) ([]ListEnvironmentTargetsRow, error) {
 	rows, err := q.db.Query(ctx, listEnvironmentTargets, arg.EnvironmentID, arg.WorkspaceID)
 	if err != nil {
@@ -231,7 +231,7 @@ func (q *Queries) ListEnvironmentTargets(ctx context.Context, arg ListEnvironmen
 			&i.Type,
 			&i.DeploymentSpec,
 			&i.SecretEnv,
-			&i.PrimaryDomain,
+			&i.Domain,
 		); err != nil {
 			return nil, err
 		}

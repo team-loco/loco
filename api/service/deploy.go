@@ -395,7 +395,7 @@ func newPlacementRenderer(
 	if err != nil {
 		return placementRenderer{}, err
 	}
-	hostname, err := primaryHostname(ctx, qtx, resource.ID, env.ID)
+	hostname, err := environmentHostname(ctx, qtx, resource.ID, env.ID)
 	if err != nil {
 		return placementRenderer{}, err
 	}
@@ -434,19 +434,20 @@ func (r placementRenderer) payload(
 
 var errDesiredSpec = errors.New("build desired spec")
 
-func primaryHostname(
+// environmentHostname is the resource's domain in the environment, "" for none.
+func environmentHostname(
 	ctx context.Context,
 	queries genDb.Querier,
 	resourceID uuid.UUID,
 	environmentID uuid.UUID,
 ) (string, error) {
-	params := genDb.GetPrimaryResourceDomainParams{ResourceID: resourceID, EnvironmentID: environmentID}
-	hostname, err := queries.GetPrimaryResourceDomain(ctx, params)
+	params := genDb.GetResourceEnvironmentDomainParams{ResourceID: resourceID, EnvironmentID: environmentID}
+	hostname, err := queries.GetResourceEnvironmentDomain(ctx, params)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", nil
 	}
 	if err != nil {
-		return "", fmt.Errorf("get primary domain: %w", err)
+		return "", fmt.Errorf("get domain: %w", err)
 	}
 	return hostname, nil
 }

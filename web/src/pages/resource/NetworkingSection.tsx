@@ -1,18 +1,15 @@
 import { useMutation } from "@connectrpc/connect-query";
 import { EllipsisIcon } from "lucide-react";
-import { useId, useState } from "react";
+import { useState } from "react";
 import { toast } from "@/lib/toast";
 import {
 	checkDomainAvailability,
-	createResourceDomain,
 	deleteResourceDomain,
-	setPrimaryResourceDomain,
 	updateResourceDomain,
 } from "@gen/loco/domain/v1/domain-DomainService_connectquery";
 import type { RegionInfo } from "@gen/loco/resource/v1/resource_pb";
-import { DomainType, type AppDomain, type ResourceDomain } from "@gen/loco/domain/v1/domain_pb";
+import type { AppDomain, ResourceDomain } from "@gen/loco/domain/v1/domain_pb";
 
-import { Badge } from "@/components/design/Badge";
 import { Button } from "@/components/design/Button";
 import {
 	DropdownMenu,
@@ -27,10 +24,6 @@ import { Switch } from "@/components/design/Switch";
 import { useDomainAvailability } from "@/hooks/useDomainAvailability";
 import { toastConnectError } from "@/lib/error-handler";
 import { domainCoverage } from "@/lib/app-domain";
-import { LimitedAction, LimitUsageText } from "@/components/design/LimitedAction";
-import { useOrgWorkspace } from "@/context/ContextProvider";
-import { useOrgLimits } from "@/hooks/useOrgLimits";
-import { type LimitUsage, limitReason, limitUsage } from "@/lib/limits";
 
 import { MANAGED_NOTICE_ID } from "./ManagedNotice";
 import { SettingsBlock, type SectionProps } from "./SettingsSections";
@@ -42,23 +35,19 @@ function DomainRow({
 	domain,
 	served,
 	running,
-	onlyDomain,
 	managed,
 	onChanged,
 }: {
 	domain: ResourceDomain;
 	served: readonly string[];
 	running: readonly string[];
-	onlyDomain: boolean;
 	managed: boolean;
 	onChanged: () => void;
 }) {
 	const [editing, setEditing] = useState<string | null>(null);
-	const setPrimary = useMutation(setPrimaryResourceDomain);
 	const remove = useMutation(deleteResourceDomain);
 	const check = useMutation(checkDomainAvailability);
 	const update = useMutation(updateResourceDomain);
-	const removeBlocked = domain.isPrimary && !onlyDomain;
 	const busy = update.isPending || check.isPending;
 	const { serving, missing } = domainCoverage(served, running);
 
@@ -141,7 +130,6 @@ function DomainRow({
 				<span className="text-[11.5px] whitespace-nowrap text-warn-fg">not served in {missing.join(", ")}</span>
 			)}
 			<div className="flex items-center justify-end gap-1.5">
-				{domain.isPrimary && <Badge tone="pill">primary</Badge>}
 				<DropdownMenu>
 					<DropdownMenuTrigger
 						disabled={managed}
@@ -159,22 +147,6 @@ function DomainRow({
 					</DropdownMenuTrigger>
 					<DropdownMenuContent align="end" className="w-auto min-w-[180px]">
 						<DropdownMenuItem
-							disabled={domain.isPrimary || setPrimary.isPending}
-							onClick={() => {
-								setPrimary.mutate(
-									{ resourceId: domain.resourceId, domainId: domain.id },
-									{
-										onSuccess: onChanged,
-										onError: (err) => {
-											toastConnectError(err, "Failed to set primary domain");
-										},
-									},
-								);
-							}}
-						>
-							Set as primary
-						</DropdownMenuItem>
-						<DropdownMenuItem
 							onClick={() => {
 								setEditing(domain.domain);
 							}}
@@ -183,17 +155,14 @@ function DomainRow({
 						</DropdownMenuItem>
 						<DropdownMenuItem
 							variant="destructive"
-							disabled={removeBlocked || remove.isPending}
-							title={removeBlocked ? "Make another domain primary first" : undefined}
+							disabled={remove.isPending}
 							onClick={() => {
 								remove.mutate(
 									{ domainId: domain.id },
 									{
 										onSuccess: () => {
 											toast.success(
-												onlyDomain
-													? withCode`Removed ${domain.domain}. The service becomes private on its next deployment.`
-													: withCode`Removed ${domain.domain}`,
+												withCode`Removed ${domain.domain}. The service becomes private on its next deployment.`,
 											);
 											onChanged();
 										},
@@ -213,99 +182,6 @@ function DomainRow({
 	);
 }
 
-function AddDomainForm({
-	resourceId,
-	environmentId,
-	resourceName,
-	slug,
-	own,
-	usage,
-	options,
-	regions,
-	running,
-	locked,
-	describedBy,
-	onAdded,
-}: {
-	resourceId: string;
-	environmentId: string;
-	resourceName: string;
-	slug: string;
-	own: readonly string[];
-	usage: LimitUsage | null;
-	options: AppDomain[];
-	regions: readonly RegionInfo[];
-	running: readonly string[];
-	locked: boolean;
-	describedBy: string | undefined;
-	onAdded: () => void;
-}) {
-	const [subdomain, setSubdomain] = useState("");
-	const [picked, setPicked] = useState<string | null>(null);
-	const create = useMutation(createResourceDomain);
-	const blocked = limitReason(usage);
-	const served = options.filter((d) => domainCoverage(d.regions, running).missing.length === 0);
-	const appDomain = (served.find((d) => d.domain === picked) ?? served[0])?.domain ?? "";
-	const check = useDomainAvailability(subdomain, appDomain, own);
-	const unservedId = useId();
-	const unserved = served.length === 0;
-
-	return (
-		<form
-			className="flex flex-wrap items-start gap-2 px-4 py-2.5"
-			onSubmit={(e) => {
-				e.preventDefault();
-				if (check.state !== "available") return;
-				create.mutate(
-					{
-						resourceId,
-						environmentId,
-						domain: { domainSource: DomainType.APP, subdomain, appDomain },
-					},
-					{
-						onSuccess: () => {
-							setSubdomain("");
-							onAdded();
-						},
-						onError: (err) => {
-							toastConnectError(err, "Failed to add domain");
-						},
-					},
-				);
-			}}
-		>
-			<AppDomainInput
-				className="max-w-[460px] min-w-[240px] flex-1"
-				subdomain={subdomain}
-				appDomain={appDomain}
-				options={served}
-				regions={regions}
-				check={check}
-				owner={resourceName}
-				placeholder={slug}
-				disabled={locked}
-				describedBy={[unserved ? unservedId : undefined, describedBy].filter(Boolean).join(" ") || undefined}
-				onSubdomainChange={setSubdomain}
-				onAppDomainChange={setPicked}
-			/>
-			<LimitedAction reason={blocked}>
-				<Button
-					type="submit"
-					variant="outline"
-					disabled={locked || check.state !== "available" || create.isPending || blocked !== null}
-				>
-					Add
-				</Button>
-			</LimitedAction>
-			{unserved && (
-				<span id={unservedId} className="w-full text-[12.5px] text-fg3">
-					No app domain is served in every region of <InlineCode>{resourceName}</InlineCode>
-				</span>
-			)}
-		</form>
-	);
-}
-
 export function NetworkingSection({
 	draft,
 	base,
@@ -313,8 +189,6 @@ export function NetworkingSection({
 	locked,
 	describedBy,
 	onChange,
-	resourceId,
-	environmentId,
 	domains,
 	appDomains,
 	regions,
@@ -322,8 +196,6 @@ export function NetworkingSection({
 	worker,
 	onDomainsChanged,
 }: SectionProps & {
-	resourceId: string;
-	environmentId: string;
 	worker: boolean;
 	domains: ResourceDomain[];
 	appDomains: AppDomain[];
@@ -331,10 +203,6 @@ export function NetworkingSection({
 	served: string[];
 	onDomainsChanged: () => void;
 }) {
-	const { activeOrgId } = useOrgWorkspace();
-	const limits = useOrgLimits(activeOrgId ?? "");
-	const usage = limitUsage(domains.length, limits?.domainsPerResource, "domains", "resource");
-	const sorted = domains.toSorted((a, b) => Number(b.isPrimary) - Number(a.isPrimary));
 	const own = domains.map((d) => d.domain);
 	const running = Object.keys(base.regions).filter((r) => base.regions[r] === true);
 	const isPublic = draft.isPublic ?? base.isPublic;
@@ -348,7 +216,7 @@ export function NetworkingSection({
 		return (
 			<SettingsBlock id="set-net" title="Networking">
 				<span className="text-[12.5px] text-fg3">
-					This resource has no port, so it runs as a worker: it takes no traffic and has no domains or health check.
+					This resource has no port, so it runs as a worker: it takes no traffic and has no domain or health check.
 				</span>
 			</SettingsBlock>
 		);
@@ -361,7 +229,7 @@ export function NetworkingSection({
 					<span className="text-[13.5px] font-medium">Public</span>
 					<span className="text-[12.5px] text-fg3">
 						{base.isPublic && !isPublic
-							? "Saving removes every domain and redeploys, so the resource only answers inside the workspace."
+							? "Saving removes the domain and redeploys, so the resource only answers inside the workspace."
 							: "Expose this resource on the internet over HTTPS."}
 					</span>
 				</span>
@@ -412,42 +280,21 @@ export function NetworkingSection({
 			)}
 			{isPublic && base.isPublic && (
 				<div className="flex flex-col gap-1.5">
-					<span className="flex items-baseline gap-2">
-						<span className="text-[13px] font-medium">Domains</span>
-						<LimitUsageText usage={usage} />
-					</span>
+					<span className="text-[13px] font-medium">Domain</span>
 					<div className="overflow-hidden rounded-card border border-line bg-background">
-						{sorted.map((d) => (
+						{domains.map((d) => (
 							<DomainRow
 								key={d.id}
 								domain={d}
 								served={appDomains.find((p) => p.domain === d.appDomain)?.regions ?? []}
 								running={running}
-								onlyDomain={sorted.length === 1}
 								managed={locked}
 								onChanged={onDomainsChanged}
 							/>
 						))}
-						{sorted.length === 0 && (
-							<div className="border-b border-line px-4 py-3.5 text-[13px] text-fg3">No domains yet.</div>
-						)}
-						<AddDomainForm
-							environmentId={environmentId}
-							resourceId={resourceId}
-							resourceName={base.name}
-							slug={base.slug}
-							own={own}
-							usage={usage}
-							options={appDomains}
-							regions={regions}
-							running={running}
-							locked={locked}
-							describedBy={describedBy}
-							onAdded={onDomainsChanged}
-						/>
 					</div>
 					<span className="text-[12.5px] text-fg3">
-						Changes to a domain row apply right away and take effect on the next deployment.
+						Domain changes apply right away and take effect on the next deployment.
 					</span>
 				</div>
 			)}

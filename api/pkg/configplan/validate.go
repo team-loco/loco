@@ -40,6 +40,9 @@ func validateDesired(name string, desired State) []Error {
 		add(pathRouting, locoControllerV1.ValidateRoute(desired.Routing.PathPrefix, desired.Routing.IdleTimeout))
 	}
 	add(pathEnv, locoControllerV1.ValidateEnv(desired.Env))
+	if len(desired.Domains) > 1 {
+		add(pathDomains, ErrTooManyDomains)
+	}
 	return errs
 }
 

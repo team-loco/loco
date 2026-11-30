@@ -8,7 +8,6 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
-	"github.com/team-loco/loco/api/audit"
 	"github.com/team-loco/loco/api/db/dbtest"
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/pkg/converter"
@@ -153,15 +152,15 @@ func TestApplyUpdateRollsADeploymentForRuntimeChanges(t *testing.T) {
 	wantCleanPlan(t, f, planFileHeader+applyFileWorkerDebug)
 }
 
-func TestApplyUpdateReplacesDomainsAndReroutes(t *testing.T) {
+func TestApplyUpdateReplacesTheDomainAndReroutes(t *testing.T) {
 	t.Parallel()
 	f := newDeployFixture(t)
 	f.prepareApply(t)
 	applyOK(t, f, planFileHeader+applyFileWorker, applyOptions{})
-	twoDomains := strings.Replace(applyFileWorker, "[worker.loco.test]", "[api.loco.test, worker.loco.test]", 1)
+	apiDomain := strings.Replace(applyFileWorker, "[worker.loco.test]", "[api.loco.test]", 1)
 
 	f.finishRollouts(t)
-	resp := applyOK(t, f, planFileHeader+twoDomains, applyOptions{})
+	resp := applyOK(t, f, planFileHeader+apiDomain, applyOptions{})
 	if len(resp.GetDeployments()) != 1 {
 		t.Fatalf("deployments = %v, want one for the new route", resp.GetDeployments())
 	}
@@ -170,43 +169,22 @@ func TestApplyUpdateReplacesDomainsAndReroutes(t *testing.T) {
 	if err != nil {
 		t.Fatalf("list domains: %v", err)
 	}
-	if len(domains) != 2 || domains[0].Domain != applyAPIDomain || !domains[0].IsPrimary || domains[1].IsPrimary {
-		t.Fatalf("domains = %+v, want api primary and worker secondary", domains)
+	if len(domains) != 1 || domains[0].Domain != applyAPIDomain {
+		t.Fatalf("domains = %+v, want only %s", domains, applyAPIDomain)
 	}
 	if routing := f.workerPayload(t, f.clusterID).AppSpec.ServiceSpec.Routing; routing.HostName != applyAPIDomain {
 		t.Fatalf("routed hostname = %s, want %s", routing.HostName, applyAPIDomain)
 	}
-	wantCleanPlan(t, f, planFileHeader+twoDomains)
-
-	onlyAPI := strings.Replace(applyFileWorker, "[worker.loco.test]", "[api.loco.test]", 1)
-	f.finishRollouts(t)
-	applyOK(t, f, planFileHeader+onlyAPI, applyOptions{})
-	domains, err = f.queries.ListResourceDomains(context.Background(), res.ID)
-	if err != nil {
-		t.Fatalf("list domains: %v", err)
-	}
-	if len(domains) != 1 || domains[0].Domain != applyAPIDomain || !domains[0].IsPrimary {
-		t.Fatalf("domains = %+v, want only api as primary", domains)
-	}
-	kinds := map[string]int{}
 	for _, record := range dbtest.AuditRecords(t, f.pool) {
-		switch record.Action {
-		case audit.DomainCreated, audit.DomainUpdated, audit.DomainDeleted:
-			kinds[record.Action]++
-			if record.EnvironmentID == nil || *record.EnvironmentID != f.envID {
-				t.Fatalf("%s environment = %v, want %s", record.Action, record.EnvironmentID, f.envID)
-			}
+		if strings.HasPrefix(record.Action, "domain.") &&
+			(record.EnvironmentID == nil || *record.EnvironmentID != f.envID) {
+			t.Fatalf("%s environment = %v, want %s", record.Action, record.EnvironmentID, f.envID)
 		}
 	}
-	for _, kind := range []string{audit.DomainCreated, audit.DomainUpdated, audit.DomainDeleted} {
-		if kinds[kind] == 0 {
-			t.Fatalf("missing %s event", kind)
-		}
-	}
-	wantCleanPlan(t, f, planFileHeader+onlyAPI)
+	wantCleanPlan(t, f, planFileHeader+apiDomain)
 }
 
-func TestApplyRecordsWhetherEachDomainEventMakesTheResourcePublic(t *testing.T) {
+func TestApplyRecordsEachDomainChange(t *testing.T) {
 	t.Parallel()
 	f := newDeployFixture(t)
 	f.prepareApply(t)
@@ -216,16 +194,10 @@ func TestApplyRecordsWhetherEachDomainEventMakesTheResourcePublic(t *testing.T) 
 		domains string
 		want    []string
 	}{
-		{"[worker.loco.test]", []string{"domain.created worker.loco.test primary"}},
-		{"[api.loco.test, worker.loco.test]", []string{
-			"domain.created api.loco.test", "domain.updated api.loco.test primary",
-		}},
-		{"[worker.loco.test, web.loco.test]", []string{
-			"domain.updated worker.loco.test primary", "domain.deleted api.loco.test",
-			"domain.created web.loco.test",
-		}},
-		{"[]", []string{"domain.deleted worker.loco.test primary", "domain.deleted web.loco.test"}},
-		{"[api.loco.test]", []string{"domain.created api.loco.test primary"}},
+		{"[worker.loco.test]", []string{"domain.created worker.loco.test"}},
+		{"[api.loco.test]", []string{"domain.deleted worker.loco.test", "domain.created api.loco.test"}},
+		{"[]", []string{"domain.deleted api.loco.test"}},
+		{"[api.loco.test]", []string{"domain.created api.loco.test"}},
 	} {
 		f.finishRollouts(t)
 		applyOK(t, f, planFileHeader+strings.Replace(applyFileWorker, "[worker.loco.test]", step.domains, 1),
@@ -237,8 +209,7 @@ func TestApplyRecordsWhetherEachDomainEventMakesTheResourcePublic(t *testing.T) 
 				continue
 			}
 			var data struct {
-				Domain  string `json:"domain"`
-				Primary bool   `json:"primary"`
+				Domain string `json:"domain"`
 			}
 			if err := json.Unmarshal(event.Data, &data); err != nil {
 				t.Fatal(err)
@@ -246,11 +217,7 @@ func TestApplyRecordsWhetherEachDomainEventMakesTheResourcePublic(t *testing.T) 
 			if data.Domain != "" {
 				names[*event.TargetID] = data.Domain
 			}
-			entry := event.Action + " " + names[*event.TargetID]
-			if data.Primary {
-				entry += " primary"
-			}
-			got = append(got, entry)
+			got = append(got, event.Action+" "+names[*event.TargetID])
 		}
 		seen = len(all)
 		if !slices.Equal(got, step.want) {

@@ -97,6 +97,7 @@ const (
 	pgResourceSlugUnique    = "resources_workspace_id_slug_key"
 	pgDomainUnique          = "resource_domains_domain_key"
 	pgAppSubdomainUnique    = "uniq_app_subdomain"
+	pgResourceDomainUnique  = "uniq_resource_domain_per_environment"
 	pgOpenInvitationUnique  = "invitations_open_idx"
 	pgClusterKeyUnique      = "clusters_cluster_key_key"
 )

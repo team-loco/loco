@@ -103,7 +103,7 @@ func fileState(service locofile.Service, pinnedImage string, defaults servicedef
 		Command:       service.Command,
 		Args:          service.Args,
 		Port:          service.Port,
-		Domains:       CanonicalDomains(service.Domains),
+		Domains:       service.Domains,
 		Env:           maps.Clone(service.Env),
 		Regions:       make(map[string]Region, len(service.Regions)),
 		Deploy:        service.Deploy,
@@ -137,18 +137,6 @@ func fileState(service locofile.Service, pinnedImage string, defaults servicedef
 		state.Regions[name] = fileRegion(region)
 	}
 	return state
-}
-
-// CanonicalDomains orders a service's domains the way they are stored: the first is the
-// primary and the order of the rest carries no meaning, so they are sorted. A file that only
-// reorders secondary domains therefore matches the environment.
-func CanonicalDomains(domains []string) []string {
-	if len(domains) == 0 {
-		return nil
-	}
-	canonical := slices.Clone(domains)
-	slices.Sort(canonical[1:])
-	return canonical
 }
 
 func fileHealth(health locofile.Health, defaults servicedefaults.Defaults) Health {

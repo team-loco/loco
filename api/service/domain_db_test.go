@@ -41,7 +41,7 @@ func newDomainClient(t *testing.T, f *deployFixture) *domainClient {
 	}
 	scoped := reqctx.WithPrincipal(context.Background(), reqctx.Principal{Scopes: scopes})
 	// Domain tests outlast one heartbeat window on a loaded machine; heartbeat eligibility has its own tests.
-	server := NewDomainServer(f.pool, f.queries, testServiceDefaults(), time.Hour, limits.Defaults())
+	server := NewDomainServer(f.pool, f.queries, testServiceDefaults(), time.Hour)
 	f.serveDomains(t, testAppDomain)
 	return &domainClient{server: server, ctx: scoped, f: f}
 }
@@ -151,14 +151,14 @@ func TestDomainUsesTheDefaultEnvironmentsDeploymentPorts(t *testing.T) {
 	}
 }
 
-func TestConcurrentDomainAddAndRemoveKeepOnePrimary(t *testing.T) {
+func TestConcurrentDomainAddAndRemoveKeepAtMostOneDomain(t *testing.T) {
 	t.Parallel()
 	f := newDeployFixture(t)
 	client := newDomainClient(t, f)
 	for round := range domainRaceRounds {
 		removed := fmt.Sprintf("old-%d.example.com", round)
 		added := fmt.Sprintf("new-%d.example.com", round)
-		f.addDomain(t, removed, true)
+		f.addDomain(t, removed)
 		removedID := client.domainID(t, removed)
 
 		var wg sync.WaitGroup
@@ -167,16 +167,11 @@ func TestConcurrentDomainAddAndRemoveKeepOnePrimary(t *testing.T) {
 		wg.Go(func() { addErr = client.add(added) })
 		wg.Wait()
 
-		if addErr != nil {
-			t.Fatalf("round %d: add %s: %v", round, added, addErr)
-		}
-		if removeErr != nil && codeOf(removeErr) != connect.CodeFailedPrecondition {
+		if removeErr != nil {
 			t.Fatalf("round %d: remove %s: %v", round, removed, removeErr)
 		}
-		total := f.count(t, `SELECT count(*) FROM resource_domains WHERE resource_id = $1`)
-		primaries := f.count(t, `SELECT count(*) FROM resource_domains WHERE resource_id = $1 AND is_primary`)
-		if total > 0 && primaries != 1 {
-			t.Fatalf("round %d: %d domains with %d primaries, want exactly 1 primary", round, total, primaries)
+		if addErr != nil && !errors.Is(addErr, errResourceHasDomain) {
+			t.Fatalf("round %d: add %s: %v", round, added, addErr)
 		}
 		reset := `DELETE FROM resource_domains WHERE resource_id = $1`
 		if _, err := f.pool.Exec(context.Background(), reset, f.resourceID); err != nil {
@@ -185,33 +180,31 @@ func TestConcurrentDomainAddAndRemoveKeepOnePrimary(t *testing.T) {
 	}
 }
 
-func TestAddingADomainToAResourceWithoutAPrimaryMakesItPrimary(t *testing.T) {
+func TestASecondDomainInAnEnvironmentIsRejected(t *testing.T) {
 	t.Parallel()
 	f := newDeployFixture(t)
-	f.addDomain(t, testSecondDomain, false)
 	client := newDomainClient(t, f)
-
-	if err := client.add(testPrimaryDomain); err != nil {
+	if err := client.add(testDomain); err != nil {
 		t.Fatalf("add: %v", err)
 	}
-	primaries := f.count(t, `SELECT count(*) FROM resource_domains WHERE resource_id = $1 AND is_primary`)
-	if primaries != 1 {
-		t.Fatalf("%d primaries, want 1", primaries)
+
+	err := client.add(testSecondDomain)
+	if !errors.Is(err, errResourceHasDomain) {
+		t.Fatalf("second domain error = %v, want %v", err, errResourceHasDomain)
 	}
-	var primary string
-	query := `SELECT domain FROM resource_domains WHERE resource_id = $1 AND is_primary`
-	if err := f.pool.QueryRow(context.Background(), query, f.resourceID).Scan(&primary); err != nil {
-		t.Fatalf("primary: %v", err)
+	wantCode(t, err, connect.CodeFailedPrecondition)
+	if n := f.count(t, `SELECT count(*) FROM resource_domains WHERE resource_id = $1`); n != 1 {
+		t.Fatalf("%d domains after a rejected add, want 1", n)
 	}
-	if primary != testPrimaryDomain {
-		t.Fatalf("primary = %s, want the added %s", primary, testPrimaryDomain)
+	if got := domainEvents(t, f, testSecondDomain); len(got) != 0 {
+		t.Fatalf("domain events after a rejected add = %+v, want none", got)
 	}
 }
 
 func TestRemovingTheOnlyDomainMakesTheRunningDeploymentPrivate(t *testing.T) {
 	t.Parallel()
 	f := newDeployFixture(t)
-	f.addDomain(t, testPrimaryDomain, true)
+	f.addDomain(t, testDomain)
 	if _, err := createTestDeployment(t, f, sameRegionSpec); err != nil {
 		t.Fatalf("create deployment: %v", err)
 	}
@@ -219,7 +212,7 @@ func TestRemovingTheOnlyDomainMakesTheRunningDeploymentPrivate(t *testing.T) {
 		t.Fatal("routing is nil before the domain is removed")
 	}
 
-	if err := removeDomain(t, f, testPrimaryDomain); err != nil {
+	if err := removeDomain(t, f, testDomain); err != nil {
 		t.Fatalf("remove the only domain: %v", err)
 	}
 	if n := f.count(t, `SELECT count(*) FROM resource_domains WHERE resource_id = $1`); n != 0 {
@@ -229,25 +222,11 @@ func TestRemovingTheOnlyDomainMakesTheRunningDeploymentPrivate(t *testing.T) {
 	if routing := desiredPayload(t, f).AppSpec.ServiceSpec.Routing; routing != nil {
 		t.Fatalf("routing = %+v after the domain was removed, want none", routing)
 	}
-}
-
-func TestRemovingThePrimaryDomainRequiresAnotherPrimaryFirst(t *testing.T) {
-	t.Parallel()
-	f := newDeployFixture(t)
-	f.addDomain(t, testPrimaryDomain, true)
-	f.addDomain(t, testSecondDomain, false)
-
-	err := removeDomain(t, f, testPrimaryDomain)
-	wantCode(t, err, connect.CodeFailedPrecondition)
-	if n := f.count(t, `SELECT count(*) FROM resource_domains WHERE resource_id = $1`); n != 2 {
-		t.Fatalf("%d domains after a rejected removal, want 2", n)
+	if _, err := createTestDeployment(t, f, sameRegionSpec); err != nil {
+		t.Fatalf("redeploy: %v", err)
 	}
-
-	if err := removeDomain(t, f, testSecondDomain); err != nil {
-		t.Fatalf("remove the non-primary domain: %v", err)
-	}
-	if err := removeDomain(t, f, testPrimaryDomain); err != nil {
-		t.Fatalf("remove the primary once it is the only domain: %v", err)
+	if routing := desiredPayload(t, f).AppSpec.ServiceSpec.Routing; routing != nil {
+		t.Fatalf("routing = %+v on a deployment without a domain, want none", routing)
 	}
 }
 
@@ -285,21 +264,21 @@ func TestAddingAndRemovingTheLastDomainRecordEvents(t *testing.T) {
 	f := newDeployFixture(t)
 	client := newDomainClient(t, f)
 
-	if err := client.add(testPrimaryDomain); err != nil {
+	if err := client.add(testDomain); err != nil {
 		t.Fatalf("add: %v", err)
 	}
-	id := client.domainID(t, testPrimaryDomain)
+	id := client.domainID(t, testDomain)
 	if err := client.removeByID(id); err != nil {
 		t.Fatalf("remove the last domain: %v", err)
 	}
 
 	for _, kind := range []string{audit.DomainCreated, audit.DomainDeleted} {
 		data := wantEnvironmentRecord(t, f, f.resourceID, f.envID, kind).GetData().AsMap()
-		if data[events.FieldDomainSource] != "app" || data[events.FieldPrimary] != true {
-			t.Fatalf("%s data = %v, want a primary app domain", kind, data)
+		if data[events.FieldDomainSource] != "app" {
+			t.Fatalf("%s data = %v, want an app domain", kind, data)
 		}
 	}
-	got := domainEvents(t, f, testPrimaryDomain)
+	got := domainEvents(t, f, testDomain)
 	want := []domainEventRow{
 		{eventType: audit.DomainCreated, subjectID: id},
 		{eventType: audit.DomainDeleted, subjectID: id},
@@ -309,54 +288,11 @@ func TestAddingAndRemovingTheLastDomainRecordEvents(t *testing.T) {
 	}
 }
 
-func TestRejectedPrimaryDomainRemovalRecordsNoEvent(t *testing.T) {
-	t.Parallel()
-	f := newDeployFixture(t)
-	f.addDomain(t, testPrimaryDomain, true)
-	f.addDomain(t, testSecondDomain, false)
-
-	err := removeDomain(t, f, testPrimaryDomain)
-	wantCode(t, err, connect.CodeFailedPrecondition)
-	if got := domainEvents(t, f, testPrimaryDomain); len(got) != 0 {
-		t.Fatalf("domain events after a rejected removal = %+v, want none", got)
-	}
-}
-
-func TestPrimaryDomainChangesUpdateRunningPlacement(t *testing.T) {
-	t.Parallel()
-	f := newDeployFixture(t)
-	f.addDomain(t, testPrimaryDomain, true)
-	f.addDomain(t, testSecondDomain, false)
-	if _, err := createTestDeployment(t, f, sameRegionSpec); err != nil {
-		t.Fatal(err)
-	}
-	client := newDomainClient(t, f)
-	before := f.placement(t, f.clusterID)
-	request := &domainv1.SetPrimaryResourceDomainRequest{
-		ResourceId: f.resourceID.String(),
-		DomainId:   client.domainID(t, testSecondDomain),
-	}
-	if _, err := client.server.SetPrimaryResourceDomain(client.ctx, request); err != nil {
-		t.Fatal(err)
-	}
-	wantEnvironmentRecord(t, f, f.resourceID, f.envID, audit.DomainUpdated)
-	after := f.placement(t, f.clusterID)
-	if after.DesiredRevision != before.DesiredRevision+1 {
-		t.Fatalf("revision = %d, want %d", after.DesiredRevision, before.DesiredRevision+1)
-	}
-	if got := desiredPayload(t, f).AppSpec.ServiceSpec.Routing.HostName; got != testSecondDomain {
-		t.Fatalf("hostname = %s, want %s", got, testSecondDomain)
-	}
-	if after.DeploymentID == nil || before.DeploymentID == nil || *after.DeploymentID != *before.DeploymentID {
-		t.Fatal("domain change replaced the deployment")
-	}
-}
-
 func TestDomainRenameNotifiesTheAgentAndPreservesPlacementSettings(t *testing.T) {
 	t.Parallel()
 	f := newDeployFixture(t)
 	client := newDomainClient(t, f)
-	if err := client.add(testPrimaryDomain); err != nil {
+	if err := client.add(testDomain); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := createTestDeployment(t, f, sameRegionSpec); err != nil {
@@ -377,7 +313,7 @@ func TestDomainRenameNotifiesTheAgentAndPreservesPlacementSettings(t *testing.T)
 		}
 	}()
 	request := &domainv1.UpdateResourceDomainRequest{
-		DomainId: client.domainID(t, testPrimaryDomain),
+		DomainId: client.domainID(t, testDomain),
 		Domain:   new(testSecondDomain),
 	}
 	if _, updateErr := client.server.UpdateResourceDomain(client.ctx, request); updateErr != nil {
@@ -410,20 +346,13 @@ func TestAddingTheFirstDomainUpdatesAPrivatePlacement(t *testing.T) {
 		t.Fatal(err)
 	}
 	client := newDomainClient(t, f)
-	if err := client.add(testPrimaryDomain); err != nil {
+	if err := client.add(testDomain); err != nil {
 		t.Fatal(err)
 	}
 	route := desiredPayload(t, f).AppSpec.ServiceSpec.Routing
-	if route == nil || route.HostName != testPrimaryDomain || route.PathPrefix != "/" ||
+	if route == nil || route.HostName != testDomain || route.PathPrefix != "/" ||
 		route.IdleTimeout != testIdleTimeout {
 		t.Fatalf("route = %+v", route)
-	}
-	revision := f.placement(t, f.clusterID).DesiredRevision
-	if err := client.add(testSecondDomain); err != nil {
-		t.Fatal(err)
-	}
-	if got := f.placement(t, f.clusterID).DesiredRevision; got != revision {
-		t.Fatalf("non-primary domain advanced revision to %d from %d", got, revision)
 	}
 }
 
@@ -431,16 +360,20 @@ func TestUpdateResourceDomainRejectsATakenDomain(t *testing.T) {
 	t.Parallel()
 	f := newDeployFixture(t)
 	client := newDomainClient(t, f)
-	for _, domain := range []string{testPrimaryDomain, testSecondDomain} {
-		if err := client.add(domain); err != nil {
-			t.Fatalf("add %s: %v", domain, err)
-		}
+	if err := client.add(testDomain); err != nil {
+		t.Fatalf("add %s: %v", testDomain, err)
 	}
-	domainID := client.domainID(t, testPrimaryDomain)
+	insert := `
+INSERT INTO resource_domains (resource_id, environment_id, domain, domain_source)
+VALUES ($1, $2, $3, 'custom')`
+	if _, err := f.pool.Exec(t.Context(), insert, f.addService(t, "owner"), f.envID, testSecondDomain); err != nil {
+		t.Fatalf("add %s to another service: %v", testSecondDomain, err)
+	}
+	domainID := client.domainID(t, testDomain)
 	request := &domainv1.UpdateResourceDomainRequest{DomainId: domainID, Domain: new(testSecondDomain)}
 	_, err := client.server.UpdateResourceDomain(client.ctx, request)
 	wantCode(t, err, connect.CodeAlreadyExists)
-	if got := client.domainID(t, testPrimaryDomain); got != domainID {
+	if got := client.domainID(t, testDomain); got != domainID {
 		t.Fatal("rejected update changed the domain")
 	}
 }
@@ -449,7 +382,7 @@ func TestDomainChangeRollsBackWhenPlacementCannotBeUpdated(t *testing.T) {
 	t.Parallel()
 	f := newDeployFixture(t)
 	client := newDomainClient(t, f)
-	if err := client.add(testPrimaryDomain); err != nil {
+	if err := client.add(testDomain); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := createTestDeployment(t, f, sameRegionSpec); err != nil {
@@ -462,11 +395,11 @@ func TestDomainChangeRollsBackWhenPlacementCannotBeUpdated(t *testing.T) {
 	); err != nil {
 		t.Fatal(err)
 	}
-	domainID := client.domainID(t, testPrimaryDomain)
+	domainID := client.domainID(t, testDomain)
 	request := &domainv1.UpdateResourceDomainRequest{DomainId: domainID, Domain: new(testSecondDomain)}
 	_, err := client.server.UpdateResourceDomain(client.ctx, request)
 	wantServerFailure(t, err)
-	if got := client.domainID(t, testPrimaryDomain); got != domainID {
+	if got := client.domainID(t, testDomain); got != domainID {
 		t.Fatal("failed placement update changed the domain")
 	}
 	if got := f.placement(t, f.clusterID).DesiredRevision; got != 1 {
@@ -478,7 +411,7 @@ func serviceSpecPayload(_ uuid.UUID) ([]byte, error) {
 	return []byte(`{"app_spec":{"serviceSpec":{"deployment":{}}}}`), nil
 }
 
-func TestDomainRPCUsesTheSelectedEnvironmentsPortAndPrimary(t *testing.T) {
+func TestDomainRPCUsesTheSelectedEnvironmentsPortAndDomain(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
 		name                        string
@@ -486,7 +419,7 @@ func TestDomainRPCUsesTheSelectedEnvironmentsPortAndPrimary(t *testing.T) {
 	}{
 		{"production worker, staging web", false, true},
 		{"production web, staging worker", true, false},
-		{"independent primary domains", true, true},
+		{"a domain in each environment", true, true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -591,25 +524,9 @@ func TestDomainRPCUsesTheSelectedEnvironmentsPortAndPrimary(t *testing.T) {
 				if !found {
 					t.Fatalf("resource response omitted staging association: %v", response)
 				}
-				alternate, createErr := create("stage-alternate")
-				if createErr != nil {
-					t.Fatal(createErr)
-				}
-				if _, primaryErr := client.server.SetPrimaryResourceDomain(
-					client.ctx,
-					&domainv1.SetPrimaryResourceDomainRequest{
-						ResourceId: f.resourceID.String(),
-						DomainId:   alternate.GetDomainId(),
-					},
-				); primaryErr != nil {
-					t.Fatal(primaryErr)
-				}
-				primary, primaryErr := f.queries.GetPrimaryResourceDomain(
-					t.Context(),
-					genDb.GetPrimaryResourceDomainParams{ResourceID: f.resourceID, EnvironmentID: staging},
-				)
-				if primaryErr != nil || primary != "stage-alternate."+testAppDomain {
-					t.Fatalf("staging primary = %q (%v)", primary, primaryErr)
+				_, createErr := create("stage-alternate")
+				if !errors.Is(createErr, errResourceHasDomain) {
+					t.Fatalf("second staging domain error = %v, want %v", createErr, errResourceHasDomain)
 				}
 			}
 			if after := testResourceConfiguration(
@@ -622,12 +539,9 @@ func TestDomainRPCUsesTheSelectedEnvironmentsPortAndPrimary(t *testing.T) {
 				t.Fatal("staging domain operation changed production configuration or revision")
 			}
 			if tc.productionPort {
-				primary, primaryErr := f.queries.GetPrimaryResourceDomain(
-					t.Context(),
-					genDb.GetPrimaryResourceDomainParams{ResourceID: f.resourceID, EnvironmentID: f.envID},
-				)
-				if primaryErr != nil || primary != productionDomain {
-					t.Fatalf("production primary = %q (%v), want %s", primary, primaryErr, productionDomain)
+				domain, domainErr := environmentHostname(t.Context(), f.queries, f.resourceID, f.envID)
+				if domainErr != nil || domain != productionDomain {
+					t.Fatalf("production domain = %q (%v), want %s", domain, domainErr, productionDomain)
 				}
 			}
 		})

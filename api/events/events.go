@@ -111,7 +111,6 @@ const (
 	FieldPartial       = "partial"
 	FieldFrom          = "from"
 	FieldPaths         = "paths"
-	FieldPrimary       = "primary"
 	FieldNames         = "names"
 	FieldRevision      = "revision"
 	FieldKekID         = "kekId"

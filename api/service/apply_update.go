@@ -11,7 +11,6 @@ import (
 	"github.com/team-loco/loco/api/audit"
 	"github.com/team-loco/loco/api/events"
 	genDb "github.com/team-loco/loco/api/gen/db"
-	"github.com/team-loco/loco/api/limits"
 	"github.com/team-loco/loco/api/pkg/configplan"
 	"github.com/team-loco/loco/api/pkg/converter"
 	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
@@ -220,36 +219,15 @@ func affectedRegions(live []liveDeployment, changes []configplan.Change, regions
 	return affected
 }
 
-// syncDomains makes a resource's domains the desired list, the first primary; events record each step's primary.
+// syncDomains makes a resource's domains in the environment the desired list.
 func (a *applier) syncDomains(ctx context.Context, qtx *genDb.Queries, resourceID uuid.UUID, desired []string) error {
-	ids := make(map[string]uuid.UUID, len(desired))
-	primary := ""
-	for _, row := range a.live.domains[resourceID] {
+	live := a.live.domains[resourceID]
+	for _, row := range live {
 		if slices.Contains(desired, row.Domain) {
-			ids[row.Domain] = row.ID
-		}
-		if row.IsPrimary {
-			primary = row.Domain
-		}
-	}
-	if len(desired) > 0 && primary != desired[0] {
-		if _, exists := ids[desired[0]]; exists {
-			if promoteErr := a.setPrimaryDomain(ctx, qtx, resourceID, ids[desired[0]]); promoteErr != nil {
-				return promoteErr
-			}
-			primary = desired[0]
-		}
-	}
-	for _, row := range a.live.domains[resourceID] {
-		if _, kept := ids[row.Domain]; kept {
 			continue
 		}
 		if deleteErr := qtx.DeleteResourceDomain(ctx, row.ID); deleteErr != nil {
 			return fmt.Errorf("delete domain %s: %w", row.Domain, deleteErr)
-		}
-		wasPrimary := row.Domain == primary
-		if wasPrimary {
-			primary = ""
 		}
 		if eventErr := audit.Record(ctx, qtx, audit.Action{
 			Name:          audit.DomainDeleted,
@@ -257,57 +235,19 @@ func (a *applier) syncDomains(ctx context.Context, qtx *genDb.Queries, resourceI
 			WorkspaceID:   new(a.env.WorkspaceID),
 			ResourceID:    new(resourceID),
 			Target:        audit.Target{Type: events.SubjectDomain, ID: new(row.ID)},
-			Data:          domainEventData(row.Domain, row.DomainSource, wasPrimary, nil),
+			Data:          domainEventData(row.Domain, row.DomainSource, nil),
 		}); eventErr != nil {
 			return eventErr
 		}
 	}
-	missing := 0
 	for _, domain := range desired {
-		if _, exists := ids[domain]; !exists {
-			missing++
-		}
-	}
-	if missing > 0 {
-		if limitErr := limits.DomainsPerResource.Check(a.counts, int64(len(ids)), int64(missing)); limitErr != nil {
-			return limitErr
-		}
-	}
-	for _, domain := range desired {
-		if _, exists := ids[domain]; exists {
+		exists := slices.ContainsFunc(live, func(row genDb.ResourceDomain) bool { return row.Domain == domain })
+		if exists {
 			continue
 		}
-		isPrimary := primary == "" && domain == desired[0]
-		id, createErr := a.createDomain(ctx, qtx, resourceID, domain, isPrimary)
-		if createErr != nil {
+		if createErr := a.createDomain(ctx, qtx, resourceID, domain); createErr != nil {
 			return createErr
 		}
-		if isPrimary {
-			primary = domain
-		}
-		ids[domain] = id
 	}
-	if len(desired) == 0 || primary == desired[0] {
-		return nil
-	}
-	return a.setPrimaryDomain(ctx, qtx, resourceID, ids[desired[0]])
-}
-
-func (a *applier) setPrimaryDomain(ctx context.Context, qtx *genDb.Queries, resourceID, domainID uuid.UUID) error {
-	clearParams := genDb.UpdateResourceDomainPrimaryParams{ResourceID: resourceID, EnvironmentID: a.env.ID}
-	if clearErr := qtx.UpdateResourceDomainPrimary(ctx, clearParams); clearErr != nil {
-		return fmt.Errorf("clear primary domain: %w", clearErr)
-	}
-	setParams := genDb.SetResourceDomainPrimaryParams{ID: domainID, ResourceID: resourceID, EnvironmentID: a.env.ID}
-	if _, setErr := qtx.SetResourceDomainPrimary(ctx, setParams); setErr != nil {
-		return fmt.Errorf("set primary domain: %w", setErr)
-	}
-	return audit.Record(ctx, qtx, audit.Action{
-		Name:          audit.DomainUpdated,
-		EnvironmentID: new(a.env.ID),
-		WorkspaceID:   new(a.env.WorkspaceID),
-		ResourceID:    new(resourceID),
-		Target:        audit.Target{Type: events.SubjectDomain, ID: new(domainID)},
-		Data:          map[string]any{events.FieldPrimary: true},
-	})
+	return nil
 }

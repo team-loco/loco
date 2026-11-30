@@ -10,7 +10,7 @@ import { draftRegions, draftSizing, type Draft, type ServiceSizing } from "@/lib
 import { imageName, imageVersion } from "@/lib/image";
 import { parseCpuMilli, parseMemMi } from "@/lib/quantity";
 import { configuredRegions, resourceConfiguration } from "@/lib/resource-regions";
-import { environmentStatus, primaryDomain, rolloutState, type Rollout } from "@/lib/resource-status";
+import { environmentDomain, environmentStatus, rolloutState, type Rollout } from "@/lib/resource-status";
 import { pageTokensParser } from "@/lib/paging";
 import { sortParser } from "@/lib/sort-parser";
 import { readyMs, tsMs } from "@/lib/time";
@@ -155,7 +155,7 @@ export function buildRows(
 			cpuMilli: parseCpuMilli(size?.cpu ?? ""),
 			memMi: parseMemMi(size?.memory ?? ""),
 			replicas: minReplicas === undefined || maxReplicas === undefined ? null : { min: minReplicas, max: maxReplicas },
-			address: primaryDomain(resource, activeEnvironmentId),
+			address: environmentDomain(resource, activeEnvironmentId),
 			image: latest === undefined ? "" : imageName(deploymentImage(latest)),
 			createdMs: tsMs(resource.createdAt),
 		};

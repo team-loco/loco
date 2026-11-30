@@ -3328,68 +3328,6 @@
         }
       }
     },
-    "/loco.domain.v1.DomainService/SetPrimaryResourceDomain": {
-      "post": {
-        "tags": [
-          "loco.domain.v1.DomainService"
-        ],
-        "summary": "SetPrimaryResourceDomain",
-        "description": "SetPrimaryResourceDomain sets the primary domain for a resource.",
-        "operationId": "loco.domain.v1.DomainService.SetPrimaryResourceDomain",
-        "parameters": [
-          {
-            "name": "Connect-Protocol-Version",
-            "in": "header",
-            "description": "Define the version of the Connect protocol",
-            "schema": {
-              "$ref": "#/components/schemas/connect-protocol-version"
-            },
-            "example": 1
-          },
-          {
-            "name": "Connect-Timeout-Ms",
-            "in": "header",
-            "description": "Define the timeout, in ms",
-            "schema": {
-              "$ref": "#/components/schemas/connect-timeout-header"
-            },
-            "example": 1000
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/loco.domain.v1.SetPrimaryResourceDomainRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "default": {
-            "description": "Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/connect.error"
-                }
-              }
-            }
-          },
-          "200": {
-            "description": "Success",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/loco.domain.v1.SetPrimaryResourceDomainResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/loco.domain.v1.DomainService/UpdateResourceDomain": {
       "post": {
         "tags": [
@@ -15463,10 +15401,6 @@
             ],
             "title": "app_domain"
           },
-          "isPrimary": {
-            "type": "boolean",
-            "title": "is_primary"
-          },
           "createdAt": {
             "title": "created_at",
             "$ref": "#/components/schemas/google.protobuf.Timestamp"
@@ -15483,40 +15417,6 @@
         "title": "ResourceDomain",
         "additionalProperties": false,
         "description": "ResourceDomain is a hostname routing to a resource in one environment."
-      },
-      "loco.domain.v1.SetPrimaryResourceDomainRequest": {
-        "type": "object",
-        "properties": {
-          "resourceId": {
-            "type": "string",
-            "title": "resource_id",
-            "format": "uuid"
-          },
-          "domainId": {
-            "type": "string",
-            "title": "domain_id",
-            "format": "uuid"
-          }
-        },
-        "title": "SetPrimaryResourceDomainRequest",
-        "additionalProperties": false,
-        "description": "SetPrimaryResourceDomainRequest is the request to set the primary domain for a resource."
-      },
-      "loco.domain.v1.SetPrimaryResourceDomainResponse": {
-        "type": "object",
-        "properties": {
-          "resourceId": {
-            "type": "string",
-            "title": "resource_id"
-          },
-          "domainId": {
-            "type": "string",
-            "title": "domain_id"
-          }
-        },
-        "title": "SetPrimaryResourceDomainResponse",
-        "additionalProperties": false,
-        "description": "SetPrimaryResourceDomainResponse is the response containing the resource and domain IDs."
       },
       "loco.domain.v1.UpdateResourceDomainRequest": {
         "type": "object",
@@ -20202,7 +20102,7 @@
         },
         "title": "ResourceOutputs",
         "additionalProperties": false,
-        "description": "ResourceOutputs is what one resource provides in the environment, read from its latest\n deployment there and its primary domain."
+        "description": "ResourceOutputs is what one resource provides in the environment, read from its latest\n deployment there and its domain there."
       },
       "loco.resource.v1.ResourceRegionCount": {
         "type": "object",

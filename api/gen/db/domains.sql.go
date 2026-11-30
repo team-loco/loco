@@ -32,10 +32,9 @@ INSERT INTO resource_domains (
     domain,
     domain_source,
     subdomain_label,
-    app_domain,
-    is_primary
+    app_domain
 )
-VALUES ($1, $2, $3, $4, $5, $6, $7)
+VALUES ($1, $2, $3, $4, $5, $6)
 RETURNING id
 `
 
@@ -46,7 +45,6 @@ type CreateResourceDomainParams struct {
 	DomainSource   DomainSource `json:"domainSource"`
 	SubdomainLabel *string      `json:"subdomainLabel"`
 	AppDomain      *string      `json:"appDomain"`
-	IsPrimary      bool         `json:"isPrimary"`
 }
 
 func (q *Queries) CreateResourceDomain(ctx context.Context, arg CreateResourceDomainParams) (uuid.UUID, error) {
@@ -57,7 +55,6 @@ func (q *Queries) CreateResourceDomain(ctx context.Context, arg CreateResourceDo
 		arg.DomainSource,
 		arg.SubdomainLabel,
 		arg.AppDomain,
-		arg.IsPrimary,
 	)
 	var id uuid.UUID
 	err := row.Scan(&id)
@@ -73,24 +70,6 @@ func (q *Queries) DeleteResourceDomain(ctx context.Context, id uuid.UUID) error 
 	return err
 }
 
-const getPrimaryResourceDomain = `-- name: GetPrimaryResourceDomain :one
-SELECT domain
-FROM resource_domains
-WHERE resource_id = $1 AND environment_id = $2 AND is_primary
-`
-
-type GetPrimaryResourceDomainParams struct {
-	ResourceID    uuid.UUID `json:"resourceId"`
-	EnvironmentID uuid.UUID `json:"environmentId"`
-}
-
-func (q *Queries) GetPrimaryResourceDomain(ctx context.Context, arg GetPrimaryResourceDomainParams) (string, error) {
-	row := q.db.QueryRow(ctx, getPrimaryResourceDomain, arg.ResourceID, arg.EnvironmentID)
-	var domain string
-	err := row.Scan(&domain)
-	return domain, err
-}
-
 const getResourceDomainByID = `-- name: GetResourceDomainByID :one
 SELECT 
     rd.id,
@@ -100,7 +79,6 @@ SELECT
     rd.domain_source,
     rd.subdomain_label,
     rd.app_domain,
-    rd.is_primary,
     rd.created_at,
     rd.updated_at
 FROM resource_domains rd
@@ -118,27 +96,28 @@ func (q *Queries) GetResourceDomainByID(ctx context.Context, id uuid.UUID) (Reso
 		&i.DomainSource,
 		&i.SubdomainLabel,
 		&i.AppDomain,
-		&i.IsPrimary,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
 	return i, err
 }
 
-const getResourceDomainCount = `-- name: GetResourceDomainCount :one
-SELECT COUNT(*) as count FROM resource_domains WHERE resource_id = $1 AND environment_id = $2
+const getResourceEnvironmentDomain = `-- name: GetResourceEnvironmentDomain :one
+SELECT domain
+FROM resource_domains
+WHERE resource_id = $1 AND environment_id = $2
 `
 
-type GetResourceDomainCountParams struct {
+type GetResourceEnvironmentDomainParams struct {
 	ResourceID    uuid.UUID `json:"resourceId"`
 	EnvironmentID uuid.UUID `json:"environmentId"`
 }
 
-func (q *Queries) GetResourceDomainCount(ctx context.Context, arg GetResourceDomainCountParams) (int64, error) {
-	row := q.db.QueryRow(ctx, getResourceDomainCount, arg.ResourceID, arg.EnvironmentID)
-	var count int64
-	err := row.Scan(&count)
-	return count, err
+func (q *Queries) GetResourceEnvironmentDomain(ctx context.Context, arg GetResourceEnvironmentDomainParams) (string, error) {
+	row := q.db.QueryRow(ctx, getResourceEnvironmentDomain, arg.ResourceID, arg.EnvironmentID)
+	var domain string
+	err := row.Scan(&domain)
+	return domain, err
 }
 
 const listEnvironmentResourceDomains = `-- name: ListEnvironmentResourceDomains :many
@@ -150,12 +129,11 @@ SELECT
     rd.domain_source,
     rd.subdomain_label,
     rd.app_domain,
-    rd.is_primary,
     rd.created_at,
     rd.updated_at
 FROM resource_domains rd
 WHERE rd.resource_id = ANY($1::uuid[]) AND rd.environment_id = $2
-ORDER BY rd.resource_id, rd.is_primary DESC, rd.created_at ASC
+ORDER BY rd.resource_id, rd.created_at ASC
 `
 
 type ListEnvironmentResourceDomainsParams struct {
@@ -180,7 +158,6 @@ func (q *Queries) ListEnvironmentResourceDomains(ctx context.Context, arg ListEn
 			&i.DomainSource,
 			&i.SubdomainLabel,
 			&i.AppDomain,
-			&i.IsPrimary,
 			&i.CreatedAt,
 			&i.UpdatedAt,
 		); err != nil {
@@ -203,12 +180,11 @@ SELECT
     rd.domain_source,
     rd.subdomain_label,
     rd.app_domain,
-    rd.is_primary,
     rd.created_at,
     rd.updated_at
 FROM resource_domains rd
 WHERE rd.resource_id = $1
-ORDER BY rd.is_primary DESC, rd.created_at ASC
+ORDER BY rd.created_at ASC
 `
 
 func (q *Queries) ListResourceDomains(ctx context.Context, resourceID uuid.UUID) ([]ResourceDomain, error) {
@@ -228,7 +204,6 @@ func (q *Queries) ListResourceDomains(ctx context.Context, resourceID uuid.UUID)
 			&i.DomainSource,
 			&i.SubdomainLabel,
 			&i.AppDomain,
-			&i.IsPrimary,
 			&i.CreatedAt,
 			&i.UpdatedAt,
 		); err != nil {
@@ -251,12 +226,11 @@ SELECT
     rd.domain_source,
     rd.subdomain_label,
     rd.app_domain,
-    rd.is_primary,
     rd.created_at,
     rd.updated_at
 FROM resource_domains rd
 WHERE rd.resource_id = ANY($1::uuid[])
-ORDER BY rd.resource_id, rd.is_primary DESC, rd.created_at ASC
+ORDER BY rd.resource_id, rd.created_at ASC
 `
 
 func (q *Queries) ListResourceDomainsForResources(ctx context.Context, resourceIds []uuid.UUID) ([]ResourceDomain, error) {
@@ -276,7 +250,6 @@ func (q *Queries) ListResourceDomainsForResources(ctx context.Context, resourceI
 			&i.DomainSource,
 			&i.SubdomainLabel,
 			&i.AppDomain,
-			&i.IsPrimary,
 			&i.CreatedAt,
 			&i.UpdatedAt,
 		); err != nil {
@@ -291,7 +264,7 @@ func (q *Queries) ListResourceDomainsForResources(ctx context.Context, resourceI
 }
 
 const lockResourceDomain = `-- name: LockResourceDomain :one
-SELECT id, resource_id, environment_id, domain, domain_source, subdomain_label, app_domain, is_primary, created_at, updated_at FROM resource_domains WHERE id = $1 FOR UPDATE
+SELECT id, resource_id, environment_id, domain, domain_source, subdomain_label, app_domain, created_at, updated_at FROM resource_domains WHERE id = $1 FOR UPDATE
 `
 
 func (q *Queries) LockResourceDomain(ctx context.Context, id uuid.UUID) (ResourceDomain, error) {
@@ -305,50 +278,10 @@ func (q *Queries) LockResourceDomain(ctx context.Context, id uuid.UUID) (Resourc
 		&i.DomainSource,
 		&i.SubdomainLabel,
 		&i.AppDomain,
-		&i.IsPrimary,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
 	return i, err
-}
-
-const resourceHasPrimaryDomain = `-- name: ResourceHasPrimaryDomain :one
-SELECT EXISTS(
-    SELECT 1 FROM resource_domains
-    WHERE resource_id = $1 AND environment_id = $2 AND is_primary
-) AS has_primary
-`
-
-type ResourceHasPrimaryDomainParams struct {
-	ResourceID    uuid.UUID `json:"resourceId"`
-	EnvironmentID uuid.UUID `json:"environmentId"`
-}
-
-func (q *Queries) ResourceHasPrimaryDomain(ctx context.Context, arg ResourceHasPrimaryDomainParams) (bool, error) {
-	row := q.db.QueryRow(ctx, resourceHasPrimaryDomain, arg.ResourceID, arg.EnvironmentID)
-	var has_primary bool
-	err := row.Scan(&has_primary)
-	return has_primary, err
-}
-
-const setResourceDomainPrimary = `-- name: SetResourceDomainPrimary :one
-UPDATE resource_domains
-SET is_primary = true
-WHERE id = $1 AND resource_id = $2 AND environment_id = $3
-RETURNING id
-`
-
-type SetResourceDomainPrimaryParams struct {
-	ID            uuid.UUID `json:"id"`
-	ResourceID    uuid.UUID `json:"resourceId"`
-	EnvironmentID uuid.UUID `json:"environmentId"`
-}
-
-func (q *Queries) SetResourceDomainPrimary(ctx context.Context, arg SetResourceDomainPrimaryParams) (uuid.UUID, error) {
-	row := q.db.QueryRow(ctx, setResourceDomainPrimary, arg.ID, arg.ResourceID, arg.EnvironmentID)
-	var id uuid.UUID
-	err := row.Scan(&id)
-	return id, err
 }
 
 const updateResourceDomain = `-- name: UpdateResourceDomain :one
@@ -378,20 +311,4 @@ func (q *Queries) UpdateResourceDomain(ctx context.Context, arg UpdateResourceDo
 	var id uuid.UUID
 	err := row.Scan(&id)
 	return id, err
-}
-
-const updateResourceDomainPrimary = `-- name: UpdateResourceDomainPrimary :exec
-UPDATE resource_domains
-SET is_primary = false
-WHERE resource_id = $1 AND environment_id = $2
-`
-
-type UpdateResourceDomainPrimaryParams struct {
-	ResourceID    uuid.UUID `json:"resourceId"`
-	EnvironmentID uuid.UUID `json:"environmentId"`
-}
-
-func (q *Queries) UpdateResourceDomainPrimary(ctx context.Context, arg UpdateResourceDomainPrimaryParams) error {
-	_, err := q.db.Exec(ctx, updateResourceDomainPrimary, arg.ResourceID, arg.EnvironmentID)
-	return err
 }

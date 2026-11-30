@@ -187,7 +187,6 @@ def fixture():
     resource = seeded["acme/shared/history-pilot"]
     edge = seeded["acme/shared/edge-pilot"]
     rows = [
-        f"INSERT INTO resource_domains (resource_id,environment_id,domain,domain_source,subdomain_label,app_domain,is_primary) VALUES ('{edge}','{production}','edge.{APP_DOMAIN}','app','edge','{APP_DOMAIN}',true);",
         f"INSERT INTO user_scopes (user_id,scope,entity_type,entity_id) VALUES ('{state['users']['resource_reader']['id']}','read','resource','{resource}');",
     ]
     owner_id = state["users"]["owner"]["id"]
@@ -911,14 +910,8 @@ with session(out) as browser:
         + "?env=production&tab=settings"
     )
     networking = page.get_by_role("region", name="Networking")
-    networking.get_by_role("textbox", name="Subdomain", exact=True).fill("edge-v2")
-    expect(
-        networking.get_by_text(
-            "No app domain is served in every region of edge-pilot",
-            exact=True,
-        )
-    ).to_be_visible()
-    expect(networking.get_by_role("button", name="Add", exact=True)).to_be_disabled()
+    networking.get_by_role("switch", name="Public", exact=True).click()
+    expect(networking.get_by_text("no app domain", exact=True)).to_be_visible()
     page.goto(state["ui_url"] + base + "/settings?scope=workspace")
     owner_name = page.get_by_placeholder("storefront", exact=True)
     expect(owner_name).to_be_enabled()

@@ -334,10 +334,8 @@ func placementLabel(phase deploymentv1.PlacementStatus) string {
 
 func publicURL(resource *resourcev1.Resource) string {
 	domains := resource.GetDomains()
-	for _, domain := range domains {
-		if domain.GetIsPrimary() {
-			return "https://" + domain.GetDomain()
-		}
+	if len(domains) == 0 {
+		return ""
 	}
-	return ""
+	return "https://" + domains[0].GetDomain()
 }

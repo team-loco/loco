@@ -274,7 +274,6 @@ func (s *ResourceServer) createAppDomain(
 		DomainSource:   genDb.DomainSourceApp,
 		SubdomainLabel: &label,
 		AppDomain:      &domain,
-		IsPrimary:      true,
 	})
 	if isDomainTaken(err) {
 		return errDomainInUse
@@ -1121,7 +1120,6 @@ func resourceDomainToListProto(domains []genDb.ResourceDomain) []*domainv1.Resou
 			EnvironmentId: d.EnvironmentID.String(),
 			Domain:        d.Domain,
 			DomainSource:  domainSource,
-			IsPrimary:     d.IsPrimary,
 			CreatedAt:     timestamppb.New(d.CreatedAt),
 			UpdatedAt:     timestamppb.New(d.UpdatedAt),
 		}

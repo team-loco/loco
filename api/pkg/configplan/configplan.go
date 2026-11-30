@@ -265,7 +265,6 @@ func referenceTarget(state State) varref.Target {
 	if state.Port != nil {
 		target.Port = *state.Port
 	}
-	// An apply makes the first domain the primary one.
 	if len(state.Domains) > 0 {
 		target.PublicHost = state.Domains[0]
 	}

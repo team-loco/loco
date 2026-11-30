@@ -428,7 +428,8 @@
             "array",
             "null"
           ],
-          "description": "Replaces the service's domains."
+          "maxItems": 1,
+          "description": "Replaces the service's domain."
         },
         "env": {
           "additionalProperties": {
@@ -733,7 +734,8 @@
             "type": "string"
           },
           "type": "array",
-          "description": "Hostnames routed to the service. The first is primary. Each is one label under an app domain a cluster serves. Needs port."
+          "maxItems": 1,
+          "description": "The hostname routed to the service: at most one, one label under an app domain a cluster serves. Needs port."
         },
         "env": {
           "additionalProperties": {

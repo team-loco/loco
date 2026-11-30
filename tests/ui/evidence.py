@@ -1303,20 +1303,18 @@ def seed_events(state, events):
 
 
 def seed_domains(state, resource_id, domains):
-    """Inserts each app domain; the first in an environment is its primary and makes the resource public."""
+    """Inserts each app domain, at most one per environment; a domain makes the resource public there."""
     q = sql_literal
-    rows, primary = [], set()
+    rows = []
     for entry in domains:
         label, app_domain = entry["domain"].split(".", 1)
-        environment = entry["environment"]
         rows.append(
             "INSERT INTO resource_domains(resource_id,environment_id,domain,domain_source,subdomain_label,"
-            "app_domain,is_primary) SELECT r.id,e.id,"
-            f"{q(entry['domain'])},'app',{q(label)},{q(app_domain)},{str(environment not in primary).lower()} "
+            "app_domain) SELECT r.id,e.id,"
+            f"{q(entry['domain'])},'app',{q(label)},{q(app_domain)} "
             f"FROM resources r JOIN environments e ON e.workspace_id=r.workspace_id "
-            f"WHERE r.id={q(resource_id)} AND e.slug={q(environment)};"
+            f"WHERE r.id={q(resource_id)} AND e.slug={q(entry['environment'])};"
         )
-        primary.add(environment)
     if rows:
         psql(state, "BEGIN;\n" + "\n".join(rows) + "\nCOMMIT;")
 

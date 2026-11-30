@@ -2847,7 +2847,7 @@ export const ResourceOutputSchema: GenMessage<ResourceOutput, {jsonType: Resourc
 
 /**
  * ResourceOutputs is what one resource provides in the environment, read from its latest
- * deployment there and its primary domain.
+ * deployment there and its domain there.
  *
  * @generated from message loco.resource.v1.ResourceOutputs
  */
@@ -2879,7 +2879,7 @@ export type ResourceOutputs = Message<"loco.resource.v1.ResourceOutputs"> & {
 
 /**
  * ResourceOutputs is what one resource provides in the environment, read from its latest
- * deployment there and its primary domain.
+ * deployment there and its domain there.
  *
  * @generated from message loco.resource.v1.ResourceOutputs
  */

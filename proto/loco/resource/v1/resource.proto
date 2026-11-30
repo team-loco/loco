@@ -657,7 +657,7 @@ message ResourceOutput {
 }
 
 // ResourceOutputs is what one resource provides in the environment, read from its latest
-// deployment there and its primary domain.
+// deployment there and its domain there.
 message ResourceOutputs {
   string resource_id = 1;
   // resource_slug is the name references use: ${{ <slug>.KEY }}.

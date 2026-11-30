@@ -68,9 +68,7 @@ function resource(
 		name: name,
 		description: patch.description ?? "",
 		domains:
-			patch.domain === undefined
-				? []
-				: envs.map((env) => ({ domain: patch.domain ?? "", isPrimary: true, environmentId: env.id })),
+			patch.domain === undefined ? [] : envs.map((env) => ({ domain: patch.domain ?? "", environmentId: env.id })),
 		createdAt: timestampFromMs(patch.createdMs ?? 0),
 		environments: envs.map((env) => ({
 			environmentId: env.id,

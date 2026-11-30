@@ -362,25 +362,6 @@ func TestApplyPastTheResourceLimitChangesNothing(t *testing.T) {
 	}
 }
 
-func TestApplyPastTheDomainLimitChangesNothing(t *testing.T) {
-	t.Parallel()
-	f := newDeployFixture(t)
-	f.prepareApply(t)
-	f.setLimit(t, limits.DomainsPerResource, 1)
-	file := planFileHeader + strings.Replace(
-		applyFileWorker,
-		"[worker.loco.test]",
-		"[worker.loco.test, api.loco.test]",
-		1,
-	)
-
-	_, err := applyFile(t, f, file, applyOptions{revision: f.revision(t, f.envID)}, f.applyScopes(t))
-	wantCode(t, err, connect.CodeResourceExhausted)
-	if f.hasResource(t, applyWorker) {
-		t.Fatal("a refused apply created the service")
-	}
-}
-
 func TestCreateOrgStopsAtTheCreatorsLimit(t *testing.T) {
 	t.Parallel()
 	f := newDeployFixture(t)

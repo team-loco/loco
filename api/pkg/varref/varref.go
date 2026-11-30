@@ -104,7 +104,7 @@ func Render(value string, lookup func(Ref) (string, error)) (string, error) {
 type Target struct {
 	// Port is the port it listens on, 0 for none.
 	Port int32
-	// PublicHost is its primary domain, "" for none.
+	// PublicHost is its domain, "" for none.
 	PublicHost string
 	// Env is its variables as written.
 	Env map[string]string

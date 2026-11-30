@@ -196,9 +196,8 @@ export function useSaveSettings(onDone: (next: SettingsDraft, notice: Notice) =>
 			);
 		}
 		if (domainChange === "remove") {
-			const ordered = domains.toSorted((a, b) => Number(a.isPrimary) - Number(b.isPrimary));
 			domainsSaved = await attempt("Domains", DOMAIN_KEYS, async () => {
-				for (const d of ordered) await removeDomain.mutateAsync({ domainId: d.id });
+				for (const d of domains) await removeDomain.mutateAsync({ domainId: d.id });
 			});
 		}
 

@@ -273,24 +273,6 @@ func TestRemovingARegionThatDoesNotRunIsNotDestructive(t *testing.T) {
 	}
 }
 
-func TestReorderedSecondaryDomainsAreNotAChange(t *testing.T) {
-	service := fileService()
-	service.Domains = []string{appDomain, "z.example.com", "a.example.com"}
-	state := liveState()
-	state.Domains = []string{appDomain, "a.example.com", "z.example.com"}
-	live := Service{
-		Name:           webService,
-		Partial:        testPartial,
-		Built:          true,
-		RunningRegions: []string{testRegion},
-		State:          state,
-	}
-	plan := compute(t, input(map[string]locofile.Service{webService: service}, live))
-	if len(plan.Operations) != 0 || len(plan.Errors) != 0 {
-		t.Fatalf("plan = %+v, want no operations for a reordered secondary domain", plan)
-	}
-}
-
 func TestOwnedServiceAbsentFromTheFileIsADestructiveDelete(t *testing.T) {
 	live := Service{
 		Name:           oldService,
@@ -469,12 +451,22 @@ func TestInvalidDesiredValuesAreFieldErrors(t *testing.T) {
 
 func TestCustomDomainIsAnError(t *testing.T) {
 	service := fileService()
-	service.Domains = []string{appDomain, "www.acme.dev"}
+	service.Domains = []string{"www.acme.dev"}
 	in := input(map[string]locofile.Service{webService: service})
 	planErr := onlyError(t, compute(t, in), appdomain.ErrCustomDomain)
 	wantMessage := "domain is not under an app domain any cluster serves: www.acme.dev"
 	if planErr.Path != "domains" || planErr.Err.Error() != wantMessage {
 		t.Fatalf("error = %+v, want the custom domain", planErr)
+	}
+}
+
+func TestMoreThanOneDomainIsAnError(t *testing.T) {
+	service := fileService()
+	service.Domains = []string{appDomain, "api." + testAppDomain}
+	in := input(map[string]locofile.Service{webService: service})
+	planErr := onlyError(t, compute(t, in), ErrTooManyDomains)
+	if planErr.Service != webService || planErr.Path != pathDomains {
+		t.Fatalf("error = %+v, want %s at domains", planErr, webService)
 	}
 }
 
