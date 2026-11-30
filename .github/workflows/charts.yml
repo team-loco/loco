@@ -23,10 +23,14 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      - uses: ./.github/actions/pr-base
+        id: base
+        if: github.event_name == 'pull_request'
+
       - uses: ./.github/actions/setup-tools
-      - name: Lint the charts changed since the event base, or every chart for a release, with ct
+      - name: Lint the charts changed since the comparison base, or every chart for a release, with ct
         env:
-          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          BASE: ${{ steps.base.outputs.sha || github.event.before }}
         run: |
           if [ -z "$BASE" ]; then
             mise run lint:charts --all

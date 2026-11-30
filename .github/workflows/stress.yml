@@ -41,6 +41,10 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
+      - uses: ./.github/actions/pr-base
+        id: base
+        if: github.event_name == 'pull_request'
+
       - uses: ./.github/actions/setup-tools
         with:
           go-cache: stress
@@ -48,7 +52,7 @@ jobs:
       - name: Stress the packages this pull request changes
         if: github.event_name == 'pull_request'
         env:
-          BASE: ${{ github.event.pull_request.base.sha }}
+          BASE: ${{ steps.base.outputs.sha }}
         run: mise run test:stress --base "$BASE" --count 1
 
       # The tests/e2e module brings up kind clusters and runs in the E2E workflow.

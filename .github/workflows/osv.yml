@@ -22,13 +22,76 @@ jobs:
       actions: read
       contents: read
       security-events: write
-    uses: google/osv-scanner-action/.github/workflows/osv-scanner-reusable-pr.yml@b1d267aea5211fa648d9d442fa64b90dbdcbdd36 # v2.7.0
-    with:
-      upload-sarif: false
-      scan-args: |-
-        --recursive
-        --x-exclude=examples
-        ./
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+
+      - uses: ./.github/actions/pr-base
+        id: base
+
+      - name: Check out the comparison base
+        env:
+          BASE: ${{ steps.base.outputs.sha }}
+        run: git checkout --detach "$BASE"
+
+      - name: Scan the comparison base
+        uses: google/osv-scanner-action/osv-scanner-action@0a65f82af05cd58cf587827b0bb0489548c18346 # v2.7.0
+        continue-on-error: true
+        with:
+          scan-args: |-
+            --format=json
+            --output=old-results.json
+            --recursive
+            --x-exclude=examples
+            ./
+
+      - name: Check out the pull request head
+        env:
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: git checkout --force --detach "$HEAD"
+
+      - name: Scan the pull request head
+        uses: google/osv-scanner-action/osv-scanner-action@0a65f82af05cd58cf587827b0bb0489548c18346 # v2.7.0
+        continue-on-error: true
+        with:
+          scan-args: |-
+            --format=json
+            --output=new-results.json
+            --recursive
+            --x-exclude=examples
+            ./
+
+      - name: Require both scan results
+        run: |
+          for results in old-results.json new-results.json; do
+            if [ ! -s "$results" ]; then
+              echo "::error::Scanner did not write $results"
+              exit 1
+            fi
+          done
+
+      - name: Report added vulnerabilities
+        uses: google/osv-scanner-action/osv-reporter-action@0a65f82af05cd58cf587827b0bb0489548c18346 # v2.7.0
+        with:
+          scan-args: |-
+            --output=results.sarif
+            --old=old-results.json
+            --new=new-results.json
+            --gh-annotations=true
+            --fail-on-vuln=true
+
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        if: ${{ !cancelled() }}
+        with:
+          name: OSV Scanner SARIF file
+          path: |
+            results.sarif
+            old-results.json
+            new-results.json
+          retention-days: 5
 
   source-baseline:
     name: Source Baseline
@@ -78,11 +141,15 @@ jobs:
         with:
           fetch-depth: 0
 
+      - uses: ./.github/actions/pr-base
+        id: base
+        if: github.event_name == 'pull_request'
+
       - name: Filter
         id: filter
         env:
           EVENT: ${{ github.event_name }}
-          BASE: ${{ github.event.pull_request.base.sha }}
+          BASE: ${{ steps.base.outputs.sha }}
           HEAD: ${{ github.event.pull_request.head.sha }}
           BEFORE: ${{ github.event.before }}
           AFTER: ${{ github.sha }}

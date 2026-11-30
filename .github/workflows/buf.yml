@@ -51,6 +51,8 @@ jobs:
       MISE_ENABLE_TOOLS: buf,gh
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
 
       - uses: ./.github/actions/setup-tools
 
@@ -87,10 +89,14 @@ jobs:
             echo "breaking=true" >> "$GITHUB_OUTPUT"
           fi
 
+      - uses: ./.github/actions/pr-base
+        id: base
+        if: steps.labels.outputs.breaking == 'true'
+
       - name: Fetch the comparison base
         if: steps.labels.outputs.breaking == 'true'
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          BASE_SHA: ${{ steps.base.outputs.sha }}
         run: bash .github/retry.sh git fetch --no-tags --depth=1 origin "$BASE_SHA"
 
       - uses: bufbuild/buf-action@37ac33d8960807670a6e9719080e885197b09cc6 # v1.7.0
@@ -98,14 +104,14 @@ jobs:
           token: ${{ secrets.BUF_TOKEN }}
           lint: true
           breaking: ${{ steps.labels.outputs.breaking == 'true' }}
-          breaking_against: '.git#ref=${{ github.event.pull_request.base.sha }}'
+          breaking_against: '.git#ref=${{ steps.base.outputs.sha }}'
 
       # The installed CLI can lag main by many commits; compare with the newest release too.
       # Main can hold unreleased break-buf changes, so only breaks this pull request adds fail.
       - name: Check for breaking changes against the latest release
         if: steps.labels.outputs.breaking == 'true'
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          BASE_SHA: ${{ steps.base.outputs.sha }}
         run: |
           set -euo pipefail
           tag=$(bash .github/retry.sh git ls-remote --tags --refs --sort=v:refname origin 'v*' | tail -1 | cut -d/ -f3)

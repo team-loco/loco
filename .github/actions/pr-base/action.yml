@@ -1,0 +1,19 @@
+name: Pull request base
+description: Resolve the merge base from the PR head and the named base branch in a full-history checkout.
+
+outputs:
+  sha:
+    description: Commit to compare with the pull request head.
+    value: ${{ steps.base.outputs.sha }}
+
+runs:
+  using: composite
+  steps:
+    - id: base
+      shell: bash
+      env:
+        BASE_REF: ${{ github.base_ref }}
+        HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+      run: |
+        base=$(git merge-base "refs/remotes/origin/$BASE_REF" "$HEAD_SHA")
+        echo "sha=$base" >> "$GITHUB_OUTPUT"

@@ -222,7 +222,7 @@ printf '%s/%s\n' "$OPERATOR_TEST_TOOLS" "$2"
 
 // Execute the lint step against a repository whose target branch advances after
 // the event, as it can while a ready-for-review run waits for a runner.
-func TestChartLintKeepsEventBase(t *testing.T) {
+func TestChartLintKeepsComparisonBase(t *testing.T) {
 	var workflow struct {
 		Jobs map[string]struct {
 			Steps []struct {
@@ -236,7 +236,7 @@ func TestChartLintKeepsEventBase(t *testing.T) {
 		if !strings.Contains(step.Run, "mise run lint:charts") {
 			continue
 		}
-		require.Equal(t, "${{ github.event.pull_request.base.sha || github.event.before }}", step.Env["BASE"])
+		require.Equal(t, "${{ steps.base.outputs.sha || github.event.before }}", step.Env["BASE"])
 		r := newRepo(t)
 		const chart = "charts/example/Chart.yaml"
 		base := r.write(chart, "apiVersion: v2\nname: example\nversion: 0.1.0\n")
@@ -384,4 +384,88 @@ func TestToolCacheFollowsJobSelection(t *testing.T) {
 	}
 	assert.NotEqual(t, results["go"], results["go,bun,uv,python,yq,github:project-zot/zot"])
 	assert.NotEqual(t, results["go"], results["go,helm"])
+}
+
+func TestPRBaseAfterRestack(t *testing.T) {
+	t.Parallel()
+	var action struct {
+		Runs struct {
+			Steps []struct {
+				Run string `yaml:"run"`
+			} `yaml:"steps"`
+		} `yaml:"runs"`
+	}
+	readYAML(t, "../../.github/actions/pr-base/action.yml", &action)
+	require.Len(t, action.Runs.Steps, 1)
+
+	remote := newRepo(t)
+	root := remote.git("rev-parse", "HEAD")
+	remote.git("checkout", "-q", "-b", "stack/topic")
+	stale := remote.write("api/base.go", "old base")
+	remote.git("reset", "--hard", root)
+	base := remote.write("api/base.go", "restacked base")
+	remote.git("checkout", "-q", "-b", "feature")
+	head := remote.write("api/feature.go", "PR change")
+	remote.git("checkout", "stack/topic")
+	remote.write("api/base-only.go", "base advanced after the PR head")
+	remote.git("reflog", "expire", "--expire=now", "--all")
+	remote.git("gc", "--prune=now")
+
+	checkout := filepath.Join(t.TempDir(), "checkout")
+	remote.git("clone", "--no-local", remote.dir, checkout)
+	_, err := git(t.Context(), checkout, "fetch", "origin", stale)
+	require.ErrorContains(t, err, "not our ref")
+	_, err = changedFiles(t.Context(), checkout, pullRequestEvent, stale, head)
+	require.ErrorContains(t, err, "Not a valid commit name")
+
+	output := filepath.Join(t.TempDir(), "output")
+	cmd := exec.CommandContext(t.Context(), "bash", "-euo", "pipefail", "-c", action.Runs.Steps[0].Run)
+	cmd.Dir = checkout
+	cmd.Env = append(os.Environ(), "BASE_REF=stack/topic", "HEAD_SHA="+head, "GITHUB_OUTPUT="+output)
+	out, err := cmd.CombinedOutput()
+	require.NoError(t, err, "%s", out)
+	data, err := os.ReadFile(output)
+	require.NoError(t, err)
+	require.Equal(t, "sha="+base+"\n", string(data))
+
+	files, err := changedFiles(t.Context(), checkout, pullRequestEvent, base, head)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"api/feature.go"}, files)
+	t.Log("pruned event SHA: fetch and changed-file selection fail; resolved PR base: only api/feature.go changes")
+}
+
+func TestOSVRequiresBothScanResults(t *testing.T) {
+	t.Parallel()
+	var workflow struct {
+		Jobs map[string]struct {
+			Steps []struct {
+				Name string `yaml:"name"`
+				Run  string `yaml:"run"`
+			} `yaml:"steps"`
+		} `yaml:"jobs"`
+	}
+	readYAML(t, filepath.Join(workflowsDir, "osv.yml"), &workflow)
+	var script string
+	for _, step := range workflow.Jobs["source"].Steps {
+		if step.Name == "Require both scan results" {
+			script = step.Run
+		}
+	}
+	require.NotEmpty(t, script)
+	for _, files := range [][]string{
+		nil, {"old-results.json"}, {"new-results.json"}, {"old-results.json", "new-results.json"},
+	} {
+		dir := t.TempDir()
+		for _, file := range files {
+			require.NoError(t, os.WriteFile(filepath.Join(dir, file), []byte("{}"), 0o600))
+		}
+		cmd := exec.CommandContext(t.Context(), "bash", "-eu", "-c", script)
+		cmd.Dir = dir
+		out, err := cmd.CombinedOutput()
+		if len(files) == 2 {
+			require.NoError(t, err, "%s", out)
+		} else {
+			require.Error(t, err, "%v", files)
+		}
+	}
 }
