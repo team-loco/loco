@@ -9,6 +9,7 @@ import (
 	"github.com/team-loco/loco/api/pkg/configplan"
 	"github.com/team-loco/loco/api/pkg/converter"
 	"github.com/team-loco/loco/api/pkg/servicedefaults"
+	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
 	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
 	"github.com/team-loco/loco/internal/observabilityconfig"
 )
@@ -35,7 +36,7 @@ func liveCronState(
 	}
 	for region, target := range spec.GetRegions() {
 		if target.GetEnabled() {
-			state.Regions[region] = configplan.Region{CPU: target.GetCpu(), Memory: target.GetMemory()}
+			state.Regions[region] = configplan.CronRegion(target.GetCpu(), target.GetMemory())
 		}
 	}
 	if len(deployments) == 0 {
@@ -47,6 +48,7 @@ func liveCronState(
 		return configplan.State{}, fmt.Errorf("deployment %s spec: %w", newest.ID, err)
 	}
 	cron := deploymentSpec.GetCron()
+	deployedSchedule(state.Cron, cron)
 	state.Observability = observabilityconfig.Resolve(spec.GetObservability(), cron.GetObservability())
 	state.Command = cron.GetCommand()
 	state.Args = cron.GetArgs()
@@ -55,4 +57,18 @@ func liveCronState(
 		return configplan.State{}, fmt.Errorf("deployment %s build: %w", newest.ID, err)
 	}
 	return state, nil
+}
+
+// deployedSchedule replaces the configured schedule with the one the newest version runs, which
+// differs after a rollback. Timeout and retries the configuration leaves to the API default stay
+// unset; the pause belongs to the environment, not the version.
+func deployedSchedule(state *configplan.Cron, version *deploymentv1.CronDeploymentSpec) {
+	state.Schedule = version.GetSchedule()
+	state.Timezone = servicedefaults.FirstSet(version.GetTimeZone(), converter.CronTimeZoneUTC)
+	if state.Timeout != nil {
+		state.Timeout = version.TimeoutSeconds
+	}
+	if state.Retries != nil {
+		state.Retries = version.Retries
+	}
 }

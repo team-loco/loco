@@ -393,12 +393,7 @@ func ValidateState(name string, desired State, clusters []appdomain.Cluster) []E
 	errs := validateDesired(name, desired)
 	var targets []appdomain.Cluster
 	for _, region := range slices.Sorted(maps.Keys(desired.Regions)) {
-		target := desired.Regions[region]
-		if desired.Cron != nil {
-			// A cron job runs one run at a time in a region.
-			target.MinReplicas, target.MaxReplicas = 1, 1
-		}
-		if err := validateRegion(region, target, clusters); err != nil {
+		if err := validateRegion(region, desired.Regions[region], clusters); err != nil {
 			errs = append(errs, Error{Service: name, Path: pathRegions + "." + region, Err: err})
 		}
 		for _, cluster := range clusters {

@@ -12,6 +12,7 @@ import (
 
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/pkg/converter"
+	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
 	locoControllerV1 "github.com/team-loco/loco/k8sapi/v1alpha1"
 )
 
@@ -171,5 +172,49 @@ func TestApplyDeploysASourceCronJobFromItsBuild(t *testing.T) {
 	}
 	if ops := replanned.GetOperations(); len(ops) != 1 || !ops[0].GetNeedsDeploy() {
 		t.Fatalf("operations = %v, want one update that needs a new build", ops)
+	}
+}
+
+func TestApplyCreatesAPausedCronJobSuspended(t *testing.T) {
+	t.Parallel()
+	f := newDeployFixture(t)
+	f.prepareApply(t)
+	applyOK(t, f, strings.Replace(applyCronFile, "    regions:", "    paused: true\n    regions:", 1), applyOptions{})
+	res, _ := f.resourceByName(t, applyCron)
+	if cron := f.cronPayload(t, res); !cron.Suspend {
+		t.Fatalf("cron spec = %+v, want the schedule suspended from the start", cron)
+	}
+}
+
+func TestPlanComparesTheScheduleARollbackRuns(t *testing.T) {
+	t.Parallel()
+	f := newDeployFixture(t)
+	f.prepareApply(t)
+	first := applyOK(t, f, applyCronFile, applyOptions{})
+	f.finishRollouts(t)
+	hourly := strings.Replace(applyCronFile, "0 3 * * *", "@hourly", 1)
+	applyOK(t, f, hourly, applyOptions{})
+	f.finishRollouts(t)
+	res, _ := f.resourceByName(t, applyCron)
+
+	if _, err := deployRequest(t, f, &deploymentv1.CreateDeploymentRequest{
+		ResourceId:         res.ID.String(),
+		EnvironmentId:      f.envID.String(),
+		Regions:            []string{testRegion},
+		Trigger:            deploymentv1.DeploymentTrigger_DEPLOYMENT_TRIGGER_ROLLBACK,
+		SourceDeploymentId: first.GetDeployments()[0].GetDeploymentId(),
+	}, genDb.EntityScope{EntityType: genDb.EntityTypeResource, EntityID: res.ID, Scope: genDb.ScopeWrite}); err != nil {
+		t.Fatalf("rollback: %v", err)
+	}
+	resp, err := plan(t, f, hourly, f.workspaceReadScopes(t))
+	if err != nil {
+		t.Fatalf("Plan: %v", err)
+	}
+	ops := resp.GetOperations()
+	if len(ops) != 1 || len(ops[0].GetChanges()) != 1 {
+		t.Fatalf("operations = %v, want one change of the schedule", ops)
+	}
+	if change := ops[0].GetChanges()[0]; change.GetPath() != "schedule" || change.GetBefore() != "0 3 * * *" {
+		t.Fatalf("change = %v, want the rolled-back schedule replaced", change)
 	}
 }

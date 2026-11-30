@@ -285,17 +285,9 @@ func (a *applier) deploy(
 		return lockErr
 	}
 	a.deployed[res.Slug] = true
-	hostname, err := primaryHostname(ctx, qtx, res.ID, a.env.ID)
+	render, err := newPlacementRenderer(ctx, qtx, res, a.env.ID, a.defaults)
 	if err != nil {
 		return err
-	}
-	render := placementRenderer{
-		resource:        res,
-		organizationID:  a.organizationID,
-		hostname:        hostname,
-		environmentID:   a.env.ID,
-		environmentName: a.env.Slug,
-		defaults:        a.defaults,
 	}
 
 	clusters, err := eligibleClusters(ctx, qtx, a.silentAfter, a.defaults.TargetPlatform)

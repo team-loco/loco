@@ -62,7 +62,7 @@ func cronFileState(cron locofile.Cron, pinnedImage string) State {
 		state.Context = servicedefaults.FirstSet(cron.Context, locofile.DefaultContext)
 	}
 	for name, region := range cron.Regions {
-		state.Regions[name] = Region{CPU: region.CPU, Memory: region.Memory}
+		state.Regions[name] = CronRegion(region.CPU, region.Memory)
 	}
 	return state
 }
@@ -97,4 +97,9 @@ func validateSchedule(name string, cron *Cron, minInterval int32, now time.Time)
 		return []Error{{Service: name, Path: pathSchedule, Err: tooOften}}
 	}
 	return nil
+}
+
+// CronRegion is a cron job's region: one run at a time, so it holds room for one replica.
+func CronRegion(cpu, memory string) Region {
+	return Region{CPU: cpu, Memory: memory, MinReplicas: 1, MaxReplicas: 1}
 }

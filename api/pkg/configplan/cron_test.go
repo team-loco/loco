@@ -30,7 +30,7 @@ func liveCronState() State {
 		Observability: observabilityconfig.Defaults(),
 		Image:         testPinned,
 		Env:           map[string]string{logLevelKey: logLevelInfo},
-		Regions:       map[string]Region{testRegion: {CPU: testCPU, Memory: testMemory}},
+		Regions:       map[string]Region{testRegion: CronRegion(testCPU, testMemory)},
 		Cron:          &Cron{Schedule: nightlySchedule, Timezone: converter.CronTimeZoneUTC},
 	}
 }
