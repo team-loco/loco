@@ -1,4 +1,4 @@
-import { ArrowRightIcon, BracesIcon, ChevronDownIcon } from "lucide-react";
+import { ArrowRightIcon, BracesIcon, ChevronDownIcon, LinkIcon } from "lucide-react";
 import { useRef, useState, type ComponentProps } from "react";
 import { Link } from "react-router";
 import { Button } from "@/components/design/Button";
@@ -71,11 +71,11 @@ export function VariableReferenceInput({
 				setPicker(open ? "search" : null);
 			}}
 		>
-			<div className="relative min-w-0">
+			<div className="@container relative min-w-0">
 				<Input
 					{...props}
 					ref={inputRef}
-					className={cn(className, available && (keyMode ? "pr-32" : "pr-9"))}
+					className={cn(className, available && (keyMode ? "pr-9 @[14rem]:pr-32" : "pr-9"))}
 					onSelect={() => {
 						if (picker !== "typing") rememberSelection();
 					}}
@@ -83,6 +83,7 @@ export function VariableReferenceInput({
 						if (picker !== "typing") return;
 						if (event.key === "Escape") {
 							event.preventDefault();
+							event.stopPropagation();
 							setPicker(null);
 						} else if (["ArrowDown", "ArrowUp", "Enter"].includes(event.key)) {
 							event.preventDefault();
@@ -121,8 +122,9 @@ export function VariableReferenceInput({
 					>
 						{keyMode ? (
 							<>
-								Add reference
-								<ChevronDownIcon className="size-3" />
+								<LinkIcon className="size-3.5 @[14rem]:hidden" />
+								<span className="hidden @[14rem]:inline">Add reference</span>
+								<ChevronDownIcon className="hidden size-3 @[14rem]:block" />
 							</>
 						) : (
 							<BracesIcon className="size-3.5" />
