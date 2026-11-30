@@ -12,6 +12,7 @@ import (
 	"github.com/team-loco/loco/internal/locofile"
 	"github.com/team-loco/loco/tests/e2e/platform"
 
+	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
 	workspacev1 "github.com/team-loco/loco/gen/go/loco/workspace/v1"
 )
 
@@ -61,6 +62,48 @@ func TestTelemetryPurgeRefusesEveryTokenButTheAPIs(t *testing.T) {
 	}
 }
 
+// TestIngestRefusesRecordsOfADeletedResource checks that the observability proxy rejects records
+// naming a deleted resource while it stores those of a resource left in the same workspace.
+func TestIngestRefusesRecordsOfADeletedResource(t *testing.T) {
+	t.Parallel()
+	w := p.NewTenant(t)
+	dir := t.TempDir()
+	const kept, deleted = "e2e-kept", "e2e-deleted"
+	platform.WriteLocoFile(t, dir, locofile.File{
+		Partial: kept,
+		Services: map[string]locofile.Service{
+			kept:    platform.ImageService(p.PublicImage),
+			deleted: platform.ImageService(p.PublicImage),
+		},
+	})
+	w.MustLoco(t, dir, "deploy", "--yes")
+	token := ingestToken(t)
+	keptID, deletedID := w.ResourceID(t, kept), w.ResourceID(t, deleted)
+	if _, err := p.User.Resource.DeleteResource(
+		t.Context(),
+		&resourcev1.DeleteResourceRequest{ResourceId: deletedID},
+	); err != nil {
+		t.Fatal(err)
+	}
+	platform.Eventually(
+		t,
+		ingestTokenTimeout,
+		"ingest to reject the deleted resource's log and accept the kept one's",
+		func(ctx context.Context) error {
+			marker := "e2e-deleted-resource-" + rand.Text()[:8]
+			status, rejected := postLogs(t, ctx, w.ID, deletedID, marker, "Bearer "+token)
+			if status != http.StatusOK || rejected != 1 {
+				return fmt.Errorf("deleted resource: HTTP %d with %d rejected, want 200 with one", status, rejected)
+			}
+			status, rejected = postLogs(t, ctx, w.ID, keptID, marker, "Bearer "+token)
+			if status != http.StatusOK || rejected != 0 {
+				return fmt.Errorf("kept resource: HTTP %d with %d rejected, want 200 with none", status, rejected)
+			}
+			return nil
+		},
+	)
+}
+
 // TestDeletingAWorkspacePurgesItsTelemetry checks that the API purges a deleted workspace's rows
 // from ClickHouse through the observability proxy.
 func TestDeletingAWorkspacePurgesItsTelemetry(t *testing.T) {
@@ -80,7 +123,7 @@ func TestDeletingAWorkspacePurgesItsTelemetry(t *testing.T) {
 		ingestTokenTimeout,
 		"ingest to accept the placed workspace's log",
 		func(ctx context.Context) error {
-			status, rejected := postLogs(t, ctx, w.ID, marker, "Bearer "+token)
+			status, rejected := postLogs(t, ctx, w.ID, "", marker, "Bearer "+token)
 			if status != http.StatusOK || rejected != 0 {
 				return fmt.Errorf("HTTP %d with %d rejected, want 200 with none", status, rejected)
 			}

@@ -81,7 +81,7 @@ func (cp *controlPlane) checkIngest(t *testing.T) {
 	}
 
 	marker := "control-plane-ingest-" + platform.RandomHex(4)
-	export := string(platform.OTLPLogs(t, workspace, marker))
+	export := string(platform.OTLPLogs(t, workspace, "", marker))
 	ingest := cp.values.ObsProxy.Ingest.Hostname
 	protobuf := http.Header{contentTypeHeader: {protobufContent}}
 	cp.request(t, http.MethodPost, ingest, "/v1/logs", export, protobuf).expect(t, http.StatusUnauthorized)

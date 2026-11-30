@@ -135,7 +135,7 @@ func TestObservabilityProxy(t *testing.T) {
 		for name, header := range map[string]string{
 			"no": "", "a forged": "Bearer " + forged(token), "a user session": "Bearer " + p.UserToken,
 		} {
-			if status, _ := postLogs(t, t.Context(), w.ID, marker, header); status != http.StatusUnauthorized {
+			if status, _ := postLogs(t, t.Context(), w.ID, "", marker, header); status != http.StatusUnauthorized {
 				t.Errorf("OTLP with %s token: HTTP %d, want 401", name, status)
 			}
 		}
@@ -164,6 +164,7 @@ func TestObservabilityProxy(t *testing.T) {
 					t,
 					ctx,
 					w.ID,
+					"",
 					`{"msg":"`+marker+`","http.request.method":"PATCH"}`,
 					"Bearer "+token,
 				)
@@ -181,6 +182,7 @@ func TestObservabilityProxy(t *testing.T) {
 			t,
 			t.Context(),
 			otherWorkspace,
+			"",
 			"e2e-otlp-rejected-"+rand.Text()[:8],
 			"Bearer "+token,
 		)
@@ -263,11 +265,11 @@ func forged(token string) string {
 	return token[:strings.LastIndex(token, ".")+1] + base64.RawURLEncoding.EncodeToString(signature)
 }
 
-// postLogs posts one OTLP/HTTP protobuf log record of workspaceID to the ingest proxy and returns
-// the HTTP status and the records the proxy reports rejected.
-func postLogs(t *testing.T, ctx context.Context, workspaceID, body, authorization string) (int, int64) {
+// postLogs posts one OTLP/HTTP protobuf log record of workspaceID and resourceID, if set, to the
+// ingest proxy and returns the HTTP status and the records the proxy reports rejected.
+func postLogs(t *testing.T, ctx context.Context, workspaceID, resourceID, body, authorization string) (int, int64) {
 	t.Helper()
-	payload := platform.OTLPLogs(t, workspaceID, body)
+	payload := platform.OTLPLogs(t, workspaceID, resourceID, body)
 	headers := map[string]string{contentType: protobufContentType}
 	if authorization != "" {
 		headers[authorizationHeader] = authorization
