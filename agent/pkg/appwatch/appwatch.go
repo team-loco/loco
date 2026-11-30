@@ -120,11 +120,11 @@ func (w *Watcher) stagedRevisions(ctx context.Context) (map[string]int64, error)
 }
 
 func envSecretStaged(app *locoControllerV1.Application, staged map[string]int64) bool {
-	spec := app.Spec.ServiceSpec
-	if spec == nil || spec.Deployment == nil || spec.Deployment.EnvSecretRef == nil {
+	container := app.Spec.Container()
+	if container == nil || container.EnvSecretRef == nil {
 		return true
 	}
-	ref := spec.Deployment.EnvSecretRef
+	ref := container.EnvSecretRef
 	revision, ok := staged[ref.Name]
 	return ok && revision == ref.Revision
 }

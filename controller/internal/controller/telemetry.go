@@ -67,7 +67,8 @@ func formatPort(port int32) string {
 func openTelemetryEnvVars(
 	app *locov1alpha1.Application, telemetry TelemetryConfig, secretNames []string,
 ) []corev1.EnvVar {
-	if !app.Spec.ServiceSpec.Deployment.Observability.InjectOtel {
+	container := app.Spec.Container()
+	if !container.Observability.InjectOtel {
 		return nil
 	}
 	defaults := append(resourceAttributeVars(app),
@@ -77,7 +78,7 @@ func openTelemetryEnvVars(
 	)
 	// A variable the application sets as plain env or a secret replaces only the default of the same name.
 	return slices.DeleteFunc(defaults, func(v corev1.EnvVar) bool {
-		_, plain := app.Spec.ServiceSpec.Deployment.Env[v.Name]
+		_, plain := container.Env[v.Name]
 		return plain || slices.Contains(secretNames, v.Name)
 	})
 }

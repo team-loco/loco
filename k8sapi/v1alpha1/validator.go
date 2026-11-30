@@ -94,7 +94,7 @@ func (spec *ApplicationSpec) Validate() error {
 		return errTypeMissing
 	}
 
-	if spec.Type != "SERVICE" {
+	if spec.Type != ResourceTypeService {
 		return fmt.Errorf("unknown resource type: %s", spec.Type)
 	}
 	if spec.ServiceSpec == nil {
@@ -170,6 +170,29 @@ func ValidateDeployTimeout(seconds int32) error {
 
 // validateServiceDeploymentSpec validates the ServiceDeploymentSpec
 func validateServiceDeploymentSpec(spec *ServiceDeploymentSpec) error {
+	if err := validateContainerSpec(&spec.ContainerSpec); err != nil {
+		return err
+	}
+
+	if spec.Port != nil {
+		if err := ValidatePort(*spec.Port); err != nil {
+			return err
+		}
+	}
+
+	if spec.HealthCheck != nil {
+		if spec.Port == nil {
+			return errHealthWithoutPort
+		}
+		if err := spec.HealthCheck.Validate(); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// validateContainerSpec checks the container fields every resource type shares.
+func validateContainerSpec(spec *ContainerSpec) error {
 	// Keep the platform enum aligned with internal/workloadplatform.
 	if spec.Platform != "linux/amd64" && spec.Platform != "linux/arm64" {
 		return fmt.Errorf("unsupported workload platform %q", spec.Platform)
@@ -190,21 +213,6 @@ func validateServiceDeploymentSpec(spec *ServiceDeploymentSpec) error {
 	}
 	if err := ValidateArgs(spec.Args); err != nil {
 		return err
-	}
-
-	if spec.Port != nil {
-		if err := ValidatePort(*spec.Port); err != nil {
-			return err
-		}
-	}
-
-	if spec.HealthCheck != nil {
-		if spec.Port == nil {
-			return errHealthWithoutPort
-		}
-		if err := spec.HealthCheck.Validate(); err != nil {
-			return err
-		}
 	}
 
 	if err := ValidateEnv(spec.Env); err != nil {

@@ -95,7 +95,7 @@ spec:
                         type: object
                       envSecretRef:
                         description: |-
-                          EnvSecretRef names the Secret in the Application's namespace that holds the service's secret values
+                          EnvSecretRef names the Secret in the Application's namespace that holds the container's secret values
                           and the placement revision whose values it must carry.
                         properties:
                           name:

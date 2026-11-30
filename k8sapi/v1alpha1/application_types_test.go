@@ -6,6 +6,23 @@ import (
 	"testing"
 )
 
+func TestContainerReadsTheTypedSpec(t *testing.T) {
+	service := &ServiceDeploymentSpec{Image: "app:v1"}
+	spec := ApplicationSpec{Type: ResourceTypeService, ServiceSpec: &ServiceSpec{Deployment: service}}
+	if got := spec.Container(); got != &service.ContainerSpec {
+		t.Fatalf("Container() = %p, want the service container %p", got, &service.ContainerSpec)
+	}
+	missing := map[string]ApplicationSpec{
+		"no service spec": {Type: ResourceTypeService},
+		"no deployment":   {Type: ResourceTypeService, ServiceSpec: &ServiceSpec{}},
+	}
+	for name, spec := range missing {
+		if got := spec.Container(); got != nil {
+			t.Errorf("%s: Container() = %+v, want nil", name, got)
+		}
+	}
+}
+
 func TestZeroScalarFieldsAreOmittedUnderJSONV2(t *testing.T) {
 	spec := ServiceSpec{
 		Deployment: &ServiceDeploymentSpec{

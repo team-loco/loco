@@ -537,7 +537,7 @@ func (r *ApplicationReconciler) ensureEnvSecret(
 ) (envSecretMount, error) {
 	namespace := r.environmentNamespace(app)
 	envSecretName := getEnvSecretName(app)
-	ref := app.Spec.ServiceSpec.Deployment.EnvSecretRef
+	ref := app.Spec.Container().EnvSecretRef
 	if ref == nil {
 		stale := &corev1.Secret{Name: envSecretName, Namespace: namespace}
 		if err := r.Delete(ctx, stale); err != nil && !apierrors.IsNotFound(err) {
@@ -789,16 +789,17 @@ func podTemplate(
 	name := locov1alpha1.WorkloadName(app.Spec.ResourceID)
 	spec := app.Spec.ServiceSpec
 	resources := containerResources(spec.Resources)
+	workload := app.Spec.Container()
 
 	systemVars := systemEnvVars(app, namespace, telemetry, envSecret.Names)
-	plainVars := plainEnvVars(spec.Deployment.Env, systemVars)
+	plainVars := plainEnvVars(workload.Env, systemVars)
 	envVars := slices.Concat(systemVars, plainVars)
 	containerSecurity := containerSecurityContext()
 	container := corev1ac.Container().
 		WithName(name).
-		WithImage(spec.Deployment.Image).
-		WithCommand(spec.Deployment.Command...).
-		WithArgs(spec.Deployment.Args...).
+		WithImage(workload.Image).
+		WithCommand(workload.Command...).
+		WithArgs(workload.Args...).
 		WithEnv(envVars...).
 		WithResources(resources).
 		WithSecurityContext(containerSecurity)
@@ -846,7 +847,7 @@ func podTemplate(
 		WithRestartPolicy(corev1.RestartPolicyAlways).
 		WithNodeSelector(map[string]string{
 			corev1.LabelOSStable:   "linux",
-			corev1.LabelArchStable: strings.TrimPrefix(spec.Deployment.Platform, "linux/"),
+			corev1.LabelArchStable: strings.TrimPrefix(workload.Platform, "linux/"),
 		}).
 		WithContainers(container)
 	return corev1ac.PodTemplateSpec().

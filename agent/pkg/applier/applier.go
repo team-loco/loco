@@ -31,7 +31,7 @@ const (
 var (
 	ErrInvalidPayload      = errors.New("invalid payload")
 	ErrStaleRevision       = errors.New("revision is older than the one applied")
-	errNoServiceSpec       = errors.New("env secret needs a service deployment spec")
+	errNoContainer         = errors.New("env secret needs a container spec")
 	errEnvironmentChanged  = errors.New("application environment cannot change within a placement")
 	errApplicationDeleting = errors.New("application cleanup is still in progress")
 	errNoEnvironmentID     = errors.New("application has no environment id")
@@ -181,8 +181,8 @@ func (l livePlacement) referencesSecret() bool {
 	if l.application == nil || l.secret == nil {
 		return false
 	}
-	spec := l.application.Spec.ServiceSpec
-	return spec != nil && spec.Deployment != nil && spec.Deployment.EnvSecretRef != nil
+	container := l.application.Spec.Container()
+	return container != nil && container.EnvSecretRef != nil
 }
 
 func (a *Applier) readPlacement(ctx context.Context, name string, placement Placement) (livePlacement, error) {
@@ -267,17 +267,17 @@ func (a *Applier) applyApplication(
 }
 
 func setEnvSecretRef(spec *locoControllerV1.ApplicationSpec, placement Placement) error {
-	hasDeployment := spec.ServiceSpec != nil && spec.ServiceSpec.Deployment != nil
+	container := spec.Container()
 	if placement.EnvSecret == nil {
-		if hasDeployment {
-			spec.ServiceSpec.Deployment.EnvSecretRef = nil
+		if container != nil {
+			container.EnvSecretRef = nil
 		}
 		return nil
 	}
-	if !hasDeployment {
-		return fmt.Errorf("%w: %w", ErrInvalidPayload, errNoServiceSpec)
+	if container == nil {
+		return fmt.Errorf("%w: %w", ErrInvalidPayload, errNoContainer)
 	}
-	spec.ServiceSpec.Deployment.EnvSecretRef = &locoControllerV1.EnvSecretRef{
+	container.EnvSecretRef = &locoControllerV1.EnvSecretRef{
 		Name:     locoControllerV1.EnvSecretName(placement.ID),
 		Revision: placement.EnvSecret.Revision,
 	}
@@ -346,9 +346,9 @@ func (a *Applier) SweepEnvSecrets(ctx context.Context) error {
 	}
 	referenced := make(map[string]struct{}, len(apps.Items))
 	for i := range apps.Items {
-		spec := apps.Items[i].Spec.ServiceSpec
-		if spec != nil && spec.Deployment != nil && spec.Deployment.EnvSecretRef != nil {
-			referenced[spec.Deployment.EnvSecretRef.Name] = struct{}{}
+		container := apps.Items[i].Spec.Container()
+		if container != nil && container.EnvSecretRef != nil {
+			referenced[container.EnvSecretRef.Name] = struct{}{}
 		}
 	}
 	for i := range secrets.Items {

@@ -65,6 +65,9 @@ type RoutingSpec struct {
 	IdleTimeout int32 `json:"idleTimeout"` // seconds
 }
 
+// ResourceTypeService is the Type of an Application that runs a long-lived service.
+const ResourceTypeService = "SERVICE"
+
 // ApplicationSpec defines the desired state of Application
 type ApplicationSpec struct {
 	// Type is the resource type. SERVICE is the only one.
@@ -84,6 +87,14 @@ type ApplicationSpec struct {
 	RestartedAt string `json:"restartedAt,omitempty"`
 
 	ServiceSpec *ServiceSpec `json:"serviceSpec,omitempty"`
+}
+
+// Container returns the service spec's container, or nil when the spec has none.
+func (spec *ApplicationSpec) Container() *ContainerSpec {
+	if spec.ServiceSpec == nil || spec.ServiceSpec.Deployment == nil {
+		return nil
+	}
+	return &spec.ServiceSpec.Deployment.ContainerSpec
 }
 
 // ServiceSpec contains service-specific deployment and resource configuration
@@ -139,8 +150,8 @@ type ObservabilityConfig struct {
 	InjectOtel bool `json:"injectOtel"`
 }
 
-// ServiceDeploymentSpec contains service deployment-specific configuration
-type ServiceDeploymentSpec struct {
+// ContainerSpec is the container every resource type runs: its image, entrypoint and environment.
+type ContainerSpec struct {
 	// +kubebuilder:validation:Enum=linux/amd64;linux/arm64
 	Platform string `json:"platform"`
 
@@ -151,12 +162,6 @@ type ServiceDeploymentSpec struct {
 	// +required
 	// +kubebuilder:validation:MinLength=1
 	Image string `json:"image"`
-	// Port is the port the service listens on. Without it the service is a worker: it gets no
-	// Service, no route and no readiness probe.
-	// +optional
-	// +kubebuilder:validation:Minimum=1
-	// +kubebuilder:validation:Maximum=65535
-	Port *int32 `json:"port,omitempty"`
 
 	// Command replaces the image ENTRYPOINT. Without it the image's ENTRYPOINT runs.
 	// +optional
@@ -168,12 +173,25 @@ type ServiceDeploymentSpec struct {
 	// +kubebuilder:validation:MaxItems=100
 	Args []string `json:"args,omitempty"`
 
-	HealthCheck  *HealthCheckSpec  `json:"healthCheck,omitempty"`
 	Env          map[string]string `json:"env,omitempty"`
 	EnvSecretRef *EnvSecretRef     `json:"envSecretRef,omitempty"`
 }
 
-// EnvSecretRef names the Secret in the Application's namespace that holds the service's secret values
+// ServiceDeploymentSpec is a service's container and the port it listens on.
+type ServiceDeploymentSpec struct {
+	ContainerSpec `json:",inline"`
+
+	// Port is the port the service listens on. Without it the service is a worker: it gets no
+	// Service, no route and no readiness probe.
+	// +optional
+	// +kubebuilder:validation:Minimum=1
+	// +kubebuilder:validation:Maximum=65535
+	Port *int32 `json:"port,omitempty"`
+
+	HealthCheck *HealthCheckSpec `json:"healthCheck,omitempty"`
+}
+
+// EnvSecretRef names the Secret in the Application's namespace that holds the container's secret values
 // and the placement revision whose values it must carry.
 type EnvSecretRef struct {
 	// +required
