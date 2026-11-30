@@ -264,7 +264,8 @@ type Querier interface {
 	// Lists the workspaces with a placement on the cluster that is open or was removed after since.
 	ListClusterWorkspacesSince(ctx context.Context, arg ListClusterWorkspacesSinceParams) ([]uuid.UUID, error)
 	// The cron jobs among resource_ids configured in the environment that the caller can read, with the
-	// record of their pause and whether a version of each is placed.
+	// record of their pause, whether a version of each is placed, and the newest succeeded, failed or
+	// timed-out run in any region, the nil UUID without one.
 	ListCronActivityJobs(ctx context.Context, arg ListCronActivityJobsParams) ([]ListCronActivityJobsRow, error)
 	// The runs a cron job's placements carry down: Run now requests not yet finished, and running
 	// runs whose cancel was requested, each on the cluster that holds its placement.
@@ -293,8 +294,6 @@ type Querier interface {
 	ListExistingResourceIDs(ctx context.Context, ids []uuid.UUID) ([]uuid.UUID, error)
 	ListInstallWebhookIDs(ctx context.Context) ([]ListInstallWebhookIDsRow, error)
 	ListInvitationsByIDs(ctx context.Context, ids []uuid.UUID) ([]Invitation, error)
-	// The newest succeeded, failed or timed-out run of each cron job in the environment.
-	ListLatestFinishedCronRuns(ctx context.Context, arg ListLatestFinishedCronRunsParams) ([]CronRun, error)
 	ListLatestResourceDeployments(ctx context.Context, resourceID uuid.UUID) ([]Deployment, error)
 	ListLatestSucceededBuildsForResources(ctx context.Context, resourceIds []uuid.UUID) ([]ListLatestSucceededBuildsForResourcesRow, error)
 	ListLiveDeploymentsForEnvironment(ctx context.Context, environmentID uuid.UUID) ([]ListLiveDeploymentsForEnvironmentRow, error)
@@ -436,11 +435,13 @@ type Querier interface {
 	PruneDeploymentHistory(ctx context.Context, arg PruneDeploymentHistoryParams) (int64, error)
 	// Numbers the unpublished events and audit records together, in seq order.
 	PublishEvents(ctx context.Context, arg PublishEventsParams) (int64, error)
-	// Summarizes the runs scheduled in [since, until) per cron job and bucket_count equal buckets, and
-	// per cron job over the whole window in the row whose bucket is -1. severity orders the runs a
-	// bucket stands for: failed or timed out, succeeded after a retry, pending or running, missed,
-	// canceled, succeeded.
+	// Summarizes the runs scheduled in [since, until) per cron job and bucket_count equal buckets. The
+	// worst run orders failed or timed out first, then succeeded after a retry, pending or running,
+	// missed, canceled and succeeded, the newest on a tie.
 	QueryCronRunBuckets(ctx context.Context, arg QueryCronRunBucketsParams) ([]QueryCronRunBucketsRow, error)
+	// Summarizes the runs scheduled in [since, until) per cron job; longest_finished_id is the nil UUID
+	// without a succeeded, failed or timed-out run.
+	QueryCronRunStats(ctx context.Context, arg QueryCronRunStatsParams) ([]QueryCronRunStatsRow, error)
 	// Splits [since, until) into bucket_count equal buckets by creation time, in exact numeric arithmetic.
 	QueryDeploymentBuckets(ctx context.Context, arg QueryDeploymentBucketsParams) ([]QueryDeploymentBucketsRow, error)
 	QueueBuild(ctx context.Context, arg QueueBuildParams) (int64, error)

@@ -405,11 +405,15 @@ func (q *Queries) InsertMissedCronRuns(ctx context.Context, arg InsertMissedCron
 }
 
 const listCronActivityJobs = `-- name: ListCronActivityJobs :many
-SELECT re.resource_id, re.spec, re.cron_paused_audit_id, pause.occurred_at AS paused_at,
-       pauser.principal AS paused_by,
+SELECT re.resource_id, re.spec, pause.occurred_at AS paused_at, pauser.principal AS paused_by,
        EXISTS (SELECT 1 FROM placements p
                WHERE p.resource_id = re.resource_id AND p.environment_id = re.environment_id
-                 AND p.deployment_id IS NOT NULL AND NOT p.desired_deleted) AS placed
+                 AND p.deployment_id IS NOT NULL AND NOT p.desired_deleted) AS placed,
+       COALESCE((SELECT c.id FROM cron_runs c
+                 WHERE c.resource_id = re.resource_id AND c.environment_id = re.environment_id
+                   AND c.outcome IN ('succeeded', 'failed', 'timed_out')
+                 ORDER BY c.finished_at DESC NULLS LAST, c.id DESC
+                 LIMIT 1), '00000000-0000-0000-0000-000000000000')::uuid AS last_finished_id
 FROM resource_environments re
 JOIN resources r ON r.id = re.resource_id
 JOIN workspaces w ON w.id = r.workspace_id
@@ -434,16 +438,17 @@ type ListCronActivityJobsParams struct {
 }
 
 type ListCronActivityJobsRow struct {
-	ResourceID        uuid.UUID  `json:"resourceId"`
-	Spec              []byte     `json:"spec"`
-	CronPausedAuditID *uuid.UUID `json:"cronPausedAuditId"`
-	PausedAt          *time.Time `json:"pausedAt"`
-	PausedBy          []byte     `json:"pausedBy"`
-	Placed            bool       `json:"placed"`
+	ResourceID     uuid.UUID  `json:"resourceId"`
+	Spec           []byte     `json:"spec"`
+	PausedAt       *time.Time `json:"pausedAt"`
+	PausedBy       []byte     `json:"pausedBy"`
+	Placed         bool       `json:"placed"`
+	LastFinishedID uuid.UUID  `json:"lastFinishedId"`
 }
 
 // The cron jobs among resource_ids configured in the environment that the caller can read, with the
-// record of their pause and whether a version of each is placed.
+// record of their pause, whether a version of each is placed, and the newest succeeded, failed or
+// timed-out run in any region, the nil UUID without one.
 func (q *Queries) ListCronActivityJobs(ctx context.Context, arg ListCronActivityJobsParams) ([]ListCronActivityJobsRow, error) {
 	rows, err := q.db.Query(ctx, listCronActivityJobs,
 		arg.EnvironmentID,
@@ -463,10 +468,10 @@ func (q *Queries) ListCronActivityJobs(ctx context.Context, arg ListCronActivity
 		if err := rows.Scan(
 			&i.ResourceID,
 			&i.Spec,
-			&i.CronPausedAuditID,
 			&i.PausedAt,
 			&i.PausedBy,
 			&i.Placed,
+			&i.LastFinishedID,
 		); err != nil {
 			return nil, err
 		}
@@ -731,62 +736,6 @@ func (q *Queries) ListCronRunsByID(ctx context.Context, ids []uuid.UUID) ([]Cron
 	return items, nil
 }
 
-const listLatestFinishedCronRuns = `-- name: ListLatestFinishedCronRuns :many
-SELECT DISTINCT ON (resource_id) id, resource_id, environment_id, cluster_id, region, deployment_id, job_uid, job_name, trigger, requested_by_audit_id, canceled_by_audit_id, scheduled_at, started_at, finished_at, outcome, message, missed_reason, blocked_by_run_id, created_at, updated_at FROM cron_runs
-WHERE resource_id = ANY($1::uuid[]) AND environment_id = $2
-  AND ($3::text = '' OR region = $3::text)
-  AND outcome IN ('succeeded', 'failed', 'timed_out')
-ORDER BY resource_id, finished_at DESC, id DESC
-`
-
-type ListLatestFinishedCronRunsParams struct {
-	ResourceIds   []uuid.UUID `json:"resourceIds"`
-	EnvironmentID uuid.UUID   `json:"environmentId"`
-	Region        string      `json:"region"`
-}
-
-// The newest succeeded, failed or timed-out run of each cron job in the environment.
-func (q *Queries) ListLatestFinishedCronRuns(ctx context.Context, arg ListLatestFinishedCronRunsParams) ([]CronRun, error) {
-	rows, err := q.db.Query(ctx, listLatestFinishedCronRuns, arg.ResourceIds, arg.EnvironmentID, arg.Region)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []CronRun
-	for rows.Next() {
-		var i CronRun
-		if err := rows.Scan(
-			&i.ID,
-			&i.ResourceID,
-			&i.EnvironmentID,
-			&i.ClusterID,
-			&i.Region,
-			&i.DeploymentID,
-			&i.JobUid,
-			&i.JobName,
-			&i.Trigger,
-			&i.RequestedByAuditID,
-			&i.CanceledByAuditID,
-			&i.ScheduledAt,
-			&i.StartedAt,
-			&i.FinishedAt,
-			&i.Outcome,
-			&i.Message,
-			&i.MissedReason,
-			&i.BlockedByRunID,
-			&i.CreatedAt,
-			&i.UpdatedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const listWorkspaceCronRunJobs = `-- name: ListWorkspaceCronRunJobs :many
 SELECT c.id, c.job_uid::text AS job_uid FROM cron_runs c
 JOIN resources r ON r.id = c.resource_id
@@ -922,23 +871,15 @@ WITH runs AS (
            div(EXTRACT(EPOCH FROM c.scheduled_at - $1::timestamptz) * $2::int,
                EXTRACT(EPOCH FROM $3::timestamptz - $1::timestamptz))::int AS bucket,
            EXTRACT(EPOCH FROM COALESCE(c.finished_at, clock_timestamp()) - c.started_at)::float8 AS seconds,
-           c.outcome = 'succeeded' AND (SELECT count(*) FROM cron_run_attempts a WHERE a.run_id = c.id) > 1 AS retried,
-           c.outcome IN ('succeeded', 'failed', 'timed_out') AS finished
+           c.outcome = 'succeeded' AND count(a.pod_uid) > 1 AS retried
     FROM cron_runs c
+    LEFT JOIN cron_run_attempts a ON a.run_id = c.id
     WHERE c.resource_id = ANY($4::uuid[]) AND c.environment_id = $5
       AND ($6::text = '' OR c.region = $6::text)
       AND c.scheduled_at >= $1 AND c.scheduled_at < $3
-), ranked AS (
-    SELECT runs.id, runs.resource_id, runs.outcome, runs.scheduled_at, runs.bucket, runs.seconds, runs.retried, runs.finished, CASE
-        WHEN outcome IN ('failed', 'timed_out') THEN 5
-        WHEN retried THEN 4
-        WHEN outcome IN ('pending', 'running') THEN 3
-        WHEN outcome = 'missed' THEN 2
-        WHEN outcome = 'canceled' THEN 1
-        ELSE 0 END AS severity
-    FROM runs
+    GROUP BY c.id
 )
-SELECT resource_id, COALESCE(bucket, -1)::int AS bucket,
+SELECT resource_id, bucket,
        (count(*) FILTER (WHERE outcome = 'succeeded'))::int AS succeeded,
        (count(*) FILTER (WHERE retried))::int AS retried,
        (count(*) FILTER (WHERE outcome = 'failed'))::int AS failed,
@@ -947,13 +888,16 @@ SELECT resource_id, COALESCE(bucket, -1)::int AS bucket,
        (count(*) FILTER (WHERE outcome = 'missed'))::int AS missed,
        (count(*) FILTER (WHERE outcome IN ('pending', 'running')))::int AS active,
        COALESCE(max(seconds), 0)::float8 AS longest_seconds,
-       (array_agg(id ORDER BY severity DESC, scheduled_at DESC, id DESC))[1]::uuid AS worst_id,
-       COALESCE(percentile_cont(0.5) WITHIN GROUP (ORDER BY seconds) FILTER (WHERE finished), 0)::float8 AS median_seconds,
-       COALESCE((array_agg(id ORDER BY seconds DESC, scheduled_at DESC, id DESC)
-           FILTER (WHERE finished AND seconds IS NOT NULL))[1], '00000000-0000-0000-0000-000000000000')::uuid AS longest_finished_id
-FROM ranked
-GROUP BY GROUPING SETS ((resource_id, bucket), (resource_id))
-ORDER BY resource_id, COALESCE(bucket, -1)
+       (array_agg(id ORDER BY CASE
+            WHEN outcome IN ('failed', 'timed_out') THEN 5
+            WHEN retried THEN 4
+            WHEN outcome IN ('pending', 'running') THEN 3
+            WHEN outcome = 'missed' THEN 2
+            WHEN outcome = 'canceled' THEN 1
+            ELSE 0 END DESC, scheduled_at DESC, id DESC))[1]::uuid AS worst_id
+FROM runs
+GROUP BY resource_id, bucket
+ORDER BY resource_id, bucket
 `
 
 type QueryCronRunBucketsParams struct {
@@ -966,25 +910,22 @@ type QueryCronRunBucketsParams struct {
 }
 
 type QueryCronRunBucketsRow struct {
-	ResourceID        uuid.UUID `json:"resourceId"`
-	Bucket            int32     `json:"bucket"`
-	Succeeded         int32     `json:"succeeded"`
-	Retried           int32     `json:"retried"`
-	Failed            int32     `json:"failed"`
-	TimedOut          int32     `json:"timedOut"`
-	Canceled          int32     `json:"canceled"`
-	Missed            int32     `json:"missed"`
-	Active            int32     `json:"active"`
-	LongestSeconds    float64   `json:"longestSeconds"`
-	WorstID           uuid.UUID `json:"worstId"`
-	MedianSeconds     float64   `json:"medianSeconds"`
-	LongestFinishedID uuid.UUID `json:"longestFinishedId"`
+	ResourceID     uuid.UUID `json:"resourceId"`
+	Bucket         int32     `json:"bucket"`
+	Succeeded      int32     `json:"succeeded"`
+	Retried        int32     `json:"retried"`
+	Failed         int32     `json:"failed"`
+	TimedOut       int32     `json:"timedOut"`
+	Canceled       int32     `json:"canceled"`
+	Missed         int32     `json:"missed"`
+	Active         int32     `json:"active"`
+	LongestSeconds float64   `json:"longestSeconds"`
+	WorstID        uuid.UUID `json:"worstId"`
 }
 
-// Summarizes the runs scheduled in [since, until) per cron job and bucket_count equal buckets, and
-// per cron job over the whole window in the row whose bucket is -1. severity orders the runs a
-// bucket stands for: failed or timed out, succeeded after a retry, pending or running, missed,
-// canceled, succeeded.
+// Summarizes the runs scheduled in [since, until) per cron job and bucket_count equal buckets. The
+// worst run orders failed or timed out first, then succeeded after a retry, pending or running,
+// missed, canceled and succeeded, the newest on a tie.
 func (q *Queries) QueryCronRunBuckets(ctx context.Context, arg QueryCronRunBucketsParams) ([]QueryCronRunBucketsRow, error) {
 	rows, err := q.db.Query(ctx, queryCronRunBuckets,
 		arg.Since,
@@ -1013,6 +954,94 @@ func (q *Queries) QueryCronRunBuckets(ctx context.Context, arg QueryCronRunBucke
 			&i.Active,
 			&i.LongestSeconds,
 			&i.WorstID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const queryCronRunStats = `-- name: QueryCronRunStats :many
+WITH runs AS (
+    SELECT c.id, c.resource_id, c.outcome, c.scheduled_at,
+           EXTRACT(EPOCH FROM c.finished_at - c.started_at)::float8 AS seconds,
+           c.outcome = 'succeeded' AND count(a.pod_uid) > 1 AS retried
+    FROM cron_runs c
+    LEFT JOIN cron_run_attempts a ON a.run_id = c.id
+    WHERE c.resource_id = ANY($1::uuid[]) AND c.environment_id = $2
+      AND ($3::text = '' OR c.region = $3::text)
+      AND c.scheduled_at >= $4 AND c.scheduled_at < $5
+    GROUP BY c.id
+)
+SELECT resource_id,
+       (count(*) FILTER (WHERE outcome = 'succeeded'))::int AS succeeded,
+       (count(*) FILTER (WHERE retried))::int AS retried,
+       (count(*) FILTER (WHERE outcome = 'failed'))::int AS failed,
+       (count(*) FILTER (WHERE outcome = 'timed_out'))::int AS timed_out,
+       (count(*) FILTER (WHERE outcome = 'canceled'))::int AS canceled,
+       (count(*) FILTER (WHERE outcome = 'missed'))::int AS missed,
+       (count(*) FILTER (WHERE outcome IN ('pending', 'running')))::int AS active,
+       COALESCE(percentile_cont(0.5) WITHIN GROUP (ORDER BY seconds)
+           FILTER (WHERE outcome IN ('succeeded', 'failed', 'timed_out')), 0)::float8 AS median_seconds,
+       COALESCE((array_agg(id ORDER BY seconds DESC, scheduled_at DESC, id DESC)
+           FILTER (WHERE outcome IN ('succeeded', 'failed', 'timed_out') AND seconds IS NOT NULL))[1],
+           '00000000-0000-0000-0000-000000000000')::uuid AS longest_finished_id
+FROM runs
+GROUP BY resource_id
+ORDER BY resource_id
+`
+
+type QueryCronRunStatsParams struct {
+	ResourceIds   []uuid.UUID `json:"resourceIds"`
+	EnvironmentID uuid.UUID   `json:"environmentId"`
+	Region        string      `json:"region"`
+	Since         time.Time   `json:"since"`
+	Until         time.Time   `json:"until"`
+}
+
+type QueryCronRunStatsRow struct {
+	ResourceID        uuid.UUID `json:"resourceId"`
+	Succeeded         int32     `json:"succeeded"`
+	Retried           int32     `json:"retried"`
+	Failed            int32     `json:"failed"`
+	TimedOut          int32     `json:"timedOut"`
+	Canceled          int32     `json:"canceled"`
+	Missed            int32     `json:"missed"`
+	Active            int32     `json:"active"`
+	MedianSeconds     float64   `json:"medianSeconds"`
+	LongestFinishedID uuid.UUID `json:"longestFinishedId"`
+}
+
+// Summarizes the runs scheduled in [since, until) per cron job; longest_finished_id is the nil UUID
+// without a succeeded, failed or timed-out run.
+func (q *Queries) QueryCronRunStats(ctx context.Context, arg QueryCronRunStatsParams) ([]QueryCronRunStatsRow, error) {
+	rows, err := q.db.Query(ctx, queryCronRunStats,
+		arg.ResourceIds,
+		arg.EnvironmentID,
+		arg.Region,
+		arg.Since,
+		arg.Until,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []QueryCronRunStatsRow
+	for rows.Next() {
+		var i QueryCronRunStatsRow
+		if err := rows.Scan(
+			&i.ResourceID,
+			&i.Succeeded,
+			&i.Retried,
+			&i.Failed,
+			&i.TimedOut,
+			&i.Canceled,
+			&i.Missed,
+			&i.Active,
 			&i.MedianSeconds,
 			&i.LongestFinishedID,
 		); err != nil {

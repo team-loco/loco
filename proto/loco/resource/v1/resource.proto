@@ -860,7 +860,8 @@ message QueryCronActivityRequest {
   }];
 }
 
-// QueryCronActivityResponse holds one entry per cron job configured in the environment, ordered by resource_id.
+// QueryCronActivityResponse holds one entry per requested cron job the caller can read that is
+// configured in the environment, ordered by resource_id.
 message QueryCronActivityResponse {
   repeated CronActivity crons = 1;
 }

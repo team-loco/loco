@@ -24,8 +24,6 @@ const (
 	minNextCronRuns = 3
 	// maxNextCronRuns bounds next_runs; a schedule at the 5-minute minimum has 288 times a day.
 	maxNextCronRuns = 300
-	// windowTotals is the bucket of a QueryCronRunBuckets row that summarizes the whole window.
-	windowTotals = -1
 )
 
 // QueryCronActivity summarizes the runs and schedule of the cron jobs the caller can read in one environment.
@@ -60,20 +58,32 @@ func (s *ResourceServer) QueryCronActivity(
 	for _, job := range jobs {
 		visible = append(visible, job.ResourceID)
 	}
-	buckets, err := s.queries.QueryCronRunBuckets(ctx, genDb.QueryCronRunBucketsParams{
+	window := genDb.QueryCronRunBucketsParams{
 		ResourceIds: visible, EnvironmentID: environmentID, Region: req.GetRegion(),
 		Since: req.GetStartTime().AsTime(), Until: req.GetEndTime().AsTime(), BucketCount: req.GetBucketCount(),
-	})
+	}
+	buckets, err := s.queries.QueryCronRunBuckets(ctx, window)
 	if err != nil {
 		return nil, fmt.Errorf("query cron run buckets: %w", err)
 	}
-	latest, err := s.queries.ListLatestFinishedCronRuns(ctx, genDb.ListLatestFinishedCronRunsParams{
+	stats, err := s.queries.QueryCronRunStats(ctx, genDb.QueryCronRunStatsParams{
 		ResourceIds: visible, EnvironmentID: environmentID, Region: req.GetRegion(),
+		Since: window.Since, Until: window.Until,
 	})
 	if err != nil {
-		return nil, fmt.Errorf("list last finished cron runs: %w", err)
+		return nil, fmt.Errorf("query cron run stats: %w", err)
 	}
-	runs, err := s.activityRuns(ctx, buckets, latest)
+	runIDs := make([]uuid.UUID, 0, len(buckets)+2*len(jobs))
+	for _, row := range buckets {
+		runIDs = append(runIDs, row.WorstID)
+	}
+	for _, row := range stats {
+		runIDs = append(runIDs, row.LongestFinishedID)
+	}
+	for _, job := range jobs {
+		runIDs = append(runIDs, job.LastFinishedID)
+	}
+	runs, err := s.runsByID(ctx, runIDs)
 	if err != nil {
 		return nil, err
 	}
@@ -85,52 +95,45 @@ func (s *ResourceServer) QueryCronActivity(
 		if jobErr != nil {
 			return nil, jobErr
 		}
+		cron.LastFinishedRun = runs[job.LastFinishedID]
 		activity[job.ResourceID] = cron
 		crons = append(crons, cron)
 	}
+	for _, row := range stats {
+		counts := &deploymentv1.CronRunCounts{
+			Succeeded: row.Succeeded, Retried: row.Retried, Failed: row.Failed, TimedOut: row.TimedOut,
+			Canceled: row.Canceled, Missed: row.Missed, Active: row.Active,
+		}
+		cron := activity[row.ResourceID]
+		cron.Stats = &deploymentv1.CronRunStats{
+			Counts: counts, MedianDuration: secondsDuration(row.MedianSeconds), LongestRun: runs[row.LongestFinishedID],
+		}
+		if finished := row.Succeeded + row.Failed + row.TimedOut; finished > 0 {
+			cron.Stats.SuccessRate = new(float64(row.Succeeded) / float64(finished))
+		}
+	}
 	for _, row := range buckets {
 		cron := activity[row.ResourceID]
-		counts := cronRunCounts(row)
-		if row.Bucket == windowTotals {
-			cron.Stats = &deploymentv1.CronRunStats{
-				Counts:         counts,
-				MedianDuration: secondsDuration(row.MedianSeconds),
-				LongestRun:     runs[row.LongestFinishedID],
-			}
-			if finished := counts.GetSucceeded() + counts.GetFailed() + counts.GetTimedOut(); finished > 0 {
-				cron.Stats.SuccessRate = new(float64(counts.GetSucceeded()) / float64(finished))
-			}
-			continue
-		}
 		cron.Buckets = append(cron.Buckets, &deploymentv1.CronRunBucket{
-			Index: row.Bucket, Counts: counts, LongestDuration: secondsDuration(row.LongestSeconds),
-			WorstRun: runs[row.WorstID],
+			Index: row.Bucket,
+			Counts: &deploymentv1.CronRunCounts{
+				Succeeded: row.Succeeded, Retried: row.Retried, Failed: row.Failed, TimedOut: row.TimedOut,
+				Canceled: row.Canceled, Missed: row.Missed, Active: row.Active,
+			},
+			LongestDuration: secondsDuration(row.LongestSeconds),
+			WorstRun:        runs[row.WorstID],
 		})
-	}
-	for _, row := range latest {
-		activity[row.ResourceID].LastFinishedRun = runs[row.ID]
 	}
 	return &resourcev1.QueryCronActivityResponse{Crons: crons}, nil
 }
 
-// activityRuns converts the runs the buckets name and the last finished runs, by ID.
-func (s *ResourceServer) activityRuns(
-	ctx context.Context,
-	buckets []genDb.QueryCronRunBucketsRow,
-	latest []genDb.CronRun,
-) (map[uuid.UUID]*deploymentv1.CronRun, error) {
-	ids := make([]uuid.UUID, 0, len(buckets))
-	for _, row := range buckets {
-		ids = append(ids, row.WorstID)
-		if row.LongestFinishedID != uuid.Nil {
-			ids = append(ids, row.LongestFinishedID)
-		}
-	}
+// runsByID converts the runs with the IDs, skipping the nil UUID.
+func (s *ResourceServer) runsByID(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]*deploymentv1.CronRun, error) {
 	rows, err := s.queries.ListCronRunsByID(ctx, ids)
 	if err != nil {
-		return nil, fmt.Errorf("list bucket cron runs: %w", err)
+		return nil, fmt.Errorf("list cron runs by id: %w", err)
 	}
-	protos, err := cronRunsProto(ctx, s.queries, append(rows, latest...), false)
+	protos, err := cronRunsProto(ctx, s.queries, rows, false)
 	if err != nil {
 		return nil, err
 	}
@@ -179,12 +182,9 @@ func cronActivityOf(job genDb.ListCronActivityJobsRow, now time.Time) (*resource
 	return cron, nil
 }
 
-// nextCronRuns is every scheduled time of a running cron job in the horizon after now, and at
-// least the first minNextCronRuns, at most maxNextCronRuns, read in the job's time zone.
+// nextCronRuns is every scheduled time of a cron job in the horizon after now, and at least the
+// first minNextCronRuns, at most maxNextCronRuns, read in the job's time zone.
 func nextCronRuns(spec *resourcev1.CronSpec, now time.Time) ([]time.Time, error) {
-	if spec.GetPaused() {
-		return nil, nil
-	}
 	schedule, err := locov1alpha1.ParseCronSchedule(spec.GetSchedule(), spec.GetTimeZone())
 	if err != nil {
 		return nil, err
@@ -199,13 +199,6 @@ func nextCronRuns(spec *resourcev1.CronSpec, now time.Time) ([]time.Time, error)
 		times = append(times, at)
 	}
 	return times, nil
-}
-
-func cronRunCounts(row genDb.QueryCronRunBucketsRow) *deploymentv1.CronRunCounts {
-	return &deploymentv1.CronRunCounts{
-		Succeeded: row.Succeeded, Retried: row.Retried, Failed: row.Failed, TimedOut: row.TimedOut,
-		Canceled: row.Canceled, Missed: row.Missed, Active: row.Active,
-	}
 }
 
 func secondsDuration(seconds float64) *durationpb.Duration {

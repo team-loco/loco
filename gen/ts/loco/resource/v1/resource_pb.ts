@@ -3958,7 +3958,8 @@ export const QueryCronActivityRequestSchema: GenMessage<QueryCronActivityRequest
   messageDesc(file_loco_resource_v1_resource, 61);
 
 /**
- * QueryCronActivityResponse holds one entry per cron job configured in the environment, ordered by resource_id.
+ * QueryCronActivityResponse holds one entry per requested cron job the caller can read that is
+ * configured in the environment, ordered by resource_id.
  *
  * @generated from message loco.resource.v1.QueryCronActivityResponse
  */
@@ -3970,7 +3971,8 @@ export type QueryCronActivityResponse = Message<"loco.resource.v1.QueryCronActiv
 };
 
 /**
- * QueryCronActivityResponse holds one entry per cron job configured in the environment, ordered by resource_id.
+ * QueryCronActivityResponse holds one entry per requested cron job the caller can read that is
+ * configured in the environment, ordered by resource_id.
  *
  * @generated from message loco.resource.v1.QueryCronActivityResponse
  */

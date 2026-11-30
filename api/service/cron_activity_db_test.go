@@ -180,6 +180,9 @@ WHERE id = $1`, succeeded[7]); err != nil {
 		t.Fatalf("next runs = %v, want the coming scheduled times", got.GetNextRuns())
 	}
 
+	if last := f.activity(t, testRegion, 10).GetLastFinishedRun(); last.GetId() != newest[0].String() {
+		t.Fatalf("last finished run with a %s filter = %v, want the newer %s run", testRegion, last, otherCronRegion)
+	}
 	other := f.activity(t, otherCronRegion, 10).GetStats().GetCounts()
 	if other.GetSucceeded() != 0 || other.GetFailed() != 5 || other.GetMissed() != 3 {
 		t.Fatalf("%s counts = %v, want only its runs", otherCronRegion, other)

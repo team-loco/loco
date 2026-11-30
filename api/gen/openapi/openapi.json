@@ -19820,7 +19820,7 @@
         },
         "title": "QueryCronActivityResponse",
         "additionalProperties": false,
-        "description": "QueryCronActivityResponse holds one entry per cron job configured in the environment, ordered by resource_id."
+        "description": "QueryCronActivityResponse holds one entry per requested cron job the caller can read that is\n configured in the environment, ordered by resource_id."
       },
       "loco.resource.v1.RegionAvailability": {
         "type": "string",

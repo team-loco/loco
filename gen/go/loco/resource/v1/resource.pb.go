@@ -4520,7 +4520,8 @@ func (x *QueryCronActivityRequest) GetBucketCount() int32 {
 	return 0
 }
 
-// QueryCronActivityResponse holds one entry per cron job configured in the environment, ordered by resource_id.
+// QueryCronActivityResponse holds one entry per requested cron job the caller can read that is
+// configured in the environment, ordered by resource_id.
 type QueryCronActivityResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Crons         []*CronActivity        `protobuf:"bytes,1,rep,name=crons,proto3" json:"crons,omitempty"`
