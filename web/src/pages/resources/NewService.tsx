@@ -1,7 +1,7 @@
 import { useQuery as useRpcQuery } from "@connectrpc/connect-query";
 import { toast } from "@/lib/toast";
 import { ChevronDownIcon, ChevronRightIcon, ClipboardPasteIcon, InfoIcon, PlusIcon, Trash2Icon } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router";
 import { cn } from "@/lib/utils";
 import { useQueryState } from "nuqs";
@@ -108,6 +108,7 @@ export function NewService({
 	const store = useDrafts(orgId, workspaceId, env?.id);
 	const [image, setImage] = useState("");
 	const [editedName, setEditedName] = useState<string | null>(null);
+	const continuedRef = useRef(false);
 	const taken = useTakenKeys(orgId, workspaceId, store.drafts);
 	const name = editedName ?? nameFromImage(image, new Set([...taken.names, ...taken.slugs]));
 	return (
@@ -117,7 +118,13 @@ export function NewService({
 				if (!open) onClose();
 			}}
 		>
-			<DialogContent title="New resource" titleClassName="text-[20px] font-normal tracking-[-0.02em]" size="form" top>
+			<DialogContent
+				title="New resource"
+				titleClassName="text-[20px] font-normal tracking-[-0.02em]"
+				size="form"
+				top
+				finalFocus={() => !continuedRef.current}
+			>
 				<ImageStep
 					orgId={orgId}
 					workspaceId={workspaceId}
@@ -138,8 +145,10 @@ export function NewService({
 							createdMs: Date.now(),
 							edits: {},
 						};
-						if (store.create(draft)) onCreated(id);
-						else toast.error("Couldn't save the draft in this browser");
+						if (store.create(draft)) {
+							continuedRef.current = true;
+							onCreated(id);
+						} else toast.error("Couldn't save the draft in this browser");
 					}}
 				/>
 			</DialogContent>
