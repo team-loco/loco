@@ -23,9 +23,8 @@ import (
 )
 
 const (
-	testDelay         = 20 * time.Minute
-	testTokenLifetime = time.Minute
-	testRunTimeout    = 30 * time.Second
+	testDelay      = 20 * time.Minute
+	testRunTimeout = 30 * time.Second
 )
 
 var (
@@ -91,14 +90,14 @@ func TestWorkerPurgesTheJobsScopeWithAPurgeToken(t *testing.T) {
 		}},
 	} {
 		proxy := newFakeProxy()
-		worker := purge.NewWorker(proxy, signer, testTokenLifetime)
+		worker := purge.NewWorker(proxy, signer)
 		if err := worker.Work(t.Context(), &river.Job[purge.Args]{Args: tc.args}); err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
 		if len(proxy.calls) != 1 || !proto.Equal(proxy.calls[0], tc.want) {
 			t.Errorf("%s: purged %v, want %v", name, proxy.calls, tc.want)
 		}
-		if err := ingesttoken.VerifyPurge(proxy.tokens[0], keys, time.Now()); err != nil {
+		if _, err := ingesttoken.VerifyPurge(proxy.tokens[0], keys, time.Now()); err != nil {
 			t.Errorf("%s: purge token: %v", name, err)
 		}
 	}
@@ -107,7 +106,7 @@ func TestWorkerPurgesTheJobsScopeWithAPurgeToken(t *testing.T) {
 func TestWorkerFailsWhenTheProxyFails(t *testing.T) {
 	proxy := newFakeProxy()
 	proxy.err = errProxyDown
-	worker := purge.NewWorker(proxy, testSigner(t), testTokenLifetime)
+	worker := purge.NewWorker(proxy, testSigner(t))
 	err := worker.Work(t.Context(), &river.Job[purge.Args]{Args: purge.Workspace(testWorkspaceID)})
 	if !errors.Is(err, errProxyDown) {
 		t.Fatalf("Work = %v, want %v", err, errProxyDown)
@@ -167,7 +166,7 @@ func TestQueuedPurgeRunsAtOnceAndAgainAfterTheDelay(t *testing.T) {
 	pool := dbtest.NewPool(t)
 	proxy := newFakeProxy()
 	workers := river.NewWorkers()
-	river.AddWorker(workers, purge.NewWorker(proxy, testSigner(t), testTokenLifetime))
+	river.AddWorker(workers, purge.NewWorker(proxy, testSigner(t)))
 	client, err := river.NewClient(riverpgxv5.New(pool), &river.Config{
 		Queues:  map[string]river.QueueConfig{river.QueueDefault: {MaxWorkers: 1}},
 		Workers: workers,

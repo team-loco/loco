@@ -18,7 +18,11 @@ import (
 	"github.com/team-loco/loco/internal/ingesttoken"
 )
 
-const authorizationHeader = "Authorization"
+const (
+	authorizationHeader = "Authorization"
+	// tokenLifetime covers one purge call; each call signs a new token.
+	tokenLifetime = time.Minute
+)
 
 // Args names the scope a job purges: an organization, a workspace, or a resource of a workspace.
 type Args struct {
@@ -91,21 +95,16 @@ func (q *Queue) Enqueue(ctx context.Context, tx pgx.Tx, args Args) error {
 type Worker struct {
 	river.WorkerDefaults[Args]
 
-	proxy         telemetryv1connect.TelemetryServiceClient
-	signer        ingesttoken.Signer
-	tokenLifetime time.Duration
+	proxy  telemetryv1connect.TelemetryServiceClient
+	signer ingesttoken.Signer
 }
 
-func NewWorker(
-	proxy telemetryv1connect.TelemetryServiceClient,
-	signer ingesttoken.Signer,
-	tokenLifetime time.Duration,
-) *Worker {
-	return &Worker{proxy: proxy, signer: signer, tokenLifetime: tokenLifetime}
+func NewWorker(proxy telemetryv1connect.TelemetryServiceClient, signer ingesttoken.Signer) *Worker {
+	return &Worker{proxy: proxy, signer: signer}
 }
 
 func (w *Worker) Work(ctx context.Context, job *river.Job[Args]) error {
-	token, _, err := ingesttoken.SignPurge(ctx, w.signer, time.Now(), w.tokenLifetime)
+	token, _, err := ingesttoken.SignPurge(ctx, w.signer, time.Now(), tokenLifetime)
 	if err != nil {
 		return err
 	}

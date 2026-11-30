@@ -24,15 +24,7 @@ const riverLockKey = 8_412_093_517
 //go:embed *.sql
 var Files embed.FS
 
-// Up applies the API's schema migrations, then River's.
 func Up(ctx context.Context, databaseURL string) error {
-	if err := upSchema(ctx, databaseURL); err != nil {
-		return err
-	}
-	return upRiver(ctx, databaseURL)
-}
-
-func upSchema(ctx context.Context, databaseURL string) error {
 	db, err := sql.Open("pgx", databaseURL)
 	if err != nil {
 		return fmt.Errorf("open database: %w", err)
@@ -65,12 +57,8 @@ func upSchema(ctx context.Context, databaseURL string) error {
 	return nil
 }
 
-// RiverMigrator lists River's migrations.
-func RiverMigrator() (*rivermigrate.Migrator[pgx.Tx], error) {
-	return riverMigrator(nil)
-}
-
-func riverMigrator(pool *pgxpool.Pool) (*rivermigrate.Migrator[pgx.Tx], error) {
+// RiverMigrator runs River's migrations over pool; a nil pool only lists them.
+func RiverMigrator(pool *pgxpool.Pool) (*rivermigrate.Migrator[pgx.Tx], error) {
 	migrator, err := rivermigrate.New(riverpgxv5.New(pool), nil)
 	if err != nil {
 		return nil, fmt.Errorf("load river migrations: %w", err)
@@ -78,15 +66,10 @@ func riverMigrator(pool *pgxpool.Pool) (*rivermigrate.Migrator[pgx.Tx], error) {
 	return migrator, nil
 }
 
-// upRiver applies River's job queue migrations while one session holds an advisory lock, so
-// replicas starting together migrate one at a time.
-func upRiver(ctx context.Context, databaseURL string) error {
-	pool, err := pgxpool.New(ctx, databaseURL)
-	if err != nil {
-		return fmt.Errorf("open database: %w", err)
-	}
-	defer pool.Close()
-	migrator, err := riverMigrator(pool)
+// UpRiver applies River's job queue migrations over pool while one of its connections holds an
+// advisory lock, so replicas starting together migrate one at a time.
+func UpRiver(ctx context.Context, pool *pgxpool.Pool) error {
+	migrator, err := RiverMigrator(pool)
 	if err != nil {
 		return err
 	}

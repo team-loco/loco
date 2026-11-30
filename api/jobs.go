@@ -16,10 +16,8 @@ import (
 	"github.com/riverqueue/river/rivertype"
 	"github.com/riverqueue/rivercontrib/otelriver"
 	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
-	metricnoop "go.opentelemetry.io/otel/metric/noop"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
-	tracenoop "go.opentelemetry.io/otel/trace/noop"
 
 	"github.com/team-loco/loco/api/purge"
 	"github.com/team-loco/loco/gen/go/loco/telemetry/v1/telemetryv1connect"
@@ -32,12 +30,10 @@ type telemetry struct {
 	meter  *sdkmetric.MeterProvider
 }
 
-// riverMiddleware traces and measures every job on the API's providers.
+// riverMiddleware traces and measures every job on the API's providers, or on the global ones,
+// which do nothing, while tracing or metrics are off.
 func (t telemetry) riverMiddleware() *otelriver.Middleware {
-	cfg := &otelriver.MiddlewareConfig{
-		TracerProvider: tracenoop.NewTracerProvider(),
-		MeterProvider:  metricnoop.NewMeterProvider(),
-	}
+	cfg := &otelriver.MiddlewareConfig{}
 	if t.tracer != nil {
 		cfg.TracerProvider = t.tracer
 	}
@@ -45,6 +41,22 @@ func (t telemetry) riverMiddleware() *otelriver.Middleware {
 		cfg.MeterProvider = t.meter
 	}
 	return otelriver.NewMiddleware(cfg)
+}
+
+// purgeRequestTimeout bounds one purge call to the observability proxy; purgeWorkers is how many
+// jobs one API replica runs at once.
+const (
+	purgeRequestTimeout = 30 * time.Second
+	purgeWorkers        = 4
+)
+
+// purgeTransport traces each purge call on the API's tracer provider and sends its trace context.
+func (t telemetry) purgeTransport() http.RoundTripper {
+	var options []otelhttp.Option
+	if t.tracer != nil {
+		options = append(options, otelhttp.WithTracerProvider(t.tracer))
+	}
+	return otelhttp.NewTransport(http.DefaultTransport, options...)
 }
 
 // newJobs returns the River client that runs the API's background jobs and the purge queue that
@@ -62,15 +74,15 @@ func newJobs(
 		)
 		return nil, nil, nil
 	}
-	httpClient := &http.Client{Timeout: cfg.RequestTimeout, Transport: otelhttp.NewTransport(http.DefaultTransport)}
+	httpClient := &http.Client{Timeout: purgeRequestTimeout, Transport: otel.purgeTransport()}
 	transport := connecthttp.NewTransport(httpClient, cfg.URL)
 	proxy := telemetryv1connect.NewTelemetryServiceClient(connect.NewClient(transport))
 	workers := river.NewWorkers()
-	river.AddWorker(workers, purge.NewWorker(proxy, signer, cfg.TokenLifetime))
+	river.AddWorker(workers, purge.NewWorker(proxy, signer))
 	client, err := river.NewClient(riverpgxv5.New(pool), &river.Config{
 		Logger:          slog.Default(),
 		Middleware:      []rivertype.Middleware{otel.riverMiddleware()},
-		Queues:          map[string]river.QueueConfig{river.QueueDefault: {MaxWorkers: cfg.Workers}},
+		Queues:          map[string]river.QueueConfig{river.QueueDefault: {MaxWorkers: purgeWorkers}},
 		SoftStopTimeout: softStopTimeout,
 		Workers:         workers,
 	})

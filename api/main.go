@@ -194,6 +194,9 @@ func run() (err error) {
 		return err
 	}
 	defer pool.Close()
+	if err = migrations.UpRiver(context.Background(), pool); err != nil {
+		return err
+	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -215,7 +218,8 @@ func run() (err error) {
 		return err
 	}
 	if d.jobs != nil {
-		if err = d.jobs.Start(ctx); err != nil {
+		// stopJobs ends running jobs within the soft stop timeout; the signal context would cancel them.
+		if err = d.jobs.Start(context.WithoutCancel(ctx)); err != nil {
 			return fmt.Errorf("start job queue: %w", err)
 		}
 		defer stopJobs(d.jobs)
@@ -498,8 +502,8 @@ func newDeps(
 		org:       service.NewOrgServer(pool, queries, ac.Invitations, ac.CountLimits, purges),
 		workspace: service.NewWorkspaceServer(pool, queries, ac.CountLimits, purges),
 		resource: service.NewResourceServer(
-			pool, queries, ac.ServiceDefaults, clusterSilentAfter, ac.CountLimits, clickhouse, purges),
-
+			pool, queries, ac.ServiceDefaults, clusterSilentAfter, ac.CountLimits, clickhouse, purges,
+		),
 		deployment: service.NewDeploymentServer(
 			pool,
 			queries,

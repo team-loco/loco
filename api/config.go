@@ -124,11 +124,9 @@ const (
 
 	defaultClickHouseMaxConns = 16
 	// defaultTelemetryPurgeDelay is the proxy's default INGEST_MAX_RECORD_LATENESS (15 minutes) plus
-	// INGEST_CLOCK_SKEW (5 minutes): no record of a deleted scope reaches ClickHouse after it.
+	// INGEST_CLOCK_SKEW (5 minutes), the oldest record the proxy accepts. A record an app sends
+	// after it, from a cluster still running a deleted resource, stays until retention.
 	defaultTelemetryPurgeDelay       = 20 * time.Minute
-	purgeTokenLifetime               = time.Minute
-	purgeRequestTimeout              = 30 * time.Second
-	purgeWorkers                     = 4
 	defaultClickHouseQueryTimeout    = 10 * time.Second
 	defaultObservabilityLimit        = 1000
 	defaultObservabilityMaxLimit     = 10000
@@ -205,11 +203,8 @@ type ClickHouseConfig struct {
 // PurgeConfig reaches the observability proxy that purges the telemetry of deleted resources,
 // workspaces and organizations. An empty URL queues no purges.
 type PurgeConfig struct {
-	URL            string
-	Delay          time.Duration
-	TokenLifetime  time.Duration
-	RequestTimeout time.Duration
-	Workers        int
+	URL   string
+	Delay time.Duration
 }
 
 type IngestConfig struct {
@@ -840,11 +835,8 @@ func newDatabaseListenConfig(databaseURL string) *pgx.ConnConfig {
 
 func newPurgeConfig() PurgeConfig {
 	return PurgeConfig{
-		URL:            envconfig.String("LOCO_OBS_PROXY_URL", ""),
-		Delay:          envconfig.PositiveDuration("LOCO_TELEMETRY_PURGE_DELAY", defaultTelemetryPurgeDelay),
-		TokenLifetime:  purgeTokenLifetime,
-		RequestTimeout: purgeRequestTimeout,
-		Workers:        purgeWorkers,
+		URL:   envconfig.String("LOCO_OBS_PROXY_URL", ""),
+		Delay: envconfig.PositiveDuration("LOCO_TELEMETRY_PURGE_DELAY", defaultTelemetryPurgeDelay),
 	}
 }
 
