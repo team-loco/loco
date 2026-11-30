@@ -7,21 +7,12 @@ import { Input } from "@/components/design/Input";
 import { Notice } from "@/components/design/Notice";
 import { RegionCard, RegionCards } from "@/components/design/RegionCards";
 import { SliderValue, StepSlider, stepLabel } from "@/components/design/StepSlider";
-import { MULTI_REGION_NOTE, describeSchedule, timeZoneNames } from "@/lib/cron";
+import { MULTI_REGION_NOTE, TIME_ZONES, describeSchedule } from "@/lib/cron";
 import { runsInSeveralRegions, type CronSettings, type CronSettingsErrors } from "@/lib/cron-form";
+import { DrawerSection } from "./NewService";
 import { cpuWith, memoryWith, type SizeOptions } from "@/lib/sizing";
 
 const NON_DIGITS_RE = /\D/g;
-const ZONES = timeZoneNames();
-
-function Group({ title, children }: { title: string; children: React.ReactNode }) {
-	return (
-		<section className="flex flex-col gap-3">
-			<h3 className="m-0 text-[14px] font-medium tracking-[-0.01em]">{title}</h3>
-			{children}
-		</section>
-	);
-}
 
 /** The schedule, regions, size, command, retries and time limit of a cron job. */
 export function CronSettingsFields({
@@ -48,7 +39,7 @@ export function CronSettingsFields({
 	const words = errors.schedule === undefined ? describeSchedule(value.schedule) : "";
 	return (
 		<div className="flex flex-col gap-6">
-			<Group title="Schedule">
+			<DrawerSection title="Schedule">
 				<div className="grid grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] gap-x-[18px] gap-y-3.5 max-sm:grid-cols-1">
 					<Field
 						label="Schedule"
@@ -70,7 +61,7 @@ export function CronSettingsFields({
 							}}
 						/>
 					</Field>
-					<Field label="Time zone" hint="Empty runs in UTC." error={errors.timeZone}>
+					<Field label="Time zone" hint="An IANA name, such as Europe/Berlin. Empty runs in UTC.">
 						<Input
 							value={value.timeZone}
 							list={zoneListId}
@@ -79,21 +70,20 @@ export function CronSettingsFields({
 							autoComplete="off"
 							spellCheck={false}
 							disabled={disabled}
-							aria-invalid={errors.timeZone !== undefined}
 							onChange={(e) => {
 								onChange({ timeZone: e.target.value });
 							}}
 						/>
 						<datalist id={zoneListId}>
-							{ZONES.map((zone) => (
+							{TIME_ZONES.map((zone) => (
 								<option key={zone} value={zone} />
 							))}
 						</datalist>
 					</Field>
 				</div>
-			</Group>
+			</DrawerSection>
 
-			<Group title="Regions">
+			<DrawerSection title="Regions">
 				{regionNames.length === 0 ? (
 					<span className="text-[13px] text-fg3">No cluster serves {envName} yet.</span>
 				) : (
@@ -127,9 +117,9 @@ export function CronSettingsFields({
 						{MULTI_REGION_NOTE}
 					</Notice>
 				)}
-			</Group>
+			</DrawerSection>
 
-			<Group title="Size of a run">
+			<DrawerSection title="Size of a run">
 				<Field label="CPU" aside={<SliderValue text={stepLabel(cpuOptions, value.cpu)} />}>
 					<StepSlider
 						label="CPU"
@@ -152,13 +142,13 @@ export function CronSettingsFields({
 						}}
 					/>
 				</Field>
-			</Group>
+			</DrawerSection>
 
-			<Group title="Command">
+			<DrawerSection title="Command">
 				<CommandFields value={value} disabled={disabled} onChange={onChange} />
-			</Group>
+			</DrawerSection>
 
-			<Group title="Retries and time limit">
+			<DrawerSection title="Retries and time limit">
 				<div className="grid grid-cols-2 gap-x-[18px] gap-y-3.5 max-sm:grid-cols-1">
 					<Field label="Retries" hint="How many times a failed run starts again." error={errors.retries}>
 						<Input
@@ -185,7 +175,7 @@ export function CronSettingsFields({
 						/>
 					</Field>
 				</div>
-			</Group>
+			</DrawerSection>
 		</div>
 	);
 }

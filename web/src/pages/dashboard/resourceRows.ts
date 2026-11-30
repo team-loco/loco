@@ -4,10 +4,7 @@ import { DRAFT_RANK, draftIsPublic, draftRegions, type Draft } from "@/lib/draft
 import { primaryDomain, statusRank } from "@/lib/resource-status";
 import { createSerializer } from "nuqs";
 
-import { FILTER_PARSERS, FILTER_URL_KEYS } from "@/pages/resources/table";
-
-import { configuredCron, describeSchedule } from "@/lib/cron";
-import { getCronSpec } from "@/lib/deployment-utils";
+import { FILTER_PARSERS, FILTER_URL_KEYS, TYPE_FILTERS } from "@/pages/resources/table";
 
 import type { EnvResource, RegionReplicas } from "./useDashboardData";
 
@@ -49,25 +46,7 @@ export function itemIsPublic(item: DashboardItem): boolean {
 	return isDraftItem(item) ? draftIsPublic(item.draft) : primaryDomain(item.resource, item.environmentId) !== null;
 }
 
-/** A cron job's schedule in words, from its configuration or else its newest deployment. */
-export function itemSchedule(item: EnvResource): string {
-	const schedule =
-		configuredCron(item.resource, item.environmentId)?.schedule ??
-		(item.last === undefined ? undefined : getCronSpec(item.last)?.schedule);
-	return schedule === undefined ? "" : describeSchedule(schedule);
-}
-
 export const ALL = "all";
-
-export const TYPE_FILTERS: { value: string; type: ResourceType; label: string }[] = [
-	{ value: "service", type: ResourceType.SERVICE, label: "Service" },
-	{ value: "database", type: ResourceType.DATABASE, label: "Database" },
-	{ value: "cache", type: ResourceType.CACHE, label: "Cache" },
-	{ value: "queue", type: ResourceType.QUEUE, label: "Queue" },
-	{ value: "blob", type: ResourceType.BLOB, label: "Blob storage" },
-	{ value: "function", type: ResourceType.FUNCTION, label: "Function" },
-	{ value: "cron", type: ResourceType.CRON, label: "Cron job" },
-];
 
 /** The request type of a type filter value; unspecified for All. */
 export function typeInput(value: string): ResourceType {

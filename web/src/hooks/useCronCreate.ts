@@ -18,7 +18,7 @@ export interface CronCreateForm extends CronSettings {
 }
 
 /** The size and run limits both requests carry, from the typed fields. */
-export function cronRunFields(form: CronSettings) {
+function cronRunFields(form: CronSettings) {
 	const size = { cpu: form.cpu.trim(), memory: form.memory.trim() };
 	return {
 		schedule: form.schedule.trim(),
@@ -35,9 +35,11 @@ export function useCronCreate(workspaceId: string, env: Environment) {
 	const queryClient = useQueryClient();
 	const [isPending, setIsPending] = useState(false);
 	const [error, setError] = useState<string | null>(null);
+	const [retainedResourceId, setRetainedResourceId] = useState<string>();
 
 	const create = async (form: CronCreateForm): Promise<string | undefined> => {
 		setError(null);
+		setRetainedResourceId(undefined);
 		setIsPending(true);
 		let resourceId: string | undefined;
 		try {
@@ -85,8 +87,12 @@ export function useCronCreate(workspaceId: string, env: Environment) {
 					},
 				});
 			} catch (err) {
-				await resources.deleteResource({ resourceId }).catch(() => undefined);
-				resourceId = undefined;
+				const removed = await resources.deleteResource({ resourceId }).then(
+					() => true,
+					() => false,
+				);
+				if (removed) resourceId = undefined;
+				else setRetainedResourceId(resourceId);
 				throw err;
 			}
 			return resourceId;
@@ -102,6 +108,7 @@ export function useCronCreate(workspaceId: string, env: Environment) {
 	return {
 		isPending,
 		error,
+		retainedResourceId,
 		create,
 		clearError: () => {
 			setError(null);

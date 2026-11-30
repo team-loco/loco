@@ -1,6 +1,7 @@
-import { CronMissedReason, CronRunOutcome } from "@gen/loco/deployment/v1/cron_pb";
+import type { Deployment } from "@gen/loco/deployment/v1/deployment_pb";
 import type { CronSpec, Resource } from "@gen/loco/resource/v1/resource_pb";
 
+import { getCronSpec } from "@/lib/deployment-utils";
 import { resourceConfiguration } from "@/lib/resource-regions";
 
 /** The cron configuration of a resource in an environment. */
@@ -88,12 +89,6 @@ export function describeSchedule(schedule: string): string {
 	return text;
 }
 
-/** The schedule in words with its time zone; empty means UTC. */
-export function scheduleSummary(schedule: string, timeZone: string): string {
-	const words = describeSchedule(schedule);
-	return words === schedule.trim() ? words : `${words} (${timeZone === "" ? "UTC" : timeZone})`;
-}
-
 const SCHEDULE_HINT = "Use five fields, such as 0 3 * * *, or a macro such as @daily.";
 
 /** A shape check the API repeats with the full parser; null when the text could be a schedule. */
@@ -104,46 +99,15 @@ export function scheduleError(schedule: string): string | null {
 	return text.split(/\s+/).length === 5 ? null : SCHEDULE_HINT;
 }
 
-/** The IANA zones the browser knows, UTC first. */
-export function timeZoneNames(): string[] {
-	const names = Intl.supportedValuesOf("timeZone").filter((n) => n !== "UTC");
-	return ["UTC", ...names];
-}
+/** The IANA zones the browser offers as suggestions; the API decides which it accepts. */
+export const TIME_ZONES: readonly string[] = ["UTC", ...Intl.supportedValuesOf("timeZone").filter((z) => z !== "UTC")];
 
-export function timeZoneError(zone: string, known: readonly string[]): string | null {
-	return zone === "" || known.includes(zone) ? null : "Choose an IANA time zone, such as Europe/Berlin.";
-}
-
-const OUTCOMES: Record<CronRunOutcome, { label: string; tone: "ok" | "bad" | "warn" | "info" | "muted" }> = {
-	[CronRunOutcome.UNSPECIFIED]: { label: "Unknown", tone: "muted" },
-	[CronRunOutcome.PENDING]: { label: "Queued", tone: "info" },
-	[CronRunOutcome.RUNNING]: { label: "Running", tone: "info" },
-	[CronRunOutcome.SUCCEEDED]: { label: "Succeeded", tone: "ok" },
-	[CronRunOutcome.FAILED]: { label: "Failed", tone: "bad" },
-	[CronRunOutcome.TIMED_OUT]: { label: "Timed out", tone: "bad" },
-	[CronRunOutcome.CANCELED]: { label: "Canceled", tone: "muted" },
-};
-
-export function outcomeInfo(outcome: CronRunOutcome) {
-	return OUTCOMES[outcome];
-}
-
-/** Whether a run still holds its job's single run slot. */
-export function isActiveOutcome(outcome: CronRunOutcome): boolean {
-	return outcome === CronRunOutcome.PENDING || outcome === CronRunOutcome.RUNNING;
-}
-
-const MISSED: Record<CronMissedReason, string> = {
-	[CronMissedReason.UNSPECIFIED]: "Unknown reason",
-	[CronMissedReason.CLUSTER_DOWN]: "The cluster was down",
-	[CronMissedReason.STILL_RUNNING]: "Still running",
-	[CronMissedReason.PAUSED]: "Paused",
-	[CronMissedReason.BACKLOG]: "Waiting to save finished runs",
-	[CronMissedReason.SCHEDULE_CHANGED]: "The schedule changed",
-};
-
-export function missedReasonLabel(reason: CronMissedReason): string {
-	return MISSED[reason];
+/** A cron job's schedule in words, from its configuration or else a deployment of it; empty when neither has one. */
+export function cronSchedule(resource: Resource, environmentId: string, deployment: Deployment | undefined): string {
+	const schedule =
+		configuredCron(resource, environmentId)?.schedule ??
+		(deployment === undefined ? undefined : getCronSpec(deployment)?.schedule);
+	return schedule === undefined ? "" : describeSchedule(schedule);
 }
 
 /** The note shown whenever a cron job is set to run in more than one region. */

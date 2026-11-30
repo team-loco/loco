@@ -36,6 +36,7 @@ import { ResourceStatusBadge, RolloutBadge, StatusBadge } from "@/components/des
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/design/Tooltip";
 import { useShownPage } from "@/hooks/useTokenPage";
 import { useCurrentDeployments } from "@/hooks/useWorkspaceDeployments";
+import { cronSchedule } from "@/lib/cron";
 import { deployMarkers, MARKER_NAMES } from "@/lib/deployMarkers";
 import { deploymentImage } from "@/lib/deployment-utils";
 import { DRAFT_NOTE } from "@/lib/drafts";
@@ -48,7 +49,7 @@ import { sortParser } from "@/lib/sort-parser";
 import { cn } from "@/lib/utils";
 import { shownDrafts, statusCounts, statusInput, useResourcePage } from "@/pages/resources/query";
 import { StatusFilter } from "@/pages/resources/ResourceFilters";
-import { DRAFT, sortableIds } from "@/pages/resources/table";
+import { DRAFT, filtersActive, sortableIds } from "@/pages/resources/table";
 
 import { DashboardRowMenu } from "./DashboardRowMenu";
 import {
@@ -56,7 +57,6 @@ import {
 	isDraftItem,
 	itemKey,
 	itemName,
-	itemSchedule,
 	typeInput,
 	typeOptions,
 	viewAllSearch,
@@ -179,7 +179,12 @@ function NameCell({ item }: { item: DashboardItem }) {
 function ReplicasCell({ item }: { item: DashboardItem }) {
 	if (isDraftItem(item)) return <span className="font-mono text-[12px] text-fg4">—</span>;
 	if (item.resource.type === ResourceType.CRON)
-		return <CellText text={itemSchedule(item)} className="text-[12.5px] text-fg2" />;
+		return (
+			<CellText
+				text={cronSchedule(item.resource, item.environmentId, item.last) || "—"}
+				className="text-[12.5px] text-fg2"
+			/>
+		);
 	const degraded = item.status === ResourceStatus.DEGRADED;
 	const meter = item.totalReplicas > MAX_PIPS;
 	const label = item.regions.map((g) => `${g.region}: ${g.ready.toString()}/${g.desired.toString()}`).join("\n");
@@ -421,8 +426,7 @@ export function ResourcesTable({
 		region: state.region,
 		query: state.query,
 	};
-	const hasFilters =
-		filter.status !== ALL || filter.type !== ALL || filter.region !== ALL || filter.query.trim() !== "";
+	const hasFilters = filtersActive(filter);
 	const draftsOnly = filter.status === DRAFT;
 	const sorting = [state.sort];
 

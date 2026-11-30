@@ -2,9 +2,9 @@ import type { ColumnSort, ColumnVisibilityState } from "@tanstack/react-table";
 import { createParser, parseAsNumberLiteral, parseAsString, parseAsStringLiteral } from "nuqs";
 import type { CronDeploymentSpec, Deployment, ServiceDeploymentSpec } from "@gen/loco/deployment/v1/deployment_pb";
 import type { Environment } from "@gen/loco/environment/v1/environment_pb";
-import { ResourceStatus, type RegionInfo, type Resource } from "@gen/loco/resource/v1/resource_pb";
+import { ResourceStatus, ResourceType, type RegionInfo, type Resource } from "@gen/loco/resource/v1/resource_pb";
 
-import { describeSchedule } from "@/lib/cron";
+import { cronSchedule } from "@/lib/cron";
 import { deploymentImage, getCronSpec, getServiceSpec, regionTarget } from "@/lib/deployment-utils";
 import { draftRegions, draftSizing, type Draft, type ServiceSizing } from "@/lib/drafts";
 import { imageName, imageVersion } from "@/lib/image";
@@ -50,8 +50,8 @@ export interface EnvCell {
 	note: string;
 	deployedMs: number;
 	spec: ServiceDeploymentSpec | CronDeploymentSpec | undefined;
-	/** The schedule in words for a cron job; empty for a service. */
-	schedule: string;
+	/** The schedule in words for a cron job, "—" before it has one; undefined for a service. */
+	schedule: string | undefined;
 }
 
 export interface ResourceRow {
@@ -85,11 +85,6 @@ function newestFirst(a: Deployment, b: Deployment): number {
 	return tsMs(b.createdAt) - tsMs(a.createdAt);
 }
 
-function cronSchedule(deployment: Deployment | undefined): string {
-	const spec = deployment === undefined ? undefined : getCronSpec(deployment);
-	return spec === undefined ? "" : describeSchedule(spec.schedule);
-}
-
 function envCell(resource: Resource, environment: Environment, deployments: Deployment[]): EnvCell | undefined {
 	const status = environmentStatus(resource, environment.id);
 	const first = status?.regions[0];
@@ -108,7 +103,7 @@ function envCell(resource: Resource, environment: Environment, deployments: Depl
 		note: status.regions.find((r) => (r.message ?? "") !== "")?.message ?? "",
 		deployedMs: active === undefined ? 0 : (readyMs(active) ?? 0),
 		spec: active === undefined ? undefined : (getServiceSpec(active) ?? getCronSpec(active)),
-		schedule: cronSchedule(active),
+		schedule: resource.type === ResourceType.CRON ? cronSchedule(resource, environment.id, active) || "—" : undefined,
 	};
 }
 
@@ -191,14 +186,13 @@ export function draftRows(
 	});
 }
 
-export function cellSummary(cell: Pick<EnvCell, "ready" | "desired" | "regions"> & { schedule?: string }): string {
+export function cellSummary(
+	cell: Pick<EnvCell, "ready" | "desired" | "regions"> & { schedule?: string | undefined },
+): string {
 	if (cell.regions.length === 0) return "no region";
 	const [first = "", ...rest] = cell.regions;
 	const more = rest.length > 0 ? ` +${rest.length.toString()}` : "";
-	const lead =
-		cell.schedule === undefined || cell.schedule === ""
-			? `${cell.ready.toString()}/${cell.desired.toString()}`
-			: cell.schedule;
+	const lead = cell.schedule ?? `${cell.ready.toString()}/${cell.desired.toString()}`;
 	return `${lead}, ${first}${more}`;
 }
 
@@ -227,12 +221,40 @@ const COLS_SEPARATOR = ",";
 
 export const FILTER_URL_KEYS = { query: "q" };
 
+export const TYPE_FILTERS: { value: string; type: ResourceType; label: string }[] = [
+	{ value: "service", type: ResourceType.SERVICE, label: "Service" },
+	{ value: "database", type: ResourceType.DATABASE, label: "Database" },
+	{ value: "cache", type: ResourceType.CACHE, label: "Cache" },
+	{ value: "queue", type: ResourceType.QUEUE, label: "Queue" },
+	{ value: "blob", type: ResourceType.BLOB, label: "Blob storage" },
+	{ value: "function", type: ResourceType.FUNCTION, label: "Function" },
+	{ value: "cron", type: ResourceType.CRON, label: "Cron job" },
+];
+
 export const FILTER_PARSERS = {
 	query: parseAsString.withDefault(""),
 	status: parseAsStringLiteral([ALL, ...STATUS_FILTERS.map((f) => f.value)]).withDefault(ALL),
 	region: parseAsString.withDefault(ALL),
-	type: parseAsString.withDefault(ALL),
+	type: parseAsStringLiteral([ALL, ...TYPE_FILTERS.map((f) => f.value)]).withDefault(ALL),
 };
+
+export interface Filters {
+	query: string;
+	status: string;
+	region: string;
+	type: string;
+}
+
+/** The URL state that clears every filter. */
+export const CLEARED_FILTERS = { query: null, status: null, region: null, type: null };
+
+/** Whether any filter differs from its default. */
+export function filtersActive(filter: Filters): boolean {
+	return (
+		filter.query.trim() !== FILTER_PARSERS.query.defaultValue ||
+		(["status", "region", "type"] as const).some((key) => filter[key] !== FILTER_PARSERS[key].defaultValue)
+	);
+}
 
 function defaultSort(columns: readonly TableColumn[]): ColumnSort {
 	return {

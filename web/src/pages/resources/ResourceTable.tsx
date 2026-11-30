@@ -35,7 +35,9 @@ import { ResourceSearch, StatusFilter } from "./ResourceFilters";
 import {
 	ALL,
 	buildRows,
+	CLEARED_FILTERS,
 	DRAFT,
+	filtersActive,
 	FILTER_URL_KEYS,
 	isDraftRow,
 	PAGE_SIZES,
@@ -91,7 +93,7 @@ export function ResourceTable({
 		void setState({ ...patch, page: null });
 	};
 	const clearFilters = () => {
-		void setState({ query: null, status: null, region: null, type: null, page: null });
+		void setState({ ...CLEARED_FILTERS, page: null });
 	};
 
 	// The counts ignore the status filter, as the region counts do.
@@ -163,8 +165,7 @@ export function ResourceTable({
 	];
 	if (!regionOptions.some((o) => o.value === filter.region))
 		regionOptions.push({ value: filter.region, label: filter.region, count: 0 });
-	const hasFilters =
-		filter.query.trim() !== "" || filter.status !== ALL || filter.region !== ALL || filter.type !== ALL;
+	const hasFilters = filtersActive(filter);
 
 	const filters = (
 		<>

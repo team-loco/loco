@@ -1,5 +1,5 @@
 import { useQuery } from "@connectrpc/connect-query";
-import { useNavigate } from "react-router";
+import { Link, useNavigate } from "react-router";
 import { useState } from "react";
 import { getConfig } from "@gen/loco/config/v1/config-ConfigService_connectquery";
 import type { Environment } from "@gen/loco/environment/v1/environment_pb";
@@ -19,16 +19,13 @@ import { useCronCreate } from "@/hooks/useCronCreate";
 import { useTakenKeys } from "@/hooks/useTakenKeys";
 import { defaultRegions } from "@/lib/drafts";
 import { getErrorMessage } from "@/lib/error-handler";
-import { cronSettingsErrors, hasCronErrors, type CronSettings } from "@/lib/cron-form";
-import { timeZoneNames } from "@/lib/cron";
+import { cronSettingsErrors, type CronSettings } from "@/lib/cron-form";
 import { imageError, nameFromImage, type EnvRow } from "@/lib/new-resource";
 import { resourcePath } from "@/lib/routes";
 import { sizeOptions } from "@/lib/sizing";
 import { derivedSlugError, nameError } from "@/lib/slug";
 import { CronSettingsFields } from "./CronSettingsFields";
 import { EnvSection } from "./NewService";
-
-const ZONES = timeZoneNames();
 
 export function NewCron({
 	orgId,
@@ -130,10 +127,10 @@ function CronForm({ orgId, workspaceId, env }: { orgId: string; workspaceId: str
 		...edits,
 	};
 	const name = editedName ?? nameFromImage(image, new Set([...taken.names, ...taken.slugs]));
-	const errors = cronSettingsErrors(settings, ZONES);
+	const errors = cronSettingsErrors(settings);
 	const imageProblem = imageError(image);
 	const nameProblem = nameError(name, taken.names) ?? derivedSlugError(name, taken.slugs);
-	const blocked = hasCronErrors(errors) || imageProblem !== null || nameProblem !== null;
+	const blocked = Object.keys(errors).length > 0 || imageProblem !== null || nameProblem !== null;
 	const shownImageError = tried || image.trim() !== "" ? (imageProblem ?? imageCheck.error) : null;
 
 	return (
@@ -196,6 +193,18 @@ function CronForm({ orgId, workspaceId, env }: { orgId: string; workspaceId: str
 				{create.error !== null && (
 					<Notice tone="bad" title="Couldn't create the cron job">
 						{create.error}
+						{create.retainedResourceId !== undefined && (
+							<>
+								{" "}
+								The cron job exists without a deployment.{" "}
+								<Link
+									to={resourcePath(orgId, workspaceId, create.retainedResourceId, { env: env.slug })}
+									className="underline"
+								>
+									Open it
+								</Link>
+							</>
+						)}
 					</Notice>
 				)}
 			</DialogBody>

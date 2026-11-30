@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { cronSettingsErrors, hasCronErrors, runsInSeveralRegions, type CronSettings } from "./cron-form";
+import { cronSettingsErrors, runsInSeveralRegions, type CronSettings } from "./cron-form";
 
 const valid: CronSettings = {
 	schedule: "0 3 * * *",
@@ -16,20 +16,17 @@ const valid: CronSettings = {
 
 describe("cronSettingsErrors", () => {
 	test("accepts a complete form", () => {
-		expect(hasCronErrors(cronSettingsErrors(valid, ["UTC"]))).toBe(false);
+		expect(cronSettingsErrors(valid)).toEqual({});
 	});
 
 	test("names each field that is wrong", () => {
-		const errors = cronSettingsErrors(
-			{ ...valid, schedule: "", timeZone: "Mars/Base", regions: [], retries: "9", timeoutSeconds: "0" },
-			["UTC"],
-		);
-		expect(Object.keys(errors).toSorted()).toEqual(["regions", "retries", "schedule", "timeZone", "timeoutSeconds"]);
+		const errors = cronSettingsErrors({ ...valid, schedule: "", regions: [], retries: "9", timeoutSeconds: "0" });
+		expect(Object.keys(errors).toSorted()).toEqual(["regions", "retries", "schedule", "timeoutSeconds"]);
 	});
 
 	test("refuses text that is not a whole number", () => {
-		expect(cronSettingsErrors({ ...valid, retries: "1.5" }, ["UTC"]).retries).toBeDefined();
-		expect(cronSettingsErrors({ ...valid, timeoutSeconds: "" }, ["UTC"]).timeoutSeconds).toBeDefined();
+		expect(cronSettingsErrors({ ...valid, retries: "1.5" }).retries).toBeDefined();
+		expect(cronSettingsErrors({ ...valid, timeoutSeconds: "" }).timeoutSeconds).toBeDefined();
 	});
 });
 
