@@ -567,7 +567,7 @@ function ResourcePage({ resourceId }: { resourceId: string }) {
 						onDraft={(next) => {
 							// A running save owns the draft; edits wait until it finishes.
 							if (!saving) {
-								if (Object.keys(next).length === 0) clearSaveErrors();
+								clearSaveErrors();
 								setDraft(next);
 							}
 						}}
