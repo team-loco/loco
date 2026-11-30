@@ -1862,7 +1862,8 @@ export type RegionInfo = Message<"loco.resource.v1.RegionInfo"> & {
   availability: RegionAvailability;
 
   /**
-   * the cluster the health status and availability describe
+   * the cluster the health status and availability describe; the region's deploys land on it
+   * while its health status is healthy and its availability is not offline
    *
    * @generated from field: loco.resource.v1.RegionCluster cluster = 5;
    */
@@ -1891,7 +1892,8 @@ export type RegionInfoJson = {
   availability?: RegionAvailabilityJson;
 
   /**
-   * the cluster the health status and availability describe
+   * the cluster the health status and availability describe; the region's deploys land on it
+   * while its health status is healthy and its availability is not offline
    *
    * @generated from field: loco.resource.v1.RegionCluster cluster = 5;
    */

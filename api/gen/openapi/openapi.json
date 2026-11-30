@@ -18491,7 +18491,7 @@
           },
           "cluster": {
             "title": "cluster",
-            "description": "the cluster the health status and availability describe",
+            "description": "the cluster the health status and availability describe; the region's deploys land on it\n while its health status is healthy and its availability is not offline",
             "$ref": "#/components/schemas/loco.resource.v1.RegionCluster"
           }
         },

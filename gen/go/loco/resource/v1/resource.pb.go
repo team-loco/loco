@@ -2140,7 +2140,8 @@ type RegionInfo struct {
 	Region       string                 `protobuf:"bytes,1,opt,name=region,proto3" json:"region,omitempty"`
 	HealthStatus string                 `protobuf:"bytes,3,opt,name=health_status,json=healthStatus,proto3" json:"health_status,omitempty"`
 	Availability RegionAvailability     `protobuf:"varint,4,opt,name=availability,proto3,enum=loco.resource.v1.RegionAvailability" json:"availability,omitempty"`
-	// the cluster the health status and availability describe
+	// the cluster the health status and availability describe; the region's deploys land on it
+	// while its health status is healthy and its availability is not offline
 	Cluster       *RegionCluster `protobuf:"bytes,5,opt,name=cluster,proto3" json:"cluster,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

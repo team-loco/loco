@@ -445,7 +445,8 @@ message RegionInfo {
   reserved "is_default";
   string health_status = 3;
   RegionAvailability availability = 4;
-  // the cluster the health status and availability describe
+  // the cluster the health status and availability describe; the region's deploys land on it
+  // while its health status is healthy and its availability is not offline
   RegionCluster cluster = 5;
 }
 

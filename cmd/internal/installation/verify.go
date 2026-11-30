@@ -54,6 +54,9 @@ var (
 	errVerificationTarget = errors.New(
 		"verification requires a build-enabled worker that the environment deploys to",
 	)
+	errVerificationWorkerUnavailable = errors.New(
+		"the worker is not available: it is offline or not healthy",
+	)
 	errVerificationBuild          = fmt.Errorf("verify source build: %w", errVerification)
 	errVerificationHTTPS          = fmt.Errorf("verify HTTPS: %w", errVerification)
 	errVerificationLogs           = fmt.Errorf("verify application logs: %w", errVerification)
@@ -441,6 +444,9 @@ func verificationRegion(
 		return nil, "", errVerificationTarget
 	}
 	region := regions.GetRegions()[index]
+	if !takesDeploys(region) {
+		return nil, "", errVerificationWorkerUnavailable
+	}
 	domains, err := clients.Domain.ListAppDomains(
 		ctx,
 		&domainv1.ListAppDomainsRequest{EnvironmentId: target.EnvironmentID},
@@ -454,4 +460,10 @@ func verificationRegion(
 		}
 	}
 	return nil, "", errVerificationTarget
+}
+
+// takesDeploys matches the healthy, recently heard-from clusters deploys land on.
+func takesDeploys(region *resourcev1.RegionInfo) bool {
+	offline := region.GetAvailability() == resourcev1.RegionAvailability_REGION_AVAILABILITY_OFFLINE
+	return !offline && region.GetHealthStatus() == "healthy"
 }

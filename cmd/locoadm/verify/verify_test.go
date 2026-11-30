@@ -11,8 +11,6 @@ import (
 
 	"github.com/team-loco/loco/cmd/internal/host"
 	"github.com/team-loco/loco/cmd/internal/keychain"
-	clusterv1 "github.com/team-loco/loco/gen/go/loco/cluster/v1"
-	"github.com/team-loco/loco/gen/go/loco/cluster/v1/clusterv1connect"
 	configv1 "github.com/team-loco/loco/gen/go/loco/config/v1"
 	"github.com/team-loco/loco/gen/go/loco/config/v1/configv1connect"
 	domainv1 "github.com/team-loco/loco/gen/go/loco/domain/v1"
@@ -31,20 +29,14 @@ const (
 	testWorker      = "worker-1"
 )
 
-// deployerAPI answers the reads an organization token can make and refuses cluster administration.
+// deployerAPI serves only the reads an organization token can make.
 type deployerAPI struct {
-	clusterv1connect.UnimplementedClusterAdminServiceHandler
 	configv1connect.UnimplementedConfigServiceHandler
 	domainv1connect.UnimplementedDomainServiceHandler
 	environmentv1connect.UnimplementedEnvironmentServiceHandler
 	resourcev1connect.UnimplementedResourceServiceHandler
+	offline       bool
 	reachedDeploy bool
-}
-
-func (*deployerAPI) ListClusters(
-	context.Context, *clusterv1.ListClustersRequest,
-) (*clusterv1.ListClustersResponse, error) {
-	return nil, connect.NewError(connect.CodePermissionDenied, "system:read required")
 }
 
 func (*deployerAPI) GetEnvironment(
@@ -55,15 +47,21 @@ func (*deployerAPI) GetEnvironment(
 	}, nil
 }
 
-func (*deployerAPI) ListRegions(
+func (api *deployerAPI) ListRegions(
 	_ context.Context, request *resourcev1.ListRegionsRequest,
 ) (*resourcev1.ListRegionsResponse, error) {
 	if request.GetEnvironmentId() != testEnvironment {
 		return nil, connect.NewError(connect.CodeNotFound, "environment not found")
 	}
+	availability := resourcev1.RegionAvailability_REGION_AVAILABILITY_AVAILABLE
+	if api.offline {
+		availability = resourcev1.RegionAvailability_REGION_AVAILABILITY_OFFLINE
+	}
 	return &resourcev1.ListRegionsResponse{Regions: []*resourcev1.RegionInfo{{
-		Region:  testRegion,
-		Cluster: &resourcev1.RegionCluster{Id: "fixture-cluster", Name: testWorker, Builds: true},
+		Region:       testRegion,
+		HealthStatus: "healthy",
+		Availability: availability,
+		Cluster:      &resourcev1.RegionCluster{Id: "fixture-cluster", Name: testWorker, Builds: true},
 	}}}, nil
 }
 
@@ -87,7 +85,6 @@ func (api *deployerAPI) GetConfig(
 func tokenOnlyAPI(t *testing.T, api *deployerAPI) {
 	t.Helper()
 	server := connect.NewServer()
-	clusterv1connect.RegisterClusterAdminServiceHandler(server, api)
 	configv1connect.RegisterConfigServiceHandler(server, api)
 	domainv1connect.RegisterDomainServiceHandler(server, api)
 	environmentv1connect.RegisterEnvironmentServiceHandler(server, api)
@@ -117,7 +114,7 @@ func runVerify(t *testing.T, worker string) error {
 	return cmd.ExecuteContext(t.Context())
 }
 
-func TestVerifyWithAnAPITokenReachesTheWorkerWithoutClusterAdministration(t *testing.T) {
+func TestVerifyWithAnAPITokenReachesTheWorker(t *testing.T) {
 	api := &deployerAPI{}
 	tokenOnlyAPI(t, api)
 	if err := runVerify(t, testWorker); err == nil || !api.reachedDeploy {
@@ -130,6 +127,16 @@ func TestVerifyRefusesAWorkerTheEnvironmentDoesNotDeployTo(t *testing.T) {
 	tokenOnlyAPI(t, api)
 	err := runVerify(t, "other-worker")
 	want := "verification requires a build-enabled worker that the environment deploys to"
+	if err == nil || err.Error() != want || api.reachedDeploy {
+		t.Fatalf("verify = %v, reached deploy = %t; want %q before deploying", err, api.reachedDeploy, want)
+	}
+}
+
+func TestVerifyRefusesAnOfflineWorker(t *testing.T) {
+	api := &deployerAPI{offline: true}
+	tokenOnlyAPI(t, api)
+	err := runVerify(t, testWorker)
+	want := "the worker is not available: it is offline or not healthy"
 	if err == nil || err.Error() != want || api.reachedDeploy {
 		t.Fatalf("verify = %v, reached deploy = %t; want %q before deploying", err, api.reachedDeploy, want)
 	}

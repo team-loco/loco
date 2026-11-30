@@ -121,7 +121,7 @@ Point the application wildcard, such as `*.apps.example.com`, at that address on
 locoadm verify --worker worker-staging --environment ENVIRONMENT_UUID
 ```
 
-The worker must be the cluster the environment's deploys to its region land on. With `LOCO_TOKEN` and `LOCO_HOST` set, `locoadm verify` runs as that API token instead of the stored login. A token that can deploy to the environment is enough; it needs no system administrator scope.
+The worker must be the cluster that deploys from the environment land on in its region. With `LOCO_TOKEN` and `LOCO_HOST` set, `locoadm verify` runs as that API token. A token that can deploy to the environment is enough; it needs no system administrator scope.
 
 Verification builds disposable source, delivers a random secret, checks HTTPS and queries its logs. `--ca-file PATH` supplies a private CA for application checks. API and source-upload requests use system certificate roots. The command removes its disposable resource after success or failure; a process crash can leave a `verify-<UUID>` resource to remove.
 
