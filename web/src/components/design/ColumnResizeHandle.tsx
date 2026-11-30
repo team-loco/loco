@@ -10,6 +10,7 @@ export function ColumnResizeHandle({
 	onWidth,
 	onDrag,
 	atStart = false,
+	className,
 }: {
 	label: string;
 	width: number;
@@ -21,6 +22,7 @@ export function ColumnResizeHandle({
 	onDrag: (value: number | null) => void;
 	/** Sits on the column's left edge, so dragging left widens it: for the last column, which grows leftward. */
 	atStart?: boolean;
+	className?: string;
 }) {
 	const direction = atStart ? -1 : 1;
 	const dragRef = useRef<{ x: number; width: number; value: number } | null>(null);
@@ -81,6 +83,7 @@ export function ColumnResizeHandle({
 				"absolute top-2 bottom-2 w-2 cursor-col-resize touch-none rounded-sm outline-none after:absolute after:inset-y-0 after:w-px",
 				atStart ? "left-0 after:left-[3px]" : "right-0 after:right-[3px]",
 				"after:bg-line2 after:opacity-0 after:transition-opacity after:duration-120 in-[[data-slot=table-header]:hover]:after:opacity-100 in-[[data-separators]]:after:opacity-100 hover:after:bg-fg3 hover:after:opacity-100 focus-visible:after:bg-foreground focus-visible:after:opacity-100",
+				className,
 			)}
 		/>
 	);

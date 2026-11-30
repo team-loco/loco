@@ -554,10 +554,6 @@ with session(out) as browser:
     expect(
         drawer.get_by_text("Payment authorization timed out after 90 ms", exact=True)
     ).to_be_visible()
-    stack = spans[10]["events"][1]["attributes"]["exception.stacktrace"]
-    expect(drawer.locator("pre").filter(has_text="TimeoutError")).to_have_text(stack)
-    drawer.get_by_role("button", name="Copy stack trace", exact=True).click()
-    assert copied_text(page) == stack
     attributes = drawer.get_by_role("region", name="Span attributes")
     expect(details.get_by_text(spans[10]["spanId"], exact=True)).to_be_visible()
 
@@ -935,6 +931,23 @@ with session(out) as browser:
     expect(drawer).to_have_count(0)
     page.goto(state["ui_url"] + base)
     expect(open_trace).to_be_visible()
+    for action, query in (
+        ("Only", "@status:error checkout"),
+        ("Hide", "-@status:error checkout"),
+    ):
+        page.goto(
+            state["ui_url"]
+            + base
+            + "&q=checkout&trace="
+            + trace
+            + "&span="
+            + spans[10]["spanId"]
+        )
+        with expect_rpc(page, "ListTraces", lambda body: body.get("query") == query):
+            drawer.get_by_role("region", name="Span details").get_by_role(
+                "button", name=f"{action} traces with this value: status", exact=True
+            ).click()
+        expect(drawer).to_have_count(0)
     page.goto(state["ui_url"] + base + "&trace=" + trace + "&span=ffffffffffffffff")
     drawer.get_by_text("The selected span is unavailable.", exact=True).wait_for()
     drawer.get_by_role("button", name="Close", exact=True).click()
@@ -1347,6 +1360,16 @@ with session(out) as browser:
     )
 
     context.route("**/loco.observability.v1.ObservabilityService/*Trace*", handle)
+    for action, query in (
+        ("Only", "@resource:checkout"),
+        ("Hide", "-@resource:checkout"),
+    ):
+        page.goto(state["ui_url"] + base + "&trace=" + trace)
+        with expect_rpc(page, "ListTraces", lambda body: body.get("query") == query):
+            page.get_by_role("region", name="Span details").get_by_role(
+                "button", name=f"{action} traces with this value: resource", exact=True
+            ).click()
+        expect(page.get_by_role("dialog", name=root_name)).to_have_count(0)
     log_entries = [
         {
             "timestamp": stamp(0.000456),

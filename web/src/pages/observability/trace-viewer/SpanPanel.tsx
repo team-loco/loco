@@ -4,7 +4,6 @@ import { ChevronRightIcon, CircleAlertIcon, PlusIcon, MinusIcon } from "lucide-r
 import { parseAsString, useQueryStates } from "nuqs";
 import { Badge } from "@/components/design/Badge";
 import { Button } from "@/components/design/Button";
-import { CopyButton } from "@/components/design/CopyButton";
 import { CopyId } from "@/components/design/CopyId";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/design/Tabs";
 import { formatClock } from "@/lib/time";
@@ -12,6 +11,7 @@ import { useTimePreferences } from "@/lib/use-time-preferences";
 import { cn } from "@/lib/utils";
 import { useObs } from "../context";
 import { queryKeyReason, quoteValue, withToken } from "../query";
+import { COMPONENT_ATTRIBUTE } from "../rows";
 import { SpanLinks } from "../SpanLinks";
 import { failingSpan } from "../flame";
 import { durationLabel, spanError, spanStart, spanStatus, type TraceSummary } from "../traces";
@@ -37,7 +37,7 @@ export function SpanPanel({
 }) {
 	const timePref = useTimePreferences();
 	const { color, selfTime } = useTraceResources();
-	const { tokens, text, setQuery, installation } = useObs();
+	const { tokens, text, setQuery, installation, resourceById } = useObs();
 	const [, setOpen] = useQueryStates({ trace: parseAsString, span: parseAsString });
 	// Filtering closes the drawer so the trace list shows the result.
 	const filter = (neg: boolean, key: string, value: string) => {
@@ -50,9 +50,6 @@ export function SpanPanel({
 			: `${key} isn't an attribute`;
 	const cause = useMemo(() => failingSpan(trace, selected), [trace, selected]);
 	const tabs = spanAttributes(selected);
-	const stack = selected.events.find((event) => event.attributes["exception.stacktrace"])?.attributes[
-		"exception.stacktrace"
-	];
 	const tabNames = [
 		...ATTRIBUTE_TABS.slice(0, 1),
 		...(selected.links.length > 0 ? ["Links"] : []),
@@ -61,8 +58,24 @@ export function SpanPanel({
 	const parent = trace.spans.find((span) => span.spanId === selected.parentSpanId);
 	const share =
 		trace.duration === 0n ? 100 : Math.round((Number(selected.durationNanos) / Number(trace.duration)) * 100);
-	const facts: { label: string; value: ReactNode; sub?: string; mono?: boolean }[] = [
-		{ label: installation ? "Component" : "Resource", value: label(selected), mono: false },
+	const resource = resourceById.get(selected.resourceId);
+	let resourceFilter: { key: string; value: string } | undefined;
+	if (installation) {
+		resourceFilter = {
+			key: "component",
+			value: selected.resourceAttributes[COMPONENT_ATTRIBUTE] ?? selected.serviceName,
+		};
+	} else if (resource !== undefined) {
+		resourceFilter = { key: "resource", value: resource.slug };
+	}
+	const facts: {
+		label: string;
+		value: ReactNode;
+		sub?: string;
+		mono?: boolean;
+		filter?: { key: string; value: string } | undefined;
+	}[] = [
+		{ label: installation ? "Component" : "Resource", value: label(selected), mono: false, filter: resourceFilter },
 		{
 			label: "Duration",
 			value: durationLabel(selected.durationNanos),
@@ -75,7 +88,12 @@ export function SpanPanel({
 			sub: formatClock(Number(spanStart(selected) / 1_000_000n), true, timePref),
 		},
 		{ label: "Kind", value: selected.kind },
-		{ label: "Status", value: spanStatus(selected) },
+		{
+			label: "Status",
+			value: spanStatus(selected),
+			filter:
+				spanStatus(selected) === "Unset" ? undefined : { key: "status", value: spanStatus(selected).toLowerCase() },
+		},
 		{
 			label: "Span ID",
 			value: (
@@ -110,7 +128,12 @@ export function SpanPanel({
 				<dl className="m-0 grid grid-cols-2 gap-x-4 gap-y-3 rounded-lg border border-line bg-background px-3.5 py-3">
 					{facts.map((fact) => (
 						<div key={fact.label} className="flex min-w-0 flex-col gap-[3px]">
-							<dt className="text-[11.5px] text-fg3">{fact.label}</dt>
+							<dt className="flex items-center justify-between gap-1 text-[11.5px] text-fg3">
+								{fact.label}
+								{fact.filter !== undefined && (
+									<FilterActions field={fact.filter.key} value={fact.filter.value} onFilter={filter} />
+								)}
+							</dt>
 							<dd
 								className={cn(
 									"m-0 text-[13px] [overflow-wrap:anywhere]",
@@ -147,16 +170,6 @@ export function SpanPanel({
 				>
 					{selected.statusMessage}
 				</pre>
-			)}
-			{stack !== undefined && (
-				<div className="relative min-w-0 rounded-lg border border-bad-fg/25 bg-bad-bg">
-					<div className="absolute top-1.5 right-1.5">
-						<CopyButton text={stack} name="Copy stack trace" toastText="Copied stack trace" />
-					</div>
-					<pre className="m-0 max-h-[360px] overflow-auto px-3 py-2.5 pr-24 font-mono text-[12px] whitespace-pre-wrap text-bad-fg [overflow-wrap:anywhere]">
-						{stack}
-					</pre>
-				</div>
 			)}
 			<section aria-label="Span attributes" className="min-w-0">
 				<Tabs
@@ -198,32 +211,7 @@ export function SpanPanel({
 																</dt>
 																<dd className="m-0 min-w-0 font-mono [overflow-wrap:anywhere]">{value}</dd>
 																<dd className="m-0 flex items-center gap-0.5">
-																	<Button
-																		variant="ghost"
-																		size="icon-sm"
-																		disabled={why !== null}
-																		title={why ?? "Only traces with this value"}
-																		aria-label={`Only traces with this value: ${key}`}
-																		className="size-5"
-																		onClick={() => {
-																			filter(false, key, value);
-																		}}
-																	>
-																		<PlusIcon className="size-3" />
-																	</Button>
-																	<Button
-																		variant="ghost"
-																		size="icon-sm"
-																		disabled={why !== null}
-																		title={why ?? "Hide traces with this value"}
-																		aria-label={`Hide traces with this value: ${key}`}
-																		className="size-5"
-																		onClick={() => {
-																			filter(true, key, value);
-																		}}
-																	>
-																		<MinusIcon className="size-3" />
-																	</Button>
+																	<FilterActions field={key} value={value} reason={why} onFilter={filter} />
 																</dd>
 															</div>
 														);
@@ -239,5 +227,38 @@ export function SpanPanel({
 				</Tabs>
 			</section>
 		</aside>
+	);
+}
+
+function FilterActions({
+	field,
+	value,
+	reason = null,
+	onFilter,
+}: {
+	field: string;
+	value: string;
+	reason?: string | null;
+	onFilter: (neg: boolean, key: string, value: string) => void;
+}) {
+	return (
+		<span className="flex gap-px text-fg2">
+			{[false, true].map((neg) => (
+				<Button
+					key={String(neg)}
+					variant="ghost"
+					size="icon-xs"
+					className="size-5 [&_svg]:size-3"
+					disabled={reason !== null}
+					title={reason ?? (neg ? "Hide this value" : "Only this value")}
+					aria-label={`${neg ? "Hide" : "Only"} traces with this value: ${field}`}
+					onClick={() => {
+						onFilter(neg, field, value);
+					}}
+				>
+					{neg ? <MinusIcon /> : <PlusIcon />}
+				</Button>
+			))}
+		</span>
 	);
 }
