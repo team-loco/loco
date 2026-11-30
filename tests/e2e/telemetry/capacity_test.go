@@ -17,6 +17,13 @@ import (
 	corev1 "k8s.io/api/core/v1"
 )
 
+// CPU in millicores and memory in MiB requested by the proof pod's containers and the service's replica.
+const (
+	initCPU, initMemoryMi       = 200, 256
+	runtimeCPU, runtimeMemoryMi = 100, 128
+	serviceCPU, serviceMemoryMi = 100, 128
+)
+
 func TestEffectivePodRequestsReachClickHouse(t *testing.T) {
 	t.Parallel()
 	w := p.NewTenant(t)
@@ -54,7 +61,7 @@ spec:
    image: %s
    command: [sh, -c, 'exit 0']
    resources:
-    requests: {cpu: 200m, memory: 256Mi}
+    requests: {cpu: %dm, memory: %dMi}
    securityContext: &security
     allowPrivilegeEscalation: false
     capabilities: {drop: [ALL]}
@@ -62,9 +69,10 @@ spec:
  - name: runtime
    image: %s
    resources:
-    requests: {cpu: 100m, memory: 128Mi}
+    requests: {cpu: %dm, memory: %dMi}
    securityContext: *security
-`, name, w.Namespace, w.OrgID, w.ID, w.EnvironmentID, resource, p.PublicImage, p.PublicImage))
+`, name, w.Namespace, w.OrgID, w.ID, w.EnvironmentID, resource, p.PublicImage, initCPU, initMemoryMi,
+		p.PublicImage, runtimeCPU, runtimeMemoryMi))
 	t.Cleanup(func() {
 		if _, err := p.Kubectl(
 			context.Background(),
@@ -108,7 +116,10 @@ ORDER BY TimeUnix DESC LIMIT 2`,
 			if len(rows) != 2 {
 				return fmt.Errorf("received %d request dimensions", len(rows))
 			}
-			expected := map[string]float64{capacitymetrics.CPU: 0.2, capacitymetrics.Memory: 256 << 20}
+			expected := map[string]float64{
+				capacitymetrics.CPU:    initCPU / 1000.0,
+				capacitymetrics.Memory: initMemoryMi << 20,
+			}
 			seen := map[string]bool{}
 			for _, row := range rows {
 				seen[row[2]] = true
@@ -182,7 +193,8 @@ AND TimeUnix=fromUnixTimestamp64Milli(%s) AND Attributes['pod_uid']='%s'`,
 				return fmt.Errorf("resource reservations unavailable: %v", rows)
 			}
 			row := rows.GetResources()[0]
-			if row.GetCpuMillicores() != reservedCPU-200 || row.GetMemoryBytes() != reservedMemory-256<<20 {
+			if row.GetCpuMillicores() != reservedCPU-initCPU ||
+				row.GetMemoryBytes() != reservedMemory-initMemoryMi<<20 {
 				return fmt.Errorf(
 					"deleted init pod still counted: before=%dm/%dB after=%dm/%dB",
 					reservedCPU, reservedMemory, row.GetCpuMillicores(), row.GetMemoryBytes(),
@@ -195,8 +207,9 @@ AND TimeUnix=fromUnixTimestamp64Milli(%s) AND Attributes['pod_uid']='%s'`,
 			return nil
 		},
 	)
-	t.Log(
-		"200m/256Mi init request reached ClickHouse; next complete collection excludes the deleted pod",
+	t.Logf(
+		"%dm/%dMi init request reached ClickHouse; next complete collection excludes the deleted pod",
+		initCPU, initMemoryMi,
 	)
 }
 
@@ -260,10 +273,9 @@ func readEffectiveResourceReservations(t *testing.T, w *platform.Workspace, reso
 			if err != nil {
 				return err
 			}
-			// The service replica requests 100m/128Mi and the pod 200m/256Mi.
 			found := false
 			for _, consumer := range inspector.GetConsumers() {
-				if consumer.GetId() == resource && consumer.GetCpuMillicores() >= 300 {
+				if consumer.GetId() == resource && consumer.GetCpuMillicores() >= serviceCPU+initCPU {
 					found = consumer.GetResourceLinkAvailable()
 				}
 			}
@@ -280,7 +292,8 @@ func readEffectiveResourceReservations(t *testing.T, w *platform.Workspace, reso
 				return fmt.Errorf("resource reservations unavailable: %v", rows)
 			}
 			row := rows.GetResources()[0]
-			if row.GetCpuMillicores() < 300 || row.GetMemoryBytes() < 384<<20 {
+			if row.GetCpuMillicores() < serviceCPU+initCPU ||
+				row.GetMemoryBytes() < (serviceMemoryMi+initMemoryMi)<<20 {
 				return fmt.Errorf("effective init request missing from resource API: %v", row)
 			}
 			reservedCPU, reservedMemory = row.GetCpuMillicores(), row.GetMemoryBytes()

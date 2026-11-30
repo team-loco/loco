@@ -170,11 +170,8 @@ func pullSecret(w *platform.Workspace) string {
 
 func pullPassword(t *testing.T, w *platform.Workspace) string {
 	t.Helper()
-	credential, err := p.RegistrySecret(t.Context(), p.Namespace, pullSecret(w))
-	if err != nil {
-		t.Fatal(err)
-	}
-	return credential.Password
+	password, _, _ := pullCredential(t, w)
+	return password
 }
 
 // pullCredential reads the workspace's pull Secret once and returns its password, issue time and expiry.
