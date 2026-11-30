@@ -166,7 +166,7 @@ A dashboard sign-in, `loco login` and `loco login --device` keep their state in 
 | Variable | Default | Effect |
 | --- | --- | --- |
 | `LOCO_OBS_PROXY_URL` | empty | Base URL of the observability proxy's `PORT`, where the API calls `TelemetryService.Purge`. Deleting a resource, workspace or organization queues purges of its telemetry. Empty queues none. The chart sets it while `obsProxy.enabled` is true. |
-| `LOCO_TELEMETRY_PURGE_DELAY` | `1m` | How long after a delete the purge of its telemetry runs. Keep it longer than the proxy's `INGEST_PLACEMENT_CACHE_TTL` plus 10 seconds, the 5-second control-plane call and 5-second ClickHouse write that can follow a stale cache: a record the proxy admits before it learns of the delete then reaches ClickHouse before the purge. |
+| `LOCO_TELEMETRY_PURGE_DELAY` | `5m` | How long after a delete the purge of its telemetry runs. The proxy admits a deleted scope's records until it refreshes its cached placements, at most its `INGEST_PLACEMENT_CACHE_TTL` plus a 5-second control-plane call after the delete, and ClickHouse can flush an admitted asynchronous insert after the proxy's 5-second write has timed out. The purge covers only rows that exist when it starts, so keep the delay well above that cache time. |
 
 ## Events and webhooks
 

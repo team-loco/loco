@@ -74,7 +74,7 @@ func NewQueue(client *river.Client[pgx.Tx], delay time.Duration) *Queue {
 }
 
 // Enqueue inserts in tx a purge that runs after the queue's delay, once every record the
-// observability proxy admitted before the delete has reached ClickHouse. A nil Queue, which an API
+// observability proxy admitted before it learned of the delete has reached ClickHouse. A nil Queue, which an API
 // without an observability proxy has, inserts nothing.
 func (q *Queue) Enqueue(ctx context.Context, tx pgx.Tx, args Args) error {
 	if q == nil {

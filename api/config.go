@@ -123,8 +123,8 @@ const (
 	defaultDatabaseStatementTimeout = 15 * time.Second
 
 	defaultClickHouseMaxConns = 16
-	// defaultTelemetryPurgeDelay outlasts the proxy's 30s placement cache plus its 5s control-plane and write timeouts.
-	defaultTelemetryPurgeDelay     = time.Minute
+	// defaultTelemetryPurgeDelay outlasts the proxy's 30s placement cache and the async inserts admitted before it.
+	defaultTelemetryPurgeDelay     = 5 * time.Minute
 	defaultClickHouseQueryTimeout  = 10 * time.Second
 	defaultObservabilityLimit      = 1000
 	defaultObservabilityMaxLimit   = 10000
