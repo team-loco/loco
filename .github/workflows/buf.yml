@@ -60,7 +60,7 @@ jobs:
       - name: Move to the current head of the branch
         if: github.event_name == 'push'
         run: |
-          git fetch --no-tags --depth=1 origin "$GITHUB_REF"
+          bash .github/retry.sh git fetch --no-tags --depth=1 origin "$GITHUB_REF"
           git reset --hard FETCH_HEAD
           head=$(git rev-parse HEAD)
           if [ "$head" != "$GITHUB_SHA" ]; then
@@ -87,11 +87,18 @@ jobs:
             echo "breaking=true" >> "$GITHUB_OUTPUT"
           fi
 
+      - name: Fetch the comparison base
+        if: steps.labels.outputs.breaking == 'true'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: bash .github/retry.sh git fetch --no-tags --depth=1 origin "$BASE_SHA"
+
       - uses: bufbuild/buf-action@37ac33d8960807670a6e9719080e885197b09cc6 # v1.7.0
         with:
           token: ${{ secrets.BUF_TOKEN }}
           lint: true
           breaking: ${{ steps.labels.outputs.breaking == 'true' }}
+          breaking_against: '.git#ref=${{ github.event.pull_request.base.sha }}'
 
       # The installed CLI can lag main by many commits; compare with the newest release too.
       # Main can hold unreleased break-buf changes, so only breaks this pull request adds fail.
@@ -101,8 +108,8 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
           set -euo pipefail
-          tag=$(git ls-remote --tags --refs --sort=v:refname origin 'v*' | tail -1 | cut -d/ -f3)
-          git fetch --no-tags --depth=1 origin "refs/tags/${tag}:refs/tags/${tag}" "$BASE_SHA"
+          tag=$(bash .github/retry.sh git ls-remote --tags --refs --sort=v:refname origin 'v*' | tail -1 | cut -d/ -f3)
+          bash .github/retry.sh git fetch --no-tags --depth=1 origin "refs/tags/${tag}:refs/tags/${tag}" "$BASE_SHA"
           breaks() {
             local rc=0
             buf breaking "$@" --against ".git#tag=${tag}" --error-format json > "$RUNNER_TEMP/breaks.json" || rc=$?

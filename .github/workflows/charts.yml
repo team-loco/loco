@@ -63,11 +63,9 @@ jobs:
         with:
           go-cache: e2e
           image-cache: true
-      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+      - uses: ./.github/actions/registry-login
         if: inputs.images != ''
         with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
       # The runner is discarded with the run, so --keep skips the teardown.
       - name: Run the shard

@@ -158,9 +158,9 @@ jobs:
         run: sha256sum loco-* locoadm-* > checksums.txt
 
       - name: Authenticate image provenance verification
-        env:
-          REGISTRY_USER: ${{ github.actor }}
-        run: printf '%s' "$GH_TOKEN" | docker login ghcr.io --username "$REGISTRY_USER" --password-stdin
+        uses: ./.github/actions/registry-login
+        with:
+          password: ${{ env.GH_TOKEN }}
 
       - name: Publish the platform bundle
         env:
