@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"log/slog"
 	"time"
 
 	"github.com/riverqueue/river"
@@ -107,8 +108,12 @@ type periodicWorker[T river.JobArgs] struct {
 	work     func(context.Context) error
 }
 
-func (w *periodicWorker[T]) Work(ctx context.Context, _ *river.Job[T]) error {
-	return w.work(ctx)
+func (w *periodicWorker[T]) Work(ctx context.Context, job *river.Job[T]) error {
+	err := w.work(ctx)
+	if err != nil {
+		slog.ErrorContext(ctx, "periodic job failed", "kind", job.Kind, "attempt", job.Attempt, "error", err)
+	}
+	return err
 }
 
 // Timeout cancels a run that outlasts its interval.
