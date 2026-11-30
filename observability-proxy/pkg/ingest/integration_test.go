@@ -9,7 +9,9 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -22,6 +24,7 @@ import (
 	"go.opentelemetry.io/collector/pdata/ptrace"
 	"go.opentelemetry.io/collector/pdata/ptrace/ptraceotlp"
 	"go.uber.org/zap/zaptest"
+	"go.yaml.in/yaml/v3"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/metadata"
@@ -57,7 +60,7 @@ const (
 	testMetricName       = "http.server.active_requests"
 	testMetricValue      = 7.5
 	testSpanDuration     = 1500 * time.Microsecond
-	ingestGrants         = "INSERT, ALTER UPDATE, ALTER DELETE, SHOW COLUMNS"
+	chartValues          = "../../../charts/loco-control-plane/values.yaml"
 	avgAggregation       = "avg"
 	sumAggregation       = "sum"
 	regionAttribute      = "loco.region"
@@ -96,7 +99,44 @@ type ingestFixture struct {
 func newIngestFixture(t *testing.T) *ingestFixture {
 	t.Helper()
 	db := clickhousetest.New(t, "loco_obs_ingest_test_")
-	return &ingestFixture{admin: db.Admin, adminDSN: db.DSN, ingestDSN: db.User(t, ingestGrants), database: db.Name}
+	ingestDSN := db.GrantedUser(t, chartIngestGrants(t, db.Name)...)
+	return &ingestFixture{admin: db.Admin, adminDSN: db.DSN, ingestDSN: ingestDSN, database: db.Name}
+}
+
+// chartIngestGrants returns the grants the loco-control-plane chart gives its ingest user, the
+// user whose first grant is an INSERT, moved to database.
+func chartIngestGrants(t *testing.T, database string) []string {
+	t.Helper()
+	data, err := os.ReadFile(chartValues)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var values struct {
+		ClickHouse struct {
+			ClickHouse struct {
+				Database string `yaml:"database"`
+				Users    []struct {
+					Grants []string `yaml:"grants"`
+				} `yaml:"users"`
+			} `yaml:"clickhouse"`
+		} `yaml:"clickhouse"`
+	}
+	if err = yaml.Unmarshal(data, &values); err != nil {
+		t.Fatal(err)
+	}
+	chart := values.ClickHouse.ClickHouse
+	for _, user := range chart.Users {
+		if len(user.Grants) == 0 || !strings.HasPrefix(user.Grants[0], "GRANT INSERT") {
+			continue
+		}
+		grants := make([]string, len(user.Grants))
+		for i, grant := range user.Grants {
+			grants[i] = strings.Replace(grant, " ON "+chart.Database+".", " ON "+database+".", 1)
+		}
+		return grants
+	}
+	t.Fatalf("%s has no ingest user", chartValues)
+	return nil
 }
 
 func (f *ingestFixture) migrate(t *testing.T) {

@@ -119,7 +119,7 @@ For in-cluster ClickHouse, Helm renders Secrets named by `clickhouse.clickhouse.
 
 The API requests 400m CPU and 256Mi memory and is limited to 2 CPUs and 1Gi. The Go runtime sets `GOMAXPROCS` from the CPU limit, rounding a limit below 2 up to 2. Every Go container (the API, the ingest proxy and OpenBao) has a CPU limit of at least 2. The chart sets the API's `GOMEMLIMIT` from its container memory limit unless `api.env` sets it. OpenBao gets `GOMEMLIMIT` equal to its memory limit. ClickHouse requests 1 CPU and 4Gi and is limited to 4 CPUs and 4Gi.
 
-With an external ClickHouse, leave `clickhouse.enabled: false` and name Secrets holding each user's URL in `api.clickhouse.existingSecret` (read-only), `obsProxy.ingest.clickhouse.migratorExistingSecret` and `obsProxy.ingest.clickhouse.existingSecret`. The ingest user needs `INSERT, ALTER UPDATE, ALTER DELETE, SHOW COLUMNS` on the database: lightweight deletes of purged telemetry need both `ALTER` grants.
+With an external ClickHouse, leave `clickhouse.enabled: false` and name Secrets holding each user's URL in `api.clickhouse.existingSecret` (read-only), `obsProxy.ingest.clickhouse.migratorExistingSecret` and `obsProxy.ingest.clickhouse.existingSecret`. The ingest user needs `INSERT, SHOW COLUMNS` on the database and `ALTER UPDATE, ALTER DELETE` on each telemetry table the proxy purges, as `clickhouse.clickhouse.users` grants `loco_ingest`.
 
 Install from the checked-out release or its published chart artifact with these values:
 

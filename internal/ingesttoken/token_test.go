@@ -173,10 +173,10 @@ func TestPurgeAndIngestTokensAreNotInterchangeable(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := ingesttoken.VerifyPurge(purge, set, now); err != nil {
+	if _, err := ingesttoken.VerifyPurge(purge, set, now); err != nil {
 		t.Errorf("VerifyPurge(purge token): %v", err)
 	}
-	if err := ingesttoken.VerifyPurge(ingest, set, now); !errors.Is(err, ingesttoken.ErrInvalid) {
+	if _, err := ingesttoken.VerifyPurge(ingest, set, now); !errors.Is(err, ingesttoken.ErrInvalid) {
 		t.Errorf("VerifyPurge(ingest token) = %v, want %v", err, ingesttoken.ErrInvalid)
 	}
 	if _, err := ingesttoken.Verify(purge, set, now); !errors.Is(err, ingesttoken.ErrInvalid) {

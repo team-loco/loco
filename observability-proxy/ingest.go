@@ -25,21 +25,25 @@ import (
 	"github.com/team-loco/loco/observability-proxy/pkg/ingest"
 )
 
-// ingestConns serves readiness probes and purges.
-const ingestConns = 2
+const (
+	ingestProbeConns = 1
+	purgeConns       = 2
+)
 
 var errIngestStarting = errors.New("ingest waiting for the clickhouse schema")
 
 // ingestServer migrates the ClickHouse schema, then writes the OTLP telemetry it receives and
 // purges the telemetry the API asks it to.
 type ingestServer struct {
-	conn    driver.Conn
-	lock    *migrationlock.Lock
-	writer  *ingest.Writer
-	grpc    *grpc.Server
-	http    *http.Server
-	purge   *connect.Server
-	started atomic.Bool
+	probe driver.Conn
+	// purgeConn runs purges apart from probe, so readiness never waits behind a purge.
+	purgeConn driver.Conn
+	lock      *migrationlock.Lock
+	writer    *ingest.Writer
+	grpc      *grpc.Server
+	http      *http.Server
+	purge     *connect.Server
+	started   atomic.Bool
 }
 
 func newIngestServer(
@@ -48,8 +52,13 @@ func newIngestServer(
 	proxyVersion string,
 	registerer prometheus.Registerer,
 ) (*ingestServer, error) {
-	conn, err := openConn(cfg)
+	probe, err := openConn(cfg, ingestProbeConns)
 	if err != nil {
+		return nil, err
+	}
+	purgeConn, err := openConn(cfg, purgeConns)
+	if err != nil {
+		closeConn(probe)
 		return nil, err
 	}
 	encoder := zapcore.NewJSONEncoder(zap.NewProductionEncoderConfig())
@@ -57,7 +66,8 @@ func newIngestServer(
 	logger := zap.New(core)
 	writer, err := ingest.NewWriter(context.Background(), cfg.Ingest(proxyVersion), logger)
 	if err != nil {
-		closeConn(conn)
+		closeConn(probe)
+		closeConn(purgeConn)
 		return nil, err
 	}
 	gate := ingest.NewGate(cfg.IngestGate())
@@ -67,12 +77,13 @@ func newIngestServer(
 		ReadHeaderTimeout: readHeaderTimeout,
 	}
 	return &ingestServer{
-		conn:   conn,
-		lock:   lock,
-		writer: writer,
-		grpc:   service.GRPCServer(),
-		http:   server,
-		purge:  newPurgeServer(gate, conn, cfg.ClickHouseDB),
+		probe:     probe,
+		purgeConn: purgeConn,
+		lock:      lock,
+		writer:    writer,
+		grpc:      service.GRPCServer(),
+		http:      server,
+		purge:     newPurgeServer(gate, purgeConn, cfg.ClickHouseDB),
 	}, nil
 }
 
@@ -83,13 +94,13 @@ func newPurgeServer(gate *ingest.Gate, conn driver.Conn, database string) *conne
 	return server
 }
 
-func openConn(cfg *config.Config) (driver.Conn, error) {
+func openConn(cfg *config.Config, maxConns int) (driver.Conn, error) {
 	opts, err := clickhouse.ParseDSN(cfg.ClickHouseIngestURL)
 	if err != nil {
 		return nil, fmt.Errorf("parse clickhouse ingest DSN: %w", err)
 	}
 	opts.Auth.Database = cfg.ClickHouseDB
-	opts.MaxOpenConns = ingestConns
+	opts.MaxOpenConns = maxConns
 	conn, err := clickhouse.Open(opts)
 	if err != nil {
 		return nil, fmt.Errorf("connect to clickhouse for ingest: %w", err)
@@ -110,7 +121,7 @@ func (s *ingestServer) start(ctx context.Context, cfg *config.Config) error {
 	if err != nil {
 		return fmt.Errorf("migrate clickhouse schema: %w", err)
 	}
-	if err := ingest.CheckSchema(budgetCtx, s.conn, cfg.ClickHouseDB, s.writer.Tables()); err != nil {
+	if err := ingest.CheckSchema(budgetCtx, s.probe, cfg.ClickHouseDB, s.writer.Tables()); err != nil {
 		return err
 	}
 	if err := s.writer.Start(ctx); err != nil {
@@ -134,7 +145,7 @@ func (s *ingestServer) ready(ctx context.Context) error {
 	if !s.started.Load() {
 		return errIngestStarting
 	}
-	if err := s.conn.Ping(ctx); err != nil {
+	if err := s.probe.Ping(ctx); err != nil {
 		return fmt.Errorf("clickhouse ingest: %w", err)
 	}
 	return nil
@@ -153,7 +164,8 @@ func (s *ingestServer) shutdown(ctx context.Context) error {
 }
 
 func (s *ingestServer) close() {
-	closeConn(s.conn)
+	closeConn(s.probe)
+	closeConn(s.purgeConn)
 }
 
 func closeConn(conn driver.Conn) {

@@ -18,10 +18,8 @@ const (
 	Audience = "loco-ingest"
 	JWKSPath = "/.well-known/loco-ingest-jwks.json"
 
-	// PurgeAudience marks a token that lets the API purge telemetry on the observability proxy.
-	PurgeAudience = "loco-telemetry-purge"
-	// PurgeSubject is the subject of every purge token.
-	PurgeSubject = "loco-api"
+	// purgeAudience marks a token that lets the API purge telemetry on the observability proxy.
+	purgeAudience = "loco-telemetry-purge"
 
 	keyUse = "sig"
 )
@@ -57,7 +55,7 @@ func Sign(
 
 // SignPurge signs a purge token for the API.
 func SignPurge(ctx context.Context, signer Signer, now time.Time, lifetime time.Duration) (string, time.Time, error) {
-	return sign(ctx, signer, PurgeAudience, PurgeSubject, now, lifetime)
+	return sign(ctx, signer, purgeAudience, "loco-api", now, lifetime)
 }
 
 func sign(
@@ -96,9 +94,8 @@ func Verify(token string, keys jose.JSONWebKeySet, now time.Time) (Claims, error
 }
 
 // VerifyPurge checks a purge token; an ingest token fails with ErrInvalid.
-func VerifyPurge(token string, keys jose.JSONWebKeySet, now time.Time) error {
-	_, err := verify(token, keys, PurgeAudience, now)
-	return err
+func VerifyPurge(token string, keys jose.JSONWebKeySet, now time.Time) (Claims, error) {
+	return verify(token, keys, purgeAudience, now)
 }
 
 func verify(token string, keys jose.JSONWebKeySet, audience string, now time.Time) (Claims, error) {

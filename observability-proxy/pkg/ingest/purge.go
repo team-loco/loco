@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 
 	"connectrpc.com/connect/v2"
 	"github.com/ClickHouse/clickhouse-go/v2/lib/driver"
@@ -66,6 +67,7 @@ func (s *PurgeService) Purge(ctx context.Context, req *telemetryv1.PurgeRequest)
 				WithCause(fmt.Errorf("%s: %w", table, err))
 		}
 	}
+	slog.InfoContext(ctx, "queued telemetry purge", "filter", filter, "ids", args, "tables", purgeTables)
 	return &telemetryv1.PurgeResponse{}, nil
 }
 

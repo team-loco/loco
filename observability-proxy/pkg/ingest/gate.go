@@ -106,7 +106,7 @@ func (g *Gate) Admit(ctx context.Context, authorization string) (*Admission, err
 	if g.cfg.SystemToken != "" && subtle.ConstantTimeCompare([]byte(token), []byte(g.cfg.SystemToken)) == 1 {
 		return &Admission{gate: g, ClusterID: systemtenant.ControlPlaneClusterID, controlPlane: true}, nil
 	}
-	claims, err := g.verify(ctx, token)
+	claims, err := g.verify(ctx, token, ingesttoken.Verify)
 	if err != nil {
 		return nil, err
 	}
@@ -118,51 +118,45 @@ func (g *Gate) Admit(ctx context.Context, authorization string) (*Admission, err
 	return &Admission{gate: g, cluster: cluster, token: token, ClusterID: claims.ClusterID, placements: placements}, nil
 }
 
-func (g *Gate) verify(ctx context.Context, token string) (ingesttoken.Claims, error) {
-	var claims ingesttoken.Claims
-	err := g.verifyWith(ctx, func(keys jose.JSONWebKeySet) error {
-		var verifyErr error
-		claims, verifyErr = ingesttoken.Verify(token, keys, time.Now())
-		return verifyErr
-	})
-	return claims, err
-}
-
 // AuthorizePurge admits a purge token from the API and refuses every other bearer token.
 func (g *Gate) AuthorizePurge(ctx context.Context, authorization string) error {
 	token, ok := bearer.Token(authorization)
 	if !ok {
 		return ErrUnauthenticated
 	}
-	return g.verifyWith(ctx, func(keys jose.JSONWebKeySet) error {
-		return ingesttoken.VerifyPurge(token, keys, time.Now())
-	})
+	_, err := g.verify(ctx, token, ingesttoken.VerifyPurge)
+	return err
 }
 
-// verifyWith runs check against the API's key set, refetching the set once for an unknown key.
-func (g *Gate) verifyWith(ctx context.Context, check func(jose.JSONWebKeySet) error) error {
+// verify checks token with verifier against the API's key set, refetching the set once for an
+// unknown key.
+func (g *Gate) verify(
+	ctx context.Context,
+	token string,
+	verifier func(string, jose.JSONWebKeySet, time.Time) (ingesttoken.Claims, error),
+) (ingesttoken.Claims, error) {
 	keys, _, err := g.keySet(ctx, false)
 	if err != nil {
-		return err
+		return ingesttoken.Claims{}, err
 	}
-	err = check(keys)
+	claims, err := verifier(token, keys, time.Now())
 	if errors.Is(err, ingesttoken.ErrUnknownKey) {
 		var refreshed bool
 		if keys, refreshed, err = g.keySet(ctx, true); err != nil {
-			return err
+			return ingesttoken.Claims{}, err
 		}
 		if !refreshed {
-			return fmt.Errorf("%w: %w", ErrAuthUnavailable, errJWKSRecent)
+			return ingesttoken.Claims{}, fmt.Errorf("%w: %w", ErrAuthUnavailable, errJWKSRecent)
 		}
-		err = check(keys)
+		claims, err = verifier(token, keys, time.Now())
 	}
 	if errors.Is(err, ingesttoken.ErrExpired) {
-		return ErrTokenExpired
+		return ingesttoken.Claims{}, ErrTokenExpired
 	}
 	if err != nil {
-		return fmt.Errorf("%w: %w", ErrUnauthenticated, err)
+		return ingesttoken.Claims{}, fmt.Errorf("%w: %w", ErrUnauthenticated, err)
 	}
-	return nil
+	return claims, nil
 }
 
 func (g *Gate) keySet(ctx context.Context, unknownKey bool) (jose.JSONWebKeySet, bool, error) {

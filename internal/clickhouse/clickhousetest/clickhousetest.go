@@ -65,12 +65,21 @@ func New(tb testing.TB, prefix string) *Database {
 // User creates a user with grants on the database, dropped when the test ends, and returns its URL.
 func (d *Database) User(tb testing.TB, grants string) string {
 	tb.Helper()
+	return d.GrantedUser(tb, "GRANT "+grants+" ON "+d.Name+".*")
+}
+
+// GrantedUser creates a user with GRANT statements that each end before their TO clause, dropped
+// when the test ends, and returns its URL.
+func (d *Database) GrantedUser(tb testing.TB, grants ...string) string {
+	tb.Helper()
 	user := d.Name + "_user"
 	password := hex.EncodeToString([]byte(user))
-	for _, statement := range []string{
-		"CREATE USER " + user + " IDENTIFIED WITH plaintext_password BY '" + password + "'",
-		"GRANT " + grants + " ON " + d.Name + ".* TO " + user,
-	} {
+	statements := make([]string, 0, len(grants)+1)
+	statements = append(statements, "CREATE USER "+user+" IDENTIFIED WITH plaintext_password BY '"+password+"'")
+	for _, grant := range grants {
+		statements = append(statements, grant+" TO "+user)
+	}
+	for _, statement := range statements {
 		if err := d.Admin.Exec(tb.Context(), statement); err != nil {
 			tb.Fatalf("%s: %v", statement, err)
 		}

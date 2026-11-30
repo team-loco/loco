@@ -68,7 +68,7 @@ tests:
         template: charts/clickhouse/templates/chi.yaml
       - matchRegex:
           path: spec.configuration.users["loco_ingest/grants/query"][*]
-          pattern: " ON loco_obs\\.\\*$"
+          pattern: " ON loco_obs\\.(\\*|otel_[a-z_]+)$"
         template: charts/clickhouse/templates/chi.yaml
       - matchRegex:
           path: spec.configuration.users["loco_reader/grants/query"][*]
