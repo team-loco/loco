@@ -315,26 +315,29 @@ func (q *Queries) GetLatestEnvironmentDeployment(ctx context.Context, arg GetLat
 }
 
 const insertMissedCronRuns = `-- name: InsertMissedCronRuns :many
-WITH inserted AS (
+WITH cutoff AS (
+    SELECT (SELECT kept.scheduled_at FROM cron_runs kept
+            WHERE kept.resource_id = $1 AND kept.environment_id = $2
+              AND kept.outcome IN ('succeeded', 'failed', 'timed_out', 'canceled', 'missed')
+            ORDER BY kept.scheduled_at DESC
+            OFFSET $3::int - 1 LIMIT 1) AS at
+), inserted AS (
 INSERT INTO cron_runs (
     resource_id, environment_id, cluster_id, region, trigger, scheduled_at, outcome, missed_reason,
     blocked_by_run_id
 )
-SELECT $1, $2, $3, $4, 'schedule',
+SELECT $1, $2, $4, $5, 'schedule',
        m.scheduled_at, 'missed', m.reason::cron_missed_reason,
        (SELECT b.id FROM cron_runs b
         WHERE b.resource_id = $1 AND b.environment_id = $2
-          AND b.cluster_id = $3 AND m.reason = 'still_running' AND b.job_name = m.blocked_by
+          AND b.cluster_id = $4 AND m.reason = 'still_running' AND b.job_name = m.blocked_by
         ORDER BY b.created_at DESC LIMIT 1)
 FROM (
-    SELECT unnest($5::timestamptz[]) AS scheduled_at,
-           unnest($6::text[]) AS reason,
-           unnest($7::text[]) AS blocked_by
-) AS m
-WHERE (SELECT count(*) FROM cron_runs kept
-       WHERE kept.resource_id = $1 AND kept.environment_id = $2
-         AND kept.outcome IN ('succeeded', 'failed', 'timed_out', 'canceled', 'missed')
-         AND kept.scheduled_at > m.scheduled_at) < $8::int
+    SELECT unnest($6::timestamptz[]) AS scheduled_at,
+           unnest($7::text[]) AS reason,
+           unnest($8::text[]) AS blocked_by
+) AS m, cutoff
+WHERE cutoff.at IS NULL OR m.scheduled_at >= cutoff.at
 ON CONFLICT (resource_id, environment_id, cluster_id, scheduled_at) WHERE trigger = 'schedule' DO NOTHING
 RETURNING scheduled_at, missed_reason
 )
@@ -348,12 +351,12 @@ ORDER BY missed_reason
 type InsertMissedCronRunsParams struct {
 	ResourceID        uuid.UUID   `json:"resourceId"`
 	EnvironmentID     uuid.UUID   `json:"environmentId"`
+	Keep              int32       `json:"keep"`
 	ClusterID         uuid.UUID   `json:"clusterId"`
 	Region            string      `json:"region"`
 	ScheduledAts      []time.Time `json:"scheduledAts"`
 	Reasons           []string    `json:"reasons"`
 	BlockedByJobNames []string    `json:"blockedByJobNames"`
-	Keep              int32       `json:"keep"`
 }
 
 type InsertMissedCronRunsRow struct {
@@ -364,19 +367,19 @@ type InsertMissedCronRunsRow struct {
 }
 
 // Records the scheduled times a placement missed. It skips times already recorded as a run or
-// missed, and times older than the newest keep finished or missed runs, which history pruning has
-// deleted or would delete. A still_running time names the run whose Job was still going, when that
+// missed, and times older than the keep-th newest finished or missed run, which history pruning
+// has deleted or would delete. A still_running time names the run whose Job was still going, when that
 // run is saved. Returns, per reason, the first and last new time and how many there are.
 func (q *Queries) InsertMissedCronRuns(ctx context.Context, arg InsertMissedCronRunsParams) ([]InsertMissedCronRunsRow, error) {
 	rows, err := q.db.Query(ctx, insertMissedCronRuns,
 		arg.ResourceID,
 		arg.EnvironmentID,
+		arg.Keep,
 		arg.ClusterID,
 		arg.Region,
 		arg.ScheduledAts,
 		arg.Reasons,
 		arg.BlockedByJobNames,
-		arg.Keep,
 	)
 	if err != nil {
 		return nil, err

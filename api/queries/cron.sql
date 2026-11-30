@@ -84,10 +84,16 @@ ON CONFLICT (run_id, pod_uid) DO UPDATE SET
 
 -- name: InsertMissedCronRuns :many
 -- Records the scheduled times a placement missed. It skips times already recorded as a run or
--- missed, and times older than the newest keep finished or missed runs, which history pruning has
--- deleted or would delete. A still_running time names the run whose Job was still going, when that
+-- missed, and times older than the keep-th newest finished or missed run, which history pruning
+-- has deleted or would delete. A still_running time names the run whose Job was still going, when that
 -- run is saved. Returns, per reason, the first and last new time and how many there are.
-WITH inserted AS (
+WITH cutoff AS (
+    SELECT (SELECT kept.scheduled_at FROM cron_runs kept
+            WHERE kept.resource_id = sqlc.arg(resource_id) AND kept.environment_id = sqlc.arg(environment_id)
+              AND kept.outcome IN ('succeeded', 'failed', 'timed_out', 'canceled', 'missed')
+            ORDER BY kept.scheduled_at DESC
+            OFFSET sqlc.arg(keep)::int - 1 LIMIT 1) AS at
+), inserted AS (
 INSERT INTO cron_runs (
     resource_id, environment_id, cluster_id, region, trigger, scheduled_at, outcome, missed_reason,
     blocked_by_run_id
@@ -102,11 +108,8 @@ FROM (
     SELECT unnest(sqlc.arg(scheduled_ats)::timestamptz[]) AS scheduled_at,
            unnest(sqlc.arg(reasons)::text[]) AS reason,
            unnest(sqlc.arg(blocked_by_job_names)::text[]) AS blocked_by
-) AS m
-WHERE (SELECT count(*) FROM cron_runs kept
-       WHERE kept.resource_id = sqlc.arg(resource_id) AND kept.environment_id = sqlc.arg(environment_id)
-         AND kept.outcome IN ('succeeded', 'failed', 'timed_out', 'canceled', 'missed')
-         AND kept.scheduled_at > m.scheduled_at) < sqlc.arg(keep)::int
+) AS m, cutoff
+WHERE cutoff.at IS NULL OR m.scheduled_at >= cutoff.at
 ON CONFLICT (resource_id, environment_id, cluster_id, scheduled_at) WHERE trigger = 'schedule' DO NOTHING
 RETURNING scheduled_at, missed_reason
 )

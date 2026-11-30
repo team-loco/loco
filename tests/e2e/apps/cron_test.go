@@ -31,14 +31,14 @@ const (
 )
 
 var (
-	errNoMatchingRun   = errors.New("no run matches yet")
-	errPausedMissed    = errors.New("a scheduled time while paused was recorded as missed")
-	errTickTooClose    = errors.New("the next scheduled time is not where the test needs it yet")
-	errNotYearly       = errors.New("the next scheduled time is not the yearly one")
-	errNoNextRun       = errors.New("the cluster reports no next scheduled time")
-	errCronJobsRemain  = errors.New("the cron job's Jobs remain")
-	errResourceRemains = errors.New("the cron job still exists")
-	queuedRun          = regexp.MustCompile(`Queued run (\S+) of`)
+	errNoMatchingRun      = errors.New("no run matches yet")
+	errPausedTickRecorded = errors.New("a scheduled time while paused started or missed a run")
+	errTickTooClose       = errors.New("the next scheduled time is not where the test needs it yet")
+	errNotYearly          = errors.New("the next scheduled time is not the yearly one")
+	errNoNextRun          = errors.New("the cluster reports no next scheduled time")
+	errCronJobsRemain     = errors.New("the cron job's Jobs remain")
+	errResourceRemains    = errors.New("the cron job still exists")
+	queuedRun             = regexp.MustCompile(`Queued run (\S+) of`)
 )
 
 // TestACronJobRunsOnItsSchedule checks a crons-only file creates a cron job whose scheduled run
@@ -213,14 +213,13 @@ func TestPausingACronJobRecordsNoMissedRuns(t *testing.T) {
 	})
 	runs, err := p.User.Resource.ListCronRuns(t.Context(), &resourcev1.ListCronRunsRequest{
 		ResourceId: resourceID, EnvironmentId: w.EnvironmentID,
-		Outcomes: []deploymentv1.CronRunOutcome{deploymentv1.CronRunOutcome_CRON_RUN_OUTCOME_MISSED},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, run := range runs.GetRuns() {
 		if run.GetScheduledAt().AsTime().Equal(pausedTick) {
-			t.Fatalf("%v: %v", errPausedMissed, run)
+			t.Fatalf("%v: %v", errPausedTickRecorded, run)
 		}
 	}
 }

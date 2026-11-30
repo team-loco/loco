@@ -160,7 +160,7 @@ The enclosing event includes `orgId`, `subject.type` (`invitation`), and `subjec
 
 ## Cron job events
 
-`cron.run.failed` records a cron job's run that ended failed or timed out, once per run. Its `subject.type` is `cron_run` with the run ID as `subject.id`, its `reason` is `failed` or `timed_out`, and its `producer` is the agent of the cluster that ran it. `cron.run.missed` records scheduled times in one region that started no run, once for each reason in a report from the cluster, covering the times that report adds; its `subject` is the resource and its `reason` is `cluster_down`, `still_running`, `backlog` or `schedule_changed`. A paused cron job records none.
+`cron.run.failed` records a cron job's run that ended failed or timed out, once per run. Its `subject.type` is `cron_run` with the run ID as `subject.id`, its `reason` is `failed` or `timed_out`, and its `producer` is the agent of the cluster that ran it. `cron.run.missed` records scheduled times in one region that started no run, once for each reason in a report from the cluster, covering the times that report adds; its `subject` is the resource and its `reason` is `cluster_down`, `still_running`, `backlog` or `schedule_changed`. A paused cron job records none. It covers only the missed times a report adds, so after an outage longer than the cron run history limit it reports only the newest ones.
 
 | Event | Extra `data` fields |
 | --- | --- |
