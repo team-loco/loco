@@ -16,7 +16,7 @@ import {
 	DropdownMenuSeparator,
 	DropdownMenuTrigger,
 } from "@/components/design/DropdownMenu";
-import { deploysLabel, flipsLeft, mergeMarkers } from "@/lib/chartMarkers";
+import { deploysLabel, mergeMarkers } from "@/lib/deployMarkers";
 import { MarkerTag } from "@/components/design/MarkerTag";
 import { formatPercent, quarterAxis } from "@/lib/compute-chart";
 import { limitAt, type LimitStep } from "@/lib/limit-history";
@@ -62,9 +62,6 @@ const DIMMED = 0.12;
 const X_AXIS_HEIGHT = 28;
 const TOP_MARGIN = 14;
 const MARGIN = 4;
-const LABEL_CHAR_PX = 6;
-const LABEL_PAD_PX = 4;
-const LABEL_OFFSET_PX = 2;
 const LABEL_HEIGHT_PX = 14;
 
 type Datum = { t: number; [series: string]: number };
@@ -80,25 +77,12 @@ function DeployMarkers({ markers, from, to }: { markers: ChartMarker[]; from: nu
 		.map((m) => ({ ...m, x: left + ((m.t - from) / Math.max(1, to - from)) * area.width }));
 	return (
 		<g pointerEvents="none" fontSize={10} fontFamily="var(--font-mono)">
-			{mergeMarkers(spots, left, right, { charPx: LABEL_CHAR_PX, pad: LABEL_PAD_PX, offset: LABEL_OFFSET_PX }).map(
-				(g) => {
-					const width = g.label.length * LABEL_CHAR_PX + LABEL_PAD_PX * 2;
-					return (
-						<g key={g.t}>
-							<line x1={g.x} x2={g.x} y1={area.y} y2={area.y + area.height} stroke="var(--fg4)" strokeDasharray="3 3" />
-							<MarkerTag
-								x={flipsLeft(g.x, left, right) ? g.x - width - LABEL_OFFSET_PX : g.x + LABEL_OFFSET_PX}
-								y={area.y}
-								width={width}
-								height={LABEL_HEIGHT_PX}
-								pad={LABEL_PAD_PX}
-								label={g.label}
-								tip={g.tip}
-							/>
-						</g>
-					);
-				},
-			)}
+			{mergeMarkers(spots, left, right).map((g) => (
+				<g key={g.t}>
+					<line x1={g.x} x2={g.x} y1={area.y} y2={area.y + area.height} stroke="var(--fg4)" strokeDasharray="3 3" />
+					<MarkerTag start={g.start} y={area.y} width={g.width} height={LABEL_HEIGHT_PX} label={g.label} tip={g.tip} />
+				</g>
+			))}
 		</g>
 	);
 }

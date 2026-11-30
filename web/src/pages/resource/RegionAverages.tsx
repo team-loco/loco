@@ -8,12 +8,12 @@ import { MarkerTag } from "@/components/design/MarkerTag";
 import { ChartContainer, ChartTooltip, ChartTooltipContent } from "@/components/design/Chart";
 import { Skeleton } from "@/components/design/Skeleton";
 import { metricsQueryOptions } from "@/hooks/useQueryMetrics";
-import { mergeMarkers } from "@/lib/chartMarkers";
+import { mergeMarkers } from "@/lib/deployMarkers";
 import type { LimitStep } from "@/lib/limit-history";
 import { formatAxisTime, timeAxis } from "@/lib/time";
 import { useTimePreferences } from "@/lib/use-time-preferences";
 
-import { chartMax, limitLabelX, placeMarkers } from "./chart-layout";
+import { chartMax, limitLabelX } from "./chart-layout";
 import { formatFullTime } from "./format";
 import { allocationRows, usageRows, RANGE_MS, type ChartMarker, type MetricRange } from "./metric";
 
@@ -67,9 +67,7 @@ function ChartAnnotations({
 			.map((m) => ({ x: xAt(m.ms), label: m.label, count: m.count, tip: m.tip })),
 		area.x,
 		area.x + area.width,
-		{ charPx: CHAR_PX, pad: 3, offset: 5 },
 	);
-	const placed = placeMarkers(inRange, area.x, area.x + area.width, CHAR_PX);
 	const limitY = yAt(limit ?? 0);
 	const labelWidth = limitLabel.length * CHAR_PX + 6;
 	const labelX = limitLabelX(
@@ -91,14 +89,13 @@ function ChartAnnotations({
 					strokeDasharray="3 3"
 				/>
 			))}
-			{placed.map((m) => (
+			{inRange.map((m) => (
 				<MarkerTag
 					key={m.x}
-					x={m.textX - 3}
+					start={m.start}
 					y={area.y - MARKER_BAND}
-					width={m.label.length * CHAR_PX + 6}
+					width={m.width}
 					height={LABEL_HEIGHT}
-					pad={3}
 					label={m.label}
 					tip={m.tip}
 				/>
