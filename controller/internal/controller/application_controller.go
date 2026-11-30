@@ -86,6 +86,7 @@ const (
 var (
 	errEnvSecretPending   = errors.New("the staging env secret does not hold the referenced revision")
 	errEnvSecretPlacement = errors.New("the staging env secret belongs to another placement")
+	errCronUnsupported    = errors.New("this controller does not run cron Applications")
 )
 
 // ApplicationReconciler reconciles an Application object
@@ -124,6 +125,7 @@ type ApplicationReconciler struct {
 // +kubebuilder:rbac:groups=autoscaling,resources=horizontalpodautoscalers,verbs=get;list;watch;create;update;patch;delete
 // +kubebuilder:rbac:groups=apps,resources=deployments,verbs=get;create;list;watch;patch;update;delete
 // +kubebuilder:rbac:groups=apps,resources=replicasets,verbs=list;watch;patch
+// +kubebuilder:rbac:groups=batch,resources=jobs,verbs=get;list;watch;create;update;patch;delete
 // +kubebuilder:rbac:groups=events.k8s.io,resources=events,verbs=get;list;watch
 // +kubebuilder:rbac:groups=core,resources=pods,verbs=get;list;watch
 // +kubebuilder:rbac:groups=core,resources=services,verbs=get;create;list;watch;patch;update;delete
@@ -187,6 +189,14 @@ func (r *ApplicationReconciler) reconcile(ctx context.Context, req ctrl.Request)
 		statusErr := r.patchStatus(ctx, app, original)
 		joined := errors.Join(wrapped, statusErr)
 		return ctrl.Result{}, reconcile.TerminalError(joined)
+	}
+
+	if app.Spec.Type == locov1alpha1.ResourceTypeCron {
+		original := app.DeepCopy()
+		observePlacementRevision(app)
+		setApplicationProblem(app, locov1alpha1.ProblemConfigError, errCronUnsupported.Error())
+		statusErr := r.patchStatus(ctx, app, original)
+		return ctrl.Result{}, reconcile.TerminalError(errors.Join(errCronUnsupported, statusErr))
 	}
 
 	if err := tracing.Step(ctx, finalizerSpan, func(ctx context.Context) error {

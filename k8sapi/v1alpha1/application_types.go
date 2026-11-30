@@ -4,14 +4,19 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
-// ResourcesSpec contains CPU, Memory, replicas, and autoscaling
-type ResourcesSpec struct {
+// ContainerResources is the CPU and memory a container requests and is limited to.
+type ContainerResources struct {
 	// +required
 	// +kubebuilder:validation:MinLength=1
 	CPU string `json:"cpu"`
 	// +required
 	// +kubebuilder:validation:MinLength=1
 	Memory string `json:"memory"`
+}
+
+// ResourcesSpec contains CPU, Memory, replicas, and autoscaling
+type ResourcesSpec struct {
+	ContainerResources `json:",inline"`
 
 	// +required
 	Replicas ReplicasSpec `json:"replicas"`
@@ -70,7 +75,7 @@ const ResourceTypeService = "SERVICE"
 
 // ApplicationSpec defines the desired state of Application
 type ApplicationSpec struct {
-	// Type is the resource type. SERVICE is the only one.
+	// Type is the resource type: SERVICE or CRON.
 	Type           string `json:"type"`
 	ResourceID     string `json:"resourceId,omitempty"` // UUIDv7 as string
 	Slug           string `json:"slug,omitempty"`
@@ -87,14 +92,24 @@ type ApplicationSpec struct {
 	RestartedAt string `json:"restartedAt,omitempty"`
 
 	ServiceSpec *ServiceSpec `json:"serviceSpec,omitempty"`
+	CronSpec    *CronSpec    `json:"cronSpec,omitempty"`
 }
 
-// Container returns the service spec's container, or nil when the spec has none.
+// Container returns the container of the spec Type names, or nil when that spec is missing.
 func (spec *ApplicationSpec) Container() *ContainerSpec {
-	if spec.ServiceSpec == nil || spec.ServiceSpec.Deployment == nil {
-		return nil
+	switch spec.Type {
+	case ResourceTypeService:
+		if spec.ServiceSpec == nil || spec.ServiceSpec.Deployment == nil {
+			return nil
+		}
+		return &spec.ServiceSpec.Deployment.ContainerSpec
+	case ResourceTypeCron:
+		if spec.CronSpec == nil {
+			return nil
+		}
+		return &spec.CronSpec.Container
 	}
-	return &spec.ServiceSpec.Deployment.ContainerSpec
+	return nil
 }
 
 // ServiceSpec contains service-specific deployment and resource configuration
@@ -210,6 +225,8 @@ type ApplicationStatus struct {
 
 	ObservedPlacementRevision int64  `json:"observedPlacementRevision,omitzero"`
 	ObservedDeploymentID      string `json:"observedDeploymentId,omitempty"`
+
+	Cron *CronStatus `json:"cron,omitempty"`
 }
 
 // +kubebuilder:object:root=true

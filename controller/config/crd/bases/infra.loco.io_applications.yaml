@@ -39,6 +39,135 @@ spec:
           spec:
             description: spec defines the desired state of Application
             properties:
+              cronSpec:
+                description: CronSpec runs the container as one Kubernetes Job per
+                  scheduled tick or manual run.
+                properties:
+                  cancelJobUids:
+                    description: CancelJobUIDs are the Jobs whose runs the control
+                      plane wants stopped.
+                    items:
+                      type: string
+                    maxItems: 20
+                    type: array
+                    x-kubernetes-list-type: set
+                  container:
+                    description: 'ContainerSpec is the container every resource type
+                      runs: its image, entrypoint and environment.'
+                    properties:
+                      args:
+                        description: Args replaces the image CMD. Without it the image's
+                          CMD is passed to the entrypoint.
+                        items:
+                          type: string
+                        maxItems: 100
+                        type: array
+                      command:
+                        description: Command replaces the image ENTRYPOINT. Without
+                          it the image's ENTRYPOINT runs.
+                        items:
+                          minLength: 1
+                          type: string
+                        maxItems: 100
+                        type: array
+                      env:
+                        additionalProperties:
+                          type: string
+                        type: object
+                      envSecretRef:
+                        description: |-
+                          EnvSecretRef names the Secret in the Application's namespace that holds the container's secret values
+                          and the placement revision whose values it must carry.
+                        properties:
+                          name:
+                            minLength: 1
+                            type: string
+                          revision:
+                            format: int64
+                            minimum: 1
+                            type: integer
+                        required:
+                        - name
+                        - revision
+                        type: object
+                      image:
+                        minLength: 1
+                        type: string
+                      observability:
+                        default: {}
+                        description: ObservabilityConfig controls automatic application
+                          SDK environment configuration.
+                        properties:
+                          injectOtel:
+                            default: true
+                            description: InjectOtel supplies SDK environment defaults
+                              for each variable the application does not set itself.
+                            type: boolean
+                        type: object
+                      platform:
+                        enum:
+                        - linux/amd64
+                        - linux/arm64
+                        type: string
+                    required:
+                    - image
+                    - platform
+                    type: object
+                  manualRuns:
+                    description: ManualRuns are the run ids the control plane wants
+                      started, oldest first.
+                    items:
+                      type: string
+                    maxItems: 10
+                    type: array
+                    x-kubernetes-list-type: set
+                  resources:
+                    description: ContainerResources is the CPU and memory a container
+                      requests and is limited to.
+                    properties:
+                      cpu:
+                        minLength: 1
+                        type: string
+                      memory:
+                        minLength: 1
+                        type: string
+                    required:
+                    - cpu
+                    - memory
+                    type: object
+                  retries:
+                    description: Retries is how many more pods a failed run may start.
+                    format: int32
+                    maximum: 5
+                    minimum: 0
+                    type: integer
+                  schedule:
+                    description: |-
+                      Schedule is a five-field cron expression or one of @yearly, @annually, @monthly, @weekly,
+                      @daily, @midnight and @hourly.
+                    maxLength: 256
+                    minLength: 1
+                    type: string
+                  suspend:
+                    description: 'Suspend pauses the schedule: ticks are recorded
+                      as missed and no run starts.'
+                    type: boolean
+                  timeZone:
+                    description: TimeZone is the IANA zone the schedule is read in;
+                      empty means UTC.
+                    type: string
+                  timeoutSeconds:
+                    description: TimeoutSeconds bounds a whole run, retries included.
+                    format: int32
+                    maximum: 86400
+                    minimum: 1
+                    type: integer
+                required:
+                - container
+                - resources
+                - schedule
+                - timeoutSeconds
+                type: object
               deploymentId:
                 type: string
               environmentId:
@@ -254,7 +383,7 @@ spec:
               slug:
                 type: string
               type:
-                description: Type is the resource type. SERVICE is the only one.
+                description: 'Type is the resource type: SERVICE or CRON.'
                 type: string
               workspaceId:
                 type: string
@@ -266,6 +395,88 @@ spec:
           status:
             description: status defines the observed state of Application
             properties:
+              cron:
+                description: CronStatus is the controller's schedule cursor and run
+                  claim for a cron Application.
+                properties:
+                  activeRun:
+                    description: ActiveRun is the run that holds the one-run-at-a-time
+                      claim.
+                    properties:
+                      jobName:
+                        type: string
+                      runId:
+                        description: RunID is the manual run the Job serves; empty
+                          for a scheduled run.
+                        type: string
+                      scheduledAt:
+                        description: ScheduledAt is the tick of a scheduled run, or
+                          when the controller claimed a manual run.
+                        format: date-time
+                        type: string
+                    required:
+                    - jobName
+                    - scheduledAt
+                    type: object
+                  lastTick:
+                    description: LastTick is the newest tick the controller has handled,
+                      started or missed.
+                    format: date-time
+                    type: string
+                  missed:
+                    description: Missed holds the missed ranges the control plane
+                      has not acknowledged, oldest first.
+                    items:
+                      description: CronMissedRange is a run of consecutive missed
+                        ticks with one reason.
+                      properties:
+                        count:
+                          format: int32
+                          minimum: 1
+                          type: integer
+                        from:
+                          format: date-time
+                          type: string
+                        reason:
+                          description: CronMissedReason is why a scheduled tick started
+                            no run.
+                          enum:
+                          - ClusterDown
+                          - StillRunning
+                          - Paused
+                          - Backlog
+                          - ScheduleChanged
+                          type: string
+                        to:
+                          format: date-time
+                          type: string
+                      required:
+                      - count
+                      - from
+                      - reason
+                      - to
+                      type: object
+                    maxItems: 50
+                    type: array
+                  nextTick:
+                    description: NextTick is the next scheduled tick; unset while
+                      suspended.
+                    format: date-time
+                    type: string
+                  schedule:
+                    description: Schedule and TimeZone are the schedule LastTick belongs
+                      to.
+                    type: string
+                  startedManualRuns:
+                    description: StartedManualRuns are the ManualRuns ids already
+                      turned into Jobs.
+                    items:
+                      type: string
+                    type: array
+                    x-kubernetes-list-type: set
+                  timeZone:
+                    type: string
+                type: object
               observedDeploymentId:
                 type: string
               observedPlacementRevision:

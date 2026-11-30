@@ -23,6 +23,21 @@ func TestContainerReadsTheTypedSpec(t *testing.T) {
 	}
 }
 
+func TestContainerFollowsType(t *testing.T) {
+	cron := &CronSpec{Container: ContainerSpec{Image: "job:v1"}}
+	stray := &ServiceSpec{Deployment: &ServiceDeploymentSpec{Image: "app:v1"}}
+	spec := ApplicationSpec{Type: ResourceTypeCron, CronSpec: cron, ServiceSpec: stray}
+	if got := spec.Container(); got != &cron.Container {
+		t.Fatalf("Container() = %+v, want the cron container", got)
+	}
+	if got := (&ApplicationSpec{Type: ResourceTypeCron}).Container(); got != nil {
+		t.Errorf("Container() without a cron spec = %+v, want nil", got)
+	}
+	if got := (&ApplicationSpec{Type: "BATCH", CronSpec: cron}).Container(); got != nil {
+		t.Errorf("Container() of an unknown type = %+v, want nil", got)
+	}
+}
+
 func TestZeroScalarFieldsAreOmittedUnderJSONV2(t *testing.T) {
 	spec := ServiceSpec{
 		Deployment: &ServiceDeploymentSpec{
