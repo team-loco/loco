@@ -316,11 +316,9 @@ with session(repo / "tests/ui/out/system-telemetry") as browser:
     context.route(
         OBS + "QueryTraceBuckets",
         lambda route: route.fulfill(
-            status=503,
-            json={
-                "code": "unavailable",
-                "message": "Telemetry storage has reached a memory limit. Logs, metrics and traces may be unavailable.",
-            },
+            status=500,
+            headers={"x-loco-request-id": "storage-request"},
+            json={"code": "internal", "message": "request failed"},
         ),
     )
     page.goto(ui + "/system/traces")
@@ -333,7 +331,7 @@ with session(repo / "tests/ui/out/system-telemetry") as browser:
     )
     expect(
         page.get_by_text(
-            "Telemetry storage has reached a memory limit. Logs, metrics and traces may be unavailable.",
+            "Please reach out to a Loco support engineer and provide this requestId storage-request",
             exact=True,
         )
     ).to_be_visible()
