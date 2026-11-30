@@ -25,10 +25,7 @@ export function DeploymentWhen({ deployment, nowMs }: { deployment: Deployment; 
 
 export function DeploymentStatusCell({ deployment }: { deployment: Deployment }) {
 	return (
-		<DeploymentStatusBadge
-			phase={deployment.status}
-			superseded={deploymentState(deployment.status) === "superseded"}
-		/>
+		<DeploymentStatusBadge phase={deployment.status} superseded={deploymentState(deployment.status) === "superseded"} />
 	);
 }
 
