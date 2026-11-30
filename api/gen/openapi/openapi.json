@@ -18453,6 +18453,27 @@
         ],
         "description": "RegionAvailability describes whether a region has a cluster heard from recently, and whether\n that cluster has room for a replica."
       },
+      "loco.resource.v1.RegionCluster": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "id"
+          },
+          "name": {
+            "type": "string",
+            "title": "name"
+          },
+          "builds": {
+            "type": "boolean",
+            "title": "builds",
+            "description": "the cluster also runs builds"
+          }
+        },
+        "title": "RegionCluster",
+        "additionalProperties": false,
+        "description": "RegionCluster is the cluster that represents a region in ListRegions."
+      },
       "loco.resource.v1.RegionInfo": {
         "type": "object",
         "properties": {
@@ -18467,6 +18488,11 @@
           "availability": {
             "title": "availability",
             "$ref": "#/components/schemas/loco.resource.v1.RegionAvailability"
+          },
+          "cluster": {
+            "title": "cluster",
+            "description": "the cluster the health status and availability describe",
+            "$ref": "#/components/schemas/loco.resource.v1.RegionCluster"
           }
         },
         "title": "RegionInfo",

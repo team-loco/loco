@@ -30,7 +30,7 @@ func Command() *cobra.Command {
 			}
 			ctx, cancel := context.WithTimeout(cmd.Context(), timeout)
 			defer cancel()
-			login, err := auth.ResolveLogin(cmd)
+			login, err := auth.ResolveLocoLogin(cmd)
 			if err != nil {
 				return err
 			}

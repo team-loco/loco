@@ -206,3 +206,39 @@ func TestListRegionsReportsAFullRegionUntilItsClusterHasRoomAgain(t *testing.T) 
 		t.Fatalf("availability after room freed = %v, want available", got)
 	}
 }
+
+func TestListRegionsNamesTheClusterDeploysLandOn(t *testing.T) {
+	t.Parallel()
+	f := newDeployFixture(t)
+	server := NewResourceServer(
+		f.pool,
+		f.queries,
+		testServiceDefaults(),
+		testClusterSilentAfter,
+		limits.Defaults(),
+		nil,
+	)
+	appsOnly := `UPDATE clusters SET role = 'apps' WHERE id = $1`
+	if _, err := f.pool.Exec(t.Context(), appsOnly, f.clusterID); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []struct {
+		id     uuid.UUID
+		name   string
+		builds bool
+	}{{f.clusterID, "c1", false}, {f.otherCluster, "c2", true}} {
+		regions := listRegions(t, server, f.workspaceReadScopes(t), f.envID.String())
+		eligible, err := eligibleCluster(t.Context(), f.queries, testRegion, testClusterSilentAfter, testPlatform)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if eligible.ID != want.id {
+			t.Fatalf("deploys land on %s, want %s", eligible.ID, want.name)
+		}
+		cluster := &resourcev1.RegionCluster{Id: want.id.String(), Name: want.name, Builds: want.builds}
+		if len(regions) != 1 || !proto.Equal(regions[0].GetCluster(), cluster) {
+			t.Fatalf("regions = %v, want one region on cluster %v", regions, cluster)
+		}
+		f.markClusterUnhealthy(t, f.clusterID)
+	}
+}

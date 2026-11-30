@@ -172,9 +172,9 @@ func (q *Queries) GetWorkspaceOrganizationIDByResourceID(ctx context.Context, id
 }
 
 const listClusterRegions = `-- name: ListClusterRegions :many
-SELECT region, health_status, available
+SELECT id, name, role, region, health_status, available
 FROM (
-    SELECT DISTINCT ON (region) region, health_status,
+    SELECT DISTINCT ON (region) id, name, role, region, health_status,
            COALESCE(last_heartbeat >= clock_timestamp() - make_interval(secs => $1::float8), false)::boolean AS available
     FROM clusters LEFT JOIN cluster_heartbeats ON cluster_id = id
     WHERE is_active = true
@@ -194,9 +194,12 @@ type ListClusterRegionsParams struct {
 }
 
 type ListClusterRegionsRow struct {
-	Region       string  `json:"region"`
-	HealthStatus *string `json:"healthStatus"`
-	Available    bool    `json:"available"`
+	ID           uuid.UUID   `json:"id"`
+	Name         string      `json:"name"`
+	Role         ClusterRole `json:"role"`
+	Region       string      `json:"region"`
+	HealthStatus *string     `json:"healthStatus"`
+	Available    bool        `json:"available"`
 }
 
 func (q *Queries) ListClusterRegions(ctx context.Context, arg ListClusterRegionsParams) ([]ListClusterRegionsRow, error) {
@@ -208,7 +211,14 @@ func (q *Queries) ListClusterRegions(ctx context.Context, arg ListClusterRegions
 	var items []ListClusterRegionsRow
 	for rows.Next() {
 		var i ListClusterRegionsRow
-		if err := rows.Scan(&i.Region, &i.HealthStatus, &i.Available); err != nil {
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Role,
+			&i.Region,
+			&i.HealthStatus,
+			&i.Available,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

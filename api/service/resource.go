@@ -677,6 +677,11 @@ func (s *ResourceServer) ListRegions(
 			Region:       cluster.Region,
 			HealthStatus: derefString(cluster.HealthStatus),
 			Availability: availability,
+			Cluster: &resourcev1.RegionCluster{
+				Id:     cluster.ID.String(),
+				Name:   cluster.Name,
+				Builds: runsBuilds(cluster.Role),
+			},
 		})
 	}
 	return &resourcev1.ListRegionsResponse{Regions: regions}, nil

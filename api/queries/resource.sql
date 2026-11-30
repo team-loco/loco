@@ -58,9 +58,9 @@ WHERE is_active = true
 ORDER BY region ASC, is_default DESC, created_at ASC;
 
 -- name: ListClusterRegions :many
-SELECT region, health_status, available
+SELECT id, name, role, region, health_status, available
 FROM (
-    SELECT DISTINCT ON (region) region, health_status,
+    SELECT DISTINCT ON (region) id, name, role, region, health_status,
            COALESCE(last_heartbeat >= clock_timestamp() - make_interval(secs => sqlc.arg(silent_after_seconds)::float8), false)::boolean AS available
     FROM clusters LEFT JOIN cluster_heartbeats ON cluster_id = id
     WHERE is_active = true

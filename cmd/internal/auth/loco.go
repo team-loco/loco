@@ -17,8 +17,8 @@ var (
 	errTokenHostMismatch = errors.New("--host must match LOCO_HOST when using LOCO_TOKEN")
 )
 
-// ResolveLocoLogin prefers the environment credential for loco RPC commands.
-// Session management commands and locoadm keep their stored login.
+// ResolveLocoLogin prefers the environment credential for the commands an API token can run:
+// loco RPC commands and locoadm verify. Other commands keep their stored login.
 func ResolveLocoLogin(cmd *cobra.Command) (Login, error) {
 	token, configured := os.LookupEnv("LOCO_TOKEN")
 	if !configured {

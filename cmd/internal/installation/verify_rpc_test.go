@@ -12,7 +12,6 @@ import (
 
 	buildv1 "github.com/team-loco/loco/gen/go/loco/build/v1"
 	"github.com/team-loco/loco/gen/go/loco/build/v1/buildv1connect"
-	clusterv1 "github.com/team-loco/loco/gen/go/loco/cluster/v1"
 	configv1 "github.com/team-loco/loco/gen/go/loco/config/v1"
 	"github.com/team-loco/loco/gen/go/loco/config/v1/configv1connect"
 	environmentv1 "github.com/team-loco/loco/gen/go/loco/environment/v1"
@@ -148,9 +147,8 @@ func TestVerificationCleansResourceAndSecretAfterFailure(t *testing.T) {
 				ctx,
 				rpc.ForHost(httpServer.URL, "fixture-session"),
 				httpServer.Client(),
-				&clusterv1.Cluster{
-					Region: "us-ca-1", Domains: []string{"apps.example.com"},
-				},
+				"us-ca-1",
+				"apps.example.com",
 				&environmentv1.Environment{Id: testProbeEnvironment, WorkspaceId: "fixture-workspace"},
 			)
 			if !errors.Is(err, errVerification) || !api.provisioned || !api.deleted || !api.secretDeleted {

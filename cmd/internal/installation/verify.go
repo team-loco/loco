@@ -17,6 +17,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
@@ -27,8 +28,8 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	buildv1 "github.com/team-loco/loco/gen/go/loco/build/v1"
-	clusterv1 "github.com/team-loco/loco/gen/go/loco/cluster/v1"
 	configv1 "github.com/team-loco/loco/gen/go/loco/config/v1"
+	domainv1 "github.com/team-loco/loco/gen/go/loco/domain/v1"
 	environmentv1 "github.com/team-loco/loco/gen/go/loco/environment/v1"
 	observabilityv1 "github.com/team-loco/loco/gen/go/loco/observability/v1"
 	planv1 "github.com/team-loco/loco/gen/go/loco/plan/v1"
@@ -51,7 +52,7 @@ const (
 var (
 	errVerification       = errors.New("installation source verification failed")
 	errVerificationTarget = errors.New(
-		"verification requires a build-enabled worker and an authorized environment",
+		"verification requires a build-enabled worker that the environment deploys to",
 	)
 	errVerificationBuild          = fmt.Errorf("verify source build: %w", errVerification)
 	errVerificationHTTPS          = fmt.Errorf("verify HTTPS: %w", errVerification)
@@ -82,7 +83,7 @@ func verifyApplication(
 	ctx context.Context,
 	clients *rpc.Clients,
 	probe *http.Client,
-	cluster *clusterv1.Cluster,
+	region, appDomain string,
 	environment *environmentv1.Environment,
 ) (err error) {
 	started := timestamppb.Now()
@@ -92,7 +93,7 @@ func verifyApplication(
 	secretName := verificationSecretPrefix + strings.ToUpper(strings.ReplaceAll(uuid.NewString(), "-", ""))
 	secretDigest := sha256.Sum256([]byte(secret))
 	secretProof := hex.EncodeToString(secretDigest[:])
-	domain := name + "." + cluster.GetDomains()[0]
+	domain := name + "." + appDomain
 	configuration, configErr := clients.Config.GetConfig(ctx, &configv1.GetConfigRequest{})
 	if configErr != nil {
 		return errVerification
@@ -107,7 +108,7 @@ func verifyApplication(
 			Path: "/",
 		},
 		Regions: map[string]locofile.Region{
-			cluster.GetRegion(): {
+			region: {
 				CPU:      defaults.GetCpu(),
 				Memory:   defaults.GetMemory(),
 				Replicas: &locofile.Replicas{Min: new(defaults.GetMinReplicas()), Max: new(defaults.GetMaxReplicas())},
@@ -220,7 +221,7 @@ func verifyApplication(
 	}
 	request := &observabilityv1.QueryLogsRequest{
 		WorkspaceId: environment.GetWorkspaceId(), EnvironmentId: environment.GetId(),
-		Query:       logquery.Quote(marker) + " @region:" + logquery.Quote(cluster.GetRegion()),
+		Query:       logquery.Quote(marker) + " @region:" + logquery.Quote(region),
 		ResourceIds: []string{resourceID},
 		StartTime:   started,
 	}
@@ -396,22 +397,6 @@ func VerifyAPI(ctx context.Context, clients *rpc.Clients, target VerificationTar
 	if err != nil {
 		return Status{}, err
 	}
-	listed, err := clients.ClusterAdmin.ListClusters(ctx, &clusterv1.ListClustersRequest{})
-	if err != nil {
-		return Status{}, err
-	}
-	var selected *clusterv1.Cluster
-	for _, cluster := range listed.GetClusters() {
-		if cluster.GetName() == target.Worker || cluster.GetId() == target.Worker {
-			selected = cluster
-			break
-		}
-	}
-	if selected == nil || selected.GetRemovedAt() != nil ||
-		selected.GetRole() != clusterv1.ClusterRole_CLUSTER_ROLE_ALL ||
-		len(selected.GetDomains()) == 0 {
-		return Status{}, errVerificationTarget
-	}
 	environment, err := clients.Environment.GetEnvironment(
 		ctx,
 		&environmentv1.GetEnvironmentRequest{EnvironmentId: target.EnvironmentID},
@@ -419,11 +404,54 @@ func VerifyAPI(ctx context.Context, clients *rpc.Clients, target VerificationTar
 	if err != nil {
 		return Status{}, err
 	}
-	if err := verifyApplication(ctx, clients, probe, selected, environment.GetEnvironment()); err != nil {
+	region, domain, err := verificationRegion(ctx, clients, target)
+	if err != nil {
 		return Status{}, err
 	}
+	err = verifyApplication(ctx, clients, probe, region.GetRegion(), domain, environment.GetEnvironment())
+	if err != nil {
+		return Status{}, err
+	}
+	worker := region.GetCluster()
 	return Status{
 		Phase:   "verified",
-		Workers: []WorkerStatus{{Name: selected.GetName(), ClusterID: selected.GetId(), Ready: true}},
+		Workers: []WorkerStatus{{Name: worker.GetName(), ClusterID: worker.GetId(), Ready: true}},
 	}, nil
+}
+
+// verificationRegion finds the region whose deploys from the environment land on the worker, and
+// an app domain the worker serves.
+func verificationRegion(
+	ctx context.Context,
+	clients *rpc.Clients,
+	target VerificationTarget,
+) (*resourcev1.RegionInfo, string, error) {
+	regions, err := clients.Resource.ListRegions(
+		ctx,
+		&resourcev1.ListRegionsRequest{EnvironmentId: target.EnvironmentID},
+	)
+	if err != nil {
+		return nil, "", err
+	}
+	index := slices.IndexFunc(regions.GetRegions(), func(region *resourcev1.RegionInfo) bool {
+		cluster := region.GetCluster()
+		return cluster.GetName() == target.Worker || cluster.GetId() == target.Worker
+	})
+	if index < 0 || !regions.GetRegions()[index].GetCluster().GetBuilds() {
+		return nil, "", errVerificationTarget
+	}
+	region := regions.GetRegions()[index]
+	domains, err := clients.Domain.ListAppDomains(
+		ctx,
+		&domainv1.ListAppDomainsRequest{EnvironmentId: target.EnvironmentID},
+	)
+	if err != nil {
+		return nil, "", err
+	}
+	for _, domain := range domains.GetAppDomains() {
+		if slices.Contains(domain.GetRegions(), region.GetRegion()) {
+			return region, domain.GetDomain(), nil
+		}
+	}
+	return nil, "", errVerificationTarget
 }

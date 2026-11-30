@@ -445,6 +445,16 @@ message RegionInfo {
   reserved "is_default";
   string health_status = 3;
   RegionAvailability availability = 4;
+  // the cluster the health status and availability describe
+  RegionCluster cluster = 5;
+}
+
+// RegionCluster is the cluster that represents a region in ListRegions.
+message RegionCluster {
+  string id = 1;
+  string name = 2;
+  // the cluster also runs builds
+  bool builds = 3;
 }
 
 // ListOrgResourcesRequest names the organization and the page of its resources to list.
