@@ -9,7 +9,7 @@ import {
 	type CronSettings,
 } from "./cron-form";
 
-const limits = { maxRetries: 5, maxTimeoutSeconds: 86_400, minIntervalSeconds: 300 };
+const limits = { maxRetries: 5, maxTimeoutSeconds: 86_400 };
 
 const valid: CronSettings = {
 	schedule: "0 3 * * *",
@@ -37,14 +37,8 @@ describe("cronSettingsErrors", () => {
 	});
 
 	test("uses the installation's limits", () => {
-		const tight = { maxRetries: 1, maxTimeoutSeconds: 60, minIntervalSeconds: 300 };
+		const tight = { maxRetries: 1, maxTimeoutSeconds: 60 };
 		expect(Object.keys(cronSettingsErrors(valid, tight)).toSorted()).toEqual(["retries", "timeoutSeconds"]);
-	});
-
-	test("refuses a schedule under the installation's minimum interval", () => {
-		expect(cronSettingsErrors({ ...valid, schedule: "*/2 * * * *" }, limits).schedule).toBe(
-			"Scheduled times must be at least 5 minutes apart.",
-		);
 	});
 
 	test("refuses text that is not a whole number", () => {

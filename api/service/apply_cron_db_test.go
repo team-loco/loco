@@ -18,8 +18,6 @@ import (
 )
 
 const (
-	// schedulePath is the plan path of a cron job's schedule.
-	schedulePath  = "schedule"
 	applyCron     = "backup"
 	applyCronFile = "version: 1\npartial: web\ncrons:\n" + `  backup:
     image: nginx:1.27
@@ -113,21 +111,6 @@ func TestApplyPausesACronJobWithoutANewVersion(t *testing.T) {
 	}
 }
 
-func TestPlanRefusesACronScheduleUnderFiveMinutes(t *testing.T) {
-	t.Parallel()
-	f := newDeployFixture(t)
-	f.prepareApply(t)
-	frequent := strings.Replace(applyCronFile, "0 3 * * *", "*/2 * * * *", 1)
-	resp, err := plan(t, f, frequent, f.workspaceReadScopes(t))
-	if err != nil {
-		t.Fatalf("Plan: %v", err)
-	}
-	errs := resp.GetErrors()
-	if len(errs) != 1 || errs[0].GetPath() != schedulePath || !strings.Contains(errs[0].GetMessage(), "5m0s") {
-		t.Fatalf("errors = %v, want one on the schedule naming the five-minute minimum", errs)
-	}
-}
-
 func TestPlanRefusesACronScheduleTheClusterCannotRead(t *testing.T) {
 	t.Parallel()
 	f := newDeployFixture(t)
@@ -141,7 +124,7 @@ func TestPlanRefusesACronScheduleTheClusterCannotRead(t *testing.T) {
 	if len(errs) != 1 {
 		t.Fatalf("errors = %v, want one", errs)
 	}
-	if errs[0].GetService() != applyCron || errs[0].GetPath() != schedulePath {
+	if errs[0].GetService() != applyCron || errs[0].GetPath() != "schedule" {
 		t.Fatalf("error = %v, want it on the cron job's schedule", errs[0])
 	}
 }
@@ -233,7 +216,7 @@ func TestPlanComparesTheScheduleARollbackRuns(t *testing.T) {
 		t.Fatalf("operations = %v, want one update", ops)
 	}
 	schedule := slices.IndexFunc(ops[0].GetChanges(), func(change *planv1.FieldChange) bool {
-		return change.GetPath() == schedulePath
+		return change.GetPath() == "schedule"
 	})
 	if schedule < 0 || ops[0].GetChanges()[schedule].GetBefore() != "0 3 * * *" {
 		t.Fatalf("changes = %v, want the rolled-back schedule replaced", ops[0].GetChanges())

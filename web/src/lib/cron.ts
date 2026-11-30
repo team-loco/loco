@@ -98,47 +98,6 @@ export function scheduleError(schedule: string): string | null {
 	return text.split(/\s+/).length === 5 ? null : SCHEDULE_HINT;
 }
 
-const FIELD_PART_RE = /^(\*|\d+)(?:-(\d+))?(?:\/(\d+))?$/;
-
-/** The values a minute or hour field selects up to `max`; undefined for syntax this reader skips. */
-function fieldValues(field: string, max: number): number[] | undefined {
-	const values = new Set<number>();
-	for (const part of field.split(",")) {
-		const match = FIELD_PART_RE.exec(part);
-		if (match === null) return undefined;
-		const [, start = "", end, step] = match;
-		const from = start === "*" ? 0 : Number(start);
-		const to = end !== undefined ? Number(end) : start === "*" || step !== undefined ? max : from;
-		const by = step === undefined ? 1 : Number(step);
-		const unreadable = by < 1 || from > to || to > max;
-		if (unreadable) return undefined;
-		for (let value = from; value <= to; value += by) values.add(value);
-	}
-	return [...values].toSorted((a, b) => a - b);
-}
-
-/**
- * The shortest gap in minutes the minute and hour fields put between two runs on one day; null when
- * they leave one run a day or use syntax this reader skips, such as a macro. The API checks every day.
- */
-export function shortestGapMinutes(schedule: string): number | null {
-	const [minute = "", hour = ""] = schedule.trim().split(/\s+/);
-	const minutes = fieldValues(minute, 59);
-	const hours = fieldValues(hour, 23);
-	if (minutes === undefined || hours === undefined) return null;
-	const gaps = minutes.slice(1).map((m, i) => m - (minutes[i] ?? 0));
-	if (hours.some((h) => hours.includes(h + 1))) gaps.push(60 - (minutes.at(-1) ?? 0) + (minutes[0] ?? 0));
-	return gaps.length === 0 ? null : Math.min(...gaps);
-}
-
-/** An error when the schedule runs more often than the installation's minimum interval, a whole number of minutes. */
-export function frequencyError(schedule: string, minIntervalSeconds: number): string | null {
-	const minimum = Math.ceil(minIntervalSeconds / 60);
-	const gap = shortestGapMinutes(schedule);
-	if (gap === null || gap >= minimum) return null;
-	return `Scheduled times must be at least ${minimum.toString()} ${minimum === 1 ? "minute" : "minutes"} apart.`;
-}
-
 /** The IANA zones the browser offers as suggestions; the API decides which it accepts. */
 export const TIME_ZONES: readonly string[] = ["UTC", ...Intl.supportedValuesOf("timeZone").filter((z) => z !== "UTC")];
 
