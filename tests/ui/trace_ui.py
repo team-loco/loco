@@ -931,23 +931,6 @@ with session(out) as browser:
     expect(drawer).to_have_count(0)
     page.goto(state["ui_url"] + base)
     expect(open_trace).to_be_visible()
-    for action, query in (
-        ("Only", "@status:error checkout"),
-        ("Hide", "-@status:error checkout"),
-    ):
-        page.goto(
-            state["ui_url"]
-            + base
-            + "&q=checkout&trace="
-            + trace
-            + "&span="
-            + spans[10]["spanId"]
-        )
-        with expect_rpc(page, "ListTraces", lambda body: body.get("query") == query):
-            drawer.get_by_role("region", name="Span details").get_by_role(
-                "button", name=f"{action} traces with this value: status", exact=True
-            ).click()
-        expect(drawer).to_have_count(0)
     page.goto(state["ui_url"] + base + "&trace=" + trace + "&span=ffffffffffffffff")
     drawer.get_by_text("The selected span is unavailable.", exact=True).wait_for()
     drawer.get_by_role("button", name="Close", exact=True).click()

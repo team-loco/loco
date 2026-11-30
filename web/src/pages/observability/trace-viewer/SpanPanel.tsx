@@ -88,12 +88,7 @@ export function SpanPanel({
 			sub: formatClock(Number(spanStart(selected) / 1_000_000n), true, timePref),
 		},
 		{ label: "Kind", value: selected.kind },
-		{
-			label: "Status",
-			value: spanStatus(selected),
-			filter:
-				spanStatus(selected) === "Unset" ? undefined : { key: "status", value: spanStatus(selected).toLowerCase() },
-		},
+		{ label: "Status", value: spanStatus(selected) },
 		{
 			label: "Span ID",
 			value: (
