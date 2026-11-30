@@ -146,7 +146,12 @@ function ResourcePage({ resourceId }: { resourceId: string }) {
 	const [redeploying, setRedeploying] = useState(false);
 	const [draft, setDraft] = useState<SettingsDraft>({});
 	// The page owns the save with the draft, so leaving the settings tab keeps the lock.
-	const { save: saveSettings, saving } = useSaveSettings(async (next, saved) => {
+	const {
+		save: saveSettings,
+		saving,
+		saveErrors,
+		clearSaveErrors,
+	} = useSaveSettings(async (next, saved) => {
 		setNotice(saved);
 		await refresh();
 		setDraft(next);
@@ -560,7 +565,10 @@ function ResourcePage({ resourceId }: { resourceId: string }) {
 						canReadWorkspace={canListResources}
 						onDraft={(next) => {
 							// A running save owns the draft; edits wait until it finishes.
-							if (!saving) setDraft(next);
+							if (!saving) {
+								if (Object.keys(next).length === 0) clearSaveErrors();
+								setDraft(next);
+							}
 						}}
 						onBack={() => {
 							setView("overview");
@@ -573,6 +581,7 @@ function ResourcePage({ resourceId }: { resourceId: string }) {
 							void refresh();
 						}}
 						saving={saving}
+						saveErrors={saveErrors}
 						onSave={async (saved, validate) => {
 							await saveSettings({
 								resource,

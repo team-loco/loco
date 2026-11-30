@@ -190,9 +190,16 @@ with session(out) as browser:
         "Removes it from every region, along with its domains and variables."
     )
     save = page.get_by_role("button", name="Save & redeploy", exact=True)
+    page.locator("#set-general").scroll_into_view_if_needed()
     save.click()
     expect(page.get_by_text("1 unsaved change", exact=True)).to_be_visible()
-    expect(page.get_by_text("fixture rejected scaling", exact=False)).to_be_visible()
+    expect(section).to_contain_text("Regions: fixture rejected scaling")
+    expect(section).to_be_focused()
+    expect(page.get_by_text("Some changes to", exact=False)).to_be_visible()
+    assert section.evaluate(
+        "node => { const r = node.getBoundingClientRect(); return r.top >= 0 && r.top < innerHeight; }"
+    )
+    expect(page.locator("#set-regions")).not_to_contain_text("fixture rejected scaling")
     assert_edits(target)
     assert len(calls) == 1, calls
     # The one control's values go to every region.
@@ -204,6 +211,7 @@ with session(out) as browser:
     failing[0] = False
     save_and_settle()
     assert len(calls) == 1, calls
+    expect(section).not_to_contain_text("fixture rejected scaling")
     for region in regions:
         assert stored_regions()[region]["scalers"] == {
             "enabled": True,
@@ -242,9 +250,9 @@ with session(out) as browser:
     expect(page.get_by_text("1 unsaved change", exact=True)).to_be_visible()
     deploy_mode[0] = "fail"
     save.click()
-    expect(
-        page.get_by_text("fixture rejected observability", exact=False)
-    ).to_be_visible()
+    observability = page.locator("#set-observability")
+    expect(observability).to_contain_text("fixture rejected observability")
+    expect(observability).to_be_focused()
     expect(sdk).not_to_be_checked()
     expect(page.get_by_text("1 unsaved change", exact=True)).to_be_visible()
     assert len(deployments) == 1, deployments
