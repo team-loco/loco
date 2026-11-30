@@ -37,6 +37,9 @@ func testTool(t *testing.T) *tool {
 		require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o750))
 		require.NoError(t, os.WriteFile(path, data, 0o644))
 	}
+	retry, err := os.ReadFile("../../.github/retry.sh")
+	require.NoError(t, err)
+	write(".github/retry.sh", retry)
 	for _, name := range charts {
 		write(
 			"charts/"+name+"/Chart.yaml",

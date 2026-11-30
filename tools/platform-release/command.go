@@ -47,7 +47,14 @@ func (t *tool) command(args ...string) (*exec.Cmd, error) {
 	}
 	arguments := args[1:]
 	switch args[0] {
-	case "git", "helm", "mise", dockerCommand, "gh":
+	case "helm":
+		if len(arguments) > 0 && arguments[0] == "pull" {
+			arguments = append([]string{filepath.Join(t.root, ".github", "retry.sh"), "helm"}, arguments...)
+			// #nosec G702 -- The fixed retry script forwards Helm argv without shell interpolation.
+			return exec.CommandContext(t.ctx, "bash", arguments...), nil
+		}
+		fallthrough
+	case "git", "mise", dockerCommand, "gh":
 		// #nosec G702 -- The operator supplies argv; executable names are allowlisted and no shell is used.
 		return exec.CommandContext(t.ctx, args[0], arguments...), nil
 	default:
