@@ -33,17 +33,19 @@ export function TelemetryStatus() {
 						Checked <SystemTime ts={status.checkedAt} />
 					</span>
 				)}
+			</div>
+			<div className="mt-2 flex items-baseline gap-3">
+				<p className="m-0 min-w-0 grow break-words text-[12.5px] text-fg2">{message}</p>
 				<Button
 					variant="ghost"
 					size="sm"
 					nativeButton={false}
 					render={<Link to="/system/logs?q=%40component%3Aloco-api" />}
-					className="ml-auto"
+					className="shrink-0"
 				>
 					View logs
 				</Button>
 			</div>
-			<p className="mt-2 mb-0 break-words text-[12.5px] text-fg2">{message}</p>
 		</section>
 	);
 }
