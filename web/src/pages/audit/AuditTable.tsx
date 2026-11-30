@@ -50,10 +50,10 @@ const EXTRA_COLUMNS = [
 	{
 		key: "eventId",
 		label: "Event ID",
-		width: 130,
+		width: 120,
 		cell: (row: AuditRow) => <IdCell id={row.event.id} label="event ID" />,
 	},
-	{ key: "target", label: "Target", width: 200, cell: (row: AuditRow) => <TextCell text={row.detail} /> },
+	{ key: "target", label: "Target", width: 160, cell: (row: AuditRow) => <TextCell text={row.detail} /> },
 	{ key: "workspace", label: "Workspace", width: 160, cell: (row: AuditRow) => <TextCell text={row.workspace} /> },
 	{ key: "resource", label: "Resource", width: 160, cell: (row: AuditRow) => <TextCell text={row.resource} /> },
 	{
@@ -117,7 +117,7 @@ function auditColumns(
 		{
 			id: "event",
 			header: "Event",
-			size: 264,
+			size: 200,
 			minSize: 90,
 			maxSize: 640,
 			meta: { grow: true },
