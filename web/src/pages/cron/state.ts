@@ -1,5 +1,5 @@
 import { CronRunOutcome, type CronRun } from "@gen/loco/deployment/v1/cron_pb";
-import type { EnvironmentStatus } from "@gen/loco/resource/v1/resource_pb";
+import type { EnvironmentStatus, ResourceStatus } from "@gen/loco/resource/v1/resource_pb";
 
 import type { StatusStyle } from "@/components/design/StatusBadge";
 import { maybeTsMs } from "@/lib/time";
@@ -14,33 +14,46 @@ export const CRON_STATE_STYLE: Record<CronState, StatusStyle> = {
 	paused: { label: "Paused", glyph: "paused" },
 };
 
-/** The run going now, the newest finished run and the soonest next time over every region of an environment. */
-export function cronSnapshot(environment: EnvironmentStatus | undefined): {
+/** One region's cron status: the run going now, the newest finished run and the next time. */
+export interface RegionCron {
+	region: string;
+	status: ResourceStatus;
 	active: CronRun | undefined;
 	last: CronRun | undefined;
 	nextMs: number | undefined;
+}
+
+/** The cron status of each region of an environment, and the newest finished run and soonest next time over all of them. */
+export function cronSnapshot(environment: EnvironmentStatus | undefined): {
+	regions: RegionCron[];
+	actives: CronRun[];
+	last: CronRun | undefined;
+	nextMs: number | undefined;
 } {
-	const crons = (environment?.regions ?? []).flatMap((r) => (r.cron === undefined ? [] : [r.cron]));
+	const regions = (environment?.regions ?? []).map((r) => ({
+		region: r.region,
+		status: r.status,
+		active: r.cron?.activeRun,
+		last: r.cron?.lastFinishedRun,
+		nextMs: maybeTsMs(r.cron?.nextRunAt),
+	}));
 	const finished = (run: CronRun) => maybeTsMs(run.finishedAt) ?? 0;
-	let last: CronRun | undefined;
-	for (const cron of crons) {
-		const run = cron.lastFinishedRun;
-		if (run !== undefined && (last === undefined || finished(run) > finished(last))) last = run;
-	}
-	const nexts = crons.flatMap((c) => {
-		const ms = maybeTsMs(c.nextRunAt);
-		return ms === undefined ? [] : [ms];
-	});
+	const lasts = regions.flatMap((r) => (r.last === undefined ? [] : [r.last]));
+	const nexts = regions.flatMap((r) => (r.nextMs === undefined ? [] : [r.nextMs]));
 	return {
-		active: crons.map((c) => c.activeRun).find((r) => r !== undefined),
-		last,
+		regions,
+		actives: regions.flatMap((r) => (r.active === undefined ? [] : [r.active])),
+		last: lasts.reduce<CronRun | undefined>(
+			(a, r) => (a === undefined || finished(r) > finished(a) ? r : a),
+			undefined,
+		),
 		nextMs: nexts.length === 0 ? undefined : Math.min(...nexts),
 	};
 }
 
-export function cronState(paused: boolean, active: CronRun | undefined, last: CronRun | undefined): CronState {
+export function cronState(paused: boolean, actives: readonly CronRun[], last: CronRun | undefined): CronState {
 	if (paused) return "paused";
-	if (active !== undefined) return "running";
+	if (actives.length > 0) return "running";
 	if (last?.outcome === CronRunOutcome.FAILED || last?.outcome === CronRunOutcome.TIMED_OUT) return "failing";
 	return "scheduled";
 }

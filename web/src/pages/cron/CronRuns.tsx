@@ -31,7 +31,11 @@ export const RUN_PARAMS = {
 	runPage: pageTokensParser,
 };
 
-function columns(nowMs: number, pref: ReturnType<typeof useTimePreferences>): DataColumn<CronRun>[] {
+function columns(
+	nowMs: number,
+	showRegion: boolean,
+	pref: ReturnType<typeof useTimePreferences>,
+): DataColumn<CronRun>[] {
 	const cols: DataColumn<CronRun>[] = [
 		{
 			id: "id",
@@ -46,13 +50,6 @@ function columns(nowMs: number, pref: ReturnType<typeof useTimePreferences>): Da
 			size: 120,
 			meta: { fit: true },
 			cell: ({ row }) => <OutcomeBadge outcome={row.original.outcome} />,
-		},
-		{
-			id: "region",
-			header: "Region",
-			size: 110,
-			meta: { fit: true },
-			cell: ({ row }) => <CellText text={row.original.region} className="font-mono text-[12px] text-fg2" />,
 		},
 		{
 			id: "trigger",
@@ -115,6 +112,14 @@ function columns(nowMs: number, pref: ReturnType<typeof useTimePreferences>): Da
 			},
 		},
 	];
+	if (showRegion)
+		cols.splice(2, 0, {
+			id: "region",
+			header: "Region",
+			size: 110,
+			meta: { fit: true },
+			cell: ({ row }) => <CellText text={row.original.region} className="font-mono text-[12px] text-fg2" />,
+		});
 	return cols;
 }
 
@@ -151,7 +156,7 @@ export function CronRuns({
 		listed.isPlaceholderData,
 	);
 	const table = useDataTable("cron-runs", {
-		columns: columns(nowMs, pref),
+		columns: columns(nowMs, regions.length > 1, pref),
 		data: runs,
 		getRowId: (run) => run.id,
 	});

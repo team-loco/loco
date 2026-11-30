@@ -11,6 +11,8 @@ import { useTimePreferences } from "@/lib/use-time-preferences";
 import { cn } from "@/lib/utils";
 
 import {
+	MARK_CLASS,
+	MARK_LABEL,
 	RANGES,
 	axisLabel,
 	chartMarks,
@@ -31,24 +33,6 @@ const MAX_BAR_PCT = 1.6;
 const PLOT_HEIGHT = 170;
 const MIN_BAR_PX = 3;
 const MISSED_BAR_PX = 5;
-
-const MARK_LABEL: Record<MarkKind, string> = {
-	ok: "Succeeded",
-	retry: "Succeeded on retry",
-	fail: "Failed",
-	missed: "Missed",
-	stopped: "Canceled",
-	active: "Running",
-};
-
-const MARK_CLASS: Record<MarkKind, string> = {
-	ok: "bg-[color-mix(in_oklch,var(--ok)_72%,var(--bg))]",
-	retry: "bg-warn",
-	fail: "bg-err",
-	missed: "bg-[color-mix(in_oklch,var(--fg)_22%,var(--bg))]",
-	stopped: "bg-[color-mix(in_oklch,var(--fg)_22%,var(--bg))]",
-	active: "bg-info",
-};
 
 const LEGEND_ORDER: MarkKind[] = ["ok", "retry", "fail", "missed", "stopped", "active"];
 
@@ -130,7 +114,7 @@ export function CronChart({
 		>
 			{RANGES.map((r) => (
 				<ToggleGroupItem key={r.value} value={r.value} className="font-mono">
-					{r.label}
+					{r.value}
 				</ToggleGroupItem>
 			))}
 		</ToggleGroup>
@@ -214,7 +198,7 @@ export function CronChart({
 										render={<button type="button" />}
 										data-slot="cron-bar"
 										data-selected={selected ? "" : undefined}
-										aria-label={markTip(mark, split > 1, pref).replace("\n", ", ")}
+										aria-label={markTip(mark, split > 1, pref).replaceAll("\n", ", ")}
 										onClick={() => {
 											onOpenRun(mark.id);
 										}}

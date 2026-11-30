@@ -7,6 +7,7 @@ import { ResourceType, type Resource } from "@gen/loco/resource/v1/resource_pb";
 
 import { Button } from "@/components/design/Button";
 import { CellText, DataTable, useDataTable, type DataColumn } from "@/components/design/DataTable";
+import { ErrorState } from "@/components/design/ErrorState";
 import { Section } from "@/components/design/Page";
 import { StatusBadge } from "@/components/design/StatusBadge";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/design/Tooltip";
@@ -17,9 +18,10 @@ import { formatClock, formatDateTime, maybeTsMs } from "@/lib/time";
 import { useTimePreferences } from "@/lib/use-time-preferences";
 import { cn } from "@/lib/utils";
 import { environmentStatus } from "@/lib/resource-status";
+import { MARK_CLASS, MARK_LABEL, runKind } from "@/pages/cron/chart";
 import { CRON_STATE_STYLE, cronSnapshot, cronState } from "@/pages/cron/state";
 import { durationLabel, relativeLabel, runDurationMs } from "@/pages/cron/runs";
-import { CronRunOutcome } from "@gen/loco/deployment/v1/cron_pb";
+import type { CronRun } from "@gen/loco/deployment/v1/cron_pb";
 
 import { timelineTicks } from "./cronTimeline";
 import { ALL, viewAllSearch } from "./resourceRows";
@@ -30,27 +32,17 @@ const MAX_RUNS = 200;
 const FUTURE_TICKS = 110;
 
 const TICK_CLASS = {
-	ok: "bg-[color-mix(in_oklch,var(--ok)_72%,var(--bg))]",
-	retry: "bg-warn",
-	fail: "bg-err",
-	missed: "bg-[color-mix(in_oklch,var(--fg)_22%,var(--bg))]",
-	stopped: "bg-[color-mix(in_oklch,var(--fg)_22%,var(--bg))]",
-	active: "bg-info",
+	...MARK_CLASS,
 	future: "h-2.5 bg-panel shadow-[inset_0_0_0_1.25px_color-mix(in_oklch,var(--fg)_35%,var(--bg))]",
-} as const;
+};
 
-interface CronItem {
-	resource: Resource;
-	environmentId: string;
-}
-
-function Timeline({ item, nowMs }: { item: CronItem; nowMs: number }) {
+function Timeline({ resource, environmentId, nowMs }: { resource: Resource; environmentId: string; nowMs: number }) {
 	const pref = useTimePreferences();
 	const listed = useQuery(
 		listCronRuns,
 		{
-			resourceId: item.resource.id,
-			environmentId: item.environmentId,
+			resourceId: resource.id,
+			environmentId,
 			region: "",
 			outcomes: [],
 			pageSize: MAX_RUNS,
@@ -58,7 +50,7 @@ function Timeline({ item, nowMs }: { item: CronItem; nowMs: number }) {
 		},
 		{ placeholderData: keepPreviousData, refetchInterval: POLL_MS },
 	);
-	const config = configuredCron(item.resource, item.environmentId);
+	const config = configuredCron(resource, environmentId);
 	const paused = config?.paused === true;
 	const upcoming = paused ? [] : nextRuns(config?.schedule ?? "", config?.timeZone ?? "", nowMs, FUTURE_TICKS);
 	const ticks = timelineTicks(listed.data?.runs ?? [], upcoming, nowMs, (ms) => formatClock(ms, false, pref));
@@ -103,18 +95,17 @@ function Timeline({ item, nowMs }: { item: CronItem; nowMs: number }) {
 	);
 }
 
-function lastLabel(run: CronItemRun | undefined): { text: string; bad: boolean } {
-	if (run === undefined) return { text: "No runs yet", bad: false };
-	if (run.outcome === CronRunOutcome.FAILED || run.outcome === CronRunOutcome.TIMED_OUT)
-		return { text: run.exitCode === undefined ? "Failed" : `Failed, exit ${run.exitCode.toString()}`, bad: true };
-	if (run.outcome === CronRunOutcome.SUCCEEDED)
-		return { text: run.attemptCount > 1 ? "Succeeded on retry" : "Succeeded", bad: false };
-	return { text: "Canceled", bad: false };
+function lastText(run: CronRun | undefined): string {
+	if (run === undefined) return "No runs yet";
+	const kind = runKind(run);
+	return kind === "fail" && run.exitCode !== undefined ? `Failed, exit ${run.exitCode.toString()}` : MARK_LABEL[kind];
 }
 
-type CronItemRun = NonNullable<ReturnType<typeof cronSnapshot>["last"]>;
-
-function columns(nowMs: number, pref: ReturnType<typeof useTimePreferences>): DataColumn<CronItem>[] {
+function columns(
+	environmentId: string,
+	nowMs: number,
+	pref: ReturnType<typeof useTimePreferences>,
+): DataColumn<Resource>[] {
 	return [
 		{
 			id: "status",
@@ -122,10 +113,10 @@ function columns(nowMs: number, pref: ReturnType<typeof useTimePreferences>): Da
 			size: 120,
 			meta: { fit: true },
 			cell: ({ row }) => {
-				const environment = environmentStatus(row.original.resource, row.original.environmentId);
+				const environment = environmentStatus(row.original, environmentId);
 				const snap = cronSnapshot(environment);
-				const paused = configuredCron(row.original.resource, row.original.environmentId)?.paused === true;
-				return <StatusBadge {...CRON_STATE_STYLE[cronState(paused, snap.active, snap.last)]} />;
+				const paused = configuredCron(row.original, environmentId)?.paused === true;
+				return <StatusBadge {...CRON_STATE_STYLE[cronState(paused, snap.actives, snap.last)]} />;
 			},
 		},
 		{
@@ -134,12 +125,12 @@ function columns(nowMs: number, pref: ReturnType<typeof useTimePreferences>): Da
 			size: 230,
 			meta: { primary: true },
 			cell: ({ row }) => {
-				const config = configuredCron(row.original.resource, row.original.environmentId);
+				const config = configuredCron(row.original, environmentId);
 				const schedule = config?.schedule ?? "";
 				const tz = (config?.timeZone ?? "") || "UTC";
 				return (
 					<div className="flex min-w-0 flex-col gap-0.5">
-						<CellText text={row.original.resource.name} className="text-[14.5px] font-medium text-foreground" />
+						<CellText text={row.original.name} className="text-[14.5px] font-medium text-foreground" />
 						<CellText
 							text={schedule === "" ? "" : `${describeSchedule(schedule)}, ${tz}`}
 							className="text-[12px] text-fg3"
@@ -159,7 +150,7 @@ function columns(nowMs: number, pref: ReturnType<typeof useTimePreferences>): Da
 			),
 			size: 300,
 			meta: { grow: true, label: "Timeline" },
-			cell: ({ row }) => <Timeline item={row.original} nowMs={nowMs} />,
+			cell: ({ row }) => <Timeline resource={row.original} environmentId={environmentId} nowMs={nowMs} />,
 		},
 		{
 			id: "last",
@@ -167,13 +158,16 @@ function columns(nowMs: number, pref: ReturnType<typeof useTimePreferences>): Da
 			size: 170,
 			meta: { fit: true },
 			cell: ({ row }) => {
-				const last = cronSnapshot(environmentStatus(row.original.resource, row.original.environmentId)).last;
-				const label = lastLabel(last);
+				const last = cronSnapshot(environmentStatus(row.original, environmentId)).last;
+				const text = lastText(last);
 				const finished = last === undefined ? undefined : maybeTsMs(last.finishedAt);
 				const took = last === undefined ? undefined : runDurationMs(last, nowMs);
 				return (
 					<div className="flex min-w-0 flex-col gap-0.5">
-						<CellText text={label.text} className={cn("text-[13.5px]", label.bad && "text-bad-fg")} />
+						<CellText
+							text={text}
+							className={cn("text-[13.5px]", last !== undefined && runKind(last) === "fail" && "text-bad-fg")}
+						/>
 						<CellText
 							text={
 								finished === undefined
@@ -192,8 +186,8 @@ function columns(nowMs: number, pref: ReturnType<typeof useTimePreferences>): Da
 			size: 150,
 			meta: { fit: true },
 			cell: ({ row }) => {
-				const paused = configuredCron(row.original.resource, row.original.environmentId)?.paused === true;
-				const next = cronSnapshot(environmentStatus(row.original.resource, row.original.environmentId)).nextMs;
+				const paused = configuredCron(row.original, environmentId)?.paused === true;
+				const next = cronSnapshot(environmentStatus(row.original, environmentId)).nextMs;
 				return (
 					<div className="flex min-w-0 flex-col gap-0.5">
 						<CellText
@@ -239,17 +233,23 @@ export function CronsSection({
 		},
 		{ placeholderData: keepPreviousData, refetchInterval: POLL_MS },
 	);
-	const items: CronItem[] = (listed.data?.resources ?? []).map((resource) => ({ resource, environmentId }));
+	const crons = listed.data?.resources ?? [];
 	const table = useDataTable("dashboard-crons", {
-		columns: columns(nowMs, pref),
-		data: items,
-		getRowId: (item) => item.resource.id,
+		columns: columns(environmentId, nowMs, pref),
+		data: crons,
+		getRowId: (resource) => resource.id,
 	});
-	if (items.length === 0) return null;
+	if (listed.error !== null)
+		return (
+			<Section title="Crons">
+				<ErrorState error={listed.error} what="the cron jobs" rpc={listWorkspaceResources} onRetry={listed.refetch} />
+			</Section>
+		);
+	if (crons.length === 0) return null;
 	return (
 		<Section
 			title="Crons"
-			count={listed.data?.totalCount ?? items.length}
+			count={listed.data?.totalCount ?? crons.length}
 			actions={
 				<Button
 					variant="outline"
@@ -272,7 +272,7 @@ export function CronsSection({
 				loading={listed.isPending}
 				rowAction="navigate"
 				onRowClick={(row) => {
-					void navigate(resourcePath(orgId, workspaceId, row.original.resource.id, { env: envName }));
+					void navigate(resourcePath(orgId, workspaceId, row.original.id, { env: envName }));
 				}}
 			/>
 		</Section>

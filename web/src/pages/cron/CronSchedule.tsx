@@ -1,7 +1,5 @@
 import { PauseIcon } from "lucide-react";
 import type { CronRun } from "@gen/loco/deployment/v1/cron_pb";
-import type { CronDeploymentSpec } from "@gen/loco/deployment/v1/deployment_pb";
-import type { CronSpec } from "@gen/loco/resource/v1/resource_pb";
 
 import { Notice } from "@/components/design/Notice";
 import { Button } from "@/components/design/Button";
@@ -22,8 +20,9 @@ function Label({ children }: { children: React.ReactNode }) {
 
 /** When the job runs, its regions, the next times and the last run. */
 export function CronSchedule({
-	config,
-	version,
+	schedule,
+	timeZone,
+	regions,
 	paused,
 	last,
 	nextMs,
@@ -31,8 +30,11 @@ export function CronSchedule({
 	onChange,
 	onOpenRun,
 }: {
-	config: CronSpec | undefined;
-	version: CronDeploymentSpec | undefined;
+	schedule: string;
+	/** The IANA zone the schedule is read in. */
+	timeZone: string;
+	/** The regions the job is set to run in. */
+	regions: readonly string[];
 	paused: boolean;
 	last: CronRun | undefined;
 	nextMs: number | undefined;
@@ -41,12 +43,7 @@ export function CronSchedule({
 	onOpenRun: (runId: string) => void;
 }) {
 	const pref = useTimePreferences();
-	const schedule = config?.schedule ?? version?.schedule ?? "";
-	const timeZone = (config?.timeZone ?? version?.timeZone ?? "") || "UTC";
 	const plain = describeSchedule(schedule);
-	const configured = Object.entries(config?.regions ?? {})
-		.filter(([, target]) => target.enabled)
-		.map(([name]) => name);
 	const upcoming = paused || nextMs === undefined ? [] : nextRuns(schedule, timeZone, nextMs, THEN_COUNT);
 	const when = (ms: number) => formatDateTime(ms, false, false, pref);
 	const lastEnd = last === undefined ? undefined : maybeTsMs(last.finishedAt);
@@ -106,7 +103,7 @@ export function CronSchedule({
 						</button>
 					)}
 				</div>
-				{runsInSeveralRegions(configured) && (
+				{runsInSeveralRegions(regions) && (
 					<Notice tone="warn" title="This job runs once per region">
 						{MULTI_REGION_NOTE}
 					</Notice>

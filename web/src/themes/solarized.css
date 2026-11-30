@@ -162,9 +162,14 @@
 }
 
 [data-theme="solarized"]
-	:is([data-slot="cron-type"], [data-slot="cron-tag"], [data-slot="cron-chip"], [data-slot="cron-last-run"]) {
-	border-radius: 2px;
-}
-[data-theme="solarized"] :is([data-slot="cron-failed"], [data-slot="cron-running"], [data-slot="cron-incident-logs"]) {
+	:is(
+		[data-slot="cron-type"],
+		[data-slot="cron-tag"],
+		[data-slot="cron-chip"],
+		[data-slot="cron-last-run"],
+		[data-slot="cron-failed"],
+		[data-slot="cron-running"],
+		[data-slot="cron-incident-logs"]
+	) {
 	border-radius: 2px;
 }

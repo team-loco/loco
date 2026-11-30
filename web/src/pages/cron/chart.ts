@@ -2,19 +2,39 @@ import { CronRunOutcome, type CronRun } from "@gen/loco/deployment/v1/cron_pb";
 
 import { maybeTsMs } from "@/lib/time";
 
+import { runDurationMs } from "./runs";
+
 const HOUR_MS = 3_600_000;
 const DAY_MS = 24 * HOUR_MS;
 
 export const RANGES = [
-	{ value: "24h", label: "24h", ms: DAY_MS },
-	{ value: "7d", label: "7d", ms: 7 * DAY_MS },
-	{ value: "30d", label: "30d", ms: 30 * DAY_MS },
+	{ value: "24h", ms: DAY_MS },
+	{ value: "7d", ms: 7 * DAY_MS },
+	{ value: "30d", ms: 30 * DAY_MS },
 ] as const;
 
 export type RangeValue = (typeof RANGES)[number]["value"];
 
 /** How a run shows in the chart and its legend. */
 export type MarkKind = "ok" | "retry" | "fail" | "missed" | "stopped" | "active";
+
+export const MARK_LABEL: Record<MarkKind, string> = {
+	ok: "Succeeded",
+	retry: "Succeeded on retry",
+	fail: "Failed",
+	missed: "Missed",
+	stopped: "Canceled",
+	active: "Running",
+};
+
+export const MARK_CLASS: Record<MarkKind, string> = {
+	ok: "bg-[color-mix(in_oklch,var(--ok)_72%,var(--bg))]",
+	retry: "bg-warn",
+	fail: "bg-err",
+	missed: "bg-[color-mix(in_oklch,var(--fg)_22%,var(--bg))]",
+	stopped: "bg-[color-mix(in_oklch,var(--fg)_22%,var(--bg))]",
+	active: "bg-info",
+};
 
 /** The worst kinds win when several runs share one bar. */
 const RANK: Record<MarkKind, number> = { ok: 0, stopped: 1, missed: 2, active: 3, retry: 4, fail: 5 };
@@ -43,13 +63,15 @@ export function runAtMs(run: CronRun): number {
 }
 
 function durationOf(run: CronRun, nowMs: number): number {
-	if (run.outcome === CronRunOutcome.MISSED) return 0;
-	const started = maybeTsMs(run.startedAt);
-	return started === undefined ? 0 : Math.max(0, (maybeTsMs(run.finishedAt) ?? nowMs) - started);
+	return run.outcome === CronRunOutcome.MISSED ? 0 : (runDurationMs(run, nowMs) ?? 0);
 }
 
-function worstFallback(runs: readonly CronRun[]): CronRun {
-	return runs.reduce((a, r) => (RANK[runKind(r)] > RANK[runKind(a)] ? r : a));
+/** The run with the worst kind; the first of equals. */
+export function worstRun(runs: readonly CronRun[]): CronRun | undefined {
+	return runs.reduce<CronRun | undefined>(
+		(worst, r) => (worst === undefined || RANK[runKind(r)] > RANK[runKind(worst)] ? r : worst),
+		undefined,
+	);
 }
 
 /** One bar: a run, or the worst run of the time slice it stands for. */
@@ -87,20 +109,20 @@ export function chartMarks(runs: readonly CronRun[], nowMs: number, rangeMs: num
 		const slot = Math.min(maxMarks - 1, Math.floor((runAtMs(r) - from) / slice));
 		slots.set(slot, [...(slots.get(slot) ?? []), r]);
 	}
-	return [...slots.entries()].map(([slot, group]) => {
-		const worst = group.reduce(
-			(a, r) => (RANK[runKind(r)] > RANK[runKind(a)] ? r : a),
-			group[0] ?? worstFallback(inRange),
-		);
-		return {
-			id: worst.id,
-			region: "",
-			atMs: from + (slot + 0.5) * slice,
-			durationMs: Math.max(...group.map((r) => durationOf(r, nowMs))),
-			kind: runKind(worst),
-			ids: group.map((r) => r.id),
-			notes: group.filter((r) => runKind(r) !== "ok").map((r) => ({ atMs: runAtMs(r), kind: runKind(r) })),
-		};
+	return [...slots.entries()].flatMap(([slot, group]) => {
+		const worst = worstRun(group);
+		if (worst === undefined) return [];
+		return [
+			{
+				id: worst.id,
+				region: "",
+				atMs: from + (slot + 0.5) * slice,
+				durationMs: Math.max(...group.map((r) => durationOf(r, nowMs))),
+				kind: runKind(worst),
+				ids: group.map((r) => r.id),
+				notes: group.filter((r) => runKind(r) !== "ok").map((r) => ({ atMs: runAtMs(r), kind: runKind(r) })),
+			},
+		];
 	});
 }
 

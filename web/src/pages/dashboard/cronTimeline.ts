@@ -1,21 +1,10 @@
 import type { CronRun } from "@gen/loco/deployment/v1/cron_pb";
 
-import { runAtMs, runKind, type MarkKind } from "@/pages/cron/chart";
+import { MARK_LABEL, runAtMs, runKind, worstRun, type MarkKind } from "@/pages/cron/chart";
 
 const HOUR_MS = 3_600_000;
 const WINDOW_MS = 24 * HOUR_MS;
 const MAX_TICKS = 60;
-
-const LABEL: Record<MarkKind, string> = {
-	ok: "Succeeded",
-	retry: "Succeeded on retry",
-	fail: "Failed",
-	missed: "Missed",
-	stopped: "Canceled",
-	active: "Running",
-};
-
-const RANK: Record<MarkKind, number> = { ok: 0, stopped: 1, missed: 2, active: 3, retry: 4, fail: 5 };
 
 /** One mark on a cron's day: a run that happened, a scheduled time ahead, or an hour of either. */
 export interface Tick {
@@ -33,7 +22,7 @@ function percentAt(ms: number, nowMs: number): number {
 }
 
 /**
- * The last 24 hours of runs and the next 24 hours of scheduled times on one line. Past ten dozen marks
+ * The last 24 hours of runs and the next 24 hours of scheduled times on one line. Past `MAX_TICKS` marks
  * the line shows one block per hour, coloured by the worst run of that hour.
  */
 export function timelineTicks(
@@ -50,7 +39,7 @@ export function timelineTicks(
 				key: r.id,
 				left: percentAt(runAtMs(r), nowMs),
 				kind: runKind(r),
-				tip: `${LABEL[runKind(r)]}, ${clock(runAtMs(r))}`,
+				tip: `${MARK_LABEL[runKind(r)]}, ${clock(runAtMs(r))}`,
 			})),
 			...future.map((t) => ({
 				key: `f${t.toString()}`,
@@ -65,15 +54,12 @@ export function timelineTicks(
 	for (let k = 23; k >= 0; k--) {
 		const start = nowHour - k * HOUR_MS;
 		const inHour = past.filter((r) => runAtMs(r) >= start && runAtMs(r) < start + HOUR_MS);
-		const worst = inHour.reduce<CronRun | undefined>(
-			(a, r) => (a === undefined || RANK[runKind(r)] > RANK[runKind(a)] ? r : a),
-			undefined,
-		);
+		const worst = worstRun(inHour);
 		if (worst === undefined) continue;
 		const bad = inHour
 			.filter((r) => runKind(r) !== "ok")
 			.toSorted((a, b) => runAtMs(a) - runAtMs(b))
-			.map((r) => `${LABEL[runKind(r)]} at ${clock(runAtMs(r))}`);
+			.map((r) => `${MARK_LABEL[runKind(r)]} at ${clock(runAtMs(r))}`);
 		const left = Math.max(0, percentAt(start, nowMs));
 		ticks.push({
 			key: `p${start.toString()}`,

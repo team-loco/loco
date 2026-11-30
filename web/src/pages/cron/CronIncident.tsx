@@ -86,6 +86,7 @@ function Fact({ term, children }: { term: string; children: React.ReactNode }) {
 export function CronIncident({
 	run,
 	kind,
+	showRegion,
 	next,
 	nowMs,
 	workspaceId,
@@ -99,6 +100,8 @@ export function CronIncident({
 }: {
 	run: CronRun;
 	kind: "failed" | "running";
+	/** Names the run's region among its facts, for a job in several regions. */
+	showRegion: boolean;
 	/** When the job runs next; empty when it does not. */
 	next: string;
 	nowMs: number;
@@ -172,6 +175,11 @@ export function CronIncident({
 					<Fact term="Run">
 						<span className="font-mono">{formatShortId(run.id)}</span>
 					</Fact>
+					{showRegion && (
+						<Fact term="Region">
+							<span className="font-mono">{run.region}</span>
+						</Fact>
+					)}
 					{!failed && <Fact term="Started by">{triggerLabel(run)}</Fact>}
 					<Fact term="Started">
 						{startedMs === undefined ? "—" : formatDateTime(startedMs, false, false, pref)}
