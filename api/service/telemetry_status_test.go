@@ -96,7 +96,7 @@ func TestTelemetryStatusPreservesTransportFailureForSystemReaders(t *testing.T) 
 	f := newObservabilityFixture(t)
 	server := httptest.NewTLSServer(http.NotFoundHandler())
 	t.Cleanup(server.Close)
-	storage, err := chClient.NewClient(server.URL, unreachableClickHouseDB, 1, time.Second)
+	storage, err := chClient.NewClient(server.URL+"?secure=true", unreachableClickHouseDB, 1, time.Second)
 	if err != nil {
 		t.Fatal(err)
 	}
