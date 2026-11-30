@@ -529,7 +529,8 @@ export function Totals({
 		current: { startMs: traffic.endMs - spanMs, endMs: traffic.endMs },
 		prior: { startMs: priorEndMs - spanMs, endMs: priorEndMs },
 	};
-	const state = traffic.isLoading ? "loading" : traffic.error !== null ? "error" : "ready";
+	const loading = maximum === undefined || traffic.isLoading;
+	const state = loading ? "loading" : traffic.error !== null ? "error" : "ready";
 	const trafficIds = [...new Set([...traffic.points, ...prior.points].map((p) => p.resourceId))].toSorted();
 	const names = useResourceNames(workspaceId, trafficIds);
 	const gone = names !== undefined && trafficIds.some((id) => !names.has(id));
