@@ -274,7 +274,7 @@ export function SettingsView({
 				</Notice>
 			)}
 			<div className="grid grid-cols-1 items-start gap-8 md:grid-cols-[170px_minmax(0,1fr)]">
-				<nav aria-label="Settings sections" className="flex flex-row flex-wrap gap-0.5 md:sticky md:top-4 md:flex-col">
+				<nav aria-label="Settings sections" className="flex flex-row flex-wrap gap-0.5 md:sticky md:top-18 md:flex-col">
 					{NAV.filter((n) => showHealth || n.id !== HEALTH_SECTION_ID).map((n) => (
 						<a
 							key={n.id}

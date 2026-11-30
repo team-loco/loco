@@ -27,7 +27,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 				<SidebarInset>
 					<TopBar />
 					<SuspensionBanner />
-					<div className="flex min-w-0 flex-1 flex-col">
+					<div className="isolate flex min-w-0 flex-1 flex-col">
 						<Suspense fallback={<PageLoading />}>{children}</Suspense>
 					</div>
 				</SidebarInset>
