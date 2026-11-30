@@ -476,6 +476,11 @@ CREATE INDEX idx_cron_runs_finished ON cron_runs (resource_id, environment_id, c
 WHERE
     outcome IN ('succeeded', 'failed', 'timed_out');
 
+-- the newest finished run of a cron job in an environment over every region
+CREATE INDEX idx_cron_runs_environment_finished ON cron_runs (resource_id, environment_id, finished_at DESC NULLS LAST, id DESC)
+WHERE
+    outcome IN ('succeeded', 'failed', 'timed_out');
+
 CREATE INDEX idx_cron_runs_deployment_id ON cron_runs (deployment_id);
 
 CREATE INDEX idx_cron_runs_cluster_id ON cron_runs (cluster_id);
