@@ -165,6 +165,17 @@ func endJob(job *batchv1.Job, terminal batchv1.JobConditionType, reason string) 
 	Expect(k8sClient.Status().Update(ctx, job)).To(Succeed())
 }
 
+// suspendJob stands in for the Job controller acting on a suspension.
+func suspendJob(job *batchv1.Job) {
+	GinkgoHelper()
+	Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(job), job)).To(Succeed())
+	job.Status.Conditions = append(job.Status.Conditions, batchv1.JobCondition{
+		Type: batchv1.JobSuspended, Status: corev1.ConditionTrue, Reason: "JobSuspended",
+		LastTransitionTime: metav1.NewTime(cronStart),
+	})
+	Expect(k8sClient.Status().Update(ctx, job)).To(Succeed())
+}
+
 // releaseJob stands in for the agent once the control plane saved the run.
 func releaseJob(job *batchv1.Job) {
 	GinkgoHelper()
@@ -399,6 +410,11 @@ var _ = Describe("Cron applications", func() {
 
 		setPodPhase(pod, corev1.PodFailed, 143)
 		f.reconcile()
+		Expect(f.job(job.Name).Annotations).NotTo(HaveKey(locov1alpha1.AnnotationCronOutcome),
+			"a run ends canceled only once the Job controller has acted on the suspension")
+
+		suspendJob(stopping)
+		f.reconcile()
 		Expect(f.job(job.Name).Annotations).
 			To(HaveKeyWithValue(locov1alpha1.AnnotationCronOutcome, string(locov1alpha1.CronCanceled)))
 		Expect(f.app.Status.Cron.ActiveRun).To(BeNil())
@@ -484,6 +500,9 @@ var _ = Describe("Cron applications", func() {
 		f.at(tick(5).Add(10 * time.Second)).reconcile()
 		job := f.job(cronJobName(f.app, tick(5)))
 		Expect(k8sClient.Delete(ctx, f.app)).To(Succeed())
+		f.reconcile()
+		Expect(*f.job(job.Name).Spec.Suspend).To(BeTrue())
+		suspendJob(job)
 		f.reconcile()
 		held := f.job(job.Name)
 		Expect(

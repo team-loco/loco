@@ -486,7 +486,9 @@ func (r *ApplicationReconciler) observeCronJob(
 	if canceled && !ptr.Deref(job.Spec.Suspend, false) {
 		job.Spec.Suspend = new(true)
 	}
-	if outcome := jobOutcome(job, canceled); outcome != "" && running == 0 {
+	// The Job controller's own counts cover pods the cache has not seen yet.
+	idle := running == 0 && job.Status.Active == 0
+	if outcome := jobOutcome(job, canceled && jobSuspended(job)); outcome != "" && idle {
 		metav1.SetMetaDataAnnotation(&job.ObjectMeta, locov1alpha1.AnnotationCronOutcome, string(outcome))
 	}
 	if equality.Semantic.DeepEqual(original, job) {
@@ -502,7 +504,17 @@ func (r *ApplicationReconciler) observeCronJob(
 	return nil
 }
 
-// jobOutcome reads the Job's terminal condition; a canceled Job without one ends canceled.
+// jobSuspended is whether the Job controller has acted on the Job's suspension.
+func jobSuspended(job *batchv1.Job) bool {
+	if !ptr.Deref(job.Spec.Suspend, false) {
+		return false
+	}
+	return slices.ContainsFunc(job.Status.Conditions, func(condition batchv1.JobCondition) bool {
+		return condition.Type == batchv1.JobSuspended && condition.Status == corev1.ConditionTrue
+	})
+}
+
+// jobOutcome reads the Job's terminal condition; a stopped canceled Job without one ends canceled.
 func jobOutcome(job *batchv1.Job, canceled bool) locov1alpha1.CronOutcome {
 	for _, condition := range job.Status.Conditions {
 		if condition.Status != corev1.ConditionTrue {
