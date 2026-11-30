@@ -14,8 +14,6 @@ import (
 	"connectrpc.com/connect/v2/connecthttp"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
-	configv1 "github.com/team-loco/loco/gen/go/loco/config/v1"
-	"github.com/team-loco/loco/gen/go/loco/config/v1/configv1connect"
 	ingestv1 "github.com/team-loco/loco/gen/go/loco/ingest/v1"
 	"github.com/team-loco/loco/gen/go/loco/ingest/v1/ingestv1connect"
 	"github.com/team-loco/loco/internal/bearer"
@@ -35,10 +33,8 @@ type State struct {
 	Retention *ingestv1.Retention
 	// WorkspaceRetention is each workspace's effective retention.
 	WorkspaceRetention map[string]*ingestv1.Retention
-	// SystemRetentionDays is the system tenant's retention GetConfig reports.
-	SystemRetentionDays int32
-	Revoked             bool
-	Outage              bool
+	Revoked            bool
+	Outage             bool
 }
 
 // retention is what the fake control plane gives the cluster and each workspace it places.
@@ -48,7 +44,6 @@ func retention() *ingestv1.Retention {
 
 type ControlPlane struct {
 	ingestv1connect.UnimplementedIngestServiceHandler
-	configv1connect.UnimplementedConfigServiceHandler
 
 	mu             sync.Mutex
 	state          State
@@ -70,7 +65,6 @@ func Serve(listener net.Listener, keys []Signer) *ControlPlane {
 	}}
 	rpcServer := connect.NewServer()
 	ingestv1connect.RegisterIngestServiceHandler(rpcServer, cp)
-	configv1connect.RegisterConfigServiceHandler(rpcServer, cp)
 	mux := http.NewServeMux()
 	connecthttp.Mount(mux, rpcServer)
 	mux.HandleFunc("GET "+ingesttoken.JWKSPath, cp.serveJWKS)
@@ -191,13 +185,4 @@ func (c *ControlPlane) GetRetention(
 		}
 	}
 	return &ingestv1.GetRetentionResponse{Retention: retention}, nil
-}
-
-func (c *ControlPlane) GetConfig(context.Context, *configv1.GetConfigRequest) (*configv1.GetConfigResponse, error) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if c.state.Outage {
-		return nil, connect.NewError(connect.CodeUnavailable, outage)
-	}
-	return &configv1.GetConfigResponse{SystemRetentionDays: c.state.SystemRetentionDays}, nil
 }

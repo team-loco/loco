@@ -132,6 +132,7 @@ func TestLoadPanicsOnInvalidValues(t *testing.T) {
 		"INGEST_CLOCK_SKEW":                 {"-5m"},
 		"INGEST_MAX_RECORD_LATENESS":        {"0s"},
 		"INGEST_RETRY_AFTER":                {fractionalSeconds, "0s"},
+		"SYSTEM_RETENTION_DAYS":             {"0", "-1", "month"},
 	}
 	for name, values := range invalid {
 		for _, value := range values {
@@ -183,6 +184,7 @@ func TestLoadReadsIngestAuthSettings(t *testing.T) {
 		RefetchInterval:     defaultIngestPlacementRefetch,
 		ClockSkew:           defaultIngestClockSkew,
 		MaxRecordLateness:   defaultIngestMaxRecordLateness,
+		SystemRetentionDays: defaultSystemRetentionDays,
 	}
 	if gate != wantGate {
 		t.Fatalf("IngestGate() = %+v, want %+v", gate, wantGate)
@@ -191,10 +193,12 @@ func TestLoadReadsIngestAuthSettings(t *testing.T) {
 	t.Setenv("INGEST_MAX_RECORD_LATENESS", "3h")
 	t.Setenv("INGEST_RETRY_AFTER", "10s")
 	t.Setenv("SYSTEM_INGEST_TOKEN", "system-token")
+	t.Setenv("SYSTEM_RETENTION_DAYS", "14")
 	overridden := Load()
 	wantGate.ClockSkew = 2 * time.Minute
 	wantGate.MaxRecordLateness = 3 * time.Hour
 	wantGate.SystemToken = "system-token"
+	wantGate.SystemRetentionDays = 14
 	if overridden.IngestGate() != wantGate {
 		t.Fatal("IngestGate() does not carry the overridden settings")
 	}

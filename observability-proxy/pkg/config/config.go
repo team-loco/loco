@@ -30,6 +30,7 @@ const (
 	defaultIngestClockSkew           = 5 * time.Minute
 	defaultIngestMaxRecordLateness   = 15 * time.Minute
 	defaultIngestRetryAfter          = 30 * time.Second
+	defaultSystemRetentionDays       = 30
 )
 
 type Config struct {
@@ -59,7 +60,8 @@ type Config struct {
 	IngestMaxRecordLateness   time.Duration
 	IngestRetryAfter          time.Duration
 
-	SystemIngestToken string
+	SystemIngestToken   string
+	SystemRetentionDays int32
 }
 
 func Load() *Config {
@@ -105,7 +107,8 @@ func Load() *Config {
 		),
 		IngestRetryAfter: ttlEnv("INGEST_RETRY_AFTER", defaultIngestRetryAfter),
 
-		SystemIngestToken: envconfig.String("SYSTEM_INGEST_TOKEN", ""),
+		SystemIngestToken:   envconfig.String("SYSTEM_INGEST_TOKEN", ""),
+		SystemRetentionDays: positiveInt32Env("SYSTEM_RETENTION_DAYS", defaultSystemRetentionDays),
 	}
 	if err := cfg.MigrationLock().Validate(); err != nil {
 		panic(fmt.Errorf("migration lock: %w", err))
@@ -133,6 +136,7 @@ func (c *Config) IngestGate() ingest.GateConfig {
 		ClockSkew:           c.IngestClockSkew,
 		MaxRecordLateness:   c.IngestMaxRecordLateness,
 		SystemToken:         c.SystemIngestToken,
+		SystemRetentionDays: c.SystemRetentionDays,
 	}
 }
 

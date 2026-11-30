@@ -47,7 +47,6 @@ func newControlPlane(t *testing.T) *controlPlane {
 	t.Helper()
 	fake := ingesttest.Start([]ingesttest.Signer{newSigningKey(t, testCurrentKeyID)})
 	t.Cleanup(fake.Close)
-	fake.Update(func(s *ingesttest.State) { s.SystemRetentionDays = testSystemDays })
 	return &controlPlane{ControlPlane: fake, t: t}
 }
 
@@ -76,6 +75,7 @@ func (c *controlPlane) gate() *Gate {
 		ClockSkew:           testClockSkew,
 		MaxRecordLateness:   testMaxRecordLateness,
 		SystemToken:         testSystemToken,
+		SystemRetentionDays: testSystemDays,
 	})
 }
 

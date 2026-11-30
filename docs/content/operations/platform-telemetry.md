@@ -73,7 +73,7 @@ The proxy accepts system telemetry only from Loco's own senders:
 - The API, proxy, gateway collector and control-plane node and cluster collectors present a token the `loco-control-plane` chart generates and keeps in the Secret `<release>-system-ingest-token`.
 - A worker's collectors present the cluster's ingest token, as they do for application telemetry, and mark platform records with `loco.telemetry.scope=platform`. The collectors delete that marker from anything workloads send, and the proxy rejects a platform record that names a workspace.
 
-System rows keep 30 days of every signal. Set `platformTelemetry.retentionDays` to change it. The chart passes it to the API as `LOCO_SYSTEM_RETENTION_DAYS`, and the proxy reads it from `ConfigService.GetConfig`:
+System rows keep 30 days of every signal. Set `platformTelemetry.retentionDays` to change it. Both components read that one chart value: the proxy as `SYSTEM_RETENTION_DAYS`, which sets how long system rows are kept, and the API as `LOCO_SYSTEM_RETENTION_DAYS`, which sets where installation-scope queries start:
 
 ```yaml
 platformTelemetry:

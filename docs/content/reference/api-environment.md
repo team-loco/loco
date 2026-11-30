@@ -159,7 +159,7 @@ A dashboard sign-in, `loco login` and `loco login --device` keep their state in 
 | `LOCO_REQUEST_METRICS_MAX_MEMORY_BYTES` | `268435456` | ClickHouse memory limit for one path breakdown. |
 | `LOCO_REQUEST_METRICS_MAX_ROWS_READ` | `10000000` | Most log rows one path breakdown may scan. |
 | `LOCO_OBSERVABILITY_MAX_TAIL_DURATION` | `30m` | How long a log tail stays open. |
-| `LOCO_SYSTEM_RETENTION_DAYS` | `30` | Days the system tenant keeps each signal. `GetConfig` reports it as `system_retention_days`, which the observability proxy stamps on system rows. |
+| `LOCO_SYSTEM_RETENTION_DAYS` | `30` | Days the system tenant keeps each signal; installation-scope queries start no earlier. `GetConfig` reports it as `system_retention_days`. The chart sets it and the proxy's `SYSTEM_RETENTION_DAYS` from `platformTelemetry.retentionDays`. |
 
 ## Telemetry purge
 
