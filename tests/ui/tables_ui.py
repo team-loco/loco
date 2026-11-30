@@ -680,7 +680,7 @@ def audit(page):
     row = table.locator("tbody tr[data-interactive]").first
     expect_pointer(page, row.get_by_role("cell").nth(2))
     expect(table.locator('[data-slot="nav-arrow"]')).to_have_count(0)
-    table = check_resize(page, table, "Time", "Target", audit_table, "ArrowRight")
+    table = check_resize(page, table, "Time", "Actor", audit_table, "ArrowRight")
     table.locator("tbody tr[data-interactive]").first.get_by_role("cell").nth(1).click()
     expect(page.get_by_role("dialog")).to_be_visible()
 
