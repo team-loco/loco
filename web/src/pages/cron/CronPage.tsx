@@ -241,21 +241,25 @@ export function CronPage({
 				</div>
 			</div>
 
-			{tab === "settings" && environmentId !== undefined ? (
-				<CronSettingsView
-					resource={resource}
-					environmentId={environmentId}
-					config={config}
-					version={version}
-					image={runningImage}
-					canWrite={canWrite}
-					canDelete={canDelete}
-					onDelete={() => {
-						setModal({ kind: "delete" });
-					}}
-					onSaved={refresh}
-				/>
-			) : (
+			{environmentId !== undefined && (
+				<div hidden={tab !== "settings"}>
+					<CronSettingsView
+						resource={resource}
+						environmentId={environmentId}
+						config={config}
+						version={version}
+						image={runningImage}
+						build={version?.build}
+						canWrite={canWrite}
+						canDelete={canDelete}
+						onDelete={() => {
+							setModal({ kind: "delete" });
+						}}
+						onSaved={refresh}
+					/>
+				</div>
+			)}
+			{tab !== "settings" && (
 				<>
 					{environmentId !== undefined && (
 						<>

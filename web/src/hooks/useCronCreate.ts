@@ -55,7 +55,7 @@ export function useCronCreate(workspaceId: string, env: Environment) {
 					spec: {
 						spec: {
 							case: "cron",
-							value: cronDeploymentSpec(form, image, Object.fromEntries(envVars(form.vars))),
+							value: cronDeploymentSpec(form, { type: "image", image }, Object.fromEntries(envVars(form.vars))),
 						},
 					},
 				});

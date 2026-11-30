@@ -3,7 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { getConfig } from "@gen/loco/config/v1/config-ConfigService_connectquery";
 import { createDeployment } from "@gen/loco/deployment/v1/deployment-DeploymentService_connectquery";
-import type { CronDeploymentSpec } from "@gen/loco/deployment/v1/deployment_pb";
+import type { BuildSource, CronDeploymentSpec } from "@gen/loco/deployment/v1/deployment_pb";
 import {
 	getResourceEnv,
 	listRegions,
@@ -103,6 +103,7 @@ export function CronSettingsView({
 	config,
 	version,
 	image,
+	build,
 	canWrite,
 	canDelete,
 	onDelete,
@@ -113,6 +114,8 @@ export function CronSettingsView({
 	config: CronSpec | undefined;
 	version: CronDeploymentSpec | undefined;
 	image: string;
+	/** The build the running version came from. */
+	build: BuildSource | undefined;
 	canWrite: boolean;
 	canDelete: boolean;
 	onDelete: () => void;
@@ -123,6 +126,7 @@ export function CronSettingsView({
 	const { activeOrgId } = useOrgWorkspace();
 	const taken = useTakenKeys(activeOrgId ?? "", resource.workspaceId, [], resource.id);
 	const configQuery = useQuery(getConfig, {});
+	// Listing regions needs workspace read; without it the form still edits the regions the job has.
 	const regionsQuery = useQuery(listRegions, { environmentId });
 	const update = useMutation(updateResource);
 	const deploy = useMutation(createDeployment);
@@ -154,18 +158,16 @@ export function CronSettingsView({
 	];
 	const blocked = problems.some(Boolean) ? "Fix the highlighted fields first." : null;
 	const defaults = configQuery.data;
-	const regions = regionsQuery.data?.regions;
+	const regions = regionsQuery.data?.regions ?? [];
 	const existing = sizesOf(config, version);
 	const sizesDiffer = new Set(Object.values(existing).map((s) => `${s.cpu}/${s.memory}`)).size > 1;
 
-	if (configQuery.error !== null || regionsQuery.error !== null) {
+	if (configQuery.error !== null) {
 		return (
-			<EmptyState title="Couldn't load the settings">
-				{getErrorMessage(configQuery.error ?? regionsQuery.error, "Failed to load")}
-			</EmptyState>
+			<EmptyState title="Couldn't load the settings">{getErrorMessage(configQuery.error, "Failed to load")}</EmptyState>
 		);
 	}
-	if (defaults === undefined || regions === undefined) {
+	if (defaults === undefined || regionsQuery.isPending) {
 		return (
 			<div role="status" aria-label="Loading settings" className="flex flex-col gap-3">
 				<Skeleton className="h-14 w-full" />
@@ -215,10 +217,14 @@ export function CronSettingsView({
 			const deployRegions = containerChanges.length > 0 || varsChanged ? form.regions : added;
 			if (deployRegions.length > 0) {
 				const fresh = await callUnaryMethod(transport, getResourceEnv, { resourceId: resource.id, environmentId });
-				const resolved =
-					form.image === base.image
-						? form.image
-						: (await resolveDraftImage(queryClient, transport, resource.workspaceId, form.image)).image;
+				const imageEdited = form.image !== base.image;
+				const source =
+					imageEdited || build === undefined
+						? {
+								type: "image",
+								image: (await resolveDraftImage(queryClient, transport, resource.workspaceId, form.image)).image,
+							}
+						: build;
 				await deploy.mutateAsync({
 					resourceId: resource.id,
 					environmentId,
@@ -226,13 +232,11 @@ export function CronSettingsView({
 					spec: {
 						spec: {
 							case: "cron",
-							value: cronDeploymentSpec(
-								form,
-								resolved,
-								mergeVars(fresh.env, base.vars, form.vars),
-								deployRegions,
-								sized,
-							),
+							value: {
+								...cronDeploymentSpec(form, source, mergeVars(fresh.env, base.vars, form.vars), deployRegions, sized),
+								...(form.command === base.command ? { command: version?.command ?? [] } : {}),
+								...(form.args === base.args ? { args: version?.args ?? [] } : {}),
+							},
 						},
 					},
 				});

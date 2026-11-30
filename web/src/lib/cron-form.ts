@@ -1,3 +1,6 @@
+import type { MessageInitShape } from "@bufbuild/protobuf";
+import type { BuildSourceSchema } from "@gen/loco/deployment/v1/deployment_pb";
+
 import { scheduleError } from "@/lib/cron";
 import { commandEntries, envVars, type EnvRow } from "@/lib/new-resource";
 
@@ -63,14 +66,14 @@ export interface CronSize {
 /** The version a cron deployment records; a region without its own size in `sizes` gets the form's. */
 export function cronDeploymentSpec(
 	form: CronSettings,
-	image: string,
+	build: MessageInitShape<typeof BuildSourceSchema>,
 	env: Record<string, string>,
 	regions: readonly string[] = form.regions,
 	sizes: Readonly<Record<string, CronSize>> = {},
 ) {
 	const size = { cpu: form.cpu.trim(), memory: form.memory.trim() };
 	return {
-		build: { type: "image", image },
+		build,
 		regions: Object.fromEntries(regions.map((region) => [region, sizes[region] ?? size])),
 		env,
 		command: commandEntries(form.command),

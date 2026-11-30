@@ -69,7 +69,9 @@ describe("mergeVars", () => {
 
 describe("cronDeploymentSpec", () => {
 	test("sizes each region by its own size, else the form's", () => {
-		const spec = cronDeploymentSpec(valid, "img", {}, ["a", "b"], { a: { cpu: "1", memory: "1Gi" } });
+		const spec = cronDeploymentSpec(valid, { type: "image", image: "img" }, {}, ["a", "b"], {
+			a: { cpu: "1", memory: "1Gi" },
+		});
 		expect(spec.regions).toEqual({ a: { cpu: "1", memory: "1Gi" }, b: { cpu: "250m", memory: "256Mi" } });
 		expect(spec.retries).toBe(2);
 	});
