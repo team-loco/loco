@@ -162,7 +162,8 @@ export function CronSettingsView({
 		...containerChanges,
 		...(varsChanged ? ["variables"] : []),
 	];
-	const errors = cronSettingsErrors(form);
+	const cronDefaults = configQuery.data?.cronDefaults;
+	const errors = cronDefaults === undefined ? {} : cronSettingsErrors(form, cronDefaults);
 	const nameProblem = nameEdited
 		? (nameError(form.name.trim(), taken.names) ?? derivedSlugError(form.name.trim(), taken.slugs))
 		: null;
