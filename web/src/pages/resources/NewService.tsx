@@ -197,10 +197,7 @@ function ImageStep({
 					body: "Creating a resource needs write access to this workspace.",
 				}
 			: env === undefined
-				? {
-						title: "No environments yet",
-						body: "Create an environment before adding a resource.",
-					}
+				? { title: "No environments yet", body: "Create an environment before adding a resource." }
 				: null;
 	if (notice !== null) {
 		return (
@@ -327,10 +324,7 @@ function DraftPanel({
 	const regionsQuery = useRpcQuery(
 		listRegions,
 		{ environmentId: env.id },
-		{
-			refetchInterval: open ? REGION_POLL_MS : false,
-			refetchOnWindowFocus: open,
-		},
+		{ refetchInterval: open ? REGION_POLL_MS : false, refetchOnWindowFocus: open },
 	);
 	const domainsQuery = useRpcQuery(listAppDomains, { environmentId: env.id });
 	const deployment = useServiceDeploy(workspaceId, env);
@@ -441,9 +435,7 @@ function DraftPanel({
 				resourceHref={
 					deployment.resourceId === undefined
 						? undefined
-						: resourcePath(orgId, workspaceId, deployment.resourceId, {
-								env: env.slug,
-							})
+						: resourcePath(orgId, workspaceId, deployment.resourceId, { env: env.slug })
 				}
 				tried={tried}
 				commandOpen={commandOpen}
@@ -1115,10 +1107,7 @@ function HealthSection({
 					aria-label="Health check"
 					checked={health.enabled}
 					onCheckedChange={(enabled) => {
-						onChange({
-							enabled,
-							path: health.path === "" ? "/healthz" : health.path,
-						});
+						onChange({ enabled, path: health.path === "" ? "/healthz" : health.path });
 					}}
 				/>
 			}
