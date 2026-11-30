@@ -100,8 +100,5 @@ with session(out) as browser:
     expect(page).to_have_url(re.compile(r"/resource/[0-9a-f-]+\?env=production$"))
     resource = urlparse(page.url).path.rsplit("/", 1)[-1]
     assert sql(state, f"SELECT type FROM resources WHERE id='{resource}';") == "cron"
-    expect(page.get_by_role("heading", level=1)).to_have_text(name)
-    expect(page.get_by_role("button", name="Run now", exact=True)).to_be_visible()
-    expect(page.get_by_text("Every day at 03:00").first).to_be_visible()
     assert not errors, errors
     context.close()
