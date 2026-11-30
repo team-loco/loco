@@ -146,7 +146,7 @@ export function TraceLogs({
 				<div className="pointer-events-none absolute inset-0 z-10 hidden min-[1100px]:block [&>*]:pointer-events-auto">
 					<ColumnResizeHandle
 						label="span details"
-						className="top-1/2 bottom-auto h-9 -translate-y-1/2 after:w-0.5 after:rounded-sm after:bg-fg4"
+						className="after:inset-y-auto after:top-1/2 after:h-9 after:w-0.5 after:-translate-y-1/2 after:rounded-sm after:bg-fg4 hover:after:bg-fg4"
 						width={detailsWidth}
 						min={minWidth}
 						max={maxWidth}

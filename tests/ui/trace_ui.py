@@ -1348,7 +1348,9 @@ with session(out) as browser:
         ("Hide", "-@resource:checkout"),
     ):
         page.goto(state["ui_url"] + base + "&trace=" + trace)
-        with expect_rpc(page, "ListTraces", lambda body: body.get("query") == query):
+        with expect_rpc(
+            page, "ListTraces", lambda body, query=query: body.get("query") == query
+        ):
             page.get_by_role("region", name="Span details").get_by_role(
                 "button", name=f"{action} traces with this value: resource", exact=True
             ).click()

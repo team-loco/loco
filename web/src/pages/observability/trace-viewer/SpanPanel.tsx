@@ -11,12 +11,13 @@ import { useTimePreferences } from "@/lib/use-time-preferences";
 import { cn } from "@/lib/utils";
 import { useObs } from "../context";
 import { queryKeyReason, quoteValue, withToken } from "../query";
-import { COMPONENT_ATTRIBUTE } from "../rows";
 import { SpanLinks } from "../SpanLinks";
 import { failingSpan } from "../flame";
 import { durationLabel, spanError, spanStart, spanStatus, type TraceSummary } from "../traces";
 import { useTraceResources } from "./TraceColors";
 import { attributeGroups, spanAttributes, ATTRIBUTE_TABS } from "./attributes";
+
+type DetailFilter = { key: string; value: string };
 
 export function SpanPanel({
 	trace,
@@ -59,21 +60,15 @@ export function SpanPanel({
 	const share =
 		trace.duration === 0n ? 100 : Math.round((Number(selected.durationNanos) / Number(trace.duration)) * 100);
 	const resource = resourceById.get(selected.resourceId);
-	let resourceFilter: { key: string; value: string } | undefined;
-	if (installation) {
-		resourceFilter = {
-			key: "component",
-			value: selected.resourceAttributes[COMPONENT_ATTRIBUTE] ?? selected.serviceName,
-		};
-	} else if (resource !== undefined) {
-		resourceFilter = { key: "resource", value: resource.slug };
-	}
+	const resourceFilter: DetailFilter | undefined = installation
+		? { key: "component", value: selected.serviceName }
+		: resource && { key: "resource", value: resource.slug };
 	const facts: {
 		label: string;
 		value: ReactNode;
 		sub?: string;
 		mono?: boolean;
-		filter?: { key: string; value: string } | undefined;
+		filter?: DetailFilter | undefined;
 	}[] = [
 		{ label: installation ? "Component" : "Resource", value: label(selected), mono: false, filter: resourceFilter },
 		{
