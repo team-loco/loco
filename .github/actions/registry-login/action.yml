@@ -9,6 +9,7 @@ inputs:
 runs:
   using: composite
   steps:
+    # No logout step: these jobs run on disposable runners.
     - shell: bash
       env:
         REGISTRY_USER: ${{ github.actor }}

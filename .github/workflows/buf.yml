@@ -109,7 +109,7 @@ jobs:
         run: |
           set -euo pipefail
           tag=$(bash .github/retry.sh git ls-remote --tags --refs --sort=v:refname origin 'v*' | tail -1 | cut -d/ -f3)
-          bash .github/retry.sh git fetch --no-tags --depth=1 origin "refs/tags/${tag}:refs/tags/${tag}" "$BASE_SHA"
+          bash .github/retry.sh git fetch --no-tags --depth=1 origin "refs/tags/${tag}:refs/tags/${tag}"
           breaks() {
             local rc=0
             buf breaking "$@" --against ".git#tag=${tag}" --error-format json > "$RUNNER_TEMP/breaks.json" || rc=$?
