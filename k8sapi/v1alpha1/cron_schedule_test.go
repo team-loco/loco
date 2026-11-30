@@ -124,13 +124,13 @@ func TestValidateCronScheduleEnforcesTheMinimumInterval(t *testing.T) {
 			t.Errorf("%s %q error = %v, want %v naming 5m0s", name, c.schedule, err, ErrCronScheduleTooOften)
 		}
 	}
-	if err := ValidateCronSchedule(
-		"@every 1h",
-		"",
-		minimum,
-		now,
-	); err == nil ||
-		errors.Is(err, ErrCronScheduleTooOften) {
+	afterLeapDay := time.Date(2028, time.March, 1, 0, 0, 0, 0, time.UTC)
+	err := ValidateCronSchedule("*/2 * 29 2 *", "", minimum, afterLeapDay)
+	if !errors.Is(err, ErrCronScheduleTooOften) {
+		t.Errorf("leap-day schedule four years out error = %v, want %v", err, ErrCronScheduleTooOften)
+	}
+	err = ValidateCronSchedule("@every 1h", "", minimum, now)
+	if err == nil || errors.Is(err, ErrCronScheduleTooOften) {
 		t.Errorf("unparsable schedule error = %v, want a parse error", err)
 	}
 }

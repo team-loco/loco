@@ -69,8 +69,8 @@ func ParseCronSchedule(schedule, timeZone string) (CronSchedule, error) {
 	return result, nil
 }
 
-// ValidateCronSchedule parses a schedule and checks its ticks in the year after now are at least
-// minInterval apart.
+// ValidateCronSchedule parses a schedule and checks its ticks in the year from its next tick are at
+// least minInterval apart.
 func ValidateCronSchedule(schedule, timeZone string, minInterval time.Duration, now time.Time) error {
 	parsed, err := ParseCronSchedule(schedule, timeZone)
 	if err != nil {
@@ -93,10 +93,12 @@ func (s CronSchedule) Next(t time.Time) time.Time {
 	return s.schedule.Next(t)
 }
 
-// gapUnder returns the first gap shorter than limit between consecutive ticks in the year after t.
+// gapUnder returns the first gap shorter than limit between consecutive ticks in the year from the
+// first tick after t.
 func (s CronSchedule) gapUnder(t time.Time, limit time.Duration) (time.Duration, bool) {
-	end := t.Add(intervalHorizon)
-	for previous := s.Next(t); !previous.IsZero() && previous.Before(end); {
+	previous := s.Next(t)
+	end := previous.Add(intervalHorizon)
+	for !previous.IsZero() && previous.Before(end) {
 		next := s.Next(previous)
 		if !next.IsZero() && next.Sub(previous) < limit {
 			return next.Sub(previous), true

@@ -110,7 +110,8 @@ function fieldValues(field: string, max: number): number[] | undefined {
 		const from = start === "*" ? 0 : Number(start);
 		const to = end !== undefined ? Number(end) : start === "*" || step !== undefined ? max : from;
 		const by = step === undefined ? 1 : Number(step);
-		if (by < 1 || from > to || to > max) return undefined;
+		const unreadable = by < 1 || from > to || to > max;
+		if (unreadable) return undefined;
 		for (let value = from; value <= to; value += by) values.add(value);
 	}
 	return [...values].toSorted((a, b) => a - b);
