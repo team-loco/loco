@@ -36,8 +36,9 @@ const (
 	cronKeptJobs = 10
 	// cronJobRetention is how long a reported Job beyond the kept ones stays.
 	cronJobRetention = time.Hour
-	// cronMissedLimit bounds the missed ranges status holds until the control plane acknowledges them.
-	cronMissedLimit = 50
+	// cronMissedLimit bounds the missed ticks status holds, a day at the shortest interval; the CRD and
+	// agent.proto match it.
+	cronMissedLimit = 288
 	// cronDeletionRequeue is how often a deleting cron Application checks its Jobs are gone.
 	cronDeletionRequeue = 5 * time.Second
 	// labelCronJob selects the pods of one cron Job.
@@ -106,7 +107,7 @@ func (r *ApplicationReconciler) reconcileCron(
 		return ctrl.Result{}, err
 	}
 	acceptCron(app)
-	// A paused job still wakes at each tick to record it missed.
+	// A paused job still wakes at each tick to move its cursor past it.
 	return ctrl.Result{RequeueAfter: max(next.Sub(now), time.Nanosecond)}, nil
 }
 
@@ -166,7 +167,7 @@ func (c *cronRun) settle(ctx context.Context) error {
 		return c.cancelUnstarted(ctx, claim.RunID)
 	}
 	if claim.RunID == "" && c.now.Sub(claim.ScheduledAt.Time) > cronLateStart {
-		c.miss(locov1alpha1.CronMissedClusterDown, claim.ScheduledAt.Time, claim.ScheduledAt.Time, 1)
+		c.miss(locov1alpha1.CronMissedClusterDown, claim.ScheduledAt.Time, claim.ScheduledAt.Time)
 		status.LastTick = &claim.ScheduledAt
 		status.ActiveRun = nil
 		return nil
@@ -190,14 +191,18 @@ func (c *cronRun) advance(backlogged bool) time.Time {
 	if count == 0 {
 		return time.Time{}
 	}
+	if spec.Suspend {
+		status.LastTick = &metav1.Time{Time: last}
+		return time.Time{}
+	}
 	if reason := c.skipReason(last, backlogged); reason != "" {
-		c.miss(reason, first, last, count)
+		c.miss(reason, first, last)
 		status.LastTick = &metav1.Time{Time: last}
 		return time.Time{}
 	}
 	if count > 1 {
-		_, previous, missed := c.schedule.Due(status.LastTick.Time, last.Add(-time.Nanosecond))
-		c.miss(locov1alpha1.CronMissedClusterDown, first, previous, missed)
+		_, previous, _ := c.schedule.Due(status.LastTick.Time, last.Add(-time.Nanosecond))
+		c.miss(locov1alpha1.CronMissedClusterDown, first, previous)
 		status.LastTick = &metav1.Time{Time: previous}
 	}
 	return last
@@ -206,8 +211,6 @@ func (c *cronRun) advance(backlogged bool) time.Time {
 // skipReason is why the newest due tick starts no run, or empty when it starts one.
 func (c *cronRun) skipReason(tick time.Time, backlogged bool) locov1alpha1.CronMissedReason {
 	switch {
-	case c.app.Spec.CronSpec.Suspend:
-		return locov1alpha1.CronMissedPaused
 	case c.app.Status.Cron.ActiveRun != nil:
 		return locov1alpha1.CronMissedStillRunning
 	case backlogged:
@@ -222,11 +225,9 @@ func (c *cronRun) skipReason(tick time.Time, backlogged bool) locov1alpha1.CronM
 func (c *cronRun) replaceSchedule() {
 	spec, status := c.app.Spec.CronSpec, c.app.Status.Cron
 	if status.LastTick != nil {
-		if old, err := locov1alpha1.ParseCronSchedule(status.Schedule, status.TimeZone); err == nil {
-			if first, last, count := old.Due(status.LastTick.Time, c.now); count > 0 {
-				reason := locov1alpha1.CronMissedScheduleChanged
-				status.Missed = addMissed(status.Missed, old, reason, first, last, count)
-			}
+		if old, err := locov1alpha1.ParseCronSchedule(status.Schedule, status.TimeZone); err == nil && !spec.Suspend {
+			first, last, _ := old.Due(status.LastTick.Time, c.now)
+			status.Missed = addMissed(status.Missed, old, locov1alpha1.CronMissedScheduleChanged, first, last, "")
 		}
 	}
 	status.Schedule, status.TimeZone = spec.Schedule, spec.TimeZone
@@ -308,34 +309,31 @@ func (c *cronRun) started(claim *locov1alpha1.CronRunRef) {
 	}
 }
 
-func (c *cronRun) miss(reason locov1alpha1.CronMissedReason, from, to time.Time, count int) {
+// miss records the ticks in [first, last]; a StillRunning tick names the active run's Job.
+func (c *cronRun) miss(reason locov1alpha1.CronMissedReason, first, last time.Time) {
 	status := c.app.Status.Cron
-	status.Missed = addMissed(status.Missed, c.schedule, reason, from, to, count)
+	blockedBy := ""
+	if reason == locov1alpha1.CronMissedStillRunning {
+		blockedBy = status.ActiveRun.JobName
+	}
+	status.Missed = addMissed(status.Missed, c.schedule, reason, first, last, blockedBy)
 }
 
-// addMissed appends a range, extends a same-reason newest range that ends just before it, and keeps the newest 50.
+// addMissed appends the ticks in [first, last] and keeps the newest cronMissedLimit.
 func addMissed(
-	missed []locov1alpha1.CronMissedRange,
+	missed []locov1alpha1.CronMissedTick,
 	schedule locov1alpha1.CronSchedule,
 	reason locov1alpha1.CronMissedReason,
-	from, to time.Time,
-	count int,
-) []locov1alpha1.CronMissedRange {
-	if n := len(missed); n > 0 {
-		newest := &missed[n-1]
-		if newest.Reason == reason && schedule.Next(newest.To.Time).Equal(from) {
-			newest.To = metav1.NewTime(to)
-			newest.Count += int32(count)
-			return missed
-		}
+	first, last time.Time,
+	blockedBy string,
+) []locov1alpha1.CronMissedTick {
+	for _, at := range schedule.Ticks(first, last, cronMissedLimit) {
+		missed = append(
+			missed,
+			locov1alpha1.CronMissedTick{At: metav1.NewTime(at), Reason: reason, BlockedBy: blockedBy},
+		)
 	}
-	missed = append(missed, locov1alpha1.CronMissedRange{
-		From: metav1.NewTime(from), To: metav1.NewTime(to), Count: int32(count), Reason: reason,
-	})
-	if len(missed) > cronMissedLimit {
-		missed = slices.Delete(missed, 0, len(missed)-cronMissedLimit)
-	}
-	return missed
+	return slices.Delete(missed, 0, max(0, len(missed)-cronMissedLimit))
 }
 
 // acceptCron reports the placement revision as installed: the schedule runs on this cluster.

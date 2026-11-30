@@ -67,6 +67,20 @@ with session(out) as browser:
         "**/loco.resource.v1.ResourceService/SetCronPaused",
         lambda route: route.fulfill(json={}),
     )
+    blocker = str(uuid.uuid4())
+    missed_run = {
+        "id": str(uuid.uuid4()),
+        "region": "us-ca-1",
+        "trigger": "CRON_RUN_TRIGGER_SCHEDULE",
+        "scheduledAt": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "outcome": "CRON_RUN_OUTCOME_MISSED",
+        "missedReason": "CRON_MISSED_REASON_STILL_RUNNING",
+        "blockedByRunId": blocker,
+    }
+    context.route(
+        "**/loco.resource.v1.ResourceService/ListCronRuns*",
+        lambda route: route.fulfill(json={"runs": [missed_run]}),
+    )
     page.goto(base + "/resources?env=production")
     page.get_by_role("button", name="New resource", exact=True).click()
     page.get_by_role("menuitem", name="New cron job", exact=True).click()
@@ -111,6 +125,9 @@ with session(out) as browser:
     expect(page.get_by_role("heading", level=1)).to_have_text(name)
     expect(page.get_by_role("button", name="Run now", exact=True)).to_be_visible()
     expect(page.locator("dd", has_text="Every day at 03:00")).to_be_visible()
+    # A missed run shows inline among the runs with the run that was still going.
+    missed_row = page.get_by_role("row").filter(has_text="Missed")
+    expect(missed_row).to_contain_text(f"Run {blocker[-8:]} was still going")
     with expect_rpc(
         page, "TriggerCronRun", lambda body: body.get("resourceId") == resource
     ):

@@ -11,14 +11,14 @@ fakeapi cron-paused false
 
 fakeapi cron-outcome running
 exec loco resource run backup
-exec loco resource cancel backup --run 00000000-0000-7000-8000-000000000912
-stdout '^Stopping run 00000000-0000-7000-8000-000000000912 of backup in us-ca-1; it shows canceled once its cluster stops it\.$'
-fakeapi cron-canceled 00000000-0000-7000-8000-000000000912
+exec loco resource cancel backup --run 00000000-0000-7000-8000-000000000913
+stdout '^Stopping run 00000000-0000-7000-8000-000000000913 of backup in us-ca-1; it shows canceled once its cluster stops it\.$'
+fakeapi cron-canceled 00000000-0000-7000-8000-000000000913
 
 fakeapi cron-outcome pending
 exec loco resource run backup
-exec loco resource cancel backup --run 00000000-0000-7000-8000-000000000913
-stdout '^Canceled run 00000000-0000-7000-8000-000000000913 of backup in us-ca-1\.$'
+exec loco resource cancel backup --run 00000000-0000-7000-8000-000000000914
+stdout '^Canceled run 00000000-0000-7000-8000-000000000914 of backup in us-ca-1\.$'
 
 exec loco resource cancel backup --run 00000000-0000-7000-8000-000000000901
 stdout 'had already ended: succeeded'
@@ -45,11 +45,11 @@ workspace:
   name: production
   id: "2"
 
-fakeapi cron-canceled 00000000-0000-7000-8000-000000000912
+fakeapi cron-canceled 00000000-0000-7000-8000-000000000913
 
 exec loco resource run backup
-exec loco resource cancel backup --run 00000000-0000-7000-8000-000000000913
-stdout '^Canceled run 00000000-0000-7000-8000-000000000913 of backup in us-ca-1\.
+exec loco resource cancel backup --run 00000000-0000-7000-8000-000000000914
+stdout '^Canceled run 00000000-0000-7000-8000-000000000914 of backup in us-ca-1\.
 exec loco resource cancel backup --run 00000000-0000-7000-8000-000000000901
 stdout 'had already ended: succeeded'
 

@@ -24,7 +24,7 @@ type CronSpec struct {
 	// +optional
 	TimeZone string `json:"timeZone,omitempty"`
 
-	// Suspend pauses the schedule: ticks are recorded as missed and no run starts.
+	// Suspend pauses the schedule: no run starts and no tick is recorded as missed.
 	// +optional
 	Suspend bool `json:"suspend,omitzero"`
 
@@ -104,7 +104,7 @@ type CronAttempt struct {
 }
 
 // CronMissedReason is why a scheduled tick started no run.
-// +kubebuilder:validation:Enum=ClusterDown;StillRunning;Paused;Backlog;ScheduleChanged
+// +kubebuilder:validation:Enum=ClusterDown;StillRunning;Backlog;ScheduleChanged
 type CronMissedReason string
 
 const (
@@ -112,25 +112,21 @@ const (
 	CronMissedClusterDown CronMissedReason = "ClusterDown"
 	// CronMissedStillRunning is a tick that landed while another run of the job was active.
 	CronMissedStillRunning CronMissedReason = "StillRunning"
-	// CronMissedPaused is a tick that landed while the job was suspended.
-	CronMissedPaused CronMissedReason = "Paused"
 	// CronMissedBacklog is a tick skipped while too many finished runs waited to be reported.
 	CronMissedBacklog CronMissedReason = "Backlog"
 	// CronMissedScheduleChanged is a tick of a schedule a newer one replaced before it ran.
 	CronMissedScheduleChanged CronMissedReason = "ScheduleChanged"
 )
 
-// CronMissedRange is a run of consecutive missed ticks with one reason.
-type CronMissedRange struct {
+// CronMissedTick is one scheduled tick that started no run.
+type CronMissedTick struct {
 	// +required
-	From metav1.Time `json:"from"`
-	// +required
-	To metav1.Time `json:"to"`
-	// +required
-	// +kubebuilder:validation:Minimum=1
-	Count int32 `json:"count"`
+	At metav1.Time `json:"at"`
 	// +required
 	Reason CronMissedReason `json:"reason"`
+	// BlockedBy is the Job of the run still going at a StillRunning tick.
+	// +optional
+	BlockedBy string `json:"blockedBy,omitempty"`
 }
 
 // CronRunRef names the one run of a cron job that holds the active claim.
@@ -159,7 +155,7 @@ type CronStatus struct {
 	// StartedManualRuns are the ManualRuns ids already turned into Jobs.
 	// +listType=set
 	StartedManualRuns []string `json:"startedManualRuns,omitempty"`
-	// Missed holds the missed ranges the control plane has not acknowledged, oldest first.
-	// +kubebuilder:validation:MaxItems=50
-	Missed []CronMissedRange `json:"missed,omitempty"`
+	// Missed holds the missed ticks the control plane has not acknowledged, oldest first.
+	// +kubebuilder:validation:MaxItems=288
+	Missed []CronMissedTick `json:"missed,omitempty"`
 }

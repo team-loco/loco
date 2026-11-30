@@ -6509,68 +6509,6 @@
         }
       }
     },
-    "/loco.resource.v1.ResourceService/ListCronMissedTicks": {
-      "post": {
-        "tags": [
-          "loco.resource.v1.ResourceService"
-        ],
-        "summary": "ListCronMissedTicks",
-        "description": "ListCronMissedTicks lists the scheduled times of a cron job that started no run, newest first.",
-        "operationId": "loco.resource.v1.ResourceService.ListCronMissedTicks",
-        "parameters": [
-          {
-            "name": "Connect-Protocol-Version",
-            "in": "header",
-            "description": "Define the version of the Connect protocol",
-            "schema": {
-              "$ref": "#/components/schemas/connect-protocol-version"
-            },
-            "example": 1
-          },
-          {
-            "name": "Connect-Timeout-Ms",
-            "in": "header",
-            "description": "Define the timeout, in ms",
-            "schema": {
-              "$ref": "#/components/schemas/connect-timeout-header"
-            },
-            "example": 1000
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/loco.resource.v1.ListCronMissedTicksRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "default": {
-            "description": "Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/connect.error"
-                }
-              }
-            }
-          },
-          "200": {
-            "description": "Success",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/loco.resource.v1.ListCronMissedTicksResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/loco.resource.v1.ResourceService/ListCronRuns": {
       "post": {
         "tags": [
@@ -7072,7 +7010,7 @@
           "loco.resource.v1.ResourceService"
         ],
         "summary": "SetCronPaused",
-        "description": "SetCronPaused sets CronSpec.paused of one environment, the field loco.yaml's paused writes, so a\n later apply of a file without paused: true resumes the job. A paused job starts no scheduled\n run and records each scheduled time as missed; a run already going finishes.",
+        "description": "SetCronPaused sets CronSpec.paused of one environment, the field loco.yaml's paused writes, so a\n later apply of a file without paused: true resumes the job. A paused job starts no scheduled\n run and records no missed runs; a run already going finishes.",
         "operationId": "loco.resource.v1.ResourceService.SetCronPaused",
         "parameters": [
           {
@@ -10116,52 +10054,17 @@
             "type": "string",
             "title": "placement_id"
           },
-          "ranges": {
+          "scheduledAt": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/loco.agent.v1.CronMissedRange"
+              "$ref": "#/components/schemas/google.protobuf.Timestamp"
             },
-            "title": "ranges"
+            "title": "scheduled_at"
           }
         },
         "title": "CronMissedAck",
         "additionalProperties": false,
-        "description": "CronMissedAck confirms the control plane saved the ranges of a CronMissedReport, each named by\n its reason, from and to as reported. The controller drops a range of that reason and from whose\n to is not later than the acked to; a range that grew since keeps its from and is reported again."
-      },
-      "loco.agent.v1.CronMissedRange": {
-        "type": "object",
-        "properties": {
-          "from": {
-            "title": "from",
-            "$ref": "#/components/schemas/google.protobuf.Timestamp"
-          },
-          "to": {
-            "title": "to",
-            "$ref": "#/components/schemas/google.protobuf.Timestamp"
-          },
-          "count": {
-            "type": "integer",
-            "title": "count",
-            "minimum": 1,
-            "format": "int32"
-          },
-          "reason": {
-            "not": {
-              "enum": [
-                "CRON_MISSED_REASON_UNSPECIFIED"
-              ]
-            },
-            "title": "reason",
-            "$ref": "#/components/schemas/loco.deployment.v1.CronMissedReason"
-          }
-        },
-        "title": "CronMissedRange",
-        "required": [
-          "from",
-          "to"
-        ],
-        "additionalProperties": false,
-        "description": "CronMissedRange is a run of consecutive scheduled times missed for one reason."
+        "description": "CronMissedAck confirms the control plane saved the ticks of a CronMissedReport, named by their\n scheduled times; the agent drops them from the placement's status."
       },
       "loco.agent.v1.CronMissedReport": {
         "type": "object",
@@ -10171,19 +10074,50 @@
             "title": "placement_id",
             "format": "uuid"
           },
-          "ranges": {
+          "ticks": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/loco.agent.v1.CronMissedRange"
+              "$ref": "#/components/schemas/loco.agent.v1.CronMissedTick"
             },
-            "title": "ranges",
-            "maxItems": 50,
-            "minItems": 1
+            "title": "ticks",
+            "maxItems": 288,
+            "minItems": 1,
+            "description": "At most a day of ticks at the shortest schedule interval; cronMissedLimit in the controller matches it."
           }
         },
         "title": "CronMissedReport",
         "additionalProperties": false,
-        "description": "CronMissedReport carries the missed-tick ranges a cron placement holds in its status. The\n control plane keys a range by its placement's resource, environment and cluster, its reason\n and its from; a range reported again with the same key replaces the saved to and count."
+        "description": "CronMissedReport carries the missed ticks a cron placement holds in its status. The control\n plane records each scheduled time once per placement; a time reported again is skipped."
+      },
+      "loco.agent.v1.CronMissedTick": {
+        "type": "object",
+        "properties": {
+          "scheduledAt": {
+            "title": "scheduled_at",
+            "$ref": "#/components/schemas/google.protobuf.Timestamp"
+          },
+          "reason": {
+            "not": {
+              "enum": [
+                "CRON_MISSED_REASON_UNSPECIFIED"
+              ]
+            },
+            "title": "reason",
+            "$ref": "#/components/schemas/loco.deployment.v1.CronMissedReason"
+          },
+          "blockedByJobName": {
+            "type": "string",
+            "title": "blocked_by_job_name",
+            "maxLength": 63,
+            "description": "The Job of the run still going at a still-running tick; empty for other reasons."
+          }
+        },
+        "title": "CronMissedTick",
+        "required": [
+          "scheduledAt"
+        ],
+        "additionalProperties": false,
+        "description": "CronMissedTick is one scheduled time that started no run."
       },
       "loco.agent.v1.CronPlacementStatus": {
         "type": "object",
@@ -13887,41 +13821,10 @@
           "CRON_MISSED_REASON_UNSPECIFIED",
           "CRON_MISSED_REASON_CLUSTER_DOWN",
           "CRON_MISSED_REASON_STILL_RUNNING",
-          "CRON_MISSED_REASON_PAUSED",
           "CRON_MISSED_REASON_BACKLOG",
           "CRON_MISSED_REASON_SCHEDULE_CHANGED"
         ],
         "description": "CronMissedReason is why a scheduled time started no run."
-      },
-      "loco.deployment.v1.CronMissedTicks": {
-        "type": "object",
-        "properties": {
-          "region": {
-            "type": "string",
-            "title": "region"
-          },
-          "from": {
-            "title": "from",
-            "description": "The first and last missed time.",
-            "$ref": "#/components/schemas/google.protobuf.Timestamp"
-          },
-          "to": {
-            "title": "to",
-            "$ref": "#/components/schemas/google.protobuf.Timestamp"
-          },
-          "count": {
-            "type": "integer",
-            "title": "count",
-            "format": "int32"
-          },
-          "reason": {
-            "title": "reason",
-            "$ref": "#/components/schemas/loco.deployment.v1.CronMissedReason"
-          }
-        },
-        "title": "CronMissedTicks",
-        "additionalProperties": false,
-        "description": "CronMissedTicks is a range of scheduled times in one region that started no run, for one reason."
       },
       "loco.deployment.v1.CronRun": {
         "type": "object",
@@ -14018,6 +13921,16 @@
             },
             "title": "attempts",
             "description": "GetCronRun fills the attempts, oldest first; list responses leave them empty."
+          },
+          "missedReason": {
+            "title": "missed_reason",
+            "description": "Why the scheduled time started no run; unset for other outcomes.",
+            "$ref": "#/components/schemas/loco.deployment.v1.CronMissedReason"
+          },
+          "blockedByRunId": {
+            "type": "string",
+            "title": "blocked_by_run_id",
+            "description": "The run still going when a still-running missed run was due; empty when unknown or for other reasons."
           }
         },
         "title": "CronRun",
@@ -14082,7 +13995,8 @@
           "CRON_RUN_OUTCOME_SUCCEEDED",
           "CRON_RUN_OUTCOME_FAILED",
           "CRON_RUN_OUTCOME_TIMED_OUT",
-          "CRON_RUN_OUTCOME_CANCELED"
+          "CRON_RUN_OUTCOME_CANCELED",
+          "CRON_RUN_OUTCOME_MISSED"
         ],
         "description": "CronRunOutcome is where a cron job's run stands. It only moves forward: pending, running, then\n one terminal outcome, and a step can be skipped."
       },
@@ -19232,58 +19146,6 @@
         "title": "GetResourceSlugKey",
         "additionalProperties": false,
         "description": "GetResourceSlugKey looks up a resource by slug within a workspace."
-      },
-      "loco.resource.v1.ListCronMissedTicksRequest": {
-        "type": "object",
-        "properties": {
-          "resourceId": {
-            "type": "string",
-            "title": "resource_id",
-            "format": "uuid"
-          },
-          "environmentId": {
-            "type": "string",
-            "title": "environment_id",
-            "format": "uuid"
-          },
-          "pageSize": {
-            "type": "integer",
-            "title": "page_size",
-            "maximum": 200,
-            "minimum": 0,
-            "format": "int32",
-            "description": "default: 50, max: 200"
-          },
-          "pageToken": {
-            "type": "string",
-            "title": "page_token",
-            "maxLength": 1024,
-            "description": "next_page_token from the previous page of the same request; empty for the first page."
-          }
-        },
-        "title": "ListCronMissedTicksRequest",
-        "additionalProperties": false,
-        "description": "ListCronMissedTicksRequest names the cron job, the environment and the page of missed times."
-      },
-      "loco.resource.v1.ListCronMissedTicksResponse": {
-        "type": "object",
-        "properties": {
-          "missed": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/loco.deployment.v1.CronMissedTicks"
-            },
-            "title": "missed"
-          },
-          "nextPageToken": {
-            "type": "string",
-            "title": "next_page_token",
-            "description": "empty on the last page"
-          }
-        },
-        "title": "ListCronMissedTicksResponse",
-        "additionalProperties": false,
-        "description": "ListCronMissedTicksResponse is one page of missed ranges, newest first."
       },
       "loco.resource.v1.ListCronRunsRequest": {
         "type": "object",

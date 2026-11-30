@@ -61,7 +61,7 @@ func (q *Queries) AdvanceManualCronRun(ctx context.Context, arg AdvanceManualCro
 const cancelCronRun = `-- name: CancelCronRun :one
 UPDATE cron_runs SET canceled_by_audit_id = $1, updated_at = NOW()
 WHERE id = $2 AND outcome IN ('pending', 'running')
-RETURNING id, resource_id, environment_id, cluster_id, region, deployment_id, job_uid, job_name, trigger, requested_by_audit_id, canceled_by_audit_id, scheduled_at, started_at, finished_at, outcome, message, created_at, updated_at
+RETURNING id, resource_id, environment_id, cluster_id, region, deployment_id, job_uid, job_name, trigger, requested_by_audit_id, canceled_by_audit_id, scheduled_at, started_at, finished_at, outcome, message, missed_reason, blocked_by_run_id, created_at, updated_at
 `
 
 type CancelCronRunParams struct {
@@ -91,6 +91,8 @@ func (q *Queries) CancelCronRun(ctx context.Context, arg CancelCronRunParams) (C
 		&i.FinishedAt,
 		&i.Outcome,
 		&i.Message,
+		&i.MissedReason,
+		&i.BlockedByRunID,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
@@ -140,7 +142,7 @@ INSERT INTO cron_runs (resource_id, environment_id, cluster_id, region, trigger,
                        scheduled_at, outcome)
 VALUES ($1, $2, $3, $4, 'manual',
         $5, clock_timestamp(), 'pending')
-RETURNING id, resource_id, environment_id, cluster_id, region, deployment_id, job_uid, job_name, trigger, requested_by_audit_id, canceled_by_audit_id, scheduled_at, started_at, finished_at, outcome, message, created_at, updated_at
+RETURNING id, resource_id, environment_id, cluster_id, region, deployment_id, job_uid, job_name, trigger, requested_by_audit_id, canceled_by_audit_id, scheduled_at, started_at, finished_at, outcome, message, missed_reason, blocked_by_run_id, created_at, updated_at
 `
 
 type CreateManualCronRunParams struct {
@@ -177,6 +179,8 @@ func (q *Queries) CreateManualCronRun(ctx context.Context, arg CreateManualCronR
 		&i.FinishedAt,
 		&i.Outcome,
 		&i.Message,
+		&i.MissedReason,
+		&i.BlockedByRunID,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
@@ -220,7 +224,7 @@ type GetCronPlacementRow struct {
 	ResourceType  ResourceType `json:"resourceType"`
 }
 
-// Cron job runs, attempts and missed ticks.
+// Cron job runs and attempts.
 // The placement a cron report names, with its resource locked, when the reporting cluster holds it.
 func (q *Queries) GetCronPlacement(ctx context.Context, arg GetCronPlacementParams) (GetCronPlacementRow, error) {
 	row := q.db.QueryRow(ctx, getCronPlacement, arg.ID, arg.ClusterID)
@@ -237,7 +241,7 @@ func (q *Queries) GetCronPlacement(ctx context.Context, arg GetCronPlacementPara
 }
 
 const getCronRun = `-- name: GetCronRun :one
-SELECT id, resource_id, environment_id, cluster_id, region, deployment_id, job_uid, job_name, trigger, requested_by_audit_id, canceled_by_audit_id, scheduled_at, started_at, finished_at, outcome, message, created_at, updated_at FROM cron_runs WHERE id = $1
+SELECT id, resource_id, environment_id, cluster_id, region, deployment_id, job_uid, job_name, trigger, requested_by_audit_id, canceled_by_audit_id, scheduled_at, started_at, finished_at, outcome, message, missed_reason, blocked_by_run_id, created_at, updated_at FROM cron_runs WHERE id = $1
 `
 
 func (q *Queries) GetCronRun(ctx context.Context, id uuid.UUID) (CronRun, error) {
@@ -260,6 +264,8 @@ func (q *Queries) GetCronRun(ctx context.Context, id uuid.UUID) (CronRun, error)
 		&i.FinishedAt,
 		&i.Outcome,
 		&i.Message,
+		&i.MissedReason,
+		&i.BlockedByRunID,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
@@ -306,6 +312,71 @@ func (q *Queries) GetLatestEnvironmentDeployment(ctx context.Context, arg GetLat
 		&i.UpdatedAt,
 	)
 	return i, err
+}
+
+const insertMissedCronRuns = `-- name: InsertMissedCronRuns :many
+INSERT INTO cron_runs (
+    resource_id, environment_id, cluster_id, region, trigger, scheduled_at, outcome, missed_reason,
+    blocked_by_run_id
+)
+SELECT $1, $2, $3, $4, 'schedule',
+       m.scheduled_at, 'missed', m.reason::cron_missed_reason,
+       (SELECT b.id FROM cron_runs b
+        WHERE b.resource_id = $1 AND b.environment_id = $2
+          AND b.cluster_id = $3 AND b.job_name = m.blocked_by AND m.blocked_by <> ''
+        ORDER BY b.created_at DESC LIMIT 1)
+FROM (
+    SELECT unnest($5::timestamptz[]) AS scheduled_at,
+           unnest($6::text[]) AS reason,
+           unnest($7::text[]) AS blocked_by
+) AS m
+ON CONFLICT (resource_id, environment_id, cluster_id, scheduled_at) WHERE outcome = 'missed' DO NOTHING
+RETURNING scheduled_at, missed_reason
+`
+
+type InsertMissedCronRunsParams struct {
+	ResourceID        uuid.UUID   `json:"resourceId"`
+	EnvironmentID     uuid.UUID   `json:"environmentId"`
+	ClusterID         uuid.UUID   `json:"clusterId"`
+	Region            string      `json:"region"`
+	ScheduledAts      []time.Time `json:"scheduledAts"`
+	Reasons           []string    `json:"reasons"`
+	BlockedByJobNames []string    `json:"blockedByJobNames"`
+}
+
+type InsertMissedCronRunsRow struct {
+	ScheduledAt  time.Time         `json:"scheduledAt"`
+	MissedReason *CronMissedReason `json:"missedReason"`
+}
+
+// Records the scheduled times a placement missed, skipping times already recorded, and returns the
+// new ones. A still_running time names the run whose Job was still going, when that run is saved.
+func (q *Queries) InsertMissedCronRuns(ctx context.Context, arg InsertMissedCronRunsParams) ([]InsertMissedCronRunsRow, error) {
+	rows, err := q.db.Query(ctx, insertMissedCronRuns,
+		arg.ResourceID,
+		arg.EnvironmentID,
+		arg.ClusterID,
+		arg.Region,
+		arg.ScheduledAts,
+		arg.Reasons,
+		arg.BlockedByJobNames,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []InsertMissedCronRunsRow
+	for rows.Next() {
+		var i InsertMissedCronRunsRow
+		if err := rows.Scan(&i.ScheduledAt, &i.MissedReason); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listCronDesiredRuns = `-- name: ListCronDesiredRuns :many
@@ -361,62 +432,8 @@ func (q *Queries) ListCronDesiredRuns(ctx context.Context, arg ListCronDesiredRu
 	return items, nil
 }
 
-const listCronMissedTicks = `-- name: ListCronMissedTicks :many
-SELECT id, resource_id, environment_id, cluster_id, region, reason, from_at, to_at, tick_count, created_at FROM cron_missed_ticks
-WHERE resource_id = $1 AND environment_id = $2
-  AND ($3::timestamptz IS NULL
-       OR (to_at, id) < ($3::timestamptz, $4::uuid))
-ORDER BY to_at DESC, id DESC
-LIMIT $5
-`
-
-type ListCronMissedTicksParams struct {
-	ResourceID    uuid.UUID  `json:"resourceId"`
-	EnvironmentID uuid.UUID  `json:"environmentId"`
-	PageToAt      *time.Time `json:"pageToAt"`
-	PageID        *uuid.UUID `json:"pageId"`
-	RowLimit      int32      `json:"rowLimit"`
-}
-
-func (q *Queries) ListCronMissedTicks(ctx context.Context, arg ListCronMissedTicksParams) ([]CronMissedTick, error) {
-	rows, err := q.db.Query(ctx, listCronMissedTicks,
-		arg.ResourceID,
-		arg.EnvironmentID,
-		arg.PageToAt,
-		arg.PageID,
-		arg.RowLimit,
-	)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []CronMissedTick
-	for rows.Next() {
-		var i CronMissedTick
-		if err := rows.Scan(
-			&i.ID,
-			&i.ResourceID,
-			&i.EnvironmentID,
-			&i.ClusterID,
-			&i.Region,
-			&i.Reason,
-			&i.FromAt,
-			&i.ToAt,
-			&i.TickCount,
-			&i.CreatedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const listCronRegionRuns = `-- name: ListCronRegionRuns :many
-SELECT DISTINCT ON (resource_id, environment_id, cluster_id, outcome = 'running') id, resource_id, environment_id, cluster_id, region, deployment_id, job_uid, job_name, trigger, requested_by_audit_id, canceled_by_audit_id, scheduled_at, started_at, finished_at, outcome, message, created_at, updated_at
+SELECT DISTINCT ON (resource_id, environment_id, cluster_id, outcome = 'running') id, resource_id, environment_id, cluster_id, region, deployment_id, job_uid, job_name, trigger, requested_by_audit_id, canceled_by_audit_id, scheduled_at, started_at, finished_at, outcome, message, missed_reason, blocked_by_run_id, created_at, updated_at
 FROM cron_runs
 WHERE resource_id = ANY($1::uuid[])
   AND outcome IN ('running', 'succeeded', 'failed', 'timed_out')
@@ -451,6 +468,8 @@ func (q *Queries) ListCronRegionRuns(ctx context.Context, resourceIds []uuid.UUI
 			&i.FinishedAt,
 			&i.Outcome,
 			&i.Message,
+			&i.MissedReason,
+			&i.BlockedByRunID,
 			&i.CreatedAt,
 			&i.UpdatedAt,
 		); err != nil {
@@ -499,7 +518,7 @@ func (q *Queries) ListCronRunAttempts(ctx context.Context, runIds []uuid.UUID) (
 }
 
 const listCronRuns = `-- name: ListCronRuns :many
-SELECT id, resource_id, environment_id, cluster_id, region, deployment_id, job_uid, job_name, trigger, requested_by_audit_id, canceled_by_audit_id, scheduled_at, started_at, finished_at, outcome, message, created_at, updated_at FROM cron_runs
+SELECT id, resource_id, environment_id, cluster_id, region, deployment_id, job_uid, job_name, trigger, requested_by_audit_id, canceled_by_audit_id, scheduled_at, started_at, finished_at, outcome, message, missed_reason, blocked_by_run_id, created_at, updated_at FROM cron_runs
 WHERE resource_id = $1 AND environment_id = $2
   AND ($3::text = '' OR region = $3::text)
   AND (cardinality($4::text[]) = 0 OR outcome::text = ANY($4::text[]))
@@ -553,6 +572,8 @@ func (q *Queries) ListCronRuns(ctx context.Context, arg ListCronRunsParams) ([]C
 			&i.FinishedAt,
 			&i.Outcome,
 			&i.Message,
+			&i.MissedReason,
+			&i.BlockedByRunID,
 			&i.CreatedAt,
 			&i.UpdatedAt,
 		); err != nil {
@@ -605,7 +626,7 @@ func (q *Queries) ListWorkspaceCronRunJobs(ctx context.Context, arg ListWorkspac
 }
 
 const lockCronRun = `-- name: LockCronRun :one
-SELECT id, resource_id, environment_id, cluster_id, region, deployment_id, job_uid, job_name, trigger, requested_by_audit_id, canceled_by_audit_id, scheduled_at, started_at, finished_at, outcome, message, created_at, updated_at FROM cron_runs WHERE id = $1 FOR UPDATE
+SELECT id, resource_id, environment_id, cluster_id, region, deployment_id, job_uid, job_name, trigger, requested_by_audit_id, canceled_by_audit_id, scheduled_at, started_at, finished_at, outcome, message, missed_reason, blocked_by_run_id, created_at, updated_at FROM cron_runs WHERE id = $1 FOR UPDATE
 `
 
 func (q *Queries) LockCronRun(ctx context.Context, id uuid.UUID) (CronRun, error) {
@@ -628,6 +649,8 @@ func (q *Queries) LockCronRun(ctx context.Context, id uuid.UUID) (CronRun, error
 		&i.FinishedAt,
 		&i.Outcome,
 		&i.Message,
+		&i.MissedReason,
+		&i.BlockedByRunID,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
@@ -660,34 +683,12 @@ func (q *Queries) LockManualCronRun(ctx context.Context, arg LockManualCronRunPa
 	return i, err
 }
 
-const pruneCronMissedTicks = `-- name: PruneCronMissedTicks :exec
-DELETE FROM cron_missed_ticks m
-WHERE m.id IN (
-    SELECT old.id FROM cron_missed_ticks old
-    WHERE old.resource_id = $1 AND old.environment_id = $2
-    ORDER BY old.to_at DESC, old.id DESC
-    OFFSET $3::int
-)
-`
-
-type PruneCronMissedTicksParams struct {
-	ResourceID    uuid.UUID `json:"resourceId"`
-	EnvironmentID uuid.UUID `json:"environmentId"`
-	Keep          int32     `json:"keep"`
-}
-
-// Deletes the cron job's missed ranges in the environment past the newest keep.
-func (q *Queries) PruneCronMissedTicks(ctx context.Context, arg PruneCronMissedTicksParams) error {
-	_, err := q.db.Exec(ctx, pruneCronMissedTicks, arg.ResourceID, arg.EnvironmentID, arg.Keep)
-	return err
-}
-
 const pruneCronRunHistory = `-- name: PruneCronRunHistory :execrows
 DELETE FROM cron_runs c
 WHERE c.id IN (
     SELECT old.id FROM cron_runs old
     WHERE old.resource_id = $1 AND old.environment_id = $2
-      AND old.outcome IN ('succeeded', 'failed', 'timed_out', 'canceled')
+      AND old.outcome IN ('succeeded', 'failed', 'timed_out', 'canceled', 'missed')
     ORDER BY old.scheduled_at DESC, old.id DESC
     OFFSET $3::int
 )
@@ -705,7 +706,7 @@ type PruneCronRunHistoryParams struct {
 	Keep          int32     `json:"keep"`
 }
 
-// Deletes the cron job's finished runs in the environment past the newest keep finished ones,
+// Deletes the cron job's finished and missed runs in the environment past the newest keep of them,
 // except each region's newest run that decided its status.
 func (q *Queries) PruneCronRunHistory(ctx context.Context, arg PruneCronRunHistoryParams) (int64, error) {
 	result, err := q.db.Exec(ctx, pruneCronRunHistory, arg.ResourceID, arg.EnvironmentID, arg.Keep)
@@ -749,45 +750,6 @@ type SetPlacementCronNextRunParams struct {
 func (q *Queries) SetPlacementCronNextRun(ctx context.Context, arg SetPlacementCronNextRunParams) error {
 	_, err := q.db.Exec(ctx, setPlacementCronNextRun, arg.NextRunAt, arg.ID, arg.ClusterID)
 	return err
-}
-
-const upsertCronMissedTicks = `-- name: UpsertCronMissedTicks :one
-INSERT INTO cron_missed_ticks (resource_id, environment_id, cluster_id, region, reason, from_at, to_at, tick_count)
-VALUES ($1, $2, $3, $4,
-        $5, $6, $7, $8)
-ON CONFLICT (resource_id, environment_id, cluster_id, reason, from_at) DO UPDATE SET
-    to_at = GREATEST(cron_missed_ticks.to_at, EXCLUDED.to_at),
-    tick_count = GREATEST(cron_missed_ticks.tick_count, EXCLUDED.tick_count)
-RETURNING (xmax = 0)::boolean AS inserted
-`
-
-type UpsertCronMissedTicksParams struct {
-	ResourceID    uuid.UUID        `json:"resourceId"`
-	EnvironmentID uuid.UUID        `json:"environmentId"`
-	ClusterID     uuid.UUID        `json:"clusterId"`
-	Region        string           `json:"region"`
-	Reason        CronMissedReason `json:"reason"`
-	FromAt        time.Time        `json:"fromAt"`
-	ToAt          time.Time        `json:"toAt"`
-	TickCount     int32            `json:"tickCount"`
-}
-
-// Records a missed range, keyed by its start; a range reported again as it grows takes the
-// reported end and count.
-func (q *Queries) UpsertCronMissedTicks(ctx context.Context, arg UpsertCronMissedTicksParams) (bool, error) {
-	row := q.db.QueryRow(ctx, upsertCronMissedTicks,
-		arg.ResourceID,
-		arg.EnvironmentID,
-		arg.ClusterID,
-		arg.Region,
-		arg.Reason,
-		arg.FromAt,
-		arg.ToAt,
-		arg.TickCount,
-	)
-	var inserted bool
-	err := row.Scan(&inserted)
-	return inserted, err
 }
 
 const upsertCronRunAttempt = `-- name: UpsertCronRunAttempt :exec

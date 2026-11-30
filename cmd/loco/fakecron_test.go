@@ -19,6 +19,7 @@ import (
 const (
 	fakeSucceededRunID = "00000000-0000-7000-8000-000000000901"
 	fakeFailedRunID    = "00000000-0000-7000-8000-000000000902"
+	fakeMissedRunID    = "00000000-0000-7000-8000-000000000903"
 	fakeJobName        = "resource-cron-29000000"
 )
 
@@ -76,7 +77,7 @@ func cmdFakeCron(ts *testscript.TestScript, api *fakeAPI, neg bool, args []strin
 }
 
 // addFakeCron adds a cron job deployed to regions with one succeeded run, one failed run that
-// retried once, and one range of missed scheduled times.
+// retried once, and one scheduled time missed while the failed run was still going.
 func addFakeCron(platform *fakePlatform, name string, regions []string) {
 	platform.addResource(name)
 	id, _ := platform.resourceID(name)
@@ -110,7 +111,13 @@ func addFakeCron(platform *fakePlatform, name string, regions []string) {
 		Outcome: deploymentv1.CronRunOutcome_CRON_RUN_OUTCOME_FAILED, Message: "exited with code 1",
 		JobName: fakeJobName + "-m", ExitCode: new(int32(1)), AttemptCount: 2,
 	}
-	platform.cron.runs = append(platform.cron.runs, failed, succeeded)
+	missed := &deploymentv1.CronRun{
+		Id: fakeMissedRunID, ResourceId: id, EnvironmentId: fakeEnvironmentID, Region: regions[0],
+		Trigger: deploymentv1.CronRunTrigger_CRON_RUN_TRIGGER_SCHEDULE, ScheduledAt: at(-time.Hour + time.Minute),
+		Outcome:      deploymentv1.CronRunOutcome_CRON_RUN_OUTCOME_MISSED,
+		MissedReason: deploymentv1.CronMissedReason_CRON_MISSED_REASON_STILL_RUNNING, BlockedByRunId: fakeFailedRunID,
+	}
+	platform.cron.runs = append(platform.cron.runs, missed, failed, succeeded)
 	targets := map[string]*resourcev1.RegionTarget{}
 	statuses := make([]*resourcev1.RegionStatus, 0, len(regions))
 	for _, region := range regions {
@@ -151,7 +158,8 @@ func (s *fakeResourceService) ListCronRuns(
 			runs = append(runs, &deploymentv1.CronRun{
 				Id: run.GetId(), Region: run.GetRegion(), Trigger: run.GetTrigger(), Outcome: run.GetOutcome(),
 				ScheduledAt: run.GetScheduledAt(), StartedAt: run.GetStartedAt(), FinishedAt: run.GetFinishedAt(),
-				ExitCode: run.ExitCode, AttemptCount: run.GetAttemptCount(),
+				ExitCode: run.ExitCode, AttemptCount: run.GetAttemptCount(), MissedReason: run.GetMissedReason(),
+				BlockedByRunId: run.GetBlockedByRunId(),
 			})
 		}
 	}
@@ -179,18 +187,6 @@ func (s *fakeResourceService) GetCronRun(
 		return &resourcev1.GetCronRunResponse{Run: run}, nil
 	}
 	return nil, rpcerr.New(connect.CodeNotFound, errFakeResourceNotFound)
-}
-
-func (*fakeResourceService) ListCronMissedTicks(
-	_ context.Context,
-	_ *resourcev1.ListCronMissedTicksRequest,
-) (*resourcev1.ListCronMissedTicksResponse, error) {
-	now := time.Now()
-	return &resourcev1.ListCronMissedTicksResponse{Missed: []*deploymentv1.CronMissedTicks{{
-		Region: fakeDefaultRegion, From: timestamppb.New(now.Add(-48 * time.Hour)),
-		To: timestamppb.New(now.Add(-45 * time.Hour)), Count: 3,
-		Reason: deploymentv1.CronMissedReason_CRON_MISSED_REASON_STILL_RUNNING,
-	}}}, nil
 }
 
 func (s *fakeResourceService) TriggerCronRun(

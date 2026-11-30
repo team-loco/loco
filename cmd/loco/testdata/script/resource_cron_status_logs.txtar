@@ -1,5 +1,5 @@
-# loco resource status shows a cron job's schedule, regions, recent runs and missed scheduled
-# times; loco resource logs --run reads one run's logs.
+# loco resource status shows a cron job's schedule, regions and recent runs, missed ones inline;
+# loco resource logs --run reads one run's logs.
 fakeapi cron backup us-ca-1 us-va-1
 env NO_COLOR=1
 
@@ -9,8 +9,7 @@ stdout 'Schedule: 0 3 \* \* \* \(America/New_York\) · retries 1'
 stdout 'REGION\s+STATUS\s+NEXT RUN\s+LAST RUN\s+ACTIVE RUN'
 stdout 'us-ca-1\s+Degraded\s+.*\(in 2h\)\s+failed 58m ago\s+—'
 stdout 'Recent runs'
-stdout 'Scheduled times that started no run'
-stdout 'us-ca-1\s+.*\s+3\s+still running'
+stdout '000000000903\s+us-ca-1\s+schedule\s+.*missed: still running \(run 00000000-0000-7000-8000-000000000902\)'
 stderr '(?i)Warning: cron job backup runs in 2 regions'
 
 exec loco resource logs backup --run 00000000-0000-7000-8000-000000000901

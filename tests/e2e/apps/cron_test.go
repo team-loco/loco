@@ -30,7 +30,7 @@ const (
 
 var (
 	errNoMatchingRun   = errors.New("no run matches yet")
-	errNoMissedTicks   = errors.New("no paused scheduled time is recorded yet")
+	errPausedMissed    = errors.New("a scheduled time while paused was recorded as missed")
 	errNotYearly       = errors.New("the next scheduled time is not the yearly one")
 	errNoNextRun       = errors.New("the cluster reports no next scheduled time")
 	errCronJobsRemain  = errors.New("the cron job's Jobs remain")
@@ -158,9 +158,9 @@ func waitOutcome(t *testing.T, resourceID, environmentID, runID string, outcome 
 	})
 }
 
-// TestPausingACronJobRecordsItsMissedTimes checks a paused cron job refuses Run now and records
-// its scheduled times as missed, and runs on schedule again once resumed.
-func TestPausingACronJobRecordsItsMissedTimes(t *testing.T) {
+// TestPausingACronJobRecordsNoMissedRuns checks a paused cron job refuses Run now and records no
+// missed run for its scheduled times, and runs on schedule again once resumed.
+func TestPausingACronJobRecordsNoMissedRuns(t *testing.T) {
 	t.Parallel()
 	w := p.NewTenant(t)
 	const app = "e2e-cron-pause"
@@ -170,23 +170,12 @@ func TestPausingACronJobRecordsItsMissedTimes(t *testing.T) {
 	resourceID := w.ResourceID(t, app)
 
 	w.MustLoco(t, dir, "resource", "pause", app)
+	paused := time.Now()
 	if result := w.Loco(t.Context(), dir, nil, "resource", "run", app); result.Err == nil {
 		t.Fatalf("Run now of a paused job started a run:\n%s", result.Output())
 	}
-	platform.Eventually(t, cronRunTimeout, "a scheduled time missed while paused", func(ctx context.Context) error {
-		missed, err := p.User.Resource.ListCronMissedTicks(ctx, &resourcev1.ListCronMissedTicksRequest{
-			ResourceId: resourceID, EnvironmentId: w.EnvironmentID,
-		})
-		if err != nil {
-			return err
-		}
-		for _, ticks := range missed.GetMissed() {
-			if ticks.GetReason() == deploymentv1.CronMissedReason_CRON_MISSED_REASON_PAUSED {
-				return nil
-			}
-		}
-		return errNoMissedTicks
-	})
+	// Two ticks pass while paused.
+	time.Sleep(time.Until(paused.Truncate(time.Minute).Add(2*time.Minute + 20*time.Second)))
 
 	resumed := time.Now()
 	w.MustLoco(t, dir, "resource", "resume", app)
@@ -194,6 +183,40 @@ func TestPausingACronJobRecordsItsMissedTimes(t *testing.T) {
 		return run.GetTrigger() == deploymentv1.CronRunTrigger_CRON_RUN_TRIGGER_SCHEDULE &&
 			run.GetOutcome() == deploymentv1.CronRunOutcome_CRON_RUN_OUTCOME_SUCCEEDED &&
 			run.GetScheduledAt().AsTime().After(resumed)
+	})
+	runs, err := p.User.Resource.ListCronRuns(t.Context(), &resourcev1.ListCronRunsRequest{
+		ResourceId: resourceID, EnvironmentId: w.EnvironmentID,
+		Outcomes: []deploymentv1.CronRunOutcome{deploymentv1.CronRunOutcome_CRON_RUN_OUTCOME_MISSED},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, run := range runs.GetRuns() {
+		at := run.GetScheduledAt().AsTime()
+		if at.After(paused) && at.Before(resumed) {
+			t.Fatalf("%v: %v", errPausedMissed, run)
+		}
+	}
+}
+
+// TestATickDuringARunIsMissedBehindIt checks a scheduled time that comes while the previous run
+// still goes is listed among the runs as missed, naming that run.
+func TestATickDuringARunIsMissedBehindIt(t *testing.T) {
+	t.Parallel()
+	w := p.NewTenant(t)
+	const app = "e2e-cron-overlap"
+	dir := t.TempDir()
+	platform.WriteLocoFile(t, dir, cronFile(app, everyMinute, "sh", "-ec", "sleep 100"))
+	w.MustLoco(t, dir, "deploy", "--yes", "--wait")
+	resourceID := w.ResourceID(t, app)
+
+	long := waitRun(t, resourceID, w.EnvironmentID, "a scheduled run to start", func(run *deploymentv1.CronRun) bool {
+		return run.GetTrigger() == deploymentv1.CronRunTrigger_CRON_RUN_TRIGGER_SCHEDULE &&
+			run.GetOutcome() == deploymentv1.CronRunOutcome_CRON_RUN_OUTCOME_RUNNING
+	})
+	waitRun(t, resourceID, w.EnvironmentID, "a tick missed behind the run", func(run *deploymentv1.CronRun) bool {
+		return run.GetMissedReason() == deploymentv1.CronMissedReason_CRON_MISSED_REASON_STILL_RUNNING &&
+			run.GetBlockedByRunId() == long.GetId()
 	})
 }
 

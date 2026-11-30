@@ -73,7 +73,7 @@ The dashboard's **Restart all replicas** action restarts the environment selecte
 
 A [cron job](../deployment/loco-yaml.md#cron-jobs) has runs instead of replicas. Each run is one Kubernetes Job in one region, and a run with retries has one attempt per try. Every command below takes `--env` or `LOCO_ENV` like scale.
 
-`loco resource status` on a cron job shows its schedule, time zone, timeout, retries and whether it is paused, then for each region the next scheduled time, the last finished run and the run going now, then the newest runs and the scheduled times that started no run, with the reason: the cluster was down, the previous run was still going, the job was paused, too many finished runs waited to be saved, or the schedule changed. The next scheduled time is not a promise: a time can still be missed. A region's status is `Paused` while the job is paused, `Degraded` when its newest finished run failed or timed out, and `Healthy` when it succeeded or no run has finished yet.
+`loco resource status` on a cron job shows its schedule, time zone, timeout, retries and whether it is paused, then for each region the next scheduled time, the last finished run and the run going now, then the newest runs. A scheduled time that started no run is a run with the result `missed` and a reason: the cluster was down, the previous run was still going (with that run's ID), too many finished runs waited to be saved, or the schedule changed. A paused job records no missed runs. Missed runs count toward the organization's cron run history limit like other runs, and `loco resource runs --status missed` lists only them. The next scheduled time is not a promise: a time can still be missed. A region's status is `Paused` while the job is paused, `Degraded` when its newest finished run failed or timed out, and `Healthy` when it succeeded or no run has finished yet.
 
 ```sh
 loco resource status nightly-backup --env production
@@ -93,7 +93,7 @@ loco resource cancel nightly-backup --run 0199b6c4-5d1e-7f00-8000-000000000001
 loco resource logs nightly-backup --run 0199b6c4-5d1e-7f00-8000-000000000001
 ```
 
-`pause` stops scheduled runs in one environment and records each scheduled time as missed; a run already going finishes. `resume` starts the schedule again without running the times it missed. `cancel --run` stops a pending or running run; a running run shows `canceled` once its cluster has stopped it, and a run that already ended stays as it is. `logs --run` prints the logs of every attempt of one run, from a minute before it started to a minute after it ended: the lines the log query `@run:<run ID>` selects. A run that has not started yet has no logs.
+`pause` stops scheduled runs in one environment without recording the scheduled times as missed; a run already going finishes. `resume` starts the schedule again without running the times it missed. `cancel --run` stops a pending or running run; a running run shows `canceled` once its cluster has stopped it, and a run that already ended stays as it is. `logs --run` prints the logs of every attempt of one run, from a minute before it started to a minute after it ended: the lines the log query `@run:<run ID>` selects. A run that has not started yet has no logs.
 
 `restart` refuses a cron job, and `scale` refuses `--replicas` on one; `--cpu` and `--memory` change the size of its runs.
 

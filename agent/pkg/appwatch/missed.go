@@ -6,7 +6,7 @@ import (
 	locoControllerV1 "github.com/team-loco/loco/k8sapi/v1alpha1"
 )
 
-// AttachMissed replays every cron placement's held missed ranges to sink and forwards later changes.
+// AttachMissed replays every cron placement's held missed ticks to sink and forwards later changes.
 func (w *Watcher) AttachMissed(sink func(*agentv1.CronMissedReport)) func() {
 	return w.missed.Attach(sink)
 }

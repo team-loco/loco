@@ -124,13 +124,6 @@ export const listCronRuns = ResourceService.method.listCronRuns;
 export const getCronRun = ResourceService.method.getCronRun;
 
 /**
- * ListCronMissedTicks lists the scheduled times of a cron job that started no run, newest first.
- *
- * @generated from rpc loco.resource.v1.ResourceService.ListCronMissedTicks
- */
-export const listCronMissedTicks = ResourceService.method.listCronMissedTicks;
-
-/**
  * TriggerCronRun is Run now: it queues one run in each region the job runs in, or in one
  * region. A region runs one run at a time, so a queued run starts once the active run ends.
  * Refused while the job is paused or ten runs already wait in a region.
@@ -151,7 +144,7 @@ export const cancelCronRun = ResourceService.method.cancelCronRun;
 /**
  * SetCronPaused sets CronSpec.paused of one environment, the field loco.yaml's paused writes, so a
  * later apply of a file without paused: true resumes the job. A paused job starts no scheduled
- * run and records each scheduled time as missed; a run already going finishes.
+ * run and records no missed runs; a run already going finishes.
  *
  * @generated from rpc loco.resource.v1.ResourceService.SetCronPaused
  */

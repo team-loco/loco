@@ -38,6 +38,8 @@ const (
 	CronRunOutcome_CRON_RUN_OUTCOME_TIMED_OUT CronRunOutcome = 5
 	// Canceled before it started, or stopped by its cluster on a cancel request.
 	CronRunOutcome_CRON_RUN_OUTCOME_CANCELED CronRunOutcome = 6
+	// A scheduled time that started no run; missed_reason says why.
+	CronRunOutcome_CRON_RUN_OUTCOME_MISSED CronRunOutcome = 7
 )
 
 // Enum value maps for CronRunOutcome.
@@ -50,6 +52,7 @@ var (
 		4: "CRON_RUN_OUTCOME_FAILED",
 		5: "CRON_RUN_OUTCOME_TIMED_OUT",
 		6: "CRON_RUN_OUTCOME_CANCELED",
+		7: "CRON_RUN_OUTCOME_MISSED",
 	}
 	CronRunOutcome_value = map[string]int32{
 		"CRON_RUN_OUTCOME_UNSPECIFIED": 0,
@@ -59,6 +62,7 @@ var (
 		"CRON_RUN_OUTCOME_FAILED":      4,
 		"CRON_RUN_OUTCOME_TIMED_OUT":   5,
 		"CRON_RUN_OUTCOME_CANCELED":    6,
+		"CRON_RUN_OUTCOME_MISSED":      7,
 	}
 )
 
@@ -149,7 +153,6 @@ const (
 	CronMissedReason_CRON_MISSED_REASON_CLUSTER_DOWN CronMissedReason = 1
 	// The previous run had not finished.
 	CronMissedReason_CRON_MISSED_REASON_STILL_RUNNING CronMissedReason = 2
-	CronMissedReason_CRON_MISSED_REASON_PAUSED        CronMissedReason = 3
 	// Too many finished runs were waiting for the control plane to save them.
 	CronMissedReason_CRON_MISSED_REASON_BACKLOG CronMissedReason = 4
 	// A new schedule replaced the one these times belonged to.
@@ -162,7 +165,6 @@ var (
 		0: "CRON_MISSED_REASON_UNSPECIFIED",
 		1: "CRON_MISSED_REASON_CLUSTER_DOWN",
 		2: "CRON_MISSED_REASON_STILL_RUNNING",
-		3: "CRON_MISSED_REASON_PAUSED",
 		4: "CRON_MISSED_REASON_BACKLOG",
 		5: "CRON_MISSED_REASON_SCHEDULE_CHANGED",
 	}
@@ -170,7 +172,6 @@ var (
 		"CRON_MISSED_REASON_UNSPECIFIED":      0,
 		"CRON_MISSED_REASON_CLUSTER_DOWN":     1,
 		"CRON_MISSED_REASON_STILL_RUNNING":    2,
-		"CRON_MISSED_REASON_PAUSED":           3,
 		"CRON_MISSED_REASON_BACKLOG":          4,
 		"CRON_MISSED_REASON_SCHEDULE_CHANGED": 5,
 	}
@@ -228,9 +229,13 @@ type CronRun struct {
 	ExitCode     *int32 `protobuf:"varint,14,opt,name=exit_code,json=exitCode,proto3,oneof" json:"exit_code,omitempty"`
 	AttemptCount int32  `protobuf:"varint,15,opt,name=attempt_count,json=attemptCount,proto3" json:"attempt_count,omitempty"`
 	// GetCronRun fills the attempts, oldest first; list responses leave them empty.
-	Attempts      []*CronRunAttempt `protobuf:"bytes,16,rep,name=attempts,proto3" json:"attempts,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Attempts []*CronRunAttempt `protobuf:"bytes,16,rep,name=attempts,proto3" json:"attempts,omitempty"`
+	// Why the scheduled time started no run; unset for other outcomes.
+	MissedReason CronMissedReason `protobuf:"varint,17,opt,name=missed_reason,json=missedReason,proto3,enum=loco.deployment.v1.CronMissedReason" json:"missed_reason,omitempty"`
+	// The run still going when a still-running missed run was due; empty when unknown or for other reasons.
+	BlockedByRunId string `protobuf:"bytes,18,opt,name=blocked_by_run_id,json=blockedByRunId,proto3" json:"blocked_by_run_id,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *CronRun) Reset() {
@@ -375,6 +380,20 @@ func (x *CronRun) GetAttempts() []*CronRunAttempt {
 	return nil
 }
 
+func (x *CronRun) GetMissedReason() CronMissedReason {
+	if x != nil {
+		return x.MissedReason
+	}
+	return CronMissedReason_CRON_MISSED_REASON_UNSPECIFIED
+}
+
+func (x *CronRun) GetBlockedByRunId() string {
+	if x != nil {
+		return x.BlockedByRunId
+	}
+	return ""
+}
+
 // CronRunAttempt is one pod of a run; a run with retries has several.
 type CronRunAttempt struct {
 	state      protoimpl.MessageState `protogen:"open.v1"`
@@ -454,89 +473,11 @@ func (x *CronRunAttempt) GetReason() string {
 	return ""
 }
 
-// CronMissedTicks is a range of scheduled times in one region that started no run, for one reason.
-type CronMissedTicks struct {
-	state  protoimpl.MessageState `protogen:"open.v1"`
-	Region string                 `protobuf:"bytes,1,opt,name=region,proto3" json:"region,omitempty"`
-	// The first and last missed time.
-	From          *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=from,proto3" json:"from,omitempty"`
-	To            *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=to,proto3" json:"to,omitempty"`
-	Count         int32                  `protobuf:"varint,4,opt,name=count,proto3" json:"count,omitempty"`
-	Reason        CronMissedReason       `protobuf:"varint,5,opt,name=reason,proto3,enum=loco.deployment.v1.CronMissedReason" json:"reason,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *CronMissedTicks) Reset() {
-	*x = CronMissedTicks{}
-	mi := &file_loco_deployment_v1_cron_proto_msgTypes[2]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *CronMissedTicks) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*CronMissedTicks) ProtoMessage() {}
-
-func (x *CronMissedTicks) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_deployment_v1_cron_proto_msgTypes[2]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use CronMissedTicks.ProtoReflect.Descriptor instead.
-func (*CronMissedTicks) Descriptor() ([]byte, []int) {
-	return file_loco_deployment_v1_cron_proto_rawDescGZIP(), []int{2}
-}
-
-func (x *CronMissedTicks) GetRegion() string {
-	if x != nil {
-		return x.Region
-	}
-	return ""
-}
-
-func (x *CronMissedTicks) GetFrom() *timestamppb.Timestamp {
-	if x != nil {
-		return x.From
-	}
-	return nil
-}
-
-func (x *CronMissedTicks) GetTo() *timestamppb.Timestamp {
-	if x != nil {
-		return x.To
-	}
-	return nil
-}
-
-func (x *CronMissedTicks) GetCount() int32 {
-	if x != nil {
-		return x.Count
-	}
-	return 0
-}
-
-func (x *CronMissedTicks) GetReason() CronMissedReason {
-	if x != nil {
-		return x.Reason
-	}
-	return CronMissedReason_CRON_MISSED_REASON_UNSPECIFIED
-}
-
 var File_loco_deployment_v1_cron_proto protoreflect.FileDescriptor
 
 const file_loco_deployment_v1_cron_proto_rawDesc = "" +
 	"\n" +
-	"\x1dloco/deployment/v1/cron.proto\x12\x12loco.deployment.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x19loco/audit/v1/audit.proto\"\x89\x06\n" +
+	"\x1dloco/deployment/v1/cron.proto\x12\x12loco.deployment.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x19loco/audit/v1/audit.proto\"\xff\x06\n" +
 	"\aCronRun\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1f\n" +
 	"\vresource_id\x18\x02 \x01(\tR\n" +
@@ -557,7 +498,9 @@ const file_loco_deployment_v1_cron_proto_rawDesc = "" +
 	"\bjob_name\x18\r \x01(\tR\ajobName\x12 \n" +
 	"\texit_code\x18\x0e \x01(\x05H\x02R\bexitCode\x88\x01\x01\x12#\n" +
 	"\rattempt_count\x18\x0f \x01(\x05R\fattemptCount\x12>\n" +
-	"\battempts\x18\x10 \x03(\v2\".loco.deployment.v1.CronRunAttemptR\battemptsB\r\n" +
+	"\battempts\x18\x10 \x03(\v2\".loco.deployment.v1.CronRunAttemptR\battempts\x12I\n" +
+	"\rmissed_reason\x18\x11 \x01(\x0e2$.loco.deployment.v1.CronMissedReasonR\fmissedReason\x12)\n" +
+	"\x11blocked_by_run_id\x18\x12 \x01(\tR\x0eblockedByRunIdB\r\n" +
 	"\v_started_atB\x0e\n" +
 	"\f_finished_atB\f\n" +
 	"\n" +
@@ -573,13 +516,7 @@ const file_loco_deployment_v1_cron_proto_rawDesc = "" +
 	"\v_started_atB\x0e\n" +
 	"\f_finished_atB\f\n" +
 	"\n" +
-	"_exit_code\"\xd9\x01\n" +
-	"\x0fCronMissedTicks\x12\x16\n" +
-	"\x06region\x18\x01 \x01(\tR\x06region\x12.\n" +
-	"\x04from\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\x04from\x12*\n" +
-	"\x02to\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\x02to\x12\x14\n" +
-	"\x05count\x18\x04 \x01(\x05R\x05count\x12<\n" +
-	"\x06reason\x18\x05 \x01(\x0e2$.loco.deployment.v1.CronMissedReasonR\x06reason*\xea\x01\n" +
+	"_exit_code*\x87\x02\n" +
 	"\x0eCronRunOutcome\x12 \n" +
 	"\x1cCRON_RUN_OUTCOME_UNSPECIFIED\x10\x00\x12\x1c\n" +
 	"\x18CRON_RUN_OUTCOME_PENDING\x10\x01\x12\x1c\n" +
@@ -587,16 +524,16 @@ const file_loco_deployment_v1_cron_proto_rawDesc = "" +
 	"\x1aCRON_RUN_OUTCOME_SUCCEEDED\x10\x03\x12\x1b\n" +
 	"\x17CRON_RUN_OUTCOME_FAILED\x10\x04\x12\x1e\n" +
 	"\x1aCRON_RUN_OUTCOME_TIMED_OUT\x10\x05\x12\x1d\n" +
-	"\x19CRON_RUN_OUTCOME_CANCELED\x10\x06*n\n" +
+	"\x19CRON_RUN_OUTCOME_CANCELED\x10\x06\x12\x1b\n" +
+	"\x17CRON_RUN_OUTCOME_MISSED\x10\a*n\n" +
 	"\x0eCronRunTrigger\x12 \n" +
 	"\x1cCRON_RUN_TRIGGER_UNSPECIFIED\x10\x00\x12\x1d\n" +
 	"\x19CRON_RUN_TRIGGER_SCHEDULE\x10\x01\x12\x1b\n" +
-	"\x17CRON_RUN_TRIGGER_MANUAL\x10\x02*\xe9\x01\n" +
+	"\x17CRON_RUN_TRIGGER_MANUAL\x10\x02*\xca\x01\n" +
 	"\x10CronMissedReason\x12\"\n" +
 	"\x1eCRON_MISSED_REASON_UNSPECIFIED\x10\x00\x12#\n" +
 	"\x1fCRON_MISSED_REASON_CLUSTER_DOWN\x10\x01\x12$\n" +
-	" CRON_MISSED_REASON_STILL_RUNNING\x10\x02\x12\x1d\n" +
-	"\x19CRON_MISSED_REASON_PAUSED\x10\x03\x12\x1e\n" +
+	" CRON_MISSED_REASON_STILL_RUNNING\x10\x02\x12\x1e\n" +
 	"\x1aCRON_MISSED_REASON_BACKLOG\x10\x04\x12'\n" +
 	"#CRON_MISSED_REASON_SCHEDULE_CHANGED\x10\x05BBZ@github.com/team-loco/loco/gen/go/loco/deployment/v1;deploymentv1b\x06proto3"
 
@@ -613,35 +550,32 @@ func file_loco_deployment_v1_cron_proto_rawDescGZIP() []byte {
 }
 
 var file_loco_deployment_v1_cron_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
-var file_loco_deployment_v1_cron_proto_msgTypes = make([]protoimpl.MessageInfo, 3)
+var file_loco_deployment_v1_cron_proto_msgTypes = make([]protoimpl.MessageInfo, 2)
 var file_loco_deployment_v1_cron_proto_goTypes = []any{
 	(CronRunOutcome)(0),           // 0: loco.deployment.v1.CronRunOutcome
 	(CronRunTrigger)(0),           // 1: loco.deployment.v1.CronRunTrigger
 	(CronMissedReason)(0),         // 2: loco.deployment.v1.CronMissedReason
 	(*CronRun)(nil),               // 3: loco.deployment.v1.CronRun
 	(*CronRunAttempt)(nil),        // 4: loco.deployment.v1.CronRunAttempt
-	(*CronMissedTicks)(nil),       // 5: loco.deployment.v1.CronMissedTicks
-	(*v1.PrincipalSnapshot)(nil),  // 6: loco.audit.v1.PrincipalSnapshot
-	(*timestamppb.Timestamp)(nil), // 7: google.protobuf.Timestamp
+	(*v1.PrincipalSnapshot)(nil),  // 5: loco.audit.v1.PrincipalSnapshot
+	(*timestamppb.Timestamp)(nil), // 6: google.protobuf.Timestamp
 }
 var file_loco_deployment_v1_cron_proto_depIdxs = []int32{
 	1,  // 0: loco.deployment.v1.CronRun.trigger:type_name -> loco.deployment.v1.CronRunTrigger
-	6,  // 1: loco.deployment.v1.CronRun.requested_by:type_name -> loco.audit.v1.PrincipalSnapshot
-	7,  // 2: loco.deployment.v1.CronRun.scheduled_at:type_name -> google.protobuf.Timestamp
-	7,  // 3: loco.deployment.v1.CronRun.started_at:type_name -> google.protobuf.Timestamp
-	7,  // 4: loco.deployment.v1.CronRun.finished_at:type_name -> google.protobuf.Timestamp
+	5,  // 1: loco.deployment.v1.CronRun.requested_by:type_name -> loco.audit.v1.PrincipalSnapshot
+	6,  // 2: loco.deployment.v1.CronRun.scheduled_at:type_name -> google.protobuf.Timestamp
+	6,  // 3: loco.deployment.v1.CronRun.started_at:type_name -> google.protobuf.Timestamp
+	6,  // 4: loco.deployment.v1.CronRun.finished_at:type_name -> google.protobuf.Timestamp
 	0,  // 5: loco.deployment.v1.CronRun.outcome:type_name -> loco.deployment.v1.CronRunOutcome
 	4,  // 6: loco.deployment.v1.CronRun.attempts:type_name -> loco.deployment.v1.CronRunAttempt
-	7,  // 7: loco.deployment.v1.CronRunAttempt.started_at:type_name -> google.protobuf.Timestamp
-	7,  // 8: loco.deployment.v1.CronRunAttempt.finished_at:type_name -> google.protobuf.Timestamp
-	7,  // 9: loco.deployment.v1.CronMissedTicks.from:type_name -> google.protobuf.Timestamp
-	7,  // 10: loco.deployment.v1.CronMissedTicks.to:type_name -> google.protobuf.Timestamp
-	2,  // 11: loco.deployment.v1.CronMissedTicks.reason:type_name -> loco.deployment.v1.CronMissedReason
-	12, // [12:12] is the sub-list for method output_type
-	12, // [12:12] is the sub-list for method input_type
-	12, // [12:12] is the sub-list for extension type_name
-	12, // [12:12] is the sub-list for extension extendee
-	0,  // [0:12] is the sub-list for field type_name
+	2,  // 7: loco.deployment.v1.CronRun.missed_reason:type_name -> loco.deployment.v1.CronMissedReason
+	6,  // 8: loco.deployment.v1.CronRunAttempt.started_at:type_name -> google.protobuf.Timestamp
+	6,  // 9: loco.deployment.v1.CronRunAttempt.finished_at:type_name -> google.protobuf.Timestamp
+	10, // [10:10] is the sub-list for method output_type
+	10, // [10:10] is the sub-list for method input_type
+	10, // [10:10] is the sub-list for extension type_name
+	10, // [10:10] is the sub-list for extension extendee
+	0,  // [0:10] is the sub-list for field type_name
 }
 
 func init() { file_loco_deployment_v1_cron_proto_init() }
@@ -657,7 +591,7 @@ func file_loco_deployment_v1_cron_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_loco_deployment_v1_cron_proto_rawDesc), len(file_loco_deployment_v1_cron_proto_rawDesc)),
 			NumEnums:      3,
-			NumMessages:   3,
+			NumMessages:   2,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

@@ -19,10 +19,11 @@ import (
 )
 
 const (
-	outcomePrefix    = "CRON_RUN_OUTCOME_"
-	defaultRunsLimit = 20
-	runPollInterval  = 2 * time.Second
-	noValue          = "—"
+	outcomePrefix      = "CRON_RUN_OUTCOME_"
+	missedReasonPrefix = "CRON_MISSED_REASON_"
+	defaultRunsLimit   = 20
+	runPollInterval    = 2 * time.Second
+	noValue            = "—"
 )
 
 var (
@@ -95,7 +96,7 @@ Examples:
 	cmdutil.AddEnvironmentFlag(cmd)
 	cmd.Flags().String("region", "", "Only runs in this region")
 	cmd.Flags().StringSlice("status", nil,
-		"Only runs with these results: pending, running, succeeded, failed, timed-out, canceled")
+		"Only runs with these results: pending, running, succeeded, failed, timed-out, canceled, missed")
 	cmd.Flags().Int32("limit", defaultRunsLimit, "Most runs to list, up to 200")
 	cmd.Flags().StringP("output", "o", "table", "Output format: table | json")
 	return cmd
@@ -322,8 +323,8 @@ func waitRuns(ctx context.Context, t cmdutil.Target, w io.Writer, runs []*deploy
 	return nil
 }
 
-const pauseLong = `Stop starting scheduled runs of a cron job in one environment. Each scheduled time while
-paused is recorded as missed, Run now is refused, and a run already going finishes.
+const pauseLong = `Stop starting scheduled runs of a cron job in one environment. Scheduled times while
+paused start no run and are not recorded as missed, Run now is refused, and a run already going finishes.
 
 The pause is the paused setting of the environment's configuration: applying a loco.yaml
 without paused: true resumes the job. --env or LOCO_ENV names the environment; a workspace
@@ -332,7 +333,7 @@ with a single environment uses it.
 Examples:
   loco resource pause nightly-backup --env production`
 
-const resumeLong = `Start scheduled runs of a paused cron job again. Scheduled times missed while it was
+const resumeLong = `Start scheduled runs of a paused cron job again. Scheduled times that passed while it was
 paused are not run.
 
 --env or LOCO_ENV names the environment; a workspace with a single environment uses it.
@@ -409,7 +410,8 @@ func finished(outcome deploymentv1.CronRunOutcome) bool {
 	case deploymentv1.CronRunOutcome_CRON_RUN_OUTCOME_SUCCEEDED,
 		deploymentv1.CronRunOutcome_CRON_RUN_OUTCOME_FAILED,
 		deploymentv1.CronRunOutcome_CRON_RUN_OUTCOME_TIMED_OUT,
-		deploymentv1.CronRunOutcome_CRON_RUN_OUTCOME_CANCELED:
+		deploymentv1.CronRunOutcome_CRON_RUN_OUTCOME_CANCELED,
+		deploymentv1.CronRunOutcome_CRON_RUN_OUTCOME_MISSED:
 		return true
 	default:
 		return false
@@ -417,8 +419,21 @@ func finished(outcome deploymentv1.CronRunOutcome) bool {
 }
 
 // outcomeLabel is the run's result in words.
+// outcomeLabel is a run's result; a missed run adds its reason and the run that blocked it.
 func outcomeLabel(run *deploymentv1.CronRun) string {
-	return strings.ReplaceAll(strings.ToLower(strings.TrimPrefix(run.GetOutcome().String(), outcomePrefix)), "_", " ")
+	label := enumLabel(run.GetOutcome().String(), outcomePrefix)
+	if run.GetOutcome() != deploymentv1.CronRunOutcome_CRON_RUN_OUTCOME_MISSED {
+		return label
+	}
+	label += ": " + enumLabel(run.GetMissedReason().String(), missedReasonPrefix)
+	if blocker := run.GetBlockedByRunId(); blocker != "" {
+		label += " (run " + blocker + ")"
+	}
+	return label
+}
+
+func enumLabel(name, prefix string) string {
+	return strings.ReplaceAll(strings.ToLower(strings.TrimPrefix(name, prefix)), "_", " ")
 }
 
 func triggerLabel(trigger deploymentv1.CronRunTrigger) string {

@@ -86,46 +86,6 @@ func (s *ResourceServer) GetCronRun(
 	return &resourcev1.GetCronRunResponse{Run: runs[0]}, nil
 }
 
-// ListCronMissedTicks lists a cron job's missed ranges in one environment, newest first.
-func (s *ResourceServer) ListCronMissedTicks(
-	ctx context.Context,
-	req *resourcev1.ListCronMissedTicksRequest,
-) (*resourcev1.ListCronMissedTicksResponse, error) {
-	res, env, err := s.visibleCronEnvironment(ctx, req.GetResourceId(), req.GetEnvironmentId())
-	if err != nil {
-		return nil, err
-	}
-	cursor, err := decodePositionCursor(req.GetPageToken())
-	if err != nil {
-		return nil, rpcerr.New(connect.CodeInvalidArgument, err)
-	}
-	pageSize := normalizePageSize(req.GetPageSize())
-	params := genDb.ListCronMissedTicksParams{
-		ResourceID: res.ID, EnvironmentID: env.ID, PageToAt: cursor.CreatedAt, RowLimit: pageSize + 1,
-	}
-	if cursor.ID != nil {
-		params.PageID = new(uuid.MustParse(*cursor.ID))
-	}
-	rows, err := s.queries.ListCronMissedTicks(ctx, params)
-	if err != nil {
-		return nil, fmt.Errorf("list missed ticks: %w", err)
-	}
-	rows, next := trimPage(rows, pageSize, func(tick genDb.CronMissedTick) (uuid.UUID, time.Time) {
-		return tick.ID, tick.ToAt
-	})
-	missed := make([]*deploymentv1.CronMissedTicks, 0, len(rows))
-	for _, row := range rows {
-		missed = append(missed, &deploymentv1.CronMissedTicks{
-			Region: row.Region,
-			From:   timestamppb.New(row.FromAt),
-			To:     timestamppb.New(row.ToAt),
-			Count:  row.TickCount,
-			Reason: cronMissedReason(row.Reason),
-		})
-	}
-	return &resourcev1.ListCronMissedTicksResponse{Missed: missed, NextPageToken: next}, nil
-}
-
 // visibleCronEnvironment reads a cron job the caller can read and one environment of its workspace.
 func (s *ResourceServer) visibleCronEnvironment(
 	ctx context.Context,
@@ -230,6 +190,12 @@ func cronRunProto(row genDb.CronRun, attempts []genDb.CronRunAttempt, withAttemp
 	}
 	if row.DeploymentID != nil {
 		run.DeploymentId = row.DeploymentID.String()
+	}
+	if row.MissedReason != nil {
+		run.MissedReason = cronMissedReason(*row.MissedReason)
+	}
+	if row.BlockedByRunID != nil {
+		run.BlockedByRunId = row.BlockedByRunID.String()
 	}
 	for _, attempt := range attempts {
 		if attempt.ExitCode != nil {

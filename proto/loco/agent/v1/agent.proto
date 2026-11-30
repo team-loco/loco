@@ -201,26 +201,26 @@ message CronRunAttemptReport {
   string reason = 6 [(buf.validate.field).string.max_len = 256];
 }
 
-// CronMissedReport carries the missed-tick ranges a cron placement holds in its status. The
-// control plane keys a range by its placement's resource, environment and cluster, its reason
-// and its from; a range reported again with the same key replaces the saved to and count.
+// CronMissedReport carries the missed ticks a cron placement holds in its status. The control
+// plane records each scheduled time once per placement; a time reported again is skipped.
 message CronMissedReport {
   string placement_id = 1 [(buf.validate.field).string.uuid = true];
-  repeated CronMissedRange ranges = 2 [(buf.validate.field).repeated = {
+  // At most a day of ticks at the shortest schedule interval; cronMissedLimit in the controller matches it.
+  repeated CronMissedTick ticks = 2 [(buf.validate.field).repeated = {
     min_items: 1
-    max_items: 50
+    max_items: 288
   }];
 }
 
-// CronMissedRange is a run of consecutive scheduled times missed for one reason.
-message CronMissedRange {
-  google.protobuf.Timestamp from = 1 [(buf.validate.field).required = true];
-  google.protobuf.Timestamp to = 2 [(buf.validate.field).required = true];
-  int32 count = 3 [(buf.validate.field).int32.gte = 1];
-  loco.deployment.v1.CronMissedReason reason = 4 [(buf.validate.field).enum = {
+// CronMissedTick is one scheduled time that started no run.
+message CronMissedTick {
+  google.protobuf.Timestamp scheduled_at = 1 [(buf.validate.field).required = true];
+  loco.deployment.v1.CronMissedReason reason = 2 [(buf.validate.field).enum = {
     defined_only: true
     not_in: [0]
   }];
+  // The Job of the run still going at a still-running tick; empty for other reasons.
+  string blocked_by_job_name = 3 [(buf.validate.field).string.max_len = 63];
 }
 
 // StopReason is why the controller stopped a placement revision.
@@ -285,12 +285,11 @@ message CronRunAck {
   loco.deployment.v1.CronRunOutcome outcome = 2;
 }
 
-// CronMissedAck confirms the control plane saved the ranges of a CronMissedReport, each named by
-// its reason, from and to as reported. The controller drops a range of that reason and from whose
-// to is not later than the acked to; a range that grew since keeps its from and is reported again.
+// CronMissedAck confirms the control plane saved the ticks of a CronMissedReport, named by their
+// scheduled times; the agent drops them from the placement's status.
 message CronMissedAck {
   string placement_id = 1;
-  repeated CronMissedRange ranges = 2;
+  repeated google.protobuf.Timestamp scheduled_at = 2;
 }
 
 message Apply {

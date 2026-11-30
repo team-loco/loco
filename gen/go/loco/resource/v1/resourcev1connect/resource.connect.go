@@ -71,9 +71,6 @@ const (
 	ResourceServiceListCronRunsProcedure = "/loco.resource.v1.ResourceService/ListCronRuns"
 	// ResourceServiceGetCronRunProcedure is the procedure name of the ResourceService's GetCronRun RPC.
 	ResourceServiceGetCronRunProcedure = "/loco.resource.v1.ResourceService/GetCronRun"
-	// ResourceServiceListCronMissedTicksProcedure is the procedure name of the ResourceService's
-	// ListCronMissedTicks RPC.
-	ResourceServiceListCronMissedTicksProcedure = "/loco.resource.v1.ResourceService/ListCronMissedTicks"
 	// ResourceServiceTriggerCronRunProcedure is the procedure name of the ResourceService's
 	// TriggerCronRun RPC.
 	ResourceServiceTriggerCronRunProcedure = "/loco.resource.v1.ResourceService/TriggerCronRun"
@@ -198,13 +195,6 @@ var (
 			Procedure:  ResourceServiceGetCronRunProcedure,
 		}
 	})
-	resourceServiceListCronMissedTicksSpec = sync.OnceValue(func() connect.Spec {
-		return connect.Spec{
-			StreamType: connect.StreamTypeUnary,
-			Schema:     v1.File_loco_resource_v1_resource_proto.Services().ByName("ResourceService").Methods().ByName("ListCronMissedTicks"),
-			Procedure:  ResourceServiceListCronMissedTicksProcedure,
-		}
-	})
 	resourceServiceTriggerCronRunSpec = sync.OnceValue(func() connect.Spec {
 		return connect.Spec{
 			StreamType: connect.StreamTypeUnary,
@@ -270,8 +260,6 @@ type ResourceServiceClient interface {
 	ListCronRuns(context.Context, *v1.ListCronRunsRequest) (*v1.ListCronRunsResponse, error)
 	// GetCronRun returns one run with its attempts.
 	GetCronRun(context.Context, *v1.GetCronRunRequest) (*v1.GetCronRunResponse, error)
-	// ListCronMissedTicks lists the scheduled times of a cron job that started no run, newest first.
-	ListCronMissedTicks(context.Context, *v1.ListCronMissedTicksRequest) (*v1.ListCronMissedTicksResponse, error)
 	// TriggerCronRun is Run now: it queues one run in each region the job runs in, or in one
 	// region. A region runs one run at a time, so a queued run starts once the active run ends.
 	// Refused while the job is paused or ten runs already wait in a region.
@@ -282,7 +270,7 @@ type ResourceServiceClient interface {
 	CancelCronRun(context.Context, *v1.CancelCronRunRequest) (*v1.CancelCronRunResponse, error)
 	// SetCronPaused sets CronSpec.paused of one environment, the field loco.yaml's paused writes, so a
 	// later apply of a file without paused: true resumes the job. A paused job starts no scheduled
-	// run and records each scheduled time as missed; a run already going finishes.
+	// run and records no missed runs; a run already going finishes.
 	SetCronPaused(context.Context, *v1.SetCronPausedRequest) (*v1.SetCronPausedResponse, error)
 }
 
@@ -334,8 +322,6 @@ type ResourceServiceHandler interface {
 	ListCronRuns(context.Context, *v1.ListCronRunsRequest) (*v1.ListCronRunsResponse, error)
 	// GetCronRun returns one run with its attempts.
 	GetCronRun(context.Context, *v1.GetCronRunRequest) (*v1.GetCronRunResponse, error)
-	// ListCronMissedTicks lists the scheduled times of a cron job that started no run, newest first.
-	ListCronMissedTicks(context.Context, *v1.ListCronMissedTicksRequest) (*v1.ListCronMissedTicksResponse, error)
 	// TriggerCronRun is Run now: it queues one run in each region the job runs in, or in one
 	// region. A region runs one run at a time, so a queued run starts once the active run ends.
 	// Refused while the job is paused or ten runs already wait in a region.
@@ -346,7 +332,7 @@ type ResourceServiceHandler interface {
 	CancelCronRun(context.Context, *v1.CancelCronRunRequest) (*v1.CancelCronRunResponse, error)
 	// SetCronPaused sets CronSpec.paused of one environment, the field loco.yaml's paused writes, so a
 	// later apply of a file without paused: true resumes the job. A paused job starts no scheduled
-	// run and records each scheduled time as missed; a run already going finishes.
+	// run and records no missed runs; a run already going finishes.
 	SetCronPaused(context.Context, *v1.SetCronPausedRequest) (*v1.SetCronPausedResponse, error)
 }
 
@@ -371,7 +357,6 @@ func RegisterResourceServiceHandler(server *connect.Server, svc ResourceServiceH
 		connect.Method{Spec: resourceServiceTransferPartialSpec(), Handler: adapter.transferPartial},
 		connect.Method{Spec: resourceServiceListCronRunsSpec(), Handler: adapter.listCronRuns},
 		connect.Method{Spec: resourceServiceGetCronRunSpec(), Handler: adapter.getCronRun},
-		connect.Method{Spec: resourceServiceListCronMissedTicksSpec(), Handler: adapter.listCronMissedTicks},
 		connect.Method{Spec: resourceServiceTriggerCronRunSpec(), Handler: adapter.triggerCronRun},
 		connect.Method{Spec: resourceServiceCancelCronRunSpec(), Handler: adapter.cancelCronRun},
 		connect.Method{Spec: resourceServiceSetCronPausedSpec(), Handler: adapter.setCronPaused},
@@ -443,10 +428,6 @@ func (UnimplementedResourceServiceHandler) ListCronRuns(context.Context, *v1.Lis
 
 func (UnimplementedResourceServiceHandler) GetCronRun(context.Context, *v1.GetCronRunRequest) (*v1.GetCronRunResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "loco.resource.v1.ResourceService.GetCronRun is not implemented")
-}
-
-func (UnimplementedResourceServiceHandler) ListCronMissedTicks(context.Context, *v1.ListCronMissedTicksRequest) (*v1.ListCronMissedTicksResponse, error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, "loco.resource.v1.ResourceService.ListCronMissedTicks is not implemented")
 }
 
 func (UnimplementedResourceServiceHandler) TriggerCronRun(context.Context, *v1.TriggerCronRunRequest) (*v1.TriggerCronRunResponse, error) {
@@ -588,14 +569,6 @@ func (c *resourceServiceClient) ListCronRuns(ctx context.Context, req *v1.ListCr
 func (c *resourceServiceClient) GetCronRun(ctx context.Context, req *v1.GetCronRunRequest) (*v1.GetCronRunResponse, error) {
 	var res v1.GetCronRunResponse
 	if err := c.client.CallUnary(ctx, resourceServiceGetCronRunSpec(), req, &res); err != nil {
-		return nil, err
-	}
-	return &res, nil
-}
-
-func (c *resourceServiceClient) ListCronMissedTicks(ctx context.Context, req *v1.ListCronMissedTicksRequest) (*v1.ListCronMissedTicksResponse, error) {
-	var res v1.ListCronMissedTicksResponse
-	if err := c.client.CallUnary(ctx, resourceServiceListCronMissedTicksSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
@@ -813,18 +786,6 @@ func (h resourceServiceHandler) getCronRun(ctx context.Context, _ connect.Spec, 
 		return err
 	}
 	res, err := h.svc.GetCronRun(ctx, &req)
-	if err != nil {
-		return err
-	}
-	return stream.Send(res)
-}
-
-func (h resourceServiceHandler) listCronMissedTicks(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
-	var req v1.ListCronMissedTicksRequest
-	if err := stream.Receive(&req); err != nil {
-		return err
-	}
-	res, err := h.svc.ListCronMissedTicks(ctx, &req)
 	if err != nil {
 		return err
 	}

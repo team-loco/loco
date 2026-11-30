@@ -162,8 +162,8 @@ spec:
                     minLength: 1
                     type: string
                   suspend:
-                    description: 'Suspend pauses the schedule: ticks are recorded
-                      as missed and no run starts.'
+                    description: 'Suspend pauses the schedule: no run starts and no
+                      tick is recorded as missed.'
                     type: boolean
                   timeZone:
                     description: TimeZone is the IANA zone the schedule is read in;
@@ -437,18 +437,18 @@ spec:
                     format: date-time
                     type: string
                   missed:
-                    description: Missed holds the missed ranges the control plane
-                      has not acknowledged, oldest first.
+                    description: Missed holds the missed ticks the control plane has
+                      not acknowledged, oldest first.
                     items:
-                      description: CronMissedRange is a run of consecutive missed
-                        ticks with one reason.
+                      description: CronMissedTick is one scheduled tick that started
+                        no run.
                       properties:
-                        count:
-                          format: int32
-                          minimum: 1
-                          type: integer
-                        from:
+                        at:
                           format: date-time
+                          type: string
+                        blockedBy:
+                          description: BlockedBy is the Job of the run still going
+                            at a StillRunning tick.
                           type: string
                         reason:
                           description: CronMissedReason is why a scheduled tick started
@@ -456,20 +456,14 @@ spec:
                           enum:
                           - ClusterDown
                           - StillRunning
-                          - Paused
                           - Backlog
                           - ScheduleChanged
                           type: string
-                        to:
-                          format: date-time
-                          type: string
                       required:
-                      - count
-                      - from
+                      - at
                       - reason
-                      - to
                       type: object
-                    maxItems: 50
+                    maxItems: 288
                     type: array
                   nextTick:
                     description: NextTick is the next scheduled tick; unset while

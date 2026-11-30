@@ -1,9 +1,17 @@
 import { create } from "@bufbuild/protobuf";
 import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import { describe, expect, test } from "bun:test";
-import { CronRunOutcome, CronRunSchema } from "@gen/loco/deployment/v1/cron_pb";
+import { CronMissedReason, CronRunOutcome, CronRunSchema } from "@gen/loco/deployment/v1/cron_pb";
 
-import { durationLabel, filterOutcomes, logWindow, relativeLabel, runDurationMs, runLogQuery } from "./runs";
+import {
+	durationLabel,
+	filterOutcomes,
+	logWindow,
+	relativeLabel,
+	runDurationMs,
+	runLogQuery,
+	triggerLabel,
+} from "./runs";
 
 describe("filterOutcomes", () => {
 	test("groups the failing outcomes and lists every run for All", () => {
@@ -11,6 +19,17 @@ describe("filterOutcomes", () => {
 		expect(filterOutcomes("queued")).toEqual([CronRunOutcome.PENDING]);
 		expect(filterOutcomes("all")).toEqual([]);
 		expect(filterOutcomes("unknown")).toEqual([]);
+	});
+});
+
+describe("triggerLabel", () => {
+	test("says why a missed run started none, naming the run still going", () => {
+		const missed = { outcome: CronRunOutcome.MISSED, missedReason: CronMissedReason.STILL_RUNNING };
+		expect(triggerLabel(create(CronRunSchema, missed))).toBe("The previous run was still going");
+		const blocked = create(CronRunSchema, { ...missed, blockedByRunId: "019a6f3e-8c2b-7d41-9e5f-3b2a1c0d9e8f" });
+		expect(triggerLabel(blocked)).toBe("Run 1c0d9e8f was still going");
+		const down = create(CronRunSchema, { outcome: CronRunOutcome.MISSED, missedReason: CronMissedReason.CLUSTER_DOWN });
+		expect(triggerLabel(down)).toBe("The cluster was down");
 	});
 });
 

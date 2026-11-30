@@ -45,7 +45,6 @@ import { createDeployments } from "@/pages/resource/redeploy";
 import { Switcher } from "@/pages/resource/ResourceHeader";
 import { SpecDialogContent } from "@/pages/resource/SpecDialog";
 
-import { CronMissed } from "./CronMissed";
 import { runLogQuery } from "./runs";
 import { CronRuns, RUN_PARAMS } from "./CronRuns";
 import { CronRunSheet } from "./CronRunSheet";
@@ -280,7 +279,6 @@ export function CronPage({
 								onCancel={(id) => void actions.cancelRun(id)}
 							/>
 							<CronRuns resourceId={resource.id} environmentId={envId} regions={regionNames} nowMs={nowMs} />
-							<CronMissed resourceId={resource.id} environmentId={envId} showRegion={regionNames.length > 1} />
 						</>
 					)}
 					<DeploymentsSection
@@ -314,6 +312,7 @@ export function CronPage({
 				canceling={actions.pending}
 				logsHref={runLogsLink}
 				onCancel={(id) => void actions.cancelRun(id)}
+				onOpenRun={(id) => void setParams({ run: id })}
 				onClose={() => void setParams({ run: null })}
 			/>
 			<Dialog

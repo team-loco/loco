@@ -4,7 +4,6 @@ import {
 	cancelCronRun,
 	getCronRun,
 	getResource,
-	listCronMissedTicks,
 	listCronRuns,
 	setCronPaused,
 	triggerCronRun,
@@ -25,7 +24,6 @@ export function useCronActions(resourceId: string, environmentId: string, name: 
 		const keys = [
 			createConnectQueryKey({ schema: getResource, cardinality: undefined, transport }),
 			createConnectQueryKey({ schema: listCronRuns, cardinality: undefined, transport }),
-			createConnectQueryKey({ schema: listCronMissedTicks, cardinality: undefined, transport }),
 			createConnectQueryKey({ schema: getCronRun, cardinality: undefined, transport }),
 		];
 		await Promise.all(

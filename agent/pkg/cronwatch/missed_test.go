@@ -19,28 +19,16 @@ import (
 
 var errStatusUnavailable = errors.New("status write unavailable")
 
-func missedRange(reason locoControllerV1.CronMissedReason, from, to time.Time) locoControllerV1.CronMissedRange {
-	return locoControllerV1.CronMissedRange{
-		From:   metav1.NewTime(from),
-		To:     metav1.NewTime(to),
-		Count:  1,
-		Reason: reason,
+func TestMissedAckDropsOnlyTheSavedTicksAndRetriesAFailedWrite(t *testing.T) {
+	saved := locoControllerV1.CronMissedTick{
+		At:     metav1.NewTime(testTick),
+		Reason: locoControllerV1.CronMissedClusterDown,
 	}
-}
-
-func savedRange(held locoControllerV1.CronMissedRange, to time.Time) *agentv1.CronMissedRange {
-	return &agentv1.CronMissedRange{
-		From: timestamppb.New(held.From.Time), To: timestamppb.New(to), Count: held.Count,
-		Reason: missedReason(held.Reason),
+	unsaved := locoControllerV1.CronMissedTick{
+		At: metav1.NewTime(testTick.Add(time.Hour)), Reason: locoControllerV1.CronMissedBacklog,
 	}
-}
-
-func TestMissedAckDropsOnlyTheRangesItCoversAndRetriesAFailedWrite(t *testing.T) {
-	saved := missedRange(locoControllerV1.CronMissedPaused, testTick, testTick.Add(time.Minute))
-	grown := missedRange(locoControllerV1.CronMissedClusterDown, testTick.Add(time.Hour), testTick.Add(2*time.Hour))
-	unreported := missedRange(locoControllerV1.CronMissedBacklog, testTick.Add(3*time.Hour), testTick.Add(3*time.Hour))
 	app := cronApp(testTick)
-	app.Status.Cron.Missed = []locoControllerV1.CronMissedRange{saved, grown, unreported}
+	app.Status.Cron.Missed = []locoControllerV1.CronMissedTick{saved, unsaved}
 	scheme, err := kube.NewScheme()
 	if err != nil {
 		t.Fatal(err)
@@ -62,23 +50,22 @@ func TestMissedAckDropsOnlyTheRangesItCoversAndRetriesAFailedWrite(t *testing.T)
 		}).Build()
 	w := New(c, testAgentNamespace)
 
-	w.AcknowledgeMissed(&agentv1.CronMissedAck{PlacementId: testPlacementID, Ranges: []*agentv1.CronMissedRange{
-		savedRange(saved, saved.To.Time),
-		savedRange(grown, testTick.Add(time.Hour+time.Minute)),
-	}})
+	w.AcknowledgeMissed(&agentv1.CronMissedAck{
+		PlacementId: testPlacementID, ScheduledAt: []*timestamppb.Timestamp{timestamppb.New(testTick)},
+	})
 	w.clearMissed(t.Context())
-	if got := heldMissed(t, c); len(got) != 3 {
-		t.Fatalf("missed after a failed write = %+v, want all three ranges", got)
+	if got := heldMissed(t, c); len(got) != 2 {
+		t.Fatalf("missed after a failed write = %+v, want both ticks", got)
 	}
 	w.clearMissed(t.Context())
 
 	got := heldMissed(t, c)
-	if len(got) != 2 || got[0].Reason != grown.Reason || got[1].Reason != unreported.Reason {
-		t.Fatalf("missed after the ack = %+v, want the grown and the unreported range", got)
+	if len(got) != 1 || !got[0].At.Equal(&unsaved.At) {
+		t.Fatalf("missed after the ack = %+v, want only the unsaved tick", got)
 	}
 }
 
-func heldMissed(t *testing.T, c client.Client) []locoControllerV1.CronMissedRange {
+func heldMissed(t *testing.T, c client.Client) []locoControllerV1.CronMissedTick {
 	t.Helper()
 	live := &locoControllerV1.Application{}
 	key := client.ObjectKey{Namespace: testAgentNamespace, Name: locoControllerV1.ApplicationName(testPlacementID)}

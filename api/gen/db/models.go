@@ -194,7 +194,6 @@ type CronMissedReason string
 const (
 	CronMissedReasonClusterDown     CronMissedReason = "cluster_down"
 	CronMissedReasonStillRunning    CronMissedReason = "still_running"
-	CronMissedReasonPaused          CronMissedReason = "paused"
 	CronMissedReasonBacklog         CronMissedReason = "backlog"
 	CronMissedReasonScheduleChanged CronMissedReason = "schedule_changed"
 )
@@ -243,6 +242,7 @@ const (
 	CronRunOutcomeFailed    CronRunOutcome = "failed"
 	CronRunOutcomeTimedOut  CronRunOutcome = "timed_out"
 	CronRunOutcomeCanceled  CronRunOutcome = "canceled"
+	CronRunOutcomeMissed    CronRunOutcome = "missed"
 )
 
 func (e *CronRunOutcome) Scan(src interface{}) error {
@@ -1120,38 +1120,27 @@ type ClusterHeartbeat struct {
 	HealthMessage          string     `json:"healthMessage"`
 }
 
-type CronMissedTick struct {
-	ID            uuid.UUID        `json:"id"`
-	ResourceID    uuid.UUID        `json:"resourceId"`
-	EnvironmentID uuid.UUID        `json:"environmentId"`
-	ClusterID     uuid.UUID        `json:"clusterId"`
-	Region        string           `json:"region"`
-	Reason        CronMissedReason `json:"reason"`
-	FromAt        time.Time        `json:"fromAt"`
-	ToAt          time.Time        `json:"toAt"`
-	TickCount     int32            `json:"tickCount"`
-	CreatedAt     time.Time        `json:"createdAt"`
-}
-
 type CronRun struct {
-	ID                 uuid.UUID      `json:"id"`
-	ResourceID         uuid.UUID      `json:"resourceId"`
-	EnvironmentID      uuid.UUID      `json:"environmentId"`
-	ClusterID          uuid.UUID      `json:"clusterId"`
-	Region             string         `json:"region"`
-	DeploymentID       *uuid.UUID     `json:"deploymentId"`
-	JobUid             *string        `json:"jobUid"`
-	JobName            string         `json:"jobName"`
-	Trigger            CronRunTrigger `json:"trigger"`
-	RequestedByAuditID *uuid.UUID     `json:"requestedByAuditId"`
-	CanceledByAuditID  *uuid.UUID     `json:"canceledByAuditId"`
-	ScheduledAt        time.Time      `json:"scheduledAt"`
-	StartedAt          *time.Time     `json:"startedAt"`
-	FinishedAt         *time.Time     `json:"finishedAt"`
-	Outcome            CronRunOutcome `json:"outcome"`
-	Message            string         `json:"message"`
-	CreatedAt          time.Time      `json:"createdAt"`
-	UpdatedAt          time.Time      `json:"updatedAt"`
+	ID                 uuid.UUID         `json:"id"`
+	ResourceID         uuid.UUID         `json:"resourceId"`
+	EnvironmentID      uuid.UUID         `json:"environmentId"`
+	ClusterID          uuid.UUID         `json:"clusterId"`
+	Region             string            `json:"region"`
+	DeploymentID       *uuid.UUID        `json:"deploymentId"`
+	JobUid             *string           `json:"jobUid"`
+	JobName            string            `json:"jobName"`
+	Trigger            CronRunTrigger    `json:"trigger"`
+	RequestedByAuditID *uuid.UUID        `json:"requestedByAuditId"`
+	CanceledByAuditID  *uuid.UUID        `json:"canceledByAuditId"`
+	ScheduledAt        time.Time         `json:"scheduledAt"`
+	StartedAt          *time.Time        `json:"startedAt"`
+	FinishedAt         *time.Time        `json:"finishedAt"`
+	Outcome            CronRunOutcome    `json:"outcome"`
+	Message            string            `json:"message"`
+	MissedReason       *CronMissedReason `json:"missedReason"`
+	BlockedByRunID     *uuid.UUID        `json:"blockedByRunId"`
+	CreatedAt          time.Time         `json:"createdAt"`
+	UpdatedAt          time.Time         `json:"updatedAt"`
 }
 
 type CronRunAttempt struct {

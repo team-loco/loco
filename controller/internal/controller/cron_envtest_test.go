@@ -112,8 +112,13 @@ func (f *cronFixture) job(name string) *batchv1.Job {
 	return job
 }
 
-func (f *cronFixture) missed() []locov1alpha1.CronMissedRange {
-	return f.app.Status.Cron.Missed
+// missed describes the missed ticks status holds, as missedTicks does.
+func (f *cronFixture) missed() []string {
+	described := make([]string, 0, len(f.app.Status.Cron.Missed))
+	for _, t := range f.app.Status.Cron.Missed {
+		described = append(described, missedTicks(t.Reason, t.BlockedBy, t.At.Time)...)
+	}
+	return described
 }
 
 // runPod stands in for the Job controller and kubelet: a pod of the Job in the given phase.
@@ -306,8 +311,7 @@ var _ = Describe("Cron applications", func() {
 		jobs := f.jobs()
 		Expect(jobs).To(HaveLen(1))
 		Expect(jobs[0].Name).To(Equal(cronJobName(f.app, tick(10))))
-		Expect(f.missed()).To(HaveLen(1))
-		Expect(f.missed()[0]).To(missedRange(tick(5), tick(5), 1, locov1alpha1.CronMissedClusterDown))
+		Expect(f.missed()).To(Equal(missedTicks(locov1alpha1.CronMissedClusterDown, "", tick(5))))
 	})
 
 	It("fails a former leader's status write instead of starting a second run", func() {
@@ -330,7 +334,9 @@ var _ = Describe("Cron applications", func() {
 		jobs := f.jobs()
 		Expect(jobs).To(HaveLen(1))
 		Expect(jobs[0].Name).To(Equal(cronJobName(f.app, tick(60))))
-		Expect(f.missed()).To(ConsistOf(missedRange(tick(5), tick(55), 11, locov1alpha1.CronMissedClusterDown)))
+		Expect(f.missed()).To(HaveLen(11))
+		Expect(f.missed()[0]).To(Equal(missedTicks(locov1alpha1.CronMissedClusterDown, "", tick(5))[0]))
+		Expect(f.missed()[10]).To(Equal(missedTicks(locov1alpha1.CronMissedClusterDown, "", tick(55))[0]))
 	})
 
 	It("starts nothing when even the newest missed tick is too late", func() {
@@ -338,7 +344,9 @@ var _ = Describe("Cron applications", func() {
 		f.reconcile()
 		f.at(tick(200)).reconcile()
 		Expect(f.jobs()).To(BeEmpty())
-		Expect(f.missed()).To(ConsistOf(missedRange(tick(60), tick(180), 3, locov1alpha1.CronMissedClusterDown)))
+		Expect(
+			f.missed(),
+		).To(Equal(missedTicks(locov1alpha1.CronMissedClusterDown, "", tick(60), tick(120), tick(180))))
 		Expect(f.app.Status.Cron.NextTick.Time).To(BeTemporally("==", tick(240)))
 	})
 
@@ -348,7 +356,7 @@ var _ = Describe("Cron applications", func() {
 		f.update(func(spec *locov1alpha1.CronSpec) { spec.Schedule = "0 * * * *" })
 		f.at(tick(12)).reconcile()
 		Expect(f.jobs()).To(BeEmpty())
-		Expect(f.missed()).To(ConsistOf(missedRange(tick(5), tick(10), 2, locov1alpha1.CronMissedScheduleChanged)))
+		Expect(f.missed()).To(Equal(missedTicks(locov1alpha1.CronMissedScheduleChanged, "", tick(5), tick(10))))
 		Expect(f.app.Status.Cron.LastTick.Time).To(BeTemporally("==", tick(12)))
 		Expect(f.app.Status.Cron.NextTick.Time).To(BeTemporally("==", tick(60)))
 	})
@@ -363,7 +371,7 @@ var _ = Describe("Cron applications", func() {
 		f.update(func(spec *locov1alpha1.CronSpec) { spec.ManualRuns = []string{"run-1"} })
 		f.reconcile()
 		Expect(f.jobs()).To(HaveLen(1), "neither the tick nor Run now starts while a run is active")
-		Expect(f.missed()).To(ConsistOf(missedRange(tick(10), tick(10), 1, locov1alpha1.CronMissedStillRunning)))
+		Expect(f.missed()).To(Equal(missedTicks(locov1alpha1.CronMissedStillRunning, scheduled.Name, tick(10))))
 
 		runPod(scheduled, "a", corev1.PodSucceeded, 0)
 		endJob(scheduled, batchv1.JobComplete, "CompletionsReached")
@@ -380,7 +388,10 @@ var _ = Describe("Cron applications", func() {
 
 		f.at(tick(15).Add(5 * time.Second)).reconcile()
 		Expect(f.jobs()).To(HaveLen(2))
-		Expect(f.missed()).To(ConsistOf(missedRange(tick(10), tick(15), 2, locov1alpha1.CronMissedStillRunning)))
+		Expect(f.missed()).To(Equal(append(
+			missedTicks(locov1alpha1.CronMissedStillRunning, scheduled.Name, tick(10)),
+			missedTicks(locov1alpha1.CronMissedStillRunning, manual.Name, tick(15))...,
+		)))
 
 		f.update(func(spec *locov1alpha1.CronSpec) { spec.ManualRuns = nil })
 		f.reconcile()
@@ -493,7 +504,7 @@ var _ = Describe("Cron applications", func() {
 			To(HaveKeyWithValue(locov1alpha1.AnnotationCronOutcome, string(locov1alpha1.CronTimedOut)))
 	})
 
-	It("records ticks while paused and plans no next tick", func() {
+	It("records no ticks while paused and plans no next tick", func() {
 		f := newCronFixture("paused", "*/5 * * * *")
 		f.reconcile()
 		f.update(func(spec *locov1alpha1.CronSpec) {
@@ -502,12 +513,13 @@ var _ = Describe("Cron applications", func() {
 		})
 		result := f.at(tick(6)).reconcile()
 		Expect(f.jobs()).To(BeEmpty())
-		Expect(f.missed()).To(ConsistOf(missedRange(tick(5), tick(5), 1, locov1alpha1.CronMissedPaused)))
+		Expect(f.missed()).To(BeEmpty())
+		Expect(f.app.Status.Cron.LastTick.Time).To(BeTemporally("==", tick(5)))
 		Expect(f.app.Status.Cron.NextTick).To(BeNil())
-		Expect(result.RequeueAfter).To(Equal(tick(10).Sub(tick(6))), "a paused job still wakes to record its ticks")
+		Expect(result.RequeueAfter).To(Equal(tick(10).Sub(tick(6))), "a paused job still wakes to move its cursor")
 	})
 
-	It("starts the first tick after a resume and records the paused ones as paused", func() {
+	It("starts the first tick after a resume and records none of the paused ones", func() {
 		f := newCronFixture("resume", "*/5 * * * *")
 		f.reconcile()
 		f.update(func(spec *locov1alpha1.CronSpec) { spec.Suspend = true })
@@ -519,7 +531,7 @@ var _ = Describe("Cron applications", func() {
 		Expect(f.jobs()).To(BeEmpty())
 		f.at(tick(15).Add(5 * time.Second)).reconcile()
 		Expect(f.jobs()).To(HaveLen(1))
-		Expect(f.missed()).To(ConsistOf(missedRange(tick(5), tick(10), 2, locov1alpha1.CronMissedPaused)))
+		Expect(f.missed()).To(BeEmpty())
 	})
 
 	It("stops a Run now the control plane dropped while it ran, and releases it once it ends", func() {
@@ -555,7 +567,7 @@ var _ = Describe("Cron applications", func() {
 		}
 		f.at(tick(5).Add(10 * time.Second)).reconcile()
 		Expect(f.jobs()).To(HaveLen(cronBacklog))
-		Expect(f.missed()).To(ConsistOf(missedRange(tick(5), tick(5), 1, locov1alpha1.CronMissedBacklog)))
+		Expect(f.missed()).To(Equal(missedTicks(locov1alpha1.CronMissedBacklog, "", tick(5))))
 	})
 
 	It("cancels unfinished runs on deletion and waits until every Job is reported", func() {
@@ -617,15 +629,11 @@ var _ = Describe("Cron applications", func() {
 	})
 })
 
-// missedRange matches a missed range by its bounds, count and reason.
-func missedRange(from, to time.Time, count int32, reason locov1alpha1.CronMissedReason) OmegaMatcher {
-	return WithTransform(func(r locov1alpha1.CronMissedRange) string {
-		return fmt.Sprintf(
-			"%s..%s x%d %s",
-			r.From.UTC().Format(time.RFC3339),
-			r.To.UTC().Format(time.RFC3339),
-			r.Count,
-			r.Reason,
-		)
-	}, Equal(fmt.Sprintf("%s..%s x%d %s", from.Format(time.RFC3339), to.Format(time.RFC3339), count, reason)))
+// missedTicks describes missed ticks at the given times, each with reason and blockedBy.
+func missedTicks(reason locov1alpha1.CronMissedReason, blockedBy string, at ...time.Time) []string {
+	described := make([]string, 0, len(at))
+	for _, t := range at {
+		described = append(described, fmt.Sprintf("%s %s %s", t.UTC().Format(time.RFC3339), reason, blockedBy))
+	}
+	return described
 }

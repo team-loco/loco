@@ -37,13 +37,15 @@ CREATE TYPE resource_type AS ENUM (
 );
 
 -- Where a cron job's run stands; it only moves forward, from pending or running to one terminal outcome.
+-- A missed run is a scheduled time that started no run; it is terminal from the start.
 CREATE TYPE cron_run_outcome AS ENUM (
     'pending',
     'running',
     'succeeded',
     'failed',
     'timed_out',
-    'canceled'
+    'canceled',
+    'missed'
 );
 
 -- +goose StatementBegin
@@ -58,7 +60,6 @@ CREATE TYPE cron_run_trigger AS ENUM ('schedule', 'manual');
 CREATE TYPE cron_missed_reason AS ENUM (
     'cluster_down',
     'still_running',
-    'paused',
     'backlog',
     'schedule_changed'
 );
@@ -452,10 +453,22 @@ CREATE TABLE
         finished_at TIMESTAMPTZ,
         outcome cron_run_outcome NOT NULL,
         message TEXT NOT NULL DEFAULT '',
+        missed_reason cron_missed_reason,
+        -- the run still going when a still_running missed run was due
+        blocked_by_run_id UUID REFERENCES cron_runs (id) ON DELETE SET NULL,
         created_at TIMESTAMPTZ NOT NULL DEFAULT NOW (),
         updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW (),
-        CHECK (trigger = 'manual' OR job_uid IS NOT NULL)
+        CHECK (trigger = 'manual' OR outcome = 'missed' OR job_uid IS NOT NULL),
+        CHECK ((outcome = 'missed') = (missed_reason IS NOT NULL)),
+        CHECK (blocked_by_run_id IS NULL OR missed_reason = 'still_running')
     );
+
+-- A scheduled time is missed once per placement, however often its cluster reports it.
+CREATE UNIQUE INDEX idx_cron_runs_missed ON cron_runs (resource_id, environment_id, cluster_id, scheduled_at)
+WHERE
+    outcome = 'missed';
+
+CREATE INDEX idx_cron_runs_blocked_by_run_id ON cron_runs (blocked_by_run_id);
 
 CREATE INDEX idx_cron_runs_resource_environment_scheduled ON cron_runs (resource_id, environment_id, scheduled_at DESC, id DESC);
 
@@ -485,29 +498,6 @@ CREATE TABLE
         reason TEXT NOT NULL DEFAULT '',
         PRIMARY KEY (run_id, pod_uid)
     );
-
--- Scheduled times of a cron job in one region that started no run, as ranges of one reason. A
--- range is keyed by its start, so a range the cluster reports again as it grows updates in place.
-CREATE TABLE
-    cron_missed_ticks (
-        id UUID PRIMARY KEY DEFAULT uuidv7 (),
-        resource_id UUID NOT NULL REFERENCES resources (id) ON DELETE CASCADE,
-        environment_id UUID NOT NULL REFERENCES environments (id) ON DELETE CASCADE,
-        cluster_id UUID NOT NULL REFERENCES clusters (id) ON DELETE CASCADE,
-        region TEXT NOT NULL,
-        reason cron_missed_reason NOT NULL,
-        from_at TIMESTAMPTZ NOT NULL,
-        to_at TIMESTAMPTZ NOT NULL CHECK (to_at >= from_at),
-        tick_count INT NOT NULL CHECK (tick_count > 0),
-        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW (),
-        UNIQUE (resource_id, environment_id, cluster_id, reason, from_at)
-    );
-
-CREATE INDEX idx_cron_missed_ticks_resource_environment_to ON cron_missed_ticks (resource_id, environment_id, to_at DESC, id DESC);
-
-CREATE INDEX idx_cron_missed_ticks_cluster_id ON cron_missed_ticks (cluster_id);
-
-CREATE INDEX idx_cron_missed_ticks_environment_id ON cron_missed_ticks (environment_id);
 
 -- +goose StatementBegin
 CREATE FUNCTION resource_suspended (resource UUID) RETURNS BOOLEAN LANGUAGE sql STABLE AS $$
@@ -902,7 +892,6 @@ DROP VIEW IF EXISTS live_deployment_placements;
 DROP VIEW IF EXISTS observed_placement_rollouts;
 DROP FUNCTION IF EXISTS resource_suspended;
 DROP TABLE IF EXISTS placement_windows;
-DROP TABLE IF EXISTS cron_missed_ticks;
 DROP TABLE IF EXISTS cron_run_attempts;
 DROP TABLE IF EXISTS cron_runs;
 DROP TABLE IF EXISTS placements;

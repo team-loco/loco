@@ -157,7 +157,7 @@ type Querier interface {
 	GetClusterCapacityReport(ctx context.Context, clusterID uuid.UUID) (GetClusterCapacityReportRow, error)
 	GetClusterRole(ctx context.Context, id uuid.UUID) (ClusterRole, error)
 	GetClusterSyncGeneration(ctx context.Context, id uuid.UUID) (int64, error)
-	// Cron job runs, attempts and missed ticks.
+	// Cron job runs and attempts.
 	// The placement a cron report names, with its resource locked, when the reporting cluster holds it.
 	GetCronPlacement(ctx context.Context, arg GetCronPlacementParams) (GetCronPlacementRow, error)
 	GetCronRun(ctx context.Context, id uuid.UUID) (CronRun, error)
@@ -221,6 +221,9 @@ type Querier interface {
 	InsertDeploymentActivity(ctx context.Context, arg InsertDeploymentActivityParams) error
 	InsertEnvironmentKey(ctx context.Context, arg InsertEnvironmentKeyParams) (EnvironmentKey, error)
 	InsertEvent(ctx context.Context, arg InsertEventParams) (int64, error)
+	// Records the scheduled times a placement missed, skipping times already recorded, and returns the
+	// new ones. A still_running time names the run whose Job was still going, when that run is saved.
+	InsertMissedCronRuns(ctx context.Context, arg InsertMissedCronRunsParams) ([]InsertMissedCronRunsRow, error)
 	IsBuildDigestLive(ctx context.Context, arg IsBuildDigestLiveParams) (bool, error)
 	IsLiveRegion(ctx context.Context, region string) (bool, error)
 	IsOrgMember(ctx context.Context, arg IsOrgMemberParams) (bool, error)
@@ -260,7 +263,6 @@ type Querier interface {
 	// The runs a cron job's placements carry down: Run now requests not yet finished, and running
 	// runs whose cancel was requested, each on the cluster that holds its placement.
 	ListCronDesiredRuns(ctx context.Context, arg ListCronDesiredRunsParams) ([]ListCronDesiredRunsRow, error)
-	ListCronMissedTicks(ctx context.Context, arg ListCronMissedTicksParams) ([]CronMissedTick, error)
 	// The newest finished run and the running run of each region of the cron jobs.
 	ListCronRegionRuns(ctx context.Context, resourceIds []uuid.UUID) ([]CronRun, error)
 	ListCronRunAttempts(ctx context.Context, runIds []uuid.UUID) ([]CronRunAttempt, error)
@@ -417,9 +419,7 @@ type Querier interface {
 	// build, image are gone: the sweepers find what to delete through these rows. The image
 	// sweeper treats a failed or canceled build's tags like those of a missing row.
 	PruneBuildHistory(ctx context.Context, arg PruneBuildHistoryParams) (int64, error)
-	// Deletes the cron job's missed ranges in the environment past the newest keep.
-	PruneCronMissedTicks(ctx context.Context, arg PruneCronMissedTicksParams) error
-	// Deletes the cron job's finished runs in the environment past the newest keep finished ones,
+	// Deletes the cron job's finished and missed runs in the environment past the newest keep of them,
 	// except each region's newest run that decided its status.
 	PruneCronRunHistory(ctx context.Context, arg PruneCronRunHistoryParams) (int64, error)
 	// Deletes the resource's deployments in the environment past the newest keep, except unfinished
@@ -510,9 +510,6 @@ type Querier interface {
 	UpdateUserProfile(ctx context.Context, arg UpdateUserProfileParams) (User, error)
 	UpdateWorkspace(ctx context.Context, arg UpdateWorkspaceParams) error
 	UpdateWorkspaceWebhook(ctx context.Context, arg UpdateWorkspaceWebhookParams) (Webhook, error)
-	// Records a missed range, keyed by its start; a range reported again as it grows takes the
-	// reported end and count.
-	UpsertCronMissedTicks(ctx context.Context, arg UpsertCronMissedTicksParams) (bool, error)
 	UpsertCronRunAttempt(ctx context.Context, arg UpsertCronRunAttemptParams) error
 	UpsertInstallWebhook(ctx context.Context, arg UpsertInstallWebhookParams) error
 	UpsertOrgLimitOverrides(ctx context.Context, arg UpsertOrgLimitOverridesParams) (OrgLimitOverride, error)

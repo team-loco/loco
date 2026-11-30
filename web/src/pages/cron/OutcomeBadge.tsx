@@ -11,6 +11,7 @@ const OUTCOMES: Partial<Record<CronRunOutcome, StatusStyle>> = {
 	[CronRunOutcome.FAILED]: { label: "Failed", glyph: "err" },
 	[CronRunOutcome.TIMED_OUT]: { label: "Timed out", glyph: "err" },
 	[CronRunOutcome.CANCELED]: { label: "Canceled", glyph: "off" },
+	[CronRunOutcome.MISSED]: { label: "Missed", glyph: "warn" },
 };
 
 export function OutcomeBadge({ outcome }: { outcome: CronRunOutcome }) {

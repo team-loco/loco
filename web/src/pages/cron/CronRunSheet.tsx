@@ -3,7 +3,7 @@ import { ScrollTextIcon, XIcon } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router";
 import { LogOrder } from "@gen/loco/observability/v1/observability_pb";
-import type { CronRun, CronRunAttempt } from "@gen/loco/deployment/v1/cron_pb";
+import { CronRunOutcome, type CronRun, type CronRunAttempt } from "@gen/loco/deployment/v1/cron_pb";
 import { getCronRun } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
 
 import { Button } from "@/components/design/Button";
@@ -105,6 +105,7 @@ function RunBody({
 	canceling,
 	logsHref,
 	onCancel,
+	onOpenRun,
 }: {
 	run: CronRun;
 	resourceId: string;
@@ -115,6 +116,7 @@ function RunBody({
 	canceling: boolean;
 	logsHref: (runId: string, from: number, to: number) => string | undefined;
 	onCancel: (runId: string) => void;
+	onOpenRun: (runId: string) => void;
 }) {
 	const pref = useTimePreferences();
 	const [picked, setPicked] = useState<string | null>(null);
@@ -136,7 +138,19 @@ function RunBody({
 				<Fact term="Region">
 					<span className="font-mono text-[12.5px]">{run.region}</span>
 				</Fact>
-				<Fact term="Started by">{triggerLabel(run)}</Fact>
+				<Fact term={run.outcome === CronRunOutcome.MISSED ? "Missed because" : "Started by"}>{triggerLabel(run)}</Fact>
+				{run.blockedByRunId !== "" && (
+					<Fact term="Blocking run">
+						<Button
+							variant="link"
+							onClick={() => {
+								onOpenRun(run.blockedByRunId);
+							}}
+						>
+							Run {formatShortId(run.blockedByRunId)}
+						</Button>
+					</Fact>
+				)}
 				<Fact term="Scheduled">{when(run.scheduledAt)}</Fact>
 				<Fact term="Started">{when(run.startedAt)}</Fact>
 				<Fact term="Finished">{when(run.finishedAt)}</Fact>
@@ -235,6 +249,12 @@ function RunBody({
 	);
 }
 
+/** The run's Job, or why it has none. */
+function sheetDescription(run: CronRun | undefined): string {
+	if (run?.outcome === CronRunOutcome.MISSED) return "Started no run";
+	return run?.jobName === undefined || run.jobName === "" ? "Waiting for its cluster" : run.jobName;
+}
+
 /** One run of a cron job: its facts, attempts with exit codes and the logs of each attempt. */
 export function CronRunSheet({
 	runId,
@@ -246,6 +266,7 @@ export function CronRunSheet({
 	canceling,
 	logsHref,
 	onCancel,
+	onOpenRun,
 	onClose,
 }: {
 	runId: string | null;
@@ -257,6 +278,7 @@ export function CronRunSheet({
 	canceling: boolean;
 	logsHref: (runId: string, from: number, to: number) => string | undefined;
 	onCancel: (runId: string) => void;
+	onOpenRun: (runId: string) => void;
 	onClose: () => void;
 }) {
 	const query = useQuery(
@@ -283,7 +305,7 @@ export function CronRunSheet({
 							Run {runId === null ? "" : formatShortId(runId)}
 						</SheetTitle>
 						<SheetDescription className="truncate font-mono text-[12px] text-fg3">
-							{run?.jobName === undefined || run.jobName === "" ? "Waiting for its cluster" : run.jobName}
+							{sheetDescription(run)}
 						</SheetDescription>
 					</div>
 				</SheetHeader>
@@ -307,6 +329,7 @@ export function CronRunSheet({
 						canceling={canceling}
 						logsHref={logsHref}
 						onCancel={onCancel}
+						onOpenRun={onOpenRun}
 					/>
 				)}
 			</SheetContent>

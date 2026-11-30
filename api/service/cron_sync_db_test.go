@@ -246,36 +246,80 @@ SELECT w.org_id, 2, 'test' FROM resources r JOIN workspaces w ON w.id = r.worksp
 	}
 }
 
-func TestCronMissedRangesUpsertByStart(t *testing.T) {
+func (f *cronFixture) recordMissed(t *testing.T, ticks ...*agentv1.CronMissedTick) {
+	t.Helper()
+	report := &agentv1.CronMissedReport{PlacementId: f.placementID.String(), Ticks: ticks}
+	if err := f.server.recordCronMissed(context.Background(), f.clusterID, f.generation, report); err != nil {
+		t.Fatalf("record missed: %v", err)
+	}
+}
+
+func missedTick(at time.Time, reason deploymentv1.CronMissedReason, blockedBy string) *agentv1.CronMissedTick {
+	return &agentv1.CronMissedTick{ScheduledAt: timestamppb.New(at), Reason: reason, BlockedByJobName: blockedBy}
+}
+
+func TestMissedCronRunsAreRecordedOncePerScheduledTime(t *testing.T) {
 	t.Parallel()
 	f := newCronFixture(t)
-	ctx := context.Background()
-	from := time.Now().Truncate(time.Minute)
-	missed := func(to time.Time, count int32) *agentv1.CronMissedReport {
-		return &agentv1.CronMissedReport{PlacementId: f.placementID.String(), Ranges: []*agentv1.CronMissedRange{{
-			From: timestamppb.New(from), To: timestamppb.New(to), Count: count,
-			Reason: deploymentv1.CronMissedReason_CRON_MISSED_REASON_STILL_RUNNING,
-		}}}
+	tick := time.Now().Truncate(time.Minute)
+	running := f.report("job-1", cronRunning, tick)
+	f.record(t, running)
+	stillRunning := deploymentv1.CronMissedReason_CRON_MISSED_REASON_STILL_RUNNING
+	ticks := []*agentv1.CronMissedTick{
+		missedTick(tick.Add(time.Minute), stillRunning, running.GetJobName()),
+		missedTick(tick.Add(2*time.Minute), stillRunning, running.GetJobName()),
+		missedTick(tick.Add(3*time.Minute), deploymentv1.CronMissedReason_CRON_MISSED_REASON_CLUSTER_DOWN, ""),
 	}
-	for _, report := range []*agentv1.CronMissedReport{missed(from, 1), missed(from.Add(2*time.Minute), 3)} {
-		if err := f.server.recordCronMissed(ctx, f.clusterID, f.generation, report); err != nil {
-			t.Fatalf("record missed: %v", err)
+	f.recordMissed(t, ticks...)
+	f.recordMissed(t, ticks...)
+
+	runs := f.runs(t)
+	if len(runs) != 4 {
+		t.Fatalf("runs = %d, want the running run and three missed runs", len(runs))
+	}
+	blocker := runs[3].ID
+	for i, run := range runs[:3] {
+		reported := ticks[2-i]
+		if run.Outcome != genDb.CronRunOutcomeMissed || !run.ScheduledAt.Equal(reported.GetScheduledAt().AsTime()) {
+			t.Fatalf("run %d = %s at %v, want missed at %v", i, run.Outcome, run.ScheduledAt, reported.GetScheduledAt())
 		}
-	}
-	rows, err := f.queries.ListCronMissedTicks(ctx, genDb.ListCronMissedTicksParams{
-		ResourceID: f.resourceID, EnvironmentID: f.envID, RowLimit: 10,
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(rows) != 1 || rows[0].TickCount != 3 || !rows[0].ToAt.Equal(from.Add(2*time.Minute)) {
-		t.Fatalf("missed rows = %+v, want one range grown to 3 ticks", rows)
+		if run.MissedReason == nil || *run.MissedReason != cronMissedReasonName(reported.GetReason()) {
+			t.Fatalf("missed run at %v has reason %v, want %s", run.ScheduledAt, run.MissedReason, reported.GetReason())
+		}
+		blocked := run.BlockedByRunID != nil && *run.BlockedByRunID == blocker
+		if blocked != (reported.GetBlockedByJobName() != "") {
+			t.Fatalf("missed run at %v blocked by %v, want the running run only when still running",
+				run.ScheduledAt, run.BlockedByRunID)
+		}
+		if run.JobUid != nil || run.StartedAt != nil {
+			t.Fatalf("missed run at %v has a Job or a start: %+v", run.ScheduledAt, run)
+		}
 	}
 	if n := f.count(
 		t,
 		`SELECT count(*) FROM events WHERE resource_id = $1 AND type = '`+events.CronRunMissed+`'`,
-	); n != 1 {
-		t.Fatalf("cron.run.missed events = %d, want 1", n)
+	); n != 2 {
+		t.Fatalf("cron.run.missed events = %d, want one per reason", n)
+	}
+}
+
+func TestCronRunHistoryCountsMissedRuns(t *testing.T) {
+	t.Parallel()
+	f := newCronFixture(t)
+	if _, err := f.pool.Exec(context.Background(), `
+INSERT INTO org_limit_overrides (org_id, cron_run_history, reason)
+SELECT w.org_id, 2, 'test' FROM resources r JOIN workspaces w ON w.id = r.workspace_id WHERE r.id = $1`,
+		f.resourceID); err != nil {
+		t.Fatalf("set the run history limit: %v", err)
+	}
+	tick := time.Now().Truncate(time.Minute)
+	f.record(t, f.report(uuid.NewString(), cronSucceeded, tick))
+	f.record(t, f.report(uuid.NewString(), cronSucceeded, tick.Add(time.Minute)))
+	f.recordMissed(t, missedTick(tick.Add(2*time.Minute), deploymentv1.CronMissedReason_CRON_MISSED_REASON_BACKLOG, ""))
+	runs := f.runs(t)
+	if len(runs) != 2 || runs[0].Outcome != genDb.CronRunOutcomeMissed ||
+		!runs[1].ScheduledAt.Equal(tick.Add(time.Minute)) {
+		t.Fatalf("runs kept = %+v; want the missed run and the newest succeeded run", runs)
 	}
 }
 
@@ -309,10 +353,9 @@ func TestCronReportsFromAReplacedStreamAreNotAcked(t *testing.T) {
 	); err == nil {
 		t.Fatal("a run report from a replaced stream was acked")
 	}
-	missed := &agentv1.CronMissedReport{PlacementId: f.placementID.String(), Ranges: []*agentv1.CronMissedRange{{
-		From: timestamppb.Now(), To: timestamppb.Now(), Count: 1,
-		Reason: deploymentv1.CronMissedReason_CRON_MISSED_REASON_PAUSED,
-	}}}
+	missed := &agentv1.CronMissedReport{PlacementId: f.placementID.String(), Ticks: []*agentv1.CronMissedTick{
+		missedTick(time.Now(), deploymentv1.CronMissedReason_CRON_MISSED_REASON_CLUSTER_DOWN, ""),
+	}}
 	if err := f.server.recordCronMissed(ctx, f.clusterID, f.generation, missed); err == nil {
 		t.Fatal("a missed report from a replaced stream was acked")
 	}

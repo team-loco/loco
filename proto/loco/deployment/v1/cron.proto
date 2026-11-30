@@ -20,6 +20,8 @@ enum CronRunOutcome {
   CRON_RUN_OUTCOME_TIMED_OUT = 5;
   // Canceled before it started, or stopped by its cluster on a cancel request.
   CRON_RUN_OUTCOME_CANCELED = 6;
+  // A scheduled time that started no run; missed_reason says why.
+  CRON_RUN_OUTCOME_MISSED = 7;
 }
 
 // CronRunTrigger is what started a run.
@@ -37,7 +39,6 @@ enum CronMissedReason {
   CRON_MISSED_REASON_CLUSTER_DOWN = 1;
   // The previous run had not finished.
   CRON_MISSED_REASON_STILL_RUNNING = 2;
-  CRON_MISSED_REASON_PAUSED = 3;
   // Too many finished runs were waiting for the control plane to save them.
   CRON_MISSED_REASON_BACKLOG = 4;
   // A new schedule replaced the one these times belonged to.
@@ -69,6 +70,10 @@ message CronRun {
   int32 attempt_count = 15;
   // GetCronRun fills the attempts, oldest first; list responses leave them empty.
   repeated CronRunAttempt attempts = 16;
+  // Why the scheduled time started no run; unset for other outcomes.
+  CronMissedReason missed_reason = 17;
+  // The run still going when a still-running missed run was due; empty when unknown or for other reasons.
+  string blocked_by_run_id = 18;
 }
 
 // CronRunAttempt is one pod of a run; a run with retries has several.
@@ -80,14 +85,4 @@ message CronRunAttempt {
   optional int32 exit_code = 4;
   // The kubelet's termination reason, such as Completed, Error, OOMKilled or DeadlineExceeded.
   string reason = 5;
-}
-
-// CronMissedTicks is a range of scheduled times in one region that started no run, for one reason.
-message CronMissedTicks {
-  string region = 1;
-  // The first and last missed time.
-  google.protobuf.Timestamp from = 2;
-  google.protobuf.Timestamp to = 3;
-  int32 count = 4;
-  CronMissedReason reason = 5;
 }

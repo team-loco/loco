@@ -1277,13 +1277,13 @@ func (x *CronRunAttemptReport) GetReason() string {
 	return ""
 }
 
-// CronMissedReport carries the missed-tick ranges a cron placement holds in its status. The
-// control plane keys a range by its placement's resource, environment and cluster, its reason
-// and its from; a range reported again with the same key replaces the saved to and count.
+// CronMissedReport carries the missed ticks a cron placement holds in its status. The control
+// plane records each scheduled time once per placement; a time reported again is skipped.
 type CronMissedReport struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	PlacementId   string                 `protobuf:"bytes,1,opt,name=placement_id,json=placementId,proto3" json:"placement_id,omitempty"`
-	Ranges        []*CronMissedRange     `protobuf:"bytes,2,rep,name=ranges,proto3" json:"ranges,omitempty"`
+	state       protoimpl.MessageState `protogen:"open.v1"`
+	PlacementId string                 `protobuf:"bytes,1,opt,name=placement_id,json=placementId,proto3" json:"placement_id,omitempty"`
+	// At most a day of ticks at the shortest schedule interval; cronMissedLimit in the controller matches it.
+	Ticks         []*CronMissedTick `protobuf:"bytes,2,rep,name=ticks,proto3" json:"ticks,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1325,38 +1325,38 @@ func (x *CronMissedReport) GetPlacementId() string {
 	return ""
 }
 
-func (x *CronMissedReport) GetRanges() []*CronMissedRange {
+func (x *CronMissedReport) GetTicks() []*CronMissedTick {
 	if x != nil {
-		return x.Ranges
+		return x.Ticks
 	}
 	return nil
 }
 
-// CronMissedRange is a run of consecutive scheduled times missed for one reason.
-type CronMissedRange struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	From          *timestamppb.Timestamp `protobuf:"bytes,1,opt,name=from,proto3" json:"from,omitempty"`
-	To            *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=to,proto3" json:"to,omitempty"`
-	Count         int32                  `protobuf:"varint,3,opt,name=count,proto3" json:"count,omitempty"`
-	Reason        v11.CronMissedReason   `protobuf:"varint,4,opt,name=reason,proto3,enum=loco.deployment.v1.CronMissedReason" json:"reason,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+// CronMissedTick is one scheduled time that started no run.
+type CronMissedTick struct {
+	state       protoimpl.MessageState `protogen:"open.v1"`
+	ScheduledAt *timestamppb.Timestamp `protobuf:"bytes,1,opt,name=scheduled_at,json=scheduledAt,proto3" json:"scheduled_at,omitempty"`
+	Reason      v11.CronMissedReason   `protobuf:"varint,2,opt,name=reason,proto3,enum=loco.deployment.v1.CronMissedReason" json:"reason,omitempty"`
+	// The Job of the run still going at a still-running tick; empty for other reasons.
+	BlockedByJobName string `protobuf:"bytes,3,opt,name=blocked_by_job_name,json=blockedByJobName,proto3" json:"blocked_by_job_name,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
-func (x *CronMissedRange) Reset() {
-	*x = CronMissedRange{}
+func (x *CronMissedTick) Reset() {
+	*x = CronMissedTick{}
 	mi := &file_loco_agent_v1_agent_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *CronMissedRange) String() string {
+func (x *CronMissedTick) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*CronMissedRange) ProtoMessage() {}
+func (*CronMissedTick) ProtoMessage() {}
 
-func (x *CronMissedRange) ProtoReflect() protoreflect.Message {
+func (x *CronMissedTick) ProtoReflect() protoreflect.Message {
 	mi := &file_loco_agent_v1_agent_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -1368,37 +1368,30 @@ func (x *CronMissedRange) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use CronMissedRange.ProtoReflect.Descriptor instead.
-func (*CronMissedRange) Descriptor() ([]byte, []int) {
+// Deprecated: Use CronMissedTick.ProtoReflect.Descriptor instead.
+func (*CronMissedTick) Descriptor() ([]byte, []int) {
 	return file_loco_agent_v1_agent_proto_rawDescGZIP(), []int{14}
 }
 
-func (x *CronMissedRange) GetFrom() *timestamppb.Timestamp {
+func (x *CronMissedTick) GetScheduledAt() *timestamppb.Timestamp {
 	if x != nil {
-		return x.From
+		return x.ScheduledAt
 	}
 	return nil
 }
 
-func (x *CronMissedRange) GetTo() *timestamppb.Timestamp {
-	if x != nil {
-		return x.To
-	}
-	return nil
-}
-
-func (x *CronMissedRange) GetCount() int32 {
-	if x != nil {
-		return x.Count
-	}
-	return 0
-}
-
-func (x *CronMissedRange) GetReason() v11.CronMissedReason {
+func (x *CronMissedTick) GetReason() v11.CronMissedReason {
 	if x != nil {
 		return x.Reason
 	}
 	return v11.CronMissedReason(0)
+}
+
+func (x *CronMissedTick) GetBlockedByJobName() string {
+	if x != nil {
+		return x.BlockedByJobName
+	}
+	return ""
 }
 
 // StoppedRevision is a placement revision the controller stopped.
@@ -1829,13 +1822,12 @@ func (x *CronRunAck) GetOutcome() v11.CronRunOutcome {
 	return v11.CronRunOutcome(0)
 }
 
-// CronMissedAck confirms the control plane saved the ranges of a CronMissedReport, each named by
-// its reason, from and to as reported. The controller drops a range of that reason and from whose
-// to is not later than the acked to; a range that grew since keeps its from and is reported again.
+// CronMissedAck confirms the control plane saved the ticks of a CronMissedReport, named by their
+// scheduled times; the agent drops them from the placement's status.
 type CronMissedAck struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	PlacementId   string                 `protobuf:"bytes,1,opt,name=placement_id,json=placementId,proto3" json:"placement_id,omitempty"`
-	Ranges        []*CronMissedRange     `protobuf:"bytes,2,rep,name=ranges,proto3" json:"ranges,omitempty"`
+	state         protoimpl.MessageState   `protogen:"open.v1"`
+	PlacementId   string                   `protobuf:"bytes,1,opt,name=placement_id,json=placementId,proto3" json:"placement_id,omitempty"`
+	ScheduledAt   []*timestamppb.Timestamp `protobuf:"bytes,2,rep,name=scheduled_at,json=scheduledAt,proto3" json:"scheduled_at,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1877,9 +1869,9 @@ func (x *CronMissedAck) GetPlacementId() string {
 	return ""
 }
 
-func (x *CronMissedAck) GetRanges() []*CronMissedRange {
+func (x *CronMissedAck) GetScheduledAt() []*timestamppb.Timestamp {
 	if x != nil {
-		return x.Ranges
+		return x.ScheduledAt
 	}
 	return nil
 }
@@ -2693,17 +2685,15 @@ const file_loco_agent_v1_agent_proto_rawDesc = "" +
 	"\texit_code\x18\x05 \x01(\x05H\x00R\bexitCode\x88\x01\x01\x12 \n" +
 	"\x06reason\x18\x06 \x01(\tB\b\xbaH\x05r\x03\x18\x80\x02R\x06reasonB\f\n" +
 	"\n" +
-	"_exit_code\"\x83\x01\n" +
+	"_exit_code\"\x81\x01\n" +
 	"\x10CronMissedReport\x12+\n" +
-	"\fplacement_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\vplacementId\x12B\n" +
-	"\x06ranges\x18\x02 \x03(\v2\x1e.loco.agent.v1.CronMissedRangeB\n" +
-	"\xbaH\a\x92\x01\x04\b\x01\x102R\x06ranges\"\xe6\x01\n" +
-	"\x0fCronMissedRange\x126\n" +
-	"\x04from\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampB\x06\xbaH\x03\xc8\x01\x01R\x04from\x122\n" +
-	"\x02to\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampB\x06\xbaH\x03\xc8\x01\x01R\x02to\x12\x1d\n" +
-	"\x05count\x18\x03 \x01(\x05B\a\xbaH\x04\x1a\x02(\x01R\x05count\x12H\n" +
-	"\x06reason\x18\x04 \x01(\x0e2$.loco.deployment.v1.CronMissedReasonB\n" +
-	"\xbaH\a\x82\x01\x04\x10\x01 \x00R\x06reason\"\xc5\x02\n" +
+	"\fplacement_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\vplacementId\x12@\n" +
+	"\x05ticks\x18\x02 \x03(\v2\x1d.loco.agent.v1.CronMissedTickB\v\xbaH\b\x92\x01\x05\b\x01\x10\xa0\x02R\x05ticks\"\xd9\x01\n" +
+	"\x0eCronMissedTick\x12E\n" +
+	"\fscheduled_at\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampB\x06\xbaH\x03\xc8\x01\x01R\vscheduledAt\x12H\n" +
+	"\x06reason\x18\x02 \x01(\x0e2$.loco.deployment.v1.CronMissedReasonB\n" +
+	"\xbaH\a\x82\x01\x04\x10\x01 \x00R\x06reason\x126\n" +
+	"\x13blocked_by_job_name\x18\x03 \x01(\tB\a\xbaH\x04r\x02\x18?R\x10blockedByJobName\"\xc5\x02\n" +
 	"\x0fStoppedRevision\x12-\n" +
 	"\x12placement_revision\x18\x01 \x01(\x03R\x11placementRevision\x121\n" +
 	"\x06reason\x18\a \x01(\x0e2\x19.loco.agent.v1.StopReasonR\x06reason\x12!\n" +
@@ -2734,10 +2724,10 @@ const file_loco_agent_v1_agent_proto_rawDesc = "" +
 	"\n" +
 	"CronRunAck\x12\x17\n" +
 	"\ajob_uid\x18\x01 \x01(\tR\x06jobUid\x12<\n" +
-	"\aoutcome\x18\x02 \x01(\x0e2\".loco.deployment.v1.CronRunOutcomeR\aoutcome\"j\n" +
+	"\aoutcome\x18\x02 \x01(\x0e2\".loco.deployment.v1.CronRunOutcomeR\aoutcome\"q\n" +
 	"\rCronMissedAck\x12!\n" +
-	"\fplacement_id\x18\x01 \x01(\tR\vplacementId\x126\n" +
-	"\x06ranges\x18\x02 \x03(\v2\x1e.loco.agent.v1.CronMissedRangeR\x06ranges\"\xee\x01\n" +
+	"\fplacement_id\x18\x01 \x01(\tR\vplacementId\x12=\n" +
+	"\fscheduled_at\x18\x02 \x03(\v2\x1a.google.protobuf.TimestampR\vscheduledAt\"\xee\x01\n" +
 	"\x05Apply\x12!\n" +
 	"\fplacement_id\x18\x01 \x01(\tR\vplacementId\x12\x1a\n" +
 	"\brevision\x18\x02 \x01(\x03R\brevision\x12\x1f\n" +
@@ -2853,7 +2843,7 @@ var file_loco_agent_v1_agent_proto_goTypes = []any{
 	(*CronRunReport)(nil),         // 13: loco.agent.v1.CronRunReport
 	(*CronRunAttemptReport)(nil),  // 14: loco.agent.v1.CronRunAttemptReport
 	(*CronMissedReport)(nil),      // 15: loco.agent.v1.CronMissedReport
-	(*CronMissedRange)(nil),       // 16: loco.agent.v1.CronMissedRange
+	(*CronMissedTick)(nil),        // 16: loco.agent.v1.CronMissedTick
 	(*StoppedRevision)(nil),       // 17: loco.agent.v1.StoppedRevision
 	(*ProblemReport)(nil),         // 18: loco.agent.v1.ProblemReport
 	(*SyncResponse)(nil),          // 19: loco.agent.v1.SyncResponse
@@ -2909,38 +2899,37 @@ var file_loco_agent_v1_agent_proto_depIdxs = []int32{
 	14, // 27: loco.agent.v1.CronRunReport.attempts:type_name -> loco.agent.v1.CronRunAttemptReport
 	35, // 28: loco.agent.v1.CronRunAttemptReport.started_at:type_name -> google.protobuf.Timestamp
 	35, // 29: loco.agent.v1.CronRunAttemptReport.finished_at:type_name -> google.protobuf.Timestamp
-	16, // 30: loco.agent.v1.CronMissedReport.ranges:type_name -> loco.agent.v1.CronMissedRange
-	35, // 31: loco.agent.v1.CronMissedRange.from:type_name -> google.protobuf.Timestamp
-	35, // 32: loco.agent.v1.CronMissedRange.to:type_name -> google.protobuf.Timestamp
-	38, // 33: loco.agent.v1.CronMissedRange.reason:type_name -> loco.deployment.v1.CronMissedReason
-	1,  // 34: loco.agent.v1.StoppedRevision.reason:type_name -> loco.agent.v1.StopReason
-	39, // 35: loco.agent.v1.StoppedRevision.last_restart:type_name -> loco.deployment.v1.ReplicaRestart
-	35, // 36: loco.agent.v1.StoppedRevision.at:type_name -> google.protobuf.Timestamp
-	35, // 37: loco.agent.v1.ProblemReport.since:type_name -> google.protobuf.Timestamp
-	23, // 38: loco.agent.v1.SyncResponse.apply:type_name -> loco.agent.v1.Apply
-	25, // 39: loco.agent.v1.SyncResponse.delete:type_name -> loco.agent.v1.Delete
-	26, // 40: loco.agent.v1.SyncResponse.start_build:type_name -> loco.agent.v1.StartBuild
-	27, // 41: loco.agent.v1.SyncResponse.cancel_build:type_name -> loco.agent.v1.CancelBuild
-	20, // 42: loco.agent.v1.SyncResponse.keep_workspaces:type_name -> loco.agent.v1.KeepWorkspaces
-	21, // 43: loco.agent.v1.SyncResponse.cron_run_ack:type_name -> loco.agent.v1.CronRunAck
-	22, // 44: loco.agent.v1.SyncResponse.cron_missed_ack:type_name -> loco.agent.v1.CronMissedAck
-	37, // 45: loco.agent.v1.CronRunAck.outcome:type_name -> loco.deployment.v1.CronRunOutcome
-	16, // 46: loco.agent.v1.CronMissedAck.ranges:type_name -> loco.agent.v1.CronMissedRange
-	24, // 47: loco.agent.v1.Apply.env_secret:type_name -> loco.agent.v1.EnvSecret
-	32, // 48: loco.agent.v1.EnvSecret.data:type_name -> loco.agent.v1.EnvSecret.DataEntry
-	29, // 49: loco.agent.v1.Heartbeat.capacity:type_name -> loco.agent.v1.AgentCapacity
-	31, // 50: loco.agent.v1.Heartbeat.health:type_name -> loco.agent.v1.AgentHealth
-	33, // 51: loco.agent.v1.Heartbeat.role:type_name -> loco.cluster.v1.ClusterRole
-	30, // 52: loco.agent.v1.AgentCapacity.nodes:type_name -> loco.agent.v1.NodeRoom
-	2,  // 53: loco.agent.v1.AgentService.Register:input_type -> loco.agent.v1.RegisterRequest
-	5,  // 54: loco.agent.v1.AgentService.Sync:input_type -> loco.agent.v1.SyncRequest
-	4,  // 55: loco.agent.v1.AgentService.Register:output_type -> loco.agent.v1.RegisterResponse
-	19, // 56: loco.agent.v1.AgentService.Sync:output_type -> loco.agent.v1.SyncResponse
-	55, // [55:57] is the sub-list for method output_type
-	53, // [53:55] is the sub-list for method input_type
-	53, // [53:53] is the sub-list for extension type_name
-	53, // [53:53] is the sub-list for extension extendee
-	0,  // [0:53] is the sub-list for field type_name
+	16, // 30: loco.agent.v1.CronMissedReport.ticks:type_name -> loco.agent.v1.CronMissedTick
+	35, // 31: loco.agent.v1.CronMissedTick.scheduled_at:type_name -> google.protobuf.Timestamp
+	38, // 32: loco.agent.v1.CronMissedTick.reason:type_name -> loco.deployment.v1.CronMissedReason
+	1,  // 33: loco.agent.v1.StoppedRevision.reason:type_name -> loco.agent.v1.StopReason
+	39, // 34: loco.agent.v1.StoppedRevision.last_restart:type_name -> loco.deployment.v1.ReplicaRestart
+	35, // 35: loco.agent.v1.StoppedRevision.at:type_name -> google.protobuf.Timestamp
+	35, // 36: loco.agent.v1.ProblemReport.since:type_name -> google.protobuf.Timestamp
+	23, // 37: loco.agent.v1.SyncResponse.apply:type_name -> loco.agent.v1.Apply
+	25, // 38: loco.agent.v1.SyncResponse.delete:type_name -> loco.agent.v1.Delete
+	26, // 39: loco.agent.v1.SyncResponse.start_build:type_name -> loco.agent.v1.StartBuild
+	27, // 40: loco.agent.v1.SyncResponse.cancel_build:type_name -> loco.agent.v1.CancelBuild
+	20, // 41: loco.agent.v1.SyncResponse.keep_workspaces:type_name -> loco.agent.v1.KeepWorkspaces
+	21, // 42: loco.agent.v1.SyncResponse.cron_run_ack:type_name -> loco.agent.v1.CronRunAck
+	22, // 43: loco.agent.v1.SyncResponse.cron_missed_ack:type_name -> loco.agent.v1.CronMissedAck
+	37, // 44: loco.agent.v1.CronRunAck.outcome:type_name -> loco.deployment.v1.CronRunOutcome
+	35, // 45: loco.agent.v1.CronMissedAck.scheduled_at:type_name -> google.protobuf.Timestamp
+	24, // 46: loco.agent.v1.Apply.env_secret:type_name -> loco.agent.v1.EnvSecret
+	32, // 47: loco.agent.v1.EnvSecret.data:type_name -> loco.agent.v1.EnvSecret.DataEntry
+	29, // 48: loco.agent.v1.Heartbeat.capacity:type_name -> loco.agent.v1.AgentCapacity
+	31, // 49: loco.agent.v1.Heartbeat.health:type_name -> loco.agent.v1.AgentHealth
+	33, // 50: loco.agent.v1.Heartbeat.role:type_name -> loco.cluster.v1.ClusterRole
+	30, // 51: loco.agent.v1.AgentCapacity.nodes:type_name -> loco.agent.v1.NodeRoom
+	2,  // 52: loco.agent.v1.AgentService.Register:input_type -> loco.agent.v1.RegisterRequest
+	5,  // 53: loco.agent.v1.AgentService.Sync:input_type -> loco.agent.v1.SyncRequest
+	4,  // 54: loco.agent.v1.AgentService.Register:output_type -> loco.agent.v1.RegisterResponse
+	19, // 55: loco.agent.v1.AgentService.Sync:output_type -> loco.agent.v1.SyncResponse
+	54, // [54:56] is the sub-list for method output_type
+	52, // [52:54] is the sub-list for method input_type
+	52, // [52:52] is the sub-list for extension type_name
+	52, // [52:52] is the sub-list for extension extendee
+	0,  // [0:52] is the sub-list for field type_name
 }
 
 func init() { file_loco_agent_v1_agent_proto_init() }

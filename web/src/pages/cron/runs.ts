@@ -1,7 +1,8 @@
-import { CronRunOutcome, CronRunTrigger, type CronRun } from "@gen/loco/deployment/v1/cron_pb";
+import { CronMissedReason, CronRunOutcome, CronRunTrigger, type CronRun } from "@gen/loco/deployment/v1/cron_pb";
 
 import { principalLabel } from "@/lib/deployment-utils";
 import { maybeTsMs, shortDurationLabel } from "@/lib/time";
+import { formatShortId } from "@/lib/utils";
 import { queryStr, quoteValue } from "@/pages/observability/query";
 
 export const ALL = "all";
@@ -13,6 +14,7 @@ export const OUTCOME_FILTERS: { value: string; label: string; outcomes: CronRunO
 	{ value: "succeeded", label: "Succeeded", outcomes: [CronRunOutcome.SUCCEEDED] },
 	{ value: "failed", label: "Failed", outcomes: [CronRunOutcome.FAILED, CronRunOutcome.TIMED_OUT] },
 	{ value: "canceled", label: "Canceled", outcomes: [CronRunOutcome.CANCELED] },
+	{ value: "missed", label: "Missed", outcomes: [CronRunOutcome.MISSED] },
 ];
 
 /** The outcomes a filter value lists; none lists every run. */
@@ -49,8 +51,22 @@ export function isActiveOutcome(outcome: CronRunOutcome): boolean {
 	return outcome === CronRunOutcome.PENDING || outcome === CronRunOutcome.RUNNING;
 }
 
-/** What started a run: the schedule, or Run now with the person who pressed it. */
+const MISSED_REASONS: Partial<Record<CronMissedReason, string>> = {
+	[CronMissedReason.CLUSTER_DOWN]: "The cluster was down",
+	[CronMissedReason.STILL_RUNNING]: "The previous run was still going",
+	[CronMissedReason.BACKLOG]: "Waiting to save finished runs",
+	[CronMissedReason.SCHEDULE_CHANGED]: "The schedule changed",
+};
+
+/** Why a missed run started no run, naming the run that was still going when it is known. */
+export function missedLabel(run: CronRun): string {
+	if (run.blockedByRunId !== "") return `Run ${formatShortId(run.blockedByRunId)} was still going`;
+	return MISSED_REASONS[run.missedReason] ?? "Unknown reason";
+}
+
+/** What started a run: the schedule, or Run now with the person who pressed it; a missed run says why it started none. */
 export function triggerLabel(run: CronRun): string {
+	if (run.outcome === CronRunOutcome.MISSED) return missedLabel(run);
 	if (run.trigger !== CronRunTrigger.MANUAL) return "Schedule";
 	return run.requestedBy === undefined ? "Run now" : `Run now by ${principalLabel(run.requestedBy)}`;
 }

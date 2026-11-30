@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"maps"
 	"slices"
+	"time"
 
 	"google.golang.org/protobuf/types/known/timestamppb"
 	"k8s.io/client-go/util/retry"
@@ -16,43 +17,44 @@ import (
 	locoControllerV1 "github.com/team-loco/loco/k8sapi/v1alpha1"
 )
 
-// MissedReport describes the missed ranges a cron placement holds, or nil when it holds none.
+// MissedReport describes the missed ticks a cron placement holds, or nil when it holds none.
 func MissedReport(placementID string, status *locoControllerV1.CronStatus) *agentv1.CronMissedReport {
 	if status == nil || len(status.Missed) == 0 {
 		return nil
 	}
 	report := &agentv1.CronMissedReport{PlacementId: placementID}
 	for _, missed := range status.Missed {
-		report.Ranges = append(report.Ranges, &agentv1.CronMissedRange{
-			From:   timestamppb.New(missed.From.Time),
-			To:     timestamppb.New(missed.To.Time),
-			Count:  missed.Count,
-			Reason: missedReason(missed.Reason),
+		report.Ticks = append(report.Ticks, &agentv1.CronMissedTick{
+			ScheduledAt:      timestamppb.New(missed.At.Time),
+			Reason:           missedReason(missed.Reason),
+			BlockedByJobName: missed.BlockedBy,
 		})
 	}
 	return report
 }
 
-// AcknowledgeMissed records saved missed ranges for Run to drop from the placement's status.
+// AcknowledgeMissed records saved missed ticks for Run to drop from the placement's status.
 func (w *Watcher) AcknowledgeMissed(ack *agentv1.CronMissedAck) {
 	w.mu.Lock()
-	w.missed[ack.GetPlacementId()] = append(w.missed[ack.GetPlacementId()], ack.GetRanges()...)
+	for _, at := range ack.GetScheduledAt() {
+		w.missed[ack.GetPlacementId()] = append(w.missed[ack.GetPlacementId()], at.AsTime())
+	}
 	w.mu.Unlock()
 	w.notify()
 }
 
 func (w *Watcher) clearMissed(ctx context.Context) {
 	w.mu.Lock()
-	pending := make(map[string][]*agentv1.CronMissedRange, len(w.missed))
+	pending := make(map[string][]time.Time, len(w.missed))
 	maps.Copy(pending, w.missed)
 	w.mu.Unlock()
-	for placementID, ranges := range pending {
-		if err := w.dropSaved(ctx, placementID, ranges); err != nil {
-			slog.WarnContext(ctx, "failed to clear saved missed ranges", "placement_id", placementID, "error", err)
+	for placementID, saved := range pending {
+		if err := w.dropSaved(ctx, placementID, saved); err != nil {
+			slog.WarnContext(ctx, "failed to clear saved missed ticks", "placement_id", placementID, "error", err)
 			continue
 		}
 		w.mu.Lock()
-		w.missed[placementID] = w.missed[placementID][len(ranges):]
+		w.missed[placementID] = w.missed[placementID][len(saved):]
 		if len(w.missed[placementID]) == 0 {
 			delete(w.missed, placementID)
 		}
@@ -60,8 +62,8 @@ func (w *Watcher) clearMissed(ctx context.Context) {
 	}
 }
 
-// dropSaved removes from the placement's status every held range a saved range covers.
-func (w *Watcher) dropSaved(ctx context.Context, placementID string, saved []*agentv1.CronMissedRange) error {
+// dropSaved removes the saved ticks from the placement's status.
+func (w *Watcher) dropSaved(ctx context.Context, placementID string, saved []time.Time) error {
 	key := client.ObjectKey{Namespace: w.namespace, Name: locoControllerV1.ApplicationName(placementID)}
 	return retry.RetryOnConflict(retry.DefaultRetry, func() error {
 		app := &locoControllerV1.Application{}
@@ -75,8 +77,8 @@ func (w *Watcher) dropSaved(ctx context.Context, placementID string, saved []*ag
 		held := len(app.Status.Cron.Missed)
 		app.Status.Cron.Missed = slices.DeleteFunc(
 			app.Status.Cron.Missed,
-			func(r locoControllerV1.CronMissedRange) bool {
-				return slices.ContainsFunc(saved, func(s *agentv1.CronMissedRange) bool { return covers(s, r) })
+			func(t locoControllerV1.CronMissedTick) bool {
+				return slices.ContainsFunc(saved, t.At.Time.Equal)
 			},
 		)
 		if len(app.Status.Cron.Missed) == held {
@@ -84,20 +86,10 @@ func (w *Watcher) dropSaved(ctx context.Context, placementID string, saved []*ag
 		}
 		patch := client.MergeFromWithOptions(original, client.MergeFromWithOptimisticLock{})
 		if err := w.client.Status().Patch(ctx, app, patch); err != nil {
-			return fmt.Errorf("clear missed ranges of %s: %w", key, err)
+			return fmt.Errorf("clear missed ticks of %s: %w", key, err)
 		}
 		return nil
 	})
-}
-
-// covers reports whether saved is the same range as held, or held has not grown past it.
-func covers(saved *agentv1.CronMissedRange, held locoControllerV1.CronMissedRange) bool {
-	sameRange := saved.GetReason() == missedReason(held.Reason) && saved.GetFrom().AsTime().Equal(held.From.Time)
-	if !sameRange {
-		return false
-	}
-	grown := held.To.After(saved.GetTo().AsTime())
-	return !grown
 }
 
 func missedReason(reason locoControllerV1.CronMissedReason) deploymentv1.CronMissedReason {
@@ -106,8 +98,6 @@ func missedReason(reason locoControllerV1.CronMissedReason) deploymentv1.CronMis
 		return deploymentv1.CronMissedReason_CRON_MISSED_REASON_CLUSTER_DOWN
 	case locoControllerV1.CronMissedStillRunning:
 		return deploymentv1.CronMissedReason_CRON_MISSED_REASON_STILL_RUNNING
-	case locoControllerV1.CronMissedPaused:
-		return deploymentv1.CronMissedReason_CRON_MISSED_REASON_PAUSED
 	case locoControllerV1.CronMissedBacklog:
 		return deploymentv1.CronMissedReason_CRON_MISSED_REASON_BACKLOG
 	case locoControllerV1.CronMissedScheduleChanged:

@@ -3,6 +3,7 @@ package v1alpha1
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 	_ "time/tzdata" // every binary that evaluates schedules carries the same zone rules
@@ -106,6 +107,16 @@ func (s CronSchedule) gapUnder(t time.Time, limit time.Duration) (time.Duration,
 		previous = next
 	}
 	return 0, false
+}
+
+// Ticks returns the newest limit ticks in [first, last], oldest first.
+func (s CronSchedule) Ticks(first, last time.Time, limit int) []time.Time {
+	var ticks []time.Time
+	for at := last; len(ticks) < limit && !at.IsZero() && !at.Before(first); at = s.schedule.Prev(at) {
+		ticks = append(ticks, at)
+	}
+	slices.Reverse(ticks)
+	return ticks
 }
 
 // Due returns the first and the newest tick in (after, until] and how many there are, counting

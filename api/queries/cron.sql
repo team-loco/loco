@@ -1,4 +1,4 @@
--- Cron job runs, attempts and missed ticks.
+-- Cron job runs and attempts.
 
 -- name: GetCronPlacement :one
 -- The placement a cron report names, with its resource locked, when the reporting cluster holds it.
@@ -75,29 +75,39 @@ ON CONFLICT (run_id, pod_uid) DO UPDATE SET
     exit_code = COALESCE(cron_run_attempts.exit_code, EXCLUDED.exit_code),
     reason = CASE WHEN cron_run_attempts.finished_at IS NULL THEN EXCLUDED.reason ELSE cron_run_attempts.reason END;
 
--- name: UpsertCronMissedTicks :one
--- Records a missed range, keyed by its start; a range reported again as it grows takes the
--- reported end and count.
-INSERT INTO cron_missed_ticks (resource_id, environment_id, cluster_id, region, reason, from_at, to_at, tick_count)
-VALUES (sqlc.arg(resource_id), sqlc.arg(environment_id), sqlc.arg(cluster_id), sqlc.arg(region),
-        sqlc.arg(reason), sqlc.arg(from_at), sqlc.arg(to_at), sqlc.arg(tick_count))
-ON CONFLICT (resource_id, environment_id, cluster_id, reason, from_at) DO UPDATE SET
-    to_at = GREATEST(cron_missed_ticks.to_at, EXCLUDED.to_at),
-    tick_count = GREATEST(cron_missed_ticks.tick_count, EXCLUDED.tick_count)
-RETURNING (xmax = 0)::boolean AS inserted;
+-- name: InsertMissedCronRuns :many
+-- Records the scheduled times a placement missed, skipping times already recorded, and returns the
+-- new ones. A still_running time names the run whose Job was still going, when that run is saved.
+INSERT INTO cron_runs (
+    resource_id, environment_id, cluster_id, region, trigger, scheduled_at, outcome, missed_reason,
+    blocked_by_run_id
+)
+SELECT sqlc.arg(resource_id), sqlc.arg(environment_id), sqlc.arg(cluster_id), sqlc.arg(region), 'schedule',
+       m.scheduled_at, 'missed', m.reason::cron_missed_reason,
+       (SELECT b.id FROM cron_runs b
+        WHERE b.resource_id = sqlc.arg(resource_id) AND b.environment_id = sqlc.arg(environment_id)
+          AND b.cluster_id = sqlc.arg(cluster_id) AND b.job_name = m.blocked_by AND m.blocked_by <> ''
+        ORDER BY b.created_at DESC LIMIT 1)
+FROM (
+    SELECT unnest(sqlc.arg(scheduled_ats)::timestamptz[]) AS scheduled_at,
+           unnest(sqlc.arg(reasons)::text[]) AS reason,
+           unnest(sqlc.arg(blocked_by_job_names)::text[]) AS blocked_by
+) AS m
+ON CONFLICT (resource_id, environment_id, cluster_id, scheduled_at) WHERE outcome = 'missed' DO NOTHING
+RETURNING scheduled_at, missed_reason;
 
 -- name: SetPlacementCronNextRun :exec
 UPDATE placements SET cron_next_run_at = sqlc.narg(next_run_at)
 WHERE id = sqlc.arg(id) AND cluster_id = sqlc.arg(cluster_id);
 
 -- name: PruneCronRunHistory :execrows
--- Deletes the cron job's finished runs in the environment past the newest keep finished ones,
+-- Deletes the cron job's finished and missed runs in the environment past the newest keep of them,
 -- except each region's newest run that decided its status.
 DELETE FROM cron_runs c
 WHERE c.id IN (
     SELECT old.id FROM cron_runs old
     WHERE old.resource_id = sqlc.arg(resource_id) AND old.environment_id = sqlc.arg(environment_id)
-      AND old.outcome IN ('succeeded', 'failed', 'timed_out', 'canceled')
+      AND old.outcome IN ('succeeded', 'failed', 'timed_out', 'canceled', 'missed')
     ORDER BY old.scheduled_at DESC, old.id DESC
     OFFSET sqlc.arg(keep)::int
 )
@@ -106,16 +116,6 @@ WHERE c.id IN (
     WHERE newest.resource_id = sqlc.arg(resource_id) AND newest.environment_id = sqlc.arg(environment_id)
       AND newest.outcome IN ('succeeded', 'failed', 'timed_out')
     ORDER BY newest.cluster_id, newest.finished_at DESC, newest.id DESC
-);
-
--- name: PruneCronMissedTicks :exec
--- Deletes the cron job's missed ranges in the environment past the newest keep.
-DELETE FROM cron_missed_ticks m
-WHERE m.id IN (
-    SELECT old.id FROM cron_missed_ticks old
-    WHERE old.resource_id = sqlc.arg(resource_id) AND old.environment_id = sqlc.arg(environment_id)
-    ORDER BY old.to_at DESC, old.id DESC
-    OFFSET sqlc.arg(keep)::int
 );
 
 -- name: ListCronRuns :many
@@ -144,14 +144,6 @@ WHERE resource_id = ANY(sqlc.arg(resource_ids)::uuid[])
   AND outcome IN ('running', 'succeeded', 'failed', 'timed_out')
 ORDER BY resource_id, environment_id, cluster_id, outcome = 'running',
          COALESCE(finished_at, started_at, scheduled_at) DESC, id DESC;
-
--- name: ListCronMissedTicks :many
-SELECT * FROM cron_missed_ticks
-WHERE resource_id = sqlc.arg(resource_id) AND environment_id = sqlc.arg(environment_id)
-  AND (sqlc.narg(page_to_at)::timestamptz IS NULL
-       OR (to_at, id) < (sqlc.narg(page_to_at)::timestamptz, sqlc.narg(page_id)::uuid))
-ORDER BY to_at DESC, id DESC
-LIMIT sqlc.arg(row_limit);
 
 -- name: SetCronHeldDeployments :exec
 -- Records, from a complete inventory, the deployments each cron placement of the cluster still

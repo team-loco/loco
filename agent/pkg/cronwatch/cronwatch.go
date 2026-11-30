@@ -51,8 +51,8 @@ type Watcher struct {
 	held map[string]heldJob
 	// acked are the Jobs whose terminal result the control plane saved, by UID.
 	acked map[string]struct{}
-	// missed are the saved missed ranges still in Application status, by placement.
-	missed map[string][]*agentv1.CronMissedRange
+	// missed are the scheduled times of saved missed ticks still in Application status, by placement.
+	missed map[string][]time.Time
 	wake   chan struct{}
 }
 
@@ -89,7 +89,7 @@ func New(c client.Client, namespace string) *Watcher {
 		feed:      kube.NewFeed[*agentv1.CronRunReport](),
 		held:      map[string]heldJob{},
 		acked:     map[string]struct{}{},
-		missed:    map[string][]*agentv1.CronMissedRange{},
+		missed:    map[string][]time.Time{},
 		wake:      make(chan struct{}, 1),
 	}
 }

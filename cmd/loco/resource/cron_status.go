@@ -7,21 +7,15 @@ import (
 	"maps"
 	"slices"
 	"strconv"
-	"strings"
 	"time"
 
 	"charm.land/lipgloss/v2"
 	"github.com/team-loco/loco/cmd/internal/ui"
 	"github.com/team-loco/loco/cmd/loco/cmdutil"
-	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
 	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
 )
 
-const (
-	recentRunsShown    = 5
-	missedRangesShown  = 5
-	missedReasonPrefix = "CRON_MISSED_REASON_"
-)
+const recentRunsShown = 5
 
 // renderCronStatus prints a cron job's schedule and runs in each environment it is deployed to.
 func renderCronStatus(
@@ -138,44 +132,16 @@ func renderRecentRuns(
 	if err != nil {
 		return fmt.Errorf("list runs: %w", err)
 	}
-	if len(runs.GetRuns()) > 0 {
-		if err = printHeading(stdout, "Recent runs"); err != nil {
-			return err
-		}
-		if err = printTable(stdout, runHeaders, runRows(runs.GetRuns(), now)); err != nil {
-			return err
-		}
-	}
-	missed, err := t.Clients.Resource.ListCronMissedTicks(ctx, &resourcev1.ListCronMissedTicksRequest{
-		ResourceId: resourceID, EnvironmentId: environmentID, PageSize: missedRangesShown,
-	})
-	if err != nil {
-		return fmt.Errorf("list missed runs: %w", err)
-	}
-	if len(missed.GetMissed()) == 0 {
+	if len(runs.GetRuns()) == 0 {
 		return nil
 	}
-	if err = printHeading(stdout, "Scheduled times that started no run"); err != nil {
+	if err = printHeading(stdout, "Recent runs"); err != nil {
 		return err
 	}
-	rows := make([][]string, 0, len(missed.GetMissed()))
-	for _, ticks := range missed.GetMissed() {
-		rows = append(rows, []string{
-			ticks.GetRegion(),
-			formatTime(ticks.GetFrom()),
-			formatTime(ticks.GetTo()),
-			strconv.Itoa(int(ticks.GetCount())),
-			missedReasonLabel(ticks.GetReason()),
-		})
-	}
-	return printTable(stdout, []string{headerRegion, "FROM", "TO", "COUNT", "REASON"}, rows)
+	return printTable(stdout, runHeaders, runRows(runs.GetRuns(), now))
 }
 
 func printHeading(stdout io.Writer, text string) error {
 	_, err := lipgloss.Fprintln(stdout, sectionStyle.Render(lipgloss.NewStyle().Foreground(ui.Fg3).Render(text)))
 	return err
-}
-
-func missedReasonLabel(reason deploymentv1.CronMissedReason) string {
-	return strings.ReplaceAll(strings.ToLower(strings.TrimPrefix(reason.String(), missedReasonPrefix)), "_", " ")
 }

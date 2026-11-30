@@ -7,43 +7,29 @@ import (
 	locov1alpha1 "github.com/team-loco/loco/k8sapi/v1alpha1"
 )
 
-func TestAddMissedMergesOnlyConsecutiveTicks(t *testing.T) {
+func TestAddMissedRecordsEachTickAndKeepsTheNewest(t *testing.T) {
 	schedule, err := locov1alpha1.ParseCronSchedule("*/5 * * * *", "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	var missed []locov1alpha1.CronMissedRange
-	missed = addMissed(missed, schedule, locov1alpha1.CronMissedStillRunning, tick(5), tick(5), 1)
-	missed = addMissed(missed, schedule, locov1alpha1.CronMissedStillRunning, tick(10), tick(15), 2)
-	merged := len(missed) == 1 && missed[0].Count == 3
-	if !merged || !missed[0].From.Time.Equal(tick(5)) || !missed[0].To.Time.Equal(tick(15)) {
-		t.Fatalf("consecutive ticks = %+v, want one range 10:05..10:15 x3", missed)
+	missed := addMissed(nil, schedule, locov1alpha1.CronMissedStillRunning, tick(5), tick(15), "job-1")
+	if len(missed) != 3 || !missed[0].At.Time.Equal(tick(5)) || !missed[2].At.Time.Equal(tick(15)) {
+		t.Fatalf("ticks 10:05..10:15 = %+v, want three ticks oldest first", missed)
 	}
-	missed = addMissed(missed, schedule, locov1alpha1.CronMissedStillRunning, tick(25), tick(25), 1)
-	missed = addMissed(missed, schedule, locov1alpha1.CronMissedPaused, tick(30), tick(30), 1)
-	if len(missed) != 3 {
-		t.Fatalf("a gap or a new reason starts a range: %+v", missed)
+	if missed[1].BlockedBy != "job-1" {
+		t.Fatalf("a still-running tick names %q, want job-1", missed[1].BlockedBy)
 	}
-}
 
-func TestAddMissedKeepsTheNewestRanges(t *testing.T) {
-	schedule, err := locov1alpha1.ParseCronSchedule("*/5 * * * *", "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	var missed []locov1alpha1.CronMissedRange
-	for i := range cronMissedLimit + 10 {
-		at := tick(10 * i)
-		missed = addMissed(missed, schedule, locov1alpha1.CronMissedStillRunning, at, at, 1)
-	}
+	last := tick(5 * (cronMissedLimit + 10))
+	missed = addMissed(missed, schedule, locov1alpha1.CronMissedClusterDown, tick(20), last, "")
 	if len(missed) != cronMissedLimit {
-		t.Fatalf("status holds %d ranges, want %d", len(missed), cronMissedLimit)
+		t.Fatalf("status holds %d ticks, want %d", len(missed), cronMissedLimit)
 	}
-	if newest := missed[len(missed)-1].From.Time; !newest.Equal(tick(10 * (cronMissedLimit + 9))) {
-		t.Errorf("newest range starts %s, want the last one added", newest)
+	if newest := missed[len(missed)-1].At.Time; !newest.Equal(last) {
+		t.Errorf("newest tick %s, want %s", newest, last)
 	}
-	if oldest := missed[0].From.Time; !oldest.Equal(tick(100)) {
-		t.Errorf("oldest range starts %s, want %s", oldest, tick(100))
+	if oldest := missed[0].At.Time; !oldest.Equal(tick(5 * 11)) {
+		t.Errorf("oldest tick %s, want %s", oldest, tick(5*11))
 	}
 }
 

@@ -87,8 +87,6 @@ service ResourceService {
   rpc ListCronRuns(ListCronRunsRequest) returns (ListCronRunsResponse);
   // GetCronRun returns one run with its attempts.
   rpc GetCronRun(GetCronRunRequest) returns (GetCronRunResponse);
-  // ListCronMissedTicks lists the scheduled times of a cron job that started no run, newest first.
-  rpc ListCronMissedTicks(ListCronMissedTicksRequest) returns (ListCronMissedTicksResponse);
   // TriggerCronRun is Run now: it queues one run in each region the job runs in, or in one
   // region. A region runs one run at a time, so a queued run starts once the active run ends.
   // Refused while the job is paused or ten runs already wait in a region.
@@ -99,7 +97,7 @@ service ResourceService {
   rpc CancelCronRun(CancelCronRunRequest) returns (CancelCronRunResponse);
   // SetCronPaused sets CronSpec.paused of one environment, the field loco.yaml's paused writes, so a
   // later apply of a file without paused: true resumes the job. A paused job starts no scheduled
-  // run and records each scheduled time as missed; a run already going finishes.
+  // run and records no missed runs; a run already going finishes.
   rpc SetCronPaused(SetCronPausedRequest) returns (SetCronPausedResponse);
 }
 
@@ -794,24 +792,6 @@ message GetCronRunRequest {
 
 message GetCronRunResponse {
   deployment.v1.CronRun run = 1;
-}
-
-// ListCronMissedTicksRequest names the cron job, the environment and the page of missed times.
-message ListCronMissedTicksRequest {
-  string resource_id = 1 [(buf.validate.field).string.uuid = true];
-  string environment_id = 2 [(buf.validate.field).string.uuid = true];
-  int32 page_size = 3 [(buf.validate.field).int32 = {
-    gte: 0
-    lte: 200
-  }]; // default: 50, max: 200
-  // next_page_token from the previous page of the same request; empty for the first page.
-  string page_token = 4 [(buf.validate.field).string.max_len = 1024];
-}
-
-// ListCronMissedTicksResponse is one page of missed ranges, newest first.
-message ListCronMissedTicksResponse {
-  repeated deployment.v1.CronMissedTicks missed = 1;
-  string next_page_token = 2; // empty on the last page
 }
 
 // TriggerCronRunRequest asks for one run of the cron job's live version now.

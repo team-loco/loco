@@ -207,14 +207,15 @@ func (a *Agent) reportState(ctx context.Context, session *syncSession) error {
 		session.enqueue(&agentv1.SyncRequest{Message: &agentv1.SyncRequest_Status{Status: status}})
 	})
 	defer detach()
-	detachMissed := a.watcher.AttachMissed(func(report *agentv1.CronMissedReport) {
-		session.enqueue(&agentv1.SyncRequest{Message: &agentv1.SyncRequest_CronMissed{CronMissed: report}})
-	})
-	defer detachMissed()
+	// Runs replay first, so a missed tick's blocking run is saved before the tick names it.
 	detachRuns := a.crons.Attach(func(report *agentv1.CronRunReport) {
 		session.enqueue(&agentv1.SyncRequest{Message: &agentv1.SyncRequest_CronRun{CronRun: report}})
 	})
 	defer detachRuns()
+	detachMissed := a.watcher.AttachMissed(func(report *agentv1.CronMissedReport) {
+		session.enqueue(&agentv1.SyncRequest{Message: &agentv1.SyncRequest_CronMissed{CronMissed: report}})
+	})
+	defer detachMissed()
 	detachBuilds := a.builds.Attach(func(status *agentv1.BuildStatus) {
 		session.enqueue(buildStatusRequest(status))
 	})

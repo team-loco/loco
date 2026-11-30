@@ -14,7 +14,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file loco/deployment/v1/cron.proto.
  */
 export const file_loco_deployment_v1_cron: GenFile = /*@__PURE__*/
-  fileDesc("Ch1sb2NvL2RlcGxveW1lbnQvdjEvY3Jvbi5wcm90bxISbG9jby5kZXBsb3ltZW50LnYxIt0ECgdDcm9uUnVuEgoKAmlkGAEgASgJEhMKC3Jlc291cmNlX2lkGAIgASgJEhYKDmVudmlyb25tZW50X2lkGAMgASgJEhUKDWRlcGxveW1lbnRfaWQYBCABKAkSDgoGcmVnaW9uGAUgASgJEjMKB3RyaWdnZXIYBiABKA4yIi5sb2NvLmRlcGxveW1lbnQudjEuQ3JvblJ1blRyaWdnZXISNgoMcmVxdWVzdGVkX2J5GAcgASgLMiAubG9jby5hdWRpdC52MS5QcmluY2lwYWxTbmFwc2hvdBIwCgxzY2hlZHVsZWRfYXQYCCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEjMKCnN0YXJ0ZWRfYXQYCSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wSACIAQESNAoLZmluaXNoZWRfYXQYCiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wSAGIAQESMwoHb3V0Y29tZRgLIAEoDjIiLmxvY28uZGVwbG95bWVudC52MS5Dcm9uUnVuT3V0Y29tZRIPCgdtZXNzYWdlGAwgASgJEhAKCGpvYl9uYW1lGA0gASgJEhYKCWV4aXRfY29kZRgOIAEoBUgCiAEBEhUKDWF0dGVtcHRfY291bnQYDyABKAUSNAoIYXR0ZW1wdHMYECADKAsyIi5sb2NvLmRlcGxveW1lbnQudjEuQ3JvblJ1bkF0dGVtcHRCDQoLX3N0YXJ0ZWRfYXRCDgoMX2ZpbmlzaGVkX2F0QgwKCl9leGl0X2NvZGUi4gEKDkNyb25SdW5BdHRlbXB0EhAKCHBvZF9uYW1lGAEgASgJEjMKCnN0YXJ0ZWRfYXQYAiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wSACIAQESNAoLZmluaXNoZWRfYXQYAyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wSAGIAQESFgoJZXhpdF9jb2RlGAQgASgFSAKIAQESDgoGcmVhc29uGAUgASgJQg0KC19zdGFydGVkX2F0Qg4KDF9maW5pc2hlZF9hdEIMCgpfZXhpdF9jb2RlIrgBCg9Dcm9uTWlzc2VkVGlja3MSDgoGcmVnaW9uGAEgASgJEigKBGZyb20YAiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEiYKAnRvGAMgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBINCgVjb3VudBgEIAEoBRI0CgZyZWFzb24YBSABKA4yJC5sb2NvLmRlcGxveW1lbnQudjEuQ3Jvbk1pc3NlZFJlYXNvbirqAQoOQ3JvblJ1bk91dGNvbWUSIAocQ1JPTl9SVU5fT1VUQ09NRV9VTlNQRUNJRklFRBAAEhwKGENST05fUlVOX09VVENPTUVfUEVORElORxABEhwKGENST05fUlVOX09VVENPTUVfUlVOTklORxACEh4KGkNST05fUlVOX09VVENPTUVfU1VDQ0VFREVEEAMSGwoXQ1JPTl9SVU5fT1VUQ09NRV9GQUlMRUQQBBIeChpDUk9OX1JVTl9PVVRDT01FX1RJTUVEX09VVBAFEh0KGUNST05fUlVOX09VVENPTUVfQ0FOQ0VMRUQQBipuCg5Dcm9uUnVuVHJpZ2dlchIgChxDUk9OX1JVTl9UUklHR0VSX1VOU1BFQ0lGSUVEEAASHQoZQ1JPTl9SVU5fVFJJR0dFUl9TQ0hFRFVMRRABEhsKF0NST05fUlVOX1RSSUdHRVJfTUFOVUFMEAIq6QEKEENyb25NaXNzZWRSZWFzb24SIgoeQ1JPTl9NSVNTRURfUkVBU09OX1VOU1BFQ0lGSUVEEAASIwofQ1JPTl9NSVNTRURfUkVBU09OX0NMVVNURVJfRE9XThABEiQKIENST05fTUlTU0VEX1JFQVNPTl9TVElMTF9SVU5OSU5HEAISHQoZQ1JPTl9NSVNTRURfUkVBU09OX1BBVVNFRBADEh4KGkNST05fTUlTU0VEX1JFQVNPTl9CQUNLTE9HEAQSJwojQ1JPTl9NSVNTRURfUkVBU09OX1NDSEVEVUxFX0NIQU5HRUQQBUJCWkBnaXRodWIuY29tL3RlYW0tbG9jby9sb2NvL2dlbi9nby9sb2NvL2RlcGxveW1lbnQvdjE7ZGVwbG95bWVudHYxYgZwcm90bzM", [file_google_protobuf_timestamp, file_loco_audit_v1_audit]);
+  fileDesc("Ch1sb2NvL2RlcGxveW1lbnQvdjEvY3Jvbi5wcm90bxISbG9jby5kZXBsb3ltZW50LnYxIrUFCgdDcm9uUnVuEgoKAmlkGAEgASgJEhMKC3Jlc291cmNlX2lkGAIgASgJEhYKDmVudmlyb25tZW50X2lkGAMgASgJEhUKDWRlcGxveW1lbnRfaWQYBCABKAkSDgoGcmVnaW9uGAUgASgJEjMKB3RyaWdnZXIYBiABKA4yIi5sb2NvLmRlcGxveW1lbnQudjEuQ3JvblJ1blRyaWdnZXISNgoMcmVxdWVzdGVkX2J5GAcgASgLMiAubG9jby5hdWRpdC52MS5QcmluY2lwYWxTbmFwc2hvdBIwCgxzY2hlZHVsZWRfYXQYCCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEjMKCnN0YXJ0ZWRfYXQYCSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wSACIAQESNAoLZmluaXNoZWRfYXQYCiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wSAGIAQESMwoHb3V0Y29tZRgLIAEoDjIiLmxvY28uZGVwbG95bWVudC52MS5Dcm9uUnVuT3V0Y29tZRIPCgdtZXNzYWdlGAwgASgJEhAKCGpvYl9uYW1lGA0gASgJEhYKCWV4aXRfY29kZRgOIAEoBUgCiAEBEhUKDWF0dGVtcHRfY291bnQYDyABKAUSNAoIYXR0ZW1wdHMYECADKAsyIi5sb2NvLmRlcGxveW1lbnQudjEuQ3JvblJ1bkF0dGVtcHQSOwoNbWlzc2VkX3JlYXNvbhgRIAEoDjIkLmxvY28uZGVwbG95bWVudC52MS5Dcm9uTWlzc2VkUmVhc29uEhkKEWJsb2NrZWRfYnlfcnVuX2lkGBIgASgJQg0KC19zdGFydGVkX2F0Qg4KDF9maW5pc2hlZF9hdEIMCgpfZXhpdF9jb2RlIuIBCg5Dcm9uUnVuQXR0ZW1wdBIQCghwb2RfbmFtZRgBIAEoCRIzCgpzdGFydGVkX2F0GAIgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcEgAiAEBEjQKC2ZpbmlzaGVkX2F0GAMgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcEgBiAEBEhYKCWV4aXRfY29kZRgEIAEoBUgCiAEBEg4KBnJlYXNvbhgFIAEoCUINCgtfc3RhcnRlZF9hdEIOCgxfZmluaXNoZWRfYXRCDAoKX2V4aXRfY29kZSqHAgoOQ3JvblJ1bk91dGNvbWUSIAocQ1JPTl9SVU5fT1VUQ09NRV9VTlNQRUNJRklFRBAAEhwKGENST05fUlVOX09VVENPTUVfUEVORElORxABEhwKGENST05fUlVOX09VVENPTUVfUlVOTklORxACEh4KGkNST05fUlVOX09VVENPTUVfU1VDQ0VFREVEEAMSGwoXQ1JPTl9SVU5fT1VUQ09NRV9GQUlMRUQQBBIeChpDUk9OX1JVTl9PVVRDT01FX1RJTUVEX09VVBAFEh0KGUNST05fUlVOX09VVENPTUVfQ0FOQ0VMRUQQBhIbChdDUk9OX1JVTl9PVVRDT01FX01JU1NFRBAHKm4KDkNyb25SdW5UcmlnZ2VyEiAKHENST05fUlVOX1RSSUdHRVJfVU5TUEVDSUZJRUQQABIdChlDUk9OX1JVTl9UUklHR0VSX1NDSEVEVUxFEAESGwoXQ1JPTl9SVU5fVFJJR0dFUl9NQU5VQUwQAirKAQoQQ3Jvbk1pc3NlZFJlYXNvbhIiCh5DUk9OX01JU1NFRF9SRUFTT05fVU5TUEVDSUZJRUQQABIjCh9DUk9OX01JU1NFRF9SRUFTT05fQ0xVU1RFUl9ET1dOEAESJAogQ1JPTl9NSVNTRURfUkVBU09OX1NUSUxMX1JVTk5JTkcQAhIeChpDUk9OX01JU1NFRF9SRUFTT05fQkFDS0xPRxAEEicKI0NST05fTUlTU0VEX1JFQVNPTl9TQ0hFRFVMRV9DSEFOR0VEEAVCQlpAZ2l0aHViLmNvbS90ZWFtLWxvY28vbG9jby9nZW4vZ28vbG9jby9kZXBsb3ltZW50L3YxO2RlcGxveW1lbnR2MWIGcHJvdG8z", [file_google_protobuf_timestamp, file_loco_audit_v1_audit]);
 
 /**
  * CronRun is one execution of a cron job in one region: a Kubernetes Job and its attempts.
@@ -115,6 +115,20 @@ export type CronRun = Message<"loco.deployment.v1.CronRun"> & {
    * @generated from field: repeated loco.deployment.v1.CronRunAttempt attempts = 16;
    */
   attempts: CronRunAttempt[];
+
+  /**
+   * Why the scheduled time started no run; unset for other outcomes.
+   *
+   * @generated from field: loco.deployment.v1.CronMissedReason missed_reason = 17;
+   */
+  missedReason: CronMissedReason;
+
+  /**
+   * The run still going when a still-running missed run was due; empty when unknown or for other reasons.
+   *
+   * @generated from field: string blocked_by_run_id = 18;
+   */
+  blockedByRunId: string;
 };
 
 /**
@@ -216,6 +230,20 @@ export type CronRunJson = {
    * @generated from field: repeated loco.deployment.v1.CronRunAttempt attempts = 16;
    */
   attempts?: CronRunAttemptJson[];
+
+  /**
+   * Why the scheduled time started no run; unset for other outcomes.
+   *
+   * @generated from field: loco.deployment.v1.CronMissedReason missed_reason = 17;
+   */
+  missedReason?: CronMissedReasonJson;
+
+  /**
+   * The run still going when a still-running missed run was due; empty when unknown or for other reasons.
+   *
+   * @generated from field: string blocked_by_run_id = 18;
+   */
+  blockedByRunId?: string;
 };
 
 /**
@@ -305,81 +333,6 @@ export const CronRunAttemptSchema: GenMessage<CronRunAttempt, {jsonType: CronRun
   messageDesc(file_loco_deployment_v1_cron, 1);
 
 /**
- * CronMissedTicks is a range of scheduled times in one region that started no run, for one reason.
- *
- * @generated from message loco.deployment.v1.CronMissedTicks
- */
-export type CronMissedTicks = Message<"loco.deployment.v1.CronMissedTicks"> & {
-  /**
-   * @generated from field: string region = 1;
-   */
-  region: string;
-
-  /**
-   * The first and last missed time.
-   *
-   * @generated from field: google.protobuf.Timestamp from = 2;
-   */
-  from?: Timestamp | undefined;
-
-  /**
-   * @generated from field: google.protobuf.Timestamp to = 3;
-   */
-  to?: Timestamp | undefined;
-
-  /**
-   * @generated from field: int32 count = 4;
-   */
-  count: number;
-
-  /**
-   * @generated from field: loco.deployment.v1.CronMissedReason reason = 5;
-   */
-  reason: CronMissedReason;
-};
-
-/**
- * CronMissedTicks is a range of scheduled times in one region that started no run, for one reason.
- *
- * @generated from message loco.deployment.v1.CronMissedTicks
- */
-export type CronMissedTicksJson = {
-  /**
-   * @generated from field: string region = 1;
-   */
-  region?: string;
-
-  /**
-   * The first and last missed time.
-   *
-   * @generated from field: google.protobuf.Timestamp from = 2;
-   */
-  from?: TimestampJson;
-
-  /**
-   * @generated from field: google.protobuf.Timestamp to = 3;
-   */
-  to?: TimestampJson;
-
-  /**
-   * @generated from field: int32 count = 4;
-   */
-  count?: number;
-
-  /**
-   * @generated from field: loco.deployment.v1.CronMissedReason reason = 5;
-   */
-  reason?: CronMissedReasonJson;
-};
-
-/**
- * Describes the message loco.deployment.v1.CronMissedTicks.
- * Use `create(CronMissedTicksSchema)` to create a new message.
- */
-export const CronMissedTicksSchema: GenMessage<CronMissedTicks, {jsonType: CronMissedTicksJson}> = /*@__PURE__*/
-  messageDesc(file_loco_deployment_v1_cron, 2);
-
-/**
  * CronRunOutcome is where a cron job's run stands. It only moves forward: pending, running, then
  * one terminal outcome, and a step can be skipped.
  *
@@ -426,6 +379,13 @@ export enum CronRunOutcome {
    * @generated from enum value: CRON_RUN_OUTCOME_CANCELED = 6;
    */
   CANCELED = 6,
+
+  /**
+   * A scheduled time that started no run; missed_reason says why.
+   *
+   * @generated from enum value: CRON_RUN_OUTCOME_MISSED = 7;
+   */
+  MISSED = 7,
 }
 
 /**
@@ -434,7 +394,7 @@ export enum CronRunOutcome {
  *
  * @generated from enum loco.deployment.v1.CronRunOutcome
  */
-export type CronRunOutcomeJson = "CRON_RUN_OUTCOME_UNSPECIFIED" | "CRON_RUN_OUTCOME_PENDING" | "CRON_RUN_OUTCOME_RUNNING" | "CRON_RUN_OUTCOME_SUCCEEDED" | "CRON_RUN_OUTCOME_FAILED" | "CRON_RUN_OUTCOME_TIMED_OUT" | "CRON_RUN_OUTCOME_CANCELED";
+export type CronRunOutcomeJson = "CRON_RUN_OUTCOME_UNSPECIFIED" | "CRON_RUN_OUTCOME_PENDING" | "CRON_RUN_OUTCOME_RUNNING" | "CRON_RUN_OUTCOME_SUCCEEDED" | "CRON_RUN_OUTCOME_FAILED" | "CRON_RUN_OUTCOME_TIMED_OUT" | "CRON_RUN_OUTCOME_CANCELED" | "CRON_RUN_OUTCOME_MISSED";
 
 /**
  * Describes the enum loco.deployment.v1.CronRunOutcome.
@@ -505,11 +465,6 @@ export enum CronMissedReason {
   STILL_RUNNING = 2,
 
   /**
-   * @generated from enum value: CRON_MISSED_REASON_PAUSED = 3;
-   */
-  PAUSED = 3,
-
-  /**
    * Too many finished runs were waiting for the control plane to save them.
    *
    * @generated from enum value: CRON_MISSED_REASON_BACKLOG = 4;
@@ -529,7 +484,7 @@ export enum CronMissedReason {
  *
  * @generated from enum loco.deployment.v1.CronMissedReason
  */
-export type CronMissedReasonJson = "CRON_MISSED_REASON_UNSPECIFIED" | "CRON_MISSED_REASON_CLUSTER_DOWN" | "CRON_MISSED_REASON_STILL_RUNNING" | "CRON_MISSED_REASON_PAUSED" | "CRON_MISSED_REASON_BACKLOG" | "CRON_MISSED_REASON_SCHEDULE_CHANGED";
+export type CronMissedReasonJson = "CRON_MISSED_REASON_UNSPECIFIED" | "CRON_MISSED_REASON_CLUSTER_DOWN" | "CRON_MISSED_REASON_STILL_RUNNING" | "CRON_MISSED_REASON_BACKLOG" | "CRON_MISSED_REASON_SCHEDULE_CHANGED";
 
 /**
  * Describes the enum loco.deployment.v1.CronMissedReason.
