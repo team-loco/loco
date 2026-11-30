@@ -63,7 +63,7 @@ func (f *tenancyFilter) reject(resource pcommon.Resource, timestamp pcommon.Time
 		f.counts[rejectPlatformTenant]++
 		return true
 	}
-	result, err := f.admission.check(f.ctx, workspaceOf(resource), timestamp.AsTime())
+	result, err := f.admission.check(f.ctx, workspaceOf(resource), resourceOf(resource), timestamp.AsTime())
 	if err != nil {
 		f.err = err
 		return false
@@ -156,6 +156,11 @@ func platformScope(resource pcommon.Resource) bool {
 
 func workspaceOf(resource pcommon.Resource) string {
 	value, _ := resource.Attributes().Get(workspaceAttribute)
+	return value.Str()
+}
+
+func resourceOf(resource pcommon.Resource) string {
+	value, _ := resource.Attributes().Get(resourceAttribute)
 	return value.Str()
 }
 

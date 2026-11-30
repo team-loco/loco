@@ -13,7 +13,8 @@ export const issueToken = IngestService.method.issueToken;
 
 /**
  * ListPlacementWindows returns when each workspace was placed on the cluster named by the caller's ingest token:
- * the windows still open and those closed after since, with the overlapping windows of each workspace merged.
+ * the windows still open and those closed after since, with the overlapping windows of each workspace merged,
+ * and the resources those workspaces hold.
  *
  * @generated from rpc loco.ingest.v1.IngestService.ListPlacementWindows
  */

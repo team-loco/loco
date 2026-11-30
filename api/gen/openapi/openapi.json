@@ -4057,7 +4057,7 @@
           "loco.ingest.v1.IngestService"
         ],
         "summary": "ListPlacementWindows",
-        "description": "ListPlacementWindows returns when each workspace was placed on the cluster named by the caller's ingest token:\n the windows still open and those closed after since, with the overlapping windows of each workspace merged.",
+        "description": "ListPlacementWindows returns when each workspace was placed on the cluster named by the caller's ingest token:\n the windows still open and those closed after since, with the overlapping windows of each workspace merged,\n and the resources those workspaces hold.",
         "operationId": "loco.ingest.v1.IngestService.ListPlacementWindows",
         "parameters": [
           {
@@ -16142,6 +16142,14 @@
             "title": "retention",
             "description": "retention applies to records that name no workspace: the installation's defaults.",
             "$ref": "#/components/schemas/loco.ingest.v1.Retention"
+          },
+          "resourceIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "title": "resource_ids",
+            "description": "resource_ids lists every resource of the workspaces in windows; a deleted resource is left out."
           }
         },
         "title": "ListPlacementWindowsResponse",

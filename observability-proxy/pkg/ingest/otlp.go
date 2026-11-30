@@ -166,6 +166,10 @@ func export[Req otlpRequest, Resp otlpResponse, Payload any](
 ) (Resp, error) {
 	started := time.Now()
 	response := sig.newResponse()
+	// An HTTP body arrives after admission, so the snapshot the records meet is reloaded once stale.
+	if err := admission.refresh(ctx); err != nil {
+		return response, err
+	}
 	payload := sig.payload(request)
 	filter := newTenancyFilter(ctx, admission)
 	sig.filter(filter, payload)

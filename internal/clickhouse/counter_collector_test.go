@@ -158,9 +158,8 @@ func startCollectorControlPlane(t *testing.T, keyFile, addr string, placedAt tim
 	}
 	controlPlane := ingesttest.Serve(listener, []ingesttest.Signer{signer})
 	t.Cleanup(controlPlane.Close)
-	for _, workspace := range []string{testWorkspaceID, testOtherWorkspaceID} {
-		controlPlane.Place(workspace, placedAt, time.Time{})
-	}
+	controlPlane.Place(testWorkspaceID, placedAt, time.Time{}, testResourceID, collectorOtherResource)
+	controlPlane.Place(testOtherWorkspaceID, placedAt, time.Time{})
 }
 
 // collectorPayload holds one recorded counter point per workspace, plus points in another

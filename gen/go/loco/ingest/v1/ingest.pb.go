@@ -159,7 +159,9 @@ type ListPlacementWindowsResponse struct {
 	state   protoimpl.MessageState `protogen:"open.v1"`
 	Windows []*PlacementWindow     `protobuf:"bytes,1,rep,name=windows,proto3" json:"windows,omitempty"`
 	// retention applies to records that name no workspace: the installation's defaults.
-	Retention     *Retention `protobuf:"bytes,2,opt,name=retention,proto3" json:"retention,omitempty"`
+	Retention *Retention `protobuf:"bytes,2,opt,name=retention,proto3" json:"retention,omitempty"`
+	// resource_ids lists every resource of the workspaces in windows; a deleted resource is left out.
+	ResourceIds   []string `protobuf:"bytes,3,rep,name=resource_ids,json=resourceIds,proto3" json:"resource_ids,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -204,6 +206,13 @@ func (x *ListPlacementWindowsResponse) GetWindows() []*PlacementWindow {
 func (x *ListPlacementWindowsResponse) GetRetention() *Retention {
 	if x != nil {
 		return x.Retention
+	}
+	return nil
+}
+
+func (x *ListPlacementWindowsResponse) GetResourceIds() []string {
+	if x != nil {
+		return x.ResourceIds
 	}
 	return nil
 }
@@ -431,10 +440,11 @@ const file_loco_ingest_v1_ingest_proto_rawDesc = "" +
 	"\n" +
 	"expires_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\"O\n" +
 	"\x1bListPlacementWindowsRequest\x120\n" +
-	"\x05since\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\x05since\"\x92\x01\n" +
+	"\x05since\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\x05since\"\xb5\x01\n" +
 	"\x1cListPlacementWindowsResponse\x129\n" +
 	"\awindows\x18\x01 \x03(\v2\x1f.loco.ingest.v1.PlacementWindowR\awindows\x127\n" +
-	"\tretention\x18\x02 \x01(\v2\x19.loco.ingest.v1.RetentionR\tretention\"\xa8\x01\n" +
+	"\tretention\x18\x02 \x01(\v2\x19.loco.ingest.v1.RetentionR\tretention\x12!\n" +
+	"\fresource_ids\x18\x03 \x03(\tR\vresourceIds\"\xa8\x01\n" +
 	"\x0fPlacementWindow\x12!\n" +
 	"\fworkspace_id\x18\x01 \x01(\tR\vworkspaceId\x127\n" +
 	"\tplaced_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\bplacedAt\x129\n" +

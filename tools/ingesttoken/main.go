@@ -19,6 +19,7 @@ import (
 const (
 	defaultLifetime    = time.Hour
 	workspaceSeparator = ","
+	resourceSeparator  = "/"
 )
 
 var (
@@ -53,8 +54,9 @@ func serve(ctx context.Context, keyFile, addr, workspaces string, placedAt time.
 	}
 	controlPlane := ingesttest.Serve(listener, []ingesttest.Signer{signer})
 	defer controlPlane.Close()
-	for workspace := range strings.SplitSeq(workspaces, workspaceSeparator) {
-		controlPlane.Place(workspace, placedAt, time.Time{})
+	for entry := range strings.SplitSeq(workspaces, workspaceSeparator) {
+		ids := strings.Split(entry, resourceSeparator)
+		controlPlane.Place(ids[0], placedAt, time.Time{}, ids[1:]...)
 	}
 	<-ctx.Done()
 	return nil
@@ -69,7 +71,8 @@ func main() {
 	workspaces := flag.String(
 		"workspaces",
 		"",
-		"comma-separated workspace IDs the fake control plane reports as placed",
+		"comma-separated workspace IDs the fake control plane reports as placed, each followed by "+
+			"/<resource ID> for each resource it holds",
 	)
 	flag.Parse()
 	if *addr != "" {

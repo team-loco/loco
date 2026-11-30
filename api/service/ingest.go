@@ -100,6 +100,13 @@ func (s *IngestServer) ListPlacementWindows(
 	if err != nil {
 		return nil, connect.NewError(connect.CodeUnavailable, publicRequestFailed).WithCause(err)
 	}
+	resources, err := s.queries.ListClusterPlacementResources(ctx, genDb.ListClusterPlacementResourcesParams{
+		ClusterID: clusterID,
+		Since:     req.GetSince().AsTime(),
+	})
+	if err != nil {
+		return nil, connect.NewError(connect.CodeUnavailable, publicRequestFailed).WithCause(err)
+	}
 	install, err := retention(limits.Install(s.counts))
 	if err != nil {
 		return nil, err
@@ -115,7 +122,11 @@ func (s *IngestServer) ListPlacementWindows(
 		}
 		windows = append(windows, window)
 	}
-	return &ingestv1.ListPlacementWindowsResponse{Windows: windows, Retention: install}, nil
+	resourceIDs := make([]string, 0, len(resources))
+	for _, id := range resources {
+		resourceIDs = append(resourceIDs, id.String())
+	}
+	return &ingestv1.ListPlacementWindowsResponse{Windows: windows, Retention: install, ResourceIds: resourceIDs}, nil
 }
 
 func (s *IngestServer) GetRetention(

@@ -87,6 +87,6 @@ func newGatedService(consumers Consumers, cp *controlPlane) *Service {
 func newPlacedControlPlane(t *testing.T) *controlPlane {
 	t.Helper()
 	cp := newControlPlane(t)
-	cp.Place(testWorkspaceID, time.Now().Add(-testPlacedFor), time.Time{})
+	cp.Place(testWorkspaceID, time.Now().Add(-testPlacedFor), time.Time{}, testResourceID)
 	return cp
 }
