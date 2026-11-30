@@ -15,6 +15,7 @@ import (
 
 const failureSnapshotTimeout = 30 * time.Second
 const snapshotFailed = "Failed"
+const snapshotSucceeded = "Succeeded"
 const snapshotTrue = "True"
 const snapshotReady = "Ready"
 
@@ -56,15 +57,24 @@ type snapshotObject struct {
 }
 
 type snapshotContainer struct {
-	State struct {
-		Waiting struct {
-			Reason  string `json:"reason"`
-			Message string `json:"message"`
-		} `json:"waiting"`
-		Terminated struct {
-			Reason string `json:"reason"`
-		} `json:"terminated"`
-	} `json:"state"`
+	Name         string                 `json:"name,omitempty"`
+	Ready        bool                   `json:"ready"`
+	RestartCount int32                  `json:"restartCount,omitempty"`
+	State        snapshotContainerState `json:"state,omitzero"`
+	LastState    snapshotContainerState `json:"lastState,omitzero"`
+}
+
+type snapshotContainerState struct {
+	Waiting struct {
+		Reason  string `json:"reason,omitempty"`
+		Message string `json:"message,omitempty"`
+	} `json:"waiting,omitzero"`
+	Terminated struct {
+		Reason   string `json:"reason,omitempty"`
+		Message  string `json:"message,omitempty"`
+		ExitCode int32  `json:"exitCode,omitempty"`
+	} `json:"terminated,omitzero"`
+	Running *struct{} `json:"running,omitzero"`
 }
 
 func (f *fixture) failureSnapshot(ctx context.Context) {
@@ -98,6 +108,7 @@ func (f *fixture) failureSnapshot(ctx context.Context) {
 	for _, state := range states {
 		fmt.Printf("installation-e2e snapshot: %s count=%d\n", state, counts[state])
 	}
+	f.controlPlaneSnapshot(ctx)
 }
 
 func countSnapshotState(counts map[string]int, object snapshotObject) {
@@ -105,7 +116,7 @@ func countSnapshotState(counts map[string]int, object snapshotObject) {
 	case "Build":
 		// phase strings are owned by k8sapi/v1alpha1/build_types.go.
 		if slices.Contains(
-			[]string{"Pending", "Running", "Succeeded", snapshotFailed, "Canceled"}, object.Status.Phase,
+			[]string{"Pending", "Running", snapshotSucceeded, snapshotFailed, "Canceled"}, object.Status.Phase,
 		) {
 			counts["BuildPhase="+object.Status.Phase]++
 		}
@@ -118,7 +129,7 @@ func countSnapshotState(counts map[string]int, object snapshotObject) {
 		}
 	case "Pod":
 		if slices.Contains(
-			[]string{"Pending", "Running", "Succeeded", snapshotFailed, "Unknown"}, object.Status.Phase,
+			[]string{"Pending", "Running", snapshotSucceeded, snapshotFailed, "Unknown"}, object.Status.Phase,
 		) {
 			counts["PodPhase="+object.Status.Phase]++
 		}

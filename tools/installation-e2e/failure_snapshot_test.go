@@ -67,6 +67,10 @@ printf '%s\n' "$*" >> "$SNAPSHOT_TEST_CALLS"
 case "$*" in
 *'exec operator'*) printf 'installation-e2e phase: source-deploy\ncredential-canary\n'; exit 17 ;;
 esac
+case "$*" in
+*'get helmrelease '*|*'get events '*) exit 0 ;;
+*'get pods -o=json'*) printf '{"items":[]}'; exit 0 ;;
+esac
 if [ "$SNAPSHOT_TEST_FAIL" = 1 ]; then printf 'credential-canary' >&2; exit 42; fi
 case "$*" in
 *'get nodes'*) printf '%s' "$SNAPSHOT_TEST_NODES" ;;
@@ -112,7 +116,8 @@ installation-e2e snapshot: SysfsMountDenied count=3
 		if strings.Contains(output, "credential-canary") {
 			t.Fatal("snapshot exposed private fixture data")
 		}
-		if output != "installation-e2e phase: source-deploy\n"+tc.snapshot {
+		summary, _, _ := strings.Cut(output, "installation-e2e snapshot: kubectl -n flux-system ")
+		if summary != "installation-e2e phase: source-deploy\n"+tc.snapshot {
 			t.Fatalf("case %q: safe snapshot = %s, want %s", tc.fail, output, tc.snapshot)
 		}
 		t.Logf("Filtered failure snapshot, failing-query mode %q:\n%s", tc.fail, output)
