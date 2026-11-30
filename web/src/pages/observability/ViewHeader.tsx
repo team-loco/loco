@@ -26,13 +26,13 @@ export function viewTitle(view: ObservabilityView): string {
 export function ViewHeader({
 	actions,
 	live,
-	refresh = "enabled",
+	refreshDisabled = false,
 }: {
 	actions?: ReactNode;
 	live?: ComponentProps<typeof LiveButton> | undefined;
-	refresh?: "enabled" | "disabled" | "hidden";
+	refreshDisabled?: boolean;
 }) {
-	const { view, refreshing, refresh: onRefresh } = useObs();
+	const { view, refreshing, refresh } = useObs();
 	return (
 		<>
 			<PageTitle title={viewTitle(view)} />
@@ -41,15 +41,15 @@ export function ViewHeader({
 				actions={
 					<div className="flex flex-wrap items-center gap-2">
 						<TimePicker live={live} />
-						{refresh !== "hidden" && (
+						{view !== "events" && (
 							<Button
 								variant="outline"
 								size="icon"
 								className="size-8"
 								aria-label="Refresh"
 								title="Refresh"
-								disabled={refreshing || refresh === "disabled"}
-								onClick={onRefresh}
+								disabled={refreshing || refreshDisabled}
+								onClick={refresh}
 							>
 								<RefreshCwIcon className={cn(refreshing && "animate-spin motion-reduce:animate-none")} />
 							</Button>

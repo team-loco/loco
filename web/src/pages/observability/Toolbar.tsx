@@ -28,20 +28,10 @@ import {
 
 import { useObs } from "./context";
 
-/** The shared time range picker; `live` puts a live toggle in its menu, and picking a range leaves live. */
+/** The shared time range picker; `live` puts a live toggle in its menu, and picking a range in the menu leaves live. */
 export function TimePicker({ live }: { live?: ComponentProps<typeof LiveButton> | undefined }) {
 	const { range, setRange, maxMs } = useObs();
-	return (
-		<TimeRangePicker
-			range={range}
-			setRange={(next) => {
-				if (live?.on) live.onToggle();
-				setRange(next);
-			}}
-			maxMs={maxMs}
-			live={live}
-		/>
-	);
+	return <TimeRangePicker range={range} setRange={setRange} maxMs={maxMs} live={live} />;
 }
 
 /** The time range popover: presets, a typed span and a custom range; `presets` overrides the spans within `maxMs`. */
@@ -80,9 +70,13 @@ export function TimeRangePicker({
 		}
 		setOpen(next);
 	};
-	const pick = (spanMs: number) => {
-		setRange({ kind: "relative", spanMs });
+	const choose = (next: TimeWindow) => {
+		if (live?.on) live.onToggle();
+		setRange(next);
 		setOpen(false);
+	};
+	const pick = (spanMs: number) => {
+		choose({ kind: "relative", spanMs });
 	};
 	const applyText = () => {
 		const span = parseSpan(text);
@@ -105,8 +99,7 @@ export function TimeRangePicker({
 			setCustomError(customRangeMessage(problem, maxMs));
 			return;
 		}
-		setRange({ kind: "absolute", from: start, to: end });
-		setOpen(false);
+		choose({ kind: "absolute", from: start, to: end });
 	};
 
 	return (

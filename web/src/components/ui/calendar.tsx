@@ -119,7 +119,7 @@ function CalendarDay(props: React.ComponentProps<typeof DayButton>) {
 	return <CalendarDayButton locale={dayPickerProps.locale} {...props} />;
 }
 
-// Module-level components keep their identity across renders: a re-render keeps the focused day mounted.
+// Defined once at module level.
 const CALENDAR_COMPONENTS: Partial<CustomComponents> = {
 	Root: ({ className, rootRef, ...props }) => {
 		return <div data-slot="calendar" ref={rootRef} className={cn(className)} {...props} />;

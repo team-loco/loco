@@ -426,7 +426,7 @@ export function LogsView() {
 				title: tail ? "Pause live tail" : "Stream new logs as they arrive",
 				onToggle: handleToggleTail,
 			}}
-			refresh={backend.impossible ? "disabled" : "enabled"}
+			refreshDisabled={backend.impossible || playback.pending !== null}
 			actions={
 				away && (
 					<Button variant="ghost" onClick={returnToLatest}>

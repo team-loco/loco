@@ -173,7 +173,6 @@ export function EventsView() {
 	const header = (
 		<>
 			<ViewHeader
-				refresh="hidden"
 				actions={
 					<LiveButton
 						on={live}

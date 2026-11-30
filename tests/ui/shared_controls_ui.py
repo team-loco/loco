@@ -846,60 +846,51 @@ def observability_refresh(page):
     ):
         pattern = f"**/{service}/{method}"
         held = []
-        hold = False
+        hold = [False]
 
         def answer(route):
-            if hold:
+            if hold[0]:
                 held.append(route)
             else:
                 route.fulfill(json=response)
 
-        page.route(pattern, answer)
-        with page.expect_request(pattern) as first:
-            page.goto(
-                state["ui_url"]
-                + base
-                + f"/observability?env=production&view={view}{selection}"
+        def refresh_once(window):
+            with page.expect_request(pattern) as first:
+                page.goto(
+                    state["ui_url"]
+                    + base
+                    + f"/observability?env=production&view={view}{window}{selection}"
+                )
+            refresh = page.get_by_role("button", name="Refresh", exact=True)
+            expect(refresh).to_be_enabled()
+            held.clear()
+            hold[0] = True
+            with page.expect_request(pattern):
+                refresh.click()
+            expect(refresh).to_be_disabled()
+            hold[0] = False
+            for route in held:
+                route.fulfill(json=response)
+            expect(refresh).to_be_enabled()
+            return (
+                first.value.post_data_json["endTime"],
+                held[-1].request.post_data_json["endTime"],
             )
-        initial = first.value.post_data_json
-        refresh = page.get_by_role("button", name="Refresh", exact=True)
-        expect(refresh).to_be_enabled()
-        hold = True
-        with page.expect_request(pattern):
-            refresh.click()
-        expect(refresh).to_be_disabled()
-        assert held, view
-        assert held[-1].request.post_data_json["endTime"] > initial["endTime"], view
-        hold = False
-        for route in held:
-            route.fulfill(json=response)
-        expect(refresh).to_be_enabled()
-        picker = page.locator("[data-time-range-picker]")
-        picker.click()
+
+        page.route(pattern, answer)
+        initial, refreshed = refresh_once("")
+        assert refreshed > initial, view
+        page.locator("[data-time-range-picker]").click()
         expect(page.locator("[data-live-button]")).to_have_count(
             1 if view == "logs" else 0
         )
         page.keyboard.press("Escape")
         # A fixed range keeps its bounds but must still fetch fresh results.
         now_ms = int(datetime.now(UTC).timestamp() * 1000)
-        with page.expect_request(pattern) as first:
-            page.goto(
-                state["ui_url"]
-                + base
-                + f"/observability?env=production&view={view}&from={now_ms - 7_200_000}&to={now_ms - 3_600_000}{selection}"
-            )
-        initial = first.value.post_data_json
-        expect(refresh).to_be_enabled()
-        held.clear()
-        hold = True
-        with page.expect_request(pattern):
-            refresh.click()
-        expect(refresh).to_be_disabled()
-        assert held[-1].request.post_data_json["endTime"] == initial["endTime"], view
-        hold = False
-        for route in held:
-            route.fulfill(json=response)
-        expect(refresh).to_be_enabled()
+        initial, refreshed = refresh_once(
+            f"&from={now_ms - 7_200_000}&to={now_ms - 3_600_000}"
+        )
+        assert refreshed == initial, view
         page.unroute(pattern, answer)
 
     for view, method, response in (
