@@ -28,7 +28,7 @@ function Changes({ row }: { row: AuditRow }) {
 			<ul aria-label="Changes" className="m-0 flex list-none flex-col gap-3 p-0 text-[12.5px]">
 				{changes.map((change) => (
 					<li key={change.field} className="flex min-w-0 flex-col gap-1 font-mono">
-						<span className="text-fg3">
+						<span className="min-w-0 overflow-x-auto text-fg3">
 							{change.field.split(/(?<=\.)/).map((part, index) => (
 								<Fragment key={index}>
 									<span className="whitespace-nowrap">{part}</span>

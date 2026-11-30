@@ -84,7 +84,7 @@ VALUES('webhook.created','{org}','{shared}','api_token',gen_random_uuid(),'deplo
 VALUES('webhook.deleted','denied','needs workspace admin',11,'{org}','{shared}','user','{owner}','Olivia Owner','owner@acme.test','cli_session','203.0.113.7','loco-cli/1.4');
 INSERT INTO audit_log(action,org_id,workspace_id,resource_id,principal_type,principal_id,principal_name,principal_email,credential_type,client_ip,user_agent,changes)
 VALUES('resource.scaled','{org}','{shared}','{checkout}','user','{owner}','Olivia Owner','owner@acme.test','session','203.0.113.8','Mozilla/5.0 (fixture)',
-'{{"regions.local-1.replicas.max":{{"before":1,"after":3}},"webhook_secret":{{"before":"[masked]","after":"[masked]"}}}}');""",
+'{{"regions.local-1.replicas.max":{{"before":1,"after":3}},"WEBHOOK_SECRET_FOR_EXTERNAL_FULFILLMENT_PROVIDER_PRODUCTION_ACCOUNT":{{"before":"[masked]","after":"[masked]"}}}}');""",
     )
     state["audit"] = {"checkout": checkout, "inventory": inventory}
     evidence.write_json(Path(args.state), state)
@@ -515,6 +515,13 @@ VALUES('workspace.created','{org}','{shared}','system','none',jsonb_build_object
                 }
                 return true;
             }""")
+    secret = changes.get_by_text(
+        "WEBHOOK_SECRET_FOR_EXTERNAL_FULFILLMENT_PROVIDER_PRODUCTION_ACCOUNT",
+        exact=True,
+    )
+    assert secret.evaluate("element => element.scrollWidth > element.clientWidth")
+    secret.evaluate("element => element.scrollLeft = element.scrollWidth")
+    assert secret.evaluate("element => element.scrollLeft > 0")
     page.evaluate("document.documentElement.style.fontSize = ''")
     page.set_viewport_size(evidence.DESKTOP)
     drawer.get_by_role("button", name="Changes (2)").click()
