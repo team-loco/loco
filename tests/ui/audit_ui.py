@@ -403,6 +403,18 @@ VALUES('workspace.created','{org}','{shared}','system','none',jsonb_build_object
     expect(drawer.get_by_role("button", name="Newer", exact=True)).to_be_enabled()
     page.keyboard.press("Escape")
     expect(page).not_to_have_url(re.compile(r"[?&]event="))
+    # Event ID and Target show by default; each event ID is distinct and copyable.
+    table = page.get_by_role("table", name="Audit events")
+    expect(table.get_by_role("columnheader", name="Target")).to_be_visible()
+    expect(table.get_by_role("columnheader", name="Where")).to_have_count(0)
+    event_ids = table.get_by_role("button", name="Copy event ID")
+    expect(event_ids.first).to_be_visible()
+    id_texts = (
+        table.locator("tbody tr[data-interactive]")
+        .locator("td", has=page.get_by_role("button", name="Copy event ID"))
+        .all_inner_texts()
+    )
+    assert len(set(id_texts)) == len(id_texts), id_texts
     page.get_by_role("button", name="Add column", exact=True).click()
     page.get_by_role("checkbox", name="Request ID").click()
     page.keyboard.press("Escape")
@@ -520,14 +532,14 @@ VALUES('workspace.created','{org}','{shared}','system','none',jsonb_build_object
         .filter(has_text=re.compile(r"^deploy-bot\s*$"))
     ).to_be_visible()
     page.keyboard.press("Escape")
-    # The search reads the Where column: the sibling workspace names events on its resources.
+    # The search matches a workspace name: the sibling workspace names events on its resources.
     with expect_rpc(page, "ListAudit", lambda body: body.get("query") == "sibling"):
         search_for("sibling")
     expect(
         page.get_by_role("table", name="Audit events")
         .locator("tbody tr[data-interactive]")
         .filter(has_text="Created a resource")
-    ).to_contain_text("sibling / inventory")
+    ).to_contain_text("inventory")
     clear_query()
     expect(rows).to_have_count(50)
     # Typing @ lists every audit field; typing a field lists its values with their counts.
@@ -635,14 +647,14 @@ VALUES('workspace.created','{org}','{shared}','system','none',jsonb_build_object
     page.keyboard.press("Escape")
     expect(rows).to_have_count(4)
     page.get_by_role("button", name="Actor", exact=True).click()
-    expect(page.get_by_role("option", name="Loco", exact=True)).to_be_visible()
+    expect(page.get_by_role("option", name="Loco System", exact=True)).to_be_visible()
     expect(page.get_by_role("option", name="Cluster agent", exact=True)).to_be_visible()
     with expect_rpc(
         page,
         "ListAudit",
         lambda body: "@actor_type:system" in body.get("query", ""),
     ) as system_events:
-        page.get_by_role("option", name="Loco", exact=True).click()
+        page.get_by_role("option", name="Loco System", exact=True).click()
     assert (
         system_events.value.request.post_data_json["query"]
         == "(@type:resource.created) @actor_type:system"

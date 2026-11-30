@@ -76,13 +76,13 @@ test("rows name where an event happened from the IDs the caller can read", () =>
 		actorTokenType: "workspace",
 	});
 	expect(auditRow(deploy, new Map(), names)).toMatchObject({
-		where: "storefront / web",
+		workspace: "storefront",
 		resource: "web",
 		environment: "production",
 		actor: { name: "ci", detail: "Workspace token" },
 	});
 	const gone = entry({ type: "resource.deleted", workspaceId: "w1", resourceId: "0199aaaa-bbbb" });
-	expect(auditRow(gone, new Map(), names).where).toBe("storefront / 0199aaaa");
+	expect(auditRow(gone, new Map(), names).resource).toBe("aaa-bbbb");
 	const named = entry({
 		type: "resource.deleted",
 		workspaceId: "w1",
@@ -90,7 +90,7 @@ test("rows name where an event happened from the IDs the caller can read", () =>
 		subjectId: "0199aaaa-bbbb",
 		data: { name: "web-old" },
 	});
-	expect(auditRow(named, new Map(), names).where).toBe("storefront / web-old");
+	expect(auditRow(named, new Map(), names).resource).toBe("web-old");
 	const invited = entry({ type: "invitation.created", data: { email: "ana@example.com" } });
 	expect(auditRow(invited, new Map(), names).detail).toBe("ana@example.com");
 	const removedHook = entry({
@@ -100,7 +100,7 @@ test("rows name where an event happened from the IDs the caller can read", () =>
 	});
 	expect(auditRow(removedHook, new Map(), names).detail).toBe("https://x.test/h");
 	const orgEvent = auditRow(entry({ type: "org.updated", orgId: "o1" }), new Map(), new Map([["o1", "acme"]]));
-	expect(orgEvent.where).toBe("Organization");
+	expect(orgEvent.workspace).toBe("Organization");
 	expect(orgEvent.org).toBe("acme");
 	expect(auditRow(entry({ type: "org.updated", orgId: "o2", orgName: "labs" }), new Map(), new Map()).org).toBe("labs");
 	const installation = auditRow(entry({ type: "cluster.paused" }), new Map(), names);
@@ -108,7 +108,7 @@ test("rows name where an event happened from the IDs the caller can read", () =>
 		auditRow(entry({ type: "org.updated", orgId: "0198f2a4-6c1e-7c3b-9d4e-2f6a1b3c5d7e" }), new Map(), names).org,
 	).toBe("2f6a1b3c5d7e".slice(-8));
 	expect(installation.org).toBe("Installation");
-	expect(installation.where).toBe("");
+	expect(installation.workspace).toBe("");
 });
 
 test("the organization filter keeps a deleted organization the shown events still name", () => {

@@ -2,10 +2,11 @@ import { useTimePreferences } from "@/lib/use-time-preferences";
 import { CpuIcon, KeyRoundIcon, ServerIcon } from "lucide-react";
 
 import { ColumnPicker, RemoveColumnButton } from "@/components/design/ColumnPicker";
+import { CopyButton } from "@/components/design/CopyButton";
 import { CellText, DataTable, useDataTable, type DataColumn } from "@/components/design/DataTable";
 import { useLayout } from "@/lib/layout";
 import { agoLabel, formatClock } from "@/lib/time";
-import { cn } from "@/lib/utils";
+import { cn, formatShortId } from "@/lib/utils";
 import { MemberAvatar } from "@/pages/team/MemberAvatar";
 
 import { dayLabel, type AuditRow } from "./model";
@@ -25,16 +26,56 @@ function ActorBadge({ row }: { row: AuditRow }) {
 	);
 }
 
-/** Columns a viewer can add; each reads a field every event carries. */
+function IdCell({ id, label }: { id: string; label: string }) {
+	if (id === "") return <CellText text="—" className="text-fg3" />;
+	return (
+		<span className="flex min-w-0 items-center gap-1 font-mono text-[12px] text-fg2">
+			<CellText text={formatShortId(id)} />
+			<CopyButton text={id} name={`Copy ${label}`} toastText={`Copied ${label}`} />
+		</span>
+	);
+}
+
+function TextCell({ text }: { text: string }) {
+	return (
+		<CellText
+			text={text === "" ? "—" : text}
+			className={cn("font-mono text-[12px]", text === "" ? "text-fg3" : "text-fg2")}
+		/>
+	);
+}
+
+/** Columns a viewer can add or remove; each reads a field every event carries. */
 const EXTRA_COLUMNS = [
-	{ key: "eventId", label: "Event ID", width: 160, value: (row: AuditRow) => row.event.id.slice(0, 8) },
-	{ key: "eventType", label: "Event type", width: 220, value: (row: AuditRow) => row.event.type },
-	{ key: "requestId", label: "Request ID", width: 190, value: (row: AuditRow) => row.event.requestId },
+	{
+		key: "eventId",
+		label: "Event ID",
+		width: 130,
+		cell: (row: AuditRow) => <IdCell id={row.event.id} label="event ID" />,
+	},
+	{ key: "target", label: "Target", width: 200, cell: (row: AuditRow) => <TextCell text={row.detail} /> },
+	{ key: "workspace", label: "Workspace", width: 160, cell: (row: AuditRow) => <TextCell text={row.workspace} /> },
+	{ key: "resource", label: "Resource", width: 160, cell: (row: AuditRow) => <TextCell text={row.resource} /> },
+	{
+		key: "environment",
+		label: "Environment",
+		width: 140,
+		cell: (row: AuditRow) => <TextCell text={row.environment} />,
+	},
+	{ key: "eventType", label: "Event type", width: 220, cell: (row: AuditRow) => <TextCell text={row.event.type} /> },
+	{
+		key: "requestId",
+		label: "Request ID",
+		width: 130,
+		cell: (row: AuditRow) => <IdCell id={row.event.requestId} label="request ID" />,
+	},
 ];
 
+const DEFAULT_EXTRA_COLUMNS = ["eventId", "target"];
+
 function parseExtraColumns(value: unknown): string[] {
-	const keys = Array.isArray(value) ? value : [];
-	return EXTRA_COLUMNS.filter((c) => keys.includes(c.key)).map((c) => c.key);
+	if (!Array.isArray(value)) return DEFAULT_EXTRA_COLUMNS;
+	return EXTRA_COLUMNS.filter((c) => value.includes(c.key)).map((c) => c.key);
 }
 
 function auditColumns(
@@ -95,7 +136,6 @@ function auditColumns(
 							{row.outcome.label}
 						</Badge>
 					)}
-					<CellText text={row.detail} className="font-mono text-[12px] text-fg2" />
 				</span>
 			),
 		},
@@ -116,24 +156,6 @@ function auditColumns(
 					} satisfies DataColumn<AuditRow>,
 				]
 			: []),
-		{
-			id: "where",
-			header: "Where",
-			size: 240,
-			minSize: 90,
-			maxSize: 640,
-			meta: { growsLeft: true },
-			cell: ({ row: { original: row } }) => (
-				<span className="flex min-w-0 items-center gap-2 font-mono text-[12px] text-fg2">
-					<CellText text={row.where} />
-					{row.environment !== "" && (
-						<span data-slot="chip" className="shrink-0 rounded-[5px] border border-line px-1.5 text-[11px] text-fg3">
-							{row.environment}
-						</span>
-					)}
-				</span>
-			),
-		},
 		...EXTRA_COLUMNS.filter((c) => extra.includes(c.key)).map((c): DataColumn<AuditRow> => ({
 			id: c.key,
 			header: () => (
@@ -150,7 +172,7 @@ function auditColumns(
 			size: c.width,
 			minSize: 90,
 			maxSize: 640,
-			cell: ({ row }) => <CellText text={c.value(row.original)} className="font-mono text-[12px] text-fg2" />,
+			cell: ({ row }) => c.cell(row.original),
 		})),
 		{
 			id: "actions",
@@ -202,7 +224,7 @@ export function AuditTable({
 			nowMs,
 			extra,
 			(next) => {
-				setExtra(next.length === 0 ? null : next);
+				setExtra(next);
 			},
 			showOrg,
 		),

@@ -47,7 +47,7 @@ describe("regional telemetry filters", () => {
 		);
 		const rows = toRows(entries, new Map());
 		expect(rows.map((row) => row.region)).toEqual(["us-va-1", "us-ca-1", ""]);
-		expect(rows.map((row) => row.resourceName)).toEqual(["removed-", "removed-", "removed-"]);
+		expect(rows.map((row) => row.resourceName)).toEqual(["resource", "resource", "resource"]);
 		expect(new Set(rows.map((row) => row.key)).size).toBe(3);
 	});
 });

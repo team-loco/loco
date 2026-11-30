@@ -72,8 +72,6 @@ export interface DataColumnMeta {
 	primary?: boolean;
 	/** Keeps the column at the right edge while the table scrolls sideways, end-aligned and as wide as its content; the first column always stays at the left. */
 	pinEnd?: boolean;
-	/** Puts the resize handle on the column's left edge, so dragging left widens it: for a last column that grows leftward. */
-	growsLeft?: boolean;
 	/** Hides the column below 768px. */
 	hideOnMobile?: boolean;
 	/** Names the column when its header is not plain text. */
@@ -420,7 +418,6 @@ function DataTableHead<T extends RowData>({
 						}));
 					}}
 					onDrag={onPreview}
-					atStart={column.columnDef.meta?.growsLeft === true}
 				/>
 			)}
 		</TableHead>

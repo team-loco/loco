@@ -4,6 +4,7 @@ import type { EntityScope, Token } from "@gen/loco/token/v1/token_pb";
 import { scopeLevel } from "@/hooks/useMyScopes";
 import { pluralize } from "@/lib/format";
 import { agoLabel, DAY_MS, maybeTsMs, shortDurationLabel } from "@/lib/time";
+import { formatShortId } from "@/lib/utils";
 
 export type NodeKind = "org" | "ws" | "res" | "user" | "system";
 export type Level = 1 | 2 | 3;
@@ -208,7 +209,7 @@ export function withScopeEntities(entities: Entities, scopes: EntityScope[]): En
 	for (const s of scopes) {
 		const key = nodeKey(s.entityType, s.entityId);
 		if (nodes.has(key)) continue;
-		nodes.set(key, entityNode(s.entityType, s.entityId, s.entityId.slice(0, 8), null));
+		nodes.set(key, entityNode(s.entityType, s.entityId, formatShortId(s.entityId), null));
 	}
 	return nodes;
 }

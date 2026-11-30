@@ -24,6 +24,7 @@ import { ToggleChip } from "@/components/design/ToggleChip";
 import { useOrgWorkspace } from "@/context/ContextProvider";
 import { orgMembersOptions } from "@/hooks/completeMembers";
 import { useAuditAccess } from "@/hooks/useAuditAccess";
+import { formatShortId } from "@/lib/utils";
 import { errorKind } from "@/lib/error-handler";
 import { useHeldWhileClosed } from "@/hooks/useHeldWhileClosed";
 import { useOrgFilterChoices } from "@/hooks/orgFilterChoices";
@@ -273,7 +274,7 @@ export function Audit({ system = false }: { system?: boolean }) {
 		orgChoice.search,
 	);
 	if (orgId !== "" && !orgItems.some((o) => o.id === orgId)) {
-		const name = rows.find((r) => r.event.orgId === orgId)?.org ?? names.get(orgId) ?? orgId.slice(-8);
+		const name = rows.find((r) => r.event.orgId === orgId)?.org ?? names.get(orgId) ?? formatShortId(orgId);
 		orgItems.unshift({ id: orgId, name });
 	}
 	const selIdx = rows.findIndex((r) => r.event.id === params.event);

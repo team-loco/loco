@@ -297,7 +297,7 @@ export function auditActor(event: ActorFields): AuditActor {
 			return { name: event.actorName === "" ? "Deleted token" : event.actorName, detail: tokenKind(event) };
 		}
 		case "system": {
-			return { name: "Loco", detail: "" };
+			return { name: "Loco System", detail: "" };
 		}
 		case "agent": {
 			return { name: "Cluster agent", detail: "" };

@@ -1,6 +1,7 @@
 import type { LogEntry } from "@gen/loco/observability/v1/observability_pb";
 
 import { formatIsoTimestamp, tsMs, type TimePreferences } from "@/lib/time";
+import { formatShortId } from "@/lib/utils";
 
 import type { ObsResource } from "./context";
 import { parseJsonMsg, type JsonObject } from "./format";
@@ -88,7 +89,7 @@ export function toRows(entries: LogEntry[], resourceById: Map<string, ObsResourc
 				? (entry.resourceAttributes[COMPONENT_ATTRIBUTE] ?? "")
 				: workload
 					? workloadName(entry)
-					: (res?.slug ?? entry.resourceId.slice(0, 8)),
+					: (res?.slug ?? formatShortId(entry.resourceId)),
 			installation,
 			workload,
 			color: res?.color ?? "var(--fg4)",

@@ -6,6 +6,7 @@ import { BoxIcon, CopyIcon, UserIcon } from "lucide-react";
 import { Badge } from "@/components/design/Badge";
 import { CodeBlock } from "@/components/design/CodeBlock";
 import { CollapsibleRow } from "@/components/design/CollapsibleRow";
+import { CopyButton } from "@/components/design/CopyButton";
 import { DropdownMenuItem, DropdownMenuSeparator } from "@/components/design/DropdownMenu";
 import { RowMenu } from "@/components/design/RowMenu";
 import { Sheet, SheetBody, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/design/Sheet";
@@ -38,6 +39,21 @@ function Changes({ row }: { row: AuditRow }) {
 				))}
 			</ul>
 		</CollapsibleRow>
+	);
+}
+
+function IdField({ term, id }: { term: string; id: string }) {
+	return (
+		<Field term={term}>
+			{id === "" ? (
+				"—"
+			) : (
+				<span className="inline-flex max-w-full items-center gap-1">
+					<span className="min-w-0 [overflow-wrap:anywhere]">{id}</span>
+					<CopyButton text={id} name={`Copy ${term}`} toastText={`Copied ${term}`} />
+				</span>
+			)}
+		</Field>
 	);
 }
 
@@ -79,7 +95,7 @@ export function AuditDrawer({
 				if (!next) onClose();
 			}}
 		>
-			<SheetContent size="wide" showCloseButton={false}>
+			<SheetContent size="wide" resizeKey="audit" showCloseButton={false}>
 				{row !== undefined && (
 					<>
 						<SheetHeader className="items-start pr-4">
@@ -144,11 +160,13 @@ export function AuditDrawer({
 										{row.outcome.reason !== "" && <span className="text-fg2"> {row.outcome.reason}</span>}
 									</Field>
 								)}
+								<IdField term="Event ID" id={row.event.id} />
 								<Field term="Event">{row.event.type}</Field>
 								{showOrg && <Field term="Organization">{row.org}</Field>}
-								<Field term="Where">{row.where}</Field>
+								<Field term="Workspace">{row.workspace === "" ? "—" : row.workspace}</Field>
+								<Field term="Resource">{row.resource === "" ? "—" : row.resource}</Field>
 								<Field term="Environment">{row.environment === "" ? "—" : row.environment}</Field>
-								<Field term="Request ID">{row.event.requestId === "" ? "—" : row.event.requestId}</Field>
+								<IdField term="Request ID" id={row.event.requestId} />
 								{row.event.record.clientIp !== "" && <Field term="IP address">{row.event.record.clientIp}</Field>}
 								{row.event.record.userAgent !== "" && <Field term="User agent">{row.event.record.userAgent}</Field>}
 								<Field term="Sequence">#{row.event.seq.toLocaleString()}</Field>

@@ -16,7 +16,7 @@ import { useHeldWhileClosed } from "@/hooks/useHeldWhileClosed";
 import { scopeLevel, useMyScopes } from "@/hooks/useMyScopes";
 import { useNow } from "@/hooks/useNow";
 import { aroundWindow } from "@/lib/obs-time";
-import { cn } from "@/lib/utils";
+import { cn, formatShortId } from "@/lib/utils";
 import { auditPath, resourcePath, webhooksPath } from "@/lib/routes";
 import { agoLabel, formatFullTime } from "@/lib/time";
 import { useTimePreferences } from "@/lib/use-time-preferences";
@@ -77,7 +77,7 @@ function EventBody({ item, onPrev, onNext, onClose }: Omit<Props, "item" | "onKe
 		{ key: "reason", value: item.reason, filter: true },
 		{
 			key: "deployment",
-			value: item.event.deploymentId.slice(0, 8),
+			value: formatShortId(item.event.deploymentId),
 			filter: false,
 			href: resourcePath(orgId, workspaceId, item.resourceId, { env: envSlug }),
 		},
