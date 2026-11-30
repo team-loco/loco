@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
+	"strings"
 	"time"
 
 	"connectrpc.com/connect/v2"
@@ -125,10 +127,8 @@ func (s *ObservabilityServer) logQuery(ctx context.Context, req logFilterRequest
 		return chClient.LogQuery{}, err
 	}
 	names := chClient.LogNames{Resources: resources}
-	if !req.GetInstallation() && logquery.Uses(filter, chClient.RunField) {
-		if names.RunJobs, err = s.runJobs(ctx, req.GetWorkspaceId(), filter); err != nil {
-			return chClient.LogQuery{}, err
-		}
+	if names.RunJobs, err = s.runJobs(ctx, req.GetWorkspaceId(), filter); err != nil {
+		return chClient.LogQuery{}, err
 	}
 	return chClient.LogQuery{
 		WorkspaceID:   queryWorkspace(req.GetWorkspaceId(), req.GetInstallation()),
@@ -139,36 +139,37 @@ func (s *ObservabilityServer) logQuery(ctx context.Context, req logFilterRequest
 	}, nil
 }
 
-// runJobs maps the run IDs the query's @run fields name to their Jobs' UIDs; a run of another
-// workspace, a run not started yet and a value that is no run ID map to nothing.
+// runJobs maps each @run value of the query that is a run ID to the UID of the run's Job; a run of
+// another workspace or one not started yet maps to nothing.
 func (s *ObservabilityServer) runJobs(
 	ctx context.Context,
 	workspaceID string,
 	filter logquery.Expr,
 ) (map[string]string, error) {
+	values := map[uuid.UUID][]string{}
+	for _, value := range logquery.Values(filter, chClient.RunField) {
+		if id, err := uuid.Parse(value); err == nil {
+			values[id] = append(values[id], strings.ToLower(value))
+		}
+	}
+	jobs := map[string]string{}
+	if len(values) == 0 {
+		return jobs, nil
+	}
 	workspace, err := parseID("workspace_id", workspaceID)
 	if err != nil {
 		return nil, err
 	}
-	var runIDs []uuid.UUID
-	err = logquery.CheckFields(filter, func(field logquery.Field) error {
-		if id, parseErr := uuid.Parse(field.Value); field.Key == chClient.RunField && parseErr == nil {
-			runIDs = append(runIDs, id)
-		}
-		return nil
-	})
-	if err != nil {
-		return nil, err
-	}
 	rows, err := s.queries.ListWorkspaceCronRunJobs(ctx, genDb.ListWorkspaceCronRunJobsParams{
-		RunIds: runIDs, WorkspaceID: workspace,
+		RunIds: slices.Collect(maps.Keys(values)), WorkspaceID: workspace,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("list the Jobs of cron runs: %w", err)
 	}
-	jobs := make(map[string]string, len(rows))
 	for _, row := range rows {
-		jobs[row.ID.String()] = row.JobUid
+		for _, value := range values[row.ID] {
+			jobs[value] = row.JobUid
+		}
 	}
 	return jobs, nil
 }

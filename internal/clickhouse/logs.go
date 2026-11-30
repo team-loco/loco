@@ -26,7 +26,7 @@ var ErrInvalidLogCursor = errors.New("invalid log cursor")
 type LogNames struct {
 	// Resources are the resources @resource values name.
 	Resources []ResourceName
-	// RunJobs maps each run ID a @run value names, in lowercase, to the UID of the run's Job.
+	// RunJobs maps each @run value, in lowercase, to the UID of the Job of the run it names.
 	RunJobs map[string]string
 }
 
@@ -231,8 +231,8 @@ func logFilters(q LogQuery, b binder) []string {
 	}
 	// container stdout rows of a pod that exported OTLP log rows repeat what its SDK exported; a Job
 	// pod's stdout stays, since its SDK can exit before exporting its last lines.
-	exporters := append(logScope(q, b), "LogIOStream = ''", "PodUid != ''")
-	return append(whereParts, "NOT (LogIOStream = 'stdout' AND JobUid = '' AND has((SELECT groupUniqArray(PodUid) "+
+	exporters := append(logScope(q, b), "LogIOStream = ''", "PodUid != ''", "JobUid = ''")
+	return append(whereParts, "NOT (LogIOStream = 'stdout' AND has((SELECT groupUniqArray(PodUid) "+
 		"FROM otel_logs WHERE "+strings.Join(exporters, " AND ")+"), PodUid))")
 }
 
