@@ -26,7 +26,7 @@ import { cn } from "@/lib/utils";
 
 import { addedProblems, type AddedVariable, type SettingsDraft } from "./settings-draft";
 import { SettingsBlock } from "./SettingsSections";
-import { referenceKey, referenceOf, resolveReferences, type ReferenceContext, type Resolution } from "./variables";
+import { referenceGroups, referenceOf, resolveReferences, type ReferenceContext, type Resolution } from "./variables";
 
 const ROW =
 	"grid grid-cols-[minmax(0,1fr)_auto] items-start gap-2 border-b border-line py-2 pr-2.5 pl-3.5 last:border-b-0 md:grid-cols-[minmax(150px,0.7fr)_minmax(0,1.5fr)_72px]";
@@ -150,7 +150,6 @@ function VariableRow({
 				<VariableReferenceInput
 					references={references}
 					onReference={onReference}
-					mode="key"
 					aria-label={`Name of ${label}`}
 					className={cn(CELL, "font-medium", removed && "text-fg3 line-through")}
 					value={name}
@@ -159,14 +158,15 @@ function VariableRow({
 					autoComplete="off"
 					readOnly={onName === undefined || !editable || removed}
 					aria-invalid={problem !== undefined}
-					onChange={(e) => onName?.(e.target.value.toUpperCase().replace(/[^A-Z0-9_]/g, "_"))}
+					onValue={(nextName) => {
+						onName?.(nextName.toUpperCase().replace(/[^A-Z0-9_]/g, "_"));
+					}}
 				/>
 				{problem !== undefined && <span className="text-[12px] text-bad-fg">{problem}</span>}
 			</div>
 			<div className="flex min-w-0 flex-col gap-1">
 				<VariableReferenceInput
 					references={references}
-					mode="value"
 					aria-label={`Value of ${label}`}
 					className={cn(CELL, (!editable || removed) && "bg-panel text-fg2")}
 					value={value}
@@ -319,25 +319,7 @@ export function VariablesSection({
 		),
 	};
 	const me = resources.find((resource) => resource.resourceId === resourceId);
-	const groups = [
-		{
-			title: `Secrets in ${environmentName}`,
-			items: secretNames.map((name) => ({ name, value: "secret", key: name, ref: referenceOf("secrets", name) })),
-		},
-		...resources
-			.filter((resource) => resource.resourceId !== resourceId)
-			.map((resource) => ({
-				title: resource.resourceSlug,
-				items: resource.outputs
-					.filter((output) => output.builtIn)
-					.map((output) => ({
-						name: `${resource.resourceSlug}.${output.key}`,
-						value: output.value,
-						key: referenceKey(resource.resourceSlug, output.key),
-						ref: referenceOf(resource.resourceSlug, output.key),
-					})),
-			})),
-	].filter((group) => group.items.length > 0);
+	const groups = referenceGroups(environmentName, secretNames, resources, resourceId);
 
 	const references = { groups, environment: environmentName, manageHref: secretsHref };
 	const taken = new Set([...Object.keys(current), ...added.map((row) => row.key)]);
@@ -462,7 +444,9 @@ export function VariablesSection({
 				{added.map((row) => (
 					<VariableRow
 						references={references}
-						onReference={(key, value) => updateAdded(row.id, { key, value })}
+						onReference={(key, value) => {
+							updateAdded(row.id, { key, value: row.value || value });
+						}}
 						key={row.id}
 						name={row.key}
 						value={row.value}

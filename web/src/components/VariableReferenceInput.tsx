@@ -30,37 +30,34 @@ export interface ReferenceOptions {
 
 export function VariableReferenceInput({
 	references: { groups, manageHref, environment },
-	mode,
 	onReference,
 	className,
-	onChange,
 	onValue,
 	...props
-}: ComponentProps<typeof Input> & {
-	onValue?: ((value: string) => void) | undefined;
+}: Omit<ComponentProps<typeof Input>, "onChange"> & {
+	onValue: (value: string) => void;
 	references: ReferenceOptions;
-	mode: "key" | "value";
 	onReference?: ((key: string, value: string) => void) | undefined;
 }) {
-	const [open, setOpen] = useState(false);
-	const input = useRef<HTMLInputElement>(null);
-	const selection = useRef({ start: 0, end: 0 });
-	const editable = !props.readOnly && !props.disabled;
-	const supportsPicker = mode === "value" || onReference !== undefined;
-	const available = editable && supportsPicker;
+	const [picker, setPicker] = useState<"typing" | "search" | null>(null);
+	const keyMode = onReference !== undefined;
+	const commandRef = useRef<HTMLDivElement>(null);
+	const inputRef = useRef<HTMLInputElement>(null);
+	const selectionRef = useRef({ start: 0, end: 0 });
+	const available = !props.readOnly && !props.disabled;
 	const rememberSelection = () => {
-		const field = input.current;
-		if (field) selection.current = { start: field.selectionStart ?? 0, end: field.selectionEnd ?? 0 };
+		const field = inputRef.current;
+		if (field) selectionRef.current = { start: field.selectionStart ?? 0, end: field.selectionEnd ?? 0 };
 	};
 	const onPick = (item: PickItem) => {
-		if (mode === "key") {
-			onReference?.(item.key, item.ref);
+		if (onReference) {
+			onReference(item.key, item.ref);
 		} else {
-			const field = input.current;
+			const field = inputRef.current;
 			if (!field) return;
-			const { start, end } = selection.current;
+			const { start, end } = selectionRef.current;
 			const value = field.value.slice(0, start) + item.ref + field.value.slice(end);
-			onValue?.(value);
+			onValue(value);
 			requestAnimationFrame(() => {
 				field.focus();
 				field.setSelectionRange(start + item.ref.length, start + item.ref.length);
@@ -68,23 +65,41 @@ export function VariableReferenceInput({
 		}
 	};
 	return (
-		<Popover open={open} onOpenChange={setOpen}>
+		<Popover
+			open={picker !== null}
+			onOpenChange={(open) => {
+				setPicker(open ? "search" : null);
+			}}
+		>
 			<div className="relative min-w-0">
 				<Input
 					{...props}
-					ref={input}
-					className={cn(className, available && "pr-9", available && mode === "key" && "pr-32")}
-					onSelect={rememberSelection}
+					ref={inputRef}
+					className={cn(className, available && (keyMode ? "pr-32" : "pr-9"))}
+					onSelect={() => {
+						if (picker !== "typing") rememberSelection();
+					}}
+					onKeyDown={(event) => {
+						if (picker !== "typing") return;
+						if (event.key === "Escape") {
+							event.preventDefault();
+							setPicker(null);
+						} else if (["ArrowDown", "ArrowUp", "Enter"].includes(event.key)) {
+							event.preventDefault();
+							commandRef.current?.dispatchEvent(new KeyboardEvent("keydown", { key: event.key, bubbles: true }));
+						}
+					}}
 					onChange={(event) => {
-						onChange?.(event);
-						onValue?.(event.target.value);
+						onValue(event.target.value);
 						rememberSelection();
 						const cursor = event.target.selectionStart ?? 0;
 						const insertedDollar = event.nativeEvent instanceof InputEvent && event.nativeEvent.data === "$";
-						const typedReference = mode === "value" && insertedDollar;
+						const typedReference = !keyMode && insertedDollar;
 						if (available && typedReference) {
-							selection.current = { start: cursor - 1, end: cursor };
-							setOpen(true);
+							selectionRef.current = { start: cursor - 1, end: cursor };
+							setPicker("typing");
+						} else {
+							setPicker(null);
 						}
 					}}
 				/>
@@ -96,9 +111,7 @@ export function VariableReferenceInput({
 								variant="ghost"
 								size="sm"
 								className="absolute top-1/2 right-1 h-6 -translate-y-1/2 gap-1 px-1.5 font-sans text-[11.5px]"
-								aria-label={
-									mode === "key" ? "Add reference" : `Insert reference into ${String(props["aria-label"] ?? "value")}`
-								}
+								aria-label={keyMode ? "Add reference" : `Insert reference into ${props["aria-label"] ?? "value"}`}
 								onPointerDown={(event) => {
 									event.preventDefault();
 									rememberSelection();
@@ -106,7 +119,7 @@ export function VariableReferenceInput({
 							/>
 						}
 					>
-						{mode === "key" ? (
+						{keyMode ? (
 							<>
 								Add reference
 								<ChevronDownIcon className="size-3" />
@@ -119,11 +132,12 @@ export function VariableReferenceInput({
 			</div>
 			<PopoverContent
 				align="end"
-				finalFocus={input}
+				finalFocus={inputRef}
+				initialFocus={picker === "typing" ? false : undefined}
 				aria-label="Add a reference"
 				className="flex max-h-[420px] w-[min(400px,calc(100vw-32px))] flex-col overflow-hidden p-0"
 			>
-				<Command>
+				<Command ref={commandRef}>
 					<CommandInput compact placeholder="Search secrets and resources" aria-label="Search secrets and resources" />
 					<CommandList className="p-1.5">
 						<CommandEmpty>No matches found.</CommandEmpty>
@@ -136,7 +150,7 @@ export function VariableReferenceInput({
 										className="h-7.5 justify-between gap-3 text-[12.5px]"
 										onSelect={() => {
 											onPick(item);
-											setOpen(false);
+											setPicker(null);
 										}}
 									>
 										<span className="font-mono">{item.name}</span>

@@ -1,6 +1,7 @@
 import { createConnectQueryKey } from "@connectrpc/connect-query";
 import type { QueryClient } from "@tanstack/react-query";
 import { getResourceEnv } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
+import type { ResourceOutputs } from "@gen/loco/resource/v1/resource_pb";
 import type { Deployment } from "@gen/loco/deployment/v1/deployment_pb";
 
 import { getServiceSpec } from "@/lib/deployment-utils";
@@ -50,6 +51,34 @@ export interface Resolution {
 /** The reference a variable uses to read key of source. */
 export function referenceOf(source: string, key: string): string {
 	return `\${{ ${source}.${key} }}`;
+}
+
+/** The secrets and built-in resource outputs available to the reference picker. */
+export function referenceGroups(
+	environment: string,
+	secretNames: string[],
+	resources: ResourceOutputs[],
+	excludeResourceId?: string,
+) {
+	return [
+		{
+			title: `Secrets in ${environment}`,
+			items: secretNames.map((name) => ({ name, value: "secret", key: name, ref: referenceOf("secrets", name) })),
+		},
+		...resources
+			.filter((resource) => resource.resourceId !== excludeResourceId)
+			.map((resource) => ({
+				title: resource.resourceSlug,
+				items: resource.outputs
+					.filter((output) => output.builtIn)
+					.map((output) => ({
+						name: `${resource.resourceSlug}.${output.key}`,
+						value: output.value,
+						key: referenceKey(resource.resourceSlug, output.key),
+						ref: referenceOf(resource.resourceSlug, output.key),
+					})),
+			})),
+	].filter((group) => group.items.length > 0);
 }
 
 /** How a value with references resolves, or null when it has none. */

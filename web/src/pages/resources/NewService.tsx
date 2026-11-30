@@ -11,12 +11,11 @@ import { listAppDomains } from "@gen/loco/domain/v1/domain-DomainService_connect
 import type { AppDomain } from "@gen/loco/domain/v1/domain_pb";
 import type { Environment } from "@gen/loco/environment/v1/environment_pb";
 import { listSecrets } from "@gen/loco/secret/v1/secret-SecretService_connectquery";
-import { listResourceOutputs } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
+import { listResourceOutputs, listRegions } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
 import { useOrgWorkspace } from "@/context/ContextProvider";
 import { VariableReferenceInput } from "@/components/VariableReferenceInput";
-import { referenceKey, referenceOf } from "@/pages/resource/variables";
+import { referenceGroups } from "@/pages/resource/variables";
 import { secretsPath, withEnv } from "@/lib/routes";
-import { listRegions } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
 import type { RegionInfo } from "@gen/loco/resource/v1/resource_pb";
 import { Scope } from "@gen/loco/token/v1/token_pb";
 
@@ -919,33 +918,19 @@ function EnvSection({
 	onChange: (rows: EnvRow[]) => void;
 }) {
 	const { activeOrgId, activeWorkspaceId } = useOrgWorkspace();
-	const secrets = useRpcQuery(listSecrets, { environmentId: env.id });
-	const outputs = useRpcQuery(listResourceOutputs, { environmentId: env.id });
+	const scopes = useMyScopes();
+	const canReadWorkspace = scopes.workspaceLevel(activeOrgId ?? "", activeWorkspaceId ?? "") >= scopeLevel(Scope.READ);
+	const enabled = env.id !== "" && canReadWorkspace;
+	const secrets = useRpcQuery(listSecrets, { environmentId: env.id }, { enabled });
+	const outputs = useRpcQuery(listResourceOutputs, { environmentId: env.id }, { enabled });
 	const references = {
 		environment: env.name,
 		manageHref: withEnv(secretsPath(activeOrgId ?? "", activeWorkspaceId ?? ""), env.slug),
-		groups: [
-			{
-				title: `Secrets in ${env.name}`,
-				items: (secrets.data?.secrets ?? []).map(({ name }) => ({
-					name,
-					key: name,
-					value: "secret",
-					ref: referenceOf("secrets", name),
-				})),
-			},
-			...(outputs.data?.resources ?? []).map((resource) => ({
-				title: resource.resourceSlug,
-				items: resource.outputs
-					.filter((output) => output.builtIn)
-					.map((output) => ({
-						name: `${resource.resourceSlug}.${output.key}`,
-						key: referenceKey(resource.resourceSlug, output.key),
-						value: output.value,
-						ref: referenceOf(resource.resourceSlug, output.key),
-					})),
-			})),
-		].filter((group) => group.items.length > 0),
+		groups: referenceGroups(
+			env.name,
+			(secrets.data?.secrets ?? []).map(({ name }) => name),
+			outputs.data?.resources ?? [],
+		),
 	};
 	const rowErrors = envRowErrors(rows);
 	const [pasteOpen, setPasteOpen] = useState(false);
@@ -1021,15 +1006,16 @@ function EnvSection({
 								key={r.id}
 								data-invalid={rowError !== undefined || undefined}
 								className={cn(
-									"grid grid-cols-[minmax(0,1fr)_auto] items-center border-b border-line last:border-b-0",
+									"grid grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] items-center border-b border-line last:border-b-0 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)_auto]",
 									rowError !== undefined && "bg-bad-bg",
 								)}
 							>
-								<span className="col-span-full min-w-0 border-b border-line">
+								<span className="min-w-0 border-r border-line">
 									<VariableReferenceInput
 										references={references}
-										mode="key"
-										onReference={(key, value) => update(r.id, { key, value })}
+										onReference={(key, value) => {
+											update(r.id, { key, value: r.value || value });
+										}}
 										autoFocus={r.id === focusId}
 										value={r.key}
 										placeholder="KEY"
@@ -1037,21 +1023,22 @@ function EnvSection({
 										autoComplete="off"
 										spellCheck={false}
 										className={ENV_CELL}
-										onChange={(e) => {
-											update(r.id, { key: e.target.value });
+										onValue={(key) => {
+											update(r.id, { key });
 										}}
 									/>
 								</span>
 								<VariableReferenceInput
 									references={references}
-									mode="value"
 									value={r.value}
-									placeholder="VALUE or ${{REF}}"
+									placeholder="value or ${{ secrets.NAME }}"
 									aria-label={`Value of ${label}`}
 									autoComplete="off"
 									spellCheck={false}
 									className={ENV_CELL}
-									onValue={(value) => update(r.id, { value })}
+									onValue={(value) => {
+										update(r.id, { value });
+									}}
 								/>
 								<Button
 									type="button"
