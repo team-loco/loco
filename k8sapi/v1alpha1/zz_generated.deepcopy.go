@@ -315,6 +315,11 @@ func (in *CronSpec) DeepCopyInto(out *CronSpec) {
 		*out = make([]string, len(*in))
 		copy(*out, *in)
 	}
+	if in.CancelRunIDs != nil {
+		in, out := &in.CancelRunIDs, &out.CancelRunIDs
+		*out = make([]string, len(*in))
+		copy(*out, *in)
+	}
 	if in.CancelJobUIDs != nil {
 		in, out := &in.CancelJobUIDs, &out.CancelJobUIDs
 		*out = make([]string, len(*in))

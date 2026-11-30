@@ -48,6 +48,14 @@ type CronSpec struct {
 	// +listType=set
 	ManualRuns []string `json:"manualRuns,omitempty"`
 
+	// CancelRunIDs are the manual runs the control plane wants stopped, started or not.
+	// +optional
+	// +kubebuilder:validation:MaxItems=10
+	// +kubebuilder:validation:items:MinLength=1
+	// +kubebuilder:validation:items:MaxLength=63
+	// +listType=set
+	CancelRunIDs []string `json:"cancelRunIds,omitempty"`
+
 	// CancelJobUIDs are the Jobs whose runs the control plane wants stopped.
 	// +optional
 	// +kubebuilder:validation:MaxItems=20

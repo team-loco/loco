@@ -21,7 +21,6 @@ var (
 	errCronSpecMissing        = errors.New("cronSpec must be set for CRON type")
 	errCronSpecOnService      = errors.New("cronSpec must not be set for SERVICE type")
 	errServiceSpecOnCron      = errors.New("serviceSpec must not be set for CRON type")
-	errManualRunEmpty         = errors.New("manualRuns entries must not be empty")
 	errCancelJobEmpty         = errors.New("cancelJobUids entries must not be empty")
 	errDeploymentMissing      = errors.New("serviceSpec.deployment must be set")
 	errImageMissing           = errors.New("image must be set")
@@ -151,14 +150,14 @@ func (spec *CronSpec) Validate() error {
 	if len(spec.ManualRuns) > MaxCronManualRuns {
 		return fmt.Errorf("manualRuns has %d entries (max %d)", len(spec.ManualRuns), MaxCronManualRuns)
 	}
-	for _, id := range spec.ManualRuns {
-		if id == "" {
-			return errManualRunEmpty
-		}
-		// The controller labels a manual run's Job with its id.
-		if problems := validation.IsValidLabelValue(id); len(problems) > 0 {
-			return fmt.Errorf("manualRuns entry %q: %s", id, strings.Join(problems, "; "))
-		}
+	if err := validateRunIDs("manualRuns", spec.ManualRuns); err != nil {
+		return err
+	}
+	if len(spec.CancelRunIDs) > MaxCronManualRuns {
+		return fmt.Errorf("cancelRunIds has %d entries (max %d)", len(spec.CancelRunIDs), MaxCronManualRuns)
+	}
+	if err := validateRunIDs("cancelRunIds", spec.CancelRunIDs); err != nil {
+		return err
 	}
 	if len(spec.CancelJobUIDs) > MaxCronCancelJobs {
 		return fmt.Errorf("cancelJobUids has %d entries (max %d)", len(spec.CancelJobUIDs), MaxCronCancelJobs)
@@ -221,6 +220,19 @@ func (spec *RestartPolicySpec) Validate() error {
 	default:
 		return fmt.Errorf("restartPolicy.mode must be %s, %s or %s, got %q",
 			RestartOnFailure, RestartAlways, RestartNever, spec.Mode)
+	}
+	return nil
+}
+
+// validateRunIDs checks manual run ids, which the controller puts on Job labels.
+func validateRunIDs(field string, ids []string) error {
+	for _, id := range ids {
+		if id == "" {
+			return fmt.Errorf("%s entries must not be empty", field)
+		}
+		if problems := validation.IsValidLabelValue(id); len(problems) > 0 {
+			return fmt.Errorf("%s entry %q: %s", field, id, strings.Join(problems, "; "))
+		}
 	}
 	return nil
 }

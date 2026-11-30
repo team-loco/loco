@@ -52,6 +52,16 @@ spec:
                     maxItems: 20
                     type: array
                     x-kubernetes-list-type: set
+                  cancelRunIds:
+                    description: CancelRunIDs are the manual runs the control plane
+                      wants stopped, started or not.
+                    items:
+                      maxLength: 63
+                      minLength: 1
+                      type: string
+                    maxItems: 10
+                    type: array
+                    x-kubernetes-list-type: set
                   container:
                     description: 'ContainerSpec is the container every resource type
                       runs: its image, entrypoint and environment.'

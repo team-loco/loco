@@ -36,20 +36,24 @@ func TestCronApplicationValidate(t *testing.T) {
 			s.Type = ResourceTypeService
 			s.ServiceSpec = &ServiceSpec{}
 		},
-		"no image":             func(s *ApplicationSpec) { s.CronSpec.Container.Image = "" },
-		"no cpu":               func(s *ApplicationSpec) { s.CronSpec.Resources.CPU = "" },
-		"memory over limit":    func(s *ApplicationSpec) { s.CronSpec.Resources.Memory = "64Gi" },
-		"bad schedule":         func(s *ApplicationSpec) { s.CronSpec.Schedule = "every night" },
-		"bad time zone":        func(s *ApplicationSpec) { s.CronSpec.TimeZone = "Berlin" },
-		"zero timeout":         func(s *ApplicationSpec) { s.CronSpec.TimeoutSeconds = 0 },
-		"timeout over a day":   func(s *ApplicationSpec) { s.CronSpec.TimeoutSeconds = MaxCronTimeoutSeconds + 1 },
-		"negative retries":     func(s *ApplicationSpec) { s.CronSpec.Retries = -1 },
-		"too many retries":     func(s *ApplicationSpec) { s.CronSpec.Retries = MaxCronRetries + 1 },
-		"empty manual run":     func(s *ApplicationSpec) { s.CronSpec.ManualRuns = []string{""} },
-		"too many manual runs": func(s *ApplicationSpec) { s.CronSpec.ManualRuns = make([]string, MaxCronManualRuns+1) },
-		"run id not a label":   func(s *ApplicationSpec) { s.CronSpec.ManualRuns = []string{"run/1"} },
-		"empty cancel":         func(s *ApplicationSpec) { s.CronSpec.CancelJobUIDs = []string{""} },
-		"too many cancels":     func(s *ApplicationSpec) { s.CronSpec.CancelJobUIDs = make([]string, MaxCronCancelJobs+1) },
+		"no image":              func(s *ApplicationSpec) { s.CronSpec.Container.Image = "" },
+		"no cpu":                func(s *ApplicationSpec) { s.CronSpec.Resources.CPU = "" },
+		"memory over limit":     func(s *ApplicationSpec) { s.CronSpec.Resources.Memory = "64Gi" },
+		"bad schedule":          func(s *ApplicationSpec) { s.CronSpec.Schedule = "every night" },
+		"bad time zone":         func(s *ApplicationSpec) { s.CronSpec.TimeZone = "Berlin" },
+		"zero timeout":          func(s *ApplicationSpec) { s.CronSpec.TimeoutSeconds = 0 },
+		"timeout over a day":    func(s *ApplicationSpec) { s.CronSpec.TimeoutSeconds = MaxCronTimeoutSeconds + 1 },
+		"negative retries":      func(s *ApplicationSpec) { s.CronSpec.Retries = -1 },
+		"too many retries":      func(s *ApplicationSpec) { s.CronSpec.Retries = MaxCronRetries + 1 },
+		"empty manual run":      func(s *ApplicationSpec) { s.CronSpec.ManualRuns = []string{""} },
+		"too many manual runs":  func(s *ApplicationSpec) { s.CronSpec.ManualRuns = make([]string, MaxCronManualRuns+1) },
+		"run id not a label":    func(s *ApplicationSpec) { s.CronSpec.ManualRuns = []string{"run/1"} },
+		"cancel id not a label": func(s *ApplicationSpec) { s.CronSpec.CancelRunIDs = []string{"run/1"} },
+		"too many run cancels": func(s *ApplicationSpec) {
+			s.CronSpec.CancelRunIDs = make([]string, MaxCronManualRuns+1)
+		},
+		"empty cancel":     func(s *ApplicationSpec) { s.CronSpec.CancelJobUIDs = []string{""} },
+		"too many cancels": func(s *ApplicationSpec) { s.CronSpec.CancelJobUIDs = make([]string, MaxCronCancelJobs+1) },
 	}
 	for name, change := range invalid {
 		t.Run(name, func(t *testing.T) {
