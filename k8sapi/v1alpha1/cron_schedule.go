@@ -11,7 +11,7 @@ import (
 )
 
 const (
-	// intervalHorizon spans every weekday, day of month and daylight saving change once.
+	// intervalHorizon is one year from the first tick; a gap that recurs less often than yearly passes.
 	intervalHorizon = 366 * 24 * time.Hour
 	// maxDueCount bounds how many ticks Due counts after a long outage.
 	maxDueCount = 1_000_000
