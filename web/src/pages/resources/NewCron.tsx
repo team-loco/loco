@@ -195,7 +195,7 @@ function CronForm({ orgId, workspaceId, env }: { orgId: string; workspaceId: str
 						setEdits((current) => ({ ...current, ...patch }));
 					}}
 				/>
-				<EnvSection rows={vars} open={varsOpen} onOpenChange={setVarsOpen} onChange={setVars} />
+				<EnvSection env={env} rows={vars} open={varsOpen} onOpenChange={setVarsOpen} onChange={setVars} />
 				{create.error !== null && (
 					<Notice tone="bad" title="Couldn't create the cron job">
 						{create.error}
