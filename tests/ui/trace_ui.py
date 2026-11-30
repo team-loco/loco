@@ -1006,23 +1006,20 @@ with session(out) as browser:
     ).to_be_visible()
     mode[0] = "error"
     page.get_by_role("button", name="Refresh", exact=True).click()
-    page.get_by_text("Trace storage is temporarily unavailable", exact=False).wait_for(
-        timeout=20000
-    )
-    expect(
-        page.get_by_role("heading", name="Couldn\u2019t load traces", exact=True)
-    ).to_be_visible()
-    expect(
-        page.get_by_text("ObservabilityService/ListTraces", exact=True)
-    ).to_be_visible()
+    trace_list = page.get_by_role("region", name="Trace list", exact=True)
+    failure = trace_list.get_by_role("alert")
+    expect(failure).to_contain_text("Couldn’t load traces")
+    expect(failure).to_contain_text("Trace storage is temporarily unavailable")
+    assert failure.bounding_box()["height"] < 160
+    mode[0] = "normal"
+    failure.get_by_role("button", name="Retry", exact=True).click()
+    expect(open_trace).to_be_visible()
     mode[0] = "query-error"
     page.goto(state["ui_url"] + base + "&q=(((")
     expect(page.get_by_role("alert")).to_contain_text("unclosed (")
     expect(page.get_by_role("region", name="Trace list", exact=True)).to_be_visible()
     expect(page.get_by_role("region", name="Overview", exact=True)).to_be_visible()
-    expect(page.get_by_role("heading", name="Couldn\u2019t load traces")).to_have_count(
-        0
-    )
+    expect(page.get_by_text("Couldn’t load traces", exact=True)).to_have_count(0)
     mode[0] = "normal"
     page.goto(state["ui_url"] + base)
     open_trace.wait_for()

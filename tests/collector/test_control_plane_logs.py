@@ -359,6 +359,5 @@ def test_host_log_exclusions_break_storage_feedback(tmp_path, chart, custom):
     if not custom:
         expected.insert(0, {"stringValue": "host-private: diagnostic"})
     assert received == expected
-    print(
-        f"{chart}: storage errors and custom host exclusions dropped; API logs retained"
-    )
+    rules = "custom host rules" if custom else "shipped defaults"
+    print(f"{chart}: {rules} exclude ClickHouse logs; ordinary API logs retained")
