@@ -18,6 +18,9 @@ const (
 )
 
 var (
+	// ErrCronScheduleTooOften is a schedule whose ticks come closer than the installation allows.
+	ErrCronScheduleTooOften = errors.New("schedule runs too often")
+
 	errScheduleTimeZonePrefix = errors.New("schedule must not set a time zone; use timeZone")
 	errScheduleNeverFires     = errors.New("schedule never fires")
 	errScheduleLocalZone      = errors.New("timeZone Local depends on the host; use an IANA zone")
@@ -64,6 +67,24 @@ func ParseCronSchedule(schedule, timeZone string) (CronSchedule, error) {
 		return CronSchedule{}, errScheduleNeverFires
 	}
 	return result, nil
+}
+
+// ValidateCronSchedule parses a schedule and checks its ticks are at least minInterval apart after now.
+func ValidateCronSchedule(schedule, timeZone string, minInterval time.Duration, now time.Time) error {
+	parsed, err := ParseCronSchedule(schedule, timeZone)
+	if err != nil {
+		return err
+	}
+	if gap := parsed.ShortestInterval(now); gap < minInterval {
+		return fmt.Errorf(
+			"%w: schedule %q runs %s apart, the minimum is %s",
+			ErrCronScheduleTooOften,
+			schedule,
+			gap,
+			minInterval,
+		)
+	}
+	return nil
 }
 
 // Next returns the first tick after t, or the zero time when none follows.

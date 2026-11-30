@@ -1,6 +1,7 @@
 package v1alpha1
 
 import (
+	"errors"
 	"testing"
 	"time"
 )
@@ -86,6 +87,25 @@ func TestCronScheduleDue(t *testing.T) {
 	_, last, count = schedule.Due(after, after.Add(7*time.Minute+30*time.Second))
 	if !last.Equal(after.Add(5*time.Minute)) || count != 1 {
 		t.Errorf("Due between ticks = %s, %d; want 10:05, 1", last, count)
+	}
+}
+
+func TestValidateCronScheduleEnforcesTheMinimumInterval(t *testing.T) {
+	now := time.Date(2027, time.January, 1, 0, 0, 0, 0, time.UTC)
+	if err := ValidateCronSchedule("*/5 * * * *", "", 5*time.Minute, now); err != nil {
+		t.Fatalf("schedule at the minimum rejected: %v", err)
+	}
+	if err := ValidateCronSchedule("*/5 * * * *", "", 10*time.Minute, now); !errors.Is(err, ErrCronScheduleTooOften) {
+		t.Errorf("schedule under the minimum error = %v, want %v", err, ErrCronScheduleTooOften)
+	}
+	if err := ValidateCronSchedule(
+		"@every 1h",
+		"",
+		time.Minute,
+		now,
+	); err == nil ||
+		errors.Is(err, ErrCronScheduleTooOften) {
+		t.Errorf("unparsable schedule error = %v, want a parse error", err)
 	}
 }
 
