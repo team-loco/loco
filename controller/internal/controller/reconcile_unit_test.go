@@ -99,7 +99,7 @@ func TestDesiredDeploymentInlinesPlainEnvAndMountsTheEnvSecret(t *testing.T) {
 	dep := desiredDeployment(
 		app,
 		testEnvironmentNamespace(app),
-		envSecretMount{Mounted: true, Checksum: "abc"},
+		envSecretMount{Mounted: true, Name: getEnvSecretName(app), Checksum: "abc"},
 		testTelemetry(),
 		testMinReadySeconds,
 		testDrainSeconds,
@@ -360,7 +360,8 @@ func TestWorkloadSchedulesOnlyOnItsTargetPlatform(t *testing.T) {
 	for _, arch := range []string{"amd64", "arm64"} {
 		app := testApplication()
 		app.Spec.ServiceSpec.Deployment.Platform = "linux/" + arch
-		template := podTemplate(app, testEnvironmentNamespace(app), envSecretMount{}, TelemetryConfig{})
+		template := podTemplate(app, testEnvironmentNamespace(app), envSecretMount{}, TelemetryConfig{},
+			&app.Spec.ServiceSpec.Resources.ContainerResources, corev1.RestartPolicyAlways)
 		selector := template.Spec.NodeSelector
 		if selector[corev1.LabelOSStable] != "linux" || selector[corev1.LabelArchStable] != arch {
 			t.Fatalf("target %s selector %v", arch, selector)

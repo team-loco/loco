@@ -1,0 +1,528 @@
+package controller
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"time"
+
+	. "github.com/onsi/ginkgo/v2"
+	. "github.com/onsi/gomega"
+	batchv1 "k8s.io/api/batch/v1"
+	corev1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	testingclock "k8s.io/utils/clock/testing"
+	ctrl "sigs.k8s.io/controller-runtime"
+	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
+	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
+
+	locov1alpha1 "github.com/team-loco/loco/k8sapi/v1alpha1"
+)
+
+var errSimulatedCrash = errors.New("simulated crash")
+
+// cronStart is 30 seconds after a */5 tick.
+var cronStart = time.Date(2027, time.January, 4, 10, 0, 30, 0, time.UTC)
+
+type cronFixture struct {
+	app   *locov1alpha1.Application
+	r     *ApplicationReconciler
+	clock *testingclock.FakePassiveClock
+}
+
+func newCronFixture(name, schedule string) *cronFixture {
+	GinkgoHelper()
+	app := &locov1alpha1.Application{
+		Name: "cron-" + name, Namespace: testNamespace,
+		Annotations: map[string]string{
+			locov1alpha1.KeyPlacementID:       "p-" + name,
+			locov1alpha1.KeyPlacementRevision: "1",
+		},
+		Spec: locov1alpha1.ApplicationSpec{
+			Type: locov1alpha1.ResourceTypeCron, Region: testRegion, ResourceID: "cron-" + name, Slug: name,
+			WorkspaceID: "ws-cron", EnvironmentID: "env-cron-" + name, DeploymentID: "d-" + name,
+			CronSpec: &locov1alpha1.CronSpec{
+				Container:      locov1alpha1.ContainerSpec{Platform: testPlatform, Image: testImage},
+				Resources:      locov1alpha1.ContainerResources{CPU: testCPU, Memory: testResources().Memory},
+				Schedule:       schedule,
+				TimeoutSeconds: 600,
+				Retries:        1,
+			},
+		},
+	}
+	Expect(k8sClient.Create(ctx, app)).To(Succeed())
+	namespace := &corev1.Namespace{Name: testEnvironmentNamespace(app)}
+	Expect(client.IgnoreAlreadyExists(k8sClient.Create(ctx, namespace))).To(Succeed())
+	clock := testingclock.NewFakePassiveClock(cronStart)
+	return &cronFixture{app: app, clock: clock, r: cronReconciler(k8sClient, k8sClient, clock)}
+}
+
+func cronReconciler(
+	c client.Client,
+	reader client.Reader,
+	clock *testingclock.FakePassiveClock,
+) *ApplicationReconciler {
+	return &ApplicationReconciler{
+		Client: c, APIReader: reader, Scheme: k8sClient.Scheme(), Gateway: testGateway,
+		WorkspaceNamespacePrefix: testWorkspaceNamespacePrefix, Telemetry: testTelemetry(), Clock: clock,
+	}
+}
+
+func (f *cronFixture) reconcileWith(r *ApplicationReconciler) (ctrl.Result, error) {
+	result, err := r.Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKeyFromObject(f.app)})
+	if getErr := k8sClient.Get(ctx, client.ObjectKeyFromObject(f.app), f.app); !apierrors.IsNotFound(getErr) {
+		Expect(getErr).NotTo(HaveOccurred())
+	}
+	return result, err
+}
+
+func (f *cronFixture) reconcile() ctrl.Result {
+	GinkgoHelper()
+	result, err := f.reconcileWith(f.r)
+	Expect(err).NotTo(HaveOccurred())
+	return result
+}
+
+func (f *cronFixture) at(t time.Time) *cronFixture {
+	f.clock.SetTime(t)
+	return f
+}
+
+func (f *cronFixture) update(change func(*locov1alpha1.CronSpec)) {
+	GinkgoHelper()
+	change(f.app.Spec.CronSpec)
+	Expect(k8sClient.Update(ctx, f.app)).To(Succeed())
+}
+
+func (f *cronFixture) jobs() []batchv1.Job {
+	GinkgoHelper()
+	var list batchv1.JobList
+	Expect(k8sClient.List(ctx, &list, client.InNamespace(testEnvironmentNamespace(f.app)),
+		client.MatchingLabels(managedLabels(f.app)))).To(Succeed())
+	return list.Items
+}
+
+func (f *cronFixture) job(name string) *batchv1.Job {
+	GinkgoHelper()
+	job := &batchv1.Job{}
+	Expect(k8sClient.Get(ctx, client.ObjectKey{Namespace: testEnvironmentNamespace(f.app), Name: name}, job)).
+		To(Succeed())
+	return job
+}
+
+func (f *cronFixture) missed() []locov1alpha1.CronMissedRange {
+	return f.app.Status.Cron.Missed
+}
+
+// runPod stands in for the Job controller and kubelet: a pod of the Job in the given phase.
+func runPod(job *batchv1.Job, suffix string, phase corev1.PodPhase, exitCode int32) *corev1.Pod {
+	GinkgoHelper()
+	pod := &corev1.Pod{
+		Name: job.Name + "-" + suffix, Namespace: job.Namespace,
+		Labels: job.Spec.Template.Labels, Annotations: job.Spec.Template.Annotations,
+		Spec: job.Spec.Template.Spec,
+	}
+	Expect(k8sClient.Create(ctx, pod)).To(Succeed())
+	setPodPhase(pod, phase, exitCode)
+	return pod
+}
+
+func setPodPhase(pod *corev1.Pod, phase corev1.PodPhase, exitCode int32) {
+	GinkgoHelper()
+	started := metav1.NewTime(cronStart)
+	pod.Status.Phase = phase
+	pod.Status.StartTime = &started
+	if phase == corev1.PodSucceeded || phase == corev1.PodFailed {
+		pod.Status.ContainerStatuses = []corev1.ContainerStatus{{
+			Name: pod.Spec.Containers[0].Name, Image: pod.Spec.Containers[0].Image,
+			State: corev1.ContainerState{Terminated: &corev1.ContainerStateTerminated{
+				ExitCode: exitCode, Reason: "Completed", StartedAt: started, FinishedAt: started,
+			}},
+		}}
+	}
+	Expect(k8sClient.Status().Update(ctx, pod)).To(Succeed())
+}
+
+// endJob stands in for the Job controller marking the Job terminal.
+func endJob(job *batchv1.Job, terminal batchv1.JobConditionType, reason string) {
+	GinkgoHelper()
+	now := metav1.NewTime(cronStart)
+	job.Status.StartTime = &now
+	interim := batchv1.JobSuccessCriteriaMet
+	if terminal == batchv1.JobFailed {
+		interim = batchv1.JobFailureTarget
+		job.Status.Failed = 1
+	} else {
+		job.Status.Succeeded = 1
+		job.Status.CompletionTime = &now
+	}
+	job.Status.Conditions = []batchv1.JobCondition{
+		{Type: interim, Status: corev1.ConditionTrue, Reason: reason, LastTransitionTime: now},
+		{Type: terminal, Status: corev1.ConditionTrue, Reason: reason, LastTransitionTime: now},
+	}
+	Expect(k8sClient.Status().Update(ctx, job)).To(Succeed())
+}
+
+// releaseJob stands in for the agent once the control plane saved the run.
+func releaseJob(job *batchv1.Job) {
+	GinkgoHelper()
+	Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(job), job)).To(Succeed())
+	controllerutil.RemoveFinalizer(job, locov1alpha1.FinalizerCronRunReport)
+	Expect(k8sClient.Update(ctx, job)).To(Succeed())
+}
+
+func tick(minute int) time.Time {
+	return time.Date(2027, time.January, 4, 10, 0, 0, 0, time.UTC).Add(time.Duration(minute) * time.Minute)
+}
+
+// staleReader returns the Application as it was when frozen, as a former leader's view would.
+type staleReader struct {
+	client.Reader
+	app *locov1alpha1.Application
+}
+
+func (s staleReader) Get(ctx context.Context, key client.ObjectKey, obj client.Object, opts ...client.GetOption) error {
+	if app, ok := obj.(*locov1alpha1.Application); ok && key == client.ObjectKeyFromObject(s.app) {
+		s.app.DeepCopyInto(app)
+		return nil
+	}
+	return s.Reader.Get(ctx, key, obj, opts...)
+}
+
+// crashingClient fails every Job create, after creating the Job when created is true.
+func crashingClient(created bool) client.Client {
+	GinkgoHelper()
+	base, err := client.NewWithWatch(cfg, client.Options{Scheme: k8sClient.Scheme()})
+	Expect(err).NotTo(HaveOccurred())
+	return interceptor.NewClient(base, interceptor.Funcs{
+		Create: func(ctx context.Context, c client.WithWatch, obj client.Object, opts ...client.CreateOption) error {
+			if _, ok := obj.(*batchv1.Job); !ok {
+				return c.Create(ctx, obj, opts...)
+			}
+			if created {
+				if err := c.Create(ctx, obj, opts...); err != nil {
+					return err
+				}
+			}
+			return errSimulatedCrash
+		},
+	})
+}
+
+var _ = Describe("Cron applications", func() {
+	It("starts one Job per tick, created with the run-report finalizer", func() {
+		f := newCronFixture("ticks", "*/5 * * * *")
+		result := f.reconcile()
+		Expect(f.jobs()).To(BeEmpty(), "no run starts for a tick before the schedule was installed")
+		Expect(f.app.Status.Cron.LastTick.Time).To(BeTemporally("==", cronStart))
+		Expect(f.app.Status.Cron.NextTick.Time).To(BeTemporally("==", tick(5)))
+		Expect(result.RequeueAfter).To(Equal(tick(5).Sub(cronStart)))
+		Expect(f.app.Status.Rollout.DeployedRevision).To(Equal(int64(1)))
+
+		f.at(tick(5).Add(10 * time.Second)).reconcile()
+		f.reconcile()
+		jobs := f.jobs()
+		Expect(jobs).To(HaveLen(1))
+		job := jobs[0]
+		Expect(job.Name).To(Equal(cronJobName(f.app, tick(5))))
+		Expect(job.Finalizers).To(ContainElement(locov1alpha1.FinalizerCronRunReport))
+		Expect(*job.Spec.BackoffLimit).To(Equal(int32(1)))
+		Expect(*job.Spec.ActiveDeadlineSeconds).To(Equal(int64(600)))
+		Expect(job.Spec.Template.Spec.RestartPolicy).To(Equal(corev1.RestartPolicyNever))
+		Expect(job.Labels).To(HaveKeyWithValue(locov1alpha1.KeyPlacementRevision, "1"))
+		Expect(job.Annotations).To(HaveKeyWithValue(locov1alpha1.AnnotationCronScheduledAt, "2027-01-04T10:05:00Z"))
+		Expect(job.Annotations).To(HaveKeyWithValue(locov1alpha1.AnnotationDeploymentID, "d-ticks"))
+		Expect(f.app.Status.Cron.LastTick.Time).To(BeTemporally("==", tick(5)))
+		Expect(f.app.Status.Cron.ActiveRun.JobName).To(Equal(job.Name))
+		Expect(f.app.Status.Cron.NextTick.Time).To(BeTemporally("==", tick(10)))
+	})
+
+	It("starts the claimed tick once after a crash before its Job was created", func() {
+		f := newCronFixture("crash-before", "*/5 * * * *")
+		f.reconcile()
+		f.at(tick(5).Add(10 * time.Second))
+		_, err := f.reconcileWith(cronReconciler(crashingClient(false), k8sClient, f.clock))
+		Expect(err).To(MatchError(errSimulatedCrash))
+		Expect(f.jobs()).To(BeEmpty())
+		Expect(f.app.Status.Cron.ActiveRun.ScheduledAt.Time).To(BeTemporally("==", tick(5)))
+
+		f.reconcile()
+		f.reconcile()
+		Expect(f.jobs()).To(HaveLen(1))
+		Expect(f.app.Status.Cron.LastTick.Time).To(BeTemporally("==", tick(5)))
+		Expect(f.missed()).To(BeEmpty())
+	})
+
+	It("records the claimed tick once after a crash right after its Job was created", func() {
+		f := newCronFixture("crash-after", "*/5 * * * *")
+		f.reconcile()
+		f.at(tick(5).Add(10 * time.Second))
+		_, err := f.reconcileWith(cronReconciler(crashingClient(true), k8sClient, f.clock))
+		Expect(err).To(MatchError(errSimulatedCrash))
+		Expect(f.jobs()).To(HaveLen(1))
+
+		f.at(tick(9)).reconcile()
+		Expect(f.jobs()).To(HaveLen(1))
+		Expect(f.app.Status.Cron.LastTick.Time).To(BeTemporally("==", tick(5)))
+		Expect(f.app.Status.Cron.ActiveRun.JobName).To(Equal(cronJobName(f.app, tick(5))))
+	})
+
+	It("misses a claimed tick the controller came back to too late, then starts the next", func() {
+		f := newCronFixture("crash-late", "*/5 * * * *")
+		f.reconcile()
+		f.at(tick(5).Add(10 * time.Second))
+		_, err := f.reconcileWith(cronReconciler(crashingClient(false), k8sClient, f.clock))
+		Expect(err).To(MatchError(errSimulatedCrash))
+
+		f.at(tick(11)).reconcile()
+		jobs := f.jobs()
+		Expect(jobs).To(HaveLen(1))
+		Expect(jobs[0].Name).To(Equal(cronJobName(f.app, tick(10))))
+		Expect(f.missed()).To(HaveLen(1))
+		Expect(f.missed()[0]).To(missedRange(tick(5), tick(5), 1, locov1alpha1.CronMissedClusterDown))
+	})
+
+	It("fails a former leader's status write instead of starting a second run", func() {
+		f := newCronFixture("leader", "*/5 * * * *")
+		f.reconcile()
+		stale := f.app.DeepCopy()
+		f.at(tick(5).Add(10 * time.Second)).reconcile()
+		Expect(f.jobs()).To(HaveLen(1))
+
+		former := cronReconciler(k8sClient, staleReader{Reader: k8sClient, app: stale}, f.clock)
+		_, err := f.reconcileWith(former)
+		Expect(isConflict(err)).To(BeTrue(), "error %v", err)
+		Expect(f.jobs()).To(HaveLen(1))
+	})
+
+	It("records the ticks missed while the cluster was down and starts the newest on time", func() {
+		f := newCronFixture("downtime", "*/5 * * * *")
+		f.reconcile()
+		f.at(tick(62)).reconcile()
+		jobs := f.jobs()
+		Expect(jobs).To(HaveLen(1))
+		Expect(jobs[0].Name).To(Equal(cronJobName(f.app, tick(60))))
+		Expect(f.missed()).To(ConsistOf(missedRange(tick(5), tick(55), 11, locov1alpha1.CronMissedClusterDown)))
+	})
+
+	It("starts nothing when even the newest missed tick is too late", func() {
+		f := newCronFixture("outage", "0 * * * *")
+		f.reconcile()
+		f.at(tick(200)).reconcile()
+		Expect(f.jobs()).To(BeEmpty())
+		Expect(f.missed()).To(ConsistOf(missedRange(tick(60), tick(180), 3, locov1alpha1.CronMissedClusterDown)))
+		Expect(f.app.Status.Cron.NextTick.Time).To(BeTemporally("==", tick(240)))
+	})
+
+	It("restarts the cursor on a schedule edit and records the old schedule's unhandled ticks", func() {
+		f := newCronFixture("edit", "*/5 * * * *")
+		f.reconcile()
+		f.update(func(spec *locov1alpha1.CronSpec) { spec.Schedule = "0 * * * *" })
+		f.at(tick(12)).reconcile()
+		Expect(f.jobs()).To(BeEmpty())
+		Expect(f.missed()).To(ConsistOf(missedRange(tick(5), tick(10), 2, locov1alpha1.CronMissedScheduleChanged)))
+		Expect(f.app.Status.Cron.LastTick.Time).To(BeTemporally("==", tick(12)))
+		Expect(f.app.Status.Cron.NextTick.Time).To(BeTemporally("==", tick(60)))
+	})
+
+	It("skips ticks during a run and starts Run now once the run ends", func() {
+		f := newCronFixture("overlap", "*/5 * * * *")
+		f.reconcile()
+		f.at(tick(5).Add(10 * time.Second)).reconcile()
+		scheduled := f.job(cronJobName(f.app, tick(5)))
+
+		f.at(tick(10).Add(5 * time.Second)).reconcile()
+		f.update(func(spec *locov1alpha1.CronSpec) { spec.ManualRuns = []string{"run-1"} })
+		f.reconcile()
+		Expect(f.jobs()).To(HaveLen(1), "neither the tick nor Run now starts while a run is active")
+		Expect(f.missed()).To(ConsistOf(missedRange(tick(10), tick(10), 1, locov1alpha1.CronMissedStillRunning)))
+
+		runPod(scheduled, "a", corev1.PodSucceeded, 0)
+		endJob(scheduled, batchv1.JobComplete, "CompletionsReached")
+		f.reconcile()
+		done := f.job(scheduled.Name)
+		Expect(
+			done.Annotations,
+		).To(HaveKeyWithValue(locov1alpha1.AnnotationCronOutcome, string(locov1alpha1.CronSucceeded)))
+		Expect(done.Annotations[locov1alpha1.AnnotationCronAttempts]).To(ContainSubstring(`"exitCode":0`))
+		manual := f.job(manualJobName(f.app, "run-1"))
+		Expect(manual.Labels).To(HaveKeyWithValue(locov1alpha1.LabelCronRunID, "run-1"))
+		Expect(f.app.Status.Cron.StartedManualRuns).To(Equal([]string{"run-1"}))
+		Expect(f.app.Status.Cron.ActiveRun.RunID).To(Equal("run-1"))
+
+		f.at(tick(15).Add(5 * time.Second)).reconcile()
+		Expect(f.jobs()).To(HaveLen(2))
+		Expect(f.missed()).To(ConsistOf(missedRange(tick(10), tick(15), 2, locov1alpha1.CronMissedStillRunning)))
+
+		f.update(func(spec *locov1alpha1.CronSpec) { spec.ManualRuns = nil })
+		f.reconcile()
+		Expect(f.app.Status.Cron.StartedManualRuns).To(BeEmpty())
+		Expect(f.jobs()).To(HaveLen(2), "a manual run the control plane dropped never runs twice")
+	})
+
+	It("waits for every pod before it marks a run final", func() {
+		f := newCronFixture("pods", "*/5 * * * *")
+		f.reconcile()
+		f.at(tick(5).Add(10 * time.Second)).reconcile()
+		job := f.job(cronJobName(f.app, tick(5)))
+		runPod(job, "a", corev1.PodFailed, 1)
+		second := runPod(job, "b", corev1.PodRunning, 0)
+		endJob(job, batchv1.JobComplete, "CompletionsReached")
+		f.reconcile()
+		Expect(f.job(job.Name).Annotations).NotTo(HaveKey(locov1alpha1.AnnotationCronOutcome))
+		Expect(f.app.Status.Cron.ActiveRun).NotTo(BeNil())
+
+		setPodPhase(second, corev1.PodSucceeded, 0)
+		f.reconcile()
+		ended := f.job(job.Name)
+		Expect(
+			ended.Annotations,
+		).To(HaveKeyWithValue(locov1alpha1.AnnotationCronOutcome, string(locov1alpha1.CronSucceeded)))
+		Expect(ended.Annotations[locov1alpha1.AnnotationCronAttempts]).To(SatisfyAll(
+			ContainSubstring(`"exitCode":1`), ContainSubstring(`"exitCode":0`)))
+		Expect(f.app.Status.Cron.ActiveRun).To(BeNil())
+	})
+
+	It("stops a canceled run and ends it canceled", func() {
+		f := newCronFixture("cancel", "*/5 * * * *")
+		f.reconcile()
+		f.at(tick(5).Add(10 * time.Second)).reconcile()
+		job := f.job(cronJobName(f.app, tick(5)))
+		pod := runPod(job, "a", corev1.PodRunning, 0)
+		f.update(func(spec *locov1alpha1.CronSpec) { spec.CancelJobUIDs = []string{string(job.UID)} })
+		f.reconcile()
+		stopping := f.job(job.Name)
+		Expect(*stopping.Spec.Suspend).To(BeTrue())
+		Expect(stopping.Annotations).NotTo(HaveKey(locov1alpha1.AnnotationCronOutcome))
+
+		setPodPhase(pod, corev1.PodFailed, 143)
+		f.reconcile()
+		Expect(f.job(job.Name).Annotations).
+			To(HaveKeyWithValue(locov1alpha1.AnnotationCronOutcome, string(locov1alpha1.CronCanceled)))
+		Expect(f.app.Status.Cron.ActiveRun).To(BeNil())
+	})
+
+	It("ends a run that hit its time limit timed out", func() {
+		f := newCronFixture("timeout", "*/5 * * * *")
+		f.reconcile()
+		f.at(tick(5).Add(10 * time.Second)).reconcile()
+		job := f.job(cronJobName(f.app, tick(5)))
+		runPod(job, "a", corev1.PodFailed, 137)
+		endJob(job, batchv1.JobFailed, batchv1.JobReasonDeadlineExceeded)
+		f.reconcile()
+		Expect(f.job(job.Name).Annotations).
+			To(HaveKeyWithValue(locov1alpha1.AnnotationCronOutcome, string(locov1alpha1.CronTimedOut)))
+	})
+
+	It("records ticks while paused and plans no next tick", func() {
+		f := newCronFixture("paused", "*/5 * * * *")
+		f.reconcile()
+		f.update(func(spec *locov1alpha1.CronSpec) {
+			spec.Suspend = true
+			spec.ManualRuns = []string{"held"}
+		})
+		result := f.at(tick(6)).reconcile()
+		Expect(f.jobs()).To(BeEmpty())
+		Expect(f.missed()).To(ConsistOf(missedRange(tick(5), tick(5), 1, locov1alpha1.CronMissedPaused)))
+		Expect(f.app.Status.Cron.NextTick).To(BeNil())
+		Expect(result.RequeueAfter).To(BeZero())
+	})
+
+	It("misses new ticks while too many finished runs wait to be reported", func() {
+		f := newCronFixture("backlog", "*/5 * * * *")
+		f.reconcile()
+		for i := range cronBacklog {
+			claim := locov1alpha1.CronRunRef{JobName: fmt.Sprintf("%s-held-%d", testAppName(f.app), i)}
+			job, err := f.r.desiredCronJob(f.app, claim, envSecretMount{})
+			Expect(err).NotTo(HaveOccurred())
+			job.Annotations[locov1alpha1.AnnotationCronOutcome] = string(locov1alpha1.CronSucceeded)
+			Expect(k8sClient.Create(ctx, job)).To(Succeed())
+		}
+		f.at(tick(5).Add(10 * time.Second)).reconcile()
+		Expect(f.jobs()).To(HaveLen(cronBacklog))
+		Expect(f.missed()).To(ConsistOf(missedRange(tick(5), tick(5), 1, locov1alpha1.CronMissedBacklog)))
+	})
+
+	It("cancels unfinished runs on deletion and waits until every Job is reported", func() {
+		f := newCronFixture("delete", "*/5 * * * *")
+		f.reconcile()
+		f.at(tick(5).Add(10 * time.Second)).reconcile()
+		job := f.job(cronJobName(f.app, tick(5)))
+		Expect(k8sClient.Delete(ctx, f.app)).To(Succeed())
+		f.reconcile()
+		held := f.job(job.Name)
+		Expect(
+			held.Annotations,
+		).To(HaveKeyWithValue(locov1alpha1.AnnotationCronOutcome, string(locov1alpha1.CronCanceled)))
+		Expect(held.DeletionTimestamp.IsZero()).To(BeFalse())
+		Expect(f.app.Finalizers).To(ContainElement(locov1alpha1.FinalizerAppResourcesCleanup))
+
+		releaseJob(held)
+		f.reconcile()
+		err := k8sClient.Get(ctx, client.ObjectKeyFromObject(f.app), &locov1alpha1.Application{})
+		Expect(apierrors.IsNotFound(err)).To(BeTrue(), "the Application stays until its Jobs are gone: %v", err)
+	})
+
+	It("mounts the env values of the version that started the run", func() {
+		f := newCronFixture("secrets", "*/5 * * * *")
+		staged := &corev1.Secret{
+			Name: "env-p-secrets", Namespace: testNamespace,
+			Labels: map[string]string{locov1alpha1.KeyPlacementID: "p-secrets", locov1alpha1.KeyPlacementRevision: "1"},
+			Data:   map[string][]byte{"TOKEN": []byte("one")},
+		}
+		Expect(k8sClient.Create(ctx, staged)).To(Succeed())
+		f.app.Spec.CronSpec.Container.EnvSecretRef = &locov1alpha1.EnvSecretRef{Name: staged.Name, Revision: 1}
+		Expect(k8sClient.Update(ctx, f.app)).To(Succeed())
+		f.reconcile()
+		f.at(tick(5).Add(10 * time.Second)).reconcile()
+		job := f.job(cronJobName(f.app, tick(5)))
+		Expect(job.Spec.Template.Spec.Containers[0].EnvFrom[0].SecretRef.Name).To(Equal(cronEnvSecretName(f.app, 1)))
+
+		staged.Labels[locov1alpha1.KeyPlacementRevision] = "2"
+		staged.Data["TOKEN"] = []byte("two")
+		Expect(k8sClient.Update(ctx, staged)).To(Succeed())
+		f.app.Spec.CronSpec.Container.EnvSecretRef.Revision = 2
+		f.app.Annotations[locov1alpha1.KeyPlacementRevision] = "2"
+		Expect(k8sClient.Update(ctx, f.app)).To(Succeed())
+		f.reconcile()
+		namespace := testEnvironmentNamespace(f.app)
+		first := &corev1.Secret{}
+		Expect(k8sClient.Get(ctx, client.ObjectKey{Namespace: namespace, Name: cronEnvSecretName(f.app, 1)}, first)).
+			To(Succeed(), "the running Job's values stay")
+		Expect(string(first.Data["TOKEN"])).To(Equal("one"))
+
+		runPod(job, "a", corev1.PodSucceeded, 0)
+		endJob(job, batchv1.JobComplete, "CompletionsReached")
+		f.reconcile()
+		err := k8sClient.Get(ctx, client.ObjectKey{Namespace: namespace, Name: cronEnvSecretName(f.app, 1)}, first)
+		Expect(apierrors.IsNotFound(err)).To(BeTrue(), "the old version's values go once no run uses them")
+	})
+})
+
+func isConflict(err error) bool {
+	for ; err != nil; err = errors.Unwrap(err) {
+		if apierrors.IsConflict(err) {
+			return true
+		}
+		if joined, ok := err.(interface{ Unwrap() []error }); ok && slices.ContainsFunc(joined.Unwrap(), isConflict) {
+			return true
+		}
+	}
+	return false
+}
+
+// missedRange matches a missed range by its bounds, count and reason.
+func missedRange(from, to time.Time, count int32, reason locov1alpha1.CronMissedReason) OmegaMatcher {
+	return WithTransform(func(r locov1alpha1.CronMissedRange) string {
+		return fmt.Sprintf(
+			"%s..%s x%d %s",
+			r.From.UTC().Format(time.RFC3339),
+			r.To.UTC().Format(time.RFC3339),
+			r.Count,
+			r.Reason,
+		)
+	}, Equal(fmt.Sprintf("%s..%s x%d %s", from.Format(time.RFC3339), to.Format(time.RFC3339), count, reason)))
+}

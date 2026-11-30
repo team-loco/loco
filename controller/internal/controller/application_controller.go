@@ -18,6 +18,7 @@ import (
 	"go.opentelemetry.io/otel/trace"
 	appsv1 "k8s.io/api/apps/v1"
 	autoscalingv2 "k8s.io/api/autoscaling/v2"
+	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
 	networkingv1 "k8s.io/api/networking/v1"
 	"k8s.io/apimachinery/pkg/api/equality"
@@ -32,6 +33,7 @@ import (
 	corev1ac "k8s.io/client-go/applyconfigurations/core/v1"
 	metav1ac "k8s.io/client-go/applyconfigurations/meta/v1"
 	"k8s.io/client-go/util/workqueue"
+	"k8s.io/utils/clock"
 	"k8s.io/utils/ptr"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/builder"
@@ -86,7 +88,6 @@ const (
 var (
 	errEnvSecretPending   = errors.New("the staging env secret does not hold the referenced revision")
 	errEnvSecretPlacement = errors.New("the staging env secret belongs to another placement")
-	errCronUnsupported    = errors.New("this controller does not run cron Applications")
 )
 
 // ApplicationReconciler reconciles an Application object
@@ -114,6 +115,8 @@ type ApplicationReconciler struct {
 	DrainSeconds int32
 	// HealthyAfter is how long every current replica must go without a restart before the rollout is healthy.
 	HealthyAfter time.Duration
+	// Clock tells cron Applications the time their schedules run against.
+	Clock clock.PassiveClock
 }
 
 // +kubebuilder:rbac:groups=infra.loco.io,resources=applications,verbs=get;list;watch;create;update;patch;delete
@@ -191,14 +194,6 @@ func (r *ApplicationReconciler) reconcile(ctx context.Context, req ctrl.Request)
 		return ctrl.Result{}, reconcile.TerminalError(joined)
 	}
 
-	if app.Spec.Type == locov1alpha1.ResourceTypeCron {
-		original := app.DeepCopy()
-		observePlacementRevision(app)
-		setApplicationProblem(app, locov1alpha1.ProblemConfigError, errCronUnsupported.Error())
-		statusErr := r.patchStatus(ctx, app, original)
-		return ctrl.Result{}, reconcile.TerminalError(errors.Join(errCronUnsupported, statusErr))
-	}
-
 	if err := tracing.Step(ctx, finalizerSpan, func(ctx context.Context) error {
 		return r.ensureFinalizer(ctx, app)
 	}); err != nil {
@@ -207,7 +202,7 @@ func (r *ApplicationReconciler) reconcile(ctx context.Context, req ctrl.Request)
 
 	original := app.DeepCopy()
 	observePlacementRevision(app)
-	result, err := r.reconcileResources(ctx, app)
+	result, err := r.reconcileWorkload(ctx, app, original)
 	if err != nil {
 		message := fmt.Sprintf("failed to %v", err)
 		setApplicationProblem(app, locov1alpha1.ProblemApplyFailed, message)
@@ -224,12 +219,30 @@ func (r *ApplicationReconciler) reconcile(ctx context.Context, req ctrl.Request)
 	return result, err
 }
 
-func (r *ApplicationReconciler) reconcileResources(
+// reconcileWorkload runs the steps every resource type shares, then the type's own; original is the
+// status last written, which the cron path moves forward with each write it commits.
+func (r *ApplicationReconciler) reconcileWorkload(
 	ctx context.Context,
 	app *locov1alpha1.Application,
+	original *locov1alpha1.Application,
 ) (ctrl.Result, error) {
+	envSecret, wait, err := r.preparePods(ctx, app)
+	if err != nil || !wait.IsZero() {
+		return wait, err
+	}
+	if app.Spec.Type == locov1alpha1.ResourceTypeCron {
+		return r.reconcileCron(ctx, app, original, envSecret)
+	}
+	return r.reconcileService(ctx, app, envSecret)
+}
+
+// preparePods ensures what a pod of any type needs; a non-zero result asks the caller to wait.
+func (r *ApplicationReconciler) preparePods(
+	ctx context.Context,
+	app *locov1alpha1.Application,
+) (envSecretMount, ctrl.Result, error) {
 	if err := r.ensureEnvironment(ctx, app); err != nil {
-		return ctrl.Result{}, err
+		return envSecretMount{}, ctrl.Result{}, err
 	}
 
 	err := tracing.Wait(ctx, pullSecretSpan, errRegistryPullSecretPending, func(ctx context.Context) error {
@@ -237,10 +250,10 @@ func (r *ApplicationReconciler) reconcileResources(
 	})
 	if errors.Is(err, errRegistryPullSecretPending) {
 		slog.DebugContext(ctx, "waiting for the registry pull secret", "error", err)
-		return ctrl.Result{RequeueAfter: registryPullSecretRequeue}, nil
+		return envSecretMount{}, ctrl.Result{RequeueAfter: registryPullSecretRequeue}, nil
 	}
 	if err != nil {
-		return ctrl.Result{}, fmt.Errorf("ensure workspace pull secret: %w", err)
+		return envSecretMount{}, ctrl.Result{}, fmt.Errorf("ensure workspace pull secret: %w", err)
 	}
 
 	var envSecret envSecretMount
@@ -250,25 +263,33 @@ func (r *ApplicationReconciler) reconcileResources(
 	})
 	if errors.Is(err, errEnvSecretPending) {
 		slog.DebugContext(ctx, "waiting for environment secrets", "resource", app.Name)
-		return ctrl.Result{RequeueAfter: envSecretRequeue}, nil
+		return envSecretMount{}, ctrl.Result{RequeueAfter: envSecretRequeue}, nil
 	}
 	if err != nil {
-		return ctrl.Result{}, fmt.Errorf("ensure secrets: %w", err)
+		return envSecretMount{}, ctrl.Result{}, fmt.Errorf("ensure secrets: %w", err)
 	}
 
 	err = tracing.Step(ctx, serviceAccountSpan, func(ctx context.Context) error {
 		return r.ensureServiceAccount(ctx, app)
 	})
 	if err != nil {
-		return ctrl.Result{}, fmt.Errorf("ensure service account: %w", err)
+		return envSecretMount{}, ctrl.Result{}, fmt.Errorf("ensure service account: %w", err)
 	}
+	return envSecret, ctrl.Result{}, nil
+}
 
+func (r *ApplicationReconciler) reconcileService(
+	ctx context.Context,
+	app *locov1alpha1.Application,
+	envSecret envSecretMount,
+) (ctrl.Result, error) {
 	var dep *appsv1ac.DeploymentApplyConfiguration
 	applyDeployment := func(ctx context.Context) (err error) {
 		dep, err = r.ensureDeployment(ctx, app, envSecret)
 		return err
 	}
-	if err = tracing.Step(ctx, deploymentSpan, applyDeployment); err != nil {
+	err := tracing.Step(ctx, deploymentSpan, applyDeployment)
+	if err != nil {
 		return ctrl.Result{}, fmt.Errorf("ensure deployment: %w", err)
 	}
 	stopped := stoppedRevision(app) != nil
@@ -415,6 +436,13 @@ func (r *ApplicationReconciler) handleDeletion(
 		return ctrl.Result{}, nil
 	}
 
+	if app.Spec.Type == locov1alpha1.ResourceTypeCron {
+		gone, err := r.finishCronJobs(ctx, app)
+		if err != nil || !gone {
+			return ctrl.Result{RequeueAfter: cronDeletionRequeue}, err
+		}
+	}
+
 	if err := r.deleteAppObjects(ctx, app); err != nil {
 		return ctrl.Result{}, err
 	}
@@ -536,6 +564,7 @@ func ownerAnnotations(app *locov1alpha1.Application) map[string]string {
 
 type envSecretMount struct {
 	Mounted  bool
+	Name     string
 	Checksum string
 	Names    []string
 }
@@ -546,8 +575,14 @@ func (r *ApplicationReconciler) ensureEnvSecret(
 	app *locov1alpha1.Application,
 ) (envSecretMount, error) {
 	namespace := r.environmentNamespace(app)
-	envSecretName := getEnvSecretName(app)
 	ref := app.Spec.Container().EnvSecretRef
+	if app.Spec.Type == locov1alpha1.ResourceTypeCron {
+		if ref == nil {
+			return envSecretMount{}, nil
+		}
+		return r.copyEnvSecret(ctx, app, ref, cronEnvSecretName(app, ref.Revision))
+	}
+	envSecretName := getEnvSecretName(app)
 	if ref == nil {
 		stale := &corev1.Secret{Name: envSecretName, Namespace: namespace}
 		if err := r.Delete(ctx, stale); err != nil && !apierrors.IsNotFound(err) {
@@ -555,6 +590,17 @@ func (r *ApplicationReconciler) ensureEnvSecret(
 		}
 		return envSecretMount{}, nil
 	}
+	return r.copyEnvSecret(ctx, app, ref, envSecretName)
+}
+
+// copyEnvSecret copies the staged Secret ref names into the app namespace as envSecretName.
+func (r *ApplicationReconciler) copyEnvSecret(
+	ctx context.Context,
+	app *locov1alpha1.Application,
+	ref *locov1alpha1.EnvSecretRef,
+	envSecretName string,
+) (envSecretMount, error) {
+	namespace := r.environmentNamespace(app)
 	slog.DebugContext(ctx, "ensuring env secret", "namespace", namespace, "name", envSecretName)
 
 	staged := &corev1.Secret{}
@@ -589,7 +635,8 @@ func (r *ApplicationReconciler) ensureEnvSecret(
 		return envSecretMount{}, fmt.Errorf("apply env secret %s/%s: %w", namespace, envSecretName, err)
 	}
 	names := slices.Sorted(maps.Keys(staged.Data))
-	return envSecretMount{Mounted: true, Checksum: envChecksum(staged.Data, names), Names: names}, nil
+	checksum := envChecksum(staged.Data, names)
+	return envSecretMount{Mounted: true, Name: envSecretName, Checksum: checksum, Names: names}, nil
 }
 
 // envChecksum digests the secret values, so the pod template changes exactly when they do.
@@ -668,7 +715,7 @@ func (r *ApplicationReconciler) ensureService(ctx context.Context, app *locov1al
 }
 
 // containerResources takes a spec Validate accepted, so both quantities parse.
-func containerResources(resources *locov1alpha1.ResourcesSpec) *corev1ac.ResourceRequirementsApplyConfiguration {
+func containerResources(resources *locov1alpha1.ContainerResources) *corev1ac.ResourceRequirementsApplyConfiguration {
 	quantities := corev1.ResourceList{
 		corev1.ResourceCPU:    resource.MustParse(resources.CPU),
 		corev1.ResourceMemory: resource.MustParse(resources.Memory),
@@ -682,11 +729,13 @@ func systemEnvVars(
 	telemetry TelemetryConfig,
 	secretNames []string,
 ) []*corev1ac.EnvVarApplyConfiguration {
-	publicDomain := ""
-	if app.Spec.ServiceSpec.Routing != nil {
-		publicDomain = app.Spec.ServiceSpec.Routing.HostName
+	publicDomain, internalDomain := "", ""
+	if service := app.Spec.ServiceSpec; service != nil {
+		internalDomain = getInternalDomain(app, namespace)
+		if service.Routing != nil {
+			publicDomain = service.Routing.HostName
+		}
 	}
-	internalDomain := getInternalDomain(app, namespace)
 
 	locoVars := []corev1.EnvVar{
 		{Name: "LOCO_APP_NAME", Value: app.Name},
@@ -754,8 +803,11 @@ func desiredDeployment(
 	drainSeconds int32,
 ) *appsv1ac.DeploymentApplyConfiguration {
 	name := locov1alpha1.WorkloadName(app.Spec.ResourceID)
-	template := podTemplate(app, namespace, envSecret, telemetry)
-	if app.Spec.ServiceSpec.Deployment.Port != nil {
+	service := app.Spec.ServiceSpec
+	template := podTemplate(app, namespace, envSecret, telemetry, &service.Resources.ContainerResources,
+		corev1.RestartPolicyAlways)
+	listen(&template.Spec.Containers[0], service.Deployment)
+	if service.Deployment.Port != nil {
 		drain := int64(drainSeconds)
 		hook := corev1ac.LifecycleHandler().WithSleep(corev1ac.SleepAction().WithSeconds(drain))
 		template.Spec.Containers[0].WithLifecycle(corev1ac.Lifecycle().WithPreStop(hook))
@@ -790,15 +842,17 @@ func desiredDeployment(
 		WithSpec(deploymentSpec)
 }
 
+// podTemplate is the pod every resource type runs: the container, its env and the pod's security.
 func podTemplate(
 	app *locov1alpha1.Application,
 	namespace string,
 	envSecret envSecretMount,
 	telemetry TelemetryConfig,
+	size *locov1alpha1.ContainerResources,
+	restartPolicy corev1.RestartPolicy,
 ) *corev1ac.PodTemplateSpecApplyConfiguration {
 	name := locov1alpha1.WorkloadName(app.Spec.ResourceID)
-	spec := app.Spec.ServiceSpec
-	resources := containerResources(spec.Resources)
+	resources := containerResources(size)
 	workload := app.Spec.Container()
 
 	systemVars := systemEnvVars(app, namespace, telemetry, envSecret.Names)
@@ -818,31 +872,10 @@ func podTemplate(
 		podAnnotations[locolabels.AnnotationRestartedAt] = app.Spec.RestartedAt
 	}
 	if envSecret.Mounted {
-		envSecretName := getEnvSecretName(app)
-		secretRef := corev1ac.SecretEnvSource().WithName(envSecretName)
+		secretRef := corev1ac.SecretEnvSource().WithName(envSecret.Name)
 		envFrom := corev1ac.EnvFromSource().WithSecretRef(secretRef)
 		container.WithEnvFrom(envFrom)
 		podAnnotations[locolabels.AnnotationEnvSecretChecksum] = envSecret.Checksum
-	}
-
-	// A service without a port is a worker that never listens, so it gets no probe and counts
-	// as ready once it has run for minReadySeconds.
-	if spec.Deployment.Port != nil {
-		containerPort := *spec.Deployment.Port
-		port := corev1ac.ContainerPort().
-			WithName(applicationPortName).
-			WithContainerPort(containerPort).
-			WithProtocol(corev1.ProtocolTCP)
-		container.WithPorts(port)
-		if hc := spec.Deployment.HealthCheck; hc != nil {
-			livenessProbe := healthProbe(hc, containerPort)
-			readinessProbe := healthProbe(hc, containerPort)
-			container.WithLivenessProbe(livenessProbe).WithReadinessProbe(readinessProbe)
-		} else {
-			// Without a health check a started process would count as ready before it
-			// listens, receive traffic and let the rollout replace the old replicas.
-			container.WithReadinessProbe(listeningProbe(containerPort))
-		}
 	}
 
 	podLabels := workloadLabels(app)
@@ -854,7 +887,7 @@ func podTemplate(
 		WithServiceAccountName(name).
 		WithAutomountServiceAccountToken(false).
 		WithSecurityContext(podSecurity).
-		WithRestartPolicy(corev1.RestartPolicyAlways).
+		WithRestartPolicy(restartPolicy).
 		WithNodeSelector(map[string]string{
 			corev1.LabelOSStable:   "linux",
 			corev1.LabelArchStable: strings.TrimPrefix(workload.Platform, "linux/"),
@@ -864,6 +897,29 @@ func podTemplate(
 		WithLabels(podLabels).
 		WithAnnotations(podAnnotations).
 		WithSpec(podSpec)
+}
+
+// listen opens the service port and its probes. A service without a port is a worker that never
+// listens, so it gets no probe and counts as ready once it has run for minReadySeconds.
+func listen(container *corev1ac.ContainerApplyConfiguration, deployment *locov1alpha1.ServiceDeploymentSpec) {
+	if deployment.Port == nil {
+		return
+	}
+	containerPort := *deployment.Port
+	port := corev1ac.ContainerPort().
+		WithName(applicationPortName).
+		WithContainerPort(containerPort).
+		WithProtocol(corev1.ProtocolTCP)
+	container.WithPorts(port)
+	if hc := deployment.HealthCheck; hc != nil {
+		livenessProbe := healthProbe(hc, containerPort)
+		readinessProbe := healthProbe(hc, containerPort)
+		container.WithLivenessProbe(livenessProbe).WithReadinessProbe(readinessProbe)
+		return
+	}
+	// Without a health check a started process would count as ready before it
+	// listens, receive traffic and let the rollout replace the old replicas.
+	container.WithReadinessProbe(listeningProbe(containerPort))
 }
 
 // ensureDeployment ensures the Kubernetes deployment exists and is configured with the spec
@@ -1044,6 +1100,7 @@ func (r *ApplicationReconciler) SetupWithManager(mgr ctrl.Manager) error {
 	controllerBuilder := ctrl.NewControllerManagedBy(mgr).
 		For(&locov1alpha1.Application{}, applicationPredicates).
 		Watches(&appsv1.Deployment{}, applicationHandler).
+		Watches(&batchv1.Job{}, applicationHandler).
 		Watches(&appsv1.ReplicaSet{}, applicationHandler, applicationPredicates).
 		Watches(&autoscalingv2.HorizontalPodAutoscaler{}, applicationHandler, applicationPredicates).
 		Watches(&corev1.Pod{}, r.podHandler(applicationHandler)).

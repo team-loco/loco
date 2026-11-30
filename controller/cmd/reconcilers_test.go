@@ -6,6 +6,7 @@ import (
 	"slices"
 	"testing"
 
+	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/labels"
 	"sigs.k8s.io/controller-runtime/pkg/cache"
@@ -63,22 +64,19 @@ func TestApplicationReconcilerCachesNoBuildObjects(t *testing.T) {
 	if err != nil {
 		t.Fatalf("selectReconciler: %v", err)
 	}
-	got := cachedTypes(setup.cache)
-	for _, buildType := range []string{"Build", "Job"} {
-		if slices.Contains(got, buildType) {
-			t.Errorf("application cache scopes %s: %v", buildType, got)
-		}
+	if got := cachedTypes(setup.cache); slices.Contains(got, "Build") {
+		t.Errorf("application cache scopes Build: %v", got)
 	}
-	buildPod := labels.Set{
+	buildObject := labels.Set{
 		locolabels.LabelManagedBy: locolabels.ControllerManagedBy,
 		managed.LabelComponent:    "build",
 	}
 	for obj, byObject := range setup.cache.ByObject {
-		if _, ok := obj.(*corev1.Pod); !ok {
-			continue
-		}
-		if byObject.Label == nil || byObject.Label.Matches(buildPod) {
-			t.Errorf("application cache selects build pods with %v", byObject.Label)
+		switch obj.(type) {
+		case *corev1.Pod, *batchv1.Job:
+			if byObject.Label == nil || byObject.Label.Matches(buildObject) {
+				t.Errorf("application cache selects build %T objects with %v", obj, byObject.Label)
+			}
 		}
 	}
 	if setup.leaderElectionID != applicationLeaderElectionID {

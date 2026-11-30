@@ -64,6 +64,45 @@ type CronSpec struct {
 	CancelJobUIDs []string `json:"cancelJobUids,omitempty"`
 }
 
+// The contract between the controller's cron Jobs and the agent that reports them.
+const (
+	// FinalizerCronRunReport holds a cron Job until the control plane has saved its result.
+	FinalizerCronRunReport = "loco.io/run-report"
+	// LabelCronRunID is the manual run a Job serves; scheduled Jobs have none.
+	LabelCronRunID = "loco.io/run-id"
+	// AnnotationCronScheduledAt is the RFC 3339 tick of a scheduled Job, or when a manual Job was claimed.
+	AnnotationCronScheduledAt = "loco.io/scheduled-at"
+	// AnnotationCronAttempts is the JSON list of CronAttempt the Job's ended pods recorded.
+	AnnotationCronAttempts = "loco.io/attempts"
+	// AnnotationCronOutcome is the Job's CronOutcome, set once the run is final.
+	AnnotationCronOutcome = "loco.io/outcome"
+	// AnnotationDeploymentID is the deployment whose version the Job runs.
+	AnnotationDeploymentID = "loco.io/deployment-id"
+)
+
+// CronOutcome is how a cron run ended.
+type CronOutcome string
+
+const (
+	CronSucceeded CronOutcome = "Succeeded"
+	CronFailed    CronOutcome = "Failed"
+	// CronTimedOut is a run stopped at its whole-run time limit.
+	CronTimedOut CronOutcome = "TimedOut"
+	// CronCanceled is a run the controller stopped on request or on the Application's deletion.
+	CronCanceled CronOutcome = "Canceled"
+)
+
+// CronAttempt is one ended pod of a cron Job.
+// +kubebuilder:object:generate=false
+type CronAttempt struct {
+	PodUID     string       `json:"podUid"`
+	PodName    string       `json:"podName"`
+	StartedAt  *metav1.Time `json:"startedAt,omitempty"`
+	FinishedAt *metav1.Time `json:"finishedAt,omitempty"`
+	ExitCode   *int32       `json:"exitCode,omitempty"`
+	Reason     string       `json:"reason,omitempty"`
+}
+
 // CronMissedReason is why a scheduled tick started no run.
 // +kubebuilder:validation:Enum=ClusterDown;StillRunning;Paused;Backlog;ScheduleChanged
 type CronMissedReason string

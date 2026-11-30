@@ -7,6 +7,7 @@ import (
 
 	appsv1 "k8s.io/api/apps/v1"
 	autoscalingv2 "k8s.io/api/autoscaling/v2"
+	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
 	networkingv1 "k8s.io/api/networking/v1"
 	"k8s.io/apimachinery/pkg/fields"
@@ -59,6 +60,11 @@ func CacheOptions(locoNamespace, pullSecretName string, registryTokenMode bool) 
 	}
 	podSelector := labels.SelectorFromSet(podSet)
 	applicationPods := cache.ByObject{Label: podSelector}
+	jobSet := labels.Set{
+		locolabels.LabelManagedBy: locolabels.ControllerManagedBy,
+		managed.LabelComponent:    componentCron,
+	}
+	cronJobs := cache.ByObject{Label: labels.SelectorFromSet(jobSet)}
 	stripManagedFields := cache.TransformStripManagedFields()
 	return cache.Options{
 		DefaultTransform: stripManagedFields,
@@ -69,6 +75,7 @@ func CacheOptions(locoNamespace, pullSecretName string, registryTokenMode bool) 
 			&corev1.ServiceAccount{}:                 managedObjects,
 			&networkingv1.NetworkPolicy{}:            managedObjects,
 			&appsv1.Deployment{}:                     managedObjects,
+			&batchv1.Job{}:                           cronJobs,
 			&appsv1.ReplicaSet{}:                     applicationPods,
 			&autoscalingv2.HorizontalPodAutoscaler{}: managedObjects,
 			&v1Gateway.HTTPRoute{}:                   managedObjects,

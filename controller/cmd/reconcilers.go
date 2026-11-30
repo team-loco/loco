@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"time"
 
+	"k8s.io/utils/clock"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/cache"
 
@@ -102,6 +103,7 @@ func applicationSetup(operator operatorConfig) (reconcilerSetup, error) {
 			MinReadySeconds:          *operator.MinReadySeconds,
 			DrainSeconds:             *operator.DrainSeconds,
 			HealthyAfter:             time.Duration(*operator.HealthyAfterSeconds) * time.Second,
+			Clock:                    clock.RealClock{},
 		}
 		return reconciler.SetupWithManager(mgr)
 	}
