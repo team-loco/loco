@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { useTimePreferences } from "@/lib/use-time-preferences";
 import { useQuery, useTransport } from "@connectrpc/connect-query";
 import { listClusters } from "@gen/loco/cluster/v1/cluster-ClusterAdminService_connectquery";
@@ -29,7 +30,9 @@ export function SystemMetricsView() {
 	const timePref = useTimePreferences();
 	const transport = useTransport();
 	const { range, tokens, goTo } = useObs();
-	const now = useNow(NOW_TICK_MS);
+	const tick = useNow(NOW_TICK_MS);
+	const [refreshedAt, setRefreshedAt] = useState(0);
+	const now = new Date(Math.max(tick.getTime(), refreshedAt));
 	const { from, to } = resolveWindow(range, now.getTime());
 	const spanMs = windowSpan(range);
 	const endMs = range.kind === "absolute" ? range.to : undefined;
@@ -119,6 +122,7 @@ export function SystemMetricsView() {
 		<ViewHeader
 			fetching={clusters.isFetching || results.some((query) => query.isFetching)}
 			onRefresh={() => {
+				setRefreshedAt(Date.now());
 				void clusters.refetch();
 				for (const query of results) void query.refetch();
 			}}
