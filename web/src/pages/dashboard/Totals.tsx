@@ -22,7 +22,7 @@ import {
 } from "@/lib/traffic";
 import { stepSeconds } from "@/lib/obs-time";
 import { DAY_MS, msToTimestamp } from "@/lib/time";
-import { ChevronDownIcon } from "lucide-react";
+import { ChevronDownIcon, InfoIcon } from "lucide-react";
 import type { CSSProperties, ReactNode } from "react";
 import { Link } from "react-router";
 
@@ -32,6 +32,7 @@ import { DeployMarkers } from "@/components/design/DeployMarkers";
 import { PartialError } from "@/components/design/ErrorState";
 import { SoonTag } from "@/components/design/SoonTag";
 import { Sparkline } from "@/components/design/Sparkline";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/design/Tooltip";
 import { ToggleGroup, ToggleGroupItem } from "@/components/design/ToggleGroup";
 import { useMultiTenant } from "@/hooks/useMultiTenant";
 import { deployMarkers, MARKER_NAMES } from "@/lib/deployMarkers";
@@ -409,6 +410,14 @@ function TrafficCard({
 	return (
 		<StatCard
 			label={spec.label}
+			corner={
+				<Tooltip>
+					<TooltipTrigger aria-label="About public traffic" className="rounded-sm text-fg3 hover:text-foreground">
+						<InfoIcon className="size-3.5" />
+					</TooltipTrigger>
+					<TooltipContent>Measures public traffic from the internet.</TooltipContent>
+				</Tooltip>
+			}
 			ariaLabel={state === "loading" ? `${spec.label}: loading` : `${spec.label}: ${shown}, ${comparison}`}
 			breakdown={
 				state === "ready" && names !== undefined && rows.length > 0 && total !== undefined ? (
@@ -523,10 +532,7 @@ export function Totals({
 	return (
 		<div className="flex flex-col gap-3">
 			<div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-				<p className="m-0 flex flex-wrap items-baseline gap-x-2 text-[12.5px] text-fg3">
-					<span className="text-[13px]">Public traffic</span>
-					<span>Requests from the internet</span>
-				</p>
+				<h2 className="m-0 flex items-baseline gap-2 text-[18px] font-normal tracking-[-0.02em]">Overview</h2>
 				<div className="ml-auto flex items-center gap-2">
 					<ToggleGroup
 						variant="segmented"

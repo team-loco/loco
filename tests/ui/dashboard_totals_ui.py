@@ -89,6 +89,20 @@ with session(out) as browser:
         ),
     ):
         page.goto(f"{base}?env=production")
+    expect(page.get_by_role("heading", name="Overview", exact=True)).to_be_visible()
+    for label in ("Requests", "Errors", "Bandwidth out"):
+        card = page.get_by_role("group", name=re.compile(rf"^{label}: "))
+        info = card.get_by_role("button", name="About public traffic", exact=True)
+        info.focus()
+        expect(page.get_by_role("tooltip")).to_have_text(
+            "Measures public traffic from the internet."
+        )
+        info.press("Escape")
+    expect(
+        page.get_by_role("group", name=re.compile(r"^Allocated: ")).get_by_role(
+            "button", name="About public traffic"
+        )
+    ).to_have_count(0)
     ranges = page.get_by_role("group", name="Time range", exact=True)
     expect(ranges.get_by_role("button")).to_have_text(["24h", "7d", "30d"])
     with expect_rpc(
@@ -148,6 +162,9 @@ with session(out) as browser:
     expect(page.get_by_label(SPEND)).to_have_count(0)
     multi_tenant(held[0])
     expect(page.get_by_label(SPEND)).to_contain_text("soon")
+    expect(
+        page.get_by_label(SPEND).get_by_role("button", name="About public traffic")
+    ).to_have_count(0)
     assert not errors, errors
     context.close()
 print("PASS: dashboard totals")
