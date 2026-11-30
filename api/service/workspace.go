@@ -321,11 +321,11 @@ func (s *WorkspaceServer) ListOrgWorkspaces(
 	orgs := orgLimits{queries: s.queries, defaults: s.counts}
 	var workspaces []*workspacev1.Workspace
 	for _, ws := range workspaceList {
+		workspace, convertErr := workspaceToProto(ctx, &orgs, genDb.GetWorkspaceByIDQueryRow(ws))
+		if convertErr != nil {
+			return nil, convertErr
+		}
 		if canRead(ws.ID) {
-			workspace, convertErr := workspaceToProto(ctx, &orgs, genDb.GetWorkspaceByIDQueryRow(ws))
-			if convertErr != nil {
-				return nil, convertErr
-			}
 			workspace.ResourceCount = new(counts[ws.ID].ResourceCount)
 			workspace.MemberCount = new(counts[ws.ID].MemberCount)
 			workspace.EnvironmentCount = new(counts[ws.ID].EnvironmentCount)
@@ -333,13 +333,13 @@ func (s *WorkspaceServer) ListOrgWorkspaces(
 			workspaces = append(workspaces, workspace)
 			continue
 		}
-		// A caller who reads only resources in this workspace sees what names it, not the
-		// workspace's own details.
+		// Resource readers need identity and effective retention to query their telemetry.
 		workspaces = append(workspaces, &workspacev1.Workspace{
-			Id:      ws.ID.String(),
-			OrgId:   ws.OrgID.String(),
-			OrgName: ws.OrgName,
-			Name:    ws.Name,
+			Id:                 workspace.Id,
+			OrgId:              workspace.OrgId,
+			OrgName:            workspace.OrgName,
+			Name:               workspace.Name,
+			EffectiveRetention: workspace.EffectiveRetention,
 		})
 	}
 

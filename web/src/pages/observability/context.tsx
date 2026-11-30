@@ -88,17 +88,18 @@ interface ObsContextValue {
 const ObsContext = createContext<ObsContextValue | null>(null);
 
 /** The range and query every observability page keeps in the URL, or undefined while the maximum range loads. */
-function useObsParams(view: ObservabilityView, orgId = "", workspaceId = "") {
+function useObsParams(view: ObservabilityView, orgId: string | null, workspaceId: string | null) {
 	const [params, setParams] = useQueryStates(OBS_PARAMS);
 	let signal: "metricDays" | "traceDays" | "logDays" = "logDays";
 	if (view === "metrics") signal = "metricDays";
 	if (view === "traces") signal = "traceDays";
 	const queryMaxMs = useTelemetryMaxRange(signal, orgId, workspaceId);
 	const retentionMs = useEventsRetention() ?? EVENTS_MAX_MS;
-	if (queryMaxMs === undefined) return undefined;
 	const { tokens, text } = toQuery(params);
 	const followsDeployment = view === "events" && liveTokens("events", tokens, "deployment").length > 0;
-	const maxMs = followsDeployment ? retentionMs : view === "events" ? EVENTS_MAX_MS : queryMaxMs;
+	let maxMs = queryMaxMs;
+	if (view === "events") maxMs = followsDeployment ? retentionMs : EVENTS_MAX_MS;
+	if (maxMs === undefined) return undefined;
 	const hasRange = params.range !== null || params.from !== null;
 	const range: TimeWindow =
 		followsDeployment && !hasRange ? { kind: "relative", spanMs: retentionMs } : toWindow(params, maxMs);
@@ -204,7 +205,7 @@ export function ObsProvider({
 /** The provider for Loco's own telemetry: no workspace, environment or resources. */
 export function InstallationObsProvider({ view, children }: { view: SystemObservabilityView; children: ReactNode }) {
 	const navigate = useNavigate();
-	const shared = useObsParams(view);
+	const shared = useObsParams(view, null, null);
 	if (shared === undefined) return <Skeleton className="h-64 w-full" />;
 	const { maxMs, range, tokens, text, link, setRange, setQuery } = shared;
 

@@ -23,13 +23,12 @@ export function useEventsRetention(): number | undefined {
 
 export function useTelemetryMaxRange(
 	signal: "logDays" | "traceDays" | "metricDays",
-	orgId: string,
-	workspaceId: string,
+	orgId: string | null,
+	workspaceId: string | null,
 ): number | undefined {
 	const maximum = useObservabilityMaxRange();
-	const { workspace } = useWorkspace(orgId || null, workspaceId || null);
-	if (workspaceId === "") return maximum;
+	const { workspace } = useWorkspace(orgId, workspaceId);
 	const days = workspace?.effectiveRetention?.[signal];
-	if (maximum === undefined || days === undefined) return undefined;
+	if (maximum === undefined || days === undefined) return maximum;
 	return Math.min(maximum, days * DAY_MS);
 }
