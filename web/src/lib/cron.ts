@@ -62,24 +62,23 @@ export function describeSchedule(schedule: string): string {
 	if (macro !== undefined) return macro;
 	const fields = text.split(/\s+/);
 	const [minute = "", hour = "", dom = "", month = "", dow = ""] = fields;
-	if (fields.length !== 5) return text;
-	if (month !== "*") return text;
-	const everyMinutes = STEP_RE.exec(minute);
-	const every = (n: string) => Number(n);
-	if (hour === "*" && dom === "*" && dow === "*") {
+	if (fields.length !== 5 || month !== "*") return text;
+	const everyDay = dom === "*" && dow === "*";
+	const minuteStep = STEP_RE.exec(minute)?.[1];
+	const hourStep = STEP_RE.exec(hour)?.[1];
+	const stepsHours = hourStep !== undefined && NUMBER_RE.test(minute);
+	if (hour === "*" && everyDay) {
 		if (minute === "*") return "Every minute";
-		if (everyMinutes?.[1] !== undefined) return capitalize(plural(every(everyMinutes[1]), "minute"));
-		if (NUMBER_RE.test(minute)) return `Every hour at minute ${minute}`;
-		return text;
+		if (minuteStep !== undefined) return capitalize(plural(Number(minuteStep), "minute"));
+		return NUMBER_RE.test(minute) ? `Every hour at minute ${minute}` : text;
 	}
-	const everyHours = STEP_RE.exec(hour);
-	if (everyHours?.[1] !== undefined && NUMBER_RE.test(minute) && dom === "*" && dow === "*") {
-		const base = capitalize(plural(every(everyHours[1]), "hour"));
+	if (stepsHours && everyDay) {
+		const base = capitalize(plural(Number(hourStep), "hour"));
 		return minute === "0" ? base : `${base} at minute ${minute}`;
 	}
 	const time = clock(hour, minute);
 	if (time === undefined) return text;
-	if (dom === "*" && dow === "*") return `Every day at ${time}`;
+	if (everyDay) return `Every day at ${time}`;
 	if (dom === "*") {
 		const days = weekdays(dow);
 		if (days === undefined) return text;
@@ -102,11 +101,11 @@ export function scheduleError(schedule: string): string | null {
 /** The IANA zones the browser offers as suggestions; the API decides which it accepts. */
 export const TIME_ZONES: readonly string[] = ["UTC", ...Intl.supportedValuesOf("timeZone").filter((z) => z !== "UTC")];
 
-/** A cron job's schedule in words, from its configuration or else a deployment of it; empty when neither has one. */
+/** A cron job's schedule in words, from the deployment that runs it or else its configuration; empty when neither has one. */
 export function cronSchedule(resource: Resource, environmentId: string, deployment: Deployment | undefined): string {
 	const schedule =
-		configuredCron(resource, environmentId)?.schedule ??
-		(deployment === undefined ? undefined : getCronSpec(deployment)?.schedule);
+		(deployment === undefined ? undefined : getCronSpec(deployment)?.schedule) ??
+		configuredCron(resource, environmentId)?.schedule;
 	return schedule === undefined ? "" : describeSchedule(schedule);
 }
 

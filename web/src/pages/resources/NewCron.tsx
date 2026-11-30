@@ -20,7 +20,7 @@ import { useTakenKeys } from "@/hooks/useTakenKeys";
 import { defaultRegions } from "@/lib/drafts";
 import { getErrorMessage } from "@/lib/error-handler";
 import { cronSettingsErrors, type CronSettings } from "@/lib/cron-form";
-import { imageError, nameFromImage, type EnvRow } from "@/lib/new-resource";
+import { envError, imageError, nameFromImage, type EnvRow } from "@/lib/new-resource";
 import { resourcePath } from "@/lib/routes";
 import { sizeOptions } from "@/lib/sizing";
 import { derivedSlugError, nameError } from "@/lib/slug";
@@ -130,7 +130,13 @@ function CronForm({ orgId, workspaceId, env }: { orgId: string; workspaceId: str
 	const errors = cronSettingsErrors(settings);
 	const imageProblem = imageError(image);
 	const nameProblem = nameError(name, taken.names) ?? derivedSlugError(name, taken.slugs);
-	const blocked = Object.keys(errors).length > 0 || imageProblem !== null || nameProblem !== null;
+	const problems = [
+		Object.keys(errors).length > 0,
+		envError(vars) !== null,
+		imageProblem !== null,
+		nameProblem !== null,
+	];
+	const blocked = problems.some(Boolean);
 	const shownImageError = tried || image.trim() !== "" ? (imageProblem ?? imageCheck.error) : null;
 
 	return (
