@@ -237,9 +237,8 @@ func TestInstallWebhooksBypassPrivateNetworkGuard(t *testing.T) {
 	f.setURL(t, workspace.ID, r.srv.URL)
 	f.record(t, f.workspaceID, events.BuildFailed)
 
-	d := f.dispatcher(false)
-	if sent, err := d.DispatchDue(t.Context()); err != nil || sent != 2 {
-		t.Fatalf("dispatch = %d, %v", sent, err)
+	if sent := f.deliverDue(t.Context(), t, f.worker(f.provider, false)); sent != 2 {
+		t.Fatalf("sent %d deliveries, want 2", sent)
 	}
 	if got := r.types(); !slices.Equal(got, []string{events.BuildFailed}) {
 		t.Fatalf("receiver got %v", got)

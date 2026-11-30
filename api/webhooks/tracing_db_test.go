@@ -64,9 +64,8 @@ func TestDeliveriesLinkTheEventAndPropagateOnlyToInstallWebhooks(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("record: %v", err)
 	}
-	d := f.dispatcher(true)
-	if sent, err := d.DispatchDue(t.Context()); err != nil || sent != 2 {
-		t.Fatalf("dispatch = %d, %v", sent, err)
+	if sent := f.deliverDue(t.Context(), t, f.worker(f.provider, true)); sent != 2 {
+		t.Fatalf("sent %d deliveries, want 2", sent)
 	}
 
 	requestSpan := trace.SpanContextFromContext(request)

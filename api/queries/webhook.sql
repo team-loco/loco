@@ -84,20 +84,6 @@ UPDATE webhook_deliveries
 SET status = 'pending', attempts = 0, next_attempt_at = NOW(), delivered_at = NULL, last_error = NULL
 WHERE id = $1;
 
--- name: ClaimWebhookDeliveries :many
-UPDATE webhook_deliveries d
-SET next_attempt_at = NOW() + make_interval(secs => sqlc.arg('lease_seconds')::int),
-    attempts = d.attempts + 1
-WHERE d.id IN (
-    SELECT q.id
-    FROM webhook_deliveries q
-    WHERE q.status = 'pending' AND q.next_attempt_at <= NOW()
-    ORDER BY q.next_attempt_at
-    LIMIT sqlc.arg('max_rows')
-    FOR UPDATE SKIP LOCKED
-)
-RETURNING d.id, d.attempts;
-
 -- name: GetWebhookDeliveryPayload :one
 -- The delivery's event with its producer and, for a build or deployment, the principal that requested
 -- it; or its audit record with the principal, the target as subject and its changes. Principals carry
@@ -128,20 +114,20 @@ JOIN webhooks w ON w.id = d.webhook_id
 JOIN audit_log a ON a.seq = d.audit_seq
 WHERE d.id = $1;
 
--- name: FinishWebhookDelivery :execrows
+-- name: FinishWebhookDelivery :exec
 UPDATE webhook_deliveries
 SET status = sqlc.arg('status'),
     last_error = sqlc.narg('last_error'),
     next_attempt_at = sqlc.arg('next_attempt_at'),
-    delivered_at = sqlc.narg('delivered_at')
-WHERE id = sqlc.arg('id') AND attempts = sqlc.arg('attempts');
+    delivered_at = sqlc.narg('delivered_at'),
+    attempts = sqlc.arg('attempts')
+WHERE id = sqlc.arg('id');
 
--- name: PostponeWebhookDelivery :execrows
+-- name: PostponeWebhookDelivery :exec
 UPDATE webhook_deliveries
-SET attempts = attempts - 1,
-    last_error = sqlc.arg('last_error'),
+SET last_error = sqlc.arg('last_error'),
     next_attempt_at = sqlc.arg('next_attempt_at')
-WHERE id = sqlc.arg('id') AND attempts = sqlc.arg('attempts');
+WHERE id = sqlc.arg('id');
 
 -- name: LockInstallWebhooks :exec
 SELECT pg_advisory_xact_lock(sqlc.arg(lock_key)::bigint);

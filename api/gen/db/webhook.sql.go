@@ -12,51 +12,6 @@ import (
 	"github.com/google/uuid"
 )
 
-const claimWebhookDeliveries = `-- name: ClaimWebhookDeliveries :many
-UPDATE webhook_deliveries d
-SET next_attempt_at = NOW() + make_interval(secs => $1::int),
-    attempts = d.attempts + 1
-WHERE d.id IN (
-    SELECT q.id
-    FROM webhook_deliveries q
-    WHERE q.status = 'pending' AND q.next_attempt_at <= NOW()
-    ORDER BY q.next_attempt_at
-    LIMIT $2
-    FOR UPDATE SKIP LOCKED
-)
-RETURNING d.id, d.attempts
-`
-
-type ClaimWebhookDeliveriesParams struct {
-	LeaseSeconds int32 `json:"leaseSeconds"`
-	MaxRows      int32 `json:"maxRows"`
-}
-
-type ClaimWebhookDeliveriesRow struct {
-	ID       uuid.UUID `json:"id"`
-	Attempts int32     `json:"attempts"`
-}
-
-func (q *Queries) ClaimWebhookDeliveries(ctx context.Context, arg ClaimWebhookDeliveriesParams) ([]ClaimWebhookDeliveriesRow, error) {
-	rows, err := q.db.Query(ctx, claimWebhookDeliveries, arg.LeaseSeconds, arg.MaxRows)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []ClaimWebhookDeliveriesRow
-	for rows.Next() {
-		var i ClaimWebhookDeliveriesRow
-		if err := rows.Scan(&i.ID, &i.Attempts); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const countWebhookDeliveries = `-- name: CountWebhookDeliveries :one
 SELECT
   (SELECT COUNT(*) FROM (
@@ -218,13 +173,14 @@ func (q *Queries) DeleteWorkspaceWebhook(ctx context.Context, arg DeleteWorkspac
 	return result.RowsAffected(), nil
 }
 
-const finishWebhookDelivery = `-- name: FinishWebhookDelivery :execrows
+const finishWebhookDelivery = `-- name: FinishWebhookDelivery :exec
 UPDATE webhook_deliveries
 SET status = $1,
     last_error = $2,
     next_attempt_at = $3,
-    delivered_at = $4
-WHERE id = $5 AND attempts = $6
+    delivered_at = $4,
+    attempts = $5
+WHERE id = $6
 `
 
 type FinishWebhookDeliveryParams struct {
@@ -232,23 +188,20 @@ type FinishWebhookDeliveryParams struct {
 	LastError     *string    `json:"lastError"`
 	NextAttemptAt time.Time  `json:"nextAttemptAt"`
 	DeliveredAt   *time.Time `json:"deliveredAt"`
-	ID            uuid.UUID  `json:"id"`
 	Attempts      int32      `json:"attempts"`
+	ID            uuid.UUID  `json:"id"`
 }
 
-func (q *Queries) FinishWebhookDelivery(ctx context.Context, arg FinishWebhookDeliveryParams) (int64, error) {
-	result, err := q.db.Exec(ctx, finishWebhookDelivery,
+func (q *Queries) FinishWebhookDelivery(ctx context.Context, arg FinishWebhookDeliveryParams) error {
+	_, err := q.db.Exec(ctx, finishWebhookDelivery,
 		arg.Status,
 		arg.LastError,
 		arg.NextAttemptAt,
 		arg.DeliveredAt,
-		arg.ID,
 		arg.Attempts,
+		arg.ID,
 	)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
+	return err
 }
 
 const getWebhookDeliveryPayload = `-- name: GetWebhookDeliveryPayload :one
@@ -599,32 +552,22 @@ func (q *Queries) LockWorkspaceWebhook(ctx context.Context, arg LockWorkspaceWeb
 	return i, err
 }
 
-const postponeWebhookDelivery = `-- name: PostponeWebhookDelivery :execrows
+const postponeWebhookDelivery = `-- name: PostponeWebhookDelivery :exec
 UPDATE webhook_deliveries
-SET attempts = attempts - 1,
-    last_error = $1,
+SET last_error = $1,
     next_attempt_at = $2
-WHERE id = $3 AND attempts = $4
+WHERE id = $3
 `
 
 type PostponeWebhookDeliveryParams struct {
 	LastError     *string   `json:"lastError"`
 	NextAttemptAt time.Time `json:"nextAttemptAt"`
 	ID            uuid.UUID `json:"id"`
-	Attempts      int32     `json:"attempts"`
 }
 
-func (q *Queries) PostponeWebhookDelivery(ctx context.Context, arg PostponeWebhookDeliveryParams) (int64, error) {
-	result, err := q.db.Exec(ctx, postponeWebhookDelivery,
-		arg.LastError,
-		arg.NextAttemptAt,
-		arg.ID,
-		arg.Attempts,
-	)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
+func (q *Queries) PostponeWebhookDelivery(ctx context.Context, arg PostponeWebhookDeliveryParams) error {
+	_, err := q.db.Exec(ctx, postponeWebhookDelivery, arg.LastError, arg.NextAttemptAt, arg.ID)
+	return err
 }
 
 const requeueWebhookDelivery = `-- name: RequeueWebhookDelivery :exec

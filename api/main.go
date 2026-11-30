@@ -271,7 +271,6 @@ type deps struct {
 	verifier           *auth.Verifier
 	resolver           *auth.Resolver
 	authorizer         *authz.Authorizer
-	webhookDispatcher  *webhooks.Dispatcher
 	placementNotifier  *pgnotify.Notifier
 	deploymentNotifier *pgnotify.Notifier
 
@@ -434,15 +433,15 @@ func newDeps(
 		registry:         registrySweeper,
 	}
 	workers := river.NewWorkers()
+	river.AddWorker(workers, webhooks.NewWorker(
+		queries, secretKeyProvider, ac.Webhooks, workspaceWebhookClient, installWebhookClient,
+	))
 	schedules := periodic.schedule(workers, ac)
 	jobs, purges, err := newJobs(ac.Purge, ac.ShutdownDrainTimeout, pool, transitKeys.Ingest, otel, workers, schedules)
 	if err != nil {
 		return nil, err
 	}
 
-	webhookDispatcher := webhooks.NewDispatcher(
-		queries, secretKeyProvider, ac.Webhooks, workspaceWebhookClient, installWebhookClient,
-	)
 	return &deps{
 		jobs:               jobs,
 		machine:            machine,
@@ -450,7 +449,6 @@ func newDeps(
 		verifier:           verifier,
 		resolver:           resolver,
 		authorizer:         authorizer,
-		webhookDispatcher:  webhookDispatcher,
 		pool:               pool,
 		placementNotifier:  placementNotifier,
 		deploymentNotifier: deploymentNotifier,
@@ -621,7 +619,6 @@ func registerHandlers(mux *http.ServeMux, baseServer, authenticatedServer *conne
 }
 
 func startBackground(ctx context.Context, background *sync.WaitGroup, d *deps) {
-	background.Go(func() { d.webhookDispatcher.Run(ctx) })
 	background.Go(func() { events.RunPublisher(ctx, d.pool) })
 	background.Go(func() { d.placementNotifier.Run(ctx) })
 	background.Go(func() { d.deploymentNotifier.Run(ctx) })

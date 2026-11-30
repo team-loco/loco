@@ -11,6 +11,8 @@ import (
 	"github.com/team-loco/loco/api/events"
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/webhooks"
+
+	"github.com/riverqueue/river/rivertype"
 )
 
 func insertInstallHook(t *testing.T, pool *pgxpool.Pool) uuid.UUID {
@@ -131,10 +133,7 @@ func TestDeliveryWhoseRecordIsDeletedFailsOnce(t *testing.T) {
 	if _, err := f.pool.Exec(t.Context(), `DELETE FROM events`); err != nil {
 		t.Fatal(err)
 	}
-	d := f.dispatcher(true)
-	if _, err := d.DispatchDue(t.Context()); err != nil {
-		t.Fatal(err)
-	}
+	f.deliverDue(t.Context(), t, f.worker(f.provider, true))
 	row := f.deliveries(t, hook.ID)[0]
 	if row.Status != webhooks.StatusFailed {
 		t.Fatalf("status = %q, want failed", row.Status)
@@ -142,8 +141,7 @@ func TestDeliveryWhoseRecordIsDeletedFailsOnce(t *testing.T) {
 	if row.LastError == nil || !strings.Contains(*row.LastError, "deleted before delivery") {
 		t.Fatalf("last error = %v, want the deleted record", row.LastError)
 	}
-	f.makeDue(t)
-	if claimed, err := d.DispatchDue(t.Context()); err != nil || claimed != 0 {
-		t.Fatalf("reclaimed a failed delivery: %d, %v", claimed, err)
+	if state, _ := f.jobState(t, hook.ID); state != rivertype.JobStateCancelled {
+		t.Fatalf("job of a delivery whose record is deleted = %s, want it canceled", state)
 	}
 }

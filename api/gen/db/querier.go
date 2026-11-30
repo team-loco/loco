@@ -36,7 +36,6 @@ type Querier interface {
 	CheckDomainAvailability(ctx context.Context, domain string) (bool, error)
 	ClaimInvitation(ctx context.Context, arg ClaimInvitationParams) (Invitation, error)
 	ClaimSystemRole(ctx context.Context, arg ClaimSystemRoleParams) (int64, error)
-	ClaimWebhookDeliveries(ctx context.Context, arg ClaimWebhookDeliveriesParams) ([]ClaimWebhookDeliveriesRow, error)
 	ClosePlacementWindow(ctx context.Context, arg ClosePlacementWindowParams) error
 	CountBuildsForResource(ctx context.Context, arg CountBuildsForResourceParams) (int64, error)
 	CountDeployments(ctx context.Context, arg CountDeploymentsParams) (int64, error)
@@ -138,7 +137,7 @@ type Querier interface {
 	FinishBuild(ctx context.Context, arg FinishBuildParams) (FinishBuildRow, error)
 	// Ends the Run now requests a removed placement never started; its cluster no longer runs them.
 	FinishUnstartedCronRuns(ctx context.Context, placementID uuid.UUID) error
-	FinishWebhookDelivery(ctx context.Context, arg FinishWebhookDeliveryParams) (int64, error)
+	FinishWebhookDelivery(ctx context.Context, arg FinishWebhookDeliveryParams) error
 	// Counts a repeat on the principal's denied record of the same action and target from the last minute.
 	FoldDeniedAuditRecord(ctx context.Context, arg FoldDeniedAuditRecordParams) (int64, error)
 	GetAPIToken(ctx context.Context, tokenHash string) (GetAPITokenRow, error)
@@ -410,7 +409,7 @@ type Querier interface {
 	OpenRollout(ctx context.Context, arg OpenRolloutParams) error
 	OrgAdminHasNoActiveSuccessor(ctx context.Context, arg OrgAdminHasNoActiveSuccessorParams) (bool, error)
 	OrgHasWorkspacesWithResources(ctx context.Context, orgID uuid.UUID) (bool, error)
-	PostponeWebhookDelivery(ctx context.Context, arg PostponeWebhookDeliveryParams) (int64, error)
+	PostponeWebhookDelivery(ctx context.Context, arg PostponeWebhookDeliveryParams) error
 	// The newest deployment older than the given one whose placement on the cluster served and did
 	// not fail.
 	PreviousLiveDeploymentForCluster(ctx context.Context, arg PreviousLiveDeploymentForClusterParams) (Deployment, error)

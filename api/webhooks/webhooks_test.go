@@ -13,7 +13,6 @@ import (
 
 var testConfig = webhooks.Config{
 	RequestTimeout: 10 * time.Second,
-	ClaimBatch:     50,
 	RetryDelays: []time.Duration{
 		30 * time.Second,
 		2 * time.Minute,
@@ -22,7 +21,6 @@ var testConfig = webhooks.Config{
 		6 * time.Hour,
 		24 * time.Hour,
 	},
-	PollInterval: time.Second,
 }
 
 func TestClientRefusesPrivateNetworks(t *testing.T) {
@@ -72,12 +70,5 @@ func TestBlockedAddresses(t *testing.T) {
 		if got := webhooks.Blocked(netip.MustParseAddr(addr)); got != want {
 			t.Errorf("%s blocked = %v, want %v", addr, got, want)
 		}
-	}
-}
-
-func TestLeaseCoversWorstCaseBatch(t *testing.T) {
-	worst := time.Duration(testConfig.ClaimBatch) * testConfig.RequestTimeout
-	if lease := webhooks.Lease(testConfig); lease < worst {
-		t.Fatalf("lease %s is shorter than the worst-case batch %s", lease, worst)
 	}
 }

@@ -20,6 +20,7 @@ import (
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 
 	"github.com/team-loco/loco/api/purge"
+	"github.com/team-loco/loco/api/webhooks"
 	"github.com/team-loco/loco/gen/go/loco/telemetry/v1/telemetryv1connect"
 	"github.com/team-loco/loco/internal/ingesttoken"
 )
@@ -89,6 +90,7 @@ func newJobs(
 		Queues: map[string]river.QueueConfig{
 			river.QueueDefault: {MaxWorkers: purgeWorkers},
 			periodicQueue:      {MaxWorkers: len(periodic)},
+			webhooks.Queue:     {MaxWorkers: webhooks.Workers},
 		},
 		RescueStuckJobsAfter: rescueStuckJobsAfter,
 		SoftStopTimeout:      softStopTimeout,

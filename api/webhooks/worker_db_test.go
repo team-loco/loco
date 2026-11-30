@@ -18,6 +18,10 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/riverqueue/river"
+	"github.com/riverqueue/river/riverdriver/riverpgxv5"
+	"github.com/riverqueue/river/rivertest"
+	"github.com/riverqueue/river/rivertype"
 	standardwebhooks "github.com/standard-webhooks/standard-webhooks/libraries/go"
 	"github.com/team-loco/loco/api/audit"
 	"github.com/team-loco/loco/api/db/dbtest"
@@ -156,9 +160,58 @@ func newKeyProvider(t *testing.T) *secretkeys.DEKCache {
 	return provider
 }
 
-func (f *fixture) dispatcher(workspacePrivate bool) *webhooks.Dispatcher {
+func (f *fixture) worker(provider secretkeys.Provider, workspacePrivate bool) *webhooks.Worker {
 	workspace := webhooks.NewClient(testConfig, workspacePrivate)
-	return webhooks.NewDispatcher(f.queries, f.provider, testConfig, workspace, webhooks.NewClient(testConfig, true))
+	return webhooks.NewWorker(f.queries, provider, testConfig, workspace, webhooks.NewClient(testConfig, true))
+}
+
+// deliverDue works each unfinished delivery job once, as if its retry delay had passed, and returns how many.
+func (f *fixture) deliverDue(ctx context.Context, t *testing.T, worker *webhooks.Worker) int {
+	t.Helper()
+	var ids []int64
+	if err := f.pool.QueryRow(t.Context(), `
+SELECT coalesce(array_agg(id ORDER BY id), '{}') FROM river_job
+WHERE kind = 'webhook_delivery' AND state IN ('available', 'retryable', 'scheduled')`).Scan(&ids); err != nil {
+		t.Fatalf("due jobs: %v", err)
+	}
+	driver := riverpgxv5.New(nil)
+	client, err := river.NewClient(driver, &river.Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	runner := rivertest.NewWorker(t, driver, &river.Config{}, worker)
+	for _, id := range ids {
+		tx, beginErr := f.pool.Begin(t.Context())
+		if beginErr != nil {
+			t.Fatal(beginErr)
+		}
+		job, getErr := client.JobGetTx(t.Context(), tx, id)
+		if getErr != nil {
+			t.Fatal(getErr)
+		}
+		var panicked *rivertest.PanicError
+		if _, workErr := runner.WorkJob(ctx, t, tx, job); errors.As(workErr, &panicked) {
+			t.Fatal(workErr)
+		}
+		if commitErr := tx.Commit(t.Context()); commitErr != nil {
+			t.Fatal(commitErr)
+		}
+	}
+	return len(ids)
+}
+
+// jobState is the state of the River job that sends the webhook's only delivery.
+func (f *fixture) jobState(t *testing.T, webhookID uuid.UUID) (rivertype.JobState, time.Time) {
+	t.Helper()
+	var state rivertype.JobState
+	var scheduled time.Time
+	if err := f.pool.QueryRow(t.Context(), `
+SELECT j.state, j.scheduled_at FROM river_job j
+JOIN webhook_deliveries d ON d.id = (j.args->>'delivery_id')::uuid
+WHERE d.webhook_id = $1`, webhookID).Scan(&state, &scheduled); err != nil {
+		t.Fatalf("delivery job: %v", err)
+	}
+	return state, scheduled
 }
 
 // stored returns webhook id's data key and sealed secrets as the database holds them.
@@ -244,16 +297,6 @@ func (f *fixture) deliveries(t *testing.T, webhookID uuid.UUID) []genDb.ListWebh
 	return rows
 }
 
-func (f *fixture) makeDue(t *testing.T) {
-	t.Helper()
-	if _, err := f.pool.Exec(
-		t.Context(),
-		"UPDATE webhook_deliveries SET next_attempt_at = NOW() - INTERVAL '1 second' WHERE status = 'pending'",
-	); err != nil {
-		t.Fatalf("make due: %v", err)
-	}
-}
-
 func TestTokenRequestActorReachesAuditAndWebhook(t *testing.T) {
 	t.Parallel()
 	for _, scope := range []genDb.EntityType{
@@ -294,8 +337,8 @@ func TestTokenRequestActorReachesAuditAndWebhook(t *testing.T) {
 					tokenID,
 				)
 			}
-			if sent, err := f.dispatcher(true).DispatchDue(t.Context()); err != nil || sent != 1 {
-				t.Fatalf("dispatch = %d (%v), want one", sent, err)
+			if sent := f.deliverDue(t.Context(), t, f.worker(f.provider, true)); sent != 1 {
+				t.Fatalf("sent %d deliveries, want one", sent)
 			}
 			receiver.mu.Lock()
 			defer receiver.mu.Unlock()
@@ -353,10 +396,9 @@ func TestEventsFanOutToMatchingWebhooks(t *testing.T) {
 		t.Fatalf("other workspace's webhook deliveries = %d, want 1", got)
 	}
 
-	d := f.dispatcher(true)
-	sent, err := d.DispatchDue(t.Context())
-	if err != nil || sent != 4 {
-		t.Fatalf("dispatch = %d, %v", sent, err)
+	worker := f.worker(f.provider, true)
+	if sent := f.deliverDue(t.Context(), t, worker); sent != 4 {
+		t.Fatalf("sent %d deliveries, want 4", sent)
 	}
 	if got := onlyEnvironments.types(); len(got) != 1 || got[0] != events.BuildCreated {
 		t.Fatalf("filtered receiver got %v", got)
@@ -388,8 +430,8 @@ func TestEventsFanOutToMatchingWebhooks(t *testing.T) {
 			t.Fatalf("delivery = %+v", row)
 		}
 	}
-	if again, againErr := d.DispatchDue(t.Context()); againErr != nil || again != 0 {
-		t.Fatalf("redelivered %d succeeded deliveries (%v)", again, againErr)
+	if again := f.deliverDue(t.Context(), t, worker); again != 0 {
+		t.Fatalf("redelivered %d succeeded deliveries", again)
 	}
 }
 
@@ -426,8 +468,8 @@ SELECT r.id, d.id FROM r, d`, f.workspaceID, f.userID).Scan(&resourceID, &deploy
 		}
 	}
 
-	if sent, err := f.dispatcher(true).DispatchDue(t.Context()); err != nil || sent != 3 {
-		t.Fatalf("dispatch = %d, %v", sent, err)
+	if sent := f.deliverDue(t.Context(), t, f.worker(f.provider, true)); sent != 3 {
+		t.Fatalf("sent %d deliveries, want 3", sent)
 	}
 	got.mu.Lock()
 	defer got.mu.Unlock()
@@ -481,10 +523,8 @@ func assertRejectedDeliveryFails(t *testing.T, status int) {
 	r.status.Store(int32(status))
 	f.setURL(t, hook.ID, r.srv.URL)
 	f.record(t, f.workspaceID, events.BuildFailed)
-	d := f.dispatcher(true)
-	if _, err := d.DispatchDue(t.Context()); err != nil {
-		t.Fatalf("dispatch: %v", err)
-	}
+	worker := f.worker(f.provider, true)
+	f.deliverDue(t.Context(), t, worker)
 	row := f.deliveries(t, hook.ID)[0]
 	if row.Status != webhooks.StatusFailed || row.Attempts != 1 || row.DeliveredAt != nil {
 		t.Fatalf("rejected delivery = %+v, want failed after one attempt", row)
@@ -493,9 +533,8 @@ func assertRejectedDeliveryFails(t *testing.T, status int) {
 	if row.LastError == nil || *row.LastError != wantError {
 		t.Fatalf("last error = %v, want %q", row.LastError, wantError)
 	}
-	f.makeDue(t)
-	if claimed, err := d.DispatchDue(t.Context()); err != nil || claimed != 0 {
-		t.Fatalf("reclaimed terminal delivery: %d, %v", claimed, err)
+	if state, _ := f.jobState(t, hook.ID); state != rivertype.JobStateCancelled {
+		t.Fatalf("rejected delivery's job = %s, want it canceled", state)
 	}
 	if got := len(r.types()); got != 1 {
 		t.Fatalf("receiver saw %d requests, want 1", got)
@@ -518,29 +557,30 @@ func assertDeliveryRetriesThenFails(t *testing.T, status int) {
 	r.status.Store(int32(status))
 	f.setURL(t, hook.ID, r.srv.URL)
 	f.record(t, f.workspaceID, events.BuildFailed)
-	d := f.dispatcher(true)
+	worker := f.worker(f.provider, true)
 
-	if _, err := d.DispatchDue(t.Context()); err != nil {
-		t.Fatalf("dispatch: %v", err)
-	}
+	f.deliverDue(t.Context(), t, worker)
 	row := f.deliveries(t, hook.ID)[0]
 	if row.Status != webhooks.StatusPending || row.Attempts != 1 || row.LastError == nil ||
 		*row.LastError != fmt.Sprintf("endpoint returned %d %s", status, http.StatusText(status)) {
 		t.Fatalf("after one failure = %+v", row)
 	}
-	if again, againErr := d.DispatchDue(t.Context()); againErr != nil || again != 0 {
-		t.Fatalf("retried before its backoff elapsed (%v)", againErr)
+	state, retryAt := f.jobState(t, hook.ID)
+	wait := time.Until(retryAt)
+	afterFirstDelay := wait > testConfig.RetryDelays[0]-5*time.Second && wait <= testConfig.RetryDelays[0]
+	if state != rivertype.JobStateRetryable || !afterFirstDelay {
+		t.Fatalf("job after one failure = %s in %s, want retryable in %s", state, wait, testConfig.RetryDelays[0])
 	}
 
 	for range 6 {
-		f.makeDue(t)
-		if _, err := d.DispatchDue(t.Context()); err != nil {
-			t.Fatalf("dispatch: %v", err)
-		}
+		f.deliverDue(t.Context(), t, worker)
 	}
 	row = f.deliveries(t, hook.ID)[0]
 	if row.Status != webhooks.StatusFailed || row.Attempts != 7 {
 		t.Fatalf("after giving up = %+v", row)
+	}
+	if state, _ = f.jobState(t, hook.ID); state != rivertype.JobStateCancelled {
+		t.Fatalf("job after giving up = %s, want it canceled", state)
 	}
 	if got := len(r.types()); got != 7 {
 		t.Fatalf("receiver saw %d attempts, want 7", got)
@@ -548,78 +588,9 @@ func assertDeliveryRetriesThenFails(t *testing.T, status int) {
 
 	r.status.Store(http.StatusOK)
 	f.record(t, f.workspaceID, events.BuildFailed)
-	if _, err := d.DispatchDue(t.Context()); err != nil {
-		t.Fatalf("dispatch: %v", err)
-	}
+	f.deliverDue(t.Context(), t, worker)
 	if latest := f.deliveries(t, hook.ID)[0]; latest.Status != webhooks.StatusSucceeded {
 		t.Fatalf("recovered endpoint delivery = %+v", latest)
-	}
-}
-
-func TestConcurrentDispatchersDeliverOnce(t *testing.T) {
-	f := newFixture(t)
-	hook, secret := f.webhook(t, f.workspaceID)
-	r := newReceiver(t, secret)
-	f.setURL(t, hook.ID, r.srv.URL)
-	const total = 30
-	for range total {
-		f.record(t, f.workspaceID, events.BuildFailed)
-	}
-	var wg sync.WaitGroup
-	var dispatched atomic.Int64
-	for range 3 {
-		wg.Go(func() {
-			d := f.dispatcher(true)
-			n, err := d.DispatchDue(context.Background())
-			if err != nil {
-				t.Errorf("dispatch: %v", err)
-			}
-			dispatched.Add(int64(n))
-		})
-	}
-	wg.Wait()
-	if got := len(r.types()); got != total || dispatched.Load() != total {
-		t.Fatalf("receiver got %d, dispatchers claimed %d, want %d", got, dispatched.Load(), total)
-	}
-}
-
-func TestStaleHolderCannotFinishReclaimedDelivery(t *testing.T) {
-	f := newFixture(t)
-	hook, _ := f.webhook(t, f.workspaceID)
-	f.record(t, f.workspaceID, events.BuildFailed)
-	claim := func() genDb.ClaimWebhookDeliveriesRow {
-		t.Helper()
-		f.makeDue(t)
-		claimed, err := f.queries.ClaimWebhookDeliveries(t.Context(), genDb.ClaimWebhookDeliveriesParams{
-			LeaseSeconds: 1, MaxRows: 1,
-		})
-		if err != nil || len(claimed) != 1 {
-			t.Fatalf("claim = %d, %v", len(claimed), err)
-		}
-		return claimed[0]
-	}
-	stale := claim()
-	current := claim()
-	if current.Attempts != stale.Attempts+1 {
-		t.Fatalf("attempts = %d then %d", stale.Attempts, current.Attempts)
-	}
-	before := f.deliveries(t, hook.ID)[0]
-
-	rows, err := f.queries.FinishWebhookDelivery(t.Context(), genDb.FinishWebhookDeliveryParams{
-		ID: stale.ID, Attempts: stale.Attempts, Status: webhooks.StatusSucceeded, NextAttemptAt: time.Now(),
-	})
-	if err != nil || rows != 0 {
-		t.Fatalf("stale finish affected %d rows (%v)", rows, err)
-	}
-	if after := f.deliveries(t, hook.ID)[0]; after != before {
-		t.Fatalf("stale finish changed the row: %+v -> %+v", before, after)
-	}
-
-	rows, err = f.queries.FinishWebhookDelivery(t.Context(), genDb.FinishWebhookDeliveryParams{
-		ID: current.ID, Attempts: current.Attempts, Status: webhooks.StatusSucceeded, NextAttemptAt: time.Now(),
-	})
-	if err != nil || rows != 1 {
-		t.Fatalf("current finish affected %d rows (%v)", rows, err)
 	}
 }
 
@@ -635,14 +606,11 @@ func TestOutcomeIsRecordedAfterShutdown(t *testing.T) {
 	t.Cleanup(srv.Close)
 	f.setURL(t, hook.ID, srv.URL)
 	f.record(t, f.workspaceID, events.BuildFailed)
-	d := f.dispatcher(true)
 
-	if _, err := d.DispatchDue(ctx); err != nil {
-		t.Fatalf("dispatch: %v", err)
-	}
+	f.deliverDue(ctx, t, f.worker(f.provider, true))
 	row := f.deliveries(t, hook.ID)[0]
 	if row.Status == webhooks.StatusPending && row.LastError == nil {
-		t.Fatalf("outcome not recorded, delivery stays leased: %+v", row)
+		t.Fatalf("outcome not recorded: %+v", row)
 	}
 }
 
@@ -678,7 +646,7 @@ func TestDeliveriesCarryThePreviousSecretUntilItExpires(t *testing.T) {
 	}))
 	t.Cleanup(srv.Close)
 	f.setURL(t, hook.ID, srv.URL)
-	d := f.dispatcher(true)
+	worker := f.worker(f.provider, true)
 	verifies := func(secret string, got request) bool {
 		t.Helper()
 		verifier, verifierErr := standardwebhooks.NewWebhook(secret)
@@ -695,9 +663,7 @@ func TestDeliveriesCarryThePreviousSecretUntilItExpires(t *testing.T) {
 			t.Fatalf("set expiry: %v", execErr)
 		}
 		f.record(t, f.workspaceID, events.BuildFailed)
-		if _, dispatchErr := d.DispatchDue(t.Context()); dispatchErr != nil {
-			t.Fatalf("dispatch: %v", dispatchErr)
-		}
+		f.deliverDue(t.Context(), t, worker)
 		return <-requests
 	}
 
@@ -730,16 +696,10 @@ func TestDeliveriesWaitOutAKeyProviderOutage(t *testing.T) {
 	r := newReceiver(t, secret)
 	f.setURL(t, hook.ID, r.srv.URL)
 	f.record(t, f.workspaceID, events.BuildFailed)
-	down := webhooks.NewDispatcher(
-		f.queries, unavailableProvider{f.provider}, testConfig,
-		webhooks.NewClient(testConfig, true), webhooks.NewClient(testConfig, true),
-	)
+	down := f.worker(unavailableProvider{f.provider}, true)
 
 	for range len(testConfig.RetryDelays) + 2 {
-		f.makeDue(t)
-		if _, err := down.DispatchDue(t.Context()); err != nil {
-			t.Fatalf("dispatch: %v", err)
-		}
+		f.deliverDue(t.Context(), t, down)
 	}
 	row := f.deliveries(t, hook.ID)[0]
 	if row.Status != webhooks.StatusPending || row.Attempts != 0 || row.LastError == nil ||
@@ -750,10 +710,7 @@ func TestDeliveriesWaitOutAKeyProviderOutage(t *testing.T) {
 		t.Fatalf("receiver got %d deliveries during the outage", got)
 	}
 
-	f.makeDue(t)
-	if _, err := f.dispatcher(true).DispatchDue(t.Context()); err != nil {
-		t.Fatalf("dispatch: %v", err)
-	}
+	f.deliverDue(t.Context(), t, f.worker(f.provider, true))
 	if row = f.deliveries(t, hook.ID)[0]; row.Status != webhooks.StatusSucceeded || row.Attempts != 1 {
 		t.Fatalf("delivery after the outage = %+v", row)
 	}
@@ -768,9 +725,7 @@ func TestASecretThatDoesNotOpenUsesAnAttempt(t *testing.T) {
 		t.Fatalf("corrupt secret: %v", err)
 	}
 	f.record(t, f.workspaceID, events.BuildFailed)
-	if _, err := f.dispatcher(true).DispatchDue(t.Context()); err != nil {
-		t.Fatalf("dispatch: %v", err)
-	}
+	f.deliverDue(t.Context(), t, f.worker(f.provider, true))
 	row := f.deliveries(t, hook.ID)[0]
 	if row.Status != webhooks.StatusPending || row.Attempts != 1 || row.LastError == nil ||
 		*row.LastError != webhooks.ErrSecretUnusable.Error() {
@@ -792,8 +747,8 @@ func TestAuditRecordDeliveriesCarryTheirChanges(t *testing.T) {
 		t.Fatalf("record: %v", err)
 	}
 	f.record(t, f.workspaceID, events.BuildFailed)
-	if sent, err := f.dispatcher(true).DispatchDue(t.Context()); err != nil || sent != 2 {
-		t.Fatalf("dispatch = %d (%v), want two", sent, err)
+	if sent := f.deliverDue(t.Context(), t, f.worker(f.provider, true)); sent != 2 {
+		t.Fatalf("sent %d deliveries, want two", sent)
 	}
 	receiver.mu.Lock()
 	defer receiver.mu.Unlock()

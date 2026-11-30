@@ -296,9 +296,29 @@ SELECT d.*, (status = 'failed' OR (status = 'pending' AND COALESCE(last_error, '
 FROM webhook_deliveries d;
 
 CREATE INDEX webhook_deliveries_created_at_idx ON webhook_deliveries (created_at);
-CREATE INDEX webhook_deliveries_due_idx ON webhook_deliveries (next_attempt_at) WHERE status = 'pending';
 CREATE INDEX webhook_deliveries_webhook_idx ON webhook_deliveries (webhook_id, created_at DESC, id DESC);
 CREATE INDEX webhook_deliveries_webhook_status_idx ON webhook_deliveries (webhook_id, status, created_at DESC, id DESC);
+
+-- +goose StatementBegin
+-- Queues the River job that sends a delivery whenever it becomes pending; webhooks.Args, webhooks.Queue and
+-- webhooks.MaxAttempts describe the same job.
+CREATE FUNCTION webhook_deliveries_enqueue() RETURNS trigger AS $$
+BEGIN
+    INSERT INTO river_job (kind, args, queue, max_attempts)
+    VALUES ('webhook_delivery', jsonb_build_object('delivery_id', NEW.id), 'webhooks', 25);
+    RETURN NULL;
+END;
+$$ LANGUAGE plpgsql;
+-- +goose StatementEnd
+
+CREATE TRIGGER webhook_deliveries_enqueue_insert
+AFTER INSERT ON webhook_deliveries
+FOR EACH ROW EXECUTE FUNCTION webhook_deliveries_enqueue();
+
+CREATE TRIGGER webhook_deliveries_enqueue_requeue
+AFTER UPDATE OF status ON webhook_deliveries
+FOR EACH ROW WHEN (NEW.status = 'pending' AND OLD.status <> 'pending')
+EXECUTE FUNCTION webhook_deliveries_enqueue();
 
 -- +goose StatementBegin
 CREATE FUNCTION events_enqueue_webhooks() RETURNS trigger AS $$
@@ -391,6 +411,7 @@ $$;
 -- +goose Down
 DROP VIEW IF EXISTS webhook_delivery_results;
 DROP TABLE IF EXISTS webhook_deliveries;
+DROP FUNCTION IF EXISTS webhook_deliveries_enqueue();
 DROP TABLE IF EXISTS webhooks;
 DROP VIEW IF EXISTS audit_principals;
 ALTER TABLE secrets DROP CONSTRAINT IF EXISTS secrets_created_by_audit_fk,

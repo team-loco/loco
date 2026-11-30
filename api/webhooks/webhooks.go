@@ -15,6 +15,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/riverqueue/river"
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/pkg/secretkeys"
 	"github.com/team-loco/loco/api/pkg/tracing"
@@ -27,7 +28,14 @@ import (
 )
 
 const (
-	leaseMargin     = 30 * time.Second
+	// Queue is the River queue that sends deliveries, and Workers how many one API replica sends at once.
+	Queue   = "webhooks"
+	Workers = 10
+	// MaxAttempts is the max_attempts webhook_deliveries_enqueue gives each job; River stops a job there.
+	MaxAttempts = 25
+
+	// timeoutMargin lets a delivery record its outcome after its request times out.
+	timeoutMargin   = 30 * time.Second
 	maxErrorLength  = 500
 	StatusPending   = "pending"
 	StatusSucceeded = "succeeded"
@@ -54,19 +62,12 @@ var (
 	sharedAddressSpace = netip.MustParsePrefix("100.64.0.0/10")
 )
 
-// Config sets how the dispatcher claims, sends and retries deliveries.
+// Config sets how deliveries are sent and retried.
 type Config struct {
 	RequestTimeout time.Duration
-	ClaimBatch     int32
 	// RetryDelays[n] is the wait after failed attempt n+1; the delivery fails after len(RetryDelays)+1 attempts.
 	// A delivery whose signing secret the key provider cannot open waits RetryDelays[0] without using an attempt.
-	RetryDelays  []time.Duration
-	PollInterval time.Duration
-}
-
-// lease outlasts sending a whole claimed batch, so no other dispatcher reclaims a delivery still in flight.
-func (c Config) lease() time.Duration {
-	return time.Duration(c.ClaimBatch)*c.RequestTimeout + leaseMargin
+	RetryDelays []time.Duration
 }
 
 func blocked(addr netip.Addr) bool {
@@ -94,7 +95,7 @@ func NewClient(cfg Config, allowPrivate bool) *http.Client {
 		DialContext:           dialer.DialContext,
 		TLSHandshakeTimeout:   cfg.RequestTimeout,
 		ResponseHeaderTimeout: cfg.RequestTimeout,
-		MaxIdleConns:          int(cfg.ClaimBatch),
+		MaxIdleConns:          Workers,
 	}
 	return &http.Client{
 		Transport: transport,
@@ -181,7 +182,17 @@ func payloadFrom(row genDb.GetWebhookDeliveryPayloadRow) Payload {
 	return p
 }
 
-type Dispatcher struct {
+// Args names the delivery a job sends. The database queues these jobs in webhook_deliveries_enqueue.
+type Args struct {
+	DeliveryID uuid.UUID `json:"delivery_id"`
+}
+
+func (Args) Kind() string { return "webhook_delivery" }
+
+// Worker sends a delivery and records each attempt's outcome on its row.
+type Worker struct {
+	river.WorkerDefaults[Args]
+
 	queries         genDb.Querier
 	provider        secretkeys.Provider
 	cfg             Config
@@ -190,13 +201,13 @@ type Dispatcher struct {
 	now             func() time.Time
 }
 
-func NewDispatcher(
+func NewWorker(
 	queries genDb.Querier,
 	provider secretkeys.Provider,
 	cfg Config,
 	workspaceClient, installClient *http.Client,
-) *Dispatcher {
-	return &Dispatcher{
+) *Worker {
+	return &Worker{
 		queries:         queries,
 		provider:        provider,
 		cfg:             cfg,
@@ -206,161 +217,135 @@ func NewDispatcher(
 	}
 }
 
-func (d *Dispatcher) clientFor(kind genDb.WebhookKind) (*http.Client, error) {
-	switch kind {
-	case genDb.WebhookKindWorkspace:
-		return d.workspaceClient, nil
-	case genDb.WebhookKindInstall:
-		return d.installClient, nil
-	default:
-		return nil, fmt.Errorf("%w: %s", ErrUnknownKind, kind)
-	}
+// NextRetry waits the configured delay after the attempt that failed.
+func (w *Worker) NextRetry(job *river.Job[Args]) time.Time {
+	return w.now().Add(w.retryDelay(job.Attempt))
 }
 
-func (d *Dispatcher) Run(ctx context.Context) {
-	ticker := time.NewTicker(d.cfg.PollInterval)
-	defer ticker.Stop()
-	for {
-		if _, err := d.DispatchDue(ctx); err != nil {
-			slog.ErrorContext(ctx, "webhook dispatch failed", "error", err)
-		}
-		select {
-		case <-ctx.Done():
-			return
-		case <-ticker.C:
-		}
-	}
+func (w *Worker) Timeout(*river.Job[Args]) time.Duration {
+	return w.cfg.RequestTimeout + timeoutMargin
 }
 
-func (d *Dispatcher) DispatchDue(ctx context.Context) (int, error) {
-	claimed, err := d.queries.ClaimWebhookDeliveries(ctx, genDb.ClaimWebhookDeliveriesParams{
-		LeaseSeconds: int32(d.cfg.lease() / time.Second),
-		MaxRows:      d.cfg.ClaimBatch,
-	})
-	if err != nil {
-		return 0, fmt.Errorf("claim webhook deliveries: %w", err)
-	}
-	for _, c := range claimed {
-		select {
-		case <-ctx.Done():
-			return len(claimed), nil
-		default:
-		}
-		d.deliver(ctx, c.ID, int(c.Attempts))
-	}
-	return len(claimed), nil
-}
-
-func (d *Dispatcher) deliver(ctx context.Context, id uuid.UUID, attempt int) {
+// Work returns the send error for River to retry, and cancels the job once the delivery has failed for good.
+func (w *Worker) Work(ctx context.Context, job *river.Job[Args]) error {
+	id, attempt := job.Args.DeliveryID, job.Attempt
 	deliveryID := attribute.String(deliveryIDAttr, id.String())
 	attempted := attribute.Int(deliveryAttemptAttr, attempt)
 	consumer := trace.WithSpanKind(trace.SpanKindConsumer)
 	attributes := trace.WithAttributes(deliveryID, attempted)
 	ctx, span := tracing.StartRoot(ctx, deliverySpan, consumer, attributes)
-	row, err := d.queries.GetWebhookDeliveryPayload(ctx, id)
+	row, err := w.queries.GetWebhookDeliveryPayload(ctx, id)
 	if errors.Is(err, pgx.ErrNoRows) {
-		d.failMissingRecord(ctx, id, attempt)
 		tracing.End(span, err)
-		return
+		return w.failMissingRecord(ctx, id, attempt)
 	}
 	if err != nil {
 		tracing.End(span, err)
-		slog.ErrorContext(ctx, "failed to load webhook delivery", "deliveryId", id, "error", err)
-		return
+		return fmt.Errorf("load webhook delivery %s: %w", id, err)
 	}
-	kind := attribute.String(deliveryKindAttr, string(row.Kind))
-	eventType := attribute.String(deliveryEventTypeAttr, row.Type)
-	span.SetAttributes(kind, eventType)
+	span.SetAttributes(
+		attribute.String(deliveryKindAttr, string(row.Kind)),
+		attribute.String(deliveryEventTypeAttr, row.Type),
+	)
 	tracing.Link(span, row.Traceparent)
-	secrets, err := d.signingSecrets(ctx, row)
+	secrets, err := w.signingSecrets(ctx, row)
 	var sendErr error
 	switch {
 	case err == nil:
-		sendErr = d.send(ctx, id, row, secrets)
+		sendErr = w.send(ctx, id, row, secrets)
 	case errors.Is(err, secretkeys.ErrDecrypt):
 		slog.ErrorContext(ctx, "failed to open a webhook signing secret", "deliveryId", id, "error", err)
 		sendErr = ErrSecretUnusable
 	default:
-		d.postpone(ctx, id, attempt, err)
 		span.SetAttributes(attribute.String(deliveryStatusAttr, StatusPending))
 		tracing.End(span, err)
-		return
+		return w.postpone(ctx, id, err)
 	}
-	params := genDb.FinishWebhookDeliveryParams{ID: id, Attempts: int32(attempt), NextAttemptAt: d.now()}
+	params := genDb.FinishWebhookDeliveryParams{ID: id, Attempts: int32(attempt), NextAttemptAt: w.now()}
 	var rejection *endpointRejection
 	permanent := errors.As(sendErr, &rejection) && rejection.permanent()
 	switch {
 	case sendErr == nil:
 		params.Status = StatusSucceeded
-		delivered := d.now()
-		params.DeliveredAt = &delivered
-	case permanent || attempt > len(d.cfg.RetryDelays):
+		params.DeliveredAt = &params.NextAttemptAt
+	case permanent || attempt > len(w.cfg.RetryDelays):
 		params.Status = StatusFailed
 	default:
 		params.Status = StatusPending
-		params.NextAttemptAt = d.now().Add(d.cfg.RetryDelays[attempt-1])
+		params.NextAttemptAt = w.now().Add(w.retryDelay(attempt))
 	}
 	if sendErr != nil {
-		message := clip.Bytes(sendErr.Error(), maxErrorLength)
-		params.LastError = &message
-		slog.InfoContext(ctx, "webhook delivery failed", "deliveryId", id, "attempt", attempt, "error", sendErr)
+		params.LastError = new(clip.Bytes(sendErr.Error(), maxErrorLength))
 	}
 	span.SetAttributes(attribute.String(deliveryStatusAttr, params.Status))
-	rows, err := d.queries.FinishWebhookDelivery(context.WithoutCancel(ctx), params)
-	switch {
-	case err != nil:
-		slog.ErrorContext(ctx, "failed to record webhook delivery", "deliveryId", id, "error", err)
-	case rows == 0:
-		slog.ErrorContext(
-			ctx, "webhook delivery was reclaimed before its result was recorded", "deliveryId", id, "attempt", attempt,
-		)
-	}
 	tracing.End(span, sendErr)
+	if err = w.queries.FinishWebhookDelivery(context.WithoutCancel(ctx), params); err != nil {
+		return fmt.Errorf("record webhook delivery %s: %w", id, err)
+	}
+	if params.Status == StatusFailed {
+		return river.JobCancel(sendErr)
+	}
+	return sendErr
+}
+
+func (w *Worker) retryDelay(attempt int) time.Duration {
+	return w.cfg.RetryDelays[min(attempt, len(w.cfg.RetryDelays))-1]
+}
+
+func (w *Worker) clientFor(kind genDb.WebhookKind) (*http.Client, error) {
+	switch kind {
+	case genDb.WebhookKindWorkspace:
+		return w.workspaceClient, nil
+	case genDb.WebhookKindInstall:
+		return w.installClient, nil
+	default:
+		return nil, fmt.Errorf("%w: %s", ErrUnknownKind, kind)
+	}
 }
 
 // failMissingRecord ends a delivery whose event or audit record retention deleted before it was sent.
-func (d *Dispatcher) failMissingRecord(ctx context.Context, id uuid.UUID, attempt int) {
-	message := errRecordDeleted
-	_, err := d.queries.FinishWebhookDelivery(context.WithoutCancel(ctx), genDb.FinishWebhookDeliveryParams{
-		ID: id, Attempts: int32(attempt), Status: StatusFailed, LastError: &message, NextAttemptAt: d.now(),
+func (w *Worker) failMissingRecord(ctx context.Context, id uuid.UUID, attempt int) error {
+	err := w.queries.FinishWebhookDelivery(context.WithoutCancel(ctx), genDb.FinishWebhookDeliveryParams{
+		ID:            id,
+		Attempts:      int32(attempt),
+		Status:        StatusFailed,
+		LastError:     new(errRecordDeleted),
+		NextAttemptAt: w.now(),
 	})
 	if err != nil {
-		slog.ErrorContext(ctx, "failed to record webhook delivery", "deliveryId", id, "error", err)
+		return fmt.Errorf("record webhook delivery %s: %w", id, err)
 	}
+	return river.JobCancel(errors.New(errRecordDeleted))
 }
 
 // signingSecrets opens the webhook's current secret and, until it expires, the secret a rotation replaced.
-func (d *Dispatcher) signingSecrets(ctx context.Context, row genDb.GetWebhookDeliveryPayloadRow) ([]string, error) {
+func (w *Worker) signingSecrets(ctx context.Context, row genDb.GetWebhookDeliveryPayloadRow) ([]string, error) {
 	sealed := [][]byte{row.Secret}
-	if row.PreviousSecret != nil && row.PreviousSecretExpiresAt.After(d.now()) {
+	if row.PreviousSecret != nil && row.PreviousSecretExpiresAt.After(w.now()) {
 		sealed = append(sealed, row.PreviousSecret)
 	}
 	key := secretkeys.WrappedKey{Provider: row.Provider, KeyID: row.KekID, Bytes: row.WrappedDek}
-	return OpenSecrets(ctx, d.provider, row.WebhookID, key, sealed...)
+	return OpenSecrets(ctx, w.provider, row.WebhookID, key, sealed...)
 }
 
-// postpone gives back the attempt the claim took, so a key provider outage of any length
-// leaves the delivery pending with every retry intact.
-func (d *Dispatcher) postpone(ctx context.Context, id uuid.UUID, attempt int, cause error) {
+// postpone snoozes the job, which uses no attempt, so a key provider outage of any length leaves the delivery
+// pending with every retry intact.
+func (w *Worker) postpone(ctx context.Context, id uuid.UUID, cause error) error {
 	slog.WarnContext(ctx, "webhook signing secret unavailable; postponing the delivery",
-		"deliveryId", id, "attempt", attempt, "error", cause)
-	rows, err := d.queries.PostponeWebhookDelivery(context.WithoutCancel(ctx), genDb.PostponeWebhookDeliveryParams{
+		"deliveryId", id, "error", cause)
+	delay := w.cfg.RetryDelays[0]
+	err := w.queries.PostponeWebhookDelivery(context.WithoutCancel(ctx), genDb.PostponeWebhookDeliveryParams{
 		ID:            id,
-		Attempts:      int32(attempt),
 		LastError:     new(keyUnavailableMessage),
-		NextAttemptAt: d.now().Add(d.cfg.RetryDelays[0]),
+		NextAttemptAt: w.now().Add(delay),
 	})
-	switch {
-	case err != nil:
-		slog.ErrorContext(ctx, "failed to postpone webhook delivery", "deliveryId", id, "error", err)
-	case rows == 0:
-		slog.ErrorContext(
-			ctx, "webhook delivery was reclaimed before it was postponed", "deliveryId", id, "attempt", attempt,
-		)
+	if err != nil {
+		return fmt.Errorf("postpone webhook delivery %s: %w", id, err)
 	}
+	return river.JobSnooze(delay)
 }
 
-func (d *Dispatcher) send(
+func (w *Worker) send(
 	ctx context.Context,
 	id uuid.UUID,
 	row genDb.GetWebhookDeliveryPayloadRow,
@@ -378,7 +363,7 @@ func (d *Dispatcher) send(
 	if row.Kind == genDb.WebhookKindInstall {
 		otel.GetTextMapPropagator().Inject(ctx, propagation.HeaderCarrier(req.Header))
 	}
-	client, err := d.clientFor(row.Kind)
+	client, err := w.clientFor(row.Kind)
 	if err != nil {
 		return err
 	}

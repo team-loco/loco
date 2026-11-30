@@ -545,8 +545,12 @@ func TestRedeliverWebhookDeliveryRequeuesFinishedDeliveries(t *testing.T) {
 	if redeliverErr := redeliver(otherHookID); codeOf(redeliverErr) != connect.CodeNotFound {
 		t.Fatalf("delivery redelivered through another webhook: %v", redeliverErr)
 	}
+	queuedBefore := deliveryJobs(t, f.pool, deliveryID)
 	if redeliverErr := redeliver(hookID); redeliverErr != nil {
 		t.Fatalf("redeliver: %v", redeliverErr)
+	}
+	if queued := deliveryJobs(t, f.pool, deliveryID); queued != queuedBefore+1 {
+		t.Fatalf("delivery jobs = %d after redelivery, want %d", queued, queuedBefore+1)
 	}
 
 	var status string
@@ -560,6 +564,18 @@ func TestRedeliverWebhookDeliveryRequeuesFinishedDeliveries(t *testing.T) {
 	if status != webhooks.StatusPending || attempts != 0 || !due || !cleared {
 		t.Fatalf("redelivered = %s after %d attempts, due %t, cleared %t", status, attempts, due, cleared)
 	}
+}
+
+// deliveryJobs counts the River jobs queued to send the delivery.
+func deliveryJobs(t *testing.T, pool *pgxpool.Pool, deliveryID string) int {
+	t.Helper()
+	var queued int
+	if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM river_job
+		WHERE kind = 'webhook_delivery' AND state = 'available' AND args->>'delivery_id' = $1`, deliveryID,
+	).Scan(&queued); err != nil {
+		t.Fatalf("delivery jobs: %v", err)
+	}
+	return queued
 }
 
 func TestSendTestEventReachesOnlyItsWebhook(t *testing.T) {

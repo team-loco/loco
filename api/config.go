@@ -47,6 +47,7 @@ var (
 	errRegistryAuthNoHost     = errors.New("LOCO_REGISTRY_USERNAME is set without LOCO_REGISTRY_HOST")
 	errInvalidRegistry        = errors.New("invalid registry configuration")
 	errInvalidInstallWebhooks = errors.New("INSTALL_WEBHOOKS is invalid")
+	errWebhookRetryDelays     = fmt.Errorf("WEBHOOK_RETRY_DELAYS allows at most %d delays", webhooks.MaxAttempts-1)
 	errInvalidOrgLinks        = errors.New("ORG_LINKS is invalid")
 	errInvalidAuthIssuers     = errors.New("AUTH_ISSUERS is invalid")
 	errInvalidSignupPolicy    = errors.New("AUTH_SIGNUP_MODE is invalid")
@@ -150,9 +151,7 @@ const (
 	defaultPlacementPollInterval = 5 * time.Second
 	defaultActivityPollInterval  = 30 * time.Second
 
-	defaultWebhookTimeout      = 10 * time.Second
-	defaultWebhookBatch        = 50
-	defaultWebhookPollInterval = 2 * time.Second
+	defaultWebhookTimeout = 10 * time.Second
 
 	defaultSecretMaxValueBytes     = 64 * 1024
 	defaultSecretMaxPlacementBytes = 768 * 1024
@@ -511,10 +510,17 @@ func newTokenConfig() tvm.Config {
 func newWebhookConfig() webhooks.Config {
 	return webhooks.Config{
 		RequestTimeout: envconfig.PositiveDuration("WEBHOOK_TIMEOUT", defaultWebhookTimeout),
-		ClaimBatch:     positiveInt32Env("WEBHOOK_BATCH", defaultWebhookBatch),
-		RetryDelays:    positiveDurationListEnv("WEBHOOK_RETRY_DELAYS", defaultWebhookRetryDelays),
-		PollInterval:   envconfig.PositiveDuration("WEBHOOK_POLL_INTERVAL", defaultWebhookPollInterval),
+		RetryDelays:    webhookRetryDelays(),
 	}
+}
+
+// webhookRetryDelays leaves the last attempt within the attempts River allows a delivery job.
+func webhookRetryDelays() []time.Duration {
+	delays := positiveDurationListEnv("WEBHOOK_RETRY_DELAYS", defaultWebhookRetryDelays)
+	if len(delays) >= webhooks.MaxAttempts {
+		panic(fmt.Errorf("%w: %d delays", errWebhookRetryDelays, len(delays)))
+	}
+	return delays
 }
 
 func newInvitationConfig(webURL string) service.InvitationConfig {
