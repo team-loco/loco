@@ -94,7 +94,7 @@ with session(out) as browser:
         card = page.get_by_role("group", name=re.compile(rf"^{label}: "))
         info = card.get_by_role("button", name="About public traffic", exact=True)
         info.focus()
-        expect(page.get_by_role("tooltip")).to_have_text(
+        expect(page.locator('[data-slot="tooltip-content"]')).to_have_text(
             "Measures public traffic from the internet."
         )
         info.press("Escape")
