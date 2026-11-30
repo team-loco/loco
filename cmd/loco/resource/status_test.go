@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
+	domainv1 "github.com/team-loco/loco/gen/go/loco/domain/v1"
 	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
@@ -21,8 +22,13 @@ func TestStatusViewShowsEachEnvironmentAndRegion(t *testing.T) {
 	pull := `Back-off pulling image "registry.test/web:v2": ImagePullBackOff`
 	resource := &resourcev1.Resource{
 		Slug: "web",
+		Domains: []*domainv1.ResourceDomain{
+			{EnvironmentId: "stage", Domain: "staging.example.test"},
+			{EnvironmentId: "prod", Domain: "app.example.test"},
+		},
 		EnvironmentStatuses: []*resourcev1.EnvironmentStatus{
 			{
+				EnvironmentId:   "prod",
 				EnvironmentSlug: "production",
 				Status:          resourcev1.ResourceStatus_RESOURCE_STATUS_DEGRADED,
 				Regions: []*resourcev1.RegionStatus{
@@ -55,6 +61,7 @@ func TestStatusViewShowsEachEnvironmentAndRegion(t *testing.T) {
 				},
 			},
 			{
+				EnvironmentId:   "stage",
 				EnvironmentSlug: "staging",
 				Status:          resourcev1.ResourceStatus_RESOURCE_STATUS_UNKNOWN,
 				Regions: []*resourcev1.RegionStatus{
@@ -79,6 +86,11 @@ func TestStatusViewShowsEachEnvironmentAndRegion(t *testing.T) {
 					},
 				},
 			},
+			{
+				EnvironmentId:   "private",
+				EnvironmentSlug: "private",
+				Status:          resourcev1.ResourceStatus_RESOURCE_STATUS_HEALTHY,
+			},
 		},
 	}
 
@@ -96,9 +108,25 @@ func TestStatusViewShowsEachEnvironmentAndRegion(t *testing.T) {
 			t.Errorf("view is missing %q:\n%s", want, view)
 		}
 	}
-	production, staging, found := strings.Cut(view, "staging")
+	production, staging, found := strings.Cut(view, "staging  ")
 	if !found {
 		t.Fatalf("view has no staging section:\n%s", view)
+	}
+	staging, private, found := strings.Cut(staging, "private  ")
+	if !found {
+		t.Fatalf("view has no private section:\n%s", view)
+	}
+	for _, section := range []struct {
+		view string
+		url  string
+	}{
+		{production, "https://app.example.test"},
+		{staging, "https://staging.example.test"},
+		{private, "none"},
+	} {
+		if !strings.Contains(section.view, "URL: "+section.url+"\n") {
+			t.Errorf("section is missing URL %q:\n%s", section.url, section.view)
+		}
 	}
 	if !strings.Contains(production, "Restarting (1/3)") {
 		t.Errorf("production does not show its restart budget:\n%s", production)
@@ -106,7 +134,7 @@ func TestStatusViewShowsEachEnvironmentAndRegion(t *testing.T) {
 	if !strings.Contains(staging, "Restarting (1/7)") {
 		t.Errorf("staging does not show its restart budget:\n%s", staging)
 	}
-	if strings.Index(view, "production") > strings.Index(view, "staging") {
+	if strings.Index(view, "production  ") > strings.Index(view, "staging  ") {
 		t.Errorf("environments are out of order:\n%s", view)
 	}
 }

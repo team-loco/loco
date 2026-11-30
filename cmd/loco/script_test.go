@@ -13,7 +13,6 @@ import (
 	"github.com/rogpeppe/go-internal/testscript"
 	"github.com/team-loco/loco/cmd/internal/keychain"
 	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
-	"google.golang.org/protobuf/encoding/protojson"
 )
 
 const (
@@ -116,15 +115,6 @@ func cmdFakeAPI(ts *testscript.TestScript, neg bool, args []string) {
 	}
 
 	switch args[0] {
-	case "resource-status":
-		requireArgs(ts, neg, args, 2, "fakeapi resource-status <resource.json>")
-		res := &resourcev1.Resource{}
-		if err := protojson.Unmarshal([]byte(ts.ReadFile(args[1])), res); err != nil {
-			ts.Fatalf("fakeapi: %v", err)
-		}
-		api.mu.Lock()
-		api.platform.resources = append(api.platform.resources, res)
-		api.mu.Unlock()
 	case "message":
 		requireArgs(ts, neg, args, 2, "fakeapi message <text>")
 		api.mu.Lock()

@@ -12,30 +12,6 @@ stdout '"name":\s+"web"'
 ! exec loco resource status missing
 stderr '(?i)service "missing" not found'
 
-# Domains are returned in creation order, with staging before production.
-fakeapi resource-status domains.json
-env NO_COLOR=1
-exec loco resource status app
-stdout 'production  Healthy\n  URL: https://app\.example\.test\n'
-stdout 'staging  Healthy\n  URL: https://staging\.example\.test\n'
-stdout 'private  Healthy\n  URL: none\n'
-
--- domains.json --
-{
-  "id": "app",
-  "workspaceId": "2",
-  "slug": "app",
-  "name": "app",
-  "domains": [
-    {"environmentId": "stage", "domain": "staging.example.test", "createdAt": "2026-01-01T00:00:00Z"},
-    {"environmentId": "prod", "domain": "app.example.test", "createdAt": "2026-01-02T00:00:00Z"}
-  ],
-  "environmentStatuses": [
-    {"environmentId": "prod", "environmentSlug": "production", "status": "RESOURCE_STATUS_HEALTHY"},
-    {"environmentId": "stage", "environmentSlug": "staging", "status": "RESOURCE_STATUS_HEALTHY"},
-    {"environmentId": "private", "environmentSlug": "private", "status": "RESOURCE_STATUS_HEALTHY"}
-  ]
-}
 -- home/.loco/credentials.json --
 {"Host":"${LOCO_HOST}","ExpiresAt":"2099-01-01T00:00:00Z","Token":"test-token","RefreshToken":""}
 -- home/.loco/config.yaml --
