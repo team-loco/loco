@@ -315,6 +315,7 @@ func (q *Queries) GetLatestEnvironmentDeployment(ctx context.Context, arg GetLat
 }
 
 const insertMissedCronRuns = `-- name: InsertMissedCronRuns :many
+WITH inserted AS (
 INSERT INTO cron_runs (
     resource_id, environment_id, cluster_id, region, trigger, scheduled_at, outcome, missed_reason,
     blocked_by_run_id
@@ -323,7 +324,7 @@ SELECT $1, $2, $3, $4, 'schedule',
        m.scheduled_at, 'missed', m.reason::cron_missed_reason,
        (SELECT b.id FROM cron_runs b
         WHERE b.resource_id = $1 AND b.environment_id = $2
-          AND b.cluster_id = $3 AND b.job_name = m.blocked_by AND m.blocked_by <> ''
+          AND b.cluster_id = $3 AND m.reason = 'still_running' AND b.job_name = m.blocked_by
         ORDER BY b.created_at DESC LIMIT 1)
 FROM (
     SELECT unnest($5::timestamptz[]) AS scheduled_at,
@@ -336,6 +337,12 @@ WHERE (SELECT count(*) FROM cron_runs kept
          AND kept.scheduled_at > m.scheduled_at) < $8::int
 ON CONFLICT (resource_id, environment_id, cluster_id, scheduled_at) WHERE trigger = 'schedule' DO NOTHING
 RETURNING scheduled_at, missed_reason
+)
+SELECT missed_reason::cron_missed_reason AS reason, min(scheduled_at)::timestamptz AS first_at,
+       max(scheduled_at)::timestamptz AS last_at, count(*)::int AS missed
+FROM inserted
+GROUP BY missed_reason
+ORDER BY missed_reason
 `
 
 type InsertMissedCronRunsParams struct {
@@ -350,14 +357,16 @@ type InsertMissedCronRunsParams struct {
 }
 
 type InsertMissedCronRunsRow struct {
-	ScheduledAt  time.Time         `json:"scheduledAt"`
-	MissedReason *CronMissedReason `json:"missedReason"`
+	Reason  CronMissedReason `json:"reason"`
+	FirstAt time.Time        `json:"firstAt"`
+	LastAt  time.Time        `json:"lastAt"`
+	Missed  int32            `json:"missed"`
 }
 
-// Records the scheduled times a placement missed and returns the new ones. It skips times already
-// recorded as a run or missed, and times older than the newest keep finished or missed runs, which
-// history pruning has deleted or would delete. A still_running time names the run whose Job was
-// still going, when that run is saved.
+// Records the scheduled times a placement missed. It skips times already recorded as a run or
+// missed, and times older than the newest keep finished or missed runs, which history pruning has
+// deleted or would delete. A still_running time names the run whose Job was still going, when that
+// run is saved. Returns, per reason, the first and last new time and how many there are.
 func (q *Queries) InsertMissedCronRuns(ctx context.Context, arg InsertMissedCronRunsParams) ([]InsertMissedCronRunsRow, error) {
 	rows, err := q.db.Query(ctx, insertMissedCronRuns,
 		arg.ResourceID,
@@ -376,7 +385,12 @@ func (q *Queries) InsertMissedCronRuns(ctx context.Context, arg InsertMissedCron
 	var items []InsertMissedCronRunsRow
 	for rows.Next() {
 		var i InsertMissedCronRunsRow
-		if err := rows.Scan(&i.ScheduledAt, &i.MissedReason); err != nil {
+		if err := rows.Scan(
+			&i.Reason,
+			&i.FirstAt,
+			&i.LastAt,
+			&i.Missed,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

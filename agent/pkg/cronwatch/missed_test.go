@@ -51,7 +51,7 @@ func TestMissedAckDropsOnlyTheSavedTicksAndRetriesAFailedWrite(t *testing.T) {
 	w := New(c, testAgentNamespace)
 
 	w.AcknowledgeMissed(&agentv1.CronMissedAck{
-		PlacementId: testPlacementID, ScheduledAt: []*timestamppb.Timestamp{timestamppb.New(testTick)},
+		PlacementId: testPlacementID, Ticks: []*agentv1.CronMissedTick{{ScheduledAt: timestamppb.New(testTick)}},
 	})
 	w.clearMissed(t.Context())
 	if got := heldMissed(t, c); len(got) != 2 {

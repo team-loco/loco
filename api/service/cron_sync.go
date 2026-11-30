@@ -6,8 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"maps"
-	"slices"
 	"strings"
 	"time"
 
@@ -52,12 +50,8 @@ func (ss *syncSession) applyCronMissed(ctx context.Context, report *agentv1.Cron
 	if err := ss.server.recordCronMissed(ctx, ss.clusterID, ss.generation, report); err != nil {
 		return nil, err
 	}
-	saved := make([]*timestamppb.Timestamp, 0, len(report.GetTicks()))
-	for _, tick := range report.GetTicks() {
-		saved = append(saved, tick.GetScheduledAt())
-	}
 	ack := &agentv1.SyncResponse{Message: &agentv1.SyncResponse_CronMissedAck{CronMissedAck: &agentv1.CronMissedAck{
-		PlacementId: report.GetPlacementId(), ScheduledAt: saved,
+		PlacementId: report.GetPlacementId(), Ticks: report.GetTicks(),
 	}}}
 	return func(context.Context) error { return ss.sendFn(ack) }, nil
 }
@@ -151,7 +145,7 @@ func (s *AgentServer) recordCronRun(
 }
 
 // recordCronMissed saves each scheduled time a placement reports missed as a missed run, and
-// records one cron.run.missed per reason for the times seen for the first time.
+// records one cron.run.missed per reason spanning the times seen for the first time.
 func (s *AgentServer) recordCronMissed(
 	ctx context.Context,
 	clusterID uuid.UUID,
@@ -182,53 +176,30 @@ func (s *AgentServer) recordCronMissed(
 		if len(inserted) == 0 {
 			return nil
 		}
-		if err = recordCronRunsMissed(ctx, qtx, clusterID, placement, inserted); err != nil {
-			return err
+		for _, missed := range inserted {
+			if err = events.Observe(ctx, qtx, events.Observation{
+				Type:          events.CronRunMissed,
+				Producer:      &events.Producer{Type: genDb.ProducerTypeAgent, ID: &clusterID},
+				ResourceID:    &placement.ResourceID,
+				EnvironmentID: &placement.EnvironmentID,
+				SubjectType:   events.SubjectResource,
+				SubjectID:     &placement.ResourceID,
+				Reason:        string(missed.Reason),
+				OccurredAt:    missed.FirstAt,
+				Data: map[string]any{
+					events.FieldRegion: placement.Region,
+					events.FieldFrom:   missed.FirstAt.Format(time.RFC3339),
+					events.FieldTo:     missed.LastAt.Format(time.RFC3339),
+					events.FieldCount:  missed.Missed,
+				},
+			}); err != nil {
+				return err
+			}
 		}
 		return pruneCronRunHistory(ctx, qtx, s.config.CountLimits, placement.ResourceID, placement.EnvironmentID)
 	})
 	if err != nil {
 		return fmt.Errorf("record missed runs of placement %s: %w", report.GetPlacementId(), err)
-	}
-	return nil
-}
-
-// recordCronRunsMissed records one cron.run.missed per reason, spanning that reason's new missed runs.
-func recordCronRunsMissed(
-	ctx context.Context,
-	qtx *genDb.Queries,
-	clusterID uuid.UUID,
-	placement genDb.GetCronPlacementRow,
-	inserted []genDb.InsertMissedCronRunsRow,
-) error {
-	slices.SortFunc(
-		inserted,
-		func(a, b genDb.InsertMissedCronRunsRow) int { return a.ScheduledAt.Compare(b.ScheduledAt) },
-	)
-	byReason := map[genDb.CronMissedReason][]time.Time{}
-	for _, row := range inserted {
-		byReason[*row.MissedReason] = append(byReason[*row.MissedReason], row.ScheduledAt)
-	}
-	for _, reason := range slices.Sorted(maps.Keys(byReason)) {
-		times := byReason[reason]
-		if err := events.Observe(ctx, qtx, events.Observation{
-			Type:          events.CronRunMissed,
-			Producer:      &events.Producer{Type: genDb.ProducerTypeAgent, ID: &clusterID},
-			ResourceID:    &placement.ResourceID,
-			EnvironmentID: &placement.EnvironmentID,
-			SubjectType:   events.SubjectResource,
-			SubjectID:     &placement.ResourceID,
-			Reason:        string(reason),
-			OccurredAt:    times[0],
-			Data: map[string]any{
-				events.FieldRegion: placement.Region,
-				events.FieldFrom:   times[0].Format(time.RFC3339),
-				events.FieldTo:     times[len(times)-1].Format(time.RFC3339),
-				events.FieldCount:  len(times),
-			},
-		}); err != nil {
-			return err
-		}
 	}
 	return nil
 }

@@ -285,11 +285,11 @@ message CronRunAck {
   loco.deployment.v1.CronRunOutcome outcome = 2;
 }
 
-// CronMissedAck confirms the control plane saved the ticks of a CronMissedReport, named by their
-// scheduled times; the agent drops them from the placement's status.
+// CronMissedAck confirms the control plane saved the ticks of a CronMissedReport, echoed as
+// reported; the agent drops them from the placement's status.
 message CronMissedAck {
   string placement_id = 1;
-  repeated google.protobuf.Timestamp scheduled_at = 2;
+  repeated CronMissedTick ticks = 2;
 }
 
 message Apply {

@@ -1822,12 +1822,12 @@ func (x *CronRunAck) GetOutcome() v11.CronRunOutcome {
 	return v11.CronRunOutcome(0)
 }
 
-// CronMissedAck confirms the control plane saved the ticks of a CronMissedReport, named by their
-// scheduled times; the agent drops them from the placement's status.
+// CronMissedAck confirms the control plane saved the ticks of a CronMissedReport, echoed as
+// reported; the agent drops them from the placement's status.
 type CronMissedAck struct {
-	state         protoimpl.MessageState   `protogen:"open.v1"`
-	PlacementId   string                   `protobuf:"bytes,1,opt,name=placement_id,json=placementId,proto3" json:"placement_id,omitempty"`
-	ScheduledAt   []*timestamppb.Timestamp `protobuf:"bytes,2,rep,name=scheduled_at,json=scheduledAt,proto3" json:"scheduled_at,omitempty"`
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	PlacementId   string                 `protobuf:"bytes,1,opt,name=placement_id,json=placementId,proto3" json:"placement_id,omitempty"`
+	Ticks         []*CronMissedTick      `protobuf:"bytes,2,rep,name=ticks,proto3" json:"ticks,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1869,9 +1869,9 @@ func (x *CronMissedAck) GetPlacementId() string {
 	return ""
 }
 
-func (x *CronMissedAck) GetScheduledAt() []*timestamppb.Timestamp {
+func (x *CronMissedAck) GetTicks() []*CronMissedTick {
 	if x != nil {
-		return x.ScheduledAt
+		return x.Ticks
 	}
 	return nil
 }
@@ -2724,10 +2724,10 @@ const file_loco_agent_v1_agent_proto_rawDesc = "" +
 	"\n" +
 	"CronRunAck\x12\x17\n" +
 	"\ajob_uid\x18\x01 \x01(\tR\x06jobUid\x12<\n" +
-	"\aoutcome\x18\x02 \x01(\x0e2\".loco.deployment.v1.CronRunOutcomeR\aoutcome\"q\n" +
+	"\aoutcome\x18\x02 \x01(\x0e2\".loco.deployment.v1.CronRunOutcomeR\aoutcome\"g\n" +
 	"\rCronMissedAck\x12!\n" +
-	"\fplacement_id\x18\x01 \x01(\tR\vplacementId\x12=\n" +
-	"\fscheduled_at\x18\x02 \x03(\v2\x1a.google.protobuf.TimestampR\vscheduledAt\"\xee\x01\n" +
+	"\fplacement_id\x18\x01 \x01(\tR\vplacementId\x123\n" +
+	"\x05ticks\x18\x02 \x03(\v2\x1d.loco.agent.v1.CronMissedTickR\x05ticks\"\xee\x01\n" +
 	"\x05Apply\x12!\n" +
 	"\fplacement_id\x18\x01 \x01(\tR\vplacementId\x12\x1a\n" +
 	"\brevision\x18\x02 \x01(\x03R\brevision\x12\x1f\n" +
@@ -2914,7 +2914,7 @@ var file_loco_agent_v1_agent_proto_depIdxs = []int32{
 	21, // 42: loco.agent.v1.SyncResponse.cron_run_ack:type_name -> loco.agent.v1.CronRunAck
 	22, // 43: loco.agent.v1.SyncResponse.cron_missed_ack:type_name -> loco.agent.v1.CronMissedAck
 	37, // 44: loco.agent.v1.CronRunAck.outcome:type_name -> loco.deployment.v1.CronRunOutcome
-	35, // 45: loco.agent.v1.CronMissedAck.scheduled_at:type_name -> google.protobuf.Timestamp
+	16, // 45: loco.agent.v1.CronMissedAck.ticks:type_name -> loco.agent.v1.CronMissedTick
 	24, // 46: loco.agent.v1.Apply.env_secret:type_name -> loco.agent.v1.EnvSecret
 	32, // 47: loco.agent.v1.EnvSecret.data:type_name -> loco.agent.v1.EnvSecret.DataEntry
 	29, // 48: loco.agent.v1.Heartbeat.capacity:type_name -> loco.agent.v1.AgentCapacity

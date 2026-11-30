@@ -83,10 +83,11 @@ ON CONFLICT (run_id, pod_uid) DO UPDATE SET
     reason = CASE WHEN cron_run_attempts.finished_at IS NULL THEN EXCLUDED.reason ELSE cron_run_attempts.reason END;
 
 -- name: InsertMissedCronRuns :many
--- Records the scheduled times a placement missed and returns the new ones. It skips times already
--- recorded as a run or missed, and times older than the newest keep finished or missed runs, which
--- history pruning has deleted or would delete. A still_running time names the run whose Job was
--- still going, when that run is saved.
+-- Records the scheduled times a placement missed. It skips times already recorded as a run or
+-- missed, and times older than the newest keep finished or missed runs, which history pruning has
+-- deleted or would delete. A still_running time names the run whose Job was still going, when that
+-- run is saved. Returns, per reason, the first and last new time and how many there are.
+WITH inserted AS (
 INSERT INTO cron_runs (
     resource_id, environment_id, cluster_id, region, trigger, scheduled_at, outcome, missed_reason,
     blocked_by_run_id
@@ -95,7 +96,7 @@ SELECT sqlc.arg(resource_id), sqlc.arg(environment_id), sqlc.arg(cluster_id), sq
        m.scheduled_at, 'missed', m.reason::cron_missed_reason,
        (SELECT b.id FROM cron_runs b
         WHERE b.resource_id = sqlc.arg(resource_id) AND b.environment_id = sqlc.arg(environment_id)
-          AND b.cluster_id = sqlc.arg(cluster_id) AND b.job_name = m.blocked_by AND m.blocked_by <> ''
+          AND b.cluster_id = sqlc.arg(cluster_id) AND m.reason = 'still_running' AND b.job_name = m.blocked_by
         ORDER BY b.created_at DESC LIMIT 1)
 FROM (
     SELECT unnest(sqlc.arg(scheduled_ats)::timestamptz[]) AS scheduled_at,
@@ -107,7 +108,13 @@ WHERE (SELECT count(*) FROM cron_runs kept
          AND kept.outcome IN ('succeeded', 'failed', 'timed_out', 'canceled', 'missed')
          AND kept.scheduled_at > m.scheduled_at) < sqlc.arg(keep)::int
 ON CONFLICT (resource_id, environment_id, cluster_id, scheduled_at) WHERE trigger = 'schedule' DO NOTHING
-RETURNING scheduled_at, missed_reason;
+RETURNING scheduled_at, missed_reason
+)
+SELECT missed_reason::cron_missed_reason AS reason, min(scheduled_at)::timestamptz AS first_at,
+       max(scheduled_at)::timestamptz AS last_at, count(*)::int AS missed
+FROM inserted
+GROUP BY missed_reason
+ORDER BY missed_reason;
 
 -- name: SetPlacementCronNextRun :exec
 UPDATE placements SET cron_next_run_at = sqlc.narg(next_run_at)

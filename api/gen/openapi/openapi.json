@@ -10054,17 +10054,17 @@
             "type": "string",
             "title": "placement_id"
           },
-          "scheduledAt": {
+          "ticks": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/google.protobuf.Timestamp"
+              "$ref": "#/components/schemas/loco.agent.v1.CronMissedTick"
             },
-            "title": "scheduled_at"
+            "title": "ticks"
           }
         },
         "title": "CronMissedAck",
         "additionalProperties": false,
-        "description": "CronMissedAck confirms the control plane saved the ticks of a CronMissedReport, named by their\n scheduled times; the agent drops them from the placement's status."
+        "description": "CronMissedAck confirms the control plane saved the ticks of a CronMissedReport, echoed as\n reported; the agent drops them from the placement's status."
       },
       "loco.agent.v1.CronMissedReport": {
         "type": "object",

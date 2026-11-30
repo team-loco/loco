@@ -36,8 +36,8 @@ func MissedReport(placementID string, status *locoControllerV1.CronStatus) *agen
 // AcknowledgeMissed records saved missed ticks for Run to drop from the placement's status.
 func (w *Watcher) AcknowledgeMissed(ack *agentv1.CronMissedAck) {
 	w.mu.Lock()
-	for _, at := range ack.GetScheduledAt() {
-		w.missed[ack.GetPlacementId()] = append(w.missed[ack.GetPlacementId()], at.AsTime())
+	for _, tick := range ack.GetTicks() {
+		w.missed[ack.GetPlacementId()] = append(w.missed[ack.GetPlacementId()], tick.GetScheduledAt().AsTime())
 	}
 	w.mu.Unlock()
 	w.notify()

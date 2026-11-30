@@ -435,12 +435,7 @@ VALUES ($1, $2, $3, $4, 'manual', now(), 'pending')`, f.resourceID, f.envID, f.o
 func TestRunNowPrunesFinishedRunHistory(t *testing.T) {
 	t.Parallel()
 	f := newCronJobFixture(t)
-	if _, err := f.pool.Exec(f.ctx, `
-INSERT INTO org_limit_overrides (org_id, cron_run_history, reason)
-SELECT w.org_id, 1, 'test' FROM resources r JOIN workspaces w ON w.id = r.workspace_id WHERE r.id = $1`,
-		f.resourceID); err != nil {
-		t.Fatalf("set the run history limit: %v", err)
-	}
+	f.limitRunHistory(t, 1)
 	for _, job := range []string{testJobUID, "job-2"} {
 		run := f.trigger(t)
 		f.report(t, run.GetId(), job, deploymentv1.CronRunOutcome_CRON_RUN_OUTCOME_SUCCEEDED)

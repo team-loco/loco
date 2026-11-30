@@ -67,6 +67,17 @@ func (f *deployFixture) setCronSpec(t *testing.T, paused bool) {
 	}
 }
 
+// limitRunHistory sets how many runs the resource's organization keeps per cron job and environment.
+func (f *deployFixture) limitRunHistory(t *testing.T, keep int) {
+	t.Helper()
+	if _, err := f.pool.Exec(context.Background(), `
+INSERT INTO org_limit_overrides (org_id, cron_run_history, reason)
+SELECT w.org_id, $2, 'test' FROM resources r JOIN workspaces w ON w.id = r.workspace_id WHERE r.id = $1`,
+		f.resourceID, keep); err != nil {
+		t.Fatalf("set the run history limit: %v", err)
+	}
+}
+
 func (f *cronFixture) report(
 	jobUID string,
 	outcome deploymentv1.CronRunOutcome,
@@ -231,12 +242,7 @@ VALUES ($1, $2, $3, 'us-ca-1', 'manual', now(), 'pending') RETURNING id`,
 func TestCronRunHistoryKeepsTheNewestRuns(t *testing.T) {
 	t.Parallel()
 	f := newCronFixture(t)
-	if _, err := f.pool.Exec(context.Background(), `
-INSERT INTO org_limit_overrides (org_id, cron_run_history, reason)
-SELECT w.org_id, 2, 'test' FROM resources r JOIN workspaces w ON w.id = r.workspace_id WHERE r.id = $1`,
-		f.resourceID); err != nil {
-		t.Fatalf("set the run history limit: %v", err)
-	}
+	f.limitRunHistory(t, 2)
 	tick := time.Now().Truncate(time.Minute)
 	for i := range 3 {
 		f.record(t, f.report(uuid.NewString(), cronSucceeded, tick.Add(time.Duration(i)*time.Minute)))
@@ -329,12 +335,7 @@ func TestARunReportReplacesAMissedRunOfItsScheduledTime(t *testing.T) {
 func TestCronRunHistoryCountsMissedRuns(t *testing.T) {
 	t.Parallel()
 	f := newCronFixture(t)
-	if _, err := f.pool.Exec(context.Background(), `
-INSERT INTO org_limit_overrides (org_id, cron_run_history, reason)
-SELECT w.org_id, 2, 'test' FROM resources r JOIN workspaces w ON w.id = r.workspace_id WHERE r.id = $1`,
-		f.resourceID); err != nil {
-		t.Fatalf("set the run history limit: %v", err)
-	}
+	f.limitRunHistory(t, 2)
 	tick := time.Now().Truncate(time.Minute)
 	f.record(t, f.report(uuid.NewString(), cronSucceeded, tick))
 	f.record(t, f.report(uuid.NewString(), cronSucceeded, tick.Add(time.Minute)))
@@ -349,12 +350,7 @@ SELECT w.org_id, 2, 'test' FROM resources r JOIN workspaces w ON w.id = r.worksp
 func TestCronRunHistoryKeepsARunningRunAndTheNewestFinishedOneBehindMissedRuns(t *testing.T) {
 	t.Parallel()
 	f := newCronFixture(t)
-	if _, err := f.pool.Exec(context.Background(), `
-INSERT INTO org_limit_overrides (org_id, cron_run_history, reason)
-SELECT w.org_id, 2, 'test' FROM resources r JOIN workspaces w ON w.id = r.workspace_id WHERE r.id = $1`,
-		f.resourceID); err != nil {
-		t.Fatalf("set the run history limit: %v", err)
-	}
+	f.limitRunHistory(t, 2)
 	tick := time.Now().Truncate(time.Minute)
 	finished := f.report("job-done", cronSucceeded, tick)
 	f.record(t, finished)
