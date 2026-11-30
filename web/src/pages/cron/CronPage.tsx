@@ -126,8 +126,8 @@ export function CronPage({
 					...(range === null ? {} : windowValues({ kind: "absolute", ...range })),
 				})
 			: undefined;
-	const podLogsLink = (pod: string, from: number, to: number) =>
-		logsLink(queryStr([{ key: "replica", value: quoteValue(pod), neg: false }], ""), { from, to });
+	const runLogsLink = (id: string, from: number, to: number) =>
+		logsLink(queryStr([{ key: "run", value: quoteValue(id), neg: false }], ""), { from, to });
 	const buildLogsHref = (buildId: string, build?: Build) =>
 		hasWs ? buildLogsPath(activeOrgId, activeWorkspaceId, buildId, build) : undefined;
 	const switcher = hasWs
@@ -313,7 +313,7 @@ export function CronPage({
 				nowMs={nowMs}
 				canWrite={canWrite}
 				canceling={actions.pending}
-				logsHref={podLogsLink}
+				logsHref={runLogsLink}
 				onCancel={(id) => void actions.cancelRun(id)}
 				onClose={() => void setParams({ run: null })}
 			/>
