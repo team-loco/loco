@@ -1,12 +1,12 @@
 import { useQuery as useRpcQuery } from "@connectrpc/connect-query";
 import { toast } from "@/lib/toast";
 import { ChevronDownIcon, ChevronRightIcon, ClipboardPasteIcon, InfoIcon, PlusIcon, Trash2Icon } from "lucide-react";
-import { useRef, useState, type ReactNode, type RefObject } from "react";
+import { useState, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router";
 import { cn } from "@/lib/utils";
 import { useQueryState } from "nuqs";
 import { getConfig } from "@gen/loco/config/v1/config-ConfigService_connectquery";
-import type { DefaultServiceConfig, GetConfigResponse } from "@gen/loco/config/v1/config_pb";
+import type { DefaultServiceConfig } from "@gen/loco/config/v1/config_pb";
 import { listAppDomains } from "@gen/loco/domain/v1/domain-DomainService_connectquery";
 import type { AppDomain } from "@gen/loco/domain/v1/domain_pb";
 import type { Environment } from "@gen/loco/environment/v1/environment_pb";
@@ -265,42 +265,21 @@ export function DraftSheet({
 }) {
 	const [, setDraftParam] = useQueryState(DRAFT_PARAM);
 	const open = draftId !== null;
-	const imageInputRef = useRef<HTMLInputElement>(null);
 	const heldId = useHeldWhileClosed(draftId, open);
-	const enabled = heldId !== null;
-	const configQuery = useRpcQuery(getConfig, {}, { enabled });
-	const regionsQuery = useRpcQuery(
-		listRegions,
-		{ environmentId: env.id },
-		{ enabled, refetchInterval: open ? REGION_POLL_MS : false, refetchOnWindowFocus: open },
-	);
-	const domainsQuery = useRpcQuery(listAppDomains, { environmentId: env.id }, { enabled });
-	const loadError = configQuery.error ?? regionsQuery.error ?? domainsQuery.error;
-	const pending = configQuery.isPending || regionsQuery.isPending;
-	const ready = !pending || loadError !== null;
 	const close = () => {
 		void setDraftParam(null);
 	};
 	return (
 		<Sheet
-			open={open && ready}
+			open={open}
 			onOpenChange={(next) => {
 				if (!next) close();
 			}}
 		>
-			<SheetContent
-				size="wide"
-				initialFocus={imageInputRef}
-				className="data-[side=right]:w-[min(560px,calc(100vw-16px))]"
-			>
+			<SheetContent size="wide" className="data-[side=right]:w-[min(560px,calc(100vw-16px))]">
 				{heldId !== null && (
 					<DraftPanel
 						key={heldId}
-						imageInputRef={imageInputRef}
-						config={configQuery.data}
-						regions={regionsQuery.data?.regions}
-						appDomains={domainsQuery.data?.appDomains ?? []}
-						loadError={loadError}
 						orgId={orgId}
 						workspaceId={workspaceId}
 						env={env}
@@ -315,11 +294,6 @@ export function DraftSheet({
 }
 
 function DraftPanel({
-	imageInputRef,
-	config,
-	regions,
-	appDomains,
-	loadError,
 	orgId,
 	workspaceId,
 	env,
@@ -333,14 +307,16 @@ function DraftPanel({
 	draftId: string;
 	open: boolean;
 	close: () => void;
-	imageInputRef: RefObject<HTMLInputElement | null>;
-	config: GetConfigResponse | undefined;
-	regions: RegionInfo[] | undefined;
-	appDomains: AppDomain[];
-	loadError: unknown;
 }) {
 	const store = useDrafts(orgId, workspaceId, env.id);
 	const taken = useTakenKeys(orgId, workspaceId);
+	const configQuery = useRpcQuery(getConfig, {});
+	const regionsQuery = useRpcQuery(
+		listRegions,
+		{ environmentId: env.id },
+		{ refetchInterval: open ? REGION_POLL_MS : false, refetchOnWindowFocus: open },
+	);
+	const domainsQuery = useRpcQuery(listAppDomains, { environmentId: env.id });
 	const deployment = useServiceDeploy(workspaceId, env);
 	const navigate = useNavigate();
 	const [tried, setTried] = useState(false);
@@ -350,6 +326,8 @@ function DraftPanel({
 	const [nameText, setNameText] = useState<string | null>(null);
 
 	const draft = store.drafts.find((d) => d.id === draftId);
+	const loadError = configQuery.error ?? regionsQuery.error ?? domainsQuery.error;
+	const config = configQuery.data;
 	const defaults = config?.serviceDefaults;
 	const persist = (saved: boolean) => {
 		if (!saved && !saveFailed) toast.error("Couldn't save changes to this draft");
@@ -417,7 +395,7 @@ function DraftPanel({
 				</SheetBody>
 			);
 		}
-		if (config === undefined || defaults === undefined || regions === undefined) {
+		if (config === undefined || defaults === undefined || regionsQuery.data === undefined) {
 			return (
 				<SheetBody role="status" aria-label="Loading draft">
 					{Array.from({ length: SKELETON_ROWS }, (_, i) => (
@@ -436,11 +414,10 @@ function DraftPanel({
 		}
 		return (
 			<ServiceForm
-				imageInputRef={imageInputRef}
 				env={env}
-				regions={regions}
+				regions={regionsQuery.data.regions}
 				defaultRegion={config.defaultRegion}
-				appDomains={appDomains}
+				appDomains={domainsQuery.data?.appDomains ?? []}
 				draft={draft}
 				defaults={defaults}
 				sizes={sizeOptions(config.sizeLimits)}
@@ -548,7 +525,6 @@ function defaultHealth(defaults: DefaultServiceConfig): HealthForm {
 }
 
 function ServiceForm({
-	imageInputRef,
 	env,
 	draft,
 	defaults,
@@ -586,7 +562,6 @@ function ServiceForm({
 	onEdit: (edits: DraftEdits) => void;
 	onDeployed: (resourceId: string) => void;
 	onDiscard: () => void;
-	imageInputRef: RefObject<HTMLInputElement | null>;
 }) {
 	const { edits, image, name, slug } = draft;
 	const { deployError, deploy, isPending, resourceId } = deployment;
@@ -675,7 +650,7 @@ function ServiceForm({
 						}
 					>
 						<Input
-							ref={imageInputRef}
+							autoFocus
 							value={image}
 							className="font-mono"
 							autoComplete="off"
