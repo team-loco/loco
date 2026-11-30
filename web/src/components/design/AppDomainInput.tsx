@@ -86,7 +86,7 @@ export function AppDomainInput({
 						onSubdomainChange(e.target.value.toLowerCase());
 					}}
 				/>
-				<InputGroupAddon align="inline-end" className="gap-0.5 pr-1">
+				<InputGroupAddon align="inline-end" className="gap-0.5 pr-[calc(0.25rem-1px)] has-[>button]:mr-0">
 					<InputGroupText>.</InputGroupText>
 					{options.length === 0 ? (
 						<InputGroupText>no app domain</InputGroupText>
