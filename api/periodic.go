@@ -51,57 +51,53 @@ type housekeeping struct {
 	registry         *sweepers.RegistrySweeper
 }
 
-func (h housekeeping) jobs(ac *APIConfig) []periodicJob {
+// schedule adds each job's worker to workers and returns the jobs' schedules.
+func (h housekeeping) schedule(workers *river.Workers, ac *APIConfig) []*river.PeriodicJob {
 	tokenRetention := limits.ExpiredTokenRetentionDays.Value(ac.CountLimits)
-	jobs := []periodicJob{
-		every[tokenCleanupArgs](ac.TokenCleanupInterval, func(ctx context.Context) error {
+	jobs := []*river.PeriodicJob{
+		every[tokenCleanupArgs](workers, ac.TokenCleanupInterval, func(ctx context.Context) error {
 			return h.machine.Cleanup(ctx, tokenRetention)
 		}),
-		every[eventsRetentionArgs](retentionInterval, func(ctx context.Context) error {
+		every[eventsRetentionArgs](workers, retentionInterval, func(ctx context.Context) error {
 			return events.DeleteExpired(ctx, h.queries, ac.EventsRetention)
 		}),
-		every[auditRetentionArgs](retentionInterval, func(ctx context.Context) error {
+		every[auditRetentionArgs](workers, retentionInterval, func(ctx context.Context) error {
 			return audit.DeleteExpired(ctx, h.queries, ac.AuditRetention)
 		}),
-		every[webhookRetentionArgs](retentionInterval, func(ctx context.Context) error {
+		every[webhookRetentionArgs](workers, retentionInterval, func(ctx context.Context) error {
 			return webhooks.DeleteExpired(ctx, h.queries, webhooks.DeliveryRetention)
 		}),
-		every[placementWindowSweepArgs](placementWindowInterval, h.placementWindows.Run),
-		every[clusterSilenceSweepArgs](ac.HeartbeatInterval, h.clusterSilence.Run),
+		every[placementWindowSweepArgs](workers, placementWindowInterval, h.placementWindows.Run),
+		every[clusterSilenceSweepArgs](workers, ac.HeartbeatInterval, h.clusterSilence.Run),
 	}
 	if h.sources != nil {
-		jobs = append(jobs, every[sourceSweepArgs](ac.SourceSweep.Interval, h.sources.Run))
+		jobs = append(jobs, every[sourceSweepArgs](workers, ac.SourceSweep.Interval, h.sources.Run))
 	}
 	if h.images != nil {
-		jobs = append(jobs, every[imageSweepArgs](ac.ImageSweep.Interval, h.images.Run))
+		jobs = append(jobs, every[imageSweepArgs](workers, ac.ImageSweep.Interval, h.images.Run))
 	}
 	if h.registry != nil {
-		jobs = append(jobs, every[registrySweepArgs](ac.RegistryAuth.CredentialSweep, h.registry.Run))
+		jobs = append(jobs, every[registrySweepArgs](workers, ac.RegistryAuth.CredentialSweep, h.registry.Run))
 	}
 	return jobs
 }
 
-// periodicJob is a River periodic job and the worker that runs it.
-type periodicJob struct {
-	register func(*river.Workers)
-	schedule *river.PeriodicJob
-}
-
-// every runs work once per interval on one replica, starting when a replica becomes the leader.
-func every[T river.JobArgs](interval time.Duration, work func(context.Context) error) periodicJob {
-	return periodicJob{
-		register: func(workers *river.Workers) {
-			river.AddWorker(workers, &periodicWorker[T]{interval: interval, work: work})
+// every adds work's worker to workers and schedules it once per interval on one replica, starting when a
+// replica becomes the leader.
+func every[T river.JobArgs](
+	workers *river.Workers,
+	interval time.Duration,
+	work func(context.Context) error,
+) *river.PeriodicJob {
+	river.AddWorker(workers, &periodicWorker[T]{interval: interval, work: work})
+	return river.NewPeriodicJob(
+		river.PeriodicInterval(interval),
+		func() (river.JobArgs, *river.InsertOpts) {
+			opts := periodicInsertOpts
+			return *new(T), &opts
 		},
-		schedule: river.NewPeriodicJob(
-			river.PeriodicInterval(interval),
-			func() (river.JobArgs, *river.InsertOpts) {
-				opts := periodicInsertOpts
-				return *new(T), &opts
-			},
-			&river.PeriodicJobOpts{RunOnStart: true},
-		),
-	}
+		&river.PeriodicJobOpts{RunOnStart: true},
+	)
 }
 
 type periodicWorker[T river.JobArgs] struct {

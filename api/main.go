@@ -433,9 +433,9 @@ func newDeps(
 		images:           imageSweeper,
 		registry:         registrySweeper,
 	}
-	jobs, purges, err := newJobs(
-		ac.Purge, ac.ShutdownDrainTimeout, pool, transitKeys.Ingest, otel, periodic.jobs(ac),
-	)
+	workers := river.NewWorkers()
+	schedules := periodic.schedule(workers, ac)
+	jobs, purges, err := newJobs(ac.Purge, ac.ShutdownDrainTimeout, pool, transitKeys.Ingest, otel, workers, schedules)
 	if err != nil {
 		return nil, err
 	}

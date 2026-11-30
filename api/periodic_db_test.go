@@ -6,6 +6,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/riverqueue/river"
+	"github.com/riverqueue/river/riverdriver/riverpgxv5"
+
 	"github.com/team-loco/loco/api/db/dbtest"
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/pkg/sourcebucket"
@@ -14,7 +18,11 @@ import (
 	"github.com/team-loco/loco/api/tvm"
 )
 
-const periodicRunTimeout = 30 * time.Second
+const (
+	periodicRunTimeout = 30 * time.Second
+	// rescueTimeout covers River's 30-second rescue interval, the retry backoff and the scheduler.
+	rescueTimeout = 90 * time.Second
+)
 
 type emptyBucket struct{}
 
@@ -33,6 +41,75 @@ func (emptyRegistry) Repositories(context.Context, string, int) ([]string, error
 func (emptyRegistry) Tags(context.Context, string) ([]string, error) { return nil, nil }
 
 func (emptyRegistry) TagDigest(context.Context, string, string) (string, error) { return "", nil }
+
+func startJobs(t *testing.T, pool *pgxpool.Pool, workers *river.Workers, periodic []*river.PeriodicJob) {
+	t.Helper()
+	client, _, err := newJobs(PurgeConfig{}, time.Second, pool, nil, telemetry{}, workers, periodic)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = client.Start(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { stopJobs(client) })
+}
+
+// insertRunning inserts a token cleanup job as a replica that started it at startedAt left it.
+func insertRunning(t *testing.T, pool *pgxpool.Pool, startedAt time.Time) {
+	t.Helper()
+	client, err := river.NewClient(riverpgxv5.New(pool), &river.Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	opts := periodicInsertOpts
+	inserted, err := client.Insert(t.Context(), tokenCleanupArgs{}, &opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = pool.Exec(t.Context(),
+		"UPDATE river_job SET state = 'running', attempt = 1, attempted_at = $2 WHERE id = $1",
+		inserted.Job.ID, startedAt,
+	); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestPeriodicJobIsNotQueuedWhileItRuns(t *testing.T) {
+	pool := dbtest.NewPool(t)
+	insertRunning(t, pool, time.Now())
+	client, err := river.NewClient(riverpgxv5.New(pool), &river.Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	opts := periodicInsertOpts
+	second, err := client.Insert(t.Context(), tokenCleanupArgs{}, &opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !second.UniqueSkippedAsDuplicate {
+		t.Fatalf("second run queued as job %d while the first runs", second.Job.ID)
+	}
+}
+
+func TestStuckPeriodicJobIsRescued(t *testing.T) {
+	pool := dbtest.NewPool(t)
+	insertRunning(t, pool, time.Now().Add(-10*time.Minute))
+	ran := make(chan struct{}, 1)
+	workers := river.NewWorkers()
+	cleanup := every[tokenCleanupArgs](workers, time.Minute, func(context.Context) error {
+		select {
+		case ran <- struct{}{}:
+		default:
+		}
+		return nil
+	})
+	startJobs(t, pool, workers, []*river.PeriodicJob{cleanup})
+	select {
+	case <-ran:
+	case <-time.After(rescueTimeout):
+		t.Fatal("the stuck token cleanup never ran again")
+	}
+}
 
 func TestJobsRunEveryPeriodicJob(t *testing.T) {
 	pool := dbtest.NewPool(t)
@@ -61,14 +138,8 @@ func TestJobsRunEveryPeriodicJob(t *testing.T) {
 		images:   sweepers.NewImageSweeper(pool, queries, emptyRegistry{}, ac.ImageSweep),
 		registry: sweepers.NewRegistrySweeper(pool),
 	}
-	client, _, err := newJobs(PurgeConfig{}, time.Second, pool, nil, telemetry{}, periodic.jobs(ac))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err = client.Start(t.Context()); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { stopJobs(client) })
+	workers := river.NewWorkers()
+	startJobs(t, pool, workers, periodic.schedule(workers, ac))
 
 	want := []string{
 		"audit_retention", "cluster_silence_sweep", "events_retention", "image_sweep",
@@ -78,7 +149,7 @@ func TestJobsRunEveryPeriodicJob(t *testing.T) {
 	deadline := time.Now().Add(periodicRunTimeout)
 	for {
 		var completed []string
-		if err = pool.QueryRow(t.Context(),
+		if err := pool.QueryRow(t.Context(),
 			"SELECT coalesce(array_agg(DISTINCT kind ORDER BY kind), '{}') FROM river_job WHERE state = 'completed'",
 		).Scan(&completed); err != nil {
 			t.Fatal(err)
