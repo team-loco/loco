@@ -23,6 +23,7 @@ func transferPartial(t *testing.T, f *deployFixture, partial string) error {
 		testClusterSilentAfter,
 		limits.Defaults(),
 		nil,
+		nil,
 	)
 	scopes := []genDb.EntityScope{
 		{EntityType: genDb.EntityTypeResource, EntityID: f.resourceID, Scope: genDb.ScopeAdmin},

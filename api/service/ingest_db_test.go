@@ -377,7 +377,7 @@ func TestGetRetentionReturnsEachWorkspacesRetention(t *testing.T) {
 	f.setLimit(t, limits.MetricRetentionDays, 40)
 	first := f.workspaceID(t)
 	second := f.tenant.workspace(t, "second")
-	workspaces := NewWorkspaceServer(f.pool, f.queries, limits.Defaults())
+	workspaces := NewWorkspaceServer(f.pool, f.queries, limits.Defaults(), nil)
 	if _, err := workspaces.UpdateWorkspace(f.workspaceWriter(t, first), &workspacev1.UpdateWorkspaceRequest{
 		WorkspaceId: first.String(), LogRetentionDays: new(int32(7)),
 	}); err != nil {

@@ -96,7 +96,10 @@ func newJourneyAPI(t *testing.T, mode string) *journeyAPI {
 		validate.NewServerInterceptor(),
 	)
 	invitations := service.InvitationConfig{TTL: journeyTTL, WebURL: journeyWebURL}
-	orgv1connect.RegisterOrgServiceHandler(server, service.NewOrgServer(pool, queries, invitations, limits.Defaults()))
+	orgv1connect.RegisterOrgServiceHandler(
+		server,
+		service.NewOrgServer(pool, queries, invitations, limits.Defaults(), nil),
+	)
 	userv1connect.RegisterUserServiceHandler(server, service.NewUserServer(pool, queries, machine))
 	mux := http.NewServeMux()
 	connecthttp.Mount(mux, server)

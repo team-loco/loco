@@ -17,7 +17,7 @@ const (
 func TestUpdateAndDeleteEventsRecordTheNameOfTheirSubject(t *testing.T) {
 	t.Parallel()
 	f := newSecretFixture(t)
-	workspaces := NewWorkspaceServer(f.pool, f.queries, limits.Defaults())
+	workspaces := NewWorkspaceServer(f.pool, f.queries, limits.Defaults(), nil)
 	environments := NewEnvironmentServer(f.pool, f.queries, limits.Defaults())
 	workspaceID := f.workspace(t, "doomed")
 	created, err := environments.CreateEnvironment(f.owner, &environmentv1.CreateEnvironmentRequest{

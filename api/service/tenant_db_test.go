@@ -62,7 +62,7 @@ type tenant struct {
 func seedTenant(t *testing.T, pool *pgxpool.Pool, queries *genDb.Queries, email, org string) tenant {
 	t.Helper()
 	tn := tenant{pool: pool, queries: queries, ownerID: signUp(t, openResolver(t, pool), email, email)}
-	orgs := NewOrgServer(pool, queries, InvitationConfig{}, limits.Defaults())
+	orgs := NewOrgServer(pool, queries, InvitationConfig{}, limits.Defaults(), nil)
 	created, err := orgs.CreateOrg(tn.owner(t), &orgv1.CreateOrgRequest{Name: new(org)})
 	if err != nil {
 		t.Fatalf("create org %s: %v", org, err)
@@ -80,7 +80,7 @@ func (tn tenant) owner(t *testing.T) context.Context {
 // workspace creates a workspace, which comes with its default environment.
 func (tn tenant) workspace(t *testing.T, name string) uuid.UUID {
 	t.Helper()
-	server := NewWorkspaceServer(tn.pool, tn.queries, limits.Defaults())
+	server := NewWorkspaceServer(tn.pool, tn.queries, limits.Defaults(), nil)
 	created, err := server.CreateWorkspace(
 		tn.owner(t),
 		&workspacev1.CreateWorkspaceRequest{OrgId: tn.orgID.String(), Name: name},
@@ -130,6 +130,7 @@ func (tn tenant) resource(t *testing.T, workspaceID uuid.UUID, name string, spec
 		testServiceDefaults(),
 		testClusterSilentAfter,
 		limits.Defaults(),
+		nil,
 		nil,
 	)
 	created, err := server.CreateResource(tn.owner(t), &resourcev1.CreateResourceRequest{

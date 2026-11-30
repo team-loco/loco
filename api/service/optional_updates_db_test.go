@@ -89,6 +89,7 @@ func TestOptionalResourceDescriptionPersistsWithoutName(t *testing.T) {
 		testClusterSilentAfter,
 		limits.Defaults(),
 		nil,
+		nil,
 	)
 	for _, description := range []string{optionalChanged, ""} {
 		_, err := server.UpdateResource(
@@ -138,7 +139,7 @@ func TestOptionalWorkspaceDescriptionClears(t *testing.T) {
 	if _, err := f.pool.Exec(ctx, "UPDATE workspaces SET description='before' WHERE id=$1", id); err != nil {
 		t.Fatal(err)
 	}
-	server := NewWorkspaceServer(f.pool, f.queries, limits.Defaults())
+	server := NewWorkspaceServer(f.pool, f.queries, limits.Defaults(), nil)
 	_, err := server.UpdateWorkspace(
 		ctx,
 		&workspacev1.UpdateWorkspaceRequest{WorkspaceId: id.String(), Description: new("")},
@@ -223,7 +224,7 @@ func TestOptionalOrganizationNameRejectsExplicitEmpty(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	server := NewOrgServer(f.pool, f.queries, InvitationConfig{}, limits.Defaults())
+	server := NewOrgServer(f.pool, f.queries, InvitationConfig{}, limits.Defaults(), nil)
 	_, err = server.UpdateOrg(ctx, &orgv1.UpdateOrgRequest{OrgId: id.String(), Name: new("")})
 	if codeOf(err) != connect.CodeInvalidArgument {
 		t.Fatalf("empty organization name error=%v", err)
@@ -234,7 +235,7 @@ func TestOptionalOrganizationOmittedFieldsRequireExistingRow(t *testing.T) {
 	t.Parallel()
 	f := newDeployFixture(t)
 	ctx := optionalSettingsContext(t)
-	server := NewOrgServer(f.pool, f.queries, InvitationConfig{}, limits.Defaults())
+	server := NewOrgServer(f.pool, f.queries, InvitationConfig{}, limits.Defaults(), nil)
 	auditBefore := optionalAuditCount(t, f)
 	_, err := server.UpdateOrg(ctx, &orgv1.UpdateOrgRequest{OrgId: uuid.NewString()})
 	if codeOf(err) != connect.CodeNotFound {
@@ -288,8 +289,9 @@ func TestOptionalNameOnlyUpdatesPreserveDescriptionsAndOmittedRequests(t *testin
 		testClusterSilentAfter,
 		limits.Defaults(),
 		nil,
+		nil,
 	)
-	workspace := NewWorkspaceServer(f.pool, f.queries, limits.Defaults())
+	workspace := NewWorkspaceServer(f.pool, f.queries, limits.Defaults(), nil)
 	if _, err := environment.UpdateEnvironment(
 		ctx,
 		&environmentv1.UpdateEnvironmentRequest{EnvironmentId: f.envID.String(), Name: new("Renamed env")},

@@ -35,6 +35,7 @@ func TestDashboardAndLocoYAMLCreateTheSameService(t *testing.T) {
 		testClusterSilentAfter,
 		limits.Defaults(),
 		nil,
+		nil,
 	)
 	deployments := NewDeploymentServer(
 		f.pool,

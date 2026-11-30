@@ -20,6 +20,7 @@ import (
 	"github.com/team-loco/loco/api/events"
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/limits"
+	"github.com/team-loco/loco/api/purge"
 	"github.com/team-loco/loco/api/reqctx"
 	configv1 "github.com/team-loco/loco/gen/go/loco/config/v1"
 	orgv1 "github.com/team-loco/loco/gen/go/loco/org/v1"
@@ -61,6 +62,7 @@ type OrgServer struct {
 	authz       *authz.Authorizer
 	invitations InvitationConfig
 	counts      *configv1.CountLimits
+	purges      *purge.Queue
 }
 
 // NewOrgServer creates a new OrgServer instance
@@ -69,9 +71,11 @@ func NewOrgServer(
 	queries genDb.Querier,
 	invitations InvitationConfig,
 	counts *configv1.CountLimits,
+	purges *purge.Queue,
 ) *OrgServer {
 	return &OrgServer{
 		db:          db,
+		purges:      purges,
 		queries:     queries,
 		invitations: invitations,
 		authz:       authz.New(queries),
@@ -400,7 +404,8 @@ func (s *OrgServer) DeleteOrg(
 		return nil, err
 	}
 
-	err = withTx(ctx, s.db, func(qtx *genDb.Queries) error {
+	err = inTx(ctx, s.db, func(tx pgx.Tx) error {
+		qtx := genDb.New(tx)
 		if lockErr := qtx.LockOrgForDeletion(ctx, orgID); lockErr != nil {
 			return fmt.Errorf("lock organization: %w", lockErr)
 		}
@@ -425,7 +430,7 @@ func (s *OrgServer) DeleteOrg(
 		if deleteErr := qtx.DeleteOrg(ctx, orgID); deleteErr != nil {
 			return fmt.Errorf("delete organization: %w", deleteErr)
 		}
-		return nil
+		return s.purges.Enqueue(ctx, tx, purge.Org(orgID))
 	})
 	if err != nil {
 		return nil, err

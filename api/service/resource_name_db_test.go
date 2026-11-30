@@ -27,6 +27,7 @@ func getResourceByName(
 		testClusterSilentAfter,
 		limits.Defaults(),
 		nil,
+		nil,
 	)
 	ctx := reqctx.WithPrincipal(context.Background(), reqctx.Principal{Scopes: scopes})
 	nameKey := &resourcev1.GetResourceSlugKey{WorkspaceId: workspaceID.String(), Slug: name}

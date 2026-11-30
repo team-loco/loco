@@ -45,6 +45,7 @@ func TestUpdateResourceSetsTheFailurePolicyWithoutDeploying(t *testing.T) {
 		testClusterSilentAfter,
 		limits.Defaults(),
 		nil,
+		nil,
 	)
 	ctx := f.rolloutContext(t)
 	workspaceID := f.workspaceID(t)
@@ -192,6 +193,7 @@ func TestCancelRestoresTheSnapshotsPolicyAfterConfigurationAndRegionsChange(t *t
 		testClusterSilentAfter,
 		limits.Defaults(),
 		nil,
+		nil,
 	)
 	nextPolicy := &deploymentv1.FailurePolicy{
 		RestartPolicy:        deploymentv1.RestartPolicy_RESTART_POLICY_NEVER,
@@ -290,6 +292,7 @@ func TestFailurePolicyUpdateDoesNotWaitForAnotherEnvironment(t *testing.T) {
 		testClusterSilentAfter,
 		limits.Defaults(),
 		nil,
+		nil,
 	)
 	policy := &deploymentv1.FailurePolicy{
 		RestartPolicy:        deploymentv1.RestartPolicy_RESTART_POLICY_NEVER,
@@ -358,6 +361,7 @@ func TestExplicitReplayUsesItsSnapshotWithoutMutableEnvironmentDefaults(t *testi
 					testServiceDefaults(),
 					testClusterSilentAfter,
 					limits.Defaults(),
+					nil,
 					nil,
 				)
 				policy := &deploymentv1.FailurePolicy{

@@ -19,6 +19,7 @@ import (
 	"github.com/team-loco/loco/api/events"
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/limits"
+	"github.com/team-loco/loco/api/purge"
 	configv1 "github.com/team-loco/loco/gen/go/loco/config/v1"
 	workspacev1 "github.com/team-loco/loco/gen/go/loco/workspace/v1"
 	"github.com/team-loco/loco/internal/rpcerr"
@@ -39,11 +40,17 @@ type WorkspaceServer struct {
 	queries genDb.Querier
 	authz   *authz.Authorizer
 	counts  *configv1.CountLimits
+	purges  *purge.Queue
 }
 
 // NewWorkspaceServer creates a new WorkspaceServer instance
-func NewWorkspaceServer(db *pgxpool.Pool, queries genDb.Querier, counts *configv1.CountLimits) *WorkspaceServer {
-	return &WorkspaceServer{db: db, queries: queries, authz: authz.New(queries), counts: counts}
+func NewWorkspaceServer(
+	db *pgxpool.Pool,
+	queries genDb.Querier,
+	counts *configv1.CountLimits,
+	purges *purge.Queue,
+) *WorkspaceServer {
+	return &WorkspaceServer{db: db, queries: queries, authz: authz.New(queries), counts: counts, purges: purges}
 }
 
 // CreateWorkspace creates a new workspace
@@ -460,7 +467,8 @@ func (s *WorkspaceServer) DeleteWorkspace(
 		return nil, err
 	}
 
-	err = withTx(ctx, s.db, func(qtx *genDb.Queries) error {
+	err = inTx(ctx, s.db, func(tx pgx.Tx) error {
+		qtx := genDb.New(tx)
 		deleted, orgErr := qtx.LockWorkspaceForDeletion(ctx, wsID)
 		deletedOrgID := deleted.OrgID
 		if errors.Is(orgErr, pgx.ErrNoRows) {
@@ -495,13 +503,16 @@ func (s *WorkspaceServer) DeleteWorkspace(
 		if removeErr := qtx.RemoveWorkspace(ctx, wsID); removeErr != nil {
 			return fmt.Errorf("delete workspace: %w", removeErr)
 		}
-		return audit.Record(ctx, qtx, audit.Action{
+		if recordErr := audit.Record(ctx, qtx, audit.Action{
 			Name:        audit.WorkspaceDeleted,
 			OrgID:       new(deletedOrgID),
 			WorkspaceID: new(wsID),
 			Target:      audit.Target{Type: events.SubjectWorkspace, ID: new(wsID), Name: deleted.Name},
 			Data:        map[string]any{events.FieldName: deleted.Name},
-		})
+		}); recordErr != nil {
+			return recordErr
+		}
+		return s.purges.Enqueue(ctx, tx, purge.Workspace(wsID))
 	})
 	if err != nil {
 		return nil, err

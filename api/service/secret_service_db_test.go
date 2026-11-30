@@ -228,7 +228,7 @@ func (f *secretFixture) raiseSecretLimit(t *testing.T, value int32) {
 		Entity: genDb.Entity{Type: genDb.EntityTypeUser, ID: f.ownerID},
 		Scopes: []genDb.EntityScope{{EntityType: genDb.EntityTypeSystem, Scope: genDb.ScopeAdmin}},
 	})
-	_, err := NewOrgServer(f.pool, f.queries, InvitationConfig{}, limits.Defaults()).SetOrgLimits(
+	_, err := NewOrgServer(f.pool, f.queries, InvitationConfig{}, limits.Defaults(), nil).SetOrgLimits(
 		admin,
 		&orgv1.SetOrgLimitsRequest{
 			OrgId:      f.orgID.String(),
@@ -977,6 +977,7 @@ func TestSecretsOfAnEnvironmentInAnotherWorkspaceAreNotFound(t *testing.T) {
 		testServiceDefaults(),
 		testClusterSilentAfter,
 		limits.Defaults(),
+		nil,
 		nil,
 	)
 	_, err = resources.ListResourceOutputs(ctx, &resourcev1.ListResourceOutputsRequest{EnvironmentId: other})

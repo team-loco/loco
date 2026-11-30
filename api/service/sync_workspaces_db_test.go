@@ -64,7 +64,7 @@ func TestKeptWorkspacesLeaveOutADeletedWorkspace(t *testing.T) {
 	admin := reqctx.WithPrincipal(ctx, reqctx.Principal{Scopes: []genDb.EntityScope{
 		{EntityType: genDb.EntityTypeWorkspace, EntityID: workspaceID, Scope: genDb.ScopeAdmin},
 	}})
-	_, err := NewWorkspaceServer(f.pool, f.queries, limits.Defaults()).DeleteWorkspace(
+	_, err := NewWorkspaceServer(f.pool, f.queries, limits.Defaults(), nil).DeleteWorkspace(
 		admin,
 		&workspacev1.DeleteWorkspaceRequest{WorkspaceId: workspaceID.String(), ConfirmDeleteApps: true},
 	)

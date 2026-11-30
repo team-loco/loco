@@ -494,6 +494,7 @@ func TestListResourceOutputsListsBuiltInsVariablesAndUsers(t *testing.T) {
 		testClusterSilentAfter,
 		limits.Defaults(),
 		nil,
+		nil,
 	)
 	ctx := reqctx.WithPrincipal(t.Context(), reqctx.Principal{Scopes: f.workspaceReadScopes(t)})
 	resp, err := server.ListResourceOutputs(

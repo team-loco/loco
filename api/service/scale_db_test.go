@@ -30,6 +30,7 @@ func scaleResourceIn(t *testing.T, f *deployFixture, environmentID uuid.UUID, re
 		testClusterSilentAfter,
 		limits.Defaults(),
 		nil,
+		nil,
 	)
 	scopes := []genDb.EntityScope{
 		{EntityType: genDb.EntityTypeResource, EntityID: f.resourceID, Scope: genDb.ScopeWrite},

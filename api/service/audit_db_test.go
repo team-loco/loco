@@ -165,6 +165,7 @@ func TestDeletingAResourceRecordsTheRequestAndTheEvent(t *testing.T) {
 		testClusterSilentAfter,
 		limits.Defaults(),
 		nil,
+		nil,
 	)
 	if _, err := server.DeleteResource(
 		f.owner,
@@ -237,6 +238,7 @@ func TestAuditKeepsADeletedResourcesHistoryUnderItsScope(t *testing.T) {
 		testServiceDefaults(),
 		testClusterSilentAfter,
 		limits.Defaults(),
+		nil,
 		nil,
 	)
 	if _, err := server.UpdateResource(f.owner, &resourcev1.UpdateResourceRequest{

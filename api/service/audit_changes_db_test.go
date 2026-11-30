@@ -20,7 +20,7 @@ import (
 func TestOrgRenameRecordsTheNameBeforeAndAfter(t *testing.T) {
 	t.Parallel()
 	f := newEventFixture(t)
-	orgs := NewOrgServer(f.pool, f.queries, InvitationConfig{}, limits.Defaults())
+	orgs := NewOrgServer(f.pool, f.queries, InvitationConfig{}, limits.Defaults(), nil)
 	if _, err := orgs.UpdateOrg(f.owner, &orgv1.UpdateOrgRequest{OrgId: f.orgID, Name: new("acme-labs")}); err != nil {
 		t.Fatal(err)
 	}
@@ -167,7 +167,7 @@ func TestRecordsNameTheirTargetsAsTheyWere(t *testing.T) {
 	t.Parallel()
 	f := newEventFixture(t)
 	f.tenant.workspace(t, testPartial)
-	orgs := NewOrgServer(f.pool, f.queries, InvitationConfig{}, limits.Defaults())
+	orgs := NewOrgServer(f.pool, f.queries, InvitationConfig{}, limits.Defaults(), nil)
 	if _, err := orgs.DeleteOrg(f.owner, &orgv1.DeleteOrgRequest{OrgId: f.orgID}); err != nil {
 		t.Fatal(err)
 	}

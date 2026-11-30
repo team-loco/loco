@@ -50,7 +50,7 @@ func withInstallationRole(ctx context.Context, role genDb.Scope) context.Context
 func TestOperatorChangeIsMarkedInTheOrganizationsLog(t *testing.T) {
 	t.Parallel()
 	f := newEventFixture(t)
-	orgs := NewOrgServer(f.pool, f.queries, InvitationConfig{}, limits.Defaults())
+	orgs := NewOrgServer(f.pool, f.queries, InvitationConfig{}, limits.Defaults(), nil)
 	if _, err := orgs.SuspendOrg(
 		operatorContext(t, genDb.ScopeAdmin),
 		&orgv1.SuspendOrgRequest{OrgId: f.orgID, Reason: operatorReason},
@@ -70,7 +70,7 @@ func TestOperatorChangeIsMarkedInTheOrganizationsLog(t *testing.T) {
 func TestMemberChangeIsNotMarked(t *testing.T) {
 	t.Parallel()
 	f := newEventFixture(t)
-	orgs := NewOrgServer(f.pool, f.queries, InvitationConfig{}, limits.Defaults())
+	orgs := NewOrgServer(f.pool, f.queries, InvitationConfig{}, limits.Defaults(), nil)
 	for name, ctx := range map[string]context.Context{
 		"owner":                    f.owner,
 		"owner who is an operator": withInstallationRole(f.owner, genDb.ScopeAdmin),
@@ -100,7 +100,7 @@ func TestRequestMixingAnInstallationCheckAndAMemberChangeIsNotMarked(t *testing.
 	if err := authorizeSystem(ctx, authz.New(f.queries), actions.ListUsers); err != nil {
 		t.Fatalf("installation check: %v", err)
 	}
-	orgs := NewOrgServer(f.pool, f.queries, InvitationConfig{}, limits.Defaults())
+	orgs := NewOrgServer(f.pool, f.queries, InvitationConfig{}, limits.Defaults(), nil)
 	if _, err := orgs.UpdateOrg(ctx, &orgv1.UpdateOrgRequest{OrgId: f.orgID, Name: new("renamed")}); err != nil {
 		t.Fatalf("update org: %v", err)
 	}
@@ -113,7 +113,7 @@ func TestRequestMixingAnInstallationCheckAndAMemberChangeIsNotMarked(t *testing.
 func TestTokenActorsFollowTheirUser(t *testing.T) {
 	t.Parallel()
 	f := newEventFixture(t)
-	orgs := NewOrgServer(f.pool, f.queries, InvitationConfig{}, limits.Defaults())
+	orgs := NewOrgServer(f.pool, f.queries, InvitationConfig{}, limits.Defaults(), nil)
 	asToken := func(ctx context.Context) context.Context {
 		p, _ := reqctx.PrincipalFrom(ctx)
 		p.ActorType, p.ActorID, p.Method = genDb.DeploymentActorTypeApiToken, uuid.New(), genDb.DeploymentMethodApiToken
@@ -337,7 +337,7 @@ func TestMemberCannotListInstallationEvents(t *testing.T) {
 func TestOwnerDeletingTheirOrganizationIsNotMarked(t *testing.T) {
 	t.Parallel()
 	f := newEventFixture(t)
-	orgs := NewOrgServer(f.pool, f.queries, InvitationConfig{}, limits.Defaults())
+	orgs := NewOrgServer(f.pool, f.queries, InvitationConfig{}, limits.Defaults(), nil)
 	if _, err := orgs.DeleteOrg(f.owner, &orgv1.DeleteOrgRequest{OrgId: f.orgID}); err != nil {
 		t.Fatalf("delete org: %v", err)
 	}

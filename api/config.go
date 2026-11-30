@@ -122,7 +122,13 @@ const (
 	defaultDatabaseMinConns         = 20
 	defaultDatabaseStatementTimeout = 15 * time.Second
 
-	defaultClickHouseMaxConns        = 16
+	defaultClickHouseMaxConns = 16
+	// defaultTelemetryPurgeDelay is the proxy's default INGEST_MAX_RECORD_LATENESS (15 minutes) plus
+	// INGEST_CLOCK_SKEW (5 minutes): no record of a deleted scope reaches ClickHouse after it.
+	defaultTelemetryPurgeDelay       = 20 * time.Minute
+	purgeTokenLifetime               = time.Minute
+	purgeRequestTimeout              = 30 * time.Second
+	purgeWorkers                     = 4
 	defaultClickHouseQueryTimeout    = 10 * time.Second
 	defaultObservabilityLimit        = 1000
 	defaultObservabilityMaxLimit     = 10000
@@ -196,6 +202,16 @@ type ClickHouseConfig struct {
 	QueryTimeout time.Duration
 }
 
+// PurgeConfig reaches the observability proxy that purges the telemetry of deleted resources,
+// workspaces and organizations. An empty URL queues no purges.
+type PurgeConfig struct {
+	URL            string
+	Delay          time.Duration
+	TokenLifetime  time.Duration
+	RequestTimeout time.Duration
+	Workers        int
+}
+
 type IngestConfig struct {
 	TransitKey    string
 	TokenLifetime time.Duration
@@ -220,6 +236,7 @@ type APIConfig struct {
 	Observability         service.ObservabilityConfig
 	Agent                 service.AgentConfig
 	Ingest                IngestConfig
+	Purge                 PurgeConfig
 	Version               string
 	Env                   string // Environment (e.g., dev, prod)
 	Database              db.Config
@@ -350,6 +367,7 @@ func newAPIConfig() *APIConfig {
 		TargetPlatform:        targetPlatform,
 		Agent:                 agentConfig,
 		Ingest:                ingestConfig,
+		Purge:                 newPurgeConfig(),
 		Version:               buildinfo.Version(version),
 		Env:                   envconfig.String("APP_ENV", ""),
 		TrustedProxyHops:      int(nonNegativeInt32Env("LOCO_TRUSTED_PROXY_HOPS", 0)),
@@ -818,6 +836,16 @@ func newDatabaseListenConfig(databaseURL string) *pgx.ConnConfig {
 		panic(fmt.Errorf("invalid database listener URL: %w", err))
 	}
 	return config
+}
+
+func newPurgeConfig() PurgeConfig {
+	return PurgeConfig{
+		URL:            envconfig.String("LOCO_OBS_PROXY_URL", ""),
+		Delay:          envconfig.PositiveDuration("LOCO_TELEMETRY_PURGE_DELAY", defaultTelemetryPurgeDelay),
+		TokenLifetime:  purgeTokenLifetime,
+		RequestTimeout: purgeRequestTimeout,
+		Workers:        purgeWorkers,
+	}
 }
 
 func newIngestConfig() IngestConfig {

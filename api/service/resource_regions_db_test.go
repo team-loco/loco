@@ -56,6 +56,7 @@ func updateResourceRegions(
 		testClusterSilentAfter,
 		limits.Defaults(),
 		nil,
+		nil,
 	)
 	ctx := reqctx.WithPrincipal(
 		t.Context(),
@@ -431,7 +432,15 @@ func TestRegionUpdatesRetainDeploymentPlatformAfterTargetChanges(t *testing.T) {
 			targets[otherRegion] = proto.CloneOf(targets[testRegion])
 			defaults := testServiceDefaults()
 			defaults.TargetPlatform = workloadplatform.ARM64
-			server := NewResourceServer(f.pool, f.queries, defaults, testClusterSilentAfter, limits.Defaults(), nil)
+			server := NewResourceServer(
+				f.pool,
+				f.queries,
+				defaults,
+				testClusterSilentAfter,
+				limits.Defaults(),
+				nil,
+				nil,
+			)
 			ctx := reqctx.WithPrincipal(t.Context(), reqctx.Principal{
 				ActorType: genDb.DeploymentActorTypeUser, Method: genDb.DeploymentMethodWeb,
 				Scopes: []genDb.EntityScope{{

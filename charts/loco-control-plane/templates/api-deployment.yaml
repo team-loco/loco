@@ -50,7 +50,7 @@ spec:
             - name: {{ $name }}
               value: {{ $value | quote }}
             {{- end }}
-            {{- range $name, $value := omit .Values.api.env "APP_PORT" "CLICKHOUSE_URL" "CLICKHOUSE_DB" "LOCO_SECRETS_TRANSIT_ADDR" "LOCO_SECRETS_TRANSIT_MOUNT" "LOCO_SECRETS_TRANSIT_KEY" "LOCO_SECRETS_TRANSIT_CA_FILE" "LOCO_SECRETS_TRANSIT_AUTH" "LOCO_SECRETS_TRANSIT_TOKEN" "LOCO_SECRETS_TRANSIT_KUBERNETES_MOUNT" "LOCO_SECRETS_TRANSIT_KUBERNETES_ROLE" "LOCO_SECRETS_TRANSIT_KUBERNETES_TOKEN_FILE" "LOCO_INGEST_TRANSIT_KEY" "LOCO_REGISTRY_AUTH" "LOCO_REGISTRY_TRANSIT_KEY" "LOCO_REGISTRY_TRANSIT_KEY_VERSION" "LOCO_REGISTRY_TOKEN_SERVICE" }}
+            {{- range $name, $value := omit .Values.api.env "APP_PORT" "CLICKHOUSE_URL" "CLICKHOUSE_DB" "LOCO_OBS_PROXY_URL" "LOCO_SECRETS_TRANSIT_ADDR" "LOCO_SECRETS_TRANSIT_MOUNT" "LOCO_SECRETS_TRANSIT_KEY" "LOCO_SECRETS_TRANSIT_CA_FILE" "LOCO_SECRETS_TRANSIT_AUTH" "LOCO_SECRETS_TRANSIT_TOKEN" "LOCO_SECRETS_TRANSIT_KUBERNETES_MOUNT" "LOCO_SECRETS_TRANSIT_KUBERNETES_ROLE" "LOCO_SECRETS_TRANSIT_KUBERNETES_TOKEN_FILE" "LOCO_INGEST_TRANSIT_KEY" "LOCO_REGISTRY_AUTH" "LOCO_REGISTRY_TRANSIT_KEY" "LOCO_REGISTRY_TRANSIT_KEY_VERSION" "LOCO_REGISTRY_TOKEN_SERVICE" }}
             - name: {{ $name }}
               value: {{ $value | quote }}
             {{- end }}
@@ -134,6 +134,8 @@ spec:
               valueFrom:
                 secretKeyRef:
                   {{- include "loco-control-plane.clickhouseURL" (dict "root" . "grant" "GRANT SELECT" "path" "api.clickhouse.existingSecret" "secret" .Values.api.clickhouse.existingSecret) | nindent 18 }}
+            - name: LOCO_OBS_PROXY_URL
+              value: {{ printf "http://%s-obs-proxy-ingest.%s.svc.cluster.local:%v" .Release.Name .Release.Namespace .Values.obsProxy.ingest.port | quote }}
             {{- end }}
           ports:
             - name: http

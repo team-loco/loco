@@ -252,7 +252,15 @@ func deploymentActorClients(
 	planv1connect.RegisterPlanServiceHandler(server, newPlanServer(f))
 	resourcev1connect.RegisterResourceServiceHandler(
 		server,
-		NewResourceServer(f.pool, f.queries, testServiceDefaults(), testClusterSilentAfter, limits.Defaults(), nil),
+		NewResourceServer(
+			f.pool,
+			f.queries,
+			testServiceDefaults(),
+			testClusterSilentAfter,
+			limits.Defaults(),
+			nil,
+			nil,
+		),
 	)
 	mux := http.NewServeMux()
 	connecthttp.Mount(mux, server)

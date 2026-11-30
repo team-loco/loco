@@ -161,6 +161,13 @@ A dashboard sign-in, `loco login` and `loco login --device` keep their state in 
 | `LOCO_REQUEST_METRICS_MAX_ROWS_READ` | `10000000` | Most log rows one path breakdown may scan. |
 | `LOCO_OBSERVABILITY_MAX_TAIL_DURATION` | `30m` | How long a log tail stays open. |
 
+## Telemetry purge
+
+| Variable | Default | Effect |
+| --- | --- | --- |
+| `LOCO_OBS_PROXY_URL` | empty | Base URL of the observability proxy's `PORT`, where the API calls `TelemetryService.Purge`. Deleting a resource, workspace or organization queues purges of its telemetry. Empty queues none. The chart sets it while `obsProxy.enabled` is true. |
+| `LOCO_TELEMETRY_PURGE_DELAY` | `20m` | When the second purge of a deleted scope runs. Keep it at least the proxy's `INGEST_MAX_RECORD_LATENESS` plus `INGEST_CLOCK_SKEW`, the oldest a record the proxy still accepts can be. |
+
 ## Events and webhooks
 
 | Variable | Default | Effect |

@@ -31,7 +31,15 @@ func TestTransferPartialRequiresAdmin(t *testing.T) {
 	workspaceID := uuid.Must(uuid.NewV7())
 	orgID := uuid.Must(uuid.NewV7())
 	querier := resourceOwnerQuerier{workspaceID: workspaceID, orgID: orgID}
-	server := NewResourceServer(nil, querier, testServiceDefaults(), testClusterSilentAfter, limits.Defaults(), nil)
+	server := NewResourceServer(
+		nil,
+		querier,
+		testServiceDefaults(),
+		testClusterSilentAfter,
+		limits.Defaults(),
+		nil,
+		nil,
+	)
 
 	cases := map[string][]genDb.EntityScope{
 		"resource write": {

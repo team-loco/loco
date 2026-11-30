@@ -71,7 +71,7 @@ func requireRetention(
 func TestUpdateWorkspaceSetsAndClearsRetention(t *testing.T) {
 	t.Parallel()
 	f := newDeployFixture(t)
-	server := NewWorkspaceServer(f.pool, f.queries, limits.Defaults())
+	server := NewWorkspaceServer(f.pool, f.queries, limits.Defaults(), nil)
 	workspaceID := f.workspaceID(t)
 	writer := f.workspaceWriter(t, workspaceID)
 	install := new(int32(installRetentionDays))
@@ -119,7 +119,7 @@ func TestUpdateWorkspaceSetsAndClearsRetention(t *testing.T) {
 func TestUpdateWorkspaceRecordsTheOldDescription(t *testing.T) {
 	t.Parallel()
 	f := newDeployFixture(t)
-	server := NewWorkspaceServer(f.pool, f.queries, limits.Defaults())
+	server := NewWorkspaceServer(f.pool, f.queries, limits.Defaults(), nil)
 	workspaceID := f.workspaceID(t)
 	writer := f.workspaceWriter(t, workspaceID)
 
@@ -162,7 +162,7 @@ func TestUpdateWorkspaceRetentionStaysWithinTheOrganizationsLimit(t *testing.T) 
 	t.Parallel()
 	f := newDeployFixture(t)
 	f.setLimit(t, limits.LogRetentionDays, 30)
-	server := NewWorkspaceServer(f.pool, f.queries, limits.Defaults())
+	server := NewWorkspaceServer(f.pool, f.queries, limits.Defaults(), nil)
 	workspaceID := f.workspaceID(t)
 	writer := f.workspaceWriter(t, workspaceID)
 
@@ -192,7 +192,7 @@ func TestUpdateWorkspaceRetentionStaysWithinTheOrganizationsLimit(t *testing.T) 
 func TestUpdateWorkspaceRetentionRequiresWorkspaceWrite(t *testing.T) {
 	t.Parallel()
 	f := newDeployFixture(t)
-	server := NewWorkspaceServer(f.pool, f.queries, limits.Defaults())
+	server := NewWorkspaceServer(f.pool, f.queries, limits.Defaults(), nil)
 	workspaceID := f.workspaceID(t)
 	request := &workspacev1.UpdateWorkspaceRequest{
 		WorkspaceId: workspaceID.String(), MetricRetentionDays: new(int32(5)),
@@ -208,7 +208,7 @@ func TestUpdateWorkspaceRetentionRequiresWorkspaceWrite(t *testing.T) {
 func TestOrganizationLimitCapsWorkspaceRetention(t *testing.T) {
 	t.Parallel()
 	f := newDeployFixture(t)
-	server := NewWorkspaceServer(f.pool, f.queries, limits.Defaults())
+	server := NewWorkspaceServer(f.pool, f.queries, limits.Defaults(), nil)
 	workspaceID := f.workspaceID(t)
 	writer := f.workspaceWriter(t, workspaceID)
 	if _, err := server.UpdateWorkspace(writer, &workspacev1.UpdateWorkspaceRequest{

@@ -25,7 +25,9 @@ import (
 	connectcors "connectrpc.com/cors"
 	"connectrpc.com/grpcreflect/v2"
 	"connectrpc.com/validate"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/riverqueue/river"
 	"github.com/rs/cors"
 	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 	"go.opentelemetry.io/otel/metric"
@@ -208,9 +210,15 @@ func run() (err error) {
 		defer clickhouse.Close()
 	}
 
-	d, err := newDeps(ctx, ac, pool, clickhouse)
+	d, err := newDeps(ctx, ac, pool, clickhouse, telemetry{tracer: tracerProvider, meter: meterProvider})
 	if err != nil {
 		return err
+	}
+	if d.jobs != nil {
+		if err = d.jobs.Start(ctx); err != nil {
+			return fmt.Errorf("start job queue: %w", err)
+		}
+		defer stopJobs(d.jobs)
 	}
 	baseServer, authenticatedServer, err := newRPCServers(ctx, ac, d, apiMeter(meterProvider))
 	if err != nil {
@@ -260,7 +268,9 @@ func run() (err error) {
 }
 
 type deps struct {
-	pool               *pgxpool.Pool
+	pool *pgxpool.Pool
+	// jobs is nil without an observability proxy, the only target of its jobs.
+	jobs               *river.Client[pgx.Tx]
 	machine            *tvm.VendingMachine
 	queries            *genDb.Queries
 	verifier           *auth.Verifier
@@ -310,6 +320,7 @@ func newDeps(
 	ac *APIConfig,
 	pool *pgxpool.Pool,
 	clickhouse *chClient.Client,
+	otel telemetry,
 ) (*deps, error) {
 	queries := genDb.New(pool)
 	authorizer := authz.New(queries)
@@ -384,6 +395,10 @@ func newDeps(
 		return nil, fmt.Errorf("verify the transit keys: %w", err)
 	}
 	secretKeyProvider := transitKeys.Provider
+	jobs, purges, err := newJobs(ac.Purge, ac.ShutdownDrainTimeout, pool, transitKeys.Ingest, otel)
+	if err != nil {
+		return nil, err
+	}
 	if err = webhooks.SyncInstallWebhooks(ctx, pool, secretKeyProvider, ac.InstallWebhooks); err != nil {
 		return nil, fmt.Errorf("INSTALL_WEBHOOKS: %w", err)
 	}
@@ -430,6 +445,7 @@ func newDeps(
 		queries, secretKeyProvider, ac.Webhooks, workspaceWebhookClient, installWebhookClient,
 	)
 	return &deps{
+		jobs:               jobs,
 		machine:            machine,
 		queries:            queries,
 		verifier:           verifier,
@@ -479,11 +495,11 @@ func newDeps(
 		webhook: service.NewWebhookServer(
 			pool, queries, secretKeyProvider, ac.WebhooksAllowPrivate, ac.CountLimits,
 		),
-		org:       service.NewOrgServer(pool, queries, ac.Invitations, ac.CountLimits),
-		workspace: service.NewWorkspaceServer(pool, queries, ac.CountLimits),
+		org:       service.NewOrgServer(pool, queries, ac.Invitations, ac.CountLimits, purges),
+		workspace: service.NewWorkspaceServer(pool, queries, ac.CountLimits, purges),
 		resource: service.NewResourceServer(
-			pool, queries, ac.ServiceDefaults, clusterSilentAfter, ac.CountLimits, clickhouse,
-		),
+			pool, queries, ac.ServiceDefaults, clusterSilentAfter, ac.CountLimits, clickhouse, purges),
+
 		deployment: service.NewDeploymentServer(
 			pool,
 			queries,

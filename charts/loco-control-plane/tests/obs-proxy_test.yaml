@@ -120,6 +120,11 @@ tests:
           content: {name: CLICKHOUSE_URL}
           any: true
         template: templates/api-deployment.yaml
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content: {name: LOCO_OBS_PROXY_URL}
+          any: true
+        template: templates/api-deployment.yaml
       - lengthEqual:
           path: spec.ingress[0].from
           count: 1

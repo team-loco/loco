@@ -1,0 +1,89 @@
+package main
+
+import (
+	"context"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"time"
+
+	"connectrpc.com/connect/v2"
+	"connectrpc.com/connect/v2/connecthttp"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/riverqueue/river"
+	"github.com/riverqueue/river/riverdriver/riverpgxv5"
+	"github.com/riverqueue/river/rivertype"
+	"github.com/riverqueue/rivercontrib/otelriver"
+	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
+	metricnoop "go.opentelemetry.io/otel/metric/noop"
+	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+	tracenoop "go.opentelemetry.io/otel/trace/noop"
+
+	"github.com/team-loco/loco/api/purge"
+	"github.com/team-loco/loco/gen/go/loco/telemetry/v1/telemetryv1connect"
+	"github.com/team-loco/loco/internal/ingesttoken"
+)
+
+// telemetry is the API's tracer and meter providers, nil while tracing or metrics are off.
+type telemetry struct {
+	tracer *sdktrace.TracerProvider
+	meter  *sdkmetric.MeterProvider
+}
+
+// riverMiddleware traces and measures every job on the API's providers.
+func (t telemetry) riverMiddleware() *otelriver.Middleware {
+	cfg := &otelriver.MiddlewareConfig{
+		TracerProvider: tracenoop.NewTracerProvider(),
+		MeterProvider:  metricnoop.NewMeterProvider(),
+	}
+	if t.tracer != nil {
+		cfg.TracerProvider = t.tracer
+	}
+	if t.meter != nil {
+		cfg.MeterProvider = t.meter
+	}
+	return otelriver.NewMiddleware(cfg)
+}
+
+// newJobs returns the River client that runs the API's background jobs and the purge queue that
+// inserts into it, or neither without an observability proxy.
+func newJobs(
+	cfg PurgeConfig,
+	softStopTimeout time.Duration,
+	pool *pgxpool.Pool,
+	signer ingesttoken.Signer,
+	otel telemetry,
+) (*river.Client[pgx.Tx], *purge.Queue, error) {
+	if cfg.URL == "" {
+		slog.Warn(
+			"LOCO_OBS_PROXY_URL is not set; deleting resources, workspaces and organizations keeps their telemetry",
+		)
+		return nil, nil, nil
+	}
+	httpClient := &http.Client{Timeout: cfg.RequestTimeout, Transport: otelhttp.NewTransport(http.DefaultTransport)}
+	transport := connecthttp.NewTransport(httpClient, cfg.URL)
+	proxy := telemetryv1connect.NewTelemetryServiceClient(connect.NewClient(transport))
+	workers := river.NewWorkers()
+	river.AddWorker(workers, purge.NewWorker(proxy, signer, cfg.TokenLifetime))
+	client, err := river.NewClient(riverpgxv5.New(pool), &river.Config{
+		Logger:          slog.Default(),
+		Middleware:      []rivertype.Middleware{otel.riverMiddleware()},
+		Queues:          map[string]river.QueueConfig{river.QueueDefault: {MaxWorkers: cfg.Workers}},
+		SoftStopTimeout: softStopTimeout,
+		Workers:         workers,
+	})
+	if err != nil {
+		return nil, nil, fmt.Errorf("create job queue: %w", err)
+	}
+	return client, purge.NewQueue(client, cfg.Delay), nil
+}
+
+// stopJobs stops fetching jobs and waits for the running ones, which the queue's soft stop
+// timeout cancels when they outlast it.
+func stopJobs(client *river.Client[pgx.Tx]) {
+	if err := client.Stop(context.Background()); err != nil {
+		slog.Error("failed to stop the job queue", "error", err)
+	}
+}

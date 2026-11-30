@@ -41,7 +41,7 @@ func TestBuildOutcomeAndDeleteWorkspaceDoNotDeadlock(t *testing.T) {
 				f := newBuildFixture(t)
 				buildID := f.queued(t)
 				deployBuild(t, f, buildID)
-				workspaces := NewWorkspaceServer(f.pool, f.queries, limits.Defaults())
+				workspaces := NewWorkspaceServer(f.pool, f.queries, limits.Defaults(), nil)
 				admin := reqctx.WithPrincipal(t.Context(), reqctx.Principal{UserID: f.userID, Scopes: f.adminScopes(t)})
 
 				release := sync.OnceFunc(f.holdResourceLock(t))

@@ -25,6 +25,7 @@ func TestDeleteResourceAndStatusReportDoNotDeadlock(t *testing.T) {
 	p := f.placement(t, f.clusterID)
 	resourceServer := NewResourceServer(
 		f.pool, f.queries, testServiceDefaults(), testClusterSilentAfter, limits.Defaults(), nil,
+		nil,
 	)
 	admin := reqctx.WithPrincipal(t.Context(), reqctx.Principal{UserID: f.userID, Scopes: f.adminScopes(t)})
 
@@ -69,7 +70,7 @@ func TestDeleteWorkspaceAndStatusReportDoNotDeadlock(t *testing.T) {
 			}
 			p := f.placement(t, f.clusterID)
 			workspaceID := f.workspaceID(t)
-			workspaces := NewWorkspaceServer(f.pool, f.queries, limits.Defaults())
+			workspaces := NewWorkspaceServer(f.pool, f.queries, limits.Defaults(), nil)
 			admin := reqctx.WithPrincipal(t.Context(), reqctx.Principal{UserID: f.userID, Scopes: f.adminScopes(t)})
 			var deleteErr error
 			deleteWorkspace := func() {

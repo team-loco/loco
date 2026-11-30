@@ -28,6 +28,7 @@ import (
 	"github.com/team-loco/loco/api/pkg/converter"
 	"github.com/team-loco/loco/api/pkg/servicedefaults"
 	"github.com/team-loco/loco/api/pkg/varref"
+	"github.com/team-loco/loco/api/purge"
 	"github.com/team-loco/loco/api/reqctx"
 	configv1 "github.com/team-loco/loco/gen/go/loco/config/v1"
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
@@ -95,6 +96,7 @@ type ResourceServer struct {
 	defaults           servicedefaults.Defaults
 	clusterSilentAfter time.Duration
 	counts             *configv1.CountLimits
+	purges             *purge.Queue
 }
 
 // NewResourceServer creates a new ResourceServer instance
@@ -105,9 +107,11 @@ func NewResourceServer(
 	clusterSilentAfter time.Duration,
 	counts *configv1.CountLimits,
 	clickhouse *chClient.Client,
+	purges *purge.Queue,
 ) *ResourceServer {
 	return &ResourceServer{
 		clickhouse:         clickhouse,
+		purges:             purges,
 		db:                 db,
 		queries:            queries,
 		authz:              authz.New(queries),
@@ -613,7 +617,8 @@ func (s *ResourceServer) DeleteResource(
 		return nil, fmt.Errorf("get resource: %w", err)
 	}
 
-	err = withTx(ctx, s.db, func(qtx *genDb.Queries) error {
+	err = inTx(ctx, s.db, func(tx pgx.Tx) error {
+		qtx := genDb.New(tx)
 		if lockErr := lockWorkspaceEnvironments(ctx, qtx, res.WorkspaceID); lockErr != nil {
 			return lockErr
 		}
@@ -630,11 +635,14 @@ func (s *ResourceServer) DeleteResource(
 		if deleteErr := qtx.DeleteResource(ctx, resourceID); deleteErr != nil {
 			return fmt.Errorf("delete resource: %w", deleteErr)
 		}
-		return recordResourceDeleted(ctx, qtx, audit.Action{
+		if recordErr := recordResourceDeleted(ctx, qtx, audit.Action{
 			WorkspaceID: new(res.WorkspaceID),
 			Target:      audit.Target{Type: events.SubjectResource, ID: new(resourceID), Name: res.Name},
 			Data:        map[string]any{events.FieldName: res.Name},
-		})
+		}); recordErr != nil {
+			return recordErr
+		}
+		return s.purges.Enqueue(ctx, tx, purge.Resource(res.WorkspaceID, resourceID))
 	})
 	if err != nil {
 		return nil, fmt.Errorf("delete resource: %w", err)

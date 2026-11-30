@@ -467,7 +467,7 @@ CREATE TRIGGER fail_audit_insert BEFORE INSERT ON audit_log FOR EACH ROW EXECUTE
 func TestMutationFailsWithoutItsEvent(t *testing.T) {
 	t.Parallel()
 	f := newEventFixture(t)
-	orgs := NewOrgServer(f.pool, f.queries, InvitationConfig{}, limits.Defaults())
+	orgs := NewOrgServer(f.pool, f.queries, InvitationConfig{}, limits.Defaults(), nil)
 	orgID := uuid.MustParse(f.orgID)
 	if _, err := f.pool.Exec(t.Context(), failEventInsertsSQL); err != nil {
 		t.Fatalf("install failing trigger: %v", err)

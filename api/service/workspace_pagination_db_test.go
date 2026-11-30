@@ -53,7 +53,7 @@ func TestWorkspacePaginationSurvivesDeletingTheCursorRow(t *testing.T) {
 				}
 			}
 			slices.SortFunc(ids, func(a, b uuid.UUID) int { return bytes.Compare(b[:], a[:]) })
-			server := NewWorkspaceServer(f.pool, f.queries, limits.Defaults())
+			server := NewWorkspaceServer(f.pool, f.queries, limits.Defaults(), nil)
 			page := func(cursor string) ([]*workspacev1.Workspace, string) {
 				t.Helper()
 				if kind == "organization" {

@@ -44,6 +44,7 @@ func TestByIDLookupsAnswerACallerWithoutAccessTheSameForExistingAndMissingIDs(t 
 		testClusterSilentAfter,
 		limits.Defaults(),
 		nil,
+		nil,
 	)
 	plans := newPlanServer(f)
 	var stream deploymentv1connect.DeploymentServiceWatchDeploymentServerStream

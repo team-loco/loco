@@ -110,9 +110,16 @@ tests:
       - failedTemplate:
           errorPattern: "/api/existingSecret': minLength"
 
+  - it: points the API at the observability proxy's purge port
+    template: templates/api-deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: LOCO_OBS_PROXY_URL, value: http://loco-control-plane-obs-proxy-ingest.loco-control-plane.svc.cluster.local:8080}
+
   - it: keeps APP_PORT and the ClickHouse settings out of the values env
     set:
-      api.env: {APP_PORT: wrong, CLICKHOUSE_URL: wrong, CLICKHOUSE_DB: wrong}
+      api.env: {APP_PORT: wrong, CLICKHOUSE_URL: wrong, CLICKHOUSE_DB: wrong, LOCO_OBS_PROXY_URL: wrong}
     template: templates/api-deployment.yaml
     asserts:
       - notContains:
@@ -124,6 +131,9 @@ tests:
       - notContains:
           path: spec.template.spec.containers[0].env
           content: {name: CLICKHOUSE_DB, value: wrong}
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content: {name: LOCO_OBS_PROXY_URL, value: wrong}
       - contains:
           path: spec.template.spec.containers[0].env
           content: {name: APP_PORT, value: "0.0.0.0:8000"}

@@ -263,6 +263,7 @@ func TestCapacityTelemetryResourceReadsPreserveEnvironmentAndResourceGrants(t *t
 		testClusterSilentAfter,
 		limits.Defaults(),
 		client,
+		nil,
 	)
 	ctx := reqctx.WithPrincipal(
 		t.Context(),
@@ -376,6 +377,7 @@ func TestResourceAllocationsSearchRankAndPageInTheQuery(t *testing.T) {
 		testClusterSilentAfter,
 		limits.Defaults(),
 		client,
+		nil,
 	)
 	for _, tc := range []struct {
 		ascending bool

@@ -26,7 +26,7 @@ func (q *scopeOwnerQueries) GetOrganizationIDByWorkspaceID(ctx context.Context, 
 func TestCreateMemberSharesScopeOwners(t *testing.T) {
 	f := newSecretFixture(t)
 	q := &scopeOwnerQueries{Querier: f.queries}
-	server := NewWorkspaceServer(f.pool, q, limits.Defaults())
+	server := NewWorkspaceServer(f.pool, q, limits.Defaults(), nil)
 	member := signUp(t, f.resolver, "member", "member@secrets.test")
 	membership := genDb.AddUserScopeParams{
 		UserID: member, EntityType: genDb.EntityTypeOrganization, EntityID: f.orgID, Scope: genDb.ScopeMember,

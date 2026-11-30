@@ -20,7 +20,7 @@ func TestOrgPaginationSurvivesDeletingTheCursorRow(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	server := NewOrgServer(f.pool, f.queries, InvitationConfig{}, limits.Defaults())
+	server := NewOrgServer(f.pool, f.queries, InvitationConfig{}, limits.Defaults(), nil)
 	position := time.Now().UTC().Add(time.Minute).Truncate(time.Microsecond)
 	ids := make([]uuid.UUID, 3)
 	for i := range ids {
@@ -89,7 +89,7 @@ func TestListUserOrgsCountsMembershipsAndCreatedOrgs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	server := NewOrgServer(f.pool, f.queries, InvitationConfig{}, limits.Defaults())
+	server := NewOrgServer(f.pool, f.queries, InvitationConfig{}, limits.Defaults(), nil)
 	for i := range 2 {
 		name := new("more-" + strconv.Itoa(i))
 		if _, createErr := server.CreateOrg(f.owner, &orgv1.CreateOrgRequest{Name: name}); createErr != nil {

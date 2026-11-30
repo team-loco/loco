@@ -231,6 +231,13 @@ func migrationsHash() (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("hash migrations: %w", err)
 	}
+	river, err := migrations.RiverMigrator()
+	if err != nil {
+		return "", err
+	}
+	for _, migration := range river.AllVersions() {
+		sum.Write([]byte(migration.SQLUp))
+	}
 	return hex.EncodeToString(sum.Sum(nil))[:16], nil
 }
 

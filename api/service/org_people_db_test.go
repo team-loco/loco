@@ -43,7 +43,7 @@ func newPeopleFixture(t *testing.T) peopleFixture {
 	if _, err := pool.Exec(t.Context(), "UPDATE users SET name = 'Olivia' WHERE id = $1", tn.ownerID); err != nil {
 		t.Fatal(err)
 	}
-	pf := peopleFixture{tenant: tn, server: NewOrgServer(pool, queries, InvitationConfig{}, limits.Defaults())}
+	pf := peopleFixture{tenant: tn, server: NewOrgServer(pool, queries, InvitationConfig{}, limits.Defaults(), nil)}
 	pf.workspace = tn.workspace(t, shopName)
 	pf.ops = tn.workspace(t, "ops")
 	pf.ids = map[string]uuid.UUID{}

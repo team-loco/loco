@@ -73,7 +73,7 @@ func (f *deployFixture) setLimit(t *testing.T, limit limits.Limit, value int32) 
 	t.Helper()
 	counts := &configv1.CountLimits{}
 	limit.Set(counts, value)
-	server := NewOrgServer(f.pool, f.queries, InvitationConfig{}, limits.Defaults())
+	server := NewOrgServer(f.pool, f.queries, InvitationConfig{}, limits.Defaults(), nil)
 	admin := f.asCreator(t, genDb.EntityScope{EntityType: genDb.EntityTypeSystem, Scope: genDb.ScopeAdmin})
 	resp, err := server.SetOrgLimits(admin, &orgv1.SetOrgLimitsRequest{
 		OrgId:      f.organizationID(t),
@@ -97,7 +97,7 @@ func TestConcurrentWorkspaceCreatesStopAtTheLimit(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.setLimit(t, limits.WorkspacesPerOrg, 2)
-	server := NewWorkspaceServer(f.pool, f.queries, limits.Defaults())
+	server := NewWorkspaceServer(f.pool, f.queries, limits.Defaults(), nil)
 	ctx := f.orgAdmin(t)
 
 	errs := make([]error, workspaceContenders)
@@ -176,7 +176,7 @@ func TestOrgLimitOverrideRaisesAndLowersACap(t *testing.T) {
 func TestGetOrgLimitsReportsOverridesToMembers(t *testing.T) {
 	t.Parallel()
 	f := newDeployFixture(t)
-	server := NewOrgServer(f.pool, f.queries, InvitationConfig{}, limits.Defaults())
+	server := NewOrgServer(f.pool, f.queries, InvitationConfig{}, limits.Defaults(), nil)
 	req := &orgv1.GetOrgLimitsRequest{OrgId: f.organizationID(t)}
 
 	before, err := server.GetOrgLimits(f.orgAdmin(t), req)
@@ -215,7 +215,7 @@ func TestGetOrgLimitsReportsOverridesToMembers(t *testing.T) {
 func TestGetOrgLimitsForScopesBelowTheOrganization(t *testing.T) {
 	t.Parallel()
 	f := newDeployFixture(t)
-	server := NewOrgServer(f.pool, f.queries, InvitationConfig{}, limits.Defaults())
+	server := NewOrgServer(f.pool, f.queries, InvitationConfig{}, limits.Defaults(), nil)
 	req := &orgv1.GetOrgLimitsRequest{OrgId: f.organizationID(t)}
 	workspace := genDb.EntityScope{
 		EntityType: genDb.EntityTypeWorkspace, EntityID: f.workspaceID(t), Scope: genDb.ScopeMember,
@@ -266,7 +266,7 @@ func TestGetOrgLimitsForScopesBelowTheOrganization(t *testing.T) {
 func TestSetOrgLimitsRequiresSystemAdmin(t *testing.T) {
 	t.Parallel()
 	f := newDeployFixture(t)
-	server := NewOrgServer(f.pool, f.queries, InvitationConfig{}, limits.Defaults())
+	server := NewOrgServer(f.pool, f.queries, InvitationConfig{}, limits.Defaults(), nil)
 	req := &orgv1.SetOrgLimitsRequest{
 		OrgId:      f.organizationID(t),
 		Limits:     &configv1.CountLimits{WorkspacesPerOrg: 500},
@@ -283,7 +283,7 @@ func TestSetOrgLimitsRequiresSystemAdmin(t *testing.T) {
 func TestSetOrgLimitsRefusesOrgsPerUser(t *testing.T) {
 	t.Parallel()
 	f := newDeployFixture(t)
-	server := NewOrgServer(f.pool, f.queries, InvitationConfig{}, limits.Defaults())
+	server := NewOrgServer(f.pool, f.queries, InvitationConfig{}, limits.Defaults(), nil)
 	_, err := server.SetOrgLimits(systemAdminContext(t), &orgv1.SetOrgLimitsRequest{
 		OrgId:      f.organizationID(t),
 		Limits:     &configv1.CountLimits{OrgsPerUser: 50},
@@ -392,7 +392,7 @@ func TestCreateOrgStopsAtTheCreatorsLimit(t *testing.T) {
 	}
 	counts := limits.Defaults()
 	limits.OrgsPerUser.Set(counts, 1)
-	server := NewOrgServer(f.pool, f.queries, InvitationConfig{}, counts)
+	server := NewOrgServer(f.pool, f.queries, InvitationConfig{}, counts, nil)
 	creator := f.asCreator(t, genDb.EntityScope{
 		EntityType: genDb.EntityTypeUser, EntityID: f.creatorID(t), Scope: genDb.ScopeWrite,
 	})

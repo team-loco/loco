@@ -29,7 +29,7 @@ func TestCreateWorkspaceRecordsTheCredentialActor(t *testing.T) {
 				ctx = creationTokenContext(t, f, genDb.EntityTypeOrganization, f.orgID, genDb.ScopeWrite)
 			}
 			principal, _ := reqctx.PrincipalFrom(ctx)
-			server := NewWorkspaceServer(f.pool, f.queries, limits.Defaults())
+			server := NewWorkspaceServer(f.pool, f.queries, limits.Defaults(), nil)
 			created, err := server.CreateWorkspace(ctx, &workspacev1.CreateWorkspaceRequest{
 				OrgId: f.orgID.String(), Name: "automated",
 			})

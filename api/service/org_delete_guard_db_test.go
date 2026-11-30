@@ -29,7 +29,7 @@ type orgDeleteFixture struct {
 func newOrgDeleteFixture(t *testing.T) *orgDeleteFixture {
 	t.Helper()
 	f := newEventFixture(t)
-	server := NewWorkspaceServer(f.pool, f.queries, limits.Defaults())
+	server := NewWorkspaceServer(f.pool, f.queries, limits.Defaults(), nil)
 	created, err := server.CreateWorkspace(
 		f.owner,
 		&workspacev1.CreateWorkspaceRequest{OrgId: f.orgID, Name: "org-guard-workspace"},
@@ -45,13 +45,14 @@ func newOrgDeleteFixture(t *testing.T) *orgDeleteFixture {
 	return &orgDeleteFixture{
 		eventFixture: f,
 		workspaceID:  created.GetWorkspaceId(),
-		orgs:         NewOrgServer(f.pool, f.queries, InvitationConfig{}, limits.Defaults()),
+		orgs:         NewOrgServer(f.pool, f.queries, InvitationConfig{}, limits.Defaults(), nil),
 		resources: NewResourceServer(
 			f.pool,
 			f.queries,
 			testServiceDefaults(),
 			testClusterSilentAfter,
 			limits.Defaults(), nil,
+			nil,
 		),
 	}
 }
@@ -161,7 +162,7 @@ func TestCreationReportsMissingParentWhenOrgDeletionWins(t *testing.T) {
 					created <- createErr
 					return
 				}
-				server := NewWorkspaceServer(f.pool, f.queries, limits.Defaults())
+				server := NewWorkspaceServer(f.pool, f.queries, limits.Defaults(), nil)
 				_, createErr := server.CreateWorkspace(
 					f.owner,
 					&workspacev1.CreateWorkspaceRequest{OrgId: f.orgID, Name: "new-workspace"},

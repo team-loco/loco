@@ -80,6 +80,7 @@ func (f *deployFixture) addResource(t *testing.T, name, partial string) {
 		testClusterSilentAfter,
 		limits.Defaults(),
 		nil,
+		nil,
 	)
 	request := &resourcev1.TransferPartialRequest{ResourceId: id.String(), Partial: partial}
 	if _, err := server.TransferPartial(f.tenant.owner(t), request); err != nil {
