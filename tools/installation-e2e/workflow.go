@@ -44,7 +44,7 @@ var knownPhases = []string{
 
 var errOperatorOutputLimit = errors.New("operator output exceeded capture limit")
 
-func operatorWorkflow(ctx context.Context, dir string) ([]byte, error) {
+func operatorWorkflow(ctx context.Context, dir string) ([]byte, string, error) {
 	cmd := exec.CommandContext(
 		ctx,
 		"kubectl",
@@ -73,11 +73,11 @@ func operatorWorkflow(ctx context.Context, dir string) ([]byte, error) {
 		loginDNSDiagnostics(ctx, dir)
 	}
 	if output.exceeded || stderr.exceeded || len(output.Bytes())+len(stderr.Bytes()) > auditLimit {
-		return nil, fmt.Errorf("operator phase %s: %w", output.phase, errOperatorOutputLimit)
+		return nil, output.phase, fmt.Errorf("operator phase %s: %w", output.phase, errOperatorOutputLimit)
 	}
 	if err != nil {
 		if output.failure != "" {
-			return nil, fmt.Errorf(
+			return nil, output.phase, fmt.Errorf(
 				"operator phase %s, %s: kubectl failed: %w; stderr: %s",
 				output.phase,
 				output.failure,
@@ -85,14 +85,14 @@ func operatorWorkflow(ctx context.Context, dir string) ([]byte, error) {
 				strings.TrimSpace(string(stderr.Bytes())),
 			)
 		}
-		return nil, fmt.Errorf(
+		return nil, output.phase, fmt.Errorf(
 			"operator phase %s: kubectl failed: %w; stderr: %s",
 			output.phase,
 			err,
 			strings.TrimSpace(string(stderr.Bytes())),
 		)
 	}
-	return append(output.Bytes(), stderr.Bytes()...), nil
+	return append(output.Bytes(), stderr.Bytes()...), output.phase, nil
 }
 
 type operatorOutput struct {

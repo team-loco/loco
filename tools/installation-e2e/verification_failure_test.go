@@ -66,7 +66,7 @@ func TestHostAcceptsOnlyKnownVerificationFailures(t *testing.T) {
 			t.Setenv("VERIFY_TEST_OUTPUT", verificationFailurePrefix+category)
 			var output []byte
 			var err error
-			forwarded := captureOutput(t, func() { output, err = operatorWorkflow(t.Context(), t.TempDir()) })
+			forwarded := captureOutput(t, func() { output, _, err = operatorWorkflow(t.Context(), t.TempDir()) })
 			if err == nil || len(output) != 0 || strings.Contains(err.Error(), "credential-canary") {
 				t.Fatal("host exposed failed verification output")
 			}

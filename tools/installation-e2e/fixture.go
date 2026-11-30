@@ -250,11 +250,11 @@ func (f *fixture) acceptance(ctx context.Context) error {
 }
 
 func (f *fixture) runOperator(ctx context.Context) error {
-	out, err := operatorWorkflow(ctx, f.root)
+	out, phase, err := operatorWorkflow(ctx, f.root)
 	if err != nil {
 		inspection, cancel := context.WithTimeout(context.WithoutCancel(ctx), failureSnapshotTimeout)
 		defer cancel()
-		f.failureSnapshot(inspection)
+		f.failureSnapshot(inspection, phase)
 		return fmt.Errorf("installation acceptance failed: %w", err)
 	}
 	fmt.Print(string(out))

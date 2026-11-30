@@ -16,15 +16,21 @@ func TestFailedOperatorSnapshotsOnlySafeStateAndKeepsExitError(t *testing.T) {
 {"kind":"Build","status":{"phase":"Running credential-canary"}},
 {"kind":"Job","status":{"conditions":[{"type":"Failed","status":"True",
  "reason":"DeadlineExceeded","message":"credential-canary"}]}},
-{"kind":"Pod","status":{"phase":"Pending","conditions":[{"type":"PodScheduled","status":"False",
+{"kind":"Pod","metadata":{"name":"api-0","namespace":"loco-system"},"status":{"phase":"Pending",
+ "conditions":[{"type":"PodScheduled","status":"False",
  "reason":"Unschedulable","message":"Insufficient cpu, Insufficient memory credential-canary"}],
- "containerStatuses":[{"name":"credential-canary",
+ "containerStatuses":[{"name":"api","ready":false,"restartCount":2,
  "state":{"waiting":{"reason":"ImagePullBackOff","message":"sysfs information credential-canary"}}},
- {"state":{"terminated":{"reason":"OOMKilled","message":"credential-canary"}}},
+ {"name":"init","state":{"terminated":{"reason":"OOMKilled","exitCode":137,"message":"credential-canary"}}},
  {"state":{"waiting":{"reason":"CrashLoopBackOff credential-canary"}}},
  {"state":{"waiting":null,"terminated":null}}]}},
-{"kind":"Event","reason":"FailedScheduling","message":"Insufficient cpu credential-canary",
- "involvedObject":{"name":"credential-canary"}},
+{"kind":"Event","metadata":{"namespace":"loco-system"},"count":3,
+ "reason":"FailedScheduling","message":"Insufficient cpu credential-canary",
+ "involvedObject":{"kind":"Pod","name":"api-0"}},
+{"kind":"Event","metadata":{"namespace":"loco-system"},
+ "involvedObject":{"kind":"Pod","name":"api-0"},"reason":"FailedScheduling","message":"credential-canary"},
+{"kind":"Event","metadata":{"namespace":"loco-system"},"count":2,"series":{"count":12},
+ "involvedObject":{"kind":"Pod","name":"api-0"},"reason":"FailedScheduling","message":"credential-canary"},
 {"kind":"Event","reason":"BackOff credential-canary","message":"credential-canary"}
 ]}`
 	nodes := `{"items":[
@@ -41,6 +47,8 @@ func TestFailedOperatorSnapshotsOnlySafeStateAndKeepsExitError(t *testing.T) {
  {"type":"Ready","status":"False","reason":"HealthCheckFailed","message":"credential-canary"}]}},
 {"kind":"HelmRelease","metadata":{"name":"credential-canary"},"status":{"conditions":[
  {"type":"Ready","status":"Unknown","reason":"Progressing credential-canary"}]}},
+{"kind":"HelmRelease","metadata":{"name":"loco-control-plane","namespace":"flux-system"},"status":{"conditions":[
+ {"type":"Ready","status":"False","reason":"InstallFailed","message":"credential-canary"}]}},
 {"kind":"OCIRepository","metadata":{"name":"platform-bundle"},"status":{"conditions":[
  {"type":"Ready","status":"True","reason":"Succeeded"}]}}
 ]}`
@@ -65,13 +73,11 @@ func TestFailedOperatorSnapshotsOnlySafeStateAndKeepsExitError(t *testing.T) {
 	script := `#!/bin/sh
 printf '%s\n' "$*" >> "$SNAPSHOT_TEST_CALLS"
 case "$*" in
-*'exec operator'*) printf 'installation-e2e phase: source-deploy\ncredential-canary\n'; exit 17 ;;
-esac
-case "$*" in
-*'get helmrelease '*|*'get events '*) exit 0 ;;
-*'get pods -o=json'*) printf '{"items":[]}'; exit 0 ;;
+*'exec operator'*) printf 'installation-e2e phase: %s\ncredential-canary\n' "$SNAPSHOT_TEST_PHASE"; exit 17 ;;
+*'logs '*) printf 'credential-canary'; exit 0 ;;
 esac
 if [ "$SNAPSHOT_TEST_FAIL" = 1 ]; then printf 'credential-canary' >&2; exit 42; fi
+printf 'credential-canary\n' >&2
 case "$*" in
 *'get nodes'*) printf '%s' "$SNAPSHOT_TEST_NODES" ;;
 *kustomizations*) printf '%s' "$SNAPSHOT_TEST_FLUX" ;;
@@ -81,13 +87,13 @@ esac
 `
 	fakeCommand(t, kubectlExecutable, script)
 	f := fixture{root: t.TempDir(), kubeconfig: "/owned/kubeconfig"}
-	for _, tc := range []struct{ fail, snapshot string }{
-		{"", `installation-e2e snapshot: BuildPhase=Running count=1
+	summary := `installation-e2e snapshot: BuildPhase=Running count=1
 installation-e2e snapshot: ContainerTerminated=OOMKilled count=1
 installation-e2e snapshot: ContainerWaiting=CreateContainerError count=1
 installation-e2e snapshot: ContainerWaiting=ImagePullBackOff count=1
 installation-e2e snapshot: EventReason=FailedCreatePodSandBox count=2
-installation-e2e snapshot: EventReason=FailedScheduling count=1
+installation-e2e snapshot: EventReason=FailedScheduling count=3
+installation-e2e snapshot: Flux HelmRelease/loco-control-plane Ready=False reason=InstallFailed count=1
 installation-e2e snapshot: Flux HelmRelease/other Ready=Unknown reason=unknown count=1
 installation-e2e snapshot: Flux Kustomization/loco-infra Ready=False reason=HealthCheckFailed count=1
 installation-e2e snapshot: InsufficientCPU count=2
@@ -103,9 +109,22 @@ installation-e2e snapshot: PodCondition=Ready status=False count=1
 installation-e2e snapshot: PodPhase=Pending count=2
 installation-e2e snapshot: PodScheduledUnschedulable count=1
 installation-e2e snapshot: SysfsMountDenied count=3
-`},
-		{"1", "installation-e2e snapshot: QueryUnavailable count=3\n"},
-	} {
+`
+	controlPlane := `installation-e2e snapshot: control-plane pod/api-0 phase=Pending
+installation-e2e snapshot: container="api" ready=false restarts=2 waiting=ImagePullBackOff terminated=unknown exitCode=0
+installation-e2e snapshot: container="init" ready=false restarts=0 waiting=unknown terminated=OOMKilled exitCode=137
+installation-e2e snapshot: container="" ready=false restarts=0 waiting=unknown terminated=unknown exitCode=0
+installation-e2e snapshot: container="" ready=false restarts=0 waiting=unknown terminated=unknown exitCode=0
+installation-e2e snapshot: control-plane HelmRelease/loco-control-plane Ready=False reason=InstallFailed
+installation-e2e snapshot: control-plane event object="Pod"/"api-0" reason=FailedScheduling count=16
+`
+	cases := []struct{ phase, fail, snapshot string }{
+		{phaseSourceDeploy, "", summary},
+		{phaseControlPlane, "1", "installation-e2e snapshot: QueryUnavailable count=3\n"},
+		{phaseControlPlane, "", summary + controlPlane},
+	}
+	for _, tc := range cases {
+		t.Setenv("SNAPSHOT_TEST_PHASE", tc.phase)
 		t.Setenv("SNAPSHOT_TEST_FAIL", tc.fail)
 		var err error
 		output := captureOutput(t, func() { err = f.runOperator(t.Context()) })
@@ -116,8 +135,7 @@ installation-e2e snapshot: SysfsMountDenied count=3
 		if strings.Contains(output, "credential-canary") {
 			t.Fatal("snapshot exposed private fixture data")
 		}
-		summary, _, _ := strings.Cut(output, "installation-e2e snapshot: kubectl -n flux-system ")
-		if summary != "installation-e2e phase: source-deploy\n"+tc.snapshot {
+		if output != phasePrefix+tc.phase+"\n"+tc.snapshot {
 			t.Fatalf("case %q: safe snapshot = %s, want %s", tc.fail, output, tc.snapshot)
 		}
 		t.Logf("Filtered failure snapshot, failing-query mode %q:\n%s", tc.fail, output)
@@ -126,10 +144,20 @@ installation-e2e snapshot: SysfsMountDenied count=3
 	if readErr != nil {
 		t.Fatal(readErr)
 	}
+	queries := 0
 	for invocation := range strings.SplitSeq(strings.TrimSpace(string(invocations)), "\n") {
+		if strings.Contains(invocation, " logs ") {
+			t.Errorf("snapshot requested private container logs: %q", invocation)
+		}
 		isQuery := strings.HasPrefix(invocation, "get ") || strings.Contains(invocation, " get ")
+		if isQuery {
+			queries++
+		}
 		if isQuery && !strings.HasPrefix(invocation, "--kubeconfig /owned/kubeconfig ") {
 			t.Errorf("snapshot queried outside its cluster: %q", invocation)
 		}
+	}
+	if queries != 3*len(cases) {
+		t.Errorf("snapshot queries = %d, want %d shared JSON queries", queries, 3*len(cases))
 	}
 }

@@ -24,7 +24,7 @@ exit 1
 	var runErr error
 	forwarded := captureOutput(t, func() {
 		t.Setenv("OPERATOR_TEST_CAPTURE", os.Stderr.Name())
-		_, runErr = operatorWorkflow(t.Context(), t.TempDir())
+		_, _, runErr = operatorWorkflow(t.Context(), t.TempDir())
 	})
 	phases, _, _ := strings.Cut(forwarded, dnsDiagnosticPrefix)
 	if phases != want || strings.Contains(forwarded, "credential-canary") {

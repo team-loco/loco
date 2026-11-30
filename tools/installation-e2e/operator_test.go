@@ -28,7 +28,7 @@ printf 'operator request failed' >&2
 exit 1
 `)
 			t.Setenv("OPERATOR_TEST_OUTPUT", tc.output)
-			out, err := operatorWorkflow(t.Context(), t.TempDir())
+			out, _, err := operatorWorkflow(t.Context(), t.TempDir())
 			if err == nil || !strings.Contains(err.Error(), "phase "+tc.phase) {
 				t.Fatalf("missing safe phase: %v", err)
 			}
@@ -45,7 +45,7 @@ func TestOperatorFailureIncludesStderr(t *testing.T) {
 		kubectlExecutable,
 		"#!/bin/sh\nprintf 'private-stdout'\nprintf 'device approval rejected: unavailable' >&2\nexit 1\n",
 	)
-	out, err := operatorWorkflow(t.Context(), t.TempDir())
+	out, _, err := operatorWorkflow(t.Context(), t.TempDir())
 	if err == nil || !strings.Contains(err.Error(), "stderr: device approval rejected: unavailable") ||
 		strings.Contains(err.Error(), "private-stdout") ||
 		len(out) != 0 {
@@ -55,7 +55,7 @@ func TestOperatorFailureIncludesStderr(t *testing.T) {
 
 func TestOperatorOutputLimitFailsClosed(t *testing.T) {
 	fakeCommand(t, kubectlExecutable, fmt.Sprintf("#!/bin/sh\n/usr/bin/head -c %d /dev/zero\n", auditLimit+1))
-	out, err := operatorWorkflow(t.Context(), t.TempDir())
+	out, _, err := operatorWorkflow(t.Context(), t.TempDir())
 	if !errors.Is(err, errOperatorOutputLimit) || len(out) != 0 {
 		t.Fatalf("unbounded output: %v", err)
 	}
@@ -74,7 +74,7 @@ printf 'operator request failed' >&2
 exit 1
 `)
 			t.Setenv("LOGIN_FAILURE_TEST_MARKER", tc.marker)
-			output, err := operatorWorkflow(t.Context(), t.TempDir())
+			output, _, err := operatorWorkflow(t.Context(), t.TempDir())
 			if err == nil || len(output) != 0 || strings.Contains(err.Error(), "credential-canary") {
 				t.Fatal("host exposed failed child output")
 			}

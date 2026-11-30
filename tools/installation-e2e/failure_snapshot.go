@@ -4,9 +4,7 @@ import (
 	"context"
 	"encoding/json/v2"
 	"fmt"
-	"io"
 	"maps"
-	"os/exec"
 	"regexp"
 	"slices"
 	"strings"
@@ -18,12 +16,16 @@ const snapshotFailed = "Failed"
 const snapshotSucceeded = "Succeeded"
 const snapshotTrue = "True"
 const snapshotReady = "Ready"
+const snapshotUnknown = "Unknown"
+const snapshotPod = "Pod"
+
+var snapshotPodPhases = []string{"Pending", "Running", snapshotSucceeded, snapshotFailed, snapshotUnknown}
 
 var snapshotCPU = regexp.MustCompile(`^[0-9]{1,12}(\.[0-9]{1,9})?m?$`)
 var snapshotMemory = regexp.MustCompile(`^[0-9]{1,12}(\.[0-9]{1,9})?([KMGTPE]i?|k)?$`)
 var snapshotReason = regexp.MustCompile(`^[A-Za-z]{1,64}$`)
 var snapshotSysfsDenied = regexp.MustCompile(`(?is)sysfs.*(permission denied|operation not permitted|too revealing)`)
-var snapshotConditionStatuses = []string{snapshotTrue, "False", "Unknown"}
+var snapshotConditionStatuses = []string{snapshotTrue, "False", snapshotUnknown}
 
 // snapshotFluxNames are the Flux objects the installation creates itself.
 var snapshotFluxNames = append(
@@ -34,8 +36,17 @@ var snapshotFluxNames = append(
 type snapshotObject struct {
 	Kind     string `json:"kind"`
 	Metadata struct {
-		Name string `json:"name"`
+		Name      string `json:"name"`
+		Namespace string `json:"namespace"`
 	} `json:"metadata"`
+	Count  int `json:"count"`
+	Series struct {
+		Count int `json:"count"`
+	} `json:"series"`
+	InvolvedObject struct {
+		Kind string `json:"kind"`
+		Name string `json:"name"`
+	} `json:"involvedObject"`
 	Reason  string `json:"reason"`
 	Message string `json:"message"`
 	Note    string `json:"note"`
@@ -61,7 +72,6 @@ type snapshotContainer struct {
 	Ready        bool                   `json:"ready"`
 	RestartCount int32                  `json:"restartCount,omitempty"`
 	State        snapshotContainerState `json:"state,omitzero"`
-	LastState    snapshotContainerState `json:"lastState,omitzero"`
 }
 
 type snapshotContainerState struct {
@@ -71,36 +81,32 @@ type snapshotContainerState struct {
 	} `json:"waiting,omitzero"`
 	Terminated struct {
 		Reason   string `json:"reason,omitempty"`
-		Message  string `json:"message,omitempty"`
 		ExitCode int32  `json:"exitCode,omitempty"`
 	} `json:"terminated,omitzero"`
-	Running *struct{} `json:"running,omitzero"`
 }
 
-func (f *fixture) failureSnapshot(ctx context.Context) {
+func (f *fixture) failureSnapshot(ctx context.Context, phase string) {
 	counts := map[string]int{}
+	var controlPlane []snapshotObject
 	for _, args := range [][]string{
 		{kubectlGet, "pods,jobs,builds,events", "--all-namespaces"},
 		{kubectlGet, "nodes"},
 		{kubectlGet, "kustomizations,helmreleases,ocirepositories", "--all-namespaces"},
 	} {
 		args = append(args, "-o", "json")
-		invocation := append([]string{"--kubeconfig", f.kubeconfig}, args...)
-		cmd := exec.CommandContext(ctx, "kubectl", invocation...)
-		cmd.Dir = f.root
-		var output boundedOutput
-		cmd.Stdout, cmd.Stderr = &output, io.Discard
+		data := f.snapshotQuery(ctx, args...)
 		var result struct {
 			Items []snapshotObject `json:"items"`
 		}
-		err := cmd.Run()
-		data := output.Bytes()
-		if err != nil || output.exceeded || json.Unmarshal(data, &result) != nil {
+		if json.Unmarshal(data, &result) != nil {
 			counts["QueryUnavailable"]++
 			continue
 		}
 		for _, object := range result.Items {
 			countSnapshotState(counts, object)
+			if phase == phaseControlPlane {
+				controlPlane = append(controlPlane, object)
+			}
 		}
 	}
 	keys := maps.Keys(counts)
@@ -108,7 +114,9 @@ func (f *fixture) failureSnapshot(ctx context.Context) {
 	for _, state := range states {
 		fmt.Printf("installation-e2e snapshot: %s count=%d\n", state, counts[state])
 	}
-	f.controlPlaneSnapshot(ctx)
+	if phase == phaseControlPlane {
+		controlPlaneSnapshot(controlPlane)
+	}
 }
 
 func countSnapshotState(counts map[string]int, object snapshotObject) {
@@ -127,9 +135,9 @@ func countSnapshotState(counts map[string]int, object snapshotObject) {
 				counts["JobFailedDeadlineExceeded"]++
 			}
 		}
-	case "Pod":
+	case snapshotPod:
 		if slices.Contains(
-			[]string{"Pending", "Running", snapshotSucceeded, snapshotFailed, "Unknown"}, object.Status.Phase,
+			snapshotPodPhases, object.Status.Phase,
 		) {
 			counts["PodPhase="+object.Status.Phase]++
 		}

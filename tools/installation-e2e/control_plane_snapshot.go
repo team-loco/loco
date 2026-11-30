@@ -2,60 +2,78 @@ package main
 
 import (
 	"context"
-	"encoding/json/v2"
 	"fmt"
+	"io"
+	"maps"
 	"os/exec"
 	"slices"
-	"strings"
 	"time"
 )
 
-func (f *fixture) controlPlaneSnapshot(ctx context.Context) {
-	f.snapshotQuery(ctx, "-n", "flux-system", "get", "helmrelease", controlPlaneRelease,
-		"-o=jsonpath={.status.conditions}")
-	f.snapshotQuery(ctx, "-n", controlNamespace, "get", "events", "--sort-by=.metadata.creationTimestamp")
-	data := f.snapshotQuery(ctx, "-n", controlNamespace, "get", "pods", "-o=json")
-	var pods struct {
-		Items []snapshotObject `json:"items"`
-	}
-	if err := json.Unmarshal(data, &pods); err != nil {
-		fmt.Printf("installation-e2e snapshot: control-plane pod status unavailable: %v\n", err)
-		return
-	}
-	for _, pod := range pods.Items {
-		if pod.Status.Phase == snapshotSucceeded {
-			continue
-		}
-		ready := false
-		for _, condition := range pod.Status.Conditions {
-			if condition.Type == snapshotReady && condition.Status == snapshotTrue {
-				ready = true
-			}
-		}
-		if ready {
-			continue
-		}
-		status, err := json.Marshal(pod.Status)
-		if err != nil {
-			fmt.Printf("installation-e2e snapshot: pod/%s status unavailable: %v\n", pod.Metadata.Name, err)
-			continue
-		}
-		fmt.Printf("installation-e2e snapshot: pod/%s status: %s\n", pod.Metadata.Name, status)
-		for _, container := range slices.Concat(pod.Status.InitContainerStatuses, pod.Status.ContainerStatuses) {
-			if container.Ready {
+func controlPlaneSnapshot(objects []snapshotObject) {
+	events := map[string]int{}
+	for _, object := range objects {
+		if object.Kind == "HelmRelease" {
+			if object.Metadata.Namespace != "flux-system" || object.Metadata.Name != controlPlaneRelease {
 				continue
 			}
-			if terminated := container.State.Terminated; terminated.Reason == "Completed" && terminated.ExitCode == 0 {
-				continue
-			}
-			args := []string{"-n", controlNamespace, "logs", "pod/" + pod.Metadata.Name, "-c", container.Name,
-				"--tail=200", "--limit-bytes=16384"}
-			f.snapshotQuery(ctx, args...)
-			if container.RestartCount > 0 {
-				f.snapshotQuery(ctx, append(args, "--previous")...)
+			for _, condition := range object.Status.Conditions {
+				if condition.Type == snapshotReady && slices.Contains(snapshotConditionStatuses, condition.Status) {
+					fmt.Printf("installation-e2e snapshot: control-plane HelmRelease/%s Ready=%s reason=%s\n",
+						controlPlaneRelease, condition.Status, controlPlaneReason(condition.Reason))
+				}
 			}
 		}
+		if object.Metadata.Namespace != controlNamespace {
+			continue
+		}
+		switch object.Kind {
+		case snapshotPod:
+			printControlPlanePod(object)
+		case "Event":
+			key := fmt.Sprintf("object=%q/%q reason=%s", object.InvolvedObject.Kind, object.InvolvedObject.Name,
+				controlPlaneReason(object.Reason))
+			count := object.Count
+			if object.Series.Count > 0 {
+				count = object.Series.Count
+			}
+			events[key] += max(1, count)
+		}
 	}
+	for _, key := range slices.Sorted(maps.Keys(events)) {
+		fmt.Printf("installation-e2e snapshot: control-plane event %s count=%d\n", key, events[key])
+	}
+}
+
+func printControlPlanePod(pod snapshotObject) {
+	for _, condition := range pod.Status.Conditions {
+		if condition.Type == snapshotReady && condition.Status == snapshotTrue {
+			return
+		}
+	}
+	phase := snapshotUnknown
+	if slices.Contains(snapshotPodPhases, pod.Status.Phase) {
+		phase = pod.Status.Phase
+	}
+	fmt.Printf("installation-e2e snapshot: control-plane pod/%s phase=%s\n", pod.Metadata.Name, phase)
+	for _, container := range slices.Concat(pod.Status.InitContainerStatuses, pod.Status.ContainerStatuses) {
+		fmt.Printf(
+			"installation-e2e snapshot: container=%q ready=%t restarts=%d waiting=%s terminated=%s exitCode=%d\n",
+			container.Name,
+			container.Ready,
+			container.RestartCount,
+			controlPlaneReason(container.State.Waiting.Reason),
+			controlPlaneReason(container.State.Terminated.Reason),
+			container.State.Terminated.ExitCode,
+		)
+	}
+}
+
+func controlPlaneReason(reason string) string {
+	if snapshotReason.MatchString(reason) {
+		return reason
+	}
+	return "unknown"
 }
 
 func (f *fixture) snapshotQuery(ctx context.Context, args ...string) []byte {
@@ -64,21 +82,10 @@ func (f *fixture) snapshotQuery(ctx context.Context, args ...string) []byte {
 	cmd := exec.CommandContext(ctx, kubectlExecutable, append([]string{"--kubeconfig", f.kubeconfig}, args...)...)
 	cmd.Dir = f.root
 	var output boundedOutput
-	cmd.Stdout, cmd.Stderr = &output, &output
-	err := cmd.Run()
-	data := output.Bytes()
-	// Pod JSON stays private; only status fields are printed by the caller.
-	if !slices.Contains(args, "-o=json") {
-		lines := strings.Split(strings.TrimRight(string(data), "\n"), "\n")
-		if len(lines) > 200 {
-			lines = lines[len(lines)-200:]
-		}
-		fmt.Printf("installation-e2e snapshot: kubectl %s:\n%s\n", strings.Join(args, " "), strings.Join(lines, "\n"))
-	}
-	if err != nil || output.exceeded {
-		fmt.Printf("installation-e2e snapshot: kubectl %s unavailable (output limit=%t): %v\n",
-			strings.Join(args, " "), output.exceeded, err)
+	// kubectl warnings and errors can contain private data and are not JSON.
+	cmd.Stdout, cmd.Stderr = &output, io.Discard
+	if err := cmd.Run(); err != nil || output.exceeded {
 		return nil
 	}
-	return data
+	return output.Bytes()
 }
