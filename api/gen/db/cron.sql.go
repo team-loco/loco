@@ -406,9 +406,11 @@ func (q *Queries) InsertMissedCronRuns(ctx context.Context, arg InsertMissedCron
 
 const listCronActivityJobs = `-- name: ListCronActivityJobs :many
 SELECT re.resource_id, re.spec, pause.occurred_at AS paused_at, pauser.principal AS paused_by,
-       EXISTS (SELECT 1 FROM placements p
-               WHERE p.resource_id = re.resource_id AND p.environment_id = re.environment_id
-                 AND p.deployment_id IS NOT NULL AND NOT p.desired_deleted) AS placed,
+       (SELECT COALESCE(jsonb_agg(DISTINCT jsonb_build_object(
+                    'schedule', d.spec ->> 'schedule', 'timeZone', COALESCE(d.spec ->> 'timeZone', ''))), '[]')
+        FROM placements p JOIN deployments d ON d.id = p.deployment_id
+        WHERE p.resource_id = re.resource_id AND p.environment_id = re.environment_id AND NOT p.desired_deleted
+          AND ($1::text = '' OR p.region = $1::text))::jsonb AS placed_schedules,
        COALESCE((SELECT c.id FROM cron_runs c
                  WHERE c.resource_id = re.resource_id AND c.environment_id = re.environment_id
                    AND c.outcome IN ('succeeded', 'failed', 'timed_out')
@@ -419,16 +421,17 @@ JOIN resources r ON r.id = re.resource_id
 JOIN workspaces w ON w.id = r.workspace_id
 LEFT JOIN audit_log pause ON pause.id = re.cron_paused_audit_id
 LEFT JOIN audit_principals pauser ON pauser.id = re.cron_paused_audit_id
-WHERE re.environment_id = $1 AND re.resource_id = ANY($2::uuid[])
+WHERE re.environment_id = $2 AND re.resource_id = ANY($3::uuid[])
   AND r.type = 'cron'
-  AND ($3::bool
-       OR w.org_id = ANY($4::uuid[])
-       OR w.id = ANY($5::uuid[])
-       OR r.id = ANY($6::uuid[]))
+  AND ($4::bool
+       OR w.org_id = ANY($5::uuid[])
+       OR w.id = ANY($6::uuid[])
+       OR r.id = ANY($7::uuid[]))
 ORDER BY re.resource_id
 `
 
 type ListCronActivityJobsParams struct {
+	Region            string      `json:"region"`
 	EnvironmentID     uuid.UUID   `json:"environmentId"`
 	FilterResourceIds []uuid.UUID `json:"filterResourceIds"`
 	SystemRead        bool        `json:"systemRead"`
@@ -438,19 +441,21 @@ type ListCronActivityJobsParams struct {
 }
 
 type ListCronActivityJobsRow struct {
-	ResourceID     uuid.UUID  `json:"resourceId"`
-	Spec           []byte     `json:"spec"`
-	PausedAt       *time.Time `json:"pausedAt"`
-	PausedBy       []byte     `json:"pausedBy"`
-	Placed         bool       `json:"placed"`
-	LastFinishedID uuid.UUID  `json:"lastFinishedId"`
+	ResourceID      uuid.UUID  `json:"resourceId"`
+	Spec            []byte     `json:"spec"`
+	PausedAt        *time.Time `json:"pausedAt"`
+	PausedBy        []byte     `json:"pausedBy"`
+	PlacedSchedules []byte     `json:"placedSchedules"`
+	LastFinishedID  uuid.UUID  `json:"lastFinishedId"`
 }
 
 // The cron jobs among resource_ids configured in the environment that the caller can read, with the
-// record of their pause, whether a version of each is placed, and the newest succeeded, failed or
-// timed-out run in any region, the nil UUID without one.
+// record of their pause, the schedules of the versions placed in the region (every region when
+// region is empty), and the newest succeeded, failed or timed-out run in any region, the nil UUID
+// without one.
 func (q *Queries) ListCronActivityJobs(ctx context.Context, arg ListCronActivityJobsParams) ([]ListCronActivityJobsRow, error) {
 	rows, err := q.db.Query(ctx, listCronActivityJobs,
+		arg.Region,
 		arg.EnvironmentID,
 		arg.FilterResourceIds,
 		arg.SystemRead,
@@ -470,7 +475,7 @@ func (q *Queries) ListCronActivityJobs(ctx context.Context, arg ListCronActivity
 			&i.Spec,
 			&i.PausedAt,
 			&i.PausedBy,
-			&i.Placed,
+			&i.PlacedSchedules,
 			&i.LastFinishedID,
 		); err != nil {
 			return nil, err

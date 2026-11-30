@@ -271,3 +271,39 @@ func TestCronActivityNamesWhoPausedTheJob(t *testing.T) {
 		t.Fatalf("pause through a settings edit = %v, want a user after the first pause", got)
 	}
 }
+
+func TestCronActivityNextRunsFollowTheRegionsPlacedSchedule(t *testing.T) {
+	t.Parallel()
+	f := newCronJobFixture(t)
+	if _, err := f.pool.Exec(t.Context(), `
+WITH daily AS (
+    INSERT INTO deployments (id, resource_id, status, environment_id, spec, spec_version, trigger,
+                             requested_by_audit_id)
+    SELECT uuidv7(), resource_id, status, environment_id, jsonb_set(spec, '{schedule}', '"0 0 * * *"'), spec_version,
+           trigger, requested_by_audit_id
+    FROM deployments WHERE resource_id = $1 AND environment_id = $2
+    ORDER BY created_at DESC LIMIT 1
+    RETURNING id
+)
+INSERT INTO placements (resource_id, cluster_id, region, deployment_id, environment_id, desired_spec)
+SELECT $1, $3, $4, daily.id, $2, '{}' FROM daily`, f.resourceID, f.envID, f.otherCluster, otherCronRegion); err != nil {
+		t.Fatalf("place a daily version in %s: %v", otherCronRegion, err)
+	}
+	gaps := func(region string) (int, time.Duration) {
+		t.Helper()
+		next := f.activity(t, region, 1).GetNextRuns()
+		if len(next) < 2 {
+			t.Fatalf("next runs in %q = %v, want several", region, next)
+		}
+		return len(next), next[1].AsTime().Sub(next[0].AsTime())
+	}
+	if n, gap := gaps(testRegion); n != 288 || gap != 5*time.Minute {
+		t.Fatalf("%s: %d next runs %s apart, want 288 five minutes apart", testRegion, n, gap)
+	}
+	if n, gap := gaps(otherCronRegion); n != minNextCronRuns || gap != 24*time.Hour {
+		t.Fatalf("%s: %d next runs %s apart, want the next three midnights", otherCronRegion, n, gap)
+	}
+	if n, _ := gaps(""); n != 288 {
+		t.Fatalf("every region: %d next runs, want 288 with the midnight runs merged", n)
+	}
+}

@@ -11,9 +11,12 @@ import (
 	"testing"
 	"time"
 
+	"google.golang.org/protobuf/types/known/timestamppb"
+
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
 	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
 	"github.com/team-loco/loco/internal/locofile"
+	"github.com/team-loco/loco/internal/rpc"
 	"github.com/team-loco/loco/tests/e2e/platform"
 )
 
@@ -186,6 +189,10 @@ func TestPausingACronJobRecordsNoMissedRuns(t *testing.T) {
 		return nil
 	})
 	w.MustLoco(t, dir, "resource", "pause", app)
+	if paused := cronActivity(t, p.User, w, resourceID); paused.GetPause().GetPausedBy() == nil ||
+		len(paused.GetNextRuns()) != 0 {
+		t.Fatalf("activity while paused = %v, want who paused it and no next runs", paused)
+	}
 	w.MustLoco(t, dir, "resource", "run", app, "--wait")
 	time.Sleep(time.Until(pausedTick.Add(pauseLead)))
 
@@ -220,6 +227,48 @@ func TestPausingACronJobRecordsNoMissedRuns(t *testing.T) {
 			t.Fatalf("%v: %v", errPausedTickRecorded, run)
 		}
 	}
+	activity := cronActivity(t, p.User, w, resourceID)
+	if activity.GetPause() != nil || activity.GetStats().GetCounts().GetSucceeded() < 2 ||
+		activity.GetLastFinishedRun() == nil || len(activity.GetNextRuns()) == 0 {
+		t.Fatalf("activity after resuming = %v, want both runs counted, the last run and the next times", activity)
+	}
+	stranger := inviteLifecycleUser(t, p.User, p.NewTenant(t).OrgID, "cron-activity-stranger@test.local")
+	if hidden := queryCronActivity(t, stranger.session, w, resourceID); len(hidden.GetCrons()) != 0 {
+		t.Fatalf("activity for a user outside the workspace = %v, want none", hidden)
+	}
+}
+
+// cronActivity is the cron job's activity over the last day, in 24 buckets.
+func cronActivity(
+	t *testing.T,
+	clients *rpc.Clients,
+	w *platform.Workspace,
+	resourceID string,
+) *resourcev1.CronActivity {
+	t.Helper()
+	resp := queryCronActivity(t, clients, w, resourceID)
+	if len(resp.GetCrons()) != 1 {
+		t.Fatalf("cron activity = %v, want the cron job", resp)
+	}
+	return resp.GetCrons()[0]
+}
+
+func queryCronActivity(
+	t *testing.T,
+	clients *rpc.Clients,
+	w *platform.Workspace,
+	resourceID string,
+) *resourcev1.QueryCronActivityResponse {
+	t.Helper()
+	now := time.Now()
+	resp, err := clients.Resource.QueryCronActivity(t.Context(), &resourcev1.QueryCronActivityRequest{
+		EnvironmentId: w.EnvironmentID, ResourceIds: []string{resourceID},
+		StartTime: timestamppb.New(now.Add(-24 * time.Hour)), EndTime: timestamppb.New(now), BucketCount: 24,
+	})
+	if err != nil {
+		t.Fatalf("query cron activity: %v", err)
+	}
+	return resp
 }
 
 // TestATickDuringARunIsMissedBehindIt checks a scheduled time that comes while the previous run

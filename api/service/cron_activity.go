@@ -2,7 +2,9 @@ package service
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"slices"
 	"time"
 
 	"connectrpc.com/connect/v2"
@@ -48,8 +50,13 @@ func (s *ResourceServer) QueryCronActivity(
 	environmentID := uuid.MustParse(req.GetEnvironmentId())
 	readable := s.authz.ReadableEntities(p.Scopes)
 	jobs, err := s.queries.ListCronActivityJobs(ctx, genDb.ListCronActivityJobsParams{
-		EnvironmentID: environmentID, FilterResourceIds: resourceIDs, SystemRead: readable.System,
-		OrganizationIds: readable.Organizations, WorkspaceIds: readable.Workspaces, ResourceIds: readable.Resources,
+		EnvironmentID:     environmentID,
+		FilterResourceIds: resourceIDs,
+		Region:            req.GetRegion(),
+		SystemRead:        readable.System,
+		OrganizationIds:   readable.Organizations,
+		WorkspaceIds:      readable.Workspaces,
+		ResourceIds:       readable.Resources,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("list cron jobs: %w", err)
@@ -169,10 +176,11 @@ func cronActivityOf(job genDb.ListCronActivityJobsRow, now time.Time) (*resource
 		}
 		return cron, nil
 	}
-	if !job.Placed {
-		return cron, nil
+	var schedules []placedSchedule
+	if err = json.Unmarshal(job.PlacedSchedules, &schedules); err != nil {
+		return nil, fmt.Errorf("decode placed schedules of %s: %w", job.ResourceID, err)
 	}
-	times, err := nextCronRuns(spec.GetCron(), now)
+	times, err := nextCronRuns(schedules, now)
 	if err != nil {
 		return nil, fmt.Errorf("next runs of %s: %w", job.ResourceID, err)
 	}
@@ -182,21 +190,36 @@ func cronActivityOf(job genDb.ListCronActivityJobsRow, now time.Time) (*resource
 	return cron, nil
 }
 
-// nextCronRuns is every scheduled time of a cron job in the horizon after now, and at least the
-// first minNextCronRuns, at most maxNextCronRuns, read in the job's time zone.
-func nextCronRuns(spec *resourcev1.CronSpec, now time.Time) ([]time.Time, error) {
-	schedule, err := locov1alpha1.ParseCronSchedule(spec.GetSchedule(), spec.GetTimeZone())
-	if err != nil {
-		return nil, err
-	}
+// placedSchedule is the schedule of a cron version placed in a region.
+type placedSchedule struct {
+	Schedule string `json:"schedule"`
+	TimeZone string `json:"timeZone"`
+}
+
+// nextCronRuns is every time one of the schedules is due in the horizon after now, and at least the
+// first minNextCronRuns, at most maxNextCronRuns.
+func nextCronRuns(schedules []placedSchedule, now time.Time) ([]time.Time, error) {
 	horizon := now.Add(nextCronRunsHorizon)
 	var times []time.Time
-	for at := schedule.Next(now); !at.IsZero() && len(times) < maxNextCronRuns; at = schedule.Next(at) {
-		pastHorizon := at.After(horizon)
-		if pastHorizon && len(times) >= minNextCronRuns {
-			break
+	for _, placed := range schedules {
+		schedule, err := locov1alpha1.ParseCronSchedule(placed.Schedule, placed.TimeZone)
+		if err != nil {
+			return nil, err
 		}
-		times = append(times, at)
+		for at, n := schedule.Next(now), 0; !at.IsZero() && n < maxNextCronRuns; at, n = schedule.Next(at), n+1 {
+			if at.After(horizon) && n >= minNextCronRuns {
+				break
+			}
+			times = append(times, at)
+		}
+	}
+	slices.SortFunc(times, time.Time.Compare)
+	times = slices.CompactFunc(times, time.Time.Equal)
+	for kept, at := range times {
+		wanted := kept < minNextCronRuns || !at.After(horizon)
+		if !wanted || kept == maxNextCronRuns {
+			return times[:kept], nil
+		}
 	}
 	return times, nil
 }

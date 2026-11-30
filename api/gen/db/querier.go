@@ -264,8 +264,9 @@ type Querier interface {
 	// Lists the workspaces with a placement on the cluster that is open or was removed after since.
 	ListClusterWorkspacesSince(ctx context.Context, arg ListClusterWorkspacesSinceParams) ([]uuid.UUID, error)
 	// The cron jobs among resource_ids configured in the environment that the caller can read, with the
-	// record of their pause, whether a version of each is placed, and the newest succeeded, failed or
-	// timed-out run in any region, the nil UUID without one.
+	// record of their pause, the schedules of the versions placed in the region (every region when
+	// region is empty), and the newest succeeded, failed or timed-out run in any region, the nil UUID
+	// without one.
 	ListCronActivityJobs(ctx context.Context, arg ListCronActivityJobsParams) ([]ListCronActivityJobsRow, error)
 	// The runs a cron job's placements carry down: Run now requests not yet finished, and running
 	// runs whose cancel was requested, each on the cluster that holds its placement.

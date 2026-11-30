@@ -242,12 +242,15 @@ WHERE c.id = ANY(sqlc.arg(run_ids)::uuid[]) AND r.workspace_id = sqlc.arg(worksp
 
 -- name: ListCronActivityJobs :many
 -- The cron jobs among resource_ids configured in the environment that the caller can read, with the
--- record of their pause, whether a version of each is placed, and the newest succeeded, failed or
--- timed-out run in any region, the nil UUID without one.
+-- record of their pause, the schedules of the versions placed in the region (every region when
+-- region is empty), and the newest succeeded, failed or timed-out run in any region, the nil UUID
+-- without one.
 SELECT re.resource_id, re.spec, pause.occurred_at AS paused_at, pauser.principal AS paused_by,
-       EXISTS (SELECT 1 FROM placements p
-               WHERE p.resource_id = re.resource_id AND p.environment_id = re.environment_id
-                 AND p.deployment_id IS NOT NULL AND NOT p.desired_deleted) AS placed,
+       (SELECT COALESCE(jsonb_agg(DISTINCT jsonb_build_object(
+                    'schedule', d.spec ->> 'schedule', 'timeZone', COALESCE(d.spec ->> 'timeZone', ''))), '[]')
+        FROM placements p JOIN deployments d ON d.id = p.deployment_id
+        WHERE p.resource_id = re.resource_id AND p.environment_id = re.environment_id AND NOT p.desired_deleted
+          AND (sqlc.arg(region)::text = '' OR p.region = sqlc.arg(region)::text))::jsonb AS placed_schedules,
        COALESCE((SELECT c.id FROM cron_runs c
                  WHERE c.resource_id = re.resource_id AND c.environment_id = re.environment_id
                    AND c.outcome IN ('succeeded', 'failed', 'timed_out')
