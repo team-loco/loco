@@ -397,6 +397,20 @@ export function MetricsView() {
 			</>
 		);
 	}
+	const metricQueries = [...queries.filter((_, index) => visibility[index]), ...(pathMode ? [pathQuery] : [])];
+	if (enabled && metricQueries.every((query) => query.isError)) {
+		return (
+			<>
+				<ViewHeader />
+				<ErrorState
+					error={queries[0]!.error}
+					what="metrics"
+					rpc={queryMetrics}
+					onRetry={async () => await Promise.all(metricQueries.map(async (query) => await query.refetch()))}
+				/>
+			</>
+		);
+	}
 
 	return (
 		<>

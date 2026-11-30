@@ -250,6 +250,7 @@ export function RegionAverages({
 							strokeDasharray="4 4"
 							strokeWidth={1}
 							dot={false}
+							activeDot={false}
 							isAnimationActive={false}
 						/>
 						<ChartAnnotations

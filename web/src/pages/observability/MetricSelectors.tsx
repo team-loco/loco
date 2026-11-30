@@ -56,7 +56,7 @@ export function MetricResources({
 			}}
 		>
 			<BoxIcon className="text-fg3" />
-			<span className="min-w-0 flex-1 truncate">{resource.name}</span>
+			<span className="min-w-0 truncate">{resource.name}</span>
 			{selected.some((item) => item.id === resource.id) && <CheckIcon />}
 		</CommandItem>
 	);
@@ -67,7 +67,7 @@ export function MetricResources({
 			value={value}
 			placeholder="Search resources…"
 			onSearch={setSearch}
-			width="w-[340px] max-w-[calc(100vw-32px)]"
+			width="w-max min-w-(--anchor-width) max-w-[min(20rem,calc(100vw-32px))]"
 			footer={
 				pages.error === null ? undefined : (
 					<span role="alert">{getErrorMessage(pages.error, "Could not search resources")}</span>
@@ -84,7 +84,7 @@ export function MetricResources({
 								close();
 							}}
 						>
-							<span className="flex-1">All resources</span>
+							<span>All resources</span>
 							{selected.length === 0 && <CheckIcon />}
 						</CommandItem>
 					)}
@@ -127,7 +127,7 @@ export function MetricRegions({
 			label="Regions"
 			value={value}
 			placeholder="Search regions…"
-			width="w-[280px] max-w-[calc(100vw-32px)]"
+			width="w-max min-w-(--anchor-width) max-w-[min(20rem,calc(100vw-32px))]"
 		>
 			{(close) => (
 				<>
@@ -138,7 +138,7 @@ export function MetricRegions({
 							close();
 						}}
 					>
-						<span className="flex-1">All regions</span>
+						<span>All regions</span>
 						{selected.length === 0 && <CheckIcon />}
 					</CommandItem>
 					{choices.map((region) => (
@@ -152,7 +152,7 @@ export function MetricRegions({
 							}}
 						>
 							<span className="size-2 rounded-[2px]" style={{ background: colors.get(region) }} />
-							<span className="flex-1 font-mono text-[12px]">{region}</span>
+							<span className="min-w-0 truncate font-mono text-[12px]">{region}</span>
 							{selected.includes(region) && <CheckIcon />}
 						</CommandItem>
 					))}

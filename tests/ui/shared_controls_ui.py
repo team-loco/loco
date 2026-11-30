@@ -1143,7 +1143,8 @@ def metrics_error(browser):
     page.goto(
         state["ui_url"] + base + "/observability?env=production&view=metrics&range=1h"
     )
-    failed = page.get_by_role("alert").filter(has_text="Couldn’t load cpu").first
+    failed = page.get_by_role("alert").filter(has_text="Couldn’t load metrics")
+    expect(page.get_by_role("alert")).to_have_count(1)
     expect(failed).to_be_visible()
     # Live metrics refetch every minute; hold those requests.
     page.route(
