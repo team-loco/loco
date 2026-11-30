@@ -110,22 +110,16 @@ func checkAuthority(
 	granted []genDb.EntityScope,
 	required ...genDb.EntityScope,
 ) error {
-	if err := authorizer.Check(ctx, granted, required...); err != nil {
-		return err
-	}
 	entityGrants := slices.DeleteFunc(slices.Clone(granted), func(scope genDb.EntityScope) bool {
 		return scope.EntityType == genDb.EntityTypeSystem
 	})
-	operator := false
-	if len(entityGrants) != len(granted) {
-		err := authorizer.Check(ctx, entityGrants, required...)
-		if err != nil && !accessDenied(err) {
-			return err
-		}
-		operator = err != nil
+	err := authorizer.Check(ctx, entityGrants, required...)
+	if len(entityGrants) == len(granted) || !accessDenied(err) {
+		return err
 	}
-	if operator {
-		reqctx.MarkOperatorAuthority(ctx)
+	if err := authorizer.Check(ctx, granted, required...); err != nil {
+		return err
 	}
+	reqctx.MarkOperatorAuthority(ctx)
 	return nil
 }
