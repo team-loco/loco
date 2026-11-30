@@ -18684,6 +18684,11 @@
             "type": "boolean",
             "title": "needs_deploy",
             "description": "needs_deploy marks a source service with no build: apply cannot start it until loco deploy runs."
+          },
+          "type": {
+            "title": "type",
+            "description": "RESOURCE_TYPE_SERVICE or RESOURCE_TYPE_CRON: the kind of resource the operation acts on.",
+            "$ref": "#/components/schemas/loco.resource.v1.ResourceType"
           }
         },
         "title": "PlanOperation",
@@ -22799,16 +22804,16 @@
       "description": "OrgService manages organizations."
     },
     {
+      "name": "loco.resource.v1.ResourceService",
+      "description": "ResourceService manages resource lifecycle and operations."
+    },
+    {
       "name": "loco.plan.v1.PlanService",
       "description": "PlanService diffs a loco.yaml file against an environment."
     },
     {
       "name": "loco.registry.v1.RegistryService",
       "description": "RegistryService issues the credentials worker clusters present to the registry token endpoint."
-    },
-    {
-      "name": "loco.resource.v1.ResourceService",
-      "description": "ResourceService manages resource lifecycle and operations."
     },
     {
       "name": "loco.secret.v1.SecretService",

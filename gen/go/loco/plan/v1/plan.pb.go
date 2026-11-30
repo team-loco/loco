@@ -9,6 +9,7 @@ package planv1
 import (
 	_ "buf.build/gen/go/bufbuild/protovalidate/protocolbuffers/go/buf/validate"
 	v1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
+	v11 "github.com/team-loco/loco/gen/go/loco/resource/v1"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	reflect "reflect"
@@ -540,7 +541,9 @@ type PlanOperation struct {
 	// destructive operations remove a service or data and need --confirm-destructive on apply.
 	Destructive bool `protobuf:"varint,4,opt,name=destructive,proto3" json:"destructive,omitempty"`
 	// needs_deploy marks a source service with no build: apply cannot start it until loco deploy runs.
-	NeedsDeploy   bool `protobuf:"varint,5,opt,name=needs_deploy,json=needsDeploy,proto3" json:"needs_deploy,omitempty"`
+	NeedsDeploy bool `protobuf:"varint,5,opt,name=needs_deploy,json=needsDeploy,proto3" json:"needs_deploy,omitempty"`
+	// RESOURCE_TYPE_SERVICE or RESOURCE_TYPE_CRON: the kind of resource the operation acts on.
+	Type          v11.ResourceType `protobuf:"varint,6,opt,name=type,proto3,enum=loco.resource.v1.ResourceType" json:"type,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -608,6 +611,13 @@ func (x *PlanOperation) GetNeedsDeploy() bool {
 		return x.NeedsDeploy
 	}
 	return false
+}
+
+func (x *PlanOperation) GetType() v11.ResourceType {
+	if x != nil {
+		return x.Type
+	}
+	return v11.ResourceType(0)
 }
 
 // FieldChange is one field the apply would change. Secret values never appear here.
@@ -738,7 +748,7 @@ var File_loco_plan_v1_plan_proto protoreflect.FileDescriptor
 
 const file_loco_plan_v1_plan_proto_rawDesc = "" +
 	"\n" +
-	"\x17loco/plan/v1/plan.proto\x12\floco.plan.v1\x1a\x1bbuf/validate/validate.proto\x1a#loco/deployment/v1/deployment.proto\"\xd9\x04\n" +
+	"\x17loco/plan/v1/plan.proto\x12\floco.plan.v1\x1a\x1bbuf/validate/validate.proto\x1a#loco/deployment/v1/deployment.proto\x1a\x1floco/resource/v1/resource.proto\"\xd9\x04\n" +
 	"\fApplyRequest\x12\x1f\n" +
 	"\x04file\x18\x01 \x01(\fB\v\xbaH\bz\x06\x10\x01\x18\x80\x80@R\x04file\x12/\n" +
 	"\x0eenvironment_id\x18\x02 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\renvironmentId\x12\x1a\n" +
@@ -785,13 +795,14 @@ const file_loco_plan_v1_plan_proto_rawDesc = "" +
 	"\x06images\x18\x04 \x03(\v2&.loco.plan.v1.PlanResponse.ImagesEntryR\x06images\x1a9\n" +
 	"\vImagesEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xd8\x01\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\x8c\x02\n" +
 	"\rPlanOperation\x123\n" +
 	"\x04kind\x18\x01 \x01(\x0e2\x1f.loco.plan.v1.PlanOperationKindR\x04kind\x12\x18\n" +
 	"\aservice\x18\x02 \x01(\tR\aservice\x123\n" +
 	"\achanges\x18\x03 \x03(\v2\x19.loco.plan.v1.FieldChangeR\achanges\x12 \n" +
 	"\vdestructive\x18\x04 \x01(\bR\vdestructive\x12!\n" +
-	"\fneeds_deploy\x18\x05 \x01(\bR\vneedsDeploy\"O\n" +
+	"\fneeds_deploy\x18\x05 \x01(\bR\vneedsDeploy\x122\n" +
+	"\x04type\x18\x06 \x01(\x0e2\x1e.loco.resource.v1.ResourceTypeR\x04type\"O\n" +
 	"\vFieldChange\x12\x12\n" +
 	"\x04path\x18\x01 \x01(\tR\x04path\x12\x16\n" +
 	"\x06before\x18\x02 \x01(\tR\x06before\x12\x14\n" +
@@ -840,6 +851,7 @@ var file_loco_plan_v1_plan_proto_goTypes = []any{
 	nil,                       // 12: loco.plan.v1.ApplyRefusal.ImagesEntry
 	nil,                       // 13: loco.plan.v1.PlanResponse.ImagesEntry
 	(*v1.SourceCommit)(nil),   // 14: loco.deployment.v1.SourceCommit
+	(v11.ResourceType)(0),     // 15: loco.resource.v1.ResourceType
 }
 var file_loco_plan_v1_plan_proto_depIdxs = []int32{
 	10, // 0: loco.plan.v1.ApplyRequest.images:type_name -> loco.plan.v1.ApplyRequest.ImagesEntry
@@ -855,15 +867,16 @@ var file_loco_plan_v1_plan_proto_depIdxs = []int32{
 	13, // 10: loco.plan.v1.PlanResponse.images:type_name -> loco.plan.v1.PlanResponse.ImagesEntry
 	0,  // 11: loco.plan.v1.PlanOperation.kind:type_name -> loco.plan.v1.PlanOperationKind
 	8,  // 12: loco.plan.v1.PlanOperation.changes:type_name -> loco.plan.v1.FieldChange
-	5,  // 13: loco.plan.v1.PlanService.Plan:input_type -> loco.plan.v1.PlanRequest
-	1,  // 14: loco.plan.v1.PlanService.Apply:input_type -> loco.plan.v1.ApplyRequest
-	6,  // 15: loco.plan.v1.PlanService.Plan:output_type -> loco.plan.v1.PlanResponse
-	2,  // 16: loco.plan.v1.PlanService.Apply:output_type -> loco.plan.v1.ApplyResponse
-	15, // [15:17] is the sub-list for method output_type
-	13, // [13:15] is the sub-list for method input_type
-	13, // [13:13] is the sub-list for extension type_name
-	13, // [13:13] is the sub-list for extension extendee
-	0,  // [0:13] is the sub-list for field type_name
+	15, // 13: loco.plan.v1.PlanOperation.type:type_name -> loco.resource.v1.ResourceType
+	5,  // 14: loco.plan.v1.PlanService.Plan:input_type -> loco.plan.v1.PlanRequest
+	1,  // 15: loco.plan.v1.PlanService.Apply:input_type -> loco.plan.v1.ApplyRequest
+	6,  // 16: loco.plan.v1.PlanService.Plan:output_type -> loco.plan.v1.PlanResponse
+	2,  // 17: loco.plan.v1.PlanService.Apply:output_type -> loco.plan.v1.ApplyResponse
+	16, // [16:18] is the sub-list for method output_type
+	14, // [14:16] is the sub-list for method input_type
+	14, // [14:14] is the sub-list for extension type_name
+	14, // [14:14] is the sub-list for extension extendee
+	0,  // [0:14] is the sub-list for field type_name
 }
 
 func init() { file_loco_plan_v1_plan_proto_init() }

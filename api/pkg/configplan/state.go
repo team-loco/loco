@@ -28,6 +28,8 @@ const (
 	pathEnabled = "enabled"
 	pathDeploy  = "deploy"
 
+	pathInjectOtel = "observability.injectOtel"
+
 	listSeparator = ", "
 )
 
@@ -56,6 +58,7 @@ type State struct {
 	Env           map[string]string
 	Regions       map[string]Region
 	Deploy        *locofile.Deploy
+	Cron          *Cron
 }
 
 // Health is a service health check with every field set.
@@ -189,8 +192,8 @@ func flatten(state *State) map[string]string {
 		return map[string]string{}
 	}
 	fields := map[string]string{
-		"observability.injectOtel": strconv.FormatBool(state.Observability.InjectOtel),
-		pathDomains:                formatList(state.Domains),
+		pathInjectOtel: strconv.FormatBool(state.Observability.InjectOtel),
+		pathDomains:    formatList(state.Domains),
 	}
 	if state.Port != nil {
 		fields[pathPort] = formatInt(*state.Port)
@@ -233,10 +236,16 @@ func flatten(state *State) map[string]string {
 	for key, value := range state.Env {
 		fields[pathEnv+"."+key] = value
 	}
+	if state.Cron != nil {
+		flattenCron(state.Cron, fields)
+	}
 	for name, region := range state.Regions {
 		prefix := pathRegions + "." + name + "."
 		fields[prefix+"cpu"] = region.CPU
 		fields[prefix+"memory"] = region.Memory
+		if state.Cron != nil {
+			continue
+		}
 		fields[prefix+"replicas.min"] = formatInt(region.MinReplicas)
 		fields[prefix+"replicas.max"] = formatInt(region.MaxReplicas)
 		if region.Autoscaling != nil {

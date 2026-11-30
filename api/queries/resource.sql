@@ -133,10 +133,10 @@ LIMIT 6;
 -- name: GetWorkspaceOrganizationIDByResourceID :one
 SELECT r.workspace_id, w.org_id FROM resources r JOIN workspaces w ON r.workspace_id = w.id WHERE r.id = $1;
 
--- name: ListWorkspaceServiceResources :many
+-- name: ListWorkspacePlannedResources :many
 SELECT r.id, r.workspace_id, r.slug, r.name, r.type, r.description, r.partial, r.created_by, r.created_at, r.updated_at
 FROM resources r
-WHERE r.workspace_id = $1 AND r.type = 'service'
+WHERE r.workspace_id = $1 AND r.type IN ('service', 'cron')
 ORDER BY r.slug ASC;
 
 -- name: WorkspaceHoldsAnyResource :one

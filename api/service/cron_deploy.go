@@ -248,7 +248,7 @@ func (s *DeploymentServer) createCronDeployment(
 		if targetErr != nil {
 			return targetErr
 		}
-		merged, mergeErr := s.cronDeploymentSnapshot(resourceSpec, input.spec, regions, source)
+		merged, mergeErr := cronDeploymentSnapshot(resourceSpec, input.spec, regions, source, s.defaults)
 		if mergeErr != nil {
 			return mergeErr
 		}
@@ -382,11 +382,12 @@ func (s *DeploymentServer) cronDeploymentEnvironment(
 
 // cronDeploymentSnapshot is the version a cron deployment records: the source's, restricted to
 // the regions, or the request merged with the configuration, with its sizes and schedule checked.
-func (s *DeploymentServer) cronDeploymentSnapshot(
+func cronDeploymentSnapshot(
 	resourceSpec *resourcev1.ResourceSpec,
 	requestSpec *deploymentv1.DeploymentSpec,
 	regions []string,
 	source *genDb.Deployment,
+	defaults servicedefaults.Defaults,
 ) (*deploymentv1.CronDeploymentSpec, error) {
 	var snapshot *deploymentv1.CronDeploymentSpec
 	if source != nil {
@@ -411,7 +412,7 @@ func (s *DeploymentServer) cronDeploymentSnapshot(
 			resourceSpec.GetCron(),
 			requestSpec.GetCron(),
 			regions,
-			s.defaults,
+			defaults,
 		)
 		if errors.Is(err, converter.ErrRegionNotFound) || errors.Is(err, converter.ErrRegionDisabled) ||
 			errors.Is(err, converter.ErrRegionNotTargeted) {
@@ -430,7 +431,7 @@ func (s *DeploymentServer) cronDeploymentSnapshot(
 	if err := validateCronSchedule(
 		snapshot.GetSchedule(),
 		snapshot.GetTimeZone(),
-		s.defaults.CronMinInterval,
+		defaults.CronMinInterval,
 	); err != nil {
 		return nil, err
 	}

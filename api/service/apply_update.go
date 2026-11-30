@@ -30,30 +30,21 @@ func (a *applier) update(ctx context.Context, qtx *genDb.Queries, op configplan.
 	if stopsService(op) {
 		return a.stop(ctx, qtx, res, op)
 	}
-	current := &resourcev1.ServiceSpec{}
-	config, configured := a.live.configurations[res.ID]
-	if configured {
-		currentSpec, err := converter.DeserializeResourceSpec(config.Spec, res.Type)
-		if err != nil {
-			return fmt.Errorf("resource environment spec: %w", err)
-		}
-		current = currentSpec.GetService()
-	}
 	regions := slices.Sorted(maps.Keys(op.Desired.Regions))
 	affected := affectedRegions(a.live.deployments[res.ID], op.Changes, regions)
-
-	spec := a.updatedSpec(current, op.Desired)
-	specJSON, err := protojson.Marshal(spec)
+	specJSON, err := a.updatedSpecJSON(res, op.Desired)
 	if err != nil {
-		return fmt.Errorf("marshal resource spec: %w", err)
+		return err
 	}
 	specParams := genDb.UpsertResourceEnvironmentParams{ResourceID: res.ID, EnvironmentID: a.env.ID,
 		WorkspaceID: res.WorkspaceID, Spec: specJSON, SpecVersion: specVersion}
 	if _, updateErr := qtx.UpsertResourceEnvironment(ctx, specParams); updateErr != nil {
 		return fmt.Errorf("update resource spec: %w", updateErr)
 	}
-	if deployErr := setDeployPolicy(ctx, qtx, res.ID, a.env.ID, op.Desired.Deploy); deployErr != nil {
-		return deployErr
+	if op.Desired.Cron == nil {
+		if deployErr := setDeployPolicy(ctx, qtx, res.ID, a.env.ID, op.Desired.Deploy); deployErr != nil {
+			return deployErr
+		}
 	}
 	if bumpErr := bumpEnvironmentRevision(ctx, qtx, a.env.ID); bumpErr != nil {
 		return bumpErr
@@ -75,15 +66,50 @@ func (a *applier) update(ctx context.Context, qtx *genDb.Queries, op configplan.
 		return stopErr
 	}
 	if a.builds[res.Slug] != nil {
-		return a.deploy(ctx, qtx, res, op.Desired, regions)
+		affected = regions
 	}
-	if op.NeedsDeploy {
-		return nil
+	if op.NeedsDeploy && a.builds[res.Slug] == nil {
+		affected = nil
 	}
-	if len(affected) == 0 {
-		return nil
+	if len(affected) > 0 {
+		if deployErr := a.deploy(ctx, qtx, res, op.Desired, affected); deployErr != nil {
+			return deployErr
+		}
 	}
-	return a.deploy(ctx, qtx, res, op.Desired, affected)
+	if changesPause(op) {
+		return rerenderCronPlacements(ctx, qtx, res, a.env.ID, a.defaults)
+	}
+	return nil
+}
+
+// updatedSpecJSON is the environment configuration an update writes: a cron job's as the file
+// declares it, a service's merged with the regions it keeps.
+func (a *applier) updatedSpecJSON(res genDb.Resource, desired configplan.State) ([]byte, error) {
+	if desired.Cron != nil {
+		return resourceSpecJSON(desired)
+	}
+	current := &resourcev1.ServiceSpec{}
+	if config, configured := a.live.configurations[res.ID]; configured {
+		currentSpec, err := converter.DeserializeResourceSpec(config.Spec, res.Type)
+		if err != nil {
+			return nil, fmt.Errorf("resource environment spec: %w", err)
+		}
+		current = currentSpec.GetService()
+	}
+	specJSON, err := protojson.Marshal(a.updatedSpec(current, desired))
+	if err != nil {
+		return nil, fmt.Errorf("marshal resource spec: %w", err)
+	}
+	return specJSON, nil
+}
+
+// changesPause reports whether the operation pauses or resumes a cron job, which its placements
+// carry without a new version.
+func changesPause(op configplan.Operation) bool {
+	return slices.ContainsFunc(
+		op.Changes,
+		func(change configplan.Change) bool { return change.Path == configplan.PathPaused },
+	)
 }
 
 // updatedSpec is the resource spec an update stores. A region edit replaces only the region map
@@ -174,7 +200,7 @@ func affectedRegions(live []liveDeployment, changes []configplan.Change, regions
 	global := false
 	changed := map[string]bool{}
 	for _, change := range changes {
-		if strings.HasPrefix(change.Path, deployPathPrefix) {
+		if strings.HasPrefix(change.Path, deployPathPrefix) || change.Path == configplan.PathPaused {
 			continue
 		}
 		rest, isRegion := strings.CutPrefix(change.Path, regionsPathPrefix)
