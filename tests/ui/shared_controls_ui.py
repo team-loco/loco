@@ -836,11 +836,8 @@ def live_focus(page):
 def observability_refresh(page):
     trace_buckets = "**/loco.observability.v1.ObservabilityService/QueryTraceBuckets"
     page.route(trace_buckets, lambda route: route.fulfill(json={"buckets": []}))
-    for view, method, response in (
-        ("logs", "QueryLogs", {"entries": []}),
-        ("metrics", "QueryMetrics", {"series": []}),
-        ("traces", "ListTraces", {"summaries": []}),
-    ):
+
+    def check_refresh(view, method, response):
         pattern = f"**/loco.observability.v1.ObservabilityService/{method}"
         held = []
         requests = []
@@ -896,6 +893,13 @@ def observability_refresh(page):
             route.fulfill(json=response)
         expect(refresh).to_be_enabled()
         page.unroute(pattern, answer)
+
+    for view, method, response in (
+        ("logs", "QueryLogs", {"entries": []}),
+        ("metrics", "QueryMetrics", {"series": []}),
+        ("traces", "ListTraces", {"summaries": []}),
+    ):
+        check_refresh(view, method, response)
     page.unroute(trace_buckets)
 
 
@@ -1025,7 +1029,30 @@ def log_cap(page):
 
 
 def time_presets(page):
+    # This entry exists only in the stream, not in the historical query response.
+    message = json.dumps(
+        {
+            "entry": {
+                "timestamp": stamp(datetime.now(UTC), timedelta()),
+                "level": "LOG_LEVEL_INFO",
+                "body": "Streamed before picking the active preset",
+                "resourceId": resource,
+            }
+        }
+    ).encode()
+    stream = (
+        b"\x00" + len(message).to_bytes(4, "big") + message + b"\x02\x00\x00\x00\x02{}"
+    )
+    pattern = "**/loco.observability.v1.ObservabilityService/TailLogs"
+    page.route(
+        pattern,
+        lambda route: route.fulfill(
+            content_type="application/connect+json", body=stream
+        ),
+    )
     page.goto(state["ui_url"] + base + "/observability?env=production&view=logs")
+    streamed = page.get_by_text("Streamed before picking the active preset", exact=True)
+    expect(streamed).to_be_visible()
     page.locator("[data-time-range-picker]").click()
     time_range = page.get_by_role("dialog", name="Time range")
     active = time_range.get_by_role("group", name="Presets").locator(
@@ -1036,6 +1063,8 @@ def time_presets(page):
     expect(time_range).not_to_be_visible()
     wait_for_query(page, lambda query: query.get("live") == ["0"])
     expect(page.locator("[data-time-range-picker]")).not_to_contain_text("Live")
+    expect(streamed).to_be_visible()
+    page.unroute(pattern)
 
 
 def time_preferences(browser):

@@ -226,6 +226,19 @@ export function LogsView() {
 		setPlayback({ ...playback, on: false, pending: null, paused: null });
 		void setParams({ live: "0" });
 	};
+	const pauseTail = () => {
+		void setParams({ page: 0, log: selectedKey, live: "0" });
+		setPlayback({
+			...playback,
+			on: false,
+			pending: null,
+			paused: {
+				rows,
+				olderCursor: cutoffCursor ?? "",
+				newerCursor: newerCursor ?? "",
+			},
+		});
+	};
 	const handleToggleTail = () => {
 		setFreezeTs(null);
 		if (!canTail) {
@@ -240,16 +253,7 @@ export function LogsView() {
 			return;
 		}
 		if (tail) {
-			void setParams({ page: 0, log: selectedKey, live: "0" });
-			setPlayback({
-				...playback,
-				on: false,
-				paused: {
-					rows: visibleLogRows(batchRows, allTail),
-					olderCursor: logs.olderCursor,
-					newerCursor: logs.newerCursor,
-				},
-			});
+			pauseTail();
 			return;
 		}
 		const latest = logs.refetchLatest();
@@ -452,7 +456,7 @@ export function LogsView() {
 				pending: playback.pending !== null,
 				disabled: (canTail && cursor !== "") || backend.impossible,
 				onToggle: handleToggleTail,
-				onLeave: pauseLive,
+				onLeave: pauseTail,
 			}}
 			actions={
 				<>

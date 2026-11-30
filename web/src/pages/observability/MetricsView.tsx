@@ -301,7 +301,14 @@ export function MetricsView() {
 			fetching={refreshQueries.some((q) => q.isFetching)}
 			onRefresh={() => {
 				setRefreshedAt(Date.now());
-				for (const query of refreshQueries) if (query.isEnabled) void query.refetch();
+				for (const query of [...selectedQueries, regionQuery, ...queries]) {
+					if (query.isEnabled) void query.refetch();
+				}
+				if (range.kind === "absolute") {
+					for (const query of [pathQuery, deploymentQuery]) {
+						if (query.isEnabled) void query.refetch();
+					}
+				}
 			}}
 		/>
 	);
