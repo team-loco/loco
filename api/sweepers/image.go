@@ -191,17 +191,17 @@ func (s *ImageSweeper) deleteBuildImage(ctx context.Context, buildID uuid.UUID) 
 		return false, err
 	}
 	if marked.CacheDigest != nil && *marked.CacheDigest != marked.ImageDigest {
-		if _, err := s.deleteUnusedManifest(ctx, marked.ResourceID, path, *marked.CacheDigest); err != nil {
-			return false, fmt.Errorf("delete cache: %w", err)
+		if _, cacheErr := s.deleteUnusedManifest(ctx, marked.ResourceID, path, *marked.CacheDigest); cacheErr != nil {
+			return false, fmt.Errorf("delete cache: %w", cacheErr)
 		}
 	}
-	if _, err := s.deleteUnusedManifest(ctx, marked.ResourceID, path, marked.ImageDigest); err != nil {
-		return false, fmt.Errorf("delete image: %w", err)
+	if _, imageErr := s.deleteUnusedManifest(ctx, marked.ResourceID, path, marked.ImageDigest); imageErr != nil {
+		return false, fmt.Errorf("delete image: %w", imageErr)
 	}
 	err = pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
 		qtx := genDb.New(tx)
-		if _, err := qtx.MarkBuildImageDeleted(ctx, buildID); err != nil {
-			return fmt.Errorf("mark image deleted: %w", err)
+		if _, markErr := qtx.MarkBuildImageDeleted(ctx, buildID); markErr != nil {
+			return fmt.Errorf("mark image deleted: %w", markErr)
 		}
 		return audit.RecordSystem(ctx, qtx, audit.Action{
 			Name:       audit.BuildImageDeleted,

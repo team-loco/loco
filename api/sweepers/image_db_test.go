@@ -735,7 +735,11 @@ func TestImageSweepKeepsADigestARebuildRecordsMidSweep(t *testing.T) {
 			old := f.succeededWith(t, oldImage, oldCache)
 			f.succeeded(t)
 			if c.retry {
-				_, err := f.pool.Exec(f.ctx, `UPDATE builds SET image_deletion_started_at = NOW(), image_deleted_at = NOW() WHERE id = $1`, old.id)
+				_, err := f.pool.Exec(
+					f.ctx,
+					`UPDATE builds SET image_deletion_started_at = NOW(), image_deleted_at = NOW() WHERE id = $1`,
+					old.id,
+				)
 				if err != nil {
 					t.Fatalf("mark image deleted: %v", err)
 				}
