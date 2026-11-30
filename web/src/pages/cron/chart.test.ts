@@ -9,7 +9,7 @@ import {
 	CronRunStatsSchema,
 } from "@gen/loco/deployment/v1/cron_pb";
 
-import { bucketMarks, countNotes, defaultRangeFor, durationAxis, runKind, runStats } from "./chart";
+import { bucketMarks, countNotes, durationAxis, runKind, runStats } from "./chart";
 
 const START = Date.UTC(2026, 0, 14, 12, 0);
 const HOUR = 3_600_000;
@@ -72,15 +72,5 @@ describe("durationAxis", () => {
 	test("rounds the top up to a whole step", () => {
 		expect(durationAxis(47_000)).toEqual({ ticks: [0, 15_000, 30_000, 45_000, 60_000], maxMs: 60_000 });
 		expect(durationAxis(0).maxMs).toBe(5000);
-	});
-});
-
-describe("defaultRangeFor", () => {
-	test("picks the range from how often the schedule fires", () => {
-		expect(defaultRangeFor("*/15 * * * *")).toBe("24h");
-		expect(defaultRangeFor("0 * * * *")).toBe("7d");
-		expect(defaultRangeFor("@hourly")).toBe("7d");
-		expect(defaultRangeFor("0 2 * * *")).toBe("30d");
-		expect(defaultRangeFor("@daily")).toBe("30d");
 	});
 });

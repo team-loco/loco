@@ -59,7 +59,7 @@ import { createDeployments } from "@/pages/resource/redeploy";
 import { Switcher } from "@/pages/resource/ResourceHeader";
 import { SpecDialogContent } from "@/pages/resource/SpecDialog";
 
-import { BUCKETS, RANGES, defaultRangeFor } from "./chart";
+import { BUCKETS, RANGES, DEFAULT_RANGE } from "./chart";
 import { CronChart } from "./CronChart";
 import { CronIncident } from "./CronIncident";
 import { CronRegions } from "./CronRegions";
@@ -192,7 +192,7 @@ export function CronPage({
 	const canAct = canWrite && !actions.pending && environmentId !== undefined;
 	const writeHint = canWrite ? undefined : NEEDS_WRITE;
 	const snapshot = cronSnapshot(environment);
-	const chartRange = range ?? defaultRangeFor(config?.schedule ?? version?.schedule ?? "");
+	const chartRange = range ?? DEFAULT_RANGE;
 	const rangeMs = RANGES.find((r) => r.value === chartRange)?.ms ?? 0;
 	const { query: activityQuery, startMs } = useCronActivity({
 		environmentId: envId,

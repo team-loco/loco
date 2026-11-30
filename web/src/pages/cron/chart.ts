@@ -175,15 +175,8 @@ export function axisLabel(ms: number): string {
 	return `${(ms / HOUR_MS).toString()}h`;
 }
 
-/** The range that shows enough runs to read: a day for jobs more than hourly, a week for hourly, else a month. */
-export function defaultRangeFor(schedule: string): RangeValue {
-	const text = schedule.trim().toLowerCase();
-	if (text === "@hourly") return "7d";
-	const [minute = "", hour = ""] = text.split(/\s+/);
-	if (/[*/,-]/.test(minute) && !text.startsWith("@")) return "24h";
-	if (/[*/,-]/.test(hour) && !text.startsWith("@")) return "7d";
-	return "30d";
-}
-
 /** How many buckets split each range into bars wide enough to read. */
+/** The range the chart opens on. */
+export const DEFAULT_RANGE: RangeValue = "24h";
+
 export const BUCKETS: Record<RangeValue, number> = { "24h": 96, "7d": 84, "30d": 60 };
