@@ -211,15 +211,20 @@ export function SettingsView({
 	const served = servedDomains(domainsQuery.data?.appDomains ?? [], onRegions);
 	const { activeOrgId } = useOrgWorkspace();
 	const drafts = useDrafts(activeOrgId ?? "", resource.workspaceId, environmentId).drafts;
-	const taken = useTakenKeys(activeOrgId ?? "", resource.workspaceId, drafts, resource.id).names;
+	const taken = useTakenKeys(activeOrgId ?? "", resource.workspaceId, drafts, resource.id);
 	const replicaLimit = sizes.replicas?.max ?? Number.POSITIVE_INFINITY;
 	// Raw input stays in the draft; validation and the plan read the changes the pending list names.
 	const effective = effectiveDraft(draft, base);
 	const validate = (variables: Record<string, string>, hasDeployments: boolean) =>
-		validateDraft(effective, base, regions, served, replicaLimit, variables, hasDeployments, taken);
+		validateDraft(effective, base, regions, served, replicaLimit, variables, hasDeployments, taken.names);
 	const planned = planSave(regions, effective, base, plainEnv(env, effective));
+	const namesUnavailable = effective.name !== undefined && !taken.ready;
 	const errors = validate(env, planned.length > 0);
 	const errorCount = Object.keys(errors).length;
+	let disabledReason: string | null = null;
+	if (namesUnavailable) disabledReason = "Resource names must load before saving";
+	else if (tried && errorCount > 0)
+		disabledReason = `Fix ${errorCount.toString()} ${errorCount === 1 ? "field" : "fields"} first`;
 	const changes = changeNames(draft, base);
 	const count = changes.length;
 	const redeploys = regionMapChanged(draft, base) || planned.length > 0;
@@ -361,18 +366,14 @@ export function SettingsView({
 							names={changes}
 							saveLabel={redeploys ? "Save & redeploy" : "Save"}
 							saving={saving}
-							disabledReason={
-								tried && errorCount > 0
-									? `Fix ${errorCount.toString()} ${errorCount === 1 ? "field" : "fields"} first`
-									: null
-							}
+							disabledReason={disabledReason}
 							onDiscard={() => {
 								onDraft({});
 								setTried(false);
 							}}
 							onSave={() => {
 								setTried(true);
-								if (errorCount > 0) return;
+								if (namesUnavailable || errorCount > 0) return;
 								confirmDomains();
 							}}
 						/>
