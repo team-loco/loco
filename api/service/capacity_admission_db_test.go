@@ -384,3 +384,27 @@ func TestPlanFreesTheRoomOfThePlacementAnUpdateCancels(t *testing.T) {
 		t.Fatalf("plan errors = %v, want none", planned.GetErrors())
 	}
 }
+
+func TestDisablingAutoscalingIgnoresUnscheduledDesiredReplicas(t *testing.T) {
+	t.Parallel()
+	f := newDeployFixture(t)
+	autoscaled := func(params *testDeploymentParams) {
+		params.Scalers = &deploymentv1.Scalers{Enabled: true, CpuTarget: new(int32(70))}
+	}
+	f.reportRoom(t, 600)
+	if err := f.deployWith(f.resourceID, 2, autoscaled); err != nil {
+		t.Fatalf("first deploy: %v", err)
+	}
+	p := f.placement(t, f.clusterID)
+	f.agentServer().recordStatus(t.Context(), f.clusterID, 0, &agentv1.PlacementStatus{
+		PlacementId:      p.ID.String(),
+		ObservedRevision: p.DesiredRevision,
+		Available:        true,
+		Healthy:          true,
+		Deployed:         true,
+		ReadyReplicas:    2,
+		DesiredReplicas:  8,
+	})
+	f.reportRoom(t, 0)
+	wantNoRoom(t, f.deployWith(f.resourceID, 2, func(*testDeploymentParams) {}), "for 0 of the 1 replicas")
+}

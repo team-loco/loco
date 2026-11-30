@@ -48,7 +48,7 @@ type regionDemand struct {
 	running    []genDb.ListRunningPlacementsRow
 }
 
-// admit checks room for the rollout using the highest requested, ready or reported desired count.
+// admit checks room for the rollout from the requested or ready count, or the desired count when autoscaled.
 func (d regionDemand) admit(room capacity.Room) (admission, error) {
 	size, err := replicaSize(d.cpu, d.memory)
 	if err != nil {
@@ -57,7 +57,10 @@ func (d regionDemand) admit(room capacity.Room) (admission, error) {
 	replicas, running, current := d.replicas, false, int32(0)
 	for _, placed := range d.running {
 		if placed.ResourceID == d.resource && placed.ClusterID == d.cluster {
-			running, current = true, max(placed.Replicas, placed.ReadyReplicas, placed.DesiredReplicas)
+			running, current = true, max(placed.Replicas, placed.ReadyReplicas)
+			if d.autoscaled {
+				current = max(current, placed.DesiredReplicas)
+			}
 		}
 	}
 	if d.autoscaled {
