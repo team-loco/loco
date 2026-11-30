@@ -31,6 +31,7 @@ import { useWidth } from "@/hooks/useWidth";
 import { workspaceResourcesKey, workspaceResourcesOptions } from "@/hooks/workspaceResources";
 import { configuredCron } from "@/lib/cron";
 import { deploymentRegions, getCronSpec } from "@/lib/deployment-utils";
+import { windowValues } from "@/lib/obs-time";
 import { toastConnectError } from "@/lib/error-handler";
 import { environmentStatus } from "@/lib/resource-status";
 import { buildLogsPath, observabilityPath, resourcePath, resourcesPath, withEnv } from "@/lib/routes";
@@ -105,11 +106,17 @@ export function CronPage({
 	const canWrite = level >= scopeLevel(Scope.WRITE);
 	const canDelete = level >= scopeLevel(Scope.ADMIN);
 	const envParam: Record<string, string> = env === null ? {} : { env };
-	const logsLink = (query: string | null): string | undefined =>
+	const logsLink = (query: string | null, range: { from: number; to: number } | null = null): string | undefined =>
 		hasWs
-			? observabilityPath(activeOrgId, activeWorkspaceId, "logs", { ...envParam, r: [resource.slug], q: query })
+			? observabilityPath(activeOrgId, activeWorkspaceId, "logs", {
+					...envParam,
+					r: [resource.slug],
+					q: query,
+					...(range === null ? {} : windowValues({ kind: "absolute", ...range })),
+				})
 			: undefined;
-	const podLogsLink = (pod: string) => logsLink(queryStr([{ key: "replica", value: quoteValue(pod), neg: false }], ""));
+	const podLogsLink = (pod: string, from: number, to: number) =>
+		logsLink(queryStr([{ key: "replica", value: quoteValue(pod), neg: false }], ""), { from, to });
 	const buildLogsHref = (buildId: string, build?: Build) =>
 		hasWs ? buildLogsPath(activeOrgId, activeWorkspaceId, buildId, build) : undefined;
 	const switcher = hasWs

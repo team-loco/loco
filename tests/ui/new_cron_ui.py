@@ -59,6 +59,14 @@ with session(out) as browser:
         "**/loco.deployment.v1.DeploymentService/CreateDeployment",
         lambda route: route.fulfill(json={"deploymentId": str(uuid.uuid4())}),
     )
+    context.route(
+        "**/loco.resource.v1.ResourceService/TriggerCronRun",
+        lambda route: route.fulfill(json={"runs": []}),
+    )
+    context.route(
+        "**/loco.resource.v1.ResourceService/SetCronPaused",
+        lambda route: route.fulfill(json={}),
+    )
     page.goto(base + "/resources?env=production")
     page.get_by_role("button", name="New resource", exact=True).click()
     page.get_by_role("menuitem", name="New cron job", exact=True).click()
@@ -103,5 +111,15 @@ with session(out) as browser:
     expect(page.get_by_role("heading", level=1)).to_have_text(name)
     expect(page.get_by_role("button", name="Run now", exact=True)).to_be_visible()
     expect(page.get_by_text("Every day at 03:00").first).to_be_visible()
+    with expect_rpc(
+        page, "TriggerCronRun", lambda body: body.get("resourceId") == resource
+    ):
+        page.get_by_role("button", name="Run now", exact=True).click()
+    with expect_rpc(
+        page,
+        "SetCronPaused",
+        lambda body: body.get("resourceId") == resource and body.get("paused") is True,
+    ):
+        page.get_by_role("button", name="Pause", exact=True).click()
     assert not errors, errors
     context.close()

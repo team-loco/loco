@@ -120,7 +120,8 @@ export function CronRuns({
 }) {
 	const pref = useTimePreferences();
 	const [state, setState] = useQueryStates(RUN_PARAMS, { history: "replace" });
-	const region = state.runRegion === ALL ? "" : state.runRegion;
+	const shownRegion = regions.includes(state.runRegion) ? state.runRegion : ALL;
+	const region = shownRegion === ALL ? "" : shownRegion;
 	const request = { resourceId, environmentId, region, outcomes: filterOutcomes(state.outcome), pageSize: PAGE_SIZE };
 	const listed = useQuery(
 		listCronRuns,
@@ -166,7 +167,7 @@ export function CronRuns({
 					label="Region"
 					icon={<GlobeIcon />}
 					mono
-					value={state.runRegion}
+					value={shownRegion}
 					options={regionOptions}
 					onChange={(next) => {
 						void setState({ runRegion: next, runPage: null });

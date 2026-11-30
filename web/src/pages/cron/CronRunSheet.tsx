@@ -51,7 +51,7 @@ function AttemptLogs({
 	attempt: CronRunAttempt;
 	run: CronRun;
 	nowMs: number;
-	logsHref: (pod: string) => string | undefined;
+	logsHref: (pod: string, from: number, to: number) => string | undefined;
 }) {
 	const pref = useTimePreferences();
 	const from = (maybeTsMs(attempt.startedAt) ?? maybeTsMs(run.startedAt) ?? nowMs) - LOG_MARGIN_MS;
@@ -68,7 +68,7 @@ function AttemptLogs({
 		order: LogOrder.OLDEST_FIRST,
 		limit: LOG_LINES,
 	});
-	const href = logsHref(attempt.podName);
+	const href = logsHref(attempt.podName, from, to);
 	return (
 		<div className="flex min-w-0 flex-col gap-2">
 			<div
@@ -123,7 +123,7 @@ function RunBody({
 	nowMs: number;
 	canWrite: boolean;
 	canceling: boolean;
-	logsHref: (pod: string) => string | undefined;
+	logsHref: (pod: string, from: number, to: number) => string | undefined;
 	onCancel: (runId: string) => void;
 }) {
 	const pref = useTimePreferences();
@@ -258,7 +258,7 @@ export function CronRunSheet({
 	nowMs: number;
 	canWrite: boolean;
 	canceling: boolean;
-	logsHref: (pod: string) => string | undefined;
+	logsHref: (pod: string, from: number, to: number) => string | undefined;
 	onCancel: (runId: string) => void;
 	onClose: () => void;
 }) {
