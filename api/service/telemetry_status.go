@@ -29,7 +29,7 @@ func (s *ObservabilityServer) GetTelemetryStatus(
 		response.Available = err == nil
 		response.Message = "ClickHouse is accepting queries."
 		if err != nil {
-			response.Message = "ClickHouse did not answer the storage health query."
+			response.Message = err.Error()
 			if exception, ok := errors.AsType[*clickhouse.Exception](err); ok {
 				response.StorageErrorCode = exception.Code
 				// Only system readers can see the storage server's diagnostic, never ordinary workspace readers.

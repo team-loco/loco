@@ -1,6 +1,8 @@
 package service
 
 import (
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -78,5 +80,28 @@ func TestTelemetryStatusChecksRealStorage(t *testing.T) {
 	)
 	if err != nil || !response.GetAvailable() || response.GetStorageErrorCode() != 0 {
 		t.Fatalf("healthy storage status = %v, %v", response, err)
+	}
+}
+
+func TestTelemetryStatusPreservesTransportFailureForSystemReaders(t *testing.T) {
+	t.Parallel()
+	f := newObservabilityFixture(t)
+	server := httptest.NewTLSServer(http.NotFoundHandler())
+	t.Cleanup(server.Close)
+	storage, err := chClient.NewClient(server.URL, unreachableClickHouseDB, 1, time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(storage.Close)
+	response, err := f.client(t, storage).
+		GetTelemetryStatus(callerContext(t, systemReader), &observabilityv1.GetTelemetryStatusRequest{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if response.GetAvailable() || response.GetStorageErrorCode() != 0 {
+		t.Fatalf("transport failure reported as available or a storage exception: %v", response)
+	}
+	if !strings.Contains(response.GetMessage(), "certificate") {
+		t.Fatalf("TLS diagnostic discarded: %v", response)
 	}
 }
