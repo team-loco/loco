@@ -388,6 +388,15 @@ jsonb_build_object('region','us-ca-1'));""",
     ], query
     replica_logs = panel.get_by_role("link", name="Replica logs", exact=True)
     expect(replica_logs).to_have_attribute("href", logs.get_attribute("href"))
+    page.set_viewport_size(evidence.NARROW)
+    log_preview = panel.get_by_label("Last log lines", exact=True)
+    message = log_preview.get_by_text("Process exited with code 1", exact=True)
+    # The navigation must not cover the failure message on phones.
+    expect(replica_logs).to_be_visible()
+    expect(message).to_be_visible()
+    message_box = message.bounding_box()
+    assert replica_logs.bounding_box()["y"] >= message_box["y"] + message_box["height"]
+    page.set_viewport_size(evidence.DESKTOP)
     replica_logs.click()
     assert parse_qs(urlparse(page.url).query)["q"] == ["@replica:progress-new-1"]
     page.go_back()
