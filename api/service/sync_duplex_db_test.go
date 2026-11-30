@@ -48,11 +48,6 @@ FROM generate_series(1, $4::int) n`, f.resourceID, f.clusterID, f.requestedBy, b
 	bucket := syncBacklogBucket{fakeBucket: f.bucket, signature: base64.RawURLEncoding.EncodeToString(payload)}
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
-	if deadline, ok := t.Deadline(); ok {
-		var stop context.CancelFunc
-		ctx, stop = context.WithDeadline(ctx, deadline)
-		defer stop()
-	}
 	notifier := pgnotify.New(f.pool.Config().ConnConfig, "placements", 200*time.Millisecond)
 	if err := notifier.Connect(ctx); err != nil {
 		t.Fatal(err)
@@ -101,13 +96,20 @@ FROM generate_series(1, $4::int) n`, f.resourceID, f.clusterID, f.requestedBy, b
 	if buildOutput, buildErr := build.CombinedOutput(); buildErr != nil {
 		t.Fatalf("build agent sync fixture: %v\n%s", buildErr, buildOutput)
 	}
-	// Issue the assertion after compiling the fixture.
+	const fixtureExitMargin = 30 * time.Second
+	var fixtureTimeout time.Duration
+	if deadline, ok := t.Deadline(); ok {
+		fixtureTimeout = time.Until(deadline) - fixtureExitMargin
+		if fixtureTimeout <= 0 {
+			t.Fatal("parent test deadline leaves no time for agent sync fixture")
+		}
+	}
 	cmd := exec.CommandContext(
 		ctx,
 		agentBinary,
 		"-test.run=^TestSyncAgainstRealAPIBacklog$",
 		"-test.v",
-		"-test.timeout=0",
+		"-test.timeout="+fixtureTimeout.String(),
 	)
 	cmd.Dir = agentDir
 	certificate := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: srv.Certificate().Raw})
