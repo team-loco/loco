@@ -60,7 +60,9 @@ func RequestFrom(ctx context.Context) (Request, bool) {
 }
 
 func WithPrincipal(ctx context.Context, p Principal) context.Context {
-	ctx = context.WithValue(ctx, authorityKey, new(atomic.Bool))
+	if ctx.Value(authorityKey) == nil {
+		ctx = context.WithValue(ctx, authorityKey, new(atomic.Bool))
+	}
 	return context.WithValue(ctx, principalKey, p)
 }
 
@@ -77,7 +79,7 @@ func MarkOperatorAuthority(ctx context.Context) {
 	}
 }
 
-// OperatorAuthority reports whether the action needed installation authority.
+// OperatorAuthority reports whether any check in the request needed installation authority.
 func OperatorAuthority(ctx context.Context) bool {
 	authority, ok := ctx.Value(authorityKey).(*atomic.Bool)
 	return ok && authority.Load()

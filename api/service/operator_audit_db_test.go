@@ -94,7 +94,7 @@ func TestMemberChangeIsNotMarked(t *testing.T) {
 	}
 }
 
-func TestMemberChangeRetainsRequiredInstallationAuthority(t *testing.T) {
+func TestInstallationCheckMarksMemberChangeInTheSameRequest(t *testing.T) {
 	t.Parallel()
 	f := newEventFixture(t)
 	ctx := withInstallationRole(f.owner)
