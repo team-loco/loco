@@ -26,22 +26,22 @@ function ActorBadge({ row }: { row: AuditRow }) {
 	);
 }
 
-function IdCell({ id, label }: { id: string; label: string }) {
-	if (id === "") return <CellText text="—" className="text-fg3" />;
-	return (
-		<span className="flex min-w-0 items-center gap-1 font-mono text-[12px] text-fg2">
-			<CellText text={formatShortId(id)} />
-			<CopyButton text={id} name={`Copy ${label}`} toastText={`Copied ${label}`} />
-		</span>
-	);
-}
-
 function TextCell({ text }: { text: string }) {
 	return (
 		<CellText
 			text={text === "" ? "—" : text}
 			className={cn("font-mono text-[12px]", text === "" ? "text-fg3" : "text-fg2")}
 		/>
+	);
+}
+
+function IdCell({ id, label }: { id: string; label: string }) {
+	if (id === "") return <TextCell text="" />;
+	return (
+		<span className="flex min-w-0 items-center gap-1 font-mono text-[12px] text-fg2">
+			<CellText text={formatShortId(id)} />
+			<CopyButton text={id} name={`Copy ${label}`} toastText={`Copied ${label}`} />
+		</span>
 	);
 }
 
@@ -220,14 +220,7 @@ export function AuditTable({
 	const timePref = useTimePreferences();
 	const [extra, setExtra] = useLayout("tables.auditX", parseExtraColumns);
 	const table = useDataTable("audit", {
-		columns: auditColumns(
-			nowMs,
-			extra,
-			(next) => {
-				setExtra(next);
-			},
-			showOrg,
-		),
+		columns: auditColumns(nowMs, extra, setExtra, showOrg),
 		data: rows,
 		getRowId: (row) => row.event.id,
 	});
