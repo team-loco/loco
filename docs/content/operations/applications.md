@@ -198,7 +198,7 @@ The Loco gateway serves a branded HTTP 404 page when no application route matche
 
 ## Investigate a rollout
 
-Use application status to find whether a deployment is progressing or ready. `loco resource status` shows a status for each environment the application runs in, and for each region its ready and desired replicas, its deployment and the reason a region is not ready. The ready count covers the ready replicas of every version and stops at the desired count, so a region with one desired replica reads `1/1`, not `2/1`, while a rollout overlaps old and new replicas. The region status also names its serving deployment: the one with the most ready replicas, the live deployment and then the newest on a tie.
+Use application status to find whether a deployment is progressing or ready. Each environment section shows its public URL, or `none` when it has no domain. `loco resource status` shows a status for each environment the application runs in, and for each region its ready and desired replicas, its deployment and the reason a region is not ready. The ready count covers the ready replicas of every version and stops at the desired count, so a region with one desired replica reads `1/1`, not `2/1`, while a rollout overlaps old and new replicas. The region status also names its serving deployment: the one with the most ready replicas, the live deployment and then the newest on a tie.
 
 - Healthy: ready replicas of any version cover every desired replica.
 - Deploying: a first rollout has no ready replica yet.

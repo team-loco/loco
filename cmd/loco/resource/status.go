@@ -120,7 +120,7 @@ func renderStatusView(stdout io.Writer, name string, resource *resourcev1.Resour
 	}
 	now := time.Now()
 	for _, environment := range statuses {
-		url := publicURL(resource, environment.GetEnvironmentId())
+		url := publicURLLabel(resource, environment.GetEnvironmentId())
 		if err := renderEnvironmentStatus(stdout, environment, url, now); err != nil {
 			return err
 		}
@@ -328,7 +328,7 @@ func placementLabel(phase deploymentv1.PlacementStatus) string {
 	return strings.ToLower(name)
 }
 
-func publicURL(resource *resourcev1.Resource, environmentID string) string {
+func publicURLLabel(resource *resourcev1.Resource, environmentID string) string {
 	for _, domain := range resource.GetDomains() {
 		if domain.GetEnvironmentId() == environmentID {
 			return "https://" + domain.GetDomain()
