@@ -11,7 +11,7 @@ import {
 	ArrowUpRightIcon,
 	UserIcon,
 } from "lucide-react";
-import { Suspense, useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
 import { getConfig } from "@gen/loco/config/v1/config-ConfigService_connectquery";
 
@@ -323,9 +323,7 @@ export function AppSidebar() {
 									>
 										{colorThemes.map((t) => (
 											<DropdownMenuRadioItem key={t.id} value={t.id} className="min-h-9">
-												<Suspense fallback={<span aria-hidden className="size-4 shrink-0" />}>
-													<ThemeSwatch color={t.id} dark={dark} />
-												</Suspense>
+												<ThemeSwatch color={t.id} dark={dark} />
 												{t.name}
 											</DropdownMenuRadioItem>
 										))}

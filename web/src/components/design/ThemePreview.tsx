@@ -1,4 +1,5 @@
 import { MonitorIcon, MoonIcon, SunIcon } from "lucide-react";
+import { Suspense } from "react";
 
 import type { ColorTheme, Mode } from "@/lib/theme";
 import { ThemeStylesheet } from "@/lib/theme-stylesheet";
@@ -15,7 +16,9 @@ function ThemeSwatch({ color, dark, className }: { color: ColorTheme; dark: bool
 				className,
 			)}
 		>
-			<ThemeStylesheet color={color} />
+			<Suspense fallback={null}>
+				<ThemeStylesheet color={color} />
+			</Suspense>
 		</span>
 	);
 }
@@ -41,7 +44,9 @@ function ThemePreview({ color, mode = "system", className }: { color: ColorTheme
 	const split = mode === "system";
 	return (
 		<span aria-hidden className={cn("flex h-[76px] overflow-hidden rounded-md border border-line", className)}>
-			<ThemeStylesheet color={color} />
+			<Suspense fallback={null}>
+				<ThemeStylesheet color={color} />
+			</Suspense>
 			{mode !== "dark" && <ThemeHalf color={color} dark={false} split={split} />}
 			{mode !== "light" && <ThemeHalf color={color} dark split={split} />}
 		</span>
