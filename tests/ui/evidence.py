@@ -552,7 +552,9 @@ def connect_methods(ref=None):
             capture=True,
         ).splitlines()
         texts = (
-            run(["git", "show", f"{ref}:{p}"], cwd=TOOLS_ROOT, capture=True)
+            subprocess.check_output(
+                ["git", "show", f"{ref}:{p}"], cwd=TOOLS_ROOT, text=True
+            )
             for p in paths
             if p.endswith(".proto")
         )
