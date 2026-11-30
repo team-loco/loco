@@ -37,6 +37,7 @@ describe("viewAllSearch", () => {
 			env: "staging",
 			q: "api",
 			status: "deploying",
+			type: "service",
 			region: "us-ca-1",
 		});
 	});

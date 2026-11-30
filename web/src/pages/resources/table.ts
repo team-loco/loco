@@ -1,10 +1,11 @@
 import type { ColumnSort, ColumnVisibilityState } from "@tanstack/react-table";
 import { createParser, parseAsNumberLiteral, parseAsString, parseAsStringLiteral } from "nuqs";
-import type { Deployment, ServiceDeploymentSpec } from "@gen/loco/deployment/v1/deployment_pb";
+import type { CronDeploymentSpec, Deployment, ServiceDeploymentSpec } from "@gen/loco/deployment/v1/deployment_pb";
 import type { Environment } from "@gen/loco/environment/v1/environment_pb";
 import { ResourceStatus, type RegionInfo, type Resource } from "@gen/loco/resource/v1/resource_pb";
 
-import { deploymentImage, getServiceSpec, regionTarget } from "@/lib/deployment-utils";
+import { describeSchedule } from "@/lib/cron";
+import { deploymentImage, getCronSpec, getServiceSpec, regionTarget } from "@/lib/deployment-utils";
 import { draftRegions, draftSizing, type Draft, type ServiceSizing } from "@/lib/drafts";
 import { imageName, imageVersion } from "@/lib/image";
 import { parseCpuMilli, parseMemMi } from "@/lib/quantity";
@@ -48,7 +49,9 @@ export interface EnvCell {
 	regions: string[];
 	note: string;
 	deployedMs: number;
-	spec: ServiceDeploymentSpec | undefined;
+	spec: ServiceDeploymentSpec | CronDeploymentSpec | undefined;
+	/** The schedule in words for a cron job; empty for a service. */
+	schedule: string;
 }
 
 export interface ResourceRow {
@@ -82,6 +85,11 @@ function newestFirst(a: Deployment, b: Deployment): number {
 	return tsMs(b.createdAt) - tsMs(a.createdAt);
 }
 
+function cronSchedule(deployment: Deployment | undefined): string {
+	const spec = deployment === undefined ? undefined : getCronSpec(deployment);
+	return spec === undefined ? "" : describeSchedule(spec.schedule);
+}
+
 function envCell(resource: Resource, environment: Environment, deployments: Deployment[]): EnvCell | undefined {
 	const status = environmentStatus(resource, environment.id);
 	const first = status?.regions[0];
@@ -99,7 +107,8 @@ function envCell(resource: Resource, environment: Environment, deployments: Depl
 		regions: status.regions.map((r) => r.region),
 		note: status.regions.find((r) => (r.message ?? "") !== "")?.message ?? "",
 		deployedMs: active === undefined ? 0 : (readyMs(active) ?? 0),
-		spec: active === undefined ? undefined : getServiceSpec(active),
+		spec: active === undefined ? undefined : (getServiceSpec(active) ?? getCronSpec(active)),
+		schedule: cronSchedule(active),
 	};
 }
 
@@ -111,7 +120,8 @@ function resourceSizing(resource: Resource, cells: Map<string, EnvCell>, environ
 	const sizes = ids.map((id) => {
 		const spec = resourceConfiguration(resource, id)?.spec?.spec;
 		const region = configuredRegions(resource, id)[0];
-		const target = spec?.case === "service" && region !== undefined ? spec.value.regions[region] : undefined;
+		const configured = spec?.case === "service" || spec?.case === "cron" ? spec.value.regions : undefined;
+		const target = region === undefined ? undefined : configured?.[region];
 		const runningSpec = cells.get(id)?.spec;
 		const firstRunning = Object.keys(runningSpec?.regions ?? {}).toSorted()[0];
 		const running =
@@ -181,11 +191,15 @@ export function draftRows(
 	});
 }
 
-export function cellSummary(cell: Pick<EnvCell, "ready" | "desired" | "regions">): string {
+export function cellSummary(cell: Pick<EnvCell, "ready" | "desired" | "regions"> & { schedule?: string }): string {
 	if (cell.regions.length === 0) return "no region";
 	const [first = "", ...rest] = cell.regions;
 	const more = rest.length > 0 ? ` +${rest.length.toString()}` : "";
-	return `${cell.ready.toString()}/${cell.desired.toString()}, ${first}${more}`;
+	const lead =
+		cell.schedule === undefined || cell.schedule === ""
+			? `${cell.ready.toString()}/${cell.desired.toString()}`
+			: cell.schedule;
+	return `${lead}, ${first}${more}`;
 }
 
 export function replicasLabel(row: ListRow): string | null {
@@ -217,6 +231,7 @@ export const FILTER_PARSERS = {
 	query: parseAsString.withDefault(""),
 	status: parseAsStringLiteral([ALL, ...STATUS_FILTERS.map((f) => f.value)]).withDefault(ALL),
 	region: parseAsString.withDefault(ALL),
+	type: parseAsString.withDefault(ALL),
 };
 
 function defaultSort(columns: readonly TableColumn[]): ColumnSort {

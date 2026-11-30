@@ -22,6 +22,7 @@ import { FilterMenu } from "@/components/design/FilterMenu";
 import { Section } from "@/components/design/Page";
 import { Pager } from "@/components/design/Pager";
 import { workspaceMembersOptions } from "@/hooks/completeMembers";
+import { typeInput, typeOptions } from "@/pages/dashboard/resourceRows";
 import { scopeLevel, useMyScopes } from "@/hooks/useMyScopes";
 import { useCurrentDeployments } from "@/hooks/useWorkspaceDeployments";
 import { useShownPage } from "@/hooks/useTokenPage";
@@ -83,13 +84,14 @@ export function ResourceTable({
 		query: state.query,
 		status: state.status,
 		region: state.region,
+		type: state.type,
 	};
 
 	const setFilter = (patch: Partial<typeof filter>) => {
 		void setState({ ...patch, page: null });
 	};
 	const clearFilters = () => {
-		void setState({ query: null, status: null, region: null, page: null });
+		void setState({ query: null, status: null, region: null, type: null, page: null });
 	};
 
 	// The counts ignore the status filter, as the region counts do.
@@ -98,6 +100,7 @@ export function ResourceTable({
 		workspaceId,
 		query: filter.query.trim(),
 		region: filter.region === ALL ? "" : filter.region,
+		type: typeInput(filter.type),
 	};
 	const draftsOnly = filter.status === DRAFT;
 	const { listed, pager, allRegions } = useResourcePage(
@@ -160,7 +163,8 @@ export function ResourceTable({
 	];
 	if (!regionOptions.some((o) => o.value === filter.region))
 		regionOptions.push({ value: filter.region, label: filter.region, count: 0 });
-	const hasFilters = filter.query.trim() !== "" || filter.status !== ALL || filter.region !== ALL;
+	const hasFilters =
+		filter.query.trim() !== "" || filter.status !== ALL || filter.region !== ALL || filter.type !== ALL;
 
 	const filters = (
 		<>
@@ -169,6 +173,14 @@ export function ResourceTable({
 				status={filter.status}
 				onStatus={(status) => {
 					setFilter({ status });
+				}}
+			/>
+			<FilterMenu
+				label="Type"
+				value={filter.type}
+				options={typeOptions(facets)}
+				onChange={(type) => {
+					setFilter({ type });
 				}}
 			/>
 			<FilterMenu

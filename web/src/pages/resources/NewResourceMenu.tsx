@@ -1,6 +1,7 @@
 import {
 	ArchiveIcon,
 	ChevronDownIcon,
+	ClockIcon,
 	DatabaseIcon,
 	ListOrderedIcon,
 	PlusIcon,
@@ -28,9 +29,18 @@ const ICONS: Record<number, ReactNode> = {
 	[ResourceType.QUEUE]: <ListOrderedIcon />,
 	[ResourceType.BLOB]: <ArchiveIcon />,
 	[ResourceType.FUNCTION]: <SquareFunctionIcon />,
+	[ResourceType.CRON]: <ClockIcon />,
 };
 
-export function NewResourceMenu({ serviceHref, disabled }: { serviceHref: string; disabled: boolean }) {
+export function NewResourceMenu({
+	serviceHref,
+	cronHref,
+	disabled,
+}: {
+	serviceHref: string;
+	cronHref: string;
+	disabled: boolean;
+}) {
 	return (
 		<DropdownMenu>
 			<DropdownMenuTrigger disabled={disabled} render={<Button />}>
@@ -40,10 +50,13 @@ export function NewResourceMenu({ serviceHref, disabled }: { serviceHref: string
 			</DropdownMenuTrigger>
 			<DropdownMenuContent align="end" className="w-[230px]">
 				{TYPE_FILTERS.map((t) =>
-					t.type === ResourceType.SERVICE ? (
-						<DropdownMenuItem key={t.value} render={<Link to={serviceHref} />}>
+					t.type === ResourceType.SERVICE || t.type === ResourceType.CRON ? (
+						<DropdownMenuItem
+							key={t.value}
+							render={<Link to={t.type === ResourceType.CRON ? cronHref : serviceHref} />}
+						>
 							<span className="flex text-fg3">{ICONS[t.type]}</span>
-							New service
+							{t.type === ResourceType.CRON ? "New cron job" : "New service"}
 						</DropdownMenuItem>
 					) : (
 						<DropdownMenuItem key={t.value} disabled className="data-disabled:opacity-100">

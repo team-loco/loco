@@ -99,6 +99,12 @@ export function newResourcePath(
 	return `${resourcesPath(orgId, workspaceId)}${serializeNewResource(new URLSearchParams(params), { [NEW_RESOURCE_PARAM]: "1" })}`;
 }
 
+export const NEW_CRON = "cron";
+
+export function newCronPath(orgId: string, workspaceId: string, params: string | Record<string, string> = {}): string {
+	return `${resourcesPath(orgId, workspaceId)}${serializeNewResource(new URLSearchParams(params), { [NEW_RESOURCE_PARAM]: NEW_CRON })}`;
+}
+
 export function draftSearch(search: string | URLSearchParams, draftId: string): string {
 	return serializeNewResource(search, { [NEW_RESOURCE_PARAM]: null, [DRAFT_PARAM]: draftId });
 }

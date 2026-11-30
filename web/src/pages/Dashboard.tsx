@@ -15,7 +15,7 @@ import { useDrafts } from "@/hooks/useDrafts";
 import { useEnvironments } from "@/hooks/useEnvironment";
 import { useNow } from "@/hooks/useNow";
 import { usePollingWorkspaceResources } from "@/hooks/useWorkspaceDeployments";
-import { DRAFT_PARAM, newResourcePath, resourcePath, settingsPath } from "@/lib/routes";
+import { DRAFT_PARAM, newCronPath, newResourcePath, resourcePath, settingsPath } from "@/lib/routes";
 import { EmptyWorkspace } from "@/pages/dashboard/EmptyWorkspace";
 import { RecentDeployments } from "@/pages/dashboard/RecentDeployments";
 import { draftItems } from "@/pages/dashboard/resourceRows";
@@ -120,6 +120,7 @@ export function Dashboard() {
 						actions={
 							<NewResourceMenu
 								serviceHref={newResourcePath(orgId, workspaceId, { env: active.slug })}
+								cronHref={newCronPath(orgId, workspaceId, { env: active.slug })}
 								disabled={false}
 							/>
 						}

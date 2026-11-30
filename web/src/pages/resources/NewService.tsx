@@ -488,7 +488,15 @@ function DraftPanel({
 	);
 }
 
-function DrawerSection({ title, actions, children }: { title: ReactNode; actions?: ReactNode; children?: ReactNode }) {
+export function DrawerSection({
+	title,
+	actions,
+	children,
+}: {
+	title: ReactNode;
+	actions?: ReactNode;
+	children?: ReactNode;
+}) {
 	return (
 		<section className="flex flex-col gap-3">
 			<div className="flex min-h-[30px] flex-wrap items-center justify-between gap-x-3 gap-y-2">
@@ -904,7 +912,7 @@ function FooterError({ blocker, deployError }: { blocker: ReactNode; deployError
 	);
 }
 
-function EnvSection({
+export function EnvSection({
 	env,
 	rows,
 	open,

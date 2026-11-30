@@ -56,7 +56,9 @@ import {
 	isDraftItem,
 	itemKey,
 	itemName,
-	TYPE_FILTERS,
+	itemSchedule,
+	typeInput,
+	typeOptions,
 	viewAllSearch,
 	type DashboardItem,
 	type DraftItem,
@@ -176,6 +178,8 @@ function NameCell({ item }: { item: DashboardItem }) {
 
 function ReplicasCell({ item }: { item: DashboardItem }) {
 	if (isDraftItem(item)) return <span className="font-mono text-[12px] text-fg4">—</span>;
+	if (item.resource.type === ResourceType.CRON)
+		return <CellText text={itemSchedule(item)} className="text-[12.5px] text-fg2" />;
 	const degraded = item.status === ResourceStatus.DEGRADED;
 	const meter = item.totalReplicas > MAX_PIPS;
 	const label = item.regions.map((g) => `${g.region}: ${g.ready.toString()}/${g.desired.toString()}`).join("\n");
@@ -252,7 +256,7 @@ function MenuCell({ item }: { item: DashboardItem }) {
 
 function TrafficCell({ item }: { item: DashboardItem }) {
 	const { traffic, deploys, trafficLoading, trafficError, nowMs } = useCells();
-	if (isDraftItem(item)) return <span className="text-fg3">—</span>;
+	if (isDraftItem(item) || item.resource.type === ResourceType.CRON) return <span className="text-fg3">—</span>;
 	const markers = deployMarkers(deploys.get(item.resource.id) ?? [], nowMs - HOUR_MS, nowMs, nowMs);
 	const rate = trafficLoading
 		? "…"
@@ -428,7 +432,7 @@ export function ResourcesTable({
 		environmentScoped: true,
 		query: filter.query.trim(),
 		...statusInput(filter.status),
-		type: TYPE_FILTERS.find((o) => o.value === filter.type)?.type ?? ResourceType.UNSPECIFIED,
+		type: typeInput(filter.type),
 		region: filter.region === ALL ? "" : filter.region,
 	};
 	// Region counts ignore the region and status filters, and so does All regions.
@@ -495,14 +499,6 @@ export function ResourcesTable({
 	for (const item of drafts) for (const g of item.regions) regionNames.add(g.region);
 	for (const r of facets?.regions ?? []) regionNames.add(r.region);
 	if (filter.region !== ALL) regionNames.add(filter.region);
-	const typeOptions = [
-		{ value: ALL, label: "All types", ...(facets === undefined ? {} : { count: sum(facets.types) }) },
-		...TYPE_FILTERS.map((o) => ({
-			value: o.value,
-			label: o.label,
-			count: facets?.types.find((t) => t.type === o.type)?.count ?? 0,
-		})),
-	];
 	const regionOptions = [
 		{ value: ALL, label: "All regions", ...(allRegions === undefined ? {} : { count: allRegions }) },
 		...[...regionNames].map((name) => ({
@@ -544,7 +540,7 @@ export function ResourcesTable({
 			<FilterMenu
 				label="Type"
 				value={filter.type}
-				options={typeOptions}
+				options={typeOptions(facets)}
 				onChange={(type) => {
 					update({ type });
 				}}

@@ -289,6 +289,7 @@ describe("URL state", () => {
 			query: "api",
 			status: "degraded",
 			region: "us-va-1",
+			type: "cron",
 			sort: { id: "created", desc: true },
 			page: ["t1", "t2"],
 			size: 50 as const,
