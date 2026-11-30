@@ -207,7 +207,7 @@ function rolloutColumns({
 		{
 			id: "actor",
 			header: "Deployed by",
-			size: 200,
+			size: 120,
 			minSize: 120,
 			meta: { grow: true },
 			cell: ({ row: { original: rollout } }) => <DeploymentActor deployment={lead(rollout)} />,

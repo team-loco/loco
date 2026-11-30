@@ -387,7 +387,7 @@ function buildColumns(
 		{
 			id: "image",
 			header: "Image",
-			size: 160,
+			size: 90,
 			minSize: 90,
 			meta: { grow: true },
 			cell: ({ row: { original: build } }) => {

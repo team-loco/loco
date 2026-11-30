@@ -167,7 +167,7 @@ export function useDataTable<T extends RowData>(
 	});
 }
 
-/** Fit columns shrink to their minimum; resized and fixed columns keep their widths. */
+/** One grid track per visible column: resized and fixed columns take their width, `fit` columns their widest cell. */
 function growIndexOf<T extends RowData>(columns: Column<Features, T>[], sizing: ColumnSizingState): number {
 	const grow = columns.findIndex((c) => c.columnDef.meta?.grow === true && !(c.id in sizing));
 	return grow === -1 ? columns.length - 1 : grow;
@@ -196,8 +196,8 @@ export function gridTracks<T extends RowData>(
 		const resized = column.id in sizing;
 		const fit = column.columnDef.meta?.fit === true && !resized;
 		if (column.columnDef.meta?.pinEnd === true) return index === growIndex ? "minmax(max-content,1fr)" : "max-content";
-		if (index === growIndex) return `minmax(${String(resized ? size : (column.columnDef.minSize ?? MIN_WIDTH))}px,1fr)`;
-		if (fit) return `minmax(${String(column.columnDef.minSize ?? MIN_WIDTH)}px,max-content)`;
+		if (index === growIndex) return `minmax(${String(fit ? (column.columnDef.minSize ?? MIN_WIDTH) : size)}px,1fr)`;
+		if (fit) return "max-content";
 		return `${String(size)}px`;
 	});
 	return (tail ? [...tracks, "minmax(0,1fr)"] : tracks).join(" ");
