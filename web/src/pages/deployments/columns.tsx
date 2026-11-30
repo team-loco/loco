@@ -13,7 +13,7 @@ export interface DeploymentRow {
 	deployment: Deployment;
 }
 
-function When({ deployment, nowMs }: { deployment: Deployment; nowMs: number }) {
+export function DeploymentWhen({ deployment, nowMs }: { deployment: Deployment; nowMs: number }) {
 	const timePref = useTimePreferences();
 	const ready = readyMs(deployment);
 	return (
@@ -23,6 +23,23 @@ function When({ deployment, nowMs }: { deployment: Deployment; nowMs: number }) 
 	);
 }
 
+export function DeploymentStatusCell({ deployment }: { deployment: Deployment }) {
+	return (
+		<DeploymentStatusBadge
+			phase={deployment.status}
+			superseded={deploymentState(deployment.status) === "superseded"}
+		/>
+	);
+}
+
+export function DeploymentRegionsCell({ deployment }: { deployment: Deployment }) {
+	return <CellText text={deploymentRegions(deployment).join(", ")} className="font-mono text-[12px] text-fg2" />;
+}
+
+export function DeploymentMessageCell({ deployment }: { deployment: Deployment }) {
+	return <CellText text={deploymentMessage(deployment)} className="text-fg2" />;
+}
+
 export function deploymentColumns(hrefOf: (row: DeploymentRow) => string, nowMs: number): DataColumn<DeploymentRow>[] {
 	return [
 		{
@@ -30,12 +47,7 @@ export function deploymentColumns(hrefOf: (row: DeploymentRow) => string, nowMs:
 			header: "Status",
 			size: 120,
 			minSize: 90,
-			cell: ({ row: { original: r } }) => (
-				<DeploymentStatusBadge
-					phase={r.deployment.status}
-					superseded={deploymentState(r.deployment.status) === "superseded"}
-				/>
-			),
+			cell: ({ row: { original: r } }) => <DeploymentStatusCell deployment={r.deployment} />,
 		},
 		{
 			id: "resource",
@@ -56,9 +68,7 @@ export function deploymentColumns(hrefOf: (row: DeploymentRow) => string, nowMs:
 			header: "Region",
 			size: 110,
 			minSize: 80,
-			cell: ({ row: { original: r } }) => (
-				<CellText text={deploymentRegions(r.deployment).join(", ")} className="font-mono text-[12px] text-fg2" />
-			),
+			cell: ({ row: { original: r } }) => <DeploymentRegionsCell deployment={r.deployment} />,
 		},
 		{
 			id: "deployment",
@@ -80,7 +90,7 @@ export function deploymentColumns(hrefOf: (row: DeploymentRow) => string, nowMs:
 			size: 90,
 			minSize: 90,
 			meta: { grow: true },
-			cell: ({ row: { original: r } }) => <CellText text={deploymentMessage(r.deployment)} className="text-fg2" />,
+			cell: ({ row: { original: r } }) => <DeploymentMessageCell deployment={r.deployment} />,
 		},
 		{
 			id: "when",
@@ -91,7 +101,7 @@ export function deploymentColumns(hrefOf: (row: DeploymentRow) => string, nowMs:
 				align: "end",
 				cellClassName: "font-mono text-[12px] whitespace-nowrap text-fg3",
 			},
-			cell: ({ row: { original: r } }) => <When deployment={r.deployment} nowMs={nowMs} />,
+			cell: ({ row: { original: r } }) => <DeploymentWhen deployment={r.deployment} nowMs={nowMs} />,
 		},
 	];
 }

@@ -1,6 +1,5 @@
 import { DeploymentListView } from "@gen/loco/deployment/v1/deployment_pb";
 import type { Build } from "@gen/loco/build/v1/build_pb";
-import { deploymentMessage } from "@/hooks/deployment-watch";
 import { skipToken, useQuery } from "@connectrpc/connect-query";
 import { getBuild } from "@gen/loco/build/v1/build-BuildService_connectquery";
 import { listDeployments } from "@gen/loco/deployment/v1/deployment-DeploymentService_connectquery";
@@ -24,22 +23,29 @@ import { RowMenu } from "@/components/design/RowMenu";
 import { Dialog, DialogBody, DialogContent } from "@/components/design/Dialog";
 import { Spinner } from "@/components/design/Spinner";
 import { Pager } from "@/components/design/Pager";
-import { DeploymentStatusBadge, StatusBadge } from "@/components/design/StatusBadge";
+import { StatusBadge } from "@/components/design/StatusBadge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/design/Tabs";
 import { useCopy } from "@/hooks/useCopy";
 import { useLayout } from "@/lib/layout";
 import { useShownPage, useTokenPage } from "@/hooks/useTokenPage";
 import { tookLabel } from "@/lib/activity-deploys";
-import { deploymentActor, deploymentMethod, deploymentTrigger } from "@/lib/deployment-utils";
+import { deploymentTrigger } from "@/lib/deployment-utils";
 import { getErrorMessage } from "@/lib/error-handler";
 import { pageTokensParser, tokenPageLabel, tokenPager } from "@/lib/paging";
-import { maybeTsMs, readyMs } from "@/lib/time";
+import { maybeTsMs } from "@/lib/time";
 import { formatShortId } from "@/lib/utils";
 
 import { buildStatusStyle, deploymentBuildId } from "./builds";
 import { BuildDetail, BuildsTable, parseVisibility, TIME_CELL, TimeAgo, type Visibility } from "./BuildsTable";
 import { canRollBackTo, DEFAULT_PAGE_SIZE, depTag, PAGE_SIZES, REFRESH_MS, tookMs, type RegionView } from "./model";
 import { useResourceBuilds } from "./useBuilds";
+import { DeploymentActor, DeploymentId } from "@/components/design/DeploymentOrigin";
+import {
+	DeploymentMessageCell,
+	DeploymentRegionsCell,
+	DeploymentStatusCell,
+	DeploymentWhen,
+} from "@/pages/deployments/columns";
 import { InlineCode } from "@/components/design/InlineCode";
 
 const BUILD_PAGE_SIZE = 5;
@@ -57,10 +63,6 @@ interface Row {
 interface RolloutRow {
 	key: string;
 	rows: [Row, ...Row[]];
-}
-
-function historyMessage(dep: Deployment): string {
-	return deploymentMessage(dep) || (dep.commit?.message ?? "");
 }
 
 const HISTORY_CARD = "mt-2.5 min-w-0 rounded-card bg-panel pt-1.5";
@@ -86,16 +88,6 @@ function CopyCell({ text, copy, label }: { text: string; copy: string; label: st
 			>
 				{copied === null ? <CopyIcon /> : <CheckIcon />}
 			</Button>
-		</span>
-	);
-}
-
-function DeployedBy({ deployment }: { deployment: Deployment }) {
-	const method = deploymentMethod(deployment);
-	return (
-		<span className="flex min-w-0 items-baseline gap-2">
-			<CellText text={deploymentActor(deployment)} className="text-[13px] text-foreground" />
-			{method !== "" && <span className="shrink-0 text-[12px] text-fg3">{method}</span>}
 		</span>
 	);
 }
@@ -167,13 +159,7 @@ function rolloutColumns({
 			minSize: 100,
 			meta: { fit: true, fitMax: 160, label: "Deployment ID" },
 			enableHiding: false,
-			cell: ({ row: { original: rollout } }) => (
-				<CopyCell
-					text={formatShortId(rollout.rows[0].dep.id)}
-					copy={rollout.rows[0].dep.id}
-					label="Copy deployment ID"
-				/>
-			),
+			cell: ({ row: { original: rollout } }) => <DeploymentId deployment={lead(rollout)} />,
 		},
 		{
 			id: "status",
@@ -182,7 +168,7 @@ function rolloutColumns({
 			minSize: 90,
 			meta: { fit: true, fitMax: 140 },
 			enableHiding: false,
-			cell: ({ row: { original: rollout } }) => <DeploymentStatusBadge phase={lead(rollout).status} />,
+			cell: ({ row: { original: rollout } }) => <DeploymentStatusCell deployment={lead(rollout)} />,
 		},
 		{
 			id: "build",
@@ -213,7 +199,7 @@ function rolloutColumns({
 			size: 200,
 			minSize: 120,
 			meta: { grow: true },
-			cell: ({ row: { original: rollout } }) => <DeployedBy deployment={lead(rollout)} />,
+			cell: ({ row: { original: rollout } }) => <DeploymentActor deployment={lead(rollout)} />,
 		},
 		{
 			id: "commit",
@@ -236,9 +222,7 @@ function rolloutColumns({
 			size: 120,
 			minSize: 100,
 			meta: { fit: true, fitMax: 160, defaultHidden: true },
-			cell: ({ row: { original: rollout } }) => (
-				<CellText text={rollout.rows.map((r) => r.region.name).join(", ")} className="font-mono text-[12px] text-fg2" />
-			),
+			cell: ({ row: { original: rollout } }) => <DeploymentRegionsCell deployment={lead(rollout)} />,
 		},
 		{
 			id: "trigger",
@@ -256,7 +240,7 @@ function rolloutColumns({
 			size: 160,
 			minSize: 72,
 			meta: { defaultHidden: true },
-			cell: ({ row: { original: rollout } }) => <CellText text={historyMessage(lead(rollout))} className="text-fg2" />,
+			cell: ({ row: { original: rollout } }) => <DeploymentMessageCell deployment={lead(rollout)} />,
 		},
 		{
 			id: "took",
@@ -282,8 +266,8 @@ function rolloutColumns({
 			header: "Deployed",
 			size: 100,
 			minSize: 72,
-			meta: { align: "end", cellClassName: TIME_CELL, defaultHidden: true },
-			cell: ({ row: { original: rollout } }) => <TimeAgo ms={readyMs(rollout.rows[0].dep)} nowMs={nowMs} />,
+			meta: { align: "end", cellClassName: "font-mono text-[12px] whitespace-nowrap text-fg3", defaultHidden: true },
+			cell: ({ row: { original: rollout } }) => <DeploymentWhen deployment={lead(rollout)} nowMs={nowMs} />,
 		},
 		{
 			id: "spec",
