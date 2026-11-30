@@ -20,6 +20,7 @@ const (
 var (
 	errScheduleTimeZonePrefix = errors.New("schedule must not set a time zone; use timeZone")
 	errScheduleNeverFires     = errors.New("schedule never fires")
+	errScheduleLocalZone      = errors.New("timeZone Local depends on the host; use an IANA zone")
 
 	cronParser = cron.MustNewParser(
 		cron.Minute | cron.Hour | cron.Dom | cron.Month | cron.Dow | cron.Descriptor | cron.DowOrDom | cron.StepWildcard,
@@ -43,6 +44,9 @@ func ParseCronSchedule(schedule, timeZone string) (CronSchedule, error) {
 	}
 	if timeZone == "" {
 		timeZone = "UTC"
+	}
+	if timeZone == "Local" {
+		return CronSchedule{}, errScheduleLocalZone
 	}
 	if _, err := time.LoadLocation(timeZone); err != nil {
 		return CronSchedule{}, fmt.Errorf("timeZone %q is not an IANA time zone", timeZone)

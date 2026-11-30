@@ -24,8 +24,10 @@ func TestParseCronScheduleSyntax(t *testing.T) {
 }
 
 func TestParseCronScheduleTimeZone(t *testing.T) {
-	if _, err := ParseCronSchedule("0 3 * * *", "Mars/Olympus"); err == nil {
-		t.Fatal("unknown time zone accepted")
+	for _, zone := range []string{"Mars/Olympus", "Local"} {
+		if _, err := ParseCronSchedule("0 3 * * *", zone); err == nil {
+			t.Fatalf("time zone %q accepted", zone)
+		}
 	}
 	schedule, err := ParseCronSchedule("0 3 * * *", "America/New_York")
 	if err != nil {

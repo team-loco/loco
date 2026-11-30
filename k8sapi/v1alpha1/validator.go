@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"k8s.io/apimachinery/pkg/api/resource"
+	"k8s.io/apimachinery/pkg/util/validation"
 )
 
 var (
@@ -150,8 +151,14 @@ func (spec *CronSpec) Validate() error {
 	if len(spec.ManualRuns) > MaxCronManualRuns {
 		return fmt.Errorf("manualRuns has %d entries (max %d)", len(spec.ManualRuns), MaxCronManualRuns)
 	}
-	if slices.Contains(spec.ManualRuns, "") {
-		return errManualRunEmpty
+	for _, id := range spec.ManualRuns {
+		if id == "" {
+			return errManualRunEmpty
+		}
+		// The controller labels a manual run's Job with its id.
+		if problems := validation.IsValidLabelValue(id); len(problems) > 0 {
+			return fmt.Errorf("manualRuns entry %q: %s", id, strings.Join(problems, "; "))
+		}
 	}
 	if len(spec.CancelJobUIDs) > MaxCronCancelJobs {
 		return fmt.Errorf("cancelJobUids has %d entries (max %d)", len(spec.CancelJobUIDs), MaxCronCancelJobs)

@@ -118,6 +118,7 @@ spec:
                     description: ManualRuns are the run ids the control plane wants
                       started, oldest first.
                     items:
+                      maxLength: 63
                       minLength: 1
                       type: string
                     maxItems: 10

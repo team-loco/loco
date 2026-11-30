@@ -44,6 +44,7 @@ type CronSpec struct {
 	// +optional
 	// +kubebuilder:validation:MaxItems=10
 	// +kubebuilder:validation:items:MinLength=1
+	// +kubebuilder:validation:items:MaxLength=63
 	// +listType=set
 	ManualRuns []string `json:"manualRuns,omitempty"`
 

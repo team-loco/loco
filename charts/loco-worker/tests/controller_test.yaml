@@ -21,11 +21,18 @@ tests:
       - failedTemplate:
           errorPattern: "/controller/image/tag': minLength"
 
-  - it: grants the Application controller no access to Builds or Jobs
+  - it: grants the Application controller no access to Builds
     asserts:
       - notMatchRegex:
           path: rules[*].resources[*]
-          pattern: ^(builds|jobs)(/.*)?$
+          pattern: ^builds(/.*)?$
+        template: templates/controller/manager-role.yaml
+
+  - it: lets the Application controller manage the cron Jobs it starts
+    asserts:
+      - equal:
+          path: rules[?(@.resources[?(@ == 'jobs')])].verbs
+          value: [create, delete, get, list, patch, update, watch]
         template: templates/controller/manager-role.yaml
 
   - it: grants the Application controller only read access to pods

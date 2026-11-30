@@ -47,6 +47,7 @@ func TestCronApplicationValidate(t *testing.T) {
 		"too many retries":     func(s *ApplicationSpec) { s.CronSpec.Retries = MaxCronRetries + 1 },
 		"empty manual run":     func(s *ApplicationSpec) { s.CronSpec.ManualRuns = []string{""} },
 		"too many manual runs": func(s *ApplicationSpec) { s.CronSpec.ManualRuns = make([]string, MaxCronManualRuns+1) },
+		"run id not a label":   func(s *ApplicationSpec) { s.CronSpec.ManualRuns = []string{"run/1"} },
 		"empty cancel":         func(s *ApplicationSpec) { s.CronSpec.CancelJobUIDs = []string{""} },
 		"too many cancels":     func(s *ApplicationSpec) { s.CronSpec.CancelJobUIDs = make([]string, MaxCronCancelJobs+1) },
 	}
