@@ -141,9 +141,10 @@ mise exec -- uv run --script "$E" <command>
    Only animations on matching elements skip settling; ordinary finite animations still finish.
    To grant browser permissions before navigation, set `"permissions"`, for example
    `["clipboard-read", "clipboard-write"]`. Permissions apply only to the preview origin.
-   `evidence.py check --spec F [--scenario F]` checks a spec without starting anything: RPC
-   patterns that name no method, shots without `user` or `signedOut`, entries a broader entry
-   answers first, unknown placeholder keys and theme names. `mise run ci:evidence` runs it first.
+   `evidence.py check --spec F [--scenario F] [--base REF]` checks a spec without starting anything:
+   RPC patterns that name no method in the checkout or base ref (default `origin/main`), shots
+   without `user` or `signedOut`, entries a broader entry answers first, unknown placeholder
+   keys and theme names. `mise run ci:evidence` runs it first.
    Pitfalls the check cannot catch:
    - A zero-height SVG line never counts as visible; wait for its container instead.
    - A time-range preset button in a popover can time out; type into the range field instead.

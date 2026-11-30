@@ -540,11 +540,23 @@ def validate_spec(spec):
     return [{**shot, "respond": [*shot.get("respond", []), *shared]} for shot in shots]
 
 
-def connect_methods():
+def connect_methods(ref=None):
     """Lists the `<package>.<Service>/<Method>` path of every RPC under proto/."""
     methods = set()
-    for proto in (TOOLS_ROOT / "proto").rglob("*.proto"):
-        text = proto.read_text()
+    if ref is None:
+        texts = (p.read_text() for p in (TOOLS_ROOT / "proto").rglob("*.proto"))
+    else:
+        paths = run(
+            ["git", "ls-tree", "-r", "--name-only", ref, "--", "proto/"],
+            cwd=TOOLS_ROOT,
+            capture=True,
+        ).splitlines()
+        texts = (
+            run(["git", "show", f"{ref}:{p}"], cwd=TOOLS_ROOT, capture=True)
+            for p in paths
+            if p.endswith(".proto")
+        )
+    for text in texts:
         package = re.search(r"^package ([\w.]+);", text, re.M)
         for service, body in re.findall(
             r"^service (\w+) \{(.*?)^\}", text, re.M | re.S
@@ -690,7 +702,7 @@ def cmd_check(args):
     errors = check_spec(
         json.loads(Path(args.spec).read_text()),
         json.loads(Path(scenario_path).read_text()),
-        connect_methods(),
+        connect_methods() | connect_methods(args.base),
     )
     for error in errors:
         log(error)
@@ -2541,6 +2553,7 @@ def main():
     )
     check.add_argument("--spec", required=True)
     check.add_argument("--scenario")
+    check.add_argument("--base", default="origin/main")
     check.set_defaults(func=cmd_check)
     summary = sub.add_parser(
         "failure-summary",
