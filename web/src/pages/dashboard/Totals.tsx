@@ -1,5 +1,5 @@
 import { parseAsStringLiteral, useQueryState } from "nuqs";
-import { useQueries } from "@tanstack/react-query";
+import { keepPreviousData, useQueries } from "@tanstack/react-query";
 import { createQueryOptions, useQuery, useTransport } from "@connectrpc/connect-query";
 import { queryDeploymentBuckets } from "@gen/loco/deployment/v1/deployment-DeploymentService_connectquery";
 import type { DeploymentBucket } from "@gen/loco/deployment/v1/deployment_pb";
@@ -487,17 +487,18 @@ export function Totals({
 	const [range, setRange] = useQueryState("range", rangeParser);
 	const multiTenant = useMultiTenant();
 	const spanMs = RANGE_DAYS[range] * DAY_MS;
-	const stepMs = stepSeconds(spanMs) * 1000;
+	const requestedStepMs = stepSeconds(spanMs) * 1000;
 	const scope = { workspaceId, environmentId, resourceIds: [], spanMs };
-	const traffic = useTraffic(scope);
-	const priorEndMs = Math.floor(nowMs / stepMs) * stepMs - spanMs;
-	const prior = useTraffic({ ...scope, endMs: priorEndMs });
+	const priorEndMs = Math.floor(nowMs / requestedStepMs) * requestedStepMs - spanMs;
+	const traffic = useTraffic({ ...scope, priorEndMs });
+	const stepMs = stepSeconds(traffic.spanMs) * 1000;
+	const displayedRange = RANGES.find((r) => RANGE_DAYS[r] * DAY_MS === traffic.spanMs) ?? range;
 	const windows = {
-		current: { startMs: traffic.endMs - spanMs, endMs: traffic.endMs },
-		prior: { startMs: priorEndMs - spanMs, endMs: priorEndMs },
+		current: { startMs: traffic.endMs - traffic.spanMs, endMs: traffic.endMs },
+		prior: { startMs: traffic.priorEndMs - traffic.spanMs, endMs: traffic.priorEndMs },
 	};
 	const state = traffic.isLoading ? "loading" : traffic.error !== null ? "error" : "ready";
-	const trafficIds = [...new Set([...traffic.points, ...prior.points].map((p) => p.resourceId))].toSorted();
+	const trafficIds = [...new Set([...traffic.points, ...traffic.priorPoints].map((p) => p.resourceId))].toSorted();
 	const names = useResourceNames(workspaceId, trafficIds);
 	const gone = names !== undefined && trafficIds.some((id) => !names.has(id));
 	const deleted = useDeletedResourceNames(orgId, workspaceId, gone);
@@ -508,10 +509,10 @@ export function Totals({
 			environmentId,
 			startTime: msToTimestamp(windows.current.startMs),
 			endTime: msToTimestamp(windows.current.endMs),
-			bucketCount: RANGE_BUCKETS[range],
+			bucketCount: RANGE_BUCKETS[displayedRange],
 			maxResourceNames: MARKER_NAMES,
 		},
-		{ enabled: state === "ready" },
+		{ enabled: state === "ready", placeholderData: keepPreviousData },
 	).data?.buckets;
 	const allocation = useQuery(
 		getEnvironmentAllocation,
@@ -571,10 +572,10 @@ export function Totals({
 						key={spec.label}
 						spec={spec}
 						current={traffic.points}
-						prior={prior.points}
+						prior={traffic.priorPoints}
 						stepMs={stepMs}
 						windows={windows}
-						range={range}
+						range={displayedRange}
 						state={state}
 						names={names}
 						deleted={deleted}

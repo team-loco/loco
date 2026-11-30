@@ -1,26 +1,57 @@
+import type { Transport } from "@connectrpc/connect";
 import { useTransport } from "@connectrpc/connect-query";
-import { useQueries } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 
 import { metricsQueryOptions } from "@/hooks/useQueryMetrics";
 import { TRAFFIC_METRICS, trafficPoints } from "@/lib/traffic";
 
-export function useTraffic(options: {
+interface TrafficOptions {
 	workspaceId: string;
 	environmentId: string;
 	resourceIds: string[];
 	spanMs: number;
-	endMs?: number;
-	region?: string;
-}) {
-	const transport = useTransport();
-	const results = useQueries({
-		queries: TRAFFIC_METRICS.map((metric) => metricsQueryOptions(transport, { ...options, ...metric })),
-	});
+	priorEndMs: number;
+}
+
+function trafficQueryOptions(transport: Transport, options: TrafficOptions) {
+	const current = TRAFFIC_METRICS.map((metric) => metricsQueryOptions(transport, { ...options, ...metric }));
+	const prior = TRAFFIC_METRICS.map((metric) =>
+		metricsQueryOptions(transport, { ...options, ...metric, endMs: options.priorEndMs }),
+	);
+	const refresh = metricsQueryOptions(transport, { ...options, ...TRAFFIC_METRICS[0] });
 	return {
-		endMs: options.endMs ?? Math.max(...results.map((result) => result.dataUpdatedAt)),
-		points: trafficPoints(results.map((result) => result.data)),
-		isLoading: results.some((result) => result.isLoading),
-		error: results.find((result) => result.error !== null)?.error ?? null,
-		refetch: async () => await Promise.all(results.map(async (result) => await result.refetch())),
+		queryKey: [...current, ...prior].map((query) => query.queryKey),
+		queryFn: async ({ signal }: { signal: AbortSignal }) => {
+			const endMs = Date.now();
+			const [currentSeries, priorSeries] = await Promise.all([
+				Promise.all(current.map(async (query) => await query.queryFn({ signal }))),
+				Promise.all(prior.map(async (query) => await query.queryFn({ signal }))),
+			]);
+			return {
+				endMs,
+				spanMs: options.spanMs,
+				priorEndMs: options.priorEndMs,
+				points: trafficPoints(currentSeries),
+				priorPoints: trafficPoints(priorSeries),
+			};
+		},
+		enabled: current.every((query) => query.enabled),
+		staleTime: refresh.staleTime,
+		refetchInterval: refresh.refetchInterval,
+		placeholderData: keepPreviousData,
+	};
+}
+
+export function useTraffic(options: TrafficOptions) {
+	const query = useQuery(trafficQueryOptions(useTransport(), options));
+	return {
+		endMs: query.data?.endMs ?? 0,
+		spanMs: query.data?.spanMs ?? options.spanMs,
+		priorEndMs: query.data?.priorEndMs ?? options.priorEndMs,
+		points: query.data?.points ?? [],
+		priorPoints: query.data?.priorPoints ?? [],
+		isLoading: query.isLoading,
+		error: query.error,
+		refetch: query.refetch,
 	};
 }
