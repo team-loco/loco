@@ -21,7 +21,7 @@ export function useTakenKeys(
 	const resourcesQuery = useQuery(useWorkspaceResourcesOptions(orgId, workspaceId));
 	const resources = (resourcesQuery.data?.resources ?? []).filter((r) => r.id !== except);
 	return {
-		ready: resourcesQuery.data !== undefined,
+		ready: !resourcesQuery.isPending,
 		names: new Set([...resources.map((r) => r.name), ...drafts.map((d) => d.name)]),
 		slugs: new Set([...resources.map((r) => r.slug), ...drafts.map((d) => d.slug)]),
 		holder: (draft) =>
