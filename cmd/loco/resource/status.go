@@ -102,16 +102,7 @@ func renderStatusView(stdout io.Writer, name string, resource *resourcev1.Resour
 		Padding(1, 2).
 		Margin(1, 2)
 
-	url := publicURL(resource)
-	if url == "" {
-		url = "none"
-	}
-
-	content := fmt.Sprintf(
-		"%s %s\n%s %s",
-		labelStyle.Render("Service:"), valueStyle.Render(name),
-		labelStyle.Render("URL:"), valueStyle.Render(url),
-	)
+	content := labelStyle.Render("Service:") + " " + valueStyle.Render(name)
 
 	title := titleStyle.Render("Service Status")
 	if _, err := lipgloss.Fprintln(stdout, title); err != nil {
@@ -129,7 +120,8 @@ func renderStatusView(stdout io.Writer, name string, resource *resourcev1.Resour
 	}
 	now := time.Now()
 	for _, environment := range statuses {
-		if err := renderEnvironmentStatus(stdout, environment, now); err != nil {
+		url := publicURL(resource, environment.GetEnvironmentId())
+		if err := renderEnvironmentStatus(stdout, environment, url, now); err != nil {
 			return err
 		}
 	}
@@ -139,9 +131,13 @@ func renderStatusView(stdout io.Writer, name string, resource *resourcev1.Resour
 func renderEnvironmentStatus(
 	stdout io.Writer,
 	environment *resourcev1.EnvironmentStatus,
+	url string,
 	now time.Time,
 ) error {
 	if err := renderEnvironmentHeading(stdout, environment, now); err != nil {
+		return err
+	}
+	if _, err := lipgloss.Fprintln(stdout, sectionStyle.Render("URL: "+url)); err != nil {
 		return err
 	}
 
@@ -332,10 +328,11 @@ func placementLabel(phase deploymentv1.PlacementStatus) string {
 	return strings.ToLower(name)
 }
 
-func publicURL(resource *resourcev1.Resource) string {
-	domains := resource.GetDomains()
-	if len(domains) == 0 {
-		return ""
+func publicURL(resource *resourcev1.Resource, environmentID string) string {
+	for _, domain := range resource.GetDomains() {
+		if domain.GetEnvironmentId() == environmentID {
+			return "https://" + domain.GetDomain()
+		}
 	}
-	return "https://" + domains[0].GetDomain()
+	return "none"
 }
