@@ -22,7 +22,7 @@ import { OutcomeBadge } from "./OutcomeBadge";
 import { ALL, OUTCOME_FILTERS, durationLabel, filterOutcomes, runDurationMs, triggerLabel } from "./runs";
 
 const PAGE_SIZE = 25;
-const POLL_MS = 10_000;
+const RUNS_POLL_MS = 10_000;
 
 export const RUN_PARAMS = {
 	run: parseAsString,
@@ -146,7 +146,7 @@ export function CronRuns({
 	const listed = useQuery(
 		listCronRuns,
 		{ ...request, pageToken: state.runPage.at(-1) ?? "" },
-		{ placeholderData: keepPreviousData, refetchInterval: POLL_MS },
+		{ placeholderData: keepPreviousData, refetchInterval: RUNS_POLL_MS },
 	);
 	const pager = tokenPager(state.runPage, listed.data?.nextPageToken ?? "", (page) => void setState({ runPage: page }));
 	const runs = listed.data?.runs ?? [];

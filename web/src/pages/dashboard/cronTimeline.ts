@@ -23,10 +23,7 @@ function percentAt(ms: number, nowMs: number): number {
 	return 50 + ((ms - nowMs) / WINDOW_MS) * 50;
 }
 
-/**
- * The last 24 hours of runs, one mark per bucket, and the next 24 hours of scheduled times on one line.
- * Past `MAX_TICKS` scheduled times the line shows one block per hour.
- */
+/** The last 24 hours of runs by bucket and the next 24 hours of scheduled times, hour blocks past `MAX_TICKS` times. */
 export function timelineTicks(
 	buckets: readonly CronRunBucket[],
 	bucketCount: number,

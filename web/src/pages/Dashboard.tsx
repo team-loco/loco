@@ -145,6 +145,7 @@ export function Dashboard() {
 						hrefFor={hrefFor}
 					/>
 					<CronsSection
+						key={active.id}
 						orgId={orgId}
 						workspaceId={workspaceId}
 						environmentId={active.id}

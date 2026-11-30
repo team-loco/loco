@@ -201,7 +201,7 @@ export function CronPage({
 		bucketCount: BUCKETS[chartRange],
 		nowMs,
 	});
-	const activity = activityQuery.data?.crons[0];
+	const activity = activityQuery.data?.crons.find((c) => c.resourceId === resource.id);
 	const last = activity?.lastFinishedRun ?? snapshot.last;
 	const upcoming = (activity?.nextRuns ?? []).map((t) => maybeTsMs(t) ?? 0);
 	const state = cronState(paused, snapshot.actives, last);
@@ -214,6 +214,8 @@ export function CronPage({
 	const nextLabel = upcoming[0] === undefined ? "" : formatDateTime(upcoming[0], false, false, pref);
 	const pausedBy = activity?.pause?.pausedBy;
 	const pausedAt = maybeTsMs(activity?.pause?.pausedAt);
+	const healthShowsPause = state === "paused" && environment?.status === ResourceStatus.PAUSED;
+	const showRunState = state !== "scheduled" && !healthShowsPause;
 	const incidentLogsHref = (run: CronRun) => {
 		const span = logWindow(maybeTsMs(run.startedAt), maybeTsMs(run.finishedAt), nowMs);
 		return runLogsLink(run.id, span.from, span.to);
@@ -259,9 +261,7 @@ export function CronPage({
 							Cron
 						</span>
 						<ResourceStatusBadge status={environment?.status} />
-						{state !== "scheduled" && !(state === "paused" && environment?.status === ResourceStatus.PAUSED) && (
-							<StatusBadge {...CRON_STATE_STYLE[state]} />
-						)}
+						{showRunState && <StatusBadge {...CRON_STATE_STYLE[state]} />}
 					</div>
 					{(resource.description ?? "") !== "" && <p className="m-0 text-[13.5px] text-fg2">{resource.description}</p>}
 					{tab === "settings" && schedule !== "" && (

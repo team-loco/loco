@@ -27,7 +27,7 @@ import { useCronActivity } from "@/pages/cron/useCronActivity";
 import { timelineTicks } from "./cronTimeline";
 import { ALL, viewAllSearch } from "./resourceRows";
 
-const POLL_MS = 15_000;
+const CRON_LIST_POLL_MS = 15_000;
 const MAX_CRONS = 50;
 const DAY_MS = 86_400_000;
 const PAST_BUCKETS = 200;
@@ -91,6 +91,27 @@ function lastText(run: CronRun | undefined): string {
 	if (run === undefined) return "No runs yet";
 	const kind = runKind(run);
 	return kind === "fail" && run.exitCode !== undefined ? `Failed, exit ${run.exitCode.toString()}` : MARK_LABEL[kind];
+}
+
+/** The next run column: the time and how far off, or Paused and who paused it. */
+function nextCell(
+	activity: CronActivity | undefined,
+	paused: boolean,
+	nowMs: number,
+	pref: ReturnType<typeof useTimePreferences>,
+): { text: string; sub: string } {
+	if (paused) {
+		const pausedAt = maybeTsMs(activity?.pause?.pausedAt);
+		const pausedBy = activity?.pause?.pausedBy;
+		const sub = [
+			pausedBy === undefined ? "" : `by ${principalLabel(pausedBy)}`,
+			pausedAt === undefined ? "" : relativeLabel(pausedAt, nowMs),
+		];
+		return { text: "Paused", sub: sub.filter((s) => s !== "").join(", ") };
+	}
+	const next = maybeTsMs(activity?.nextRuns[0]);
+	if (next === undefined) return { text: "—", sub: "" };
+	return { text: formatDateTime(next, false, false, pref), sub: relativeLabel(next, nowMs) };
 }
 
 function columns(
@@ -183,27 +204,11 @@ function columns(
 			size: 150,
 			meta: { fit: true },
 			cell: ({ row }) => {
-				const activity = activities.get(row.original.id);
-				const next = maybeTsMs(activity?.nextRuns[0]);
-				const pausedAt = maybeTsMs(activity?.pause?.pausedAt);
-				const pausedBy = activity?.pause?.pausedBy;
-				const pausedNote = [
-					pausedBy === undefined ? "" : `by ${principalLabel(pausedBy)}`,
-					pausedAt === undefined ? "" : relativeLabel(pausedAt, nowMs),
-				]
-					.filter((s) => s !== "")
-					.join(", ");
-				const paused = pausedOf(row.original);
+				const { text, sub } = nextCell(activities.get(row.original.id), pausedOf(row.original), nowMs, pref);
 				return (
 					<div className="flex min-w-0 flex-col gap-0.5">
-						<CellText
-							text={paused ? "Paused" : next === undefined ? "—" : formatDateTime(next, false, false, pref)}
-							className="font-mono text-[12.5px]"
-						/>
-						<CellText
-							text={paused ? pausedNote : next === undefined ? "" : relativeLabel(next, nowMs)}
-							className="text-[12px] text-fg3"
-						/>
+						<CellText text={text} className="font-mono text-[12.5px]" />
+						<CellText text={sub} className="text-[12px] text-fg3" />
 					</div>
 				);
 			},
@@ -237,7 +242,7 @@ export function CronsSection({
 			pageSize: MAX_CRONS,
 			includeTotalCount: true,
 		},
-		{ placeholderData: keepPreviousData, refetchInterval: POLL_MS },
+		{ placeholderData: keepPreviousData, refetchInterval: CRON_LIST_POLL_MS },
 	);
 	const crons = listed.data?.resources ?? [];
 	const { query: activity } = useCronActivity({

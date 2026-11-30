@@ -175,8 +175,8 @@ export function axisLabel(ms: number): string {
 	return `${(ms / HOUR_MS).toString()}h`;
 }
 
-/** How many buckets split each range into bars wide enough to read. */
 /** The range the chart opens on. */
 export const DEFAULT_RANGE: RangeValue = "24h";
 
+/** How many buckets split each range into bars wide enough to read. */
 export const BUCKETS: Record<RangeValue, number> = { "24h": 96, "7d": 84, "30d": 60 };

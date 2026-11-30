@@ -23,7 +23,7 @@ import { logLevel } from "@/pages/observability/query";
 import { OutcomeBadge } from "./OutcomeBadge";
 import { durationLabel, isActiveOutcome, logWindow, missedReasonLabel, runDurationMs, triggerLabel } from "./runs";
 
-const POLL_MS = 5_000;
+const ACTIVE_RUN_POLL_MS = 5_000;
 const LOG_LINES = 200;
 
 function Fact({ term, children }: { term: string; children: React.ReactNode }) {
@@ -294,7 +294,7 @@ export function CronRunSheet({
 		{
 			enabled: runId !== null,
 			refetchInterval: (q) =>
-				q.state.data?.run !== undefined && isActiveOutcome(q.state.data.run.outcome) ? POLL_MS : false,
+				q.state.data?.run !== undefined && isActiveOutcome(q.state.data.run.outcome) ? ACTIVE_RUN_POLL_MS : false,
 		},
 	);
 	const run = query.data?.run;

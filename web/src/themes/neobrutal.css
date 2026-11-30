@@ -804,6 +804,10 @@
 [data-theme="neobrutal"] :is([data-slot="cron-bar"] > span, [data-slot="cron-tick"], [data-slot="cron-swatch"]) {
 	box-shadow: 0 0 0 1.5px var(--ink);
 }
+[data-theme="neobrutal"] [data-slot="cron-bar"][data-selected] > span {
+	outline: 2px solid var(--ink);
+	outline-offset: 3px;
+}
 [data-theme="neobrutal"] [data-slot="cron-now"] {
 	background: var(--ink);
 	opacity: 1;

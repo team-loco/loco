@@ -154,7 +154,7 @@ export function CronChart({
 								? "—"
 								: `${stats.successRate === 100 ? "100" : stats.successRate.toFixed(1)}%`
 						}
-						sub={`last ${range}`}
+						sub={`last ${range}, retries count as success`}
 						bad={stats.successRate !== undefined && stats.successRate < 95}
 					/>
 					<Stat
