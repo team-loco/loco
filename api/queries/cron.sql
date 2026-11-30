@@ -84,8 +84,8 @@ ON CONFLICT (run_id, pod_uid) DO UPDATE SET
 
 -- name: InsertMissedCronRuns :many
 -- Records the scheduled times a placement missed. It skips times already recorded as a run or
--- missed, and times older than the keep-th newest finished or missed run, which history pruning
--- has deleted or would delete. A still_running time names the run whose Job was still going, when that
+-- missed, and times no newer than the keep-th newest finished or missed run, which history pruning
+-- has deleted or would delete; at a tie it skips, since pruning may have kept another region's run. A still_running time names the run whose Job was still going, when that
 -- run is saved. Returns, per reason, the first and last new time and how many there are.
 WITH cutoff AS (
     SELECT (SELECT kept.scheduled_at FROM cron_runs kept
@@ -109,7 +109,7 @@ FROM (
            unnest(sqlc.arg(reasons)::text[]) AS reason,
            unnest(sqlc.arg(blocked_by_job_names)::text[]) AS blocked_by
 ) AS m, cutoff
-WHERE cutoff.at IS NULL OR m.scheduled_at >= cutoff.at
+WHERE cutoff.at IS NULL OR m.scheduled_at > cutoff.at
 ON CONFLICT (resource_id, environment_id, cluster_id, scheduled_at) WHERE trigger = 'schedule' DO NOTHING
 RETURNING scheduled_at, missed_reason
 )

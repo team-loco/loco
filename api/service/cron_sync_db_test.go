@@ -383,6 +383,43 @@ func TestCronRunHistoryKeepsARunningRunAndTheNewestFinishedOneBehindMissedRuns(t
 	}
 }
 
+func TestAReplayedMissedReportSkipsATimePrunedAtATieWithAnotherRegion(t *testing.T) {
+	t.Parallel()
+	f := newCronFixture(t)
+	ctx := context.Background()
+	f.limitRunHistory(t, 3)
+	tick := time.Now().Truncate(time.Minute)
+	ticks := []*agentv1.CronMissedTick{
+		missedTick(tick, deploymentv1.CronMissedReason_CRON_MISSED_REASON_CLUSTER_DOWN, ""),
+		missedTick(tick.Add(time.Minute), deploymentv1.CronMissedReason_CRON_MISSED_REASON_CLUSTER_DOWN, ""),
+	}
+	f.recordMissed(t, ticks...)
+	for _, tk := range ticks {
+		if _, err := f.pool.Exec(ctx, `
+INSERT INTO cron_runs (resource_id, environment_id, cluster_id, region, trigger, scheduled_at, outcome, missed_reason)
+VALUES ($1, $2, $3, 'us-va-1', 'schedule', $4, 'missed', 'cluster_down')`,
+			f.resourceID, f.envID, f.otherCluster, tk.GetScheduledAt().AsTime()); err != nil {
+			t.Fatalf("record another region's missed run: %v", err)
+		}
+	}
+	if _, err := f.queries.PruneCronRunHistory(ctx, genDb.PruneCronRunHistoryParams{
+		ResourceID: f.resourceID, EnvironmentID: f.envID, Keep: 3,
+	}); err != nil {
+		t.Fatalf("prune: %v", err)
+	}
+
+	f.recordMissed(t, ticks...)
+	if n := len(f.runs(t)); n != 3 {
+		t.Fatalf("runs = %d, want the 3 kept and no pruned time brought back", n)
+	}
+	if n := f.count(
+		t,
+		`SELECT count(*) FROM events WHERE resource_id = $1 AND type = '`+events.CronRunMissed+`'`,
+	); n != 1 {
+		t.Fatalf("cron.run.missed events = %d, want the first report's only", n)
+	}
+}
+
 func TestDeploymentHistoryKeepsTheVersionOfAnUnfinishedRun(t *testing.T) {
 	t.Parallel()
 	f := newCronFixture(t)

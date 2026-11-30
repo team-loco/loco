@@ -222,8 +222,8 @@ type Querier interface {
 	InsertEnvironmentKey(ctx context.Context, arg InsertEnvironmentKeyParams) (EnvironmentKey, error)
 	InsertEvent(ctx context.Context, arg InsertEventParams) (int64, error)
 	// Records the scheduled times a placement missed. It skips times already recorded as a run or
-	// missed, and times older than the keep-th newest finished or missed run, which history pruning
-	// has deleted or would delete. A still_running time names the run whose Job was still going, when that
+	// missed, and times no newer than the keep-th newest finished or missed run, which history pruning
+	// has deleted or would delete; at a tie it skips, since pruning may have kept another region's run. A still_running time names the run whose Job was still going, when that
 	// run is saved. Returns, per reason, the first and last new time and how many there are.
 	InsertMissedCronRuns(ctx context.Context, arg InsertMissedCronRunsParams) ([]InsertMissedCronRunsRow, error)
 	IsBuildDigestLive(ctx context.Context, arg IsBuildDigestLiveParams) (bool, error)
