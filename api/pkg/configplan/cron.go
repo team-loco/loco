@@ -1,7 +1,6 @@
 package configplan
 
 import (
-	"fmt"
 	"maps"
 	"strconv"
 	"time"
@@ -82,19 +81,9 @@ func flattenCron(cron *Cron, fields map[string]string) {
 // validateSchedule checks that a cron job's schedule parses in its time zone and leaves at least
 // minInterval seconds between runs.
 func validateSchedule(name string, cron *Cron, minInterval int32, now time.Time) []Error {
-	parsed, err := locoControllerV1.ParseCronSchedule(cron.Schedule, cron.Timezone)
-	if err != nil {
-		return []Error{{Service: name, Path: pathSchedule, Err: err}}
-	}
 	limit := time.Duration(minInterval) * time.Second
-	if shortest := parsed.ShortestInterval(now); shortest < limit {
-		tooOften := fmt.Errorf(
-			"%w: it runs every %s and the shortest interval allowed is %s",
-			ErrScheduleTooOften,
-			shortest,
-			limit,
-		)
-		return []Error{{Service: name, Path: pathSchedule, Err: tooOften}}
+	if err := locoControllerV1.ValidateCronSchedule(cron.Schedule, cron.Timezone, limit, now); err != nil {
+		return []Error{{Service: name, Path: pathSchedule, Err: err}}
 	}
 	return nil
 }

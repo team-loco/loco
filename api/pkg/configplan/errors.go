@@ -18,7 +18,6 @@ var (
 	)
 	ErrImageUnresolved  = errors.New("image could not be resolved")
 	ErrImageNotResolved = errors.New("no resolution was supplied for the image")
-	ErrScheduleTooOften = errors.New("the schedule runs more often than allowed")
 	ErrKindChanged      = errors.New(
 		"the workspace has a resource of another kind with this name; rename one, or delete it first",
 	)

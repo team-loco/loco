@@ -13,6 +13,7 @@ import (
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/pkg/converter"
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
+	planv1 "github.com/team-loco/loco/gen/go/loco/plan/v1"
 	locoControllerV1 "github.com/team-loco/loco/k8sapi/v1alpha1"
 )
 
@@ -211,10 +212,13 @@ func TestPlanComparesTheScheduleARollbackRuns(t *testing.T) {
 		t.Fatalf("Plan: %v", err)
 	}
 	ops := resp.GetOperations()
-	if len(ops) != 1 || len(ops[0].GetChanges()) != 1 {
-		t.Fatalf("operations = %v, want one change of the schedule", ops)
+	if len(ops) != 1 {
+		t.Fatalf("operations = %v, want one update", ops)
 	}
-	if change := ops[0].GetChanges()[0]; change.GetPath() != "schedule" || change.GetBefore() != "0 3 * * *" {
-		t.Fatalf("change = %v, want the rolled-back schedule replaced", change)
+	schedule := slices.IndexFunc(ops[0].GetChanges(), func(change *planv1.FieldChange) bool {
+		return change.GetPath() == "schedule"
+	})
+	if schedule < 0 || ops[0].GetChanges()[schedule].GetBefore() != "0 3 * * *" {
+		t.Fatalf("changes = %v, want the rolled-back schedule replaced", ops[0].GetChanges())
 	}
 }

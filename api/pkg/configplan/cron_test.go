@@ -9,6 +9,7 @@ import (
 	"github.com/team-loco/loco/api/pkg/converter"
 	"github.com/team-loco/loco/internal/locofile"
 	"github.com/team-loco/loco/internal/observabilityconfig"
+	locoControllerV1 "github.com/team-loco/loco/k8sapi/v1alpha1"
 )
 
 const (
@@ -130,7 +131,7 @@ func TestCronScheduleIsCheckedAgainstTheSmallestInterval(t *testing.T) {
 	cron.Schedule = "* * * * *"
 	in := cronInput(map[string]locofile.Cron{backupCron: cron})
 	in.Defaults.CronMinInterval = 300
-	planErr := onlyError(t, compute(t, in), ErrScheduleTooOften)
+	planErr := onlyError(t, compute(t, in), locoControllerV1.ErrCronScheduleTooOften)
 	if planErr.Path != pathSchedule {
 		t.Fatalf("path = %q, want %q", planErr.Path, pathSchedule)
 	}
