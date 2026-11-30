@@ -6,6 +6,8 @@ import (
 	"github.com/google/uuid"
 
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
+	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
+	secretv1 "github.com/team-loco/loco/gen/go/loco/secret/v1"
 )
 
 func TestCronJobSendsTheEnvironmentsCurrentSecretValues(t *testing.T) {
@@ -38,6 +40,38 @@ func TestCronJobSendsTheEnvironmentsCurrentSecretValues(t *testing.T) {
 	f.redeployCron(t, first, deploymentv1.DeploymentTrigger_DEPLOYMENT_TRIGGER_ROLLBACK)
 	if got := f.sentSecret(t, server); got != "third" {
 		t.Fatalf("a rollback after a secret edit sends %q, want %q", got, "third")
+	}
+}
+
+func TestSecretUsersIncludeCronType(t *testing.T) {
+	t.Parallel()
+	f := newCronJobFixture(t)
+	provider := newTestKeyProvider(t, "k1")
+	f.storeSecret(t, provider, databaseURLName, "first")
+	f.deployCron(t, &deploymentv1.CronDeploymentSpec{
+		Build: &deploymentv1.BuildSource{Type: buildSourceTypeImage, Image: testPublicImage},
+		Env:   secretEnvOf([]string{databaseURLName}),
+	})
+	server := f.secretServer(provider)
+	changed, err := server.SetSecrets(f.ctx, &secretv1.SetSecretsRequest{
+		EnvironmentId: f.envID.String(), Values: map[string]string{databaseURLName: "second"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	listed, err := server.ListSecrets(f.ctx, &secretv1.ListSecretsRequest{EnvironmentId: f.envID.String()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, users := range [][]*secretv1.SecretUser{changed.GetUsedBy(), listed.GetSecrets()[0].GetUsedBy()} {
+		if len(users) != 1 {
+			t.Fatalf("secret users = %v, want one cron job", users)
+		}
+		user := users[0]
+		if user.GetResourceId() != f.resourceID.String() ||
+			user.GetResourceType() != resourcev1.ResourceType_RESOURCE_TYPE_CRON {
+			t.Fatalf("secret user = %v, want cron job %s", user, f.resourceID)
+		}
 	}
 }
 

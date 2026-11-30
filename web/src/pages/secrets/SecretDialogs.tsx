@@ -1,3 +1,4 @@
+import type { SecretUser } from "@gen/loco/secret/v1/secret_pb";
 import { useMutation } from "@connectrpc/connect-query";
 import { InlineCode, withCode } from "@/components/design/InlineCode";
 import { setSecrets } from "@gen/loco/secret/v1/secret-SecretService_connectquery";
@@ -32,7 +33,7 @@ export function SecretDialog({
 	environmentId: string;
 	environmentName: string;
 	name: string | null;
-	users: string[];
+	users: SecretUser[];
 	existing: ReadonlySet<string>;
 	onClose: () => void;
 	onSaved: () => void;

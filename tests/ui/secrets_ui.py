@@ -164,9 +164,7 @@ WHERE resource_id='{resource}';""",
     dialog = page.get_by_role("dialog", name="Update DATABASE_URL")
     expect(
         dialog.get_by_text(
-            f"Read by {name}. Services get the new value on their next deploy or restart. "
-            "Cron jobs get it when you deploy, change their settings, use Run now, pause or resume them.",
-            exact=True,
+            f"{name} gets the new value on its next deploy or restart.", exact=True
         )
     ).to_be_visible()
     dialog.get_by_label("Value", exact=True).fill("postgres://app:rotated@db/app")

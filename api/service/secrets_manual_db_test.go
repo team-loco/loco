@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	genDb "github.com/team-loco/loco/api/gen/db"
+	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
 	secretv1 "github.com/team-loco/loco/gen/go/loco/secret/v1"
 )
 
@@ -32,6 +33,9 @@ func TestSavingSecretsReportsTheirUsersAndRestartSendsCurrentValues(t *testing.T
 	if users := response.GetUsedBy(); len(users) != 1 || users[0].GetResourceId() != f.resourceID.String() ||
 		users[0].GetResourceSlug() != deployFixtureService {
 		t.Fatalf("used by = %v, want only %s", users, deployFixtureService)
+	}
+	if got := response.GetUsedBy()[0].GetResourceType(); got != resourcev1.ResourceType_RESOURCE_TYPE_SERVICE {
+		t.Fatalf("resource type = %v, want service", got)
 	}
 	if identical := set(map[string]string{databaseURL: stripeValue}); len(identical.GetUsedBy()) != 0 {
 		t.Fatalf("identical value used by = %v, want none", identical.GetUsedBy())

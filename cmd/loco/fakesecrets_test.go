@@ -165,8 +165,13 @@ func (f *fakeAPI) authorizeSecrets(ctx context.Context, procedure, environmentID
 func (p *fakePlatform) secretUsers(names []string) []*secretv1.SecretUser {
 	users := make([]*secretv1.SecretUser, 0, len(names))
 	for _, name := range names {
-		id, _ := p.resourceID(name)
-		users = append(users, &secretv1.SecretUser{ResourceId: id, ResourceSlug: name})
+		for _, resource := range p.resources {
+			if resource.GetSlug() == name {
+				users = append(users, &secretv1.SecretUser{
+					ResourceId: resource.GetId(), ResourceSlug: name, ResourceType: resource.GetType(),
+				})
+			}
+		}
 	}
 	return users
 }

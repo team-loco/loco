@@ -28,6 +28,7 @@ import (
 	"github.com/team-loco/loco/api/pkg/secretkeys"
 	"github.com/team-loco/loco/api/pkg/varref"
 	configv1 "github.com/team-loco/loco/gen/go/loco/config/v1"
+	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
 	secretv1 "github.com/team-loco/loco/gen/go/loco/secret/v1"
 	"github.com/team-loco/loco/internal/rpcerr"
 )
@@ -380,9 +381,10 @@ func (t secretTarget) action(name string, names []string, revision int64) audit.
 
 // secretUser is a resource with the secrets its latest deployment in an environment reads.
 type secretUser struct {
-	id      uuid.UUID
-	slug    string
-	secrets []string
+	id           uuid.UUID
+	slug         string
+	resourceType resourcev1.ResourceType
+	secrets      []string
 }
 
 func secretUsers(ctx context.Context, q genDb.Querier, env genDb.Environment) ([]secretUser, error) {
@@ -393,7 +395,13 @@ func secretUsers(ctx context.Context, q genDb.Querier, env genDb.Environment) ([
 	users := make([]secretUser, 0, len(targets))
 	for _, target := range targets {
 		if names := varref.SecretNames(target.secretEnv); len(names) > 0 {
-			users = append(users, secretUser{id: target.id, slug: target.slug, secrets: names})
+			resourceType := resourcev1.ResourceType_RESOURCE_TYPE_SERVICE
+			if target.cron {
+				resourceType = resourcev1.ResourceType_RESOURCE_TYPE_CRON
+			}
+			users = append(users, secretUser{
+				id: target.id, slug: target.slug, resourceType: resourceType, secrets: names,
+			})
 		}
 	}
 	return users, nil
@@ -404,7 +412,9 @@ func usersOf(users []secretUser, names []string) []*secretv1.SecretUser {
 	out := []*secretv1.SecretUser{}
 	for _, user := range users {
 		if slices.ContainsFunc(names, func(name string) bool { return slices.Contains(user.secrets, name) }) {
-			out = append(out, &secretv1.SecretUser{ResourceId: user.id.String(), ResourceSlug: user.slug})
+			out = append(out, &secretv1.SecretUser{
+				ResourceId: user.id.String(), ResourceSlug: user.slug, ResourceType: user.resourceType,
+			})
 		}
 	}
 	return out

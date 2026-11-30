@@ -1,7 +1,8 @@
 import { create } from "@bufbuild/protobuf";
 import { textOf } from "@/lib/node-text";
 import { describe, expect, test } from "bun:test";
-import { SecretSchema } from "@gen/loco/secret/v1/secret_pb";
+import { ResourceType } from "@gen/loco/resource/v1/resource_pb";
+import { SecretSchema, SecretUserSchema } from "@gen/loco/secret/v1/secret_pb";
 
 import { deleteBlocked, importPreview, matchesSearch, secretHint, secretNameProblem } from "./secrets";
 
@@ -17,14 +18,41 @@ describe("secretNameProblem", () => {
 });
 
 describe("secretHint", () => {
+	const api = create(SecretUserSchema, {
+		resourceSlug: "api",
+		resourceType: ResourceType.SERVICE,
+	});
+	const web = create(SecretUserSchema, {
+		resourceSlug: "web",
+		resourceType: ResourceType.SERVICE,
+	});
+	const cron = create(SecretUserSchema, {
+		resourceSlug: "nightly-backup",
+		resourceType: ResourceType.CRON,
+	});
+	const secondCron = create(SecretUserSchema, {
+		resourceSlug: "cleanup",
+		resourceType: ResourceType.CRON,
+	});
 	test("shows the reference for a new secret and who gets an updated value", () => {
 		expect(textOf(secretHint("", [], false))).toBe("Refer to it from a resource’s variables as ${{ secrets.NAME }}.");
 		expect(textOf(secretHint("API_KEY", [], true))).toBe("No resource refers to it yet.");
-		expect(textOf(secretHint("API_KEY", ["api"], true))).toBe(
-			"Read by api. Services get the new value on their next deploy or restart. Cron jobs get it when you deploy, change their settings, use Run now, pause or resume them.",
+		expect(textOf(secretHint("API_KEY", [api], true))).toBe("api gets the new value on its next deploy or restart.");
+		expect(textOf(secretHint("API_KEY", [api, web], true))).toBe(
+			"api and web get the new value on their next deploy or restart.",
 		);
-		expect(textOf(secretHint("API_KEY", ["api", "nightly-backup"], true))).toBe(
-			"Read by api and nightly-backup. Services get the new value on their next deploy or restart. Cron jobs get it when you deploy, change their settings, use Run now, pause or resume them.",
+	});
+	test("explains cron-only updates", () => {
+		expect(textOf(secretHint("API_KEY", [cron], true))).toBe(
+			"nightly-backup gets the new value on its next run after a deploy, settings change, Run now, pause or resume.",
+		);
+		expect(textOf(secretHint("API_KEY", [cron, secondCron], true))).toBe(
+			"nightly-backup and cleanup get the new value on their next run after a deploy, settings change, Run now, pause or resume.",
+		);
+	});
+	test("names services and cron jobs with their applicable actions", () => {
+		expect(textOf(secretHint("API_KEY", [api, cron], true))).toBe(
+			"api gets the new value on its next deploy or restart. nightly-backup gets the new value on its next run after a deploy, settings change, Run now, pause or resume.",
 		);
 	});
 });
@@ -57,7 +85,10 @@ describe("importPreview", () => {
 
 describe("matchesSearch", () => {
 	test("matches the name or a resource that uses the secret", () => {
-		const secret = create(SecretSchema, { name: "DATABASE_URL", usedBy: [{ resourceSlug: "worker" }] });
+		const secret = create(SecretSchema, {
+			name: "DATABASE_URL",
+			usedBy: [{ resourceSlug: "worker" }],
+		});
 		expect(matchesSearch(secret, "database")).toBe(true);
 		expect(matchesSearch(secret, "work")).toBe(true);
 		expect(matchesSearch(secret, "web")).toBe(false);

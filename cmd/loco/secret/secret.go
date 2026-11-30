@@ -6,6 +6,7 @@ import (
 
 	"github.com/spf13/cobra"
 	"github.com/team-loco/loco/cmd/loco/cmdutil"
+	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
 	secretv1 "github.com/team-loco/loco/gen/go/loco/secret/v1"
 )
 
@@ -70,14 +71,26 @@ func setSecrets(ctx context.Context, cmd *cobra.Command, values map[string]strin
 	for _, v := range versions {
 		fmt.Fprintf(out, "  %s v%d\n", v.GetName(), v.GetVersion())
 	}
-	if len(resp.GetUsedBy()) == 0 {
-		return nil
-	}
-	fmt.Fprintln(out, "These resources read a changed value:")
+	var services, crons []string
 	for _, user := range resp.GetUsedBy() {
-		fmt.Fprintf(out, "  %s\n", user.GetResourceSlug())
+		if user.GetResourceType() == resourcev1.ResourceType_RESOURCE_TYPE_CRON {
+			crons = append(crons, user.GetResourceSlug())
+		} else {
+			services = append(services, user.GetResourceSlug())
+		}
 	}
-	fmt.Fprintln(out, "Services get the new value on their next deploy or restart.")
-	fmt.Fprintln(out, "Cron jobs get it when you deploy, change their settings, use Run now, pause or resume them.")
+	if len(services) > 0 {
+		fmt.Fprintln(out, "These services read a changed value and get it on their next deploy or restart:")
+		for _, slug := range services {
+			fmt.Fprintf(out, "  loco resource restart %s --env %s\n", slug, t.Environment.GetSlug())
+		}
+	}
+	if len(crons) > 0 {
+		fmt.Fprintln(out, "These cron jobs read a changed value:")
+		fmt.Fprintln(out, "They get it on their next run after a deploy, settings change, Run now, pause or resume.")
+		for _, slug := range crons {
+			fmt.Fprintf(out, "  loco resource run %s --env %s\n", slug, t.Environment.GetSlug())
+		}
+	}
 	return nil
 }

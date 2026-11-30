@@ -1,4 +1,5 @@
-import type { Secret } from "@gen/loco/secret/v1/secret_pb";
+import { ResourceType } from "@gen/loco/resource/v1/resource_pb";
+import type { Secret, SecretUser } from "@gen/loco/secret/v1/secret_pb";
 import type { ReactNode } from "react";
 
 import { InlineCodeList, withCode } from "@/components/design/InlineCode";
@@ -17,14 +18,29 @@ export function secretNameProblem(name: string, taken: boolean, env: string): Re
 }
 
 /** The note under the value of a secret being created or updated. */
-export function secretHint(name: string, users: string[], updating: boolean): ReactNode {
+export function secretHint(name: string, users: SecretUser[], updating: boolean): ReactNode {
 	if (!updating)
 		return withCode`Refer to it from a resource’s variables as ${referenceOf("secrets", name === "" ? "NAME" : name)}.`;
 	if (users.length === 0) return "No resource refers to it yet.";
+	const services = users.filter((user) => user.resourceType === ResourceType.SERVICE).map((user) => user.resourceSlug);
+	const crons = users.filter((user) => user.resourceType === ResourceType.CRON).map((user) => user.resourceSlug);
+	const oneService = services.length === 1;
+	const oneCron = crons.length === 1;
 	return (
 		<>
-			Read by <InlineCodeList names={users} />. Services get the new value on their next deploy or restart. Cron jobs
-			get it when you deploy, change their settings, use Run now, pause or resume them.
+			{services.length > 0 && (
+				<>
+					<InlineCodeList names={services} /> {oneService ? "gets" : "get"} the new value on{" "}
+					{oneService ? "its" : "their"} next deploy or restart.
+				</>
+			)}
+			{services.length > 0 && crons.length > 0 && " "}
+			{crons.length > 0 && (
+				<>
+					<InlineCodeList names={crons} /> {oneCron ? "gets" : "get"} the new value on {oneCron ? "its" : "their"} next
+					run after a deploy, settings change, Run now, pause or resume.
+				</>
+			)}
 		</>
 	);
 }

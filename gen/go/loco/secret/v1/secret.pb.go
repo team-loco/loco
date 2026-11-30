@@ -8,6 +8,7 @@ package secretv1
 
 import (
 	_ "buf.build/gen/go/bufbuild/protovalidate/protocolbuffers/go/buf/validate"
+	v1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	timestamppb "google.golang.org/protobuf/types/known/timestamppb"
@@ -134,8 +135,7 @@ type SetSecretsResponse struct {
 	state    protoimpl.MessageState `protogen:"open.v1"`
 	Revision int64                  `protobuf:"varint,1,opt,name=revision,proto3" json:"revision,omitempty"`
 	Versions []*SecretVersion       `protobuf:"bytes,2,rep,name=versions,proto3" json:"versions,omitempty"`
-	// The resources whose latest deployment reads a name whose value changed, by slug. They get
-	// the new value on their next deploy or restart.
+	// The resources whose latest deployment reads a name whose value changed, with their type.
 	UsedBy        []*SecretUser `protobuf:"bytes,3,rep,name=used_by,json=usedBy,proto3" json:"used_by,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -197,7 +197,8 @@ type SecretUser struct {
 	state      protoimpl.MessageState `protogen:"open.v1"`
 	ResourceId string                 `protobuf:"bytes,1,opt,name=resource_id,json=resourceId,proto3" json:"resource_id,omitempty"`
 	// resource_slug is the slug references and the CLI name the resource by.
-	ResourceSlug  string `protobuf:"bytes,2,opt,name=resource_slug,json=resourceSlug,proto3" json:"resource_slug,omitempty"`
+	ResourceSlug  string          `protobuf:"bytes,2,opt,name=resource_slug,json=resourceSlug,proto3" json:"resource_slug,omitempty"`
+	ResourceType  v1.ResourceType `protobuf:"varint,3,opt,name=resource_type,json=resourceType,proto3,enum=loco.resource.v1.ResourceType" json:"resource_type,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -244,6 +245,13 @@ func (x *SecretUser) GetResourceSlug() string {
 		return x.ResourceSlug
 	}
 	return ""
+}
+
+func (x *SecretUser) GetResourceType() v1.ResourceType {
+	if x != nil {
+		return x.ResourceType
+	}
+	return v1.ResourceType(0)
 }
 
 // DeleteSecretsRequest removes names from one environment.
@@ -648,7 +656,7 @@ var File_loco_secret_v1_secret_proto protoreflect.FileDescriptor
 
 const file_loco_secret_v1_secret_proto_rawDesc = "" +
 	"\n" +
-	"\x1bloco/secret/v1/secret.proto\x12\x0eloco.secret.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xe8\x01\n" +
+	"\x1bloco/secret/v1/secret.proto\x12\x0eloco.secret.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x1floco/resource/v1/resource.proto\"\xe8\x01\n" +
 	"\x11SetSecretsRequest\x12/\n" +
 	"\x0eenvironment_id\x18\x02 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\renvironmentId\x12g\n" +
 	"\x06values\x18\x03 \x03(\v2-.loco.secret.v1.SetSecretsRequest.ValuesEntryB \xbaH\x1d\x9a\x01\x1a\b\x01\"\x16r\x142\x12^[A-Z_][A-Z0-9_]*$R\x06values\x1a9\n" +
@@ -661,12 +669,13 @@ const file_loco_secret_v1_secret_proto_rawDesc = "" +
 	"\x12SetSecretsResponse\x12\x1a\n" +
 	"\brevision\x18\x01 \x01(\x03R\brevision\x129\n" +
 	"\bversions\x18\x02 \x03(\v2\x1d.loco.secret.v1.SecretVersionR\bversions\x123\n" +
-	"\aused_by\x18\x03 \x03(\v2\x1a.loco.secret.v1.SecretUserR\x06usedBy\"R\n" +
+	"\aused_by\x18\x03 \x03(\v2\x1a.loco.secret.v1.SecretUserR\x06usedBy\"\x97\x01\n" +
 	"\n" +
 	"SecretUser\x12\x1f\n" +
 	"\vresource_id\x18\x01 \x01(\tR\n" +
 	"resourceId\x12#\n" +
-	"\rresource_slug\x18\x02 \x01(\tR\fresourceSlug\"\x7f\n" +
+	"\rresource_slug\x18\x02 \x01(\tR\fresourceSlug\x12C\n" +
+	"\rresource_type\x18\x03 \x01(\x0e2\x1e.loco.resource.v1.ResourceTypeR\fresourceType\"\x7f\n" +
 	"\x14DeleteSecretsRequest\x12/\n" +
 	"\x0eenvironment_id\x18\x02 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\renvironmentId\x126\n" +
 	"\x05names\x18\x03 \x03(\tB \xbaH\x1d\x92\x01\x1a\b\x01\"\x16r\x142\x12^[A-Z_][A-Z0-9_]*$R\x05names\"3\n" +
@@ -726,29 +735,31 @@ var file_loco_secret_v1_secret_proto_goTypes = []any{
 	(*RewrapEnvironmentKeysRequest)(nil),  // 9: loco.secret.v1.RewrapEnvironmentKeysRequest
 	(*RewrapEnvironmentKeysResponse)(nil), // 10: loco.secret.v1.RewrapEnvironmentKeysResponse
 	nil,                                   // 11: loco.secret.v1.SetSecretsRequest.ValuesEntry
-	(*timestamppb.Timestamp)(nil),         // 12: google.protobuf.Timestamp
+	(v1.ResourceType)(0),                  // 12: loco.resource.v1.ResourceType
+	(*timestamppb.Timestamp)(nil),         // 13: google.protobuf.Timestamp
 }
 var file_loco_secret_v1_secret_proto_depIdxs = []int32{
 	11, // 0: loco.secret.v1.SetSecretsRequest.values:type_name -> loco.secret.v1.SetSecretsRequest.ValuesEntry
 	1,  // 1: loco.secret.v1.SetSecretsResponse.versions:type_name -> loco.secret.v1.SecretVersion
 	3,  // 2: loco.secret.v1.SetSecretsResponse.used_by:type_name -> loco.secret.v1.SecretUser
-	12, // 3: loco.secret.v1.Secret.created_at:type_name -> google.protobuf.Timestamp
-	12, // 4: loco.secret.v1.Secret.updated_at:type_name -> google.protobuf.Timestamp
-	3,  // 5: loco.secret.v1.Secret.used_by:type_name -> loco.secret.v1.SecretUser
-	7,  // 6: loco.secret.v1.ListSecretsResponse.secrets:type_name -> loco.secret.v1.Secret
-	0,  // 7: loco.secret.v1.SecretService.SetSecrets:input_type -> loco.secret.v1.SetSecretsRequest
-	4,  // 8: loco.secret.v1.SecretService.DeleteSecrets:input_type -> loco.secret.v1.DeleteSecretsRequest
-	6,  // 9: loco.secret.v1.SecretService.ListSecrets:input_type -> loco.secret.v1.ListSecretsRequest
-	9,  // 10: loco.secret.v1.SecretService.RewrapEnvironmentKeys:input_type -> loco.secret.v1.RewrapEnvironmentKeysRequest
-	2,  // 11: loco.secret.v1.SecretService.SetSecrets:output_type -> loco.secret.v1.SetSecretsResponse
-	5,  // 12: loco.secret.v1.SecretService.DeleteSecrets:output_type -> loco.secret.v1.DeleteSecretsResponse
-	8,  // 13: loco.secret.v1.SecretService.ListSecrets:output_type -> loco.secret.v1.ListSecretsResponse
-	10, // 14: loco.secret.v1.SecretService.RewrapEnvironmentKeys:output_type -> loco.secret.v1.RewrapEnvironmentKeysResponse
-	11, // [11:15] is the sub-list for method output_type
-	7,  // [7:11] is the sub-list for method input_type
-	7,  // [7:7] is the sub-list for extension type_name
-	7,  // [7:7] is the sub-list for extension extendee
-	0,  // [0:7] is the sub-list for field type_name
+	12, // 3: loco.secret.v1.SecretUser.resource_type:type_name -> loco.resource.v1.ResourceType
+	13, // 4: loco.secret.v1.Secret.created_at:type_name -> google.protobuf.Timestamp
+	13, // 5: loco.secret.v1.Secret.updated_at:type_name -> google.protobuf.Timestamp
+	3,  // 6: loco.secret.v1.Secret.used_by:type_name -> loco.secret.v1.SecretUser
+	7,  // 7: loco.secret.v1.ListSecretsResponse.secrets:type_name -> loco.secret.v1.Secret
+	0,  // 8: loco.secret.v1.SecretService.SetSecrets:input_type -> loco.secret.v1.SetSecretsRequest
+	4,  // 9: loco.secret.v1.SecretService.DeleteSecrets:input_type -> loco.secret.v1.DeleteSecretsRequest
+	6,  // 10: loco.secret.v1.SecretService.ListSecrets:input_type -> loco.secret.v1.ListSecretsRequest
+	9,  // 11: loco.secret.v1.SecretService.RewrapEnvironmentKeys:input_type -> loco.secret.v1.RewrapEnvironmentKeysRequest
+	2,  // 12: loco.secret.v1.SecretService.SetSecrets:output_type -> loco.secret.v1.SetSecretsResponse
+	5,  // 13: loco.secret.v1.SecretService.DeleteSecrets:output_type -> loco.secret.v1.DeleteSecretsResponse
+	8,  // 14: loco.secret.v1.SecretService.ListSecrets:output_type -> loco.secret.v1.ListSecretsResponse
+	10, // 15: loco.secret.v1.SecretService.RewrapEnvironmentKeys:output_type -> loco.secret.v1.RewrapEnvironmentKeysResponse
+	12, // [12:16] is the sub-list for method output_type
+	8,  // [8:12] is the sub-list for method input_type
+	8,  // [8:8] is the sub-list for extension type_name
+	8,  // [8:8] is the sub-list for extension extendee
+	0,  // [0:8] is the sub-list for field type_name
 }
 
 func init() { file_loco_secret_v1_secret_proto_init() }

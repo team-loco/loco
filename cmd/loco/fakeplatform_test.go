@@ -165,7 +165,10 @@ func (p *fakePlatform) addResource(name string) {
 		}
 	}
 	id := fmt.Sprintf("00000000-0000-7000-8000-%012d", len(p.resources)+1)
-	res := &resourcev1.Resource{Id: id, WorkspaceId: fakeWorkspaceID, Slug: name, Name: name}
+	res := &resourcev1.Resource{
+		Id: id, WorkspaceId: fakeWorkspaceID, Slug: name, Name: name,
+		Type: resourcev1.ResourceType_RESOURCE_TYPE_SERVICE,
+	}
 	p.resources = append(p.resources, res)
 }
 

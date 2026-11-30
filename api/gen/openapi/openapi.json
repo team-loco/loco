@@ -20830,6 +20830,10 @@
             "type": "string",
             "title": "resource_slug",
             "description": "resource_slug is the slug references and the CLI name the resource by."
+          },
+          "resourceType": {
+            "title": "resource_type",
+            "$ref": "#/components/schemas/loco.resource.v1.ResourceType"
           }
         },
         "title": "SecretUser",
@@ -20896,7 +20900,7 @@
               "$ref": "#/components/schemas/loco.secret.v1.SecretUser"
             },
             "title": "used_by",
-            "description": "The resources whose latest deployment reads a name whose value changed, by slug. They get\n the new value on their next deploy or restart."
+            "description": "The resources whose latest deployment reads a name whose value changed, with their type."
           }
         },
         "title": "SetSecretsResponse",

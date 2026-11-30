@@ -105,8 +105,7 @@ export function SecretsPage({
 		data: shown,
 		getRowId: (secret) => secret.name,
 	});
-	const users = (name: string | null) =>
-		(secrets.find((secret) => secret.name === name)?.usedBy ?? []).map((user) => user.resourceSlug);
+	const users = (name: string | null) => secrets.find((secret) => secret.name === name)?.usedBy ?? [];
 
 	return (
 		<Page className="gap-[22px]">

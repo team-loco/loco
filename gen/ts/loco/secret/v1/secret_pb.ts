@@ -7,13 +7,15 @@ import { fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2
 import { file_buf_validate_validate } from "../../../buf/validate/validate_pb";
 import type { Timestamp, TimestampJson } from "@bufbuild/protobuf/wkt";
 import { file_google_protobuf_timestamp } from "@bufbuild/protobuf/wkt";
+import type { ResourceType, ResourceTypeJson } from "../../resource/v1/resource_pb";
+import { file_loco_resource_v1_resource } from "../../resource/v1/resource_pb";
 import type { Message } from "@bufbuild/protobuf";
 
 /**
  * Describes the file loco/secret/v1/secret.proto.
  */
 export const file_loco_secret_v1_secret: GenFile = /*@__PURE__*/
-  fileDesc("Chtsb2NvL3NlY3JldC92MS9zZWNyZXQucHJvdG8SDmxvY28uc2VjcmV0LnYxIsUBChFTZXRTZWNyZXRzUmVxdWVzdBIgCg5lbnZpcm9ubWVudF9pZBgCIAEoCUIIukgFcgOwAQESXwoGdmFsdWVzGAMgAygLMi0ubG9jby5zZWNyZXQudjEuU2V0U2VjcmV0c1JlcXVlc3QuVmFsdWVzRW50cnlCILpIHZoBGggBIhZyFDISXltBLVpfXVtBLVowLTlfXSokGi0KC1ZhbHVlc0VudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAEiLgoNU2VjcmV0VmVyc2lvbhIMCgRuYW1lGAEgASgJEg8KB3ZlcnNpb24YAiABKAUihAEKElNldFNlY3JldHNSZXNwb25zZRIQCghyZXZpc2lvbhgBIAEoAxIvCgh2ZXJzaW9ucxgCIAMoCzIdLmxvY28uc2VjcmV0LnYxLlNlY3JldFZlcnNpb24SKwoHdXNlZF9ieRgDIAMoCzIaLmxvY28uc2VjcmV0LnYxLlNlY3JldFVzZXIiOAoKU2VjcmV0VXNlchITCgtyZXNvdXJjZV9pZBgBIAEoCRIVCg1yZXNvdXJjZV9zbHVnGAIgASgJImkKFERlbGV0ZVNlY3JldHNSZXF1ZXN0EiAKDmVudmlyb25tZW50X2lkGAIgASgJQgi6SAVyA7ABARIvCgVuYW1lcxgDIAMoCUIgukgdkgEaCAEiFnIUMhJeW0EtWl9dW0EtWjAtOV9dKiQiKQoVRGVsZXRlU2VjcmV0c1Jlc3BvbnNlEhAKCHJldmlzaW9uGAEgASgDIjYKEkxpc3RTZWNyZXRzUmVxdWVzdBIgCg5lbnZpcm9ubWVudF9pZBgCIAEoCUIIukgFcgOwAQEi5AEKBlNlY3JldBIMCgRuYW1lGAEgASgJEg8KB3ZlcnNpb24YAiABKAUSFwoPdXBkYXRlZF9ieV90eXBlGAMgASgJEhUKDXVwZGF0ZWRfYnlfaWQYBCABKAkSLgoKY3JlYXRlZF9hdBgFIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLgoKdXBkYXRlZF9hdBgGIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASKwoHdXNlZF9ieRgHIAMoCzIaLmxvY28uc2VjcmV0LnYxLlNlY3JldFVzZXIiPgoTTGlzdFNlY3JldHNSZXNwb25zZRInCgdzZWNyZXRzGAEgAygLMhYubG9jby5zZWNyZXQudjEuU2VjcmV0IlQKHFJld3JhcEVudmlyb25tZW50S2V5c1JlcXVlc3QSIwoOZW52aXJvbm1lbnRfaWQYASABKAlCC7pICNgBAXIDsAEBEg8KB25ld19kZWsYAiABKAgiZAodUmV3cmFwRW52aXJvbm1lbnRLZXlzUmVzcG9uc2USEQoJcmV3cmFwcGVkGAEgASgFEg8KB3NraXBwZWQYAiABKAUSHwoXc2tpcHBlZF9lbnZpcm9ubWVudF9pZHMYAyADKAkykAMKDVNlY3JldFNlcnZpY2USUwoKU2V0U2VjcmV0cxIhLmxvY28uc2VjcmV0LnYxLlNldFNlY3JldHNSZXF1ZXN0GiIubG9jby5zZWNyZXQudjEuU2V0U2VjcmV0c1Jlc3BvbnNlElwKDURlbGV0ZVNlY3JldHMSJC5sb2NvLnNlY3JldC52MS5EZWxldGVTZWNyZXRzUmVxdWVzdBolLmxvY28uc2VjcmV0LnYxLkRlbGV0ZVNlY3JldHNSZXNwb25zZRJWCgtMaXN0U2VjcmV0cxIiLmxvY28uc2VjcmV0LnYxLkxpc3RTZWNyZXRzUmVxdWVzdBojLmxvY28uc2VjcmV0LnYxLkxpc3RTZWNyZXRzUmVzcG9uc2USdAoVUmV3cmFwRW52aXJvbm1lbnRLZXlzEiwubG9jby5zZWNyZXQudjEuUmV3cmFwRW52aXJvbm1lbnRLZXlzUmVxdWVzdBotLmxvY28uc2VjcmV0LnYxLlJld3JhcEVudmlyb25tZW50S2V5c1Jlc3BvbnNlQjpaOGdpdGh1Yi5jb20vdGVhbS1sb2NvL2xvY28vZ2VuL2dvL2xvY28vc2VjcmV0L3YxO3NlY3JldHYxYgZwcm90bzM", [file_buf_validate_validate, file_google_protobuf_timestamp]);
+  fileDesc("Chtsb2NvL3NlY3JldC92MS9zZWNyZXQucHJvdG8SDmxvY28uc2VjcmV0LnYxIsUBChFTZXRTZWNyZXRzUmVxdWVzdBIgCg5lbnZpcm9ubWVudF9pZBgCIAEoCUIIukgFcgOwAQESXwoGdmFsdWVzGAMgAygLMi0ubG9jby5zZWNyZXQudjEuU2V0U2VjcmV0c1JlcXVlc3QuVmFsdWVzRW50cnlCILpIHZoBGggBIhZyFDISXltBLVpfXVtBLVowLTlfXSokGi0KC1ZhbHVlc0VudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAEiLgoNU2VjcmV0VmVyc2lvbhIMCgRuYW1lGAEgASgJEg8KB3ZlcnNpb24YAiABKAUihAEKElNldFNlY3JldHNSZXNwb25zZRIQCghyZXZpc2lvbhgBIAEoAxIvCgh2ZXJzaW9ucxgCIAMoCzIdLmxvY28uc2VjcmV0LnYxLlNlY3JldFZlcnNpb24SKwoHdXNlZF9ieRgDIAMoCzIaLmxvY28uc2VjcmV0LnYxLlNlY3JldFVzZXIibwoKU2VjcmV0VXNlchITCgtyZXNvdXJjZV9pZBgBIAEoCRIVCg1yZXNvdXJjZV9zbHVnGAIgASgJEjUKDXJlc291cmNlX3R5cGUYAyABKA4yHi5sb2NvLnJlc291cmNlLnYxLlJlc291cmNlVHlwZSJpChREZWxldGVTZWNyZXRzUmVxdWVzdBIgCg5lbnZpcm9ubWVudF9pZBgCIAEoCUIIukgFcgOwAQESLwoFbmFtZXMYAyADKAlCILpIHZIBGggBIhZyFDISXltBLVpfXVtBLVowLTlfXSokIikKFURlbGV0ZVNlY3JldHNSZXNwb25zZRIQCghyZXZpc2lvbhgBIAEoAyI2ChJMaXN0U2VjcmV0c1JlcXVlc3QSIAoOZW52aXJvbm1lbnRfaWQYAiABKAlCCLpIBXIDsAEBIuQBCgZTZWNyZXQSDAoEbmFtZRgBIAEoCRIPCgd2ZXJzaW9uGAIgASgFEhcKD3VwZGF0ZWRfYnlfdHlwZRgDIAEoCRIVCg11cGRhdGVkX2J5X2lkGAQgASgJEi4KCmNyZWF0ZWRfYXQYBSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEi4KCnVwZGF0ZWRfYXQYBiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEisKB3VzZWRfYnkYByADKAsyGi5sb2NvLnNlY3JldC52MS5TZWNyZXRVc2VyIj4KE0xpc3RTZWNyZXRzUmVzcG9uc2USJwoHc2VjcmV0cxgBIAMoCzIWLmxvY28uc2VjcmV0LnYxLlNlY3JldCJUChxSZXdyYXBFbnZpcm9ubWVudEtleXNSZXF1ZXN0EiMKDmVudmlyb25tZW50X2lkGAEgASgJQgu6SAjYAQFyA7ABARIPCgduZXdfZGVrGAIgASgIImQKHVJld3JhcEVudmlyb25tZW50S2V5c1Jlc3BvbnNlEhEKCXJld3JhcHBlZBgBIAEoBRIPCgdza2lwcGVkGAIgASgFEh8KF3NraXBwZWRfZW52aXJvbm1lbnRfaWRzGAMgAygJMpADCg1TZWNyZXRTZXJ2aWNlElMKClNldFNlY3JldHMSIS5sb2NvLnNlY3JldC52MS5TZXRTZWNyZXRzUmVxdWVzdBoiLmxvY28uc2VjcmV0LnYxLlNldFNlY3JldHNSZXNwb25zZRJcCg1EZWxldGVTZWNyZXRzEiQubG9jby5zZWNyZXQudjEuRGVsZXRlU2VjcmV0c1JlcXVlc3QaJS5sb2NvLnNlY3JldC52MS5EZWxldGVTZWNyZXRzUmVzcG9uc2USVgoLTGlzdFNlY3JldHMSIi5sb2NvLnNlY3JldC52MS5MaXN0U2VjcmV0c1JlcXVlc3QaIy5sb2NvLnNlY3JldC52MS5MaXN0U2VjcmV0c1Jlc3BvbnNlEnQKFVJld3JhcEVudmlyb25tZW50S2V5cxIsLmxvY28uc2VjcmV0LnYxLlJld3JhcEVudmlyb25tZW50S2V5c1JlcXVlc3QaLS5sb2NvLnNlY3JldC52MS5SZXdyYXBFbnZpcm9ubWVudEtleXNSZXNwb25zZUI6WjhnaXRodWIuY29tL3RlYW0tbG9jby9sb2NvL2dlbi9nby9sb2NvL3NlY3JldC92MTtzZWNyZXR2MWIGcHJvdG8z", [file_buf_validate_validate, file_google_protobuf_timestamp, file_loco_resource_v1_resource]);
 
 /**
  * SetSecretsRequest sets values by name in one environment.
@@ -114,8 +116,7 @@ export type SetSecretsResponse = Message<"loco.secret.v1.SetSecretsResponse"> & 
   versions: SecretVersion[];
 
   /**
-   * The resources whose latest deployment reads a name whose value changed, by slug. They get
-   * the new value on their next deploy or restart.
+   * The resources whose latest deployment reads a name whose value changed, with their type.
    *
    * @generated from field: repeated loco.secret.v1.SecretUser used_by = 3;
    */
@@ -139,8 +140,7 @@ export type SetSecretsResponseJson = {
   versions?: SecretVersionJson[];
 
   /**
-   * The resources whose latest deployment reads a name whose value changed, by slug. They get
-   * the new value on their next deploy or restart.
+   * The resources whose latest deployment reads a name whose value changed, with their type.
    *
    * @generated from field: repeated loco.secret.v1.SecretUser used_by = 3;
    */
@@ -171,6 +171,11 @@ export type SecretUser = Message<"loco.secret.v1.SecretUser"> & {
    * @generated from field: string resource_slug = 2;
    */
   resourceSlug: string;
+
+  /**
+   * @generated from field: loco.resource.v1.ResourceType resource_type = 3;
+   */
+  resourceType: ResourceType;
 };
 
 /**
@@ -190,6 +195,11 @@ export type SecretUserJson = {
    * @generated from field: string resource_slug = 2;
    */
   resourceSlug?: string;
+
+  /**
+   * @generated from field: loco.resource.v1.ResourceType resource_type = 3;
+   */
+  resourceType?: ResourceTypeJson;
 };
 
 /**
