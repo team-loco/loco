@@ -357,10 +357,13 @@ export function MetricsView() {
 		: (series[4] ?? []);
 	const latencyQuery = pathMode ? pathQuery : queries[4]!;
 	const metricQueries = [...queries.filter((_, index) => visibility[index]), ...(pathMode ? [pathQuery] : [])];
-	const allMetricsFailed = metricQueries.every((query) => query.isError);
+	const allMetricsFailed = metricQueries.length > 0 && metricQueries.every((query) => query.isError);
 	const metricsFetching = metricQueries.some((query) => query.isFetching);
 	const metricsRecovered = metricQueries.some((query) => query.isSuccess);
-	const metricsError = useHeldError(allMetricsFailed ? queries[0]!.error : null, metricsFetching && !metricsRecovered);
+	const metricsError = useHeldError(
+		allMetricsFailed ? metricQueries[0]!.error : null,
+		metricsFetching && !metricsRecovered,
+	);
 	let selectionError: ReactNode;
 	if (selectedError !== null)
 		selectionError = (
