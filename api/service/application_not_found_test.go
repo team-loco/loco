@@ -56,8 +56,9 @@ func TestApplicationNotFound(t *testing.T) {
 			if !strings.Contains(w.Body.String(), `viewBox="390 185 995 475"`) {
 				t.Fatal("expected Loco wordmark")
 			}
-			if tc.host == "missing.example.com" && !strings.Contains(w.Body.String(), "Please check the URL") {
-				t.Fatal("expected URL guidance")
+			want := `Nothing is deployed at <span class="mono">missing.example.com</span>`
+			if tc.host == "missing.example.com" && !strings.Contains(w.Body.String(), want) {
+				t.Fatal("expected the requested host")
 			}
 			if w.Header().Get("Cache-Control") != "no-store" {
 				t.Fatal("error page must not be cached")

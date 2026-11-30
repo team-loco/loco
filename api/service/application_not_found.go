@@ -24,10 +24,12 @@ func (s *DomainServer) ApplicationNotFound(w http.ResponseWriter, r *http.Reques
 		host = name
 	}
 	title := "Application not found"
-	message := "No application is available at this address. Please check the URL and try again."
+	message := ""
 	status := http.StatusNotFound
 	ctx := r.Context()
-	if len(validation.IsDNS1123Subdomain(host)) == 0 {
+	if len(validation.IsDNS1123Subdomain(host)) != 0 {
+		host = ""
+	} else {
 		available, err := s.queries.CheckDomainAvailability(ctx, host)
 		switch {
 		case err != nil:
@@ -46,9 +48,9 @@ func (s *DomainServer) ApplicationNotFound(w http.ResponseWriter, r *http.Reques
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.WriteHeader(status)
 	if err := applicationNotFoundPage.Execute(w, struct {
-		Title, Message string
-		Status         int
-	}{title, message, status}); err != nil {
+		Title, Message, Host string
+		Status               int
+	}{title, message, host, status}); err != nil {
 		slog.DebugContext(ctx, "write application error page", "error", err)
 	}
 }
