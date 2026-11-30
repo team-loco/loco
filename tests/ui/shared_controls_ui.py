@@ -2185,23 +2185,37 @@ def metrics(page):
         "**/loco.observability.v1.ObservabilityService/QueryRequestMetrics", paths
     )
     assert not path_calls
-    page.get_by_role("group", name="Group latency by", exact=True).get_by_role(
-        "button", name="By path", exact=True
-    ).click()
+    by_path = page.get_by_role("button", name="By path", exact=True)
+    expect(by_path).to_have_attribute("aria-pressed", "false")
+    by_path.click()
+    expect(by_path).to_have_attribute("aria-pressed", "true")
     expect(page.get_by_text("/products/123 · us-ca-1", exact=True)).to_be_visible()
     assert path_calls[-1]["resourceId"] == resource
     assert path_calls[-1]["regions"] == ["us-ca-1"]
-    page.get_by_role("textbox", name="Filter paths").fill("broad")
+    path_filter = page.get_by_role("combobox", name="Filter paths")
+    expect(page.locator("#metric-paths option")).to_have_attribute(
+        "value", "/products/123"
+    )
+    expect(page.get_by_role("button", name="Clear search")).not_to_be_visible()
+    path_filter.fill("broad")
     page.get_by_role("button", name="Apply", exact=True).click()
     expect(
         page.get_by_role("alert").filter(has_text="Path breakdown is too broad.")
     ).to_be_visible()
-    page.get_by_role("textbox", name="Filter paths").fill("products")
+    page.get_by_role("combobox", name="Filter paths").fill("products")
     page.get_by_role("button", name="Apply", exact=True).click()
     expect(page.get_by_text("/products/123 · us-ca-1", exact=True)).to_be_visible()
-    page.get_by_role("group", name="Group latency by", exact=True).get_by_role(
-        "button", name="Combined", exact=True
-    ).click()
+    with page.expect_request(
+        lambda request: (
+            request.url.endswith("/QueryRequestMetrics")
+            and not request.post_data_json.get("path")
+        )
+    ):
+        page.get_by_role("button", name="Clear search").click()
+    expect(path_filter).to_have_value("")
+    expect(page.get_by_role("button", name="Clear search")).not_to_be_visible()
+    by_path.click()
+    expect(by_path).to_have_attribute("aria-pressed", "false")
     # The chart menu preserves the selected resource, region and time when opening logs.
     box = cpu.bounding_box()
     cpu.click(position={"x": box["width"] * 0.5, "y": 70})

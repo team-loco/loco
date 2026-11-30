@@ -20,7 +20,8 @@ import { ErrorState } from "@/components/design/ErrorState";
 import { Section } from "@/components/design/Page";
 import { SegmentedChoice } from "@/components/design/SegmentedChoice";
 import { Skeleton } from "@/components/design/Skeleton";
-import { Input } from "@/components/design/Input";
+import { SearchInput } from "@/components/design/SearchInput";
+import { ToggleChip } from "@/components/design/ToggleChip";
 import { metricsQueryOptions } from "@/hooks/useQueryMetrics";
 import { useHeldError } from "@/hooks/useHeldError";
 import { useNow } from "@/hooks/useNow";
@@ -160,7 +161,13 @@ export function MetricsView() {
 	const regionQuery = useQuery({
 		...createQueryOptions(
 			listWorkspaceResources,
-			{ workspaceId, environmentId, resourceIds, pageSize: 1, includeFacets: true },
+			{
+				workspaceId,
+				environmentId,
+				resourceIds,
+				pageSize: 1,
+				includeFacets: true,
+			},
 			{ transport },
 		),
 		enabled: ready && selectionReady,
@@ -238,6 +245,7 @@ export function MetricsView() {
 		enabled: enabled && pathMode,
 		refetchInterval: endMs === undefined ? REFRESH_MS : false,
 	});
+	const paths = [...new Set(pathQuery.data?.buckets.map((bucket) => bucket.path) ?? [])].toSorted();
 	const regionNames = [
 		...new Set([
 			...(regionQuery.data?.facets?.regions.map((r) => r.region) ?? []),
@@ -353,7 +361,7 @@ export function MetricsView() {
 		);
 	};
 	const latencySeries = pathMode
-		? pathLatencySeries(pathQuery.data?.buckets ?? [], prefs.percentile, colors)
+		? pathLatencySeries(pathQuery.data?.buckets ?? [], prefs.percentile)
 		: (series[4] ?? []);
 	const latencyQuery = pathMode ? pathQuery : queries[4]!;
 	const metricQueries = [...queries.filter((_, index) => visibility[index]), ...(pathMode ? [pathQuery] : [])];
@@ -502,7 +510,9 @@ export function MetricsView() {
 											setPath(pathInput);
 										}}
 									>
-										<Input
+										<SearchInput
+											className="min-w-0 flex-1"
+											list="metric-paths"
 											aria-label="Filter paths"
 											placeholder="Filter paths…"
 											value={pathInput}
@@ -510,7 +520,16 @@ export function MetricsView() {
 												setPathInput(event.target.value);
 											}}
 											maxLength={256}
+											onClear={() => {
+												setPathInput("");
+												setPath("");
+											}}
 										/>
+										<datalist id="metric-paths">
+											{paths.map((value) => (
+												<option key={value} value={value} />
+											))}
+										</datalist>
 										<Button type="submit" variant="outline">
 											Apply
 										</Button>
@@ -541,16 +560,17 @@ export function MetricsView() {
 										}
 									/>
 									{single && (
-										<Choice
-											label="Group latency by"
-											value={prefs.latency}
-											choices={["Combined", "By path"]}
-											onChange={(latency) =>
+										<ToggleChip
+											variant="button"
+											pressed={pathGrouping}
+											onPressedChange={(pressed) =>
 												void setPrefs({
-													latency: latency as typeof prefs.latency,
+													latency: pressed ? "By path" : "Combined",
 												})
 											}
-										/>
+										>
+											By path
+										</ToggleChip>
 									)}
 								</div>
 							}

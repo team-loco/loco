@@ -13,13 +13,27 @@ test("regions keep distinct colors when the selection or discovery order changes
 test("error percentages pair resource, region and timestamp without mixing their traffic", () => {
 	const point = (value: number) => ({ timestamp: { seconds: 60n }, value });
 	const raw = [
-		create(MetricSeriesSchema, { resourceId: "r", labels: { "loco.region": "a" }, points: [point(100)] }),
-		create(MetricSeriesSchema, { resourceId: "r", labels: { "loco.region": "b" }, points: [point(10)] }),
+		create(MetricSeriesSchema, {
+			resourceId: "r",
+			labels: { "loco.region": "a" },
+			points: [point(100)],
+		}),
+		create(MetricSeriesSchema, {
+			resourceId: "r",
+			labels: { "loco.region": "b" },
+			points: [point(10)],
+		}),
 	];
 	const colors = regionalColors(["a", "b"]);
 	const requests = regionalSeries(raw, new Map(), colors);
 	const errors = regionalSeries(
-		[create(MetricSeriesSchema, { resourceId: "r", labels: { "loco.region": "b" }, points: [point(2)] })],
+		[
+			create(MetricSeriesSchema, {
+				resourceId: "r",
+				labels: { "loco.region": "b" },
+				points: [point(2)],
+			}),
+		],
 		new Map(),
 		colors,
 	);
@@ -42,8 +56,21 @@ test("literal Unicode paths remain separate across regions and percentiles", () 
 			p95Millis: 90,
 		}),
 	];
-	const series = pathLatencySeries(buckets, "p95", regionalColors(["a", "b"]));
+	const series = pathLatencySeries(buckets, "p95");
 	expect(series.map((s) => s.points[0]?.v)).toEqual([50, 90]);
 	expect(new Set(series.map((s) => s.key)).size).toBe(2);
 	expect(series[0]?.name).toBe("/café/123 · a");
+});
+
+test("path colors distinguish paths while line styles distinguish regions", () => {
+	const buckets = [
+		create(RequestMetricBucketSchema, { path: "/products", region: "a" }),
+		create(RequestMetricBucketSchema, { path: "/cart", region: "a" }),
+		create(RequestMetricBucketSchema, { path: "/products", region: "b" }),
+	];
+	const series = pathLatencySeries(buckets, "p95");
+	expect(series[0]?.color).not.toBe(series[1]?.color);
+	expect(series[1]?.color).toBe(series[2]?.color);
+	expect(series[1]?.dash).not.toBe(series[2]?.dash);
+	expect(pathLatencySeries(buckets.toReversed(), "p50")).toEqual(series);
 });

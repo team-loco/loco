@@ -65,12 +65,9 @@ export function errorPercentSeries(requests: ChartSeries[], errors: ChartSeries[
 		),
 	}));
 }
-export function pathLatencySeries(
-	buckets: RequestMetricBucket[],
-	percentile: "p50" | "p95" | "p99",
-	colors: Map<string, string>,
-): ChartSeries[] {
+export function pathLatencySeries(buckets: RequestMetricBucket[], percentile: "p50" | "p95" | "p99"): ChartSeries[] {
 	const paths = [...new Set(buckets.map((b) => b.path))].toSorted();
+	const regions = [...new Set(buckets.map((b) => b.region))].toSorted();
 	const groups = Map.groupBy(buckets, (b) => seriesKey([b.region, b.path]));
 	return [...groups]
 		.map(([key, rows]) => {
@@ -78,9 +75,9 @@ export function pathLatencySeries(
 			return {
 				key,
 				name: `${row.path} · ${row.region || "Unknown region"}`,
-				color: colors.get(row.region) ?? "var(--fg3)",
+				color: `var(--series-${String(paths.indexOf(row.path) % 8)})`,
 				dashed: false,
-				dash: STYLES[paths.indexOf(row.path) % STYLES.length] ?? "",
+				dash: STYLES[regions.indexOf(row.region) % STYLES.length] ?? "",
 				limits: [],
 				points: rows.flatMap((b) =>
 					b.timestamp === undefined
