@@ -38,7 +38,6 @@ import { toastConnectError } from "@/lib/error-handler";
 import { environmentStatus } from "@/lib/resource-status";
 import { buildLogsPath, observabilityPath, resourcePath, resourcesPath, withEnv } from "@/lib/routes";
 import { toast } from "@/lib/toast";
-import { queryStr, quoteValue } from "@/pages/observability/query";
 import { DeploymentsSection } from "@/pages/resource/DeploymentsSection";
 import { RollbackDialogContent } from "@/pages/resource/Dialogs";
 import { buildRegions, rollbackChoices, specChoices, type RegionView } from "@/pages/resource/model";
@@ -47,6 +46,7 @@ import { Switcher } from "@/pages/resource/ResourceHeader";
 import { SpecDialogContent } from "@/pages/resource/SpecDialog";
 
 import { CronMissed } from "./CronMissed";
+import { runLogQuery } from "./runs";
 import { CronRuns, RUN_PARAMS } from "./CronRuns";
 import { CronRunSheet } from "./CronRunSheet";
 import { CronSettingsView } from "./CronSettings";
@@ -126,8 +126,7 @@ export function CronPage({
 					...(range === null ? {} : windowValues({ kind: "absolute", ...range })),
 				})
 			: undefined;
-	const runLogsLink = (id: string, from: number, to: number) =>
-		logsLink(queryStr([{ key: "run", value: quoteValue(id), neg: false }], ""), { from, to });
+	const runLogsLink = (id: string, from: number, to: number) => logsLink(runLogQuery(id), { from, to });
 	const buildLogsHref = (buildId: string, build?: Build) =>
 		hasWs ? buildLogsPath(activeOrgId, activeWorkspaceId, buildId, build) : undefined;
 	const switcher = hasWs

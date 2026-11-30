@@ -2,6 +2,7 @@ import { CronRunOutcome, CronRunTrigger, type CronRun } from "@gen/loco/deployme
 
 import { principalLabel } from "@/lib/deployment-utils";
 import { maybeTsMs, shortDurationLabel } from "@/lib/time";
+import { queryStr, quoteValue } from "@/pages/observability/query";
 
 export const ALL = "all";
 
@@ -52,4 +53,19 @@ export function isActiveOutcome(outcome: CronRunOutcome): boolean {
 export function triggerLabel(run: CronRun): string {
 	if (run.trigger !== CronRunTrigger.MANUAL) return "Schedule";
 	return run.requestedBy === undefined ? "Run now" : `Run now by ${principalLabel(run.requestedBy)}`;
+}
+
+const LOG_MARGIN_MS = 60_000;
+
+/** The time to read logs over: a minute before the start to two minutes after the end, or now while running. */
+export function logWindow(startedMs: number | undefined, finishedMs: number | undefined, nowMs: number) {
+	return {
+		from: (startedMs ?? nowMs) - LOG_MARGIN_MS,
+		to: finishedMs === undefined ? nowMs : finishedMs + LOG_MARGIN_MS * 2,
+	};
+}
+
+/** The log query that selects every attempt of one run. */
+export function runLogQuery(runId: string): string {
+	return queryStr([{ key: "run", value: quoteValue(runId), neg: false }], "");
 }

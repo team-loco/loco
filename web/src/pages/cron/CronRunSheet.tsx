@@ -21,11 +21,10 @@ import { LevelBadge } from "@/pages/observability/format";
 import { logLevel } from "@/pages/observability/query";
 
 import { OutcomeBadge } from "./OutcomeBadge";
-import { durationLabel, isActiveOutcome, runDurationMs, triggerLabel } from "./runs";
+import { durationLabel, isActiveOutcome, logWindow, runDurationMs, triggerLabel } from "./runs";
 
 const POLL_MS = 5_000;
 const LOG_LINES = 200;
-const LOG_MARGIN_MS = 60_000;
 
 function Fact({ term, children }: { term: string; children: React.ReactNode }) {
 	return (
@@ -34,14 +33,6 @@ function Fact({ term, children }: { term: string; children: React.ReactNode }) {
 			<dd className="m-0 min-w-0 [overflow-wrap:anywhere]">{children}</dd>
 		</div>
 	);
-}
-
-/** The time to read logs over: a minute before the start to two minutes after the end, or now while running. */
-function logWindow(startedMs: number | undefined, finishedMs: number | undefined, nowMs: number) {
-	return {
-		from: (startedMs ?? nowMs) - LOG_MARGIN_MS,
-		to: finishedMs === undefined ? nowMs : finishedMs + LOG_MARGIN_MS * 2,
-	};
 }
 
 function AttemptLogs({

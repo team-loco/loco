@@ -3,7 +3,7 @@ import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import { describe, expect, test } from "bun:test";
 import { CronRunOutcome, CronRunSchema } from "@gen/loco/deployment/v1/cron_pb";
 
-import { durationLabel, filterOutcomes, relativeLabel, runDurationMs } from "./runs";
+import { durationLabel, filterOutcomes, logWindow, relativeLabel, runDurationMs, runLogQuery } from "./runs";
 
 describe("filterOutcomes", () => {
 	test("groups the failing outcomes and lists every run for All", () => {
@@ -40,5 +40,22 @@ describe("relativeLabel", () => {
 		expect(relativeLabel(10 * 60_000, 0)).toBe("in 10m");
 		expect(relativeLabel(0, 10 * 60_000)).toBe("10m ago");
 		expect(relativeLabel(30_000, 0)).toBe("in under a minute");
+	});
+});
+
+describe("runLogQuery", () => {
+	test("selects the run by its ID", () => {
+		expect(runLogQuery("0199b6c4-5d1e-7f00-8000-000000000a02")).toBe("@run:0199b6c4-5d1e-7f00-8000-000000000a02");
+	});
+});
+
+describe("logWindow", () => {
+	test("covers a finished run from a minute before its start to two minutes after its end", () => {
+		expect(logWindow(10 * 60_000, 20 * 60_000, 99 * 60_000)).toEqual({ from: 9 * 60_000, to: 22 * 60_000 });
+	});
+
+	test("ends now for a run still going and starts a minute before now for one not started", () => {
+		expect(logWindow(10 * 60_000, undefined, 15 * 60_000)).toEqual({ from: 9 * 60_000, to: 15 * 60_000 });
+		expect(logWindow(undefined, undefined, 15 * 60_000)).toEqual({ from: 14 * 60_000, to: 15 * 60_000 });
 	});
 });
