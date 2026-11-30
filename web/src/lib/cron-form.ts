@@ -63,18 +63,26 @@ export interface CronSize {
 	memory: string;
 }
 
-/** The version a cron deployment records; a region without its own size in `sizes` gets the form's. */
+/** The size each region runs with: the form's when it was edited or the region has none, else its own. */
+export function regionSizes(
+	form: CronSettings,
+	existing: Readonly<Record<string, CronSize>>,
+	sizeEdited: boolean,
+): Record<string, CronSize> {
+	const chosen = { cpu: form.cpu.trim(), memory: form.memory.trim() };
+	return Object.fromEntries(form.regions.map((region) => [region, sizeEdited ? chosen : (existing[region] ?? chosen)]));
+}
+
+/** The version a cron deployment records, in the regions `sizes` names. */
 export function cronDeploymentSpec(
 	form: CronSettings,
 	build: MessageInitShape<typeof BuildSourceSchema>,
 	env: Record<string, string>,
-	regions: readonly string[] = form.regions,
-	sizes: Readonly<Record<string, CronSize>> = {},
+	sizes: Readonly<Record<string, CronSize>>,
 ) {
-	const size = { cpu: form.cpu.trim(), memory: form.memory.trim() };
 	return {
 		build,
-		regions: Object.fromEntries(regions.map((region) => [region, sizes[region] ?? size])),
+		regions: sizes,
 		env,
 		command: commandEntries(form.command),
 		args: commandEntries(form.args),
@@ -83,6 +91,24 @@ export function cronDeploymentSpec(
 		timeoutSeconds: Number(form.timeoutSeconds),
 		retries: Number(form.retries),
 	};
+}
+
+/** What one settings save does: a deploy for container changes, else an update of the configuration. */
+export interface SavePlan {
+	deploy: boolean;
+	update: boolean;
+	/** Whether the update carries the cron configuration, not only the name and description. */
+	configure: boolean;
+}
+
+export function cronSavePlan(changes: {
+	metadata: boolean;
+	settings: boolean;
+	container: boolean;
+	regionsRemoved: boolean;
+}): SavePlan {
+	const configure = changes.container ? changes.regionsRemoved : changes.settings;
+	return { deploy: changes.container, update: changes.metadata || configure, configure };
 }
 
 /** Applies the variable edits between `base` and `edited` to the variables as they are now. */

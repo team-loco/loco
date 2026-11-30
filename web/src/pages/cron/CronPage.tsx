@@ -22,6 +22,7 @@ import {
 	DropdownMenuTrigger,
 } from "@/components/design/DropdownMenu";
 import { withCode } from "@/components/design/InlineCode";
+import { EmptyState } from "@/components/design/EmptyState";
 import { Page } from "@/components/design/Page";
 import { ToggleChip } from "@/components/design/ToggleChip";
 import { ResourceStatusBadge } from "@/components/design/StatusBadge";
@@ -86,6 +87,8 @@ export function CronPage({
 		tab: parseAsStringLiteral(["overview", "settings"] as const).withDefault("overview"),
 	});
 	const [modal, setModal] = useState<Modal | null>(null);
+	const [settingsOpened, setSettingsOpened] = useState(tab === "settings");
+	if (tab === "settings" && !settingsOpened) setSettingsOpened(true);
 	const envId = environmentId ?? "";
 	const actions = useCronActions(resource.id, envId, resource.name);
 	const deploy = useMutation(createDeployment);
@@ -241,7 +244,10 @@ export function CronPage({
 				</div>
 			</div>
 
-			{environmentId !== undefined && (
+			{tab === "settings" && environmentId === undefined && (
+				<EmptyState title="No environment">Choose an environment to edit this cron job's settings.</EmptyState>
+			)}
+			{environmentId !== undefined && settingsOpened && (
 				<div hidden={tab !== "settings"}>
 					<CronSettingsView
 						resource={resource}

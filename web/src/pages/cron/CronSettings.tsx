@@ -5,6 +5,7 @@ import { getConfig } from "@gen/loco/config/v1/config-ConfigService_connectquery
 import { createDeployment } from "@gen/loco/deployment/v1/deployment-DeploymentService_connectquery";
 import type { BuildSource, CronDeploymentSpec } from "@gen/loco/deployment/v1/deployment_pb";
 import {
+	getResource,
 	getResourceEnv,
 	listRegions,
 	updateResource,
@@ -20,10 +21,19 @@ import { Notice } from "@/components/design/Notice";
 import { SaveBar } from "@/components/design/SaveBar";
 import { Skeleton } from "@/components/design/Skeleton";
 import { useOrgWorkspace } from "@/context/ContextProvider";
+import { useEnvironments } from "@/hooks/useEnvironment";
 import { resolveDraftImage, useImageCheck } from "@/hooks/useImageCheck";
 import { NEEDS_ADMIN, NEEDS_WRITE } from "@/hooks/useMyScopes";
 import { useTakenKeys } from "@/hooks/useTakenKeys";
-import { cronDeploymentSpec, cronSettingsErrors, mergeVars, type CronCreateForm, type CronSize } from "@/lib/cron-form";
+import {
+	cronDeploymentSpec,
+	cronSavePlan,
+	cronSettingsErrors,
+	mergeVars,
+	regionSizes,
+	type CronCreateForm,
+	type CronSize,
+} from "@/lib/cron-form";
 import { getErrorMessage } from "@/lib/error-handler";
 import { commandText, envError, envVars, imageError, type EnvRow } from "@/lib/new-resource";
 import { resourceConfiguration } from "@/lib/resource-regions";
@@ -39,7 +49,7 @@ interface CronSettingsForm extends CronCreateForm {
 	description: string;
 }
 
-const SCHEDULE_KEYS = ["schedule", "timeZone", "regions", "cpu", "memory", "retries", "timeoutSeconds"] as const;
+const SETTINGS_KEYS = ["schedule", "timeZone", "regions", "cpu", "memory", "retries", "timeoutSeconds"] as const;
 const CONTAINER_KEYS = ["image", "command", "args"] as const;
 
 function varRows(env: Record<string, string>): EnvRow[] {
@@ -124,6 +134,8 @@ export function CronSettingsView({
 	const transport = useTransport();
 	const queryClient = useQueryClient();
 	const { activeOrgId } = useOrgWorkspace();
+	const { environments } = useEnvironments();
+	const env = environments.find((candidate) => candidate.id === environmentId);
 	const taken = useTakenKeys(activeOrgId ?? "", resource.workspaceId, [], resource.id);
 	const configQuery = useQuery(getConfig, {});
 	// Listing regions needs workspace read; without it the form still edits the regions the job has.
@@ -136,20 +148,25 @@ export function CronSettingsView({
 	const [saving, setSaving] = useState(false);
 	const [error, setError] = useState<string | null>(null);
 	const form: CronSettingsForm = { ...base, ...edits };
-	const imageCheck = useImageCheck(resource.workspaceId, form.image);
-	const scheduleChanges = differs(form, base, SCHEDULE_KEYS);
+	const imageEdited = form.image !== base.image;
+	const imageCheck = useImageCheck(resource.workspaceId, imageEdited ? form.image : "");
+	const nameEdited = form.name.trim() !== base.name;
+	const descriptionEdited = form.description !== base.description;
+	const settingsChanges = differs(form, base, SETTINGS_KEYS);
 	const containerChanges = differs(form, base, CONTAINER_KEYS);
 	const varsChanged = !sameVars(form.vars, base.vars);
 	const names = [
-		...differs(form, base, ["name", "description"]),
-		...scheduleChanges,
+		...(nameEdited ? ["name"] : []),
+		...(descriptionEdited ? ["description"] : []),
+		...settingsChanges,
 		...containerChanges,
 		...(varsChanged ? ["variables"] : []),
 	];
 	const errors = cronSettingsErrors(form);
-	const nameProblem =
-		form.name === base.name ? null : (nameError(form.name, taken.names) ?? derivedSlugError(form.name, taken.slugs));
-	const imageProblem = imageError(form.image) ?? imageCheck.error;
+	const nameProblem = nameEdited
+		? (nameError(form.name.trim(), taken.names) ?? derivedSlugError(form.name.trim(), taken.slugs))
+		: null;
+	const imageProblem = imageEdited ? (imageError(form.image) ?? imageCheck.error) : null;
 	const problems = [
 		Object.keys(errors).length > 0,
 		envError(form.vars) !== null,
@@ -162,6 +179,8 @@ export function CronSettingsView({
 	const existing = sizesOf(config, version);
 	const sizesDiffer = new Set(Object.values(existing).map((s) => `${s.cpu}/${s.memory}`)).size > 1;
 
+	if (env === undefined)
+		return <EmptyState title="No environment">This cron job has no environment to configure.</EmptyState>;
 	if (configQuery.error !== null) {
 		return (
 			<EmptyState title="Couldn't load the settings">{getErrorMessage(configQuery.error, "Failed to load")}</EmptyState>
@@ -179,45 +198,17 @@ export function CronSettingsView({
 	const save = async () => {
 		setSaving(true);
 		setError(null);
+		let deployed = false;
 		try {
-			const sizeEdited = scheduleChanges.includes("cpu") || scheduleChanges.includes("memory");
-			const sized = Object.fromEntries(
-				form.regions.map((region) => [
-					region,
-					sizeEdited
-						? { cpu: form.cpu.trim(), memory: form.memory.trim() }
-						: (existing[region] ?? { cpu: form.cpu.trim(), memory: form.memory.trim() }),
-				]),
-			);
-			const metadata = differs(form, base, ["name", "description"]);
-			if (metadata.length > 0 || scheduleChanges.length > 0) {
-				await update.mutateAsync({
-					resourceId: resource.id,
-					...(form.name === base.name ? {} : { name: form.name.trim() }),
-					...(form.description === base.description ? {} : { description: form.description.trim() }),
-					...(scheduleChanges.length === 0
-						? {}
-						: {
-								environmentId,
-								revision: resourceConfiguration(resource, environmentId)?.revision ?? 0n,
-								cron: {
-									...(config === undefined ? {} : { paused: config.paused, observability: config.observability }),
-									schedule: form.schedule.trim(),
-									timeZone: form.timeZone.trim(),
-									timeoutSeconds: Number(form.timeoutSeconds),
-									retries: Number(form.retries),
-									regions: Object.fromEntries(
-										Object.entries(sized).map(([region, size]) => [region, { enabled: true, ...size }]),
-									),
-								},
-							}),
-				});
-			}
-			const added = form.regions.filter((region) => !base.regions.includes(region));
-			const deployRegions = containerChanges.length > 0 || varsChanged ? form.regions : added;
-			if (deployRegions.length > 0) {
+			const plan = cronSavePlan({
+				metadata: nameEdited || descriptionEdited,
+				settings: settingsChanges.length > 0,
+				container: containerChanges.length > 0 || varsChanged,
+				regionsRemoved: base.regions.some((region) => !form.regions.includes(region)),
+			});
+			const sizes = regionSizes(form, existing, settingsChanges.includes("cpu") || settingsChanges.includes("memory"));
+			if (plan.deploy) {
 				const fresh = await callUnaryMethod(transport, getResourceEnv, { resourceId: resource.id, environmentId });
-				const imageEdited = form.image !== base.image;
 				const source =
 					imageEdited || build === undefined
 						? {
@@ -228,24 +219,54 @@ export function CronSettingsView({
 				await deploy.mutateAsync({
 					resourceId: resource.id,
 					environmentId,
-					regions: deployRegions,
+					regions: form.regions,
 					spec: {
 						spec: {
 							case: "cron",
 							value: {
-								...cronDeploymentSpec(form, source, mergeVars(fresh.env, base.vars, form.vars), deployRegions, sized),
+								...cronDeploymentSpec(form, source, mergeVars(fresh.env, base.vars, form.vars), sizes),
 								...(form.command === base.command ? { command: version?.command ?? [] } : {}),
 								...(form.args === base.args ? { args: version?.args ?? [] } : {}),
 							},
 						},
 					},
 				});
+				deployed = true;
+				await onSaved();
+			}
+			if (plan.update) {
+				const latest = deployed
+					? await callUnaryMethod(transport, getResource, { key: { case: "resourceId", value: resource.id } })
+					: undefined;
+				const current = latest?.resource ?? resource;
+				await update.mutateAsync({
+					resourceId: resource.id,
+					...(nameEdited ? { name: form.name.trim() } : {}),
+					...(descriptionEdited ? { description: form.description.trim() } : {}),
+					...(plan.configure
+						? {
+								environmentId,
+								revision: resourceConfiguration(current, environmentId)?.revision ?? 0n,
+								cron: {
+									...(config === undefined ? {} : { paused: config.paused, observability: config.observability }),
+									schedule: form.schedule.trim(),
+									timeZone: form.timeZone.trim(),
+									timeoutSeconds: Number(form.timeoutSeconds),
+									retries: Number(form.retries),
+									regions: Object.fromEntries(
+										Object.entries(sizes).map(([region, size]) => [region, { enabled: true, ...size }]),
+									),
+								},
+							}
+						: {}),
+				});
+				await onSaved();
 			}
 			toast.success("Saved");
 			setEdits({});
-			await onSaved();
 		} catch (err) {
-			setError(getErrorMessage(err, "Couldn't save the settings"));
+			const message = getErrorMessage(err, "Couldn't save the settings");
+			setError(deployed ? `The new version deployed, but the other settings did not save. ${message}` : message);
 		} finally {
 			setSaving(false);
 		}
@@ -316,14 +337,17 @@ export function CronSettingsView({
 				/>
 			</SettingsBlock>
 			<SettingsBlock id="set-env" title="Variables">
-				<EnvSection
-					rows={form.vars}
-					open={varsOpen}
-					onOpenChange={setVarsOpen}
-					onChange={(vars) => {
-						setEdits((c) => ({ ...c, vars }));
-					}}
-				/>
+				<fieldset disabled={disabled} className="m-0 min-w-0 border-0 p-0">
+					<EnvSection
+						env={env}
+						rows={form.vars}
+						open={varsOpen}
+						onOpenChange={setVarsOpen}
+						onChange={(vars) => {
+							setEdits((c) => ({ ...c, vars }));
+						}}
+					/>
+				</fieldset>
 			</SettingsBlock>
 			<SettingsBlock id="set-danger" title="Danger zone">
 				<DangerZone

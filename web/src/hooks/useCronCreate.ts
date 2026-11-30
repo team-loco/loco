@@ -8,7 +8,7 @@ import { ResourceService, ResourceType } from "@gen/loco/resource/v1/resource_pb
 import { resolveDraftImage } from "@/hooks/useImageCheck";
 import { invalidateDeploys } from "@/hooks/workspaceDeployments";
 import { getErrorMessage } from "@/lib/error-handler";
-import { cronDeploymentSpec, type CronCreateForm } from "@/lib/cron-form";
+import { cronDeploymentSpec, regionSizes, type CronCreateForm } from "@/lib/cron-form";
 import { envVars } from "@/lib/new-resource";
 
 /** Creates the cron job in the environment and deploys its first version; a failed deploy removes the job again. */
@@ -26,6 +26,7 @@ export function useCronCreate(workspaceId: string, env: Environment) {
 		let resourceId: string | undefined;
 		try {
 			const { image } = await resolveDraftImage(queryClient, transport, workspaceId, form.image);
+			const sizes = regionSizes(form, {}, true);
 			const resources = createClient(ResourceService, transport);
 			({ resourceId } = await resources.createResource({
 				workspaceId,
@@ -37,7 +38,7 @@ export function useCronCreate(workspaceId: string, env: Environment) {
 						case: "cron",
 						value: {
 							regions: Object.fromEntries(
-								form.regions.map((r) => [r, { enabled: true, cpu: form.cpu.trim(), memory: form.memory.trim() }]),
+								Object.entries(sizes).map(([region, size]) => [region, { enabled: true, ...size }]),
 							),
 							schedule: form.schedule.trim(),
 							timeZone: form.timeZone.trim(),
@@ -55,7 +56,7 @@ export function useCronCreate(workspaceId: string, env: Environment) {
 					spec: {
 						spec: {
 							case: "cron",
-							value: cronDeploymentSpec(form, { type: "image", image }, Object.fromEntries(envVars(form.vars))),
+							value: cronDeploymentSpec(form, { type: "image", image }, Object.fromEntries(envVars(form.vars)), sizes),
 						},
 					},
 				});

@@ -1,9 +1,10 @@
 import { describe, expect, test } from "bun:test";
 
 import {
-	cronDeploymentSpec,
+	cronSavePlan,
 	cronSettingsErrors,
 	mergeVars,
+	regionSizes,
 	runsInSeveralRegions,
 	type CronSettings,
 } from "./cron-form";
@@ -67,12 +68,42 @@ describe("mergeVars", () => {
 	});
 });
 
-describe("cronDeploymentSpec", () => {
-	test("sizes each region by its own size, else the form's", () => {
-		const spec = cronDeploymentSpec(valid, { type: "image", image: "img" }, {}, ["a", "b"], {
+describe("regionSizes", () => {
+	test("keeps each region's size unless one was chosen", () => {
+		const existing = { a: { cpu: "1", memory: "1Gi" } };
+		const form = { ...valid, regions: ["a", "b"] };
+		expect(regionSizes(form, existing, false)).toEqual({
 			a: { cpu: "1", memory: "1Gi" },
+			b: { cpu: "250m", memory: "256Mi" },
 		});
-		expect(spec.regions).toEqual({ a: { cpu: "1", memory: "1Gi" }, b: { cpu: "250m", memory: "256Mi" } });
-		expect(spec.retries).toBe(2);
+		expect(regionSizes(form, existing, true)["a"]).toEqual({ cpu: "250m", memory: "256Mi" });
+	});
+});
+
+describe("cronSavePlan", () => {
+	const none = { metadata: false, settings: false, container: false, regionsRemoved: false };
+
+	test("a schedule or region change only updates the configuration", () => {
+		expect(cronSavePlan({ ...none, settings: true })).toEqual({ deploy: false, update: true, configure: true });
+	});
+
+	test("an image change is one deploy", () => {
+		expect(cronSavePlan({ ...none, container: true, settings: true })).toEqual({
+			deploy: true,
+			update: false,
+			configure: false,
+		});
+	});
+
+	test("removing a region after a deploy updates the configuration", () => {
+		expect(cronSavePlan({ ...none, container: true, regionsRemoved: true })).toEqual({
+			deploy: true,
+			update: true,
+			configure: true,
+		});
+	});
+
+	test("a name change alone only updates", () => {
+		expect(cronSavePlan({ ...none, metadata: true })).toEqual({ deploy: false, update: true, configure: false });
 	});
 });
