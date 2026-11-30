@@ -580,6 +580,7 @@ export function LogsView() {
 					<section
 						aria-label="Log lines"
 						aria-busy={logs.isPlaceholderData}
+						inert={logs.isPlaceholderData}
 						className={cn("flex min-w-0 flex-col rounded-card bg-panel", logs.isPlaceholderData && "opacity-50")}
 					>
 						{held > 0 && (
