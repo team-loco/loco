@@ -293,10 +293,10 @@ func TestRequestMetricsAuthorizesTheNamedResource(t *testing.T) {
 
 const testEnvironmentIDForRequestMetrics = "66666666-7777-8888-9999-000000000000"
 
-// retentionRead reads one signal from start.
-type retentionRead func(ctx context.Context, client observabilityClient, workspace string, start time.Time) error
+// retentionRead reads one signal from start to end.
+type retentionRead func(ctx context.Context, workspace string, start, end time.Time) error
 
-func TestObservabilityReadsRejectStartsOlderThanTheSignalsRetention(t *testing.T) {
+func TestObservabilityReadsStartNoEarlierThanTheSignalsRetention(t *testing.T) {
 	t.Parallel()
 	f := newObservabilityFixture(t)
 	cfg := observabilityTestConfig
@@ -306,111 +306,86 @@ func TestObservabilityReadsRejectStartsOlderThanTheSignalsRetention(t *testing.T
 	client := observabilityTestClient(
 		t, NewObservabilityServer(unreachableClickHouse(t), f.authorizer, f.queries, cfg), f.callers,
 	)
-	window := func(start time.Time) (*timestamppb.Timestamp, *timestamppb.Timestamp) {
-		return timestamppb.New(start), timestamppb.New(start.Add(time.Minute))
-	}
 	reads := []struct {
 		name string
 		days int32
 		read retentionRead
 	}{
-		{"logs", 1, func(ctx context.Context, client observabilityClient, workspace string, at time.Time) error {
-			start, end := window(at)
+		{"logs", 1, func(ctx context.Context, workspace string, start, end time.Time) error {
 			_, err := client.QueryLogs(ctx, &observabilityv1.QueryLogsRequest{
 				WorkspaceId: scopeWorkspace(workspace), Installation: scopeInstallation(workspace),
-				StartTime: start, EndTime: end,
+				StartTime: timestamppb.New(start), EndTime: timestamppb.New(end),
 			})
 			return err
 		}},
-		{"log buckets", 1, func(ctx context.Context, client observabilityClient, workspace string, at time.Time) error {
-			start, end := window(at)
+		{"log buckets", 1, func(ctx context.Context, workspace string, start, end time.Time) error {
 			_, err := client.QueryLogBuckets(ctx, &observabilityv1.QueryLogBucketsRequest{
 				WorkspaceId: scopeWorkspace(workspace), Installation: scopeInstallation(workspace),
-				StartTime: start, EndTime: end,
-				IntervalSeconds: 60, GroupBy: observabilityv1.LogBucketGroup_LOG_BUCKET_GROUP_LEVEL,
+				StartTime: timestamppb.New(start), EndTime: timestamppb.New(end),
+				IntervalSeconds: 3600, GroupBy: observabilityv1.LogBucketGroup_LOG_BUCKET_GROUP_LEVEL,
 			})
 			return err
 		}},
-		{"log tail", 1, func(ctx context.Context, client observabilityClient, workspace string, at time.Time) error {
-			stream, err := client.TailLogs(ctx, &observabilityv1.TailLogsRequest{
-				WorkspaceId: scopeWorkspace(workspace), Installation: scopeInstallation(workspace),
-				StartTime: timestamppb.New(at),
-			})
-			if err != nil {
-				return err
-			}
-			defer stream.Close()
-			_, err = stream.Receive()
-			return err
-		}},
-		{"traces", 2, func(ctx context.Context, client observabilityClient, workspace string, at time.Time) error {
-			start, end := window(at)
+		{"traces", 2, func(ctx context.Context, workspace string, start, end time.Time) error {
 			_, err := client.ListTraces(ctx, &observabilityv1.ListTracesRequest{
-				Scope: traceScope(workspace, nil), StartTime: start, EndTime: end,
+				Scope: traceScope(workspace, nil), StartTime: timestamppb.New(start), EndTime: timestamppb.New(end),
 			})
 			return err
 		}},
-		{"trace buckets", 2, func(
-			ctx context.Context,
-			client observabilityClient,
-			workspace string,
-			at time.Time,
-		) error {
-			start, end := window(at)
+		{"trace buckets", 2, func(ctx context.Context, workspace string, start, end time.Time) error {
 			_, err := client.QueryTraceBuckets(ctx, &observabilityv1.QueryTraceBucketsRequest{
-				Scope: traceScope(workspace, nil), StartTime: start, EndTime: end, IntervalSeconds: 60,
+				Scope:     traceScope(workspace, nil),
+				StartTime: timestamppb.New(start), EndTime: timestamppb.New(end), IntervalSeconds: 3600,
 			})
 			return err
 		}},
-		{"metrics", 3, func(ctx context.Context, client observabilityClient, workspace string, at time.Time) error {
-			start, end := window(at)
+		{"metrics", 3, func(ctx context.Context, workspace string, start, end time.Time) error {
 			_, err := client.QueryMetrics(ctx, &observabilityv1.QueryMetricsRequest{
 				WorkspaceId: scopeWorkspace(workspace), Installation: scopeInstallation(workspace),
-				StartTime: start, EndTime: end,
-				MetricName: "http.server.requests", IntervalSeconds: 60, Aggregation: "sum",
+				StartTime: timestamppb.New(start), EndTime: timestamppb.New(end),
+				MetricName: "http.server.requests", IntervalSeconds: 3600, Aggregation: "sum",
+			})
+			return err
+		}},
+		{"request metrics", 3, func(ctx context.Context, _ string, start, end time.Time) error {
+			_, err := client.QueryRequestMetrics(ctx, &observabilityv1.QueryRequestMetricsRequest{
+				WorkspaceId: f.workspace.String(), ResourceId: f.resource.String(),
+				EnvironmentId: testEnvironmentIDForRequestMetrics, IntervalSeconds: 3600,
+				StartTime: timestamppb.New(start), EndTime: timestamppb.New(end),
 			})
 			return err
 		}},
 	}
-	// A start that passes the retention check reaches the unreachable ClickHouse and fails as Internal.
-	cases := []struct {
-		name string
-		age  time.Duration
-		code connect.Code
-	}{
-		{"inside the retention", -time.Hour, connect.CodeInternal},
-		{"older than the retention", time.Hour, connect.CodeInvalidArgument},
+	scopes := []struct{ name, caller, workspace string }{
+		{"in a workspace", workspaceReader, f.workspace.String()},
+		{"in the installation", systemReader, installationScope},
 	}
+	// A read that ends before the retention answers empty without ClickHouse; one that ends inside
+	// it reaches the unreachable ClickHouse and fails as Internal.
 	for _, read := range reads {
-		for _, tc := range cases {
-			t.Run(read.name+"/workspace/"+tc.name, func(t *testing.T) {
-				age := time.Duration(read.days)*24*time.Hour + tc.age
-				err := read.read(callerContext(t, workspaceReader), client, f.workspace.String(), time.Now().Add(-age))
-				if connect.CodeOf(err) != tc.code {
-					t.Fatalf("error = %v, want %v", err, tc.code)
+		for _, scope := range scopes {
+			if read.name == "request metrics" && scope.workspace == installationScope {
+				continue
+			}
+			days := read.days
+			if scope.workspace == installationScope {
+				days = cfg.SystemRetentionDays
+			}
+			oldest := time.Now().Add(-time.Duration(days) * 24 * time.Hour)
+			t.Run(read.name+"/"+scope.name+"/ends before the retention", func(t *testing.T) {
+				err := read.read(callerContext(t, scope.caller), scope.workspace,
+					oldest.Add(-2*time.Hour), oldest.Add(-time.Hour))
+				if err != nil {
+					t.Fatalf("error = %v, want an empty result", err)
 				}
 			})
-			t.Run(read.name+"/installation/"+tc.name, func(t *testing.T) {
-				age := time.Duration(cfg.SystemRetentionDays)*24*time.Hour + tc.age
-				err := read.read(callerContext(t, systemReader), client, installationScope, time.Now().Add(-age))
-				if connect.CodeOf(err) != tc.code {
-					t.Fatalf("error = %v, want %v", err, tc.code)
+			t.Run(read.name+"/"+scope.name+"/ends inside the retention", func(t *testing.T) {
+				err := read.read(callerContext(t, scope.caller), scope.workspace,
+					oldest.Add(-2*time.Hour), oldest.Add(time.Hour))
+				if connect.CodeOf(err) != connect.CodeInternal {
+					t.Fatalf("error = %v, want %v", err, connect.CodeInternal)
 				}
 			})
 		}
-	}
-	for _, tc := range cases {
-		t.Run("request metrics/"+tc.name, func(t *testing.T) {
-			start := time.Now().Add(-3*24*time.Hour - tc.age)
-			req := &observabilityv1.QueryRequestMetricsRequest{
-				WorkspaceId: f.workspace.String(), ResourceId: f.resource.String(),
-				EnvironmentId: testEnvironmentIDForRequestMetrics, IntervalSeconds: 60,
-				StartTime: timestamppb.New(start), EndTime: timestamppb.New(start.Add(time.Minute)),
-			}
-			_, err := client.QueryRequestMetrics(callerContext(t, workspaceReader), req)
-			if connect.CodeOf(err) != tc.code {
-				t.Fatalf("error = %v, want %v", err, tc.code)
-			}
-		})
 	}
 }

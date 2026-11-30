@@ -1,6 +1,5 @@
 import argparse
 import re
-from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from harness import expect_rpc, load_state, open_page, repo, session
@@ -184,27 +183,13 @@ with session(out) as browser:
 
     page.route("**/loco.workspace.v1.WorkspaceService/GetWorkspace*", one_day)
     page.route(METRICS, metrics)
-    metric_requests = []
-    page.on(
-        "request",
-        lambda request: (
-            metric_requests.append(request.post_data_json)
-            if request.url.endswith("/QueryMetrics")
-            else None
-        ),
-    )
     with expect_rpc(
         page, "QueryMetrics", lambda body: body.get("intervalSeconds") == 1440
     ):
         page.goto(f"{base}?env=production&range=7d")
     ranges = page.get_by_role("group", name="Time range", exact=True)
     expect(ranges.get_by_role("button")).to_have_text(["24h"])
-    page.wait_for_load_state("networkidle")
-    # The prior day starts before the one-day retention; the dashboard reads only the current day.
-    oldest = datetime.now(UTC) - timedelta(days=1, minutes=5)
-    assert all(
-        datetime.fromisoformat(body["startTime"]) >= oldest for body in metric_requests
-    ), metric_requests
+    expect(page).to_have_url(re.compile(r"[?&]range=24h"))
     assert not errors, errors
     context.close()
 

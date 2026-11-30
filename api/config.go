@@ -131,7 +131,7 @@ const (
 	defaultObservabilityLimit      = 1000
 	defaultObservabilityMaxLimit   = 10000
 	defaultObservabilityMaxBuckets = 1440
-	// defaultSystemRetentionDays is the proxy's default SYSTEM_RETENTION_DAYS.
+	// defaultSystemRetentionDays is how many days the system tenant keeps each signal by default.
 	defaultSystemRetentionDays       = 30
 	defaultRequestMetricsMaxGroups   = 10000
 	defaultRequestMetricsMaxRowsRead = 10000000

@@ -8,12 +8,10 @@ import (
 	"strings"
 	"time"
 
-	"connectrpc.com/connect/v2"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	observabilityv1 "github.com/team-loco/loco/gen/go/loco/observability/v1"
 	"github.com/team-loco/loco/internal/clickhouse"
-	"github.com/team-loco/loco/internal/rpcerr"
 )
 
 var (
@@ -21,12 +19,7 @@ var (
 	errStartInFuture  = errors.New("start_time is in the future")
 	errTimestampRange = errors.New("timestamp is outside nanosecond precision range")
 	errTooManyBuckets = errors.New("time range holds too many buckets")
-
-	errStartBeforeRetention = rpcerr.NewCoded(connect.CodeInvalidArgument, "start_time is older than the retention")
 )
-
-// retentionClockSkew is how far behind the API's clock a client asking for its whole retention may be.
-const retentionClockSkew = 5 * time.Minute
 
 // Limits bounds what one query may ask for.
 type Limits struct {
@@ -94,15 +87,6 @@ func ValidateTailRequest(req *observabilityv1.TailLogsRequest, now time.Time) er
 	start := req.GetStartTime().AsTime()
 	if start.After(now) {
 		return errStartInFuture
-	}
-	return nil
-}
-
-// ValidateRetention rejects a start older than the days of signal the scope keeps.
-func ValidateRetention(start, now time.Time, signal string, days int32) error {
-	oldest := now.Add(-time.Duration(days)*24*time.Hour - retentionClockSkew)
-	if start.Before(oldest) {
-		return errStartBeforeRetention.Detail("%s are kept for %d days", signal, days)
 	}
 	return nil
 }

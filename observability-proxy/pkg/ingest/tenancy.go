@@ -106,8 +106,10 @@ func (f *tenancyFilter) stamp(resources []pcommon.Resource, signalDays func(*ing
 		return
 	}
 	var placed []string
+	var system bool
 	for _, resource := range resources {
 		if f.admission.system(resource) {
+			system = true
 			continue
 		}
 		if workspace := workspaceOf(resource); workspace != "" && f.admission.placed(workspace) {
@@ -120,12 +122,21 @@ func (f *tenancyFilter) stamp(resources []pcommon.Resource, signalDays func(*ing
 		f.err = err
 		return
 	}
+	if system {
+		ids := []string{systemtenant.WorkspaceID}
+		systemDays, systemErr := gate.retention.lookup(f.ctx, ids, gate.fetchSystemRetention)
+		if systemErr != nil {
+			f.err = systemErr
+			return
+		}
+		maps.Copy(retention, systemDays)
+	}
 	for _, resource := range resources {
 		attrs := resource.Attributes()
 		attrs.PutStr(clusterAttribute, f.admission.ClusterID)
 		if f.admission.system(resource) {
 			stampSystem(attrs)
-			attrs.PutStr(retentionAttribute, strconv.Itoa(int(gate.cfg.SystemRetentionDays)))
+			attrs.PutStr(retentionAttribute, strconv.Itoa(int(signalDays(retention[systemtenant.WorkspaceID]))))
 			continue
 		}
 		f.workload = true

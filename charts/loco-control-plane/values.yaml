@@ -174,7 +174,7 @@ api:
 # @schema additionalProperties: false
 platformTelemetry:
   enabled: false
-  # Days the system tenant keeps each signal: the proxy's SYSTEM_RETENTION_DAYS and the API's LOCO_SYSTEM_RETENTION_DAYS.
+  # Days the system tenant keeps each signal (the API's LOCO_SYSTEM_RETENTION_DAYS).
   # @schema minimum: 1
   retentionDays: 30
   # Physical region of this control plane; required when enabled. Exported as loco.region.

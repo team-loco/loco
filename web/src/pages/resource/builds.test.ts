@@ -2,7 +2,6 @@ import { create, type MessageInitShape } from "@bufbuild/protobuf";
 import { describe, expect, test } from "bun:test";
 import { BuildSchema, BuildStatus } from "@gen/loco/build/v1/build_pb";
 
-import { DAY_MS } from "@/lib/time";
 import { msToTimestamp } from "@/lib/time";
 
 import {
@@ -65,26 +64,16 @@ describe("builds", () => {
 	});
 
 	test("waits for the upload, tails running builds and queries finished ones", () => {
-		const kept = CREATED_MS - DAY_MS;
-		expect(buildLogSource(build(BuildStatus.AWAITING_UPLOAD), kept)).toEqual({ kind: "none" });
+		expect(buildLogSource(build(BuildStatus.AWAITING_UPLOAD))).toEqual({ kind: "none" });
 		expect(emptyBuildLogText(BuildStatus.AWAITING_UPLOAD)).toBe("Waiting for the CLI to upload source.");
-		expect(buildLogSource(build(BuildStatus.QUEUED), kept)).toEqual({ kind: "tail", sinceMs: CREATED_MS });
-		expect(buildLogSource(build(BuildStatus.RUNNING), kept)).toEqual({ kind: "tail", sinceMs: CREATED_MS });
+		expect(buildLogSource(build(BuildStatus.QUEUED))).toEqual({ kind: "tail", sinceMs: CREATED_MS });
+		expect(buildLogSource(build(BuildStatus.RUNNING))).toEqual({ kind: "tail", sinceMs: CREATED_MS });
 		const finished = CREATED_MS + 2 * MINUTE_MS;
-		expect(buildLogSource(build(BuildStatus.FAILED, { finishedAt: msToTimestamp(finished) }), kept)).toEqual({
+		expect(buildLogSource(build(BuildStatus.FAILED, { finishedAt: msToTimestamp(finished) }))).toEqual({
 			kind: "query",
 			startMs: CREATED_MS,
 			endMs: finished + MINUTE_MS,
 		});
-	});
-
-	test("reads a build's logs only from where the log retention begins", () => {
-		const finished = CREATED_MS + 2 * DAY_MS;
-		const done = build(BuildStatus.SUCCEEDED, { finishedAt: msToTimestamp(finished) });
-		const kept = CREATED_MS + DAY_MS;
-		expect(buildLogSource(done, kept)).toEqual({ kind: "query", startMs: kept, endMs: finished + MINUTE_MS });
-		expect(buildLogSource(build(BuildStatus.RUNNING), kept)).toEqual({ kind: "tail", sinceMs: kept });
-		expect(buildLogSource(done, finished + 2 * MINUTE_MS)).toEqual({ kind: "none" });
 	});
 });
 

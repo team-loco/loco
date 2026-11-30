@@ -9,8 +9,10 @@ import (
 
 	"connectrpc.com/connect/v2"
 
+	configv1 "github.com/team-loco/loco/gen/go/loco/config/v1"
 	ingestv1 "github.com/team-loco/loco/gen/go/loco/ingest/v1"
 	"github.com/team-loco/loco/internal/bearer"
+	"github.com/team-loco/loco/internal/systemtenant"
 )
 
 type fetchRetention func(ctx context.Context, ids []string) (map[string]*ingestv1.Retention, error)
@@ -128,4 +130,18 @@ func (g *Gate) fetchRetention(token string) fetchRetention {
 		}
 		return resp.GetRetention(), nil
 	}
+}
+
+// fetchSystemRetention reads the system tenant's retention from the control plane's config.
+func (g *Gate) fetchSystemRetention(ctx context.Context, _ []string) (map[string]*ingestv1.Retention, error) {
+	resp, err := g.config.GetConfig(ctx, &configv1.GetConfigRequest{})
+	if err != nil {
+		return nil, fmt.Errorf("%w: get config: %w", ErrAuthUnavailable, err)
+	}
+	days := resp.GetSystemRetentionDays()
+	retention := &ingestv1.Retention{LogDays: days, TraceDays: days, MetricDays: days}
+	if err = checkRetention(retention); err != nil {
+		return nil, err
+	}
+	return map[string]*ingestv1.Retention{systemtenant.WorkspaceID: retention}, nil
 }

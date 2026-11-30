@@ -13,15 +13,25 @@ export function useEventsRetention(): number | undefined {
 	return ms > 0 ? ms : undefined;
 }
 
-/** How far back the workspace, or the installation for a null workspace, keeps the signal, in ms; undefined while loading. */
+const INSTALL_RETENTION = {
+	logDays: "logRetentionDays",
+	traceDays: "traceRetentionDays",
+	metricDays: "metricRetentionDays",
+} as const;
+
+/** How far back the scope keeps the signal, in ms: the workspace's retention, else the install's or the system's; undefined while loading. */
 export function useTelemetryRetention(
 	signal: "logDays" | "traceDays" | "metricDays",
 	orgId: string | null,
 	workspaceId: string | null,
 ): number | undefined {
-	const config = useQuery(getConfig, {}, { enabled: workspaceId === null });
-	if (config.error !== null) throw config.error;
-	const { workspace } = useWorkspace(orgId, workspaceId);
-	const days = workspaceId === null ? config.data?.systemRetentionDays : workspace?.effectiveRetention?.[signal];
+	const { data, error } = useQuery(getConfig, {});
+	if (error !== null) throw error;
+	const { workspace, isLoading } = useWorkspace(orgId, workspaceId);
+	if (isLoading || data === undefined) return undefined;
+	const days =
+		workspaceId === null
+			? data.systemRetentionDays
+			: (workspace?.effectiveRetention?.[signal] ?? data.countLimits?.[INSTALL_RETENTION[signal]]);
 	return days === undefined ? undefined : days * DAY_MS;
 }

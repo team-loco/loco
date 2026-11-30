@@ -38,8 +38,9 @@ func (s *ObservabilityServer) TailLogs(
 	if err != nil {
 		return err
 	}
+	query.Start, query.Limit = started.Add(-defaultTailLookback), tailPageSize
 	if start := req.GetStartTime(); start != nil {
-		err = s.checkRetention(ctx, req.GetWorkspaceId(), req.GetInstallation(), logRetention, start.AsTime())
+		query.Start, err = s.keptStart(ctx, req.GetWorkspaceId(), req.GetInstallation(), logRetention, start.AsTime())
 		if err != nil {
 			return err
 		}
@@ -62,10 +63,6 @@ func (s *ObservabilityServer) TailLogs(
 	// The first poll can find nothing for seconds; open the stream for the client before it.
 	if err = stream.SendHeaders(); err != nil {
 		return err
-	}
-	query.Start, query.Limit = started.Add(-defaultTailLookback), tailPageSize
-	if req.GetStartTime() != nil {
-		query.Start = req.GetStartTime().AsTime()
 	}
 	return s.tailLoop(ctx, query, func(response *observabilityv1.TailLogsResponse) error {
 		if contextErr := ctx.Err(); contextErr != nil {

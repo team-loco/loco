@@ -18,6 +18,7 @@ import (
 	"go.opentelemetry.io/collector/pdata/pcommon"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
+	"github.com/team-loco/loco/gen/go/loco/config/v1/configv1connect"
 	ingestv1 "github.com/team-loco/loco/gen/go/loco/ingest/v1"
 	"github.com/team-loco/loco/gen/go/loco/ingest/v1/ingestv1connect"
 	"github.com/team-loco/loco/internal/bearer"
@@ -48,14 +49,13 @@ type GateConfig struct {
 	MaxRecordLateness time.Duration
 	// SystemToken authenticates the control plane's own components; empty admits none.
 	SystemToken string
-	// SystemRetentionDays is how long the system tenant keeps each signal.
-	SystemRetentionDays int32
 }
 
 type Gate struct {
 	cfg        GateConfig
 	http       *http.Client
 	placements ingestv1connect.IngestServiceClient
+	config     configv1connect.ConfigServiceClient
 	retention  *retentionCache
 
 	keysMu      sync.Mutex
@@ -88,11 +88,12 @@ type clusterPlacements struct {
 func NewGate(cfg GateConfig) *Gate {
 	httpClient := &http.Client{Timeout: cfg.RequestTimeout}
 	transport := connecthttp.NewTransport(httpClient, cfg.ControlPlaneURL)
-	client := ingestv1connect.NewIngestServiceClient(connect.NewClient(transport, rpc.RequestIDInterceptor))
+	client := connect.NewClient(transport, rpc.RequestIDInterceptor)
 	return &Gate{
 		cfg:        cfg,
 		http:       httpClient,
-		placements: client,
+		placements: ingestv1connect.NewIngestServiceClient(client),
+		config:     configv1connect.NewConfigServiceClient(client),
 		retention:  newRetentionCache(cfg.RetentionTTL),
 		clusters:   map[string]*clusterPlacements{},
 	}

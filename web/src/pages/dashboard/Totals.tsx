@@ -528,8 +528,7 @@ export function Totals({
 	};
 	const traffic = useTraffic(scope);
 	const priorEndMs = Math.floor(nowMs / stepMs) * stepMs - spanMs;
-	const priorKept = retentionMs !== undefined && priorEndMs - spanMs >= nowMs - retentionMs;
-	const prior = useTraffic({ ...scope, endMs: priorEndMs, enabled: priorKept });
+	const prior = useTraffic({ ...scope, endMs: priorEndMs });
 	const windows = {
 		current: { startMs: traffic.endMs - spanMs, endMs: traffic.endMs },
 		prior: { startMs: priorEndMs - spanMs, endMs: priorEndMs },

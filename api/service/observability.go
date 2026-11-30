@@ -12,6 +12,7 @@ import (
 	"connectrpc.com/connect/v2"
 	"github.com/google/uuid"
 	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/team-loco/loco/api/authz"
 	"github.com/team-loco/loco/api/authz/actions"
@@ -37,10 +38,7 @@ var workspaceOnlyLogFields = []string{chClient.ResourceField, chClient.BuildFiel
 // systemScopeWorkspaceOnly names what a system-scope request cannot filter by.
 const systemScopeWorkspaceOnly = "resource_ids and environment_id apply to workspaces, not to the installation scope"
 
-var (
-	errObservabilityUnavailable  = errors.New("observability is unavailable")
-	errWorkspaceRetentionMissing = errors.New("workspace has no retention row")
-)
+var errObservabilityUnavailable = errors.New("observability is unavailable")
 
 var _ observabilityv1connect.ObservabilityServiceHandler = (*ObservabilityServer)(nil)
 
@@ -85,8 +83,12 @@ func (s *ObservabilityServer) QueryLogs(
 		return nil, err
 	}
 	query.Start, query.End = req.GetStartTime().AsTime(), req.GetEndTime().AsTime()
-	if err = s.checkRetention(ctx, req.GetWorkspaceId(), req.GetInstallation(), logRetention, query.Start); err != nil {
+	query.Start, err = s.keptStart(ctx, req.GetWorkspaceId(), req.GetInstallation(), logRetention, query.Start)
+	if err != nil {
 		return nil, err
+	}
+	if query.Start.After(query.End) {
+		return &observabilityv1.QueryLogsResponse{}, nil
 	}
 	query.Limit = guardrails.ClampLimit(req.GetPageSize(), s.cfg.Limits)
 	query.Cursor, query.Order, query.CountMatches = req.GetPageToken(), req.GetOrder(), req.GetIncludeTotalCount()
@@ -112,8 +114,12 @@ func (s *ObservabilityServer) QueryLogBuckets(
 		return nil, err
 	}
 	query.Start, query.End = req.GetStartTime().AsTime(), req.GetEndTime().AsTime()
-	if err = s.checkRetention(ctx, req.GetWorkspaceId(), req.GetInstallation(), logRetention, query.Start); err != nil {
+	query.Start, err = s.keptStart(ctx, req.GetWorkspaceId(), req.GetInstallation(), logRetention, query.Start)
+	if err != nil {
 		return nil, err
+	}
+	if query.Start.After(query.End) {
+		return &observabilityv1.QueryLogBucketsResponse{}, nil
 	}
 	response, err := s.clickhouse.QueryLogBuckets(ctx, query, req.GetIntervalSeconds(), req.GetGroupBy())
 	if err != nil {
@@ -271,11 +277,16 @@ func (s *ObservabilityServer) QueryMetrics(
 	); err != nil {
 		return nil, err
 	}
-	if err := s.checkRetention(
+	start, err := s.keptStart(
 		ctx, req.GetWorkspaceId(), req.GetInstallation(), metricRetention, req.GetStartTime().AsTime(),
-	); err != nil {
+	)
+	if err != nil {
 		return nil, err
 	}
+	if start.After(req.GetEndTime().AsTime()) {
+		return &observabilityv1.QueryMetricsResponse{}, nil
+	}
+	query.StartTime = timestamppb.New(start)
 	query.WorkspaceId = queryWorkspace(req.GetWorkspaceId(), req.GetInstallation())
 	series, err := s.clickhouse.QueryMetrics(ctx, query)
 	if err != nil {
@@ -300,11 +311,14 @@ func (s *ObservabilityServer) QueryRequestMetrics(
 	); err != nil {
 		return nil, err
 	}
-	if err := s.checkRetention(
-		ctx, req.GetWorkspaceId(), false, metricRetention, req.GetStartTime().AsTime(),
-	); err != nil {
+	start, err := s.keptStart(ctx, req.GetWorkspaceId(), false, metricRetention, req.GetStartTime().AsTime())
+	if err != nil {
 		return nil, err
 	}
+	if start.After(req.GetEndTime().AsTime()) {
+		return &observabilityv1.QueryRequestMetricsResponse{}, nil
+	}
+	req.StartTime = timestamppb.New(start)
 	response, err := s.clickhouse.QueryRequestMetrics(ctx, req, s.cfg.RequestMetricsLimits)
 	if errors.Is(err, chClient.ErrRequestMetricsTooBroad) {
 		return nil, connect.NewError(connect.CodeFailedPrecondition, publicPathBreakdownTooBroad).
@@ -324,15 +338,16 @@ func (s *ObservabilityServer) ListTraces(
 	if err != nil {
 		return nil, err
 	}
-	if err = s.checkRetention(
-		ctx,
-		req.GetScope().GetWorkspaceId(),
-		req.GetScope().GetInstallation(),
-		traceRetention,
-		req.GetStartTime().AsTime(),
-	); err != nil {
+	scope := req.GetScope()
+	start := req.GetStartTime().AsTime()
+	start, err = s.keptStart(ctx, scope.GetWorkspaceId(), scope.GetInstallation(), traceRetention, start)
+	if err != nil {
 		return nil, err
 	}
+	if start.After(req.GetEndTime().AsTime()) {
+		return &observabilityv1.ListTracesResponse{}, nil
+	}
+	req.StartTime = timestamppb.New(start)
 	needsResourceNames := req.GetOrderBy() == observabilityv1.TraceOrder_TRACE_ORDER_RESOURCE &&
 		len(filter.Resources) == 0
 	if needsResourceNames && !req.GetScope().GetInstallation() {
@@ -362,15 +377,16 @@ func (s *ObservabilityServer) QueryTraceBuckets(
 	if err != nil {
 		return nil, err
 	}
-	if err = s.checkRetention(
-		ctx,
-		req.GetScope().GetWorkspaceId(),
-		req.GetScope().GetInstallation(),
-		traceRetention,
-		req.GetStartTime().AsTime(),
-	); err != nil {
+	scope := req.GetScope()
+	start := req.GetStartTime().AsTime()
+	start, err = s.keptStart(ctx, scope.GetWorkspaceId(), scope.GetInstallation(), traceRetention, start)
+	if err != nil {
 		return nil, err
 	}
+	if start.After(req.GetEndTime().AsTime()) {
+		return &observabilityv1.QueryTraceBucketsResponse{}, nil
+	}
+	req.StartTime = timestamppb.New(start)
 	response, err := s.clickhouse.QueryTraceBuckets(ctx, req, filter)
 	if err != nil {
 		return nil, fmt.Errorf("query trace buckets: %w", err)
@@ -532,30 +548,34 @@ func (s *ObservabilityServer) canRead(
 	return nil
 }
 
-// checkRetention rejects a start older than the days the scope keeps signal.
-func (s *ObservabilityServer) checkRetention(
+// keptStart returns start, or the oldest time the scope keeps signal for when start is older.
+func (s *ObservabilityServer) keptStart(
 	ctx context.Context,
 	workspaceID string,
 	installation bool,
 	signal retentionSignal,
 	start time.Time,
-) error {
+) (time.Time, error) {
 	days := s.cfg.SystemRetentionDays
 	if !installation {
 		workspace, err := parseID("workspace_id", workspaceID)
 		if err != nil {
-			return err
+			return time.Time{}, err
 		}
 		retention, err := effectiveRetentions(ctx, s.queries, s.cfg.CountLimits, []uuid.UUID{workspace})
 		if err != nil {
-			return connect.NewError(connect.CodeUnavailable, publicRequestFailed).WithCause(err)
+			return time.Time{}, connect.NewError(connect.CodeUnavailable, publicRequestFailed).WithCause(err)
 		}
 		own, ok := retention[workspace]
 		if !ok {
-			return connect.NewError(connect.CodeUnavailable, publicRequestFailed).
-				WithCause(fmt.Errorf("%w: %s", errWorkspaceRetentionMissing, workspace))
+			return time.Time{}, connect.NewError(connect.CodeUnavailable, publicRequestFailed).
+				WithCause(fmt.Errorf("workspace %s has no retention row", workspace))
 		}
 		days = **signal.days(own)
 	}
-	return guardrails.ValidateRetention(start, time.Now(), signal.name, days)
+	oldest := time.Now().Add(-time.Duration(days) * 24 * time.Hour)
+	if start.Before(oldest) {
+		return oldest, nil
+	}
+	return start, nil
 }

@@ -51,26 +51,14 @@ tests:
       - notContains:
           path: spec.template.spec.containers[0].env
           content: {name: CLICKHOUSE_INGEST_URL, value: wrong}
-  - it: gives the proxy and the API the same system retention
+  - it: passes the system retention to the API
     set:
       platformTelemetry.retentionDays: 14
-      obsProxy.ingest.env: {SYSTEM_RETENTION_DAYS: "60"}
-    templates:
-      - templates/obs-proxy-ingest-deployment.yaml
-      - templates/api-deployment.yaml
+    template: templates/api-deployment.yaml
     asserts:
       - contains:
           path: spec.template.spec.containers[0].env
-          content: {name: SYSTEM_RETENTION_DAYS, value: "14"}
-        template: templates/obs-proxy-ingest-deployment.yaml
-      - notContains:
-          path: spec.template.spec.containers[0].env
-          content: {name: SYSTEM_RETENTION_DAYS, value: "60"}
-        template: templates/obs-proxy-ingest-deployment.yaml
-      - contains:
-          path: spec.template.spec.containers[0].env
           content: {name: LOCO_SYSTEM_RETENTION_DAYS, value: "14"}
-        template: templates/api-deployment.yaml
 
   - it: requires ingest's ClickHouse Secret
     set:

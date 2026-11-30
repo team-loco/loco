@@ -209,25 +209,3 @@ func TestPodGroupingNeedsExactlyOneResource(t *testing.T) {
 		})
 	}
 }
-
-func TestValidateRetentionRejectsStartsOlderThanTheRetention(t *testing.T) {
-	now := time.Date(2026, 10, 7, 12, 0, 0, 0, time.UTC)
-	const days = 7
-	oldest := now.Add(-days * 24 * time.Hour)
-	for name, tc := range map[string]struct {
-		start time.Time
-		want  error
-	}{
-		"recent":               {start: now.Add(-time.Hour)},
-		"whole retention":      {start: oldest},
-		"client clock behind":  {start: oldest.Add(-retentionClockSkew)},
-		"older than retention": {start: oldest.Add(-retentionClockSkew - time.Nanosecond), want: errStartBeforeRetention},
-	} {
-		t.Run(name, func(t *testing.T) {
-			err := ValidateRetention(tc.start, now, "logs", days)
-			if !errors.Is(err, tc.want) || (tc.want == nil) != (err == nil) {
-				t.Fatalf("validation = %v, want %v", err, tc.want)
-			}
-		})
-	}
-}
