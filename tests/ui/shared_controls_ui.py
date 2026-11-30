@@ -837,8 +837,14 @@ def observability_refresh(page):
     trace_buckets = "**/loco.observability.v1.ObservabilityService/QueryTraceBuckets"
     page.route(trace_buckets, lambda route: route.fulfill(json={"buckets": []}))
 
-    def check_refresh(view, method, response):
-        pattern = f"**/loco.observability.v1.ObservabilityService/{method}"
+    def check_refresh(
+        view,
+        method,
+        response,
+        selection="",
+        service="loco.observability.v1.ObservabilityService",
+    ):
+        pattern = f"**/{service}/{method}"
         held = []
         requests = []
         hold = False
@@ -851,7 +857,11 @@ def observability_refresh(page):
                 route.fulfill(json=response)
 
         page.route(pattern, answer)
-        page.goto(state["ui_url"] + base + f"/observability?env=production&view={view}")
+        page.goto(
+            state["ui_url"]
+            + base
+            + f"/observability?env=production&view={view}{selection}"
+        )
         refresh = page.get_by_role("button", name="Refresh", exact=True)
         expect(refresh).to_be_enabled()
         assert requests, view
@@ -878,7 +888,7 @@ def observability_refresh(page):
         page.goto(
             state["ui_url"]
             + base
-            + f"/observability?env=production&view={view}&from={now_ms - 7_200_000}&to={now_ms - 3_600_000}"
+            + f"/observability?env=production&view={view}&from={now_ms - 7_200_000}&to={now_ms - 3_600_000}{selection}"
         )
         expect(refresh).to_be_enabled()
         initial = requests[-1]
@@ -900,6 +910,13 @@ def observability_refresh(page):
         ("traces", "ListTraces", {"summaries": []}),
     ):
         check_refresh(view, method, response)
+    check_refresh(
+        "metrics",
+        "ListEvents",
+        {"events": []},
+        selection="&q=%40resource%3Acontrols-pilot",
+        service="loco.event.v1.EventService",
+    )
     page.unroute(trace_buckets)
 
 

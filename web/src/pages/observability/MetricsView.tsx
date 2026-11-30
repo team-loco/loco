@@ -1,7 +1,8 @@
+import { listEvents } from "@gen/loco/event/v1/event-EventService_connectquery";
 import { MetricCard } from "./MetricCard";
 import { useState, type ReactNode } from "react";
-import { createQueryOptions, useTransport } from "@connectrpc/connect-query";
-import { useQueries, useQuery } from "@tanstack/react-query";
+import { createConnectQueryKey, createQueryOptions, useTransport } from "@connectrpc/connect-query";
+import { useIsFetching, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { parseAsStringLiteral, useQueryStates } from "nuqs";
 import { getResource, listWorkspaceResources } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
 import {
@@ -125,6 +126,7 @@ export function MetricsView() {
 	const { workspaceId, environmentId, environmentLoading, resourcesLoading, tokens, text, setQuery, range, goTo } =
 		useObs();
 	const transport = useTransport();
+	const queryClient = useQueryClient();
 	const [prefs, setPrefs] = useQueryStates(PREFS);
 	const [path, setPath] = useState("");
 	const [pathInput, setPathInput] = useState("");
@@ -295,22 +297,28 @@ export function MetricsView() {
 		enabled: enabled && resourceIds.length <= 100,
 		refetchInterval: endMs === undefined ? REFRESH_MS : false,
 	});
+	const activityKey = createConnectQueryKey({
+		schema: listEvents,
+		transport,
+		cardinality: "finite",
+		input: { workspaceId, environmentId, resourceId: selected[0]?.id ?? "" },
+	});
+	const activityFetching = useIsFetching({ queryKey: activityKey }) > 0;
 	const refreshQueries = [...selectedQueries, regionQuery, ...queries, pathQuery, deploymentQuery];
+	const refresh = () => {
+		setRefreshedAt(Date.now);
+		for (const query of [...selectedQueries, regionQuery, ...queries]) {
+			if (query.isEnabled) void query.refetch();
+		}
+		if (range.kind === "absolute") {
+			void queryClient.refetchQueries({ queryKey: activityKey, type: "active" });
+			for (const query of [pathQuery, deploymentQuery]) {
+				if (query.isEnabled) void query.refetch();
+			}
+		}
+	};
 	const header = (
-		<ViewHeader
-			fetching={refreshQueries.some((q) => q.isFetching)}
-			onRefresh={() => {
-				setRefreshedAt(Date.now());
-				for (const query of [...selectedQueries, regionQuery, ...queries]) {
-					if (query.isEnabled) void query.refetch();
-				}
-				if (range.kind === "absolute") {
-					for (const query of [pathQuery, deploymentQuery]) {
-						if (query.isEnabled) void query.refetch();
-					}
-				}
-			}}
-		/>
+		<ViewHeader fetching={activityFetching || refreshQueries.some((q) => q.isFetching)} onRefresh={refresh} />
 	);
 
 	const buckets = deploymentQuery.data?.buckets ?? [];
