@@ -151,13 +151,13 @@ function columns(nowMs: number, pref: ReturnType<typeof useTimePreferences>): Da
 		{
 			id: "timeline",
 			header: () => (
-				<span className="flex w-full justify-between text-[12px]">
+				<span className="grid w-full grid-cols-3 text-[12px]">
 					<span>24h ago</span>
-					<span>now</span>
-					<span>in 24h</span>
+					<span className="text-center">now</span>
+					<span className="text-right">in 24h</span>
 				</span>
 			),
-			size: 420,
+			size: 300,
 			meta: { grow: true, label: "Timeline" },
 			cell: ({ row }) => <Timeline item={row.original} nowMs={nowMs} />,
 		},
