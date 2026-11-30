@@ -210,3 +210,47 @@ FROM placements p
 WHERE p.id = sqlc.arg(placement_id) AND c.resource_id = p.resource_id
   AND c.environment_id = p.environment_id AND c.cluster_id = p.cluster_id
   AND c.outcome = 'pending' AND c.job_uid IS NULL;
+-- name: SnapshotDeploymentSecrets :exec
+-- Copies the secrets a version reads as they are now.
+INSERT INTO deployment_secret_snapshots (deployment_id, name, version, nonce, ciphertext, format_version)
+SELECT sqlc.arg(deployment_id), s.name, s.version, s.nonce, s.ciphertext, s.format_version
+FROM secrets s
+WHERE s.environment_id = sqlc.arg(environment_id) AND s.name = ANY(sqlc.arg(names)::text[]);
+
+-- name: CopyDeploymentSecretSnapshot :exec
+-- Copies the secrets a source version read to a version made from it.
+INSERT INTO deployment_secret_snapshots (deployment_id, name, version, nonce, ciphertext, format_version)
+SELECT sqlc.arg(deployment_id), src.name, src.version, src.nonce, src.ciphertext, src.format_version
+FROM deployment_secret_snapshots src
+WHERE src.deployment_id = sqlc.arg(source_id);
+
+-- name: ListDeploymentSecretCiphertexts :many
+SELECT name, version, nonce, ciphertext, format_version
+FROM deployment_secret_snapshots
+WHERE deployment_id = $1
+ORDER BY name;
+
+-- name: GetLatestEnvironmentDeployment :one
+-- The newest version of the resource in the environment that was not canceled.
+SELECT * FROM deployments
+WHERE resource_id = sqlc.arg(resource_id) AND environment_id = sqlc.arg(environment_id) AND status <> 'canceled'
+ORDER BY created_at DESC, id DESC
+LIMIT 1;
+
+-- name: ListEnvironmentSecretSnapshots :many
+SELECT s.deployment_id, s.name, s.version, s.nonce, s.ciphertext, s.format_version
+FROM deployment_secret_snapshots s
+JOIN deployments d ON d.id = s.deployment_id
+WHERE d.environment_id = $1
+ORDER BY s.deployment_id, s.name;
+
+-- name: ReencryptSecretSnapshots :execrows
+UPDATE deployment_secret_snapshots s
+SET nonce = v.nonce, ciphertext = v.ciphertext
+FROM (
+    SELECT unnest(sqlc.arg(deployment_ids)::uuid[]) AS deployment_id,
+           unnest(sqlc.arg(names)::text[]) AS name,
+           unnest(sqlc.arg(nonces)::bytea[]) AS nonce,
+           unnest(sqlc.arg(ciphertexts)::bytea[]) AS ciphertext
+) AS v
+WHERE s.deployment_id = v.deployment_id AND s.name = v.name;

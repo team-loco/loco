@@ -473,6 +473,19 @@ CREATE INDEX idx_cron_runs_cluster_id ON cron_runs (cluster_id);
 
 CREATE INDEX idx_cron_runs_environment_id ON cron_runs (environment_id);
 
+-- The secret values a cron job's version reads, copied encrypted from the environment's secrets
+-- when the version is recorded, so every run of it reads the same values.
+CREATE TABLE
+    deployment_secret_snapshots (
+        deployment_id UUID NOT NULL REFERENCES deployments (id) ON DELETE CASCADE,
+        name TEXT NOT NULL,
+        version INT NOT NULL,
+        nonce BYTEA NOT NULL,
+        ciphertext BYTEA NOT NULL,
+        format_version SMALLINT NOT NULL,
+        PRIMARY KEY (deployment_id, name)
+    );
+
 -- One pod of a run, keyed by its UID so a repeated report updates it in place.
 CREATE TABLE
     cron_run_attempts (
@@ -905,6 +918,7 @@ DROP TABLE IF EXISTS placement_windows;
 DROP TABLE IF EXISTS cron_missed_ticks;
 DROP TABLE IF EXISTS cron_run_attempts;
 DROP TABLE IF EXISTS cron_runs;
+DROP TABLE IF EXISTS deployment_secret_snapshots;
 DROP TABLE IF EXISTS placements;
 DROP TABLE IF EXISTS deployment_activity;
 DROP TABLE IF EXISTS deployment_rollouts;

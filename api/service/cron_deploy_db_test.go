@@ -28,8 +28,9 @@ const (
 // workspace, with the fixture pointed at it.
 type cronJobFixture struct {
 	*deployFixture
-	resources *ResourceServer
-	ctx       context.Context
+	resources       *ResourceServer
+	ctx             context.Context
+	workspaceScopes []genDb.EntityScope
 }
 
 func newCronJobFixture(t *testing.T) *cronJobFixture {
@@ -48,6 +49,7 @@ func newCronJobFixture(t *testing.T) *cronJobFixture {
 		testClusterSilentAfter,
 		limits.Defaults(),
 		nil,
+		nil,
 	)
 	scopes := []genDb.EntityScope{
 		{EntityType: genDb.EntityTypeWorkspace, EntityID: workspaceID, Scope: genDb.ScopeWrite},
@@ -65,7 +67,7 @@ func newCronJobFixture(t *testing.T) *cronJobFixture {
 		t.Fatalf("create cron job: %v", err)
 	}
 	f.resourceID = uuid.MustParse(created.GetResourceId())
-	cron := &cronJobFixture{deployFixture: f, resources: server, ctx: ctx}
+	cron := &cronJobFixture{deployFixture: f, resources: server, ctx: ctx, workspaceScopes: scopes}
 	cron.deployCron(t, &deploymentv1.CronDeploymentSpec{
 		Build: &deploymentv1.BuildSource{Type: buildSourceTypeImage, Image: testPublicImage},
 	})
@@ -81,16 +83,14 @@ func testCronSpec() *resourcev1.CronSpec {
 	}
 }
 
-func (f *cronJobFixture) deployCron(t *testing.T, spec *deploymentv1.CronDeploymentSpec) uuid.UUID {
+func (f *cronJobFixture) deployCron(t *testing.T, spec *deploymentv1.CronDeploymentSpec) {
 	t.Helper()
-	created, err := deployRequest(t, f.deployFixture, &deploymentv1.CreateDeploymentRequest{
+	if _, err := deployRequest(t, f.deployFixture, &deploymentv1.CreateDeploymentRequest{
 		ResourceId: f.resourceID.String(), EnvironmentId: f.envID.String(),
 		Spec: &deploymentv1.DeploymentSpec{Spec: &deploymentv1.DeploymentSpec_Cron{Cron: spec}},
-	})
-	if err != nil {
+	}, f.workspaceScopes...); err != nil {
 		t.Fatalf("deploy cron job: %v", err)
 	}
-	return uuid.MustParse(created.GetDeploymentId())
 }
 
 func (f *cronJobFixture) cronSpec(t *testing.T) *locoControllerV1.CronSpec {

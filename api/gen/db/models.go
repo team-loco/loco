@@ -1226,6 +1226,15 @@ type DeploymentRollout struct {
 	Snapshot     []byte    `json:"snapshot"`
 }
 
+type DeploymentSecretSnapshot struct {
+	DeploymentID  uuid.UUID `json:"deploymentId"`
+	Name          string    `json:"name"`
+	Version       int32     `json:"version"`
+	Nonce         []byte    `json:"nonce"`
+	Ciphertext    []byte    `json:"ciphertext"`
+	FormatVersion int16     `json:"formatVersion"`
+}
+
 type Environment struct {
 	ID          uuid.UUID `json:"id"`
 	WorkspaceID uuid.UUID `json:"workspaceId"`

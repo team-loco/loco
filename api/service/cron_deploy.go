@@ -165,6 +165,33 @@ func validateCronSchedule(schedule, timeZone string, minInterval int32) error {
 	return nil
 }
 
+// snapshotCronSecrets records the secret values a cron version reads. A rollback, and a copy that
+// changes only its size or settings, keeps the values of the version it copies; a deploy or a
+// redeploy reads the environment's current values.
+func snapshotCronSecrets(
+	ctx context.Context,
+	qtx *genDb.Queries,
+	deploymentID uuid.UUID,
+	params genDb.CreateDeploymentParams,
+	secretEnv map[string]string,
+) error {
+	keepsValues := params.Trigger == genDb.DeploymentTriggerRollback || params.Trigger == genDb.DeploymentTriggerScale
+	if keepsValues {
+		if err := qtx.CopyDeploymentSecretSnapshot(ctx, genDb.CopyDeploymentSecretSnapshotParams{
+			DeploymentID: deploymentID, SourceID: *params.SourceDeploymentID,
+		}); err != nil {
+			return fmt.Errorf("copy cron secrets: %w", err)
+		}
+		return nil
+	}
+	if err := qtx.SnapshotDeploymentSecrets(ctx, genDb.SnapshotDeploymentSecretsParams{
+		DeploymentID: deploymentID, EnvironmentID: params.EnvironmentID, Names: varref.SecretNames(secretEnv),
+	}); err != nil {
+		return fmt.Errorf("snapshot cron secrets: %w", err)
+	}
+	return nil
+}
+
 // deploymentBuild is the build a deployment spec of any resource type runs.
 func deploymentBuild(spec *deploymentv1.DeploymentSpec) *deploymentv1.BuildSource {
 	if cron := spec.GetCron(); cron != nil {
@@ -224,6 +251,9 @@ func (s *DeploymentServer) createCronDeployment(
 		merged, mergeErr := s.cronDeploymentSnapshot(resourceSpec, input.spec, regions, source)
 		if mergeErr != nil {
 			return mergeErr
+		}
+		if settingsErr := recordCronVersionSettings(ctx, qtx, config, merged); settingsErr != nil {
+			return settingsErr
 		}
 		render, renderErr := newPlacementRenderer(ctx, qtx, locked, env.ID, s.defaults)
 		if renderErr != nil {

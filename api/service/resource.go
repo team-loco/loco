@@ -431,6 +431,14 @@ func (s *ResourceServer) UpdateResource(
 			}
 		}
 		changes := resourceChanges(resource, updateParams)
+		actionID := uuid.Must(uuid.NewV7())
+		if req.GetCron() != nil {
+			cronChanges, updateErr := s.updateCronSettings(ctx, qtx, resource, environmentID, req, actionID)
+			if updateErr != nil {
+				return updateErr
+			}
+			maps.Copy(changes, cronChanges)
+		}
 		if req.GetRegions() != nil {
 			regionChanges, updateErr := s.updateRegions(ctx, qtx, resource, req)
 			if updateErr != nil {
@@ -474,6 +482,7 @@ func (s *ResourceServer) UpdateResource(
 			eventEnvironment = &environmentID
 		}
 		return audit.Record(ctx, qtx, audit.Action{
+			ID:            actionID,
 			Name:          audit.ResourceUpdated,
 			EnvironmentID: eventEnvironment,
 			ResourceID:    new(resourceID),
@@ -538,13 +547,14 @@ func lockResourceUpdate(
 	req *resourcev1.UpdateResourceRequest,
 	metadataChanged bool,
 ) (uuid.UUID, error) {
-	if req.GetRegions() != nil {
+	changesPlacements := req.GetRegions() != nil || req.GetCron() != nil
+	if changesPlacements {
 		if err := ensureOrganizationActive(ctx, qtx, resourceID); err != nil {
 			return uuid.Nil, err
 		}
 	}
 	var environmentID uuid.UUID
-	if req.GetRegions() != nil || req.GetFailurePolicy() != nil {
+	if changesPlacements || req.GetFailurePolicy() != nil {
 		var err error
 		environmentID, err = parseID("environment_id", req.GetEnvironmentId())
 		if err != nil {

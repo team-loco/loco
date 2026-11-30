@@ -343,6 +343,13 @@ func rollbackRegions(
 	}
 	if cron != nil {
 		cron.Regions = regions
+		config, configErr := resourceEnvironment(ctx, qtx, canceled.ResourceID, canceled.EnvironmentID)
+		if configErr != nil {
+			return uuid.Nil, configErr
+		}
+		if settingsErr := recordCronVersionSettings(ctx, qtx, config, cron); settingsErr != nil {
+			return uuid.Nil, settingsErr
+		}
 	} else {
 		service.Regions = regions
 	}
