@@ -1,6 +1,6 @@
 import { useQuery as useRpcQuery } from "@connectrpc/connect-query";
 import { toast } from "@/lib/toast";
-import { ChevronDownIcon, ChevronRightIcon, ClipboardPasteIcon, InfoIcon, PlusIcon, Trash2Icon } from "lucide-react";
+import { ClipboardPasteIcon, InfoIcon, PlusIcon, Trash2Icon } from "lucide-react";
 import { useRef, useState, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router";
 import { cn } from "@/lib/utils";
@@ -14,6 +14,7 @@ import { listRegions } from "@gen/loco/resource/v1/resource-ResourceService_conn
 import type { RegionInfo } from "@gen/loco/resource/v1/resource_pb";
 import { Scope } from "@gen/loco/token/v1/token_pb";
 
+import { CollapsibleRow } from "@/components/design/CollapsibleRow";
 import { RegionCard, RegionCards } from "@/components/design/RegionCards";
 import { Collapsible, CollapsibleTrigger, CollapsibleContent } from "@/components/design/Collapsible";
 import { Button } from "@/components/design/Button";
@@ -196,7 +197,10 @@ function ImageStep({
 					body: "Creating a resource needs write access to this workspace.",
 				}
 			: env === undefined
-				? { title: "No environments yet", body: "Create an environment before adding a resource." }
+				? {
+						title: "No environments yet",
+						body: "Create an environment before adding a resource.",
+					}
 				: null;
 	if (notice !== null) {
 		return (
@@ -323,7 +327,10 @@ function DraftPanel({
 	const regionsQuery = useRpcQuery(
 		listRegions,
 		{ environmentId: env.id },
-		{ refetchInterval: open ? REGION_POLL_MS : false, refetchOnWindowFocus: open },
+		{
+			refetchInterval: open ? REGION_POLL_MS : false,
+			refetchOnWindowFocus: open,
+		},
 	);
 	const domainsQuery = useRpcQuery(listAppDomains, { environmentId: env.id });
 	const deployment = useServiceDeploy(workspaceId, env);
@@ -434,7 +441,9 @@ function DraftPanel({
 				resourceHref={
 					deployment.resourceId === undefined
 						? undefined
-						: resourcePath(orgId, workspaceId, deployment.resourceId, { env: env.slug })
+						: resourcePath(orgId, workspaceId, deployment.resourceId, {
+								env: env.slug,
+							})
 				}
 				tried={tried}
 				commandOpen={commandOpen}
@@ -479,33 +488,6 @@ function DraftPanel({
 				/>
 			)}
 		</>
-	);
-}
-
-function CollapsibleRow({
-	title,
-	summary,
-	open,
-	onOpenChange,
-	children,
-}: {
-	title: string;
-	summary: string;
-	open: boolean;
-	onOpenChange: (open: boolean) => void;
-	children: ReactNode;
-}) {
-	return (
-		<Collapsible open={open} onOpenChange={onOpenChange} className="flex flex-col">
-			<CollapsibleTrigger className="flex min-h-6 w-full items-center gap-2.5 rounded-sm text-left focus-visible:ring-2 focus-visible:ring-fg3 focus-visible:outline-none">
-				<span className="text-[14px] font-medium">{title}</span>
-				<span className="min-w-0 flex-1 truncate text-[12.5px] text-fg3">{summary}</span>
-				{open ? <ChevronDownIcon className="size-3.5 text-fg3" /> : <ChevronRightIcon className="size-3.5 text-fg3" />}
-			</CollapsibleTrigger>
-			<CollapsibleContent className="overflow-hidden [--radix-collapsible-content-height:var(--collapsible-panel-height)] motion-safe:transition-opacity motion-safe:duration-180 motion-safe:data-open:animate-collapsible-down motion-safe:data-closed:animate-collapsible-up motion-safe:data-starting-style:opacity-0 motion-safe:data-ending-style:opacity-0">
-				<div className="flex flex-col gap-3 pt-3">{children}</div>
-			</CollapsibleContent>
-		</Collapsible>
 	);
 }
 
@@ -1133,7 +1115,10 @@ function HealthSection({
 					aria-label="Health check"
 					checked={health.enabled}
 					onCheckedChange={(enabled) => {
-						onChange({ enabled, path: health.path === "" ? "/healthz" : health.path });
+						onChange({
+							enabled,
+							path: health.path === "" ? "/healthz" : health.path,
+						});
 					}}
 				/>
 			}

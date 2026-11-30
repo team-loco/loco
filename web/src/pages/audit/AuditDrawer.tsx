@@ -1,11 +1,11 @@
-import type { ReactNode } from "react";
+import { Fragment, useState, type ReactNode } from "react";
 import { toJsonString } from "@bufbuild/protobuf";
 import { AuditRecordSchema } from "@gen/loco/audit/v1/audit_pb";
-import { BoxIcon, ChevronRightIcon, CopyIcon, UserIcon } from "lucide-react";
+import { BoxIcon, CopyIcon, UserIcon } from "lucide-react";
 
 import { Badge } from "@/components/design/Badge";
 import { CodeBlock } from "@/components/design/CodeBlock";
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/design/Collapsible";
+import { CollapsibleRow } from "@/components/design/CollapsibleRow";
 import { DropdownMenuItem, DropdownMenuSeparator } from "@/components/design/DropdownMenu";
 import { RowMenu } from "@/components/design/RowMenu";
 import { Sheet, SheetBody, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/design/Sheet";
@@ -20,29 +20,31 @@ import { OperatorTag } from "./OperatorTag";
 import { fieldChanges } from "./record";
 
 function Changes({ row }: { row: AuditRow }) {
+	const [open, setOpen] = useState(false);
 	const changes = fieldChanges(row.event.record);
 	if (changes.length === 0) return null;
 	return (
-		<Collapsible className="shrink-0">
-			<CollapsibleTrigger className="group/changes flex items-center gap-1 text-[12.5px] text-fg3 hover:text-foreground">
-				<ChevronRightIcon className="size-3.5 transition-transform group-data-[panel-open]/changes:rotate-90" />
-				Changes ({changes.length})
-			</CollapsibleTrigger>
-			<CollapsibleContent>
-				<ul aria-label="Changes" className="m-0 mt-1.5 flex list-none flex-col gap-1.5 p-0 text-[12.5px]">
-					{changes.map((change) => (
-						<li key={change.field} className="grid grid-cols-[110px_minmax(0,1fr)] gap-x-4 font-mono">
-							<span className="text-fg3">{change.field}</span>
-							<span className="min-w-0 [overflow-wrap:anywhere]">
-								<span className="text-muted-foreground">{change.before}</span>
-								<span className="text-muted-foreground">{" → "}</span>
-								<span>{change.after}</span>
-							</span>
-						</li>
-					))}
-				</ul>
-			</CollapsibleContent>
-		</Collapsible>
+		<CollapsibleRow title="Changes" summary={`(${changes.length})`} open={open} onOpenChange={setOpen}>
+			<ul aria-label="Changes" className="m-0 flex list-none flex-col gap-3 p-0 text-[12.5px]">
+				{changes.map((change) => (
+					<li key={change.field} className="flex min-w-0 flex-col gap-1 font-mono">
+						<span className="text-fg3">
+							{change.field.split(/(?<=\.)/).map((part, index) => (
+								<Fragment key={index}>
+									<span className="whitespace-nowrap">{part}</span>
+									<wbr />
+								</Fragment>
+							))}
+						</span>
+						<span className="min-w-0 [overflow-wrap:anywhere]">
+							<span className="text-muted-foreground">{change.before}</span>
+							<span className="text-muted-foreground">{" → "}</span>
+							<span>{change.after}</span>
+						</span>
+					</li>
+				))}
+			</ul>
+		</CollapsibleRow>
 	);
 }
 

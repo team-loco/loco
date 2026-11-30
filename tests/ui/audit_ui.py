@@ -84,7 +84,7 @@ VALUES('webhook.created','{org}','{shared}','api_token',gen_random_uuid(),'deplo
 VALUES('webhook.deleted','denied','needs workspace admin',11,'{org}','{shared}','user','{owner}','Olivia Owner','owner@acme.test','cli_session','203.0.113.7','loco-cli/1.4');
 INSERT INTO audit_log(action,org_id,workspace_id,resource_id,principal_type,principal_id,principal_name,principal_email,credential_type,client_ip,user_agent,changes)
 VALUES('resource.scaled','{org}','{shared}','{checkout}','user','{owner}','Olivia Owner','owner@acme.test','session','203.0.113.8','Mozilla/5.0 (fixture)',
-'{{"replicas":{{"before":1,"after":3}},"webhook_secret":{{"before":"[masked]","after":"[masked]"}}}}');""",
+'{{"regions.local-1.replicas.max":{{"before":1,"after":3}},"webhook_secret":{{"before":"[masked]","after":"[masked]"}}}}');""",
     )
     state["audit"] = {"checkout": checkout, "inventory": inventory}
     evidence.write_json(Path(args.state), state)
@@ -464,7 +464,9 @@ VALUES('workspace.created','{org}','{shared}','system','none',jsonb_build_object
     )
     expect(drawer.get_by_text("203.0.113.7", exact=True)).to_be_visible()
     expect(drawer.get_by_text("loco-cli/1.4", exact=True)).to_be_visible()
-    expect(drawer.get_by_text("Changes (", exact=False)).to_have_count(0)
+    expect(drawer.get_by_role("button", name=re.compile(r"^Changes \("))).to_have_count(
+        0
+    )
     page.keyboard.press("Escape")
     # An update lists each changed field once expanded, with secret values masked.
     updated_row = events.locator("tbody tr[data-interactive]").filter(
@@ -478,9 +480,47 @@ VALUES('workspace.created','{org}','{shared}','system','none',jsonb_build_object
     drawer.get_by_role("button", name="Changes (2)").click()
     changes = drawer.get_by_role("list", name="Changes")
     expect(changes.get_by_role("listitem").filter(has_text="replicas")).to_have_text(
-        "replicas1 → 3"
+        "regions.local-1.replicas.max1 → 3"
     )
     expect(changes).to_contain_text("[masked]")
+    change = changes.get_by_role("listitem").filter(
+        has_text="regions.local-1.replicas.max"
+    )
+    for root_font in (16, 20):
+        page.evaluate(
+            "size => document.documentElement.style.fontSize = `${size}px`", root_font
+        )
+        for viewport in (evidence.DESKTOP, evidence.NARROW):
+            page.set_viewport_size(viewport)
+            key = change.get_by_text("regions.local-1.replicas.max", exact=True)
+            values = change.get_by_text("1 → 3", exact=True)
+            key_box = key.bounding_box()
+            values_box = values.bounding_box()
+            assert values_box["y"] >= key_box["y"] + key_box["height"]
+            assert key_box["x"] + key_box["width"] <= page.viewport_size["width"]
+            assert key.evaluate("""element => {
+                const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+                let previous, previousCharacter;
+                while (walker.nextNode()) {
+                    const node = walker.currentNode;
+                    for (let i = 0; i < node.length; i++) {
+                        const range = document.createRange();
+                        range.setStart(node, i);
+                        range.setEnd(node, i + 1);
+                        const top = range.getBoundingClientRect().top;
+                        if (previous !== undefined && top !== previous && previousCharacter !== '.') return false;
+                        previous = top;
+                        previousCharacter = node.textContent[i];
+                    }
+                }
+                return true;
+            }""")
+    page.evaluate("document.documentElement.style.fontSize = ''")
+    page.set_viewport_size(evidence.DESKTOP)
+    drawer.get_by_role("button", name="Changes (2)").click()
+    expect(changes).to_be_hidden()
+    drawer.get_by_role("button", name="Changes (2)").click()
+    expect(changes).to_be_visible()
     page.screenshot(path=out / "changes-drawer.png")
     page.keyboard.press("Escape")
     # A token that acted is named, with its owner kind beneath, and the search matches its name.
