@@ -2266,7 +2266,10 @@ with session(out) as browser:
         drawer.get_by_text("Showing previously loaded spans.", exact=True)
     ).to_be_visible()
     expect(drawer.get_by_role("button", name="Flame graph", exact=True)).to_be_visible()
-    assert drawer.get_by_role("alert").bounding_box()["height"] < 160
+    refresh_error = drawer.get_by_role("alert").filter(
+        has_text="Couldn’t refresh this trace"
+    )
+    assert refresh_error.bounding_box()["height"] < 160
     mode[0] = "normal"
     drawer.get_by_role("button", name="Retry", exact=True).click()
     expect(drawer.get_by_text("Couldn’t refresh this trace", exact=True)).to_have_count(
