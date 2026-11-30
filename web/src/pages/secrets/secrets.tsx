@@ -24,23 +24,21 @@ export function secretHint(name: string, users: SecretUser[], updating: boolean)
 	if (users.length === 0) return "No resource refers to it yet.";
 	const services = users.filter((user) => user.resourceType !== ResourceType.CRON).map((user) => user.resourceSlug);
 	const crons = users.filter((user) => user.resourceType === ResourceType.CRON).map((user) => user.resourceSlug);
-	const oneService = services.length === 1;
-	const oneCron = crons.length === 1;
 	return (
 		<>
-			{services.length > 0 && (
-				<>
-					<InlineCodeList names={services} /> {oneService ? "gets" : "get"} the new value on{" "}
-					{oneService ? "its" : "their"} next deploy or restart.
-				</>
-			)}
+			{gets(services, "deploy or restart")}
 			{services.length > 0 && crons.length > 0 && " "}
-			{crons.length > 0 && (
-				<>
-					<InlineCodeList names={crons} /> {oneCron ? "gets" : "get"} the new value on {oneCron ? "its" : "their"} next
-					run after a deploy, settings change, Run now, pause or resume.
-				</>
-			)}
+			{gets(crons, "run after a deploy, settings change, Run now, pause or resume")}
+		</>
+	);
+}
+
+function gets(names: string[], when: string): ReactNode {
+	if (names.length === 0) return null;
+	const one = names.length === 1;
+	return (
+		<>
+			<InlineCodeList names={names} /> {one ? "gets" : "get"} the new value on {one ? "its" : "their"} next {when}.
 		</>
 	);
 }

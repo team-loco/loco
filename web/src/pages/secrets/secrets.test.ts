@@ -89,10 +89,7 @@ describe("importPreview", () => {
 
 describe("matchesSearch", () => {
 	test("matches the name or a resource that uses the secret", () => {
-		const secret = create(SecretSchema, {
-			name: "DATABASE_URL",
-			usedBy: [{ resourceSlug: "worker" }],
-		});
+		const secret = create(SecretSchema, { name: "DATABASE_URL", usedBy: [{ resourceSlug: "worker" }] });
 		expect(matchesSearch(secret, "database")).toBe(true);
 		expect(matchesSearch(secret, "work")).toBe(true);
 		expect(matchesSearch(secret, "web")).toBe(false);
