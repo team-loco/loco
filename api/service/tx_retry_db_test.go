@@ -3,13 +3,10 @@ package service
 import (
 	"context"
 	"testing"
-	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/team-loco/loco/api/db/dbtest"
 )
-
-const deadlockWait = 200 * time.Millisecond
 
 func TestWithTxRunsATransactionAgainAfterADeadlock(t *testing.T) {
 	t.Parallel()
@@ -25,12 +22,16 @@ func TestWithTxRunsATransactionAgainAfterADeadlock(t *testing.T) {
 			return
 		}
 		defer func() { _ = tx.Rollback(context.Background()) }()
-		if _, err = tx.Exec(context.Background(), "SELECT pg_advisory_xact_lock(2)"); err != nil {
+		// Only the transaction under test detects the deadlock.
+		if _, err = tx.Exec(ctx, "SET LOCAL deadlock_timeout = '1h'"); err != nil {
+			otherDone <- err
+			return
+		}
+		if _, err = tx.Exec(ctx, "SELECT pg_advisory_xact_lock(2)"); err != nil {
 			otherDone <- err
 			return
 		}
 		close(otherHeld)
-		time.Sleep(deadlockWait)
 		if _, err = tx.Exec(context.Background(), "SELECT pg_advisory_xact_lock(1)"); err != nil {
 			otherDone <- err
 			return
@@ -47,17 +48,18 @@ func TestWithTxRunsATransactionAgainAfterADeadlock(t *testing.T) {
 		if attempts == 1 {
 			close(firstHeld)
 			<-otherHeld
+			dbtest.WaitForLockWaiters(t, pool, 1)
 		}
 		_, lockErr := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(2)")
 		return lockErr
 	})
+	if otherErr := <-otherDone; otherErr != nil {
+		t.Fatalf("the other transaction: %v", otherErr)
+	}
 	if err != nil {
 		t.Fatalf("inTx = %v after %d attempts", err, attempts)
 	}
 	if attempts != 2 {
 		t.Fatalf("attempts = %d, want 2", attempts)
-	}
-	if err = <-otherDone; err != nil {
-		t.Fatalf("the other transaction: %v", err)
 	}
 }
