@@ -696,9 +696,13 @@ with session(out) as browser:
         .first
     ).to_be_visible()
     expect(section.get_by_text(re.compile(r"^\S.*, CLI$")).first).to_be_visible()
-    section.get_by_role(
+    build_actions = section.get_by_role(
         "button", name=f"Actions for build {builds['deployed'][-8:]}", exact=True
-    ).click()
+    )
+    build_actions.evaluate(
+        "node => node.scrollIntoView({ block: 'center', behavior: 'instant' })"
+    )
+    build_actions.click()
     page.get_by_role(
         "menuitem", name="Deployments using this build", exact=True
     ).click()
