@@ -95,8 +95,8 @@ with session(out) as browser:
         },
     )["webhook"]
     hook_id = hook["id"]
-    # Seed through the real audit-to-delivery trigger in one transaction, so the sender
-    # never claims a delivery before its fixture status and future attempt time are set.
+    # Seed through the real audit-to-delivery trigger in one transaction and drop the send
+    # jobs it queues, so no delivery is sent and every fixture status stays.
     sql(
         state,
         f"""BEGIN;
@@ -104,6 +104,8 @@ INSERT INTO audit_log(action,workspace_id,principal_type,credential_type,occurre
 SELECT 'resource.created','{workspace}','system','none',NOW() - n * INTERVAL '1 minute' FROM generate_series(1,31) n;
 UPDATE webhook_deliveries SET status=CASE WHEN mod(audit_seq,3)=0 THEN 'failed' WHEN mod(audit_seq,3)=1 THEN 'succeeded' ELSE 'pending' END,
 next_attempt_at=NOW()+INTERVAL '1 day',attempts=1,last_error='fixture receiver unavailable' WHERE webhook_id='{hook_id}';
+DELETE FROM river_job WHERE kind='webhook_delivery' AND (args->>'delivery_id')::uuid IN (
+SELECT id FROM webhook_deliveries WHERE webhook_id='{hook_id}');
 COMMIT;""",
     )
     page.reload()
