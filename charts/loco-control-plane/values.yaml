@@ -179,8 +179,8 @@ platformTelemetry:
   logs:
     enabled: true
     # OTTL log conditions; matching platform logs stay in container stdout only.
-    exclude:
-      - 'resource.attributes["service.name"] == "clickhouse"'
+    # @schema item: string
+    exclude: []
   # without an endpoint, the API sends to the observability proxy, which stores everything under
   # the system tenant; obsProxy.enabled is then required.
   # @schema additionalProperties: false

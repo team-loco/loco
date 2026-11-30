@@ -33,18 +33,17 @@ The proxy stops its trace provider before stopping ingestion listeners so it can
 
 ## Excluding platform stdout
 
-Control-plane and worker collectors exclude ClickHouse stdout by default. Forwarding storage errors back into the same database can amplify an outage. Excluded records remain in the container logs; metrics and traces keep their existing collection paths.
+When the control-plane chart installs ClickHouse, its collector automatically excludes that service's stdout. The rule uses the ClickHouse chart's service identity, including `clickhouse.nameOverride`. No automatic storage rule is added for an external ClickHouse or in the worker chart. Forwarding storage errors back into the same database can amplify an outage. Excluded records remain in the container logs; metrics and traces keep their existing collection paths.
 
 Set `platformTelemetry.logs.exclude` for the control plane or `global.platformTelemetry.logs.exclude` for workers. Each entry is an [OTTL filter condition](https://github.com/open-telemetry/opentelemetry-collector-contrib/tree/main/processor/filterprocessor); any matching condition drops the platform log record after Kubernetes identity and structured fields are attached. Workload log pipelines are separate.
 
-The value replaces the entire default list. Include the ClickHouse condition when adding host rules:
+Both lists default to empty. Host rules are added to the internal feedback protections and the automatic in-cluster ClickHouse exclusion:
 
 ```yaml
 # loco-control-plane
 platformTelemetry:
   logs:
     exclude:
-      - 'resource.attributes["service.name"] == "clickhouse"'
       - 'resource.attributes["service.name"] == "noisy-platform-service"'
 ```
 
@@ -54,7 +53,6 @@ global:
   platformTelemetry:
     logs:
       exclude:
-        - 'resource.attributes["service.name"] == "clickhouse"'
         - 'resource.attributes["service.name"] == "noisy-platform-service"'
 ```
 

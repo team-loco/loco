@@ -77,8 +77,8 @@ global:
     logs:
       enabled: true
       # OTTL log conditions; matching platform logs stay in container stdout only.
-      exclude:
-        - 'resource.attributes["service.name"] == "clickhouse"'
+      # @schema item: string
+      exclude: []
     # keep only platform pipelines in the node and cluster collectors.
     # requires enabled: true and workloadCollector.enabled: false.
     platformOnly: false

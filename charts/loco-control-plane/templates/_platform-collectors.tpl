@@ -35,6 +35,10 @@ true
 {{- $extensions = append $extensions "file_storage" -}}
 {{- $feedback := index $config.processors "filter/platform_feedback" -}}
 {{- $_ := set $feedback "log_conditions" (concat $feedback.log_conditions $settings.logs.exclude) -}}
+{{- with $root.Subcharts.clickhouse -}}
+{{- $storageName := include "clickhouse.name" . -}}
+{{- $_ := set $feedback "log_conditions" (append $feedback.log_conditions (printf "resource.attributes[\"service.name\"] == %s" ($storageName | toJson))) -}}
+{{- end -}}
 {{- $_ := set $config "receivers" (pick $config.receivers "file_log" "kubeletstats") -}}
 {{- else -}}
 {{- $_ := set $config.service "pipelines" (pick $config.service.pipelines "metrics") -}}

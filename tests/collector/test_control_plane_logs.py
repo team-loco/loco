@@ -280,7 +280,9 @@ def test_control_plane_logs_preserve_typed_fields_and_drop_export_feedback(tmp_p
 
 @pytest.mark.parametrize("chart", ["loco-control-plane", "loco-worker"])
 @pytest.mark.parametrize("custom", [False, True])
-def test_host_log_exclusions_break_storage_feedback(tmp_path, chart, custom):
+def test_platform_log_exclusions_use_storage_identity_and_host_rules(
+    tmp_path, chart, custom
+):
     from helpers import collector_relays
     from test_platform_telemetry import configured
 
@@ -298,11 +300,12 @@ def test_host_log_exclusions_break_storage_feedback(tmp_path, chart, custom):
         documents = render_chart(
             chart,
             {
+                "clickhouse": {"enabled": True, "nameOverride": "storage-engine"},
                 "platformTelemetry": {
                     "enabled": True,
                     "region": "test-region",
                     **settings,
-                }
+                },
             },
         )
         rendered = control_plane_config(documents, "node-collector")
@@ -335,7 +338,10 @@ def test_host_log_exclusions_break_storage_feedback(tmp_path, chart, custom):
                 "scopeLogs": [{"logRecords": [{"body": {"stringValue": body}}]}],
             }
             for service, body in [
-                ("clickhouse", "Code: 241 memory limit exceeded"),
+                (
+                    "storage-engine" if chart == "loco-control-plane" else "clickhouse",
+                    "Code: 241 memory limit exceeded",
+                ),
                 ("loco-api", "host-private: diagnostic"),
                 ("loco-api", "request served"),
             ]
@@ -358,6 +364,8 @@ def test_host_log_exclusions_break_storage_feedback(tmp_path, chart, custom):
     expected = [{"stringValue": "request served"}]
     if not custom:
         expected.insert(0, {"stringValue": "host-private: diagnostic"})
+        if chart == "loco-worker":
+            expected.insert(0, {"stringValue": "Code: 241 memory limit exceeded"})
     assert received == expected
     rules = "custom host rules" if custom else "shipped defaults"
-    print(f"{chart}: {rules} exclude ClickHouse logs; ordinary API logs retained")
+    print(f"{chart}: {rules}; exported bodies: {received}")

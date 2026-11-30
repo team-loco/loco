@@ -169,12 +169,27 @@ tests:
                     app.kubernetes.io/name: cluster-collector
             ports: [{protocol: TCP, port: 5518}]
 
-  - it: excludes storage stdout from platform ingestion by default
+  - it: derives storage exclusion from the installed ClickHouse service identity
+    set:
+      platformTelemetry.enabled: true
+      clickhouse.enabled: true
+      clickhouse.nameOverride: storage-engine
+    template: templates/platform-collectors.yaml
+    documentIndex: 1
+    asserts:
+      - matchRegex:
+          path: data.relay
+          pattern: 'resource\.attributes\["service\.name"\] == "storage-engine"'
+      - notMatchRegex:
+          path: data.relay
+          pattern: 'resource\.attributes\["service\.name"\] == "clickhouse"'
+
+  - it: does not invent a storage exclusion without in-cluster ClickHouse
     set:
       platformTelemetry.enabled: true
     template: templates/platform-collectors.yaml
     documentIndex: 1
     asserts:
-      - matchRegex:
+      - notMatchRegex:
           path: data.relay
           pattern: 'resource\.attributes\["service\.name"\] == "clickhouse"'
