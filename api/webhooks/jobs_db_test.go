@@ -107,3 +107,25 @@ func TestAJobRunAgainAfterItsOutcomeSendsNothing(t *testing.T) {
 		t.Fatalf("delivery = %+v, want succeeded after one attempt", row)
 	}
 }
+
+func TestAJobWhoseDeliveryIsGoneCompletes(t *testing.T) {
+	f := newFixture(t)
+	hook, _ := f.webhook(t, f.workspaceID)
+	f.record(t, f.workspaceID, events.BuildFailed)
+	var jobID int64
+	if err := f.pool.QueryRow(t.Context(), "SELECT id FROM river_job").Scan(&jobID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.pool.Exec(t.Context(), "DELETE FROM webhooks WHERE id = $1", hook.ID); err != nil {
+		t.Fatal(err)
+	}
+	f.deliverDue(t.Context(), t, f.worker(f.provider, true))
+	var state string
+	err := f.pool.QueryRow(t.Context(), "SELECT state FROM river_job WHERE id = $1", jobID).Scan(&state)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if state != "completed" {
+		t.Fatalf("job of a deleted delivery = %s, want completed", state)
+	}
+}

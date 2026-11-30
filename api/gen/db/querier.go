@@ -137,7 +137,7 @@ type Querier interface {
 	FinishBuild(ctx context.Context, arg FinishBuildParams) (FinishBuildRow, error)
 	// Ends the Run now requests a removed placement never started; its cluster no longer runs them.
 	FinishUnstartedCronRuns(ctx context.Context, placementID uuid.UUID) error
-	FinishWebhookDelivery(ctx context.Context, arg FinishWebhookDeliveryParams) error
+	FinishWebhookDelivery(ctx context.Context, arg FinishWebhookDeliveryParams) (int64, error)
 	// Counts a repeat on the principal's denied record of the same action and target from the last minute.
 	FoldDeniedAuditRecord(ctx context.Context, arg FoldDeniedAuditRecordParams) (int64, error)
 	GetAPIToken(ctx context.Context, tokenHash string) (GetAPITokenRow, error)

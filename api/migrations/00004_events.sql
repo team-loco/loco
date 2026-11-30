@@ -300,8 +300,7 @@ CREATE INDEX webhook_deliveries_webhook_idx ON webhook_deliveries (webhook_id, c
 CREATE INDEX webhook_deliveries_webhook_status_idx ON webhook_deliveries (webhook_id, status, created_at DESC, id DESC);
 
 -- +goose StatementBegin
--- Queues the River job that sends a delivery whenever it becomes pending; webhooks.Args, webhooks.Queue and
--- webhooks.MaxAttempts describe the same job.
+-- Queues the River job that sends a delivery whenever it becomes pending, as webhooks.Args and webhooks.Queue.
 CREATE FUNCTION webhook_deliveries_enqueue() RETURNS trigger AS $$
 BEGIN
     INSERT INTO river_job (kind, args, queue, max_attempts)

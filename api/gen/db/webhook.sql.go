@@ -173,14 +173,14 @@ func (q *Queries) DeleteWorkspaceWebhook(ctx context.Context, arg DeleteWorkspac
 	return result.RowsAffected(), nil
 }
 
-const finishWebhookDelivery = `-- name: FinishWebhookDelivery :exec
+const finishWebhookDelivery = `-- name: FinishWebhookDelivery :execrows
 UPDATE webhook_deliveries
 SET status = $1,
     last_error = $2,
     next_attempt_at = $3,
     delivered_at = $4,
     attempts = $5
-WHERE id = $6
+WHERE id = $6 AND status = 'pending'
 `
 
 type FinishWebhookDeliveryParams struct {
@@ -192,8 +192,8 @@ type FinishWebhookDeliveryParams struct {
 	ID            uuid.UUID  `json:"id"`
 }
 
-func (q *Queries) FinishWebhookDelivery(ctx context.Context, arg FinishWebhookDeliveryParams) error {
-	_, err := q.db.Exec(ctx, finishWebhookDelivery,
+func (q *Queries) FinishWebhookDelivery(ctx context.Context, arg FinishWebhookDeliveryParams) (int64, error) {
+	result, err := q.db.Exec(ctx, finishWebhookDelivery,
 		arg.Status,
 		arg.LastError,
 		arg.NextAttemptAt,
@@ -201,7 +201,10 @@ func (q *Queries) FinishWebhookDelivery(ctx context.Context, arg FinishWebhookDe
 		arg.Attempts,
 		arg.ID,
 	)
-	return err
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const getWebhookDeliveryPayload = `-- name: GetWebhookDeliveryPayload :one

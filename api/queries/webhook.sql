@@ -114,14 +114,14 @@ JOIN webhooks w ON w.id = d.webhook_id
 JOIN audit_log a ON a.seq = d.audit_seq
 WHERE d.id = $1;
 
--- name: FinishWebhookDelivery :exec
+-- name: FinishWebhookDelivery :execrows
 UPDATE webhook_deliveries
 SET status = sqlc.arg('status'),
     last_error = sqlc.narg('last_error'),
     next_attempt_at = sqlc.arg('next_attempt_at'),
     delivered_at = sqlc.narg('delivered_at'),
     attempts = sqlc.arg('attempts')
-WHERE id = sqlc.arg('id');
+WHERE id = sqlc.arg('id') AND status = 'pending';
 
 -- name: PostponeWebhookDelivery :exec
 UPDATE webhook_deliveries
