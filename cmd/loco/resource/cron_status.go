@@ -73,11 +73,10 @@ func renderCronStatus(
 }
 
 func scheduleLine(spec *resourcev1.CronSpec) string {
-	zone := spec.GetTimeZone()
-	if zone == "" {
-		zone = "UTC"
+	line := "Schedule: " + spec.GetSchedule()
+	if zone := spec.GetTimeZone(); zone != "" {
+		line += " (" + zone + ")"
 	}
-	line := fmt.Sprintf("Schedule: %s (%s)", spec.GetSchedule(), zone)
 	if spec.TimeoutSeconds != nil {
 		line += " · timeout " + (time.Duration(spec.GetTimeoutSeconds()) * time.Second).String()
 	}

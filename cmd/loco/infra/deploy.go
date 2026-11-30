@@ -407,7 +407,11 @@ func writeReachability(w io.Writer, resolved resolvedFile) error {
 	var b strings.Builder
 	for _, name := range slices.Sorted(maps.Keys(resolved.crons)) {
 		cron := resolved.crons[name]
-		fmt.Fprintf(&b, "%s runs on schedule %q in %s.\n", name, cron.Schedule, firstSet(cron.Timezone, "UTC"))
+		fmt.Fprintf(&b, "%s runs on schedule %q", name, cron.Schedule)
+		if cron.Timezone != "" {
+			fmt.Fprintf(&b, " in %s", cron.Timezone)
+		}
+		b.WriteString(".\n")
 	}
 	for _, name := range slices.Sorted(maps.Keys(services)) {
 		if domains := services[name].Domains; len(domains) > 0 {

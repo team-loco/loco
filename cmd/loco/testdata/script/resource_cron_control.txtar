@@ -25,7 +25,10 @@ stderr '(?i)backup is a cron job and has no replicas to restart; start a run wit
 stderr '(?i)backup is a cron job and runs one run at a time'
 
 exec loco resource scale backup --cpu 200m
-stdout 'Scaled service backup'
+stdout 'Scaled cron job backup'
+
+! exec loco resource cancel backup --run 00000000-0000-7000-8000-000000000901 --env production
+stderr '(?i)none of the others can be'
 
 -- home/.loco/credentials.json --
 {"Host":"${LOCO_HOST}","ExpiresAt":"2099-01-01T00:00:00Z","Token":"test-token","RefreshToken":""}

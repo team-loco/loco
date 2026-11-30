@@ -10,8 +10,8 @@ var (
 	ErrNotSupportedYet    = errors.New("not supported yet")
 	ErrUnsupportedVersion = errors.New("version must be 1")
 	ErrPartialRequired    = errors.New("partial is required")
-	ErrNoServices         = errors.New(
-		"services or crons is required; services: {} removes every service of the partial",
+	ErrNothingDeclared    = errors.New(
+		"one of them is required; a missing one declares none, and services: {} removes every service of the partial",
 	)
 	ErrInvalidName = errors.New(
 		"must be 1 to 63 lowercase letters, digits and hyphens, starting with a letter and ending with a letter or digit",

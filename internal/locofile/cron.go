@@ -1,7 +1,5 @@
 package locofile
 
-import "slices"
-
 // Cron bounds; proto CronSpec holds the same, update both together.
 const (
 	MaxCronRetries = 5
@@ -56,31 +54,18 @@ func ResolveCrons(file *File, env string) (map[string]Cron, error) {
 	return resolve(file, env, keyCrons, validateCron)
 }
 
-// DisabledCrons returns, sorted, the names of the cron jobs the file disables for env.
-func DisabledCrons(file *File, env string) []string {
-	var names []string
-	for name, cron := range file.Crons {
-		override, hasOverride := cron.Environments[env]
-		if hasOverride && override.Enabled != nil && !*override.Enabled {
-			names = append(names, name)
-		}
-	}
-	slices.Sort(names)
-	return names
-}
-
 func validateCron(path string, cron Cron) []error {
 	var errs []error
-	if cron.Image != "" && (cron.Dockerfile != "" || cron.Context != "") {
+	if imageWithBuild(cron.Image, cron.Dockerfile, cron.Context) {
 		errs = append(errs, &FieldError{Path: path, Err: ErrImageWithBuild})
 	}
 	if cron.Schedule == "" {
 		errs = append(errs, &FieldError{Path: path + ".schedule", Err: ErrScheduleRequired})
 	}
-	if cron.Timeout != nil && (*cron.Timeout < 1 || *cron.Timeout > MaxCronTimeout) {
+	if outOfRange(cron.Timeout, 1, MaxCronTimeout) {
 		errs = append(errs, &FieldError{Path: path + ".timeout", Err: ErrCronTimeout})
 	}
-	if cron.Retries != nil && (*cron.Retries < 0 || *cron.Retries > MaxCronRetries) {
+	if outOfRange(cron.Retries, 0, MaxCronRetries) {
 		errs = append(errs, &FieldError{Path: path + ".retries", Err: ErrCronRetries})
 	}
 	if len(cron.Regions) == 0 {

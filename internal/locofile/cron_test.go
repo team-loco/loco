@@ -62,7 +62,7 @@ func TestParseCrons(t *testing.T) {
 	dev, err := ResolveCrons(file, "dev")
 	require.NoError(t, err)
 	assert.Empty(t, dev)
-	assert.Equal(t, []string{"nightly-backup"}, DisabledCrons(file, "dev"))
+	assert.Equal(t, []string{"nightly-backup"}, Disabled(file, "dev"))
 
 	services, err := Resolve(file, "production")
 	require.NoError(t, err)

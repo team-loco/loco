@@ -72,16 +72,21 @@ func resolve[T any](file *File, env, section string, check func(string, T) []err
 	return resolved, nil
 }
 
-// Disabled returns, sorted, the names of the services the file disables for env.
+// Disabled returns, sorted, the names of the services and cron jobs the file disables for env.
 func Disabled(file *File, env string) []string {
+	names := disabledIn(file.Services, func(service Service) *bool { return service.Environments[env].Enabled })
+	names = append(names, disabledIn(file.Crons, func(cron Cron) *bool { return cron.Environments[env].Enabled })...)
+	slices.Sort(names)
+	return names
+}
+
+func disabledIn[T any](entries map[string]T, enabled func(T) *bool) []string {
 	var names []string
-	for name, service := range file.Services {
-		override, hasOverride := service.Environments[env]
-		if hasOverride && override.Enabled != nil && !*override.Enabled {
+	for name, entry := range entries {
+		if flag := enabled(entry); flag != nil && !*flag {
 			names = append(names, name)
 		}
 	}
-	slices.Sort(names)
 	return names
 }
 

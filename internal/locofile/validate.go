@@ -35,7 +35,7 @@ func validate(file *File) error {
 		errs = append(errs, &FieldError{Path: keyPartial, Err: ErrInvalidName})
 	}
 	if file.Services == nil && file.Crons == nil {
-		errs = append(errs, &FieldError{Path: keyServices, Err: ErrNoServices})
+		errs = append(errs, &FieldError{Path: keyServices + " or " + keyCrons, Err: ErrNothingDeclared})
 	}
 
 	for _, name := range sortedKeys(file.Services) {
@@ -64,7 +64,7 @@ func validate(file *File) error {
 		return errors.Join(errs...)
 	}
 
-	for _, env := range environmentNames(file) {
+	for _, env := range EnvironmentNames(file) {
 		if _, err := Resolve(file, env); err != nil {
 			errs = append(errs, err)
 		}
@@ -77,7 +77,7 @@ func validate(file *File) error {
 
 func validateService(path string, service Service) []error {
 	errs := validateDeploy(path, service.Deploy)
-	if service.Image != "" && (service.Dockerfile != "" || service.Context != "") {
+	if imageWithBuild(service.Image, service.Dockerfile, service.Context) {
 		errs = append(errs, &FieldError{Path: path, Err: ErrImageWithBuild})
 	}
 	if service.Port == nil {
@@ -122,7 +122,7 @@ func validateDeploy(path string, deploy *Deploy) []error {
 	var errs []error
 	switch deploy.Restart {
 	case "", RestartOnFailure:
-		if deploy.MaxRestarts != nil && (*deploy.MaxRestarts < MinRestarts || *deploy.MaxRestarts > MaxRestarts) {
+		if outOfRange(deploy.MaxRestarts, MinRestarts, MaxRestarts) {
 			errs = append(errs, &FieldError{Path: path + ".deploy.maxRestarts", Err: ErrMaxRestarts})
 		}
 	case RestartAlways, RestartNever:
@@ -132,7 +132,7 @@ func validateDeploy(path string, deploy *Deploy) []error {
 	default:
 		errs = append(errs, &FieldError{Path: path + ".deploy.restart", Err: ErrRestart})
 	}
-	if deploy.Timeout != nil && (*deploy.Timeout < MinDeployTimeout || *deploy.Timeout > MaxDeployTimeout) {
+	if outOfRange(deploy.Timeout, MinDeployTimeout, MaxDeployTimeout) {
 		errs = append(errs, &FieldError{Path: path + ".deploy.timeout", Err: ErrDeployTimeout})
 	}
 	return errs
@@ -148,6 +148,16 @@ func validateAutoscaling(path string, autoscaling *Autoscaling) []error {
 	return nil
 }
 
+// imageWithBuild reports whether an image is combined with source build settings.
+func imageWithBuild(image, dockerfile, context string) bool {
+	return image != "" && (dockerfile != "" || context != "")
+}
+
+// outOfRange reports whether a set value lies outside lowest..highest.
+func outOfRange(value *int32, lowest, highest int32) bool {
+	return value != nil && (*value < lowest || *value > highest)
+}
+
 // IsDNSLabel reports whether name can name a partial or a service: a DNS label that starts with a letter.
 func IsDNSLabel(name string) bool {
 	return len(name) <= MaxServiceNameLength && dnsLabelPattern.MatchString(name)
@@ -155,10 +165,6 @@ func IsDNSLabel(name string) bool {
 
 // EnvironmentNames returns, sorted, the environments the file's overrides name.
 func EnvironmentNames(file *File) []string {
-	return environmentNames(file)
-}
-
-func environmentNames(file *File) []string {
 	names := map[string]struct{}{}
 	for _, service := range file.Services {
 		for env := range service.Environments {

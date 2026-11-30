@@ -310,7 +310,7 @@ func TestSchemaAcceptsWhatParseAndResolveAccept(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			parsed, err := Parse([]byte(file))
 			require.NoError(t, err)
-			for _, env := range environmentNames(parsed) {
+			for _, env := range EnvironmentNames(parsed) {
 				_, resolveErr := Resolve(parsed, env)
 				require.NoError(t, resolveErr)
 			}

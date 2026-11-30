@@ -412,13 +412,9 @@ func finished(outcome deploymentv1.CronRunOutcome) bool {
 	}
 }
 
-// outcomeLabel is the run's result in words, with the newest attempt's exit code once it failed.
+// outcomeLabel is the run's result in words.
 func outcomeLabel(run *deploymentv1.CronRun) string {
-	label := strings.ReplaceAll(strings.ToLower(strings.TrimPrefix(run.GetOutcome().String(), outcomePrefix)), "_", " ")
-	if run.GetOutcome() == deploymentv1.CronRunOutcome_CRON_RUN_OUTCOME_FAILED && run.ExitCode != nil {
-		label += " (exit " + strconv.Itoa(int(run.GetExitCode())) + ")"
-	}
-	return label
+	return strings.ReplaceAll(strings.ToLower(strings.TrimPrefix(run.GetOutcome().String(), outcomePrefix)), "_", " ")
 }
 
 func triggerLabel(trigger deploymentv1.CronRunTrigger) string {

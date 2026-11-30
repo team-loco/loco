@@ -79,6 +79,7 @@ Examples:
 	cmdutil.AddWorkspaceFlags(cmd)
 	cmdutil.AddEnvironmentFlag(cmd)
 	cmd.Flags().String("run", "", "ID of a cron job's run to cancel")
+	cmd.MarkFlagsMutuallyExclusive("run", "env")
 	return cmd
 }
 

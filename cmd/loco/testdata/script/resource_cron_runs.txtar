@@ -6,7 +6,7 @@ env NO_COLOR=1
 exec loco resource runs backup
 stdout 'RUN\s+REGION\s+TRIGGER\s+SCHEDULED\s+DURATION\s+RESULT\s+EXIT\s+ATTEMPTS'
 stdout '00000000-0000-7000-8000-000000000901\s+us-ca-1\s+schedule\s+.*\s+42s\s+succeeded\s+0\s+1'
-stdout '00000000-0000-7000-8000-000000000902\s+us-ca-1\s+manual\s+.*\s+2m0s\s+failed \(exit 1\)\s+1\s+2'
+stdout '00000000-0000-7000-8000-000000000902\s+us-ca-1\s+manual\s+.*\s+2m0s\s+failed\s+1\s+2'
 
 exec loco resource runs backup --status failed
 stdout '000000000902'

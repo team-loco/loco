@@ -135,6 +135,7 @@ func runLogScope(run *deploymentv1.CronRun, opts logOptions, now time.Time) (str
 	if run.GetJobName() == "" {
 		return "", logstream.Window{}, errRunNotStarted
 	}
+	// Job names end in a tick or run ID without a hyphen, so "<job>-" matches only that Job's pods.
 	query := "@replica:" + run.GetJobName() + "-*"
 	if opts.query != "" {
 		query += " (" + opts.query + ")"
