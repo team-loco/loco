@@ -16,7 +16,7 @@ func TestWithTxRunsATransactionAgainAfterADeadlock(t *testing.T) {
 	otherDone := make(chan error, 1)
 	go func() {
 		<-firstHeld
-		tx, err := pool.Begin(context.Background())
+		tx, err := pool.Begin(ctx)
 		if err != nil {
 			otherDone <- err
 			return
@@ -32,11 +32,11 @@ func TestWithTxRunsATransactionAgainAfterADeadlock(t *testing.T) {
 			return
 		}
 		close(otherHeld)
-		if _, err = tx.Exec(context.Background(), "SELECT pg_advisory_xact_lock(1)"); err != nil {
+		if _, err = tx.Exec(ctx, "SELECT pg_advisory_xact_lock(1)"); err != nil {
 			otherDone <- err
 			return
 		}
-		otherDone <- tx.Commit(context.Background())
+		otherDone <- tx.Commit(ctx)
 	}()
 
 	attempts := 0
