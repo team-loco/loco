@@ -730,7 +730,11 @@ SELECT c.id,
 FROM ranked c
 WHERE c.image_deleted_at IS NULL
   AND ($1::uuid IS NULL OR c.id = $1::uuid)
-  AND (c.image_deletion_started_at IS NOT NULL OR (
+  AND (
+    -- Reserved deletions finish without rechecking retention.
+    c.image_deletion_started_at IS NOT NULL
+    OR (
+      -- Unreserved builds must pass all retention checks.
       c.position > $2::int
       AND NOT EXISTS (
         SELECT 1 FROM ranked k
@@ -762,7 +766,8 @@ WHERE c.image_deleted_at IS NULL
         WHERE ro.resource_id = c.resource_id
           AND strpos(d.spec::text, c.image_digest) > 0
       )
-  ))
+    )
+  )
 ORDER BY c.finished_at, c.id
 LIMIT $3
 `

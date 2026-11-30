@@ -476,7 +476,9 @@ func TestImageSweepFinishesReservedDeletionAfterRetentionIncreases(t *testing.T)
 	f := newImageSweepFixture(t, 1)
 	old := f.succeeded(t)
 	newest := f.succeeded(t)
+	f.registry.mu.Lock()
 	f.registry.deleteFails[old.image] = 1
+	f.registry.mu.Unlock()
 	if result := f.sweep(t); result.ImagesDeleted != 0 {
 		t.Fatalf("deleted %d images while the registry failed, want 0", result.ImagesDeleted)
 	}
