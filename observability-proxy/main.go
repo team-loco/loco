@@ -13,10 +13,13 @@ import (
 	"syscall"
 	"time"
 
+	"connectrpc.com/connect/v2"
+	"connectrpc.com/connect/v2/connecthttp"
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 
+	"github.com/team-loco/loco/gen/go/loco/telemetry/v1/telemetryv1connect"
 	"github.com/team-loco/loco/internal/buildinfo"
 	"github.com/team-loco/loco/internal/clickhouse/migrationlock"
 	"github.com/team-loco/loco/internal/otelsetup"
@@ -65,6 +68,9 @@ func newProxy(cfg *config.Config, lock *migrationlock.Lock, proxyVersion string)
 		fmt.Fprintln(w, "ok")
 	})
 	mux.Handle("GET "+metricsPath, promhttp.HandlerFor(registry, promhttp.HandlerOpts{}))
+	rpcServer := connect.NewServer()
+	telemetryv1connect.RegisterTelemetryServiceHandler(rpcServer, ingest.purge)
+	connecthttp.Mount(mux, rpcServer)
 
 	return &proxy{
 		server: &http.Server{Handler: mux, ReadHeaderTimeout: readHeaderTimeout},

@@ -119,28 +119,50 @@ func (g *Gate) Admit(ctx context.Context, authorization string) (*Admission, err
 }
 
 func (g *Gate) verify(ctx context.Context, token string) (ingesttoken.Claims, error) {
+	var claims ingesttoken.Claims
+	err := g.verifyWith(ctx, func(keys jose.JSONWebKeySet) error {
+		var verifyErr error
+		claims, verifyErr = ingesttoken.Verify(token, keys, time.Now())
+		return verifyErr
+	})
+	return claims, err
+}
+
+// AuthorizePurge admits a purge token from the API and refuses every other bearer token.
+func (g *Gate) AuthorizePurge(ctx context.Context, authorization string) error {
+	token, ok := bearer.Token(authorization)
+	if !ok {
+		return ErrUnauthenticated
+	}
+	return g.verifyWith(ctx, func(keys jose.JSONWebKeySet) error {
+		return ingesttoken.VerifyPurge(token, keys, time.Now())
+	})
+}
+
+// verifyWith runs check against the API's key set, refetching the set once for an unknown key.
+func (g *Gate) verifyWith(ctx context.Context, check func(jose.JSONWebKeySet) error) error {
 	keys, _, err := g.keySet(ctx, false)
 	if err != nil {
-		return ingesttoken.Claims{}, err
+		return err
 	}
-	claims, err := ingesttoken.Verify(token, keys, time.Now())
+	err = check(keys)
 	if errors.Is(err, ingesttoken.ErrUnknownKey) {
 		var refreshed bool
 		if keys, refreshed, err = g.keySet(ctx, true); err != nil {
-			return ingesttoken.Claims{}, err
+			return err
 		}
 		if !refreshed {
-			return ingesttoken.Claims{}, fmt.Errorf("%w: %w", ErrAuthUnavailable, errJWKSRecent)
+			return fmt.Errorf("%w: %w", ErrAuthUnavailable, errJWKSRecent)
 		}
-		claims, err = ingesttoken.Verify(token, keys, time.Now())
+		err = check(keys)
 	}
 	if errors.Is(err, ingesttoken.ErrExpired) {
-		return ingesttoken.Claims{}, ErrTokenExpired
+		return ErrTokenExpired
 	}
 	if err != nil {
-		return ingesttoken.Claims{}, fmt.Errorf("%w: %w", ErrUnauthenticated, err)
+		return fmt.Errorf("%w: %w", ErrUnauthenticated, err)
 	}
-	return claims, nil
+	return nil
 }
 
 func (g *Gate) keySet(ctx context.Context, unknownKey bool) (jose.JSONWebKeySet, bool, error) {

@@ -18,6 +18,10 @@ spec:
       protocol: TCP
       port: {{ .Values.obsProxy.ingest.httpPort }}
       targetPort: otlp-http
+    - name: http
+      protocol: TCP
+      port: {{ .Values.obsProxy.ingest.port }}
+      targetPort: http
     {{- if include "loco-control-plane.gatewayTracing" . }}
     - name: gateway-otlp
       protocol: TCP

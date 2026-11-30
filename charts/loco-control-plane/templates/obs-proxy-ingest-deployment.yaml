@@ -81,7 +81,7 @@ spec:
                   key: token
             {{- end }}
           ports:
-            - name: health
+            - name: http
               containerPort: {{ .Values.obsProxy.ingest.port }}
             - name: otlp-grpc
               containerPort: {{ .Values.obsProxy.ingest.grpcPort }}
@@ -90,13 +90,13 @@ spec:
           livenessProbe:
             httpGet:
               path: /healthz
-              port: health
+              port: http
             initialDelaySeconds: 5
             periodSeconds: 10
           readinessProbe:
             httpGet:
               path: /readyz
-              port: health
+              port: http
             initialDelaySeconds: 5
             periodSeconds: 10
           resources:

@@ -29,6 +29,9 @@ plugins:
   - local: protoc-gen-connect-openapi
     out: ./api/gen/openapi
     strategy: all
+    # The observability proxy serves TelemetryService; the API does not.
+    exclude_types:
+      - loco.telemetry.v1
     opt:
       - format=json
       - path=openapi.json

@@ -160,3 +160,26 @@ func TestVerifyDistinguishesExpiredFromInvalid(t *testing.T) {
 		}
 	}
 }
+
+func TestPurgeAndIngestTokensAreNotInterchangeable(t *testing.T) {
+	key := testSigner(t, currentKeyID)
+	set := ingesttest.KeySet([]ingesttest.Signer{key})
+	now := time.Now()
+	purge, _, err := ingesttoken.SignPurge(t.Context(), key, now, testLifetime)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ingest, _, err := ingesttoken.Sign(t.Context(), key, testClusterID, now, testLifetime)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := ingesttoken.VerifyPurge(purge, set, now); err != nil {
+		t.Errorf("VerifyPurge(purge token): %v", err)
+	}
+	if err := ingesttoken.VerifyPurge(ingest, set, now); !errors.Is(err, ingesttoken.ErrInvalid) {
+		t.Errorf("VerifyPurge(ingest token) = %v, want %v", err, ingesttoken.ErrInvalid)
+	}
+	if _, err := ingesttoken.Verify(purge, set, now); !errors.Is(err, ingesttoken.ErrInvalid) {
+		t.Errorf("Verify(purge token) = %v, want %v", err, ingesttoken.ErrInvalid)
+	}
+}

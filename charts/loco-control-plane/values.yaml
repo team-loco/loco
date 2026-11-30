@@ -529,7 +529,7 @@ clickhouse:
       - name: loco_ingest
         password_secret_name: loco-clickhouse-ingest
         grants:
-          - "GRANT INSERT, SHOW COLUMNS ON loco_obs.*"
+          - "GRANT INSERT, ALTER UPDATE, ALTER DELETE, SHOW COLUMNS ON loco_obs.*"
         profile: loco_ingest
       - name: loco_reader
         password_secret_name: loco-clickhouse-reader

@@ -23,17 +23,20 @@ import (
 	"github.com/team-loco/loco/observability-proxy/pkg/ingest"
 )
 
-const ingestProbeConns = 1
+// ingestConns serves readiness probes and purges.
+const ingestConns = 2
 
 var errIngestStarting = errors.New("ingest waiting for the clickhouse schema")
 
-// ingestServer migrates the ClickHouse schema, then writes the OTLP telemetry it receives.
+// ingestServer migrates the ClickHouse schema, then writes the OTLP telemetry it receives and
+// purges the telemetry the API asks it to.
 type ingestServer struct {
-	probe   driver.Conn
+	conn    driver.Conn
 	lock    *migrationlock.Lock
 	writer  *ingest.Writer
 	grpc    *grpc.Server
 	http    *http.Server
+	purge   *ingest.PurgeService
 	started atomic.Bool
 }
 
@@ -43,7 +46,7 @@ func newIngestServer(
 	proxyVersion string,
 	registerer prometheus.Registerer,
 ) (*ingestServer, error) {
-	probe, err := openProbe(cfg)
+	conn, err := openConn(cfg)
 	if err != nil {
 		return nil, err
 	}
@@ -52,7 +55,7 @@ func newIngestServer(
 	logger := zap.New(core)
 	writer, err := ingest.NewWriter(context.Background(), cfg.Ingest(proxyVersion), logger)
 	if err != nil {
-		closeProbe(probe)
+		closeConn(conn)
 		return nil, err
 	}
 	gate := ingest.NewGate(cfg.IngestGate())
@@ -61,21 +64,28 @@ func newIngestServer(
 		Handler:           service.Handler(),
 		ReadHeaderTimeout: readHeaderTimeout,
 	}
-	return &ingestServer{probe: probe, lock: lock, writer: writer, grpc: service.GRPCServer(), http: server}, nil
+	return &ingestServer{
+		conn:   conn,
+		lock:   lock,
+		writer: writer,
+		grpc:   service.GRPCServer(),
+		http:   server,
+		purge:  ingest.NewPurgeService(gate, conn, cfg.ClickHouseDB),
+	}, nil
 }
 
-func openProbe(cfg *config.Config) (driver.Conn, error) {
+func openConn(cfg *config.Config) (driver.Conn, error) {
 	opts, err := clickhouse.ParseDSN(cfg.ClickHouseIngestURL)
 	if err != nil {
 		return nil, fmt.Errorf("parse clickhouse ingest DSN: %w", err)
 	}
 	opts.Auth.Database = cfg.ClickHouseDB
-	opts.MaxOpenConns = ingestProbeConns
-	probe, err := clickhouse.Open(opts)
+	opts.MaxOpenConns = ingestConns
+	conn, err := clickhouse.Open(opts)
 	if err != nil {
 		return nil, fmt.Errorf("connect to clickhouse for ingest: %w", err)
 	}
-	return probe, nil
+	return conn, nil
 }
 
 // start applies the schema migrations under the migration lock, so one replica of a rollout
@@ -91,7 +101,7 @@ func (s *ingestServer) start(ctx context.Context, cfg *config.Config) error {
 	if err != nil {
 		return fmt.Errorf("migrate clickhouse schema: %w", err)
 	}
-	if err := ingest.CheckSchema(budgetCtx, s.probe, cfg.ClickHouseDB, s.writer.Tables()); err != nil {
+	if err := ingest.CheckSchema(budgetCtx, s.conn, cfg.ClickHouseDB, s.writer.Tables()); err != nil {
 		return err
 	}
 	if err := s.writer.Start(ctx); err != nil {
@@ -115,7 +125,7 @@ func (s *ingestServer) ready(ctx context.Context) error {
 	if !s.started.Load() {
 		return errIngestStarting
 	}
-	if err := s.probe.Ping(ctx); err != nil {
+	if err := s.conn.Ping(ctx); err != nil {
 		return fmt.Errorf("clickhouse ingest: %w", err)
 	}
 	return nil
@@ -134,11 +144,11 @@ func (s *ingestServer) shutdown(ctx context.Context) error {
 }
 
 func (s *ingestServer) close() {
-	closeProbe(s.probe)
+	closeConn(s.conn)
 }
 
-func closeProbe(probe driver.Conn) {
-	if err := probe.Close(); err != nil {
+func closeConn(conn driver.Conn) {
+	if err := conn.Close(); err != nil {
 		slog.Error("failed to close clickhouse connection", "error", err)
 	}
 }

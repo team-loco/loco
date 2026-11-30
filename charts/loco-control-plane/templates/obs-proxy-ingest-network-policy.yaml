@@ -52,4 +52,11 @@ spec:
     {{- end }}
     {{- end }}
     {{- end }}
+    - from:
+        - podSelector:
+            matchLabels:
+              app: {{ .Release.Name }}-api
+      ports:
+        - protocol: TCP
+          port: {{ .Values.obsProxy.ingest.port }}
 {{- end }}

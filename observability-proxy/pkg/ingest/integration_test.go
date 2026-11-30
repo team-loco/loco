@@ -57,7 +57,7 @@ const (
 	testMetricName       = "http.server.active_requests"
 	testMetricValue      = 7.5
 	testSpanDuration     = 1500 * time.Microsecond
-	ingestGrants         = "INSERT, SHOW COLUMNS"
+	ingestGrants         = "INSERT, ALTER UPDATE, ALTER DELETE, SHOW COLUMNS"
 	avgAggregation       = "avg"
 	sumAggregation       = "sum"
 	regionAttribute      = "loco.region"

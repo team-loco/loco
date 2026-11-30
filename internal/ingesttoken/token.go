@@ -18,6 +18,11 @@ const (
 	Audience = "loco-ingest"
 	JWKSPath = "/.well-known/loco-ingest-jwks.json"
 
+	// PurgeAudience marks a token that lets the API purge telemetry on the observability proxy.
+	PurgeAudience = "loco-telemetry-purge"
+	// PurgeSubject is the subject of every purge token.
+	PurgeSubject = "loco-api"
+
 	keyUse = "sig"
 )
 
@@ -47,14 +52,30 @@ func Sign(
 	now time.Time,
 	lifetime time.Duration,
 ) (string, time.Time, error) {
+	return sign(ctx, signer, Audience, clusterID, now, lifetime)
+}
+
+// SignPurge signs a purge token for the API.
+func SignPurge(ctx context.Context, signer Signer, now time.Time, lifetime time.Duration) (string, time.Time, error) {
+	return sign(ctx, signer, PurgeAudience, PurgeSubject, now, lifetime)
+}
+
+func sign(
+	ctx context.Context,
+	signer Signer,
+	audience string,
+	subject string,
+	now time.Time,
+	lifetime time.Duration,
+) (string, time.Time, error) {
 	keyID, err := signer.KeyID(ctx)
 	if err != nil {
 		return "", time.Time{}, fmt.Errorf("ingest signing key: %w", err)
 	}
 	expiry := now.Add(lifetime)
 	claims := jwt.Claims{
-		Subject:  clusterID,
-		Audience: jwt.Audience{Audience},
+		Subject:  subject,
+		Audience: jwt.Audience{audience},
 		IssuedAt: jwt.NewNumericDate(now),
 		Expiry:   jwt.NewNumericDate(expiry),
 		ID:       rand.Text(),
@@ -71,6 +92,16 @@ func PublicKey(keyID string, key ed25519.PublicKey) jose.JSONWebKey {
 }
 
 func Verify(token string, keys jose.JSONWebKeySet, now time.Time) (Claims, error) {
+	return verify(token, keys, Audience, now)
+}
+
+// VerifyPurge checks a purge token; an ingest token fails with ErrInvalid.
+func VerifyPurge(token string, keys jose.JSONWebKeySet, now time.Time) error {
+	_, err := verify(token, keys, PurgeAudience, now)
+	return err
+}
+
+func verify(token string, keys jose.JSONWebKeySet, audience string, now time.Time) (Claims, error) {
 	parsed, err := jwt.ParseSigned(token, algorithms)
 	if err != nil {
 		return Claims{}, fmt.Errorf("%w: %w", ErrInvalid, err)
@@ -86,7 +117,7 @@ func Verify(token string, keys jose.JSONWebKeySet, now time.Time) (Claims, error
 	if claims.Subject == "" || claims.ID == "" || claims.IssuedAt == nil || claims.Expiry == nil {
 		return Claims{}, ErrMissingClaims
 	}
-	expected := jwt.Expected{AnyAudience: jwt.Audience{Audience}, Time: now}
+	expected := jwt.Expected{AnyAudience: jwt.Audience{audience}, Time: now}
 	err = claims.ValidateWithLeeway(expected, jwt.DefaultLeeway)
 	if errors.Is(err, jwt.ErrExpired) {
 		return Claims{}, ErrExpired

@@ -150,7 +150,7 @@ tests:
           content: {podSelector: {matchLabels: {app: loco-control-plane-obs-proxy-ingest}}}
         template: templates/api-network-policy.yaml
 
-  - it: listens for health and OTLP on the ingest container ports
+  - it: listens for HTTP and OTLP on the ingest container ports
     set:
       obsProxy.ingest: {port: 18080, grpcPort: 14317, httpPort: 14318}
     template: templates/obs-proxy-ingest-deployment.yaml
@@ -166,14 +166,14 @@ tests:
           content: {name: OTLP_HTTP_PORT, value: "14318"}
       - equal:
           path: spec.template.spec.containers[0].ports
-          value: [{name: health, containerPort: 18080}, {name: otlp-grpc, containerPort: 14317}, {name: otlp-http, containerPort: 14318}]
+          value: [{name: http, containerPort: 18080}, {name: otlp-grpc, containerPort: 14317}, {name: otlp-http, containerPort: 14318}]
 
-  - it: checks ingest readiness at /readyz on the health port
+  - it: checks ingest readiness at /readyz on the HTTP port
     template: templates/obs-proxy-ingest-deployment.yaml
     asserts:
       - equal:
           path: spec.template.spec.containers[0].readinessProbe.httpGet
-          value: {path: /readyz, port: health}
+          value: {path: /readyz, port: http}
 
   - it: selects the ingest Deployment from the ingest Service
     asserts:
@@ -186,28 +186,39 @@ tests:
           value: loco-control-plane-obs-proxy-ingest
         template: templates/obs-proxy-ingest-deployment.yaml
 
-  - it: exposes only OTLP from the ingest Service
+  - it: exposes OTLP and the HTTP port that serves the telemetry purge from the ingest Service
     template: templates/obs-proxy-ingest-service.yaml
     asserts:
-      - matchRegex:
-          path: spec.ports[*].targetPort
-          pattern: ^otlp-(grpc|http)$
       - lengthEqual:
           path: spec.ports
-          count: 2
+          count: 3
+      - contains:
+          path: spec.ports
+          content: {name: otlp-grpc, protocol: TCP, appProtocol: grpc, port: 4317, targetPort: otlp-grpc}
+      - contains:
+          path: spec.ports
+          content: {name: otlp-http, protocol: TCP, port: 4318, targetPort: otlp-http}
+      - contains:
+          path: spec.ports
+          content: {name: http, protocol: TCP, port: 8080, targetPort: http}
 
-  - it: admits OTLP to ingest from any pod in the namespace
+  - it: admits OTLP to ingest from any pod in the namespace and the purge port from the API only
     template: templates/obs-proxy-ingest-network-policy.yaml
     asserts:
       - lengthEqual:
           path: spec.ingress
-          count: 1
+          count: 2
       - equal:
           path: spec.ingress[0].from
           value: [{podSelector: {}}]
       - equal:
           path: spec.ingress[0].ports
           value: [{protocol: TCP, port: 4317}, {protocol: TCP, port: 4318}]
+      - equal:
+          path: spec.ingress[1]
+          value:
+            from: [{podSelector: {matchLabels: {app: loco-control-plane-api}}}]
+            ports: [{protocol: TCP, port: 8080}]
 
   - it: gives the ingest proxy a CPU limit of 2, the Go runtime's minimum thread count
     template: templates/obs-proxy-ingest-deployment.yaml

@@ -196,7 +196,7 @@ tests:
         template: templates/obs-proxy-ingest-route.yaml
       - lengthEqual:
           path: spec.ingress
-          count: 1
+          count: 2
         template: templates/obs-proxy-ingest-network-policy.yaml
 
   - it: does not publish ingest while the proxy is disabled

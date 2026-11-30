@@ -1,0 +1,30 @@
+syntax = "proto3";
+
+package loco.telemetry.v1;
+
+option go_package = "github.com/team-loco/loco/gen/go/loco/telemetry/v1;telemetryv1";
+
+// TelemetryService runs on the observability proxy. Only the API calls it, with a purge token
+// signed by the ingest signing key.
+service TelemetryService {
+  // Purge queues a ClickHouse delete of every log record, span and metric data point of one scope
+  // and returns once every telemetry table's delete is queued. ClickHouse removes the rows in the
+  // background.
+  rpc Purge(PurgeRequest) returns (PurgeResponse);
+}
+
+message PurgeRequest {
+  oneof scope {
+    ResourceScope resource = 1;
+    string workspace_id = 2;
+    string organization_id = 3;
+  }
+}
+
+// ResourceScope names one resource of a workspace.
+message ResourceScope {
+  string workspace_id = 1;
+  string resource_id = 2;
+}
+
+message PurgeResponse {}
