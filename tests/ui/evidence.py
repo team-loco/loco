@@ -2268,6 +2268,46 @@ def authenticate(context, state, token):
     )
 
 
+def run_steps(page, shot):
+    from playwright.sync_api import TimeoutError as PlaywrightTimeout
+
+    exclude_animations = shot.get("exclude_animations", [])
+    steps = [*shot.get("steps", []), {"wait": shot["ready_selector"]}]
+    for step in steps:
+        action, value = next(iter(step.items()))
+        selector = value["selector"] if isinstance(value, dict) else value
+        locator = page.locator(selector)
+        try:
+            locator.first.wait_for(state="visible", timeout=STEP_TIMEOUT_MS)
+        except PlaywrightTimeout:
+            raise EvidenceError(
+                f"{shot['name']}: selector {selector!r} never became visible"
+            ) from None
+        if action == "click":
+            locator.first.click()
+        elif action == "type":
+            locator.first.fill(value["text"])
+        elif action == "hover":
+            locator.first.hover()
+        elif action == "press":
+            locator.first.press(value["key"])
+        elif action == "drag":
+            locator.first.hover(timeout=STEP_TIMEOUT_MS)
+            box = locator.first.bounding_box()
+
+            def at(f, box=box):
+                return (
+                    box["x"] + f[0] * box["width"],
+                    box["y"] + f[1] * box["height"],
+                )
+
+            page.mouse.move(*at(value["from"]))
+            page.mouse.down()
+            page.mouse.move(*at(value["to"]), steps=8)
+            page.mouse.up()
+        settle(page, exclude_animations=exclude_animations)
+
+
 def capture(browser, state, shot, theme, narrow, target):
     from playwright.sync_api import (
         Error as PlaywrightError,
@@ -2336,46 +2376,13 @@ def capture(browser, state, shot, theme, narrow, target):
         lambda r: problems.append(f"request failed: {r.url} {r.failure}"),
     )
     exclude_animations = shot.get("exclude_animations", [])
-    steps = [*shot.get("steps", []), {"wait": shot["ready_selector"]}]
     try:
         page.goto(
             state["ui_url"] + shot["path"],
             wait_until="domcontentloaded",
         )
         settle(page, exclude_animations=exclude_animations)
-        for step in steps:
-            action, value = next(iter(step.items()))
-            selector = value["selector"] if isinstance(value, dict) else value
-            locator = page.locator(selector)
-            try:
-                locator.first.wait_for(state="visible", timeout=STEP_TIMEOUT_MS)
-            except PlaywrightTimeout:
-                raise EvidenceError(
-                    f"{shot['name']}: selector {selector!r} never became visible"
-                ) from None
-            if action == "click":
-                locator.first.click()
-            elif action == "type":
-                locator.first.fill(value["text"])
-            elif action == "hover":
-                locator.first.hover()
-            elif action == "press":
-                locator.first.press(value["key"])
-            elif action == "drag":
-                locator.first.hover(timeout=STEP_TIMEOUT_MS)
-                box = locator.first.bounding_box()
-
-                def at(f, box=box):
-                    return (
-                        box["x"] + f[0] * box["width"],
-                        box["y"] + f[1] * box["height"],
-                    )
-
-                page.mouse.move(*at(value["from"]))
-                page.mouse.down()
-                page.mouse.move(*at(value["to"]), steps=8)
-                page.mouse.up()
-            settle(page, exclude_animations=exclude_animations)
+        run_steps(page, shot)
         applied = f"""() => {{
           const root = document.documentElement;
           const scheme = getComputedStyle(root).colorScheme;

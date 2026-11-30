@@ -9,6 +9,7 @@ import json
 import re
 from pathlib import Path
 
+from evidence import run_steps
 from playwright.sync_api import sync_playwright
 
 WORKSPACE = re.compile(r"/org/[^/]+/wks/[^/?#]+")
@@ -49,7 +50,7 @@ def main():
                 page.wait_for_url(WORKSPACE, timeout=30_000)
                 workspace = WORKSPACE.search(page.url).group(0)
                 page.goto(base + shot["path"].replace("{workspace}", workspace))
-                page.locator(shot["ready_selector"]).first.wait_for(timeout=30_000)
+                run_steps(page, shot)
                 page.wait_for_timeout(1_000)
                 path = out / f"{shot['name']}-{args.label}-{theme}.png"
                 page.screenshot(
