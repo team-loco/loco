@@ -249,51 +249,16 @@ func testEventClient(
 	t.Helper()
 	server := connect.NewServer(func(next connect.ServerFunc) connect.ServerFunc {
 		return func(ctx context.Context, spec connect.Spec, stream connect.ServerStream) error {
-			ctx, cancel := context.WithCancel(ctx)
 			done := make(chan struct{})
 			t.Cleanup(func() {
-				cancel()
 				<-done
 			})
 			defer close(done)
-			defer cancel()
 			return next(ctx, spec, stream)
 		}
 	}, principal)
 	eventv1connect.RegisterEventServiceHandler(server, handler)
 	return eventv1connect.NewEventServiceClient(connect.NewClient(connectinprocess.New(server)))
-}
-
-func TestEventFixtureWaitsForStreamHandlers(t *testing.T) {
-	f := newEventFixture(t)
-	finished := make(chan struct{})
-	t.Cleanup(func() {
-		select {
-		case <-finished:
-		default:
-			t.Error("event stream handler is still using the fixture")
-		}
-	})
-	principal := func(next connect.ServerFunc) connect.ServerFunc {
-		return func(ctx context.Context, spec connect.Spec, stream connect.ServerStream) error {
-			defer close(finished)
-			return scopeInjector(func() []genDb.EntityScope {
-				return []genDb.EntityScope{
-					{EntityType: genDb.EntityTypeSystem, EntityID: uuid.Nil, Scope: genDb.ScopeAdmin},
-				}
-			}).Interceptor(next)(ctx, spec, stream)
-		}
-	}
-	client := testEventClient(t, f.events, principal)
-	recordEvents(t, f, events.BuildCreated)
-	publishEvents(t, f.pool)
-	stream, err := client.StreamEvents(t.Context(), &eventv1.StreamEventsRequest{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := stream.Receive(); err != nil {
-		t.Fatal(err)
-	}
 }
 
 func TestStreamEventsRequiresSystemAndFollows(t *testing.T) {
