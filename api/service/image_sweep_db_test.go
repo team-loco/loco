@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -31,9 +32,10 @@ const (
 
 // blockingRegistry is an image registry with nothing in it whose first manifest delete waits for release.
 type blockingRegistry struct {
-	entered chan struct{}
-	release chan struct{}
-	once    sync.Once
+	entered   chan struct{}
+	release   chan struct{}
+	once      sync.Once
+	deleteErr error
 }
 
 func newBlockingRegistry() *blockingRegistry {
@@ -45,7 +47,7 @@ func (r *blockingRegistry) DeleteManifest(context.Context, string, string) error
 		close(r.entered)
 		<-r.release
 	})
-	return nil
+	return r.deleteErr
 }
 
 func (*blockingRegistry) Repositories(context.Context, string, int) ([]string, error) {
@@ -164,48 +166,60 @@ func TestDeployingABuildWithADeletedImageFails(t *testing.T) {
 
 func TestDeployDoesNotWaitForAnImageDeleteInFlight(t *testing.T) {
 	t.Parallel()
-	f := newImageSweepFixture(t)
-	registry := newBlockingRegistry()
-	release := sync.OnceFunc(func() { close(registry.release) })
-	t.Cleanup(release)
-	f.sweepWith(registry, 1)
-	old := f.succeeded(t)
-	f.succeeded(t)
+	for name, deleteErr := range map[string]error{
+		"confirmed":   nil,
+		"unconfirmed": errors.New("registry response lost"),
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f := newImageSweepFixture(t)
+			registry := newBlockingRegistry()
+			registry.deleteErr = deleteErr
+			release := sync.OnceFunc(func() { close(registry.release) })
+			t.Cleanup(release)
+			f.sweepWith(registry, 1)
+			old := f.succeeded(t)
+			f.succeeded(t)
 
-	swept := make(chan error, 1)
-	go func() {
-		_, err := f.sweeper.Sweep(f.ctx)
-		swept <- err
-	}()
-	select {
-	case <-registry.entered:
-	case <-time.After(testSweepDeadline):
-		t.Fatal("the sweep never reached the registry")
-	}
+			swept := make(chan error, 1)
+			go func() {
+				_, err := f.sweeper.Sweep(f.ctx)
+				swept <- err
+			}()
+			select {
+			case <-registry.entered:
+			case <-time.After(testSweepDeadline):
+				t.Fatal("the sweep never reached the registry")
+			}
 
-	deployed := make(chan error, 1)
-	go func() {
-		service := dockerfileService(old.id)
-		_, err := createDeploymentWith(t, f.deployFixture, sameRegionSpec, service)
-		deployed <- err
-	}()
-	var err error
-	select {
-	case err = <-deployed:
-	case <-time.After(testSweepDeadline):
-		t.Fatal("the deploy waited for the registry request of an image delete")
-	}
-	wantCode(t, err, connect.CodeFailedPrecondition)
-	if !strings.Contains(err.Error(), errBuildImageDeleted.Error()) {
-		t.Fatalf("err = %v, want %v", err, errBuildImageDeleted)
-	}
-	if n := f.count(t, `SELECT count(*) FROM deployments WHERE resource_id = $1`); n != 0 {
-		t.Fatalf("%d deployments were created for a deleted image, want 0", n)
-	}
+			deployed := make(chan error, 1)
+			go func() {
+				service := dockerfileService(old.id)
+				_, err := createDeploymentWith(t, f.deployFixture, sameRegionSpec, service)
+				deployed <- err
+			}()
+			var err error
+			select {
+			case err = <-deployed:
+			case <-time.After(testSweepDeadline):
+				t.Fatal("the deploy waited for the registry request of an image delete")
+			}
+			wantCode(t, err, connect.CodeFailedPrecondition)
+			if !strings.Contains(err.Error(), errBuildImageDeleted.Error()) {
+				t.Fatalf("err = %v, want %v", err, errBuildImageDeleted)
+			}
+			if n := f.count(t, `SELECT count(*) FROM deployments WHERE resource_id = $1`); n != 0 {
+				t.Fatalf("%d deployments were created for a deleted image, want 0", n)
+			}
 
-	release()
-	if err := <-swept; err != nil {
-		t.Fatalf("sweep: %v", err)
+			release()
+			if err := <-swept; err != nil {
+				t.Fatalf("sweep: %v", err)
+			}
+			if f.imageDeleted(t, old) != (deleteErr == nil) {
+				t.Fatalf("confirmed deletion = %v, registry error = %v", f.imageDeleted(t, old), deleteErr)
+			}
+		})
 	}
 }
 

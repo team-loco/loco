@@ -802,6 +802,7 @@ CREATE TABLE
         started_at TIMESTAMPTZ,
         finished_at TIMESTAMPTZ,
         source_deleted_at TIMESTAMPTZ,
+        image_deletion_started_at TIMESTAMPTZ,
         image_deleted_at TIMESTAMPTZ,
         CHECK (
             status <> 'succeeded'

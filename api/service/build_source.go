@@ -110,7 +110,7 @@ func pinDockerfileBuild(
 	if build.Status == genDb.BuildStatusFailed || build.Status == genDb.BuildStatusCanceled {
 		return nil, errBuildNotSucceeded
 	}
-	if build.ImageDeletedAt != nil {
+	if build.ImageDeletionStartedAt != nil || build.ImageDeletedAt != nil {
 		return nil, errBuildImageDeleted
 	}
 
@@ -150,7 +150,7 @@ func lockPinnedBuildImage(ctx context.Context, qtx *genDb.Queries, pinned *deplo
 	if err != nil {
 		return fmt.Errorf("lock build %s: %w", buildID, err)
 	}
-	if build.ImageDeletedAt != nil {
+	if build.ImageDeletionStartedAt != nil || build.ImageDeletedAt != nil {
 		return errBuildImageDeleted
 	}
 	if build.Status == genDb.BuildStatusFailed || build.Status == genDb.BuildStatusCanceled {

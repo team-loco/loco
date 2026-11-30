@@ -481,6 +481,7 @@ type Querier interface {
 	// stores none of them while any of their keys is live. An expired row counts as absent, so its key can
 	// be stored again.
 	StartAuthStates(ctx context.Context, arg StartAuthStatesParams) (int64, error)
+	StartBuildImageDeletion(ctx context.Context, id uuid.UUID) (int64, error)
 	StoreRollout(ctx context.Context, arg StoreRolloutParams) error
 	// Retires the older deployments' placements in the cluster's region: one that never ran is canceled,
 	// one that ran is superseded. Without include_started only the never-started ones change. The

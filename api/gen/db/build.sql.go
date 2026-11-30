@@ -186,7 +186,7 @@ INSERT INTO builds (id, resource_id, status, source_type, source_key, source_siz
 VALUES ($1, $2, 'awaiting_upload', $3, $4, $5, $6, $7, $8, $9,
         $10, $11, $12, $13, $14,
         $15)
-RETURNING id, resource_id, origin_environment_id, cluster_id, status, source_type, stage, source_key, source_size, dockerfile_path, context, git_commit, git_branch, git_commit_message, image_repository, platform, image_digest, cache_digest, message, requested_by_audit_id, canceled_by_audit_id, traceparent, created_at, started_at, finished_at, source_deleted_at, image_deleted_at
+RETURNING id, resource_id, origin_environment_id, cluster_id, status, source_type, stage, source_key, source_size, dockerfile_path, context, git_commit, git_branch, git_commit_message, image_repository, platform, image_digest, cache_digest, message, requested_by_audit_id, canceled_by_audit_id, traceparent, created_at, started_at, finished_at, source_deleted_at, image_deletion_started_at, image_deleted_at
 `
 
 type CreateBuildParams struct {
@@ -253,6 +253,7 @@ func (q *Queries) CreateBuild(ctx context.Context, arg CreateBuildParams) (Build
 		&i.StartedAt,
 		&i.FinishedAt,
 		&i.SourceDeletedAt,
+		&i.ImageDeletionStartedAt,
 		&i.ImageDeletedAt,
 	)
 	return i, err
@@ -418,7 +419,7 @@ func (q *Queries) FinishBuild(ctx context.Context, arg FinishBuildParams) (Finis
 }
 
 const getBuildByID = `-- name: GetBuildByID :one
-SELECT id, resource_id, origin_environment_id, cluster_id, status, source_type, stage, source_key, source_size, dockerfile_path, context, git_commit, git_branch, git_commit_message, image_repository, platform, image_digest, cache_digest, message, requested_by_audit_id, canceled_by_audit_id, traceparent, created_at, started_at, finished_at, source_deleted_at, image_deleted_at FROM builds WHERE id = $1
+SELECT id, resource_id, origin_environment_id, cluster_id, status, source_type, stage, source_key, source_size, dockerfile_path, context, git_commit, git_branch, git_commit_message, image_repository, platform, image_digest, cache_digest, message, requested_by_audit_id, canceled_by_audit_id, traceparent, created_at, started_at, finished_at, source_deleted_at, image_deletion_started_at, image_deleted_at FROM builds WHERE id = $1
 `
 
 func (q *Queries) GetBuildByID(ctx context.Context, id uuid.UUID) (Build, error) {
@@ -451,6 +452,7 @@ func (q *Queries) GetBuildByID(ctx context.Context, id uuid.UUID) (Build, error)
 		&i.StartedAt,
 		&i.FinishedAt,
 		&i.SourceDeletedAt,
+		&i.ImageDeletionStartedAt,
 		&i.ImageDeletedAt,
 	)
 	return i, err
@@ -515,6 +517,7 @@ SELECT EXISTS (
   WHERE resource_id = $1
     AND status = 'succeeded'
     AND image_deleted_at IS NULL
+    AND image_deletion_started_at IS NULL
     AND $2::text IN (image_digest, cache_digest)
 )
 `
@@ -628,7 +631,7 @@ func (q *Queries) ListBuildTagStates(ctx context.Context, ids []uuid.UUID) ([]Li
 }
 
 const listBuildsForResource = `-- name: ListBuildsForResource :many
-SELECT id, resource_id, origin_environment_id, cluster_id, status, source_type, stage, source_key, source_size, dockerfile_path, context, git_commit, git_branch, git_commit_message, image_repository, platform, image_digest, cache_digest, message, requested_by_audit_id, canceled_by_audit_id, traceparent, created_at, started_at, finished_at, source_deleted_at, image_deleted_at FROM builds b
+SELECT id, resource_id, origin_environment_id, cluster_id, status, source_type, stage, source_key, source_size, dockerfile_path, context, git_commit, git_branch, git_commit_message, image_repository, platform, image_digest, cache_digest, message, requested_by_audit_id, canceled_by_audit_id, traceparent, created_at, started_at, finished_at, source_deleted_at, image_deletion_started_at, image_deleted_at FROM builds b
 WHERE b.resource_id = $1
   AND ($3::uuid IS NULL
        OR b.origin_environment_id = $3)
@@ -691,6 +694,7 @@ func (q *Queries) ListBuildsForResource(ctx context.Context, arg ListBuildsForRe
 			&i.StartedAt,
 			&i.FinishedAt,
 			&i.SourceDeletedAt,
+			&i.ImageDeletionStartedAt,
 			&i.ImageDeletedAt,
 		); err != nil {
 			return nil, err
@@ -830,6 +834,7 @@ SELECT DISTINCT ON (resource_id) id, resource_id, dockerfile_path, context FROM 
 WHERE resource_id = ANY($1::uuid[])
   AND status = 'succeeded'
   AND image_deleted_at IS NULL
+  AND image_deletion_started_at IS NULL
 ORDER BY resource_id, finished_at DESC, id DESC
 `
 
@@ -883,6 +888,7 @@ SELECT b.id,
            AND p.status = 'succeeded'
            AND p.cache_digest IS NOT NULL
            AND p.image_deleted_at IS NULL
+           AND p.image_deletion_started_at IS NULL
            AND p.image_repository = b.image_repository
            AND p.platform = b.platform
          ORDER BY p.finished_at DESC, p.id DESC
@@ -975,7 +981,7 @@ func (q *Queries) ListUndeletedBuildSources(ctx context.Context, maxBuilds int32
 }
 
 const lockBuild = `-- name: LockBuild :one
-SELECT id, resource_id, origin_environment_id, cluster_id, status, source_type, stage, source_key, source_size, dockerfile_path, context, git_commit, git_branch, git_commit_message, image_repository, platform, image_digest, cache_digest, message, requested_by_audit_id, canceled_by_audit_id, traceparent, created_at, started_at, finished_at, source_deleted_at, image_deleted_at FROM builds WHERE id = $1 FOR UPDATE
+SELECT id, resource_id, origin_environment_id, cluster_id, status, source_type, stage, source_key, source_size, dockerfile_path, context, git_commit, git_branch, git_commit_message, image_repository, platform, image_digest, cache_digest, message, requested_by_audit_id, canceled_by_audit_id, traceparent, created_at, started_at, finished_at, source_deleted_at, image_deletion_started_at, image_deleted_at FROM builds WHERE id = $1 FOR UPDATE
 `
 
 func (q *Queries) LockBuild(ctx context.Context, id uuid.UUID) (Build, error) {
@@ -1008,6 +1014,7 @@ func (q *Queries) LockBuild(ctx context.Context, id uuid.UUID) (Build, error) {
 		&i.StartedAt,
 		&i.FinishedAt,
 		&i.SourceDeletedAt,
+		&i.ImageDeletionStartedAt,
 		&i.ImageDeletedAt,
 	)
 	return i, err
@@ -1025,7 +1032,7 @@ func (q *Queries) LockBuildImageForDelete(ctx context.Context, id uuid.UUID) (*t
 }
 
 const lockBuildImageForDeploy = `-- name: LockBuildImageForDeploy :one
-SELECT id, resource_id, origin_environment_id, cluster_id, status, source_type, stage, source_key, source_size, dockerfile_path, context, git_commit, git_branch, git_commit_message, image_repository, platform, image_digest, cache_digest, message, requested_by_audit_id, canceled_by_audit_id, traceparent, created_at, started_at, finished_at, source_deleted_at, image_deleted_at FROM builds WHERE id = $1 FOR SHARE
+SELECT id, resource_id, origin_environment_id, cluster_id, status, source_type, stage, source_key, source_size, dockerfile_path, context, git_commit, git_branch, git_commit_message, image_repository, platform, image_digest, cache_digest, message, requested_by_audit_id, canceled_by_audit_id, traceparent, created_at, started_at, finished_at, source_deleted_at, image_deletion_started_at, image_deleted_at FROM builds WHERE id = $1 FOR SHARE
 `
 
 func (q *Queries) LockBuildImageForDeploy(ctx context.Context, id uuid.UUID) (Build, error) {
@@ -1058,6 +1065,7 @@ func (q *Queries) LockBuildImageForDeploy(ctx context.Context, id uuid.UUID) (Bu
 		&i.StartedAt,
 		&i.FinishedAt,
 		&i.SourceDeletedAt,
+		&i.ImageDeletionStartedAt,
 		&i.ImageDeletedAt,
 	)
 	return i, err
@@ -1208,6 +1216,21 @@ type QueueBuildParams struct {
 
 func (q *Queries) QueueBuild(ctx context.Context, arg QueueBuildParams) (int64, error) {
 	result, err := q.db.Exec(ctx, queueBuild, arg.ClusterID, arg.Message, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const startBuildImageDeletion = `-- name: StartBuildImageDeletion :execrows
+UPDATE builds
+SET image_deletion_started_at = COALESCE(image_deletion_started_at, NOW())
+WHERE id = $1
+  AND image_deleted_at IS NULL
+`
+
+func (q *Queries) StartBuildImageDeletion(ctx context.Context, id uuid.UUID) (int64, error) {
+	result, err := q.db.Exec(ctx, startBuildImageDeletion, id)
 	if err != nil {
 		return 0, err
 	}
