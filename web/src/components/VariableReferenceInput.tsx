@@ -134,7 +134,10 @@ export function VariableReferenceInput({
 			</div>
 			<PopoverContent
 				align="end"
-				finalFocus={inputRef}
+				finalFocus={() => {
+					const field = inputRef.current;
+					return field?.ownerDocument.activeElement === field?.ownerDocument.body ? field : false;
+				}}
 				initialFocus={picker === "typing" ? false : undefined}
 				aria-label="Add a reference"
 				className="flex max-h-[420px] w-[min(400px,calc(100vw-32px))] flex-col overflow-hidden p-0"
