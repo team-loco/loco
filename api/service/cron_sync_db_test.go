@@ -346,7 +346,14 @@ SELECT w.org_id, 2, 'test' FROM resources r JOIN workspaces w ON w.id = r.worksp
 			deploymentv1.CronMissedReason_CRON_MISSED_REASON_STILL_RUNNING, running.GetJobName()))
 	}
 	f.recordMissed(t, ticks...)
+	f.recordMissed(t, ticks...)
 
+	if n := f.count(
+		t,
+		`SELECT count(*) FROM events WHERE resource_id = $1 AND type = '`+events.CronRunMissed+`'`,
+	); n != 1 {
+		t.Fatalf("cron.run.missed events = %d, want one: a replayed report brings back no pruned time", n)
+	}
 	outcomes := map[genDb.CronRunOutcome]int{}
 	for _, run := range f.runs(t) {
 		outcomes[run.Outcome]++

@@ -79,8 +79,10 @@ ON CONFLICT (run_id, pod_uid) DO UPDATE SET
     reason = CASE WHEN cron_run_attempts.finished_at IS NULL THEN EXCLUDED.reason ELSE cron_run_attempts.reason END;
 
 -- name: InsertMissedCronRuns :many
--- Records the scheduled times a placement missed, skipping times already recorded as a run or missed, and returns the
--- new ones. A still_running time names the run whose Job was still going, when that run is saved.
+-- Records the scheduled times a placement missed and returns the new ones. It skips times already
+-- recorded as a run or missed, and times older than the newest keep finished or missed runs, which
+-- history pruning has deleted or would delete. A still_running time names the run whose Job was
+-- still going, when that run is saved.
 INSERT INTO cron_runs (
     resource_id, environment_id, cluster_id, region, trigger, scheduled_at, outcome, missed_reason,
     blocked_by_run_id
@@ -96,6 +98,10 @@ FROM (
            unnest(sqlc.arg(reasons)::text[]) AS reason,
            unnest(sqlc.arg(blocked_by_job_names)::text[]) AS blocked_by
 ) AS m
+WHERE (SELECT count(*) FROM cron_runs kept
+       WHERE kept.resource_id = sqlc.arg(resource_id) AND kept.environment_id = sqlc.arg(environment_id)
+         AND kept.outcome IN ('succeeded', 'failed', 'timed_out', 'canceled', 'missed')
+         AND kept.scheduled_at > m.scheduled_at) < sqlc.arg(keep)::int
 ON CONFLICT (resource_id, environment_id, cluster_id, scheduled_at) WHERE trigger = 'schedule' DO NOTHING
 RETURNING scheduled_at, missed_reason;
 

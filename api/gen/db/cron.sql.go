@@ -330,6 +330,10 @@ FROM (
            unnest($6::text[]) AS reason,
            unnest($7::text[]) AS blocked_by
 ) AS m
+WHERE (SELECT count(*) FROM cron_runs kept
+       WHERE kept.resource_id = $1 AND kept.environment_id = $2
+         AND kept.outcome IN ('succeeded', 'failed', 'timed_out', 'canceled', 'missed')
+         AND kept.scheduled_at > m.scheduled_at) < $8::int
 ON CONFLICT (resource_id, environment_id, cluster_id, scheduled_at) WHERE trigger = 'schedule' DO NOTHING
 RETURNING scheduled_at, missed_reason
 `
@@ -342,6 +346,7 @@ type InsertMissedCronRunsParams struct {
 	ScheduledAts      []time.Time `json:"scheduledAts"`
 	Reasons           []string    `json:"reasons"`
 	BlockedByJobNames []string    `json:"blockedByJobNames"`
+	Keep              int32       `json:"keep"`
 }
 
 type InsertMissedCronRunsRow struct {
@@ -349,8 +354,10 @@ type InsertMissedCronRunsRow struct {
 	MissedReason *CronMissedReason `json:"missedReason"`
 }
 
-// Records the scheduled times a placement missed, skipping times already recorded as a run or missed, and returns the
-// new ones. A still_running time names the run whose Job was still going, when that run is saved.
+// Records the scheduled times a placement missed and returns the new ones. It skips times already
+// recorded as a run or missed, and times older than the newest keep finished or missed runs, which
+// history pruning has deleted or would delete. A still_running time names the run whose Job was
+// still going, when that run is saved.
 func (q *Queries) InsertMissedCronRuns(ctx context.Context, arg InsertMissedCronRunsParams) ([]InsertMissedCronRunsRow, error) {
 	rows, err := q.db.Query(ctx, insertMissedCronRuns,
 		arg.ResourceID,
@@ -360,6 +367,7 @@ func (q *Queries) InsertMissedCronRuns(ctx context.Context, arg InsertMissedCron
 		arg.ScheduledAts,
 		arg.Reasons,
 		arg.BlockedByJobNames,
+		arg.Keep,
 	)
 	if err != nil {
 		return nil, err

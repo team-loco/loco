@@ -172,6 +172,9 @@ func (s *AgentServer) recordCronMissed(
 		}
 		params.ResourceID, params.EnvironmentID, params.Region =
 			placement.ResourceID, placement.EnvironmentID, placement.Region
+		if params.Keep, err = cronRunHistory(ctx, qtx, s.config.CountLimits, placement.ResourceID); err != nil {
+			return err
+		}
 		inserted, err := qtx.InsertMissedCronRuns(ctx, params)
 		if err != nil {
 			return fmt.Errorf("save missed runs: %w", err)
