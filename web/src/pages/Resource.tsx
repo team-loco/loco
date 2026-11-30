@@ -65,6 +65,7 @@ import { queryStr, quoteValue } from "@/pages/observability/query";
 import { LeaveGuard } from "@/pages/resource/LeaveGuard";
 import { baseline, changeCount, type SettingsDraft } from "@/pages/resource/settings-draft";
 import { SETTINGS_FOCUSES, SettingsView } from "@/pages/resource/SettingsView";
+import { SettingsSaveErrorsContext } from "@/pages/resource/SettingsSections";
 import { useSaveSettings } from "@/pages/resource/useSaveSettings";
 import { SpecDialogContent } from "@/pages/resource/SpecDialog";
 
@@ -551,7 +552,7 @@ function ResourcePage({ resourceId }: { resourceId: string }) {
 					/>
 				</div>
 			) : (
-				<div className="flex flex-col gap-5">
+				<SettingsSaveErrorsContext value={saveErrors}>
 					<SettingsView
 						resource={resource}
 						secretsNotice={secretsNotice("secrets-notice-set")}
@@ -581,7 +582,6 @@ function ResourcePage({ resourceId }: { resourceId: string }) {
 							void refresh();
 						}}
 						saving={saving}
-						saveErrors={saveErrors}
 						onSave={async (saved, validate) => {
 							await saveSettings({
 								resource,
@@ -593,7 +593,7 @@ function ResourcePage({ resourceId }: { resourceId: string }) {
 							});
 						}}
 					/>
-				</div>
+				</SettingsSaveErrorsContext>
 			)}
 
 			<Dialog

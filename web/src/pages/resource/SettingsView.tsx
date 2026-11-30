@@ -1,6 +1,6 @@
 import { useQuery } from "@connectrpc/connect-query";
 import { ArrowLeftIcon } from "lucide-react";
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { use, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { getConfig } from "@gen/loco/config/v1/config-ConfigService_connectquery";
 import { listAppDomains } from "@gen/loco/domain/v1/domain-DomainService_connectquery";
 import { getResourceEnv, listRegions } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
@@ -116,7 +116,6 @@ export function SettingsView({
 	onDelete,
 	onSaved,
 	saving,
-	saveErrors,
 	onSave,
 }: {
 	resource: Resource;
@@ -135,7 +134,6 @@ export function SettingsView({
 	onSaved: (notice: NoticeState) => void;
 	/** Whether a save, and the reload after it, is still running. */
 	saving: boolean;
-	saveErrors: Record<string, string>;
 	/** Saves the draft; `validate` checks it against the variables and plan the save uses. */
 	onSave: (
 		draft: SettingsDraft,
@@ -161,10 +159,7 @@ export function SettingsView({
 		const release = () => {
 			pinnedRef.current = false;
 		};
-		document.addEventListener("scroll", follow, {
-			capture: true,
-			passive: true,
-		});
+		document.addEventListener("scroll", follow, { capture: true, passive: true });
 		for (const type of USER_INPUTS) document.addEventListener(type, release, { passive: true });
 		// Sections that load later move a linked section; keep it in place until the user scrolls.
 		const resize = new ResizeObserver(() => {
@@ -228,8 +223,12 @@ export function SettingsView({
 	const changes = changeNames(draft, base);
 	const count = changes.length;
 	const redeploys = regionMapChanged(draft, base) || planned.length > 0;
+	const saveErrors = use(SettingsSaveErrorsContext);
+	const wasSavingRef = useRef(saving);
 	useEffect(() => {
-		if (saving) return;
+		const finished = wasSavingRef.current && !saving;
+		wasSavingRef.current = saving;
+		if (!finished) return;
 		const first = NAV.find(({ id }) => saveErrors[id] !== undefined);
 		if (first === undefined) return;
 		pinnedRef.current = false;
@@ -255,14 +254,7 @@ export function SettingsView({
 	const shownErrors: DraftErrors = tried
 		? errors
 		: Object.fromEntries(LIVE_ERROR_KEYS.map((key) => [key, errors[key]]));
-	const props = {
-		draft,
-		base,
-		errors: shownErrors,
-		locked,
-		describedBy,
-		onChange: change,
-	};
+	const props = { draft, base, errors: shownErrors, locked, describedBy, onChange: change };
 
 	return (
 		<div className="flex flex-col gap-5">
@@ -301,116 +293,114 @@ export function SettingsView({
 						</a>
 					))}
 				</nav>
-				<SettingsSaveErrorsContext value={saveErrors}>
-					<div ref={sectionsRef} className="flex min-w-0 flex-col">
-						<ImageSection {...props} />
-						<CommandSection {...props} />
-						<ScalingSection {...props} sizes={sizes} sectionRef={focus === "scaling" ? scrollToSection : undefined} />
-						<SizeSection {...props} sizes={sizes} />
-						<VariablesSection
-							workspaceId={resource.workspaceId}
-							resourceId={resource.id}
-							resourceSlug={resource.slug}
-							managed={managed}
-							deployed={regions.some(isDeployed)}
-							differingRegions={regionsWithDifferentVariables(regions)}
-							environmentId={environmentId}
-							draft={draft}
-							envQuery={envQuery}
-							canWrite={canWrite && !saving}
-							canReadWorkspace={canReadWorkspace}
-							onChange={change}
-						/>
-						<DeploymentSection {...props} />
-						<ObservabilitySection {...props} />
-						<NetworkingSection
-							{...props}
-							resourceId={resource.id}
-							domains={domains}
-							environmentId={environmentId}
-							appDomains={domainsQuery.data?.appDomains ?? []}
-							regions={regionsQuery.data?.regions ?? []}
-							served={served}
-							worker={worker}
-							onDomainsChanged={() => {
-								onSaved({
-									tone: "info",
-									title: "Domain updated",
-									message: "It takes effect on the next deployment.",
-								});
-							}}
-						/>
-						{showHealth && <HealthSection {...props} deployed={regions.some(isDeployed)} />}
-						<RegionsSection {...props} errors={errors} available={regionsQuery.data?.regions ?? []} />
-						<GeneralSection {...props} canWrite={canWrite && !saving} readOnlyId={READ_ONLY_ID} />
-						<SettingsBlock id="set-danger" title="Danger zone">
-							<DangerZone
-								title={
-									<>
-										Delete <InlineCode>{resource.name}</InlineCode>
-									</>
-								}
-								description={
-									managed ? (
-										<>
-											Deleting here causes drift with <InlineCode>loco.yaml</InlineCode>.
-										</>
-									) : (
-										"Removes it from every region, along with its domains and variables."
-									)
-								}
-								actionLabel="Delete resource"
-								blockedReason={canDelete ? null : NEEDS_ADMIN}
-								onAction={onDelete}
-							/>
-						</SettingsBlock>
-						{(count > 0 || saving) && (
-							<SaveBar
-								count={count}
-								names={changes}
-								saveLabel={redeploys ? "Save & redeploy" : "Save"}
-								saving={saving}
-								disabledReason={
-									tried && errorCount > 0
-										? `Fix ${errorCount.toString()} ${errorCount === 1 ? "field" : "fields"} first`
-										: null
-								}
-								onDiscard={() => {
-									onDraft({});
-									setTried(false);
-								}}
-								onSave={() => {
-									setTried(true);
-									if (errorCount > 0) return;
-									confirmDomains();
-								}}
-							/>
-						)}
-						<ConfirmDialog
-							open={confirming === "internal"}
+				<div ref={sectionsRef} className="flex min-w-0 flex-col">
+					<ImageSection {...props} />
+					<CommandSection {...props} />
+					<ScalingSection {...props} sizes={sizes} sectionRef={focus === "scaling" ? scrollToSection : undefined} />
+					<SizeSection {...props} sizes={sizes} />
+					<VariablesSection
+						workspaceId={resource.workspaceId}
+						resourceId={resource.id}
+						resourceSlug={resource.slug}
+						managed={managed}
+						deployed={regions.some(isDeployed)}
+						differingRegions={regionsWithDifferentVariables(regions)}
+						environmentId={environmentId}
+						draft={draft}
+						envQuery={envQuery}
+						canWrite={canWrite && !saving}
+						canReadWorkspace={canReadWorkspace}
+						onChange={change}
+					/>
+					<DeploymentSection {...props} />
+					<ObservabilitySection {...props} />
+					<NetworkingSection
+						{...props}
+						resourceId={resource.id}
+						domains={domains}
+						environmentId={environmentId}
+						appDomains={domainsQuery.data?.appDomains ?? []}
+						regions={regionsQuery.data?.regions ?? []}
+						served={served}
+						worker={worker}
+						onDomainsChanged={() => {
+							onSaved({
+								tone: "info",
+								title: "Domain updated",
+								message: "It takes effect on the next deployment.",
+							});
+						}}
+					/>
+					{showHealth && <HealthSection {...props} deployed={regions.some(isDeployed)} />}
+					<RegionsSection {...props} errors={errors} available={regionsQuery.data?.regions ?? []} />
+					<GeneralSection {...props} canWrite={canWrite && !saving} readOnlyId={READ_ONLY_ID} />
+					<SettingsBlock id="set-danger" title="Danger zone">
+						<DangerZone
 							title={
 								<>
-									Make <InlineCode>{resource.name}</InlineCode> internal?
+									Delete <InlineCode>{resource.name}</InlineCode>
 								</>
 							}
-							description="Saving removes every domain below and redeploys, so the resource only answers inside the workspace."
-							confirmLabel="Remove domains and save"
-							onConfirm={() => {
-								setConfirming(null);
-								void submit();
+							description={
+								managed ? (
+									<>
+										Deleting here causes drift with <InlineCode>loco.yaml</InlineCode>.
+									</>
+								) : (
+									"Removes it from every region, along with its domains and variables."
+								)
+							}
+							actionLabel="Delete resource"
+							blockedReason={canDelete ? null : NEEDS_ADMIN}
+							onAction={onDelete}
+						/>
+					</SettingsBlock>
+					{(count > 0 || saving) && (
+						<SaveBar
+							count={count}
+							names={changes}
+							saveLabel={redeploys ? "Save & redeploy" : "Save"}
+							saving={saving}
+							disabledReason={
+								tried && errorCount > 0
+									? `Fix ${errorCount.toString()} ${errorCount === 1 ? "field" : "fields"} first`
+									: null
+							}
+							onDiscard={() => {
+								onDraft({});
+								setTried(false);
 							}}
-							onClose={() => {
-								setConfirming(null);
+							onSave={() => {
+								setTried(true);
+								if (errorCount > 0) return;
+								confirmDomains();
 							}}
-						>
-							<ul className="m-0 flex list-none flex-col gap-1 p-0 font-mono text-[13px]">
-								{domains.map((d) => (
-									<li key={d.domain}>{d.domain}</li>
-								))}
-							</ul>
-						</ConfirmDialog>
-					</div>
-				</SettingsSaveErrorsContext>
+						/>
+					)}
+					<ConfirmDialog
+						open={confirming === "internal"}
+						title={
+							<>
+								Make <InlineCode>{resource.name}</InlineCode> internal?
+							</>
+						}
+						description="Saving removes every domain below and redeploys, so the resource only answers inside the workspace."
+						confirmLabel="Remove domains and save"
+						onConfirm={() => {
+							setConfirming(null);
+							void submit();
+						}}
+						onClose={() => {
+							setConfirming(null);
+						}}
+					>
+						<ul className="m-0 flex list-none flex-col gap-1 p-0 font-mono text-[13px]">
+							{domains.map((d) => (
+								<li key={d.domain}>{d.domain}</li>
+							))}
+						</ul>
+					</ConfirmDialog>
+				</div>
 			</div>
 		</div>
 	);

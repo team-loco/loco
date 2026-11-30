@@ -1,6 +1,6 @@
-import { createContext, useId, type ReactNode } from "react";
+import { createContext, useId, type ComponentProps, type ReactNode } from "react";
 
-import { Field as FieldBase, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
+import { Field as FieldBase, FieldDescription, FieldError as FieldErrorBase, FieldLabel } from "@/components/ui/field";
 import { cn } from "@/lib/utils";
 
 export const FieldControlContext = createContext<
@@ -64,4 +64,8 @@ export function Field({
 			)}
 		</FieldBase>
 	);
+}
+
+export function FieldError({ className, ...props }: ComponentProps<typeof FieldErrorBase>) {
+	return <FieldErrorBase className={cn("text-[12.5px] text-bad-fg", className)} {...props} />;
 }

@@ -56,6 +56,9 @@ const SECTION_IDS: Partial<Record<keyof SettingsDraft, string>> = {
 	subdomain: "set-net",
 	appDomain: "set-net",
 	health: "set-health",
+	added: "set-env",
+	env: "set-env",
+	removedEnv: "set-env",
 };
 
 const SPEC_KEYS = ["image", "port", "health", "observability", "command", "args"] as const;
@@ -119,7 +122,7 @@ export function useSaveSettings(onDone: (next: SettingsDraft, notice: Notice) =>
 		const failed = (label: string, keys: readonly (keyof SettingsDraft)[], err: unknown) => {
 			const message = `${label}: ${getErrorMessage(err, "failed")}`;
 			failures.push(message);
-			const ids = new Set(keys.filter((key) => draft[key] !== undefined).map((key) => SECTION_IDS[key]));
+			const ids = new Set(keys.filter((key) => next[key] !== undefined).map((key) => SECTION_IDS[key]));
 			for (const id of ids) {
 				if (id !== undefined) sectionErrors[id] = [sectionErrors[id], message].filter(Boolean).join("\n");
 			}
@@ -139,10 +142,7 @@ export function useSaveSettings(onDone: (next: SettingsDraft, notice: Notice) =>
 		let current: GetResourceEnvResponse | undefined;
 		if (variablesChanged(draft)) {
 			try {
-				current = await callUnaryMethod(transport, getResourceEnv, {
-					resourceId,
-					environmentId,
-				});
+				current = await callUnaryMethod(transport, getResourceEnv, { resourceId, environmentId });
 			} catch (err) {
 				await onDone(raw, {
 					tone: "bad",
@@ -156,11 +156,7 @@ export function useSaveSettings(onDone: (next: SettingsDraft, notice: Notice) =>
 		const deploys = planSave(regions, draft, base, plainEnv(current?.env ?? {}, draft));
 		const [problem] = Object.values(validate(current?.env ?? {}, deploys.length > 0));
 		if (problem !== undefined) {
-			await onDone(raw, {
-				tone: "bad",
-				title: withCode`Couldn't save ${resource.name}`,
-				message: problem,
-			});
+			await onDone(raw, { tone: "bad", title: withCode`Couldn't save ${resource.name}`, message: problem });
 			return;
 		}
 
@@ -259,7 +255,7 @@ export function useSaveSettings(onDone: (next: SettingsDraft, notice: Notice) =>
 				});
 				savedRegions.push(...planned.regions);
 			} catch (err) {
-				failed(planned.regions.join(", "), [...SPEC_KEYS, ...DOMAIN_KEYS], err);
+				failed(planned.regions.join(", "), [...SPEC_KEYS, ...DOMAIN_KEYS, ...VARIABLE_KEYS], err);
 			}
 		}
 		// Once any deployment saved, the deployment settings clear: the reload shows what each region runs.
@@ -304,11 +300,7 @@ export function useSaveSettings(onDone: (next: SettingsDraft, notice: Notice) =>
 					)}
 				</>
 			);
-		await onDone(next, {
-			tone: "info",
-			title: withCode`Saved ${renamed ? name : resource.name}`,
-			message,
-		});
+		await onDone(next, { tone: "info", title: withCode`Saved ${renamed ? name : resource.name}`, message });
 	};
 
 	// Saving lasts until the page has reloaded what runs, so the next edit starts from it.
@@ -322,5 +314,12 @@ export function useSaveSettings(onDone: (next: SettingsDraft, notice: Notice) =>
 		}
 	};
 
-	return { save, saving, saveErrors, clearSaveErrors: () => setSaveErrors({}) };
+	return {
+		save,
+		saving,
+		saveErrors,
+		clearSaveErrors: () => {
+			setSaveErrors({});
+		},
+	};
 }

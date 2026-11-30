@@ -30,6 +30,7 @@ import {
 	type RestartChoice,
 	type SettingsDraft,
 } from "./settings-draft";
+import { FieldError } from "@/components/design/Field";
 import { InlineCode } from "@/components/design/InlineCode";
 
 export const SettingsSaveErrorsContext = createContext<Record<string, string>>({});
@@ -82,9 +83,9 @@ export function SettingsBlock({
 				{actions}
 			</div>
 			{error !== undefined && (
-				<p id={`${id}-error`} className="m-0 whitespace-pre-line text-[12.5px] text-bad-fg">
+				<FieldError id={`${id}-error`} className="whitespace-pre-line">
 					{error}
-				</p>
+				</FieldError>
 			)}
 			{children}
 		</section>
@@ -150,10 +151,7 @@ export function CommandSection({ draft, base, locked, describedBy, onChange }: S
 			hint="How the container starts. Loco passes each line to the program as one entry, without a shell."
 		>
 			<CommandFields
-				value={{
-					command: draft.command ?? base.command,
-					args: draft.args ?? base.args,
-				}}
+				value={{ command: draft.command ?? base.command, args: draft.args ?? base.args }}
 				disabled={locked}
 				describedBy={describedBy}
 				onChange={onChange}
@@ -178,9 +176,7 @@ export function ScalingSection({
 	const first = names[0];
 	const value = first === undefined ? undefined : (draft.scaling?.[first] ?? base.scaling[first]);
 	const setAll = (scaling: Scaling) => {
-		onChange({
-			scaling: Object.fromEntries(names.map((name) => [name, scaling])),
-		});
+		onChange({ scaling: Object.fromEntries(names.map((name) => [name, scaling])) });
 	};
 	const error = names.map((name): ReactNode => errors[`scaling.${name}`]).find((e) => e !== undefined) ?? null;
 	return (

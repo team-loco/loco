@@ -193,14 +193,20 @@ with session(out) as browser:
     page.locator("#set-general").scroll_into_view_if_needed()
     save.click()
     expect(page.get_by_text("1 unsaved change", exact=True)).to_be_visible()
-    expect(section).to_contain_text("Regions: fixture rejected scaling")
+    expect(section).to_contain_text("Regions: Fixture rejected scaling.")
     expect(section).to_be_focused()
     expect(page.get_by_text("Some changes to", exact=False)).to_be_visible()
     assert section.evaluate(
         "node => { const r = node.getBoundingClientRect(); return r.top >= 0 && r.top < innerHeight; }"
     )
-    expect(page.locator("#set-regions")).not_to_contain_text("fixture rejected scaling")
+    expect(page.locator("#set-regions")).not_to_contain_text(
+        "Regions: Fixture rejected scaling."
+    )
     assert_edits(target)
+    page.get_by_role("button", name="Overview", exact=True).click()
+    page.get_by_role("button", name="Resource settings", exact=True).click()
+    expect(section).to_contain_text("Regions: Fixture rejected scaling.")
+    expect(section).not_to_be_focused()
     assert len(calls) == 1, calls
     # The one control's values go to every region.
     for region in regions:
@@ -211,7 +217,7 @@ with session(out) as browser:
     failing[0] = False
     save_and_settle()
     assert len(calls) == 1, calls
-    expect(section).not_to_contain_text("fixture rejected scaling")
+    expect(section).not_to_contain_text("Regions: Fixture rejected scaling.")
     for region in regions:
         assert stored_regions()[region]["scalers"] == {
             "enabled": True,
@@ -251,7 +257,7 @@ with session(out) as browser:
     deploy_mode[0] = "fail"
     save.click()
     observability = page.locator("#set-observability")
-    expect(observability).to_contain_text("fixture rejected observability")
+    expect(observability).to_contain_text("Fixture rejected observability.")
     expect(observability).to_be_focused()
     expect(sdk).not_to_be_checked()
     expect(page.get_by_text("1 unsaved change", exact=True)).to_be_visible()
