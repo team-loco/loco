@@ -10,7 +10,6 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"connectrpc.com/connect/v2"
-	"connectrpc.com/connect/v2/connectinprocess"
 	"github.com/google/uuid"
 	"google.golang.org/protobuf/proto"
 
@@ -18,7 +17,6 @@ import (
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/reqctx"
 	eventv1 "github.com/team-loco/loco/gen/go/loco/event/v1"
-	"github.com/team-loco/loco/gen/go/loco/event/v1/eventv1connect"
 )
 
 func TestEventSubscriptionsMatchListedScope(t *testing.T) {
@@ -73,9 +71,7 @@ func TestEventSubscriptionsMatchListedScope(t *testing.T) {
 				ResourceIds: r.GetResourceIds(), Types: r.GetTypes(),
 			})
 			principal, _ := reqctx.PrincipalFrom(caller)
-			server := connect.NewServer(eventPrincipalInjector{principal}.Interceptor)
-			eventv1connect.RegisterEventServiceHandler(server, f.events)
-			client := eventv1connect.NewEventServiceClient(connect.NewClient(connectinprocess.New(server)))
+			client := testEventClient(t, f.events, eventPrincipalInjector{principal}.Interceptor)
 			ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
 			defer cancel()
 			stream, err := client.StreamEvents(ctx, r)
@@ -169,9 +165,7 @@ func TestReadableEventSubscriptionDropsARevokedGrant(t *testing.T) {
 		}
 		return grants
 	}
-	server := connect.NewServer(scopeInjector(scopes).Interceptor)
-	eventv1connect.RegisterEventServiceHandler(server, f.events)
-	client := eventv1connect.NewEventServiceClient(connect.NewClient(connectinprocess.New(server)))
+	client := testEventClient(t, f.events, scopeInjector(scopes).Interceptor)
 	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
 	defer cancel()
 	stream, err := client.StreamEvents(ctx, &eventv1.StreamEventsRequest{
@@ -244,9 +238,7 @@ func TestReadableEventSubscriptionIncludesNewResources(t *testing.T) {
 	publishEvents(t, f.pool)
 	caller := scopedPrincipal(t, genDb.EntityTypeWorkspace, f.workspaceID, genDb.ScopeRead)
 	principal, _ := reqctx.PrincipalFrom(caller)
-	server := connect.NewServer(eventPrincipalInjector{principal}.Interceptor)
-	eventv1connect.RegisterEventServiceHandler(server, f.events)
-	client := eventv1connect.NewEventServiceClient(connect.NewClient(connectinprocess.New(server)))
+	client := testEventClient(t, f.events, eventPrincipalInjector{principal}.Interceptor)
 	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
 	defer cancel()
 	stream, err := client.StreamEvents(ctx, &eventv1.StreamEventsRequest{
@@ -334,9 +326,7 @@ SELECT 'resource.recovered',$1,'api' FROM generate_series(1,$2::int)`, f.orgID, 
 		publishEvents(t, f.pool)
 	}
 	principal, _ := reqctx.PrincipalFrom(f.owner)
-	server := connect.NewServer(eventPrincipalInjector{principal}.Interceptor)
-	eventv1connect.RegisterEventServiceHandler(server, f.events)
-	client := eventv1connect.NewEventServiceClient(connect.NewClient(connectinprocess.New(server)))
+	client := testEventClient(t, f.events, eventPrincipalInjector{principal}.Interceptor)
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
 	stream, err := client.StreamEvents(

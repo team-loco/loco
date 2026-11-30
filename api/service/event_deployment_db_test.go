@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"connectrpc.com/connect/v2"
-	"connectrpc.com/connect/v2/connectinprocess"
 	"github.com/google/uuid"
 	"github.com/team-loco/loco/api/audit"
 	"github.com/team-loco/loco/api/db/dbtest"
@@ -15,7 +14,6 @@ import (
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/reqctx"
 	eventv1 "github.com/team-loco/loco/gen/go/loco/event/v1"
-	"github.com/team-loco/loco/gen/go/loco/event/v1/eventv1connect"
 )
 
 // deploymentEventTypes are the types observeDeploymentEvents records for its deployment.
@@ -118,9 +116,7 @@ func TestStreamEventsFiltersByDeployment(t *testing.T) {
 	deploymentID := observeDeploymentEvents(t, f)
 	publishEvents(t, f.pool)
 	principal, _ := reqctx.PrincipalFrom(scopedPrincipal(t, genDb.EntityTypeResource, f.resourceID, genDb.ScopeRead))
-	server := connect.NewServer(eventPrincipalInjector{principal}.Interceptor)
-	eventv1connect.RegisterEventServiceHandler(server, f.events)
-	client := eventv1connect.NewEventServiceClient(connect.NewClient(connectinprocess.New(server)))
+	client := testEventClient(t, f.events, eventPrincipalInjector{principal}.Interceptor)
 	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
 	defer cancel()
 	stream, err := client.StreamEvents(ctx, &eventv1.StreamEventsRequest{

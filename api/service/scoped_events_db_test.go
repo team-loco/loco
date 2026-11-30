@@ -6,9 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"connectrpc.com/connect/v2/connectinprocess"
 	"github.com/team-loco/loco/api/audit"
-	"github.com/team-loco/loco/gen/go/loco/event/v1/eventv1connect"
 
 	"connectrpc.com/connect/v2"
 	"github.com/google/uuid"
@@ -484,9 +482,7 @@ func TestWorkspaceEventStreamFiltersAndReconnects(t *testing.T) {
 		t.Fatal(err)
 	}
 	principal, _ := reqctx.PrincipalFrom(scoped(t, f.queries, user.ID))
-	server := connect.NewServer(eventPrincipalInjector{principal}.Interceptor)
-	eventv1connect.RegisterEventServiceHandler(server, f.events)
-	client := eventv1connect.NewEventServiceClient(connect.NewClient(connectinprocess.New(server)))
+	client := testEventClient(t, f.events, eventPrincipalInjector{principal}.Interceptor)
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
 	request := &eventv1.StreamEventsRequest{
