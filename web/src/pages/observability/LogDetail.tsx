@@ -155,9 +155,6 @@ export function LogDetail({
 								Kubernetes workload
 							</span>
 						)}
-						<span className="truncate font-mono text-[12px] text-fg3">
-							{[row.replica, row.region].filter((part) => part !== "").join(", ")}
-						</span>
 					</div>
 					<div className="flex min-w-0 items-center gap-2">
 						<span

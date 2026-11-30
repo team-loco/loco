@@ -176,7 +176,7 @@ export function PlainCode({
 		>
 			{onWrap !== undefined && (
 				<Button
-					variant="ghost"
+					variant="outline"
 					size="icon-xs"
 					aria-label="Wrap lines"
 					title="Wrap lines"
@@ -184,18 +184,18 @@ export function PlainCode({
 					onClick={() => {
 						onWrap(!wrap);
 					}}
-					className={cn("absolute top-1.5 right-[38px]", wrap ? "text-foreground" : "text-fg3")}
+					className={cn("absolute top-1.5 right-[38px] bg-panel dark:bg-panel", wrap ? "text-foreground" : "text-fg3")}
 				>
 					<TextWrapIcon className="size-3.5" />
 				</Button>
 			)}
 			<Button
-				variant="ghost"
+				variant="outline"
 				size="icon-xs"
 				aria-label={copied ? "Copied" : copyLabel}
 				title={copyLabel}
 				onClick={onCopy}
-				className={cn("absolute top-1.5 right-1.5", copied ? "text-ok-fg" : "text-fg3")}
+				className={cn("absolute top-1.5 right-1.5 bg-panel dark:bg-panel", copied ? "text-ok-fg" : "text-fg3")}
 			>
 				{copied ? <CheckIcon className="size-3.5" /> : <CopyIcon className="size-3.5" />}
 			</Button>
