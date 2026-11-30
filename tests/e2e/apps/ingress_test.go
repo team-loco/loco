@@ -13,6 +13,7 @@ import (
 	"time"
 
 	domainv1 "github.com/team-loco/loco/gen/go/loco/domain/v1"
+	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
 	"github.com/team-loco/loco/internal/locofile"
 	"github.com/team-loco/loco/tests/e2e/platform"
 )
@@ -70,7 +71,7 @@ func TestIngress(t *testing.T) {
 
 	publicID, privateID := w.ResourceID(t, public), w.ResourceID(t, private)
 	t.Run("the gateway serves fallback pages without replacing application responses", func(t *testing.T) {
-		checkApplicationFallback(t, w, publicID, publicHost)
+		checkApplicationFallback(t, w, publicHost)
 	})
 	t.Run("only the public app is routed", func(t *testing.T) {
 		hostnames := p.MustKubectl(
@@ -204,24 +205,31 @@ func TestIngress(t *testing.T) {
 	})
 }
 
-func checkApplicationFallback(t *testing.T, w *platform.Workspace, publicID, publicHost string) {
+func checkApplicationFallback(t *testing.T, w *platform.Workspace, publicHost string) {
 	t.Helper()
-	secondaryHost := w.Host("secondary")
-	registered, err := p.User.Domain.CreateResourceDomain(t.Context(), &domainv1.CreateResourceDomainRequest{
-		ResourceId:    publicID,
+	// A service that has never been deployed holds its domain without a route.
+	idleHost := w.Host("idle")
+	idle, err := p.User.Resource.CreateResource(t.Context(), &resourcev1.CreateResourceRequest{
+		WorkspaceId:   w.ID,
 		EnvironmentId: w.EnvironmentID,
+		Name:          "e2e-ingress-idle",
+		Type:          resourcev1.ResourceType_RESOURCE_TYPE_SERVICE,
 		Domain: &domainv1.DomainInput{
 			DomainSource: domainv1.DomainType_DOMAIN_TYPE_APP,
-			Subdomain:    new(strings.TrimSuffix(secondaryHost, "."+p.Domain)),
+			Subdomain:    new(strings.TrimSuffix(idleHost, "."+p.Domain)),
 			AppDomain:    new(p.Domain),
 		},
+		Spec: &resourcev1.ResourceSpec{Spec: &resourcev1.ResourceSpec_Service{Service: &resourcev1.ServiceSpec{
+			Routing: &resourcev1.RoutingConfig{Port: new(int32(80))},
+			Regions: map[string]*resourcev1.RegionTarget{p.Region: {Enabled: true, MinReplicas: 1, MaxReplicas: 1}},
+		}}},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer func() {
-		if _, err := p.User.Domain.DeleteResourceDomain(t.Context(), &domainv1.DeleteResourceDomainRequest{
-			DomainId: registered.GetDomainId(),
+		if _, err := p.User.Resource.DeleteResource(t.Context(), &resourcev1.DeleteResourceRequest{
+			ResourceId: idle.GetResourceId(),
 		}); err != nil {
 			t.Error(err)
 		}
@@ -232,7 +240,7 @@ func checkApplicationFallback(t *testing.T, w *platform.Workspace, publicID, pub
 		want       string
 	}{
 		{w.Host("missing"), "/example", http.StatusNotFound, "Application not found"},
-		{secondaryHost, "/", http.StatusNotFound, "Application unavailable"},
+		{idleHost, "/", http.StatusNotFound, "Application unavailable"},
 		{publicHost, "/", http.StatusOK, "Welcome to nginx!"},
 		{publicHost, "/missing-test-page", http.StatusNotFound, "404 Not Found"},
 	} {
