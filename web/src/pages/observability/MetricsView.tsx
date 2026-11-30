@@ -161,13 +161,7 @@ export function MetricsView() {
 	const regionQuery = useQuery({
 		...createQueryOptions(
 			listWorkspaceResources,
-			{
-				workspaceId,
-				environmentId,
-				resourceIds,
-				pageSize: 1,
-				includeFacets: true,
-			},
+			{ workspaceId, environmentId, resourceIds, pageSize: 1, includeFacets: true },
 			{ transport },
 		),
 		enabled: ready && selectionReady,

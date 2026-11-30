@@ -2193,7 +2193,7 @@ def metrics(page):
     assert path_calls[-1]["resourceId"] == resource
     assert path_calls[-1]["regions"] == ["us-ca-1"]
     path_filter = page.get_by_role("combobox", name="Filter paths")
-    expect(page.locator("#metric-paths option")).to_have_attribute(
+    expect(page.locator("#metric-paths option").first).to_have_attribute(
         "value", "/products/123"
     )
     expect(page.get_by_role("button", name="Clear search")).not_to_be_visible()

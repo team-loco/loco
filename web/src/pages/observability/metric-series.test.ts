@@ -13,27 +13,13 @@ test("regions keep distinct colors when the selection or discovery order changes
 test("error percentages pair resource, region and timestamp without mixing their traffic", () => {
 	const point = (value: number) => ({ timestamp: { seconds: 60n }, value });
 	const raw = [
-		create(MetricSeriesSchema, {
-			resourceId: "r",
-			labels: { "loco.region": "a" },
-			points: [point(100)],
-		}),
-		create(MetricSeriesSchema, {
-			resourceId: "r",
-			labels: { "loco.region": "b" },
-			points: [point(10)],
-		}),
+		create(MetricSeriesSchema, { resourceId: "r", labels: { "loco.region": "a" }, points: [point(100)] }),
+		create(MetricSeriesSchema, { resourceId: "r", labels: { "loco.region": "b" }, points: [point(10)] }),
 	];
 	const colors = regionalColors(["a", "b"]);
 	const requests = regionalSeries(raw, new Map(), colors);
 	const errors = regionalSeries(
-		[
-			create(MetricSeriesSchema, {
-				resourceId: "r",
-				labels: { "loco.region": "b" },
-				points: [point(2)],
-			}),
-		],
+		[create(MetricSeriesSchema, { resourceId: "r", labels: { "loco.region": "b" }, points: [point(2)] })],
 		new Map(),
 		colors,
 	);
@@ -69,8 +55,13 @@ test("path colors distinguish paths while line styles distinguish regions", () =
 		create(RequestMetricBucketSchema, { path: "/products", region: "b" }),
 	];
 	const series = pathLatencySeries(buckets, "p95");
+	expect(pathLatencySeries(buckets.slice(0, 1), "p95")[0]?.color).toBe(series[1]?.color);
+	const manyPaths = Array.from({ length: 9 }, (_, i) =>
+		create(RequestMetricBucketSchema, { path: `/path/${String(i)}`, region: "a" }),
+	);
+	expect(new Set(pathLatencySeries(manyPaths, "p95").map((s) => s.color)).size).toBe(9);
 	expect(series[0]?.color).not.toBe(series[1]?.color);
 	expect(series[1]?.color).toBe(series[2]?.color);
 	expect(series[1]?.dash).not.toBe(series[2]?.dash);
-	expect(pathLatencySeries(buckets.toReversed(), "p50")).toEqual(series);
+	expect(pathLatencySeries(buckets.toReversed(), "p95")).toEqual(series);
 });
