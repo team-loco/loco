@@ -17,7 +17,7 @@ import (
 
 type Watcher struct {
 	reader    client.Reader
-	client    client.Client
+	secrets   client.Reader
 	namespace string
 	feed      *kube.Feed[*agentv1.PlacementStatus]
 	missed    *kube.Feed[*agentv1.CronMissedReport]
@@ -29,11 +29,11 @@ func Start(ctx context.Context, cfg *rest.Config, namespace string) (*Watcher, e
 	if err != nil {
 		return nil, err
 	}
-	direct, err := client.New(cfg, client.Options{Scheme: scheme})
+	secrets, err := client.New(cfg, client.Options{Scheme: scheme})
 	if err != nil {
-		return nil, fmt.Errorf("failed to create Application client: %w", err)
+		return nil, fmt.Errorf("failed to create Secret client: %w", err)
 	}
-	w := newWatcher(nil, direct, namespace)
+	w := newWatcher(nil, secrets, namespace)
 	c, err := kube.StartCache(
 		ctx,
 		cfg,
@@ -56,10 +56,10 @@ func (w *Watcher) Wait(ctx context.Context) error {
 	return w.cache.Wait(ctx)
 }
 
-func newWatcher(reader client.Reader, direct client.Client, namespace string) *Watcher {
+func newWatcher(reader, secrets client.Reader, namespace string) *Watcher {
 	return &Watcher{
 		reader:    reader,
-		client:    direct,
+		secrets:   secrets,
 		namespace: namespace,
 		feed:      kube.NewFeed[*agentv1.PlacementStatus](),
 		missed:    kube.NewFeed[*agentv1.CronMissedReport](),
@@ -116,7 +116,7 @@ func (w *Watcher) inventory(ctx context.Context) (*agentv1.Inventory, error) {
 func (w *Watcher) stagedRevisions(ctx context.Context) (map[string]int64, error) {
 	var secrets corev1.SecretList
 	hasPlacement := client.HasLabels{locoControllerV1.KeyPlacementID}
-	if err := w.client.List(ctx, &secrets, client.InNamespace(w.namespace), hasPlacement); err != nil {
+	if err := w.secrets.List(ctx, &secrets, client.InNamespace(w.namespace), hasPlacement); err != nil {
 		return nil, fmt.Errorf("failed to list env Secrets: %w", err)
 	}
 	revisions := make(map[string]int64, len(secrets.Items))

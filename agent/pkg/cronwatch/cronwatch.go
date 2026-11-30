@@ -1,5 +1,4 @@
-// Package cronwatch reports the runs of cron Jobs to the control plane and releases each Job's
-// run-report finalizer once the control plane has saved the run's result.
+// Package cronwatch reports cron runs and missed ticks and releases what the control plane saved.
 package cronwatch
 
 import (
@@ -40,19 +39,21 @@ const (
 
 var errUnknownOutcome = errors.New("unknown cron outcome")
 
-// Watcher reports every cron Job that holds the run-report finalizer and releases a Job once the
-// control plane acknowledged its terminal result and the controller has moved past its claim.
+// Watcher reports the cron Jobs holding the run-report finalizer and applies the control plane's acks.
 type Watcher struct {
-	client client.Client
-	cache  *kube.Cache
-	feed   *kube.Feed[*agentv1.CronRunReport]
+	client    client.Client
+	namespace string
+	cache     *kube.Cache
+	feed      *kube.Feed[*agentv1.CronRunReport]
 
 	mu sync.Mutex
 	// held are the Jobs holding the finalizer, by UID.
 	held map[string]heldJob
 	// acked are the Jobs whose terminal result the control plane saved, by UID.
 	acked map[string]struct{}
-	wake  chan struct{}
+	// missed are the saved missed ranges still in Application status, by placement.
+	missed map[string][]*agentv1.CronMissedRange
+	wake   chan struct{}
 }
 
 type heldJob struct {
@@ -62,7 +63,7 @@ type heldJob struct {
 }
 
 // Start watches the cron Jobs of every namespace and returns once the watch has synced.
-func Start(ctx context.Context, cfg *rest.Config) (*Watcher, error) {
+func Start(ctx context.Context, cfg *rest.Config, namespace string) (*Watcher, error) {
 	scheme, err := kube.NewScheme()
 	if err != nil {
 		return nil, err
@@ -71,7 +72,7 @@ func Start(ctx context.Context, cfg *rest.Config) (*Watcher, error) {
 	if err != nil {
 		return nil, fmt.Errorf("failed to create the cron Job client: %w", err)
 	}
-	w := New(c)
+	w := New(c, namespace)
 	scope := map[string]cache.Config{cache.AllNamespaces: {LabelSelector: cronJobSelector()}}
 	w.cache, err = kube.StartCache(ctx, cfg, scheme, scope, &batchv1.Job{}, w.observe, w.forget)
 	if err != nil {
@@ -80,14 +81,16 @@ func Start(ctx context.Context, cfg *rest.Config) (*Watcher, error) {
 	return w, nil
 }
 
-// New returns a Watcher that reads Applications and releases Jobs through c; Start also watches the Jobs.
-func New(c client.Client) *Watcher {
+// New returns a Watcher that writes through c to Jobs and to the Applications in namespace.
+func New(c client.Client, namespace string) *Watcher {
 	return &Watcher{
-		client: c,
-		feed:   kube.NewFeed[*agentv1.CronRunReport](),
-		held:   map[string]heldJob{},
-		acked:  map[string]struct{}{},
-		wake:   make(chan struct{}, 1),
+		client:    c,
+		namespace: namespace,
+		feed:      kube.NewFeed[*agentv1.CronRunReport](),
+		held:      map[string]heldJob{},
+		acked:     map[string]struct{}{},
+		missed:    map[string][]*agentv1.CronMissedRange{},
+		wake:      make(chan struct{}, 1),
 	}
 }
 
@@ -116,23 +119,25 @@ func (w *Watcher) Attach(sink func(*agentv1.CronRunReport)) func() {
 	return w.feed.Attach(sink)
 }
 
-// HeldDeployments lists, by placement, the deployments whose Jobs still hold the finalizer, at
-// most maxHeldDeployments each.
+// HeldDeployments lists, by placement, up to maxHeldDeployments deployments of Jobs holding the finalizer.
 func (w *Watcher) HeldDeployments() map[string][]string {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	deployments := map[string][]string{}
 	for _, job := range w.held {
-		ids := deployments[job.placementID]
-		if job.deploymentID != "" && len(ids) < maxHeldDeployments && !slices.Contains(ids, job.deploymentID) {
-			deployments[job.placementID] = append(ids, job.deploymentID)
+		if job.deploymentID == "" {
+			continue
 		}
+		ids := deployments[job.placementID]
+		if len(ids) == maxHeldDeployments || slices.Contains(ids, job.deploymentID) {
+			continue
+		}
+		deployments[job.placementID] = append(ids, job.deploymentID)
 	}
 	return deployments
 }
 
-// Acknowledge records the control plane's ack of a run report; a terminal outcome lets Run
-// release the Job.
+// Acknowledge records a run ack; a terminal outcome lets Run release the Job.
 func (w *Watcher) Acknowledge(ack *agentv1.CronRunAck) {
 	if !terminal(ack.GetOutcome()) {
 		return
@@ -140,14 +145,10 @@ func (w *Watcher) Acknowledge(ack *agentv1.CronRunAck) {
 	w.mu.Lock()
 	w.acked[ack.GetJobUid()] = struct{}{}
 	w.mu.Unlock()
-	select {
-	case w.wake <- struct{}{}:
-	default:
-	}
+	w.notify()
 }
 
-// Run releases acknowledged Jobs as acks arrive, and retries the ones the controller has not
-// moved past every interval, until ctx ends.
+// Run applies acks as they arrive and retries the ones not yet applied every interval, until ctx ends.
 func (w *Watcher) Run(ctx context.Context, interval time.Duration) {
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
@@ -159,6 +160,14 @@ func (w *Watcher) Run(ctx context.Context, interval time.Duration) {
 		case <-ticker.C:
 		}
 		w.releaseAcked(ctx)
+		w.clearMissed(ctx)
+	}
+}
+
+func (w *Watcher) notify() {
+	select {
+	case w.wake <- struct{}{}:
+	default:
 	}
 }
 
@@ -183,8 +192,7 @@ func (w *Watcher) releaseAcked(ctx context.Context) {
 	}
 }
 
-// release removes the finalizer of the Job with uid once the controller has moved past its claim,
-// and reports whether the Job no longer holds it.
+// release removes the Job's finalizer once the controller passed its claim and reports whether it is off.
 func (w *Watcher) release(ctx context.Context, uid string) (bool, error) {
 	w.mu.Lock()
 	held, ok := w.held[uid]
@@ -225,8 +233,7 @@ func (w *Watcher) release(ctx context.Context, uid string) (bool, error) {
 	return true, nil
 }
 
-// claimPassed reports whether the controller will never create job again: a scheduled Job's tick
-// is behind the schedule cursor, and a manual Job's run is recorded as started or no longer requested.
+// claimPassed reports whether the controller will never create job again.
 func claimPassed(app *locoControllerV1.Application, job *batchv1.Job) bool {
 	if !app.DeletionTimestamp.IsZero() || app.Spec.CronSpec == nil {
 		return true
@@ -240,7 +247,10 @@ func claimPassed(app *locoControllerV1.Application, job *batchv1.Job) bool {
 		return started || !slices.Contains(app.Spec.CronSpec.ManualRuns, runID)
 	}
 	scheduledAt, err := scheduledAt(job)
-	return err == nil && status.LastTick != nil && !status.LastTick.Time.Before(scheduledAt)
+	if err != nil || status.LastTick == nil {
+		return false
+	}
+	return !status.LastTick.Time.Before(scheduledAt)
 }
 
 func (w *Watcher) observe(job *batchv1.Job) {
@@ -372,8 +382,7 @@ func attemptReports(attempts []locoControllerV1.CronAttempt) []*agentv1.CronRunA
 	return reports
 }
 
-// jobEnd is when a final Job ended and why: its terminal condition, or for a Job canceled before
-// one, its newest attempt's end.
+// jobEnd is when and why a final Job ended: its terminal condition, else its newest attempt's end.
 func jobEnd(job *batchv1.Job, attempts []locoControllerV1.CronAttempt) (time.Time, string) {
 	for _, condition := range job.Status.Conditions {
 		if condition.Status != corev1.ConditionTrue {

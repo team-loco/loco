@@ -84,7 +84,7 @@ func TestSyncReceivesPendingWorkWhileSendingItsInitialInventory(t *testing.T) {
 	cfg.BuildQueueSize = 4
 	// This test exercises transport startup. Zero reconcile workers prevent application writes.
 	a := &Agent{cfg: cfg, client: agentv1connect.NewAgentServiceClient(connect.NewClient(transport)),
-		watcher: watcher, crons: cronwatch.New(nil), builds: buildwatch.Disabled{},
+		watcher: watcher, crons: cronwatch.New(nil, testAgentNamespace), builds: buildwatch.Disabled{},
 		inspector: cluster.NewInspector(fake.NewClientset(), "loco-system", "loco-controller"),
 		domains:   testDomains(t), heartbeatInterval: time.Hour}
 	done := make(chan error, 1)

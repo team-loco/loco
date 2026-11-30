@@ -149,7 +149,7 @@ func main() {
 		os.Exit(1)
 	}
 
-	crons, err := cronwatch.Start(ctx, restConfig)
+	crons, err := cronwatch.Start(ctx, restConfig, cfg.Namespace)
 	if err != nil {
 		slog.Error("failed to watch cron Jobs", "error", err)
 		os.Exit(1)

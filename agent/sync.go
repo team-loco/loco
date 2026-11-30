@@ -149,9 +149,7 @@ func (a *Agent) syncLoop(ctx context.Context) error {
 				continue
 			}
 			if ack := msg.GetCronMissedAck(); ack != nil {
-				if err := a.watcher.ClearMissed(streamCtx, ack); err != nil {
-					slog.WarnContext(ctx, "failed to clear saved missed ranges", "error", err)
-				}
+				a.crons.AcknowledgeMissed(ack)
 				continue
 			}
 			if isBuildMessage(msg) {

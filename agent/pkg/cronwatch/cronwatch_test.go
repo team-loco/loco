@@ -80,7 +80,7 @@ func newTestWatcher(t *testing.T, objects ...client.Object) (*Watcher, client.Cl
 		t.Fatal(err)
 	}
 	c := fake.NewClientBuilder().WithScheme(scheme).WithObjects(objects...).Build()
-	return New(c), c
+	return New(c, testAgentNamespace), c
 }
 
 func holdsFinalizer(t *testing.T, c client.Client, job *batchv1.Job) bool {

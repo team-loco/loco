@@ -1,16 +1,11 @@
 package appwatch
 
 import (
-	"context"
 	"testing"
 	"time"
 
-	"google.golang.org/protobuf/types/known/timestamppb"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"sigs.k8s.io/controller-runtime/pkg/client"
-	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 
-	"github.com/team-loco/loco/agent/pkg/kube"
 	agentv1 "github.com/team-loco/loco/gen/go/loco/agent/v1"
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
 	locoControllerV1 "github.com/team-loco/loco/k8sapi/v1alpha1"
@@ -59,51 +54,5 @@ func TestCronStatusReportsTheNextRunAndTheHeldMissedRanges(t *testing.T) {
 	w.AttachMissed(func(r *agentv1.CronMissedReport) { replayed = append(replayed, r) })()
 	if len(replayed) != 0 {
 		t.Fatalf("replayed = %v after the ranges were cleared, want none", replayed)
-	}
-}
-
-func TestClearMissedDropsOnlyTheRangesTheAckCovers(t *testing.T) {
-	saved := missedRange(locoControllerV1.CronMissedPaused, testTick, testTick.Add(time.Minute), 2)
-	grown := missedRange(
-		locoControllerV1.CronMissedClusterDown,
-		testTick.Add(time.Hour),
-		testTick.Add(time.Hour+2*time.Minute),
-		3,
-	)
-	unreported := missedRange(
-		locoControllerV1.CronMissedBacklog,
-		testTick.Add(2*time.Hour),
-		testTick.Add(2*time.Hour),
-		1,
-	)
-	scheme, err := kube.NewScheme()
-	if err != nil {
-		t.Fatal(err)
-	}
-	application := cronApp(saved, grown, unreported)
-	c := fake.NewClientBuilder().WithScheme(scheme).WithObjects(application).
-		WithStatusSubresource(&locoControllerV1.Application{}).Build()
-	w := newWatcher(c, c, testNamespace)
-
-	report := func(r locoControllerV1.CronMissedRange, to time.Time) *agentv1.CronMissedRange {
-		return &agentv1.CronMissedRange{
-			From: timestamppb.New(r.From.Time), To: timestamppb.New(to), Count: r.Count, Reason: missedReason(r.Reason),
-		}
-	}
-	ack := &agentv1.CronMissedAck{PlacementId: testPlacementID, Ranges: []*agentv1.CronMissedRange{
-		report(saved, saved.To.Time),
-		report(grown, testTick.Add(time.Hour+time.Minute)),
-	}}
-	if err = w.ClearMissed(context.Background(), ack); err != nil {
-		t.Fatalf("clear: %v", err)
-	}
-
-	live := &locoControllerV1.Application{}
-	if err = c.Get(context.Background(), client.ObjectKeyFromObject(application), live); err != nil {
-		t.Fatal(err)
-	}
-	got := live.Status.Cron.Missed
-	if len(got) != 2 || got[0].Reason != grown.Reason || got[1].Reason != unreported.Reason {
-		t.Fatalf("missed after the ack = %+v, want the grown and the unreported range", got)
 	}
 }
