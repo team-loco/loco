@@ -36,7 +36,7 @@ func setup(ctx context.Context) error {
 		return err
 	}
 	directory := filepath.Join(c.Dir(), "charts")
-	if err := os.MkdirAll(directory, 0o755); err != nil {
+	if err := os.MkdirAll(directory, 0o750); err != nil {
 		return err
 	}
 	for _, upstream := range []struct{ release, namespace, set string }{
