@@ -35,8 +35,8 @@ func TestKeepWorkspacesDeletesTheApplicationsAndNamespacesOfOtherWorkspaces(t *t
 
 	// The first call deletes the Applications, the second the namespaces they no longer hold.
 	for range 2 {
-		if err := a.KeepWorkspaces(ctx, []*agentv1.KeepWorkspaces_Workspace{{
-			WorkspaceId: keptWorkspace, EnvironmentIds: []string{keptEnvironment},
+		if err := a.KeepWorkspaces(ctx, []*agentv1.KeepWorkspaces_Environment{{
+			WorkspaceId: keptWorkspace, EnvironmentId: keptEnvironment,
 		}}); err != nil {
 			t.Fatal(err)
 		}
@@ -153,7 +153,7 @@ func TestKeepWorkspacesPrunesOneEnvironmentAfterItsFinalizers(t *testing.T) {
 	placed.Finalizers = []string{locov1alpha1.FinalizerAppResourcesCleanup}
 	keptApp := workspaceApplication(keptEnvironment, keptWorkspace, keptWorkspace, true)
 	a := newTestApplier(t, kept, dropped, placed, keptApp)
-	keep := []*agentv1.KeepWorkspaces_Workspace{{WorkspaceId: keptWorkspace, EnvironmentIds: []string{keptEnvironment}}}
+	keep := []*agentv1.KeepWorkspaces_Environment{{WorkspaceId: keptWorkspace, EnvironmentId: keptEnvironment}}
 	for range 2 {
 		if err := a.KeepWorkspaces(ctx, keep); err != nil {
 			t.Fatal(err)
@@ -211,8 +211,8 @@ func TestKeepWorkspacesUsesNamespaceDeletePreconditions(t *testing.T) {
 			return c.Delete(ctx, obj, opts...)
 		},
 	})
-	if err := a.KeepWorkspaces(ctx, []*agentv1.KeepWorkspaces_Workspace{{
-		WorkspaceId: keptWorkspace, EnvironmentIds: []string{keptEnvironment},
+	if err := a.KeepWorkspaces(ctx, []*agentv1.KeepWorkspaces_Environment{{
+		WorkspaceId: keptWorkspace, EnvironmentId: keptEnvironment,
 	}}); err != nil {
 		t.Fatal(err)
 	}

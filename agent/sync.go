@@ -147,7 +147,7 @@ func (a *Agent) syncLoop(ctx context.Context) error {
 		case msg := <-received:
 			a.stats.connected.Store(1)
 			if keep := msg.GetKeepWorkspaces(); keep != nil {
-				if err := a.applier.KeepWorkspaces(streamCtx, keep.GetWorkspaces()); err != nil {
+				if err := a.applier.KeepWorkspaces(streamCtx, keep.GetEnvironments()); err != nil {
 					return fmt.Errorf("keep workspaces: %w", err)
 				}
 				continue

@@ -135,9 +135,9 @@ func lastKeptWorkspaces(t *testing.T, sent []*agentv1.SyncResponse) ([]string, i
 	t.Helper()
 	for i, msg := range slices.Backward(sent) {
 		if kept := msg.GetKeepWorkspaces(); kept != nil {
-			ids := make([]string, 0, len(kept.GetWorkspaces()))
-			for _, workspace := range kept.GetWorkspaces() {
-				ids = append(ids, workspace.GetWorkspaceId())
+			ids := make([]string, 0, len(kept.GetEnvironments()))
+			for _, environment := range kept.GetEnvironments() {
+				ids = append(ids, environment.GetWorkspaceId())
 			}
 			return ids, i
 		}
@@ -169,11 +169,14 @@ func TestKeptEnvironmentsFollowClusterPlacementGrace(t *testing.T) {
 		if err := session.sendKeptWorkspaces(ctx); err != nil {
 			t.Fatal(err)
 		}
-		workspaces := (*sent)[0].GetKeepWorkspaces().GetWorkspaces()
-		if len(workspaces) != 1 || workspaces[0].GetWorkspaceId() != f.workspaceID(t).String() {
-			t.Fatalf("kept workspaces = %v, want the fixture workspace", workspaces)
+		environments := (*sent)[0].GetKeepWorkspaces().GetEnvironments()
+		got := make([]string, 0, len(environments))
+		for _, environment := range environments {
+			if environment.GetWorkspaceId() != f.workspaceID(t).String() {
+				t.Fatalf("kept environment = %v, want the fixture workspace", environment)
+			}
+			got = append(got, environment.GetEnvironmentId())
 		}
-		got := slices.Clone(workspaces[0].GetEnvironmentIds())
 		slices.Sort(got)
 		slices.Sort(want)
 		if !slices.Equal(got, want) {

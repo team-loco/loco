@@ -13,12 +13,10 @@ import (
 )
 
 // KeepWorkspaces prunes namespaces after their Applications finish deleting.
-func (a *Applier) KeepWorkspaces(ctx context.Context, kept []*agentv1.KeepWorkspaces_Workspace) error {
+func (a *Applier) KeepWorkspaces(ctx context.Context, kept []*agentv1.KeepWorkspaces_Environment) error {
 	keep := make(map[environment]bool)
-	for _, workspace := range kept {
-		for _, id := range workspace.GetEnvironmentIds() {
-			keep[environment{workspace.GetWorkspaceId(), id}] = true
-		}
+	for _, item := range kept {
+		keep[environment{item.GetWorkspaceId(), item.GetEnvironmentId()}] = true
 	}
 	remaining, err := a.deleteApplications(ctx, keep)
 	if err != nil {

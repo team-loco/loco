@@ -274,11 +274,11 @@ message SyncResponse {
 
 // KeepWorkspaces is the complete set of workspace environments the cluster keeps.
 message KeepWorkspaces {
-  repeated Workspace workspaces = 1;
+  repeated Environment environments = 1;
 
-  message Workspace {
+  message Environment {
     string workspace_id = 1 [(buf.validate.field).string.uuid = true];
-    repeated string environment_ids = 2 [(buf.validate.field).repeated.items.string.uuid = true];
+    string environment_id = 2 [(buf.validate.field).string.uuid = true];
   }
 }
 

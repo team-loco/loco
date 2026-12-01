@@ -19,16 +19,10 @@ func (ss *syncSession) sendKeptWorkspaces(ctx context.Context) error {
 		return fmt.Errorf("list the cluster's environments: %w", err)
 	}
 	kept := &agentv1.KeepWorkspaces{}
-	workspaces := make(map[string]*agentv1.KeepWorkspaces_Workspace)
 	for _, environment := range environments {
-		id := environment.WorkspaceID.String()
-		workspace := workspaces[id]
-		if workspace == nil {
-			workspace = &agentv1.KeepWorkspaces_Workspace{WorkspaceId: id}
-			workspaces[id] = workspace
-			kept.Workspaces = append(kept.Workspaces, workspace)
-		}
-		workspace.EnvironmentIds = append(workspace.EnvironmentIds, environment.EnvironmentID.String())
+		kept.Environments = append(kept.Environments, &agentv1.KeepWorkspaces_Environment{
+			WorkspaceId: environment.WorkspaceID.String(), EnvironmentId: environment.EnvironmentID.String(),
+		})
 	}
 	msg := &agentv1.SyncResponse{Message: &agentv1.SyncResponse_KeepWorkspaces{
 		KeepWorkspaces: kept,
