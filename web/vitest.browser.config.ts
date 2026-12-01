@@ -38,7 +38,6 @@ export default defineConfig({
 	// Scanning the tests up front bundles every dependency before the first run, so Vite never reloads a test mid-run.
 	optimizeDeps: {
 		entries: ["browser/**/*.browser.tsx"],
-		include: ["@tanstack/query-async-storage-persister", "@tanstack/react-query-persist-client"],
 	},
 	test: {
 		include: ["browser/**/*.browser.tsx"],
