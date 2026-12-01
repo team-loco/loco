@@ -65,24 +65,28 @@ with session(out) as browser:
     expect(nav.get_by_role("link", name="Image", exact=True)).to_have_attribute(
         "aria-current", "true"
     )
+    expect(page.get_by_text("Connection variables", exact=True)).to_be_visible()
     page.evaluate(
         """() => {
             const link = document.querySelector('a[href="#set-health"]');
+            window.settingsScrollEnded = false;
             let lostHighlight = false;
             const check = () => {
                 if (location.hash === '#set-health' && link.getAttribute('aria-current') !== 'true')
                     lostHighlight = true;
             };
+            const finish = () => { window.settingsScrollEnded = true; };
             document.addEventListener('scroll', check, true);
+            document.addEventListener('scrollend', finish);
             window.stopCheckingHighlight = () => {
                 document.removeEventListener('scroll', check, true);
+                document.removeEventListener('scrollend', finish);
                 return lostHighlight;
             };
         }"""
     )
     nav.get_by_role("link", name="Health check", exact=True).click()
-    # Connection variables can move the target section after the click.
-    expect(page.get_by_text("Connection variables", exact=True)).to_be_visible()
+    page.wait_for_function("window.settingsScrollEnded")
     expect(page.locator("#set-health")).to_be_in_viewport()
     expect(nav.get_by_role("link", name="Health check", exact=True)).to_have_attribute(
         "aria-current", "true"
