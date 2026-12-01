@@ -192,6 +192,10 @@ func TestDesiredDeploymentUsesSpecResources(t *testing.T) {
 			t.Errorf("%s request %s, limit %s, want %s", name, request.String(), limit.String(), want)
 		}
 	}
+	disk := corev1.ResourceEphemeralStorage
+	if request, limit := requests[disk], limits[disk]; request.Cmp(diskRequest) != 0 || limit.Cmp(diskLimit) != 0 {
+		t.Errorf("%s request %s, limit %s, want %s and %s", disk, &request, &limit, &diskRequest, &diskLimit)
+	}
 	if got := ptr.Deref(container.Ports[0].ContainerPort, 0); got != 8080 {
 		t.Errorf("container port = %d, want 8080", got)
 	}

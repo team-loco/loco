@@ -714,13 +714,27 @@ func (r *ApplicationReconciler) ensureService(ctx context.Context, app *locov1al
 	return nil
 }
 
+// Local disk a container may fill with its writable layer and logs; the kubelet evicts past the limit.
+var (
+	diskRequest = resource.MustParse("256Mi")
+	diskLimit   = resource.MustParse("2Gi")
+)
+
 // containerResources takes a spec Validate accepted, so both quantities parse.
 func containerResources(resources *locov1alpha1.ContainerResources) *corev1ac.ResourceRequirementsApplyConfiguration {
-	quantities := corev1.ResourceList{
-		corev1.ResourceCPU:    resource.MustParse(resources.CPU),
-		corev1.ResourceMemory: resource.MustParse(resources.Memory),
+	cpu := resource.MustParse(resources.CPU)
+	memory := resource.MustParse(resources.Memory)
+	requests := corev1.ResourceList{
+		corev1.ResourceCPU:              cpu,
+		corev1.ResourceMemory:           memory,
+		corev1.ResourceEphemeralStorage: diskRequest,
 	}
-	return corev1ac.ResourceRequirements().WithRequests(quantities).WithLimits(quantities)
+	limits := corev1.ResourceList{
+		corev1.ResourceCPU:              cpu,
+		corev1.ResourceMemory:           memory,
+		corev1.ResourceEphemeralStorage: diskLimit,
+	}
+	return corev1ac.ResourceRequirements().WithRequests(requests).WithLimits(limits)
 }
 
 func systemEnvVars(
