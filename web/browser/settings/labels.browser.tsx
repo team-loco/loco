@@ -164,6 +164,7 @@ test("workspace search initializes from the URL, switching scope clears it, and 
 
 test("missing organization scope explains denial and personal/workspace switches update the URL", async () => {
 	const { router } = await setup("org", true, false);
+	await expect.poll(() => new URLSearchParams(router.state.location.search).get("scope")).toBe("workspace");
 	await expect.element(page.getByText("Organization settings need admin access", { exact: true })).toBeVisible();
 	const scopes = page.getByRole("group", { name: "Settings for", exact: true });
 	await expect.element(scopes.getByRole("button", { name: "Organization", exact: true })).not.toBeInTheDocument();
@@ -380,4 +381,20 @@ test("account mode selection persists the selected mode", async () => {
 	await mode.getByRole("radio", { name: "Dark", exact: true }).click();
 	expect(localStorage.getItem("loco:mode:v1")).toBe("dark");
 	await userEvent.keyboard("{Escape}");
+});
+
+test("settings without a scope normalize the URL to the workspace", async () => {
+	const { router } = await renderConsole(<Settings />, {
+		api: fixture(),
+		route: `${base}/settings`,
+		path: "/org/:orgId/wks/:workspaceId/settings",
+	});
+	await expect
+		.element(
+			page
+				.getByRole("group", { name: "Settings for", exact: true })
+				.getByRole("button", { name: "Workspace", exact: true }),
+		)
+		.toHaveAttribute("aria-pressed", "true");
+	await expect.poll(() => new URLSearchParams(router.state.location.search).get("scope")).toBe("workspace");
 });
