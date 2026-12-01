@@ -1,4 +1,3 @@
-import { NuqsAdapter } from "nuqs/adapters/react-router/v8";
 import { expect, test } from "vitest";
 import { page } from "vitest/browser";
 
@@ -60,12 +59,7 @@ async function openDraft(api: FakeApi) {
 		edits: { isPublic: false, port: "8080" },
 	};
 	localStorage.setItem(draftsKey(ORG, WORKSPACE, env.id), JSON.stringify([draft]));
-	await renderApp(
-		<NuqsAdapter>
-			<DraftSheet orgId={ORG} workspaceId={WORKSPACE} env={env} draftId={draft.id} />
-		</NuqsAdapter>,
-		{ api },
-	);
+	await renderApp(<DraftSheet orgId={ORG} workspaceId={WORKSPACE} env={env} draftId={draft.id} />, { api });
 	await page.getByRole("button", { name: /^Scaling/ }).click();
 }
 
