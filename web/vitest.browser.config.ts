@@ -2,16 +2,13 @@ import tailwindcss from "@tailwindcss/vite";
 import { playwright } from "@vitest/browser-playwright";
 import { defineConfig, type Plugin } from "vitest/config";
 
-const publicEnv = ["PUBLIC_API_URL", "PUBLIC_APP_ENV"];
+import { envModule } from "./env-plugin";
 
 // The same module env-plugin.ts provides to the Bun build.
 const locoEnv: Plugin = {
 	name: "loco-env",
 	resolveId: (id) => (id === "loco:env" ? "\0loco:env" : undefined),
-	load: (id) =>
-		id === "\0loco:env"
-			? publicEnv.map((name) => `export const ${name} = ${JSON.stringify(process.env[name] ?? "")};`).join("\n")
-			: undefined,
+	load: (id) => (id === "\0loco:env" ? envModule() : undefined),
 };
 
 export default defineConfig({
