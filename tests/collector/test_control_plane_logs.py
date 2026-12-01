@@ -1,21 +1,36 @@
+import http.server
 import json
+import re
 import subprocess
+import threading
 from pathlib import Path
 
 import pytest
-from helpers import chart_values, post_otlp, read_output, render_chart, run_collector
-from test_platform_telemetry import platform_pipeline_config
+from helpers import (
+    chart_values,
+    post_otlp,
+    read_output,
+    render_chart,
+    run_collector,
+    wait_for,
+)
+from test_platform_telemetry import own_metrics, platform_pipeline_config
+
+
+def yaml_document(text):
+    return json.loads(
+        subprocess.check_output(["yq", "-o=json", ".", "-"], input=text, text=True)
+    )
 
 
 def control_plane_config(documents, name):
-    relay = next(
-        document["data"]["relay"]
-        for document in documents
-        if document["kind"] == "ConfigMap"
-        and document["metadata"]["name"] == "loco-control-plane-" + name
-    )
-    return json.loads(
-        subprocess.check_output(["yq", "-o=json", ".", "-"], input=relay, text=True)
+    return yaml_document(
+        next(
+            document["data"]["relay"]
+            for document in documents
+            if document["kind"] == "ConfigMap"
+            and document["metadata"]["name"] == "loco-control-plane-" + name
+        )
     )
 
 
@@ -371,41 +386,79 @@ def test_platform_log_exclusions_use_storage_identity_and_host_rules(
     print(f"{chart}: {rules}; exported bodies: {received}")
 
 
-def test_control_plane_collectors_send_their_own_metrics_to_the_system_ingest():
+@pytest.mark.parametrize("name", ["node-collector", "cluster-collector"])
+def test_control_plane_collectors_own_metrics_arrive_as_control_plane_telemetry(
+    tmp_path, name
+):
     documents = render_chart(
         "loco-control-plane",
         {"platformTelemetry": {"enabled": True, "region": "test-region"}},
     )
-    for name in ("node-collector", "cluster-collector"):
-        config = control_plane_config(documents, name)
-        receiver = config["receivers"]["otlp/self"]["protocols"]["http"]["endpoint"]
-        (reader,) = config["service"]["telemetry"]["metrics"]["readers"]
-        assert (
-            reader["periodic"]["exporter"]["otlp"]["endpoint"]
-            == f"http://{receiver}/v1/metrics"
-        )
-        pipeline = config["service"]["pipelines"]["metrics/self"]
-        assert pipeline["receivers"] == ["otlp/self"]
-        assert pipeline["processors"][-1] == "resource/platform"
-        assert pipeline["exporters"] == ["otlp_http"]
-        resource = {
-            item["name"]: item["value"]
-            for item in config["service"]["telemetry"]["resource"]["attributes"]
-        }
-        assert resource["service.name"] == name
-    gateway = next(
-        document["data"]["config.yaml"]
-        for document in documents
-        if document["kind"] == "ConfigMap"
-        and document["metadata"]["name"] == "loco-control-plane-gateway-tracing"
+    received = own_metrics(
+        control_plane_config(documents, name), tmp_path, chart="loco-control-plane"
     )
-    telemetry = json.loads(
-        subprocess.check_output(["yq", "-o=json", ".", "-"], input=gateway, text=True)
-    )["service"]["telemetry"]
-    (reader,) = telemetry["metrics"]["readers"]
+    assert "otelcol_process_uptime" in {metric for _, metric in received}
+    for attributes, _ in received:
+        assert attributes["service.name"] == name
+        assert attributes["k8s.cluster.name"] == "control-plane"
+        assert attributes["loco.region"] == "test-region"
+
+
+def test_gateway_tracing_sends_its_own_metrics_to_the_proxy_with_the_system_token(
+    tmp_path,
+):
+    documents = render_chart(
+        "loco-control-plane",
+        {"platformTelemetry": {"enabled": True, "region": "test-region"}},
+    )
+    config = yaml_document(
+        next(
+            document["data"]["config.yaml"]
+            for document in documents
+            if document["kind"] == "ConfigMap"
+            and document["metadata"]["name"] == "loco-control-plane-gateway-tracing"
+        )
+    )
+    received = []
+
+    class Proxy(http.server.BaseHTTPRequestHandler):
+        def do_POST(self):
+            body = self.rfile.read(int(self.headers["Content-Length"]))
+            received.append((self.path, self.headers["Authorization"], body))
+            self.send_response(200)
+            self.send_header("Content-Type", "application/x-protobuf")
+            self.end_headers()
+
+        def log_message(self, *_):
+            pass
+
+    server = http.server.ThreadingHTTPServer(("0.0.0.0", 0), Proxy)
+    thread = threading.Thread(target=server.serve_forever)
+    thread.start()
+    (reader,) = config["service"]["telemetry"]["metrics"]["readers"]
+    reader["periodic"]["interval"] = 500
     exporter = reader["periodic"]["exporter"]["otlp"]
-    http_port = chart_values("loco-control-plane")["obsProxy"]["ingest"]["httpPort"]
-    assert exporter["endpoint"] == f"http://127.0.0.1:{http_port}/v1/metrics"
-    assert exporter["headers"] == [
-        {"name": "Authorization", "value": "Bearer ${env:SYSTEM_INGEST_TOKEN}"}
-    ]
+    proxy = f"host.docker.internal:{server.server_port}"
+    exporter["endpoint"] = re.sub(r"127\.0\.0\.1:\d+", proxy, exporter["endpoint"])
+    try:
+        with run_collector(
+            tmp_path,
+            config,
+            "cluster-collector",
+            "--env",
+            "SYSTEM_INGEST_TOKEN=system-token",
+            "--env",
+            "POD_NAME=proxy-0",
+            "--add-host",
+            "host.docker.internal:host-gateway",
+            chart="loco-control-plane",
+        ) as collector:
+            wait_for(collector, lambda: received)
+    finally:
+        server.shutdown()
+        thread.join()
+        server.server_close()
+    path, authorization, body = received[0]
+    assert path == "/v1/metrics"
+    assert authorization == "Bearer system-token"
+    assert b"gateway-tracing" in body and b"proxy-0" in body

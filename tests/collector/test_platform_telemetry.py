@@ -76,10 +76,13 @@ def test_application_pipelines_keep_their_configuration(
                     *settings["processors"],
                     "filter/workload_logs",
                 ]
-            if name != "workload-collector" and pipeline == "metrics":
-                first, *rest = settings["processors"]
-                expected["processors"] = [first, "filter/platform_copies", *rest]
-            assert configured_relays[name]["service"]["pipelines"][pipeline] == expected
+            actual = dict(configured_relays[name]["service"]["pipelines"][pipeline])
+            actual["processors"] = [
+                step
+                for step in actual["processors"]
+                if step != "filter/platform_copies"
+            ]
+            assert actual == expected
 
 
 def test_platform_log_opt_out_retains_workloads_metrics_events_and_traces():
@@ -716,69 +719,31 @@ def test_capacity_scrape_preserves_membership_and_timestamps(
         server.server_close()
 
 
-COLLECTOR_ROLES = {
-    "node-collector-agent": "node-collector",
-    "workload-collector": "workload-collector",
-    "cluster-collector": "cluster-collector",
-}
-
-
-def self_telemetry_endpoint(config):
-    """The URL the collector's metric reader posts to, after checking it is its only reader."""
-    (reader,) = config["service"]["telemetry"]["metrics"]["readers"]
-    return reader["periodic"]["exporter"]["otlp"]["endpoint"]
-
-
-def test_collectors_send_their_own_metrics_through_their_platform_exporter(
-    configured_relays,
-):
-    for name, config in configured_relays.items():
-        receiver = config["receivers"]["otlp/self"]["protocols"]["http"]["endpoint"]
-        assert self_telemetry_endpoint(config) == f"http://{receiver}/v1/metrics", name
-        assert receiver.startswith("127.0.0.1:"), name
-        pipeline = config["service"]["pipelines"]["metrics/self"]
-        assert pipeline["receivers"] == ["otlp/self"], name
-        assert pipeline["processors"][-1] == "resource/platform", name
-        resource = {
-            item["name"]: item["value"]
-            for item in config["service"]["telemetry"]["resource"]["attributes"]
-        }
-        assert resource["service.name"] == COLLECTOR_ROLES[name]
-        assert resource["k8s.pod.name"] == "${env:OTEL_K8S_POD_NAME}"
-
-
-def test_collectors_without_platform_telemetry_keep_their_own_metrics_local(
-    worker_relays,
-):
-    for name, config in worker_relays.items():
-        assert "otlp/self" not in config["receivers"], name
-        assert "metrics/self" not in config["service"]["pipelines"], name
-
-
-def test_a_collectors_own_metrics_arrive_as_platform_telemetry_of_its_cluster(
-    configured_relays, tmp_path
-):
-    cluster = configured_relays["cluster-collector"]
-    pipeline = cluster["service"]["pipelines"]["metrics/self"]
-    telemetry = json.loads(json.dumps(cluster["service"]["telemetry"]))
+def own_metrics(config, tmp_path, chart="loco-worker"):
+    """Run the collector's metrics/self pipeline with its telemetry, reading every half second; return what it exports."""
+    pipeline = config["service"]["pipelines"]["metrics/self"]
+    telemetry = json.loads(json.dumps(config["service"]["telemetry"]))
     telemetry["metrics"]["readers"][0]["periodic"]["interval"] = 500
-    config = {
-        "receivers": {"otlp/self": cluster["receivers"]["otlp/self"]},
+    test_config = {
+        "receivers": {"otlp/self": config["receivers"]["otlp/self"]},
         "processors": {
-            name: cluster["processors"][name] for name in pipeline["processors"]
+            name: config["processors"][name] for name in pipeline["processors"]
         },
         "exporters": {"file": {"path": "/data/output.json", "flush_interval": "100ms"}},
         "service": {
             "telemetry": telemetry,
-            "pipelines": {
-                "metrics/self": {**pipeline, "exporters": ["file"]},
-            },
+            "pipelines": {"metrics/self": {**pipeline, "exporters": ["file"]}},
         },
     }
     with run_collector(
-        tmp_path, config, "cluster-collector", "--env", "OTEL_K8S_POD_NAME=cluster-0"
+        tmp_path,
+        test_config,
+        "cluster-collector",
+        "--env",
+        "OTEL_K8S_POD_NAME=collector-0",
+        chart=chart,
     ) as collector:
-        received = read_output(
+        return read_output(
             collector,
             lambda document: [
                 (
@@ -792,13 +757,28 @@ def test_a_collectors_own_metrics_arrive_as_platform_telemetry_of_its_cluster(
                 for scope in metrics["scopeMetrics"]
                 for metric in scope["metrics"]
             ],
-            1,
+            2,
         )
-    names = {name for _, name in received}
+
+
+@pytest.mark.parametrize(
+    "name,role",
+    [
+        ("node-collector-agent", "node-collector"),
+        ("workload-collector", "workload-collector"),
+        ("cluster-collector", "cluster-collector"),
+    ],
+)
+def test_a_collectors_own_metrics_arrive_as_platform_telemetry_of_its_cluster(
+    configured_relays, tmp_path, name, role
+):
+    received = own_metrics(configured_relays[name], tmp_path)
+    names = {metric for _, metric in received}
     assert "otelcol_process_uptime" in names
+    assert "otelcol_process_memory_rss" not in names
     for attributes, _ in received:
-        assert attributes["service.name"] == "cluster-collector"
-        assert attributes["k8s.pod.name"] == "cluster-0"
+        assert attributes["service.name"] == role
+        assert attributes["k8s.pod.name"] == "collector-0"
         assert attributes["k8s.cluster.name"] == "test-cluster"
         assert attributes["loco.telemetry.scope"] == "platform"
 

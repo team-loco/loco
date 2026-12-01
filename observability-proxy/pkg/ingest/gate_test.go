@@ -20,6 +20,7 @@ import (
 	"go.opentelemetry.io/collector/pdata/ptrace"
 	"go.opentelemetry.io/collector/pdata/ptrace/ptraceotlp"
 	"go.opentelemetry.io/otel/attribute"
+	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"google.golang.org/genproto/googleapis/rpc/errdetails"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/metadata"
@@ -375,13 +376,13 @@ func requireClusterStamp(t *testing.T, resource pcommon.Resource) {
 	}
 }
 
-func requireRejectionMetrics(t *testing.T, service *Service, factor int) {
+func requireRejectionMetrics(t *testing.T, reader *sdkmetric.ManualReader, factor int) {
 	t.Helper()
 	for reason, want := range map[verdict]int{
 		rejectNotPlaced:       wantNotPlaced,
 		rejectOutsideOfWindow: wantOutside,
 	} {
-		got := counterValue(t, service, rejectedMetric, senderKey.String(testClusterID),
+		got := counterValue(t, reader, rejectedMetric, senderKey.String(testClusterID),
 			attribute.String(reasonKey, string(reason)))
 		if got != int64(want*factor) {
 			t.Errorf("%s{%s} = %d, want %d", rejectedMetric, reason, got, want*factor)
@@ -405,7 +406,7 @@ func TestTenancyFilterDropsRecordsOutsideThePlacementWindows(t *testing.T) {
 	now := time.Now()
 	cp := tenancyControlPlane(t, now)
 	captured := &capturingConsumers{}
-	service := newGatedService(captured.consumers(t), cp)
+	service, reader := newMeteredService(captured.consumers(t), cp)
 	admission, err := service.gate.Admit(t.Context(), cp.bearer())
 	if err != nil {
 		t.Fatal(err)
@@ -467,7 +468,7 @@ func TestTenancyFilterDropsRecordsOutsideThePlacementWindows(t *testing.T) {
 	for i := range captured.metrics[0].ResourceMetrics().Len() {
 		requireClusterStamp(t, captured.metrics[0].ResourceMetrics().At(i).Resource())
 	}
-	requireRejectionMetrics(t, service, 1+1+2)
+	requireRejectionMetrics(t, reader, 1+1+2)
 }
 
 func TestFullyAcceptedRequestsReportNoPartialSuccess(t *testing.T) {
@@ -555,7 +556,7 @@ func TestTenancyFilterDropsRecordsOfResourcesOutsideTheirWorkspace(t *testing.T)
 	const otherResource = "other-workspace-resource"
 	cp.Place(testOtherWorkspaceID, time.Now().Add(-testPlacedFor), time.Time{}, otherResource)
 	captured := &capturingConsumers{}
-	service := newGatedService(captured.consumers(t), cp)
+	service, reader := newMeteredService(captured.consumers(t), cp)
 	admission, err := service.gate.Admit(t.Context(), cp.bearer())
 	if err != nil {
 		t.Fatal(err)
@@ -574,7 +575,7 @@ func TestTenancyFilterDropsRecordsOfResourcesOutsideTheirWorkspace(t *testing.T)
 	if len(captured.logs) != 1 || captured.logs[0].LogRecordCount() != 2 {
 		t.Fatalf("stored %v, want the live resource's and the workspace's records", captured.logs)
 	}
-	got := counterValue(t, service, rejectedMetric, senderKey.String(testClusterID),
+	got := counterValue(t, reader, rejectedMetric, senderKey.String(testClusterID),
 		attribute.String(reasonKey, string(rejectNoResource)))
 	if got != 2 {
 		t.Fatalf("%s{%s} = %d, want 2", rejectedMetric, rejectNoResource, got)

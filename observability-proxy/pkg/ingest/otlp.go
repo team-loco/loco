@@ -262,7 +262,7 @@ func exportHandler[Req otlpRequest, Resp otlpResponse, Payload any](
 ) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if err := checkContentType(r.Header.Get("Content-Type")); err != nil {
-			s.telemetry.refused(r.Context(), "", http.StatusUnsupportedMediaType, err)
+			s.telemetry.refused(r.Context(), "", err)
 			s.writeHTTPError(w, http.StatusUnsupportedMediaType, codes.InvalidArgument, err)
 			return
 		}
@@ -355,7 +355,7 @@ func logExportFailure(ctx context.Context, err, public error, attrs ...any) {
 func (s *Service) writeFailure(ctx context.Context, w http.ResponseWriter, cluster string, err error) {
 	httpStatus, code, public := publicError(err)
 	logExportFailure(ctx, err, public, "status", httpStatus)
-	s.telemetry.refused(ctx, cluster, httpStatus, public)
+	s.telemetry.refused(ctx, cluster, public)
 	s.writeHTTPError(w, httpStatus, code, public)
 }
 
@@ -377,9 +377,9 @@ func (s *Service) writeHTTPError(w http.ResponseWriter, httpStatus int, code cod
 }
 
 func (s *Service) grpcError(ctx context.Context, cluster string, err error) error {
-	httpStatus, code, public := publicError(err)
+	_, code, public := publicError(err)
 	logExportFailure(ctx, err, public, "code", code.String())
-	s.telemetry.refused(ctx, cluster, httpStatus, public)
+	s.telemetry.refused(ctx, cluster, public)
 	return s.status(code, public).Err()
 }
 

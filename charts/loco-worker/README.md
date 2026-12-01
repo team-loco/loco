@@ -197,6 +197,10 @@ global:
         Authorization: Bearer EXAMPLE_TOKEN
 ```
 
+With platform pipelines on `global.exporter`, the node and cluster collectors' application metrics pipelines drop records with no namespace or in a platform namespace, which the platform pipeline stores under the system tenant, so each is stored once.
+
+Each collector reads its own metrics every `global.platformTelemetry.collectionInterval` and posts them to a receiver on `127.0.0.1:8888`, whose `metrics/self` pipeline keeps the queue, failure, refusal and uptime metrics and exports them through the platform exporter as `service.name` `node-collector`, `workload-collector` or `cluster-collector`. `collectionInterval` is a whole number of seconds or minutes, such as `60s`.
+
 `global.platformTelemetry.logs.enabled: false` disables platform stdout forwarding while retaining platform metrics, events and controller SDK telemetry. It does not disable application logs or authenticated OTLP log ingestion.
 
 `platformOnly: true` with `workloadCollector.enabled: false` keeps only the platform pipelines. Names, units and availability follow the pinned [kubelet statistics](https://github.com/open-telemetry/opentelemetry-collector-contrib/tree/v0.165.0/receiver/kubeletstatsreceiver) and [cluster](https://github.com/open-telemetry/opentelemetry-collector-contrib/tree/v0.165.0/receiver/k8sclusterreceiver) receivers.

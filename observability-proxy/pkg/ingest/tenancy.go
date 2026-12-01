@@ -189,9 +189,10 @@ func (f *tenancyFilter) metrics(metrics pmetric.Metrics) {
 	all := metrics.ResourceMetrics()
 	all.RemoveIf(func(resourceMetrics pmetric.ResourceMetrics) bool {
 		resource := resourceMetrics.Resource()
+		forgeable := !f.admission.controlPlane && f.admission.system(resource)
 		resourceMetrics.ScopeMetrics().RemoveIf(func(scopeMetrics pmetric.ScopeMetrics) bool {
 			scopeMetrics.Metrics().RemoveIf(func(metric pmetric.Metric) bool {
-				if !f.admission.controlPlane {
+				if forgeable {
 					removePointAttribute(metric, clusterAttribute)
 				}
 				return f.metricEmptied(resource, metric)
@@ -238,8 +239,8 @@ func (f *tenancyFilter) metricEmptied(resource pcommon.Resource, metric pmetric.
 	}
 }
 
-// removePointAttribute deletes key from every data point of metric; only the proxy's own metrics name
-// a sending cluster on their data points.
+// removePointAttribute deletes key from every data point of metric; among system records only the proxy's
+// own metrics name a sending cluster on their data points.
 func removePointAttribute(metric pmetric.Metric, key string) {
 	switch metric.Type() {
 	case pmetric.MetricTypeGauge:

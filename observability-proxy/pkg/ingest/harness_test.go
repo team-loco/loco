@@ -1,7 +1,6 @@
 package ingest
 
 import (
-	"sync"
 	"testing"
 	"time"
 
@@ -82,46 +81,30 @@ func (c *controlPlane) gate() *Gate {
 	})
 }
 
-// serviceReaders holds the reader of each test service's meter provider.
-var serviceReaders sync.Map
-
 func newGatedService(consumers Consumers, cp *controlPlane) *Service {
+	service, _ := newMeteredService(consumers, cp)
+	return service
+}
+
+// newMeteredService is newGatedService with the reader of the metrics it records.
+func newMeteredService(consumers Consumers, cp *controlPlane) (*Service, *sdkmetric.ManualReader) {
 	cfg := ServiceConfig{MaxRequestBytes: testMaxRequestBytes, RetryAfter: testRetryAfter}
 	reader := sdkmetric.NewManualReader()
 	telemetry, err := NewTelemetry(sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader)).Meter(MeterName))
 	if err != nil {
 		cp.t.Fatal(err)
 	}
-	service := NewService(consumers, cp.gate(), cfg, telemetry)
-	serviceReaders.Store(service, reader)
-	return service
+	return NewService(consumers, cp.gate(), cfg, telemetry), reader
 }
 
-// collect reads the metrics the service has recorded.
-func collect(t *testing.T, service *Service) metricdata.ResourceMetrics {
+// counterValue sums reader's counter name over the data points whose attributes include want.
+func counterValue(t *testing.T, reader *sdkmetric.ManualReader, name string, want ...attribute.KeyValue) int64 {
 	t.Helper()
-	value, _ := serviceReaders.Load(service)
-	reader, ok := value.(*sdkmetric.ManualReader)
-	if !ok {
-		t.Fatal("service was not made by newGatedService")
-	}
 	var collected metricdata.ResourceMetrics
 	if err := reader.Collect(t.Context(), &collected); err != nil {
 		t.Fatal(err)
 	}
-	return collected
-}
-
-// metricPoints returns the data points of the service's metric name whose attributes include want.
-func metricPoints(
-	t *testing.T,
-	service *Service,
-	name string,
-	want ...attribute.KeyValue,
-) []metricdata.DataPoint[int64] {
-	t.Helper()
-	collected := collect(t, service)
-	var points []metricdata.DataPoint[int64]
+	var total int64
 	for _, scope := range collected.ScopeMetrics {
 		for _, m := range scope.Metrics {
 			sum, ok := m.Data.(metricdata.Sum[int64])
@@ -130,20 +113,10 @@ func metricPoints(
 			}
 			for _, point := range sum.DataPoints {
 				if hasAttributes(point.Attributes, want) {
-					points = append(points, point)
+					total += point.Value
 				}
 			}
 		}
-	}
-	return points
-}
-
-// counterValue sums the service's counter name over the data points whose attributes include want.
-func counterValue(t *testing.T, service *Service, name string, want ...attribute.KeyValue) int64 {
-	t.Helper()
-	var total int64
-	for _, point := range metricPoints(t, service, name, want...) {
-		total += point.Value
 	}
 	return total
 }

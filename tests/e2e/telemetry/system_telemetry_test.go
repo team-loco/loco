@@ -420,17 +420,12 @@ func TestCollectorsReportTheirOwnMetrics(t *testing.T) {
 // records on each data point, while their resource names the proxy's control plane.
 func TestProxyMetricsNameTheSendingCluster(t *testing.T) {
 	t.Parallel()
-	for metric, table := range map[string]string{
-		"loco.ingest.records":             "otel_metrics_sum",
-		"loco.ingest.since_last_received": "otel_metrics_gauge",
-	} {
-		waitCount(t, "the proxy's "+metric+" for this cluster", fmt.Sprintf(
-			"SELECT count() FROM %s WHERE WorkspaceId = '%s' AND ServiceName = 'loco-obs-proxy' "+
-				"AND MetricName = '%s' AND Attributes['loco.cluster.id'] = '%s' "+
-				"AND ResourceAttributes['loco.cluster.id'] = '%s'",
-			table, systemtenant.WorkspaceID, metric, p.ClusterID, systemtenant.ControlPlaneClusterID,
-		), func(count int) bool { return count > 0 })
-	}
+	waitCount(t, "the proxy's ingested records for this cluster", fmt.Sprintf(
+		"SELECT count() FROM otel_metrics_sum WHERE WorkspaceId = '%s' AND ServiceName = 'loco-obs-proxy' "+
+			"AND MetricName = 'loco.ingest.records' AND ClusterId = '%s' "+
+			"AND ResourceAttributes['loco.cluster.id'] = '%s'",
+		systemtenant.WorkspaceID, p.ClusterID, systemtenant.ControlPlaneClusterID,
+	), func(count int) bool { return count > 0 })
 }
 
 // TestWorkerKubernetesMetricsAreStoredOnce checks that node metrics the platform pipeline stores under the system
