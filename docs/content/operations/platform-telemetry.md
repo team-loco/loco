@@ -9,7 +9,7 @@ Platform telemetry is the logs, metrics and traces Loco's own components produce
 | Source | Signals | Turned on by |
 | --- | --- | --- |
 | Control-plane gateway | Request traces linked to API spans, as `loco-gateway`; `gateway.tracing.samplingRate` defaults to 100 percent | `platformTelemetry.enabled` with the built-in system ingest |
-| API | Traces of requests and RPCs, with a client span for each PostgreSQL and ClickHouse query; Go runtime metrics; `rpc.server.call.duration` for unary RPCs by method and status code; the PostgreSQL pool's `pgxpool.*` connection and wait metrics | `loco-control-plane` value `platformTelemetry.enabled` |
+| API | Traces of requests and RPCs, with a client span for each PostgreSQL and ClickHouse query; Go runtime metrics; `rpc.server.call.duration` for unary RPCs by method and status code; the PostgreSQL pool's `pgxpool.*` connection and wait metrics; [data store health](#watch-the-data-stores) | `loco-control-plane` value `platformTelemetry.enabled` |
 | Observability proxy | Workload ingestion traces, including the storage write and record counts; telemetry purges, with a client span for each ClickHouse delete; ingest metrics by sending cluster; Go runtime metrics | `loco-control-plane` value `platformTelemetry.enabled` |
 | Every Loco collector and the gateway tracing collector | Their own queue size and capacity, dropped and refused records, memory limiter refusals and uptime | `platformTelemetry.enabled` or `global.platformTelemetry.enabled` |
 | Control-plane `nodeCollector` | API and observability proxy container stdout logs; node, pod and container usage from the kubelet | `platformTelemetry.enabled`; logs can be disabled separately |
@@ -100,6 +100,23 @@ The observability proxy exports these metrics over OTLP, each naming the sending
 | `loco.ingest.insert.duration`, `loco.ingest.insert.errors` | `signal`: seconds to write one request's records to ClickHouse, and the writes that failed |
 
 When a cluster's pipeline is stuck, its own metrics wait in the same queue. `ClusterAdminService.ListTelemetryFreshness` reads, for the control plane and every cluster not removed, the time of the newest system metric stored from it, ignoring times more than five minutes ahead of the API's clock, and marks a cluster stale when that metric is older than three of its collection intervals. The System dashboard shows how long ago that was as Last telemetry on the cluster list and cluster page. System metrics has a Telemetry pipeline section with the same times and charts per cluster of collector queue fill, send failures and refused records, and the proxy's ingested records, refused requests and insert latency. The proxy's metrics carry the control plane's region, so `@region` keeps them only in that region.
+
+## Watch the data stores
+
+Every minute, one API instance at a time reads the health of PostgreSQL and ClickHouse and exports it as `loco-api` metrics. These samples leave out `k8s.pod.name`, `service.instance.id` and `service.version`, so each metric stays one series whichever instance or release took it.
+
+| Metric | What it measures |
+| --- | --- |
+| `loco.postgres.database.size` | Bytes the API's database takes |
+| `loco.postgres.connections` | Client connections open to the PostgreSQL server |
+| `loco.postgres.connections.limit` | Connections the server accepts from ordinary clients: `max_connections` less `superuser_reserved_connections` and `reserved_connections` |
+| `loco.clickhouse.disk.used`, `loco.clickhouse.disk.free` | Bytes used and free on each of the ClickHouse server's disks, by `clickhouse.disk` |
+| `loco.clickhouse.parts.active` | Active parts of the tables in Loco's telemetry database |
+| `loco.clickhouse.parts.max_per_partition` | Most active parts in any one partition of those tables; ClickHouse refuses inserts into a partition with too many |
+| `loco.clickhouse.merges.running` | Merges running in Loco's telemetry database |
+| `loco.clickhouse.inserts.failed` | Inserts into any database on the server that failed, counted by ClickHouse since it started |
+
+The ClickHouse reader user needs `SELECT` on `system.disks`, `system.parts`, `system.merges` and `system.events`; the chart grants it. System metrics charts these in a Data stores section.
 
 ## Read it through the API
 

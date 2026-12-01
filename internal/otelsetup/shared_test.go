@@ -25,9 +25,12 @@ func (e *recordingExporter) Export(_ context.Context, metrics *metricdata.Resour
 
 func TestSharedMetricsLeaveOutTheReplica(t *testing.T) {
 	t.Setenv(serviceNameEnv, "")
-	t.Setenv(resourceAttrEnv, "service.instance.id=uid-1,k8s.pod.name=api-1,k8s.pod.uid=uid-1,loco.region=r1")
+	t.Setenv(
+		resourceAttrEnv,
+		"service.instance.id=uid-1,service.version=v1,k8s.pod.name=api-1,k8s.pod.uid=uid-1,loco.region=r1",
+	)
 	exporter := &recordingExporter{}
-	shared, err := newSharedMetrics(t.Context(), exporter, testServiceName, testVersion, "loco-test-scope")
+	shared, err := newSharedMetrics(t.Context(), exporter, testServiceName, "loco-test-scope")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -52,8 +55,10 @@ func TestSharedMetricsLeaveOutTheReplica(t *testing.T) {
 			t.Errorf("%s = %q, want %q", key, got, want)
 		}
 	}
-	if len(sent.ScopeMetrics) != 1 || sent.ScopeMetrics[0].Scope.Name != "loco-test-scope" ||
-		len(sent.ScopeMetrics[0].Metrics) != 1 {
-		t.Errorf("scope metrics = %+v, want loco.test under loco-test-scope", sent.ScopeMetrics)
+	if len(sent.ScopeMetrics) != 1 {
+		t.Fatalf("scope metrics = %+v, want one scope", sent.ScopeMetrics)
+	}
+	if scope := sent.ScopeMetrics[0]; scope.Scope.Name != "loco-test-scope" || len(scope.Metrics) != 1 {
+		t.Errorf("scope metrics = %+v, want loco.test under loco-test-scope", scope)
 	}
 }

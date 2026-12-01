@@ -143,7 +143,6 @@ const (
 	defaultSessionRefreshReuseGrace   = 10 * time.Second
 	defaultTokenLastUsedInterval      = 5 * time.Minute
 	defaultTokenCleanupInterval       = time.Minute
-	defaultStoreMetricsInterval       = time.Minute
 
 	defaultPublicImageMaxBytes   = 1 << 30
 	defaultImageResolveTimeout   = 15 * time.Second
@@ -239,7 +238,6 @@ type APIConfig struct {
 	ActivityPollInterval  time.Duration
 	Tokens                tvm.Config
 	TokenCleanupInterval  time.Duration
-	StoreMetricsInterval  time.Duration
 	ImageResolveTimeout   time.Duration
 	PublicImageMaxBytes   int64
 	RPCTimeout            time.Duration
@@ -372,7 +370,6 @@ func newAPIConfig() *APIConfig {
 		ActivityPollInterval:  envconfig.PositiveDuration("LOCO_ACTIVITY_POLL_INTERVAL", defaultActivityPollInterval),
 		Tokens:                newTokenConfig(),
 		TokenCleanupInterval:  envconfig.PositiveDuration("LOCO_TOKEN_CLEANUP_INTERVAL", defaultTokenCleanupInterval),
-		StoreMetricsInterval:  envconfig.PositiveDuration("LOCO_STORE_METRICS_INTERVAL", defaultStoreMetricsInterval),
 		PublicImageMaxBytes:   publicImageMaxBytes,
 		ImageResolveTimeout:   envconfig.PositiveDuration("LOCO_IMAGE_RESOLVE_TIMEOUT", defaultImageResolveTimeout),
 		RPCTimeout:            envconfig.PositiveDuration("LOCO_RPC_TIMEOUT", defaultRPCTimeout),

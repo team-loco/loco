@@ -481,3 +481,38 @@ func TestWorkerKubernetesMetricsAreStoredOnce(t *testing.T) {
 		}
 	}
 }
+
+// TestDataStoreHealthReachesTheSystemTenant checks that the API samples PostgreSQL and ClickHouse and that their
+// metrics read back as the control plane's.
+func TestDataStoreHealthReachesTheSystemTenant(t *testing.T) {
+	t.Parallel()
+	for _, metric := range []string{"loco.postgres.connections", "loco.clickhouse.disk.free"} {
+		platform.Eventually(t, telemetryTimeout, metric, func(ctx context.Context) error {
+			now := time.Now()
+			response, err := p.Admin.Observability.QueryMetrics(ctx, &observabilityv1.QueryMetricsRequest{
+				Installation:    true,
+				MetricName:      metric,
+				Aggregation:     maxAggregation,
+				IntervalSeconds: 60,
+				StartTime:       timestamppb.New(now.Add(-10 * time.Minute)),
+				EndTime:         timestamppb.New(now),
+				Attributes:      map[string]string{"component": "loco-api"},
+				GroupBy:         observabilityv1.MetricGroup_METRIC_GROUP_CLUSTER,
+			})
+			if err != nil {
+				return err
+			}
+			for _, series := range response.GetSeries() {
+				if series.GetLabels()["loco.cluster.id"] != systemtenant.ControlPlaneClusterID {
+					continue
+				}
+				for _, point := range series.GetPoints() {
+					if point.GetValue() > 0 {
+						return nil
+					}
+				}
+			}
+			return fmt.Errorf("no control-plane sample in %v", response.GetSeries())
+		})
+	}
+}

@@ -45,10 +45,10 @@ var (
 	// monotonicSums rate a counter's value.
 	monotonicSums = trafficSource{table: "otel_metrics_sum", values: "[Value]", bounds: noBounds, filter: "IsMonotonic"}
 	// histogramCounts rate how many observations a histogram took.
-	histogramCounts = trafficSource{table: histogramTable, values: "[toFloat64(Count)]", bounds: noBounds}
+	histogramCounts = trafficSource{table: "otel_metrics_histogram", values: "[toFloat64(Count)]", bounds: noBounds}
 	// histogramBuckets take percentiles of a histogram's observations.
 	histogramBuckets = trafficSource{
-		table:     histogramTable,
+		table:     "otel_metrics_histogram",
 		values:    "arrayMap(x -> toFloat64(x), BucketCounts)",
 		bounds:    "ExplicitBounds",
 		histogram: true,

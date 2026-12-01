@@ -180,7 +180,7 @@ func run() (err error) {
 		return err
 	}
 	defer stopMetrics(meterProvider)
-	storeMetrics, err := startStoreMetrics(context.Background(), ac.MetricsEnabled, ac.Version)
+	storeMetrics, err := startStoreMetrics(context.Background(), ac.MetricsEnabled)
 	if err != nil {
 		return err
 	}

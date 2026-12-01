@@ -548,12 +548,10 @@ clickhouse:
         password_secret_name: loco-clickhouse-reader
         grants:
           - "GRANT SELECT ON loco_obs.*"
-          # the server state the API records as ClickHouse health and per-organization storage
+          # the server state the API records as ClickHouse health
           - "GRANT SELECT ON system.disks"
           - "GRANT SELECT ON system.parts"
           - "GRANT SELECT ON system.merges"
-          - "GRANT SELECT ON system.replicas"
-          - "GRANT SELECT ON system.replication_queue"
           - "GRANT SELECT ON system.events"
 
 # @schema additionalProperties: false

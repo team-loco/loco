@@ -27,6 +27,8 @@ const (
 	retentionInterval = time.Hour
 	// placementWindowInterval is how often expired placement windows are deleted.
 	placementWindowInterval = 10 * time.Minute
+	// storeMetricsInterval is how often one replica samples the health of PostgreSQL and ClickHouse.
+	storeMetricsInterval = time.Minute
 )
 
 // periodicInsertOpts queues no run of a job while another waits, runs or awaits a retry.
@@ -84,7 +86,7 @@ func (h housekeeping) schedule(workers *river.Workers, ac *APIConfig) []*river.P
 		jobs = append(jobs, every[registrySweepArgs](workers, ac.RegistryAuth.CredentialSweep, h.registry.Run))
 	}
 	if h.stores != nil {
-		jobs = append(jobs, every[storeMetricsArgs](workers, ac.StoreMetricsInterval, h.stores.Run))
+		jobs = append(jobs, every[storeMetricsArgs](workers, storeMetricsInterval, h.stores.Run))
 	}
 	return jobs
 }

@@ -14,11 +14,14 @@ import (
 	semconv "go.opentelemetry.io/otel/semconv/v1.43.0"
 )
 
-// replicaAttributes tell one replica of a service from another.
-var replicaAttributes = []attribute.Key{semconv.ServiceInstanceIDKey, semconv.K8SPodNameKey, semconv.K8SPodUIDKey}
+// replicaAttributes tell one replica of a service, or one release of it, from another.
+var replicaAttributes = []attribute.Key{
+	semconv.ServiceInstanceIDKey, semconv.ServiceVersionKey, semconv.K8SPodNameKey, semconv.K8SPodUIDKey,
+}
 
 // SharedMetrics exports samples that any one replica of a service takes of something every replica shares, such
-// as a database, as one series: under the service's resource less the attributes that name the replica.
+// as a database, as one series: under the service's resource less the attributes that name the replica or its
+// version.
 type SharedMetrics struct {
 	exporter sdkmetric.Exporter
 	resource *resource.Resource
@@ -26,18 +29,18 @@ type SharedMetrics struct {
 }
 
 // StartSharedMetrics exports over OTLP/HTTP, like StartMetrics, under scope.
-func StartSharedMetrics(ctx context.Context, serviceName, version, scope string) (*SharedMetrics, error) {
+func StartSharedMetrics(ctx context.Context, serviceName, scope string) (*SharedMetrics, error) {
 	exporter, err := otlpmetrichttp.New(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("otlp metric exporter: %w", err)
 	}
-	return newSharedMetrics(ctx, exporter, serviceName, version, scope)
+	return newSharedMetrics(ctx, exporter, serviceName, scope)
 }
 
 func newSharedMetrics(
-	ctx context.Context, exporter sdkmetric.Exporter, serviceName, version, scope string,
+	ctx context.Context, exporter sdkmetric.Exporter, serviceName, scope string,
 ) (*SharedMetrics, error) {
-	res, err := newResource(ctx, serviceName, version)
+	res, err := newResource(ctx, serviceName, "")
 	if err != nil {
 		return nil, err
 	}

@@ -25,7 +25,6 @@ import (
 	telemetryv1 "github.com/team-loco/loco/gen/go/loco/telemetry/v1"
 	"github.com/team-loco/loco/gen/go/loco/telemetry/v1/telemetryv1connect"
 	"github.com/team-loco/loco/internal/bearer"
-	"github.com/team-loco/loco/internal/clickhouse"
 	"github.com/team-loco/loco/internal/ingesttoken"
 	"github.com/team-loco/loco/internal/otelsetup"
 )
@@ -232,6 +231,34 @@ func TestPurgeRefusesAnEmptyScope(t *testing.T) {
 	}
 }
 
+func TestPurgeCoversEveryTelemetryTable(t *testing.T) {
+	f := newIngestFixture(t)
+	f.migrate(t)
+	rows, err := f.admin.Query(t.Context(),
+		"SELECT DISTINCT table FROM system.columns WHERE database = ? AND name = 'WorkspaceId' AND table IN "+
+			"(SELECT name FROM system.tables WHERE database = ? AND engine LIKE '%MergeTree')",
+		f.database, f.database)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var tables []string
+	for rows.Next() {
+		var table string
+		if err := rows.Scan(&table); err != nil {
+			t.Fatal(err)
+		}
+		tables = append(tables, table)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	slices.Sort(tables)
+	want := slices.Sorted(slices.Values(purgeTables))
+	if !slices.Equal(tables, want) {
+		t.Fatalf("tables with a WorkspaceId = %v, purge deletes from %v", tables, want)
+	}
+}
+
 func TestPurgeDeletesOnlyTheScopesRows(t *testing.T) {
 	f := newIngestFixture(t)
 	writer := f.startedWriter(t)
@@ -295,7 +322,7 @@ func (f *ingestFixture) waitForRows(t *testing.T, tenants []tenant) {
 	for {
 		missing := ""
 		var got []string
-		for _, table := range clickhouse.TelemetryTables {
+		for _, table := range purgeTables {
 			var err error
 			if got, err = f.resources(t, table); err != nil {
 				t.Fatal(err)
@@ -385,7 +412,7 @@ func TestPurgeContinuesTheCallersTrace(t *testing.T) {
 			caller.SpanContext().SpanID(),
 		)
 	}
-	for _, table := range clickhouse.TelemetryTables {
+	for _, table := range purgeTables {
 		span, ok := deletes["DELETE "+table]
 		if !ok {
 			t.Errorf("no client span for the delete from %s", table)

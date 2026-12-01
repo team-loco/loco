@@ -43,7 +43,7 @@ func value(t *testing.T, metrics map[string]metricdata.Metrics, name string) int
 			return data.DataPoints[0].Value
 		}
 	case metricdata.Sum[int64]:
-		if len(data.DataPoints) == 1 && data.IsMonotonic && !data.DataPoints[0].StartTime.IsZero() {
+		if len(data.DataPoints) == 1 && data.IsMonotonic {
 			return data.DataPoints[0].Value
 		}
 	}
@@ -71,21 +71,23 @@ func TestRunExportsBothStores(t *testing.T) {
 		t.Error("the database takes no space")
 	}
 	connections := value(t, metrics, "loco.postgres.connections")
-	if most := value(t, metrics, "loco.postgres.connections.max"); connections == 0 || connections > most {
-		t.Errorf("connections = %d of %d, want the test's own connection within the server's maximum",
-			connections, most)
+	if connections == 0 {
+		t.Error("the database reports none of the test's own connections")
+	}
+	if limit := value(t, metrics, "loco.postgres.connections.limit"); connections > limit {
+		t.Errorf("connections = %d, over the clients' limit of %d", connections, limit)
 	}
 	disks, ok := metrics["loco.clickhouse.disk.free"].Data.(metricdata.Gauge[int64])
-	if !ok || len(disks.DataPoints) == 0 || disks.DataPoints[0].Value == 0 {
-		t.Errorf("free disk = %+v, want each disk's free bytes", metrics["loco.clickhouse.disk.free"])
+	if !ok || len(disks.DataPoints) == 0 {
+		t.Fatalf("free disk = %+v, want each disk's free bytes", metrics["loco.clickhouse.disk.free"])
+	}
+	if disks.DataPoints[0].Value == 0 {
+		t.Errorf("disk %v has no free bytes", disks.DataPoints[0].Attributes)
 	}
 	if parts := value(t, metrics, "loco.clickhouse.parts.active"); parts == 0 {
 		t.Error("the migrated database has no active parts")
 	}
-	value(t, metrics, "loco.clickhouse.queries.failed")
-	if _, replicated := metrics["loco.clickhouse.replication.queue"]; replicated {
-		t.Error("a database without replicated tables reports a replication queue")
-	}
+	value(t, metrics, "loco.clickhouse.inserts.failed")
 }
 
 func TestRunExportsPostgresWhenClickHouseFails(t *testing.T) {

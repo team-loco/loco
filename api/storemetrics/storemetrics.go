@@ -65,8 +65,9 @@ func postgresMetrics(stats genDb.GetDatabaseStatsRow, now time.Time) []metricdat
 			point(now, stats.SizeBytes)),
 		gauge("loco.postgres.connections", "{connection}", "Client connections open to the database server.",
 			point(now, stats.Connections)),
-		gauge("loco.postgres.connections.max", "{connection}", "Connections the database server accepts.",
-			point(now, stats.MaxConnections)),
+		gauge("loco.postgres.connections.limit", "{connection}",
+			"Connections the database server accepts from clients without a reserved slot.",
+			point(now, stats.ClientConnectionLimit)),
 	}
 }
 
@@ -78,31 +79,25 @@ func clickhouseMetrics(health chClient.Health, now time.Time) []metricdata.Metri
 		used[i] = point(now, int64(disk.UsedBytes), name)
 		free[i] = point(now, int64(disk.FreeBytes), name)
 	}
-	metrics := []metricdata.Metrics{
+	return []metricdata.Metrics{
 		gauge("loco.clickhouse.disk.used", "By", "Bytes in use on each of ClickHouse's disks.", used...),
 		gauge("loco.clickhouse.disk.free", "By", "Bytes free on each of ClickHouse's disks.", free...),
-		gauge("loco.clickhouse.parts.active", "{part}", "Active parts of the telemetry tables.",
+		gauge("loco.clickhouse.parts.active", "{part}", "Active parts of the tables in Loco's telemetry database.",
 			point(now, int64(health.ActiveParts))),
 		gauge("loco.clickhouse.parts.max_per_partition", "{part}",
-			"Most active parts in any one partition of a telemetry table.",
+			"Most active parts in any one partition of a table in Loco's telemetry database.",
 			point(now, int64(health.MaxPartitionParts))),
-		gauge("loco.clickhouse.merges.running", "{merge}", "Merges running on the telemetry tables.",
+		gauge("loco.clickhouse.merges.running", "{merge}", "Merges running in Loco's telemetry database.",
 			point(now, int64(health.RunningMerges))),
-		counter("loco.clickhouse.queries.failed", "{query}", "Queries that failed since ClickHouse started.",
-			health.StartedAt, now, int64(health.FailedQueries)),
-		counter("loco.clickhouse.inserts.failed", "{query}", "Inserts that failed since ClickHouse started.",
-			health.StartedAt, now, int64(health.FailedInserts)),
+		counter(
+			"loco.clickhouse.inserts.failed",
+			"{query}",
+			"Inserts into any database that failed since ClickHouse started.",
+			health.StartedAt,
+			now,
+			int64(health.FailedInserts),
+		),
 	}
-	if health.ReplicatedTables > 0 {
-		metrics = append(metrics,
-			gauge("loco.clickhouse.replication.queue", "{task}",
-				"Tasks waiting in the replication queues of the telemetry tables.",
-				point(now, int64(health.ReplicationQueue))),
-			gauge("loco.clickhouse.replication.delay", "s", "Largest delay of any telemetry table replica.",
-				point(now, int64(health.MaxReplicaDelay.Seconds()))),
-		)
-	}
-	return metrics
 }
 
 func point(now time.Time, value int64, attributes ...attribute.KeyValue) metricdata.DataPoint[int64] {

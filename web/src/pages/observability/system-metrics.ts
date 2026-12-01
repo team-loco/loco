@@ -1,7 +1,7 @@
 import { MetricGroup, type MetricSeries } from "@gen/loco/observability/v1/observability_pb";
 
 import { formatCpu, formatMemory } from "@/lib/quantity";
-import { trafficValue } from "@/lib/traffic";
+import { formatBytes, trafficValue } from "@/lib/traffic";
 
 import { liveTokens, passes, type Token } from "./query";
 
@@ -205,6 +205,41 @@ export const SYSTEM_GROUPS: SystemGroup[] = [
 			perMinute("apply-failures", "Apply failures", "loco.agent.apply.failures"),
 			peak("outbound", "Outbound buffer depth", "loco.agent.sync.outbound.depth", "messages"),
 			peak("build-queue", "Build queue depth", "loco.agent.build.queue.depth", "operations"),
+		],
+	},
+	{
+		key: "stores",
+		title: "Data stores",
+		// The API samples both stores' health, one replica at a time.
+		component: "loco-api",
+		split: MetricGroup.CLUSTER,
+		charts: [
+			{
+				...peak("clickhouse-disk-used", "ClickHouse disk used", "loco.clickhouse.disk.used", "bytes"),
+				format: formatBytes,
+			},
+			{
+				...peak("clickhouse-disk-free", "ClickHouse disk free", "loco.clickhouse.disk.free", "bytes"),
+				format: formatBytes,
+			},
+			peak("clickhouse-parts", "ClickHouse active parts", "loco.clickhouse.parts.active", "parts"),
+			peak(
+				"clickhouse-partition-parts",
+				"Most parts in one partition",
+				"loco.clickhouse.parts.max_per_partition",
+				"parts",
+			),
+			peak("clickhouse-merges", "ClickHouse merges running", "loco.clickhouse.merges.running", "merges"),
+			perMinute("clickhouse-failed-inserts", "ClickHouse failed inserts", "loco.clickhouse.inserts.failed"),
+			{
+				...peak("postgres-size", "PostgreSQL database size", "loco.postgres.database.size", "bytes"),
+				format: formatBytes,
+			},
+			{
+				...peak("postgres-connections", "PostgreSQL connections", "loco.postgres.connections", ""),
+				noun: "open, dashed client limit",
+				ceiling: { metric: "loco.postgres.connections.limit", name: "Client limit" },
+			},
 		],
 	},
 	{

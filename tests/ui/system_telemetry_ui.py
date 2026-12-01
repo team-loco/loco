@@ -223,22 +223,25 @@ with session(repo / "tests/ui/out/system-telemetry") as browser:
     metrics = scoped(requests, "QueryMetrics")
     assert metrics and all(m.get("installation") is True for m in metrics), metrics
     assert all(m["attributes"]["component"] == "loco-api" for m in metrics), metrics
-    # Each chart asks once for a line per pod; replicas and the limits, a line per cluster.
+    # Each chart asks once for a line per pod; replicas, the limits and the data stores the API
+    # records, a line per cluster.
     per_cluster = {
         "k8s.deployment.available",
         "k8s.container.cpu_limit",
         "k8s.container.memory_limit",
         "pgxpool.max_connections",
     }
+    stores = ("loco.clickhouse.", "loco.postgres.")
     assert all(
         m["groupBy"]
         == (
             "METRIC_GROUP_CLUSTER"
-            if m["metricName"] in per_cluster
+            if m["metricName"] in per_cluster or m["metricName"].startswith(stores)
             else "METRIC_GROUP_POD"
         )
         for m in metrics
     ), metrics
+    expect(page.get_by_role("heading", name="Data stores", exact=True)).to_be_visible()
     # Failed requests count only the server's faults.
     assert any(
         m["metricName"] == "rpc.server.call.duration"
@@ -323,6 +326,7 @@ with session(repo / "tests/ui/out/system-telemetry") as browser:
         "Application controller",
         "Build controller",
         "Agents",
+        "Data stores",
         "Worker clusters",
     ):
         expect(page.get_by_role("heading", name=group, exact=True)).to_be_visible()
@@ -353,6 +357,34 @@ with session(repo / "tests/ui/out/system-telemetry") as browser:
         and m["attributes"]["component"] == "loco-agent"
         for m in agents
     ), agents
+
+    # The data stores chart ClickHouse and PostgreSQL from the API's samples, a line per cluster.
+    for chart in (
+        "ClickHouse disk used",
+        "ClickHouse disk free",
+        "ClickHouse active parts",
+        "Most parts in one partition",
+        "ClickHouse merges running",
+        "ClickHouse failed inserts",
+        "PostgreSQL database size",
+    ):
+        expect(page.get_by_role("region", name=chart, exact=True)).to_be_visible()
+    postgres = page.get_by_role("region", name="PostgreSQL connections", exact=True)
+    expect(postgres.locator(".recharts-line")).to_have_count(4)
+    expect(
+        postgres.locator(
+            ".recharts-line-curve[stroke-dasharray]:not([stroke-dasharray=''])"
+        )
+    ).to_have_count(2)
+    failures = [
+        m
+        for m in scoped(requests, "QueryMetrics")
+        if m["metricName"] == "loco.clickhouse.inserts.failed"
+    ]
+    assert failures and all(
+        m["aggregation"] == "rate" and m["attributes"]["component"] == "loco-api"
+        for m in failures
+    ), failures
 
     # The telemetry pipeline draws a line per sending cluster for the collectors and the proxy.
     expect(
