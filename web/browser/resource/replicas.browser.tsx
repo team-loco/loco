@@ -184,6 +184,11 @@ test("secret changes before startup and other resources' changes show no restart
 		}),
 	});
 	await overview(fixture);
+	// Reopen overview after the answers settle so absence is checked in a new render.
+	await page.getByRole("button", { name: "Resource settings", exact: true }).click();
+	await expect.element(page.getByRole("textbox", { name: "Port", exact: true })).toBeVisible();
+	await page.getByRole("button", { name: "Overview", exact: true }).click();
+	await expect.element(panel()).toBeVisible();
 	await expect.element(cells(WEST).getByRole("button")).toHaveLength(2);
 	await expect.poll(() => document.querySelector("#secrets-notice-ov")).toBeNull();
 });
