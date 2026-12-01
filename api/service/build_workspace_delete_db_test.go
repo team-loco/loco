@@ -16,8 +16,9 @@ import (
 
 func TestBuildOutcomeAndDeleteWorkspaceDoNotDeadlock(t *testing.T) {
 	t.Parallel()
+	const cancelOutcome = "cancel"
 	for name, finish := range map[string]func(*buildFixture, string) error{
-		"cancel": func(f *buildFixture, buildID string) error {
+		cancelOutcome: func(f *buildFixture, buildID string) error {
 			_, err := f.cancel(buildID)
 			return err
 		},
@@ -47,12 +48,7 @@ func TestBuildOutcomeAndDeleteWorkspaceDoNotDeadlock(t *testing.T) {
 				release := sync.OnceFunc(f.holdResourceLock(t))
 				t.Cleanup(release)
 				deleted := make(chan struct{})
-				f.bucket.onDelete = func(string) {
-					select {
-					case <-deleted:
-					case <-t.Context().Done():
-					}
-				}
+				f.bucket.onDelete = func(string) { <-deleted }
 				var buildErr, deleteErr error
 				writers := []func(){
 					func() { buildErr = finish(f, buildID) },
@@ -74,7 +70,8 @@ func TestBuildOutcomeAndDeleteWorkspaceDoNotDeadlock(t *testing.T) {
 				release()
 				running.Wait()
 				// Cancellation reads its response after commit, so deletion can remove the build first.
-				if errors.Is(buildErr, ErrBuildNotFound) {
+				cancelBeforeDelete := name == cancelOutcome && !deleteFirst
+				if cancelBeforeDelete && errors.Is(buildErr, ErrBuildNotFound) {
 					buildErr = nil
 				}
 				if deleteFirst && errors.Is(buildErr, ErrResourceNotFound) {
