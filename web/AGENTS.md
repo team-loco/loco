@@ -27,6 +27,16 @@ Paths and commands below are relative to `web/`.
   more than two clauses, a new branch per kind of user, or a new full-screen loading state is a
   blocking finding. Check what merged the same day in the files the PR touches, so it does not
   undo it.
+- **Design ports**: build a page from the rendered design, not its markup. Open the design page
+  in a browser (`.agents/design-sync/<version>/project/<page>.dc.html` renders from a file URL),
+  screenshot every state and tab the change touches, and compare each section of the console with
+  its render side by side: layout, grouping, headings, field order, wording, spacing and controls.
+  Every difference is fixed or listed in the PR with the API change it needs. A port reported done
+  without that comparison is not done.
+- **Switchers keep the view**: picking another resource, environment or workspace in a switcher
+  keeps the current view. From a resource's settings tab, picking another resource opens that
+  resource's settings tab with the same sub-path and query; only parts that do not exist for the
+  new target fall back to its overview.
 - **Production build**: the dev server does not catch bundling bugs. Any change to
   `build.ts` or dependencies needs `bun run build` and `bun run preview`, loaded in a browser,
   before the PR.
