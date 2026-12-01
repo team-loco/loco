@@ -6,7 +6,6 @@ import (
 	"io"
 	"net"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -17,18 +16,14 @@ func TestClusterCommandCancelsDescendantWriter(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() {
-		if closeErr := listener.Close(); closeErr != nil {
-			t.Error(closeErr)
-		}
-	})
+	defer listener.Close()
 	executable, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)
 	}
 	marker := filepath.Join(t.TempDir(), "late-write")
 	cluster := &Cluster{env: append(os.Environ(),
-		"PLATFORM_COMMAND_WRITER=parent",
+		"PLATFORM_COMMAND_WRITER=child",
 		"PLATFORM_COMMAND_ADDRESS="+listener.Addr().String(),
 		"PLATFORM_COMMAND_MARKER="+marker,
 	)}
@@ -36,12 +31,28 @@ func TestClusterCommandCancelsDescendantWriter(t *testing.T) {
 	defer cancel()
 	done := make(chan error, 1)
 	go func() {
-		_, commandErr := cluster.Command(ctx, executable, "-test.run=^TestCommandWriterProcess$")
+		_, commandErr := cluster.Command(ctx, "sh", "-c",
+			`"$0" -test.run=^TestCommandWriterProcess$ >/dev/null 2>&1 & wait`, executable)
 		done <- commandErr
 	}()
-	conn, err := listener.Accept()
-	if err != nil {
-		t.Fatal(err)
+	type connection struct {
+		conn net.Conn
+		err  error
+	}
+	accepted := make(chan connection, 1)
+	go func() {
+		conn, acceptErr := listener.Accept()
+		accepted <- connection{conn, acceptErr}
+	}()
+	var conn net.Conn
+	select {
+	case result := <-accepted:
+		if result.err != nil {
+			t.Fatal(result.err)
+		}
+		conn = result.conn
+	case commandErr := <-done:
+		t.Fatalf("command exited before descendant connected: %v", commandErr)
 	}
 	defer conn.Close()
 	cancel()
@@ -61,29 +72,19 @@ func TestClusterCommandCancelsDescendantWriter(t *testing.T) {
 }
 
 func TestCommandWriterProcess(t *testing.T) {
-	switch os.Getenv("PLATFORM_COMMAND_WRITER") {
-	case "parent":
-		executable, err := os.Executable()
-		if err != nil {
-			t.Fatal(err)
-		}
-		cmd := exec.CommandContext(t.Context(), executable, "-test.run=^TestCommandWriterProcess$")
-		cmd.Env = append(os.Environ(), "PLATFORM_COMMAND_WRITER=child")
-		if err := cmd.Run(); err != nil {
-			t.Fatal(err)
-		}
-	case "child":
-		conn, err := (&net.Dialer{}).DialContext(t.Context(), "tcp", os.Getenv("PLATFORM_COMMAND_ADDRESS"))
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer conn.Close()
-		if _, err := io.ReadFull(conn, make([]byte, len("write"))); err != nil {
-			return
-		}
-		if err := os.WriteFile(os.Getenv("PLATFORM_COMMAND_MARKER"), []byte("late"), 0o600); err != nil {
-			t.Fatal(err)
-		}
+	if os.Getenv("PLATFORM_COMMAND_WRITER") != "child" {
+		return
+	}
+	conn, err := (&net.Dialer{}).DialContext(t.Context(), "tcp", os.Getenv("PLATFORM_COMMAND_ADDRESS"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	if _, err := io.ReadFull(conn, make([]byte, len("write"))); err != nil {
+		return
+	}
+	if err := os.WriteFile(os.Getenv("PLATFORM_COMMAND_MARKER"), []byte("late"), 0o600); err != nil {
+		t.Fatal(err)
 	}
 }
 
