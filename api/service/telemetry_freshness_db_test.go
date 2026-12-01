@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"google.golang.org/protobuf/proto"
 
 	clusterv1 "github.com/team-loco/loco/gen/go/loco/cluster/v1"
 	"github.com/team-loco/loco/internal/capacitymetrics"
@@ -92,7 +93,7 @@ func TestTelemetryFreshnessJoinsRegisteredClustersToTheirNewestTelemetry(t *test
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(one.GetClusters()) != 1 || one.GetClusters()[0].GetClusterId() != cluster {
-		t.Fatalf("one cluster = %v, want only %s", one, cluster)
+	if len(one.GetClusters()) != 1 || !proto.Equal(one.GetClusters()[0], registered) {
+		t.Fatalf("one cluster = %v, want only the list's row %v", one, registered)
 	}
 }
