@@ -106,3 +106,23 @@ describe("durationAxis", () => {
 		expect(durationAxis(0).maxMs).toBe(5000);
 	});
 });
+
+describe("bar height", () => {
+	test("a 3s run stands at 60% of a 5s axis", () => {
+		const bucket = (seconds: number) =>
+			create(CronRunBucketSchema, {
+				index: 0,
+				counts: create(CronRunCountsSchema, { succeeded: 1 }),
+				longestDuration: { seconds: BigInt(seconds), nanos: 0 },
+				worstRun: create(CronRunSchema, {
+					id: "r",
+					outcome: CronRunOutcome.SUCCEEDED,
+					startedAt: timestampFromMs(START),
+				}),
+			});
+		const marks = bucketMarks([bucket(3), bucket(5)], 24, START, 24 * HOUR);
+		const axis = durationAxis(Math.max(...marks.map((m) => m.durationMs)));
+		expect(axis.maxMs).toBe(5000);
+		expect((marks[0]?.durationMs ?? 0) / axis.maxMs).toBeCloseTo(0.6);
+	});
+});
