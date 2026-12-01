@@ -310,9 +310,12 @@ with session(repo / "tests/ui/out/system-telemetry") as browser:
         for m in scoped(requests, "QueryMetrics")
         if m["metricName"].startswith(("otelcol_", "loco.ingest."))
     }
-    assert all(m["groupBy"] == "METRIC_GROUP_CLUSTER" for m in pipeline.values()), (
-        pipeline
-    )
+    queues = {"otelcol_exporter_queue_size", "otelcol_exporter_queue_capacity"}
+    assert all(
+        m["groupBy"]
+        == ("METRIC_GROUP_POD" if name in queues else "METRIC_GROUP_CLUSTER")
+        for name, m in pipeline.items()
+    ), pipeline
     assert "otelcol_exporter_queue_capacity" in pipeline, pipeline
 
     # Each cluster shows how long ago Loco last stored its telemetry, or Never.
