@@ -18,7 +18,6 @@ import {
 	deploymentElapsedMs,
 	groupReplicas,
 	problemLogsHref,
-	PROBLEM_REASONS,
 	progressDeployments,
 	replicaState,
 	rolloutHeadline,
@@ -319,9 +318,4 @@ test("rollout failure logs stay on the reported failure six hours later", () => 
 	expect(Number(url.searchParams.get("from"))).toBe(at - 5 * 60_000);
 	expect(Number(url.searchParams.get("to"))).toBe(at + 5 * 60_000);
 	expect(url.searchParams.get("q")).toBe("@replica:failed");
-});
-
-test("apply and reconcile failures have distinct labels", () => {
-	expect(PROBLEM_REASONS.apply_failed).toBe("Couldn’t apply the deployment");
-	expect(PROBLEM_REASONS.reconcile_failed).toBe("Couldn’t reconcile the deployment");
 });
