@@ -38,7 +38,7 @@ set +a
 testres_add compose "$testres_id"
 
 auth_stack_up() {
-	bash "$root/.github/retry.sh" "${compose[@]}" pull "$@"
+	go run ./tools/pullimage $("${compose[@]}" config --images "$@")
 	"${compose[@]}" up -d --wait --pull never "$@"
 	for _ in $(seq 1 60); do
 		curl -sf -o /dev/null "$LOCO_CONFORMANCE_DEX_URL/.well-known/openid-configuration" && return
