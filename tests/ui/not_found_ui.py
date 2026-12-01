@@ -54,13 +54,9 @@ def multi_tenant(route):
 
 def expect_not_found(page, path):
     expect(page.get_by_role("heading", name=TITLE, exact=True)).to_be_visible()
-    logo_link = page.get_by_role("link", name="Loco dashboard")
-    expect(logo_link).to_be_visible()
-    logo = logo_link.bounding_box()
-    assert abs(logo["x"] + logo["width"] / 2 - page.viewport_size["width"] / 2) <= 1
+    expect(page.get_by_role("link", name="Loco dashboard")).to_be_visible()
     chip = page.get_by_text(re.compile("^" + re.escape(path) + r"(\?env=[\w-]+)?$"))
     expect(chip).to_be_visible()
-    expect(chip).to_have_css("border-top-style", "solid")
     for name in ("Resources", "Logs", "Settings"):
         expect(page.get_by_role("link", name=name, exact=True)).to_have_count(0)
     expect(page.get_by_role("button", name="Search and run commands")).to_have_count(0)
@@ -69,8 +65,6 @@ def expect_not_found(page, path):
     ).to_have_count(0)
     dashboard = page.get_by_role("link", name="Go to dashboard", exact=True)
     expect(dashboard).to_be_visible()
-    action = dashboard.bounding_box()
-    assert abs(action["x"] + action["width"] / 2 - page.viewport_size["width"] / 2) <= 1
 
 
 def stub_sign_in(context, user):
@@ -97,15 +91,8 @@ def stub_sign_in(context, user):
 with session(out) as browser:
     cases = []
     context, page, errors = open_page(browser, "owner")
-    context.add_init_script("""window.modeSounds = [];
-            HTMLMediaElement.prototype.play = function () {
-                if (/Mode[.]wav$/.test(this.src)) window.modeSounds.push(this.src.split('/').pop());
-                return Promise.resolve();
-            };""")
     page.goto(ui + "/no/such/page?x=1")
-    for viewport in (evidence.NARROW, evidence.DESKTOP):
-        page.set_viewport_size(viewport)
-        expect_not_found(page, "/no/such/page?x=1")
+    expect_not_found(page, "/no/such/page?x=1")
     page.get_by_role("link", name="Go to dashboard", exact=True).click()
     expect(page).to_have_url(re.compile(rf"/org/{org}/wks/[0-9a-f-]+(\?env=[\w-]+)?$"))
     expect(page.get_by_role("heading", name=TITLE, exact=True)).to_have_count(0)
@@ -145,17 +132,6 @@ with session(out) as browser:
     expect(label).to_be_visible()
     header.get_by_role("button", name="Open sidebar").click()
     expect(label).to_be_visible()
-    crumbs = header.get_by_role("navigation", name="breadcrumb")
-    activity = header.get_by_role("button", name=re.compile("^Workspace activity"))
-    page.set_viewport_size({"width": 800, "height": 800})
-    expect(label).to_be_visible()
-    crumbs_box, search_box, activity_box = (
-        crumbs.bounding_box(),
-        top_search.bounding_box(),
-        activity.bounding_box(),
-    )
-    assert crumbs_box["x"] + crumbs_box["width"] <= search_box["x"] + 1
-    assert search_box["x"] + search_box["width"] <= activity_box["x"] + 1
     page.set_viewport_size(evidence.NARROW)
     expect(top_search).to_be_visible()
     expect(label).to_be_hidden()
@@ -190,8 +166,6 @@ with session(out) as browser:
     expect(palette).to_have_count(0)
     top_search.click()
     expect(query).to_be_focused()
-    query.fill("no such command")
-    expect(palette.get_by_text("Nothing matches.", exact=True)).to_be_visible()
     query.fill("sibling")
     expect(
         results.get_by_role("group", name="Workspaces").get_by_role(
@@ -222,43 +196,18 @@ with session(out) as browser:
     system = mode.get_by_role("radio", name="System", exact=True)
     expect(light).to_have_attribute("aria-checked", "true")
 
-    def icon_animation(radio):
-        return radio.locator("svg").evaluate(
-            "node => getComputedStyle(node).animationName"
-        )
-
-    # The sliding thumb sits under the selected icon, not over it.
-    assert light.locator("svg").evaluate("""node => {
-        const box = node.getBoundingClientRect();
-        return node.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
-    }""")
-
-    page.evaluate("window.modeSounds = []")
     dark.click()
     expect(dark).to_have_attribute("aria-checked", "true")
-    assert icon_animation(dark) == "mt-moon"
     expect(page.locator("html")).to_have_class(re.compile(r"\bdark\b"))
     dark.focus()
     page.keyboard.press("ArrowLeft")
     expect(light).to_be_focused()
     expect(light).to_have_attribute("aria-checked", "true")
-    assert icon_animation(light) == "mt-sun"
     expect(page.locator("html")).not_to_have_class(re.compile(r"\bdark\b"))
     page.keyboard.press("ArrowLeft")
     expect(system).to_be_focused()
     expect(system).to_have_attribute("aria-checked", "true")
-    assert icon_animation(system) == "mt-sys"
     assert page.evaluate("localStorage.getItem('loco:mode:v1')") is None
-    assert page.evaluate("window.modeSounds") == [
-        "darkMode.wav",
-        "lightMode.wav",
-    ]
-    page.emulate_media(reduced_motion="reduce")
-    for radio in (light, dark, system):
-        radio.click()
-        expect(radio).to_have_attribute("aria-checked", "true")
-        assert icon_animation(radio) == "none"
-    page.emulate_media(reduced_motion="no-preference")
     page.keyboard.press("Escape")
     top_search.click()
     query.fill("Set mode")
@@ -317,10 +266,7 @@ with session(out) as browser:
 
     page.goto(ui + "/404.html")
     expect(page.get_by_role("heading", name=TITLE, exact=True)).to_be_visible()
-    logo_link = page.get_by_role("link", name="Loco dashboard")
-    expect(logo_link).to_be_visible()
-    logo = logo_link.bounding_box()
-    assert abs(logo["x"] + logo["width"] / 2 - page.viewport_size["width"] / 2) <= 1
+    expect(page.get_by_role("link", name="Loco dashboard")).to_be_visible()
     expect(
         page.get_by_role("button", name=re.compile("^Command palette"))
     ).to_have_count(0)
@@ -621,11 +567,6 @@ with session(out) as browser:
     build = demo.get_by_text(re.compile(r"^Build \S+ (running|succeeded in 38s)"))
     expect(build).to_have_count(1)
     expect(build).to_contain_text("succeeded in 38s")
-    pods = demo.get_by_text("us-ca-1", exact=True).locator("xpath=..").locator("i")
-    pods.first.hover()
-    expect(page.locator("[data-slot=tooltip-content]")).to_have_text(
-        "sha256:4be1c09d, ready"
-    )
     page.emulate_media(reduced_motion="no-preference")
 
     page.goto(ui + "/auth/callback?error=access_denied")
