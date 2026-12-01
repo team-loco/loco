@@ -9,9 +9,8 @@ import {
 	updateWorkspace,
 } from "@gen/loco/workspace/v1/workspace-WorkspaceService_connectquery";
 import { useQueryClient } from "@tanstack/react-query";
-import { ArrowUpRightIcon } from "lucide-react";
 import { useState } from "react";
-import { Link, useNavigate } from "react-router";
+import { useNavigate } from "react-router";
 import { toast } from "@/lib/toast";
 
 import { ConfirmDeleteDialog } from "@/components/design/ConfirmDeleteDialog";
@@ -23,11 +22,10 @@ import { Input } from "@/components/design/Input";
 import { SaveBar } from "@/components/design/SaveBar";
 import { Skeleton } from "@/components/design/Skeleton";
 import { Textarea } from "@/components/design/Textarea";
-import { useAuditAccess } from "@/hooks/useAuditAccess";
 import type { AccessLevel } from "@/hooks/useMyScopes";
 import { toastConnectError } from "@/lib/error-handler";
 import { pluralize } from "@/lib/format";
-import { auditPath, workspacePath } from "@/lib/routes";
+import { workspacePath } from "@/lib/routes";
 import { userLabel } from "@/lib/user";
 
 import { EnvironmentsSection } from "./EnvironmentsSection";
@@ -67,8 +65,6 @@ export function WorkspaceTab({
 	const remove = useMutation(deleteWorkspace);
 
 	const [deleteOpen, setDeleteOpen] = useState(false);
-
-	const audit = useAuditAccess(orgId);
 
 	const ws = data?.workspace;
 	if (isLoading) return <SettingsSkeleton />;
@@ -146,21 +142,7 @@ export function WorkspaceTab({
 
 	return (
 		<div className="flex flex-col gap-[22px]">
-			<SettingsSection
-				title="General"
-				meta={<span className="font-mono">{ws.name}</span>}
-				actions={
-					audit.org ? (
-						<Link
-							to={`${auditPath(ws.orgId)}?range=90d`}
-							className="inline-flex items-center gap-1 text-[12.5px] text-fg2 no-underline hover:text-foreground"
-						>
-							Activity in audit log
-							<ArrowUpRightIcon className="size-3" />
-						</Link>
-					) : undefined
-				}
-			>
+			<SettingsSection title="General">
 				<SettingsCard className="flex flex-col gap-4 px-5 py-[18px]">
 					<Field label="Name" error={shownErr}>
 						<Input
