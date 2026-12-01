@@ -49,6 +49,15 @@ with session(repo / "tests/ui/out/org_roles") as browser:
     dialog = page.get_by_role("dialog", name="New organization", exact=True)
     name = dialog.get_by_role("textbox", name="Name", exact=True)
     create = dialog.get_by_role("button", name="Create", exact=True)
+    for duplicate in ("acme", "ACME"):
+        with expect_rpc(
+            page,
+            "ListUserOrgs",
+            lambda body, expected=duplicate: body.get("name") == expected,
+        ):
+            name.fill(duplicate)
+        expect(dialog.get_by_text(f"{duplicate} is taken.", exact=True)).to_be_visible()
+        expect(create).to_be_disabled()
     name.fill("  Acme & Partners 🚀  ")
     with expect_rpc(
         page, "CreateOrg", lambda body: body.get("name") == "Acme & Partners 🚀"
