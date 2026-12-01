@@ -19,7 +19,7 @@ var (
 	errStartInFuture  = errors.New("start_time is in the future")
 	errTimestampRange = errors.New("timestamp is outside nanosecond precision range")
 	errTooManyBuckets = errors.New("time range holds too many buckets")
-	errPodLimitMetric = errors.New("pod limit metrics exclude sum_pods and rate")
+	errPodLimitMetric = errors.New("pod limit metrics exclude sum_pods, rate and sum")
 )
 
 // Limits bounds what one query may ask for.
@@ -56,8 +56,9 @@ func ValidateMetricsRequest(req *observabilityv1.QueryMetricsRequest) error {
 	if err := validateCanonicalIDs(req.GetWorkspaceId(), req.GetEnvironmentId(), req.GetResourceIds()); err != nil {
 		return err
 	}
-	pooled := req.GetSumPods() || req.GetAggregation() == "rate"
-	if pooled && clickhouse.IsPodLimitMetric(req.GetMetricName()) {
+	agg := req.GetAggregation()
+	perSampleTotal := req.GetSumPods() || agg == "rate" || agg == "sum"
+	if perSampleTotal && clickhouse.IsPodLimitMetric(req.GetMetricName()) {
 		return fmt.Errorf("%w: %s", errPodLimitMetric, req.GetMetricName())
 	}
 	return validateQueryTimeRange(req.GetStartTime(), req.GetEndTime())

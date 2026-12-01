@@ -203,6 +203,15 @@ func TestInstallationPodLimitsSumEachPodsContainers(t *testing.T) {
 		systemSample{cluster: clusterA, pod: podB, at: start, value: 50},
 		systemSample{cluster: clusterB, pod: podC, at: start, value: 10},
 	)
+	f.insertSystemSamples(t, "k8s.pod.cpu.usage", false,
+		systemSample{cluster: clusterA, pod: podA, at: start, value: 0.1},
+		systemSample{cluster: clusterB, pod: podC, at: start, value: 0.1},
+	)
+	f.insertSystemSamples(t, "k8s.container.cpu_limit", false,
+		systemSample{cluster: clusterA, pod: podA, container: proxyContainer, at: start, value: 0.5},
+		systemSample{cluster: clusterA, pod: podA, container: gatewayContainer, at: start, value: 0.25},
+		systemSample{cluster: clusterB, pod: podC, container: proxyContainer, at: start, value: 1},
+	)
 	f.insertSystemSamples(t, "k8s.container.memory_limit", false,
 		systemSample{cluster: clusterA, pod: podA, container: proxyContainer, at: start, value: 300},
 		systemSample{cluster: clusterA, pod: podA, container: gatewayContainer, at: start, value: 200},
@@ -214,6 +223,9 @@ func TestInstallationPodLimitsSumEachPodsContainers(t *testing.T) {
 	assertPodValues(t,
 		f.groupValues(t, "k8s.pod.memory.limit.current", maxAggregation, cluster, 7, start, end),
 		map[string]float64{clusterA: 500, clusterB: 600})
+	assertPodValues(t,
+		f.groupValues(t, "k8s.pod.cpu.limit.current", maxAggregation, cluster, 7, start, end),
+		map[string]float64{clusterA: 0.75, clusterB: 1})
 }
 
 func TestInstallationGaugesKeepTopGroupsAndFoldTheRest(t *testing.T) {
