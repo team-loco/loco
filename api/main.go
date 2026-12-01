@@ -462,6 +462,7 @@ func newDeps(
 			OrgLinks:            ac.OrgLinks,
 			APITokenMaxLifetime: ac.Tokens.MaxAPITokenDuration,
 			CountLimits:         ac.CountLimits,
+			SystemRetentionDays: ac.Observability.SystemRetentionDays,
 			HistoryRetention: &configv1.HistoryRetention{
 				BuildImagesPerResource: ac.ImageSweep.Retention,
 				Events:                 durationpb.New(ac.EventsRetention),
