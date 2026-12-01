@@ -94,3 +94,4 @@ func run(ctx context.Context, cfg config, args []string) error {
 
 func (cfg config) home() string   { return filepath.Join(cfg.State, "home") }
 func (cfg config) apiURL() string { return "http://api." + cfg.Domain + ":" + cfg.AppPort }
+func (cfg config) webURL() string { return "http://" + cfg.Domain + ":" + cfg.WebPort }

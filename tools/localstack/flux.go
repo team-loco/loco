@@ -69,7 +69,7 @@ func (cfg config) install(ctx context.Context) error {
 		"--api",
 		cfg.apiURL(),
 		"--web",
-		"http://localhost:"+cfg.WebPort,
+		cfg.webURL(),
 		"--device",
 	)
 	login.Env = append(os.Environ(), cfg.cliEnv()...)
@@ -338,7 +338,7 @@ func (cfg config) initializeRepo(ctx context.Context, repo operatorrepo.Reposito
 		return err
 	}
 	if _, err = cfg.locoadm(ctx, "init", "--single-cluster", "--name", repo.Cluster,
-		"--output", repo.Path, "--api", cfg.apiURL(), "--web", "http://localhost:"+cfg.WebPort,
+		"--output", repo.Path, "--api", cfg.apiURL(), "--web", cfg.webURL(),
 		"--domain", "apps."+cfg.Domain, "--region", localIdentity, "--admin", "dev@loco.test",
 		"--bundle", "oci://"+bundle, "--api-env-file", env); err != nil {
 		return err

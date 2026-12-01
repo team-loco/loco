@@ -42,16 +42,6 @@ env_value() {
 	echo "${line%[\'\"]}"
 }
 
-shift_ports() {
-	local value=$1 shifted="" match pattern='(localhost|127\.0\.0\.1):([0-9]+)'
-	while [[ $value =~ $pattern ]]; do
-		match=${BASH_REMATCH[0]}
-		shifted+="${value%%"$match"*}${BASH_REMATCH[1]}:$((BASH_REMATCH[2] + port_offset))"
-		value=${value#*"$match"}
-	done
-	echo "$shifted$value"
-}
-
 LOCO_STACK_SLOT=${LOCO_STACK_SLOT:-$(claim_slot)}
 if [[ ! $LOCO_STACK_SLOT =~ ^[0-9]$ ]]; then
 	echo "LOCO_STACK_SLOT must be a slot from 0 to $max_slot, got '$LOCO_STACK_SLOT'" >&2
@@ -83,7 +73,8 @@ export OPENBAO_PORT=$((8201 + port_offset))
 app_port=$(env_value APP_PORT)
 export APP_PORT="${app_port%:*}:$((${app_port##*:} + port_offset))"
 export PUBLIC_API_URL="http://api.$STACK_DOMAIN:${APP_PORT##*:}"
-WEB_URL=$(shift_ports "$(env_value WEB_URL)")
-export WEB_URL
-export WEB_PORT=${WEB_URL##*:}
+web_url=$(env_value WEB_URL)
+export WEB_PORT=$((${web_url##*:} + port_offset))
+# The dashboard shares the API's site (STACK_DOMAIN), or browsers withhold its SameSite cookies.
+export WEB_URL="http://$STACK_DOMAIN:$WEB_PORT"
 

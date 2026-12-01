@@ -18,7 +18,7 @@ mise run dev
 
 `dev` runs `locoadm init --single-cluster` on the first start to generate an operator repository under the stack state directory’s `repo/`. It deep-merges `dev/flux/values/loco-control-plane.yaml` and `loco-worker.yaml` into the generated per-release values. Each publish merges current fixture overrides into those values and preserves fields outside the overrides. Generated Secrets persist across starts. Flux runs in kind and pulls the platform bundle and generated repository from the local registry. Postgres, Dex, the registry and source bucket use `dev/compose.local.yaml`. OpenBao and ClickHouse run in Kubernetes. Device login and worker enrollment run automatically. Sign in as `dev@loco.test` with password `loco-dev`.
 
-Each worktree receives an isolated stack slot, private kubeconfig and credential home. Run `mise run stack` for its URLs. Slot N adds 100×N to the base ports: API 8000, dashboard 5173, Dex 5556 and apps 8443. Platform state and the image cache live beneath the shared git directory's `loco-stacks/state/<slot>/`.
+Each worktree receives an isolated stack slot, private kubeconfig and credential home. Run `mise run stack` for its URLs. Slot N adds 100×N to the base ports: API 8000, dashboard 5173, Dex 5556 and apps 8443. The dashboard runs at `http://loco-dev-N.localhost:<port>` and the API at `http://api.loco-dev-N.localhost:<port>`; slot 0 drops the `-N`. Open the dashboard at that address, not at `localhost`, or the browser drops the sign-in cookies. Platform state and the image cache live beneath the shared git directory's `loco-stacks/state/<slot>/`.
 
 ```sh
 mise run dev:deploy
