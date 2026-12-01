@@ -129,6 +129,15 @@ with session(out) as browser:
     # A missed run shows inline among the runs with the run that was still going.
     missed_row = page.get_by_role("row").filter(has_text="Missed")
     expect(missed_row).to_contain_text(f"Run {blocker[-8:]} was still going")
+    # One switch picks the history: Runs, Deployments or Builds.
+    history = page.get_by_role("tablist", name="History", exact=True)
+    expect(history.get_by_role("tab")).to_have_text(["Runs", "Deployments", "Builds"])
+    # The runs table offers more columns than it shows.
+    page.get_by_role("button", name="Add a column", exact=True).click()
+    expect(
+        page.get_by_role("menuitemcheckbox", name="Version", exact=True)
+    ).to_be_visible()
+    page.keyboard.press("Escape")
     with expect_rpc(
         page, "TriggerCronRun", lambda body: body.get("resourceId") == resource
     ):
@@ -179,6 +188,9 @@ with session(out) as browser:
     context, page, errors = open_page(browser, "owner")
     release = hold_names(context)
     page.goto(base + f"/resource/{resource}?env=production&tab=settings")
+    expect(
+        page.get_by_role("navigation", name="Settings sections", exact=True)
+    ).to_be_visible()
     general = page.locator("#set-general")
     general.get_by_role("textbox", name="Name", exact=True).fill("renamed-backup")
     save = page.get_by_role("button", name="Save", exact=True)

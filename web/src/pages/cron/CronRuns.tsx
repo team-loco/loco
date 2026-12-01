@@ -88,7 +88,7 @@ function columns(nowMs: number, pref: ReturnType<typeof useTimePreferences>): Da
 		{
 			id: "trigger",
 			header: "Trigger",
-			size: 160,
+			size: 230,
 			meta: { grow: true },
 			cell: ({ row }) => <CellText text={triggerLabel(row.original)} className="text-[12.5px] text-fg2" />,
 		},
