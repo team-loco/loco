@@ -42,6 +42,14 @@ func (c *Client) scanRow(ctx context.Context, summary, query string, args []any,
 	return err
 }
 
+// Exec runs a statement on conn inside a client span named summary.
+func Exec(ctx context.Context, conn driver.Conn, summary, query string, args ...any) error {
+	ctx, span := startQuery(ctx, summary, query)
+	err := conn.Exec(ctx, query, args...)
+	span.end(err)
+	return err
+}
+
 // querySpan is a ClickHouse client span and the statistics the server reports while the query runs.
 type querySpan struct {
 	span         trace.Span

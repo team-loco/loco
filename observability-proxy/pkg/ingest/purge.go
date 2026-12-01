@@ -7,9 +7,12 @@ import (
 	"log/slog"
 
 	"connectrpc.com/connect/v2"
+	"connectrpc.com/otelconnect"
 	"github.com/ClickHouse/clickhouse-go/v2/lib/driver"
 
 	telemetryv1 "github.com/team-loco/loco/gen/go/loco/telemetry/v1"
+	"github.com/team-loco/loco/gen/go/loco/telemetry/v1/telemetryv1connect"
+	"github.com/team-loco/loco/internal/clickhouse"
 )
 
 const purgeFailed = "could not queue the telemetry purge"
@@ -28,18 +31,26 @@ var purgeTables = []string{
 	"otel_metrics_summary",
 }
 
-// PurgeService serves TelemetryService.Purge to the API behind PurgeAuthInterceptor.
-type PurgeService struct {
+// purgeService serves TelemetryService.Purge to the API behind purgeAuthInterceptor.
+type purgeService struct {
 	conn     driver.Conn
 	database string
 }
 
-func NewPurgeService(conn driver.Conn, database string) *PurgeService {
-	return &PurgeService{conn: conn, database: database}
+// NewPurgeServer serves TelemetryService.Purge on conn to the API, the only holder of a purge token. Each
+// authorized call continues the API's trace.
+func NewPurgeServer(gate *Gate, conn driver.Conn, database string) (*connect.Server, error) {
+	tracing, err := otelconnect.NewServerInterceptor(otelconnect.WithoutMetrics(), otelconnect.WithTrustRemote())
+	if err != nil {
+		return nil, fmt.Errorf("purge tracing interceptor: %w", err)
+	}
+	server := connect.NewServer(purgeAuthInterceptor(gate), tracing)
+	telemetryv1connect.RegisterTelemetryServiceHandler(server, &purgeService{conn: conn, database: database})
+	return server, nil
 }
 
-// PurgeAuthInterceptor refuses every call without a purge token before its body is decoded.
-func PurgeAuthInterceptor(gate *Gate) connect.ServerInterceptor {
+// purgeAuthInterceptor refuses every call without a purge token before its body is decoded.
+func purgeAuthInterceptor(gate *Gate) connect.ServerInterceptor {
 	return func(next connect.ServerFunc) connect.ServerFunc {
 		return func(ctx context.Context, spec connect.Spec, stream connect.ServerStream) error {
 			info, _ := connect.CallInfoForServerContext(ctx)
@@ -53,7 +64,7 @@ func PurgeAuthInterceptor(gate *Gate) connect.ServerInterceptor {
 
 // Purge queues a lightweight delete of the scope's rows on every telemetry table. ClickHouse
 // returns once each delete is queued and removes the rows in the background.
-func (s *PurgeService) Purge(ctx context.Context, req *telemetryv1.PurgeRequest) (*telemetryv1.PurgeResponse, error) {
+func (s *purgeService) Purge(ctx context.Context, req *telemetryv1.PurgeRequest) (*telemetryv1.PurgeResponse, error) {
 	filter, args, err := purgeFilter(req)
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInvalidArgument, err.Error())
@@ -62,7 +73,7 @@ func (s *PurgeService) Purge(ctx context.Context, req *telemetryv1.PurgeRequest)
 		query := fmt.Sprintf(
 			"DELETE FROM %s.%s WHERE %s SETTINGS lightweight_deletes_sync = 0", s.database, table, filter,
 		)
-		if err := s.conn.Exec(ctx, query, args...); err != nil {
+		if err := clickhouse.Exec(ctx, s.conn, "DELETE "+table, query, args...); err != nil {
 			return nil, connect.NewError(connect.CodeUnavailable, purgeFailed).
 				WithCause(fmt.Errorf("%s: %w", table, err))
 		}

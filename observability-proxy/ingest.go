@@ -18,7 +18,6 @@ import (
 	"go.uber.org/zap/zapcore"
 	"google.golang.org/grpc"
 
-	"github.com/team-loco/loco/gen/go/loco/telemetry/v1/telemetryv1connect"
 	"github.com/team-loco/loco/internal/clickhouse/migrationlock"
 	"github.com/team-loco/loco/internal/clickhouse/migrations"
 	"github.com/team-loco/loco/observability-proxy/pkg/config"
@@ -61,6 +60,13 @@ func newIngestServer(
 		closeConn(probe)
 		return nil, err
 	}
+	gate := ingest.NewGate(cfg.IngestGate())
+	purge, err := ingest.NewPurgeServer(gate, purgeConn, cfg.ClickHouseDB)
+	if err != nil {
+		closeConn(probe)
+		closeConn(purgeConn)
+		return nil, err
+	}
 	encoder := zapcore.NewJSONEncoder(zap.NewProductionEncoderConfig())
 	core := zapcore.NewCore(encoder, zapcore.Lock(os.Stdout), zapcore.InfoLevel)
 	logger := zap.New(core)
@@ -70,7 +76,6 @@ func newIngestServer(
 		closeConn(purgeConn)
 		return nil, err
 	}
-	gate := ingest.NewGate(cfg.IngestGate())
 	service := ingest.NewService(writer.Consumers(), gate, cfg.IngestService(), registerer)
 	server := &http.Server{
 		Handler:           service.Handler(),
@@ -83,15 +88,8 @@ func newIngestServer(
 		writer:    writer,
 		grpc:      service.GRPCServer(),
 		http:      server,
-		purge:     newPurgeServer(gate, purgeConn, cfg.ClickHouseDB),
+		purge:     purge,
 	}, nil
-}
-
-// newPurgeServer serves TelemetryService.Purge, authorized by a purge token.
-func newPurgeServer(gate *ingest.Gate, conn driver.Conn, database string) *connect.Server {
-	server := connect.NewServer(ingest.PurgeAuthInterceptor(gate))
-	telemetryv1connect.RegisterTelemetryServiceHandler(server, ingest.NewPurgeService(conn, database))
-	return server
 }
 
 func openConn(cfg *config.Config, maxConns int) (driver.Conn, error) {

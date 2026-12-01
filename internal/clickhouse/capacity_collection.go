@@ -34,17 +34,15 @@ func (c *Client) CapacitySampleAt(ctx context.Context, cluster, id string) (Capa
 	var count uint64
 	var expected float64
 	var interval string
-	err = c.conn.QueryRow(
+	err = c.scanRow(
 		ctx,
+		"CapacitySampleAt",
 		`SELECT count(),max(Value),any(ResourceAttributes['loco.collection.interval'])
 FROM otel_metrics_gauge WHERE WorkspaceId=? AND ClusterId=?
 AND MetricName=? AND Attributes['source_id']=? AND TimeUnix=fromUnixTimestamp64Milli(?) AND bitAnd(Flags,1)=0`,
-		systemtenant.WorkspaceID,
-		cluster,
-		capacitymetrics.Pods,
-		sample.Source,
-		millis,
-	).Scan(&count, &expected, &interval)
+		[]any{systemtenant.WorkspaceID, cluster, capacitymetrics.Pods, sample.Source, millis},
+		&count, &expected, &interval,
+	)
 	if err != nil {
 		return CapacitySample{}, err
 	}
@@ -178,7 +176,7 @@ ORDER BY consumer DESC,rank`
 		q.RemainderOnly, TopConsumers, TopConsumers, TopConsumers,
 		q.Workspace, q.Workspace,
 	}, totalArgs...)
-	rows, err := c.conn.Query(cohorts, query, args...)
+	rows, err := c.query(cohorts, "CapacityConsumers", query, args...)
 	if err != nil {
 		return CapacityConsumerPage{}, fmt.Errorf("rank node consumers: %w", err)
 	}

@@ -99,7 +99,7 @@ func (c *Client) capacityCandidates(
 	clusters []string,
 	offset, limit int,
 ) ([]capacityCandidate, error) {
-	rows, err := c.conn.Query(ctx, `SELECT ClusterId,Attributes['source_id'],TimeUnix,
+	rows, err := c.query(ctx, "CapacityCandidates", `SELECT ClusterId,Attributes['source_id'],TimeUnix,
 max(Value),any(ResourceAttributes['loco.collection.interval'])
 FROM otel_metrics_gauge WHERE WorkspaceId=? AND has(?,ClusterId)
 AND MetricName=? AND bitAnd(Flags,1)=0 AND TimeUnix>=?
@@ -157,8 +157,9 @@ func (c *Client) capacityMembership(
 	if err != nil {
 		return nil, err
 	}
-	rows, err := c.conn.Query(
+	rows, err := c.query(
 		ctx,
+		"CapacityMembership",
 		`SELECT ClusterId,Attributes['source_id'],TimeUnix,
 uniqExactIf(Attributes['pod_uid'],MetricName=?),
 uniqExactIf(Attributes['pod_uid'],MetricName=?),uniqExact(Attributes['pod_uid'])

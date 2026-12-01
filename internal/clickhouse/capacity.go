@@ -72,7 +72,7 @@ func (c *Client) capacityTotals(
 	if err != nil {
 		return nil, err
 	}
-	rows, err := c.conn.Query(ctx, query, args...)
+	rows, err := c.query(ctx, "CapacityTotals", query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("aggregate capacity: %w", err)
 	}
@@ -214,7 +214,7 @@ LEFT JOIN (` + totals + `) AS t ON t.` + key + `=k.1
 ORDER BY ` + value + ` ` + direction + `,k.2,k.1 LIMIT ? OFFSET ?`
 	args = append([]any{rank.Keys, rank.Names}, args...)
 	args = append(args, rank.Limit, rank.Offset)
-	rows, err := c.conn.Query(cohorts, query, args...)
+	rows, err := c.query(cohorts, "CapacityRanked", query, args...)
 	if err != nil {
 		return nil, nil, fmt.Errorf("rank capacity: %w", err)
 	}
@@ -263,8 +263,9 @@ func (c *Client) nodeCapacities(ctx context.Context, cluster string, names []str
 	if len(names) == 0 {
 		return map[string]NodeCapacity{}, nil
 	}
-	rows, err := c.conn.Query(
+	rows, err := c.query(
 		ctx,
+		"NodeCapacities",
 		`SELECT NodeName,MetricName,
  argMax(Value,TimeUnix),max(TimeUnix),argMax(CollectionInterval,TimeUnix)
  FROM otel_metrics_gauge WHERE WorkspaceId=? AND ClusterId=?
@@ -381,7 +382,7 @@ ORDER BY position`
 		args...,
 	)
 	args = append(args, search, offset, offset+limit)
-	rows, err := c.conn.Query(cohorts, query, args...)
+	rows, err := c.query(cohorts, "CapacityNodes", query, args...)
 	if err != nil {
 		return CapacityNodePage{}, fmt.Errorf("rank nodes: %w", err)
 	}

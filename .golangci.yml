@@ -32,6 +32,8 @@ linters:
       - { linters: [gosec], text: "G101", path: "internal/controller/" }
       - { linters: [gosec], text: "G302", path: "internal/update/update\\.go$" }
       - { linters: [gosec], text: "G704", path: "pkg/transit/(transit|conformance_test)\\.go$" }
+      - { linters: [forbidigo], path-except: "^internal/clickhouse/[^/]+\\.go$" }
+      - { linters: [forbidigo], path: "^internal/clickhouse/(tracing|[^/]+_test)\\.go$" }
   default: standard
   enable:
     - depguard
@@ -47,6 +49,7 @@ linters:
     - errorlint
     - exptostd
     - fatcontext
+    - forbidigo
     - ginkgolinter
     - gocheckcompilerdirectives
     - gocritic
@@ -96,6 +99,12 @@ linters:
               desc: "Use connectrpc.com/connect/v2"
             - pkg: "connectrpc.com/grpcreflect$"
               desc: "Use connectrpc.com/grpcreflect/v2"
+    forbidigo:
+      analyze-types: true
+      forbid:
+        - pattern: '^driver\.Conn\.(Exec|Query|QueryRow|Select)$'
+          pkg: '^github\.com/ClickHouse/clickhouse-go/v2/lib/driver$'
+          msg: "Run ClickHouse statements through query, scanRow or Exec so they record client spans"
     errcheck:
       check-type-assertions: true
       check-blank: true

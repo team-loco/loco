@@ -11,15 +11,22 @@ import (
 
 	"connectrpc.com/connect/v2"
 	"connectrpc.com/connect/v2/connecthttp"
+	"github.com/ClickHouse/clickhouse-go/v2/lib/driver"
 	"go.opentelemetry.io/collector/pdata/pcommon"
 	"go.opentelemetry.io/collector/pdata/plog"
 	"go.opentelemetry.io/collector/pdata/pmetric"
 	"go.opentelemetry.io/collector/pdata/ptrace"
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/propagation"
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+	"go.opentelemetry.io/otel/sdk/trace/tracetest"
+	"go.opentelemetry.io/otel/trace"
 
 	telemetryv1 "github.com/team-loco/loco/gen/go/loco/telemetry/v1"
 	"github.com/team-loco/loco/gen/go/loco/telemetry/v1/telemetryv1connect"
 	"github.com/team-loco/loco/internal/bearer"
 	"github.com/team-loco/loco/internal/ingesttoken"
+	"github.com/team-loco/loco/internal/otelsetup"
 )
 
 const (
@@ -103,11 +110,13 @@ func (t tenant) metrics(now time.Time) pmetric.Metrics {
 	return metrics
 }
 
-// purgeServer serves service behind the purge token check of the control plane's keys.
-func purgeServer(t *testing.T, cp *controlPlane, service *PurgeService) *httptest.Server {
+// purgeServer serves purges on conn behind the purge token check of the control plane's keys.
+func purgeServer(t *testing.T, cp *controlPlane, conn driver.Conn, database string) *httptest.Server {
 	t.Helper()
-	server := connect.NewServer(PurgeAuthInterceptor(cp.gate()))
-	telemetryv1connect.RegisterTelemetryServiceHandler(server, service)
+	server, err := NewPurgeServer(cp.gate(), conn, database)
+	if err != nil {
+		t.Fatal(err)
+	}
 	mux := http.NewServeMux()
 	connecthttp.Mount(mux, server)
 	httpServer := httptest.NewServer(mux)
@@ -115,9 +124,14 @@ func purgeServer(t *testing.T, cp *controlPlane, service *PurgeService) *httptes
 	return httpServer
 }
 
-func purgeClient(t *testing.T, cp *controlPlane, service *PurgeService) telemetryv1connect.TelemetryServiceClient {
+func purgeClient(
+	t *testing.T,
+	cp *controlPlane,
+	conn driver.Conn,
+	database string,
+) telemetryv1connect.TelemetryServiceClient {
 	t.Helper()
-	httpServer := purgeServer(t, cp, service)
+	httpServer := purgeServer(t, cp, conn, database)
 	transport := connecthttp.NewTransport(httpServer.Client(), httpServer.URL)
 	return telemetryv1connect.NewTelemetryServiceClient(connect.NewClient(transport))
 }
@@ -148,13 +162,18 @@ func purgeWith(
 ) error {
 	ctx, info := connect.NewClientContext(ctx)
 	info.RequestHeader().Set(authorizationHeader, authorization)
+	carrier := propagation.HeaderCarrier{}
+	otel.GetTextMapPropagator().Inject(ctx, carrier)
+	for _, key := range carrier.Keys() {
+		info.RequestHeader().Set(key, carrier.Get(key))
+	}
 	_, err := client.Purge(ctx, req)
 	return err
 }
 
 func TestPurgeRefusesEveryTokenButAPurgeToken(t *testing.T) {
 	cp := newControlPlane(t)
-	client := purgeClient(t, cp, NewPurgeService(nil, "unused"))
+	client := purgeClient(t, cp, nil, "unused")
 	req := &telemetryv1.PurgeRequest{Scope: &telemetryv1.PurgeRequest_WorkspaceId{WorkspaceId: testWorkspaceID}}
 	for name, authorization := range map[string]string{
 		"no token":     "",
@@ -176,7 +195,7 @@ func TestPurgeRefusesEveryTokenButAPurgeToken(t *testing.T) {
 
 func TestPurgeRefusesAnUnauthenticatedCallBeforeReadingItsBody(t *testing.T) {
 	cp := newControlPlane(t)
-	server := purgeServer(t, cp, NewPurgeService(nil, "unused"))
+	server := purgeServer(t, cp, nil, "unused")
 	request, err := http.NewRequestWithContext(t.Context(), http.MethodPost,
 		server.URL+telemetryv1connect.TelemetryServicePurgeProcedure, strings.NewReader("{not json"))
 	if err != nil {
@@ -197,7 +216,7 @@ func TestPurgeRefusesAnUnauthenticatedCallBeforeReadingItsBody(t *testing.T) {
 
 func TestPurgeRefusesAnEmptyScope(t *testing.T) {
 	cp := newControlPlane(t)
-	client := purgeClient(t, cp, NewPurgeService(nil, "unused"))
+	client := purgeClient(t, cp, nil, "unused")
 	for name, req := range map[string]*telemetryv1.PurgeRequest{
 		"no scope": {},
 		"no resource": {Scope: &telemetryv1.PurgeRequest_Resource{
@@ -257,7 +276,7 @@ func TestPurgeDeletesOnlyTheScopesRows(t *testing.T) {
 		}
 	}
 	cp := newControlPlane(t)
-	client := purgeClient(t, cp, NewPurgeService(f.ingestConn(t), f.database))
+	client := purgeClient(t, cp, f.ingestConn(t), f.database)
 	f.waitForRows(t, everyTenant)
 
 	steps := []struct {
@@ -341,4 +360,71 @@ func (f *ingestFixture) resources(t *testing.T, table string) ([]string, error) 
 		resources = append(resources, resource)
 	}
 	return resources, rows.Err()
+}
+
+// The API's purge job and the deletes it causes appear as one trace. A refused call records no span.
+func TestPurgeContinuesTheCallersTrace(t *testing.T) {
+	f := newIngestFixture(t)
+	f.migrate(t)
+	recorder := tracetest.NewSpanRecorder()
+	provider := sdktrace.NewTracerProvider(
+		sdktrace.WithSampler(otelsetup.Sampler()),
+		sdktrace.WithSpanProcessor(recorder),
+	)
+	installTracing(t, provider)
+	previousPropagator := otel.GetTextMapPropagator()
+	otel.SetTextMapPropagator(propagation.TraceContext{})
+	t.Cleanup(func() { otel.SetTextMapPropagator(previousPropagator) })
+
+	cp := newControlPlane(t)
+	client := purgeClient(t, cp, f.ingestConn(t), f.database)
+	req := &telemetryv1.PurgeRequest{Scope: &telemetryv1.PurgeRequest_WorkspaceId{WorkspaceId: testWorkspaceID}}
+	ctx, caller := provider.Tracer("test").Start(t.Context(), "purge job")
+	if err := purgeWith(ctx, client, cp.bearer(), req); connect.CodeOf(err) != connect.CodeUnauthenticated {
+		t.Fatalf("ingest token: code = %s (%v), want %s", connect.CodeOf(err), err, connect.CodeUnauthenticated)
+	}
+	if err := purge(ctx, client, cp.purgeToken(), req); err != nil {
+		t.Fatal(err)
+	}
+	caller.End()
+
+	var server sdktrace.ReadOnlySpan
+	deletes := map[string]sdktrace.ReadOnlySpan{}
+	for _, span := range recorder.Ended() {
+		switch span.SpanKind() {
+		case trace.SpanKindServer:
+			if server != nil {
+				t.Fatalf("server spans %q and %q, want one for the authorized call", server.Name(), span.Name())
+			}
+			server = span
+		case trace.SpanKindClient:
+			deletes[span.Name()] = span
+		default:
+		}
+	}
+	if server == nil {
+		t.Fatal("no server span for the authorized purge")
+	}
+	if server.Parent().SpanID() != caller.SpanContext().SpanID() {
+		t.Errorf(
+			"purge span parent = %s, want the caller's span %s",
+			server.Parent().SpanID(),
+			caller.SpanContext().SpanID(),
+		)
+	}
+	for _, table := range purgeTables {
+		span, ok := deletes["DELETE "+table]
+		if !ok {
+			t.Errorf("no client span for the delete from %s", table)
+			continue
+		}
+		if span.Parent().SpanID() != server.SpanContext().SpanID() {
+			t.Errorf(
+				"DELETE %s parent = %s, want the purge span %s",
+				table,
+				span.Parent().SpanID(),
+				server.SpanContext().SpanID(),
+			)
+		}
+	}
 }
