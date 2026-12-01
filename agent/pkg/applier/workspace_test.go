@@ -15,27 +15,28 @@ import (
 )
 
 const (
+	keptEnvironment  = "kept"
 	keptWorkspace    = "kept-id"
 	droppedWorkspace = "dropped-id"
 )
 
 func TestKeepWorkspacesDeletesTheApplicationsAndNamespacesOfOtherWorkspaces(t *testing.T) {
 	ctx := t.Context()
-	kept := workspaceNamespace("kept", keptWorkspace)
+	kept := workspaceNamespace(keptEnvironment, keptWorkspace)
 	dropped := workspaceNamespace("dropped", droppedWorkspace)
 	droppedSibling := workspaceNamespace("dropped-second-environment", droppedWorkspace)
 	unmanaged := workspaceNamespace("unmanaged", droppedWorkspace)
 	delete(unmanaged.Labels, locolabels.LabelManagedBy)
 	// The spec, not the label, names the workspace an Application belongs to.
 	droppedApp := workspaceApplication("dropped", keptWorkspace, droppedWorkspace, true)
-	keptApp := workspaceApplication("kept", droppedWorkspace, keptWorkspace, true)
+	keptApp := workspaceApplication(keptEnvironment, droppedWorkspace, keptWorkspace, true)
 	orphan := workspaceApplication("orphan", "orphan-id", "orphan-id", true)
 	a := newTestApplier(t, kept, dropped, droppedSibling, unmanaged, droppedApp, keptApp, orphan)
 
 	// The first call deletes the Applications, the second the namespaces they no longer hold.
 	for range 2 {
 		if err := a.KeepWorkspaces(ctx, []*agentv1.KeepWorkspaces_Workspace{{
-			WorkspaceId: keptWorkspace, EnvironmentIds: []string{"kept"},
+			WorkspaceId: keptWorkspace, EnvironmentIds: []string{keptEnvironment},
 		}}); err != nil {
 			t.Fatal(err)
 		}
@@ -146,13 +147,13 @@ func exists(t *testing.T, a *Applier, obj client.Object) bool {
 
 func TestKeepWorkspacesPrunesOneEnvironmentAfterItsFinalizers(t *testing.T) {
 	ctx := t.Context()
-	kept := workspaceNamespace("kept", keptWorkspace)
+	kept := workspaceNamespace(keptEnvironment, keptWorkspace)
 	dropped := workspaceNamespace("dropped", keptWorkspace)
 	placed := workspaceApplication("dropped", droppedWorkspace, keptWorkspace, true)
 	placed.Finalizers = []string{locov1alpha1.FinalizerAppResourcesCleanup}
-	keptApp := workspaceApplication("kept", keptWorkspace, keptWorkspace, true)
+	keptApp := workspaceApplication(keptEnvironment, keptWorkspace, keptWorkspace, true)
 	a := newTestApplier(t, kept, dropped, placed, keptApp)
-	keep := []*agentv1.KeepWorkspaces_Workspace{{WorkspaceId: keptWorkspace, EnvironmentIds: []string{"kept"}}}
+	keep := []*agentv1.KeepWorkspaces_Workspace{{WorkspaceId: keptWorkspace, EnvironmentIds: []string{keptEnvironment}}}
 	for range 2 {
 		if err := a.KeepWorkspaces(ctx, keep); err != nil {
 			t.Fatal(err)
@@ -211,7 +212,7 @@ func TestKeepWorkspacesUsesNamespaceDeletePreconditions(t *testing.T) {
 		},
 	})
 	if err := a.KeepWorkspaces(ctx, []*agentv1.KeepWorkspaces_Workspace{{
-		WorkspaceId: keptWorkspace, EnvironmentIds: []string{"kept"},
+		WorkspaceId: keptWorkspace, EnvironmentIds: []string{keptEnvironment},
 	}}); err != nil {
 		t.Fatal(err)
 	}
