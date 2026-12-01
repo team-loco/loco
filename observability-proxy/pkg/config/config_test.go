@@ -234,3 +234,19 @@ func TestTracingEnabledOnlyWithExporterEndpoint(t *testing.T) {
 		})
 	}
 }
+
+func TestMetricsEnabledOnlyWithExporterEndpoint(t *testing.T) {
+	for _, endpoint := range []string{"", "OTEL_EXPORTER_OTLP_ENDPOINT", "OTEL_EXPORTER_OTLP_METRICS_ENDPOINT"} {
+		t.Run(endpoint, func(t *testing.T) {
+			setRequiredEnv(t)
+			t.Setenv("OTEL_EXPORTER_OTLP_ENDPOINT", "")
+			t.Setenv("OTEL_EXPORTER_OTLP_METRICS_ENDPOINT", "")
+			if endpoint != "" {
+				t.Setenv(endpoint, "http://collector:4318")
+			}
+			if got := Load().MetricsEnabled; got != (endpoint != "") {
+				t.Fatalf("metrics enabled = %v for %q", got, endpoint)
+			}
+		})
+	}
+}

@@ -14,8 +14,9 @@ import (
 	"time"
 
 	"connectrpc.com/connect/v2/connecthttp"
-	"github.com/prometheus/client_golang/prometheus"
-	"github.com/prometheus/client_golang/prometheus/promhttp"
+	"go.opentelemetry.io/otel/metric"
+	"go.opentelemetry.io/otel/metric/noop"
+	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 
 	"github.com/team-loco/loco/internal/buildinfo"
@@ -28,13 +29,14 @@ const (
 	readHeaderTimeout = 10 * time.Second
 	shutdownTimeout   = 30 * time.Second
 	serversPerProxy   = 3
-	metricsPath       = "/metrics"
+	serviceName       = "loco-obs-proxy"
 )
 
 var version string
 
 type proxy struct {
 	tracing *sdktrace.TracerProvider
+	metrics *sdkmetric.MeterProvider
 	server  *http.Server
 	ingest  *ingestServer
 }
@@ -46,10 +48,18 @@ type listeners struct {
 }
 
 func newProxy(cfg *config.Config, lock *migrationlock.Lock, proxyVersion string) (*proxy, error) {
-	registry := prometheus.NewRegistry()
-	ingest, err := newIngestServer(cfg, lock, proxyVersion, registry)
+	var provider *sdkmetric.MeterProvider
+	var meters metric.MeterProvider = noop.NewMeterProvider()
+	if cfg.MetricsEnabled {
+		var err error
+		if provider, err = otelsetup.StartMetrics(context.Background(), serviceName, proxyVersion); err != nil {
+			return nil, err
+		}
+		meters = provider
+	}
+	ingest, err := newIngestServer(cfg, lock, proxyVersion, meters)
 	if err != nil {
-		return nil, err
+		return nil, errors.Join(err, stopMetrics(provider))
 	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, _ *http.Request) {
@@ -65,13 +75,20 @@ func newProxy(cfg *config.Config, lock *migrationlock.Lock, proxyVersion string)
 		w.WriteHeader(http.StatusOK)
 		fmt.Fprintln(w, "ok")
 	})
-	mux.Handle("GET "+metricsPath, promhttp.HandlerFor(registry, promhttp.HandlerOpts{}))
 	connecthttp.Mount(mux, ingest.purge)
 
 	return &proxy{
-		server: &http.Server{Handler: mux, ReadHeaderTimeout: readHeaderTimeout},
-		ingest: ingest,
+		metrics: provider,
+		server:  &http.Server{Handler: mux, ReadHeaderTimeout: readHeaderTimeout},
+		ingest:  ingest,
 	}, nil
+}
+
+func stopMetrics(provider *sdkmetric.MeterProvider) error {
+	if provider == nil {
+		return nil
+	}
+	return otelsetup.StopMetrics(provider)
 }
 
 func (p *proxy) close() {
@@ -98,12 +115,14 @@ func (p *proxy) shutdown() error {
 	if shutdownErr := p.server.Shutdown(shutdownCtx); shutdownErr != nil {
 		err = errors.Join(err, fmt.Errorf("shut down server: %w", shutdownErr))
 	}
+	err = errors.Join(err, stopMetrics(p.metrics))
+	p.metrics = nil
 	return err
 }
 
 func (p *proxy) run(ctx context.Context, cfg *config.Config, ln listeners) error {
 	if cfg.TracingEnabled {
-		provider, err := otelsetup.Start(ctx, "loco-obs-proxy", buildinfo.Version(version))
+		provider, err := otelsetup.Start(ctx, serviceName, buildinfo.Version(version))
 		if err != nil {
 			return err
 		}

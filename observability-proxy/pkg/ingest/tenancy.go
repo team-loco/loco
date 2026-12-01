@@ -7,7 +7,6 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/prometheus/client_golang/prometheus"
 	"go.opentelemetry.io/collector/pdata/pcommon"
 	"go.opentelemetry.io/collector/pdata/plog"
 	"go.opentelemetry.io/collector/pdata/pmetric"
@@ -27,21 +26,7 @@ const (
 	rejectionMessagePrefix = "rejected records this cluster may not write: "
 	rejectionSeparator     = ", "
 	rejectionCountSep      = "="
-
-	rejectedRecordsMetric = "loco_ingest_rejected_records_total"
-	rejectedRecordsHelp   = "Telemetry records dropped because the sending cluster may not write them to their tenant."
-	clusterLabel          = "cluster"
-	reasonLabel           = "reason"
 )
-
-func newRejectedRecords(registerer prometheus.Registerer) *prometheus.CounterVec {
-	counter := prometheus.NewCounterVec(
-		prometheus.CounterOpts{Name: rejectedRecordsMetric, Help: rejectedRecordsHelp},
-		[]string{clusterLabel, reasonLabel},
-	)
-	registerer.MustRegister(counter)
-	return counter
-}
 
 type tenancyFilter struct {
 	ctx       context.Context
@@ -91,12 +76,6 @@ func (f *tenancyFilter) message() string {
 		parts = append(parts, string(reason)+rejectionCountSep+count)
 	}
 	return rejectionMessagePrefix + strings.Join(parts, rejectionSeparator)
-}
-
-func (f *tenancyFilter) record(counter *prometheus.CounterVec) {
-	for reason, count := range f.counts {
-		counter.WithLabelValues(f.admission.ClusterID, string(reason)).Add(float64(count))
-	}
 }
 
 // stamp sets the cluster and the days to keep each resource's records of one signal, replacing
@@ -212,6 +191,9 @@ func (f *tenancyFilter) metrics(metrics pmetric.Metrics) {
 		resource := resourceMetrics.Resource()
 		resourceMetrics.ScopeMetrics().RemoveIf(func(scopeMetrics pmetric.ScopeMetrics) bool {
 			scopeMetrics.Metrics().RemoveIf(func(metric pmetric.Metric) bool {
+				if !f.admission.controlPlane {
+					removePointAttribute(metric, clusterAttribute)
+				}
 				return f.metricEmptied(resource, metric)
 			})
 			return scopeMetrics.Metrics().Len() == 0
@@ -253,5 +235,33 @@ func (f *tenancyFilter) metricEmptied(resource pcommon.Resource, metric pmetric.
 		return false
 	default:
 		return false
+	}
+}
+
+// removePointAttribute deletes key from every data point of metric; only the proxy's own metrics name
+// a sending cluster on their data points.
+func removePointAttribute(metric pmetric.Metric, key string) {
+	switch metric.Type() {
+	case pmetric.MetricTypeGauge:
+		for _, point := range metric.Gauge().DataPoints().All() {
+			point.Attributes().Remove(key)
+		}
+	case pmetric.MetricTypeSum:
+		for _, point := range metric.Sum().DataPoints().All() {
+			point.Attributes().Remove(key)
+		}
+	case pmetric.MetricTypeHistogram:
+		for _, point := range metric.Histogram().DataPoints().All() {
+			point.Attributes().Remove(key)
+		}
+	case pmetric.MetricTypeExponentialHistogram:
+		for _, point := range metric.ExponentialHistogram().DataPoints().All() {
+			point.Attributes().Remove(key)
+		}
+	case pmetric.MetricTypeSummary:
+		for _, point := range metric.Summary().DataPoints().All() {
+			point.Attributes().Remove(key)
+		}
+	case pmetric.MetricTypeEmpty:
 	}
 }

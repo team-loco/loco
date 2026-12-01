@@ -13,7 +13,7 @@ import (
 	"connectrpc.com/connect/v2"
 	"github.com/ClickHouse/clickhouse-go/v2"
 	"github.com/ClickHouse/clickhouse-go/v2/lib/driver"
-	"github.com/prometheus/client_golang/prometheus"
+	"go.opentelemetry.io/otel/metric"
 	"go.uber.org/zap"
 	"go.uber.org/zap/zapcore"
 	"google.golang.org/grpc"
@@ -49,8 +49,12 @@ func newIngestServer(
 	cfg *config.Config,
 	lock *migrationlock.Lock,
 	proxyVersion string,
-	registerer prometheus.Registerer,
+	meters metric.MeterProvider,
 ) (*ingestServer, error) {
+	telemetry, err := ingest.NewTelemetry(meters.Meter(ingest.MeterName))
+	if err != nil {
+		return nil, err
+	}
 	probe, err := openConn(cfg, ingestProbeConns)
 	if err != nil {
 		return nil, err
@@ -70,13 +74,13 @@ func newIngestServer(
 	encoder := zapcore.NewJSONEncoder(zap.NewProductionEncoderConfig())
 	core := zapcore.NewCore(encoder, zapcore.Lock(os.Stdout), zapcore.InfoLevel)
 	logger := zap.New(core)
-	writer, err := ingest.NewWriter(context.Background(), cfg.Ingest(proxyVersion), logger)
+	writer, err := ingest.NewWriter(context.Background(), cfg.Ingest(proxyVersion), logger, meters)
 	if err != nil {
 		closeConn(probe)
 		closeConn(purgeConn)
 		return nil, err
 	}
-	service := ingest.NewService(writer.Consumers(), gate, cfg.IngestService(), registerer)
+	service := ingest.NewService(writer.Consumers(), gate, cfg.IngestService(), telemetry)
 	server := &http.Server{
 		Handler:           service.Handler(),
 		ReadHeaderTimeout: readHeaderTimeout,

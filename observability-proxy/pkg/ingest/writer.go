@@ -12,7 +12,7 @@ import (
 	"go.opentelemetry.io/collector/exporter"
 	"go.opentelemetry.io/collector/exporter/exporterhelper"
 	"go.opentelemetry.io/collector/pdata/pcommon"
-	metricnoop "go.opentelemetry.io/otel/metric/noop"
+	"go.opentelemetry.io/otel/metric"
 	tracenoop "go.opentelemetry.io/otel/trace/noop"
 	"go.uber.org/zap"
 )
@@ -68,7 +68,7 @@ func exporterConfig(factory exporter.Factory, cfg Config) (*clickhouseexporter.C
 	return exporterCfg, nil
 }
 
-func NewWriter(ctx context.Context, cfg Config, logger *zap.Logger) (*Writer, error) {
+func NewWriter(ctx context.Context, cfg Config, logger *zap.Logger, meters metric.MeterProvider) (*Writer, error) {
 	factory := clickhouseexporter.NewFactory()
 	exporterCfg, err := exporterConfig(factory, cfg)
 	if err != nil {
@@ -77,7 +77,7 @@ func NewWriter(ctx context.Context, cfg Config, logger *zap.Logger) (*Writer, er
 	telemetry := component.TelemetrySettings{
 		Logger:         logger,
 		TracerProvider: tracenoop.NewTracerProvider(),
-		MeterProvider:  metricnoop.NewMeterProvider(),
+		MeterProvider:  meters,
 		Resource:       pcommon.NewResource(),
 	}
 	settings := exporter.Settings{

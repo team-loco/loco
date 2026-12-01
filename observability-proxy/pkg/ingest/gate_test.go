@@ -11,7 +11,6 @@ import (
 
 	"github.com/go-jose/go-jose/v4"
 	"github.com/go-jose/go-jose/v4/jwt"
-	"github.com/prometheus/client_golang/prometheus/testutil"
 	"go.opentelemetry.io/collector/consumer"
 	"go.opentelemetry.io/collector/pdata/pcommon"
 	"go.opentelemetry.io/collector/pdata/plog"
@@ -20,6 +19,7 @@ import (
 	"go.opentelemetry.io/collector/pdata/pmetric/pmetricotlp"
 	"go.opentelemetry.io/collector/pdata/ptrace"
 	"go.opentelemetry.io/collector/pdata/ptrace/ptraceotlp"
+	"go.opentelemetry.io/otel/attribute"
 	"google.golang.org/genproto/googleapis/rpc/errdetails"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/metadata"
@@ -381,9 +381,10 @@ func requireRejectionMetrics(t *testing.T, service *Service, factor int) {
 		rejectNotPlaced:       wantNotPlaced,
 		rejectOutsideOfWindow: wantOutside,
 	} {
-		counter := service.rejected.WithLabelValues(testClusterID, string(reason))
-		if got := testutil.ToFloat64(counter); got != float64(want*factor) {
-			t.Errorf("%s{%s} = %v, want %d", rejectedRecordsMetric, reason, got, want*factor)
+		got := counterValue(t, service, rejectedMetric, senderKey.String(testClusterID),
+			attribute.String(reasonKey, string(reason)))
+		if got != int64(want*factor) {
+			t.Errorf("%s{%s} = %d, want %d", rejectedMetric, reason, got, want*factor)
 		}
 	}
 }
@@ -573,9 +574,10 @@ func TestTenancyFilterDropsRecordsOfResourcesOutsideTheirWorkspace(t *testing.T)
 	if len(captured.logs) != 1 || captured.logs[0].LogRecordCount() != 2 {
 		t.Fatalf("stored %v, want the live resource's and the workspace's records", captured.logs)
 	}
-	counter := service.rejected.WithLabelValues(testClusterID, string(rejectNoResource))
-	if got := testutil.ToFloat64(counter); got != 2 {
-		t.Fatalf("%s{%s} = %v, want 2", rejectedRecordsMetric, rejectNoResource, got)
+	got := counterValue(t, service, rejectedMetric, senderKey.String(testClusterID),
+		attribute.String(reasonKey, string(rejectNoResource)))
+	if got != 2 {
+		t.Fatalf("%s{%s} = %d, want 2", rejectedMetric, rejectNoResource, got)
 	}
 }
 

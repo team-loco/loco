@@ -6,7 +6,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/prometheus/client_golang/prometheus/testutil"
 	"go.opentelemetry.io/collector/pdata/pcommon"
 	"go.opentelemetry.io/collector/pdata/plog"
 	"go.opentelemetry.io/collector/pdata/plog/plogotlp"
@@ -14,6 +13,7 @@ import (
 	"go.opentelemetry.io/collector/pdata/pmetric/pmetricotlp"
 	"go.opentelemetry.io/collector/pdata/ptrace"
 	"go.opentelemetry.io/collector/pdata/ptrace/ptraceotlp"
+	"go.opentelemetry.io/otel/attribute"
 
 	"github.com/team-loco/loco/internal/bearer"
 	"github.com/team-loco/loco/internal/systemtenant"
@@ -196,10 +196,10 @@ func TestClusterPlatformRecordsLandInTheSystemTenantAndNeverInAWorkspace(t *test
 	requireSystemTenant(t, captured.logs[0].ResourceLogs().At(0).Resource(), testClusterID)
 	requireSystemTenant(t, captured.traces[0].ResourceSpans().At(0).Resource(), testClusterID)
 	requireSystemTenant(t, captured.metrics[0].ResourceMetrics().At(0).Resource(), testClusterID)
-	if got := testutil.ToFloat64(
-		service.rejected.WithLabelValues(testClusterID, string(rejectPlatformTenant)),
-	); got != 3 {
-		t.Fatalf("%s{%s} = %v, want 3", rejectedRecordsMetric, rejectPlatformTenant, got)
+	got := counterValue(t, service, rejectedMetric, senderKey.String(testClusterID),
+		attribute.String(reasonKey, string(rejectPlatformTenant)))
+	if got != 3 {
+		t.Fatalf("%s{%s} = %d, want 3", rejectedMetric, rejectPlatformTenant, got)
 	}
 }
 

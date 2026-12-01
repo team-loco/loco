@@ -403,3 +403,53 @@ func TestSystemMetricsGroupByClusterAndPod(t *testing.T) {
 		return nil
 	})
 }
+
+// TestCollectorsReportTheirOwnMetrics checks that each of the cluster's collectors sends its queue metrics through
+// its platform pipeline, landing under the system tenant stamped with that cluster.
+func TestCollectorsReportTheirOwnMetrics(t *testing.T) {
+	t.Parallel()
+	waitCount(t, "the node, workload and cluster collectors' queue sizes", fmt.Sprintf(
+		"SELECT uniqExact(ServiceName) FROM otel_metrics_gauge WHERE WorkspaceId = '%s' "+
+			"AND MetricName = 'otelcol_exporter_queue_size' AND ResourceAttributes['loco.cluster.id'] = '%s' "+
+			"AND ServiceName IN ('node-collector', 'workload-collector', 'cluster-collector')",
+		systemtenant.WorkspaceID, p.ClusterID,
+	), func(count int) bool { return count == 3 })
+}
+
+// TestProxyMetricsNameTheSendingCluster checks that the proxy's own ingest metrics name the cluster that sent the
+// records on each data point, while their resource names the proxy's control plane.
+func TestProxyMetricsNameTheSendingCluster(t *testing.T) {
+	t.Parallel()
+	for metric, table := range map[string]string{
+		"loco.ingest.records":             "otel_metrics_sum",
+		"loco.ingest.since_last_received": "otel_metrics_gauge",
+	} {
+		waitCount(t, "the proxy's "+metric+" for this cluster", fmt.Sprintf(
+			"SELECT count() FROM %s WHERE WorkspaceId = '%s' AND ServiceName = 'loco-obs-proxy' "+
+				"AND MetricName = '%s' AND Attributes['loco.cluster.id'] = '%s' "+
+				"AND ResourceAttributes['loco.cluster.id'] = '%s'",
+			table, systemtenant.WorkspaceID, metric, p.ClusterID, systemtenant.ControlPlaneClusterID,
+		), func(count int) bool { return count > 0 })
+	}
+}
+
+// TestWorkerKubernetesMetricsAreStoredOnce checks that node metrics the platform pipeline stores under the system
+// tenant are not also stored as rows of no workspace.
+func TestWorkerKubernetesMetricsAreStoredOnce(t *testing.T) {
+	t.Parallel()
+	for _, metric := range []string{"k8s.node.cpu.usage", "k8s.node.allocatable_cpu"} {
+		filter := fmt.Sprintf("MetricName = '%s' AND ResourceAttributes['loco.cluster.id'] = '%s'", metric, p.ClusterID)
+		waitCount(t, metric+" under the system tenant", fmt.Sprintf(
+			"SELECT count() FROM otel_metrics_gauge WHERE WorkspaceId = '%s' AND %s", systemtenant.WorkspaceID, filter,
+		), func(count int) bool { return count > 0 })
+		count, err := p.ClickHouseCount(t.Context(), fmt.Sprintf(
+			"SELECT count() FROM otel_metrics_gauge WHERE WorkspaceId = '' AND %s", filter,
+		))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if count != 0 {
+			t.Fatalf("%s: %d rows of no workspace, want none", metric, count)
+		}
+	}
+}

@@ -12,7 +12,6 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/prometheus/client_golang/prometheus"
 	"go.opentelemetry.io/collector/consumer"
 	"go.opentelemetry.io/collector/consumer/consumererror"
 	"go.opentelemetry.io/collector/pdata/plog"
@@ -68,7 +67,7 @@ type Service struct {
 	maxRequestBytes int
 	gate            *Gate
 	retryAfter      time.Duration
-	rejected        *prometheus.CounterVec
+	telemetry       *Telemetry
 }
 
 type ServiceConfig struct {
@@ -76,13 +75,13 @@ type ServiceConfig struct {
 	RetryAfter      time.Duration
 }
 
-func NewService(consumers Consumers, gate *Gate, cfg ServiceConfig, registerer prometheus.Registerer) *Service {
+func NewService(consumers Consumers, gate *Gate, cfg ServiceConfig, telemetry *Telemetry) *Service {
 	return &Service{
 		consumers:       consumers,
 		maxRequestBytes: cfg.MaxRequestBytes,
 		gate:            gate,
 		retryAfter:      cfg.RetryAfter,
-		rejected:        newRejectedRecords(registerer),
+		telemetry:       telemetry,
 	}
 }
 
@@ -97,11 +96,13 @@ type otlpResponse interface {
 // signal describes one OTLP signal so a single export path serves logs, traces and metrics.
 type signal[Req otlpRequest, Resp otlpResponse, Payload any] struct {
 	name        string
+	signal      string
 	newRequest  func() Req
 	newResponse func() Resp
 	payload     func(Req) Payload
 	filter      func(*tenancyFilter, Payload)
 	count       func(Payload) int
+	size        func(Payload) int
 	consume     func(context.Context, Payload) error
 	reject      func(Resp, int64, string)
 }
@@ -109,11 +110,13 @@ type signal[Req otlpRequest, Resp otlpResponse, Payload any] struct {
 func (s *Service) logsSignal() signal[plogotlp.ExportRequest, plogotlp.ExportResponse, plog.Logs] {
 	return signal[plogotlp.ExportRequest, plogotlp.ExportResponse, plog.Logs]{
 		name:        "ingest.logs",
+		signal:      "logs",
 		newRequest:  plogotlp.NewExportRequest,
 		newResponse: plogotlp.NewExportResponse,
 		payload:     plogotlp.ExportRequest.Logs,
 		filter:      (*tenancyFilter).logs,
 		count:       plog.Logs.LogRecordCount,
+		size:        (&plog.ProtoMarshaler{}).LogsSize,
 		consume: func(ctx context.Context, logs plog.Logs) error {
 			normalizeLogs(logs)
 			return s.consumers.Logs.ConsumeLogs(ctx, logs)
@@ -128,11 +131,13 @@ func (s *Service) logsSignal() signal[plogotlp.ExportRequest, plogotlp.ExportRes
 func (s *Service) tracesSignal() signal[ptraceotlp.ExportRequest, ptraceotlp.ExportResponse, ptrace.Traces] {
 	return signal[ptraceotlp.ExportRequest, ptraceotlp.ExportResponse, ptrace.Traces]{
 		name:        "ingest.traces",
+		signal:      "traces",
 		newRequest:  ptraceotlp.NewExportRequest,
 		newResponse: ptraceotlp.NewExportResponse,
 		payload:     ptraceotlp.ExportRequest.Traces,
 		filter:      (*tenancyFilter).traces,
 		count:       ptrace.Traces.SpanCount,
+		size:        (&ptrace.ProtoMarshaler{}).TracesSize,
 		consume:     s.consumers.Traces.ConsumeTraces,
 		reject: func(response ptraceotlp.ExportResponse, rejected int64, message string) {
 			response.PartialSuccess().SetRejectedSpans(rejected)
@@ -144,11 +149,13 @@ func (s *Service) tracesSignal() signal[ptraceotlp.ExportRequest, ptraceotlp.Exp
 func (s *Service) metricsSignal() signal[pmetricotlp.ExportRequest, pmetricotlp.ExportResponse, pmetric.Metrics] {
 	return signal[pmetricotlp.ExportRequest, pmetricotlp.ExportResponse, pmetric.Metrics]{
 		name:        "ingest.metrics",
+		signal:      "metrics",
 		newRequest:  pmetricotlp.NewExportRequest,
 		newResponse: pmetricotlp.NewExportResponse,
 		payload:     pmetricotlp.ExportRequest.Metrics,
 		filter:      (*tenancyFilter).metrics,
 		count:       pmetric.Metrics.DataPointCount,
+		size:        (&pmetric.ProtoMarshaler{}).MetricsSize,
 		consume:     s.consumers.Metrics.ConsumeMetrics,
 		reject: func(response pmetricotlp.ExportResponse, rejected int64, message string) {
 			response.PartialSuccess().SetRejectedDataPoints(rejected)
@@ -179,7 +186,8 @@ func export[Req otlpRequest, Resp otlpResponse, Payload any](
 	if rejected := filter.rejected(); rejected > 0 {
 		sig.reject(response, rejected, filter.message())
 	}
-	if sig.count(payload) > 0 {
+	records := sig.count(payload)
+	if records > 0 {
 		var span trace.Span
 		// System telemetry may contain the proxy's own spans. Only workload batches
 		// produce telemetry, so exporting a span back through ingest ends here.
@@ -190,7 +198,10 @@ func export[Req otlpRequest, Resp otlpResponse, Payload any](
 					attribute.Int64("loco.ingest.rejected_records", filter.rejected())))
 			defer span.End()
 		}
-		if err := sig.consume(ctx, payload); err != nil {
+		started := time.Now()
+		err := sig.consume(ctx, payload)
+		s.telemetry.inserted(ctx, admission.ClusterID, sig.signal, started, err)
+		if err != nil {
 			if span != nil {
 				span.RecordError(err)
 				span.SetStatus(otelcodes.Error, "telemetry storage unavailable")
@@ -198,7 +209,8 @@ func export[Req otlpRequest, Resp otlpResponse, Payload any](
 			return response, err
 		}
 	}
-	filter.record(s.rejected)
+	s.telemetry.rejectedRecords(ctx, admission.ClusterID, filter.counts)
+	s.telemetry.accepted(ctx, admission.ClusterID, sig.signal, records, sig.size(payload))
 	return response, nil
 }
 
@@ -250,33 +262,34 @@ func exportHandler[Req otlpRequest, Resp otlpResponse, Payload any](
 ) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if err := checkContentType(r.Header.Get("Content-Type")); err != nil {
+			s.telemetry.refused(r.Context(), "", http.StatusUnsupportedMediaType, err)
 			s.writeHTTPError(w, http.StatusUnsupportedMediaType, codes.InvalidArgument, err)
 			return
 		}
 		admission, err := s.gate.Admit(r.Context(), r.Header.Get(authorizationHeader))
 		if err != nil {
-			s.writeFailure(r.Context(), w, err)
+			s.writeFailure(r.Context(), w, "", err)
 			return
 		}
 		body, err := s.readBody(r)
 		if err != nil {
-			s.writeFailure(r.Context(), w, err)
+			s.writeFailure(r.Context(), w, admission.ClusterID, err)
 			return
 		}
 		request := sig.newRequest()
 		if decodeErr := request.UnmarshalProto(body); decodeErr != nil {
 			decodeFailure := consumererror.NewPermanent(fmt.Errorf("decode request: %w", decodeErr))
-			s.writeFailure(r.Context(), w, decodeFailure)
+			s.writeFailure(r.Context(), w, admission.ClusterID, decodeFailure)
 			return
 		}
 		response, err := export(r.Context(), s, sig, admission, request)
 		if err != nil {
-			s.writeFailure(r.Context(), w, err)
+			s.writeFailure(r.Context(), w, admission.ClusterID, err)
 			return
 		}
 		payload, err := response.MarshalProto()
 		if err != nil {
-			s.writeFailure(r.Context(), w, fmt.Errorf("encode response: %w", err))
+			s.writeFailure(r.Context(), w, admission.ClusterID, fmt.Errorf("encode response: %w", err))
 			return
 		}
 		w.Header().Set("Content-Type", protobufContentType)
@@ -339,9 +352,10 @@ func logExportFailure(ctx context.Context, err, public error, attrs ...any) {
 	slog.Log(ctx, level, "OTLP export failed", append([]any{"error", err, feedbackLogAttribute, true}, attrs...)...)
 }
 
-func (s *Service) writeFailure(ctx context.Context, w http.ResponseWriter, err error) {
+func (s *Service) writeFailure(ctx context.Context, w http.ResponseWriter, cluster string, err error) {
 	httpStatus, code, public := publicError(err)
 	logExportFailure(ctx, err, public, "status", httpStatus)
+	s.telemetry.refused(ctx, cluster, httpStatus, public)
 	s.writeHTTPError(w, httpStatus, code, public)
 }
 
@@ -362,9 +376,10 @@ func (s *Service) writeHTTPError(w http.ResponseWriter, httpStatus int, code cod
 	}
 }
 
-func (s *Service) grpcError(ctx context.Context, err error) error {
-	_, code, public := publicError(err)
+func (s *Service) grpcError(ctx context.Context, cluster string, err error) error {
+	httpStatus, code, public := publicError(err)
 	logExportFailure(ctx, err, public, "code", code.String())
+	s.telemetry.refused(ctx, cluster, httpStatus, public)
 	return s.status(code, public).Err()
 }
 
@@ -387,11 +402,11 @@ func grpcExport[Req otlpRequest, Resp otlpResponse, Payload any](
 	return func(ctx context.Context, request Req) (Resp, error) {
 		admission, err := s.admitGRPC(ctx)
 		if err != nil {
-			return sig.newResponse(), s.grpcError(ctx, err)
+			return sig.newResponse(), s.grpcError(ctx, "", err)
 		}
 		response, err := export(ctx, s, sig, admission, request)
 		if err != nil {
-			return response, s.grpcError(ctx, err)
+			return response, s.grpcError(ctx, admission.ClusterID, err)
 		}
 		return response, nil
 	}

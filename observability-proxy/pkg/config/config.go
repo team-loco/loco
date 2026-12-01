@@ -35,6 +35,7 @@ const (
 
 type Config struct {
 	TracingEnabled  bool
+	MetricsEnabled  bool
 	Port            int
 	ControlPlaneURL string
 	ClickHouseDB    string
@@ -67,8 +68,10 @@ type Config struct {
 func Load() *Config {
 	endpoint := envconfig.String("OTEL_EXPORTER_OTLP_ENDPOINT", "")
 	tracesEndpoint := envconfig.String("OTEL_EXPORTER_OTLP_TRACES_ENDPOINT", "")
+	metricsEndpoint := envconfig.String("OTEL_EXPORTER_OTLP_METRICS_ENDPOINT", "")
 	cfg := &Config{
 		TracingEnabled:  endpoint != "" || tracesEndpoint != "",
+		MetricsEnabled:  endpoint != "" || metricsEndpoint != "",
 		Port:            requiredIntEnv("PORT"),
 		ControlPlaneURL: requiredStringEnv("CONTROL_PLANE_URL"),
 		ClickHouseDB:    requiredIdentifierEnv("CLICKHOUSE_DB"),

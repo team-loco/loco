@@ -1,10 +1,13 @@
 package ingest
 
 import (
+	"sync"
 	"testing"
 	"time"
 
-	"github.com/prometheus/client_golang/prometheus"
+	"go.opentelemetry.io/otel/attribute"
+	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
+	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 
 	"github.com/team-loco/loco/internal/bearer"
 	"github.com/team-loco/loco/internal/ingesttoken"
@@ -79,9 +82,79 @@ func (c *controlPlane) gate() *Gate {
 	})
 }
 
+// serviceReaders holds the reader of each test service's meter provider.
+var serviceReaders sync.Map
+
 func newGatedService(consumers Consumers, cp *controlPlane) *Service {
 	cfg := ServiceConfig{MaxRequestBytes: testMaxRequestBytes, RetryAfter: testRetryAfter}
-	return NewService(consumers, cp.gate(), cfg, prometheus.NewRegistry())
+	reader := sdkmetric.NewManualReader()
+	telemetry, err := NewTelemetry(sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader)).Meter(MeterName))
+	if err != nil {
+		cp.t.Fatal(err)
+	}
+	service := NewService(consumers, cp.gate(), cfg, telemetry)
+	serviceReaders.Store(service, reader)
+	return service
+}
+
+// collect reads the metrics the service has recorded.
+func collect(t *testing.T, service *Service) metricdata.ResourceMetrics {
+	t.Helper()
+	value, _ := serviceReaders.Load(service)
+	reader, ok := value.(*sdkmetric.ManualReader)
+	if !ok {
+		t.Fatal("service was not made by newGatedService")
+	}
+	var collected metricdata.ResourceMetrics
+	if err := reader.Collect(t.Context(), &collected); err != nil {
+		t.Fatal(err)
+	}
+	return collected
+}
+
+// metricPoints returns the data points of the service's metric name whose attributes include want.
+func metricPoints(
+	t *testing.T,
+	service *Service,
+	name string,
+	want ...attribute.KeyValue,
+) []metricdata.DataPoint[int64] {
+	t.Helper()
+	collected := collect(t, service)
+	var points []metricdata.DataPoint[int64]
+	for _, scope := range collected.ScopeMetrics {
+		for _, m := range scope.Metrics {
+			sum, ok := m.Data.(metricdata.Sum[int64])
+			if m.Name != name || !ok {
+				continue
+			}
+			for _, point := range sum.DataPoints {
+				if hasAttributes(point.Attributes, want) {
+					points = append(points, point)
+				}
+			}
+		}
+	}
+	return points
+}
+
+// counterValue sums the service's counter name over the data points whose attributes include want.
+func counterValue(t *testing.T, service *Service, name string, want ...attribute.KeyValue) int64 {
+	t.Helper()
+	var total int64
+	for _, point := range metricPoints(t, service, name, want...) {
+		total += point.Value
+	}
+	return total
+}
+
+func hasAttributes(set attribute.Set, want []attribute.KeyValue) bool {
+	for _, kv := range want {
+		if value, ok := set.Value(kv.Key); !ok || value != kv.Value {
+			return false
+		}
+	}
+	return true
 }
 
 func newPlacedControlPlane(t *testing.T) *controlPlane {

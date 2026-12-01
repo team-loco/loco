@@ -23,6 +23,7 @@ import (
 	"go.opentelemetry.io/collector/pdata/pmetric/pmetricotlp"
 	"go.opentelemetry.io/collector/pdata/ptrace"
 	"go.opentelemetry.io/collector/pdata/ptrace/ptraceotlp"
+	metricnoop "go.opentelemetry.io/otel/metric/noop"
 	"go.uber.org/zap/zaptest"
 	"go.yaml.in/yaml/v3"
 	"google.golang.org/grpc"
@@ -158,7 +159,7 @@ func (f *ingestFixture) writer(t *testing.T) *Writer {
 		DialTimeout: testDialTimeout,
 		Version:     "test",
 	}
-	writer, err := NewWriter(t.Context(), cfg, zaptest.NewLogger(t))
+	writer, err := NewWriter(t.Context(), cfg, zaptest.NewLogger(t), metricnoop.NewMeterProvider())
 	if err != nil {
 		t.Fatalf("NewWriter: %v", err)
 	}

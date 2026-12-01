@@ -42,10 +42,10 @@ def test_control_plane_log_opt_out_keeps_node_metrics_cluster_state_and_events()
     )
     node = control_plane_config(documents, "node-collector")
     cluster = control_plane_config(documents, "cluster-collector")
-    assert set(node["service"]["pipelines"]) == {"metrics"}
-    assert set(node["receivers"]) == {"kubeletstats"}
-    assert set(cluster["service"]["pipelines"]) == {"metrics", "logs"}
-    assert set(cluster["receivers"]) == {"k8s_cluster", "k8sobjects"}
+    assert set(node["service"]["pipelines"]) == {"metrics", "metrics/self"}
+    assert set(node["receivers"]) == {"kubeletstats", "otlp/self"}
+    assert set(cluster["service"]["pipelines"]) == {"metrics", "logs", "metrics/self"}
+    assert set(cluster["receivers"]) == {"k8s_cluster", "k8sobjects", "otlp/self"}
     assert any(document["kind"] == "DaemonSet" for document in documents)
 
 
@@ -86,14 +86,14 @@ def test_control_plane_collector_delegation_retains_sdk_exports():
         (
             "node-collector",
             "nodeCollector",
-            {"file_log", "kubeletstats"},
-            {"logs", "metrics"},
+            {"file_log", "kubeletstats", "otlp/self"},
+            {"logs", "metrics", "metrics/self"},
         ),
         (
             "cluster-collector",
             "clusterCollector",
-            {"k8s_cluster", "k8sobjects"},
-            {"logs", "metrics"},
+            {"k8s_cluster", "k8sobjects", "otlp/self"},
+            {"logs", "metrics", "metrics/self"},
         ),
     ],
 )
@@ -369,3 +369,43 @@ def test_platform_log_exclusions_use_storage_identity_and_host_rules(
     assert received == expected
     rules = "custom host rules" if custom else "shipped defaults"
     print(f"{chart}: {rules}; exported bodies: {received}")
+
+
+def test_control_plane_collectors_send_their_own_metrics_to_the_system_ingest():
+    documents = render_chart(
+        "loco-control-plane",
+        {"platformTelemetry": {"enabled": True, "region": "test-region"}},
+    )
+    for name in ("node-collector", "cluster-collector"):
+        config = control_plane_config(documents, name)
+        receiver = config["receivers"]["otlp/self"]["protocols"]["http"]["endpoint"]
+        (reader,) = config["service"]["telemetry"]["metrics"]["readers"]
+        assert (
+            reader["periodic"]["exporter"]["otlp"]["endpoint"]
+            == f"http://{receiver}/v1/metrics"
+        )
+        pipeline = config["service"]["pipelines"]["metrics/self"]
+        assert pipeline["receivers"] == ["otlp/self"]
+        assert pipeline["processors"][-1] == "resource/platform"
+        assert pipeline["exporters"] == ["otlp_http"]
+        resource = {
+            item["name"]: item["value"]
+            for item in config["service"]["telemetry"]["resource"]["attributes"]
+        }
+        assert resource["service.name"] == name
+    gateway = next(
+        document["data"]["config.yaml"]
+        for document in documents
+        if document["kind"] == "ConfigMap"
+        and document["metadata"]["name"] == "loco-control-plane-gateway-tracing"
+    )
+    telemetry = json.loads(
+        subprocess.check_output(["yq", "-o=json", ".", "-"], input=gateway, text=True)
+    )["service"]["telemetry"]
+    (reader,) = telemetry["metrics"]["readers"]
+    exporter = reader["periodic"]["exporter"]["otlp"]
+    http_port = chart_values("loco-control-plane")["obsProxy"]["ingest"]["httpPort"]
+    assert exporter["endpoint"] == f"http://127.0.0.1:{http_port}/v1/metrics"
+    assert exporter["headers"] == [
+        {"name": "Authorization", "value": "Bearer ${env:SYSTEM_INGEST_TOKEN}"}
+    ]
