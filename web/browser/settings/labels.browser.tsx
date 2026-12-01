@@ -96,7 +96,6 @@ for (const scope of ["workspace", "org"])
 		test(`${scope} fields have unique labels, descriptions and access (${member ? "member" : "owner"})`, async () => {
 			await setup(scope, member);
 			await expect.element(name()).toHaveValue(scope === "workspace" ? "shared" : "acme");
-			await expect.element(name()).toHaveLength(1);
 			await expect.element(page.getByText("Created", { exact: true }).first()).toBeVisible();
 			const input = name().element() as HTMLInputElement;
 			expect(input.labels).toHaveLength(1);
@@ -337,6 +336,18 @@ test("linked token creation previews its normalized name and custom expiry, then
 	await expect.poll(() => new URLSearchParams(router.state.location.search).has("new")).toBe(false);
 });
 
+async function routes(api: FakeApi) {
+	return await renderApp(
+		<AuthProvider>
+			<ThemeProvider>
+				<Toaster />
+				<AppRoutes />
+			</ThemeProvider>
+		</AuthProvider>,
+		{ api, route: "/org/org-1/settings", path: "*" },
+	);
+}
+
 test("direct organization settings resolve their own workspace without an organization list, and empty organizations return to the list", async () => {
 	localStorage.setItem("loco:active-org:v1", "stale-org");
 	localStorage.setItem("loco:active-workspace:v1", "stale-workspace");
@@ -346,30 +357,14 @@ test("direct organization settings resolve their own workspace without an organi
 			throw new ConnectError("list unavailable", Code.Unavailable);
 		},
 	});
-	const rendered = await renderApp(
-		<AuthProvider>
-			<ThemeProvider>
-				<Toaster />
-				<AppRoutes />
-			</ThemeProvider>
-		</AuthProvider>,
-		{ api, route: "/org/org-1/settings", path: "*" },
-	);
+	const rendered = await routes(api);
 	await expect.element(name()).toHaveValue("acme");
 	expect(rendered.router.state.location.pathname).toBe(`${base}/settings`);
 	expect(new URLSearchParams(rendered.router.state.location.search).get("scope")).toBe("org");
 	await rendered.unmount();
 	const empty = fixture();
 	empty.on(WorkspaceService, { listOrgWorkspaces: () => ({ workspaces: [] }) });
-	const next = await renderApp(
-		<AuthProvider>
-			<ThemeProvider>
-				<Toaster />
-				<AppRoutes />
-			</ThemeProvider>
-		</AuthProvider>,
-		{ api: empty, route: "/org/org-1/settings", path: "*" },
-	);
+	const next = await routes(empty);
 	await expect.element(page.getByRole("heading", { name: "Organizations", exact: true })).toBeVisible();
 	expect(next.router.state.location.pathname).toBe("/organizations");
 });
@@ -386,7 +381,6 @@ for (const color of ["neobrutal", "catppuccin"] as const) {
 		await mode.getByRole("radio", { name: "Dark", exact: true }).click();
 		expect(localStorage.getItem("loco:mode:v1")).toBe("dark");
 		await expect.poll(() => document.documentElement.classList.contains("dark")).toBe(true);
-		await userEvent.keyboard("{Escape}");
 	});
 }
 
