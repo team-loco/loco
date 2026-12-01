@@ -1,0 +1,127 @@
+import { Code, ConnectError } from "@connectrpc/connect";
+import { DeploymentService } from "@gen/loco/deployment/v1/deployment_pb";
+import { ResourceService } from "@gen/loco/resource/v1/resource_pb";
+import { EnvironmentService } from "@gen/loco/environment/v1/environment_pb";
+import { expect, test, vi } from "vitest";
+import { page } from "vitest/browser";
+import { draftsKey } from "@/lib/drafts";
+import { dashboardApi, deployments, longName, resources, setup } from "./dashboard-fixture";
+
+const desktop = [1280, 900] as const;
+const table = () => page.getByRole("table", { name: "Resources", exact: true });
+
+test("the dashboard bounds history and bucket queries and shows resource-relative deployment times", async () => {
+	const { api } = await setup("dashboard", desktop);
+	await expect.element(table().getByRole("row").filter({ hasText: longName })).toMatchTextContent(/1h ago$/);
+	await expect.element(page.getByText("now", { exact: true })).not.toBeInTheDocument();
+	await expect
+		.poll(() =>
+			api
+				.requests(DeploymentService, "queryDeploymentBuckets")
+				.some((r) => r.groupByResource && r.resourceIds.length > 0),
+		)
+		.toBe(true);
+	expect(api.requests(DeploymentService, "queryDeploymentBuckets").some((r) => r.bucketCount === 1)).toBe(true);
+	const listed = api.requests(DeploymentService, "listDeployments");
+	expect(listed.length).toBeGreaterThan(0);
+	for (const request of listed) {
+		expect(request.pageSize).toBe(10);
+		expect(request.startTime).toBeDefined();
+	}
+});
+
+test("a saved draft opens from its dashboard row menu", async () => {
+	localStorage.setItem(
+		draftsKey("org-1", "wks-1", "env-1"),
+		JSON.stringify([
+			{
+				id: "draft-1",
+				name: "draft-api",
+				slug: "draft-api",
+				image: "example.invalid/draft:1",
+				createdMs: Date.now(),
+				edits: {},
+			},
+		]),
+	);
+	const { router } = await setup("dashboard", desktop);
+	await table().getByRole("button", { name: "Actions for draft-api", exact: true }).click();
+	await page.getByRole("menuitem", { name: "Open draft", exact: true }).click();
+	await expect.poll(() => new URLSearchParams(router.state.location.search).get("draft")).toBe("draft-1");
+	await expect.element(page.getByRole("dialog", { name: "draft-api", exact: true })).toBeVisible();
+});
+
+test("clearing a no-match filter restores the dashboard resources", async () => {
+	const { router } = await setup("dashboard", desktop, dashboardApi(), "?env=production&q=zzz-none");
+	await expect.element(page.getByText("Nothing matches “zzz-none”.", { exact: false })).toBeVisible();
+	await page.getByRole("button", { name: "Clear filters", exact: true }).last().click();
+	await expect.element(table().getByRole("link", { name: longName, exact: true })).toBeVisible();
+	expect(new URLSearchParams(router.state.location.search).has("q")).toBe(false);
+});
+
+test("resource-list failure retries the dashboard", async () => {
+	let failing = true;
+	const api = dashboardApi().on(ResourceService, {
+		listWorkspaceResources: () => {
+			if (failing) throw new ConnectError("boom", Code.Internal);
+			return { resources, totalCount: resources.length };
+		},
+	});
+	await setup("dashboard", desktop, api);
+	const alert = page.getByRole("alert");
+	await expect.element(alert.getByRole("heading")).toHaveTextContent("Couldn’t load the dashboard");
+	failing = false;
+	await alert.getByRole("button", { name: "Retry", exact: true }).click();
+	await expect.element(table().getByRole("link", { name: longName, exact: true })).toBeVisible();
+});
+
+test("deployment-card failure copies its scope and retries without losing resources", async () => {
+	let failing = true;
+	const api = dashboardApi().on(DeploymentService, {
+		listDeployments: () => {
+			if (failing) throw new ConnectError("boom", Code.Internal);
+			return { deployments };
+		},
+	});
+	const write = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue();
+	try {
+		await setup("dashboard", desktop, api);
+		const card = page.getByRole("region", { name: "Deployments", exact: true });
+		const alert = card.getByRole("alert");
+		await expect.element(alert.getByRole("heading")).toHaveTextContent("Couldn’t load deployments");
+		await alert.getByRole("button", { name: "Copy details", exact: true }).click();
+		expect(write).toHaveBeenCalledWith(expect.stringContaining("Org: acme  Workspace: shared  Env: production"));
+		failing = false;
+		await alert.getByRole("button", { name: "Retry", exact: true }).click();
+		await expect.element(card.getByRole("table", { name: "Deployments", exact: true })).toBeVisible();
+		await expect.element(table()).toBeVisible();
+	} finally {
+		write.mockRestore();
+	}
+});
+
+test("an empty environment uses its display name and links to external documentation", async () => {
+	const api = dashboardApi()
+		.on(EnvironmentService, {
+			listEnvironments: () => ({
+				environments: [
+					{
+						id: "env-stage",
+						workspaceId: "wks-1",
+						slug: "staging",
+						name: "Staging",
+					},
+				],
+			}),
+		})
+		.on(ResourceService, {
+			listWorkspaceResources: () => ({ resources: [], totalCount: 0 }),
+		});
+	const { router } = await setup("dashboard", desktop, api, "?env=staging");
+	await expect.element(page.getByRole("heading", { name: "No resources", exact: true })).toBeVisible();
+	await expect.element(page.getByText("Staging", { exact: true }).last()).toBeVisible();
+	await expect
+		.element(page.getByRole("link", { name: "Read the docs", exact: true }))
+		.toHaveAttribute("target", "_blank");
+	expect(new URLSearchParams(router.state.location.search).get("env")).toBe("staging");
+});

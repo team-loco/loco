@@ -31,6 +31,7 @@
 7 invitations_ui
 7 oidc_ui
 6 workspace_retention_ui
+5 deployments_ui
 5 outside_changes_ui
 5 shell_flash_ui
 4 cli_device_ui
