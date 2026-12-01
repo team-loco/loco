@@ -267,8 +267,9 @@ message ListTelemetryFreshnessResponse {
   repeated ClusterFreshness clusters = 1;
 }
 
-// OrgTelemetryStorage is the disk one organization's telemetry takes. Each signal's disk is split across
-// organizations by the uncompressed bytes each wrote within retention.
+// OrgTelemetryStorage is the disk one organization's telemetry takes. Each table's disk is split across
+// organizations by the uncompressed bytes each wrote within retention, so every organization pays the table's
+// shared compression ratio.
 message OrgTelemetryStorage {
   // Empty for telemetry no organization owns: Loco's own and its clusters'.
   string org_id = 1;
@@ -282,9 +283,13 @@ message OrgTelemetryStorage {
 message ListOrgTelemetryStorageRequest {}
 
 message ListOrgTelemetryStorageResponse {
+  // The organizations whose telemetry takes the most disk, largest first.
   repeated OrgTelemetryStorage orgs = 1;
   // Disk every telemetry table takes.
   int64 total_bytes = 2;
+  // Disk held by rows no organization is counted for any more, purged or expired, until merges remove them;
+  // org_id and name are empty.
+  OrgTelemetryStorage unattributed = 3;
 }
 // When Loco last stored telemetry from one cluster.
 message ClusterFreshness {

@@ -30,11 +30,18 @@ func TestOrgTelemetryStorageNamesEachOrganization(t *testing.T) {
 	if len(orgs) != 2 {
 		t.Fatalf("organizations = %v, want the organization and the deleted one", orgs)
 	}
-	if orgs[0].GetOrgId() != org || orgs[0].GetName() == "" || orgs[0].GetLogBytes() == 0 {
-		t.Errorf("largest = %v, want organization %s by name with its log bytes", orgs[0], org)
+	named, deleted := orgs[0], orgs[1]
+	if named.GetOrgId() != org || deleted.GetOrgId() != gone {
+		t.Fatalf("organizations = %v, want %s then %s", orgs, org, gone)
 	}
-	if orgs[1].GetOrgId() != gone || orgs[1].GetName() != "" {
-		t.Errorf("second = %v, want deleted organization %s without a name", orgs[1], gone)
+	if named.GetName() == "" {
+		t.Errorf("organization %s has no name", org)
+	}
+	if named.GetLogBytes() == 0 {
+		t.Errorf("organization %s has no log bytes", org)
+	}
+	if deleted.GetName() != "" {
+		t.Errorf("deleted organization %s is named %q, want no name", gone, deleted.GetName())
 	}
 	if response.GetTotalBytes() < orgs[0].GetLogBytes()+orgs[1].GetLogBytes() {
 		t.Errorf("total = %d, want at least the organizations' %v", response.GetTotalBytes(), orgs)

@@ -3,56 +3,59 @@ package clickhouse
 import (
 	"context"
 	"fmt"
+
+	clusterv1 "github.com/team-loco/loco/gen/go/loco/cluster/v1"
 )
 
-// OrgStorage is the disk an organization's telemetry takes, estimated per signal.
-type OrgStorage struct {
-	// OrganizationID is empty for telemetry no organization owns: Loco's own and its clusters'.
-	OrganizationID string
-	Logs           int64
-	Metrics        int64
-	Traces         int64
-}
-
-// orgStorageQuery splits each signal's disk across organizations by the uncompressed bytes each wrote.
+// orgStorageQuery splits each table's disk by the bytes each organization wrote, less the uncounted rows' share.
 const orgStorageQuery = `WITH
- disk AS (SELECT multiIf(startsWith(table, 'otel_logs'), 'logs', startsWith(table, 'otel_traces'), 'traces',
-   'metrics') AS Signal, sum(bytes_on_disk) AS Disk
-  FROM system.parts WHERE active AND database = currentDatabase() AND startsWith(table, 'otel_')
-   AND table != 'otel_storage' GROUP BY Signal),
- usage AS (SELECT OrganizationId, Signal, sum(Bytes) AS Bytes FROM otel_storage GROUP BY OrganizationId, Signal),
- share AS (SELECT OrganizationId, Signal, toInt64(Bytes / sum(Bytes) OVER (PARTITION BY Signal) * Disk) AS Estimate
-  FROM usage INNER JOIN disk USING Signal)
-SELECT OrganizationId, sumIf(Estimate, Signal = 'logs'), sumIf(Estimate, Signal = 'metrics'),
- sumIf(Estimate, Signal = 'traces'), (SELECT toInt64(sum(Disk)) FROM disk)
-FROM share
-GROUP BY OrganizationId
-ORDER BY sum(Estimate) DESC, OrganizationId
-LIMIT ?`
+ disk AS (SELECT if(table = 'otel_traces_trace_id_ts', 'otel_traces', table) AS Table, sum(bytes_on_disk) AS Disk,
+   sumIf(rows, table != 'otel_traces_trace_id_ts') AS PartRows
+  FROM system.parts WHERE active AND database = currentDatabase() GROUP BY Table),
+ usage AS (SELECT OrganizationId, Table, sum(Bytes) AS Bytes, sum(Rows) AS Rows FROM otel_storage
+  GROUP BY OrganizationId, Table),
+ split AS (SELECT Table, Disk, toInt64(Disk * least(1, sum(Rows) / any(PartRows))) AS Attributed, sum(Bytes) AS Bytes
+  FROM usage INNER JOIN disk USING Table GROUP BY Table, Disk),
+ share AS (SELECT OrganizationId, usage.Table AS Table, toInt64(usage.Bytes / split.Bytes * Attributed) AS Estimate
+  FROM usage INNER JOIN split USING Table)
+SELECT * FROM ((SELECT false, OrganizationId, sumIf(Estimate, Table = 'otel_logs'),
+  sumIf(Estimate, startsWith(Table, 'otel_metrics_')), sumIf(Estimate, Table = 'otel_traces'), 0
+ FROM share GROUP BY OrganizationId ORDER BY sum(Estimate) DESC, OrganizationId LIMIT ?)
+UNION ALL
+(SELECT true, '', sumIf(Disk - Attributed, Table = 'otel_logs'),
+  sumIf(Disk - Attributed, startsWith(Table, 'otel_metrics_')), sumIf(Disk - Attributed, Table = 'otel_traces'),
+  toInt64(sum(Disk))
+ FROM split))`
 
-// OrgStorage returns the limit organizations with the most telemetry on disk, largest first, and all telemetry's disk.
-func (c *Client) OrgStorage(ctx context.Context, limit int) ([]OrgStorage, int64, error) {
+// OrgStorage returns the limit organizations with the most telemetry on disk, the unattributed disk and the total.
+func (c *Client) OrgStorage(ctx context.Context, limit int) (*clusterv1.ListOrgTelemetryStorageResponse, error) {
 	ctx, cancel := context.WithTimeout(ctx, c.queryTimeout)
 	defer cancel()
 	query := orgStorageQuery + fmt.Sprintf(" SETTINGS max_execution_time = %d", int(c.queryTimeout.Seconds()))
 	rows, err := c.query(ctx, "OrgStorage", query, limit)
 	if err != nil {
-		return nil, 0, fmt.Errorf("query organization storage: %w", err)
+		return nil, fmt.Errorf("query organization storage: %w", err)
 	}
 	defer rows.Close()
-	var (
-		orgs  []OrgStorage
-		total int64
-	)
+	response := &clusterv1.ListOrgTelemetryStorageResponse{}
 	for rows.Next() {
-		var org OrgStorage
-		if err = rows.Scan(&org.OrganizationID, &org.Logs, &org.Metrics, &org.Traces, &total); err != nil {
-			return nil, 0, fmt.Errorf("scan organization storage: %w", err)
+		var (
+			unattributed bool
+			total        int64
+		)
+		org := &clusterv1.OrgTelemetryStorage{}
+		err = rows.Scan(&unattributed, &org.OrgId, &org.LogBytes, &org.MetricBytes, &org.TraceBytes, &total)
+		if err != nil {
+			return nil, fmt.Errorf("scan organization storage: %w", err)
 		}
-		orgs = append(orgs, org)
+		if unattributed {
+			response.Unattributed, response.TotalBytes = org, total
+			continue
+		}
+		response.Orgs = append(response.Orgs, org)
 	}
 	if err = rows.Err(); err != nil {
-		return nil, 0, fmt.Errorf("iterate organization storage: %w", err)
+		return nil, fmt.Errorf("iterate organization storage: %w", err)
 	}
-	return orgs, total, nil
+	return response, nil
 }

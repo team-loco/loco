@@ -236,39 +236,39 @@ SETTINGS index_granularity = 8192, ttl_only_drop_parts = 0;
 CREATE MATERIALIZED VIEW IF NOT EXISTS ${DATABASE}.otel_metrics_gauge_storage_mv
 TO ${DATABASE}.otel_storage
 DEFINER = CURRENT_USER SQL SECURITY DEFINER
-AS SELECT toDate(TimeUnix) AS Day, 'metrics' AS Signal, OrganizationId, WorkspaceId, ResourceId, RetentionDays,
-    sum(byteSize(*)) AS Bytes
+AS SELECT toDate(TimeUnix) AS Day, 'otel_metrics_gauge' AS Table, OrganizationId, WorkspaceId, ResourceId, RetentionDays,
+    count() AS Rows, sum(byteSize(*)) AS Bytes
 FROM ${DATABASE}.otel_metrics_gauge
 GROUP BY Day, OrganizationId, WorkspaceId, ResourceId, RetentionDays;
 
 CREATE MATERIALIZED VIEW IF NOT EXISTS ${DATABASE}.otel_metrics_sum_storage_mv
 TO ${DATABASE}.otel_storage
 DEFINER = CURRENT_USER SQL SECURITY DEFINER
-AS SELECT toDate(TimeUnix) AS Day, 'metrics' AS Signal, OrganizationId, WorkspaceId, ResourceId, RetentionDays,
-    sum(byteSize(*)) AS Bytes
+AS SELECT toDate(TimeUnix) AS Day, 'otel_metrics_sum' AS Table, OrganizationId, WorkspaceId, ResourceId, RetentionDays,
+    count() AS Rows, sum(byteSize(*)) AS Bytes
 FROM ${DATABASE}.otel_metrics_sum
 GROUP BY Day, OrganizationId, WorkspaceId, ResourceId, RetentionDays;
 
 CREATE MATERIALIZED VIEW IF NOT EXISTS ${DATABASE}.otel_metrics_histogram_storage_mv
 TO ${DATABASE}.otel_storage
 DEFINER = CURRENT_USER SQL SECURITY DEFINER
-AS SELECT toDate(TimeUnix) AS Day, 'metrics' AS Signal, OrganizationId, WorkspaceId, ResourceId, RetentionDays,
-    sum(byteSize(*)) AS Bytes
+AS SELECT toDate(TimeUnix) AS Day, 'otel_metrics_histogram' AS Table, OrganizationId, WorkspaceId, ResourceId, RetentionDays,
+    count() AS Rows, sum(byteSize(*)) AS Bytes
 FROM ${DATABASE}.otel_metrics_histogram
 GROUP BY Day, OrganizationId, WorkspaceId, ResourceId, RetentionDays;
 
 CREATE MATERIALIZED VIEW IF NOT EXISTS ${DATABASE}.otel_metrics_exponential_histogram_storage_mv
 TO ${DATABASE}.otel_storage
 DEFINER = CURRENT_USER SQL SECURITY DEFINER
-AS SELECT toDate(TimeUnix) AS Day, 'metrics' AS Signal, OrganizationId, WorkspaceId, ResourceId, RetentionDays,
-    sum(byteSize(*)) AS Bytes
+AS SELECT toDate(TimeUnix) AS Day, 'otel_metrics_exponential_histogram' AS Table, OrganizationId, WorkspaceId, ResourceId, RetentionDays,
+    count() AS Rows, sum(byteSize(*)) AS Bytes
 FROM ${DATABASE}.otel_metrics_exponential_histogram
 GROUP BY Day, OrganizationId, WorkspaceId, ResourceId, RetentionDays;
 
 CREATE MATERIALIZED VIEW IF NOT EXISTS ${DATABASE}.otel_metrics_summary_storage_mv
 TO ${DATABASE}.otel_storage
 DEFINER = CURRENT_USER SQL SECURITY DEFINER
-AS SELECT toDate(TimeUnix) AS Day, 'metrics' AS Signal, OrganizationId, WorkspaceId, ResourceId, RetentionDays,
-    sum(byteSize(*)) AS Bytes
+AS SELECT toDate(TimeUnix) AS Day, 'otel_metrics_summary' AS Table, OrganizationId, WorkspaceId, ResourceId, RetentionDays,
+    count() AS Rows, sum(byteSize(*)) AS Bytes
 FROM ${DATABASE}.otel_metrics_summary
 GROUP BY Day, OrganizationId, WorkspaceId, ResourceId, RetentionDays;

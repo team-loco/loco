@@ -295,7 +295,12 @@ func TestRowsExpireByTheirOwnRetention(t *testing.T) {
 			t.Fatalf("materialize %s TTL: %v", table, err)
 		}
 		var remaining []string
-		query := "SELECT arraySort(groupUniqArray(toString(ResourceId))) FROM " + name
+		aggregate := "groupArray"
+		if table == storageTable {
+			// otel_storage holds one row per resource and source table.
+			aggregate = "groupUniqArray"
+		}
+		query := "SELECT arraySort(" + aggregate + "(toString(ResourceId))) FROM " + name
 		if err := db.admin.QueryRow(t.Context(), query).Scan(&remaining); err != nil {
 			t.Fatalf("read %s: %v", table, err)
 		}

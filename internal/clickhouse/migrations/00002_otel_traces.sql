@@ -86,7 +86,7 @@ GROUP BY OrganizationId, WorkspaceId, EnvironmentId, ResourceId, TraceId;
 CREATE MATERIALIZED VIEW IF NOT EXISTS ${DATABASE}.otel_traces_storage_mv
 TO ${DATABASE}.otel_storage
 DEFINER = CURRENT_USER SQL SECURITY DEFINER
-AS SELECT toDate(Timestamp) AS Day, 'traces' AS Signal, OrganizationId, WorkspaceId, ResourceId, RetentionDays,
-    sum(byteSize(*)) AS Bytes
+AS SELECT toDate(Timestamp) AS Day, 'otel_traces' AS Table, OrganizationId, WorkspaceId, ResourceId, RetentionDays,
+    count() AS Rows, sum(byteSize(*)) AS Bytes
 FROM ${DATABASE}.otel_traces
 GROUP BY Day, OrganizationId, WorkspaceId, ResourceId, RetentionDays;

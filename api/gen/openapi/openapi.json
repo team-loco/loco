@@ -13050,13 +13050,19 @@
             "items": {
               "$ref": "#/components/schemas/loco.cluster.v1.OrgTelemetryStorage"
             },
-            "title": "orgs"
+            "title": "orgs",
+            "description": "The organizations whose telemetry takes the most disk, largest first."
           },
           "totalBytes": {
             "type": "string",
             "title": "total_bytes",
             "format": "int64",
             "description": "Disk every telemetry table takes."
+          },
+          "unattributed": {
+            "title": "unattributed",
+            "description": "Disk held by rows no organization is counted for any more, purged or expired, until merges remove them;\n org_id and name are empty.",
+            "$ref": "#/components/schemas/loco.cluster.v1.OrgTelemetryStorage"
           }
         },
         "title": "ListOrgTelemetryStorageResponse",
@@ -13281,7 +13287,7 @@
         },
         "title": "OrgTelemetryStorage",
         "additionalProperties": false,
-        "description": "OrgTelemetryStorage is the disk one organization's telemetry takes. Each signal's disk is split across\n organizations by the uncompressed bytes each wrote within retention."
+        "description": "OrgTelemetryStorage is the disk one organization's telemetry takes. Each table's disk is split across\n organizations by the uncompressed bytes each wrote within retention, so every organization pays the table's\n shared compression ratio."
       },
       "loco.cluster.v1.PauseClusterRequest": {
         "type": "object",

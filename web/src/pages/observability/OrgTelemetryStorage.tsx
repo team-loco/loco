@@ -15,11 +15,14 @@ const BYTES_CELL = "font-mono text-[12.5px]";
 
 interface StorageRow {
 	org: OrgStorage;
+	unattributed: boolean;
 	total: number;
 	share: number;
 }
 
-function Organization({ org }: { org: OrgStorage }) {
+function Organization({ row }: { row: StorageRow }) {
+	const { org } = row;
+	if (row.unattributed) return <CellText text="Unattributed, awaiting merges" className="text-fg3" />;
 	if (org.orgId === "") return <CellText text="Loco and its clusters" />;
 	if (org.name === "") return <CellText text={`${org.orgId} (deleted)`} className="text-fg3" />;
 	return (
@@ -49,7 +52,7 @@ const columns: DataColumn<StorageRow>[] = [
 		size: 220,
 		minSize: 120,
 		meta: { grow: true, primary: true },
-		cell: ({ row: { original: r } }) => <Organization org={r.org} />,
+		cell: ({ row: { original: r } }) => <Organization row={r} />,
 	},
 	bytesColumn("logs", "Logs", (r) => Number(r.org.logBytes)),
 	bytesColumn("metrics", "Metrics", (r) => Number(r.org.metricBytes)),
@@ -69,14 +72,20 @@ const columns: DataColumn<StorageRow>[] = [
 export function OrgTelemetryStorage() {
 	const storage = useQuery(listOrgTelemetryStorage, {}, { refetchInterval: POLL_MS });
 	const disk = Number(storage.data?.totalBytes ?? 0n);
-	const rows = (storage.data?.orgs ?? []).map((org) => {
+	const row = (org: OrgStorage, unattributed: boolean): StorageRow => {
 		const total = Number(org.logBytes + org.metricBytes + org.traceBytes);
-		return { org, total, share: disk === 0 ? 0 : total / disk };
-	});
+		return { org, unattributed, total, share: disk === 0 ? 0 : total / disk };
+	};
+	const left = storage.data?.unattributed;
+	const unattributed = left === undefined ? [] : [row(left, true)];
+	const rows = [
+		...(storage.data?.orgs ?? []).map((org) => row(org, false)),
+		...unattributed.filter((r) => r.total > 0),
+	];
 	const table = useDataTable("system-org-telemetry-storage", {
 		columns,
 		data: rows,
-		getRowId: (r) => r.org.orgId,
+		getRowId: (r) => (r.unattributed ? "unattributed" : r.org.orgId),
 	});
 	if (storage.error !== null) {
 		return <ErrorCard error={storage.error} fallbackMessage="Failed to load telemetry storage" minHeight="min-h-32" />;
@@ -84,8 +93,9 @@ export function OrgTelemetryStorage() {
 	return (
 		<div className="flex flex-col gap-2">
 			<p className="m-0 text-[13px] text-fg3">
-				Telemetry disk by organization, the 20 largest. Each signal&apos;s disk is split by the bytes each organization
-				wrote, before compression.
+				Telemetry disk by organization, largest first. Each table&apos;s disk is split by the bytes each organization
+				wrote before compression, so every organization pays the table&apos;s average compression. Purged and expired
+				telemetry stays unattributed until ClickHouse merges it away.
 			</p>
 			<DataTable
 				table={table}

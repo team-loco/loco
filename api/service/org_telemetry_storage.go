@@ -20,13 +20,13 @@ func (s *ClusterAdminServer) ListOrgTelemetryStorage(
 	if err := s.allocationRead(ctx, req); err != nil {
 		return nil, err
 	}
-	orgs, total, err := s.clickhouse.OrgStorage(ctx, orgTelemetryStorageLimit)
+	response, err := s.clickhouse.OrgStorage(ctx, orgTelemetryStorageLimit)
 	if err != nil {
 		return nil, err
 	}
 	var ids []uuid.UUID
-	for _, org := range orgs {
-		if id, parseErr := uuid.Parse(org.OrganizationID); parseErr == nil {
+	for _, org := range response.GetOrgs() {
+		if id, parseErr := uuid.Parse(org.GetOrgId()); parseErr == nil {
 			ids = append(ids, id)
 		}
 	}
@@ -38,15 +38,8 @@ func (s *ClusterAdminServer) ListOrgTelemetryStorage(
 	for _, row := range rows {
 		names[row.Organization.ID.String()] = row.Organization.Name
 	}
-	response := &clusterv1.ListOrgTelemetryStorageResponse{TotalBytes: total}
-	for _, org := range orgs {
-		response.Orgs = append(response.Orgs, &clusterv1.OrgTelemetryStorage{
-			OrgId:       org.OrganizationID,
-			Name:        names[org.OrganizationID],
-			LogBytes:    org.Logs,
-			MetricBytes: org.Metrics,
-			TraceBytes:  org.Traces,
-		})
+	for _, org := range response.GetOrgs() {
+		org.Name = names[org.GetOrgId()]
 	}
 	return response, nil
 }

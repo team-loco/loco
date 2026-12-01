@@ -1983,8 +1983,9 @@ func (x *ListTelemetryFreshnessResponse) GetClusters() []*ClusterFreshness {
 	return nil
 }
 
-// OrgTelemetryStorage is the disk one organization's telemetry takes. Each signal's disk is split across
-// organizations by the uncompressed bytes each wrote within retention.
+// OrgTelemetryStorage is the disk one organization's telemetry takes. Each table's disk is split across
+// organizations by the uncompressed bytes each wrote within retention, so every organization pays the table's
+// shared compression ratio.
 type OrgTelemetryStorage struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Empty for telemetry no organization owns: Loco's own and its clusters'.
@@ -2101,9 +2102,13 @@ func (*ListOrgTelemetryStorageRequest) Descriptor() ([]byte, []int) {
 
 type ListOrgTelemetryStorageResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	Orgs  []*OrgTelemetryStorage `protobuf:"bytes,1,rep,name=orgs,proto3" json:"orgs,omitempty"`
+	// The organizations whose telemetry takes the most disk, largest first.
+	Orgs []*OrgTelemetryStorage `protobuf:"bytes,1,rep,name=orgs,proto3" json:"orgs,omitempty"`
 	// Disk every telemetry table takes.
-	TotalBytes    int64 `protobuf:"varint,2,opt,name=total_bytes,json=totalBytes,proto3" json:"total_bytes,omitempty"`
+	TotalBytes int64 `protobuf:"varint,2,opt,name=total_bytes,json=totalBytes,proto3" json:"total_bytes,omitempty"`
+	// Disk held by rows no organization is counted for any more, purged or expired, until merges remove them;
+	// org_id and name are empty.
+	Unattributed  *OrgTelemetryStorage `protobuf:"bytes,3,opt,name=unattributed,proto3" json:"unattributed,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2150,6 +2155,13 @@ func (x *ListOrgTelemetryStorageResponse) GetTotalBytes() int64 {
 		return x.TotalBytes
 	}
 	return 0
+}
+
+func (x *ListOrgTelemetryStorageResponse) GetUnattributed() *OrgTelemetryStorage {
+	if x != nil {
+		return x.Unattributed
+	}
+	return nil
 }
 
 // When Loco last stored telemetry from one cluster.
@@ -2977,11 +2989,12 @@ const file_loco_cluster_v1_cluster_proto_rawDesc = "" +
 	"\fmetric_bytes\x18\x04 \x01(\x03R\vmetricBytes\x12\x1f\n" +
 	"\vtrace_bytes\x18\x05 \x01(\x03R\n" +
 	"traceBytes\" \n" +
-	"\x1eListOrgTelemetryStorageRequest\"|\n" +
+	"\x1eListOrgTelemetryStorageRequest\"\xc6\x01\n" +
 	"\x1fListOrgTelemetryStorageResponse\x128\n" +
 	"\x04orgs\x18\x01 \x03(\v2$.loco.cluster.v1.OrgTelemetryStorageR\x04orgs\x12\x1f\n" +
 	"\vtotal_bytes\x18\x02 \x01(\x03R\n" +
-	"totalBytes\"\x8d\x01\n" +
+	"totalBytes\x12H\n" +
+	"\funattributed\x18\x03 \x01(\v2$.loco.cluster.v1.OrgTelemetryStorageR\funattributed\"\x8d\x01\n" +
 	"\x10ClusterFreshness\x12\x1d\n" +
 	"\n" +
 	"cluster_id\x18\x01 \x01(\tR\tclusterId\x12D\n" +
@@ -3162,48 +3175,49 @@ var file_loco_cluster_v1_cluster_proto_depIdxs = []int32{
 	27, // 22: loco.cluster.v1.ListClusterNodesResponse.nodes:type_name -> loco.cluster.v1.NodeCapacity
 	35, // 23: loco.cluster.v1.ListTelemetryFreshnessResponse.clusters:type_name -> loco.cluster.v1.ClusterFreshness
 	32, // 24: loco.cluster.v1.ListOrgTelemetryStorageResponse.orgs:type_name -> loco.cluster.v1.OrgTelemetryStorage
-	42, // 25: loco.cluster.v1.ClusterFreshness.last_received_at:type_name -> google.protobuf.Timestamp
-	46, // 26: loco.cluster.v1.GetNodeAllocationsResponse.sample:type_name -> loco.capacity.v1.AllocationSample
-	27, // 27: loco.cluster.v1.GetNodeAllocationsResponse.node:type_name -> loco.cluster.v1.NodeCapacity
-	36, // 28: loco.cluster.v1.GetNodeAllocationsResponse.top:type_name -> loco.cluster.v1.AllocationConsumer
-	36, // 29: loco.cluster.v1.GetNodeAllocationsResponse.remainder:type_name -> loco.cluster.v1.AllocationConsumer
-	36, // 30: loco.cluster.v1.GetNodeAllocationsResponse.system:type_name -> loco.cluster.v1.AllocationConsumer
-	36, // 31: loco.cluster.v1.GetNodeAllocationsResponse.consumers:type_name -> loco.cluster.v1.AllocationConsumer
-	40, // 32: loco.cluster.v1.ListWorkspaceAllocationsResponse.workspaces:type_name -> loco.cluster.v1.WorkspaceAllocation
-	47, // 33: loco.cluster.v1.ListWorkspaceAllocationsResponse.coverage:type_name -> loco.capacity.v1.AllocationCoverage
-	7,  // 34: loco.cluster.v1.ClusterAdminService.CreateCluster:input_type -> loco.cluster.v1.CreateClusterRequest
-	9,  // 35: loco.cluster.v1.ClusterAdminService.IssueJoinToken:input_type -> loco.cluster.v1.IssueJoinTokenRequest
-	11, // 36: loco.cluster.v1.ClusterAdminService.ListClusters:input_type -> loco.cluster.v1.ListClustersRequest
-	24, // 37: loco.cluster.v1.ClusterAdminService.GetClusterOperations:input_type -> loco.cluster.v1.GetClusterOperationsRequest
-	28, // 38: loco.cluster.v1.ClusterAdminService.ListClusterNodes:input_type -> loco.cluster.v1.ListClusterNodesRequest
-	30, // 39: loco.cluster.v1.ClusterAdminService.ListTelemetryFreshness:input_type -> loco.cluster.v1.ListTelemetryFreshnessRequest
-	33, // 40: loco.cluster.v1.ClusterAdminService.ListOrgTelemetryStorage:input_type -> loco.cluster.v1.ListOrgTelemetryStorageRequest
-	37, // 41: loco.cluster.v1.ClusterAdminService.GetNodeAllocations:input_type -> loco.cluster.v1.GetNodeAllocationsRequest
-	39, // 42: loco.cluster.v1.ClusterAdminService.ListWorkspaceAllocations:input_type -> loco.cluster.v1.ListWorkspaceAllocationsRequest
-	13, // 43: loco.cluster.v1.ClusterAdminService.PauseCluster:input_type -> loco.cluster.v1.PauseClusterRequest
-	15, // 44: loco.cluster.v1.ClusterAdminService.ResumeCluster:input_type -> loco.cluster.v1.ResumeClusterRequest
-	17, // 45: loco.cluster.v1.ClusterAdminService.RemoveCluster:input_type -> loco.cluster.v1.RemoveClusterRequest
-	19, // 46: loco.cluster.v1.ClusterAdminService.RestoreCluster:input_type -> loco.cluster.v1.RestoreClusterRequest
-	21, // 47: loco.cluster.v1.RegionAdminService.ListRegions:input_type -> loco.cluster.v1.ListRegionsRequest
-	8,  // 48: loco.cluster.v1.ClusterAdminService.CreateCluster:output_type -> loco.cluster.v1.CreateClusterResponse
-	10, // 49: loco.cluster.v1.ClusterAdminService.IssueJoinToken:output_type -> loco.cluster.v1.IssueJoinTokenResponse
-	12, // 50: loco.cluster.v1.ClusterAdminService.ListClusters:output_type -> loco.cluster.v1.ListClustersResponse
-	25, // 51: loco.cluster.v1.ClusterAdminService.GetClusterOperations:output_type -> loco.cluster.v1.GetClusterOperationsResponse
-	29, // 52: loco.cluster.v1.ClusterAdminService.ListClusterNodes:output_type -> loco.cluster.v1.ListClusterNodesResponse
-	31, // 53: loco.cluster.v1.ClusterAdminService.ListTelemetryFreshness:output_type -> loco.cluster.v1.ListTelemetryFreshnessResponse
-	34, // 54: loco.cluster.v1.ClusterAdminService.ListOrgTelemetryStorage:output_type -> loco.cluster.v1.ListOrgTelemetryStorageResponse
-	38, // 55: loco.cluster.v1.ClusterAdminService.GetNodeAllocations:output_type -> loco.cluster.v1.GetNodeAllocationsResponse
-	41, // 56: loco.cluster.v1.ClusterAdminService.ListWorkspaceAllocations:output_type -> loco.cluster.v1.ListWorkspaceAllocationsResponse
-	14, // 57: loco.cluster.v1.ClusterAdminService.PauseCluster:output_type -> loco.cluster.v1.PauseClusterResponse
-	16, // 58: loco.cluster.v1.ClusterAdminService.ResumeCluster:output_type -> loco.cluster.v1.ResumeClusterResponse
-	18, // 59: loco.cluster.v1.ClusterAdminService.RemoveCluster:output_type -> loco.cluster.v1.RemoveClusterResponse
-	20, // 60: loco.cluster.v1.ClusterAdminService.RestoreCluster:output_type -> loco.cluster.v1.RestoreClusterResponse
-	22, // 61: loco.cluster.v1.RegionAdminService.ListRegions:output_type -> loco.cluster.v1.ListRegionsResponse
-	48, // [48:62] is the sub-list for method output_type
-	34, // [34:48] is the sub-list for method input_type
-	34, // [34:34] is the sub-list for extension type_name
-	34, // [34:34] is the sub-list for extension extendee
-	0,  // [0:34] is the sub-list for field type_name
+	32, // 25: loco.cluster.v1.ListOrgTelemetryStorageResponse.unattributed:type_name -> loco.cluster.v1.OrgTelemetryStorage
+	42, // 26: loco.cluster.v1.ClusterFreshness.last_received_at:type_name -> google.protobuf.Timestamp
+	46, // 27: loco.cluster.v1.GetNodeAllocationsResponse.sample:type_name -> loco.capacity.v1.AllocationSample
+	27, // 28: loco.cluster.v1.GetNodeAllocationsResponse.node:type_name -> loco.cluster.v1.NodeCapacity
+	36, // 29: loco.cluster.v1.GetNodeAllocationsResponse.top:type_name -> loco.cluster.v1.AllocationConsumer
+	36, // 30: loco.cluster.v1.GetNodeAllocationsResponse.remainder:type_name -> loco.cluster.v1.AllocationConsumer
+	36, // 31: loco.cluster.v1.GetNodeAllocationsResponse.system:type_name -> loco.cluster.v1.AllocationConsumer
+	36, // 32: loco.cluster.v1.GetNodeAllocationsResponse.consumers:type_name -> loco.cluster.v1.AllocationConsumer
+	40, // 33: loco.cluster.v1.ListWorkspaceAllocationsResponse.workspaces:type_name -> loco.cluster.v1.WorkspaceAllocation
+	47, // 34: loco.cluster.v1.ListWorkspaceAllocationsResponse.coverage:type_name -> loco.capacity.v1.AllocationCoverage
+	7,  // 35: loco.cluster.v1.ClusterAdminService.CreateCluster:input_type -> loco.cluster.v1.CreateClusterRequest
+	9,  // 36: loco.cluster.v1.ClusterAdminService.IssueJoinToken:input_type -> loco.cluster.v1.IssueJoinTokenRequest
+	11, // 37: loco.cluster.v1.ClusterAdminService.ListClusters:input_type -> loco.cluster.v1.ListClustersRequest
+	24, // 38: loco.cluster.v1.ClusterAdminService.GetClusterOperations:input_type -> loco.cluster.v1.GetClusterOperationsRequest
+	28, // 39: loco.cluster.v1.ClusterAdminService.ListClusterNodes:input_type -> loco.cluster.v1.ListClusterNodesRequest
+	30, // 40: loco.cluster.v1.ClusterAdminService.ListTelemetryFreshness:input_type -> loco.cluster.v1.ListTelemetryFreshnessRequest
+	33, // 41: loco.cluster.v1.ClusterAdminService.ListOrgTelemetryStorage:input_type -> loco.cluster.v1.ListOrgTelemetryStorageRequest
+	37, // 42: loco.cluster.v1.ClusterAdminService.GetNodeAllocations:input_type -> loco.cluster.v1.GetNodeAllocationsRequest
+	39, // 43: loco.cluster.v1.ClusterAdminService.ListWorkspaceAllocations:input_type -> loco.cluster.v1.ListWorkspaceAllocationsRequest
+	13, // 44: loco.cluster.v1.ClusterAdminService.PauseCluster:input_type -> loco.cluster.v1.PauseClusterRequest
+	15, // 45: loco.cluster.v1.ClusterAdminService.ResumeCluster:input_type -> loco.cluster.v1.ResumeClusterRequest
+	17, // 46: loco.cluster.v1.ClusterAdminService.RemoveCluster:input_type -> loco.cluster.v1.RemoveClusterRequest
+	19, // 47: loco.cluster.v1.ClusterAdminService.RestoreCluster:input_type -> loco.cluster.v1.RestoreClusterRequest
+	21, // 48: loco.cluster.v1.RegionAdminService.ListRegions:input_type -> loco.cluster.v1.ListRegionsRequest
+	8,  // 49: loco.cluster.v1.ClusterAdminService.CreateCluster:output_type -> loco.cluster.v1.CreateClusterResponse
+	10, // 50: loco.cluster.v1.ClusterAdminService.IssueJoinToken:output_type -> loco.cluster.v1.IssueJoinTokenResponse
+	12, // 51: loco.cluster.v1.ClusterAdminService.ListClusters:output_type -> loco.cluster.v1.ListClustersResponse
+	25, // 52: loco.cluster.v1.ClusterAdminService.GetClusterOperations:output_type -> loco.cluster.v1.GetClusterOperationsResponse
+	29, // 53: loco.cluster.v1.ClusterAdminService.ListClusterNodes:output_type -> loco.cluster.v1.ListClusterNodesResponse
+	31, // 54: loco.cluster.v1.ClusterAdminService.ListTelemetryFreshness:output_type -> loco.cluster.v1.ListTelemetryFreshnessResponse
+	34, // 55: loco.cluster.v1.ClusterAdminService.ListOrgTelemetryStorage:output_type -> loco.cluster.v1.ListOrgTelemetryStorageResponse
+	38, // 56: loco.cluster.v1.ClusterAdminService.GetNodeAllocations:output_type -> loco.cluster.v1.GetNodeAllocationsResponse
+	41, // 57: loco.cluster.v1.ClusterAdminService.ListWorkspaceAllocations:output_type -> loco.cluster.v1.ListWorkspaceAllocationsResponse
+	14, // 58: loco.cluster.v1.ClusterAdminService.PauseCluster:output_type -> loco.cluster.v1.PauseClusterResponse
+	16, // 59: loco.cluster.v1.ClusterAdminService.ResumeCluster:output_type -> loco.cluster.v1.ResumeClusterResponse
+	18, // 60: loco.cluster.v1.ClusterAdminService.RemoveCluster:output_type -> loco.cluster.v1.RemoveClusterResponse
+	20, // 61: loco.cluster.v1.ClusterAdminService.RestoreCluster:output_type -> loco.cluster.v1.RestoreClusterResponse
+	22, // 62: loco.cluster.v1.RegionAdminService.ListRegions:output_type -> loco.cluster.v1.ListRegionsResponse
+	49, // [49:63] is the sub-list for method output_type
+	35, // [35:49] is the sub-list for method input_type
+	35, // [35:35] is the sub-list for extension type_name
+	35, // [35:35] is the sub-list for extension extendee
+	0,  // [0:35] is the sub-list for field type_name
 }
 
 func init() { file_loco_cluster_v1_cluster_proto_init() }
