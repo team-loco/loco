@@ -23,6 +23,26 @@ data:
         headers:
           Authorization: Bearer ${env:SYSTEM_INGEST_TOKEN}
     service:
+      telemetry:
+        resource:
+          attributes:
+            - name: service.name
+              value: gateway-tracing
+            - name: k8s.pod.name
+              value: ${env:POD_NAME}
+            - name: loco.region
+              value: {{ .Values.platformTelemetry.region | quote }}
+        metrics:
+          readers:
+            - periodic:
+                interval: 60000
+                exporter:
+                  otlp:
+                    protocol: http/protobuf
+                    endpoint: http://127.0.0.1:{{ .Values.obsProxy.ingest.httpPort }}/v1/metrics
+                    headers:
+                      - name: Authorization
+                        value: Bearer ${env:SYSTEM_INGEST_TOKEN}
       pipelines:
         traces:
           receivers: [otlp]

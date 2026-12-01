@@ -60,6 +60,12 @@
 {{- if and $settings.platformOnly (index .root.Values "workloadCollector" "enabled") -}}
 {{- fail "platformOnly requires workloadCollector.enabled=false" -}}
 {{- end -}}
+{{- $attributes := list -}}
+{{- range $key, $value := dict "loco.installation.id" $settings.installation "k8s.cluster.name" $settings.cluster "deployment.environment.name" $settings.environment "loco.region" .root.Values.global.region "loco.telemetry.scope" "platform" "loco.collection.interval" $settings.collectionInterval -}}
+{{- $attributes = append $attributes (dict "key" $key "value" $value "action" "upsert") -}}
+{{- end -}}
+{{- $_ := set $config.processors "resource/platform" (dict "attributes" $attributes) -}}
+{{- include "loco-worker.collectorSelfTelemetry" (dict "config" $config "collector" $collector) -}}
 {{- if ne .name "workloadCollector" -}}
 {{- $namespaces := list -}}
 {{- $chartNamespaces := list .root.Release.Namespace -}}
@@ -72,11 +78,6 @@
 {{- $pattern := printf "^(%s)$" (join "|" $namespaces) -}}
 {{- $filter := printf "resource.attributes[\"k8s.namespace.name\"] != nil and not IsMatch(resource.attributes[\"k8s.namespace.name\"], %s)" ($pattern | toJson) -}}
 {{- $_ := set $config.processors "filter/platform" (dict "error_mode" "propagate" "metric_conditions" (list $filter) "log_conditions" (list "resource.attributes[\"k8s.namespace.name\"] == nil" $filter)) -}}
-{{- $attributes := list -}}
-{{- range $key, $value := dict "loco.installation.id" $settings.installation "k8s.cluster.name" $settings.cluster "deployment.environment.name" $settings.environment "loco.region" .root.Values.global.region "loco.telemetry.scope" "platform" "loco.collection.interval" $settings.collectionInterval -}}
-{{- $attributes = append $attributes (dict "key" $key "value" $value "action" "upsert") -}}
-{{- end -}}
-{{- $_ := set $config.processors "resource/platform" (dict "attributes" $attributes) -}}
 {{- $receivers := list "k8s_cluster" -}}
 {{- if eq .name "nodeCollector" -}}
 {{- $receivers = list "kubeletstats/platform" -}}
@@ -117,14 +118,30 @@
 {{- $_ := set $config.service.pipelines "logs/platform" (dict "receivers" (list "k8sobjects") "processors" (list "memory_limiter" "transform/platform_event" "filter/platform" "resource/platform")) -}}
 {{- end -}}
 {{- $_ := set $config.service.pipelines "metrics/platform" (dict "receivers" $receivers "processors" (list "memory_limiter" "filter/platform" "resource/platform")) -}}
+{{- if eq $platformExporter $exporterName -}}
+{{/* The platform pipeline stores node, cluster and platform-namespace metrics; the application pipeline keeps the rest. */}}
+{{- $_ := set $config.processors "filter/platform_copies" (dict "error_mode" "propagate" "metric_conditions" (list (printf "resource.attributes[\"k8s.namespace.name\"] == nil or IsMatch(resource.attributes[\"k8s.namespace.name\"], %s)" ($pattern | toJson)))) -}}
+{{- $processors := $config.service.pipelines.metrics.processors -}}
+{{- $_ := set $config.service.pipelines.metrics "processors" (concat (list (first $processors) "filter/platform_copies") (rest $processors)) -}}
+{{- end -}}
+{{- end -}}
 {{- if $settings.platformOnly -}}
-{{- $pipelines := pick $config.service.pipelines "metrics/platform" "metrics/capacity" "logs/platform" "traces/platform" -}}
+{{- $pipelines := pick $config.service.pipelines "metrics/platform" "metrics/capacity" "metrics/self" "logs/platform" "traces/platform" -}}
 {{- $_ := set $config.service "pipelines" $pipelines -}}
 {{- end -}}
 {{- end -}}
-{{- end -}}
 {{- range $name, $pipeline := $config.service.pipelines -}}
-{{- $_ := set $pipeline "exporters" (list (ternary $platformExporter $exporterName (or (hasSuffix "/platform" $name) (eq $name "metrics/capacity")))) -}}
+{{- $_ := set $pipeline "exporters" (list (ternary $platformExporter $exporterName (or (hasSuffix "/platform" $name) (has $name (list "metrics/capacity" "metrics/self"))))) -}}
 {{- end -}}
 {{- toYaml $config -}}
+{{- end -}}
+
+{{/* The collector's own metrics: a periodic OTLP reader posts them to a loopback receiver whose pipeline exports them as platform telemetry. */}}
+{{- define "loco-worker.collectorSelfTelemetry" -}}
+{{- $endpoint := "127.0.0.1:8888" -}}
+{{- $_ := set .config.receivers "otlp/self" (dict "protocols" (dict "http" (dict "endpoint" $endpoint))) -}}
+{{- $resource := list (dict "name" "service.name" "value" (include "opentelemetry-collector.fullname" .collector)) (dict "name" "k8s.pod.name" "value" "${env:OTEL_K8S_POD_NAME}") (dict "name" "k8s.node.name" "value" "${env:OTEL_K8S_NODE_NAME}") -}}
+{{- $reader := dict "periodic" (dict "interval" 60000 "exporter" (dict "otlp" (dict "protocol" "http/protobuf" "endpoint" (printf "http://%s/v1/metrics" $endpoint)))) -}}
+{{- $_ := set .config.service "telemetry" (dict "resource" (dict "attributes" $resource) "metrics" (dict "readers" (list $reader))) -}}
+{{- $_ := set .config.service.pipelines "metrics/self" (dict "receivers" (list "otlp/self") "processors" (list "memory_limiter" "resource/platform")) -}}
 {{- end -}}

@@ -74,6 +74,7 @@ true
 {{- $attributes = append $attributes (dict "key" $key "value" $value "action" "upsert") -}}
 {{- end -}}
 {{- $_ := set $config.processors "resource/platform" (dict "attributes" $attributes) -}}
+{{- include "loco-control-plane.collectorSelfTelemetry" (dict "config" $config "collector" $collector) -}}
 {{- $processors := dict -}}
 {{- range $pipeline := $config.service.pipelines -}}
 {{- range $pipeline.processors -}}
@@ -82,4 +83,14 @@ true
 {{- end -}}
 {{- $_ := set $config "processors" $processors -}}
 {{- toYaml $config -}}
+{{- end -}}
+
+{{/* The collector's own metrics: a periodic OTLP reader posts them to a loopback receiver whose pipeline exports them as platform telemetry. */}}
+{{- define "loco-control-plane.collectorSelfTelemetry" -}}
+{{- $endpoint := "127.0.0.1:8888" -}}
+{{- $_ := set .config.receivers "otlp/self" (dict "protocols" (dict "http" (dict "endpoint" $endpoint))) -}}
+{{- $resource := list (dict "name" "service.name" "value" (include "opentelemetry-collector.fullname" .collector)) (dict "name" "k8s.pod.name" "value" "${env:OTEL_K8S_POD_NAME}") (dict "name" "k8s.node.name" "value" "${env:OTEL_K8S_NODE_NAME}") -}}
+{{- $reader := dict "periodic" (dict "interval" 60000 "exporter" (dict "otlp" (dict "protocol" "http/protobuf" "endpoint" (printf "http://%s/v1/metrics" $endpoint)))) -}}
+{{- $_ := set .config.service "telemetry" (dict "resource" (dict "attributes" $resource) "metrics" (dict "readers" (list $reader))) -}}
+{{- $_ := set .config.service.pipelines "metrics/self" (dict "receivers" (list "otlp/self") "processors" (list "memory_limiter" "resource/platform") "exporters" (list "otlp_http")) -}}
 {{- end -}}

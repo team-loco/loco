@@ -118,6 +118,10 @@ spec:
                 secretKeyRef:
                   name: {{ include "loco-control-plane.systemIngestSecret" . }}
                   key: token
+            - name: POD_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
           ports:
             - name: gateway-otlp
               containerPort: {{ .Values.gateway.tracing.collector.port }}
