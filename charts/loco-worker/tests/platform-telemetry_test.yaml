@@ -50,6 +50,23 @@ tests:
     asserts:
       - notFailedTemplate: {}
 
+  - it: names the platform service only on the node collector's platform pipelines
+    template: templates/collectors/collector-configs.yaml
+    documentSelector: {path: metadata.name, value: node-collector-agent}
+    asserts:
+      - notMatchRegex:
+          path: data.relay
+          pattern: '\n  k8s_attributes/pod_uid:\n(?:    .*\n)* +tag_name: loco\.platform\.service\.name\n'
+      - matchRegex:
+          path: data.relay
+          pattern: '\n  k8s_attributes/platform:\n(?:    .*\n)* +tag_name: loco\.platform\.service\.name\n'
+      - matchRegex:
+          path: data.relay
+          pattern: '\n    logs:\n(?:      .*\n)*      - k8s_attributes/pod_uid\n'
+      - matchRegex:
+          path: data.relay
+          pattern: '\n    logs/platform:\n(?:      .*\n)*      - k8s_attributes/platform\n'
+
   - it: gives the collectors only read access and no access to Secrets
     asserts:
       - matchRegex: &readOnly
