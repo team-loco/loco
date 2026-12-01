@@ -1,20 +1,16 @@
 import { create } from "@bufbuild/protobuf";
 import { timestampFromMs } from "@bufbuild/protobuf/wkt";
-import { DeploymentService, PlacementStatus } from "@gen/loco/deployment/v1/deployment_pb";
+import { PlacementStatus } from "@gen/loco/deployment/v1/deployment_pb";
 import { EnvironmentStatusSchema, ResourceStatus } from "@gen/loco/resource/v1/resource_pb";
 import { ObservabilityService } from "@gen/loco/observability/v1/observability_pb";
 import { SecretService } from "@gen/loco/secret/v1/secret_pb";
 import { expect, onTestFinished, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
-import { renderResource, settingsFixture, WEST, EAST } from "../settings/settings-fixture";
+import { WEST, EAST } from "../settings/settings-fixture";
+import { renderResource, resourceFixture } from "./resource-fixture";
 
 function replicasFixture({ fresh = false, count = 2 } = {}) {
-	const fixture = settingsFixture({ regions: [WEST, EAST] });
-	fixture.api.on(DeploymentService, {
-		getDeployment: ({ deploymentId }) => ({
-			deployment: fixture.state.deployments.find((deployment) => deployment.id === deploymentId),
-		}),
-	});
+	const fixture = resourceFixture([WEST, EAST]);
 	const now = Date.now();
 	const regions = fixture.state.deployments.map((deployment, regionIndex) => {
 		deployment.createdAt = timestampFromMs(now - (fresh ? 30_000 : 3600_000));
@@ -74,7 +70,6 @@ const cells = (region: string) => page.getByRole("group", { name: `Replicas in $
 const popover = () => page.getByRole("dialog");
 async function overview(fixture = replicasFixture()) {
 	const rendered = await renderResource(fixture);
-	await page.getByRole("button", { name: "Overview", exact: true }).click();
 	await expect.element(panel()).toBeVisible();
 	await expect.poll(() => rendered.queryClient.isFetching()).toBe(0);
 	return fixture;

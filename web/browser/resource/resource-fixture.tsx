@@ -16,8 +16,8 @@ import { renderConsole } from "../fixture";
 import { settingsFixture, WEST } from "../settings/settings-fixture";
 
 const base = "/org/org-1/wks/ws-1";
-export function resourceFixture() {
-	const fixture = settingsFixture({ publicAccess: true });
+export function resourceFixture(regions = [WEST]) {
+	const fixture = settingsFixture({ publicAccess: true, regions });
 	const { api, state } = fixture;
 	const deployment = state.deployments[0]!;
 	deployment.createdAt = timestampFromMs(Date.now() - 30.5 * 60_000);
@@ -69,7 +69,9 @@ export function resourceFixture() {
 			getEnvironmentAllocation: () => ({}),
 		})
 		.on(DeploymentService, {
-			getDeployment: () => ({ deployment }),
+			getDeployment: ({ deploymentId }) => ({
+				deployment: state.deployments.find((candidate) => candidate.id === deploymentId),
+			}),
 		})
 		.on(EventService, { listEvents: () => ({ events: [] }), async *streamEvents() {} });
 	return fixture;
