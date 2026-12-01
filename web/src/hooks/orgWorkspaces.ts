@@ -7,9 +7,9 @@ import { useState } from "react";
 const FILTER_WORKSPACES = 20;
 
 /** The choices of a workspace filter: the newest workspaces matching the typed text, with the selected one first when it is not among them. */
-export function useWorkspaceFilterChoices(orgId: string, selectedId: string, enabled = true) {
+export function useWorkspaceFilterChoices(orgId: string, selectedId: string) {
 	const [search, setSearch] = useState("");
-	const on = enabled && orgId !== "";
+	const on = orgId !== "";
 	const newest = useQuery(
 		listOrgWorkspaces,
 		{ orgId, pageSize: FILTER_WORKSPACES, query: search.trim() },
@@ -20,5 +20,5 @@ export function useWorkspaceFilterChoices(orgId: string, selectedId: string, ena
 	const listed = newest.data?.workspaces ?? [];
 	const workspaces =
 		selected === undefined || listed.some((w) => w.id === selected.id) ? listed : [selected, ...listed];
-	return { workspaces, onSearch: setSearch, selectedLoading: on && selectedId !== "" && picked.isLoading };
+	return { workspaces, onSearch: setSearch };
 }
