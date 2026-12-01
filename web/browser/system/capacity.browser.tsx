@@ -77,7 +77,7 @@ test("each cluster row shows its own CPU, memory and pod slot usage", async () =
 	await expect.element(second.getByText("90 / 110")).toBeVisible();
 });
 
-test("a small treemap cell still shows its workload name", async () => {
+test("a small treemap cell shows its workload name", async () => {
 	await page.viewport(1280, 900);
 	const api = baseApi().on(ClusterAdminService, {
 		listClusterNodes: () => ({
@@ -105,18 +105,18 @@ test("a small treemap cell still shows its workload name", async () => {
 				},
 				{
 					id: "w2",
-					name: "currency",
+					name: "cart",
 					kind: "workspace",
-					cpuMillicores: 300n,
-					memoryBytes: 300n,
+					cpuMillicores: 6000n,
+					memoryBytes: 6000n,
 				},
 			],
 			remainder: {
 				id: "other",
 				name: "4 other",
 				kind: "other",
-				cpuMillicores: 9700n,
-				memoryBytes: 9700n,
+				cpuMillicores: 4000n,
+				memoryBytes: 4000n,
 			},
 		}),
 	});
@@ -125,6 +125,13 @@ test("a small treemap cell still shows its workload name", async () => {
 		route: "/system/clusters/c1",
 		path: "/system/clusters/c1",
 	});
-	await expect.element(page.getByText("currency", { exact: true })).toBeVisible();
-	await expect.element(page.getByText("product-catalog", { exact: true })).toBeVisible();
+	const tile = page.getByRole("button", { name: /^Inspect cart:/ });
+	const name = tile.getByText("cart", { exact: true });
+	await expect.element(name).toBeVisible();
+	const outer = tile.element().getBoundingClientRect();
+	const inner = name.element().getBoundingClientRect();
+	expect(inner.left).toBeGreaterThanOrEqual(outer.left);
+	expect(inner.right).toBeLessThanOrEqual(outer.right);
+	expect(inner.top).toBeGreaterThanOrEqual(outer.top);
+	expect(inner.bottom).toBeLessThanOrEqual(outer.bottom);
 });

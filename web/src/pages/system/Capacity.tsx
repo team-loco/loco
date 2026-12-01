@@ -48,8 +48,11 @@ function isOver(reservation: Reservation): boolean {
 }
 
 function CapacityBar({ reservation }: { reservation: Reservation }) {
-	const share =
-		reservation.allocatable === 0 ? 0 : Math.min(100, (reservation.requested / reservation.allocatable) * 100);
+	const share = isOver(reservation)
+		? 100
+		: reservation.allocatable === 0
+			? 0
+			: (reservation.requested / reservation.allocatable) * 100;
 	return (
 		<div aria-hidden="true" className="h-1 overflow-hidden rounded-sm bg-bg3">
 			<div

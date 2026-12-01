@@ -118,8 +118,8 @@ function columns(
 		{
 			id: "headroom",
 			header: "Capacity",
-			size: 235,
-			minSize: 190,
+			size: 215,
+			minSize: 175,
 			cell: ({ row: { original: r } }) => <CapacityCell capacity={r.cluster.capacity} />,
 		},
 		{
@@ -133,16 +133,16 @@ function columns(
 		{
 			id: "agent",
 			header: "Agent",
-			size: 200,
-			minSize: 120,
+			size: 150,
+			minSize: 110,
 			meta: { grow: true },
 			cell: ({ row: { original: r } }) => <AgentVersion cluster={r.cluster} apiVersion={apiVersion} />,
 		},
 		{
 			id: "heartbeat",
 			header: "Last heartbeat",
-			size: 190,
-			minSize: 150,
+			size: 200,
+			minSize: 175,
 			meta: { hideOnMobile: true },
 			cell: ({ row: { original: r } }) => <SystemTime ts={r.cluster.lastHeartbeat} />,
 		},

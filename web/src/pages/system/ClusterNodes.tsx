@@ -20,6 +20,7 @@ import { reservationQuantity as allocationQuantity } from "@/lib/reservation";
 import { getErrorMessage } from "@/lib/error-handler";
 import { pageParser, pageRangeLabel } from "@/lib/paging";
 import { resourcePath } from "@/lib/routes";
+import { cn } from "@/lib/utils";
 import { seriesColor } from "@/pages/observability/context";
 import { SpanTip, SpanTipTrigger } from "@/pages/observability/trace-viewer/SpanTip";
 
@@ -163,6 +164,11 @@ function NodeReady({ node }: { node: NodeCapacity }) {
 	return <StatusBadge glyph="ok" label="Ready" />;
 }
 
+// A tile shows its name only where it fits: flat when wide and tall enough, vertical when narrow and tall.
+const NAME_HORIZONTAL = "[@container(min-width:36px)_and_(min-height:14px)]:block";
+const NAME_VERTICAL =
+	"[@container(min-width:14px)_and_(max-width:35px)_and_(min-height:36px)]:block [@container(min-width:14px)_and_(max-width:35px)]:[writing-mode:vertical-rl]";
+
 function AllocationMap({
 	data,
 	choose,
@@ -194,7 +200,7 @@ function AllocationMap({
 					background: `color-mix(in oklab, ${color} 34%, var(--bg))`,
 				};
 				const className =
-					"@container absolute block min-w-0 overflow-hidden rounded-[3px] text-left text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring hover:shadow-[inset_0_0_0_1px_var(--fg)]";
+					"[container-type:size] absolute block min-w-0 overflow-hidden rounded-[3px] text-left text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring hover:shadow-[inset_0_0_0_1px_var(--fg)]";
 				const consumer = tile.consumer;
 				let render = <div style={style} className={className} aria-label={label} />;
 				if (consumer?.kind === "workspace")
@@ -231,7 +237,13 @@ function AllocationMap({
 				return (
 					<SpanTipTrigger key={tile.id} entries={[{ title: tile.name, color, meta: label }]} render={render}>
 						<span className="flex h-full flex-col justify-between gap-0.5 overflow-hidden p-0.5 @[65px]:px-2 @[65px]:py-1.5">
-							<span className="min-h-0 truncate font-mono text-[9px] leading-[1.1] @max-[40px]:[writing-mode:vertical-rl] @[65px]:text-[11.5px]">
+							<span
+								className={cn(
+									"hidden min-h-0 truncate font-mono text-[10px] leading-[1.1] @[65px]:text-[11.5px]",
+									NAME_HORIZONTAL,
+									NAME_VERTICAL,
+								)}
+							>
 								{tile.name}
 							</span>
 							{tile.height >= 22 && (
