@@ -141,11 +141,12 @@ test("column removal and restoration retain Event ID order and distinct copyable
 	expect(headers()[1]).toBe("Event ID");
 	const ids = table().getByRole("button", { name: "Copy event ID", exact: true });
 	await expect.element(ids).toHaveLength(4);
-	const displayed = ids.elements().map((button) => button.closest("td")!.textContent.trim());
+	const cells = ids.elements().map((button) => page.elementLocator(button.closest("td")!));
+	const displayed = cells.map((cell) => cell.element().textContent.trim());
 	expect(new Set(displayed).size).toBe(records.length);
 	const copy = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue();
-	for (let i = 0; i < 4; i++) {
-		await ids.first().click();
+	for (const [i, cell] of cells.entries()) {
+		await cell.getByRole("button").click();
 		expect(copy).toHaveBeenLastCalledWith(records[i]!.id);
 	}
 	copy.mockRestore();
