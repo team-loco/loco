@@ -3,8 +3,10 @@ package controller
 import (
 	"context"
 	"fmt"
+	"log/slog"
 
 	egv1a1 "github.com/envoyproxy/gateway/api/v1alpha1"
+	"k8s.io/apimachinery/pkg/api/meta"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/utils/ptr"
@@ -26,7 +28,12 @@ func (r *ApplicationReconciler) ensureTraceSampling(ctx context.Context, app *lo
 	}
 	delete(object, "status")
 	apply := client.ApplyConfigurationFromUnstructured(&unstructured.Unstructured{Object: object})
-	if err := r.Apply(ctx, apply, managed.ApplyOptions()...); err != nil {
+	err = r.Apply(ctx, apply, managed.ApplyOptions()...)
+	if meta.IsNoMatchError(err) {
+		slog.WarnContext(ctx, "gateway trace sampling skipped: the BackendTrafficPolicy API is not installed")
+		return nil
+	}
+	if err != nil {
 		return fmt.Errorf("apply BackendTrafficPolicy %s/%s: %w", policy.Namespace, policy.Name, err)
 	}
 	return nil
@@ -41,7 +48,7 @@ func traceSamplingPolicy(app *locov1alpha1.Application, namespace string) *egv1a
 	}
 	sampling := &v1Gateway.Fraction{
 		Numerator:   app.Spec.Container().Observability.TraceSampling,
-		Denominator: ptr.To[int32](percent),
+		Denominator: ptr.To[int32](tracePercentBase),
 	}
 	return &egv1a1.BackendTrafficPolicy{
 		APIVersion:  egv1a1.GroupVersion.String(),

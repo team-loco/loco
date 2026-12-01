@@ -1032,14 +1032,13 @@ func (r *ApplicationReconciler) ensureHTTPRoute(ctx context.Context, app *locov1
 	routing := app.Spec.ServiceSpec.Routing
 
 	if routing == nil {
-		for _, obj := range []client.Object{
-			&v1Gateway.HTTPRoute{Name: routeName, Namespace: namespace},
-			&egv1a1.BackendTrafficPolicy{Name: routeName, Namespace: namespace},
-		} {
-			err := r.Delete(ctx, obj)
-			if err != nil && !apierrors.IsNotFound(err) && !meta.IsNoMatchError(err) {
-				return fmt.Errorf("delete %T %s/%s: %w", obj, namespace, routeName, err)
-			}
+		route := &v1Gateway.HTTPRoute{Name: routeName, Namespace: namespace}
+		if err := r.deleteOwnedObject(ctx, app, route); err != nil {
+			return fmt.Errorf("delete HTTPRoute %s/%s: %w", namespace, routeName, err)
+		}
+		policy := &egv1a1.BackendTrafficPolicy{Name: routeName, Namespace: namespace}
+		if err := r.deleteOwnedObject(ctx, app, policy); err != nil {
+			return fmt.Errorf("delete BackendTrafficPolicy %s/%s: %w", namespace, routeName, err)
 		}
 		return nil
 	}

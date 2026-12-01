@@ -9,11 +9,14 @@ import (
 
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/api/meta"
 	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 	appsv1ac "k8s.io/client-go/applyconfigurations/apps/v1"
 	"k8s.io/utils/ptr"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
+	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 	v1Gateway "sigs.k8s.io/gateway-api/apis/v1"
 
 	locolabels "github.com/team-loco/loco/k8sapi/labels"
@@ -256,7 +259,7 @@ func TestReplicaCountUsesObservedPodReadiness(t *testing.T) {
 	}
 }
 
-func TestEnsureHTTPRouteDeletesRouteWhenRoutingRemoved(t *testing.T) {
+func TestRemovedRoutingDeletesOnlyThePlacementsOwnRouteAndPolicy(t *testing.T) {
 	scheme := runtime.NewScheme()
 	if err := v1Gateway.Install(scheme); err != nil {
 		t.Fatalf("install gateway scheme: %v", err)
@@ -267,29 +270,64 @@ func TestEnsureHTTPRouteDeletesRouteWhenRoutingRemoved(t *testing.T) {
 
 	app := testApplication()
 	app.Spec.ServiceSpec.Routing = nil
+	other := app.DeepCopy()
+	other.Name = "other-placement"
 	namespace := testEnvironmentNamespace(app)
 	routeName := getRouteName(app)
-	existing := &v1Gateway.HTTPRoute{Name: routeName, Namespace: namespace}
-	kubeClient := fake.NewClientBuilder().WithScheme(scheme).WithObjects(existing).Build()
+	key := client.ObjectKey{Namespace: namespace, Name: routeName}
+	owned := func(obj client.Object) client.Object {
+		obj.SetName(routeName)
+		obj.SetNamespace(namespace)
+		obj.SetLabels(managedLabels(other))
+		obj.SetAnnotations(ownerAnnotations(other))
+		return obj
+	}
+	kubeClient := fake.NewClientBuilder().WithScheme(scheme).
+		WithObjects(owned(&v1Gateway.HTTPRoute{}), owned(&egv1a1.BackendTrafficPolicy{})).Build()
 	r := &ApplicationReconciler{
 		Client:                   kubeClient,
 		APIReader:                kubeClient,
 		Gateway:                  testGateway,
 		WorkspaceNamespacePrefix: testWorkspaceNamespacePrefix,
 	}
-
 	testCtx := context.Background()
+	objects := []client.Object{&v1Gateway.HTTPRoute{}, &egv1a1.BackendTrafficPolicy{}}
+
 	if err := r.ensureHTTPRoute(testCtx, app); err != nil {
 		t.Fatalf("ensureHTTPRoute: %v", err)
 	}
-	key := client.ObjectKey{Namespace: namespace, Name: routeName}
-	err := kubeClient.Get(testCtx, key, &v1Gateway.HTTPRoute{})
-	if !apierrors.IsNotFound(err) {
-		t.Fatalf("expected route to be deleted, got %v", err)
+	for _, obj := range objects {
+		if err := kubeClient.Get(testCtx, key, obj); err != nil {
+			t.Fatalf("%T of another placement: %v, want it kept", obj, err)
+		}
 	}
 
-	if err := r.ensureHTTPRoute(testCtx, app); err != nil {
+	if err := r.ensureHTTPRoute(testCtx, other); err != nil {
+		t.Fatalf("ensureHTTPRoute: %v", err)
+	}
+	for _, obj := range objects {
+		if err := kubeClient.Get(testCtx, key, obj); !apierrors.IsNotFound(err) {
+			t.Fatalf("%T of the owning placement: %v, want it deleted", obj, err)
+		}
+	}
+
+	if err := r.ensureHTTPRoute(testCtx, other); err != nil {
 		t.Fatalf("ensureHTTPRoute without an existing route: %v", err)
+	}
+}
+
+func TestTraceSamplingSkipsAGatewayWithoutThePolicyAPI(t *testing.T) {
+	noMatch := &meta.NoKindMatchError{
+		GroupKind: schema.GroupKind{Group: egv1a1.GroupName, Kind: egv1a1.KindBackendTrafficPolicy},
+	}
+	kubeClient := fake.NewClientBuilder().WithInterceptorFuncs(interceptor.Funcs{
+		Apply: func(context.Context, client.WithWatch, runtime.ApplyConfiguration, ...client.ApplyOption) error {
+			return noMatch
+		},
+	}).Build()
+	r := &ApplicationReconciler{Client: kubeClient, WorkspaceNamespacePrefix: testWorkspaceNamespacePrefix}
+	if err := r.ensureTraceSampling(context.Background(), testApplication()); err != nil {
+		t.Fatalf("ensureTraceSampling without the BackendTrafficPolicy API: %v", err)
 	}
 }
 

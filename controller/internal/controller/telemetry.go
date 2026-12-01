@@ -22,7 +22,7 @@ const (
 	envTracesSampler          = "OTEL_TRACES_SAMPLER"
 	envTracesSamplerArg       = "OTEL_TRACES_SAMPLER_ARG"
 	tracesSamplerParentRatio  = "parentbased_traceidratio"
-	percent                   = 100
+	tracePercentBase          = 100
 	otlpProtocolHTTP          = "http/protobuf"
 	collectorHostFormat       = "%s.%s.svc.cluster.local"
 	otlpHTTPScheme            = "http"
@@ -91,7 +91,7 @@ func openTelemetryEnvVars(
 
 // samplingRatio writes a percent as the 0 to 1 ratio the SDK sampler reads.
 func samplingRatio(samplingPercent int32) string {
-	return strconv.FormatFloat(float64(samplingPercent)/percent, 'f', -1, 64)
+	return strconv.FormatFloat(float64(samplingPercent)/tracePercentBase, 'f', -1, 64)
 }
 
 func resourceAttributeVars(app *locov1alpha1.Application) []corev1.EnvVar {
