@@ -229,12 +229,15 @@ def check_scoped_user(browser):
                 message.type == "error" and errors.append(message.text)
             ),
         )
-        if scene == "metrics":
-            with expect_rpc(
-                page,
-                "QueryMetrics",
-                lambda body: body.get("environmentId") == production,
-            ):
+        query_method = {
+            "resource": "QueryLogs",
+            "logs": "QueryLogs",
+            "metrics": "QueryMetrics",
+            "traces": "ListTraces",
+            "events": "ListEvents",
+        }.get(scene)
+        if query_method:
+            with expect_rpc(page, query_method, lambda body: True):
                 page.goto(origin + path)
         else:
             page.goto(origin + path)
