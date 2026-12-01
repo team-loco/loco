@@ -37,6 +37,7 @@ func (a *Agent) reconnectLoop(ctx context.Context, attempt func(context.Context)
 		if elapsed >= a.cfg.HealthyStreamDuration {
 			backoff = newReconnectBackoff(a.cfg)
 		}
+		a.stats.reconnects.Add(1)
 		delay := backoff.Step()
 		slog.WarnContext(ctx, "sync stream error, reconnecting", "error", err, "delay", delay)
 
@@ -55,6 +56,8 @@ type syncSession struct {
 	stream             agentv1connect.AgentServiceSyncClientStream
 	outbound           chan *agentv1.SyncRequest
 	done               <-chan struct{}
+	// heartbeats counts the heartbeats queued on this stream and not yet sent.
+	heartbeats atomic.Int64
 }
 
 func (ss *syncSession) enqueue(msg *agentv1.SyncRequest) {
@@ -80,6 +83,9 @@ func (ss *syncSession) sendLoop(ctx context.Context, sendErr chan<- error) {
 				}
 				return
 			}
+			if msg.GetHeartbeat() != nil {
+				ss.heartbeats.Add(-1)
+			}
 		}
 	}
 }
@@ -104,17 +110,22 @@ func (a *Agent) syncLoop(ctx context.Context) error {
 		RetryMaxDelay:  a.cfg.ReconcileRetryMaxDelay,
 	}
 	rec := reconciler.New(a.applier, func(applied *agentv1.Applied) {
+		a.stats.recordApplied(applied)
 		session.enqueue(&agentv1.SyncRequest{Message: &agentv1.SyncRequest_Applied{Applied: applied}})
 	}, reconcilerConfig)
 
+	buildOps := make(chan *agentv1.SyncResponse, a.cfg.BuildQueueSize)
+	a.stats.queues.Store(&syncQueues{outbound: session.outbound, builds: buildOps})
 	var workers sync.WaitGroup
 	defer func() {
 		cancel()
 		closeStream(ctx, stream)
 		workers.Wait()
+		a.stats.connected.Store(false)
+		a.stats.queues.Store(nil)
+		a.stats.heartbeatsLost.Add(session.heartbeats.Load())
 	}()
 
-	buildOps := make(chan *agentv1.SyncResponse, a.cfg.BuildQueueSize)
 	sendErr := make(chan error, 1)
 	workers.Go(func() { rec.Run(streamCtx) })
 	workers.Go(func() { session.sendLoop(streamCtx, sendErr) })
@@ -125,7 +136,12 @@ func (a *Agent) syncLoop(ctx context.Context) error {
 		case <-streamCtx.Done():
 		}
 	})
-	workers.Go(func() { a.sendHeartbeats(streamCtx, session.enqueue) })
+	workers.Go(func() {
+		a.sendHeartbeats(streamCtx, func(msg *agentv1.SyncRequest) {
+			session.heartbeats.Add(1)
+			session.enqueue(msg)
+		})
+	})
 	workers.Go(func() { a.runBuildOps(streamCtx, buildOps, session) })
 	received := make(chan *agentv1.SyncResponse)
 	recvErr := make(chan error, 1)
@@ -140,6 +156,7 @@ func (a *Agent) syncLoop(ctx context.Context) error {
 		case err := <-recvErr:
 			return fmt.Errorf("receive sync message: %w", err)
 		case msg := <-received:
+			a.stats.connected.Store(true)
 			if keep := msg.GetKeepWorkspaces(); keep != nil {
 				if err := a.applier.KeepWorkspaces(streamCtx, keep.GetWorkspaceIds()); err != nil {
 					return fmt.Errorf("keep workspaces: %w", err)
@@ -245,7 +262,7 @@ func (a *Agent) reportInventory(ctx context.Context, session *syncSession, send 
 
 func (a *Agent) sendInventory(ctx context.Context, session *syncSession, send func(*agentv1.Inventory) error) error {
 	sequence := session.buildStartSequence.Load()
-	return a.builds.WithInventory(ctx, func(builds []*agentv1.InventoryBuild) error {
+	err := a.builds.WithInventory(ctx, func(builds []*agentv1.InventoryBuild) error {
 		return a.watcher.WithInventory(ctx, func(inventory *agentv1.Inventory) error {
 			inventory.BuildStartSequence = sequence
 			inventory.Builds = builds
@@ -256,6 +273,10 @@ func (a *Agent) sendInventory(ctx context.Context, session *syncSession, send fu
 			return send(inventory)
 		})
 	})
+	if err != nil && ctx.Err() == nil {
+		a.stats.inventoryFailures.Add(1)
+	}
+	return err
 }
 
 func buildStatusRequest(status *agentv1.BuildStatus) *agentv1.SyncRequest {

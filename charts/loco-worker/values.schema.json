@@ -69,6 +69,9 @@
           },
           "additionalProperties": false
         },
+        "probePort": {
+          "type": "integer"
+        },
         "reconcileRetryBaseDelay": {
           "type": "string"
         },

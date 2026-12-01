@@ -46,6 +46,7 @@ func (a *Agent) servedDomains(ctx context.Context) []string {
 func (a *Agent) getCapacity(ctx context.Context) *agentv1.AgentCapacity {
 	capacity, err := a.inspector.Capacity(ctx)
 	if err != nil {
+		a.stats.capacityFailures.Add(1)
 		slog.WarnContext(ctx, "failed to read cluster capacity", "error", err)
 		return nil
 	}

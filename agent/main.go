@@ -9,11 +9,13 @@ import (
 	"os"
 	"os/signal"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"time"
 
 	"connectrpc.com/connect/v2"
 	"connectrpc.com/connect/v2/connecthttp"
+	"go.opentelemetry.io/otel/metric/noop"
 
 	"k8s.io/apimachinery/pkg/util/wait"
 	"k8s.io/client-go/kubernetes"
@@ -33,11 +35,15 @@ import (
 	"github.com/team-loco/loco/gen/go/loco/ingest/v1/ingestv1connect"
 	"github.com/team-loco/loco/gen/go/loco/registry/v1/registryv1connect"
 	"github.com/team-loco/loco/internal/capacitymetrics"
+	"github.com/team-loco/loco/internal/otelsetup"
 )
 
 // agentLoops is the number of goroutines Agent.Run starts. Each gets a slot in errCh so none
 // blocks on its send after Run has returned.
 const agentLoops = 6
+
+// serviceName names the agent in its own telemetry.
+const serviceName = "loco-agent"
 
 func isCleartext(controlPlaneURL string) bool {
 	return strings.HasPrefix(strings.ToLower(controlPlaneURL), "http://")
@@ -130,9 +136,13 @@ func main() {
 		Domains:      cfg.AppDomains,
 	})
 	identities := identity.NewStore(clientset, cfg.Namespace, cfg.KeySecret)
+	meter := noop.NewMeterProvider().Meter(meterName)
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
+
+	var ready atomic.Bool
+	go serve(ctx, "probes", cfg.ProbeAddress, probeHandler(&ready))
 
 	if err = inspector.StartCapacity(ctx, restConfig, cfg.BuildNamespace); err != nil {
 		slog.Error("failed to watch cluster capacity", "error", err)
@@ -140,7 +150,9 @@ func main() {
 	}
 	defer inspector.StopCapacity()
 	if cfg.CapacityMetricsAddress != "" {
-		go serveCapacityMetrics(ctx, cfg.CapacityMetricsAddress, inspector.CapacityMetrics())
+		capacity := http.NewServeMux()
+		capacity.Handle(capacitymetrics.Path, inspector.CapacityMetrics())
+		go serve(ctx, "capacity metrics", cfg.CapacityMetricsAddress, capacity)
 	}
 
 	watcher, err := appwatch.Start(ctx, restConfig, cfg.Namespace)
@@ -180,6 +192,20 @@ func main() {
 		telemetryTokens = telemetrytoken.NewRenewer(ingestClient, clientset, cfg.IngestTokenSecret, backoff)
 	}
 
+	if cfg.Metrics {
+		provider, metricsErr := otelsetup.StartMetrics(ctx, serviceName, cfg.AgentVersion)
+		if metricsErr != nil {
+			slog.Error("failed to start metrics", "error", metricsErr)
+			os.Exit(1)
+		}
+		defer func() {
+			if stopErr := otelsetup.StopMetrics(provider); stopErr != nil {
+				slog.Error("failed to flush metrics", "error", stopErr)
+			}
+		}()
+		meter = provider.Meter(meterName)
+	}
+
 	agent := &Agent{
 		cfg:         cfg,
 		client:      agentClient,
@@ -195,6 +221,11 @@ func main() {
 		pullSecrets: pullSecrets,
 	}
 
+	if err = agent.stats.register(meter); err != nil {
+		slog.Error("failed to register agent metrics", "error", err)
+		os.Exit(1)
+	}
+
 	sigChan := make(chan os.Signal, 1)
 	signal.Notify(sigChan, os.Interrupt, syscall.SIGTERM)
 	go func() {
@@ -203,6 +234,7 @@ func main() {
 		cancel()
 	}()
 
+	ready.Store(true)
 	if err := agent.Run(ctx); err != nil && !errors.Is(err, context.Canceled) {
 		slog.Error("agent error", "error", err)
 		os.Exit(1)
@@ -232,6 +264,7 @@ type Agent struct {
 	heartbeatInterval time.Duration
 	ingest            *telemetrytoken.Renewer
 	pullSecrets       *registrycred.Manager
+	stats             agentStats
 }
 
 // Run starts the agent's main loop.
@@ -282,23 +315,21 @@ func (a *Agent) Run(ctx context.Context) error {
 	}
 }
 
-// serveCapacityMetrics serves pod reservations to the cluster collector until ctx ends.
-func serveCapacityMetrics(ctx context.Context, address string, handler http.Handler) {
-	mux := http.NewServeMux()
-	mux.Handle(capacitymetrics.Path, handler)
-	server := &http.Server{Addr: address, Handler: mux, ReadHeaderTimeout: capacityMetricsHeaderTimeout}
+// serve serves handler on address until ctx ends.
+func serve(ctx context.Context, name, address string, handler http.Handler) {
+	server := &http.Server{Addr: address, Handler: handler, ReadHeaderTimeout: serverHeaderTimeout}
 	go func() {
 		<-ctx.Done()
-		shutdown, cancel := context.WithTimeout(context.WithoutCancel(ctx), capacityMetricsHeaderTimeout)
+		shutdown, cancel := context.WithTimeout(context.WithoutCancel(ctx), serverHeaderTimeout)
 		defer cancel()
 		if err := server.Shutdown(shutdown); err != nil {
-			slog.WarnContext(ctx, "stop capacity metrics server", "error", err)
+			slog.WarnContext(ctx, "stop "+name+" server", "error", err)
 		}
 	}()
 	if err := server.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
-		slog.ErrorContext(ctx, "serve capacity metrics", "error", err)
+		slog.ErrorContext(ctx, "serve "+name, "error", err)
 		os.Exit(1)
 	}
 }
 
-const capacityMetricsHeaderTimeout = 10 * time.Second
+const serverHeaderTimeout = 10 * time.Second

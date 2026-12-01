@@ -99,7 +99,7 @@ tests:
       - matchRegex: *stripsScope
         documentSelector: {path: metadata.name, value: workload-collector}
 
-  - it: points both controllers at the cluster collector's platform pipelines
+  - it: points the agent and both controllers at the cluster collector's platform pipelines
     asserts:
       - contains: &platformEndpoint
           path: spec.template.spec.containers[0].env
@@ -107,6 +107,14 @@ tests:
         template: templates/controller/deployment.yaml
       - contains: *platformEndpoint
         template: templates/builds/deployment.yaml
+      - contains: *platformEndpoint
+        template: templates/agent-deployment.yaml
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: OTEL_RESOURCE_ATTRIBUTES
+            value: "service.instance.id=$(LOCO_POD_UID),k8s.pod.name=$(LOCO_POD_NAME),k8s.namespace.name=loco-system"
+        template: templates/agent-deployment.yaml
       - equal:
           path: spec.selector
           value: {app.kubernetes.io/name: cluster-collector, app.kubernetes.io/instance: loco-worker}
@@ -116,7 +124,7 @@ tests:
           path: spec.ingress[0].from[0]
           value:
             namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: loco-system}}
-            podSelector: {matchExpressions: [{key: app.kubernetes.io/name, operator: In, values: [loco-controller, loco-build-controller]}]}
+            podSelector: {matchExpressions: [{key: app.kubernetes.io/name, operator: In, values: [loco-agent, loco-controller, loco-build-controller]}]}
         documentSelector: {path: kind, value: NetworkPolicy}
         template: templates/collectors/platform-otlp.yaml
 

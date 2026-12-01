@@ -374,6 +374,70 @@ def test_controller_runtime_metrics_pass_the_platform_metrics_pipeline(
     assert all(attrs["loco.telemetry.scope"] == "platform" for attrs, _ in received)
 
 
+def test_agent_metrics_pass_the_platform_pipeline_with_the_cluster_identity(tmp_path):
+    documents = render_chart("loco-worker", configured())
+    cluster = collector_relays(documents)["cluster-collector"]
+    agent = next(
+        d
+        for d in documents
+        if d["kind"] == "Deployment" and d["metadata"]["name"].endswith("-agent")
+    )
+    env = {
+        variable["name"]: variable.get("value")
+        for variable in agent["spec"]["template"]["spec"]["containers"][0]["env"]
+    }
+    assert env["OTEL_EXPORTER_OTLP_ENDPOINT"].endswith(":4318")
+    pod = {"$(LOCO_POD_UID)": "agent-uid", "$(LOCO_POD_NAME)": "loco-worker-agent-0"}
+    resource = env["OTEL_RESOURCE_ATTRIBUTES"]
+    for reference, value in pod.items():
+        resource = resource.replace(reference, value)
+    attributes = dict(pair.split("=", 1) for pair in resource.split(","))
+    attributes["service.name"] = "loco-agent"
+    payload = {
+        "resourceMetrics": [
+            {
+                "resource": {
+                    "attributes": [
+                        {"key": key, "value": {"stringValue": value}}
+                        for key, value in attributes.items()
+                    ]
+                },
+                "scopeMetrics": [
+                    {
+                        "metrics": [
+                            {
+                                "name": "loco.agent.sync.connected",
+                                "gauge": {
+                                    "dataPoints": [{"timeUnixNano": "1", "asInt": "1"}]
+                                },
+                            }
+                        ]
+                    }
+                ],
+            }
+        ]
+    }
+    config = platform_pipeline_config(cluster, "metrics/platform")
+    with run_collector(tmp_path, config, "cluster-collector") as collector:
+        post_otlp(collector, "metrics", payload)
+        received = read_output(
+            collector,
+            lambda document: [
+                {
+                    item["key"]: item["value"]["stringValue"]
+                    for item in metrics["resource"]["attributes"]
+                }
+                for metrics in document["resourceMetrics"]
+            ],
+            1,
+        )
+    assert received[0]["service.name"] == "loco-agent"
+    assert received[0]["k8s.pod.name"] == "loco-worker-agent-0"
+    assert received[0]["k8s.cluster.name"] == IDENTITY["cluster"]
+    assert received[0]["loco.installation.id"] == IDENTITY["installation"]
+    assert received[0]["loco.telemetry.scope"] == "platform"
+
+
 def test_controller_telemetry_enters_the_cluster_platform_pipelines(
     configured_relays, tmp_path
 ):

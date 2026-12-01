@@ -105,13 +105,28 @@ spec:
               value: {{ .Values.registry.auth | quote }}
             - name: LOCO_REGISTRY_CREDENTIAL_CHECK_INTERVAL
               value: {{ .Values.agent.registryCredentialCheckInterval | quote }}
+            - name: LOCO_PROBE_ADDRESS
+              value: {{ printf ":%v" .Values.agent.probePort | quote }}
             {{- if .Values.global.platformTelemetry.enabled }}
             - name: LOCO_CAPACITY_METRICS_ADDRESS
               value: {{ printf ":%v" .Values.agent.capacityMetricsPort | quote }}
+            {{- include "loco-worker.platformOTLPEnv" (dict "root" . "env" (list) "path" "agent.env") | nindent 12 }}
+            {{- end }}
           ports:
+            - name: probes
+              containerPort: {{ .Values.agent.probePort }}
+            {{- if .Values.global.platformTelemetry.enabled }}
             - name: capacity
               containerPort: {{ .Values.agent.capacityMetricsPort }}
             {{- end }}
+          livenessProbe:
+            httpGet:
+              path: /livez
+              port: probes
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: probes
           envFrom:
             - secretRef:
                 name: {{ .Release.Name }}-env
