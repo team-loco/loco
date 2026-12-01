@@ -75,6 +75,28 @@ jobs:
           path: tests/ui/out
           if-no-files-found: warn
 
+  # Renders the real components in Chromium against a faked API: no server, database or cluster.
+  behaviour:
+    name: Web Behaviour Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      MISE_ENABLE_TOOLS: bun,node
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: ./.github/actions/setup-tools
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - uses: ./.github/actions/setup-playwright
+        with:
+          project: web
+
+      - name: Test the UI behaviour
+        run: mise run test:web:browser
+
   hosting:
     name: Static Hosting Tests
     runs-on: ubuntu-latest

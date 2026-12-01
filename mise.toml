@@ -5,6 +5,7 @@ flux2 = "2.10.0"
 kubeconform = "0.8.0"
 go = "1.27.4"
 bun = "1.4.4"
+node = "24.22.3"
 uv = "0.13.7"
 python = "3.15.2"
 ruff = "0.17.5"
@@ -133,6 +134,11 @@ run = "go test -v -coverprofile=coverage.out ./..."
 description = "Test the web UI"
 dir = "web"
 run = "bun run test"
+
+[tasks."test:web:browser"]
+description = "Run the web UI behaviour tests in Vitest Browser Mode"
+dir = "web"
+run = "bun run test:browser"
 
 [tasks."test:controller"]
 description = "Test the controller against envtest"

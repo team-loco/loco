@@ -1,5 +1,11 @@
 name: Setup Playwright
-description: Install Chromium for the Playwright version locked in the shared test project, with its system libraries. The browser and the packages apt downloads for it are cached per runner image; the cache is saved only on main, the one ref whose caches pull requests and merge groups can restore.
+description: Install Chromium for the Playwright version locked in the shared test project, or in the web workspace, with its system libraries. The browser and the packages apt downloads for it are cached per runner image; the cache is saved only on main, the one ref whose caches pull requests and merge groups can restore.
+
+inputs:
+  project:
+    description: The project whose locked Playwright version to install, tests (Python) or web (JavaScript, after bun install).
+    required: false
+    default: tests
 
 runs:
   using: composite
@@ -7,8 +13,15 @@ runs:
     - name: Read the Playwright version
       id: playwright
       shell: bash
+      env:
+        PROJECT: ${{ inputs.project }}
       run: |
-        echo "version=$(uv run --frozen --project tests python -c 'from importlib.metadata import version; print(version("playwright"))')" >> "$GITHUB_OUTPUT"
+        if [[ "$PROJECT" == web ]]; then
+          version=$(cd web && node -p 'require("playwright/package.json").version')
+        else
+          version=$(uv run --frozen --project tests python -c 'from importlib.metadata import version; print(version("playwright"))')
+        fi
+        echo "version=$version" >> "$GITHUB_OUTPUT"
         echo "image=$ImageOS" >> "$GITHUB_OUTPUT"
 
     - if: github.ref == 'refs/heads/main'
@@ -30,11 +43,17 @@ runs:
     # Installs the system libraries even when the browser came from the cache; apt takes cached packages before the mirrors.
     - name: Install browser
       shell: bash
+      env:
+        PROJECT: ${{ inputs.project }}
       run: |
         shopt -s nullglob
         mkdir -p ~/.cache/playwright-apt
         cached=(~/.cache/playwright-apt/*.deb)
         if (( ${#cached[@]} )); then sudo cp "${cached[@]}" /var/cache/apt/archives/; fi
-        uv run --frozen --project tests playwright install --with-deps chromium
+        if [[ "$PROJECT" == web ]]; then
+          (cd web && bun x playwright install --with-deps chromium)
+        else
+          uv run --frozen --project tests playwright install --with-deps chromium
+        fi
         downloaded=(/var/cache/apt/archives/*.deb)
         if (( ${#downloaded[@]} )); then cp "${downloaded[@]}" ~/.cache/playwright-apt/; fi

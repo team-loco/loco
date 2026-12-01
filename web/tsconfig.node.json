@@ -12,6 +12,7 @@
 		"preview.ts",
 		"env-plugin.ts",
 		"vendor-chunks.ts",
-		"vendor-chunks.test.ts"
+		"vendor-chunks.test.ts",
+		"vitest.browser.config.ts"
 	]
 }

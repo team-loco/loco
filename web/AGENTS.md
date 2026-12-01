@@ -58,3 +58,24 @@ Paths and commands below are relative to `web/`.
   fixture. Deterministic browser suites continue to use isolated fixtures in CI.
 - **Changed text**: before opening a PR that changes text the UI shows, search `tests/` for the old
   text and run each matching suite with `mise run test:ui <suite>`.
+
+## Tests
+
+Three layers; use the first one that can expose the bug.
+
+- **`bun test`** (`src/**/*.test.ts`): pure functions. Given inputs, what the frontend computes.
+- **Vitest Browser Mode** (`browser/**/*.browser.tsx`): UI behaviour. The real component renders in headless
+  Chromium with the real styles, a memory router and a typed fake API (`browser/fixture.tsx`). Run it with
+  `mise run test:web:browser` from the repository root, or `bun run test:browser` in `web/`. It starts no server or
+  database. `bunx playwright install chromium` installs the browser once.
+- **`tests/ui`**: journeys through the real stack, such as sign-in, saving and reading back after a reload, and
+  changes arriving in an open page.
+
+Tests assert behaviour: values, requests sent, what is shown or enabled, focus. They never assert looks (colours,
+sizes, positions, shadows, opacity, animations). A failing test means the app or the test is wrong; fix that one
+rather than retrying, sleeping, lengthening a timeout or forcing a click.
+
+`browser/fixture.tsx` provides `renderApp(ui, { api, route })` and `FakeApi`. `api.on(Service, { method })` implements
+the methods a scenario needs, `api.requests(Service, "method")` lists what the UI sent, and `api.hold<T>()` keeps a
+response pending until `release(value)` or `fail(error)`. A controlled component renders under a parent that holds
+its state.
