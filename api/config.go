@@ -41,7 +41,6 @@ var (
 	errInvalidSourceBytes      = errors.New("LOCO_SOURCE_MAX_BYTES is not a positive integer")
 	errClickHouseDatabase      = errors.New("CLICKHOUSE_DB must be a ClickHouse identifier when CLICKHOUSE_URL is set")
 	errClickHouseTimeout       = errors.New("CLICKHOUSE_QUERY_TIMEOUT must be a whole number of seconds")
-	errMetricsTopGroups        = errors.New("LOCO_METRICS_DEFAULT_TOP_GROUPS must be at most 100")
 
 	errInvalidServiceDefault  = errors.New("invalid service default")
 	errRegistryAuthPartial    = errors.New("LOCO_REGISTRY_USERNAME and LOCO_REGISTRY_PASSWORD must be set together")
@@ -137,9 +136,6 @@ const (
 	defaultRequestMetricsMaxRowsRead = 10000000
 	defaultRequestMetricsMaxMemory   = 256 * 1024 * 1024
 	defaultObservabilityMaxTail      = 30 * time.Minute
-	defaultMetricsTopGroups          = 20
-	// maxMetricsTopGroups is the most groups QueryMetricsRequest.top_groups allows.
-	maxMetricsTopGroups = 100
 
 	defaultAPITokenMaxLifetime        = 365 * 24 * time.Hour
 	defaultSessionAccessTokenLifetime = time.Hour
@@ -448,13 +444,8 @@ func newClickHouseConfig() ClickHouseConfig {
 }
 
 func newObservabilityConfig(countLimits *configv1.CountLimits) service.ObservabilityConfig {
-	topGroups := positiveInt32Env("LOCO_METRICS_DEFAULT_TOP_GROUPS", defaultMetricsTopGroups)
-	if topGroups > maxMetricsTopGroups {
-		panic(errMetricsTopGroups)
-	}
 	return service.ObservabilityConfig{
 		CountLimits:         countLimits,
-		DefaultTopGroups:    topGroups,
 		SystemRetentionDays: positiveInt32Env("LOCO_SYSTEM_RETENTION_DAYS", defaultSystemRetentionDays),
 		RequestMetricsLimits: chClient.RequestMetricsLimits{
 			MaxGroups:      positiveInt32Env("LOCO_REQUEST_METRICS_MAX_GROUPS", defaultRequestMetricsMaxGroups),

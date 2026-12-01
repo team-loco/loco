@@ -135,7 +135,6 @@ func TestNewAPIConfigReadsObservability(t *testing.T) {
 		},
 		CountLimits:         ac.CountLimits,
 		SystemRetentionDays: defaultSystemRetentionDays,
-		DefaultTopGroups:    defaultMetricsTopGroups,
 	}
 	if ac.Observability != wantLimits {
 		t.Errorf("default observability = %+v, want %+v", ac.Observability, wantLimits)
@@ -154,7 +153,6 @@ func TestNewAPIConfigReadsObservability(t *testing.T) {
 		"LOCO_REQUEST_METRICS_MAX_MEMORY_BYTES": "67108864",
 		"LOCO_REQUEST_METRICS_MAX_ROWS_READ":    "5000",
 		systemRetentionEnv:                      "14",
-		"LOCO_METRICS_DEFAULT_TOP_GROUPS":       "9",
 	} {
 		t.Setenv(name, value)
 	}
@@ -179,7 +177,6 @@ func TestNewAPIConfigReadsObservability(t *testing.T) {
 		},
 		CountLimits:         ac.CountLimits,
 		SystemRetentionDays: 14,
-		DefaultTopGroups:    9,
 	}
 	if ac.Observability != wantLimits {
 		t.Errorf("observability = %+v, want %+v", ac.Observability, wantLimits)
@@ -671,11 +668,6 @@ func TestNewAPIConfigPanicsOnInvalidConfig(t *testing.T) {
 		},
 		{"zero observability limit", map[string]string{maxLimitEnv: "0"}, envconfig.ErrNotPositive},
 		{"zero system retention", map[string]string{systemRetentionEnv: "0"}, envconfig.ErrNotPositive},
-		{
-			"too many default top groups",
-			map[string]string{"LOCO_METRICS_DEFAULT_TOP_GROUPS": "101"},
-			errMetricsTopGroups,
-		},
 		{"malformed install webhooks", map[string]string{installHooksEnv: "{"}, errInvalidInstallWebhooks},
 		{
 			"install webhook without a secret",

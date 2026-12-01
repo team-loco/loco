@@ -51,8 +51,6 @@ type ObservabilityConfig struct {
 	CountLimits *configv1.CountLimits
 	// SystemRetentionDays is how many days the installation scope keeps each signal.
 	SystemRetentionDays int32
-	// DefaultTopGroups is how many groups a grouped metrics query keeps when it names no top_groups.
-	DefaultTopGroups int32
 }
 
 // ObservabilityServer reads the telemetry the observability proxy writes to ClickHouse.
@@ -250,6 +248,9 @@ func (s *ObservabilityServer) resourceNames(ctx context.Context, workspaceID str
 	return names, nil
 }
 
+// defaultTopGroups is how many groups a grouped metrics query keeps when it names no top_groups.
+const defaultTopGroups = 20
+
 func (s *ObservabilityServer) QueryMetrics(
 	ctx context.Context,
 	req *observabilityv1.QueryMetricsRequest,
@@ -291,7 +292,7 @@ func (s *ObservabilityServer) QueryMetrics(
 	query.StartTime = timestamppb.New(start)
 	query.WorkspaceId = queryWorkspace(req.GetWorkspaceId(), req.GetInstallation())
 	if query.GetGroupBy() != observabilityv1.MetricGroup_METRIC_GROUP_UNSPECIFIED && query.GetTopGroups() == 0 {
-		query.TopGroups = s.cfg.DefaultTopGroups
+		query.TopGroups = defaultTopGroups
 	}
 	series, err := s.clickhouse.QueryMetrics(ctx, query)
 	if err != nil {
