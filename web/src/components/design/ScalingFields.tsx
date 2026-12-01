@@ -35,7 +35,7 @@ export function AutoscalingSwitch({
 				checked={on}
 				disabled={disabled || (!on && value.replicas >= limit)}
 				onCheckedChange={(next) => {
-					onChange({ ...value, maxReplicas: next ? Math.min(limit, value.replicas + 1) : value.replicas });
+					onChange({ ...value, replicas: 1, maxReplicas: next ? Math.min(limit, 2) : 1 });
 				}}
 			/>
 		</span>
