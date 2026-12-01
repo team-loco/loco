@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"syscall"
 )
 
 const (
@@ -60,6 +61,14 @@ func (c *Cluster) commandStdin(
 	args ...string,
 ) (string, error) {
 	cmd := exec.CommandContext(ctx, name, args...) //nolint:gosec,nolintlint // the run's own tools
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	cmd.Cancel = func() error {
+		err := syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+		if err == syscall.ESRCH {
+			return os.ErrProcessDone
+		}
+		return err
+	}
 	cmd.Env = c.env
 	cmd.Dir = c.root
 	if stdin != nil {
