@@ -358,18 +358,32 @@ func stuckContainer(pod *corev1.Pod) (string, bool) {
 		if waiting == nil || !slices.Contains(stuckReasons, waiting.Reason) {
 			continue
 		}
-		message := fmt.Sprintf("%s step could not start: %s", status.Name, waiting.Reason)
-		if waiting.Message != "" {
-			message += ": " + waiting.Message
-		}
-		return truncateMessage(message), true
+		return truncateMessage(waitingContainerMessage(status)), true
 	}
 	return "", false
 }
 
+func waitingContainerMessage(status corev1.ContainerStatus) string {
+	waiting := status.State.Waiting
+	message := fmt.Sprintf("%s step could not start: %s", status.Name, waiting.Reason)
+	if waiting.Message != "" {
+		message += ": " + waiting.Message
+	}
+	return message
+}
+
 func (r *Reconciler) failureMessage(cond *batchv1.JobCondition, pod *corev1.Pod) string {
 	if cond.Reason == jobReasonDeadline {
-		return fmt.Sprintf("build did not finish within %s", r.Config.Timeout.Duration)
+		message := fmt.Sprintf("build did not finish within %s", r.Config.Timeout.Duration)
+		if pod != nil {
+			for _, status := range allContainerStatuses(pod) {
+				if status.State.Waiting == nil {
+					continue
+				}
+				return truncateMessage(message + ": " + waitingContainerMessage(status))
+			}
+		}
+		return truncateMessage(message)
 	}
 	if pod != nil {
 		for _, status := range allContainerStatuses(pod) {
