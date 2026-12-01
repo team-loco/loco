@@ -18,8 +18,8 @@ func TestClusterCommandCancelsDescendantWriter(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
-		if err := listener.Close(); err != nil {
-			t.Error(err)
+		if closeErr := listener.Close(); closeErr != nil {
+			t.Error(closeErr)
 		}
 	})
 	executable, err := os.Executable()
