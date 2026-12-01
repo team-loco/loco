@@ -18,6 +18,7 @@
 12 tables_ui
 37 settings_data_ui
 27 webhooks_ui
+10 deployments_cron_ui
 10 events_ui
 10 resource_replicas_ui
 34 shell_ui
