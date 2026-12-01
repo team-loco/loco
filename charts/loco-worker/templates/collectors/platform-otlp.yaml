@@ -1,4 +1,7 @@
 {{- if .Values.global.platformTelemetry.enabled }}
+{{- if not .Values.clusterCollector.enabled }}
+{{- fail "global.platformTelemetry.enabled requires clusterCollector.enabled" }}
+{{- end }}
 {{- $namespace := index .Values "clusterCollector" "namespaceOverride" }}
 apiVersion: v1
 kind: Service

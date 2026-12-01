@@ -706,6 +706,9 @@ nodeCollector:
       maxRecombineLogSize: 102400
   clusterRole:
     create: true
+    name: loco-control-plane-node-collector
+    clusterRoleBinding:
+      name: loco-control-plane-node-collector
     rules:
       - apiGroups: [""]
         resources: [pods, namespaces, nodes]
@@ -880,6 +883,9 @@ clusterCollector:
     clusterMetrics: {enabled: true}
   clusterRole:
     create: true
+    name: loco-control-plane-cluster-collector
+    clusterRoleBinding:
+      name: loco-control-plane-cluster-collector
   extraVolumes:
     - name: exporter-token
       secret:

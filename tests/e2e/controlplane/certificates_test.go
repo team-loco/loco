@@ -26,7 +26,7 @@ func TestCertificates(t *testing.T) {
 		sets = append([]string{"gateway-helm.enabled=false", "agent.image.tag=e2e",
 			"controller.image.tag=e2e", "cluster.role=apps", "nodeCollector.enabled=false",
 			"workloadCollector.enabled=false", "clusterCollector.enabled=false", "certManager.issuer.type=selfSigned",
-			"global.region=local-1"}, sets...)
+			"global.region=local-1", "global.platformTelemetry.enabled=false"}, sets...)
 		args := make([]string, 0, 9+len(sets))
 		args = append(args, "template", release, c.Path("charts", "loco-worker"), "-n", certificatesNamespace,
 			"--show-only", template, "--set-json", `global.domain.apps=["apps.example.test"]`)

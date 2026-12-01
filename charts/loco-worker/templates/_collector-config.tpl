@@ -28,7 +28,8 @@
 {{- $_ := set $feedback "log_conditions" (concat $feedback.log_conditions $settings.logs.exclude) -}}
 {{- end -}}
 {{- $export := .root.Values.global.exporter -}}
-{{- if and $settings.enabled (eq .name "clusterCollector") (or (ne (int $collector.Values.replicaCount) 1) $collector.Values.autoscaling.enabled) -}}
+{{- $invalidTopology := and $settings.enabled (eq .name "clusterCollector") (or (ne (int $collector.Values.replicaCount) 1) $collector.Values.autoscaling.enabled) -}}
+{{- if $invalidTopology -}}
 {{- fail "platform telemetry requires one clusterCollector replica with autoscaling disabled" -}}
 {{- end -}}
 {{- if and (eq .name "workloadCollector") $collector.Values.autoscaling.enabled -}}

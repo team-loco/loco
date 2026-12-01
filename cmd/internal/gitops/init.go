@@ -10,7 +10,6 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
-	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -130,10 +129,7 @@ func Init(options InitOptions) error {
 	return nil
 }
 
-const (
-	fieldName    = "name"
-	fieldEnabled = "enabled"
-)
+const fieldName = "name"
 
 // postgresOperator applies the bundle's CloudNativePG operator entry point.
 const postgresOperator = `apiVersion: kustomize.toolkit.fluxcd.io/v1
@@ -191,9 +187,19 @@ func bundledPostgres(output string) error {
 	if err = root.WriteFile(path, result.Bytes(), 0600); err != nil {
 		return err
 	}
-	return setValues(root, filepath.Join(base, "values", "values.yaml"), map[string]any{
-		"postgres": map[string]any{fieldEnabled: true},
-	})
+	path = filepath.Join(base, "values", "values.yaml")
+	if data, err = root.ReadFile(path); err != nil {
+		return err
+	}
+	var values map[string]any
+	if err = yaml.Unmarshal(data, &values); err != nil {
+		return err
+	}
+	values["postgres"] = map[string]any{"enabled": true}
+	if data, err = yaml.Marshal(values); err != nil {
+		return err
+	}
+	return root.WriteFile(path, data, 0600)
 }
 
 func substitute(value any, replacements *strings.Replacer) any {
@@ -350,12 +356,6 @@ func singleCluster(options InitOptions) error {
 	if err = root.WriteFile(filepath.Join(control, "values", "loco-worker.yaml"), values, 0600); err != nil {
 		return err
 	}
-	if err = setValues(root, filepath.Join(control, "values", "loco-control-plane.yaml"), map[string]any{
-		"nodeCollector":    map[string]any{fieldEnabled: false},
-		"clusterCollector": map[string]any{fieldEnabled: false},
-	}); err != nil {
-		return err
-	}
 	path := filepath.Join(control, "kustomization.yaml")
 	data, err := root.ReadFile(path)
 	if err != nil {
@@ -431,17 +431,7 @@ func bundledRegistry(output, hostname string) error {
 		return err
 	}
 	defer root.Close()
-	return setValues(
-		root,
-		filepath.Join("clusters", "control-plane", "values", "loco-control-plane.yaml"),
-		map[string]any{
-			"registry": map[string]any{fieldEnabled: true, "hostname": hostname},
-		},
-	)
-}
-
-// setValues replaces the top-level keys of set in the values file at path.
-func setValues(root *os.Root, path string, set map[string]any) error {
+	path := filepath.Join("clusters", "control-plane", "values", "loco-control-plane.yaml")
 	data, err := root.ReadFile(path)
 	if err != nil {
 		return err
@@ -450,7 +440,7 @@ func setValues(root *os.Root, path string, set map[string]any) error {
 	if err = yaml.Unmarshal(data, &values); err != nil {
 		return err
 	}
-	maps.Copy(values, set)
+	values["registry"] = map[string]any{"enabled": true, "hostname": hostname}
 	if data, err = yaml.Marshal(values); err != nil {
 		return err
 	}

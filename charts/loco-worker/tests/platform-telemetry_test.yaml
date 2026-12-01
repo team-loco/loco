@@ -23,6 +23,14 @@ tests:
           path: data.relay
           pattern: 'collection_interval: 5m'
 
+  - it: refuses platform telemetry without the cluster collector
+    set:
+      clusterCollector.enabled: false
+    template: templates/collectors/platform-otlp.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: global.platformTelemetry.enabled requires clusterCollector.enabled
+
   - it: omits the identity attributes an operator leaves unset
     set:
       global.platformTelemetry: {installation: "", cluster: "", environment: ""}
@@ -31,7 +39,7 @@ tests:
     asserts:
       - notMatchRegex:
           path: data.relay
-          pattern: 'loco\.installation\.id|k8s\.cluster\.name: |deployment\.environment\.name'
+          pattern: 'loco\.installation\.id|key: k8s\.cluster\.name|deployment\.environment\.name'
       - matchRegex:
           path: data.relay
           pattern: 'key: loco\.region\n\s+value: local-1'
