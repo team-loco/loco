@@ -17,7 +17,6 @@ import (
 
 type Watcher struct {
 	reader    client.Reader
-	secrets   client.Reader
 	namespace string
 	feed      *kube.Feed[*agentv1.PlacementStatus]
 	missed    *kube.Feed[*agentv1.CronMissedReport]
@@ -29,11 +28,11 @@ func Start(ctx context.Context, cfg *rest.Config, namespace string) (*Watcher, e
 	if err != nil {
 		return nil, err
 	}
-	secrets, err := client.New(cfg, client.Options{Scheme: scheme})
+	reader, err := client.New(cfg, client.Options{Scheme: scheme})
 	if err != nil {
-		return nil, fmt.Errorf("failed to create Secret client: %w", err)
+		return nil, fmt.Errorf("failed to create Kubernetes client: %w", err)
 	}
-	w := newWatcher(nil, secrets, namespace)
+	w := newWatcher(reader, namespace)
 	c, err := kube.StartCache(
 		ctx,
 		cfg,
@@ -46,8 +45,7 @@ func Start(ctx context.Context, cfg *rest.Config, namespace string) (*Watcher, e
 	if err != nil {
 		return nil, err
 	}
-	// observe and forget never read reader, so it can be set after the cache starts.
-	w.reader, w.cache = c, c
+	w.cache = c
 	return w, nil
 }
 
@@ -56,10 +54,9 @@ func (w *Watcher) Wait(ctx context.Context) error {
 	return w.cache.Wait(ctx)
 }
 
-func newWatcher(reader, secrets client.Reader, namespace string) *Watcher {
+func newWatcher(reader client.Reader, namespace string) *Watcher {
 	return &Watcher{
 		reader:    reader,
-		secrets:   secrets,
 		namespace: namespace,
 		feed:      kube.NewFeed[*agentv1.PlacementStatus](),
 		missed:    kube.NewFeed[*agentv1.CronMissedReport](),
@@ -89,8 +86,7 @@ func (w *Watcher) Attach(sink func(*agentv1.PlacementStatus)) func() {
 // applied, and can still advance past a revision the cluster holds ahead of the database.
 func (w *Watcher) inventory(ctx context.Context) (*agentv1.Inventory, error) {
 	var apps locoControllerV1.ApplicationList
-	// Inventory only reads placement and Secret references; never mutate these shared cache objects.
-	if err := w.reader.List(ctx, &apps, client.InNamespace(w.namespace), client.UnsafeDisableDeepCopy); err != nil {
+	if err := w.reader.List(ctx, &apps, client.InNamespace(w.namespace)); err != nil {
 		return nil, fmt.Errorf("failed to list Applications: %w", err)
 	}
 	staged, err := w.stagedRevisions(ctx)
@@ -116,7 +112,7 @@ func (w *Watcher) inventory(ctx context.Context) (*agentv1.Inventory, error) {
 func (w *Watcher) stagedRevisions(ctx context.Context) (map[string]int64, error) {
 	var secrets corev1.SecretList
 	hasPlacement := client.HasLabels{locoControllerV1.KeyPlacementID}
-	if err := w.secrets.List(ctx, &secrets, client.InNamespace(w.namespace), hasPlacement); err != nil {
+	if err := w.reader.List(ctx, &secrets, client.InNamespace(w.namespace), hasPlacement); err != nil {
 		return nil, fmt.Errorf("failed to list env Secrets: %w", err)
 	}
 	revisions := make(map[string]int64, len(secrets.Items))

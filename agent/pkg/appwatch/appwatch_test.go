@@ -4,13 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"reflect"
 	"strconv"
 	"testing"
 	"time"
 
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
 	corev1 "k8s.io/api/core/v1"
@@ -52,7 +52,7 @@ func app(name, placementID, revision string) *locoControllerV1.Application {
 
 func TestStatusReportsTheRevisionTheControllerObserved(t *testing.T) {
 	const observedID = "observed-a"
-	w := newWatcher(nil, nil, testNamespace)
+	w := newWatcher(nil, testNamespace)
 	lagging := app("resource-a", "p1", "5")
 	lagging.Spec.DeploymentID = "desired-b"
 	lagging.Spec.ServiceSpec = &locoControllerV1.ServiceSpec{
@@ -79,7 +79,7 @@ func TestStatusReportsTheRevisionTheControllerObserved(t *testing.T) {
 }
 
 func TestStatusForwardsReadyReplicaChanges(t *testing.T) {
-	w := newWatcher(nil, nil, testNamespace)
+	w := newWatcher(nil, testNamespace)
 	application := app("resource-a", "p1", "5")
 	application.Status.ReadyReplicas = 1
 	var got []*agentv1.PlacementStatus
@@ -110,7 +110,7 @@ func TestInventorySkipsApplicationsWithoutPlacement(t *testing.T) {
 		app("resource-b", "", ""),
 	).Build()
 
-	inventory, err := newWatcher(c, c, testNamespace).inventory(context.Background())
+	inventory, err := newWatcher(c, testNamespace).inventory(context.Background())
 	if err != nil {
 		t.Fatalf("inventory: %v", err)
 	}
@@ -121,7 +121,7 @@ func TestInventorySkipsApplicationsWithoutPlacement(t *testing.T) {
 }
 
 func TestStatusIsForwardedOnlyWhenItChanges(t *testing.T) {
-	w := newWatcher(nil, nil, testNamespace)
+	w := newWatcher(nil, testNamespace)
 	w.observe(app("resource-a", "p1", "2"))
 
 	var got []*agentv1.PlacementStatus
@@ -207,7 +207,7 @@ func newCrashingCluster(t *testing.T) (*applier.Applier, *Watcher) {
 	}
 	crash := &crashBeforeSecretWrite{}
 	c := fake.NewClientBuilder().WithScheme(scheme).WithInterceptorFuncs(crash.funcs()).Build()
-	return applier.NewWithClient(c, testNamespace, nil), newWatcher(c, c, testNamespace)
+	return applier.NewWithClient(c, testNamespace, nil), newWatcher(c, testNamespace)
 }
 
 func singleEntry(t *testing.T, watcher *Watcher) *agentv1.InventoryEntry {
@@ -290,7 +290,7 @@ func TestInventoryMarksAPlacementPendingWhileItsEnvSecretHasAnotherRevision(t *t
 	}
 	c := fake.NewClientBuilder().WithScheme(scheme).WithObjects(referencing, staged).Build()
 
-	entry := singleEntry(t, newWatcher(c, c, testNamespace))
+	entry := singleEntry(t, newWatcher(c, testNamespace))
 	if entry.GetRevision() != 3 || !entry.GetEnvSecretPending() {
 		t.Fatalf("entry = %v, want revision 3 with the env Secret pending", entry)
 	}
@@ -299,7 +299,7 @@ func TestInventoryMarksAPlacementPendingWhileItsEnvSecretHasAnotherRevision(t *t
 func TestRolloutForwarding(t *testing.T) {
 	const currentReplicaName = "new"
 	const observedDeploymentID = "deployment-new"
-	w := newWatcher(nil, nil, testNamespace)
+	w := newWatcher(nil, testNamespace)
 	application := app("rollout", testPlacementID, "5")
 	application.Spec.DeploymentID = "deployment-later"
 	application.Spec.ServiceSpec = &locoControllerV1.ServiceSpec{
@@ -451,7 +451,7 @@ func TestStartupFailureIsReportedAsStopped(t *testing.T) {
 		locoControllerV1.ProblemConfigError, locoControllerV1.ProblemImagePullFailed,
 	} {
 		t.Run(string(reason), func(t *testing.T) {
-			w := newWatcher(nil, nil, testNamespace)
+			w := newWatcher(nil, testNamespace)
 			application := app("startup", testPlacementID, "5")
 			application.Status.Rollout = &locoControllerV1.RolloutStatus{
 				Stopped: &locoControllerV1.StoppedRevision{PlacementRevision: 5, Reason: reason},
@@ -471,33 +471,23 @@ func TestStartupFailureIsReportedAsStopped(t *testing.T) {
 	}
 }
 
-func TestInventoryDoesNotMutateSharedWorkload(t *testing.T) {
-	application := app("resource-a", "p1", "3")
-	application.Spec.ServiceSpec = &locoControllerV1.ServiceSpec{
-		Deployment: &locoControllerV1.ServiceDeploymentSpec{
-			Env:          map[string]string{"CONFIG": "preserved"},
-			EnvSecretRef: &locoControllerV1.EnvSecretRef{Name: "secret", Revision: 2},
-		},
-	}
-	before := application.DeepCopy()
+func TestInventoryDoesNotSendWhenApplicationListFails(t *testing.T) {
 	scheme, err := kube.NewScheme()
 	if err != nil {
 		t.Fatal(err)
 	}
+	unavailable := apierrors.NewServiceUnavailable("Application list unavailable")
 	c := fake.NewClientBuilder().WithScheme(scheme).WithInterceptorFuncs(interceptor.Funcs{
-		List: func(ctx context.Context, c client.WithWatch, list client.ObjectList, opts ...client.ListOption) error {
-			if apps, ok := list.(*locoControllerV1.ApplicationList); ok {
-				// Match the cache's shallow list: nested maps and pointers belong to the cache.
-				apps.Items = []locoControllerV1.Application{*application}
-				return nil
-			}
-			return c.List(ctx, list, opts...)
+		List: func(context.Context, client.WithWatch, client.ObjectList, ...client.ListOption) error {
+			return unavailable
 		},
 	}).Build()
-	if _, err := newWatcher(c, c, testNamespace).inventory(t.Context()); err != nil {
-		t.Fatal(err)
-	}
-	if !reflect.DeepEqual(before, application) {
-		t.Fatal("inventory mutated the shared workload")
+	sent := false
+	err = newWatcher(c, testNamespace).WithInventory(t.Context(), func(*agentv1.Inventory) error {
+		sent = true
+		return nil
+	})
+	if !errors.Is(err, unavailable) || sent {
+		t.Fatalf("inventory error = %v, sent = %v; want List failure without sending", err, sent)
 	}
 }
