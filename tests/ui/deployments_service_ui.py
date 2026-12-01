@@ -326,6 +326,11 @@ with session(out) as browser:
     assert not errors, errors
     context.close()
 
+    # A real deployment requires a healthy target in each selected region.
+    sql(
+        state,
+        f"UPDATE cluster_heartbeats SET health_status='healthy',last_heartbeat=NOW() WHERE cluster_id='{clusters['degraded']}';",
+    )
     # The server derives a slug from a display name; one deployment targets both selected regions.
     label = f"Shop {suffix} Two"
     derived = f"shop-{suffix}-two"
