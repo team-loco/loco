@@ -1,13 +1,16 @@
-import { create } from "@bufbuild/protobuf";
+import { clone, create } from "@bufbuild/protobuf";
 import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import {
 	ActivitySchema,
+	DeploymentSchema,
+	WatchDeploymentResponseSchema,
+	type WatchDeploymentResponse,
 	DeploymentService,
 	DeploymentStatus,
 	DeploymentTrigger,
 	PlacementStatus,
 } from "@gen/loco/deployment/v1/deployment_pb";
-import { ObservabilityService } from "@gen/loco/observability/v1/observability_pb";
+import { LogLevel, ObservabilityService } from "@gen/loco/observability/v1/observability_pb";
 import { EntityType, Scope, TokenService } from "@gen/loco/token/v1/token_pb";
 import { expect, onTestFinished, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
@@ -267,4 +270,56 @@ test("settings explain that a newer stopped deployment differs from the version 
 				.filter({ hasText: "These settings are from a newer deployment which hasn’t finished rolling out." }),
 		)
 		.toBeVisible();
+});
+
+test("a mounted failure preview follows a newer watched problem and requests its new window", async () => {
+	vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
+	onTestFinished(() => {
+		vi.useRealTimers();
+	});
+	const f = progressFixture(DeploymentStatus.FAILED);
+	f.current.status = DeploymentStatus.DEPLOYING;
+	f.current.placements[0]!.status = PlacementStatus.DEPLOYING;
+	const firstFailure = Math.floor(Date.now() / 1000) * 1000;
+	f.current.placements[0]!.problem!.since = timestampFromMs(firstFailure);
+	let latestFailure = firstFailure;
+	const next = f.api.hold<WatchDeploymentResponse>();
+	const end = f.api.hold<never>();
+	f.api
+		.on(DeploymentService, {
+			async *watchDeployment(request) {
+				yield await Promise.resolve({ deployment: request.deploymentId === f.current.id ? f.current : f.previous });
+				if (request.deploymentId === f.current.id) yield await next.response;
+				await end.response;
+			},
+		})
+		.on(ObservabilityService, {
+			queryLogs: (request) => {
+				const updated = latestFailure > firstFailure && Number(request.endTime?.seconds) * 1000 >= latestFailure;
+				return {
+					entries: [
+						{
+							timestamp: timestampFromMs(updated ? latestFailure : firstFailure),
+							level: LogLevel.ERROR,
+							body: updated ? "Updated failure log" : "Initial failure log",
+						},
+					],
+				};
+			},
+		});
+	await renderProgress(f);
+	await expect.element(page.getByText("Initial failure log", { exact: true }).first()).toBeVisible();
+	await vi.advanceTimersByTimeAsync(6 * 60000);
+	latestFailure = Math.floor(Date.now() / 1000) * 1000;
+	const updated = clone(DeploymentSchema, f.current);
+	updated.placements[0]!.problem!.since = timestampFromMs(latestFailure);
+	next.release(create(WatchDeploymentResponseSchema, { deployment: updated }));
+	await expect.element(page.getByText("Updated failure log", { exact: true }).first()).toBeVisible();
+	await expect
+		.poll(() =>
+			f.api
+				.requests(ObservabilityService, "queryLogs")
+				.some((request) => Number(request.startTime?.seconds) * 1000 === latestFailure - 5 * 60000),
+		)
+		.toBe(true);
 });

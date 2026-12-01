@@ -1,4 +1,3 @@
-import { ConfigService } from "@gen/loco/config/v1/config_pb";
 import { create, clone } from "@bufbuild/protobuf";
 import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import { BuildService, BuildStatus } from "@gen/loco/build/v1/build_pb";
@@ -11,7 +10,6 @@ import {
 } from "@gen/loco/deployment/v1/deployment_pb";
 import { ResourceSchema, ResourceService, ResourceStatus, ResourceType } from "@gen/loco/resource/v1/resource_pb";
 import { ObservabilityService, LogLevel } from "@gen/loco/observability/v1/observability_pb";
-import { DomainService } from "@gen/loco/domain/v1/domain_pb";
 import { dashboardApi, setup } from "../dashboard/dashboard-fixture";
 
 export const REGION = "us-ca-1";
@@ -175,33 +173,18 @@ export function progressFixture(
 			},
 		],
 	});
-	const api = dashboardApi().on(ConfigService, {
-		getConfig: () => ({
-			serviceDefaults: {
-				cpu: "100m",
-				memory: "128Mi",
-				minReplicas: 2,
-				maxReplicas: 2,
-				observability: { injectOtel: true },
-			},
-			historyRetention: { events: { seconds: 604800n } },
-		}),
-	});
+	const api = dashboardApi();
 	const end = api.hold<never>();
 	api
 		.on(ResourceService, {
 			getResource: () => ({ resource }),
 			listWorkspaceResources: () => ({ resources: [resource], totalCount: 1 }),
-			getResourceEnv: () => ({}),
-			listResourceOutputs: () => ({}),
 		})
-		.on(DomainService, { listAppDomains: () => ({}) })
 		.on(DeploymentService, {
 			listDeployments: () => ({ deployments: [current, previous], totalCount: 2 }),
 			getDeployment: (request) => ({ deployment: request.deploymentId === current.id ? current : previous }),
 			getDeploymentCancelImpact: () => ({}),
 			cancelDeployment: () => ({}),
-			createDeployment: () => ({}),
 			async *watchDeployment(request) {
 				yield await Promise.resolve({ deployment: request.deploymentId === current.id ? current : previous, activity });
 				await end.response;

@@ -3,7 +3,6 @@ import json
 import re
 import time
 import uuid
-from datetime import UTC, datetime
 from pathlib import Path
 
 from harness import (
@@ -61,12 +60,6 @@ if "progress" not in state:
     spec = {
         **old_spec,
         "build": {"type": "dockerfile", "image": image, "buildId": build},
-        "healthCheck": {
-            "path": "/health",
-            "intervalSeconds": 10,
-            "timeoutSeconds": 2,
-            "failureThreshold": 3,
-        },
     }
     cluster = evidence.seed_cluster(state, "us-ca-1", name="progress-ui")
     target = {
@@ -100,8 +93,6 @@ if "progress" not in state:
     {evidence.user_audit_sql(build_audit, owner["id"], "cli_session", "build.requested")}
     INSERT INTO builds(origin_environment_id,platform, id,resource_id,status,source_type,source_key,source_size,dockerfile_path,image_repository,image_digest,requested_by_audit_id,started_at,finished_at,git_commit,git_branch,git_commit_message)
     VALUES('{production}','linux/amd64', '{build}','{resource}','succeeded','upload','progress-{build}',100,'Dockerfile','registry.example.test/progress','sha256:{"2" * 64}','{build_audit}',NOW()-INTERVAL '2 minutes',NOW()-INTERVAL '52 seconds','{"a" * 40}','main','Show saved cards');
-    UPDATE deployments SET completed_at=NOW()-INTERVAL '9 minutes' WHERE id='{previous}';
-    UPDATE deployments SET spec_version=2, commit_sha='{"a" * 40}' WHERE id='{current}';
     COMMIT;""",
     )
     state["progress"] = {
@@ -212,21 +203,11 @@ def phase(
             f"SELECT COALESCE(MAX(seq),0) FROM deployment_activity WHERE deployment_id='{p['current']}';",
         )
     )
-    entries = [
-        ("info", "", "Deployment requested"),
-        ("info", "", "Preparing the new version"),
-        ("info", replica["name"], "Waiting for a node"),
-        ("ok", replica["name"], "Scheduled on worker-east-3"),
-        ("info", replica["name"], "Pulling image"),
-        ("ok", replica["name"], "Image pulled"),
-        ("info", replica["name"], "Starting application"),
-        ("warn", previous[1]["name"], "Draining previous replica"),
-        ("error" if reason else "info", replica["name"], f"Deployment {status}"),
-    ]
-    activity = ",".join(
-        f"('{p['current']}',{last_seq + index},2,NOW()-INTERVAL '{len(entries) - index} seconds',{evidence.sql_literal(severity)},{evidence.sql_literal(name)},{evidence.sql_literal(message)},"
-        + (f"'{p['cluster']}','us-ca-1')" if name else "NULL,'')")
-        for index, (severity, name, message) in enumerate(entries, 1)
+    activity = (
+        f"('{p['current']}',{last_seq + 1},2,NOW(),"
+        f"{evidence.sql_literal('error' if reason else 'info')},"
+        f"{evidence.sql_literal(replica['name'])},"
+        f"{evidence.sql_literal(f'Deployment {status}')},'{p['cluster']}','us-ca-1')"
     )
     completed = "NULL" if status in ("building", "deploying", "running") else "NOW()"
     sql(
@@ -493,63 +474,7 @@ jsonb_build_object('region','us-ca-1'));""",
     assert [pl["region"] for pl in rollbacks[0]["placements"]] == ["us-ca-1"], rollbacks
     assert not errors, errors
     context.close()
-    # A mounted failure preview must follow a newer problem from the deployment watch.
-    first_failure = int(time.time() * 1000)
-    phase("deploying", "restarting", problem_since=first_failure)
-    context, page, errors = open_page(browser, state=state)
-    page.clock.install()
-    latest_failure = first_failure
-    preview_requests = []
-
-    def evolving_problem_logs(route):
-        request = route.request.post_data_json
-        preview_requests.append(request)
-        end = (
-            datetime.fromisoformat(
-                request["endTime"].replace("Z", "+00:00")
-            ).timestamp()
-            * 1000
-        )
-        updated = latest_failure > first_failure and end >= latest_failure
-        route.fulfill(
-            json={
-                "entries": [
-                    {
-                        "timestamp": datetime.fromtimestamp(
-                            latest_failure / 1000, UTC
-                        ).isoformat(),
-                        "level": "LOG_LEVEL_ERROR",
-                        "body": "Updated failure log"
-                        if updated
-                        else "Initial failure log",
-                    }
-                ]
-            }
-        )
-
-    context.route(
-        "**/loco.observability.v1.ObservabilityService/QueryLogs", evolving_problem_logs
-    )
-    page.goto(state["ui_url"] + path)
-    expect(page.get_by_text("Initial failure log", exact=True)).to_be_visible()
-    page.clock.fast_forward(6 * 60_000)
-    latest_failure = int(page.evaluate("Date.now()") // 1000) * 1000
-    phase("deploying", "restarting", problem_since=latest_failure)
-    expect(page.get_by_text("Updated failure log", exact=True)).to_be_visible(
-        timeout=25000
-    )
-    assert any(
-        abs(
-            datetime.fromisoformat(r["startTime"].replace("Z", "+00:00")).timestamp()
-            * 1000
-            - (latest_failure - 5 * 60_000)
-        )
-        < 1
-        for r in preview_requests
-    ), preview_requests
-    assert not errors, errors
-    context.close()
     browser.close()
 print(
-    "PASS: real deployment watches, build-event association, cluster outages, cancellation and failure-window refresh"
+    "PASS: real deployment watches, build-event association, cluster outages and cancellation"
 )
