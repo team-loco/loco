@@ -89,7 +89,7 @@ function columns(nowMs: number, pref: ReturnType<typeof useTimePreferences>): Da
 			id: "trigger",
 			header: "Trigger",
 			size: 230,
-			meta: { grow: true },
+			meta: { fit: true, fitMax: 260 },
 			cell: ({ row }) => <CellText text={triggerLabel(row.original)} className="text-[12.5px] text-fg2" />,
 		},
 		{
@@ -103,7 +103,8 @@ function columns(nowMs: number, pref: ReturnType<typeof useTimePreferences>): Da
 			id: "started",
 			header: "Started",
 			size: 190,
-			meta: { fit: true },
+			minSize: 200,
+			meta: { grow: true },
 			cell: ({ row }) =>
 				timeCell(maybeTsMs(row.original.startedAt) ?? maybeTsMs(row.original.scheduledAt), nowMs, pref),
 		},
@@ -118,7 +119,8 @@ function columns(nowMs: number, pref: ReturnType<typeof useTimePreferences>): Da
 			id: "duration",
 			header: "Duration",
 			size: 96,
-			meta: { fit: true },
+			minSize: 84,
+			meta: { fit: true, align: "end" },
 			cell: ({ row }) => {
 				const ms = runDurationMs(row.original, nowMs);
 				return <span className="font-mono text-[12px]">{ms === undefined ? "—" : durationLabel(ms)}</span>;
@@ -128,7 +130,8 @@ function columns(nowMs: number, pref: ReturnType<typeof useTimePreferences>): Da
 			id: "attempts",
 			header: "Attempts",
 			size: 92,
-			meta: { fit: true },
+			minSize: 88,
+			meta: { fit: true, align: "end" },
 			cell: ({ row }) => (
 				<span className="font-mono text-[12px]">
 					{row.original.attemptCount === 0 ? "—" : row.original.attemptCount}
@@ -139,7 +142,8 @@ function columns(nowMs: number, pref: ReturnType<typeof useTimePreferences>): Da
 			id: "exit",
 			header: "Exit code",
 			size: 92,
-			meta: { fit: true },
+			minSize: 92,
+			meta: { fit: true, align: "end" },
 			cell: ({ row }) => {
 				const code = row.original.exitCode;
 				return (
