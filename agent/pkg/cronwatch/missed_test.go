@@ -38,7 +38,10 @@ func TestMissedAcknowledgementRetriesMetadataWrite(t *testing.T) {
 	c := fake.NewClientBuilder().WithScheme(scheme).WithObjects(app).
 		WithStatusSubresource(&locoControllerV1.Application{}).
 		WithInterceptorFuncs(interceptor.Funcs{
-			SubResourcePatch: func(_ context.Context, _ client.Client, sub string, _ client.Object, _ client.Patch, _ ...client.SubResourcePatchOption) error {
+			SubResourcePatch: func(
+				_ context.Context, _ client.Client, sub string, _ client.Object,
+				_ client.Patch, _ ...client.SubResourcePatchOption,
+			) error {
 				t.Fatalf("unexpected %s patch", sub)
 				return nil
 			},
@@ -115,7 +118,10 @@ func TestMissedAcknowledgementPreservesConcurrentMetadata(t *testing.T) {
 	c := fake.NewClientBuilder().WithScheme(scheme).WithObjects(app).
 		WithStatusSubresource(&locoControllerV1.Application{}).
 		WithInterceptorFuncs(interceptor.Funcs{
-			Patch: func(ctx context.Context, cl client.WithWatch, obj client.Object, patch client.Patch, opts ...client.PatchOption) error {
+			Patch: func(
+				ctx context.Context, cl client.WithWatch, obj client.Object, patch client.Patch,
+				opts ...client.PatchOption,
+			) error {
 				if !conflicted {
 					live := &locoControllerV1.Application{}
 					if err := cl.Get(ctx, client.ObjectKeyFromObject(obj), live); err != nil {
