@@ -302,6 +302,11 @@ with session(out) as browser:
         expect(page.get_by_text("Saved scaling-", exact=False)).to_be_visible()
 
     save_and_settle()
+    page.reload()
+    expect(
+        section.get_by_role("group", name="Maximum replicas", exact=True)
+    ).to_contain_text("3")
+    expect(cpu_target).to_have_value(str(target))
     for region in regions:
         assert stored_regions()[region]["scalers"] == {
             "enabled": True,

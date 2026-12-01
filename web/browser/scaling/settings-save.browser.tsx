@@ -40,11 +40,17 @@ test("one scaling control updates every region, retains a failed draft and focus
 	await expect
 		.element(page.getByRole("region", { name: "Danger zone", exact: true }))
 		.toMatchTextContent("Removes it from every region, along with its domains and variables.");
+	page.getByRole("region", { name: "General", exact: true }).element().scrollIntoView();
 	await save().click();
 	await expect.element(page.getByText("1 unsaved change", { exact: true })).toBeVisible();
 	await expect.element(section()).toMatchTextContent("Regions: Fixture rejected scaling.");
 	await expect.element(section()).toHaveFocus();
-	await expect.element(section()).toBeInViewport();
+	await expect
+		.poll(() => {
+			const { top } = section().element().getBoundingClientRect();
+			return top >= 0 && top < innerHeight;
+		})
+		.toBe(true);
 	await expect
 		.element(page.getByRole("region", { name: "Regions", exact: true }))
 		.not.toMatchTextContent("Fixture rejected scaling");
@@ -54,6 +60,7 @@ test("one scaling control updates every region, retains a failed draft and focus
 	await expect.element(section()).toMatchTextContent("Regions: Fixture rejected scaling.");
 	await expect.element(section()).not.toHaveFocus();
 	await expect.element(target()).toHaveAttribute("aria-valuenow", String(chosen));
+	await expect.element(section().getByRole("group", { name: "Maximum replicas", exact: true })).toMatchTextContent("3");
 	expect(fixture.api.requests(ResourceService, "updateResource")).toHaveLength(1);
 	const request = fixture.api.requests(ResourceService, "updateResource")[0];
 	for (const region of [WEST, EAST])
@@ -66,6 +73,7 @@ test("one scaling control updates every region, retains a failed draft and focus
 	await save().click();
 	await expect.element(discard()).not.toBeInTheDocument();
 	await expect.element(section()).not.toMatchTextContent("Fixture rejected scaling");
+	expect(fixture.api.requests(ResourceService, "updateResource")).toHaveLength(2);
 });
 
 test("reverting autoscaling clears its draft and observability retries one multi-region snapshot", async () => {
@@ -98,12 +106,14 @@ test("reverting autoscaling clears its draft and observability retries one multi
 	await expect.element(discard()).not.toBeInTheDocument();
 	const sdk = page.getByRole("switch", { name: "Configure SDK environment", exact: true });
 	await expect.element(sdk).toBeChecked();
-	await sdk.click();
+	sdk.element().focus();
+	await userEvent.keyboard(" ");
 	await expect.element(sdk).not.toBeChecked();
 	await save().click();
 	const observability = page.getByRole("region", { name: "Observability", exact: true });
 	await expect.element(observability).toMatchTextContent("Fixture rejected observability.");
 	await expect.element(observability).toHaveFocus();
+	await expect.element(sdk).not.toBeChecked();
 	await expect.element(page.getByText("1 unsaved change", { exact: true })).toBeVisible();
 	expect(fixture.api.requests(DeploymentService, "createDeployment")).toHaveLength(1);
 	failing = false;
