@@ -45,6 +45,7 @@ import {
 	settingsPath,
 	SYSTEM_OBSERVABILITY_VIEWS,
 } from "@/lib/routes";
+import { deserializeQueryCache, serializeQueryCache } from "@/lib/query-cache";
 // eslint-disable-next-line no-restricted-imports -- the query cache persister reads outside render
 import { readStorage, removeStorage, writeStorage } from "@/lib/storage";
 
@@ -119,6 +120,8 @@ const asyncLocalStorage: AsyncStorage = {
 const persister = createAsyncStoragePersister({
 	storage: asyncLocalStorage,
 	key: QUERY_CACHE_KEY,
+	serialize: serializeQueryCache,
+	deserialize: deserializeQueryCache,
 });
 
 const persistOptions = {
