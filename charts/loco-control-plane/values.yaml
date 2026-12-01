@@ -569,6 +569,8 @@ clickhouse:
           - "GRANT SELECT ON system.parts"
           - "GRANT SELECT ON system.merges"
           - "GRANT SELECT ON system.events"
+          # the failed inserts the API alerts on
+          - "GRANT SELECT ON system.metric_log"
 
 # @schema additionalProperties: false
 openbao:

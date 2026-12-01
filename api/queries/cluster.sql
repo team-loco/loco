@@ -241,7 +241,7 @@ WITH related AS (
 ), latest AS (
     SELECT seq FROM related ORDER BY seq DESC LIMIT 20
 )
-SELECT sqlc.embed(e), event_title(e.type, e.data)::text AS title, event_severity(e.type)::text AS severity
+SELECT sqlc.embed(e), event_title(e.type, e.data)::text AS title, event_severity(e.type, e.data)::text AS severity
 FROM latest JOIN events e ON e.seq = latest.seq
 ORDER BY e.seq DESC;
 

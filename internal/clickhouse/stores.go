@@ -3,6 +3,7 @@ package clickhouse
 import (
 	"context"
 	"fmt"
+	"time"
 )
 
 // Disk is one of the server's local disks.
@@ -57,4 +58,18 @@ func (c *Client) Health(ctx context.Context) (Health, error) {
 		health.Disks = append(health.Disks, Disk{Name: name, UsedBytes: used, FreeBytes: free})
 	}
 	return health, nil
+}
+
+// FailedInserts counts the inserts into any database that failed on the server from since on, from
+// system.metric_log.
+func (c *Client) FailedInserts(ctx context.Context, since time.Time) (uint64, error) {
+	var failed uint64
+	err := c.scanRow(ctx, "FailedInserts",
+		"SELECT sum(ProfileEvent_FailedInsertQuery) FROM system.metric_log WHERE event_time >= ? "+
+			fmt.Sprintf("SETTINGS max_execution_time = %d", c.timeoutSeconds()),
+		[]any{since}, &failed)
+	if err != nil {
+		return 0, fmt.Errorf("read clickhouse failed inserts: %w", err)
+	}
+	return failed, nil
 }

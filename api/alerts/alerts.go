@@ -4,11 +4,12 @@ package alerts
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"hash/fnv"
+	"log/slog"
 	"maps"
 	"slices"
+	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -16,7 +17,6 @@ import (
 
 	"github.com/team-loco/loco/api/events"
 	genDb "github.com/team-loco/loco/api/gen/db"
-	"github.com/team-loco/loco/api/pkg/advisorylock"
 	chClient "github.com/team-loco/loco/internal/clickhouse"
 )
 
@@ -27,10 +27,17 @@ const (
 
 	statusFiring   = "firing"
 	statusResolved = "resolved"
+
+	// ruleTimeout bounds one rule's evaluation, and applyTimeout the transaction that records the outcome; together
+	// they stay inside the minute the job has.
+	ruleTimeout  = 20 * time.Second
+	applyTimeout = 20 * time.Second
 )
 
 // Config holds how long a condition must hold before its alert fires, and each rule's threshold.
 type Config struct {
+	// PendingFor is how long a condition holds before its alert fires, and how long it stays gone before a firing
+	// alert resolves.
 	PendingFor time.Duration
 	// CollectorQueuePercent is the fill of a collector's export queue, in percent of its capacity, that alerts.
 	CollectorQueuePercent int32
@@ -51,31 +58,43 @@ type sample struct {
 	summary string
 }
 
-// rule is a condition the evaluator checks; eval returns every instance of it that holds now.
+// evaluation is what every rule of one evaluation reads: its time and the registered clusters.
+type evaluation struct {
+	now      time.Time
+	clusters clusterSet
+}
+
+// rule is a condition the evaluator checks; eval returns every instance of it that holds.
 type rule struct {
 	name     string
 	severity string
-	eval     func(ctx context.Context, clusters clusterSet) ([]sample, error)
+	// telemetry marks a rule over platform telemetry, whose alerts stay while their cluster's telemetry is stale.
+	telemetry bool
+	eval      func(ctx context.Context, ev evaluation) ([]sample, error)
 }
 
 // Evaluator checks the rules and keeps each alert's state.
 type Evaluator struct {
-	pool       *pgxpool.Pool
-	queries    genDb.Querier
-	pendingFor time.Duration
-	rules      []rule
+	pool        *pgxpool.Pool
+	queries     *genDb.Queries
+	clickhouse  *chClient.Client
+	cfg         Config
+	ruleTimeout time.Duration
+	rules       []rule
 }
 
 // New evaluates the rules over Postgres and, when clickhouse is not nil, over ClickHouse and the platform
 // telemetry stored in it.
 func New(pool *pgxpool.Pool, clickhouse *chClient.Client, cfg Config) *Evaluator {
-	queries := genDb.New(pool)
-	return &Evaluator{
-		pool:       pool,
-		queries:    queries,
-		pendingFor: cfg.PendingFor,
-		rules:      rules(queries, clickhouse, cfg),
+	e := &Evaluator{
+		pool:        pool,
+		queries:     genDb.New(pool),
+		clickhouse:  clickhouse,
+		cfg:         cfg,
+		ruleTimeout: ruleTimeout,
 	}
+	e.rules = e.ruleList()
+	return e
 }
 
 // Run evaluates every rule once at the current time.
@@ -83,51 +102,132 @@ func (e *Evaluator) Run(ctx context.Context) error {
 	return e.Evaluate(ctx, time.Now())
 }
 
-// Evaluate checks every rule at now. An alert starts pending, fires once its condition has held for the pending
-// duration, and resolves on the first evaluation that finds its condition gone. A rule that fails to evaluate
-// keeps its alerts as they are.
+// Evaluate checks every rule at now, each under its own deadline. An alert starts pending and fires once its
+// condition has held for the pending duration; a firing alert resolves once its condition has been gone for the
+// pending duration. A rule that fails keeps its alerts as they are and is logged.
 func (e *Evaluator) Evaluate(ctx context.Context, now time.Time) error {
 	clusters, err := e.clusterNames(ctx)
 	if err != nil {
 		return err
 	}
-	var errs []error
-	evaluated := map[string]bool{}
-	holding := map[string]alert{}
-	for _, r := range e.rules {
-		samples, evalErr := r.eval(ctx, clusters)
-		if evalErr != nil {
-			errs = append(errs, fmt.Errorf("evaluate %s: %w", r.name, evalErr))
+	results := e.evaluate(ctx, evaluation{now: now, clusters: clusters})
+	applyCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), applyTimeout)
+	defer cancel()
+	err = pgx.BeginFunc(applyCtx, e.pool, func(tx pgx.Tx) error {
+		return e.apply(applyCtx, genDb.New(tx), results, now)
+	})
+	if err != nil {
+		return err
+	}
+	for _, r := range results {
+		if r.err != nil {
+			slog.ErrorContext(ctx, "alert rule failed", "rule", r.rule.name, "error", r.err)
+		}
+	}
+	return nil
+}
+
+// result is one rule's evaluation.
+type result struct {
+	rule    rule
+	samples []sample
+	err     error
+}
+
+func (e *Evaluator) evaluate(ctx context.Context, ev evaluation) []result {
+	results := make([]result, len(e.rules))
+	var wg sync.WaitGroup
+	for i, r := range e.rules {
+		wg.Go(func() {
+			ruleCtx, cancel := context.WithTimeout(ctx, e.ruleTimeout)
+			defer cancel()
+			samples, err := r.eval(ruleCtx, ev)
+			if err != nil {
+				err = fmt.Errorf("evaluate %s: %w", r.name, err)
+			}
+			results[i] = result{rule: r, samples: samples, err: err}
+		})
+	}
+	wg.Wait()
+	return results
+}
+
+func (e *Evaluator) apply(ctx context.Context, q *genDb.Queries, results []result, now time.Time) error {
+	holding := map[string]genDb.ObserveAlertParams{}
+	kept := map[string]bool{}
+	telemetry := map[string]bool{}
+	for _, r := range results {
+		telemetry[r.rule.name] = r.rule.telemetry
+		if r.err != nil {
+			kept[r.rule.name] = true
 			continue
 		}
-		evaluated[r.name] = true
-		for _, s := range samples {
-			a := newAlert(r, s)
-			holding[a.fingerprint] = a
+		for _, s := range r.samples {
+			labels := map[string]string{LabelName: r.rule.name, LabelSeverity: r.rule.severity}
+			maps.Copy(labels, s.labels)
+			fp := fingerprint(labels)
+			holding[fp] = genDb.ObserveAlertParams{
+				Fingerprint: fp, Labels: labels, Value: s.value, Summary: s.summary, Now: now,
+			}
 		}
 	}
-	err = pgx.BeginFunc(ctx, e.pool, func(tx pgx.Tx) error {
-		return e.apply(ctx, genDb.New(tx), holding, evaluated, now)
-	})
-	return errors.Join(append(errs, err)...)
-}
-
-// alert is one instance of a rule, identified by the fingerprint of its labels.
-type alert struct {
-	fingerprint string
-	labels      map[string]string
-	value       float64
-	summary     string
-}
-
-func newAlert(r rule, s sample) alert {
-	labels := maps.Clone(s.labels)
-	if labels == nil {
-		labels = map[string]string{}
+	stale := staleClusters(results)
+	known, err := q.ListAlerts(ctx)
+	if err != nil {
+		return fmt.Errorf("list alerts: %w", err)
 	}
-	labels[LabelName] = r.name
-	labels[LabelSeverity] = r.severity
-	return alert{fingerprint: fingerprint(labels), labels: labels, value: s.value, summary: s.summary}
+	for _, row := range known {
+		name := row.Labels[LabelName]
+		_, holds := holding[row.Fingerprint]
+		inhibited := telemetry[name] && stale.covers(row.Labels[labelCluster])
+		if stays := holds || kept[name] || inhibited; stays {
+			continue
+		}
+		if err = e.clear(ctx, q, row, now); err != nil {
+			return err
+		}
+	}
+	for _, params := range holding {
+		row, err := q.ObserveAlert(ctx, params)
+		if err != nil {
+			return fmt.Errorf("observe alert %s: %w", params.Fingerprint, err)
+		}
+		if row.FiredAt != nil || now.Sub(row.ActiveAt) < e.cfg.PendingFor {
+			continue
+		}
+		if err = q.FireAlert(ctx, genDb.FireAlertParams{Fingerprint: row.Fingerprint, Now: &now}); err != nil {
+			return fmt.Errorf("fire alert %s: %w", row.Fingerprint, err)
+		}
+		row.FiredAt = &now
+		if err = record(ctx, q, row, statusFiring, now); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// clear handles an alert whose condition no longer holds: a pending alert ends, and a firing alert resolves once
+// its condition has been gone for the pending duration.
+func (e *Evaluator) clear(ctx context.Context, q *genDb.Queries, row genDb.Alert, now time.Time) error {
+	if row.FiredAt != nil && row.AbsentSince == nil {
+		if err := q.MarkAlertAbsent(
+			ctx,
+			genDb.MarkAlertAbsentParams{Fingerprint: row.Fingerprint, Now: &now},
+		); err != nil {
+			return fmt.Errorf("mark alert %s absent: %w", row.Fingerprint, err)
+		}
+		return nil
+	}
+	if row.FiredAt != nil && now.Sub(*row.AbsentSince) < e.cfg.PendingFor {
+		return nil
+	}
+	if err := q.DeleteAlert(ctx, row.Fingerprint); err != nil {
+		return fmt.Errorf("delete alert %s: %w", row.Fingerprint, err)
+	}
+	if row.FiredAt == nil {
+		return nil
+	}
+	return record(ctx, q, row, statusResolved, now)
 }
 
 // fingerprint is the FNV-1a hash of the sorted labels, as Prometheus fingerprints a label set.
@@ -142,60 +242,14 @@ func fingerprint(labels map[string]string) string {
 	return fmt.Sprintf("%016x", h.Sum64())
 }
 
-func (e *Evaluator) apply(
-	ctx context.Context,
-	q *genDb.Queries,
-	holding map[string]alert,
-	evaluated map[string]bool,
-	now time.Time,
-) error {
-	if err := q.LockAlerts(ctx, advisorylock.InstallAlerts); err != nil {
-		return fmt.Errorf("lock alerts: %w", err)
-	}
-	known, err := q.ListAlerts(ctx)
-	if err != nil {
-		return fmt.Errorf("list alerts: %w", err)
-	}
-	for _, row := range known {
-		if _, holds := holding[row.Fingerprint]; holds || !evaluated[row.Labels[LabelName]] {
-			continue
-		}
-		if err = q.DeleteAlert(ctx, row.Fingerprint); err != nil {
-			return fmt.Errorf("delete alert %s: %w", row.Fingerprint, err)
-		}
-		if row.State == genDb.AlertStateFiring {
-			if err = record(ctx, q, row, statusResolved, now); err != nil {
-				return err
-			}
-		}
-	}
-	for _, a := range holding {
-		row, err := q.ObserveAlert(ctx, genDb.ObserveAlertParams{
-			Fingerprint: a.fingerprint, Labels: a.labels, Value: a.value, Summary: a.summary, Now: now,
-		})
-		if err != nil {
-			return fmt.Errorf("observe alert %s: %w", a.fingerprint, err)
-		}
-		if row.State == genDb.AlertStatePending && now.Sub(row.ActiveAt) >= e.pendingFor {
-			if err = q.FireAlert(ctx, genDb.FireAlertParams{Fingerprint: a.fingerprint, Now: &now}); err != nil {
-				return fmt.Errorf("fire alert %s: %w", a.fingerprint, err)
-			}
-			row.FiredAt = &now
-			if err = record(ctx, q, row, statusFiring, now); err != nil {
-				return err
-			}
-		}
-	}
-	return nil
-}
-
-// record records alert.firing or alert.resolved for row. Its data is an Alertmanager webhook alert; the
-// event's message is the alert's summary.
+// record records alert.firing, or alert.resolved at now. Its data is an Alertmanager webhook alert; the event's
+// message repeats the summary.
 func record(ctx context.Context, q *genDb.Queries, row genDb.Alert, status string, now time.Time) error {
 	eventType := events.AlertFiring
 	data := map[string]any{
 		"status":      status,
 		"labels":      row.Labels,
+		"annotations": map[string]string{"summary": row.Summary},
 		"startsAt":    row.FiredAt.UTC().Format(time.RFC3339),
 		"fingerprint": row.Fingerprint,
 		"value":       row.Value,

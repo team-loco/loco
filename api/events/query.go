@@ -75,7 +75,7 @@ func fieldSQL(field logquery.Field, b *filtersql.Binder) string {
 	case requestField:
 		return filtersql.ExactMatch("e.request_id", field, b)
 	case severityField:
-		return filtersql.AnyMatches("(SELECT event_severity(e.type))", field, b)
+		return filtersql.AnyMatches("(SELECT event_severity(e.type, e.data))", field, b)
 	case regionField:
 		return filtersql.AnyMatches("(SELECT event_region(e.data))", field, b)
 	case reasonField:

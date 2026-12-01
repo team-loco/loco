@@ -358,20 +358,17 @@ CREATE TRIGGER audit_log_enqueue_webhooks_insert
 AFTER INSERT ON audit_log
 FOR EACH ROW EXECUTE FUNCTION audit_log_enqueue_webhooks();
 
-CREATE TYPE alert_state AS ENUM ('pending', 'firing');
-
--- Installation alerts whose condition holds, one row per label set; resolving an alert deletes its row.
+-- Installation alerts whose condition holds or has not been gone long enough to resolve, one row per label set.
 CREATE TABLE alerts (
     fingerprint TEXT PRIMARY KEY,
     id UUID NOT NULL UNIQUE DEFAULT uuidv7(),
     labels JSONB NOT NULL,
-    state alert_state NOT NULL DEFAULT 'pending',
     value DOUBLE PRECISION NOT NULL,
     summary TEXT NOT NULL,
-    -- When the condition started holding, and when the alert fired after holding for the pending duration.
+    -- When the condition started holding, when the alert fired, and since when a firing alert's condition is gone.
     active_at TIMESTAMPTZ NOT NULL,
     fired_at TIMESTAMPTZ,
-    CONSTRAINT alerts_fired CHECK ((state = 'firing') = (fired_at IS NOT NULL))
+    absent_since TIMESTAMPTZ
 );
 
 -- +goose StatementBegin
@@ -383,10 +380,11 @@ $$;
 -- +goose StatementEnd
 
 -- +goose StatementBegin
--- How the dashboard's Events view grades an event type.
-CREATE FUNCTION event_severity (type TEXT) RETURNS TEXT LANGUAGE sql IMMUTABLE AS $$
+-- How the dashboard's Events view grades an event; a firing alert by its severity label.
+CREATE FUNCTION event_severity (type TEXT, data JSONB) RETURNS TEXT LANGUAGE sql IMMUTABLE AS $$
   SELECT CASE
     WHEN type IN ('build.failed', 'deployment.failed', 'deployment.crashed', 'cron.run.failed') THEN 'error'
+    WHEN type = 'alert.firing' AND data->'labels'->>'severity' = 'critical' THEN 'error'
     WHEN type IN ('resource.degraded', 'cron.run.missed', 'alert.firing') THEN 'warning'
     ELSE 'normal'
   END
@@ -428,7 +426,6 @@ $$;
 
 -- +goose Down
 DROP TABLE IF EXISTS alerts;
-DROP TYPE IF EXISTS alert_state;
 DROP VIEW IF EXISTS webhook_delivery_results;
 DROP TABLE IF EXISTS webhook_deliveries;
 DROP FUNCTION IF EXISTS webhook_deliveries_enqueue();

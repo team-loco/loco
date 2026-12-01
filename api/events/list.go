@@ -55,7 +55,7 @@ type Entry struct {
 const listSelect = `SELECT e.seq, e.stream_position, e.id, e.type, e.org_id, e.workspace_id, e.resource_id,
 	e.environment_id, e.deployment_id, e.producer_type, e.producer_id, e.subject_type, e.subject_id, e.reason,
 	e.message, e.request_id, e.traceparent, e.data, e.occurred_at, e.recorded_at,
-	event_title(e.type, e.data), event_severity(e.type), event_region(e.data), COALESCE(o.name, ''),
+	event_title(e.type, e.data), event_severity(e.type, e.data), event_region(e.data), COALESCE(o.name, ''),
 	ip.principal` + listTables + `
 LEFT JOIN builds sb ON e.subject_type = '` + SubjectBuild + `' AND sb.id = e.subject_id
 LEFT JOIN deployments sd ON e.subject_type = '` + SubjectDeployment + `' AND sd.id = e.subject_id
@@ -177,8 +177,9 @@ type Facet struct {
 }
 
 // facetValues are the facet keys over the subquery e of Facets.
-const facetValues = `(VALUES ('type', e.type), ('severity', event_severity(e.type)), ('region', event_region(e.data)),
-	('reason', e.reason), ('producer', e.producer_type::text), ('resource', COALESCE(e.resource_name, '')))`
+const facetValues = `(VALUES ('type', e.type), ('severity', event_severity(e.type, e.data)),
+	('region', event_region(e.data)), ('reason', e.reason), ('producer', e.producer_type::text),
+	('resource', COALESCE(e.resource_name, '')))`
 
 // Facets counts each facet key's values over the newest q.Limit events q selects, ignoring q.Filter.
 func Facets(ctx context.Context, db genDb.DBTX, q Query) ([]Facet, error) {

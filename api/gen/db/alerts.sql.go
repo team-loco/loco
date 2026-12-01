@@ -20,7 +20,7 @@ func (q *Queries) DeleteAlert(ctx context.Context, fingerprint string) error {
 }
 
 const fireAlert = `-- name: FireAlert :exec
-UPDATE alerts SET state = 'firing', fired_at = $1 WHERE fingerprint = $2
+UPDATE alerts SET fired_at = $1 WHERE fingerprint = $2
 `
 
 type FireAlertParams struct {
@@ -34,7 +34,7 @@ func (q *Queries) FireAlert(ctx context.Context, arg FireAlertParams) error {
 }
 
 const listAlerts = `-- name: ListAlerts :many
-SELECT fingerprint, id, labels, state, value, summary, active_at, fired_at FROM alerts ORDER BY fingerprint
+SELECT fingerprint, id, labels, value, summary, active_at, fired_at, absent_since FROM alerts ORDER BY fingerprint
 `
 
 func (q *Queries) ListAlerts(ctx context.Context) ([]Alert, error) {
@@ -50,11 +50,11 @@ func (q *Queries) ListAlerts(ctx context.Context) ([]Alert, error) {
 			&i.Fingerprint,
 			&i.ID,
 			&i.Labels,
-			&i.State,
 			&i.Value,
 			&i.Summary,
 			&i.ActiveAt,
 			&i.FiredAt,
+			&i.AbsentSince,
 		); err != nil {
 			return nil, err
 		}
@@ -66,20 +66,25 @@ func (q *Queries) ListAlerts(ctx context.Context) ([]Alert, error) {
 	return items, nil
 }
 
-const lockAlerts = `-- name: LockAlerts :exec
-SELECT pg_advisory_xact_lock($1::bigint)
+const markAlertAbsent = `-- name: MarkAlertAbsent :exec
+UPDATE alerts SET absent_since = $1 WHERE fingerprint = $2
 `
 
-func (q *Queries) LockAlerts(ctx context.Context, lockKey int64) error {
-	_, err := q.db.Exec(ctx, lockAlerts, lockKey)
+type MarkAlertAbsentParams struct {
+	Now         *time.Time `json:"now"`
+	Fingerprint string     `json:"fingerprint"`
+}
+
+func (q *Queries) MarkAlertAbsent(ctx context.Context, arg MarkAlertAbsentParams) error {
+	_, err := q.db.Exec(ctx, markAlertAbsent, arg.Now, arg.Fingerprint)
 	return err
 }
 
 const observeAlert = `-- name: ObserveAlert :one
 INSERT INTO alerts (fingerprint, labels, value, summary, active_at)
 VALUES ($1, $2, $3, $4, $5)
-ON CONFLICT (fingerprint) DO UPDATE SET value = EXCLUDED.value, summary = EXCLUDED.summary
-RETURNING fingerprint, id, labels, state, value, summary, active_at, fired_at
+ON CONFLICT (fingerprint) DO UPDATE SET value = EXCLUDED.value, summary = EXCLUDED.summary, absent_since = NULL
+RETURNING fingerprint, id, labels, value, summary, active_at, fired_at, absent_since
 `
 
 type ObserveAlertParams struct {
@@ -104,11 +109,11 @@ func (q *Queries) ObserveAlert(ctx context.Context, arg ObserveAlertParams) (Ale
 		&i.Fingerprint,
 		&i.ID,
 		&i.Labels,
-		&i.State,
 		&i.Value,
 		&i.Summary,
 		&i.ActiveAt,
 		&i.FiredAt,
+		&i.AbsentSince,
 	)
 	return i, err
 }

@@ -529,7 +529,7 @@ WITH related AS (
 ), latest AS (
     SELECT seq FROM related ORDER BY seq DESC LIMIT 20
 )
-SELECT e.seq, e.stream_position, e.id, e.type, e.org_id, e.workspace_id, e.resource_id, e.environment_id, e.deployment_id, e.producer_type, e.producer_id, e.subject_type, e.subject_id, e.reason, e.message, e.request_id, e.traceparent, e.data, e.occurred_at, e.recorded_at, event_title(e.type, e.data)::text AS title, event_severity(e.type)::text AS severity
+SELECT e.seq, e.stream_position, e.id, e.type, e.org_id, e.workspace_id, e.resource_id, e.environment_id, e.deployment_id, e.producer_type, e.producer_id, e.subject_type, e.subject_id, e.reason, e.message, e.request_id, e.traceparent, e.data, e.occurred_at, e.recorded_at, event_title(e.type, e.data)::text AS title, event_severity(e.type, e.data)::text AS severity
 FROM latest JOIN events e ON e.seq = latest.seq
 ORDER BY e.seq DESC
 `

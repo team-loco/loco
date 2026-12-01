@@ -17,6 +17,12 @@ const installWebhookSecret = "whsec_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
 type WebhookEvent struct {
 	Type    string         `json:"type"`
 	Subject WebhookSubject `json:"subject"`
+	Data    WebhookData    `json:"data"`
+}
+
+// WebhookData is the part of an event's data the suites check: an alert's labels.
+type WebhookData struct {
+	Labels map[string]string `json:"labels"`
 }
 
 // WebhookSubject is the object an event is about.

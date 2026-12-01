@@ -2,23 +2,25 @@
 title: "Installation alerts"
 ---
 
-Installation alerts tell operators when the Loco installation itself is in trouble: a disconnected agent, a filling ClickHouse disk, telemetry that stopped arriving. The API checks a fixed list of rules once a minute and records an `alert.firing` event when an alert starts and an `alert.resolved` event when it ends. [Install webhooks](webhooks.md) deliver those events to any receiver, which forwards them to a notifier such as ntfy or Slack.
+Installation alerts tell operators when the Loco installation itself is in trouble: a filling ClickHouse disk, a collector that cannot export, telemetry that stopped arriving. The API checks a fixed list of rules once a minute and records an `alert.firing` event when an alert starts and an `alert.resolved` event when it ends. [Install webhooks](webhooks.md) deliver those events to any receiver, which forwards them to a notifier such as ntfy or Slack.
 
 ## Receive alerts
 
-Add an install webhook that subscribes to the two alert events in the API's `INSTALL_WEBHOOKS`:
+Add an install webhook that subscribes to the alert events in the API's `INSTALL_WEBHOOKS`:
 
 ```json
 [
   {
     "url": "https://notifications.example.com/loco-alerts",
     "secret": "whsec_BASE64_SIGNING_KEY",
-    "eventTypes": ["alert.firing", "alert.resolved"]
+    "eventTypes": ["alert.firing", "alert.resolved", "cluster.silent", "cluster.recovered"]
   }
 ]
 ```
 
 An install webhook with an empty `eventTypes` receives alerts too. Workspace webhooks never do: alerts belong to the installation.
+
+`cluster.silent` and `cluster.recovered` are the alert for a disconnected agent: the API records `cluster.silent` once an active cluster's agent misses three heartbeats and `cluster.recovered` when it reports again. See [cluster events](webhooks.md#cluster-events).
 
 ## How an alert moves
 
@@ -26,26 +28,29 @@ Each rule returns every instance of its condition that holds, one per label set:
 
 1. The first evaluation that finds the condition makes the alert **pending**. Nothing is sent.
 2. Once the condition has held on every evaluation for `api.alerts.pendingFor` (5 minutes by default), the alert **fires** and the API records `alert.firing`, once. Later evaluations update its value and send nothing.
-3. The first evaluation that no longer finds the condition **resolves** a firing alert and records `alert.resolved`, once. A pending alert whose condition clears ends without a notification, and starts pending again if the condition returns.
+3. Once a firing alert's condition has been gone for `pendingFor`, the alert **resolves** and the API records `alert.resolved`, once. A condition that returns within that time keeps the alert firing without a second `alert.firing`. A pending alert whose condition clears ends without a notification, and starts pending again if the condition returns.
 
-A rule that cannot be evaluated, for example because ClickHouse is unreachable, leaves its alerts as they are. One API replica evaluates at a time; the alert's state change and its event commit in one transaction, so each change sends one event however many replicas run.
+Each rule runs under its own 20-second deadline. A rule that fails or times out, for example because ClickHouse is unreachable, leaves its alerts as they are, and the other rules still fire and resolve. The alert's state change and its event commit in one transaction, and one API replica evaluates at a time, so each change sends one event however many replicas run.
+
+When a cluster's telemetry is stale, the alerts that read its platform telemetry stay as they are instead of resolving: their condition may be gone only because no data arrives. When more than three clusters are stale at once, `TelemetryStale` fires once for the installation, without a `cluster` label, instead of once per cluster, and holds every platform telemetry alert.
 
 ## Rules
 
 | Alert | Severity | Holds when | Labels | Source |
 | --- | --- | --- | --- | --- |
-| `AgentDisconnected` | critical | An active cluster's agent has missed three heartbeats, as for [`cluster.silent`](webhooks.md#cluster-events) | `cluster` | PostgreSQL |
 | `PostgresConnectionsNearMax` | critical | Connections open to the database server reach `postgresConnectionsPercent` of `max_connections` | none | PostgreSQL |
 | `ClickHouseDiskNearFull` | critical | A local ClickHouse disk is `clickhouseDiskPercent` full | `disk` | ClickHouse |
-| `TelemetryStale` | warning | Loco stored no system telemetry from a cluster or the control plane for three of its collection intervals, as `ListTelemetryFreshness` reports it | `cluster` | ClickHouse |
-| `CollectorQueueBackingUp` | warning | A collector's export queue is `collectorQueuePercent` full | `cluster`, `pod` | Platform telemetry |
+| `ClickHouseInsertsFailing` | warning | ClickHouse counted failed inserts in the last 5 minutes | none | ClickHouse `system.metric_log` |
+| `TelemetryStale` | warning | Loco stored no system telemetry from a cluster or the control plane for three of its collection intervals, as `ListTelemetryFreshness` reports it | `cluster`, or none fleet-wide | ClickHouse |
+| `CollectorQueueBackingUp` | warning | A collector's newest export queue size reaches `collectorQueuePercent` of its capacity | `cluster`, `pod` | Platform telemetry |
 | `CollectorExportFailing` | warning | A cluster's collectors dropped records they failed to export in the last 5 minutes | `cluster` | Platform telemetry |
 | `IngestRefused` | warning | The observability proxy refused export requests from a cluster in the last 5 minutes | `cluster` | Platform telemetry |
 | `ServiceNearLimit` | warning | A Loco pod's newest CPU or memory use reaches `podLimitPercent` of its limit | `cluster`, `pod`, `resource` (`cpu` or `memory`) | Platform telemetry |
 | `AgentReconnecting` | warning | An agent reconnected its sync stream `agentReconnects` times in the last 5 minutes | `cluster` | Platform telemetry |
-| `ClickHouseInsertsFailing` | warning | ClickHouse counted failed inserts in the last 5 minutes | none | Platform telemetry |
 
-The ClickHouse and platform telemetry rules run only when the API has a ClickHouse connection. The platform telemetry rules read what Loco's components export with [platform telemetry](platform-telemetry.md) on; without it they find nothing. A `cluster` label holds the cluster's ID, or `control-plane`.
+The ClickHouse and platform telemetry rules run only when the API has a ClickHouse connection. The platform telemetry rules read what Loco's components export with [platform telemetry](platform-telemetry.md) on; without it they find nothing. A counter rule counts a series' growth since its previous sample, taken from at most 5 minutes before the window. A `cluster` label holds the cluster's ID, or `control-plane`.
+
+The ClickHouse user the API reads with needs `SELECT` on `system.metric_log` for `ClickHouseInsertsFailing`. The chart grants it to its built-in reader user; with an external ClickHouse, grant it to the user in `api.clickhouse.existingSecret`.
 
 ## Thresholds
 
@@ -62,16 +67,19 @@ The `loco-control-plane` chart sets each threshold under `api.alerts`. A null va
 
 ## Payload
 
-An alert event arrives in the same envelope as every other webhook event. Its `subject` is `{"type": "alert", "id": ...}`, an ID shared by the firing and resolved events of one alert, and its `message` is a one-line summary that names the cluster, pod or disk. Its `data` follows the alert object of Alertmanager's webhook payload, with the summary in `message` in place of `annotations.summary`:
+An alert event arrives in the same envelope as every other webhook event. Its `subject` is `{"type": "alert", "id": ...}`, an ID shared by the firing and resolved events of one alert, and its `message` repeats the summary. Its `data` is the alert object of Alertmanager's webhook payload:
 
 | Field | Value |
 | --- | --- |
 | `status` | `firing` or `resolved` |
 | `labels` | `alertname`, `severity` and the rule's labels |
+| `annotations` | `summary`, one line that names the cluster, pod or disk |
 | `startsAt` | When the alert fired, RFC 3339 |
 | `endsAt` | When it resolved, RFC 3339; only on `alert.resolved` |
 | `fingerprint` | 16 hexadecimal digits that identify the label set; the same across every firing of it |
-| `value` | The value that crossed the threshold at the last evaluation: a share from 0 to 1 for the percentage rules, seconds since the last heartbeat or stored telemetry, or a count |
+| `value` | The value at the last evaluation that found the condition: a share from 0 to 1 for the percentage rules, seconds since the last stored telemetry, or a count |
+
+Deliveries are retried independently, so a receiver can get an alert's `alert.resolved` before its `alert.firing`. Order the events of one `fingerprint` by `startsAt` and `endsAt`, as Alertmanager receivers do: a `resolved` event whose `endsAt` is after a `firing` event's `startsAt` ends it, and a `firing` event with a later `startsAt` starts the alert again. The Events view grades a `critical` alert as an error and a `warning` alert as a warning.
 
 ```json
 {
@@ -81,6 +89,7 @@ An alert event arrives in the same envelope as every other webhook event. Its `s
   "data": {
     "status": "firing",
     "labels": {"alertname": "ClickHouseDiskNearFull", "severity": "critical", "disk": "default"},
+    "annotations": {"summary": "ClickHouse disk default is 91% full"},
     "startsAt": "2026-12-01T12:05:00Z",
     "fingerprint": "8f14e45fceea167a",
     "value": 0.91

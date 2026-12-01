@@ -13,48 +13,6 @@ import (
 	"github.com/google/uuid"
 )
 
-type AlertState string
-
-const (
-	AlertStatePending AlertState = "pending"
-	AlertStateFiring  AlertState = "firing"
-)
-
-func (e *AlertState) Scan(src interface{}) error {
-	switch s := src.(type) {
-	case []byte:
-		*e = AlertState(s)
-	case string:
-		*e = AlertState(s)
-	default:
-		return fmt.Errorf("unsupported scan type for AlertState: %T", src)
-	}
-	return nil
-}
-
-type NullAlertState struct {
-	AlertState AlertState `json:"alertState"`
-	Valid      bool       `json:"valid"` // Valid is true if AlertState is not NULL
-}
-
-// Scan implements the Scanner interface.
-func (ns *NullAlertState) Scan(value interface{}) error {
-	if value == nil {
-		ns.AlertState, ns.Valid = "", false
-		return nil
-	}
-	ns.Valid = true
-	return ns.AlertState.Scan(value)
-}
-
-// Value implements the driver Valuer interface.
-func (ns NullAlertState) Value() (driver.Value, error) {
-	if !ns.Valid {
-		return nil, nil
-	}
-	return string(ns.AlertState), nil
-}
-
 type AuditOutcome string
 
 const (
@@ -1025,11 +983,11 @@ type Alert struct {
 	Fingerprint string            `json:"fingerprint"`
 	ID          uuid.UUID         `json:"id"`
 	Labels      map[string]string `json:"labels"`
-	State       AlertState        `json:"state"`
 	Value       float64           `json:"value"`
 	Summary     string            `json:"summary"`
 	ActiveAt    time.Time         `json:"activeAt"`
 	FiredAt     *time.Time        `json:"firedAt"`
+	AbsentSince *time.Time        `json:"absentSince"`
 }
 
 type ApiToken struct {
