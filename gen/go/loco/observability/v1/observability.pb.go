@@ -194,7 +194,7 @@ const (
 	MetricGroup_METRIC_GROUP_COMPONENT MetricGroup = 2
 	// k8s.node.name.
 	MetricGroup_METRIC_GROUP_NODE MetricGroup = 3
-	// service.instance.id: the pod UID each Loco component reports.
+	// k8s.pod.name.
 	MetricGroup_METRIC_GROUP_POD MetricGroup = 4
 )
 

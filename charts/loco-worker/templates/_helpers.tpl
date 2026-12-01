@@ -136,7 +136,11 @@ app.kubernetes.io/name: loco-build-controller
   valueFrom:
     fieldRef:
       fieldPath: metadata.uid
+- name: LOCO_POD_NAME
+  valueFrom:
+    fieldRef:
+      fieldPath: metadata.name
 - name: OTEL_RESOURCE_ATTRIBUTES
-  value: "service.instance.id=$(LOCO_POD_UID),k8s.namespace.name={{ .root.Release.Namespace }}"
+  value: "service.instance.id=$(LOCO_POD_UID),k8s.pod.name=$(LOCO_POD_NAME),k8s.namespace.name={{ .root.Release.Namespace }}"
 {{- end -}}
 {{- end -}}

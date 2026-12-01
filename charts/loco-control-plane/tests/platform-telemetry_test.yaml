@@ -114,7 +114,7 @@ tests:
       - failedTemplate:
           errorPattern: "OTEL_EXPORTER_OTLP_TRACES_HEADERS is set in both api.env and platformTelemetry"
 
-  - it: names each API replica by its pod UID
+  - it: names each API replica by its pod UID and pod name
     set:
       platformTelemetry.enabled: true
     template: templates/api-deployment.yaml
@@ -124,7 +124,10 @@ tests:
           content: {name: LOCO_POD_UID, valueFrom: {fieldRef: {fieldPath: metadata.uid}}}
       - contains:
           path: spec.template.spec.containers[0].env
-          content: {name: OTEL_RESOURCE_ATTRIBUTES, value: "service.instance.id=$(LOCO_POD_UID),loco.region=test-region"}
+          content: {name: LOCO_POD_NAME, valueFrom: {fieldRef: {fieldPath: metadata.name}}}
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: OTEL_RESOURCE_ATTRIBUTES, value: "service.instance.id=$(LOCO_POD_UID),k8s.pod.name=$(LOCO_POD_NAME),loco.region=test-region"}
 
   - it: refuses OTEL_RESOURCE_ATTRIBUTES in api.env as well
     set:
@@ -148,7 +151,7 @@ tests:
           content: {name: OTEL_EXPORTER_OTLP_HEADERS, value: "Authorization=Bearer%20$(LOCO_SYSTEM_INGEST_TOKEN)"}
       - contains:
           path: spec.template.spec.containers[0].env
-          content: {name: OTEL_RESOURCE_ATTRIBUTES, value: "service.instance.id=$(LOCO_POD_UID),loco.region=test-region"}
+          content: {name: OTEL_RESOURCE_ATTRIBUTES, value: "service.instance.id=$(LOCO_POD_UID),k8s.pod.name=$(LOCO_POD_NAME),loco.region=test-region"}
 
   - it: exports proxy spans to the operator endpoint with its authentication
     set:

@@ -305,7 +305,7 @@ true
 
 {{/* Variables platformTelemetry owns; user env entries must not override its identity or exporter. */}}
 {{- define "loco-control-plane.otlpExporterEnv" -}}
-{{- $names := list "OTEL_RESOURCE_ATTRIBUTES" "LOCO_SYSTEM_INGEST_TOKEN" "LOCO_POD_UID" -}}
+{{- $names := list "OTEL_RESOURCE_ATTRIBUTES" "LOCO_SYSTEM_INGEST_TOKEN" "LOCO_POD_UID" "LOCO_POD_NAME" -}}
 {{- range $signal := list "" "TRACES_" "METRICS_" -}}
 {{- range $setting := list "ENDPOINT" "HEADERS" -}}
 {{- $names = append $names (printf "OTEL_EXPORTER_OTLP_%s%s" $signal $setting) -}}
@@ -350,8 +350,12 @@ true
   valueFrom:
     fieldRef:
       fieldPath: metadata.uid
+- name: LOCO_POD_NAME
+  valueFrom:
+    fieldRef:
+      fieldPath: metadata.name
 - name: OTEL_RESOURCE_ATTRIBUTES
-  value: {{ printf "service.instance.id=$(LOCO_POD_UID),loco.region=%s" (required "platformTelemetry.region is required when platform telemetry is enabled" .Values.platformTelemetry.region) | quote }}
+  value: {{ printf "service.instance.id=$(LOCO_POD_UID),k8s.pod.name=$(LOCO_POD_NAME),loco.region=%s" (required "platformTelemetry.region is required when platform telemetry is enabled" .Values.platformTelemetry.region) | quote }}
 {{- end }}
 {{- end -}}
 {{- end -}}

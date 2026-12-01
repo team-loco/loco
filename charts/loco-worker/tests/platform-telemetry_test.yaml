@@ -155,7 +155,7 @@ tests:
           errorMessage: builds.controller.env sets OTEL_EXPORTER_OTLP_TRACES_HEADERS, which global.platformTelemetry sets
         template: templates/builds/deployment.yaml
 
-  - it: names each controller replica by its pod UID
+  - it: names each controller replica by its pod UID and pod name
     asserts:
       - contains: &podUID
           path: spec.template.spec.containers[0].env
@@ -163,9 +163,15 @@ tests:
         template: templates/controller/deployment.yaml
       - contains: *podUID
         template: templates/builds/deployment.yaml
+      - contains: &podName
+          path: spec.template.spec.containers[0].env
+          content: {name: LOCO_POD_NAME, valueFrom: {fieldRef: {fieldPath: metadata.name}}}
+        template: templates/controller/deployment.yaml
+      - contains: *podName
+        template: templates/builds/deployment.yaml
       - contains: &instance
           path: spec.template.spec.containers[0].env
-          content: {name: OTEL_RESOURCE_ATTRIBUTES, value: "service.instance.id=$(LOCO_POD_UID),k8s.namespace.name=loco-system"}
+          content: {name: OTEL_RESOURCE_ATTRIBUTES, value: "service.instance.id=$(LOCO_POD_UID),k8s.pod.name=$(LOCO_POD_NAME),k8s.namespace.name=loco-system"}
         template: templates/controller/deployment.yaml
       - contains: *instance
         template: templates/builds/deployment.yaml

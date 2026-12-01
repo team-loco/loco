@@ -2575,7 +2575,7 @@ export enum MetricGroup {
   NODE = 3,
 
   /**
-   * service.instance.id: the pod UID each Loco component reports.
+   * k8s.pod.name.
    *
    * @generated from enum value: METRIC_GROUP_POD = 4;
    */

@@ -35,7 +35,7 @@ func (f *queryFixture) insertSystemSamples(t *testing.T, metric string, sum bool
 				workspaceAttributeKey: workspaceID,
 				componentAttribute:    "loco-controller",
 				clusterAttribute:      sample.cluster,
-				instanceAttribute:     sample.pod,
+				podAttribute:          sample.pod,
 				nodeAttribute:         sample.cluster + "-node",
 				retentionAttributeKey: strconv.Itoa(testRetentionDays),
 			}

@@ -14,7 +14,6 @@ const (
 	componentAttribute = "service.name"
 	clusterAttribute   = "loco.cluster.id"
 	nodeAttribute      = "k8s.node.name"
-	instanceAttribute  = "service.instance.id"
 )
 
 // systemFieldAttributes maps the names the system scope filters by to the resource attributes of
@@ -30,7 +29,7 @@ var groupAttributes = map[observabilityv1.MetricGroup]string{
 	observabilityv1.MetricGroup_METRIC_GROUP_CLUSTER:   clusterAttribute,
 	observabilityv1.MetricGroup_METRIC_GROUP_COMPONENT: componentAttribute,
 	observabilityv1.MetricGroup_METRIC_GROUP_NODE:      nodeAttribute,
-	observabilityv1.MetricGroup_METRIC_GROUP_POD:       instanceAttribute,
+	observabilityv1.MetricGroup_METRIC_GROUP_POD:       podAttribute,
 }
 
 // resourceAttributePrefix marks a field key that names a resource attribute only; no parsed key
