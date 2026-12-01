@@ -519,9 +519,11 @@ type Inventory struct {
 	Entries []*InventoryEntry      `protobuf:"bytes,1,rep,name=entries,proto3" json:"entries,omitempty"`
 	Builds  []*InventoryBuild      `protobuf:"bytes,2,rep,name=builds,proto3" json:"builds,omitempty"`
 	// Only the final chunk completes the snapshot. A disconnected partial snapshot is discarded.
-	Complete      bool `protobuf:"varint,4,opt,name=complete,proto3" json:"complete,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Complete bool `protobuf:"varint,4,opt,name=complete,proto3" json:"complete,omitempty"`
+	// Last build start processed on this stream before taking the snapshot.
+	BuildStartSequence uint64 `protobuf:"varint,5,opt,name=build_start_sequence,json=buildStartSequence,proto3" json:"build_start_sequence,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
 }
 
 func (x *Inventory) Reset() {
@@ -573,6 +575,13 @@ func (x *Inventory) GetComplete() bool {
 		return x.Complete
 	}
 	return false
+}
+
+func (x *Inventory) GetBuildStartSequence() uint64 {
+	if x != nil {
+		return x.BuildStartSequence
+	}
+	return 0
 }
 
 type InventoryEntry struct {
@@ -2075,14 +2084,16 @@ func (x *Delete) GetResourceId() string {
 }
 
 type StartBuild struct {
-	state           protoimpl.MessageState `protogen:"open.v1"`
-	BuildId         string                 `protobuf:"bytes,1,opt,name=build_id,json=buildId,proto3" json:"build_id,omitempty"`
-	WorkspaceId     string                 `protobuf:"bytes,2,opt,name=workspace_id,json=workspaceId,proto3" json:"workspace_id,omitempty"`
-	ResourceId      string                 `protobuf:"bytes,3,opt,name=resource_id,json=resourceId,proto3" json:"resource_id,omitempty"`
-	SourceUrl       string                 `protobuf:"bytes,4,opt,name=source_url,json=sourceUrl,proto3" json:"source_url,omitempty"`
-	DockerfilePath  string                 `protobuf:"bytes,5,opt,name=dockerfile_path,json=dockerfilePath,proto3" json:"dockerfile_path,omitempty"`
-	ImageRepository string                 `protobuf:"bytes,6,opt,name=image_repository,json=imageRepository,proto3" json:"image_repository,omitempty"`
-	CacheRef        string                 `protobuf:"bytes,7,opt,name=cache_ref,json=cacheRef,proto3" json:"cache_ref,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Increasing position of this build start on the sync stream.
+	Sequence        uint64 `protobuf:"varint,13,opt,name=sequence,proto3" json:"sequence,omitempty"`
+	BuildId         string `protobuf:"bytes,1,opt,name=build_id,json=buildId,proto3" json:"build_id,omitempty"`
+	WorkspaceId     string `protobuf:"bytes,2,opt,name=workspace_id,json=workspaceId,proto3" json:"workspace_id,omitempty"`
+	ResourceId      string `protobuf:"bytes,3,opt,name=resource_id,json=resourceId,proto3" json:"resource_id,omitempty"`
+	SourceUrl       string `protobuf:"bytes,4,opt,name=source_url,json=sourceUrl,proto3" json:"source_url,omitempty"`
+	DockerfilePath  string `protobuf:"bytes,5,opt,name=dockerfile_path,json=dockerfilePath,proto3" json:"dockerfile_path,omitempty"`
+	ImageRepository string `protobuf:"bytes,6,opt,name=image_repository,json=imageRepository,proto3" json:"image_repository,omitempty"`
+	CacheRef        string `protobuf:"bytes,7,opt,name=cache_ref,json=cacheRef,proto3" json:"cache_ref,omitempty"`
 	// context is the build context directory relative to the uploaded source, "." for its root.
 	Context        string `protobuf:"bytes,8,opt,name=context,proto3" json:"context,omitempty"`
 	OrganizationId string `protobuf:"bytes,9,opt,name=organization_id,json=organizationId,proto3" json:"organization_id,omitempty"`
@@ -2124,6 +2135,13 @@ func (x *StartBuild) ProtoReflect() protoreflect.Message {
 // Deprecated: Use StartBuild.ProtoReflect.Descriptor instead.
 func (*StartBuild) Descriptor() ([]byte, []int) {
 	return file_loco_agent_v1_agent_proto_rawDescGZIP(), []int{24}
+}
+
+func (x *StartBuild) GetSequence() uint64 {
+	if x != nil {
+		return x.Sequence
+	}
+	return 0
 }
 
 func (x *StartBuild) GetBuildId() string {
@@ -2611,11 +2629,12 @@ const file_loco_agent_v1_agent_proto_rawDesc = "" +
 	"\bcron_run\x18\a \x01(\v2\x1c.loco.agent.v1.CronRunReportH\x00R\acronRun\x12B\n" +
 	"\vcron_missed\x18\b \x01(\v2\x1f.loco.agent.v1.CronMissedReportH\x00R\n" +
 	"cronMissedB\t\n" +
-	"\amessageJ\x04\b\x01\x10\x02R\tinventory\"\xac\x01\n" +
+	"\amessageJ\x04\b\x01\x10\x02R\tinventory\"\xde\x01\n" +
 	"\tInventory\x127\n" +
 	"\aentries\x18\x01 \x03(\v2\x1d.loco.agent.v1.InventoryEntryR\aentries\x125\n" +
 	"\x06builds\x18\x02 \x03(\v2\x1d.loco.agent.v1.InventoryBuildR\x06builds\x12\x1a\n" +
-	"\bcomplete\x18\x04 \x01(\bR\bcompleteJ\x04\b\x03\x10\x04R\rworkspace_ids\"\xbe\x01\n" +
+	"\bcomplete\x18\x04 \x01(\bR\bcomplete\x120\n" +
+	"\x14build_start_sequence\x18\x05 \x01(\x04R\x12buildStartSequenceJ\x04\b\x03\x10\x04R\rworkspace_ids\"\xbe\x01\n" +
 	"\x0eInventoryEntry\x12!\n" +
 	"\fplacement_id\x18\x01 \x01(\tR\vplacementId\x12\x1a\n" +
 	"\brevision\x18\x02 \x01(\x03R\brevision\x12,\n" +
@@ -2747,9 +2766,10 @@ const file_loco_agent_v1_agent_proto_rawDesc = "" +
 	"\fplacement_id\x18\x01 \x01(\tR\vplacementId\x12\x1a\n" +
 	"\brevision\x18\x02 \x01(\x03R\brevision\x12\x1f\n" +
 	"\vresource_id\x18\x03 \x01(\tR\n" +
-	"resourceId\"\xa8\x04\n" +
+	"resourceId\"\xc4\x04\n" +
 	"\n" +
-	"StartBuild\x12#\n" +
+	"StartBuild\x12\x1a\n" +
+	"\bsequence\x18\r \x01(\x04R\bsequence\x12#\n" +
 	"\bbuild_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\abuildId\x12+\n" +
 	"\fworkspace_id\x18\x02 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\vworkspaceId\x12)\n" +
 	"\vresource_id\x18\x03 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\n" +

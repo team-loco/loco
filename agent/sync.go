@@ -7,6 +7,7 @@ import (
 	"io"
 	"log/slog"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/team-loco/loco/agent/pkg/applier"
@@ -50,9 +51,10 @@ func (a *Agent) reconnectLoop(ctx context.Context, attempt func(context.Context)
 }
 
 type syncSession struct {
-	stream   agentv1connect.AgentServiceSyncClientStream
-	outbound chan *agentv1.SyncRequest
-	done     <-chan struct{}
+	buildStartSequence atomic.Uint64
+	stream             agentv1connect.AgentServiceSyncClientStream
+	outbound           chan *agentv1.SyncRequest
+	done               <-chan struct{}
 }
 
 func (ss *syncSession) enqueue(msg *agentv1.SyncRequest) {
@@ -124,7 +126,7 @@ func (a *Agent) syncLoop(ctx context.Context) error {
 		}
 	})
 	workers.Go(func() { a.sendHeartbeats(streamCtx, session.enqueue) })
-	workers.Go(func() { a.runBuildOps(streamCtx, buildOps, session.enqueue) })
+	workers.Go(func() { a.runBuildOps(streamCtx, buildOps, session) })
 	received := make(chan *agentv1.SyncResponse)
 	recvErr := make(chan error, 1)
 	workers.Go(func() { receiveSync(streamCtx, stream, received, recvErr) })
@@ -193,7 +195,7 @@ func (a *Agent) reportState(ctx context.Context, session *syncSession) error {
 			return ctx.Err()
 		})
 	}
-	if err := a.sendInventory(ctx, func(inventory *agentv1.Inventory) error {
+	if err := a.sendInventory(ctx, session, func(inventory *agentv1.Inventory) error {
 		if err := send(inventory); err != nil {
 			return err
 		}
@@ -221,11 +223,11 @@ func (a *Agent) reportState(ctx context.Context, session *syncSession) error {
 	})
 	defer detachBuilds()
 
-	a.reportInventory(ctx, send)
+	a.reportInventory(ctx, session, send)
 	return ctx.Err()
 }
 
-func (a *Agent) reportInventory(ctx context.Context, send func(*agentv1.Inventory) error) {
+func (a *Agent) reportInventory(ctx context.Context, session *syncSession, send func(*agentv1.Inventory) error) {
 	ticker := time.NewTicker(a.cfg.InventoryInterval)
 	defer ticker.Stop()
 	for {
@@ -233,7 +235,7 @@ func (a *Agent) reportInventory(ctx context.Context, send func(*agentv1.Inventor
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-			err := a.sendInventory(ctx, send)
+			err := a.sendInventory(ctx, session, send)
 			if err != nil {
 				slog.ErrorContext(ctx, "failed to build inventory", "error", err)
 			}
@@ -241,9 +243,11 @@ func (a *Agent) reportInventory(ctx context.Context, send func(*agentv1.Inventor
 	}
 }
 
-func (a *Agent) sendInventory(ctx context.Context, send func(*agentv1.Inventory) error) error {
+func (a *Agent) sendInventory(ctx context.Context, session *syncSession, send func(*agentv1.Inventory) error) error {
+	sequence := session.buildStartSequence.Load()
 	return a.builds.WithInventory(ctx, func(builds []*agentv1.InventoryBuild) error {
 		return a.watcher.WithInventory(ctx, func(inventory *agentv1.Inventory) error {
+			inventory.BuildStartSequence = sequence
 			inventory.Builds = builds
 			held := a.crons.HeldDeployments()
 			for _, entry := range inventory.GetEntries() {
@@ -272,11 +276,11 @@ func isBuildMessage(msg *agentv1.SyncResponse) bool {
 func (a *Agent) runBuildOps(
 	ctx context.Context,
 	ops <-chan *agentv1.SyncResponse,
-	enqueue func(*agentv1.SyncRequest),
+	session *syncSession,
 ) {
 	report := func(status *agentv1.BuildStatus) {
 		request := buildStatusRequest(status)
-		enqueue(request)
+		session.enqueue(request)
 	}
 	for {
 		select {
@@ -284,6 +288,9 @@ func (a *Agent) runBuildOps(
 			return
 		case msg := <-ops:
 			a.builds.Handle(ctx, msg, report)
+			if start := msg.GetStartBuild(); start != nil {
+				session.buildStartSequence.Store(start.GetSequence())
+			}
 		}
 	}
 }

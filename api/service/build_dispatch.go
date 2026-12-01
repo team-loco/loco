@@ -34,9 +34,10 @@ const (
 var errBuildLeftQueue = errors.New("the build is no longer queued on this cluster")
 
 type buildTracker struct {
-	started  map[uuid.UUID]struct{}
+	started  map[uuid.UUID]uint64
 	active   map[uuid.UUID]struct{}
 	canceled map[uuid.UUID]struct{}
+	sequence uint64
 	// starting is set while a start of queued builds is queued; startAgain asks for another once it settles.
 	starting   bool
 	startAgain bool
@@ -44,7 +45,7 @@ type buildTracker struct {
 
 func newBuildTracker() buildTracker {
 	return buildTracker{
-		started:  make(map[uuid.UUID]struct{}),
+		started:  make(map[uuid.UUID]uint64),
 		active:   make(map[uuid.UUID]struct{}),
 		canceled: make(map[uuid.UUID]struct{}),
 	}
@@ -123,7 +124,7 @@ func (ss *syncSession) startQueuedBuilds(ctx context.Context) error {
 
 // prepareQueuedBuilds fails queued builds on a cluster that runs none, or settles a send for each queued build
 // not in skip.
-func (ss *syncSession) prepareQueuedBuilds(ctx context.Context, skip map[uuid.UUID]struct{}) error {
+func (ss *syncSession) prepareQueuedBuilds(ctx context.Context, skip map[uuid.UUID]uint64) error {
 	clusterID := ss.clusterID
 	role, err := ss.server.queries.GetClusterRole(ctx, clusterID)
 	if err != nil {
@@ -179,10 +180,12 @@ func (ss *syncSession) sendBuildStart(build genDb.ListQueuedClusterBuildsRow, ms
 		if len(rows) == 0 || !ss.queuedHere(rows[0]) {
 			return nil
 		}
+		ss.builds.sequence++
+		msg.GetStartBuild().Sequence = ss.builds.sequence
 		if err := ss.sendFn(msg); err != nil {
 			return fmt.Errorf("send build %s: %w", build.ID, err)
 		}
-		ss.builds.started[build.ID] = struct{}{}
+		ss.builds.started[build.ID] = ss.builds.sequence
 		ss.builds.active[build.ID] = struct{}{}
 		slog.InfoContext(ctx, "build sent to cluster",
 			"cluster_id", ss.clusterID,
@@ -339,19 +342,29 @@ func readBuildInventory(ctx context.Context, clusterID uuid.UUID, builds []*agen
 	return inventory
 }
 
-// track replaces what the session knows the cluster holds with the inventory.
-func (t *buildTracker) track(inventory buildInventory) {
+// track preserves starts the agent had not processed before taking inventory.
+func (t *buildTracker) track(inventory buildInventory, sequence uint64) {
 	held := make(map[uuid.UUID]struct{}, len(inventory.held))
 	for _, id := range inventory.held {
 		held[id] = struct{}{}
 	}
-	t.active = inventory.active
-	t.canceled = make(map[uuid.UUID]struct{})
-	for id := range t.started {
+	canceled := make(map[uuid.UUID]struct{})
+	for id, sent := range t.started {
+		if sent > sequence {
+			if _, active := t.active[id]; active {
+				inventory.active[id] = struct{}{}
+			}
+			if _, cancelSent := t.canceled[id]; cancelSent {
+				canceled[id] = struct{}{}
+			}
+			continue
+		}
 		if _, ok := held[id]; !ok {
 			delete(t.started, id)
 		}
 	}
+	t.active = inventory.active
+	t.canceled = canceled
 }
 
 func (s *AgentServer) failClusterBuilds(ctx context.Context, params genDb.FailClusterBuildsParams) error {

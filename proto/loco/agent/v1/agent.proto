@@ -74,6 +74,8 @@ message Inventory {
   reserved "workspace_ids";
   // Only the final chunk completes the snapshot. A disconnected partial snapshot is discarded.
   bool complete = 4;
+  // Last build start processed on this stream before taking the snapshot.
+  uint64 build_start_sequence = 5;
 }
 
 message InventoryEntry {
@@ -315,6 +317,8 @@ message Delete {
 }
 
 message StartBuild {
+  // Increasing position of this build start on the sync stream.
+  uint64 sequence = 13;
   string build_id = 1 [(buf.validate.field).string.uuid = true];
   string workspace_id = 2 [(buf.validate.field).string.uuid = true];
   string resource_id = 3 [(buf.validate.field).string.uuid = true];

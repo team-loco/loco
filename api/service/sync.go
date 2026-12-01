@@ -552,7 +552,7 @@ func diffInventory(rev placementRevision) inventoryAction {
 // applyInventoryChunk waits for a complete snapshot before treating an absent placement or build as missing.
 func (ss *syncSession) applyInventoryChunk(ctx context.Context, chunk *agentv1.Inventory) (settleFunc, error) {
 	if ss.inventory == nil {
-		ss.inventory = &agentv1.Inventory{}
+		ss.inventory = &agentv1.Inventory{BuildStartSequence: chunk.GetBuildStartSequence()}
 	}
 	ss.inventory.Entries = append(ss.inventory.Entries, chunk.GetEntries()...)
 	ss.inventory.Builds = append(ss.inventory.Builds, chunk.GetBuilds()...)
@@ -588,7 +588,7 @@ func (ss *syncSession) applyInventory(ctx context.Context, inventory *agentv1.In
 		if err := ss.sendKeptWorkspaces(ctx); err != nil {
 			return err
 		}
-		ss.builds.track(builds)
+		ss.builds.track(builds, inventory.GetBuildStartSequence())
 		return ss.reconcileBuilds(ctx)
 	}, nil
 }

@@ -11,7 +11,9 @@ func sendInventoryChunks(inventory *agentv1.Inventory, send func(*agentv1.SyncRe
 	for {
 		n := min(len(entries), inventoryChunkEntries)
 		m := min(len(builds), inventoryChunkEntries-n)
-		chunk := &agentv1.Inventory{Entries: entries[:n], Builds: builds[:m]}
+		chunk := &agentv1.Inventory{
+			Entries: entries[:n], Builds: builds[:m], BuildStartSequence: inventory.GetBuildStartSequence(),
+		}
 		entries, builds = entries[n:], builds[m:]
 		chunk.Complete = len(entries) == 0 && len(builds) == 0
 		if err := send(inventoryRequest(chunk)); err != nil {
