@@ -233,7 +233,16 @@ func (s *DeploymentServer) ResolveImage(
 	if err = authorize(ctx, s.authz, actions.CreateResource, workspaceID); err != nil {
 		return nil, err
 	}
-	return resolvePublicImage(ctx, s.resolver, s.registryHost, req.GetImage())
+	source := &deploymentv1.BuildSource{Type: buildSourceTypeImage, Image: req.GetImage()}
+	pinned, err := pinPublicImage(ctx, s.resolver, s.registryHost, source)
+	if err != nil {
+		return nil, err
+	}
+	return &deploymentv1.ResolveImageResponse{
+		Image:      pinned.GetImage(),
+		Entrypoint: pinned.GetEntrypoint(),
+		Cmd:        pinned.GetCmd(),
+	}, nil
 }
 
 var errSourceDeployment = rpcerr.NewCoded(
@@ -308,7 +317,7 @@ func (s *DeploymentServer) CreateDeployment(
 
 	var deploymentID uuid.UUID
 	err = withTx(ctx, s.db, func(qtx *genDb.Queries) error {
-		lockedResource, lockErr := lockDeploymentInput(ctx, qtx, s.resolver, resource, environmentID, input)
+		lockedResource, lockErr := lockDeploymentInput(ctx, qtx, resource, environmentID, input)
 		if lockErr != nil {
 			return lockErr
 		}
@@ -476,7 +485,6 @@ type deploymentInput struct {
 func lockDeploymentInput(
 	ctx context.Context,
 	qtx *genDb.Queries,
-	resolver ImageResolver,
 	resource genDb.Resource,
 	environmentID uuid.UUID,
 	input deploymentInput,
@@ -490,7 +498,7 @@ func lockDeploymentInput(
 	if err := lockResource(ctx, qtx, resource.ID); err != nil {
 		return genDb.Resource{}, err
 	}
-	if err := lockPinnedBuildImage(ctx, qtx, resolver, deploymentBuild(input.spec)); err != nil {
+	if err := lockPinnedBuildImage(ctx, qtx, deploymentBuild(input.spec)); err != nil {
 		return genDb.Resource{}, err
 	}
 	locked, err := qtx.GetResourceByID(ctx, resource.ID)

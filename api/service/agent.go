@@ -56,7 +56,6 @@ type AgentConfig struct {
 
 // AgentServer implements the AgentService for agent communication.
 type AgentServer struct {
-	resolver          ImageResolver
 	db                *pgxpool.Pool
 	queries           genDb.Querier
 	notifier          *pgnotify.Notifier
@@ -71,7 +70,6 @@ type AgentServer struct {
 func NewAgentServer(
 	db *pgxpool.Pool,
 	queries genDb.Querier,
-	resolver ImageResolver,
 	notifier *pgnotify.Notifier,
 	sources SourceBucket,
 	provider secretkeys.Provider,
@@ -79,7 +77,6 @@ func NewAgentServer(
 	config AgentConfig,
 ) *AgentServer {
 	return &AgentServer{
-		resolver:          resolver,
 		db:                db,
 		queries:           queries,
 		notifier:          notifier,

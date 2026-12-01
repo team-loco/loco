@@ -22,7 +22,6 @@ import (
 	"github.com/team-loco/loco/api/pkg/imageresolver"
 	"github.com/team-loco/loco/api/reqctx"
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
-	"github.com/team-loco/loco/internal/workloadplatform"
 )
 
 const (
@@ -340,7 +339,7 @@ func TestImageErrorsOnWire(t *testing.T) {
 func TestResolveImage(t *testing.T) {
 	t.Parallel()
 	workspaceID := uuid.New()
-	resolver := &fakeResolver{digest: testDigest}
+	resolver := &fakeResolver{digest: testDigest, entrypoint: []string{"/image/start"}, cmd: []string{"serve"}}
 	server := &DeploymentServer{resolver: resolver, authz: authz.New(nil)}
 	req := &deploymentv1.ResolveImageRequest{WorkspaceId: workspaceID.String(), Image: testPublicImage}
 	if _, err := server.ResolveImage(t.Context(), req); connect.CodeOf(err) != connect.CodeUnauthenticated {
@@ -359,12 +358,7 @@ func TestResolveImage(t *testing.T) {
 	if want := "index.docker.io/library/nginx:1.27@" + testDigest; result.GetImage() != want {
 		t.Fatalf("image = %q, want %q", result.GetImage(), want)
 	}
-}
-
-func (f *fakeResolver) ResolveBuild(
-	_ context.Context,
-	_ name.Reference,
-	_ workloadplatform.Platform,
-) (imageresolver.Result, error) {
-	return imageresolver.Result{Digest: f.digest, Entrypoint: f.entrypoint, Cmd: f.cmd}, f.err
+	if !slices.Equal(result.GetEntrypoint(), resolver.entrypoint) || !slices.Equal(result.GetCmd(), resolver.cmd) {
+		t.Fatalf("defaults = %v", result)
+	}
 }

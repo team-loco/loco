@@ -37,8 +37,6 @@ var errNoBuildToDeploy = errors.New("the service has no build to deploy")
 // request named per service; deployed records the services the operations have deployed;
 // provisioning creates services without deploying them.
 type applier struct {
-	resolver       ImageResolver
-	sources        map[string]*deploymentv1.BuildSource
 	regionTargets  *resourcev1.RegionTargets
 	env            genDb.Environment
 	organizationID uuid.UUID
@@ -283,7 +281,7 @@ func (a *applier) deploy(
 	if err != nil {
 		return err
 	}
-	if lockErr := lockPinnedBuildImage(ctx, qtx, a.resolver, build); lockErr != nil {
+	if lockErr := lockPinnedBuildImage(ctx, qtx, build); lockErr != nil {
 		return lockErr
 	}
 	a.deployed[res.Slug] = true
@@ -428,20 +426,7 @@ func (a *applier) currentBuild(
 	state configplan.State,
 ) (*deploymentv1.BuildSource, error) {
 	if state.Image != "" {
-		if source := a.sources[state.Image]; source != nil {
-			return source, nil
-		}
-		for _, deployment := range a.live.deployments[res.ID] {
-			spec, err := converter.DeserializeDeploymentSpec(deployment.Spec, res.Type)
-			if err != nil {
-				return nil, err
-			}
-			source := deploymentBuild(spec)
-			if source.GetImage() == state.Image {
-				return source, nil
-			}
-		}
-		return nil, fmt.Errorf("missing resolved image %s", state.Image)
+		return &deploymentv1.BuildSource{Type: buildSourceTypeImage, Image: state.Image}, nil
 	}
 	source := a.builds[res.Slug]
 	if source == nil {
@@ -459,7 +444,7 @@ func (a *applier) currentBuild(
 			source = &deploymentv1.BuildSource{Type: buildSourceTypeDockerfile, BuildId: new(latest.ID.String())}
 		}
 	}
-	return pinDockerfileBuild(ctx, qtx, a.resolver, res.ID, source, a.defaults.TargetPlatform)
+	return pinDockerfileBuild(ctx, qtx, res.ID, source, a.defaults.TargetPlatform)
 }
 
 func (a *applier) deployBuilds(ctx context.Context, qtx *genDb.Queries) error {

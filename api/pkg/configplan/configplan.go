@@ -12,7 +12,6 @@ import (
 	"github.com/team-loco/loco/api/pkg/appdomain"
 	"github.com/team-loco/loco/api/pkg/servicedefaults"
 	"github.com/team-loco/loco/api/pkg/varref"
-	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
 	"github.com/team-loco/loco/internal/locofile"
 )
 
@@ -49,8 +48,8 @@ func (s Service) Running() bool {
 
 // ImageResult is the outcome of resolving one image reference from the file to a digest.
 type ImageResult struct {
-	Build *deploymentv1.BuildSource
-	Err   error
+	Pinned string
+	Err    error
 }
 
 // Input is everything the planner needs. Services and Crons are the file's services and cron
@@ -374,7 +373,7 @@ func pinnedImage(image string, images map[string]ImageResult) (string, error) {
 	if !found {
 		return "", fmt.Errorf("%w: %s", ErrImageNotResolved, image)
 	}
-	return result.Build.GetImage(), nil
+	return result.Pinned, nil
 }
 
 func Update(current Service, desired State) Operation {

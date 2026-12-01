@@ -3390,7 +3390,7 @@ export const DeploymentService: GenService<{
     output: typeof GetDeploymentCancelImpactResponseSchema;
   },
   /**
-   * ResolveImage returns the digest-pinned image reference and shared command defaults.
+   * ResolveImage returns the digest-pinned image reference.
    *
    * @generated from rpc loco.deployment.v1.DeploymentService.ResolveImage
    */

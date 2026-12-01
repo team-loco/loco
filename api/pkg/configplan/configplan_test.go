@@ -10,7 +10,6 @@ import (
 	"github.com/team-loco/loco/api/pkg/appdomain"
 	"github.com/team-loco/loco/api/pkg/servicedefaults"
 	"github.com/team-loco/loco/api/pkg/varref"
-	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
 	"github.com/team-loco/loco/internal/locofile"
 	"github.com/team-loco/loco/internal/observabilityconfig"
 )
@@ -100,7 +99,7 @@ func input(services map[string]locofile.Service, live ...Service) Input {
 		MaxSecretBytes: testMaxSecretBytes,
 		Live:           live,
 		Defaults:       testDefaults(),
-		Images:         map[string]ImageResult{testImage: {Build: &deploymentv1.BuildSource{Image: testPinned}}},
+		Images:         map[string]ImageResult{testImage: {Pinned: testPinned}},
 	}
 }
 

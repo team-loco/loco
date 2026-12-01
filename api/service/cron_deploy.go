@@ -198,7 +198,7 @@ func (s *DeploymentServer) createCronDeployment(
 	request := input.spec.GetCron()
 	var deploymentID uuid.UUID
 	err = withTx(ctx, s.db, func(qtx *genDb.Queries) error {
-		locked, lockErr := lockDeploymentInput(ctx, qtx, s.resolver, resource, env.ID, input)
+		locked, lockErr := lockDeploymentInput(ctx, qtx, resource, env.ID, input)
 		if lockErr != nil {
 			return lockErr
 		}

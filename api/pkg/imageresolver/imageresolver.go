@@ -17,7 +17,6 @@ import (
 	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 	"go.opentelemetry.io/otel/attribute"
 
-	"github.com/team-loco/loco/api/pkg/registryclient"
 	"github.com/team-loco/loco/api/pkg/tracing"
 )
 
@@ -28,7 +27,6 @@ const (
 )
 
 var ErrPlatformUnsupported = errors.New("image has no requested platform variant")
-var errRegistryUnavailable = errors.New("build image metadata requires registry credentials")
 
 type Result struct {
 	Digest     string
@@ -41,17 +39,11 @@ type Resolver struct {
 	timeout   time.Duration
 	maxBytes  int64
 	transport http.RoundTripper
-	registry  *registryclient.Client
 }
 
-func New(
-	timeout time.Duration,
-	maxBytes int64,
-	platform workloadplatform.Platform,
-	registry *registryclient.Client,
-) *Resolver {
+func New(timeout time.Duration, maxBytes int64, platform workloadplatform.Platform) *Resolver {
 	transport := otelhttp.NewTransport(remote.DefaultTransport)
-	return &Resolver{platform: platform, timeout: timeout, transport: transport, maxBytes: maxBytes, registry: registry}
+	return &Resolver{platform: platform, timeout: timeout, transport: transport, maxBytes: maxBytes}
 }
 
 // Resolve wraps one image's registry calls in a span, so a plan's lookups read as one step per image.
@@ -77,30 +69,27 @@ func (r *Resolver) resolve(ctx context.Context, ref name.Reference) (Result, err
 		return Result{}, fmt.Errorf("fetch manifest for %s: %w", ref, err)
 	}
 
-	config, err := Inspect(desc, r.maxBytes, r.platform)
+	var config v1.Config
+	switch {
+	case desc.MediaType.IsIndex():
+		index, indexErr := desc.ImageIndex()
+		if indexErr != nil {
+			return Result{}, fmt.Errorf("read image index: %w", indexErr)
+		}
+		config, err = checkIndex(index, r.maxBytes, r.platform)
+	case desc.MediaType.IsImage():
+		img, imageErr := desc.Image()
+		if imageErr != nil {
+			return Result{}, fmt.Errorf("read image: %w", imageErr)
+		}
+		config, err = checkImage(img, r.maxBytes, r.platform)
+	default:
+		return Result{}, fmt.Errorf("unsupported manifest media type %s", desc.MediaType)
+	}
 	if err != nil {
 		return Result{}, err
 	}
 	return Result{Digest: desc.Digest.String(), Entrypoint: config.Entrypoint, Cmd: config.Cmd}, nil
-}
-
-func Inspect(desc *remote.Descriptor, limit int64, platform workloadplatform.Platform) (v1.Config, error) {
-	switch {
-	case desc.MediaType.IsIndex():
-		index, err := desc.ImageIndex()
-		if err != nil {
-			return v1.Config{}, fmt.Errorf("read image index: %w", err)
-		}
-		return checkIndex(index, limit, platform)
-	case desc.MediaType.IsImage():
-		img, err := desc.Image()
-		if err != nil {
-			return v1.Config{}, fmt.Errorf("read image: %w", err)
-		}
-		return checkImage(img, limit, platform)
-	default:
-		return v1.Config{}, fmt.Errorf("unsupported manifest media type %s", desc.MediaType)
-	}
 }
 
 // SizeLimitError contains only byte counts, safe to expose to API callers.
@@ -203,25 +192,4 @@ func checkImage(img v1.Image, limit int64, platform workloadplatform.Platform) (
 		return cfg.Config, nil
 	}
 	return v1.Config{}, fmt.Errorf("%w: %s", ErrPlatformUnsupported, platform)
-}
-
-func (r *Resolver) ResolveBuild(
-	ctx context.Context,
-	ref name.Reference,
-	platform workloadplatform.Platform,
-) (Result, error) {
-	if r.registry == nil {
-		return Result{}, errRegistryUnavailable
-	}
-	ctx, cancel := context.WithTimeout(ctx, r.timeout)
-	defer cancel()
-	desc, err := r.registry.Manifest(ctx, ref.Context().RepositoryStr(), ref.Identifier())
-	if err != nil {
-		return Result{}, err
-	}
-	config, err := Inspect(desc, math.MaxInt64, platform)
-	if err != nil {
-		return Result{}, err
-	}
-	return Result{Digest: desc.Digest.String(), Entrypoint: config.Entrypoint, Cmd: config.Cmd}, nil
 }

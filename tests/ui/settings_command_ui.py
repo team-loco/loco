@@ -74,6 +74,12 @@ environment = sql(
     state,
     f"SELECT environment_id FROM resource_environments WHERE resource_id='{resource}';",
 )
+cron_settings = {
+    "schedule": "0 3 * * *",
+    "timeoutSeconds": cron_defaults["timeoutSeconds"],
+    "observability": cron_defaults["observability"],
+    "regions": {region: {"enabled": True, "cpu": "100m", "memory": "128Mi"}},
+}
 cron = call(
     state,
     "loco.resource.v1.ResourceService/CreateResource",
@@ -82,34 +88,21 @@ cron = call(
         "environmentId": environment,
         "name": "command-cron",
         "type": "RESOURCE_TYPE_CRON",
-        "spec": {
-            "cron": {
-                "schedule": "0 3 * * *",
-                "timeoutSeconds": cron_defaults["timeoutSeconds"],
-                "retries": cron_defaults.get("retries", 0),
-                "observability": cron_defaults["observability"],
-                "regions": {
-                    region: {"enabled": True, "cpu": "100m", "memory": "128Mi"}
-                },
-            }
-        },
+        "spec": {"cron": cron_settings},
     },
 )["resourceId"]
 cron_spec = evidence.sql_literal(
     json.dumps(
         {
+            **cron_settings,
+            "platform": "linux/amd64",
+            "regions": {region: {"cpu": "100m", "memory": "128Mi"}},
             "build": {
                 "type": "image",
                 "image": "registry.example.com/backup:1",
                 "entrypoint": ["/stored/start"],
                 "cmd": ["--name=hello world", "--port=8080"],
             },
-            "platform": "linux/amd64",
-            "schedule": "0 3 * * *",
-            "timeoutSeconds": cron_defaults["timeoutSeconds"],
-            "retries": cron_defaults.get("retries", 0),
-            "observability": cron_defaults["observability"],
-            "regions": {region: {"cpu": "100m", "memory": "128Mi"}},
         }
     )
 )

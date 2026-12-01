@@ -478,7 +478,7 @@ type Querier interface {
 	// Records, from a complete inventory, the deployments each cron placement of the cluster still
 	// runs Jobs of; held maps placement IDs to deployment ID lists, and placements it leaves out hold none.
 	SetCronHeldDeployments(ctx context.Context, arg SetCronHeldDeploymentsParams) error
-	SetDeploymentBuildSource(ctx context.Context, arg SetDeploymentBuildSourceParams) error
+	SetDeploymentBuildImage(ctx context.Context, arg SetDeploymentBuildImageParams) error
 	SetDeploymentCanceledBy(ctx context.Context, arg SetDeploymentCanceledByParams) error
 	SetDeploymentPlacementStatus(ctx context.Context, arg SetDeploymentPlacementStatusParams) (int64, error)
 	SetLockTimeout(ctx context.Context, timeout string) error

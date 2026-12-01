@@ -2857,7 +2857,7 @@
           "loco.deployment.v1.DeploymentService"
         ],
         "summary": "ResolveImage",
-        "description": "ResolveImage returns the digest-pinned image reference and shared command defaults.",
+        "description": "ResolveImage returns the digest-pinned image reference.",
         "operationId": "loco.deployment.v1.DeploymentService.ResolveImage",
         "parameters": [
           {

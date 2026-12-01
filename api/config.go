@@ -803,7 +803,11 @@ func newSourceBucket(cfg sourcebucket.Config) (service.SourceBucket, error) {
 	return bucket, nil
 }
 
-func newImageRegistry(cfg registryclient.Config) (*registryclient.Client, error) {
+func newImageRegistry(cfg registryclient.Config, retention int32) (sweepers.ImageRegistry, error) {
+	if retention == imageRetentionDisabled {
+		slog.Warn("LOCO_IMAGE_RETENTION is 0; image cleanup is disabled by configuration")
+		return nil, nil
+	}
 	if cfg.Username == "" && cfg.TokenSource == nil {
 		slog.Warn("LOCO_REGISTRY_USERNAME is not set; build images are never deleted from the registry")
 		return nil, nil

@@ -26,7 +26,7 @@ func TestResolveGroupsItsRegistryCallsUnderOneSpan(t *testing.T) {
 	recorder := tracingtest.Record(t)
 	host := newRegistry(t)
 	ref := pushImage(t, host, "traced/app", platformImage(t, requiredOS, requiredArchitecture))
-	resolver := New(10*time.Second, 1<<30, workloadplatform.AMD64, nil)
+	resolver := New(10*time.Second, 1<<30, workloadplatform.AMD64)
 	if _, err := resolver.Resolve(tracingtest.StartParent(t), ref); err != nil {
 		t.Fatalf("resolve: %v", err)
 	}
@@ -53,7 +53,7 @@ func TestResolveSpanRecordsAFailedLookup(t *testing.T) {
 	if err != nil {
 		t.Fatalf("parse reference: %v", err)
 	}
-	resolver := New(10*time.Second, 1<<30, workloadplatform.AMD64, nil)
+	resolver := New(10*time.Second, 1<<30, workloadplatform.AMD64)
 	if _, resolveErr := resolver.Resolve(tracingtest.StartParent(t), ref); resolveErr == nil {
 		t.Fatal("resolve of a missing image succeeded")
 	}

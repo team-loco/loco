@@ -255,19 +255,3 @@ func (c *Client) TagDigest(ctx context.Context, path, tag string) (_ string, err
 	}
 	return desc.Digest.String(), nil
 }
-
-func (c *Client) Manifest(ctx context.Context, path, digest string) (*remote.Descriptor, error) {
-	repo, err := c.repository(path)
-	if err != nil {
-		return nil, err
-	}
-	opts, err := c.options(ctx, repositoryAccess(path, registrytoken.ActionPull))
-	if err != nil {
-		return nil, err
-	}
-	desc, err := remote.Get(repo.Digest(digest), opts...)
-	if err != nil {
-		return nil, fmt.Errorf("read build image: %w", err)
-	}
-	return desc, nil
-}

@@ -594,7 +594,7 @@ func TestPinDockerfileBuildFromDatabase(t *testing.T) {
 		t.Fatalf("unfinished build=%v %v", pending, pinErr)
 	}
 	if len(resolver.calls) != 0 {
-		t.Fatalf("public resolver called for dockerfile builds: %v", resolver.calls)
+		t.Fatalf("resolver called for dockerfile builds: %v", resolver.calls)
 	}
 }
 

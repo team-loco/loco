@@ -66,7 +66,7 @@ service DeploymentService {
   // GetDeploymentCancelImpact lists the regions that already run a deployment and keep it when
   // it is canceled, with the version each would roll back to.
   rpc GetDeploymentCancelImpact(GetDeploymentCancelImpactRequest) returns (GetDeploymentCancelImpactResponse);
-  // ResolveImage returns the digest-pinned image reference and shared command defaults.
+  // ResolveImage returns the digest-pinned image reference.
   rpc ResolveImage(ResolveImageRequest) returns (ResolveImageResponse);
 }
 

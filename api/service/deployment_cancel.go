@@ -234,7 +234,7 @@ func (s *DeploymentServer) cancelDeployment(
 	}
 	rollbacks := []uuid.UUID{}
 	if rollback != nil {
-		rollbacks, err = rollbackFinishedRegions(ctx, qtx, s.resolver, render, rollback, deployment, finished)
+		rollbacks, err = rollbackFinishedRegions(ctx, qtx, render, rollback, deployment, finished)
 		if err != nil {
 			return nil, err
 		}
@@ -278,7 +278,6 @@ func (s *DeploymentServer) cancelDeployment(
 func rollbackFinishedRegions(
 	ctx context.Context,
 	qtx *genDb.Queries,
-	resolver ImageResolver,
 	render placementRenderer,
 	counts *limits.Effective,
 	canceled genDb.Deployment,
@@ -308,7 +307,7 @@ func rollbackFinishedRegions(
 	}
 	rollbacks := []uuid.UUID{}
 	for _, id := range previousIDs {
-		restored, err := rollbackRegions(ctx, qtx, resolver, render, counts, canceled, previous[id], targets[id])
+		restored, err := rollbackRegions(ctx, qtx, render, counts, canceled, previous[id], targets[id])
 		if err != nil {
 			return nil, err
 		}
@@ -322,7 +321,6 @@ func rollbackFinishedRegions(
 func rollbackRegions(
 	ctx context.Context,
 	qtx *genDb.Queries,
-	resolver ImageResolver,
 	render placementRenderer,
 	counts *limits.Effective,
 	canceled, previous genDb.Deployment,
@@ -332,7 +330,7 @@ func rollbackRegions(
 	if err != nil {
 		return uuid.Nil, fmt.Errorf("%w: decode deployment %s: %w", errDesiredSpec, previous.ID, err)
 	}
-	if lockErr := lockPinnedBuildImage(ctx, qtx, resolver, deploymentBuild(spec)); lockErr != nil {
+	if lockErr := lockPinnedBuildImage(ctx, qtx, deploymentBuild(spec)); lockErr != nil {
 		return uuid.Nil, lockErr
 	}
 	service, cron := spec.GetService(), spec.GetCron()

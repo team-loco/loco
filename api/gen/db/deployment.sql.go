@@ -1282,22 +1282,22 @@ func (q *Queries) RecomputeDeploymentStatus(ctx context.Context, id uuid.UUID) (
 	return i, err
 }
 
-const setDeploymentBuildSource = `-- name: SetDeploymentBuildSource :exec
+const setDeploymentBuildImage = `-- name: SetDeploymentBuildImage :exec
 WITH placed AS (
-    UPDATE deployment_placements SET image = $1::jsonb->>'image', placed_at = clock_timestamp(), updated_at = NOW()
+    UPDATE deployment_placements SET image = $1::text, placed_at = clock_timestamp(), updated_at = NOW()
     WHERE deployment_id = $2 AND status = 'pending'
 )
-UPDATE deployments SET spec = jsonb_set(spec, '{build}', $1::jsonb)
+UPDATE deployments SET spec = jsonb_set(spec, '{build,image}', to_jsonb($1::text))
 WHERE id = $2
 `
 
-type SetDeploymentBuildSourceParams struct {
-	Build []byte    `json:"build"`
+type SetDeploymentBuildImageParams struct {
+	Image string    `json:"image"`
 	ID    uuid.UUID `json:"id"`
 }
 
-func (q *Queries) SetDeploymentBuildSource(ctx context.Context, arg SetDeploymentBuildSourceParams) error {
-	_, err := q.db.Exec(ctx, setDeploymentBuildSource, arg.Build, arg.ID)
+func (q *Queries) SetDeploymentBuildImage(ctx context.Context, arg SetDeploymentBuildImageParams) error {
+	_, err := q.db.Exec(ctx, setDeploymentBuildImage, arg.Image, arg.ID)
 	return err
 }
 

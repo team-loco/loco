@@ -158,16 +158,7 @@ func TestCreateDeploymentResolvesReferencesToSecretsAndOtherResources(t *testing
 		t.Fatalf("placement secret env = %v, want %v", got, wantSecret)
 	}
 
-	server := NewAgentServer(
-		f.pool,
-		f.queries,
-		&fakeResolver{digest: testDigest},
-		nil,
-		nil,
-		provider,
-		testHeartbeatInterval,
-		testAgentConfig(),
-	)
+	server := NewAgentServer(f.pool, f.queries, nil, nil, provider, testHeartbeatInterval, testAgentConfig())
 	var data map[string][]byte
 	for _, msg := range f.sendPending(t, server) {
 		if msg.GetApply().GetResourceId() == f.resourceID.String() {

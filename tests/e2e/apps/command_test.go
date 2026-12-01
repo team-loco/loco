@@ -3,11 +3,8 @@ package apps
 import (
 	"context"
 	"errors"
-	"slices"
 	"testing"
 	"time"
-
-	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
 
 	"github.com/team-loco/loco/internal/locofile"
 	"github.com/team-loco/loco/tests/e2e/platform"
@@ -34,17 +31,6 @@ func TestCommandAndArgs(t *testing.T) {
 	service.Command = []string{"sh", "-ec", serveArgScript, "serve-arg"}
 	file := locofile.File{Partial: app, Services: map[string]locofile.Service{app: service}}
 
-	defaults, err := p.User.Deployment.ResolveImage(
-		t.Context(),
-		&deploymentv1.ResolveImageRequest{WorkspaceId: w.ID, Image: p.PublicImage},
-	)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(defaults.GetEntrypoint()) == 0 || len(defaults.GetCmd()) == 0 {
-		t.Fatal("the command fixture needs an image with ENTRYPOINT and CMD")
-	}
-
 	probe := platform.ProbePod{Namespace: w.Namespace, Name: "command-probe"}
 	p.DeleteOnCleanup(t, "-n", w.Namespace, "pod", probe.Name)
 	var previous string
@@ -54,23 +40,6 @@ func TestCommandAndArgs(t *testing.T) {
 		file.Services[app] = service
 		platform.WriteLocoFile(t, dir, file)
 		w.MustLoco(t, dir, "deploy", "--yes", "--wait")
-		history, err := p.User.Deployment.ListDeployments(
-			t.Context(),
-			&deploymentv1.ListDeploymentsRequest{ResourceId: w.ResourceID(t, app)},
-		)
-		if err != nil {
-			t.Fatal(err)
-		}
-		snapshot := history.GetDeployments()[0].GetSpec().GetService()
-		source := snapshot.GetBuild()
-		if !slices.Equal(source.GetEntrypoint(), defaults.GetEntrypoint()) ||
-			!slices.Equal(source.GetCmd(), defaults.GetCmd()) {
-			t.Fatalf("stored image defaults = %v", source)
-		}
-		if !slices.Equal(snapshot.GetCommand(), service.Command) || !slices.Equal(snapshot.GetArgs(), service.Args) {
-			t.Fatalf("runtime overrides = %v", snapshot)
-		}
-
 		platform.Eventually(t, endpointTimeout, "the service to serve only the marker "+marker+" its args name",
 			func(context.Context) error {
 				if !p.Reaches(t, probe, "http://"+app+"/"+marker) {

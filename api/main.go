@@ -371,6 +371,7 @@ func newDeps(
 			service.FinishBuildDeployments,
 		)
 	}
+	imageResolver := imageresolver.New(ac.ImageResolveTimeout, ac.PublicImageMaxBytes, ac.TargetPlatform)
 
 	var registryKey *transit.PinnedKey
 	if ac.RegistryAuth.TokenMode() {
@@ -405,13 +406,12 @@ func newDeps(
 	if ac.RegistryAuth.TokenMode() {
 		registryClientConfig.TokenSource = registryServiceHandler.SignAPIToken
 	}
-	imageRegistry, err := newImageRegistry(registryClientConfig)
+	imageRegistry, err := newImageRegistry(registryClientConfig, ac.ImageSweep.Retention)
 	if err != nil {
 		return nil, err
 	}
-	imageResolver := imageresolver.New(ac.ImageResolveTimeout, ac.PublicImageMaxBytes, ac.TargetPlatform, imageRegistry)
 	var imageSweeper *sweepers.ImageSweeper
-	if imageRegistry != nil && ac.ImageSweep.Retention != imageRetentionDisabled {
+	if imageRegistry != nil {
 		imageSweeper = sweepers.NewImageSweeper(pool, queries, imageRegistry, ac.ImageSweep)
 	}
 	var registryKeyHandler http.HandlerFunc
@@ -514,7 +514,6 @@ func newDeps(
 		agent: service.NewAgentServer(
 			pool,
 			queries,
-			imageResolver,
 			placementNotifier,
 			sourceBucket,
 			secretKeyProvider,

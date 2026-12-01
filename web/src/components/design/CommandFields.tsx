@@ -2,7 +2,7 @@ import type { BuildSource } from "@gen/loco/deployment/v1/deployment_pb";
 import { Field } from "./Field";
 import { Textarea } from "./Textarea";
 
-export type CommandDefaults = Pick<BuildSource, "entrypoint" | "cmd">;
+type CommandDefaults = Pick<BuildSource, "entrypoint" | "cmd">;
 
 export interface CommandValue {
 	command: string;

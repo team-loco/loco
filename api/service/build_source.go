@@ -51,11 +51,6 @@ var (
 
 type ImageResolver interface {
 	Resolve(ctx context.Context, ref name.Reference) (imageresolver.Result, error)
-	ResolveBuild(
-		ctx context.Context,
-		ref name.Reference,
-		platform workloadplatform.Platform,
-	) (imageresolver.Result, error)
 }
 
 func pinBuildSource(
@@ -74,7 +69,7 @@ func pinBuildSource(
 	sourceType := src.GetType()
 	switch sourceType {
 	case buildSourceTypeDockerfile:
-		return pinDockerfileBuild(ctx, builds, resolver, resourceID, src, platform)
+		return pinDockerfileBuild(ctx, builds, resourceID, src, platform)
 	case buildSourceTypeImage:
 		return pinPublicImage(ctx, resolver, registryHost, src)
 	default:
@@ -87,14 +82,36 @@ func pinBuildSource(
 func pinDockerfileBuild(
 	ctx context.Context,
 	builds genDb.Querier,
-	resolver ImageResolver,
 	resourceID uuid.UUID,
 	src *deploymentv1.BuildSource,
 	platform workloadplatform.Platform,
 ) (*deploymentv1.BuildSource, error) {
-	build, err := loadResourceBuild(ctx, builds, resourceID, src.GetBuildId())
+	rawBuildID := src.GetBuildId()
+	if rawBuildID == "" {
+		return nil, errDockerfileNoBuildID
+	}
+	buildID, err := uuid.Parse(rawBuildID)
 	if err != nil {
-		return nil, err
+		invalid := fmt.Errorf("invalid build_id: %w", err)
+		return nil, &invalidInputError{public: publicInvalidRequest, err: invalid}
+	}
+
+	build, err := builds.GetBuildByID(ctx, buildID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, ErrBuildNotFound
+	}
+	if err != nil {
+		return nil, fmt.Errorf("get build %s: %w", buildID, err)
+	}
+	if build.ResourceID != resourceID {
+		slog.WarnContext(ctx, "build belongs to another resource", "buildId", buildID, "resourceId", resourceID)
+		return nil, ErrBuildNotFound
+	}
+	if build.Status == genDb.BuildStatusFailed || build.Status == genDb.BuildStatusCanceled {
+		return nil, errBuildNotSucceeded
+	}
+	if build.ImageDeletionStartedAt != nil {
+		return nil, errBuildImageDeleted
 	}
 
 	if build.Platform != string(platform) {
@@ -113,57 +130,14 @@ func pinDockerfileBuild(
 		return nil, errBuildImageMismatch
 	}
 	buildIDStr := build.ID.String()
-	pinned := &deploymentv1.BuildSource{Type: buildSourceTypeDockerfile, Image: image, BuildId: &buildIDStr}
-	if build.ImageDigest != nil {
-		if err := resolveBuildDefaults(ctx, resolver, pinned, workloadplatform.Platform(build.Platform)); err != nil {
-			return nil, err
-		}
-	}
-	return pinned, nil
+	return &deploymentv1.BuildSource{
+		Type:    buildSourceTypeDockerfile,
+		Image:   image,
+		BuildId: &buildIDStr,
+	}, nil
 }
 
-func loadResourceBuild(
-	ctx context.Context,
-	builds genDb.Querier,
-	resourceID uuid.UUID,
-	rawBuildID string,
-) (genDb.Build, error) {
-	if rawBuildID == "" {
-		return genDb.Build{}, errDockerfileNoBuildID
-	}
-	buildID, err := uuid.Parse(rawBuildID)
-	if err != nil {
-		invalid := fmt.Errorf("invalid build_id: %w", err)
-		return genDb.Build{}, &invalidInputError{public: publicInvalidRequest, err: invalid}
-	}
-
-	build, err := builds.GetBuildByID(ctx, buildID)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return genDb.Build{}, ErrBuildNotFound
-	}
-	if err != nil {
-		return genDb.Build{}, fmt.Errorf("get build %s: %w", buildID, err)
-	}
-	if build.ResourceID != resourceID {
-		slog.WarnContext(ctx, "build belongs to another resource", "buildId", buildID, "resourceId", resourceID)
-		return genDb.Build{}, ErrBuildNotFound
-	}
-	if build.Status == genDb.BuildStatusFailed || build.Status == genDb.BuildStatusCanceled {
-		return genDb.Build{}, errBuildNotSucceeded
-	}
-	if build.ImageDeletionStartedAt != nil {
-		return genDb.Build{}, errBuildImageDeleted
-	}
-
-	return build, nil
-}
-
-func lockPinnedBuildImage(
-	ctx context.Context,
-	qtx *genDb.Queries,
-	resolver ImageResolver,
-	pinned *deploymentv1.BuildSource,
-) error {
+func lockPinnedBuildImage(ctx context.Context, qtx *genDb.Queries, pinned *deploymentv1.BuildSource) error {
 	rawBuildID := pinned.GetBuildId()
 	if rawBuildID == "" {
 		return nil
@@ -182,13 +156,7 @@ func lockPinnedBuildImage(
 	if build.Status == genDb.BuildStatusFailed || build.Status == genDb.BuildStatusCanceled {
 		return errBuildNotSucceeded
 	}
-	image := buildImage(build)
-	if pinned.GetImage() != image {
-		pinned.Image = image
-		if build.ImageDigest != nil {
-			return resolveBuildDefaults(ctx, resolver, pinned, workloadplatform.Platform(build.Platform))
-		}
-	}
+	pinned.Image = buildImage(build)
 	return nil
 }
 
@@ -208,23 +176,7 @@ func pinPublicImage(
 	if src.GetBuildId() != "" {
 		return nil, errImageBuildIDSet
 	}
-	resolved, err := resolvePublicImage(ctx, resolver, registryHost, src.GetImage())
-	if err != nil {
-		return nil, err
-	}
-	return &deploymentv1.BuildSource{
-		Type:       buildSourceTypeImage,
-		Image:      resolved.GetImage(),
-		Entrypoint: resolved.GetEntrypoint(),
-		Cmd:        resolved.GetCmd(),
-	}, nil
-}
-
-func resolvePublicImage(
-	ctx context.Context,
-	resolver ImageResolver,
-	registryHost, image string,
-) (*deploymentv1.ResolveImageResponse, error) {
+	image := src.GetImage()
 	if image == "" {
 		return nil, errImageRequired
 	}
@@ -256,7 +208,12 @@ func resolvePublicImage(
 		pinned += ":" + tag
 	}
 	pinned += "@" + result.Digest
-	return &deploymentv1.ResolveImageResponse{Image: pinned, Entrypoint: result.Entrypoint, Cmd: result.Cmd}, nil
+	return &deploymentv1.BuildSource{
+		Type:       buildSourceTypeImage,
+		Image:      pinned,
+		Entrypoint: result.Entrypoint,
+		Cmd:        result.Cmd,
+	}, nil
 }
 
 // imageTag is the tag the reference names, if any, before an optional digest.
@@ -304,22 +261,4 @@ func imageResolutionFailure(image string, err error) (message, reason string) {
 		}
 	}
 	return fmt.Sprintf("Could not resolve image %q. The registry may be unavailable; try again.", image), ""
-}
-
-func resolveBuildDefaults(
-	ctx context.Context,
-	resolver ImageResolver,
-	source *deploymentv1.BuildSource,
-	platform workloadplatform.Platform,
-) error {
-	ref, err := name.ParseReference(source.GetImage())
-	if err != nil {
-		return fmt.Errorf("parse build image: %w", err)
-	}
-	defaults, err := resolver.ResolveBuild(ctx, ref, platform)
-	if err != nil {
-		return fmt.Errorf("resolve build defaults: %w", err)
-	}
-	source.Entrypoint, source.Cmd = defaults.Entrypoint, defaults.Cmd
-	return nil
 }

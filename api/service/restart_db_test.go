@@ -174,16 +174,8 @@ func TestDeployAfterARestartKeepsTheRestartTime(t *testing.T) {
 	if after.RestartedAt == nil || !after.RestartedAt.Equal(*restarted.RestartedAt) {
 		t.Fatalf("restart time after the deploy = %v, want %v", after.RestartedAt, restarted.RestartedAt)
 	}
-	server := NewAgentServer(
-		f.pool,
-		f.queries,
-		&fakeResolver{digest: testDigest},
-		nil,
-		nil,
-		newTestKeyProvider(t, "k1"),
-		testHeartbeatInterval,
-		testAgentConfig(),
-	)
+	server := NewAgentServer(f.pool, f.queries, nil, nil, newTestKeyProvider(t, "k1"), testHeartbeatInterval,
+		testAgentConfig())
 	sent := f.sendPending(t, server)
 	if len(sent) != 1 {
 		t.Fatalf("sent %d messages, want one Apply", len(sent))
@@ -210,16 +202,8 @@ func TestSyncRecordsAnApplyErrorForARestartedPlacementItCannotRead(t *testing.T)
 		f.resourceID); err != nil {
 		t.Fatal(err)
 	}
-	server := NewAgentServer(
-		f.pool,
-		f.queries,
-		&fakeResolver{digest: testDigest},
-		nil,
-		nil,
-		newTestKeyProvider(t, "k1"),
-		testHeartbeatInterval,
-		testAgentConfig(),
-	)
+	server := NewAgentServer(f.pool, f.queries, nil, nil, newTestKeyProvider(t, "k1"), testHeartbeatInterval,
+		testAgentConfig())
 	if sent := f.sendPending(t, server); len(sent) != 0 {
 		t.Fatalf("sent %v for a placement without an application", sent)
 	}
