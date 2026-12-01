@@ -25,7 +25,7 @@ export function CommandFields({
 				rows={3}
 				value={value[key]}
 				placeholder={placeholder}
-				className="font-mono"
+				className="font-mono placeholder:font-sans placeholder:italic"
 				spellCheck={false}
 				autoComplete="off"
 				disabled={disabled}
@@ -38,12 +38,17 @@ export function CommandFields({
 	);
 	return (
 		<div className="grid grid-cols-[repeat(auto-fit,minmax(min(220px,100%),1fr))] gap-x-[18px] gap-y-3.5">
-			{field("command", "Command", "One entry per line. Replaces the image ENTRYPOINT; empty keeps it.", "/app/server")}
+			{field(
+				"command",
+				"Command",
+				"One entry per line. Replaces the image ENTRYPOINT; empty keeps it.",
+				"Uses the image's ENTRYPOINT",
+			)}
 			{field(
 				"args",
 				"Arguments",
 				"One entry per line. Replaces the image CMD; empty keeps it.",
-				"--port=8080\n--log-level=info",
+				"Uses the image's CMD",
 			)}
 		</div>
 	);
