@@ -640,7 +640,7 @@ func (o *observed) metricsRequest(metric string) *observabilityv1.QueryMetricsRe
 		),
 		EndTime:         timestamppb.New(now),
 		IntervalSeconds: metricInterval,
-		Aggregation:     "max",
+		Aggregation:     maxAggregation,
 	}
 }
 
@@ -1121,7 +1121,10 @@ func (o *observed) gatewayMetrics(t *testing.T) {
 	}
 }
 
-const rateAggregation = "rate"
+const (
+	rateAggregation = "rate"
+	maxAggregation  = "max"
+)
 
 // gatewayTraffic is one resource's traffic over the metrics window: request, 5xx and byte totals
 // and the highest p95 latency.

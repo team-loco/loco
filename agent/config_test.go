@@ -52,6 +52,7 @@ func agentEnv() map[string]string {
 		envRegion:                   "us-ca-1",
 		envRegistryAuth:             locoControllerV1.RegistryAuthToken,
 		envRegistryCheckInterval:    "6m",
+		envProbeAddress:             ":8081",
 	}
 }
 
@@ -66,6 +67,7 @@ func TestParseAgentConfigReadsTheEnvironment(t *testing.T) {
 	env[envKubeconfig] = "/tmp/kubeconfig"
 	env[envJoinToken] = "loco_j_join"
 	env[envCertificates] = "wildcard,other-wildcard"
+	env[envOTLPEndpoint] = "http://collector.test:4318"
 	cfg, err := parseAgentConfig(lookup(env), testAgentVersion)
 	if err != nil {
 		t.Fatalf("parseAgentConfig: %v", err)
@@ -102,6 +104,8 @@ func TestParseAgentConfigReadsTheEnvironment(t *testing.T) {
 		Region:                   "us-ca-1",
 		RegistryAuth:             locoControllerV1.RegistryAuthToken,
 		RegistryCheckInterval:    6 * time.Minute,
+		ProbeAddress:             ":8081",
+		Metrics:                  true,
 	}
 	if !reflect.DeepEqual(*cfg, want) {
 		t.Errorf("config = %+v, want %+v", *cfg, want)
@@ -137,6 +141,7 @@ func TestParseAgentConfigRejectsMissingValues(t *testing.T) {
 		envRegion,
 		envRegistryAuth,
 		envRegistryCheckInterval,
+		envProbeAddress,
 	}
 	for _, name := range required {
 		t.Run(name, func(t *testing.T) {

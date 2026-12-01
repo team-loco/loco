@@ -70,7 +70,7 @@ global:
   # @schema additionalProperties: false; allOf: [{if: {properties: {enabled: {const: true}}}, then: {properties: {installation: {minLength: 1}}}}, {if: {properties: {enabled: {const: true}}}, then: {properties: {cluster: {minLength: 1}}}}, {if: {properties: {enabled: {const: true}}}, then: {properties: {environment: {minLength: 1}}}}]
   platformTelemetry:
     # opt in; adds platform pipelines next to the application telemetry pipelines, and the
-    # controllers export their traces and metrics to the cluster collector's platform pipelines.
+    # controllers and the agent export their own telemetry to the cluster collector's platform pipelines.
     enabled: false
     # Stop platform stdout forwarding without disabling workload logs or infrastructure metrics.
     # @schema additionalProperties: false
@@ -152,6 +152,8 @@ agent:
   inventoryInterval: 10m
   # Port the agent serves pod reservations on for the cluster collector to scrape.
   capacityMetricsPort: 9465
+  # Port the agent answers its liveness and readiness probes on.
+  probePort: 8081
   buildRetention: 1h
   buildCollectInterval: 5m
   clusterQueryTimeout: 10s

@@ -118,6 +118,10 @@ func (p *Platform) up(ctx context.Context) error {
 		if err := p.relayAgentCapacity(ctx); err != nil {
 			return err
 		}
+		// The agent exports its own metrics only with the platform telemetry the collectors bring.
+		if err := p.RestartAgent(ctx); err != nil {
+			return err
+		}
 	}
 	if p.Observability || p.ApplicationFallback {
 		if err := p.forwardGateway(ctx); err != nil {

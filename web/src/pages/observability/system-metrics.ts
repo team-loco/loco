@@ -118,6 +118,17 @@ const REPLICAS: SystemChart = {
 /** How close a component runs to its ceilings: each pod's use against its limits, its restarts, and replicas per cluster. */
 const HEADROOM: SystemChart[] = [CPU_VS_LIMIT, MEMORY_VS_LIMIT, RESTARTS, REPLICAS];
 
+const perMinute = (key: string, title: string, metric: string): SystemChart => ({
+	key,
+	title,
+	metric,
+	aggregation: "rate",
+	unit: "/min",
+	noun: "per minute",
+	format: (value) => trafficValue(value, "/min"),
+	scale: 60,
+});
+
 function controller(key: string, title: string, component: string): SystemGroup {
 	return {
 		key,
@@ -173,6 +184,29 @@ export const SYSTEM_GROUPS: SystemGroup[] = [
 	{ key: "ui", title: "Dashboard", component: "loco-ui", split: MetricGroup.POD, charts: HEADROOM },
 	controller("controller", "Application controller", "loco-controller"),
 	controller("build-controller", "Build controller", "loco-build-controller"),
+	{
+		key: "agents",
+		title: "Agents",
+		component: "loco-agent",
+		split: MetricGroup.CLUSTER,
+		charts: [
+			{
+				key: "connected",
+				title: "Stream connected",
+				metric: "loco.agent.sync.connected",
+				aggregation: "avg",
+				unit: "%",
+				noun: "share of each bucket",
+				format: (value) => trafficValue(value, "%"),
+				scale: 100,
+			},
+			perMinute("reconnects", "Reconnects", "loco.agent.sync.reconnects"),
+			peak("since-apply", "Time since last apply", "loco.agent.apply.since_success", "seconds"),
+			perMinute("apply-failures", "Apply failures", "loco.agent.apply.failures"),
+			peak("outbound", "Outbound buffer depth", "loco.agent.sync.outbound.depth", "messages"),
+			peak("build-queue", "Build queue depth", "loco.agent.build.queue.depth", "operations"),
+		],
+	},
 	{
 		key: "clusters",
 		title: "Worker clusters",

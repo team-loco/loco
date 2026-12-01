@@ -54,6 +54,9 @@ const (
 	envRegistryAuth             = "LOCO_REGISTRY_AUTH"
 	envRegistryCheckInterval    = "LOCO_REGISTRY_CREDENTIAL_CHECK_INTERVAL"
 	envCapacityMetricsAddress   = "LOCO_CAPACITY_METRICS_ADDRESS"
+	envProbeAddress             = "LOCO_PROBE_ADDRESS"
+	envOTLPEndpoint             = "OTEL_EXPORTER_OTLP_ENDPOINT"
+	envOTLPMetricsEndpoint      = "OTEL_EXPORTER_OTLP_METRICS_ENDPOINT"
 )
 
 var (
@@ -109,6 +112,10 @@ type Config struct {
 	RegistryCheckInterval    time.Duration
 	// CapacityMetricsAddress serves pod reservations for the cluster collector; empty disables it.
 	CapacityMetricsAddress string
+	// ProbeAddress serves the liveness and readiness probes.
+	ProbeAddress string
+	// Metrics exports the agent's own metrics over OTLP.
+	Metrics bool
 }
 
 func (c *Config) RunsBuilds() bool {
@@ -136,6 +143,7 @@ func parseAgentConfig(getenv func(string) string, agentVersion string) (*Config,
 		JoinTokenFile: getenv(envJoinTokenFile),
 
 		CapacityMetricsAddress: getenv(envCapacityMetricsAddress),
+		Metrics:                getenv(envOTLPEndpoint) != "" || getenv(envOTLPMetricsEndpoint) != "",
 	}
 	if cfg.JoinToken != "" && cfg.JoinTokenFile != "" {
 		return nil, errors.New("LOCO_JOIN_TOKEN and LOCO_JOIN_TOKEN_FILE are mutually exclusive")
@@ -148,6 +156,7 @@ func parseAgentConfig(getenv func(string) string, agentVersion string) (*Config,
 		envBuildNamespace:       &cfg.BuildNamespace,
 		envGateway:              &cfg.Gateway,
 		envRegion:               &cfg.Region,
+		envProbeAddress:         &cfg.ProbeAddress,
 	}
 	for name, field := range required {
 		value, err := requireEnv(getenv, name)

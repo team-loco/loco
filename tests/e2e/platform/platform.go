@@ -111,10 +111,11 @@ type Platform struct {
 }
 
 type ports struct {
-	api, obsProxy, s3, clickhouse, gateway, apiReplica, otlpGRPC, otlpHTTP, registry, auth, gatewayTLS, capacity int
+	api, obsProxy, s3, clickhouse, gateway, apiReplica, otlpGRPC, otlpHTTP, registry, auth, gatewayTLS int
+	capacity, platformOTLP                                                                             int
 }
 
-const portCount = 12
+const portCount = 13
 
 // New reads the run's configuration for a shard, claims its lease and reserves its ports, the
 // same ones for every run of the shard in this worktree. It starts nothing.
@@ -138,18 +139,19 @@ func New(features Features) *Platform {
 		subnet:         os.Getenv("LOCO_TEST_SUBNET"),
 		adminHome:      filepath.Join(c.dir, "admin-home"),
 		ports: ports{
-			api:        reserved[0],
-			obsProxy:   reserved[1],
-			s3:         reserved[2],
-			clickhouse: reserved[3],
-			gateway:    reserved[4],
-			apiReplica: reserved[5],
-			otlpGRPC:   reserved[6],
-			otlpHTTP:   reserved[7],
-			registry:   reserved[8],
-			auth:       reserved[9],
-			gatewayTLS: reserved[10],
-			capacity:   reserved[11],
+			api:          reserved[0],
+			obsProxy:     reserved[1],
+			s3:           reserved[2],
+			clickhouse:   reserved[3],
+			gateway:      reserved[4],
+			apiReplica:   reserved[5],
+			otlpGRPC:     reserved[6],
+			otlpHTTP:     reserved[7],
+			registry:     reserved[8],
+			auth:         reserved[9],
+			gatewayTLS:   reserved[10],
+			capacity:     reserved[11],
+			platformOTLP: reserved[12],
 		},
 	}
 	p.values = readValues(c.root)

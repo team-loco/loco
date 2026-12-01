@@ -37,7 +37,7 @@ spec:
             matchExpressions:
               - key: app.kubernetes.io/name
                 operator: In
-                values: [loco-controller, loco-build-controller]
+                values: [loco-agent, loco-controller, loco-build-controller]
       ports:
         - protocol: TCP
           port: {{ include "loco-worker.platformOTLPPort" . }}

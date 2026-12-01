@@ -122,7 +122,7 @@ app.kubernetes.io/name: loco-build-controller
 {{- printf "http://cluster-collector-platform.%s.svc.cluster.local:%s" (index .Values "clusterCollector" "namespaceOverride") (include "loco-worker.platformOTLPPort" .) -}}
 {{- end -}}
 
-{{/* A controller's OTLP endpoint and instance ID under platform telemetry; .env may not set those variables as well. */}}
+{{/* A Loco component's OTLP endpoint and instance ID under platform telemetry; .env may not set those variables as well. */}}
 {{- define "loco-worker.platformOTLPEnv" -}}
 {{- if .root.Values.global.platformTelemetry.enabled -}}
 {{- range $variable := .env -}}

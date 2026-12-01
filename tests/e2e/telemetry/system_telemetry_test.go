@@ -55,6 +55,39 @@ func TestControllerTelemetryReachesTheSystemTenant(t *testing.T) {
 	), func(count int) bool { return count > 0 })
 }
 
+// TestAgentMetricsReachTheSystemTenant checks that the agent's own metrics, sent through the cluster
+// collector's platform pipeline, read back split by cluster and show its sync stream connected.
+func TestAgentMetricsReachTheSystemTenant(t *testing.T) {
+	t.Parallel()
+	platform.Eventually(t, telemetryTimeout, "the agent's stream-connected metric", func(ctx context.Context) error {
+		now := time.Now()
+		response, err := p.Admin.Observability.QueryMetrics(ctx, &observabilityv1.QueryMetricsRequest{
+			Installation:    true,
+			MetricName:      "loco.agent.sync.connected",
+			Aggregation:     maxAggregation,
+			IntervalSeconds: 60,
+			StartTime:       timestamppb.New(now.Add(-10 * time.Minute)),
+			EndTime:         timestamppb.New(now),
+			Attributes:      map[string]string{"component": "loco-agent"},
+			GroupBy:         observabilityv1.MetricGroup_METRIC_GROUP_CLUSTER,
+		})
+		if err != nil {
+			return err
+		}
+		for _, series := range response.GetSeries() {
+			if series.GetLabels()["loco.cluster.id"] != p.ClusterID {
+				continue
+			}
+			for _, point := range series.GetPoints() {
+				if point.GetValue() == 1 {
+					return nil
+				}
+			}
+		}
+		return fmt.Errorf("no connected sample for cluster %s in %v", p.ClusterID, response.GetSeries())
+	})
+}
+
 // TestSystemReaderReadsTheControllersLogs checks that a user with the system read role reads the controller's own
 // log lines from the system tenant through the observability API's installation scope, that the system
 // tenant's ID is not a workspace, and that a user without the role is denied.
@@ -356,7 +389,7 @@ func TestSystemMetricsGroupByClusterAndPod(t *testing.T) {
 		response, err := p.Admin.Observability.QueryMetrics(ctx, &observabilityv1.QueryMetricsRequest{
 			Installation:    true,
 			MetricName:      name,
-			Aggregation:     "max",
+			Aggregation:     maxAggregation,
 			IntervalSeconds: 600,
 			StartTime:       timestamppb.New(timestamp.Add(-time.Minute)),
 			EndTime:         timestamppb.New(timestamp.Add(time.Minute)),
