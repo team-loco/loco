@@ -403,16 +403,3 @@ tests:
       - equal:
           path: spec.template.metadata.labels["app.kubernetes.io/name"]
           value: loco-agent
-
-  - it: grants read access to Application status
-    template: templates/agent-rbac.yaml
-    documentSelector:
-      path: kind
-      value: Role
-    asserts:
-      - contains:
-          path: rules
-          content:
-            apiGroups: [infra.loco.io]
-            resources: [applications/status]
-            verbs: [get]

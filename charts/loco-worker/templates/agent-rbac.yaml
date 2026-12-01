@@ -14,10 +14,6 @@ rules:
   - apiGroups: ["infra.loco.io"]
     resources: ["applications"]
     verbs: ["create", "get", "list", "watch", "update", "patch", "delete"]
-  # Permissions for reading status of Applications
-  - apiGroups: ["infra.loco.io"]
-    resources: ["applications/status"]
-    verbs: ["get"]
   - apiGroups: [""]
     resources: ["secrets"]
     verbs: ["create", "get", "list", "update", "delete"]
