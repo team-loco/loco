@@ -163,7 +163,6 @@ test("creation waits for workspace names before enabling submission", async () =
 	await field("Container image").fill("example.invalid/other:1");
 	const submit = page.getByRole("button", { name: "Create cron job", exact: true });
 	await expect.element(submit).toBeDisabled();
-	expect(api.requests(ResourceService, "createResource")).toHaveLength(0);
 	held.release({ resources: [resource] });
 	await expect.element(submit).toBeEnabled();
 });

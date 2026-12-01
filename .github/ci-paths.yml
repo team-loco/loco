@@ -395,6 +395,7 @@ web:
     - "docs/package.json"
     - "web/**"
     - "tests/ui/**"
+    - "tests/e2e/fixtures/public-image/**"
     - "mise-tasks/test/ui"
     - "tests/install/**"
     - "tests/pyproject.toml"
