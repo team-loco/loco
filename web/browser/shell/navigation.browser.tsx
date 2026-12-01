@@ -160,10 +160,13 @@ test("mode radios and nested commands support keyboard navigation and preserve t
 	const dark = mode.getByRole("radio", { name: "Dark", exact: true });
 	const system = mode.getByRole("radio", { name: "System", exact: true });
 	await expect.element(light).toHaveAttribute("aria-checked", "true");
+	expect(document.documentElement.classList.contains("dark")).toBe(false);
 	await dark.click();
 	await expect.element(dark).toHaveAttribute("aria-checked", "true");
+	expect(document.documentElement.classList.contains("dark")).toBe(true);
 	await userEvent.keyboard("{ArrowLeft}");
 	await expect.element(light).toHaveFocus();
+	expect(document.documentElement.classList.contains("dark")).toBe(false);
 	await expect.element(light).toHaveAttribute("aria-checked", "true");
 	await userEvent.keyboard("{ArrowLeft}");
 	await expect.element(system).toHaveFocus();
@@ -197,6 +200,7 @@ test("mode radios and nested commands support keyboard navigation and preserve t
 	await userEvent.keyboard("{Enter}");
 	await expect.element(palette()).not.toBeInTheDocument();
 	expect(localStorage.getItem("loco:mode:v1")).toBe("dark");
+	expect(document.documentElement.classList.contains("dark")).toBe(true);
 });
 
 test("shortcut help opens from commands, the account menu and ?, and leaves typing alone", async () => {
@@ -245,6 +249,7 @@ test("the not-found page preserves its path, omits shell navigation and restores
 	for (const name of ["Resources", "Logs", "Settings"])
 		await expect.element(page.getByRole("link", { name, exact: true })).not.toBeInTheDocument();
 	await expect.element(search()).not.toBeInTheDocument();
+	await expect.element(page.getByRole("button", { name: /^Command palette/ })).not.toBeInTheDocument();
 	dashboard.element().focus();
 	await userEvent.keyboard("{ControlOrMeta>}k{/ControlOrMeta}");
 	await expect.element(query()).toHaveFocus();

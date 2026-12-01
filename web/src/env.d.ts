@@ -16,3 +16,8 @@ declare module "*.woff2" {
 interface Window {
 	locoConfig?: { apiURL?: string; docsURL?: string };
 }
+
+declare module "*.md?raw" {
+	const text: string;
+	export default text;
+}

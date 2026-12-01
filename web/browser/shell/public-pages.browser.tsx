@@ -76,15 +76,17 @@ test("the agent prompt copies by click and keyboard at phone width", async () =>
 	});
 	await expect.element(copied).toBeVisible();
 	expect(copy).toHaveBeenLastCalledWith(prompt);
+	await expect.element(onboard).toBeVisible();
 	await page.viewport(390, 844);
 	onTestFinished(async () => {
 		await page.viewport(1280, 720);
 	});
-	await copied.click();
+	onboard.element().focus();
 	await userEvent.keyboard("{Enter}");
-	expect(copy).toHaveBeenCalledTimes(3);
+	expect(copy).toHaveBeenCalledTimes(2);
 	expect(copy).toHaveBeenLastCalledWith(prompt);
 	await expect.element(copied).toBeVisible();
+	await expect.element(onboard).toBeVisible();
 });
 
 test("a linked device code becomes the only exposed status when account loading ends", async () => {
@@ -140,6 +142,7 @@ test("reduced motion exposes the completed deployment and ready-pod detail", asy
 	await renderPublic(<Splash />, api);
 	await expect.element(page.getByRole("heading", { name: /From Dockerfile/ })).toBeVisible();
 	const demo = page.elementLocator(document.querySelector("#product")!);
+	await expect.element(demo.getByText(/^Build \S+ (running|succeeded in 38s)/)).toHaveLength(1);
 	await expect.element(demo.getByText(/^Build \S+ succeeded in 38s/)).toBeVisible();
 	const region = demo.getByText("us-ca-1", { exact: true }).element().parentElement!;
 	await page.elementLocator(region.querySelector("i")!).hover();
