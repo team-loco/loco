@@ -22,8 +22,14 @@ func TestDeploymentImageRetention(t *testing.T) {
 			row := f.row(t, built.id)
 			if !source {
 				row.ImageRepository = "registry.example.test/app"
-				if _, updateErr := f.pool.Exec(f.ctx, `UPDATE builds SET image_repository=$2 WHERE id=$1`,
-					built.id, row.ImageRepository); updateErr != nil {
+				built.image = testDigest
+				if _, updateErr := f.pool.Exec(
+					f.ctx,
+					`UPDATE builds SET image_repository=$2, image_digest=$3 WHERE id=$1`,
+					built.id,
+					row.ImageRepository,
+					built.image,
+				); updateErr != nil {
 					t.Fatal(updateErr)
 				}
 			}
