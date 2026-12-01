@@ -23,12 +23,15 @@ import (
 	"github.com/team-loco/loco/api/webhooks"
 	"github.com/team-loco/loco/gen/go/loco/telemetry/v1/telemetryv1connect"
 	"github.com/team-loco/loco/internal/ingesttoken"
+	"github.com/team-loco/loco/internal/otelsetup"
 )
 
-// telemetry is the API's tracer and meter providers, nil while tracing or metrics are off.
+// telemetry is the API's tracer and meter providers and its store metrics exporter, nil while tracing or metrics are
+// off.
 type telemetry struct {
 	tracer *sdktrace.TracerProvider
 	meter  *sdkmetric.MeterProvider
+	stores *otelsetup.SharedMetrics
 }
 
 // riverMiddleware traces and measures every job on the API's providers, or on the global ones,

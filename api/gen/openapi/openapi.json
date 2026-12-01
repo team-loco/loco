@@ -1990,6 +1990,68 @@
         }
       }
     },
+    "/loco.cluster.v1.ClusterAdminService/ListOrgTelemetryStorage": {
+      "post": {
+        "tags": [
+          "loco.cluster.v1.ClusterAdminService"
+        ],
+        "summary": "ListOrgTelemetryStorage",
+        "description": "Lists the organizations whose telemetry takes the most disk space, largest first.",
+        "operationId": "loco.cluster.v1.ClusterAdminService.ListOrgTelemetryStorage",
+        "parameters": [
+          {
+            "name": "Connect-Protocol-Version",
+            "in": "header",
+            "description": "Define the version of the Connect protocol",
+            "schema": {
+              "$ref": "#/components/schemas/connect-protocol-version"
+            },
+            "example": 1
+          },
+          {
+            "name": "Connect-Timeout-Ms",
+            "in": "header",
+            "description": "Define the timeout, in ms",
+            "schema": {
+              "$ref": "#/components/schemas/connect-timeout-header"
+            },
+            "example": 1000
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/loco.cluster.v1.ListOrgTelemetryStorageRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/connect.error"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/loco.cluster.v1.ListOrgTelemetryStorageResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/loco.cluster.v1.ClusterAdminService/ListTelemetryFreshness": {
       "post": {
         "tags": [
@@ -12975,6 +13037,35 @@
         "title": "ListClustersResponse",
         "additionalProperties": false
       },
+      "loco.cluster.v1.ListOrgTelemetryStorageRequest": {
+        "type": "object",
+        "properties": {
+          "limit": {
+            "type": "integer",
+            "title": "limit",
+            "maximum": 100,
+            "minimum": 1,
+            "format": "int32",
+            "description": "The most organizations to list."
+          }
+        },
+        "title": "ListOrgTelemetryStorageRequest",
+        "additionalProperties": false
+      },
+      "loco.cluster.v1.ListOrgTelemetryStorageResponse": {
+        "type": "object",
+        "properties": {
+          "orgs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/loco.cluster.v1.OrgTelemetryStorage"
+            },
+            "title": "orgs"
+          }
+        },
+        "title": "ListOrgTelemetryStorageResponse",
+        "additionalProperties": false
+      },
       "loco.cluster.v1.ListRegionsRequest": {
         "type": "object",
         "title": "ListRegionsRequest",
@@ -13162,6 +13253,28 @@
         "title": "NodeCapacity",
         "additionalProperties": false,
         "description": "NodeCapacity combines independently sampled native node capacity and complete pod reservations."
+      },
+      "loco.cluster.v1.OrgTelemetryStorage": {
+        "type": "object",
+        "properties": {
+          "orgId": {
+            "type": "string",
+            "title": "org_id"
+          },
+          "orgName": {
+            "type": "string",
+            "title": "org_name"
+          },
+          "bytes": {
+            "type": "string",
+            "title": "bytes",
+            "format": "int64",
+            "description": "Estimated from the store's index: each block of rows counts toward the workspace of its first row."
+          }
+        },
+        "title": "OrgTelemetryStorage",
+        "additionalProperties": false,
+        "description": "The disk space one organization's logs, metrics and traces take."
       },
       "loco.cluster.v1.PauseClusterRequest": {
         "type": "object",

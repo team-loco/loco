@@ -19,18 +19,6 @@ const purgeFailed = "could not queue the telemetry purge"
 
 var errPurgeScope = errors.New("purge needs a resource, workspace or organization ID")
 
-// purgeTables is every table the ClickHouse migrations create that holds tenant telemetry.
-var purgeTables = []string{
-	"otel_logs",
-	"otel_traces",
-	"otel_traces_trace_id_ts",
-	"otel_metrics_gauge",
-	"otel_metrics_sum",
-	"otel_metrics_histogram",
-	"otel_metrics_exponential_histogram",
-	"otel_metrics_summary",
-}
-
 // purgeService serves TelemetryService.Purge to the API behind purgeAuthInterceptor.
 type purgeService struct {
 	conn     driver.Conn
@@ -69,7 +57,7 @@ func (s *purgeService) Purge(ctx context.Context, req *telemetryv1.PurgeRequest)
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInvalidArgument, err.Error())
 	}
-	for _, table := range purgeTables {
+	for _, table := range clickhouse.TelemetryTables {
 		query := fmt.Sprintf(
 			"DELETE FROM %s.%s WHERE %s SETTINGS lightweight_deletes_sync = 0", s.database, table, filter,
 		)
@@ -78,7 +66,7 @@ func (s *purgeService) Purge(ctx context.Context, req *telemetryv1.PurgeRequest)
 				WithCause(fmt.Errorf("%s: %w", table, err))
 		}
 	}
-	slog.InfoContext(ctx, "queued telemetry purge", "filter", filter, "ids", args, "tables", purgeTables)
+	slog.InfoContext(ctx, "queued telemetry purge", "filter", filter, "ids", args, "tables", clickhouse.TelemetryTables)
 	return &telemetryv1.PurgeResponse{}, nil
 }
 

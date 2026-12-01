@@ -11,6 +11,7 @@ import (
 	"go.opentelemetry.io/otel/metric/noop"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 
+	"github.com/team-loco/loco/api/storemetrics"
 	"github.com/team-loco/loco/internal/envconfig"
 	"github.com/team-loco/loco/internal/otelsetup"
 )
@@ -31,6 +32,23 @@ func startMetrics(ctx context.Context, enabled bool, version string) (*sdkmetric
 		return nil, nil
 	}
 	return otelsetup.StartMetrics(ctx, defaultServiceName, version)
+}
+
+// startStoreMetrics exports the store metrics one replica at a time records, or returns nil while metrics are off.
+func startStoreMetrics(ctx context.Context, enabled bool, version string) (*otelsetup.SharedMetrics, error) {
+	if !enabled {
+		return nil, nil
+	}
+	return otelsetup.StartSharedMetrics(ctx, defaultServiceName, version, storemetrics.Scope)
+}
+
+func stopStoreMetrics(shared *otelsetup.SharedMetrics) {
+	if shared == nil {
+		return
+	}
+	if err := shared.Stop(); err != nil {
+		slog.ErrorContext(context.Background(), "failed to stop the store metrics", "error", err)
+	}
 }
 
 func stopMetrics(provider *sdkmetric.MeterProvider) {

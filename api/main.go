@@ -45,6 +45,7 @@ import (
 	"github.com/team-loco/loco/api/pkg/registrytoken"
 	"github.com/team-loco/loco/api/pkg/transit"
 	"github.com/team-loco/loco/api/service"
+	"github.com/team-loco/loco/api/storemetrics"
 	"github.com/team-loco/loco/api/sweepers"
 	"github.com/team-loco/loco/api/tvm"
 	"github.com/team-loco/loco/api/webhooks"
@@ -179,6 +180,11 @@ func run() (err error) {
 		return err
 	}
 	defer stopMetrics(meterProvider)
+	storeMetrics, err := startStoreMetrics(context.Background(), ac.MetricsEnabled, ac.Version)
+	if err != nil {
+		return err
+	}
+	defer stopStoreMetrics(storeMetrics)
 
 	if err = migrations.Up(context.Background(), ac.Database.URL); err != nil {
 		return err
@@ -207,7 +213,11 @@ func run() (err error) {
 		defer clickhouse.Close()
 	}
 
-	d, err := newDeps(ctx, ac, pool, clickhouse, telemetry{tracer: tracerProvider, meter: meterProvider})
+	d, err := newDeps(ctx, ac, pool, clickhouse, telemetry{
+		tracer: tracerProvider,
+		meter:  meterProvider,
+		stores: storeMetrics,
+	})
 	if err != nil {
 		return err
 	}
@@ -431,6 +441,9 @@ func newDeps(
 		sources:          sourceSweeper,
 		images:           imageSweeper,
 		registry:         registrySweeper,
+	}
+	if otel.stores != nil {
+		periodic.stores = storemetrics.New(queries, clickhouse, otel.stores.Export)
 	}
 	workers := river.NewWorkers()
 	river.AddWorker(workers, webhooks.NewWorker(

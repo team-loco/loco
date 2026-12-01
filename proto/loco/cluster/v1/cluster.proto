@@ -19,6 +19,8 @@ service ClusterAdminService {
   rpc ListClusterNodes(ListClusterNodesRequest) returns (ListClusterNodesResponse);
   // Lists when Loco last stored telemetry from the control plane and every cluster not removed.
   rpc ListTelemetryFreshness(ListTelemetryFreshnessRequest) returns (ListTelemetryFreshnessResponse);
+  // Lists the organizations whose telemetry takes the most disk space, largest first.
+  rpc ListOrgTelemetryStorage(ListOrgTelemetryStorageRequest) returns (ListOrgTelemetryStorageResponse);
   rpc GetNodeAllocations(GetNodeAllocationsRequest) returns (GetNodeAllocationsResponse);
   rpc ListWorkspaceAllocations(ListWorkspaceAllocationsRequest) returns (ListWorkspaceAllocationsResponse);
   rpc PauseCluster(PauseClusterRequest) returns (PauseClusterResponse);
@@ -273,6 +275,24 @@ message ClusterFreshness {
   google.protobuf.Timestamp last_received_at = 2;
   // The newest metric is older than three of the cluster's collection intervals.
   bool stale = 3;
+}
+
+message ListOrgTelemetryStorageRequest {
+  // The most organizations to list.
+  int32 limit = 1 [(buf.validate.field).int32 = {
+    gte: 1
+    lte: 100
+  }];
+}
+message ListOrgTelemetryStorageResponse {
+  repeated OrgTelemetryStorage orgs = 1;
+}
+// The disk space one organization's logs, metrics and traces take.
+message OrgTelemetryStorage {
+  string org_id = 1;
+  string org_name = 2;
+  // Estimated from the store's index: each block of rows counts toward the workspace of its first row.
+  int64 bytes = 3;
 }
 
 message AllocationConsumer {
