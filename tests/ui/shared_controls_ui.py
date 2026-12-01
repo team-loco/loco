@@ -788,7 +788,7 @@ def observability_refresh(page):
 
         page.route(pattern, answer)
         initial, refreshed = refresh_once("")
-        assert refreshed > initial, view
+        assert datetime.fromisoformat(refreshed) > datetime.fromisoformat(initial), view
         page.locator("[data-time-range-picker]").click()
         expect(page.locator("[data-live-button]")).to_have_count(
             1 if view == "logs" else 0
