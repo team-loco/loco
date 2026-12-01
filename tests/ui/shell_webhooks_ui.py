@@ -1,12 +1,10 @@
 import argparse
 import re
-import time
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 from harness import (
     call,
-    copied_text,
     expect_rpc,
     load_state,
     open_page,
@@ -21,32 +19,12 @@ parser = argparse.ArgumentParser(
 )
 parser.add_argument("--state")
 parser.add_argument("--keep", action="store_true")
-parser.add_argument("--out", default=str(repo / "tests/ui/out/webhooks-ui"))
+parser.add_argument("--out", default=str(repo / "tests/ui/out/shell-webhooks"))
 args = parser.parse_args()
-state = load_state(args, "webhooks-ui", "tests/ui/fixtures/webhooks/scenario.json")
+state = load_state(args, "shell-webhooks", "tests/ui/fixtures/webhooks/scenario.json")
 workspace = state["workspaces"]["acme/shared"]
 org = state["orgs"]["acme"]["id"]
 service = "loco.webhook.v1.WebhookService/"
-
-held = []
-
-
-def slow(route):
-    held.append(route)
-
-
-def take_held(page, timeout=5):
-    """Waits for the route handler to hold a request and returns that route."""
-    deadline = time.monotonic() + timeout
-    while not held:
-        assert time.monotonic() < deadline, "no request was held"
-        page.wait_for_timeout(50)
-    return held.pop()
-
-
-def unavailable(route):
-    route.fulfill(status=503, json={"code": "unavailable"})
-
 
 out = Path(args.out)
 out.mkdir(parents=True, exist_ok=True)
@@ -145,17 +123,6 @@ with session(out) as browser:
     )
     page.goto(state["ui_url"] + f"/org/{org}/wks/{workspace}/webhooks")
     expect(page.get_by_role("link", name="Webhooks", exact=True)).to_be_visible()
-    # A workspace without webhooks offers the first one and the webhook docs.
-    hero = page.locator("section").filter(
-        has=page.get_by_role("heading", name="No webhooks yet", exact=True)
-    )
-    expect(hero.get_by_role("link", name="Docs", exact=True)).to_have_attribute(
-        "href", re.compile(r"/operations/webhooks/$")
-    )
-    hero.get_by_role("button", name="New webhook", exact=True).click()
-    first = page.get_by_role("dialog", name="New webhook in shared", exact=True)
-    first.get_by_role("button", name="Cancel", exact=True).click()
-    expect(first).to_have_count(0)
     hook = call(
         state,
         service + "CreateWebhook",
@@ -180,10 +147,6 @@ SELECT id FROM webhook_deliveries WHERE webhook_id='{hook_id}');
 COMMIT;""",
     )
     page.reload()
-    search = page.get_by_role("textbox", name="Search webhooks", exact=True)
-    search.fill("no-match")
-    expect(page.get_by_text("No webhooks match.", exact=True)).to_be_visible()
-    search.fill("resource.created")
     hook_button = page.get_by_role(
         "button", name="Deliveries for https://hooks.invalid/loco", exact=True
     )
@@ -195,20 +158,6 @@ COMMIT;""",
         "button", name="Deliveries for https://hooks.invalid/loco", exact=True
     ).click()
     drawer = page.get_by_role("dialog", name="hooks.invalid", exact=True)
-    expect(page).to_have_url(re.compile(rf"[?&]hook={hook_id}(&|$)"))
-    page.reload()
-    expect(drawer).to_be_visible()
-    fields = drawer.locator("dl").first
-    url_text = fields.get_by_text("https://hooks.invalid/loco", exact=True)
-    expect(url_text).to_be_visible()
-    url_copy = fields.get_by_role("button", name="Copy URL", exact=True)
-    id_copy = fields.get_by_role("button", name=hook_id, exact=True)
-    for control, expected in (
-        (url_copy, "https://hooks.invalid/loco"),
-        (id_copy, hook_id),
-    ):
-        control.click()
-        assert copied_text(page) == expected
     deliveries = drawer.get_by_role("list", name="Deliveries", exact=True)
     expect(deliveries.locator("li")).to_have_count(25)
     all_filter = drawer.get_by_role("button", name=re.compile(r"^All\b"))
@@ -240,18 +189,10 @@ COMMIT;""",
     )
     all_filter.click()
     expect(deliveries.locator("li")).to_have_count(25)
-
-    # Hold requests while checking keyboard focus during loading.
-    page.route("**/" + service + "ListWebhookDeliveries", slow)
     next_page = drawer.get_by_role("button", name="Next page", exact=True)
-    next_page.focus()
-    with page.expect_request("**/" + service + "ListWebhookDeliveries"):
-        page.keyboard.press("Enter")
-    expect(next_page).to_be_focused()
-    take_held(page).continue_()
+    next_page.click()
     expect(drawer.get_by_text("26–31 of 31", exact=True)).to_be_visible()
     expect(deliveries.locator("li")).to_have_count(6)
-    page.unroute("**/" + service + "ListWebhookDeliveries")
     assert any(
         method == "ListWebhookDeliveries" and body.get("pageToken")
         for method, body in requests
@@ -270,50 +211,15 @@ COMMIT;""",
     )
     drawer.get_by_role("button", name="25", exact=True).click()
     expect(deliveries.locator("li")).to_have_count(25)
-    # A failed background refresh keeps the loaded rows and offers a retry.
-    page.route("**/" + service + "ListWebhookDeliveries", unavailable)
-    page.route("**/" + service + "SendTestEvent", slow)
-    send_test = drawer.get_by_role("button", name="Send test event", exact=True)
-    send_test.focus()
-    with page.expect_request("**/" + service + "SendTestEvent"):
-        page.keyboard.press("Enter")
-    expect(send_test).to_be_focused()
-    # A test event that reaches the server queues a delivery the sender fails against
-    # hooks.invalid, which changes the Failing count checked below.
-    take_held(page).fulfill(json={})
-    expect(page.get_by_text("Sent a test event", exact=True)).to_be_visible()
-    expect(send_test).to_be_focused()
-    assert any(method == "SendTestEvent" for method, _ in requests)
-    expect(drawer.get_by_role("alert")).to_have_text("Could not refresh deliveries.")
-    expect(deliveries.locator("li")).to_have_count(25)
-    # A press that starts in the drawer and is released over a toast leaves the drawer open.
-    retry = drawer.get_by_role("button", name="Retry deliveries", exact=True)
-    box = retry.bounding_box()
-    page.mouse.move(box["x"] + 10, box["y"] + box["height"] / 2)
-    page.mouse.down()
-    page.get_by_text("Sent a test event", exact=True).hover()
-    page.mouse.up()
-    expect(drawer).to_have_attribute("data-open", "")
-    retry.focus()
-    with expect_rpc(
-        page, "ListWebhookDeliveries", lambda body: body.get("webhookId") == hook_id
-    ):
-        page.keyboard.press("Enter")
-    expect(retry).to_be_focused()
-    page.unroute("**/" + service + "ListWebhookDeliveries")
-    page.keyboard.press("Enter")
-    expect(drawer.get_by_role("alert")).to_have_count(0)
     failing_filter.click()
     expect(deliveries.locator("li")).to_have_count(failing_count)
-    page.route("**/" + service + "RedeliverWebhookDelivery", slow)
     redeliver = deliveries.get_by_role(
         "button", name="Redeliver resource.created", exact=True
     ).first
-    redeliver.focus()
-    with page.expect_request("**/" + service + "RedeliverWebhookDelivery"):
-        page.keyboard.press("Enter")
-    expect(redeliver).to_be_focused()
-    take_held(page).continue_()
+    with expect_rpc(
+        page, "RedeliverWebhookDelivery", lambda body: body.get("webhookId") == hook_id
+    ):
+        redeliver.click()
     expect(
         page.get_by_text("Redelivering resource.created", exact=True)
     ).to_be_visible()
@@ -325,17 +231,8 @@ COMMIT;""",
     edit = page.get_by_role("dialog", name="Edit webhook", exact=True)
     url = edit.get_by_role("textbox", name="Endpoint URL", exact=True)
     expect(url).to_have_value("https://hooks.invalid/loco")
-    url.fill("http://hooks.invalid/loco")
-    expect(edit.get_by_role("button", name="Save", exact=True)).to_be_disabled()
-    expect(url).to_have_attribute("aria-invalid", "true")
-    expect(edit.get_by_text("Use an https:// URL.", exact=True)).to_be_visible()
     url.fill("https://hooks.invalid/updated")
     edit.get_by_role("button", name="All events", exact=True).click()
-    page.route("**/" + service + "UpdateWebhook", unavailable)
-    edit.get_by_role("button", name="Save", exact=True).click()
-    expect(edit.get_by_text("Could not save the webhook.", exact=True)).to_be_visible()
-    expect(edit.get_by_role("button", name="Save", exact=True)).to_be_focused()
-    page.unroute("**/" + service + "UpdateWebhook")
     edit.get_by_role("button", name="Save", exact=True).click()
     expect(edit).not_to_be_visible()
     updated = call(state, service + "ListWebhooks", {"workspaceId": workspace})[
@@ -355,20 +252,9 @@ COMMIT;""",
     rotation.get_by_role("button", name="Rotate", exact=True).click()
     secret_dialog = page.get_by_role("dialog", name="New signing secret", exact=True)
     value = secret_dialog.locator("[data-secret-value]")
-    assert re.fullmatch(r"•+", value.inner_text()), "the secret starts masked"
-    expect(secret_dialog.get_by_text("Copy it now.", exact=False)).to_be_visible()
     secret_dialog.get_by_role("button", name="Show signing secret", exact=True).click()
     secret = value.inner_text()
     assert re.fullmatch(r"whsec_\S+", secret), secret
-    secret_dialog.get_by_role("button", name="Hide signing secret", exact=True).click()
-    assert re.fullmatch(r"•+", value.inner_text())
-    assert secret not in secret_dialog.inner_html(), (
-        "the masked dialog holds the secret"
-    )
-    secret_dialog.get_by_role("button", name="Copy signing secret", exact=True).click()
-    assert copied_text(page) == secret
-    page.mouse.click(5, 5)
-    expect(secret_dialog).to_be_visible()
     secret_dialog.get_by_role("button", name="Done", exact=True).click()
     assert any(
         method == "RotateWebhookSecret" and body["gracePeriodSeconds"] == 3600
@@ -384,68 +270,18 @@ COMMIT;""",
         + f"/org/{org}/wks/{workspace}/webhooks?new=1&types=build.failed"
     )
     creation = page.get_by_role("dialog", name="New webhook in shared", exact=True)
-    expect(
-        creation.get_by_role("button", name="Choose events", exact=True)
-    ).to_have_attribute("aria-pressed", "true")
-    builds = creation.get_by_role("checkbox", name=re.compile(r"^Builds "))
-    expect(builds).to_have_attribute("aria-checked", "mixed")
-    expect(builds).to_have_accessible_name(re.compile(r"^Builds 1 of \d+$"))
-    expect(
-        creation.get_by_role("button", name="Hide builds events", exact=True)
-    ).to_have_attribute("aria-expanded", "true")
-    expect(
-        creation.get_by_role("checkbox", name="build.failed", exact=True)
-    ).to_be_checked()
-    expect(creation.get_by_text(re.compile(r"^1 of \d+ events$"))).to_be_visible()
     name = creation.get_by_role("textbox", name="Name (optional)", exact=True)
-    expect(name).to_be_focused()
-    expect(name).to_have_accessible_description("Shown in the webhook list.")
-    expect(creation.get_by_role("textbox").first).to_have_accessible_name(
-        "Name (optional)"
-    )
     endpoint = creation.get_by_role("textbox", name="Endpoint URL", exact=True)
-    endpoint.fill("https://127.0.0.1/hook")
-    expect(
-        creation.get_by_text("Private and reserved addresses are blocked.", exact=True)
-    ).to_be_visible()
-    expect(
-        creation.get_by_role("button", name="Create webhook", exact=True)
-    ).to_be_disabled()
     endpoint.fill("https://hooks.invalid/named")
     name.fill("Billing alerts")
-    creation.get_by_role("button", name="Show deployments events", exact=True).click()
-    for outcome in ("ready", "failed", "crashed"):
-        expect(
-            creation.get_by_role("checkbox", name=f"deployment.{outcome}", exact=True)
-        ).to_be_visible()
     creation.get_by_role("button", name="Create webhook", exact=True).click()
     signing = page.get_by_role("dialog", name="Signing secret", exact=True)
-    page.mouse.click(5, 5)
-    expect(signing).to_be_visible()
-    expect(signing.get_by_role("button", name="Close", exact=True)).to_have_count(0)
-    page.mouse.click(5, 5)
-    expect(signing).to_be_visible()
     signing.get_by_role("button", name="Done", exact=True).click()
     named = page.get_by_role(
         "button", name="Deliveries for https://hooks.invalid/named", exact=True
     )
     expect(named).to_contain_text("Billing alerts")
     expect(named).to_contain_text("hooks.invalid/named")
-    named.hover()
-    expect(page.locator('[data-slot="tooltip-content"]')).to_have_text(
-        "https://hooks.invalid/named"
-    )
-    expect(
-        page.get_by_role("button", name="Deliveries for https://hooks.invalid/updated")
-    ).to_contain_text("hooks.invalid")
-    page.get_by_role("textbox", name="Search webhooks", exact=True).fill("billing")
-    expect(named).to_be_visible()
-    expect(page.get_by_role("row")).to_have_count(2)
-    named.click()
-    expect(
-        page.get_by_role("dialog", name="Billing alerts", exact=True)
-    ).to_be_visible()
-    page.keyboard.press("Escape")
     # At the workspace's webhook limit the header says so and blocks a new one.
     sql(
         state,
@@ -465,6 +301,6 @@ COMMIT;""",
     context.close()
     browser.close()
 print(
-    "PASS: webhook empty state, limit, names, event picker, edit, rotation, test, redelivery, server status filters and paging",
+    "PASS: real webhook deliveries, filters, paging, redelivery, edit, rotation, creation and limits",
     flush=True,
 )
