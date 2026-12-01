@@ -66,16 +66,26 @@ func TestTheMetricsEndpointServesReconcileQueueAndClientMetrics(t *testing.T) {
 		t.Fatal(err)
 	}
 	ctx, stop := context.WithCancel(t.Context())
-	done := make(chan error, 1)
-	go func() { done <- mgr.Start(ctx) }()
+	done := make(chan struct{})
+	var managerErr error
+	go func() {
+		managerErr = mgr.Start(ctx)
+		close(done)
+	}()
 	defer func() {
 		stop()
-		if err := <-done; err != nil {
-			t.Error(err)
+		<-done
+		if managerErr != nil {
+			t.Error(managerErr)
 		}
 	}()
 
-	addr := <-bound
+	var addr string
+	select {
+	case addr = <-bound:
+	case <-done:
+		t.Fatalf("metrics manager stopped before binding: %v", managerErr)
+	}
 	want := []string{
 		"controller_runtime_reconcile_total",
 		"workqueue_queue_duration_seconds",
