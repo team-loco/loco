@@ -1216,20 +1216,44 @@ func (o *observed) counterMetrics(t *testing.T) {
 
 func (o *observed) clusterMetrics(t *testing.T) {
 	own := o.own
-	for _, metric := range []string{"k8s.pod.phase", "k8s.pod.memory.working_set_limit_utilization"} {
-		platform.Eventually(t, telemetryTimeout, metric+" points of the fixture", func(ctx context.Context) error {
-			series, err := own.Observability.QueryMetrics(ctx, o.metricsRequest(metric))
+	platform.Eventually(t, telemetryTimeout, "k8s.pod.phase points of the fixture", func(ctx context.Context) error {
+		series, err := own.Observability.QueryMetrics(ctx, o.metricsRequest("k8s.pod.phase"))
+		if err != nil {
+			return err
+		}
+		for _, s := range series.GetSeries() {
+			if len(s.GetPoints()) > 0 {
+				return nil
+			}
+		}
+		return errors.New("no points")
+	})
+	platform.Eventually(
+		t,
+		telemetryTimeout,
+		"the fixture's memory as a share of its limit",
+		func(ctx context.Context) error {
+			req := o.metricsRequest("k8s.pod.memory.working_set")
+			req.LimitMetricName = "k8s.container.memory_limit"
+			series, err := own.Observability.QueryMetrics(ctx, req)
 			if err != nil {
 				return err
 			}
+			points := 0
 			for _, s := range series.GetSeries() {
-				if len(s.GetPoints()) > 0 {
-					return nil
+				for _, point := range s.GetPoints() {
+					if point.GetValue() <= 0 || point.GetValue() > 1 {
+						return fmt.Errorf("share of the memory limit = %v, want within (0, 1]", point.GetValue())
+					}
+					points++
 				}
 			}
-			return errors.New("no points")
-		})
-	}
+			if points == 0 {
+				return errors.New("no points")
+			}
+			return nil
+		},
+	)
 }
 
 func (o *observed) isolation(t *testing.T) {

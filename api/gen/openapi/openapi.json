@@ -16894,7 +16894,7 @@
             "type": "string",
             "title": "metric_name",
             "minLength": 1,
-            "description": "Metric name to query (e.g., \"k8s.pod.cpu_limit_utilization\", \"k8s.pod.memory.working_set\")."
+            "description": "Metric name to query (e.g., \"k8s.pod.cpu.usage\", \"k8s.pod.memory.working_set\")."
           },
           "intervalSeconds": {
             "type": "integer",
@@ -16973,6 +16973,11 @@
             "minimum": 0,
             "format": "int32",
             "description": "With group_by, keeps the top_groups groups ranked by their aggregate over the whole range and\n every region: the largest first, or the smallest for min, and for histogram percentiles the\n most observations. Every other group folds into one series per region marked rest, aggregated\n with the same function over the raw values, or summed for rate. Histogram percentiles return\n no rest series. Zero takes the API's default of 20."
+          },
+          "limitMetricName": {
+            "type": "string",
+            "title": "limit_metric_name",
+            "description": "Divides each data point by its pod's limit: the sum over the pod's containers of this metric's\n latest value in the range, such as k8s.container.cpu_limit. Pods without it return no points."
           }
         },
         "title": "QueryMetricsRequest",
@@ -16981,7 +16986,7 @@
           "endTime"
         ],
         "additionalProperties": false,
-        "description": "QueryMetricsRequest specifies a metrics query with aggregation parameters.\nby_pod.needs_one_resource // by_pod needs exactly one resource_id\nmetrics.group_exclusive // group_by excludes by_pod and sum_pods\nmetrics.group_installation // group_by needs installation\nmetrics.pod_grouping // by_pod cannot combine resources or sum pods\nmetrics.readable_workspace // readable_resources applies only to workspace metrics\nmetrics.region_filter // set region or regions, not both\nmetrics.sum_pods_gauge // sum_pods requires avg aggregation\nmetrics.top_groups // top_groups needs group_by\nscope.workspace_xor_installation // set workspace_id or installation, not both and not neither\ntime_range.start_lte_end // start_time must be before or equal to end_time\n"
+        "description": "QueryMetricsRequest specifies a metrics query with aggregation parameters.\nby_pod.needs_one_resource // by_pod needs exactly one resource_id\nmetrics.group_exclusive // group_by excludes by_pod and sum_pods\nmetrics.group_installation // group_by needs installation\nmetrics.limit_share // limit_metric_name excludes sum_pods and rate\nmetrics.pod_grouping // by_pod cannot combine resources or sum pods\nmetrics.readable_workspace // readable_resources applies only to workspace metrics\nmetrics.region_filter // set region or regions, not both\nmetrics.sum_pods_gauge // sum_pods requires avg aggregation\nmetrics.top_groups // top_groups needs group_by\nscope.workspace_xor_installation // set workspace_id or installation, not both and not neither\ntime_range.start_lte_end // start_time must be before or equal to end_time\n"
       },
       "loco.observability.v1.QueryMetricsResponse": {
         "type": "object",

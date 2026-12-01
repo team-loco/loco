@@ -200,7 +200,7 @@ func TestPodGroupingNeedsExactlyOneResource(t *testing.T) {
 			req := &observabilityv1.QueryMetricsRequest{
 				WorkspaceId: testWorkspaceID, ResourceIds: tc.resources,
 				StartTime: timestamppb.New(now.Add(-time.Minute)), EndTime: timestamppb.New(now),
-				MetricName: "k8s.pod.cpu_limit_utilization", IntervalSeconds: 60, Aggregation: "avg", ByPod: true,
+				MetricName: "k8s.pod.cpu.usage", IntervalSeconds: 60, Aggregation: "avg", ByPod: true,
 			}
 			err := validated(req, func() error { return ValidateMetricsRequest(req) })
 			if !errors.Is(err, tc.want) || (tc.want == nil) != (err == nil) {

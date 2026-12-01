@@ -150,7 +150,12 @@ func buildMetricsQuery(req *observabilityv1.QueryMetricsRequest, queryTimeout ti
 	if req.GetCombineResources() {
 		resource = "''"
 	}
-	series := resourceColumn + ", " + groupColumn(req) + " AS SeriesGroup, " + metricRegionColumn(req) + " AS Region"
+	series := resourceColumn + ", " + groupColumn(
+		req,
+	) + " AS SeriesGroup, " + metricRegionColumn(
+		req,
+	) + " AS Region, " +
+		"ResourceAttributes['k8s.pod.uid'] AS PodUID"
 	source := fmt.Sprintf(
 		"SELECT %s, TimeUnix, Value, 'gauge' AS MetricType, toInt32(0) AS AggregationTemporality, false AS IsMonotonic "+
 			"FROM otel_metrics_gauge WHERE %s UNION ALL "+
@@ -166,6 +171,15 @@ func buildMetricsQuery(req *observabilityv1.QueryMetricsRequest, queryTimeout ti
 	}
 	// The WHERE clause appears once per table of the UNION.
 	args := slices.Concat(b.args, b.args)
+	if req.GetLimitMetricName() != "" {
+		limits, limitArgs := podLimitsQuery(req)
+		source = fmt.Sprintf(
+			"SELECT * REPLACE (Value / PodLimit AS Value) FROM (%s) AS Usage INNER JOIN (%s) AS Limits USING PodUID",
+			source,
+			limits,
+		)
+		args = append(args, limitArgs...)
+	}
 	if req.GetTopGroups() > 0 {
 		// The source appears twice: once to rank the groups, once to aggregate them.
 		return topGroupsQuery(req, resource, source, queryTimeout), slices.Concat(args, args)
@@ -215,8 +229,36 @@ func topGroupsQuery(
 	)
 }
 
-// metricsFilters is the scope every metrics query shares, binding every value through b.
+// podLimitsQuery is each pod's limit: the sum over its containers of the limit metric's latest value.
+func podLimitsQuery(req *observabilityv1.QueryMetricsRequest) (string, []any) {
+	b := &positionalBinder{}
+	filters := append(metricsScope(req, b),
+		"MetricName = "+b.str(req.GetLimitMetricName()),
+		"TimeUnix >= fromUnixTimestamp64Nano("+b.num(req.GetStartTime().AsTime().UnixNano())+")",
+		"TimeUnix <= fromUnixTimestamp64Nano("+b.num(req.GetEndTime().AsTime().UnixNano())+")",
+		fmt.Sprintf("bitAnd(Flags, %d) = 0", noRecordedValueFlag))
+	return fmt.Sprintf(
+		`SELECT PodUID, sum(ContainerLimit) AS PodLimit
+ FROM (SELECT ResourceAttributes['k8s.pod.uid'] AS PodUID, ResourceAttributes['k8s.container.name'] AS Container,
+ argMax(Value, TimeUnix) AS ContainerLimit FROM otel_metrics_gauge WHERE %s GROUP BY PodUID, Container)
+ GROUP BY PodUID HAVING PodLimit > 0`,
+		strings.Join(filters, " AND "),
+	), b.args
+}
+
+// metricsFilters is the scope every metrics query shares plus its attribute filters, binding every
+// value through b.
 func metricsFilters(req *observabilityv1.QueryMetricsRequest, b binder) []string {
+	whereParts := metricsScope(req, b)
+	for _, key := range slices.Sorted(maps.Keys(req.GetAttributes())) {
+		whereParts = append(whereParts,
+			metricAttribute(req.GetWorkspaceId(), key, b)+" = "+b.str(req.GetAttributes()[key]))
+	}
+	return whereParts
+}
+
+// metricsScope selects the request's workspace, environment, regions and resources.
+func metricsScope(req *observabilityv1.QueryMetricsRequest, b binder) []string {
 	whereParts := []string{workspaceColumn + " = " + b.str(req.GetWorkspaceId())}
 	if req.GetEnvironmentId() != "" {
 		whereParts = append(whereParts, environmentColumn+" = "+b.str(req.GetEnvironmentId()))
@@ -233,10 +275,6 @@ func metricsFilters(req *observabilityv1.QueryMetricsRequest, b binder) []string
 			regions = append(regions, b.str(region))
 		}
 		whereParts = append(whereParts, "ResourceAttributes['loco.region'] IN ("+strings.Join(regions, ", ")+")")
-	}
-	for _, key := range slices.Sorted(maps.Keys(req.GetAttributes())) {
-		whereParts = append(whereParts,
-			metricAttribute(req.GetWorkspaceId(), key, b)+" = "+b.str(req.GetAttributes()[key]))
 	}
 	return whereParts
 }

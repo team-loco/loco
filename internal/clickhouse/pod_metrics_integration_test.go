@@ -9,8 +9,11 @@ import (
 )
 
 const (
-	podA = "web-a"
-	podB = "web-b"
+	podA            = "web-a"
+	podB            = "web-b"
+	podUIDAttribute = "k8s.pod.uid"
+	cpuLimitMetric  = "k8s.container.cpu_limit"
+	appContainer    = "app"
 )
 
 type podSample struct {
@@ -24,7 +27,7 @@ func (f *queryFixture) insertPodSamples(t *testing.T, metric string, sum bool, s
 	t.Helper()
 	for _, sample := range samples {
 		attrs := tenantAttributes(sample.workspaceID, testEnvironmentID, sample.resourceID)
-		attrs[regionAttribute], attrs[podAttribute] = testRegion, sample.pod
+		attrs[regionAttribute], attrs[podAttribute], attrs[podUIDAttribute] = testRegion, sample.pod, sample.pod
 		query := "INSERT INTO otel_metrics_gauge (ResourceAttributes, MetricName, TimeUnix, Value) VALUES (?, ?, ?, ?)"
 		args := []any{attrs, metric, sample.at, sample.value}
 		if sum {
@@ -83,7 +86,7 @@ func otherScopes(at time.Time) []podSample {
 
 func TestQueryMetricsGroupsGaugesByPod(t *testing.T) {
 	f := newQueryFixture(t)
-	const metric = "k8s.pod.cpu_limit_utilization"
+	const metric = "k8s.pod.memory.working_set"
 	f.insertPodSamples(t, metric, false,
 		podSample{testWorkspaceID, testResourceID, podA, f.start, 0.2},
 		podSample{testWorkspaceID, testResourceID, podA, f.start.Add(testSecondGaugeOffset), 0.4},
@@ -109,4 +112,57 @@ func TestQueryMetricsGroupsRatesByPod(t *testing.T) {
 	req := metricsRequest(f.start, at)
 	req.MetricName, req.Aggregation, req.ByPod = metric, rateAggregation, true
 	assertPodValues(t, f.podValues(t, req), map[string]float64{podA: 1, podB: 2})
+}
+
+type containerLimit struct {
+	workspaceID, pod, container string
+	at                          time.Time
+	value                       float64
+}
+
+func (f *queryFixture) insertContainerLimits(t *testing.T, limits ...containerLimit) {
+	t.Helper()
+	for _, limit := range limits {
+		attrs := tenantAttributes(limit.workspaceID, testEnvironmentID, testResourceID)
+		attrs[regionAttribute], attrs[podAttribute], attrs[podUIDAttribute] = testRegion, limit.pod, limit.pod
+		attrs["k8s.container.name"] = limit.container
+		if err := f.conn.Exec(t.Context(),
+			"INSERT INTO otel_metrics_gauge (ResourceAttributes, MetricName, TimeUnix, Value) VALUES (?, ?, ?, ?)",
+			attrs, cpuLimitMetric, limit.at, limit.value,
+		); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestQueryMetricsDividesUsageByThePodLimit(t *testing.T) {
+	f := newQueryFixture(t)
+	later := f.start.Add(testSecondGaugeOffset)
+	f.insertPodSamples(t, testMetricName, false,
+		podSample{testWorkspaceID, testResourceID, podA, f.start, 0.2},
+		podSample{testWorkspaceID, testResourceID, podA, later, 0.4},
+		podSample{testWorkspaceID, testResourceID, podB, f.start, 0.9},
+		podSample{testWorkspaceID, testResourceID, "web-unlimited", f.start, 0.5},
+	)
+	f.insertPodSamples(t, testMetricName, false, otherScopes(f.start)...)
+	f.insertContainerLimits(t,
+		containerLimit{testWorkspaceID, podA, appContainer, f.start, 0.25},
+		containerLimit{testWorkspaceID, podA, "sidecar", f.start, 0.75},
+		containerLimit{testWorkspaceID, podB, appContainer, f.start, 2},
+		containerLimit{testWorkspaceID, podB, appContainer, later, 2},
+		containerLimit{testOtherWorkspaceID, podA, appContainer, f.start, 1000},
+	)
+
+	req := metricsRequest(f.start, f.end)
+	req.LimitMetricName, req.ByPod = cpuLimitMetric, true
+	assertPodValues(t, f.podValues(t, req), map[string]float64{podA: 0.3, podB: 0.45})
+
+	req.ByPod, req.Aggregation = false, maxAggregation
+	series, err := f.client.QueryMetrics(t.Context(), req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(series) != 1 || len(series[0].GetPoints()) != 1 || series[0].GetPoints()[0].GetValue() != 0.45 {
+		t.Fatalf("series = %v, want one point of 0.45, the highest share of any pod", series)
+	}
 }

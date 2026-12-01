@@ -1394,15 +1394,16 @@ with session(out) as browser:
             return
         cpu_share = [0.3, 0.92, 0.45]
         memory_share = [0.4, 0.6, 0.5]
+        limit = body.get("limitMetricName", "")
         values = (
-            [share * 0.5 for share in cpu_share]
+            cpu_share
+            if limit == "k8s.container.cpu_limit"
+            else memory_share
+            if limit == "k8s.container.memory_limit"
+            else [share * 0.5 for share in cpu_share]
             if body["metricName"] == "k8s.pod.cpu.usage"
-            else cpu_share
-            if body["metricName"] == "k8s.pod.cpu_limit_utilization"
             else [share * 512 * 1024 * 1024 for share in memory_share]
             if body["metricName"] == "k8s.pod.memory.working_set"
-            else memory_share
-            if body["metricName"] == "k8s.pod.memory.working_set_limit_utilization"
             else [1024, 2048, 512]
             if body["attributes"].get("direction") == "receive"
             else [512, 1024, 256]
@@ -1638,12 +1639,15 @@ with session(out) as browser:
         request["resourceIds"] == [workspace_id] and request["byPod"]
         for request in metric_requests
     )
-    assert {request["metricName"] for request in metric_requests} == {
-        "k8s.pod.cpu.usage",
-        "k8s.pod.cpu_limit_utilization",
-        "k8s.pod.memory.working_set",
-        "k8s.pod.memory.working_set_limit_utilization",
-        "k8s.pod.network.io",
+    assert {
+        (request["metricName"], request.get("limitMetricName", ""))
+        for request in metric_requests
+    } == {
+        ("k8s.pod.cpu.usage", ""),
+        ("k8s.pod.cpu.usage", "k8s.container.cpu_limit"),
+        ("k8s.pod.memory.working_set", ""),
+        ("k8s.pod.memory.working_set", "k8s.container.memory_limit"),
+        ("k8s.pod.network.io", ""),
     }
     network_requests = [
         request
