@@ -89,7 +89,7 @@ function columns(nowMs: number, pref: ReturnType<typeof useTimePreferences>): Da
 			id: "trigger",
 			header: "Trigger",
 			size: 230,
-			meta: { fit: true, fitMax: 260 },
+			meta: { fit: true, fitMax: 170 },
 			cell: ({ row }) => <CellText text={triggerLabel(row.original)} className="text-[12.5px] text-fg2" />,
 		},
 		{
@@ -103,7 +103,7 @@ function columns(nowMs: number, pref: ReturnType<typeof useTimePreferences>): Da
 			id: "started",
 			header: "Started",
 			size: 190,
-			minSize: 200,
+			minSize: 230,
 			meta: { grow: true },
 			cell: ({ row }) =>
 				timeCell(maybeTsMs(row.original.startedAt) ?? maybeTsMs(row.original.scheduledAt), nowMs, pref),
