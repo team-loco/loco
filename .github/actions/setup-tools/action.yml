@@ -63,16 +63,30 @@ runs:
         print("helm=" + str("helm" in tools).lower())
         digest = hashlib.sha256(open("mise.lock", "rb").read())
         digest.update(json.dumps([tools, config["settings"]], sort_keys=True).encode())
+        digest.update(open(".github/actions/setup-tools/action.yml", "rb").read())
         print("hash=" + digest.hexdigest())
+        print("cache-key=mise-${{ runner.os }}-${{ runner.arch }}-" + digest.hexdigest())
         ' >> "$GITHUB_OUTPUT"
 
-    - uses: jdx/mise-action@b44d12e7d0d8ee7461bb893e1b1993500433185b # v5.2.7
-      env:
-        MISE_TOOLS_HASH: ${{ steps.mise-tools.outputs.hash }}
+    - id: mise
+      uses: jdx/mise-action@b44d12e7d0d8ee7461bb893e1b1993500433185b # v5.2.7
       with:
         version: 2026.11.5
-        cache_save: ${{ github.ref == 'refs/heads/main' }}
-        cache_key: "{{cache_key_prefix}}-{{platform}}-{{version}}-{{env.MISE_TOOLS_HASH}}"
+        install: false
+        cache_save: false
+        cache_key: ${{ steps.mise-tools.outputs.cache-key }}
+
+    - name: Install tools
+      shell: bash
+      run: |
+        bash .github/retry.sh mise install --locked
+        mise env --paths >> "$GITHUB_PATH"
+
+    - if: github.ref == 'refs/heads/main' && steps.mise.outputs.cache-hit != 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.local/share/mise
+        key: ${{ steps.mise-tools.outputs.cache-key }}
 
     - if: github.ref == 'refs/heads/main' && steps.mise-tools.outputs.helm == 'true'
       id: helm-deps-save
