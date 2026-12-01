@@ -209,3 +209,22 @@ func TestPodGroupingNeedsExactlyOneResource(t *testing.T) {
 		})
 	}
 }
+
+func TestShareOfLimitNeedsAUsageMetricWithALimit(t *testing.T) {
+	now := time.Now()
+	for metric, want := range map[string]error{
+		"k8s.pod.cpu.usage":          nil,
+		"k8s.pod.memory.working_set": nil,
+		"k8s.pod.network.io":         errNoPodLimit,
+	} {
+		req := &observabilityv1.QueryMetricsRequest{
+			WorkspaceId: testWorkspaceID,
+			StartTime:   timestamppb.New(now.Add(-time.Minute)), EndTime: timestamppb.New(now),
+			MetricName: metric, IntervalSeconds: 60, Aggregation: "max", ShareOfLimit: true,
+		}
+		if err := validated(req, func() error { return ValidateMetricsRequest(req) }); !errors.Is(err, want) ||
+			(want == nil) != (err == nil) {
+			t.Errorf("share of limit for %s = %v, want %v", metric, err, want)
+		}
+	}
+}

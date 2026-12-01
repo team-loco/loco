@@ -319,9 +319,10 @@ message QueryMetricsRequest {
     gte: 0
     lte: 100
   }];
-  // Divides each data point by its pod's limit: the sum over the pod's containers of this metric's
-  // latest value in the range, such as k8s.container.cpu_limit. Pods without it return no points.
-  string limit_metric_name = 21;
+  // Divides each data point by its pod's limit: the sum over the pod's containers of their latest
+  // k8s.container.cpu_limit for k8s.pod.cpu.usage, or k8s.container.memory_limit for
+  // k8s.pod.memory.working_set. Pods without a limit return no points. Other metrics are rejected.
+  bool share_of_limit = 21;
   option (buf.validate.message).cel = {
     id: "metrics.group_installation"
     message: "group_by needs installation"
@@ -354,9 +355,14 @@ message QueryMetricsRequest {
     expression: "!this.by_pod || (!this.combine_resources && !this.sum_pods)"
   };
   option (buf.validate.message).cel = {
-    id: "metrics.limit_share"
-    message: "limit_metric_name excludes sum_pods and rate"
-    expression: "this.limit_metric_name == '' || (!this.sum_pods && this.aggregation != 'rate')"
+    id: "metrics.share_of_limit_sum_pods"
+    message: "share_of_limit excludes sum_pods"
+    expression: "!this.share_of_limit || !this.sum_pods"
+  };
+  option (buf.validate.message).cel = {
+    id: "metrics.share_of_limit_rate"
+    message: "share_of_limit excludes rate"
+    expression: "!this.share_of_limit || this.aggregation != 'rate'"
   };
   option (buf.validate.message).cel = {
     id: "metrics.sum_pods_gauge"

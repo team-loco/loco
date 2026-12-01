@@ -147,14 +147,14 @@ func TestQueryMetricsDividesUsageByThePodLimit(t *testing.T) {
 	f.insertPodSamples(t, testMetricName, false, otherScopes(f.start)...)
 	f.insertContainerLimits(t,
 		containerLimit{testWorkspaceID, podA, appContainer, f.start, 0.25},
-		containerLimit{testWorkspaceID, podA, "sidecar", f.start, 0.75},
-		containerLimit{testWorkspaceID, podB, appContainer, f.start, 2},
+		containerLimit{testWorkspaceID, podA, "sidecar", f.start.Add(-limitLookback / 2), 0.75},
+		containerLimit{testWorkspaceID, podB, appContainer, f.start, 1},
 		containerLimit{testWorkspaceID, podB, appContainer, later, 2},
 		containerLimit{testOtherWorkspaceID, podA, appContainer, f.start, 1000},
 	)
 
 	req := metricsRequest(f.start, f.end)
-	req.LimitMetricName, req.ByPod = cpuLimitMetric, true
+	req.ShareOfLimit, req.ByPod = true, true
 	assertPodValues(t, f.podValues(t, req), map[string]float64{podA: 0.3, podB: 0.45})
 
 	req.ByPod, req.Aggregation = false, maxAggregation

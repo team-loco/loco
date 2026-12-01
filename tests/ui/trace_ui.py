@@ -1394,12 +1394,12 @@ with session(out) as browser:
             return
         cpu_share = [0.3, 0.92, 0.45]
         memory_share = [0.4, 0.6, 0.5]
-        limit = body.get("limitMetricName", "")
+        of_limit = body.get("shareOfLimit", False)
         values = (
             cpu_share
-            if limit == "k8s.container.cpu_limit"
+            if of_limit and body["metricName"] == "k8s.pod.cpu.usage"
             else memory_share
-            if limit == "k8s.container.memory_limit"
+            if of_limit and body["metricName"] == "k8s.pod.memory.working_set"
             else [share * 0.5 for share in cpu_share]
             if body["metricName"] == "k8s.pod.cpu.usage"
             else [share * 512 * 1024 * 1024 for share in memory_share]
@@ -1640,14 +1640,14 @@ with session(out) as browser:
         for request in metric_requests
     )
     assert {
-        (request["metricName"], request.get("limitMetricName", ""))
+        (request["metricName"], request.get("shareOfLimit", False))
         for request in metric_requests
     } == {
-        ("k8s.pod.cpu.usage", ""),
-        ("k8s.pod.cpu.usage", "k8s.container.cpu_limit"),
-        ("k8s.pod.memory.working_set", ""),
-        ("k8s.pod.memory.working_set", "k8s.container.memory_limit"),
-        ("k8s.pod.network.io", ""),
+        ("k8s.pod.cpu.usage", False),
+        ("k8s.pod.cpu.usage", True),
+        ("k8s.pod.memory.working_set", False),
+        ("k8s.pod.memory.working_set", True),
+        ("k8s.pod.network.io", False),
     }
     network_requests = [
         request

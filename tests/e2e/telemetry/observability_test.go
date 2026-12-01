@@ -1234,7 +1234,7 @@ func (o *observed) clusterMetrics(t *testing.T) {
 		"the fixture's memory as a share of its limit",
 		func(ctx context.Context) error {
 			req := o.metricsRequest("k8s.pod.memory.working_set")
-			req.LimitMetricName = "k8s.container.memory_limit"
+			req.ShareOfLimit = true
 			series, err := own.Observability.QueryMetrics(ctx, req)
 			if err != nil {
 				return err

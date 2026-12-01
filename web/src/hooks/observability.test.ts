@@ -90,33 +90,6 @@ describe("regional control-plane queries", () => {
 		expect(metricsQueryOptions(transport, { ...input, environmentId: workspaceId }).enabled).toBe(true);
 	});
 
-	test("sends the limit metric that usage is divided by", async () => {
-		const received: QueryMetricsRequest[] = [];
-		const transport = createRouterTransport((router) => {
-			router.service(ObservabilityService, {
-				queryMetrics(request) {
-					received.push(request);
-					return {};
-				},
-			});
-		});
-		const client = new QueryClient();
-		try {
-			const options = { workspaceId, environmentId: workspaceId, resourceIds: [], spanMs: HOUR_MS };
-			await client.query(metricsQueryOptions(transport, { ...options, metricName: "k8s.pod.cpu.usage" }));
-			await client.query(
-				metricsQueryOptions(transport, {
-					...options,
-					metricName: "k8s.pod.cpu.usage",
-					limitMetricName: "k8s.container.cpu_limit",
-				}),
-			);
-			expect(received.map((request) => request.limitMetricName)).toEqual(["", "k8s.container.cpu_limit"]);
-		} finally {
-			client.clear();
-		}
-	});
-
 	test("preserves milliseconds in log and metric query bounds", async () => {
 		const received: (QueryLogsRequest | QueryMetricsRequest)[] = [];
 		const transport = createRouterTransport((router) => {

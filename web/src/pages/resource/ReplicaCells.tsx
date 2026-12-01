@@ -21,10 +21,7 @@ import type { RegionView } from "./model";
 import { podUsage, regionReady, replicaLimits, restartCount } from "./replicas";
 
 const USAGE_SPAN_MS = 5 * 60_000;
-const USAGE_METRICS = [
-	{ metricName: "k8s.pod.cpu.usage", limitMetricName: "k8s.container.cpu_limit" },
-	{ metricName: "k8s.pod.memory.working_set", limitMetricName: "k8s.container.memory_limit" },
-] as const;
+const USAGE_METRICS = ["k8s.pod.cpu.usage", "k8s.pod.memory.working_set"] as const;
 const HIGH_SHARE = 0.85;
 const MILLI_PER_CORE = 1000;
 const MI_PER_GI = 1024;
@@ -166,14 +163,15 @@ export function ReplicaCells({
 }) {
 	const transport = useTransport();
 	const [cpu, memory] = useQueries({
-		queries: USAGE_METRICS.map((metric) =>
+		queries: USAGE_METRICS.map((metricName) =>
 			metricsQueryOptions(transport, {
 				workspaceId,
 				environmentId,
 				resourceIds: [resourceId],
 				region: region.name,
 				spanMs: USAGE_SPAN_MS,
-				...metric,
+				metricName,
+				shareOfLimit: true,
 				byPod: true,
 			}),
 		),

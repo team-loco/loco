@@ -225,12 +225,12 @@ def report_scaled():
 
 
 usage = {
-    "k8s.container.cpu_limit": {
+    "k8s.pod.cpu.usage": {
         "replicas-ui-east-a1": 0.45,
         "replicas-ui-east-b2": 0.9,
         "replicas-ui-west-c3": 0.1,
     },
-    "k8s.container.memory_limit": {
+    "k8s.pod.memory.working_set": {
         "replicas-ui-east-a1": 0.6,
         "replicas-ui-east-b2": 0.99,
         "replicas-ui-west-c3": 0.25,
@@ -296,7 +296,9 @@ with session(repo / "tests/ui/out/resource-replicas") as browser:
                             {"timestamp": stamp, "value": value} for stamp in stamps
                         ],
                     }
-                    for pod, value in usage.get(body.get("limitMetricName"), {}).items()
+                    for pod, value in (
+                        usage[body["metricName"]] if body.get("shareOfLimit") else {}
+                    ).items()
                     if pod.split("-")[2]
                     == ("east" if body.get("region") == EAST else "west")
                 ]
@@ -349,10 +351,12 @@ with session(repo / "tests/ui/out/resource-replicas") as browser:
     expect(popover).to_contain_text("Mem —")
     page.keyboard.press("Escape")
     assert {
-        (q.get("region"), q["resourceIds"][0], q.get("limitMetricName"))
+        (q.get("region"), q["resourceIds"][0], q["metricName"], q.get("shareOfLimit"))
         for q in pod_requests
     } >= {
-        (region, r["resource"], limit) for region in (EAST, WEST) for limit in usage
+        (region, r["resource"], metric, True)
+        for region in (EAST, WEST)
+        for metric in usage
     }, pod_requests
     expect(west).not_to_contain_text("Last reported")
 

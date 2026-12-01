@@ -19,6 +19,7 @@ var (
 	errStartInFuture  = errors.New("start_time is in the future")
 	errTimestampRange = errors.New("timestamp is outside nanosecond precision range")
 	errTooManyBuckets = errors.New("time range holds too many buckets")
+	errNoPodLimit     = errors.New("share_of_limit needs k8s.pod.cpu.usage or k8s.pod.memory.working_set")
 )
 
 // Limits bounds what one query may ask for.
@@ -54,6 +55,9 @@ func ValidateLogBucketsRequest(req *observabilityv1.QueryLogBucketsRequest, limi
 func ValidateMetricsRequest(req *observabilityv1.QueryMetricsRequest) error {
 	if err := validateCanonicalIDs(req.GetWorkspaceId(), req.GetEnvironmentId(), req.GetResourceIds()); err != nil {
 		return err
+	}
+	if _, ok := clickhouse.PodLimitMetrics[req.GetMetricName()]; req.GetShareOfLimit() && !ok {
+		return errNoPodLimit
 	}
 	return validateQueryTimeRange(req.GetStartTime(), req.GetEndTime())
 }

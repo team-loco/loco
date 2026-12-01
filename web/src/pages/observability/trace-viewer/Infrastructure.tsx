@@ -26,12 +26,12 @@ import { SpanTipTrigger } from "./SpanTip";
 import { WindowToggle } from "./TraceEvents";
 
 const METRICS = [
-	{ metric: "k8s.pod.cpu.usage", limit: "", aggregation: "avg", direction: "" },
-	{ metric: "k8s.pod.cpu.usage", limit: "k8s.container.cpu_limit", aggregation: "avg", direction: "" },
-	{ metric: "k8s.pod.memory.working_set", limit: "", aggregation: "avg", direction: "" },
-	{ metric: "k8s.pod.memory.working_set", limit: "k8s.container.memory_limit", aggregation: "avg", direction: "" },
-	{ metric: "k8s.pod.network.io", limit: "", aggregation: "rate", direction: "receive" },
-	{ metric: "k8s.pod.network.io", limit: "", aggregation: "rate", direction: "transmit" },
+	{ metric: "k8s.pod.cpu.usage", share: false, aggregation: "avg", direction: "" },
+	{ metric: "k8s.pod.cpu.usage", share: true, aggregation: "avg", direction: "" },
+	{ metric: "k8s.pod.memory.working_set", share: false, aggregation: "avg", direction: "" },
+	{ metric: "k8s.pod.memory.working_set", share: true, aggregation: "avg", direction: "" },
+	{ metric: "k8s.pod.network.io", share: false, aggregation: "rate", direction: "receive" },
+	{ metric: "k8s.pod.network.io", share: false, aggregation: "rate", direction: "transmit" },
 ];
 // Usage past this share of the limit marks the chart as running hot.
 const HOT_SHARE = 0.85;
@@ -79,7 +79,7 @@ export function Infrastructure({
 				spanMs: to - from,
 				endMs: to,
 				metricName: metric.metric,
-				limitMetricName: metric.limit,
+				shareOfLimit: metric.share,
 				aggregation: metric.aggregation,
 				attributes: metric.direction === "" ? {} : { direction: metric.direction },
 				byPod: true,

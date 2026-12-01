@@ -15,7 +15,7 @@ interface UseQueryMetricsOptions {
 	spanMs: number;
 	endMs?: number | undefined;
 	metricName: string;
-	limitMetricName?: string;
+	shareOfLimit?: boolean;
 	environmentId: string;
 	region?: string;
 	aggregation?: string;
@@ -39,7 +39,7 @@ export function metricsQueryOptions(
 		spanMs,
 		endMs,
 		metricName,
-		limitMetricName = "",
+		shareOfLimit = false,
 		environmentId,
 		region = "",
 		aggregation = "avg",
@@ -60,7 +60,7 @@ export function metricsQueryOptions(
 		installation,
 		resourceIds,
 		metricName,
-		limitMetricName,
+		shareOfLimit,
 		environmentId,
 		region,
 		aggregation,

@@ -139,23 +139,17 @@ func buildMetricsQuery(req *observabilityv1.QueryMetricsRequest, queryTimeout ti
 
 	b := &positionalBinder{}
 	whereParts := metricsFilters(req, b)
-	whereParts = append(whereParts,
-		"MetricName = "+b.str(req.GetMetricName()),
-		"TimeUnix >= fromUnixTimestamp64Nano("+b.num(req.GetStartTime().AsTime().UnixNano())+")",
-		"TimeUnix <= fromUnixTimestamp64Nano("+b.num(req.GetEndTime().AsTime().UnixNano())+")",
-		fmt.Sprintf("bitAnd(Flags, %d) = 0", noRecordedValueFlag))
+	whereParts = append(
+		whereParts,
+		metricSamples(req.GetMetricName(), req.GetStartTime().AsTime(), req.GetEndTime().AsTime(), b)...)
 
 	where := strings.Join(whereParts, " AND ")
 	resource := resourceColumn
 	if req.GetCombineResources() {
 		resource = "''"
 	}
-	series := resourceColumn + ", " + groupColumn(
-		req,
-	) + " AS SeriesGroup, " + metricRegionColumn(
-		req,
-	) + " AS Region, " +
-		"ResourceAttributes['k8s.pod.uid'] AS PodUID"
+	series := resourceColumn + ", " + groupColumn(req) + " AS SeriesGroup, " + metricRegionColumn(req) + " AS Region"
+	series += ", ResourceAttributes['k8s.pod.uid'] AS PodUID"
 	source := fmt.Sprintf(
 		"SELECT %s, TimeUnix, Value, 'gauge' AS MetricType, toInt32(0) AS AggregationTemporality, false AS IsMonotonic "+
 			"FROM otel_metrics_gauge WHERE %s UNION ALL "+
@@ -171,7 +165,7 @@ func buildMetricsQuery(req *observabilityv1.QueryMetricsRequest, queryTimeout ti
 	}
 	// The WHERE clause appears once per table of the UNION.
 	args := slices.Concat(b.args, b.args)
-	if req.GetLimitMetricName() != "" {
+	if req.GetShareOfLimit() {
 		limits, limitArgs := podLimitsQuery(req)
 		source = fmt.Sprintf(
 			"SELECT * REPLACE (Value / PodLimit AS Value) FROM (%s) AS Usage INNER JOIN (%s) AS Limits USING PodUID",
@@ -229,14 +223,24 @@ func topGroupsQuery(
 	)
 }
 
+// PodLimitMetrics maps each usage metric share_of_limit accepts to the container limit it divides by.
+var PodLimitMetrics = map[string]string{
+	"k8s.pod.cpu.usage":          "k8s.container.cpu_limit",
+	"k8s.pod.memory.working_set": "k8s.container.memory_limit",
+}
+
+// limitLookback is the cluster collector's collection interval: a pod that stops early in the range
+// keeps the limit it reported just before the range.
+const limitLookback = time.Minute
+
 // podLimitsQuery is each pod's limit: the sum over its containers of the limit metric's latest value.
 func podLimitsQuery(req *observabilityv1.QueryMetricsRequest) (string, []any) {
 	b := &positionalBinder{}
-	filters := append(metricsScope(req, b),
-		"MetricName = "+b.str(req.GetLimitMetricName()),
-		"TimeUnix >= fromUnixTimestamp64Nano("+b.num(req.GetStartTime().AsTime().UnixNano())+")",
-		"TimeUnix <= fromUnixTimestamp64Nano("+b.num(req.GetEndTime().AsTime().UnixNano())+")",
-		fmt.Sprintf("bitAnd(Flags, %d) = 0", noRecordedValueFlag))
+	start := req.GetStartTime().AsTime().Add(-limitLookback)
+	filters := metricsScope(req, b)
+	filters = append(
+		filters,
+		metricSamples(PodLimitMetrics[req.GetMetricName()], start, req.GetEndTime().AsTime(), b)...)
 	return fmt.Sprintf(
 		`SELECT PodUID, sum(ContainerLimit) AS PodLimit
  FROM (SELECT ResourceAttributes['k8s.pod.uid'] AS PodUID, ResourceAttributes['k8s.container.name'] AS Container,
@@ -244,6 +248,16 @@ func podLimitsQuery(req *observabilityv1.QueryMetricsRequest) (string, []any) {
  GROUP BY PodUID HAVING PodLimit > 0`,
 		strings.Join(filters, " AND "),
 	), b.args
+}
+
+// metricSamples selects the recorded samples of one metric in [start, end].
+func metricSamples(metric string, start, end time.Time, b binder) []string {
+	return []string{
+		"MetricName = " + b.str(metric),
+		"TimeUnix >= fromUnixTimestamp64Nano(" + b.num(start.UnixNano()) + ")",
+		"TimeUnix <= fromUnixTimestamp64Nano(" + b.num(end.UnixNano()) + ")",
+		fmt.Sprintf("bitAnd(Flags, %d) = 0", noRecordedValueFlag),
+	}
 }
 
 // metricsFilters is the scope every metrics query shares plus its attribute filters, binding every
@@ -333,10 +347,9 @@ func labelGroup(
 func sumPodMetricsQuery(req *observabilityv1.QueryMetricsRequest, timeout time.Duration) (string, []any) {
 	b := &positionalBinder{}
 	filters := metricsFilters(req, b)
-	filters = append(filters, "MetricName = "+b.str(req.GetMetricName()),
-		"TimeUnix >= fromUnixTimestamp64Nano("+b.num(req.GetStartTime().AsTime().UnixNano())+")",
-		"TimeUnix <= fromUnixTimestamp64Nano("+b.num(req.GetEndTime().AsTime().UnixNano())+")",
-		fmt.Sprintf("bitAnd(Flags, %d) = 0", noRecordedValueFlag))
+	filters = append(
+		filters,
+		metricSamples(req.GetMetricName(), req.GetStartTime().AsTime(), req.GetEndTime().AsTime(), b)...)
 	resource := resourceColumn
 	if req.GetCombineResources() {
 		resource = "''"
