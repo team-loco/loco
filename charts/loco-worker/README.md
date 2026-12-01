@@ -4,6 +4,8 @@
 
 The agent reads `agent.joinToken.existingSecret` (key `agent.joinToken.secretKey`) through an optional volume at `LOCO_JOIN_TOKEN_FILE`. It waits with backoff for the file and rereads it until enrollment succeeds, so creating or renewing the Secret requires no restart. Keep credentials in standalone Secrets. After enrollment the agent uses its persisted identity even if the token Secret is removed.
 
+The agent answers Kubernetes probes on port `agent.probePort` (8081): `/livez` while the process serves HTTP, and `/readyz` once it has started its Kubernetes watches. Neither probe asks the control plane, so an API outage or a cluster still waiting for its join token restarts no agent and blocks no rollout. With `global.platformTelemetry.enabled`, the agent sends its own metrics, as `loco-agent`, to the cluster collector's platform pipeline: sync stream state and reconnects, apply successes and failures, seconds since the last successful apply, lost heartbeats, outbound buffer and build queue depth, and failed inventory and capacity reads.
+
 ## Resources
 
 The Go runtime sets `GOMAXPROCS` from the container CPU limit, rounding a limit below 2 up to 2. The agent, both controllers, the builder's fetch and push steps and the OpenTelemetry collectors have a CPU limit of at least 2; Envoy, Envoy Gateway and the metrics server have none. The agent, the controllers and the builder set no Go memory limit. Envoy Gateway gets `GOMEMLIMIT` equal to its memory limit, the collector chart sets 80% of each collector's, and the metrics server has none. Each build's BuildKit step requests 1 CPU and 1Gi and may use 4 CPUs and 4Gi.
