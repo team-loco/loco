@@ -60,14 +60,7 @@ def log_preference(browser):
     expect(preference).not_to_be_checked()
     toggle.click()
     expect(preference).to_be_checked()
-    assert not errors, errors
-    context.close()
-
-
-def built_page_reload(browser):
-    context, page, errors = open_page(browser, user="admin", state=state)
-    page.goto(state["ui_url"] + "/dashboard")
-    expect(page.get_by_role("button", name="Search and run commands")).to_be_visible()
+    page.keyboard.press("Escape")
     page.route(
         "**/version.json", lambda route: route.fulfill(json={"version": "sha-newer"})
     )
@@ -88,5 +81,4 @@ def built_page_reload(browser):
 
 with session(out) as browser:
     log_preference(browser)
-    built_page_reload(browser)
 print("PASS: shell cross-tab preferences and built page reload", flush=True)

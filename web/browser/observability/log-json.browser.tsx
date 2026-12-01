@@ -9,7 +9,7 @@ import { page, userEvent } from "vitest/browser";
 import { Toaster } from "@/components/design/Sonner";
 import { ThemeContext } from "@/lib/theme-context";
 import { SystemObservability } from "@/pages/system/Observability";
-import { FakeApi, renderApp } from "../fixture";
+import { FakeApi, renderApp, staticTheme } from "../fixture";
 
 const request = '{"entity":null,"path":"/ListOrgs","id":9007199254740993}';
 const lines = () => page.getByRole("table", { name: "Log lines", exact: true });
@@ -52,9 +52,7 @@ async function setup(route = "/system/logs?live=0") {
 		.on(ClusterAdminService, { listClusters: () => ({ clusters: [] }) })
 		.on(ObservabilityService, { queryLogs: () => ({ entries }), queryLogBuckets: () => ({ buckets: [] }) });
 	return await renderApp(
-		<ThemeContext
-			value={{ theme: "light", mode: "light", color: "loco", setMode: () => undefined, setColor: () => undefined }}
-		>
+		<ThemeContext value={staticTheme}>
 			<SystemObservability view="logs" />
 			<Toaster />
 		</ThemeContext>,

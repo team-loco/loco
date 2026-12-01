@@ -20,6 +20,16 @@ import { AuthProvider } from "@/auth/AuthProvider";
 import { ProtectedLayout } from "@/components/layout/ProtectedLayout";
 import { Toaster } from "@/components/design/Sonner";
 import { ThemeProvider } from "@/lib/ThemeProvider";
+import type { ThemeContextType } from "@/lib/theme-context";
+
+/** Fixed theme for tests that render outside the authenticated console. */
+export const staticTheme: ThemeContextType = {
+	theme: "light",
+	mode: "light",
+	color: "loco",
+	setMode: () => undefined,
+	setColor: () => undefined,
+};
 
 /** A response the test releases on cue. */
 export interface Held<T> {

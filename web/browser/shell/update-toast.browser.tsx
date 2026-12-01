@@ -4,13 +4,11 @@ import { Toaster } from "@/components/design/Sonner";
 import { ThemeContext } from "@/lib/theme-context";
 import { toast } from "@/lib/toast";
 import { watchForUpdates } from "@/lib/update-check";
-import { renderApp } from "../fixture";
+import { renderApp, staticTheme } from "../fixture";
 
 test("version checks deduplicate notifications, respect dismissal and remove them on rollback", async () => {
 	await renderApp(
-		<ThemeContext
-			value={{ theme: "light", mode: "light", color: "loco", setMode: () => undefined, setColor: () => undefined }}
-		>
+		<ThemeContext value={staticTheme}>
 			<Toaster />
 		</ThemeContext>,
 	);

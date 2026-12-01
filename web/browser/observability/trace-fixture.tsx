@@ -20,7 +20,7 @@ import { ThemeContext } from "@/lib/theme-context";
 import { useEnvironmentInUrl } from "@/hooks/useEnvironment";
 import { ContextProvider } from "@/context/ContextProvider";
 import { Observability } from "@/pages/Observability";
-import { FakeApi, renderApp } from "../fixture";
+import { FakeApi, renderApp, staticTheme } from "../fixture";
 
 export const traceId = "4bf92f3577b34da6a3ce929d0e0e4736";
 export const linkedTrace = "1".repeat(32);
@@ -204,9 +204,7 @@ export async function renderTraces(api: FakeApi, query = "") {
 	for (const [key, value] of new URLSearchParams(query)) params.set(key, value);
 	return await renderApp(
 		<ContextProvider>
-			<ThemeContext
-				value={{ theme: "light", mode: "light", color: "loco", setMode: () => undefined, setColor: () => undefined }}
-			>
+			<ThemeContext value={staticTheme}>
 				<TracePage />
 				<Toaster />
 			</ThemeContext>
