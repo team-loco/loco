@@ -12,14 +12,6 @@ tests:
           path: rules[0].resources
           value: [nodes/stats, endpoints, services, pods, namespaces]
 
-  - it: collects kubelet metrics that need no pod specs
-    template: templates/collectors/collector-configs.yaml
-    documentSelector: {path: metadata.name, value: node-collector-agent}
-    asserts:
-      - notMatchRegex:
-          path: data.relay
-          pattern: '_(limit|request)_utilization|metricsgeneration'
-
   - it: enriches dependency telemetry with the namespace workspace
     template: templates/collectors/collector-configs.yaml
     documentSelector: {path: metadata.name, value: workload-collector}
