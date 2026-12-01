@@ -22,13 +22,12 @@ function replicasFixture({ fresh = false, count = 2 } = {}) {
 		placement.startedAt = deployment.createdAt;
 		placement.status = PlacementStatus.RUNNING;
 		placement.desiredReplicas = count;
-		if (deployment.spec?.spec.case === "service") {
-			deployment.spec.spec.value.regions[placement.region] = {
-				...deployment.spec.spec.value.regions[placement.region]!,
-				cpu: "500m",
-				memory: "256Mi",
-			};
-		}
+		const spec = deployment.spec!.spec.value!;
+		spec.regions[placement.region] = {
+			...spec.regions[placement.region]!,
+			cpu: "500m",
+			memory: "256Mi",
+		};
 		const suffixes = regionIndex === 0 ? ["a1", "b2"] : ["c3", "d4"];
 		return {
 			region: placement.region,
@@ -144,39 +143,52 @@ test("a single autoscaled region keeps every reported cell beside charts labelle
 	await expect.element(panel().getByText("average", { exact: true })).toHaveLength(2);
 });
 
-for (const afterStartup of [true, false])
-	test(`secret restart notices appear only for this resource's changes after startup (${String(afterStartup)})`, async () => {
-		const fixture = replicasFixture();
-		fixture.api.on(SecretService, {
-			listSecrets: () => ({
-				secrets: [
-					{
-						name: "STRIPE_SECRET_KEY",
-						version: 2,
-						updatedAt: timestampFromMs(Date.now() - (afterStartup ? 0 : 4 * 3600_000)),
-						usedBy: [{ resourceId: "res-1" }],
-					},
-					{ name: "OTHER_KEY", version: 1, updatedAt: timestampFromMs(Date.now()), usedBy: [{ resourceId: "other" }] },
-				],
-			}),
-		});
-		await overview(fixture);
-		const notice = () => document.querySelector("#secrets-notice-ov");
-		if (!afterStartup) {
-			await expect.element(cells(WEST).getByRole("button")).toHaveLength(2);
-			await expect.poll(() => notice()).toBeNull();
-			return;
-		}
-		await expect
-			.poll(() => notice()?.textContent)
-			.toMatch(/^STRIPE_SECRET_KEY changed after this deployment\. Restart to use the new value\.\s*Restart$/);
-		await page.getByRole("button", { name: "Restart", exact: true }).click();
-		const restart = page.getByRole("dialog", { name: "Restart Public Shop", exact: true });
-		await expect.element(restart).toBeVisible();
-		await restart.getByRole("button", { name: "Cancel", exact: true }).click();
-		await page.getByRole("button", { name: "Resource settings", exact: true }).click();
-		await expect.poll(() => document.querySelector("#secrets-notice-set")?.textContent).toContain("STRIPE_SECRET_KEY");
+test("secret changes after startup offer a restart in overview and settings", async () => {
+	const fixture = replicasFixture();
+	fixture.api.on(SecretService, {
+		listSecrets: () => ({
+			secrets: [
+				{
+					name: "STRIPE_SECRET_KEY",
+					version: 2,
+					updatedAt: timestampFromMs(Date.now()),
+					usedBy: [{ resourceId: "res-1" }],
+				},
+				{ name: "OTHER_KEY", version: 1, updatedAt: timestampFromMs(Date.now()), usedBy: [{ resourceId: "other" }] },
+			],
+		}),
 	});
+	await overview(fixture);
+	await expect
+		.poll(() => document.querySelector("#secrets-notice-ov")?.textContent)
+		.toMatch(/^STRIPE_SECRET_KEY changed after this deployment\. Restart to use the new value\.\s*Restart$/);
+	await page.getByRole("button", { name: "Restart", exact: true }).click();
+	const restart = page.getByRole("dialog", { name: "Restart Public Shop", exact: true });
+	await expect.element(restart).toBeVisible();
+	await restart.getByRole("button", { name: "Cancel", exact: true }).click();
+	await page.getByRole("button", { name: "Resource settings", exact: true }).click();
+	await expect.poll(() => document.querySelector("#secrets-notice-set")?.textContent).toContain("STRIPE_SECRET_KEY");
+});
+
+test("secret changes before startup and other resources' changes show no restart notice", async () => {
+	const fixture = replicasFixture();
+	fixture.api.on(SecretService, {
+		listSecrets: () => ({
+			secrets: [
+				{
+					name: "STRIPE_SECRET_KEY",
+					version: 2,
+					updatedAt: timestampFromMs(Date.now() - 4 * 3600_000),
+					usedBy: [{ resourceId: "res-1" }],
+				},
+				{ name: "OTHER_KEY", version: 1, updatedAt: timestampFromMs(Date.now()), usedBy: [{ resourceId: "other" }] },
+			],
+		}),
+	});
+	await overview(fixture);
+	await expect.element(cells(WEST).getByRole("button")).toHaveLength(2);
+	await expect.poll(() => document.querySelector("#secrets-notice-ov")).toBeNull();
+});
 
 test("a fresh resource hides charts and usage until two minutes have passed, then shows the normal no-data state", async () => {
 	vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
