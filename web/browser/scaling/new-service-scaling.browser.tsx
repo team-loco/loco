@@ -301,7 +301,7 @@ test("sizing, variables, health and command edits survive closing and remounting
 		.element(variables.getByRole("listitem").nth(2))
 		.toMatchTextContent("Use letters, digits and _, not starting with a digit");
 	await expect.element(variables.getByRole("listitem").nth(3)).toMatchTextContent("Enter a name for this value");
-	expect(variables.element().querySelectorAll("[data-invalid]")).toHaveLength(2);
+	await expect.poll(() => variables.element().querySelectorAll("[data-invalid]").length).toBe(2);
 	await deploy().click();
 	await expect.element(drawer().getByRole("alert")).toHaveTextContent("Fix the 2 highlighted variables");
 	await page.getByRole("button", { name: "Remove 1EXTRA", exact: true }).click();
@@ -309,7 +309,7 @@ test("sizing, variables, health and command edits survive closing and remounting
 	await expect.element(variables.getByRole("listitem")).toHaveLength(2);
 	await add.click();
 	await names.nth(2).fill("EMPTY_FLAG");
-	expect(variables.element().querySelectorAll("[data-invalid]")).toHaveLength(0);
+	await expect.poll(() => variables.element().querySelectorAll("[data-invalid]").length).toBe(0);
 	await expect.element(variablesHeader).toMatchTextContent("3 variables");
 	const health = page.getByRole("switch", { name: "Health check", exact: true });
 	await expect.element(health).not.toBeChecked();
