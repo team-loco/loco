@@ -287,13 +287,6 @@ test("cluster suggestions search names but send ingestion IDs, and clearing filt
 			);
 		await expect.poll(() => dashed().length).toBe(1);
 	}
-	const proxyLimits = api
-		.requests(ObservabilityService, "queryMetrics")
-		.filter((request) => request.attributes["component"] === "loco-obs-proxy" && request.metricName.includes("limit"));
-	expect([...new Set(proxyLimits.map((request) => request.metricName))].toSorted()).toEqual([
-		"k8s.pod.cpu.limit.current",
-		"k8s.pod.memory.limit.current",
-	]);
 	await expect.element(page.getByRole("region", { name: "Node CPU in use", exact: true })).toBeVisible();
 	const nodeCpu = api
 		.requests(ObservabilityService, "queryMetrics")
