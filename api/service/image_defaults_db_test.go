@@ -101,7 +101,6 @@ func TestResolveImageDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	server.defaults.TargetPlatform = workloadplatform.ARM64
 	req.BuildId = f.addRunningBuild(t, resource.Slug).String()
 	if _, err = f.pool.Exec(
 		t.Context(),

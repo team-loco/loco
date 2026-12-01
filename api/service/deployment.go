@@ -254,16 +254,18 @@ func (s *DeploymentServer) ResolveImage(
 	if req.GetBuildId() == "" {
 		return resolvePublicImage(ctx, s.resolver, s.registryHost, req.GetImage())
 	}
-	pinned, err := pinDockerfileBuild(ctx, s.queries, resourceID, &deploymentv1.BuildSource{
-		Image: req.GetImage(), BuildId: new(req.GetBuildId()),
-	}, s.defaults.TargetPlatform)
+	build, err := loadResourceBuild(ctx, s.queries, resourceID, req.GetBuildId())
 	if err != nil {
 		return nil, err
+	}
+	image := buildImage(build)
+	if req.GetImage() != image {
+		return nil, errBuildImageMismatch
 	}
 	if s.registry == nil {
 		return nil, buildsUnavailable(ErrBuildsNotEnabled)
 	}
-	ref, err := imagename.NewDigest(pinned.GetImage())
+	ref, err := imagename.NewDigest(image)
 	if err != nil {
 		return nil, fmt.Errorf("parse build image: %w", err)
 	}
@@ -271,13 +273,13 @@ func (s *DeploymentServer) ResolveImage(
 		ctx,
 		ref.Context().RepositoryStr(),
 		ref.DigestStr(),
-		s.defaults.TargetPlatform,
+		workloadplatform.Platform(build.Platform),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("resolve build image config: %w", err)
 	}
 	return &deploymentv1.ResolveImageResponse{
-		Image: pinned.GetImage(), Entrypoint: config.Entrypoint, Cmd: config.Cmd,
+		Image: image, Entrypoint: config.Entrypoint, Cmd: config.Cmd,
 	}, nil
 }
 

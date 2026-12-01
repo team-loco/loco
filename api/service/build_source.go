@@ -86,32 +86,9 @@ func pinDockerfileBuild(
 	src *deploymentv1.BuildSource,
 	platform workloadplatform.Platform,
 ) (*deploymentv1.BuildSource, error) {
-	rawBuildID := src.GetBuildId()
-	if rawBuildID == "" {
-		return nil, errDockerfileNoBuildID
-	}
-	buildID, err := uuid.Parse(rawBuildID)
+	build, err := loadResourceBuild(ctx, builds, resourceID, src.GetBuildId())
 	if err != nil {
-		invalid := fmt.Errorf("invalid build_id: %w", err)
-		return nil, &invalidInputError{public: publicInvalidRequest, err: invalid}
-	}
-
-	build, err := builds.GetBuildByID(ctx, buildID)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, ErrBuildNotFound
-	}
-	if err != nil {
-		return nil, fmt.Errorf("get build %s: %w", buildID, err)
-	}
-	if build.ResourceID != resourceID {
-		slog.WarnContext(ctx, "build belongs to another resource", "buildId", buildID, "resourceId", resourceID)
-		return nil, ErrBuildNotFound
-	}
-	if build.Status == genDb.BuildStatusFailed || build.Status == genDb.BuildStatusCanceled {
-		return nil, errBuildNotSucceeded
-	}
-	if build.ImageDeletionStartedAt != nil {
-		return nil, errBuildImageDeleted
+		return nil, err
 	}
 
 	if build.Platform != string(platform) {
@@ -135,6 +112,42 @@ func pinDockerfileBuild(
 		Image:   image,
 		BuildId: &buildIDStr,
 	}, nil
+}
+
+func loadResourceBuild(
+	ctx context.Context,
+	builds genDb.Querier,
+	resourceID uuid.UUID,
+	rawBuildID string,
+) (genDb.Build, error) {
+	if rawBuildID == "" {
+		return genDb.Build{}, errDockerfileNoBuildID
+	}
+	buildID, err := uuid.Parse(rawBuildID)
+	if err != nil {
+		invalid := fmt.Errorf("invalid build_id: %w", err)
+		return genDb.Build{}, &invalidInputError{public: publicInvalidRequest, err: invalid}
+	}
+
+	build, err := builds.GetBuildByID(ctx, buildID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return genDb.Build{}, ErrBuildNotFound
+	}
+	if err != nil {
+		return genDb.Build{}, fmt.Errorf("get build %s: %w", buildID, err)
+	}
+	if build.ResourceID != resourceID {
+		slog.WarnContext(ctx, "build belongs to another resource", "buildId", buildID, "resourceId", resourceID)
+		return genDb.Build{}, ErrBuildNotFound
+	}
+	if build.Status == genDb.BuildStatusFailed || build.Status == genDb.BuildStatusCanceled {
+		return genDb.Build{}, errBuildNotSucceeded
+	}
+	if build.ImageDeletionStartedAt != nil {
+		return genDb.Build{}, errBuildImageDeleted
+	}
+
+	return build, nil
 }
 
 func lockPinnedBuildImage(ctx context.Context, qtx *genDb.Queries, pinned *deploymentv1.BuildSource) error {
