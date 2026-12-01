@@ -2084,16 +2084,14 @@ func (x *Delete) GetResourceId() string {
 }
 
 type StartBuild struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// Increasing position of this build start on the sync stream.
-	Sequence        uint64 `protobuf:"varint,13,opt,name=sequence,proto3" json:"sequence,omitempty"`
-	BuildId         string `protobuf:"bytes,1,opt,name=build_id,json=buildId,proto3" json:"build_id,omitempty"`
-	WorkspaceId     string `protobuf:"bytes,2,opt,name=workspace_id,json=workspaceId,proto3" json:"workspace_id,omitempty"`
-	ResourceId      string `protobuf:"bytes,3,opt,name=resource_id,json=resourceId,proto3" json:"resource_id,omitempty"`
-	SourceUrl       string `protobuf:"bytes,4,opt,name=source_url,json=sourceUrl,proto3" json:"source_url,omitempty"`
-	DockerfilePath  string `protobuf:"bytes,5,opt,name=dockerfile_path,json=dockerfilePath,proto3" json:"dockerfile_path,omitempty"`
-	ImageRepository string `protobuf:"bytes,6,opt,name=image_repository,json=imageRepository,proto3" json:"image_repository,omitempty"`
-	CacheRef        string `protobuf:"bytes,7,opt,name=cache_ref,json=cacheRef,proto3" json:"cache_ref,omitempty"`
+	state           protoimpl.MessageState `protogen:"open.v1"`
+	BuildId         string                 `protobuf:"bytes,1,opt,name=build_id,json=buildId,proto3" json:"build_id,omitempty"`
+	WorkspaceId     string                 `protobuf:"bytes,2,opt,name=workspace_id,json=workspaceId,proto3" json:"workspace_id,omitempty"`
+	ResourceId      string                 `protobuf:"bytes,3,opt,name=resource_id,json=resourceId,proto3" json:"resource_id,omitempty"`
+	SourceUrl       string                 `protobuf:"bytes,4,opt,name=source_url,json=sourceUrl,proto3" json:"source_url,omitempty"`
+	DockerfilePath  string                 `protobuf:"bytes,5,opt,name=dockerfile_path,json=dockerfilePath,proto3" json:"dockerfile_path,omitempty"`
+	ImageRepository string                 `protobuf:"bytes,6,opt,name=image_repository,json=imageRepository,proto3" json:"image_repository,omitempty"`
+	CacheRef        string                 `protobuf:"bytes,7,opt,name=cache_ref,json=cacheRef,proto3" json:"cache_ref,omitempty"`
 	// context is the build context directory relative to the uploaded source, "." for its root.
 	Context        string `protobuf:"bytes,8,opt,name=context,proto3" json:"context,omitempty"`
 	OrganizationId string `protobuf:"bytes,9,opt,name=organization_id,json=organizationId,proto3" json:"organization_id,omitempty"`
@@ -2102,7 +2100,9 @@ type StartBuild struct {
 	RegistryCredential string `protobuf:"bytes,10,opt,name=registry_credential,json=registryCredential,proto3" json:"registry_credential,omitempty"`
 	Platform           string `protobuf:"bytes,11,opt,name=platform,proto3" json:"platform,omitempty"`
 	// traceparent is the W3C trace context of the request that created the build, empty outside a trace.
-	Traceparent   string `protobuf:"bytes,12,opt,name=traceparent,proto3" json:"traceparent,omitempty"`
+	Traceparent string `protobuf:"bytes,12,opt,name=traceparent,proto3" json:"traceparent,omitempty"`
+	// Increasing position of this build start on the sync stream.
+	Sequence      uint64 `protobuf:"varint,13,opt,name=sequence,proto3" json:"sequence,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2135,13 +2135,6 @@ func (x *StartBuild) ProtoReflect() protoreflect.Message {
 // Deprecated: Use StartBuild.ProtoReflect.Descriptor instead.
 func (*StartBuild) Descriptor() ([]byte, []int) {
 	return file_loco_agent_v1_agent_proto_rawDescGZIP(), []int{24}
-}
-
-func (x *StartBuild) GetSequence() uint64 {
-	if x != nil {
-		return x.Sequence
-	}
-	return 0
 }
 
 func (x *StartBuild) GetBuildId() string {
@@ -2226,6 +2219,13 @@ func (x *StartBuild) GetTraceparent() string {
 		return x.Traceparent
 	}
 	return ""
+}
+
+func (x *StartBuild) GetSequence() uint64 {
+	if x != nil {
+		return x.Sequence
+	}
+	return 0
 }
 
 type CancelBuild struct {
@@ -2768,8 +2768,7 @@ const file_loco_agent_v1_agent_proto_rawDesc = "" +
 	"\vresource_id\x18\x03 \x01(\tR\n" +
 	"resourceId\"\xc4\x04\n" +
 	"\n" +
-	"StartBuild\x12\x1a\n" +
-	"\bsequence\x18\r \x01(\x04R\bsequence\x12#\n" +
+	"StartBuild\x12#\n" +
 	"\bbuild_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\abuildId\x12+\n" +
 	"\fworkspace_id\x18\x02 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\vworkspaceId\x12)\n" +
 	"\vresource_id\x18\x03 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\n" +
@@ -2784,7 +2783,8 @@ const file_loco_agent_v1_agent_proto_rawDesc = "" +
 	"\x13registry_credential\x18\n" +
 	" \x01(\tR\x12registryCredential\x12;\n" +
 	"\bplatform\x18\v \x01(\tB\x1f\xbaH\x1cr\x1aR\vlinux/amd64R\vlinux/arm64R\bplatform\x12*\n" +
-	"\vtraceparent\x18\f \x01(\tB\b\xbaH\x05r\x03\x18\x80\x02R\vtraceparent\"2\n" +
+	"\vtraceparent\x18\f \x01(\tB\b\xbaH\x05r\x03\x18\x80\x02R\vtraceparent\x12\x1a\n" +
+	"\bsequence\x18\r \x01(\x04R\bsequence\"2\n" +
 	"\vCancelBuild\x12#\n" +
 	"\bbuild_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\abuildId\"\x89\x02\n" +
 	"\tHeartbeat\x128\n" +

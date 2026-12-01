@@ -353,6 +353,38 @@ func TestCancelingASentBuildCancelsItOnTheCluster(t *testing.T) {
 	wantStatus(t, f.get(t, id), buildv1.BuildStatus_BUILD_STATUS_CANCELED)
 }
 
+func TestInventoryBeforeStartPreservesASentCancel(t *testing.T) {
+	t.Parallel()
+	f := newBuildFixture(t)
+	session, sent := f.dispatchSession()
+	inventory := &agentv1.Inventory{}
+	id := f.queued(t)
+	if err := session.sendPendingNow(f.ctx); err != nil {
+		t.Fatal(err)
+	}
+	sent.take()
+	if _, err := f.cancel(id); err != nil {
+		t.Fatal(err)
+	}
+	if err := session.sendPendingNow(f.ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got := canceledBuilds(sent.take()); len(got) != 1 || got[0] != id {
+		t.Fatalf("canceled %v, want %s", got, id)
+	}
+	if err := session.reconcileInventory(f.ctx, inventory); err != nil {
+		t.Fatal(err)
+	}
+	if err := session.sendPendingNow(f.ctx); err != nil {
+		t.Fatal(err)
+	}
+	cancels := canceledBuilds(sent.take())
+	t.Logf("inventory taken before start, received after cancel: repeated cancels=%d", len(cancels))
+	if len(cancels) != 0 {
+		t.Fatalf("resent cancels %v after the older inventory", cancels)
+	}
+}
+
 func TestASupersededBuildIsCanceledAndItsReplacementStarted(t *testing.T) {
 	t.Parallel()
 	f := newBuildFixture(t)

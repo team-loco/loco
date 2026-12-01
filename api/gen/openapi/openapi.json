@@ -10656,12 +10656,6 @@
       "loco.agent.v1.StartBuild": {
         "type": "object",
         "properties": {
-          "sequence": {
-            "type": "string",
-            "title": "sequence",
-            "format": "int64",
-            "description": "Increasing position of this build start on the sync stream."
-          },
           "buildId": {
             "type": "string",
             "title": "build_id",
@@ -10725,6 +10719,12 @@
             "title": "traceparent",
             "maxLength": 256,
             "description": "traceparent is the W3C trace context of the request that created the build, empty outside a trace."
+          },
+          "sequence": {
+            "type": "string",
+            "title": "sequence",
+            "format": "int64",
+            "description": "Increasing position of this build start on the sync stream."
           }
         },
         "title": "StartBuild",
