@@ -1,5 +1,6 @@
 import argparse
 import re
+import time
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
@@ -32,6 +33,15 @@ held = []
 
 def slow(route):
     held.append(route)
+
+
+def take_held(page, timeout=5):
+    """Waits for the route handler to hold a request and returns that route."""
+    deadline = time.monotonic() + timeout
+    while not held:
+        assert time.monotonic() < deadline, "no request was held"
+        page.wait_for_timeout(50)
+    return held.pop()
 
 
 def unavailable(route):
@@ -238,7 +248,7 @@ COMMIT;""",
     with page.expect_request("**/" + service + "ListWebhookDeliveries"):
         page.keyboard.press("Enter")
     expect(next_page).to_be_focused()
-    held.pop().continue_()
+    take_held(page).continue_()
     expect(drawer.get_by_text("26–31 of 31", exact=True)).to_be_visible()
     expect(deliveries.locator("li")).to_have_count(6)
     page.unroute("**/" + service + "ListWebhookDeliveries")
@@ -270,7 +280,7 @@ COMMIT;""",
     expect(send_test).to_be_focused()
     # A test event that reaches the server queues a delivery the sender fails against
     # hooks.invalid, which changes the Failing count checked below.
-    held.pop().fulfill(json={})
+    take_held(page).fulfill(json={})
     expect(page.get_by_text("Sent a test event", exact=True)).to_be_visible()
     expect(send_test).to_be_focused()
     assert any(method == "SendTestEvent" for method, _ in requests)
@@ -303,7 +313,7 @@ COMMIT;""",
     with page.expect_request("**/" + service + "RedeliverWebhookDelivery"):
         page.keyboard.press("Enter")
     expect(redeliver).to_be_focused()
-    held.pop().continue_()
+    take_held(page).continue_()
     expect(
         page.get_by_text("Redelivering resource.created", exact=True)
     ).to_be_visible()
