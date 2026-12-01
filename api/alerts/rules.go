@@ -194,9 +194,8 @@ func (e *Evaluator) collectorQueues(ctx context.Context, ev evaluation) ([]sampl
 
 func (e *Evaluator) podLimits(ctx context.Context, ev evaluation) ([]sample, error) {
 	var samples []sample
-	for _, resource := range []string{"cpu", "memory"} {
-		metric := "k8s.pod." + resource + ".limit.utilization"
-		pods, err := e.clickhouse.PodLimitsAbove(ctx, metric, ev.now.Add(-lookback), share(e.cfg.PodLimitPercent))
+	for resource, usage := range map[string]string{"cpu": "k8s.pod.cpu.usage", "memory": "k8s.pod.memory.working_set"} {
+		pods, err := e.clickhouse.PodLimitsAbove(ctx, usage, ev.now.Add(-lookback), share(e.cfg.PodLimitPercent))
 		if err != nil {
 			return nil, err
 		}

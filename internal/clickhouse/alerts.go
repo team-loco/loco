@@ -31,21 +31,24 @@ func (c *Client) QueuesAbove(ctx context.Context, since time.Time, share float64
 	return c.alertValues(ctx, "QueuesAbove", query, b.args)
 }
 
-// PodLimitsAbove reads each system pod's newest usage over its summed container limits since since, for a limit
-// utilization metric, and returns the pods using at least share of their limit.
+// podLimits maps each pod usage PodLimitsAbove reads to the container limit it sums per pod.
+var podLimits = map[string]string{podCPU.usage: podCPU.limit, podMemory.usage: podMemory.limit}
+
+// PodLimitsAbove reads each system pod's newest usage of a pod usage metric over its summed container limits since
+// since, and returns the pods using at least share of their limit.
 func (c *Client) PodLimitsAbove(
 	ctx context.Context,
-	utilization string,
+	usage string,
 	since time.Time,
 	share float64,
 ) ([]AlertValue, error) {
-	metrics, ok := limitUtilizations[utilization]
+	limit, ok := podLimits[usage]
 	if !ok {
-		return nil, fmt.Errorf("%q is not a limit utilization metric", utilization)
+		return nil, fmt.Errorf("%q is not a pod usage metric", usage)
 	}
 	b := &positionalBinder{}
-	usage := systemSamples(b, since, metrics.usage)
-	limits := systemSamples(b, since, metrics.limit)
+	usages := systemSamples(b, since, usage)
+	limits := systemSamples(b, since, limit)
 	query := fmt.Sprintf(`SELECT ClusterId, Pod, Usage / PodLimit AS Share
  FROM (SELECT ClusterId, ResourceAttributes['k8s.pod.uid'] AS PodUID, any(PodName) AS Pod,
  argMax(Value, TimeUnix) AS Usage FROM otel_metrics_gauge WHERE %s GROUP BY ClusterId, PodUID) AS Usages
@@ -55,7 +58,7 @@ func (c *Client) PodLimitsAbove(
  GROUP BY PodUID HAVING PodLimit > 0) AS Limits USING PodUID
  WHERE Share >= %s
  SETTINGS max_execution_time = %d`,
-		usage, limits, b.float(share), c.timeoutSeconds())
+		usages, limits, b.float(share), c.timeoutSeconds())
 	return c.alertValues(ctx, "PodLimitsAbove", query, b.args)
 }
 

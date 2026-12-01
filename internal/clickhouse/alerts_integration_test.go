@@ -126,7 +126,7 @@ func TestPodLimitsAboveDividesUsageBySummedContainerLimits(t *testing.T) {
 		alertSample{cluster: "a", pod: "idle", container: "app", metric: limit, at: at, value: 1000},
 		alertSample{cluster: "a", pod: "unlimited", metric: usage, at: at, value: 400},
 	)
-	got, err := client.PodLimitsAbove(t.Context(), "k8s.pod.memory.limit.utilization", now.Add(-alertLookback), 0.9)
+	got, err := client.PodLimitsAbove(t.Context(), usage, now.Add(-alertLookback), 0.9)
 	if err != nil {
 		t.Fatal(err)
 	}
