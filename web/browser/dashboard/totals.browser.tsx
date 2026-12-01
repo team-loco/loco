@@ -38,7 +38,7 @@ function apiForDays(metricDays = 30) {
 }
 
 test("summary help and ranges work, keyboard focus reveals the remaining allocation link", async () => {
-	const { api, router } = await setup("dashboard", desktop, apiForDays());
+	const { api, router, queryClient } = await setup("dashboard", desktop, apiForDays());
 	await expect.element(allocated()).toMatchTextContent("GiB memory");
 	expect(api.requests(ResourceService, "getEnvironmentAllocation")).toMatchObject([
 		{ workspaceId: "wks-1", environmentId: "env-1" },
@@ -81,10 +81,12 @@ test("summary help and ranges work, keyboard focus reveals the remaining allocat
 	const more = allocated().getByRole("link", { name: /^3 more/ });
 	await expect.element(more).toBeVisible();
 	await expect.element(more).toHaveAttribute("href", "/org/org-1/wks/wks-1/resources?env=production&sort=size.desc");
+	await expect.poll(() => queryClient.isFetching()).toBe(0);
+	expect(api.requests(ConfigService, "getConfig").length).toBeGreaterThan(0);
+	await expect.element(page.getByLabelText("Spend: not available yet")).not.toBeInTheDocument();
 	await more.click();
 	expect(router.state.location.pathname).toMatch(/\/resources$/);
 	expect(new URLSearchParams(router.state.location.search).get("sort")).toBe("size.desc");
-	await expect.element(page.getByLabelText("Spend: not available yet")).not.toBeInTheDocument();
 });
 
 test("metrics diagnostics include the request ID and metrics and allocation retry independently", async () => {

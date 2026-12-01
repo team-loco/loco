@@ -119,7 +119,9 @@ test("an empty environment uses its display name and links to external documenta
 		});
 	const { router } = await setup("dashboard", desktop, api, "?env=staging");
 	await expect.element(page.getByRole("heading", { name: "No resources", exact: true })).toBeVisible();
-	await expect.element(page.getByText("Staging", { exact: true }).last()).toBeVisible();
+	const section = page.getByRole("heading", { name: "No resources", exact: true }).element().closest("section");
+	if (section === null) throw new Error("Empty state has no section");
+	await expect.element(page.elementLocator(section).getByText("Staging", { exact: true })).toBeVisible();
 	await expect
 		.element(page.getByRole("link", { name: "Read the docs", exact: true }))
 		.toHaveAttribute("target", "_blank");
