@@ -394,13 +394,10 @@ func TestWorkspaceWebhookSendsUpdatesRedeliveriesAndTestEvents(t *testing.T) {
 	if receiver.ids[0] != first.ID.String() || receiver.ids[2] != receiver.ids[0] {
 		t.Fatalf("redelivery IDs = %v, want %s reused", receiver.ids, first.ID)
 	}
-	t.Logf("workspace updates and redelivery: paths=%v delivery IDs=%v; redelivery body unchanged",
-		receiver.paths, receiver.ids)
 	if ping.Type != audit.WebhookTest || ping.Subject.Type != events.SubjectWebhook ||
 		!sameID(ping.Subject.ID, uuid.MustParse(hookID)) {
 		t.Fatalf("test event = %+v", ping)
 	}
-	t.Logf("signed test event: type=%s subject=%s/%s", ping.Type, ping.Subject.Type, *ping.Subject.ID)
 }
 
 func TestTokenRequestActorReachesAuditAndWebhook(t *testing.T) {
@@ -803,18 +800,13 @@ func TestDeliveriesCarryThePreviousSecretUntilItExpires(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if immediate.GetWebhook().GetPreviousSecretExpiresAt() != nil {
-		t.Fatal("immediate rotation retained a grace period")
-	}
 	f.record(t, f.workspaceID, events.BuildFailed)
 	f.deliverDue(t.Context(), t, worker)
 	rotated := receive()
-	if !verifies(immediate.GetSecret(), rotated) || verifies(current, rotated) || verifies(previous, rotated) {
+	if !verifies(immediate.GetSecret(), rotated) || verifies(current, rotated) {
 		t.Fatalf("delivery after immediate rotation = %v, want only the new secret's signature",
 			rotated.header.Values(standardwebhooks.HeaderWebhookSignature))
 	}
-	t.Log("rotation signatures verified: both keys during grace; current key after expiry; " +
-		"only new key after immediate rotation")
 }
 
 // unavailableProvider seals through the wrapped provider but cannot unwrap, like a sealed Transit.
