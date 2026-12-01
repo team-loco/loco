@@ -49,23 +49,24 @@ function replicasFixture({ fresh = false, count = 2 } = {}) {
 		create(EnvironmentStatusSchema, { environmentId: "env-1", status: ResourceStatus.HEALTHY, regions }),
 	];
 	fixture.api.on(ObservabilityService, {
-		queryMetrics: (request) => ({
-			series: request.byPod
-				? regions.flatMap((region) => {
-						if (region.region !== request.region) return [];
-						return region.replicas.slice(0, region.region === WEST ? 2 : 1).map((replica, index) => ({
-							resourceId: "res-1",
-							labels: { "k8s.pod.name": replica.name },
-							points: [
-								{
-									timestamp: timestampFromMs(now - 30_000),
-									value: request.metricName.includes("cpu") ? [0.45, 0.9][index]! : [0.6, 0.99][index]!,
-								},
-							],
-						}));
-					})
-				: [{ resourceId: "res-1", points: [{ timestamp: timestampFromMs(now - 60_000), value: 0.42 }] }],
-		}),
+		queryMetrics: (request) => {
+			if (!request.byPod) {
+				return {
+					series: [{ resourceId: "res-1", points: [{ timestamp: timestampFromMs(now - 60_000), value: 0.42 }] }],
+				};
+			}
+			const values = request.metricName.includes("cpu") ? [0.45, 0.9] : [0.6, 0.99];
+			const series = regions.flatMap((region) => {
+				if (region.region !== request.region) return [];
+				const sampleCount = region.region === WEST ? 2 : 1;
+				return region.replicas.slice(0, sampleCount).map((replica, index) => ({
+					resourceId: "res-1",
+					labels: { "k8s.pod.name": replica.name },
+					points: [{ timestamp: timestampFromMs(now - 30_000), value: values[index]! }],
+				}));
+			});
+			return { series };
+		},
 	});
 	return fixture;
 }
