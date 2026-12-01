@@ -63,29 +63,6 @@ const resource = create(ResourceSchema, {
 	],
 });
 
-function RowMenu() {
-	return (
-		<DashboardRowMenu
-			item={envResource(resource, [running, failed], environmentId)}
-			orgId="org-1"
-			workspaceId={workspaceId}
-			envName="production"
-		/>
-	);
-}
-
-async function renderRowMenu() {
-	const api = new FakeApi()
-		.on(TokenService, {
-			getScopes: () => ({
-				scopes: [{ scope: Scope.WRITE, entityType: EntityType.WORKSPACE, entityId: workspaceId }],
-			}),
-		})
-		.on(DeploymentService, { createDeployment: () => ({}) });
-	await renderApp(<RowMenu />, { api });
-	return api;
-}
-
 async function chooseRestart() {
 	await page.getByRole("button", { name: "Actions for svc-1" }).click();
 	const restart = page.getByRole("menuitem", { name: /^Restart/ });
@@ -95,7 +72,22 @@ async function chooseRestart() {
 }
 
 test("a cancelled restart sends nothing and reopening it at once restarts once", async () => {
-	const api = await renderRowMenu();
+	const api = new FakeApi()
+		.on(TokenService, {
+			getScopes: () => ({
+				scopes: [{ scope: Scope.WRITE, entityType: EntityType.WORKSPACE, entityId: workspaceId }],
+			}),
+		})
+		.on(DeploymentService, { createDeployment: () => ({}) });
+	await renderApp(
+		<DashboardRowMenu
+			item={envResource(resource, [running, failed], environmentId)}
+			orgId="org-1"
+			workspaceId={workspaceId}
+			envName="production"
+		/>,
+		{ api },
+	);
 
 	const first = await chooseRestart();
 	await expect.element(first).toBeVisible();
