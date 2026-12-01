@@ -121,8 +121,8 @@ test("expands the resource ranking and clears a pinned resource", async () => {
 });
 
 test("zooms a span, moves the overview with keys, resets, and traverses the waterfall", async () => {
-	const { api } = traceApi();
-	await renderTraces(api, `&trace=${traceId}`);
+	const { api, spans } = traceApi();
+	const { router } = await renderTraces(api, `&trace=${traceId}`);
 	const overview = drawer().getByRole("slider", { name: "Trace overview" });
 	await expect.element(overview).not.toBeInTheDocument();
 	await failing().dblClick();
@@ -147,8 +147,13 @@ test("zooms a span, moves the overview with keys, resets, and traverses the wate
 	await page.elementLocator(waterfall.element().querySelector("[data-span]")!).click();
 	await userEvent.keyboard("{ArrowDown}");
 	expect(waterfall.element().querySelectorAll("[data-span]")[1]).toBe(document.activeElement);
-	await userEvent.keyboard("jk");
+	await expect.poll(() => new URLSearchParams(router.state.location.search).get("span")).toBe(spans[1]!.spanId);
+	await userEvent.keyboard("j");
+	expect(waterfall.element().querySelectorAll("[data-span]")[2]).toBe(document.activeElement);
+	await expect.poll(() => new URLSearchParams(router.state.location.search).get("span")).toBe(spans[2]!.spanId);
+	await userEvent.keyboard("k");
 	expect(waterfall.element().querySelectorAll("[data-span]")[1]).toBe(document.activeElement);
+	await expect.poll(() => new URLSearchParams(router.state.location.search).get("span")).toBe(spans[1]!.spanId);
 	await waterfall.getByRole("separator", { name: "Resize span column" }).click();
 	await userEvent.keyboard("{ArrowRight}");
 	await expect
@@ -304,7 +309,8 @@ test("zero-duration and 3001-span traces remain selectable and zoomable", async 
 	large = true;
 	await page.getByRole("row", { name: `Open trace ${rootName}`, exact: true }).click();
 	await expect.element(flame().getByRole("button")).toHaveLength(3001);
-	await flame().getByRole("button").nth(1).dblClick();
+	await flame().getByRole("button").first().hover();
+	await userEvent.wheel(flame().getByRole("button").first(), { delta: { y: -400 } });
 	await expect.element(drawer().getByRole("button", { name: "Reset zoom", exact: true })).toBeVisible();
 });
 

@@ -29,20 +29,23 @@ test("drawer and span details resize with pointer and keyboard, persist, and cla
 	await grip.dblClick();
 	await expect.poll(() => drawer().element().getBoundingClientRect().width).toBeGreaterThan(width - 1);
 	const details = drawer().getByRole("separator", { name: "Resize span details", exact: true, includeHidden: true });
-	const initial = Number(details.element().getAttribute("aria-valuenow"));
+	await expect.element(details).toHaveAttribute("aria-valuenow", "400");
+	const panelWidth = () => details.element().parentElement!.parentElement!.getBoundingClientRect().width;
+	const initial = panelWidth();
 	await drag(details.element(), -100, 0);
 	await expect.element(details).toHaveAttribute("aria-valuenow", String(initial + 100));
+	await expect.poll(() => Math.abs(panelWidth() - initial - 100)).toBeLessThanOrEqual(1);
 	details.element().focus();
 	await userEvent.keyboard("{ArrowRight}");
 	await expect.element(details).toHaveAttribute("aria-valuenow", String(initial + 84));
+	await expect.poll(() => Math.abs(panelWidth() - initial - 84)).toBeLessThanOrEqual(1);
 	await drawer().getByRole("button", { name: "Close", exact: true }).click();
 	await page.getByRole("row", { name: `Open trace ${rootName}`, exact: true }).click();
 	await expect.element(details).toHaveAttribute("aria-valuenow", String(initial + 84));
+	await expect.poll(() => Math.abs(panelWidth() - initial - 84)).toBeLessThanOrEqual(1);
 	details.element().focus();
 	await userEvent.keyboard("{ArrowLeft}".repeat(40));
-	expect(Number(details.element().getAttribute("aria-valuenow"))).toBeLessThanOrEqual(
-		drawer().element().getBoundingClientRect().width * 0.6,
-	);
+	expect(panelWidth()).toBeLessThanOrEqual(drawer().element().getBoundingClientRect().width * 0.6);
 	await page.viewport(390, 844);
 	await expect.element(details).not.toBeVisible();
 	await expect.element(drawer().getByRole("button", { name: `Copy trace ID ${traceId}` })).toBeVisible();
@@ -105,9 +108,9 @@ test("pointer brushing, wheel zoom, minimap movement and reset work in both trac
 		await drawer().getByRole("button", { name: "Reset zoom", exact: true }).click();
 		await expect.element(overview).not.toBeInTheDocument();
 		await plot.hover({ position: { x: 150, y: 50 } });
-		await userEvent.keyboard("{Control>}");
+		if (name === "Waterfall") await userEvent.keyboard("{Control>}");
 		await userEvent.wheel(plot, { delta: { y: -250 } });
-		await userEvent.keyboard("{/Control}");
+		if (name === "Waterfall") await userEvent.keyboard("{/Control}");
 		await expect.element(overview).toBeVisible();
 		const before = overview.element().getAttribute("aria-valuetext");
 		await userEvent.wheel(plot, { delta: { x: 200 } });

@@ -163,7 +163,7 @@ test("a rejected old page token recovers to the first page", async () => {
 		.not.toBeInTheDocument();
 });
 
-for (const query of ["products", "@duration:>100", "@resource:not-a-resource", "@trace:invalid"]) {
+for (const query of ["products", "@duration:>100", "@trace:invalid"]) {
 	test(`submits query ${query} without rewriting it`, async () => {
 		const { api } = traceApi();
 		await renderTraces(api, `&q=${encodeURIComponent(query)}`);
@@ -420,11 +420,21 @@ test("a shared span link restores its selection and query after changing the tim
 			return Number(request.endTime!.seconds - request.startTime!.seconds);
 		})
 		.toBe(3600);
+	const reads = api.requests(ObservabilityService, "listTraces").length;
 	await cleanup();
-	await renderTraces(api, shared.replace(/^\?/, "&"));
+	const restored = await renderTraces(api, shared.replace(/^\?/, "&"));
 	await expect.element(chosen).toHaveAttribute("aria-pressed", "true");
 	await expect
 		.element(drawer.getByRole("region", { name: "Selected span" }))
 		.toMatchTextContent("POST /payments/authorize");
-	expect(new URLSearchParams(router.state.location.search).get("q")).toBe("checkout");
+	expect(new URLSearchParams(restored.router.state.location.search).get("q")).toBe("checkout");
+	await expect.poll(() => api.requests(ObservabilityService, "listTraces").length).toBeGreaterThan(reads);
+	expect(api.requests(ObservabilityService, "listTraces").at(-1)?.query).toBe("checkout");
+});
+
+test("an unknown resource link is sent to the API without dropping its name", async () => {
+	const { api } = traceApi();
+	await renderTraces(api, "&r=not-a-resource");
+	await expect.element(traceRow()).toBeVisible();
+	expect(api.requests(ObservabilityService, "listTraces").at(-1)?.query).toBe("@resource:not-a-resource");
 });
