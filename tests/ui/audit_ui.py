@@ -803,7 +803,6 @@ VALUES('workspace.created','{org}','{shared}','system','none',jsonb_build_object
     expect(
         page.get_by_role("button", name=re.compile(r"^Past 90 days"))
     ).to_be_visible()
-    expect(page.get_by_role("button", name="Workspace", exact=True)).to_have_count(0)
     expect(page.get_by_role("table", name="Audit events")).to_contain_text(
         "newhire@acme.test"
     )

@@ -40,7 +40,20 @@ describe("audit links", () => {
 	});
 	test("drops an environment without a workspace", () => {
 		expect(auditLink("?env=production", undefined, undefined).dropped).toEqual([
-			{ label: "Environment", value: "production", reason: "pick a workspace to filter by environment" },
+			{ label: "Environment", value: "production", reason: "pick a workspace in the navbar to filter by environment" },
+		]);
+	});
+	test("keeps resource and environment until the navbar's workspace is known", () => {
+		expect(auditLink("?res=checkout&env=production", undefined, undefined, null).dropped).toEqual([]);
+	});
+	test("drops a workspace from the link, since the navbar picks it", () => {
+		const result = auditLink("?ws=shared&q=hi", undefined, undefined, "shared");
+		expect(result.search).toBe("q=hi");
+		expect(result.dropped.map((f) => f.label)).toEqual(["Workspace"]);
+	});
+	test("the System log drops resource filters", () => {
+		expect(auditLink("?res=checkout", undefined, undefined, "", true).dropped.map((f) => f.reason)).toEqual([
+			"only an organization's audit log filters by resource",
 		]);
 	});
 	test("waits for loaded metadata before treating an ID as missing", () => {

@@ -118,6 +118,7 @@ CREATE TABLE audit_log (
 
 CREATE INDEX audit_log_org_seq_idx ON audit_log (org_id, seq DESC);
 CREATE INDEX audit_log_workspace_seq_idx ON audit_log (workspace_id, seq DESC) WHERE workspace_id IS NOT NULL;
+CREATE INDEX audit_log_org_level_seq_idx ON audit_log (org_id, seq DESC) WHERE workspace_id IS NULL;
 CREATE INDEX audit_log_resource_seq_idx ON audit_log (resource_id, seq DESC) WHERE resource_id IS NOT NULL;
 CREATE INDEX audit_log_org_action_seq_idx ON audit_log (org_id, action, seq DESC);
 CREATE INDEX audit_log_org_principal_seq_idx ON audit_log (org_id, principal_id, seq DESC);

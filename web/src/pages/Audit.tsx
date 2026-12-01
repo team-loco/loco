@@ -112,7 +112,7 @@ export function Audit({ system = false }: { system?: boolean }) {
 		location.search,
 		resourcesReady ? (selectedDetails.resourcesOf.get(workspaceId) ?? []).map((r) => r.id) : undefined,
 		environmentsReady ? (selectedDetails.environmentsOf.get(workspaceId) ?? []).map((e) => e.id) : undefined,
-		workspaceId,
+		choicesLoading ? null : workspaceId,
 		system,
 	);
 	const cleanSearch = checked.search;

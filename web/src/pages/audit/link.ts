@@ -10,11 +10,12 @@ export interface DroppedFilter {
 	reason: string;
 }
 
+/** Checks an audit link's filters; `selectedWorkspace` is null until the navbar's workspace is known. */
 export function auditLink(
 	search: string,
 	resources: readonly string[] | undefined,
 	environments: readonly string[] | undefined,
-	selectedWorkspace = "",
+	selectedWorkspace: string | null = "",
 	system = false,
 ) {
 	const params = new URLSearchParams(search);
@@ -45,13 +46,15 @@ export function auditLink(
 	} else if (params.has("org") && params.has("installation")) {
 		drop("installation", "Installation only", "an organization is selected; pick one or the other");
 	}
+	drop("ws", "Workspace", "the navbar picks the workspace");
 	for (const [key, label, noun, ids] of [
 		["res", "Resource", "resource", resources],
 		["env", "Environment", "environment", environments],
 	] as const) {
 		const value = params.get(key);
 		if (value === null) continue;
-		if (selectedWorkspace === "") drop(key, label, `pick a workspace to filter by ${noun}`);
+		if (system) drop(key, label, `only an organization's audit log filters by ${noun}`);
+		else if (selectedWorkspace === "") drop(key, label, `pick a workspace in the navbar to filter by ${noun}`);
 		else if (ids !== undefined && !ids.includes(value)) drop(key, label, `no ${noun} with this name`);
 	}
 	return { search: params.toString(), dropped };
