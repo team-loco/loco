@@ -1339,31 +1339,38 @@ func (o *observed) userSDKConfiguration(t *testing.T) {
 func (o *observed) traceSampling(t *testing.T) {
 	w, dir, file, host, resourceID := o.w, o.dir, o.file, o.host, o.resourceID
 	service := file.Services[otelApp]
-	service.Observability = &locofile.Observability{InjectOtel: new(true), TraceSampling: new(int32(0))}
+	service.Observability = &locofile.Observability{InjectOtel: new(true), TraceSampling: new(int32(100))}
 	service.Env = nil
 	file.Services[otelApp] = service
 	platform.WriteLocoFile(t, dir, file)
 	w.MustLoco(t, dir, "infra", "apply", "--yes", "--wait")
 	env := containerEnv(t, w, resourceID)
-	if env["OTEL_TRACES_SAMPLER"] != "parentbased_traceidratio" || env["OTEL_TRACES_SAMPLER_ARG"] != "0" {
+	if env["OTEL_TRACES_SAMPLER"] != "parentbased_traceidratio" || env["OTEL_TRACES_SAMPLER_ARG"] != "1" {
 		t.Fatalf("sampler environment %q %q", env["OTEL_TRACES_SAMPLER"], env["OTEL_TRACES_SAMPLER_ARG"])
 	}
-	unsampled := "/unsampled-" + platform.RandomHex(6)
-	if status, err := gatewayStatus(t.Context(), host, unsampled, ""); err != nil || status != http.StatusOK {
-		t.Fatalf("the request without a trace: HTTP %d (%v)", status, err)
+	// The chart's gateway-wide rate is 10 percent, so five traced requests in five show the route's policy applies.
+	const requests = 5
+	spanNames := make([]string, 0, requests)
+	for range requests {
+		path := "/sampled-" + platform.RandomHex(6)
+		if status, err := gatewayStatus(t.Context(), host, path, ""); err != nil || status != http.StatusOK {
+			t.Fatalf("request %s without a trace: HTTP %d (%v)", path, status, err)
+		}
+		spanNames = append(spanNames, "'GET "+path+"'")
 	}
-	sampled := "/sampled-" + platform.RandomHex(6)
-	traceparent := "00-" + platform.RandomHex(16) + "-" + platform.RandomHex(8) + "-" + sampledTraceFlags
-	if status, err := gatewayStatus(t.Context(), host, sampled, traceparent); err != nil || status != http.StatusOK {
-		t.Fatalf("the request with a sampled trace: HTTP %d (%v)", status, err)
-	}
-	spans := "SELECT count() FROM otel_traces WHERE ResourceId = '%s' AND SpanName = 'GET %s'"
-	waitCount(t, "the caller-sampled trace", fmt.Sprintf(spans, resourceID, sampled),
-		func(count int) bool { return count > 0 })
-	count, err := p.ClickHouseCount(t.Context(), fmt.Sprintf(spans, resourceID, unsampled))
-	if err != nil || count != 0 {
-		t.Errorf("traceSampling 0 kept %d spans of a request without a trace (%v)", count, err)
-	}
+	waitCount(
+		t,
+		"a gateway span and an application span for every request",
+		fmt.Sprintf(
+			"SELECT count(DISTINCT TraceId) FROM otel_traces WHERE ResourceId = '%[1]s' AND ScopeName != '%[2]s' "+
+				"AND TraceId IN (SELECT TraceId FROM otel_traces WHERE ResourceId = '%[1]s' "+
+				"AND ScopeName = '%[2]s' AND SpanName IN (%[3]s))",
+			resourceID,
+			fixtureScope,
+			strings.Join(spanNames, ", "),
+		),
+		func(count int) bool { return count == requests },
+	)
 }
 
 func (o *observed) injectionDisabled(t *testing.T) {
