@@ -24,10 +24,9 @@
 10 update_toast_ui
 9 status_badge_ui
 8 activity_drawer_ui
-8 tokens_ui
+4 token_access_ui
 7 oidc_ui
 6 workspace_settings_ui
 5 outside_changes_ui
 17 identity_ui
-4 cli_device_ui
 40 settings_ui

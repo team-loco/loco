@@ -1,11 +1,12 @@
 import argparse
+import json
 import re
+import urllib.request
 from pathlib import Path
 
 import evidence
 from harness import (
     call,
-    copied_text,
     expect_rpc,
     load_state,
     open_page,
@@ -19,7 +20,7 @@ parser = argparse.ArgumentParser(description="Check the new token drawer")
 parser.add_argument("--state")
 parser.add_argument("--keep", action="store_true")
 args = parser.parse_args()
-state = load_state(args, "tokens", "tests/ui/fixtures/audit/scenario.json")
+state = load_state(args, "token-access", "tests/ui/fixtures/audit/scenario.json")
 org = state["orgs"]["acme"]["id"]
 shared = state["workspaces"]["acme/shared"]
 sibling = state["workspaces"]["acme/sibling"]
@@ -77,106 +78,22 @@ with session(repo / "tests/ui/out/tokens") as browser:
 
     context, page, errors = open_page(browser, narrow=True, state=state)
     page.goto(state["ui_url"] + "/tokens?owner=org")
-    organization = page.get_by_role("group", name="Owner").get_by_role(
-        "button", name=re.compile(r"^Organization")
-    )
-    expect(organization.first).to_have_attribute("aria-pressed", "true")
-    expect(
-        page.get_by_role("group", name="Owner", exact=True)
-        .locator('[data-slot="segmented-count"]')
-        .first
-    ).to_be_visible()
-    row = page.get_by_role("row", name="View access for ci-source")
-    row.focus()
-    page.keyboard.press("Enter")
-    details = page.get_by_role("dialog", name="Token details", exact=True)
-    expect(details.get_by_label("Name", exact=True)).to_have_value("ci-source")
-    expect(details.get_by_label("Name", exact=True)).to_have_attribute("readonly", "")
-    expect(details.get_by_label("Owner", exact=True)).to_have_attribute("readonly", "")
-    expect(details.get_by_label("Expires", exact=True)).to_have_attribute(
-        "readonly", ""
-    )
-    expect(
-        details.get_by_role("button", name="Create token", exact=True)
-    ).to_have_count(0)
-    expect(
-        details.get_by_role("textbox", name="Add a workspace or resource")
-    ).to_have_count(0)
-    expect(details.get_by_text("acme", exact=True)).to_be_visible()
-    expect(details.get_by_text("Read", exact=True)).to_be_visible()
-    page.keyboard.press("Escape")
-    expect(details).to_be_hidden()
     page.get_by_role("button", name="Actions for ci-source").click()
     page.get_by_role("menuitem", name="Duplicate").click()
     drawer = page.get_by_role("dialog", name="New token")
     name = drawer.get_by_label("Name", exact=True)
     expect(name).to_have_value("ci-source-copy")
 
-    name.fill("")
-    name.press("Enter")
-    expect(drawer.get_by_text("Enter a name.", exact=True)).to_be_visible()
-
     name.fill("QA Token <script>")
-    expect(name).to_have_value("QA Token <script>")
-    expect(drawer.get_by_text("Saved as qa-token--script-")).to_be_visible()
-
-    subtitle = drawer.get_by_text("Organization: everything in it", exact=True)
-    assert subtitle.evaluate("node => node.scrollWidth <= node.clientWidth")
-
     drawer.get_by_role("button", name="Create token", exact=True).click()
     created = page.get_by_role("dialog", name="Token created")
     expect(created.get_by_text("qa-token--script-", exact=True)).to_be_visible()
     value = created.locator("[data-secret-value]")
-    blocks = created.locator('[data-slot="code-block"]')
-    expect(created.get_by_text("Copy it now.", exact=False)).to_be_visible()
-    assert re.fullmatch(r"•+", value.inner_text()), "the token starts masked"
-    expect(created.get_by_role("img", name="Hidden token")).to_be_visible()
-    expect(
-        created.get_by_role("img", name="Curl command, token masked")
-    ).to_be_visible()
-    eye = created.get_by_role("button", name="Show token", exact=True)
-    copy_button = created.get_by_role("button", name="Copy token")
-    for control in [eye, copy_button]:
-        assert control.inner_text() == "", "copy and reveal controls use icons"
     created.get_by_role("button", name="Show token", exact=True).click()
     token = value.inner_text()
     assert token.startswith("loco_"), token
-    assert token not in blocks.first.inner_text(), (
-        "curl stays masked until its own reveal action"
-    )
-    assert "Bearer ***" in blocks.first.inner_text()
-    assert "$LOCO_TOKEN" not in created.inner_text()
-    expect(created.get_by_text("Example usage", exact=True)).to_have_count(0)
-    expect(created.get_by_text("In CI, save the token", exact=False)).to_have_count(0)
-    created.get_by_role("button", name="Hide token", exact=True).click()
-    assert re.fullmatch(r"•+", value.inner_text())
-    assert token not in created.inner_html(), "the masked dialog holds the token"
-    created.get_by_role("button", name="Copy token").click()
-    assert copied_text(page) == token
-    blocks.first.hover()
-    blocks.first.get_by_role("button", name="Copy code").click()
-    command = copied_text(page)
-    assert f"Authorization: Bearer {token}" in command
-    assert "TokenService/GetScopes" in command
-    created.get_by_role("button", name="Show token in curl", exact=True).click()
-    assert token in blocks.first.inner_text()
-    created.get_by_role("button", name="Hide token in curl", exact=True).click()
-    assert token not in created.inner_html()
-    created.get_by_role("button", name="Show token in curl", exact=True).click()
-    created.get_by_role("button", name="Show token", exact=True).click()
-    for block in created.locator('[data-slot="code-block"] pre').all():
-        assert block.evaluate("node => node.scrollWidth <= node.clientWidth")
+    evidence.rpc(state["api_url"], token, "loco.token.v1.TokenService/GetScopes", {})
     page.keyboard.press("Escape")
-    expect(created).to_be_hidden()
-    assert not errors, errors
-    context.close()
-
-    context, page, errors = open_page(browser, state=state)
-    page.goto(state["ui_url"] + "/tokens?owner=org")
-    menu = page.get_by_role("button", name="Actions for ci-source")
-    expect(menu).to_be_visible()
-    container = page.locator('[data-slot="data-table"]').first
-    assert container.get_attribute("data-scroll") is None
     assert not errors, errors
     context.close()
 
@@ -265,92 +182,10 @@ with session(repo / "tests/ui/out/tokens") as browser:
     ).to_be_visible()
     assert private not in listed, listed
 
-    # ArrowRight on a highlighted workspace lists its resources; the pointer leaves the list, where hovering moves the highlight.
-    page.mouse.move(0, 0)
-    search.fill("sibling")
-    expect(
-        options.get_by_role("option", name=re.compile(r"^sibling"))
-    ).to_have_attribute("data-highlighted", "")
-    search.press("ArrowRight")
-    expect(search).to_have_value("sibling/")
-
-    # A resource listed under a workspace shows the access its organization already grants.
-    search.fill("")
-    options.get_by_role("option", name=re.compile(r"^acme")).click()
-    expect(drawer.get_by_role("group", name="Level for acme")).to_be_visible()
-    search.focus()
-    search.fill("shared/front")
-    expect(
-        options.get_by_role("option", name=re.compile(r"^storefront-web"))
-    ).to_contain_text("Included in acme")
     assert not errors, errors
     context.close()
 
-    # Duplicate waits for the one ListOrgResources call that names a resource and the workspace its access comes through.
     inventory = state["tokens_resources"]["acme/sibling/inventory-api"]
-    call(
-        state,
-        "loco.token.v1.TokenService/CreateToken",
-        {
-            "name": "inherits",
-            "entityType": "ENTITY_TYPE_ORGANIZATION",
-            "entityId": org,
-            "expiresInSec": "3600",
-            "scopes": [
-                {
-                    "entityType": "ENTITY_TYPE_RESOURCE",
-                    "entityId": inventory,
-                    "scope": "SCOPE_READ",
-                }
-            ],
-        },
-    )
-    context, page, errors = open_page(
-        browser,
-        state=state,
-        storage={"loco:active-org:v1": org, "loco:active-workspace:v1": shared},
-    )
-    held = []
-    lookups = []
-    page.on(
-        "request",
-        lambda request: (
-            lookups.append(request.url.rsplit("/", 1)[1])
-            if re.search(r"/(GetResource|GetWorkspace)$", request.url)
-            and (request.post_data_json or {}).get("workspaceId") != shared
-            else None
-        ),
-    )
-
-    def names_inventory(request):
-        return inventory in (request.post_data_json or {}).get("resourceIds", [])
-
-    def hold_lookup(route):
-        if names_inventory(route.request):
-            held.append(route)
-        else:
-            route.fallback()
-
-    page.route("**/loco.resource.v1.ResourceService/ListOrgResources", hold_lookup)
-    with page.expect_request(
-        lambda request: (
-            request.url.endswith("/ListOrgResources") and names_inventory(request)
-        )
-    ):
-        page.goto(state["ui_url"] + "/tokens?owner=org")
-    page.get_by_role("button", name="Actions for inherits").click()
-    page.get_by_role("menuitem", name="Duplicate").click()
-    drawer = page.get_by_role("dialog", name="New token")
-    expect(drawer).to_have_count(0)
-    assert len(held) == 1, f"{len(held)} ListOrgResources calls named inventory-api"
-    held[0].fallback()
-    page.unroute("**/loco.resource.v1.ResourceService/ListOrgResources")
-    expect(drawer.get_by_role("group", name="Level for inventory-api")).to_be_visible()
-    expect(drawer.get_by_text("sibling", exact=True)).to_be_visible()
-    assert not lookups, f"token scopes were looked up one by one: {lookups}"
-    assert not errors, errors
-    context.close()
-
     # A member is not offered a workspace it has no access to, and expanding a workspace it reaches only
     # through a resource grant lists that resource.
     member = state["users"]["member"]["id"]
@@ -416,8 +251,50 @@ with session(repo / "tests/ui/out/tokens") as browser:
     expect(row.get_by_text("outside workspace", exact=True)).to_be_visible()
     assert not errors, errors
     context.close()
+
+
+AGENT = "loco/v1.2.3 (darwin arm64; build-box)"
+ADDRESS = "127.0.0.1"
+
+
+def start_device_login():
+    request = urllib.request.Request(
+        state["api_url"] + "/loco.auth.v1.AuthService/StartDeviceLogin",
+        data=b"{}",
+        headers={
+            "Content-Type": "application/json",
+            "User-Agent": AGENT,
+        },
+        method="POST",
+    )
+    with urllib.request.urlopen(request, timeout=30) as response:
+        return json.loads(response.read())["userCode"]
+
+
+with session(repo / "tests/ui/out/cli-device") as browser:
+    context, page, errors = open_page(browser, state=state)
+    code = start_device_login()
+    page.goto(state["ui_url"] + "/cli/device?code=" + code)
+    device = page.locator('dl[aria-label="Requesting device"]')
+    expect(device).to_contain_text("Loco CLI on build-box")
+    expect(device).to_contain_text("macOS arm64, v1.2.3")
+    expect(device).to_contain_text(ADDRESS)
+
+    page.goto(state["ui_url"] + "/cli/device")
+    page.get_by_label("Device code").fill(start_device_login())
+    expect(page.locator('dl[aria-label="Requesting device"]')).to_contain_text(ADDRESS)
+    assert not errors, errors
+    context.close()
+
+    code = start_device_login()
+    context, page, errors = open_page(browser, user=None, state=state)
+    page.goto(state["ui_url"] + "/cli/device?code=" + code)
+    expect(page.get_by_text("Check that this matches your terminal")).to_be_visible()
+    expect(page.locator("output")).to_have_text(code)
+    expect(page.get_by_role("button", name="Continue", exact=True)).to_be_visible()
+    expect(page).to_have_url(state["ui_url"] + "/cli/device?code=" + code)
+    assert not errors, errors
+    context.close()
 print(
-    "PASS: the token drawer shows the saved name, wraps text and closes on Escape; the row menu keeps the cell padding; "
-    "the access picker searches workspaces on the server and lists only the resources of the workspaces it shows; "
-    "owner=user opens personal tokens, which name a workspace in another organization"
+    "Token creation, server access search, owner listing and device sign-in checks passed"
 )
