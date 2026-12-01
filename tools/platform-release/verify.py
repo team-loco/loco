@@ -195,6 +195,7 @@ def main():
                 "gateway chart rendered CRD management resources despite independent CRD ownership"
             )
         cp_values = {
+            "platformTelemetry": {"region": "release-test-region"},
             "certManager": {
                 "issuer": {
                     "email": "ops@example.test",
@@ -252,6 +253,12 @@ def main():
         expected_cp_images = {
             f"{images[name].split('@')[0]}:sha-{FIXTURE_COMMIT}@{FIXTURE_DIGEST}"
             for name in ("api", "obs-proxy", "ui")
+        } | {
+            run(
+                "yq",
+                ".gateway.tracing.collector.image",
+                "charts/loco-control-plane/values.yaml",
+            )
         }
         if cp_images != expected_cp_images:
             raise RuntimeError(
