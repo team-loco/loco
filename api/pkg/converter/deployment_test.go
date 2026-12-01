@@ -3,8 +3,6 @@ package converter
 import (
 	"testing"
 
-	"google.golang.org/protobuf/proto"
-
 	"github.com/team-loco/loco/api/pkg/servicedefaults"
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
 	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
@@ -140,39 +138,5 @@ func TestObservabilityUsesResourceSettingsAndExplicitDeploymentOverrides(t *test
 		if got := ProtoToServiceDeploymentSpec(merged).Observability.InjectOtel; got != inject {
 			t.Fatalf("pod SDK injection=%v want=%v", got, inject)
 		}
-	}
-}
-
-func TestMergeDeploymentSpecHealthCheck(t *testing.T) {
-	stored := &deploymentv1.HealthCheckConfig{Path: "/stored"}
-	requested := &deploymentv1.HealthCheckConfig{Path: "/requested"}
-	resource := &resourcev1.ResourceSpec{Spec: &resourcev1.ResourceSpec_Service{Service: &resourcev1.ServiceSpec{
-		Regions:     map[string]*resourcev1.RegionTarget{testRegion: {Enabled: true}},
-		HealthCheck: stored,
-	}}}
-	for name, tc := range map[string]struct {
-		port         *int32
-		health, want *deploymentv1.HealthCheckConfig
-	}{
-		"service inherits stored check":              {port: new(int32(8080)), want: stored},
-		"service uses requested check":               {port: new(int32(8080)), health: requested, want: requested},
-		"worker skips stored check":                  {},
-		"worker keeps explicit check for validation": {health: requested, want: requested},
-	} {
-		t.Run(name, func(t *testing.T) {
-			request := &deploymentv1.DeploymentSpec{
-				Spec: &deploymentv1.DeploymentSpec_Service{Service: &deploymentv1.ServiceDeploymentSpec{
-					Port:        tc.port,
-					HealthCheck: tc.health,
-				}},
-			}
-			merged, err := MergeDeploymentSpec(resource, request, []string{testRegion}, servicedefaults.Defaults{})
-			if err != nil {
-				t.Fatal(err)
-			}
-			if got := merged.GetService().GetHealthCheck(); !proto.Equal(got, tc.want) {
-				t.Fatalf("health check = %v, want %v", got, tc.want)
-			}
-		})
 	}
 }

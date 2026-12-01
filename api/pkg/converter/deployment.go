@@ -117,6 +117,7 @@ func MergeDeploymentSpec(
 	}
 
 	healthCheck := requestServiceSpec.GetHealthCheck()
+	// A deployment without a port runs no health check.
 	if healthCheck == nil && requestServiceSpec.Port != nil {
 		healthCheck = resourceServiceSpec.GetHealthCheck()
 	}

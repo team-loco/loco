@@ -57,6 +57,7 @@ func TestCreateDeploymentHealthCheck(t *testing.T) {
 			t.Parallel()
 			f := newDeployFixture(t)
 			seedDeployment(t, f, checkedRegionSpec)
+			f.addDomain(t, testDomain)
 			service := imageService()
 			service.HealthCheck = tc.health
 			if tc.worker {

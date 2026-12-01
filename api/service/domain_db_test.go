@@ -345,14 +345,31 @@ func TestDomainRenameNotifiesTheAgentAndPreservesPlacementSettings(t *testing.T)
 func TestAddingTheFirstDomainUpdatesAPrivatePlacement(t *testing.T) {
 	t.Parallel()
 	f := newDeployFixture(t)
-	if _, err := createTestDeployment(t, f, sameRegionSpec); err != nil {
+	other := f.addOtherRegionCluster(t)
+	seedDeployment(t, f, domainsTwoRegionSpec)
+	worker := imageService()
+	worker.Port = nil
+	if _, err := deployService(t, f, worker); err != nil {
+		t.Fatal(err)
+	}
+	before := f.placement(t, f.clusterID)
+	request := healthRequest(f, f.envID, imageService(), false)
+	request.Regions = []string{otherRegion}
+	if _, err := deployRequest(t, f, request); err != nil {
 		t.Fatal(err)
 	}
 	client := newDomainClient(t, f)
 	if err := client.add(testDomain); err != nil {
 		t.Fatal(err)
 	}
-	route := desiredPayload(t, f).AppSpec.ServiceSpec.Routing
+	if after := f.placement(t, f.clusterID); !reflect.DeepEqual(before, after) {
+		t.Fatal("adding a domain changed the worker placement")
+	}
+	payload, err := decodePlacement(f.placement(t, other))
+	if err != nil {
+		t.Fatal(err)
+	}
+	route := payload.AppSpec.ServiceSpec.Routing
 	if route == nil || route.HostName != testDomain || route.PathPrefix != "/" ||
 		route.IdleTimeout != testIdleTimeout {
 		t.Fatalf("route = %+v", route)

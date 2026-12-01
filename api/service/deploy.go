@@ -480,11 +480,13 @@ func (r placementRenderer) applicationSpec(
 		appSpec.ServiceSpec = &locoControllerV1.ServiceSpec{
 			Deployment: converter.ProtoToServiceDeploymentSpec(deploymentSpec),
 			Resources:  converter.ProtoToResourcesSpec(target),
-			Routing: converter.ProtoToRoutingSpec(
+		}
+		if deploymentService.Port != nil {
+			appSpec.ServiceSpec.Routing = converter.ProtoToRoutingSpec(
 				deploymentRouting(deploymentService),
 				r.hostname,
 				r.defaults,
-			),
+			)
 		}
 		policy, policyErr := deploymentFailurePolicy(deploymentService.GetFailurePolicy())
 		if policyErr != nil {

@@ -445,6 +445,9 @@ func (s *DomainServer) refreshDomainRouting(
 			return errPlacementNotService
 		}
 		service := payload.AppSpec.ServiceSpec
+		if service.Deployment.Port == nil {
+			continue
+		}
 		if service.Routing == nil && hostname == "" {
 			continue
 		}
