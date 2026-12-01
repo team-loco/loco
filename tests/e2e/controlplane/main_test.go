@@ -17,6 +17,7 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	"sigs.k8s.io/yaml"
 
+	"github.com/team-loco/loco/internal/downloadretry"
 	"github.com/team-loco/loco/tests/e2e/platform"
 )
 
@@ -46,10 +47,13 @@ func setup(ctx context.Context) error {
 		if err := platform.ReadYAML(c.Path("charts", upstream.release+".yaml"), &chart); err != nil {
 			return err
 		}
-		if _, err := c.Helm(ctx, "upgrade", "--install", upstream.release, chart.Chart,
-			"--repo", chart.Repository, "--version", chart.Version,
-			"--namespace", upstream.namespace, "--create-namespace", "--set", upstream.set,
-			"--wait=legacy", "--timeout", installTimeout.String()); err != nil {
+		if err := downloadretry.Do(ctx, func() error {
+			_, err := c.Helm(ctx, "upgrade", "--install", upstream.release, chart.Chart,
+				"--repo", chart.Repository, "--version", chart.Version,
+				"--namespace", upstream.namespace, "--create-namespace", "--set", upstream.set,
+				"--wait=legacy", "--timeout", installTimeout.String())
+			return err
+		}); err != nil {
 			return err
 		}
 	}
