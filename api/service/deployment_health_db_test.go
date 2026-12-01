@@ -44,9 +44,11 @@ func TestCreateDeploymentHealthCheck(t *testing.T) {
 	for name, tc := range map[string]struct {
 		health       *deploymentv1.HealthCheckConfig
 		remove       bool
+		worker       bool
 		wantDeployed *deploymentv1.HealthCheckConfig
 		wantResource *deploymentv1.HealthCheckConfig
 	}{
+		"worker skips the stored check":   {worker: true, wantResource: storedHealthCheck()},
 		"omitted inherits the resource's": {wantDeployed: storedHealthCheck(), wantResource: storedHealthCheck()},
 		"set runs the requested one":      {health: requested, wantDeployed: requested, wantResource: storedHealthCheck()},
 		"removed runs none and forgets":   {remove: true},
@@ -57,6 +59,9 @@ func TestCreateDeploymentHealthCheck(t *testing.T) {
 			seedDeployment(t, f, checkedRegionSpec)
 			service := imageService()
 			service.HealthCheck = tc.health
+			if tc.worker {
+				service.Port = nil
+			}
 			created, err := deployRequest(t, f, healthRequest(f, f.envID, service, tc.remove))
 			if err != nil {
 				t.Fatalf("create deployment: %v", err)

@@ -117,7 +117,7 @@ func MergeDeploymentSpec(
 	}
 
 	healthCheck := requestServiceSpec.GetHealthCheck()
-	if healthCheck == nil {
+	if healthCheck == nil && requestServiceSpec.Port != nil {
 		healthCheck = resourceServiceSpec.GetHealthCheck()
 	}
 	observability := observabilityconfig.Resolve(
