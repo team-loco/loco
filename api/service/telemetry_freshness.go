@@ -11,13 +11,6 @@ import (
 	"github.com/team-loco/loco/internal/systemtenant"
 )
 
-const (
-	// freshnessClockSkew is how far ahead of the API's clock a stored metric's time may be and still count.
-	freshnessClockSkew = 5 * time.Minute
-	// freshnessStaleIntervals is how many collection intervals without a new metric make a cluster stale.
-	freshnessStaleIntervals = 3
-)
-
 // ListTelemetryFreshness reports when Loco last stored system telemetry from the control plane and every
 // cluster not removed, or from the one cluster the request names.
 func (s *ClusterAdminServer) ListTelemetryFreshness(
@@ -38,7 +31,7 @@ func (s *ClusterAdminServer) ListTelemetryFreshness(
 		}
 	}
 	only := canonicalID(req.GetClusterId())
-	latest, err := s.clickhouse.ClusterFreshness(ctx, only, freshnessClockSkew)
+	latest, err := s.clickhouse.ClusterFreshness(ctx, only)
 	if err != nil {
 		return nil, err
 	}
@@ -50,8 +43,7 @@ func (s *ClusterAdminServer) ListTelemetryFreshness(
 		cluster := &clusterv1.ClusterFreshness{ClusterId: id}
 		if freshness, ok := latest[id]; ok {
 			cluster.LastReceivedAt = timestamppb.New(freshness.At)
-			cluster.Stale = freshness.Interval > 0 &&
-				time.Since(freshness.At) > freshnessStaleIntervals*freshness.Interval
+			cluster.Stale = freshness.Stale(time.Now())
 		}
 		response.Clusters = append(response.Clusters, cluster)
 	}

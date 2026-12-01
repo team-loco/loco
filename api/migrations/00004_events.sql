@@ -358,6 +358,22 @@ CREATE TRIGGER audit_log_enqueue_webhooks_insert
 AFTER INSERT ON audit_log
 FOR EACH ROW EXECUTE FUNCTION audit_log_enqueue_webhooks();
 
+CREATE TYPE alert_state AS ENUM ('pending', 'firing');
+
+-- Installation alerts whose condition holds, one row per label set; resolving an alert deletes its row.
+CREATE TABLE alerts (
+    fingerprint TEXT PRIMARY KEY,
+    id UUID NOT NULL UNIQUE DEFAULT uuidv7(),
+    labels JSONB NOT NULL,
+    state alert_state NOT NULL DEFAULT 'pending',
+    value DOUBLE PRECISION NOT NULL,
+    summary TEXT NOT NULL,
+    -- When the condition started holding, and when the alert fired after holding for the pending duration.
+    active_at TIMESTAMPTZ NOT NULL,
+    fired_at TIMESTAMPTZ,
+    CONSTRAINT alerts_fired CHECK ((state = 'firing') = (fired_at IS NOT NULL))
+);
+
 -- +goose StatementBegin
 -- The region an event names: its region, or its regions joined.
 CREATE FUNCTION event_region (data JSONB) RETURNS TEXT LANGUAGE sql IMMUTABLE AS $$
@@ -371,7 +387,7 @@ $$;
 CREATE FUNCTION event_severity (type TEXT) RETURNS TEXT LANGUAGE sql IMMUTABLE AS $$
   SELECT CASE
     WHEN type IN ('build.failed', 'deployment.failed', 'deployment.crashed', 'cron.run.failed') THEN 'error'
-    WHEN type IN ('resource.degraded', 'cron.run.missed') THEN 'warning'
+    WHEN type IN ('resource.degraded', 'cron.run.missed', 'alert.firing') THEN 'warning'
     ELSE 'normal'
   END
 $$;
@@ -396,6 +412,8 @@ CREATE FUNCTION event_title (type TEXT, data JSONB) RETURNS TEXT LANGUAGE sql IM
       WHEN 'build.canceled' THEN 'Build canceled'
       WHEN 'cron.run.failed' THEN 'Cron run failed'
       WHEN 'cron.run.missed' THEN 'Cron run missed'
+      WHEN 'alert.firing' THEN 'Alert firing'
+      WHEN 'alert.resolved' THEN 'Alert resolved'
       ELSE type
     END
     || CASE
@@ -409,6 +427,8 @@ $$;
 -- +goose StatementEnd
 
 -- +goose Down
+DROP TABLE IF EXISTS alerts;
+DROP TYPE IF EXISTS alert_state;
 DROP VIEW IF EXISTS webhook_delivery_results;
 DROP TABLE IF EXISTS webhook_deliveries;
 DROP FUNCTION IF EXISTS webhook_deliveries_enqueue();

@@ -14,7 +14,12 @@ import (
 
 const listEnvSeparator = ","
 
-var errNegative = errors.New("must not be negative")
+const maxPercent = 100
+
+var (
+	errNegative = errors.New("must not be negative")
+	errPercent  = errors.New("must be a percentage from 1 to 100")
+)
 
 func listEnv(name string) []string {
 	raw := envconfig.String(name, "")
@@ -45,6 +50,14 @@ func positiveInt32Env(name string, fallback int32) int32 {
 	value := envconfig.Int32(name, fallback)
 	if value <= 0 {
 		panic(fmt.Errorf("%s %d %w", name, value, envconfig.ErrNotPositive))
+	}
+	return value
+}
+
+func percentEnv(name string, fallback int32) int32 {
+	value := envconfig.Int32(name, fallback)
+	if value <= 0 || value > maxPercent {
+		panic(fmt.Errorf("%s %d %w", name, value, errPercent))
 	}
 	return value
 }

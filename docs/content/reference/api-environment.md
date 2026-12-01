@@ -180,6 +180,19 @@ A dashboard sign-in, `loco login` and `loco login --device` keep their state in 
 | `WEBHOOK_RETRY_DELAYS` | `30s,2m,10m,1h,6h,24h` | Comma-separated waits between delivery attempts. |
 | `WEBHOOK_ALLOW_PRIVATE_NETWORKS` | `false` | Allow workspace webhooks to use `http` URLs and deliver to private, loopback and link-local addresses. |
 
+## Installation alerts
+
+See [installation alerts](../operations/alerts.md) for the rules these thresholds set.
+
+| Variable | Default | Effect |
+| --- | --- | --- |
+| `LOCO_ALERT_PENDING_FOR` | `5m` | How long a condition holds before its alert fires. |
+| `LOCO_ALERT_COLLECTOR_QUEUE_PERCENT` | `80` | Fill of a collector's export queue, in percent of its capacity, that alerts. |
+| `LOCO_ALERT_POD_LIMIT_PERCENT` | `90` | CPU or memory use of a Loco pod, in percent of its limit, that alerts. |
+| `LOCO_ALERT_AGENT_RECONNECTS` | `3` | Sync stream reconnects of one agent within 5 minutes that alert. |
+| `LOCO_ALERT_CLICKHOUSE_DISK_PERCENT` | `85` | Share of a ClickHouse disk in use, in percent, that alerts. |
+| `LOCO_ALERT_POSTGRES_CONNECTIONS_PERCENT` | `80` | Connections open to the database server, in percent of `max_connections`, that alerts. |
+
 ## CLI and dashboard
 
 `ConfigService.GetConfig` returns these to the CLI and the dashboard.

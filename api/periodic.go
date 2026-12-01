@@ -8,6 +8,7 @@ import (
 	"github.com/riverqueue/river"
 	"github.com/riverqueue/river/rivertype"
 
+	"github.com/team-loco/loco/api/alerts"
 	"github.com/team-loco/loco/api/audit"
 	"github.com/team-loco/loco/api/events"
 	genDb "github.com/team-loco/loco/api/gen/db"
@@ -29,6 +30,8 @@ const (
 	placementWindowInterval = 10 * time.Minute
 	// storeMetricsInterval is how often one replica samples the health of PostgreSQL and ClickHouse.
 	storeMetricsInterval = time.Minute
+	// alertsInterval is how often one replica evaluates the installation alerts.
+	alertsInterval = time.Minute
 )
 
 // periodicInsertOpts queues no run of a job while another waits, runs or awaits a retry.
@@ -54,6 +57,7 @@ type housekeeping struct {
 	images           *sweepers.ImageSweeper
 	registry         *sweepers.RegistrySweeper
 	stores           *storemetrics.Collector
+	alerts           *alerts.Evaluator
 }
 
 // schedule adds each job's worker to workers and returns the jobs' schedules.
@@ -74,6 +78,7 @@ func (h housekeeping) schedule(workers *river.Workers, ac *APIConfig) []*river.P
 		}),
 		every[placementWindowSweepArgs](workers, placementWindowInterval, h.placementWindows.Run),
 		every[clusterSilenceSweepArgs](workers, ac.HeartbeatInterval, h.clusterSilence.Run),
+		every[alertsArgs](workers, alertsInterval, h.alerts.Run),
 	}
 	if h.sources != nil {
 		jobs = append(jobs, every[sourceSweepArgs](workers, ac.SourceSweep.Interval, h.sources.Run))
@@ -167,3 +172,7 @@ func (registrySweepArgs) Kind() string { return "registry_credential_sweep" }
 type storeMetricsArgs struct{}
 
 func (storeMetricsArgs) Kind() string { return "store_metrics" }
+
+type alertsArgs struct{}
+
+func (alertsArgs) Kind() string { return "installation_alerts" }

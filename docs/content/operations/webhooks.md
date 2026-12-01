@@ -60,6 +60,7 @@ Operational events:
 | Builds | `build.created`, `build.started`, `build.succeeded`, `build.failed`, `build.canceled` |
 | Clusters | `cluster.silent`, `cluster.recovered`, `cluster.health_changed` |
 | Cron jobs | `cron.run.failed`, `cron.run.missed` |
+| Installation alerts | `alert.firing`, `alert.resolved`; install webhooks only, see [installation alerts](alerts.md) |
 
 Audit actions:
 

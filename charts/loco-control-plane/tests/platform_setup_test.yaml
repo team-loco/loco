@@ -61,6 +61,22 @@ tests:
       - contains:
           path: spec.template.spec.containers[0].env
           content: {name: AUDIT_RETENTION, value: 2160h}
+  - it: passes the alert thresholds the values set
+    template: templates/api-deployment.yaml
+    set:
+      api.alerts.pendingFor: 10m
+      api.alerts.clickhouseDiskPercent: 90
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: LOCO_ALERT_PENDING_FOR, value: 10m}
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: LOCO_ALERT_CLICKHOUSE_DISK_PERCENT, value: '90'}
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content: {name: LOCO_ALERT_POD_LIMIT_PERCENT}
+          any: true
   - it: passes the default region the values name
     template: templates/api-deployment.yaml
     set:

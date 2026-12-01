@@ -93,6 +93,7 @@ type Querier interface {
 	CreateWorkspaceWebhook(ctx context.Context, arg CreateWorkspaceWebhookParams) (Webhook, error)
 	DeleteAPITokenByHash(ctx context.Context, tokenHash string) error
 	DeleteAPITokenByNameAndEntity(ctx context.Context, arg DeleteAPITokenByNameAndEntityParams) error
+	DeleteAlert(ctx context.Context, fingerprint string) error
 	DeleteAppliedPlacement(ctx context.Context, arg DeleteAppliedPlacementParams) (int64, error)
 	DeleteClusterHeartbeat(ctx context.Context, clusterID uuid.UUID) error
 	DeleteClusterRegistryCredentials(ctx context.Context, clusterID uuid.UUID) error
@@ -138,6 +139,7 @@ type Querier interface {
 	// Ends the Run now requests a removed placement never started; its cluster no longer runs them.
 	FinishUnstartedCronRuns(ctx context.Context, placementID uuid.UUID) error
 	FinishWebhookDelivery(ctx context.Context, arg FinishWebhookDeliveryParams) (int64, error)
+	FireAlert(ctx context.Context, arg FireAlertParams) error
 	// Counts a repeat on the principal's denied record of the same action and target from the last minute.
 	FoldDeniedAuditRecord(ctx context.Context, arg FoldDeniedAuditRecordParams) (int64, error)
 	GetAPIToken(ctx context.Context, tokenHash string) (GetAPITokenRow, error)
@@ -235,6 +237,7 @@ type Querier interface {
 	ListActiveBuildSourceKeys(ctx context.Context, keys []string) ([]string, error)
 	ListAdminClusters(ctx context.Context) ([]ListAdminClustersRow, error)
 	ListAdminRegions(ctx context.Context) ([]ListAdminRegionsRow, error)
+	ListAlerts(ctx context.Context) ([]Alert, error)
 	ListAllocationResources(ctx context.Context, arg ListAllocationResourcesParams) ([]ListAllocationResourcesRow, error)
 	ListAllocationWorkspaces(ctx context.Context, arg ListAllocationWorkspacesParams) ([]ListAllocationWorkspacesRow, error)
 	ListAuditPrincipals(ctx context.Context, ids []uuid.UUID) ([]AuditPrincipal, error)
@@ -345,6 +348,7 @@ type Querier interface {
 	ListWorkspaceWebhooks(ctx context.Context, workspaceID uuid.UUID) ([]Webhook, error)
 	ListWorkspacesForUser(ctx context.Context, arg ListWorkspacesForUserParams) ([]ListWorkspacesForUserRow, error)
 	ListWorkspacesInOrg(ctx context.Context, arg ListWorkspacesInOrgParams) ([]ListWorkspacesInOrgRow, error)
+	LockAlerts(ctx context.Context, lockKey int64) error
 	LockAssignableCluster(ctx context.Context, id uuid.UUID) (LockAssignableClusterRow, error)
 	LockBuild(ctx context.Context, id uuid.UUID) (Build, error)
 	LockBuildImageForDelete(ctx context.Context, id uuid.UUID) (*time.Time, error)
@@ -412,6 +416,8 @@ type Querier interface {
 	NextRegionNumber(ctx context.Context, prefix string) (int32, error)
 	NotifyClusterPlacements(ctx context.Context, clusterID string) error
 	NotifyDeploymentActivity(ctx context.Context, deploymentID string) error
+	// Records that an alert's condition holds: a new alert starts pending at now; a known one takes the new value.
+	ObserveAlert(ctx context.Context, arg ObserveAlertParams) (Alert, error)
 	OpenPlacementWindow(ctx context.Context, arg OpenPlacementWindowParams) error
 	OpenRollout(ctx context.Context, arg OpenRolloutParams) error
 	OrgAdminHasNoActiveSuccessor(ctx context.Context, arg OrgAdminHasNoActiveSuccessorParams) (bool, error)

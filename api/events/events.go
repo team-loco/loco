@@ -38,6 +38,8 @@ const (
 	ClusterHealthChanged = "cluster.health_changed"
 	CronRunFailed        = "cron.run.failed"
 	CronRunMissed        = "cron.run.missed"
+	AlertFiring          = "alert.firing"
+	AlertResolved        = "alert.resolved"
 )
 
 // Types lists every operational event type name.
@@ -61,6 +63,8 @@ var Types = []string{
 	ClusterHealthChanged,
 	CronRunFailed,
 	CronRunMissed,
+	AlertFiring,
+	AlertResolved,
 }
 
 const (
@@ -97,6 +101,7 @@ const (
 	SubjectWebhook     = "webhook"
 	SubjectInvitation  = "invitation"
 	SubjectCronRun     = "cron_run"
+	SubjectAlert       = "alert"
 )
 
 const (

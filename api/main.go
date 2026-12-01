@@ -33,6 +33,7 @@ import (
 	"go.opentelemetry.io/otel/metric"
 	"google.golang.org/protobuf/types/known/durationpb"
 
+	"github.com/team-loco/loco/api/alerts"
 	"github.com/team-loco/loco/api/auth"
 	"github.com/team-loco/loco/api/authz"
 	"github.com/team-loco/loco/api/db"
@@ -438,6 +439,7 @@ func newDeps(
 		queries:          queries,
 		placementWindows: sweepers.NewPlacementWindowSweeper(pool),
 		clusterSilence:   sweepers.NewClusterSilenceSweeper(pool, clusterSilentAfter),
+		alerts:           alerts.New(pool, clickhouse, ac.Alerts),
 		sources:          sourceSweeper,
 		images:           imageSweeper,
 		registry:         registrySweeper,
