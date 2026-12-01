@@ -17029,7 +17029,7 @@
             "type": "string",
             "title": "metric_name",
             "minLength": 1,
-            "description": "Metric name to query (e.g., \"k8s.pod.cpu.usage\", \"k8s.pod.memory.working_set\").\n k8s.pod.cpu.limit.utilization and k8s.pod.memory.limit.utilization are a pod's CPU usage and\n memory working set divided by the sum of its containers' latest limits; pods without a limit\n return no points, and neither metric takes sum_pods or rate."
+            "description": "Metric name; k8s.pod.{cpu,memory}.limit.utilization divide pod usage by summed container limits."
           },
           "intervalSeconds": {
             "type": "integer",

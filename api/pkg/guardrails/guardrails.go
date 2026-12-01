@@ -56,7 +56,8 @@ func ValidateMetricsRequest(req *observabilityv1.QueryMetricsRequest) error {
 	if err := validateCanonicalIDs(req.GetWorkspaceId(), req.GetEnvironmentId(), req.GetResourceIds()); err != nil {
 		return err
 	}
-	if clickhouse.IsLimitUtilization(req.GetMetricName()) && (req.GetSumPods() || req.GetAggregation() == "rate") {
+	pooled := req.GetSumPods() || req.GetAggregation() == "rate"
+	if pooled && clickhouse.IsLimitUtilization(req.GetMetricName()) {
 		return fmt.Errorf("%w: %s", errPodUtilization, req.GetMetricName())
 	}
 	return validateQueryTimeRange(req.GetStartTime(), req.GetEndTime())

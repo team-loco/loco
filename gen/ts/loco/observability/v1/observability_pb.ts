@@ -841,10 +841,7 @@ export type QueryMetricsRequest = Message<"loco.observability.v1.QueryMetricsReq
   endTime?: Timestamp | undefined;
 
   /**
-   * Metric name to query (e.g., "k8s.pod.cpu.usage", "k8s.pod.memory.working_set").
-   * k8s.pod.cpu.limit.utilization and k8s.pod.memory.limit.utilization are a pod's CPU usage and
-   * memory working set divided by the sum of its containers' latest limits; pods without a limit
-   * return no points, and neither metric takes sum_pods or rate.
+   * Metric name; k8s.pod.{cpu,memory}.limit.utilization divide pod usage by summed container limits.
    *
    * @generated from field: string metric_name = 5;
    */
@@ -998,10 +995,7 @@ export type QueryMetricsRequestJson = {
   endTime?: TimestampJson;
 
   /**
-   * Metric name to query (e.g., "k8s.pod.cpu.usage", "k8s.pod.memory.working_set").
-   * k8s.pod.cpu.limit.utilization and k8s.pod.memory.limit.utilization are a pod's CPU usage and
-   * memory working set divided by the sum of its containers' latest limits; pods without a limit
-   * return no points, and neither metric takes sum_pods or rate.
+   * Metric name; k8s.pod.{cpu,memory}.limit.utilization divide pod usage by summed container limits.
    *
    * @generated from field: string metric_name = 5;
    */

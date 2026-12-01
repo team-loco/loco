@@ -269,10 +269,7 @@ message QueryMetricsRequest {
   // End of time range (inclusive).
   google.protobuf.Timestamp end_time = 4 [(buf.validate.field).required = true];
 
-  // Metric name to query (e.g., "k8s.pod.cpu.usage", "k8s.pod.memory.working_set").
-  // k8s.pod.cpu.limit.utilization and k8s.pod.memory.limit.utilization are a pod's CPU usage and
-  // memory working set divided by the sum of its containers' latest limits; pods without a limit
-  // return no points, and neither metric takes sum_pods or rate.
+  // Metric name; k8s.pod.{cpu,memory}.limit.utilization divide pod usage by summed container limits.
   string metric_name = 5 [(buf.validate.field).string.min_len = 1];
 
   // Aggregation window in seconds (e.g., 60 for 1-minute buckets).
