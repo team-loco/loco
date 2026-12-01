@@ -178,21 +178,7 @@ WHERE resource_id=$1 AND cluster_id=$2 AND NOT desired_deleted`, id, p.ClusterID
 			return nil
 		},
 	)
-	if _, err := p.DB.Exec(t.Context(), `UPDATE placement_windows
-SET placed_at = NOW() - interval '3 days', removed_at = NOW() - interval '2 days'
-WHERE environment_id=$1 AND cluster_id=$2`, previewID, p.ClusterID); err != nil {
-		t.Fatal(err)
-	}
-	platform.Eventually(t, 2*time.Minute, "expired preview namespace removed", func(ctx context.Context) error {
-		exists, err := p.Exists(ctx, "namespace", previewNamespace)
-		if err != nil {
-			return err
-		}
-		if exists {
-			return fmt.Errorf("preview namespace %s remains", previewNamespace)
-		}
-		return nil
-	})
+	requireEnvironmentNamespacePruned(t, previewID, previewNamespace)
 	if after := environmentPodRestarts(t, w.Namespace, workload); !maps.Equal(beforeDeletion, after) {
 		t.Fatalf("preview deletion changed production pods/restarts: before=%v after=%v", beforeDeletion, after)
 	}
@@ -216,6 +202,25 @@ WHERE environment_id=$1 AND cluster_id=$2`, previewID, p.ClusterID); err != nil 
 		current.Status.ReadyReplicas != 2 {
 		t.Fatalf("preview deletion changed production: %+v", current.Status)
 	}
+}
+
+func requireEnvironmentNamespacePruned(t *testing.T, environmentID, namespace string) {
+	t.Helper()
+	if _, execErr := p.DB.Exec(t.Context(), `UPDATE placement_windows
+SET placed_at = NOW() - interval '3 days', removed_at = NOW() - interval '2 days'
+WHERE environment_id=$1 AND cluster_id=$2`, environmentID, p.ClusterID); execErr != nil {
+		t.Fatal(execErr)
+	}
+	platform.Eventually(t, 2*time.Minute, "expired preview namespace removed", func(ctx context.Context) error {
+		exists, lookupErr := p.Exists(ctx, "namespace", namespace)
+		if lookupErr != nil {
+			return lookupErr
+		}
+		if exists {
+			return fmt.Errorf("preview namespace %s remains", namespace)
+		}
+		return nil
+	})
 }
 
 func environmentConfiguration(t *testing.T, id, environmentID string) *resourcev1.ResourceEnvironment {
