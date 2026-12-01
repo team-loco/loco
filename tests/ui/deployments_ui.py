@@ -49,8 +49,6 @@ with session(out) as browser:
     expect(page).to_have_url(re.compile(r"/resources\?.*sort=size\.desc"))
     page.go_back()
     expect(allocated).to_contain_text("GiB memory")
-    assert not errors, errors
-    context.close()
     # Full history uses real ListDeployments responses and synthetic stored deployments.
     hour_id = str(uuid.uuid4())
     failure_id = str(uuid.uuid4())
@@ -108,7 +106,6 @@ with session(out) as browser:
             }
         ],
     )["acme/shared/hour-old-history"]
-    context, page, errors = open_page(browser, state=state)
     page.goto(base + "?env=production")
     card = page.get_by_role("region", name="Deployments", exact=True)
     expect(card.get_by_role("row").filter(has_text=hour_id[-8:])).to_be_visible()

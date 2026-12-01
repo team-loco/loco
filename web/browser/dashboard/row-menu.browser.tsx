@@ -22,7 +22,7 @@ import { envResource } from "@/pages/dashboard/useDashboardData";
 
 import { FakeApi, renderApp } from "../fixture";
 
-import { dashboardApi, longName, setup } from "./dashboard-fixture";
+import { dashboardApi, desktop, longName, resourcesTable, setup } from "./dashboard-fixture";
 
 const environmentId = "env-production";
 const workspaceId = "wks-1";
@@ -32,13 +32,7 @@ const running = create(DeploymentSchema, {
 	resourceId: "res-svc-1",
 	environmentId,
 	createdAt: timestampFromDate(new Date("2026-11-01T10:00:00Z")),
-	placements: [
-		create(DeploymentPlacementSchema, {
-			region: "us-west",
-			live: true,
-			status: PlacementStatus.RUNNING,
-		}),
-	],
+	placements: [create(DeploymentPlacementSchema, { region: "us-west", live: true, status: PlacementStatus.RUNNING })],
 });
 
 const failed = create(DeploymentSchema, {
@@ -46,13 +40,7 @@ const failed = create(DeploymentSchema, {
 	resourceId: "res-svc-1",
 	environmentId,
 	createdAt: timestampFromDate(new Date("2026-11-02T10:00:00Z")),
-	placements: [
-		create(DeploymentPlacementSchema, {
-			region: "us-west",
-			live: false,
-			status: PlacementStatus.FAILED,
-		}),
-	],
+	placements: [create(DeploymentPlacementSchema, { region: "us-west", live: false, status: PlacementStatus.FAILED })],
 });
 
 const resource = create(ResourceSchema, {
@@ -89,13 +77,7 @@ test("a cancelled restart sends nothing and reopening it at once restarts once",
 	const api = new FakeApi()
 		.on(TokenService, {
 			getScopes: () => ({
-				scopes: [
-					{
-						scope: Scope.WRITE,
-						entityType: EntityType.WORKSPACE,
-						entityId: workspaceId,
-					},
-				],
+				scopes: [{ scope: Scope.WRITE, entityType: EntityType.WORKSPACE, entityId: workspaceId }],
 			}),
 		})
 		.on(DeploymentService, { createDeployment: () => ({}) });
@@ -134,12 +116,10 @@ test("a cancelled restart sends nothing and reopening it at once restarts once",
 test("the dashboard row menu identifies its resource, confirms restart with a toast and navigates to scaling", async () => {
 	const { api, router } = await setup(
 		"dashboard",
-		[1280, 900],
+		desktop,
 		dashboardApi().on(DeploymentService, { createDeployment: () => ({}) }),
 	);
-	const action = page
-		.getByRole("table", { name: "Resources", exact: true })
-		.getByRole("button", { name: `Actions for ${longName}`, exact: true });
+	const action = resourcesTable().getByRole("button", { name: `Actions for ${longName}`, exact: true });
 	await action.click();
 	const menu = page.getByRole("menu");
 	await expect.element(menu.getByText(longName, { exact: true })).toBeVisible();

@@ -27,6 +27,9 @@ import { Resources } from "@/pages/Resources";
 
 import { FakeApi, renderConsole } from "../fixture";
 
+export const desktop = [1280, 900] as const;
+export const resourcesTable = () => page.getByRole("table", { name: "Resources", exact: true });
+
 export const longName = "responsive-resource-with-a-deliberately-long-name";
 export const lastName = "responsive-second-resource";
 export const resources = [longName, lastName].map((name, i) =>
@@ -67,20 +70,10 @@ export const deployments = resources.map((resource, i) =>
 			spec: {
 				case: "service",
 				value: {
-					build: {
-						type: "image",
-						image: "registry.example.com/responsive/application:production",
-					},
+					build: { type: "image", image: "registry.example.com/responsive/application:production" },
 					port: 8080,
 					observability: { injectOtel: true },
-					regions: {
-						"us-ca-1": {
-							cpu: "100m",
-							memory: "128Mi",
-							minReplicas: 1,
-							maxReplicas: 1,
-						},
-					},
+					regions: { "us-ca-1": { cpu: "100m", memory: "128Mi", minReplicas: 1, maxReplicas: 1 } },
 				},
 			},
 		},
@@ -97,23 +90,13 @@ const records = resources.map((resource, i) =>
 		resourceId: resource.id,
 		environmentId: "env-1",
 		target: { type: "resource", id: resource.id, name: resource.name },
-		principal: {
-			type: "user",
-			id: "user-1",
-			name: "Application operator",
-			email: "operator@acme.example.test",
-		},
+		principal: { type: "user", id: "user-1", name: "Application operator", email: "operator@acme.example.test" },
 		occurredAt: timestampFromMs(Date.now() - 60_000),
 	}),
 );
 export const base = "/org/org-1/wks/wks-1";
 export const views = {
-	dashboard: {
-		ui: <Dashboard />,
-		route: base,
-		path: "/org/:orgId/wks/:workspaceId",
-		table: "Resources",
-	},
+	dashboard: { ui: <Dashboard />, route: base, path: "/org/:orgId/wks/:workspaceId", table: "Resources" },
 	resources: {
 		ui: <Resources />,
 		route: `${base}/resources`,
@@ -126,19 +109,12 @@ export const views = {
 		path: "/org/:orgId/wks/:workspaceId/resource/:resourceId",
 		table: "Deployments",
 	},
-	audit: {
-		ui: <Audit />,
-		route: "/org/org-1/audit",
-		path: "/org/:orgId/audit",
-		table: "Audit events",
-	},
+	audit: { ui: <Audit />, route: "/org/org-1/audit", path: "/org/:orgId/audit", table: "Audit events" },
 };
 
 export function dashboardApi() {
 	const api = new FakeApi()
-		.on(UserService, {
-			whoAmI: () => ({ user: { id: "user-1", name: "Owner" } }),
-		})
+		.on(UserService, { whoAmI: () => ({ user: { id: "user-1", name: "Owner" } }) })
 		.on(TokenService, {
 			getScopes: () => ({
 				scopes: [Scope.READ, Scope.WRITE, Scope.ADMIN].map((scope) => ({
@@ -161,32 +137,18 @@ export function dashboardApi() {
 					effectiveRetention: { logDays: 7, metricDays: 7, traceDays: 7 },
 				},
 			}),
-			listOrgWorkspaces: () => ({
-				workspaces: [{ id: "wks-1", orgId: "org-1", name: "shared" }],
-			}),
+			listOrgWorkspaces: () => ({ workspaces: [{ id: "wks-1", orgId: "org-1", name: "shared" }] }),
 		})
 		.on(EnvironmentService, {
 			listEnvironments: () => ({
-				environments: [
-					{
-						id: "env-1",
-						workspaceId: "wks-1",
-						slug: "production",
-						name: "production",
-					},
-				],
+				environments: [{ id: "env-1", workspaceId: "wks-1", slug: "production", name: "production" }],
 			}),
 		})
 		.on(ConfigService, {
 			getConfig: () => ({
 				historyRetention: { events: { seconds: 604800n } },
 				systemRetentionDays: 7,
-				serviceDefaults: {
-					cpu: "100m",
-					memory: "128Mi",
-					minReplicas: 1,
-					maxReplicas: 1,
-				},
+				serviceDefaults: { cpu: "100m", memory: "128Mi", minReplicas: 1, maxReplicas: 1 },
 			}),
 		})
 		.on(ResourceService, {
@@ -194,9 +156,7 @@ export function dashboardApi() {
 				resources: request.type === ResourceType.CRON || request.query !== "" ? [] : resources,
 				totalCount: request.type === ResourceType.CRON ? 0 : 2,
 			}),
-			getResource: (request) => ({
-				resource: resources.find((resource) => resource.id === request.key.value),
-			}),
+			getResource: (request) => ({ resource: resources.find((resource) => resource.id === request.key.value) }),
 			getEnvironmentAllocation: () => ({}),
 			listRegions: () => ({ regions: [] }),
 		})
@@ -211,18 +171,10 @@ export function dashboardApi() {
 			}),
 			queryDeploymentBuckets: () => ({ buckets: [] }),
 		})
-		.on(EventService, {
-			listEvents: () => ({ events: [] }),
-			async *streamEvents() {},
-		})
-		.on(ObservabilityService, {
-			queryMetrics: () => ({ series: [] }),
-			queryRequestMetrics: () => ({ buckets: [] }),
-		})
+		.on(EventService, { listEvents: () => ({ events: [] }), async *streamEvents() {} })
+		.on(ObservabilityService, { queryMetrics: () => ({ series: [] }), queryRequestMetrics: () => ({ buckets: [] }) })
 		.on(SecretService, { listSecrets: () => ({ secrets: [] }) })
-		.on(AuditService, {
-			listAudit: () => ({ records, totalCount: records.length }),
-		});
+		.on(AuditService, { listAudit: () => ({ records, totalCount: records.length }) });
 	return api;
 }
 

@@ -6,10 +6,14 @@ import { ResourceService } from "@gen/loco/resource/v1/resource_pb";
 import { WorkspaceService } from "@gen/loco/workspace/v1/workspace_pb";
 import { expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
-import { dashboardApi, setup } from "./dashboard-fixture";
+import { dashboardApi, desktop, setup } from "./dashboard-fixture";
 
-const desktop = [1280, 900] as const;
 const ranges = () => page.getByRole("group", { name: "Time range", exact: true });
+const rangeLabels = () =>
+	ranges()
+		.getByRole("button")
+		.elements()
+		.map((element) => element.textContent);
 const allocated = () => page.getByRole("group", { name: /^Allocated: / });
 const allocation = {
 	cpuMillicores: 8000n,
@@ -57,14 +61,7 @@ test("summary help and ranges work, keyboard focus reveals the remaining allocat
 		await userEvent.keyboard("{Escape}");
 		await expect.element(dialog).not.toBeInTheDocument();
 	}
-	await expect
-		.poll(() =>
-			ranges()
-				.getByRole("button")
-				.elements()
-				.map((element) => element.textContent),
-		)
-		.toEqual(["24h", "7d", "30d"]);
+	await expect.poll(rangeLabels).toEqual(["24h", "7d", "30d"]);
 	await expect
 		.poll(() =>
 			api
@@ -133,14 +130,7 @@ for (const [days, requested, available] of [
 ] as const) {
 	test(`${String(days)}-day retention removes an invalid range and uses the permitted metric interval`, async () => {
 		const { api, router } = await setup("dashboard", desktop, apiForDays(days), `?env=production&range=${requested}`);
-		await expect
-			.poll(() =>
-				ranges()
-					.getByRole("button")
-					.elements()
-					.map((element) => element.textContent),
-			)
-			.toEqual([...available]);
+		await expect.poll(rangeLabels).toEqual([...available]);
 		await expect.poll(() => new URLSearchParams(router.state.location.search).has("range")).toBe(false);
 		await expect
 			.element(ranges().getByRole("button", { name: "24h", exact: true }))

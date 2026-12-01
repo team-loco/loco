@@ -1,11 +1,11 @@
 import { expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 
-import { lastName, longName, setup, views } from "./dashboard-fixture";
+import { lastName, longName, resourcesTable, setup, views } from "./dashboard-fixture";
 
 test("at 390px a mouse wheel reaches the last row actions and opens that resource activity", async () => {
 	const { router } = await setup();
-	const table = page.getByRole("table", { name: "Resources", exact: true });
+	const table = resourcesTable();
 	const action = table.getByRole("button", { name: /^Actions for / }).last();
 	await expect.element(action).toHaveAccessibleName(`Actions for ${lastName}`);
 	const scroller = table.element().parentElement;
@@ -26,7 +26,7 @@ test("at 390px a mouse wheel reaches the last row actions and opens that resourc
 
 test("at 390px a resource name reveals its full text in a tooltip", async () => {
 	await setup("resources");
-	await page.getByRole("table").getByText(longName, { exact: true }).first().hover();
+	await resourcesTable().getByText(longName, { exact: true }).first().hover();
 	await expect.poll(() => document.querySelector('[data-slot="tooltip-content"]')?.textContent).toBe(longName);
 	const tooltip = document.querySelector('[data-slot="tooltip-content"]');
 	if (tooltip === null) throw new Error("The resource name tooltip did not open");

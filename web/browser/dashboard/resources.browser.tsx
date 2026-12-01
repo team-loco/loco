@@ -5,14 +5,11 @@ import { EnvironmentService } from "@gen/loco/environment/v1/environment_pb";
 import { expect, test, vi } from "vitest";
 import { page } from "vitest/browser";
 import { draftsKey } from "@/lib/drafts";
-import { dashboardApi, deployments, longName, resources, setup } from "./dashboard-fixture";
-
-const desktop = [1280, 900] as const;
-const table = () => page.getByRole("table", { name: "Resources", exact: true });
+import { dashboardApi, deployments, desktop, longName, resources, resourcesTable, setup } from "./dashboard-fixture";
 
 test("the dashboard bounds history and bucket queries and shows resource-relative deployment times", async () => {
 	const { api } = await setup("dashboard", desktop);
-	await expect.element(table().getByRole("row").filter({ hasText: longName })).toMatchTextContent(/1h ago$/);
+	await expect.element(resourcesTable().getByRole("row").filter({ hasText: longName })).toMatchTextContent(/1h ago$/);
 	await expect.element(page.getByText("now", { exact: true })).not.toBeInTheDocument();
 	await expect
 		.poll(() =>
@@ -45,7 +42,7 @@ test("a saved draft opens from its dashboard row menu", async () => {
 		]),
 	);
 	const { router } = await setup("dashboard", desktop);
-	await table().getByRole("button", { name: "Actions for draft-api", exact: true }).click();
+	await resourcesTable().getByRole("button", { name: "Actions for draft-api", exact: true }).click();
 	await page.getByRole("menuitem", { name: "Open draft", exact: true }).click();
 	await expect.poll(() => new URLSearchParams(router.state.location.search).get("draft")).toBe("draft-1");
 	await expect.element(page.getByRole("dialog", { name: "draft-api", exact: true })).toBeVisible();
@@ -55,7 +52,7 @@ test("clearing a no-match filter restores the dashboard resources", async () => 
 	const { router } = await setup("dashboard", desktop, dashboardApi(), "?env=production&q=zzz-none");
 	await expect.element(page.getByText("Nothing matches “zzz-none”.", { exact: false })).toBeVisible();
 	await page.getByRole("button", { name: "Clear filters", exact: true }).last().click();
-	await expect.element(table().getByRole("link", { name: longName, exact: true })).toBeVisible();
+	await expect.element(resourcesTable().getByRole("link", { name: longName, exact: true })).toBeVisible();
 	expect(new URLSearchParams(router.state.location.search).has("q")).toBe(false);
 });
 
@@ -72,7 +69,7 @@ test("resource-list failure retries the dashboard", async () => {
 	await expect.element(alert.getByRole("heading")).toHaveTextContent("Couldn’t load the dashboard");
 	failing = false;
 	await alert.getByRole("button", { name: "Retry", exact: true }).click();
-	await expect.element(table().getByRole("link", { name: longName, exact: true })).toBeVisible();
+	await expect.element(resourcesTable().getByRole("link", { name: longName, exact: true })).toBeVisible();
 });
 
 test("deployment-card failure copies its scope and retries without losing resources", async () => {
@@ -94,7 +91,7 @@ test("deployment-card failure copies its scope and retries without losing resour
 		failing = false;
 		await alert.getByRole("button", { name: "Retry", exact: true }).click();
 		await expect.element(card.getByRole("table", { name: "Deployments", exact: true })).toBeVisible();
-		await expect.element(table()).toBeVisible();
+		await expect.element(resourcesTable()).toBeVisible();
 	} finally {
 		write.mockRestore();
 	}
