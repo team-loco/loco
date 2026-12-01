@@ -156,3 +156,23 @@ func TestLocalClustersShareLocal1(t *testing.T) {
 		t.Fatalf("local region = %v, want both clusters", region)
 	}
 }
+
+func TestRegionsSurviveClusterDeletion(t *testing.T) {
+	t.Parallel()
+	f := newRegionFixture(t)
+	first := f.create(t, newRegionRequest("us", "ca"))
+	if _, err := f.pool.Exec(t.Context(), "DELETE FROM clusters WHERE id = $1", first.GetClusterId()); err != nil {
+		t.Fatal(err)
+	}
+	regions := f.list(t)
+	if regions[firstCalifornia] == nil {
+		t.Fatalf("regions = %v, want us-ca-1", regions)
+	}
+	if len(regions) != 1 || regions[firstCalifornia].GetClusterCount() != 0 {
+		t.Fatalf("regions = %v, want empty us-ca-1", regions)
+	}
+	second := f.create(t, newRegionRequest("us", "ca"))
+	if second.GetRegion() != secondCalifornia {
+		t.Fatalf("next region = %s, want %s", second.GetRegion(), secondCalifornia)
+	}
+}

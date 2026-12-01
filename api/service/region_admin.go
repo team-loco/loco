@@ -16,7 +16,7 @@ import (
 
 const localRegion = "local-1"
 
-var errRegionNotFound = rpcerr.NewCoded(connect.CodeNotFound, "region has no cluster")
+var errRegionNotFound = rpcerr.NewCoded(connect.CodeNotFound, "region not found")
 
 type RegionAdminServer struct {
 	queries genDb.Querier
@@ -45,9 +45,7 @@ func (s *RegionAdminServer) ListRegions(
 	return response, nil
 }
 
-// clusterRegion returns the region a new cluster joins: a region that has a cluster, local-1, or a
-// new region built from the request's country and subdivision. fresh reports that no cluster is in
-// it yet.
+// clusterRegion resolves a registered region or allocates a new code.
 func clusterRegion(
 	ctx context.Context,
 	qtx *genDb.Queries,
@@ -62,14 +60,14 @@ func clusterRegion(
 		return fmt.Sprintf("%s-%d", prefix, n), true, nil
 	}
 	code = req.GetRegion()
-	populated, err := qtx.RegionHasClusters(ctx, code)
+	exists, err := qtx.RegionExists(ctx, code)
 	if err != nil {
 		return "", false, fmt.Errorf("read region: %w", err)
 	}
-	if !populated && code != localRegion {
+	if !exists && code != localRegion {
 		return "", false, errRegionNotFound.Detail("%s", code)
 	}
-	return code, !populated, nil
+	return code, !exists, nil
 }
 
 func regionPrefix(spec *clusterv1.NewRegion) string {

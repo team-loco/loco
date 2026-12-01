@@ -87,7 +87,8 @@ func prepareRegionUpdate(t *testing.T) *deployFixture {
 	f.finishRollouts(t)
 	if _, err := f.pool.Exec(
 		t.Context(),
-		`UPDATE clusters SET region=$2 WHERE id=$1`,
+		`WITH seed_region AS (INSERT INTO regions (code) VALUES ($2) ON CONFLICT DO NOTHING)
+UPDATE clusters SET region=$2 WHERE id=$1`,
 		f.otherCluster,
 		otherRegion,
 	); err != nil {
@@ -267,6 +268,7 @@ func TestUpdateResourceRegionsValidatesAndChangesOnlyTheRequestedEnvironment(t *
 	targets, revision := regionTargets(t, f)
 	targets[otherRegion] = proto.CloneOf(targets[testRegion])
 	insert := `
+WITH seed_regions AS (INSERT INTO regions (code) VALUES ($1) ON CONFLICT DO NOTHING)
 INSERT INTO clusters(platforms, name,region,provider,is_active,is_default)
 VALUES(ARRAY['linux/amd64'], 'extra',$1,'kind',true,false) RETURNING id`
 	var extra uuid.UUID

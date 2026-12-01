@@ -48,7 +48,7 @@ func newResourceStatusFixture(t *testing.T) *resourceStatusFixture {
 	f.stagingCluster = f.otherCluster
 
 	row := f.pool.QueryRow(ctx, `
-WITH c AS (
+WITH seed_regions AS (INSERT INTO regions (code) VALUES ($1) ON CONFLICT DO NOTHING), c AS (
     INSERT INTO clusters (platforms, name, region, provider, is_active, is_default)
     VALUES (ARRAY['linux/amd64'], 'c3', $1, 'kind', true, true) RETURNING id
 )

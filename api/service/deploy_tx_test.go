@@ -102,7 +102,7 @@ func newDeployFixture(t *testing.T) *deployFixture {
 		Routing: &resourcev1.RoutingConfig{Port: new(int32(8080))},
 	})
 	row := pool.QueryRow(ctx, `
-WITH c AS (
+WITH seed_regions AS (INSERT INTO regions (code) VALUES ('us-ca-1') ON CONFLICT DO NOTHING), c AS (
     INSERT INTO clusters (platforms, name, region, provider, is_active, is_default)
     VALUES (ARRAY['linux/amd64'], 'c1', 'us-ca-1', 'kind', true, true) RETURNING id
 ), c2 AS (

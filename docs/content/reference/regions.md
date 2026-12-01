@@ -2,7 +2,7 @@
 title: "Regions"
 ---
 
-A region is a place Loco runs services. Each region has a code, such as `us-ca-1`. `loco.yaml`, `--region` flags, the dashboard and the worker chart's `global.region` name a region by its code. A region is the code its clusters carry; it exists while a cluster has it.
+A region is a place Loco runs services. Each region has a code, such as `us-ca-1`. `loco.yaml`, `--region` flags, the dashboard and the worker chart's `global.region` name a region by its code. The API stores regions separately from clusters. A region remains registered when its last cluster is deleted.
 
 ## Codes
 
@@ -12,13 +12,13 @@ The API builds a region's code when an operator registers the region's first clu
 locoadm cluster create --country us --subdivision ca --kube-context worker
 ```
 
-The code is `{country}-{subdivision}-{n}`. `--country` and `--subdivision` take lowercase letters and digits, so the code is a valid DNS label; the API checks them against no list. `n` is one more than the highest number the clusters of that country and subdivision use, so the first California region is `us-ca-1` and the next `us-ca-2`. Once every cluster of a region is deleted, its code can be built again.
+The code is `{country}-{subdivision}-{n}`. `--country` and `--subdivision` take lowercase letters and digits, so the code is a valid DNS label; the API checks them against no list. `n` is one more than the highest registered region number for that country and subdivision, so the first California region is `us-ca-1` and the next `us-ca-2`. Deleting clusters does not free their region codes.
 
 Each `locoadm cluster create --country --subdivision` creates a new region. Add a cluster to an existing region with `--region` and a `--name`: `locoadm cluster create --region us-ca-1 --name us-ca-1-b`. A region's first cluster takes the region code as its name when `--name` is omitted. A number separates regions in one state or province that fail independently; two clusters in one data center are one region with two clusters.
 
 `locoadm cluster create --local` uses the development region `local-1` for kind and Docker Desktop clusters.
 
-`locoadm region list` prints every region's code and cluster count; `loco region list` prints the regions an environment can deploy to. Each is `available`, `offline` when no cluster there has sent a heartbeat recently, or `full` when the cluster deploys land on has no room for one replica of the smallest size `GetConfig` allows. The dashboard shows a full region as a disabled region card marked Full, except for a resource already configured there, which can still remove it.
+`locoadm region list` prints every region's code and cluster count; `loco region list` prints the regions an environment can deploy to. The deployment list uses the same cluster selection as deploys: an active cluster that is not removed, is healthy, has a recent heartbeat and supports the application platform. The oldest eligible application cluster in each region receives deploys. A listed region is `available`, or `full` when that cluster has no room for one replica of the smallest size `GetConfig` allows. The dashboard shows a full region as a disabled region card marked Full, except for a resource already configured there, which can still remove it.
 
 ## Default region
 

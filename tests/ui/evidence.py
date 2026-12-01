@@ -1058,11 +1058,12 @@ def seed_fleet(state, clusters):
             "ARRAY[" + ",".join(q(d) for d in cluster.get("domains", [])) + "]::text[]"
         )
         statements = [
+            f"INSERT INTO regions(code) VALUES({q(cluster['region'])}) ON CONFLICT DO NOTHING;",
             "INSERT INTO clusters(id,name,region,provider,platforms,domains,is_active,is_default,"
             "removed_at,agent_version,agent_public_key,role) "
             f"VALUES({q(cluster_id)},{q(cluster['name'])},{q(cluster['region'])},'fixture',"
             f"ARRAY['linux/amd64'],{domains},{str(cluster.get('active', True)).lower()},false,"
-            f"{removed},{version},{key},{q(cluster.get('role', 'all'))});"
+            f"{removed},{version},{key},{q(cluster.get('role', 'all'))});",
         ]
         if "heartbeat_ago" in cluster:
             beat = f"NOW() - make_interval(secs => {int(cluster['heartbeat_ago'])})"
@@ -1128,6 +1129,7 @@ def cluster_row(
     q = sql_literal
     domain_array = "ARRAY[" + ",".join(q(domain) for domain in domains) + "]::text[]"
     return (
+        f"INSERT INTO regions(code) VALUES({q(region)}) ON CONFLICT DO NOTHING;"
         "INSERT INTO clusters(id,name,region,provider,platforms,domains,is_active,is_default) "
         f"VALUES({q(cluster_id)},{q(name or 'evidence-' + cluster_id)},{q(region)},'fixture',ARRAY['linux/amd64'],"
         f"{domain_array},true,{str(default).lower()});"

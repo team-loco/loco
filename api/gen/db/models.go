@@ -1399,6 +1399,10 @@ type ReferencedDeployment struct {
 	ID uuid.UUID `json:"id"`
 }
 
+type Region struct {
+	Code string `json:"code"`
+}
+
 type RegistryCredential struct {
 	ID          uuid.UUID  `json:"id"`
 	Kind        string     `json:"kind"`

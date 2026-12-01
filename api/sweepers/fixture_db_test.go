@@ -36,7 +36,7 @@ func newFixture(t *testing.T) *fixture {
 		requestedBy: dbtest.AuditRecord(t, pool, "build.requested"),
 	}
 	row := pool.QueryRow(f.ctx, `
-WITH u AS (
+WITH seed_regions AS (INSERT INTO regions (code) VALUES ('us-ca-1') ON CONFLICT DO NOTHING), u AS (
     INSERT INTO users (email) VALUES ('test@example.com') RETURNING id
 ), o AS (
     INSERT INTO organizations (name, created_by) SELECT 'org', id FROM u RETURNING id

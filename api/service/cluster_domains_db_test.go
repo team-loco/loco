@@ -60,6 +60,7 @@ func (f *deployFixture) setClusterDomains(t *testing.T, clusterID uuid.UUID, dom
 func (f *deployFixture) addRegionCluster(t *testing.T, domains ...string) {
 	t.Helper()
 	insert := `
+WITH seed_regions AS (INSERT INTO regions (code) VALUES ($2) ON CONFLICT DO NOTHING)
 INSERT INTO clusters (platforms, name, region, provider, is_active, is_default, domains)
 VALUES (ARRAY['linux/amd64'], $1, $2, 'kind', true, true, $3) RETURNING id`
 	served := append([]string{}, domains...)

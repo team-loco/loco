@@ -21,8 +21,9 @@ func (q *Queries) IsLiveRegion(ctx context.Context, region string) (bool, error)
 }
 
 const listAdminRegions = `-- name: ListAdminRegions :many
-SELECT region AS code, (count(*) FILTER (WHERE removed_at IS NULL))::int AS cluster_count
-FROM clusters GROUP BY region ORDER BY region
+SELECT r.code, (count(c.id) FILTER (WHERE c.removed_at IS NULL))::int AS cluster_count
+FROM regions r LEFT JOIN clusters c ON c.region = r.code
+GROUP BY r.code ORDER BY r.code
 `
 
 type ListAdminRegionsRow struct {
@@ -51,13 +52,10 @@ func (q *Queries) ListAdminRegions(ctx context.Context) ([]ListAdminRegionsRow, 
 }
 
 const nextRegionNumber = `-- name: NextRegionNumber :one
-
-SELECT (COALESCE(MAX(substring(region FROM '[0-9]+$')::int), 0) + 1)::int
-FROM clusters WHERE region ~ ('^' || $1::text || '-[0-9]+$')
+SELECT (COALESCE(MAX(substring(code FROM '[0-9]+$')::int), 0) + 1)::int
+FROM regions WHERE code ~ ('^' || $1::text || '-[0-9]+$')
 `
 
-// Regions are the region codes on cluster rows.
-// One more than the highest n of the clusters in {prefix}-{n} regions.
 func (q *Queries) NextRegionNumber(ctx context.Context, prefix string) (int32, error) {
 	row := q.db.QueryRow(ctx, nextRegionNumber, prefix)
 	var column_1 int32
@@ -65,13 +63,22 @@ func (q *Queries) NextRegionNumber(ctx context.Context, prefix string) (int32, e
 	return column_1, err
 }
 
-const regionHasClusters = `-- name: RegionHasClusters :one
-SELECT EXISTS (SELECT 1 FROM clusters WHERE region = $1)::boolean
+const regionExists = `-- name: RegionExists :one
+SELECT EXISTS (SELECT 1 FROM regions WHERE code = $1)::boolean
 `
 
-func (q *Queries) RegionHasClusters(ctx context.Context, region string) (bool, error) {
-	row := q.db.QueryRow(ctx, regionHasClusters, region)
+func (q *Queries) RegionExists(ctx context.Context, code string) (bool, error) {
+	row := q.db.QueryRow(ctx, regionExists, code)
 	var column_1 bool
 	err := row.Scan(&column_1)
 	return column_1, err
+}
+
+const upsertRegion = `-- name: UpsertRegion :exec
+INSERT INTO regions (code) VALUES ($1) ON CONFLICT (code) DO NOTHING
+`
+
+func (q *Queries) UpsertRegion(ctx context.Context, code string) error {
+	_, err := q.db.Exec(ctx, upsertRegion, code)
+	return err
 }

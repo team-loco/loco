@@ -451,22 +451,20 @@ func (q *Queries) GetBuildByID(ctx context.Context, id uuid.UUID) (Build, error)
 
 const getBuildCluster = `-- name: GetBuildCluster :one
 SELECT id FROM clusters JOIN cluster_heartbeats ON cluster_id = id
-WHERE is_active = true
+WHERE cluster_is_eligible(is_active, removed_at, health_status, last_heartbeat, $1::float8)
   AND role IN ('builds', 'all')
-  AND $1::text = ANY(platforms)
-  AND health_status = 'healthy'
-  AND last_heartbeat >= clock_timestamp() - make_interval(secs => $2::float8)
+  AND $2::text = ANY(platforms)
 ORDER BY created_at, id
 LIMIT 1
 `
 
 type GetBuildClusterParams struct {
-	Platform           string  `json:"platform"`
 	SilentAfterSeconds float64 `json:"silentAfterSeconds"`
+	Platform           string  `json:"platform"`
 }
 
 func (q *Queries) GetBuildCluster(ctx context.Context, arg GetBuildClusterParams) (uuid.UUID, error) {
-	row := q.db.QueryRow(ctx, getBuildCluster, arg.Platform, arg.SilentAfterSeconds)
+	row := q.db.QueryRow(ctx, getBuildCluster, arg.SilentAfterSeconds, arg.Platform)
 	var id uuid.UUID
 	err := row.Scan(&id)
 	return id, err

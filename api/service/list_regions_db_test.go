@@ -17,7 +17,8 @@ import (
 	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
 )
 
-const moveCluster = `UPDATE clusters SET region = $2 WHERE id = $1`
+const moveCluster = `WITH seed_region AS (INSERT INTO regions (code) VALUES ($2) ON CONFLICT DO NOTHING)
+UPDATE clusters SET region = $2 WHERE id = $1`
 
 func (f *deployFixture) markClusterUnhealthy(t *testing.T, clusterID uuid.UUID) {
 	t.Helper()
@@ -93,7 +94,7 @@ func TestListRegionsUsesTheSameEligibleClustersForEveryEnvironment(t *testing.T)
 	wantCode(t, err, connect.CodeNotFound)
 }
 
-func TestListRegionsReportsDegradedRegions(t *testing.T) {
+func TestListRegionsExcludesDegradedRegions(t *testing.T) {
 	t.Parallel()
 	f := newDeployFixture(t)
 	f.markClustersHealthy(t)
@@ -123,17 +124,15 @@ func TestListRegionsReportsDegradedRegions(t *testing.T) {
 		t.Fatalf("move degraded cluster to its own region: %v", err)
 	}
 	regions = listRegions(t, server, scopes, f.envID.String())
-	if len(regions) != 2 || regions[0].GetRegion() != testRegion ||
-		regions[1].GetRegion() != statusSecondRegion ||
-		regions[1].GetHealthStatus() != clusterHealthDegraded {
-		t.Fatalf("regions = %v, want the healthy region first and the degraded region second", regions)
+	if len(regions) != 1 || regions[0].GetRegion() != testRegion {
+		t.Fatalf("regions = %v, want only the healthy region", regions)
 	}
 
 	_, err := eligibleCluster(ctx, f.queries, statusSecondRegion, testClusterSilentAfter, testPlatform)
 	wantCode(t, err, connect.CodeFailedPrecondition)
 }
 
-func TestListRegionsReportsOfflineClusters(t *testing.T) {
+func TestListRegionsExcludesOfflineClusters(t *testing.T) {
 	t.Parallel()
 	f := newDeployFixture(t)
 	f.markClustersHealthy(t)
@@ -163,9 +162,8 @@ func TestListRegionsReportsOfflineClusters(t *testing.T) {
 	}
 	setHeartbeats(t, f.pool, time.Now().Add(-24*time.Hour), clusterHealthHealthy, f.clusterID)
 	regions = listRegions(t, server, scopes, f.envID.String())
-	if len(regions) != 2 || regions[1].GetRegion() != statusSecondRegion ||
-		regions[1].GetAvailability() != resourcev1.RegionAvailability_REGION_AVAILABILITY_OFFLINE {
-		t.Fatalf("regions = %v, want the offline region second", regions)
+	if len(regions) != 1 || regions[0].GetRegion() != testRegion {
+		t.Fatalf("regions = %v, want only the healthy region", regions)
 	}
 }
 

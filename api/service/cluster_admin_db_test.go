@@ -61,7 +61,9 @@ func TestClusterAdminHTTPRequiresSystemAdminForEveryChange(t *testing.T) {
 	a, ctx := f.api, t.Context()
 	a.machine.Cfg.MaxAPITokenDuration = time.Hour
 	var clusterID uuid.UUID
-	if err := a.pool.QueryRow(ctx, `INSERT INTO clusters (platforms, name, region, provider, is_active, is_default)
+	if err := a.pool.QueryRow(ctx, `
+WITH seed_regions AS (INSERT INTO regions (code) VALUES ('us-ca-1') ON CONFLICT DO NOTHING)
+INSERT INTO clusters (platforms, name, region, provider, is_active, is_default)
 VALUES (ARRAY['linux/amd64'], 'admin-test', 'us-ca-1', 'kubernetes', true, false) RETURNING id`).
 		Scan(&clusterID); err != nil {
 		t.Fatal(err)

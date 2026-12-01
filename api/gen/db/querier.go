@@ -269,7 +269,6 @@ type Querier interface {
 	// Returns each workspace's windows on the cluster that are open or closed after since,
 	// merged into non-overlapping intervals.
 	ListClusterPlacementWindows(ctx context.Context, arg ListClusterPlacementWindowsParams) ([]ListClusterPlacementWindowsRow, error)
-	ListClusterRegions(ctx context.Context, arg ListClusterRegionsParams) ([]ListClusterRegionsRow, error)
 	ListClusterWorkloads(ctx context.Context, clusterID uuid.UUID) ([]ListClusterWorkloadsRow, error)
 	// The cron jobs among resource_ids configured in the environment that the caller can read, with the
 	// record of their pause, the schedules of the versions placed in the region (every region when
@@ -420,8 +419,6 @@ type Querier interface {
 	MarkSilentClusters(ctx context.Context, silentAfterSeconds float64) ([]MarkSilentClustersRow, error)
 	MoveAccountEmail(ctx context.Context, arg MoveAccountEmailParams) (User, error)
 	NextPlacementRetry(ctx context.Context, clusterID uuid.UUID) (int64, error)
-	// Regions are the region codes on cluster rows.
-	// One more than the highest n of the clusters in {prefix}-{n} regions.
 	NextRegionNumber(ctx context.Context, prefix string) (int32, error)
 	NotifyClusterPlacements(ctx context.Context, clusterID string) error
 	NotifyDeploymentActivity(ctx context.Context, deploymentID string) error
@@ -468,7 +465,7 @@ type Querier interface {
 	// any silence mark.
 	RecordClusterHeartbeat(ctx context.Context, arg RecordClusterHeartbeatParams) (time.Time, error)
 	ReencryptSecrets(ctx context.Context, arg ReencryptSecretsParams) (int64, error)
-	RegionHasClusters(ctx context.Context, region string) (bool, error)
+	RegionExists(ctx context.Context, code string) (bool, error)
 	RemoveAllScopesForUserOnEntity(ctx context.Context, arg RemoveAllScopesForUserOnEntityParams) error
 	RemoveOrgMember(ctx context.Context, arg RemoveOrgMemberParams) error
 	RemoveResourceScopesForUserInWorkspace(ctx context.Context, arg RemoveResourceScopesForUserInWorkspaceParams) error
@@ -544,6 +541,7 @@ type Querier interface {
 	UpsertInstallWebhook(ctx context.Context, arg UpsertInstallWebhookParams) error
 	UpsertOrgLimitOverrides(ctx context.Context, arg UpsertOrgLimitOverridesParams) (OrgLimitOverride, error)
 	UpsertPlacement(ctx context.Context, arg UpsertPlacementParams) (UpsertPlacementRow, error)
+	UpsertRegion(ctx context.Context, code string) error
 	// A cron job's pause keeps the record of the action that started it; paused_by_audit_id names the
 	// action of this write.
 	UpsertResourceEnvironment(ctx context.Context, arg UpsertResourceEnvironmentParams) (ResourceEnvironment, error)
