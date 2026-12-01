@@ -39,7 +39,10 @@ async function setup(route = "/system/logs?live=0&range=6h", systemReader = true
 			timestamp: stamp(seconds),
 			level,
 			body,
-			resourceAttributes: { "service.name": component, "loco.cluster.id": cluster },
+			resourceAttributes: {
+				"service.name": component,
+				"loco.cluster.id": cluster,
+			},
 		}),
 	);
 	const spans = [
@@ -52,7 +55,10 @@ async function setup(route = "/system/logs?live=0&range=6h", systemReader = true
 			startTime: stamp(60),
 			durationNanos: 40_000_000n,
 			statusCode: "Ok",
-			resourceAttributes: { "service.name": "loco-api", "loco.cluster.id": "control-plane" },
+			resourceAttributes: {
+				"service.name": "loco-api",
+				"loco.cluster.id": "control-plane",
+			},
 		}),
 		create(TraceSpanSchema, {
 			traceId,
@@ -67,22 +73,49 @@ async function setup(route = "/system/logs?live=0&range=6h", systemReader = true
 		}),
 	];
 	const api = new FakeApi()
-		.on(UserService, { whoAmI: () => ({ user: { id: "user-reader", name: "Reader" } }) })
+		.on(UserService, {
+			whoAmI: () => ({ user: { id: "user-reader", name: "Reader" } }),
+		})
 		.on(TokenService, {
 			getScopes: () => ({
 				scopes: systemReader
 					? [{ entityType: EntityType.SYSTEM, scope: Scope.READ }]
-					: [{ entityType: EntityType.ORGANIZATION, entityId: "org-member", scope: Scope.READ }],
+					: [
+							{
+								entityType: EntityType.ORGANIZATION,
+								entityId: "org-member",
+								scope: Scope.READ,
+							},
+						],
 			}),
 		})
 		.on(OrgService, { listUserOrgs: () => ({ orgs: [] }) })
 		.on(ConfigService, {
-			getConfig: () => ({ systemRetentionDays: 7, historyRetention: { events: { seconds: 604800n } } }),
+			getConfig: () => ({
+				systemRetentionDays: 7,
+				historyRetention: { events: { seconds: 604800n } },
+			}),
 		})
 		.on(ClusterAdminService, {
-			listClusters: () => ({ clusters: [{ id: clusterId, name: "us-ca-1", region: "us-ca-1" }] }),
+			listClusters: () => ({
+				clusters: [{ id: clusterId, name: "us-ca-1", region: "us-ca-1" }],
+			}),
 			listTelemetryFreshness: () => ({
 				clusters: [{ clusterId: "control-plane", lastReceivedAt: stamp(30) }, { clusterId }],
+			}),
+			listOrgTelemetryStorage: () => ({
+				totalBytes: 10_000_000_000n,
+				orgs: [
+					{
+						orgId: "org-acme",
+						name: "Acme",
+						logBytes: 3_000_000_000n,
+						metricBytes: 900_000_000n,
+						traceBytes: 100_000_000n,
+					},
+					{ orgId: "", logBytes: 1_000_000_000n },
+					{ orgId: "org-gone", metricBytes: 20_000_000n },
+				],
 			}),
 		})
 		.on(ObservabilityService, {
@@ -95,7 +128,9 @@ async function setup(route = "/system/logs?live=0&range=6h", systemReader = true
 					return !isTraceQuery && matchesComponent;
 				}),
 			}),
-			queryLogBuckets: () => ({ buckets: [{ startTime: stamp(10), level: LogLevel.INFO, count: 1n }] }),
+			queryLogBuckets: () => ({
+				buckets: [{ startTime: stamp(10), level: LogLevel.INFO, count: 1n }],
+			}),
 			queryMetrics: (request) => {
 				const points = [
 					{ timestamp: stamp(900), value: 2 },
@@ -108,8 +143,17 @@ async function setup(route = "/system/logs?live=0&range=6h", systemReader = true
 					request.metricName === "pgxpool.acquired_connections" ? ["loco-api-0", "loco-api-1"] : ["loco-api-0"];
 				return {
 					series: byCluster
-						? clusters.map((id) => ({ labels: { "loco.cluster.id": id }, points }))
-						: pods.map((pod) => ({ labels: { "loco.cluster.id": "control-plane", "k8s.pod.name": pod }, points })),
+						? clusters.map((id) => ({
+								labels: { "loco.cluster.id": id },
+								points,
+							}))
+						: pods.map((pod) => ({
+								labels: {
+									"loco.cluster.id": "control-plane",
+									"k8s.pod.name": pod,
+								},
+								points,
+							})),
 				};
 			},
 			listTraces: () => ({
@@ -128,11 +172,18 @@ async function setup(route = "/system/logs?live=0&range=6h", systemReader = true
 			}),
 			queryTraceBuckets: () => ({
 				buckets: [],
-				total: { traceCount: 1n, errorCount: 0n, p50DurationNanos: 40_000_000n, p95DurationNanos: 40_000_000n },
+				total: {
+					traceCount: 1n,
+					errorCount: 0n,
+					p50DurationNanos: 40_000_000n,
+					p95DurationNanos: 40_000_000n,
+				},
 			}),
 			getTrace: () => ({ spans }),
 			async *tailLogs() {
-				yield await Promise.resolve({ event: { case: "heartbeat" as const, value: {} } });
+				yield await Promise.resolve({
+					event: { case: "heartbeat" as const, value: {} },
+				});
 			},
 		});
 	return await renderConsole(
@@ -146,7 +197,12 @@ async function setup(route = "/system/logs?live=0&range=6h", systemReader = true
 }
 
 function expectInstallation(scope: unknown) {
-	expect(scope).toMatchObject({ installation: true, workspaceId: "", environmentId: "", resourceIds: [] });
+	expect(scope).toMatchObject({
+		installation: true,
+		workspaceId: "",
+		environmentId: "",
+		resourceIds: [],
+	});
 }
 
 const telemetryMethods = [
@@ -227,7 +283,10 @@ test("system logs filter components and carry the range and filter to applicable
 		},
 	]);
 	// Each pod draws a line and each cluster's pool size a dashed one.
-	const connections = page.getByRole("region", { name: "Database connections", exact: true });
+	const connections = page.getByRole("region", {
+		name: "Database connections",
+		exact: true,
+	});
 	const curves = () => connections.element().querySelectorAll(".recharts-line-curve");
 	await expect.poll(() => curves().length).toBe(4);
 	expect([...curves()].filter((line) => (line.getAttribute("stroke-dasharray") ?? "") !== "")).toHaveLength(2);
@@ -246,7 +305,10 @@ test("cluster suggestions search names but send ingestion IDs, and clearing filt
 	const search = page.getByPlaceholder("Type @component or @cluster to filter");
 	await search.fill("@cluster:");
 	await expect.element(page.getByRole("option", { name: "@cluster:control-plane", exact: true })).toBeVisible();
-	const cluster = page.getByRole("option", { name: `@cluster:${clusterId} us-ca-1`, exact: true });
+	const cluster = page.getByRole("option", {
+		name: `@cluster:${clusterId} us-ca-1`,
+		exact: true,
+	});
 	await expect.element(cluster).toBeVisible();
 	await search.fill("@cluster:us-ca-1");
 	await expect
@@ -313,7 +375,10 @@ test("cluster suggestions search names but send ingestion IDs, and clearing filt
 		"PostgreSQL database size",
 	])
 		await expect.element(page.getByRole("region", { name, exact: true })).toBeVisible();
-	const postgres = page.getByRole("region", { name: "PostgreSQL connections", exact: true });
+	const postgres = page.getByRole("region", {
+		name: "PostgreSQL connections",
+		exact: true,
+	});
 	const postgresCurves = () => postgres.element().querySelectorAll(".recharts-line-curve");
 	await expect.poll(() => postgresCurves().length).toBe(4);
 	expect([...postgresCurves()].filter((line) => (line.getAttribute("stroke-dasharray") ?? "") !== "")).toHaveLength(2);
@@ -349,10 +414,30 @@ test("cluster suggestions search names but send ingestion IDs, and clearing filt
 	await expect.element(page.getByRole("heading", { level: 1, name: "Traces", exact: true })).toBeVisible();
 });
 
+test("data stores rank organizations by the telemetry disk they take", async () => {
+	const { router } = await setup("/system/metrics?range=6h&q=%40component%3Aloco-api");
+	const rows = page
+		.getByRole("table", {
+			name: "Telemetry storage by organization",
+			exact: true,
+		})
+		.getByRole("row");
+	const acme = rows.filter({ hasText: "Acme" });
+	await expect.element(acme).toMatchTextContent(/3\.0 GB.*900 MB.*100 MB.*4\.0 GB.*40\.0%/);
+	await expect.element(rows.filter({ hasText: "Loco and its clusters" })).toMatchTextContent(/1\.0 GB.*10\.0%/);
+	await expect.element(rows.filter({ hasText: "org-gone (deleted)" })).toMatchTextContent(/20\.0 MB.*0\.2%/);
+	await expect.element(rows.nth(1)).toMatchTextContent(/Acme/);
+	await acme.getByRole("link", { name: "Acme", exact: true }).click();
+	expect(router.state.location.pathname).toBe("/system/orgs/org-acme");
+});
+
 test("trace detail, its logs and live tail use installation scope without workspace tabs", async () => {
 	const { api } = await setup("/system/traces");
 	await expect.element(page.getByRole("heading", { level: 1, name: "Traces", exact: true })).toBeVisible();
-	const row = page.getByRole("row", { name: `Open trace ${root}`, exact: true });
+	const row = page.getByRole("row", {
+		name: `Open trace ${root}`,
+		exact: true,
+	});
 	await expect.element(row).toMatchTextContent(/loco-api/);
 	await row.click();
 	const drawer = page.getByRole("dialog", { name: root, exact: true });

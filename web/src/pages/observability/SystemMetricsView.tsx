@@ -13,6 +13,7 @@ import { maybeTsMs, formatHourMinute } from "@/lib/time";
 import { seriesColor, useObs, useObsNow } from "./context";
 import type { ChartSeries, PinAction } from "./MetricChart";
 import { ObsHero } from "./ObsEmpty";
+import { OrgTelemetryStorage } from "./OrgTelemetryStorage";
 import { QueryBar, type ValueCounts } from "./QueryBar";
 import {
 	chartQueries,
@@ -174,6 +175,7 @@ export function SystemMetricsView() {
 					<div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
 						{charts.flatMap((c, index) => (c.group === group ? [card(c.chart, index)] : []))}
 					</div>
+					{group.key === "stores" && <OrgTelemetryStorage />}
 				</Section>
 			))}
 			{groups.some((g) => g.component === null) && (

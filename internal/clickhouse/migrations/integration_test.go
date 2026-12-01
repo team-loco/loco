@@ -45,6 +45,7 @@ const (
 	histogramTable           = "otel_metrics_histogram"
 	expHistogramTable        = "otel_metrics_exponential_histogram"
 	summaryTable             = "otel_metrics_summary"
+	storageTable             = "otel_storage"
 	temporalityColumn        = "AggregationTemporality"
 	countColumn              = "Count"
 	flagsColumn              = "Flags"
@@ -63,12 +64,20 @@ const (
 var expectedTables = []string{
 	VersionTable,
 	logsTable,
+	"otel_logs_storage_mv",
 	expHistogramTable,
+	"otel_metrics_exponential_histogram_storage_mv",
 	gaugeTable,
+	"otel_metrics_gauge_storage_mv",
 	histogramTable,
+	"otel_metrics_histogram_storage_mv",
 	sumTable,
+	"otel_metrics_sum_storage_mv",
 	summaryTable,
+	"otel_metrics_summary_storage_mv",
+	storageTable,
 	tracesTable,
+	"otel_traces_storage_mv",
 	traceLookupTable,
 	"otel_traces_trace_id_ts_mv",
 }
@@ -275,6 +284,7 @@ func TestRowsExpireByTheirOwnRetention(t *testing.T) {
 	}
 	tables := []string{
 		logsTable, tracesTable, traceLookupTable, gaugeTable, sumTable, histogramTable, expHistogramTable, summaryTable,
+		storageTable,
 	}
 	for _, table := range tables {
 		name := db.cfg.Database + "." + table
@@ -285,7 +295,7 @@ func TestRowsExpireByTheirOwnRetention(t *testing.T) {
 			t.Fatalf("materialize %s TTL: %v", table, err)
 		}
 		var remaining []string
-		query := "SELECT arraySort(groupArray(toString(ResourceId))) FROM " + name
+		query := "SELECT arraySort(groupUniqArray(toString(ResourceId))) FROM " + name
 		if err := db.admin.QueryRow(t.Context(), query).Scan(&remaining); err != nil {
 			t.Fatalf("read %s: %v", table, err)
 		}

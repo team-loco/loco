@@ -37,6 +37,13 @@ export const listClusterNodes = ClusterAdminService.method.listClusterNodes;
 export const listTelemetryFreshness = ClusterAdminService.method.listTelemetryFreshness;
 
 /**
+ * Lists the organizations whose logs, metrics and traces take the most ClickHouse disk, largest first.
+ *
+ * @generated from rpc loco.cluster.v1.ClusterAdminService.ListOrgTelemetryStorage
+ */
+export const listOrgTelemetryStorage = ClusterAdminService.method.listOrgTelemetryStorage;
+
+/**
  * @generated from rpc loco.cluster.v1.ClusterAdminService.GetNodeAllocations
  */
 export const getNodeAllocations = ClusterAdminService.method.getNodeAllocations;

@@ -29,6 +29,7 @@ var purgeTables = []string{
 	"otel_metrics_histogram",
 	"otel_metrics_exponential_histogram",
 	"otel_metrics_summary",
+	"otel_storage",
 }
 
 // purgeService serves TelemetryService.Purge to the API behind purgeAuthInterceptor.

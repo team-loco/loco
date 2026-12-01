@@ -543,6 +543,7 @@ clickhouse:
           - "GRANT ALTER UPDATE, ALTER DELETE ON loco_obs.otel_metrics_histogram"
           - "GRANT ALTER UPDATE, ALTER DELETE ON loco_obs.otel_metrics_exponential_histogram"
           - "GRANT ALTER UPDATE, ALTER DELETE ON loco_obs.otel_metrics_summary"
+          - "GRANT ALTER UPDATE, ALTER DELETE ON loco_obs.otel_storage"
         profile: loco_ingest
       - name: loco_reader
         password_secret_name: loco-clickhouse-reader

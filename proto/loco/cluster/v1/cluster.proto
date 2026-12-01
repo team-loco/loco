@@ -19,6 +19,8 @@ service ClusterAdminService {
   rpc ListClusterNodes(ListClusterNodesRequest) returns (ListClusterNodesResponse);
   // Lists when Loco last stored telemetry from the control plane and every cluster not removed.
   rpc ListTelemetryFreshness(ListTelemetryFreshnessRequest) returns (ListTelemetryFreshnessResponse);
+  // Lists the organizations whose logs, metrics and traces take the most ClickHouse disk, largest first.
+  rpc ListOrgTelemetryStorage(ListOrgTelemetryStorageRequest) returns (ListOrgTelemetryStorageResponse);
   rpc GetNodeAllocations(GetNodeAllocationsRequest) returns (GetNodeAllocationsResponse);
   rpc ListWorkspaceAllocations(ListWorkspaceAllocationsRequest) returns (ListWorkspaceAllocationsResponse);
   rpc PauseCluster(PauseClusterRequest) returns (PauseClusterResponse);
@@ -263,6 +265,26 @@ message ListTelemetryFreshnessRequest {
 }
 message ListTelemetryFreshnessResponse {
   repeated ClusterFreshness clusters = 1;
+}
+
+// OrgTelemetryStorage is the disk one organization's telemetry takes. Each signal's disk is split across
+// organizations by the uncompressed bytes each wrote within retention.
+message OrgTelemetryStorage {
+  // Empty for telemetry no organization owns: Loco's own and its clusters'.
+  string org_id = 1;
+  // Empty when org_id is empty or names an organization that no longer exists.
+  string name = 2;
+  int64 log_bytes = 3;
+  int64 metric_bytes = 4;
+  int64 trace_bytes = 5;
+}
+
+message ListOrgTelemetryStorageRequest {}
+
+message ListOrgTelemetryStorageResponse {
+  repeated OrgTelemetryStorage orgs = 1;
+  // Disk every telemetry table takes.
+  int64 total_bytes = 2;
 }
 // When Loco last stored telemetry from one cluster.
 message ClusterFreshness {
