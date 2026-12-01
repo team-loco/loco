@@ -12,7 +12,6 @@ import {
 import { ResourceSchema, ResourceService, ResourceStatus, ResourceType } from "@gen/loco/resource/v1/resource_pb";
 import { EnvironmentService } from "@gen/loco/environment/v1/environment_pb";
 import { ObservabilityService, LogLevel } from "@gen/loco/observability/v1/observability_pb";
-import { DomainService } from "@gen/loco/domain/v1/domain_pb";
 import { dashboardApi, setup } from "../dashboard/dashboard-fixture";
 import type { Held } from "../fixture";
 
@@ -150,8 +149,6 @@ export function historyFixture() {
 		.on(ResourceService, {
 			getResource: () => ({ resource }),
 			listWorkspaceResources: () => ({ resources: [resource], totalCount: 1 }),
-			getResourceEnv: () => ({}),
-			listResourceOutputs: () => ({}),
 		})
 		.on(EnvironmentService, {
 			listEnvironments: () => ({
@@ -171,7 +168,6 @@ export function historyFixture() {
 				],
 			}),
 		})
-		.on(DomainService, { listAppDomains: () => ({}) })
 		.on(DeploymentService, {
 			listDeployments: async (request) => {
 				if (request.pageToken !== "" && state.failNext) {
@@ -196,7 +192,6 @@ export function historyFixture() {
 			getDeployment: (request) => ({
 				deployment: deployments.find((d) => d.id === request.deploymentId),
 			}),
-			createDeployment: () => ({}),
 		})
 		.on(BuildService, {
 			listBuilds: (request) => {

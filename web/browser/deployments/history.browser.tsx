@@ -3,9 +3,8 @@ import { Settings } from "@/pages/Settings";
 import { OrgService } from "@gen/loco/org/v1/org_pb";
 import { WorkspaceService } from "@gen/loco/workspace/v1/workspace_pb";
 import { renderConsole } from "../fixture";
-import { base } from "../dashboard/dashboard-fixture";
+import { base, setup } from "../dashboard/dashboard-fixture";
 import { create } from "@bufbuild/protobuf";
-import { setup } from "../dashboard/dashboard-fixture";
 import {
 	DeploymentService,
 	ListDeploymentsResponseSchema,
@@ -107,20 +106,17 @@ test("spec selection, downloads, wrapping and comparison remain usable on deskto
 	onTestFinished(() => {
 		click.mockRestore();
 	});
-	for (const index of [0, 1]) {
-		if (index === 1) {
-			await d.getByRole("button", { name: "Deployment", exact: true }).click();
-			await page.getByRole("menuitemradio", { name: /00000001/ }).click();
-			await userEvent.keyboard("{Escape}");
-		}
-		await expect
-			.element(d.getByRole("button", { name: "Deployment", exact: true }))
-			.toMatchTextContent(new RegExp(`^${String(index).padStart(8, "0")} \\([^)]+\\)$`));
-		await expect
-			.element(d.getByRole("button", { name: "Download spec", exact: true }))
-			.toHaveAttribute("title", `Download deployment-${String(index).padStart(8, "0")}.yaml`);
-		await d.getByRole("button", { name: "Download spec", exact: true }).click();
-	}
+	const picker = d.getByRole("button", { name: "Deployment", exact: true });
+	const download = d.getByRole("button", { name: "Download spec", exact: true });
+	await expect.element(picker).toMatchTextContent(/^00000000 \([^)]+\)$/);
+	await expect.element(download).toHaveAttribute("title", "Download deployment-00000000.yaml");
+	await download.click();
+	await picker.click();
+	await page.getByRole("menuitemradio", { name: /00000001/ }).click();
+	await userEvent.keyboard("{Escape}");
+	await expect.element(picker).toMatchTextContent(/^00000001 \([^)]+\)$/);
+	await expect.element(download).toHaveAttribute("title", "Download deployment-00000001.yaml");
+	await download.click();
 	expect(downloads).toEqual(["deployment-00000000.yaml", "deployment-00000001.yaml"]);
 	await d.getByRole("button", { name: "Compare with…", exact: true }).click();
 	await expect

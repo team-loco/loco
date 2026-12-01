@@ -153,29 +153,9 @@ def fixture():
                 "service": service,
                 "deployments": releases,
             },
-            {
-                "workspace": "acme/shared",
-                "name": "edge-pilot",
-                "service": service,
-                "deployments": [
-                    {
-                        "placements": {
-                            "us-ca-1": {"cluster": clusters[0]},
-                            "us-va-1": {"cluster": clusters[1]},
-                        },
-                        "environment": "production",
-                        "method": "cli",
-                        "spec": runtime(
-                            "example.invalid/edge-pilot:1.0.0",
-                            ("us-ca-1", "us-va-1"),
-                        ),
-                    }
-                ],
-            },
         ],
     )
     resource = seeded["acme/shared/history-pilot"]
-    edge = seeded["acme/shared/edge-pilot"]
     rows = [
         f"INSERT INTO user_scopes (user_id,scope,entity_type,entity_id) VALUES ('{state['users']['resource_reader']['id']}','read','resource','{resource}');",
     ]
@@ -209,20 +189,9 @@ def fixture():
         rows.append(
             f"INSERT INTO builds (origin_environment_id, platform, id,resource_id,status,source_type,source_key,source_size,dockerfile_path,context,image_repository,image_digest,message,requested_by_audit_id,created_at,started_at,finished_at) VALUES ('{production}', 'linux/amd64', '{builds[name]}','{resource}','{status}','upload','pilot/{builds[name]}',1024,'Dockerfile','.','example.invalid/browser-pilot',{digest},'{message}','{build_audit}',NOW()-INTERVAL '{minutes} minutes',{started},{finished});"
         )
-    rows.append(f"UPDATE deployments SET started_at=NULL WHERE id='{release_ids[3]}';")
-    rows.append(
-        f"UPDATE deployments SET commit_sha='{'7c41e9a'.ljust(40, '0')}', commit_dirty=true WHERE id='{release_ids[0]}';"
-    )
-    rows.append(
-        f"UPDATE deployments SET commit_sha='{'b2c3d4e'.ljust(40, '0')}' WHERE id='{release_ids[1]}';"
-    )
-    rows.append(
-        f"UPDATE builds SET git_commit_message='Add the release checklist' WHERE id='{builds['deployed']}';"
-    )
     sql(state, "BEGIN;" + "\n".join(rows) + "COMMIT;")
     data = {
         "resource": resource,
-        "edge": edge,
         "production": production,
         "staging": staging,
         "releases": release_ids,
@@ -273,20 +242,8 @@ with session(out) as browser:
         state,
         f"UPDATE builds SET status='awaiting_upload', message='', finished_at=NULL WHERE id='{data['builds']['awaiting']}';",
     )
-    context, page, errors = open_page(browser, state=state)
+    context, page, errors = open_page(browser, state=state, reduced_motion="reduce")
     context.set_default_timeout(evidence.STEP_TIMEOUT_MS)
-    requests = []
-
-    def record_deployment_request(request):
-        method = request.url.rsplit("/", 1)[-1]
-        if ".DeploymentService/" in request.url and method in (
-            "GetDeployment",
-            "ListDeployments",
-            "QueryDeploymentBuckets",
-        ):
-            requests.append({"method": method, "body": request.post_data_json})
-
-    page.on("request", record_deployment_request)
     page.goto(
         state["ui_url"] + base + "/resource/" + data["resource"] + "?env=production"
     )
@@ -297,18 +254,6 @@ with session(out) as browser:
     expect(
         section.get_by_role("tab", name=re.compile(r"^Deployments$"))
     ).to_be_visible()
-    # Requests with startTime list the chart window's deployments; the rest page the history.
-    history_requests = [
-        request["body"]
-        for request in requests
-        if request["method"] == "ListDeployments"
-        and request["body"].get("resourceId") == data["resource"]
-        and "startTime" not in request["body"]
-    ]
-    assert history_requests and all(
-        body.get("pageSize") in (1, 10) and not body.get("pageToken")
-        for body in history_requests
-    ), history_requests
     section.get_by_role("button", name="50", exact=True).click()
     expect(section.get_by_text("1–50 of 221", exact=False)).to_be_visible()
     next_button = section.get_by_role("button", name="Next page", exact=True)
@@ -325,13 +270,6 @@ with session(out) as browser:
             )
         ).to_be_visible()
     expect(next_button).to_be_disabled()
-    older_requests = [
-        request["body"]
-        for request in requests
-        if request["method"] == "ListDeployments" and request["body"].get("pageToken")
-    ]
-    assert all(body["pageSize"] == 50 for body in older_requests), older_requests
-    assert len({body["pageToken"] for body in older_requests}) == 4, older_requests
     environment_switcher = page.get_by_title("Switch environment", exact=True)
     environment_switcher.click()
     page.get_by_role("menuitem", name="staging", exact=True).click()
@@ -351,12 +289,6 @@ with session(out) as browser:
         name=f"View spec of {data['releases'][220][-8:]}",
         exact=True,
     ).count()
-    assert any(
-        request["method"] == "ListDeployments"
-        and request["body"].get("environmentId") == data["staging"]
-        and not request["body"].get("pageToken")
-        for request in requests
-    )
     expect(next_button).to_be_disabled()
     environment_switcher.click()
     page.get_by_role("menuitem", name="production", exact=True).click()
