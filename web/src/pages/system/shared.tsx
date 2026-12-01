@@ -5,6 +5,7 @@ import { getOrg, getOrgLimits, listOrgs } from "@gen/loco/org/v1/org-OrgService_
 import { getConfig } from "@gen/loco/config/v1/config-ConfigService_connectquery";
 import type { Organization } from "@gen/loco/org/v1/org_pb";
 import type { QueryClient } from "@tanstack/react-query";
+import type { ReactNode } from "react";
 
 import { StatusBadge, type StatusStyle } from "@/components/design/StatusBadge";
 import { clusterState, regionCounts, STATE_LABEL, type ClusterState } from "@/lib/system";
@@ -90,4 +91,14 @@ export async function refreshOrgs(queryClient: QueryClient): Promise<void> {
 			queryKey: createConnectQueryKey({ schema: getOrgLimits, cardinality: undefined }),
 		}),
 	]);
+}
+
+/** A labelled value in a details list. */
+export function Fact({ label, children }: { label: string; children: ReactNode }) {
+	return (
+		<div className="flex min-w-0 flex-col gap-1">
+			<dt className="text-[12.5px] text-fg3">{label}</dt>
+			<dd className="m-0 min-w-0 text-[13.5px]">{children}</dd>
+		</div>
+	);
 }

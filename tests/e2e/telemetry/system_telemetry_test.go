@@ -17,8 +17,10 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	adminv1 "github.com/team-loco/loco/gen/go/loco/admin/v1"
+	clusterv1 "github.com/team-loco/loco/gen/go/loco/cluster/v1"
 	observabilityv1 "github.com/team-loco/loco/gen/go/loco/observability/v1"
 	userv1 "github.com/team-loco/loco/gen/go/loco/user/v1"
+	"github.com/team-loco/loco/internal/capacitymetrics"
 	"github.com/team-loco/loco/internal/locofile"
 	"github.com/team-loco/loco/internal/rpc"
 	"github.com/team-loco/loco/internal/systemtenant"
@@ -492,4 +494,47 @@ func TestDataStoreHealthReachesTheSystemTenant(t *testing.T) {
 			"AND ResourceAttributes['loco.cluster.id'] = '%s' AND ResourceAttributes['k8s.pod.name'] = ''",
 		systemtenant.WorkspaceID, systemtenant.ControlPlaneClusterID,
 	), func(count int) bool { return count == 2 })
+}
+
+// TestControlPlaneNodesListFromItsOwnTelemetry sends node metrics as the control plane's collectors do, with the
+// system ingest token, and lists them through ListClusterNodes for the control plane.
+func TestControlPlaneNodesListFromItsOwnTelemetry(t *testing.T) {
+	t.Parallel()
+	node := "e2e-control-plane-node-" + platform.RandomHex(4)
+	metrics := pmetric.NewMetrics()
+	resource := metrics.ResourceMetrics().AppendEmpty()
+	resource.Resource().Attributes().PutStr("loco.telemetry.scope", "platform")
+	resource.Resource().Attributes().PutStr("k8s.node.name", node)
+	resource.Resource().Attributes().PutStr(capacitymetrics.Interval, "60s")
+	gauges := resource.ScopeMetrics().AppendEmpty().Metrics()
+	for name, value := range map[string]float64{"k8s.node.condition_ready": 1, "k8s.node.allocatable_cpu": 2} {
+		metric := gauges.AppendEmpty()
+		metric.SetName(name)
+		point := metric.SetEmptyGauge().DataPoints().AppendEmpty()
+		point.SetTimestamp(pcommon.NewTimestampFromTime(time.Now()))
+		point.SetDoubleValue(value)
+	}
+	payload, err := pmetricotlp.NewExportRequestFromMetrics(metrics).MarshalProto()
+	if err != nil {
+		t.Fatal(err)
+	}
+	response := do(t, t.Context(), http.MethodPost, p.OTLPURL+"/v1/metrics", map[string]string{
+		contentType: protobufContentType, authorizationHeader: "Bearer " + platform.SystemIngestToken,
+	}, payload)
+	if response.status != http.StatusOK {
+		t.Fatalf("metric ingestion status %d: %s", response.status, response.body)
+	}
+	platform.Eventually(t, telemetryTimeout, "the control plane's node listed", func(ctx context.Context) error {
+		listed, err := p.Admin.ClusterAdmin.ListClusterNodes(ctx, &clusterv1.ListClusterNodesRequest{
+			ClusterId: systemtenant.ControlPlaneClusterID, Query: node,
+		})
+		if err != nil {
+			return err
+		}
+		nodes := listed.GetNodes()
+		if len(nodes) != 1 || !nodes[0].GetReady() || nodes[0].GetCpuMillicoresAllocatable() != 2000 {
+			return fmt.Errorf("control-plane nodes matching %s = %v, want one ready node with 2 CPUs", node, nodes)
+		}
+		return nil
+	})
 }

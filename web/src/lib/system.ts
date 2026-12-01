@@ -8,6 +8,8 @@ export const SYSTEM_PATH = "/system";
 export const CLUSTERS_PATH = "/system/clusters";
 export const SYSTEM_AUDIT_PATH = "/system/audit";
 export const NEW_CLUSTER_PATH = "/system/clusters/new";
+/** The cluster ID Loco's ingestion stamps on the control plane's own telemetry. */
+export const CONTROL_PLANE = "control-plane";
 export const ORGS_PATH = "/system/orgs";
 
 export function orgPath(orgId: string): string {

@@ -299,6 +299,8 @@ export function ClusterNodes({ clusterId }: { clusterId: string }) {
 	const selected = params.node === "" ? firstNode : params.node;
 	const sample = nodes.data?.sample;
 	const listed = nodes.data?.nodes.find((n) => n.name === selected);
+	// A cluster whose agent reports no reservations, such as the control plane, lists its nodes alone.
+	const unreserved = nodes.isSuccess && sample === undefined;
 	const inspector = useQuery(
 		getNodeAllocations,
 		{
@@ -337,7 +339,7 @@ export function ClusterNodes({ clusterId }: { clusterId: string }) {
 	};
 	const nodeTable = useDataTable("capacity-nodes", {
 		data: nodes.data?.nodes ?? [],
-		columns: nodeColumns(sample !== undefined && !sample.stale),
+		columns: nodeColumns(sample !== undefined && !sample.stale).filter((c) => !unreserved || c.id === "name"),
 		getRowId: (item) => item.name,
 	});
 	const consumerTable = useDataTable("node-consumers", {
@@ -355,18 +357,20 @@ export function ClusterNodes({ clusterId }: { clusterId: string }) {
 			title="Nodes"
 			count={nodes.data?.totalCount.toLocaleString()}
 			actions={
-				<ToggleGroup
-					variant="segmented"
-					aria-label="Node allocation metric"
-					value={[params.metric]}
-					onValueChange={(values) => {
-						const metric = values[0];
-						if (metric === "cpu" || metric === "memory") void setParams({ metric, nodesPage: 0, consumersPage: 0 });
-					}}
-				>
-					<ToggleGroupItem value="cpu">CPU</ToggleGroupItem>
-					<ToggleGroupItem value="memory">Memory</ToggleGroupItem>
-				</ToggleGroup>
+				unreserved ? undefined : (
+					<ToggleGroup
+						variant="segmented"
+						aria-label="Node allocation metric"
+						value={[params.metric]}
+						onValueChange={(values) => {
+							const metric = values[0];
+							if (metric === "cpu" || metric === "memory") void setParams({ metric, nodesPage: 0, consumersPage: 0 });
+						}}
+					>
+						<ToggleGroupItem value="cpu">CPU</ToggleGroupItem>
+						<ToggleGroupItem value="memory">Memory</ToggleGroupItem>
+					</ToggleGroup>
+				)
 			}
 		>
 			<SpanTip />
@@ -432,14 +436,11 @@ export function ClusterNodes({ clusterId }: { clusterId: string }) {
 					/>
 				</div>
 				<div className="min-w-0 p-4" data-node={node?.name}>
-					{sample === undefined && listed !== undefined && (
+					{unreserved && listed !== undefined && (
 						<div className="mb-3 flex flex-wrap items-center gap-3">
 							<h3 className="m-0 font-mono text-[13px] font-medium">{listed.name}</h3>
 							<NodeReady node={listed} />
 						</div>
-					)}
-					{sample === undefined && nodes.isSuccess && (
-						<p className="m-0 text-[13px] text-fg3">Reservations not reported</p>
 					)}
 					{inspector.isLoading && <Skeleton className="h-96 w-full" />}
 					{inspector.error !== null && (

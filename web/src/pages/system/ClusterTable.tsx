@@ -8,9 +8,8 @@ import { Badge } from "@/components/design/Badge";
 import { CellText, DataTable, useDataTable, type DataColumn } from "@/components/design/DataTable";
 import { useNow } from "@/hooks/useNow";
 import { getErrorMessage } from "@/lib/error-handler";
-import { CONTROL_PLANE } from "@/pages/observability/system-metrics";
 import { agoLabel, maybeTsMs } from "@/lib/time";
-import { agentBehind, clusterPath, ROLE_LABEL, type ClusterState } from "@/lib/system";
+import { agentBehind, clusterPath, CONTROL_PLANE, ROLE_LABEL, type ClusterState } from "@/lib/system";
 
 import { CapacityCell } from "./Capacity";
 import { ClusterRowMenu } from "./ClusterActions";

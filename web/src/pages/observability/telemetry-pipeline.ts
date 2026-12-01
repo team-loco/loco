@@ -39,18 +39,21 @@ const perSecond = (key: string, title: string, noun: string, metrics: string[]):
 
 const perSignal = (prefix: string) => ["log_records", "spans", "metric_points"].map((signal) => `${prefix}_${signal}`);
 
+/** Each collector's queue as a share of its capacity. */
+export const QUEUE_FILL: PipelineChart = {
+	key: "queue-fill",
+	title: "Collector queue fill",
+	noun: "% of capacity, peak per bucket",
+	unit: "%",
+	aggregation: "max",
+	metrics: ["otelcol_exporter_queue_size"],
+	capacity: "otelcol_exporter_queue_capacity",
+	format: (value) => trafficValue(value, "%"),
+};
+
 /** The telemetry pipeline's charts: the collectors' queues and failures, then the observability proxy's ingest. */
 export const PIPELINE_CHARTS: PipelineChart[] = [
-	{
-		key: "queue-fill",
-		title: "Collector queue fill",
-		noun: "% of capacity, peak per bucket",
-		unit: "%",
-		aggregation: "max",
-		metrics: ["otelcol_exporter_queue_size"],
-		capacity: "otelcol_exporter_queue_capacity",
-		format: (value) => trafficValue(value, "%"),
-	},
+	QUEUE_FILL,
 	perSecond("send-failures", "Collector send failures", "records dropped", perSignal("otelcol_exporter_send_failed")),
 	perSecond("refused", "Collector refused records", "records", perSignal("otelcol_receiver_refused")),
 	perSecond("ingested", "Ingested records", "records", ["loco.ingest.records"]),

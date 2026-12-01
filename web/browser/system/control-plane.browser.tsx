@@ -16,7 +16,7 @@ import { FakeApi, renderConsole } from "../fixture";
 
 const workerId = "0b6f8d8e-8c1a-4f8e-9a51-3d2f1f9b7c10";
 
-async function setup(route: string, telemetry: boolean) {
+async function setup(route: string, telemetry: "fresh" | "stale" | "none") {
 	await page.viewport(1280, 900);
 	const now = Date.now();
 	const stamp = (seconds: number) => timestampFromMs(now - seconds * 1000);
@@ -30,15 +30,18 @@ async function setup(route: string, telemetry: boolean) {
 				clusters: [{ id: workerId, name: "us-ca-1", region: "us-ca-1", isActive: true, lastHeartbeat: stamp(10) }],
 			}),
 			listTelemetryFreshness: (request) => ({
-				clusters: [{ clusterId: "control-plane", ...(telemetry ? { lastReceivedAt: stamp(30) } : {}) }].filter(
-					(c) => request.clusterId === "" || c.clusterId === request.clusterId,
-				),
+				clusters: [
+					{
+						clusterId: "control-plane",
+						...(telemetry === "none" ? {} : { lastReceivedAt: stamp(telemetry === "stale" ? 3600 : 30) }),
+						stale: telemetry === "stale",
+					},
+				].filter((c) => request.clusterId === "" || c.clusterId === request.clusterId),
 			}),
 			listClusterNodes: () => ({
 				totalCount: 1,
 				nodes: [{ name: "cp-node-1", ready: true, cpuMillicoresAllocatable: 4000n }],
 			}),
-			getClusterOperations: () => ({}),
 		})
 		.on(ObservabilityService, {
 			queryMetrics: (request) => {
@@ -61,7 +64,7 @@ async function setup(route: string, telemetry: boolean) {
 }
 
 test("the cluster list opens the control plane's read-only page, built from its own telemetry", async () => {
-	const { api, router } = await setup("/system/clusters", true);
+	const { api, router } = await setup("/system/clusters", "fresh");
 	await expect.element(page.getByRole("link", { name: /^Control plane/ })).toBeVisible();
 	await expect.element(page.getByText("us-ca-1", { exact: true }).first()).toBeVisible();
 	await page.getByRole("link", { name: /^Control plane/ }).click();
@@ -70,10 +73,14 @@ test("the cluster list opens the control plane's read-only page, built from its 
 	await expect.element(page.getByRole("heading", { level: 1, name: "Control plane" })).toBeVisible();
 	await expect.element(page.getByText("Ready", { exact: true })).toBeVisible();
 	expect(api.requests(ClusterAdminService, "listClusterNodes")[0]?.clusterId).toBe("control-plane");
+	await expect.element(page.getByRole("group", { name: "Node allocation metric" })).not.toBeInTheDocument();
+	await expect.element(page.getByRole("columnheader", { name: "CPU", exact: true })).not.toBeInTheDocument();
+	await expect.element(page.getByText(/^No telemetry since/)).not.toBeInTheDocument();
+	expect(api.requests(ClusterAdminService, "getNodeAllocations")).toHaveLength(0);
 	for (const name of ["API", "Observability proxy", "Dashboard", "Collectors"])
 		await expect.element(page.getByRole("heading", { name, exact: true })).toBeVisible();
-	await expect.element(page.getByRole("region", { name: "CPU vs limit", exact: true })).toHaveLength(2);
-	await expect.element(page.getByRole("region", { name: "Memory vs limit", exact: true })).toHaveLength(2);
+	await expect.element(page.getByRole("region", { name: "CPU vs limit", exact: true })).toHaveLength(3);
+	await expect.element(page.getByRole("region", { name: "Memory vs limit", exact: true })).toHaveLength(3);
 	await expect.element(page.getByRole("region", { name: "Restarts", exact: true })).toHaveLength(3);
 	await expect.element(page.getByRole("region", { name: "Collector queue fill", exact: true })).toBeVisible();
 
@@ -81,7 +88,7 @@ test("the cluster list opens the control plane's read-only page, built from its 
 	expect(metrics.map((request) => request.metricName)).toEqual(
 		expect.arrayContaining([
 			"k8s.pod.cpu.usage",
-			"k8s.container.memory_limit",
+			"k8s.pod.memory.limit.current",
 			"k8s.container.restarts",
 			"otelcol_exporter_queue_size",
 			"otelcol_exporter_queue_capacity",
@@ -94,9 +101,22 @@ test("the cluster list opens the control plane's read-only page, built from its 
 });
 
 test("the control plane page says platform telemetry is off and reads no metrics when Loco stores none", async () => {
-	const { api } = await setup("/system/clusters/control-plane", false);
+	const { api } = await setup("/system/clusters/control-plane", "none");
 	await expect.element(page.getByText("Platform telemetry is off", { exact: true })).toBeVisible();
 	await expect.element(page.getByRole("heading", { name: "Nodes", exact: true })).not.toBeInTheDocument();
 	expect(api.requests(ClusterAdminService, "listClusterNodes")).toHaveLength(0);
 	expect(api.requests(ObservabilityService, "queryMetrics")).toHaveLength(0);
+});
+
+test("the control plane page keeps its charts under a notice when its telemetry stopped", async () => {
+	const { api } = await setup("/system/clusters/control-plane", "stale");
+	await expect.element(page.getByRole("note").getByText(/^No telemetry since/)).toBeVisible();
+	await expect.element(page.getByRole("heading", { name: "Nodes", exact: true })).toBeVisible();
+	await expect.poll(() => api.requests(ObservabilityService, "queryMetrics").length).toBeGreaterThan(0);
+});
+
+test("a cluster filter hides the control plane entry", async () => {
+	await setup("/system/clusters?q=us-ca", "fresh");
+	await expect.element(page.getByText("us-ca-1", { exact: true }).first()).toBeVisible();
+	await expect.element(page.getByRole("link", { name: /^Control plane/ })).not.toBeInTheDocument();
 });

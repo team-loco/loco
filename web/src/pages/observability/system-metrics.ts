@@ -1,6 +1,7 @@
 import { MetricGroup, type MetricSeries } from "@gen/loco/observability/v1/observability_pb";
 
 import { formatCpu, formatMemory } from "@/lib/quantity";
+import { CONTROL_PLANE } from "@/lib/system";
 import { formatBytes, trafficValue } from "@/lib/traffic";
 
 import { liveTokens, passes, type Token } from "./query";
@@ -73,7 +74,7 @@ const GIGABYTE = 1e9;
 const MEGABYTE = 1e6;
 
 /** Usage against the pod's limit, the sum of its containers' limits. */
-const CPU_VS_LIMIT: SystemChart = {
+export const CPU_VS_LIMIT: SystemChart = {
 	key: "cpu",
 	title: "CPU vs limit",
 	metric: "k8s.pod.cpu.usage",
@@ -84,7 +85,7 @@ const CPU_VS_LIMIT: SystemChart = {
 	ceiling: { metric: "k8s.pod.cpu.limit.current", name: "Limit" },
 };
 
-const MEMORY_VS_LIMIT: SystemChart = {
+export const MEMORY_VS_LIMIT: SystemChart = {
 	key: "memory",
 	title: "Memory vs limit",
 	metric: "k8s.pod.memory.working_set",
@@ -106,7 +107,7 @@ export const SERVER_FAULT_CODES = [
 	"DATA_LOSS",
 ];
 
-const RESTARTS = peak("restarts", "Restarts", "k8s.container.restarts", "restarts");
+export const RESTARTS = peak("restarts", "Restarts", "k8s.container.restarts", "restarts");
 
 const REPLICAS: SystemChart = {
 	...peak("replicas", "Replicas", "k8s.deployment.available", "available"),
@@ -143,42 +144,54 @@ function controller(key: string, title: string, component: string): SystemGroup 
 	};
 }
 
+export const API_GROUP: SystemGroup = {
+	key: "api",
+	title: "API",
+	component: "loco-api",
+	split: MetricGroup.POD,
+	charts: [
+		...HEADROOM,
+		{ ...perSecond("requests", "Requests", "rpc.server.call.duration"), noun: "unary RPCs per second" },
+		{
+			...perSecond("failed", "Failed requests", "rpc.server.call.duration"),
+			noun: "server faults per second",
+			attributeIn: [{ key: "rpc.response.status_code", values: SERVER_FAULT_CODES }],
+		},
+		{
+			...peak("db-connections", "Database connections", "pgxpool.acquired_connections", "in use"),
+			ceiling: { metric: "pgxpool.max_connections", name: "Pool size" },
+		},
+		peak("streams", "Open streams", "loco.api.streams.open", "streams"),
+		perSecond("refused", "Refused streams", "loco.api.streams.refused"),
+	],
+};
+
+export const OBS_PROXY_GROUP: SystemGroup = {
+	key: "obs-proxy",
+	title: "Observability proxy",
+	component: "loco-obs-proxy",
+	split: MetricGroup.POD,
+	charts: [
+		CPU_VS_LIMIT,
+		MEMORY_VS_LIMIT,
+		RESTARTS,
+		{ ...REPLICAS, ceiling: { metric: "k8s.hpa.max_replicas", name: "Autoscaler maximum" } },
+	],
+};
+
+export const DASHBOARD_GROUP: SystemGroup = {
+	key: "ui",
+	title: "Dashboard",
+	component: "loco-ui",
+	split: MetricGroup.POD,
+	charts: HEADROOM,
+};
+
 /** The metrics Loco's components export, by the component that sends them. */
 export const SYSTEM_GROUPS: SystemGroup[] = [
-	{
-		key: "api",
-		title: "API",
-		component: "loco-api",
-		split: MetricGroup.POD,
-		charts: [
-			...HEADROOM,
-			{ ...perSecond("requests", "Requests", "rpc.server.call.duration"), noun: "unary RPCs per second" },
-			{
-				...perSecond("failed", "Failed requests", "rpc.server.call.duration"),
-				noun: "server faults per second",
-				attributeIn: [{ key: "rpc.response.status_code", values: SERVER_FAULT_CODES }],
-			},
-			{
-				...peak("db-connections", "Database connections", "pgxpool.acquired_connections", "in use"),
-				ceiling: { metric: "pgxpool.max_connections", name: "Pool size" },
-			},
-			peak("streams", "Open streams", "loco.api.streams.open", "streams"),
-			perSecond("refused", "Refused streams", "loco.api.streams.refused"),
-		],
-	},
-	{
-		key: "obs-proxy",
-		title: "Observability proxy",
-		component: "loco-obs-proxy",
-		split: MetricGroup.POD,
-		charts: [
-			CPU_VS_LIMIT,
-			MEMORY_VS_LIMIT,
-			RESTARTS,
-			{ ...REPLICAS, ceiling: { metric: "k8s.hpa.max_replicas", name: "Autoscaler maximum" } },
-		],
-	},
-	{ key: "ui", title: "Dashboard", component: "loco-ui", split: MetricGroup.POD, charts: HEADROOM },
+	API_GROUP,
+	OBS_PROXY_GROUP,
+	DASHBOARD_GROUP,
 	controller("controller", "Application controller", "loco-controller"),
 	controller("build-controller", "Build controller", "loco-build-controller"),
 	{
@@ -320,9 +333,6 @@ export function scopes(tokens: Token[], knownRegions: string[]): SystemScope[] {
 	const attributes = clusters.size === 0 ? [{}] : [...clusters].map((cluster) => ({ cluster }));
 	return attributes.map((a) => ({ attributes: a, regions: regions ?? [], byRegion: regions !== null }));
 }
-
-/** The ID Loco's ingestion stamps on the control plane's own telemetry. */
-export const CONTROL_PLANE = "control-plane";
 
 /** A cluster's registered name, the control plane's, or what names a sender no verified token named. */
 export function clusterName(id: string, clusterNames: ReadonlyMap<string, string>): string {

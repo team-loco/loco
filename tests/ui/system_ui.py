@@ -809,7 +809,7 @@ with session(repo / "tests/ui/out/system-metric-scope") as browser:
     resource_link.click()
     expect(page.get_by_role("heading", name="capacity-api", exact=True)).to_be_visible()
 
-    # Native node usage remains available while pod reservations have never reported.
+    # Native node usage and ready state remain while pod reservations have never reported.
     context.route(
         "**/loco.cluster.v1.ClusterAdminService/ListClusterNodes",
         lambda route: route.fulfill(
@@ -821,7 +821,12 @@ with session(repo / "tests/ui/out/system-metric-scope") as browser:
     )
     seen_metrics.clear()
     page.goto(ui + "/system/clusters/" + clusters["us-ca-1-builds"])
-    expect(page.get_by_text("Reservations not reported", exact=True)).to_be_visible()
+    expect(
+        page.get_by_role("heading", name="node-without-sample", exact=True)
+    ).to_be_visible()
+    expect(
+        page.get_by_role("group", name="Node allocation metric", exact=True)
+    ).to_have_count(0)
     expect(signals.get_by_label(re.compile(r"^(CPU|Memory) over time$"))).to_have_count(
         2
     )

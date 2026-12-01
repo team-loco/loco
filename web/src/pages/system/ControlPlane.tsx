@@ -3,32 +3,38 @@ import { ActivityIcon } from "lucide-react";
 import { ErrorCard } from "@/components/ErrorCard";
 import { EmptyState } from "@/components/design/EmptyState";
 import { InlineCode } from "@/components/design/InlineCode";
+import { Notice } from "@/components/design/Notice";
 import { Page, PageHeader, PageLoading, Section } from "@/components/design/Page";
 import { useNow } from "@/hooks/useNow";
-import { CONTROL_PLANE, SYSTEM_GROUPS, type SystemScope } from "@/pages/observability/system-metrics";
+import { CONTROL_PLANE } from "@/lib/system";
+import {
+	API_GROUP,
+	CPU_VS_LIMIT,
+	DASHBOARD_GROUP,
+	MEMORY_VS_LIMIT,
+	OBS_PROXY_GROUP,
+	RESTARTS,
+	type SystemScope,
+} from "@/pages/observability/system-metrics";
 import { SystemChartCard } from "@/pages/observability/SystemChartCard";
-import { PIPELINE_CHARTS } from "@/pages/observability/telemetry-pipeline";
+import { QUEUE_FILL } from "@/pages/observability/telemetry-pipeline";
 import { PipelineChartCard } from "@/pages/observability/TelemetryPipeline";
 import { useSystemCharts } from "@/pages/observability/useSystemCharts";
 
 import { ClusterNodes } from "./ClusterNodes";
-import { Fact } from "./ClusterDetail";
 import { LastTelemetry } from "./ClusterTable";
+import { Fact, SystemTime } from "./shared";
 import { useTelemetryFreshness } from "./useTelemetryFreshness";
 
 const SPAN_MS = 3_600_000;
 const SCOPES: SystemScope[] = [{ attributes: { cluster: CONTROL_PLANE }, regions: [], byRegion: false }];
 const NO_NAMES = new Map<string, string>();
-const SERVICE_KEYS = new Set(["api", "obs-proxy", "ui"]);
 /** The Loco services the control plane runs, and the charts of each one's headroom. */
-const SERVICES = SYSTEM_GROUPS.filter((group) => SERVICE_KEYS.has(group.key));
-const HEADROOM = new Set(["cpu", "memory", "restarts"]);
+const SERVICES = [API_GROUP, OBS_PROXY_GROUP, DASHBOARD_GROUP];
+const HEADROOM = new Set([CPU_VS_LIMIT, MEMORY_VS_LIMIT, RESTARTS]);
 const CHARTS = SERVICES.flatMap((group) =>
-	group.charts.flatMap((chart) =>
-		HEADROOM.has(chart.key) ? [{ group, chart, key: `${group.key}/${chart.key}` }] : [],
-	),
+	group.charts.flatMap((chart) => (HEADROOM.has(chart) ? [{ group, chart, key: `${group.key}/${chart.key}` }] : [])),
 );
-const QUEUE_FILL = PIPELINE_CHARTS.filter((chart) => chart.key === "queue-fill");
 const noActions = () => [];
 
 /** The control plane's nodes, services and collectors, read from the telemetry it stores. */
@@ -65,19 +71,16 @@ function ControlPlaneTelemetry() {
 			))}
 			<Section title="Collectors" card={false}>
 				<div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
-					{QUEUE_FILL.map((chart) => (
-						<PipelineChartCard
-							key={chart.key}
-							chart={chart}
-							scopes={SCOPES}
-							spanMs={SPAN_MS}
-							endMs={undefined}
-							from={from}
-							to={to}
-							clusterNames={NO_NAMES}
-							actions={noActions}
-						/>
-					))}
+					<PipelineChartCard
+						chart={QUEUE_FILL}
+						scopes={SCOPES}
+						spanMs={SPAN_MS}
+						endMs={undefined}
+						from={from}
+						to={to}
+						clusterNames={NO_NAMES}
+						actions={noActions}
+					/>
 				</div>
 			</Section>
 		</>
@@ -106,6 +109,19 @@ export function SystemControlPlane() {
 				</Section>
 			) : (
 				<>
+					{own.stale && (
+						<Notice
+							tone="warn"
+							title={
+								<>
+									No telemetry since <SystemTime ts={own.lastReceivedAt} />
+								</>
+							}
+						>
+							The charts below end there. Platform telemetry is off, or the control plane&apos;s collectors cannot reach
+							Loco.
+						</Notice>
+					)}
 					<Section title="Details">
 						<dl className="m-0 grid grid-cols-[repeat(auto-fill,minmax(240px,1fr))] gap-x-6 gap-y-5 p-5">
 							<Fact label="Last telemetry">

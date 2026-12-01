@@ -1,4 +1,3 @@
-import type { ReactNode } from "react";
 import { useParams } from "react-router";
 
 import { ErrorCard } from "@/components/ErrorCard";
@@ -14,17 +13,8 @@ import { ClusterNodes } from "./ClusterNodes";
 import { ClusterOperations } from "./ClusterOperations";
 import { ClusterActionButtons } from "./ClusterActions";
 import { AgentVersion, LastTelemetry } from "./ClusterTable";
-import { ClusterStateBadge, SystemTime, useFleet } from "./shared";
+import { ClusterStateBadge, Fact, SystemTime, useFleet } from "./shared";
 import { useTelemetryFreshness } from "./useTelemetryFreshness";
-
-export function Fact({ label, children }: { label: string; children: ReactNode }) {
-	return (
-		<div className="flex min-w-0 flex-col gap-1">
-			<dt className="text-[12.5px] text-fg3">{label}</dt>
-			<dd className="m-0 min-w-0 text-[13.5px]">{children}</dd>
-		</div>
-	);
-}
 
 export function SystemClusterDetail() {
 	const { clusterId = "" } = useParams();

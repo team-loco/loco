@@ -37,6 +37,7 @@ export function SystemClusters() {
 			(a, b) => a.cluster.region.localeCompare(b.cluster.region) || a.cluster.name.localeCompare(b.cluster.name),
 		);
 	const filtered = needle !== "" || region !== "";
+	const unfiltered = !filtered && !removed;
 	const empty = filtered ? (
 		<EmptyState icon={<SearchXIcon />} title="No matches" query={needle} />
 	) : (
@@ -97,7 +98,7 @@ export function SystemClusters() {
 						/>
 					}
 				>
-					{!removed && <ControlPlaneEntry />}
+					{unfiltered && <ControlPlaneEntry />}
 					<ClusterTable
 						rows={rows}
 						apiVersion={fleet.apiVersion}
