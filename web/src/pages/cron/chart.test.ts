@@ -113,6 +113,7 @@ describe("bar height", () => {
 			create(CronRunBucketSchema, {
 				index: 0,
 				counts: create(CronRunCountsSchema, { succeeded: 1 }),
+				medianDuration: { seconds: BigInt(seconds), nanos: 0 },
 				longestDuration: { seconds: BigInt(seconds), nanos: 0 },
 				worstRun: create(CronRunSchema, {
 					id: "r",
