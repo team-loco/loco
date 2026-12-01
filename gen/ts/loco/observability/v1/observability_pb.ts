@@ -2567,7 +2567,7 @@ export const LogOrderSchema: GenEnum<LogOrder, LogOrderJson> = /*@__PURE__*/
 
 /**
  * MetricGroup is the identity an installation metrics query keeps in separate series, and the
- * resource attributes each series is labelled with. An empty label value means the sender did
+ * attributes each series is labelled with. An empty label value means the sender did
  * not set that attribute.
  *
  * @generated from enum loco.observability.v1.MetricGroup
@@ -2579,7 +2579,8 @@ export enum MetricGroup {
   UNSPECIFIED = 0,
 
   /**
-   * loco.cluster.id: a worker cluster's ID, or control-plane.
+   * loco.cluster.id: a worker cluster's ID, or control-plane. The observability proxy's own metrics
+   * name the cluster that sent the records on each data point, and group by that.
    *
    * @generated from enum value: METRIC_GROUP_CLUSTER = 1;
    */
@@ -2609,7 +2610,7 @@ export enum MetricGroup {
 
 /**
  * MetricGroup is the identity an installation metrics query keeps in separate series, and the
- * resource attributes each series is labelled with. An empty label value means the sender did
+ * attributes each series is labelled with. An empty label value means the sender did
  * not set that attribute.
  *
  * @generated from enum loco.observability.v1.MetricGroup

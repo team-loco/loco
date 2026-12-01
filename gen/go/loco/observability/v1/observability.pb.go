@@ -183,13 +183,14 @@ func (LogOrder) EnumDescriptor() ([]byte, []int) {
 }
 
 // MetricGroup is the identity an installation metrics query keeps in separate series, and the
-// resource attributes each series is labelled with. An empty label value means the sender did
+// attributes each series is labelled with. An empty label value means the sender did
 // not set that attribute.
 type MetricGroup int32
 
 const (
 	MetricGroup_METRIC_GROUP_UNSPECIFIED MetricGroup = 0
-	// loco.cluster.id: a worker cluster's ID, or control-plane.
+	// loco.cluster.id: a worker cluster's ID, or control-plane. The observability proxy's own metrics
+	// name the cluster that sent the records on each data point, and group by that.
 	MetricGroup_METRIC_GROUP_CLUSTER MetricGroup = 1
 	// service.name.
 	MetricGroup_METRIC_GROUP_COMPONENT MetricGroup = 2

@@ -1,7 +1,7 @@
 import { MetricGroup, type MetricSeries } from "@gen/loco/observability/v1/observability_pb";
 
 import { trafficValue } from "@/lib/traffic";
-import { maybeTsMs, shortDurationLabel } from "@/lib/time";
+import { maybeTsMs } from "@/lib/time";
 
 import { namedSeries, OTHER_CLUSTERS, TOP_GROUPS } from "./system-metrics";
 
@@ -16,16 +16,15 @@ export interface PipelineChart {
 	/** What the values count, for the card header. */
 	noun: string;
 	unit: string;
-	aggregation: "max" | "min" | "rate" | "p95";
+	aggregation: "max" | "rate" | "p95";
 	/** Metrics whose values add up on each cluster's line. */
 	metrics: string[];
 	/** A metric each cluster's value is shown as a percentage of. */
 	capacity?: string;
-	attributes?: Record<string, string>;
+	/** Data-point attribute filters; each metric is read once per filter and the reads add up. */
+	filters?: Record<string, string>[];
 	/** Multiplies each value; insert latency arrives in seconds and shows in milliseconds. */
 	scale?: number;
-	/** Clusters drawn before the rest folds into one line. */
-	top?: number;
 	format: (value: number) => string;
 }
 
@@ -58,7 +57,7 @@ export const PIPELINE_CHARTS: PipelineChart[] = [
 	perSecond("ingested", "Ingested records", "records", ["loco.ingest.records"]),
 	{
 		...perSecond("unavailable", "Ingest 503s", "requests", ["loco.ingest.failed_requests"]),
-		attributes: { "http.response.status_code": "503" },
+		filters: ["token_expired", "auth_unavailable", "storage_unavailable"].map((reason) => ({ reason })),
 	},
 	{
 		key: "insert-latency",
@@ -70,26 +69,25 @@ export const PIPELINE_CHARTS: PipelineChart[] = [
 		scale: MS_PER_SECOND,
 		format: (value) => trafficValue(value, " ms"),
 	},
-	{
-		key: "since-received",
-		title: "Time since last data",
-		noun: "newest across proxy replicas",
-		unit: "s",
-		aggregation: "min",
-		metrics: ["loco.ingest.since_last_received"],
-		// min ranks the freshest first; keeping the most groups leaves the fewest clusters in the rest.
-		top: MAX_TOP_GROUPS,
-		format: (value) => shortDurationLabel(value * MS_PER_SECOND),
-	},
 ];
 
-/** The metrics a chart queries, each with the groups it keeps: its own, then its capacity's. */
-export function chartQueries(chart: PipelineChart): { metric: string; top: number }[] {
-	const own = chart.metrics.map((metric) => ({
-		metric,
-		top: chart.top ?? TOP_GROUPS,
-	}));
-	return chart.capacity === undefined ? own : [...own, { metric: chart.capacity, top: MAX_TOP_GROUPS }];
+export interface PipelineQuery {
+	metric: string;
+	attributes: Record<string, string>;
+	top: number;
+}
+
+/** The reads a chart's lines add up. */
+function valueQueries(chart: PipelineChart): PipelineQuery[] {
+	const filters = chart.filters ?? [{}];
+	return chart.metrics.flatMap((metric) => filters.map((attributes) => ({ metric, attributes, top: TOP_GROUPS })));
+}
+
+/** The reads a chart makes: its values, then its capacity's, which keeps the most clusters a read can. */
+export function chartQueries(chart: PipelineChart): PipelineQuery[] {
+	const values = valueQueries(chart);
+	if (chart.capacity === undefined) return values;
+	return [...values, { metric: chart.capacity, attributes: {}, top: MAX_TOP_GROUPS }];
 }
 
 export interface PipelineLine {
@@ -141,8 +139,9 @@ export function pipelineLines(
 	results: MetricSeries[][][],
 	clusterNames: ReadonlyMap<string, string>,
 ): PipelineLine[] {
-	const values = mergeLines(results.slice(0, chart.metrics.length), clusterNames, chart.scale ?? 1);
-	const capacities = mergeLines(results.slice(chart.metrics.length), clusterNames, 1);
+	const count = valueQueries(chart).length;
+	const values = mergeLines(results.slice(0, count), clusterNames, chart.scale ?? 1);
+	const capacities = mergeLines(results.slice(count), clusterNames, 1);
 	return [...values].map(([key, line]) => {
 		if (chart.capacity === undefined) return { key, name: line.name, points: points(line.points) };
 		const capacity = capacities.get(key) ?? capacities.get(`${String(line.scope)}/${OTHER_CLUSTERS}`);

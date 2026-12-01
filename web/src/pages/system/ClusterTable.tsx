@@ -1,4 +1,4 @@
-import type { Cluster } from "@gen/loco/cluster/v1/cluster_pb";
+import type { Cluster, ClusterFreshness } from "@gen/loco/cluster/v1/cluster_pb";
 import type { ReactNode } from "react";
 import { useNavigate } from "react-router";
 
@@ -9,10 +9,23 @@ import { agentBehind, clusterPath, ROLE_LABEL, type ClusterState } from "@/lib/s
 import { CapacityCell } from "./Capacity";
 import { ClusterRowMenu } from "./ClusterActions";
 import { ClusterStateBadge, SystemTime } from "./shared";
+import { useTelemetryFreshness } from "./useTelemetryFreshness";
 
 export interface ClusterRow {
 	cluster: Cluster;
 	state: ClusterState;
+}
+
+/** When Loco last stored telemetry from the cluster, or a dash while that is unknown. */
+export function LastTelemetry({
+	cluster,
+	freshness,
+}: {
+	cluster: string;
+	freshness: ReadonlyMap<string, ClusterFreshness> | undefined;
+}) {
+	if (freshness === undefined) return <span className="text-fg3">—</span>;
+	return <SystemTime ts={freshness.get(cluster)?.lastReceivedAt} />;
 }
 
 export function AgentVersion({ cluster, apiVersion }: { cluster: Cluster; apiVersion: string }) {
@@ -29,7 +42,11 @@ export function AgentVersion({ cluster, apiVersion }: { cluster: Cluster; apiVer
 	);
 }
 
-function columns(apiVersion: string, canChange: boolean): DataColumn<ClusterRow>[] {
+function columns(
+	apiVersion: string,
+	canChange: boolean,
+	freshness: ReadonlyMap<string, ClusterFreshness> | undefined,
+): DataColumn<ClusterRow>[] {
 	return [
 		{
 			id: "name",
@@ -77,6 +94,14 @@ function columns(apiVersion: string, canChange: boolean): DataColumn<ClusterRow>
 			meta: { hideOnMobile: true },
 			cell: ({ row: { original: r } }) => <SystemTime ts={r.cluster.lastHeartbeat} />,
 		},
+		{
+			id: "telemetry",
+			header: "Last telemetry",
+			size: 190,
+			minSize: 150,
+			meta: { hideOnMobile: true },
+			cell: ({ row: { original: r } }) => <LastTelemetry cluster={r.cluster.id} freshness={freshness} />,
+		},
 		...(canChange
 			? [
 					{
@@ -110,8 +135,9 @@ export function ClusterTable({
 	label: string;
 }) {
 	const navigate = useNavigate();
+	const freshness = useTelemetryFreshness();
 	const table = useDataTable("system-clusters", {
-		columns: columns(apiVersion, canChange),
+		columns: columns(apiVersion, canChange, freshness.byCluster),
 		data: rows,
 		getRowId: (r) => r.cluster.id,
 	});

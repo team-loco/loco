@@ -1990,6 +1990,68 @@
         }
       }
     },
+    "/loco.cluster.v1.ClusterAdminService/ListTelemetryFreshness": {
+      "post": {
+        "tags": [
+          "loco.cluster.v1.ClusterAdminService"
+        ],
+        "summary": "ListTelemetryFreshness",
+        "description": "Lists, for every cluster not removed and the control plane, when Loco last stored its telemetry and\n when each of its collectors last sent its own metrics.",
+        "operationId": "loco.cluster.v1.ClusterAdminService.ListTelemetryFreshness",
+        "parameters": [
+          {
+            "name": "Connect-Protocol-Version",
+            "in": "header",
+            "description": "Define the version of the Connect protocol",
+            "schema": {
+              "$ref": "#/components/schemas/connect-protocol-version"
+            },
+            "example": 1
+          },
+          {
+            "name": "Connect-Timeout-Ms",
+            "in": "header",
+            "description": "Define the timeout, in ms",
+            "schema": {
+              "$ref": "#/components/schemas/connect-timeout-header"
+            },
+            "example": 1000
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/loco.cluster.v1.ListTelemetryFreshnessRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/connect.error"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/loco.cluster.v1.ListTelemetryFreshnessResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/loco.cluster.v1.ClusterAdminService/ListWorkspaceAllocations": {
       "post": {
         "tags": [
@@ -12442,6 +12504,32 @@
         "additionalProperties": false,
         "description": "ClusterCapacity is a reservation snapshot, not measured CPU or memory usage.\n Requested resources cover assigned, non-terminal pods including init containers and overhead.\n Aggregate headroom does not guarantee a workload can be scheduled on an individual node."
       },
+      "loco.cluster.v1.ClusterFreshness": {
+        "type": "object",
+        "properties": {
+          "clusterId": {
+            "type": "string",
+            "title": "cluster_id",
+            "description": "A registered cluster's ID, or control-plane."
+          },
+          "lastReceivedAt": {
+            "title": "last_received_at",
+            "description": "Time of the newest system metric stored from the cluster; unset when none is kept.",
+            "$ref": "#/components/schemas/google.protobuf.Timestamp"
+          },
+          "collectors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/loco.cluster.v1.CollectorFreshness"
+            },
+            "title": "collectors",
+            "description": "The cluster's collectors that sent their own metrics in the range."
+          }
+        },
+        "title": "ClusterFreshness",
+        "additionalProperties": false,
+        "description": "When Loco last stored telemetry from one cluster."
+      },
       "loco.cluster.v1.ClusterRole": {
         "type": "string",
         "title": "ClusterRole",
@@ -12533,6 +12621,27 @@
         },
         "title": "ClusterWorkloads",
         "additionalProperties": false
+      },
+      "loco.cluster.v1.CollectorFreshness": {
+        "type": "object",
+        "properties": {
+          "component": {
+            "type": "string",
+            "title": "component",
+            "description": "The collector's role, such as node-collector."
+          },
+          "pod": {
+            "type": "string",
+            "title": "pod"
+          },
+          "lastReceivedAt": {
+            "title": "last_received_at",
+            "$ref": "#/components/schemas/google.protobuf.Timestamp"
+          }
+        },
+        "title": "CollectorFreshness",
+        "additionalProperties": false,
+        "description": "One collector pod and the time of the newest of its own metrics stored in the range."
       },
       "loco.cluster.v1.CreateClusterRequest": {
         "type": "object",
@@ -12907,6 +13016,40 @@
           }
         },
         "title": "ListRegionsResponse",
+        "additionalProperties": false
+      },
+      "loco.cluster.v1.ListTelemetryFreshnessRequest": {
+        "type": "object",
+        "properties": {
+          "startTime": {
+            "title": "start_time",
+            "$ref": "#/components/schemas/google.protobuf.Timestamp"
+          },
+          "endTime": {
+            "title": "end_time",
+            "$ref": "#/components/schemas/google.protobuf.Timestamp"
+          }
+        },
+        "title": "ListTelemetryFreshnessRequest",
+        "required": [
+          "startTime",
+          "endTime"
+        ],
+        "additionalProperties": false,
+        "description": "The range collectors' own metrics are read over; a collector that sent none in it is not listed.\ntime_range.start_lte_end // start_time must be before or equal to end_time\n"
+      },
+      "loco.cluster.v1.ListTelemetryFreshnessResponse": {
+        "type": "object",
+        "properties": {
+          "clusters": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/loco.cluster.v1.ClusterFreshness"
+            },
+            "title": "clusters"
+          }
+        },
+        "title": "ListTelemetryFreshnessResponse",
         "additionalProperties": false
       },
       "loco.cluster.v1.ListWorkspaceAllocationsRequest": {
@@ -16609,7 +16752,7 @@
           "METRIC_GROUP_NODE",
           "METRIC_GROUP_POD"
         ],
-        "description": "MetricGroup is the identity an installation metrics query keeps in separate series, and the\n resource attributes each series is labelled with. An empty label value means the sender did\n not set that attribute."
+        "description": "MetricGroup is the identity an installation metrics query keeps in separate series, and the\n attributes each series is labelled with. An empty label value means the sender did\n not set that attribute."
       },
       "loco.observability.v1.MetricPoint": {
         "type": "object",
