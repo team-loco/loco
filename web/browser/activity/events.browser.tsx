@@ -1,0 +1,203 @@
+import { Code, ConnectError } from "@connectrpc/connect";
+import { EventService } from "@gen/loco/event/v1/event_pb";
+import { ResourceService } from "@gen/loco/resource/v1/resource_pb";
+import { WebhookService } from "@gen/loco/webhook/v1/webhook_pb";
+import { Route, Routes } from "react-router";
+import { expect, test, vi } from "vitest";
+import { page, userEvent } from "vitest/browser";
+import { Observability } from "@/pages/Observability";
+import { useEnvironmentInUrl } from "@/hooks/useEnvironment";
+import { Webhooks } from "@/pages/Webhooks";
+import { renderConsole } from "../fixture";
+import { base, events, eventsApi, message } from "./activity-fixture";
+
+function RoutedPages() {
+	useEnvironmentInUrl();
+	return (
+		<Routes>
+			<Route path="observability" element={<Observability />} />
+			<Route path="webhooks" element={<Webhooks />} />
+		</Routes>
+	);
+}
+
+async function setup(api = eventsApi(), query = "&live=0") {
+	await page.viewport(1280, 900);
+	return await renderConsole(<RoutedPages />, {
+		api,
+		route: `${base}/observability?env=production&view=events${query}`,
+		path: "/org/:orgId/wks/:workspaceId/*",
+	});
+}
+const region = () => page.getByRole("region", { name: "Events", exact: true });
+const degraded = () => region().getByRole("row", { name: "Degraded in us-ca-1", exact: true });
+const drawer = () => page.getByRole("dialog", { name: "Degraded in us-ca-1", exact: true });
+
+test("events stay ungrouped, expose messages and link deployment attributes to the right environment", async () => {
+	await setup();
+	await expect.element(degraded()).toHaveLength(2);
+	await expect.element(region().getByRole("columnheader", { name: "Time", exact: true })).toBeVisible();
+	await expect.element(region().getByRole("columnheader", { name: "Count", exact: true })).not.toBeInTheDocument();
+	await expect.element(region().getByText("deployment 8d7c6b5a", { exact: true })).toHaveLength(2);
+	for (const name of ["Deploy ready in us-ca-1", "Deploy failed in us-ca-1"])
+		await expect.element(region().getByRole("row", { name, exact: true })).toBeVisible();
+	await expect
+		.element(
+			region()
+				.getByText("The service ran out of memory. Increase its memory limit or reduce memory usage.", { exact: true })
+				.first(),
+		)
+		.toBeVisible();
+	await region().getByRole("row", { name: "Deploy ready in us-ca-1", exact: true }).click();
+	const ready = page.getByRole("dialog", { name: "Deploy ready in us-ca-1", exact: true });
+	await expect
+		.element(ready.getByRole("region", { name: "Attributes" }).getByRole("link", { name: "8d7c6b5a", exact: true }))
+		.toHaveAttribute("href", `${base}/resource/res-1?env=production`);
+	await ready.getByRole("button", { name: "Close event", exact: true }).click();
+	await expect.element(ready).not.toBeInTheDocument();
+});
+
+test("warning filters send their query and drawer keys select adjacent events", async () => {
+	const { api, router } = await setup();
+	await region()
+		.getByRole("button", { name: /^Warnings/ })
+		.click();
+	await expect
+		.poll(() => api.requests(EventService, "listEvents").some((r) => r.query === "@severity:warning"))
+		.toBe(true);
+	await expect.element(degraded()).toHaveLength(2);
+	await expect
+		.element(region().getByRole("row", { name: "Deploy failed in us-ca-1", exact: true }))
+		.not.toBeInTheDocument();
+	await degraded().first().click();
+	const attributes = drawer().getByRole("region", { name: "Attributes" });
+	for (const text of ["production", "Cluster agent on us-ca-1", "restarting"])
+		await expect.element(attributes).toMatchTextContent(text);
+	await expect.element(attributes.getByRole("link")).toHaveLength(1);
+	for (const key of ["environmentId", "environment_id"])
+		await expect.element(attributes.getByText(key, { exact: true })).not.toBeInTheDocument();
+	for (const name of ["Only events with producer agent", "Only events with reason restarting"])
+		await expect.element(drawer().getByRole("button", { name, exact: true })).toBeVisible();
+	const first = new URLSearchParams(router.state.location.search).get("event");
+	await userEvent.keyboard("{ArrowDown}");
+	await expect.poll(() => new URLSearchParams(router.state.location.search).get("event")).not.toBe(first);
+	await userEvent.keyboard("{ArrowUp}");
+	await expect.poll(() => new URLSearchParams(router.state.location.search).get("event")).toBe(first);
+	await expect.element(drawer().getByRole("button", { name: "Newer event", exact: true })).toBeDisabled();
+});
+
+test("long diagnostics wrap, raw events scroll, clipboard actions preserve data and Escape closes menu first", async () => {
+	await setup();
+	await degraded().first().click();
+	const raw = drawer().getByRole("region", { name: "Raw event" });
+	await expect.element(raw).toMatchTextContent('"producer"');
+	await expect.element(raw).toMatchTextContent('"type": "agent"');
+	expect(raw.element().querySelector("pre")!.scrollWidth).toBeGreaterThan(
+		raw.element().querySelector("pre")!.clientWidth,
+	);
+	await expect.element(raw.getByRole("button", { name: "Wrap lines" })).not.toBeInTheDocument();
+	const copy = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue();
+	await drawer().getByRole("button", { name: "Copy message", exact: true }).click();
+	expect(copy).toHaveBeenLastCalledWith(message);
+	await expect.element(drawer().getByRole("button", { name: "Copied", exact: true })).toBeVisible();
+	const diagnostic = drawer().element().querySelector("[data-slot=code-block] pre")!;
+	expect(diagnostic.scrollWidth).toBeLessThanOrEqual(diagnostic.clientWidth);
+	const subscribe = drawer().getByRole("link", { name: "Subscribe", exact: true });
+	const href = new URL(subscribe.element().getAttribute("href")!, location.origin);
+	expect(href.pathname).toBe(`${base}/webhooks`);
+	expect(Object.fromEntries(href.searchParams)).toEqual({ new: "1", types: "resource.degraded" });
+	await drawer().getByRole("button", { name: "Event actions", exact: true }).click();
+	for (const name of ["Logs around this event", "Metrics around this event"])
+		await expect.element(page.getByRole("menuitem", { name, exact: true })).toBeVisible();
+	await expect
+		.element(page.getByRole("menuitem", { name: "Open resource", exact: true }))
+		.toHaveAttribute("href", `${base}/resource/res-1`);
+	const audit = new URL(
+		page.getByRole("menuitem", { name: "Open in audit log", exact: true }).element().getAttribute("href")!,
+		location.origin,
+	);
+	expect(audit.searchParams.get("q")).toBe("@request:req-events-ui");
+	await page.getByRole("menuitem", { name: "Copy as JSON", exact: true }).click();
+	expect(copy.mock.lastCall![0]).toContain('"request_id": "req-events-ui"');
+	await drawer().getByRole("button", { name: "Event actions", exact: true }).click();
+	await userEvent.keyboard("{Escape}");
+	await expect.element(page.getByRole("menu")).not.toBeInTheDocument();
+	await expect.element(drawer()).toBeVisible();
+	await userEvent.keyboard("{Escape}");
+	await expect.element(drawer()).not.toBeInTheDocument();
+	copy.mockRestore();
+});
+
+test("attribute filtering closes the drawer and no-match queries expose their empty state", async () => {
+	const { api } = await setup();
+	await degraded().first().click();
+	await drawer().getByRole("button", { name: "Only events with region us-ca-1", exact: true }).click();
+	await expect.element(drawer()).not.toBeInTheDocument();
+	await expect
+		.poll(() => api.requests(EventService, "listEvents").some((r) => r.query.includes("@region:us-ca-1")))
+		.toBe(true);
+	const search = page.getByRole("combobox", { name: "Search and filter" });
+	await search.fill("no-such-event");
+	await userEvent.keyboard("{Enter}{Escape}");
+	await expect.element(page.getByText("No events match.", { exact: true })).toBeVisible();
+});
+
+test("empty historical ranges offer widening while empty workspaces offer a new resource", async () => {
+	const api = eventsApi().on(EventService, { listEvents: () => ({ events: [] }) });
+	const result = await setup(api, `&live=0&from=${Date.now() - 10800000}&to=${Date.now() - 7200000}`);
+	await expect.element(page.getByText("No events in this range", { exact: true })).toBeVisible();
+	await expect.element(page.getByRole("button", { name: /^Show the past/ })).toBeVisible();
+	await expect.element(page.getByRole("combobox", { name: "Search and filter" })).not.toBeInTheDocument();
+	await expect.element(page.getByRole("link", { name: "New resource", exact: true })).not.toBeInTheDocument();
+	await result.unmount();
+	api.on(ResourceService, { listWorkspaceResources: () => ({ resources: [] }) });
+	await setup(api);
+	await expect.element(page.getByRole("heading", { name: "No events", exact: true })).toBeVisible();
+	await expect.element(page.getByRole("link", { name: "New resource", exact: true })).toBeVisible();
+});
+
+test("a failed history read stays visible through retry and the display clock does not refetch", async () => {
+	vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+	try {
+		const api = eventsApi();
+		const held = api.hold<{}>();
+		let retry = false;
+		api.on(EventService, {
+			listEvents: async () => {
+				if (retry) return await held.response;
+				throw new ConnectError("boom", Code.Internal);
+			},
+		});
+		await setup(api);
+		const error = page.getByRole("alert").filter({ hasText: "Couldn’t load events" });
+		await expect.element(error).toBeVisible();
+		const count = api.requests(EventService, "listEvents").length;
+		await vi.advanceTimersByTimeAsync(31000);
+		expect(api.requests(EventService, "listEvents")).toHaveLength(count);
+		retry = true;
+		await error.getByRole("button", { name: "Retry", exact: true }).click();
+		await expect.poll(() => api.requests(EventService, "listEvents").length).toBeGreaterThan(count);
+		await expect.element(error).toBeVisible();
+		held.release({ events });
+		await expect.element(degraded()).toHaveLength(2);
+	} finally {
+		vi.useRealTimers();
+	}
+});
+
+test("Subscribe opens the real webhook form and canceling does not reopen it on Back", async () => {
+	const api = eventsApi().on(WebhookService, { listWebhooks: () => ({ webhooks: [] }) });
+	const { router } = await setup(api);
+	await degraded().first().click();
+	const eventUrl = router.state.location.pathname + router.state.location.search;
+	await drawer().getByRole("link", { name: "Subscribe", exact: true }).click();
+	const form = page.getByRole("dialog", { name: /^New webhook/ });
+	await expect.element(form).toBeVisible();
+	await form.getByRole("button", { name: "Cancel", exact: true }).click();
+	await expect.element(form).not.toBeInTheDocument();
+	await expect.poll(() => router.state.location.search).toBe("?env=production");
+	await router.navigate(-1);
+	await expect.poll(() => router.state.location.pathname + router.state.location.search).toBe(eventUrl);
+	await expect.element(form).not.toBeInTheDocument();
+	await expect.element(drawer()).toBeVisible();
+});

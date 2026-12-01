@@ -2,10 +2,8 @@ import argparse
 import re
 import time
 from pathlib import Path
-from urllib.parse import parse_qs, urlparse
 
 from harness import (
-    copied_text,
     event_stream_input,
     expect_rpc,
     load_state,
@@ -14,7 +12,6 @@ from harness import (
     repo,
     session,
     sql,
-    wait_for_query,
 )
 from playwright.sync_api import expect
 
@@ -58,157 +55,8 @@ out = Path(args.out)
 with session(out) as browser:
     context, page, errors = open_page(browser, state=state, now=time.time())
     observe_event_batches(page)
-    now_ms = int(time.time() * 1000)
-    page.goto(
-        state["ui_url"]
-        + base
-        + f"/observability?view=events&live=0&from={now_ms - 3 * 3600_000}&to={now_ms - 2 * 3600_000}"
-    )
-    expect(page.get_by_text("No events in this range", exact=True)).to_be_visible()
-    expect(page.get_by_role("combobox", name="Search and filter")).to_have_count(0)
-    expect(
-        page.get_by_role("button", name=re.compile(r"^Show the past"))
-    ).to_be_visible()
-    expect(page.get_by_role("link", name="New resource", exact=True)).to_have_count(0)
-    empty_workspace = state["workspaces"]["acme/empty"]
-    page.goto(
-        state["ui_url"]
-        + f"/org/{org}/wks/{empty_workspace}/observability?view=events&live=0"
-    )
-    expect(page.get_by_role("heading", name="No events", exact=True)).to_be_visible()
-    expect(page.get_by_role("link", name="New resource", exact=True)).to_be_visible()
-    page.goto(state["ui_url"] + base + "/observability?view=events&live=0")
-    events = page.get_by_role("region", name="Events", exact=True)
-    expect(
-        events.get_by_role("row", name="Degraded in us-ca-1", exact=True)
-    ).to_have_count(2)
-    expect(events.get_by_role("columnheader", name="Time", exact=True)).to_be_visible()
-    expect(events.get_by_role("columnheader", name="Count", exact=True)).to_have_count(
-        0
-    )
-    expect(
-        events.get_by_role("row", name="Deploy ready in us-ca-1", exact=True)
-    ).to_be_visible()
-    expect(
-        events.get_by_role("row", name="Deploy failed in us-ca-1", exact=True)
-    ).to_be_visible()
-    expect(
-        events.get_by_text(
-            "The service ran out of memory. Increase its memory limit or reduce memory usage.",
-            exact=True,
-        )
-    ).to_be_visible()
-    expect(events.get_by_text("deployment 8d7c6b5a", exact=True)).to_have_count(2)
-    events.get_by_role("row", name="Deploy ready in us-ca-1", exact=True).click()
-    ready = page.get_by_role("dialog", name="Deploy ready in us-ca-1", exact=True)
-    link = ready.get_by_role("region", name="Attributes").get_by_role(
-        "link", name="8d7c6b5a", exact=True
-    )
-    expect(link).to_have_attribute(
-        "href", re.compile(rf"{base}/resource/{resource}\?env=production$")
-    )
-    ready.get_by_role("button", name="Close event", exact=True).click()
-    expect(ready).to_have_count(0)
-    events.get_by_role("button", name=re.compile(r"^Warnings")).click()
-    wait_for_query(page, lambda query: query.get("q") == ["@severity:warning"])
-    expect(
-        events.get_by_role("row", name="Degraded in us-ca-1", exact=True)
-    ).to_have_count(2)
-    expect(
-        events.get_by_role("row", name="Deploy failed in us-ca-1", exact=True)
-    ).to_have_count(0)
-    events.get_by_role("row", name="Degraded in us-ca-1", exact=True).first.click()
-    drawer = page.get_by_role("dialog", name="Degraded in us-ca-1", exact=True)
-    attributes = drawer.get_by_role("region", name="Attributes")
-    expect(
-        drawer.get_by_role("button", name="Only events with producer agent", exact=True)
-    ).to_be_visible()
-    expect(attributes).to_contain_text("production")
-    expect(attributes).to_contain_text("Cluster agent on us-ca-1")
-    expect(attributes).to_contain_text("restarting")
-    expect(attributes.get_by_role("link")).to_have_count(1)
-    expect(attributes.get_by_text("environmentId", exact=True)).to_have_count(0)
-    expect(attributes.get_by_text("environment_id", exact=True)).to_have_count(0)
-    expect(
-        drawer.get_by_role(
-            "button", name="Only events with reason restarting", exact=True
-        )
-    ).to_be_visible()
-    raw_event = drawer.get_by_role("region", name="Raw event")
-    expect(raw_event).to_contain_text('"producer"')
-    expect(raw_event).to_contain_text('"type": "agent"')
-    assert raw_event.locator("pre").evaluate("el => el.scrollWidth > el.clientWidth")
-    expect(raw_event.get_by_role("button", name="Wrap lines")).to_have_count(0)
-    wait_for_query(page, lambda query: "event" in query)
-    first = parse_qs(urlparse(page.url).query)["event"]
-    page.keyboard.press("ArrowDown")
-    wait_for_query(page, lambda query: query.get("event") != first)
-    page.keyboard.press("ArrowUp")
-    wait_for_query(page, lambda query: query.get("event") == first)
-    expect(
-        drawer.get_by_role("button", name="Newer event", exact=True)
-    ).to_be_disabled()
-    drawer.get_by_role("button", name="Copy message", exact=True).click()
-    expect(drawer.get_by_role("button", name="Copied", exact=True)).to_be_visible()
-    assert copied_text(page).startswith("Back-off restarting app layer-")
-    message = drawer.locator("[data-slot=code-block] pre").first
-    assert message.evaluate("el => el.scrollWidth <= el.clientWidth")
-    subscribe = drawer.get_by_role("link", name="Subscribe", exact=True)
-    target = urlparse(subscribe.get_attribute("href"))
-    assert target.path == base + "/webhooks"
-    assert parse_qs(target.query) == {"new": ["1"], "types": ["resource.degraded"]}
-    events_url = page.url
-    subscribe.click()
-    webhook_dialog = page.get_by_role("dialog", name=re.compile(r"^New webhook"))
-    expect(webhook_dialog).to_be_visible()
-    webhook_dialog.get_by_role("button", name="Cancel", exact=True).click()
-    expect(webhook_dialog).to_have_count(0)
-    page.wait_for_url(re.compile(r"/webhooks\?env=production$"))
-    page.go_back()
-    page.wait_for_url(events_url)
-    expect(page.get_by_role("dialog", name=re.compile(r"^New webhook"))).to_have_count(
-        0
-    )
-    drawer.get_by_role("button", name="Event actions", exact=True).click()
-    expect(
-        page.get_by_role("menuitem", name="Logs around this event", exact=True)
-    ).to_be_visible()
-    expect(
-        page.get_by_role("menuitem", name="Metrics around this event", exact=True)
-    ).to_be_visible()
-    assert (
-        page.get_by_role("menuitem", name="Open resource", exact=True).get_attribute(
-            "href"
-        )
-        == base + "/resource/" + resource
-    )
-    audit = page.get_by_role("menuitem", name="Open in audit log", exact=True)
-    assert parse_qs(urlparse(audit.get_attribute("href")).query)["q"] == [
-        "@request:req-events-ui"
-    ]
-    page.get_by_role("menuitem", name="Copy as JSON", exact=True).click()
-    expect(page.get_by_role("menu")).to_have_count(0)
-    raw = copied_text(page)
-    assert '"request_id": "req-events-ui"' in raw
-    drawer.get_by_role("button", name="Event actions", exact=True).click()
-    expect(page.get_by_role("menu")).to_be_visible()
-    page.keyboard.press("Escape")
-    expect(page.get_by_role("menu")).to_have_count(0)
-    expect(drawer).to_be_visible()
-    page.keyboard.press("Escape")
-    expect(drawer).not_to_be_visible()
-    events.get_by_role("row", name="Degraded in us-ca-1", exact=True).first.click()
-    expect(drawer).to_be_visible()
-    drawer.get_by_role(
-        "button", name="Only events with region us-ca-1", exact=True
-    ).click()
-    expect(drawer).not_to_be_visible()
-    wait_for_query(page, lambda query: "@region:us-ca-1" in query.get("q", [""])[0])
-    page.goto(
-        state["ui_url"] + base + "/observability?view=events&live=0&q=no-such-event"
-    )
-    expect(page.get_by_text("No events match.", exact=True)).to_be_visible()
     page.goto(state["ui_url"] + base + "/observability?view=events")
+    events = page.get_by_role("region", name="Events", exact=True)
     live = page.locator("[data-live-button]")
     expect(live).to_have_attribute("aria-pressed", "true")
     expect(live).to_have_text("Pause")
@@ -442,40 +290,6 @@ VALUES('resource.recovered','{org}','{workspace}','{resource}','{environment}','
     expect(
         events.get_by_role("button", name=re.compile(r"^\d+ new events?$"))
     ).to_have_count(0)
-    assert not errors, errors
-    context.close()
-    context, page, errors = open_page(browser, state=state, now=time.time())
-    page.route(
-        "**/loco.event.v1.EventService/ListEvents",
-        lambda route: route.fulfill(
-            status=500, json={"code": "internal", "message": "boom"}
-        ),
-    )
-    page.goto(state["ui_url"] + base + "/observability?view=events&live=0")
-    failed = page.get_by_role("alert").filter(has_text="Couldn’t load events")
-    expect(failed).to_be_visible()
-    # Advancing the display clock cannot fetch history, even after a failed load.
-    requests = []
-    page.on(
-        "request",
-        lambda request: (
-            requests.append(request.url)
-            if request.url.endswith("/ListEvents")
-            else None
-        ),
-    )
-    page.clock.run_for(31_000)
-    assert not requests, requests
-    # An explicit retry preserves the reported error while history is loading.
-    page.route("**/loco.event.v1.EventService/ListEvents", lambda route: None)
-    with page.expect_request(
-        lambda request: (
-            request.url.endswith("/ListEvents")
-            and "startTime" in (request.post_data_json or {})
-        )
-    ):
-        failed.get_by_role("button", name="Retry", exact=True).click()
-    assert failed.is_visible()
     assert not errors, errors
     context.close()
     context, page, errors = open_page(browser, user="reader", state=state)

@@ -1,0 +1,162 @@
+import { create } from "@bufbuild/protobuf";
+import { timestampFromMs } from "@bufbuild/protobuf/wkt";
+import {
+	DeploymentSchema,
+	DeploymentService,
+	DeploymentStatus,
+	PlacementStatus,
+} from "@gen/loco/deployment/v1/deployment_pb";
+import { EventSchema, EventService, type Event } from "@gen/loco/event/v1/event_pb";
+import { ResourceService } from "@gen/loco/resource/v1/resource_pb";
+import { expect, test, vi, onTestFinished } from "vitest";
+import { page, userEvent } from "vitest/browser";
+import { renderConsole } from "../fixture";
+import { toast } from "@/lib/toast";
+import { base, eventsApi } from "./activity-fixture";
+
+const resources = Array.from({ length: 8 }, (_, i) => ({
+	id: `res-${i + 1}`,
+	workspaceId: "ws-1",
+	name: `svc-${i + 1}`,
+	slug: `svc-${i + 1}`,
+}));
+function drawerApi() {
+	const deployments = resources.map((resource, i) =>
+		create(DeploymentSchema, {
+			id: `dep-${i + 1}`,
+			resourceId: resource.id,
+			environmentId: "env-1",
+			status: DeploymentStatus.RUNNING,
+			createdAt: timestampFromMs(Date.now() - 600000 - i * 1000),
+			updatedAt: timestampFromMs(Date.now() - 600000),
+			placements: [{ region: "us-ca-1", live: true, status: PlacementStatus.RUNNING }],
+			spec: {
+				spec: {
+					case: "service",
+					value: {
+						build: { type: "image", image: "example.invalid/evidence:fixture" },
+						port: 8080,
+						regions: { "us-ca-1": { cpu: "100m", memory: "128Mi", minReplicas: 1, maxReplicas: 1 } },
+					},
+				},
+			},
+		}),
+	);
+	const events = ["resource.degraded", "resource.recovered"].map((type, i) =>
+		create(EventSchema, {
+			id: `event-${i}`,
+			type,
+			resourceId: "res-1",
+			environmentId: "env-1",
+			workspaceId: "ws-1",
+			orgId: "org-1",
+			title: i === 0 ? "Degraded in us-ca-1" : "Recovered in us-ca-1",
+			severity: i === 0 ? "warning" : "normal",
+			region: "us-ca-1",
+			reason: "out_of_memory",
+			occurredAt: timestampFromMs(Date.now() - i * 60000),
+		}),
+	);
+	const api = eventsApi()
+		.on(ResourceService, {
+			listWorkspaceResources: () => ({ resources }),
+			getResource: (request) => ({ resource: resources.find((r) => r.id === request.key.value) }),
+		})
+		.on(DeploymentService, { listDeployments: () => ({ deployments }) })
+		.on(EventService, {
+			listEvents: (request) => ({
+				events: events.filter(
+					(event) => request.resourceIds.length === 0 || request.resourceIds.includes(event.resourceId),
+				),
+			}),
+		});
+	return { api, deployments, events };
+}
+async function setup(api: ReturnType<typeof drawerApi>["api"]) {
+	onTestFinished(() => {
+		toast.dismiss();
+	});
+	await page.viewport(1280, 900);
+	return await renderConsole(<h1>Workspace</h1>, {
+		api,
+		route: `${base}?env=production`,
+		path: "/org/:orgId/wks/:workspaceId/*",
+	});
+}
+const drawer = () => page.getByRole("dialog", { name: "Workspace activity", exact: true });
+
+test("the activity drawer defers deployment reads, pages cards and filters by warning and resource", async () => {
+	const { api } = drawerApi();
+	const { router } = await setup(api);
+	await expect.element(page.getByRole("heading", { name: "Workspace", exact: true })).toBeVisible();
+	expect(api.requests(DeploymentService, "listDeployments")).toHaveLength(0);
+	await page.getByRole("button", { name: /^Workspace activity,/ }).click();
+	await expect.element(drawer().getByText("Degraded in us-ca-1", { exact: true })).toBeVisible();
+	await expect.element(drawer().getByText("Recovered in us-ca-1", { exact: true })).toBeVisible();
+	await expect.element(drawer().getByText("Deployed", { exact: true })).toHaveLength(6);
+	await expect.element(drawer().getByText("Deploy fixture", { exact: true }).first()).toBeVisible();
+	await drawer().getByRole("button", { name: "Show 2 more", exact: true }).click();
+	await expect.element(drawer().getByText("Deployed", { exact: true })).toHaveLength(8);
+	await expect.element(drawer().getByRole("button", { name: "Show 2 more", exact: true })).not.toBeInTheDocument();
+	await drawer().getByRole("button", { name: "Warnings", exact: true }).click();
+	expect(new URLSearchParams(router.state.location.search).get("activity-level")).toBe("warn");
+	await expect.element(drawer().getByText("Recovered in us-ca-1", { exact: true })).not.toBeInTheDocument();
+	await expect.element(drawer().getByText("Degraded in us-ca-1", { exact: true })).toBeVisible();
+	await drawer().getByRole("button", { name: "Resource: All resources", exact: true }).click();
+	await page.getByRole("menuitemradio", { name: "svc-2", exact: true }).click();
+	const scoped = page.getByRole("dialog", { name: "svc-2 activity", exact: true });
+	await expect.element(scoped).toBeVisible();
+	expect(new URLSearchParams(router.state.location.search).get("activity")).toBe("svc-2");
+	await expect.element(scoped.getByText("No warnings.", { exact: true })).toBeVisible();
+	await scoped.getByRole("button", { name: "All", exact: true }).click();
+	const close = page.getByRole("button", { name: "Close workspace activity", exact: true });
+	await close.hover();
+	await expect.poll(() => document.querySelector('[data-slot="tooltip-content"]')?.textContent).toContain("Close");
+	await expect.poll(() => document.querySelector('[data-slot="tooltip-content"]')?.textContent).toContain("esc");
+	await close.click();
+	await expect.element(scoped).not.toBeInTheDocument();
+});
+
+test("warning toasts expire while failed deployments persist", async () => {
+	vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval"] });
+	try {
+		const { api, deployments } = drawerApi();
+		const batch = api.hold<{ events: Event[]; cursor: string }>();
+		const end = api.hold<{ events: Event[]; cursor: string }>();
+		api.on(EventService, {
+			async *streamEvents(request) {
+				if (!request.query.includes("deployment.created")) return;
+				yield await batch.response;
+				yield await end.response;
+			},
+		});
+		await setup(api);
+		await expect.poll(() => api.requests(EventService, "streamEvents").length).toBeGreaterThan(0);
+		deployments[1]!.status = DeploymentStatus.FAILED;
+		deployments[1]!.updatedAt = timestampFromMs(Date.now());
+		batch.release({
+			events: [
+				create(EventSchema, { type: "deployment.failed", resourceId: "res-2", environmentId: "env-1" }),
+				create(EventSchema, {
+					id: "degraded",
+					type: "resource.degraded",
+					resourceId: "res-3",
+					environmentId: "env-1",
+					reason: "out_of_memory",
+					message: "The service ran out of memory.",
+				}),
+			],
+			cursor: "cursor",
+		});
+		const warning = page.getByText("The service ran out of memory.", { exact: true });
+		const failure = page.getByText("svc-2 deploy failed", { exact: false });
+		await expect.element(warning).toBeVisible();
+		await expect.element(failure).toBeVisible();
+		await userEvent.pointer({ coords: { x: 0, y: 0 } });
+		await vi.advanceTimersByTimeAsync(20000);
+		await expect.element(warning).not.toBeInTheDocument();
+		await expect.element(failure).toBeVisible();
+	} finally {
+		vi.useRealTimers();
+	}
+});

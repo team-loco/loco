@@ -87,59 +87,6 @@ def check_scoped_user(browser):
             },
         },
     }
-    back_off = {
-        "seq": "1",
-        "id": "01a1c8b3-0000-7000-8000-00000000b0ff",
-        "type": "resource.degraded",
-        "orgId": activity["orgId"],
-        "workspaceId": activity["workspaceId"],
-        "resourceId": rid,
-        "environmentId": production,
-        "producer": {"type": "agent"},
-        "occurredAt": stamp,
-        "title": "Degraded in us-ca-1",
-        "severity": "warning",
-        "region": "us-ca-1",
-        "reason": "restarting",
-        "message": "Back-off restarting failed container",
-        "data": {
-            "placementId": "checkout-us-ca-1",
-            "region": "us-ca-1",
-        },
-    }
-    rollout = {
-        "seq": "2",
-        "id": "01a1c8b3-0000-7000-8000-00000000d001",
-        "type": "deployment.created",
-        "orgId": activity["orgId"],
-        "workspaceId": activity["workspaceId"],
-        "resourceId": rid,
-        "producer": {"type": "api"},
-        "occurredAt": stamp,
-        "title": "Deploy created",
-        "severity": "normal",
-        "data": {"resourceId": rid, "environmentId": production},
-    }
-    other_rollout = dict(
-        rollout,
-        id="01a1c8b3-0000-7000-8000-00000000d002",
-        type="deployment.failed",
-        title="Deploy failed",
-        data={"environmentId": "01a1c8b3-0000-7000-8000-0000000000ff"},
-    )
-    down = {
-        "environmentId": production,
-        "environmentName": "production",
-        "status": "RESOURCE_STATUS_UNAVAILABLE",
-        "regions": [
-            {
-                "region": "us-ca-1",
-                "status": "RESOURCE_STATUS_UNAVAILABLE",
-                "desiredReplicas": 1,
-                "message": "Back-off restarting failed container",
-            }
-        ],
-    }
     pages = [
         (
             "dashboard",
@@ -161,14 +108,14 @@ def check_scoped_user(browser):
             "resource",
             base + "/resource/" + rid,
             lambda page: expect(
-                page.get_by_label("Last log lines in us-ca-1")
-            ).to_contain_text("checkout order placed"),
+                page.get_by_role("heading", name="checkout", exact=True)
+            ).to_be_visible(),
         ),
         (
             "logs",
             base + "/observability?view=logs",
             lambda page: expect(
-                page.get_by_text("checkout order placed").first
+                page.get_by_role("heading", name="Logs", exact=True)
             ).to_be_visible(),
         ),
         (
@@ -182,19 +129,15 @@ def check_scoped_user(browser):
             "traces",
             base + "/observability?view=traces",
             lambda page: expect(
-                page.get_by_text("POST /api/checkout").first
+                page.get_by_role("heading", name="Traces", exact=True)
             ).to_be_visible(),
         ),
         (
             "events",
             base + "/observability?view=events",
-            lambda page: (
-                expect(
-                    page.get_by_text("Back-off restarting failed container").first
-                ).to_be_visible(),
-                expect(page.get_by_text("Deploy created", exact=True)).to_be_visible(),
-                expect(page.get_by_text("Deploy failed", exact=True)).to_have_count(0),
-            ),
+            lambda page: expect(
+                page.get_by_role("heading", name="Events", exact=True)
+            ).to_be_visible(),
         ),
         (
             "settings",
@@ -277,28 +220,7 @@ def check_scoped_user(browser):
                 return
             response = route.fetch()
             recorded.append({"method": method, "body": body, "status": response.status})
-            if (
-                method == "ListEvents"
-                and scene in ("resource", "events")
-                and body.get("environmentId")
-                and response.status == 200
-            ):
-                # The cluster reports restarts as runtime events; this resource never ran.
-                # Deploys and scaling carry their environment only in their data.
-                listed = response.json()
-                extra = [rollout, other_rollout] if scene == "events" else []
-                listed["events"] = [back_off, *extra, *listed.get("events", [])]
-                route.fulfill(response=response, json=listed)
-            elif (
-                method == "GetResource"
-                and scene == "resource"
-                and response.status == 200
-            ):
-                resource = response.json()
-                resource["resource"]["environmentStatuses"] = [down]
-                route.fulfill(response=response, json=resource)
-            else:
-                route.fulfill(response=response)
+            route.fulfill(response=response)
 
         context.route("**/*", route_request)
         page.on(
