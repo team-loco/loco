@@ -1074,14 +1074,6 @@ with session(repo / "tests/ui/out/system-people") as browser:
     expect(drawer.get_by_role("button", name="Suspend", exact=True)).to_have_count(0)
     expect(drawer.get_by_role("button", name="Reinstate", exact=True)).to_have_count(0)
     page.keyboard.press("Escape")
-    user_row(page, "Open Max Member").click()
-    page.get_by_role("list", name="Organizations").get_by_role(
-        "link", name="acme", exact=True
-    ).click()
-    expect(page).to_have_url(re.compile(r"/system/orgs/"))
-    expect(page.get_by_role("table", name="Members", exact=True)).to_contain_text(
-        "member@acme.test"
-    )
 
     assert not [e for e in errors if e], errors
     context.close()

@@ -12,11 +12,7 @@ import { expect, test } from "vitest";
 import { page } from "vitest/browser";
 import { SystemOrgDetail } from "@/pages/system/OrgDetail";
 import { Resources } from "@/pages/Resources";
-import { renderApp } from "../fixture";
-import { AuthProvider } from "@/auth/AuthProvider";
-import { ThemeProvider } from "@/lib/ThemeProvider";
-import { ProtectedLayout } from "@/components/layout/ProtectedLayout";
-import { Toaster } from "@/components/design/Sonner";
+import { renderConsole } from "../fixture";
 import { systemApi } from "./system-fixture";
 
 test("workspace allocation sorting resets paging and resource search preserves workspace build totals", async () => {
@@ -81,31 +77,12 @@ test("workspace allocation sorting resets paging and resource search preserves w
 			}),
 		});
 	await page.viewport(1280, 900);
-	await renderApp(
-		<AuthProvider>
-			<ThemeProvider>
-				<Toaster />
-				<Routes>
-					<Route
-						path="system/orgs/:orgId"
-						element={
-							<ProtectedLayout>
-								<SystemOrgDetail />
-							</ProtectedLayout>
-						}
-					/>
-					<Route
-						path="org/:orgId/wks/:workspaceId/resources"
-						element={
-							<ProtectedLayout>
-								<Resources />
-							</ProtectedLayout>
-						}
-					/>
-				</Routes>
-			</ThemeProvider>
-		</AuthProvider>,
-		{ api, route: "/system/orgs/org-1" },
+	await renderConsole(
+		<Routes>
+			<Route index element={<SystemOrgDetail />} />
+			<Route path="resources" element={<Resources />} />
+		</Routes>,
+		{ api, route: "/system/orgs/org-1", path: ["/system/orgs/:orgId/*", "/org/:orgId/wks/:workspaceId/*"] },
 	);
 	const workspaces = page.getByRole("region", { name: "Workspaces", exact: true });
 	const table = workspaces.getByRole("table", { name: "Workspaces", exact: true });

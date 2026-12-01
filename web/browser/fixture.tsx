@@ -131,7 +131,11 @@ const NUQS_DEFAULTS = { shallow: false, history: "push" } as const;
  */
 export async function renderApp(
 	ui: ReactNode,
-	{ api = new FakeApi(), route = "/", path = "*" }: { api?: FakeApi; route?: string; path?: string } = {},
+	{
+		api = new FakeApi(),
+		route = "/",
+		path = "*",
+	}: { api?: FakeApi; route?: string; path?: string | readonly string[] } = {},
 ) {
 	const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 	onTestFinished(async () => {
@@ -142,7 +146,10 @@ export async function renderApp(
 	const url = new URL(route, location.origin);
 	history.replaceState(null, "", `${location.pathname}${url.search}${url.hash}`);
 	const router = createMemoryRouter(
-		[{ path, element: <NuqsAdapter defaultOptions={NUQS_DEFAULTS}>{ui}</NuqsAdapter> }],
+		(typeof path === "string" ? [path] : path).map((pattern) => ({
+			path: pattern,
+			element: <NuqsAdapter defaultOptions={NUQS_DEFAULTS}>{ui}</NuqsAdapter>,
+		})),
 		{
 			initialEntries: [route],
 		},
