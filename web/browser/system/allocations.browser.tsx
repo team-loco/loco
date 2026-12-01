@@ -119,9 +119,9 @@ test("workspace allocation sorting resets paging and resource search preserves w
 	await expect.element(table.getByRole("row")).toHaveLength(26);
 	const request = api.requests(ClusterAdminService, "listWorkspaceAllocations").at(-1)!;
 	expect(request.memory).toBe(true);
-	await expect
-		.element(table.getByRole("row").nth(1))
-		.toMatchTextContent(request.ascending ? "shared" : "Workspace 0030");
+	expect(request.ascending).toBe(true);
+	await expect.element(table.getByRole("row").nth(1)).toMatchTextContent("shared");
+	await expect.element(table.getByRole("row").nth(2)).toMatchTextContent("Workspace 0001");
 	const search = workspaces.getByRole("textbox", { name: "Search workspaces", exact: true });
 	await expect.element(search).toHaveAttribute("maxlength", "200");
 	await search.fill("Workspace 0030");
