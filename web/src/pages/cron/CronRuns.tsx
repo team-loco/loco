@@ -16,7 +16,7 @@ import { formatShortId, cn } from "@/lib/utils";
 import { useShownPage } from "@/hooks/useTokenPage";
 import { pageTokensParser, tokenPageLabel, tokenPager } from "@/lib/paging";
 import { agoLabel, formatDateTime, maybeTsMs } from "@/lib/time";
-import { useTimePreferences } from "@/lib/use-time-preferences";
+import { useTimePreferences } from "@/lib/useTimePreferences";
 
 import { OutcomeBadge } from "./OutcomeBadge";
 import { ALL, OUTCOME_FILTERS, durationLabel, filterOutcomes, runDurationMs, triggerLabel } from "./runs";

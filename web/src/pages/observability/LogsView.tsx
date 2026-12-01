@@ -1,5 +1,5 @@
 import { useListNavigation } from "@/hooks/useListNavigation";
-import { useTimePreferences } from "@/lib/use-time-preferences";
+import { useTimePreferences } from "@/lib/useTimePreferences";
 import { TimeAxis } from "@/components/design/TimeAxis";
 import { createParser, parseAsString, parseAsStringLiteral, useQueryStates } from "nuqs";
 import { useEffect, useRef, useState } from "react";

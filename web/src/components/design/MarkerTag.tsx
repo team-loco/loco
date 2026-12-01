@@ -1,5 +1,5 @@
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/design/Tooltip";
-import { LABEL_PAD_PX } from "@/lib/deployMarkers";
+import { LABEL_PAD_PX } from "@/lib/deploy-markers";
 
 /** A chart marker's label box inside an SVG, with its tip on hover. */
 export function MarkerTag({

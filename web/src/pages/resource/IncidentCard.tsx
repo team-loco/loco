@@ -1,4 +1,4 @@
-import { useTimePreferences } from "@/lib/use-time-preferences";
+import { useTimePreferences } from "@/lib/useTimePreferences";
 import { ScrollTextIcon, Undo2Icon } from "lucide-react";
 import { Link } from "react-router";
 import { DeploymentStatus, type Deployment } from "@gen/loco/deployment/v1/deployment_pb";

@@ -13,7 +13,7 @@ import { ResourceRowMenu } from "@/components/ResourceRowMenu";
 import { Dialog } from "@/components/design/Dialog";
 import { DropdownMenuItem, DropdownMenuSeparator } from "@/components/design/DropdownMenu";
 import { NEEDS_WRITE, scopeLevel, useMyScopes } from "@/hooks/useMyScopes";
-import { invalidateDeploys } from "@/hooks/workspaceDeployments";
+import { invalidateDeploys } from "@/hooks/workspace-deployments";
 import { deploymentRegions } from "@/lib/deployment-utils";
 import { pluralize } from "@/lib/format";
 import { toastConnectError } from "@/lib/error-handler";

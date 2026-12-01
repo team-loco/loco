@@ -1,7 +1,7 @@
 import { useId } from "react";
 
 import { Switch } from "@/components/design/Switch";
-import { useLogPreferences } from "@/lib/use-log-preferences";
+import { useLogPreferences } from "@/lib/useLogPreferences";
 
 import { SettingsCard, SettingsSection } from "./parts";
 

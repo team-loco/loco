@@ -12,7 +12,7 @@ import { DropdownMenuItem } from "@/components/design/DropdownMenu";
 import { RowMenu } from "@/components/design/RowMenu";
 import { useOrgWorkspace } from "@/context/ContextProvider";
 import { NEEDS_ADMIN, scopeLevel, useMyScopes } from "@/hooks/useMyScopes";
-import { workspaceResourcesKey } from "@/hooks/workspaceResources";
+import { workspaceResourcesKey } from "@/hooks/workspace-resources";
 import { toastConnectError } from "@/lib/error-handler";
 import { withCode } from "@/components/design/InlineCode";
 

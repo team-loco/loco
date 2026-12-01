@@ -1,7 +1,7 @@
 import type { DeploymentBucket } from "@gen/loco/deployment/v1/deployment_pb";
 import type { MetricSeries } from "@gen/loco/observability/v1/observability_pb";
 
-import { deploySummaries, markerTip, summaryLabel } from "@/lib/deployMarkers";
+import { deploySummaries, markerTip, summaryLabel } from "@/lib/deploy-markers";
 import { maybeTsMs } from "@/lib/time";
 import type { LimitStep } from "@/lib/limit-history";
 

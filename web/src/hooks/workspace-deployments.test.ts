@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { Code, ConnectError, createRouterTransport } from "@connectrpc/connect";
 import { QueryClient } from "@tanstack/react-query";
 import { DeploymentService, type ListDeploymentsRequest } from "@gen/loco/deployment/v1/deployment_pb";
-import { workspaceDeploymentsOptions } from "./workspaceDeployments";
+import { workspaceDeploymentsOptions } from "./workspace-deployments";
 
 describe("workspace environment deployments", () => {
 	test("loads deployments across resources through one paged environment query", async () => {

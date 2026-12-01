@@ -9,7 +9,7 @@ import { Scope } from "@gen/loco/token/v1/token_pb";
 
 import { useOrgWorkspace } from "@/context/ContextProvider";
 import { useMyScopes } from "@/hooks/useMyScopes";
-import { useWorkspaceResourcesOptions } from "@/hooks/workspaceResources";
+import { useWorkspaceResourcesOptions } from "@/hooks/workspace-resources";
 import { useStoredValue } from "@/lib/storage";
 
 const storageKey = (workspaceId: string) => `loco:env:v1:${workspaceId}`;

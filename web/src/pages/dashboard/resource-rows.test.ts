@@ -2,10 +2,10 @@ import { describe, expect, test } from "bun:test";
 import { create } from "@bufbuild/protobuf";
 import { RegionInfoSchema } from "@gen/loco/resource/v1/resource_pb";
 
-import { ALL, draftItems, itemIsPublic, type RowFilter, viewAllSearch } from "./resourceRows";
+import { ALL, draftItems, itemIsPublic, type RowFilter, viewAllSearch } from "./resource-rows";
 import { visibleStatusFilters } from "@/pages/resources/table";
 
-import { draft } from "./testRows";
+import { draft } from "./test-rows";
 
 const everything: RowFilter = { status: ALL, type: ALL, region: ALL, query: "" };
 

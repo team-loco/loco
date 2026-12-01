@@ -8,7 +8,7 @@ import { CopyButton } from "@/components/design/CopyButton";
 import { CopyId } from "@/components/design/CopyId";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/design/Tabs";
 import { formatClock } from "@/lib/time";
-import { useTimePreferences } from "@/lib/use-time-preferences";
+import { useTimePreferences } from "@/lib/useTimePreferences";
 import { cn } from "@/lib/utils";
 import { useObs } from "../context";
 import { queryKeyReason, quoteValue, withToken } from "../query";

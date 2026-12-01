@@ -1,4 +1,4 @@
-import { useTimePreferences } from "@/lib/use-time-preferences";
+import { useTimePreferences } from "@/lib/useTimePreferences";
 import { useQuery, useTransport } from "@connectrpc/connect-query";
 import { listClusters } from "@gen/loco/cluster/v1/cluster-ClusterAdminService_connectquery";
 import { useQueries } from "@tanstack/react-query";

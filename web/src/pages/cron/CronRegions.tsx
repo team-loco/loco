@@ -1,7 +1,7 @@
 import { Section } from "@/components/design/Page";
 import { ResourceStatusBadge } from "@/components/design/StatusBadge";
 import { formatDateTime, maybeTsMs } from "@/lib/time";
-import { useTimePreferences } from "@/lib/use-time-preferences";
+import { useTimePreferences } from "@/lib/useTimePreferences";
 
 import { OutcomeBadge } from "./OutcomeBadge";
 import { durationLabel, relativeLabel, runDurationMs } from "./runs";

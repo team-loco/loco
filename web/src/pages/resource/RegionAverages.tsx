@@ -8,10 +8,10 @@ import { MarkerTag } from "@/components/design/MarkerTag";
 import { ChartContainer, ChartTooltip, ChartTooltipContent } from "@/components/design/Chart";
 import { Skeleton } from "@/components/design/Skeleton";
 import { metricsQueryOptions } from "@/hooks/useQueryMetrics";
-import { mergeMarkers } from "@/lib/deployMarkers";
+import { mergeMarkers } from "@/lib/deploy-markers";
 import type { LimitStep } from "@/lib/limit-history";
 import { formatAxisTime, timeAxis } from "@/lib/time";
-import { useTimePreferences } from "@/lib/use-time-preferences";
+import { useTimePreferences } from "@/lib/useTimePreferences";
 
 import { chartMax, limitLabelX } from "./chart-layout";
 import { formatFullTime } from "./format";

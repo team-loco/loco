@@ -25,5 +25,20 @@
 		"react/no-array-index-key": "off",
 		"react/react-in-jsx-scope": "off",
 		"unicorn/consistent-function-scoping": "off"
-	}
+	},
+	"overrides": [
+		{
+			"files": ["src/**/*.ts"],
+			"rules": { "unicorn/filename-case": ["error", { "case": "kebabCase", "ignore": ["^use[A-Z]"] }] }
+		},
+		{
+			"files": ["src/**/*.tsx", "src/**/*.test.ts"],
+			"rules": {
+				"unicorn/filename-case": [
+					"error",
+					{ "cases": { "kebabCase": true, "pascalCase": true }, "ignore": ["^use[A-Z]"] }
+				]
+			}
+		}
+	]
 }

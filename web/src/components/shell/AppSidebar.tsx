@@ -55,7 +55,7 @@ import { colorThemes, parseColorTheme } from "@/lib/theme";
 import { useStoredValue } from "@/lib/storage";
 import { userLabel } from "@/lib/user";
 import { cn } from "@/lib/utils";
-import { useTheme } from "@/lib/use-theme";
+import { useTheme } from "@/lib/useTheme";
 import { accountSettingsPath, workspacePath } from "@/lib/routes";
 
 import { useNavSections } from "./nav";

@@ -1,4 +1,4 @@
-import { useTimePreferences } from "@/lib/use-time-preferences";
+import { useTimePreferences } from "@/lib/useTimePreferences";
 import { CopyIcon, PencilIcon, RocketIcon, ScrollTextIcon, Settings2Icon, Trash2Icon } from "lucide-react";
 import { createContext, use, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router";

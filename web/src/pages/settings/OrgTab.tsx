@@ -1,5 +1,5 @@
 import type { TimePreferences } from "@/lib/time";
-import { useTimePreferences } from "@/lib/use-time-preferences";
+import { useTimePreferences } from "@/lib/useTimePreferences";
 import { useMutation, useQuery } from "@connectrpc/connect-query";
 import { deleteOrg, updateOrg } from "@gen/loco/org/v1/org-OrgService_connectquery";
 import type { Organization, User } from "@gen/loco/org/v1/org_pb";

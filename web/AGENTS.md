@@ -5,6 +5,9 @@ Paths and commands below are relative to `web/`.
 - **Components**: `src/components/ui/` is stock vendored shadcn and is never edited. All Loco
   styling goes in `src/components/design/<Name>.tsx` wrappers layered on with `cn()`, and pages
   import from `design/`.
+- **File names**: a file whose main export is a component is PascalCase (`CronChart.tsx`), a
+  hook file is `useName.ts`, and every other module is kebab-case (`cron-timeline.ts`), `.tsx`
+  included. A test file takes its subject's name. `oxlint` enforces the casing.
 - **Colours**: use the theme tokens (`bg-bg2`, `text-fg3`, `border-line`, the `ok/warn/bad`
   pairs), never raw hex or stock Tailwind palette colours. Check every change in light and dark.
 - **Cursors**: the base CSS sets the pointer and disabled cursors; do not add `cursor-pointer`

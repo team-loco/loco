@@ -4,7 +4,7 @@ import { ObservabilityService } from "@gen/loco/observability/v1/observability_p
 import { stepSeconds } from "@/lib/obs-time";
 import { msToTimestamp } from "@/lib/time";
 
-import { scopeReady } from "./observabilityScope";
+import { scopeReady } from "./observability-scope";
 
 const REFRESH_MS = 60_000;
 

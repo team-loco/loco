@@ -2,7 +2,7 @@ import { create } from "@bufbuild/protobuf";
 import { AuditRecordSchema } from "@gen/loco/audit/v1/audit_pb";
 import { expect, test } from "bun:test";
 
-import { typesIn } from "@/pages/settings/auditEvents";
+import { typesIn } from "@/pages/settings/audit-events";
 
 import { auditQuery, auditRow, orgFilterItems, toggleCategory, toggleType, typesLabel, type AuditEntry } from "./model";
 

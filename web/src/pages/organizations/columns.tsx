@@ -1,4 +1,4 @@
-import { useTimePreferences } from "@/lib/use-time-preferences";
+import { useTimePreferences } from "@/lib/useTimePreferences";
 import { Building2 } from "lucide-react";
 import { useNavigate } from "react-router";
 

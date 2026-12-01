@@ -1,5 +1,5 @@
 import { useListNavigation } from "@/hooks/useListNavigation";
-import { useTimePreferences } from "@/lib/use-time-preferences";
+import { useTimePreferences } from "@/lib/useTimePreferences";
 import { listTraces } from "@gen/loco/observability/v1/observability-ObservabilityService_connectquery";
 import { TraceOrder, TraceStatus, type TraceSummary } from "@gen/loco/observability/v1/observability_pb";
 import { useCallback, useState, type ReactNode } from "react";
@@ -15,7 +15,7 @@ import { Pager } from "@/components/design/Pager";
 import { ToggleGroup, ToggleGroupItem } from "@/components/design/ToggleGroup";
 import { useGetTrace } from "@/hooks/useGetTrace";
 import { useHeldWhileClosed } from "@/hooks/useHeldWhileClosed";
-import { scopeReady as canRun } from "@/hooks/observabilityScope";
+import { scopeReady as canRun } from "@/hooks/observability-scope";
 import { useTokenPage } from "@/hooks/useTokenPage";
 import { useTraceBuckets } from "@/hooks/useTraceBuckets";
 import { isUnimplemented } from "@/lib/error-handler";

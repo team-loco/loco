@@ -1,4 +1,4 @@
-import type { DeployMarker } from "@/lib/deployMarkers";
+import type { DeployMarker } from "@/lib/deploy-markers";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/design/Tooltip";
 import { cn } from "@/lib/utils";
 

@@ -12,7 +12,7 @@ import { Skeleton } from "@/components/design/Skeleton";
 import { getErrorMessage } from "@/lib/error-handler";
 import { useNow } from "@/hooks/useNow";
 import { formatFullTime, formatMonthDay, maybeTsMs, type TimePreferences } from "@/lib/time";
-import { useTimePreferences } from "@/lib/use-time-preferences";
+import { useTimePreferences } from "@/lib/useTimePreferences";
 
 import { SettingsCard } from "./parts";
 import { LogoutConfirm } from "./LogoutConfirm";

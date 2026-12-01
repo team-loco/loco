@@ -1,7 +1,7 @@
 import { useQuery } from "@connectrpc/connect-query";
 import { queryTraceBuckets } from "@gen/loco/observability/v1/observability-ObservabilityService_connectquery";
 import { msToTimestamp } from "@/lib/time";
-import { scopeReady } from "./observabilityScope";
+import { scopeReady } from "./observability-scope";
 import type { TraceScopeOptions } from "./useGetTrace";
 
 interface TraceBucketsOptions extends TraceScopeOptions {

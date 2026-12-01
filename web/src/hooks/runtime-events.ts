@@ -5,7 +5,7 @@ import { queryOptions } from "@tanstack/react-query";
 import { listEvents } from "@gen/loco/event/v1/event-EventService_connectquery";
 import { EventService, ListEventsResponseSchema, type ListEventsRequest } from "@gen/loco/event/v1/event_pb";
 import { eventTypesQuery } from "@/lib/audit-query";
-import { collectPages } from "@/lib/collectPages";
+import { collectPages } from "@/lib/collect-pages";
 import { msToTimestamp } from "@/lib/time";
 import { RUNTIME_EVENT_TYPES } from "@/lib/runtime-events";
 

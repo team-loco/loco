@@ -2,7 +2,7 @@ import { MonitorIcon, MoonIcon, SunIcon, type LucideIcon } from "lucide-react";
 
 import { RadioCard, RadioGroup } from "@/components/design/RadioGroup";
 import { modes, parseMode, type Mode } from "@/lib/theme";
-import { useTheme } from "@/lib/use-theme";
+import { useTheme } from "@/lib/useTheme";
 
 import "./ModePicker.css";
 

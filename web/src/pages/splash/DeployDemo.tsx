@@ -20,7 +20,7 @@ import {
 	type LineTone,
 	type Pod,
 } from "./deploy";
-import { RolloutPlayer } from "./rolloutPlayer";
+import { RolloutPlayer } from "./rollout-player";
 
 const REDUCED_MOTION = "(prefers-reduced-motion: reduce)";
 

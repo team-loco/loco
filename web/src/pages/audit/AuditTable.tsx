@@ -1,4 +1,4 @@
-import { useTimePreferences } from "@/lib/use-time-preferences";
+import { useTimePreferences } from "@/lib/useTimePreferences";
 import { CpuIcon, KeyRoundIcon, ServerIcon } from "lucide-react";
 
 import { ColumnPicker, RemoveColumnButton } from "@/components/design/ColumnPicker";

@@ -7,7 +7,7 @@ import { ErrorState } from "@/components/design/ErrorState";
 import { Skeleton } from "@/components/design/Skeleton";
 import { ACTIVITY_EVENT_TYPES, runtimeEvent } from "@/lib/runtime-events";
 import { formatHourMinute, msToTimestamp, tsMs } from "@/lib/time";
-import { useTimePreferences } from "@/lib/use-time-preferences";
+import { useTimePreferences } from "@/lib/useTimePreferences";
 import { eventSummary } from "./events";
 import { quoteValue } from "./query";
 import { useObs } from "./context";

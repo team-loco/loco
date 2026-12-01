@@ -2,7 +2,7 @@ import { MonitorIcon, MoonIcon, SunIcon } from "lucide-react";
 import { Suspense } from "react";
 
 import type { ColorTheme, Mode } from "@/lib/theme";
-import { ThemeStylesheet } from "@/lib/theme-stylesheet";
+import { ThemeStylesheet } from "@/lib/ThemeStylesheet";
 import { cn } from "@/lib/utils";
 
 function ThemeSwatch({ color, dark, className }: { color: ColorTheme; dark: boolean; className?: string }) {

@@ -38,13 +38,13 @@ import { Section } from "@/components/design/Page";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/design/Popover";
 import { ToggleGroup, ToggleGroupItem } from "@/components/design/ToggleGroup";
 import { useMultiTenant } from "@/hooks/useMultiTenant";
-import { deployMarkers, MARKER_NAMES } from "@/lib/deployMarkers";
+import { deployMarkers, MARKER_NAMES } from "@/lib/deploy-markers";
 import { pluralize } from "@/lib/format";
 import { bytesToMi, formatCpu, formatMemory } from "@/lib/quantity";
 import { observabilityPath, resourcesPath } from "@/lib/routes";
 import { cn } from "@/lib/utils";
 
-import { trafficResourceName } from "./trafficNames";
+import { trafficResourceName } from "./traffic-names";
 import { useDeletedResourceNames } from "./useDeletedResourceNames";
 
 const TOP = 5;

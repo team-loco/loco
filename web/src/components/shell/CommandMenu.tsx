@@ -50,7 +50,7 @@ import { useCopy } from "@/hooks/useCopy";
 import { useEnvironments } from "@/hooks/useEnvironment";
 import { scopeLevel, useMyScopes } from "@/hooks/useMyScopes";
 import { useWorkspace } from "@/hooks/useWorkspace";
-import { useWorkspaceResourcesOptions } from "@/hooks/workspaceResources";
+import { useWorkspaceResourcesOptions } from "@/hooks/workspace-resources";
 import { scorePaletteItem } from "@/lib/command-palette";
 import { environmentStatus } from "@/lib/resource-status";
 import {
@@ -65,7 +65,7 @@ import {
 } from "@/lib/routes";
 import { shortcutLabel } from "@/lib/keyboard";
 import { colorThemes, modes } from "@/lib/theme";
-import { useTheme } from "@/lib/use-theme";
+import { useTheme } from "@/lib/useTheme";
 import { cn, formatShortId } from "@/lib/utils";
 
 import { useOpenShortcuts } from "./KeyboardShortcuts";

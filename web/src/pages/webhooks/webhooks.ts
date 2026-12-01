@@ -7,7 +7,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import { pluralize } from "@/lib/format";
 import { agoLabel, maybeTsMs, shortDurationLabel, tsMs } from "@/lib/time";
 
-import { WEBHOOK_EVENT_TYPES } from "../settings/auditEvents";
+import { WEBHOOK_EVENT_TYPES } from "../settings/audit-events";
 
 export const DELIVERY_TICKS = 24;
 

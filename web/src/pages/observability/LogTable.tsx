@@ -1,4 +1,4 @@
-import { useTimePreferences } from "@/lib/use-time-preferences";
+import { useTimePreferences } from "@/lib/useTimePreferences";
 import { functionalUpdate } from "@tanstack/react-table";
 import type { ReactNode } from "react";
 

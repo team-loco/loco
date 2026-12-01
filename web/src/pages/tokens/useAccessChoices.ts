@@ -5,7 +5,7 @@ import { EntityType } from "@gen/loco/token/v1/token_pb";
 import { listOrgWorkspaces } from "@gen/loco/workspace/v1/workspace-WorkspaceService_connectquery";
 
 import { useMyScopes } from "@/hooks/useMyScopes";
-import { workspaceResourcesOptions } from "@/hooks/workspaceResources";
+import { workspaceResourcesOptions } from "@/hooks/workspace-resources";
 
 import { entityNode } from "./model";
 import type { EntityNode } from "./model";

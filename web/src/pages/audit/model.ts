@@ -15,7 +15,7 @@ import {
 	type AuditActor,
 	type AuditUser,
 	typesIn,
-} from "@/pages/settings/auditEvents";
+} from "@/pages/settings/audit-events";
 
 import { credentialText, outcomeMark, type Outcome } from "./record";
 

@@ -5,7 +5,7 @@ import type { Timestamp } from "@bufbuild/protobuf/wkt";
 import { ObservabilityService, LogOrder } from "@gen/loco/observability/v1/observability_pb";
 import { msToTimestamp } from "@/lib/time";
 
-import { scopeReady } from "./observabilityScope";
+import { scopeReady } from "./observability-scope";
 
 const NANOS_PER_SECOND = 1_000_000_000;
 

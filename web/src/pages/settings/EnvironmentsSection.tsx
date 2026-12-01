@@ -25,7 +25,7 @@ import { Skeleton } from "@/components/design/Skeleton";
 import { Textarea } from "@/components/design/Textarea";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/design/Tooltip";
 import { resourcesPath, secretsPath, withEnv } from "@/lib/routes";
-import { workspaceResourcesOptions } from "@/hooks/workspaceResources";
+import { workspaceResourcesOptions } from "@/hooks/workspace-resources";
 import { toastConnectError } from "@/lib/error-handler";
 import { pluralize } from "@/lib/format";
 import { derivedSlugError, nameError } from "@/lib/slug";

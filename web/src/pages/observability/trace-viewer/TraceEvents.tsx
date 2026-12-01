@@ -5,7 +5,7 @@ import { useWorkspaceEvents } from "@/hooks/useWorkspaceEvents";
 import { getErrorMessage } from "@/lib/error-handler";
 import { ENVIRONMENT_EVENT_TYPES } from "@/lib/runtime-events";
 import { formatClock, shortDurationLabel } from "@/lib/time";
-import { useTimePreferences } from "@/lib/use-time-preferences";
+import { useTimePreferences } from "@/lib/useTimePreferences";
 import { useObs } from "../context";
 import { EventIcon } from "../EventDetail";
 import { eventItem } from "../events";

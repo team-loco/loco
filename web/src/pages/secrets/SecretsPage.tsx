@@ -20,13 +20,13 @@ import { SearchInput } from "@/components/design/SearchInput";
 import { Skeleton } from "@/components/design/Skeleton";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/design/Tooltip";
 import { CellText, DataTable, useDataTable, type DataColumn } from "@/components/design/DataTable";
-import { workspaceMembersOptions } from "@/hooks/completeMembers";
+import { workspaceMembersOptions } from "@/hooks/complete-members";
 import { useCopy } from "@/hooks/useCopy";
 import { useNow } from "@/hooks/useNow";
 import { toastConnectError } from "@/lib/error-handler";
 import { resourcePath } from "@/lib/routes";
 import { daysAgoLabel, formatStarted, tsMs } from "@/lib/time";
-import { useTimePreferences } from "@/lib/use-time-preferences";
+import { useTimePreferences } from "@/lib/useTimePreferences";
 import { referenceOf } from "@/pages/resource/variables";
 import { DOCS_URL } from "@/pages/splash/links";
 

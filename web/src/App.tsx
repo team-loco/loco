@@ -3,7 +3,7 @@ import { PageTitle } from "@/components/PageTitle";
 import { ProtectedRoute } from "@/components/ProtectedRoute";
 import { PageLoading } from "@/components/design/Page";
 import { Toaster } from "@/components/design/Sonner";
-import { ThemeProvider } from "@/lib/theme-provider";
+import { ThemeProvider } from "@/lib/ThemeProvider";
 import { Login } from "@/pages/Login";
 import { AuthCallback } from "@/pages/auth/AuthCallback";
 import { CliDevice } from "@/pages/cli/CliDevice";

@@ -31,7 +31,7 @@ import { useObs } from "./context";
 import { EventDetail } from "./EventDetail";
 import { eventItem, producerText, type EventItem, type Severity } from "./events";
 import { useCoalescedRefresh } from "@/hooks/useCoalescedRefresh";
-import { eventsQuery } from "./eventsQuery";
+import { eventsQuery } from "./events-query";
 import { ObsHero, WidenRangeButton } from "./ObsEmpty";
 import { LevelBadge } from "./format";
 import { liveTokens, type FieldKey, type Level, type Token } from "./query";

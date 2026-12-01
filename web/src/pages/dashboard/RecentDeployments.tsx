@@ -25,7 +25,7 @@ import {
 	DEPLOYMENT_WINDOW_MS,
 	deploymentCounts,
 	filterStatuses,
-} from "./deploymentRows";
+} from "./deployment-rows";
 import { InlineCode } from "@/components/design/InlineCode";
 import { deploymentColumns, type DeploymentRow } from "@/pages/deployments/columns";
 

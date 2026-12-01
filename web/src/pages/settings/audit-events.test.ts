@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { JsonObject } from "@bufbuild/protobuf";
-import { auditActor, auditDetail, auditLabel, typesIn } from "./auditEvents";
+import { auditActor, auditDetail, auditLabel, typesIn } from "./audit-events";
 
 /** The actor fields of an audit row, empty unless given. */
 function actor(fields: Partial<Parameters<typeof auditActor>[0]>): Parameters<typeof auditActor>[0] {

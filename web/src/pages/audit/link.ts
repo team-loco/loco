@@ -1,7 +1,7 @@
 import { Code, ConnectError } from "@connectrpc/connect";
 import { BadRequestSchema } from "@gen/google/rpc/error_details_pb";
 
-import { AUDIT_EVENT_TYPES } from "@/pages/settings/auditEvents";
+import { AUDIT_EVENT_TYPES } from "@/pages/settings/audit-events";
 import { DEFAULT_RANGE, PAGE_SIZES, RANGES } from "./model";
 
 export interface DroppedFilter {

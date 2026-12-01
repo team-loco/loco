@@ -19,7 +19,7 @@ import { DRAFT_PARAM, newCronPath, newResourcePath, resourcePath, settingsPath }
 import { EmptyWorkspace } from "@/pages/dashboard/EmptyWorkspace";
 import { RecentDeployments } from "@/pages/dashboard/RecentDeployments";
 import { CronsSection } from "@/pages/dashboard/CronsSection";
-import { draftItems } from "@/pages/dashboard/resourceRows";
+import { draftItems } from "@/pages/dashboard/resource-rows";
 import { ResourcesTable } from "@/pages/dashboard/ResourcesTable";
 import { Totals } from "@/pages/dashboard/Totals";
 import { useEnvironmentRegions } from "@/pages/dashboard/useDashboardData";

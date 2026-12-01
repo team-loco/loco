@@ -19,7 +19,7 @@ import { aroundWindow } from "@/lib/obs-time";
 import { cn, formatShortId } from "@/lib/utils";
 import { auditPath, resourcePath, webhooksPath } from "@/lib/routes";
 import { agoLabel, formatFullTime } from "@/lib/time";
-import { useTimePreferences } from "@/lib/use-time-preferences";
+import { useTimePreferences } from "@/lib/useTimePreferences";
 
 import { useObs } from "./context";
 import { PlainCode } from "./shared";

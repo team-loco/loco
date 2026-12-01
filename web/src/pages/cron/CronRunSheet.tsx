@@ -15,7 +15,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/design/ToggleGroup";
 import { NEEDS_WRITE } from "@/hooks/useMyScopes";
 import { useQueryLogs } from "@/hooks/useQueryLogs";
 import { formatClock, formatDateTime, maybeTsMs, msToTimestamp } from "@/lib/time";
-import { useTimePreferences } from "@/lib/use-time-preferences";
+import { useTimePreferences } from "@/lib/useTimePreferences";
 import { formatShortId } from "@/lib/utils";
 import { LevelBadge } from "@/pages/observability/format";
 import { logLevel } from "@/pages/observability/query";

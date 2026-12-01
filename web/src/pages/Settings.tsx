@@ -15,10 +15,10 @@ import { ConfirmDialog } from "@/components/design/ConfirmDialog";
 import { ErrorState } from "@/components/design/ErrorState";
 import { Page, PageHeader } from "@/components/design/Page";
 import { ToggleGroup, ToggleGroupItem } from "@/components/design/ToggleGroup";
-import { orgMembersOptions } from "@/hooks/completeMembers";
+import { orgMembersOptions } from "@/hooks/complete-members";
 import { ResourceAccess } from "@/components/ResourceAccess";
 import { useMyScopes } from "@/hooks/useMyScopes";
-import { useWorkspaceResourcesOptions } from "@/hooks/workspaceResources";
+import { useWorkspaceResourcesOptions } from "@/hooks/workspace-resources";
 import { SETTINGS_SCOPES, settingsPath, type SettingsScope } from "@/lib/routes";
 
 import { OrgTab } from "./settings/OrgTab";

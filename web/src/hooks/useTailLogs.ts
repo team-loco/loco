@@ -4,7 +4,7 @@ import { createConnectQueryKey, useTransport } from "@connectrpc/connect-query";
 import { ObservabilityService, type LogEntry } from "@gen/loco/observability/v1/observability_pb";
 import { msToTimestamp } from "@/lib/time";
 
-import { scopeReady } from "./observabilityScope";
+import { scopeReady } from "./observability-scope";
 
 const MAX_TAIL_ENTRIES = 500;
 

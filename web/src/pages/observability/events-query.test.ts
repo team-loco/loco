@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-import { eventsQuery } from "./eventsQuery";
+import { eventsQuery } from "./events-query";
 import { quoteValue } from "./query";
 
 const chip = (key: string, value: string, neg = false) => ({ key, value: quoteValue(value), neg });

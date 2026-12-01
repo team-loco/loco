@@ -2,7 +2,7 @@ import { create } from "@bufbuild/protobuf";
 import { describe, expect, test } from "bun:test";
 import { DeploymentStatus, DeploymentStatusCountSchema } from "@gen/loco/deployment/v1/deployment_pb";
 
-import { ALL_DEPLOYMENTS, deploymentCounts, deploymentState, filterStatuses } from "./deploymentRows";
+import { ALL_DEPLOYMENTS, deploymentCounts, deploymentState, filterStatuses } from "./deployment-rows";
 
 function state(status: DeploymentStatus) {
 	return deploymentState(status);

@@ -1,7 +1,7 @@
 import { useTraceResources } from "./TraceColors";
 import { logOffset } from "./trace-time";
 import { aroundWindow } from "@/lib/obs-time";
-import { useTimePreferences } from "@/lib/use-time-preferences";
+import { useTimePreferences } from "@/lib/useTimePreferences";
 import { useMemo, useRef, useState, type CSSProperties } from "react";
 import type { TraceSpan } from "@gen/loco/observability/v1/observability_pb";
 import { ChevronDownIcon, ChevronUpIcon } from "lucide-react";

@@ -4,7 +4,7 @@ import { listEnvironments } from "@gen/loco/environment/v1/environment-Environme
 import type { Resource } from "@gen/loco/resource/v1/resource_pb";
 import { useQueries } from "@tanstack/react-query";
 
-import { workspaceResourcesOptions } from "@/hooks/workspaceResources";
+import { workspaceResourcesOptions } from "@/hooks/workspace-resources";
 
 /** The resources and environments of workspaces the caller administers, to name them in events and filters. */
 export function useWorkspaceDetails(workspaceIds: readonly string[]) {

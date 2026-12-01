@@ -1,5 +1,5 @@
 import { formatHourMinute, parseClockInput } from "@/lib/time";
-import { useTimePreferences } from "@/lib/use-time-preferences";
+import { useTimePreferences } from "@/lib/useTimePreferences";
 import { useState } from "react";
 import { CalendarIcon } from "lucide-react";
 

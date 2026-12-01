@@ -1,7 +1,7 @@
 import { useQuery, type Query } from "@tanstack/react-query";
 import { createClient, type Transport } from "@connectrpc/connect";
 import { createConnectQueryKey, useTransport } from "@connectrpc/connect-query";
-import { scopeReady } from "./observabilityScope";
+import { scopeReady } from "./observability-scope";
 import { ObservabilityService, type GetTraceResponse } from "@gen/loco/observability/v1/observability_pb";
 
 export interface TraceScopeOptions {
