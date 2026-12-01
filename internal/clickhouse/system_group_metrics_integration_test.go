@@ -238,3 +238,41 @@ func TestInstallationRatesKeepTopGroupsAndSumTheRest(t *testing.T) {
 		f.groupValues(t, metric, rateAggregation, observabilityv1.MetricGroup_METRIC_GROUP_POD, 2, f.start, at),
 		map[string]float64{clusterC + "/" + podC: 10, clusterB + "/" + podB: 2, restGroup: 2})
 }
+
+func TestProxyMetricsSplitAndFilterByTheClusterTheirDataPointsName(t *testing.T) {
+	f := newQueryFixture(t)
+	const metric = "loco.ingest.since_last_received"
+	for sender, value := range map[string]float64{clusterA: 4, clusterB: 90} {
+		resource := map[string]string{
+			workspaceAttributeKey: systemtenant.WorkspaceID,
+			componentAttribute:    "loco-obs-proxy",
+			clusterAttribute:      systemtenant.ControlPlaneClusterID,
+			retentionAttributeKey: strconv.Itoa(testRetentionDays),
+		}
+		query := "INSERT INTO otel_metrics_gauge (ResourceAttributes, Attributes, MetricName, TimeUnix, Value) " +
+			"VALUES (?, ?, ?, ?, ?)"
+		point := map[string]string{clusterAttribute: sender}
+		if err := f.conn.Exec(t.Context(), query, resource, point, metric, f.start, value); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cluster := observabilityv1.MetricGroup_METRIC_GROUP_CLUSTER
+	assertPodValues(t, f.groupValues(t, metric, maxAggregation, cluster, 0, f.start, f.end),
+		map[string]float64{clusterA: 4, clusterB: 90})
+	series, err := f.client.QueryMetrics(t.Context(), &observabilityv1.QueryMetricsRequest{
+		WorkspaceId:     systemtenant.WorkspaceID,
+		Installation:    true,
+		StartTime:       timestamppb.New(f.start),
+		EndTime:         timestamppb.New(f.end),
+		MetricName:      metric,
+		IntervalSeconds: int32(f.end.Sub(f.start).Seconds()),
+		Aggregation:     maxAggregation,
+		Attributes:      map[string]string{"cluster": clusterB},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(series) != 1 || len(series[0].GetPoints()) != 1 || series[0].GetPoints()[0].GetValue() != 90 {
+		t.Fatalf("@cluster:%s series = %v, want the one point that names it", clusterB, series)
+	}
+}
