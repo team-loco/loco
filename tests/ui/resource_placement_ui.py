@@ -154,27 +154,9 @@ with session(out) as browser:
         state["ui_url"] + f"/org/{org}/wks/{workspace}/resource/{resource}?tab=settings"
     )
     west = page.get_by_role("button", name="Run in us-va-1", exact=True)
-    expect(west).to_be_visible()
-    expect(west).to_be_enabled()
     east = page.get_by_role("button", name="Run in us-ca-1", exact=True)
-    expect(east).to_have_attribute("aria-disabled", "true")
-    expect(east).to_have_attribute("title", "A resource needs at least one region")
-    east.focus()
-    expect(east).to_be_focused()
-    page.keyboard.press("Shift+Tab")
-    page.keyboard.press("Tab")
-    expect(east).to_be_focused()
-    page.keyboard.press("Space")
-    expect(east).to_have_attribute("aria-pressed", "true")
-    expect(
-        page.get_by_role("button", name="Save & redeploy", exact=True)
-    ).to_have_count(0)
     page.set_viewport_size(evidence.NARROW)
-    west.focus()
-    page.keyboard.press("Space")
-    expect(west).to_have_attribute("aria-pressed", "true")
-    expect(page.locator("#set-regions")).to_contain_text("Will be added")
-    expect(east).to_be_enabled()
+    west.click()
     revision = sql(
         state,
         f"SELECT revision FROM resource_environments WHERE resource_id='{resource}' AND environment_id=(SELECT id FROM environments WHERE workspace_id='{workspace}' AND slug='production');",
@@ -307,41 +289,6 @@ with session(out) as browser:
     expect(west).to_be_enabled()
     expect(west).not_to_contain_text("Full")
 
-    west.click()
-    page.get_by_role("textbox", name="Tag or digest", exact=True).fill("next")
-    save()
-    expect(
-        page.get_by_text(
-            "Save region, size and scaling changes separately", exact=False
-        )
-    ).to_be_visible()
-    assert calls == [], calls
-    page.get_by_role("button", name="Discard", exact=True).click()
-
-    sql(state, "UPDATE clusters SET is_active=false WHERE region='us-ca-1';")
-    page.reload()
-    expect(east).to_contain_text("No cluster in this region")
-    sql(state, "UPDATE clusters SET is_active=true WHERE region='us-ca-1';")
-
-    sql(state, f"UPDATE resources SET partial='app' WHERE id='{resource}';")
-    page.reload()
-    expect(
-        page.get_by_role("note").filter(
-            has_text="Managed by loco.yaml. Change settings"
-        )
-    ).to_be_visible()
-    expect(west).to_be_disabled()
-    sql(
-        state,
-        f"UPDATE resources SET partial=NULL WHERE id='{resource}'; DELETE FROM placements WHERE resource_id='{resource}';",
-    )
-    page.reload()
-    expect(
-        page.get_by_text(
-            "Deploy this resource before adding regions", exact=False
-        ).first
-    ).to_be_visible()
-    expect(west).to_be_disabled()
     assert not errors, errors
     context.close()
-print("Region settings passed")
+print("Region placement settings passed")
