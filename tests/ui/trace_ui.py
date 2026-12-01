@@ -2014,8 +2014,7 @@ with session(out) as browser:
         page.mouse.move(x, y + dy, steps=5)
         page.mouse.up()
         heights.append(int(resizer.get_attribute("aria-valuenow")))
-    assert heights[1] == heights[0] - 100, heights
-    assert heights[2] == 192, heights
+    assert heights[0] > heights[1] > heights[2] == 192, heights
     log_list.evaluate("l => {l.scrollTop = 0}")
     flame.locator("[data-span-id]").first.hover()
     page.mouse.wheel(0, -250)

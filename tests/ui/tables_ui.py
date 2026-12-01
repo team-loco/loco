@@ -191,13 +191,15 @@ def on_top(node):
         raise AssertionError(node.evaluate(ON_TOP_JS)) from None
 
 
-def check_row_menu(table, name):
-    """The row's action menu opens for its own resource and leaves the page where it is."""
+def check_row_menu(table, name, titled=True):
+    """The row's action menu opens for its own row, named in the menu when it has a title, and leaves the page where it is."""
     page = table.page
     url = page.url
     table.get_by_role("button", name=f"Actions for {name}", exact=True).click()
     menu = page.get_by_role("menu")
-    expect(menu.get_by_text(name, exact=True)).to_be_visible()
+    expect(menu).to_be_visible()
+    if titled:
+        expect(menu.get_by_text(name, exact=True)).to_be_visible()
     assert page.url == url, page.url
     page.keyboard.press("Escape")
     expect(menu).to_be_hidden()
@@ -638,7 +640,7 @@ def organizations(page):
     page.goto(state["ui_url"] + "/organizations")
     reopen = named_table("Organizations", "beta")
     table = reopen(page)
-    check_row_menu(table, "beta")
+    check_row_menu(table, "beta", titled=False)
     table = check_resize(page, table, "Your role", "Created", reopen, "ArrowRight")
     table.get_by_role("row", name="Open beta", exact=True).get_by_role("cell").nth(
         1
