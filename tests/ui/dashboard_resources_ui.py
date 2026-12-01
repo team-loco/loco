@@ -145,7 +145,7 @@ with session(out) as browser:
     ).to_be_visible()
     page.keyboard.press("Escape")
     expect(page).not_to_have_url(re.compile(r"[?&]activity="))
-    # Restart asks first, then creates a redeploy of the running deployment.
+    # Restart asks first and confirms with a toast.
     page.route(
         "**/loco.deployment.v1.DeploymentService/CreateDeployment",
         lambda route: route.fulfill(json={}),

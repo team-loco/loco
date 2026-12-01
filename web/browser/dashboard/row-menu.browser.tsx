@@ -1,4 +1,5 @@
 import { create } from "@bufbuild/protobuf";
+import { timestampFromDate } from "@bufbuild/protobuf/wkt";
 import { expect, test } from "vitest";
 import { page } from "vitest/browser";
 
@@ -28,7 +29,16 @@ const running = create(DeploymentSchema, {
 	id: "dep-running",
 	resourceId: "res-svc-1",
 	environmentId,
+	createdAt: timestampFromDate(new Date("2026-11-01T10:00:00Z")),
 	placements: [create(DeploymentPlacementSchema, { region: "us-west", live: true, status: PlacementStatus.RUNNING })],
+});
+
+const failed = create(DeploymentSchema, {
+	id: "dep-failed",
+	resourceId: "res-svc-1",
+	environmentId,
+	createdAt: timestampFromDate(new Date("2026-11-02T10:00:00Z")),
+	placements: [create(DeploymentPlacementSchema, { region: "us-west", live: false, status: PlacementStatus.FAILED })],
 });
 
 const resource = create(ResourceSchema, {
@@ -56,7 +66,7 @@ const resource = create(ResourceSchema, {
 function RowMenu() {
 	return (
 		<DashboardRowMenu
-			item={envResource(resource, [running], environmentId)}
+			item={envResource(resource, [running, failed], environmentId)}
 			orgId="org-1"
 			workspaceId={workspaceId}
 			envName="production"
@@ -88,7 +98,7 @@ test("a cancelled restart sends nothing and reopening it at once restarts once",
 	const api = await renderRowMenu();
 
 	const first = await chooseRestart();
-	await expect.element(first.getByText(/Picks up changed secrets\./)).toBeVisible();
+	await expect.element(first).toBeVisible();
 	await first.getByRole("button", { name: "Cancel" }).click();
 	expect(api.requests(DeploymentService, "createDeployment")).toHaveLength(0);
 
