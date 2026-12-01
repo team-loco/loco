@@ -207,7 +207,16 @@ func (cfg config) deployEntry(ctx context.Context, suspend bool, entry string) e
 	} else if statErr != nil {
 		return statErr
 	}
-	if err = cfg.mergeValues(ctx, repo); err != nil {
+	nodeInfo, err := cfg.kubectl(ctx, "get", "node", cfg.Cluster+"-control-plane", "-o",
+		`jsonpath={.status.nodeInfo.operatingSystem}/{.status.nodeInfo.architecture}`)
+	if err != nil {
+		return err
+	}
+	cfg.Platform, err = workloadplatform.Parse(strings.TrimSpace(string(nodeInfo)))
+	if err != nil {
+		return err
+	}
+	if err = cfg.mergeValues(repo); err != nil {
 		return err
 	}
 	if err = repo.Configure(manifest.Bundle, entry); err != nil {
@@ -358,16 +367,8 @@ func (cfg config) initializeRepo(ctx context.Context, repo operatorrepo.Reposito
 	return os.Rename(repo.Path, destination)
 }
 
-func (cfg config) mergeValues(ctx context.Context, repo operatorrepo.Repository) error {
-	data, err := cfg.kubectl(ctx, "get", "node", cfg.Cluster+"-control-plane", "-o",
-		`jsonpath={.status.nodeInfo.operatingSystem}/{.status.nodeInfo.architecture}`)
-	if err != nil {
-		return err
-	}
-	platform, err := workloadplatform.Parse(strings.TrimSpace(string(data)))
-	if err != nil {
-		return err
-	}
+func (cfg config) mergeValues(repo operatorrepo.Repository) error {
+	var err error
 	for _, release := range []string{"loco-control-plane", "loco-worker"} {
 		path := filepath.Join(cfg.State, release+"-overrides.yaml")
 		if err = cfg.render("dev/flux/values/"+release+".yaml", path); err != nil {
@@ -381,6 +382,5 @@ func (cfg config) mergeValues(ctx context.Context, repo operatorrepo.Repository)
 			return err
 		}
 	}
-	return operatorrepo.Merge(repo.Values("loco-control-plane"),
-		[]byte(fmt.Sprintf("api: {env: {LOCO_TARGET_PLATFORM: %s}}\n", platform)))
+	return nil
 }

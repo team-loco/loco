@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/team-loco/loco/internal/envconfig"
+	"github.com/team-loco/loco/internal/workloadplatform"
 )
 
 type config struct {
@@ -19,6 +20,7 @@ type config struct {
 	AppPort, AppsPort, DexPort, RegistryPort, S3Port, WebURL string
 	PrivateEgress                                            string
 	BundleVersion, PushAuth, PullAuth                        string
+	Platform                                                 workloadplatform.Platform
 	Timeout                                                  time.Duration
 }
 

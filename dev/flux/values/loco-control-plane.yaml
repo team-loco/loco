@@ -5,6 +5,7 @@ api:
     AUTH_SIGNUP_MODE: open
     WEB_URL: {{ .WebURL }}
     CORS_ALLOWED_ORIGINS: {{ .WebURL }}
+    LOCO_TARGET_PLATFORM: {{ .Platform }}
     LOCO_SOURCE_BUCKET_ENDPOINT: http://s3.{{ .Domain }}:{{ .S3Port }}
     LOCO_SOURCE_BUCKET: loco-sources
     LOCO_SOURCE_BUCKET_REGION: us-east-1
