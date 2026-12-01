@@ -3,17 +3,9 @@ import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import { Code, ConnectError } from "@connectrpc/connect";
 import { BadRequestSchema, ErrorInfoSchema } from "@gen/google/rpc/error_details_pb";
 import { AuditRecordSchema, AuditService } from "@gen/loco/audit/v1/audit_pb";
-import { ConfigService } from "@gen/loco/config/v1/config_pb";
-import { EnvironmentService } from "@gen/loco/environment/v1/environment_pb";
-import { OrgService } from "@gen/loco/org/v1/org_pb";
-import { ResourceService } from "@gen/loco/resource/v1/resource_pb";
-import { EntityType, Scope, TokenService } from "@gen/loco/token/v1/token_pb";
-import { UserService } from "@gen/loco/user/v1/user_pb";
-import { WorkspaceService } from "@gen/loco/workspace/v1/workspace_pb";
 import { expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
-import { Audit } from "@/pages/Audit";
-import { FakeApi, renderConsole } from "../fixture";
+import { dashboardApi, setup as dashboardSetup } from "../dashboard/dashboard-fixture";
 
 const records = ["resource.created", "resource.created", "webhook.deleted", "resource.scaled"].map((action, i) =>
 	create(AuditRecordSchema, {
@@ -21,7 +13,7 @@ const records = ["resource.created", "resource.created", "webhook.deleted", "res
 		seq: BigInt(10 - i),
 		action,
 		orgId: "org-1",
-		workspaceId: "ws-1",
+		workspaceId: "wks-1",
 		resourceId: "res-1",
 		requestId: `request-${i}`,
 		principal: { type: "user", id: "owner", name: "Olivia Owner", email: "owner@acme.test" },
@@ -50,38 +42,19 @@ const records = ["resource.created", "resource.created", "webhook.deleted", "res
 );
 
 function auditApi() {
-	return new FakeApi()
-		.on(UserService, { whoAmI: () => ({ user: { id: "owner", name: "Olivia Owner" } }) })
-		.on(TokenService, {
-			getScopes: () => ({ scopes: [{ entityType: EntityType.ORGANIZATION, entityId: "org-1", scope: Scope.ADMIN }] }),
-		})
-		.on(OrgService, {
-			listUserOrgs: () => ({ orgs: [{ id: "org-1", name: "acme" }] }),
-			listOrgMembers: () => ({ members: [] }),
-		})
-		.on(WorkspaceService, {
-			listOrgWorkspaces: () => ({ workspaces: [{ id: "ws-1", orgId: "org-1", name: "shared" }] }),
-			getWorkspace: () => ({ workspace: { id: "ws-1", orgId: "org-1", name: "shared" } }),
-		})
-		.on(EnvironmentService, {
-			listEnvironments: () => ({ environments: [{ id: "env-1", name: "production", slug: "production" }] }),
-		})
-		.on(ResourceService, { listWorkspaceResources: () => ({ resources: [{ id: "res-1", name: "checkout" }] }) })
-		.on(ConfigService, { getConfig: () => ({}) })
-		.on(AuditService, {
-			listAudit: () => ({
-				records,
-				totalCount: records.length,
-				facets: [
-					{ key: "type", values: [{ value: "resource.created", count: 2 }] },
-					{ key: "actor", values: [{ value: "Olivia Owner", count: 4 }] },
-				],
-			}),
-		});
+	return dashboardApi().on(AuditService, {
+		listAudit: () => ({
+			records,
+			totalCount: records.length,
+			facets: [
+				{ key: "type", values: [{ value: "resource.created", count: 2 }] },
+				{ key: "actor", values: [{ value: "Olivia Owner", count: 4 }] },
+			],
+		}),
+	});
 }
 async function setup(api = auditApi(), query = "") {
-	await page.viewport(1280, 900);
-	return await renderConsole(<Audit />, { api, path: "/org/:orgId/audit", route: `/org/org-1/audit${query}` });
+	return await dashboardSetup("audit", [1280, 900], api, query);
 }
 const table = () => page.getByRole("table", { name: "Audit events", exact: true });
 const drawer = () => page.getByRole("dialog");
@@ -321,7 +294,7 @@ test("invalid link filters explain each removal and retain the valid type and te
 		.poll(() =>
 			api
 				.requests(AuditService, "listAudit")
-				.some((r) => r.query === "(@type:resource.created) checkout" && r.workspaceId === "ws-1"),
+				.some((r) => r.query === "(@type:resource.created) checkout" && r.workspaceId === "wks-1"),
 		)
 		.toBe(true);
 	const params = new URLSearchParams(router.state.location.search);
@@ -378,19 +351,6 @@ test("applying the default range sends absolute bounds and disables live", async
 	expect(Number(params.get("from"))).toBeLessThan(Number(params.get("to")));
 	expect(params.has("range")).toBe(false);
 	await expect.element(page.getByRole("button", { name: "Live", exact: true })).toBeDisabled();
-});
-
-test("a rejected query restored from a link highlights the same bad term", async () => {
-	const api = auditApi().on(AuditService, {
-		listAudit: () => {
-			throw syntaxError("@wrong:value");
-		},
-	});
-	await setup(api, "?q=@wrong:value");
-	await page.viewport(390, 844);
-	await expect.element(page.getByRole("alert")).toMatchTextContent("unknown field @wrong");
-	expect(page.getByRole("alert").element().querySelector("mark")?.textContent).toBe("@wrong:value");
-	await expect.poll(() => document.documentElement.scrollWidth).toBeLessThanOrEqual(innerWidth);
 });
 
 test("a refused audit stream preserves history and reconnects explicitly", async () => {

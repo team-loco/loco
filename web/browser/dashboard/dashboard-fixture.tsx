@@ -190,6 +190,6 @@ export async function setup(
 	});
 
 	const target = views[view];
-	const route = view === "audit" ? target.route : `${target.route}${search}`;
+	const route = `${target.route}${search}`;
 	return await renderConsole(target.ui, { api, route, path: target.path });
 }

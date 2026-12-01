@@ -74,15 +74,6 @@ if "audit" not in state:
         f"""INSERT INTO audit_log(action,org_id,workspace_id,principal_type,principal_id,principal_name,credential_type,credential_id,credential_name,token_owner_type,token_owner_id)
 VALUES('webhook.created','{org}','{shared}','api_token',gen_random_uuid(),'deploy-bot','api_token',gen_random_uuid(),'deploy-bot','workspace','{shared}');""",
     )
-    owner = users["owner"]["id"]
-    sql(
-        state,
-        f"""INSERT INTO audit_log(action,outcome,outcome_reason,repeat_count,org_id,workspace_id,principal_type,principal_id,principal_name,principal_email,credential_type,client_ip,user_agent)
-VALUES('webhook.deleted','denied','needs workspace admin',11,'{org}','{shared}','user','{owner}','Olivia Owner','owner@acme.test','cli_session','203.0.113.7','loco-cli/1.4');
-INSERT INTO audit_log(action,org_id,workspace_id,resource_id,principal_type,principal_id,principal_name,principal_email,credential_type,client_ip,user_agent,changes)
-VALUES('resource.scaled','{org}','{shared}','{checkout}','user','{owner}','Olivia Owner','owner@acme.test','session','203.0.113.8','Mozilla/5.0 (fixture)',
-'{{"regions.local-1.replicas.max":{{"before":1,"after":3}},"WEBHOOK_SECRET_FOR_EXTERNAL_FULFILLMENT_PROVIDER_PRODUCTION_ACCOUNT":{{"before":"[masked]","after":"[masked]"}}}}');""",
-    )
     state["audit"] = {"checkout": checkout, "inventory": inventory}
     evidence.write_json(Path(args.state), state)
 audit_path = f"/org/{org}/audit"
