@@ -216,6 +216,9 @@ with session(repo / "tests/ui/out/system-telemetry") as browser:
     expect(
         page.get_by_role("heading", name="Worker clusters", exact=True)
     ).to_have_count(0)
+    expect(
+        page.get_by_role("heading", name="Telemetry pipeline", exact=True)
+    ).to_have_count(0)
     expect(page.get_by_role("region", name="Open streams")).to_be_visible()
     metrics = scoped(requests, "QueryMetrics")
     assert metrics and all(m.get("installation") is True for m in metrics), metrics
@@ -278,6 +281,33 @@ with session(repo / "tests/ui/out/system-telemetry") as browser:
     assert node_cpu and all(m["groupBy"] == "METRIC_GROUP_CLUSTER" for m in node_cpu), (
         node_cpu
     )
+
+    # The telemetry pipeline draws a line per sending cluster for the collectors and the proxy.
+    expect(
+        page.get_by_role("heading", name="Telemetry pipeline", exact=True)
+    ).to_be_visible()
+    for chart in (
+        "Collector queue fill",
+        "Collector send failures",
+        "Collector refused records",
+        "Ingested records",
+        "Ingest 503s",
+        "Insert latency",
+        "Time since last data",
+    ):
+        expect(page.get_by_role("region", name=chart, exact=True)).to_be_visible()
+    pipeline = {
+        m["metricName"]: m
+        for m in scoped(requests, "QueryMetrics")
+        if m["metricName"].startswith(("otelcol_", "loco.ingest."))
+    }
+    assert all(m["groupBy"] == "METRIC_GROUP_CLUSTER" for m in pipeline.values()), (
+        pipeline
+    )
+    assert "otelcol_exporter_queue_capacity" in pipeline, pipeline
+    assert pipeline["loco.ingest.failed_requests"]["attributes"] == {
+        "http.response.status_code": "503"
+    }, pipeline
 
     sidebar.get_by_role("link", name="Traces", exact=True).click()
     expect(
