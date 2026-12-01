@@ -13,10 +13,10 @@ import {
 	field,
 	discard,
 	saveAndWait,
+	save,
 } from "./settings-fixture";
 
 const toggle = () => page.getByRole("switch", { name: "Health check", exact: true });
-const save = () => page.getByRole("button", { name: "Save & redeploy", exact: true });
 test("health errors update while typing and prevent deployment until corrected", async () => {
 	const { api } = await renderSettings();
 	await expect.element(toggle()).toBeChecked();

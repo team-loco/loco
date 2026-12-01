@@ -251,7 +251,8 @@ export async function renderResource(
 
 export const field = (name: string) => page.getByRole("textbox", { name, exact: true });
 export const discard = () => page.getByRole("button", { name: "Discard", exact: true });
+export const save = () => page.getByRole("button", { name: "Save & redeploy", exact: true });
 export async function saveAndWait() {
-	await page.getByRole("button", { name: "Save & redeploy", exact: true }).click();
+	await save().click();
 	await expect.element(discard()).not.toBeInTheDocument();
 }

@@ -9,12 +9,11 @@ import {
 	ScalersSchema,
 } from "@gen/loco/deployment/v1/deployment_pb";
 import { ResourceService } from "@gen/loco/resource/v1/resource_pb";
-import { discard, EAST, WEST, renderResource, settingsFixture } from "../settings/settings-fixture";
+import { discard, EAST, WEST, renderResource, settingsFixture, save } from "../settings/settings-fixture";
 
 const section = () => page.getByRole("region", { name: "Scaling", exact: true });
 const autoscaling = () => section().getByRole("switch", { name: "Autoscaling", exact: true });
 const target = () => page.getByRole("slider", { name: "CPU target (%)", exact: true });
-const save = () => page.getByRole("button", { name: "Save & redeploy", exact: true });
 
 test("one scaling control updates every region, retains a failed draft and focuses its error", async () => {
 	const fixture = settingsFixture({ regions: [WEST, EAST] });

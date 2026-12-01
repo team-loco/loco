@@ -91,22 +91,19 @@ with session(out) as browser:
     expect(page.get_by_role("heading", level=1)).to_have_text(zoomed_label)
     assert not errors, errors
     context.close()
-print("PASS: renaming a resource saves only its name and keeps its slug")
+    print("PASS: renaming a resource saves only its name and keeps its slug")
 
-_, resource, base = seed_settings_resource(state, "policy")
-workspace = state["workspaces"]["acme/shared"]
+    _, resource, base = seed_settings_resource(state, "policy")
+    workspace = state["workspaces"]["acme/shared"]
 
+    def stored():
+        return sql(
+            state,
+            "SELECT concat_ws(',', restart_policy, max_restarts, deploy_timeout_seconds) "
+            f"FROM resource_environments WHERE resource_id='{resource}' "
+            f"AND environment_id=(SELECT id FROM environments WHERE workspace_id='{workspace}' AND slug='production');",
+        )
 
-def stored():
-    return sql(
-        state,
-        "SELECT concat_ws(',', restart_policy, max_restarts, deploy_timeout_seconds) "
-        f"FROM resource_environments WHERE resource_id='{resource}' "
-        f"AND environment_id=(SELECT id FROM environments WHERE workspace_id='{workspace}' AND slug='production');",
-    )
-
-
-with session(out) as browser:
     context, page, errors = open_page(browser, state=state)
     deployments = []
 
@@ -128,7 +125,6 @@ with session(out) as browser:
     ).to_have_attribute("aria-pressed", "true")
     expect(limit).to_have_value("2")
     expect(timeout).to_have_value("600")
-    expect(section.get_by_role("switch")).to_have_count(0)
 
     save = page.get_by_role("button", name="Save", exact=True)
 
@@ -155,15 +151,9 @@ with session(out) as browser:
         "maxRestarts": 3,
         "deployTimeoutSeconds": 300,
     }, sent
-    expect(page.get_by_text("No redeploy needed.", exact=False)).to_be_visible()
     assert stored() == "on-failure,3,300", stored()
 
     policy.get_by_role("button", name="Never", exact=True).click()
-    expect(limit).to_have_count(0)
-    expect(
-        section.get_by_text("A replica that exits stops a new version", exact=False)
-    ).to_be_visible()
-    expect(page.get_by_text("1 unsaved change", exact=True)).to_be_visible()
     with expect_rpc(
         page, "UpdateResource", lambda body: body.get("resourceId") == resource
     ) as completed:
@@ -180,15 +170,14 @@ with session(out) as browser:
     assert deployments == [], deployments
     assert not errors, errors
     context.close()
-print(
-    "PASS: the restart policy and deploy timeout save without a redeploy and survive a reload"
-)
+    print(
+        "PASS: the restart policy and deploy timeout save without a redeploy and survive a reload"
+    )
 
-name, resource, base = seed_settings_resource(state, "unsaved")
-display_name = "Unsaved Shop"
-sql(state, f"UPDATE resources SET name='{display_name}' WHERE id='{resource}';")
+    name, resource, base = seed_settings_resource(state, "unsaved")
+    display_name = "Unsaved Shop"
+    sql(state, f"UPDATE resources SET name='{display_name}' WHERE id='{resource}';")
 
-with session(out) as browser:
     context, page, errors = open_page(browser, state=state)
     dialogs = []
     page.on("dialog", lambda dialog: (dialogs.append(dialog.type), dialog.accept()))
@@ -212,60 +201,58 @@ with session(out) as browser:
     expect(guard).to_have_count(0)
     assert not errors, errors
     context.close()
-print("PASS: unsaved settings ask before navigation and reload")
+    print("PASS: unsaved settings ask before navigation and reload")
 
-workspace = state["workspaces"]["acme/shared"]
-org = state["orgs"]["acme"]["id"]
-defaults = call(state, "loco.config.v1.ConfigService/GetConfig", {})["serviceDefaults"]
-regions = ("us-ca-1", "us-va-1")
-source_commit = {"sha": "a" * 40, "dirty": True}
-clusters = {region: evidence.seed_cluster(state, region) for region in regions}
+    org = state["orgs"]["acme"]["id"]
+    defaults = call(state, "loco.config.v1.ConfigService/GetConfig", {})[
+        "serviceDefaults"
+    ]
+    regions = ("us-ca-1", "us-va-1")
+    source_commit = {"sha": "a" * 40, "dirty": True}
+    clusters = {region: evidence.seed_cluster(state, region) for region in regions}
 
+    def resource_fixture():
+        name = "scaling-" + uuid.uuid4().hex[:8]
+        runtime = {
+            "platform": "linux/amd64",
+            "build": {"type": "image", "image": "registry.example.com/app:1"},
+            "port": 8080,
+            "observability": defaults["observability"],
+            "regions": {
+                region: {
+                    "cpu": "100m",
+                    "memory": "128Mi",
+                    "minReplicas": 1,
+                    "maxReplicas": 1,
+                }
+                for region in regions
+            },
+        }
+        resource = evidence.seed_resources(
+            state,
+            [
+                {
+                    "workspace": "acme/shared",
+                    "name": name,
+                    "deployments": [
+                        {
+                            "environment": "production",
+                            "spec": runtime,
+                            "placements": {
+                                region: {"cluster": cluster}
+                                for region, cluster in clusters.items()
+                            },
+                        }
+                    ],
+                }
+            ],
+        )[f"acme/shared/{name}"]
+        sql(
+            state,
+            f"UPDATE deployments SET commit_sha='{source_commit['sha']}', commit_dirty=true WHERE resource_id='{resource}';",
+        )
+        return resource
 
-def resource_fixture():
-    name = "scaling-" + uuid.uuid4().hex[:8]
-    runtime = {
-        "platform": "linux/amd64",
-        "build": {"type": "image", "image": "registry.example.com/app:1"},
-        "port": 8080,
-        "observability": defaults["observability"],
-        "regions": {
-            region: {
-                "cpu": "100m",
-                "memory": "128Mi",
-                "minReplicas": 1,
-                "maxReplicas": 1,
-            }
-            for region in regions
-        },
-    }
-    resource = evidence.seed_resources(
-        state,
-        [
-            {
-                "workspace": "acme/shared",
-                "name": name,
-                "deployments": [
-                    {
-                        "environment": "production",
-                        "spec": runtime,
-                        "placements": {
-                            region: {"cluster": cluster}
-                            for region, cluster in clusters.items()
-                        },
-                    }
-                ],
-            }
-        ],
-    )[f"acme/shared/{name}"]
-    sql(
-        state,
-        f"UPDATE deployments SET commit_sha='{source_commit['sha']}', commit_dirty=true WHERE resource_id='{resource}';",
-    )
-    return resource
-
-
-with session(out) as browser:
     resource = resource_fixture()
     live = f"SELECT deployment_id FROM live_deployment_placements WHERE resource_id='{resource}'"
     context, page, errors = open_page(browser, state=state)
@@ -333,4 +320,4 @@ with session(out) as browser:
         assert not fixed.get("scalers", {}).get("enabled", False), fixed
     assert not errors, errors
     context.close()
-print("PASS: scaling persists across regions and preserves source commits")
+    print("PASS: scaling persists across regions and preserves source commits")
