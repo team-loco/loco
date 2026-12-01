@@ -3,7 +3,7 @@ import { MetricGroup, type MetricSeries } from "@gen/loco/observability/v1/obser
 import { trafficValue } from "@/lib/traffic";
 import { maybeTsMs } from "@/lib/time";
 
-import { namedSeries, OTHER_CLUSTERS, TOP_GROUPS } from "./system-metrics";
+import { namedSeries, TOP_GROUPS, type SystemScope } from "./system-metrics";
 
 const PERCENT = 100;
 /** The most groups one query keeps. */
@@ -91,7 +91,6 @@ export function chartQueries(chart: PipelineChart): PipelineQuery[] {
 }
 
 export interface PipelineLine {
-	key: string;
 	name: string;
 	points: { t: number; v: number }[];
 }
@@ -99,30 +98,28 @@ export interface PipelineLine {
 interface MergedLine {
 	scope: number;
 	name: string;
+	rest: boolean;
 	points: Map<number, number>;
 }
 
-/** Each scope's lines by name, adding up the series of every list. */
+/** Every request's lines by name, adding up the series of every list. */
 function mergeLines(
 	lists: MetricSeries[][][],
+	scopes: SystemScope[],
 	clusterNames: ReadonlyMap<string, string>,
 	scale: number,
 ): Map<string, MergedLine> {
 	const merged = new Map<string, MergedLine>();
-	for (const scopes of lists) {
-		scopes.forEach((list, scope) => {
-			for (const { name, series } of namedSeries([list], MetricGroup.CLUSTER, clusterNames)) {
-				const key = `${String(scope)}/${name}`;
-				const line = merged.get(key) ?? {
-					scope,
-					name,
-					points: new Map<number, number>(),
-				};
+	for (const list of lists) {
+		scopes.forEach((scope, index) => {
+			const named = namedSeries([{ scope, series: list[index] ?? [] }], MetricGroup.CLUSTER, clusterNames);
+			for (const { name, series } of named) {
+				const line = merged.get(name) ?? { scope: index, name, rest: series.rest, points: new Map<number, number>() };
 				for (const point of series.points) {
 					const t = maybeTsMs(point.timestamp);
 					if (t !== undefined) line.points.set(t, (line.points.get(t) ?? 0) + point.value * scale);
 				}
-				merged.set(key, line);
+				merged.set(name, line);
 			}
 		});
 	}
@@ -131,25 +128,27 @@ function mergeLines(
 
 /**
  * One line per cluster, adding up the chart's metrics, or as a percentage of the capacity at the same time. A
- * cluster outside the capacity query's groups takes the largest capacity of the clusters folded together.
+ * cluster outside the capacity read's groups takes the largest capacity of its request's folded clusters.
  */
 export function pipelineLines(
 	chart: PipelineChart,
 	/** The results of each of chartQueries, one list per scope. */
 	results: MetricSeries[][][],
+	scopes: SystemScope[],
 	clusterNames: ReadonlyMap<string, string>,
 ): PipelineLine[] {
 	const count = valueQueries(chart).length;
-	const values = mergeLines(results.slice(0, count), clusterNames, chart.scale ?? 1);
-	const capacities = mergeLines(results.slice(count), clusterNames, 1);
-	return [...values].map(([key, line]) => {
-		if (chart.capacity === undefined) return { key, name: line.name, points: points(line.points) };
-		const capacity = capacities.get(key) ?? capacities.get(`${String(line.scope)}/${OTHER_CLUSTERS}`);
+	const values = mergeLines(results.slice(0, count), scopes, clusterNames, chart.scale ?? 1);
+	const capacities = [...mergeLines(results.slice(count), scopes, clusterNames, 1).values()];
+	return [...values.values()].map((line) => {
+		if (chart.capacity === undefined) return { name: line.name, points: points(line.points) };
+		const capacity =
+			capacities.find((c) => c.name === line.name) ?? capacities.find((c) => c.rest && c.scope === line.scope);
 		const shares = [...line.points].flatMap(([t, v]) => {
 			const limit = capacity?.points.get(t) ?? 0;
 			return limit > 0 ? [{ t, v: (v / limit) * PERCENT }] : [];
 		});
-		return { key, name: line.name, points: shares };
+		return { name: line.name, points: shares };
 	});
 }
 

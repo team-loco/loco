@@ -7,7 +7,7 @@ import { metricsQueryOptions } from "@/hooks/useQueryMetrics";
 
 import { seriesColor } from "./context";
 import type { PinAction } from "./MetricChart";
-import { clusterName, type SystemScope } from "./system-metrics";
+import { clusterName, lineColor, type SystemScope } from "./system-metrics";
 import { SystemChartCard } from "./SystemChartCard";
 import { TelemetryFreshness } from "./TelemetryFreshness";
 import { chartQueries, PIPELINE_CHARTS, pipelineLines, type PipelineChart } from "./telemetry-pipeline";
@@ -46,6 +46,7 @@ export function TelemetryPipeline({
 				metricName: read.metric,
 				aggregation: chart.aggregation,
 				regions: scope.regions,
+				byRegion: scope.byRegion,
 				attributes: { ...read.attributes, ...scope.attributes },
 				groupBy: MetricGroup.CLUSTER,
 				topGroups: read.top,
@@ -58,9 +59,10 @@ export function TelemetryPipeline({
 		const lists = chartQueries(chart).map((_, query) =>
 			planned.flatMap((p) => (p.query === query ? [p.result?.data ?? []] : [])),
 		);
-		const series = pipelineLines(chart, lists, clusterNames).map((line, i) => ({
+		const series = pipelineLines(chart, lists, scopes, clusterNames).map((line) => ({
 			...line,
-			color: seriesColor(i),
+			key: line.name,
+			color: seriesColor(lineColor(line.name)),
 			dashed: false,
 			limits: [],
 		}));
