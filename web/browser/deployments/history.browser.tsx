@@ -276,6 +276,8 @@ test("build links filter deployments and historical failures keep bounded logs a
 	const query = new URL(link.element().getAttribute("href")!, location.origin).searchParams;
 	expect(query.get("q")).toBe(`@build:${failed.id}`);
 	expect(query.has("range")).toBe(false);
+	expect(query.has("from")).toBe(true);
+	expect(query.has("to")).toBe(true);
 	expect(Number(query.get("from"))).toBeLessThan(Number(query.get("to")));
 	expect(Number(query.get("to"))).toBeLessThan(Date.now() - 86400000);
 	const logs = api.requests(ObservabilityService, "queryLogs").find((r) => r.query === `@build:${failed.id}`);
