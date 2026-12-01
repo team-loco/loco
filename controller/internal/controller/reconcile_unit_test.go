@@ -187,12 +187,12 @@ func TestDesiredDeploymentUsesSpecResources(t *testing.T) {
 	container := dep.Spec.Template.Spec.Containers[0]
 	requests := *container.Resources.Requests
 	limits := *container.Resources.Limits
-	want := map[corev1.ResourceName]string{
+	quantities := map[corev1.ResourceName]string{
 		corev1.ResourceCPU:              "250m",
 		corev1.ResourceMemory:           "256Mi",
 		corev1.ResourceEphemeralStorage: testDisk,
 	}
-	for name, want := range want {
+	for name, want := range quantities {
 		request := requests[name]
 		limit := limits[name]
 		if request.String() != want || limit.String() != want {

@@ -32,12 +32,12 @@ const (
 const minCronIntervalSeconds = 60
 
 // Defaults carries installation service policy and the values the API fills when a request omits them.
-// There is no default port: a service without one is a worker.
+// There is no default port: a service without one is a worker. Disk, the local disk every container
+// requests and is evicted past, is the one value no request can set.
 type Defaults struct {
-	TargetPlatform workloadplatform.Platform
-	CPU            string
-	Memory         string
-	// Disk is the local disk every container requests and is evicted past; users cannot set it.
+	TargetPlatform           workloadplatform.Platform
+	CPU                      string
+	Memory                   string
 	Disk                     string
 	MinReplicas              int32
 	MaxReplicas              int32

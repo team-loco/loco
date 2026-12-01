@@ -19,6 +19,7 @@ def render_setting(path, value):
         ("api.defaults.memory", "0Mi"),
         ("api.defaults.memory", "32ki"),
         ("api.defaults.memory", "32 megabytes"),
+        ("api.defaults.disk", "0"),
         ("api.retention.events", "0s"),
         ("api.retention.events", "+0h0.0m.0s"),
         ("api.joinToken.ttl", "0"),
@@ -47,6 +48,7 @@ def test_invalid_api_settings_fail_rendering(path, value):
         for path, values in [
             ("api.defaults.cpu", ["", "100m", "+1", "0.5", "1e0"]),
             ("api.defaults.memory", ["", "32Mi", "1G", "0.5Gi", "1e9"]),
+            ("api.defaults.disk", ["", "128Mi"]),
             (
                 "api.joinToken.ttl",
                 ["", "1h30m", "+.5m", "1.5s", "1ms", "1us", "1µs", "1μs", "1ns"],

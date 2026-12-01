@@ -176,5 +176,7 @@ func (r *ApplicationReconciler) listRolloutPods(
 	} else {
 		r.podEvents[application] = recorded
 	}
-	return listed.Items, events, nil
+	// A failed Pod of a Deployment was evicted; its ReplicaSet already runs a replacement.
+	live := slices.DeleteFunc(listed.Items, func(pod corev1.Pod) bool { return pod.Status.Phase == corev1.PodFailed })
+	return live, events, nil
 }

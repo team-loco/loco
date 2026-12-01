@@ -179,6 +179,36 @@ func TestObserveDeletedReplica(t *testing.T) {
 	}
 }
 
+func TestEvictedReplicaIsGone(t *testing.T) {
+	now := time.Now()
+	app := workspaceApp("evicted-observe", "evicted-observe")
+	app.Annotations = map[string]string{locov1alpha1.KeyPlacementRevision: "2"}
+	app.Status.ObservedPlacementRevision = 2
+	evicted := &corev1.Pod{
+		UID: "evicted-uid", Name: "evicted-name", Namespace: testEnvironmentNamespace(app),
+		Labels: map[string]string{labelApp: testAppName(app)},
+		Status: corev1.PodStatus{
+			Phase:  corev1.PodFailed,
+			Reason: "Evicted",
+			ContainerStatuses: []corev1.ContainerStatus{
+				{State: corev1.ContainerState{Terminated: &corev1.ContainerStateTerminated{ExitCode: 137}}},
+			},
+		},
+	}
+	kube := fake.NewClientBuilder().WithScheme(scheme.Scheme).WithObjects(ownedAtRevision(app, evicted, "2"), evicted).
+		WithStatusSubresource(evicted).Build()
+	r := &ApplicationReconciler{Client: kube, APIReader: kube, WorkspaceNamespacePrefix: testWorkspaceNamespacePrefix}
+	dep := appsv1ac.Deployment(testAppName(app), evicted.Namespace).WithGeneration(1).
+		WithSpec(appsv1ac.DeploymentSpec().WithReplicas(1)).
+		WithStatus(appsv1ac.DeploymentStatus().WithObservedGeneration(1))
+	if _, err := r.observeReplicas(t.Context(), app, dep, now); err != nil {
+		t.Fatal(err)
+	}
+	if got := app.Status.Rollout; len(got.Replicas) != 0 || got.Problem != nil {
+		t.Fatalf("evicted replica observed: replicas=%+v problem=%+v", got.Replicas, got.Problem)
+	}
+}
+
 func TestReplicaProblemDetail(t *testing.T) {
 	now := time.Now()
 	for _, tt := range []struct {
