@@ -160,7 +160,6 @@ def metrics(route):
     )
 
 
-results = []
 with session(out) as browser:
     context, page, errors = open_page(
         browser,
@@ -216,8 +215,8 @@ with session(out) as browser:
     expect(page).to_have_url(re.compile(r"range=6h"))
     chart = page.locator('[aria-label="CPU: average"]')
     memory = page.locator('[aria-label="Memory: average"]')
-    cpu_limit = chart.get_by_text("limit 0.5 vCPU", exact=True)
     memory_limit = memory.get_by_text("limit 512 Mi", exact=True)
+    expect(chart.get_by_text("limit 0.5 vCPU", exact=True)).to_be_visible()
     expect(memory_limit).to_be_visible()
     for label in ("0", "0.125", "0.25", "0.375", "0.5"):
         expect(chart.get_by_text(label, exact=True)).to_be_visible()
@@ -444,7 +443,5 @@ with session(out) as browser:
     remaining = sql(state, f"SELECT COUNT(*) FROM resources WHERE id='{resource}';")
     assert remaining == "0", remaining
     assert not errors, errors
-    results.append({"spec": "viewed"})
     context.close()
-(out / "results.json").write_text(json.dumps(results, indent=2))
-print(f"PASS: {len(results)} resource detail cases")
+print("PASS: resource detail cases")

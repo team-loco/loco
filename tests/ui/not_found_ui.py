@@ -567,6 +567,9 @@ with session(out) as browser:
     build = demo.get_by_text(re.compile(r"^Build \S+ (running|succeeded in 38s)"))
     expect(build).to_have_count(1)
     expect(build).to_contain_text("succeeded in 38s")
+    pods = demo.get_by_text("us-ca-1", exact=True).locator("xpath=..").locator("i")
+    pods.first.hover()
+    expect(page.locator("[data-slot=tooltip-content]")).to_contain_text("ready")
     page.emulate_media(reduced_motion="no-preference")
 
     page.goto(ui + "/auth/callback?error=access_denied")

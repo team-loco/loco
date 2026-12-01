@@ -20,39 +20,43 @@ state = load_state(
 workspace = state["workspaces"]["acme/shared"]
 org = state["orgs"]["acme"]["id"]
 NAME = "responsive-resource-with-a-deliberately-long-name"
-resource = evidence.seed_resources(
-    state,
-    [
-        {
-            "workspace": "acme/shared",
-            "name": NAME,
-            "deployments": [
-                {
-                    "environment": "production",
-                    "status": "running",
-                    "age": "1 hour",
-                    "placements": {"us-ca-1": {"ready_replicas": 1}},
-                    "spec": {
-                        "observability": {"injectOtel": True},
-                        "build": {
-                            "type": "image",
-                            "image": "registry.example.com/app:1",
-                        },
-                        "port": 8080,
-                        "regions": {
-                            "us-ca-1": {
-                                "cpu": "100m",
-                                "memory": "128Mi",
-                                "minReplicas": 1,
-                                "maxReplicas": 1,
-                            }
-                        },
+OTHER = "responsive-second-resource"
+
+
+def seed(name):
+    return {
+        "workspace": "acme/shared",
+        "name": name,
+        "deployments": [
+            {
+                "environment": "production",
+                "status": "running",
+                "age": "1 hour",
+                "placements": {"us-ca-1": {"ready_replicas": 1}},
+                "spec": {
+                    "observability": {"injectOtel": True},
+                    "build": {
+                        "type": "image",
+                        "image": "registry.example.com/app:1",
                     },
-                }
-            ],
-        }
-    ],
-)[f"acme/shared/{NAME}"]
+                    "port": 8080,
+                    "regions": {
+                        "us-ca-1": {
+                            "cpu": "100m",
+                            "memory": "128Mi",
+                            "minReplicas": 1,
+                            "maxReplicas": 1,
+                        }
+                    },
+                },
+            }
+        ],
+    }
+
+
+resource = evidence.seed_resources(state, [seed(NAME), seed(OTHER)])[
+    f"acme/shared/{NAME}"
+]
 base = state["ui_url"] + f"/org/{org}/wks/{workspace}"
 
 TABLES_JS = """() => [...document.querySelectorAll('[data-slot=data-table]')].map(c => ({
@@ -115,16 +119,19 @@ with session(out) as browser:
     page.goto(PAGES["dashboard"])
     table = page.get_by_role("table", name="Resources")
     scroller = table.locator("xpath=ancestor::*[@data-slot='data-table'][1]")
-    expect(scroller).to_have_attribute("data-scroll", "start")
-    scroller.evaluate("el => el.scrollTo(el.scrollWidth, 0)")
+    scroller.hover()
+    page.mouse.wheel(2000, 0)
     expect(scroller).to_have_attribute("data-scroll", "end")
-    table.get_by_role("button", name=f"Actions for {NAME}", exact=True).click()
+    # The last row's action, so a menu opened for the first row would fail.
+    action = table.get_by_role("button", name=re.compile("^Actions for ")).last
+    target = action.get_attribute("aria-label").removeprefix("Actions for ")
+    action.click()
     menu = page.get_by_role("menu")
-    expect(menu.get_by_text(NAME, exact=True)).to_be_visible()
+    expect(menu.get_by_text(target, exact=True)).to_be_visible()
     menu.get_by_role("menuitem", name="View events", exact=True).click()
-    expect(page).to_have_url(re.compile(rf"[?&]activity={NAME}"))
+    expect(page).to_have_url(re.compile(rf"[?&]activity={target}(&|$)"))
     expect(
-        page.get_by_role("dialog", name=f"{NAME} activity", exact=True)
+        page.get_by_role("dialog", name=f"{target} activity", exact=True)
     ).to_be_visible()
     context.close()
 

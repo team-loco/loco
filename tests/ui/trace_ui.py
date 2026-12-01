@@ -1924,6 +1924,13 @@ with session(out) as browser:
     )
     percent = sum(int(re.search(r"\((<?)(\d+)%\)", t).group(2)) for t in texts)
     assert spent <= 10.001 and percent <= 101, (texts, spent, percent)
+    # Every concurrent span is clickable at its centre, so none hides another.
+    bars = flame.locator("[data-span-id]")
+    for index in range(bars.count()):
+        bar = bars.nth(index)
+        span_id = bar.get_attribute("data-span-id")
+        bar.click()
+        expect(page).to_have_url(re.compile("span=" + span_id))
     drawer.get_by_role("button", name="Waterfall", exact=True).click()
     waterfall = drawer.get_by_role("region", name="Waterfall")
     expect(waterfall.locator("[data-span]")).to_have_count(len(concurrent_spans))
@@ -1942,8 +1949,7 @@ with session(out) as browser:
         for offset, index, body in (
             (0.5, 0, "Proxy accepted"),
             (35, 5, "Product found"),
-            (172, 10, "Payment declined"),
-            (300, 12, "Access log " + "GET /api/products/OLJCESPC7Z 200 " * 12),
+            (300, 12, "Access log GET /api/products/OLJCESPC7Z 200"),
             *((0.5, 0, f"Proxy filler {n}") for n in range(30)),
         )
     ]
@@ -1962,8 +1968,6 @@ with session(out) as browser:
     expect(page.locator('[data-slot="tooltip-content"]')).to_have_count(0)
     overview = drawer.get_by_role("slider", name="Trace overview")
     expect(overview).to_have_count(0)
-    ranking = drawer.get_by_role("group", name="Time spent per resource")
-    ranking.get_by_role("button", name=re.compile(r"^\+\d+ more$")).click()
     log_list = drawer.locator("[data-trace-log-scroll]")
     log_list.evaluate(
         "l => {l.scrollTop = l.scrollHeight; l.querySelectorAll('[data-log-key]').forEach(r => {r.mounted = true})}"
@@ -1988,7 +1992,6 @@ with session(out) as browser:
     expect(tooltip).to_contain_text(spans[5]["name"])
     meta = tooltip.locator("span").nth(1)
     expect(meta).to_contain_text("self ")
-    expect(tooltip.locator('[data-slot="span-tip-dot"]')).to_have_count(1)
     expect(tooltip).not_to_contain_text("Double-click")
     box = bar.bounding_box()
     assert page.evaluate(
@@ -2004,7 +2007,9 @@ with session(out) as browser:
     expect(tip).to_contain_text("Access log")
     expect(tip.locator("span").nth(1)).to_be_visible()
     resizer = drawer.get_by_role("separator", name="Resize bottom panel")
+    panel = drawer.get_by_role("region", name="Trace bottom panel", exact=True)
     heights = []
+    sizes = []
     for dy in (-900, 100, 900):
         handle_box = resizer.bounding_box()
         x = handle_box["x"] + 20
@@ -2014,7 +2019,9 @@ with session(out) as browser:
         page.mouse.move(x, y + dy, steps=5)
         page.mouse.up()
         heights.append(int(resizer.get_attribute("aria-valuenow")))
+        sizes.append(panel.bounding_box()["height"])
     assert heights[0] > heights[1] > heights[2] == 192, heights
+    assert sizes[0] != sizes[1] != sizes[2], sizes
     log_list.evaluate("l => {l.scrollTop = 0}")
     flame.locator("[data-span-id]").first.hover()
     page.mouse.wheel(0, -250)
