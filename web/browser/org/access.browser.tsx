@@ -189,10 +189,12 @@ test("a second Next while people are loading sends only one cursor and keeps the
 		.poll(() => api.requests(OrgService, "listOrgPeople").filter((request) => request.pageToken === "second"))
 		.toHaveLength(1);
 	await button.click();
-	expect(new URLSearchParams(router.state.location.search).get("pages")).toBe("second");
-	expect(api.requests(OrgService, "listOrgPeople").filter((request) => request.pageToken === "second")).toHaveLength(1);
+	await expect.element(page.getByText("Page 1", { exact: true })).toBeVisible();
 	await expect.element(page.getByRole("button", { name: "Change role for Max Member", exact: true })).toBeVisible();
 	next.release({ people });
+	await expect.element(page.getByText("Page 2", { exact: true })).toBeVisible();
+	expect(new URLSearchParams(router.state.location.search).get("pages")).toBe("second");
+	expect(api.requests(OrgService, "listOrgPeople").filter((request) => request.pageToken === "second")).toHaveLength(1);
 });
 
 test("retention edits are inline, validate whole days, use the limit and cancel without saving", async () => {
