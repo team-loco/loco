@@ -123,10 +123,12 @@ func New(features Features) *Platform {
 	if err := c.claim(); err != nil {
 		panic(fmt.Sprintf("claim the lease of run %s: %v", c.run, err))
 	}
-	reserved, err := c.lease.Ports(context.Background(), portCount)
+	reserved, err := c.lease.Ports(context.Background(), portCount+1)
 	if err != nil {
 		panic(fmt.Sprintf("reserve the ports of run %s: %v", c.run, err))
 	}
+	// The first lease port belongs to kind's API server.
+	reserved = reserved[1:]
 	p := &Platform{
 		Features:       features,
 		Cluster:        c,

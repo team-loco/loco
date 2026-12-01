@@ -5,7 +5,7 @@ import { createConnectQueryKey, useTransport } from "@connectrpc/connect-query";
 import { listWorkspaceResources } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
 import { ListWorkspaceResourcesResponseSchema, ResourceService } from "@gen/loco/resource/v1/resource_pb";
 import { useMyScopes, type ResourceGrants } from "@/hooks/useMyScopes";
-import { collectPages } from "@/lib/collectPages";
+import { collectPages } from "@/lib/collect-pages";
 import { SHARED_STALE_MS } from "@/lib/query-policy";
 
 const RESOURCE_PAGE_SIZE = 200;

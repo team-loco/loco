@@ -40,7 +40,7 @@ func (p *Platform) startProcess(name string, env []string, binary string, args .
 	cmd.Env = append(append([]string{}, p.env...), env...)
 	cmd.Stdout = logFile
 	cmd.Stderr = logFile
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	setCommandProcessGroup(cmd)
 	if err := cmd.Start(); err != nil {
 		return errors.Join(fmt.Errorf("start %s: %w", name, err), logFile.Close())
 	}
@@ -86,9 +86,24 @@ func (p *Platform) stopProcess(name string) {
 
 // signalGroup signals the process group of proc, which exits on its own between the checks.
 func signalGroup(proc *process, signal syscall.Signal) {
-	if err := syscall.Kill(-proc.cmd.Process.Pid, signal); err != nil && !errors.Is(err, syscall.ESRCH) {
+	if err := signalCommandGroup(proc.cmd, signal); err != nil && !errors.Is(err, os.ErrProcessDone) {
 		logf("signal %s: %v", proc.name, err)
 	}
+}
+
+func setCommandProcessGroup(cmd *exec.Cmd) {
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	cmd.Cancel = func() error {
+		return signalCommandGroup(cmd, syscall.SIGKILL)
+	}
+}
+
+func signalCommandGroup(cmd *exec.Cmd, signal syscall.Signal) error {
+	err := syscall.Kill(-cmd.Process.Pid, signal)
+	if errors.Is(err, syscall.ESRCH) {
+		return os.ErrProcessDone
+	}
+	return err
 }
 
 func (p *Platform) stopProcesses() {

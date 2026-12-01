@@ -1,7 +1,7 @@
 import { useTraceResources } from "./TraceColors";
 import { logOffset } from "./trace-time";
 import { aroundWindow } from "@/lib/obs-time";
-import { useTimePreferences } from "@/lib/use-time-preferences";
+import { useTimePreferences } from "@/lib/useTimePreferences";
 import { useMemo, useRef, useState, type CSSProperties } from "react";
 import type { TraceSpan } from "@gen/loco/observability/v1/observability_pb";
 import { ChevronDownIcon, ChevronUpIcon } from "lucide-react";
@@ -20,7 +20,7 @@ import type { LogRow } from "../rows";
 import { durationLabel, type TraceSummary } from "../traces";
 import { Infrastructure } from "./Infrastructure";
 import { TraceEvents, useTraceEvents } from "./TraceEvents";
-import type { useTraceLogs } from "./trace-logs";
+import type { useTraceLogs } from "./useTraceLogs";
 import { descendantIds } from "../flame";
 
 const MIN_HEIGHT = 192;

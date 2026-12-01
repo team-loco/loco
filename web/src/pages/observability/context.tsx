@@ -11,7 +11,7 @@ import { useEventsRetention, useTelemetryRetention } from "@/hooks/useTelemetryR
 import { Skeleton } from "@/components/design/Skeleton";
 import { useMyScopes } from "@/hooks/useMyScopes";
 import { useNow } from "@/hooks/useNow";
-import { workspaceResourcesOptions } from "@/hooks/workspaceResources";
+import { workspaceResourcesOptions } from "@/hooks/workspace-resources";
 import { useEnvironments } from "@/hooks/useEnvironment";
 import {
 	observabilityPath,

@@ -11,7 +11,7 @@ import { useQueryLogs } from "@/hooks/useQueryLogs";
 import { deploymentProblem, placementIn } from "@/lib/deployment-utils";
 import { aroundWindow, HOUR_MS, windowSpan } from "@/lib/obs-time";
 import { formatClock, maybeTsMs, msToTimestamp } from "@/lib/time";
-import { useTimePreferences } from "@/lib/use-time-preferences";
+import { useTimePreferences } from "@/lib/useTimePreferences";
 import { cn, formatShortId } from "@/lib/utils";
 import { LevelBadge } from "@/pages/observability/format";
 import { logLevel, type Level } from "@/pages/observability/query";

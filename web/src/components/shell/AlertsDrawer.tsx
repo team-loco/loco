@@ -29,7 +29,7 @@ import { useEnvironments } from "@/hooks/useEnvironment";
 import { useNow } from "@/hooks/useNow";
 import { useWorkspaceEvents } from "@/hooks/useWorkspaceEvents";
 import { ACTIVITY_EVENT_TYPES } from "@/lib/runtime-events";
-import { useWorkspaceResourcesOptions } from "@/hooks/workspaceResources";
+import { useWorkspaceResourcesOptions } from "@/hooks/workspace-resources";
 import {
 	ACTIVITY_PAGE,
 	RECENT_MS,

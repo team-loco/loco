@@ -348,10 +348,10 @@ with session(out) as browser:
     release_reload()
     failing.clear()
     assert len(deployments) == first + 2, deployments[first:]
-    expect(
-        page.get_by_text(f"{OTHER_REGION}: region down", exact=False)
-    ).to_be_visible()
-    expect(page.get_by_text("Saved changes in", exact=False)).to_contain_text(REGION)
+    notice = page.get_by_role("status").filter(has_text=f"{OTHER_REGION}: region down")
+    expect(notice).to_be_visible()
+    expect(notice).to_contain_text("Saved changes in")
+    expect(notice).to_contain_text(REGION)
     expect(discard).to_have_count(0)
     # us-va-1 still runs its check, so the switch reads on again.
     expect(switch).to_be_checked()

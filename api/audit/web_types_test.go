@@ -34,13 +34,13 @@ func TestDashboardListsEveryAuditAction(t *testing.T) {
 		t.Fatalf("found %d action constants in actions.go; the pattern matches too few", len(recorded))
 	}
 
-	web, err := os.ReadFile("../../web/src/pages/settings/auditEvents.ts")
+	web, err := os.ReadFile("../../web/src/pages/settings/audit-events.ts")
 	if err != nil {
 		t.Fatal(err)
 	}
 	_, afterStart, found := strings.Cut(string(web), "const AUDIT_TYPES")
 	if !found {
-		t.Fatal("AUDIT_TYPES not found in auditEvents.ts")
+		t.Fatal("AUDIT_TYPES not found in audit-events.ts")
 	}
 	literal, _, _ := strings.Cut(afterStart, "\n};")
 	listed := map[string]bool{}

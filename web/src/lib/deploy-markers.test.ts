@@ -5,7 +5,7 @@ import { DeploymentBucketSchema, DeploymentStatus } from "@gen/loco/deployment/v
 import { HOUR_MS } from "@/lib/obs-time";
 import { msToTimestamp } from "@/lib/time";
 
-import { deployMarkers, mergeMarkers } from "./deployMarkers";
+import { deployMarkers, mergeMarkers } from "./deploy-markers";
 
 const START = 1_760_000_000_000;
 const END = START + 24 * HOUR_MS;

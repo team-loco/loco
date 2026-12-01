@@ -9,7 +9,7 @@ import { Spinner } from "@/components/design/Spinner";
 import { useEnvironments } from "@/hooks/useEnvironment";
 import { metricsQueryOptions } from "@/hooks/useQueryMetrics";
 import { formatClock, formatHourMinute, timeAxis } from "@/lib/time";
-import { useTimePreferences } from "@/lib/use-time-preferences";
+import { useTimePreferences } from "@/lib/useTimePreferences";
 import { getErrorMessage } from "@/lib/error-handler";
 import { limitAxis } from "@/lib/compute-chart";
 import { BYTES_PER_MI, formatCpu, formatMemory, MILLI_PER_CORE } from "@/lib/quantity";

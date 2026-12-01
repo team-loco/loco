@@ -1,4 +1,4 @@
-import { useTimePreferences } from "@/lib/use-time-preferences";
+import { useTimePreferences } from "@/lib/useTimePreferences";
 import { Code, ConnectError } from "@connectrpc/connect";
 import { useMutation, useQuery } from "@connectrpc/connect-query";
 import { CheckIcon, EyeIcon, EyeOffIcon } from "lucide-react";

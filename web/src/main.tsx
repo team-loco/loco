@@ -1,6 +1,6 @@
 import { createRoot } from "react-dom/client";
 import { logCaughtError } from "@/lib/not-found";
-import { addThemeFonts } from "@/lib/theme-stylesheet";
+import { addThemeFonts } from "@/lib/ThemeStylesheet";
 import { showTitlesAsTooltips } from "@/lib/title-tooltip";
 import { watchForUpdates } from "@/lib/update-check";
 import App from "./App.tsx";

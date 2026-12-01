@@ -9,7 +9,7 @@ import {
 	type CronRunBucket,
 } from "@gen/loco/deployment/v1/cron_pb";
 
-import { timelineTicks } from "./cronTimeline";
+import { timelineTicks } from "./cron-timeline";
 
 const NOW = Date.UTC(2026, 0, 15, 12, 30);
 const HOUR = 3_600_000;

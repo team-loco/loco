@@ -14,7 +14,7 @@ import {
 
 import { useTokenPage } from "@/hooks/useTokenPage";
 import { resourcesPollMs } from "@/hooks/useWorkspaceDeployments";
-import { collectPages } from "@/lib/collectPages";
+import { collectPages } from "@/lib/collect-pages";
 import { tokenPager } from "@/lib/paging";
 import type { Draft } from "@/lib/drafts";
 import type { Sort } from "@/lib/sort-parser";

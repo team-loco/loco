@@ -2,7 +2,7 @@ import type { AllocationCoverage } from "@gen/loco/capacity/v1/capacity_pb";
 
 import { pluralize } from "@/lib/format";
 import { formatDateTime, maybeTsMs, timeZoneLabel } from "@/lib/time";
-import { useTimePreferences } from "@/lib/use-time-preferences";
+import { useTimePreferences } from "@/lib/useTimePreferences";
 
 export function ReservationCoverage({ coverage }: { coverage: AllocationCoverage | undefined }) {
 	const pref = useTimePreferences();

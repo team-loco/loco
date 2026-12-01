@@ -4,7 +4,7 @@ import { queryLogBuckets } from "@gen/loco/observability/v1/observability-Observ
 import { LogBucketGroup } from "@gen/loco/observability/v1/observability_pb";
 import { msToTimestamp } from "@/lib/time";
 
-import { scopeReady } from "./observabilityScope";
+import { scopeReady } from "./observability-scope";
 
 export function useLogBuckets(options: {
 	workspaceId: string;

@@ -2,7 +2,7 @@ import { useEffect, useRef, type ReactNode } from "react";
 
 import { Spinner } from "@/components/design/Spinner";
 
-import { useSignIn } from "@/auth/SignIn";
+import { useSignIn } from "@/auth/useSignIn";
 import { Button } from "@/components/design/Button";
 import { AppLoading } from "@/context/AppLoader";
 

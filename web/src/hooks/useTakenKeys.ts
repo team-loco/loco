@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 
-import { useWorkspaceResourcesOptions } from "@/hooks/workspaceResources";
+import { useWorkspaceResourcesOptions } from "@/hooks/workspace-resources";
 import type { Draft } from "@/lib/drafts";
 
 export interface TakenKeys {

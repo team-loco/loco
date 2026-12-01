@@ -49,6 +49,7 @@ func testConfig() Config {
 	return Config{
 		Namespace:           testNamespace,
 		Retention:           time.Hour,
+		InventoryTimeout:    time.Second,
 		CreateRetryDelay:    time.Millisecond,
 		CreateRetryAttempts: testCreateRetryAttempts,
 	}

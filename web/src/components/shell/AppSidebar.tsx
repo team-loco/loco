@@ -58,7 +58,7 @@ import { cn } from "@/lib/utils";
 import { useTheme } from "@/lib/use-theme";
 import { accountSettingsPath, workspacePath } from "@/lib/routes";
 
-import { useNavSections } from "./nav";
+import { useNavSections } from "./useNavSections";
 import { SidebarToggle } from "./SidebarToggle";
 import { ModePicker } from "./ModePicker";
 import { useOpenShortcuts } from "./KeyboardShortcuts";

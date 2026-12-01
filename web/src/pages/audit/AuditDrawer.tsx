@@ -12,7 +12,7 @@ import { RowMenu } from "@/components/design/RowMenu";
 import { Sheet, SheetBody, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/design/Sheet";
 import { useCopy } from "@/hooks/useCopy";
 import { formatFullTime } from "@/lib/time";
-import { useTimePreferences } from "@/lib/use-time-preferences";
+import { useTimePreferences } from "@/lib/useTimePreferences";
 import { cn } from "@/lib/utils";
 import { PanelNav } from "@/pages/observability/shared";
 

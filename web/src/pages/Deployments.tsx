@@ -18,7 +18,7 @@ import { useShownPage, useTokenPage } from "@/hooks/useTokenPage";
 import { isInFlight } from "@/lib/deployment-utils";
 import { tokenPageLabel, tokenPager } from "@/lib/paging";
 import { resourcePath } from "@/lib/routes";
-import { ALL_DEPLOYMENTS, DEPLOYMENT_FILTERS, filterStatuses } from "./dashboard/deploymentRows";
+import { ALL_DEPLOYMENTS, DEPLOYMENT_FILTERS, filterStatuses } from "./dashboard/deployment-rows";
 import { deploymentColumns, type DeploymentRow } from "./deployments/columns";
 
 const PAGE_SIZES = [25, 50, 100] as const;

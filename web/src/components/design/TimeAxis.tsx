@@ -1,4 +1,4 @@
-import { useTimePreferences } from "@/lib/use-time-preferences";
+import { useTimePreferences } from "@/lib/useTimePreferences";
 import { formatAxisTime, timeAxis } from "@/lib/time";
 import { cn } from "@/lib/utils";
 import { useWidth } from "@/hooks/useWidth";

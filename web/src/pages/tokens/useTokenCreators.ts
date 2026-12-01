@@ -2,7 +2,7 @@ import { useTransport } from "@connectrpc/connect-query";
 import { useQuery } from "@tanstack/react-query";
 
 import { useAuth } from "@/auth/AuthProvider";
-import { orgMembersOptions, workspaceMembersOptions } from "@/hooks/completeMembers";
+import { orgMembersOptions, workspaceMembersOptions } from "@/hooks/complete-members";
 import { userLabel } from "@/lib/user";
 
 import type { Creator } from "./model";

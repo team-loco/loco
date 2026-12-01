@@ -18,7 +18,7 @@ import {
 	type Mode,
 } from "./theme";
 import { ThemeContext } from "./theme-context";
-import { ThemeStylesheet } from "./theme-stylesheet";
+import { ThemeStylesheet } from "./ThemeStylesheet";
 
 const THEME_SOUND_VOLUME = 0.4;
 

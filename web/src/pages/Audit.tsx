@@ -22,12 +22,12 @@ import { Page, PageHeader, Section } from "@/components/design/Page";
 import { Pager } from "@/components/design/Pager";
 import { ToggleChip } from "@/components/design/ToggleChip";
 import { useOrgWorkspace } from "@/context/ContextProvider";
-import { orgMembersOptions } from "@/hooks/completeMembers";
+import { orgMembersOptions } from "@/hooks/complete-members";
 import { useAuditAccess } from "@/hooks/useAuditAccess";
 import { formatShortId } from "@/lib/utils";
 import { errorKind } from "@/lib/error-handler";
 import { useHeldWhileClosed } from "@/hooks/useHeldWhileClosed";
-import { useOrgFilterChoices } from "@/hooks/orgFilterChoices";
+import { useOrgFilterChoices } from "@/hooks/useOrgFilterChoices";
 import { useNow } from "@/hooks/useNow";
 import { useAuditSubscription } from "@/hooks/useEventSubscription";
 import { EventStreamNotice } from "@/components/design/EventStreamNotice";
@@ -40,7 +40,7 @@ import { TimeRangePicker } from "./observability/Toolbar";
 import type { ObsResource } from "./observability/context";
 import { QueryErrorLine, QueryInput } from "./observability/QueryBar";
 import { QUERY_PARSERS, queryStr, type FieldKey } from "./observability/query";
-import { auditSearchError } from "./audit/queryError";
+import { auditSearchError } from "./audit/query-error";
 
 import { AUDIT_FILTER_FIXES, auditLink, auditFilterViolations, type DroppedFilter } from "./audit/link";
 import { DroppedFilters, AuditFilterError } from "./audit/AuditFeedback";
@@ -59,7 +59,7 @@ import {
 	TYPE_ACTORS,
 } from "./audit/model";
 import { useWorkspaceDetails } from "./audit/useWorkspaceDetails";
-import { AUDIT_EVENT_TYPES, type AuditUser } from "./settings/auditEvents";
+import { AUDIT_EVENT_TYPES, type AuditUser } from "./settings/audit-events";
 
 const NOW_TICK_MS = 60_000;
 const NO_RESOURCES = new Map<string, ObsResource>();

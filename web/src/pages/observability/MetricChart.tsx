@@ -1,6 +1,6 @@
 import { loneSampleDot } from "@/lib/chart-dot";
-import { axisTimeTick } from "@/components/design/AxisTimeTick";
-import { useTimePreferences } from "@/lib/use-time-preferences";
+import { axisTimeTick } from "@/components/design/axis-time-tick";
+import { useTimePreferences } from "@/lib/useTimePreferences";
 import { Fragment, useRef, useState, type ReactNode } from "react";
 import { ListIcon } from "lucide-react";
 import { CartesianGrid, Line, LineChart, ReferenceLine, usePlotArea, XAxis, YAxis } from "recharts";
@@ -16,7 +16,7 @@ import {
 	DropdownMenuSeparator,
 	DropdownMenuTrigger,
 } from "@/components/design/DropdownMenu";
-import { deploysLabel, mergeMarkers } from "@/lib/deployMarkers";
+import { deploysLabel, mergeMarkers } from "@/lib/deploy-markers";
 import { MarkerTag } from "@/components/design/MarkerTag";
 import { formatPercent, quarterAxis } from "@/lib/compute-chart";
 import { limitAt, type LimitStep } from "@/lib/limit-history";

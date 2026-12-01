@@ -37,7 +37,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/design/Too
 import { useShownPage } from "@/hooks/useTokenPage";
 import { useCurrentDeployments } from "@/hooks/useWorkspaceDeployments";
 import { cronSchedule } from "@/lib/cron";
-import { deployMarkers, MARKER_NAMES } from "@/lib/deployMarkers";
+import { deployMarkers, MARKER_NAMES } from "@/lib/deploy-markers";
 import { deploymentImage } from "@/lib/deployment-utils";
 import { DRAFT_NOTE } from "@/lib/drafts";
 import { imageVersion } from "@/lib/image";
@@ -63,7 +63,7 @@ import {
 	type DashboardItem,
 	type DraftItem,
 	type RowFilter,
-} from "./resourceRows";
+} from "./resource-rows";
 import { envResource, type EnvResource } from "./useDashboardData";
 
 const PAGE_SIZE = 25;

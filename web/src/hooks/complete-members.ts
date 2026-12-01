@@ -6,7 +6,7 @@ import { listOrgMembers } from "@gen/loco/org/v1/org-OrgService_connectquery";
 import { ListOrgMembersResponseSchema, OrgService } from "@gen/loco/org/v1/org_pb";
 import { listWorkspaceMembers } from "@gen/loco/workspace/v1/workspace-WorkspaceService_connectquery";
 import { ListWorkspaceMembersResponseSchema, WorkspaceService } from "@gen/loco/workspace/v1/workspace_pb";
-import { collectPages } from "@/lib/collectPages";
+import { collectPages } from "@/lib/collect-pages";
 
 const PAGE_SIZE = 200;
 

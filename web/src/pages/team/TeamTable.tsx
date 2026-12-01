@@ -17,7 +17,7 @@ import { LevelChip } from "@/components/design/LevelChip";
 import { RowMenu } from "@/components/design/RowMenu";
 import { CellText, DataTable, useDataTable, type DataColumn } from "@/components/design/DataTable";
 import { Skeleton } from "@/components/design/Skeleton";
-import { useTimePreferences } from "@/lib/use-time-preferences";
+import { useTimePreferences } from "@/lib/useTimePreferences";
 import { agoLabel, formatMonthYear, tsMs } from "@/lib/time";
 import { userLabel } from "@/lib/user";
 import { cn } from "@/lib/utils";

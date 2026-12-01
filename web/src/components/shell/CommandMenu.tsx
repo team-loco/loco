@@ -50,7 +50,7 @@ import { useCopy } from "@/hooks/useCopy";
 import { useEnvironments } from "@/hooks/useEnvironment";
 import { scopeLevel, useMyScopes } from "@/hooks/useMyScopes";
 import { useWorkspace } from "@/hooks/useWorkspace";
-import { useWorkspaceResourcesOptions } from "@/hooks/workspaceResources";
+import { useWorkspaceResourcesOptions } from "@/hooks/workspace-resources";
 import { scorePaletteItem } from "@/lib/command-palette";
 import { environmentStatus } from "@/lib/resource-status";
 import {
@@ -70,7 +70,7 @@ import { cn, formatShortId } from "@/lib/utils";
 
 import { useOpenShortcuts } from "./KeyboardShortcuts";
 
-import { useNavSections } from "./nav";
+import { useNavSections } from "./useNavSections";
 
 const SHORTCUT_KEY = "k";
 export const SHORTCUT_LABEL = shortcutLabel("K");

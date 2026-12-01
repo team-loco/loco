@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { DELETED_RESOURCE, trafficResourceName } from "./trafficNames";
+import { DELETED_RESOURCE, trafficResourceName } from "./traffic-names";
 
 describe("trafficResourceName", () => {
 	const live = new Map([["a", "api"]]);

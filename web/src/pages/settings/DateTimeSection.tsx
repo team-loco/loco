@@ -2,7 +2,7 @@ import { useState } from "react";
 import { TimeZoneControl } from "@/components/design/TimeZoneControl";
 import { ToggleGroup, ToggleGroupItem } from "@/components/design/ToggleGroup";
 import { formatFullTime } from "@/lib/time";
-import { useTimePreferences } from "@/lib/use-time-preferences";
+import { useTimePreferences } from "@/lib/useTimePreferences";
 import { SettingsCard, SettingsSection } from "./parts";
 
 export function DateTimeSection() {

@@ -4,7 +4,7 @@ import { Code, ConnectError } from "@connectrpc/connect";
 import { BadRequestSchema, ErrorInfoSchema } from "@gen/google/rpc/error_details_pb";
 
 import { auditQuery } from "./model";
-import { auditSearchError } from "./queryError";
+import { auditSearchError } from "./query-error";
 
 function rejection(position: number) {
 	return new ConnectError("Unknown field", Code.InvalidArgument, undefined, [

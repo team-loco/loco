@@ -8,7 +8,7 @@ import {
 	DropdownMenuTrigger,
 } from "@/components/design/DropdownMenu";
 import { useCopy } from "@/hooks/useCopy";
-import { useTimePreferences } from "@/lib/use-time-preferences";
+import { useTimePreferences } from "@/lib/useTimePreferences";
 
 import { logJson, logMessageText, type LogRow } from "./rows";
 

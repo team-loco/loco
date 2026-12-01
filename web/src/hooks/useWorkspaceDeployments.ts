@@ -5,8 +5,8 @@ import type { GetDeploymentResponse } from "@gen/loco/deployment/v1/deployment_p
 import { getDeployment } from "@gen/loco/deployment/v1/deployment-DeploymentService_connectquery";
 import type { Resource } from "@gen/loco/resource/v1/resource_pb";
 
-import { workspaceDeploymentsOptions } from "@/hooks/workspaceDeployments";
-import { useWorkspaceResourcesOptions } from "@/hooks/workspaceResources";
+import { workspaceDeploymentsOptions } from "@/hooks/workspace-deployments";
+import { useWorkspaceResourcesOptions } from "@/hooks/workspace-resources";
 import { isInFlight, isLive, placementPhase } from "@/lib/deployment-utils";
 
 const POLL_MS = 5000;

@@ -1,4 +1,4 @@
-import { useTimePreferences } from "@/lib/use-time-preferences";
+import { useTimePreferences } from "@/lib/useTimePreferences";
 import { formatClock } from "@/lib/time";
 import type { DescMethod } from "@bufbuild/protobuf";
 import { Code, ConnectError } from "@connectrpc/connect";
@@ -21,7 +21,7 @@ import { BASE_URL } from "@/auth/connect-transport";
 import { useOrgWorkspace } from "@/context/ContextProvider";
 import { useEnvironments } from "@/hooks/useEnvironment";
 import { useWorkspace } from "@/hooks/useWorkspace";
-import { orgMembersOptions } from "@/hooks/completeMembers";
+import { orgMembersOptions } from "@/hooks/complete-members";
 import { useCopy } from "@/hooks/useCopy";
 import { scopeLevel, useMyScopes } from "@/hooks/useMyScopes";
 import { EntityType, Scope, type EntityScope } from "@gen/loco/token/v1/token_pb";

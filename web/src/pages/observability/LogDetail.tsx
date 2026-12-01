@@ -1,5 +1,5 @@
-import { useLogPreferences } from "@/lib/use-log-preferences";
-import { useTimePreferences } from "@/lib/use-time-preferences";
+import { useLogPreferences } from "@/lib/useLogPreferences";
+import { useTimePreferences } from "@/lib/useTimePreferences";
 import { withCode } from "@/components/design/InlineCode";
 import { useState, type ElementType, type ReactNode } from "react";
 import { Link } from "react-router";

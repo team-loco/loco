@@ -17,15 +17,15 @@ import { principalLabel } from "@/lib/deployment-utils";
 import { environmentStatus } from "@/lib/resource-status";
 import { resourcePath, resourcesPath } from "@/lib/routes";
 import { formatDateTime, formatHourMinute, maybeTsMs } from "@/lib/time";
-import { useTimePreferences } from "@/lib/use-time-preferences";
+import { useTimePreferences } from "@/lib/useTimePreferences";
 import { cn } from "@/lib/utils";
 import { MARK_CLASS, MARK_LABEL, runKind } from "@/pages/cron/chart";
 import { durationLabel, relativeLabel, runDurationMs } from "@/pages/cron/runs";
 import { CRON_STATE_STYLE, cronSnapshot, cronState } from "@/pages/cron/state";
 import { useCronActivity } from "@/pages/cron/useCronActivity";
 
-import { timelineTicks } from "./cronTimeline";
-import { ALL, viewAllSearch } from "./resourceRows";
+import { timelineTicks } from "./cron-timeline";
+import { ALL, viewAllSearch } from "./resource-rows";
 
 const CRON_LIST_POLL_MS = 15_000;
 const MAX_CRONS = 50;

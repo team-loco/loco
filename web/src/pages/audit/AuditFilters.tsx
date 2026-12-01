@@ -2,7 +2,7 @@ import { CheckIcon, ListFilterIcon, UserIcon } from "lucide-react";
 
 import { CommandGroup, CommandItem } from "@/components/design/Command";
 import { FilterPopover } from "@/components/design/FilterPopover";
-import { AUDIT_EVENT_TYPES, auditLabel } from "@/pages/settings/auditEvents";
+import { AUDIT_EVENT_TYPES, auditLabel } from "@/pages/settings/audit-events";
 
 import { CATEGORIES, toggleCategory, toggleType, typesLabel } from "./model";
 

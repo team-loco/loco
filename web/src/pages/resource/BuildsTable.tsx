@@ -1,5 +1,5 @@
 import { useEnvironments } from "@/hooks/useEnvironment";
-import { useTimePreferences } from "@/lib/use-time-preferences";
+import { useTimePreferences } from "@/lib/useTimePreferences";
 import { useMutation } from "@connectrpc/connect-query";
 import { RocketIcon, ScrollTextIcon, XIcon } from "lucide-react";
 import { Fragment, useState, type ReactNode } from "react";

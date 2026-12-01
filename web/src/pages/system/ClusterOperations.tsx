@@ -11,7 +11,7 @@ import { Skeleton } from "@/components/design/Skeleton";
 import { buildLogsPath, logsAtHref, resourcePath } from "@/lib/routes";
 import { auditEvent } from "@/pages/audit/model";
 import { producerLabel } from "@/pages/observability/events";
-import { auditActor, auditLabel } from "@/pages/settings/auditEvents";
+import { auditActor, auditLabel } from "@/pages/settings/audit-events";
 
 import { SystemTime } from "./shared";
 

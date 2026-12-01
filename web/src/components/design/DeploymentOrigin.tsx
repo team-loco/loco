@@ -2,7 +2,7 @@ import { DeploymentStatus, type Deployment } from "@gen/loco/deployment/v1/deplo
 import { KeyRoundIcon } from "lucide-react";
 import { CellText } from "./DataTable";
 import { DeploymentStatusBadge } from "./StatusBadge";
-import { useTimePreferences } from "@/lib/use-time-preferences";
+import { useTimePreferences } from "@/lib/useTimePreferences";
 import { agoLabel, formatStarted, readyMs } from "@/lib/time";
 
 import { deploymentActor, deploymentMethod, deploymentRegions } from "@/lib/deployment-utils";

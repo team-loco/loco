@@ -6,7 +6,7 @@ import { DeploymentService } from "@gen/loco/deployment/v1/deployment_pb";
 import type { Environment } from "@gen/loco/environment/v1/environment_pb";
 import { ResourceService, ResourceType } from "@gen/loco/resource/v1/resource_pb";
 import { resolveDraftImage } from "@/hooks/useImageCheck";
-import { invalidateDeploys } from "@/hooks/workspaceDeployments";
+import { invalidateDeploys } from "@/hooks/workspace-deployments";
 import { getErrorMessage } from "@/lib/error-handler";
 import { cronDeploymentSpec, regionSizes, type CronCreateForm } from "@/lib/cron-form";
 import { envVars } from "@/lib/new-resource";

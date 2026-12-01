@@ -11,7 +11,7 @@ import { Field } from "@/components/design/Field";
 import { Input } from "@/components/design/Input";
 import { getErrorMessage } from "@/lib/error-handler";
 import { formatHourMinute, formatMonthDayYear, maybeTsMs } from "@/lib/time";
-import { useTimePreferences } from "@/lib/use-time-preferences";
+import { useTimePreferences } from "@/lib/useTimePreferences";
 import { describeDevice } from "@/pages/settings/sessions";
 
 import { CliCard } from "./CliCard";

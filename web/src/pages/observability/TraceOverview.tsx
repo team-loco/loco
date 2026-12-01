@@ -6,7 +6,7 @@ import { TimeAxis } from "@/components/design/TimeAxis";
 import { getErrorMessage } from "@/lib/error-handler";
 import { formatCount } from "@/lib/format";
 import { tsMs } from "@/lib/time";
-import { useTimePreferences } from "@/lib/use-time-preferences";
+import { useTimePreferences } from "@/lib/useTimePreferences";
 import { cn } from "@/lib/utils";
 
 import {

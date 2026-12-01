@@ -9,7 +9,7 @@ import {
 	type ListWorkspaceResourcesRequest,
 } from "@gen/loco/resource/v1/resource_pb";
 import { listWorkspaceResources } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
-import { workspaceResourcesKey, workspaceResourcesOptions } from "./workspaceResources";
+import { workspaceResourcesKey, workspaceResourcesOptions } from "./workspace-resources";
 
 const clientOptions = { defaultOptions: { queries: { retry: false } } };
 

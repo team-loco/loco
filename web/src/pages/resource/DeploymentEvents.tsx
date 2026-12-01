@@ -16,7 +16,7 @@ import { getErrorMessage } from "@/lib/error-handler";
 import { runtimeEvent } from "@/lib/runtime-events";
 import { observabilityPath } from "@/lib/routes";
 import { maybeTsMs } from "@/lib/time";
-import { useTimePreferences } from "@/lib/use-time-preferences";
+import { useTimePreferences } from "@/lib/useTimePreferences";
 import { asSeverity, eventSummary, producerText, severityStyle } from "@/pages/observability/events";
 
 import { formatFullTime } from "./format";

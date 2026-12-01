@@ -3,7 +3,7 @@ import { createRouterTransport } from "@connectrpc/connect";
 import { QueryClient } from "@tanstack/react-query";
 import { create } from "@bufbuild/protobuf";
 import { EventSchema, EventService, type ListEventsRequest } from "@gen/loco/event/v1/event_pb";
-import { runtimeEventsOptions } from "./runtimeEvents";
+import { runtimeEventsOptions } from "./runtime-events";
 import { ENVIRONMENT_EVENT_TYPES, eventInEnvironment, runtimeEvent } from "@/lib/runtime-events";
 import { recentWarningCount } from "@/pages/resource/events";
 import { msToTimestamp } from "@/lib/time";

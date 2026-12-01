@@ -10,8 +10,8 @@ import {
 	ListDeploymentsResponseSchema,
 } from "@gen/loco/deployment/v1/deployment_pb";
 
-import { workspaceResourcesKey } from "@/hooks/workspaceResources";
-import { collectPages } from "@/lib/collectPages";
+import { workspaceResourcesKey } from "@/hooks/workspace-resources";
+import { collectPages } from "@/lib/collect-pages";
 
 const PAGE_SIZE = 200;
 

@@ -1,6 +1,6 @@
 import { ToggleGroup, ToggleGroupItem } from "@/components/design/ToggleGroup";
 import { timeZoneLabel } from "@/lib/time";
-import { useTimePreferences } from "@/lib/use-time-preferences";
+import { useTimePreferences } from "@/lib/useTimePreferences";
 
 const localZone = new Intl.DateTimeFormat().resolvedOptions().timeZone;
 const localZoneShort = timeZoneLabel(Date.now(), { zone: "local", clock: "24" });

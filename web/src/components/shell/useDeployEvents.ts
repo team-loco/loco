@@ -6,7 +6,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useEffectEvent, useState } from "react";
 
 import { followEvents } from "@/lib/follow-events";
-import { workspaceResourcesKey } from "@/hooks/workspaceResources";
+import { workspaceResourcesKey } from "@/hooks/workspace-resources";
 import { eventTypesQuery } from "@/lib/audit-query";
 import { msToTimestamp } from "@/lib/time";
 

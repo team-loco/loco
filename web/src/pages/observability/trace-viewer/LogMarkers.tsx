@@ -1,5 +1,5 @@
 import { logOffset } from "./trace-time";
-import { useTimePreferences } from "@/lib/use-time-preferences";
+import { useTimePreferences } from "@/lib/useTimePreferences";
 import type { Zoom } from "../flame";
 import type { LogRow } from "../rows";
 import type { TraceSummary } from "../traces";
