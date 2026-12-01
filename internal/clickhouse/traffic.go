@@ -100,12 +100,15 @@ func trafficQuery(
 	where := strings.Join(filters, " AND ")
 	var stages []string
 	top := req.GetTopGroups()
+	kept := "true"
 	if source.histogram && top > 0 {
 		// Groups rank by observations over the range; histograms outside the top fold into no rest series.
-		stages = trafficStages("observed", req, histogramCounts, where)
-		where += fmt.Sprintf(" AND %s IN (%s)", groupColumn(req), topGroups("observed_totals", top))
+		stages = trafficStages("observed", req, histogramCounts, where, kept)
+		kept = fmt.Sprintf(
+			"SeriesGroup IN (SELECT SeriesGroup FROM observed_totals GROUP BY SeriesGroup "+
+				"ORDER BY sum(Total) DESC, SeriesGroup LIMIT %d)", top)
 	}
-	stages = append(stages, trafficStages("traffic", req, source, where)...)
+	stages = append(stages, trafficStages("traffic", req, source, where, kept)...)
 	start, end := req.GetStartTime().AsTime().UnixNano(), req.GetEndTime().AsTime().UnixNano()
 	var query string
 	if source.histogram {
@@ -125,16 +128,18 @@ func trafficQuery(
  ORDER BY Resource, SeriesGroup, Region, Bucket`,
 			quantile/100)
 	} else {
-		kept := "true"
+		ranked := "SELECT *, true AS Kept FROM traffic_totals"
 		if top > 0 {
-			kept = "SeriesGroup IN (" + topGroups("traffic_totals", top) + ")"
+			// The window ranks the groups over one row per group and bucket.
+			ranked = fmt.Sprintf(`SELECT *, dense_rank() OVER (ORDER BY GroupTotal DESC, SeriesGroup) <= %d AS Kept
+ FROM (SELECT *, sum(Total) OVER (PARTITION BY SeriesGroup) AS GroupTotal FROM traffic_totals)`, top)
 		}
 		query = fmt.Sprintf(`SELECT Resource, if(Kept, SeriesGroup, CAST([], 'Array(String)')) AS Grp, NOT Kept AS Rest,
  Region, fromUnixTimestamp64Nano(Bucket),
  sum(Total) / ((least(Bucket + %[2]s, %[4]d) - greatest(Bucket, %[3]d)) / 1e9)
- FROM (SELECT *, %[1]s AS Kept FROM traffic_totals)
+ FROM (%[1]s)
  GROUP BY Resource, Grp, Rest, Region, Bucket ORDER BY Resource, Grp, Rest, Region, Bucket`,
-			kept, bucketWidth(req), start, end)
+			ranked, bucketWidth(req), start, end)
 	}
 	query = "WITH " + strings.Join(stages, ",\n") + "\n" + query +
 		fmt.Sprintf(" SETTINGS max_execution_time = %d", int(timeout.Seconds()))
@@ -146,22 +151,16 @@ func trafficQuery(
 	return query, args
 }
 
-// topGroups selects the top groups of a totals stage by their counts over the range; ties go to the first in order.
-func topGroups(totals string, top int32) string {
-	return fmt.Sprintf("SELECT SeriesGroup FROM %s GROUP BY SeriesGroup ORDER BY sum(Total) DESC, SeriesGroup LIMIT %d",
-		totals, top)
-}
-
 func bucketWidth(req *observabilityv1.QueryMetricsRequest) string {
 	return fmt.Sprintf("toInt64(%d)", int64(req.GetIntervalSeconds())*int64(time.Second))
 }
 
-// trafficStages are the four named stages that sum each series' increments per bucket into <name>_totals.
+// trafficStages are the four named stages that sum each kept series' increments per bucket into <name>_totals.
 func trafficStages(
 	name string,
 	req *observabilityv1.QueryMetricsRequest,
 	source trafficSource,
-	where string,
+	where, kept string,
 ) []string {
 	if source.filter != "" {
 		where += " AND " + source.filter
@@ -181,13 +180,13 @@ func trafficStages(
 		resource, groupColumn(req), metricRegionColumn(req), source.values, source.bounds,
 	)
 	// A cumulative stream's first sample in range counts from its latest sample one collection interval before.
-	samples := fmt.Sprintf(`%[6]s_samples AS (SELECT %[1]s FROM %[2]s WHERE %[3]s
+	samples := fmt.Sprintf(`%[6]s_samples AS (SELECT * FROM (SELECT %[1]s FROM %[2]s WHERE %[3]s
  AND TimeUnix >= fromUnixTimestamp64Nano(%[4]d) AND TimeUnix <= fromUnixTimestamp64Nano(%[5]d)
  UNION ALL
  SELECT * FROM (SELECT %[1]s FROM %[2]s WHERE %[3]s AND AggregationTemporality = 2
  AND TimeUnix >= fromUnixTimestamp64Nano(%[7]d) AND TimeUnix < fromUnixTimestamp64Nano(%[4]d)
- ORDER BY TimeUnix DESC LIMIT 1 BY Stream))`,
-		columns, source.table, where, start, end, name, start-limitLookback.Nanoseconds())
+ ORDER BY TimeUnix DESC LIMIT 1 BY Stream)) WHERE %[8]s)`,
+		columns, source.table, where, start, end, name, start-limitLookback.Nanoseconds(), kept)
 	// Envoy's first delta starts at its creation in microseconds; a cumulative resets on a lower count or a new start.
 	increments := fmt.Sprintf(`%[1]s_increments AS (SELECT Resource, SeriesGroup, Region, SampleEnd, Bounds,
  arrayResize(PreviousCounts, length(Counts)) AS Previous,
