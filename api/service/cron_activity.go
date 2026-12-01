@@ -128,6 +128,7 @@ func (s *ResourceServer) QueryCronActivity(
 				Canceled: row.Canceled, Missed: row.Missed, Active: row.Active,
 			},
 			LongestDuration: secondsDuration(row.LongestSeconds),
+			MedianDuration:  secondsDuration(row.MedianSeconds),
 			WorstRun:        runs[row.WorstID],
 		})
 	}

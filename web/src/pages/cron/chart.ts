@@ -72,7 +72,9 @@ export interface RunMark {
 	atMs: number;
 	/** When the bar's run began, for tooltips; for a bar of several runs, the worst one's. */
 	runAtMs: number;
+	/** The bar's height: the median of its finished runs, or its longest run without any. */
 	durationMs: number;
+	longestMs: number;
 	kind: MarkKind;
 	/** The runs the bar stands for. */
 	counts: CronRunCounts;
@@ -98,7 +100,8 @@ export function bucketMarks(
 				id: run.id,
 				atMs: startMs + ((bucket.index + 0.5) / bucketCount) * windowMs,
 				runAtMs: runAtMs(run),
-				durationMs: durationToMs(bucket.longestDuration),
+				durationMs: durationToMs(bucket.medianDuration),
+				longestMs: durationToMs(bucket.longestDuration),
 				kind: runKind(run),
 				counts: bucket.counts,
 			},

@@ -580,9 +580,11 @@ type CronRunBucket struct {
 	// The run the bucket stands for: failed or timed out first, then succeeded after a retry,
 	// pending or running, missed, canceled and succeeded, the newest on a tie. The bucket's only run
 	// when it holds one.
-	WorstRun      *CronRun `protobuf:"bytes,4,opt,name=worst_run,json=worstRun,proto3" json:"worst_run,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	WorstRun *CronRun `protobuf:"bytes,4,opt,name=worst_run,json=worstRun,proto3" json:"worst_run,omitempty"`
+	// The median duration of the succeeded, failed and timed-out runs; the longest duration without any.
+	MedianDuration *durationpb.Duration `protobuf:"bytes,5,opt,name=median_duration,json=medianDuration,proto3" json:"median_duration,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *CronRunBucket) Reset() {
@@ -639,6 +641,13 @@ func (x *CronRunBucket) GetLongestDuration() *durationpb.Duration {
 func (x *CronRunBucket) GetWorstRun() *CronRun {
 	if x != nil {
 		return x.WorstRun
+	}
+	return nil
+}
+
+func (x *CronRunBucket) GetMedianDuration() *durationpb.Duration {
+	if x != nil {
+		return x.MedianDuration
 	}
 	return nil
 }
@@ -766,12 +775,13 @@ const file_loco_deployment_v1_cron_proto_rawDesc = "" +
 	"\ttimed_out\x18\x04 \x01(\x05R\btimedOut\x12\x1a\n" +
 	"\bcanceled\x18\x05 \x01(\x05R\bcanceled\x12\x16\n" +
 	"\x06missed\x18\x06 \x01(\x05R\x06missed\x12\x16\n" +
-	"\x06active\x18\a \x01(\x05R\x06active\"\xe0\x01\n" +
+	"\x06active\x18\a \x01(\x05R\x06active\"\xa4\x02\n" +
 	"\rCronRunBucket\x12\x14\n" +
 	"\x05index\x18\x01 \x01(\x05R\x05index\x129\n" +
 	"\x06counts\x18\x02 \x01(\v2!.loco.deployment.v1.CronRunCountsR\x06counts\x12D\n" +
 	"\x10longest_duration\x18\x03 \x01(\v2\x19.google.protobuf.DurationR\x0flongestDuration\x128\n" +
-	"\tworst_run\x18\x04 \x01(\v2\x1b.loco.deployment.v1.CronRunR\bworstRun\"\x84\x02\n" +
+	"\tworst_run\x18\x04 \x01(\v2\x1b.loco.deployment.v1.CronRunR\bworstRun\x12B\n" +
+	"\x0fmedian_duration\x18\x05 \x01(\v2\x19.google.protobuf.DurationR\x0emedianDuration\"\x84\x02\n" +
 	"\fCronRunStats\x129\n" +
 	"\x06counts\x18\x01 \x01(\v2!.loco.deployment.v1.CronRunCountsR\x06counts\x12&\n" +
 	"\fsuccess_rate\x18\x02 \x01(\x01H\x00R\vsuccessRate\x88\x01\x01\x12B\n" +
@@ -840,14 +850,15 @@ var file_loco_deployment_v1_cron_proto_depIdxs = []int32{
 	5,  // 10: loco.deployment.v1.CronRunBucket.counts:type_name -> loco.deployment.v1.CronRunCounts
 	10, // 11: loco.deployment.v1.CronRunBucket.longest_duration:type_name -> google.protobuf.Duration
 	3,  // 12: loco.deployment.v1.CronRunBucket.worst_run:type_name -> loco.deployment.v1.CronRun
-	5,  // 13: loco.deployment.v1.CronRunStats.counts:type_name -> loco.deployment.v1.CronRunCounts
-	10, // 14: loco.deployment.v1.CronRunStats.median_duration:type_name -> google.protobuf.Duration
-	3,  // 15: loco.deployment.v1.CronRunStats.longest_run:type_name -> loco.deployment.v1.CronRun
-	16, // [16:16] is the sub-list for method output_type
-	16, // [16:16] is the sub-list for method input_type
-	16, // [16:16] is the sub-list for extension type_name
-	16, // [16:16] is the sub-list for extension extendee
-	0,  // [0:16] is the sub-list for field type_name
+	10, // 13: loco.deployment.v1.CronRunBucket.median_duration:type_name -> google.protobuf.Duration
+	5,  // 14: loco.deployment.v1.CronRunStats.counts:type_name -> loco.deployment.v1.CronRunCounts
+	10, // 15: loco.deployment.v1.CronRunStats.median_duration:type_name -> google.protobuf.Duration
+	3,  // 16: loco.deployment.v1.CronRunStats.longest_run:type_name -> loco.deployment.v1.CronRun
+	17, // [17:17] is the sub-list for method output_type
+	17, // [17:17] is the sub-list for method input_type
+	17, // [17:17] is the sub-list for extension type_name
+	17, // [17:17] is the sub-list for extension extendee
+	0,  // [0:17] is the sub-list for field type_name
 }
 
 func init() { file_loco_deployment_v1_cron_proto_init() }

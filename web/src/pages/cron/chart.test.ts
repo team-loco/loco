@@ -24,10 +24,11 @@ describe("runKind", () => {
 });
 
 describe("bucketMarks", () => {
-	test("places each bucket in its slice and reads its longest run", () => {
+	test("places each bucket in its slice and reads its median and longest runs", () => {
 		const bucket = create(CronRunBucketSchema, {
 			index: 12,
 			counts: create(CronRunCountsSchema, { failed: 1 }),
+			medianDuration: { seconds: 20n },
 			longestDuration: { seconds: 90n, nanos: 500_000_000 },
 			worstRun: create(CronRunSchema, {
 				id: "r1",
@@ -39,7 +40,8 @@ describe("bucketMarks", () => {
 		expect(mark).toMatchObject({
 			id: "r1",
 			kind: "fail",
-			durationMs: 90_500,
+			durationMs: 20_000,
+			longestMs: 90_500,
 			atMs: START + 12.5 * HOUR,
 			runAtMs: START + 12 * HOUR + 7 * 60_000,
 		});

@@ -189,6 +189,28 @@ WHERE id = $1`, succeeded[7]); err != nil {
 	}
 }
 
+func TestCronActivityBucketMedianIsTheMiddleFinishedRun(t *testing.T) {
+	t.Parallel()
+	f := newCronJobFixture(t)
+	for i, took := range []time.Duration{time.Minute, 2 * time.Minute, 10 * time.Minute} {
+		at := activityStart.Add(time.Duration(i) * 15 * time.Minute)
+		f.insertRuns(t, f.clusterID, testRegion, "succeeded", at, 0, 1, took)
+	}
+	f.insertRuns(t, f.clusterID, testRegion, "missed", activityStart.Add(50*time.Minute), 0, 1, 0)
+
+	buckets := f.activity(t, "", 10).GetBuckets()
+	if len(buckets) != 1 {
+		t.Fatalf("buckets = %v, want one", buckets)
+	}
+	bucket := buckets[0]
+	if median := bucket.GetMedianDuration().AsDuration(); median != 2*time.Minute {
+		t.Fatalf("median = %s, want 2m", median)
+	}
+	if longest := bucket.GetLongestDuration().AsDuration(); longest != 10*time.Minute {
+		t.Fatalf("longest = %s, want 10m", longest)
+	}
+}
+
 func TestCronActivityLeavesOutCronJobsTheCallerCannotRead(t *testing.T) {
 	t.Parallel()
 	f := newCronJobFixture(t)

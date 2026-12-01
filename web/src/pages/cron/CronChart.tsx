@@ -42,7 +42,7 @@ function markTip(mark: RunMark, pref: TimePreferences): string {
 	const runs = totalRuns(mark.counts);
 	if (runs > 1) {
 		return [
-			`${runs.toString()} runs around ${when}, longest ${durationLabel(mark.durationMs)}`,
+			`${runs.toString()} runs around ${when}, median ${durationLabel(mark.durationMs)}, longest ${durationLabel(mark.longestMs)}`,
 			...countNotes(mark.counts),
 		].join("\n");
 	}

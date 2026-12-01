@@ -114,6 +114,8 @@ message CronRunBucket {
   // pending or running, missed, canceled and succeeded, the newest on a tie. The bucket's only run
   // when it holds one.
   CronRun worst_run = 4;
+  // The median duration of the succeeded, failed and timed-out runs; the longest duration without any.
+  google.protobuf.Duration median_duration = 5;
 }
 
 // CronRunStats summarizes the runs scheduled in a window.

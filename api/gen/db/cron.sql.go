@@ -893,6 +893,8 @@ SELECT resource_id, bucket,
        (count(*) FILTER (WHERE outcome = 'missed'))::int AS missed,
        (count(*) FILTER (WHERE outcome IN ('pending', 'running')))::int AS active,
        COALESCE(max(seconds), 0)::float8 AS longest_seconds,
+       COALESCE(percentile_cont(0.5) WITHIN GROUP (ORDER BY seconds)
+           FILTER (WHERE outcome IN ('succeeded', 'failed', 'timed_out')), max(seconds), 0)::float8 AS median_seconds,
        (array_agg(id ORDER BY CASE
             WHEN outcome IN ('failed', 'timed_out') THEN 5
             WHEN retried THEN 4
@@ -925,6 +927,7 @@ type QueryCronRunBucketsRow struct {
 	Missed         int32     `json:"missed"`
 	Active         int32     `json:"active"`
 	LongestSeconds float64   `json:"longestSeconds"`
+	MedianSeconds  float64   `json:"medianSeconds"`
 	WorstID        uuid.UUID `json:"worstId"`
 }
 
@@ -958,6 +961,7 @@ func (q *Queries) QueryCronRunBuckets(ctx context.Context, arg QueryCronRunBucke
 			&i.Missed,
 			&i.Active,
 			&i.LongestSeconds,
+			&i.MedianSeconds,
 			&i.WorstID,
 		); err != nil {
 			return nil, err
