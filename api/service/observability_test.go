@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -293,6 +294,112 @@ func TestLogBucketValidation(t *testing.T) {
 			_, err := client.QueryLogBuckets(callerContext(t, observabilityTestCaller), req)
 			if connect.CodeOf(err) != connect.CodeInvalidArgument {
 				t.Fatalf("error = %v, want invalid_argument", err)
+			}
+		})
+	}
+}
+
+func TestGuardrailRejectionsNameTheProblem(t *testing.T) {
+	t.Parallel()
+	server := NewObservabilityServer(unreachableClickHouse(t), unreachableAuthorizer(t), nil, observabilityTestConfig)
+	client := observabilityTestClient(t, server, nil)
+	ctx := callerContext(t, observabilityTestCaller)
+	upper := strings.ToUpper(observabilityTestWorkspace)
+	end := time.Now().Truncate(time.Minute)
+	start, stop := timestamppb.New(end.Add(-time.Minute)), timestamppb.New(end)
+	upperScope := &observabilityv1.TraceScope{WorkspaceId: upper}
+	const (
+		lowercaseIDs       = "IDs must be lowercase UUIDs"
+		sumPodsAggregation = "avg"
+	)
+	for name, tc := range map[string]struct {
+		call func() error
+		want string
+	}{
+		"summed limit utilization": {
+			call: func() error {
+				_, err := client.QueryMetrics(ctx, &observabilityv1.QueryMetricsRequest{
+					WorkspaceId: observabilityTestWorkspace, StartTime: start, EndTime: stop,
+					MetricName: "k8s.pod.cpu.limit.utilization", IntervalSeconds: 60, Aggregation: sumPodsAggregation, SumPods: true,
+				})
+				return err
+			},
+			want: "pod limit utilization excludes sum_pods and rate: k8s.pod.cpu.limit.utilization",
+		},
+		"too many trace buckets": {
+			call: func() error {
+				_, err := client.QueryTraceBuckets(ctx, &observabilityv1.QueryTraceBucketsRequest{
+					Scope:     &observabilityv1.TraceScope{WorkspaceId: observabilityTestWorkspace},
+					StartTime: start, EndTime: stop, IntervalSeconds: 1,
+				})
+				return err
+			},
+			want: "time range holds too many buckets: 61, at most 60",
+		},
+		"logs with an uppercase workspace": {
+			call: func() error {
+				_, err := client.QueryLogs(ctx, &observabilityv1.QueryLogsRequest{
+					WorkspaceId: upper, StartTime: start, EndTime: stop,
+				})
+				return err
+			},
+			want: lowercaseIDs,
+		},
+		"log buckets with an uppercase workspace": {
+			call: func() error {
+				_, err := client.QueryLogBuckets(ctx, &observabilityv1.QueryLogBucketsRequest{
+					WorkspaceId: upper, StartTime: start, EndTime: stop, IntervalSeconds: 60,
+					GroupBy: observabilityv1.LogBucketGroup_LOG_BUCKET_GROUP_LEVEL,
+				})
+				return err
+			},
+			want: lowercaseIDs,
+		},
+		"tail with an uppercase workspace": {
+			call: func() error {
+				stream, err := client.TailLogs(ctx, &observabilityv1.TailLogsRequest{WorkspaceId: upper})
+				if err != nil {
+					return err
+				}
+				_, err = stream.Receive()
+				return err
+			},
+			want: lowercaseIDs,
+		},
+		"request metrics with an uppercase workspace": {
+			call: func() error {
+				_, err := client.QueryRequestMetrics(ctx, &observabilityv1.QueryRequestMetricsRequest{
+					WorkspaceId: upper, EnvironmentId: observabilityTestWorkspace, ResourceId: observabilityTestWorkspace,
+					StartTime: start, EndTime: stop, IntervalSeconds: 60,
+				})
+				return err
+			},
+			want: lowercaseIDs,
+		},
+		"traces with an uppercase workspace": {
+			call: func() error {
+				_, err := client.ListTraces(ctx, &observabilityv1.ListTracesRequest{
+					Scope: upperScope, StartTime: start, EndTime: stop,
+				})
+				return err
+			},
+			want: lowercaseIDs,
+		},
+		"trace with an uppercase workspace": {
+			call: func() error {
+				_, err := client.GetTrace(ctx, &observabilityv1.GetTraceRequest{
+					Scope: upperScope, TraceId: observabilityTestTraceID,
+				})
+				return err
+			},
+			want: lowercaseIDs,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			err := tc.call()
+			failure, ok := errors.AsType[*connect.Error](err)
+			if !ok || failure.Code() != connect.CodeInvalidArgument || failure.Message() != tc.want {
+				t.Fatalf("error = %v, want invalid_argument %q", err, tc.want)
 			}
 		})
 	}

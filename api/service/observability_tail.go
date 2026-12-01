@@ -15,6 +15,7 @@ import (
 	observabilityv1 "github.com/team-loco/loco/gen/go/loco/observability/v1"
 	"github.com/team-loco/loco/gen/go/loco/observability/v1/observabilityv1connect"
 	chClient "github.com/team-loco/loco/internal/clickhouse"
+	"github.com/team-loco/loco/internal/rpcerr"
 )
 
 const (
@@ -32,7 +33,7 @@ func (s *ObservabilityServer) TailLogs(
 ) (err error) {
 	started := time.Now()
 	if validationErr := guardrails.ValidateTailRequest(req, started); validationErr != nil {
-		return connect.NewError(connect.CodeInvalidArgument, publicInvalidRequest).WithCause(validationErr)
+		return rpcerr.New(connect.CodeInvalidArgument, validationErr)
 	}
 	query, err := s.logQuery(ctx, req)
 	if err != nil {

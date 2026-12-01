@@ -76,7 +76,7 @@ func (s *ObservabilityServer) QueryLogs(
 	req *observabilityv1.QueryLogsRequest,
 ) (*observabilityv1.QueryLogsResponse, error) {
 	if err := guardrails.ValidateLogsRequest(req); err != nil {
-		return nil, connect.NewError(connect.CodeInvalidArgument, publicInvalidRequest).WithCause(err)
+		return nil, rpcerr.New(connect.CodeInvalidArgument, err)
 	}
 	query, err := s.logQuery(ctx, req)
 	if err != nil {
@@ -107,7 +107,7 @@ func (s *ObservabilityServer) QueryLogBuckets(
 	req *observabilityv1.QueryLogBucketsRequest,
 ) (*observabilityv1.QueryLogBucketsResponse, error) {
 	if err := guardrails.ValidateLogBucketsRequest(req, s.cfg.Limits); err != nil {
-		return nil, connect.NewError(connect.CodeInvalidArgument, publicInvalidRequest).WithCause(err)
+		return nil, rpcerr.New(connect.CodeInvalidArgument, err)
 	}
 	query, err := s.logQuery(ctx, req)
 	if err != nil {
@@ -256,7 +256,7 @@ func (s *ObservabilityServer) QueryMetrics(
 	req *observabilityv1.QueryMetricsRequest,
 ) (*observabilityv1.QueryMetricsResponse, error) {
 	if err := guardrails.ValidateMetricsRequest(req); err != nil {
-		return nil, connect.NewError(connect.CodeInvalidArgument, publicInvalidRequest).WithCause(err)
+		return nil, rpcerr.New(connect.CodeInvalidArgument, err)
 	}
 	if req.GetWorkspaceId() == systemtenant.WorkspaceID {
 		return nil, connect.NewError(connect.CodePermissionDenied, publicPermissionDenied).
@@ -306,7 +306,7 @@ func (s *ObservabilityServer) QueryRequestMetrics(
 	req *observabilityv1.QueryRequestMetricsRequest,
 ) (*observabilityv1.QueryRequestMetricsResponse, error) {
 	if err := guardrails.ValidateRequestMetricsRequest(req, s.cfg.Limits); err != nil {
-		return nil, connect.NewError(connect.CodeInvalidArgument, publicInvalidRequest).WithCause(err)
+		return nil, rpcerr.New(connect.CodeInvalidArgument, err)
 	}
 	if err := s.authorizeRead(
 		ctx,
@@ -338,7 +338,7 @@ func (s *ObservabilityServer) ListTraces(
 	req *observabilityv1.ListTracesRequest,
 ) (*observabilityv1.ListTracesResponse, error) {
 	if err := guardrails.ValidateListTracesRequest(req); err != nil {
-		return nil, connect.NewError(connect.CodeInvalidArgument, publicInvalidRequest).WithCause(err)
+		return nil, rpcerr.New(connect.CodeInvalidArgument, err)
 	}
 	filter, err := s.traceFilter(ctx, req)
 	if err != nil {
@@ -377,7 +377,7 @@ func (s *ObservabilityServer) QueryTraceBuckets(
 	req *observabilityv1.QueryTraceBucketsRequest,
 ) (*observabilityv1.QueryTraceBucketsResponse, error) {
 	if err := guardrails.ValidateTraceBucketsRequest(req, s.cfg.Limits); err != nil {
-		return nil, connect.NewError(connect.CodeInvalidArgument, publicInvalidRequest).WithCause(err)
+		return nil, rpcerr.New(connect.CodeInvalidArgument, err)
 	}
 	filter, err := s.traceFilter(ctx, req)
 	if err != nil {
@@ -425,7 +425,7 @@ func (s *ObservabilityServer) GetTrace(
 	req *observabilityv1.GetTraceRequest,
 ) (*observabilityv1.GetTraceResponse, error) {
 	if err := guardrails.ValidateTraceScope(req.GetScope()); err != nil {
-		return nil, connect.NewError(connect.CodeInvalidArgument, publicInvalidRequest).WithCause(err)
+		return nil, rpcerr.New(connect.CodeInvalidArgument, err)
 	}
 	scope := req.GetScope()
 	if err := s.authorizeRead(
