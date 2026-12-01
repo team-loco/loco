@@ -95,7 +95,7 @@ func TestGatewayRatesAndLatency(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	req.MetricName, req.Aggregation = "cluster.upstream_rq_time", trafficQuantile
+	req.MetricName, req.Aggregation = histogramMetric, trafficQuantile
 	series, err = f.client.QueryMetrics(t.Context(), req)
 	if err != nil {
 		t.Fatal(err)
@@ -196,8 +196,9 @@ func TestRateCountsHistogramObservationsWithMatchingAttributes(t *testing.T) {
 }
 
 const (
-	trafficQuantile = "p95"
-	histogramMetric = "cluster.upstream_rq_time"
+	trafficQuantile   = "p95"
+	medianAggregation = "p50"
+	histogramMetric   = "cluster.upstream_rq_time"
 )
 
 // trafficSample is one accumulating sample of the test resource; stream names its pod.
@@ -377,5 +378,49 @@ func TestTrafficCountsFirstEnvoyDelta(t *testing.T) {
 	series := f.trafficSeries(t, req)
 	if len(series) != 1 || math.Abs(series[0].GetPoints()[0].GetValue()-.1) > 1e-9 {
 		t.Fatalf("first delta rate = %v, want 6 requests over the minute since the sink started", series)
+	}
+}
+
+func TestTrafficCumulativeHistogramsRestartOnAnyLowerBucketOrNewBounds(t *testing.T) {
+	for name, bounds := range map[string][]float64{"lower bucket": {1, 2}, "new bounds": {1, 3}} {
+		t.Run(name, func(t *testing.T) {
+			f := newQueryFixture(t)
+			start, accumulation := f.start, f.start.Add(-time.Hour)
+			counts := []float64{40, 5, 10}
+			if name == "new bounds" {
+				counts = []float64{40, 15, 20}
+			}
+			f.insertTraffic(t, histogramMetric, true,
+				trafficSample{stream: "a", start: accumulation, end: start.Add(-10 * time.Second), temporality: 2,
+					counts: []float64{10, 10, 10}, bounds: []float64{1, 2}},
+				trafficSample{stream: "a", start: accumulation, end: start.Add(50 * time.Second), temporality: 2,
+					counts: counts, bounds: bounds},
+			)
+			req := metricsRequest(start, start.Add(time.Minute))
+			req.MetricName, req.Aggregation = histogramMetric, medianAggregation
+			series := f.trafficSeries(t, req)
+			// The whole second sample counts: half its observations fall in the first bucket's 40.
+			total := counts[0] + counts[1] + counts[2]
+			if want := total / 2 / counts[0]; len(series) != 1 || len(series[0].GetPoints()) != 1 ||
+				math.Abs(series[0].GetPoints()[0].GetValue()-want) > 1e-9 {
+				t.Fatalf("p50 = %v, want %v", series, want)
+			}
+		})
+	}
+}
+
+func TestTrafficCumulativeStreamsIgnorePredecessorsPastOneCollectionInterval(t *testing.T) {
+	f := newQueryFixture(t)
+	start := f.start
+	f.insertTraffic(t, counterMetric, false,
+		trafficSample{stream: "a", start: start.Add(-time.Hour), end: start.Add(-limitLookback - time.Second),
+			temporality: 2, counts: []float64{10}},
+		trafficSample{stream: "a", start: start.Add(-time.Hour), end: start.Add(10 * time.Second),
+			temporality: 2, counts: []float64{70}},
+	)
+	req := metricsRequest(start, start.Add(time.Minute))
+	req.MetricName, req.Aggregation = counterMetric, rateAggregation
+	if series := f.trafficSeries(t, req); len(series) != 0 {
+		t.Fatalf("rates = %v, want none without a predecessor in the last collection interval", series)
 	}
 }

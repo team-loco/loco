@@ -252,7 +252,7 @@ func TestInstallationGaugesKeepTopGroupsAndFoldTheRest(t *testing.T) {
 	assertPodValues(t, f.groupValues(t, metric, "min", cluster, 2, start, end),
 		map[string]float64{clusterA: 1, clusterB: 3, restGroup: 2})
 	// Gauge percentiles fold the rest over its raw values: the median of 1, 3, 3, 2 and 10.
-	assertPodValues(t, f.groupValues(t, metric, "p50", cluster, 1, start, end),
+	assertPodValues(t, f.groupValues(t, metric, medianAggregation, cluster, 1, start, end),
 		map[string]float64{clusterC: 6, restGroup: 3})
 }
 
@@ -412,14 +412,16 @@ func TestInstallationHistogramsSplitByGroupAndKeepTopGroups(t *testing.T) {
 	})
 	cluster, pod := observabilityv1.MetricGroup_METRIC_GROUP_CLUSTER, observabilityv1.MetricGroup_METRIC_GROUP_POD
 	// a's median interpolates inside its first bucket, b's lies past the last bound, c's ends its first bucket.
-	assertPodValues(t, f.groupValues(t, metric, "p50", cluster, 0, f.start, at),
+	assertPodValues(t, f.groupValues(t, metric, medianAggregation, cluster, 0, f.start, at),
 		map[string]float64{clusterA: 0.1 * 25.5 / 50, clusterB: 1, clusterC: 0.1})
 	assertPodValues(t, f.groupValues(t, metric, "p99", cluster, 0, f.start, at),
 		map[string]float64{clusterA: 1, clusterB: 1, clusterC: 0.1 + 0.9*(3.96-2)/2})
-	// Percentiles rank by observations and fold no rest: a has 51, b 10 and c 4.
-	assertPodValues(t, f.groupValues(t, metric, "p50", cluster, 2, f.start, at),
+	// Percentiles rank by observations and fold no rest: a has 51, b 10 and c 4, though b has most past the last bound.
+	assertPodValues(t, f.groupValues(t, metric, medianAggregation, cluster, 1, f.start, at),
+		map[string]float64{clusterA: 0.1 * 25.5 / 50})
+	assertPodValues(t, f.groupValues(t, metric, medianAggregation, cluster, 2, f.start, at),
 		map[string]float64{clusterA: 0.1 * 25.5 / 50, clusterB: 1})
-	assertPodValues(t, f.groupValues(t, metric, "p50", pod, 0, f.start, at), map[string]float64{
+	assertPodValues(t, f.groupValues(t, metric, medianAggregation, pod, 0, f.start, at), map[string]float64{
 		clusterA + "/" + podA:    0.1 * 15.5 / 30,
 		clusterA + "/" + "web-x": 0.05,
 		clusterB + "/" + podB:    1,

@@ -3,7 +3,7 @@ package clickhouse
 import (
 	"context"
 	"fmt"
-	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -87,7 +87,7 @@ func (c *Client) queryTrafficMetrics(
 // plausibleStart precedes every real accumulation start.
 var plausibleStart = time.Date(2000, time.January, 1, 0, 0, 0, 0, time.UTC)
 
-// trafficQuery spreads each sample's increment over the buckets its interval overlaps, then rates or interpolates them.
+// trafficQuery rates or interpolates each series' buckets; percentiles read buckets only for the top groups.
 func trafficQuery(
 	req *observabilityv1.QueryMetricsRequest,
 	source trafficSource,
@@ -97,93 +97,130 @@ func trafficQuery(
 	filters := metricsFilters(req, b)
 	filters = append(filters, "MetricName = "+b.str(req.GetMetricName()),
 		fmt.Sprintf("bitAnd(Flags, %d) = 0", noRecordedValueFlag))
-	if source.filter != "" {
-		filters = append(filters, source.filter)
-	}
 	where := strings.Join(filters, " AND ")
+	var stages []string
+	top := req.GetTopGroups()
+	if source.histogram && top > 0 {
+		// Groups rank by observations over the range; histograms outside the top fold into no rest series.
+		stages = trafficStages("observed", req, histogramCounts, where)
+		where += fmt.Sprintf(" AND %s IN (%s)", groupColumn(req), topGroups("observed_totals", top))
+	}
+	stages = append(stages, trafficStages("traffic", req, source, where)...)
 	start, end := req.GetStartTime().AsTime().UnixNano(), req.GetEndTime().AsTime().UnixNano()
-	interval := fmt.Sprintf("toInt64(%d)", int64(req.GetIntervalSeconds())*int64(time.Second))
+	var query string
+	if source.histogram {
+		quantile, err := strconv.ParseFloat(strings.TrimPrefix(req.GetAggregation(), "p"), 64)
+		if err != nil {
+			panic(fmt.Sprintf("percentile aggregation %q", req.GetAggregation()))
+		}
+		query = fmt.Sprintf(`SELECT Resource, SeriesGroup, false, Region, fromUnixTimestamp64Nano(Bucket),
+ multiIf(isInfinite(Upper), Lower, Upper <= 0, Upper,
+  Lower + (Upper - Lower) * (Target - Below) / (Cumulative[At] - Below))
+ FROM (SELECT *, Total > 0 AND notEmpty(Common) AS Estimable,
+  arrayPushBack(arraySort(Common), inf) AS Uppers,
+  arrayMap(u -> arraySum(arrayMap((b, n) -> if(b <= u, n, 0), Observed.1, Observed.2)), Uppers) AS Cumulative,
+  Cumulative[-1] * %g AS Target, arrayFirstIndex(c -> c >= Target, Cumulative) AS At,
+  Uppers[At] AS Upper, if(At = 1, 0, Uppers[At - 1]) AS Lower, if(At = 1, 0, Cumulative[At - 1]) AS Below
+  FROM traffic_totals WHERE Estimable)
+ ORDER BY Resource, SeriesGroup, Region, Bucket`,
+			quantile/100)
+	} else {
+		kept := "true"
+		if top > 0 {
+			kept = "SeriesGroup IN (" + topGroups("traffic_totals", top) + ")"
+		}
+		query = fmt.Sprintf(`SELECT Resource, if(Kept, SeriesGroup, CAST([], 'Array(String)')) AS Grp, NOT Kept AS Rest,
+ Region, fromUnixTimestamp64Nano(Bucket),
+ sum(Total) / ((least(Bucket + %[2]s, %[4]d) - greatest(Bucket, %[3]d)) / 1e9)
+ FROM (SELECT *, %[1]s AS Kept FROM traffic_totals)
+ GROUP BY Resource, Grp, Rest, Region, Bucket ORDER BY Resource, Grp, Rest, Region, Bucket`,
+			kept, bucketWidth(req), start, end)
+	}
+	query = "WITH " + strings.Join(stages, ",\n") + "\n" + query +
+		fmt.Sprintf(" SETTINGS max_execution_time = %d", int(timeout.Seconds()))
+	// Every stage list binds where twice.
+	args := make([]any, 0, len(stages)/2*len(b.args))
+	for range len(stages) / 2 {
+		args = append(args, b.args...)
+	}
+	return query, args
+}
+
+// topGroups selects the top groups of a totals stage by their counts over the range; ties go to the first in order.
+func topGroups(totals string, top int32) string {
+	return fmt.Sprintf("SELECT SeriesGroup FROM %s GROUP BY SeriesGroup ORDER BY sum(Total) DESC, SeriesGroup LIMIT %d",
+		totals, top)
+}
+
+func bucketWidth(req *observabilityv1.QueryMetricsRequest) string {
+	return fmt.Sprintf("toInt64(%d)", int64(req.GetIntervalSeconds())*int64(time.Second))
+}
+
+// trafficStages are the four named stages that sum each series' increments per bucket into <name>_totals.
+func trafficStages(
+	name string,
+	req *observabilityv1.QueryMetricsRequest,
+	source trafficSource,
+	where string,
+) []string {
+	if source.filter != "" {
+		where += " AND " + source.filter
+	}
+	start, end := req.GetStartTime().AsTime().UnixNano(), req.GetEndTime().AsTime().UnixNano()
+	interval := bucketWidth(req)
 	resource := resourceColumn
 	if req.GetCombineResources() {
 		resource = "''"
 	}
 	columns := fmt.Sprintf(
 		"%s AS Resource, %s AS SeriesGroup, %s AS Region, "+
-			"toJSONString(tuple(mapSort(ResourceAttributes), ScopeName, ScopeVersion, "+
-			"mapSort(ScopeAttributes), mapSort(Attributes), AggregationTemporality)) AS Stream, "+
+			"sipHash128(mapSort(ResourceAttributes), ScopeName, ScopeVersion, "+
+			"mapSort(ScopeAttributes), mapSort(Attributes), AggregationTemporality) AS Stream, "+
 			"toUnixTimestamp64Nano(StartTimeUnix) AS SampleStart, toUnixTimestamp64Nano(TimeUnix) AS SampleEnd, "+
 			"AggregationTemporality AS Temporality, %s AS Counts, %s AS Bounds",
 		resource, groupColumn(req), metricRegionColumn(req), source.values, source.bounds,
 	)
-	// The latest sample before the range is the predecessor of the range's first.
-	samples := fmt.Sprintf(`SELECT %[1]s FROM %[2]s WHERE %[3]s
+	// A cumulative stream's first sample in range counts from its latest sample one collection interval before.
+	samples := fmt.Sprintf(`%[6]s_samples AS (SELECT %[1]s FROM %[2]s WHERE %[3]s
  AND TimeUnix >= fromUnixTimestamp64Nano(%[4]d) AND TimeUnix <= fromUnixTimestamp64Nano(%[5]d)
  UNION ALL
- SELECT * FROM (SELECT %[1]s FROM %[2]s WHERE %[3]s AND TimeUnix < fromUnixTimestamp64Nano(%[4]d)
- ORDER BY TimeUnix DESC LIMIT 1 BY Stream)`,
-		columns, source.table, where, start, end)
+ SELECT * FROM (SELECT %[1]s FROM %[2]s WHERE %[3]s AND AggregationTemporality = 2
+ AND TimeUnix >= fromUnixTimestamp64Nano(%[7]d) AND TimeUnix < fromUnixTimestamp64Nano(%[4]d)
+ ORDER BY TimeUnix DESC LIMIT 1 BY Stream))`,
+		columns, source.table, where, start, end, name, start-limitLookback.Nanoseconds())
 	// Envoy's first delta starts at its creation in microseconds; a cumulative resets on a lower count or a new start.
-	increments := fmt.Sprintf(`SELECT Resource, SeriesGroup, Region, SampleEnd, Bounds,
+	increments := fmt.Sprintf(`%[1]s_increments AS (SELECT Resource, SeriesGroup, Region, SampleEnd, Bounds,
+ arrayResize(PreviousCounts, length(Counts)) AS Previous,
+ Temporality = 2 AND PreviousStart = SampleStart AND PreviousBounds = Bounds
+  AND NOT arrayExists((n, p) -> n < p, Counts, Previous) AS Continues,
+ if(Continues, arrayMap((n, p) -> n - p, Counts, Previous), Counts) AS Increments,
  if(Temporality = 1,
   if(SampleStart < %[2]d, toInt64(least(SampleStart * toInt128(1000), SampleEnd)), SampleStart),
   PreviousEnd) AS IntervalStart,
- if(Temporality = 2 AND PreviousStart = SampleStart AND PreviousBounds = Bounds
-  AND length(PreviousCounts) = length(Counts)
-  AND NOT arrayExists((n, p) -> n < p, Counts, arrayResize(PreviousCounts, length(Counts))),
-  arrayMap((n, p) -> n - p, Counts, arrayResize(PreviousCounts, length(Counts))), Counts) AS Increments
+ SampleEnd >= %[3]d AND SampleEnd > SampleStart AND length(Counts) = length(Bounds) + 1 AS Valid,
+ Temporality = 1 OR (Temporality = 2 AND HasPrevious AND SampleEnd > PreviousEnd) AS HasInterval
  FROM (SELECT *, row_number() OVER w > 1 AS HasPrevious,
   lagInFrame(SampleStart) OVER w AS PreviousStart, lagInFrame(SampleEnd) OVER w AS PreviousEnd,
   lagInFrame(Counts) OVER w AS PreviousCounts, lagInFrame(Bounds) OVER w AS PreviousBounds
-  FROM (%[1]s) WINDOW w AS (PARTITION BY Stream ORDER BY SampleEnd ROWS BETWEEN 1 PRECEDING AND CURRENT ROW))
- WHERE SampleEnd >= %[3]d AND SampleEnd > SampleStart
-  AND (Temporality = 1 OR (Temporality = 2 AND HasPrevious AND SampleEnd > PreviousEnd))
-  AND length(Counts) = length(Bounds) + 1`,
-		samples, plausibleStart.UnixNano(), start)
+  FROM %[1]s_samples WINDOW w AS (PARTITION BY Stream ORDER BY SampleEnd ROWS BETWEEN 1 PRECEDING AND CURRENT ROW))
+ WHERE Valid AND HasInterval AND SampleEnd > IntervalStart)`,
+		name, plausibleStart.UnixNano(), start)
 	// Buckets align to the Unix epoch.
-	buckets := fmt.Sprintf(`SELECT Resource, SeriesGroup, Region, Bucket, Bounds,
+	buckets := fmt.Sprintf(`%[1]s_buckets AS (SELECT Resource, SeriesGroup, Region, Bucket, Bounds,
  arrayMap(n -> n * (least(Bucket + %[2]s, ClippedEnd) - greatest(Bucket, ClippedStart))
   / (SampleEnd - IntervalStart), Increments) AS Counts
  FROM (SELECT *, greatest(IntervalStart, %[3]d) AS ClippedStart, least(SampleEnd, %[4]d) AS ClippedEnd
-  FROM (%[1]s) WHERE SampleEnd > IntervalStart)
- ARRAY JOIN range(intDiv(ClippedStart, %[2]s) * %[2]s, ClippedEnd, %[2]s) AS Bucket`,
-		increments, interval, start, end)
+  FROM %[1]s_increments)
+ ARRAY JOIN range(intDiv(ClippedStart, %[2]s) * %[2]s, ClippedEnd, %[2]s) AS Bucket)`,
+		name, interval, start, end)
 	histogram := ""
 	if source.histogram {
 		// Only boundaries every layout shares keep whole buckets when pods use different layouts.
 		histogram = ", groupArrayIntersect(Bounds) AS Common, sumMap(arrayPushBack(Bounds, inf), Counts) AS Observed"
 	}
 	totals := fmt.Sprintf(
-		"SELECT Resource, SeriesGroup, Region, Bucket, sum(arraySum(Counts)) AS Total%s FROM (%s) "+
-			"GROUP BY Resource, SeriesGroup, Region, Bucket",
-		histogram, buckets)
-	ranked := "SELECT *, true AS Kept FROM (" + totals + ")"
-	if top := req.GetTopGroups(); top > 0 {
-		// Groups rank by their counts over the range; ties go to the first group in order.
-		ranked = fmt.Sprintf(`SELECT *, dense_rank() OVER (ORDER BY GroupTotal DESC, SeriesGroup) <= %d AS Kept
- FROM (SELECT *, sum(Total) OVER (PARTITION BY SeriesGroup) AS GroupTotal FROM (%s))`, top, totals)
-	}
-	var query string
-	if source.histogram {
-		quantile := map[string]float64{"p50": .5, "p95": .95, "p99": .99}[req.GetAggregation()]
-		// Histograms outside the top groups do not fold into a rest series.
-		query = fmt.Sprintf(`SELECT Resource, SeriesGroup, false, Region, fromUnixTimestamp64Nano(Bucket),
- multiIf(isInfinite(Upper), Lower, Upper <= 0, Upper,
-  Lower + (Upper - Lower) * (Target - Below) / (Cumulative[At] - Below))
- FROM (SELECT *, arrayPushBack(arraySort(Common), inf) AS Uppers,
-  arrayMap(u -> arraySum(arrayMap((b, n) -> if(b <= u, n, 0), Observed.1, Observed.2)), Uppers) AS Cumulative,
-  Cumulative[-1] * %[2]g AS Target, arrayFirstIndex(c -> c >= Target, Cumulative) AS At,
-  Uppers[At] AS Upper, if(At = 1, 0, Uppers[At - 1]) AS Lower, if(At = 1, 0, Cumulative[At - 1]) AS Below
-  FROM (%[1]s) WHERE Kept AND Total > 0 AND notEmpty(Common))
- ORDER BY Resource, SeriesGroup, Region, Bucket`,
-			ranked, quantile)
-	} else {
-		query = fmt.Sprintf(`SELECT Resource, if(Kept, SeriesGroup, CAST([], 'Array(String)')) AS Grp, NOT Kept AS Rest,
- Region, fromUnixTimestamp64Nano(Bucket),
- sum(Total) / ((least(Bucket + %[2]s, %[4]d) - greatest(Bucket, %[3]d)) / 1e9)
- FROM (%[1]s) GROUP BY Resource, Grp, Rest, Region, Bucket ORDER BY Resource, Grp, Rest, Region, Bucket`,
-			ranked, interval, start, end)
-	}
-	query += fmt.Sprintf(" SETTINGS max_execution_time = %d", int(timeout.Seconds()))
-	// The filters appear twice: once for the range, once for each stream's predecessor.
-	return query, slices.Concat(b.args, b.args)
+		"%[1]s_totals AS (SELECT Resource, SeriesGroup, Region, Bucket, sum(arraySum(Counts)) AS Total%[2]s "+
+			"FROM %[1]s_buckets GROUP BY Resource, SeriesGroup, Region, Bucket)",
+		name, histogram)
+	return []string{samples, increments, buckets, totals}
 }

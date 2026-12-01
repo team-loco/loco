@@ -261,10 +261,10 @@ func TestCombinedGatewayMetricsMergeCountsWithinEachRegion(t *testing.T) {
 		assertPodValues(t, values, want)
 	}
 	req.MetricName = counterMetric
-	req.Aggregation = "rate"
+	req.Aggregation = rateAggregation
 	check(map[string]float64{testRegion: 101.0 / 60, testWorkerRegion: 1.0 / 60})
-	req.MetricName = "cluster.upstream_rq_time"
-	req.Aggregation = "p95"
+	req.MetricName = histogramMetric
+	req.Aggregation = trafficQuantile
 	check(map[string]float64{testRegion: 95.95, testWorkerRegion: 195})
 }
 
