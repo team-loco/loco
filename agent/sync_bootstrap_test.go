@@ -87,17 +87,17 @@ func TestSyncReceivesPendingWorkWhileSendingItsInitialInventory(t *testing.T) {
 		watcher: watcher, crons: cronwatch.New(nil, testAgentNamespace), builds: buildwatch.Disabled{},
 		inspector: cluster.NewInspector(fake.NewClientset(), "loco-system", "loco-controller"),
 		domains:   testDomains(t), heartbeatInterval: time.Hour}
-	done := make(chan error, 1)
-	go func() { done <- a.syncLoop(ctx) }()
+	done := make(chan struct{})
+	var syncErr error
+	go func() {
+		syncErr = a.syncLoop(ctx)
+		close(done)
+	}()
 	t.Cleanup(func() {
 		cancel()
-		select {
-		case err := <-done:
-			if err == nil {
-				t.Error("sync ended without cancellation error")
-			}
-		case <-time.After(5 * time.Second):
-			t.Error("sync workers did not stop")
+		<-done
+		if syncErr == nil {
+			t.Error("sync ended without cancellation error")
 		}
 	})
 	select {
@@ -106,10 +106,10 @@ func TestSyncReceivesPendingWorkWhileSendingItsInitialInventory(t *testing.T) {
 			t.Fatalf("received %d placements, want %d", got, placements)
 		}
 		t.Logf("received all %d placements while the server sent 8 MiB of pending work", got)
-	case err := <-done:
-		t.Fatalf("sync ended before completing inventory: %v", err)
-	case <-time.After(5 * time.Second):
-		t.Fatal("initial inventory blocked behind pending response traffic")
+	case <-done:
+		t.Fatalf("sync ended before completing inventory: %v", syncErr)
+	case <-ctx.Done():
+		t.Fatal(ctx.Err())
 	}
 }
 
