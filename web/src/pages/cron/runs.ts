@@ -43,6 +43,23 @@ export function weekdayDateTime(ms: number, pref: TimePreferences): string {
 	return `${formatWeekdayDate(ms, pref).split(",")[0] ?? ""} ${formatDateTime(ms, false, false, pref)}`;
 }
 
+/** "in 4h 4m" for a time ahead, "19h 55m ago" for one behind: the two largest units. */
+export function preciseRelativeLabel(ms: number, nowMs: number): string {
+	const diff = ms - nowMs;
+	const minutes = Math.floor(Math.abs(diff) / 60_000);
+	if (minutes < 1) return diff >= 0 ? "in under a minute" : "just now";
+	const days = Math.floor(minutes / 1440);
+	const hours = Math.floor((minutes % 1440) / 60);
+	const rest = minutes % 60;
+	const text =
+		days > 0
+			? `${days.toString()}d ${hours.toString()}h`
+			: hours > 0
+				? `${hours.toString()}h ${rest.toString()}m`
+				: `${rest.toString()}m`;
+	return diff >= 0 ? `in ${text}` : `${text} ago`;
+}
+
 /** "in 5m" for a time ahead, "5m ago" for one behind. */
 export function relativeLabel(ms: number, nowMs: number): string {
 	const diff = ms - nowMs;

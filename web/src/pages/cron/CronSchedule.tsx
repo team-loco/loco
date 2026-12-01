@@ -9,7 +9,7 @@ import { maybeTsMs } from "@/lib/time";
 import { useTimePreferences } from "@/lib/use-time-preferences";
 
 import { OutcomeBadge } from "./OutcomeBadge";
-import { durationLabel, relativeLabel, runDurationMs, weekdayDateTime } from "./runs";
+import { durationLabel, preciseRelativeLabel, runDurationMs, weekdayDateTime } from "./runs";
 
 const THEN_COUNT = 2;
 
@@ -116,7 +116,7 @@ export function CronSchedule({
 							</span>
 							{lastEnd !== undefined && (
 								<span className="text-[12.5px] text-fg3">
-									{when(lastEnd)}, {relativeLabel(lastEnd, nowMs)}
+									{when(lastEnd)}, {preciseRelativeLabel(lastEnd, nowMs)}
 								</span>
 							)}
 						</button>
@@ -160,7 +160,7 @@ export function CronSchedule({
 					<>
 						<div className="flex flex-col gap-0.5">
 							<span className="font-mono text-[20px] tracking-[-0.01em]">{when(nextMs)}</span>
-							<span className="text-[12.5px] text-fg3">{relativeLabel(nextMs, nowMs)}</span>
+							<span className="text-[12.5px] text-fg3">{preciseRelativeLabel(nextMs, nowMs)}</span>
 						</div>
 						{later.length > 0 && (
 							<div className="mt-1 flex flex-col border-t border-line pt-2.5" data-slot="cron-then">
@@ -168,7 +168,7 @@ export function CronSchedule({
 								{later.slice(0, THEN_COUNT).map((t) => (
 									<div key={t} className="flex h-[26px] items-center justify-between gap-2.5 text-[12.5px]">
 										<span className="font-mono">{when(t)}</span>
-										<span className="text-fg3">{relativeLabel(t, nowMs)}</span>
+										<span className="text-fg3">{preciseRelativeLabel(t, nowMs)}</span>
 									</div>
 								))}
 							</div>
