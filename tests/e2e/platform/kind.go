@@ -37,7 +37,8 @@ func (c *Cluster) setupKind(ctx context.Context) error {
 		return err
 	}
 	if slices.Contains(strings.Fields(clusters), c.cluster) {
-		retained, err := c.Command(ctx, "docker", "inspect", "--format", "{{.Config.Image}}", c.Node())
+		var retained string
+		retained, err = c.Command(ctx, "docker", "inspect", "--format", "{{.Config.Image}}", c.Node())
 		if err != nil {
 			return err
 		}
@@ -50,16 +51,16 @@ func (c *Cluster) setupKind(ctx context.Context) error {
 				c.shard,
 			)
 		}
-		if err := c.writeKubeconfig(ctx); err != nil {
+		if err = c.writeKubeconfig(ctx); err != nil {
 			return err
 		}
-		if _, err := c.Kubectl(ctx, "cluster-info"); err == nil {
+		if _, err = c.Kubectl(ctx, "cluster-info"); err == nil {
 			c.clusterReused = true
 			logf("Reusing kind cluster %s", c.cluster)
 			return c.configureKindNode(ctx)
 		}
 		logf("Kind cluster %s is unreachable, recreating it", c.cluster)
-		if _, err := c.Command(
+		if _, err = c.Command(
 			ctx,
 			"kind",
 			"delete",
@@ -72,13 +73,13 @@ func (c *Cluster) setupKind(ctx context.Context) error {
 			return err
 		}
 	}
-	config, configErr := os.ReadFile(filepath.Join(c.root, "tests", "e2e", "kind-e2e.yml"))
-	if configErr != nil {
-		return configErr
+	config, err := os.ReadFile(filepath.Join(c.root, "tests", "e2e", "kind-e2e.yml"))
+	if err != nil {
+		return err
 	}
-	reserved, portErr := c.lease.Ports(ctx, 1)
-	if portErr != nil {
-		return portErr
+	reserved, err := c.lease.Ports(ctx, 1)
+	if err != nil {
+		return err
 	}
 	config = fmt.Appendf(config, "\nnetworking:\n  apiServerPort: %d\n", reserved[0])
 	if _, err := c.commandStdin(
