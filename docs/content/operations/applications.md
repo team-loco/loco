@@ -163,6 +163,9 @@ Loco applies the rate in two places:
 
 Setting `OTEL_TRACES_SAMPLER` or `OTEL_TRACES_SAMPLER_ARG` under `env` replaces Loco's value for the SDK; the gateway keeps the resource's rate. Check your SDK's configuration support and any sampler set in application code, which overrides the environment.
 
+The gateway's spans, access logs and metrics belong to the application they route to, under the service name `loco-gateway` and with the resource attribute `loco.platform.component: loco-gateway`. They carry no Kubernetes identity of the gateway's pods. The gateway names a span after the request method: `GET` for the request it receives and `GET upstream` for the request it sends to the application. The trace viewer shows the gateway's spans as their own resource, `loco-gateway`, with its own colour. On a self-hosted worker, `envoyProxy.serviceName` sets the name, and `platformServices` lists the service names and the attributes the workload collector drops from their records.
+
+
 ## Collected log levels
 
 Container stdout and stderr records keep their original message. When a record has no severity, the collector extracts a string `level`, `severity` or `severityText` from a JSON object, a leading level such as `[WARNING]`, or a `level=warn` field. A timestamp such as `2026-10-19T12:00:00Z`, `2026/10/19 12:00:00` or `[2026-10-19 12:00:00 +0000]`, and after it an optional bracketed process ID such as `[1]`, can precede a leading level, as in nginx and gunicorn logs; terminal color codes do not affect detection. `warning` becomes `WARN`, `notice` becomes `INFO`, and a leading `panic` becomes `FATAL`; trace, debug, info, error and fatal levels are also recognized, without regard to case. Existing severity is preserved.

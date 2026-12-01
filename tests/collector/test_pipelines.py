@@ -410,6 +410,8 @@ def test_route_tenancy_runs_after_kubernetes_attributes(worker_relays):
                 "k8s_attributes/connection",
                 "transform/envoy_tenancy",
                 "groupbyattrs/tenancy",
+                "k8s_attributes/route_namespace",
+                "transform/platform_services",
                 "resource/region",
             )
         ]

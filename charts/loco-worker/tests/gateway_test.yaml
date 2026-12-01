@@ -108,18 +108,24 @@ tests:
                   backendRefs: [{name: workload-collector, namespace: loco-obs, port: 4317}]
                   reportCountersAsDeltas: true
                   reportHistogramsAsDeltas: true
+                  resourceAttributes: {service.name: loco-gateway}
         template: templates/gateway.yaml
         documentSelector: {path: kind, value: EnvoyProxy}
       - equal:
           path: spec.telemetry.tracing.provider
-          value: {type: OpenTelemetry, backendRefs: [{name: workload-collector, namespace: loco-obs, port: 4317}]}
+          value:
+            type: OpenTelemetry
+            serviceName: loco-gateway
+            backendRefs: [{name: workload-collector, namespace: loco-obs, port: 4317}]
         template: templates/gateway.yaml
         documentSelector: {path: kind, value: EnvoyProxy}
       - equal:
           path: spec.telemetry.accessLog.settings[0].sinks
           value:
             - type: OpenTelemetry
-              openTelemetry: {backendRefs: [{name: workload-collector, namespace: loco-obs, port: 4317}]}
+              openTelemetry:
+                backendRefs: [{name: workload-collector, namespace: loco-obs, port: 4317}]
+                resourceAttributes: {service.name: loco-gateway}
         template: templates/gateway.yaml
         documentSelector: {path: kind, value: EnvoyProxy}
       - equal:
@@ -135,6 +141,33 @@ tests:
           content: {name: otlp, port: 4317}
           any: true
         template: charts/workloadCollector/templates/service.yaml
+
+  - it: names every Envoy signal after envoyProxy.serviceName
+    set:
+      envoyProxy.serviceName: edge
+    template: templates/gateway.yaml
+    documentSelector: {path: kind, value: EnvoyProxy}
+    asserts:
+      - equal:
+          path: spec.telemetry.tracing.provider.serviceName
+          value: edge
+      - equal:
+          path: spec.telemetry.accessLog.settings[0].sinks[0].openTelemetry.resourceAttributes
+          value: {service.name: edge}
+      - equal:
+          path: spec.telemetry.metrics.sinks[0].openTelemetry.resourceAttributes
+          value: {service.name: edge}
+
+  - it: names gateway spans by request method
+    template: templates/gateway.yaml
+    documentSelector: {path: kind, value: EnvoyProxy}
+    asserts:
+      - matchRegex:
+          path: spec.telemetry.tracing.spanName.client
+          pattern: '^%REQ\(:METHOD\)%'
+      - matchRegex:
+          path: spec.telemetry.tracing.spanName.server
+          pattern: '^%REQ\(:METHOD\)%'
 
   - it: resolves every telemetry backend from the collector values
     set:

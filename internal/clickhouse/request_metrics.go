@@ -19,6 +19,10 @@ const (
 	codeRequestTimeout     = 159
 	codeRequestMemoryLimit = 241
 	codeRequestResultLimit = 396
+
+	// platformComponentAttribute names the Loco component, such as the gateway, that wrote a record in a
+	// user's workspace; the worker's workload collector sets it.
+	platformComponentAttribute = "loco.platform.component"
 )
 
 // routeTemplate replaces path segments that look like IDs with :id: numbers, UUIDs, hex strings
@@ -54,7 +58,8 @@ func requestMetricsError(ctx context.Context, err error) error {
 	return err
 }
 
-// QueryRequestMetrics reads gateway access logs on demand. It creates no path metric series at ingest.
+// QueryRequestMetrics reads the access logs Loco's gateway writes in the workspace on demand. It creates no path
+// metric series at ingest.
 // limits bounds the full region/path/time aggregation, not just rows returned after aggregation.
 func (c *Client) QueryRequestMetrics(
 	ctx context.Context,
@@ -106,8 +111,7 @@ func requestMetricsQuery(
 		"EnvironmentId = " + b.str(req.GetEnvironmentId()),
 		"Timestamp >= fromUnixTimestamp64Nano(" + b.num(req.GetStartTime().AsTime().UnixNano()) + ")",
 		"Timestamp <= fromUnixTimestamp64Nano(" + b.num(req.GetEndTime().AsTime().UnixNano()) + ")",
-		"ResourceAttributes['gateway.envoyproxy.io/owning-gateway-name'] != ''",
-		"LogAttributes['upstream_cluster'] != ''",
+		"ResourceAttributes['" + platformComponentAttribute + "'] != ''",
 	}
 	if len(req.GetRegions()) > 0 {
 		regions := make([]string, 0, len(req.GetRegions()))

@@ -15,6 +15,8 @@ import {
 	traceId,
 	drawer,
 	flame,
+	gatewayName,
+	gatewayTraceSpans,
 	traceRow,
 } from "./trace-fixture";
 
@@ -142,6 +144,24 @@ test("expands the resource ranking and clears a pinned resource", async () => {
 	await expect.element(payment).toHaveAttribute("aria-pressed", "true");
 	await drawer().getByRole("button", { name: "Show all resources" }).click();
 	await expect.element(payment).toHaveAttribute("aria-pressed", "false");
+});
+
+test("shows the gateway's spans as their own resource, apart from the app they route to", async () => {
+	const { api } = traceApi(gatewayTraceSpans());
+	await renderTraces(api, `&trace=${traceId}`);
+	const dialog = page.getByRole("dialog", { name: "POST", exact: true });
+	const labels = dialog
+		.getByRole("group", { name: "Time spent per resource" })
+		.getByRole("button")
+		.filter({ hasText: /\(<?\d+%\)/ });
+	await expect.element(labels).toHaveLength(2);
+	await expect.element(labels.filter({ hasText: new RegExp(`^${gatewayName}\\d`) })).toBeVisible();
+	await expect.element(labels.filter({ hasText: /^checkout \(frontend-proxy\)/ })).toBeVisible();
+	const flameGraph = dialog.getByRole("region", { name: "Flame graph" });
+	await expect.element(flameGraph.getByRole("button", { name: /^loco-gateway POST upstream, / })).toBeVisible();
+	await expect
+		.element(flameGraph.getByRole("button", { name: /^checkout \(frontend-proxy\) POST \/api\/checkout, / }).first())
+		.toBeVisible();
 });
 
 test("zooms a span, moves the overview with keys, resets, and traverses the waterfall", async () => {

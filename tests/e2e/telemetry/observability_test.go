@@ -898,11 +898,13 @@ func (o *observed) accessLogs(t *testing.T) {
 		"position(Body, 'e2e=%[1]s-') > 0 OR arrayExists(v -> position(v, 'e2e=%[1]s-') > 0, mapValues(LogAttributes))",
 		marker,
 	)
+	// The gateway's rows carry its service name and mark, without the Kubernetes identity of its pods.
 	waitRows(
 		t,
 		"access log rows for the requests",
-		"SELECT WorkspaceId, ResourceId FROM otel_logs WHERE "+match,
-		anyRow(w.ID, resourceID),
+		"SELECT WorkspaceId, ResourceId, ServiceName, ResourceAttributes['loco.platform.component'], "+
+			"arrayExists(k -> startsWith(k, 'k8s.'), mapKeys(ResourceAttributes)) FROM otel_logs WHERE "+match,
+		anyRow(w.ID, resourceID, "loco-gateway", "loco-gateway", "0"),
 	)
 }
 

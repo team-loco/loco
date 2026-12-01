@@ -7,6 +7,9 @@
 {{- $config := include $template $collector | fromYaml -}}
 {{/* The subchart defines batch; only the persistent exporter queue buffers records. */}}
 {{- $_ := unset $config.processors "batch" -}}
+{{- if eq .name "workloadCollector" -}}
+{{- $_ := set $config.processors "transform/platform_services" (include "loco-worker.platformServicesTransform" .root | fromYaml) -}}
+{{- end -}}
 {{- if eq .name "nodeCollector" -}}
 {{- $metadata := index $config.processors "k8s_attributes/pod_uid" -}}
 {{/* Existing stdout files must not outrun the initial pod identity lookup. */}}
@@ -169,4 +172,33 @@
 {{- $statements = append $statements (printf "set(attributes[\"service.name\"], %s) where attributes[\"k8s.deployment.name\"] == %s" ($component | toJson) ($workload | toJson)) -}}
 {{- end -}}
 {{- dict "error_mode" "propagate" "metric_statements" (list (dict "context" "resource" "statements" $statements)) | toYaml -}}
+{{- end -}}
+
+{{/* Marks the records of platformServices.names with loco.platform.component and drops the listed attributes from them. */}}
+{{- define "loco-worker.platformServicesTransform" -}}
+{{- $settings := .Values.platformServices -}}
+{{- $names := list -}}
+{{- range $settings.names -}}
+{{- $name := tpl . $ -}}
+{{- if not $name -}}
+{{- fail "platformServices.names entries must render to a service name" -}}
+{{- end -}}
+{{- $names = append $names (regexQuoteMeta $name) -}}
+{{- end -}}
+{{- $mark := "loco.platform.component" -}}
+{{- $resource := list -}}
+{{- range $settings.resourceAttributes -}}
+{{- $resource = append $resource (printf "delete_matching_keys(attributes, %s)" (toJson .)) -}}
+{{- end -}}
+{{- $resource = append $resource (printf "set(attributes[%s], attributes[\"service.name\"])" (toJson $mark)) -}}
+{{- $resourceGroup := dict "context" "resource" "conditions" (list (printf "IsMatch(attributes[\"service.name\"], %s)" (printf "^(%s)$" (join "|" $names) | toJson))) "statements" $resource -}}
+{{- $record := list -}}
+{{- range $settings.recordAttributes -}}
+{{- $record = append $record (printf "delete_matching_keys(attributes, %s)" (toJson .)) -}}
+{{- end -}}
+{{- $marked := list (printf "resource.attributes[%s] != nil" (toJson $mark)) -}}
+{{- $transform := dict "error_mode" "ignore" "metric_statements" (list $resourceGroup) -}}
+{{- $_ := set $transform "log_statements" (list $resourceGroup (dict "context" "log" "conditions" $marked "statements" $record)) -}}
+{{- $_ := set $transform "trace_statements" (list $resourceGroup (dict "context" "span" "conditions" $marked "statements" $record)) -}}
+{{- toYaml $transform -}}
 {{- end -}}

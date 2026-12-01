@@ -114,10 +114,17 @@ spec:
                 port: {{ $collectorPort }}
             reportCountersAsDeltas: true
             reportHistogramsAsDeltas: true
+            resourceAttributes:
+              service.name: {{ .Values.envoyProxy.serviceName | quote }}
     tracing:
       samplingRate: {{ .Values.envoyProxy.tracing.samplingRate }}
+      # client names the span of the request Envoy receives, server the span of the request it sends to the app.
+      spanName:
+        client: "%REQ(:METHOD)%"
+        server: "%REQ(:METHOD)% upstream"
       provider:
         type: OpenTelemetry
+        serviceName: {{ .Values.envoyProxy.serviceName | quote }}
         backendRefs:
           - name: {{ $collectorService }}
             namespace: {{ $collectorNamespace }}
@@ -135,6 +142,8 @@ spec:
                   - name: {{ $collectorService }}
                     namespace: {{ $collectorNamespace }}
                     port: {{ $collectorPort }}
+                resourceAttributes:
+                  service.name: {{ .Values.envoyProxy.serviceName | quote }}
 {{- $clientSettings := or .Values.envoyProxy.http3 .Values.envoyProxy.tls.minVersion }}
 {{- if or $clientSettings .Values.envoyProxy.envoyHeaders }}
 ---

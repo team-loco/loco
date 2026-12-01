@@ -26,15 +26,15 @@ func TestPathBreakdownLimitReturnsAnActionableError(t *testing.T) {
 	client := observabilityTestClient(t, NewObservabilityServer(store, f.authorizer, f.queries, config), f.callers)
 	start := time.Now().Add(-time.Minute).Truncate(time.Minute)
 	attrs := map[string]string{
-		"loco.workspace.id":                         f.workspace.String(),
-		"loco.resource.id":                          f.resource.String(),
-		"loco.environment.id":                       testEnvironmentIDForRequestMetrics,
-		"loco.retention.days":                       "1",
-		testTelemetryRegionAttribute:                testRegion,
-		"gateway.envoyproxy.io/owning-gateway-name": "loco",
+		"loco.workspace.id":          f.workspace.String(),
+		"loco.resource.id":           f.resource.String(),
+		"loco.environment.id":        testEnvironmentIDForRequestMetrics,
+		"loco.retention.days":        "1",
+		testTelemetryRegionAttribute: testRegion,
+		"loco.platform.component":    "loco-gateway",
 	}
 	for _, path := range []string{"/first?secret=discarded", "/second"} {
-		logs := map[string]string{"path": path, "duration": "12", "response_code": "200", "upstream_cluster": "route"}
+		logs := map[string]string{"path": path, "duration": "12", "response_code": "200"}
 		if err := store.Conn().
 			Exec(t.Context(), "INSERT INTO otel_logs (Timestamp,ResourceAttributes,LogAttributes) "+
 				"VALUES (?,?,?)", start, attrs, logs); err != nil {

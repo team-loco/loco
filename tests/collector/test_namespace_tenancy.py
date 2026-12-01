@@ -136,6 +136,7 @@ def test_ownership_uses_the_connected_pod_or_gateway_route_namespace(
                 resource = {
                     "attributes": attributes(
                         {
+                            "service.name": "loco-gateway" if gateway else "dependency",
                             "k8s.namespace.name": namespace,
                             "k8s.pod.name": "forged-pod",
                             "loco.organization.id": "forged-org",
@@ -202,14 +203,24 @@ def test_ownership_uses_the_connected_pod_or_gateway_route_namespace(
                     "loco.organization.id": "organization-a",
                     "loco.workspace.id": "workspace-a",
                     "loco.environment.id": "environment-a",
-                    "k8s.namespace.name": namespace,
-                    "k8s.pod.name": "dependency",
                 }.items()
             ), (signal, attrs)
             if gateway:
                 assert attrs[0]["loco.resource.id"] == "resource-a", signal
+                assert attrs[0]["loco.platform.component"] == "loco-gateway", signal
+                assert not [key for key in attrs[0] if key.startswith("k8s.")], (
+                    signal,
+                    attrs,
+                )
             else:
                 assert "loco.resource.id" not in attrs[0], signal
+                assert (
+                    attrs[0].items()
+                    >= {
+                        "k8s.namespace.name": namespace,
+                        "k8s.pod.name": "dependency",
+                    }.items()
+                ), (signal, attrs)
             assert not any(
                 key in attrs[1]
                 for key in (

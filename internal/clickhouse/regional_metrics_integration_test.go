@@ -76,14 +76,9 @@ func TestRequestMetricsGroupsRouteTemplatesByRegionWithinScope(t *testing.T) {
 		attrs := tenantAttributes(workspace, env, resource)
 		attrs[regionAttribute] = region
 		if gateway {
-			attrs["gateway.envoyproxy.io/owning-gateway-name"] = "loco"
+			attrs[platformComponentAttribute] = "loco-gateway"
 		}
-		logs := map[string]string{
-			"path":             path,
-			"duration":         duration,
-			"response_code":    status,
-			"upstream_cluster": "gateway-upstream",
-		}
+		logs := map[string]string{"path": path, "duration": duration, "response_code": status}
 		if err := f.conn.Exec(
 			t.Context(),
 			"INSERT INTO otel_logs (Timestamp,ResourceAttributes,LogAttributes) VALUES (?,?,?)",

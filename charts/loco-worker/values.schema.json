@@ -535,6 +535,10 @@
         "service": {
           "type": "object"
         },
+        "serviceName": {
+          "type": "string",
+          "minLength": 1
+        },
         "statsFlushInterval": {
           "type": "string"
         },
@@ -782,6 +786,32 @@
     },
     "nodeCollector": {
       "type": "object"
+    },
+    "platformServices": {
+      "type": "object",
+      "properties": {
+        "names": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string"
+          }
+        },
+        "recordAttributes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "resourceAttributes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "additionalProperties": false
     },
     "registry": {
       "type": "object",

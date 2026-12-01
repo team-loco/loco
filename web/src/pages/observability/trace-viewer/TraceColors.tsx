@@ -11,7 +11,7 @@ interface TraceResources {
 	children: Map<string, TraceSpan[]>;
 	tree: ReturnType<typeof spanTree>;
 	selfTime: (span: TraceSpan) => bigint;
-	color: (span: Pick<TraceSpan, "resourceId" | "serviceName">) => string;
+	color: (span: Pick<TraceSpan, "resourceId" | "serviceName" | "resourceAttributes">) => string;
 }
 const TraceResourcesContext = createContext<TraceResources | null>(null);
 
@@ -36,7 +36,7 @@ export function TraceColors({ trace, children }: { trace: TraceSummary | undefin
 				if (time === undefined) throw new Error("Missing span self time");
 				return time;
 			},
-			color: (span: Pick<TraceSpan, "resourceId" | "serviceName">) => {
+			color: (span: Pick<TraceSpan, "resourceId" | "serviceName" | "resourceAttributes">) => {
 				const color = colors.get(traceResourceKey(span));
 				if (color === undefined) throw new Error("Span resource is missing from its trace");
 				return color;

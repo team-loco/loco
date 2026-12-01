@@ -174,6 +174,9 @@ env:
 
 # @schema additionalProperties: false
 envoyProxy:
+  # service.name of the gateway's traces, access logs and metrics.
+  # @schema minLength: 1
+  serviceName: loco-gateway
   # HTTP/3 over UDP 443 on the app listeners. Envoy Gateway then adds UDP 443 next to TCP 443 on
   # the Envoy Service, which a load balancer that keys its config by port alone rejects.
   http3: false
@@ -652,6 +655,8 @@ nodeCollector:
             action: delete
           - key: loco.telemetry.scope
             action: delete
+          - key: loco.platform.component
+            action: delete
           - key: loco.io/build-id
             action: delete
           - key: k8s.pod.ip
@@ -801,6 +806,26 @@ nodeCollector:
         traces:
           receivers: [otlp, jaeger, zipkin]
           processors: [memory_limiter, resource/strip_tenancy, k8s_attributes/connection, resource/region]
+
+# Loco's own services whose records the workload collector stores in a user's workspace, matched by
+# service.name. Their records get loco.platform.component set to that name and lose the attributes
+# below, which describe Loco's infrastructure rather than the user's app.
+# @schema additionalProperties: false
+platformServices:
+  # service.name of each service; each entry is rendered with tpl.
+  # @schema minItems: 1; uniqueItems: true
+  names:
+    - '{{ .Values.envoyProxy.serviceName }}'
+  # Regular expressions of resource attribute keys dropped from their logs, metrics and traces.
+  resourceAttributes:
+    - ^k8s\.
+    - ^gateway\.envoyproxy\.io/
+    - ^telemetry\.sdk\.
+    - ^(cluster_name|log_name|node_name|zone_name)$
+  # Regular expressions of log and span attribute keys dropped from their logs and traces. Metric data
+  # points keep theirs: they tell series apart.
+  recordAttributes:
+    - ^(node_id|zone|upstream_cluster|upstream_cluster\.name)$
 
 # @schema skipProperties
 workloadCollector:
@@ -966,13 +991,13 @@ workloadCollector:
       pipelines:
         logs:
           receivers: [otlp]
-          processors: [memory_limiter, resource/strip_tenancy, k8s_attributes/connection, transform/envoy_tenancy, groupbyattrs/tenancy, k8s_attributes/route_namespace, resource/region]
+          processors: [memory_limiter, resource/strip_tenancy, k8s_attributes/connection, transform/envoy_tenancy, groupbyattrs/tenancy, k8s_attributes/route_namespace, transform/platform_services, resource/region]
         metrics:
           receivers: [otlp]
-          processors: [memory_limiter, resource/strip_tenancy, k8s_attributes/connection, transform/envoy_tenancy, groupbyattrs/tenancy, k8s_attributes/route_namespace, resource/region]
+          processors: [memory_limiter, resource/strip_tenancy, k8s_attributes/connection, transform/envoy_tenancy, groupbyattrs/tenancy, k8s_attributes/route_namespace, transform/platform_services, resource/region]
         traces:
           receivers: [otlp, jaeger, zipkin]
-          processors: [memory_limiter, resource/strip_tenancy, k8s_attributes/connection, transform/envoy_tenancy, groupbyattrs/tenancy, k8s_attributes/route_namespace, resource/region]
+          processors: [memory_limiter, resource/strip_tenancy, k8s_attributes/connection, transform/envoy_tenancy, groupbyattrs/tenancy, k8s_attributes/route_namespace, transform/platform_services, resource/region]
 
 # @schema skipProperties
 clusterCollector:

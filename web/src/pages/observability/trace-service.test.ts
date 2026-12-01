@@ -35,3 +35,15 @@ test("trace colours stay distinct beyond the chart palette and follow ranked ord
 		traceResourceKey({ resourceId: "second", serviceName: "api" }),
 	);
 });
+
+test("gives a Loco component's spans their own identity, apart from the resource they route to", () => {
+	const app = create(TraceSpanSchema, { resourceId: "id", serviceName: "cart" });
+	const gateway = create(TraceSpanSchema, {
+		resourceId: "id",
+		serviceName: "loco-gateway",
+		resourceAttributes: { "loco.platform.component": "loco-gateway" },
+	});
+	expect(traceIdentity(gateway, "cart")).toEqual({ name: "loco-gateway", service: undefined });
+	expect(traceServiceLabel(gateway, "cart")).toBe("loco-gateway");
+	expect(traceResourceKey(gateway)).not.toBe(traceResourceKey(app));
+});

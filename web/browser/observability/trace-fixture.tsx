@@ -120,6 +120,34 @@ export function traceSpans(): TraceSpan[] {
 	return spans;
 }
 
+export const gatewayName = "loco-gateway";
+
+/** The demo trace with every span in resource checkout, behind two spans of Loco's gateway that routes to it. */
+export function gatewayTraceSpans(): TraceSpan[] {
+	const gateway = (id: string, parent: string, name: string, offset: number, duration: number) =>
+		create(TraceSpanSchema, {
+			traceId,
+			spanId: id.padStart(16, "0"),
+			parentSpanId: parent === "" ? "" : parent.padStart(16, "0"),
+			serviceName: gatewayName,
+			resourceId: "res-1",
+			name,
+			kind: parent === "" ? "Server" : "Client",
+			startTime: stamp(offset),
+			durationNanos: BigInt(Math.round(duration * 1_000_000)),
+			statusCode: "Unset",
+			resourceAttributes: { "service.name": gatewayName, "loco.platform.component": gatewayName },
+		});
+	const app = traceSpans().map((span) =>
+		create(TraceSpanSchema, {
+			...span,
+			resourceId: "res-1",
+			parentSpanId: span.parentSpanId || "f2".padStart(16, "0"),
+		}),
+	);
+	return [gateway("f1", "", "POST", -2, 431), gateway("f2", "f1", "POST upstream", -1, 429), ...app];
+}
+
 export function traceApi(spans = traceSpans()) {
 	const summaries = [
 		rootName,

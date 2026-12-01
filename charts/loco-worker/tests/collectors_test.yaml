@@ -33,6 +33,14 @@ tests:
           path: data.relay
           pattern: 'set\(attributes\["k8s.namespace.name"\], cache\["namespace"\]\)'
 
+  - it: rejects a platform service name that renders empty
+    template: templates/collectors/collector-configs.yaml
+    set:
+      platformServices.names: ['{{ .Values.missing }}']
+    asserts:
+      - failedTemplate:
+          errorPattern: platformServices.names entries must render to a service name
+
   - it: runs only the node collector as a DaemonSet
     asserts:
       - isKind:
