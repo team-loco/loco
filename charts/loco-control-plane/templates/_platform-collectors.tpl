@@ -74,7 +74,7 @@ true
 {{- $attributes = append $attributes (dict "key" $key "value" $value "action" "upsert") -}}
 {{- end -}}
 {{- $_ := set $config.processors "resource/platform" (dict "attributes" $attributes) -}}
-{{- include "loco-control-plane.collectorSelfTelemetry" (dict "config" $config "collector" $collector) -}}
+{{- include "loco-control-plane.collectorSelfTelemetry" (dict "config" $config "collector" $collector "interval" $settings.collectionInterval) -}}
 {{- $processors := dict -}}
 {{- range $pipeline := $config.service.pipelines -}}
 {{- range $pipeline.processors -}}
@@ -90,7 +90,19 @@ true
 {{- $endpoint := "127.0.0.1:8888" -}}
 {{- $_ := set .config.receivers "otlp/self" (dict "protocols" (dict "http" (dict "endpoint" $endpoint))) -}}
 {{- $resource := list (dict "name" "service.name" "value" (include "opentelemetry-collector.fullname" .collector)) (dict "name" "k8s.pod.name" "value" "${env:OTEL_K8S_POD_NAME}") (dict "name" "k8s.node.name" "value" "${env:OTEL_K8S_NODE_NAME}") -}}
-{{- $reader := dict "periodic" (dict "interval" 60000 "exporter" (dict "otlp" (dict "protocol" "http/protobuf" "endpoint" (printf "http://%s/v1/metrics" $endpoint)))) -}}
+{{- $intervalMs := include "loco-control-plane.collectionIntervalMs" .interval -}}
+{{- $reader := dict "periodic" (dict "interval" ($intervalMs | int) "exporter" (dict "otlp" (dict "protocol" "http/protobuf" "endpoint" (printf "http://%s/v1/metrics" $endpoint)))) -}}
 {{- $_ := set .config.service "telemetry" (dict "resource" (dict "attributes" $resource) "metrics" (dict "readers" (list $reader))) -}}
-{{- $_ := set .config.service.pipelines "metrics/self" (dict "receivers" (list "otlp/self") "processors" (list "memory_limiter" "resource/platform") "exporters" (list "otlp_http")) -}}
+{{- $kept := "^otelcol_(exporter_queue_size|exporter_queue_capacity|exporter_send_failed_.+|receiver_refused_.+|processor_memory_limiter_refused_.+|process_uptime)$" -}}
+{{- $_ := set .config.processors "filter/self" (dict "error_mode" "propagate" "metric_conditions" (list (printf "not IsMatch(metric.name, %s)" ($kept | toJson)))) -}}
+{{- $_ := set .config.service.pipelines "metrics/self" (dict "receivers" (list "otlp/self") "processors" (list "memory_limiter" "filter/self" "resource/platform") "exporters" (list "otlp_http")) -}}
+{{- end -}}
+
+{{/* platformTelemetry.collectionInterval in milliseconds, the unit a collector's metric reader takes. */}}
+{{- define "loco-control-plane.collectionIntervalMs" -}}
+{{- $interval := toString . -}}
+{{- if not (regexMatch "^[0-9]+[sm]$" $interval) -}}
+{{- fail (printf "platformTelemetry.collectionInterval %q must be whole seconds or minutes, such as 60s" $interval) -}}
+{{- end -}}
+{{- mul (trimSuffix "m" (trimSuffix "s" $interval) | int) (ternary 60000 1000 (hasSuffix "m" $interval)) -}}
 {{- end -}}

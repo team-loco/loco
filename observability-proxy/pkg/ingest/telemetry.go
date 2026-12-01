@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"sync"
 	"time"
 
 	"go.opentelemetry.io/otel/attribute"
@@ -14,23 +13,24 @@ import (
 const (
 	MeterName = "github.com/team-loco/loco/observability-proxy"
 
-	recordsMetric       = "loco.ingest.records"
-	bytesMetric         = "loco.ingest.bytes"
-	rejectedMetric      = "loco.ingest.rejected_records"
-	failedMetric        = "loco.ingest.failed_requests"
-	insertDuration      = "loco.ingest.insert.duration"
-	insertErrorsMetric  = "loco.ingest.insert.errors"
-	sinceReceivedMetric = "loco.ingest.since_last_received"
+	recordsMetric      = "loco.ingest.records"
+	bytesMetric        = "loco.ingest.bytes"
+	rejectedMetric     = "loco.ingest.rejected_records"
+	failedMetric       = "loco.ingest.failed_requests"
+	insertDuration     = "loco.ingest.insert.duration"
+	insertErrorsMetric = "loco.ingest.insert.errors"
 
 	signalKey = "signal"
 	reasonKey = "reason"
-	statusKey = "http.response.status_code"
 )
+
+// insertBuckets spans a ClickHouse write from a few milliseconds to the ingest timeout.
+var insertBuckets = []float64{0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10}
 
 // senderKey names the sending cluster on each data point; the resource's loco.cluster.id names the proxy's own.
 var senderKey = attribute.Key(clusterAttribute)
 
-// failureReasons names each public error a refused request gets.
+// failureReasons names each public error a refused request gets; each maps to one HTTP status.
 var failureReasons = map[error]string{
 	ErrUnauthenticated:        "unauthenticated",
 	ErrClusterRevoked:         "cluster_revoked",
@@ -50,14 +50,11 @@ type Telemetry struct {
 	failed       metric.Int64Counter
 	insert       metric.Float64Histogram
 	insertErrors metric.Int64Counter
-
-	mu       sync.Mutex
-	received map[string]time.Time
 }
 
 // NewTelemetry creates the proxy's instruments on meter.
 func NewTelemetry(meter metric.Meter) (*Telemetry, error) {
-	t := &Telemetry{received: map[string]time.Time{}}
+	var t Telemetry
 	var errs [6]error
 	t.records, errs[0] = meter.Int64Counter(recordsMetric, metric.WithUnit("{record}"),
 		metric.WithDescription("Records written, by signal and sending cluster."))
@@ -66,33 +63,19 @@ func NewTelemetry(meter metric.Meter) (*Telemetry, error) {
 	t.rejected, errs[2] = meter.Int64Counter(rejectedMetric, metric.WithUnit("{record}"),
 		metric.WithDescription("Records dropped because the sending cluster may not write them to their tenant."))
 	t.failed, errs[3] = meter.Int64Counter(failedMetric, metric.WithUnit("{request}"),
-		metric.WithDescription("Export requests refused, by reason and HTTP status."))
+		metric.WithDescription("Export requests refused, by reason."))
 	t.insert, errs[4] = meter.Float64Histogram(insertDuration, metric.WithUnit("s"),
-		metric.WithDescription("Time to write one export request's records to ClickHouse."))
+		metric.WithDescription("Time to write one export request's records to ClickHouse."),
+		metric.WithExplicitBucketBoundaries(insertBuckets...))
 	t.insertErrors, errs[5] = meter.Int64Counter(insertErrorsMetric, metric.WithUnit("{request}"),
 		metric.WithDescription("Export requests whose ClickHouse write failed."))
-	_, err := meter.Float64ObservableGauge(sinceReceivedMetric, metric.WithUnit("s"),
-		metric.WithDescription("Seconds since this replica last accepted an export from the cluster."),
-		metric.WithFloat64Callback(t.observeSinceReceived))
-	if err = errors.Join(append(errs[:], err)...); err != nil {
+	if err := errors.Join(errs[:]...); err != nil {
 		return nil, fmt.Errorf("create ingest instruments: %w", err)
 	}
-	return t, nil
-}
-
-func (t *Telemetry) observeSinceReceived(_ context.Context, observer metric.Float64Observer) error {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	for cluster, at := range t.received {
-		observer.Observe(time.Since(at).Seconds(), metric.WithAttributes(senderKey.String(cluster)))
-	}
-	return nil
+	return &t, nil
 }
 
 func (t *Telemetry) accepted(ctx context.Context, cluster, signal string, records, bytes int) {
-	t.mu.Lock()
-	t.received[cluster] = time.Now()
-	t.mu.Unlock()
 	attrs := metric.WithAttributes(senderKey.String(cluster), attribute.String(signalKey, signal))
 	t.records.Add(ctx, int64(records), attrs)
 	t.bytes.Add(ctx, int64(bytes), attrs)
@@ -114,7 +97,7 @@ func (t *Telemetry) rejectedRecords(ctx context.Context, cluster string, counts 
 }
 
 // refused counts a failed request; cluster is empty when the request failed before admission.
-func (t *Telemetry) refused(ctx context.Context, cluster string, httpStatus int, public error) {
-	t.failed.Add(ctx, 1, metric.WithAttributes(senderKey.String(cluster),
-		attribute.String(reasonKey, failureReasons[public]), attribute.Int(statusKey, httpStatus)))
+func (t *Telemetry) refused(ctx context.Context, cluster string, public error) {
+	attrs := metric.WithAttributes(senderKey.String(cluster), attribute.String(reasonKey, failureReasons[public]))
+	t.failed.Add(ctx, 1, attrs)
 }

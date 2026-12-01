@@ -35,7 +35,7 @@ data:
         metrics:
           readers:
             - periodic:
-                interval: 60000
+                interval: {{ include "loco-control-plane.collectionIntervalMs" .Values.platformTelemetry.collectionInterval }}
                 exporter:
                   otlp:
                     protocol: http/protobuf

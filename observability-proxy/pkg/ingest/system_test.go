@@ -155,7 +155,7 @@ func TestClusterPlatformRecordsLandInTheSystemTenantAndNeverInAWorkspace(t *test
 	now := time.Now()
 	cp := newPlacedControlPlane(t)
 	captured := &capturingConsumers{}
-	service := newGatedService(captured.consumers(t), cp)
+	service, reader := newMeteredService(captured.consumers(t), cp)
 	admission, err := service.gate.Admit(t.Context(), cp.bearer())
 	if err != nil {
 		t.Fatal(err)
@@ -196,7 +196,7 @@ func TestClusterPlatformRecordsLandInTheSystemTenantAndNeverInAWorkspace(t *test
 	requireSystemTenant(t, captured.logs[0].ResourceLogs().At(0).Resource(), testClusterID)
 	requireSystemTenant(t, captured.traces[0].ResourceSpans().At(0).Resource(), testClusterID)
 	requireSystemTenant(t, captured.metrics[0].ResourceMetrics().At(0).Resource(), testClusterID)
-	got := counterValue(t, service, rejectedMetric, senderKey.String(testClusterID),
+	got := counterValue(t, reader, rejectedMetric, senderKey.String(testClusterID),
 		attribute.String(reasonKey, string(rejectPlatformTenant)))
 	if got != 3 {
 		t.Fatalf("%s{%s} = %d, want 3", rejectedMetric, rejectPlatformTenant, got)
