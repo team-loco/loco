@@ -67,6 +67,13 @@ func (f *queryFixture) insertSystemSamples(t *testing.T, metric string, sum bool
 	}
 }
 
+// singleBucket is a range of testDataAge aligned to its own length, so every sample in it falls in one
+// bucket of that interval.
+func (f *queryFixture) singleBucket() (time.Time, time.Time) {
+	start := f.start.Truncate(testDataAge)
+	return start, start.Add(testDataAge)
+}
+
 // groupValues queries one bucket per series and keys each value by its group labels joined with
 // a slash, or rest.
 func (f *queryFixture) groupValues(
@@ -119,91 +126,96 @@ func (f *queryFixture) groupValues(
 
 func TestInstallationGaugesSplitByCluster(t *testing.T) {
 	f := newQueryFixture(t)
+	start, end := f.singleBucket()
 	const metric = "k8s.node.cpu.usage"
 	f.insertSystemSamples(t, metric, false,
-		systemSample{cluster: clusterA, pod: podA, at: f.start, value: 1},
-		systemSample{cluster: clusterA, pod: podA, at: f.start.Add(time.Minute), value: 3},
-		systemSample{cluster: clusterB, pod: podB, at: f.start, value: 5},
-		systemSample{cluster: systemtenant.ControlPlaneClusterID, pod: "pod-api", at: f.start, value: 7},
+		systemSample{cluster: clusterA, pod: podA, at: start, value: 1},
+		systemSample{cluster: clusterA, pod: podA, at: start.Add(time.Minute), value: 3},
+		systemSample{cluster: clusterB, pod: podB, at: start, value: 5},
+		systemSample{cluster: systemtenant.ControlPlaneClusterID, pod: "pod-api", at: start, value: 7},
 	)
 	cluster := observabilityv1.MetricGroup_METRIC_GROUP_CLUSTER
-	assertPodValues(t, f.groupValues(t, metric, avgAggregation, cluster, 0, f.start, f.end),
+	assertPodValues(t, f.groupValues(t, metric, avgAggregation, cluster, 0, start, end),
 		map[string]float64{clusterA: 2, clusterB: 5, systemtenant.ControlPlaneClusterID: 7})
-	assertPodValues(t, f.groupValues(t, metric, maxAggregation, cluster, 0, f.start, f.end),
+	assertPodValues(t, f.groupValues(t, metric, maxAggregation, cluster, 0, start, end),
 		map[string]float64{clusterA: 3, clusterB: 5, systemtenant.ControlPlaneClusterID: 7})
 }
 
 func TestInstallationGaugesSplitByNodeWithinEachCluster(t *testing.T) {
 	f := newQueryFixture(t)
+	start, end := f.singleBucket()
 	const metric = "k8s.node.cpu.usage"
 	f.insertSystemSamples(t, metric, false,
-		systemSample{cluster: clusterA, pod: podA, at: f.start, value: 1},
-		systemSample{cluster: clusterA, pod: podA, at: f.start, value: 2, node: nodeB},
-		systemSample{cluster: clusterB, pod: podB, at: f.start, value: 5},
+		systemSample{cluster: clusterA, pod: podA, at: start, value: 1},
+		systemSample{cluster: clusterA, pod: podA, at: start, value: 2, node: nodeB},
+		systemSample{cluster: clusterB, pod: podB, at: start, value: 5},
 	)
 	assertPodValues(t,
-		f.groupValues(t, metric, maxAggregation, observabilityv1.MetricGroup_METRIC_GROUP_NODE, 0, f.start, f.end),
+		f.groupValues(t, metric, maxAggregation, observabilityv1.MetricGroup_METRIC_GROUP_NODE, 0, start, end),
 		map[string]float64{clusterA + "/" + nodeA: 1, clusterA + "/" + nodeB: 2, clusterB + "/" + nodeA: 5})
 }
 
 func TestInstallationGaugesSplitByComponent(t *testing.T) {
 	f := newQueryFixture(t)
+	start, end := f.singleBucket()
 	const metric = "go.goroutine.count"
 	f.insertSystemSamples(
 		t,
 		metric,
 		false,
-		systemSample{cluster: clusterA, pod: podA, at: f.start, value: 30},
+		systemSample{cluster: clusterA, pod: podA, at: start, value: 30},
 		systemSample{
 			cluster:   systemtenant.ControlPlaneClusterID,
 			pod:       podB,
-			at:        f.start,
+			at:        start,
 			value:     90,
 			component: apiComponent,
 		},
 	)
 	assertPodValues(t,
-		f.groupValues(t, metric, maxAggregation, observabilityv1.MetricGroup_METRIC_GROUP_COMPONENT, 0, f.start, f.end),
+		f.groupValues(t, metric, maxAggregation, observabilityv1.MetricGroup_METRIC_GROUP_COMPONENT, 0, start, end),
 		map[string]float64{"loco-controller": 30, apiComponent: 90})
 }
 
 func TestInstallationGaugesSplitByPod(t *testing.T) {
 	f := newQueryFixture(t)
+	start, end := f.singleBucket()
 	const metric = "workqueue_depth"
 	f.insertSystemSamples(t, metric, false,
-		systemSample{cluster: clusterA, pod: "leader", at: f.start, value: 4},
-		systemSample{cluster: clusterA, pod: "standby", at: f.start, value: 0},
-		systemSample{cluster: clusterB, pod: "leader", at: f.start, value: 9},
+		systemSample{cluster: clusterA, pod: "leader", at: start, value: 4},
+		systemSample{cluster: clusterA, pod: "standby", at: start, value: 0},
+		systemSample{cluster: clusterB, pod: "leader", at: start, value: 9},
 	)
 	assertPodValues(t,
-		f.groupValues(t, metric, maxAggregation, observabilityv1.MetricGroup_METRIC_GROUP_POD, 0, f.start, f.end),
+		f.groupValues(t, metric, maxAggregation, observabilityv1.MetricGroup_METRIC_GROUP_POD, 0, start, end),
 		map[string]float64{clusterA + "/leader": 4, clusterA + "/standby": 0, clusterB + "/leader": 9})
 }
 
 func TestInstallationGaugesKeepTopGroupsAndFoldTheRest(t *testing.T) {
 	f := newQueryFixture(t)
+	start, end := f.singleBucket()
 	const metric = "k8s.node.cpu.usage"
 	f.insertSystemSamples(t, metric, false,
-		systemSample{cluster: clusterA, pod: podA, at: f.start, value: 1},
-		systemSample{cluster: clusterB, pod: podB, at: f.start, value: 3},
-		systemSample{cluster: clusterB, pod: podB, at: f.start.Add(time.Minute), value: 3},
-		systemSample{cluster: clusterC, pod: podC, at: f.start, value: 6},
-		systemSample{cluster: clusterD, pod: "pod-d", at: f.start, value: 2},
-		systemSample{cluster: clusterD, pod: "pod-d", at: f.start.Add(time.Minute), value: 10},
+		systemSample{cluster: clusterA, pod: podA, at: start, value: 1},
+		systemSample{cluster: clusterB, pod: podB, at: start, value: 3},
+		systemSample{cluster: clusterB, pod: podB, at: start.Add(time.Minute), value: 3},
+		systemSample{cluster: clusterC, pod: podC, at: start, value: 6},
+		systemSample{cluster: clusterD, pod: "pod-d", at: start, value: 2},
+		systemSample{cluster: clusterD, pod: "pod-d", at: start.Add(time.Minute), value: 10},
 	)
 	cluster := observabilityv1.MetricGroup_METRIC_GROUP_CLUSTER
 	// Ranked by the aggregate over the range: avg d=6, c=6, b=3, a=1; max d=10, c=6, b=3, a=1.
-	assertPodValues(t, f.groupValues(t, metric, avgAggregation, cluster, 2, f.start, f.end),
+	assertPodValues(t, f.groupValues(t, metric, avgAggregation, cluster, 2, start, end),
 		map[string]float64{clusterC: 6, clusterD: 6, restGroup: (1.0 + 3 + 3) / 3})
-	assertPodValues(t, f.groupValues(t, metric, maxAggregation, cluster, 1, f.start, f.end),
+	assertPodValues(t, f.groupValues(t, metric, maxAggregation, cluster, 1, start, end),
 		map[string]float64{clusterD: 10, restGroup: 6})
-	assertPodValues(t, f.groupValues(t, metric, maxAggregation, cluster, 4, f.start, f.end),
+	assertPodValues(t, f.groupValues(t, metric, maxAggregation, cluster, 4, start, end),
 		map[string]float64{clusterA: 1, clusterB: 3, clusterC: 6, clusterD: 10})
 	// min keeps the lowest minimums: a=1, d=2.
-	assertPodValues(t, f.groupValues(t, metric, "min", cluster, 2, f.start, f.end),
+	assertPodValues(t, f.groupValues(t, metric, "min", cluster, 2, start, end),
 		map[string]float64{clusterA: 1, clusterD: 2, restGroup: 3})
 	// Gauge percentiles fold the rest over its raw values: the median of 1, 3, 3, 2 and 10.
-	assertPodValues(t, f.groupValues(t, metric, "p50", cluster, 1, f.start, f.end),
+	assertPodValues(t, f.groupValues(t, metric, "p50", cluster, 1, start, end),
 		map[string]float64{clusterC: 6, restGroup: 3})
 }
 
