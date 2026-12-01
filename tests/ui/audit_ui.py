@@ -246,23 +246,6 @@ VALUES('workspace.created','{org}','{shared}','system','none',jsonb_build_object
         page.get_by_role("button", name="Live", exact=True).click()
     assert event_stream_input(resumed.value).get("cursor") == paused_cursor
     expect(events).to_contain_text("paused audit update", timeout=15000)
-    # A refused live subscription leaves history visible and offers an explicit reconnect.
-    stream_url = "**/loco.audit.v1.AuditService/StreamAudit"
-    page.route(
-        stream_url,
-        lambda route: route.fulfill(
-            status=403,
-            json={"code": "permission_denied", "message": "Audit stream refused"},
-        ),
-    )
-    page.reload()
-    notice = page.get_by_role("status").filter(has_text="Live updates disconnected")
-    expect(notice).to_contain_text("HTTP 403")
-    expect(events).to_contain_text("paused audit update")
-    page.unroute(stream_url)
-    with page.expect_request(lambda request: request.url.endswith("/StreamAudit")):
-        notice.get_by_role("button", name="Reconnect", exact=True).click()
-    expect(notice).to_have_count(0)
     page.get_by_role("button", name="Pause", exact=True).click()
     expect(page).not_to_have_url(re.compile(r"[?&]live="))
 

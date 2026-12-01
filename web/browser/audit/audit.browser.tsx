@@ -108,9 +108,11 @@ test("drawer wraps and copies JSON, navigates records and closes its menu before
 	const wrap = drawer().getByRole("button", { name: "Wrap lines", exact: true });
 	await expect.element(wrap).toHaveAttribute("aria-pressed", "true");
 	await wrap.click();
+	await expect.element(wrap).toHaveAttribute("aria-pressed", "false");
 	await userEvent.keyboard(" ");
 	await expect.element(wrap).toHaveAttribute("aria-pressed", "true");
-	await drawer().getByRole("button", { name: "Copy JSON", exact: true }).click();
+	drawer().getByRole("button", { name: "Copy JSON", exact: true }).element().focus();
+	await userEvent.keyboard("{Enter}");
 	expect(JSON.parse(copy.mock.lastCall![0])).toMatchObject({ action: "resource.created", requestId: "request-0" });
 	await expect.element(drawer().getByRole("button", { name: "Newer", exact: true })).toBeDisabled();
 	await drawer().getByRole("button", { name: "More for this event" }).click();
@@ -166,6 +168,9 @@ test("denied records expose repeat count and credentials, and changed fields ret
 	await denied.click();
 	for (const text of ["needs workspace admin", "203.0.113.7", "loco-cli/1.4"])
 		await expect.element(drawer().getByText(text, { exact: true })).toBeVisible();
+	await expect
+		.element(page.elementLocator(drawer().getByText("Outcome", { exact: true }).element().nextElementSibling!))
+		.toHaveTextContent("Denied ×11 needs workspace admin");
 	await expect.element(drawer().getByRole("button", { name: /^Changes \(/ })).not.toBeInTheDocument();
 	await userEvent.keyboard("{Escape}");
 	const scaled = row("Scaled a resource");
@@ -249,9 +254,25 @@ test("suggestions count values, quote actor names and incomplete terms send no h
 	const count = api.requests(AuditService, "listAudit").length;
 	await search.click();
 	await userEvent.keyboard("@type:secret.set");
+	await new Promise<void>((resolve) =>
+		requestAnimationFrame(() =>
+			requestAnimationFrame(() => {
+				resolve();
+			}),
+		),
+	);
 	expect(api.requests(AuditService, "listAudit")).toHaveLength(count);
 	await userEvent.keyboard("{Enter}{Escape}");
 	await expect.poll(() => api.requests(AuditService, "listAudit").at(-1)?.query).toBe("@type:secret.set");
+	expect([
+		...new Set(
+			api
+				.requests(AuditService, "listAudit")
+				.slice(count)
+				.filter((r) => !r.includeFacets)
+				.map((r) => r.query),
+		),
+	]).toEqual(["@type:secret.set"]);
 });
 
 function syntaxError(query: string) {
@@ -370,4 +391,28 @@ test("a rejected query restored from a link highlights the same bad term", async
 	await expect.element(page.getByRole("alert")).toMatchTextContent("unknown field @wrong");
 	expect(page.getByRole("alert").element().querySelector("mark")?.textContent).toBe("@wrong:value");
 	await expect.poll(() => document.documentElement.scrollWidth).toBeLessThanOrEqual(innerWidth);
+});
+
+test("a refused audit stream preserves history and reconnects explicitly", async () => {
+	const api = auditApi();
+	const held = api.hold<{ records: typeof records; cursor: string }>();
+	let refused = true;
+	api.on(AuditService, {
+		listAudit: () => ({ records, streamCursor: "audit-cursor" }),
+		async *streamAudit() {
+			if (refused) throw new ConnectError("HTTP 403: Audit stream refused", Code.PermissionDenied);
+			yield { records: [], cursor: "audit-cursor" };
+			yield await held.response;
+		},
+	});
+	await setup(api, "?live=1");
+	const notice = page.getByRole("status").filter({ hasText: "Live updates disconnected" });
+	await expect.element(notice).toMatchTextContent("HTTP 403");
+	await expect.element(row("Created a resource")).toHaveLength(2);
+	const count = api.requests(AuditService, "streamAudit").length;
+	refused = false;
+	await notice.getByRole("button", { name: "Reconnect", exact: true }).click();
+	await expect.poll(() => api.requests(AuditService, "streamAudit").length).toBeGreaterThan(count);
+	await expect.element(notice).not.toBeInTheDocument();
+	await expect.element(row("Created a resource")).toHaveLength(2);
 });
