@@ -121,7 +121,7 @@ func (a *Agent) syncLoop(ctx context.Context) error {
 		cancel()
 		closeStream(ctx, stream)
 		workers.Wait()
-		a.stats.connected.Store(false)
+		a.stats.connected.Store(0)
 		a.stats.queues.Store(nil)
 		a.stats.heartbeatsLost.Add(session.heartbeats.Load())
 	}()
@@ -156,7 +156,7 @@ func (a *Agent) syncLoop(ctx context.Context) error {
 		case err := <-recvErr:
 			return fmt.Errorf("receive sync message: %w", err)
 		case msg := <-received:
-			a.stats.connected.Store(true)
+			a.stats.connected.Store(1)
 			if keep := msg.GetKeepWorkspaces(); keep != nil {
 				if err := a.applier.KeepWorkspaces(streamCtx, keep.GetWorkspaceIds()); err != nil {
 					return fmt.Errorf("keep workspaces: %w", err)

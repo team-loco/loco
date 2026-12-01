@@ -14,7 +14,7 @@ const meterName = "github.com/team-loco/loco/agent"
 
 // agentStats holds what the agent's own metrics report; its zero value records with no meter attached.
 type agentStats struct {
-	connected         atomic.Bool
+	connected         atomic.Int64
 	reconnects        atomic.Int64
 	applySuccesses    atomic.Int64
 	applyFailures     atomic.Int64
@@ -73,7 +73,7 @@ func (s *agentStats) register(meter metric.Meter) error {
 			"loco.agent.sync.connected",
 			"1 while the sync stream is open and the API has answered on it.",
 			"1",
-			s.connectedValue,
+			s.connected.Load,
 		},
 		{"loco.agent.sync.outbound.depth", "Messages waiting in the sync stream's outbound buffer.", "{message}",
 			s.outboundDepth},
@@ -94,13 +94,6 @@ func observe(value func() int64) metric.Int64Callback {
 		o.Observe(value())
 		return nil
 	}
-}
-
-func (s *agentStats) connectedValue() int64 {
-	if s.connected.Load() {
-		return 1
-	}
-	return 0
 }
 
 // outboundDepth is the open stream's outbound buffer length, or 0 while no stream is open.

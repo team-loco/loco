@@ -19,7 +19,7 @@ func TestReadinessAnswersOnceStarted(t *testing.T) {
 		{true, http.StatusOK},
 	} {
 		ready.Store(c.ready)
-		request, err := http.NewRequestWithContext(t.Context(), http.MethodGet, server.URL+readinessPath, nil)
+		request, err := http.NewRequestWithContext(t.Context(), http.MethodGet, server.URL+"/readyz", nil)
 		if err != nil {
 			t.Fatal(err)
 		}
