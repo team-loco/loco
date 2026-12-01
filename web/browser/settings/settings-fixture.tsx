@@ -1,3 +1,5 @@
+import { expect } from "vitest";
+import { page } from "vitest/browser";
 import { create } from "@bufbuild/protobuf";
 import { Code, ConnectError } from "@connectrpc/connect";
 import { EnvironmentService } from "@gen/loco/environment/v1/environment_pb";
@@ -228,4 +230,11 @@ export async function renderResource(fixture: SettingsFixture) {
 			path: "/org/:orgId/wks/:workspaceId/resource/:resourceId",
 		},
 	);
+}
+
+export const field = (name: string) => page.getByRole("textbox", { name, exact: true });
+export const discard = () => page.getByRole("button", { name: "Discard", exact: true });
+export async function saveAndWait() {
+	await page.getByRole("button", { name: "Save & redeploy", exact: true }).click();
+	await expect.element(discard()).not.toBeInTheDocument();
 }

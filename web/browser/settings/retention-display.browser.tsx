@@ -12,58 +12,10 @@ import { WorkspaceService } from "@gen/loco/workspace/v1/workspace_pb";
 import { TokenService, EntityType, Scope } from "@gen/loco/token/v1/token_pb";
 import { FakeApi, renderApp } from "../fixture";
 
-for (const narrow of [false, true]) {
-	test(`install retention is readable with cleanup disabled (${narrow ? "phone" : "desktop"})`, async () => {
-		await page.viewport(narrow ? 390 : 1280, narrow ? 844 : 900);
-		const api: FakeApi = new FakeApi()
-			.on(ConfigService, {
-				getConfig: () => ({ historyRetention: { buildImagesPerResource: 0, events: { seconds: 7776000n } } }),
-			})
-			.on(OrgService, {
-				getOrg: () => ({ organization: create(OrganizationSchema, { id: "org-1", name: "Acme" }) }),
-				getOrgLimits: () => ({ limits: create(OrgLimitsSchema, { limits: { expiredTokenRetentionDays: 30 } }) }),
-				listOrgPeople: () => ({}),
-				listOrgMembers: () => ({}),
-			})
-			.on(UserService, { whoAmI: () => ({ user: { id: "user-1", email: "tester@example.test" } }) })
-			.on(TokenService, { getScopes: () => ({ scopes: [{ entityType: EntityType.SYSTEM, scope: Scope.ADMIN }] }) })
-			.on(WorkspaceService, { listOrgWorkspaces: () => ({ workspaces: [] }) });
-		await renderApp(
-			<AuthProvider>
-				<ThemeProvider>
-					<ContextProvider>
-						<Settings />
-					</ContextProvider>
-				</ThemeProvider>
-			</AuthProvider>,
-			{ api, route: "/org/org-1/settings?scope=org", path: "/org/:orgId/settings" },
-		);
-		const images = page.getByRole("row").filter({ has: page.getByRole("cell", { name: "Build images", exact: true }) });
-		const events = page
-			.getByRole("row")
-			.filter({ has: page.getByRole("cell", { name: "Events and webhook deliveries", exact: true }) });
-		const tokens = page
-			.getByRole("row")
-			.filter({ has: page.getByRole("cell", { name: "Expired API tokens", exact: true }) });
-		await expect.element(images.getByRole("cell").last()).toMatchTextContent(/^Cleanup disabled$/);
-		await expect.element(events.getByRole("cell").last()).toMatchTextContent(/^90 days$/);
-		await expect.element(tokens.getByRole("cell").last()).toMatchTextContent(/^30 days$/);
-		await expect.element(images.getByText("Raised", { exact: true })).not.toBeInTheDocument();
-		if (narrow) {
-			const value = events.getByRole("cell").last().element();
-			value.scrollIntoView();
-			const table = value.closest('[data-slot="data-table"]');
-			expect(table?.scrollLeft).toBeGreaterThan(0);
-			expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(innerWidth);
-			await expect.element(events.getByRole("cell").last()).toBeInViewport();
-		}
-	});
-}
-
-test("custom image counts and fractional retention days display without an override marker", async () => {
-	const api: FakeApi = new FakeApi()
+async function renderLimits(buildImagesPerResource = 0, seconds = 7776000n) {
+	const api = new FakeApi()
 		.on(ConfigService, {
-			getConfig: () => ({ historyRetention: { buildImagesPerResource: 7, events: { seconds: 129600n } } }),
+			getConfig: () => ({ historyRetention: { buildImagesPerResource, events: { seconds } } }),
 		})
 		.on(OrgService, {
 			getOrg: () => ({ organization: create(OrganizationSchema, { id: "org-1", name: "Acme" }) }),
@@ -84,24 +36,42 @@ test("custom image counts and fractional retention days display without an overr
 		</AuthProvider>,
 		{ api, route: "/org/org-1/settings?scope=org", path: "/org/:orgId/settings" },
 	);
-	await expect
-		.element(
-			page
-				.getByRole("row")
-				.filter({ has: page.getByRole("cell", { name: "Build images", exact: true }) })
-				.getByRole("cell")
-				.last(),
-		)
-		.toMatchTextContent(/^7$/);
-	await expect
-		.element(
-			page
-				.getByRole("row")
-				.filter({ has: page.getByRole("cell", { name: "Events and webhook deliveries", exact: true }) })
-				.getByRole("cell")
-				.last(),
-		)
-		.toMatchTextContent(/^1\.5 days$/);
+}
+
+function retentionValue(label: string) {
+	return page
+		.getByRole("region", { name: "Limits", exact: true })
+		.getByRole("row")
+		.filter({ has: page.getByRole("cell", { name: label, exact: true }) })
+		.getByRole("cell")
+		.last();
+}
+
+for (const narrow of [false, true]) {
+	test(`install retention is readable with cleanup disabled (${narrow ? "phone" : "desktop"})`, async () => {
+		await page.viewport(narrow ? 390 : 1280, narrow ? 844 : 900);
+		await renderLimits();
+		await expect.element(retentionValue("Build images")).toMatchTextContent(/^Cleanup disabled$/);
+		await expect.element(retentionValue("Events and webhook deliveries")).toMatchTextContent(/^90 days$/);
+		await expect.element(retentionValue("Expired API tokens")).toMatchTextContent(/^30 days$/);
+		await expect
+			.element(page.getByRole("region", { name: "Limits", exact: true }).getByText("Raised", { exact: true }))
+			.not.toBeInTheDocument();
+		if (narrow) {
+			const value = retentionValue("Events and webhook deliveries").element();
+			value.scrollIntoView();
+			const table = value.closest('[data-slot="data-table"]');
+			expect(table?.scrollLeft).toBeGreaterThan(0);
+			expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(innerWidth);
+			await expect.element(value).toBeInViewport();
+		}
+	});
+}
+
+test("custom image counts and fractional retention days display without an override marker", async () => {
+	await renderLimits(7, 129600n);
+	await expect.element(retentionValue("Build images")).toMatchTextContent(/^7$/);
+	await expect.element(retentionValue("Events and webhook deliveries")).toMatchTextContent(/^1\.5 days$/);
 	await expect
 		.element(page.getByRole("region", { name: "Limits", exact: true }).getByText("Raised", { exact: true }))
 		.not.toBeInTheDocument();

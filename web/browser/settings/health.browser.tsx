@@ -2,17 +2,21 @@ import { expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { DeploymentService } from "@gen/loco/deployment/v1/deployment_pb";
 import { ResourceService } from "@gen/loco/resource/v1/resource_pb";
-import { CHECK, DEFAULTS, EAST, WEST, renderSettings, renderResource, settingsFixture } from "./settings-fixture";
+import {
+	CHECK,
+	DEFAULTS,
+	EAST,
+	WEST,
+	renderSettings,
+	renderResource,
+	settingsFixture,
+	field,
+	discard,
+	saveAndWait,
+} from "./settings-fixture";
 
 const toggle = () => page.getByRole("switch", { name: "Health check", exact: true });
-const field = (name: string) => page.getByRole("textbox", { name, exact: true });
-const discard = () => page.getByRole("button", { name: "Discard", exact: true });
 const save = () => page.getByRole("button", { name: "Save & redeploy", exact: true });
-async function saved() {
-	await save().click();
-	await expect.element(discard()).not.toBeInTheDocument();
-}
-
 test("health errors update while typing and prevent deployment until corrected", async () => {
 	const { api } = await renderSettings();
 	await expect.element(toggle()).toBeChecked();
@@ -40,7 +44,7 @@ test("health errors update while typing and prevent deployment until corrected",
 	expect(api.requests(DeploymentService, "createDeployment")).toEqual([]);
 	await field("Timeout").fill("6");
 	await expect.element(save()).toBeEnabled();
-	await saved();
+	await saveAndWait();
 	expect(api.requests(DeploymentService, "createDeployment")[0]?.spec?.spec).toMatchObject({
 		case: "service",
 		value: { healthCheck: { path: "/ready", timeoutSeconds: 6 } },
@@ -54,7 +58,7 @@ test("disabling health sends explicit removal and adopts the server's replacemen
 	await toggle().click();
 	await expect.element(field("Path")).not.toBeInTheDocument();
 	await expect.element(page.getByText("Remove health check", { exact: true })).toBeVisible();
-	await saved();
+	await saveAndWait();
 	const [request] = fixture.api.requests(DeploymentService, "createDeployment");
 	expect(request?.removeHealthCheck).toBe(true);
 	expect(request?.spec?.spec.case === "service" ? request.spec.spec.value.healthCheck : null).toBeUndefined();
@@ -88,7 +92,7 @@ test("enabling health uses configured defaults including startup delay and can b
 	await expect.element(discard()).not.toBeInTheDocument();
 	await toggle().click();
 	await expect.element(page.getByText("Add health check", { exact: true })).toBeVisible();
-	await saved();
+	await saveAndWait();
 	const [request] = api.requests(DeploymentService, "createDeployment");
 	expect(request?.removeHealthCheck).toBe(false);
 	expect(request?.spec?.spec).toMatchObject({ case: "service", value: { healthCheck: DEFAULTS.healthCheck } });
@@ -151,7 +155,7 @@ test("toggling mixed health off and on preserves each region's check in a port-o
 	await toggle().click();
 	await expect.element(discard()).not.toBeInTheDocument();
 	await field("Port").fill("9090");
-	await saved();
+	await saveAndWait();
 	const requests = fixture.api.requests(DeploymentService, "createDeployment");
 	expect(requests.map((request) => request.regions)).toEqual([[WEST], [EAST]]);
 	for (const request of requests) {
@@ -165,12 +169,12 @@ test("toggling mixed health off and on preserves each region's check in a port-o
 test("removing the final check stays removed during a later unrelated save", async () => {
 	const { api } = await renderSettings();
 	await toggle().click();
-	await saved();
+	await saveAndWait();
 	expect(api.requests(DeploymentService, "createDeployment")[0]?.removeHealthCheck).toBe(true);
 	await expect.element(toggle()).not.toBeChecked();
 	await expect.element(field("Path")).not.toBeInTheDocument();
 	await field("Port").fill("9090");
-	await saved();
+	await saveAndWait();
 	const request = api.requests(DeploymentService, "createDeployment")[1];
 	expect(request?.spec?.spec.case === "service" ? request.spec.spec.value.healthCheck : null).toBeUndefined();
 	await expect.element(toggle()).not.toBeChecked();

@@ -2,7 +2,7 @@ import { expect, test } from "vitest";
 import { page } from "vitest/browser";
 import { DeploymentService } from "@gen/loco/deployment/v1/deployment_pb";
 import { DomainService } from "@gen/loco/domain/v1/domain_pb";
-import { renderSettings, settingsFixture } from "./settings-fixture";
+import { discard, renderSettings, settingsFixture } from "./settings-fixture";
 
 test("making a public resource internal requires confirmation and cancellation keeps the edit", async () => {
 	const { api } = await renderSettings(settingsFixture({ publicAccess: true }));
@@ -22,7 +22,7 @@ test("making a public resource internal requires confirmation and cancellation k
 	await expect.element(toggle).not.toBeChecked();
 	await save.click();
 	await dialog.getByRole("button", { name: "Remove domain and save", exact: true }).click();
-	await expect.element(page.getByRole("button", { name: "Discard", exact: true })).not.toBeInTheDocument();
+	await expect.element(discard()).not.toBeInTheDocument();
 	expect(api.requests(DomainService, "deleteResourceDomain")).toMatchObject([{ domainId: "dom-1" }]);
 	expect(api.requests(DeploymentService, "createDeployment")).toHaveLength(1);
 });

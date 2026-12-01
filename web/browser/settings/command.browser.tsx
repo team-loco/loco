@@ -1,22 +1,18 @@
 import { create } from "@bufbuild/protobuf";
 import { expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
-import {
-	DeploymentSchema,
-	DeploymentSpecSchema,
-	DeploymentService,
-	BuildSourceSchema,
-	CronDeploymentSpecSchema,
-} from "@gen/loco/deployment/v1/deployment_pb";
+import { DeploymentService, CronDeploymentSpecSchema } from "@gen/loco/deployment/v1/deployment_pb";
 import { ResourceType, ResourceSpecSchema } from "@gen/loco/resource/v1/resource_pb";
-import { DIGEST, WEST, renderSettings, renderResource, settingsFixture } from "./settings-fixture";
-
-const field = (name: string) => page.getByRole("textbox", { name, exact: true });
-const discard = () => page.getByRole("button", { name: "Discard", exact: true });
-async function save() {
-	await page.getByRole("button", { name: "Save & redeploy", exact: true }).click();
-	await expect.element(discard()).not.toBeInTheDocument();
-}
+import {
+	DIGEST,
+	WEST,
+	renderSettings,
+	renderResource,
+	settingsFixture,
+	field,
+	discard,
+	saveAndWait,
+} from "./settings-fixture";
 
 test("command overrides save as entries, reconcile from the snapshot, revert and clear", async () => {
 	const { api } = await renderSettings(settingsFixture({ command: true }));
@@ -31,7 +27,7 @@ test("command overrides save as entries, reconcile from the snapshot, revert and
 	await expect.element(page.getByText("Replaces the image CMD")).not.toBeInTheDocument();
 	await field("Arguments").fill("-listen=:8080\n\n-text=hello, world\n");
 	await expect.element(page.getByText("2 unsaved changes", { exact: true })).toBeVisible();
-	await save();
+	await saveAndWait();
 	const [sent] = api.requests(DeploymentService, "createDeployment");
 	expect(sent?.spec?.spec).toMatchObject({
 		case: "service",
@@ -45,7 +41,7 @@ test("command overrides save as entries, reconcile from the snapshot, revert and
 	await expect.element(discard()).not.toBeInTheDocument();
 	await field("Command").fill("");
 	await field("Arguments").fill("");
-	await save();
+	await saveAndWait();
 	expect(api.requests(DeploymentService, "createDeployment")[1]?.spec?.spec).toMatchObject({
 		case: "service",
 		value: { command: [], args: [] },
@@ -63,7 +59,7 @@ test("editing a pinned tag hides the pin and reconciles image command defaults a
 	await tag.fill("2");
 	await expect.element(image.getByText(/Pinned to/)).not.toBeInTheDocument();
 	await expect.element(field("Command")).toHaveAttribute("placeholder", "/edited/start");
-	await save();
+	await saveAndWait();
 	expect(api.requests(DeploymentService, "createDeployment")[0]?.spec?.spec).toMatchObject({
 		case: "service",
 		value: { build: { image: "registry.example.com/echo:2" } },
@@ -89,7 +85,7 @@ test("the saved command and arguments open through the resource page's spec acti
 	await renderResource(fixture);
 	await field("Command").fill("/http-echo");
 	await field("Arguments").fill("-listen=:8080\n-text=hello, world");
-	await save();
+	await saveAndWait();
 	expect(fixture.api.requests(DeploymentService, "createDeployment")).toMatchObject([
 		{
 			spec: {
@@ -110,16 +106,10 @@ test("the saved command and arguments open through the resource page's spec acti
 
 test("cron settings use stored image command defaults without creating overrides", async () => {
 	const fixture = settingsFixture();
-	const build = create(BuildSourceSchema, {
-		type: "image",
-		image: "registry.example.com/backup:1",
-		entrypoint: ["/stored/start"],
-		cmd: ["--name=hello world", "--port=8080"],
-	});
 	fixture.state.resource.type = ResourceType.CRON;
 	const configuration = fixture.state.resource.environments[0];
-	const deployment = fixture.state.deployments[0];
-	if (configuration === undefined || deployment === undefined) throw new Error("Missing cron fixture");
+	const spec = fixture.state.deployments[0]?.spec;
+	if (configuration === undefined || spec?.spec.case !== "service") throw new Error("Missing cron fixture");
 	configuration.spec = create(ResourceSpecSchema, {
 		spec: {
 			case: "cron",
@@ -131,26 +121,19 @@ test("cron settings use stored image command defaults without creating overrides
 			},
 		},
 	});
-	const cronDeployment = create(DeploymentSchema, {
-		id: deployment.id,
-		resourceId: deployment.resourceId,
-		environmentId: deployment.environmentId,
-		status: deployment.status,
-		placements: deployment.placements,
-		spec: create(DeploymentSpecSchema, {
-			spec: {
-				case: "cron",
-				value: create(CronDeploymentSpecSchema, {
-					build,
-					schedule: "0 3 * * *",
-					timeoutSeconds: 300,
-					observability: { injectOtel: true },
-					regions: { [WEST]: { cpu: "100m", memory: "128Mi" } },
-				}),
-			},
+	const build = spec.spec.value.build;
+	if (build === undefined) throw new Error("Missing cron image fixture");
+	build.image = "registry.example.com/backup:1";
+	spec.spec = {
+		case: "cron",
+		value: create(CronDeploymentSpecSchema, {
+			build,
+			schedule: "0 3 * * *",
+			timeoutSeconds: 300,
+			observability: { injectOtel: true },
+			regions: { [WEST]: { cpu: "100m", memory: "128Mi" } },
 		}),
-	});
-	fixture.state.deployments = [cronDeployment];
+	};
 	await renderResource(fixture);
 	await expect.element(field("Command")).toHaveAttribute("placeholder", "/stored/start");
 	await expect.element(field("Arguments")).toHaveAttribute("placeholder", "--name=hello world\n--port=8080");
