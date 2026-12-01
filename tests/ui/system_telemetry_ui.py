@@ -326,9 +326,11 @@ with session(repo / "tests/ui/out/system-telemetry") as browser:
     ):
         expect(page.get_by_role("heading", name=group, exact=True)).to_be_visible()
     expect(page.get_by_role("region", name="Reconciles")).to_have_count(2)
+    # Every component charts memory; the proxy's two-container pod has no single limit to draw.
     expect(
         page.get_by_role("region", name="Memory vs limit", exact=True)
-    ).to_have_count(5)
+    ).to_have_count(4)
+    expect(page.get_by_role("region", name="Memory", exact=True)).to_have_count(1)
     expect(page.get_by_role("region", name="Node CPU in use")).to_be_visible()
     node_cpu = [
         m

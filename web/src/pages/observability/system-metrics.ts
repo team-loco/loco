@@ -62,26 +62,39 @@ const peak = (key: string, title: string, metric: string, noun: string): SystemC
 
 const MEBIBYTE = 2 ** 20;
 
-const CPU_VS_LIMIT: SystemChart = {
+const CPU_USAGE: SystemChart = {
 	key: "cpu",
-	title: "CPU vs limit",
+	title: "CPU",
 	metric: "k8s.pod.cpu.usage",
 	aggregation: "avg",
 	unit: " vCPU",
-	noun: "in use, dashed limit",
+	noun: "in use",
 	format: (value) => formatCpu(value * 1000),
+};
+
+const MEMORY_USAGE: SystemChart = {
+	key: "memory",
+	title: "Memory",
+	metric: "k8s.pod.memory.working_set",
+	aggregation: "avg",
+	unit: " Mi",
+	noun: "working set",
+	format: formatMemory,
+	scale: 1 / MEBIBYTE,
+};
+
+/** Usage against the container limit, for components whose pods run one container. */
+const CPU_VS_LIMIT: SystemChart = {
+	...CPU_USAGE,
+	title: "CPU vs limit",
+	noun: "in use, dashed limit",
 	ceiling: { metric: "k8s.container.cpu_limit", name: "Limit" },
 };
 
 const MEMORY_VS_LIMIT: SystemChart = {
-	key: "memory",
+	...MEMORY_USAGE,
 	title: "Memory vs limit",
-	metric: "k8s.pod.memory.working_set",
-	aggregation: "avg",
-	unit: " Mi",
 	noun: "working set, dashed limit",
-	format: formatMemory,
-	scale: 1 / MEBIBYTE,
 	ceiling: { metric: "k8s.container.memory_limit", name: "Limit" },
 };
 
@@ -95,18 +108,15 @@ export const SERVER_FAULT_CODES = [
 	"DATA_LOSS",
 ];
 
+const RESTARTS = peak("restarts", "Restarts", "k8s.container.restarts", "restarts");
+
 const REPLICAS: SystemChart = {
 	...peak("replicas", "Replicas", "k8s.deployment.available", "available"),
 	split: MetricGroup.CLUSTER,
 };
 
 /** How close a component runs to its ceilings: each pod's use against its limits, its restarts, and replicas per cluster. */
-const HEADROOM: SystemChart[] = [
-	CPU_VS_LIMIT,
-	MEMORY_VS_LIMIT,
-	peak("restarts", "Restarts", "k8s.container.restarts", "restarts"),
-	REPLICAS,
-];
+const HEADROOM: SystemChart[] = [CPU_VS_LIMIT, MEMORY_VS_LIMIT, RESTARTS, REPLICAS];
 
 function controller(key: string, title: string, component: string): SystemGroup {
 	return {
@@ -152,8 +162,11 @@ export const SYSTEM_GROUPS: SystemGroup[] = [
 		title: "Observability proxy",
 		component: "loco-obs-proxy",
 		split: MetricGroup.POD,
+		// Its pod also runs the gateway tracing collector, so no one container's limit bounds the pod's usage.
 		charts: [
-			...HEADROOM.filter((chart) => chart !== REPLICAS),
+			CPU_USAGE,
+			MEMORY_USAGE,
+			RESTARTS,
 			{ ...REPLICAS, ceiling: { metric: "k8s.hpa.max_replicas", name: "Autoscaler maximum" } },
 		],
 	},
