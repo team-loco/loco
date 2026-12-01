@@ -115,6 +115,13 @@ func TestOrgStorageLeavesPurgedDiskUnattributed(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(reader.Close)
+	empty, err := reader.OrgStorage(t.Context(), 5)
+	if err != nil {
+		t.Fatalf("empty database: %v", err)
+	}
+	if len(empty.GetOrgs()) != 0 {
+		t.Fatalf("empty database lists %v", empty.GetOrgs())
+	}
 	logs, err := db.Admin.PrepareBatch(
 		t.Context(),
 		"INSERT INTO "+db.Name+".otel_logs (Timestamp, Body, ResourceAttributes)",
