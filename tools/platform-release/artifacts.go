@@ -323,15 +323,15 @@ func (t *tool) pullUpstream(directory, name, settingsPath, version string) (arti
 	if !ok {
 		return artifact{}, fmt.Errorf("%s repository must be a string", settingsPath)
 	}
-	if err := downloadretry.Do(t.ctx, chart, func() error {
-		_, err := t.run(
+	err = downloadretry.Do(t.ctx, chart, func() error {
+		_, pullErr := t.run(
 			"helm", "pull", chart, "--repo", repository, "--version", version, "--destination", directory,
 		)
-		return err
-	}); err != nil {
+		return pullErr
+	})
+	if err != nil {
 		return artifact{}, err
 	}
-
 	data, err := os.ReadFile(filepath.Join(directory, chart+"-"+version+".tgz"))
 	if err != nil {
 		return artifact{}, err
