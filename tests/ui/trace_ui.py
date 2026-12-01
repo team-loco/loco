@@ -2021,7 +2021,9 @@ with session(out) as browser:
         heights.append(int(resizer.get_attribute("aria-valuenow")))
         sizes.append(panel.bounding_box()["height"])
     assert heights[0] > heights[1] > heights[2] == 192, heights
-    assert sizes[0] > sizes[1], sizes
+    # The panel's measured height follows the drag, down to the separator's minimum.
+    assert abs(sizes[1] - (sizes[0] - 100)) <= 1, sizes
+    assert abs(sizes[2] - 192) <= 1, sizes
     log_list.evaluate("l => {l.scrollTop = 0}")
     flame.locator("[data-span-id]").first.hover()
     page.mouse.wheel(0, -250)

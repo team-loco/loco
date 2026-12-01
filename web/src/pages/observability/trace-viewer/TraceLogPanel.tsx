@@ -83,8 +83,7 @@ export function TraceLogPanel({
 			aria-label="Trace bottom panel"
 			className={cn(
 				"tv-bottom relative flex min-h-[192px] shrink-0 flex-col border-t border-line bg-background",
-				!collapsed &&
-					"h-(--panel-h) min-[1100px]:h-auto min-[1100px]:grow min-[1100px]:basis-[min(var(--panel-h),65%)]",
+				!collapsed && "h-(--panel-h) min-[1100px]:h-auto min-[1100px]:basis-[min(var(--panel-h),65%)]",
 			)}
 			style={{ "--panel-h": `${String(height)}px` } as CSSProperties}
 		>

@@ -110,7 +110,7 @@ export function TraceLogs({
 			className="flex min-w-0 flex-col min-[1100px]:grid min-[1100px]:min-h-0 min-[1100px]:flex-1 min-[1100px]:grid-cols-[minmax(0,1fr)_var(--trace-details-width)]"
 		>
 			<div className="flex min-h-0 min-w-0 flex-col">
-				<div className="flex min-w-0 shrink-0 flex-col pr-5 pb-5 pl-6 min-[1100px]:min-h-0 min-[1100px]:shrink min-[1100px]:pb-0">
+				<div className="flex min-w-0 shrink-0 flex-col pr-5 pb-5 pl-6 min-[1100px]:min-h-0 min-[1100px]:shrink min-[1100px]:grow min-[1100px]:pb-0">
 					<TracePlot
 						trace={trace}
 						selected={selected}
