@@ -17,6 +17,7 @@ const (
 	testWorkspaceID          = "01a11886-e710-7fc9-a6e9-5e0c367f2cd0"
 	testEnvironmentID        = "66666666-7777-8888-9999-000000000000"
 	testWorkspaceAggregation = "max"
+	avgAggregation           = "avg"
 	testTracePageSize        = 200
 	malformedID              = "invalid"
 )
@@ -200,7 +201,7 @@ func TestPodGroupingNeedsExactlyOneResource(t *testing.T) {
 			req := &observabilityv1.QueryMetricsRequest{
 				WorkspaceId: testWorkspaceID, ResourceIds: tc.resources,
 				StartTime: timestamppb.New(now.Add(-time.Minute)), EndTime: timestamppb.New(now),
-				MetricName: "k8s.pod.cpu.usage", IntervalSeconds: 60, Aggregation: "avg", ByPod: true,
+				MetricName: "k8s.pod.cpu.usage", IntervalSeconds: 60, Aggregation: avgAggregation, ByPod: true,
 			}
 			err := validated(req, func() error { return ValidateMetricsRequest(req) })
 			if !errors.Is(err, tc.want) || (tc.want == nil) != (err == nil) {
@@ -210,21 +211,31 @@ func TestPodGroupingNeedsExactlyOneResource(t *testing.T) {
 	}
 }
 
-func TestShareOfLimitNeedsAUsageMetricWithALimit(t *testing.T) {
+func TestLimitUtilizationExcludesSumPodsAndRate(t *testing.T) {
+	const cpu, memory = "k8s.pod.cpu_limit_utilization", "k8s.pod.memory_limit_utilization"
 	now := time.Now()
-	for metric, want := range map[string]error{
-		"k8s.pod.cpu.usage":          nil,
-		"k8s.pod.memory.working_set": nil,
-		"k8s.pod.network.io":         errNoPodLimit,
+	for name, tc := range map[string]struct {
+		metric, aggregation string
+		sumPods             bool
+		want                error
+	}{
+		"cpu max":          {metric: cpu, aggregation: testWorkspaceAggregation},
+		"memory avg":       {metric: memory, aggregation: avgAggregation},
+		"cpu summed":       {metric: cpu, aggregation: avgAggregation, sumPods: true, want: errPodUtilization},
+		"memory rate":      {metric: memory, aggregation: "rate", want: errPodUtilization},
+		"cpu usage summed": {metric: "k8s.pod.cpu.usage", aggregation: avgAggregation, sumPods: true},
+		"network io rate":  {metric: "k8s.pod.network.io", aggregation: "rate"},
 	} {
-		req := &observabilityv1.QueryMetricsRequest{
-			WorkspaceId: testWorkspaceID,
-			StartTime:   timestamppb.New(now.Add(-time.Minute)), EndTime: timestamppb.New(now),
-			MetricName: metric, IntervalSeconds: 60, Aggregation: "max", ShareOfLimit: true,
-		}
-		if err := validated(req, func() error { return ValidateMetricsRequest(req) }); !errors.Is(err, want) ||
-			(want == nil) != (err == nil) {
-			t.Errorf("share of limit for %s = %v, want %v", metric, err, want)
-		}
+		t.Run(name, func(t *testing.T) {
+			req := &observabilityv1.QueryMetricsRequest{
+				WorkspaceId: testWorkspaceID,
+				StartTime:   timestamppb.New(now.Add(-time.Minute)), EndTime: timestamppb.New(now),
+				MetricName: tc.metric, IntervalSeconds: 60, Aggregation: tc.aggregation, SumPods: tc.sumPods,
+			}
+			err := validated(req, func() error { return ValidateMetricsRequest(req) })
+			if !errors.Is(err, tc.want) || (tc.want == nil) != (err == nil) {
+				t.Fatalf("validation = %v, want %v", err, tc.want)
+			}
+		})
 	}
 }

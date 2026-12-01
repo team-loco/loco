@@ -270,6 +270,9 @@ message QueryMetricsRequest {
   google.protobuf.Timestamp end_time = 4 [(buf.validate.field).required = true];
 
   // Metric name to query (e.g., "k8s.pod.cpu.usage", "k8s.pod.memory.working_set").
+  // k8s.pod.cpu_limit_utilization and k8s.pod.memory_limit_utilization are a pod's CPU usage and
+  // memory working set as a share of the sum of its containers' latest limits; pods without a
+  // limit return no points, and neither metric takes sum_pods or rate.
   string metric_name = 5 [(buf.validate.field).string.min_len = 1];
 
   // Aggregation window in seconds (e.g., 60 for 1-minute buckets).
@@ -324,10 +327,6 @@ message QueryMetricsRequest {
   // Keeps data points whose attribute holds one of the listed values, as attributes keeps those
   // holding one value.
   repeated AttributeIn attribute_in = 20 [(buf.validate.field).repeated.max_items = 8];
-  // Divides each data point by its pod's limit: the sum over the pod's containers of their latest
-  // k8s.container.cpu_limit for k8s.pod.cpu.usage, or k8s.container.memory_limit for
-  // k8s.pod.memory.working_set. Pods without a limit return no points. Other metrics are rejected.
-  bool share_of_limit = 21;
   option (buf.validate.message).cel = {
     id: "metrics.group_installation"
     message: "group_by needs installation"
@@ -358,16 +357,6 @@ message QueryMetricsRequest {
     id: "metrics.pod_grouping"
     message: "by_pod cannot combine resources or sum pods"
     expression: "!this.by_pod || (!this.combine_resources && !this.sum_pods)"
-  };
-  option (buf.validate.message).cel = {
-    id: "metrics.share_of_limit_sum_pods"
-    message: "share_of_limit excludes sum_pods"
-    expression: "!this.share_of_limit || !this.sum_pods"
-  };
-  option (buf.validate.message).cel = {
-    id: "metrics.share_of_limit_rate"
-    message: "share_of_limit excludes rate"
-    expression: "!this.share_of_limit || this.aggregation != 'rate'"
   };
   option (buf.validate.message).cel = {
     id: "metrics.sum_pods_gauge"

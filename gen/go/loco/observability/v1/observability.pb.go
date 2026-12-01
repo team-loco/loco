@@ -1142,6 +1142,9 @@ type QueryMetricsRequest struct {
 	// End of time range (inclusive).
 	EndTime *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=end_time,json=endTime,proto3" json:"end_time,omitempty"`
 	// Metric name to query (e.g., "k8s.pod.cpu.usage", "k8s.pod.memory.working_set").
+	// k8s.pod.cpu_limit_utilization and k8s.pod.memory_limit_utilization are a pod's CPU usage and
+	// memory working set as a share of the sum of its containers' latest limits; pods without a
+	// limit return no points, and neither metric takes sum_pods or rate.
 	MetricName string `protobuf:"bytes,5,opt,name=metric_name,json=metricName,proto3" json:"metric_name,omitempty"`
 	// Aggregation window in seconds (e.g., 60 for 1-minute buckets).
 	IntervalSeconds int32 `protobuf:"varint,6,opt,name=interval_seconds,json=intervalSeconds,proto3" json:"interval_seconds,omitempty"`
@@ -1178,11 +1181,7 @@ type QueryMetricsRequest struct {
 	TopGroups int32 `protobuf:"varint,19,opt,name=top_groups,json=topGroups,proto3" json:"top_groups,omitempty"`
 	// Keeps data points whose attribute holds one of the listed values, as attributes keeps those
 	// holding one value.
-	AttributeIn []*AttributeIn `protobuf:"bytes,20,rep,name=attribute_in,json=attributeIn,proto3" json:"attribute_in,omitempty"`
-	// Divides each data point by its pod's limit: the sum over the pod's containers of their latest
-	// k8s.container.cpu_limit for k8s.pod.cpu.usage, or k8s.container.memory_limit for
-	// k8s.pod.memory.working_set. Pods without a limit return no points. Other metrics are rejected.
-	ShareOfLimit  bool `protobuf:"varint,21,opt,name=share_of_limit,json=shareOfLimit,proto3" json:"share_of_limit,omitempty"`
+	AttributeIn   []*AttributeIn `protobuf:"bytes,20,rep,name=attribute_in,json=attributeIn,proto3" json:"attribute_in,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1355,13 +1354,6 @@ func (x *QueryMetricsRequest) GetAttributeIn() []*AttributeIn {
 		return x.AttributeIn
 	}
 	return nil
-}
-
-func (x *QueryMetricsRequest) GetShareOfLimit() bool {
-	if x != nil {
-		return x.ShareOfLimit
-	}
-	return false
 }
 
 // AttributeIn matches a data point whose attribute key holds any of values.
@@ -2910,7 +2902,7 @@ const file_loco_observability_v1_observability_proto_rawDesc = "" +
 	"\theartbeat\x18\x02 \x01(\v2 .loco.observability.v1.HeartbeatH\x00R\theartbeatB\a\n" +
 	"\x05event\"E\n" +
 	"\tHeartbeat\x128\n" +
-	"\ttimestamp\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\ttimestamp\"\xd9\x14\n" +
+	"\ttimestamp\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\ttimestamp\"\xd5\x12\n" +
 	"\x13QueryMetricsRequest\x12.\n" +
 	"\fworkspace_id\x18\x01 \x01(\tB\v\xbaH\b\xd8\x01\x01r\x03\xb0\x01\x01R\vworkspaceId\x12\"\n" +
 	"\finstallation\x18\f \x01(\bR\finstallation\x120\n" +
@@ -2939,21 +2931,16 @@ const file_loco_observability_v1_observability_proto_rawDesc = "" +
 	"\bgroup_by\x18\x12 \x01(\x0e2\".loco.observability.v1.MetricGroupB\b\xbaH\x05\x82\x01\x02\x10\x01R\agroupBy\x12(\n" +
 	"\n" +
 	"top_groups\x18\x13 \x01(\x05B\t\xbaH\x06\x1a\x04\x18d(\x00R\ttopGroups\x12O\n" +
-	"\fattribute_in\x18\x14 \x03(\v2\".loco.observability.v1.AttributeInB\b\xbaH\x05\x92\x01\x02\x10\bR\vattributeIn\x12$\n" +
-	"\x0eshare_of_limit\x18\x15 \x01(\bR\fshareOfLimit\x1a=\n" +
+	"\fattribute_in\x18\x14 \x03(\v2\".loco.observability.v1.AttributeInB\b\xbaH\x05\x92\x01\x02\x10\bR\vattributeIn\x1a=\n" +
 	"\x0fAttributesEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01:\xe7\n" +
-	"\xbaH\xe3\n" +
-	"\x1ab\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01:\x89\t\xbaH\x85\t\x1ab\n" +
 	"\x1ametrics.group_installation\x12\x1bgroup_by needs installation\x1a'this.group_by == 0 || this.installation\x1ax\n" +
 	"\x17metrics.group_exclusive\x12%group_by excludes by_pod and sum_pods\x1a6this.group_by == 0 || (!this.by_pod && !this.sum_pods)\x1a[\n" +
 	"\x12metrics.top_groups\x12\x19top_groups needs group_by\x1a*this.top_groups == 0 || this.group_by != 0\x1a\x82\x01\n" +
 	"\x1ametrics.readable_workspace\x124readable_resources applies only to workspace metrics\x1a.!this.readable_resources || !this.installation\x1af\n" +
 	"\x15metrics.region_filter\x12\x1fset region or regions, not both\x1a,this.region == '' || size(this.regions) == 0\x1a\x80\x01\n" +
-	"\x14metrics.pod_grouping\x12+by_pod cannot combine resources or sum pods\x1a;!this.by_pod || (!this.combine_resources && !this.sum_pods)\x1ak\n" +
-	"\x1fmetrics.share_of_limit_sum_pods\x12 share_of_limit excludes sum_pods\x1a&!this.share_of_limit || !this.sum_pods\x1ao\n" +
-	"\x1bmetrics.share_of_limit_rate\x12\x1cshare_of_limit excludes rate\x1a2!this.share_of_limit || this.aggregation != 'rate'\x1ah\n" +
+	"\x14metrics.pod_grouping\x12+by_pod cannot combine resources or sum pods\x1a;!this.by_pod || (!this.combine_resources && !this.sum_pods)\x1ah\n" +
 	"\x16metrics.sum_pods_gauge\x12!sum_pods requires avg aggregation\x1a+!this.sum_pods || this.aggregation == 'avg'\x1al\n" +
 	"\x18time_range.start_lte_end\x12.start_time must be before or equal to end_time\x1a this.start_time <= this.end_time\x1ao\n" +
 	"\x19by_pod.needs_one_resource\x12$by_pod needs exactly one resource_id\x1a,!this.by_pod || size(this.resource_ids) == 1\x1a\x8e\x01\n" +

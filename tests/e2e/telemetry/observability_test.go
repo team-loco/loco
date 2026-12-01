@@ -1236,9 +1236,7 @@ func (o *observed) clusterMetrics(t *testing.T) {
 		telemetryTimeout,
 		"the fixture's memory as a share of its limit",
 		func(ctx context.Context) error {
-			req := o.metricsRequest("k8s.pod.memory.working_set")
-			req.ShareOfLimit = true
-			series, err := own.Observability.QueryMetrics(ctx, req)
+			series, err := own.Observability.QueryMetrics(ctx, o.metricsRequest("k8s.pod.memory_limit_utilization"))
 			if err != nil {
 				return err
 			}

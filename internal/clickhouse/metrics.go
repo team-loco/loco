@@ -145,11 +145,16 @@ func buildMetricsQuery(req *observabilityv1.QueryMetricsRequest, queryTimeout ti
 	aggFunc := aggregationFunctions[req.GetAggregation()]
 	interval := req.GetIntervalSeconds()
 
+	utilization, isUtilization := limitUtilizations[req.GetMetricName()]
+	metric := req.GetMetricName()
+	if isUtilization {
+		metric = utilization.usage
+	}
 	b := &positionalBinder{}
 	whereParts := metricsFilters(req, b)
 	whereParts = append(
 		whereParts,
-		metricSamples(req.GetMetricName(), req.GetStartTime().AsTime(), req.GetEndTime().AsTime(), b)...)
+		metricSamples(metric, req.GetStartTime().AsTime(), req.GetEndTime().AsTime(), b)...)
 
 	where := strings.Join(whereParts, " AND ")
 	resource := resourceColumn
@@ -157,7 +162,7 @@ func buildMetricsQuery(req *observabilityv1.QueryMetricsRequest, queryTimeout ti
 		resource = "''"
 	}
 	series := resourceColumn + ", " + groupColumn(req) + " AS SeriesGroup, " + metricRegionColumn(req) + " AS Region"
-	if req.GetShareOfLimit() {
+	if isUtilization {
 		series += ", ResourceAttributes['k8s.pod.uid'] AS PodUID"
 	}
 	source := fmt.Sprintf(
@@ -175,8 +180,8 @@ func buildMetricsQuery(req *observabilityv1.QueryMetricsRequest, queryTimeout ti
 	}
 	// The WHERE clause appears once per table of the UNION.
 	args := slices.Concat(b.args, b.args)
-	if req.GetShareOfLimit() {
-		limits, limitArgs := podLimitsQuery(req)
+	if isUtilization {
+		limits, limitArgs := podLimitsQuery(req, utilization.limit)
 		source = fmt.Sprintf(
 			"SELECT * REPLACE (Value / PodLimit AS Value) FROM (%s) AS Usage INNER JOIN (%s) AS Limits USING PodUID",
 			source,
@@ -234,15 +239,16 @@ func topGroupsQuery(
 	)
 }
 
-// podLimitMetrics maps each usage metric share_of_limit accepts to the container limit it divides by.
-var podLimitMetrics = map[string]string{
-	"k8s.pod.cpu.usage":          "k8s.container.cpu_limit",
-	"k8s.pod.memory.working_set": "k8s.container.memory_limit",
+// limitUtilizations maps each pod limit utilization metric to the usage metric it divides by the
+// sum of the pod's container limits.
+var limitUtilizations = map[string]struct{ usage, limit string }{
+	"k8s.pod.cpu_limit_utilization":    {"k8s.pod.cpu.usage", "k8s.container.cpu_limit"},
+	"k8s.pod.memory_limit_utilization": {"k8s.pod.memory.working_set", "k8s.container.memory_limit"},
 }
 
-// HasPodLimit reports whether share_of_limit can divide the usage metric by a pod limit.
-func HasPodLimit(metric string) bool {
-	_, ok := podLimitMetrics[metric]
+// IsLimitUtilization reports whether the metric is a pod's usage as a share of its limit.
+func IsLimitUtilization(metric string) bool {
+	_, ok := limitUtilizations[metric]
 	return ok
 }
 
@@ -250,13 +256,13 @@ func HasPodLimit(metric string) bool {
 const limitLookback = 5 * time.Minute
 
 // podLimitsQuery is each pod's limit: the sum over its containers of the limit metric's latest value.
-func podLimitsQuery(req *observabilityv1.QueryMetricsRequest) (string, []any) {
+func podLimitsQuery(req *observabilityv1.QueryMetricsRequest, limitMetric string) (string, []any) {
 	b := &positionalBinder{}
 	start := req.GetStartTime().AsTime().Add(-limitLookback)
 	filters := metricsScope(req, b)
 	filters = append(
 		filters,
-		metricSamples(podLimitMetrics[req.GetMetricName()], start, req.GetEndTime().AsTime(), b)...)
+		metricSamples(limitMetric, start, req.GetEndTime().AsTime(), b)...)
 	return fmt.Sprintf(
 		`SELECT PodUID, sum(ContainerLimit) AS PodLimit
  FROM (SELECT ResourceAttributes['k8s.pod.uid'] AS PodUID, ResourceAttributes['k8s.container.name'] AS Container,

@@ -21,7 +21,7 @@ import type { RegionView } from "./model";
 import { podUsage, regionReady, replicaLimits, restartCount } from "./replicas";
 
 const USAGE_SPAN_MS = 5 * 60_000;
-const USAGE_METRICS = ["k8s.pod.cpu.usage", "k8s.pod.memory.working_set"] as const;
+const USAGE_METRICS = ["k8s.pod.cpu_limit_utilization", "k8s.pod.memory_limit_utilization"] as const;
 const HIGH_SHARE = 0.85;
 const MILLI_PER_CORE = 1000;
 const MI_PER_GI = 1024;
@@ -171,7 +171,6 @@ export function ReplicaCells({
 				region: region.name,
 				spanMs: USAGE_SPAN_MS,
 				metricName,
-				shareOfLimit: true,
 				byPod: true,
 			}),
 		),
