@@ -13633,7 +13633,6 @@
               "type": "string"
             },
             "title": "entrypoint",
-            "maxItems": 100,
             "description": "The API sets this from the image config."
           },
           "cmd": {
@@ -13642,7 +13641,6 @@
               "type": "string"
             },
             "title": "cmd",
-            "maxItems": 100,
             "description": "The API sets this from the image config."
           }
         },
@@ -15119,7 +15117,6 @@
               "type": "string"
             },
             "title": "entrypoint",
-            "maxItems": 100,
             "description": "The API sets this from the image config."
           },
           "cmd": {
@@ -15128,7 +15125,6 @@
               "type": "string"
             },
             "title": "cmd",
-            "maxItems": 100,
             "description": "The API sets this from the image config."
           }
         },

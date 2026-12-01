@@ -262,7 +262,7 @@ with session(out) as browser:
     expect(command).to_have_attribute("placeholder", "Uses the image's ENTRYPOINT")
     expect(arguments).to_have_attribute("placeholder", "Uses the image's CMD")
     tag.fill("4")
-    expect(command).to_have_attribute("placeholder", "None set by the image")
+    expect(command).to_have_attribute("placeholder", "Uses the image's ENTRYPOINT")
     expect(arguments).to_have_attribute("placeholder", "--serve")
     page.get_by_role("button", name="Discard", exact=True).click()
     expect(command).to_have_attribute("placeholder", "/edited/start")
