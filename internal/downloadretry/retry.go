@@ -16,7 +16,7 @@ func Do(ctx context.Context, name string, download func() error) error {
 			return err
 		}
 		delay := time.Duration(attempt+1) * 5 * time.Second
-		fmt.Fprintf(os.Stderr, "helm pull %s failed; retrying in %s\n", name, delay)
+		fmt.Fprintf(os.Stderr, "download %s failed; retrying in %s\n", name, delay)
 		select {
 		case <-ctx.Done():
 			return ctx.Err()

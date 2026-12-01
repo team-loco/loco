@@ -35,8 +35,8 @@ func setup(ctx context.Context) error {
 	if _, err := c.Mise(ctx, []string{"KIND_CLUSTER=" + c.KindCluster()}, "crds:apply"); err != nil {
 		return err
 	}
-	directory, err := os.MkdirTemp(c.Dir(), "charts-")
-	if err != nil {
+	directory := filepath.Join(c.Dir(), "charts")
+	if err := os.MkdirAll(directory, 0o755); err != nil {
 		return err
 	}
 	for _, upstream := range []struct{ release, namespace, set string }{
