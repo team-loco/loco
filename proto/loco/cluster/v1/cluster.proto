@@ -17,6 +17,9 @@ service ClusterAdminService {
   rpc ListClusters(ListClustersRequest) returns (ListClustersResponse);
   rpc GetClusterOperations(GetClusterOperationsRequest) returns (GetClusterOperationsResponse);
   rpc ListClusterNodes(ListClusterNodesRequest) returns (ListClusterNodesResponse);
+  // Lists, for every cluster not removed and the control plane, when Loco last stored its telemetry and
+  // when each of its collectors last sent its own metrics.
+  rpc ListTelemetryFreshness(ListTelemetryFreshnessRequest) returns (ListTelemetryFreshnessResponse);
   rpc GetNodeAllocations(GetNodeAllocationsRequest) returns (GetNodeAllocationsResponse);
   rpc ListWorkspaceAllocations(ListWorkspaceAllocationsRequest) returns (ListWorkspaceAllocationsResponse);
   rpc PauseCluster(PauseClusterRequest) returns (PauseClusterResponse);
@@ -249,6 +252,36 @@ message ListClusterNodesResponse {
   loco.capacity.v1.AllocationSample sample = 1;
   repeated NodeCapacity nodes = 2;
   int32 total_count = 3;
+}
+
+// The range collectors' own metrics are read over; a collector that sent none in it is not listed.
+message ListTelemetryFreshnessRequest {
+  google.protobuf.Timestamp start_time = 1 [(buf.validate.field).required = true];
+  google.protobuf.Timestamp end_time = 2 [(buf.validate.field).required = true];
+  option (buf.validate.message).cel = {
+    id: "time_range.start_lte_end"
+    message: "start_time must be before or equal to end_time"
+    expression: "this.start_time <= this.end_time"
+  };
+}
+message ListTelemetryFreshnessResponse {
+  repeated ClusterFreshness clusters = 1;
+}
+// When Loco last stored telemetry from one cluster.
+message ClusterFreshness {
+  // A registered cluster's ID, or control-plane.
+  string cluster_id = 1;
+  // Time of the newest system metric stored from the cluster; unset when none is kept.
+  google.protobuf.Timestamp last_received_at = 2;
+  // The cluster's collectors that sent their own metrics in the range.
+  repeated CollectorFreshness collectors = 3;
+}
+// One collector pod and the time of the newest of its own metrics stored in the range.
+message CollectorFreshness {
+  // The collector's role, such as node-collector.
+  string component = 1;
+  string pod = 2;
+  google.protobuf.Timestamp last_received_at = 3;
 }
 
 message AllocationConsumer {

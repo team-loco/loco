@@ -7,8 +7,9 @@ import { metricsQueryOptions } from "@/hooks/useQueryMetrics";
 
 import { seriesColor } from "./context";
 import type { PinAction } from "./MetricChart";
-import type { SystemScope } from "./system-metrics";
+import { clusterName, type SystemScope } from "./system-metrics";
 import { SystemChartCard } from "./SystemChartCard";
+import { TelemetryFreshness } from "./TelemetryFreshness";
 import { chartQueries, PIPELINE_CHARTS, pipelineLines, type PipelineChart } from "./telemetry-pipeline";
 
 /** The collectors' queues and failures and the observability proxy's ingest, one line per cluster. */
@@ -31,12 +32,10 @@ export function TelemetryPipeline({
 }) {
 	const transport = useTransport();
 	const plan = PIPELINE_CHARTS.flatMap((chart, index) =>
-		chartQueries(chart).flatMap(({ metric, top }, query) =>
-			scopes.map((scope) => ({ chart, index, query, metric, top, scope })),
-		),
+		chartQueries(chart).flatMap((read, query) => scopes.map((scope) => ({ chart, index, query, read, scope }))),
 	);
 	const results = useQueries({
-		queries: plan.map(({ chart, metric, top, scope }) =>
+		queries: plan.map(({ chart, read, scope }) =>
 			metricsQueryOptions(transport, {
 				workspaceId: "",
 				installation: true,
@@ -44,12 +43,12 @@ export function TelemetryPipeline({
 				resourceIds: [],
 				spanMs,
 				endMs,
-				metricName: metric,
+				metricName: read.metric,
 				aggregation: chart.aggregation,
 				regions: scope.regions,
-				attributes: { ...chart.attributes, ...scope.attributes },
+				attributes: { ...read.attributes, ...scope.attributes },
 				groupBy: MetricGroup.CLUSTER,
-				topGroups: top,
+				topGroups: read.top,
 			}),
 		),
 	});
@@ -82,7 +81,17 @@ export function TelemetryPipeline({
 	};
 	return (
 		<Section title="Telemetry pipeline" card={false}>
-			<div className="grid grid-cols-1 gap-3 lg:grid-cols-2">{PIPELINE_CHARTS.map(card)}</div>
+			<div className="flex flex-col gap-3">
+				<TelemetryFreshness
+					from={from}
+					to={to}
+					clusters={scopes.flatMap((scope) =>
+						scope.attributes["cluster"] === undefined ? [] : [scope.attributes["cluster"]],
+					)}
+					nameOf={(id) => clusterName(id, clusterNames)}
+				/>
+				<div className="grid grid-cols-1 gap-3 lg:grid-cols-2">{PIPELINE_CHARTS.map(card)}</div>
+			</div>
 		</Section>
 	);
 }

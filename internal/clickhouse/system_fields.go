@@ -16,7 +16,8 @@ const (
 	nodeAttribute      = "k8s.node.name"
 )
 
-// seriesGroup is a resource attribute that splits metric series, and the metric table column holding it.
+// seriesGroup is a resource attribute that splits metric series, and the metric table column holding it; ClusterId
+// takes a data point's loco.cluster.id first, which only the observability proxy's own metrics set.
 type seriesGroup struct {
 	attribute, column string
 }
@@ -85,7 +86,7 @@ func systemTerms(terms []logquery.Expr) []logquery.Expr {
 }
 
 // metricAttribute is the column expression a metrics request's attribute key filters: the data
-// point's own attribute, or a resource identity column in the system scope.
+// point's own attribute, or an identity column in the system scope.
 func metricAttribute(workspaceID, key string, b binder) string {
 	if group, ok := systemFields[key]; ok && workspaceID == systemtenant.WorkspaceID {
 		return group.column

@@ -263,6 +263,31 @@ with session(repo / "tests/ui/out/system-telemetry") as browser:
     expect(page.locator("[data-time-range-picker]")).to_contain_text("Past 6 hours")
 
     # Clearing the filter shows every component's group.
+    freshness = {
+        "clusters": [
+            {
+                "clusterId": "control-plane",
+                "lastReceivedAt": stamp(30),
+                "collectors": [
+                    {
+                        "component": "node-collector",
+                        "pod": "node-collector-quiet",
+                        "lastReceivedAt": stamp(600),
+                    },
+                    {
+                        "component": "cluster-collector",
+                        "pod": "cluster-collector-0",
+                        "lastReceivedAt": stamp(30),
+                    },
+                ],
+            },
+            {"clusterId": cluster["id"]},
+        ]
+    }
+    context.route(
+        "**/loco.cluster.v1.ClusterAdminService/ListTelemetryFreshness",
+        lambda route: route.fulfill(json=freshness),
+    )
     page.goto(ui + "/system/metrics")
     for group in (
         "API",
@@ -293,7 +318,6 @@ with session(repo / "tests/ui/out/system-telemetry") as browser:
         "Ingested records",
         "Ingest 503s",
         "Insert latency",
-        "Time since last data",
     ):
         expect(page.get_by_role("region", name=chart, exact=True)).to_be_visible()
     pipeline = {
@@ -305,9 +329,25 @@ with session(repo / "tests/ui/out/system-telemetry") as browser:
         pipeline
     )
     assert "otelcol_exporter_queue_capacity" in pipeline, pipeline
-    assert pipeline["loco.ingest.failed_requests"]["attributes"] == {
-        "http.response.status_code": "503"
-    }, pipeline
+    unavailable = {
+        m["attributes"].get("reason")
+        for m in scoped(requests, "QueryMetrics")
+        if m["metricName"] == "loco.ingest.failed_requests"
+    }
+    assert unavailable == {
+        "token_expired",
+        "auth_unavailable",
+        "storage_unavailable",
+    }, unavailable
+
+    # Each cluster shows its newest telemetry and its quietest collector in range.
+    sources = page.get_by_role("table", name="Telemetry by cluster", exact=True)
+    rows = sources.get_by_role("row")
+    expect(rows.filter(has_text="us-ca-1")).to_contain_text("Never")
+    expect(rows.filter(has_text="us-ca-1")).to_contain_text("None in range")
+    expect(rows.filter(has_text="Control plane")).to_contain_text(
+        "node-collector-quiet"
+    )
 
     sidebar.get_by_role("link", name="Traces", exact=True).click()
     expect(
