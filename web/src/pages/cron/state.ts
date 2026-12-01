@@ -51,12 +51,16 @@ export function cronSnapshot(environment: EnvironmentStatus | undefined): {
 	};
 }
 
-/** The one status badge of a cron job: the run state, or the health when the run state can't say what is wrong. */
+/** The run state that already says what a health that is not Healthy means. */
+const HEALTH_SAID_BY: Partial<Record<ResourceStatus, CronState>> = {
+	[ResourceStatus.DEGRADED]: "failing",
+	[ResourceStatus.PAUSED]: "paused",
+};
+
+/** The one status badge of a cron job: the run state when it says what the health says, the health otherwise. A healthy job shows the run state once it is not waiting for its next time. */
 export function cronBadge(health: ResourceStatus | undefined, state: CronState): "run" | "health" | "none" {
-	const runStateCovers =
-		health === ResourceStatus.HEALTHY || health === ResourceStatus.DEGRADED || health === ResourceStatus.PAUSED;
-	if (!runStateCovers) return "health";
-	return state === "scheduled" ? "none" : "run";
+	if (health === ResourceStatus.HEALTHY) return state === "scheduled" ? "none" : "run";
+	return health !== undefined && HEALTH_SAID_BY[health] === state ? "run" : "health";
 }
 
 export function cronState(paused: boolean, actives: readonly CronRun[], last: CronRun | undefined): CronState {

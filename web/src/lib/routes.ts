@@ -93,7 +93,10 @@ export function switchResourcePath(
 	const params = new URLSearchParams(location.search);
 	for (const name of RESOURCE_SCOPED_PARAMS) params.delete(name);
 	const search = params.toString();
-	const pathname = location.pathname.replace(`/resource/${fromId}`, `/resource/${toId}`);
+	const segments = location.pathname.split("/");
+	const at = segments.findIndex((segment, i) => segment === fromId && segments[i - 1] === "resource");
+	if (at !== -1) segments[at] = toId;
+	const pathname = segments.join("/");
 	return `${pathname}${search === "" ? "" : `?${search}`}${location.hash}`;
 }
 

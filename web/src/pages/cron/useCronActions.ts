@@ -37,21 +37,29 @@ export function useCronActions(resourceId: string, environmentId: string, name: 
 
 	return {
 		pending: trigger.isPending || pause.isPending || cancel.isPending,
-		/** Starts a run in each region, or one run in every region the job runs in when `regions` is undefined. */
+		/** Starts a run in each region, or one run in every region the job runs in when `regions` is undefined; says which regions queued a run and which failed. */
 		runNow: async (regions?: readonly string[]) => {
-			try {
-				const responses = await Promise.all(
-					(regions ?? [undefined]).map(
-						async (region) =>
-							await trigger.mutateAsync({ resourceId, environmentId, ...(region === undefined ? {} : { region }) }),
-					),
+			const targets = regions ?? [undefined];
+			const results = await Promise.allSettled(
+				targets.map(
+					async (region) =>
+						await trigger.mutateAsync({ resourceId, environmentId, ...(region === undefined ? {} : { region }) }),
+				),
+			);
+			const queued = results.flatMap((r) => (r.status === "fulfilled" ? r.value.runs : []));
+			const failed = results.flatMap((r, i) =>
+				r.status === "rejected" ? [{ region: targets[i], reason: r.reason as unknown }] : [],
+			);
+			if (queued.length > 0)
+				toast.success(
+					queued.length > 1
+						? `Queued ${queued.length.toString()} runs of ${name} in ${queued.map((run) => run.region).join(", ")}`
+						: `Queued a run of ${name}`,
 				);
-				const queued = responses.flatMap((r) => r.runs).length;
-				toast.success(queued > 1 ? `Queued ${queued.toString()} runs of ${name}` : `Queued a run of ${name}`);
-				await refreshAll();
-			} catch (err) {
-				toastConnectError(err, "Couldn't queue a run");
+			for (const { region, reason } of failed) {
+				toastConnectError(reason, region === undefined ? "Couldn't queue a run" : `Couldn't queue a run in ${region}`);
 			}
+			await refreshAll();
 		},
 		setPaused: async (paused: boolean) => {
 			try {

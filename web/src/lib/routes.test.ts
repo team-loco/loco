@@ -117,6 +117,15 @@ describe("switchResourcePath", () => {
 		).toBe("/org/o/wks/w/resource/bbb?env=production&tab=settings&hist=builds");
 	});
 
+	test("replaces the id only as a whole path segment", () => {
+		expect(switchResourcePath(at("/org/o/wks/w/resource/ab", "?env=production"), "ab", "cd")).toBe(
+			"/org/o/wks/w/resource/cd?env=production",
+		);
+		expect(switchResourcePath(at("/org/o/wks/w/resource/abc", "?env=production"), "ab", "cd")).toBe(
+			"/org/o/wks/w/resource/abc?env=production",
+		);
+	});
+
 	test("drops the run and build paging of the old resource", () => {
 		expect(switchResourcePath(at("/org/o/wks/w/resource/aaa", "?env=production&run=r1&builds=t"), "aaa", "bbb")).toBe(
 			"/org/o/wks/w/resource/bbb?env=production",

@@ -297,6 +297,7 @@ with session(out) as browser:
     expect(
         current.get_by_text("Ranks products for each shopper", exact=True)
     ).to_be_visible()
+    expect(current.get_by_text("Current resource", exact=True)).to_be_attached()
     expect(current).to_have_attribute("data-checked", "true")
     filter_box = page.get_by_placeholder("Filter resources", exact=True)
     expect(filter_box).to_have_count(0)
