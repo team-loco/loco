@@ -12,6 +12,7 @@ import {
 	runLogQuery,
 	triggerLabel,
 	preciseRelativeLabel,
+	runRegions,
 } from "./runs";
 
 describe("filterOutcomes", () => {
@@ -99,5 +100,12 @@ describe("triggerLabel", () => {
 		});
 		expect(triggerLabel(run)).toBe("Manually triggered by dev");
 		expect(triggerLabel(create(CronRunSchema, { trigger: CronRunTrigger.SCHEDULE }))).toBe("Schedule");
+	});
+});
+
+describe("runRegions", () => {
+	test("sends every region as no region", () => {
+		expect(runRegions(["us-a", "us-b"], ["us-a", "us-b"])).toBeUndefined();
+		expect(runRegions(["us-b"], ["us-a", "us-b"])).toEqual(["us-b"]);
 	});
 });

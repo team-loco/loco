@@ -47,7 +47,7 @@ import { configuredCron, describeSchedule } from "@/lib/cron";
 import { deploymentImage, deploymentRegions, getCronSpec, principalLabel } from "@/lib/deployment-utils";
 import { windowValues } from "@/lib/obs-time";
 import { toastConnectError } from "@/lib/error-handler";
-import { splitImage } from "@/lib/image";
+import { shortImageRef } from "@/lib/image";
 import { useEnvironments } from "@/hooks/useEnvironment";
 import { environmentStatus } from "@/lib/resource-status";
 import { buildLogsPath, observabilityPath, resourcesPath, withEnv } from "@/lib/routes";
@@ -69,6 +69,7 @@ import { CronSchedule } from "./CronSchedule";
 import { logWindow, relativeLabel, runLogQuery } from "./runs";
 import { CRON_STATE_STYLE, cronBadge, cronSnapshot, cronState } from "./state";
 import { CronRuns, RUN_PARAMS } from "./CronRuns";
+import { RunNowDialog } from "./RunNowDialog";
 import { CronRunSheet } from "./CronRunSheet";
 import { CronSettingsView } from "./CronSettings";
 import { useCronActions } from "./useCronActions";
@@ -129,6 +130,7 @@ export function CronPage({
 	const hasWs = activeOrgId !== null && activeWorkspaceId !== null;
 	const environment = environmentStatus(resource, environmentId);
 	const { environments } = useEnvironments();
+	const [runOpen, setRunOpen] = useState(false);
 	const envName = environments.find((e) => e.id === environmentId)?.name;
 	const config = configuredCron(resource, envId);
 	const paused = config?.paused === true;
@@ -262,7 +264,9 @@ export function CronPage({
 						size="sm"
 						disabled={!canAct}
 						title={writeHint}
-						onClick={() => void actions.runNow()}
+						onClick={() => {
+							setRunOpen(true);
+						}}
 					>
 						<PlayIcon />
 						Run now
@@ -408,7 +412,8 @@ export function CronPage({
 							<CronSchedule
 								schedule={schedule}
 								timeZone={timeZone}
-								image={splitImage(runningImage).reference || runningImage}
+								image={runningImage === "" ? "" : shortImageRef(runningImage)}
+								imageTitle={runningImage}
 								command={[...(version?.command ?? []), ...(version?.args ?? [])].join(" ")}
 								regions={configured}
 								paused={paused}
@@ -464,6 +469,20 @@ export function CronPage({
 						}}
 					/>
 				</>
+			)}
+			{runOpen && (
+				<RunNowDialog
+					name={resource.name}
+					regions={configured}
+					pending={actions.pending}
+					onClose={() => {
+						setRunOpen(false);
+					}}
+					onConfirm={(selected) => {
+						setRunOpen(false);
+						void actions.runNow(selected);
+					}}
+				/>
 			)}
 			<CronRunSheet
 				runId={runId}

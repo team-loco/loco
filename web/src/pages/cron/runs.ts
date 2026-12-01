@@ -80,6 +80,11 @@ const MISSED_REASONS: Partial<Record<CronMissedReason, string>> = {
 	[CronMissedReason.SCHEDULE_CHANGED]: "The schedule changed",
 };
 
+/** The region to send Run now to: undefined runs every region the job runs in, which is what all of them selected means. */
+export function runRegions(selected: readonly string[], all: readonly string[]): readonly string[] | undefined {
+	return all.every((region) => selected.includes(region)) ? undefined : selected;
+}
+
 /** Why a missed run started no run. */
 export function missedReasonLabel(reason: CronMissedReason): string {
 	return MISSED_REASONS[reason] ?? "Unknown reason";

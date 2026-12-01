@@ -138,10 +138,16 @@ with session(out) as browser:
         page.get_by_role("menuitemcheckbox", name="Version", exact=True)
     ).to_be_visible()
     page.keyboard.press("Escape")
+    page.get_by_role("button", name="Run now", exact=True).click()
+    run_dialog = page.get_by_role("alertdialog")
+    expect(run_dialog).to_contain_text(f"Run {name} now?")
+    expect(run_dialog).to_contain_text("Runs in us-ca-1")
     with expect_rpc(
-        page, "TriggerCronRun", lambda body: body.get("resourceId") == resource
+        page,
+        "TriggerCronRun",
+        lambda body: body.get("resourceId") == resource and "region" not in body,
     ):
-        page.get_by_role("button", name="Run now", exact=True).click()
+        run_dialog.get_by_role("button", name="Run now", exact=True).click()
     with expect_rpc(
         page,
         "SetCronPaused",

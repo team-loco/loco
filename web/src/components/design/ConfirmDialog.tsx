@@ -21,6 +21,7 @@ export function ConfirmDialog({
 	confirmLabel,
 	pendingLabel,
 	pending = false,
+	confirmDisabled = false,
 	cancelLabel = "Cancel",
 	confirmVariant,
 	onConfirm,
@@ -33,6 +34,7 @@ export function ConfirmDialog({
 	confirmLabel: string;
 	pendingLabel?: string;
 	pending?: boolean;
+	confirmDisabled?: boolean;
 	cancelLabel?: string;
 	confirmVariant?: ButtonVariant;
 	onConfirm: () => void;
@@ -53,7 +55,7 @@ export function ConfirmDialog({
 				</AlertDialogHeader>
 				<AlertDialogFooter>
 					<AlertDialogCancel disabled={pending}>{cancelLabel}</AlertDialogCancel>
-					<AlertDialogAction variant={confirmVariant} disabled={pending} onClick={onConfirm}>
+					<AlertDialogAction variant={confirmVariant} disabled={pending || confirmDisabled} onClick={onConfirm}>
 						{pending ? (pendingLabel ?? confirmLabel) : confirmLabel}
 					</AlertDialogAction>
 				</AlertDialogFooter>

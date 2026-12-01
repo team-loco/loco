@@ -37,10 +37,17 @@ export function useCronActions(resourceId: string, environmentId: string, name: 
 
 	return {
 		pending: trigger.isPending || pause.isPending || cancel.isPending,
-		runNow: async () => {
+		/** Starts a run in each region, or one run in every region the job runs in when `regions` is undefined. */
+		runNow: async (regions?: readonly string[]) => {
 			try {
-				const { runs } = await trigger.mutateAsync({ resourceId, environmentId });
-				toast.success(runs.length > 1 ? `Queued ${runs.length.toString()} runs of ${name}` : `Queued a run of ${name}`);
+				const responses = await Promise.all(
+					(regions ?? [undefined]).map(
+						async (region) =>
+							await trigger.mutateAsync({ resourceId, environmentId, ...(region === undefined ? {} : { region }) }),
+					),
+				);
+				const queued = responses.flatMap((r) => r.runs).length;
+				toast.success(queued > 1 ? `Queued ${queued.toString()} runs of ${name}` : `Queued a run of ${name}`);
 				await refreshAll();
 			} catch (err) {
 				toastConnectError(err, "Couldn't queue a run");
