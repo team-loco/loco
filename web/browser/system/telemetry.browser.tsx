@@ -5,7 +5,6 @@ import { expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 
 import { ClusterAdminService } from "@gen/loco/cluster/v1/cluster_pb";
-import { ConfigService } from "@gen/loco/config/v1/config_pb";
 import {
 	LogEntrySchema,
 	LogLevel,
@@ -14,12 +13,11 @@ import {
 	TraceSpanSchema,
 	TraceStatus,
 } from "@gen/loco/observability/v1/observability_pb";
-import { OrgService } from "@gen/loco/org/v1/org_pb";
 import { EntityType, Scope, TokenService } from "@gen/loco/token/v1/token_pb";
-import { UserService } from "@gen/loco/user/v1/user_pb";
 import { SystemObservability } from "@/pages/system/Observability";
 
-import { FakeApi, renderConsole } from "../fixture";
+import { renderConsole } from "../fixture";
+import { systemApi } from "./system-fixture";
 
 const traceId = "5b8aa5a2d2c872e8321cf37308d69df2";
 const root = "POST /v1/applications";
@@ -66,18 +64,13 @@ async function setup(route = "/system/logs?live=0&range=6h", systemReader = true
 			statusCode: "Ok",
 		}),
 	];
-	const api = new FakeApi()
-		.on(UserService, { whoAmI: () => ({ user: { id: "user-reader", name: "Reader" } }) })
+	const api = systemApi()
 		.on(TokenService, {
 			getScopes: () => ({
 				scopes: systemReader
 					? [{ entityType: EntityType.SYSTEM, scope: Scope.READ }]
 					: [{ entityType: EntityType.ORGANIZATION, entityId: "org-member", scope: Scope.READ }],
 			}),
-		})
-		.on(OrgService, { listUserOrgs: () => ({ orgs: [] }) })
-		.on(ConfigService, {
-			getConfig: () => ({ systemRetentionDays: 7, historyRetention: { events: { seconds: 604800n } } }),
 		})
 		.on(ClusterAdminService, {
 			listClusters: () => ({ clusters: [{ id: clusterId, name: "us-ca-1", region: "us-ca-1" }] }),

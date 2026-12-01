@@ -2,7 +2,9 @@
   "users": {
     "admin": {"email": "admin@loco.test", "name": "Ada Admin", "system": "admin"},
     "reader": {"email": "reader@loco.test", "name": "Rae Reader", "system": "read"},
-    "member": {"email": "member@acme.test", "name": "Max Member"}
+    "member": {"email": "member@acme.test", "name": "Max Member"},
+    "second": {"email": "second@loco.test", "name": "Sol Second", "system": "admin"},
+    "guest": {"email": "guest@acme.test", "name": "Gus Guest"}
   },
   "orgs": [
     {"name": "acme", "owner": "member", "workspaces": ["shared"]},
@@ -17,5 +19,14 @@
     {"name": "de-he-1-b", "region": "de-he-1", "role": "all"},
     {"name": "gb-lnd-1", "region": "gb-lnd-1", "role": "apps", "enrolled": true, "agent_version": "v0.0.217", "heartbeat_ago": 30, "active": false, "capacity": {"cpu_allocatable": 8000, "cpu_requested": 3500, "memory_allocatable": 17179869184, "memory_requested": 6442450944, "pods_allocatable": 220, "pods_assigned": 42, "pods_running": 40}},
     {"name": "jp-13-1", "region": "jp-13-1", "role": "apps", "enrolled": true, "agent_version": "v0.0.214", "heartbeat_ago": 90000, "active": false, "removed": true, "capacity": {"cpu_allocatable": 8000, "cpu_requested": 3500, "memory_allocatable": 17179869184, "memory_requested": 6442450944, "pods_allocatable": 220, "pods_assigned": 42, "pods_running": 40}}
+  ],
+  "system_roles": [
+    {"user": "admin", "configured": "admin"},
+    {"user": "second", "granted": "admin"},
+    {"user": "reader", "configured": "read", "granted": "read"}
+  ],
+  "unclaimed": [
+    {"email": "ops@loco.test", "role": "admin"},
+    {"email": "audit@loco.test", "role": "read"}
   ]
 }

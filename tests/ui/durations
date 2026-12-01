@@ -3,8 +3,7 @@
 37 new_service_ui
 35 audit_ui
 28 deployments_ui
-24 system_ui
-18 system_people_ui
+25 system_ui
 15 system_audit_ui
 22 deployment_progress_ui
 21 deployment_history_ui
