@@ -118,7 +118,6 @@ with session(out) as browser:
     settings.goto(state["ui_url"] + "/profile")
     preference = settings.get_by_role("switch", name="Parsed JSON", exact=True)
     expect(preference).to_be_checked()
-    preference.scroll_into_view_if_needed()
     preference.click()
     expect(toggle).to_have_attribute("aria-pressed", "false")
     expect(detail.locator("[data-slot=code-block] pre").last).to_have_text(original)

@@ -19,7 +19,6 @@ state = load_state(
 out = Path(args.out)
 out.mkdir(parents=True, exist_ok=True)
 slug, resource, base = seed_settings_resource(state, "rename")
-zoomed_slug, zoomed_resource, zoomed_base = seed_settings_resource(state, "zoomed")
 taken, _, _ = seed_settings_resource(state, "taken")
 sql(state, f"UPDATE resources SET name='Taken Name' WHERE slug='{taken}';")
 label = "Renamed Shop"
@@ -74,12 +73,12 @@ with session(out) as browser:
 
     # At phone width with larger text, Save is reachable by scrolling and saves the edit.
     context, page, errors = open_page(browser, state=state, narrow=True)
-    page.goto(zoomed_base + "?env=production&tab=settings")
+    page.goto(base + "?env=production&tab=settings")
     page.evaluate("document.documentElement.style.fontSize = '24px'")
     name_input = page.locator("#set-general").get_by_role(
         "textbox", name="Name", exact=True
     )
-    expect(name_input).to_have_value(zoomed_slug)
+    expect(name_input).to_have_value(label)
     zoomed_label = "Zoomed Shop"
     name_input.fill(zoomed_label)
     save = page.get_by_role("button", name="Save", exact=True)
@@ -90,8 +89,7 @@ with session(out) as browser:
         page,
         "UpdateResource",
         lambda body: (
-            body.get("resourceId") == zoomed_resource
-            and body.get("name") == zoomed_label
+            body.get("resourceId") == resource and body.get("name") == zoomed_label
         ),
     ) as saved:
         save.click()

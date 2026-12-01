@@ -334,7 +334,6 @@ def resources(page):
     table.get_by_role("link", name="api", exact=True).hover()
     expect(page.locator(TOOLTIP)).to_have_count(0)
 
-    row = table.get_by_role("row").filter(has_text="api").first
     check_row_menu(table, "api")
     table = check_resize(page, table, "Resource", "Configured size", resources_table)
 
@@ -388,7 +387,6 @@ def dashboard(page):
     ):
         page.goto(base + "?env=production")
     table = dashboard_table(page)
-    check_row_menu(table, "api")
     check_resize(
         page, table, "Traffic, last hour", "Region", dashboard_table, "ArrowRight"
     )

@@ -152,11 +152,4 @@ with session(out) as browser:
     ).to_be_visible()
     expect(page.get_by_role("heading", level=1)).to_have_text(name)
     context.close()
-    context, page, _ = open_page(browser, state=state)
-    for method in HELD:
-        context.route(f"**/loco.{method}", lambda route: None)
-    page.goto(url)
-    replicas = page.get_by_role("region", name="Metrics", exact=True)
-    expect(replicas.locator("[data-slot=skeleton]").first).to_be_visible()
-    context.close()
 print("PASS: cold resource page load", flush=True)

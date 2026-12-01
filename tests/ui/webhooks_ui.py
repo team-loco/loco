@@ -106,7 +106,6 @@ COMMIT;""",
     page.reload()
     expect(drawer).to_be_visible()
     fields = drawer.locator("dl").first
-    values = fields.locator("dd")
     url_text = fields.get_by_text("https://hooks.invalid/loco", exact=True)
     expect(url_text).to_be_visible()
     url_copy = fields.get_by_role("button", name="Copy URL", exact=True)

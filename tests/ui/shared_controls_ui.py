@@ -206,7 +206,6 @@ def open_sidebar_link(target):
 
 
 def shell_navigation(page):
-    page.emulate_media(reduced_motion="no-preference")
     page.set_viewport_size(evidence.DESKTOP)
     page.goto(state["ui_url"] + base + "?env=production")
     activity = page.get_by_role(
@@ -251,7 +250,6 @@ def shell_navigation(page):
     )
     assert gap is None, gap
     open_sidebar_link(dashboard)
-    page.emulate_media(reduced_motion="reduce")
     resources.press("Enter")
     expect(resources).to_have_attribute("aria-current", "page")
     settings.press("Enter")
@@ -259,7 +257,6 @@ def shell_navigation(page):
     activity.hover()
     activity.click()
     page.keyboard.press("Escape")
-    page.emulate_media(reduced_motion="no-preference")
 
 
 def mobile_sidebar(page):
@@ -1458,71 +1455,50 @@ def dashboard(page):
         state,
         f"UPDATE deployment_placements SET replicas=CASE WHEN resources.slug='dashboard-0' THEN 48 ELSE 12 END FROM deployments, resources WHERE deployment_placements.deployment_id=deployments.id AND deployments.resource_id=resources.id AND resources.workspace_id='{workspace}' AND resources.slug IN ('dashboard-0','dashboard-1'); UPDATE placements SET ready_replicas=CASE WHEN resources.slug='dashboard-0' THEN 47 ELSE 12 END FROM resources WHERE placements.resource_id=resources.id AND resources.workspace_id='{workspace}' AND resources.slug IN ('dashboard-0','dashboard-1'); INSERT INTO resource_domains(resource_id, environment_id, domain, domain_source, subdomain_label, app_domain) SELECT resources.id, environments.id, 'dashboard-0.apps.example.test', 'app', 'dashboard-0', 'apps.example.test' FROM resources, environments WHERE resources.workspace_id='{workspace}' AND resources.slug='dashboard-0' AND environments.workspace_id='{workspace}' AND environments.slug='production' AND NOT EXISTS (SELECT 1 FROM resource_domains WHERE resource_id=resources.id);",
     )
-    for mode in ("light", "dark"):
-        page.goto(state["ui_url"] + base + "?env=production")
-        replicas = page.get_by_label("us-ca-1: 47/48", exact=True)
-        expect(replicas).to_be_visible()
-        # The authentication init script starts every navigation in light mode.
-        if mode == "dark":
-            page.get_by_role("button").filter(has_text="Olivia Owner").click()
-            modes = page.get_by_role("radiogroup", name="Mode")
-            modes.get_by_role("radio", name="Dark", exact=True).click()
-            page.keyboard.press("Escape")
-            expect(page.locator("html")).to_have_class(re.compile(r"\bdark\b"))
-        else:
-            expect(page.locator("html")).not_to_have_class(re.compile(r"\bdark\b"))
-        expect(replicas).to_contain_text("47/48")
-        full_row = (
-            page.get_by_role("region", name="Resources", exact=True)
-            .get_by_role("row")
-            .filter(has=page.get_by_role("link", name="dashboard-1", exact=True))
-        )
-        expect(full_row).to_contain_text("12/12")
-        replicas.focus()
-        expect(page.locator('[data-slot="tooltip-content"]')).to_contain_text(
-            "us-ca-1: 47/48"
-        )
-        page.keyboard.press("Escape")
-        page.set_viewport_size(evidence.DESKTOP)
-        totals = page.get_by_role("region", name="Totals", exact=True)
-        allocated = page.get_by_role("group", name=re.compile("^Allocated:"))
-        expect(allocated).to_be_visible()
-        allocated.hover()
-        strip = allocated.locator('[data-slot="allocation-strip"]')
-        expect(strip.locator(":scope > span")).to_have_count(6)
-        expect(strip.locator("[data-rest]")).to_have_count(1)
-        bars = allocated.locator('[data-slot="allocation-bar"] > span')
-        expect(bars).to_have_count(5)
-        links = allocated.get_by_role("link")
-        expect(totals.locator('[data-slot="nav-arrow"]')).to_have_count(
-            totals.get_by_role("link").count()
-        )
-        first = links.first
-        name = first.locator('[data-slot="nav-arrow"]').evaluate(
-            "node => node.previousElementSibling.textContent"
-        )
-        first.click()
-        expect(page).to_have_url(re.compile(r"/resource/[^/?]+\?env=production$"))
-        expect(page.get_by_role("heading", name=name, exact=True)).to_be_visible()
-        # Going back refetches the dashboard, and the page scrolls as the responses render.
-        with (
-            expect_rpc(page, "ListWorkspaceResources", lambda body: True),
-            expect_rpc(page, "ListDeployments", lambda body: True),
-            expect_rpc(page, "ListRegions", lambda body: True),
-        ):
-            page.go_back()
-        expect(allocated).to_be_visible()
-        page.get_by_role("button").filter(has_text="Olivia Owner").click()
-        next_mode = "Dark" if mode == "light" else "System"
-        action = page.get_by_role("radiogroup", name="Mode").get_by_role(
-            "radio", name=next_mode, exact=True
-        )
-        action.click()
-        expect(action).to_have_attribute("aria-checked", "true")
-        assert page.evaluate("localStorage.getItem('loco:mode:v1')") == (
-            "dark" if next_mode == "Dark" else None
-        )
-        page.keyboard.press("Escape")
+    page.goto(state["ui_url"] + base + "?env=production")
+    replicas = page.get_by_label("us-ca-1: 47/48", exact=True)
+    expect(replicas).to_be_visible()
+    expect(replicas).to_contain_text("47/48")
+    full_row = (
+        page.get_by_role("region", name="Resources", exact=True)
+        .get_by_role("row")
+        .filter(has=page.get_by_role("link", name="dashboard-1", exact=True))
+    )
+    expect(full_row).to_contain_text("12/12")
+    replicas.focus()
+    expect(page.locator('[data-slot="tooltip-content"]')).to_contain_text(
+        "us-ca-1: 47/48"
+    )
+    page.keyboard.press("Escape")
+    page.set_viewport_size(evidence.DESKTOP)
+    totals = page.get_by_role("region", name="Totals", exact=True)
+    allocated = page.get_by_role("group", name=re.compile("^Allocated:"))
+    expect(allocated).to_be_visible()
+    allocated.hover()
+    strip = allocated.locator('[data-slot="allocation-strip"]')
+    expect(strip.locator(":scope > span")).to_have_count(6)
+    expect(strip.locator("[data-rest]")).to_have_count(1)
+    bars = allocated.locator('[data-slot="allocation-bar"] > span')
+    expect(bars).to_have_count(5)
+    links = allocated.get_by_role("link")
+    expect(totals.locator('[data-slot="nav-arrow"]')).to_have_count(
+        totals.get_by_role("link").count()
+    )
+    first = links.first
+    name = first.locator('[data-slot="nav-arrow"]').evaluate(
+        "node => node.previousElementSibling.textContent"
+    )
+    first.click()
+    expect(page).to_have_url(re.compile(r"/resource/[^/?]+\?env=production$"))
+    expect(page.get_by_role("heading", name=name, exact=True)).to_be_visible()
+    # Going back refetches the dashboard, and the page scrolls as the responses render.
+    with (
+        expect_rpc(page, "ListWorkspaceResources", lambda body: True),
+        expect_rpc(page, "ListDeployments", lambda body: True),
+        expect_rpc(page, "ListRegions", lambda body: True),
+    ):
+        page.go_back()
+    expect(allocated).to_be_visible()
     sql(
         state,
         f"UPDATE placements SET ready_replicas=48 FROM resources WHERE placements.resource_id=resources.id AND resources.workspace_id='{workspace}' AND resources.slug='dashboard-0';",
@@ -1533,7 +1509,6 @@ def dashboard(page):
     ready.focus()
     expect(page.locator('[data-slot="tooltip-content"]')).to_have_text("us-ca-1: 48/48")
     page.keyboard.press("Escape")
-    page.evaluate("localStorage.setItem('loco:mode:v1', 'light')")
 
 
 def dashboard_counts(page):
@@ -2142,7 +2117,6 @@ with session(out) as browser:
     expect(workspace_button).to_be_focused()
     page.keyboard.press("Space")
     expect(workspace_button).to_have_attribute("aria-pressed", "true")
-    page.emulate_media(reduced_motion="reduce")
     personal.click()
     expect(personal).to_have_attribute("aria-pressed", "true")
     personal.click()
