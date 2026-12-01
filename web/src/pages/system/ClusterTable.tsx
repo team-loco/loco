@@ -118,8 +118,8 @@ function columns(
 		{
 			id: "headroom",
 			header: "Capacity",
-			size: 270,
-			minSize: 220,
+			size: 235,
+			minSize: 190,
 			cell: ({ row: { original: r } }) => <CapacityCell capacity={r.cluster.capacity} />,
 		},
 		{
