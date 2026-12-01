@@ -88,7 +88,7 @@ async function chooseRestart() {
 	return page.getByRole("dialog", { name: "Restart svc-1" });
 }
 
-test("cancelling the restart dialog sends nothing and reopening it at once restarts the resource once", async () => {
+test("cancelling the restart dialog sends nothing and reopening it at once restarts the resource once", { repeats: 19 }, async () => {
 	const api = await renderRowMenu();
 
 	const first = await chooseRestart();
