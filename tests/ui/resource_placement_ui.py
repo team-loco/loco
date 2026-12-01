@@ -11,12 +11,12 @@ parser = argparse.ArgumentParser(
 )
 parser.add_argument("--state")
 parser.add_argument("--keep", action="store_true")
-parser.add_argument("--out", default=str(repo / "tests/ui/out/resource-regions"))
+parser.add_argument("--out", default=str(repo / "tests/ui/out/resource-placement"))
 args = parser.parse_args()
 out = Path(args.out)
 out.mkdir(parents=True, exist_ok=True)
 state = load_state(
-    args, "resource-regions", "tests/ui/fixtures/deployment-history/scenario.json"
+    args, "resource-placement", "tests/ui/fixtures/deployment-history/scenario.json"
 )
 workspace = state["workspaces"]["acme/shared"]
 org = state["orgs"]["acme"]["id"]

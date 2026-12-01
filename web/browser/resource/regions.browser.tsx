@@ -2,8 +2,7 @@ import { DeploymentService } from "@gen/loco/deployment/v1/deployment_pb";
 import { RegionAvailability, ResourceService } from "@gen/loco/resource/v1/resource_pb";
 import { expect, onTestFinished, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
-import { renderResource, settingsFixture } from "../settings/settings-fixture";
-import { EAST, WEST } from "../settings/settings-fixture";
+import { renderResource, settingsFixture, EAST, WEST } from "../settings/settings-fixture";
 
 function regionsFixture() {
 	const fixture = settingsFixture({ publicAccess: true });
@@ -66,22 +65,23 @@ test("a region with no cluster explains its unavailability", async () => {
 	await expect.element(toggle(WEST)).toMatchTextContent("No cluster in this region");
 });
 
-for (const managed of [true, false])
-	test(`region edits explain why they are disabled for ${managed ? "managed" : "never-deployed"} resources`, async () => {
-		const fixture = regionsFixture();
-		if (managed) fixture.state.resource.partial = "app";
-		else {
-			fixture.state.deployments = [];
-			fixture.state.resource.environmentStatuses = [];
-		}
-		await renderResource(fixture);
-		if (managed)
-			await expect
-				.element(page.getByRole("note").filter({ hasText: "Managed by loco.yaml. Change settings" }))
-				.toBeVisible();
-		else
-			await expect
-				.element(page.getByText("Deploy this resource before adding regions", { exact: false }).first())
-				.toBeVisible();
-		await expect.element(toggle(EAST)).toBeDisabled();
-	});
+test("managed resources explain why region edits are disabled", async () => {
+	const fixture = regionsFixture();
+	fixture.state.resource.partial = "app";
+	await renderResource(fixture);
+	await expect
+		.element(page.getByRole("note").filter({ hasText: "Managed by loco.yaml. Change settings" }))
+		.toBeVisible();
+	await expect.element(toggle(EAST)).toBeDisabled();
+});
+
+test("never-deployed resources explain why region edits are disabled", async () => {
+	const fixture = regionsFixture();
+	fixture.state.deployments = [];
+	fixture.state.resource.environmentStatuses = [];
+	await renderResource(fixture);
+	await expect
+		.element(page.getByText("Deploy this resource before adding regions", { exact: false }).first())
+		.toBeVisible();
+	await expect.element(toggle(EAST)).toBeDisabled();
+});
