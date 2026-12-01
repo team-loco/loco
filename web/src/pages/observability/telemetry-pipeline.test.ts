@@ -3,7 +3,7 @@ import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import { MetricSeriesSchema } from "@gen/loco/observability/v1/observability_pb";
 import { expect, test } from "bun:test";
 
-import { PIPELINE_CHARTS, pipelineLines } from "./telemetry-pipeline";
+import { chartQueries, PIPELINE_CHARTS, pipelineLines } from "./telemetry-pipeline";
 
 const chart = (key: string) => {
 	const found = PIPELINE_CHARTS.find((c) => c.key === key);
@@ -82,4 +82,12 @@ test("the folded clusters' queue fill divides by the largest capacity among them
 		["us-ca-1", [{ t: 0, v: 2 }]],
 		["Other clusters", [{ t: 0, v: 20 }]],
 	]);
+});
+
+test("reads whose values add up keep the same clusters", () => {
+	for (const adding of PIPELINE_CHARTS.filter((c) => c.metrics.length > 1)) {
+		const tops = new Set(chartQueries(adding).map((q) => q.top));
+		expect(tops.size).toBe(1);
+		expect([...tops][0]).toBe(100);
+	}
 });

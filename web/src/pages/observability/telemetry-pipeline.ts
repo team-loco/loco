@@ -73,7 +73,9 @@ export interface PipelineQuery {
 
 /** The reads a chart makes: its metrics, then its capacity's, which keeps the most clusters a read can. */
 export function chartQueries(chart: PipelineChart): PipelineQuery[] {
-	const values = chart.metrics.map((metric) => ({ metric, top: TOP_GROUPS }));
+	// Reads whose values add up each keep the most clusters a read can, naming the same clusters.
+	const top = chart.metrics.length > 1 ? MAX_TOP_GROUPS : TOP_GROUPS;
+	const values = chart.metrics.map((metric) => ({ metric, top }));
 	if (chart.capacity === undefined) return values;
 	return [...values, { metric: chart.capacity, top: MAX_TOP_GROUPS }];
 }

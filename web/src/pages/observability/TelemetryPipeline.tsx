@@ -61,6 +61,7 @@ export function TelemetryPipeline({
 	const regions = scopes.some((scope) => scope.byRegion) ? scopes.flatMap((scope) => scope.regions) : null;
 	/** Whether the page's @cluster and @region terms keep a cluster; the control plane's region is not listed. */
 	const kept = (id: string) => {
+		if (scopes.length === 0) return false;
 		const inRegion = regions === null || regions.includes(clusterRegions.get(id) ?? "");
 		return (named.length === 0 || named.includes(id)) && inRegion;
 	};
