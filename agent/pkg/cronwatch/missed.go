@@ -37,7 +37,10 @@ func MissedReport(placementID string, status *locoControllerV1.CronStatus) *agen
 func (w *Watcher) AcknowledgeMissed(ack *agentv1.CronMissedAck) {
 	w.mu.Lock()
 	for _, tick := range ack.GetTicks() {
-		w.missed[ack.GetPlacementId()] = append(w.missed[ack.GetPlacementId()], tick.GetScheduledAt().AsTime())
+		at := tick.GetScheduledAt().AsTime()
+		if at.After(w.missed[ack.GetPlacementId()]) {
+			w.missed[ack.GetPlacementId()] = at
+		}
 	}
 	w.mu.Unlock()
 	w.notify()
@@ -45,7 +48,7 @@ func (w *Watcher) AcknowledgeMissed(ack *agentv1.CronMissedAck) {
 
 func (w *Watcher) clearMissed(ctx context.Context) {
 	w.mu.Lock()
-	pending := make(map[string][]time.Time, len(w.missed))
+	pending := make(map[string]time.Time, len(w.missed))
 	maps.Copy(pending, w.missed)
 	w.mu.Unlock()
 	for placementID, saved := range pending {
@@ -54,21 +57,14 @@ func (w *Watcher) clearMissed(ctx context.Context) {
 			continue
 		}
 		w.mu.Lock()
-		w.missed[placementID] = w.missed[placementID][len(saved):]
-		if len(w.missed[placementID]) == 0 {
+		if !w.missed[placementID].After(saved) {
 			delete(w.missed, placementID)
 		}
 		w.mu.Unlock()
 	}
 }
 
-func (w *Watcher) acknowledgeSaved(ctx context.Context, placementID string, saved []time.Time) error {
-	var through time.Time
-	for _, at := range saved {
-		if at.After(through) {
-			through = at
-		}
-	}
+func (w *Watcher) acknowledgeSaved(ctx context.Context, placementID string, through time.Time) error {
 	key := client.ObjectKey{Namespace: w.namespace, Name: locoControllerV1.ApplicationName(placementID)}
 	return retry.RetryOnConflict(retry.DefaultRetry, func() error {
 		app := &locoControllerV1.Application{}
