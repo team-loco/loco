@@ -323,7 +323,7 @@ func (t *tool) pullUpstream(directory, name, settingsPath, version string) (arti
 	if !ok {
 		return artifact{}, fmt.Errorf("%s repository must be a string", settingsPath)
 	}
-	if err := downloadretry.Do(t.ctx, func() error {
+	if err := downloadretry.Do(t.ctx, chart, func() error {
 		_, err := t.run(
 			"helm", "pull", chart, "--repo", repository, "--version", version, "--destination", directory,
 		)
