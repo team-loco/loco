@@ -2,19 +2,16 @@ import { useTimePreferences } from "@/lib/useTimePreferences";
 import { useQuery, useTransport } from "@connectrpc/connect-query";
 import { listClusters } from "@gen/loco/cluster/v1/cluster-ClusterAdminService_connectquery";
 import { useQueries } from "@tanstack/react-query";
-import { queryMetrics } from "@gen/loco/observability/v1/observability-ObservabilityService_connectquery";
 import { ScrollTextIcon, WaypointsIcon } from "lucide-react";
 
-import { ErrorState } from "@/components/design/ErrorState";
 import { Section } from "@/components/design/Page";
-import { Skeleton } from "@/components/design/Skeleton";
 import { metricsQueryOptions } from "@/hooks/useQueryMetrics";
 import { isUnimplemented } from "@/lib/error-handler";
 import { aroundWindow, resolveWindow, windowSpan } from "@/lib/obs-time";
 import { maybeTsMs, formatHourMinute } from "@/lib/time";
 
 import { seriesColor, useObs, useObsNow } from "./context";
-import { MetricChart, type ChartSeries, type PinAction } from "./MetricChart";
+import type { ChartSeries, PinAction } from "./MetricChart";
 import { ObsHero } from "./ObsEmpty";
 import { QueryBar, type ValueCounts } from "./QueryBar";
 import {
@@ -26,10 +23,11 @@ import {
 	visibleGroups,
 	type SystemChart,
 } from "./system-metrics";
+import { SystemChartCard } from "./SystemChartCard";
+import { TelemetryPipeline } from "./TelemetryPipeline";
 import { ViewHeader } from "./ViewHeader";
 
 const NOW_TICK_MS = 60_000;
-const CHART_HEIGHT = 190;
 
 /** The charts of the metrics Loco's own components export, grouped by component. */
 export function SystemMetricsView() {
@@ -137,54 +135,20 @@ export function SystemMetricsView() {
 		);
 	}
 
-	const card = (chart: SystemChart, index: number) => {
-		const series = seriesOf(index);
-		const chartResults = resultsOf(index);
-		const failed = chartResults.find((r) => r.error !== null && !r.isFetching)?.error ?? null;
-		const loading = failed === null && chartResults.some((r) => r.isLoading);
-		return (
-			<section
-				key={charts[index]?.key}
-				aria-label={chart.title}
-				className="flex min-w-0 flex-col gap-3.5 rounded-card bg-panel px-5 pt-[18px] pb-4"
-			>
-				<div className="flex items-baseline gap-2">
-					<h3 className="m-0 text-[15px] font-medium tracking-[-0.01em]">{chart.title}</h3>
-					<span className="font-mono text-[12px] text-fg3">{chart.noun}</span>
-				</div>
-				{failed !== null ? (
-					<ErrorState
-						error={failed}
-						what={chart.title}
-						rpc={queryMetrics}
-						onRetry={async () => await Promise.all(chartResults.map(async (r) => await r.refetch()))}
-					/>
-				) : loading ? (
-					<Skeleton className="w-full" style={{ height: CHART_HEIGHT }} />
-				) : series.every((s) => s.points.length === 0) ? (
-					<div
-						className="flex items-center justify-center rounded-lg border border-dashed border-line2 text-sm text-fg3"
-						style={{ height: CHART_HEIGHT }}
-					>
-						No data in this range
-					</div>
-				) : (
-					<MetricChart
-						title={chart.title}
-						series={series}
-						from={from}
-						to={to}
-						fmt={chart.format}
-						unit={chart.unit}
-						highlight={null}
-						markers={[]}
-						height={CHART_HEIGHT}
-						actions={actions}
-					/>
-				)}
-			</section>
-		);
-	};
+	const card = (chart: SystemChart, index: number) => (
+		<SystemChartCard
+			key={charts[index]?.key}
+			title={chart.title}
+			noun={chart.noun}
+			unit={chart.unit}
+			format={chart.format}
+			series={seriesOf(index)}
+			results={resultsOf(index)}
+			from={from}
+			to={to}
+			actions={actions}
+		/>
+	);
 
 	return (
 		<>
@@ -198,6 +162,17 @@ export function SystemMetricsView() {
 					</div>
 				</Section>
 			))}
+			{groups.some((g) => g.component === null) && (
+				<TelemetryPipeline
+					scopes={scoped}
+					spanMs={spanMs}
+					endMs={endMs}
+					from={from}
+					to={to}
+					clusterNames={clusterNames}
+					actions={actions}
+				/>
+			)}
 		</>
 	);
 }

@@ -22,11 +22,13 @@ const series = (cluster: string | null, points: [number, number][]) =>
 	});
 
 const names = new Map([["7f3c", "us-ca-1"]]);
+const scopes = [{ attributes: {}, regions: [], byRegion: false }];
 
 test("each cluster's line adds up the signals' failures and takes the cluster's name", () => {
 	const lines = pipelineLines(
 		chart("send-failures"),
 		[[[series("7f3c", [[0, 1]]), series("control-plane", [[0, 4]])]], [[series("7f3c", [[0, 2]])]], [[]]],
+		scopes,
 		names,
 	);
 	expect(lines.map((l) => [l.name, l.points])).toEqual([
@@ -50,6 +52,7 @@ test("queue fill is each cluster's queue as a share of its capacity, or of the f
 			],
 			[[series("7f3c", [[0, 5000]]), series(null, [[0, 1000]])]],
 		],
+		scopes,
 		names,
 	);
 	expect(lines.map((l) => [l.name, l.points])).toEqual([
@@ -59,8 +62,8 @@ test("queue fill is each cluster's queue as a share of its capacity, or of the f
 });
 
 test("insert latency shows in milliseconds, and a request refused before it named a cluster has its own line", () => {
-	const latency = pipelineLines(chart("insert-latency"), [[[series("7f3c", [[0, 0.25]])]]], names);
+	const latency = pipelineLines(chart("insert-latency"), [[[series("7f3c", [[0, 0.25]])]]], scopes, names);
 	expect(latency[0]?.points).toEqual([{ t: 0, v: 250 }]);
-	const refused = pipelineLines(chart("unavailable"), [[[series("", [[0, 1]])]]], names);
-	expect(refused.map((l) => l.name)).toEqual(["Unknown sender"]);
+	const refused = pipelineLines(chart("unavailable"), [[[series("", [[0, 1]])]]], scopes, names);
+	expect(refused.map((l) => l.name)).toEqual(["Unknown cluster"]);
 });
