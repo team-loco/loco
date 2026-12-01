@@ -1,8 +1,7 @@
 import { create } from "@bufbuild/protobuf";
-import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import { Route, Routes } from "react-router";
 import { expect, test, vi } from "vitest";
-import { page, userEvent } from "vitest/browser";
+import { page } from "vitest/browser";
 import { EnvironmentService } from "@gen/loco/environment/v1/environment_pb";
 import { OrgService } from "@gen/loco/org/v1/org_pb";
 import { SecretSchema, SecretService } from "@gen/loco/secret/v1/secret_pb";
@@ -19,11 +18,9 @@ function fixture(empty = false) {
 		: [
 				create(SecretSchema, {
 					name: "DATABASE_URL",
-					version: 1,
-					updatedAt: timestampFromMs(Date.now()),
 					usedBy: [{ resourceId: "res-1", resourceSlug: "api" }],
 				}),
-				create(SecretSchema, { name: "STRIPE_KEY", version: 1 }),
+				create(SecretSchema, { name: "STRIPE_KEY" }),
 			];
 	return new FakeApi()
 		.on(UserService, { whoAmI: () => ({ user: { id: "user-1", name: "Owner" } }) })
@@ -157,5 +154,4 @@ test("env import previews found and replaced names while search persists in the 
 	await expect.element(page.getByText("No secrets match.", { exact: true })).toBeVisible();
 	await search().fill("");
 	await expect.poll(() => new URLSearchParams(next.router.state.location.search).has("q")).toBe(false);
-	await userEvent.keyboard("{Escape}");
 });
