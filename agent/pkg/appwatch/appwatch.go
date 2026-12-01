@@ -83,13 +83,14 @@ func (w *Watcher) Attach(sink func(*agentv1.PlacementStatus)) func() {
 
 const inventoryPageSize = 500
 
-// Two minutes allows 200 pages at five requests per second plus Secret reads.
+// inventoryListTimeout bounds one inventory's paged Application list and Secret read.
 const inventoryListTimeout = 2 * time.Minute
 
 type inventoryPlacement struct {
-	id        string
-	revision  int64
-	envSecret *locoControllerV1.EnvSecretRef
+	id                string
+	revision          int64
+	envSecretName     string
+	envSecretRevision int64
 }
 
 // inventory lists the placement revision of every Application. An Application that references a
@@ -115,7 +116,10 @@ func (w *Watcher) inventory(ctx context.Context) (*agentv1.Inventory, error) {
 			}
 			placement := inventoryPlacement{id: placementID, revision: revision}
 			if container := app.Spec.Container(); container != nil {
-				placement.envSecret = container.EnvSecretRef
+				if ref := container.EnvSecretRef; ref != nil {
+					placement.envSecretName = ref.Name
+					placement.envSecretRevision = ref.Revision
+				}
 			}
 			placements = append(placements, placement)
 		}
@@ -132,7 +136,7 @@ func (w *Watcher) inventory(ctx context.Context) (*agentv1.Inventory, error) {
 	for _, placement := range placements {
 		entries = append(entries, &agentv1.InventoryEntry{
 			PlacementId: placement.id, Revision: placement.revision,
-			EnvSecretPending: !envSecretStaged(placement.envSecret, staged),
+			EnvSecretPending: !envSecretStaged(placement.envSecretName, placement.envSecretRevision, staged),
 		})
 	}
 	return &agentv1.Inventory{Entries: entries}, nil
@@ -154,12 +158,12 @@ func (w *Watcher) stagedRevisions(ctx context.Context) (map[string]int64, error)
 	return revisions, nil
 }
 
-func envSecretStaged(ref *locoControllerV1.EnvSecretRef, staged map[string]int64) bool {
-	if ref == nil {
+func envSecretStaged(name string, revision int64, staged map[string]int64) bool {
+	if name == "" {
 		return true
 	}
-	revision, ok := staged[ref.Name]
-	return ok && revision == ref.Revision
+	stagedRevision, ok := staged[name]
+	return ok && stagedRevision == revision
 }
 
 func (w *Watcher) observe(app *locoControllerV1.Application) {
