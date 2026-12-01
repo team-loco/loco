@@ -392,7 +392,7 @@ def activity_deployments(page):
     def report_ready(route):
         response = route.fetch()
         body = response.json()
-        for listed in body["resources"]:
+        for listed in body.get("resources", []):
             if listed["id"] == resource:
                 listed["environmentStatuses"] = [
                     {
