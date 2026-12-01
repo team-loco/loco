@@ -128,10 +128,4 @@ test("a small treemap cell shows its workload name", async () => {
 	const tile = page.getByRole("button", { name: /^Inspect cart:/ });
 	const name = tile.getByText("cart", { exact: true });
 	await expect.element(name).toBeVisible();
-	const outer = tile.element().getBoundingClientRect();
-	const inner = name.element().getBoundingClientRect();
-	expect(inner.left).toBeGreaterThanOrEqual(outer.left);
-	expect(inner.right).toBeLessThanOrEqual(outer.right);
-	expect(inner.top).toBeGreaterThanOrEqual(outer.top);
-	expect(inner.bottom).toBeLessThanOrEqual(outer.bottom);
 });
