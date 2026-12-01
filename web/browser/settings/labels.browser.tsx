@@ -66,7 +66,7 @@ function fixture(member = false, orgScope = true, nameless = false) {
 		.on(WebhookService, {
 			listWebhooks: () => ({}),
 			createWebhook: () => {
-				throw new ConnectError("Use an https URL with a host name.", Code.InvalidArgument);
+				throw new ConnectError("use an https URL with a host name", Code.InvalidArgument);
 			},
 		});
 }
@@ -164,8 +164,8 @@ test("workspace search initializes from the URL, switching scope clears it, and 
 
 test("missing organization scope explains denial and personal/workspace switches update the URL", async () => {
 	const { router } = await setup("org", true, false);
-	await expect.poll(() => new URLSearchParams(router.state.location.search).get("scope")).toBe("workspace");
 	await expect.element(page.getByText("Organization settings need admin access", { exact: true })).toBeVisible();
+	await expect.poll(() => new URLSearchParams(router.state.location.search).get("scope")).toBe("workspace");
 	const scopes = page.getByRole("group", { name: "Settings for", exact: true });
 	await expect.element(scopes.getByRole("button", { name: "Organization", exact: true })).not.toBeInTheDocument();
 	await scopes.getByRole("button", { name: "Personal", exact: true }).click();
@@ -374,14 +374,21 @@ test("direct organization settings resolve their own workspace without an organi
 	expect(next.router.state.location.pathname).toBe("/organizations");
 });
 
-test("account mode selection persists the selected mode", async () => {
-	await setup();
-	await page.getByRole("button").filter({ hasText: "Olivia Owner" }).click();
-	const mode = page.getByRole("radiogroup", { name: "Mode", exact: true });
-	await mode.getByRole("radio", { name: "Dark", exact: true }).click();
-	expect(localStorage.getItem("loco:mode:v1")).toBe("dark");
-	await userEvent.keyboard("{Escape}");
-});
+for (const color of ["neobrutal", "catppuccin"] as const) {
+	test(`account mode selection applies Dark in ${color}`, async () => {
+		localStorage.setItem("loco:color:v1", color);
+		localStorage.setItem("loco:mode:v1", "light");
+		await setup();
+		expect(document.documentElement.classList.contains("dark")).toBe(false);
+		expect(document.documentElement.dataset["theme"]).toBe(color);
+		await page.getByRole("button").filter({ hasText: "Olivia Owner" }).click();
+		const mode = page.getByRole("radiogroup", { name: "Mode", exact: true });
+		await mode.getByRole("radio", { name: "Dark", exact: true }).click();
+		expect(localStorage.getItem("loco:mode:v1")).toBe("dark");
+		await expect.poll(() => document.documentElement.classList.contains("dark")).toBe(true);
+		await userEvent.keyboard("{Escape}");
+	});
+}
 
 test("settings without a scope normalize the URL to the workspace", async () => {
 	const { router } = await renderConsole(<Settings />, {
