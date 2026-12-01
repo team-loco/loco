@@ -21,52 +21,6 @@ type FieldsProps = {
 	onChange: (patch: Partial<CronSettings>) => void;
 };
 
-export function ScheduleFields({ value, errors, disabled = false, onChange }: FieldsProps) {
-	const zoneListId = useId();
-	const words = errors.schedule === undefined ? describeSchedule(value.schedule) : "";
-	return (
-		<div className="grid grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] gap-x-[18px] gap-y-3.5 max-sm:grid-cols-1">
-			<Field
-				label="Schedule"
-				hint={words === value.schedule.trim() ? "Five fields: minute, hour, day of month, month, day of week." : words}
-				error={errors.schedule}
-			>
-				<Input
-					value={value.schedule}
-					className="font-mono"
-					placeholder="0 3 * * *"
-					autoComplete="off"
-					spellCheck={false}
-					disabled={disabled}
-					aria-invalid={errors.schedule !== undefined}
-					onChange={(e) => {
-						onChange({ schedule: e.target.value });
-					}}
-				/>
-			</Field>
-			<Field label="Time zone" hint="An IANA name, such as Europe/Berlin. Empty runs in UTC.">
-				<Input
-					value={value.timeZone}
-					list={zoneListId}
-					className="font-mono"
-					placeholder="UTC"
-					autoComplete="off"
-					spellCheck={false}
-					disabled={disabled}
-					onChange={(e) => {
-						onChange({ timeZone: e.target.value });
-					}}
-				/>
-				<datalist id={zoneListId}>
-					{TIME_ZONES.map((zone) => (
-						<option key={zone} value={zone} />
-					))}
-				</datalist>
-			</Field>
-		</div>
-	);
-}
-
 export function RegionFields({
 	value,
 	errors,
@@ -192,10 +146,52 @@ export function CronSettingsFields({
 	disabled = false,
 	onChange,
 }: FieldsProps & { regions: readonly RegionInfo[]; envName: string; sizes: SizeOptions }) {
+	const zoneListId = useId();
+	const words = errors.schedule === undefined ? describeSchedule(value.schedule) : "";
 	return (
 		<div className="flex flex-col gap-6">
 			<DrawerSection title="Schedule">
-				<ScheduleFields value={value} errors={errors} disabled={disabled} onChange={onChange} />
+				<div className="grid grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] gap-x-[18px] gap-y-3.5 max-sm:grid-cols-1">
+					<Field
+						label="Schedule"
+						hint={
+							words === value.schedule.trim() ? "Five fields: minute, hour, day of month, month, day of week." : words
+						}
+						error={errors.schedule}
+					>
+						<Input
+							value={value.schedule}
+							className="font-mono"
+							placeholder="0 3 * * *"
+							autoComplete="off"
+							spellCheck={false}
+							disabled={disabled}
+							aria-invalid={errors.schedule !== undefined}
+							onChange={(e) => {
+								onChange({ schedule: e.target.value });
+							}}
+						/>
+					</Field>
+					<Field label="Time zone" hint="An IANA name, such as Europe/Berlin. Empty runs in UTC.">
+						<Input
+							value={value.timeZone}
+							list={zoneListId}
+							className="font-mono"
+							placeholder="UTC"
+							autoComplete="off"
+							spellCheck={false}
+							disabled={disabled}
+							onChange={(e) => {
+								onChange({ timeZone: e.target.value });
+							}}
+						/>
+						<datalist id={zoneListId}>
+							{TIME_ZONES.map((zone) => (
+								<option key={zone} value={zone} />
+							))}
+						</datalist>
+					</Field>
+				</div>
 			</DrawerSection>
 			<DrawerSection title="Regions">
 				<RegionFields

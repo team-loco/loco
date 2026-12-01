@@ -1,11 +1,9 @@
 import { useEffect, useState } from "react";
 
-import { cn } from "@/lib/utils";
-
 const SPY_VIEWPORT_FRACTION = 0.3;
 
 /** The last section whose top is within the upper part of the viewport. */
-function sectionInView(ids: readonly string[]): string | undefined {
+export function sectionInView(ids: readonly string[]): string | undefined {
 	const present = ids.filter((id) => document.getElementById(id) !== null);
 	let found = present[0];
 	for (const id of present) {
@@ -38,9 +36,7 @@ export function SettingsNav({ sections }: { sections: readonly { id: string; lab
 					onClick={() => {
 						setCurrent(section.id);
 					}}
-					className={cn(
-						"flex h-8 items-center rounded-md px-2.5 text-[13.5px] text-fg2 hover:bg-panel aria-[current=true]:bg-panel aria-[current=true]:font-medium aria-[current=true]:text-foreground",
-					)}
+					className="flex h-8 items-center rounded-md px-2.5 text-[13.5px] text-fg2 hover:bg-panel aria-[current=true]:bg-panel aria-[current=true]:font-medium aria-[current=true]:text-foreground"
 				>
 					{section.label}
 				</a>

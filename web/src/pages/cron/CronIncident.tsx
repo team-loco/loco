@@ -19,7 +19,7 @@ export function failedSentence(run: CronRun, nowMs: number): string {
 }
 
 /** The one sentence of the running-run banner; the region is named for a job in several regions. */
-export function runningSentence(run: CronRun, nowMs: number, showRegion: boolean): string {
+function runningSentence(run: CronRun, nowMs: number, showRegion: boolean): string {
 	const elapsed = runDurationMs(run, nowMs);
 	const region = showRegion ? ` in ${run.region}` : "";
 	return elapsed === undefined ? `Waiting to start${region}` : `Running for ${durationLabel(elapsed)}${region}`;

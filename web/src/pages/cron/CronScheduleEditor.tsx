@@ -1,27 +1,18 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 
 import { Field } from "@/components/design/Field";
 import { Input } from "@/components/design/Input";
 import { ToggleGroup, ToggleGroupItem } from "@/components/design/ToggleGroup";
 import { TIME_ZONES, describeSchedule } from "@/lib/cron";
-import {
-	buildSchedule,
-	parseSchedule,
-	SCHEDULE_PRESETS,
-	type ScheduleParts,
-	type SchedulePreset,
-} from "@/lib/cron-schedule";
+import { buildSchedule, parseSchedule, SCHEDULE_PRESETS, type ScheduleParts } from "@/lib/cron-schedule";
 import type { CronSettings, CronSettingsErrors } from "@/lib/cron-form";
 import { formatDateTime } from "@/lib/time";
 import { useTimePreferences } from "@/lib/use-time-preferences";
-import { cn } from "@/lib/utils";
 
 import { relativeLabel } from "./runs";
 
 const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const NON_DIGITS_RE = /\D/g;
-const SELECT =
-	"h-8.5 w-full rounded-control border border-line2 bg-raise px-2.5 text-[13.5px] text-foreground focus-visible:border-fg3 focus-visible:ring-3 focus-visible:ring-foreground/8 focus-visible:outline-none disabled:opacity-45";
 
 /** The schedule of a cron job as a preset with its values, or an expression, and a preview of what it means. */
 export function CronScheduleEditor({
@@ -43,18 +34,14 @@ export function CronScheduleEditor({
 	onChange: (patch: Partial<CronSettings>) => void;
 }) {
 	const pref = useTimePreferences();
+	const zoneListId = useId();
 	const [parts, setParts] = useState<ScheduleParts>(() => parseSchedule(value.schedule));
 	const zone = value.timeZone === "" ? "UTC" : value.timeZone;
-	const zones = TIME_ZONES.includes(zone) ? TIME_ZONES : [zone, ...TIME_ZONES];
 	const update = (patch: Partial<ScheduleParts>) => {
 		const next = { ...parts, ...patch };
 		setParts(next);
 		const schedule = buildSchedule(next);
 		if (schedule !== undefined) onChange({ schedule });
-	};
-	const pick = (preset: SchedulePreset) => {
-		const fresh = preset === "custom" ? parts : { ...parseSchedule(""), ...parts, preset };
-		update({ ...fresh, preset });
 	};
 	const words = errors.schedule === undefined ? describeSchedule(value.schedule) : "";
 	const unchanged = value.schedule.trim() === saved.schedule.trim() && zone === (saved.timeZone || "UTC");
@@ -68,7 +55,7 @@ export function CronScheduleEditor({
 				disabled={disabled}
 				onValueChange={(v: string[]) => {
 					const next = SCHEDULE_PRESETS.find((p) => p.value === v[0]);
-					if (next !== undefined) pick(next.value);
+					if (next !== undefined) update({ preset: next.value });
 				}}
 			>
 				{SCHEDULE_PRESETS.map((p) => (
@@ -164,22 +151,24 @@ export function CronScheduleEditor({
 						/>
 					</Field>
 				)}
-				<Field label="Time zone">
-					<select
-						aria-label="Time zone"
-						value={zone}
+				<Field label="Time zone" hint="An IANA name, such as Europe/Berlin. Empty runs in UTC.">
+					<Input
+						value={value.timeZone}
+						list={zoneListId}
+						className="font-mono"
+						placeholder="UTC"
+						autoComplete="off"
+						spellCheck={false}
 						disabled={disabled}
-						className={cn(SELECT, "font-mono text-[12.5px]")}
 						onChange={(e) => {
 							onChange({ timeZone: e.target.value });
 						}}
-					>
-						{zones.map((name) => (
-							<option key={name} value={name}>
-								{name}
-							</option>
+					/>
+					<datalist id={zoneListId}>
+						{TIME_ZONES.map((name) => (
+							<option key={name} value={name} />
 						))}
-					</select>
+					</datalist>
 				</Field>
 			</div>
 			<div className="flex flex-col gap-1.5 rounded-lg bg-panel2 px-4 py-3.5 text-[13px]">

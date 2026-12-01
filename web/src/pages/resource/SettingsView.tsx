@@ -54,6 +54,7 @@ import {
 	ObservabilitySection,
 	DeploymentSection,
 } from "./SettingsSections";
+import { sectionInView } from "./SettingsNav";
 import { VariablesSection } from "./VariablesSection";
 
 export const SETTINGS_FOCUSES = ["settings", "scaling"] as const;
@@ -86,19 +87,7 @@ function scrollToHash(node: HTMLElement | null, behavior: ScrollBehavior) {
 		node.querySelector(`#${CSS.escape(id)}`)?.scrollIntoView({ block: "start", behavior });
 }
 
-const SPY_VIEWPORT_FRACTION = 0.3;
 const USER_INPUTS = ["wheel", "touchmove", "keydown", "pointerdown"] as const;
-
-// The last section whose top is within the upper part of the viewport.
-function sectionInView(): string | undefined {
-	const ids = NAV.map((n) => n.id).filter((id) => document.getElementById(id) !== null);
-	let found = ids[0];
-	for (const id of ids) {
-		const top = document.getElementById(id)?.getBoundingClientRect().top;
-		if (top !== undefined && top <= window.innerHeight * SPY_VIEWPORT_FRACTION) found = id;
-	}
-	return found;
-}
 
 export function SettingsView({
 	resource,
@@ -153,7 +142,7 @@ export function SettingsView({
 		if (node === null) return;
 		const follow = () => {
 			if (pinnedRef.current) return;
-			const id = sectionInView();
+			const id = sectionInView(NAV.map((n) => n.id));
 			if (id !== undefined) setCurrent(id);
 		};
 		const release = () => {
