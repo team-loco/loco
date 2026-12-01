@@ -210,6 +210,7 @@ func seedBuild(api *fakeAPI, name string) {
 	})
 	cluster := fakeClusterID
 	digest := fakeImageDigest
+	deletingDigest := "sha256:2222222222222222222222222222222222222222222222222222222222222222"
 	deletedDigest := fakeDeletedDigest
 	started := time.Date(2026, 10, 7, 6, 0, 0, 0, time.UTC)
 	finished := started.Add(42 * time.Second)
@@ -224,7 +225,7 @@ func seedBuild(api *fakeAPI, name string) {
 		SourceSize:             2048,
 		DockerfilePath:         fakeDockerfile,
 		ImageRepository:        fakeImageRepo,
-		ImageDigest:            &digest,
+		ImageDigest:            &deletingDigest,
 		CreatedAt:              timestamppb.New(earlier.Add(-time.Hour)),
 		StartedAt:              timestamppb.New(earlier.Add(-time.Hour)),
 		FinishedAt:             timestamppb.New(earlierFinished.Add(-time.Hour)),

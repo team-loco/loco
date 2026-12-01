@@ -735,7 +735,6 @@ func buildToProto(b genDb.Build) *buildv1.Build {
 	createdAt := timestamppb.New(b.CreatedAt)
 	startedAt := optionalTimestamp(b.StartedAt)
 	finishedAt := optionalTimestamp(b.FinishedAt)
-	imageDeletedAt := optionalTimestamp(b.ImageDeletedAt)
 
 	out := &buildv1.Build{
 		Platform:               b.Platform,
@@ -753,7 +752,7 @@ func buildToProto(b genDb.Build) *buildv1.Build {
 		CreatedAt:              createdAt,
 		StartedAt:              startedAt,
 		FinishedAt:             finishedAt,
-		ImageDeletedAt:         imageDeletedAt,
+		ImageDeletedAt:         optionalTimestamp(b.ImageDeletedAt),
 		ImageDeletionStartedAt: optionalTimestamp(b.ImageDeletionStartedAt),
 		GitCommit:              b.GitCommit,
 		GitBranch:              b.GitBranch,
