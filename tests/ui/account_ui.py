@@ -264,6 +264,17 @@ def verify(state):
         cli_row = sessions.get_by_role("listitem").filter(
             has_text="Loco CLI on build-box"
         )
+        expect(cli_row).to_be_visible()
+        # Wait for a fresh persisted cache snapshot after the session list has arrived.
+        persisted_after = page.evaluate("Date.now()")
+        with expect_rpc(page, USER_SERVICE + "ListSessions", lambda body: True):
+            page.evaluate(
+                "document.dispatchEvent(new Event('visibilitychange', {bubbles: true}))"
+            )
+        page.wait_for_function(
+            "after => JSON.parse(localStorage.getItem('loco:query-cache:v1') || '{}').timestamp >= after",
+            arg=persisted_after,
+        )
         assert not page.evaluate(
             """id => JSON.stringify(Object.values(localStorage)).includes(id)""", cli_id
         )

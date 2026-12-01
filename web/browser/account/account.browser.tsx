@@ -176,6 +176,8 @@ test("active sessions retry reads, label devices and allow retrying a failed inl
 	await page.getByRole("button", { name: "Retry", exact: true }).click();
 	const sessions = page.getByRole("list", { name: "Active sessions", exact: true });
 	await expect.element(sessions.getByRole("listitem")).toHaveLength(2);
+	const heading = page.getByRole("heading", { name: "Active sessions", exact: true });
+	expect(heading.element().nextElementSibling?.textContent).toBe("2");
 	const current = sessions.getByRole("listitem").first();
 	await expect.element(current.getByText("Chrome on macOS", { exact: true })).toBeVisible();
 	await expect.element(current.getByText("This browser", { exact: true })).toBeVisible();
