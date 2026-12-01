@@ -1,7 +1,6 @@
 import argparse
 import re
 import uuid
-from functools import partial
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -9,7 +8,7 @@ import evidence
 from harness import (
     expect_rpc,
     load_state,
-    open_page as new_page,
+    open_page,
     repo,
     session,
     sql,
@@ -32,17 +31,15 @@ workspace = state["workspaces"]["acme/shared"]
 org = state["orgs"]["acme"]["id"]
 suffix = uuid.uuid4().hex[:6]
 sql(state, "UPDATE clusters SET is_active=false WHERE provider='fixture';")
-for region, health in (("us-ca-1", "healthy"), ("us-va-1", "healthy")):
+for region in ("us-ca-1", "us-va-1"):
     evidence.seed_cluster(
         state,
         region,
         name=f"{region}-{suffix}",
         domains=["apps.e2e.test"],
-        health=health,
         default=region == "us-ca-1",
     )
 base = state["ui_url"] + f"/org/{org}/wks/{workspace}"
-open_page = partial(new_page, state=state)
 name = "nightly-backup"
 
 image = next(
@@ -54,7 +51,7 @@ image = next(
 )
 
 with session(out) as browser:
-    context, page, errors = open_page(browser, "owner")
+    context, page, errors = open_page(browser, "owner", state=state)
     page.goto(base + "/resources?env=production")
     page.get_by_role("button", name="New resource", exact=True).click()
     page.get_by_role("menuitem", name="New cron job", exact=True).click()
