@@ -68,9 +68,8 @@ func postgresMetrics(stats genDb.GetDatabaseStatsRow, now time.Time) []metricdat
 			point(now, stats.SizeBytes)),
 		gauge("loco.postgres.connections", "{connection}", "Connections open to any database on the server.",
 			point(now, stats.Connections)),
-		gauge("loco.postgres.connections.limit", "{connection}",
-			"Connections the database server accepts from clients without a reserved slot.",
-			point(now, stats.ClientConnectionLimit)),
+		gauge("loco.postgres.connections.max", "{connection}", "Connections the database server accepts.",
+			point(now, stats.MaxConnections)),
 	}
 }
 
@@ -113,8 +112,7 @@ func gauge(name, unit, description string, points ...metricdata.DataPoint[int64]
 	}
 }
 
-// counter is a cumulative count the store keeps from its own start, sent under one fixed start time; a restart shows
-// as the count falling.
+// counter is a count the store keeps from its own start, under one fixed start time; a restart shows as a fall.
 func counter(name, unit, description string, now time.Time, value int64) metricdata.Metrics {
 	return metricdata.Metrics{
 		Name: name, Unit: unit, Description: description,

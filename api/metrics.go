@@ -34,7 +34,7 @@ func startMetrics(ctx context.Context, enabled bool, version string) (*sdkmetric
 	return otelsetup.StartMetrics(ctx, defaultServiceName, version)
 }
 
-// startStoreMetrics exports the store metrics one replica at a time records, or returns nil while metrics are off.
+// startStoreMetrics starts the store metrics exporter, or returns nil while metrics are off.
 func startStoreMetrics(ctx context.Context, enabled bool) (*otelsetup.SharedMetrics, error) {
 	if !enabled {
 		return nil, nil

@@ -14,14 +14,13 @@ import (
 	semconv "go.opentelemetry.io/otel/semconv/v1.43.0"
 )
 
-// replicaAttributes tell one replica of a service, or one release of it, from another.
+// replicaAttributes tell one replica or release of a service from another.
 var replicaAttributes = []attribute.Key{
-	semconv.ServiceInstanceIDKey, semconv.ServiceVersionKey, semconv.K8SPodNameKey, semconv.K8SPodUIDKey,
+	semconv.ServiceInstanceIDKey, semconv.ServiceVersionKey, semconv.TelemetrySDKVersionKey,
+	semconv.K8SPodNameKey, semconv.K8SPodUIDKey,
 }
 
-// SharedMetrics exports samples that any one replica of a service takes of something every replica shares, such
-// as a database, as one series: under the service's resource less the attributes that name the replica or its
-// version.
+// SharedMetrics exports samples of something every replica shares as one series, without replicaAttributes.
 type SharedMetrics struct {
 	exporter sdkmetric.Exporter
 	resource *resource.Resource

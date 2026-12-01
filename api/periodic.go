@@ -44,8 +44,7 @@ var periodicInsertOpts = river.InsertOpts{
 	}},
 }
 
-// housekeeping is the work the API runs on a schedule; the sweepers of unconfigured stores, and the store metrics
-// while metrics are off, are nil.
+// housekeeping is the API's scheduled work; sweepers of unconfigured stores and stores while metrics are off are nil.
 type housekeeping struct {
 	machine          *tvm.VendingMachine
 	queries          genDb.Querier

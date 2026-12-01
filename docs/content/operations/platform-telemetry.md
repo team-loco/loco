@@ -108,15 +108,14 @@ Every minute, one API instance at a time reads the health of PostgreSQL and Clic
 | Metric | What it measures |
 | --- | --- |
 | `loco.postgres.database.size` | Bytes the API's database takes |
-| `loco.postgres.connections` | Connections open to any database on the PostgreSQL server |
-| `loco.postgres.connections.limit` | Connections the server accepts from ordinary clients: `max_connections` less `superuser_reserved_connections` and `reserved_connections` |
-| `loco.clickhouse.disk.used`, `loco.clickhouse.disk.free` | Bytes used and free on each of the ClickHouse server's disks, by `clickhouse.disk` |
+| `loco.postgres.connections`, `loco.postgres.connections.max` | Backends connected to any database on the PostgreSQL server (`numbackends` in `pg_stat_database`), and its `max_connections` |
+| `loco.clickhouse.disk.used`, `loco.clickhouse.disk.free` | Bytes used and free on each of the ClickHouse server's local disks, by `clickhouse.disk`; object storage disks are left out |
 | `loco.clickhouse.parts.active` | Active parts of the tables in Loco's telemetry database |
 | `loco.clickhouse.parts.max_per_partition` | Most active parts in any one partition of those tables; ClickHouse refuses inserts into a partition with too many |
 | `loco.clickhouse.merges.running` | Merges running in Loco's telemetry database |
 | `loco.clickhouse.inserts.failed` | Inserts into any database on the server that failed, counted by ClickHouse since it started |
 
-The ClickHouse reader user needs `SELECT` on `system.disks`, `system.parts`, `system.merges` and `system.events`; the chart grants it. System metrics charts these in a Data stores section.
+The ClickHouse user the API reads with needs `SELECT` on `system.disks`, `system.parts`, `system.merges` and `system.events`. The chart grants them to its built-in reader user; with an external ClickHouse, grant them to the user in `api.clickhouse.existingSecret`. System metrics charts these in a Data stores section; its disk charts draw the most used and the least free bytes on any one disk.
 
 ## Read it through the API
 

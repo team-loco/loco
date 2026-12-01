@@ -26,8 +26,7 @@ import (
 	"github.com/team-loco/loco/internal/otelsetup"
 )
 
-// telemetry is the API's tracer and meter providers and its store metrics exporter, nil while tracing or metrics are
-// off.
+// telemetry is the API's tracer, meter provider and store metrics exporter, each nil while turned off.
 type telemetry struct {
 	tracer *sdktrace.TracerProvider
 	meter  *sdkmetric.MeterProvider

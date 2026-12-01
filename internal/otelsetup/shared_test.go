@@ -27,7 +27,8 @@ func TestSharedMetricsLeaveOutTheReplica(t *testing.T) {
 	t.Setenv(serviceNameEnv, "")
 	t.Setenv(
 		resourceAttrEnv,
-		"service.instance.id=uid-1,service.version=v1,k8s.pod.name=api-1,k8s.pod.uid=uid-1,loco.region=r1",
+		"service.instance.id=uid-1,service.version=v1,telemetry.sdk.version=v2,"+
+			"k8s.pod.name=api-1,k8s.pod.uid=uid-1,loco.region=r1",
 	)
 	exporter := &recordingExporter{}
 	shared, err := newSharedMetrics(t.Context(), exporter, testServiceName, "loco-test-scope")

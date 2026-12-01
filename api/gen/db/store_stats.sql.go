@@ -12,19 +12,18 @@ import (
 const getDatabaseStats = `-- name: GetDatabaseStats :one
 SELECT pg_database_size(current_database())::bigint AS size_bytes,
        (SELECT sum(numbackends) FROM pg_catalog.pg_stat_database)::bigint AS connections,
-       (current_setting('max_connections')::int - current_setting('superuser_reserved_connections')::int
-           - current_setting('reserved_connections')::int)::bigint AS client_connection_limit
+       current_setting('max_connections')::bigint AS max_connections
 `
 
 type GetDatabaseStatsRow struct {
-	SizeBytes             int64 `json:"sizeBytes"`
-	Connections           int64 `json:"connections"`
-	ClientConnectionLimit int64 `json:"clientConnectionLimit"`
+	SizeBytes      int64 `json:"sizeBytes"`
+	Connections    int64 `json:"connections"`
+	MaxConnections int64 `json:"maxConnections"`
 }
 
 func (q *Queries) GetDatabaseStats(ctx context.Context) (GetDatabaseStatsRow, error) {
 	row := q.db.QueryRow(ctx, getDatabaseStats)
 	var i GetDatabaseStatsRow
-	err := row.Scan(&i.SizeBytes, &i.Connections, &i.ClientConnectionLimit)
+	err := row.Scan(&i.SizeBytes, &i.Connections, &i.MaxConnections)
 	return i, err
 }

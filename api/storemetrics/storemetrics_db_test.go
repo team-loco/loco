@@ -74,8 +74,8 @@ func TestRunExportsBothStores(t *testing.T) {
 	if connections == 0 {
 		t.Error("the database reports none of the test's own connections")
 	}
-	if limit := value(t, metrics, "loco.postgres.connections.limit"); connections > limit {
-		t.Errorf("connections = %d, over the clients' limit of %d", connections, limit)
+	if most := value(t, metrics, "loco.postgres.connections.max"); connections > most {
+		t.Errorf("connections = %d, over the server's maximum of %d", connections, most)
 	}
 	disks, ok := metrics["loco.clickhouse.disk.free"].Data.(metricdata.Gauge[int64])
 	if !ok || len(disks.DataPoints) == 0 {

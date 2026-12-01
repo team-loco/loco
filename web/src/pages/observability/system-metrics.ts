@@ -215,11 +215,15 @@ export const SYSTEM_GROUPS: SystemGroup[] = [
 		split: MetricGroup.CLUSTER,
 		charts: [
 			{
-				...peak("clickhouse-disk-used", "ClickHouse disk used", "loco.clickhouse.disk.used", "bytes"),
+				...peak("clickhouse-disk-used", "ClickHouse disk used", "loco.clickhouse.disk.used", ""),
+				noun: "bytes, most on one disk",
 				format: formatBytes,
 			},
 			{
-				...peak("clickhouse-disk-free", "ClickHouse disk free", "loco.clickhouse.disk.free", "bytes"),
+				...peak("clickhouse-disk-free", "ClickHouse disk free", "loco.clickhouse.disk.free", ""),
+				// min draws the disk with the least space left, whatever the other disks hold.
+				aggregation: "min",
+				noun: "bytes, least on one disk",
 				format: formatBytes,
 			},
 			peak("clickhouse-parts", "ClickHouse active parts", "loco.clickhouse.parts.active", "parts"),
@@ -237,8 +241,8 @@ export const SYSTEM_GROUPS: SystemGroup[] = [
 			},
 			{
 				...peak("postgres-connections", "PostgreSQL connections", "loco.postgres.connections", ""),
-				noun: "open, dashed client limit",
-				ceiling: { metric: "loco.postgres.connections.limit", name: "Client limit" },
+				noun: "open, dashed server maximum",
+				ceiling: { metric: "loco.postgres.connections.max", name: "Maximum" },
 			},
 		],
 	},
