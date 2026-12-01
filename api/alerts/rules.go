@@ -6,6 +6,7 @@ import (
 	"time"
 
 	genDb "github.com/team-loco/loco/api/gen/db"
+	chClient "github.com/team-loco/loco/internal/clickhouse"
 	"github.com/team-loco/loco/internal/systemtenant"
 )
 
@@ -22,10 +23,7 @@ const (
 	// staleFleet is how many stale clusters make one fleet-wide TelemetryStale alert instead of one per cluster.
 	staleFleet = 3
 
-	// lookback is how far back a rule reads, five minutes as the summaries say: the longest collection interval a
-	// cluster reports.
-	lookback = 5 * time.Minute
-	percent  = 100
+	percent = 100
 )
 
 // clusterSet is every registered cluster, by ID.
@@ -66,6 +64,8 @@ func staleClusters(results []result) stale {
 		if r.rule.name != telemetryStale {
 			continue
 		}
+		// Without knowing which clusters are stale, no telemetry alert resolves.
+		s.fleet = s.fleet || r.err != nil
 		for _, sample := range r.samples {
 			cluster, ok := sample.labels[labelCluster]
 			s.fleet = s.fleet || !ok
@@ -88,7 +88,8 @@ func (e *Evaluator) ruleList() []rule {
 		postgres,
 		{name: "ClickHouseDiskNearFull", severity: severityCritical, eval: e.clickhouseDisks},
 		{name: "ClickHouseInsertsFailing", severity: severityWarning, eval: e.failedInserts},
-		{name: telemetryStale, severity: severityWarning, eval: e.telemetryStale},
+		// Its own per-cluster alerts stay while it fires fleet-wide.
+		{name: telemetryStale, severity: severityWarning, telemetry: true, eval: e.telemetryStale},
 		{name: "CollectorQueueBackingUp", severity: severityWarning, telemetry: true, eval: e.collectorQueues},
 		{name: "ServiceNearLimit", severity: severityWarning, telemetry: true, eval: e.podLimits},
 	}, e.counterRules()...)
@@ -130,13 +131,13 @@ func (e *Evaluator) clickhouseDisks(ctx context.Context, _ evaluation) ([]sample
 }
 
 func (e *Evaluator) failedInserts(ctx context.Context, ev evaluation) ([]sample, error) {
-	failed, err := e.clickhouse.FailedInserts(ctx, ev.now.Add(-lookback))
+	failed, err := e.clickhouse.FailedInserts(ctx, ev.now.Add(-e.cfg.Lookback))
 	if err != nil || failed == 0 {
 		return nil, err
 	}
 	return []sample{{
 		value:   float64(failed),
-		summary: fmt.Sprintf("ClickHouse failed %d inserts in the last 5 minutes", failed),
+		summary: fmt.Sprintf("ClickHouse failed %d inserts in the last %s", failed, e.lookback()),
 	}}, nil
 }
 
@@ -176,7 +177,7 @@ func (e *Evaluator) telemetryStale(ctx context.Context, ev evaluation) ([]sample
 }
 
 func (e *Evaluator) collectorQueues(ctx context.Context, ev evaluation) ([]sample, error) {
-	queues, err := e.clickhouse.QueuesAbove(ctx, ev.now.Add(-lookback), share(e.cfg.CollectorQueuePercent))
+	queues, err := e.clickhouse.QueuesAbove(ctx, ev.now.Add(-e.cfg.Lookback), share(e.cfg.CollectorQueuePercent))
 	if err != nil {
 		return nil, err
 	}
@@ -194,8 +195,13 @@ func (e *Evaluator) collectorQueues(ctx context.Context, ev evaluation) ([]sampl
 
 func (e *Evaluator) podLimits(ctx context.Context, ev evaluation) ([]sample, error) {
 	var samples []sample
-	for resource, usage := range map[string]string{"cpu": "k8s.pod.cpu.usage", "memory": "k8s.pod.memory.working_set"} {
-		pods, err := e.clickhouse.PodLimitsAbove(ctx, usage, ev.now.Add(-lookback), share(e.cfg.PodLimitPercent))
+	for _, resource := range []string{chClient.PodCPU, chClient.PodMemory} {
+		pods, err := e.clickhouse.PodLimitsAbove(
+			ctx,
+			resource,
+			ev.now.Add(-e.cfg.Lookback),
+			share(e.cfg.PodLimitPercent),
+		)
 		if err != nil {
 			return nil, err
 		}
@@ -217,7 +223,7 @@ func (e *Evaluator) counterRules() []rule {
 		name    string
 		metrics []string
 		least   int32
-		// summary formats the cluster's name and the growth.
+		// summary formats the cluster's name, the growth and the lookback.
 		summary string
 	}{
 		{
@@ -228,19 +234,19 @@ func (e *Evaluator) counterRules() []rule {
 				"otelcol_exporter_send_failed_metric_points",
 			},
 			least:   1,
-			summary: "Collectors in cluster %s dropped %.0f records they failed to export in the last 5 minutes",
+			summary: "Collectors in cluster %s dropped %.0f records they failed to export in the last %s",
 		},
 		{
 			name:    "IngestRefused",
 			metrics: []string{"loco.ingest.failed_requests"},
 			least:   1,
-			summary: "The observability proxy refused export requests from cluster %s %.0f times in the last 5 minutes",
+			summary: "The observability proxy refused export requests from cluster %s %.0f times in the last %s",
 		},
 		{
 			name:    "AgentReconnecting",
 			metrics: []string{"loco.agent.sync.reconnects"},
 			least:   e.cfg.AgentReconnects,
-			summary: "The agent of cluster %s reconnected %.0f times in the last 5 minutes",
+			summary: "The agent of cluster %s reconnected %.0f times in the last %s",
 		},
 	}
 	rules := make([]rule, len(counters))
@@ -248,7 +254,7 @@ func (e *Evaluator) counterRules() []rule {
 		rules[i] = rule{name: c.name, severity: severityWarning, telemetry: true,
 			eval: func(ctx context.Context, ev evaluation) ([]sample, error) {
 				grown, err := e.clickhouse.IncreasesAbove(
-					ctx, c.metrics, ev.now.Add(-lookback), ev.now, lookback, float64(c.least),
+					ctx, c.metrics, ev.now.Add(-e.cfg.Lookback), ev.now, e.cfg.Lookback, float64(c.least),
 				)
 				if err != nil {
 					return nil, err
@@ -258,13 +264,18 @@ func (e *Evaluator) counterRules() []rule {
 					samples[j] = sample{
 						labels:  map[string]string{labelCluster: g.Cluster},
 						value:   g.Value,
-						summary: fmt.Sprintf(c.summary, ev.clusters.name(g.Cluster), g.Value),
+						summary: fmt.Sprintf(c.summary, ev.clusters.name(g.Cluster), g.Value, e.lookback()),
 					}
 				}
 				return samples, nil
 			}}
 	}
 	return rules
+}
+
+// lookback names the lookback in minutes, as the summaries say it.
+func (e *Evaluator) lookback() string {
+	return fmt.Sprintf("%.0f minutes", e.cfg.Lookback.Minutes())
 }
 
 // share turns a percentage threshold into the share of 1 the queries compare.

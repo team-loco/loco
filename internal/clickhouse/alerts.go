@@ -15,40 +15,48 @@ type AlertValue struct {
 	Value        float64
 }
 
-// QueuesAbove reads each collector pod's newest export queue size over its newest capacity since since, and
-// returns the pods whose fullest queue holds at least share of its capacity.
+// QueuesAbove reads each collector queue's newest size over its newest capacity since since, a queue being one
+// series of data-point attributes, and returns the pods whose fullest queue holds at least share of its capacity.
 func (c *Client) QueuesAbove(ctx context.Context, since time.Time, share float64) ([]AlertValue, error) {
 	b := &positionalBinder{}
-	query := fmt.Sprintf(`SELECT ClusterId, PodName, maxIf(Latest, MetricName = 'otelcol_exporter_queue_size')
- / maxIf(Latest, MetricName = 'otelcol_exporter_queue_capacity') AS Fill
- FROM (SELECT ClusterId, PodName, MetricName, argMax(Value, TimeUnix) AS Latest FROM otel_metrics_gauge
- WHERE %s GROUP BY ClusterId, PodName, MetricName, cityHash64(mapSort(Attributes)))
- GROUP BY ClusterId, PodName
- HAVING maxIf(Latest, MetricName = 'otelcol_exporter_queue_capacity') > 0 AND Fill >= %s
+	query := fmt.Sprintf(`SELECT ClusterId, PodName, max(Fill) AS Fullest
+ FROM (SELECT ClusterId, PodName,
+ argMaxIf(Value, TimeUnix, MetricName = 'otelcol_exporter_queue_size')
+ / argMaxIf(Value, TimeUnix, MetricName = 'otelcol_exporter_queue_capacity') AS Fill
+ FROM otel_metrics_gauge WHERE %s GROUP BY ClusterId, PodName, cityHash64(mapSort(Attributes))
+ HAVING countIf(MetricName = 'otelcol_exporter_queue_capacity') > 0
+ AND argMaxIf(Value, TimeUnix, MetricName = 'otelcol_exporter_queue_capacity') > 0)
+ GROUP BY ClusterId, PodName HAVING Fullest >= %s
  SETTINGS max_execution_time = %d`,
 		systemSamples(b, since, "otelcol_exporter_queue_size", "otelcol_exporter_queue_capacity"),
 		b.float(share), c.timeoutSeconds())
 	return c.alertValues(ctx, "QueuesAbove", query, b.args)
 }
 
-// podLimits maps each pod usage PodLimitsAbove reads to the container limit it sums per pod.
-var podLimits = map[string]string{podCPU.usage: podCPU.limit, podMemory.usage: podMemory.limit}
+// The pod resources PodLimitsAbove reads.
+const (
+	PodCPU    = "cpu"
+	PodMemory = "memory"
+)
 
-// PodLimitsAbove reads each system pod's newest usage of a pod usage metric over its summed container limits since
-// since, and returns the pods using at least share of their limit.
+// podResources maps each pod resource to its usage and the container limit summed per pod.
+var podResources = map[string]podUsage{PodCPU: podCPU, PodMemory: podMemory}
+
+// PodLimitsAbove reads each system pod's newest CPU or memory usage over its summed container limits since since,
+// and returns the pods using at least share of their limit.
 func (c *Client) PodLimitsAbove(
 	ctx context.Context,
-	usage string,
+	resource string,
 	since time.Time,
 	share float64,
 ) ([]AlertValue, error) {
-	limit, ok := podLimits[usage]
+	metrics, ok := podResources[resource]
 	if !ok {
-		return nil, fmt.Errorf("%q is not a pod usage metric", usage)
+		return nil, fmt.Errorf("%q is not a pod resource", resource)
 	}
 	b := &positionalBinder{}
-	usages := systemSamples(b, since, usage)
-	limits := systemSamples(b, since, limit)
+	usages := systemSamples(b, since, metrics.usage)
+	limits := systemSamples(b, since, metrics.limit)
 	query := fmt.Sprintf(`SELECT ClusterId, Pod, Usage / PodLimit AS Share
  FROM (SELECT ClusterId, ResourceAttributes['k8s.pod.uid'] AS PodUID, any(PodName) AS Pod,
  argMax(Value, TimeUnix) AS Usage FROM otel_metrics_gauge WHERE %s GROUP BY ClusterId, PodUID) AS Usages
@@ -64,8 +72,8 @@ func (c *Client) PodLimitsAbove(
 
 // IncreasesAbove reads how much the monotonic counters named metrics grew on each cluster in [since, until], and
 // returns the clusters whose counters grew by at least total. A cumulative sample counts its growth since the
-// previous sample of its series, taken from at most one lookback before since; a value below the previous one
-// is a restart and counts whole.
+// previous sample of its series, taken from at most one lookback before since; a value below the previous one or
+// a new start time is a restart, and the sample counts whole.
 func (c *Client) IncreasesAbove(
 	ctx context.Context,
 	metrics []string,
@@ -76,9 +84,10 @@ func (c *Client) IncreasesAbove(
 	b := &positionalBinder{}
 	samples := systemSamples(b, since.Add(-lookback), metrics...)
 	query := fmt.Sprintf(`SELECT ClusterId, '',
- sum(if(AggregationTemporality = 1 OR Value < Previous, Value, Value - Previous)) AS Growth
+ sum(if(AggregationTemporality = 1 OR Restarted, Value, Value - Previous)) AS Growth
  FROM (SELECT ClusterId, TimeUnix, Value, AggregationTemporality,
- lagInFrame(Value) OVER Series AS Previous, lagInFrame(TimeUnix) OVER Series AS PreviousTime
+ lagInFrame(Value) OVER Series AS Previous, lagInFrame(TimeUnix) OVER Series AS PreviousTime,
+ Value < Previous OR StartTimeUnix != lagInFrame(StartTimeUnix) OVER Series AS Restarted
  FROM otel_metrics_sum WHERE %s AND IsMonotonic AND TimeUnix <= fromUnixTimestamp64Nano(%s)
  WINDOW Series AS (PARTITION BY ClusterId, MetricName, cityHash64(mapSort(ResourceAttributes), mapSort(Attributes))
  ORDER BY TimeUnix ROWS BETWEEN 1 PRECEDING AND CURRENT ROW))

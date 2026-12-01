@@ -21,6 +21,7 @@ const (
 	testPendingFor = 5 * time.Minute
 	testRule       = "QueueBackingUp"
 	testCluster    = "us-ca-1"
+	testLookback   = 5 * time.Minute
 )
 
 var errUnavailable = errors.New("store unavailable")
@@ -62,11 +63,15 @@ func newFixture(t *testing.T) *fixture {
 // evaluator checks rules over the fixture's database, as a new API replica would.
 func (f *fixture) evaluator(rules ...rule) *Evaluator {
 	return &Evaluator{
-		pool:        f.pool,
-		queries:     genDb.New(f.pool),
-		cfg:         Config{PendingFor: testPendingFor},
-		ruleTimeout: time.Second,
-		rules:       rules,
+		pool:    f.pool,
+		queries: genDb.New(f.pool),
+		cfg: Config{
+			PendingFor:   testPendingFor,
+			RuleTimeout:  time.Second,
+			ApplyTimeout: 10 * time.Second,
+			Lookback:     testLookback,
+		},
+		rules: rules,
 	}
 }
 
@@ -139,17 +144,26 @@ func queueSample(cluster string, fill float64) sample {
 	return sample{labels: map[string]string{labelCluster: cluster}, value: fill, summary: "queue of " + cluster}
 }
 
+// staleSamples are TelemetryStale's samples for the clusters given, or its fleet-wide sample without any.
+func staleSamples(clusters ...string) []sample {
+	if len(clusters) == 0 {
+		return []sample{{summary: "fleet"}}
+	}
+	samples := make([]sample, 0, len(clusters))
+	for _, cluster := range clusters {
+		samples = append(samples, sample{labels: map[string]string{labelCluster: cluster}})
+	}
+	return samples
+}
+
+// staleRule is a TelemetryStale rule whose result c holds.
+func staleRule(c *condition) rule {
+	return rule{name: telemetryStale, severity: severityWarning, telemetry: true, eval: c.eval}
+}
+
 // staleTelemetry is a TelemetryStale rule that finds the clusters given, or the whole fleet without any.
 func staleTelemetry(clusters ...string) rule {
-	samples := []sample{{summary: "fleet"}}
-	if len(clusters) > 0 {
-		samples = make([]sample, 0, len(clusters))
-		for _, cluster := range clusters {
-			samples = append(samples, sample{labels: map[string]string{labelCluster: cluster}})
-		}
-	}
-	c := &condition{samples: samples}
-	return rule{name: telemetryStale, severity: severityWarning, eval: c.eval}
+	return staleRule(&condition{samples: staleSamples(clusters...)})
 }
 
 func TestAlertFiresAfterThePendingDurationAndResolvesOnce(t *testing.T) {
@@ -432,4 +446,88 @@ func TestPostgresConnectionsHoldAtTheThreshold(t *testing.T) {
 	if len(samples) != 0 {
 		t.Fatalf("samples at a 100%% threshold = %+v, want none", samples)
 	}
+}
+
+func TestGoingFleetWideAndBackResolvesOnlyTheFleetAlert(t *testing.T) {
+	f := newFixture(t)
+	perCluster := []string{"a", "b", "c"}
+	stale := &condition{samples: staleSamples(perCluster...)}
+	e := f.evaluator(staleRule(stale))
+	f.at(t, e, 0)
+	f.at(t, e, testPendingFor)
+
+	stale.samples = staleSamples()
+	f.at(t, e, testPendingFor+time.Minute)
+	f.at(t, e, 2*testPendingFor+time.Minute)
+	f.at(t, e, 3*testPendingFor)
+
+	stale.samples = staleSamples(perCluster...)
+	f.at(t, e, 3*testPendingFor+time.Minute)
+	f.at(t, e, 4*testPendingFor+time.Minute)
+
+	var resolved []map[string]string
+	for _, p := range f.delivered(t) {
+		var data struct {
+			Labels map[string]string `json:"labels"`
+		}
+		if err := json.Unmarshal(p.Data, &data); err != nil {
+			t.Fatal(err)
+		}
+		if p.Type == events.AlertResolved {
+			resolved = append(resolved, data.Labels)
+		}
+	}
+	if len(resolved) != 1 || resolved[0][labelCluster] != "" {
+		t.Fatalf("resolved alerts = %v, want only the fleet-wide one", resolved)
+	}
+	if got := f.alerts(t); len(got) != len(perCluster) {
+		t.Fatalf("alerts = %+v, want the %d per-cluster alerts", got, len(perCluster))
+	}
+}
+
+func TestAPendingAlertEndsWhileItsRuleFails(t *testing.T) {
+	f := newFixture(t)
+	c := &condition{samples: []sample{queueSample(testCluster, 0.9)}}
+	e := f.evaluator(c.rule())
+	f.at(t, e, 0)
+	c.err = errUnavailable
+	f.at(t, e, time.Minute)
+	c.err = nil
+	f.at(t, e, 2*time.Minute)
+	f.at(t, e, testPendingFor)
+
+	got := f.alerts(t)
+	if len(got) != 1 || got[0].FiredAt != nil || !got[0].ActiveAt.Equal(f.start.Add(2*time.Minute)) {
+		t.Fatalf("alerts = %+v, want one pending since the rule recovered", got)
+	}
+	f.assertDelivered(t)
+}
+
+func TestAPendingAlertEndsWhileItsTelemetryIsStale(t *testing.T) {
+	f := newFixture(t)
+	c := &condition{samples: []sample{queueSample(testCluster, 0.9)}}
+	f.at(t, f.evaluator(c.rule()), 0)
+	c.samples = nil
+	f.at(t, f.evaluator(c.rule(), staleTelemetry(testCluster)), time.Minute)
+	if got := f.alerts(
+		t,
+	); slices.ContainsFunc(
+		got,
+		func(a genDb.Alert) bool { return a.Labels[LabelName] == testRule },
+	) {
+		t.Fatalf("alerts = %+v, want the pending %s gone", got, testRule)
+	}
+}
+
+func TestAFailedStaleTelemetryRuleHoldsEveryTelemetryAlert(t *testing.T) {
+	f := newFixture(t)
+	c := &condition{samples: []sample{queueSample(testCluster, 0.9)}}
+	f.at(t, f.evaluator(c.rule()), 0)
+	f.at(t, f.evaluator(c.rule()), testPendingFor)
+
+	c.samples = nil
+	e := f.evaluator(c.rule(), staleRule(&condition{err: errUnavailable}))
+	f.at(t, e, testPendingFor+time.Minute)
+	f.at(t, e, 3*testPendingFor)
+	f.assertDelivered(t, events.AlertFiring)
 }

@@ -186,10 +186,13 @@ See [installation alerts](../operations/alerts.md) for the rules these threshold
 
 | Variable | Default | Effect |
 | --- | --- | --- |
-| `LOCO_ALERT_PENDING_FOR` | `5m` | How long a condition holds before its alert fires. |
+| `LOCO_ALERT_PENDING_FOR` | `5m` | How long a condition holds before its alert fires, and how long a firing alert's condition stays gone before it resolves. |
+| `LOCO_ALERT_RULE_TIMEOUT` | `20s` | Limit on one rule's evaluation. A rule past it keeps its alerts as they are. |
+| `LOCO_ALERT_APPLY_TIMEOUT` | `20s` | Limit on the transaction that records an evaluation's outcome. The API refuses to start when it and `LOCO_ALERT_RULE_TIMEOUT` add up to a minute or more. |
+| `LOCO_ALERT_LOOKBACK` | `5m` | How far back the telemetry rules read, and the window the counter rules count growth in. |
 | `LOCO_ALERT_COLLECTOR_QUEUE_PERCENT` | `80` | Fill of a collector's export queue, in percent of its capacity, that alerts. |
 | `LOCO_ALERT_POD_LIMIT_PERCENT` | `90` | CPU or memory use of a Loco pod, in percent of its limit, that alerts. |
-| `LOCO_ALERT_AGENT_RECONNECTS` | `3` | Sync stream reconnects of one agent within 5 minutes that alert. |
+| `LOCO_ALERT_AGENT_RECONNECTS` | `3` | Sync stream reconnects of one agent within `LOCO_ALERT_LOOKBACK` that alert. |
 | `LOCO_ALERT_CLICKHOUSE_DISK_PERCENT` | `85` | Share of a ClickHouse disk in use, in percent, that alerts. |
 | `LOCO_ALERT_POSTGRES_CONNECTIONS_PERCENT` | `80` | Connections open to the database server, in percent of `max_connections`, that alerts. |
 

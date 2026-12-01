@@ -30,9 +30,9 @@ Each rule returns every instance of its condition that holds, one per label set:
 2. Once the condition has held on every evaluation for `api.alerts.pendingFor` (5 minutes by default), the alert **fires** and the API records `alert.firing`, once. Later evaluations update its value and send nothing.
 3. Once a firing alert's condition has been gone for `pendingFor`, the alert **resolves** and the API records `alert.resolved`, once. A condition that returns within that time keeps the alert firing without a second `alert.firing`. A pending alert whose condition clears ends without a notification, and starts pending again if the condition returns.
 
-Each rule runs under its own 20-second deadline. A rule that fails or times out, for example because ClickHouse is unreachable, leaves its alerts as they are, and the other rules still fire and resolve. The alert's state change and its event commit in one transaction, and one API replica evaluates at a time, so each change sends one event however many replicas run.
+Each rule runs under its own deadline, `LOCO_ALERT_RULE_TIMEOUT` (20 seconds by default). A rule that fails or times out, for example because ClickHouse is unreachable, keeps its firing alerts as they are, and the other rules still fire and resolve. Its pending alerts end, and start their pending time again when the condition is next found. The alert's state change and its event commit in one transaction, and one API replica evaluates at a time, so each change sends one event however many replicas run.
 
-When a cluster's telemetry is stale, the alerts that read its platform telemetry stay as they are instead of resolving: their condition may be gone only because no data arrives. When more than three clusters are stale at once, `TelemetryStale` fires once for the installation, without a `cluster` label, instead of once per cluster, and holds every platform telemetry alert.
+When a cluster's telemetry is stale, the firing alerts that read its platform telemetry stay as they are instead of resolving: their condition may be gone only because no data arrives. When more than three clusters are stale at once, `TelemetryStale` fires once for the installation, without a `cluster` label, instead of once per cluster, and holds every firing platform telemetry alert, its own per-cluster alerts included. When `TelemetryStale` itself cannot be evaluated, no platform telemetry alert resolves.
 
 ## Rules
 
@@ -40,15 +40,15 @@ When a cluster's telemetry is stale, the alerts that read its platform telemetry
 | --- | --- | --- | --- | --- |
 | `PostgresConnectionsNearMax` | critical | Connections open to the database server reach `postgresConnectionsPercent` of `max_connections` | none | PostgreSQL |
 | `ClickHouseDiskNearFull` | critical | A local ClickHouse disk is `clickhouseDiskPercent` full | `disk` | ClickHouse |
-| `ClickHouseInsertsFailing` | warning | ClickHouse counted failed inserts in the last 5 minutes | none | ClickHouse `system.metric_log` |
+| `ClickHouseInsertsFailing` | warning | ClickHouse counted failed inserts within the lookback | none | ClickHouse `system.metric_log` |
 | `TelemetryStale` | warning | Loco stored no system telemetry from a cluster or the control plane for three of its collection intervals, as `ListTelemetryFreshness` reports it | `cluster`, or none fleet-wide | ClickHouse |
-| `CollectorQueueBackingUp` | warning | A collector's newest export queue size reaches `collectorQueuePercent` of its capacity | `cluster`, `pod` | Platform telemetry |
-| `CollectorExportFailing` | warning | A cluster's collectors dropped records they failed to export in the last 5 minutes | `cluster` | Platform telemetry |
-| `IngestRefused` | warning | The observability proxy refused export requests from a cluster in the last 5 minutes | `cluster` | Platform telemetry |
+| `CollectorQueueBackingUp` | warning | One of a collector's export queues reaches `collectorQueuePercent` of its capacity | `cluster`, `pod` | Platform telemetry |
+| `CollectorExportFailing` | warning | A cluster's collectors dropped records they failed to export within the lookback | `cluster` | Platform telemetry |
+| `IngestRefused` | warning | The observability proxy refused export requests from a cluster within the lookback | `cluster` | Platform telemetry |
 | `ServiceNearLimit` | warning | A Loco pod's newest CPU or memory use reaches `podLimitPercent` of its limit | `cluster`, `pod`, `resource` (`cpu` or `memory`) | Platform telemetry |
-| `AgentReconnecting` | warning | An agent reconnected its sync stream `agentReconnects` times in the last 5 minutes | `cluster` | Platform telemetry |
+| `AgentReconnecting` | warning | An agent reconnected its sync stream `agentReconnects` times within the lookback | `cluster` | Platform telemetry |
 
-The ClickHouse and platform telemetry rules run only when the API has a ClickHouse connection. The platform telemetry rules read what Loco's components export with [platform telemetry](platform-telemetry.md) on; without it they find nothing. A counter rule counts a series' growth since its previous sample, taken from at most 5 minutes before the window. A `cluster` label holds the cluster's ID, or `control-plane`.
+The ClickHouse and platform telemetry rules run only when the API has a ClickHouse connection. The platform telemetry rules read what Loco's components export with [platform telemetry](platform-telemetry.md) on; without it they find nothing. The lookback is `LOCO_ALERT_LOOKBACK`, 5 minutes by default. A gauge rule compares each series' newest value within it. A counter rule counts a series' growth since its previous sample, taken from at most one lookback before the window; a lower value or a new start time is a restart, and the sample counts whole. A `cluster` label holds the cluster's ID, or `control-plane`.
 
 The ClickHouse user the API reads with needs `SELECT` on `system.metric_log` for `ClickHouseInsertsFailing`. The chart grants it to its built-in reader user; with an external ClickHouse, grant it to the user in `api.clickhouse.existingSecret`.
 

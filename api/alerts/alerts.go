@@ -27,11 +27,6 @@ const (
 
 	statusFiring   = "firing"
 	statusResolved = "resolved"
-
-	// ruleTimeout bounds one rule's evaluation, and applyTimeout the transaction that records the outcome; together
-	// they stay inside the minute the job has.
-	ruleTimeout  = 20 * time.Second
-	applyTimeout = 20 * time.Second
 )
 
 // Config holds how long a condition must hold before its alert fires, and each rule's threshold.
@@ -39,6 +34,11 @@ type Config struct {
 	// PendingFor is how long a condition holds before its alert fires, and how long it stays gone before a firing
 	// alert resolves.
 	PendingFor time.Duration
+	// RuleTimeout bounds one rule's evaluation, and ApplyTimeout the transaction that records the outcome.
+	RuleTimeout  time.Duration
+	ApplyTimeout time.Duration
+	// Lookback is how far back the telemetry rules read, and the window the counter rules count growth in.
+	Lookback time.Duration
 	// CollectorQueuePercent is the fill of a collector's export queue, in percent of its capacity, that alerts.
 	CollectorQueuePercent int32
 	// PodLimitPercent is a Loco pod's CPU or memory use, in percent of its limit, that alerts.
@@ -75,23 +75,21 @@ type rule struct {
 
 // Evaluator checks the rules and keeps each alert's state.
 type Evaluator struct {
-	pool        *pgxpool.Pool
-	queries     *genDb.Queries
-	clickhouse  *chClient.Client
-	cfg         Config
-	ruleTimeout time.Duration
-	rules       []rule
+	pool       *pgxpool.Pool
+	queries    *genDb.Queries
+	clickhouse *chClient.Client
+	cfg        Config
+	rules      []rule
 }
 
 // New evaluates the rules over Postgres and, when clickhouse is not nil, over ClickHouse and the platform
 // telemetry stored in it.
 func New(pool *pgxpool.Pool, clickhouse *chClient.Client, cfg Config) *Evaluator {
 	e := &Evaluator{
-		pool:        pool,
-		queries:     genDb.New(pool),
-		clickhouse:  clickhouse,
-		cfg:         cfg,
-		ruleTimeout: ruleTimeout,
+		pool:       pool,
+		queries:    genDb.New(pool),
+		clickhouse: clickhouse,
+		cfg:        cfg,
 	}
 	e.rules = e.ruleList()
 	return e
@@ -111,7 +109,7 @@ func (e *Evaluator) Evaluate(ctx context.Context, now time.Time) error {
 		return err
 	}
 	results := e.evaluate(ctx, evaluation{now: now, clusters: clusters})
-	applyCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), applyTimeout)
+	applyCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), e.cfg.ApplyTimeout)
 	defer cancel()
 	err = pgx.BeginFunc(applyCtx, e.pool, func(tx pgx.Tx) error {
 		return e.apply(applyCtx, genDb.New(tx), results, now)
@@ -139,7 +137,7 @@ func (e *Evaluator) evaluate(ctx context.Context, ev evaluation) []result {
 	var wg sync.WaitGroup
 	for i, r := range e.rules {
 		wg.Go(func() {
-			ruleCtx, cancel := context.WithTimeout(ctx, e.ruleTimeout)
+			ruleCtx, cancel := context.WithTimeout(ctx, e.cfg.RuleTimeout)
 			defer cancel()
 			samples, err := r.eval(ruleCtx, ev)
 			if err != nil {
@@ -180,7 +178,9 @@ func (e *Evaluator) apply(ctx context.Context, q *genDb.Queries, results []resul
 		name := row.Labels[LabelName]
 		_, holds := holding[row.Fingerprint]
 		inhibited := telemetry[name] && stale.covers(row.Labels[labelCluster])
-		if stays := holds || kept[name] || inhibited; stays {
+		// A firing alert stays while its rule failed or its telemetry is stale; a pending one ends.
+		held := row.FiredAt != nil && (kept[name] || inhibited)
+		if holds || held {
 			continue
 		}
 		if err = e.clear(ctx, q, row, now); err != nil {
