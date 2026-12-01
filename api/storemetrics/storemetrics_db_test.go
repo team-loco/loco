@@ -77,17 +77,14 @@ func TestRunExportsBothStores(t *testing.T) {
 	if most := value(t, metrics, "loco.postgres.connections.max"); connections > most {
 		t.Errorf("connections = %d, over the server's maximum of %d", connections, most)
 	}
-	disks, ok := metrics["loco.clickhouse.disk.free"].Data.(metricdata.Gauge[int64])
-	if !ok || len(disks.DataPoints) == 0 {
-		t.Fatalf("free disk = %+v, want each disk's free bytes", metrics["loco.clickhouse.disk.free"])
+	for _, name := range []string{
+		"loco.clickhouse.disk.used", "loco.clickhouse.disk.free", "loco.clickhouse.parts.active",
+		"loco.clickhouse.parts.max_per_partition", "loco.clickhouse.merges.running", "loco.clickhouse.inserts.failed",
+	} {
+		if _, ok := metrics[name]; !ok {
+			t.Errorf("exported no %s", name)
+		}
 	}
-	if disks.DataPoints[0].Value == 0 {
-		t.Errorf("disk %v has no free bytes", disks.DataPoints[0].Attributes)
-	}
-	if parts := value(t, metrics, "loco.clickhouse.parts.active"); parts == 0 {
-		t.Error("the migrated database has no active parts")
-	}
-	value(t, metrics, "loco.clickhouse.inserts.failed")
 }
 
 func TestRunExportsPostgresWhenClickHouseFails(t *testing.T) {

@@ -482,37 +482,14 @@ func TestWorkerKubernetesMetricsAreStoredOnce(t *testing.T) {
 	}
 }
 
-// TestDataStoreHealthReachesTheSystemTenant checks that the API samples PostgreSQL and ClickHouse and that their
-// metrics read back as the control plane's.
+// TestDataStoreHealthReachesTheSystemTenant checks that the API's store samples reach the system tenant as the
+// control plane's, under no pod.
 func TestDataStoreHealthReachesTheSystemTenant(t *testing.T) {
 	t.Parallel()
-	for _, metric := range []string{"loco.postgres.connections", "loco.clickhouse.disk.free"} {
-		platform.Eventually(t, telemetryTimeout, metric, func(ctx context.Context) error {
-			now := time.Now()
-			response, err := p.Admin.Observability.QueryMetrics(ctx, &observabilityv1.QueryMetricsRequest{
-				Installation:    true,
-				MetricName:      metric,
-				Aggregation:     maxAggregation,
-				IntervalSeconds: 60,
-				StartTime:       timestamppb.New(now.Add(-10 * time.Minute)),
-				EndTime:         timestamppb.New(now),
-				Attributes:      map[string]string{"component": "loco-api"},
-				GroupBy:         observabilityv1.MetricGroup_METRIC_GROUP_CLUSTER,
-			})
-			if err != nil {
-				return err
-			}
-			for _, series := range response.GetSeries() {
-				if series.GetLabels()["loco.cluster.id"] != systemtenant.ControlPlaneClusterID {
-					continue
-				}
-				for _, point := range series.GetPoints() {
-					if point.GetValue() > 0 {
-						return nil
-					}
-				}
-			}
-			return fmt.Errorf("no control-plane sample in %v", response.GetSeries())
-		})
-	}
+	waitCount(t, "the API's PostgreSQL and ClickHouse samples", fmt.Sprintf(
+		"SELECT uniqExact(MetricName) FROM otel_metrics_gauge WHERE WorkspaceId = '%s' AND ServiceName = 'loco-api' "+
+			"AND MetricName IN ('loco.postgres.connections', 'loco.clickhouse.disk.free') AND Value > 0 "+
+			"AND ResourceAttributes['loco.cluster.id'] = '%s' AND ResourceAttributes['k8s.pod.name'] = ''",
+		systemtenant.WorkspaceID, systemtenant.ControlPlaneClusterID,
+	), func(count int) bool { return count == 2 })
 }

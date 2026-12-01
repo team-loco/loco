@@ -15,27 +15,6 @@ import (
 // chartValues is the control-plane chart's values, whose ClickHouse users the API and ingest connect as.
 const chartValues = "../../charts/loco-control-plane/values.yaml"
 
-// storeFixture is a migrated database and a client connected as the chart's reader user, the API's user.
-type storeFixture struct {
-	db     *clickhousetest.Database
-	reader *Client
-}
-
-func newStoreFixture(t *testing.T) *storeFixture {
-	t.Helper()
-	db := clickhousetest.New(t, "loco_obs_store_test_")
-	if err := migrations.Up(t.Context(), migrations.Config{DSN: db.DSN, Database: db.Name}); err != nil {
-		t.Fatalf("migrate: %v", err)
-	}
-	url := db.GrantedUser(t, readerGrants(t, db.Name)...)
-	reader, err := NewClient(url, db.Name, testMaxConns, testQueryTimeout)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(reader.Close)
-	return &storeFixture{db: db, reader: reader}
-}
-
 // readerGrants is the chart's grants to the user that may read the telemetry database, on database instead.
 func readerGrants(t *testing.T, database string) []string {
 	t.Helper()
@@ -70,34 +49,37 @@ func readerGrants(t *testing.T, database string) []string {
 	return nil
 }
 
-func (f *storeFixture) exec(t *testing.T, statements ...string) {
-	t.Helper()
-	for _, statement := range statements {
-		if err := f.db.Admin.Exec(t.Context(), statement); err != nil {
-			t.Fatalf("%s: %v", statement, err)
-		}
-	}
-}
-
 func TestHealthReadsTheServerAsTheReader(t *testing.T) {
-	f := newStoreFixture(t)
-	before, err := f.reader.Health(t.Context())
+	db := clickhousetest.New(t, "loco_obs_store_test_")
+	if err := migrations.Up(t.Context(), migrations.Config{DSN: db.DSN, Database: db.Name}); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+	reader, err := NewClient(db.GrantedUser(t, readerGrants(t, db.Name)...), db.Name, testMaxConns, testQueryTimeout)
 	if err != nil {
 		t.Fatal(err)
 	}
-	table := f.db.Name + ".parts"
-	f.exec(t,
-		"CREATE TABLE "+table+" (k UInt64) ENGINE = MergeTree ORDER BY k",
-		"SYSTEM STOP MERGES "+table,
-		"INSERT INTO "+table+" VALUES (1)",
-		"INSERT INTO "+table+" VALUES (2)",
-		"INSERT INTO "+table+" VALUES (3)",
-	)
-	if err = f.db.Admin.Exec(t.Context(), "INSERT INTO "+table+" VALUES ('not a number')"); err == nil {
+	t.Cleanup(reader.Close)
+	before, err := reader.Health(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	table := db.Name + ".parts"
+	for _, statement := range []string{
+		"CREATE TABLE " + table + " (k UInt64) ENGINE = MergeTree ORDER BY k",
+		"SYSTEM STOP MERGES " + table,
+		"INSERT INTO " + table + " VALUES (1)",
+		"INSERT INTO " + table + " VALUES (2)",
+		"INSERT INTO " + table + " VALUES (3)",
+	} {
+		if err = db.Admin.Exec(t.Context(), statement); err != nil {
+			t.Fatalf("%s: %v", statement, err)
+		}
+	}
+	if err = db.Admin.Exec(t.Context(), "INSERT INTO "+table+" VALUES ('not a number')"); err == nil {
 		t.Fatal("inserting a string into a UInt64 column succeeded")
 	}
 
-	after, err := f.reader.Health(t.Context())
+	after, err := reader.Health(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
