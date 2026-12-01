@@ -9,10 +9,8 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/util/intstr"
-	"k8s.io/client-go/kubernetes/scheme"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
-	v1Gateway "sigs.k8s.io/gateway-api/apis/v1"
 
 	locov1alpha1 "github.com/team-loco/loco/k8sapi/v1alpha1"
 )
@@ -91,7 +89,6 @@ var _ = Describe("Application with replicas that cannot start", func() {
 	var r *ApplicationReconciler
 
 	BeforeEach(func() {
-		Expect(v1Gateway.Install(scheme.Scheme)).To(Succeed())
 		r = &ApplicationReconciler{
 			Gateway:                  testGateway,
 			WorkspaceNamespacePrefix: testWorkspaceNamespacePrefix,

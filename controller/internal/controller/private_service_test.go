@@ -8,9 +8,7 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/util/intstr"
-	"k8s.io/client-go/kubernetes/scheme"
 	"sigs.k8s.io/controller-runtime/pkg/client"
-	v1Gateway "sigs.k8s.io/gateway-api/apis/v1"
 )
 
 const (
@@ -19,7 +17,6 @@ const (
 )
 
 var _ = Describe("Private service discovery", func() {
-	BeforeEach(func() { Expect(v1Gateway.Install(scheme.Scheme)).To(Succeed()) })
 	It("exposes a logical TCP endpoint alongside the UUID HTTP routing endpoint", func() {
 		app := isolationTestApplication("discovery", testPrivateHTTPName)
 		Expect(json.Unmarshal([]byte(`{"slug":"cart"}`), &app.Spec)).To(Succeed())

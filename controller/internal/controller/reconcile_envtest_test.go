@@ -13,10 +13,8 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
-	"k8s.io/client-go/kubernetes/scheme"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
-	v1Gateway "sigs.k8s.io/gateway-api/apis/v1"
 
 	"github.com/team-loco/loco/controller/internal/managed"
 	locolabels "github.com/team-loco/loco/k8sapi/labels"
@@ -53,8 +51,6 @@ var _ = Describe("Application reconcile", func() {
 	})
 
 	It("converges without rewriting unchanged objects and cleans up on delete", func() {
-		Expect(v1Gateway.Install(scheme.Scheme)).To(Succeed())
-
 		pullSecretName := testPullSecretName
 		pullSecret := &corev1.Secret{
 			Name: pullSecretName, Namespace: testNamespace,
@@ -267,8 +263,6 @@ var _ = Describe("Application reconcile", func() {
 	})
 
 	It("shares one pull secret across the apps of a workspace", func() {
-		Expect(v1Gateway.Install(scheme.Scheme)).To(Succeed())
-
 		pullSecret := &corev1.Secret{
 			Name: "shared-registry-pull", Namespace: testNamespace,
 			Type: corev1.SecretTypeDockerConfigJson,
@@ -367,8 +361,6 @@ var _ = Describe("Application reconcile", func() {
 	})
 
 	It("copies the agent's workspace pull secret in registry token mode", func() {
-		Expect(v1Gateway.Install(scheme.Scheme)).To(Succeed())
-
 		app := isolationTestApplication("ws-token-pull", "token-pull")
 		app.Spec.ServiceSpec.Routing = nil
 		sibling := isolationTestApplication("ws-token-pull", "token-pull-sibling")
@@ -501,8 +493,6 @@ var _ = Describe("Application reconcile", func() {
 	})
 
 	It("lets a system variable win over a plain env entry of the same name", func() {
-		Expect(v1Gateway.Install(scheme.Scheme)).To(Succeed())
-
 		app := isolationTestApplication("ws-system-env", "system-env")
 		app.Spec.ServiceSpec.Routing = nil
 		app.Spec.ServiceSpec.Deployment.Env = map[string]string{envRegion: "user-value", "A": "1"}

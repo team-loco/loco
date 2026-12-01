@@ -11,7 +11,6 @@ import (
 	"k8s.io/apimachinery/pkg/util/intstr"
 	"k8s.io/client-go/kubernetes/scheme"
 	"sigs.k8s.io/controller-runtime/pkg/client"
-	v1Gateway "sigs.k8s.io/gateway-api/apis/v1"
 
 	"github.com/team-loco/loco/controller/internal/isolation"
 	locolabels "github.com/team-loco/loco/k8sapi/labels"
@@ -69,7 +68,6 @@ var _ = Describe("Workspace isolation", func() {
 	var reconciler *ApplicationReconciler
 
 	BeforeEach(func() {
-		Expect(v1Gateway.Install(scheme.Scheme)).To(Succeed())
 		reconciler = &ApplicationReconciler{
 			Gateway:                  testGateway,
 			WorkspaceNamespacePrefix: testWorkspaceNamespacePrefix,
