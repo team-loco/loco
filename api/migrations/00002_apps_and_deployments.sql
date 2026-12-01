@@ -748,6 +748,7 @@ CREATE TABLE
     placement_windows (
         id UUID PRIMARY KEY DEFAULT uuidv7 (),
         resource_id UUID NOT NULL,
+        environment_id UUID NOT NULL,
         cluster_id UUID NOT NULL REFERENCES clusters (id) ON DELETE CASCADE,
         workspace_id UUID NOT NULL REFERENCES workspaces (id) ON DELETE CASCADE,
         placed_at TIMESTAMPTZ NOT NULL DEFAULT NOW (),
@@ -755,7 +756,7 @@ CREATE TABLE
         CHECK (removed_at IS NULL OR removed_at >= placed_at)
     );
 
-CREATE UNIQUE INDEX uniq_placement_windows_open ON placement_windows (resource_id, cluster_id)
+CREATE UNIQUE INDEX uniq_placement_windows_open ON placement_windows (resource_id, environment_id, cluster_id)
 WHERE
     removed_at IS NULL;
 

@@ -84,7 +84,8 @@ SET removed_at = NOW()
 WHERE pw.resource_id = $1 AND pw.cluster_id = $2 AND pw.removed_at IS NULL
   AND NOT EXISTS (
     SELECT 1 FROM placements p
-    WHERE p.resource_id = $1 AND p.cluster_id = $2 AND NOT p.desired_deleted
+    WHERE p.resource_id = $1 AND p.cluster_id = $2
+      AND p.environment_id = pw.environment_id AND NOT p.desired_deleted
   )
 `
 
@@ -343,9 +344,10 @@ func (q *Queries) ListClusterPlacementWindows(ctx context.Context, arg ListClust
 }
 
 const listClusterWorkspacesSince = `-- name: ListClusterWorkspacesSince :many
-SELECT DISTINCT workspace_id FROM placement_windows
-WHERE cluster_id = $1
-  AND (removed_at IS NULL OR removed_at > $2::timestamptz)
+SELECT DISTINCT pw.workspace_id, pw.environment_id FROM placement_windows pw
+JOIN environments e ON e.id = pw.environment_id
+WHERE pw.cluster_id = $1
+  AND (pw.removed_at IS NULL OR pw.removed_at > $2::timestamptz)
 `
 
 type ListClusterWorkspacesSinceParams struct {
@@ -353,20 +355,25 @@ type ListClusterWorkspacesSinceParams struct {
 	Since     time.Time `json:"since"`
 }
 
-// Lists the workspaces with a placement on the cluster that is open or was removed after since.
-func (q *Queries) ListClusterWorkspacesSince(ctx context.Context, arg ListClusterWorkspacesSinceParams) ([]uuid.UUID, error) {
+type ListClusterWorkspacesSinceRow struct {
+	WorkspaceID   uuid.UUID `json:"workspaceId"`
+	EnvironmentID uuid.UUID `json:"environmentId"`
+}
+
+// Lists existing environments with a placement open or removed after since on the cluster.
+func (q *Queries) ListClusterWorkspacesSince(ctx context.Context, arg ListClusterWorkspacesSinceParams) ([]ListClusterWorkspacesSinceRow, error) {
 	rows, err := q.db.Query(ctx, listClusterWorkspacesSince, arg.ClusterID, arg.Since)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []uuid.UUID
+	var items []ListClusterWorkspacesSinceRow
 	for rows.Next() {
-		var workspace_id uuid.UUID
-		if err := rows.Scan(&workspace_id); err != nil {
+		var i ListClusterWorkspacesSinceRow
+		if err := rows.Scan(&i.WorkspaceID, &i.EnvironmentID); err != nil {
 			return nil, err
 		}
-		items = append(items, workspace_id)
+		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -685,18 +692,19 @@ func (q *Queries) NotifyClusterPlacements(ctx context.Context, clusterID string)
 }
 
 const openPlacementWindow = `-- name: OpenPlacementWindow :exec
-INSERT INTO placement_windows (resource_id, cluster_id, workspace_id)
-SELECT r.id, $1, r.workspace_id FROM resources r WHERE r.id = $2
-ON CONFLICT (resource_id, cluster_id) WHERE removed_at IS NULL DO NOTHING
+INSERT INTO placement_windows (resource_id, environment_id, cluster_id, workspace_id)
+SELECT r.id, $1, $2, r.workspace_id FROM resources r WHERE r.id = $3
+ON CONFLICT (resource_id, environment_id, cluster_id) WHERE removed_at IS NULL DO NOTHING
 `
 
 type OpenPlacementWindowParams struct {
-	ClusterID  uuid.UUID `json:"clusterId"`
-	ResourceID uuid.UUID `json:"resourceId"`
+	EnvironmentID uuid.UUID `json:"environmentId"`
+	ClusterID     uuid.UUID `json:"clusterId"`
+	ResourceID    uuid.UUID `json:"resourceId"`
 }
 
 func (q *Queries) OpenPlacementWindow(ctx context.Context, arg OpenPlacementWindowParams) error {
-	_, err := q.db.Exec(ctx, openPlacementWindow, arg.ClusterID, arg.ResourceID)
+	_, err := q.db.Exec(ctx, openPlacementWindow, arg.EnvironmentID, arg.ClusterID, arg.ResourceID)
 	return err
 }
 

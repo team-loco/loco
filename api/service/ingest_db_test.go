@@ -465,8 +465,8 @@ func TestPlacementWindowsMergeTheWindowsOpenOrClosedSince(t *testing.T) {
 			removedAt = &removed
 		}
 		if _, err := f.pool.Exec(t.Context(), `
-INSERT INTO placement_windows (resource_id, cluster_id, workspace_id, placed_at, removed_at)
-VALUES ($1, $2, $3, $4, $5)`, uuid.New(), cluster, workspace, placed, removedAt); err != nil {
+INSERT INTO placement_windows (environment_id, resource_id, cluster_id, workspace_id, placed_at, removed_at)
+VALUES (uuidv7(), $1, $2, $3, $4, $5)`, uuid.New(), cluster, workspace, placed, removedAt); err != nil {
 			t.Fatal(err)
 		}
 	}

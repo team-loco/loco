@@ -10627,18 +10627,37 @@
       "loco.agent.v1.KeepWorkspaces": {
         "type": "object",
         "properties": {
-          "workspaceIds": {
+          "workspaces": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/loco.agent.v1.KeepWorkspaces.Workspace"
+            },
+            "title": "workspaces"
+          }
+        },
+        "title": "KeepWorkspaces",
+        "additionalProperties": false,
+        "description": "KeepWorkspaces is the complete set of workspace environments the cluster keeps."
+      },
+      "loco.agent.v1.KeepWorkspaces.Workspace": {
+        "type": "object",
+        "properties": {
+          "workspaceId": {
+            "type": "string",
+            "title": "workspace_id",
+            "format": "uuid"
+          },
+          "environmentIds": {
             "type": "array",
             "items": {
               "type": "string",
               "format": "uuid"
             },
-            "title": "workspace_ids"
+            "title": "environment_ids"
           }
         },
-        "title": "KeepWorkspaces",
-        "additionalProperties": false,
-        "description": "KeepWorkspaces is the complete set of workspaces the cluster keeps; the agent deletes every other workspace."
+        "title": "Workspace",
+        "additionalProperties": false
       },
       "loco.agent.v1.NodeRoom": {
         "type": "object",

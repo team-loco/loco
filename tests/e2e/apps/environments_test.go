@@ -178,6 +178,21 @@ WHERE resource_id=$1 AND cluster_id=$2 AND NOT desired_deleted`, id, p.ClusterID
 			return nil
 		},
 	)
+	if _, err := p.DB.Exec(t.Context(), `UPDATE placement_windows
+SET placed_at = NOW() - interval '3 days', removed_at = NOW() - interval '2 days'
+WHERE environment_id=$1 AND cluster_id=$2`, previewID, p.ClusterID); err != nil {
+		t.Fatal(err)
+	}
+	platform.Eventually(t, 2*time.Minute, "expired preview namespace removed", func(ctx context.Context) error {
+		exists, err := p.Exists(ctx, "namespace", previewNamespace)
+		if err != nil {
+			return err
+		}
+		if exists {
+			return fmt.Errorf("preview namespace %s remains", previewNamespace)
+		}
+		return nil
+	})
 	if after := environmentPodRestarts(t, w.Namespace, workload); !maps.Equal(beforeDeletion, after) {
 		t.Fatalf("preview deletion changed production pods/restarts: before=%v after=%v", beforeDeletion, after)
 	}

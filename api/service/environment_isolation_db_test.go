@@ -260,8 +260,7 @@ func TestDeletionWaitsForAnotherEnvironmentsPlacement(t *testing.T) {
 			}); err != nil {
 				t.Fatal(err)
 			}
-			// The uncommitted staging placement reuses production's open window.
-			// Closing that window without the resource lock cannot see staging yet.
+			// Deletion must see the committed staging placement.
 			deploymentServer, scoped := f.deploymentWriter(t)
 			resourceServer := NewResourceServer(
 				f.pool, f.queries, testServiceDefaults(), testClusterSilentAfter, limits.Defaults(), nil,

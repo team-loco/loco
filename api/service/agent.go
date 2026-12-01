@@ -43,8 +43,7 @@ type AgentConfig struct {
 	AssertionMaxLifetime time.Duration
 	JoinTokenTTL         time.Duration
 	JoinTokenMaxTTL      time.Duration
-	// WorkspaceNamespaceGrace is how long a workspace may have no placements on a cluster before the API
-	// leaves it out of the workspaces that cluster keeps.
+	// WorkspaceNamespaceGrace keeps an environment namespace after its last placement leaves a cluster.
 	WorkspaceNamespaceGrace time.Duration
 	// ApplyAttempts and ApplyRetryDelay (seconds) bound how often the API resends a placement a cluster fails to apply.
 	ApplyAttempts     int32

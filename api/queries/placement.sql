@@ -190,9 +190,9 @@ WHERE placements.resource_id = r.id
   AND NOT placements.desired_deleted
 RETURNING placements.id, placements.cluster_id, placements.desired_revision;
 -- name: OpenPlacementWindow :exec
-INSERT INTO placement_windows (resource_id, cluster_id, workspace_id)
-SELECT r.id, sqlc.arg(cluster_id), r.workspace_id FROM resources r WHERE r.id = sqlc.arg(resource_id)
-ON CONFLICT (resource_id, cluster_id) WHERE removed_at IS NULL DO NOTHING;
+INSERT INTO placement_windows (resource_id, environment_id, cluster_id, workspace_id)
+SELECT r.id, sqlc.arg(environment_id), sqlc.arg(cluster_id), r.workspace_id FROM resources r WHERE r.id = sqlc.arg(resource_id)
+ON CONFLICT (resource_id, environment_id, cluster_id) WHERE removed_at IS NULL DO NOTHING;
 
 -- name: ClosePlacementWindow :exec
 UPDATE placement_windows pw
@@ -200,7 +200,8 @@ SET removed_at = NOW()
 WHERE pw.resource_id = $1 AND pw.cluster_id = $2 AND pw.removed_at IS NULL
   AND NOT EXISTS (
     SELECT 1 FROM placements p
-    WHERE p.resource_id = $1 AND p.cluster_id = $2 AND NOT p.desired_deleted
+    WHERE p.resource_id = $1 AND p.cluster_id = $2
+      AND p.environment_id = pw.environment_id AND NOT p.desired_deleted
   );
 
 -- name: ListClusterPlacementWindows :many
@@ -230,10 +231,11 @@ JOIN placement_windows pw ON pw.id = m.last_id
 ORDER BY m.placed_at, pw.workspace_id;
 
 -- name: ListClusterWorkspacesSince :many
--- Lists the workspaces with a placement on the cluster that is open or was removed after since.
-SELECT DISTINCT workspace_id FROM placement_windows
-WHERE cluster_id = sqlc.arg(cluster_id)
-  AND (removed_at IS NULL OR removed_at > sqlc.arg(since)::timestamptz);
+-- Lists existing environments with a placement open or removed after since on the cluster.
+SELECT DISTINCT pw.workspace_id, pw.environment_id FROM placement_windows pw
+JOIN environments e ON e.id = pw.environment_id
+WHERE pw.cluster_id = sqlc.arg(cluster_id)
+  AND (pw.removed_at IS NULL OR pw.removed_at > sqlc.arg(since)::timestamptz);
 
 -- name: ListClusterPlacementResources :many
 -- Lists the resources of the workspaces with a placement on the cluster that is open or was removed after since.

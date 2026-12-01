@@ -7,16 +7,18 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
+	agentv1 "github.com/team-loco/loco/gen/go/loco/agent/v1"
 	locolabels "github.com/team-loco/loco/k8sapi/labels"
 	locov1alpha1 "github.com/team-loco/loco/k8sapi/v1alpha1"
 )
 
-// KeepWorkspaces deletes every workspace not in kept, the complete set the control plane keeps on this
-// cluster: first its placed Applications, then its namespaces once no Application of the workspace is left.
-func (a *Applier) KeepWorkspaces(ctx context.Context, kept []string) error {
-	keep := make(map[string]bool, len(kept))
-	for _, id := range kept {
-		keep[id] = true
+// KeepWorkspaces prunes namespaces after their Applications finish deleting.
+func (a *Applier) KeepWorkspaces(ctx context.Context, kept []*agentv1.KeepWorkspaces_Workspace) error {
+	keep := make(map[environment]bool)
+	for _, workspace := range kept {
+		for _, id := range workspace.GetEnvironmentIds() {
+			keep[environment{workspace.GetWorkspaceId(), id}] = true
+		}
 	}
 	remaining, err := a.deleteApplications(ctx, keep)
 	if err != nil {
@@ -32,7 +34,7 @@ func (a *Applier) KeepWorkspaces(ctx context.Context, kept []string) error {
 	}
 	for idx := range namespaces.Items {
 		ns := &namespaces.Items[idx]
-		id := ns.Labels[locolabels.LabelWorkspaceID]
+		id := environment{ns.Labels[locolabels.LabelWorkspaceID], ns.Labels[locolabels.LabelEnvironmentID]}
 		// Finalizers must finish before namespace deletion can stop their writes.
 		if keep[id] || remaining[id] {
 			continue
@@ -46,20 +48,25 @@ func (a *Applier) KeepWorkspaces(ctx context.Context, kept []string) error {
 	return nil
 }
 
-// deleteApplications deletes the placed Applications of workspaces not kept and returns the workspaces
-// that still had an Application.
-func (a *Applier) deleteApplications(ctx context.Context, keep map[string]bool) (map[string]bool, error) {
+type environment struct {
+	workspaceID   string
+	environmentID string
+}
+
+// deleteApplications returns environments whose Applications still need to finish deleting.
+func (a *Applier) deleteApplications(ctx context.Context, keep map[environment]bool) (map[environment]bool, error) {
 	apps := &locov1alpha1.ApplicationList{}
 	if err := a.client.List(ctx, apps, client.InNamespace(a.namespace)); err != nil {
 		return nil, fmt.Errorf("list applications for workspace teardown: %w", err)
 	}
-	remaining := make(map[string]bool)
+	remaining := make(map[environment]bool)
 	for idx := range apps.Items {
 		app := &apps.Items[idx]
-		if keep[app.Spec.WorkspaceID] {
+		id := environment{app.Spec.WorkspaceID, app.Spec.EnvironmentID}
+		if keep[id] {
 			continue
 		}
-		remaining[app.Spec.WorkspaceID] = true
+		remaining[id] = true
 		if _, _, placed := app.Placement(); !placed {
 			continue
 		}

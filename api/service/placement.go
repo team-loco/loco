@@ -41,8 +41,9 @@ func placeApplication(
 		return fmt.Errorf("upsert placement: %w", err)
 	}
 	window := genDb.OpenPlacementWindowParams{
-		ResourceID: params.ResourceID,
-		ClusterID:  params.ClusterID,
+		ResourceID:    params.ResourceID,
+		EnvironmentID: params.EnvironmentID,
+		ClusterID:     params.ClusterID,
 	}
 	if err := qtx.OpenPlacementWindow(ctx, window); err != nil {
 		return fmt.Errorf("open placement window: %w", err)

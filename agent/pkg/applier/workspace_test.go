@@ -1,12 +1,15 @@
 package applier
 
 import (
+	"context"
 	"testing"
 
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 
+	agentv1 "github.com/team-loco/loco/gen/go/loco/agent/v1"
 	locolabels "github.com/team-loco/loco/k8sapi/labels"
 	locov1alpha1 "github.com/team-loco/loco/k8sapi/v1alpha1"
 )
@@ -31,7 +34,9 @@ func TestKeepWorkspacesDeletesTheApplicationsAndNamespacesOfOtherWorkspaces(t *t
 
 	// The first call deletes the Applications, the second the namespaces they no longer hold.
 	for range 2 {
-		if err := a.KeepWorkspaces(ctx, []string{keptWorkspace}); err != nil {
+		if err := a.KeepWorkspaces(ctx, []*agentv1.KeepWorkspaces_Workspace{{
+			WorkspaceId: keptWorkspace, EnvironmentIds: []string{"kept"},
+		}}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -58,9 +63,9 @@ func TestKeepWorkspacesDeletesTheApplicationsAndNamespacesOfOtherWorkspaces(t *t
 func TestKeepWorkspacesDeletesANamespaceOnlyAfterItsApplications(t *testing.T) {
 	ctx := t.Context()
 	namespace := workspaceNamespace("dropped", droppedWorkspace)
-	placed := workspaceApplication("placed", droppedWorkspace, droppedWorkspace, true)
+	placed := workspaceApplication("dropped", droppedWorkspace, droppedWorkspace, true)
 	placed.Finalizers = []string{locov1alpha1.FinalizerAppResourcesCleanup}
-	unplaced := workspaceApplication("unplaced", droppedWorkspace, droppedWorkspace, false)
+	unplaced := workspaceApplication("dropped", droppedWorkspace, droppedWorkspace, false)
 	a := newTestApplier(t, namespace, placed)
 
 	if err := a.KeepWorkspaces(ctx, nil); err != nil {
@@ -108,13 +113,14 @@ func workspaceNamespace(name, workspaceID string) *corev1.Namespace {
 	return &corev1.Namespace{Name: name, Labels: map[string]string{
 		locolabels.LabelManagedBy: locolabels.ControllerManagedBy,
 		locolabels.LabelLocoApp:   "true", locolabels.LabelWorkspaceID: workspaceID,
+		locolabels.LabelEnvironmentID: name,
 	}}
 }
 
 func workspaceApplication(name, label, workspaceID string, placed bool) *locov1alpha1.Application {
 	app := &locov1alpha1.Application{Name: name, Namespace: testNamespace,
 		Labels: map[string]string{locolabels.LabelWorkspaceID: label},
-		Spec:   locov1alpha1.ApplicationSpec{WorkspaceID: workspaceID},
+		Spec:   locov1alpha1.ApplicationSpec{WorkspaceID: workspaceID, EnvironmentID: name},
 	}
 	if placed {
 		app.Annotations = map[string]string{locov1alpha1.KeyPlacementID: name, locov1alpha1.KeyPlacementRevision: "1"}
@@ -136,4 +142,80 @@ func exists(t *testing.T, a *Applier, obj client.Object) bool {
 		t.Fatal(err)
 	}
 	return true
+}
+
+func TestKeepWorkspacesPrunesOneEnvironmentAfterItsFinalizers(t *testing.T) {
+	ctx := t.Context()
+	kept := workspaceNamespace("kept", keptWorkspace)
+	dropped := workspaceNamespace("dropped", keptWorkspace)
+	placed := workspaceApplication("dropped", droppedWorkspace, keptWorkspace, true)
+	placed.Finalizers = []string{locov1alpha1.FinalizerAppResourcesCleanup}
+	keptApp := workspaceApplication("kept", keptWorkspace, keptWorkspace, true)
+	a := newTestApplier(t, kept, dropped, placed, keptApp)
+	keep := []*agentv1.KeepWorkspaces_Workspace{{WorkspaceId: keptWorkspace, EnvironmentIds: []string{"kept"}}}
+	for range 2 {
+		if err := a.KeepWorkspaces(ctx, keep); err != nil {
+			t.Fatal(err)
+		}
+		if !exists(t, a, dropped) {
+			t.Fatal("environment namespace deleted before its Application finalizer completed")
+		}
+	}
+	if err := a.client.Get(ctx, client.ObjectKeyFromObject(placed), placed); err != nil {
+		t.Fatal(err)
+	}
+	if placed.DeletionTimestamp.IsZero() {
+		t.Fatal("Application of the dropped environment is not deleting")
+	}
+	placed.Finalizers = nil
+	if err := a.client.Update(ctx, placed); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.KeepWorkspaces(ctx, keep); err != nil {
+		t.Fatal(err)
+	}
+	if exists(t, a, dropped) {
+		t.Fatal("environment namespace remains after its Application is gone")
+	}
+	if !exists(t, a, kept) || !exists(t, a, keptApp) {
+		t.Fatal("the sibling environment was deleted")
+	}
+	t.Log("dropped environment waits for its Application finalizer, then is pruned; sibling environment remains")
+}
+
+func TestKeepWorkspacesUsesNamespaceDeletePreconditions(t *testing.T) {
+	ctx := t.Context()
+	ns := workspaceNamespace("dropped", keptWorkspace)
+	ns.UID = "namespace-uid"
+	a := newTestApplier(t, ns)
+	deleted := false
+	c, ok := a.client.(client.WithWatch)
+	if !ok {
+		t.Fatal("fake client does not support watch")
+	}
+	a.client = interceptor.NewClient(c, interceptor.Funcs{
+		Delete: func(ctx context.Context, c client.WithWatch, obj client.Object, opts ...client.DeleteOption) error {
+			options := (&client.DeleteOptions{}).ApplyOptions(opts)
+			pre := options.Preconditions
+			if pre == nil {
+				t.Fatal("namespace deletion lacks preconditions")
+			}
+			if pre.UID == nil || pre.ResourceVersion == nil {
+				t.Fatal("namespace deletion lacks UID or resourceVersion preconditions")
+			}
+			if *pre.UID != obj.GetUID() || *pre.ResourceVersion != obj.GetResourceVersion() {
+				t.Fatal("namespace deletion preconditions differ from the listed namespace")
+			}
+			deleted = true
+			return c.Delete(ctx, obj, opts...)
+		},
+	})
+	if err := a.KeepWorkspaces(ctx, []*agentv1.KeepWorkspaces_Workspace{{
+		WorkspaceId: keptWorkspace, EnvironmentIds: []string{"kept"},
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	if !deleted {
+		t.Fatal("dropped environment namespace was not deleted")
+	}
 }

@@ -272,9 +272,14 @@ message SyncResponse {
   reserved "delete_workspace";
 }
 
-// KeepWorkspaces is the complete set of workspaces the cluster keeps; the agent deletes every other workspace.
+// KeepWorkspaces is the complete set of workspace environments the cluster keeps.
 message KeepWorkspaces {
-  repeated string workspace_ids = 1 [(buf.validate.field).repeated.items.string.uuid = true];
+  repeated Workspace workspaces = 1;
+
+  message Workspace {
+    string workspace_id = 1 [(buf.validate.field).string.uuid = true];
+    repeated string environment_ids = 2 [(buf.validate.field).repeated.items.string.uuid = true];
+  }
 }
 
 // CronRunAck confirms the control plane committed a CronRunReport. The agent releases a Job only

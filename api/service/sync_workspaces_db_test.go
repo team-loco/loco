@@ -10,6 +10,7 @@ import (
 	"github.com/team-loco/loco/api/limits"
 	"github.com/team-loco/loco/api/reqctx"
 	agentv1 "github.com/team-loco/loco/gen/go/loco/agent/v1"
+	environmentv1 "github.com/team-loco/loco/gen/go/loco/environment/v1"
 	workspacev1 "github.com/team-loco/loco/gen/go/loco/workspace/v1"
 )
 
@@ -18,7 +19,7 @@ func TestKeptWorkspacesFollowThePlacementGrace(t *testing.T) {
 	f := newDeployFixture(t)
 	ctx := t.Context()
 	workspaceID := f.workspaceID(t).String()
-	if err := f.queries.OpenPlacementWindow(ctx, genDb.OpenPlacementWindowParams{
+	if err := f.queries.OpenPlacementWindow(ctx, genDb.OpenPlacementWindowParams{EnvironmentID: f.envID,
 		ClusterID: f.clusterID, ResourceID: f.resourceID,
 	}); err != nil {
 		t.Fatal(err)
@@ -33,7 +34,7 @@ func TestKeptWorkspacesFollowThePlacementGrace(t *testing.T) {
 		if len(*sent) != 1 || (*sent)[0].GetKeepWorkspaces() == nil {
 			t.Fatalf("sent %v, want one kept-workspaces message", *sent)
 		}
-		ids := (*sent)[0].GetKeepWorkspaces().GetWorkspaceIds()
+		ids, _ := lastKeptWorkspaces(t, *sent)
 		if slices.Contains(ids, workspaceID) != want {
 			t.Fatalf("kept workspaces %v, want the workspace kept %v", ids, want)
 		}
@@ -134,9 +135,89 @@ func lastKeptWorkspaces(t *testing.T, sent []*agentv1.SyncResponse) ([]string, i
 	t.Helper()
 	for i, msg := range slices.Backward(sent) {
 		if kept := msg.GetKeepWorkspaces(); kept != nil {
-			return kept.GetWorkspaceIds(), i
+			ids := make([]string, 0, len(kept.GetWorkspaces()))
+			for _, workspace := range kept.GetWorkspaces() {
+				ids = append(ids, workspace.GetWorkspaceId())
+			}
+			return ids, i
 		}
 	}
 	t.Fatalf("sent %v, want a kept-workspaces message", sent)
 	return nil, 0
+}
+
+func TestKeptEnvironmentsFollowClusterPlacementGrace(t *testing.T) {
+	t.Parallel()
+	f := newDeployFixture(t)
+	ctx := t.Context()
+	staging := f.addStagingEnvironment(t)
+	if _, err := f.deploy(ctx, staticSpec); err != nil {
+		t.Fatal(err)
+	}
+	if err := withTx(ctx, f.pool, func(qtx *genDb.Queries) error {
+		return placeApplication(ctx, qtx, genDb.UpsertPlacementParams{
+			ResourceID: f.resourceID, EnvironmentID: staging, ClusterID: f.clusterID,
+			Region: testRegion, DesiredSpec: []byte(`{"app_spec":{}}`), SecretEnv: map[string]string{},
+		})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	session, sent := recordingSession(f)
+	check := func(want ...string) {
+		t.Helper()
+		*sent = nil
+		if err := session.sendKeptWorkspaces(ctx); err != nil {
+			t.Fatal(err)
+		}
+		workspaces := (*sent)[0].GetKeepWorkspaces().GetWorkspaces()
+		if len(workspaces) != 1 || workspaces[0].GetWorkspaceId() != f.workspaceID(t).String() {
+			t.Fatalf("kept workspaces = %v, want the fixture workspace", workspaces)
+		}
+		got := slices.Clone(workspaces[0].GetEnvironmentIds())
+		slices.Sort(got)
+		slices.Sort(want)
+		if !slices.Equal(got, want) {
+			t.Fatalf("kept environments = %v, want %v", got, want)
+		}
+	}
+	check(f.envID.String(), staging.String())
+	if err := withTx(ctx, f.pool, func(qtx *genDb.Queries) error {
+		return removePlacement(ctx, qtx, f.resourceID, staging, f.clusterID)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	placement := f.placementIn(t, staging, f.clusterID)
+	if _, err := f.queries.DeleteAppliedPlacement(ctx, genDb.DeleteAppliedPlacementParams{
+		ID: placement.ID, ClusterID: f.clusterID, DesiredRevision: placement.DesiredRevision,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	check(f.envID.String(), staging.String())
+	if _, err := f.pool.Exec(ctx, `UPDATE placement_windows
+SET placed_at = NOW() - interval '1 day', removed_at = NOW() - interval '2 hours'
+WHERE environment_id = $1 AND cluster_id = $2`, staging, f.clusterID); err != nil {
+		t.Fatal(err)
+	}
+	check(f.envID.String())
+	if err := f.queries.OpenPlacementWindow(ctx, genDb.OpenPlacementWindowParams{
+		ResourceID: f.resourceID, EnvironmentID: staging, ClusterID: f.otherCluster,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	check(f.envID.String())
+	if err := f.queries.OpenPlacementWindow(ctx, genDb.OpenPlacementWindowParams{
+		ResourceID: f.resourceID, EnvironmentID: staging, ClusterID: f.clusterID,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	check(f.envID.String(), staging.String())
+	// Historical windows survive deletion for telemetry access.
+	admin := reqctx.WithPrincipal(ctx, reqctx.Principal{UserID: f.userID, Scopes: f.adminScopes(t)})
+	server := NewEnvironmentServer(f.pool, f.queries, limits.Defaults())
+	_, err := server.DeleteEnvironment(admin, &environmentv1.DeleteEnvironmentRequest{EnvironmentId: staging.String()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	check(f.envID.String())
+	t.Log("production stays; staging expires, returns, and is deleted; another cluster does not retain staging")
 }

@@ -17,8 +17,8 @@ func TestPlacementWindowSweepDeletesWindowsClosedLongAgo(t *testing.T) {
 		t.Helper()
 		var id uuid.UUID
 		if err := f.pool.QueryRow(f.ctx, `
-INSERT INTO placement_windows (resource_id, cluster_id, workspace_id, placed_at, removed_at)
-VALUES ($1, $2, $3, $4, $5) RETURNING id`,
+INSERT INTO placement_windows (environment_id, resource_id, cluster_id, workspace_id, placed_at, removed_at)
+VALUES (uuidv7(), $1, $2, $3, $4, $5) RETURNING id`,
 			uuid.New(), f.clusterID, f.workspaceID, placed, removed,
 		).Scan(&id); err != nil {
 			t.Fatal(err)
