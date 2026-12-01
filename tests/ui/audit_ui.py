@@ -365,6 +365,24 @@ VALUES('workspace.created','{org}','{shared}','system','none',jsonb_build_object
     page.get_by_role("button", name="Remove column Workspace", exact=True).click()
     clear_query()
     expect(rows).to_have_count(50)
+    # The server still rejects invalid query syntax; browser tests cover its presentation.
+    with expect_rpc(
+        page,
+        "ListAudit",
+        lambda body: body.get("query") == "@type:>1",
+    ) as rejected:
+        search_for("@type:>1")
+    assert rejected.value.status == 400, rejected.value.status
+    page.get_by_role("button", name="Remove type >1", exact=True).click()
+    with expect_rpc(
+        page,
+        "ListAudit",
+        lambda body: body.get("query") == "@wrong:value",
+    ) as unknown:
+        search_for("@wrong:value")
+    assert unknown.value.status == 400, unknown.value.status
+    clear_query()
+
     with expect_rpc(
         page,
         "ListAudit",
