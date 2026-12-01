@@ -93,6 +93,8 @@ global:
     # duration between node scrapes and cluster metric emissions; 60s limits collection load.
     # also sets the interval of the cluster receiver the application pipeline shares.
     # Kubernetes events arrive through a watch and do not wait for this interval.
+    # at most 5m, whole seconds or minutes.
+    # @schema pattern: ^((300|[12][0-9]{2}|[1-9][0-9]?)s|[1-5]m)$
     collectionInterval: 60s
     # node condition metrics: Ready=true is healthy; a pressure condition=true is unhealthy.
     # these defaults cover readiness and memory, disk and process ID exhaustion.

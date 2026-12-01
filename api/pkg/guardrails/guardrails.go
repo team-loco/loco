@@ -56,7 +56,7 @@ func ValidateMetricsRequest(req *observabilityv1.QueryMetricsRequest) error {
 	if err := validateCanonicalIDs(req.GetWorkspaceId(), req.GetEnvironmentId(), req.GetResourceIds()); err != nil {
 		return err
 	}
-	if _, ok := clickhouse.PodLimitMetrics[req.GetMetricName()]; req.GetShareOfLimit() && !ok {
+	if req.GetShareOfLimit() && !clickhouse.HasPodLimit(req.GetMetricName()) {
 		return errNoPodLimit
 	}
 	return validateQueryTimeRange(req.GetStartTime(), req.GetEndTime())

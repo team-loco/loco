@@ -1394,20 +1394,18 @@ with session(out) as browser:
             return
         cpu_share = [0.3, 0.92, 0.45]
         memory_share = [0.4, 0.6, 0.5]
-        of_limit = body.get("shareOfLimit", False)
-        values = (
-            cpu_share
-            if of_limit and body["metricName"] == "k8s.pod.cpu.usage"
-            else memory_share
-            if of_limit and body["metricName"] == "k8s.pod.memory.working_set"
-            else [share * 0.5 for share in cpu_share]
-            if body["metricName"] == "k8s.pod.cpu.usage"
-            else [share * 512 * 1024 * 1024 for share in memory_share]
-            if body["metricName"] == "k8s.pod.memory.working_set"
-            else [1024, 2048, 512]
-            if body["attributes"].get("direction") == "receive"
-            else [512, 1024, 256]
-        )
+        receive = body.get("attributes", {}).get("direction") == "receive"
+        values = {
+            ("k8s.pod.cpu.usage", False): [share * 0.5 for share in cpu_share],
+            ("k8s.pod.cpu.usage", True): cpu_share,
+            ("k8s.pod.memory.working_set", False): [
+                share * 512 * 1024 * 1024 for share in memory_share
+            ],
+            ("k8s.pod.memory.working_set", True): memory_share,
+            ("k8s.pod.network.io", False): [1024, 2048, 512]
+            if receive
+            else [512, 1024, 256],
+        }[(body["metricName"], body.get("shareOfLimit", False))]
 
         def points(scale):
             return [

@@ -149,7 +149,9 @@ func buildMetricsQuery(req *observabilityv1.QueryMetricsRequest, queryTimeout ti
 		resource = "''"
 	}
 	series := resourceColumn + ", " + groupColumn(req) + " AS SeriesGroup, " + metricRegionColumn(req) + " AS Region"
-	series += ", ResourceAttributes['k8s.pod.uid'] AS PodUID"
+	if req.GetShareOfLimit() {
+		series += ", ResourceAttributes['k8s.pod.uid'] AS PodUID"
+	}
 	source := fmt.Sprintf(
 		"SELECT %s, TimeUnix, Value, 'gauge' AS MetricType, toInt32(0) AS AggregationTemporality, false AS IsMonotonic "+
 			"FROM otel_metrics_gauge WHERE %s UNION ALL "+
@@ -223,15 +225,20 @@ func topGroupsQuery(
 	)
 }
 
-// PodLimitMetrics maps each usage metric share_of_limit accepts to the container limit it divides by.
-var PodLimitMetrics = map[string]string{
+// podLimitMetrics maps each usage metric share_of_limit accepts to the container limit it divides by.
+var podLimitMetrics = map[string]string{
 	"k8s.pod.cpu.usage":          "k8s.container.cpu_limit",
 	"k8s.pod.memory.working_set": "k8s.container.memory_limit",
 }
 
-// limitLookback is the cluster collector's collection interval: a pod that stops early in the range
-// keeps the limit it reported just before the range.
-const limitLookback = time.Minute
+// HasPodLimit reports whether share_of_limit can divide the usage metric by a pod limit.
+func HasPodLimit(metric string) bool {
+	_, ok := podLimitMetrics[metric]
+	return ok
+}
+
+// limitLookback is the longest collectionInterval the loco-worker chart schema accepts.
+const limitLookback = 5 * time.Minute
 
 // podLimitsQuery is each pod's limit: the sum over its containers of the limit metric's latest value.
 func podLimitsQuery(req *observabilityv1.QueryMetricsRequest) (string, []any) {
@@ -240,7 +247,7 @@ func podLimitsQuery(req *observabilityv1.QueryMetricsRequest) (string, []any) {
 	filters := metricsScope(req, b)
 	filters = append(
 		filters,
-		metricSamples(PodLimitMetrics[req.GetMetricName()], start, req.GetEndTime().AsTime(), b)...)
+		metricSamples(podLimitMetrics[req.GetMetricName()], start, req.GetEndTime().AsTime(), b)...)
 	return fmt.Sprintf(
 		`SELECT PodUID, sum(ContainerLimit) AS PodLimit
  FROM (SELECT ResourceAttributes['k8s.pod.uid'] AS PodUID, ResourceAttributes['k8s.container.name'] AS Container,

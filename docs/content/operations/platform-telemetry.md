@@ -116,7 +116,7 @@ platformTelemetry:
   region: us-ca-1
 ```
 
-`platformTelemetry.collectionInterval` defaults to 60s for kubelet and cluster metrics. Events use a watch. The node collector measures actual resource usage; the cluster collector reads Kubernetes object state, such as replicas, allocatable capacity and node conditions. API runtime metrics describe the API process and do not replace these infrastructure metrics.
+`platformTelemetry.collectionInterval` defaults to 60s for kubelet and cluster metrics and accepts at most 5m. Events use a watch. The node collector measures actual resource usage; the cluster collector reads Kubernetes object state, such as replicas, allocatable capacity and node conditions. API runtime metrics describe the API process and do not replace these infrastructure metrics.
 
 Each control-plane role follows `platformTelemetry.enabled` by default. Setting `nodeCollector.enabled: false` or `clusterCollector.enabled: false` delegates that role while retaining SDK export. When both installation charts share a cluster, let the worker own both collection roles and disable the control-plane roles. Add the control-plane namespace to the worker's `global.platformTelemetry.namespaces` when necessary. Running two owners would duplicate node metrics and cluster state. Collector deployment settings, including `namespaceOverride`, belong under the role values.
 
