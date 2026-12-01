@@ -129,7 +129,11 @@ export async function renderApp(
 		api.releaseAll();
 		queryClient.clear();
 	});
-	history.replaceState(null, "", `${location.pathname}${new URL(route, location.origin).search}`);
+	history.replaceState(
+		null,
+		"",
+		`${location.pathname}${new URL(route, location.origin).search}${new URL(route, location.origin).hash}`,
+	);
 	const router = createMemoryRouter(
 		[{ path, element: <NuqsAdapter defaultOptions={NUQS_DEFAULTS}>{ui}</NuqsAdapter> }],
 		{

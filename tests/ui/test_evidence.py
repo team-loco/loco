@@ -205,8 +205,8 @@ def test_repeated_suite_runs_keep_their_own_failure_artifacts(tmp_path, monkeypa
 
     out = tmp_path / "settings-name"
     for label, url in (
-        ("settings_name_ui", "http://evidence.test/first"),
-        ("settings_name_ui#2", "http://evidence.test/second"),
+        ("settings_ui", "http://evidence.test/first"),
+        ("settings_ui#2", "http://evidence.test/second"),
     ):
         monkeypatch.setenv("UI_RUN_LABEL", label)
         with pytest.raises(RuntimeError, match="suite failed"):

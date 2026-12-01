@@ -1,4 +1,6 @@
 import { expect } from "vitest";
+import { Route, Routes } from "react-router";
+import { OrgService } from "@gen/loco/org/v1/org_pb";
 import { page } from "vitest/browser";
 import { create } from "@bufbuild/protobuf";
 import { Code, ConnectError } from "@connectrpc/connect";
@@ -27,7 +29,7 @@ import {
 	type ServiceDeploymentSpec,
 } from "@gen/loco/deployment/v1/deployment_pb";
 import { ResourceSchema, ResourceService } from "@gen/loco/resource/v1/resource_pb";
-import { FakeApi, renderApp } from "../fixture";
+import { FakeApi, renderApp, renderConsole } from "../fixture";
 
 export const WEST = "us-ca-1";
 export const EAST = "us-va-1";
@@ -129,7 +131,9 @@ export function settingsFixture({
 		})
 		.on(ResourceService, {
 			getResource: () => ({ resource: state.resource }),
+			listWorkspaceResources: () => ({ resources: [state.resource] }),
 			getResourceEnv: () => ({ env: { LOG_LEVEL: "info" } }),
+			listResourceOutputs: () => ({ resources: [] }),
 			listRegions: () => ({ regions: [] }),
 		})
 		.on(DomainService, {
@@ -190,8 +194,15 @@ export async function renderSettings(fixture = settingsFixture()) {
 	return fixture;
 }
 
-export async function renderResource(fixture: SettingsFixture) {
+export async function renderResource(
+	fixture: SettingsFixture,
+	{
+		route = "/org/org-1/wks/ws-1/resource/res-1?env=production&tab=settings",
+		shell = false,
+	}: { route?: string; shell?: boolean } = {},
+) {
 	fixture.api
+		.on(OrgService, { listUserOrgs: () => ({ orgs: [{ id: "org-1", name: "Acme" }] }) })
 		.on(UserService, { whoAmI: () => ({ user: { id: "user-1", email: "tester@example.test" } }) })
 		.on(WorkspaceService, {
 			getWorkspace: () => ({ workspace: { id: "ws-1", orgId: "org-1", name: "Shared", slug: "shared" } }),
@@ -203,8 +214,6 @@ export async function renderResource(fixture: SettingsFixture) {
 			}),
 		})
 		.on(ResourceService, {
-			listWorkspaceResources: () => ({ resources: [fixture.state.resource] }),
-			listResourceOutputs: () => ({ resources: [] }),
 			queryCronActivity: () => ({}),
 		})
 		.on(DomainService, { listAppDomains: () => ({ appDomains: [] }) })
@@ -212,6 +221,14 @@ export async function renderResource(fixture: SettingsFixture) {
 		.on(EventService, { listEvents: () => ({ events: [] }) })
 		.on(ObservabilityService, { queryMetrics: () => ({}) })
 		.on(DeploymentService, { queryDeploymentBuckets: () => ({ buckets: [] }) });
+	if (shell)
+		return await renderConsole(
+			<Routes>
+				<Route path="resource/:resourceId" element={<Resource />} />
+				<Route index element={<h1>Dashboard destination</h1>} />
+			</Routes>,
+			{ api: fixture.api, route, path: "/org/:orgId/wks/:workspaceId/*" },
+		);
 	return await renderApp(
 		<AuthProvider>
 			<ThemeProvider>
@@ -226,7 +243,7 @@ export async function renderResource(fixture: SettingsFixture) {
 		</AuthProvider>,
 		{
 			api: fixture.api,
-			route: "/org/org-1/wks/ws-1/resource/res-1?env=production&tab=settings",
+			route,
 			path: "/org/:orgId/wks/:workspaceId/resource/:resourceId",
 		},
 	);
