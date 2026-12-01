@@ -53,8 +53,9 @@ import { InlineCode } from "@/components/design/InlineCode";
 
 const BUILD_PAGE_SIZE = 5;
 const BUILD_PAGE_SIZES = [BUILD_PAGE_SIZE];
-const HISTS = ["deploys", "builds"] as const;
+const HISTS = ["runs", "deploys", "builds"] as const;
 const histParser = parseAsStringLiteral(HISTS).withDefault("deploys").withOptions({ history: "replace" });
+const runsHistParser = parseAsStringLiteral(HISTS).withDefault("runs").withOptions({ history: "replace" });
 const buildPagesParser = pageTokensParser.withOptions({ history: "replace" });
 
 interface Row {
@@ -330,7 +331,10 @@ export function DeploymentsSection({
 	onViewSpec,
 	onCompareSpec,
 	nowMs,
+	runs,
 }: {
+	/** A cron job's runs, shown as the first tab and the one open by default. */
+	runs?: React.ReactNode;
 	resourceId: string;
 	resourceName: string;
 	workspaceId: string;
@@ -383,7 +387,7 @@ export function DeploymentsSection({
 	const [selectedBuild, setSelectedBuild] = useState<string | null>(null);
 	const selected = useQuery(getBuild, selectedBuild === null ? skipToken : { buildId: selectedBuild });
 	const selectedStatus = selected.data?.build === undefined ? undefined : buildStatusStyle(selected.data.build.status);
-	const [hist, setHist] = useQueryState("hist", histParser);
+	const [hist, setHist] = useQueryState("hist", runs === undefined ? histParser : runsHistParser);
 
 	const regionIndex = new Map(regions.map((r, i) => [r.name, i]));
 	const rollouts: RolloutRow[] = deployments.flatMap((dep) => {
@@ -471,6 +475,7 @@ export function DeploymentsSection({
 			>
 				<div className="flex items-center gap-2">
 					<TabsList variant="segmented" aria-label="History">
+						{runs !== undefined && <TabsTrigger value="runs">Runs</TabsTrigger>}
 						<TabsTrigger value="deploys">Deployments</TabsTrigger>
 						<TabsTrigger value="builds">Builds</TabsTrigger>
 					</TabsList>
@@ -489,6 +494,11 @@ export function DeploymentsSection({
 						</Button>
 					)}
 				</div>
+				{runs !== undefined && (
+					<TabsContent value="runs" className="mt-2.5 min-w-0">
+						{runs}
+					</TabsContent>
+				)}
 				<TabsContent value="deploys" className={HISTORY_CARD}>
 					<div aria-busy={history.query.isPlaceholderData}>
 						<DataTable

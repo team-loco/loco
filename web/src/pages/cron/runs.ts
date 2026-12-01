@@ -63,12 +63,14 @@ export function missedReasonLabel(reason: CronMissedReason): string {
 	return MISSED_REASONS[reason] ?? "Unknown reason";
 }
 
-/** What started a run: the schedule, or Run now with the person who pressed it; a missed run says why it started none, naming the run still going when it is known. */
+/** What started a run: the schedule, or a manual trigger with the person who pressed Run now; a missed run says why it started none, naming the run still going when it is known. */
 export function triggerLabel(run: CronRun): string {
 	if (run.blockedByRunId !== "") return `Run ${formatShortId(run.blockedByRunId)} was still going`;
 	if (run.outcome === CronRunOutcome.MISSED) return missedReasonLabel(run.missedReason);
 	if (run.trigger !== CronRunTrigger.MANUAL) return "Schedule";
-	return run.requestedBy === undefined ? "Run now" : `Run now by ${principalLabel(run.requestedBy)}`;
+	return run.requestedBy === undefined
+		? "Manually triggered"
+		: `Manually triggered by ${principalLabel(run.requestedBy)}`;
 }
 
 const LOG_MARGIN_MS = 60_000;

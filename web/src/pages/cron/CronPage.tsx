@@ -37,7 +37,6 @@ import { Page } from "@/components/design/Page";
 import { ToggleChip } from "@/components/design/ToggleChip";
 import { Notice } from "@/components/design/Notice";
 import { ResourceStatusBadge, StatusBadge } from "@/components/design/StatusBadge";
-import { ToggleGroup, ToggleGroupItem } from "@/components/design/ToggleGroup";
 import { useOrgWorkspace } from "@/context/ContextProvider";
 import { NEEDS_ADMIN, NEEDS_WRITE, scopeLevel, useMyScopes } from "@/hooks/useMyScopes";
 import { useNow } from "@/hooks/useNow";
@@ -73,7 +72,6 @@ import { useCronActions } from "./useCronActions";
 import { useCronActivity } from "./useCronActivity";
 
 const CLOCK_TICK_MS = 30_000;
-const HISTORY = ["runs", "deployments"] as const;
 
 type Modal =
 	| { kind: "spec"; deploymentId: string; compareId: string | null; shown: Deployment[] }
@@ -102,11 +100,10 @@ export function CronPage({
 	const pref = useTimePreferences();
 	const [titleWidth, measureTitle] = useWidth();
 	const { resourceLevel } = useMyScopes();
-	const [{ run: runId, env, tab, history, runs: runsRange }, setParams] = useQueryStates({
+	const [{ run: runId, env, tab, runs: runsRange }, setParams] = useQueryStates({
 		run: RUN_PARAMS.run,
 		env: parseAsString,
 		tab: parseAsStringLiteral(["overview", "settings"] as const).withDefault("overview"),
-		history: parseAsStringLiteral(HISTORY).withDefault("runs"),
 		runs: parseAsStringLiteral(RANGES.map((r) => r.value)),
 	});
 	const [modal, setModal] = useState<Modal | null>(null);
@@ -224,20 +221,6 @@ export function CronPage({
 			requestAnimationFrame(() => document.getElementById("set-run")?.scrollIntoView());
 		});
 	};
-	const historyToggle = (
-		<ToggleGroup
-			variant="segmented"
-			aria-label="History"
-			value={[history]}
-			onValueChange={(v: string[]) => {
-				const next = HISTORY.find((h) => h === v[0]);
-				if (next !== undefined) void setParams({ history: next === "runs" ? null : next });
-			}}
-		>
-			<ToggleGroupItem value="runs">Runs</ToggleGroupItem>
-			<ToggleGroupItem value="deployments">Deployments</ToggleGroupItem>
-		</ToggleGroup>
-	);
 	return (
 		<Page className="gap-5">
 			<div className="flex flex-wrap items-start justify-between gap-4">
@@ -438,38 +421,30 @@ export function CronPage({
 							/>
 						</>
 					)}
-					{history === "runs" && environmentId !== undefined ? (
-						<CronRuns
-							title={historyToggle}
-							resourceId={resource.id}
-							environmentId={envId}
-							regions={regionNames}
-							nowMs={nowMs}
-						/>
-					) : (
-						<>
-							{environmentId !== undefined && <div className="-mb-2">{historyToggle}</div>}
-							<DeploymentsSection
-								resourceName={resource.name}
-								environmentId={environmentId}
-								nowMs={nowMs}
-								resourceId={resource.id}
-								workspaceId={resource.workspaceId}
-								regions={regions}
-								buildLogsHref={buildLogsHref}
-								canWrite={canWrite}
-								onRollback={(target, current) => {
-									if (canWrite) setModal({ kind: "rollback", target, current });
-								}}
-								onViewSpec={(dep, shown) => {
-									setModal({ kind: "spec", deploymentId: dep.id, compareId: null, shown: [dep, ...shown] });
-								}}
-								onCompareSpec={(from, to) => {
-									setModal({ kind: "spec", deploymentId: from.id, compareId: to.id, shown: [from, to] });
-								}}
-							/>
-						</>
-					)}
+					<DeploymentsSection
+						runs={
+							environmentId === undefined ? undefined : (
+								<CronRuns resourceId={resource.id} environmentId={envId} regions={regionNames} nowMs={nowMs} />
+							)
+						}
+						resourceName={resource.name}
+						environmentId={environmentId}
+						nowMs={nowMs}
+						resourceId={resource.id}
+						workspaceId={resource.workspaceId}
+						regions={regions}
+						buildLogsHref={buildLogsHref}
+						canWrite={canWrite}
+						onRollback={(target, current) => {
+							if (canWrite) setModal({ kind: "rollback", target, current });
+						}}
+						onViewSpec={(dep, shown) => {
+							setModal({ kind: "spec", deploymentId: dep.id, compareId: null, shown: [dep, ...shown] });
+						}}
+						onCompareSpec={(from, to) => {
+							setModal({ kind: "spec", deploymentId: from.id, compareId: to.id, shown: [from, to] });
+						}}
+					/>
 				</>
 			)}
 			<CronRunSheet
