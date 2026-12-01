@@ -25,7 +25,7 @@ func addDeletionToken(t *testing.T, o *membershipOrg, issuer uuid.UUID, owner ge
 	t.Helper()
 	_, err := o.api.queries.CreateAPIToken(t.Context(), genDb.CreateAPITokenParams{
 		ID: uuid.New(), TokenHash: "private-hash-" + name, Name: name,
-		EntityType: owner.Type, EntityID: owner.ID, CreatedBy: issuer,
+		EntityType: owner.Type, EntityID: owner.ID, CreatedBy: new(issuer),
 		Scopes:    []genDb.EntityScope{{EntityType: owner.Type, EntityID: owner.ID, Scope: genDb.ScopeRead}},
 		ExpiresAt: time.Now().Add(time.Hour), DisplaySuffix: "12345678",
 	})

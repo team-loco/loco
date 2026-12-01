@@ -218,6 +218,12 @@ ALTER TABLE deployments
 CREATE INDEX deployments_requested_by_audit_idx ON deployments (requested_by_audit_id);
 CREATE INDEX deployments_canceled_by_audit_idx ON deployments (canceled_by_audit_id) WHERE canceled_by_audit_id IS NOT NULL;
 
+ALTER TABLE resource_environments
+    ADD CONSTRAINT resource_environments_cron_paused_audit_fk FOREIGN KEY (cron_paused_audit_id)
+        REFERENCES audit_log (id) ON DELETE RESTRICT DEFERRABLE INITIALLY DEFERRED;
+CREATE INDEX resource_environments_cron_paused_audit_idx ON resource_environments (cron_paused_audit_id)
+WHERE cron_paused_audit_id IS NOT NULL;
+
 ALTER TABLE secrets
     ADD CONSTRAINT secrets_created_by_audit_fk FOREIGN KEY (created_by_audit_id)
         REFERENCES audit_log (id) ON DELETE RESTRICT DEFERRABLE INITIALLY DEFERRED,
@@ -431,6 +437,7 @@ DROP TABLE IF EXISTS webhook_deliveries;
 DROP FUNCTION IF EXISTS webhook_deliveries_enqueue();
 DROP TABLE IF EXISTS webhooks;
 DROP VIEW IF EXISTS audit_principals;
+ALTER TABLE resource_environments DROP CONSTRAINT IF EXISTS resource_environments_cron_paused_audit_fk;
 ALTER TABLE secrets DROP CONSTRAINT IF EXISTS secrets_created_by_audit_fk,
     DROP CONSTRAINT IF EXISTS secrets_updated_by_audit_fk;
 ALTER TABLE deployments DROP CONSTRAINT IF EXISTS deployments_requested_by_audit_fk,

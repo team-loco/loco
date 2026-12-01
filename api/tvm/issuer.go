@@ -45,7 +45,7 @@ func (tvm *VendingMachine) Issue(
 		EntityType:    entity.Type,
 		EntityID:      entity.ID,
 		Scopes:        entityScopes,
-		CreatedBy:     issuer,
+		CreatedBy:     new(issuer),
 		ExpiresAt:     time.Now().Add(duration),
 	})
 	if err != nil {

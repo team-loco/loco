@@ -421,7 +421,7 @@ func apiTokenRowToProto(row genDb.CreateAPITokenRow) *tokenv1.Token {
 		EntityType:    dbEntityTypeToProto(row.EntityType),
 		EntityId:      row.EntityID.String(),
 		Scopes:        scopes,
-		CreatedBy:     row.CreatedBy.String(),
+		CreatedBy:     uuidString(row.CreatedBy),
 		CreatedAt:     timestamppb.New(row.CreatedAt),
 		ExpiresAt:     timestamppb.New(row.ExpiresAt),
 		LastUsedAt:    optionalTimestamp(row.LastUsedAt),

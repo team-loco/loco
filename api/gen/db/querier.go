@@ -46,7 +46,7 @@ type Querier interface {
 	CountOrgPeopleByWorkspace(ctx context.Context, orgID uuid.UUID) ([]CountOrgPeopleByWorkspaceRow, error)
 	CountOrgResources(ctx context.Context, arg CountOrgResourcesParams) (int64, error)
 	CountOrgWorkspaces(ctx context.Context, orgID uuid.UUID) (int64, error)
-	CountOrgsCreatedBy(ctx context.Context, createdBy uuid.UUID) (int64, error)
+	CountOrgsCreatedBy(ctx context.Context, createdBy *uuid.UUID) (int64, error)
 	CountOrgsForUser(ctx context.Context, arg CountOrgsForUserParams) (int64, error)
 	CountSecrets(ctx context.Context, environmentID uuid.UUID) (int64, error)
 	CountUnfinishedManualCronRuns(ctx context.Context, arg CountUnfinishedManualCronRunsParams) (int64, error)

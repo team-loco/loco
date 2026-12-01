@@ -57,7 +57,7 @@ func TestDeniedRecordSurvivesTheRefusedTransaction(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	org, err := queries.CreateOrg(t.Context(), genDb.CreateOrgParams{Name: deniedOrgName, CreatedBy: owner.ID})
+	org, err := queries.CreateOrg(t.Context(), genDb.CreateOrgParams{Name: deniedOrgName, CreatedBy: new(owner.ID)})
 	if err != nil {
 		t.Fatal(err)
 	}

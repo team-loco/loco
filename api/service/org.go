@@ -141,7 +141,7 @@ func createOrgInTx(
 	if _, err := qtx.LockUserForMembership(ctx, userID); err != nil {
 		return genDb.Organization{}, fmt.Errorf("lock user: %w", err)
 	}
-	created, err := qtx.CountOrgsCreatedBy(ctx, userID)
+	created, err := qtx.CountOrgsCreatedBy(ctx, new(userID))
 	if err != nil {
 		return genDb.Organization{}, fmt.Errorf("count organizations: %w", err)
 	}
@@ -150,7 +150,7 @@ func createOrgInTx(
 	}
 	org, err := qtx.CreateOrg(ctx, genDb.CreateOrgParams{
 		Name:      name,
-		CreatedBy: userID,
+		CreatedBy: new(userID),
 	})
 	if err != nil {
 		return genDb.Organization{}, fmt.Errorf("create organization: %w", err)
@@ -268,7 +268,7 @@ func (s *OrgServer) ListUserOrgs(
 	if err != nil {
 		return nil, fmt.Errorf("count organizations: %w", err)
 	}
-	created, err := s.queries.CountOrgsCreatedBy(ctx, userID)
+	created, err := s.queries.CountOrgsCreatedBy(ctx, new(userID))
 	if err != nil {
 		return nil, fmt.Errorf("count organizations created: %w", err)
 	}
@@ -671,7 +671,7 @@ func orgToProto(org genDb.Organization) *orgv1.Organization {
 	return &orgv1.Organization{
 		Id:               org.ID.String(),
 		Name:             org.Name,
-		CreatedBy:        org.CreatedBy.String(),
+		CreatedBy:        uuidString(org.CreatedBy),
 		CreatedAt:        timestamppb.New(org.CreatedAt),
 		UpdatedAt:        timestamppb.New(org.UpdatedAt),
 		SuspendedAt:      optionalTimestamp(org.SuspendedAt),

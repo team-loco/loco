@@ -121,7 +121,7 @@ func TestTokenScopesStayUnderTarget(t *testing.T) {
 	sibling := f.workspace(t, "sibling")
 	otherOrg, err := f.queries.CreateOrg(
 		t.Context(),
-		genDb.CreateOrgParams{Name: "outside-token-target", CreatedBy: f.ownerID},
+		genDb.CreateOrgParams{Name: "outside-token-target", CreatedBy: new(f.ownerID)},
 	)
 	if err != nil {
 		t.Fatal(err)

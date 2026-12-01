@@ -107,7 +107,7 @@ CREATE TABLE api_tokens (
     resource_ref UUID GENERATED ALWAYS AS (
         CASE WHEN entity_type = 'resource' THEN entity_id END
     ) STORED REFERENCES resources(id) ON DELETE CASCADE,
-    created_by UUID NOT NULL,
+    created_by UUID REFERENCES users (id) ON DELETE SET NULL,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     expires_at TIMESTAMPTZ NOT NULL,
     last_used_at TIMESTAMPTZ,

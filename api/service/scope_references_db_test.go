@@ -200,7 +200,7 @@ func TestWorkspaceMembershipRejectsDeletedWorkspace(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ctx := scoped(t, f.queries, org.CreatedBy)
+	ctx := scoped(t, f.queries, *org.CreatedBy)
 	if _, deleteErr := server.DeleteWorkspace(
 		ctx,
 		&workspacev1.DeleteWorkspaceRequest{WorkspaceId: created.GetWorkspaceId()},

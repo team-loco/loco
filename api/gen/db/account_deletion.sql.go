@@ -29,7 +29,7 @@ WHERE t.created_by = $1
 `
 
 type HasInaccessibleAccountDeletionTokensParams struct {
-	UserID          uuid.UUID   `json:"userId"`
+	UserID          *uuid.UUID  `json:"userId"`
 	SystemRead      bool        `json:"systemRead"`
 	OrganizationIds []uuid.UUID `json:"organizationIds"`
 	WorkspaceIds    []uuid.UUID `json:"workspaceIds"`
@@ -116,7 +116,7 @@ LIMIT $8
 `
 
 type ListAccountDeletionTokensParams struct {
-	UserID          uuid.UUID   `json:"userId"`
+	UserID          *uuid.UUID  `json:"userId"`
 	SystemRead      bool        `json:"systemRead"`
 	OrganizationIds []uuid.UUID `json:"organizationIds"`
 	WorkspaceIds    []uuid.UUID `json:"workspaceIds"`

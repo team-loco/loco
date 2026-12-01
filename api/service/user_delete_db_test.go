@@ -10,6 +10,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/team-loco/loco/api/db/dbtest"
 	genDb "github.com/team-loco/loco/api/gen/db"
@@ -99,7 +100,14 @@ func TestDeleteUserKeepsHistoricalReferences(t *testing.T) {
 		name      string
 		insert    string
 		reference string
+		clear     bool
 	}{
+		{
+			name:      "organization",
+			insert:    `INSERT INTO organizations (name, created_by) SELECT 'other', $1 FROM workspaces WHERE id = $2`,
+			reference: "organizations.created_by",
+			clear:     true,
+		},
 		{
 			name: "workspace",
 			insert: `INSERT INTO workspaces (org_id, name, created_by)
@@ -119,6 +127,7 @@ func TestDeleteUserKeepsHistoricalReferences(t *testing.T) {
 			         VALUES ('test', 'test-hash', 'test-token', 'workspace', $2, '[]', $1,
  now() + interval '1 hour')`,
 			reference: "api_tokens.created_by",
+			clear:     true,
 		},
 		{
 			name: "sent invitation",
@@ -167,6 +176,17 @@ func TestDeleteUserKeepsHistoricalReferences(t *testing.T) {
 				t.Fatal(err)
 			}
 			table, column, _ := strings.Cut(tt.reference, ".")
+			if tt.clear {
+				var cleared int
+				if err := f.pool.QueryRow(ctx, "SELECT count(*) FROM "+table+" WHERE "+column+" IS NULL").Scan(&cleared); err != nil {
+					t.Fatal(err)
+				}
+				t.Logf("after DeleteUser: %s rows with NULL creator=%d", table, cleared)
+				if cleared != 1 {
+					t.Fatalf("cleared creator references = %d, want 1", cleared)
+				}
+				return
+			}
 			var preserved int
 			if err = f.pool.QueryRow(ctx, "SELECT count(*) FROM "+table+" WHERE "+column+" = $1", userID).
 				Scan(&preserved); err != nil {
@@ -282,5 +302,21 @@ func TestDeleteUserRevokesSessions(t *testing.T) {
 	}
 	if sessions != 0 {
 		t.Fatalf("%d sessions survived account deletion", sessions)
+	}
+}
+
+func TestCreatorsRequireAnExistingUser(t *testing.T) {
+	t.Parallel()
+	f := newDeployFixture(t)
+	for _, insert := range []string{
+		`INSERT INTO organizations (name, created_by) SELECT 'synthetic', $1 FROM workspaces WHERE id = $2`,
+		`INSERT INTO api_tokens (display_suffix, token_hash, name, entity_type, entity_id, scopes, created_by, expires_at)
+   VALUES ('test', 'synthetic-hash', 'synthetic-token', 'workspace', $2, '[]', $1, NOW() + INTERVAL '1 hour')`,
+	} {
+		_, err := f.pool.Exec(t.Context(), insert, uuid.New(), f.workspaceID(t))
+		pgErr, ok := errors.AsType[*pgconn.PgError](err)
+		if !ok || pgErr.Code != "23503" {
+			t.Fatalf("unknown creator insert = %v, want foreign key violation", err)
+		}
 	}
 }

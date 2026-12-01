@@ -65,7 +65,7 @@ const countOrgsCreatedBy = `-- name: CountOrgsCreatedBy :one
 SELECT COUNT(*) FROM organizations WHERE created_by = $1
 `
 
-func (q *Queries) CountOrgsCreatedBy(ctx context.Context, createdBy uuid.UUID) (int64, error) {
+func (q *Queries) CountOrgsCreatedBy(ctx context.Context, createdBy *uuid.UUID) (int64, error) {
 	row := q.db.QueryRow(ctx, countOrgsCreatedBy, createdBy)
 	var count int64
 	err := row.Scan(&count)

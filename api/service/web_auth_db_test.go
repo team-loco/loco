@@ -368,7 +368,7 @@ func TestSuspendedWebLoginReportsReasonWithoutIssuingSession(t *testing.T) {
 		if withInvitation {
 			org, createErr := f.queries.CreateOrg(
 				t.Context(),
-				genDb.CreateOrgParams{Name: "inviting-org", CreatedBy: userID},
+				genDb.CreateOrgParams{Name: "inviting-org", CreatedBy: new(userID)},
 			)
 			if createErr != nil {
 				t.Fatal(createErr)

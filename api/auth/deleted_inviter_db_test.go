@@ -20,7 +20,7 @@ func TestInvitationCanBeClaimedAfterInviterDeletion(t *testing.T) {
 	}
 	org, err := q.CreateOrganization(
 		t.Context(),
-		genDb.CreateOrganizationParams{Name: "surviving", CreatedBy: inviter.ID},
+		genDb.CreateOrganizationParams{Name: "surviving", CreatedBy: new(inviter.ID)},
 	)
 	if err != nil {
 		t.Fatal(err)
@@ -48,8 +48,8 @@ func TestInvitationCanBeClaimedAfterInviterDeletion(t *testing.T) {
 	if len(claimed) != 1 || claimed[0].OrgID != org.ID || claimed[0].InviterName != "Unavailable inviter" {
 		t.Fatalf("claimed invitation = %+v", claimed)
 	}
-	count, err := q.CountOrgsCreatedBy(t.Context(), inviter.ID)
-	if err != nil || count != 1 {
+	count, err := q.CountOrgsCreatedBy(t.Context(), new(inviter.ID))
+	if err != nil || count != 0 {
 		t.Fatalf("historical creator quota = %d, %v", count, err)
 	}
 }

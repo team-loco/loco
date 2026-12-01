@@ -38,7 +38,7 @@ func newPrincipalFixture(t *testing.T) principalFixture {
 	f.user = user.ID
 	org, err := f.q.CreateOrganization(
 		t.Context(),
-		queries.CreateOrganizationParams{Name: "principal", CreatedBy: owner.ID},
+		queries.CreateOrganizationParams{Name: "principal", CreatedBy: new(owner.ID)},
 	)
 	if err != nil {
 		t.Fatal(err)

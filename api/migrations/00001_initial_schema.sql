@@ -35,7 +35,7 @@ CREATE TABLE
     IF NOT EXISTS organizations (
         id UUID PRIMARY KEY DEFAULT uuidv7 (),
         name TEXT NOT NULL,
-        created_by UUID NOT NULL,
+        created_by UUID REFERENCES users (id) ON DELETE SET NULL,
         suspended_at TIMESTAMPTZ,
         suspension_reason TEXT,
         created_at TIMESTAMPTZ NOT NULL DEFAULT NOW (),

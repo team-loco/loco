@@ -217,7 +217,7 @@ func TestPersonalAPITokenCreatesHumanOwnedOrganizations(t *testing.T) {
 		t.Fatal(err)
 	}
 	row, err := api.queries.GetOrgByID(t.Context(), uuid.MustParse(created.GetOrgId()))
-	if err != nil || row.CreatedBy != user.id {
+	if err != nil || (row.CreatedBy == nil || *row.CreatedBy != user.id) {
 		t.Fatalf("organization owner = %v, %v", row, err)
 	}
 }
@@ -543,7 +543,7 @@ func TestPersonalAPITokenOrganizationCreationRequiresWrite(t *testing.T) {
 	) != connect.CodePermissionDenied {
 		t.Fatalf("read-only first organization = %v", err)
 	}
-	count, err := api.queries.CountOrgsCreatedBy(t.Context(), user.id)
+	count, err := api.queries.CountOrgsCreatedBy(t.Context(), new(user.id))
 	if err != nil || count != 0 {
 		t.Fatalf("denied creation changed organizations: %d, %v", count, err)
 	}

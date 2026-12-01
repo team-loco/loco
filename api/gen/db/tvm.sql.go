@@ -54,7 +54,7 @@ type CreateAPITokenParams struct {
 	EntityType    EntityType    `json:"entityType"`
 	EntityID      uuid.UUID     `json:"entityId"`
 	Scopes        []EntityScope `json:"scopes"`
-	CreatedBy     uuid.UUID     `json:"createdBy"`
+	CreatedBy     *uuid.UUID    `json:"createdBy"`
 	ExpiresAt     time.Time     `json:"expiresAt"`
 	DisplaySuffix string        `json:"displaySuffix"`
 }
@@ -65,7 +65,7 @@ type CreateAPITokenRow struct {
 	EntityType    EntityType    `json:"entityType"`
 	EntityID      uuid.UUID     `json:"entityId"`
 	Scopes        []EntityScope `json:"scopes"`
-	CreatedBy     uuid.UUID     `json:"createdBy"`
+	CreatedBy     *uuid.UUID    `json:"createdBy"`
 	CreatedAt     time.Time     `json:"createdAt"`
 	ExpiresAt     time.Time     `json:"expiresAt"`
 	LastUsedAt    *time.Time    `json:"lastUsedAt"`
@@ -288,7 +288,7 @@ type GetAPITokenRow struct {
 	EntityType     EntityType    `json:"entityType"`
 	EntityID       uuid.UUID     `json:"entityId"`
 	Scopes         []EntityScope `json:"scopes"`
-	CreatedBy      uuid.UUID     `json:"createdBy"`
+	CreatedBy      *uuid.UUID    `json:"createdBy"`
 	CreatedAt      time.Time     `json:"createdAt"`
 	ExpiresAt      time.Time     `json:"expiresAt"`
 	LastUsedAt     *time.Time    `json:"lastUsedAt"`
@@ -589,7 +589,7 @@ type ListAPITokensForEntityRow struct {
 	EntityType    EntityType    `json:"entityType"`
 	EntityID      uuid.UUID     `json:"entityId"`
 	Scopes        []EntityScope `json:"scopes"`
-	CreatedBy     uuid.UUID     `json:"createdBy"`
+	CreatedBy     *uuid.UUID    `json:"createdBy"`
 	CreatedAt     time.Time     `json:"createdAt"`
 	ExpiresAt     time.Time     `json:"expiresAt"`
 	LastUsedAt    *time.Time    `json:"lastUsedAt"`

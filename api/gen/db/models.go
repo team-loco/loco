@@ -1002,7 +1002,7 @@ type ApiToken struct {
 	OrganizationRef *uuid.UUID    `json:"organizationRef"`
 	WorkspaceRef    *uuid.UUID    `json:"workspaceRef"`
 	ResourceRef     *uuid.UUID    `json:"resourceRef"`
-	CreatedBy       uuid.UUID     `json:"createdBy"`
+	CreatedBy       *uuid.UUID    `json:"createdBy"`
 	CreatedAt       time.Time     `json:"createdAt"`
 	ExpiresAt       time.Time     `json:"expiresAt"`
 	LastUsedAt      *time.Time    `json:"lastUsedAt"`
@@ -1348,7 +1348,7 @@ type OrgLimitOverride struct {
 type Organization struct {
 	ID               uuid.UUID  `json:"id"`
 	Name             string     `json:"name"`
-	CreatedBy        uuid.UUID  `json:"createdBy"`
+	CreatedBy        *uuid.UUID `json:"createdBy"`
 	SuspendedAt      *time.Time `json:"suspendedAt"`
 	SuspensionReason *string    `json:"suspensionReason"`
 	CreatedAt        time.Time  `json:"createdAt"`

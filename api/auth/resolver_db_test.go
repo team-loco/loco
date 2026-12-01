@@ -460,7 +460,7 @@ func (f *invitationFixture) resolver(t *testing.T, mode string) *Resolver {
 
 func (f *invitationFixture) org(t *testing.T, name string) uuid.UUID {
 	t.Helper()
-	org, err := f.q.CreateOrg(t.Context(), genDb.CreateOrgParams{Name: name, CreatedBy: f.inviter.ID})
+	org, err := f.q.CreateOrg(t.Context(), genDb.CreateOrgParams{Name: name, CreatedBy: new(f.inviter.ID)})
 	if err != nil {
 		t.Fatalf("create org %s: %v", name, err)
 	}

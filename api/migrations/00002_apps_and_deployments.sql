@@ -276,7 +276,7 @@ CREATE TABLE
         id UUID PRIMARY KEY DEFAULT uuidv7 (),
         resource_id UUID NOT NULL REFERENCES resources (id) ON DELETE CASCADE,
         status deployment_status NOT NULL,
-        environment_id UUID NOT NULL REFERENCES environments (id),
+        environment_id UUID NOT NULL REFERENCES environments (id) ON DELETE RESTRICT,
         spec JSONB NOT NULL,
         spec_version INT NOT NULL,
         trigger deployment_trigger NOT NULL,
@@ -387,10 +387,12 @@ CREATE TABLE deployment_activity (
     replica_name TEXT NOT NULL DEFAULT '',
     message TEXT NOT NULL,
     -- NULL for an entry about the whole deployment, such as its build
-    cluster_id UUID,
+    cluster_id UUID REFERENCES clusters (id) ON DELETE RESTRICT,
     region TEXT NOT NULL DEFAULT '',
     PRIMARY KEY (deployment_id, seq)
 );
+
+CREATE INDEX deployment_activity_cluster_id_idx ON deployment_activity (cluster_id) WHERE cluster_id IS NOT NULL;
 
 CREATE TABLE
     placements (

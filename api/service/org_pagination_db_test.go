@@ -54,7 +54,7 @@ func TestOrgPaginationSurvivesDeletingTheCursorRow(t *testing.T) {
 		t.Fatal(updateErr)
 	}
 	slices.SortFunc(ids, func(a, b uuid.UUID) int { return bytes.Compare(b[:], a[:]) })
-	ctx := scoped(t, f.queries, original.CreatedBy)
+	ctx := scoped(t, f.queries, *original.CreatedBy)
 	page := func(token string) ([]*orgv1.Organization, string) {
 		t.Helper()
 		response, listErr := server.ListUserOrgs(ctx, &orgv1.ListUserOrgsRequest{
@@ -101,7 +101,7 @@ func TestListUserOrgsCountsMembershipsAndCreatedOrgs(t *testing.T) {
 	if _, err = f.queries.CreateOrg(t.Context(), left); err != nil {
 		t.Fatal(err)
 	}
-	ctx := scoped(t, f.queries, original.CreatedBy)
+	ctx := scoped(t, f.queries, *original.CreatedBy)
 	request := &orgv1.ListUserOrgsRequest{UserId: original.CreatedBy.String(), PageSize: 1, IncludeTotalCount: true}
 	first, err := server.ListUserOrgs(ctx, request)
 	if err != nil {

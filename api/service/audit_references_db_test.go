@@ -1,18 +1,21 @@
 package service
 
 import (
+	"errors"
 	"slices"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/team-loco/loco/api/audit"
 	"github.com/team-loco/loco/api/db/dbtest"
 	"github.com/team-loco/loco/api/events"
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/limits"
+	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
 )
 
 func TestHistoryPruningKeepsTheAuditRecordsOfPrunedBuildsAndDeployments(t *testing.T) {
@@ -87,4 +90,65 @@ func TestAuditRetentionCannotDeleteAReferencedRecord(t *testing.T) {
 	if !slices.Equal(left, []uuid.UUID{requested}) {
 		t.Fatalf("records left after retention = %v, want only the one the build references (%s)", left, requested)
 	}
+}
+
+func TestAuditRetentionKeepsTheCronPauseRecord(t *testing.T) {
+	t.Parallel()
+	f := newCronJobFixture(t)
+	if _, err := f.resources.SetCronPaused(f.ctx, &resourcev1.SetCronPausedRequest{
+		ResourceId: f.resourceID.String(), EnvironmentId: f.envID.String(), Paused: true,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	var paused uuid.UUID
+	if err := f.pool.QueryRow(t.Context(), `SELECT cron_paused_audit_id FROM resource_environments
+ WHERE resource_id = $1 AND environment_id = $2`, f.resourceID, f.envID).Scan(&paused); err != nil {
+		t.Fatal(err)
+	}
+	unreferenced := dbtest.AuditRecord(t, f.pool, audit.BuildRequested)
+	if err := events.Publish(t.Context(), f.pool); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.queries.ExpireAuditRecords(t.Context(), genDb.ExpireAuditRecordsParams{
+		Cutoff: time.Now().Add(time.Hour), BatchSize: 1000,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	var kept, expired bool
+	if err := f.pool.QueryRow(t.Context(), `SELECT EXISTS (SELECT 1 FROM audit_log WHERE id = $1),
+ EXISTS (SELECT 1 FROM audit_log WHERE id = $2)`, paused, unreferenced).Scan(&kept, &expired); err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("after cron pause, publish and retention: pause record kept=%v, unreferenced record kept=%v", kept, expired)
+	if !kept || expired {
+		t.Fatalf("pause record kept = %v, unreferenced record kept = %v", kept, expired)
+	}
+}
+
+func TestDeploymentActivityRequiresAnExistingCluster(t *testing.T) {
+	t.Parallel()
+	f := newDeployFixture(t)
+	deployment, err := f.queries.CreateDeployment(t.Context(), f.paramsFor(f.clusterID).CreateDeploymentParams)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const insert = `INSERT INTO deployment_activity (deployment_id, seq, revision, at, severity, message, cluster_id)
+ VALUES ($1, $2, 1, NOW(), 'info', 'synthetic activity', $3)`
+	_, err = f.pool.Exec(t.Context(), insert, deployment, 1, uuid.New())
+	pgErr, ok := errors.AsType[*pgconn.PgError](err)
+	if !ok || pgErr.Code != "23503" {
+		t.Fatalf("unknown cluster insert = %v, want foreign key violation", err)
+	}
+	t.Logf("activity with unknown cluster: SQLSTATE %s", pgErr.Code)
+	for i, cluster := range []*uuid.UUID{nil, new(f.clusterID)} {
+		if _, err := f.pool.Exec(t.Context(), insert, deployment, i+2, cluster); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_, err = f.pool.Exec(t.Context(), "DELETE FROM clusters WHERE id = $1", f.clusterID)
+	pgErr, ok = errors.AsType[*pgconn.PgError](err)
+	if !ok || pgErr.Code != "23503" {
+		t.Fatalf("delete referenced cluster = %v, want foreign key violation", err)
+	}
+	t.Logf("activity with existing/null cluster accepted; referenced cluster delete: SQLSTATE %s", pgErr.Code)
 }

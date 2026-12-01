@@ -41,7 +41,7 @@ func newOrgDeleteFixture(t *testing.T) *orgDeleteFixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f.owner = scoped(t, f.queries, org.CreatedBy)
+	f.owner = scoped(t, f.queries, *org.CreatedBy)
 	return &orgDeleteFixture{
 		eventFixture: f,
 		workspaceID:  created.GetWorkspaceId(),

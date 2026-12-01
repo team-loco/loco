@@ -169,7 +169,7 @@ func TestAuthenticateRejectsSuspendedUsers(t *testing.T) {
 	if !ok {
 		t.Fatal("no entity in context")
 	}
-	org, err := f.queries.CreateOrg(t.Context(), genDb.CreateOrgParams{Name: providerOrgName, CreatedBy: user.ID})
+	org, err := f.queries.CreateOrg(t.Context(), genDb.CreateOrgParams{Name: providerOrgName, CreatedBy: new(user.ID)})
 	if err != nil {
 		t.Fatalf("create org: %v", err)
 	}
@@ -248,7 +248,7 @@ func TestAuthenticatePutsClaimedOrgsInContext(t *testing.T) {
 	if claimed := claimedOrgs(ctx); len(claimed) != 0 {
 		t.Fatalf("claimed orgs before any invitation = %v", claimed)
 	}
-	org, err := f.queries.CreateOrg(t.Context(), genDb.CreateOrgParams{Name: providerOrgName, CreatedBy: user.ID})
+	org, err := f.queries.CreateOrg(t.Context(), genDb.CreateOrgParams{Name: providerOrgName, CreatedBy: new(user.ID)})
 	if err != nil {
 		t.Fatalf("create org: %v", err)
 	}

@@ -67,7 +67,7 @@ func newScopedAuditFixture(t *testing.T) *scopedAuditFixture {
 	}
 	otherOrg, err := f.queries.CreateOrganization(
 		t.Context(),
-		genDb.CreateOrganizationParams{Name: "audit-foreign", CreatedBy: owner.ID},
+		genDb.CreateOrganizationParams{Name: "audit-foreign", CreatedBy: new(owner.ID)},
 	)
 	if err != nil {
 		t.Fatal(err)

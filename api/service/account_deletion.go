@@ -61,7 +61,7 @@ func (s *UserServer) GetAccountDeletionImpact(
 		return nil, connect.NewError(connect.CodeInvalidArgument, publicInvalidPageToken).WithCause(err)
 	}
 	rows, err := s.queries.ListAccountDeletionTokens(ctx, genDb.ListAccountDeletionTokensParams{
-		UserID: userID, SystemRead: readable.System, OrganizationIds: readable.Organizations,
+		UserID: new(userID), SystemRead: readable.System, OrganizationIds: readable.Organizations,
 		WorkspaceIds: readable.Workspaces, ResourceIds: readable.Resources,
 		PageSize: pageSize + 1, PageToken: cursor.ID, PageCreatedAt: cursor.CreatedAt,
 	})
@@ -86,7 +86,7 @@ func (s *UserServer) GetAccountDeletionImpact(
 	}
 	result.HasInaccessibleOwnedTokens, err = s.queries.HasInaccessibleAccountDeletionTokens(ctx,
 		genDb.HasInaccessibleAccountDeletionTokensParams{
-			UserID: userID, SystemRead: readable.System, OrganizationIds: readable.Organizations,
+			UserID: new(userID), SystemRead: readable.System, OrganizationIds: readable.Organizations,
 			WorkspaceIds: readable.Workspaces, ResourceIds: readable.Resources,
 		})
 	if err != nil {

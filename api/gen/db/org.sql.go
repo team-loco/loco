@@ -84,8 +84,8 @@ RETURNING id, name, created_by, suspended_at, suspension_reason, created_at, upd
 `
 
 type CreateOrgParams struct {
-	Name      string    `json:"name"`
-	CreatedBy uuid.UUID `json:"createdBy"`
+	Name      string     `json:"name"`
+	CreatedBy *uuid.UUID `json:"createdBy"`
 }
 
 func (q *Queries) CreateOrg(ctx context.Context, arg CreateOrgParams) (Organization, error) {
