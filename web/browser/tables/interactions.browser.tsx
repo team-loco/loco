@@ -185,6 +185,31 @@ async function dragColumn(table: ReturnType<typeof page.getByRole>, label: strin
 	await expect.poll(() => width(table, label)).toBeCloseTo(before + dx, 0);
 }
 
+async function resizeAndRemount<T>(
+	table: ReturnType<typeof page.getByRole>,
+	column: string,
+	key: "ArrowLeft" | "ArrowRight",
+	dragged: string | null,
+	remount: () => Promise<T>,
+) {
+	const before = width(table, column);
+	table
+		.getByRole("separator", { name: `Resize ${column}`, exact: true })
+		.element()
+		.focus();
+	await userEvent.keyboard(`{${key}}{${key}}`);
+	const expected = before + (key === "ArrowRight" ? 32 : -32);
+	await expect.poll(() => width(table, column)).toBeCloseTo(expected, 0);
+	const widths: [string, number][] = [[column, expected]];
+	if (dragged !== null) {
+		await dragColumn(table, dragged, 40);
+		widths.push([dragged, width(table, dragged)]);
+	}
+	const restored = await remount();
+	for (const [label, value] of widths) await expect.poll(() => width(table, label)).toBeCloseTo(value, 0);
+	return restored;
+}
+
 for (const view of Object.keys(views) as View[]) {
 	test(`${view}: keyboard and pointer resizing survive remount on the real page`, async () => {
 		const rendered = await setup(view);
@@ -194,21 +219,11 @@ for (const view of Object.keys(views) as View[]) {
 			expect(table.element().querySelectorAll("tbody tr[data-interactive]")).toHaveLength(0);
 		if (!["resources", "dashboard", "recent", "workspaces", "organizations"].includes(view))
 			expect(table.element().querySelectorAll('[data-slot="nav-arrow"]')).toHaveLength(0);
-		const before = width(table, spec.keyboard);
-		table
-			.getByRole("separator", { name: `Resize ${spec.keyboard}`, exact: true })
-			.element()
-			.focus();
-		await userEvent.keyboard(`{${spec.key}}{${spec.key}}`);
-		const expected = before + (spec.key === "ArrowRight" ? 32 : -32);
-		await expect.poll(() => width(table, spec.keyboard)).toBeCloseTo(expected, 0);
-		await dragColumn(table, spec.drag, 40);
-		const dragged = width(table, spec.drag);
-		const shared = rendered.router.state.location.pathname + rendered.router.state.location.search;
-		await rendered.unmount();
-		await setup(view, shared);
-		await expect.poll(() => width(tableFor(view), spec.keyboard)).toBeCloseTo(expected, 0);
-		await expect.poll(() => width(tableFor(view), spec.drag)).toBeCloseTo(dragged, 0);
+		await resizeAndRemount(table, spec.keyboard, spec.key, spec.drag, async () => {
+			const shared = rendered.router.state.location.pathname + rendered.router.state.location.search;
+			await rendered.unmount();
+			return await setup(view, shared);
+		});
 	});
 }
 
@@ -336,15 +351,10 @@ test("Limits keeps its history group, has no row navigation and restores the In 
 	await expect.element(table.getByRole("row").filter({ hasText: "Build images" })).toBeVisible();
 	expect(table.element().querySelector("tbody tr[data-group]")?.textContent).toBe("History kept");
 	expect(table.element().querySelectorAll("tbody tr[data-interactive]")).toHaveLength(0);
-	const before = width(table, "In use");
-	table.getByRole("separator", { name: "Resize In use", exact: true }).element().focus();
-	await userEvent.keyboard("{ArrowRight}{ArrowRight}");
-	await expect.poll(() => width(table, "In use")).toBeCloseTo(before + 32, 0);
-	await result.unmount();
-	await setup("workspaces");
-	await expect
-		.poll(() => width(page.getByRole("table", { name: "Limits", exact: true }), "In use"))
-		.toBeCloseTo(before + 32, 0);
+	await resizeAndRemount(table, "In use", "ArrowRight", null, async () => {
+		await result.unmount();
+		return await setup("workspaces");
+	});
 });
 
 const logColumns = "level,resource,replica,region,method,path,status,duration,trace";
@@ -376,23 +386,14 @@ test("log columns resize, shrink, reorder, scroll and open the clicked line", as
 	const result = await renderTraces(logsApi(), `&view=logs&live=0&cols=${logColumns}`);
 	const table = page.getByRole("table", { name: "Log lines", exact: true });
 	await expect.element(table.getByRole("row").filter({ hasText: "Served checkout request 0" })).toBeVisible();
-	const before = width(table, "Time");
-	table.getByRole("separator", { name: "Resize Time", exact: true }).element().focus();
-	await userEvent.keyboard("{ArrowRight}{ArrowRight}");
-	await expect.poll(() => width(table, "Time")).toBeCloseTo(before + 32, 0);
-	const resourceBefore = width(table, "Resource");
-	await dragColumn(table, "Resource", 40);
-	await expect
-		.poll(() => new URLSearchParams(result.router.state.location.search).get("widths"))
-		.toContain(`time:${Math.round(before + 32)}`);
-	expect(decodeURIComponent(result.router.state.location.search)).toContain(
-		`resource:${Math.round(resourceBefore + 40)}`,
-	);
-	const shared = result.router.state.location.search;
-	await result.unmount();
-	const reopened = await renderTraces(logsApi(), shared);
-	await expect.poll(() => width(table, "Time")).toBeCloseTo(before + 32, 0);
-	await expect.poll(() => width(table, "Resource")).toBeCloseTo(resourceBefore + 40, 0);
+	const reopened = await resizeAndRemount(table, "Time", "ArrowRight", "Resource", async () => {
+		const widths = () => new URLSearchParams(result.router.state.location.search).get("widths")?.split(",");
+		await expect.poll(widths).toContain(`time:${Math.round(width(table, "Time"))}`);
+		await expect.poll(widths).toContain(`resource:${Math.round(width(table, "Resource"))}`);
+		const shared = result.router.state.location.search;
+		await result.unmount();
+		return await renderTraces(logsApi(), shared);
+	});
 	await dragColumn(table, "Message", -120);
 	const region = table.getByRole("columnheader", { name: "Region", exact: true });
 	const resource = table.getByRole("columnheader", { name: "Resource", exact: true });
@@ -433,21 +434,14 @@ test("trace rows restore mouse focus without a ring, resize in the URL and open 
 	await expect.element(row).toHaveFocus();
 	expect(table.element().querySelectorAll('[data-slot="nav-arrow"]')).toHaveLength(0);
 	expect(row.element().matches(":focus-visible")).toBe(false);
-	const before = width(table, "Time");
-	table.getByRole("separator", { name: "Resize Time", exact: true }).element().focus();
-	await userEvent.keyboard("{ArrowLeft}{ArrowLeft}");
-	await expect.poll(() => width(table, "Time")).toBeCloseTo(before - 32, 0);
-	const spanBefore = width(table, "Root span");
-	await dragColumn(table, "Root span", 40);
-	await expect
-		.poll(() => decodeURIComponent(result.router.state.location.search))
-		.toContain(`when:${Math.round(before - 32)}`);
-	expect(decodeURIComponent(result.router.state.location.search)).toContain(`span:${Math.round(spanBefore + 40)}`);
-	const shared = result.router.state.location.search;
-	await result.unmount();
-	const reopened = await renderTraces(traceApi().api, shared);
-	await expect.poll(() => width(table, "Time")).toBeCloseTo(before - 32, 0);
-	await expect.poll(() => width(table, "Root span")).toBeCloseTo(spanBefore + 40, 0);
+	const reopened = await resizeAndRemount(table, "Time", "ArrowLeft", "Root span", async () => {
+		const widths = () => new URLSearchParams(result.router.state.location.search).get("widths")?.split(",");
+		await expect.poll(widths).toContain(`when:${Math.round(width(table, "Time"))}`);
+		await expect.poll(widths).toContain(`span:${Math.round(width(table, "Root span"))}`);
+		const shared = result.router.state.location.search;
+		await result.unmount();
+		return await renderTraces(traceApi().api, shared);
+	});
 	await dragColumn(table, "Root span", -120);
 	row.element().focus();
 	await userEvent.keyboard("{Enter}");
@@ -481,17 +475,11 @@ test("event columns resize and its row opens the matching detail", async () => {
 	const table = page.getByRole("table", { name: "Events", exact: true });
 	await expect.element(table.getByRole("row", { name: "Degraded in us-ca-1", exact: true })).toBeVisible();
 	expect(table.element().querySelectorAll('[data-slot="nav-arrow"]')).toHaveLength(0);
-	const before = width(table, "Time");
-	table.getByRole("separator", { name: "Resize Time", exact: true }).element().focus();
-	await userEvent.keyboard("{ArrowRight}{ArrowRight}");
-	await expect.poll(() => width(table, "Time")).toBeCloseTo(before + 32, 0);
-	const resourceBefore = width(table, "Resource");
-	await dragColumn(table, "Resource", 40);
-	const shared = result.router.state.location.search;
-	await result.unmount();
-	await renderTraces(api, shared);
-	await expect.poll(() => width(table, "Time")).toBeCloseTo(before + 32, 0);
-	await expect.poll(() => width(table, "Resource")).toBeCloseTo(resourceBefore + 40, 0);
+	await resizeAndRemount(table, "Time", "ArrowRight", "Resource", async () => {
+		const shared = result.router.state.location.search;
+		await result.unmount();
+		return await renderTraces(api, shared);
+	});
 	await table.getByRole("row", { name: "Degraded in us-ca-1", exact: true }).getByRole("cell").nth(2).click();
 	await expect.element(page.getByRole("dialog", { name: "Degraded in us-ca-1", exact: true })).toBeVisible();
 });

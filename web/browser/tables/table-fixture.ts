@@ -1,6 +1,6 @@
 import { create } from "@bufbuild/protobuf";
 import { timestampFromMs } from "@bufbuild/protobuf/wkt";
-import { AuditRecordSchema, AuditService, PrincipalSnapshotSchema } from "@gen/loco/audit/v1/audit_pb";
+import { PrincipalSnapshotSchema } from "@gen/loco/audit/v1/audit_pb";
 
 import { ConfigService } from "@gen/loco/config/v1/config_pb";
 import { DeploymentSchema, DeploymentService } from "@gen/loco/deployment/v1/deployment_pb";
@@ -33,21 +33,6 @@ const deployments = dashboardDeployments.map((deployment, i) =>
 		...deployment,
 		resourceName: resources[i]!.name,
 		requestedBy: create(PrincipalSnapshotSchema, { id: "user-1", name: "Olivia Owner", type: "user" }),
-	}),
-);
-const records = resources.map((resource, i) =>
-	create(AuditRecordSchema, {
-		id: `audit-record-${String(i)}`,
-		seq: BigInt(i + 1),
-		action: "deployment.requested",
-		outcome: "succeeded",
-		orgId: "org-1",
-		workspaceId: "wks-1",
-		resourceId: resource.id,
-		environmentId: "env-1",
-		target: { type: "resource", id: resource.id, name: resource.name },
-		principal: { type: "user", id: "user-1", name: "Application operator", email: "operator@acme.example.test" },
-		occurredAt: timestampFromMs(Date.now() - 60_000),
 	}),
 );
 export const base = "/org/org-1/wks/wks-1";
@@ -141,7 +126,6 @@ export function tableApi() {
 				totalCount: request.type === ResourceType.CRON ? 0 : 2,
 			}),
 			getResource: (request) => ({ resource: resources.find((resource) => resource.id === request.key.value) }),
-			getEnvironmentAllocation: () => ({}),
 			listOrgResources: () => ({
 				resources: resources.map(({ id, name, slug, workspaceId }) => ({
 					id,
@@ -153,7 +137,6 @@ export function tableApi() {
 			}),
 			listResourceOutputs: () => ({ resources: [] }),
 			getResourceEnv: () => ({ env: {} }),
-			listRegions: () => ({ regions: [] }),
 		})
 		.on(DeploymentService, {
 			listDeployments: (request) => ({
@@ -164,7 +147,6 @@ export function tableApi() {
 			getDeployment: (request) => ({
 				deployment: deployments.find((deployment) => deployment.id === request.deploymentId),
 			}),
-			queryDeploymentBuckets: () => ({ buckets: [] }),
 		})
 		.on(ObservabilityService, { queryLogs: () => ({ entries: [] }) })
 		.on(BuildService, {
@@ -194,6 +176,5 @@ export function tableApi() {
 				],
 			}),
 			listWebhookDeliveries: () => ({ deliveries: [] }),
-		})
-		.on(AuditService, { listAudit: () => ({ records, totalCount: records.length }) });
+		});
 }
