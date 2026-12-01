@@ -67,7 +67,11 @@ func clusterRegion(
 	if !exists && code != localRegion {
 		return "", false, errRegionNotFound.Detail("%s", code)
 	}
-	return code, !exists, nil
+	live, err := qtx.IsLiveRegion(ctx, code)
+	if err != nil {
+		return "", false, fmt.Errorf("read live region: %w", err)
+	}
+	return code, !live, nil
 }
 
 func regionPrefix(spec *clusterv1.NewRegion) string {

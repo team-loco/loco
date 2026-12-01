@@ -47,14 +47,29 @@ FOR UPDATE;
 SELECT workspace_id FROM resources WHERE id = $1;
 
 -- name: ListEligibleClusters :many
-SELECT DISTINCT ON (region) id, name, region, role, provider, is_active, is_default, endpoint, health_status,
+SELECT DISTINCT ON (region) id, name, region, provider, is_active, is_default, endpoint, health_status,
        last_heartbeat, agent_version, created_at, updated_at, domains
-FROM regions JOIN clusters ON clusters.region = regions.code
-JOIN cluster_heartbeats ON cluster_id = id
+FROM clusters JOIN cluster_heartbeats ON cluster_id = id
 WHERE cluster_is_eligible(is_active, removed_at, health_status, last_heartbeat, sqlc.arg(silent_after_seconds)::float8)
   AND role IN ('apps', 'all')
   AND sqlc.arg(platform)::text = ANY(platforms)
 ORDER BY region ASC, is_default DESC, created_at ASC, id;
+
+-- name: ListClusterRegions :many
+SELECT id, name, role, region, health_status, available
+FROM (
+    SELECT DISTINCT ON (r.code) c.id, c.name, c.role, r.code AS region, h.health_status,
+           (cluster_is_eligible(c.is_active, c.removed_at, h.health_status, h.last_heartbeat,
+               sqlc.arg(silent_after_seconds)::float8) IS TRUE)::boolean AS available
+    FROM regions r JOIN clusters c ON c.region = r.code
+    LEFT JOIN cluster_heartbeats h ON h.cluster_id = c.id
+    WHERE c.is_active AND c.removed_at IS NULL
+      AND c.role IN ('apps', 'all')
+      AND sqlc.arg(platform)::text = ANY(c.platforms)
+    ORDER BY r.code, available DESC, (h.health_status = 'healthy') DESC,
+             c.is_default DESC, c.created_at, c.id
+) region_clusters
+ORDER BY available DESC, (health_status = 'healthy') DESC, region;
 
 -- name: ListRegionStatusesForResources :many
 SELECT s.*,

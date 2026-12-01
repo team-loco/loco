@@ -214,7 +214,7 @@ with session(out) as browser:
     )
     page.reload()
     expect(east).to_be_enabled()
-    expect(east).to_contain_text("No cluster in this region")
+    expect(east).to_contain_text("Offline")
     east.click()
     expect(east).to_contain_text("Will be removed")
     save()

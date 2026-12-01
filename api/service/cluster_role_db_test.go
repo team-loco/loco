@@ -13,6 +13,7 @@ import (
 
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/limits"
+	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
 )
 
 func (f *buildFixture) setRole(t *testing.T, id uuid.UUID, role genDb.ClusterRole) {
@@ -133,7 +134,8 @@ func TestEligibilityAndRegionsJudgeHeartbeatsOnTheDatabaseClock(t *testing.T) {
 			nil,
 		)
 		regions := listRegions(t, server, f.workspaceReadScopes(t), f.envID.String())
-		available := len(regions) > 0
+		available := len(regions) > 0 &&
+			regions[0].GetAvailability() != resourcev1.RegionAvailability_REGION_AVAILABILITY_OFFLINE
 		if eligible != test.want || available != test.want {
 			t.Fatalf(
 				"heartbeat %v old: eligible = %v, region available = %v, want %v",
@@ -222,13 +224,22 @@ func TestClusterEligibilityAgreesAcrossDeploysRegionsAndBuilds(t *testing.T) {
 				t.Fatal(buildErr)
 			}
 			want := state == clusterHealthHealthy
-			listed := len(regions) > 0
-			t.Logf("state=%s deploy=%v region=%v build=%v", state, len(clusters) > 0, listed, buildErr == nil)
-			for name, got := range map[string]bool{
-				"application placement": len(clusters) > 0, "region listing": listed, "source build": buildErr == nil,
-			} {
-				if got != want {
-					t.Fatalf("%s eligibility = %v, want %v", name, got, want)
+			listed := len(regions) > 0 &&
+				regions[0].GetAvailability() != resourcev1.RegionAvailability_REGION_AVAILABILITY_OFFLINE
+			checks := []struct {
+				name string
+				got  bool
+			}{
+				{
+					"application placement",
+					len(clusters) > 0,
+				},
+				{"region listing", listed},
+				{"source build", buildErr == nil},
+			}
+			for _, check := range checks {
+				if check.got != want {
+					t.Fatalf("%s eligibility = %v, want %v", check.name, check.got, want)
 				}
 			}
 		})

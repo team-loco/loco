@@ -94,7 +94,7 @@ func TestListRegionsUsesTheSameEligibleClustersForEveryEnvironment(t *testing.T)
 	wantCode(t, err, connect.CodeNotFound)
 }
 
-func TestListRegionsExcludesDegradedRegions(t *testing.T) {
+func TestListRegionsReportsDegradedRegions(t *testing.T) {
 	t.Parallel()
 	f := newDeployFixture(t)
 	f.markClustersHealthy(t)
@@ -124,15 +124,19 @@ func TestListRegionsExcludesDegradedRegions(t *testing.T) {
 		t.Fatalf("move degraded cluster to its own region: %v", err)
 	}
 	regions = listRegions(t, server, scopes, f.envID.String())
-	if len(regions) != 1 || regions[0].GetRegion() != testRegion {
-		t.Fatalf("regions = %v, want only the healthy region", regions)
+	if len(regions) != 2 || regions[0].GetRegion() != testRegion {
+		t.Fatalf("regions = %v, want the available region first and the offline region second", regions)
+	}
+	if regions[1].GetRegion() != statusSecondRegion ||
+		regions[1].GetAvailability() != resourcev1.RegionAvailability_REGION_AVAILABILITY_OFFLINE {
+		t.Fatalf("region = %v, want the unavailable region marked offline", regions[1])
 	}
 
 	_, err := eligibleCluster(ctx, f.queries, statusSecondRegion, testClusterSilentAfter, testPlatform)
 	wantCode(t, err, connect.CodeFailedPrecondition)
 }
 
-func TestListRegionsExcludesOfflineClusters(t *testing.T) {
+func TestListRegionsReportsOfflineClusters(t *testing.T) {
 	t.Parallel()
 	f := newDeployFixture(t)
 	f.markClustersHealthy(t)
@@ -162,8 +166,12 @@ func TestListRegionsExcludesOfflineClusters(t *testing.T) {
 	}
 	setHeartbeats(t, f.pool, time.Now().Add(-24*time.Hour), clusterHealthHealthy, f.clusterID)
 	regions = listRegions(t, server, scopes, f.envID.String())
-	if len(regions) != 1 || regions[0].GetRegion() != testRegion {
-		t.Fatalf("regions = %v, want only the healthy region", regions)
+	if len(regions) != 2 || regions[0].GetRegion() != testRegion {
+		t.Fatalf("regions = %v, want the available region first and the offline region second", regions)
+	}
+	if regions[1].GetRegion() != statusSecondRegion ||
+		regions[1].GetAvailability() != resourcev1.RegionAvailability_REGION_AVAILABILITY_OFFLINE {
+		t.Fatalf("region = %v, want the unavailable region marked offline", regions[1])
 	}
 }
 

@@ -171,11 +171,68 @@ func (q *Queries) GetWorkspaceOrganizationIDByResourceID(ctx context.Context, id
 	return i, err
 }
 
+const listClusterRegions = `-- name: ListClusterRegions :many
+SELECT id, name, role, region, health_status, available
+FROM (
+    SELECT DISTINCT ON (r.code) c.id, c.name, c.role, r.code AS region, h.health_status,
+           (cluster_is_eligible(c.is_active, c.removed_at, h.health_status, h.last_heartbeat,
+               $1::float8) IS TRUE)::boolean AS available
+    FROM regions r JOIN clusters c ON c.region = r.code
+    LEFT JOIN cluster_heartbeats h ON h.cluster_id = c.id
+    WHERE c.is_active AND c.removed_at IS NULL
+      AND c.role IN ('apps', 'all')
+      AND $2::text = ANY(c.platforms)
+    ORDER BY r.code, available DESC, (h.health_status = 'healthy') DESC,
+             c.is_default DESC, c.created_at, c.id
+) region_clusters
+ORDER BY available DESC, (health_status = 'healthy') DESC, region
+`
+
+type ListClusterRegionsParams struct {
+	SilentAfterSeconds float64 `json:"silentAfterSeconds"`
+	Platform           string  `json:"platform"`
+}
+
+type ListClusterRegionsRow struct {
+	ID           uuid.UUID   `json:"id"`
+	Name         string      `json:"name"`
+	Role         ClusterRole `json:"role"`
+	Region       string      `json:"region"`
+	HealthStatus *string     `json:"healthStatus"`
+	Available    bool        `json:"available"`
+}
+
+func (q *Queries) ListClusterRegions(ctx context.Context, arg ListClusterRegionsParams) ([]ListClusterRegionsRow, error) {
+	rows, err := q.db.Query(ctx, listClusterRegions, arg.SilentAfterSeconds, arg.Platform)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListClusterRegionsRow
+	for rows.Next() {
+		var i ListClusterRegionsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Role,
+			&i.Region,
+			&i.HealthStatus,
+			&i.Available,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listEligibleClusters = `-- name: ListEligibleClusters :many
-SELECT DISTINCT ON (region) id, name, region, role, provider, is_active, is_default, endpoint, health_status,
+SELECT DISTINCT ON (region) id, name, region, provider, is_active, is_default, endpoint, health_status,
        last_heartbeat, agent_version, created_at, updated_at, domains
-FROM regions JOIN clusters ON clusters.region = regions.code
-JOIN cluster_heartbeats ON cluster_id = id
+FROM clusters JOIN cluster_heartbeats ON cluster_id = id
 WHERE cluster_is_eligible(is_active, removed_at, health_status, last_heartbeat, $1::float8)
   AND role IN ('apps', 'all')
   AND $2::text = ANY(platforms)
@@ -188,20 +245,19 @@ type ListEligibleClustersParams struct {
 }
 
 type ListEligibleClustersRow struct {
-	ID            uuid.UUID   `json:"id"`
-	Name          string      `json:"name"`
-	Region        string      `json:"region"`
-	Role          ClusterRole `json:"role"`
-	Provider      string      `json:"provider"`
-	IsActive      bool        `json:"isActive"`
-	IsDefault     bool        `json:"isDefault"`
-	Endpoint      *string     `json:"endpoint"`
-	HealthStatus  string      `json:"healthStatus"`
-	LastHeartbeat time.Time   `json:"lastHeartbeat"`
-	AgentVersion  *string     `json:"agentVersion"`
-	CreatedAt     time.Time   `json:"createdAt"`
-	UpdatedAt     time.Time   `json:"updatedAt"`
-	Domains       []string    `json:"domains"`
+	ID            uuid.UUID `json:"id"`
+	Name          string    `json:"name"`
+	Region        string    `json:"region"`
+	Provider      string    `json:"provider"`
+	IsActive      bool      `json:"isActive"`
+	IsDefault     bool      `json:"isDefault"`
+	Endpoint      *string   `json:"endpoint"`
+	HealthStatus  string    `json:"healthStatus"`
+	LastHeartbeat time.Time `json:"lastHeartbeat"`
+	AgentVersion  *string   `json:"agentVersion"`
+	CreatedAt     time.Time `json:"createdAt"`
+	UpdatedAt     time.Time `json:"updatedAt"`
+	Domains       []string  `json:"domains"`
 }
 
 func (q *Queries) ListEligibleClusters(ctx context.Context, arg ListEligibleClustersParams) ([]ListEligibleClustersRow, error) {
@@ -217,7 +273,6 @@ func (q *Queries) ListEligibleClusters(ctx context.Context, arg ListEligibleClus
 			&i.ID,
 			&i.Name,
 			&i.Region,
-			&i.Role,
 			&i.Provider,
 			&i.IsActive,
 			&i.IsDefault,

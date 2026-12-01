@@ -269,6 +269,7 @@ type Querier interface {
 	// Returns each workspace's windows on the cluster that are open or closed after since,
 	// merged into non-overlapping intervals.
 	ListClusterPlacementWindows(ctx context.Context, arg ListClusterPlacementWindowsParams) ([]ListClusterPlacementWindowsRow, error)
+	ListClusterRegions(ctx context.Context, arg ListClusterRegionsParams) ([]ListClusterRegionsRow, error)
 	ListClusterWorkloads(ctx context.Context, clusterID uuid.UUID) ([]ListClusterWorkloadsRow, error)
 	// The cron jobs among resource_ids configured in the environment that the caller can read, with the
 	// record of their pause, the schedules of the versions placed in the region (every region when

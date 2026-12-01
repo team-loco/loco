@@ -692,24 +692,29 @@ func (s *ResourceServer) ListRegions(
 	if err != nil {
 		return nil, err
 	}
-	clusters, err := eligibleClusters(ctx, s.queries, s.clusterSilentAfter, s.defaults.TargetPlatform)
+	clusters, err := s.queries.ListClusterRegions(ctx, genDb.ListClusterRegionsParams{
+		Platform: string(s.defaults.TargetPlatform), SilentAfterSeconds: s.clusterSilentAfter.Seconds(),
+	})
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("list cluster regions: %w", err)
 	}
 	smallest := capacity.Replica{CPU: locoControllerV1.MinCPUMillis, Memory: locoControllerV1.MinMemoryBytes}
 	regions := make([]*resourcev1.RegionInfo, 0, len(clusters))
 	for _, cluster := range clusters {
-		room, roomErr := clusterRoom(ctx, s.queries, cluster.ID)
-		if roomErr != nil {
-			return nil, roomErr
-		}
-		availability := resourcev1.RegionAvailability_REGION_AVAILABILITY_AVAILABLE
-		if room.Fits(string(s.defaults.TargetPlatform), smallest) == 0 {
-			availability = resourcev1.RegionAvailability_REGION_AVAILABILITY_FULL
+		availability := resourcev1.RegionAvailability_REGION_AVAILABILITY_OFFLINE
+		if cluster.Available {
+			room, roomErr := clusterRoom(ctx, s.queries, cluster.ID)
+			if roomErr != nil {
+				return nil, roomErr
+			}
+			availability = resourcev1.RegionAvailability_REGION_AVAILABILITY_AVAILABLE
+			if room.Fits(string(s.defaults.TargetPlatform), smallest) == 0 {
+				availability = resourcev1.RegionAvailability_REGION_AVAILABILITY_FULL
+			}
 		}
 		regions = append(regions, &resourcev1.RegionInfo{
 			Region:       cluster.Region,
-			HealthStatus: cluster.HealthStatus,
+			HealthStatus: derefString(cluster.HealthStatus),
 			Availability: availability,
 			Cluster: &resourcev1.RegionCluster{
 				Id:     cluster.ID.String(),
