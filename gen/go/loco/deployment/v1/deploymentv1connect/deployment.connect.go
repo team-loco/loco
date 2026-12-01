@@ -141,7 +141,7 @@ type DeploymentServiceClient interface {
 	// GetDeploymentCancelImpact lists the regions that already run a deployment and keep it when
 	// it is canceled, with the version each would roll back to.
 	GetDeploymentCancelImpact(context.Context, *v1.GetDeploymentCancelImpactRequest) (*v1.GetDeploymentCancelImpactResponse, error)
-	// ResolveImage returns the digest-pinned image reference.
+	// ResolveImage returns the digest-pinned image reference and shared command defaults.
 	ResolveImage(context.Context, *v1.ResolveImageRequest) (*v1.ResolveImageResponse, error)
 }
 
@@ -195,7 +195,7 @@ type DeploymentServiceHandler interface {
 	// GetDeploymentCancelImpact lists the regions that already run a deployment and keep it when
 	// it is canceled, with the version each would roll back to.
 	GetDeploymentCancelImpact(context.Context, *v1.GetDeploymentCancelImpactRequest) (*v1.GetDeploymentCancelImpactResponse, error)
-	// ResolveImage returns the digest-pinned image reference.
+	// ResolveImage returns the digest-pinned image reference and shared command defaults.
 	ResolveImage(context.Context, *v1.ResolveImageRequest) (*v1.ResolveImageResponse, error)
 }
 

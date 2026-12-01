@@ -1,7 +1,7 @@
 import { createClient, type Transport } from "@connectrpc/connect";
 import { createConnectQueryKey, useTransport } from "@connectrpc/connect-query";
 import { QueryObserver, queryOptions, useQuery, type QueryClient } from "@tanstack/react-query";
-import { DeploymentService } from "@gen/loco/deployment/v1/deployment_pb";
+import { DeploymentService, type ResolveImageResponse } from "@gen/loco/deployment/v1/deployment_pb";
 
 import { getErrorMessage } from "@/lib/error-handler";
 import { apiFieldError, imageError } from "@/lib/new-resource";
@@ -11,10 +11,17 @@ const IMAGE_CHECK_DEBOUNCE_MS = 600;
 export interface ImageCheck {
 	checking: boolean;
 	error: string | null;
+	defaults: ResolveImageResponse | undefined;
 }
 
-export function imageResolutionOptions(transport: Transport, workspaceId: string, image: string) {
-	const input = { workspaceId, image: image.trim() };
+export function imageResolutionOptions(
+	transport: Transport,
+	workspaceId: string,
+	image: string,
+	resourceId = "",
+	buildId = "",
+) {
+	const input = { workspaceId, image: image.trim(), resourceId, buildId };
 	return queryOptions({
 		queryKey: createConnectQueryKey({
 			schema: DeploymentService.method.resolveImage,
@@ -45,13 +52,14 @@ export async function resolveDraftImage(client: QueryClient, transport: Transpor
 }
 
 /** Asks the registry, once the image field settles, whether the image can be pulled. */
-export function useImageCheck(workspaceId: string, image: string): ImageCheck {
+export function useImageCheck(workspaceId: string, image: string, resourceId = "", buildId = ""): ImageCheck {
 	const query = useQuery({
-		...imageResolutionOptions(useTransport(), workspaceId, image),
+		...imageResolutionOptions(useTransport(), workspaceId, image, resourceId, buildId),
 		enabled: imageError(image.trim()) === null,
 	});
 	return {
 		checking: query.isFetching,
+		defaults: query.data,
 		error:
 			query.error === null
 				? null

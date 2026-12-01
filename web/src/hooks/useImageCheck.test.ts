@@ -12,7 +12,7 @@ test("shares an in-flight image resolution and its digest within the same worksp
 		router.service(DeploymentService, {
 			resolveImage(request) {
 				requests.push(request);
-				return { image: digest };
+				return { image: digest, entrypoint: ["/app/start"], cmd: ["hello world"] };
 			},
 		});
 	});
@@ -21,6 +21,8 @@ test("shares an in-flight image resolution and its digest within the same worksp
 		const checked = client.query(imageResolutionOptions(transport, "workspace", " app:latest "));
 		const deployed = resolveDraftImage(client, transport, "workspace", "app:latest");
 		expect((await checked).image).toBe(digest);
+		expect((await checked).entrypoint).toEqual(["/app/start"]);
+		expect((await deployed).cmd).toEqual(["hello world"]);
 		expect((await deployed).image).toBe(digest);
 		expect((await client.query(imageResolutionOptions(transport, "workspace", "app:latest"))).image).toBe(digest);
 		expect(requests.map((request) => [request.workspaceId, request.image])).toEqual([["workspace", "app:latest"]]);
@@ -89,6 +91,31 @@ test("editing the image while deployment awaits its check does not cancel the de
 	} finally {
 		resolved.resolve();
 		unsubscribe();
+		client.clear();
+	}
+});
+
+test("resource and build metadata lookups have separate authorization cache keys", async () => {
+	const requests: ResolveImageRequest[] = [];
+	const transport = createRouterTransport((router) => {
+		router.service(DeploymentService, {
+			resolveImage(request) {
+				requests.push(request);
+				return { image: digest };
+			},
+		});
+	});
+	const client = new QueryClient();
+	try {
+		await client.query(imageResolutionOptions(transport, "workspace", "app:latest", "resource", "build"));
+		await client.query(imageResolutionOptions(transport, "workspace", "app:latest", "other", "build"));
+		await client.query(imageResolutionOptions(transport, "workspace", "app:latest", "resource", "other-build"));
+		expect(requests.map((r) => [r.resourceId, r.buildId])).toEqual([
+			["resource", "build"],
+			["other", "build"],
+			["resource", "other-build"],
+		]);
+	} finally {
 		client.clear();
 	}
 });

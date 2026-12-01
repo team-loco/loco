@@ -36,11 +36,11 @@ type fakeResolver struct {
 	calls  []string
 }
 
-func (f *fakeResolver) Resolve(_ context.Context, ref name.Reference) (string, error) {
+func (f *fakeResolver) Resolve(_ context.Context, ref name.Reference) (imageresolver.Result, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.calls = append(f.calls, ref.Name())
-	return f.digest, f.err
+	return imageresolver.Result{Digest: f.digest}, f.err
 }
 
 func connectCode(t *testing.T, err error) connect.Code {

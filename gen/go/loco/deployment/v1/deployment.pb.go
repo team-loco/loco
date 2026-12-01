@@ -3207,9 +3207,13 @@ func (x *FinishedRegion) GetPrevious() *Deployment {
 }
 
 type ResolveImageRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	WorkspaceId   string                 `protobuf:"bytes,1,opt,name=workspace_id,json=workspaceId,proto3" json:"workspace_id,omitempty"`
-	Image         string                 `protobuf:"bytes,2,opt,name=image,proto3" json:"image,omitempty"`
+	state       protoimpl.MessageState `protogen:"open.v1"`
+	WorkspaceId string                 `protobuf:"bytes,1,opt,name=workspace_id,json=workspaceId,proto3" json:"workspace_id,omitempty"`
+	Image       string                 `protobuf:"bytes,2,opt,name=image,proto3" json:"image,omitempty"`
+	// Settings may resolve images with resource read access.
+	ResourceId string `protobuf:"bytes,3,opt,name=resource_id,json=resourceId,proto3" json:"resource_id,omitempty"`
+	// A source build belonging to the resource, for a managed registry image.
+	BuildId       string `protobuf:"bytes,4,opt,name=build_id,json=buildId,proto3" json:"build_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3258,9 +3262,25 @@ func (x *ResolveImageRequest) GetImage() string {
 	return ""
 }
 
+func (x *ResolveImageRequest) GetResourceId() string {
+	if x != nil {
+		return x.ResourceId
+	}
+	return ""
+}
+
+func (x *ResolveImageRequest) GetBuildId() string {
+	if x != nil {
+		return x.BuildId
+	}
+	return ""
+}
+
 type ResolveImageResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Image         string                 `protobuf:"bytes,1,opt,name=image,proto3" json:"image,omitempty"`
+	Entrypoint    []string               `protobuf:"bytes,2,rep,name=entrypoint,proto3" json:"entrypoint,omitempty"`
+	Cmd           []string               `protobuf:"bytes,3,rep,name=cmd,proto3" json:"cmd,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3300,6 +3320,20 @@ func (x *ResolveImageResponse) GetImage() string {
 		return x.Image
 	}
 	return ""
+}
+
+func (x *ResolveImageResponse) GetEntrypoint() []string {
+	if x != nil {
+		return x.Entrypoint
+	}
+	return nil
+}
+
+func (x *ResolveImageResponse) GetCmd() []string {
+	if x != nil {
+		return x.Cmd
+	}
+	return nil
 }
 
 // SourceCommit is client-reported metadata, not a verified source identity.
@@ -3665,12 +3699,19 @@ const file_loco_deployment_v1_deployment_proto_rawDesc = "" +
 	"\x10finished_regions\x18\x01 \x03(\v2\".loco.deployment.v1.FinishedRegionR\x0ffinishedRegions\"d\n" +
 	"\x0eFinishedRegion\x12\x16\n" +
 	"\x06region\x18\x01 \x01(\tR\x06region\x12:\n" +
-	"\bprevious\x18\x02 \x01(\v2\x1e.loco.deployment.v1.DeploymentR\bprevious\"a\n" +
+	"\bprevious\x18\x02 \x01(\v2\x1e.loco.deployment.v1.DeploymentR\bprevious\"\xb7\x01\n" +
 	"\x13ResolveImageRequest\x12+\n" +
 	"\fworkspace_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\vworkspaceId\x12\x1d\n" +
-	"\x05image\x18\x02 \x01(\tB\a\xbaH\x04r\x02\x10\x01R\x05image\",\n" +
+	"\x05image\x18\x02 \x01(\tB\a\xbaH\x04r\x02\x10\x01R\x05image\x12,\n" +
+	"\vresource_id\x18\x03 \x01(\tB\v\xbaH\b\xd8\x01\x01r\x03\xb0\x01\x01R\n" +
+	"resourceId\x12&\n" +
+	"\bbuild_id\x18\x04 \x01(\tB\v\xbaH\b\xd8\x01\x01r\x03\xb0\x01\x01R\abuildId\"^\n" +
 	"\x14ResolveImageResponse\x12\x14\n" +
-	"\x05image\x18\x01 \x01(\tR\x05image\"v\n" +
+	"\x05image\x18\x01 \x01(\tR\x05image\x12\x1e\n" +
+	"\n" +
+	"entrypoint\x18\x02 \x03(\tR\n" +
+	"entrypoint\x12\x10\n" +
+	"\x03cmd\x18\x03 \x03(\tR\x03cmd\"v\n" +
 	"\fSourceCommit\x126\n" +
 	"\x03sha\x18\x01 \x01(\tB$\xbaH!r\x1f2\x1d^([0-9a-f]{40}|[0-9a-f]{64})$R\x03sha\x12\x14\n" +
 	"\x05dirty\x18\x02 \x01(\bR\x05dirty\x12\x18\n" +

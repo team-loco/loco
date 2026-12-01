@@ -16,6 +16,7 @@ import { useOrgWorkspace } from "@/context/ContextProvider";
 import { useDrafts } from "@/hooks/useDrafts";
 import { NEEDS_ADMIN } from "@/hooks/useMyScopes";
 import { useTakenKeys } from "@/hooks/useTakenKeys";
+import { getServiceSpec } from "@/lib/deployment-utils";
 import { servedDomains } from "@/lib/new-resource";
 import { isWorker } from "@/lib/resource-regions";
 import { sizeOptions } from "@/lib/sizing";
@@ -177,6 +178,8 @@ export function SettingsView({
 	const sizes = sizeOptions(configQuery.data?.sizeLimits);
 	const managed = resource.partial !== undefined;
 	const domains = resource.domains.filter((domain) => domain.environmentId === environmentId);
+	const template = regions.find(isDeployed)?.current;
+	const buildId = template === undefined ? "" : (getServiceSpec(template)?.build?.buildId ?? "");
 	const worker = isWorker(
 		resource,
 		regions.filter(isDeployed).flatMap((r) => (r.current === undefined ? [] : [r.current])),
@@ -289,7 +292,7 @@ export function SettingsView({
 				</nav>
 				<div ref={sectionsRef} className="flex min-w-0 flex-col">
 					<ImageSection {...props} />
-					<CommandSection {...props} />
+					<CommandSection {...props} workspaceId={resource.workspaceId} resourceId={resource.id} buildId={buildId} />
 					<ScalingSection {...props} sizes={sizes} sectionRef={focus === "scaling" ? scrollToSection : undefined} />
 					<SizeSection {...props} sizes={sizes} />
 					<VariablesSection

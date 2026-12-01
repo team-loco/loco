@@ -243,6 +243,7 @@ func deploymentActorClients(
 			digest: testDigest,
 		},
 		testRegistryHost,
+		nil,
 		testServiceDefaults(),
 		testClusterSilentAfter,
 		testMaxPlacementBytes,

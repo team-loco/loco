@@ -66,6 +66,44 @@ resource = evidence.seed_resources(
     ],
 )[f"acme/shared/{name}"]
 
+environment = sql(
+    state,
+    f"SELECT environment_id FROM resource_environments WHERE resource_id='{resource}';",
+)
+cron = call(
+    state,
+    "loco.resource.v1.ResourceService/CreateResource",
+    {
+        "workspaceId": workspace,
+        "environmentId": environment,
+        "name": "command-cron",
+        "type": "RESOURCE_TYPE_CRON",
+        "spec": {
+            "cron": {
+                "schedule": "0 3 * * *",
+                "regions": {
+                    region: {"enabled": True, "cpu": "100m", "memory": "128Mi"}
+                },
+            }
+        },
+    },
+)["resourceId"]
+cron_spec = evidence.sql_literal(
+    json.dumps(
+        {
+            "build": {"type": "image", "image": "registry.example.com/backup:1"},
+            "platform": "linux/amd64",
+            "schedule": "0 3 * * *",
+            "regions": {region: {"cpu": "100m", "memory": "128Mi"}},
+        }
+    )
+)
+sql(
+    state,
+    f"INSERT INTO deployments(resource_id,environment_id,status,spec,spec_version,trigger,requested_by_audit_id) "
+    f"SELECT '{cron}',environment_id,'running',{cron_spec},1,'deploy',requested_by_audit_id FROM deployments WHERE resource_id='{resource}' LIMIT 1;",
+)
+
 
 def stored_spec():
     return json.loads(
@@ -81,6 +119,19 @@ digest = "sha256:" + "a" * 64
 with session(out) as browser:
     context, page, errors = open_page(browser, state=state)
     sent = []
+
+    # Registry metadata is replayed; these assertions cover rendering and submitted overrides.
+    def resolve_image(route):
+        body = route.request.post_data_json
+        image = body["image"].split("@")[0]
+        result = {"image": image + "@" + digest}
+        if not image.endswith(":3"):
+            result.update(
+                entrypoint=["/image/start"], cmd=["--name=hello world", "--port=8080"]
+            )
+        route.fulfill(json=result)
+
+    context.route("**/loco.deployment.v1.DeploymentService/ResolveImage", resolve_image)
 
     def create_deployment(route):
         body = route.request.post_data_json
@@ -112,7 +163,12 @@ with session(out) as browser:
     command = section.get_by_role("textbox", name="Command", exact=True)
     arguments = section.get_by_role("textbox", name="Arguments", exact=True)
     expect(command).to_have_value("")
+    expect(command).to_have_attribute("placeholder", "/image/start")
     expect(arguments).to_have_value("-text=old")
+    expect(arguments).to_have_attribute(
+        "placeholder", "--name=hello world\n--port=8080"
+    )
+    expect(page.get_by_role("button", name="Discard", exact=True)).to_have_count(0)
 
     def save():
         with expect_rpc(
@@ -183,6 +239,30 @@ with session(out) as browser:
     page.reload()
     expect(tag).to_have_value("2")
     expect(image).to_contain_text(f"Pinned to {digest}")
+    expect(command).to_have_attribute("placeholder", "/image/start")
+    tag.fill("3")
+    expect(command).to_have_attribute("placeholder", "/app/server")
+    expect(arguments).to_have_attribute("placeholder", "--port=8080\n--log-level=info")
+    page.get_by_role("button", name="Discard", exact=True).click()
+    expect(command).to_have_attribute("placeholder", "/image/start")
+
+    page.goto(
+        state["ui_url"]
+        + f"/org/{org}/wks/{workspace}/resource/{cron}?env=production&tab=settings"
+    )
+    cron_command = page.get_by_role("textbox", name="Command", exact=True)
+    cron_args = page.get_by_role("textbox", name="Arguments", exact=True)
+    expect(cron_command).to_have_attribute("placeholder", "/image/start")
+    expect(cron_args).to_have_attribute(
+        "placeholder", "--name=hello world\n--port=8080"
+    )
+    expect(cron_command).to_have_value("")
+    expect(cron_args).to_have_value("")
+    expect(page.get_by_role("button", name="Discard", exact=True)).to_have_count(0)
+    cron_command.fill("/custom")
+    expect(cron_command).to_have_value("/custom")
+    page.get_by_role("button", name="Discard", exact=True).click()
+    expect(cron_command).to_have_value("")
     assert not errors, errors
     context.close()
 print("Settings command suite passed")

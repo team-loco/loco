@@ -171,7 +171,7 @@ export function CronSettingsView({
 	const [error, setError] = useState<string | null>(null);
 	const form: CronSettingsForm = { ...base, ...edits };
 	const imageEdited = form.image !== base.image;
-	const imageCheck = useImageCheck(resource.workspaceId, imageEdited ? form.image : "");
+	const imageCheck = useImageCheck(resource.workspaceId, form.image, resource.id, imageEdited ? "" : (build?.buildId ?? ""));
 	const nameEdited = form.name.trim() !== base.name;
 	const descriptionEdited = form.description !== base.description;
 	const settingsChanges = differs(form, base, SETTINGS_KEYS);
@@ -363,7 +363,7 @@ export function CronSettingsView({
 						title="Start command"
 						hint="What each run executes. The run succeeds when it exits with code 0."
 					>
-						<CommandFields value={form} disabled={disabled} onChange={patch} />
+						<CommandFields defaults={imageCheck.defaults} value={form} disabled={disabled} onChange={patch} />
 					</SettingsBlock>
 					<SettingsBlock id="set-env" title="Variables" hint="Available to every run.">
 						<fieldset disabled={disabled} className="m-0 min-w-0 border-0 p-0">

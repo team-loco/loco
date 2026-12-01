@@ -66,7 +66,7 @@ service DeploymentService {
   // GetDeploymentCancelImpact lists the regions that already run a deployment and keep it when
   // it is canceled, with the version each would roll back to.
   rpc GetDeploymentCancelImpact(GetDeploymentCancelImpactRequest) returns (GetDeploymentCancelImpactResponse);
-  // ResolveImage returns the digest-pinned image reference.
+  // ResolveImage returns the digest-pinned image reference and shared command defaults.
   rpc ResolveImage(ResolveImageRequest) returns (ResolveImageResponse);
 }
 
@@ -636,10 +636,22 @@ message FinishedRegion {
 message ResolveImageRequest {
   string workspace_id = 1 [(buf.validate.field).string.uuid = true];
   string image = 2 [(buf.validate.field).string.min_len = 1];
+  // Settings may resolve images with resource read access.
+  string resource_id = 3 [
+    (buf.validate.field).string.uuid = true,
+    (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE
+  ];
+  // A source build belonging to the resource, for a managed registry image.
+  string build_id = 4 [
+    (buf.validate.field).string.uuid = true,
+    (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE
+  ];
 }
 
 message ResolveImageResponse {
   string image = 1;
+  repeated string entrypoint = 2;
+  repeated string cmd = 3;
 }
 
 // SourceCommit is client-reported metadata, not a verified source identity.

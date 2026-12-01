@@ -10,6 +10,7 @@ import (
 
 	"github.com/google/go-containerregistry/pkg/authn"
 	"github.com/google/go-containerregistry/pkg/name"
+	v1 "github.com/google/go-containerregistry/pkg/v1"
 	"github.com/google/go-containerregistry/pkg/v1/remote"
 	"github.com/google/go-containerregistry/pkg/v1/remote/transport"
 	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
@@ -254,4 +255,26 @@ func (c *Client) TagDigest(ctx context.Context, path, tag string) (_ string, err
 		return "", fmt.Errorf("resolve %s: %w", ref, err)
 	}
 	return desc.Digest.String(), nil
+}
+
+func (c *Client) ImageConfig(ctx context.Context, path, digest string) (*v1.ConfigFile, error) {
+	ctx, cancel := context.WithTimeout(ctx, c.timeout)
+	defer cancel()
+	repo, err := c.repository(path)
+	if err != nil {
+		return nil, err
+	}
+	opts, err := c.options(ctx, repositoryAccess(path, registrytoken.ActionPull))
+	if err != nil {
+		return nil, err
+	}
+	img, err := remote.Image(repo.Digest(digest), opts...)
+	if err != nil {
+		return nil, fmt.Errorf("read build image: %w", err)
+	}
+	config, err := img.ConfigFile()
+	if err != nil {
+		return nil, fmt.Errorf("read build image config: %w", err)
+	}
+	return config, nil
 }

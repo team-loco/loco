@@ -28,6 +28,12 @@ const (
 
 var ErrPlatformUnsupported = errors.New("image has no requested platform variant")
 
+type Result struct {
+	Digest     string
+	Entrypoint []string
+	Cmd        []string
+}
+
 type Resolver struct {
 	platform  workloadplatform.Platform
 	timeout   time.Duration
@@ -41,7 +47,7 @@ func New(timeout time.Duration, maxBytes int64, platform workloadplatform.Platfo
 }
 
 // Resolve wraps one image's registry calls in a span, so a plan's lookups read as one step per image.
-func (r *Resolver) Resolve(ctx context.Context, ref name.Reference) (string, error) {
+func (r *Resolver) Resolve(ctx context.Context, ref name.Reference) (Result, error) {
 	ctx, span := tracing.Start(ctx, resolveSpan,
 		attribute.String(imageNameAttr, ref.Context().Name()),
 		attribute.String(imageRefAttr, ref.String()),
@@ -51,7 +57,7 @@ func (r *Resolver) Resolve(ctx context.Context, ref name.Reference) (string, err
 	return digest, err
 }
 
-func (r *Resolver) resolve(ctx context.Context, ref name.Reference) (string, error) {
+func (r *Resolver) resolve(ctx context.Context, ref name.Reference) (Result, error) {
 	ctx, cancel := context.WithTimeout(ctx, r.timeout)
 	defer cancel()
 
@@ -60,29 +66,30 @@ func (r *Resolver) resolve(ctx context.Context, ref name.Reference) (string, err
 	withTransport := remote.WithTransport(r.transport)
 	desc, err := remote.Get(ref, auth, withCtx, withTransport)
 	if err != nil {
-		return "", fmt.Errorf("fetch manifest for %s: %w", ref, err)
+		return Result{}, fmt.Errorf("fetch manifest for %s: %w", ref, err)
 	}
 
+	var config v1.Config
 	switch {
 	case desc.MediaType.IsIndex():
 		index, indexErr := desc.ImageIndex()
 		if indexErr != nil {
-			return "", fmt.Errorf("read image index: %w", indexErr)
+			return Result{}, fmt.Errorf("read image index: %w", indexErr)
 		}
-		err = checkIndex(index, r.maxBytes, r.platform)
+		config, err = checkIndex(index, r.maxBytes, r.platform)
 	case desc.MediaType.IsImage():
 		img, imageErr := desc.Image()
 		if imageErr != nil {
-			return "", fmt.Errorf("read image: %w", imageErr)
+			return Result{}, fmt.Errorf("read image: %w", imageErr)
 		}
-		err = checkImage(img, r.maxBytes, r.platform)
+		config, err = checkImage(img, r.maxBytes, r.platform)
 	default:
-		return "", fmt.Errorf("unsupported manifest media type %s", desc.MediaType)
+		return Result{}, fmt.Errorf("unsupported manifest media type %s", desc.MediaType)
 	}
 	if err != nil {
-		return "", err
+		return Result{}, err
 	}
-	return desc.Digest.String(), nil
+	return Result{Digest: desc.Digest.String(), Entrypoint: config.Entrypoint, Cmd: config.Cmd}, nil
 }
 
 // SizeLimitError contains only byte counts, safe to expose to API callers.
@@ -123,57 +130,66 @@ func checkSize(img v1.Image, limit int64) error {
 	return nil
 }
 
-// The runtime chooses a variant from the pinned index. Check each eligible
-// variant independently so CPU-specific variants cannot bypass the budget.
-// An omitted platform can also be selected by runtimes; check its image config.
-func checkIndex(index v1.ImageIndex, limit int64, platform workloadplatform.Platform) error {
+// Check every eligible variant and keep only the command defaults they share.
+func checkIndex(index v1.ImageIndex, limit int64, platform workloadplatform.Platform) (v1.Config, error) {
 	manifest, err := index.IndexManifest()
 	if err != nil {
-		return fmt.Errorf("read index manifest: %w", err)
+		return v1.Config{}, fmt.Errorf("read index manifest: %w", err)
 	}
 	found := false
+	var shared v1.Config
 	for _, m := range manifest.Manifests {
 		if m.Platform != nil && (m.Platform.OS != "linux" || m.Platform.Architecture != platform.Architecture()) {
 			continue
 		}
-		found = true
-		if m.MediaType.IsIndex() {
+		var config v1.Config
+		switch {
+		case m.MediaType.IsIndex():
 			child, childErr := index.ImageIndex(m.Digest)
 			if childErr != nil {
-				return fmt.Errorf("read child index: %w", childErr)
+				return v1.Config{}, fmt.Errorf("read child index: %w", childErr)
 			}
-			if checkErr := checkIndex(child, limit, platform); checkErr != nil {
-				return checkErr
+			config, err = checkIndex(child, limit, platform)
+		case m.MediaType.IsImage():
+			img, imageErr := index.Image(m.Digest)
+			if imageErr != nil {
+				return v1.Config{}, fmt.Errorf("read child image: %w", imageErr)
 			}
-			continue
+			config, err = checkImage(img, limit, platform)
+		default:
+			return v1.Config{}, fmt.Errorf("unsupported manifest media type %s", m.MediaType)
 		}
-		if !m.MediaType.IsImage() {
-			return fmt.Errorf("unsupported manifest media type %s", m.MediaType)
+		if err != nil {
+			return v1.Config{}, err
 		}
-		img, imageErr := index.Image(m.Digest)
-		if imageErr != nil {
-			return fmt.Errorf("read child image: %w", imageErr)
+		if !found {
+			shared = config
+		} else {
+			if !slices.Equal(shared.Entrypoint, config.Entrypoint) {
+				shared.Entrypoint = nil
+			}
+			if !slices.Equal(shared.Cmd, config.Cmd) {
+				shared.Cmd = nil
+			}
 		}
-		if checkErr := checkImage(img, limit, platform); checkErr != nil {
-			return checkErr
-		}
+		found = true
 	}
 	if !found {
-		return fmt.Errorf("%w: %s", ErrPlatformUnsupported, platform)
+		return v1.Config{}, fmt.Errorf("%w: %s", ErrPlatformUnsupported, platform)
 	}
-	return nil
+	return shared, nil
 }
 
-func checkImage(img v1.Image, limit int64, platform workloadplatform.Platform) error {
+func checkImage(img v1.Image, limit int64, platform workloadplatform.Platform) (v1.Config, error) {
 	if err := checkSize(img, limit); err != nil {
-		return err
+		return v1.Config{}, err
 	}
 	cfg, err := img.ConfigFile()
 	if err != nil {
-		return fmt.Errorf("read image config: %w", err)
+		return v1.Config{}, fmt.Errorf("read image config: %w", err)
 	}
 	if cfg.OS == "linux" && cfg.Architecture == platform.Architecture() {
-		return nil
+		return cfg.Config, nil
 	}
-	return fmt.Errorf("%w: %s", ErrPlatformUnsupported, platform)
+	return v1.Config{}, fmt.Errorf("%w: %s", ErrPlatformUnsupported, platform)
 }

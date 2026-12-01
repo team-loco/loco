@@ -42,6 +42,7 @@ import (
 	"github.com/team-loco/loco/api/migrations"
 	"github.com/team-loco/loco/api/pkg/imageresolver"
 	"github.com/team-loco/loco/api/pkg/pgnotify"
+	"github.com/team-loco/loco/api/pkg/registryclient"
 	"github.com/team-loco/loco/api/pkg/registrytoken"
 	"github.com/team-loco/loco/api/pkg/transit"
 	"github.com/team-loco/loco/api/service"
@@ -406,6 +407,13 @@ func newDeps(
 	if ac.RegistryAuth.TokenMode() {
 		registryClientConfig.TokenSource = registryServiceHandler.SignAPIToken
 	}
+	var imageConfigRegistry *registryclient.Client
+	if registryClientConfig.Username != "" || registryClientConfig.TokenSource != nil {
+		imageConfigRegistry, err = registryclient.New(registryClientConfig)
+		if err != nil {
+			return nil, fmt.Errorf("image config registry: %w", err)
+		}
+	}
 	imageRegistry, err := newImageRegistry(registryClientConfig, ac.ImageSweep.Retention)
 	if err != nil {
 		return nil, err
@@ -496,6 +504,7 @@ func newDeps(
 			queries,
 			imageResolver,
 			ac.RegistryHost,
+			imageConfigRegistry,
 			ac.ServiceDefaults,
 			clusterSilentAfter,
 			ac.SecretLimits.MaxPlacementBytes,

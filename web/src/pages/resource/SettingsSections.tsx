@@ -16,6 +16,7 @@ import { InputGroup, InputGroupAddon, InputGroupInput, InputGroupText } from "@/
 import { AutoscalingSwitch, ScalingFields } from "@/components/design/ScalingFields";
 import { SoonTag } from "@/components/design/SoonTag";
 import { Switch } from "@/components/design/Switch";
+import { useImageCheck } from "@/hooks/useImageCheck";
 import { joinImage, parseImage, splitImage } from "@/lib/image";
 import type { HealthForm, Scaling } from "@/lib/new-resource";
 import { cpuWith, memoryWith, type SizeOptions } from "@/lib/sizing";
@@ -143,7 +144,22 @@ export function ImageSection({ draft, base, errors, locked, describedBy, onChang
 	);
 }
 
-export function CommandSection({ draft, base, locked, describedBy, onChange }: SectionProps) {
+export function CommandSection({
+	draft,
+	base,
+	locked,
+	describedBy,
+	onChange,
+	workspaceId,
+	resourceId,
+	buildId,
+}: SectionProps & {
+	workspaceId: string;
+	resourceId: string;
+	buildId: string;
+}) {
+	const image = draft.image ?? base.image;
+	const imageCheck = useImageCheck(workspaceId, image, resourceId, image === base.image ? buildId : "");
 	return (
 		<SettingsBlock
 			id="set-command"
@@ -152,6 +168,7 @@ export function CommandSection({ draft, base, locked, describedBy, onChange }: S
 		>
 			<CommandFields
 				value={{ command: draft.command ?? base.command, args: draft.args ?? base.args }}
+				defaults={imageCheck.defaults}
 				disabled={locked}
 				describedBy={describedBy}
 				onChange={onChange}

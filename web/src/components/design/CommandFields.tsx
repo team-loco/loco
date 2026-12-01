@@ -1,3 +1,4 @@
+import type { ResolveImageResponse } from "@gen/loco/deployment/v1/deployment_pb";
 import { Field } from "./Field";
 import { Textarea } from "./Textarea";
 
@@ -8,12 +9,14 @@ export interface CommandValue {
 
 export function CommandFields({
 	value,
+	defaults,
 	errors,
 	disabled = false,
 	describedBy,
 	onChange,
 }: {
 	value: CommandValue;
+	defaults?: Pick<ResolveImageResponse, "entrypoint" | "cmd"> | undefined;
 	errors?: Partial<Record<keyof CommandValue, string | null>>;
 	disabled?: boolean;
 	describedBy?: string | undefined;
@@ -42,14 +45,19 @@ export function CommandFields({
 				"command",
 				"Command",
 				"One entry per line. Replaces the image ENTRYPOINT; empty keeps it.",
-				"Uses the image's ENTRYPOINT",
+				imageDefault(defaults?.entrypoint, "Uses the image's ENTRYPOINT"),
 			)}
 			{field(
 				"args",
 				"Arguments",
 				"One entry per line. Replaces the image CMD; empty keeps it.",
-				"Uses the image's CMD",
+				imageDefault(defaults?.cmd, "Uses the image's CMD"),
 			)}
 		</div>
 	);
+}
+
+function imageDefault(entries: readonly string[] | undefined, fallback: string) {
+ if (entries === undefined || entries.length === 0) return fallback;
+ return entries.join("\n");
 }

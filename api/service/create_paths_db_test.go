@@ -42,6 +42,7 @@ func TestDashboardAndLocoYAMLCreateTheSameService(t *testing.T) {
 		f.queries,
 		&fakeResolver{digest: testDigest},
 		testRegistryHost,
+		nil,
 		testServiceDefaults(),
 		testClusterSilentAfter,
 		testMaxPlacementBytes,

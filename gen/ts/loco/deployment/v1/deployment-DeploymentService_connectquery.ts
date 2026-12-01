@@ -58,7 +58,7 @@ export const cancelDeployment = DeploymentService.method.cancelDeployment;
 export const getDeploymentCancelImpact = DeploymentService.method.getDeploymentCancelImpact;
 
 /**
- * ResolveImage returns the digest-pinned image reference.
+ * ResolveImage returns the digest-pinned image reference and shared command defaults.
  *
  * @generated from rpc loco.deployment.v1.DeploymentService.ResolveImage
  */

@@ -13,6 +13,7 @@ import (
 	"github.com/team-loco/loco/api/events"
 
 	"connectrpc.com/connect/v2"
+	imagename "github.com/google/go-containerregistry/pkg/name"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -26,6 +27,7 @@ import (
 	"github.com/team-loco/loco/api/limits"
 	"github.com/team-loco/loco/api/pkg/converter"
 	"github.com/team-loco/loco/api/pkg/pgnotify"
+	"github.com/team-loco/loco/api/pkg/registryclient"
 	"github.com/team-loco/loco/api/pkg/servicedefaults"
 	"github.com/team-loco/loco/api/pkg/varref"
 	auditv1 "github.com/team-loco/loco/gen/go/loco/audit/v1"
@@ -189,6 +191,7 @@ type DeploymentServer struct {
 	queries        genDb.Querier
 	resolver       ImageResolver
 	registryHost   string
+	registry       *registryclient.Client
 	defaults       servicedefaults.Defaults
 	authz          *authz.Authorizer
 	silentAfter    time.Duration
@@ -202,6 +205,7 @@ func NewDeploymentServer(
 	queries genDb.Querier,
 	resolver ImageResolver,
 	registryHost string,
+	registry *registryclient.Client,
 	defaults servicedefaults.Defaults,
 	clusterSilentAfter time.Duration,
 	maxSecretBytes int32,
@@ -214,6 +218,7 @@ func NewDeploymentServer(
 		queries:        queries,
 		resolver:       resolver,
 		registryHost:   registryHost,
+		registry:       registry,
 		defaults:       defaults,
 		authz:          authz.New(queries),
 		silentAfter:    clusterSilentAfter,
@@ -226,19 +231,49 @@ func (s *DeploymentServer) ResolveImage(
 	ctx context.Context,
 	req *deploymentv1.ResolveImageRequest,
 ) (*deploymentv1.ResolveImageResponse, error) {
-	workspaceID, err := parseID("workspace_id", req.GetWorkspaceId())
+	if req.GetResourceId() == "" {
+		workspaceID, err := parseID("workspace_id", req.GetWorkspaceId())
+		if err != nil {
+			return nil, err
+		}
+		if err = authorize(ctx, s.authz, actions.CreateResource, workspaceID); err != nil {
+			return nil, err
+		}
+		if req.GetBuildId() != "" {
+			return nil, errImageBuildIDSet
+		}
+		return resolvePublicImage(ctx, s.resolver, s.registryHost, req.GetImage())
+	}
+	resourceID, err := parseID("resource_id", req.GetResourceId())
 	if err != nil {
 		return nil, err
 	}
-	if err = authorize(ctx, s.authz, actions.CreateResource, workspaceID); err != nil {
+	if err = authorize(ctx, s.authz, actions.GetResource, resourceID); err != nil {
 		return nil, err
 	}
-	source := &deploymentv1.BuildSource{Type: buildSourceTypeImage, Image: req.GetImage()}
-	pinned, err := pinPublicImage(ctx, s.resolver, s.registryHost, source)
+	if req.GetBuildId() == "" {
+		return resolvePublicImage(ctx, s.resolver, s.registryHost, req.GetImage())
+	}
+	pinned, err := pinDockerfileBuild(ctx, s.queries, resourceID, &deploymentv1.BuildSource{
+		Image: req.GetImage(), BuildId: new(req.GetBuildId()),
+	}, s.defaults.TargetPlatform)
 	if err != nil {
 		return nil, err
 	}
-	return &deploymentv1.ResolveImageResponse{Image: pinned.GetImage()}, nil
+	if s.registry == nil {
+		return nil, buildsUnavailable(ErrBuildsNotEnabled)
+	}
+	ref, err := imagename.NewDigest(pinned.GetImage())
+	if err != nil {
+		return nil, fmt.Errorf("parse build image: %w", err)
+	}
+	config, err := s.registry.ImageConfig(ctx, ref.Context().RepositoryStr(), ref.DigestStr())
+	if err != nil {
+		return nil, fmt.Errorf("resolve build image config: %w", err)
+	}
+	return &deploymentv1.ResolveImageResponse{
+		Image: pinned.GetImage(), Entrypoint: config.Config.Entrypoint, Cmd: config.Config.Cmd,
+	}, nil
 }
 
 var errSourceDeployment = rpcerr.NewCoded(

@@ -13,6 +13,7 @@ import (
 	"github.com/google/go-containerregistry/pkg/name"
 
 	"github.com/team-loco/loco/api/limits"
+	"github.com/team-loco/loco/api/pkg/imageresolver"
 	"github.com/team-loco/loco/api/reqctx"
 	configv1 "github.com/team-loco/loco/gen/go/loco/config/v1"
 	planv1 "github.com/team-loco/loco/gen/go/loco/plan/v1"
@@ -27,7 +28,7 @@ type slowResolver struct {
 	peak     int
 }
 
-func (r *slowResolver) Resolve(ctx context.Context, _ name.Reference) (string, error) {
+func (r *slowResolver) Resolve(ctx context.Context, _ name.Reference) (imageresolver.Result, error) {
 	r.mu.Lock()
 	r.inFlight++
 	r.peak = max(r.peak, r.inFlight)
@@ -39,18 +40,18 @@ func (r *slowResolver) Resolve(ctx context.Context, _ name.Reference) (string, e
 	}()
 	select {
 	case <-time.After(slowLookup):
-		return testDigest, nil
+		return imageresolver.Result{Digest: testDigest}, nil
 	case <-ctx.Done():
-		return "", ctx.Err()
+		return imageresolver.Result{}, ctx.Err()
 	}
 }
 
 // stuckResolver never answers before the context ends.
 type stuckResolver struct{}
 
-func (stuckResolver) Resolve(ctx context.Context, _ name.Reference) (string, error) {
+func (stuckResolver) Resolve(ctx context.Context, _ name.Reference) (imageresolver.Result, error) {
 	<-ctx.Done()
-	return "", ctx.Err()
+	return imageresolver.Result{}, ctx.Err()
 }
 
 func imageFile(services int) string {

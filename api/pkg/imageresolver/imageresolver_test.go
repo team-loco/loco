@@ -8,6 +8,7 @@ import (
 	"math"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -131,8 +132,8 @@ func TestResolve(t *testing.T) {
 			if headErr != nil {
 				t.Fatalf("head: %v", headErr)
 			}
-			if digest != want.Digest.String() {
-				t.Fatalf("digest = %s, want %s", digest, want.Digest)
+			if digest.Digest != want.Digest.String() {
+				t.Fatalf("digest = %s, want %s", digest.Digest, want.Digest)
 			}
 		})
 	}
@@ -172,7 +173,7 @@ func TestResolveTagAndDigestUsesDigest(t *testing.T) {
 	if err != nil {
 		t.Fatalf("resolve: %v", err)
 	}
-	if digest != pinnedDigest.String() {
+	if digest.Digest != pinnedDigest.String() {
 		t.Fatalf("digest = %s, want %s", digest, pinnedDigest)
 	}
 }
@@ -317,8 +318,8 @@ func TestResolveSizeBudget(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				if got != wantDigest.String() {
-					t.Fatalf("digest = %s, want %s", got, wantDigest)
+				if got.Digest != wantDigest.String() {
+					t.Fatalf("digest = %s, want %s", got.Digest, wantDigest)
 				}
 			})
 		}
@@ -453,15 +454,15 @@ func TestResolveChecksEveryRuntimeVariant(t *testing.T) {
 				digest, resolveErr := New(10*time.Second, limit, workloadplatform.AMD64).Resolve(t.Context(), ref)
 				if oversized {
 					if _, ok := errors.AsType[*SizeLimitError](resolveErr); !ok {
-						t.Fatalf("resolve = %s, %v, want size limit error", digest, resolveErr)
+						t.Fatalf("resolve = %s, %v, want size limit error", digest.Digest, resolveErr)
 					}
 					return
 				}
 				if resolveErr != nil {
 					t.Fatal(resolveErr)
 				}
-				if digest != root.Digest.String() {
-					t.Fatalf("digest = %s, want root %s", digest, root.Digest)
+				if digest.Digest != root.Digest.String() {
+					t.Fatalf("digest = %s, want root %s", digest.Digest, root.Digest)
 				}
 			})
 		}
@@ -495,5 +496,90 @@ func TestResolveConfiguredPlatform(t *testing.T) {
 				t.Fatal(err)
 			}
 		})
+	}
+}
+
+func TestResolveCommandDefaults(t *testing.T) {
+	host := newRegistry(t)
+	resolver := New(10*time.Second, 1<<30, workloadplatform.AMD64)
+	command := []string{"/app/server", "an entry with spaces"}
+	args := []string{"--port=8080", "", "--name=hello world"}
+	tests := []struct {
+		name                  string
+		configs               []v1.Config
+		wantCommand, wantArgs []string
+	}{
+		{name: "single", configs: []v1.Config{{Entrypoint: command, Cmd: args}}, wantCommand: command, wantArgs: args},
+		{name: "none", configs: []v1.Config{{}}},
+		{
+			name:        "agree",
+			configs:     []v1.Config{{Entrypoint: command, Cmd: args}, {Entrypoint: command, Cmd: args}},
+			wantCommand: command,
+			wantArgs:    args,
+		},
+		{
+			name:     "command differs",
+			configs:  []v1.Config{{Entrypoint: command, Cmd: args}, {Entrypoint: []string{"/other"}, Cmd: args}},
+			wantArgs: args,
+		},
+		{
+			name:        "args differ",
+			configs:     []v1.Config{{Entrypoint: command, Cmd: args}, {Entrypoint: command, Cmd: []string{"other"}}},
+			wantCommand: command,
+		},
+		{
+			name:    "missing variant defaults",
+			configs: []v1.Config{{Entrypoint: command, Cmd: args}, {}, {Entrypoint: command, Cmd: args}},
+		},
+	}
+	for _, tt := range tests {
+		for _, nested := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/nested=%t", tt.name, nested), func(t *testing.T) {
+				var index v1.ImageIndex = empty.Index
+				var single v1.Image
+				for i, config := range tt.configs {
+					img, err := mutate.ConfigFile(
+						empty.Image,
+						&v1.ConfigFile{OS: requiredOS, Architecture: requiredArchitecture, Config: config},
+					)
+					if err != nil {
+						t.Fatal(err)
+					}
+					single = img
+					var platform *v1.Platform
+					if i%2 == 0 {
+						platform = &v1.Platform{OS: requiredOS, Architecture: requiredArchitecture}
+					}
+					index = mutate.AppendManifests(index, mutate.IndexAddendum{Add: img, Platform: platform})
+				}
+				index = mutate.AppendManifests(index, mutate.IndexAddendum{
+					Add:      platformImage(t, requiredOS, armArchitecture),
+					Platform: &v1.Platform{OS: requiredOS, Architecture: armArchitecture},
+				})
+				if nested {
+					index = mutate.AppendManifests(empty.Index, mutate.IndexAddendum{Add: index})
+				}
+				ref, err := name.ParseReference(host + "/defaults:test")
+				if err != nil {
+					t.Fatal(err)
+				}
+				if len(tt.configs) == 1 && !nested {
+					err = remote.Write(ref, single)
+				} else {
+					err = remote.WriteIndex(ref, index)
+				}
+				if err != nil {
+					t.Fatal(err)
+				}
+				got, err := resolver.Resolve(t.Context(), ref)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if !slices.Equal(got.Entrypoint, tt.wantCommand) || !slices.Equal(got.Cmd, tt.wantArgs) {
+					t.Fatalf("defaults = %q, %q; want %q, %q", got.Entrypoint, got.Cmd, tt.wantCommand, tt.wantArgs)
+				}
+				t.Logf("image configs=%v: entrypoint=%q cmd=%q", tt.configs, got.Entrypoint, got.Cmd)
+			})
+		}
 	}
 }

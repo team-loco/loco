@@ -97,6 +97,7 @@ func deployRequest(
 		f.queries,
 		&fakeResolver{digest: testDigest},
 		testRegistryHost,
+		nil,
 		testServiceDefaults(),
 		testClusterSilentAfter,
 		testMaxPlacementBytes,

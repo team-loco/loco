@@ -2857,7 +2857,7 @@
           "loco.deployment.v1.DeploymentService"
         ],
         "summary": "ResolveImage",
-        "description": "ResolveImage returns the digest-pinned image reference.",
+        "description": "ResolveImage returns the digest-pinned image reference and shared command defaults.",
         "operationId": "loco.deployment.v1.DeploymentService.ResolveImage",
         "parameters": [
           {
@@ -15083,6 +15083,18 @@
             "type": "string",
             "title": "image",
             "minLength": 1
+          },
+          "resourceId": {
+            "type": "string",
+            "title": "resource_id",
+            "format": "uuid",
+            "description": "Settings may resolve images with resource read access."
+          },
+          "buildId": {
+            "type": "string",
+            "title": "build_id",
+            "format": "uuid",
+            "description": "A source build belonging to the resource, for a managed registry image."
           }
         },
         "title": "ResolveImageRequest",
@@ -15094,6 +15106,20 @@
           "image": {
             "type": "string",
             "title": "image"
+          },
+          "entrypoint": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "title": "entrypoint"
+          },
+          "cmd": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "title": "cmd"
           }
         },
         "title": "ResolveImageResponse",
