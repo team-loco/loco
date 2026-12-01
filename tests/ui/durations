@@ -1,7 +1,7 @@
 # Seconds each suite takes on a CI runner: test:ui balances shards by them and starts the longest suite first.
 81 shared_controls_ui
 37 new_service_ui
-35 audit_ui
+28 audit_ui
 28 deployments_ui
 24 system_ui
 18 system_people_ui
