@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -350,12 +351,15 @@ func TestWorkspaceWebhookSendsUpdatesRedeliveriesAndTestEvents(t *testing.T) {
 		}); updateErr != nil {
 			t.Fatal(updateErr)
 		}
-		if sent := f.deliverDue(ctx, t, worker); sent != 1 {
+		if sent := f.deliverDue(t.Context(), t, worker); sent != 1 {
 			t.Fatalf("sent %d deliveries, want one workspace update", sent)
 		}
 	}
-	const movedPath = "/second"
-	update("/first")
+	const (
+		initialPath = "/first"
+		movedPath   = "/second"
+	)
+	update(initialPath)
 	touch("first")
 	update(movedPath)
 	touch("second")
@@ -366,7 +370,7 @@ func TestWorkspaceWebhookSendsUpdatesRedeliveriesAndTestEvents(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if sent := f.deliverDue(ctx, t, worker); sent != 1 {
+	if sent := f.deliverDue(t.Context(), t, worker); sent != 1 {
 		t.Fatalf("sent %d redeliveries, want one", sent)
 	}
 	if _, err = api.SendTestEvent(ctx, &webhookv1.SendTestEventRequest{
@@ -374,13 +378,13 @@ func TestWorkspaceWebhookSendsUpdatesRedeliveriesAndTestEvents(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if sent := f.deliverDue(ctx, t, worker); sent != 1 {
+	if sent := f.deliverDue(t.Context(), t, worker); sent != 1 {
 		t.Fatalf("sent %d test events, want one", sent)
 	}
 
 	receiver.mu.Lock()
 	defer receiver.mu.Unlock()
-	if !reflect.DeepEqual(receiver.paths, []string{"/first", movedPath, movedPath, movedPath}) {
+	if !slices.Equal(receiver.paths, []string{initialPath, movedPath, movedPath, movedPath}) {
 		t.Fatalf("delivery paths = %v", receiver.paths)
 	}
 	initial, repeated, ping := receiver.payloads[0], receiver.payloads[2], receiver.payloads[3]
@@ -760,6 +764,16 @@ func TestDeliveriesCarryThePreviousSecretUntilItExpires(t *testing.T) {
 		}
 		return verifier.Verify(got.body, got.header) == nil
 	}
+	receive := func() request {
+		t.Helper()
+		select {
+		case got := <-requests:
+			return got
+		case <-time.After(deliveryTimeout):
+			t.Fatal("timed out waiting for webhook delivery")
+			return request{}
+		}
+	}
 	deliver := func(expiresIn string) request {
 		t.Helper()
 		if _, execErr := f.pool.Exec(t.Context(),
@@ -769,7 +783,7 @@ func TestDeliveriesCarryThePreviousSecretUntilItExpires(t *testing.T) {
 		}
 		f.record(t, f.workspaceID, events.BuildFailed)
 		f.deliverDue(t.Context(), t, worker)
-		return <-requests
+		return receive()
 	}
 
 	during := deliver("1 hour")
@@ -794,7 +808,7 @@ func TestDeliveriesCarryThePreviousSecretUntilItExpires(t *testing.T) {
 	}
 	f.record(t, f.workspaceID, events.BuildFailed)
 	f.deliverDue(t.Context(), t, worker)
-	rotated := <-requests
+	rotated := receive()
 	if !verifies(immediate.GetSecret(), rotated) || verifies(current, rotated) || verifies(previous, rotated) {
 		t.Fatalf("delivery after immediate rotation = %v, want only the new secret's signature",
 			rotated.header.Values(standardwebhooks.HeaderWebhookSignature))
