@@ -77,7 +77,10 @@ export function SystemClusterDetail() {
 						<SystemTime ts={cluster.lastHeartbeat} />
 					</Fact>
 					<Fact label="Last telemetry">
-						<LastTelemetry freshness={freshness.data?.clusters[0]} error={freshness.error} />
+						<LastTelemetry
+							freshness={freshness.data?.clusters.find((c) => c.clusterId === cluster.id)}
+							error={freshness.error}
+						/>
 					</Fact>
 					{cluster.removedAt !== undefined && (
 						<Fact label="Removed">
