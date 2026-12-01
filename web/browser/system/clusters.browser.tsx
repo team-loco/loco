@@ -389,6 +389,15 @@ test("node and cluster transitions clear previous usage while sending installati
 		true,
 	);
 	await expect.element(page.getByRole("row", { name: "Inspect node-0000", exact: true })).not.toMatchTextContent("%");
+	await expect
+		.poll(
+			() =>
+				api.requests(ClusterAdminService, "getNodeAllocations").filter((request) => request.clusterId === "cluster-1")
+					.length,
+		)
+		.toBeGreaterThan(0);
+	for (const request of api.requests(ClusterAdminService, "getNodeAllocations"))
+		expect(request.sampleId).toBe(`sample:${request.clusterId}`);
 	held.release({});
 	await expect.element(page.getByText("No data", { exact: true })).toHaveLength(2);
 });
