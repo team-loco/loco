@@ -1,0 +1,130 @@
+import { create } from "@bufbuild/protobuf";
+import { timestampFromMs } from "@bufbuild/protobuf/wkt";
+import { ClusterAdminService } from "@gen/loco/cluster/v1/cluster_pb";
+import { EntityType, Scope, TokenService } from "@gen/loco/token/v1/token_pb";
+import { ConfigService } from "@gen/loco/config/v1/config_pb";
+import { LogEntrySchema, LogLevel, ObservabilityService } from "@gen/loco/observability/v1/observability_pb";
+import { expect, onTestFinished, test, vi } from "vitest";
+import { page, userEvent } from "vitest/browser";
+import { Toaster } from "@/components/design/Sonner";
+import { ThemeContext } from "@/lib/theme-context";
+import { SystemObservability } from "@/pages/system/Observability";
+import { FakeApi, renderApp } from "../fixture";
+
+const request = '{"entity":null,"path":"/ListOrgs","id":9007199254740993}';
+const lines = () => page.getByRole("table", { name: "Log lines", exact: true });
+const detail = () => page.getByRole("dialog");
+const code = () => page.elementLocator(detail().element().querySelectorAll("[data-slot=code-block] pre").item(1));
+
+const now = Date.now();
+
+async function setup(route = "/system/logs?live=0") {
+	const entries = (
+		[
+			["handled request", request],
+			["plain text log", "GET /healthz"],
+			["malformed JSON log", '{"path":'],
+		] as const
+	).map(([body, value], i) =>
+		create(LogEntrySchema, {
+			timestamp: timestampFromMs(now - (i + 1) * 1000),
+			level: LogLevel.INFO,
+			body,
+			resourceAttributes: { "service.name": "loco-api" },
+			logAttributes: { request: value },
+		}),
+	);
+	entries.push(
+		...["stdout-collector", "application-sdk"].map((scopeName) =>
+			create(LogEntrySchema, {
+				timestamp: timestampFromMs(now),
+				level: LogLevel.INFO,
+				body: "request completed",
+				resourceAttributes: { "service.name": "loco-api" },
+				scopeName,
+				scopeVersion: "1.0",
+			}),
+		),
+	);
+	const api = new FakeApi()
+		.on(TokenService, { getScopes: () => ({ scopes: [{ entityType: EntityType.SYSTEM, scope: Scope.ADMIN }] }) })
+		.on(ConfigService, { getConfig: () => ({ systemRetentionDays: 7 }) })
+		.on(ClusterAdminService, { listClusters: () => ({ clusters: [] }) })
+		.on(ObservabilityService, { queryLogs: () => ({ entries }), queryLogBuckets: () => ({ buckets: [] }) });
+	return await renderApp(
+		<ThemeContext
+			value={{ theme: "light", mode: "light", color: "loco", setMode: () => undefined, setColor: () => undefined }}
+		>
+			<SystemObservability view="logs" />
+			<Toaster />
+		</ThemeContext>,
+		{ api, route },
+	);
+}
+
+async function openLog(body = "handled request") {
+	await lines().getByRole("row").filter({ hasText: body }).click();
+	await detail().getByRole("button", { name: "JSON", exact: true }).click();
+}
+
+test("Source column survives remount, distinguishes identical messages and shows missing values", async () => {
+	const { router, unmount } = await setup();
+	const header = () => lines().getByRole("columnheader", { name: /^Source\b/ });
+	await expect.element(lines().getByRole("row").filter({ hasText: "request completed" })).toHaveLength(2);
+	await expect.element(header()).not.toBeInTheDocument();
+	await page.getByRole("button", { name: "Add a column", exact: true }).click();
+	const toggle = page.getByRole("checkbox", { name: "Source", exact: true });
+	await expect.element(toggle).not.toBeChecked();
+	await toggle.click();
+	await userEvent.keyboard("{Escape}");
+	await expect.element(header()).toBeVisible();
+	const shared = router.state.location.pathname + router.state.location.search;
+	await unmount();
+	await setup(shared);
+	await expect.element(header()).toBeVisible();
+	for (const source of ["stdout-collector", "application-sdk"])
+		await expect.element(lines().getByRole("row").filter({ hasText: source })).toMatchTextContent("request completed");
+	const index = lines()
+		.getByRole("columnheader")
+		.elements()
+		.findIndex((node) => node.textContent === "Source");
+	await expect
+		.element(lines().getByRole("row").filter({ hasText: "plain text log" }).getByRole("cell").nth(index))
+		.toHaveTextContent("—");
+	await page.getByRole("button", { name: "Remove column Source", exact: true }).click();
+	await expect.element(header()).not.toBeInTheDocument();
+	await expect.element(lines().getByRole("row").filter({ hasText: "request completed" })).toHaveLength(2);
+});
+
+test("parsed JSON preserves large integers, copies both forms and restores the preference on remount", async () => {
+	const copy = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue();
+	onTestFinished(() => {
+		copy.mockRestore();
+	});
+	const { router, unmount } = await setup();
+	await openLog();
+	const toggle = () => detail().getByRole("button", { name: "Parsed JSON", exact: true });
+	await expect.element(toggle()).toHaveAttribute("aria-pressed", "false");
+	const original = code().element().textContent;
+	await toggle().click();
+	await expect.element(toggle()).toHaveAttribute("aria-pressed", "true");
+	await expect.element(code()).toMatchTextContent('"id": 9007199254740993');
+	await detail().getByRole("button", { name: "Copy parsed JSON", exact: true }).click();
+	expect(copy.mock.lastCall![0]).toContain('"id": 9007199254740993');
+	expect(JSON.parse(copy.mock.lastCall![0])).toMatchObject({ log_attributes: { request: { path: "/ListOrgs" } } });
+	const shared = router.state.location.pathname + router.state.location.search;
+	await unmount();
+	await setup(shared);
+	await expect.element(toggle()).toHaveAttribute("aria-pressed", "true");
+	await toggle().click();
+	await expect.poll(() => code().element().textContent).toBe(original);
+	await detail().getByRole("button", { name: "Copy JSON", exact: true }).click();
+	expect(copy).toHaveBeenLastCalledWith(original);
+});
+
+for (const body of ["plain text log", "malformed JSON log"])
+	test(`${body} offers no parsed JSON toggle`, async () => {
+		await setup();
+		await openLog(body);
+		await expect.element(detail().getByRole("button", { name: "Parsed JSON", exact: true })).not.toBeInTheDocument();
+	});

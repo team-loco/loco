@@ -21,7 +21,7 @@
 12 webhooks_ui
 10 events_ui
 10 resource_replicas_ui
-10 update_toast_ui
+5 shell_ui
 9 status_badge_ui
 8 activity_drawer_ui
 8 tokens_ui
