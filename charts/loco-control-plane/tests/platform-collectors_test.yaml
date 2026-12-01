@@ -193,3 +193,12 @@ tests:
       - notMatchRegex:
           path: data.relay
           pattern: 'resource\.attributes\["service\.name"\] == "clickhouse"'
+
+  - it: refuses a collection interval a collector's metric reader cannot take
+    template: templates/platform-collectors.yaml
+    set:
+      platformTelemetry.enabled: true
+      platformTelemetry.collectionInterval: 1h
+    asserts:
+      - failedTemplate:
+          errorPattern: 'collectionInterval "1h" must be whole seconds or minutes'

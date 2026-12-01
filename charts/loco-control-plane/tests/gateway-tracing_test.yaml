@@ -81,3 +81,19 @@ tests:
       - contains:
           path: spec.ports
           content: {name: gateway-otlp, protocol: TCP, appProtocol: grpc, port: 4319, targetPort: gateway-otlp}
+
+  - it: names the relay's pod on its own metrics
+    template: templates/obs-proxy-ingest-deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[1].env
+          content: {name: POD_NAME, valueFrom: {fieldRef: {fieldPath: metadata.name}}}
+
+  - it: reads the relay's own metrics every collection interval
+    template: templates/gateway-tracing-collector.yaml
+    set:
+      platformTelemetry.collectionInterval: 30s
+    asserts:
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: 'interval: 30000\n'
