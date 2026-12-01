@@ -83,7 +83,10 @@ func TestIssuedTokensCarryGeneratedBytesAndStoreOnlyHashes(t *testing.T) {
 	if err != nil {
 		t.Fatalf("issue api token: %v", err)
 	}
-	if meta.Name != "entropy" || meta.EntityID != user.ID || (meta.CreatedBy == nil || *meta.CreatedBy != user.ID) || meta.CreatedAt.IsZero() {
+	if meta.CreatedBy == nil || *meta.CreatedBy != user.ID {
+		t.Fatalf("token creator = %v, want %s", meta.CreatedBy, user.ID)
+	}
+	if meta.Name != "entropy" || meta.EntityID != user.ID || meta.CreatedAt.IsZero() {
 		t.Fatalf("issued metadata = %+v", meta)
 	}
 	assertBearerFormat(t, apiToken, "loco_k_")

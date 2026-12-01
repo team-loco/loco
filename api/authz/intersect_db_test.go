@@ -61,7 +61,10 @@ func TestIntersectNarrowsToSharedHierarchyAndPermission(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	org, err := q.CreateOrganization(ctx, queries.CreateOrganizationParams{Name: "intersection", CreatedBy: new(user.ID)})
+	org, err := q.CreateOrganization(
+		ctx,
+		queries.CreateOrganizationParams{Name: "intersection", CreatedBy: new(user.ID)},
+	)
 	if err != nil {
 		t.Fatal(err)
 	}

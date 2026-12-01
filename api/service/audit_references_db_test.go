@@ -141,8 +141,8 @@ func TestDeploymentActivityRequiresAnExistingCluster(t *testing.T) {
 	}
 	t.Logf("activity with unknown cluster: SQLSTATE %s", pgErr.Code)
 	for i, cluster := range []*uuid.UUID{nil, new(f.clusterID)} {
-		if _, err := f.pool.Exec(t.Context(), insert, deployment, i+2, cluster); err != nil {
-			t.Fatal(err)
+		if _, insertErr := f.pool.Exec(t.Context(), insert, deployment, i+2, cluster); insertErr != nil {
+			t.Fatal(insertErr)
 		}
 	}
 	_, err = f.pool.Exec(t.Context(), "DELETE FROM clusters WHERE id = $1", f.clusterID)

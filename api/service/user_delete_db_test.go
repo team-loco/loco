@@ -103,7 +103,7 @@ func TestDeleteUserKeepsHistoricalReferences(t *testing.T) {
 		clear     bool
 	}{
 		{
-			name:      "organization",
+			name:      "organization creator",
 			insert:    `INSERT INTO organizations (name, created_by) SELECT 'other', $1 FROM workspaces WHERE id = $2`,
 			reference: "organizations.created_by",
 			clear:     true,
@@ -178,7 +178,8 @@ func TestDeleteUserKeepsHistoricalReferences(t *testing.T) {
 			table, column, _ := strings.Cut(tt.reference, ".")
 			if tt.clear {
 				var cleared int
-				if err := f.pool.QueryRow(ctx, "SELECT count(*) FROM "+table+" WHERE "+column+" IS NULL").Scan(&cleared); err != nil {
+				if err := f.pool.QueryRow(ctx, "SELECT count(*) FROM "+table+" WHERE "+column+" IS NULL").
+					Scan(&cleared); err != nil {
 					t.Fatal(err)
 				}
 				t.Logf("after DeleteUser: %s rows with NULL creator=%d", table, cleared)
