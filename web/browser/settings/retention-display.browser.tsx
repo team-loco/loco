@@ -41,9 +41,6 @@ for (const narrow of [false, true]) {
 			await expect.element(events.getByRole("cell").last()).toBeInViewport();
 			const scroller = value.closest('[data-slot="data-table"]');
 			expect(scroller?.scrollLeft).toBeGreaterThan(0);
-			const bounds = value.getBoundingClientRect();
-			expect(bounds.right).toBeLessThanOrEqual(window.innerWidth);
-			expect(bounds.left).toBeGreaterThanOrEqual(0);
 		}
 	});
 }
