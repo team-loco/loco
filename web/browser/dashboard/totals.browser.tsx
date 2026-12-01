@@ -84,6 +84,7 @@ test("summary help and ranges work, keyboard focus reveals the remaining allocat
 	await expect.poll(() => queryClient.isFetching()).toBe(0);
 	expect(api.requests(ConfigService, "getConfig").length).toBeGreaterThan(0);
 	await expect.element(page.getByLabelText("Spend: not available yet")).not.toBeInTheDocument();
+	// Clicking proves the link is reachable; toBeVisible ignores clipping.
 	await more.click();
 	expect(router.state.location.pathname).toMatch(/\/resources$/);
 	expect(new URLSearchParams(router.state.location.search).get("sort")).toBe("size.desc");

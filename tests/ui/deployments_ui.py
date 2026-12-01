@@ -47,6 +47,8 @@ with session(out) as browser:
     expect(more).to_have_attribute("href", re.compile(r"/resources\?.*sort=size\.desc"))
     more.click()
     expect(page).to_have_url(re.compile(r"/resources\?.*sort=size\.desc"))
+    page.go_back()
+    expect(allocated).to_contain_text("GiB memory")
     assert not errors, errors
     context.close()
     # Full history uses real ListDeployments responses and synthetic stored deployments.
