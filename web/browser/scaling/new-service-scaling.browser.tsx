@@ -49,7 +49,8 @@ function fakeApi() {
 		});
 }
 
-async function openDraft(api: FakeApi) {
+test("the draft keeps an increase made right before autoscaling and deploys with it", async () => {
+	const api = fakeApi();
 	const draft: Draft = {
 		id: "draft-1",
 		image: "registry.example.com/acme/shop:1",
@@ -61,32 +62,20 @@ async function openDraft(api: FakeApi) {
 	localStorage.setItem(draftsKey(ORG, WORKSPACE, env.id), JSON.stringify([draft]));
 	await renderApp(<DraftSheet orgId={ORG} workspaceId={WORKSPACE} env={env} draftId={draft.id} />, { api });
 	await page.getByRole("button", { name: /^Scaling/ }).click();
-}
-
-async function increaseThenAutoscale() {
 	await page.getByRole("button", { name: "Increase replicas", exact: true }).click();
 	await page.getByRole("switch", { name: "Autoscaling", exact: true }).click();
-}
-
-test("turning on autoscaling right after increasing replicas keeps the increase", async () => {
-	await openDraft(fakeApi());
-	await increaseThenAutoscale();
 	await expect.element(page.getByText("Autoscaling, 2 to 3 replicas per region")).toBeVisible();
 	const stored = JSON.parse(localStorage.getItem(draftsKey(ORG, WORKSPACE, env.id)) ?? "[]") as Draft[];
 	expect(stored[0]?.edits).toMatchObject({ replicas: 2, maxReplicas: 3 });
-});
 
-test("the deployed resource carries the replica range chosen in the draft", async () => {
-	const api = fakeApi();
-	await openDraft(api);
-	await increaseThenAutoscale();
-	await expect.element(page.getByText("Autoscaling, 2 to 3 replicas per region")).toBeVisible();
 	await page.getByRole("button", { name: "Deploy shop" }).click();
 	await expect.poll(() => api.requests(DeploymentService, "createDeployment")).toHaveLength(1);
 	const [created] = api.requests(ResourceService, "createResource");
-	const spec = created?.spec?.spec;
-	expect(spec?.case === "service" ? spec.value.regions[REGION] : undefined).toMatchObject({
-		minReplicas: 2,
-		maxReplicas: 3,
-	});
+	const [deployed] = api.requests(DeploymentService, "createDeployment");
+	for (const request of [created?.spec?.spec, deployed?.spec?.spec]) {
+		expect(request?.case === "service" ? request.value.regions[REGION] : undefined).toMatchObject({
+			minReplicas: 2,
+			maxReplicas: 3,
+		});
+	}
 });
