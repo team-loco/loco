@@ -20,7 +20,7 @@ import type { LogRow } from "../rows";
 import { durationLabel, type TraceSummary } from "../traces";
 import { Infrastructure } from "./Infrastructure";
 import { TraceEvents, useTraceEvents } from "./TraceEvents";
-import type { useTraceLogs } from "./trace-logs";
+import type { useTraceLogs } from "./useTraceLogs";
 import { descendantIds } from "../flame";
 
 const MIN_HEIGHT = 192;

@@ -27,7 +27,7 @@ import { useAuditAccess } from "@/hooks/useAuditAccess";
 import { formatShortId } from "@/lib/utils";
 import { errorKind } from "@/lib/error-handler";
 import { useHeldWhileClosed } from "@/hooks/useHeldWhileClosed";
-import { useOrgFilterChoices } from "@/hooks/org-filter-choices";
+import { useOrgFilterChoices } from "@/hooks/useOrgFilterChoices";
 import { useNow } from "@/hooks/useNow";
 import { useAuditSubscription } from "@/hooks/useEventSubscription";
 import { EventStreamNotice } from "@/components/design/EventStreamNotice";

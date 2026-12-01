@@ -10,7 +10,7 @@ import type { TraceSummary } from "../traces";
 import { TracePlot } from "./TracePlot";
 import { TraceLogPanel } from "./TraceLogPanel";
 import { SpanPanel } from "./SpanPanel";
-import { useTraceLogs } from "./trace-logs";
+import { useTraceLogs } from "./useTraceLogs";
 
 const parseDetailsWidth = layoutNumber(400, 0, Number.POSITIVE_INFINITY);
 

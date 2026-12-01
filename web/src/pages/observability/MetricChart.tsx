@@ -1,5 +1,5 @@
 import { loneSampleDot } from "@/lib/chart-dot";
-import { axisTimeTick } from "@/components/design/AxisTimeTick";
+import { axisTimeTick } from "@/components/design/axis-time-tick";
 import { useTimePreferences } from "@/lib/useTimePreferences";
 import { Fragment, useRef, useState, type ReactNode } from "react";
 import { ListIcon } from "lucide-react";

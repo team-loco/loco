@@ -124,7 +124,7 @@ function BreakdownEntry({
 			</div>
 		);
 	return (
-		<Link to={href} className={cn(ENTRY, "group/nav")} style={style}>
+		<Link to={href} className={cn(ENTRY, "group/useNavSections")} style={style}>
 			{children}
 		</Link>
 	);

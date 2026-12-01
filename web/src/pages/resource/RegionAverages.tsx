@@ -1,5 +1,5 @@
 import { loneSampleDot } from "@/lib/chart-dot";
-import { axisTimeTick } from "@/components/design/AxisTimeTick";
+import { axisTimeTick } from "@/components/design/axis-time-tick";
 import { useTransport } from "@connectrpc/connect-query";
 import { useQueries } from "@tanstack/react-query";
 import { CartesianGrid, ComposedChart, Line, usePlotArea, XAxis, YAxis } from "recharts";

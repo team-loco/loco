@@ -3,7 +3,7 @@ import { Navigate, useLocation } from "react-router";
 
 import { useAuth } from "@/auth/AuthProvider";
 import { signInOnClickState } from "@/auth/next";
-import { useSignIn } from "@/auth/SignIn";
+import { useSignIn } from "@/auth/useSignIn";
 import { AppLoading } from "@/context/AppLoader";
 import { useMultiTenant } from "@/hooks/useMultiTenant";
 

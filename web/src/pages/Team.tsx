@@ -27,7 +27,7 @@ import { Pager } from "@/components/design/Pager";
 import { SearchInput } from "@/components/design/SearchInput";
 import { ToggleGroup, ToggleGroupItem } from "@/components/design/ToggleGroup";
 import { useMyScopes } from "@/hooks/useMyScopes";
-import { useWorkspaceFilterChoices } from "@/hooks/org-workspaces";
+import { useWorkspaceFilterChoices } from "@/hooks/useWorkspaceFilterChoices";
 import { useNow } from "@/hooks/useNow";
 import { useOpenInvitations } from "@/hooks/useOpenInvitations";
 import { useOrgLimits } from "@/hooks/useOrgLimits";

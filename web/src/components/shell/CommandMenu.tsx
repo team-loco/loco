@@ -70,7 +70,7 @@ import { cn, formatShortId } from "@/lib/utils";
 
 import { useOpenShortcuts } from "./KeyboardShortcuts";
 
-import { useNavSections } from "./nav";
+import { useNavSections } from "./useNavSections";
 
 const SHORTCUT_KEY = "k";
 export const SHORTCUT_LABEL = shortcutLabel("K");
