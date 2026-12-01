@@ -131,8 +131,8 @@ const NUQS_DEFAULTS = { shallow: false, history: "push" } as const;
 /**
  * Renders the real component under the app's providers: a fresh QueryClient, the Connect transport backed
  * by `api`, a memory router at the URL `route` with the component mounted at the route pattern `path`
- * (so `useParams` reads it), and the nuqs adapter. nuqs reads the browser's own URL, so the query string of
- * `route` is also set on it. When the test ends the component unmounts first, then
+ * (so `useParams` reads it), and the nuqs adapter. The pathname and query string are mirrored into
+ * browser history so URL-aware hooks see the same address as the memory router. When the test ends the component unmounts first, then
  * responses still held fail and the query cache clears.
  */
 export async function renderApp(
