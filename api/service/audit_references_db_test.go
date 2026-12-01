@@ -147,8 +147,8 @@ func TestDeploymentActivityRequiresAnExistingCluster(t *testing.T) {
 	}
 	_, err = f.pool.Exec(t.Context(), "DELETE FROM clusters WHERE id = $1", f.clusterID)
 	pgErr, ok = errors.AsType[*pgconn.PgError](err)
-	if !ok || pgErr.Code != "23503" {
-		t.Fatalf("delete referenced cluster = %v, want foreign key violation", err)
+	if !ok || pgErr.Code != "23001" {
+		t.Fatalf("delete referenced cluster = %v, want restrict violation", err)
 	}
 	t.Logf("activity with existing/null cluster accepted; referenced cluster delete: SQLSTATE %s", pgErr.Code)
 }

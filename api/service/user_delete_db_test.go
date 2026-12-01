@@ -178,7 +178,7 @@ func TestDeleteUserKeepsHistoricalReferences(t *testing.T) {
 			table, column, _ := strings.Cut(tt.reference, ".")
 			if tt.clear {
 				var cleared int
-				if err := f.pool.QueryRow(ctx, "SELECT count(*) FROM "+table+" WHERE "+column+" IS NULL").
+				if err = f.pool.QueryRow(ctx, "SELECT count(*) FROM "+table+" WHERE "+column+" IS NULL").
 					Scan(&cleared); err != nil {
 					t.Fatal(err)
 				}
