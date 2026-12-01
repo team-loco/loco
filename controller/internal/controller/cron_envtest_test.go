@@ -265,6 +265,27 @@ func crashingClient(created bool) client.Client {
 }
 
 var _ = Describe("Cron applications", func() {
+	It("prunes acknowledged missed ticks and preserves newer ticks", func() {
+		f := newCronFixture("missed-ack", "*/5 * * * *")
+		f.reconcile()
+		f.at(tick(60).Add(30 * time.Second)).reconcile()
+		Expect(f.app.Status.Cron.Missed).To(HaveLen(11))
+		original := f.app.DeepCopy()
+		metav1.SetMetaDataAnnotation(
+			&f.app.ObjectMeta,
+			locov1alpha1.AnnotationCronMissedSavedThrough,
+			tick(30).Format(time.RFC3339),
+		)
+		Expect(
+			k8sClient.Patch(ctx, f.app, client.MergeFromWithOptions(original, client.MergeFromWithOptimisticLock{})),
+		).To(Succeed())
+		f.reconcile()
+		Expect(
+			f.missed(),
+		).To(Equal(missedTicks(locov1alpha1.CronMissedClusterDown, "", tick(35), tick(40), tick(45), tick(50), tick(55))))
+		f.reconcile()
+		Expect(f.app.Status.Cron.Missed).To(HaveLen(5))
+	})
 	It("starts one Job per tick, created with the run-report finalizer", func() {
 		f := newCronFixture("ticks", "*/5 * * * *")
 		result := f.reconcile()

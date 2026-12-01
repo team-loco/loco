@@ -4,6 +4,8 @@ import (
 	"testing"
 	"time"
 
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+
 	locov1alpha1 "github.com/team-loco/loco/k8sapi/v1alpha1"
 )
 
@@ -46,5 +48,35 @@ func TestCronJobNamesFitKubernetesLimits(t *testing.T) {
 	}
 	if manualJobName(app, "a") == manualJobName(app, "b") {
 		t.Error("distinct manual runs share a Job name")
+	}
+}
+
+func TestPruneSavedMissed(t *testing.T) {
+	for _, raw := range []string{"", tick(10).Format(time.RFC3339), "bad-ack"} {
+		t.Run(raw, func(t *testing.T) {
+			app := &locov1alpha1.Application{
+				Annotations: map[string]string{locov1alpha1.AnnotationCronMissedSavedThrough: raw},
+			}
+			app.Status.Cron = &locov1alpha1.CronStatus{Missed: []locov1alpha1.CronMissedTick{
+				{At: metav1.NewTime(tick(5))}, {At: metav1.NewTime(tick(10))}, {At: metav1.NewTime(tick(15))},
+			}}
+			err := pruneSavedMissed(app)
+			if raw == "bad-ack" {
+				if err == nil {
+					t.Fatal("invalid acknowledgement accepted")
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := 3
+			if raw != "" {
+				want = 1
+			}
+			if len(app.Status.Cron.Missed) != want || !app.Status.Cron.Missed[want-1].At.Time.Equal(tick(15)) {
+				t.Fatalf("remaining ticks = %+v, want %d ending at 10:15", app.Status.Cron.Missed, want)
+			}
+		})
 	}
 }

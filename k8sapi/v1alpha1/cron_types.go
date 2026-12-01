@@ -66,6 +66,8 @@ type CronSpec struct {
 
 // The contract between the controller's cron Jobs and the agent that reports them.
 const (
+	// AnnotationCronMissedSavedThrough is the latest missed tick the control plane has saved.
+	AnnotationCronMissedSavedThrough = "loco.io/missed-saved-through"
 	// FinalizerCronRunReport holds a cron Job until the control plane has saved its result.
 	FinalizerCronRunReport = "loco.io/run-report"
 	// LabelCronRunID is the manual run a Job serves; scheduled Jobs have none.

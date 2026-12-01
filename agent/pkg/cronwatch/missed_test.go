@@ -19,7 +19,7 @@ import (
 
 var errStatusUnavailable = errors.New("status write unavailable")
 
-func TestMissedAckDropsOnlyTheSavedTicksAndRetriesAFailedWrite(t *testing.T) {
+func TestMissedAcknowledgementRetriesMetadataWrite(t *testing.T) {
 	saved := locoControllerV1.CronMissedTick{
 		At:     metav1.NewTime(testTick),
 		Reason: locoControllerV1.CronMissedClusterDown,
@@ -37,15 +37,19 @@ func TestMissedAckDropsOnlyTheSavedTicksAndRetriesAFailedWrite(t *testing.T) {
 	c := fake.NewClientBuilder().WithScheme(scheme).WithObjects(app).
 		WithStatusSubresource(&locoControllerV1.Application{}).
 		WithInterceptorFuncs(interceptor.Funcs{
-			SubResourcePatch: func(
-				ctx context.Context, cl client.Client, sub string, obj client.Object, patch client.Patch,
-				opts ...client.SubResourcePatchOption,
+			SubResourcePatch: func(_ context.Context, _ client.Client, sub string, _ client.Object, _ client.Patch, _ ...client.SubResourcePatchOption) error {
+				t.Fatalf("unexpected %s patch", sub)
+				return nil
+			},
+			Patch: func(
+				ctx context.Context, cl client.WithWatch, obj client.Object, patch client.Patch,
+				opts ...client.PatchOption,
 			) error {
 				if failures > 0 {
 					failures--
 					return errStatusUnavailable
 				}
-				return cl.SubResource(sub).Patch(ctx, obj, patch, opts...)
+				return cl.Patch(ctx, obj, patch, opts...)
 			},
 		}).Build()
 	w := New(c, testAgentNamespace)
@@ -59,9 +63,34 @@ func TestMissedAckDropsOnlyTheSavedTicksAndRetriesAFailedWrite(t *testing.T) {
 	}
 	w.clearMissed(t.Context())
 
-	got := heldMissed(t, c)
-	if len(got) != 1 || !got[0].At.Equal(&unsaved.At) {
-		t.Fatalf("missed after the ack = %+v, want only the unsaved tick", got)
+	if got := heldMissed(t, c); len(got) != 2 {
+		t.Fatalf("status missed ticks = %+v, want both ticks", got)
+	}
+	live := &locoControllerV1.Application{}
+	key := client.ObjectKeyFromObject(app)
+	if err := c.Get(t.Context(), key, live); err != nil {
+		t.Fatal(err)
+	}
+	if got := live.Annotations[locoControllerV1.AnnotationCronMissedSavedThrough]; got != testTick.Format(
+		time.RFC3339,
+	) {
+		t.Fatalf("acknowledgement = %q, want %s", got, testTick)
+	}
+	w = New(c, testAgentNamespace)
+	w.AcknowledgeMissed(
+		&agentv1.CronMissedAck{
+			PlacementId: testPlacementID,
+			Ticks:       []*agentv1.CronMissedTick{{ScheduledAt: timestamppb.New(testTick.Add(-time.Hour))}},
+		},
+	)
+	w.clearMissed(t.Context())
+	if err := c.Get(t.Context(), key, live); err != nil {
+		t.Fatal(err)
+	}
+	if got := live.Annotations[locoControllerV1.AnnotationCronMissedSavedThrough]; got != testTick.Format(
+		time.RFC3339,
+	) {
+		t.Fatalf("acknowledgement regressed to %q", got)
 	}
 }
 

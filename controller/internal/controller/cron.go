@@ -65,6 +65,9 @@ func (r *ApplicationReconciler) reconcileCron(
 	if app.Status.Cron == nil {
 		app.Status.Cron = &locov1alpha1.CronStatus{}
 	}
+	if err = pruneSavedMissed(app); err != nil {
+		return ctrl.Result{}, err
+	}
 	run := cronRun{r: r, app: app, original: original, envSecret: envSecret, schedule: schedule, now: now}
 
 	jobs, err := r.cronJobs(ctx, r.Client, app)
@@ -108,6 +111,21 @@ func (r *ApplicationReconciler) reconcileCron(
 	acceptCron(app)
 	// A paused job still wakes at each tick to move its cursor past it.
 	return ctrl.Result{RequeueAfter: max(next.Sub(now), time.Nanosecond)}, nil
+}
+
+func pruneSavedMissed(app *locov1alpha1.Application) error {
+	raw := app.Annotations[locov1alpha1.AnnotationCronMissedSavedThrough]
+	if raw == "" {
+		return nil
+	}
+	through, err := time.Parse(time.RFC3339, raw)
+	if err != nil {
+		return fmt.Errorf("parse missed tick acknowledgement: %w", err)
+	}
+	app.Status.Cron.Missed = slices.DeleteFunc(app.Status.Cron.Missed, func(t locov1alpha1.CronMissedTick) bool {
+		return !t.At.After(through)
+	})
+	return nil
 }
 
 // cronRun carries one reconcile's view of a cron Application through its claim steps.

@@ -5,10 +5,10 @@ import (
 	"fmt"
 	"log/slog"
 	"maps"
-	"slices"
 	"time"
 
 	"google.golang.org/protobuf/types/known/timestamppb"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/util/retry"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
@@ -33,7 +33,7 @@ func MissedReport(placementID string, status *locoControllerV1.CronStatus) *agen
 	return report
 }
 
-// AcknowledgeMissed records saved missed ticks for Run to drop from the placement's status.
+// AcknowledgeMissed queues saved missed ticks for acknowledgement on the Application.
 func (w *Watcher) AcknowledgeMissed(ack *agentv1.CronMissedAck) {
 	w.mu.Lock()
 	for _, tick := range ack.GetTicks() {
@@ -49,8 +49,8 @@ func (w *Watcher) clearMissed(ctx context.Context) {
 	maps.Copy(pending, w.missed)
 	w.mu.Unlock()
 	for placementID, saved := range pending {
-		if err := w.dropSaved(ctx, placementID, saved); err != nil {
-			slog.WarnContext(ctx, "failed to clear saved missed ticks", "placement_id", placementID, "error", err)
+		if err := w.acknowledgeSaved(ctx, placementID, saved); err != nil {
+			slog.WarnContext(ctx, "failed to acknowledge saved missed ticks", "placement_id", placementID, "error", err)
 			continue
 		}
 		w.mu.Lock()
@@ -62,31 +62,37 @@ func (w *Watcher) clearMissed(ctx context.Context) {
 	}
 }
 
-// dropSaved removes the saved ticks from the placement's status.
-func (w *Watcher) dropSaved(ctx context.Context, placementID string, saved []time.Time) error {
+func (w *Watcher) acknowledgeSaved(ctx context.Context, placementID string, saved []time.Time) error {
+	var through time.Time
+	for _, at := range saved {
+		if at.After(through) {
+			through = at
+		}
+	}
 	key := client.ObjectKey{Namespace: w.namespace, Name: locoControllerV1.ApplicationName(placementID)}
 	return retry.RetryOnConflict(retry.DefaultRetry, func() error {
 		app := &locoControllerV1.Application{}
 		if err := w.client.Get(ctx, key, app); err != nil {
 			return client.IgnoreNotFound(err)
 		}
-		if app.Status.Cron == nil {
-			return nil
+		if raw := app.Annotations[locoControllerV1.AnnotationCronMissedSavedThrough]; raw != "" {
+			previous, err := time.Parse(time.RFC3339, raw)
+			if err != nil {
+				return fmt.Errorf("parse missed tick acknowledgement: %w", err)
+			}
+			if !through.After(previous) {
+				return nil
+			}
 		}
 		original := app.DeepCopy()
-		held := len(app.Status.Cron.Missed)
-		app.Status.Cron.Missed = slices.DeleteFunc(
-			app.Status.Cron.Missed,
-			func(t locoControllerV1.CronMissedTick) bool {
-				return slices.ContainsFunc(saved, t.At.Time.Equal)
-			},
+		metav1.SetMetaDataAnnotation(
+			&app.ObjectMeta,
+			locoControllerV1.AnnotationCronMissedSavedThrough,
+			through.UTC().Format(time.RFC3339),
 		)
-		if len(app.Status.Cron.Missed) == held {
-			return nil
-		}
 		patch := client.MergeFromWithOptions(original, client.MergeFromWithOptimisticLock{})
-		if err := w.client.Status().Patch(ctx, app, patch); err != nil {
-			return fmt.Errorf("clear missed ticks of %s: %w", key, err)
+		if err := w.client.Patch(ctx, app, patch); err != nil {
+			return fmt.Errorf("acknowledge missed ticks of %s: %w", key, err)
 		}
 		return nil
 	})
