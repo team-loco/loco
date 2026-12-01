@@ -56,21 +56,21 @@ test("historical metric values use the current limits and range controls update 
 	fixture.state.deployments.push(previous);
 	let historical = false;
 	fixture.api.on(ObservabilityService, {
-		queryMetrics: (request) => ({
-			series: request.byPod
-				? []
-				: [
-						{
-							resourceId: "res-1",
-							points: [
-								{
-									timestamp: timestampFromMs(Date.now() - (historical ? 20 : 1) * 60_000),
-									value: request.metricName.includes("cpu") ? (historical ? 0.05 : 0.45) : 128 * 1024 * 1024,
-								},
-							],
-						},
-					],
-		}),
+		queryMetrics: (request) => {
+			if (request.byPod) return { series: [] };
+			let value = 0.25;
+			if (request.metricName === "k8s.pod.cpu.usage") value = historical ? 0.05 : 0.45;
+			else if (request.metricName.includes("cpu")) value = historical ? 0.5 : 0.9;
+			else if (request.metricName === "k8s.pod.memory.working_set") value = 128 * 1024 * 1024;
+			return {
+				series: [
+					{
+						resourceId: "res-1",
+						points: [{ timestamp: timestampFromMs(Date.now() - (historical ? 20 : 1) * 60_000), value }],
+					},
+				],
+			};
+		},
 	});
 	const { router } = await renderResource(fixture);
 	await expect.element(page.getByText("0.45 vCPU", { exact: true })).toBeVisible();
