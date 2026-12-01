@@ -318,6 +318,9 @@ with session(out) as browser:
         )
     ).to_be_visible()
     page.goto(base + "?env=production&tab=settings")
+    expect(variables.get_by_label("Value of LOG_LEVEL", exact=True)).to_have_value(
+        "info"
+    )
     expect(variables.get_by_text("run different variables", exact=False)).to_have_count(
         0
     )

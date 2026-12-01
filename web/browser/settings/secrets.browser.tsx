@@ -61,6 +61,13 @@ test("Secrets navigation keeps its environment and new-secret validation normali
 	expect(new URLSearchParams(router.state.location.search).get("env")).toBe("production");
 	await expect.element(page.getByRole("columnheader", { name: "Used by", exact: true })).toBeVisible();
 	await expect.element(page.getByRole("textbox", { name: "Search secrets", exact: true })).toBeVisible();
+	await expect
+		.element(
+			page.getByText("Sealed when you save, and never shown again. Reference one with ${{ secrets.NAME }}.", {
+				exact: true,
+			}),
+		)
+		.toBeVisible();
 	await page.getByRole("button", { name: "New secret", exact: true }).first().click();
 	const form = dialog("New secret in production");
 	const name = form.getByRole("textbox", { name: "Name", exact: true });
@@ -86,13 +93,6 @@ test("Secrets navigation keeps its environment and new-secret validation normali
 	expect(api.requests(SecretService, "setSecrets")).toMatchObject([
 		{ environmentId: "env-1", values: { DATABASE_URL: "postgres://app:synthetic@db/app" } },
 	]);
-	await expect
-		.element(
-			page.getByText("Sealed when you save, and never shown again. Reference one with ${{ secrets.NAME }}.", {
-				exact: true,
-			}),
-		)
-		.toBeVisible();
 });
 
 test("existing secrets reject duplicate names, copy references and explain update and delete effects", async () => {
