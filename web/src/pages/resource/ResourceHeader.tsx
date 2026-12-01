@@ -1,7 +1,6 @@
 import {
 	ArrowUpRightIcon,
 	BellIcon,
-	CheckIcon,
 	ChevronsUpDownIcon,
 	EllipsisIcon,
 	FileCodeIcon,
@@ -57,7 +56,12 @@ export function Switcher({ items, currentId, offset }: { items: SwitcherItem[]; 
 			>
 				<ChevronsUpDownIcon />
 			</PopoverTrigger>
-			<PopoverContent align="start" alignOffset={-offset} className="w-[280px] p-0" aria-label="Resources">
+			<PopoverContent
+				align="start"
+				alignOffset={-offset}
+				className="w-auto max-w-[340px] min-w-[220px] p-0"
+				aria-label="Resources"
+			>
 				<Command>
 					{sorted.length > SWITCHER_FILTER_FROM && (
 						<CommandInput compact placeholder="Filter resources" aria-label="Filter resources" />
@@ -68,7 +72,8 @@ export function Switcher({ items, currentId, offset }: { items: SwitcherItem[]; 
 							<CommandItem
 								key={it.id}
 								value={`${it.name} ${it.description}`}
-								className="h-auto min-h-9 py-1.5"
+								data-checked={it.id === currentId}
+								className="h-auto min-h-7.5 py-1 text-[13px]"
 								onSelect={() => {
 									setOpen(false);
 									void navigate(it.href);
@@ -79,7 +84,6 @@ export function Switcher({ items, currentId, offset }: { items: SwitcherItem[]; 
 									<span className="truncate">{it.name}</span>
 									{it.description !== "" && <span className="truncate text-[12px] text-fg3">{it.description}</span>}
 								</span>
-								{it.id === currentId && <CheckIcon aria-label="Current resource" className="size-3.5 text-fg3" />}
 							</CommandItem>
 						))}
 					</CommandList>

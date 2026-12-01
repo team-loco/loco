@@ -196,7 +196,7 @@ export function CronChart({
 									: Math.max(MIN_BAR_PX, (mark.durationMs / axis.maxMs) * PLOT_HEIGHT);
 							const selected = mark.id === selectedRunId;
 							return (
-								<Tooltip key={mark.id}>
+								<Tooltip key={mark.atMs}>
 									<TooltipTrigger
 										render={<button type="button" />}
 										data-slot="cron-bar"

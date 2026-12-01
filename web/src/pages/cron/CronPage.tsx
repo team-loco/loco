@@ -360,11 +360,7 @@ export function CronPage({
 									run={run}
 									kind="running"
 									showRegion={configured.length > 1}
-									next=""
 									nowMs={nowMs}
-									workspaceId={resource.workspaceId}
-									environmentId={envId}
-									resourceId={resource.id}
 									canWrite={canWrite}
 									canceling={actions.pending}
 									logsHref={incidentLogsHref(run)}
@@ -377,11 +373,7 @@ export function CronPage({
 									run={failed}
 									kind="failed"
 									showRegion={configured.length > 1}
-									next={paused ? "" : nextLabel}
 									nowMs={nowMs}
-									workspaceId={resource.workspaceId}
-									environmentId={envId}
-									resourceId={resource.id}
 									canWrite={canWrite}
 									canceling={actions.pending}
 									logsHref={incidentLogsHref(failed)}
