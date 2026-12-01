@@ -234,6 +234,17 @@ func TestDashboardUsesTheGatewayAPIHostname(t *testing.T) {
 
 func TestReleaseOverridesFollowCurrentFixtureInputs(t *testing.T) {
 	cfg := testConfig(t)
+	bin := t.TempDir()
+	if err := os.WriteFile(filepath.Join(bin, "kubectl"), []byte(`#!/bin/sh
+shift 4
+[ "$1 $2 $3 $4" = 'get node loco-cluster-local-2-control-plane -o' ] || exit 1
+[ "$5" = 'jsonpath={.status.nodeInfo.operatingSystem}/{.status.nodeInfo.architecture}' ] || exit 1
+printf '%s' "$TEST_NODE_PLATFORM"
+`), 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	t.Setenv("TEST_NODE_PLATFORM", "linux/arm64")
 	repo := operatorrepo.Repository{
 		Path:    filepath.Join(cfg.State, "repo"),
 		Cluster: localIdentity,
@@ -251,16 +262,25 @@ func TestReleaseOverridesFollowCurrentFixtureInputs(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := cfg.mergeValues(repo); err != nil {
+	if err := cfg.mergeValues(t.Context(), repo); err != nil {
 		t.Fatal(err)
 	}
+	data, err := os.ReadFile(repo.Values("loco-control-plane"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(data), "LOCO_TARGET_PLATFORM: linux/arm64") {
+		t.Fatalf("arm64 node API values:\n%s", data)
+	}
+	t.Log("arm64 node: LOCO_TARGET_PLATFORM: linux/arm64")
+	t.Setenv("TEST_NODE_PLATFORM", "linux/amd64")
 	cfg.PrivateEgress = `[{"cidr":"192.0.2.8/32","port":5000}]`
 	cfg.DexPort = "5856"
 	cfg.WebURL = "http://loco-dev-2.localhost:5374"
-	if err := cfg.mergeValues(repo); err != nil {
+	if err = cfg.mergeValues(t.Context(), repo); err != nil {
 		t.Fatal(err)
 	}
-	data, err := os.ReadFile(repo.Values("loco-worker"))
+	data, err = os.ReadFile(repo.Values("loco-worker"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -288,6 +308,10 @@ func TestReleaseOverridesFollowCurrentFixtureInputs(t *testing.T) {
 	}
 	if err = yaml.Unmarshal(data, &control); err != nil {
 		t.Fatal(err)
+	}
+	t.Logf("amd64 node: LOCO_TARGET_PLATFORM: %s", control.API.Env["LOCO_TARGET_PLATFORM"])
+	if control.API.Env["LOCO_TARGET_PLATFORM"] != "linux/amd64" {
+		t.Fatalf("target platform = %q", control.API.Env["LOCO_TARGET_PLATFORM"])
 	}
 	if control.API.Env["CUSTOM_VALUE"] != "retained" ||
 		!strings.Contains(control.API.Env["AUTH_ISSUERS"], ":5856/dex") ||
