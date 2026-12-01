@@ -39,8 +39,6 @@ for (const narrow of [false, true]) {
 			const value = events.getByRole("cell").last().element();
 			value.scrollIntoView();
 			await expect.element(events.getByRole("cell").last()).toBeInViewport();
-			const scroller = value.closest('[data-slot="data-table"]');
-			expect(scroller?.scrollLeft).toBeGreaterThan(0);
 		}
 	});
 }

@@ -1,6 +1,21 @@
 import { expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { DeploymentService } from "@gen/loco/deployment/v1/deployment_pb";
+import { EnvironmentService } from "@gen/loco/environment/v1/environment_pb";
+import { EventService } from "@gen/loco/event/v1/event_pb";
+import { ObservabilityService } from "@gen/loco/observability/v1/observability_pb";
+import { SecretService } from "@gen/loco/secret/v1/secret_pb";
+import { EntityType, Scope, TokenService } from "@gen/loco/token/v1/token_pb";
+import { DomainService } from "@gen/loco/domain/v1/domain_pb";
+import { CommandPaletteProvider } from "@/components/shell/CommandMenu";
+import { AuthProvider } from "@/auth/AuthProvider";
+import { ThemeProvider } from "@/lib/ThemeProvider";
+import { KeyboardShortcutsProvider } from "@/components/shell/KeyboardShortcuts";
+import { UserService } from "@gen/loco/user/v1/user_pb";
+import { WorkspaceService } from "@gen/loco/workspace/v1/workspace_pb";
+import { ContextProvider } from "@/context/ContextProvider";
+import { Resource } from "@/pages/Resource";
+import { renderApp } from "../fixture";
 import { ResourceService } from "@gen/loco/resource/v1/resource_pb";
 import { CHECK, DEFAULTS, EAST, WEST, renderSettings, settingsFixture } from "./settings-fixture";
 
@@ -135,28 +150,6 @@ test("a partial regional save names saved and failed regions, locks through relo
 	}
 });
 
-test("a saved command follows the returned snapshot and an open hostname edit stays locked until reload", async () => {
-	const fixture = settingsFixture({ publicAccess: true });
-	fixture.state.override.command = ["/other"];
-	const reload = fixture.api.hold<{ resource: typeof fixture.state.resource }>();
-	fixture.api.on(ResourceService, { getResource: async () => await reload.response });
-	await renderSettings(fixture);
-	await page.getByRole("button", { name: "Actions for web.apps.example.test", exact: true }).click();
-	await page.getByRole("menuitem", { name: "Edit hostname", exact: true }).click();
-	const hostname = field("Hostname for web.apps.example.test");
-	await expect.element(hostname).toBeEnabled();
-	await field("Command").fill("/serve");
-	await save().click();
-	await expect.poll(() => fixture.api.requests(ResourceService, "getResource")).toHaveLength(1);
-	await expect.element(hostname).toBeDisabled();
-	await expect.element(field("Command")).toBeDisabled();
-	await expect.element(toggle()).toBeDisabled();
-	reload.release({ resource: fixture.state.resource });
-	await expect.element(discard()).not.toBeInTheDocument();
-	await expect.element(field("Command")).toHaveValue("/other");
-	await expect.element(hostname).toBeEnabled();
-});
-
 test("toggling mixed health off and on preserves each region's check in a port-only save", async () => {
 	const fixture = settingsFixture({ regions: [WEST, EAST] });
 	const first = fixture.state.deployments[0]?.spec?.spec;
@@ -201,4 +194,83 @@ test("typing preserves description trailing spaces and command newlines", async 
 	await field("Command").click();
 	await userEvent.keyboard("/serve{Enter}");
 	await expect.element(field("Command")).toHaveValue("/serve\n");
+});
+
+test("the resource page keeps settings locked across tabs until its refresh reconciles the saved command", async () => {
+	const fixture = settingsFixture({ publicAccess: true });
+	fixture.state.override.command = ["/other"];
+	fixture.state.override.healthCheck = { ...CHECK, path: "/replacement" };
+	const reload = fixture.api.hold<{ resource: typeof fixture.state.resource }>();
+	let holdReload = false;
+	fixture.api
+		.on(UserService, { whoAmI: () => ({ user: { id: "user-1", email: "tester@example.test" } }) })
+		.on(WorkspaceService, {
+			getWorkspace: () => ({ workspace: { id: "ws-1", orgId: "org-1", name: "Shared", slug: "shared" } }),
+		})
+		.on(TokenService, { getScopes: () => ({ scopes: [{ entityType: EntityType.SYSTEM, scope: Scope.ADMIN }] }) })
+		.on(EnvironmentService, {
+			listEnvironments: () => ({
+				environments: [{ id: "env-1", workspaceId: "ws-1", slug: "production", name: "Production" }],
+			}),
+		})
+		.on(ResourceService, {
+			getResource: async () => {
+				if (holdReload) return await reload.response;
+				return { resource: fixture.state.resource };
+			},
+			listWorkspaceResources: () => ({ resources: [fixture.state.resource] }),
+			listResourceOutputs: () => ({ resources: [] }),
+		})
+		.on(DomainService, { listAppDomains: () => ({ appDomains: [] }) })
+		.on(SecretService, { listSecrets: () => ({ secrets: [] }) })
+		.on(EventService, { listEvents: () => ({ events: [] }) })
+		.on(ObservabilityService, { queryMetrics: () => ({}) })
+		.on(DeploymentService, { queryDeploymentBuckets: () => ({ buckets: [] }) });
+	await renderApp(
+		<AuthProvider>
+			<ThemeProvider>
+				<ContextProvider>
+					<KeyboardShortcutsProvider>
+						<CommandPaletteProvider>
+							<Resource />
+						</CommandPaletteProvider>
+					</KeyboardShortcutsProvider>
+				</ContextProvider>
+			</ThemeProvider>
+		</AuthProvider>,
+		{
+			api: fixture.api,
+			route: "/org/org-1/wks/ws-1/resource/res-1?env=production&tab=settings",
+			path: "/org/:orgId/wks/:workspaceId/resource/:resourceId",
+		},
+	);
+	await expect.element(toggle()).toBeChecked();
+	await page.getByRole("button", { name: "Actions for web.apps.example.test", exact: true }).click();
+	await page.getByRole("menuitem", { name: "Edit hostname", exact: true }).click();
+	const hostname = field("Hostname for web.apps.example.test");
+	await expect.element(hostname).toBeEnabled();
+	await field("Command").fill("/serve");
+	await toggle().click();
+	const reads = fixture.api.requests(ResourceService, "getResource").length;
+	holdReload = true;
+	await save().click();
+	await expect.poll(() => fixture.api.requests(ResourceService, "getResource").length).toBeGreaterThan(reads);
+	await expect.element(page.getByRole("button", { name: "Saving…", exact: true })).toBeDisabled();
+	await expect.element(hostname).toBeDisabled();
+	await expect.element(field("Command")).toBeDisabled();
+	await expect.element(toggle()).toBeDisabled();
+	await page.getByRole("button", { name: "Overview", exact: true }).click();
+	await page.getByRole("button", { name: "Resource settings", exact: true }).click();
+	await expect.element(page.getByRole("button", { name: "Saving…", exact: true })).toBeDisabled();
+	await expect.element(toggle()).toBeDisabled();
+	holdReload = false;
+	reload.release({ resource: fixture.state.resource });
+	await expect.element(discard()).not.toBeInTheDocument();
+	await expect.element(toggle()).toBeEnabled();
+	await expect.element(toggle()).toBeChecked();
+	await expect.element(field("Path")).toHaveValue("/replacement");
+	await expect.element(field("Command")).toHaveValue("/other");
+	expect(fixture.api.requests(DeploymentService, "createDeployment")).toMatchObject([
+		{ removeHealthCheck: true, spec: { spec: { case: "service", value: { command: ["/serve"] } } } },
+	]);
 });
