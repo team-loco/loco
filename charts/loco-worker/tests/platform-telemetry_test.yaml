@@ -242,3 +242,20 @@ tests:
       - notMatchRegex:
           path: data.relay
           pattern: 'resource\.attributes\["service\.name"\] == "clickhouse"'
+
+  - it: reads each collector's own metrics every collection interval
+    template: templates/collectors/collector-configs.yaml
+    set:
+      global.platformTelemetry.collectionInterval: 2m
+    asserts:
+      - matchRegex:
+          path: data.relay
+          pattern: 'interval: 120000\n'
+
+  - it: refuses a collection interval a metric reader cannot take
+    template: templates/collectors/collector-configs.yaml
+    set:
+      global.platformTelemetry.collectionInterval: 1h
+    asserts:
+      - failedTemplate:
+          errorPattern: 'collectionInterval "1h" must be whole seconds or minutes'
