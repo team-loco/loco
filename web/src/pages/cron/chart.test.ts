@@ -29,10 +29,20 @@ describe("bucketMarks", () => {
 			index: 12,
 			counts: create(CronRunCountsSchema, { failed: 1 }),
 			longestDuration: { seconds: 90n, nanos: 500_000_000 },
-			worstRun: create(CronRunSchema, { id: "r1", outcome: CronRunOutcome.FAILED }),
+			worstRun: create(CronRunSchema, {
+				id: "r1",
+				outcome: CronRunOutcome.FAILED,
+				startedAt: timestampFromMs(START + 12 * HOUR + 7 * 60_000),
+			}),
 		});
 		const [mark] = bucketMarks([bucket], 24, START, 24 * HOUR);
-		expect(mark).toMatchObject({ id: "r1", kind: "fail", durationMs: 90_500, atMs: START + 12.5 * HOUR });
+		expect(mark).toMatchObject({
+			id: "r1",
+			kind: "fail",
+			durationMs: 90_500,
+			atMs: START + 12.5 * HOUR,
+			runAtMs: START + 12 * HOUR + 7 * 60_000,
+		});
 	});
 
 	test("skips a bucket without a run", () => {

@@ -38,7 +38,7 @@ const MISSED_BAR_PX = 5;
 const LEGEND_ORDER: MarkKind[] = ["ok", "retry", "fail", "missed", "stopped", "active"];
 
 function markTip(mark: RunMark, pref: TimePreferences): string {
-	const when = formatDateTime(mark.atMs, false, false, pref);
+	const when = formatDateTime(mark.runAtMs, false, false, pref);
 	const runs = totalRuns(mark.counts);
 	if (runs > 1) {
 		return [

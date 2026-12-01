@@ -43,8 +43,8 @@ export function timelineTicks(
 			kind: mark.kind,
 			tip:
 				runs > 1
-					? [`${runs.toString()} runs around ${clock(mark.atMs)}`, ...countNotes(mark.counts)].join("\n")
-					: `${MARK_LABEL[mark.kind]}, ${clock(mark.atMs)}`,
+					? [`${runs.toString()} runs around ${clock(mark.runAtMs)}`, ...countNotes(mark.counts)].join("\n")
+					: `${MARK_LABEL[mark.kind]}, ${clock(mark.runAtMs)}`,
 		};
 	});
 	const future = upcoming.filter((t) => t > nowMs && t - nowMs <= WINDOW_MS);
@@ -60,7 +60,7 @@ export function timelineTicks(
 			})),
 		];
 	const nowHour = Math.floor(nowMs / HOUR_MS) * HOUR_MS;
-	for (let k = 0; k < 24; k++) {
+	for (let k = 0; k <= 24; k++) {
 		const start = nowHour + k * HOUR_MS;
 		const times = future.filter((t) => t >= start && t < start + HOUR_MS);
 		if (times.length === 0) continue;

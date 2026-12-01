@@ -1,5 +1,4 @@
 import { useQuery } from "@connectrpc/connect-query";
-import { useEffect, useRef } from "react";
 import { queryCronActivity } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
 
 import { msToTimestamp } from "@/lib/time";
@@ -23,8 +22,7 @@ export function useCronActivity({
 }) {
 	const endMs = Math.ceil(nowMs / MINUTE_MS) * MINUTE_MS;
 	const startMs = endMs - windowMs;
-	const identity = `${environmentId}/${windowMs}/${bucketCount}/${resourceIds.join(",")}`;
-	const shownIdentityRef = useRef(identity);
+	const scope = `${environmentId}/${windowMs.toString()}/${bucketCount.toString()}/${resourceIds.join(",")}`;
 	const query = useQuery(
 		queryCronActivity,
 		{
@@ -37,14 +35,11 @@ export function useCronActivity({
 		},
 		{
 			enabled: environmentId !== "" && resourceIds.length > 0,
+			meta: { scope },
 			// A new minute moves the window; another job or range never borrows the old data.
-			placeholderData: (previous) => (shownIdentityRef.current === identity ? previous : undefined),
+			placeholderData: (previous, previousQuery) => (previousQuery?.meta?.["scope"] === scope ? previous : undefined),
 			refetchInterval: ACTIVITY_POLL_MS,
 		},
 	);
-	const loaded = query.data !== undefined && !query.isPlaceholderData;
-	useEffect(() => {
-		if (loaded) shownIdentityRef.current = identity;
-	}, [loaded, identity]);
 	return { query, startMs };
 }

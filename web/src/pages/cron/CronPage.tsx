@@ -102,12 +102,12 @@ export function CronPage({
 	const pref = useTimePreferences();
 	const [titleWidth, measureTitle] = useWidth();
 	const { resourceLevel } = useMyScopes();
-	const [{ run: runId, env, tab, history, range }, setParams] = useQueryStates({
+	const [{ run: runId, env, tab, history, runs: runsRange }, setParams] = useQueryStates({
 		run: RUN_PARAMS.run,
 		env: parseAsString,
 		tab: parseAsStringLiteral(["overview", "settings"] as const).withDefault("overview"),
 		history: parseAsStringLiteral(HISTORY).withDefault("runs"),
-		range: parseAsStringLiteral(RANGES.map((r) => r.value)),
+		runs: parseAsStringLiteral(RANGES.map((r) => r.value)),
 	});
 	const [modal, setModal] = useState<Modal | null>(null);
 	const [settingsOpened, setSettingsOpened] = useState(tab === "settings");
@@ -192,7 +192,7 @@ export function CronPage({
 	const canAct = canWrite && !actions.pending && environmentId !== undefined;
 	const writeHint = canWrite ? undefined : NEEDS_WRITE;
 	const snapshot = cronSnapshot(environment);
-	const chartRange = range ?? DEFAULT_RANGE;
+	const chartRange = runsRange ?? DEFAULT_RANGE;
 	const rangeMs = RANGES.find((r) => r.value === chartRange)?.ms ?? 0;
 	const { query: activityQuery, startMs } = useCronActivity({
 		environmentId: envId,
@@ -430,7 +430,7 @@ export function CronPage({
 								error={activityQuery.error}
 								onRetry={activityQuery.refetch}
 								range={chartRange}
-								onRange={(next) => void setParams({ range: next })}
+								onRange={(next) => void setParams({ runs: next })}
 								startMs={startMs}
 								selectedRunId={runId}
 								firstRun={nextLabel}

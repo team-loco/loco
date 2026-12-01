@@ -41,6 +41,11 @@ describe("timelineTicks", () => {
 		});
 	});
 
+	test("names a single run by when it began, not by its bucket's middle", () => {
+		const [tick] = timelineTicks([bucket(100, CronRunOutcome.FAILED)], 200, [], NOW, clock);
+		expect(tick?.tip).toBe("Failed, 12:30");
+	});
+
 	test("counts the runs a bucket stands for", () => {
 		const [tick] = timelineTicks([bucket(10, CronRunOutcome.FAILED, 3)], 200, [], NOW, clock);
 		expect(tick?.tip).toContain("3 runs around");
@@ -51,10 +56,13 @@ describe("timelineTicks", () => {
 		expect(timelineTicks([], 200, [NOW + 30 * HOUR], NOW, clock)).toEqual([]);
 	});
 
-	test("groups a busy schedule by hour", () => {
-		const times = Array.from({ length: 80 }, (_, i) => NOW + (i + 1) * 5 * 60_000);
+	test("groups a busy schedule by hour through the final partial hour", () => {
+		const times = Array.from({ length: 288 }, (_, i) => NOW + (i + 1) * 5 * 60_000);
 		const ticks = timelineTicks([], 200, times, NOW, clock);
-		expect(ticks.length).toBeLessThanOrEqual(24);
 		expect(ticks.every((t) => t.kind === "future" && t.width !== undefined)).toBe(true);
+		expect(ticks).toHaveLength(25);
+		const last = ticks.at(-1);
+		expect(last?.tip).toBe("Scheduled 12:00, 12:05, 12:10, 12:15, 12:20, 12:25, 12:30");
+		expect((last?.left ?? 0) + (last?.width ?? 0)).toBeCloseTo(100, 5);
 	});
 });

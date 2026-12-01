@@ -68,7 +68,10 @@ export function runAtMs(run: CronRun): number {
 export interface RunMark {
 	/** The run a click opens. */
 	id: string;
+	/** Where the bar sits: the middle of its slice of the window. */
 	atMs: number;
+	/** When the bar's run began, for tooltips; for a bar of several runs, the worst one's. */
+	runAtMs: number;
 	durationMs: number;
 	kind: MarkKind;
 	/** The runs the bar stands for. */
@@ -94,6 +97,7 @@ export function bucketMarks(
 			{
 				id: run.id,
 				atMs: startMs + ((bucket.index + 0.5) / bucketCount) * windowMs,
+				runAtMs: runAtMs(run),
 				durationMs: durationToMs(bucket.longestDuration),
 				kind: runKind(run),
 				counts: bucket.counts,
