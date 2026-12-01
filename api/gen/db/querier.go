@@ -223,7 +223,7 @@ type Querier interface {
 	// has deleted or would delete; at a tie it skips, since pruning may have kept another region's run. A still_running time names the run whose Job was still going, when that
 	// run is saved. Returns, per reason, the first and last new time and how many there are.
 	InsertMissedCronRuns(ctx context.Context, arg InsertMissedCronRunsParams) ([]InsertMissedCronRunsRow, error)
-	IsBuildDigestLive(ctx context.Context, arg IsBuildDigestLiveParams) (bool, error)
+	IsBuildDigestLive(ctx context.Context, arg IsBuildDigestLiveParams) (IsBuildDigestLiveRow, error)
 	IsLiveRegion(ctx context.Context, region string) (bool, error)
 	IsOrgMember(ctx context.Context, arg IsOrgMemberParams) (bool, error)
 	IsOrgMemberEmail(ctx context.Context, arg IsOrgMemberEmailParams) (bool, error)

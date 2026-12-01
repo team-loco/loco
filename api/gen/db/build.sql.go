@@ -504,12 +504,17 @@ func (q *Queries) GetBuildTraceparent(ctx context.Context, id uuid.UUID) (*strin
 
 const isBuildDigestLive = `-- name: IsBuildDigestLive :one
 SELECT EXISTS (
-  SELECT 1 FROM builds
-  WHERE resource_id = $1
-    AND status = 'succeeded'
-    AND image_deletion_started_at IS NULL
-    AND $2::text IN (image_digest, cache_digest)
-)
+  SELECT 1 FROM builds b
+  WHERE b.resource_id = $1
+    AND b.status IN ('awaiting_upload', 'queued', 'running')
+) AS building,
+EXISTS (
+  SELECT 1 FROM builds b
+  WHERE b.resource_id = $1
+    AND b.status = 'succeeded'
+    AND b.image_deletion_started_at IS NULL
+    AND $2::text IN (b.image_digest, b.cache_digest)
+) AS in_use
 `
 
 type IsBuildDigestLiveParams struct {
@@ -517,11 +522,16 @@ type IsBuildDigestLiveParams struct {
 	Digest     string    `json:"digest"`
 }
 
-func (q *Queries) IsBuildDigestLive(ctx context.Context, arg IsBuildDigestLiveParams) (bool, error) {
+type IsBuildDigestLiveRow struct {
+	Building bool `json:"building"`
+	InUse    bool `json:"inUse"`
+}
+
+func (q *Queries) IsBuildDigestLive(ctx context.Context, arg IsBuildDigestLiveParams) (IsBuildDigestLiveRow, error) {
 	row := q.db.QueryRow(ctx, isBuildDigestLive, arg.ResourceID, arg.Digest)
-	var exists bool
-	err := row.Scan(&exists)
-	return exists, err
+	var i IsBuildDigestLiveRow
+	err := row.Scan(&i.Building, &i.InUse)
+	return i, err
 }
 
 const listActiveBuildSourceKeys = `-- name: ListActiveBuildSourceKeys :many

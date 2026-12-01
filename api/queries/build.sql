@@ -315,12 +315,17 @@ WHERE id = sqlc.arg(build_id);
 
 -- name: IsBuildDigestLive :one
 SELECT EXISTS (
-  SELECT 1 FROM builds
-  WHERE resource_id = sqlc.arg(resource_id)
-    AND status = 'succeeded'
-    AND image_deletion_started_at IS NULL
-    AND sqlc.arg(digest)::text IN (image_digest, cache_digest)
-);
+  SELECT 1 FROM builds b
+  WHERE b.resource_id = sqlc.arg(resource_id)
+    AND b.status IN ('awaiting_upload', 'queued', 'running')
+) AS building,
+EXISTS (
+  SELECT 1 FROM builds b
+  WHERE b.resource_id = sqlc.arg(resource_id)
+    AND b.status = 'succeeded'
+    AND b.image_deletion_started_at IS NULL
+    AND sqlc.arg(digest)::text IN (b.image_digest, b.cache_digest)
+) AS in_use;
 
 -- name: ListLatestSucceededBuildsForResources :many
 SELECT DISTINCT ON (resource_id) id, resource_id, dockerfile_path, context FROM builds

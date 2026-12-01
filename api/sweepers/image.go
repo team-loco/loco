@@ -178,12 +178,20 @@ func (s *ImageSweeper) deleteBuildImage(ctx context.Context, buildID uuid.UUID) 
 		return false, err
 	}
 	if marked.CacheDigest != nil && *marked.CacheDigest != marked.ImageDigest {
-		if _, cacheErr := s.deleteUnusedManifest(ctx, marked.ResourceID, path, *marked.CacheDigest); cacheErr != nil {
+		result, cacheErr := s.deleteUnusedManifest(ctx, marked.ResourceID, path, *marked.CacheDigest)
+		if cacheErr != nil {
 			return false, fmt.Errorf("delete cache: %w", cacheErr)
 		}
+		if result == manifestDeferred {
+			return false, nil
+		}
 	}
-	if _, imageErr := s.deleteUnusedManifest(ctx, marked.ResourceID, path, marked.ImageDigest); imageErr != nil {
+	result, imageErr := s.deleteUnusedManifest(ctx, marked.ResourceID, path, marked.ImageDigest)
+	if imageErr != nil {
 		return false, fmt.Errorf("delete image: %w", imageErr)
+	}
+	if result == manifestDeferred {
+		return false, nil
 	}
 	err = pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
 		qtx := genDb.New(tx)
@@ -200,13 +208,21 @@ func (s *ImageSweeper) deleteBuildImage(ctx context.Context, buildID uuid.UUID) 
 	return err == nil, err
 }
 
-// deleteUnusedManifest deletes digest unless a live build uses it, under the lock a build's success takes.
+type manifestDeleteResult int
+
+const (
+	manifestKept manifestDeleteResult = iota
+	manifestDeleted
+	manifestDeferred
+)
+
+// deleteUnusedManifest checks build liveness under the lock a build's success takes.
 func (s *ImageSweeper) deleteUnusedManifest(
 	ctx context.Context,
 	resourceID uuid.UUID,
 	path, digest string,
-) (bool, error) {
-	deleted := false
+) (manifestDeleteResult, error) {
+	result := manifestKept
 	err := pgx.BeginTxFunc(ctx, s.db, pgx.TxOptions{IsoLevel: pgx.ReadCommitted}, func(tx pgx.Tx) error {
 		qtx := genDb.New(tx)
 		if err := qtx.LockResourceDigests(ctx, genDb.LockResourceDigestsParams{
@@ -219,7 +235,11 @@ func (s *ImageSweeper) deleteUnusedManifest(
 		if err != nil {
 			return fmt.Errorf("check digest use: %w", err)
 		}
-		if live {
+		if live.Building {
+			result = manifestDeferred
+			return nil
+		}
+		if live.InUse {
 			return nil
 		}
 		// A short deadline bounds how long a build's success waits for the registry.
@@ -228,10 +248,10 @@ func (s *ImageSweeper) deleteUnusedManifest(
 		if err := s.registry.DeleteManifest(deleteCtx, path, digest); err != nil {
 			return err
 		}
-		deleted = true
+		result = manifestDeleted
 		return nil
 	})
-	return deleted, err
+	return result, err
 }
 
 func (s *ImageSweeper) sweepRepositories(ctx context.Context, result *ImageSweepResult) error {
@@ -440,5 +460,6 @@ func (s *ImageSweeper) deleteTag(ctx context.Context, tag buildTag) (bool, error
 	if err != nil {
 		return false, err
 	}
-	return s.deleteUnusedManifest(ctx, tag.resourceID, tag.path, digest)
+	result, err := s.deleteUnusedManifest(ctx, tag.resourceID, tag.path, digest)
+	return result == manifestDeleted, err
 }

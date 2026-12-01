@@ -340,6 +340,41 @@ func TestImageSweepKeepsTheNewestBuilds(t *testing.T) {
 	}
 }
 
+func TestImageSweepPausesForActiveBuilds(t *testing.T) {
+	t.Parallel()
+	for _, status := range []genDb.BuildStatus{
+		genDb.BuildStatusAwaitingUpload, genDb.BuildStatusQueued, genDb.BuildStatusRunning,
+	} {
+		t.Run(string(status), func(t *testing.T) {
+			t.Parallel()
+			f := newImageSweepFixture(t, 1)
+			f.now = f.now.Add(-24 * time.Hour)
+			old := f.succeeded(t)
+			newest := f.succeeded(t)
+			active := f.unfinishedBuild(t, status, nil)
+
+			if result := f.sweep(t); result.ImagesDeleted != 0 {
+				t.Fatalf("deleted %d images during %s build, want 0", result.ImagesDeleted, status)
+			}
+			if deleted, err := f.sweeper.deleteBuildImage(f.ctx, uuid.MustParse(old.id)); err != nil || deleted {
+				t.Fatalf("per-build deletion = %v, %v, want false, nil", deleted, err)
+			}
+			f.wantKept(t, old, newest)
+
+			if _, err := f.pool.Exec(f.ctx, `
+UPDATE builds SET status = 'succeeded', finished_at = NOW(), image_digest = $2, cache_digest = $3
+WHERE id = $1`, active.id, active.image, active.cache); err != nil {
+				t.Fatal(err)
+			}
+			if result := f.sweep(t); result.ImagesDeleted != 2 {
+				t.Fatalf("deleted %d images after build finished, want 2", result.ImagesDeleted)
+			}
+			f.wantDeleted(t, old, newest)
+			f.wantKept(t, sweptBuild{id: active.id.String(), image: active.image, cache: active.cache})
+		})
+	}
+}
+
 func TestImageSweepKeepsImagesInUse(t *testing.T) {
 	t.Parallel()
 	f := newImageSweepFixture(t, 1)
@@ -618,7 +653,6 @@ func TestImageSweepDeletesTagsOfUnfinishedBuilds(t *testing.T) {
 	failed := f.unfinishedBuild(t, genDb.BuildStatusFailed, &old)
 	canceled := f.unfinishedBuild(t, genDb.BuildStatusCanceled, &old)
 	recentlyCanceled := f.unfinishedBuild(t, genDb.BuildStatusCanceled, &recent)
-	running := f.unfinishedBuild(t, genDb.BuildStatusRunning, nil)
 	vanished := f.tagBuild(uuidV7At(t, old))
 	vanishedRecently := f.tagBuild(uuidV7At(t, recent))
 
@@ -641,13 +675,74 @@ VALUES ('linux/amd64', $1, $2, $3, 'failed', 'upload', $4, 10, 'Dockerfile', $5,
 		t.Fatalf("deleted %d stale tags, want 6", result.StaleTags)
 	}
 	f.wantTagsGone(t, failed, canceled, vanished)
-	f.wantTagsKept(t, recentlyCanceled, running, vanishedRecently)
+	f.wantTagsKept(t, recentlyCanceled, vanishedRecently)
 	f.wantKept(t, kept)
 	if !f.registry.hasTag(f.repoPath, sharedTag) {
 		t.Fatal("a failed build's tag that shares a kept build's digest was deleted")
 	}
 	if !f.registry.hasTag(f.repoPath, "latest") {
 		t.Fatal("a tag outside the build tag layout was deleted")
+	}
+}
+
+func TestImageSweepKeepsStaleTagsDuringBuild(t *testing.T) {
+	t.Parallel()
+	f := newImageSweepFixture(t, 1)
+	old := time.Now().Add(-testTagOld)
+	failed := f.unfinishedBuild(t, genDb.BuildStatusFailed, &old)
+	running := f.unfinishedBuild(t, genDb.BuildStatusRunning, nil)
+	f.registry.tag(f.repoPath, locoControllerV1.BuildImageTagPrefix+running.id.String(), failed.image)
+
+	if result := f.sweep(t); result.StaleTags != 0 {
+		t.Fatalf("deleted %d stale tags during build, want 0", result.StaleTags)
+	}
+	f.wantTagsKept(t, failed, running)
+	if len(f.registry.deleted) != 0 {
+		t.Fatalf("registry deletes = %v, want none", f.registry.deleted)
+	}
+}
+
+func TestImageSweepDefersReservedDeletionDuringBuild(t *testing.T) {
+	t.Parallel()
+	for _, cache := range []bool{false, true} {
+		t.Run(fmt.Sprintf("cache=%t", cache), func(t *testing.T) {
+			t.Parallel()
+			f := newImageSweepFixture(t, 1)
+			image := fakeDigest("aaaa", 0)
+			cacheDigest := image
+			if cache {
+				cacheDigest = fakeDigest("cccc", 0)
+			}
+			old := f.succeededWith(t, image, cacheDigest)
+			newest := f.succeeded(t)
+			f.registry.deleteFails[old.cache] = 1
+			f.sweep(t)
+			running := f.unfinishedBuild(t, genDb.BuildStatusRunning, nil)
+			if result := f.sweep(t); result.ImagesDeleted != 0 {
+				t.Fatalf("deleted %d images during build, want 0", result.ImagesDeleted)
+			}
+			build := f.build(t, uuid.MustParse(old.id))
+			if build.ImageDeletionStartedAt == nil || build.ImageDeletedAt != nil {
+				t.Fatal("deferred deletion must remain reserved and unconfirmed")
+			}
+			f.wantKept(t, old, newest)
+			if len(f.registry.deleted) != 0 {
+				t.Fatalf("registry deletes = %v, want none", f.registry.deleted)
+			}
+
+			if _, err := f.pool.Exec(
+				f.ctx,
+				`UPDATE builds SET status = 'failed', finished_at = NOW() WHERE id = $1`,
+				running.id,
+			); err != nil {
+				t.Fatal(err)
+			}
+			if result := f.sweep(t); result.ImagesDeleted != 1 {
+				t.Fatalf("deleted %d images after build finished, want 1", result.ImagesDeleted)
+			}
+			f.wantDeleted(t, old)
+			f.wantKept(t, newest)
+		})
 	}
 }
 
@@ -693,6 +788,9 @@ func TestImageSweepKeepsADigestARebuildRecordsMidSweep(t *testing.T) {
 			f.registry.tag(f.repoPath, locoControllerV1.BuildCacheTagPrefix+rebuild.id.String(), cache)
 
 			f.sweepWhileBuildSucceeds(t, rebuild.id, image, cache)
+			if !c.retry && !f.imageDeleted(t, old) {
+				t.Fatal("deletion sharing a succeeded build's digest must finish")
+			}
 			if !f.registry.has(f.repoPath, shared) {
 				t.Fatal("the sweep deleted the digest a rebuild recorded during the sweep")
 			}

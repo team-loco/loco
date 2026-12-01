@@ -97,7 +97,7 @@ const (
 	defaultRegistryTimeout           = 30 * time.Second
 	defaultImageRetention            = 5
 	imageRetentionDisabled           = 0
-	defaultImageSweepInterval        = 10 * time.Minute
+	defaultImageSweepInterval        = 6 * time.Hour
 	defaultImageSweepBuildBatch      = 100
 	defaultImageSweepRepositoryBatch = 100
 	defaultImageSweepTagBatch        = 100
