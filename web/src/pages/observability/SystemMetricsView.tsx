@@ -17,15 +17,7 @@ import { seriesColor, useObs, useObsNow } from "./context";
 import { MetricChart, type ChartSeries, type PinAction } from "./MetricChart";
 import { ObsHero } from "./ObsEmpty";
 import { QueryBar, type ValueCounts } from "./QueryBar";
-import {
-	namedSeries,
-	scopes,
-	SYSTEM_GROUPS,
-	TOP_GROUPS,
-	visibleGroups,
-	type SystemChart,
-	type SystemSplit,
-} from "./system-metrics";
+import { namedSeries, scopes, SYSTEM_GROUPS, TOP_GROUPS, visibleGroups, type SystemChart } from "./system-metrics";
 import { ViewHeader } from "./ViewHeader";
 
 const NOW_TICK_MS = 60_000;
@@ -83,9 +75,11 @@ export function SystemMetricsView() {
 		),
 	});
 	const resultsOf = (index: number) => results.slice(index * scoped.length, (index + 1) * scoped.length);
-	const seriesOf = (index: number, split: SystemSplit): ChartSeries[] => {
+	const seriesOf = (index: number): ChartSeries[] => {
+		const entry = charts[index];
+		if (entry === undefined) return [];
 		const data = resultsOf(index).map((r) => r.data ?? []);
-		return namedSeries(data, split, clusterNames).map(({ key, name, series }, i) => ({
+		return namedSeries(data, entry.group.split, clusterNames).map(({ key, name, series }, i) => ({
 			key,
 			name,
 			color: seriesColor(i),
@@ -134,8 +128,8 @@ export function SystemMetricsView() {
 		);
 	}
 
-	const card = (chart: SystemChart, split: SystemSplit, index: number) => {
-		const series = seriesOf(index, split);
+	const card = (chart: SystemChart, index: number) => {
+		const series = seriesOf(index);
 		const chartResults = resultsOf(index);
 		const failed = chartResults.find((r) => r.error !== null && !r.isFetching)?.error ?? null;
 		const loading = failed === null && chartResults.some((r) => r.isLoading);
@@ -191,7 +185,7 @@ export function SystemMetricsView() {
 			{groups.map((group) => (
 				<Section key={group.key} title={group.title} card={false}>
 					<div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
-						{charts.flatMap((c, index) => (c.group === group ? [card(c.chart, group.split, index)] : []))}
+						{charts.flatMap((c, index) => (c.group === group ? [card(c.chart, index)] : []))}
 					</div>
 				</Section>
 			))}

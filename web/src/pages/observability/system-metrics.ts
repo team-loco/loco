@@ -126,11 +126,7 @@ export function scopes(tokens: Token[], knownRegions: string[]): SystemScope[] {
 const CONTROL_PLANE = "control-plane";
 
 /** The name a split line shows: the cluster's name, the pod's name, or the rest folded together. */
-export function seriesName(
-	series: MetricSeries,
-	split: SystemSplit,
-	clusterNames: ReadonlyMap<string, string>,
-): string {
+function seriesName(series: MetricSeries, split: SystemSplit, clusterNames: ReadonlyMap<string, string>): string {
 	if (split === MetricGroup.POD) return series.rest ? "Other pods" : (series.labels["k8s.pod.name"] ?? "");
 	if (series.rest) return "Other clusters";
 	const id = series.labels["loco.cluster.id"] ?? "";
