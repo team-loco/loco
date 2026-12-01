@@ -1,7 +1,7 @@
 import { CronMissedReason, CronRunOutcome, CronRunTrigger, type CronRun } from "@gen/loco/deployment/v1/cron_pb";
 
 import { principalLabel } from "@/lib/deployment-utils";
-import { maybeTsMs, shortDurationLabel } from "@/lib/time";
+import { formatDateTime, formatWeekdayDate, maybeTsMs, shortDurationLabel, type TimePreferences } from "@/lib/time";
 import { formatShortId } from "@/lib/utils";
 import { queryStr, quoteValue } from "@/pages/observability/query";
 
@@ -36,6 +36,11 @@ export function durationLabel(ms: number): string {
 	const minutes = Math.floor(seconds / 60);
 	if (minutes < 60) return `${minutes.toString()}m ${(seconds % 60).toString().padStart(2, "0")}s`;
 	return `${Math.floor(minutes / 60).toString()}h ${(minutes % 60).toString().padStart(2, "0")}m`;
+}
+
+/** A time with its weekday: "Tue Dec 1, 02:00". */
+export function weekdayDateTime(ms: number, pref: TimePreferences): string {
+	return `${formatWeekdayDate(ms, pref).split(",")[0] ?? ""} ${formatDateTime(ms, false, false, pref)}`;
 }
 
 /** "in 5m" for a time ahead, "5m ago" for one behind. */

@@ -47,6 +47,7 @@ import { configuredCron, describeSchedule } from "@/lib/cron";
 import { deploymentImage, deploymentRegions, getCronSpec, principalLabel } from "@/lib/deployment-utils";
 import { windowValues } from "@/lib/obs-time";
 import { toastConnectError } from "@/lib/error-handler";
+import { splitImage } from "@/lib/image";
 import { useEnvironments } from "@/hooks/useEnvironment";
 import { environmentStatus } from "@/lib/resource-status";
 import { buildLogsPath, observabilityPath, resourcesPath, withEnv } from "@/lib/routes";
@@ -407,6 +408,8 @@ export function CronPage({
 							<CronSchedule
 								schedule={schedule}
 								timeZone={timeZone}
+								image={splitImage(runningImage).reference || runningImage}
+								command={[...(version?.command ?? []), ...(version?.args ?? [])].join(" ")}
 								regions={configured}
 								paused={paused}
 								last={last}

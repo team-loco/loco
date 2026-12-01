@@ -20,7 +20,7 @@ export function CronRegions({
 	onOpenRun: (runId: string) => void;
 }) {
 	const pref = useTimePreferences();
-	if (regions.length === 0) return null;
+	if (regions.length < 2) return null;
 	return (
 		<Section title="Regions">
 			<ul aria-label="Regions" className="m-0 flex list-none flex-col p-0">

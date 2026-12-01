@@ -1,6 +1,7 @@
 import { useQuery } from "@connectrpc/connect-query";
 import { keepPreviousData } from "@tanstack/react-query";
 import { GlobeIcon, SearchXIcon } from "lucide-react";
+import { useState } from "react";
 import { functionalUpdate } from "@tanstack/react-table";
 import { parseAsString, parseAsStringLiteral, useQueryStates } from "nuqs";
 import type { CronRun } from "@gen/loco/deployment/v1/cron_pb";
@@ -23,14 +24,23 @@ import { useLayout } from "@/lib/layout";
 import { formatShortId, cn } from "@/lib/utils";
 import { useShownPage } from "@/hooks/useTokenPage";
 import { pageTokensParser, tokenPageLabel, tokenPager } from "@/lib/paging";
-import { agoLabel, formatDateTime, maybeTsMs } from "@/lib/time";
+import { agoLabel, maybeTsMs } from "@/lib/time";
 import { useTimePreferences } from "@/lib/use-time-preferences";
 
 import { parseVisibility, type Visibility } from "@/pages/resource/BuildsTable";
 import { OutcomeBadge } from "./OutcomeBadge";
-import { ALL, OUTCOME_FILTERS, durationLabel, filterOutcomes, runDurationMs, triggerLabel } from "./runs";
+import {
+	ALL,
+	OUTCOME_FILTERS,
+	durationLabel,
+	filterOutcomes,
+	runDurationMs,
+	triggerLabel,
+	weekdayDateTime,
+} from "./runs";
 
-const PAGE_SIZE = 25;
+const PAGE_SIZES = [25, 50, 100];
+const DEFAULT_PAGE_SIZE = 25;
 const RUNS_POLL_MS = 10_000;
 
 export const RUN_PARAMS = {
@@ -40,18 +50,15 @@ export const RUN_PARAMS = {
 	runPage: pageTokensParser,
 };
 
-/** The columns the table shows when the viewer has not chosen; Region joins them when the job runs in several regions. */
-const HIDDEN_RUN_COLUMNS = ["region", "scheduled", "finished", "version"];
+/** The columns the table hides until the viewer adds them. */
+const HIDDEN_RUN_COLUMNS = ["scheduled", "finished", "version"];
 
 function timeCell(ms: number | undefined, nowMs: number, pref: ReturnType<typeof useTimePreferences>) {
 	return (
-		<div className="flex min-w-0 flex-col gap-0.5">
-			<CellText
-				text={ms === undefined ? "—" : formatDateTime(ms, true, false, pref)}
-				className="font-mono text-[12.5px]"
-			/>
-			<CellText text={ms === undefined ? "" : agoLabel(ms, nowMs)} className="text-[12px] text-fg3" />
-		</div>
+		<CellText
+			text={ms === undefined ? "—" : `${weekdayDateTime(ms, pref)}, ${agoLabel(ms, nowMs)}`}
+			className="font-mono text-[12.5px]"
+		/>
 	);
 }
 
@@ -66,7 +73,7 @@ function columns(nowMs: number, pref: ReturnType<typeof useTimePreferences>): Da
 		},
 		{
 			id: "outcome",
-			header: "Result",
+			header: "Status",
 			size: 120,
 			meta: { fit: true },
 			cell: ({ row }) => <OutcomeBadge outcome={row.original.outcome} />,
@@ -175,7 +182,8 @@ export function CronRuns({
 	const [state, setState] = useQueryStates(RUN_PARAMS, { history: "replace" });
 	const shownRegion = regions.includes(state.runRegion) ? state.runRegion : ALL;
 	const region = shownRegion === ALL ? "" : shownRegion;
-	const request = { resourceId, environmentId, region, outcomes: filterOutcomes(state.outcome), pageSize: PAGE_SIZE };
+	const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
+	const request = { resourceId, environmentId, region, outcomes: filterOutcomes(state.outcome), pageSize };
 	const listed = useQuery(
 		listCronRuns,
 		{ ...request, pageToken: state.runPage.at(-1) ?? "" },
@@ -185,13 +193,12 @@ export function CronRuns({
 	const runs = listed.data?.runs ?? [];
 	const shown = useShownPage(
 		pager.page,
-		tokenPageLabel(pager.page, PAGE_SIZE, runs.length, undefined),
+		tokenPageLabel(pager.page, pageSize, runs.length, undefined),
 		listed.isPlaceholderData,
 	);
 	const [shownColumns, setShownColumns] = useLayout("tables.cron.runs", parseVisibility);
 	const columnVisibility: Visibility = {
 		...Object.fromEntries(HIDDEN_RUN_COLUMNS.map((id) => [id, false])),
-		region: regions.length > 1,
 		...shownColumns,
 	};
 	const table = useDataTable("cron-runs", {
@@ -257,7 +264,17 @@ export function CronRuns({
 							</EmptyState>
 						}
 					/>
-					<Pager {...pager} {...shown} total={runs.length} pageSizes={[PAGE_SIZE]} pageSize={PAGE_SIZE} />
+					<Pager
+						{...pager}
+						{...shown}
+						total={runs.length}
+						pageSizes={PAGE_SIZES}
+						pageSize={pageSize}
+						onPageSize={(size) => {
+							setPageSize(size);
+							void setState({ runPage: null });
+						}}
+					/>
 				</>
 			) : (
 				<ErrorState error={listed.error} what="runs" rpc={listCronRuns} onRetry={listed.refetch} />
