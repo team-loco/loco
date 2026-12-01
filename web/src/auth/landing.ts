@@ -20,10 +20,7 @@ export async function landingPath(
 	queryClient: QueryClient,
 	next: string | null,
 ): Promise<string> {
-	const { user } = await queryClient.query({
-		...createQueryOptions(whoAmI, {}, { transport }),
-		meta: { persist: false },
-	});
+	const { user } = await queryClient.query(createQueryOptions(whoAmI, {}, { transport }));
 	if (user === undefined) throw new Error("Your account could not be loaded");
 
 	const orgs = await callUnaryMethod(transport, listUserOrgs, { userId: user.id, createIfMissing: true });

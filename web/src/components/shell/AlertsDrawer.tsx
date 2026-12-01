@@ -417,7 +417,6 @@ export function AlertsDrawer() {
 			// Closed, the drawer reads deployments only after a deployment event, and polls only while one is in flight.
 			enabled: (open || heard) && activeWorkspaceId !== null && active !== undefined,
 			placeholderData: keepPreviousData,
-			meta: { persist: false },
 			refetchInterval: (q) =>
 				(q.state.data?.deployments ?? []).some((d) => isInFlight(d.status)) ? POLL_MS : open ? IDLE_POLL_MS : false,
 		},

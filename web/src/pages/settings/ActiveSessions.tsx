@@ -33,10 +33,7 @@ export function ActiveSessions() {
 	const transport = useTransport();
 	const queryClient = useQueryClient();
 	const options = createQueryOptions(listSessions, {}, { transport });
-	const sessions = useQuery({
-		...options,
-		meta: { persist: false },
-	});
+	const sessions = useQuery(options);
 	const nowMs = useNow(60_000).getTime();
 	const [asking, setAsking] = useState<string | null>(null);
 	const [loggingOut, setLoggingOut] = useState(false);

@@ -6,7 +6,6 @@ import { whoAmI } from "@gen/loco/user/v1/user-UserService_connectquery";
 import type { ClaimedOrg, User } from "@gen/loco/user/v1/user_pb";
 
 import { toastConnectError } from "@/lib/error-handler";
-import { removeStorage } from "@/lib/storage";
 
 import { signOut, unauthenticated } from "./connect-transport";
 import { getClaimedOrgs, setClaimedOrgs, subscribeClaimedOrgs } from "./claimed";
@@ -27,18 +26,9 @@ interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType | null>(null);
 
-export const QUERY_CACHE_KEY = "loco:query-cache:v1";
-
 export function AuthProvider({ children }: { children: ReactNode }) {
 	const { pathname } = useLocation();
-	const { data, isPending, error } = useQuery(
-		whoAmI,
-		{},
-		{
-			enabled: pathname !== "/auth/callback",
-			meta: { persist: false },
-		},
-	);
+	const { data, isPending, error } = useQuery(whoAmI, {}, { enabled: pathname !== "/auth/callback" });
 	const queryClient = useQueryClient();
 	const [signInHeld, setSignInHeld] = useState(false);
 	const claimedOrgs = useSyncExternalStore(subscribeClaimedOrgs, getClaimedOrgs);
@@ -55,7 +45,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 			return;
 		}
 		queryClient.clear();
-		removeStorage(QUERY_CACHE_KEY);
 		window.location.replace("/");
 	};
 

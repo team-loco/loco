@@ -1,4 +1,4 @@
-import { AuthProvider, QUERY_CACHE_KEY } from "@/auth/AuthProvider";
+import { AuthProvider } from "@/auth/AuthProvider";
 import { PageTitle } from "@/components/PageTitle";
 import { ProtectedRoute } from "@/components/ProtectedRoute";
 import { PageLoading } from "@/components/design/Page";
@@ -16,9 +16,7 @@ import { listEnvironments } from "@gen/loco/environment/v1/environment-Environme
 import { getScopes } from "@gen/loco/token/v1/token-TokenService_connectquery";
 import { whoAmI } from "@gen/loco/user/v1/user-UserService_connectquery";
 import { listOrgWorkspaces } from "@gen/loco/workspace/v1/workspace-WorkspaceService_connectquery";
-import { createAsyncStoragePersister } from "@tanstack/query-async-storage-persister";
-import { defaultShouldDehydrateQuery, QueryClient } from "@tanstack/react-query";
-import { PersistQueryClientProvider, type AsyncStorage } from "@tanstack/react-query-persist-client";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { lazy, Suspense } from "react";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { AppLoaderProvider, AppLoading } from "@/context/AppLoader";
@@ -45,8 +43,6 @@ import {
 	settingsPath,
 	SYSTEM_OBSERVABILITY_VIEWS,
 } from "@/lib/routes";
-// eslint-disable-next-line no-restricted-imports -- the query cache persister reads outside render
-import { readStorage, removeStorage, writeStorage } from "@/lib/storage";
 
 import { SHARED_STALE_MS } from "@/lib/query-policy";
 import { pageImporters } from "@/lib/lazy-pages";
@@ -103,32 +99,6 @@ const sharedQueryKeys = [
 	createConnectQueryKey({ schema: listEnvironments, cardinality: undefined }),
 ];
 for (const queryKey of sharedQueryKeys) queryClient.setQueryDefaults(queryKey, { staleTime: SHARED_STALE_MS });
-
-const asyncLocalStorage: AsyncStorage = {
-	getItem: async (key: string) => await Promise.resolve(readStorage(key)),
-	setItem: async (key: string, value: string) => {
-		writeStorage(key, value);
-		await Promise.resolve();
-	},
-	removeItem: async (key: string) => {
-		removeStorage(key);
-		await Promise.resolve();
-	},
-};
-
-const persister = createAsyncStoragePersister({
-	storage: asyncLocalStorage,
-	key: QUERY_CACHE_KEY,
-});
-
-const persistOptions = {
-	persister,
-	buster: "dashboard-session",
-	dehydrateOptions: {
-		shouldDehydrateQuery: (query: Parameters<typeof defaultShouldDehydrateQuery>[0]) =>
-			query.meta?.["persist"] !== false && defaultShouldDehydrateQuery(query),
-	},
-};
 
 // Non-shallow updates keep React Router's location in step, and push matches its setSearchParams default.
 const NUQS_DEFAULTS = { shallow: false, history: "push" } as const;
@@ -433,13 +403,7 @@ function AppProviders() {
 	return (
 		<NuqsAdapter defaultOptions={NUQS_DEFAULTS}>
 			<TransportProvider transport={transport}>
-				<PersistQueryClientProvider
-					client={queryClient}
-					persistOptions={persistOptions}
-					onSuccess={() => {
-						void queryClient.invalidateQueries();
-					}}
-				>
+				<QueryClientProvider client={queryClient}>
 					<AppLoaderProvider>
 						<AuthProvider>
 							<ThemeProvider>
@@ -450,7 +414,7 @@ function AppProviders() {
 							</ThemeProvider>
 						</AuthProvider>
 					</AppLoaderProvider>
-				</PersistQueryClientProvider>
+				</QueryClientProvider>
 			</TransportProvider>
 		</NuqsAdapter>
 	);
