@@ -2096,7 +2096,10 @@ def metrics(page):
 out = Path(args.out)
 out.mkdir(parents=True, exist_ok=True)
 with session(out) as browser:
-    context, page, errors = open_page(browser, state=state, timezone_id="UTC")
+    # Programmatic scroll setup must finish before the next focus or reachability check.
+    context, page, errors = open_page(
+        browser, state=state, timezone_id="UTC", reduced_motion="reduce"
+    )
     mock_telemetry(context)
     time_preferences(browser)
     volume_error(browser)
