@@ -409,6 +409,12 @@ VALUES('workspace.created','{org}','{shared}','system','none',jsonb_build_object
     expect(table.get_by_role("columnheader", name="Target")).to_be_visible()
     headers = [h.strip() for h in table.get_by_role("columnheader").all_inner_texts()]
     assert headers[:5] == ["Time", "Event ID", "Event", "Target", "Actor"], headers
+    # A removed Event ID comes back in its place.
+    page.get_by_role("button", name="Remove column Event ID", exact=True).click()
+    page.get_by_role("button", name="Add column", exact=True).click()
+    page.get_by_role("checkbox", name="Event ID").click()
+    page.keyboard.press("Escape")
+    expect(table.get_by_role("columnheader").nth(1)).to_contain_text("Event ID")
     event_ids = table.get_by_role("button", name="Copy event ID")
     expect(event_ids.first).to_be_visible()
     id_texts = (

@@ -70,8 +70,10 @@ const EXTRA_COLUMNS = [
 	},
 ];
 
-/** Shown by default, between the fixed columns: Time, Event ID, Event, Target, Actor. */
 const DEFAULT_EXTRA_COLUMNS = ["eventId", "target"];
+
+/** Removable columns placed between the fixed ones: Time, Event ID, Event, Target, Actor. The rest follow Actor. */
+const INLINE_COLUMNS = ["eventId", "target"];
 
 function parseExtraColumns(value: unknown): string[] {
 	if (!Array.isArray(value)) return DEFAULT_EXTRA_COLUMNS;
@@ -114,7 +116,7 @@ function auditColumns(
 			maxSize: 640,
 			cell: ({ row }) => <AuditTime row={row.original} nowMs={nowMs} />,
 		},
-		...shown(EXTRA_COLUMNS.filter((c) => c.key === "eventId")),
+		...shown(EXTRA_COLUMNS.filter((c) => c.key === INLINE_COLUMNS[0])),
 		{
 			id: "event",
 			header: "Event",
@@ -140,7 +142,7 @@ function auditColumns(
 				</span>
 			),
 		},
-		...shown(EXTRA_COLUMNS.filter((c) => c.key === "target")),
+		...shown(EXTRA_COLUMNS.filter((c) => c.key === INLINE_COLUMNS[1])),
 		{
 			id: "actor",
 			header: "Actor",
@@ -180,7 +182,7 @@ function auditColumns(
 					} satisfies DataColumn<AuditRow>,
 				]
 			: []),
-		...shown(EXTRA_COLUMNS.filter((c) => !DEFAULT_EXTRA_COLUMNS.includes(c.key))),
+		...shown(EXTRA_COLUMNS.filter((c) => !INLINE_COLUMNS.includes(c.key))),
 		{
 			id: "actions",
 			header: () => (
