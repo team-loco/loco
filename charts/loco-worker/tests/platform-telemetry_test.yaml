@@ -6,6 +6,23 @@ values:
   - ../ci/default-values.yaml
   - values/platform-telemetry.yaml
 tests:
+  - it: refuses a collection interval longer than 5m
+    set:
+      global.platformTelemetry.collectionInterval: 6m
+    asserts:
+      - failedTemplate:
+          errorPattern: "/global/platformTelemetry/collectionInterval': '6m' does not match pattern"
+
+  - it: accepts a 5m collection interval
+    set:
+      global.platformTelemetry.collectionInterval: 5m
+    template: templates/collectors/collector-configs.yaml
+    documentSelector: {path: metadata.name, value: cluster-collector}
+    asserts:
+      - matchRegex:
+          path: data.relay
+          pattern: 'collection_interval: 5m'
+
   - it: requires an installation ID
     set:
       global.platformTelemetry.installation: ""
