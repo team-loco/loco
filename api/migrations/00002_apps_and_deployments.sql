@@ -276,7 +276,7 @@ CREATE TABLE
         id UUID PRIMARY KEY DEFAULT uuidv7 (),
         resource_id UUID NOT NULL REFERENCES resources (id) ON DELETE CASCADE,
         status deployment_status NOT NULL,
-        environment_id UUID NOT NULL REFERENCES environments (id) ON DELETE RESTRICT,
+        environment_id UUID NOT NULL REFERENCES environments (id),
         spec JSONB NOT NULL,
         spec_version INT NOT NULL,
         trigger deployment_trigger NOT NULL,

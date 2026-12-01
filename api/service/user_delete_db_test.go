@@ -157,7 +157,7 @@ func TestDeleteUserClearsCreatorReferences(t *testing.T) {
 	}
 }
 
-func testDeleteUserReference(t *testing.T, f *deployFixture, insert, reference string, clear bool) {
+func testDeleteUserReference(t *testing.T, f *deployFixture, insert, reference string, clearsReference bool) {
 	t.Helper()
 	workspaceID := f.workspaceID(t)
 	server := NewUserServer(f.pool, f.queries, nil)
@@ -194,24 +194,17 @@ func testDeleteUserReference(t *testing.T, f *deployFixture, insert, reference s
 		t.Fatal(err)
 	}
 	table, column, _ := strings.Cut(reference, ".")
-	if clear {
-		var cleared int
-		if err = f.pool.QueryRow(ctx, "SELECT count(*) FROM "+table+" WHERE "+column+" IS NULL").
-			Scan(&cleared); err != nil {
-			t.Fatal(err)
-		}
-		if cleared != 1 {
-			t.Fatalf("cleared creator references = %d, want 1", cleared)
-		}
-		return
+	var expected *uuid.UUID
+	if !clearsReference {
+		expected = new(userID)
 	}
-	var preserved int
-	if err = f.pool.QueryRow(ctx, "SELECT count(*) FROM "+table+" WHERE "+column+" = $1", userID).
-		Scan(&preserved); err != nil {
+	var count int
+	query := "SELECT count(*) FROM " + table + " WHERE " + column + " IS NOT DISTINCT FROM $1"
+	if err = f.pool.QueryRow(ctx, query, expected).Scan(&count); err != nil {
 		t.Fatal(err)
 	}
-	if preserved != 1 {
-		t.Fatalf("historical references preserved = %d, want 1", preserved)
+	if count != 1 {
+		t.Fatalf("%s references to %v = %d, want 1", reference, expected, count)
 	}
 }
 
