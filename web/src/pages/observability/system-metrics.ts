@@ -10,7 +10,7 @@ export interface SystemChart {
 	key: string;
 	title: string;
 	metric: string;
-	aggregation: "avg" | "min" | "max" | "rate";
+	aggregation: "avg" | "min" | "max" | "rate" | "p99";
 	/** The unit the axis shows after each number; empty when the card header names it. */
 	unit: string;
 	/** What the values count, for the card header. */
@@ -59,6 +59,20 @@ const peak = (key: string, title: string, metric: string, noun: string): SystemC
 	unit: "",
 	noun: `${noun}, peak per bucket`,
 	format: (value) => trafficValue(value, ""),
+});
+
+const MS_PER_SECOND = 1000;
+
+/** The 99th percentile of a histogram of seconds, in milliseconds. */
+const p99 = (key: string, title: string, metric: string, noun: string): SystemChart => ({
+	key,
+	title,
+	metric,
+	aggregation: "p99",
+	unit: " ms",
+	noun: `${noun}, p99 per bucket`,
+	format: (value) => trafficValue(value, " ms"),
+	scale: MS_PER_SECOND,
 });
 
 const MEBIBYTE = 2 ** 20;
@@ -139,6 +153,7 @@ function controller(key: string, title: string, component: string): SystemGroup 
 			{ ...peak("leader", "Leader", "leader_election_master_status", ""), noun: "1 on the leader" },
 			perSecond("reconciles", "Reconciles", "controller_runtime_reconcile_total"),
 			perSecond("reconcile-errors", "Reconcile errors", "controller_runtime_reconcile_errors_total"),
+			p99("reconcile-latency", "Reconcile latency", "controller_runtime_reconcile_time_seconds", "reconciles"),
 			peak("queue", "Work queue depth", "workqueue_depth", "items"),
 		],
 	};
@@ -157,6 +172,7 @@ export const API_GROUP: SystemGroup = {
 			noun: "server faults per second",
 			attributeIn: [{ key: "rpc.response.status_code", values: SERVER_FAULT_CODES }],
 		},
+		p99("latency", "Request latency", "rpc.server.call.duration", "unary RPCs"),
 		{
 			...peak("db-connections", "Database connections", "pgxpool.acquired_connections", "in use"),
 			ceiling: { metric: "pgxpool.max_connections", name: "Pool size" },
