@@ -1,5 +1,5 @@
 import { CronRunOutcome, type CronRun } from "@gen/loco/deployment/v1/cron_pb";
-import type { EnvironmentStatus, ResourceStatus } from "@gen/loco/resource/v1/resource_pb";
+import { ResourceStatus, type EnvironmentStatus } from "@gen/loco/resource/v1/resource_pb";
 
 import type { StatusStyle } from "@/components/design/StatusBadge";
 import { maybeTsMs } from "@/lib/time";
@@ -49,6 +49,14 @@ export function cronSnapshot(environment: EnvironmentStatus | undefined): {
 		),
 		nextMs: nexts.length === 0 ? undefined : Math.min(...nexts),
 	};
+}
+
+/** The one status badge of a cron job: the run state, or the health when the run state can't say what is wrong. */
+export function cronBadge(health: ResourceStatus | undefined, state: CronState): "run" | "health" | "none" {
+	const runStateCovers =
+		health === ResourceStatus.HEALTHY || health === ResourceStatus.DEGRADED || health === ResourceStatus.PAUSED;
+	if (!runStateCovers) return "health";
+	return state === "scheduled" ? "none" : "run";
 }
 
 export function cronState(paused: boolean, actives: readonly CronRun[], last: CronRun | undefined): CronState {

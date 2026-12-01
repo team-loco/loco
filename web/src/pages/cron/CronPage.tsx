@@ -19,7 +19,7 @@ import { createDeployment } from "@gen/loco/deployment/v1/deployment-DeploymentS
 import { DeploymentTrigger, type Deployment } from "@gen/loco/deployment/v1/deployment_pb";
 import { deleteResource } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
 import { Scope } from "@gen/loco/token/v1/token_pb";
-import { ResourceStatus, type Resource } from "@gen/loco/resource/v1/resource_pb";
+import type { Resource } from "@gen/loco/resource/v1/resource_pb";
 
 import { DeleteResourceDialog } from "@/components/DeleteResourceDialog";
 import { Button } from "@/components/design/Button";
@@ -65,7 +65,7 @@ import { CronIncident } from "./CronIncident";
 import { CronRegions } from "./CronRegions";
 import { CronSchedule } from "./CronSchedule";
 import { logWindow, relativeLabel, runLogQuery } from "./runs";
-import { CRON_STATE_STYLE, cronSnapshot, cronState } from "./state";
+import { CRON_STATE_STYLE, cronBadge, cronSnapshot, cronState } from "./state";
 import { CronRuns, RUN_PARAMS } from "./CronRuns";
 import { CronRunSheet } from "./CronRunSheet";
 import { CronSettingsView } from "./CronSettings";
@@ -214,8 +214,7 @@ export function CronPage({
 	const nextLabel = upcoming[0] === undefined ? "" : formatDateTime(upcoming[0], false, false, pref);
 	const pausedBy = activity?.pause?.pausedBy;
 	const pausedAt = maybeTsMs(activity?.pause?.pausedAt);
-	const healthShowsPause = state === "paused" && environment?.status === ResourceStatus.PAUSED;
-	const showRunState = state !== "scheduled" && !healthShowsPause;
+	const badge = cronBadge(environment?.status, state);
 	const incidentLogsHref = (run: CronRun) => {
 		const span = logWindow(maybeTsMs(run.startedAt), maybeTsMs(run.finishedAt), nowMs);
 		return runLogsLink(run.id, span.from, span.to);
@@ -260,8 +259,8 @@ export function CronPage({
 							<ClockIcon />
 							Cron
 						</span>
-						<ResourceStatusBadge status={environment?.status} />
-						{showRunState && <StatusBadge {...CRON_STATE_STYLE[state]} />}
+						{badge === "health" && <ResourceStatusBadge status={environment?.status} />}
+						{badge === "run" && <StatusBadge {...CRON_STATE_STYLE[state]} />}
 					</div>
 					{(resource.description ?? "") !== "" && <p className="m-0 text-[13.5px] text-fg2">{resource.description}</p>}
 					{tab === "settings" && schedule !== "" && (
