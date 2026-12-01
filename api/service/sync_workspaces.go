@@ -9,14 +9,14 @@ import (
 	agentv1 "github.com/team-loco/loco/gen/go/loco/agent/v1"
 )
 
-// sendKeptWorkspaces follows Applies on the receive loop; placement windows commit with placements.
+// sendKeptWorkspaces keeps environments with an open placement window or one closed within the grace.
 func (ss *syncSession) sendKeptWorkspaces(ctx context.Context) error {
-	environments, err := ss.server.queries.ListClusterWorkspacesSince(ctx, genDb.ListClusterWorkspacesSinceParams{
+	environments, err := ss.server.queries.ListClusterEnvironmentsSince(ctx, genDb.ListClusterEnvironmentsSinceParams{
 		ClusterID: ss.clusterID,
 		Since:     time.Now().Add(-ss.server.config.WorkspaceNamespaceGrace),
 	})
 	if err != nil {
-		return fmt.Errorf("list the cluster's workspaces: %w", err)
+		return fmt.Errorf("list the cluster's environments: %w", err)
 	}
 	kept := &agentv1.KeepWorkspaces{}
 	workspaces := make(map[string]*agentv1.KeepWorkspaces_Workspace)

@@ -201,6 +201,44 @@ func (q *Queries) GetResourceEnvironmentPlacement(ctx context.Context, arg GetRe
 	return i, err
 }
 
+const listClusterEnvironmentsSince = `-- name: ListClusterEnvironmentsSince :many
+SELECT DISTINCT pw.workspace_id, pw.environment_id FROM placement_windows pw
+JOIN environments e ON e.id = pw.environment_id
+WHERE pw.cluster_id = $1
+  AND (pw.removed_at IS NULL OR pw.removed_at > $2::timestamptz)
+`
+
+type ListClusterEnvironmentsSinceParams struct {
+	ClusterID uuid.UUID `json:"clusterId"`
+	Since     time.Time `json:"since"`
+}
+
+type ListClusterEnvironmentsSinceRow struct {
+	WorkspaceID   uuid.UUID `json:"workspaceId"`
+	EnvironmentID uuid.UUID `json:"environmentId"`
+}
+
+// Lists existing environments with a placement open or removed after since on the cluster.
+func (q *Queries) ListClusterEnvironmentsSince(ctx context.Context, arg ListClusterEnvironmentsSinceParams) ([]ListClusterEnvironmentsSinceRow, error) {
+	rows, err := q.db.Query(ctx, listClusterEnvironmentsSince, arg.ClusterID, arg.Since)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListClusterEnvironmentsSinceRow
+	for rows.Next() {
+		var i ListClusterEnvironmentsSinceRow
+		if err := rows.Scan(&i.WorkspaceID, &i.EnvironmentID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listClusterPlacementResources = `-- name: ListClusterPlacementResources :many
 SELECT r.id::text AS id, r.workspace_id::text AS workspace_id FROM resources r
 WHERE r.workspace_id IN (
@@ -333,44 +371,6 @@ func (q *Queries) ListClusterPlacementWindows(ctx context.Context, arg ListClust
 	for rows.Next() {
 		var i ListClusterPlacementWindowsRow
 		if err := rows.Scan(&i.WorkspaceID, &i.PlacedAt, &i.RemovedAt); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listClusterWorkspacesSince = `-- name: ListClusterWorkspacesSince :many
-SELECT DISTINCT pw.workspace_id, pw.environment_id FROM placement_windows pw
-JOIN environments e ON e.id = pw.environment_id
-WHERE pw.cluster_id = $1
-  AND (pw.removed_at IS NULL OR pw.removed_at > $2::timestamptz)
-`
-
-type ListClusterWorkspacesSinceParams struct {
-	ClusterID uuid.UUID `json:"clusterId"`
-	Since     time.Time `json:"since"`
-}
-
-type ListClusterWorkspacesSinceRow struct {
-	WorkspaceID   uuid.UUID `json:"workspaceId"`
-	EnvironmentID uuid.UUID `json:"environmentId"`
-}
-
-// Lists existing environments with a placement open or removed after since on the cluster.
-func (q *Queries) ListClusterWorkspacesSince(ctx context.Context, arg ListClusterWorkspacesSinceParams) ([]ListClusterWorkspacesSinceRow, error) {
-	rows, err := q.db.Query(ctx, listClusterWorkspacesSince, arg.ClusterID, arg.Since)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []ListClusterWorkspacesSinceRow
-	for rows.Next() {
-		var i ListClusterWorkspacesSinceRow
-		if err := rows.Scan(&i.WorkspaceID, &i.EnvironmentID); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

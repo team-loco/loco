@@ -252,6 +252,8 @@ type Querier interface {
 	// environment whose next deploy cancels a placement that never started.
 	ListClusterCapacityHolds(ctx context.Context, arg ListClusterCapacityHoldsParams) ([]ListClusterCapacityHoldsRow, error)
 	ListClusterDomains(ctx context.Context, ids []uuid.UUID) ([]ListClusterDomainsRow, error)
+	// Lists existing environments with a placement open or removed after since on the cluster.
+	ListClusterEnvironmentsSince(ctx context.Context, arg ListClusterEnvironmentsSinceParams) ([]ListClusterEnvironmentsSinceRow, error)
 	// Each related subject contributes at most one page through its own index, so a quiet cluster never
 	// scans the installation's globally ordered event history. UNION removes events linked in several ways.
 	ListClusterEvents(ctx context.Context, clusterID *uuid.UUID) ([]ListClusterEventsRow, error)
@@ -263,8 +265,6 @@ type Querier interface {
 	ListClusterPlacementWindows(ctx context.Context, arg ListClusterPlacementWindowsParams) ([]ListClusterPlacementWindowsRow, error)
 	ListClusterRegions(ctx context.Context, arg ListClusterRegionsParams) ([]ListClusterRegionsRow, error)
 	ListClusterWorkloads(ctx context.Context, clusterID uuid.UUID) ([]ListClusterWorkloadsRow, error)
-	// Lists existing environments with a placement open or removed after since on the cluster.
-	ListClusterWorkspacesSince(ctx context.Context, arg ListClusterWorkspacesSinceParams) ([]ListClusterWorkspacesSinceRow, error)
 	// The cron jobs among resource_ids configured in the environment that the caller can read, with the
 	// record of their pause, the schedules of the versions placed in the region (every region when
 	// region is empty), and the newest succeeded, failed or timed-out run in any region, the nil UUID

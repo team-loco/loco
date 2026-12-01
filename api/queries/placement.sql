@@ -230,7 +230,7 @@ FROM merged m
 JOIN placement_windows pw ON pw.id = m.last_id
 ORDER BY m.placed_at, pw.workspace_id;
 
--- name: ListClusterWorkspacesSince :many
+-- name: ListClusterEnvironmentsSince :many
 -- Lists existing environments with a placement open or removed after since on the cluster.
 SELECT DISTINCT pw.workspace_id, pw.environment_id FROM placement_windows pw
 JOIN environments e ON e.id = pw.environment_id

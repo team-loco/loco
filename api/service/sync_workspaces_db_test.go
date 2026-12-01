@@ -219,5 +219,4 @@ WHERE environment_id = $1 AND cluster_id = $2`, staging, f.clusterID); err != ni
 		t.Fatal(err)
 	}
 	check(f.envID.String())
-	t.Log("production stays; staging expires, returns, and is deleted; another cluster does not retain staging")
 }
