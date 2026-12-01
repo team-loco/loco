@@ -81,6 +81,9 @@ async function setup(route = "/system/logs?live=0&range=6h", systemReader = true
 		})
 		.on(ClusterAdminService, {
 			listClusters: () => ({ clusters: [{ id: clusterId, name: "us-ca-1", region: "us-ca-1" }] }),
+			listTelemetryFreshness: () => ({
+				clusters: [{ clusterId: "control-plane", lastReceivedAt: stamp(30) }, { clusterId }],
+			}),
 		})
 		.on(ObservabilityService, {
 			queryLogs: (request) => ({
@@ -93,17 +96,22 @@ async function setup(route = "/system/logs?live=0&range=6h", systemReader = true
 				}),
 			}),
 			queryLogBuckets: () => ({ buckets: [{ startTime: stamp(10), level: LogLevel.INFO, count: 1n }] }),
-			queryMetrics: () => ({
-				series: [
-					{
-						labels: { "loco.cluster.id": "control-plane", "k8s.pod.name": "loco-api-0" },
-						points: [
-							{ timestamp: stamp(900), value: 2 },
-							{ timestamp: stamp(300), value: 3 },
-						],
-					},
-				],
-			}),
+			queryMetrics: (request) => {
+				const points = [
+					{ timestamp: stamp(900), value: 2 },
+					{ timestamp: stamp(300), value: 3 },
+				];
+				const byCluster = request.groupBy === MetricGroup.CLUSTER;
+				const clusters =
+					request.metricName === "pgxpool.max_connections" ? ["control-plane", clusterId] : ["control-plane"];
+				const pods =
+					request.metricName === "pgxpool.acquired_connections" ? ["loco-api-0", "loco-api-1"] : ["loco-api-0"];
+				return {
+					series: byCluster
+						? clusters.map((id) => ({ labels: { "loco.cluster.id": id }, points }))
+						: pods.map((pod) => ({ labels: { "loco.cluster.id": "control-plane", "k8s.pod.name": pod }, points })),
+				};
+			},
 			listTraces: () => ({
 				totalCount: 1n,
 				summaries: [
@@ -189,14 +197,37 @@ test("system logs filter components and carry the range and filter to applicable
 	await expect.element(page.getByRole("heading", { name: "API", exact: true })).toBeVisible();
 	for (const name of ["Build controller", "Worker clusters"])
 		await expect.element(page.getByRole("heading", { name, exact: true })).not.toBeInTheDocument();
+	await expect.element(page.getByRole("heading", { name: "Telemetry pipeline", exact: true })).not.toBeInTheDocument();
 	await expect.element(page.getByRole("region", { name: "Open streams", exact: true })).toBeVisible();
 	await expect.poll(() => api.requests(ObservabilityService, "queryMetrics").length).toBeGreaterThan(0);
+	const perCluster = new Set([
+		"k8s.deployment.available",
+		"k8s.container.cpu_limit",
+		"k8s.container.memory_limit",
+		"pgxpool.max_connections",
+	]);
 	for (const request of api.requests(ObservabilityService, "queryMetrics")) {
 		expectInstallation(request);
 		expect(request.attributes["component"]).toBe("loco-api");
 		expect(request.metricName).not.toContain("controller");
-		expect(request.groupBy).toBe(MetricGroup.POD);
+		expect(request.groupBy).toBe(perCluster.has(request.metricName) ? MetricGroup.CLUSTER : MetricGroup.POD);
 	}
+	const failed = api
+		.requests(ObservabilityService, "queryMetrics")
+		.filter((request) => request.metricName === "rpc.server.call.duration" && request.attributeIn.length > 0);
+	expect(failed).toHaveLength(1);
+	expect(failed[0]?.aggregation).toBe("rate");
+	expect(failed[0]?.attributeIn).toMatchObject([
+		{
+			key: "rpc.response.status_code",
+			values: ["UNKNOWN", "DEADLINE_EXCEEDED", "UNIMPLEMENTED", "INTERNAL", "UNAVAILABLE", "DATA_LOSS"],
+		},
+	]);
+	// Each pod draws a line and each cluster's pool size a dashed one.
+	const connections = page.getByRole("region", { name: "Database connections", exact: true });
+	const curves = () => connections.element().querySelectorAll(".recharts-line-curve");
+	await expect.poll(() => curves().length).toBe(4);
+	expect([...curves()].filter((line) => (line.getAttribute("stroke-dasharray") ?? "") !== "")).toHaveLength(2);
 	for (const method of ["queryLogs", "queryLogBuckets"] as const) {
 		expect(api.requests(ObservabilityService, method).length).toBeGreaterThan(0);
 		for (const request of api.requests(ObservabilityService, method)) expectInstallation(request);
@@ -231,9 +262,19 @@ test("cluster suggestions search names but send ingestion IDs, and clearing filt
 	expect(new URLSearchParams(router.state.location.search).get("q")).toBe(`@cluster:${clusterId}`);
 	await page.getByRole("button", { name: "Clear", exact: true }).click();
 	await userEvent.keyboard("{Escape}");
-	for (const name of ["API", "Application controller", "Build controller", "Worker clusters"])
+	for (const name of [
+		"API",
+		"Observability proxy",
+		"Dashboard",
+		"Application controller",
+		"Build controller",
+		"Worker clusters",
+	])
 		await expect.element(page.getByRole("heading", { name, exact: true })).toBeVisible();
 	await expect.element(page.getByRole("region", { name: "Reconciles", exact: true })).toHaveLength(2);
+	// The proxy's two-container pod has no single limit to draw, so it charts memory without one.
+	await expect.element(page.getByRole("region", { name: "Memory vs limit", exact: true })).toHaveLength(4);
+	await expect.element(page.getByRole("region", { name: "Memory", exact: true })).toHaveLength(1);
 	await expect.element(page.getByRole("region", { name: "Node CPU in use", exact: true })).toBeVisible();
 	const nodeCpu = api
 		.requests(ObservabilityService, "queryMetrics")
@@ -241,6 +282,26 @@ test("cluster suggestions search names but send ingestion IDs, and clearing filt
 	expect(nodeCpu.length).toBeGreaterThan(0);
 	for (const request of nodeCpu) expect(request.groupBy).toBe(MetricGroup.CLUSTER);
 	for (const request of api.requests(ObservabilityService, "queryMetrics")) expectInstallation(request);
+	await expect.element(page.getByRole("heading", { name: "Telemetry pipeline", exact: true })).toBeVisible();
+	for (const name of [
+		"Collector queue fill",
+		"Collector send failures",
+		"Collector refused records",
+		"Ingested records",
+		"Refused export requests",
+		"Insert latency",
+	])
+		await expect.element(page.getByRole("region", { name, exact: true })).toBeVisible();
+	const queues = new Set(["otelcol_exporter_queue_size", "otelcol_exporter_queue_capacity"]);
+	const pipeline = api
+		.requests(ObservabilityService, "queryMetrics")
+		.filter((request) => /^(otelcol_|loco\.ingest\.)/.test(request.metricName));
+	expect(pipeline.some((request) => request.metricName === "otelcol_exporter_queue_capacity")).toBe(true);
+	for (const request of pipeline)
+		expect(request.groupBy).toBe(queues.has(request.metricName) ? MetricGroup.POD : MetricGroup.CLUSTER);
+	const rows = page.getByRole("table", { name: "Telemetry by cluster", exact: true }).getByRole("row");
+	await expect.element(rows.filter({ hasText: "us-ca-1" })).toMatchTextContent(/Never/);
+	await expect.element(rows.filter({ hasText: "Control plane" })).toMatchTextContent(/just now/);
 	await page.getByRole("link", { name: "Traces", exact: true }).click();
 	await expect.element(page.getByRole("heading", { level: 1, name: "Traces", exact: true })).toBeVisible();
 });
