@@ -55,7 +55,7 @@ const base = baseline(
 );
 
 // The resource page owns the draft in `useState` and hands `setDraft` to SettingsView, which merges each change.
-function SettingsPage({ onDraft }: { onDraft: (draft: SettingsDraft) => void }) {
+function SettingsPage({ onSave }: { onSave: (draft: SettingsDraft) => void }) {
 	const [draft, setDraft] = useState<SettingsDraft>({});
 	return (
 		<SettingsView
@@ -69,28 +69,28 @@ function SettingsPage({ onDraft }: { onDraft: (draft: SettingsDraft) => void }) 
 			canWrite
 			canDelete
 			canReadWorkspace={false}
-			onDraft={(next) => {
-				onDraft(next);
-				setDraft(next);
-			}}
+			onDraft={setDraft}
 			onBack={() => undefined}
 			onDelete={() => undefined}
 			onSaved={() => undefined}
 			saving={false}
-			onSave={async () => {}}
+			onSave={async (saved) => {
+				onSave(saved);
+				await Promise.resolve();
+			}}
 		/>
 	);
 }
 
-test("turning on autoscaling right after increasing replicas keeps the increase in every region", async () => {
+test("turning on autoscaling right after increasing replicas keeps the increase in every region it saves", async () => {
 	const api = new FakeApi().on(ConfigService, {
 		getConfig: () => ({ sizeLimits: { minReplicas: 1, maxReplicas: 10 } }),
 	});
-	let latest: SettingsDraft = {};
+	let saved: SettingsDraft = {};
 	await renderApp(
 		<SettingsPage
-			onDraft={(draft) => {
-				latest = draft;
+			onSave={(draft) => {
+				saved = draft;
 			}}
 		/>,
 		{ api },
@@ -103,8 +103,11 @@ test("turning on autoscaling right after increasing replicas keeps the increase 
 	await expect
 		.element(page.getByRole("group", { name: "Maximum replicas" }).getByText("3", { exact: true }))
 		.toBeVisible();
-	expect(latest.scaling).toEqual({
-		"us-west": { replicas: 2, maxReplicas: 3, cpuTarget: 70 },
-		"us-east": { replicas: 2, maxReplicas: 3, cpuTarget: 70 },
-	});
+	await page.getByRole("button", { name: /^Save/ }).click();
+	await expect
+		.poll(() => saved.scaling)
+		.toEqual({
+			"us-west": { replicas: 2, maxReplicas: 3, cpuTarget: 70 },
+			"us-east": { replicas: 2, maxReplicas: 3, cpuTarget: 70 },
+		});
 });
