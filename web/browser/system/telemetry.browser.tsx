@@ -80,12 +80,13 @@ async function setup(route = "/system/logs?live=0&range=6h", systemReader = true
 		})
 		.on(ObservabilityService, {
 			queryLogs: (request) => ({
-				entries: logs.filter(
-					(entry) =>
-						!request.query.includes("@trace:") &&
-						(!request.query.includes("@component:") ||
-							request.query.includes(`@component:${entry.resourceAttributes["service.name"]}`)),
-				),
+				entries: logs.filter((entry) => {
+					const isTraceQuery = request.query.includes("@trace:");
+					const matchesComponent =
+						!request.query.includes("@component:") ||
+						request.query.includes(`@component:${entry.resourceAttributes["service.name"]}`);
+					return !isTraceQuery && matchesComponent;
+				}),
 			}),
 			queryLogBuckets: () => ({ buckets: [{ startTime: stamp(10), level: LogLevel.INFO, count: 1n }] }),
 			queryMetrics: () => ({
