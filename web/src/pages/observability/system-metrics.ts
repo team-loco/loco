@@ -157,18 +157,27 @@ function seriesName(
 	return parts.join(" · ");
 }
 
-/** Every request's lines, named and ordered by name with the rest last. */
+/** Every request's lines, keyed by their request and group labels, named, and ordered by name with the rest last. */
 export function namedSeries(
 	results: { scope: SystemScope; series: MetricSeries[] }[],
 	split: SystemSplit,
 	clusterNames: ReadonlyMap<string, string>,
-): { name: string; series: MetricSeries }[] {
+): { key: string; name: string; series: MetricSeries }[] {
 	return results
-		.flatMap(({ scope, series }) => series.map((s) => ({ name: seriesName(s, scope, split, clusterNames), series: s })))
+		.flatMap(({ scope, series }, request) =>
+			series.map((s) => ({
+				key: JSON.stringify([request, s.rest, ...IDENTITY_LABELS.map((label) => s.labels[label] ?? "")]),
+				name: seriesName(s, scope, split, clusterNames),
+				series: s,
+			})),
+		)
 		.toSorted((a, b) => Number(a.series.rest) - Number(b.series.rest) || a.name.localeCompare(b.name));
 }
 
-/** A colour index fixed by a line's name. */
+/** The labels that tell one line of a request from another. */
+const IDENTITY_LABELS = ["loco.cluster.id", "k8s.pod.name", "loco.region"];
+
+/** A colour index fixed by a line's key. */
 export function lineColor(name: string): number {
 	let hash = 2166136261;
 	for (const char of name) hash = Math.imul(hash ^ (char.codePointAt(0) ?? 0), 16777619);

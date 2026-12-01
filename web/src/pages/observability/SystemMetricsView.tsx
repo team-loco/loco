@@ -88,10 +88,10 @@ export function SystemMetricsView() {
 		const entry = charts[index];
 		if (entry === undefined) return [];
 		const data = scoped.map((scope, i) => ({ scope, series: resultsOf(index)[i]?.data ?? [] }));
-		return namedSeries(data, entry.group.split, clusterNames).map(({ name, series }) => ({
-			key: name,
+		return namedSeries(data, entry.group.split, clusterNames).map(({ key, name, series }) => ({
+			key,
 			name,
-			color: seriesColor(lineColor(name)),
+			color: seriesColor(lineColor(key)),
 			dashed: false,
 			limits: [],
 			points: series.points.flatMap((p) => {

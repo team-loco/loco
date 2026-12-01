@@ -310,7 +310,8 @@ func TestSystemReadersGroupMetricsUpToTheDefaultTopGroups(t *testing.T) {
 	f := newObservabilityFixture(t)
 	ch := newTestClickHouse(t)
 	at := time.Now().UTC().Truncate(time.Minute).Add(-time.Minute)
-	const clusters = defaultTopGroups + 1
+	top := int(observabilityTestConfig.DefaultTopGroups)
+	clusters := top + 1
 	for i := range clusters {
 		resource := systemResource("loco-otel", fmt.Sprintf("cluster-%02d", i))
 		if err := ch.Conn().Exec(t.Context(),
@@ -339,9 +340,9 @@ func TestSystemReadersGroupMetricsUpToTheDefaultTopGroups(t *testing.T) {
 			rest = append(rest, series)
 		}
 	}
-	if len(response.GetSeries()) != defaultTopGroups+1 || len(rest) != 1 ||
+	if len(response.GetSeries()) != top+1 || len(rest) != 1 ||
 		rest[0].GetPoints()[0].GetValue() != 0 {
-		t.Fatalf("series = %v, want %d clusters and a rest of cluster-00", response.GetSeries(), defaultTopGroups)
+		t.Fatalf("series = %v, want %d clusters and a rest of cluster-00", response.GetSeries(), top)
 	}
 }
 

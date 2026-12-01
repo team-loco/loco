@@ -47,6 +47,7 @@ var observabilityTestConfig = ObservabilityConfig{
 	},
 	CountLimits:         limits.Defaults(),
 	SystemRetentionDays: 30,
+	DefaultTopGroups:    20,
 }
 
 type observabilityClient = observabilityv1connect.ObservabilityServiceClient

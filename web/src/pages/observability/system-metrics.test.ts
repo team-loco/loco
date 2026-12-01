@@ -106,7 +106,23 @@ test("regions named keep a line per region, the rest included", () => {
 	expect(lines).toEqual(["us-ca-1 · us-ca", "Other clusters · de-he", "Other clusters · us-ca"]);
 });
 
-test("a line's colour follows its name, not its position", () => {
-	expect(lineColor("us-ca-1")).toBe(lineColor("us-ca-1"));
-	expect(new Set(["us-ca-1", "de-he-1", "Control plane", "Other clusters"].map(lineColor)).size).toBeGreaterThan(1);
+test("clusters that share a name keep separate lines", () => {
+	const lines = namedSeries(
+		[{ scope: fleet, series: [series({ "loco.cluster.id": "a1" }), series({ "loco.cluster.id": "b2" })] }],
+		MetricGroup.CLUSTER,
+		new Map([
+			["a1", "edge"],
+			["b2", "edge"],
+		]),
+	);
+	expect(lines.map((l) => l.name)).toEqual(["edge", "edge"]);
+	expect(new Set(lines.map((l) => l.key)).size).toBe(2);
+});
+
+test("a line's colour follows its key, not its position", () => {
+	const keysOf = (order: ReturnType<typeof series>[]) =>
+		namedSeries([{ scope: fleet, series: order }], MetricGroup.CLUSTER, names).map((l) => lineColor(l.key));
+	const cluster = series({ "loco.cluster.id": "7f3c" });
+	const rest = series({}, true);
+	expect(keysOf([cluster, rest])).toEqual(keysOf([rest, cluster]));
 });

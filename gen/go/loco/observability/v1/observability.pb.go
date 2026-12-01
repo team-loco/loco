@@ -1172,7 +1172,7 @@ type QueryMetricsRequest struct {
 	// every region: the largest first, or the smallest for min, and for histogram percentiles the
 	// most observations. Every other group folds into one series per region marked rest, aggregated
 	// with the same function over the raw values, or summed for rate. Histogram percentiles return
-	// no rest series. Zero takes the API's default of 20.
+	// no rest series. Zero takes the API's default, 20 unless configured.
 	TopGroups     int32 `protobuf:"varint,19,opt,name=top_groups,json=topGroups,proto3" json:"top_groups,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

@@ -937,7 +937,7 @@ export type QueryMetricsRequest = Message<"loco.observability.v1.QueryMetricsReq
    * every region: the largest first, or the smallest for min, and for histogram percentiles the
    * most observations. Every other group folds into one series per region marked rest, aggregated
    * with the same function over the raw values, or summed for rate. Histogram percentiles return
-   * no rest series. Zero takes the API's default of 20.
+   * no rest series. Zero takes the API's default, 20 unless configured.
    *
    * @generated from field: int32 top_groups = 19;
    */
@@ -1082,7 +1082,7 @@ export type QueryMetricsRequestJson = {
    * every region: the largest first, or the smallest for min, and for histogram percentiles the
    * most observations. Every other group folds into one series per region marked rest, aggregated
    * with the same function over the raw values, or summed for rate. Histogram percentiles return
-   * no rest series. Zero takes the API's default of 20.
+   * no rest series. Zero takes the API's default, 20 unless configured.
    *
    * @generated from field: int32 top_groups = 19;
    */

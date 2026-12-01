@@ -155,6 +155,7 @@ A dashboard sign-in, `loco login` and `loco login --device` keep their state in 
 | `LOCO_OBSERVABILITY_DEFAULT_LIMIT` | `1000` | Rows a query returns when it sets no limit. |
 | `LOCO_OBSERVABILITY_MAX_LIMIT` | `10000` | Most rows a query may request. |
 | `LOCO_OBSERVABILITY_MAX_BUCKETS` | `1440` | Most buckets of a bucketed query. |
+| `LOCO_METRICS_DEFAULT_TOP_GROUPS` | `20` | Groups a grouped installation metrics query keeps when it sets no `top_groups`; at most 100. |
 | `LOCO_REQUEST_METRICS_MAX_GROUPS` | `10000` | Most time/region/path groups a path breakdown may produce. The query fails if it exceeds the limit. |
 | `LOCO_REQUEST_METRICS_MAX_MEMORY_BYTES` | `268435456` | ClickHouse memory limit for one path breakdown. |
 | `LOCO_REQUEST_METRICS_MAX_ROWS_READ` | `10000000` | Most log rows one path breakdown may scan. |
