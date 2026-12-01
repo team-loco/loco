@@ -46,6 +46,7 @@ function ChartAnnotations({
 	limit,
 	limitLabel,
 	limitFrom,
+	allocations,
 	markers,
 }: {
 	from: number;
@@ -55,6 +56,7 @@ function ChartAnnotations({
 	limit: number | undefined;
 	limitLabel: string;
 	limitFrom: number;
+	allocations: readonly { time: number; limit: number | undefined }[];
 	markers: readonly ChartMarker[];
 }) {
 	const area = usePlotArea();
@@ -69,6 +71,14 @@ function ChartAnnotations({
 		area.x + area.width,
 	);
 	const limitY = yAt(limit ?? 0);
+	const limitPath = allocations
+		.map((row, i) => {
+			if (row.limit === undefined) return "";
+			const x = xAt(row.time);
+			const y = yAt(row.limit);
+			return allocations[i - 1]?.limit === undefined ? `M${x} ${y}` : `H${x}V${y}`;
+		})
+		.join("");
 	const labelWidth = limitLabel.length * CHAR_PX + 6;
 	const labelX = limitLabelX(
 		Math.min(Math.max(area.x + LIMIT_LABEL_X, xAt(limitFrom)), area.x + area.width - labelWidth),
@@ -100,6 +110,7 @@ function ChartAnnotations({
 					tip={m.tip}
 				/>
 			))}
+			<path d={limitPath} fill="none" stroke={ERR_LINE} strokeDasharray="4 4" strokeWidth={1} />
 			{GRID_FRACTIONS.slice(0, -1).map((q) => (
 				<text key={q} x={area.x + 2} y={yAt(max * q) - 4} fill="var(--fg4)">
 					{axisNumber(max * q, scale)}
@@ -244,18 +255,6 @@ export function RegionAverages({
 							axisLine={false}
 						/>
 						<YAxis hide domain={[0, max]} ticks={GRID_FRACTIONS.map((q) => max * q)} interval={0} allowDataOverflow />
-						<Line
-							data={allocations}
-							dataKey="limit"
-							tooltipType="none"
-							type="stepAfter"
-							stroke={ERR_LINE}
-							strokeDasharray="4 4"
-							strokeWidth={1}
-							dot={false}
-							activeDot={false}
-							isAnimationActive={false}
-						/>
 						<ChartAnnotations
 							from={from}
 							to={to}
@@ -264,6 +263,7 @@ export function RegionAverages({
 							limit={limit}
 							limitLabel={limitLabel}
 							limitFrom={limitFrom}
+							allocations={allocations}
 							markers={markers}
 						/>
 						<ChartTooltip
