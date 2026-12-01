@@ -39,7 +39,7 @@ test("the last region remains keyboard reachable and cannot be removed until ano
 	await userEvent.keyboard(" ");
 	await expect.element(toggle(EAST)).toHaveAttribute("aria-pressed", "true");
 	await expect.element(page.getByRole("region", { name: "Regions", exact: true })).toMatchTextContent("Will be added");
-	await expect.element(toggle(WEST)).toBeEnabled();
+	await expect.element(toggle(WEST)).not.toHaveAttribute("aria-disabled");
 });
 
 test("a region change mixed with an image edit explains the conflict and sends no mutation", async () => {

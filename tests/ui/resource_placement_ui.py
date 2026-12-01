@@ -289,6 +289,11 @@ with session(out) as browser:
     expect(west).to_be_enabled()
     expect(west).not_to_contain_text("Full")
 
+    sql(state, "UPDATE clusters SET is_active=false WHERE region='us-ca-1';")
+    page.reload()
+    expect(east).to_contain_text("No cluster in this region")
+    sql(state, "UPDATE clusters SET is_active=true WHERE region='us-ca-1';")
+
     assert not errors, errors
     context.close()
 print("Region placement settings passed")
