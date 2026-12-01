@@ -15,9 +15,11 @@ Platform telemetry is the logs, metrics and traces Loco's own components produce
 | Control-plane `nodeCollector` | API and observability proxy container stdout logs; node, pod and container usage from the kubelet | `platformTelemetry.enabled`; logs can be disabled separately |
 | Control-plane `clusterCollector` | Kubernetes cluster state, node capacity and conditions, and events | `platformTelemetry.enabled` |
 | Application and build controllers | Traces of reconciles and Kubernetes API calls, controller-runtime metrics (reconciles, work queues, client requests), Go runtime metrics | `loco-worker` value `global.platformTelemetry.enabled` |
-| Agent | Sync stream state and reconnect attempts, placement apply successes and failures, lost heartbeats, outbound buffer and build queue depth, failed inventory and capacity reads, Go runtime metrics, as `loco-agent` | `loco-worker` value `global.platformTelemetry.enabled` |
+| Agent | Sync stream state and reconnect attempts, placement apply successes and failures, outbound buffer and build queue depth, failed inventory and capacity reads, Go runtime metrics, as `loco-agent` | `loco-worker` value `global.platformTelemetry.enabled` |
 | Cluster node collectors | Platform container stdout logs, node metrics, cluster state and Kubernetes events from the Loco, collector and `global.platformTelemetry.namespaces` namespaces | `loco-worker` value `global.platformTelemetry.enabled` |
 | Worker capacity | Effective CPU and memory requests of assigned, nonterminal pods, including workspace builds | `loco-worker` value `global.platformTelemetry.enabled` |
+
+The agent's metrics travel through its own cluster's collector. A cluster whose agent, collector or network is down sends none, or sends them late once its collector's queue drains. The live signal for such a cluster is the cluster list: its last heartbeat and the Not reporting state.
 
 The API, controllers and observability proxy write structured logs to standard output. The `loco-worker` chart's collector DaemonSet tails container files on each node. With `global.platformTelemetry.enabled`, logs from allowed platform namespaces go to the system tenant, with Kubernetes identity, typed fields and trace/span correlation preserved. Workload namespaces use a separate log pipeline. Collector pods' own logs are excluded to prevent collection loops.
 

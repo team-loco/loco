@@ -26,11 +26,7 @@ func (c *Cluster) PortForward(tb testing.TB, namespace, target string, remotePor
 	if err != nil {
 		tb.Fatal(err)
 	}
-	f := &forward{
-		ctx:  tb.Context(),
-		args: c.forwardArgs(namespace, target, remotePort),
-		env:  c.env,
-	}
+	f := c.newForward(tb.Context(), namespace, target, remotePort)
 	tb.Cleanup(func() {
 		if err := listener.Close(); err != nil {
 			tb.Error(err)
@@ -43,11 +39,24 @@ func (c *Cluster) PortForward(tb testing.TB, namespace, target string, remotePor
 				restarts, failures, output)
 		}
 	})
-	if _, err := f.upstream(); err != nil {
+	if err := f.start(listener); err != nil {
 		tb.Fatal(fmt.Errorf("port-forward to %s/%s: %w", namespace, target, err))
 	}
-	f.wg.Go(func() { f.serve(listener) })
 	return listener.Addr().(*net.TCPAddr).Port //nolint:errcheck // a TCP listener
+}
+
+// newForward is a forward to remotePort of target in namespace that runs until ctx ends.
+func (c *Cluster) newForward(ctx context.Context, namespace, target string, remotePort int) *forward {
+	return &forward{ctx: ctx, args: c.forwardArgs(namespace, target, remotePort), env: c.env}
+}
+
+// start starts the first kubectl port-forward, then relays each connection listener accepts.
+func (f *forward) start(listener net.Listener) error {
+	if _, err := f.upstream(); err != nil {
+		return err
+	}
+	f.wg.Go(func() { f.serve(listener) })
+	return nil
 }
 
 func (c *Cluster) forwardArgs(namespace, target string, remotePort int) []string {

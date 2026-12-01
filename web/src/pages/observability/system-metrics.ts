@@ -194,7 +194,7 @@ export const SYSTEM_GROUPS: SystemGroup[] = [
 				key: "connected",
 				title: "Stream connected",
 				metric: "loco.agent.sync.connected",
-				// The lowest values rank first, so a disconnected cluster keeps its own line.
+				// min ranks the clusters connected least of the range first.
 				aggregation: "min",
 				unit: "%",
 				noun: "lowest per bucket",

@@ -28,9 +28,9 @@ import (
 
 const (
 	metricConnected      = "loco.agent.sync.connected"
+	metricOutboundDepth  = "loco.agent.sync.outbound.depth"
 	metricApplySuccesses = "loco.agent.apply.successes"
 	metricApplyFailures  = "loco.agent.apply.failures"
-	metricHeartbeatsLost = "loco.agent.heartbeats.lost"
 	metricWait           = 10 * time.Second
 )
 
@@ -153,8 +153,8 @@ func syncAgent(t *testing.T, client agentv1connect.AgentServiceClient, placement
 	}
 }
 
-// runSyncLoop runs one sync stream until the returned cancel; done closes once it has ended with *err.
-func runSyncLoop(t *testing.T, a *Agent) (cancel context.CancelFunc, done <-chan struct{}, err *error) {
+// runSyncLoop runs one sync stream until the test ends; done closes once it has ended with *err.
+func runSyncLoop(t *testing.T, a *Agent) (done <-chan struct{}, err *error) {
 	t.Helper()
 	ctx, cancel := context.WithCancel(t.Context())
 	ended := make(chan struct{})
@@ -167,7 +167,7 @@ func runSyncLoop(t *testing.T, a *Agent) (cancel context.CancelFunc, done <-chan
 		cancel()
 		<-ended
 	})
-	return cancel, ended, &syncErr
+	return ended, &syncErr
 }
 
 func TestSyncMetricsFollowTheStreamAndItsApplies(t *testing.T) {
@@ -182,7 +182,7 @@ func TestSyncMetricsFollowTheStreamAndItsApplies(t *testing.T) {
 	if got := metrics()[metricConnected]; got != 0 {
 		t.Fatalf("%s before any stream = %v, want 0", metricConnected, got)
 	}
-	_, done, syncErr := runSyncLoop(t, a)
+	done, syncErr := runSyncLoop(t, a)
 
 	select {
 	case <-server.applied:
@@ -224,7 +224,7 @@ func (s stalledTransport) RoundTrip(request *http.Request) (*http.Response, erro
 	return nil, request.Context().Err()
 }
 
-func TestHeartbeatsQueuedOnAStalledStreamCountAsLost(t *testing.T) {
+func TestOutboundBufferFillsWhileTheAPIHasNotAnswered(t *testing.T) {
 	transport := stalledTransport{started: make(chan struct{})}
 	client := agentv1connect.NewAgentServiceClient(connect.NewClient(
 		connecthttp.NewTransport(&http.Client{Transport: transport}, "http://api.test"),
@@ -232,19 +232,18 @@ func TestHeartbeatsQueuedOnAStalledStreamCountAsLost(t *testing.T) {
 	// The stream carries two messages: the empty inventory and the first heartbeat.
 	a := syncAgent(t, client, 0)
 	metrics := readMetrics(t, &a.stats)
-	cancel, done, _ := runSyncLoop(t, a)
+	runSyncLoop(t, a)
 
 	<-transport.started
 	// One message blocks in Send; the other waits in the outbound buffer.
-	for a.stats.outboundDepth() < 1 {
+	deadline := time.Now().Add(metricWait)
+	for metrics()[metricOutboundDepth] < 1 {
+		if time.Now().After(deadline) {
+			t.Fatalf("%s stayed below 1 behind the stalled stream", metricOutboundDepth)
+		}
 		runtime.Gosched()
 	}
 	if got := metrics()[metricConnected]; got != 0 {
 		t.Errorf("%s while the API has not answered = %v, want 0", metricConnected, got)
-	}
-	cancel()
-	<-done
-	if got := metrics()[metricHeartbeatsLost]; got != 1 {
-		t.Errorf("%s after the stalled stream ended = %v, want 1", metricHeartbeatsLost, got)
 	}
 }

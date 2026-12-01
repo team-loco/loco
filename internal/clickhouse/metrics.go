@@ -203,31 +203,32 @@ func buildMetricsQuery(req *observabilityv1.QueryMetricsRequest, queryTimeout ti
 	return query, args
 }
 
-// topGroupsQuery ranks the groups by their aggregate over the range, then aggregates each bucket
-// with every group past top_groups merged into one rest group.
+// topGroupsQuery ranks the groups by their aggregate over the range, or by their lowest average for
+// min, then aggregates each bucket with every group past top_groups merged into one rest group.
 func topGroupsQuery(
 	req *observabilityv1.QueryMetricsRequest,
 	resource, source string,
 	queryTimeout time.Duration,
 ) string {
 	aggFunc := aggregationFunctions[req.GetAggregation()]
-	order := "DESC"
+	rank := aggFunc + "(Value) DESC"
 	if req.GetAggregation() == minAggregation {
-		order = "ASC"
+		// A group that stayed low for most of the range outranks one that dipped once.
+		rank = "avg(Value) ASC"
 	}
 	return fmt.Sprintf(
 		`SELECT %[1]s AS GroupResource, if(Kept, SeriesGroup, CAST([], 'Array(String)')) AS Grp, NOT Kept AS Rest, Region,
  toStartOfInterval(TimeUnix, INTERVAL %[2]d SECOND) AS bucket, %[3]s(Value) AS agg_value,
  MetricType, AggregationTemporality, IsMonotonic
  FROM (SELECT *, SeriesGroup IN (SELECT SeriesGroup FROM (%[4]s) GROUP BY SeriesGroup
- ORDER BY %[3]s(Value) %[5]s, SeriesGroup LIMIT %[6]d) AS Kept FROM (%[4]s))
+ ORDER BY %[5]s, SeriesGroup LIMIT %[6]d) AS Kept FROM (%[4]s))
  GROUP BY GroupResource, Grp, Rest, Region, bucket, MetricType, AggregationTemporality, IsMonotonic
  ORDER BY GroupResource, Grp, Rest, Region, bucket SETTINGS max_execution_time = %[7]d`,
 		resource,
 		req.GetIntervalSeconds(),
 		aggFunc,
 		source,
-		order,
+		rank,
 		req.GetTopGroups(),
 		int(queryTimeout.Seconds()),
 	)
