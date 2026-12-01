@@ -322,6 +322,7 @@ with session(repo / "tests/ui/out/system-telemetry") as browser:
         "Dashboard",
         "Application controller",
         "Build controller",
+        "Agents",
         "Worker clusters",
     ):
         expect(page.get_by_role("heading", name=group, exact=True)).to_be_visible()
@@ -340,6 +341,18 @@ with session(repo / "tests/ui/out/system-telemetry") as browser:
     assert node_cpu and all(m["groupBy"] == "METRIC_GROUP_CLUSTER" for m in node_cpu), (
         node_cpu
     )
+    # The agents' charts draw a line per cluster from the agent's own metrics.
+    expect(page.get_by_role("region", name="Stream connected")).to_be_visible()
+    agents = [
+        m
+        for m in scoped(requests, "QueryMetrics")
+        if m["metricName"].startswith("loco.agent.")
+    ]
+    assert agents and all(
+        m["groupBy"] == "METRIC_GROUP_CLUSTER"
+        and m["attributes"]["component"] == "loco-agent"
+        for m in agents
+    ), agents
 
     # The telemetry pipeline draws a line per sending cluster for the collectors and the proxy.
     expect(
