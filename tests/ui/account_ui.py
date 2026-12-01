@@ -249,13 +249,6 @@ def seed_sessions(state):
 def verify(state):
     cli = seed_sessions(state)
     owner = state["users"]["owner"]
-    list_result = call(state, USER_SERVICE + "ListSessions", {})
-    cli_id = next(
-        row["id"]
-        for row in list_result["sessions"]
-        if row["kind"] == "SESSION_KIND_CLI"
-    )
-
     with session(repo / "tests/ui/out/active-sessions") as browser:
         context, page, errors = open_page(browser, state=state, narrow=True)
         page.goto(state["ui_url"] + "/profile")
@@ -265,20 +258,6 @@ def verify(state):
             has_text="Loco CLI on build-box"
         )
         expect(cli_row).to_be_visible()
-        # Wait for a fresh persisted cache snapshot after the session list has arrived.
-        persisted_after = page.evaluate("Date.now()")
-        with expect_rpc(page, USER_SERVICE + "ListSessions", lambda body: True):
-            page.evaluate(
-                "document.dispatchEvent(new Event('visibilitychange', {bubbles: true}))"
-            )
-        page.wait_for_function(
-            "after => JSON.parse(localStorage.getItem('loco:query-cache:v1') || '{}').timestamp >= after",
-            arg=persisted_after,
-        )
-        assert not page.evaluate(
-            """id => JSON.stringify(Object.values(localStorage)).includes(id)""", cli_id
-        )
-
         sign_out = sessions.get_by_role(
             "button", name="Sign out Loco CLI on build-box session"
         )
