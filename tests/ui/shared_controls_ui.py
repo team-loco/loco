@@ -231,7 +231,7 @@ def shell_navigation(page):
     open_sidebar_link(settings)
     # Scrolls until the page has moved; the shorter Team page pulls the scroll back to the top.
     page.wait_for_function(
-        "() => { window.scrollTo(0, document.documentElement.scrollHeight); return window.scrollY > 0; }"
+        "() => { window.scrollTo({top: document.documentElement.scrollHeight, behavior: 'instant'}); return window.scrollY > 0; }"
     )
     # The workspace links stay in the sidebar while an organization page opens.
     page.evaluate("""() => {
@@ -2143,10 +2143,12 @@ with session(out) as browser:
     expect(name).to_have_value("shared")
     # Scrolls until the page has moved.
     page.wait_for_function(
-        "() => { window.scrollTo(0, document.documentElement.scrollHeight); return window.scrollY > 0; }"
+        "() => { window.scrollTo({top: document.documentElement.scrollHeight, behavior: 'instant'}); return window.scrollY > 0; }"
     )
     name.focus()
-    name.evaluate("node => node.scrollIntoView({block: 'nearest'})")
+    name.evaluate(
+        "node => node.scrollIntoView({block: 'nearest', behavior: 'instant'})"
+    )
     expect(name).to_be_in_viewport(ratio=1)
     for check in (
         shell_navigation,
