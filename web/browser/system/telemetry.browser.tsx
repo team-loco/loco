@@ -261,7 +261,7 @@ test("system logs filter components and carry the range and filter to applicable
 	).toBe(true);
 });
 
-test("cluster suggestions search names but send ingestion IDs, and clearing filters restores every metric group", async () => {
+test("cluster suggestions search names but send ingestion IDs", async () => {
 	const { api, router } = await setup("/system/metrics?range=6h");
 	await expect.element(page.getByRole("button", { name: /Past 6 hours/ })).toBeVisible();
 	const search = page.getByPlaceholder("Type @component or @cluster to filter");
@@ -284,7 +284,15 @@ test("cluster suggestions search names but send ingestion IDs, and clearing filt
 		)
 		.toBeGreaterThan(0);
 	expect(new URLSearchParams(router.state.location.search).get("q")).toBe(`@cluster:${clusterId}`);
-	await page.getByRole("button", { name: "Clear", exact: true }).click();
+});
+
+test("clearing a cluster filter restores every metric group", async () => {
+	const { api, router } = await setup(`/system/metrics?range=6h&q=${encodeURIComponent(`@cluster:${clusterId}`)}`);
+	const clear = page.getByRole("button", { name: "Clear", exact: true });
+	await expect.element(clear).toBeVisible();
+	expect(new URLSearchParams(router.state.location.search).get("q")).toBe(`@cluster:${clusterId}`);
+	await clear.click();
+	await expect.poll(() => new URLSearchParams(router.state.location.search).get("q")).toBe(null);
 	await userEvent.keyboard("{Escape}");
 	for (const name of [
 		"API",
@@ -370,6 +378,10 @@ test("cluster suggestions search names but send ingestion IDs, and clearing filt
 	await expect.element(controlPlane).toMatchTextContent(/4 reporting\s*1 stale\s*2 missing/);
 	await expect.element(controlPlane).toMatchTextContent(/cluster-collector-0, node collector on node-a and 1 more/);
 	await expect.element(rows.filter({ hasText: "us-ca-1" })).not.toMatchTextContent(/reporting/);
+});
+
+test("metrics navigation opens installation traces", async () => {
+	await setup("/system/metrics?range=6h");
 	await page.getByRole("link", { name: "Traces", exact: true }).click();
 	await expect.element(page.getByRole("heading", { level: 1, name: "Traces", exact: true })).toBeVisible();
 });
