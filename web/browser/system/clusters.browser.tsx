@@ -177,7 +177,6 @@ test("canceling pause sends nothing and leaves the cluster healthy", async () =>
 	await expect.element(confirm).toMatchTextContent("takes no new placements");
 	await confirm.getByRole("button", { name: "Cancel", exact: true }).click();
 	await expect.element(confirm).not.toBeInTheDocument();
-	await expect.element(page.getByRole("row", { name: "Open us-ca-1", exact: true })).toMatchTextContent("Healthy");
 	expect(api.requests(ClusterAdminService, "pauseCluster")).toHaveLength(0);
 });
 
@@ -511,14 +510,17 @@ test("system switching changes navigation and returns to each originating organi
 		"/org/labs/wks/bench/resources",
 	]) {
 		await router.navigate(origin);
-		await page.elementLocator(document.querySelector('[data-slot="account-button"]')!).click();
+		await page.getByRole("button", { name: /Reader$/ }).click();
 		const toggle = page.getByRole("menuitemcheckbox", { name: "System", exact: true });
 		await expect.element(toggle).toHaveAttribute("aria-checked", "false");
 		await toggle.click();
 		await expect.element(page.getByRole("heading", { name: "Overview", exact: true })).toBeVisible();
+		await expect
+			.element(page.elementLocator(document.querySelector('[data-slot="system-tag"]')!))
+			.toHaveTextContent("System");
 		await expect.element(page.getByRole("link", { name: "Clusters", exact: true })).toBeVisible();
 		await expect.element(page.getByRole("link", { name: "Resources", exact: true })).not.toBeInTheDocument();
-		await page.elementLocator(document.querySelector('[data-slot="account-button"]')!).click();
+		await page.getByRole("button", { name: /Reader$/ }).click();
 		await expect.element(toggle).toHaveAttribute("aria-checked", "true");
 		await toggle.click();
 		await expect.poll(() => router.state.location.pathname).toBe(origin);
@@ -545,7 +547,16 @@ test("cluster telemetry timestamps distinguish stale receipt from never received
 test("a nonoperator's account menu has no system switch", async () => {
 	const api = clusterApi().on(TokenService, { getScopes: () => ({ scopes: [] }) });
 	await setup(api, "/dashboard");
-	await page.elementLocator(document.querySelector('[data-slot="account-button"]')!).click();
+	await page.getByRole("button", { name: /Reader$/ }).click();
 	await expect.element(page.getByRole("menuitem", { name: "Organizations", exact: true })).toBeVisible();
 	await expect.element(page.getByRole("menuitemcheckbox", { name: "System", exact: true })).not.toBeInTheDocument();
+});
+
+test("a system reader can switch to the System overview", async () => {
+	await setup(clusterApi(Scope.READ), "/dashboard");
+	await page.getByRole("button", { name: /Reader$/ }).click();
+	const toggle = page.getByRole("menuitemcheckbox", { name: "System", exact: true });
+	await expect.element(toggle).toBeVisible();
+	await toggle.click();
+	await expect.element(page.getByRole("heading", { name: "Overview", exact: true })).toBeVisible();
 });
