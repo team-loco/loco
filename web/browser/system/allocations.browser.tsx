@@ -126,6 +126,7 @@ test("workspace allocation sorting resets paging and resource search preserves w
 	await expect.element(search).toHaveAttribute("maxlength", "200");
 	await search.fill("Workspace 0030");
 	await expect.element(table.getByRole("row")).toHaveLength(2);
+	await expect.element(table.getByRole("row").nth(1)).toMatchTextContent("Workspace 0030");
 	await search.fill("shared");
 	await expect.element(table.getByRole("row")).toHaveLength(2);
 	await table.getByRole("link", { name: "shared", exact: true }).click();
