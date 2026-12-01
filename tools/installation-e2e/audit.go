@@ -449,7 +449,7 @@ func sensitiveSecretField(key string) bool {
 	return normalized == "url" || normalized == "database-url" || normalized == ".dockerconfigjson"
 }
 
-// Rendered ClickHouse Secrets belong in Helm history; values and other fields do not.
+// Chart-generated credential Secrets belong in Helm history; values and other fields do not.
 func auditRelease(data []byte) ([]byte, error) {
 	var release map[string]any
 	if err := json.Unmarshal(data, &release); err != nil {
@@ -473,15 +473,9 @@ func auditRelease(data []byte) ([]byte, error) {
 		if resource == nil {
 			continue
 		}
-		metadata, hasMetadata := resource["metadata"].(map[string]any)
-		if resource["kind"] == "Secret" && hasMetadata {
-			name, validName := metadata["name"].(string)
-			annotations, hasAnnotations := metadata["annotations"].(map[string]any)
-			if validName && hasAnnotations && strings.HasPrefix(name, "loco-clickhouse-") &&
-				annotations["helm.sh/resource-policy"] == "keep" {
-				delete(resource, "data")
-				delete(resource, "stringData")
-			}
+		if resource["kind"] == "Secret" && chartGeneratedSecret(resource) {
+			delete(resource, "data")
+			delete(resource, "stringData")
 		}
 		encoded, err := yaml.Marshal(resource)
 		if err != nil {
@@ -492,4 +486,22 @@ func auditRelease(data []byte) ([]byte, error) {
 	}
 	release["manifest"] = output.String()
 	return json.Marshal(release)
+}
+
+// The control-plane chart generates ClickHouse credentials and the system ingest token, which it
+// copies into each collector namespace.
+func chartGeneratedSecret(resource map[string]any) bool {
+	metadata, ok := resource["metadata"].(map[string]any)
+	if !ok {
+		return false
+	}
+	name, ok := metadata["name"].(string)
+	if !ok {
+		return false
+	}
+	if strings.HasSuffix(name, "-system-ingest-token") {
+		return true
+	}
+	annotations, ok := metadata["annotations"].(map[string]any)
+	return ok && strings.HasPrefix(name, "loco-clickhouse-") && annotations["helm.sh/resource-policy"] == "keep"
 }

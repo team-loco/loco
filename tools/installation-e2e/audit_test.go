@@ -237,16 +237,21 @@ func TestBoundedCommandOutput(t *testing.T) {
 
 func TestAuditAllowsRenderedCredentialsAndChecksOtherFields(t *testing.T) {
 	for _, tc := range []struct {
-		name, config, extra string
-		leaks               bool
+		name, metadata, config, extra string
+		leaks                         bool
 	}{
 		{name: "rendered Secret"},
+		{name: "system ingest token", metadata: "name: loco-control-plane-system-ingest-token"},
+		{name: "other Secret", metadata: "name: loco-control-plane-other", leaks: true},
 		{name: "Helm values", config: testCanary, leaks: true},
 		{name: "other manifest", extra: "---\nkind: ConfigMap\ndata: {password: " + testCanary + "}\n", leaks: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			manifest := "kind: Secret\nmetadata:\n  name: loco-clickhouse-reader\n" +
-				"  annotations: {helm.sh/resource-policy: keep}\ndata: {password: " +
+			metadata := tc.metadata
+			if metadata == "" {
+				metadata = "name: loco-clickhouse-reader\n  annotations: {helm.sh/resource-policy: keep}"
+			}
+			manifest := "kind: Secret\nmetadata:\n  " + metadata + "\ndata: {password: " +
 				base64.StdEncoding.EncodeToString([]byte(testCanary)) + "}\n" + tc.extra
 			data, err := json.Marshal(
 				map[string]any{"config": map[string]string{"password": tc.config}, "manifest": manifest},
