@@ -69,7 +69,11 @@ async function setup(route = "/system/logs?live=0&range=6h", systemReader = true
 	const api = new FakeApi()
 		.on(UserService, { whoAmI: () => ({ user: { id: "user-reader", name: "Reader" } }) })
 		.on(TokenService, {
-			getScopes: () => ({ scopes: systemReader ? [{ entityType: EntityType.SYSTEM, scope: Scope.READ }] : [] }),
+			getScopes: () => ({
+				scopes: systemReader
+					? [{ entityType: EntityType.SYSTEM, scope: Scope.READ }]
+					: [{ entityType: EntityType.ORGANIZATION, entityId: "org-member", scope: Scope.READ }],
+			}),
 		})
 		.on(OrgService, { listUserOrgs: () => ({ orgs: [] }) })
 		.on(ConfigService, {
@@ -141,6 +145,7 @@ const telemetryMethods = [
 	"queryLogs",
 	"queryLogBuckets",
 	"queryMetrics",
+	"queryRequestMetrics",
 	"listTraces",
 	"queryTraceBuckets",
 	"getTrace",
