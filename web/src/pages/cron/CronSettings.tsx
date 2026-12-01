@@ -171,7 +171,12 @@ export function CronSettingsView({
 	const [error, setError] = useState<string | null>(null);
 	const form: CronSettingsForm = { ...base, ...edits };
 	const imageEdited = form.image !== base.image;
-	const imageCheck = useImageCheck(resource.workspaceId, form.image, resource.id, imageEdited ? "" : (build?.buildId ?? ""));
+	const imageCheck = useImageCheck(
+		resource.workspaceId,
+		form.image,
+		resource.id,
+		imageEdited ? "" : (build?.buildId ?? ""),
+	);
 	const nameEdited = form.name.trim() !== base.name;
 	const descriptionEdited = form.description !== base.description;
 	const settingsChanges = differs(form, base, SETTINGS_KEYS);

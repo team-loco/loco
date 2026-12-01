@@ -259,8 +259,8 @@ with session(out) as browser:
     expect(image).to_contain_text(f"Pinned to {digest}")
     expect(command).to_have_attribute("placeholder", "/image/start")
     tag.fill("3")
-    expect(command).to_have_attribute("placeholder", "/app/server")
-    expect(arguments).to_have_attribute("placeholder", "--port=8080\n--log-level=info")
+    expect(command).to_have_attribute("placeholder", "Uses the image's ENTRYPOINT")
+    expect(arguments).to_have_attribute("placeholder", "Uses the image's CMD")
     page.get_by_role("button", name="Discard", exact=True).click()
     expect(command).to_have_attribute("placeholder", "/image/start")
 
@@ -285,9 +285,9 @@ with session(out) as browser:
     with expect_rpc(
         page, "ResolveImage", lambda body: body.get("image") == edited_image
     ):
-        page.get_by_role("textbox", name="Container image", exact=True).fill(
-            edited_image
-        )
+        page.locator("#set-image").get_by_role(
+            "textbox", name="Tag or digest", exact=True
+        ).fill("2")
     with expect_rpc(
         page, "CreateDeployment", lambda body: body.get("resourceId") == cron
     ):

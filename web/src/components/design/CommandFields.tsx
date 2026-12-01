@@ -58,6 +58,6 @@ export function CommandFields({
 }
 
 function imageDefault(entries: readonly string[] | undefined, fallback: string) {
- if (entries === undefined || entries.length === 0) return fallback;
- return entries.join("\n");
+	if (entries === undefined || entries.length === 0) return fallback;
+	return entries.join("\n");
 }
