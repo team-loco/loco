@@ -11,9 +11,6 @@ import { CliLogin } from "@/pages/cli/CliLogin";
 import { ResourceTitle } from "@/pages/resource/ResourceTitle";
 import { Splash } from "@/pages/Splash";
 import { createConnectQueryKey, TransportProvider, useQuery } from "@connectrpc/connect-query";
-import { getConfig } from "@gen/loco/config/v1/config-ConfigService_connectquery";
-import { listEnvironments } from "@gen/loco/environment/v1/environment-EnvironmentService_connectquery";
-import { getScopes } from "@gen/loco/token/v1/token-TokenService_connectquery";
 import { whoAmI } from "@gen/loco/user/v1/user-UserService_connectquery";
 import { listOrgWorkspaces } from "@gen/loco/workspace/v1/workspace-WorkspaceService_connectquery";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -44,7 +41,7 @@ import {
 	SYSTEM_OBSERVABILITY_VIEWS,
 } from "@/lib/routes";
 
-import { SHARED_STALE_MS } from "@/lib/query-policy";
+import { shareRecentAnswers } from "@/lib/query-policy";
 import { pageImporters } from "@/lib/lazy-pages";
 
 const Deployments = lazy(async () => ({ default: (await pageImporters.Deployments()).Deployments }));
@@ -92,13 +89,7 @@ onSessionExpired(() => {
 	);
 });
 
-// Every page mounts these; observers that mount while a page loads reuse recently fetched data.
-const sharedQueryKeys = [
-	createConnectQueryKey({ schema: getConfig, cardinality: undefined }),
-	createConnectQueryKey({ schema: getScopes, cardinality: undefined }),
-	createConnectQueryKey({ schema: listEnvironments, cardinality: undefined }),
-];
-for (const queryKey of sharedQueryKeys) queryClient.setQueryDefaults(queryKey, { staleTime: SHARED_STALE_MS });
+shareRecentAnswers(queryClient);
 
 // Non-shallow updates keep React Router's location in step, and push matches its setSearchParams default.
 const NUQS_DEFAULTS = { shallow: false, history: "push" } as const;

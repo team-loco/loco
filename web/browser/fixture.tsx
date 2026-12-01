@@ -1,7 +1,4 @@
-import { getConfig } from "@gen/loco/config/v1/config-ConfigService_connectquery";
-import { getScopes } from "@gen/loco/token/v1/token-TokenService_connectquery";
-import { listEnvironments } from "@gen/loco/environment/v1/environment-EnvironmentService_connectquery";
-import { SHARED_STALE_MS } from "@/lib/query-policy";
+import { shareRecentAnswers } from "@/lib/query-policy";
 import type { DescService, MessageShape } from "@bufbuild/protobuf";
 import {
 	Code,
@@ -11,7 +8,7 @@ import {
 	type ServiceImpl,
 	type Transport,
 } from "@connectrpc/connect";
-import { createConnectQueryKey, TransportProvider } from "@connectrpc/connect-query";
+import { TransportProvider } from "@connectrpc/connect-query";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { NuqsAdapter } from "nuqs/adapters/react-router/v8";
 import type { ReactNode } from "react";
@@ -65,6 +62,11 @@ export class FakeApi {
 	/** The requests a method received, in order. */
 	requests<S extends DescService, K extends keyof Requests<S> & string>(service: S, method: K): Requests<S>[K] {
 		return this.#calls(service.typeName, method) as Requests<S>[K];
+	}
+
+	/** Every observed service/method, including calls without an implementation. */
+	allRequests(): ReadonlyMap<string, readonly unknown[]> {
+		return this.#recorded;
 	}
 
 	hold<T>(): Held<T> {
@@ -138,13 +140,7 @@ export async function renderApp(
 	{ api = new FakeApi(), route = "/", path = "*" }: { api?: FakeApi; route?: string; path?: string } = {},
 ) {
 	const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-	// Match App.tsx: consumers mounting as a page loads share these recent answers.
-	const sharedKeys = [
-		createConnectQueryKey({ schema: getConfig, cardinality: undefined }),
-		createConnectQueryKey({ schema: getScopes, cardinality: undefined }),
-		createConnectQueryKey({ schema: listEnvironments, cardinality: undefined }),
-	];
-	for (const key of sharedKeys) queryClient.setQueryDefaults(key, { staleTime: SHARED_STALE_MS });
+	shareRecentAnswers(queryClient);
 	onTestFinished(async () => {
 		await cleanup();
 		api.releaseAll();

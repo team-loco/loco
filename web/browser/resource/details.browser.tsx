@@ -72,9 +72,12 @@ test("historical metric values use the current limits and range controls update 
 			};
 		},
 	});
-	const { router } = await renderResource(fixture);
+	const { router, queryClient } = await renderResource(fixture);
 	await expect.element(page.getByText("0.45 vCPU", { exact: true })).toBeVisible();
 	historical = true;
+	await queryClient.invalidateQueries();
+	await expect.element(page.getByText("0.05 vCPU", { exact: true })).toBeVisible();
+	expect(new URLSearchParams(router.state.location.search).get("range")).toBeNull();
 	await page.getByRole("group", { name: "Time range" }).getByRole("button", { name: "6h", exact: true }).click();
 	await expect.element(page.getByText("0.05 vCPU", { exact: true })).toBeVisible();
 	expect(new URLSearchParams(router.state.location.search).get("range")).toBe("6h");
@@ -127,6 +130,9 @@ test("resource activity opens and closes through the URL, image builds are empty
 				.getByText("The service exited with code 1.", { exact: true }),
 		)
 		.toBeVisible();
+	expect(fixture.api.requests(EventService, "listEvents")).toEqual(
+		expect.arrayContaining([expect.objectContaining({ resourceId: "res-1" })]),
+	);
 	expect(new URLSearchParams(router.state.location.search).get("activity")).toBe("web");
 	await userEvent.keyboard("{Escape}");
 	await expect.element(page.getByRole("dialog", { name: "Public Shop activity", exact: true })).not.toBeInTheDocument();
@@ -168,6 +174,7 @@ for (const many of [false, true])
 			.getByRole("option")
 			.elements()
 			.map((el) => el.textContent.split("Ranks")[0]);
+		expect(names).toHaveLength(9);
 		expect(names).toEqual(names.toSorted());
 		await filter.fill("zzq-ma");
 		await expect.element(page.getByRole("option")).toHaveLength(1);

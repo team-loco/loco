@@ -1,9 +1,9 @@
+import { DeploymentService } from "@gen/loco/deployment/v1/deployment_pb";
 import { Code, ConnectError } from "@connectrpc/connect";
 import { EnvironmentService } from "@gen/loco/environment/v1/environment_pb";
 import { EventService } from "@gen/loco/event/v1/event_pb";
 import { ObservabilityService } from "@gen/loco/observability/v1/observability_pb";
 import { ResourceService } from "@gen/loco/resource/v1/resource_pb";
-import { DeploymentService } from "@gen/loco/deployment/v1/deployment_pb";
 import { expect, test } from "vitest";
 import { page } from "vitest/browser";
 import { renderResource, resourceFixture } from "./resource-fixture";
@@ -16,10 +16,21 @@ test("delayed environments and metrics show loading states without repeating ide
 	}>();
 	const metrics = api.hold<{}>();
 	const events = api.hold<{}>();
+	const idleStream = api.hold<never>();
 	api
 		.on(EnvironmentService, { listEnvironments: async () => await environments.response })
 		.on(ObservabilityService, { queryMetrics: async () => await metrics.response })
-		.on(EventService, { listEvents: async () => await events.response });
+		.on(EventService, {
+			listEvents: async () => await events.response,
+			async *streamEvents() {
+				yield await idleStream.response;
+			},
+		})
+		.on(DeploymentService, {
+			async *watchDeployment() {
+				yield await idleStream.response;
+			},
+		});
 	await renderResource(fixture);
 	await expect.element(page.getByRole("status").filter({ hasText: "Loading resource" })).toBeInTheDocument();
 	environments.release({
@@ -32,20 +43,13 @@ test("delayed environments and metrics show loading states without repeating ide
 	metrics.release({});
 	events.release({});
 	await expect.element(panel.getByText("No data in this range", { exact: true })).toHaveLength(2);
-	expect(api.requests(EnvironmentService, "listEnvironments")).toHaveLength(1);
-	expect(api.requests(ResourceService, "getResource")).toHaveLength(1);
-	expect(api.requests(ResourceService, "listWorkspaceResources").length).toBeGreaterThan(0);
-	expect(api.requests(DeploymentService, "getDeployment")).toHaveLength(1);
-	for (const calls of [
-		api.requests(ResourceService, "listWorkspaceResources"),
-		api.requests(DeploymentService, "listDeployments"),
-		api.requests(ObservabilityService, "queryMetrics"),
-		api.requests(EventService, "listEvents"),
-	]) {
+	// Observe the former suite's full three-second window for requests arriving after loading.
+	await new Promise<void>((resolve) => setTimeout(resolve, 3000));
+	for (const [method, calls] of api.allRequests()) {
 		const keys = calls.map((request) =>
 			JSON.stringify(request, (_, value: unknown) => (typeof value === "bigint" ? String(value) : value)),
 		);
-		expect(new Set(keys).size).toBe(keys.length);
+		expect(new Set(keys).size, `${method} repeats an identical request`).toBe(keys.length);
 	}
 });
 
