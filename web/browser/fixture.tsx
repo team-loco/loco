@@ -1,11 +1,19 @@
 import type { DescService, MessageShape } from "@bufbuild/protobuf";
-import { Code, ConnectError, createRouterTransport, type ConnectRouter, type ServiceImpl } from "@connectrpc/connect";
+import {
+	Code,
+	ConnectError,
+	createRouterTransport,
+	type Interceptor,
+	type ServiceImpl,
+	type Transport,
+} from "@connectrpc/connect";
 import { TransportProvider } from "@connectrpc/connect-query";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { NuqsAdapter } from "nuqs/adapters/react-router/v8";
 import type { ReactNode } from "react";
 import { createMemoryRouter, RouterProvider } from "react-router";
-import { afterEach } from "vitest";
-import { render } from "vitest-browser-react";
+import { afterEach, onTestFinished } from "vitest";
+import { cleanup, render } from "vitest-browser-react";
 
 import "@/index.css";
 
@@ -21,34 +29,24 @@ type Requests<S extends DescService> = {
 };
 
 /**
- * A typed fake of the API. `on` implements the methods of a service a scenario needs; an unimplemented
- * method answers Unimplemented. Every request is recorded in `requests`, and `hold` keeps a response
- * pending until the test releases it.
+ * A typed fake of the API. `on` implements the methods of a service a scenario needs; calling `on` for the
+ * same service again adds to it. A method nobody implemented answers Unimplemented. Call `on` before
+ * `renderApp`: the transport is built from what is implemented then. `requests` lists every call a method
+ * received, implemented or not, and `hold` keeps a response pending until the test releases it.
  */
 export class FakeApi {
-	readonly #services: ((router: ConnectRouter) => void)[] = [];
+	readonly #implementations = new Map<DescService, Partial<ServiceImpl<DescService>>>();
 	readonly #pending: ((error: ConnectError) => void)[] = [];
 	readonly #recorded = new Map<string, unknown[]>();
 
 	on<S extends DescService>(service: S, implementation: Partial<ServiceImpl<S>>): this {
-		const recorded = Object.fromEntries(
-			Object.entries(implementation).map(([name, method]) => [
-				name,
-				(request: unknown, context: unknown) => {
-					this.#record(service, name).push(request);
-					return (method as (request: unknown, context: unknown) => unknown)(request, context);
-				},
-			]),
-		);
-		this.#services.push((router) => {
-			router.service(service, recorded as Partial<ServiceImpl<S>>);
-		});
+		this.#implementations.set(service, { ...this.#implementations.get(service), ...implementation });
 		return this;
 	}
 
 	/** The requests a method received, in order. */
 	requests<S extends DescService, K extends keyof Requests<S> & string>(service: S, method: K): Requests<S>[K] {
-		return this.#record(service, method) as Requests<S>[K];
+		return this.#calls(service.typeName, method) as Requests<S>[K];
 	}
 
 	hold<T>(): Held<T> {
@@ -68,43 +66,60 @@ export class FakeApi {
 		for (const fail of this.#pending.splice(0)) fail(new ConnectError("test finished", Code.Canceled));
 	}
 
-	transport() {
-		return createRouterTransport((router) => {
-			for (const register of this.#services) register(router);
-		});
+	transport(): Transport {
+		const record: Interceptor = (next) => async (request) => {
+			if (!request.stream) this.#calls(request.service.typeName, request.method.localName).push(request.message);
+			return await next(request);
+		};
+		return createRouterTransport(
+			(router) => {
+				for (const [service, implementation] of this.#implementations) router.service(service, implementation);
+			},
+			{ transport: { interceptors: [record] } },
+		);
 	}
 
-	#record(service: DescService, method: string): unknown[] {
-		const key = `${service.typeName}/${method}`;
-		const requests = this.#recorded.get(key) ?? [];
-		this.#recorded.set(key, requests);
-		return requests;
+	#calls(service: string, method: string): unknown[] {
+		const key = `${service}/${method}`;
+		const calls = this.#recorded.get(key) ?? [];
+		this.#recorded.set(key, calls);
+		return calls;
 	}
 }
 
-const open: { api: FakeApi; queryClient: QueryClient }[] = [];
-
 afterEach(() => {
-	for (const { api, queryClient } of open.splice(0)) {
-		api.releaseAll();
-		queryClient.clear();
-	}
 	localStorage.clear();
 	sessionStorage.clear();
+	history.replaceState(null, "", location.pathname);
 });
 
+// The app's NuqsAdapter defaults (src/App.tsx).
+const NUQS_DEFAULTS = { shallow: false, history: "push" } as const;
+
 /**
- * Renders the real component under the app's providers: a fresh QueryClient, the Connect transport
- * backed by `api`, and a memory router at `route` for links. vitest-browser-react unmounts after each
- * test; the fixture then clears the cache and storage and fails any response still held.
+ * Renders the real component under the app's providers: a fresh QueryClient, the Connect transport backed
+ * by `api`, a memory router at the URL `route` with the component mounted at the route pattern `path`
+ * (so `useParams` reads it), and the nuqs adapter. nuqs reads the browser's own URL, so the query string of
+ * `route` is also set on it. When the test ends the component unmounts first, then
+ * responses still held fail and the query cache clears.
  */
 export async function renderApp(
 	ui: ReactNode,
-	{ api = new FakeApi(), route = "/" }: { api?: FakeApi; route?: string } = {},
+	{ api = new FakeApi(), route = "/", path = "*" }: { api?: FakeApi; route?: string; path?: string } = {},
 ) {
 	const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-	open.push({ api, queryClient });
-	const router = createMemoryRouter([{ path: "*", element: ui }], { initialEntries: [route] });
+	onTestFinished(async () => {
+		await cleanup();
+		api.releaseAll();
+		queryClient.clear();
+	});
+	history.replaceState(null, "", `${location.pathname}${new URL(route, location.origin).search}`);
+	const router = createMemoryRouter(
+		[{ path, element: <NuqsAdapter defaultOptions={NUQS_DEFAULTS}>{ui}</NuqsAdapter> }],
+		{
+			initialEntries: [route],
+		},
+	);
 	const screen = await render(
 		<TransportProvider transport={api.transport()}>
 			<QueryClientProvider client={queryClient}>

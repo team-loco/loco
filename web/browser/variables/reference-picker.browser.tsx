@@ -43,7 +43,12 @@ test("a reference chosen with the keyboard lands at the caret", async () => {
 	const input = await caretBetweenHyphens();
 	await userEvent.keyboard("$");
 	await expect.element(page.getByRole("option", { name: "SESSION_KEY secret" })).toBeVisible();
-	await userEvent.keyboard("{ArrowDown}{ArrowUp}{Enter}");
+	const option = page.getByRole("option", { name: "SESSION_KEY secret" });
+	await userEvent.keyboard("{ArrowDown}");
+	await expect.element(option).toHaveAttribute("aria-selected", "false");
+	await userEvent.keyboard("{ArrowUp}");
+	await expect.element(option).toHaveAttribute("aria-selected", "true");
+	await userEvent.keyboard("{Enter}");
 	await expect.element(input).toHaveValue("prefix-${{ secrets.SESSION_KEY }}-suffix");
 	await expect.element(input).toHaveFocus();
 });

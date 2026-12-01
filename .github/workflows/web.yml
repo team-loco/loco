@@ -97,6 +97,14 @@ jobs:
       - name: Test the UI behaviour
         run: mise run test:web:browser
 
+      - name: Upload failure attachments
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: browser-test-attachments
+          path: web/.vitest/attachments
+          if-no-files-found: ignore
+
   hosting:
     name: Static Hosting Tests
     runs-on: ubuntu-latest

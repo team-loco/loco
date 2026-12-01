@@ -75,7 +75,4 @@ Tests assert behaviour: values, requests sent, what is shown or enabled, focus. 
 sizes, positions, shadows, opacity, animations). A failing test means the app or the test is wrong; fix that one
 rather than retrying, sleeping, lengthening a timeout or forcing a click.
 
-`browser/fixture.tsx` provides `renderApp(ui, { api, route })` and `FakeApi`. `api.on(Service, { method })` implements
-the methods a scenario needs, `api.requests(Service, "method")` lists what the UI sent, and `api.hold<T>()` keeps a
-response pending until `release(value)` or `fail(error)`. A controlled component renders under a parent that holds
-its state.
+`browser/fixture.tsx` holds the shared fixture (`renderApp`, `FakeApi`); its doc comments are the reference.
