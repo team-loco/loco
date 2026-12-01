@@ -210,9 +210,14 @@ test("failed refresh retains deliveries and send/retry/redeliver preserve focus 
 	await page.getByText("Sent a test event", { exact: true }).hover();
 	await userEvent.pointer([{ keys: "[/MouseLeft]" }]);
 	await expect.element(drawer()).toHaveAttribute("data-open", "");
+	retry.element().focus();
+	const failedReads = api.requests(WebhookService, "listWebhookDeliveries").length;
+	await userEvent.keyboard("{Enter}");
+	await expect.poll(() => api.requests(WebhookService, "listWebhookDeliveries").length).toBeGreaterThan(failedReads);
+	await expect.element(drawer().getByRole("alert")).toHaveTextContent("Could not refresh deliveries.");
+	await expect.element(retry).toHaveFocus();
 	retrying = true;
 	f.state.failReads = false;
-	retry.element().focus();
 	const reads = api.requests(WebhookService, "listWebhookDeliveries").length;
 	await userEvent.keyboard("{Enter}");
 	await expect.poll(() => api.requests(WebhookService, "listWebhookDeliveries").length).toBeGreaterThan(reads);
@@ -329,8 +334,8 @@ test("prefilled events, labels and private-address validation lead to a named we
 		.toMatchTextContent("hooks.invalid");
 	await named.hover();
 	await expect
-		.element(page.elementLocator(document.querySelector('[data-slot="tooltip-content"]')!))
-		.toHaveTextContent("https://hooks.invalid/named");
+		.poll(() => document.querySelector('[data-slot="tooltip-content"]')?.textContent)
+		.toBe("https://hooks.invalid/named");
 	await page.getByRole("textbox", { name: "Search webhooks", exact: true }).fill("billing");
 	await expect.element(named).toBeVisible();
 	await expect.element(page.getByRole("row")).toHaveLength(2);
