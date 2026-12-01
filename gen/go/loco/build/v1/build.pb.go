@@ -101,7 +101,8 @@ type Build struct {
 	CreatedAt       *timestamppb.Timestamp `protobuf:"bytes,13,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
 	StartedAt       *timestamppb.Timestamp `protobuf:"bytes,14,opt,name=started_at,json=startedAt,proto3,oneof" json:"started_at,omitempty"`
 	FinishedAt      *timestamppb.Timestamp `protobuf:"bytes,15,opt,name=finished_at,json=finishedAt,proto3,oneof" json:"finished_at,omitempty"`
-	ImageDeletedAt  *timestamppb.Timestamp `protobuf:"bytes,16,opt,name=image_deleted_at,json=imageDeletedAt,proto3,oneof" json:"image_deleted_at,omitempty"`
+	// Time the image became unavailable for deployment.
+	ImageDeletedAt *timestamppb.Timestamp `protobuf:"bytes,16,opt,name=image_deleted_at,json=imageDeletedAt,proto3,oneof" json:"image_deleted_at,omitempty"`
 	// context is the build context directory relative to the uploaded source.
 	Context string `protobuf:"bytes,17,opt,name=context,proto3" json:"context,omitempty"`
 	// The git_* fields describe the commit the uploaded source was checked out at; unset when

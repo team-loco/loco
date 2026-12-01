@@ -63,6 +63,7 @@ export function formatBuildDuration(ms: number): string {
 }
 
 export function buildImageLabel(build: Build): { text: string; muted: boolean } {
+	if (build.imageDeletedAt !== undefined) return { text: "deleted", muted: true };
 	const digest = build.imageDigest ?? "";
 	if (digest !== "") return { text: shortDigest(digest), muted: false };
 	return { text: isBuildFinished(build.status) ? "no image" : "pending", muted: true };

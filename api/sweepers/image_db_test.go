@@ -450,6 +450,26 @@ func TestImageSweepRetriesFailedDeletes(t *testing.T) {
 	}
 }
 
+func TestImageSweepFailedDeletionDoesNotStarveBuilds(t *testing.T) {
+	t.Parallel()
+	f := newImageSweepFixture(t, 1)
+	f.now = time.Now().Add(-24 * time.Hour)
+	old := f.succeeded(t)
+	next := f.succeeded(t)
+	f.succeeded(t)
+	f.sweeper.config.BuildBatch = 1
+	f.registry.deleteFails[old.image] = 10
+	f.sweep(t)
+	f.sweep(t)
+	f.wantDeleted(t, next)
+	if f.imageDeleted(t, old) {
+		t.Fatal("failed deletion is marked complete")
+	}
+	f.registry.deleteFails[old.image] = 0
+	f.sweep(t)
+	f.wantDeleted(t, old)
+}
+
 func TestImageSweepFinishesReservedDeletionAfterRetentionIncreases(t *testing.T) {
 	t.Parallel()
 	f := newImageSweepFixture(t, 1)

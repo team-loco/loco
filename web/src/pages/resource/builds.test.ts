@@ -52,6 +52,8 @@ describe("builds", () => {
 			text: "sha256:7c41e9b2d6f0",
 			muted: false,
 		});
+		const deleted = build(BuildStatus.SUCCEEDED, { imageDigest: DIGEST, imageDeletedAt: msToTimestamp(CREATED_MS) });
+		expect(buildImageLabel(deleted)).toEqual({ text: "deleted", muted: true });
 		expect(buildImageLabel(build(BuildStatus.RUNNING))).toEqual({ text: "pending", muted: true });
 		expect(buildImageLabel(build(BuildStatus.FAILED))).toEqual({ text: "no image", muted: true });
 	});

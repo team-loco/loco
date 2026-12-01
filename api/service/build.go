@@ -735,7 +735,7 @@ func buildToProto(b genDb.Build) *buildv1.Build {
 	createdAt := timestamppb.New(b.CreatedAt)
 	startedAt := optionalTimestamp(b.StartedAt)
 	finishedAt := optionalTimestamp(b.FinishedAt)
-	imageDeletedAt := optionalTimestamp(b.ImageDeletedAt)
+	imageDeletedAt := optionalTimestamp(b.ImageDeletionStartedAt)
 
 	out := &buildv1.Build{
 		Platform:         b.Platform,

@@ -43,6 +43,7 @@ message Build {
   google.protobuf.Timestamp created_at = 13;
   optional google.protobuf.Timestamp started_at = 14;
   optional google.protobuf.Timestamp finished_at = 15;
+  // Time the image became unavailable for deployment.
   optional google.protobuf.Timestamp image_deleted_at = 16;
   // context is the build context directory relative to the uploaded source.
   string context = 17;

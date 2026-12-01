@@ -225,6 +225,7 @@ WITH ranked AS (
          b.finished_at,
          b.image_deleted_at,
          b.image_deletion_started_at,
+         b.image_deletion_attempted_at,
          row_number() OVER (PARTITION BY b.resource_id ORDER BY b.finished_at DESC, b.id DESC) AS position
   FROM builds b
   WHERE b.status = 'succeeded'
@@ -277,7 +278,7 @@ WHERE c.image_deleted_at IS NULL
       )
     )
   )
-ORDER BY c.finished_at, c.id
+ORDER BY COALESCE(c.image_deletion_attempted_at, c.finished_at), c.id
 LIMIT sqlc.arg(max_builds);
 
 -- name: LockBuildImageForDelete :one
@@ -288,7 +289,8 @@ SELECT * FROM builds WHERE id = $1 FOR SHARE;
 
 -- name: StartBuildImageDeletion :exec
 UPDATE builds
-SET image_deletion_started_at = COALESCE(image_deletion_started_at, NOW())
+SET image_deletion_started_at = COALESCE(image_deletion_started_at, NOW()),
+    image_deletion_attempted_at = NOW()
 WHERE id = $1;
 
 -- name: MarkBuildImageDeleted :execrows

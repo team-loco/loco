@@ -92,6 +92,8 @@ export type Build = Message<"loco.build.v1.Build"> & {
   finishedAt?: Timestamp | undefined;
 
   /**
+   * Time the image became unavailable for deployment.
+   *
    * @generated from field: optional google.protobuf.Timestamp image_deleted_at = 16;
    */
   imageDeletedAt?: Timestamp | undefined;
@@ -225,6 +227,8 @@ export type BuildJson = {
   finishedAt?: TimestampJson;
 
   /**
+   * Time the image became unavailable for deployment.
+   *
    * @generated from field: optional google.protobuf.Timestamp image_deleted_at = 16;
    */
   imageDeletedAt?: TimestampJson;

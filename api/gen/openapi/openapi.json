@@ -11885,7 +11885,8 @@
                 "type": "null"
               }
             ],
-            "title": "image_deleted_at"
+            "title": "image_deleted_at",
+            "description": "Time the image became unavailable for deployment."
           },
           "context": {
             "type": "string",

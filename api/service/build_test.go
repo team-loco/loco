@@ -54,8 +54,12 @@ func TestBuildServiceDisabledWithoutConfig(t *testing.T) {
 func TestBuildToProtoReportsADeletedImage(t *testing.T) {
 	t.Parallel()
 	deletedAt := time.Now()
-	if buildToProto(genDb.Build{ImageDeletedAt: &deletedAt}).GetImageDeletedAt() == nil {
+	deleted := genDb.Build{ImageDeletionStartedAt: &deletedAt, ImageDeletedAt: &deletedAt}
+	if buildToProto(deleted).GetImageDeletedAt() == nil {
 		t.Fatal("a build with a deleted image reports none")
+	}
+	if buildToProto(genDb.Build{ImageDeletionStartedAt: &deletedAt}).GetImageDeletedAt() == nil {
+		t.Fatal("a build with a reserved image reports it available")
 	}
 	if buildToProto(genDb.Build{}).GetImageDeletedAt() != nil {
 		t.Fatal("a build with its image reports it deleted")

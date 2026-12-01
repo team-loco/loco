@@ -139,7 +139,10 @@ export function BuildDetail({
 		["Dockerfile", build.dockerfilePath],
 		["Context", build.context === "" ? "." : build.context],
 		["Source", build.sourceType],
-		["Image digest", build.imageDigest ?? "—"],
+		[
+			"Image digest",
+			build.imageDeletedAt === undefined ? (build.imageDigest ?? "—") : `${build.imageDigest ?? "—"} (deleted)`,
+		],
 	];
 	return (
 		<>
