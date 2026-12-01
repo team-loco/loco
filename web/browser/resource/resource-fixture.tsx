@@ -1,3 +1,4 @@
+import { Route, Routes } from "react-router";
 import { create } from "@bufbuild/protobuf";
 import { UserService } from "@gen/loco/user/v1/user_pb";
 import { TokenService, EntityType, Scope } from "@gen/loco/token/v1/token_pb";
@@ -77,9 +78,16 @@ export function resourceFixture() {
 }
 
 export async function renderResource(fixture = resourceFixture(), query = "") {
-	return await renderConsole(<Resource />, {
-		api: fixture.api,
-		route: `${base}/resource/res-1?env=production${query}`,
-		path: "/org/:orgId/wks/:workspaceId/resource/:resourceId",
-	});
+	return await renderConsole(
+		<Routes>
+			<Route path="resource/:resourceId" element={<Resource />} />
+			<Route path="resources" element={<h1>Resources destination</h1>} />
+			<Route path="secrets" element={<h1>Secrets destination</h1>} />
+		</Routes>,
+		{
+			api: fixture.api,
+			route: `${base}/resource/res-1?env=production${query}`,
+			path: "/org/:orgId/wks/:workspaceId/*",
+		},
+	);
 }

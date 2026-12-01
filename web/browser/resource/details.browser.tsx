@@ -7,7 +7,7 @@ import { ObservabilityService } from "@gen/loco/observability/v1/observability_p
 import { ResourceSchema, ResourceService, ResourceStatus } from "@gen/loco/resource/v1/resource_pb";
 import { expect, onTestFinished, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
-import { renderResource, resourceFixture } from "./resource-fixture";
+import { base, renderResource, resourceFixture } from "./resource-fixture";
 import { WEST } from "../settings/settings-fixture";
 
 const more = () => page.getByRole("button", { name: "More actions", exact: true });
@@ -253,8 +253,14 @@ test("delete requires the exact name, trims confirmation and locks dismissal unt
 	const fixture = resourceFixture();
 	fixture.state.resource.partial = "recommendation";
 	const held = fixture.api.hold<{}>();
-	fixture.api.on(ResourceService, { deleteResource: async () => await held.response });
-	await renderResource(fixture, "&tab=settings");
+	const retried = fixture.api.hold<{}>();
+	fixture.api.on(ResourceService, {
+		deleteResource: async () => {
+			if (fixture.api.requests(ResourceService, "deleteResource").length === 1) return await held.response;
+			return await retried.response;
+		},
+	});
+	const { router } = await renderResource(fixture, "&tab=settings");
 	const remove = page.getByRole("button", { name: "Delete resource", exact: true });
 	await remove.click();
 	const dialog = page.getByRole("alertdialog", { name: "Delete Public Shop", exact: true });
@@ -284,4 +290,12 @@ test("delete requires the exact name, trims confirmation and locks dismissal unt
 	await expect.element(page.getByText("Try again.", { exact: true })).toBeVisible();
 	await expect.element(input).toHaveValue("Public Shop");
 	await expect.element(confirm).toBeEnabled();
+	await confirm.click();
+	await expect.poll(() => fixture.api.requests(ResourceService, "deleteResource")).toHaveLength(2);
+	expect(fixture.api.requests(ResourceService, "deleteResource")[1]).toMatchObject({ resourceId: "res-1" });
+	retried.release({});
+	await expect.element(dialog).not.toBeInTheDocument();
+	await expect.element(page.getByRole("heading", { name: "Resources destination", exact: true })).toBeVisible();
+	expect(router.state.location.pathname).toBe(`${base}/resources`);
+	expect(new URLSearchParams(router.state.location.search).get("env")).toBe("production");
 });
