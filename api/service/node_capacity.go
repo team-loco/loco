@@ -17,6 +17,7 @@ import (
 	capacityv1 "github.com/team-loco/loco/gen/go/loco/capacity/v1"
 	clusterv1 "github.com/team-loco/loco/gen/go/loco/cluster/v1"
 	ch "github.com/team-loco/loco/internal/clickhouse"
+	"github.com/team-loco/loco/internal/systemtenant"
 )
 
 const clusterNodePage = 10
@@ -73,16 +74,18 @@ func (s *ClusterAdminServer) ListClusterNodes(
 	if err := s.allocationRead(ctx, req); err != nil {
 		return nil, err
 	}
-	cluster := uuid.MustParse(req.GetClusterId())
-	if _, err := s.queries.GetClusterByID(ctx, cluster); err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return nil, connect.NewError(connect.CodeNotFound, "cluster not found")
+	cluster := canonicalID(req.GetClusterId())
+	if cluster != systemtenant.ControlPlaneClusterID {
+		if _, err := s.queries.GetClusterByID(ctx, uuid.MustParse(cluster)); err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				return nil, connect.NewError(connect.CodeNotFound, "cluster not found")
+			}
+			return nil, err
 		}
-		return nil, err
 	}
 	page, err := s.clickhouse.CapacityNodes(
 		ctx,
-		cluster.String(),
+		cluster,
 		req.GetQuery(),
 		req.GetMemory(),
 		clusterNodePage,

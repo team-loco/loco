@@ -1,32 +1,22 @@
 import { useTimePreferences } from "@/lib/useTimePreferences";
-import { useQuery, useTransport } from "@connectrpc/connect-query";
+import { useQuery } from "@connectrpc/connect-query";
 import { listClusters } from "@gen/loco/cluster/v1/cluster-ClusterAdminService_connectquery";
-import { useQueries } from "@tanstack/react-query";
 import { ScrollTextIcon, WaypointsIcon } from "lucide-react";
 
 import { Section } from "@/components/design/Page";
-import { metricsQueryOptions } from "@/hooks/useQueryMetrics";
 import { isUnimplemented } from "@/lib/error-handler";
 import { aroundWindow, resolveWindow, windowSpan } from "@/lib/obs-time";
-import { maybeTsMs, formatHourMinute } from "@/lib/time";
+import { formatHourMinute } from "@/lib/time";
 
-import { seriesColor, useObs, useObsNow } from "./context";
-import type { ChartSeries, PinAction } from "./MetricChart";
+import { useObs, useObsNow } from "./context";
+import type { PinAction } from "./MetricChart";
 import { ObsHero } from "./ObsEmpty";
 import { OrgTelemetryStorage } from "./OrgTelemetryStorage";
 import { QueryBar, type ValueCounts } from "./QueryBar";
-import {
-	chartQueries,
-	lineColor,
-	namedSeries,
-	scopes,
-	SYSTEM_GROUPS,
-	TOP_GROUPS,
-	visibleGroups,
-	type SystemChart,
-} from "./system-metrics";
+import { scopes, SYSTEM_GROUPS, visibleGroups, type SystemChart } from "./system-metrics";
 import { SystemChartCard } from "./SystemChartCard";
 import { TelemetryPipeline } from "./TelemetryPipeline";
+import { useSystemCharts } from "./useSystemCharts";
 import { ViewHeader } from "./ViewHeader";
 
 const NOW_TICK_MS = 60_000;
@@ -34,7 +24,6 @@ const NOW_TICK_MS = 60_000;
 /** The charts of the metrics Loco's own components export, grouped by component. */
 export function SystemMetricsView() {
 	const timePref = useTimePreferences();
-	const transport = useTransport();
 	const { range, tokens, goTo } = useObs();
 	const now = useObsNow(NOW_TICK_MS);
 	const { from, to } = resolveWindow(range, now);
@@ -63,56 +52,7 @@ export function SystemMetricsView() {
 	const charts = groups.flatMap((group) =>
 		group.charts.map((chart) => ({ group, chart, key: `${group.key}/${chart.key}` })),
 	);
-	const requests = charts.flatMap(({ group, chart }, index) =>
-		chartQueries(chart, group).flatMap((query, q) => scoped.map((scope) => ({ index, q, group, scope, query }))),
-	);
-	const results = useQueries({
-		queries: requests.map(({ group, scope, query }) =>
-			metricsQueryOptions(transport, {
-				workspaceId: "",
-				installation: true,
-				environmentId: "",
-				resourceIds: [],
-				spanMs,
-				endMs,
-				metricName: query.metric,
-				aggregation: query.aggregation,
-				regions: scope.regions,
-				byRegion: scope.byRegion,
-				attributes: group.component === null ? scope.attributes : { component: group.component, ...scope.attributes },
-				attributeIn: query.attributeIn,
-				groupBy: query.split,
-				topGroups: TOP_GROUPS,
-			}),
-		),
-	});
-	const resultsOf = (index: number) => results.filter((_, i) => requests[i]?.index === index);
-	const seriesOf = (index: number): ChartSeries[] => {
-		const entry = charts[index];
-		if (entry === undefined) return [];
-		const lines = chartQueries(entry.chart, entry.group).flatMap((query, q) => {
-			const data = requests.flatMap((r, i) =>
-				r.index === index && r.q === q ? [{ scope: r.scope, series: results[i]?.data ?? [] }] : [],
-			);
-			return namedSeries(data, query.split, clusterNames).map(({ key, name, series }) => ({
-				key: `${String(q)}/${key}`,
-				name: query.ceiling === null ? name : `${name} · ${query.ceiling}`,
-				series,
-				dashed: query.ceiling !== null,
-			}));
-		});
-		return lines.map(({ key, name, series, dashed }) => ({
-			key,
-			name,
-			color: seriesColor(lineColor(key)),
-			dashed,
-			limits: [],
-			points: series.points.flatMap((p) => {
-				const t = maybeTsMs(p.timestamp);
-				return t === undefined ? [] : [{ t, v: p.value * (entry.chart.scale ?? 1) }];
-			}),
-		}));
-	};
+	const { results, resultsOf, seriesOf } = useSystemCharts(charts, scoped, spanMs, endMs, clusterNames);
 	const actions = (t: number): PinAction[] => {
 		const around = aroundWindow(t, Date.now());
 		return [

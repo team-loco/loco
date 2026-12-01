@@ -494,3 +494,56 @@ func publishReservationPods(t *testing.T, client *ch.Client, cluster uuid.UUID, 
 		t.Fatal(err)
 	}
 }
+
+const controlPlaneNode = "cp-node"
+
+func TestControlPlaneNodesListFromTheirNativeCapacity(t *testing.T) {
+	t.Parallel()
+	f := newDeployFixture(t)
+	client := newTestClickHouse(t)
+	cfg := testAgentConfig()
+	server := NewClusterAdminServer(
+		f.pool, f.queries, cfg.JoinTokenTTL, cfg.JoinTokenMaxTTL, testHeartbeatInterval, client,
+	)
+	at := time.Now().UTC().Truncate(time.Millisecond).Add(-time.Minute)
+	batch, err := client.Conn().PrepareBatch(t.Context(),
+		"INSERT INTO otel_metrics_gauge (ResourceAttributes, MetricName, TimeUnix, Value)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, row := range []struct {
+		cluster, node, metric string
+		value                 float64
+	}{
+		{systemtenant.ControlPlaneClusterID, controlPlaneNode, "k8s.node.allocatable_cpu", 4},
+		{systemtenant.ControlPlaneClusterID, controlPlaneNode, "k8s.node.condition_ready", 1},
+		{f.clusterID.String(), "worker-node", "k8s.node.condition_ready", 1},
+	} {
+		attrs := map[string]string{
+			workspaceAttribute:       systemtenant.WorkspaceID,
+			retentionAttribute:       "1",
+			syncClusterIDAttr:        row.cluster,
+			"k8s.node.name":          row.node,
+			capacitymetrics.Interval: "60s",
+		}
+		if err = batch.Append(attrs, row.metric, at, row.value); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err = batch.Send(); err != nil {
+		t.Fatal(err)
+	}
+
+	listed, err := server.ListClusterNodes(
+		systemAdminContext(t),
+		&clusterv1.ListClusterNodesRequest{ClusterId: systemtenant.ControlPlaneClusterID},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	nodes := listed.GetNodes()
+	if len(nodes) != 1 || nodes[0].GetName() != controlPlaneNode || !nodes[0].GetReady() ||
+		nodes[0].GetCpuMillicoresAllocatable() != 4000 || listed.GetSample() != nil {
+		t.Fatalf("control-plane nodes = %v, want cp-node ready with 4 CPUs and no reservation sample", listed)
+	}
+}

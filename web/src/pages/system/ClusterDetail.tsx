@@ -17,7 +17,7 @@ import { AgentVersion, LastTelemetry } from "./ClusterTable";
 import { ClusterStateBadge, SystemTime, useFleet } from "./shared";
 import { useTelemetryFreshness } from "./useTelemetryFreshness";
 
-function Fact({ label, children }: { label: string; children: ReactNode }) {
+export function Fact({ label, children }: { label: string; children: ReactNode }) {
 	return (
 		<div className="flex min-w-0 flex-col gap-1">
 			<dt className="text-[12.5px] text-fg3">{label}</dt>

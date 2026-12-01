@@ -322,7 +322,7 @@ export function scopes(tokens: Token[], knownRegions: string[]): SystemScope[] {
 }
 
 /** The ID Loco's ingestion stamps on the control plane's own telemetry. */
-const CONTROL_PLANE = "control-plane";
+export const CONTROL_PLANE = "control-plane";
 
 /** A cluster's registered name, the control plane's, or what names a sender no verified token named. */
 export function clusterName(id: string, clusterNames: ReadonlyMap<string, string>): string {

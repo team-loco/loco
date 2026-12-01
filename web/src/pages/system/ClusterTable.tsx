@@ -1,12 +1,14 @@
 import type { ConnectError } from "@connectrpc/connect";
 import type { Cluster, ClusterFreshness } from "@gen/loco/cluster/v1/cluster_pb";
 import type { ReactNode } from "react";
-import { useNavigate } from "react-router";
+import { ChevronRightIcon } from "lucide-react";
+import { Link, useNavigate } from "react-router";
 
 import { Badge } from "@/components/design/Badge";
 import { CellText, DataTable, useDataTable, type DataColumn } from "@/components/design/DataTable";
 import { useNow } from "@/hooks/useNow";
 import { getErrorMessage } from "@/lib/error-handler";
+import { CONTROL_PLANE } from "@/pages/observability/system-metrics";
 import { agoLabel, maybeTsMs } from "@/lib/time";
 import { agentBehind, clusterPath, ROLE_LABEL, type ClusterState } from "@/lib/system";
 
@@ -52,6 +54,27 @@ export function LastTelemetry({
 				</Badge>
 			)}
 		</span>
+	);
+}
+
+/** The control plane, listed above the worker clusters; it opens its own read-only page. */
+export function ControlPlaneEntry() {
+	const freshness = useTelemetryFreshness();
+	return (
+		<Link
+			to={clusterPath(CONTROL_PLANE)}
+			className="flex flex-wrap items-center gap-x-6 gap-y-1 border-b border-line px-5 py-3 text-[13.5px] hover:bg-bg2"
+		>
+			<span className="font-medium">Control plane</span>
+			<span className="flex items-center gap-2 text-[12.5px] text-fg3">
+				Last telemetry
+				<LastTelemetry
+					freshness={freshness.data?.clusters.find((c) => c.clusterId === CONTROL_PLANE)}
+					error={freshness.error}
+				/>
+			</span>
+			<ChevronRightIcon aria-hidden="true" className="ml-auto size-4 text-fg3" />
+		</Link>
 	);
 }
 

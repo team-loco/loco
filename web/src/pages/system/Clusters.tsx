@@ -13,7 +13,7 @@ import { ToggleChip } from "@/components/design/ToggleChip";
 import { NEW_CLUSTER_PATH, systemAccess } from "@/lib/system";
 import { useMyScopes } from "@/hooks/useMyScopes";
 
-import { ClusterTable } from "./ClusterTable";
+import { ClusterTable, ControlPlaneEntry } from "./ClusterTable";
 import { useFleet } from "./shared";
 
 const PARAMS = {
@@ -97,6 +97,7 @@ export function SystemClusters() {
 						/>
 					}
 				>
+					{!removed && <ControlPlaneEntry />}
 					<ClusterTable
 						rows={rows}
 						apiVersion={fleet.apiVersion}

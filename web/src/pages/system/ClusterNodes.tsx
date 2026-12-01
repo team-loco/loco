@@ -298,6 +298,7 @@ export function ClusterNodes({ clusterId }: { clusterId: string }) {
 	const firstNode = nodes.data?.nodes[0]?.name ?? "";
 	const selected = params.node === "" ? firstNode : params.node;
 	const sample = nodes.data?.sample;
+	const listed = nodes.data?.nodes.find((n) => n.name === selected);
 	const inspector = useQuery(
 		getNodeAllocations,
 		{
@@ -431,6 +432,12 @@ export function ClusterNodes({ clusterId }: { clusterId: string }) {
 					/>
 				</div>
 				<div className="min-w-0 p-4" data-node={node?.name}>
+					{sample === undefined && listed !== undefined && (
+						<div className="mb-3 flex flex-wrap items-center gap-3">
+							<h3 className="m-0 font-mono text-[13px] font-medium">{listed.name}</h3>
+							<NodeReady node={listed} />
+						</div>
+					)}
 					{sample === undefined && nodes.isSuccess && (
 						<p className="m-0 text-[13px] text-fg3">Reservations not reported</p>
 					)}

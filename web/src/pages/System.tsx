@@ -1,6 +1,7 @@
 export { SystemAddCluster } from "./system/AddCluster";
 export { SystemClusterDetail } from "./system/ClusterDetail";
 export { SystemClusters } from "./system/Clusters";
+export { SystemControlPlane } from "./system/ControlPlane";
 export { SystemOverview } from "./system/Overview";
 export { SystemOperators } from "./system/Operators";
 export { SystemUsers } from "./system/Users";

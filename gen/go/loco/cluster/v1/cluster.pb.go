@@ -1767,11 +1767,12 @@ func (x *NodeCapacity) GetCapacityStale() bool {
 }
 
 type ListClusterNodesRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	ClusterId     string                 `protobuf:"bytes,1,opt,name=cluster_id,json=clusterId,proto3" json:"cluster_id,omitempty"`
-	Query         string                 `protobuf:"bytes,2,opt,name=query,proto3" json:"query,omitempty"`
-	Page          int32                  `protobuf:"varint,3,opt,name=page,proto3" json:"page,omitempty"`
-	Memory        bool                   `protobuf:"varint,4,opt,name=memory,proto3" json:"memory,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// A cluster's ID, or control-plane.
+	ClusterId     string `protobuf:"bytes,1,opt,name=cluster_id,json=clusterId,proto3" json:"cluster_id,omitempty"`
+	Query         string `protobuf:"bytes,2,opt,name=query,proto3" json:"query,omitempty"`
+	Page          int32  `protobuf:"varint,3,opt,name=page,proto3" json:"page,omitempty"`
+	Memory        bool   `protobuf:"varint,4,opt,name=memory,proto3" json:"memory,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2964,10 +2965,11 @@ const file_loco_cluster_v1_cluster_proto_rawDesc = "" +
 	"\x0ecapacity_stale\x18\t \x01(\bR\rcapacityStaleB\b\n" +
 	"\x06_readyB\x1d\n" +
 	"\x1b_cpu_millicores_allocatableB\x1b\n" +
-	"\x19_memory_bytes_allocatable\"\x9b\x01\n" +
-	"\x17ListClusterNodesRequest\x12'\n" +
+	"\x19_memory_bytes_allocatable\"\xe0\x02\n" +
+	"\x17ListClusterNodesRequest\x12\xeb\x01\n" +
 	"\n" +
-	"cluster_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\tclusterId\x12\x1e\n" +
+	"cluster_id\x18\x01 \x01(\tB\xcb\x01\xbaH\xc7\x01\xba\x01\xc3\x01\n" +
+	"\x15cluster_id.known_form\x120cluster_id must be a cluster ID or control-plane\x1axthis == 'control-plane' || this.matches('^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$')R\tclusterId\x12\x1e\n" +
 	"\x05query\x18\x02 \x01(\tB\b\xbaH\x05r\x03\x18\xc8\x01R\x05query\x12\x1f\n" +
 	"\x04page\x18\x03 \x01(\x05B\v\xbaH\b\x1a\x06\x18\xc0\x84=(\x00R\x04page\x12\x16\n" +
 	"\x06memory\x18\x04 \x01(\bR\x06memory\"\xac\x01\n" +

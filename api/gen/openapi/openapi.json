@@ -12973,7 +12973,7 @@
           "clusterId": {
             "type": "string",
             "title": "cluster_id",
-            "format": "uuid"
+            "description": "A cluster's ID, or control-plane.\ncluster_id.known_form // cluster_id must be a cluster ID or control-plane\n"
           },
           "query": {
             "type": "string",

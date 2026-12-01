@@ -241,7 +241,12 @@ message NodeCapacity {
 }
 
 message ListClusterNodesRequest {
-  string cluster_id = 1 [(buf.validate.field).string.uuid = true];
+  // A cluster's ID, or control-plane.
+  string cluster_id = 1 [(buf.validate.field).cel = {
+    id: "cluster_id.known_form"
+    message: "cluster_id must be a cluster ID or control-plane"
+    expression: "this == 'control-plane' || this.matches('^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$')"
+  }];
   string query = 2 [(buf.validate.field).string.max_len = 200];
   int32 page = 3 [(buf.validate.field).int32 = {
     gte: 0
