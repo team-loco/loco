@@ -101,7 +101,6 @@ func TestCookieAuthenticationRequiresConnectAndTrustedOrigin(t *testing.T) {
 			if tc.method == http.MethodPost {
 				req.Header.Set("Content-Type", "application/json")
 			}
-			req.Header.Set("X-Forwarded-Proto", "https")
 			req.Header.Set("Cookie", "__Host-loco_session="+tc.token)
 			if tc.origin != "" {
 				req.Header.Set("Origin", tc.origin)

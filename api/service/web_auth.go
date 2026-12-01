@@ -90,7 +90,7 @@ func (s *AuthServer) StartWebLogin(
 		return nil, authStoreUnavailable(err)
 	}
 	s.web.Cookies.Set(
-		info,
+		info.ResponseHeader(),
 		auth.WebLoginCookie,
 		binding,
 		s.now().Add(webLoginTTL),
@@ -154,8 +154,8 @@ func (s *AuthServer) CompleteWebLogin(
 	if err != nil {
 		return nil, err
 	}
-	s.web.Cookies.Set(info, auth.WebLoginCookie, "", time.Time{}, http.SameSiteLaxMode)
-	s.setWebSession(info, access, refresh)
+	s.web.Cookies.Set(info.ResponseHeader(), auth.WebLoginCookie, "", time.Time{}, http.SameSiteLaxMode)
+	s.setWebSession(info.ResponseHeader(), access, refresh)
 	return &authv1.CompleteWebLoginResponse{
 		User: dbUserToProto(user), ClaimedOrgs: claimedOrgsProto(claimed), RedirectTo: login.RedirectTo,
 	}, nil
@@ -188,7 +188,7 @@ func (s *AuthServer) RefreshWebSession(
 		return nil, fmt.Errorf("refresh dashboard session: %w", err)
 	}
 
-	s.setWebSession(info, access, refresh)
+	s.setWebSession(info.ResponseHeader(), access, refresh)
 	return &authv1.RefreshWebSessionResponse{}, nil
 }
 
@@ -209,7 +209,7 @@ func (s *AuthServer) SignOut(
 			return nil, fmt.Errorf("revoke dashboard session: %w", err)
 		}
 	}
-	s.setWebSession(info, "", "")
+	s.setWebSession(info.ResponseHeader(), "", "")
 	return &authv1.SignOutResponse{}, nil
 }
 
@@ -254,15 +254,15 @@ func (s *AuthServer) issueWebSession(
 	return access, refresh, err
 }
 
-func (s *AuthServer) setWebSession(info *connect.CallInfo, access, refresh string) {
+func (s *AuthServer) setWebSession(headers *connect.Header, access, refresh string) {
 	var accessExpires, refreshExpires time.Time
 	if access != "" {
 		now := s.now()
 		accessExpires = now.Add(s.machine.Cfg.SessionAccessTokenDuration)
 		refreshExpires = now.Add(s.machine.Cfg.SessionRefreshTokenDuration)
 	}
-	s.web.Cookies.Set(info, auth.WebSessionCookie, access, accessExpires, http.SameSiteLaxMode)
-	s.web.Cookies.Set(info, auth.WebRefreshCookie, refresh, refreshExpires, http.SameSiteStrictMode)
+	s.web.Cookies.Set(headers, auth.WebSessionCookie, access, accessExpires, http.SameSiteLaxMode)
+	s.web.Cookies.Set(headers, auth.WebRefreshCookie, refresh, refreshExpires, http.SameSiteStrictMode)
 }
 
 // webSignInError carries a machine-readable reason, when the cause has one, for the dashboard
