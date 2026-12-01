@@ -108,7 +108,7 @@ Every minute, one API instance at a time reads the health of PostgreSQL and Clic
 | Metric | What it measures |
 | --- | --- |
 | `loco.postgres.database.size` | Bytes the API's database takes |
-| `loco.postgres.connections` | Client connections open to the PostgreSQL server |
+| `loco.postgres.connections` | Connections open to any database on the PostgreSQL server |
 | `loco.postgres.connections.limit` | Connections the server accepts from ordinary clients: `max_connections` less `superuser_reserved_connections` and `reserved_connections` |
 | `loco.clickhouse.disk.used`, `loco.clickhouse.disk.free` | Bytes used and free on each of the ClickHouse server's disks, by `clickhouse.disk` |
 | `loco.clickhouse.parts.active` | Active parts of the tables in Loco's telemetry database |

@@ -3,7 +3,6 @@ package clickhouse
 import (
 	"context"
 	"fmt"
-	"time"
 )
 
 // Disk is one of the server's disks.
@@ -21,8 +20,8 @@ type Health struct {
 	// MaxPartitionParts is the most active parts any one partition of a table holds.
 	MaxPartitionParts uint64
 	RunningMerges     uint64
-	FailedInserts     uint64
-	StartedAt         time.Time
+	// FailedInserts counts since the server started.
+	FailedInserts uint64
 }
 
 // healthQuery reads every Health field in one query, from one server.
@@ -34,8 +33,7 @@ const healthQuery = `SELECT
  (SELECT max(parts) FROM (SELECT count() AS parts FROM system.parts WHERE active AND database = currentDatabase()
   GROUP BY table, partition_id)),
  (SELECT count() FROM system.merges WHERE database = currentDatabase()),
- (SELECT sumIf(value, event = 'FailedInsertQuery') FROM system.events),
- now() - uptime()`
+ (SELECT sumIf(value, event = 'FailedInsertQuery') FROM system.events)`
 
 // Health reads the disks, parts, merges and failed inserts of the server the client reaches.
 func (c *Client) Health(ctx context.Context) (Health, error) {
@@ -50,7 +48,7 @@ func (c *Client) Health(ctx context.Context) (Health, error) {
 	query := healthQuery + fmt.Sprintf(" SETTINGS max_execution_time = %d", int(c.queryTimeout.Seconds()))
 	err := c.scanRow(ctx, "StoreHealth", query, nil,
 		&names, &used, &free, &health.ActiveParts, &health.MaxPartitionParts, &health.RunningMerges,
-		&health.FailedInserts, &health.StartedAt)
+		&health.FailedInserts)
 	if err != nil {
 		return Health{}, fmt.Errorf("read clickhouse health: %w", err)
 	}

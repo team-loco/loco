@@ -72,7 +72,7 @@ tests:
         template: charts/clickhouse/templates/chi.yaml
       - matchRegex:
           path: spec.configuration.users["loco_reader/grants/query"][*]
-          pattern: " ON loco_obs\\.\\*$"
+          pattern: " ON (loco_obs\\.\\*|system\\.(disks|parts|merges|events))$"
         template: charts/clickhouse/templates/chi.yaml
 
   - it: requires the proxy for in-cluster ClickHouse

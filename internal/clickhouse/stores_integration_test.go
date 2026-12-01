@@ -120,10 +120,4 @@ func TestHealthReadsTheServerAsTheReader(t *testing.T) {
 	if after.FailedInserts <= before.FailedInserts {
 		t.Errorf("failed inserts %d -> %d, want them to grow", before.FailedInserts, after.FailedInserts)
 	}
-	if after.StartedAt.IsZero() {
-		t.Error("the server reports no start time")
-	}
-	if after.StartedAt.After(before.StartedAt.Add(testQueryTimeout)) {
-		t.Errorf("started at %v, then %v, want the server's one start time", before.StartedAt, after.StartedAt)
-	}
 }

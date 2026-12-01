@@ -19,6 +19,9 @@ const Scope = "github.com/team-loco/loco/api/storemetrics"
 
 const diskAttribute = attribute.Key("clickhouse.disk")
 
+// counterStart is the start every store counter reports.
+var counterStart = time.Unix(0, 0)
+
 // Exporter sends metrics at once.
 type Exporter func(context.Context, []metricdata.Metrics) error
 
@@ -63,7 +66,7 @@ func postgresMetrics(stats genDb.GetDatabaseStatsRow, now time.Time) []metricdat
 	return []metricdata.Metrics{
 		gauge("loco.postgres.database.size", "By", "Disk space the API's database takes.",
 			point(now, stats.SizeBytes)),
-		gauge("loco.postgres.connections", "{connection}", "Client connections open to the database server.",
+		gauge("loco.postgres.connections", "{connection}", "Connections open to any database on the server.",
 			point(now, stats.Connections)),
 		gauge("loco.postgres.connections.limit", "{connection}",
 			"Connections the database server accepts from clients without a reserved slot.",
@@ -93,7 +96,6 @@ func clickhouseMetrics(health chClient.Health, now time.Time) []metricdata.Metri
 			"loco.clickhouse.inserts.failed",
 			"{query}",
 			"Inserts into any database that failed since ClickHouse started.",
-			health.StartedAt,
 			now,
 			int64(health.FailedInserts),
 		),
@@ -111,14 +113,15 @@ func gauge(name, unit, description string, points ...metricdata.DataPoint[int64]
 	}
 }
 
-// counter is a cumulative count kept by the store since start.
-func counter(name, unit, description string, start, now time.Time, value int64) metricdata.Metrics {
+// counter is a cumulative count the store keeps from its own start, sent under one fixed start time; a restart shows
+// as the count falling.
+func counter(name, unit, description string, now time.Time, value int64) metricdata.Metrics {
 	return metricdata.Metrics{
 		Name: name, Unit: unit, Description: description,
 		Data: metricdata.Sum[int64]{
 			Temporality: metricdata.CumulativeTemporality,
 			IsMonotonic: true,
-			DataPoints:  []metricdata.DataPoint[int64]{{StartTime: start, Time: now, Value: value}},
+			DataPoints:  []metricdata.DataPoint[int64]{{StartTime: counterStart, Time: now, Value: value}},
 		},
 	}
 }
