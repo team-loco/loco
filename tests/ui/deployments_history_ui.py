@@ -1,6 +1,5 @@
 import argparse
 import re
-import time
 import uuid
 from pathlib import Path
 
@@ -27,11 +26,9 @@ out = Path(args.out)
 out.mkdir(parents=True, exist_ok=True)
 
 
-started = time.monotonic()
 state = load_state(
     args, "deployments-history", "tests/ui/fixtures/deployment-history/scenario.json"
 )
-boot_seconds = time.monotonic() - started
 workspace_id = state["workspaces"]["acme/shared"]
 
 BUILD_DIGEST = "sha256:" + "7c41e9b2" * 8
