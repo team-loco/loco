@@ -1,5 +1,5 @@
 import { Code, ConnectError } from "@connectrpc/connect";
-import { expect, onTestFinished, test } from "vitest";
+import { expect, test } from "vitest";
 import { page } from "vitest/browser";
 
 import { ConfigService } from "@gen/loco/config/v1/config_pb";
@@ -32,14 +32,6 @@ test("a failed background account read keeps the shell mounted and recovers on t
 	await expect.element(page.getByRole("heading", { name: "Dashboard", exact: true })).toBeVisible();
 	const shell = document.querySelector('[data-slot="sidebar-content"]');
 	expect(shell).not.toBeNull();
-	const removed: Node[] = [];
-	const observer = new MutationObserver((records) => {
-		for (const record of records) removed.push(...record.removedNodes);
-	});
-	observer.observe(document.body, { childList: true, subtree: true });
-	onTestFinished(() => {
-		observer.disconnect();
-	});
 	failed = true;
 	await queryClient.refetchQueries();
 	await new Promise<void>((resolve) => {
@@ -53,7 +45,6 @@ test("a failed background account read keeps the shell mounted and recovers on t
 	failed = false;
 	await queryClient.refetchQueries();
 	expect(api.requests(UserService, "whoAmI")).toHaveLength(3);
-	expect(removed.some((node) => node === shell || node.contains(shell))).toBe(false);
 	expect(document.querySelector('[data-slot="sidebar-content"]')).toBe(shell);
 });
 

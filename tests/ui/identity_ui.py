@@ -89,16 +89,13 @@ new MutationObserver(() => {
   else if (seen) window.__interrupted = true;
 }).observe(document, { childList: true, subtree: true });
 """
-FAILURES = {
-    401: '{"code":"unauthenticated","message":"expired"}',
-}
 
 
-def fail_once(context, status):
+def fail_once(context):
     context.route(
         WHOAMI,
         lambda route: route.fulfill(
-            status=status, content_type="application/json", body=FAILURES[status]
+            status=401, json={"code": "unauthenticated", "message": "expired"}
         ),
         times=1,
     )
@@ -113,18 +110,17 @@ def refocus(page, status):
 
 
 with session(out) as browser:
-    for status in (401,):
-        context, page, errors = open_page(browser, state=state)
-        context.add_init_script(WATCH_JS)
-        page.goto(state["ui_url"] + "/dashboard")
-        expect(page.get_by_role("heading", level=1)).to_have_text("Dashboard")
-        fail_once(context, status)
-        refocus(page, status)
-        refocus(page, 200)
-        assert not page.evaluate("window.__interrupted"), status
-        expect(page.get_by_role("heading", level=1)).to_have_text("Dashboard")
-        assert not errors, errors
-        context.close()
+    context, page, errors = open_page(browser, state=state)
+    context.add_init_script(WATCH_JS)
+    page.goto(state["ui_url"] + "/dashboard")
+    expect(page.get_by_role("heading", level=1)).to_have_text("Dashboard")
+    fail_once(context)
+    refocus(page, 401)
+    refocus(page, 200)
+    assert not page.evaluate("window.__interrupted")
+    expect(page.get_by_role("heading", level=1)).to_have_text("Dashboard")
+    assert not errors, errors
+    context.close()
 
     cases = []
     context, page, errors = open_page(browser, "owner")
@@ -344,7 +340,6 @@ with session(out) as browser:
     expect(
         page.get_by_role("heading", name="Sign in to loco", exact=True)
     ).to_be_visible()
-
     expect(page.get_by_role("link", name="loco home", exact=True)).to_have_attribute(
         "href", "/"
     )

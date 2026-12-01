@@ -27,12 +27,18 @@ async function renderPublic(ui: ReactNode, api: FakeApi, route = "/") {
 	);
 }
 
+function signedOutApi() {
+	return new FakeApi()
+		.on(UserService, {
+			whoAmI: () => {
+				throw new ConnectError("signed out", Code.Unauthenticated);
+			},
+		})
+		.on(ConfigService, { getConfig: () => ({ deploymentMode: DeploymentMode.MULTI_TENANT }) });
+}
+
 test("hosted configuration must answer before the signed-out splash exposes its account actions", async () => {
-	const api = new FakeApi().on(UserService, {
-		whoAmI: () => {
-			throw new ConnectError("signed out", Code.Unauthenticated);
-		},
-	});
+	const api = signedOutApi();
 	const config = api.hold<{ deploymentMode: DeploymentMode }>();
 	api.on(ConfigService, { getConfig: async () => await config.response });
 	const { router } = await renderPublic(<Splash />, api);
@@ -52,15 +58,7 @@ test("the agent prompt copies by click and keyboard at phone width", async () =>
 	onTestFinished(() => {
 		copy.mockRestore();
 	});
-	const api = new FakeApi()
-		.on(UserService, {
-			whoAmI: () => {
-				throw new ConnectError("signed out", Code.Unauthenticated);
-			},
-		})
-		.on(ConfigService, {
-			getConfig: () => ({ deploymentMode: DeploymentMode.MULTI_TENANT }),
-		});
+	const api = signedOutApi();
 	await renderPublic(<Splash />, api);
 	const prompt = "Deploy my app to Loco: https://loco.build/skills.md";
 	expect(aiGuide).toContain(prompt);
@@ -132,13 +130,7 @@ test("reduced motion exposes the completed deployment and ready-pod detail", asy
 	onTestFinished(() => {
 		media.mockRestore();
 	});
-	const api = new FakeApi()
-		.on(UserService, {
-			whoAmI: () => {
-				throw new ConnectError("signed out", Code.Unauthenticated);
-			},
-		})
-		.on(ConfigService, { getConfig: () => ({ deploymentMode: DeploymentMode.MULTI_TENANT }) });
+	const api = signedOutApi();
 	await renderPublic(<Splash />, api);
 	await expect.element(page.getByRole("heading", { name: /From Dockerfile/ })).toBeVisible();
 	const demo = page.elementLocator(document.querySelector("#product")!);
