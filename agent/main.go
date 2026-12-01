@@ -158,6 +158,7 @@ func main() {
 	buildConfig := buildwatch.Config{
 		Namespace:           cfg.BuildNamespace,
 		Retention:           cfg.BuildRetention,
+		InventoryTimeout:    cfg.ClusterQueryTimeout,
 		CreateRetryDelay:    cfg.BuildCreateRetryDelay,
 		CreateRetryAttempts: cfg.BuildCreateRetryAttempts,
 		TokenMode:           cfg.RegistryTokenMode(),

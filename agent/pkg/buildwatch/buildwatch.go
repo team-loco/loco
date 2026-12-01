@@ -25,6 +25,7 @@ import (
 )
 
 const (
+	inventoryPageSize = 500
 	namePrefix        = "build-"
 	maxMessageLength  = 4000
 	truncatedPrefix   = "..."
@@ -43,6 +44,7 @@ var (
 type Config struct {
 	Namespace           string
 	Retention           time.Duration
+	InventoryTimeout    time.Duration
 	CreateRetryDelay    time.Duration
 	CreateRetryAttempts int
 	TokenMode           bool
@@ -51,13 +53,14 @@ type Config struct {
 type Sink func(*agentv1.BuildStatus)
 
 type Watcher struct {
-	client        client.Client
-	reader        client.Reader
-	namespace     string
-	retention     time.Duration
-	tokenMode     bool
-	createBackoff wait.Backoff
-	now           func() time.Time
+	client           client.Client
+	reader           client.Reader
+	namespace        string
+	retention        time.Duration
+	inventoryTimeout time.Duration
+	tokenMode        bool
+	createBackoff    wait.Backoff
+	now              func() time.Time
 
 	feed  *kube.Feed[*agentv1.BuildStatus]
 	cache *kube.Cache
@@ -103,14 +106,15 @@ func newWatcher(writer client.Client, reader client.Reader, cfg Config) *Watcher
 		Steps:    cfg.CreateRetryAttempts,
 	}
 	return &Watcher{
-		client:        writer,
-		reader:        reader,
-		namespace:     cfg.Namespace,
-		retention:     cfg.Retention,
-		tokenMode:     cfg.TokenMode,
-		createBackoff: createBackoff,
-		now:           time.Now,
-		feed:          kube.NewFeed[*agentv1.BuildStatus](),
+		client:           writer,
+		reader:           reader,
+		namespace:        cfg.Namespace,
+		retention:        cfg.Retention,
+		inventoryTimeout: cfg.InventoryTimeout,
+		tokenMode:        cfg.TokenMode,
+		createBackoff:    createBackoff,
+		now:              time.Now,
+		feed:             kube.NewFeed[*agentv1.BuildStatus](),
 	}
 }
 
@@ -250,26 +254,32 @@ func (w *Watcher) list(ctx context.Context) ([]locoControllerV1.Build, error) {
 }
 
 func (w *Watcher) inventory(ctx context.Context) ([]*agentv1.InventoryBuild, error) {
-	builds, err := w.list(ctx)
-	if err != nil {
-		return nil, err
-	}
-	entries := make([]*agentv1.InventoryBuild, 0, len(builds))
-	for i := range builds {
-		build := &builds[i]
-		if !ownedBuild(build) {
-			continue
+	ctx, cancel := context.WithTimeout(ctx, w.inventoryTimeout)
+	defer cancel()
+	entries := make([]*agentv1.InventoryBuild, 0)
+	var next string
+	for {
+		var builds locoControllerV1.BuildList
+		if err := w.client.List(ctx, &builds, client.InNamespace(w.namespace),
+			client.Limit(inventoryPageSize), client.Continue(next)); err != nil {
+			return nil, fmt.Errorf("failed to list Builds for inventory: %w", err)
 		}
-		phase := apiPhase(build.Status.Phase)
-		if phase == agentv1.BuildPhase_BUILD_PHASE_UNSPECIFIED {
-			phase = agentv1.BuildPhase_BUILD_PHASE_PENDING
+		for i := range builds.Items {
+			build := &builds.Items[i]
+			if !ownedBuild(build) {
+				continue
+			}
+			phase := apiPhase(build.Status.Phase)
+			if phase == agentv1.BuildPhase_BUILD_PHASE_UNSPECIFIED {
+				phase = agentv1.BuildPhase_BUILD_PHASE_PENDING
+			}
+			entries = append(entries, &agentv1.InventoryBuild{BuildId: build.Spec.BuildID, Phase: phase})
 		}
-		entries = append(entries, &agentv1.InventoryBuild{
-			BuildId: build.Spec.BuildID,
-			Phase:   phase,
-		})
+		next = builds.Continue
+		if next == "" {
+			return entries, nil
+		}
 	}
-	return entries, nil
 }
 
 // WithInventory calls fn with the inventory while no status is forwarded, so the API never
