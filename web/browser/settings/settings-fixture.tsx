@@ -117,6 +117,8 @@ export function settingsFixture({
 		override: {} as Partial<ServiceDeploymentSpec>,
 	};
 	const api: FakeApi = new FakeApi()
+		.on(SecretService, { listSecrets: () => ({ secrets: [] }) })
+		.on(ObservabilityService, { queryMetrics: () => ({}) })
 		.on(ConfigService, {
 			getConfig: () => ({
 				serviceDefaults: DEFAULTS,
@@ -220,7 +222,6 @@ export async function renderResource(
 		})
 		.on(DomainService, { listAppDomains: () => ({ appDomains: [] }) })
 		.on(EventService, { listEvents: () => ({ events: [] }) })
-		.on(ObservabilityService, { queryMetrics: () => ({}) })
 		.on(DeploymentService, { queryDeploymentBuckets: () => ({ buckets: [] }) });
 	if (shell)
 		return await renderConsole(
