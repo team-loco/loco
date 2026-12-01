@@ -72,8 +72,18 @@ func (c *Cluster) setupKind(ctx context.Context) error {
 			return err
 		}
 	}
-	if _, err := c.Command(
+	config, configErr := os.ReadFile(filepath.Join(c.root, "tests", "e2e", "kind-e2e.yml"))
+	if configErr != nil {
+		return configErr
+	}
+	reserved, portErr := c.lease.Ports(ctx, 1)
+	if portErr != nil {
+		return portErr
+	}
+	config = fmt.Appendf(config, "\nnetworking:\n  apiServerPort: %d\n", reserved[0])
+	if _, err := c.commandStdin(
 		ctx,
+		config,
 		"kind",
 		"create",
 		"cluster",
@@ -81,12 +91,7 @@ func (c *Cluster) setupKind(ctx context.Context) error {
 		"--image",
 		node,
 		"--config",
-		filepath.Join(
-			c.root,
-			"tests",
-			"e2e",
-			"kind-e2e.yml",
-		),
+		"-",
 		"--name",
 		c.cluster,
 		"--kubeconfig",
