@@ -79,18 +79,18 @@ function columns(nowMs: number, pref: ReturnType<typeof useTimePreferences>): Da
 			cell: ({ row }) => <OutcomeBadge outcome={row.original.outcome} />,
 		},
 		{
-			id: "trigger",
-			header: "Trigger",
-			size: 160,
-			meta: { grow: true },
-			cell: ({ row }) => <CellText text={triggerLabel(row.original)} className="text-[12.5px] text-fg2" />,
-		},
-		{
 			id: "region",
 			header: "Region",
 			size: 110,
 			meta: { fit: true },
 			cell: ({ row }) => <CellText text={row.original.region} className="font-mono text-[12px] text-fg2" />,
+		},
+		{
+			id: "trigger",
+			header: "Trigger",
+			size: 160,
+			meta: { grow: true },
+			cell: ({ row }) => <CellText text={triggerLabel(row.original)} className="text-[12.5px] text-fg2" />,
 		},
 		{
 			id: "scheduled",
