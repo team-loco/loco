@@ -1996,7 +1996,7 @@
           "loco.cluster.v1.ClusterAdminService"
         ],
         "summary": "ListTelemetryFreshness",
-        "description": "Lists, for every cluster not removed and the control plane, when Loco last stored its telemetry and\n when each of its collectors last sent its own metrics.",
+        "description": "Lists when Loco last stored telemetry from the control plane and every cluster not removed.",
         "operationId": "loco.cluster.v1.ClusterAdminService.ListTelemetryFreshness",
         "parameters": [
           {
@@ -12514,16 +12514,13 @@
           },
           "lastReceivedAt": {
             "title": "last_received_at",
-            "description": "Time of the newest system metric stored from the cluster; unset when none is kept.",
+            "description": "Time of the newest system metric stored from the cluster, ignoring times more than a few minutes\n ahead of the API's clock; unset when none is kept.",
             "$ref": "#/components/schemas/google.protobuf.Timestamp"
           },
-          "collectors": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/loco.cluster.v1.CollectorFreshness"
-            },
-            "title": "collectors",
-            "description": "The cluster's collectors that sent their own metrics in the range."
+          "stale": {
+            "type": "boolean",
+            "title": "stale",
+            "description": "The newest metric is older than three of the cluster's collection intervals."
           }
         },
         "title": "ClusterFreshness",
@@ -12621,27 +12618,6 @@
         },
         "title": "ClusterWorkloads",
         "additionalProperties": false
-      },
-      "loco.cluster.v1.CollectorFreshness": {
-        "type": "object",
-        "properties": {
-          "component": {
-            "type": "string",
-            "title": "component",
-            "description": "The collector's role, such as node-collector."
-          },
-          "pod": {
-            "type": "string",
-            "title": "pod"
-          },
-          "lastReceivedAt": {
-            "title": "last_received_at",
-            "$ref": "#/components/schemas/google.protobuf.Timestamp"
-          }
-        },
-        "title": "CollectorFreshness",
-        "additionalProperties": false,
-        "description": "One collector pod and the time of the newest of its own metrics stored in the range."
       },
       "loco.cluster.v1.CreateClusterRequest": {
         "type": "object",
@@ -13021,22 +12997,14 @@
       "loco.cluster.v1.ListTelemetryFreshnessRequest": {
         "type": "object",
         "properties": {
-          "startTime": {
-            "title": "start_time",
-            "$ref": "#/components/schemas/google.protobuf.Timestamp"
-          },
-          "endTime": {
-            "title": "end_time",
-            "$ref": "#/components/schemas/google.protobuf.Timestamp"
+          "clusterId": {
+            "type": "string",
+            "title": "cluster_id",
+            "description": "One cluster's ID, or control-plane; empty lists the control plane and every cluster not removed.\ncluster_id.known_form // cluster_id must be a cluster ID or control-plane\n"
           }
         },
         "title": "ListTelemetryFreshnessRequest",
-        "required": [
-          "startTime",
-          "endTime"
-        ],
-        "additionalProperties": false,
-        "description": "The range collectors' own metrics are read over; a collector that sent none in it is not listed.\ntime_range.start_lte_end // start_time must be before or equal to end_time\n"
+        "additionalProperties": false
       },
       "loco.cluster.v1.ListTelemetryFreshnessResponse": {
         "type": "object",

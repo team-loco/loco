@@ -189,12 +189,8 @@ func (f *tenancyFilter) metrics(metrics pmetric.Metrics) {
 	all := metrics.ResourceMetrics()
 	all.RemoveIf(func(resourceMetrics pmetric.ResourceMetrics) bool {
 		resource := resourceMetrics.Resource()
-		forgeable := !f.admission.controlPlane && f.admission.system(resource)
 		resourceMetrics.ScopeMetrics().RemoveIf(func(scopeMetrics pmetric.ScopeMetrics) bool {
 			scopeMetrics.Metrics().RemoveIf(func(metric pmetric.Metric) bool {
-				if forgeable {
-					removePointAttribute(metric, clusterAttribute)
-				}
 				return f.metricEmptied(resource, metric)
 			})
 			return scopeMetrics.Metrics().Len() == 0
@@ -236,33 +232,5 @@ func (f *tenancyFilter) metricEmptied(resource pcommon.Resource, metric pmetric.
 		return false
 	default:
 		return false
-	}
-}
-
-// removePointAttribute deletes key from every data point of metric; among system records only the proxy's
-// own metrics name a sending cluster on their data points.
-func removePointAttribute(metric pmetric.Metric, key string) {
-	switch metric.Type() {
-	case pmetric.MetricTypeGauge:
-		for _, point := range metric.Gauge().DataPoints().All() {
-			point.Attributes().Remove(key)
-		}
-	case pmetric.MetricTypeSum:
-		for _, point := range metric.Sum().DataPoints().All() {
-			point.Attributes().Remove(key)
-		}
-	case pmetric.MetricTypeHistogram:
-		for _, point := range metric.Histogram().DataPoints().All() {
-			point.Attributes().Remove(key)
-		}
-	case pmetric.MetricTypeExponentialHistogram:
-		for _, point := range metric.ExponentialHistogram().DataPoints().All() {
-			point.Attributes().Remove(key)
-		}
-	case pmetric.MetricTypeSummary:
-		for _, point := range metric.Summary().DataPoints().All() {
-			point.Attributes().Remove(key)
-		}
-	case pmetric.MetricTypeEmpty:
 	}
 }

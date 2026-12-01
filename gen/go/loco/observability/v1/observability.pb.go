@@ -189,8 +189,8 @@ type MetricGroup int32
 
 const (
 	MetricGroup_METRIC_GROUP_UNSPECIFIED MetricGroup = 0
-	// loco.cluster.id: a worker cluster's ID, or control-plane. The observability proxy's own metrics
-	// name the cluster that sent the records on each data point, and group by that.
+	// loco.cluster.id: a worker cluster's ID, or control-plane. A control-plane row whose data point
+	// names a loco.cluster.id, as the observability proxy's own metrics do, groups by that cluster.
 	MetricGroup_METRIC_GROUP_CLUSTER MetricGroup = 1
 	// service.name.
 	MetricGroup_METRIC_GROUP_COMPONENT MetricGroup = 2

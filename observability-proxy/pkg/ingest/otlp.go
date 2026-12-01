@@ -262,13 +262,13 @@ func exportHandler[Req otlpRequest, Resp otlpResponse, Payload any](
 ) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if err := checkContentType(r.Header.Get("Content-Type")); err != nil {
-			s.telemetry.refused(r.Context(), "", err)
+			s.telemetry.refused(r.Context(), unverifiedSender, err)
 			s.writeHTTPError(w, http.StatusUnsupportedMediaType, codes.InvalidArgument, err)
 			return
 		}
 		admission, err := s.gate.Admit(r.Context(), r.Header.Get(authorizationHeader))
 		if err != nil {
-			s.writeFailure(r.Context(), w, "", err)
+			s.writeFailure(r.Context(), w, senderOf(err), err)
 			return
 		}
 		body, err := s.readBody(r)
@@ -402,7 +402,7 @@ func grpcExport[Req otlpRequest, Resp otlpResponse, Payload any](
 	return func(ctx context.Context, request Req) (Resp, error) {
 		admission, err := s.admitGRPC(ctx)
 		if err != nil {
-			return sig.newResponse(), s.grpcError(ctx, "", err)
+			return sig.newResponse(), s.grpcError(ctx, senderOf(err), err)
 		}
 		response, err := export(ctx, s, sig, admission, request)
 		if err != nil {

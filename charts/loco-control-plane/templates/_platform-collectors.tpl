@@ -70,7 +70,7 @@ true
 {{- $outside := printf "resource.attributes[\"k8s.namespace.name\"] != nil and not IsMatch(resource.attributes[\"k8s.namespace.name\"], %s)" ($pattern | toJson) -}}
 {{- $_ := set $config.processors "filter/platform_namespace" (dict "error_mode" "propagate" "metric_conditions" (list $outside) "log_conditions" (list $outside)) -}}
 {{- $attributes := list -}}
-{{- range $key, $value := dict "loco.region" $settings.region "k8s.cluster.name" "control-plane" "loco.telemetry.scope" "platform" -}}
+{{- range $key, $value := dict "loco.region" $settings.region "k8s.cluster.name" "control-plane" "loco.telemetry.scope" "platform" "loco.collection.interval" $settings.collectionInterval -}}
 {{- $attributes = append $attributes (dict "key" $key "value" $value "action" "upsert") -}}
 {{- end -}}
 {{- $_ := set $config.processors "resource/platform" (dict "attributes" $attributes) -}}

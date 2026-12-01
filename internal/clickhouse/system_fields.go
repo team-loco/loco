@@ -16,8 +16,8 @@ const (
 	nodeAttribute      = "k8s.node.name"
 )
 
-// seriesGroup is a resource attribute that splits metric series, and the metric table column holding it; ClusterId
-// takes a data point's loco.cluster.id first, which only the observability proxy's own metrics set.
+// seriesGroup is a resource attribute that splits metric series, and the metric table column holding it; on
+// control-plane rows, ClusterId holds a data point's loco.cluster.id when it has one.
 type seriesGroup struct {
 	attribute, column string
 }

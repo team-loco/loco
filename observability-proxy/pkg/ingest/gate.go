@@ -118,9 +118,30 @@ func (g *Gate) Admit(ctx context.Context, authorization string) (*Admission, err
 		gate: g, cluster: g.cluster(claims.ClusterID), token: token, ClusterID: claims.ClusterID, arrived: arrived,
 	}
 	if err := admission.refresh(ctx); err != nil {
-		return nil, err
+		return nil, &refusal{cluster: claims.ClusterID, err: err}
 	}
 	return admission, nil
+}
+
+// refusal is a request refused after its token's signature named the cluster that sent it.
+type refusal struct {
+	cluster string
+	err     error
+}
+
+func (r *refusal) Error() string { return r.err.Error() }
+
+func (r *refusal) Unwrap() error { return r.err }
+
+// unverifiedSender names the sender of a request refused before a token's signature named its cluster.
+const unverifiedSender = "unauthenticated"
+
+// senderOf is the verified cluster a refused request came from, or unverifiedSender.
+func senderOf(err error) string {
+	if refused, ok := errors.AsType[*refusal](err); ok {
+		return refused.cluster
+	}
+	return unverifiedSender
 }
 
 // AuthorizePurge admits a purge token from the API and refuses every other bearer token.
@@ -155,8 +176,8 @@ func (g *Gate) verify(
 		}
 		claims, err = verifier(token, keys, time.Now())
 	}
-	if errors.Is(err, ingesttoken.ErrExpired) {
-		return ingesttoken.Claims{}, ErrTokenExpired
+	if expired, ok := errors.AsType[*ingesttoken.ExpiredError](err); ok {
+		return ingesttoken.Claims{}, &refusal{cluster: expired.ClusterID, err: ErrTokenExpired}
 	}
 	if err != nil {
 		return ingesttoken.Claims{}, fmt.Errorf("%w: %w", ErrUnauthenticated, err)

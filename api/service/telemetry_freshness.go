@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"google.golang.org/protobuf/types/known/timestamppb"
 
@@ -10,8 +11,15 @@ import (
 	"github.com/team-loco/loco/internal/systemtenant"
 )
 
-// ListTelemetryFreshness reports, for the control plane and every cluster not removed, the newest system
-// telemetry stored from it and the newest of each of its collectors' own metrics in the range.
+const (
+	// freshnessClockSkew is how far ahead of the API's clock a stored metric's time may be and still count.
+	freshnessClockSkew = 5 * time.Minute
+	// freshnessStaleIntervals is how many collection intervals without a new metric make a cluster stale.
+	freshnessStaleIntervals = 3
+)
+
+// ListTelemetryFreshness reports when Loco last stored system telemetry from the control plane and every
+// cluster not removed, or from the one cluster the request names.
 func (s *ClusterAdminServer) ListTelemetryFreshness(
 	ctx context.Context,
 	req *clusterv1.ListTelemetryFreshnessRequest,
@@ -23,33 +31,29 @@ func (s *ClusterAdminServer) ListTelemetryFreshness(
 	if err != nil {
 		return nil, fmt.Errorf("list clusters: %w", err)
 	}
-	latest, err := s.clickhouse.ClusterFreshness(ctx)
-	if err != nil {
-		return nil, err
-	}
-	collectors, err := s.clickhouse.CollectorFreshness(ctx, req.GetStartTime().AsTime(), req.GetEndTime().AsTime())
-	if err != nil {
-		return nil, err
-	}
-	clusters := []*clusterv1.ClusterFreshness{{ClusterId: systemtenant.ControlPlaneClusterID}}
+	ids := []string{systemtenant.ControlPlaneClusterID}
 	for _, row := range rows {
 		if row.RemovedAt == nil {
-			clusters = append(clusters, &clusterv1.ClusterFreshness{ClusterId: row.ID.String()})
+			ids = append(ids, row.ID.String())
 		}
 	}
-	byID := make(map[string]*clusterv1.ClusterFreshness, len(clusters))
-	for _, cluster := range clusters {
-		byID[cluster.GetClusterId()] = cluster
-		if at, ok := latest[cluster.GetClusterId()]; ok {
-			cluster.LastReceivedAt = timestamppb.New(at)
-		}
+	only := canonicalID(req.GetClusterId())
+	latest, err := s.clickhouse.ClusterFreshness(ctx, only, freshnessClockSkew)
+	if err != nil {
+		return nil, err
 	}
-	for _, collector := range collectors {
-		if cluster, ok := byID[collector.Cluster]; ok {
-			cluster.Collectors = append(cluster.Collectors, &clusterv1.CollectorFreshness{
-				Component: collector.Component, Pod: collector.Pod, LastReceivedAt: timestamppb.New(collector.At),
-			})
+	response := &clusterv1.ListTelemetryFreshnessResponse{}
+	for _, id := range ids {
+		if only != "" && id != only {
+			continue
 		}
+		cluster := &clusterv1.ClusterFreshness{ClusterId: id}
+		if freshness, ok := latest[id]; ok {
+			cluster.LastReceivedAt = timestamppb.New(freshness.At)
+			cluster.Stale = freshness.Interval > 0 &&
+				time.Since(freshness.At) > freshnessStaleIntervals*freshness.Interval
+		}
+		response.Clusters = append(response.Clusters, cluster)
 	}
-	return &clusterv1.ListTelemetryFreshnessResponse{Clusters: clusters}, nil
+	return response, nil
 }
