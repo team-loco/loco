@@ -180,6 +180,11 @@ func TestDeployDoesNotWaitForAnImageDeleteInFlight(t *testing.T) {
 		t.Fatal("the sweep never reached the registry")
 	}
 
+	public := f.get(t, old.id)
+	if public.GetImageDeletedAt() != nil || public.GetImageDeletionStartedAt() == nil {
+		t.Error("GetBuild must report deletion started without confirmed deletion")
+	}
+
 	deployed := make(chan error, 1)
 	go func() {
 		service := dockerfileService(old.id)

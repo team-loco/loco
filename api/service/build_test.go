@@ -51,17 +51,26 @@ func TestBuildServiceDisabledWithoutConfig(t *testing.T) {
 	}
 }
 
-func TestBuildToProtoReportsADeletedImage(t *testing.T) {
+func TestBuildToProtoReportsImageDeletion(t *testing.T) {
 	t.Parallel()
-	deletedAt := time.Now()
-	deleted := genDb.Build{ImageDeletionStartedAt: &deletedAt, ImageDeletedAt: &deletedAt}
-	if buildToProto(deleted).GetImageDeletedAt() == nil {
-		t.Fatal("a build with a deleted image reports none")
+	startedAt := time.Now()
+	deletedAt := startedAt.Add(time.Minute)
+	deleted := buildToProto(genDb.Build{ImageDeletionStartedAt: &startedAt, ImageDeletedAt: &deletedAt})
+	if !deleted.GetImageDeletedAt().AsTime().Equal(deletedAt) {
+		t.Fatal("deletion confirmation time does not match")
 	}
-	if buildToProto(genDb.Build{ImageDeletionStartedAt: &deletedAt}).GetImageDeletedAt() == nil {
-		t.Fatal("a build with a reserved image reports it available")
+	if !deleted.GetImageDeletionStartedAt().AsTime().Equal(startedAt) {
+		t.Fatal("deletion start time does not match")
 	}
-	if buildToProto(genDb.Build{}).GetImageDeletedAt() != nil {
-		t.Fatal("a build with its image reports it deleted")
+	reserved := buildToProto(genDb.Build{ImageDeletionStartedAt: &startedAt})
+	if reserved.GetImageDeletedAt() != nil {
+		t.Fatal("a reserved image reports confirmed deletion")
+	}
+	if !reserved.GetImageDeletionStartedAt().AsTime().Equal(startedAt) {
+		t.Fatal("a reserved image does not report deletion started")
+	}
+	available := buildToProto(genDb.Build{})
+	if available.GetImageDeletedAt() != nil || available.GetImageDeletionStartedAt() != nil {
+		t.Fatal("an available image reports deletion")
 	}
 }

@@ -24,6 +24,7 @@ const (
 	defaultBuildListLimit = 20
 	finishedLogMargin     = time.Minute
 	imageDeletedSuffix    = " (deleted)"
+	imageDeletingSuffix   = " (deleting)"
 	shortCommitLength     = 7
 )
 
@@ -166,6 +167,8 @@ func runBuildsList(cmd *cobra.Command, name string) error {
 		}
 		if build.GetImageDeletedAt() != nil {
 			digest += imageDeletedSuffix
+		} else if build.GetImageDeletionStartedAt() != nil {
+			digest += imageDeletingSuffix
 		}
 		status := build.GetStatus()
 		label := sourcebuild.StatusLabel(status)
@@ -245,6 +248,9 @@ func writeBuildDetails(out io.Writer, build *buildv1.Build) error {
 	if build.GetImageDeletedAt() != nil {
 		deleted := build.GetImageDeletedAt().AsTime().UTC().Format(time.RFC3339)
 		rows = append(rows, [2]string{"Image deleted", deleted})
+	} else if build.GetImageDeletionStartedAt() != nil {
+		started := build.GetImageDeletionStartedAt().AsTime().UTC().Format(time.RFC3339)
+		rows = append(rows, [2]string{"Image deletion started", started})
 	}
 	for _, row := range rows {
 		if row[1] == "" {

@@ -43,7 +43,7 @@ message Build {
   google.protobuf.Timestamp created_at = 13;
   optional google.protobuf.Timestamp started_at = 14;
   optional google.protobuf.Timestamp finished_at = 15;
-  // Time the image became unavailable for deployment.
+  // Time the registry confirmed image deletion.
   optional google.protobuf.Timestamp image_deleted_at = 16;
   // context is the build context directory relative to the uploaded source.
   string context = 17;
@@ -60,6 +60,8 @@ message Build {
   loco.audit.v1.PrincipalSnapshot requested_by = 26;
   // The principal of the audit record that canceled it; absent unless it was canceled.
   loco.audit.v1.PrincipalSnapshot canceled_by = 27;
+  // Time image deletion started; the build cannot be deployed.
+  optional google.protobuf.Timestamp image_deletion_started_at = 28;
 }
 
 message BuildsUnavailable {}

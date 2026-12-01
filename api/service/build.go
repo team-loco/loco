@@ -735,28 +735,29 @@ func buildToProto(b genDb.Build) *buildv1.Build {
 	createdAt := timestamppb.New(b.CreatedAt)
 	startedAt := optionalTimestamp(b.StartedAt)
 	finishedAt := optionalTimestamp(b.FinishedAt)
-	imageDeletedAt := optionalTimestamp(b.ImageDeletionStartedAt)
+	imageDeletedAt := optionalTimestamp(b.ImageDeletedAt)
 
 	out := &buildv1.Build{
-		Platform:         b.Platform,
-		Id:               id,
-		ResourceId:       resourceID,
-		Status:           status,
-		SourceType:       b.SourceType,
-		SourceKey:        b.SourceKey,
-		SourceSize:       b.SourceSize,
-		DockerfilePath:   b.DockerfilePath,
-		Context:          b.Context,
-		ImageRepository:  b.ImageRepository,
-		ImageDigest:      b.ImageDigest,
-		Message:          b.Message,
-		CreatedAt:        createdAt,
-		StartedAt:        startedAt,
-		FinishedAt:       finishedAt,
-		ImageDeletedAt:   imageDeletedAt,
-		GitCommit:        b.GitCommit,
-		GitBranch:        b.GitBranch,
-		GitCommitMessage: b.GitCommitMessage,
+		Platform:               b.Platform,
+		Id:                     id,
+		ResourceId:             resourceID,
+		Status:                 status,
+		SourceType:             b.SourceType,
+		SourceKey:              b.SourceKey,
+		SourceSize:             b.SourceSize,
+		DockerfilePath:         b.DockerfilePath,
+		Context:                b.Context,
+		ImageRepository:        b.ImageRepository,
+		ImageDigest:            b.ImageDigest,
+		Message:                b.Message,
+		CreatedAt:              createdAt,
+		StartedAt:              startedAt,
+		FinishedAt:             finishedAt,
+		ImageDeletedAt:         imageDeletedAt,
+		ImageDeletionStartedAt: optionalTimestamp(b.ImageDeletionStartedAt),
+		GitCommit:              b.GitCommit,
+		GitBranch:              b.GitBranch,
+		GitCommitMessage:       b.GitCommitMessage,
 	}
 	if b.OriginEnvironmentID != nil {
 		originID := b.OriginEnvironmentID.String()

@@ -101,7 +101,7 @@ type Build struct {
 	CreatedAt       *timestamppb.Timestamp `protobuf:"bytes,13,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
 	StartedAt       *timestamppb.Timestamp `protobuf:"bytes,14,opt,name=started_at,json=startedAt,proto3,oneof" json:"started_at,omitempty"`
 	FinishedAt      *timestamppb.Timestamp `protobuf:"bytes,15,opt,name=finished_at,json=finishedAt,proto3,oneof" json:"finished_at,omitempty"`
-	// Time the image became unavailable for deployment.
+	// Time the registry confirmed image deletion.
 	ImageDeletedAt *timestamppb.Timestamp `protobuf:"bytes,16,opt,name=image_deleted_at,json=imageDeletedAt,proto3,oneof" json:"image_deleted_at,omitempty"`
 	// context is the build context directory relative to the uploaded source.
 	Context string `protobuf:"bytes,17,opt,name=context,proto3" json:"context,omitempty"`
@@ -117,9 +117,11 @@ type Build struct {
 	// The principal of the audit record that requested the build.
 	RequestedBy *v1.PrincipalSnapshot `protobuf:"bytes,26,opt,name=requested_by,json=requestedBy,proto3" json:"requested_by,omitempty"`
 	// The principal of the audit record that canceled it; absent unless it was canceled.
-	CanceledBy    *v1.PrincipalSnapshot `protobuf:"bytes,27,opt,name=canceled_by,json=canceledBy,proto3" json:"canceled_by,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	CanceledBy *v1.PrincipalSnapshot `protobuf:"bytes,27,opt,name=canceled_by,json=canceledBy,proto3" json:"canceled_by,omitempty"`
+	// Time image deletion started; the build cannot be deployed.
+	ImageDeletionStartedAt *timestamppb.Timestamp `protobuf:"bytes,28,opt,name=image_deletion_started_at,json=imageDeletionStartedAt,proto3,oneof" json:"image_deletion_started_at,omitempty"`
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *Build) Reset() {
@@ -309,6 +311,13 @@ func (x *Build) GetRequestedBy() *v1.PrincipalSnapshot {
 func (x *Build) GetCanceledBy() *v1.PrincipalSnapshot {
 	if x != nil {
 		return x.CanceledBy
+	}
+	return nil
+}
+
+func (x *Build) GetImageDeletionStartedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.ImageDeletionStartedAt
 	}
 	return nil
 }
@@ -922,7 +931,8 @@ var File_loco_build_v1_build_proto protoreflect.FileDescriptor
 
 const file_loco_build_v1_build_proto_rawDesc = "" +
 	"\n" +
-	"\x19loco/build/v1/build.proto\x12\rloco.build.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x19loco/audit/v1/audit.proto\"\xe8\t\n" +
+	"\x19loco/build/v1/build.proto\x12\rloco.build.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x19loco/audit/v1/audit.proto\"\xe2\n" +
+	"\n" +
 	"\x05Build\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1f\n" +
 	"\vresource_id\x18\x02 \x01(\tR\n" +
@@ -958,7 +968,8 @@ const file_loco_build_v1_build_proto_rawDesc = "" +
 	"\x15origin_environment_id\x18\x16 \x01(\tH\bR\x13originEnvironmentId\x88\x01\x01\x12C\n" +
 	"\frequested_by\x18\x1a \x01(\v2 .loco.audit.v1.PrincipalSnapshotR\vrequestedBy\x12A\n" +
 	"\vcanceled_by\x18\x1b \x01(\v2 .loco.audit.v1.PrincipalSnapshotR\n" +
-	"canceledByB\r\n" +
+	"canceledBy\x12Z\n" +
+	"\x19image_deletion_started_at\x18\x1c \x01(\v2\x1a.google.protobuf.TimestampH\tR\x16imageDeletionStartedAt\x88\x01\x01B\r\n" +
 	"\v_cluster_idB\x0f\n" +
 	"\r_image_digestB\r\n" +
 	"\v_started_atB\x0e\n" +
@@ -967,7 +978,8 @@ const file_loco_build_v1_build_proto_rawDesc = "" +
 	"\v_git_commitB\r\n" +
 	"\v_git_branchB\x15\n" +
 	"\x13_git_commit_messageB\x18\n" +
-	"\x16_origin_environment_idJ\x04\b\f\x10\rJ\x04\b\x17\x10\x18J\x04\b\x18\x10\x19J\x04\b\x19\x10\x1aR\n" +
+	"\x16_origin_environment_idB\x1c\n" +
+	"\x1a_image_deletion_started_atJ\x04\b\f\x10\rJ\x04\b\x17\x10\x18J\x04\b\x18\x10\x19J\x04\b\x19\x10\x1aR\n" +
 	"created_byR\n" +
 	"actor_typeR\x06methodR\n" +
 	"actor_name\"\x13\n" +
@@ -1080,26 +1092,27 @@ var file_loco_build_v1_build_proto_depIdxs = []int32{
 	13, // 4: loco.build.v1.Build.image_deleted_at:type_name -> google.protobuf.Timestamp
 	14, // 5: loco.build.v1.Build.requested_by:type_name -> loco.audit.v1.PrincipalSnapshot
 	14, // 6: loco.build.v1.Build.canceled_by:type_name -> loco.audit.v1.PrincipalSnapshot
-	13, // 7: loco.build.v1.CreateBuildResponse.upload_expires_at:type_name -> google.protobuf.Timestamp
-	1,  // 8: loco.build.v1.StartBuildResponse.build:type_name -> loco.build.v1.Build
-	1,  // 9: loco.build.v1.GetBuildResponse.build:type_name -> loco.build.v1.Build
-	1,  // 10: loco.build.v1.ListBuildsResponse.builds:type_name -> loco.build.v1.Build
-	1,  // 11: loco.build.v1.CancelBuildResponse.build:type_name -> loco.build.v1.Build
-	3,  // 12: loco.build.v1.BuildService.CreateBuild:input_type -> loco.build.v1.CreateBuildRequest
-	5,  // 13: loco.build.v1.BuildService.StartBuild:input_type -> loco.build.v1.StartBuildRequest
-	7,  // 14: loco.build.v1.BuildService.GetBuild:input_type -> loco.build.v1.GetBuildRequest
-	9,  // 15: loco.build.v1.BuildService.ListBuilds:input_type -> loco.build.v1.ListBuildsRequest
-	11, // 16: loco.build.v1.BuildService.CancelBuild:input_type -> loco.build.v1.CancelBuildRequest
-	4,  // 17: loco.build.v1.BuildService.CreateBuild:output_type -> loco.build.v1.CreateBuildResponse
-	6,  // 18: loco.build.v1.BuildService.StartBuild:output_type -> loco.build.v1.StartBuildResponse
-	8,  // 19: loco.build.v1.BuildService.GetBuild:output_type -> loco.build.v1.GetBuildResponse
-	10, // 20: loco.build.v1.BuildService.ListBuilds:output_type -> loco.build.v1.ListBuildsResponse
-	12, // 21: loco.build.v1.BuildService.CancelBuild:output_type -> loco.build.v1.CancelBuildResponse
-	17, // [17:22] is the sub-list for method output_type
-	12, // [12:17] is the sub-list for method input_type
-	12, // [12:12] is the sub-list for extension type_name
-	12, // [12:12] is the sub-list for extension extendee
-	0,  // [0:12] is the sub-list for field type_name
+	13, // 7: loco.build.v1.Build.image_deletion_started_at:type_name -> google.protobuf.Timestamp
+	13, // 8: loco.build.v1.CreateBuildResponse.upload_expires_at:type_name -> google.protobuf.Timestamp
+	1,  // 9: loco.build.v1.StartBuildResponse.build:type_name -> loco.build.v1.Build
+	1,  // 10: loco.build.v1.GetBuildResponse.build:type_name -> loco.build.v1.Build
+	1,  // 11: loco.build.v1.ListBuildsResponse.builds:type_name -> loco.build.v1.Build
+	1,  // 12: loco.build.v1.CancelBuildResponse.build:type_name -> loco.build.v1.Build
+	3,  // 13: loco.build.v1.BuildService.CreateBuild:input_type -> loco.build.v1.CreateBuildRequest
+	5,  // 14: loco.build.v1.BuildService.StartBuild:input_type -> loco.build.v1.StartBuildRequest
+	7,  // 15: loco.build.v1.BuildService.GetBuild:input_type -> loco.build.v1.GetBuildRequest
+	9,  // 16: loco.build.v1.BuildService.ListBuilds:input_type -> loco.build.v1.ListBuildsRequest
+	11, // 17: loco.build.v1.BuildService.CancelBuild:input_type -> loco.build.v1.CancelBuildRequest
+	4,  // 18: loco.build.v1.BuildService.CreateBuild:output_type -> loco.build.v1.CreateBuildResponse
+	6,  // 19: loco.build.v1.BuildService.StartBuild:output_type -> loco.build.v1.StartBuildResponse
+	8,  // 20: loco.build.v1.BuildService.GetBuild:output_type -> loco.build.v1.GetBuildResponse
+	10, // 21: loco.build.v1.BuildService.ListBuilds:output_type -> loco.build.v1.ListBuildsResponse
+	12, // 22: loco.build.v1.BuildService.CancelBuild:output_type -> loco.build.v1.CancelBuildResponse
+	18, // [18:23] is the sub-list for method output_type
+	13, // [13:18] is the sub-list for method input_type
+	13, // [13:13] is the sub-list for extension type_name
+	13, // [13:13] is the sub-list for extension extendee
+	0,  // [0:13] is the sub-list for field type_name
 }
 
 func init() { file_loco_build_v1_build_proto_init() }

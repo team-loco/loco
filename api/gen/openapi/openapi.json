@@ -11886,7 +11886,7 @@
               }
             ],
             "title": "image_deleted_at",
-            "description": "Time the image became unavailable for deployment."
+            "description": "Time the registry confirmed image deletion."
           },
           "context": {
             "type": "string",
@@ -11937,6 +11937,18 @@
             "title": "canceled_by",
             "description": "The principal of the audit record that canceled it; absent unless it was canceled.",
             "$ref": "#/components/schemas/loco.audit.v1.PrincipalSnapshot"
+          },
+          "imageDeletionStartedAt": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/google.protobuf.Timestamp"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "image_deletion_started_at",
+            "description": "Time image deletion started; the build cannot be deployed."
           }
         },
         "title": "Build",

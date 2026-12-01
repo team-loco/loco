@@ -64,9 +64,18 @@ export function formatBuildDuration(ms: number): string {
 
 export function buildImageLabel(build: Build): { text: string; muted: boolean } {
 	if (build.imageDeletedAt !== undefined) return { text: "deleted", muted: true };
+	if (build.imageDeletionStartedAt !== undefined) return { text: "deleting", muted: true };
 	const digest = build.imageDigest ?? "";
 	if (digest !== "") return { text: shortDigest(digest), muted: false };
 	return { text: isBuildFinished(build.status) ? "no image" : "pending", muted: true };
+}
+
+export function buildImageDigest(build: Build): string {
+	const digest = build.imageDigest ?? "";
+	if (digest === "") return "—";
+	if (build.imageDeletedAt !== undefined) return `${digest} (deleted)`;
+	if (build.imageDeletionStartedAt !== undefined) return `${digest} (deleting)`;
+	return digest;
 }
 
 export function buildMessage(build: Build): string | undefined {
