@@ -435,10 +435,12 @@ test("native usage loads before reservations have ever reported", async () => {
 		listClusterNodes: () => ({ nodes: [{ name: "node-without-sample", ready: true }], totalCount: 1 }),
 	});
 	await setup(api, detail);
-	await expect.element(page.getByText("Reservations not reported", { exact: true })).toBeVisible();
+	await expect.element(page.getByRole("heading", { name: "CPU usage", exact: true })).toBeVisible();
 	await expect
 		.poll(() => document.querySelectorAll('[aria-label="CPU over time"],[aria-label="Memory over time"]').length)
 		.toBe(2);
+	await expect.poll(() => api.requests(ObservabilityService, "queryMetrics").length).toBeGreaterThanOrEqual(2);
+	expect(api.requests(ClusterAdminService, "getNodeAllocations")).toHaveLength(0);
 	for (const request of api.requests(ObservabilityService, "queryMetrics"))
 		expect(request.attributes).toEqual({ cluster: clusterId, node: "node-without-sample" });
 });
