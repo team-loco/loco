@@ -410,7 +410,7 @@ function traceColumns({
 			header: "Root span",
 			size: 260,
 			sortDescFirst: true,
-			meta: { primary: true },
+			meta: { grow: true, primary: true },
 			cell: ({ row }) => {
 				const { rootSpanName, httpPath } = row.original;
 				const path = httpPath !== "" && !rootSpanName.includes(httpPath) ? httpPath : undefined;
@@ -506,7 +506,6 @@ function TraceList({
 			band
 			className="text-[12px] [--row-h:34px] [&_td]:py-1"
 			loading={loading}
-			tail
 			separators
 			empty={empty}
 			activeRowId={openId}
