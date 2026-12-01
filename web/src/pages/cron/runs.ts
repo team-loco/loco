@@ -91,22 +91,6 @@ export function runRegions(selected: readonly string[], all: readonly string[]):
 	return all.every((region) => selected.includes(region)) ? undefined : selected;
 }
 
-/** A time in the job's own time zone with its weekday: "Wed Nov 11, 02:00". An empty zone is UTC. */
-export function weekdayDateTimeIn(ms: number, timeZone: string, pref: TimePreferences): string {
-	const parts = new Intl.DateTimeFormat("en-US", {
-		timeZone: timeZone === "" ? "UTC" : timeZone,
-		weekday: "short",
-		month: "short",
-		day: "numeric",
-		hour: "2-digit",
-		minute: "2-digit",
-		hourCycle: pref.clock === "12" ? "h12" : "h23",
-	}).formatToParts(ms);
-	const part = (type: string) => parts.find((p) => p.type === type)?.value ?? "";
-	const period = part("dayPeriod") === "" ? "" : ` ${part("dayPeriod")}`;
-	return `${part("weekday")} ${part("month")} ${part("day")}, ${part("hour")}:${part("minute")}${period}`;
-}
-
 /** How long an attempt took: its own times when they differ, else the run's duration for a run of one attempt. */
 export function attemptDurationMs(attempt: CronRunAttempt, run: CronRun, nowMs: number): number | undefined {
 	const started = maybeTsMs(attempt.startedAt);

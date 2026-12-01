@@ -56,6 +56,7 @@ import {
 	formatMonthYear,
 	parseClockInput,
 	timeAxis,
+	timeZoneLabel,
 } from "./time";
 
 const utcPref24 = { zone: "utc", clock: "24" } as const;
@@ -205,4 +206,13 @@ test("axis ticks start at the range start and end at the range end", () => {
 		expect(ticks.length).toBeGreaterThanOrEqual(3);
 		expect(ticks).toEqual(ticks.toSorted((a, b) => a - b));
 	}
+});
+
+test("a time zone of its own writes the time in that zone", () => {
+	const pref = { zone: "utc", clock: "24", timeZone: "America/New_York" } as const;
+	const ms = Date.UTC(2026, 10, 11, 7, 0, 5, 250);
+	expect(formatDateTime(ms, true, false, pref)).toBe("Nov 11, 02:00:05");
+	expect(formatIsoTimestamp(ms, pref)).toBe("2026-11-11T02:00:05.250-05:00");
+	expect(timeZoneLabel(ms, pref)).toBe("America/New_York");
+	expect(formatDateTime(ms, false, false, { zone: "utc", clock: "24" })).toBe("Nov 11, 07:00");
 });

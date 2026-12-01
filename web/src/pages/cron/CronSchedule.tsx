@@ -6,7 +6,7 @@ import { Button } from "@/components/design/Button";
 import { MULTI_REGION_NOTE, describeSchedule } from "@/lib/cron";
 import { runsInSeveralRegions } from "@/lib/cron-form";
 import { maybeTsMs } from "@/lib/time";
-import { useTimePreferences } from "@/lib/use-time-preferences";
+import { useCronTimePreferences } from "./useCronTime";
 
 import { OutcomeBadge } from "./OutcomeBadge";
 import { durationLabel, preciseRelativeLabel, runDurationMs, weekdayDateTime } from "./runs";
@@ -60,7 +60,7 @@ export function CronSchedule({
 	onChange: () => void;
 	onOpenRun: (runId: string) => void;
 }) {
-	const pref = useTimePreferences();
+	const pref = useCronTimePreferences();
 	const plain = describeSchedule(schedule);
 	const [nextMs, ...later] = upcoming;
 	const when = (ms: number) => weekdayDateTime(ms, pref);

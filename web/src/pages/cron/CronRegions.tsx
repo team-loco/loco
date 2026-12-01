@@ -1,7 +1,7 @@
 import { Section } from "@/components/design/Page";
 import { ResourceStatusBadge } from "@/components/design/StatusBadge";
 import { formatDateTime, maybeTsMs } from "@/lib/time";
-import { useTimePreferences } from "@/lib/use-time-preferences";
+import { useCronTimePreferences } from "./useCronTime";
 
 import { OutcomeBadge } from "./OutcomeBadge";
 import { durationLabel, relativeLabel, runDurationMs } from "./runs";
@@ -19,7 +19,7 @@ export function CronRegions({
 	nowMs: number;
 	onOpenRun: (runId: string) => void;
 }) {
-	const pref = useTimePreferences();
+	const pref = useCronTimePreferences();
 	if (regions.length < 2) return null;
 	return (
 		<Section title="Regions">

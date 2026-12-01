@@ -25,9 +25,42 @@ function pad(n: number, width = 2): string {
 export interface TimePreferences {
 	zone: "local" | "utc";
 	clock: "24" | "12";
+	/** An IANA zone that replaces `zone`, for a page whose times belong to one place. */
+	timeZone?: string | undefined;
+}
+
+const zonePartFormats = new Map<string, Intl.DateTimeFormat>();
+
+/** The wall-clock parts of an instant in an IANA zone. */
+function zoneParts(ms: number, timeZone: string) {
+	let format = zonePartFormats.get(timeZone);
+	if (format === undefined) {
+		format = new Intl.DateTimeFormat("en-US", {
+			timeZone,
+			hourCycle: "h23",
+			year: "numeric",
+			month: "numeric",
+			day: "numeric",
+			hour: "numeric",
+			minute: "numeric",
+			second: "numeric",
+		});
+		zonePartFormats.set(timeZone, format);
+	}
+	const value = (type: string) => Number(format.formatToParts(ms).find((p) => p.type === type)?.value ?? 0);
+	return {
+		year: value("year"),
+		month: value("month") - 1,
+		day: value("day"),
+		hour: value("hour"),
+		minute: value("minute"),
+		second: value("second"),
+		ms: ((ms % 1000) + 1000) % 1000,
+	};
 }
 
 function parts(ms: number, pref: TimePreferences) {
+	if (pref.timeZone !== undefined) return zoneParts(ms, pref.timeZone);
 	const instant = new Date(ms);
 	const d = pref.zone === "utc" ? instant : new Date(ms - instant.getTimezoneOffset() * 60_000);
 	return {
@@ -59,10 +92,16 @@ export function formatClock(ms: number, withMs: boolean, pref: TimePreferences):
 /** An ISO 8601 timestamp with milliseconds, written in the preferred zone. */
 export function formatIsoTimestamp(ms: number, pref: TimePreferences): string {
 	const p = parts(ms, pref);
-	const offset = pref.zone === "utc" ? 0 : -new Date(ms).getTimezoneOffset();
+	const offset =
+		pref.timeZone !== undefined
+			? Math.round(
+					(Date.UTC(p.year, p.month, p.day, p.hour, p.minute, p.second) - Math.floor(ms / 1000) * 1000) / 60_000,
+				)
+			: pref.zone === "utc"
+				? 0
+				: -new Date(ms).getTimezoneOffset();
 	const sign = offset < 0 ? "-" : "+";
-	const zone =
-		pref.zone === "utc" ? "Z" : `${sign}${pad(Math.floor(Math.abs(offset) / 60))}:${pad(Math.abs(offset) % 60)}`;
+	const zone = offset === 0 ? "Z" : `${sign}${pad(Math.floor(Math.abs(offset) / 60))}:${pad(Math.abs(offset) % 60)}`;
 	return `${formatIsoDate(ms, pref)}T${pad(p.hour)}:${pad(p.minute)}:${pad(p.second)}.${pad(p.ms, 3)}${zone}`;
 }
 
@@ -83,9 +122,20 @@ function createDateFormats(timeZone: string) {
 const localZoneFormat = new Intl.DateTimeFormat("en-US", { timeZoneName: "short" });
 const localZone = localZoneFormat.resolvedOptions().timeZone;
 const dateFormats = { local: createDateFormats(localZone), utc: createDateFormats("UTC") };
+const zoneDateFormats = new Map<string, ReturnType<typeof createDateFormats>>();
+
+function formatsFor(pref: TimePreferences) {
+	if (pref.timeZone === undefined) return dateFormats[pref.zone];
+	let formats = zoneDateFormats.get(pref.timeZone);
+	if (formats === undefined) {
+		formats = createDateFormats(pref.timeZone);
+		zoneDateFormats.set(pref.timeZone, formats);
+	}
+	return formats;
+}
 
 export function formatMonthDay(ms: number, pref: TimePreferences): string {
-	return dateFormats[pref.zone].monthDay.format(ms);
+	return formatsFor(pref).monthDay.format(ms);
 }
 
 /** The absolute time shown in lists and tooltips: "Nov 18, 15:49", with seconds or milliseconds when asked. */
@@ -98,14 +148,15 @@ export function formatStarted(ms: number | undefined, pref: TimePreferences): st
 }
 
 export function formatMonthDayYear(ms: number, pref: TimePreferences): string {
-	return dateFormats[pref.zone].monthDayYear.format(ms);
+	return formatsFor(pref).monthDayYear.format(ms);
 }
 
 export function formatMonthYear(ms: number, pref: TimePreferences): string {
-	return dateFormats[pref.zone].monthYear.format(ms);
+	return formatsFor(pref).monthYear.format(ms);
 }
 
 export function timeZoneLabel(ms: number, pref: TimePreferences): string {
+	if (pref.timeZone !== undefined) return pref.timeZone;
 	if (pref.zone === "utc") return "UTC";
 	return localZoneFormat.formatToParts(ms).find((p) => p.type === "timeZoneName")?.value ?? localZone;
 }
@@ -201,7 +252,7 @@ export function parseClockInput(value: string, pref: TimePreferences): string | 
 }
 
 export function formatWeekdayDate(ms: number, pref: TimePreferences): string {
-	return dateFormats[pref.zone].weekdayDate.format(ms);
+	return formatsFor(pref).weekdayDate.format(ms);
 }
 
 export function previousDay(ms: number, pref: TimePreferences): number {

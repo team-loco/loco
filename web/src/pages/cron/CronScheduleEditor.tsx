@@ -7,7 +7,7 @@ import { TIME_ZONES, describeSchedule } from "@/lib/cron";
 import { buildSchedule, parseSchedule, SCHEDULE_PRESETS, type ScheduleParts } from "@/lib/cron-schedule";
 import type { CronSettings, CronSettingsErrors } from "@/lib/cron-form";
 import { formatDateTime } from "@/lib/time";
-import { useTimePreferences } from "@/lib/use-time-preferences";
+import { useCronTimePreferences } from "./useCronTime";
 
 import { relativeLabel } from "./runs";
 
@@ -33,7 +33,7 @@ export function CronScheduleEditor({
 	nowMs: number;
 	onChange: (patch: Partial<CronSettings>) => void;
 }) {
-	const pref = useTimePreferences();
+	const pref = useCronTimePreferences();
 	const zoneListId = useId();
 	const [parts, setParts] = useState<ScheduleParts>(() => parseSchedule(value.schedule));
 	const zone = value.timeZone === "" ? "UTC" : value.timeZone;

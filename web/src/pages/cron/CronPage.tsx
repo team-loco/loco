@@ -69,6 +69,7 @@ import { relativeLabel, runLogQuery } from "./runs";
 import { CRON_STATE_STYLE, cronBadge, cronSnapshot, cronState } from "./state";
 import { CronRuns, RUN_PARAMS } from "./CronRuns";
 import { RunNowDialog } from "./RunNowDialog";
+import { CronTimeZoneContext } from "./useCronTime";
 import { CronRunSheet } from "./CronRunSheet";
 import { CronSettingsView } from "./CronSettings";
 import { useCronActions } from "./useCronActions";
@@ -214,7 +215,7 @@ export function CronPage({
 		.map(([name]) => name);
 	const schedule = config?.schedule ?? version?.schedule ?? "";
 	const timeZone = (config?.timeZone ?? version?.timeZone ?? "") || "UTC";
-	const nextLabel = upcoming[0] === undefined ? "" : formatDateTime(upcoming[0], false, false, pref);
+	const nextLabel = upcoming[0] === undefined ? "" : formatDateTime(upcoming[0], false, false, { ...pref, timeZone });
 	const pausedBy = activity?.pause?.pausedBy;
 	const pausedAt = maybeTsMs(activity?.pause?.pausedAt);
 	const badge = cronBadge(environment?.status, state);
@@ -223,7 +224,7 @@ export function CronPage({
 			requestAnimationFrame(() => document.getElementById("set-schedule")?.scrollIntoView());
 		});
 	};
-	return (
+	const page = (
 		<Page className="gap-5">
 			<div className="flex flex-wrap items-start justify-between gap-4">
 				<div className="flex min-w-0 grow basis-64 flex-col gap-2">
@@ -552,4 +553,5 @@ export function CronPage({
 			/>
 		</Page>
 	);
+	return <CronTimeZoneContext value={timeZone}>{page}</CronTimeZoneContext>;
 }

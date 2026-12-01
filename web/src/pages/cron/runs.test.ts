@@ -19,7 +19,6 @@ import {
 	triggerLabel,
 	attemptDurationMs,
 	attemptOutcome,
-	weekdayDateTimeIn,
 	preciseRelativeLabel,
 	runRegions,
 } from "./runs";
@@ -130,15 +129,6 @@ describe("attemptOutcome", () => {
 		expect(attemptOutcome(attempt(true, 0))).toBe(CronRunOutcome.SUCCEEDED);
 		expect(attemptOutcome(attempt(true, 137))).toBe(CronRunOutcome.FAILED);
 		expect(attemptOutcome(attempt(true))).toBe(CronRunOutcome.FAILED);
-	});
-});
-
-describe("weekdayDateTimeIn", () => {
-	const pref = { zone: "utc", clock: "24" } as const;
-	test("reads the time in the job's zone", () => {
-		const ms = Date.UTC(2026, 10, 11, 7, 0);
-		expect(weekdayDateTimeIn(ms, "America/New_York", pref)).toBe("Wed Nov 11, 02:00");
-		expect(weekdayDateTimeIn(ms, "", pref)).toBe("Wed Nov 11, 07:00");
 	});
 });
 

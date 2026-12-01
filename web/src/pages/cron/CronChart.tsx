@@ -8,7 +8,7 @@ import { Skeleton } from "@/components/design/Skeleton";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/design/Tooltip";
 import { ToggleGroup, ToggleGroupItem } from "@/components/design/ToggleGroup";
 import { formatDateTime, formatHourMinute, formatMonthDay, type TimePreferences } from "@/lib/time";
-import { useTimePreferences } from "@/lib/use-time-preferences";
+import { useCronTimePreferences } from "./useCronTime";
 import { cn } from "@/lib/utils";
 
 import {
@@ -91,7 +91,7 @@ export function CronChart({
 	nowMs: number;
 	onOpenRun: (runId: string) => void;
 }) {
-	const pref = useTimePreferences();
+	const pref = useCronTimePreferences();
 	const rangeMs = RANGES.find((r) => r.value === range)?.ms ?? 0;
 	const bucketCount = BUCKETS[range];
 	const marks = bucketMarks(activity?.buckets ?? [], bucketCount, startMs, rangeMs);

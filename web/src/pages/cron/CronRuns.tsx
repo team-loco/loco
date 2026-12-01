@@ -24,8 +24,8 @@ import { useLayout } from "@/lib/layout";
 import { formatShortId, cn } from "@/lib/utils";
 import { useShownPage } from "@/hooks/useTokenPage";
 import { pageTokensParser, tokenPageLabel, tokenPager } from "@/lib/paging";
-import { agoLabel, maybeTsMs } from "@/lib/time";
-import { useTimePreferences } from "@/lib/use-time-preferences";
+import { agoLabel, maybeTsMs, type TimePreferences } from "@/lib/time";
+import { useCronTimePreferences } from "./useCronTime";
 
 import { parseVisibility, type Visibility } from "@/pages/resource/BuildsTable";
 import { OutcomeBadge } from "./OutcomeBadge";
@@ -53,7 +53,7 @@ export const RUN_PARAMS = {
 /** The columns the table hides until the viewer adds them. */
 const HIDDEN_RUN_COLUMNS = ["scheduled", "finished", "version"];
 
-function timeCell(ms: number | undefined, nowMs: number, pref: ReturnType<typeof useTimePreferences>) {
+function timeCell(ms: number | undefined, nowMs: number, pref: TimePreferences) {
 	return (
 		<CellText
 			text={ms === undefined ? "—" : `${weekdayDateTime(ms, pref)}, ${agoLabel(ms, nowMs)}`}
@@ -62,7 +62,7 @@ function timeCell(ms: number | undefined, nowMs: number, pref: ReturnType<typeof
 	);
 }
 
-function columns(nowMs: number, pref: ReturnType<typeof useTimePreferences>): DataColumn<CronRun>[] {
+function columns(nowMs: number, pref: TimePreferences): DataColumn<CronRun>[] {
 	return [
 		{
 			id: "id",
@@ -185,7 +185,7 @@ export function CronRuns({
 	regions: readonly string[];
 	nowMs: number;
 }) {
-	const pref = useTimePreferences();
+	const pref = useCronTimePreferences();
 	const [state, setState] = useQueryStates(RUN_PARAMS, { history: "replace" });
 	const shownRegion = regions.includes(state.runRegion) ? state.runRegion : ALL;
 	const region = shownRegion === ALL ? "" : shownRegion;

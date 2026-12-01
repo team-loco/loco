@@ -14,7 +14,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/design/ToggleGroup";
 import { NEEDS_WRITE } from "@/hooks/useMyScopes";
 import { useQueryLogs } from "@/hooks/useQueryLogs";
 import { formatClock, formatDateTime, maybeTsMs, msToTimestamp } from "@/lib/time";
-import { useTimePreferences } from "@/lib/use-time-preferences";
+import { useCronTimePreferences } from "./useCronTime";
 import { shortImageRef } from "@/lib/image";
 import { cn, formatShortId } from "@/lib/utils";
 import { LevelBadge } from "@/pages/observability/format";
@@ -30,7 +30,7 @@ import {
 	runDurationMs,
 	triggerLabel,
 	attemptDurationMs,
-	weekdayDateTimeIn,
+	weekdayDateTime,
 } from "./runs";
 
 const ACTIVE_RUN_POLL_MS = 5_000;
@@ -62,7 +62,7 @@ function AttemptLogs({
 	run: CronRun;
 	nowMs: number;
 }) {
-	const pref = useTimePreferences();
+	const pref = useCronTimePreferences();
 	const { from, to } = logWindow(
 		maybeTsMs(attempt.startedAt) ?? maybeTsMs(run.startedAt),
 		maybeTsMs(attempt.finishedAt) ?? maybeTsMs(run.finishedAt),
@@ -135,7 +135,7 @@ function RunBody({
 	onCancel: (runId: string) => void;
 	onOpenRun: (runId: string) => void;
 }) {
-	const pref = useTimePreferences();
+	const pref = useCronTimePreferences();
 	const [picked, setPicked] = useState<string | null>(null);
 	const when = (ts: Parameters<typeof maybeTsMs>[0]) => {
 		const ms = maybeTsMs(ts);
@@ -177,11 +177,9 @@ function RunBody({
 						<Fact term="Started">
 							{started === undefined
 								? "—"
-								: `${weekdayDateTimeIn(started, timeZone, pref)} (${timeZone === "" ? "UTC" : timeZone})`}
+								: `${weekdayDateTime(started, pref)} (${timeZone === "" ? "UTC" : timeZone})`}
 						</Fact>
-						<Fact term="Finished">
-							{finishedMs === undefined ? "—" : weekdayDateTimeIn(finishedMs, timeZone, pref)}
-						</Fact>
+						<Fact term="Finished">{finishedMs === undefined ? "—" : weekdayDateTime(finishedMs, pref)}</Fact>
 						<Fact term="Duration">{duration === undefined ? "—" : durationLabel(duration)}</Fact>
 					</>
 				)}
