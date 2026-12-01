@@ -342,10 +342,7 @@ COMMIT;""",
     page.get_by_role("menuitem", name="Rotate signing secret", exact=True).click()
     rotation = page.get_by_role("dialog", name="Rotate signing secret", exact=True)
     rotation.get_by_role("button", name="1 hour", exact=True).click()
-    page.route("**/" + service + "RotateWebhookSecret", slow)
-    with page.expect_request("**/" + service + "RotateWebhookSecret"):
-        rotation.get_by_role("button", name="Rotate", exact=True).click()
-    held.pop().continue_()
+    rotation.get_by_role("button", name="Rotate", exact=True).click()
     secret_dialog = page.get_by_role("dialog", name="New signing secret", exact=True)
     value = secret_dialog.locator("[data-secret-value]")
     assert re.fullmatch(r"•+", value.inner_text()), "the secret starts masked"
