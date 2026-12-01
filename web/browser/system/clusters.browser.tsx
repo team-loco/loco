@@ -8,6 +8,7 @@ import { OrgService } from "@gen/loco/org/v1/org_pb";
 import { Route, Routes } from "react-router";
 import { expect, test, vi } from "vitest";
 import { page } from "vitest/browser";
+import { ConfigService } from "@gen/loco/config/v1/config_pb";
 import { ResourceService } from "@gen/loco/resource/v1/resource_pb";
 import { WorkspaceService } from "@gen/loco/workspace/v1/workspace_pb";
 import { EnvironmentService } from "@gen/loco/environment/v1/environment_pb";
@@ -56,6 +57,17 @@ const node = (name: string) => ({
 });
 function clusterApi(scope = Scope.ADMIN) {
 	return systemApi(scope)
+		.on(ConfigService, {
+			getConfig: () => ({
+				serviceDefaults: {
+					cpu: "100m",
+					memory: "128Mi",
+					minReplicas: 1,
+					maxReplicas: 1,
+					observability: { injectOtel: true },
+				},
+			}),
+		})
 		.on(OrgService, { listUserOrgs: () => ({ orgs: [{ id: "org-1", name: "acme" }] }) })
 		.on(WorkspaceService, {
 			listOrgWorkspaces: () => ({ workspaces: [{ id: "ws-0", orgId: "org-1", name: "shared" }] }),
