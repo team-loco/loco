@@ -14,7 +14,7 @@
 15 active_sessions_ui
 7 org_access_ui
 13 resource_placement_ui
-12 resource_load_ui
+12 resource_ui
 12 tables_ui
 37 settings_data_ui
 27 webhooks_ui
