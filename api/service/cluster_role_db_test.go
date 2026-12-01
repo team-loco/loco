@@ -11,6 +11,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/team-loco/loco/api/db/dbtest"
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/limits"
 	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
@@ -28,9 +29,8 @@ func TestClusterRolesSeparateBuildsAndApplications(t *testing.T) {
 	f := newBuildFixture(t)
 	f.setRole(t, f.clusterID, genDb.ClusterRoleBuilds)
 	f.setRole(t, f.otherCluster, genDb.ClusterRoleApps)
-	buildRegionQuery := `WITH seed_region AS (
-    INSERT INTO regions (code) VALUES ('builds-region') ON CONFLICT DO NOTHING
-) UPDATE clusters SET region = 'builds-region' WHERE id = $1`
+	dbtest.SeedRegion(t, f.pool, "builds-region")
+	buildRegionQuery := `UPDATE clusters SET region = 'builds-region' WHERE id = $1`
 	if _, err := f.pool.Exec(t.Context(), buildRegionQuery, f.clusterID); err != nil {
 		t.Fatal(err)
 	}

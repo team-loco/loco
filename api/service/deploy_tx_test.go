@@ -101,8 +101,9 @@ func newDeployFixture(t *testing.T) *deployFixture {
 	f.resourceID = tn.resource(t, workspaceID, "svc", &resourcev1.ServiceSpec{
 		Routing: &resourcev1.RoutingConfig{Port: new(int32(8080))},
 	})
+	dbtest.SeedRegion(t, pool, testRegion)
 	row := pool.QueryRow(ctx, `
-WITH seed_regions AS (INSERT INTO regions (code) VALUES ('us-ca-1') ON CONFLICT DO NOTHING), c AS (
+WITH c AS (
     INSERT INTO clusters (platforms, name, region, provider, is_active, is_default)
     VALUES (ARRAY['linux/amd64'], 'c1', 'us-ca-1', 'kind', true, true) RETURNING id
 ), c2 AS (

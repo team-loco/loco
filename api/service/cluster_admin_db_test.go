@@ -18,6 +18,7 @@ import (
 
 	"github.com/team-loco/loco/api/auth"
 	"github.com/team-loco/loco/api/authz"
+	"github.com/team-loco/loco/api/db/dbtest"
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/interceptor"
 	"github.com/team-loco/loco/api/tvm"
@@ -60,9 +61,9 @@ func TestClusterAdminHTTPRequiresSystemAdminForEveryChange(t *testing.T) {
 	f := newMembershipOrg(t)
 	a, ctx := f.api, t.Context()
 	a.machine.Cfg.MaxAPITokenDuration = time.Hour
+	dbtest.SeedRegion(t, a.pool, testRegion)
 	var clusterID uuid.UUID
 	if err := a.pool.QueryRow(ctx, `
-WITH seed_regions AS (INSERT INTO regions (code) VALUES ('us-ca-1') ON CONFLICT DO NOTHING)
 INSERT INTO clusters (platforms, name, region, provider, is_active, is_default)
 VALUES (ARRAY['linux/amd64'], 'admin-test', 'us-ca-1', 'kubernetes', true, false) RETURNING id`).
 		Scan(&clusterID); err != nil {

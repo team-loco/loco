@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/team-loco/loco/api/db/dbtest"
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/limits"
 	"github.com/team-loco/loco/api/reqctx"
@@ -34,8 +35,8 @@ func (f *deployFixture) getDeployment(t *testing.T, id string) *deploymentv1.Dep
 
 func (f *deployFixture) addOtherRegionCluster(t *testing.T) uuid.UUID {
 	t.Helper()
+	dbtest.SeedRegion(t, f.pool, otherRegion)
 	addCluster := `
-WITH seed_regions AS (INSERT INTO regions (code) VALUES ($1) ON CONFLICT DO NOTHING)
 INSERT INTO clusters (platforms, name, region, provider, is_active, is_default)
 VALUES (ARRAY['linux/amd64'], 'c3', $1, 'kind', true, false) RETURNING id`
 	var id uuid.UUID

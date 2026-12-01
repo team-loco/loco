@@ -10,6 +10,7 @@ import (
 	"github.com/google/uuid"
 	"google.golang.org/protobuf/proto"
 
+	"github.com/team-loco/loco/api/db/dbtest"
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/limits"
 	"github.com/team-loco/loco/api/reqctx"
@@ -17,8 +18,7 @@ import (
 	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
 )
 
-const moveCluster = `WITH seed_region AS (INSERT INTO regions (code) VALUES ($2) ON CONFLICT DO NOTHING)
-UPDATE clusters SET region = $2 WHERE id = $1`
+const moveCluster = `UPDATE clusters SET region = $2 WHERE id = $1`
 
 func (f *deployFixture) markClusterUnhealthy(t *testing.T, clusterID uuid.UUID) {
 	t.Helper()
@@ -48,6 +48,7 @@ func TestListRegionsUsesTheSameEligibleClustersForEveryEnvironment(t *testing.T)
 	f := newDeployFixture(t)
 	f.markClustersHealthy(t)
 	f.markClusterUnhealthy(t, f.clusterID)
+	dbtest.SeedRegion(t, f.pool, statusSecondRegion)
 	if _, err := f.pool.Exec(t.Context(), moveCluster, f.clusterID, statusSecondRegion); err != nil {
 		t.Fatal(err)
 	}
@@ -120,6 +121,7 @@ func TestListRegionsReportsDegradedRegions(t *testing.T) {
 		t.Fatalf("regions with a healthy fallback = %v, want the healthy cluster", regions)
 	}
 
+	dbtest.SeedRegion(t, f.pool, statusSecondRegion)
 	if _, err := f.pool.Exec(ctx, moveCluster, f.clusterID, statusSecondRegion); err != nil {
 		t.Fatalf("move degraded cluster to its own region: %v", err)
 	}
@@ -161,6 +163,7 @@ func TestListRegionsReportsOfflineClusters(t *testing.T) {
 		t.Fatalf("regions = %v, want the available fallback cluster", regions)
 	}
 
+	dbtest.SeedRegion(t, f.pool, statusSecondRegion)
 	if _, err := f.pool.Exec(t.Context(), moveCluster, f.clusterID, statusSecondRegion); err != nil {
 		t.Fatal(err)
 	}

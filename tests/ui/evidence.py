@@ -1058,7 +1058,7 @@ def seed_fleet(state, clusters):
             "ARRAY[" + ",".join(q(d) for d in cluster.get("domains", [])) + "]::text[]"
         )
         statements = [
-            f"INSERT INTO regions(code) VALUES({q(cluster['region'])}) ON CONFLICT DO NOTHING;",
+            region_row(cluster["region"]),
             "INSERT INTO clusters(id,name,region,provider,platforms,domains,is_active,is_default,"
             "removed_at,agent_version,agent_public_key,role) "
             f"VALUES({q(cluster_id)},{q(cluster['name'])},{q(cluster['region'])},'fixture',"
@@ -1123,14 +1123,18 @@ def seed_cluster(
     return cluster_id
 
 
+def region_row(region):
+    return f"INSERT INTO regions(code) VALUES({sql_literal(region)}) ON CONFLICT DO NOTHING;"
+
+
 def cluster_row(
     cluster_id, region, *, name=None, domains=(), health="healthy", default=False
 ):
     q = sql_literal
     domain_array = "ARRAY[" + ",".join(q(domain) for domain in domains) + "]::text[]"
     return (
-        f"INSERT INTO regions(code) VALUES({q(region)}) ON CONFLICT DO NOTHING;"
-        "INSERT INTO clusters(id,name,region,provider,platforms,domains,is_active,is_default) "
+        region_row(region)
+        + "INSERT INTO clusters(id,name,region,provider,platforms,domains,is_active,is_default) "
         f"VALUES({q(cluster_id)},{q(name or 'evidence-' + cluster_id)},{q(region)},'fixture',ARRAY['linux/amd64'],"
         f"{domain_array},true,{str(default).lower()});"
         "INSERT INTO cluster_heartbeats(cluster_id,last_heartbeat,health_status,capacity_reported_at,capacity_nodes) "
