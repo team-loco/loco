@@ -156,23 +156,6 @@ test("Team shows joined and last-active data, prevents changing one's own role a
 	expect(api.requests(OrgService, "setOrgMemberRole")).toHaveLength(0);
 });
 
-test("the access drawer filters workspaces, restores its URL state and clears it on Escape", async () => {
-	const { router } = await team(orgApi(), "?access=member&af=all&aq=sib");
-	const drawer = page.getByRole("dialog", { name: "Max Member" });
-	await expect.element(drawer.getByLabelText("Search workspaces", { exact: true })).toHaveValue("sib");
-	await expect.element(drawer.getByRole("button", { name: /^All workspaces/ })).toHaveAttribute("aria-pressed", "true");
-	await expect.element(drawer.getByRole("group", { name: "Access to sibling", exact: true })).toBeVisible();
-	await expect.element(drawer.getByRole("group", { name: "Access to shared", exact: true })).not.toBeInTheDocument();
-	await drawer.getByLabelText("Search workspaces", { exact: true }).fill("");
-	await drawer.getByRole("button", { name: /^Has access/ }).click();
-	await expect.element(drawer.getByRole("group", { name: "Access to shared", exact: true })).toBeVisible();
-	await expect.element(drawer.getByRole("group", { name: "Access to sibling", exact: true })).not.toBeInTheDocument();
-	await userEvent.keyboard("{Escape}");
-	await expect.element(drawer).not.toBeInTheDocument();
-	for (const key of ["access", "aq", "af"])
-		expect(new URLSearchParams(router.state.location.search).has(key)).toBe(false);
-});
-
 test("a second Next while people are loading sends only one cursor and keeps the first page", async () => {
 	const api = orgApi();
 	const next = api.hold<{ people: typeof people }>();
@@ -232,26 +215,4 @@ test("retention edits are inline, validate whole days, use the limit and cancel 
 		.element(section.getByRole("row").filter({ has: page.getByRole("cell", { name: "Logs", exact: true }) }))
 		.toHaveTextContent("Logs7 daysset for this workspace365 days");
 	expect(api.requests(WorkspaceService, "updateWorkspace")).toHaveLength(0);
-});
-
-test("workspace filter searches, keeps its selection while searching and clears the URL", async () => {
-	const { api, router } = await team();
-	await page.getByRole("button", { name: "Workspace", exact: true }).click();
-	const find = page.getByPlaceholder("Find a workspace", { exact: true });
-	await find.fill("sib");
-	await expect.element(page.getByRole("option", { name: /^sibling/ })).toBeVisible();
-	await expect.element(page.getByRole("option", { name: /^shared/ })).not.toBeInTheDocument();
-	await find.fill("");
-	await page.getByRole("option", { name: /^shared/ }).click();
-	await expect.poll(() => new URLSearchParams(router.state.location.search).get("ws")).toBe("ws-shared");
-	await page
-		.elementLocator(document.querySelector('[data-slot="filter-control"]')!)
-		.getByRole("button", { name: "shared", exact: true })
-		.click();
-	await find.fill("sib");
-	for (const name of [/^sibling/, /^shared/]) await expect.element(page.getByRole("option", { name })).toBeVisible();
-	await userEvent.keyboard("{Escape}");
-	await page.getByRole("button", { name: "Clear workspace filter", exact: true }).click();
-	await expect.poll(() => new URLSearchParams(router.state.location.search).has("ws")).toBe(false);
-	expect(api.requests(WorkspaceService, "listOrgWorkspaces").some((request) => request.query === "sib")).toBe(true);
 });

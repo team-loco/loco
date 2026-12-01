@@ -21,6 +21,42 @@ shared = state["workspaces"]["acme/shared"]
 sibling = state["workspaces"]["acme/sibling"]
 base = f"{state['ui_url']}/org/{org_id}/wks"
 
+path = f"{state['ui_url']}/org/{org_id}/wks/{shared}/settings?scope=workspace"
+install = "365 days"
+
+
+def stored():
+    return call(
+        state,
+        "loco.workspace.v1.WorkspaceService/GetWorkspace",
+        {"workspaceId": shared},
+    )["workspace"].get("retention", {})
+
+
+def row(section, signal):
+    return section.get_by_role("row").filter(
+        has=section.page.get_by_role("cell", name=signal, exact=True)
+    )
+
+
+def expect_row(section, signal, kept, source):
+    expect(row(section, signal).get_by_role("cell")).to_have_text(
+        [signal, kept + source, install]
+    )
+
+
+call(
+    state,
+    "loco.workspace.v1.WorkspaceService/UpdateWorkspace",
+    {
+        "workspaceId": shared,
+        "logRetentionDays": 0,
+        "traceRetentionDays": 0,
+        "metricRetentionDays": 0,
+    },
+)
+
+
 with session(out) as browser:
     context, page, errors = open_page(browser, state=state)
     page.goto(f"{base}/{shared}/settings?scope=org")
@@ -56,8 +92,8 @@ with session(out) as browser:
         workspaces.get_by_placeholder("Search workspaces", exact=True).fill("SIB")
     expect(workspaces.get_by_role("row").filter(has_text="shared")).to_have_count(0)
     expect(workspaces.get_by_text("1–1 of 1", exact=True)).to_be_visible()
-    row = workspaces.get_by_role("row").filter(has_text="sibling")
-    expect(row.get_by_role("cell").last).to_have_text(
+    workspace_row = workspaces.get_by_role("row").filter(has_text="sibling")
+    expect(workspace_row.get_by_role("cell").last).to_have_text(
         re.compile(r"^[A-Z][a-z]{2} \d{1,2}, \d{4}$")
     )
 
@@ -65,7 +101,7 @@ with session(out) as browser:
         "window.scrollTo({top: document.body.scrollHeight, behavior: 'instant'})"
     )
     assert page.evaluate("window.scrollY") > 0
-    row.get_by_role("link", name="sibling", exact=True).click()
+    workspace_row.get_by_role("link", name="sibling", exact=True).click()
     page.wait_for_url(re.compile(rf"/wks/{sibling}/settings\?scope=workspace(&|$)"))
     expect(page.get_by_role("textbox", name="Name", exact=True)).to_have_value(
         "sibling"
@@ -74,50 +110,6 @@ with session(out) as browser:
     assert not errors, errors
     context.close()
 
-workspace_id = state["workspaces"]["acme/shared"]
-orgs = call(
-    state,
-    "loco.org.v1.OrgService/ListUserOrgs",
-    {"userId": state["users"]["owner"]["id"]},
-)
-org_id = next(org["id"] for org in orgs["orgs"] if org["name"] == "acme")
-path = f"{state['ui_url']}/org/{org_id}/wks/{workspace_id}/settings?scope=workspace"
-install = "365 days"
-
-
-def stored():
-    return call(
-        state,
-        "loco.workspace.v1.WorkspaceService/GetWorkspace",
-        {"workspaceId": workspace_id},
-    )["workspace"].get("retention", {})
-
-
-def row(section, signal):
-    return section.get_by_role("row").filter(
-        has=section.page.get_by_role("cell", name=signal, exact=True)
-    )
-
-
-def expect_row(section, signal, kept, source):
-    expect(row(section, signal).get_by_role("cell")).to_have_text(
-        [signal, kept + source, install]
-    )
-
-
-call(
-    state,
-    "loco.workspace.v1.WorkspaceService/UpdateWorkspace",
-    {
-        "workspaceId": workspace_id,
-        "logRetentionDays": 0,
-        "traceRetentionDays": 0,
-        "metricRetentionDays": 0,
-    },
-)
-
-
-with session(out) as browser:
     context, page, errors = open_page(browser, state=state)
     page.goto(path)
     section = page.get_by_role("region", name="Data retention", exact=True)

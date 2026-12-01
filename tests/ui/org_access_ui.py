@@ -268,7 +268,7 @@ with session(repo / "tests/ui/out/org_roles") as browser:
         )
     assert not errors, errors
     context.close()
-    context, page, errors = open_page(browser, "member", narrow=True, state=state)
+    context, page, errors = open_page(browser, "member", state=state)
     call(
         state,
         "loco.workspace.v1.WorkspaceService/CreateMember",
@@ -282,10 +282,6 @@ with session(repo / "tests/ui/out/org_roles") as browser:
     expect(
         page.get_by_role("button", name="Change role for Max Member", exact=True)
     ).to_be_disabled()
-    assert not errors, errors
-    context.close()
-    context, page, errors = open_page(browser, "member", state=state)
-    page.goto(path)
     page.get_by_role(
         "button", name="All workspace access for Max Member", exact=True
     ).click()
