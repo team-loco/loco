@@ -1,0 +1,266 @@
+import { create } from "@bufbuild/protobuf";
+import { timestampFromMs } from "@bufbuild/protobuf/wkt";
+import { Route, Routes } from "react-router";
+import { expect, test } from "vitest";
+import { page, userEvent } from "vitest/browser";
+
+import { ClusterAdminService } from "@gen/loco/cluster/v1/cluster_pb";
+import { ConfigService } from "@gen/loco/config/v1/config_pb";
+import {
+	LogEntrySchema,
+	LogLevel,
+	MetricGroup,
+	ObservabilityService,
+	TraceSpanSchema,
+	TraceStatus,
+} from "@gen/loco/observability/v1/observability_pb";
+import { OrgService } from "@gen/loco/org/v1/org_pb";
+import { EntityType, Scope, TokenService } from "@gen/loco/token/v1/token_pb";
+import { UserService } from "@gen/loco/user/v1/user_pb";
+import { SystemObservability } from "@/pages/system/Observability";
+
+import { FakeApi, renderConsole } from "../fixture";
+
+const traceId = "5b8aa5a2d2c872e8321cf37308d69df2";
+const root = "POST /v1/applications";
+const clusterId = "cls-worker-1";
+
+async function setup(route = "/system/logs?live=0&range=6h", systemReader = true) {
+	await page.viewport(1280, 900);
+	const now = Date.now();
+	const stamp = (seconds: number) => timestampFromMs(now - seconds * 1000);
+	const entries = [
+		[5, LogLevel.INFO, "request served", "loco-api", "control-plane"],
+		[9, LogLevel.WARN, "slow query on organizations", "loco-api", "control-plane"],
+		[14, LogLevel.INFO, "reconciled application", "loco-controller", clusterId],
+	] as const;
+	const logs = entries.map(([seconds, level, body, component, cluster]) =>
+		create(LogEntrySchema, {
+			timestamp: stamp(seconds),
+			level,
+			body,
+			resourceAttributes: { "service.name": component, "loco.cluster.id": cluster },
+		}),
+	);
+	const spans = [
+		create(TraceSpanSchema, {
+			traceId,
+			spanId: "00000000000000a1",
+			name: root,
+			kind: "Server",
+			serviceName: "loco-api",
+			startTime: stamp(60),
+			durationNanos: 40_000_000n,
+			statusCode: "Ok",
+			resourceAttributes: { "service.name": "loco-api", "loco.cluster.id": "control-plane" },
+		}),
+		create(TraceSpanSchema, {
+			traceId,
+			spanId: "00000000000000a2",
+			parentSpanId: "00000000000000a1",
+			name: "INSERT applications",
+			kind: "Client",
+			serviceName: "loco-api",
+			startTime: stamp(59.995),
+			durationNanos: 12_000_000n,
+			statusCode: "Ok",
+		}),
+	];
+	const api = new FakeApi()
+		.on(UserService, { whoAmI: () => ({ user: { id: "user-reader", name: "Reader" } }) })
+		.on(TokenService, {
+			getScopes: () => ({ scopes: systemReader ? [{ entityType: EntityType.SYSTEM, scope: Scope.READ }] : [] }),
+		})
+		.on(OrgService, { listUserOrgs: () => ({ orgs: [] }) })
+		.on(ConfigService, {
+			getConfig: () => ({ systemRetentionDays: 7, historyRetention: { events: { seconds: 604800n } } }),
+		})
+		.on(ClusterAdminService, {
+			listClusters: () => ({ clusters: [{ id: clusterId, name: "us-ca-1", region: "us-ca-1" }] }),
+		})
+		.on(ObservabilityService, {
+			queryLogs: (request) => ({
+				entries: logs.filter(
+					(entry) =>
+						!request.query.includes("@trace:") &&
+						(!request.query.includes("@component:") ||
+							request.query.includes(`@component:${entry.resourceAttributes["service.name"]}`)),
+				),
+			}),
+			queryLogBuckets: () => ({ buckets: [{ startTime: stamp(10), level: LogLevel.INFO, count: 1n }] }),
+			queryMetrics: () => ({
+				series: [
+					{
+						labels: { "loco.cluster.id": "control-plane", "k8s.pod.name": "loco-api-0" },
+						points: [
+							{ timestamp: stamp(900), value: 2 },
+							{ timestamp: stamp(300), value: 3 },
+						],
+					},
+				],
+			}),
+			listTraces: () => ({
+				totalCount: 1n,
+				summaries: [
+					{
+						traceId,
+						rootSpanName: root,
+						serviceName: "loco-api",
+						startTime: stamp(60),
+						durationNanos: 40_000_000n,
+						status: TraceStatus.OK,
+						spanCount: 2n,
+					},
+				],
+			}),
+			queryTraceBuckets: () => ({
+				buckets: [],
+				total: { traceCount: 1n, errorCount: 0n, p50DurationNanos: 40_000_000n, p95DurationNanos: 40_000_000n },
+			}),
+			getTrace: () => ({ spans }),
+			async *tailLogs() {
+				yield await Promise.resolve({ event: { case: "heartbeat" as const, value: {} } });
+			},
+		});
+	return await renderConsole(
+		<Routes>
+			<Route path="logs" element={<SystemObservability view="logs" />} />
+			<Route path="metrics" element={<SystemObservability view="metrics" />} />
+			<Route path="traces" element={<SystemObservability view="traces" />} />
+		</Routes>,
+		{ api, route, path: "/system/*" },
+	);
+}
+
+function expectInstallation(scope: unknown) {
+	expect(scope).toMatchObject({ installation: true, workspaceId: "", environmentId: "", resourceIds: [] });
+}
+
+const telemetryMethods = [
+	"queryLogs",
+	"queryLogBuckets",
+	"queryMetrics",
+	"listTraces",
+	"queryTraceBuckets",
+	"getTrace",
+	"tailLogs",
+] as const;
+
+for (const view of ["logs", "metrics", "traces"])
+	test(`a member without system scope cannot open ${view} or request telemetry`, async () => {
+		const { api } = await setup(`/system/${view}`, false);
+		await expect.element(page.getByRole("heading", { name: "Page not found", exact: true })).toBeVisible();
+		for (const method of telemetryMethods) expect(api.requests(ObservabilityService, method)).toHaveLength(0);
+	});
+
+test("system logs filter components and carry the range and filter to applicable metrics", async () => {
+	const { api, router } = await setup();
+	const lines = page.getByRole("region", { name: "Log lines" });
+	await expect.element(lines).toMatchTextContent(/request served/);
+	await expect.element(lines).toMatchTextContent(/reconciled application/);
+	for (const name of ["Component", "Cluster"])
+		await expect.element(lines.getByRole("columnheader", { name, exact: true })).toBeVisible();
+	await expect.element(lines.getByRole("columnheader", { name: "Resource", exact: true })).not.toBeInTheDocument();
+	for (const name of ["Logs", "Metrics", "Traces"])
+		await expect.element(page.getByRole("link", { name, exact: true })).toBeVisible();
+	const search = page.getByPlaceholder(/^Search messages/);
+	await search.fill("@");
+	for (const name of [/^@component/, /^@cluster/])
+		await expect.element(page.getByRole("option", { name })).toBeVisible();
+	await expect.element(page.getByRole("option", { name: /^@resource/ })).not.toBeInTheDocument();
+	await search.fill("@component:loco-api");
+	await userEvent.keyboard("{Enter}");
+	await userEvent.keyboard("{Escape}");
+	await expect.element(lines).not.toMatchTextContent(/reconciled application/);
+	await expect.element(lines).toMatchTextContent(/request served/);
+	expect(new URLSearchParams(router.state.location.search).get("q")).toBe("@component:loco-api");
+	await page.getByRole("link", { name: "Metrics", exact: true }).click();
+	await expect.element(page.getByRole("heading", { level: 1, name: "Metrics", exact: true })).toBeVisible();
+	const params = new URLSearchParams(router.state.location.search);
+	expect(params.get("q")).toBe("@component:loco-api");
+	expect(params.get("range")).toBe("6h");
+	await expect.element(page.getByRole("heading", { name: "API", exact: true })).toBeVisible();
+	for (const name of ["Build controller", "Worker clusters"])
+		await expect.element(page.getByRole("heading", { name, exact: true })).not.toBeInTheDocument();
+	await expect.element(page.getByRole("region", { name: "Open streams", exact: true })).toBeVisible();
+	await expect.poll(() => api.requests(ObservabilityService, "queryMetrics").length).toBeGreaterThan(0);
+	for (const request of api.requests(ObservabilityService, "queryMetrics")) {
+		expectInstallation(request);
+		expect(request.attributes["component"]).toBe("loco-api");
+		expect(request.metricName).not.toContain("controller");
+		expect(request.groupBy).toBe(MetricGroup.POD);
+	}
+	for (const method of ["queryLogs", "queryLogBuckets"] as const) {
+		expect(api.requests(ObservabilityService, method).length).toBeGreaterThan(0);
+		for (const request of api.requests(ObservabilityService, method)) expectInstallation(request);
+	}
+	expect(
+		api.requests(ObservabilityService, "queryLogs").some((request) => request.query === "@component:loco-api"),
+	).toBe(true);
+});
+
+test("cluster suggestions search names but send ingestion IDs, and clearing filters restores every metric group", async () => {
+	const { api, router } = await setup("/system/metrics?range=6h");
+	await expect.element(page.getByRole("button", { name: /Past 6 hours/ })).toBeVisible();
+	const search = page.getByPlaceholder("Type @component or @cluster to filter");
+	await search.fill("@cluster:");
+	await expect.element(page.getByRole("option", { name: "@cluster:control-plane", exact: true })).toBeVisible();
+	const cluster = page.getByRole("option", { name: `@cluster:${clusterId} us-ca-1`, exact: true });
+	await expect.element(cluster).toBeVisible();
+	await search.fill("@cluster:us-ca-1");
+	await expect
+		.element(page.getByRole("option", { name: "@cluster:control-plane", exact: true }))
+		.not.toBeInTheDocument();
+	await cluster.click();
+	await userEvent.keyboard("{Escape}");
+	await expect
+		.poll(
+			() =>
+				api
+					.requests(ObservabilityService, "queryMetrics")
+					.filter((request) => request.attributes["cluster"] === clusterId).length,
+		)
+		.toBeGreaterThan(0);
+	expect(new URLSearchParams(router.state.location.search).get("q")).toBe(`@cluster:${clusterId}`);
+	for (const request of api.requests(ObservabilityService, "queryMetrics")) expectInstallation(request);
+	await page.getByRole("button", { name: "Clear", exact: true }).click();
+	await userEvent.keyboard("{Escape}");
+	for (const name of ["API", "Application controller", "Build controller", "Worker clusters"])
+		await expect.element(page.getByRole("heading", { name, exact: true })).toBeVisible();
+	await expect.element(page.getByRole("region", { name: "Reconciles", exact: true })).toHaveLength(2);
+	await expect.element(page.getByRole("region", { name: "Node CPU in use", exact: true })).toBeVisible();
+	const nodeCpu = api
+		.requests(ObservabilityService, "queryMetrics")
+		.filter((request) => request.metricName === "k8s.node.cpu.usage");
+	expect(nodeCpu.length).toBeGreaterThan(0);
+	for (const request of nodeCpu) expect(request.groupBy).toBe(MetricGroup.CLUSTER);
+});
+
+test("trace detail, its logs and live tail use installation scope without workspace tabs", async () => {
+	const { api } = await setup("/system/traces");
+	const row = page.getByRole("row", { name: `Open trace ${root}`, exact: true });
+	await expect.element(row).toMatchTextContent(/loco-api/);
+	await row.click();
+	const drawer = page.getByRole("dialog", { name: root, exact: true });
+	await expect.element(drawer).toBeVisible();
+	await expect.element(drawer.getByRole("tab", { name: /^Logs/ })).toBeVisible();
+	await expect.element(drawer.getByRole("tab", { name: /^Events/ })).not.toBeInTheDocument();
+	await expect.element(drawer.getByRole("tab", { name: "Infrastructure", exact: true })).not.toBeInTheDocument();
+	await expect
+		.poll(() =>
+			api.requests(ObservabilityService, "queryLogs").some((request) => request.query === `@trace:${traceId}`),
+		)
+		.toBe(true);
+	for (const method of ["listTraces", "queryTraceBuckets", "getTrace"] as const) {
+		expect(api.requests(ObservabilityService, method).length).toBeGreaterThan(0);
+		for (const request of api.requests(ObservabilityService, method)) expectInstallation(request.scope);
+	}
+	for (const request of api.requests(ObservabilityService, "queryLogs")) expectInstallation(request);
+	await userEvent.keyboard("{Escape}");
+	await expect.element(drawer).not.toBeInTheDocument();
+	await page.getByRole("link", { name: "Logs", exact: true }).click();
+	await expect.poll(() => api.requests(ObservabilityService, "tailLogs").length).toBeGreaterThan(0);
+	for (const request of api.requests(ObservabilityService, "tailLogs")) expectInstallation(request);
+	for (const request of api.requests(ObservabilityService, "queryLogs")) expectInstallation(request);
+	for (const request of api.requests(ObservabilityService, "queryLogBuckets")) expectInstallation(request);
+});

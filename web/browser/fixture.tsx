@@ -16,6 +16,10 @@ import { afterEach, onTestFinished } from "vitest";
 import { cleanup, render } from "vitest-browser-react";
 
 import "@/index.css";
+import { AuthProvider } from "@/auth/AuthProvider";
+import { ProtectedLayout } from "@/components/layout/ProtectedLayout";
+import { Toaster } from "@/components/design/Sonner";
+import { ThemeProvider } from "@/lib/ThemeProvider";
 
 /** A response the test releases on cue. */
 export interface Held<T> {
@@ -68,7 +72,19 @@ export class FakeApi {
 
 	transport(): Transport {
 		const record: Interceptor = (next) => async (request) => {
-			if (!request.stream) this.#calls(request.service.typeName, request.method.localName).push(request.message);
+			const calls = this.#calls(request.service.typeName, request.method.localName);
+			if (request.stream) {
+				const messages = request.message;
+				request = {
+					...request,
+					message: (async function* () {
+						for await (const message of messages) {
+							calls.push(message);
+							yield message;
+						}
+					})(),
+				};
+			} else calls.push(request.message);
 			return await next(request);
 		};
 		return createRouterTransport(
@@ -120,6 +136,11 @@ export async function renderApp(
 			initialEntries: [route],
 		},
 	);
+	// nuqs observes browser history, including navigation outside its own setters.
+	const unsubscribe = router.subscribe((state) => {
+		history.replaceState(null, "", `${location.pathname}${state.location.search}`);
+	});
+	onTestFinished(unsubscribe);
 	const screen = await render(
 		<TransportProvider transport={api.transport()}>
 			<QueryClientProvider client={queryClient}>
@@ -128,4 +149,17 @@ export async function renderApp(
 		</TransportProvider>,
 	);
 	return { ...screen, api, queryClient, router };
+}
+
+/** The authenticated console shell, including its production access checks and page commands. */
+export async function renderConsole(ui: ReactNode, options: Parameters<typeof renderApp>[1] = {}) {
+	return await renderApp(
+		<AuthProvider>
+			<ThemeProvider>
+				<Toaster />
+				<ProtectedLayout>{ui}</ProtectedLayout>
+			</ThemeProvider>
+		</AuthProvider>,
+		options,
+	);
 }

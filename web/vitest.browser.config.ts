@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import tailwindcss from "@tailwindcss/vite";
 import { playwright } from "@vitest/browser-playwright";
 import { defineConfig, type Plugin } from "vitest/config";
@@ -12,8 +13,28 @@ const locoEnv: Plugin = {
 };
 
 export default defineConfig({
-	plugins: [locoEnv, tailwindcss()],
-	resolve: { tsconfigPaths: true },
+	plugins: [
+		locoEnv,
+		tailwindcss(),
+		{
+			name: "bun-file-imports",
+			enforce: "pre",
+			transform(code, id) {
+				if (!id.endsWith(".tsx")) return;
+				return code.replace(/(from\s+["'])([^"']+)(["'])\s+with\s*\{\s*type:\s*["']file["']\s*\}/g, "$1$2?url$3");
+			},
+		},
+	],
+	resolve: {
+		tsconfigPaths: true,
+		// The tsconfig path is for types only; Vite needs the runtime module.
+		alias: [
+			{
+				find: /^recharts\/es6\/util\/DOMUtils$/,
+				replacement: fileURLToPath(new URL("./node_modules/recharts/es6/util/DOMUtils.js", import.meta.url)),
+			},
+		],
+	},
 	// Scanning the tests up front bundles every dependency before the first run, so Vite never reloads a test mid-run.
 	optimizeDeps: { entries: ["browser/**/*.browser.tsx"] },
 	test: {
