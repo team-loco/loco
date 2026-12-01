@@ -31,6 +31,7 @@ var _ = Describe("Application Controller", func() {
 					Name:      resourceName,
 					Namespace: "default",
 					Spec: locov1alpha1.ApplicationSpec{
+						Disk:          testDisk,
 						Type:          "SERVICE",
 						ResourceID:    "1",
 						WorkspaceID:   "1",

@@ -318,14 +318,6 @@ controller:
   # @schema type: integer; minimum: 0; maximum: 2147483647
   healthyAfterSeconds: 300
 
-  # Local disk each application and cron container requests, and the most it may use before
-  # Kubernetes evicts it. The scheduler reserves the request on a node for every replica.
-  disk:
-    # @schema type: string; minLength: 1
-    request: 256Mi
-    # @schema type: string; minLength: 1
-    limit: 2Gi
-
   env: []
 
   # @schema skipProperties

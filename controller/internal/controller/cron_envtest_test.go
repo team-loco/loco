@@ -41,6 +41,7 @@ func newCronFixture(name, schedule string) *cronFixture {
 			locov1alpha1.KeyPlacementRevision: "1",
 		},
 		Spec: locov1alpha1.ApplicationSpec{
+			Disk: testDisk,
 			Type: locov1alpha1.ResourceTypeCron, Region: testRegion, ResourceID: "cron-" + name, Slug: name,
 			WorkspaceID: "ws-cron", EnvironmentID: "env-cron-" + name, DeploymentID: "d-" + name,
 			CronSpec: &locov1alpha1.CronSpec{

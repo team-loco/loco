@@ -488,6 +488,7 @@ func TestNewAPIConfigReadsServiceDefaults(t *testing.T) {
 	t.Setenv("LOCO_DEFAULT_CPU_TARGET", "65")
 	t.Setenv("LOCO_DEFAULT_CPU", "250m")
 	t.Setenv("LOCO_DEFAULT_MEMORY", "512Mi")
+	t.Setenv("LOCO_DEFAULT_DISK", "96Mi")
 	t.Setenv("LOCO_DEFAULT_MIN_REPLICAS", "2")
 	t.Setenv(maxReplicasEnv, "4")
 	t.Setenv("LOCO_DEFAULT_PATH_PREFIX", "/app")
@@ -509,6 +510,7 @@ func TestNewAPIConfigReadsServiceDefaults(t *testing.T) {
 		CPU:                      "250m",
 		CPUTarget:                65,
 		Memory:                   "512Mi",
+		Disk:                     "96Mi",
 		MinReplicas:              2,
 		MaxReplicas:              4,
 		PathPrefix:               "/app",
@@ -556,6 +558,7 @@ func TestNewAPIConfigPanicsOnInvalidConfig(t *testing.T) {
 		},
 		{"invalid default cpu", map[string]string{"LOCO_DEFAULT_CPU": "lots"}, errInvalidServiceDefault},
 		{"invalid default memory", map[string]string{"LOCO_DEFAULT_MEMORY": "-1Gi"}, errInvalidServiceDefault},
+		{"zero default disk", map[string]string{"LOCO_DEFAULT_DISK": "0"}, errInvalidServiceDefault},
 		{"zero default replicas", map[string]string{"LOCO_DEFAULT_MIN_REPLICAS": "0"}, errInvalidServiceDefault},
 		{"non-numeric default replicas", map[string]string{maxReplicasEnv: "many"}, envconfig.ErrInvalidInt32},
 		{

@@ -13,6 +13,7 @@ func validDefaults() Defaults {
 		CPU:                 "100m",
 		CPUTarget:           65,
 		Memory:              "256Mi",
+		Disk:                "128Mi",
 		MinReplicas:         1,
 		MaxReplicas:         2,
 		PathPrefix:          "/",
@@ -85,6 +86,7 @@ func applicationFor(d Defaults) *locoControllerV1.ApplicationSpec {
 		EnvironmentID: "environment",
 		WorkspaceID:   "workspace",
 		Type:          "SERVICE",
+		Disk:          d.Disk,
 		ServiceSpec: &locoControllerV1.ServiceSpec{
 			Deployment: &locoControllerV1.ServiceDeploymentSpec{
 				Platform:    string(d.TargetPlatform),
@@ -126,6 +128,7 @@ func TestValidateAgreesWithTheApplicationValidator(t *testing.T) {
 		"restarts 5":        func(d *Defaults) { d.MaxRestarts = 5 },
 		"restarts 6":        func(d *Defaults) { d.MaxRestarts = 6 },
 		"deploy timeout 59": func(d *Defaults) { d.DeployTimeout = 59 },
+		"disk 0":            func(d *Defaults) { d.Disk = "0" },
 	}
 	for name, change := range boundaries {
 		t.Run(name, func(t *testing.T) {

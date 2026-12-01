@@ -39,6 +39,7 @@ func testDefaults() servicedefaults.Defaults {
 	return servicedefaults.Defaults{
 		CPU:                 "100m",
 		Memory:              "256Mi",
+		Disk:                "128Mi",
 		MinReplicas:         1,
 		MaxReplicas:         2,
 		PathPrefix:          "/",

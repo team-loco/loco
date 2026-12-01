@@ -33,6 +33,7 @@ var (
 	errResourcesMissing       = errors.New("serviceSpec.resources must be set")
 	errCPUMissing             = errors.New("cpu must be set")
 	errMemoryMissing          = errors.New("memory must be set")
+	errDiskNotPositive        = errors.New("disk must be a positive quantity")
 	errGraceNegative          = errors.New("healthCheck.startupGracePeriod cannot be negative")
 	errEnvSecretNameMissing   = errors.New("envSecretRef.name must be set")
 	errEnvSecretRevision      = errors.New("envSecretRef.revision must be positive")
@@ -106,6 +107,10 @@ func (spec *ApplicationSpec) Validate() error {
 
 	if spec.Type == "" {
 		return errTypeMissing
+	}
+
+	if err := ValidateDisk(spec.Disk); err != nil {
+		return err
 	}
 
 	switch spec.Type {
@@ -488,6 +493,15 @@ func (spec *ContainerResources) Validate() error {
 	}
 	if err := validateMemoryQuantity(spec.Memory); err != nil {
 		return fmt.Errorf("memory: %w", err)
+	}
+	return nil
+}
+
+// ValidateDisk checks that disk is a positive Kubernetes quantity.
+func ValidateDisk(disk string) error {
+	qty, err := resource.ParseQuantity(disk)
+	if err != nil || qty.Sign() <= 0 {
+		return fmt.Errorf("%w, got %q", errDiskNotPositive, disk)
 	}
 	return nil
 }

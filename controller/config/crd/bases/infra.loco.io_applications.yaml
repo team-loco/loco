@@ -183,6 +183,11 @@ spec:
                 type: object
               deploymentId:
                 type: string
+              disk:
+                description: Disk is the local disk, writable layer and logs, each
+                  container requests and is evicted past.
+                minLength: 1
+                type: string
               environmentId:
                 minLength: 1
                 type: string
@@ -401,6 +406,7 @@ spec:
               workspaceId:
                 type: string
             required:
+            - disk
             - environmentId
             - region
             - type

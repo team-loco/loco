@@ -39,6 +39,7 @@ func testServiceDefaults() servicedefaults.Defaults {
 	return servicedefaults.Defaults{
 		TargetPlatform:           testPlatform,
 		CPU:                      testDefaultCPU,
+		Disk:                     "128Mi",
 		CPUTarget:                65,
 		Memory:                   testDefaultMemory,
 		MinReplicas:              2,

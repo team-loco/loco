@@ -7,7 +7,6 @@ import (
 
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
-	"k8s.io/apimachinery/pkg/api/resource"
 	"k8s.io/apimachinery/pkg/runtime"
 	appsv1ac "k8s.io/client-go/applyconfigurations/apps/v1"
 	"k8s.io/utils/ptr"
@@ -28,9 +27,8 @@ const (
 	testImage     = "registry.example.com/app:v1"
 	testHostName  = "app.example.com"
 	testRegion    = "us-ca-1"
+	testDisk      = "128Mi"
 )
-
-var testDisk = Disk{Request: resource.MustParse("64Mi"), Limit: resource.MustParse("1Gi")}
 
 func testResources() *locov1alpha1.ResourcesSpec {
 	return &locov1alpha1.ResourcesSpec{
@@ -52,6 +50,7 @@ func testApplication() *locov1alpha1.Application {
 	return &locov1alpha1.Application{
 		Name: "app", Namespace: "loco",
 		Spec: locov1alpha1.ApplicationSpec{
+			Disk:          testDisk,
 			Region:        testRegion,
 			Type:          testAppType,
 			ResourceID:    "1",
@@ -104,7 +103,6 @@ func TestDesiredDeploymentInlinesPlainEnvAndMountsTheEnvSecret(t *testing.T) {
 		testEnvironmentNamespace(app),
 		envSecretMount{Mounted: true, Name: getEnvSecretName(app), Checksum: "abc"},
 		testTelemetry(),
-		testDisk,
 		testMinReadySeconds,
 		testDrainSeconds,
 	)
@@ -144,7 +142,6 @@ func TestDesiredDeploymentInlinesPlainEnvAndMountsTheEnvSecret(t *testing.T) {
 		testEnvironmentNamespace(app),
 		envSecretMount{},
 		testTelemetry(),
-		testDisk,
 		testMinReadySeconds,
 		testDrainSeconds,
 	)
@@ -165,7 +162,6 @@ func TestDesiredDeploymentWithoutRouting(t *testing.T) {
 		testEnvironmentNamespace(app),
 		envSecretMount{},
 		testTelemetry(),
-		testDisk,
 		testMinReadySeconds,
 		testDrainSeconds,
 	)
@@ -178,31 +174,30 @@ func TestDesiredDeploymentWithoutRouting(t *testing.T) {
 	}
 }
 
-func TestDesiredDeploymentSetsContainerResources(t *testing.T) {
+func TestDesiredDeploymentUsesSpecResources(t *testing.T) {
 	app := testApplication()
 	dep := desiredDeployment(
 		app,
 		testEnvironmentNamespace(app),
 		envSecretMount{},
 		testTelemetry(),
-		testDisk,
 		testMinReadySeconds,
 		testDrainSeconds,
 	)
 	container := dep.Spec.Template.Spec.Containers[0]
 	requests := *container.Resources.Requests
 	limits := *container.Resources.Limits
-	for name, want := range map[corev1.ResourceName]string{corev1.ResourceCPU: "250m", corev1.ResourceMemory: "256Mi"} {
+	want := map[corev1.ResourceName]string{
+		corev1.ResourceCPU:              "250m",
+		corev1.ResourceMemory:           "256Mi",
+		corev1.ResourceEphemeralStorage: testDisk,
+	}
+	for name, want := range want {
 		request := requests[name]
 		limit := limits[name]
 		if request.String() != want || limit.String() != want {
 			t.Errorf("%s request %s, limit %s, want %s", name, request.String(), limit.String(), want)
 		}
-	}
-	disk := corev1.ResourceEphemeralStorage
-	request, limit := requests[disk], limits[disk]
-	if request.Cmp(testDisk.Request) != 0 || limit.Cmp(testDisk.Limit) != 0 {
-		t.Errorf("%s request %s, limit %s, want %v", disk, &request, &limit, testDisk)
 	}
 	if got := ptr.Deref(container.Ports[0].ContainerPort, 0); got != 8080 {
 		t.Errorf("container port = %d, want 8080", got)
@@ -372,7 +367,7 @@ func TestWorkloadSchedulesOnlyOnItsTargetPlatform(t *testing.T) {
 	for _, arch := range []string{"amd64", "arm64"} {
 		app := testApplication()
 		app.Spec.ServiceSpec.Deployment.Platform = "linux/" + arch
-		template := podTemplate(app, testEnvironmentNamespace(app), envSecretMount{}, TelemetryConfig{}, testDisk,
+		template := podTemplate(app, testEnvironmentNamespace(app), envSecretMount{}, TelemetryConfig{},
 			&app.Spec.ServiceSpec.Resources.ContainerResources, corev1.RestartPolicyAlways)
 		selector := template.Spec.NodeSelector
 		if selector[corev1.LabelOSStable] != "linux" || selector[corev1.LabelArchStable] != arch {

@@ -47,6 +47,7 @@ func TestWorkspaceNamespaceUsesTheConfiguredPrefix(t *testing.T) {
 func TestNamesFitKubernetesLimitsForRealIDs(t *testing.T) {
 	app := &locov1alpha1.Application{
 		Spec: locov1alpha1.ApplicationSpec{
+			Disk:          testDisk,
 			Type:          testAppType,
 			ResourceID:    "019a6f3e-8c2b-7d41-9e5f-3b2a1c0d9e8f",
 			WorkspaceID:   "019a6f3e-8c2b-7d41-9e5f-000000000005",

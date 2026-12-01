@@ -107,7 +107,6 @@ type ApplicationReconciler struct {
 	Gateway                  string
 	WorkspaceNamespacePrefix string
 	Telemetry                TelemetryConfig
-	Disk                     Disk
 	// MinReadySeconds is how long a new replica must stay ready before the rollout
 	// counts it and replaces an old one, so a replica that crashes soon after it
 	// starts never displaces the version that is serving.
@@ -715,30 +714,17 @@ func (r *ApplicationReconciler) ensureService(ctx context.Context, app *locov1al
 	return nil
 }
 
-// Disk is the local disk, writable layer and logs, each container requests and the kubelet evicts past.
-type Disk struct {
-	Request resource.Quantity
-	Limit   resource.Quantity
-}
-
-// containerResources takes a spec Validate accepted, so both quantities parse.
+// containerResources takes a spec Validate accepted, so every quantity parses.
 func containerResources(
 	resources *locov1alpha1.ContainerResources,
-	disk Disk,
+	disk string,
 ) *corev1ac.ResourceRequirementsApplyConfiguration {
-	cpu := resource.MustParse(resources.CPU)
-	memory := resource.MustParse(resources.Memory)
-	requests := corev1.ResourceList{
-		corev1.ResourceCPU:              cpu,
-		corev1.ResourceMemory:           memory,
-		corev1.ResourceEphemeralStorage: disk.Request,
+	quantities := corev1.ResourceList{
+		corev1.ResourceCPU:              resource.MustParse(resources.CPU),
+		corev1.ResourceMemory:           resource.MustParse(resources.Memory),
+		corev1.ResourceEphemeralStorage: resource.MustParse(disk),
 	}
-	limits := corev1.ResourceList{
-		corev1.ResourceCPU:              cpu,
-		corev1.ResourceMemory:           memory,
-		corev1.ResourceEphemeralStorage: disk.Limit,
-	}
-	return corev1ac.ResourceRequirements().WithRequests(requests).WithLimits(limits)
+	return corev1ac.ResourceRequirements().WithRequests(quantities).WithLimits(quantities)
 }
 
 func systemEnvVars(
@@ -817,13 +803,12 @@ func desiredDeployment(
 	namespace string,
 	envSecret envSecretMount,
 	telemetry TelemetryConfig,
-	disk Disk,
 	minReadySeconds int32,
 	drainSeconds int32,
 ) *appsv1ac.DeploymentApplyConfiguration {
 	name := locov1alpha1.WorkloadName(app.Spec.ResourceID)
 	service := app.Spec.ServiceSpec
-	template := podTemplate(app, namespace, envSecret, telemetry, disk, &service.Resources.ContainerResources,
+	template := podTemplate(app, namespace, envSecret, telemetry, &service.Resources.ContainerResources,
 		corev1.RestartPolicyAlways)
 	listen(&template.Spec.Containers[0], service.Deployment)
 	if service.Deployment.Port != nil {
@@ -867,12 +852,11 @@ func podTemplate(
 	namespace string,
 	envSecret envSecretMount,
 	telemetry TelemetryConfig,
-	disk Disk,
 	size *locov1alpha1.ContainerResources,
 	restartPolicy corev1.RestartPolicy,
 ) *corev1ac.PodTemplateSpecApplyConfiguration {
 	name := locov1alpha1.WorkloadName(app.Spec.ResourceID)
-	resources := containerResources(size, disk)
+	resources := containerResources(size, app.Spec.Disk)
 	workload := app.Spec.Container()
 
 	systemVars := systemEnvVars(app, namespace, telemetry, envSecret.Names)
@@ -954,7 +938,6 @@ func (r *ApplicationReconciler) ensureDeployment(
 		r.environmentNamespace(app),
 		envSecret,
 		r.Telemetry,
-		r.Disk,
 		r.MinReadySeconds,
 		r.DrainSeconds,
 	)

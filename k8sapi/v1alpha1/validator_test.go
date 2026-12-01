@@ -9,7 +9,10 @@ import (
 	"k8s.io/apimachinery/pkg/api/resource"
 )
 
-const testPlatform = "linux/amd64"
+const (
+	testPlatform = "linux/amd64"
+	testDisk     = "128Mi"
+)
 
 func validCron() *CronSpec {
 	return &CronSpec{
@@ -24,7 +27,7 @@ func validCron() *CronSpec {
 func TestCronApplicationValidate(t *testing.T) {
 	spec := ApplicationSpec{
 		ResourceID: "cron-resource", WorkspaceID: "cron-workspace", EnvironmentID: "env",
-		Type: ResourceTypeCron, CronSpec: validCron(),
+		Type: ResourceTypeCron, Disk: testDisk, CronSpec: validCron(),
 	}
 	if err := spec.Validate(); err != nil {
 		t.Fatalf("valid cron rejected: %v", err)
@@ -270,6 +273,18 @@ func TestAutoscalingValidation(t *testing.T) {
 	}
 }
 
+func TestApplicationRequiresPositiveDisk(t *testing.T) {
+	for _, disk := range []string{"", "0", "-1Mi", "plenty"} {
+		spec := ApplicationSpec{
+			ResourceID: "cron-resource", WorkspaceID: "cron-workspace", EnvironmentID: "env",
+			Type: ResourceTypeCron, Disk: disk, CronSpec: validCron(),
+		}
+		if err := spec.Validate(); !errors.Is(err, errDiskNotPositive) {
+			t.Errorf("disk %q: error = %v, want %v", disk, err, errDiskNotPositive)
+		}
+	}
+}
+
 func TestApplicationRequiresEnvironmentIdentity(t *testing.T) {
 	spec := ApplicationSpec{ResourceID: "resource", WorkspaceID: "workspace", Type: "SERVICE"}
 	if err := spec.Validate(); !errors.Is(err, errEnvironmentIDMissing) {
@@ -281,6 +296,7 @@ func TestApplicationAcceptsOnlyTheServiceType(t *testing.T) {
 	for _, kind := range []string{"DATABASE", "CACHE", "QUEUE", "BLOB"} {
 		spec := ApplicationSpec{
 			ResourceID: "resource", WorkspaceID: "workspace", EnvironmentID: "environment", Type: kind,
+			Disk: testDisk,
 		}
 		if err := spec.Validate(); err == nil || !strings.Contains(err.Error(), "unknown resource type") {
 			t.Errorf("%s: error = %v, want an unknown resource type", kind, err)

@@ -27,9 +27,6 @@ var (
 	errMinReadySecondsMissing  = errors.New("the application reconciler requires " + envMinReadySeconds)
 	errDrainSecondsMissing     = errors.New("the application reconciler requires " + envDrainSeconds)
 	errHealthyAfterMissing     = errors.New("the application reconciler requires " + envHealthyAfterSeconds)
-	errDiskRequestMissing      = errors.New("the application reconciler requires " + envDiskRequest)
-	errDiskLimitMissing        = errors.New("the application reconciler requires " + envDiskLimit)
-	errDiskRequestAboveLimit   = errors.New(envDiskRequest + " must not exceed " + envDiskLimit)
 	errNoLocoNamespace         = errors.New("registry secrets require " + envLocoNamespace)
 	errNoPushSecret            = errors.New("builds require a registry push secret outside registry token mode")
 	errStaticSecretInTokenMode = errors.New(
@@ -80,15 +77,6 @@ func applicationSetup(operator operatorConfig) (reconcilerSetup, error) {
 	if operator.HealthyAfterSeconds == nil {
 		return reconcilerSetup{}, errHealthyAfterMissing
 	}
-	if operator.DiskRequest == nil {
-		return reconcilerSetup{}, errDiskRequestMissing
-	}
-	if operator.DiskLimit == nil {
-		return reconcilerSetup{}, errDiskLimitMissing
-	}
-	if operator.DiskRequest.Cmp(*operator.DiskLimit) > 0 {
-		return reconcilerSetup{}, errDiskRequestAboveLimit
-	}
 	if operator.RegistryTokenMode && operator.PullSecretName != "" {
 		return reconcilerSetup{}, errStaticSecretInTokenMode
 	}
@@ -111,7 +99,6 @@ func applicationSetup(operator operatorConfig) (reconcilerSetup, error) {
 			Gateway:                  operator.Gateway,
 			WorkspaceNamespacePrefix: operator.WorkspaceNamespacePrefix,
 			Telemetry:                operator.Telemetry,
-			Disk:                     controller.Disk{Request: *operator.DiskRequest, Limit: *operator.DiskLimit},
 			MinReadySeconds:          *operator.MinReadySeconds,
 			DrainSeconds:             *operator.DrainSeconds,
 			HealthyAfter:             time.Duration(*operator.HealthyAfterSeconds) * time.Second,

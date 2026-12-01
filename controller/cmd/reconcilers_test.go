@@ -8,7 +8,6 @@ import (
 
 	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
-	"k8s.io/apimachinery/pkg/api/resource"
 	"k8s.io/apimachinery/pkg/labels"
 	"sigs.k8s.io/controller-runtime/pkg/cache"
 
@@ -38,8 +37,6 @@ func testApplicationConfig() operatorConfig {
 		MinReadySeconds:          new(int32(10)),
 		DrainSeconds:             new(int32(7)),
 		HealthyAfterSeconds:      new(int32(300)),
-		DiskRequest:              new(resource.MustParse("256Mi")),
-		DiskLimit:                new(resource.MustParse("2Gi")),
 	}
 }
 
@@ -158,16 +155,6 @@ func TestApplicationReconcilerRequiresItsSettings(t *testing.T) {
 	withoutMinReady.MinReadySeconds = nil
 	if _, err := selectReconciler(reconcilerApplication, withoutMinReady); !errors.Is(err, errMinReadySecondsMissing) {
 		t.Errorf("without min ready seconds: err = %v, want %v", err, errMinReadySecondsMissing)
-	}
-	withoutDisk := testApplicationConfig()
-	withoutDisk.DiskLimit = nil
-	if _, err := selectReconciler(reconcilerApplication, withoutDisk); !errors.Is(err, errDiskLimitMissing) {
-		t.Errorf("without a disk limit: err = %v, want %v", err, errDiskLimitMissing)
-	}
-	requestAboveLimit := testApplicationConfig()
-	requestAboveLimit.DiskRequest = new(resource.MustParse("3Gi"))
-	if _, err := selectReconciler(reconcilerApplication, requestAboveLimit); !errors.Is(err, errDiskRequestAboveLimit) {
-		t.Errorf("disk request above limit: err = %v, want %v", err, errDiskRequestAboveLimit)
 	}
 }
 

@@ -444,7 +444,7 @@ func (r *ApplicationReconciler) desiredCronJob(
 ) (*batchv1.Job, error) {
 	spec := app.Spec.CronSpec
 	namespace := r.environmentNamespace(app)
-	template := podTemplate(app, namespace, envSecret, r.Telemetry, r.Disk, &spec.Resources, corev1.RestartPolicyNever)
+	template := podTemplate(app, namespace, envSecret, r.Telemetry, &spec.Resources, corev1.RestartPolicyNever)
 	template.WithLabels(map[string]string{labelCronJob: claim.JobName})
 	raw, err := json.Marshal(template)
 	if err != nil {

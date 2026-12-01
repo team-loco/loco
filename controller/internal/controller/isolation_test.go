@@ -21,6 +21,7 @@ func isolationTestApplication(workspaceID, resourceID string) *locov1alpha1.Appl
 	return &locov1alpha1.Application{
 		Name: "isolation-" + resourceID, Namespace: testNamespace,
 		Spec: locov1alpha1.ApplicationSpec{
+			Disk:           testDisk,
 			Type:           testAppType,
 			OrganizationID: testOrganizationID,
 			ResourceID:     resourceID,

@@ -105,7 +105,6 @@ func TestRuntimePodRoutesToApplication(t *testing.T) {
 		testEnvironmentNamespace(application),
 		envSecretMount{},
 		testTelemetry(),
-		testDisk,
 		testMinReadySeconds,
 		testDrainSeconds,
 	)

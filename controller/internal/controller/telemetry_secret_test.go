@@ -69,7 +69,6 @@ func mountTelemetryDeployment(
 		testEnvironmentNamespace(app),
 		mount,
 		testTelemetry(),
-		testDisk,
 		testMinReadySeconds,
 		testDrainSeconds,
 	)

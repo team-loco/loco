@@ -90,6 +90,9 @@ type ApplicationSpec struct {
 	DeploymentID    string `json:"deploymentId,omitempty"`    // UUIDv7 as string
 	// RestartedAt is when the resource was last restarted; a new value replaces its replicas.
 	RestartedAt string `json:"restartedAt,omitempty"`
+	// Disk is the local disk, writable layer and logs, each container requests and is evicted past.
+	// +kubebuilder:validation:MinLength=1
+	Disk string `json:"disk"`
 
 	ServiceSpec *ServiceSpec `json:"serviceSpec,omitempty"`
 	CronSpec    *CronSpec    `json:"cronSpec,omitempty"`

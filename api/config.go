@@ -73,6 +73,7 @@ const (
 
 	defaultServiceCPU         = "100m"
 	defaultServiceMemory      = "256Mi"
+	defaultServiceDisk        = "128Mi"
 	defaultServiceMinReplicas = 1
 	defaultServiceMaxReplicas = 1
 	defaultServiceCPUTarget   = 70
@@ -657,6 +658,7 @@ func newServiceDefaults() servicedefaults.Defaults {
 	defaults := servicedefaults.Defaults{
 		CPU:                      envconfig.String("LOCO_DEFAULT_CPU", defaultServiceCPU),
 		Memory:                   envconfig.String("LOCO_DEFAULT_MEMORY", defaultServiceMemory),
+		Disk:                     envconfig.String("LOCO_DEFAULT_DISK", defaultServiceDisk),
 		MinReplicas:              envconfig.Int32("LOCO_DEFAULT_MIN_REPLICAS", defaultServiceMinReplicas),
 		MaxReplicas:              envconfig.Int32("LOCO_DEFAULT_MAX_REPLICAS", defaultServiceMaxReplicas),
 		CPUTarget:                envconfig.Int32("LOCO_DEFAULT_CPU_TARGET", defaultServiceCPUTarget),

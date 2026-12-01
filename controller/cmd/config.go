@@ -6,8 +6,6 @@ import (
 	"os"
 	"strconv"
 
-	"k8s.io/apimachinery/pkg/api/resource"
-
 	"github.com/team-loco/loco/controller/internal/builds"
 	"github.com/team-loco/loco/controller/internal/controller"
 	locov1alpha1 "github.com/team-loco/loco/k8sapi/v1alpha1"
@@ -26,8 +24,6 @@ const (
 	envMinReadySeconds        = "LOCO_MIN_READY_SECONDS"
 	envDrainSeconds           = "LOCO_DRAIN_SECONDS"
 	envHealthyAfterSeconds    = "LOCO_HEALTHY_AFTER_SECONDS"
-	envDiskRequest            = "LOCO_DISK_REQUEST"
-	envDiskLimit              = "LOCO_DISK_LIMIT"
 	envOTLPEndpoint           = "OTEL_EXPORTER_OTLP_ENDPOINT"
 	envOTLPTracesEndpoint     = "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT"
 	envOTLPMetricsEndpoint    = "OTEL_EXPORTER_OTLP_METRICS_ENDPOINT"
@@ -56,9 +52,6 @@ type operatorConfig struct {
 	MinReadySeconds     *int32
 	DrainSeconds        *int32
 	HealthyAfterSeconds *int32
-	// Disk sizes are nil when unset; only the application reconciler requires them.
-	DiskRequest *resource.Quantity
-	DiskLimit   *resource.Quantity
 }
 
 func newOperatorConfig() operatorConfig {
@@ -85,21 +78,7 @@ func newOperatorConfig() operatorConfig {
 		MinReadySeconds:          secondsEnv(envMinReadySeconds),
 		DrainSeconds:             drainSeconds,
 		HealthyAfterSeconds:      secondsEnv(envHealthyAfterSeconds),
-		DiskRequest:              quantityEnv(envDiskRequest),
-		DiskLimit:                quantityEnv(envDiskLimit),
 	}
-}
-
-func quantityEnv(name string) *resource.Quantity {
-	raw := os.Getenv(name)
-	if raw == "" {
-		return nil
-	}
-	quantity, err := resource.ParseQuantity(raw)
-	if err != nil {
-		panic(fmt.Errorf("%s: %w", name, err))
-	}
-	return &quantity
 }
 
 func secondsEnv(name string) *int32 {

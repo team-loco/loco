@@ -467,6 +467,7 @@ func (r placementRenderer) applicationSpec(
 		EnvironmentID:   r.environmentID.String(),
 		EnvironmentName: r.environmentName,
 		DeploymentID:    deploymentID.String(),
+		Disk:            r.defaults.Disk,
 	}
 
 	switch r.resource.Type {

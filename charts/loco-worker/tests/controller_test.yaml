@@ -102,18 +102,6 @@ tests:
           path: spec.template.spec.containers[0].env
           content: {name: LOCO_MIN_READY_SECONDS, value: "25"}
 
-  - it: passes the container disk request and limit to the Application controller
-    set:
-      controller.disk: {request: 512Mi, limit: 4Gi}
-    template: templates/controller/deployment.yaml
-    asserts:
-      - contains:
-          path: spec.template.spec.containers[0].env
-          content: {name: LOCO_DISK_REQUEST, value: 512Mi}
-      - contains:
-          path: spec.template.spec.containers[0].env
-          content: {name: LOCO_DISK_LIMIT, value: 4Gi}
-
   - it: passes the endpoint drain window to the Application controller
     set:
       controller.drainSeconds: 7

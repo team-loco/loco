@@ -12,7 +12,7 @@ func TestGatewayIngressFollowsEachPodPort(t *testing.T) {
 		app := testApplication()
 		app.Spec.ServiceSpec.Deployment.Port = new(port)
 		deployment := desiredDeployment(
-			app, testEnvironmentNamespace(app), envSecretMount{}, testTelemetry(), testDisk, testMinReadySeconds,
+			app, testEnvironmentNamespace(app), envSecretMount{}, testTelemetry(), testMinReadySeconds,
 			testDrainSeconds,
 		)
 		containerPort := deployment.Spec.Template.Spec.Containers[0].Ports[0]

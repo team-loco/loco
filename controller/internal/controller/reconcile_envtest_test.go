@@ -64,6 +64,7 @@ var _ = Describe("Application reconcile", func() {
 			Name: convergeName, Namespace: testNamespace,
 			Annotations: map[string]string{locov1alpha1.KeyPlacementID: "p-converge"},
 			Spec: locov1alpha1.ApplicationSpec{
+				Disk:          testDisk,
 				Type:          testAppType,
 				Region:        testRegion,
 				ResourceID:    convergeName,
@@ -453,7 +454,6 @@ var _ = Describe("Application reconcile", func() {
 			testEnvironmentNamespace(app),
 			envSecretMount{},
 			testTelemetry(),
-			testDisk,
 			testMinReadySeconds,
 			testDrainSeconds,
 		)
@@ -539,7 +539,7 @@ var _ = Describe("Application reconcile", func() {
 			Namespace:  testNamespace,
 			Finalizers: []string{locov1alpha1.FinalizerAppResourcesCleanup},
 			Spec: locov1alpha1.ApplicationSpec{Type: testAppType, Region: testRegion, ResourceID: "invalid",
-				WorkspaceID: "ws", EnvironmentID: "env-invalid"},
+				Disk: testDisk, WorkspaceID: "ws", EnvironmentID: "env-invalid"},
 		}
 		Expect(k8sClient.Create(ctx, app)).To(Succeed())
 
@@ -577,6 +577,7 @@ var _ = Describe("Application reconcile", func() {
 				Namespace:  testNamespace,
 				Finalizers: []string{locov1alpha1.FinalizerAppResourcesCleanup},
 				Spec: locov1alpha1.ApplicationSpec{
+					Disk: testDisk,
 					Type: testAppType, Region: testRegion, ResourceID: workspaceID, WorkspaceID: workspaceID,
 					EnvironmentID: workspaceID,
 				},
