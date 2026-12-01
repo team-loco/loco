@@ -25,16 +25,11 @@ function infrastructureApi() {
 			let values = [512, 1024, 256];
 			switch (req.metricName) {
 				case "k8s.pod.cpu.usage":
-					values = [0.15, 0.46, 0.225];
-					break;
-				case "k8s.pod.cpu_limit_utilization":
-					values = [0.3, 0.92, 0.45];
+					values = req.shareOfLimit ? [0.3, 0.92, 0.45] : [0.15, 0.46, 0.225];
 					break;
 				case "k8s.pod.memory.working_set":
-					values = [0.4, 0.6, 0.5].map((v) => v * 512 * 1024 * 1024);
-					break;
-				case "k8s.pod.memory.working_set_limit_utilization":
 					values = [0.4, 0.6, 0.5];
+					if (!req.shareOfLimit) values = values.map((v) => v * 512 * 1024 * 1024);
 					break;
 				case "k8s.pod.network.io":
 					if (req.attributes["direction"] === "receive") values = [1024, 2048, 512];
@@ -160,6 +155,17 @@ test("infrastructure scopes six metric reads to the selected replica and shows u
 			byPod: true,
 			region: "us-ca-1",
 		});
+	expect(
+		new Set(api.requests(ObservabilityService, "queryMetrics").map((req) => `${req.metricName}:${req.shareOfLimit}`)),
+	).toEqual(
+		new Set([
+			"k8s.pod.cpu.usage:false",
+			"k8s.pod.cpu.usage:true",
+			"k8s.pod.memory.working_set:false",
+			"k8s.pod.memory.working_set:true",
+			"k8s.pod.network.io:false",
+		]),
+	);
 	const networkRequests = api
 		.requests(ObservabilityService, "queryMetrics")
 		.filter((req) => req.metricName === "k8s.pod.network.io");
