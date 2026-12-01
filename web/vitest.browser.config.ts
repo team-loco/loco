@@ -17,6 +17,8 @@ const locoEnv: Plugin = {
 export default defineConfig({
 	plugins: [locoEnv, tailwindcss()],
 	resolve: { tsconfigPaths: true },
+	// Scanning the tests up front bundles every dependency before the first run, so Vite never reloads a test mid-run.
+	optimizeDeps: { entries: ["browser/**/*.browser.tsx"] },
 	test: {
 		include: ["browser/**/*.browser.tsx"],
 		retry: 0,
