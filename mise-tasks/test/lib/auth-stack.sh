@@ -38,7 +38,8 @@ set +a
 testres_add compose "$testres_id"
 
 auth_stack_up() {
-	"${compose[@]}" up -d --wait "$@"
+	bash "$root/.github/retry.sh" "${compose[@]}" pull "$@"
+	"${compose[@]}" up -d --wait --pull never "$@"
 	for _ in $(seq 1 60); do
 		curl -sf -o /dev/null "$LOCO_CONFORMANCE_DEX_URL/.well-known/openid-configuration" && return
 		sleep 1
