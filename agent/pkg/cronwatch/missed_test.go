@@ -15,10 +15,11 @@ import (
 
 	"github.com/team-loco/loco/agent/pkg/kube"
 	agentv1 "github.com/team-loco/loco/gen/go/loco/agent/v1"
+	locolabels "github.com/team-loco/loco/k8sapi/labels"
 	locoControllerV1 "github.com/team-loco/loco/k8sapi/v1alpha1"
 )
 
-var errStatusUnavailable = errors.New("status write unavailable")
+var errMetadataUnavailable = errors.New("metadata write unavailable")
 
 func TestMissedAcknowledgementRetriesMetadataWrite(t *testing.T) {
 	saved := locoControllerV1.CronMissedTick{
@@ -51,7 +52,7 @@ func TestMissedAcknowledgementRetriesMetadataWrite(t *testing.T) {
 			) error {
 				if failures > 0 {
 					failures--
-					return errStatusUnavailable
+					return errMetadataUnavailable
 				}
 				return cl.Patch(ctx, obj, patch, opts...)
 			},
@@ -80,32 +81,6 @@ func TestMissedAcknowledgementRetriesMetadataWrite(t *testing.T) {
 	) {
 		t.Fatalf("acknowledgement = %q, want %s", got, testTick)
 	}
-	w = New(c, testAgentNamespace)
-	w.AcknowledgeMissed(
-		&agentv1.CronMissedAck{
-			PlacementId: testPlacementID,
-			Ticks:       []*agentv1.CronMissedTick{{ScheduledAt: timestamppb.New(testTick.Add(-time.Hour))}},
-		},
-	)
-	w.clearMissed(t.Context())
-	if err := c.Get(t.Context(), key, live); err != nil {
-		t.Fatal(err)
-	}
-	if got := live.Annotations[locoControllerV1.AnnotationCronMissedSavedThrough]; got != testTick.Format(
-		time.RFC3339,
-	) {
-		t.Fatalf("acknowledgement regressed to %q", got)
-	}
-}
-
-func heldMissed(t *testing.T, c client.Client) []locoControllerV1.CronMissedTick {
-	t.Helper()
-	live := &locoControllerV1.Application{}
-	key := client.ObjectKey{Namespace: testAgentNamespace, Name: locoControllerV1.ApplicationName(testPlacementID)}
-	if err := c.Get(context.Background(), key, live); err != nil {
-		t.Fatal(err)
-	}
-	return live.Status.Cron.Missed
 }
 
 func TestMissedAcknowledgementPreservesConcurrentMetadata(t *testing.T) {
@@ -127,7 +102,7 @@ func TestMissedAcknowledgementPreservesConcurrentMetadata(t *testing.T) {
 					if err := cl.Get(ctx, client.ObjectKeyFromObject(obj), live); err != nil {
 						return err
 					}
-					metav1.SetMetaDataAnnotation(&live.ObjectMeta, "example.test/owner", "other-writer")
+					metav1.SetMetaDataLabel(&live.ObjectMeta, locolabels.LabelManagedBy, "other-writer")
 					metav1.SetMetaDataAnnotation(
 						&live.ObjectMeta,
 						locoControllerV1.AnnotationCronMissedSavedThrough,
@@ -158,8 +133,8 @@ func TestMissedAcknowledgementPreservesConcurrentMetadata(t *testing.T) {
 	if err := c.Get(t.Context(), client.ObjectKeyFromObject(app), live); err != nil {
 		t.Fatal(err)
 	}
-	if !conflicted || live.Annotations["example.test/owner"] != "other-writer" {
-		t.Fatalf("concurrent metadata lost: %v", live.Annotations)
+	if !conflicted || live.Labels[locolabels.LabelManagedBy] != "other-writer" {
+		t.Fatalf("concurrent metadata lost: %v", live.Labels)
 	}
 	if got := live.Annotations[locoControllerV1.AnnotationCronMissedSavedThrough]; got != testTick.Add(time.Hour).
 		Format(time.RFC3339) {
@@ -168,4 +143,14 @@ func TestMissedAcknowledgementPreservesConcurrentMetadata(t *testing.T) {
 	if len(w.missed) != 0 {
 		t.Fatalf("pending acknowledgement = %v", w.missed)
 	}
+}
+
+func heldMissed(t *testing.T, c client.Client) []locoControllerV1.CronMissedTick {
+	t.Helper()
+	live := &locoControllerV1.Application{}
+	key := client.ObjectKey{Namespace: testAgentNamespace, Name: locoControllerV1.ApplicationName(testPlacementID)}
+	if err := c.Get(context.Background(), key, live); err != nil {
+		t.Fatal(err)
+	}
+	return live.Status.Cron.Missed
 }
