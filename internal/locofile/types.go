@@ -55,6 +55,8 @@ type Override struct {
 // Observability controls automatic application SDK environment configuration.
 type Observability struct {
 	InjectOtel *bool `json:"injectOtel,omitempty"`
+	// TraceSampling is the percent of traces kept, from 0 to 100.
+	TraceSampling *int32 `json:"traceSampling,omitempty"`
 }
 
 // Health is the service health check.

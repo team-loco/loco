@@ -5,6 +5,8 @@ import (
 	"slices"
 	"testing"
 
+	egv1a1 "github.com/envoyproxy/gateway/api/v1alpha1"
+
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -259,6 +261,9 @@ func TestEnsureHTTPRouteDeletesRouteWhenRoutingRemoved(t *testing.T) {
 	if err := v1Gateway.Install(scheme); err != nil {
 		t.Fatalf("install gateway scheme: %v", err)
 	}
+	if err := egv1a1.AddToScheme(scheme); err != nil {
+		t.Fatalf("install Envoy Gateway scheme: %v", err)
+	}
 
 	app := testApplication()
 	app.Spec.ServiceSpec.Routing = nil
@@ -292,6 +297,9 @@ func TestEnsureHTTPRouteAttachesToTheConfiguredGateway(t *testing.T) {
 	scheme := runtime.NewScheme()
 	if err := v1Gateway.Install(scheme); err != nil {
 		t.Fatalf("install gateway scheme: %v", err)
+	}
+	if err := egv1a1.AddToScheme(scheme); err != nil {
+		t.Fatalf("install Envoy Gateway scheme: %v", err)
 	}
 	app := testApplication()
 	app.Spec.ServiceSpec.Routing = testRouting()

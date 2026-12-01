@@ -107,13 +107,21 @@ spec:
                       observability:
                         default: {}
                         description: ObservabilityConfig controls automatic application
-                          SDK environment configuration.
+                          SDK environment configuration and trace sampling.
                         properties:
                           injectOtel:
                             default: true
                             description: InjectOtel supplies SDK environment defaults
                               for each variable the application does not set itself.
                             type: boolean
+                          traceSampling:
+                            default: 100
+                            description: TraceSampling is the percent of traces kept
+                              by the gateway and by the injected SDK sampler.
+                            format: int32
+                            maximum: 100
+                            minimum: 0
+                            type: integer
                         type: object
                       platform:
                         enum:
@@ -291,13 +299,21 @@ spec:
                       observability:
                         default: {}
                         description: ObservabilityConfig controls automatic application
-                          SDK environment configuration.
+                          SDK environment configuration and trace sampling.
                         properties:
                           injectOtel:
                             default: true
                             description: InjectOtel supplies SDK environment defaults
                               for each variable the application does not set itself.
                             type: boolean
+                          traceSampling:
+                            default: 100
+                            description: TraceSampling is the percent of traces kept
+                              by the gateway and by the injected SDK sampler.
+                            format: int32
+                            maximum: 100
+                            minimum: 0
+                            type: integer
                         type: object
                       platform:
                         enum:

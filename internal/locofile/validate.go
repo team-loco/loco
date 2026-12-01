@@ -17,6 +17,7 @@ const (
 	MaxRestarts      = 5
 	MinDeployTimeout = 60
 	MaxDeployTimeout = 3600
+	MaxTraceSampling = 100
 )
 
 var dnsLabelPattern = regexp.MustCompile(`^[a-z]([-a-z0-9]*[a-z0-9])?$`)
@@ -77,6 +78,7 @@ func validate(file *File) error {
 
 func validateService(path string, service Service) []error {
 	errs := validateDeploy(path, service.Deploy)
+	errs = append(errs, validateObservability(path, service.Observability)...)
 	if imageWithBuild(service.Image, service.Dockerfile, service.Context) {
 		errs = append(errs, &FieldError{Path: path, Err: ErrImageWithBuild})
 	}
@@ -136,6 +138,13 @@ func validateDeploy(path string, deploy *Deploy) []error {
 		errs = append(errs, &FieldError{Path: path + ".deploy.timeout", Err: ErrDeployTimeout})
 	}
 	return errs
+}
+
+func validateObservability(path string, observability *Observability) []error {
+	if observability != nil && outOfRange(observability.TraceSampling, 0, MaxTraceSampling) {
+		return []error{&FieldError{Path: path + ".observability.traceSampling", Err: ErrTraceSampling}}
+	}
+	return nil
 }
 
 func validateAutoscaling(path string, autoscaling *Autoscaling) []error {

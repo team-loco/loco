@@ -532,11 +532,13 @@ func (x *BuildSource) GetCmd() []string {
 	return nil
 }
 
-// ObservabilityConfig controls automatic application SDK environment configuration.
-// Omitted inject_otel defaults to true.
+// ObservabilityConfig controls automatic application SDK environment configuration and trace sampling.
+// Omitted inject_otel defaults to true and omitted trace_sampling to 100.
 type ObservabilityConfig struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	InjectOtel    *bool                  `protobuf:"varint,1,opt,name=inject_otel,json=injectOtel,proto3,oneof" json:"inject_otel,omitempty"`
+	state      protoimpl.MessageState `protogen:"open.v1"`
+	InjectOtel *bool                  `protobuf:"varint,1,opt,name=inject_otel,json=injectOtel,proto3,oneof" json:"inject_otel,omitempty"`
+	// The percent of traces kept, by the gateway and by the sampler injected into the SDK.
+	TraceSampling *int32 `protobuf:"varint,2,opt,name=trace_sampling,json=traceSampling,proto3,oneof" json:"trace_sampling,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -576,6 +578,13 @@ func (x *ObservabilityConfig) GetInjectOtel() bool {
 		return *x.InjectOtel
 	}
 	return false
+}
+
+func (x *ObservabilityConfig) GetTraceSampling() int32 {
+	if x != nil && x.TraceSampling != nil {
+		return *x.TraceSampling
+	}
+	return 0
 }
 
 // ServiceDeploymentSpec is the deployment specification for SERVICE type resources.
@@ -3425,11 +3434,13 @@ const file_loco_deployment_v1_deployment_proto_rawDesc = "" +
 	"entrypoint\x18\x04 \x03(\tR\n" +
 	"entrypoint\x12\x10\n" +
 	"\x03cmd\x18\x05 \x03(\tR\x03cmdB\v\n" +
-	"\t_build_id\"K\n" +
+	"\t_build_id\"\x95\x01\n" +
 	"\x13ObservabilityConfig\x12$\n" +
 	"\vinject_otel\x18\x01 \x01(\bH\x00R\n" +
-	"injectOtel\x88\x01\x01B\x0e\n" +
-	"\f_inject_otel\"\x96\b\n" +
+	"injectOtel\x88\x01\x01\x125\n" +
+	"\x0etrace_sampling\x18\x02 \x01(\x05B\t\xbaH\x06\x1a\x04\x18d(\x00H\x01R\rtraceSampling\x88\x01\x01B\x0e\n" +
+	"\f_inject_otelB\x11\n" +
+	"\x0f_trace_sampling\"\x96\b\n" +
 	"\x15ServiceDeploymentSpec\x12=\n" +
 	"\x05build\x18\x01 \x01(\v2\x1f.loco.deployment.v1.BuildSourceB\x06\xbaH\x03\xc8\x01\x01R\x05build\x12M\n" +
 	"\fhealth_check\x18\x02 \x01(\v2%.loco.deployment.v1.HealthCheckConfigH\x00R\vhealthCheck\x88\x01\x01\x12D\n" +

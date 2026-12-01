@@ -27,6 +27,7 @@ var (
 	ErrMaxRestarts            = fmt.Errorf("must be between %d and %d", MinRestarts, MaxRestarts)
 	ErrMaxRestartsMode        = fmt.Errorf("applies only to restart: %s", RestartOnFailure)
 	ErrDeployTimeout          = fmt.Errorf("must be between %d and %d seconds", MinDeployTimeout, MaxDeployTimeout)
+	ErrTraceSampling          = fmt.Errorf("must be a percent between 0 and %d", MaxTraceSampling)
 	ErrNameTaken              = errors.New("is also a service name; services and crons share one set of names")
 	ErrScheduleRequired       = errors.New("schedule is required, such as \"0 3 * * *\" or @daily")
 	ErrCronTimeout            = fmt.Errorf("must be between 1 and %d seconds", MaxCronTimeout)

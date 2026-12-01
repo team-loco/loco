@@ -131,8 +131,9 @@ When automatic environment configuration is enabled, Loco supplies these variabl
 | `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_EXPORTER_OTLP_PROTOCOL` | the region's OpenTelemetry collector over OTLP/HTTP (`http/protobuf`) |
 | `OTEL_SERVICE_NAME` | the resource's slug, such as `checkout`; changing the slug restarts every replica |
 | `OTEL_RESOURCE_ATTRIBUTES` | `deployment.environment.name` and `loco.deployment.id` |
+| `OTEL_TRACES_SAMPLER`, `OTEL_TRACES_SAMPLER_ARG` | `parentbased_traceidratio` at the resource's [trace sampling](#trace-sampling) rate, such as `0.1` for 10 percent |
 
-A variable with the same name replaces that one default; Loco still injects the other three. Other OpenTelemetry variables, such as signal-specific exporter settings like `OTEL_EXPORTER_OTLP_METRICS_TEMPORALITY_PREFERENCE`, `OTEL_LOG_LEVEL` and `OTEL_TRACES_SAMPLER`, leave all four defaults in place.
+A variable with the same name replaces that one default; Loco still injects the others. Other OpenTelemetry variables, such as signal-specific exporter settings like `OTEL_EXPORTER_OTLP_METRICS_TEMPORALITY_PREFERENCE` and `OTEL_LOG_LEVEL`, leave all the defaults in place.
 
 Setting `injectOtel` to `false` removes the injected set on rollout and preserves user-supplied variables. It does not disable an SDK configured by the application or its image, or stop Loco from collecting telemetry sent to it. Loco does not inspect configuration inside the application or its image.
 
@@ -146,20 +147,21 @@ The **Variables** section of a resource's settings lists the variables the activ
 
 ### Trace sampling
 
-Loco leaves application trace sampling to the SDK. Set the standard OpenTelemetry variables under the service's `env` map to sample 10% of new root traces while respecting a parent's sampling decision:
+Each resource has one trace sampling rate, the percent of new traces Loco keeps. It defaults to 100. Set it with `observability.traceSampling` in `loco.yaml`:
 
 ```yaml
 services:
   web:
-    env:
-      OTEL_TRACES_SAMPLER: parentbased_traceidratio
-      OTEL_TRACES_SAMPLER_ARG: "0.1"
+    observability:
+      traceSampling: 10
 ```
 
-These settings work outside Loco with an SDK that supports them. When they are unset, the application's SDK defaults apply. The [OpenTelemetry environment specification](https://opentelemetry.io/docs/specs/otel/configuration/sdk-environment-variables/#general-sdk-configuration) specifies `parentbased_always_on`: sample new root traces and follow the parent's decision for child spans. Check your SDK's configuration support and any sampler set in application code. To drop new root traces while following sampled incoming traces, set `OTEL_TRACES_SAMPLER: parentbased_always_off`.
+Loco applies the rate in two places:
 
-`loco.yaml` has no tracing configuration block. Application sampling is independent of the self-hosted gateway's `envoyProxy.tracing.samplingRate`, which controls ingress sampling.
+- The gateway decides whether to trace each request that reaches a public service from the internet, and passes that decision to the application in the `traceparent` header. When the caller already sends a `traceparent`, the gateway follows the caller's decision.
+- With `injectOtel` on, Loco sets `OTEL_TRACES_SAMPLER` to `parentbased_traceidratio` and `OTEL_TRACES_SAMPLER_ARG` to the rate. The SDK follows the parent's decision for traced requests and samples new root traces, such as those from private services, cron jobs and app-to-app calls, at the same rate.
 
+Setting `OTEL_TRACES_SAMPLER` or `OTEL_TRACES_SAMPLER_ARG` under `env` replaces Loco's value for the SDK; the gateway keeps the resource's rate. Check your SDK's configuration support and any sampler set in application code, which overrides the environment.
 
 ## Collected log levels
 

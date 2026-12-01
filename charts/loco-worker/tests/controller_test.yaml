@@ -49,6 +49,13 @@ tests:
           value: [create, get, list, patch, update, watch]
         template: templates/controller/manager-role.yaml
 
+  - it: lets the Application controller write the gateway trace sampling of its routes
+    asserts:
+      - equal:
+          path: rules[?(@.resources[?(@ == 'backendtrafficpolicies')])].verbs
+          value: [create, delete, get, patch]
+        template: templates/controller/manager-role.yaml
+
   - it: points at the collector Service and Gateway the chart renders
     asserts:
       - contains:

@@ -140,3 +140,22 @@ func TestObservabilityUsesResourceSettingsAndExplicitDeploymentOverrides(t *test
 		}
 	}
 }
+
+func TestTraceSamplingReachesTheApplicationFromTheResource(t *testing.T) {
+	resource := &resourcev1.ResourceSpec{Spec: &resourcev1.ResourceSpec_Service{Service: &resourcev1.ServiceSpec{
+		Observability: &deploymentv1.ObservabilityConfig{TraceSampling: new(int32(25))},
+		Regions:       map[string]*resourcev1.RegionTarget{testRegion: {Enabled: true}},
+	}}}
+	request := &deploymentv1.DeploymentSpec{Spec: &deploymentv1.DeploymentSpec_Service{
+		Service: &deploymentv1.ServiceDeploymentSpec{
+			Observability: &deploymentv1.ObservabilityConfig{InjectOtel: new(true)},
+		},
+	}}
+	merged, err := MergeDeploymentSpec(resource, request, []string{testRegion}, servicedefaults.Defaults{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := ProtoToServiceDeploymentSpec(merged).Observability.TraceSampling; got != 25 {
+		t.Fatalf("application trace sampling = %d, want the resource's 25", got)
+	}
+}

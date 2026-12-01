@@ -15011,11 +15011,22 @@
               "null"
             ],
             "title": "inject_otel"
+          },
+          "traceSampling": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "title": "trace_sampling",
+            "maximum": 100,
+            "minimum": 0,
+            "format": "int32",
+            "description": "The percent of traces kept, by the gateway and by the sampler injected into the SDK."
           }
         },
         "title": "ObservabilityConfig",
         "additionalProperties": false,
-        "description": "ObservabilityConfig controls automatic application SDK environment configuration.\n Omitted inject_otel defaults to true."
+        "description": "ObservabilityConfig controls automatic application SDK environment configuration and trace sampling.\n Omitted inject_otel defaults to true and omitted trace_sampling to 100."
       },
       "loco.deployment.v1.PlacementStatus": {
         "type": "string",

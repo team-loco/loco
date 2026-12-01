@@ -274,9 +274,18 @@ services:
 
 Application code must already include the SDK and instrumentation. Setting `injectOtel` to `false` leaves SDK configuration to the application; it does not disable telemetry collection. Environment overrides replace the resource's injection preference. Saving the setting creates a deployment snapshot and rolls out the resource.
 
+`traceSampling` is the percent of traces Loco keeps for the resource, a whole number from 0 to 100. It defaults to 100. The gateway samples new requests to the service at this rate, and with `injectOtel` on Loco also sets the SDK sampler to the same rate. See [Trace sampling](../operations/applications.md#trace-sampling).
+
+```yaml
+services:
+  checkout:
+    observability:
+      traceSampling: 10
+```
+
 ## Variables and secrets
 
-`env` holds the service's variables, which appear in the plan and in the file. Configure application trace sampling with standard OpenTelemetry variables under `env`; there is no separate tracing block. See [Trace sampling](../operations/applications.md#trace-sampling) for a portable example and SDK defaults.
+`env` holds the service's variables, which appear in the plan and in the file.
 
 A plain value can reference a variable Loco sets, listed in [Runtime environment](../operations/applications.md#runtime-environment), as `$(NAME)`; Kubernetes expands it when the container starts:
 

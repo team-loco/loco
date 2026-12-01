@@ -782,6 +782,12 @@
         "injectOtel": {
           "type": "boolean",
           "description": "Inject OpenTelemetry SDK environment defaults. Defaults to true."
+        },
+        "traceSampling": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100,
+          "description": "Percent of traces kept, at the gateway and in the injected SDK sampler. Defaults to 100."
         }
       }
     },
@@ -795,6 +801,15 @@
             "null"
           ],
           "description": "Override SDK environment injection; null removes this setting from the resolved configuration."
+        },
+        "traceSampling": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 100,
+          "description": "Override the percent of traces kept; null removes this setting from the resolved configuration."
         }
       }
     }

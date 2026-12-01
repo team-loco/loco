@@ -160,12 +160,18 @@ type RestartPolicySpec struct {
 	MaxRestarts int32 `json:"maxRestarts,omitzero"`
 }
 
-// ObservabilityConfig controls automatic application SDK environment configuration.
+// ObservabilityConfig controls automatic application SDK environment configuration and trace sampling.
 type ObservabilityConfig struct {
 	// InjectOtel supplies SDK environment defaults for each variable the application does not set itself.
 	// +optional
 	// +kubebuilder:default=true
 	InjectOtel bool `json:"injectOtel"`
+	// TraceSampling is the percent of traces kept by the gateway and by the injected SDK sampler.
+	// +optional
+	// +kubebuilder:default=100
+	// +kubebuilder:validation:Minimum=0
+	// +kubebuilder:validation:Maximum=100
+	TraceSampling int32 `json:"traceSampling"`
 }
 
 // ContainerSpec is the container every resource type runs: its image, entrypoint and environment.

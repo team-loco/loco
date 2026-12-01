@@ -22,7 +22,7 @@ import (
 )
 
 var _ = Describe("Application reconcile", func() {
-	It("defaults SDK injection on and preserves an explicit opt-out", func() {
+	It("defaults SDK injection on and sampling to every trace, and preserves an explicit opt-out", func() {
 		for _, tc := range []struct {
 			name     string
 			settings map[string]any
@@ -46,6 +46,7 @@ var _ = Describe("Application reconcile", func() {
 			Expect(k8sClient.Create(ctx, raw)).To(Succeed())
 			Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(raw), app)).To(Succeed())
 			Expect(app.Spec.ServiceSpec.Deployment.Observability.InjectOtel).To(Equal(tc.want))
+			Expect(app.Spec.ServiceSpec.Deployment.Observability.TraceSampling).To(BeEquivalentTo(100))
 			Expect(k8sClient.Delete(ctx, app)).To(Succeed())
 		}
 	})

@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	egv1a1 "github.com/envoyproxy/gateway/api/v1alpha1"
 	"github.com/go-logr/logr"
 
 	. "github.com/onsi/ginkgo/v2"
@@ -48,18 +49,20 @@ var _ = BeforeSuite(func() {
 
 	Expect(locov1alpha1.AddToScheme(scheme.Scheme)).To(Succeed())
 	Expect(v1Gateway.Install(scheme.Scheme)).To(Succeed())
+	Expect(egv1a1.AddToScheme(scheme.Scheme)).To(Succeed())
 
 	// +kubebuilder:scaffold:scheme
 
 	By("bootstrapping test environment")
-	command := exec.CommandContext(ctx, "go", "list", "-m", "-f", "{{.Dir}}", "sigs.k8s.io/gateway-api")
-	module, err := command.Output()
-	Expect(err).NotTo(HaveOccurred())
 	routeCRD := filepath.Join(
-		strings.TrimSpace(string(module)), "config", "crd", "standard", "gateway.networking.k8s.io_httproutes.yaml",
+		moduleDir("sigs.k8s.io/gateway-api"), "config", "crd", "standard", "gateway.networking.k8s.io_httproutes.yaml",
+	)
+	policyCRD := filepath.Join(
+		moduleDir("github.com/envoyproxy/gateway"), "charts", "gateway-helm", "charts", "crds", "crds", "generated",
+		"gateway.envoyproxy.io_backendtrafficpolicies.yaml",
 	)
 	testEnv = &envtest.Environment{
-		CRDDirectoryPaths:     []string{filepath.Join("..", "..", "config", "crd", "bases"), routeCRD},
+		CRDDirectoryPaths:     []string{filepath.Join("..", "..", "config", "crd", "bases"), routeCRD, policyCRD},
 		ErrorIfCRDPathMissing: true,
 	}
 
@@ -67,6 +70,7 @@ var _ = BeforeSuite(func() {
 		testEnv.BinaryAssetsDirectory = dir
 	}
 
+	var err error
 	cfg, err = testEnv.Start()
 	Expect(err).NotTo(HaveOccurred())
 	Expect(cfg).NotTo(BeNil())
@@ -97,4 +101,11 @@ func firstEnvTestBinaryDir() string {
 		}
 	}
 	return ""
+}
+
+func moduleDir(path string) string {
+	command := exec.CommandContext(ctx, "go", "list", "-m", "-f", "{{.Dir}}", path)
+	dir, err := command.Output()
+	Expect(err).NotTo(HaveOccurred())
+	return strings.TrimSpace(string(dir))
 }

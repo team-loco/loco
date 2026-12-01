@@ -19,6 +19,10 @@ const (
 	envOTLPProtocol           = "OTEL_EXPORTER_OTLP_PROTOCOL"
 	envOTelServiceName        = "OTEL_SERVICE_NAME"
 	envOTelResourceAttributes = "OTEL_RESOURCE_ATTRIBUTES"
+	envTracesSampler          = "OTEL_TRACES_SAMPLER"
+	envTracesSamplerArg       = "OTEL_TRACES_SAMPLER_ARG"
+	tracesSamplerParentRatio  = "parentbased_traceidratio"
+	percent                   = 100
 	otlpProtocolHTTP          = "http/protobuf"
 	collectorHostFormat       = "%s.%s.svc.cluster.local"
 	otlpHTTPScheme            = "http"
@@ -75,12 +79,19 @@ func openTelemetryEnvVars(
 		corev1.EnvVar{Name: envOTLPEndpoint, Value: telemetry.otlpHTTPEndpoint()},
 		corev1.EnvVar{Name: envOTLPProtocol, Value: otlpProtocolHTTP},
 		corev1.EnvVar{Name: envOTelServiceName, Value: app.Spec.Slug},
+		corev1.EnvVar{Name: envTracesSampler, Value: tracesSamplerParentRatio},
+		corev1.EnvVar{Name: envTracesSamplerArg, Value: samplingRatio(container.Observability.TraceSampling)},
 	)
 	// A variable the application sets as plain env or a secret replaces only the default of the same name.
 	return slices.DeleteFunc(defaults, func(v corev1.EnvVar) bool {
 		_, plain := container.Env[v.Name]
 		return plain || slices.Contains(secretNames, v.Name)
 	})
+}
+
+// samplingRatio writes a percent as the 0 to 1 ratio the SDK sampler reads.
+func samplingRatio(samplingPercent int32) string {
+	return strconv.FormatFloat(float64(samplingPercent)/percent, 'f', -1, 64)
 }
 
 func resourceAttributeVars(app *locov1alpha1.Application) []corev1.EnvVar {

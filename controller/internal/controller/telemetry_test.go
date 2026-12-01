@@ -36,6 +36,7 @@ func testTelemetry() TelemetryConfig {
 func telemetryTestApplication() *locov1alpha1.Application {
 	app := testApplication()
 	app.Spec.ServiceSpec.Deployment.Observability.InjectOtel = true
+	app.Spec.ServiceSpec.Deployment.Observability.TraceSampling = 25
 	app.Spec.EnvironmentName = testEnvironmentName
 	app.Spec.DeploymentID = testDeploymentID
 	app.Spec.OrganizationID = testOrganizationID
@@ -95,13 +96,23 @@ func TestDesiredDeploymentPointsOpenTelemetryAtTheCollector(t *testing.T) {
 	requireEnv(t, dep, envOTelServiceName, app.Spec.Slug)
 	requireEnv(t, dep, envOTelResourceAttributes,
 		"deployment.environment.name=production,loco.deployment.id="+testDeploymentID)
+	requireEnv(t, dep, envTracesSampler, tracesSamplerParentRatio)
+	requireEnv(t, dep, envTracesSamplerArg, "0.25")
+}
+
+func TestSamplerRatioCoversTheWholePercentRange(t *testing.T) {
+	for samplingPercent, want := range map[int32]string{0: "0", 1: "0.01", 100: "1"} {
+		app := telemetryTestApplication()
+		app.Spec.ServiceSpec.Deployment.Observability.TraceSampling = samplingPercent
+		requireEnv(t, buildDeployment(t, app), envTracesSamplerArg, want)
+	}
 }
 
 func TestDisabledInjectionLeavesApplicationEnvironmentIntact(t *testing.T) {
 	app := telemetryTestApplication()
 	app.Spec.ServiceSpec.Deployment.Observability.InjectOtel = false
 	dep := buildDeployment(t, app)
-	for _, name := range []string{envOTLPEndpoint, envOTLPProtocol, envOTelServiceName, envOTelResourceAttributes} {
+	for _, name := range injectedOpenTelemetryVars {
 		requireNoEnv(t, dep, name)
 	}
 	app.Spec.ServiceSpec.Deployment.Env[envOTLPEndpoint] = "https://telemetry.example.test"
@@ -149,6 +160,7 @@ func TestResourceAttributesSkipEmptyValues(t *testing.T) {
 
 var injectedOpenTelemetryVars = []string{
 	envOTLPEndpoint, envOTLPProtocol, envOTelServiceName, envOTelResourceAttributes,
+	envTracesSampler, envTracesSamplerArg,
 }
 
 func TestUserOpenTelemetryVariableReplacesOnlyItsDefault(t *testing.T) {
@@ -190,6 +202,8 @@ func injectedValue(app *locov1alpha1.Application, name string) string {
 		envOTLPProtocol:           otlpProtocolHTTP,
 		envOTelServiceName:        app.Spec.Slug,
 		envOTelResourceAttributes: "deployment.environment.name=production,loco.deployment.id=" + testDeploymentID,
+		envTracesSampler:          tracesSamplerParentRatio,
+		envTracesSamplerArg:       "0.25",
 	}[name]
 }
 

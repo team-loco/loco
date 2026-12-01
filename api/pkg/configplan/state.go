@@ -28,7 +28,8 @@ const (
 	pathEnabled = "enabled"
 	pathDeploy  = "deploy"
 
-	pathInjectOtel = "observability.injectOtel"
+	pathInjectOtel    = "observability.injectOtel"
+	pathTraceSampling = "observability.traceSampling"
 
 	listSeparator = ", "
 )
@@ -94,7 +95,8 @@ func fileState(service locofile.Service, pinnedImage string, defaults servicedef
 	observability := observabilityconfig.Defaults()
 	if settings := service.Observability; settings != nil {
 		observability = observabilityconfig.Resolve(nil, &deploymentv1.ObservabilityConfig{
-			InjectOtel: settings.InjectOtel,
+			InjectOtel:    settings.InjectOtel,
+			TraceSampling: settings.TraceSampling,
 		})
 	}
 	state := State{
@@ -180,8 +182,9 @@ func flatten(state *State) map[string]string {
 		return map[string]string{}
 	}
 	fields := map[string]string{
-		pathInjectOtel: strconv.FormatBool(state.Observability.InjectOtel),
-		pathDomains:    formatList(state.Domains),
+		pathInjectOtel:    strconv.FormatBool(state.Observability.InjectOtel),
+		pathTraceSampling: formatInt(state.Observability.TraceSampling),
+		pathDomains:       formatList(state.Domains),
 	}
 	if state.Port != nil {
 		fields[pathPort] = formatInt(*state.Port)

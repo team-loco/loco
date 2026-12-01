@@ -176,16 +176,14 @@ func ProtoToServiceDeploymentSpec(spec *deploymentv1.DeploymentSpec) *locoContro
 	}
 
 	return &locoControllerV1.ServiceDeploymentSpec{
-		Platform: serviceSpec.GetPlatform(),
-		Observability: locoControllerV1.ObservabilityConfig{
-			InjectOtel: observabilityconfig.Resolve(nil, serviceSpec.GetObservability()).InjectOtel,
-		},
-		Image:       serviceSpec.GetBuild().GetImage(),
-		Command:     serviceSpec.GetCommand(),
-		Args:        serviceSpec.GetArgs(),
-		Port:        serviceSpec.Port,
-		HealthCheck: healthCheck,
-		Env:         serviceSpec.GetEnv(),
+		Platform:      serviceSpec.GetPlatform(),
+		Observability: controllerObservability(serviceSpec.GetObservability()),
+		Image:         serviceSpec.GetBuild().GetImage(),
+		Command:       serviceSpec.GetCommand(),
+		Args:          serviceSpec.GetArgs(),
+		Port:          serviceSpec.Port,
+		HealthCheck:   healthCheck,
+		Env:           serviceSpec.GetEnv(),
 	}
 }
 
@@ -217,4 +215,9 @@ func ProtoToResourcesSpec(target *deploymentv1.RegionDeploymentTarget) *locoCont
 			CPUTarget: scalers.GetCpuTarget(),
 		},
 	}
+}
+
+func controllerObservability(settings *deploymentv1.ObservabilityConfig) locoControllerV1.ObservabilityConfig {
+	resolved := observabilityconfig.Resolve(nil, settings)
+	return locoControllerV1.ObservabilityConfig{InjectOtel: resolved.InjectOtel, TraceSampling: resolved.TraceSampling}
 }

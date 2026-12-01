@@ -20,14 +20,12 @@ func ProtoToCronSpec(spec *deploymentv1.CronDeploymentSpec, region string) (*loc
 	}
 	return &locoControllerV1.CronSpec{
 		Container: locoControllerV1.ContainerSpec{
-			Platform: spec.GetPlatform(),
-			Observability: locoControllerV1.ObservabilityConfig{
-				InjectOtel: observabilityconfig.Resolve(nil, spec.GetObservability()).InjectOtel,
-			},
-			Image:   spec.GetBuild().GetImage(),
-			Command: spec.GetCommand(),
-			Args:    spec.GetArgs(),
-			Env:     spec.GetEnv(),
+			Platform:      spec.GetPlatform(),
+			Observability: controllerObservability(spec.GetObservability()),
+			Image:         spec.GetBuild().GetImage(),
+			Command:       spec.GetCommand(),
+			Args:          spec.GetArgs(),
+			Env:           spec.GetEnv(),
 		},
 		Resources:      locoControllerV1.ContainerResources{CPU: target.GetCpu(), Memory: target.GetMemory()},
 		Schedule:       spec.GetSchedule(),

@@ -55,7 +55,7 @@ func ResolveCrons(file *File, env string) (map[string]Cron, error) {
 }
 
 func validateCron(path string, cron Cron) []error {
-	var errs []error
+	errs := validateObservability(path, cron.Observability)
 	if imageWithBuild(cron.Image, cron.Dockerfile, cron.Context) {
 		errs = append(errs, &FieldError{Path: path, Err: ErrImageWithBuild})
 	}

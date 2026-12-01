@@ -4,6 +4,8 @@ import (
 	"context"
 	"testing"
 
+	egv1a1 "github.com/envoyproxy/gateway/api/v1alpha1"
+
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
 	networkingv1 "k8s.io/api/networking/v1"
@@ -30,6 +32,9 @@ func workspaceTestScheme(t *testing.T) *runtime.Scheme {
 	}
 	if err := v1Gateway.Install(scheme); err != nil {
 		t.Fatalf("install gateway scheme: %v", err)
+	}
+	if err := egv1a1.AddToScheme(scheme); err != nil {
+		t.Fatalf("install Envoy Gateway scheme: %v", err)
 	}
 	return scheme
 }

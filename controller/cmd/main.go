@@ -10,6 +10,7 @@ import (
 
 	_ "k8s.io/client-go/plugin/pkg/client/auth"
 
+	egv1a1 "github.com/envoyproxy/gateway/api/v1alpha1"
 	"k8s.io/apimachinery/pkg/runtime"
 	utilruntime "k8s.io/apimachinery/pkg/util/runtime"
 	clientgoscheme "k8s.io/client-go/kubernetes/scheme"
@@ -32,6 +33,7 @@ var (
 func init() {
 	utilruntime.Must(clientgoscheme.AddToScheme(scheme))
 	utilruntime.Must(gatewayv1.Install(scheme))
+	utilruntime.Must(egv1a1.AddToScheme(scheme))
 
 	utilruntime.Must(locov1alpha1.AddToScheme(scheme))
 	// +kubebuilder:scaffold:scheme

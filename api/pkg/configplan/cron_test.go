@@ -51,6 +51,7 @@ func TestNewCronJobIsACreateWithoutReplicas(t *testing.T) {
 		{Path: logLevelPath, After: logLevelInfo},
 		{Path: pathImage, After: testPinned},
 		{Path: pathInjectOtel, After: strconv.FormatBool(true)},
+		{Path: pathTraceSampling, After: "100"},
 		{Path: PathPaused, After: strconv.FormatBool(false)},
 		{Path: "regions.us-ca-1.cpu", After: testCPU},
 		{Path: "regions.us-ca-1.memory", After: testMemory},

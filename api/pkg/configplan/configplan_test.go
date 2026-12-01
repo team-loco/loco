@@ -170,6 +170,7 @@ func TestNewServiceIsACreateListingEveryField(t *testing.T) {
 		{Path: "domains", After: "[app.example.com]"},
 		{Path: logLevelPath, After: logLevelInfo},
 		{Path: "observability.injectOtel", After: strconv.FormatBool(true)},
+		{Path: "observability.traceSampling", After: "100"},
 		{Path: "port", After: "3000"},
 		{Path: "regions.us-ca-1.cpu", After: testCPU},
 		{Path: "regions.us-ca-1.memory", After: testMemory},

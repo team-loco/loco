@@ -36,3 +36,32 @@ func TestInjectionDefaultsAndOverrides(t *testing.T) {
 		})
 	}
 }
+
+func TestTraceSamplingDefaultsAndOverrides(t *testing.T) {
+	for _, tc := range []struct {
+		name                 string
+		resource, deployment *deploymentv1.ObservabilityConfig
+		want                 int32
+	}{
+		{name: "default", want: 100},
+		{name: "resource sets", resource: &deploymentv1.ObservabilityConfig{TraceSampling: new(int32(25))}, want: 25},
+		{
+			name:       "deployment inherits",
+			resource:   &deploymentv1.ObservabilityConfig{TraceSampling: new(int32(25))},
+			deployment: &deploymentv1.ObservabilityConfig{InjectOtel: new(false)},
+			want:       25,
+		},
+		{
+			name:       "deployment turns tracing off",
+			resource:   &deploymentv1.ObservabilityConfig{TraceSampling: new(int32(25))},
+			deployment: &deploymentv1.ObservabilityConfig{TraceSampling: new(int32(0))},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := Resolve(tc.resource, tc.deployment)
+			if got.TraceSampling != tc.want || Resolve(nil, got.Proto()) != got {
+				t.Fatalf("resolved=%+v want sampling=%d", got, tc.want)
+			}
+		})
+	}
+}

@@ -38,7 +38,8 @@ func cronFileState(cron locofile.Cron, pinnedImage string) State {
 	observability := observabilityconfig.Defaults()
 	if settings := cron.Observability; settings != nil {
 		observability = observabilityconfig.Resolve(nil, &deploymentv1.ObservabilityConfig{
-			InjectOtel: settings.InjectOtel,
+			InjectOtel:    settings.InjectOtel,
+			TraceSampling: settings.TraceSampling,
 		})
 	}
 	state := State{

@@ -101,6 +101,15 @@ rules:
         - list
         - watch
     - apiGroups:
+        - gateway.envoyproxy.io
+      resources:
+        - backendtrafficpolicies
+      verbs:
+        - create
+        - delete
+        - get
+        - patch
+    - apiGroups:
         - gateway.networking.k8s.io
       resources:
         - httproutes
