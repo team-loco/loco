@@ -81,11 +81,11 @@ export function Switcher({ items, currentId, offset }: { items: SwitcherItem[]; 
 								}}
 							>
 								<StatusGlyph glyph={resourceStatusStyle(it.status).glyph} />
-								{it.id === currentId && <span className="sr-only">Current resource</span>}
 								<span className="flex min-w-0 flex-1 flex-col gap-px">
 									<span className="truncate">{it.name}</span>
 									{it.description !== "" && <span className="truncate text-[12px] text-fg3">{it.description}</span>}
 								</span>
+								{it.id === currentId && <span className="sr-only">Current resource</span>}
 							</CommandItem>
 						))}
 					</CommandList>
