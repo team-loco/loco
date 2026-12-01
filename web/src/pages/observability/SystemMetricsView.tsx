@@ -15,6 +15,7 @@ import type { ChartSeries, PinAction } from "./MetricChart";
 import { ObsHero } from "./ObsEmpty";
 import { QueryBar, type ValueCounts } from "./QueryBar";
 import {
+	chartQueries,
 	lineColor,
 	namedSeries,
 	scopes,
@@ -60,41 +61,53 @@ export function SystemMetricsView() {
 	const charts = groups.flatMap((group) =>
 		group.charts.map((chart) => ({ group, chart, key: `${group.key}/${chart.key}` })),
 	);
+	const requests = charts.flatMap(({ group, chart }, index) =>
+		chartQueries(chart, group).flatMap((query, q) => scoped.map((scope) => ({ index, q, group, scope, query }))),
+	);
 	const results = useQueries({
-		queries: charts.flatMap(({ group, chart }) =>
-			scoped.map((scope) =>
-				metricsQueryOptions(transport, {
-					workspaceId: "",
-					installation: true,
-					environmentId: "",
-					resourceIds: [],
-					spanMs,
-					endMs,
-					metricName: chart.metric,
-					aggregation: chart.aggregation,
-					regions: scope.regions,
-					byRegion: scope.byRegion,
-					attributes: group.component === null ? scope.attributes : { component: group.component, ...scope.attributes },
-					groupBy: group.split,
-					topGroups: TOP_GROUPS,
-				}),
-			),
+		queries: requests.map(({ group, scope, query }) =>
+			metricsQueryOptions(transport, {
+				workspaceId: "",
+				installation: true,
+				environmentId: "",
+				resourceIds: [],
+				spanMs,
+				endMs,
+				metricName: query.metric,
+				aggregation: query.aggregation,
+				regions: scope.regions,
+				byRegion: scope.byRegion,
+				attributes: group.component === null ? scope.attributes : { component: group.component, ...scope.attributes },
+				attributeIn: query.attributeIn,
+				groupBy: query.split,
+				topGroups: TOP_GROUPS,
+			}),
 		),
 	});
-	const resultsOf = (index: number) => results.slice(index * scoped.length, (index + 1) * scoped.length);
+	const resultsOf = (index: number) => results.filter((_, i) => requests[i]?.index === index);
 	const seriesOf = (index: number): ChartSeries[] => {
 		const entry = charts[index];
 		if (entry === undefined) return [];
-		const data = scoped.map((scope, i) => ({ scope, series: resultsOf(index)[i]?.data ?? [] }));
-		return namedSeries(data, entry.group.split, clusterNames).map(({ key, name, series }) => ({
+		const lines = chartQueries(entry.chart, entry.group).flatMap((query, q) => {
+			const data = requests.flatMap((r, i) =>
+				r.index === index && r.q === q ? [{ scope: r.scope, series: results[i]?.data ?? [] }] : [],
+			);
+			return namedSeries(data, query.split, clusterNames).map(({ key, name, series }) => ({
+				key: `${String(q)}/${key}`,
+				name: query.ceiling === null ? name : `${name} · ${query.ceiling}`,
+				series,
+				dashed: query.ceiling !== null,
+			}));
+		});
+		return lines.map(({ key, name, series, dashed }) => ({
 			key,
 			name,
 			color: seriesColor(lineColor(key)),
-			dashed: false,
+			dashed,
 			limits: [],
 			points: series.points.flatMap((p) => {
 				const t = maybeTsMs(p.timestamp);
-				return t === undefined ? [] : [{ t, v: p.value }];
+				return t === undefined ? [] : [{ t, v: p.value * (entry.chart.scale ?? 1) }];
 			}),
 		}));
 	};

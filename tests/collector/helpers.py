@@ -1,12 +1,18 @@
 import json
 import os
+import select
+import socket
 import subprocess
 import tempfile
+import threading
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 import uuid
+from collections import Counter
 from contextlib import contextmanager
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import NamedTuple
 
@@ -175,3 +181,116 @@ def post_otlp(collector, signal, payload):
             return False
 
     wait_for(collector, accepted)
+
+
+@contextmanager
+def fake_kubernetes(directory, objects):
+    """Serve objects, keyed by list path, as a Kubernetes API that directory/kubeconfig points at.
+
+    Yields the number of watches opened on each path.
+    """
+    watches = Counter()
+    watch_lock = threading.Lock()
+    stop_watches = threading.Event()
+
+    class API(BaseHTTPRequestHandler):
+        def do_GET(self):
+            request = urllib.parse.urlparse(self.path)
+            items = objects.get(request.path, [])
+            metadata_only = "as=PartialObjectMetadata" in self.headers.get("Accept", "")
+            if metadata_only:
+                items = [
+                    {
+                        "apiVersion": "meta.k8s.io/v1",
+                        "kind": "PartialObjectMetadata",
+                        "metadata": item["metadata"],
+                    }
+                    for item in items
+                ]
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.end_headers()
+            if urllib.parse.parse_qs(request.query).get("watch") == ["true"]:
+                with watch_lock:
+                    watches[request.path] += 1
+                for item in items:
+                    self.wfile.write(
+                        json.dumps({"type": "ADDED", "object": item}).encode() + b"\n"
+                    )
+                self.wfile.write(
+                    json.dumps(
+                        {
+                            "type": "BOOKMARK",
+                            "object": {
+                                "apiVersion": "meta.k8s.io/v1"
+                                if metadata_only
+                                else "v1",
+                                "kind": "PartialObjectMetadata"
+                                if metadata_only
+                                else "Pod",
+                                "metadata": {
+                                    "resourceVersion": "1",
+                                    "annotations": {
+                                        "k8s.io/initial-events-end": "true"
+                                    },
+                                },
+                            },
+                        }
+                    ).encode()
+                    + b"\n"
+                )
+                self.wfile.flush()
+                try:
+                    while not stop_watches.wait(0.1):
+                        readable, _, _ = select.select([self.connection], [], [], 0)
+                        if readable and not self.connection.recv(1, socket.MSG_PEEK):
+                            break
+                finally:
+                    with watch_lock:
+                        watches[request.path] -= 1
+            else:
+                kind = {
+                    "/api/v1/pods": "PodList",
+                    "/api/v1/namespaces": "NamespaceList",
+                }.get(request.path, "ReplicaSetList")
+                if metadata_only:
+                    kind = "PartialObjectMetadataList"
+                self.wfile.write(
+                    json.dumps(
+                        {
+                            "apiVersion": "meta.k8s.io/v1" if metadata_only else "v1",
+                            "kind": kind,
+                            "metadata": {"resourceVersion": "1"},
+                            "items": items,
+                        }
+                    ).encode()
+                )
+
+        def log_message(self, *_):
+            pass
+
+    server = ThreadingHTTPServer(("0.0.0.0", 0), API)
+    api_thread = threading.Thread(target=server.serve_forever)
+    api_thread.start()
+    kubeconfig = {
+        "apiVersion": "v1",
+        "kind": "Config",
+        "clusters": [
+            {
+                "name": "test",
+                "cluster": {
+                    "server": f"http://host.docker.internal:{server.server_port}"
+                },
+            }
+        ],
+        "contexts": [{"name": "test", "context": {"cluster": "test"}}],
+        "current-context": "test",
+    }
+    (directory / "kubeconfig").write_text(json.dumps(kubeconfig))
+    try:
+        yield watches
+    finally:
+        stop_watches.set()
+        server.shutdown()
+        server.server_close()
+        api_thread.join()

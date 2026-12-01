@@ -37,7 +37,15 @@ func (c *Client) QueryMetrics(
 	req *observabilityv1.QueryMetricsRequest,
 ) ([]*observabilityv1.MetricSeries, error) {
 	if req.GetAggregation() == "rate" {
-		return c.queryTrafficMetrics(ctx, req, false)
+		sums, err := c.queryTrafficMetrics(ctx, req, monotonicSums)
+		if err != nil {
+			return nil, err
+		}
+		if len(sums) > 0 {
+			return sums, nil
+		}
+		// A metric without counter samples in range may be a histogram, whose observations it counts.
+		return c.queryTrafficMetrics(ctx, req, histogramCounts)
 	}
 	query, args := buildMetricsQuery(req, c.queryTimeout)
 
@@ -124,7 +132,7 @@ func (c *Client) QueryMetrics(
 		result = append(result, s)
 	}
 	if strings.HasPrefix(req.GetAggregation(), "p") {
-		histograms, err := c.queryTrafficMetrics(ctx, req, true)
+		histograms, err := c.queryTrafficMetrics(ctx, req, histogramBuckets)
 		if err != nil {
 			return nil, err
 		}
@@ -274,6 +282,15 @@ func metricsFilters(req *observabilityv1.QueryMetricsRequest, b binder) []string
 	for _, key := range slices.Sorted(maps.Keys(req.GetAttributes())) {
 		whereParts = append(whereParts,
 			metricAttribute(req.GetWorkspaceId(), key, b)+" = "+b.str(req.GetAttributes()[key]))
+	}
+	for _, match := range req.GetAttributeIn() {
+		// Positional arguments bind in the order the SQL names them: the key, then its values.
+		column := metricAttribute(req.GetWorkspaceId(), match.GetKey(), b)
+		values := make([]string, 0, len(match.GetValues()))
+		for _, value := range match.GetValues() {
+			values = append(values, b.str(value))
+		}
+		whereParts = append(whereParts, column+" IN ("+strings.Join(values, ", ")+")")
 	}
 	return whereParts
 }

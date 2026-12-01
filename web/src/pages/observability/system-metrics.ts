@@ -1,5 +1,6 @@
 import { MetricGroup, type MetricSeries } from "@gen/loco/observability/v1/observability_pb";
 
+import { formatCpu, formatMemory } from "@/lib/quantity";
 import { trafficValue } from "@/lib/traffic";
 
 import { liveTokens, passes, type Token } from "./query";
@@ -14,6 +15,14 @@ export interface SystemChart {
 	/** What the values count, for the card header. */
 	noun: string;
 	format: (value: number) => string;
+	/** Multiplies each value into the unit shown, such as bytes into mebibytes. */
+	scale?: number;
+	/** Data-point attributes that must hold one of their values. */
+	attributeIn?: { key: string; values: string[] }[];
+	/** Splits the lines by this instead of the group's split. */
+	split?: SystemSplit;
+	/** A metric drawn dashed, one line per cluster, as the ceiling the lines rise to. */
+	ceiling?: { metric: string; name: string };
 }
 
 /** What a group's charts draw a line for: each worker cluster or each pod. */
@@ -51,6 +60,64 @@ const peak = (key: string, title: string, metric: string, noun: string): SystemC
 	format: (value) => trafficValue(value, ""),
 });
 
+const MEBIBYTE = 2 ** 20;
+
+const CPU_USAGE: SystemChart = {
+	key: "cpu",
+	title: "CPU",
+	metric: "k8s.pod.cpu.usage",
+	aggregation: "avg",
+	unit: " vCPU",
+	noun: "in use",
+	format: (value) => formatCpu(value * 1000),
+};
+
+const MEMORY_USAGE: SystemChart = {
+	key: "memory",
+	title: "Memory",
+	metric: "k8s.pod.memory.working_set",
+	aggregation: "avg",
+	unit: " Mi",
+	noun: "working set",
+	format: formatMemory,
+	scale: 1 / MEBIBYTE,
+};
+
+/** Usage against the container limit, for components whose pods run one container. */
+const CPU_VS_LIMIT: SystemChart = {
+	...CPU_USAGE,
+	title: "CPU vs limit",
+	noun: "in use, dashed limit",
+	ceiling: { metric: "k8s.container.cpu_limit", name: "Limit" },
+};
+
+const MEMORY_VS_LIMIT: SystemChart = {
+	...MEMORY_USAGE,
+	title: "Memory vs limit",
+	noun: "working set, dashed limit",
+	ceiling: { metric: "k8s.container.memory_limit", name: "Limit" },
+};
+
+/** OpenTelemetry's server-fault status codes for an RPC server; every other code is the caller's doing. */
+export const SERVER_FAULT_CODES = [
+	"UNKNOWN",
+	"DEADLINE_EXCEEDED",
+	"UNIMPLEMENTED",
+	"INTERNAL",
+	"UNAVAILABLE",
+	"DATA_LOSS",
+];
+
+const RESTARTS = peak("restarts", "Restarts", "k8s.container.restarts", "restarts");
+
+const REPLICAS: SystemChart = {
+	...peak("replicas", "Replicas", "k8s.deployment.available", "available"),
+	split: MetricGroup.CLUSTER,
+};
+
+/** How close a component runs to its ceilings: each pod's use against its limits, its restarts, and replicas per cluster. */
+const HEADROOM: SystemChart[] = [CPU_VS_LIMIT, MEMORY_VS_LIMIT, RESTARTS, REPLICAS];
+
 function controller(key: string, title: string, component: string): SystemGroup {
 	return {
 		key,
@@ -58,6 +125,8 @@ function controller(key: string, title: string, component: string): SystemGroup 
 		component,
 		split: MetricGroup.POD,
 		charts: [
+			...HEADROOM,
+			{ ...peak("leader", "Leader", "leader_election_master_status", ""), noun: "1 on the leader" },
 			perSecond("reconciles", "Reconciles", "controller_runtime_reconcile_total"),
 			perSecond("reconcile-errors", "Reconcile errors", "controller_runtime_reconcile_errors_total"),
 			peak("queue", "Work queue depth", "workqueue_depth", "items"),
@@ -73,10 +142,35 @@ export const SYSTEM_GROUPS: SystemGroup[] = [
 		component: "loco-api",
 		split: MetricGroup.POD,
 		charts: [
+			...HEADROOM,
+			{ ...perSecond("requests", "Requests", "rpc.server.call.duration"), noun: "unary RPCs per second" },
+			{
+				...perSecond("failed", "Failed requests", "rpc.server.call.duration"),
+				noun: "server faults per second",
+				attributeIn: [{ key: "rpc.response.status_code", values: SERVER_FAULT_CODES }],
+			},
+			{
+				...peak("db-connections", "Database connections", "pgxpool.acquired_connections", "in use"),
+				ceiling: { metric: "pgxpool.max_connections", name: "Pool size" },
+			},
 			peak("streams", "Open streams", "loco.api.streams.open", "streams"),
 			perSecond("refused", "Refused streams", "loco.api.streams.refused"),
 		],
 	},
+	{
+		key: "obs-proxy",
+		title: "Observability proxy",
+		component: "loco-obs-proxy",
+		split: MetricGroup.POD,
+		// Its pod also runs the gateway tracing collector, so no one container's limit bounds the pod's usage.
+		charts: [
+			CPU_USAGE,
+			MEMORY_USAGE,
+			RESTARTS,
+			{ ...REPLICAS, ceiling: { metric: "k8s.hpa.max_replicas", name: "Autoscaler maximum" } },
+		],
+	},
+	{ key: "ui", title: "Dashboard", component: "loco-ui", split: MetricGroup.POD, charts: HEADROOM },
 	controller("controller", "Application controller", "loco-controller"),
 	controller("build-controller", "Build controller", "loco-build-controller"),
 	{
@@ -90,6 +184,29 @@ export const SYSTEM_GROUPS: SystemGroup[] = [
 		],
 	},
 ];
+
+/** One request a chart sends per scope: its own metric, or its ceiling, named after the ceiling. */
+export interface SystemQuery {
+	metric: string;
+	aggregation: SystemChart["aggregation"];
+	attributeIn: { key: string; values: string[] }[];
+	split: SystemSplit;
+	ceiling: string | null;
+}
+
+/** The requests a chart in group sends: its metric, then the ceiling the metric rises to, per cluster. */
+export function chartQueries(chart: SystemChart, group: SystemGroup): SystemQuery[] {
+	const own = {
+		metric: chart.metric,
+		aggregation: chart.aggregation,
+		attributeIn: chart.attributeIn ?? [],
+		split: chart.split ?? group.split,
+		ceiling: null,
+	};
+	if (chart.ceiling === undefined) return [own];
+	const { metric, name } = chart.ceiling;
+	return [own, { metric, aggregation: "max", attributeIn: [], split: MetricGroup.CLUSTER, ceiling: name }];
+}
 
 /** The groups the @component terms of a metrics query leave; the collectors' group has no component to name. */
 export function visibleGroups(tokens: Token[]): SystemGroup[] {

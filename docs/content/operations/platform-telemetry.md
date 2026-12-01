@@ -9,7 +9,7 @@ Platform telemetry is the logs, metrics and traces Loco's own components produce
 | Source | Signals | Turned on by |
 | --- | --- | --- |
 | Control-plane gateway | Request traces linked to API spans, as `loco-gateway`; `gateway.tracing.samplingRate` defaults to 100 percent | `platformTelemetry.enabled` with the built-in system ingest |
-| API | Traces of requests and RPCs, with a client span for each PostgreSQL and ClickHouse query; Go runtime metrics | `loco-control-plane` value `platformTelemetry.enabled` |
+| API | Traces of requests and RPCs, with a client span for each PostgreSQL and ClickHouse query; Go runtime metrics; `rpc.server.call.duration` for unary RPCs by method and status code; the PostgreSQL pool's `pgxpool.*` connection and wait metrics | `loco-control-plane` value `platformTelemetry.enabled` |
 | Observability proxy | Workload ingestion traces, including the storage write and record counts; telemetry purges, with a client span for each ClickHouse delete; ingest metrics by sending cluster; Go runtime metrics | `loco-control-plane` value `platformTelemetry.enabled` |
 | Every Loco collector and the gateway tracing collector | Their own queue size and capacity, dropped and refused records, memory limiter refusals and uptime | `platformTelemetry.enabled` or `global.platformTelemetry.enabled` |
 | Control-plane `nodeCollector` | API and observability proxy container stdout logs; node, pod and container usage from the kubelet | `platformTelemetry.enabled`; logs can be disabled separately |
@@ -106,7 +106,8 @@ In the installation scope:
 
 - Queries accept `@component` (the sending component, such as `loco-api` or `loco-controller`), `@cluster` (the worker cluster's ID, or `control-plane`) and `@node` (the Kubernetes node name), next to `@level`, `@region`, `@replica`, text search and the other [query syntax](../reference/log-queries.md). In metrics requests, `attributes` accepts the keys `component`, `cluster` and `node`. The `node` key matches `ResourceAttributes['k8s.node.name']`, together with `cluster` to distinguish equal node names in different clusters.
 - `resource_ids` and `environment_id` belong to workspaces. A request that sets either, or a query that uses `@resource` or `@build`, fails with `invalid_argument`.
-- Metrics cover what the senders export: the API's runtime and stream metrics, the controllers' runtime and controller-runtime metrics, and the collectors' platform metrics.
+- Metrics cover what the senders export: the API's runtime, stream, RPC and database pool metrics, the controllers' runtime and controller-runtime metrics, and the collectors' platform metrics. The collectors name each Loco pod's kubelet and cluster-state metrics, and the Deployments of the API, proxy, dashboard and controllers and the proxy's HorizontalPodAutoscaler, by component, so `@component` also selects their limits, restarts and replicas.
+- A `rate` over a histogram, such as `rpc.server.call.duration`, counts its observations per second. `attribute_in` keeps data points whose attribute holds any of the listed values, such as the server-fault status codes of an RPC.
 
 To read the rows directly, query ClickHouse as an admin:
 

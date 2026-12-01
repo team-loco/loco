@@ -10,6 +10,7 @@ import (
 
 	"github.com/exaring/otelpgx"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"go.opentelemetry.io/otel/metric"
 )
 
 const (
@@ -29,7 +30,8 @@ type Config struct {
 	StatementTimeout time.Duration
 }
 
-func NewPool(ctx context.Context, config Config) (*pgxpool.Pool, error) {
+// NewPool connects to config's database and records the pool's usage and query metrics on meters.
+func NewPool(ctx context.Context, config Config, meters metric.MeterProvider) (*pgxpool.Pool, error) {
 	cfg, err := pgxpool.ParseConfig(config.URL)
 	if err != nil {
 		return nil, fmt.Errorf("failed to parse database config: %w", err)
@@ -46,7 +48,11 @@ func NewPool(ctx context.Context, config Config) (*pgxpool.Pool, error) {
 		cfg.ConnConfig.RuntimeParams[statementTimeoutParam] = milliseconds
 	}
 
-	cfg.ConnConfig.Tracer = otelpgx.NewTracer(otelpgx.WithSpanNameCtxFunc(queryName), otelpgx.WithQuerySpanNamePrefix())
+	cfg.ConnConfig.Tracer = otelpgx.NewTracer(
+		otelpgx.WithSpanNameCtxFunc(queryName),
+		otelpgx.WithQuerySpanNamePrefix(),
+		otelpgx.WithMeterProvider(meters),
+	)
 
 	pool, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {
@@ -55,6 +61,10 @@ func NewPool(ctx context.Context, config Config) (*pgxpool.Pool, error) {
 
 	if err := pool.Ping(ctx); err != nil {
 		return nil, fmt.Errorf("failed to ping database: %w", err)
+	}
+	if err := otelpgx.RecordStats(pool, otelpgx.WithStatsMeterProvider(meters)); err != nil {
+		pool.Close()
+		return nil, fmt.Errorf("record pool stats: %w", err)
 	}
 
 	slog.Info("Database connection established")

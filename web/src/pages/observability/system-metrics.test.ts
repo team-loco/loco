@@ -7,10 +7,19 @@ import { lineColor, namedSeries, scopes, visibleGroups, type SystemScope } from 
 const token = (key: string, value: string, neg = false) => ({ key, value, neg });
 
 test("a component term keeps the groups that match it and drops the collectors", () => {
-	expect(visibleGroups([]).map((g) => g.key)).toEqual(["api", "controller", "build-controller", "clusters"]);
+	expect(visibleGroups([]).map((g) => g.key)).toEqual([
+		"api",
+		"obs-proxy",
+		"ui",
+		"controller",
+		"build-controller",
+		"clusters",
+	]);
 	expect(visibleGroups([token("component", "loco-api")]).map((g) => g.key)).toEqual(["api"]);
 	expect(visibleGroups([token("component", "loco-*")]).map((g) => g.key)).toEqual([
 		"api",
+		"obs-proxy",
+		"ui",
 		"controller",
 		"build-controller",
 	]);

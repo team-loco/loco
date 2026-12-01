@@ -30,21 +30,44 @@ type trafficBucket struct {
 	time             time.Time
 }
 
+// trafficSource is a table of accumulating samples and the counts each sample holds.
+type trafficSource struct {
+	table, values, bounds string
+	// filter narrows the table to accumulating samples; empty when every sample accumulates.
+	filter string
+	// histogram marks bucket counts, which become percentiles instead of rates.
+	histogram bool
+}
+
+const noBounds = "CAST([], 'Array(Float64)')"
+
+var (
+	// monotonicSums rate a counter's value.
+	monotonicSums = trafficSource{table: "otel_metrics_sum", values: "[Value]", bounds: noBounds, filter: "IsMonotonic"}
+	// histogramCounts rate how many observations a histogram took.
+	histogramCounts = trafficSource{table: "otel_metrics_histogram", values: "[toFloat64(Count)]", bounds: noBounds}
+	// histogramBuckets take percentiles of a histogram's observations.
+	histogramBuckets = trafficSource{
+		table:     "otel_metrics_histogram",
+		values:    "arrayMap(x -> toFloat64(x), BucketCounts)",
+		bounds:    "ExplicitBounds",
+		histogram: true,
+	}
+)
+
 func (c *Client) queryTrafficMetrics(
 	ctx context.Context,
 	req *observabilityv1.QueryMetricsRequest,
-	histogram bool,
+	source trafficSource,
 ) ([]*observabilityv1.MetricSeries, error) {
 	b := &positionalBinder{}
 	filters := metricsFilters(req, b)
 	filters = append(filters, "MetricName = "+b.str(req.GetMetricName()),
 		fmt.Sprintf("bitAnd(Flags, %d) = 0", noRecordedValueFlag))
-	table, values, bounds := "otel_metrics_sum", "[Value]", "CAST([], 'Array(Float64)')"
-	if histogram {
-		table, values, bounds = "otel_metrics_histogram", "arrayMap(x -> toFloat64(x), BucketCounts)", "ExplicitBounds"
-	} else {
-		filters = append(filters, "IsMonotonic")
+	if source.filter != "" {
+		filters = append(filters, source.filter)
 	}
+	table, values, bounds, histogram := source.table, source.values, source.bounds, source.histogram
 	where := strings.Join(filters, " AND ")
 	// The predecessor is needed even when the range starts between scrapes.
 	columns := fmt.Sprintf(
