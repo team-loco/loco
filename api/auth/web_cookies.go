@@ -3,7 +3,6 @@ package auth
 import (
 	"context"
 	"net/http"
-	"net/netip"
 	"net/url"
 	"slices"
 	"strings"
@@ -38,12 +37,10 @@ func NewWebCookies(webURL string, allowedOrigins []string) WebCookies {
 		return WebCookies{}
 	}
 
-	hostname := strings.ToLower(u.Hostname())
-	ip, ipErr := netip.ParseAddr(hostname)
 	return WebCookies{
 		origin:         origin,
 		allowedOrigins: allowedOrigins,
-		secure:         u.Scheme == httpsScheme || hostname == "localhost" || (ipErr == nil && ip.IsLoopback()),
+		secure:         u.Scheme == httpsScheme,
 	}
 }
 
@@ -71,7 +68,7 @@ func (c WebCookies) Read(headers interface{ Values(string) []string }, name stri
 
 // Set writes a session cookie. A zero expiry clears the cookie.
 func (c WebCookies) Set(headers *connect.Header, name, value string, expires time.Time, sameSite http.SameSite) {
-	cookie := &http.Cookie{ //nolint:gosec // A non-loopback HTTP dashboard cannot use Secure cookies.
+	cookie := &http.Cookie{ //nolint:gosec // An HTTP dashboard uses non-Secure cookies.
 		Name:     c.name(name),
 		Value:    value,
 		Path:     "/",

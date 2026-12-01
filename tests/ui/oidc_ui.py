@@ -49,7 +49,7 @@ def check_browser(browser, state, issuer_url):
         assert cookie["httpOnly"] and cookie["secure"] and cookie["path"] == "/"
         assert cookie["sameSite"] == same_site
         assert cookie["expires"] > 0
-    assert "__Host-loco_login" not in previous
+    assert "loco_login" not in previous
     assert page.evaluate(
         """() => {
             return JSON.stringify([localStorage, sessionStorage]).indexOf('unused-provider-refresh') === -1 &&
