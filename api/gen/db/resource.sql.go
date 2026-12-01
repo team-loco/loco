@@ -372,7 +372,7 @@ func (q *Queries) ListEnvironmentAllocation(ctx context.Context, arg ListEnviron
 }
 
 const listLatestResourceDeployments = `-- name: ListLatestResourceDeployments :many
-SELECT DISTINCT ON (environment_id) id, resource_id, status, environment_id, spec, build_id, image_repository, image_digest, spec_version, trigger, source_deployment_id, requested_by_audit_id, canceled_by_audit_id, commit_sha, commit_dirty, plain_env, secret_env, activity_seq, traceparent, ready, created_at, started_at, completed_at, updated_at FROM deployments
+SELECT DISTINCT ON (environment_id) id, resource_id, status, environment_id, spec, build_id, image_repository, image_digest, image_tag, spec_version, trigger, source_deployment_id, requested_by_audit_id, canceled_by_audit_id, commit_sha, commit_dirty, plain_env, secret_env, activity_seq, traceparent, ready, created_at, started_at, completed_at, updated_at FROM deployments
 WHERE resource_id = $1
 ORDER BY environment_id, created_at DESC, id DESC
 `
@@ -395,6 +395,7 @@ func (q *Queries) ListLatestResourceDeployments(ctx context.Context, resourceID 
 			&i.BuildID,
 			&i.ImageRepository,
 			&i.ImageDigest,
+			&i.ImageTag,
 			&i.SpecVersion,
 			&i.Trigger,
 			&i.SourceDeploymentID,

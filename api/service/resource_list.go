@@ -30,7 +30,8 @@ const resourceListSQL = `WITH ws AS MATERIALIZED (
 ),
 regions AS MATERIALIZED (
   SELECT i.resource_id, i.environment_id, i.region, i.desired_replicas, i.placement_status,
-    CASE WHEN d.image_digest = '' THEN d.image_repository ELSE d.image_repository || '@' || d.image_digest END AS image,
+    concat_ws('@', concat_ws(':', d.image_repository, NULLIF(d.image_tag, '')),
+                   NULLIF(d.image_digest, '')) AS image,
     region_status(region_status_cause(
         i.last_heartbeat, i.health_status, make_interval(secs => $2::float8),
         i.ready_replicas, i.desired_replicas, i.placement_status, cardinality(i.unserved_domains)

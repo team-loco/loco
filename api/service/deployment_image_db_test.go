@@ -11,11 +11,8 @@ import (
 
 func TestDeploymentImageRetention(t *testing.T) {
 	t.Parallel()
-	for _, source := range []bool{false, true} {
-		name := "direct"
-		if source {
-			name = "source"
-		}
+	for _, name := range []string{"direct", "tagged direct", "source"} {
+		source := name == "source"
 		t.Run(name, func(t *testing.T) {
 			f := newImageSweepFixture(t)
 			built := f.succeeded(t)
@@ -34,6 +31,9 @@ func TestDeploymentImageRetention(t *testing.T) {
 				}
 			}
 			image := row.ImageRepository + "@" + built.image
+			if name == "tagged direct" {
+				image = row.ImageRepository + ":release@" + built.image
+			}
 			seedDeployment(t, f.deployFixture, sameRegionSpec)
 			build := &deploymentv1.BuildSource{Type: buildSourceTypeImage, Image: image}
 			if source {
@@ -50,6 +50,9 @@ func TestDeploymentImageRetention(t *testing.T) {
 			}
 			if d.ImageRepository != row.ImageRepository || d.ImageDigest != built.image {
 				t.Fatalf("image columns = %s@%s", d.ImageRepository, d.ImageDigest)
+			}
+			if got := f.getDeployment(t, id.String()).GetSpec().GetService().GetBuild().GetImage(); got != image {
+				t.Fatalf("API image=%q, want %q", got, image)
 			}
 			if source && (d.BuildID == nil || d.BuildID.String() != built.id) {
 				t.Fatalf("build link = %v", d.BuildID)

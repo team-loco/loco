@@ -95,6 +95,9 @@ func StoredDeploymentSpec(d genDb.Deployment, resourceType genDb.ResourceType) (
 	}
 	if build != nil {
 		build.Image = d.ImageRepository
+		if d.ImageTag != "" {
+			build.Image += ":" + d.ImageTag
+		}
 		if d.ImageDigest != "" {
 			build.Image += "@" + d.ImageDigest
 		}

@@ -1174,6 +1174,7 @@ type Deployment struct {
 	BuildID            *uuid.UUID        `json:"buildId"`
 	ImageRepository    string            `json:"imageRepository"`
 	ImageDigest        string            `json:"imageDigest"`
+	ImageTag           string            `json:"imageTag"`
 	SpecVersion        int32             `json:"specVersion"`
 	Trigger            DeploymentTrigger `json:"trigger"`
 	SourceDeploymentID *uuid.UUID        `json:"sourceDeploymentId"`

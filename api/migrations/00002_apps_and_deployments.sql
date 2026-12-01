@@ -280,6 +280,7 @@ CREATE TABLE
         build_id UUID,
         image_repository TEXT NOT NULL DEFAULT '',
         image_digest TEXT NOT NULL DEFAULT '',
+        image_tag TEXT NOT NULL DEFAULT '',
         spec_version INT NOT NULL,
         trigger deployment_trigger NOT NULL,
         source_deployment_id UUID REFERENCES deployments (id) ON DELETE SET NULL,

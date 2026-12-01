@@ -1,8 +1,8 @@
 -- Deployment queries
 
 -- name: CreateDeployment :one
-INSERT INTO deployments (resource_id, status, spec, spec_version, environment_id, plain_env, secret_env, requested_by_audit_id, commit_sha, commit_dirty, trigger, source_deployment_id, traceparent, build_id, image_repository, image_digest)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, sqlc.narg(traceparent), sqlc.narg(build_id), sqlc.arg(image_repository), sqlc.arg(image_digest))
+INSERT INTO deployments (resource_id, status, spec, spec_version, environment_id, plain_env, secret_env, requested_by_audit_id, commit_sha, commit_dirty, trigger, source_deployment_id, traceparent, build_id, image_repository, image_digest, image_tag)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, sqlc.narg(traceparent), sqlc.narg(build_id), sqlc.arg(image_repository), sqlc.arg(image_digest), sqlc.arg(image_tag))
 RETURNING id;
 
 -- name: CreateDeploymentPlacement :exec
@@ -118,7 +118,8 @@ SELECT COUNT(*) FROM (
 -- Splits [since, until) into bucket_count equal buckets by creation time, in exact numeric arithmetic.
 WITH matched AS (
   SELECT d.id, d.status, d.created_at, d.resource_id, r.name AS resource_name,
-         CASE WHEN d.image_digest = '' THEN d.image_repository ELSE d.image_repository || '@' || d.image_digest END AS image,
+         concat_ws('@', concat_ws(':', d.image_repository, NULLIF(d.image_tag, '')),
+                   NULLIF(d.image_digest, '')) AS image,
          CASE WHEN sqlc.arg('group_by_resource')::bool THEN d.resource_id ELSE '00000000-0000-0000-0000-000000000000'::uuid END AS group_id,
          div(EXTRACT(EPOCH FROM d.created_at - sqlc.arg('since')::timestamptz) * sqlc.arg('bucket_count')::int,
              EXTRACT(EPOCH FROM sqlc.arg('until')::timestamptz - sqlc.arg('since')::timestamptz)) AS bucket

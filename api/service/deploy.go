@@ -95,6 +95,10 @@ func createDeployment(
 	}
 	if placementStatus == genDb.PlacementStatusDeploying {
 		params.ImageRepository, params.ImageDigest, _ = strings.Cut(d.build().GetImage(), "@")
+		params.ImageTag = imageTag(d.build().GetImage())
+		if params.ImageTag != "" {
+			params.ImageRepository = strings.TrimSuffix(params.ImageRepository, ":"+params.ImageTag)
+		}
 	}
 	params.Spec = specJSON
 	params.SpecVersion = specVersion
