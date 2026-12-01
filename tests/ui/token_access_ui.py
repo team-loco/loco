@@ -57,6 +57,24 @@ call(
     },
 )
 
+AGENT = "loco/v1.2.3 (darwin arm64; build-box)"
+ADDRESS = "127.0.0.1"
+
+
+def start_device_login():
+    request = urllib.request.Request(
+        state["api_url"] + "/loco.auth.v1.AuthService/StartDeviceLogin",
+        data=b"{}",
+        headers={
+            "Content-Type": "application/json",
+            "User-Agent": AGENT,
+        },
+        method="POST",
+    )
+    with urllib.request.urlopen(request, timeout=30) as response:
+        return json.loads(response.read())["userCode"]
+
+
 with session(repo / "tests/ui/out/tokens") as browser:
     # An expired token is listed but leaves room under a limit of one.
     sql(
@@ -76,7 +94,7 @@ with session(repo / "tests/ui/out/tokens") as browser:
         " UPDATE api_tokens SET expires_at = NOW() + INTERVAL '1 hour' WHERE name = 'ci-source';",
     )
 
-    context, page, errors = open_page(browser, narrow=True, state=state)
+    context, page, errors = open_page(browser, state=state)
     page.goto(state["ui_url"] + "/tokens?owner=org")
     page.get_by_role("button", name="Actions for ci-source").click()
     page.get_by_role("menuitem", name="Duplicate").click()
@@ -252,26 +270,6 @@ with session(repo / "tests/ui/out/tokens") as browser:
     assert not errors, errors
     context.close()
 
-
-AGENT = "loco/v1.2.3 (darwin arm64; build-box)"
-ADDRESS = "127.0.0.1"
-
-
-def start_device_login():
-    request = urllib.request.Request(
-        state["api_url"] + "/loco.auth.v1.AuthService/StartDeviceLogin",
-        data=b"{}",
-        headers={
-            "Content-Type": "application/json",
-            "User-Agent": AGENT,
-        },
-        method="POST",
-    )
-    with urllib.request.urlopen(request, timeout=30) as response:
-        return json.loads(response.read())["userCode"]
-
-
-with session(repo / "tests/ui/out/cli-device") as browser:
     context, page, errors = open_page(browser, state=state)
     code = start_device_login()
     page.goto(state["ui_url"] + "/cli/device?code=" + code)

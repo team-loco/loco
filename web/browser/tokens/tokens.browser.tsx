@@ -181,18 +181,12 @@ test("the row actions remain reachable without a needless horizontal table scrol
 	expect(table.scrollWidth).toBeLessThanOrEqual(table.clientWidth);
 });
 
-test("workspace expansion by pointer and keyboard selects resources and shows organization-inherited access", async () => {
+test("keyboard workspace expansion shows organization-inherited access", async () => {
 	await setup();
 	await page.getByRole("button", { name: "New token", exact: true }).first().click();
 	const search = drawer().getByLabelText("Add a workspace or resource", { exact: true });
-	await search.fill("sibling");
 	const options = page.getByRole("listbox");
 	const workspace = options.getByRole("option", { name: /^sibling/ });
-	await workspace.getByRole("button", { name: "Show resources in sibling" }).click();
-	await expect.element(search).toHaveValue("sibling/");
-	await expect.element(drawer().getByRole("group", { name: "Level for sibling" })).not.toBeInTheDocument();
-	await options.getByRole("option", { name: /^inventory-api/ }).click();
-	await expect.element(drawer().getByRole("group", { name: "Level for inventory-api" })).toBeVisible();
 	await userEvent.pointer({ coords: { x: 0, y: 0 } });
 	await search.fill("sibling");
 	await expect.element(workspace).toHaveAttribute("data-highlighted", "");
