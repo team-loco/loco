@@ -138,7 +138,22 @@ test("workspace allocation sorting resets paging and resource search preserves w
 	await expect.element(row).not.toMatchTextContent("Workspace builds");
 	const builds = () => document.querySelector('[data-slot="workspace-builds"]')?.textContent;
 	await expect.poll(builds).toBe("Workspace builds 0.3 vCPU · 128 MiB");
+	const allocationRequests = () => api.requests(ResourceService, "listResourceAllocations");
+	expect(allocationRequests().at(-1)).toMatchObject({
+		workspaceId: "ws-0",
+		environmentId: "env-1",
+		resourceIds: ["res-0"],
+		pageSize: 1,
+	});
+	const beforeSearch = allocationRequests().length;
 	await page.getByPlaceholder("Search name, image, version").fill("no-such-resource");
 	await expect.element(resources.getByRole("link", { name: "capacity-api", exact: true })).not.toBeInTheDocument();
+	await expect.poll(() => allocationRequests().length).toBeGreaterThan(beforeSearch);
+	expect(allocationRequests().at(-1)).toMatchObject({
+		workspaceId: "ws-0",
+		environmentId: "env-1",
+		resourceIds: [],
+		pageSize: 1,
+	});
 	await expect.poll(builds).toBe("Workspace builds 0.3 vCPU · 128 MiB");
 });
