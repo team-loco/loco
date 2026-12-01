@@ -84,6 +84,8 @@ func deployServiceIn(
 	})
 }
 
+var testEntrypoint, testCmd = []string{"/image/start", "hello world"}, []string{"--serve"}
+
 // deployRequest deploys as a caller with write on the fixture's resource and the extra scopes.
 func deployRequest(
 	t *testing.T,
@@ -95,7 +97,7 @@ func deployRequest(
 	server := NewDeploymentServer(
 		f.pool,
 		f.queries,
-		&fakeResolver{digest: testDigest},
+		&fakeResolver{digest: testDigest, entrypoint: testEntrypoint, cmd: testCmd},
 		testRegistryHost,
 		testServiceDefaults(),
 		testClusterSilentAfter,
@@ -435,6 +437,7 @@ func TestCreateDeploymentCarriesCommandAndArgs(t *testing.T) {
 		service := imageService()
 		service.Command = tc.command
 		service.Args = tc.args
+		service.Build.Entrypoint = []string{"spoofed"}
 		created, err := deployService(t, f, service)
 		if err != nil {
 			t.Fatalf("%s: create deployment: %v", tc.name, err)
@@ -450,6 +453,10 @@ func TestCreateDeploymentCarriesCommandAndArgs(t *testing.T) {
 		snapshot := spec.GetService()
 		if !slices.Equal(snapshot.GetCommand(), tc.command) || !slices.Equal(snapshot.GetArgs(), tc.args) {
 			t.Errorf("%s: snapshot command %q args %q", tc.name, snapshot.GetCommand(), snapshot.GetArgs())
+		}
+		if build := snapshot.GetBuild(); !slices.Equal(build.GetEntrypoint(), testEntrypoint) ||
+			!slices.Equal(build.GetCmd(), testCmd) {
+			t.Errorf("%s: build defaults %q %q", tc.name, build.GetEntrypoint(), build.GetCmd())
 		}
 		deployment := desiredPayload(t, f).AppSpec.ServiceSpec.Deployment
 		if !slices.Equal(deployment.Command, tc.command) || !slices.Equal(deployment.Args, tc.args) {

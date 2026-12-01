@@ -578,7 +578,6 @@ func TestResolveCommandDefaults(t *testing.T) {
 				if !slices.Equal(got.Entrypoint, tt.wantCommand) || !slices.Equal(got.Cmd, tt.wantArgs) {
 					t.Fatalf("defaults = %q, %q; want %q, %q", got.Entrypoint, got.Cmd, tt.wantCommand, tt.wantArgs)
 				}
-				t.Logf("image configs=%v: entrypoint=%q cmd=%q", tt.configs, got.Entrypoint, got.Cmd)
 			})
 		}
 	}

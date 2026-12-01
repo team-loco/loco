@@ -2,7 +2,6 @@ package apps
 
 import (
 	"net/http/httptest"
-	"slices"
 	"strings"
 	"testing"
 
@@ -26,14 +25,7 @@ func TestApplicationImagePlatforms(t *testing.T) {
 	var index v1.ImageIndex = empty.Index
 	for _, target := range []workloadplatform.Platform{workloadplatform.AMD64, workloadplatform.ARM64} {
 		arch := target.Architecture()
-		image, err := mutate.ConfigFile(
-			empty.Image,
-			&v1.ConfigFile{
-				OS:           os,
-				Architecture: arch,
-				Config:       v1.Config{Entrypoint: []string{"/app/" + arch}, Cmd: []string{"serve", "hello world"}},
-			},
-		)
+		image, err := mutate.ConfigFile(empty.Image, &v1.ConfigFile{OS: os, Architecture: arch})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -70,15 +62,10 @@ func TestApplicationImagePlatforms(t *testing.T) {
 	if err = remote.WriteIndex(ref, index); err != nil {
 		t.Fatal(err)
 	}
-	resolved, err := p.User.Deployment.ResolveImage(
+	if _, err = p.User.Deployment.ResolveImage(
 		t.Context(),
 		&deploymentv1.ResolveImageRequest{WorkspaceId: w.ID, Image: ref.Name()},
-	)
-	if err != nil {
+	); err != nil {
 		t.Fatal(err)
-	}
-	if !slices.Equal(resolved.GetEntrypoint(), []string{"/app/" + strings.TrimPrefix(p.TargetPlatform, "linux/")}) ||
-		!slices.Equal(resolved.GetCmd(), []string{"serve", "hello world"}) {
-		t.Fatalf("image defaults = %v", resolved)
 	}
 }

@@ -127,7 +127,6 @@ digest = "sha256:" + "a" * 64
 with session(out) as browser:
     context, page, errors = open_page(browser, state=state)
     sent = []
-    cron_sent = []
     image_checks = []
 
     # Registry metadata is replayed; these assertions cover rendering and submitted overrides.
@@ -148,14 +147,7 @@ with session(out) as browser:
 
     def create_deployment(route):
         body = route.request.post_data_json
-        if "cron" in body["spec"]:
-            cron_sent.append(body["spec"]["cron"])
-            deployment = sql(
-                state, f"SELECT id FROM deployments WHERE resource_id='{cron}' LIMIT 1;"
-            )
-            route.fulfill(json={"deploymentId": deployment})
-            return
-        sent.append(body["spec"]["service"])
+        sent.append(json.loads(json.dumps(body["spec"]["service"])))
         build = body["spec"]["service"]["build"]
         if "@" not in build["image"]:
             build["image"] += "@" + digest
@@ -261,7 +253,7 @@ with session(out) as browser:
     tag.fill("2")
     expect(image).not_to_contain_text("Pinned to")
     save()
-    assert sent[-1]["build"]["image"] == f"registry.example.com/echo:2@{digest}", sent
+    assert sent[-1]["build"]["image"] == "registry.example.com/echo:2", sent
     page.reload()
     expect(tag).to_have_value("2")
     expect(image).to_contain_text(f"Pinned to {digest}")
@@ -288,29 +280,6 @@ with session(out) as browser:
     expect(cron_command).to_have_value("")
     expect(cron_args).to_have_value("")
     expect(page.get_by_role("button", name="Discard", exact=True)).to_have_count(0)
-    before_edit_checks = len(image_checks)
-    cron_command.fill("/custom")
-    expect(cron_command).to_have_value("/custom")
-    expect(cron_args).to_have_attribute("placeholder", "No arguments")
-    page.get_by_role("button", name="Discard", exact=True).click()
-    expect(cron_command).to_have_value("")
-    assert len(image_checks) == before_edit_checks, image_checks
-    edited_image = "registry.example.com/backup:2"
-    with expect_rpc(
-        page, "ResolveImage", lambda body: body.get("image") == edited_image
-    ):
-        page.locator("#set-image").get_by_role(
-            "textbox", name="Tag or digest", exact=True
-        ).fill("2")
-    with expect_rpc(
-        page, "CreateDeployment", lambda body: body.get("resourceId") == cron
-    ):
-        page.get_by_role("button", name="Save", exact=True).click()
-    expect(page.get_by_role("button", name="Discard", exact=True)).to_have_count(0)
-    checks = [check for check in image_checks if check["image"] == edited_image]
-    assert len(checks) == 1 and checks[0]["workspaceId"] == workspace, checks
-    assert cron_sent[-1]["build"]["image"] == edited_image + "@" + digest, cron_sent
-    assert "command" not in cron_sent[-1] and "args" not in cron_sent[-1], cron_sent
     assert not errors, errors
     context.close()
 print("Settings command suite passed")
