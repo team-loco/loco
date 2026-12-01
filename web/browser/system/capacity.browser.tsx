@@ -1,0 +1,130 @@
+import { Route, Routes } from "react-router";
+import { expect, test } from "vitest";
+import { page } from "vitest/browser";
+
+import { ClusterAdminService, ClusterRole } from "@gen/loco/cluster/v1/cluster_pb";
+import { ConfigService } from "@gen/loco/config/v1/config_pb";
+import { OrgService } from "@gen/loco/org/v1/org_pb";
+import { EntityType, Scope, TokenService } from "@gen/loco/token/v1/token_pb";
+import { UserService } from "@gen/loco/user/v1/user_pb";
+import { SystemClusters } from "@/pages/system/Clusters";
+import { ClusterNodes } from "@/pages/system/ClusterNodes";
+
+import { FakeApi, renderConsole } from "../fixture";
+
+const GIB = 1024n ** 3n;
+
+function baseApi() {
+	return new FakeApi()
+		.on(UserService, {
+			whoAmI: () => ({ user: { id: "user-admin", name: "Admin" } }),
+		})
+		.on(TokenService, {
+			getScopes: () => ({
+				scopes: [{ entityType: EntityType.SYSTEM, scope: Scope.ADMIN }],
+			}),
+		})
+		.on(OrgService, { listUserOrgs: () => ({ orgs: [] }) })
+		.on(ConfigService, { getConfig: () => ({ apiVersion: "v1.0.0" }) });
+}
+
+test("each cluster row shows its own CPU, memory and pod slot usage", async () => {
+	await page.viewport(1280, 900);
+	const now = BigInt(Math.floor(Date.now() / 1000));
+	const capacity = (cpu: bigint, memory: bigint, pods: number) => ({
+		cpuMillicoresAllocatable: 8000n,
+		cpuMillicoresRequested: cpu,
+		memoryBytesAllocatable: 16n * GIB,
+		memoryBytesRequested: memory * GIB,
+		podsAllocatable: 110,
+		podsAssigned: pods,
+		reportedAt: { seconds: now, nanos: 0 },
+	});
+	const api = baseApi().on(ClusterAdminService, {
+		listClusters: () => ({
+			clusters: [
+				{
+					id: "c1",
+					name: "us-ca-1",
+					region: "us-ca-1",
+					isActive: true,
+					role: ClusterRole.APPS,
+					capacity: capacity(2000n, 4n, 12),
+				},
+				{
+					id: "c2",
+					name: "us-ca-2",
+					region: "us-ca-1",
+					isActive: true,
+					role: ClusterRole.APPS,
+					capacity: capacity(7000n, 12n, 90),
+				},
+			],
+		}),
+	});
+	await renderConsole(
+		<Routes>
+			<Route path="clusters" element={<SystemClusters />} />
+		</Routes>,
+		{ api, route: "/system/clusters", path: "/system/*" },
+	);
+	const first = page.getByRole("row", { name: "Open us-ca-1", exact: true });
+	await expect.element(first.getByText("2 vCPU / 8 vCPU")).toBeVisible();
+	await expect.element(first.getByText("4 GiB / 16 GiB")).toBeVisible();
+	await expect.element(first.getByText("12 / 110")).toBeVisible();
+	const second = page.getByRole("row", { name: "Open us-ca-2", exact: true });
+	await expect.element(second.getByText("7 vCPU / 8 vCPU")).toBeVisible();
+	await expect.element(second.getByText("90 / 110")).toBeVisible();
+});
+
+test("a small treemap cell still shows its workload name", async () => {
+	await page.viewport(1280, 900);
+	const api = baseApi().on(ClusterAdminService, {
+		listClusterNodes: () => ({
+			totalCount: 1,
+			sample: { id: "source:1000", stale: false },
+			nodes: [{ name: "node-a", ready: true, cpuMillicoresAllocatable: 100000n }],
+		}),
+		getNodeAllocations: () => ({
+			sample: { id: "source:1000", stale: false },
+			node: {
+				name: "node-a",
+				ready: true,
+				cpuMillicoresAllocatable: 100000n,
+				cpuMillicoresRequested: 60000n,
+				memoryBytesAllocatable: 100000n,
+				memoryBytesRequested: 60000n,
+			},
+			top: [
+				{
+					id: "w1",
+					name: "product-catalog",
+					kind: "workspace",
+					cpuMillicores: 50000n,
+					memoryBytes: 50000n,
+				},
+				{
+					id: "w2",
+					name: "currency",
+					kind: "workspace",
+					cpuMillicores: 300n,
+					memoryBytes: 300n,
+				},
+			],
+			remainder: {
+				id: "other",
+				name: "4 other",
+				kind: "other",
+				cpuMillicores: 9700n,
+				memoryBytes: 9700n,
+			},
+		}),
+	});
+	await renderConsole(<ClusterNodes clusterId="c1" />, {
+		api,
+		route: "/system/clusters/c1",
+		path: "/system/clusters/c1",
+	});
+	await expect.element(page.getByText("currency", { exact: true })).toBeVisible();
+	await expect.element(page.getByText("product-catalog", { exact: true })).toBeVisible();
+});

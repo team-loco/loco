@@ -1,8 +1,6 @@
-import { ClusterRole, type Cluster, type ClusterCapacity } from "@gen/loco/cluster/v1/cluster_pb";
+import type { ClusterCapacity } from "@gen/loco/cluster/v1/cluster_pb";
 
 import { BYTES_PER_MI, formatCpu, formatMemory } from "@/lib/quantity";
-import { tsMs } from "@/lib/time";
-import { clusterState } from "@/lib/system";
 
 export interface Reservation {
 	label: string;
@@ -32,44 +30,6 @@ export function reservations(capacity: ClusterCapacity): Reservation[] {
 			format: (value) => value.toLocaleString(),
 		},
 	];
-}
-
-export function runsApps(cluster: Cluster): boolean {
-	return cluster.role === ClusterRole.APPS || cluster.role === ClusterRole.ALL;
-}
-
-/** Only healthy application clusters contribute current deployment headroom. */
-export function availableCapacity(clusters: readonly Cluster[]): {
-	capacity: ClusterCapacity | undefined;
-	included: number;
-} {
-	const eligible = clusters.filter(runsApps).filter((cluster) => clusterState(cluster) === "healthy");
-	const reports = eligible.flatMap((cluster) =>
-		cluster.capacity === undefined || cluster.capacity.stale ? [] : [cluster.capacity],
-	);
-	const [first] = reports;
-	if (first === undefined) return { capacity: undefined, included: 0 };
-	const sum = {
-		...first,
-		cpuMillicoresAllocatable: 0n,
-		cpuMillicoresRequested: 0n,
-		memoryBytesAllocatable: 0n,
-		memoryBytesRequested: 0n,
-		podsAllocatable: 0,
-		podsAssigned: 0,
-		podsRunning: 0,
-	};
-	for (const capacity of reports) {
-		if (tsMs(capacity.reportedAt) < tsMs(sum.reportedAt)) sum.reportedAt = capacity.reportedAt;
-		sum.cpuMillicoresAllocatable += capacity.cpuMillicoresAllocatable;
-		sum.cpuMillicoresRequested += capacity.cpuMillicoresRequested;
-		sum.memoryBytesAllocatable += capacity.memoryBytesAllocatable;
-		sum.memoryBytesRequested += capacity.memoryBytesRequested;
-		sum.podsAllocatable += capacity.podsAllocatable;
-		sum.podsAssigned += capacity.podsAssigned;
-		sum.podsRunning += capacity.podsRunning;
-	}
-	return { capacity: sum, included: reports.length };
 }
 
 export function headroom(reservation: Reservation): string {

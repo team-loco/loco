@@ -146,7 +146,11 @@ function consumerColumns(
 			header: memory ? "Reserved memory" : "Reserved CPU",
 			size: 145,
 			minSize: 105,
-			meta: { align: "end", cellClassName: "font-mono text-[12px]", hideOnMobile: memory !== selectedMemory },
+			meta: {
+				align: "end",
+				cellClassName: "font-mono text-[12px]",
+				hideOnMobile: memory !== selectedMemory,
+			},
 			cell: ({ row: { original } }) =>
 				allocationQuantity(memory ? original.memoryBytes : original.cpuMillicores, memory),
 		})),
@@ -226,8 +230,10 @@ function AllocationMap({
 					);
 				return (
 					<SpanTipTrigger key={tile.id} entries={[{ title: tile.name, color, meta: label }]} render={render}>
-						<span className="flex h-full flex-col justify-between overflow-hidden px-2 py-1.5">
-							<span className="hidden truncate font-mono text-[11.5px] @[65px]:block">{tile.name}</span>
+						<span className="flex h-full flex-col justify-between gap-0.5 overflow-hidden p-0.5 @[65px]:px-2 @[65px]:py-1.5">
+							<span className="min-h-0 truncate font-mono text-[9px] leading-[1.1] @max-[40px]:[writing-mode:vertical-rl] @[65px]:text-[11.5px]">
+								{tile.name}
+							</span>
 							{tile.height >= 22 && (
 								<span className="hidden truncate font-mono text-[11px] text-fg2 @[65px]:block">
 									{allocationQuantity(tile.value, data.memory)}

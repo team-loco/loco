@@ -94,7 +94,10 @@ export function AgentVersion({ cluster, apiVersion }: { cluster: Cluster; apiVer
 function columns(
 	apiVersion: string,
 	canChange: boolean,
-	freshness: { byCluster: ReadonlyMap<string, ClusterFreshness>; error: ConnectError | null },
+	freshness: {
+		byCluster: ReadonlyMap<string, ClusterFreshness>;
+		error: ConnectError | null;
+	},
 ): DataColumn<ClusterRow>[] {
 	return [
 		{
@@ -115,8 +118,8 @@ function columns(
 		{
 			id: "headroom",
 			header: "Capacity",
-			size: 225,
-			minSize: 180,
+			size: 270,
+			minSize: 220,
 			cell: ({ row: { original: r } }) => <CapacityCell capacity={r.cluster.capacity} />,
 		},
 		{
@@ -189,7 +192,10 @@ export function ClusterTable({
 	const freshness = useTelemetryFreshness();
 	const byCluster = new Map((freshness.data?.clusters ?? []).map((c) => [c.clusterId, c]));
 	const table = useDataTable("system-clusters", {
-		columns: columns(apiVersion, canChange, { byCluster, error: freshness.error }),
+		columns: columns(apiVersion, canChange, {
+			byCluster,
+			error: freshness.error,
+		}),
 		data: rows,
 		getRowId: (r) => r.cluster.id,
 	});

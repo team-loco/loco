@@ -6,8 +6,6 @@ import { Page, PageHeader, PageLoading, Section } from "@/components/design/Page
 import { pluralize } from "@/lib/format";
 import { regionGroups } from "@/lib/system";
 
-import { Capacity } from "./Capacity";
-import { availableCapacity, runsApps } from "./capacity-model";
 import { ClusterTable } from "./ClusterTable";
 import { useFleet } from "./shared";
 
@@ -18,9 +16,6 @@ export function SystemOverview() {
 		return <ErrorCard error={fleet.error} fallbackMessage="Failed to load the clusters" minHeight="min-h-48" />;
 	}
 	const groups = regionGroups(fleet.clusters.filter((c) => c.removedAt === undefined));
-	const headroom = availableCapacity(fleet.clusters);
-	const appClusters = fleet.clusters.filter(runsApps);
-	const activeClusters = appClusters.filter((cluster) => cluster.isActive && cluster.removedAt === undefined).length;
 	return (
 		<Page>
 			<PageHeader title="Overview" />
@@ -30,9 +25,6 @@ export function SystemOverview() {
 				</Section>
 			) : (
 				<>
-					<Section title="Capacity" meta={`${headroom.included}/${activeClusters} app clusters`}>
-						<Capacity capacity={headroom.capacity} reportLabel="Oldest report" />
-					</Section>
 					{groups.map((group) => (
 						<Section
 							key={group.region}
