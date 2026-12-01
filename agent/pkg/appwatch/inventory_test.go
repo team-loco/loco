@@ -197,25 +197,22 @@ func TestInventoryListsAllPages(t *testing.T) {
 				}
 				return nil
 			})
+			wantRequests := int32(3)
 			if expired {
-				if !apierrors.IsResourceExpired(err) || sent || requests.Load() != 2 {
-					t.Fatalf(
-						"error = %v, sent = %v, requests = %d; want expired snapshot, no send, two pages",
-						err,
-						sent,
-						requests.Load(),
-					)
+				wantRequests = 2
+			}
+			if got := requests.Load(); got != wantRequests {
+				t.Fatalf("page requests = %d, want %d", got, wantRequests)
+			}
+			if expired {
+				if !apierrors.IsResourceExpired(err) || sent {
+					t.Fatalf("error = %v, sent = %v; want expired snapshot without sending", err, sent)
 				}
 				t.Log("expired page 2: no inventory sent")
 				return
 			}
-			if err != nil || !sent || requests.Load() != 3 {
-				t.Fatalf(
-					"error = %v, sent = %v, requests = %d; want complete inventory and three pages",
-					err,
-					sent,
-					requests.Load(),
-				)
+			if err != nil || !sent {
+				t.Fatalf("error = %v, sent = %v; want complete inventory", err, sent)
 			}
 			t.Log("three pages: all 1001 placements and Secret references preserved")
 		})
