@@ -14,6 +14,7 @@ import {
 	inResourcesSection,
 	newResourcePath,
 	resourcePath,
+	switchWorkspacePath,
 	withEnv,
 } from "./routes";
 
@@ -97,4 +98,11 @@ test("running builds keep a relative window so their logs can stream", () => {
 		"https://loco.test",
 	);
 	expect(toWindow(createLoader(WINDOW_PARSERS)(url), DAY_MS)).toEqual({ kind: "relative", spanMs: DAY_MS });
+});
+
+test("switching workspace keeps the audit log and drops the old workspace's scope", () => {
+	expect(switchWorkspacePath("/org/o1/audit", "?q=hi&res=r1&env=e1&event=x&before=AAAA&range=30d", "o1", "w2")).toBe(
+		"/org/o1/audit?q=hi&range=30d",
+	);
+	expect(switchWorkspacePath("/org/o1/audit", "?q=hi", "o2", "w2")).toBe("/org/o2/wks/w2");
 });

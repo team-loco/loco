@@ -824,6 +824,11 @@ VALUES('workspace.created','{org}','{shared}','system','none',jsonb_build_object
         first["workspaceId"] == sibling
         and first["resourceId"] == state["audit"]["inventory"]
     ), first
+    # Switching the navbar workspace keeps the audit log and reads the new workspace, without the old one's resource.
+    page.get_by_title("Switch workspace", exact=True).click()
+    with expect_rpc(page, "ListAudit", lambda body: body.get("workspaceId") == shared):
+        page.get_by_role("menuitem", name="shared", exact=True).click()
+    expect(page).to_have_url(re.compile(re.escape(audit_path) + r"$"))
     assert not errors, errors
     context.close()
 

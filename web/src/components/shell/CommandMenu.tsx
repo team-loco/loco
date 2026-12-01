@@ -44,7 +44,8 @@ import { Kbd } from "@/components/design/Kbd";
 import { resourceStatusStyle } from "@/components/design/StatusBadge";
 import { StatusGlyph } from "@/components/design/StatusGlyph";
 import { ModeIcon } from "@/components/design/ThemePreview";
-import { useOrgWorkspace } from "@/context/ContextProvider";
+import { useOrgWorkspace, WORKSPACE_STORAGE_KEY } from "@/context/ContextProvider";
+import { writeStorage } from "@/lib/storage";
 import { useCopy } from "@/hooks/useCopy";
 import { useEnvironments } from "@/hooks/useEnvironment";
 import { scopeLevel, useMyScopes } from "@/hooks/useMyScopes";
@@ -471,6 +472,7 @@ function useWorkspaceItems(query: string): PaletteItem[] {
 			meta: w.orgName,
 			icon: <LayersIcon />,
 			run: () => {
+				writeStorage(WORKSPACE_STORAGE_KEY, w.id);
 				void navigate(switchWorkspacePath(pathname, search, w.orgId, w.id));
 			},
 		}));

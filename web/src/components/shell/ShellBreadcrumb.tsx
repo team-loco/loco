@@ -25,7 +25,8 @@ import {
 	DropdownMenuSeparator,
 	DropdownMenuTrigger,
 } from "@/components/design/DropdownMenu";
-import { useOrgWorkspace } from "@/context/ContextProvider";
+import { useOrgWorkspace, WORKSPACE_STORAGE_KEY } from "@/context/ContextProvider";
+import { writeStorage } from "@/lib/storage";
 import { useEnvironments } from "@/hooks/useEnvironment";
 import { useMyScopes } from "@/hooks/useMyScopes";
 import { useWorkspace } from "@/hooks/useWorkspace";
@@ -156,7 +157,9 @@ function WorkspaceSwitcher({
 							<DropdownMenuItem
 								key={w.id}
 								onClick={() => {
-									if (w.id !== activeWorkspaceId) void navigate(switchWorkspacePath(pathname, search, org.id, w.id));
+									if (w.id === activeWorkspaceId) return;
+									writeStorage(WORKSPACE_STORAGE_KEY, w.id);
+									void navigate(switchWorkspacePath(pathname, search, org.id, w.id));
 								}}
 							>
 								<span className="flex-1 truncate">{w.name}</span>

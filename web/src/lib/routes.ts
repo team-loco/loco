@@ -14,8 +14,17 @@ export function workspacePath(orgId: string, workspaceId: string, sub = ""): str
 export const WORKSPACE_ROUTE = "/org/:orgId/wks/:workspaceId/*";
 
 const serializeEnv = createSerializer({ env: parseAsString });
+const serializeAuditScope = createSerializer({
+	res: parseAsString,
+	env: parseAsString,
+	event: parseAsString,
+	before: parseAsString,
+});
 
+/** Where switching to a workspace leads; the audit log stays, without the old workspace's resource, environment, open event and pages. */
 export function switchWorkspacePath(pathname: string, search: string, orgId: string, workspaceId: string): string {
+	if (pathname === auditPath(orgId))
+		return `${pathname}${serializeAuditScope(search, { res: null, env: null, event: null, before: null })}`;
 	const rest = matchPath(WORKSPACE_ROUTE, pathname)?.params["*"] ?? "";
 	if (rest === "" || rest.startsWith("resource/")) return workspacePath(orgId, workspaceId);
 	return `${workspacePath(orgId, workspaceId, rest)}${serializeEnv(search, { env: null })}`;
