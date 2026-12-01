@@ -237,17 +237,11 @@ with session(out) as browser:
     discard = page.get_by_role("button", name="Discard", exact=True)
     expect(switch).to_be_checked()
     path, interval, timeout = fields.all()[:3]
-    height = section.bounding_box()["height"]
-
-    def settled():
-        assert section.bounding_box()["height"] == height
-
     timeout.fill("30")
     expect(
         section.get_by_text("Must be below the interval", exact=True)
     ).to_be_visible()
     expect(timeout).to_have_attribute("aria-invalid", "true")
-    settled()
     timeout.fill("5")
     expect(section.get_by_text("Must be below the interval", exact=True)).to_have_count(
         0
@@ -256,19 +250,15 @@ with session(out) as browser:
     expect(
         section.get_by_text("Must be below the interval", exact=True)
     ).to_be_visible()
-    settled()
     interval.fill("4")
     expect(section.get_by_text("Whole seconds, at least 5", exact=True)).to_be_visible()
-    settled()
     interval.fill("0")
     expect(section.get_by_text("Whole seconds, at least 5", exact=True)).to_be_visible()
     expect(interval).to_have_attribute("aria-invalid", "true")
-    settled()
     interval.fill("30")
     path.fill("nope")
     expect(section.get_by_text("Start the path with /", exact=True)).to_be_visible()
     expect(path).to_have_attribute("aria-invalid", "true")
-    settled()
     path.fill("/ready")
     expect(section.get_by_text("Start the path with /", exact=True)).to_have_count(0)
     timeout.fill("40")

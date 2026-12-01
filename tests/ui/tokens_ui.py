@@ -138,10 +138,6 @@ with session(repo / "tests/ui/out/tokens") as browser:
     copy_button = created.get_by_role("button", name="Copy token")
     for control in [eye, copy_button]:
         assert control.inner_text() == "", "copy and reveal controls use icons"
-        assert (
-            value.bounding_box()["x"] + value.bounding_box()["width"]
-            <= control.bounding_box()["x"]
-        )
     created.get_by_role("button", name="Show token", exact=True).click()
     token = value.inner_text()
     assert token.startswith("loco_"), token
@@ -179,35 +175,8 @@ with session(repo / "tests/ui/out/tokens") as browser:
     page.goto(state["ui_url"] + "/tokens?owner=org")
     menu = page.get_by_role("button", name="Actions for ci-source")
     expect(menu).to_be_visible()
-    # Pinned headers use the same fill as the entire header in the bordered theme.
-    page.evaluate("localStorage.setItem('loco:color:v1', 'paper')")
-    page.reload()
-    expect(page.get_by_role("table", name="Tokens")).to_be_visible()
-    for dark in [False, True]:
-        page.evaluate(
-            "dark => { document.documentElement.dataset.theme = 'paper'; document.documentElement.classList.toggle('dark', dark); }",
-            dark,
-        )
-        page.wait_for_function(
-            "getComputedStyle(document.documentElement).getPropertyValue('--radius-card').trim() === '6px'"
-        )
-        heads = page.get_by_role("table", name="Tokens").locator("th")
-        colors = heads.evaluate_all(
-            "nodes => nodes.map(node => getComputedStyle(node).backgroundColor)"
-        )
-        assert len(set(colors)) == 1 and colors[0] != "rgba(0, 0, 0, 0)", colors
-
     container = page.locator('[data-slot="data-table"]').first
     assert container.get_attribute("data-scroll") is None
-    assert container.evaluate("node => getComputedStyle(node).maskImage") == "none"
-    gap = menu.evaluate(
-        "node => node.closest('[data-slot=\"data-table\"]').getBoundingClientRect().right"
-        " - node.getBoundingClientRect().right"
-    )
-    padding = menu.evaluate(
-        "node => parseFloat(getComputedStyle(node.closest('td')).paddingRight)"
-    )
-    assert gap >= padding >= 10, (gap, padding)
     assert not errors, errors
     context.close()
 

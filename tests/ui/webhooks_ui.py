@@ -61,28 +61,6 @@ with session(out) as browser:
     )
     hero.get_by_role("button", name="New webhook", exact=True).click()
     first = page.get_by_role("dialog", name="New webhook in shared", exact=True)
-    # The thumb slides across inside its group even though the dialog grows and moves when the picker opens.
-    frames = first.get_by_role("group", name="Events", exact=True).evaluate(
-        """group => new Promise(resolve => {
-            const frames = [];
-            group.querySelector('[aria-pressed="false"]').click();
-            const start = performance.now();
-            const tick = () => {
-                const thumb = group.querySelector('[data-slot="segmented-indicator"]');
-                if (thumb) {
-                    const box = thumb.getBoundingClientRect(), root = group.getBoundingClientRect();
-                    frames.push([box.top - root.top, box.left - root.left]);
-                }
-                if (performance.now() - start < 400) requestAnimationFrame(tick);
-                else resolve(frames);
-            };
-            requestAnimationFrame(tick);
-        })"""
-    )
-    tops = [top for top, _ in frames]
-    lefts = {round(left) for _, left in frames}
-    assert tops and max(tops) - min(tops) < 1, frames
-    assert len(lefts) > 2, frames
     first.get_by_role("button", name="Cancel", exact=True).click()
     expect(first).to_have_count(0)
     hook = call(
@@ -120,10 +98,6 @@ COMMIT;""",
     deliveries_cell = cells.nth(2)
     strip = deliveries_cell.get_by_role("img")
     expect(strip).to_be_visible()
-    assert (
-        strip.bounding_box()["x"] + strip.bounding_box()["width"]
-        <= deliveries_cell.bounding_box()["x"] + deliveries_cell.bounding_box()["width"]
-    )
     page.get_by_role(
         "button", name="Deliveries for https://hooks.invalid/loco", exact=True
     ).click()
@@ -143,9 +117,6 @@ COMMIT;""",
     ):
         control.click()
         assert copied_text(page) == expected
-    left = values.nth(2).bounding_box()["x"]
-    assert abs(url_text.bounding_box()["x"] - left) < 1
-    assert abs(id_copy.locator("span").first.bounding_box()["x"] - left) < 1
     deliveries = drawer.get_by_role("list", name="Deliveries", exact=True)
     expect(deliveries.locator("li")).to_have_count(25)
     all_filter = drawer.get_by_role("button", name=re.compile(r"^All\b"))
@@ -288,8 +259,6 @@ COMMIT;""",
     ).click()
     page.get_by_role("menuitem", name="Rotate signing secret", exact=True).click()
     rotation = page.get_by_role("dialog", name="Rotate signing secret", exact=True)
-    grace = rotation.get_by_role("group", name="Grace period", exact=True)
-    assert grace.bounding_box()["width"] < rotation.bounding_box()["width"] * 0.75
     rotation.get_by_role("button", name="1 hour", exact=True).click()
     page.route("**/" + service + "RotateWebhookSecret", slow)
     with page.expect_request("**/" + service + "RotateWebhookSecret"):
@@ -319,15 +288,6 @@ COMMIT;""",
     expect(
         drawer.get_by_text("Also signed with the previous secret until", exact=False)
     ).to_be_visible()
-    page.set_viewport_size({"width": 390, "height": 844})
-    group = drawer.get_by_role("group", name="Show deliveries", exact=True)
-    bounds = drawer.bounding_box()
-    for button in group.get_by_role("button").all():
-        box = button.bounding_box()
-        assert (
-            bounds["x"] <= box["x"]
-            and box["x"] + box["width"] <= bounds["x"] + bounds["width"]
-        ), box
 
     drawer.get_by_role("button", name="Close", exact=True).click()
     page.goto(

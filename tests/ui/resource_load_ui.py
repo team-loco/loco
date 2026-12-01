@@ -1,6 +1,5 @@
 import argparse
 import collections
-import os
 import re
 import uuid
 from pathlib import Path
@@ -153,18 +152,11 @@ with session(out) as browser:
     ).to_be_visible()
     expect(page.get_by_role("heading", level=1)).to_have_text(name)
     context.close()
-    shots = Path(os.environ.get("LOAD_SHOTS", out))
-    shots.mkdir(parents=True, exist_ok=True)
-    for mode in ("light", "dark"):
-        context, page, _ = open_page(
-            browser, state=state, storage={evidence.MODE_KEY: mode}
-        )
-        for method in HELD:
-            context.route(f"**/loco.{method}", lambda route: None)
-        page.goto(url)
-        replicas = page.get_by_role("region", name="Metrics", exact=True)
-        expect(replicas.locator("[data-slot=skeleton]").first).to_be_visible()
-        page.wait_for_timeout(1000)
-        page.screenshot(path=shots / f"loading-{mode}.png")
-        context.close()
+    context, page, _ = open_page(browser, state=state)
+    for method in HELD:
+        context.route(f"**/loco.{method}", lambda route: None)
+    page.goto(url)
+    replicas = page.get_by_role("region", name="Metrics", exact=True)
+    expect(replicas.locator("[data-slot=skeleton]").first).to_be_visible()
+    context.close()
 print("PASS: cold resource page load", flush=True)

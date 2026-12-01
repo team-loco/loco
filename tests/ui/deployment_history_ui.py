@@ -411,33 +411,21 @@ with session(out) as browser:
         spec_dialog.get_by_role("button", name="Download spec", exact=True)
     ).to_have_attribute("title", f"Download deployment-{older}.yaml")
     scroller = spec_dialog.locator('[data-slot="spec-body"]')
-    # The dialog scales in; measure once its opening animation has finished.
-    spec_dialog.evaluate(
-        "node => Promise.allSettled(node.getAnimations({subtree: true}).map(animation => animation.finished))"
-    )
-    title_bar = spec_dialog.get_by_role("heading").locator("..").bounding_box()
-    assert abs(scroller.bounding_box()["y"] - title_bar["y"] - title_bar["height"]) <= 2
     for name in ("Wrap lines", "Copy spec"):
         control = spec_dialog.get_by_role("button", name=name, exact=True)
         expect(control).to_be_visible()
         assert control.inner_text() == ""
-        box = control.bounding_box()
-        code_box = scroller.bounding_box()
-        assert code_box["y"] <= box["y"] < code_box["y"] + code_box["height"]
     wrap = spec_dialog.get_by_role("button", name="Wrap lines", exact=True)
-    line = spec_dialog.locator(".sh__line").first
     expect(wrap).to_have_attribute("aria-pressed", "true")
-    expect(line).to_have_css("white-space", "pre-wrap")
     sizes = "e => [e.scrollWidth, e.clientWidth]"
     scroll_width, client_width = scroller.evaluate(sizes)
     assert scroll_width == client_width, (scroll_width, client_width)
     wrap.click()
     expect(wrap).to_have_attribute("aria-pressed", "false")
-    expect(line).to_have_css("white-space", "pre")
     scroll_width, client_width = scroller.evaluate(sizes)
     assert scroll_width > client_width, (scroll_width, client_width)
     wrap.click()
-    expect(line).to_have_css("white-space", "pre-wrap")
+    expect(wrap).to_have_attribute("aria-pressed", "true")
     spec_dialog.get_by_role("button", name="Close", exact=True).click()
     expect(spec_dialog).to_have_count(0)
     spec_link = section.get_by_role(

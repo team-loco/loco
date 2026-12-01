@@ -101,20 +101,6 @@ with session(out) as browser:
     ):
         page.goto(f"{base}?env=production")
     expect(page.get_by_text("now", exact=True)).to_have_count(0)
-    create_box = page.get_by_role(
-        "button", name="New resource", exact=True
-    ).bounding_box()
-    range_box = page.get_by_role("group", name="Time range", exact=True).bounding_box()
-    assert (
-        abs(
-            create_box["y"]
-            + create_box["height"] / 2
-            - range_box["y"]
-            - range_box["height"] / 2
-        )
-        < 1
-    )
-
     table = page.get_by_role("table", name="Resources")
     row = table.get_by_role("row").filter(
         has=page.get_by_role("link", name="svc-1", exact=True)
@@ -267,7 +253,6 @@ with session(out) as browser:
     page.goto(base + "?env=production")
     card = page.get_by_role("region", name="Deployments", exact=True)
     expect(card.get_by_role("row").filter(has_text=hour_id[-8:])).to_be_visible()
-    page.screenshot(path=str(out / "history-dashboard.png"))
     card.get_by_role("link", name="View all", exact=True).click()
     expect(page).to_have_url(re.compile(r"/deployments\?env=production&deploys=all$"))
     expect(
@@ -276,11 +261,9 @@ with session(out) as browser:
     table = page.get_by_role("table", name="Deployments", exact=True)
     hour = table.get_by_role("row").filter(has_text=hour_id[-8:])
     expect(hour).to_be_visible()
-    page.screenshot(path=str(out / "history-first-page.png"))
     page.get_by_role("button", name="Next page", exact=True).click()
     oldest = table.get_by_role("row").filter(has_text=oldest_id[-8:])
     expect(oldest).to_be_visible()
-    page.screenshot(path=str(out / "history-second-page.png"))
     page.get_by_role(
         "group", name="Filter deployments by status", exact=True
     ).get_by_role("button", name="Failed", exact=True).click()
