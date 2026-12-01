@@ -47,6 +47,9 @@ const (
 	// ClusterAdminServiceListOrgTelemetryStorageProcedure is the procedure name of the
 	// ClusterAdminService's ListOrgTelemetryStorage RPC.
 	ClusterAdminServiceListOrgTelemetryStorageProcedure = "/loco.cluster.v1.ClusterAdminService/ListOrgTelemetryStorage"
+	// ClusterAdminServiceListCollectorFreshnessProcedure is the procedure name of the
+	// ClusterAdminService's ListCollectorFreshness RPC.
+	ClusterAdminServiceListCollectorFreshnessProcedure = "/loco.cluster.v1.ClusterAdminService/ListCollectorFreshness"
 	// ClusterAdminServiceGetNodeAllocationsProcedure is the procedure name of the ClusterAdminService's
 	// GetNodeAllocations RPC.
 	ClusterAdminServiceGetNodeAllocationsProcedure = "/loco.cluster.v1.ClusterAdminService/GetNodeAllocations"
@@ -120,6 +123,13 @@ var (
 			Procedure:  ClusterAdminServiceListOrgTelemetryStorageProcedure,
 		}
 	})
+	clusterAdminServiceListCollectorFreshnessSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_loco_cluster_v1_cluster_proto.Services().ByName("ClusterAdminService").Methods().ByName("ListCollectorFreshness"),
+			Procedure:  ClusterAdminServiceListCollectorFreshnessProcedure,
+		}
+	})
 	clusterAdminServiceGetNodeAllocationsSpec = sync.OnceValue(func() connect.Spec {
 		return connect.Spec{
 			StreamType: connect.StreamTypeUnary,
@@ -175,6 +185,8 @@ type ClusterAdminServiceClient interface {
 	ListTelemetryFreshness(context.Context, *v1.ListTelemetryFreshnessRequest) (*v1.ListTelemetryFreshnessResponse, error)
 	// Lists the organizations whose logs, metrics and traces take the most ClickHouse disk, largest first.
 	ListOrgTelemetryStorage(context.Context, *v1.ListOrgTelemetryStorageRequest) (*v1.ListOrgTelemetryStorageResponse, error)
+	// Counts the reporting, stale and missing collectors of the control plane and every cluster not removed.
+	ListCollectorFreshness(context.Context, *v1.ListCollectorFreshnessRequest) (*v1.ListCollectorFreshnessResponse, error)
 	GetNodeAllocations(context.Context, *v1.GetNodeAllocationsRequest) (*v1.GetNodeAllocationsResponse, error)
 	ListWorkspaceAllocations(context.Context, *v1.ListWorkspaceAllocationsRequest) (*v1.ListWorkspaceAllocationsResponse, error)
 	PauseCluster(context.Context, *v1.PauseClusterRequest) (*v1.PauseClusterResponse, error)
@@ -201,6 +213,8 @@ type ClusterAdminServiceHandler interface {
 	ListTelemetryFreshness(context.Context, *v1.ListTelemetryFreshnessRequest) (*v1.ListTelemetryFreshnessResponse, error)
 	// Lists the organizations whose logs, metrics and traces take the most ClickHouse disk, largest first.
 	ListOrgTelemetryStorage(context.Context, *v1.ListOrgTelemetryStorageRequest) (*v1.ListOrgTelemetryStorageResponse, error)
+	// Counts the reporting, stale and missing collectors of the control plane and every cluster not removed.
+	ListCollectorFreshness(context.Context, *v1.ListCollectorFreshnessRequest) (*v1.ListCollectorFreshnessResponse, error)
 	GetNodeAllocations(context.Context, *v1.GetNodeAllocationsRequest) (*v1.GetNodeAllocationsResponse, error)
 	ListWorkspaceAllocations(context.Context, *v1.ListWorkspaceAllocationsRequest) (*v1.ListWorkspaceAllocationsResponse, error)
 	PauseCluster(context.Context, *v1.PauseClusterRequest) (*v1.PauseClusterResponse, error)
@@ -221,6 +235,7 @@ func RegisterClusterAdminServiceHandler(server *connect.Server, svc ClusterAdmin
 		connect.Method{Spec: clusterAdminServiceListClusterNodesSpec(), Handler: adapter.listClusterNodes},
 		connect.Method{Spec: clusterAdminServiceListTelemetryFreshnessSpec(), Handler: adapter.listTelemetryFreshness},
 		connect.Method{Spec: clusterAdminServiceListOrgTelemetryStorageSpec(), Handler: adapter.listOrgTelemetryStorage},
+		connect.Method{Spec: clusterAdminServiceListCollectorFreshnessSpec(), Handler: adapter.listCollectorFreshness},
 		connect.Method{Spec: clusterAdminServiceGetNodeAllocationsSpec(), Handler: adapter.getNodeAllocations},
 		connect.Method{Spec: clusterAdminServiceListWorkspaceAllocationsSpec(), Handler: adapter.listWorkspaceAllocations},
 		connect.Method{Spec: clusterAdminServicePauseClusterSpec(), Handler: adapter.pauseCluster},
@@ -259,6 +274,10 @@ func (UnimplementedClusterAdminServiceHandler) ListTelemetryFreshness(context.Co
 
 func (UnimplementedClusterAdminServiceHandler) ListOrgTelemetryStorage(context.Context, *v1.ListOrgTelemetryStorageRequest) (*v1.ListOrgTelemetryStorageResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "loco.cluster.v1.ClusterAdminService.ListOrgTelemetryStorage is not implemented")
+}
+
+func (UnimplementedClusterAdminServiceHandler) ListCollectorFreshness(context.Context, *v1.ListCollectorFreshnessRequest) (*v1.ListCollectorFreshnessResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "loco.cluster.v1.ClusterAdminService.ListCollectorFreshness is not implemented")
 }
 
 func (UnimplementedClusterAdminServiceHandler) GetNodeAllocations(context.Context, *v1.GetNodeAllocationsRequest) (*v1.GetNodeAllocationsResponse, error) {
@@ -340,6 +359,14 @@ func (c *clusterAdminServiceClient) ListTelemetryFreshness(ctx context.Context, 
 func (c *clusterAdminServiceClient) ListOrgTelemetryStorage(ctx context.Context, req *v1.ListOrgTelemetryStorageRequest) (*v1.ListOrgTelemetryStorageResponse, error) {
 	var res v1.ListOrgTelemetryStorageResponse
 	if err := c.client.CallUnary(ctx, clusterAdminServiceListOrgTelemetryStorageSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *clusterAdminServiceClient) ListCollectorFreshness(ctx context.Context, req *v1.ListCollectorFreshnessRequest) (*v1.ListCollectorFreshnessResponse, error) {
+	var res v1.ListCollectorFreshnessResponse
+	if err := c.client.CallUnary(ctx, clusterAdminServiceListCollectorFreshnessSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
@@ -473,6 +500,18 @@ func (h clusterAdminServiceHandler) listOrgTelemetryStorage(ctx context.Context,
 		return err
 	}
 	res, err := h.svc.ListOrgTelemetryStorage(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h clusterAdminServiceHandler) listCollectorFreshness(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.ListCollectorFreshnessRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.ListCollectorFreshness(ctx, &req)
 	if err != nil {
 		return err
 	}

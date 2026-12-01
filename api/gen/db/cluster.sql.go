@@ -622,6 +622,41 @@ func (q *Queries) ListClusterWorkloads(ctx context.Context, clusterID uuid.UUID)
 	return items, nil
 }
 
+const listReportedNodes = `-- name: ListReportedNodes :many
+SELECT h.cluster_id, (node->>'name')::text AS name,
+       COALESCE((node->>'readySince')::timestamptz, 'epoch')::timestamptz AS ready_since
+FROM cluster_heartbeats h
+CROSS JOIN LATERAL jsonb_array_elements(h.capacity_nodes) AS node
+WHERE h.cluster_id = ANY($1::uuid[])
+`
+
+type ListReportedNodesRow struct {
+	ClusterID  uuid.UUID `json:"clusterId"`
+	Name       string    `json:"name"`
+	ReadySince time.Time `json:"readySince"`
+}
+
+// The nodes the clusters' agents listed in their latest capacity reports, and when each last became Ready.
+func (q *Queries) ListReportedNodes(ctx context.Context, clusterIds []uuid.UUID) ([]ListReportedNodesRow, error) {
+	rows, err := q.db.Query(ctx, listReportedNodes, clusterIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListReportedNodesRow
+	for rows.Next() {
+		var i ListReportedNodesRow
+		if err := rows.Scan(&i.ClusterID, &i.Name, &i.ReadySince); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockAssignableCluster = `-- name: LockAssignableCluster :one
 SELECT id, role, platforms FROM clusters
 WHERE id = $1 AND is_active = true AND removed_at IS NULL FOR SHARE

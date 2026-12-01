@@ -265,3 +265,11 @@ JOIN deployments d ON d.id = dp.deployment_id
 WHERE dp.cluster_id = sqlc.arg(cluster_id) AND dp.admitted_replicas > 0
   AND dp.status NOT IN ('canceled', 'superseded', 'failed')
   AND (dp.placed_at IS NULL OR dp.placed_at > sqlc.arg(reported_at)::timestamptz);
+
+-- name: ListReportedNodes :many
+-- The nodes the clusters' agents listed in their latest capacity reports, and when each last became Ready.
+SELECT h.cluster_id, (node->>'name')::text AS name,
+       COALESCE((node->>'readySince')::timestamptz, 'epoch')::timestamptz AS ready_since
+FROM cluster_heartbeats h
+CROSS JOIN LATERAL jsonb_array_elements(h.capacity_nodes) AS node
+WHERE h.cluster_id = ANY(sqlc.arg(cluster_ids)::uuid[]);

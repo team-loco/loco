@@ -44,6 +44,13 @@ export const listTelemetryFreshness = ClusterAdminService.method.listTelemetryFr
 export const listOrgTelemetryStorage = ClusterAdminService.method.listOrgTelemetryStorage;
 
 /**
+ * Counts the reporting, stale and missing collectors of the control plane and every cluster not removed.
+ *
+ * @generated from rpc loco.cluster.v1.ClusterAdminService.ListCollectorFreshness
+ */
+export const listCollectorFreshness = ClusterAdminService.method.listCollectorFreshness;
+
+/**
  * @generated from rpc loco.cluster.v1.ClusterAdminService.GetNodeAllocations
  */
 export const getNodeAllocations = ClusterAdminService.method.getNodeAllocations;

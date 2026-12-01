@@ -1,24 +1,30 @@
 import type { ConnectError } from "@connectrpc/connect";
-import type { ClusterFreshness } from "@gen/loco/cluster/v1/cluster_pb";
+import { useQuery } from "@connectrpc/connect-query";
+import { listCollectorFreshness } from "@gen/loco/cluster/v1/cluster-ClusterAdminService_connectquery";
+import type { ClusterFreshness, CollectorFreshness } from "@gen/loco/cluster/v1/cluster_pb";
 
 import { ErrorCard } from "@/components/ErrorCard";
+import { Badge } from "@/components/design/Badge";
 import { CellText, DataTable, useDataTable, type DataColumn } from "@/components/design/DataTable";
+import { getErrorMessage } from "@/lib/error-handler";
 import { maybeTsMs } from "@/lib/time";
 
 import { LastTelemetry } from "../system/ClusterTable";
-import { useTelemetryFreshness } from "../system/useTelemetryFreshness";
+import { POLL_MS, useTelemetryFreshness } from "../system/useTelemetryFreshness";
 
 interface FreshnessRow {
 	cluster: ClusterFreshness;
 	name: string;
 	error: ConnectError | null;
+	collectors: CollectorFreshness | undefined;
+	collectorError: ConnectError | null;
 }
 
 const columns: DataColumn<FreshnessRow>[] = [
 	{
 		id: "cluster",
 		header: "Cluster",
-		size: 240,
+		size: 200,
 		minSize: 120,
 		meta: { primary: true },
 		cell: ({ row: { original: r } }) => <CellText text={r.name} />,
@@ -26,12 +32,63 @@ const columns: DataColumn<FreshnessRow>[] = [
 	{
 		id: "received",
 		header: "Last telemetry",
-		size: 240,
-		minSize: 150,
-		meta: { grow: true },
+		size: 160,
+		minSize: 120,
 		cell: ({ row: { original: r } }) => <LastTelemetry freshness={r.cluster} error={r.error} />,
 	},
+	{
+		id: "collectors",
+		header: "Collectors",
+		size: 200,
+		minSize: 140,
+		cell: ({ row: { original: r } }) => <CollectorCounts row={r} />,
+	},
+	{
+		id: "quiet",
+		header: "Not reporting",
+		size: 280,
+		minSize: 160,
+		meta: { grow: true },
+		cell: ({ row: { original: r } }) => <CellText text={quietNames(r.collectors)} />,
+	},
 ];
+
+/** How many of a cluster's collectors reported, with how many are stale or missing from a node. */
+function CollectorCounts({ row }: { row: FreshnessRow }) {
+	if (row.collectorError !== null) {
+		return (
+			<span className="text-bad-fg" title={getErrorMessage(row.collectorError)}>
+				Unavailable
+			</span>
+		);
+	}
+	const freshness = row.collectors;
+	if (freshness === undefined || row.cluster.lastReceivedAt === undefined) return <span className="text-fg3">—</span>;
+	return (
+		<span className="flex min-w-0 items-center gap-2">
+			<span className="text-[13px]">{freshness.collectorsReporting} reporting</span>
+			{freshness.staleCollectorCount > 0 && (
+				<Badge tone="warn" size="sm">
+					{freshness.staleCollectorCount} stale
+				</Badge>
+			)}
+			{freshness.missingNodeCount > 0 && (
+				<Badge tone="bad" size="sm">
+					{freshness.missingNodeCount} missing
+				</Badge>
+			)}
+		</span>
+	);
+}
+
+/** The stale collectors and the nodes missing a node collector, with a count of those the API leaves unnamed. */
+function quietNames(freshness: CollectorFreshness | undefined): string {
+	if (freshness === undefined) return "—";
+	const names = [...freshness.staleCollectors, ...freshness.missingNodes.map((node) => `node collector on ${node}`)];
+	const unnamed = freshness.staleCollectorCount + freshness.missingNodeCount - names.length;
+	if (names.length === 0) return "—";
+	return unnamed > 0 ? `${names.join(", ")} and ${unnamed} more` : names.join(", ");
+}
 
 /** Milliseconds of a time, or 0 for none, so clusters that sent nothing sort first. */
 const at = (ts: Parameters<typeof maybeTsMs>[0]) => maybeTsMs(ts) ?? 0;
@@ -45,9 +102,17 @@ export function TelemetryFreshness({
 	nameOf: (clusterId: string) => string;
 }) {
 	const freshness = useTelemetryFreshness();
+	const collectors = useQuery(listCollectorFreshness, {}, { refetchInterval: POLL_MS });
+	const byCluster = new Map((collectors.data?.clusters ?? []).map((c) => [c.clusterId, c]));
 	const rows = (freshness.data?.clusters ?? [])
 		.filter((c) => keep(c.clusterId))
-		.map((cluster) => ({ cluster, name: nameOf(cluster.clusterId), error: freshness.error }))
+		.map((cluster) => ({
+			cluster,
+			name: nameOf(cluster.clusterId),
+			error: freshness.error,
+			collectors: byCluster.get(cluster.clusterId),
+			collectorError: collectors.data === undefined ? collectors.error : null,
+		}))
 		.toSorted((a, b) => at(a.cluster.lastReceivedAt) - at(b.cluster.lastReceivedAt) || a.name.localeCompare(b.name));
 	const table = useDataTable("system-telemetry-freshness", {
 		columns,

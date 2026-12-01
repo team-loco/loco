@@ -2,7 +2,10 @@
 // its agent last reported for each node and the room the API admitted since.
 package capacity
 
-import "slices"
+import (
+	"slices"
+	"time"
+)
 
 // Node is the room one schedulable node had free in the cluster's latest capacity report.
 type Node struct {
@@ -11,6 +14,8 @@ type Node struct {
 	CPU      int64  `json:"cpuMillicores"`
 	Memory   int64  `json:"memoryBytes"`
 	Pods     int64  `json:"pods"`
+	// ReadySince is when the node's Ready condition last turned true.
+	ReadySince time.Time `json:"readySince"`
 }
 
 // Replica is the CPU in millicores and memory in bytes one replica requests.

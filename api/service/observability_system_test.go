@@ -261,7 +261,7 @@ func TestSystemReadersQueryMetricsByNode(t *testing.T) {
 	} {
 		resource := systemResource("loco-otel", row.cluster)
 		resource[workspaceAttribute] = row.workspace
-		resource["k8s.node.name"] = row.node
+		resource[nodeAttribute] = row.node
 		attributes := map[string]string{}
 		if row.pointNode != "" {
 			attributes[nodeKey] = row.pointNode

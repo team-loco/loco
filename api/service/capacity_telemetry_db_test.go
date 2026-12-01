@@ -523,7 +523,7 @@ func TestControlPlaneNodesListFromTheirNativeCapacity(t *testing.T) {
 			workspaceAttribute:       systemtenant.WorkspaceID,
 			retentionAttribute:       "1",
 			syncClusterIDAttr:        row.cluster,
-			"k8s.node.name":          row.node,
+			nodeAttribute:            row.node,
 			capacitymetrics.Interval: "60s",
 		}
 		if err = batch.Append(attrs, row.metric, at, row.value); err != nil {

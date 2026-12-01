@@ -92,6 +92,19 @@ async function setup(route = "/system/logs?live=0&range=6h", systemReader = true
 				],
 				unattributed: { logBytes: 500_000_000n },
 			}),
+			listCollectorFreshness: () => ({
+				clusters: [
+					{
+						clusterId: "control-plane",
+						collectorsReporting: 4,
+						staleCollectorCount: 1,
+						staleCollectors: ["cluster-collector-0"],
+						missingNodeCount: 2,
+						missingNodes: ["node-a"],
+					},
+					{ clusterId },
+				],
+			}),
 		})
 		.on(ObservabilityService, {
 			queryLogs: (request) => ({
@@ -352,7 +365,11 @@ test("cluster suggestions search names but send ingestion IDs, and clearing filt
 		expect(request.groupBy).toBe(queues.has(request.metricName) ? MetricGroup.POD : MetricGroup.CLUSTER);
 	const rows = page.getByRole("table", { name: "Telemetry by cluster", exact: true }).getByRole("row");
 	await expect.element(rows.filter({ hasText: "us-ca-1" })).toMatchTextContent(/Never/);
-	await expect.element(rows.filter({ hasText: "Control plane" })).toMatchTextContent(/just now/);
+	const controlPlane = rows.filter({ hasText: "Control plane" });
+	await expect.element(controlPlane).toMatchTextContent(/just now/);
+	await expect.element(controlPlane).toMatchTextContent(/4 reporting\s*1 stale\s*2 missing/);
+	await expect.element(controlPlane).toMatchTextContent(/cluster-collector-0, node collector on node-a and 1 more/);
+	await expect.element(rows.filter({ hasText: "us-ca-1" })).not.toMatchTextContent(/reporting/);
 	await page.getByRole("link", { name: "Traces", exact: true }).click();
 	await expect.element(page.getByRole("heading", { level: 1, name: "Traces", exact: true })).toBeVisible();
 });

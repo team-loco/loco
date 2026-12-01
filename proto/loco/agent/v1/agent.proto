@@ -384,6 +384,8 @@ message NodeRoom {
   int64 cpu_millicores_free = 3 [(buf.validate.field).int64.gte = 0];
   int64 memory_bytes_free = 4 [(buf.validate.field).int64.gte = 0];
   int32 pods_free = 5 [(buf.validate.field).int32.gte = 0];
+  // When the node's Ready condition last turned true.
+  google.protobuf.Timestamp ready_since = 6;
 }
 
 // AgentHealth reports agent and cluster health status.

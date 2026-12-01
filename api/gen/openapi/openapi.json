@@ -1990,6 +1990,68 @@
         }
       }
     },
+    "/loco.cluster.v1.ClusterAdminService/ListCollectorFreshness": {
+      "post": {
+        "tags": [
+          "loco.cluster.v1.ClusterAdminService"
+        ],
+        "summary": "ListCollectorFreshness",
+        "description": "Counts the reporting, stale and missing collectors of the control plane and every cluster not removed.",
+        "operationId": "loco.cluster.v1.ClusterAdminService.ListCollectorFreshness",
+        "parameters": [
+          {
+            "name": "Connect-Protocol-Version",
+            "in": "header",
+            "description": "Define the version of the Connect protocol",
+            "schema": {
+              "$ref": "#/components/schemas/connect-protocol-version"
+            },
+            "example": 1
+          },
+          {
+            "name": "Connect-Timeout-Ms",
+            "in": "header",
+            "description": "Define the timeout, in ms",
+            "schema": {
+              "$ref": "#/components/schemas/connect-timeout-header"
+            },
+            "example": 1000
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/loco.cluster.v1.ListCollectorFreshnessRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/connect.error"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/loco.cluster.v1.ListCollectorFreshnessResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/loco.cluster.v1.ClusterAdminService/ListOrgTelemetryStorage": {
       "post": {
         "tags": [
@@ -10608,6 +10670,11 @@
             "title": "pods_free",
             "minimum": 0,
             "format": "int32"
+          },
+          "readySince": {
+            "title": "ready_since",
+            "description": "When the node's Ready condition last turned true.",
+            "$ref": "#/components/schemas/google.protobuf.Timestamp"
           }
         },
         "title": "NodeRoom",
@@ -12681,6 +12748,53 @@
         "title": "ClusterWorkloads",
         "additionalProperties": false
       },
+      "loco.cluster.v1.CollectorFreshness": {
+        "type": "object",
+        "properties": {
+          "clusterId": {
+            "type": "string",
+            "title": "cluster_id",
+            "description": "A registered cluster's ID, or control-plane."
+          },
+          "collectorsReporting": {
+            "type": "integer",
+            "title": "collectors_reporting",
+            "format": "int32",
+            "description": "Collectors whose own metrics arrived within the last three collection intervals."
+          },
+          "staleCollectorCount": {
+            "type": "integer",
+            "title": "stale_collector_count",
+            "format": "int32",
+            "description": "Collectors seen in the window but not in the last three intervals. A node collector is left out when\n another node collector on its node reports or the agent no longer lists its node."
+          },
+          "staleCollectors": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "title": "stale_collectors",
+            "description": "Pod names of up to ten stale collectors, in name order."
+          },
+          "missingNodeCount": {
+            "type": "integer",
+            "title": "missing_node_count",
+            "format": "int32",
+            "description": "Nodes in the agent's latest node list, Ready for over three intervals, with no node collector in the window."
+          },
+          "missingNodes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "title": "missing_nodes",
+            "description": "Names of up to ten nodes missing a node collector, in name order."
+          }
+        },
+        "title": "CollectorFreshness",
+        "additionalProperties": false,
+        "description": "The collectors of one cluster that reported in the last ten of its collection intervals. Node collectors\n count once per node; every other collector counts by pod."
+      },
       "loco.cluster.v1.CreateClusterRequest": {
         "type": "object",
         "not": {
@@ -13035,6 +13149,25 @@
           }
         },
         "title": "ListClustersResponse",
+        "additionalProperties": false
+      },
+      "loco.cluster.v1.ListCollectorFreshnessRequest": {
+        "type": "object",
+        "title": "ListCollectorFreshnessRequest",
+        "additionalProperties": false
+      },
+      "loco.cluster.v1.ListCollectorFreshnessResponse": {
+        "type": "object",
+        "properties": {
+          "clusters": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/loco.cluster.v1.CollectorFreshness"
+            },
+            "title": "clusters"
+          }
+        },
+        "title": "ListCollectorFreshnessResponse",
         "additionalProperties": false
       },
       "loco.cluster.v1.ListOrgTelemetryStorageRequest": {

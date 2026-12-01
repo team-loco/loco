@@ -376,6 +376,7 @@ func reportedNodes(report *agentv1.AgentCapacity) ([]byte, error) {
 		nodes = append(nodes, capacity.Node{
 			Name: node.GetName(), Platform: node.GetPlatform(), CPU: node.GetCpuMillicoresFree(),
 			Memory: node.GetMemoryBytesFree(), Pods: int64(node.GetPodsFree()),
+			ReadySince: node.GetReadySince().AsTime(),
 		})
 	}
 	data, err := json.Marshal(nodes)

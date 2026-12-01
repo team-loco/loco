@@ -2462,8 +2462,10 @@ type NodeRoom struct {
 	CpuMillicoresFree int64                  `protobuf:"varint,3,opt,name=cpu_millicores_free,json=cpuMillicoresFree,proto3" json:"cpu_millicores_free,omitempty"`
 	MemoryBytesFree   int64                  `protobuf:"varint,4,opt,name=memory_bytes_free,json=memoryBytesFree,proto3" json:"memory_bytes_free,omitempty"`
 	PodsFree          int32                  `protobuf:"varint,5,opt,name=pods_free,json=podsFree,proto3" json:"pods_free,omitempty"`
-	unknownFields     protoimpl.UnknownFields
-	sizeCache         protoimpl.SizeCache
+	// When the node's Ready condition last turned true.
+	ReadySince    *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=ready_since,json=readySince,proto3" json:"ready_since,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *NodeRoom) Reset() {
@@ -2529,6 +2531,13 @@ func (x *NodeRoom) GetPodsFree() int32 {
 		return x.PodsFree
 	}
 	return 0
+}
+
+func (x *NodeRoom) GetReadySince() *timestamppb.Timestamp {
+	if x != nil {
+		return x.ReadySince
+	}
+	return nil
 }
 
 // AgentHealth reports agent and cluster health status.
@@ -2803,13 +2812,15 @@ const file_loco_agent_v1_agent_proto_rawDesc = "" +
 	"\fpods_running\x18\x06 \x01(\x05R\vpodsRunning\x12?\n" +
 	"\tplatforms\x18\a \x03(\tB!\xbaH\x1e\x92\x01\x1b\"\x19r\x172\x15^linux/(amd64|arm64)$R\tplatforms\x12#\n" +
 	"\rpods_assigned\x18\b \x01(\x05R\fpodsAssigned\x12-\n" +
-	"\x05nodes\x18\t \x03(\v2\x17.loco.agent.v1.NodeRoomR\x05nodes\"\xf5\x01\n" +
+	"\x05nodes\x18\t \x03(\v2\x17.loco.agent.v1.NodeRoomR\x05nodes\"\xb2\x02\n" +
 	"\bNodeRoom\x12\x1b\n" +
 	"\x04name\x18\x01 \x01(\tB\a\xbaH\x04r\x02\x10\x01R\x04name\x128\n" +
 	"\bplatform\x18\x02 \x01(\tB\x1c\xbaH\x19r\x172\x15^linux/(amd64|arm64)$R\bplatform\x127\n" +
 	"\x13cpu_millicores_free\x18\x03 \x01(\x03B\a\xbaH\x04\"\x02(\x00R\x11cpuMillicoresFree\x123\n" +
 	"\x11memory_bytes_free\x18\x04 \x01(\x03B\a\xbaH\x04\"\x02(\x00R\x0fmemoryBytesFree\x12$\n" +
-	"\tpods_free\x18\x05 \x01(\x05B\a\xbaH\x04\x1a\x02(\x00R\bpodsFree\"\x85\x01\n" +
+	"\tpods_free\x18\x05 \x01(\x05B\a\xbaH\x04\x1a\x02(\x00R\bpodsFree\x12;\n" +
+	"\vready_since\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
+	"readySince\"\x85\x01\n" +
 	"\vAgentHealth\x12-\n" +
 	"\x12kubernetes_healthy\x18\x01 \x01(\bR\x11kubernetesHealthy\x12-\n" +
 	"\x12controller_healthy\x18\x02 \x01(\bR\x11controllerHealthy\x12\x18\n" +
@@ -2941,15 +2952,16 @@ var file_loco_agent_v1_agent_proto_depIdxs = []int32{
 	31, // 49: loco.agent.v1.Heartbeat.health:type_name -> loco.agent.v1.AgentHealth
 	33, // 50: loco.agent.v1.Heartbeat.role:type_name -> loco.cluster.v1.ClusterRole
 	30, // 51: loco.agent.v1.AgentCapacity.nodes:type_name -> loco.agent.v1.NodeRoom
-	2,  // 52: loco.agent.v1.AgentService.Register:input_type -> loco.agent.v1.RegisterRequest
-	5,  // 53: loco.agent.v1.AgentService.Sync:input_type -> loco.agent.v1.SyncRequest
-	4,  // 54: loco.agent.v1.AgentService.Register:output_type -> loco.agent.v1.RegisterResponse
-	19, // 55: loco.agent.v1.AgentService.Sync:output_type -> loco.agent.v1.SyncResponse
-	54, // [54:56] is the sub-list for method output_type
-	52, // [52:54] is the sub-list for method input_type
-	52, // [52:52] is the sub-list for extension type_name
-	52, // [52:52] is the sub-list for extension extendee
-	0,  // [0:52] is the sub-list for field type_name
+	35, // 52: loco.agent.v1.NodeRoom.ready_since:type_name -> google.protobuf.Timestamp
+	2,  // 53: loco.agent.v1.AgentService.Register:input_type -> loco.agent.v1.RegisterRequest
+	5,  // 54: loco.agent.v1.AgentService.Sync:input_type -> loco.agent.v1.SyncRequest
+	4,  // 55: loco.agent.v1.AgentService.Register:output_type -> loco.agent.v1.RegisterResponse
+	19, // 56: loco.agent.v1.AgentService.Sync:output_type -> loco.agent.v1.SyncResponse
+	55, // [55:57] is the sub-list for method output_type
+	53, // [53:55] is the sub-list for method input_type
+	53, // [53:53] is the sub-list for extension type_name
+	53, // [53:53] is the sub-list for extension extendee
+	0,  // [0:53] is the sub-list for field type_name
 }
 
 func init() { file_loco_agent_v1_agent_proto_init() }

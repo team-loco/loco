@@ -7,7 +7,9 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
+	"google.golang.org/protobuf/types/known/timestamppb"
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
@@ -221,6 +223,7 @@ func freeRoom(nodes, pods *capacityStore) []*agentv1.NodeRoom {
 			CpuMillicoresFree: max(node.amount.cpu-used.cpu, 0),
 			MemoryBytesFree:   max(node.amount.memory-used.memory, 0),
 			PodsFree:          int32(max(node.amount.pods-used.pods, 0)),
+			ReadySince:        timestamppb.New(node.readySince),
 		})
 	}
 	slices.SortFunc(room, func(a, b *agentv1.NodeRoom) int { return strings.Compare(a.GetName(), b.GetName()) })
@@ -245,6 +248,7 @@ type capacityRecord struct {
 	platform    string
 	node        string
 	acceptsPods bool
+	readySince  time.Time
 	// pod identifies an assigned, non-terminal pod for the reservation export.
 	pod *capacityPod
 }
@@ -371,6 +375,11 @@ func capacityContribution(obj any) (*capacityObject, error) {
 		record.amount = capacityAmount{cpu: obj.Status.Allocatable.Cpu().MilliValue(),
 			memory: obj.Status.Allocatable.Memory().Value(), pods: obj.Status.Allocatable.Pods().Value()}
 		record.acceptsPods = acceptsPods(obj)
+		for _, condition := range obj.Status.Conditions {
+			if condition.Type == corev1.NodeReady {
+				record.readySince = condition.LastTransitionTime.Time
+			}
+		}
 		platform, err := workloadplatform.Parse(
 			obj.Status.NodeInfo.OperatingSystem + "/" + obj.Status.NodeInfo.Architecture,
 		)

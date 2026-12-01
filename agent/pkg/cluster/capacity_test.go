@@ -130,12 +130,26 @@ func TestCapacityReportsFreeRoomPerSchedulableNode(t *testing.T) {
 	evicting.Spec.Taints = []corev1.Taint{{Key: "node.kubernetes.io/unreachable", Effect: corev1.TaintEffectNoExecute}}
 	preferred.Spec.Taints = []corev1.Taint{{Key: "spot", Effect: corev1.TaintEffectPreferNoSchedule}}
 	notReady.Status.Conditions[0].Status = corev1.ConditionFalse
+	readySince := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+	first.Status.Conditions[0].LastTransitionTime = metav1.NewTime(readySince)
 	objects := make([]any, 0, len(nodes))
 	for _, n := range nodes {
 		objects = append(objects, n)
 	}
 	if err := inspector.capacity.nodes.Replace(objects, "1"); err != nil {
 		t.Fatal(err)
+	}
+	reported, err := inspector.Capacity(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := reported.GetNodes()[0]; got.GetName() != "a" || !got.GetReadySince().AsTime().Equal(readySince) {
+		t.Fatalf(
+			"node %s ready since %v, want a ready since %v",
+			got.GetName(),
+			got.GetReadySince().AsTime(),
+			readySince,
+		)
 	}
 	inspector.capacity.pods.buildNamespace = "loco-builds"
 	web := pod("web", corev1.PodRunning, "1500m", "1Gi")

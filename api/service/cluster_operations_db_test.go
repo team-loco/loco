@@ -5,11 +5,13 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"connectrpc.com/connect/v2"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/team-loco/loco/api/audit"
 	genDb "github.com/team-loco/loco/api/gen/db"
@@ -130,14 +132,17 @@ func TestTheLatestReportReplacesTheStoredNodeRoom(t *testing.T) {
 		return nodes
 	}
 	heartbeat := healthyHeartbeat()
+	ready := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
 	heartbeat.Capacity.Nodes = []*agentv1.NodeRoom{
-		{Name: "a", Platform: testPlatform, CpuMillicoresFree: 1500, MemoryBytesFree: 2 << 30, PodsFree: 100},
-		{Name: "b", Platform: testPlatform, CpuMillicoresFree: 500, MemoryBytesFree: 1 << 30, PodsFree: 3},
+		{Name: "a", Platform: testPlatform, CpuMillicoresFree: 1500, MemoryBytesFree: 2 << 30, PodsFree: 100,
+			ReadySince: timestamppb.New(ready)},
+		{Name: "b", Platform: testPlatform, CpuMillicoresFree: 500, MemoryBytesFree: 1 << 30, PodsFree: 3,
+			ReadySince: timestamppb.New(ready)},
 	}
 	f.agentServer().recordCurrentHeartbeat(t.Context(), f.clusterID, heartbeat)
 	first := []capacity.Node{
-		{Name: "a", Platform: testPlatform, CPU: 1500, Memory: 2 << 30, Pods: 100},
-		{Name: "b", Platform: testPlatform, CPU: 500, Memory: 1 << 30, Pods: 3},
+		{Name: "a", Platform: testPlatform, CPU: 1500, Memory: 2 << 30, Pods: 100, ReadySince: ready},
+		{Name: "b", Platform: testPlatform, CPU: 500, Memory: 1 << 30, Pods: 3, ReadySince: ready},
 	}
 	if got := stored(); !slices.Equal(got, first) {
 		t.Fatalf("stored node room = %v, want %v", got, first)

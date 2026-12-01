@@ -21,6 +21,8 @@ service ClusterAdminService {
   rpc ListTelemetryFreshness(ListTelemetryFreshnessRequest) returns (ListTelemetryFreshnessResponse);
   // Lists the organizations whose logs, metrics and traces take the most ClickHouse disk, largest first.
   rpc ListOrgTelemetryStorage(ListOrgTelemetryStorageRequest) returns (ListOrgTelemetryStorageResponse);
+  // Counts the reporting, stale and missing collectors of the control plane and every cluster not removed.
+  rpc ListCollectorFreshness(ListCollectorFreshnessRequest) returns (ListCollectorFreshnessResponse);
   rpc GetNodeAllocations(GetNodeAllocationsRequest) returns (GetNodeAllocationsResponse);
   rpc ListWorkspaceAllocations(ListWorkspaceAllocationsRequest) returns (ListWorkspaceAllocationsResponse);
   rpc PauseCluster(PauseClusterRequest) returns (PauseClusterResponse);
@@ -305,6 +307,28 @@ message ClusterFreshness {
   google.protobuf.Timestamp last_received_at = 2;
   // The newest metric is older than three of the cluster's collection intervals.
   bool stale = 3;
+}
+
+message ListCollectorFreshnessRequest {}
+message ListCollectorFreshnessResponse {
+  repeated CollectorFreshness clusters = 1;
+}
+// The collectors of one cluster that reported in the last ten of its collection intervals. Node collectors
+// count once per node; every other collector counts by pod.
+message CollectorFreshness {
+  // A registered cluster's ID, or control-plane.
+  string cluster_id = 1;
+  // Collectors whose own metrics arrived within the last three collection intervals.
+  int32 collectors_reporting = 2;
+  // Collectors seen in the window but not in the last three intervals. A node collector is left out when
+  // another node collector on its node reports or the agent no longer lists its node.
+  int32 stale_collector_count = 3;
+  // Pod names of up to ten stale collectors, in name order.
+  repeated string stale_collectors = 4;
+  // Nodes in the agent's latest node list, Ready for over three intervals, with no node collector in the window.
+  int32 missing_node_count = 5;
+  // Names of up to ten nodes missing a node collector, in name order.
+  repeated string missing_nodes = 6;
 }
 
 message AllocationConsumer {

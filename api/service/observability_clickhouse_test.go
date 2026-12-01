@@ -30,6 +30,7 @@ const (
 	resourceAttribute     = "loco.resource.id"
 	environmentAttribute  = "loco.environment.id"
 	retentionAttribute    = "loco.retention.days"
+	nodeAttribute         = "k8s.node.name"
 	logsInsert            = "INSERT INTO otel_logs (Timestamp, Body, ResourceAttributes)"
 	tracesInsert          = "INSERT INTO otel_traces (Timestamp, TraceId, SpanId, ResourceAttributes)"
 	wholeTraceSpans       = 4

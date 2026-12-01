@@ -451,6 +451,43 @@ func TestCollectorsReportTheirOwnMetrics(t *testing.T) {
 	), func(count int) bool { return count == 3 })
 }
 
+// TestCollectorFreshnessCountsTheClustersCollectors checks that the cluster's collectors report and every node its
+// agent lists has a node collector.
+func TestCollectorFreshnessCountsTheClustersCollectors(t *testing.T) {
+	t.Parallel()
+	platform.Eventually(t, telemetryTimeout, "the cluster's collectors to report", func(ctx context.Context) error {
+		nodes, err := p.Admin.ClusterAdmin.ListClusterNodes(ctx, &clusterv1.ListClusterNodesRequest{
+			ClusterId: p.ClusterID,
+		})
+		if err != nil {
+			return err
+		}
+		if nodes.GetTotalCount() == 0 {
+			return errors.New("the agent lists no nodes")
+		}
+		response, err := p.Admin.ClusterAdmin.ListCollectorFreshness(ctx, &clusterv1.ListCollectorFreshnessRequest{})
+		if err != nil {
+			return err
+		}
+		var cluster *clusterv1.CollectorFreshness
+		for _, c := range response.GetClusters() {
+			if c.GetClusterId() == p.ClusterID {
+				cluster = c
+			}
+		}
+		if cluster == nil {
+			return fmt.Errorf("no collector freshness for cluster %s in %v", p.ClusterID, response)
+		}
+		if cluster.GetCollectorsReporting() == 0 {
+			return fmt.Errorf("no collectors reporting: %v", cluster)
+		}
+		if cluster.GetMissingNodeCount() != 0 {
+			return fmt.Errorf("nodes missing a node collector: %v", cluster)
+		}
+		return nil
+	})
+}
+
 // TestProxyMetricsNameTheSendingCluster checks that the proxy's own ingest metrics name the cluster that sent the
 // records on each data point, while their resource names the proxy's control plane.
 func TestProxyMetricsNameTheSendingCluster(t *testing.T) {
