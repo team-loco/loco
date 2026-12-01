@@ -124,16 +124,21 @@ test("dirty settings block leaving and browser Back, preserve edits between tabs
 	await expect.element(guard).toMatchTextContent("settings of Public Shop are not saved");
 	await guard.getByRole("button", { name: "Keep editing", exact: true }).click();
 	await expect.element(field("Path")).toHaveValue("/ready");
-	await page.getByRole("button", { name: "Overview", exact: true }).click();
+	const overview = page.getByRole("button", { name: "Overview", exact: true });
+	await overview.click();
+	await expect.element(overview).not.toBeInTheDocument();
 	window.history.back();
+	await expect.element(overview).toBeVisible();
 	await expect.element(field("Path")).toHaveValue("/ready");
 	await expect.element(guard).not.toBeInTheDocument();
 	// This history entry leaves the resource, unlike changing tabs.
 	await router.navigate("/org/org-1/wks/ws-1");
 	await guard.getByRole("button", { name: "Keep editing", exact: true }).click();
+	await expect.element(guard).not.toBeInTheDocument();
 	await router.navigate(-1);
 	await expect.element(guard).toBeVisible();
 	await guard.getByRole("button", { name: "Keep editing", exact: true }).click();
+	await expect.element(guard).not.toBeInTheDocument();
 	await dashboard.click();
 	await guard.getByRole("button", { name: "Discard changes", exact: true }).click();
 	await expect.element(page.getByRole("heading", { name: "Dashboard destination" })).toBeVisible();
