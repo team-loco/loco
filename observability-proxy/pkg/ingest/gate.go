@@ -226,8 +226,7 @@ func (c *clusterPlacements) load(ctx context.Context, g *Gate, token string, max
 	return c.snapshot, nil
 }
 
-// loadSince returns a snapshot fetched at or after since, waiting out the refetch interval since
-// the last fetch so that one cluster's misses fetch at most once per interval.
+// loadSince returns a snapshot fetched at or after since, fetching at most once per refetch interval.
 func (c *clusterPlacements) loadSince(ctx context.Context, g *Gate, token string, since time.Time) (snapshot, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -311,8 +310,7 @@ type Admission struct {
 	cluster      *clusterPlacements
 	token        string
 	placements   snapshot
-	// arrived is when the request reached the proxy. Its records come from pods that started after
-	// their placement window opened, so a snapshot fetched after arrived holds every window they need.
+	// arrived is when the request reached the proxy.
 	arrived time.Time
 }
 
@@ -348,7 +346,7 @@ func (a *Admission) check(ctx context.Context, workspaceID, resourceID string, a
 		return rejectTooLate, nil
 	}
 	result := a.match(workspaceID, resourceID, at)
-	if result == accepted || !a.placements.fetchedAt.Before(a.arrived) {
+	if result == accepted || !a.mayBeNewlyPlaced(at) {
 		return result, nil
 	}
 	placements, err := a.cluster.loadSince(ctx, a.gate, a.token, a.arrived)
@@ -357,6 +355,12 @@ func (a *Admission) check(ctx context.Context, workspaceID, resourceID string, a
 	}
 	a.placements = placements
 	return a.match(workspaceID, resourceID, at), nil
+}
+
+// mayBeNewlyPlaced reports whether a record at this time can belong to a window the snapshot predates.
+func (a *Admission) mayBeNewlyPlaced(at time.Time) bool {
+	fetchedAt := a.placements.fetchedAt
+	return fetchedAt.Before(a.arrived) && !at.Before(fetchedAt.Add(-a.gate.cfg.ClockSkew))
 }
 
 func (a *Admission) match(workspaceID, resourceID string, at time.Time) verdict {

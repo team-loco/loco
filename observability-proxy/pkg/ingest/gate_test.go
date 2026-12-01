@@ -598,7 +598,7 @@ func TestRecordsMeetTheResourcesOfASnapshotYoungerThanThePlacementTTL(t *testing
 	}
 }
 
-func TestPlacementCacheRefetchesOnceOnAMiss(t *testing.T) {
+func TestPlacementMissesRefetchAtMostOncePerInterval(t *testing.T) {
 	cp := newPlacedControlPlane(t)
 	captured := &capturingConsumers{}
 	service := newGatedService(captured.consumers(t), cp)
@@ -636,6 +636,35 @@ func TestPlacementCacheRefetchesOnceOnAMiss(t *testing.T) {
 	}
 	if elapsed := time.Since(started); elapsed < interval {
 		t.Fatalf("two refetches took %s, want them spaced by the refetch interval %s", elapsed, interval)
+	}
+}
+
+func TestAMissOlderThanTheSnapshotIsRejectedWithoutARefetch(t *testing.T) {
+	cp := newPlacedControlPlane(t)
+	captured := &capturingConsumers{}
+	service := newGatedService(captured.consumers(t), cp)
+	service.gate.cfg.RefetchInterval = time.Hour
+	exportFor(t, service, cp, testWorkspaceID)
+
+	logs := plog.NewLogs()
+	resourceLogs := logs.ResourceLogs().AppendEmpty()
+	tagWorkspace(resourceLogs.Resource(), testNeverPlacedID)
+	old := pcommon.NewTimestampFromTime(time.Now().Add(-2 * testClockSkew))
+	resourceLogs.ScopeLogs().AppendEmpty().LogRecords().AppendEmpty().SetTimestamp(old)
+	admission, err := service.gate.Admit(t.Context(), cp.bearer())
+	if err != nil {
+		t.Fatal(err)
+	}
+	request := plogotlp.NewExportRequestFromLogs(logs)
+	response, err := export(t.Context(), service, service.logsSignal(), admission, request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := response.PartialSuccess().RejectedLogRecords(); got != 1 {
+		t.Fatalf("rejected log records = %d, want the old record of the unknown workspace", got)
+	}
+	if list, _ := cp.Calls(); list != 1 {
+		t.Fatalf("placements fetched %d times, want no refetch for a record older than the snapshot", list)
 	}
 }
 
