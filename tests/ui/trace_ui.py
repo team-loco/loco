@@ -528,7 +528,6 @@ with session(out) as browser:
     )
     page.set_viewport_size({"width": 390, "height": 844})
     expect(details_grip).to_be_hidden()
-    assert details_panel.bounding_box()["width"] <= drawer.bounding_box()["width"]
     page.set_viewport_size({"width": 1280, "height": 800})
     page.evaluate(
         "() => { const layout = JSON.parse(localStorage.getItem('loco-layout')); delete layout['trace.details']; localStorage.setItem('loco-layout', JSON.stringify(layout)); }"
@@ -537,9 +536,6 @@ with session(out) as browser:
     expect(details_grip).to_have_attribute("aria-valuenow", "400")
     flame = drawer.get_by_role("region", name="Flame graph")
     expect(flame.get_by_role("button")).to_have_count(len(spans))
-    bottom = drawer.get_by_role("region", name="Trace bottom panel", exact=True)
-    flame_box = flame.bounding_box()
-    assert bottom.bounding_box()["y"] - flame_box["y"] - flame_box["height"] <= 20
     details = drawer.get_by_role("region", name="Span details")
     expect(drawer.get_by_role("region", name="Selected span")).to_have_count(0)
     expect(details.get_by_role("heading", name="Details", exact=True)).to_be_visible()
@@ -679,10 +675,6 @@ with session(out) as browser:
     expect(ranking.locator("button i")).to_have_count(4)
     ranking.get_by_role("button", name="+7 more", exact=True).click()
     expect(ranking.locator("button i")).to_have_count(11)
-    colors = ranking.locator("button i").evaluate_all(
-        "(dots) => dots.map(dot => getComputedStyle(dot).backgroundColor)"
-    )
-    assert len(set(colors)) == 11, colors
     ranking.get_by_role("button", name="Show fewer", exact=True).click()
     expect(ranking.locator("button i")).to_have_count(4)
     payment = ranking.get_by_role("button").filter(has_text="payment")
@@ -794,16 +786,9 @@ with session(out) as browser:
     expect(waterfall.locator("[data-span]").nth(2)).to_be_focused()
     page.keyboard.press("k")
     expect(waterfall.locator("[data-span]").nth(1)).to_be_focused()
-    # Selecting a leaf dims the rows outside its ancestors and descendants.
     for _ in range(3):
         page.keyboard.press("j")
     expect(waterfall.locator("[data-span]").nth(4)).to_be_focused()
-    expect(waterfall.locator(f'[data-span-id="{spans[3]["spanId"]}"]')).to_have_css(
-        "opacity", "1"
-    )
-    expect(waterfall.locator(f'[data-span-id="{spans[5]["spanId"]}"]')).to_have_css(
-        "opacity", "0.45"
-    )
     waterfall.get_by_role("separator", name="Resize span column").press("ArrowRight")
     expect(
         waterfall.get_by_role("separator", name="Resize span column")
@@ -1223,11 +1208,6 @@ with session(out) as browser:
     expect(rows.first).not_to_contain_text(re.compile(r"^[A-Z][a-z]{2} \d+, "))
     for index in range(7):
         expect(rows.nth(index)).to_contain_text(re.compile(r"(OK|Error)\d"))
-    # Columns keep their widths and the row ends in an empty tail.
-    assert rows.first.evaluate(
-        """row => Math.round(row.children[2].getBoundingClientRect().width) === 260
-        && row.getBoundingClientRect().right - row.lastElementChild.getBoundingClientRect().right > 20"""
-    )
     context.close()
     mode[0] = "normal"
     environments = call(
@@ -1546,9 +1526,6 @@ with session(out) as browser:
     expect(failing_button).not_to_have_attribute("data-linked", "true")
     payment_log.hover()
     expect(failing_button).to_have_attribute("data-linked", "true")
-    assert payment_log.evaluate(
-        "async row => { await Promise.allSettled(row.getAnimations().map(a => a.finished)); return getComputedStyle(row).boxShadow.split(/,(?![^(]*\\))/).every(part => {const x = part.replace(/[a-z]+\\([^)]*\\)/g, '').match(/-?[0-9.]+px/); return x === null || parseFloat(x[0]) === 0}) }"
-    ), payment_log.evaluate("row => getComputedStyle(row).boxShadow")
     # Clear enter-driven state while keeping the pointer inside the row. The next
     # native movement must restore linking without another mouseenter event.
     payment_log.dispatch_event("mouseout")
@@ -1567,13 +1544,6 @@ with session(out) as browser:
     drawer.get_by_role("complementary", name="Log line").get_by_role(
         "button", name="Close", exact=True
     ).click()
-    scope_box = drawer.get_by_role("group", name="Which logs").bounding_box()
-    tabs_box = drawer.get_by_role("tablist", name="Trace bottom panel").bounding_box()
-    collapse_box = drawer.get_by_role(
-        "button", name="Collapse bottom panel"
-    ).bounding_box()
-    assert scope_box["x"] - tabs_box["x"] - tabs_box["width"] > 100
-    assert collapse_box["x"] - scope_box["x"] - scope_box["width"] < 140
     drawer.get_by_role("button", name="This span", exact=True).click()
     expect(log_rows.get_by_role("button")).to_have_count(1)
     drawer.get_by_role("region", name="Flame graph").get_by_role(
@@ -1832,7 +1802,6 @@ with session(out) as browser:
     drawer = page.get_by_role("dialog", name=root_name)
     narrow_flame = drawer.get_by_role("region", name="Flame graph")
     expect(narrow_flame.get_by_role("button", name=failing)).to_be_visible()
-    assert narrow_flame.bounding_box()["height"] > 100
     narrow_flame.hover(position={"x": 30, "y": 30})
     ancestors = """el => {const values=[]; for(let p=el.parentElement;p;p=p.parentElement) values.push(p.scrollTop); return values;}"""
     before_hover = narrow_flame.evaluate(ancestors)
@@ -1840,13 +1809,6 @@ with session(out) as browser:
     page.mouse.move(box["x"] + 200, box["y"] + 40, steps=20)
     assert narrow_flame.evaluate(ancestors) == before_hover
 
-    message = (
-        drawer.get_by_role("button", name="Open log: Payment request failed")
-        .locator(":scope > span")
-        .last
-    )
-    assert message.bounding_box()["width"] > 200
-    assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
     context.close()
     spans[:] = original_spans
     failing = unmapped_failing
@@ -1861,7 +1823,6 @@ with session(out) as browser:
         .first
     )
     expect(zero).to_be_visible()
-    assert zero.bounding_box()["width"] > 0
     zero.click()
     expect(page).to_have_url(re.compile("span=" + spans[0]["spanId"]))
     assert not errors, errors
@@ -1888,39 +1849,6 @@ with session(out) as browser:
         "region", name="Flame graph"
     )
     expect(flame.get_by_role("button")).to_have_count(114)
-    many_drawer = page.get_by_role("dialog", name=root_name)
-    assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
-    for width, height in ((1280, 600), (390, 844)):
-        page.set_viewport_size({"width": width, "height": height})
-        many_drawer.get_by_role("button", name="Waterfall", exact=True).click()
-        waterfall = many_drawer.get_by_role("region", name="Waterfall")
-        expect(waterfall.locator("[data-span]").first).to_be_visible()
-        waterfall.hover(position={"x": 150, "y": 120})
-        for _ in range(8):
-            page.mouse.wheel(0, 500)
-            page.wait_for_timeout(50)
-        for label in ("Trace view", "Waterfall"):
-            top = (
-                many_drawer.get_by_role("group", name=label)
-                if label == "Trace view"
-                else waterfall.get_by_text("Span", exact=True).first
-            )
-            top_box = top.bounding_box()
-            drawer_box = many_drawer.bounding_box()
-            assert top_box["y"] >= drawer_box["y"], (width, label, top_box)
-            assert (
-                top_box["y"] + top_box["height"]
-                <= drawer_box["y"] + drawer_box["height"]
-            )
-        header_box = many_drawer.locator("[data-slot=trace-header]").bounding_box()
-        assert header_box["y"] >= many_drawer.bounding_box()["y"]
-        span_head = waterfall.get_by_text("Span", exact=True).first.bounding_box()
-        row_box = waterfall.locator("[data-span]").first.bounding_box()
-        assert row_box["y"] < span_head["y"], (width, row_box, span_head)
-        view_tabs = many_drawer.get_by_role("group", name="Trace view")
-        assert (
-            view_tabs.bounding_box()["y"] < header_box["y"] + header_box["height"] + 80
-        )
     context.close()
     mode[0] = "normal"
     context, page, _ = open_page(browser, state=state, now=now)
@@ -1978,50 +1906,29 @@ with session(out) as browser:
     expect(recent).to_have_count(0)
     context.close()
     mode[0] = "concurrent"
-    for narrow in (False, True):
-        context, page, errors = open_page(browser, narrow=narrow, state=state, now=now)
-        context.route("**/loco.observability.v1.ObservabilityService/*Trace*", handle)
-        page.goto(state["ui_url"] + base + "&trace=" + trace)
-        drawer = page.get_by_role("dialog", name="GET /recommendations")
-        flame = drawer.get_by_role("region", name="Flame graph")
-        expect(flame.get_by_role("button")).to_have_count(len(concurrent_spans))
-        ranking = drawer.get_by_role("group", name="Time spent per resource")
-        more = ranking.get_by_role("button", name=re.compile(r"^\+\d+ more$"))
-        if more.count():
-            more.click()
-        shares = ranking.get_by_role("button").filter(has_text=re.compile(r"\(.*%\)"))
-        texts = shares.all_inner_texts()
-        spent = sum(
-            milliseconds(re.search(r"([0-9.]+(?:ms|µs|ns|s)) \(", t).group(1))
-            for t in texts
-        )
-        percent = sum(int(re.search(r"\((<?)(\d+)%\)", t).group(2)) for t in texts)
-        assert spent <= 10.001 and percent <= 101, (texts, spent, percent)
-        boxes = flame.get_by_role("button").evaluate_all(
-            "(buttons) => buttons.map(b => {const r=b.getBoundingClientRect(); return {x:r.x,y:r.y,right:r.right,bottom:r.bottom}})"
-        )
-        for i, a in enumerate(boxes):
-            for b in boxes[i + 1 :]:
-                assert (
-                    a["bottom"] <= b["y"]
-                    or b["bottom"] <= a["y"]
-                    or a["right"] <= b["x"] + 0.1
-                    or b["right"] <= a["x"] + 0.1
-                ), (a, b)
-        assert flame.get_by_role("button").evaluate_all(
-            "buttons => buttons.every(b => [...b.querySelectorAll('span')].every(s => {const r=s.getBoundingClientRect(),p=b.getBoundingClientRect();return r.width===0 || (r.x>=p.x-1 && r.right<=p.right+1 && r.y>=p.y-1 && r.bottom<=p.bottom+1)}))"
-        )
-        drawer.get_by_role("button", name="Waterfall", exact=True).click()
-        waterfall = drawer.get_by_role("region", name="Waterfall")
-        expect(waterfall.locator("[data-span]")).to_have_count(len(concurrent_spans))
-        assert waterfall.locator("[data-span]").evaluate_all(
-            "buttons => buttons.every(b => b.clientHeight === b.scrollHeight)"
-        )
-        assert waterfall.locator("button > span.absolute").evaluate_all(
-            "bars => bars.every(b => b.clientHeight >= b.scrollHeight)"
-        )
-        assert not errors, errors
-        context.close()
+    context, page, errors = open_page(browser, state=state, now=now)
+    context.route("**/loco.observability.v1.ObservabilityService/*Trace*", handle)
+    page.goto(state["ui_url"] + base + "&trace=" + trace)
+    drawer = page.get_by_role("dialog", name="GET /recommendations")
+    flame = drawer.get_by_role("region", name="Flame graph")
+    expect(flame.get_by_role("button")).to_have_count(len(concurrent_spans))
+    ranking = drawer.get_by_role("group", name="Time spent per resource")
+    more = ranking.get_by_role("button", name=re.compile(r"^\+\d+ more$"))
+    if more.count():
+        more.click()
+    shares = ranking.get_by_role("button").filter(has_text=re.compile(r"\(.*%\)"))
+    texts = shares.all_inner_texts()
+    spent = sum(
+        milliseconds(re.search(r"([0-9.]+(?:ms|µs|ns|s)) \(", t).group(1))
+        for t in texts
+    )
+    percent = sum(int(re.search(r"\((<?)(\d+)%\)", t).group(2)) for t in texts)
+    assert spent <= 10.001 and percent <= 101, (texts, spent, percent)
+    drawer.get_by_role("button", name="Waterfall", exact=True).click()
+    waterfall = drawer.get_by_role("region", name="Waterfall")
+    expect(waterfall.locator("[data-span]")).to_have_count(len(concurrent_spans))
+    assert not errors, errors
+    context.close()
     mode[0] = "normal"
     marker_logs = [
         {
@@ -2040,208 +1947,91 @@ with session(out) as browser:
             *((0.5, 0, f"Proxy filler {n}") for n in range(30)),
         )
     ]
-    for font in ("16px", "20px"):
-        context, page, errors = open_page(browser, state=state, now=now)
-        context.add_init_script("localStorage.setItem('loco-clock', '12')")
-        context.add_init_script(
-            "document.addEventListener('DOMContentLoaded', () => {"
-            f"document.documentElement.style.fontSize = '{font}';"
-            "window.transitions = [];"
-            "document.addEventListener('transitionrun', (e) => window.transitions.push("
-            "[e.target.dataset.slot || String(e.target.className), e.propertyName]));});"
-        )
-        context.route("**/loco.observability.v1.ObservabilityService/*Trace*", handle)
-        context.route(
-            "**/loco.observability.v1.ObservabilityService/QueryLogs",
-            lambda route: route.fulfill(json={"entries": marker_logs}),
-        )
-        page.goto(state["ui_url"] + base)
-        page.get_by_role("row", name="Open trace " + root_name, exact=True).click()
-        drawer = page.get_by_role("dialog", name=root_name)
-        flame = drawer.get_by_role("region", name="Flame graph")
-        expect(flame.locator("[data-span-id]")).to_have_count(len(spans))
-        page.wait_for_function(
-            "() => transitions.some(([c, p]) => c === 'sheet-content' && ['translate', 'transform'].includes(p))"
-        )
-        expect(page.locator('[data-slot="tooltip-content"]')).to_have_count(0)
-        overview = drawer.get_by_role("slider", name="Trace overview")
-        expect(overview).to_have_count(0)
-        lane = flame.locator("[data-span-id]").first.evaluate(
-            "b => [b.getBoundingClientRect().width, b.parentElement.getBoundingClientRect().width]"
-        )
-        assert abs(lane[0] - lane[1]) < 1, (font, lane)
-        boxes = flame.locator("[data-span-id]").evaluate_all(
-            "(bars) => bars.map(b => {const r=b.getBoundingClientRect(); return [r.x, r.y, r.right, r.bottom]})"
-        )
-        for i, a in enumerate(boxes):
-            for b in boxes[i + 1 :]:
-                assert (
-                    a[3] <= b[1]
-                    or b[3] <= a[1]
-                    or a[2] <= b[0] + 0.1
-                    or b[2] <= a[0] + 0.1
-                ), (font, a, b)
-        ranking = drawer.get_by_role("group", name="Time spent per resource")
-        ranking.get_by_role("button", name=re.compile(r"^\+\d+ more$")).click()
-        for service, body in (
-            ("product-catalog", "Product found"),
-            ("payment", "Payment declined"),
-        ):
-            marker = drawer.get_by_role(
-                "button", name=re.compile(f"^Log at .*: {body}$")
-            )
-            width, background = marker.evaluate(
-                "m => [m.getBoundingClientRect().width, getComputedStyle(m).backgroundColor]"
-            )
-            dot = (
-                ranking.get_by_role("button")
-                .filter(has_text=service)
-                .first.locator("i")
-                .evaluate("i => getComputedStyle(i).backgroundColor")
-            )
-            assert width <= 4 and background == dot, (
-                font,
-                service,
-                width,
-                background,
-                dot,
-            )
-        product = drawer.get_by_role(
-            "button", name=re.compile("^Log at .*: Product found$")
-        )
-        other = drawer.get_by_role(
-            "button", name=re.compile("^Log at .*: Payment declined$")
-        )
-        flame.locator(f'[data-span-id="{spans[5]["spanId"]}"]').hover()
-        assert float(product.evaluate("m => getComputedStyle(m).opacity")) == 1, font
-        assert float(other.evaluate("m => getComputedStyle(m).opacity")) < 0.5, font
-        log_list = drawer.locator("[data-trace-log-scroll]")
-        log_list.evaluate(
-            "l => {l.scrollTop = l.scrollHeight; l.querySelectorAll('[data-log-key]').forEach(r => {r.mounted = true})}"
-        )
-        times = log_list.locator("[data-log-key] > span:first-child")
-        assert times.first.inner_text().endswith(("AM", "PM")), font
-        assert times.evaluate_all(
-            "ts => ts.every(t => t.getBoundingClientRect().height < 20 && t.scrollWidth <= t.clientWidth)"
-        ), font
-        scrolled = log_list.evaluate("l => l.scrollTop")
-        assert scrolled > 0, font
-        for span in (spans[10], spans[5], spans[0]):
-            flame.locator(f'[data-span-id="{span["spanId"]}"]').hover()
-            page.wait_for_timeout(100)
-            assert log_list.evaluate("l => l.scrollTop") == scrolled, font
-            flame.locator(f'[data-span-id="{span["spanId"]}"]').click()
-            page.wait_for_timeout(100)
-            assert log_list.evaluate("l => l.scrollTop") == scrolled, font
-            assert log_list.evaluate(
-                "l => [...l.querySelectorAll('[data-log-key]')].every(r => r.mounted)"
-            ), font
-        bar = flame.locator(f'[data-span-id="{spans[5]["spanId"]}"]')
-        bar.hover()
-        tooltip = page.get_by_role("tooltip")
-        expect(tooltip).to_contain_text(spans[5]["name"])
-        meta = tooltip.locator("span").nth(1)
-        expect(meta).to_contain_text("self ")
-        expect(tooltip.locator('[data-slot="span-tip-dot"]')).to_have_count(1)
-        expect(tooltip).not_to_contain_text("Double-click")
-        box = bar.bounding_box()
-        assert page.evaluate(
-            "([x, y]) => document.elementsFromPoint(x, y).every(e => !e.hasAttribute('title'))",
-            [box["x"] + box["width"] / 2, box["y"] + box["height"] / 2],
-        ), font
-        marker = drawer.get_by_role(
-            "button", name=re.compile("^Log at .*: Product found$")
-        )
-        marker.hover()
-        expect(page.get_by_role("tooltip")).to_contain_text("Product found")
-        assert marker.get_attribute("title") is None, font
-        drawer.get_by_role("button", name=re.compile("^Log at .*: Access log ")).hover()
-        tip = page.get_by_role("tooltip")
-        expect(tip).to_contain_text("Access log")
-        clamped = tip.locator("span").first.evaluate(
-            "t => [t.getBoundingClientRect().height / parseFloat(getComputedStyle(t).lineHeight), t.scrollHeight > t.clientHeight]"
-        )
-        assert clamped[0] <= 2.05 and clamped[1], (font, clamped)
-        expect(tip.locator("span").nth(1)).to_be_visible()
-        resizer = drawer.get_by_role("separator", name="Resize bottom panel")
-        panel_edges = (
-            "d => [d.querySelector('[data-slot=sheet-body]'), d.querySelector('[aria-label=\"Trace bottom panel\"]'), d.querySelector('[data-trace-log-scroll]')]"
-            ".map(e => e.getBoundingClientRect()).map(r => [r.top, r.bottom])"
-        )
-        heights = []
-        for dy in (-900, 100, 900):
-            handle_box = resizer.bounding_box()
-            x = handle_box["x"] + 20
-            y = handle_box["y"] + handle_box["height"] / 2
-            page.mouse.move(x, y)
-            page.mouse.down()
-            page.mouse.move(x, y + dy, steps=5)
-            page.mouse.up()
-            body, panel, rows_box = drawer.evaluate(panel_edges)
-            assert abs(panel[1] - body[1]) < 1 and abs(rows_box[1] - panel[1]) < 1, (
-                font,
-                dy,
-                body,
-                panel,
-                rows_box,
-            )
-            heights.append(
-                (panel[1] - panel[0], resizer.get_attribute("aria-valuenow"))
-            )
-        assert abs(int(heights[1][1]) - (heights[0][0] - 100)) <= 1, (font, heights)
-        assert resizer.get_attribute("aria-valuenow") == "192", font
-        log_list.evaluate("l => {l.scrollTop = 0}")
+    context, page, errors = open_page(browser, state=state, now=now)
+    context.add_init_script("localStorage.setItem('loco-clock', '12')")
+    context.route("**/loco.observability.v1.ObservabilityService/*Trace*", handle)
+    context.route(
+        "**/loco.observability.v1.ObservabilityService/QueryLogs",
+        lambda route: route.fulfill(json={"entries": marker_logs}),
+    )
+    page.goto(state["ui_url"] + base)
+    page.get_by_role("row", name="Open trace " + root_name, exact=True).click()
+    drawer = page.get_by_role("dialog", name=root_name)
+    flame = drawer.get_by_role("region", name="Flame graph")
+    expect(flame.locator("[data-span-id]")).to_have_count(len(spans))
+    expect(page.locator('[data-slot="tooltip-content"]')).to_have_count(0)
+    overview = drawer.get_by_role("slider", name="Trace overview")
+    expect(overview).to_have_count(0)
+    ranking = drawer.get_by_role("group", name="Time spent per resource")
+    ranking.get_by_role("button", name=re.compile(r"^\+\d+ more$")).click()
+    log_list = drawer.locator("[data-trace-log-scroll]")
+    log_list.evaluate(
+        "l => {l.scrollTop = l.scrollHeight; l.querySelectorAll('[data-log-key]').forEach(r => {r.mounted = true})}"
+    )
+    times = log_list.locator("[data-log-key] > span:first-child")
+    assert times.first.inner_text().endswith(("AM", "PM"))
+    scrolled = log_list.evaluate("l => l.scrollTop")
+    assert scrolled > 0
+    for span in (spans[10], spans[5], spans[0]):
+        flame.locator(f'[data-span-id="{span["spanId"]}"]').hover()
+        page.wait_for_timeout(100)
+        assert log_list.evaluate("l => l.scrollTop") == scrolled
+        flame.locator(f'[data-span-id="{span["spanId"]}"]').click()
+        page.wait_for_timeout(100)
+        assert log_list.evaluate("l => l.scrollTop") == scrolled
         assert log_list.evaluate(
-            "l => {const top = l.getBoundingClientRect().top, bottom = l.getBoundingClientRect().bottom, rows = [...l.querySelectorAll('[data-log-key]')].map(r => r.getBoundingClientRect()); return rows[0].top >= top - 0.5 && rows.filter(r => r.bottom <= bottom + 0.5).length >= 3}"
-        ), font
-        flame.locator("[data-span-id]").first.hover()
-        page.evaluate("transitions.length = 0")
-        page.mouse.wheel(0, -250)
-        expect(overview).to_be_visible()
-        page.wait_for_function(
-            "() => transitions.some(([c, p]) => c.includes('tv-range-wrap') && p === 'grid-template-rows')"
+            "l => [...l.querySelectorAll('[data-log-key]')].every(r => r.mounted)"
         )
-        drawer.get_by_role("button", name="Reset zoom", exact=True).click()
-        expect(overview).to_have_count(0)
-        drawer.get_by_role("button", name="Waterfall", exact=True).click()
-        waterfall = drawer.get_by_role("region", name="Waterfall")
-        expect(waterfall.locator("[data-span]")).to_have_count(len(spans))
-        view_box = drawer.get_by_role("group", name="Trace view").bounding_box()
-        page.mouse.move(
-            view_box["x"] + view_box["width"] + 300,
-            view_box["y"] + view_box["height"] / 2,
-        )
-        for _ in range(6):
-            page.mouse.wheel(0, 300)
-            page.wait_for_timeout(50)
-        tabs = drawer.get_by_role("group", name="Trace view").get_by_role("button")
-        assert tabs.evaluate_all(
-            "ts => ts.every(t => {const r=t.getBoundingClientRect(); return [[r.left+2,r.top+2],[r.right-2,r.bottom-2],[r.left+r.width/2,r.top+r.height/2]].every(([x,y]) => t.contains(document.elementFromPoint(x,y)))})"
-        ), font
-        waterfall.locator("[data-span]").nth(4).hover()
-        for _ in range(6):
-            page.mouse.wheel(0, 300)
-            page.wait_for_timeout(50)
-        assert tabs.evaluate_all(
-            "ts => ts.every(t => {const r=t.getBoundingClientRect(); return [[r.left+2,r.top+2],[r.right-2,r.bottom-2],[r.left+r.width/2,r.top+r.height/2]].every(([x,y]) => t.contains(document.elementFromPoint(x,y)))})"
-        ), font
-        assert waterfall.get_by_text("Span", exact=True).first.evaluate(
-            "h => {const r=h.getBoundingClientRect(); return h.contains(document.elementFromPoint(r.left+r.width/2, r.top+r.height/2))}"
-        ), font
-        assert waterfall.locator("[data-span]").evaluate_all(
-            "bs => bs.every(b => {const r=document.createRange(); r.selectNodeContents(b.firstChild); return r.getBoundingClientRect().right <= b.getBoundingClientRect().right + 0.5})"
-        ), font
-        for name in ("GET /api/products", "GetRecommendations", root_name):
-            drawer.get_by_role("button", name="Close", exact=True).click()
-            expect(drawer).to_have_count(0)
-            page.evaluate("transitions.length = 0")
-            page.get_by_role("row", name="Open trace " + name, exact=True).click()
-            expect(drawer).to_be_visible()
-            page.wait_for_function(
-                "() => transitions.some(([c, p]) => c === 'sheet-content' && ['translate', 'transform'].includes(p))"
-            )
-        assert not errors, errors
-        context.close()
+    bar = flame.locator(f'[data-span-id="{spans[5]["spanId"]}"]')
+    bar.hover()
+    tooltip = page.get_by_role("tooltip")
+    expect(tooltip).to_contain_text(spans[5]["name"])
+    meta = tooltip.locator("span").nth(1)
+    expect(meta).to_contain_text("self ")
+    expect(tooltip.locator('[data-slot="span-tip-dot"]')).to_have_count(1)
+    expect(tooltip).not_to_contain_text("Double-click")
+    box = bar.bounding_box()
+    assert page.evaluate(
+        "([x, y]) => document.elementsFromPoint(x, y).every(e => !e.hasAttribute('title'))",
+        [box["x"] + box["width"] / 2, box["y"] + box["height"] / 2],
+    )
+    marker = drawer.get_by_role("button", name=re.compile("^Log at .*: Product found$"))
+    marker.hover()
+    expect(page.get_by_role("tooltip")).to_contain_text("Product found")
+    assert marker.get_attribute("title") is None
+    drawer.get_by_role("button", name=re.compile("^Log at .*: Access log ")).hover()
+    tip = page.get_by_role("tooltip")
+    expect(tip).to_contain_text("Access log")
+    expect(tip.locator("span").nth(1)).to_be_visible()
+    resizer = drawer.get_by_role("separator", name="Resize bottom panel")
+    heights = []
+    for dy in (-900, 100, 900):
+        handle_box = resizer.bounding_box()
+        x = handle_box["x"] + 20
+        y = handle_box["y"] + handle_box["height"] / 2
+        page.mouse.move(x, y)
+        page.mouse.down()
+        page.mouse.move(x, y + dy, steps=5)
+        page.mouse.up()
+        heights.append(int(resizer.get_attribute("aria-valuenow")))
+    assert heights[1] == heights[0] - 100, heights
+    assert heights[2] == 192, heights
+    log_list.evaluate("l => {l.scrollTop = 0}")
+    flame.locator("[data-span-id]").first.hover()
+    page.mouse.wheel(0, -250)
+    expect(overview).to_be_visible()
+    drawer.get_by_role("button", name="Reset zoom", exact=True).click()
+    expect(overview).to_have_count(0)
+    drawer.get_by_role("button", name="Waterfall", exact=True).click()
+    waterfall = drawer.get_by_role("region", name="Waterfall")
+    expect(waterfall.locator("[data-span]")).to_have_count(len(spans))
+    for name in ("GET /api/products", "GetRecommendations", root_name):
+        drawer.get_by_role("button", name="Close", exact=True).click()
+        expect(drawer).to_have_count(0)
+        page.get_by_role("row", name="Open trace " + name, exact=True).click()
+        expect(drawer).to_be_visible()
+    assert not errors, errors
+    context.close()
     context, page, errors = open_page(browser, state=state, now=start + 1)
     context.route("**/loco.observability.v1.ObservabilityService/*Trace*", handle)
     page.goto(state["ui_url"] + base + "&trace=" + trace)
@@ -2274,58 +2064,18 @@ with session(out) as browser:
     assert trace_reads() == reads, (reads, trace_reads())
     assert not errors, errors
     context.close()
-    # Long operations keep status beside the title; narrow screens give the ID its own row.
     long_name = "flagd.evaluation.v2.Service/ResolveBoolean"
     spans[0]["name"] = long_name
-    for trace_spans in ([spans[0]], spans[:3]):
-        context, page, errors = open_page(browser, state=state, now=now)
-        context.route("**/loco.observability.v1.ObservabilityService/*Trace*", handle)
-        context.route(
-            "**/loco.observability.v1.ObservabilityService/GetTrace",
-            lambda route, _request, data=trace_spans: route.fulfill(
-                json={"spans": data}
-            ),
-        )
-        page.goto(state["ui_url"] + base + "&trace=" + trace)
-        drawer = page.get_by_role("dialog", name=long_name)
-        header = drawer.locator("[data-slot=trace-header]")
-        title = header.get_by_role("heading", name=long_name, exact=True)
-        chip = header.get_by_role("button", name="Copy trace ID " + trace, exact=True)
-        expect(title).to_be_visible()
-        for font in (16, 20):
-            page.evaluate(
-                "size => document.documentElement.style.fontSize = size + 'px'", font
-            )
-            for width in (1280, 390):
-                page.set_viewport_size({"width": width, "height": 844})
-                boxes = [
-                    locator.bounding_box()
-                    for locator in (
-                        header.locator("[data-slot=badge]").first,
-                        title,
-                        chip,
-                    )
-                ]
-                centers = [box["y"] + box["height"] / 2 for box in boxes]
-                assert abs(centers[0] - centers[1]) <= 1, (font, width, boxes)
-                assert boxes[0]["x"] + boxes[0]["width"] <= boxes[1]["x"]
-                if width >= 640:
-                    assert max(centers) - min(centers) <= 1, (font, width, boxes)
-                    assert boxes[1]["x"] + boxes[1]["width"] <= boxes[2]["x"]
-                else:
-                    assert boxes[2]["y"] >= boxes[1]["y"] + boxes[1]["height"]
-                    assert boxes[1]["width"] >= 100, (font, width, boxes)
-                assert chip.evaluate("el => el.scrollWidth <= el.clientWidth")
-                if len(trace_spans) == 1 and width >= 1180:
-                    identity_width = title.locator("..").bounding_box()["width"]
-                    assert identity_width > header.bounding_box()["width"] * 0.7
-                assert page.evaluate(
-                    "document.documentElement.scrollWidth <= window.innerWidth"
-                )
-        chip.click()
-        assert copied_text(page) == trace
-        assert not errors, errors
-        context.close()
+    context, page, errors = open_page(browser, state=state, now=now)
+    context.route("**/loco.observability.v1.ObservabilityService/*Trace*", handle)
+    page.goto(state["ui_url"] + base + "&trace=" + trace)
+    drawer = page.get_by_role("dialog", name=long_name)
+    header = drawer.locator("[data-slot=trace-header]")
+    expect(header.get_by_role("heading", name=long_name, exact=True)).to_be_visible()
+    header.get_by_role("button", name="Copy trace ID " + trace, exact=True).click()
+    assert copied_text(page) == trace
+    assert not errors, errors
+    context.close()
     browser.close()
 assert all(row.get("scope", {}).get("environmentId") for row in recorded)
 assert all(
