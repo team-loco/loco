@@ -1240,17 +1240,18 @@ func (o *observed) clusterMetrics(t *testing.T) {
 			if err != nil {
 				return err
 			}
-			points := 0
+			// The kubelet can report a working set of 0 for a pod before its containers' first stats.
+			positive := false
 			for _, s := range series.GetSeries() {
 				for _, point := range s.GetPoints() {
-					if point.GetValue() <= 0 || point.GetValue() > 1 {
-						return fmt.Errorf("share of the memory limit = %v, want within (0, 1]", point.GetValue())
+					if point.GetValue() < 0 || point.GetValue() > 1 {
+						return fmt.Errorf("share of the memory limit = %v, want within [0, 1]", point.GetValue())
 					}
-					points++
+					positive = positive || point.GetValue() > 0
 				}
 			}
-			if points == 0 {
-				return errors.New("no points")
+			if !positive {
+				return errors.New("no positive share of the memory limit")
 			}
 			return nil
 		},
