@@ -15,11 +15,11 @@ import (
 )
 
 type config struct {
-	Cluster, Domain, State, Project                           string
-	AppPort, AppsPort, WebPort, DexPort, RegistryPort, S3Port string
-	PrivateEgress                                             string
-	BundleVersion, PushAuth, PullAuth                         string
-	Timeout                                                   time.Duration
+	Cluster, Domain, State, Project                          string
+	AppPort, AppsPort, DexPort, RegistryPort, S3Port, WebURL string
+	PrivateEgress                                            string
+	BundleVersion, PushAuth, PullAuth                        string
+	Timeout                                                  time.Duration
 }
 
 func main() {
@@ -47,14 +47,12 @@ func newConfig() config {
 		Project: required(
 			"COMPOSE_PROJECT_NAME",
 		),
-		Cluster:  required("KIND_CLUSTER"),
-		Domain:   required("STACK_DOMAIN"),
-		State:    required("STACK_STATE"),
-		AppPort:  app[strings.LastIndex(app, ":")+1:],
-		AppsPort: required("APPS_PORT"),
-		WebPort: required(
-			"WEB_PORT",
-		),
+		Cluster:      required("KIND_CLUSTER"),
+		Domain:       required("STACK_DOMAIN"),
+		State:        required("STACK_STATE"),
+		AppPort:      app[strings.LastIndex(app, ":")+1:],
+		AppsPort:     required("APPS_PORT"),
+		WebURL:       required("WEB_URL"),
 		DexPort:      required("DEX_PORT"),
 		RegistryPort: required("REGISTRY_PORT"),
 		S3Port:       required("S3_PORT"),
@@ -94,4 +92,3 @@ func run(ctx context.Context, cfg config, args []string) error {
 
 func (cfg config) home() string   { return filepath.Join(cfg.State, "home") }
 func (cfg config) apiURL() string { return "http://api." + cfg.Domain + ":" + cfg.AppPort }
-func (cfg config) webURL() string { return "http://" + cfg.Domain + ":" + cfg.WebPort }

@@ -73,8 +73,6 @@ export OPENBAO_PORT=$((8201 + port_offset))
 app_port=$(env_value APP_PORT)
 export APP_PORT="${app_port%:*}:$((${app_port##*:} + port_offset))"
 export PUBLIC_API_URL="http://api.$STACK_DOMAIN:${APP_PORT##*:}"
-web_url=$(env_value WEB_URL)
-export WEB_PORT=$((${web_url##*:} + port_offset))
-# The dashboard shares the API's site (STACK_DOMAIN), or browsers withhold its SameSite cookies.
+export WEB_PORT=$((5173 + port_offset))
 export WEB_URL="http://$STACK_DOMAIN:$WEB_PORT"
 

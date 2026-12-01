@@ -31,4 +31,4 @@ const server = Bun.serve({
 	...(proxyURL ? { idleTimeout: 0 } : {}),
 	routes,
 });
-console.log(`Loco UI on ${Bun.env["WEB_URL"] ?? server.url.href}`);
+console.log(`Loco UI on ${Bun.env["STACK_DOMAIN"] ? Bun.env["WEB_URL"] : server.url.href}`);

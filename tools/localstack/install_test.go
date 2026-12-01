@@ -29,7 +29,7 @@ func testConfig(t *testing.T) config {
 		Project:       "loco-dev-2",
 		AppPort:       "8200",
 		AppsPort:      "8643",
-		WebPort:       "5373",
+		WebURL:        "http://loco-dev-2.localhost:5373",
 		DexPort:       "5756",
 		RegistryPort:  "5201",
 		S3Port:        "9200",
@@ -256,6 +256,7 @@ func TestReleaseOverridesFollowCurrentFixtureInputs(t *testing.T) {
 	}
 	cfg.PrivateEgress = `[{"cidr":"192.0.2.8/32","port":5000}]`
 	cfg.DexPort = "5856"
+	cfg.WebURL = "http://loco-dev-2.localhost:5374"
 	if err := cfg.mergeValues(repo); err != nil {
 		t.Fatal(err)
 	}
@@ -289,7 +290,8 @@ func TestReleaseOverridesFollowCurrentFixtureInputs(t *testing.T) {
 		t.Fatal(err)
 	}
 	if control.API.Env["CUSTOM_VALUE"] != "retained" ||
-		!strings.Contains(control.API.Env["AUTH_ISSUERS"], ":5856/dex") {
+		!strings.Contains(control.API.Env["AUTH_ISSUERS"], ":5856/dex") ||
+		control.API.Env["WEB_URL"] != cfg.WebURL || control.API.Env["CORS_ALLOWED_ORIGINS"] != cfg.WebURL {
 		t.Fatalf("environment=%v", control.API.Env)
 	}
 }
