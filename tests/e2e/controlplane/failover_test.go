@@ -345,6 +345,8 @@ ui:
   hostname: %s
   image:
     tag: e2e
+platformTelemetry:
+  enabled: false
 `, f.cp.namespace, host, f.cp.values.Gateway.Name, name != "headless", uiHost))
 	var traffic, gateways []map[string]any
 	for _, document := range renderedDocuments(t, helm(t, "template", l.release, c.Path("charts", "loco-control-plane"),
