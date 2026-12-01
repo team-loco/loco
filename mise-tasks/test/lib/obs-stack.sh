@@ -136,9 +136,23 @@ start_control_plane() {
 	proxy_pids+=($!)
 }
 
+# The ingest proxy exports its own metrics every second to itself, under the system tenant.
+proxy_system_token=obs-stack-system-token
+proxy_own_metrics=(SYSTEM_INGEST_TOKEN="$proxy_system_token"
+	OTEL_EXPORTER_OTLP_METRICS_ENDPOINT="http://127.0.0.1:$ingest_http_port/v1/metrics"
+	OTEL_EXPORTER_OTLP_METRICS_HEADERS="Authorization=Bearer%20$proxy_system_token" OTEL_METRIC_EXPORT_INTERVAL=1000)
+
+# proxy_reported_since counts the proxy's own metric points, about records from this run's cluster, stamped
+# after $1, a Unix time in seconds.
+proxy_reported_since() {
+	echo "SELECT count() FROM $database.otel_metrics_sum WHERE MetricName = 'loco.ingest.records'
+		AND Attributes['loco.cluster.id'] = '$ingest_cluster' AND TimeUnix > toDateTime($1)"
+}
+
+# rejected_records prints how many records from this run's cluster the proxy has rejected for reason $1.
 rejected_records() {
-	curl -sf "http://127.0.0.1:$ingest_port/metrics" |
-		awk -v reason="reason=\"$1\"" 'index($0, "loco_ingest_rejected_records_total{") == 1 && index($0, reason) { sum += $2 } END { print sum + 0 }'
+	query "SELECT max(Value) FROM $database.otel_metrics_sum WHERE MetricName = 'loco.ingest.rejected_records'
+		AND Attributes['loco.cluster.id'] = '$ingest_cluster' AND Attributes['reason'] = '$1'"
 }
 
 start_proxy() {
@@ -166,7 +180,7 @@ wait_for_proxy() {
 	fi
 }
 
-start_proxy ingest "$ingest_port" OTLP_GRPC_PORT="$ingest_grpc_port" OTLP_HTTP_PORT="$ingest_http_port" \
+start_proxy ingest "$ingest_port" "${proxy_own_metrics[@]}" OTLP_GRPC_PORT="$ingest_grpc_port" OTLP_HTTP_PORT="$ingest_http_port" \
 	CONTROL_PLANE_URL="http://127.0.0.1:$control_plane_port"
 wait_for_proxy ingest "$ingest_port"
 
