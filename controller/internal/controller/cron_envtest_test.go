@@ -56,7 +56,28 @@ func newCronFixture(name, schedule string) *cronFixture {
 	namespace := &corev1.Namespace{Name: testEnvironmentNamespace(app)}
 	Expect(client.IgnoreAlreadyExists(k8sClient.Create(ctx, namespace))).To(Succeed())
 	clock := testingclock.NewFakePassiveClock(cronStart)
-	return &cronFixture{app: app, clock: clock, r: cronReconciler(k8sClient, k8sClient, clock)}
+	f := &cronFixture{app: app, clock: clock, r: cronReconciler(k8sClient, k8sClient, clock)}
+	DeferCleanup(f.remove)
+	return f
+}
+
+// remove deletes the Application without waiting for its Jobs, so no later manager spec reconciles it.
+func (f *cronFixture) remove() {
+	GinkgoHelper()
+	key := client.ObjectKeyFromObject(f.app)
+	Eventually(func(g Gomega) {
+		app := &locov1alpha1.Application{}
+		err := k8sClient.Get(ctx, key, app)
+		if apierrors.IsNotFound(err) {
+			return
+		}
+		g.Expect(err).NotTo(HaveOccurred())
+		if controllerutil.RemoveFinalizer(app, locov1alpha1.FinalizerAppResourcesCleanup) {
+			g.Expect(k8sClient.Update(ctx, app)).To(Succeed())
+		}
+		g.Expect(client.IgnoreNotFound(k8sClient.Delete(ctx, app))).To(Succeed())
+		g.Expect(apierrors.IsNotFound(k8sClient.Get(ctx, key, app))).To(BeTrue())
+	}).Should(Succeed())
 }
 
 func cronReconciler(

@@ -26,7 +26,6 @@ const (
 var _ = Describe("Application manager cron jobs", func() {
 	It("schedules a cron Application with a reconciler built without a clock", func() {
 		f := newCronFixture("manager-clock", "*/5 * * * *")
-		DeferCleanup(func() { Expect(client.IgnoreNotFound(k8sClient.Delete(ctx, f.app))).To(Succeed()) })
 		mgr, err := ctrl.NewManager(cfg, ctrl.Options{
 			Scheme:                 k8sClient.Scheme(),
 			Cache:                  CacheOptions(testNamespace, "", false),

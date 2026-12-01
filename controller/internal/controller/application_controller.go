@@ -115,8 +115,7 @@ type ApplicationReconciler struct {
 	DrainSeconds int32
 	// HealthyAfter is how long every current replica must go without a restart before the rollout is healthy.
 	HealthyAfter time.Duration
-	// Clock tells cron Applications the time their schedules run against; SetupWithManager fills in
-	// the real clock when it is unset.
+	// Clock is the time cron schedules run against; SetupWithManager defaults it to the real clock.
 	Clock clock.PassiveClock
 }
 
