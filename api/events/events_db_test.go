@@ -27,7 +27,7 @@ func TestObserveFillsProducerScopeAndRequest(t *testing.T) {
 	if err != nil {
 		t.Fatalf("user: %v", err)
 	}
-	org, err := q.CreateOrganization(ctx, genDb.CreateOrganizationParams{Name: "acme", CreatedBy: owner.ID})
+	org, err := q.CreateOrganization(ctx, genDb.CreateOrganizationParams{Name: "acme", CreatedBy: new(owner.ID)})
 	if err != nil {
 		t.Fatalf("org: %v", err)
 	}

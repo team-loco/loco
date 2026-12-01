@@ -120,7 +120,7 @@ func newFixture(t *testing.T) *fixture {
 	if err != nil {
 		t.Fatalf("user: %v", err)
 	}
-	org, err := q.CreateOrganization(t.Context(), genDb.CreateOrganizationParams{Name: orgName, CreatedBy: user.ID})
+	org, err := q.CreateOrganization(t.Context(), genDb.CreateOrganizationParams{Name: orgName, CreatedBy: new(user.ID)})
 	if err != nil {
 		t.Fatalf("org: %v", err)
 	}
