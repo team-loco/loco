@@ -7,7 +7,7 @@ import { ObservabilityService } from "@gen/loco/observability/v1/observability_p
 import { ResourceSchema, ResourceService, ResourceStatus } from "@gen/loco/resource/v1/resource_pb";
 import { expect, onTestFinished, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
-import { base, renderResource, resourceFixture } from "./resource-fixture";
+import { renderResource, resourceFixture } from "./resource-fixture";
 import { WEST } from "../settings/settings-fixture";
 
 const more = () => page.getByRole("button", { name: "More actions", exact: true });
@@ -303,6 +303,6 @@ test("delete requires the exact name, trims confirmation and locks dismissal unt
 	retried.release({});
 	await expect.element(dialog).not.toBeInTheDocument();
 	await expect.element(page.getByRole("heading", { name: "Resources destination", exact: true })).toBeVisible();
-	expect(router.state.location.pathname).toBe(`${base}/resources`);
+	expect(router.state.location.pathname).toBe("/org/org-1/wks/ws-1/resources");
 	expect(new URLSearchParams(router.state.location.search).get("env")).toBe("production");
 });

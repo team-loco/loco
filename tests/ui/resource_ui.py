@@ -176,13 +176,6 @@ def check_details(state, browser):
                 "maxReplicas": 1,
             }
         },
-        "healthCheck": {
-            "path": "/health",
-            "initialDelaySeconds": 5,
-            "intervalSeconds": 10,
-            "timeoutSeconds": 2,
-            "failureThreshold": 3,
-        },
     }
     evidence.seed_deployments(
         state,
@@ -197,10 +190,6 @@ def check_details(state, browser):
             }
         ],
     )
-    sql(
-        state,
-        f"UPDATE resources SET partial='recommendation', description='Ranks products for each shopper' WHERE id='{resource}';",
-    )
     assert (
         call(
             state,
@@ -208,11 +197,6 @@ def check_details(state, browser):
             {"resourceId": resource, "environmentId": production},
         )["env"]["MODE"]
         == "production"
-    )
-    evidence.seed_domains(
-        state,
-        resource,
-        [{"environment": "production", "domain": "details.apps.example.test"}],
     )
     base = state["ui_url"] + f"/org/{org}/wks/{workspace}/resource/{resource}"
 

@@ -15,7 +15,7 @@ import { Resource } from "@/pages/Resource";
 import { renderConsole } from "../fixture";
 import { settingsFixture, WEST } from "../settings/settings-fixture";
 
-export const base = "/org/org-1/wks/ws-1";
+const base = "/org/org-1/wks/ws-1";
 export function resourceFixture() {
 	const fixture = settingsFixture({ publicAccess: true });
 	const { api, state } = fixture;
@@ -56,15 +56,13 @@ export function resourceFixture() {
 		})
 		.on(WorkspaceService, {
 			getWorkspace: () => ({ workspace: { id: "ws-1", orgId: "org-1", name: "shared" } }),
+			listOrgWorkspaces: () => ({ workspaces: [{ id: "ws-1", orgId: "org-1", name: "shared" }] }),
 		})
 		.on(DomainService, { listAppDomains: () => ({ appDomains: [] }) })
 		.on(SecretService, { listSecrets: () => ({ secrets: [] }) })
 		.on(OrgService, {
 			listUserOrgs: () => ({ orgs: [{ id: "org-1", name: "acme" }] }),
 			getOrg: () => ({ organization: { id: "org-1", name: "acme" } }),
-		})
-		.on(WorkspaceService, {
-			listOrgWorkspaces: () => ({ workspaces: [{ id: "ws-1", orgId: "org-1", name: "shared" }] }),
 		})
 		.on(ResourceService, {
 			listWorkspaceResources: () => ({ resources: [state.resource] }),
@@ -77,7 +75,7 @@ export function resourceFixture() {
 	return fixture;
 }
 
-export async function renderResource(fixture = resourceFixture(), query = "") {
+export async function renderResource(fixture: ReturnType<typeof resourceFixture>, query = "") {
 	return await renderConsole(
 		<Routes>
 			<Route path="resource/:resourceId" element={<Resource />} />
