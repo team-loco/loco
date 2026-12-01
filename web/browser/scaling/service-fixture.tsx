@@ -1,6 +1,5 @@
 import { clone, create } from "@bufbuild/protobuf";
 import { timestampFromMs } from "@bufbuild/protobuf/wkt";
-import { Route, Routes } from "react-router";
 import { ConfigService } from "@gen/loco/config/v1/config_pb";
 import {
 	DeploymentSchema,
@@ -13,23 +12,18 @@ import {
 } from "@gen/loco/deployment/v1/deployment_pb";
 import { DomainService } from "@gen/loco/domain/v1/domain_pb";
 import { EnvironmentSchema, EnvironmentService } from "@gen/loco/environment/v1/environment_pb";
-import { EventService } from "@gen/loco/event/v1/event_pb";
 import { ObservabilityService } from "@gen/loco/observability/v1/observability_pb";
-import { OrgService } from "@gen/loco/org/v1/org_pb";
 import { ResourceSchema, ResourceService, ResourceType, RegionAvailability } from "@gen/loco/resource/v1/resource_pb";
-import { SecretService } from "@gen/loco/secret/v1/secret_pb";
-import { EntityType, Scope, TokenService } from "@gen/loco/token/v1/token_pb";
-import { UserService } from "@gen/loco/user/v1/user_pb";
-import { WorkspaceService } from "@gen/loco/workspace/v1/workspace_pb";
-import { Dashboard } from "@/pages/Dashboard";
-import { Resources } from "@/pages/Resources";
-import { Resource } from "@/pages/Resource";
-import { Observability } from "@/pages/Observability";
 import { draftsKey, type Draft } from "@/lib/drafts";
-import { FakeApi, renderConsole } from "../fixture";
+import { renderApp } from "../fixture";
+import { dashboardApi } from "../dashboard/dashboard-fixture";
+import { AppRoutes } from "@/App";
+import { AuthProvider } from "@/auth/AuthProvider";
+import { ThemeProvider } from "@/lib/ThemeProvider";
+import { Toaster } from "@/components/design/Sonner";
 
 export const ORG = "org-1";
-export const WORKSPACE = "ws-1";
+export const WORKSPACE = "wks-1";
 export const REGION = "us-ca-1";
 export const EAST = "us-va-1";
 export const OFFLINE = "eu-north-1";
@@ -84,14 +78,16 @@ export function serviceFixture() {
 		type: ResourceType.SERVICE,
 	});
 	const state = { resources: [] as (typeof resource)[], deployment: create(DeploymentSchema), failed: false };
-	const api = new FakeApi();
+	const api = dashboardApi();
 	const stream = api.hold<never>();
 	api
-		.on(TokenService, { getScopes: () => ({ scopes: [{ scope: Scope.ADMIN, entityType: EntityType.SYSTEM }] }) })
 		.on(ConfigService, { getConfig: () => config })
 		.on(ResourceService, {
 			listRegions: () => ({ regions: regionInventory }),
-			listWorkspaceResources: () => ({ resources: state.resources, totalCount: state.resources.length }),
+			listWorkspaceResources: (request) => {
+				const resources = state.resources.filter((item) => item.type === request.type);
+				return { resources, totalCount: resources.length };
+			},
 			createResource: () => {
 				state.resources = [resource];
 				return { resourceId: resource.id };
@@ -101,9 +97,6 @@ export function serviceFixture() {
 				return {};
 			},
 			getResource: () => ({ resource }),
-			getResourceEnv: () => ({}),
-			getEnvironmentAllocation: () => ({}),
-			listResourceOutputs: () => ({}),
 		})
 		.on(DomainService, {
 			listAppDomains: () => ({ appDomains: [{ domain: DOMAIN, regions: [REGION] }] }),
@@ -160,32 +153,12 @@ export function serviceFixture() {
 			},
 			listDeployments: () => ({ deployments: state.deployment.id === "" ? [] : [state.deployment] }),
 			getDeployment: () => ({ deployment: state.deployment }),
-			queryDeploymentBuckets: () => ({}),
 			async *watchDeployment() {
 				yield await Promise.resolve({ deployment: state.deployment });
 				await stream.response;
 			},
 		})
-		.on(UserService, { whoAmI: () => ({ user: { id: "user-1", name: "Owner" } }) })
-		.on(OrgService, {
-			listUserOrgs: () => ({ orgs: [{ id: ORG, name: "acme" }] }),
-			getOrgLimits: () => ({}),
-			listOrgMembers: () => ({}),
-		})
-		.on(WorkspaceService, {
-			getWorkspace: () => ({
-				workspace: {
-					id: WORKSPACE,
-					orgId: ORG,
-					name: "shared",
-					effectiveRetention: { logDays: 7, metricDays: 7, traceDays: 7 },
-				},
-			}),
-			listOrgWorkspaces: () => ({ workspaces: [{ id: WORKSPACE, orgId: ORG, name: "shared" }] }),
-		})
 		.on(EnvironmentService, { listEnvironments: () => ({ environments: [env] }) })
-		.on(SecretService, { listSecrets: () => ({}) })
-		.on(EventService, { listEvents: () => ({}), async *streamEvents() {} })
 		.on(ObservabilityService, {
 			queryMetrics: () => ({}),
 			queryLogs: () => ({}),
@@ -205,14 +178,14 @@ export async function renderService(
 		route = `${base}/resources?env=production&draft=${saved.id}`;
 	}
 	return {
-		...(await renderConsole(
-			<Routes>
-				<Route index element={<Dashboard />} />
-				<Route path="resources" element={<Resources />} />
-				<Route path="resource/:resourceId" element={<Resource />} />
-				<Route path="observability" element={<Observability />} />
-			</Routes>,
-			{ api: fixture.api, route, path: "/org/:orgId/wks/:workspaceId/*" },
+		...(await renderApp(
+			<AuthProvider>
+				<ThemeProvider>
+					<Toaster />
+					<AppRoutes />
+				</ThemeProvider>
+			</AuthProvider>,
+			{ api: fixture.api, route, path: "*" },
 		)),
 		...fixture,
 	};

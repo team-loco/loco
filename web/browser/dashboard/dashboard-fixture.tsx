@@ -1,3 +1,4 @@
+import { DomainService } from "@gen/loco/domain/v1/domain_pb";
 import { create } from "@bufbuild/protobuf";
 import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import { AuditRecordSchema, AuditService } from "@gen/loco/audit/v1/audit_pb";
@@ -148,7 +149,13 @@ export function dashboardApi() {
 			getConfig: () => ({
 				historyRetention: { events: { seconds: 604800n } },
 				systemRetentionDays: 7,
-				serviceDefaults: { cpu: "100m", memory: "128Mi", minReplicas: 1, maxReplicas: 1 },
+				serviceDefaults: {
+					cpu: "100m",
+					memory: "128Mi",
+					minReplicas: 1,
+					maxReplicas: 1,
+					observability: { injectOtel: true },
+				},
 			}),
 		})
 		.on(ResourceService, {
@@ -158,9 +165,14 @@ export function dashboardApi() {
 			}),
 			getResource: (request) => ({ resource: resources.find((resource) => resource.id === request.key.value) }),
 			getEnvironmentAllocation: () => ({}),
+			getResourceEnv: () => ({}),
+			listResourceAllocations: () => ({}),
+			listResourceOutputs: () => ({}),
 			listRegions: () => ({ regions: [] }),
 		})
+		.on(DomainService, { listAppDomains: () => ({}) })
 		.on(DeploymentService, {
+			createDeployment: () => ({}),
 			listDeployments: (request) => ({
 				deployments: deployments.filter(
 					(deployment) => request.resourceId === "" || deployment.resourceId === request.resourceId,

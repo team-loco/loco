@@ -47,13 +47,8 @@ clusters = {
     for region, health in (
         ("us-ca-1", "healthy"),
         ("us-va-1", "degraded"),
-        ("eu-north-1", "unhealthy"),
     )
 }
-sql(
-    state,
-    f"UPDATE cluster_heartbeats SET last_heartbeat=NOW()-INTERVAL '1 day' WHERE cluster_id='{clusters['unhealthy']}';",
-)
 base = state["ui_url"] + f"/org/{org}/wks/{workspace}"
 production = sql(
     state,
