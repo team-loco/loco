@@ -265,7 +265,6 @@ test("trace detail, its logs and live tail use installation scope without worksp
 		expect(api.requests(ObservabilityService, method).length).toBeGreaterThan(0);
 		for (const request of api.requests(ObservabilityService, method)) expectInstallation(request.scope);
 	}
-	for (const request of api.requests(ObservabilityService, "queryLogs")) expectInstallation(request);
 	await userEvent.keyboard("{Escape}");
 	await expect.element(drawer).not.toBeInTheDocument();
 	await page.getByRole("link", { name: "Logs", exact: true }).click();
