@@ -102,8 +102,8 @@ async function setup(route = "/system/logs?live=0&range=6h", systemReader = true
 					{ timestamp: stamp(300), value: 3 },
 				];
 				const byCluster = request.groupBy === MetricGroup.CLUSTER;
-				const clusters =
-					request.metricName === "pgxpool.max_connections" ? ["control-plane", clusterId] : ["control-plane"];
+				const twoClusters = ["pgxpool.max_connections", "loco.postgres.connections", "loco.postgres.connections.max"];
+				const clusters = twoClusters.includes(request.metricName) ? ["control-plane", clusterId] : ["control-plane"];
 				const pods =
 					request.metricName === "pgxpool.acquired_connections" ? ["loco-api-0", "loco-api-1"] : ["loco-api-0"];
 				return {
@@ -195,11 +195,12 @@ test("system logs filter components and carry the range and filter to applicable
 	expect(params.get("q")).toBe("@component:loco-api");
 	expect(params.get("range")).toBe("6h");
 	await expect.element(page.getByRole("heading", { name: "API", exact: true })).toBeVisible();
-	for (const name of ["Build controller", "Worker clusters"])
+	for (const name of ["Build controller", "Agents", "Worker clusters"])
 		await expect.element(page.getByRole("heading", { name, exact: true })).not.toBeInTheDocument();
 	await expect.element(page.getByRole("heading", { name: "Telemetry pipeline", exact: true })).not.toBeInTheDocument();
 	await expect.element(page.getByRole("region", { name: "Open streams", exact: true })).toBeVisible();
 	await expect.poll(() => api.requests(ObservabilityService, "queryMetrics").length).toBeGreaterThan(0);
+	const stores = /^loco\.(clickhouse|postgres)\./;
 	const perCluster = new Set([
 		"k8s.deployment.available",
 		"k8s.container.cpu_limit",
@@ -210,8 +211,10 @@ test("system logs filter components and carry the range and filter to applicable
 		expectInstallation(request);
 		expect(request.attributes["component"]).toBe("loco-api");
 		expect(request.metricName).not.toContain("controller");
-		expect(request.groupBy).toBe(perCluster.has(request.metricName) ? MetricGroup.CLUSTER : MetricGroup.POD);
+		const split = perCluster.has(request.metricName) || stores.test(request.metricName);
+		expect(request.groupBy).toBe(split ? MetricGroup.CLUSTER : MetricGroup.POD);
 	}
+	await expect.element(page.getByRole("heading", { name: "Data stores", exact: true })).toBeVisible();
 	const failed = api
 		.requests(ObservabilityService, "queryMetrics")
 		.filter((request) => request.metricName === "rpc.server.call.duration" && request.attributeIn.length > 0);
@@ -268,6 +271,8 @@ test("cluster suggestions search names but send ingestion IDs, and clearing filt
 		"Dashboard",
 		"Application controller",
 		"Build controller",
+		"Agents",
+		"Data stores",
 		"Worker clusters",
 	])
 		await expect.element(page.getByRole("heading", { name, exact: true })).toBeVisible();
@@ -282,6 +287,37 @@ test("cluster suggestions search names but send ingestion IDs, and clearing filt
 	expect(nodeCpu.length).toBeGreaterThan(0);
 	for (const request of nodeCpu) expect(request.groupBy).toBe(MetricGroup.CLUSTER);
 	for (const request of api.requests(ObservabilityService, "queryMetrics")) expectInstallation(request);
+	await expect.element(page.getByRole("region", { name: "Stream connected", exact: true })).toBeVisible();
+	const agents = api
+		.requests(ObservabilityService, "queryMetrics")
+		.filter((request) => request.metricName.startsWith("loco.agent."));
+	expect(agents.length).toBeGreaterThan(0);
+	for (const request of agents) {
+		expect(request.groupBy).toBe(MetricGroup.CLUSTER);
+		expect(request.attributes["component"]).toBe("loco-agent");
+	}
+	for (const name of [
+		"ClickHouse disk used",
+		"ClickHouse disk free",
+		"ClickHouse active parts",
+		"Most parts in one partition",
+		"ClickHouse merges running",
+		"ClickHouse failed inserts",
+		"PostgreSQL database size",
+	])
+		await expect.element(page.getByRole("region", { name, exact: true })).toBeVisible();
+	const postgres = page.getByRole("region", { name: "PostgreSQL connections", exact: true });
+	const postgresCurves = () => postgres.element().querySelectorAll(".recharts-line-curve");
+	await expect.poll(() => postgresCurves().length).toBe(4);
+	expect([...postgresCurves()].filter((line) => (line.getAttribute("stroke-dasharray") ?? "") !== "")).toHaveLength(2);
+	const failedInserts = api
+		.requests(ObservabilityService, "queryMetrics")
+		.filter((request) => request.metricName === "loco.clickhouse.inserts.failed");
+	expect(failedInserts.length).toBeGreaterThan(0);
+	for (const request of failedInserts) {
+		expect(request.aggregation).toBe("rate");
+		expect(request.attributes["component"]).toBe("loco-api");
+	}
 	await expect.element(page.getByRole("heading", { name: "Telemetry pipeline", exact: true })).toBeVisible();
 	for (const name of [
 		"Collector queue fill",
