@@ -5,17 +5,11 @@ import (
 	"sync/atomic"
 )
 
-const (
-	livenessPath  = "/livez"
-	readinessPath = "/readyz"
-)
+const readinessPath = "/readyz"
 
-// probeHandler answers liveness while the process serves and readiness once ready holds; neither asks the API.
+// probeHandler answers readiness once ready holds, without asking the API.
 func probeHandler(ready *atomic.Bool) http.Handler {
 	mux := http.NewServeMux()
-	mux.HandleFunc(livenessPath, func(w http.ResponseWriter, _ *http.Request) {
-		w.WriteHeader(http.StatusOK)
-	})
 	mux.HandleFunc(readinessPath, func(w http.ResponseWriter, _ *http.Request) {
 		if !ready.Load() {
 			w.WriteHeader(http.StatusServiceUnavailable)

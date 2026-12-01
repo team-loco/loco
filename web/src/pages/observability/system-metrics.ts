@@ -9,7 +9,7 @@ export interface SystemChart {
 	key: string;
 	title: string;
 	metric: string;
-	aggregation: "avg" | "max" | "rate";
+	aggregation: "avg" | "min" | "max" | "rate";
 	/** The unit the axis shows after each number; empty when the card header names it. */
 	unit: string;
 	/** What the values count, for the card header. */
@@ -194,14 +194,14 @@ export const SYSTEM_GROUPS: SystemGroup[] = [
 				key: "connected",
 				title: "Stream connected",
 				metric: "loco.agent.sync.connected",
-				aggregation: "avg",
+				// The lowest values rank first, so a disconnected cluster keeps its own line.
+				aggregation: "min",
 				unit: "%",
-				noun: "share of each bucket",
+				noun: "lowest per bucket",
 				format: (value) => trafficValue(value, "%"),
 				scale: 100,
 			},
 			perMinute("reconnects", "Reconnects", "loco.agent.sync.reconnects"),
-			peak("since-apply", "Time since last apply", "loco.agent.apply.since_success", "seconds"),
 			perMinute("apply-failures", "Apply failures", "loco.agent.apply.failures"),
 			peak("outbound", "Outbound buffer depth", "loco.agent.sync.outbound.depth", "messages"),
 			peak("build-queue", "Build queue depth", "loco.agent.build.queue.depth", "operations"),

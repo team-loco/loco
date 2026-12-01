@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"sync/atomic"
-	"time"
 
 	"go.opentelemetry.io/otel/metric"
 
@@ -19,7 +18,6 @@ type agentStats struct {
 	reconnects        atomic.Int64
 	applySuccesses    atomic.Int64
 	applyFailures     atomic.Int64
-	lastApply         atomic.Int64
 	heartbeatsLost    atomic.Int64
 	inventoryFailures atomic.Int64
 	capacityFailures  atomic.Int64
@@ -38,7 +36,6 @@ func (s *agentStats) recordApplied(applied *agentv1.Applied) {
 		return
 	}
 	s.applySuccesses.Add(1)
-	s.lastApply.Store(time.Now().UnixNano())
 }
 
 // register exports the stats as observable instruments on meter.
@@ -47,7 +44,11 @@ func (s *agentStats) register(meter metric.Meter) error {
 		name, description string
 		value             *atomic.Int64
 	}{
-		{"loco.agent.sync.reconnects", "Sync streams reopened after one ended.", &s.reconnects},
+		{
+			"loco.agent.sync.reconnects",
+			"Attempts to reopen the sync stream after it ended or failed to open.",
+			&s.reconnects,
+		},
 		{"loco.agent.apply.successes", "Placement applies and deletions that succeeded.", &s.applySuccesses},
 		{"loco.agent.apply.failures", "Placement applies and deletions that failed.", &s.applyFailures},
 		{
@@ -75,25 +76,15 @@ func (s *agentStats) register(meter metric.Meter) error {
 			s.connectedValue,
 		},
 		{"loco.agent.sync.outbound.depth", "Messages waiting in the sync stream's outbound buffer.", "{message}",
-			func() int64 { return s.depth(func(q *syncQueues) int { return len(q.outbound) }) }},
+			s.outboundDepth},
 		{"loco.agent.build.queue.depth", "Build operations waiting for the agent to handle them.", "{operation}",
-			func() int64 { return s.depth(func(q *syncQueues) int { return len(q.builds) }) }},
+			s.buildQueueDepth},
 	}
 	for _, g := range gauges {
 		if _, err := meter.Int64ObservableGauge(g.name, metric.WithDescription(g.description), metric.WithUnit(g.unit),
 			metric.WithInt64Callback(observe(g.value))); err != nil {
 			return fmt.Errorf("register %s: %w", g.name, err)
 		}
-	}
-	if _, err := meter.Float64ObservableGauge("loco.agent.apply.since_success",
-		metric.WithDescription("Seconds since the last placement apply that succeeded."), metric.WithUnit("s"),
-		metric.WithFloat64Callback(func(_ context.Context, o metric.Float64Observer) error {
-			if last := s.lastApply.Load(); last != 0 {
-				o.Observe(time.Since(time.Unix(0, last)).Seconds())
-			}
-			return nil
-		})); err != nil {
-		return fmt.Errorf("register loco.agent.apply.since_success: %w", err)
 	}
 	return nil
 }
@@ -112,11 +103,18 @@ func (s *agentStats) connectedValue() int64 {
 	return 0
 }
 
-// depth measures one of the open stream's queues, which are empty while no stream is open.
-func (s *agentStats) depth(measure func(*syncQueues) int) int64 {
-	queues := s.queues.Load()
-	if queues == nil {
-		return 0
+// outboundDepth is the open stream's outbound buffer length, or 0 while no stream is open.
+func (s *agentStats) outboundDepth() int64 {
+	if queues := s.queues.Load(); queues != nil {
+		return int64(len(queues.outbound))
 	}
-	return int64(measure(queues))
+	return 0
+}
+
+// buildQueueDepth is the open stream's build queue length, or 0 while no stream is open.
+func (s *agentStats) buildQueueDepth() int64 {
+	if queues := s.queues.Load(); queues != nil {
+		return int64(len(queues.builds))
+	}
+	return 0
 }

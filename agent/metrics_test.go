@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"runtime"
 	"testing"
 	"time"
 
@@ -31,7 +32,6 @@ const (
 	metricReconnects     = "loco.agent.sync.reconnects"
 	metricApplySuccesses = "loco.agent.apply.successes"
 	metricApplyFailures  = "loco.agent.apply.failures"
-	metricSinceApply     = "loco.agent.apply.since_success"
 	metricHeartbeatsLost = "loco.agent.heartbeats.lost"
 	metricWait           = 10 * time.Second
 )
@@ -199,9 +199,6 @@ func TestSyncMetricsFollowTheStreamAndItsApplies(t *testing.T) {
 			t.Errorf("%s while the API answers = %v, want %v", name, open[name], want)
 		}
 	}
-	if since, ok := open[metricSinceApply]; !ok || since < 0 || since > metricWait.Seconds() {
-		t.Errorf("%s = %v (reported %t), want the seconds since the apply", metricSinceApply, since, ok)
-	}
 
 	close(server.release)
 	select {
@@ -217,44 +214,40 @@ func TestSyncMetricsFollowTheStreamAndItsApplies(t *testing.T) {
 	}
 }
 
-// stalledServer accepts the stream and never reads it, as an overloaded API would.
-type stalledServer struct {
-	agentv1connect.UnimplementedAgentServiceHandler
+// stalledTransport opens no stream: each request waits, unread, until it is canceled, so the
+// agent's first Send blocks.
+type stalledTransport struct {
+	started chan struct{}
 }
 
-func (stalledServer) Sync(ctx context.Context, _ agentv1connect.AgentServiceSyncServerStream) error {
-	<-ctx.Done()
-	return ctx.Err()
+func (s stalledTransport) RoundTrip(request *http.Request) (*http.Response, error) {
+	close(s.started)
+	<-request.Context().Done()
+	return nil, request.Context().Err()
 }
 
 func TestHeartbeatsQueuedOnAStalledStreamCountAsLost(t *testing.T) {
-	// An inventory larger than the stream's flow-control window keeps the send loop blocked.
-	const (
-		placements = 60000
-		stalledFor = 200 * time.Millisecond
-	)
-	a := syncAgent(t, startSyncServer(t, stalledServer{}), placements)
-	a.heartbeatInterval = time.Millisecond
+	transport := stalledTransport{started: make(chan struct{})}
+	client := agentv1connect.NewAgentServiceClient(connect.NewClient(
+		connecthttp.NewTransport(&http.Client{Transport: transport}, "http://api.test"),
+	))
+	// The stream carries two messages: the empty inventory and the first heartbeat.
+	a := syncAgent(t, client, 0)
 	metrics := readMetrics(t, &a.stats)
 	cancel, done, _ := runSyncLoop(t, a)
 
-	deadline := time.After(metricWait)
-	for a.stats.depth(func(q *syncQueues) int { return len(q.outbound) }) < int64(a.cfg.SyncOutboundBuffer) {
-		select {
-		case <-deadline:
-			t.Fatal("the outbound buffer never filled behind the stalled stream")
-		case <-time.After(time.Millisecond):
-		}
+	<-transport.started
+	// One message blocks in Send; the other waits in the outbound buffer.
+	for a.stats.outboundDepth() < 1 {
+		runtime.Gosched()
 	}
-	// Heartbeats every millisecond queue behind the full buffer while the send loop stays blocked.
-	time.Sleep(stalledFor)
 	if got := metrics()[metricConnected]; got != 0 {
 		t.Errorf("%s while the API has not answered = %v, want 0", metricConnected, got)
 	}
 	cancel()
 	<-done
-	if got := metrics()[metricHeartbeatsLost]; got < 1 {
-		t.Errorf("%s after the stalled stream ended = %v, want at least 1", metricHeartbeatsLost, got)
+	if got := metrics()[metricHeartbeatsLost]; got != 1 {
+		t.Errorf("%s after the stalled stream ended = %v, want 1", metricHeartbeatsLost, got)
 	}
 }
 
