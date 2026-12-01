@@ -1148,6 +1148,7 @@ with session(out) as browser:
     drawer.get_by_role("textbox", name="Port", exact=True).fill("8080")
     scaling = expand(drawer, "Scaling")
     drawer.get_by_role("button", name="Increase replicas", exact=True).click()
+    expect(scaling).to_contain_text("2 replicas per region")
     drawer.get_by_role("switch", name="Autoscaling", exact=True).click()
     expect(scaling).to_contain_text("Autoscaling, 2 to 3 replicas per region")
     increase_max = drawer.get_by_role(
