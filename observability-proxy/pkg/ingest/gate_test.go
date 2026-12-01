@@ -626,18 +626,25 @@ func TestPlacementCacheRefetchesOnceOnAMiss(t *testing.T) {
 		t.Fatalf("placements fetched %d times, want one refetch per request", list)
 	}
 
-	service.gate.cfg.RefetchInterval = time.Hour
+	const interval = 200 * time.Millisecond
+	service.gate.cfg.RefetchInterval = interval
+	started := time.Now()
 	exportFor(t, service, cp, testNeverPlacedID)
-	if list, _ := cp.Calls(); list != 3 {
-		t.Fatalf("placements fetched %d times, want no refetch within the refetch interval", list)
+	exportFor(t, service, cp, testNeverPlacedID)
+	if list, _ := cp.Calls(); list != 5 {
+		t.Fatalf("placements fetched %d times, want one refetch per request", list)
+	}
+	if elapsed := time.Since(started); elapsed < interval {
+		t.Fatalf("two refetches took %s, want them spaced by the refetch interval %s", elapsed, interval)
 	}
 }
 
-// TestHTTPNewPlacementConvergesAfterClusterLogs warms the same snapshot used by
-// concurrent cluster telemetry before a new workload has been placed.
-func TestHTTPNewPlacementConvergesAfterClusterLogs(t *testing.T) {
+// TestHTTPRecordsOfAPlacementOpenedAfterTheLastFetchAreAdmitted sends a new workspace's first
+// records right after cluster logs fetched the snapshot, within the refetch interval.
+func TestHTTPRecordsOfAPlacementOpenedAfterTheLastFetchAreAdmitted(t *testing.T) {
 	service, recorder, cp := newTestService(t, nil)
-	service.gate.cfg.RefetchInterval = time.Hour
+	const interval = 200 * time.Millisecond
+	service.gate.cfg.RefetchInterval = interval
 	priming := testLogsRequest()
 	priming.Logs().ResourceLogs().At(0).Resource().Attributes().Remove(workspaceAttribute)
 	body, err := priming.MarshalProto()
@@ -657,46 +664,27 @@ func TestHTTPNewPlacementConvergesAfterClusterLogs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	send := func() int64 {
-		response := post(t, service, cp.bearer(), protobufContentType, "", body)
-		if response.Code != http.StatusOK {
-			t.Fatalf("placed workload: HTTP %d", response.Code)
-		}
-		decoded := plogotlp.NewExportResponse()
-		if err := decoded.UnmarshalProto(response.Body.Bytes()); err != nil {
-			t.Fatal(err)
-		}
-		return decoded.PartialSuccess().RejectedLogRecords()
+	response := post(t, service, cp.bearer(), protobufContentType, "", body)
+	if response.Code != http.StatusOK {
+		t.Fatalf("placed workload: HTTP %d", response.Code)
 	}
-	if rejected := send(); rejected != 1 {
-		t.Fatalf("warm snapshot: rejected %d records, want 1", rejected)
+	decoded := plogotlp.NewExportResponse()
+	if err := decoded.UnmarshalProto(response.Body.Bytes()); err != nil {
+		t.Fatal(err)
 	}
-	if len(recorder.received) != 1 {
-		t.Fatalf("rejected workload reached storage: %d batches", len(recorder.received))
+	if rejected := decoded.PartialSuccess().RejectedLogRecords(); rejected != 0 {
+		t.Fatalf("rejected %d records of the new placement, want 0", rejected)
 	}
-	t.Log("before refresh: HTTP 200, rejected=1, marker absent from recording storage")
-
-	// Requests above have completed; shorten the interval for bounded convergence.
-	service.gate.cfg.RefetchInterval = time.Millisecond
-	deadline := time.NewTimer(3 * time.Second)
-	defer deadline.Stop()
-	ticker := time.NewTicker(10 * time.Millisecond)
-	defer ticker.Stop()
-	for send() != 0 {
-		select {
-		case <-deadline.C:
-			t.Fatal("new placement did not become admitted within 3 seconds")
-		case <-ticker.C:
-		}
+	if list, _ := cp.Calls(); list != 2 {
+		t.Fatalf("placements fetched %d times, want the priming fetch and one refetch", list)
 	}
 	if len(recorder.received) != 2 {
-		t.Fatalf("accepted workload: %d batches in storage, want 2", len(recorder.received))
+		t.Fatalf("storage holds %d batches, want the priming and the workload batch", len(recorder.received))
 	}
 	got := recorder.received[1].ResourceLogs().At(0).ScopeLogs().At(0).LogRecords().At(0).Body().Str()
 	if got != marker {
 		t.Fatalf("stored log body = %q, want %q", got, marker)
 	}
-	t.Log("after refresh: HTTP 200, rejected=0, same marker present in recording storage")
 }
 
 func TestRevocationSeenOnRefetchFailsTheRequest(t *testing.T) {
