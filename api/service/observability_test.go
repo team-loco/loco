@@ -324,7 +324,7 @@ func TestGuardrailRejectionsNameTheProblem(t *testing.T) {
 				})
 				return err
 			},
-			want: "pod limit utilization excludes sum_pods and rate: k8s.pod.cpu.limit.utilization",
+			want: "pod limit metrics exclude sum_pods, rate and sum: k8s.pod.cpu.limit.utilization",
 		},
 		"too many trace buckets": {
 			call: func() error {
