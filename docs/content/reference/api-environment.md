@@ -200,6 +200,7 @@ The API fills these into a service that leaves the field out. See [loco.yaml](..
 | --- | --- |
 | `LOCO_DEFAULT_CPU` | `100m` |
 | `LOCO_DEFAULT_MEMORY` | `256Mi` |
+| `LOCO_DEFAULT_DISK` | `128Mi` (see below; no service or cron job can set it) |
 | `LOCO_DEFAULT_MIN_REPLICAS` | `1` |
 | `LOCO_DEFAULT_MAX_REPLICAS` | `1` |
 | `LOCO_DEFAULT_CPU_TARGET` | `70` (percent) |
