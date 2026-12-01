@@ -176,7 +176,8 @@ async function setup(view: keyof typeof views = "dashboard", viewport: readonly 
 		.on(SecretService, { listSecrets: () => ({ secrets: [] }) })
 		.on(AuditService, { listAudit: () => ({ records, totalCount: records.length }) });
 	const target = views[view];
-	return await renderConsole(target.ui, { api, route: `${target.route}?env=production`, path: target.path });
+	const route = view === "audit" ? target.route : `${target.route}?env=production`;
+	return await renderConsole(target.ui, { api, route, path: target.path });
 }
 
 test("at 390px a mouse wheel reaches the last row actions and opens that resource activity", async () => {
