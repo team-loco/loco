@@ -9,6 +9,7 @@
 {{- $_ := unset $config.processors "batch" -}}
 {{- if eq .name "nodeCollector" -}}
 {{- $metadata := index $config.processors "k8s_attributes/pod_uid" -}}
+{{/* Existing stdout files must not outrun the initial pod identity lookup. */}}
 {{- $_ := set $metadata "wait_for_metadata" true -}}
 {{- $_ := set $metadata.extract "labels" (append $metadata.extract.labels (dict "from" "pod" "key" "loco.io/platform-log-owner" "tag_name" "loco.platform.log.owner")) -}}
 {{- $_ := set $config.processors "filter/control_plane_logs" (dict "error_mode" "propagate" "log_conditions" (list "resource.attributes[\"loco.platform.log.owner\"] == \"control-plane\"")) -}}
@@ -79,7 +80,7 @@
 {{- $filter := printf "resource.attributes[\"k8s.namespace.name\"] != nil and not IsMatch(resource.attributes[\"k8s.namespace.name\"], %s)" ($pattern | toJson) -}}
 {{- $_ := set $config.processors "filter/platform" (dict "error_mode" "propagate" "metric_conditions" (list $filter) "log_conditions" (list "resource.attributes[\"k8s.namespace.name\"] == nil" $filter)) -}}
 {{- $platformLabel := dict "from" "pod" "key" "app.kubernetes.io/name" "tag_name" "loco.platform.service.name" -}}
-{{- $podIdentity := "k8s_attributes/pod_uid" -}}
+{{- $podIdentity := "k8s_attributes/platform" -}}
 {{- $receivers := list "k8s_cluster" -}}
 {{- if eq .name "nodeCollector" -}}
 {{- $receivers = list "kubeletstats/platform" -}}
@@ -89,14 +90,13 @@
 {{/* Checkpoints resume known files; new files include startup logs already on disk. */}}
 {{- $_ := set (index $config.receivers "file_log") "start_at" "beginning" -}}
 {{/* One file receiver fans out to disjoint platform and workload namespace filters. */}}
-{{- $podMetadata := index $config.processors "k8s_attributes/pod_uid" -}}
-{{/* Existing stdout files must not outrun the initial pod identity lookup. */}}
-{{- $_ := set $podMetadata "wait_for_metadata" true -}}
+{{- $podMetadata := deepCopy (index $config.processors "k8s_attributes/pod_uid") -}}
 {{- $_ := set $podMetadata.extract "labels" (append $podMetadata.extract.labels $platformLabel) -}}
+{{- $_ := set $config.processors $podIdentity $podMetadata -}}
 {{- $_ := set $config.processors "filter/workload_logs" (dict "error_mode" "propagate" "log_conditions" (list (printf "resource.attributes[\"k8s.namespace.name\"] != nil and IsMatch(resource.attributes[\"k8s.namespace.name\"], %s)" ($pattern | toJson)))) -}}
 {{- $_ := set $config.service.pipelines.logs "processors" (append $config.service.pipelines.logs.processors "filter/workload_logs") -}}
 {{- if $settings.logs.enabled -}}
-{{- $_ := set $config.service.pipelines "logs/platform" (dict "receivers" (list "file_log") "processors" (list "memory_limiter" "k8s_attributes/pod_uid" "filter/platform" "filter/control_plane_logs" "transform/log_severity" "transform/platform_log" "filter/platform_feedback" "resource/platform")) -}}
+{{- $_ := set $config.service.pipelines "logs/platform" (dict "receivers" (list "file_log") "processors" (list "memory_limiter" $podIdentity "filter/platform" "filter/control_plane_logs" "transform/log_severity" "transform/platform_log" "filter/platform_feedback" "resource/platform")) -}}
 {{- end -}}
 {{- $excluded := index $config.receivers "file_log" "exclude" | default list -}}
 {{- range $collectorName := list "nodeCollector" "workloadCollector" "clusterCollector" -}}
@@ -109,7 +109,6 @@
 
 {{- else -}}
 {{- $receivers = list "k8s_cluster" "otlp/platform" -}}
-{{- $podIdentity = "k8s_attributes/platform" -}}
 {{- $podUID := index $config.processors "k8s_attributes/pod_uid" -}}
 {{- $_ := set $config.processors $podIdentity (dict "passthrough" false "pod_association" $podUID.pod_association "extract" (dict "metadata" (list "k8s.pod.uid") "labels" (list $platformLabel))) -}}
 {{- $_ := set $config.receivers "otlp/platform" (dict "protocols" (dict "http" (dict "endpoint" (printf "${env:MY_POD_IP}:%v" (include "loco-worker.platformOTLPPort" .root))))) -}}

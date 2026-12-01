@@ -85,6 +85,19 @@ def test_application_pipelines_keep_their_configuration(
             assert actual == expected
 
 
+def test_only_platform_pipelines_name_the_platform_service(configured_relays):
+    tagged = {
+        (name, pipeline)
+        for name, config in configured_relays.items()
+        for pipeline, settings in config["service"]["pipelines"].items()
+        for step in settings["processors"]
+        for rule in config["processors"][step].get("extract", {}).get("labels", [])
+        if rule.get("tag_name") == "loco.platform.service.name"
+    }
+    assert ("node-collector-agent", "logs/platform") in tagged
+    assert all(pipeline.endswith("/platform") for _, pipeline in tagged), tagged
+
+
 def test_platform_log_opt_out_retains_workloads_metrics_events_and_traces():
     configs = collector_relays(
         render_chart("loco-worker", configured(logs={"enabled": False}))
