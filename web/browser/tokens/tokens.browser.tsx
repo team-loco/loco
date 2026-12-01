@@ -90,8 +90,11 @@ test("owner selection and immutable token details open from the keyboard without
 	await expect
 		.element(page.getByRole("group", { name: "Owner", exact: true }).getByRole("button", { name: /^Organization/ }))
 		.toHaveAttribute("aria-pressed", "true");
-	const count = document.querySelector('[aria-label="Owner"] [data-slot="segmented-count"]');
-	expect(count?.textContent).toBe("1");
+	const count = page
+		.getByRole("group", { name: "Owner", exact: true })
+		.getByRole("button", { name: /^Organization/ })
+		.getByText("1", { exact: true });
+	await expect.element(count).toHaveTextContent("1");
 	const row = page.getByRole("row", { name: "View access for ci-source" });
 	row.element().focus();
 	await userEvent.keyboard("{Enter}");
