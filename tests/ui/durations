@@ -22,11 +22,10 @@
 10 resource_replicas_ui
 34 shell_ui
 9 status_badge_ui
-7 activity_drawer_ui
+5 activity_drawer_ui
 4 token_access_ui
 7 oidc_ui
 6 workspace_settings_ui
 17 identity_ui
 40 settings_ui
-10 alerts_ui
 10 system_orgs_ui
