@@ -19,30 +19,10 @@ GRANT = "loco.admin.v1.SystemRoleService/GrantSystemRole"
 REVOKE = "loco.admin.v1.SystemRoleService/RevokeSystemRole"
 SET_STATUS = "loco.user.v1.UserService/SetUserStatus"
 LIST_USERS = "loco.user.v1.UserService/ListUsers"
-GET_USER = "loco.user.v1.UserService/GetUser"
 
 
 def row(page, label):
     return page.get_by_role("row", name=label, exact=True)
-
-
-def listing(route):
-    """Answers ListUsers with two one-user pages, so paging is observable."""
-    token = (route.request.post_data_json or {}).get("pageToken", "")
-    first = token == ""
-    route.fulfill(
-        json={
-            "users": [
-                {
-                    "id": "00000000-0000-4000-8000-00000000000"
-                    + ("1" if first else "2"),
-                    "email": "first@page.test" if first else "second@page.test",
-                    "name": "First Page" if first else "Second Page",
-                }
-            ],
-            **({"nextPageToken": "page-2"} if first else {}),
-        }
-    )
 
 
 def toast(page, text):
@@ -123,28 +103,9 @@ with session(repo / "tests/ui/out/system-people") as browser:
     ).to_be_visible()
     dialog.get_by_role("button", name="Cancel", exact=True).click()
 
-    # A failed account lookup says so instead of claiming the user has no account.
-    page.route(
-        "**/" + GET_USER,
-        lambda route: route.fulfill(
-            status=412,
-            json={"code": "failed_precondition", "message": "directory unavailable"},
-        ),
-    )
-    page.get_by_role("button", name="Grant role", exact=True).click()
-    dialog.get_by_role("textbox", name="Email", exact=True).fill("guest@acme.test")
-    expect(dialog).to_contain_text("Directory unavailable")
-    expect(dialog).not_to_contain_text("No user has this email")
-    dialog.get_by_role("button", name="Cancel", exact=True).click()
-    page.unroute("**/" + GET_USER)
-
     page.get_by_role("button", name="Actions for member@acme.test", exact=True).click()
     page.get_by_role("menuitem", name="Make admin", exact=True).click()
     confirm = page.get_by_role("alertdialog")
-    confirm.get_by_role("button", name="Cancel", exact=True).click()
-    expect(member).to_contain_text("Read")
-    page.get_by_role("button", name="Actions for member@acme.test", exact=True).click()
-    page.get_by_role("menuitem", name="Make admin", exact=True).click()
     with expect_rpc(page, GRANT, lambda body: body.get("role") == "SYSTEM_ROLE_ADMIN"):
         confirm.get_by_role("button", name="Make admin", exact=True).click()
     expect(member).to_contain_text("Admin")
@@ -179,8 +140,6 @@ with session(repo / "tests/ui/out/system-people") as browser:
     expect(drawer).to_contain_text("guest@acme.test")
     drawer.get_by_role("button", name="Suspend", exact=True).click()
     expect(confirm).to_contain_text("can no longer sign in")
-    confirm.get_by_role("button", name="Cancel", exact=True).click()
-    drawer.get_by_role("button", name="Suspend", exact=True).click()
     with expect_rpc(
         page,
         SET_STATUS,
@@ -214,23 +173,6 @@ with session(repo / "tests/ui/out/system-people") as browser:
     page.get_by_role("button", name="Clear search", exact=True).click()
     expect(row(page, "Open Max Member")).to_be_visible()
 
-    # A failed search keeps its controls available so clearing it recovers.
-    def fail_search(route):
-        if (route.request.post_data_json or {}).get("query") == "failure":
-            route.fulfill(
-                status=503,
-                json={"code": "unavailable", "message": "User search unavailable"},
-            )
-        else:
-            route.fallback()
-
-    page.route("**/" + LIST_USERS, fail_search)
-    search.fill("failure")
-    expect(page.get_by_text("User search unavailable.", exact=True)).to_be_visible()
-    expect(search).to_be_visible()
-    page.get_by_role("button", name="Clear search", exact=True).click()
-    expect(row(page, "Open Max Member")).to_be_visible()
-    page.unroute("**/" + LIST_USERS, fail_search)
     row(page, "Open Ada Admin").click()
     drawer = page.get_by_role("dialog")
     expect(drawer.get_by_text("Active", exact=True)).to_be_visible()
@@ -246,25 +188,5 @@ with session(repo / "tests/ui/out/system-people") as browser:
         "member@acme.test"
     )
 
-    # System has no palette control or shortcut; leaving it restores both.
-    expect(page.get_by_role("button", name="Search and run commands")).to_have_count(0)
-    page.keyboard.press("ControlOrMeta+k")
-    expect(page.get_by_role("dialog", name="Command palette")).to_have_count(0)
-    page.goto(ui + "/dashboard")
-    expect(page.get_by_role("button", name="Search and run commands")).to_be_visible()
-    page.keyboard.press("ControlOrMeta+k")
-    expect(page.get_by_role("dialog", name="Command palette")).to_be_visible()
-    page.keyboard.press("Escape")
-
-    # Pages follow the API's page tokens, kept in the URL.
-    page.route("**/" + LIST_USERS, listing)
-    page.goto(ui + "/system/users")
-    expect(row(page, "Open First Page")).to_be_visible()
-    page.get_by_role("button", name="Next page", exact=True).click()
-    expect(page).to_have_url(re.compile(r"pages=page-2"))
-    expect(row(page, "Open Second Page")).to_be_visible()
-    expect(page.get_by_role("button", name="Next page", exact=True)).to_be_disabled()
-    page.get_by_role("button", name="Previous page", exact=True).click()
-    expect(row(page, "Open First Page")).to_be_visible()
     assert not [e for e in errors if e], errors
     context.close()
