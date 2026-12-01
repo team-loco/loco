@@ -73,7 +73,7 @@ async function openPalette() {
 const palette = () => page.getByRole("dialog", { name: "Command palette" });
 const results = () => palette().getByRole("listbox", { name: "Results" });
 
-async function setup() {
+async function setup(route = `${base}/resources?env=production`) {
 	const api = new FakeApi()
 		.on(UserService, { whoAmI: () => ({ user: { id: "user-owner", name: "Owner" } }) })
 		.on(TokenService, {
@@ -121,7 +121,7 @@ async function setup() {
 			<Route path="resource/:resourceId" element={<Resource />} />
 			<Route path="observability" element={<h1>Observability</h1>} />
 		</Routes>,
-		{ api, route: `${base}/resources?env=production`, path: "/org/:orgId/wks/:workspaceId/*" },
+		{ api, route, path: "/org/:orgId/wks/:workspaceId/*" },
 	);
 }
 
@@ -212,12 +212,17 @@ test("resource commands keep focus, go back with Backspace or Escape and open th
 });
 
 test("keyboard selection opens workspace Logs without a resource filter", async () => {
-	const { router } = await setup();
+	const { router } = await setup(`${base}/resource/${catalogId}?env=production`);
+	await expect.element(page.getByRole("heading", { name: "product-catalog", exact: true })).toBeVisible();
 	const query = await openPalette();
 	await query.fill("logs");
 	const logs = results().getByRole("group", { name: "Go to" }).getByRole("option", { name: "Logs", exact: true });
 	await expect.element(logs).toBeVisible();
-	await userEvent.keyboard("{ArrowDown}{ArrowUp}");
+	const resourceLogs = results()
+		.getByRole("group", { name: "This page" })
+		.getByRole("option", { name: "Logs for product-catalog", exact: true });
+	await expect.element(resourceLogs).toHaveAttribute("aria-selected", "true");
+	await userEvent.keyboard("{ArrowDown}");
 	await expect.element(logs).toHaveAttribute("aria-selected", "true");
 	await userEvent.keyboard("{Enter}");
 	await expect.element(palette()).not.toBeInTheDocument();

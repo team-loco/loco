@@ -80,7 +80,11 @@ test("at 390px a mouse wheel reaches the last row actions and opens that resourc
 	const table = page.getByRole("table", { name: "Resources", exact: true });
 	const action = table.getByRole("button", { name: /^Actions for / }).last();
 	await expect.element(action).toHaveAccessibleName(`Actions for ${lastName}`);
+	const scroller = table.element().parentElement;
+	if (scroller === null) throw new Error("The resource table has no scroll container");
 	await userEvent.wheel(table, { delta: { x: 2000, y: 0 } });
+	await expect.poll(() => scroller.scrollLeft).toBeGreaterThan(0);
+	await expect.poll(() => scroller.scrollLeft >= scroller.scrollWidth - scroller.clientWidth - 1).toBe(true);
 	await action.click();
 	const menu = page.getByRole("menu");
 	await expect.element(menu.getByText(lastName, { exact: true })).toBeVisible();

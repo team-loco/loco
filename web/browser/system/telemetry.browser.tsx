@@ -155,6 +155,7 @@ for (const view of ["logs", "metrics", "traces"])
 
 test("system logs filter components and carry the range and filter to applicable metrics", async () => {
 	const { api, router } = await setup();
+	await expect.element(page.getByRole("heading", { level: 1, name: "Logs", exact: true })).toBeVisible();
 	const lines = page.getByRole("region", { name: "Log lines" });
 	await expect.element(lines).toMatchTextContent(/request served/);
 	await expect.element(lines).toMatchTextContent(/reconciled application/);
@@ -222,7 +223,6 @@ test("cluster suggestions search names but send ingestion IDs, and clearing filt
 		)
 		.toBeGreaterThan(0);
 	expect(new URLSearchParams(router.state.location.search).get("q")).toBe(`@cluster:${clusterId}`);
-	for (const request of api.requests(ObservabilityService, "queryMetrics")) expectInstallation(request);
 	await page.getByRole("button", { name: "Clear", exact: true }).click();
 	await userEvent.keyboard("{Escape}");
 	for (const name of ["API", "Application controller", "Build controller", "Worker clusters"])
@@ -234,10 +234,14 @@ test("cluster suggestions search names but send ingestion IDs, and clearing filt
 		.filter((request) => request.metricName === "k8s.node.cpu.usage");
 	expect(nodeCpu.length).toBeGreaterThan(0);
 	for (const request of nodeCpu) expect(request.groupBy).toBe(MetricGroup.CLUSTER);
+	for (const request of api.requests(ObservabilityService, "queryMetrics")) expectInstallation(request);
+	await page.getByRole("link", { name: "Traces", exact: true }).click();
+	await expect.element(page.getByRole("heading", { level: 1, name: "Traces", exact: true })).toBeVisible();
 });
 
 test("trace detail, its logs and live tail use installation scope without workspace tabs", async () => {
 	const { api } = await setup("/system/traces");
+	await expect.element(page.getByRole("heading", { level: 1, name: "Traces", exact: true })).toBeVisible();
 	const row = page.getByRole("row", { name: `Open trace ${root}`, exact: true });
 	await expect.element(row).toMatchTextContent(/loco-api/);
 	await row.click();
