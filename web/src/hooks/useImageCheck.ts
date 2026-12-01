@@ -40,8 +40,14 @@ export function imageResolutionOptions(
 }
 
 /** A pending deployment owns the check even when the image field switches queries. */
-export async function resolveDraftImage(client: QueryClient, transport: Transport, workspaceId: string, image: string) {
-	const options = imageResolutionOptions(transport, workspaceId, image);
+export async function resolveDraftImage(
+	client: QueryClient,
+	transport: Transport,
+	workspaceId: string,
+	image: string,
+	resourceId = "",
+) {
+	const options = imageResolutionOptions(transport, workspaceId, image, resourceId);
 	const observer = new QueryObserver(client, options);
 	const unsubscribe = observer.subscribe(() => {});
 	try {

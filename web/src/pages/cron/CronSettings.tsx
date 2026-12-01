@@ -238,7 +238,8 @@ export function CronSettingsView({
 					imageEdited || build === undefined
 						? {
 								type: "image",
-								image: (await resolveDraftImage(queryClient, transport, resource.workspaceId, form.image)).image,
+								image: (await resolveDraftImage(queryClient, transport, resource.workspaceId, form.image, resource.id))
+									.image,
 							}
 						: build;
 				await deploy.mutateAsync({

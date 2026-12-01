@@ -69,27 +69,30 @@ func (r *Resolver) resolve(ctx context.Context, ref name.Reference) (Result, err
 		return Result{}, fmt.Errorf("fetch manifest for %s: %w", ref, err)
 	}
 
-	var config v1.Config
-	switch {
-	case desc.MediaType.IsIndex():
-		index, indexErr := desc.ImageIndex()
-		if indexErr != nil {
-			return Result{}, fmt.Errorf("read image index: %w", indexErr)
-		}
-		config, err = checkIndex(index, r.maxBytes, r.platform)
-	case desc.MediaType.IsImage():
-		img, imageErr := desc.Image()
-		if imageErr != nil {
-			return Result{}, fmt.Errorf("read image: %w", imageErr)
-		}
-		config, err = checkImage(img, r.maxBytes, r.platform)
-	default:
-		return Result{}, fmt.Errorf("unsupported manifest media type %s", desc.MediaType)
-	}
+	config, err := Inspect(desc, r.maxBytes, r.platform)
 	if err != nil {
 		return Result{}, err
 	}
 	return Result{Digest: desc.Digest.String(), Entrypoint: config.Entrypoint, Cmd: config.Cmd}, nil
+}
+
+func Inspect(desc *remote.Descriptor, limit int64, platform workloadplatform.Platform) (v1.Config, error) {
+	switch {
+	case desc.MediaType.IsIndex():
+		index, err := desc.ImageIndex()
+		if err != nil {
+			return v1.Config{}, fmt.Errorf("read image index: %w", err)
+		}
+		return checkIndex(index, limit, platform)
+	case desc.MediaType.IsImage():
+		img, err := desc.Image()
+		if err != nil {
+			return v1.Config{}, fmt.Errorf("read image: %w", err)
+		}
+		return checkImage(img, limit, platform)
+	default:
+		return v1.Config{}, fmt.Errorf("unsupported manifest media type %s", desc.MediaType)
+	}
 }
 
 // SizeLimitError contains only byte counts, safe to expose to API callers.

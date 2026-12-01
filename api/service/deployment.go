@@ -267,12 +267,17 @@ func (s *DeploymentServer) ResolveImage(
 	if err != nil {
 		return nil, fmt.Errorf("parse build image: %w", err)
 	}
-	config, err := s.registry.ImageConfig(ctx, ref.Context().RepositoryStr(), ref.DigestStr())
+	config, err := s.registry.ImageConfig(
+		ctx,
+		ref.Context().RepositoryStr(),
+		ref.DigestStr(),
+		s.defaults.TargetPlatform,
+	)
 	if err != nil {
 		return nil, fmt.Errorf("resolve build image config: %w", err)
 	}
 	return &deploymentv1.ResolveImageResponse{
-		Image: pinned.GetImage(), Entrypoint: config.Config.Entrypoint, Cmd: config.Config.Cmd,
+		Image: pinned.GetImage(), Entrypoint: config.Entrypoint, Cmd: config.Cmd,
 	}, nil
 }
 

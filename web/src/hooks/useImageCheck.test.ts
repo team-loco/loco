@@ -18,13 +18,16 @@ test("shares an in-flight image resolution and its digest within the same worksp
 	});
 	const client = new QueryClient();
 	try {
-		const checked = client.query(imageResolutionOptions(transport, "workspace", " app:latest "));
-		const deployed = resolveDraftImage(client, transport, "workspace", "app:latest");
+		const checked = client.query(imageResolutionOptions(transport, "workspace", " app:latest ", "resource"));
+		const deployed = resolveDraftImage(client, transport, "workspace", "app:latest", "resource");
 		expect((await checked).image).toBe(digest);
 		expect((await checked).entrypoint).toEqual(["/app/start"]);
 		expect((await deployed).cmd).toEqual(["hello world"]);
+		expect(requests[0]?.resourceId).toBe("resource");
 		expect((await deployed).image).toBe(digest);
-		expect((await client.query(imageResolutionOptions(transport, "workspace", "app:latest"))).image).toBe(digest);
+		expect((await client.query(imageResolutionOptions(transport, "workspace", "app:latest", "resource"))).image).toBe(
+			digest,
+		);
 		expect(requests.map((request) => [request.workspaceId, request.image])).toEqual([["workspace", "app:latest"]]);
 		await client.query(imageResolutionOptions(transport, "workspace", "app:other"));
 		await client.query(imageResolutionOptions(transport, "other", "app:latest"));

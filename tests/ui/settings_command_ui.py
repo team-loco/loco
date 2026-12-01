@@ -26,7 +26,9 @@ state = load_state(
 )
 workspace = state["workspaces"]["acme/shared"]
 org = state["orgs"]["acme"]["id"]
-defaults = call(state, "loco.config.v1.ConfigService/GetConfig", {})["serviceDefaults"]
+config = call(state, "loco.config.v1.ConfigService/GetConfig", {})
+defaults = config["serviceDefaults"]
+cron_defaults = config["cronDefaults"]
 region = "us-ca-1"
 cluster = evidence.seed_cluster(state, region)
 out = Path(args.out)
@@ -81,6 +83,9 @@ cron = call(
         "spec": {
             "cron": {
                 "schedule": "0 3 * * *",
+                "timeoutSeconds": cron_defaults["timeoutSeconds"],
+                "retries": cron_defaults.get("retries", 0),
+                "observability": cron_defaults["observability"],
                 "regions": {
                     region: {"enabled": True, "cpu": "100m", "memory": "128Mi"}
                 },
@@ -94,6 +99,9 @@ cron_spec = evidence.sql_literal(
             "build": {"type": "image", "image": "registry.example.com/backup:1"},
             "platform": "linux/amd64",
             "schedule": "0 3 * * *",
+            "timeoutSeconds": cron_defaults["timeoutSeconds"],
+            "retries": cron_defaults.get("retries", 0),
+            "observability": cron_defaults["observability"],
             "regions": {region: {"cpu": "100m", "memory": "128Mi"}},
         }
     )
@@ -119,10 +127,13 @@ digest = "sha256:" + "a" * 64
 with session(out) as browser:
     context, page, errors = open_page(browser, state=state)
     sent = []
+    cron_sent = []
+    image_checks = []
 
     # Registry metadata is replayed; these assertions cover rendering and submitted overrides.
     def resolve_image(route):
         body = route.request.post_data_json
+        image_checks.append(body)
         image = body["image"].split("@")[0]
         result = {"image": image + "@" + digest}
         if not image.endswith(":3"):
@@ -135,6 +146,13 @@ with session(out) as browser:
 
     def create_deployment(route):
         body = route.request.post_data_json
+        if "cron" in body["spec"]:
+            cron_sent.append(body["spec"]["cron"])
+            deployment = sql(
+                state, f"SELECT id FROM deployments WHERE resource_id='{cron}' LIMIT 1;"
+            )
+            route.fulfill(json={"deploymentId": deployment})
+            return
         sent.append(body["spec"]["service"])
         build = body["spec"]["service"]["build"]
         if "@" not in build["image"]:
@@ -263,6 +281,22 @@ with session(out) as browser:
     expect(cron_command).to_have_value("/custom")
     page.get_by_role("button", name="Discard", exact=True).click()
     expect(cron_command).to_have_value("")
+    edited_image = "registry.example.com/backup:2"
+    with expect_rpc(
+        page, "ResolveImage", lambda body: body.get("image") == edited_image
+    ):
+        page.get_by_role("textbox", name="Container image", exact=True).fill(
+            edited_image
+        )
+    with expect_rpc(
+        page, "CreateDeployment", lambda body: body.get("resourceId") == cron
+    ):
+        page.get_by_role("button", name="Save", exact=True).click()
+    expect(page.get_by_role("button", name="Discard", exact=True)).to_have_count(0)
+    checks = [check for check in image_checks if check["image"] == edited_image]
+    assert len(checks) == 1 and checks[0]["resourceId"] == cron, checks
+    assert cron_sent[-1]["build"]["image"] == edited_image + "@" + digest, cron_sent
+    assert "command" not in cron_sent[-1] and "args" not in cron_sent[-1], cron_sent
     assert not errors, errors
     context.close()
 print("Settings command suite passed")
