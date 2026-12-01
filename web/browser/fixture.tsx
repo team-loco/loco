@@ -13,7 +13,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { NuqsAdapter } from "nuqs/adapters/react-router/v8";
 import type { ReactNode } from "react";
 import { createMemoryRouter, RouterProvider } from "react-router";
-import { afterEach, onTestFinished } from "vitest";
+import { beforeEach, onTestFinished } from "vitest";
 import { cleanup, render } from "vitest-browser-react";
 
 import "@/index.css";
@@ -119,11 +119,13 @@ export class FakeApi {
 	}
 }
 
-afterEach(async () => {
-	await cleanup();
-	localStorage.clear();
-	sessionStorage.clear();
-	history.replaceState(null, "", location.pathname);
+beforeEach(() => {
+	// Finish callbacks run in reverse order: reset browser state after every consumer has cleaned up.
+	onTestFinished(() => {
+		localStorage.clear();
+		sessionStorage.clear();
+		history.replaceState(null, "", location.pathname);
+	});
 });
 
 // The app's NuqsAdapter defaults (src/App.tsx).
@@ -146,7 +148,8 @@ export async function renderApp(
 ) {
 	const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 	shareRecentAnswers(queryClient);
-	onTestFinished(() => {
+	onTestFinished(async () => {
+		await cleanup();
 		api.releaseAll();
 		queryClient.clear();
 	});
