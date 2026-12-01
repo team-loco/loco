@@ -230,7 +230,7 @@ jobs:
             TAG=osv docker buildx bake --load "$TARGET"
             IMAGES='ghcr.io/team-loco/loco-*:osv'
           else
-            docker pull -q "${IMAGES//\*/$TARGET}"
+            bash .github/retry.sh docker pull -q "${IMAGES//\*/$TARGET}"
           fi
           docker tag "${IMAGES//\*/$TARGET}" "$IMAGE"
 

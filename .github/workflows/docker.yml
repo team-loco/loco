@@ -68,7 +68,7 @@ jobs:
           for target in "${targets[@]}"; do
             image=${IMAGES//\*/$target}
             if [ "$pull" = true ]; then
-              docker pull -q --platform "$PLATFORM" "$image"
+              bash .github/retry.sh docker pull -q --platform "$PLATFORM" "$image"
             fi
             go run ./tools/platform-images image "$image" "$PLATFORM"
           done

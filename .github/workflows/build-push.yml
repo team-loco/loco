@@ -100,7 +100,7 @@ jobs:
         run: |
           docker buildx imagetools inspect "$IMAGE" --raw > image-index.json
           image=$(go run ./tools/platform-images resolve "$IMAGE" "$PLATFORM" image-index.json)
-          docker pull "$image"
+          bash .github/retry.sh docker pull "$image"
           go run ./tools/platform-images image "$image" "$PLATFORM"
           echo "image=$image" >> "$GITHUB_OUTPUT"
           echo "digest=${image##*@}" >> "$GITHUB_OUTPUT"

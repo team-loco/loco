@@ -226,7 +226,7 @@ runs:
     - if: steps.image-mirror.outcome == 'success' && steps.image-cache-save.outcome == 'success'
       shell: bash
       run: |
-        mise run --quiet images:public | xargs -n1 docker pull -q
+        mise run --quiet images:public | xargs -n1 bash .github/retry.sh docker pull -q
         docker rm -f public-images
         sudo chown -R "$(id -u):$(id -g)" "$RUNNER_TEMP/public-images"
         du -sh "$RUNNER_TEMP/public-images"
