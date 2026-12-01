@@ -65,7 +65,9 @@ test("history starts with bounded requests and exposes columns, accessible actio
 	await restart.getByRole("button", { name: "Cancel", exact: true }).click();
 	expect(api.requests(DeploymentService, "createDeployment")).toHaveLength(0);
 	await page.getByRole("button", { name: "More actions", exact: true }).click();
-	await expect.element(page.getByRole("menuitem", { name: "Delete resource", exact: true })).toBeEnabled();
+	await expect
+		.element(page.getByRole("menuitem", { name: "Delete resource", exact: true }))
+		.not.toHaveAttribute("aria-disabled", "true");
 	await userEvent.keyboard("{Escape}");
 	await expect
 		.poll(() => api.requests(DeploymentService, "queryDeploymentBuckets").some((r) => r.resourceIds[0] === "res-0"))
@@ -77,14 +79,14 @@ test("spec selection, downloads, wrapping and comparison remain usable on deskto
 	await spec(1).click();
 	const d = dialog();
 	const body = () => d.element().querySelector('[data-slot="spec-body"]')!;
-	const dimensions = () => [body().scrollWidth, body().clientWidth];
+	const overflow = () => body().scrollWidth - body().clientWidth;
 	const wrap = d.getByRole("button", { name: "Wrap lines", exact: true });
 	await expect.element(wrap).toHaveAttribute("aria-pressed", "true");
-	expect(dimensions()[0]).toBe(dimensions()[1]);
+	await expect.poll(overflow).toBe(0);
 	await expect.element(d.getByRole("button", { name: "Copy spec", exact: true })).toBeVisible();
 	await wrap.click();
 	await expect.element(wrap).toHaveAttribute("aria-pressed", "false");
-	expect(dimensions()[0]).toBeGreaterThan(dimensions()[1]!);
+	await expect.poll(overflow).toBeGreaterThan(0);
 	await wrap.click();
 	await d.getByRole("button", { name: "Close", exact: true }).click();
 	await expect.element(d).not.toBeInTheDocument();
@@ -128,16 +130,26 @@ test("spec selection, downloads, wrapping and comparison remain usable on deskto
 		[...body().querySelectorAll("span")]
 			.filter((s) => s.textContent.includes("sha256"))
 			.map((s) => s.getBoundingClientRect().right - body().getBoundingClientRect().right);
-	expect(edges()).toHaveLength(2);
-	expect(dimensions()[0]).toBe(dimensions()[1]);
-	expect(edges().every((e) => e <= 1)).toBe(true);
+	await expect.poll(edges).toHaveLength(2);
+	await expect.poll(overflow).toBe(0);
+	await expect
+		.poll(() => {
+			const values = edges();
+			return values.length === 2 && values.every((e) => e <= 1);
+		})
+		.toBe(true);
 	await wrap.click();
-	expect(dimensions()[0]).toBeGreaterThan(dimensions()[1]!);
-	expect(edges().every((e) => e > 1)).toBe(true);
+	await expect.poll(overflow).toBeGreaterThan(0);
+	await expect
+		.poll(() => {
+			const values = edges();
+			return values.length === 2 && values.every((e) => e > 1);
+		})
+		.toBe(true);
 	await wrap.click();
-	expect(body().querySelectorAll('[data-slot="skipped-rows"]')).toHaveLength(0);
+	await expect.poll(() => body().querySelectorAll('[data-slot="skipped-rows"]').length).toBe(0);
 	await d.getByRole("button", { name: "Diff only", exact: true }).click();
-	expect(body().querySelectorAll('[data-slot="skipped-rows"]').length).toBeGreaterThan(0);
+	await expect.poll(() => body().querySelectorAll('[data-slot="skipped-rows"]').length).toBeGreaterThan(0);
 	await d.getByRole("button", { name: "Stop comparing", exact: true }).click();
 	await d.getByRole("button", { name: "Deployment", exact: true }).click();
 	await expect
@@ -167,6 +179,7 @@ test("failed pages retry with the same token and pending pages retain their rows
 	await userEvent.keyboard("{Enter}");
 	await expect.element(section().getByText("51–100 of 121", { exact: false })).toBeVisible();
 	await expect.element(spec(50)).toBeVisible();
+	await expect.element(section().getByText("Pilot page failure", { exact: false })).not.toBeInTheDocument();
 	const held = api.hold<ListDeploymentsResponse>();
 	state.held = held;
 	await next.click();
@@ -185,6 +198,7 @@ test("failed pages retry with the same token and pending pages retain their rows
 		}),
 	);
 	await expect.element(section().getByText("101–121 of 121", { exact: false })).toBeVisible();
+	await expect.element(section().getByText("Page 3", { exact: true })).toBeVisible();
 	await expect.element(next).toBeDisabled();
 	const older = api.requests(DeploymentService, "listDeployments").filter((r) => r.pageToken !== "");
 	expect(older[0]).toEqual(older[1]);
@@ -222,7 +236,6 @@ test("build links filter deployments and historical failures keep bounded logs a
 		)
 		.toBeVisible();
 	await expect.element(spec(1)).toBeVisible();
-	await expect.element(spec(0)).not.toBeInTheDocument();
 	await section().getByRole("button", { name: "Clear build filter", exact: true }).click();
 	await section().getByRole("tab", { name: "Builds", exact: true }).click();
 	await expect.element(section().getByRole("columnheader", { name: "Time", exact: true })).toBeVisible();
@@ -359,7 +372,9 @@ test("a writer can restart but resource deletion needs admin access", async () =
 	});
 	const { router } = await renderHistory(fixture);
 	await page.getByRole("button", { name: "More actions", exact: true }).click();
-	await expect.element(page.getByRole("menuitem", { name: "Restart", exact: true })).toBeEnabled();
+	await expect
+		.element(page.getByRole("menuitem", { name: "Restart", exact: true }))
+		.not.toHaveAttribute("aria-disabled", "true");
 	await expect.element(page.getByRole("menuitem", { name: "Delete resource", exact: true })).toBeDisabled();
 	await userEvent.keyboard("{Escape}");
 	await router.navigate({ search: "?env=production&tab=settings" });

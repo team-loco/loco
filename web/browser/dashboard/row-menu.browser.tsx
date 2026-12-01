@@ -34,13 +34,7 @@ const running = create(DeploymentSchema, {
 	resourceId: "res-svc-1",
 	environmentId,
 	createdAt: timestampFromDate(new Date("2026-11-01T10:00:00Z")),
-	placements: [
-		create(DeploymentPlacementSchema, {
-			region: "us-west",
-			live: true,
-			status: PlacementStatus.RUNNING,
-		}),
-	],
+	placements: [create(DeploymentPlacementSchema, { region: "us-west", live: true, status: PlacementStatus.RUNNING })],
 });
 
 const failed = create(DeploymentSchema, {
@@ -48,13 +42,7 @@ const failed = create(DeploymentSchema, {
 	resourceId: "res-svc-1",
 	environmentId,
 	createdAt: timestampFromDate(new Date("2026-11-02T10:00:00Z")),
-	placements: [
-		create(DeploymentPlacementSchema, {
-			region: "us-west",
-			live: false,
-			status: PlacementStatus.FAILED,
-		}),
-	],
+	placements: [create(DeploymentPlacementSchema, { region: "us-west", live: false, status: PlacementStatus.FAILED })],
 });
 
 const resource = create(ResourceSchema, {
@@ -82,7 +70,7 @@ const resource = create(ResourceSchema, {
 async function chooseRestart() {
 	await page.getByRole("button", { name: "Actions for svc-1" }).click();
 	const restart = page.getByRole("menuitem", { name: /^Restart/ });
-	await expect.element(restart).toBeEnabled();
+	await expect.element(restart).not.toHaveAttribute("aria-disabled", "true");
 	await restart.click();
 	return page.getByRole("dialog", { name: "Restart svc-1" });
 }
@@ -91,13 +79,7 @@ test("a cancelled restart sends nothing and reopening it at once restarts once",
 	const api = new FakeApi()
 		.on(TokenService, {
 			getScopes: () => ({
-				scopes: [
-					{
-						scope: Scope.WRITE,
-						entityType: EntityType.WORKSPACE,
-						entityId: workspaceId,
-					},
-				],
+				scopes: [{ scope: Scope.WRITE, entityType: EntityType.WORKSPACE, entityId: workspaceId }],
 			}),
 		})
 		.on(DeploymentService, { createDeployment: () => ({}) });
@@ -139,10 +121,7 @@ test("the dashboard row menu identifies its resource, confirms restart with a to
 		desktop,
 		dashboardApi().on(DeploymentService, { createDeployment: () => ({}) }),
 	);
-	const action = resourcesTable().getByRole("button", {
-		name: `Actions for ${longName}`,
-		exact: true,
-	});
+	const action = resourcesTable().getByRole("button", { name: `Actions for ${longName}`, exact: true });
 	await action.click();
 	const menu = page.getByRole("menu");
 	await expect.element(menu.getByText(longName, { exact: true })).toBeVisible();
@@ -176,10 +155,13 @@ test("the dashboard row menu identifies its resource, confirms restart with a to
 test("the dashboard offers its last good rollout and expands the rollback spec comparison", async () => {
 	const fixture = historyFixture();
 	await setup("dashboard", desktop, fixture.api);
+	await expect.element(page.getByRole("group", { name: /^Allocated: / })).toBeVisible();
 	await page.getByRole("button", { name: "Actions for history-pilot", exact: true }).click();
-	await expect.element(page.getByRole("menuitem", { name: /^Restart\s*1 replica$/ })).toBeEnabled();
+	await expect
+		.element(page.getByRole("menuitem", { name: /^Restart\s*1 replica$/ }))
+		.not.toHaveAttribute("aria-disabled", "true");
 	const rollback = page.getByRole("menuitem", { name: /^Roll back\s*to / });
-	await expect.element(rollback).toBeEnabled();
+	await expect.element(rollback).not.toHaveAttribute("aria-disabled", "true");
 	await rollback.click();
 	const dialog = page.getByRole("dialog", {
 		name: "Roll back history-pilot",
