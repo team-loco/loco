@@ -9,6 +9,8 @@ import {
 
 import { maybeTsMs } from "@/lib/time";
 
+import { durationLabel } from "./runs";
+
 const HOUR_MS = 3_600_000;
 const DAY_MS = 24 * HOUR_MS;
 
@@ -64,7 +66,7 @@ export function runAtMs(run: CronRun): number {
 	return maybeTsMs(run.startedAt) ?? maybeTsMs(run.scheduledAt) ?? 0;
 }
 
-/** One bar of the runs chart: the worst run of an equal slice of the window. */
+/** One bar of the runs chart: an equal slice of the window, coloured by its worst run. */
 export interface RunMark {
 	/** The run a click opens. */
 	id: string;
@@ -72,8 +74,9 @@ export interface RunMark {
 	atMs: number;
 	/** When the bar's run began, for tooltips; for a bar of several runs, the worst one's. */
 	runAtMs: number;
-	/** The bar's height: the median of its finished runs, or its longest run without any. */
+	/** The bar's height: the median of its succeeded, failed and timed-out runs, or its longest run without any. */
 	durationMs: number;
+	/** The slice's longest run, a running run counted until now. */
 	longestMs: number;
 	kind: MarkKind;
 	/** The runs the bar stands for. */
@@ -107,6 +110,13 @@ export function bucketMarks(
 			},
 		];
 	});
+}
+
+/** A bar's duration for its tooltip: median and longest when it has succeeded, failed or timed-out runs. */
+export function durationNote(mark: RunMark): string {
+	const { succeeded, failed, timedOut } = mark.counts;
+	if (succeeded + failed + timedOut === 0) return durationLabel(mark.durationMs);
+	return `median ${durationLabel(mark.durationMs)}, longest ${durationLabel(mark.longestMs)}`;
 }
 
 /** The runs in a bucket that did not succeed first time, one line per kind: "2 failed". */

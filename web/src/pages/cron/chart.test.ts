@@ -9,7 +9,7 @@ import {
 	CronRunStatsSchema,
 } from "@gen/loco/deployment/v1/cron_pb";
 
-import { bucketMarks, countNotes, durationAxis, runKind, runStats } from "./chart";
+import { bucketMarks, countNotes, durationAxis, durationNote, runKind, runStats, type RunMark } from "./chart";
 
 const START = Date.UTC(2026, 0, 14, 12, 0);
 const HOUR = 3_600_000;
@@ -49,6 +49,26 @@ describe("bucketMarks", () => {
 
 	test("skips a bucket without a run", () => {
 		expect(bucketMarks([create(CronRunBucketSchema, { index: 1 })], 24, START, 24 * HOUR)).toEqual([]);
+	});
+});
+
+describe("durationNote", () => {
+	const mark = (counts: object): RunMark => ({
+		id: "r1",
+		atMs: START,
+		runAtMs: START,
+		durationMs: 42_000,
+		longestMs: 300_000,
+		kind: "ok",
+		counts: create(CronRunCountsSchema, counts),
+	});
+
+	test("names the median and longest of a slice with finished runs", () => {
+		expect(durationNote(mark({ succeeded: 2, canceled: 1 }))).toBe("median 42s, longest 5m 00s");
+	});
+
+	test("gives only the duration of a slice without finished runs", () => {
+		expect(durationNote(mark({ active: 1, canceled: 1 }))).toBe("42s");
 	});
 });
 

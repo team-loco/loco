@@ -20,6 +20,7 @@ import {
 	bucketMarks,
 	countNotes,
 	durationAxis,
+	durationNote,
 	runStats,
 	timeTicks,
 	totalRuns,
@@ -41,10 +42,7 @@ function markTip(mark: RunMark, pref: TimePreferences): string {
 	const when = formatDateTime(mark.runAtMs, false, false, pref);
 	const runs = totalRuns(mark.counts);
 	if (runs > 1) {
-		return [
-			`${runs.toString()} runs around ${when}, median ${durationLabel(mark.durationMs)}, longest ${durationLabel(mark.longestMs)}`,
-			...countNotes(mark.counts),
-		].join("\n");
+		return [`${runs.toString()} runs around ${when}, ${durationNote(mark)}`, ...countNotes(mark.counts)].join("\n");
 	}
 	const parts = [MARK_LABEL[mark.kind], when];
 	if (mark.kind !== "missed") parts.push(durationLabel(mark.durationMs));
@@ -65,7 +63,7 @@ function Stat({ label, value, sub, bad = false }: { label: string; value: string
 	);
 }
 
-/** How long each run took, the worst run of each slice of the range as a bar, with the success rate and typical duration. */
+/** How long runs took, each slice of the range a bar at its median coloured by its worst run, with the success rate and typical duration. */
 export function CronChart({
 	activity,
 	loading,

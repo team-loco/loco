@@ -193,10 +193,10 @@ func TestCronActivityBucketMedianIsTheMiddleFinishedRun(t *testing.T) {
 	t.Parallel()
 	f := newCronJobFixture(t)
 	for i, took := range []time.Duration{time.Minute, 2 * time.Minute, 10 * time.Minute} {
-		at := activityStart.Add(time.Duration(i) * 15 * time.Minute)
+		at := activityStart.Add(time.Duration(i) * 10 * time.Minute)
 		f.insertRuns(t, f.clusterID, testRegion, "succeeded", at, 0, 1, took)
 	}
-	f.insertRuns(t, f.clusterID, testRegion, "missed", activityStart.Add(50*time.Minute), 0, 1, 0)
+	f.insertRuns(t, f.clusterID, testRegion, "canceled", activityStart.Add(30*time.Minute), 0, 1, 30*time.Minute)
 
 	buckets := f.activity(t, "", 10).GetBuckets()
 	if len(buckets) != 1 {
@@ -204,10 +204,30 @@ func TestCronActivityBucketMedianIsTheMiddleFinishedRun(t *testing.T) {
 	}
 	bucket := buckets[0]
 	if median := bucket.GetMedianDuration().AsDuration(); median != 2*time.Minute {
-		t.Fatalf("median = %s, want 2m", median)
+		t.Fatalf("median = %s, want 2m from the finished runs alone", median)
 	}
-	if longest := bucket.GetLongestDuration().AsDuration(); longest != 10*time.Minute {
-		t.Fatalf("longest = %s, want 10m", longest)
+	if longest := bucket.GetLongestDuration().AsDuration(); longest != 30*time.Minute {
+		t.Fatalf("longest = %s, want the 30m canceled run", longest)
+	}
+}
+
+func TestCronActivityBucketWithOnlyARunningRunUsesItsDuration(t *testing.T) {
+	t.Parallel()
+	f := newCronJobFixture(t)
+	running := f.insertRuns(t, f.clusterID, testRegion, "running", activityStart.Add(5*time.Hour), 0, 1, 0)
+	unfinish := `UPDATE cron_runs SET finished_at = NULL WHERE id = $1`
+	if _, err := f.pool.Exec(t.Context(), unfinish, running[0]); err != nil {
+		t.Fatal(err)
+	}
+
+	buckets := f.activity(t, "", 10).GetBuckets()
+	if len(buckets) != 1 {
+		t.Fatalf("buckets = %v, want one", buckets)
+	}
+	bucket := buckets[0]
+	median, longest := bucket.GetMedianDuration().AsDuration(), bucket.GetLongestDuration().AsDuration()
+	if median <= 0 || median != longest {
+		t.Fatalf("median = %s, longest = %s, want the running run's duration for both", median, longest)
 	}
 }
 
