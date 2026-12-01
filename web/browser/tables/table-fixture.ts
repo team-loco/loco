@@ -1,78 +1,38 @@
 import { create } from "@bufbuild/protobuf";
 import { timestampFromMs } from "@bufbuild/protobuf/wkt";
-import { AuditRecordSchema, AuditService } from "@gen/loco/audit/v1/audit_pb";
+import { AuditRecordSchema, AuditService, PrincipalSnapshotSchema } from "@gen/loco/audit/v1/audit_pb";
 
 import { ConfigService } from "@gen/loco/config/v1/config_pb";
-import {
-	DeploymentSchema,
-	DeploymentService,
-	DeploymentStatus,
-	PlacementStatus,
-} from "@gen/loco/deployment/v1/deployment_pb";
+import { DeploymentSchema, DeploymentService } from "@gen/loco/deployment/v1/deployment_pb";
 import { EnvironmentService } from "@gen/loco/environment/v1/environment_pb";
-import { EventService } from "@gen/loco/event/v1/event_pb";
 import { ObservabilityService } from "@gen/loco/observability/v1/observability_pb";
 import { OrgService } from "@gen/loco/org/v1/org_pb";
-import { ResourceSchema, ResourceService, ResourceStatus, ResourceType } from "@gen/loco/resource/v1/resource_pb";
+import { ResourceService, ResourceType } from "@gen/loco/resource/v1/resource_pb";
 import { EntityType, Scope, TokenService } from "@gen/loco/token/v1/token_pb";
-import { SecretService } from "@gen/loco/secret/v1/secret_pb";
 import { UserService } from "@gen/loco/user/v1/user_pb";
 import { WorkspaceService } from "@gen/loco/workspace/v1/workspace_pb";
 
 import { BuildService, BuildStatus } from "@gen/loco/build/v1/build_pb";
 import { WebhookService } from "@gen/loco/webhook/v1/webhook_pb";
-import { FakeApi } from "../fixture";
+import {
+	dashboardApi,
+	resources as dashboardResources,
+	deployments as dashboardDeployments,
+} from "../dashboard/dashboard-fixture";
 
 export const longName = "checkout-payments-reconciliation-worker-eu";
-const lastName = "api";
-const resources = [longName, lastName].map((name, i) =>
-	create(ResourceSchema, {
-		id: `res-${String(i)}`,
-		workspaceId: "wks-1",
-		slug: name,
-		name,
-		type: ResourceType.SERVICE,
-		createdBy: "user-1",
-		createdAt: timestampFromMs(Date.now() - 3_600_000),
-		environmentStatuses: [
-			{
-				environmentId: "env-1",
-				status: ResourceStatus.HEALTHY,
-				regions: [
-					{
-						region: "us-ca-1",
-						deploymentId: `dep-${String(i)}`,
-						servingDeploymentId: `dep-${String(i)}`,
-						desiredReplicas: 1,
-						readyReplicas: 1,
-					},
-				],
-			},
-		],
-	}),
-);
-
-const deployments = resources.map((resource, i) =>
+const resources = dashboardResources.map((resource, i) => ({
+	...resource,
+	name: i === 0 ? longName : "api",
+	slug: i === 0 ? longName : "api",
+	createdBy: "user-1",
+	createdAt: timestampFromMs(Date.now() - 3_600_000),
+}));
+const deployments = dashboardDeployments.map((deployment, i) =>
 	create(DeploymentSchema, {
-		id: `dep-${String(i)}`,
-		resourceId: resource.id,
-		resourceName: resource.name,
-		environmentId: "env-1",
-		status: DeploymentStatus.RUNNING,
-		requestedBy: { id: "user-1", name: "Olivia Owner", type: "user" },
-		createdAt: timestampFromMs(Date.now() - 3_600_000),
-		placements: [{ region: "us-ca-1", live: true, status: PlacementStatus.RUNNING }],
-		spec: {
-			spec: {
-				case: "service",
-				value: {
-					build: { type: "image", image: "registry.example.com/responsive/application:production" },
-					port: 8080,
-					observability: { injectOtel: true },
-					regions: { "us-ca-1": { cpu: "100m", memory: "128Mi", minReplicas: 1, maxReplicas: 1 } },
-				},
-			},
-		},
+		...deployment,
+		resourceName: resources[i]!.name,
+		requestedBy: create(PrincipalSnapshotSchema, { id: "user-1", name: "Olivia Owner", type: "user" }),
 	}),
 );
 const records = resources.map((resource, i) =>
@@ -93,7 +53,7 @@ const records = resources.map((resource, i) =>
 export const base = "/org/org-1/wks/wks-1";
 
 export function tableApi() {
-	return new FakeApi()
+	return dashboardApi()
 		.on(UserService, { whoAmI: () => ({ user: { id: "user-1", name: "Olivia Owner" } }) })
 		.on(TokenService, {
 			listTokens: () => ({
@@ -206,12 +166,7 @@ export function tableApi() {
 			}),
 			queryDeploymentBuckets: () => ({ buckets: [] }),
 		})
-		.on(EventService, { listEvents: () => ({ events: [] }), async *streamEvents() {} })
-		.on(ObservabilityService, {
-			queryMetrics: () => ({ series: [] }),
-			queryRequestMetrics: () => ({ buckets: [] }),
-			queryLogs: () => ({ entries: [] }),
-		})
+		.on(ObservabilityService, { queryLogs: () => ({ entries: [] }) })
 		.on(BuildService, {
 			listBuilds: () => ({
 				builds: [
@@ -220,7 +175,7 @@ export function tableApi() {
 						resourceId: "res-1",
 						status: BuildStatus.SUCCEEDED,
 						sourceType: "upload",
-						requestedBy: { id: "user-1", name: "Olivia Owner", type: "user" },
+						requestedBy: create(PrincipalSnapshotSchema, { id: "user-1", name: "Olivia Owner", type: "user" }),
 						createdAt: timestampFromMs(Date.now() - 60_000),
 						finishedAt: timestampFromMs(Date.now()),
 					},
@@ -240,6 +195,5 @@ export function tableApi() {
 			}),
 			listWebhookDeliveries: () => ({ deliveries: [] }),
 		})
-		.on(SecretService, { listSecrets: () => ({ secrets: [] }) })
 		.on(AuditService, { listAudit: () => ({ records, totalCount: records.length }) });
 }
