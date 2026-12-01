@@ -13632,14 +13632,18 @@
             "items": {
               "type": "string"
             },
-            "title": "entrypoint"
+            "title": "entrypoint",
+            "maxItems": 100,
+            "description": "The API sets this from the image config."
           },
           "cmd": {
             "type": "array",
             "items": {
               "type": "string"
             },
-            "title": "cmd"
+            "title": "cmd",
+            "maxItems": 100,
+            "description": "The API sets this from the image config."
           }
         },
         "title": "BuildSource",
@@ -15114,14 +15118,18 @@
             "items": {
               "type": "string"
             },
-            "title": "entrypoint"
+            "title": "entrypoint",
+            "maxItems": 100,
+            "description": "The API sets this from the image config."
           },
           "cmd": {
             "type": "array",
             "items": {
               "type": "string"
             },
-            "title": "cmd"
+            "title": "cmd",
+            "maxItems": 100,
+            "description": "The API sets this from the image config."
           }
         },
         "title": "ResolveImageResponse",

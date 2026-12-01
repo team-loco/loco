@@ -104,8 +104,10 @@ message BuildSource {
     (buf.validate.field).string = {pattern: "^([a-z0-9\\-._]+(:[0-9]+)?(/[a-z0-9\\-._]+)*)(:[a-z0-9\\-._]+)?(@sha256:[a-f0-9]{64})?$"}
   ]; // final image or pre-built
   optional string build_id = 3 [(buf.validate.field).string.uuid = true];
-  repeated string entrypoint = 4;
-  repeated string cmd = 5;
+  // The API sets this from the image config.
+  repeated string entrypoint = 4 [(buf.validate.field).repeated.max_items = 100];
+  // The API sets this from the image config.
+  repeated string cmd = 5 [(buf.validate.field).repeated.max_items = 100];
 }
 
 // ObservabilityConfig controls automatic application SDK environment configuration.
@@ -642,8 +644,10 @@ message ResolveImageRequest {
 
 message ResolveImageResponse {
   string image = 1;
-  repeated string entrypoint = 2;
-  repeated string cmd = 3;
+  // The API sets this from the image config.
+  repeated string entrypoint = 2 [(buf.validate.field).repeated.max_items = 100];
+  // The API sets this from the image config.
+  repeated string cmd = 3 [(buf.validate.field).repeated.max_items = 100];
 }
 
 // SourceCommit is client-reported metadata, not a verified source identity.

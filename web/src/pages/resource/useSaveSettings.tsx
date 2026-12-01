@@ -14,7 +14,6 @@ import {
 import type { GetResourceEnvResponse, Resource } from "@gen/loco/resource/v1/resource_pb";
 
 import { resourceConfiguration } from "@/lib/resource-regions";
-import { resolveDraftImage } from "@/hooks/useImageCheck";
 import { getErrorMessage } from "@/lib/error-handler";
 
 import { refreshVariables } from "./variables";
@@ -117,7 +116,7 @@ export function useSaveSettings(onDone: (next: SettingsDraft, notice: Notice) =>
 		const resourceId = resource.id;
 		const configuration = resourceConfiguration(resource, environmentId);
 		const domains = resource.domains.filter((domain) => domain.environmentId === environmentId);
-		let draft = effectiveDraft(raw, base);
+		const draft = effectiveDraft(raw, base);
 		const failures: string[] = [];
 		const sectionErrors: Record<string, string> = {};
 		const failed = (label: string, keys: readonly (keyof SettingsDraft)[], err: unknown) => {
@@ -149,19 +148,6 @@ export function useSaveSettings(onDone: (next: SettingsDraft, notice: Notice) =>
 					tone: "bad",
 					title: withCode`Couldn't save ${resource.name}`,
 					message: getErrorMessage(err, "Failed to load its variables"),
-				});
-				return;
-			}
-		}
-		if (draft.image !== undefined) {
-			try {
-				const image = await resolveDraftImage(queryClient, transport, resource.workspaceId, draft.image);
-				draft = { ...draft, image: image.image };
-			} catch (err) {
-				await onDone(raw, {
-					tone: "bad",
-					title: withCode`Couldn't save ${resource.name}`,
-					message: getErrorMessage(err, "Failed to resolve its image"),
 				});
 				return;
 			}

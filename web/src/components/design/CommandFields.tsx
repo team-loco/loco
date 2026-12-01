@@ -48,7 +48,10 @@ export function CommandFields({
 				"command",
 				"Command",
 				"One entry per line. Replaces the image ENTRYPOINT; empty keeps it.",
-				imageDefault(defaults?.entrypoint, "Uses the image's ENTRYPOINT"),
+				imageDefault(
+					defaults?.entrypoint,
+					defaults?.cmd.length ? "None set by the image" : "Uses the image's ENTRYPOINT",
+				),
 			)}
 			{field(
 				"args",

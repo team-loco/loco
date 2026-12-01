@@ -52,9 +52,9 @@ func (r *Resolver) Resolve(ctx context.Context, ref name.Reference) (Result, err
 		attribute.String(imageNameAttr, ref.Context().Name()),
 		attribute.String(imageRefAttr, ref.String()),
 	)
-	digest, err := r.resolve(ctx, ref)
+	result, err := r.resolve(ctx, ref)
 	tracing.End(span, err)
-	return digest, err
+	return result, err
 }
 
 func (r *Resolver) resolve(ctx context.Context, ref name.Reference) (Result, error) {

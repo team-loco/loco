@@ -136,7 +136,9 @@ with session(out) as browser:
         image_checks.append(body)
         image = body["image"].split("@")[0]
         result = {"image": image + "@" + digest}
-        if not image.endswith(":3"):
+        if image.endswith(":4"):
+            result["cmd"] = ["--serve"]
+        elif not image.endswith(":3"):
             result.update(
                 entrypoint=["/edited/start"], cmd=["--name=hello world", "--port=8080"]
             )
@@ -267,6 +269,9 @@ with session(out) as browser:
     tag.fill("3")
     expect(command).to_have_attribute("placeholder", "Uses the image's ENTRYPOINT")
     expect(arguments).to_have_attribute("placeholder", "Uses the image's CMD")
+    tag.fill("4")
+    expect(command).to_have_attribute("placeholder", "None set by the image")
+    expect(arguments).to_have_attribute("placeholder", "--serve")
     page.get_by_role("button", name="Discard", exact=True).click()
     expect(command).to_have_attribute("placeholder", "/edited/start")
 
