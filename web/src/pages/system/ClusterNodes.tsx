@@ -147,11 +147,7 @@ function consumerColumns(
 			header: memory ? "Reserved memory" : "Reserved CPU",
 			size: 145,
 			minSize: 105,
-			meta: {
-				align: "end",
-				cellClassName: "font-mono text-[12px]",
-				hideOnMobile: memory !== selectedMemory,
-			},
+			meta: { align: "end", cellClassName: "font-mono text-[12px]", hideOnMobile: memory !== selectedMemory },
 			cell: ({ row: { original } }) =>
 				allocationQuantity(memory ? original.memoryBytes : original.cpuMillicores, memory),
 		})),

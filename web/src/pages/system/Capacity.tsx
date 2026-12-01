@@ -6,19 +6,13 @@ import { headroom, reservations, type Reservation } from "./capacity-model";
 import { SystemTime } from "./shared";
 
 /** Reservations explain deployment headroom; they are distinct from measured runtime usage. */
-export function Capacity({
-	capacity,
-	reportLabel = "Reported",
-}: {
-	capacity: ClusterCapacity | undefined;
-	reportLabel?: string;
-}) {
+export function Capacity({ capacity }: { capacity: ClusterCapacity | undefined }) {
 	if (capacity === undefined) return <p className="m-0 px-5 py-5 text-[13.5px] text-fg3">Not reported</p>;
 	return (
 		<div data-slot="cluster-capacity" className="flex flex-col gap-4 px-5 py-4">
 			<div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12.5px] text-fg3">
 				<span className={capacity.stale ? "font-medium text-warn-fg" : ""}>
-					{capacity.stale ? "Stale" : reportLabel}
+					{capacity.stale ? "Stale" : "Reported"}
 				</span>
 				<SystemTime ts={capacity.reportedAt} />
 			</div>
@@ -69,7 +63,7 @@ export function CapacityCell({ capacity }: { capacity: ClusterCapacity | undefin
 	return (
 		<div className="flex w-full flex-col gap-1.5 py-1 font-mono text-[11.5px]">
 			{reservations(capacity).map((reservation) => (
-				<div key={reservation.label} data-slot="capacity-line" className="flex flex-col gap-0.5">
+				<div key={reservation.label} className="flex flex-col gap-0.5">
 					<div className="flex items-baseline justify-between gap-2">
 						<span className="text-fg3">{reservation.label}</span>
 						<span className={isOver(reservation) ? "text-warn-fg" : "text-fg2"}>
