@@ -1,7 +1,7 @@
 import { MetricGroup, type MetricSeries } from "@gen/loco/observability/v1/observability_pb";
 
 import { formatCpu, formatMemory } from "@/lib/quantity";
-import { trafficValue } from "@/lib/traffic";
+import { formatBytes, trafficValue } from "@/lib/traffic";
 
 import { liveTokens, passes, type Token } from "./query";
 
@@ -61,6 +61,16 @@ const peak = (key: string, title: string, metric: string, noun: string): SystemC
 });
 
 const MEBIBYTE = 2 ** 20;
+
+/** A chart of byte counts on an axis of unit, size bytes each. */
+const inBytes = (chart: SystemChart, unit: string, size: number): SystemChart => ({
+	...chart,
+	unit,
+	scale: 1 / size,
+	format: (value) => formatBytes(value * size),
+});
+const GIGABYTE = 1e9;
+const MEGABYTE = 1e6;
 
 const CPU_USAGE: SystemChart = {
 	key: "cpu",
@@ -205,6 +215,55 @@ export const SYSTEM_GROUPS: SystemGroup[] = [
 			perMinute("apply-failures", "Apply failures", "loco.agent.apply.failures"),
 			peak("outbound", "Outbound buffer depth", "loco.agent.sync.outbound.depth", "messages"),
 			peak("build-queue", "Build queue depth", "loco.agent.build.queue.depth", "operations"),
+		],
+	},
+	{
+		key: "stores",
+		title: "Data stores",
+		// The API samples both stores' health, one replica at a time.
+		component: "loco-api",
+		split: MetricGroup.CLUSTER,
+		charts: [
+			inBytes(
+				{
+					...peak("clickhouse-disk-used", "ClickHouse disk used", "loco.clickhouse.disk.used", ""),
+					noun: "most on one disk",
+				},
+				" GB",
+				GIGABYTE,
+			),
+			inBytes(
+				{
+					...peak("clickhouse-disk-free", "ClickHouse disk free", "loco.clickhouse.disk.free", ""),
+					// min draws the disk with the least space left, whatever the other disks hold.
+					aggregation: "min",
+					noun: "least on one disk",
+				},
+				" GB",
+				GIGABYTE,
+			),
+			peak("clickhouse-parts", "ClickHouse active parts", "loco.clickhouse.parts.active", "parts"),
+			peak(
+				"clickhouse-partition-parts",
+				"Most parts in one partition",
+				"loco.clickhouse.parts.max_per_partition",
+				"parts",
+			),
+			peak("clickhouse-merges", "ClickHouse merges running", "loco.clickhouse.merges.running", "merges"),
+			perMinute("clickhouse-failed-inserts", "ClickHouse failed inserts", "loco.clickhouse.inserts.failed"),
+			inBytes(
+				{
+					...peak("postgres-size", "PostgreSQL database size", "loco.postgres.database.size", ""),
+					noun: "peak per bucket",
+				},
+				" MB",
+				MEGABYTE,
+			),
+			{
+				...peak("postgres-connections", "PostgreSQL connections", "loco.postgres.connections", ""),
+				noun: "open, dashed server maximum",
+				ceiling: { metric: "loco.postgres.connections.max", name: "Maximum" },
+			},
 		],
 	},
 	{

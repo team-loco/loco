@@ -46,7 +46,8 @@ export function SystemMetricsView() {
 	const scoped = scopes(tokens, regions);
 	const valueCounts: ValueCounts = (key) => {
 		if (key === "component") {
-			return SYSTEM_GROUPS.flatMap((g) => (g.component === null ? [] : [[g.component, 0]]));
+			const components = new Set(SYSTEM_GROUPS.flatMap((g) => (g.component === null ? [] : [g.component])));
+			return [...components].map((component) => [component, 0]);
 		}
 		if (key === "cluster") {
 			// The proxy stamps this ID on control-plane telemetry; workers use their registered IDs.

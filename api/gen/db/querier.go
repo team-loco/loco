@@ -159,6 +159,7 @@ type Querier interface {
 	// The placement a cron report names, with its resource locked, when the reporting cluster holds it.
 	GetCronPlacement(ctx context.Context, arg GetCronPlacementParams) (GetCronPlacementRow, error)
 	GetCronRun(ctx context.Context, id uuid.UUID) (CronRun, error)
+	GetDatabaseStats(ctx context.Context) (GetDatabaseStatsRow, error)
 	GetDeploymentByID(ctx context.Context, id uuid.UUID) (Deployment, error)
 	GetDeploymentEvent(ctx context.Context, id uuid.UUID) (GetDeploymentEventRow, error)
 	GetDeploymentPlacement(ctx context.Context, arg GetDeploymentPlacementParams) (DeploymentPlacement, error)

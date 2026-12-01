@@ -481,3 +481,15 @@ func TestWorkerKubernetesMetricsAreStoredOnce(t *testing.T) {
 		}
 	}
 }
+
+// TestDataStoreHealthReachesTheSystemTenant checks that the API's store samples reach the system tenant as the
+// control plane's, under no pod.
+func TestDataStoreHealthReachesTheSystemTenant(t *testing.T) {
+	t.Parallel()
+	waitCount(t, "the API's PostgreSQL and ClickHouse samples", fmt.Sprintf(
+		"SELECT uniqExact(MetricName) FROM otel_metrics_gauge WHERE WorkspaceId = '%s' AND ServiceName = 'loco-api' "+
+			"AND MetricName IN ('loco.postgres.connections', 'loco.clickhouse.disk.free') AND Value > 0 "+
+			"AND ResourceAttributes['loco.cluster.id'] = '%s' AND ResourceAttributes['k8s.pod.name'] = ''",
+		systemtenant.WorkspaceID, systemtenant.ControlPlaneClusterID,
+	), func(count int) bool { return count == 2 })
+}

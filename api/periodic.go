@@ -12,6 +12,7 @@ import (
 	"github.com/team-loco/loco/api/events"
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/limits"
+	"github.com/team-loco/loco/api/storemetrics"
 	"github.com/team-loco/loco/api/sweepers"
 	"github.com/team-loco/loco/api/tvm"
 	"github.com/team-loco/loco/api/webhooks"
@@ -26,6 +27,8 @@ const (
 	retentionInterval = time.Hour
 	// placementWindowInterval is how often expired placement windows are deleted.
 	placementWindowInterval = 10 * time.Minute
+	// storeMetricsInterval is how often one replica samples the health of PostgreSQL and ClickHouse.
+	storeMetricsInterval = time.Minute
 )
 
 // periodicInsertOpts queues no run of a job while another waits, runs or awaits a retry.
@@ -41,7 +44,7 @@ var periodicInsertOpts = river.InsertOpts{
 	}},
 }
 
-// housekeeping is the work the API runs on a schedule; the sweepers of unconfigured stores are nil.
+// housekeeping is the API's scheduled work; sweepers of unconfigured stores and stores while metrics are off are nil.
 type housekeeping struct {
 	machine          *tvm.VendingMachine
 	queries          genDb.Querier
@@ -50,6 +53,7 @@ type housekeeping struct {
 	sources          *sweepers.SourceSweeper
 	images           *sweepers.ImageSweeper
 	registry         *sweepers.RegistrySweeper
+	stores           *storemetrics.Collector
 }
 
 // schedule adds each job's worker to workers and returns the jobs' schedules.
@@ -79,6 +83,9 @@ func (h housekeeping) schedule(workers *river.Workers, ac *APIConfig) []*river.P
 	}
 	if h.registry != nil {
 		jobs = append(jobs, every[registrySweepArgs](workers, ac.RegistryAuth.CredentialSweep, h.registry.Run))
+	}
+	if h.stores != nil {
+		jobs = append(jobs, every[storeMetricsArgs](workers, storeMetricsInterval, h.stores.Run))
 	}
 	return jobs
 }
@@ -156,3 +163,7 @@ func (imageSweepArgs) Kind() string { return "image_sweep" }
 type registrySweepArgs struct{}
 
 func (registrySweepArgs) Kind() string { return "registry_credential_sweep" }
+
+type storeMetricsArgs struct{}
+
+func (storeMetricsArgs) Kind() string { return "store_metrics" }
