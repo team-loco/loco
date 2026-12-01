@@ -65,7 +65,7 @@ import {
 } from "@/lib/routes";
 import { shortcutLabel } from "@/lib/keyboard";
 import { colorThemes, modes } from "@/lib/theme";
-import { useTheme } from "@/lib/useTheme";
+import { useTheme } from "@/lib/use-theme";
 import { cn, formatShortId } from "@/lib/utils";
 
 import { useOpenShortcuts } from "./KeyboardShortcuts";

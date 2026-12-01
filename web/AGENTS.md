@@ -7,7 +7,8 @@ Paths and commands below are relative to `web/`.
   import from `design/`.
 - **File names**: a file whose main export is a component is PascalCase (`CronChart.tsx`), a
   hook file is `useName.ts`, and every other module is kebab-case (`cron-timeline.ts`), `.tsx`
-  included. A test file takes its subject's name. `oxlint` enforces the casing.
+  included. A test file takes its subject's name. Hooks that `src/components/ui/` imports keep the
+  names shadcn uses (`use-mobile.ts`, `use-theme.ts`). `oxlint` enforces the casing.
 - **Colours**: use the theme tokens (`bg-bg2`, `text-fg3`, `border-line`, the `ok/warn/bad`
   pairs), never raw hex or stock Tailwind palette colours. Check every change in light and dark.
 - **Cursors**: the base CSS sets the pointer and disabled cursors; do not add `cursor-pointer`

@@ -1,6 +1,6 @@
 import { useLayoutEffect } from "react";
 import { clearStringCache } from "recharts/es6/util/DOMUtils";
-import { useTheme } from "@/lib/useTheme";
+import { useTheme } from "@/lib/use-theme";
 import {
 	ChartContainer as ChartContainerBase,
 	ChartTooltipContent as ChartTooltipContentBase,

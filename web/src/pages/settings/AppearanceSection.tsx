@@ -6,7 +6,7 @@ import { ModeIcon, ThemePreview } from "@/components/design/ThemePreview";
 import { useStoredValue } from "@/lib/storage";
 import { colorThemes, modes, soundsKey } from "@/lib/theme";
 import { toast, toastsKey } from "@/lib/toast";
-import { useTheme } from "@/lib/useTheme";
+import { useTheme } from "@/lib/use-theme";
 
 import { SettingsCard, SettingsSection } from "./parts";
 
