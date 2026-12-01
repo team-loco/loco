@@ -33,6 +33,7 @@ export function RunNowDialog({
 			}
 			description="This starts one run of the live version outside the schedule."
 			confirmLabel="Run now"
+			confirmVariant="default"
 			pendingLabel="Starting"
 			pending={pending}
 			onConfirm={() => {
