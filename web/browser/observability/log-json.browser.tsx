@@ -14,7 +14,7 @@ import { FakeApi, renderApp } from "../fixture";
 const request = '{"entity":null,"path":"/ListOrgs","id":9007199254740993}';
 const lines = () => page.getByRole("table", { name: "Log lines", exact: true });
 const detail = () => page.getByRole("dialog");
-const code = () => page.elementLocator(detail().element().querySelectorAll("[data-slot=code-block] pre").item(1));
+const code = () => detail().getByRole("code").last();
 
 const now = Date.now();
 
@@ -88,6 +88,7 @@ test("Source column survives remount, distinguishes identical messages and shows
 		.getByRole("columnheader")
 		.elements()
 		.findIndex((node) => node.textContent === "Source");
+	expect(index).toBeGreaterThanOrEqual(0);
 	await expect
 		.element(lines().getByRole("row").filter({ hasText: "plain text log" }).getByRole("cell").nth(index))
 		.toHaveTextContent("—");
