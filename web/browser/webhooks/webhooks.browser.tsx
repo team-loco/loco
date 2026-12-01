@@ -13,7 +13,7 @@ import { TooltipProvider } from "@/components/design/Tooltip";
 import { ThemeContext } from "@/lib/theme-context";
 import { toast } from "@/lib/toast";
 import { Webhooks } from "@/pages/Webhooks";
-import { FakeApi, renderApp } from "../fixture";
+import { FakeApi, renderApp, staticTheme } from "../fixture";
 
 const base = "/org/org-1/wks/ws-1/webhooks";
 const url = "https://hooks.invalid/loco";
@@ -85,9 +85,7 @@ async function setup(f = fixture(), query = "") {
 		...f,
 		...(await renderApp(
 			<ContextProvider>
-				<ThemeContext
-					value={{ theme: "light", mode: "light", color: "loco", setMode: () => undefined, setColor: () => undefined }}
-				>
+				<ThemeContext value={staticTheme}>
 					<TooltipProvider>
 						<Webhooks />
 						<Toaster />
