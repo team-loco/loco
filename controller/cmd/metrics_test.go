@@ -14,6 +14,7 @@ import (
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 	corev1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/util/uuid"
 	clientgoscheme "k8s.io/client-go/kubernetes/scheme"
 	"k8s.io/client-go/rest"
 	ctrl "sigs.k8s.io/controller-runtime"
@@ -37,6 +38,7 @@ func TestTheMetricsEndpointServesReconcileQueueAndClientMetrics(t *testing.T) {
 		t.Fatal(err)
 	}
 	err = ctrl.NewControllerManagedBy(mgr).
+		Named("metrics-" + string(uuid.NewUUID())).
 		For(&corev1.Pod{}).
 		Complete(reconcile.Func(func(context.Context, reconcile.Request) (reconcile.Result, error) {
 			return reconcile.Result{}, nil
