@@ -60,8 +60,8 @@ test("failed rollout diagnostics keep surviving replicas, compare and historical
 	const f = progressFixture(DeploymentStatus.FAILED);
 	await renderProgress(f);
 	const p = panel("Deploy failed");
-	await expect.element(page.getByRole("heading", { name: "Deployment failed", exact: true })).not.toBeInTheDocument();
 	await expect.element(p.getByRole("button", { name: "Compare spec", exact: true })).toBeVisible();
+	await expect.element(page.getByRole("heading", { name: "Deployment failed", exact: true })).not.toBeInTheDocument();
 	await expect
 		.element(p.getByText("The rollout stopped. v1 is still serving on 1 replica.", { exact: false }))
 		.toBeVisible();
@@ -89,8 +89,8 @@ test("failed rollout diagnostics keep surviving replicas, compare and historical
 test("an old failure with a removed replica shows bounded before/after logs without invented diagnostics", async () => {
 	const f = progressFixture(DeploymentStatus.FAILED, { historical: true, removed: true });
 	await renderProgress(f);
-	await expect.element(panel("Deploy failed")).not.toBeInTheDocument();
 	await expect.element(page.getByText(/^Serving deployment v1 in us-ca-1, deployed /)).toBeVisible();
+	await expect.element(panel("Deploy failed")).not.toBeInTheDocument();
 	const link = page.getByRole("link", { name: "View logs", exact: true });
 	const query = new URL(link.element().getAttribute("href")!, location.origin).searchParams;
 	expect(query.get("q")).toBe("@replica:progress-new-1");
@@ -174,13 +174,20 @@ test("cancel confirmation can be declined and confirmation sends only the select
 test("a finished placement cannot be canceled", async () => {
 	const f = progressFixture(DeploymentStatus.DEPLOYING, { started: true });
 	await renderProgress(f);
-	await expect.element(panel("Deploying").getByRole("button", { name: "Cancel", exact: true })).not.toBeInTheDocument();
+	const p = panel("Deploying");
+	await expect.element(p).toBeVisible();
+	await p.getByRole("button", { name: /^Deploy\s*,/ }).click();
+	await expect
+		.element(p.getByRole("region", { name: "New version", exact: true }).getByText("Starting", { exact: true }))
+		.toBeVisible();
+	await expect.element(p.getByRole("button", { name: "Cancel", exact: true })).not.toBeInTheDocument();
 });
 
 test("running without a start time offers Cancel, while a started rollout offers Dismiss", async () => {
 	const f = progressFixture(DeploymentStatus.RUNNING);
 	f.current.placements[0]!.status = PlacementStatus.RUNNING;
 	const first = await renderProgress(f);
+	await expect.element(panel("Deployed")).toBeVisible();
 	await expect.element(panel("Deployed").getByRole("button", { name: "Cancel", exact: true })).toBeVisible();
 	await expect.element(panel("Deployed").getByRole("button", { name: "Dismiss", exact: true })).not.toBeInTheDocument();
 	await first.unmount();
@@ -188,6 +195,7 @@ test("running without a start time offers Cancel, while a started rollout offers
 	const started = progressFixture(DeploymentStatus.RUNNING, { started: true });
 	started.current.placements[0]!.status = PlacementStatus.RUNNING;
 	await renderProgress(started);
+	await expect.element(panel("Deployed")).toBeVisible();
 	await expect.element(panel("Deployed").getByRole("button", { name: "Cancel", exact: true })).not.toBeInTheDocument();
 	await panel("Deployed").getByRole("button", { name: "Dismiss", exact: true }).click();
 	await expect.element(panel("Deployed")).not.toBeInTheDocument();

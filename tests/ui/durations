@@ -5,7 +5,7 @@
 28 deployments_ui
 25 system_ui
 15 system_audit_ui
-22 deployments_progress_ui
+89 deployments_progress_ui
 21 deployment_history_ui
 16 activity_ui
 16 account_deletion_ui
