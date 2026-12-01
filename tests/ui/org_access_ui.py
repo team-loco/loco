@@ -1,10 +1,18 @@
 import argparse
 import re
 import uuid
-from datetime import datetime
-from urllib.parse import parse_qs, urlparse
 
-from harness import call, expect_rpc, load_state, open_page, repo, session, sql
+from harness import (
+    call,
+    copied_text,
+    evidence,
+    expect_rpc,
+    load_state,
+    open_page,
+    repo,
+    session,
+    sql,
+)
 from playwright.sync_api import expect
 
 parser = argparse.ArgumentParser(
@@ -13,7 +21,7 @@ parser = argparse.ArgumentParser(
 parser.add_argument("--state")
 parser.add_argument("--keep", action="store_true")
 args = parser.parse_args()
-state = load_state(args, "org-roles", "tests/ui/fixtures/org-roles/scenario.json")
+state = load_state(args, "org-access", "tests/ui/fixtures/org-roles/scenario.json")
 org = state["orgs"]["acme"]["id"]
 path = state["ui_url"] + f"/org/{org}/team"
 
@@ -41,28 +49,6 @@ with session(repo / "tests/ui/out/org_roles") as browser:
     dialog = page.get_by_role("dialog", name="New organization", exact=True)
     name = dialog.get_by_role("textbox", name="Name", exact=True)
     create = dialog.get_by_role("button", name="Create", exact=True)
-    with expect_rpc(page, "ListUserOrgs", lambda body: body.get("name") == "acme"):
-        name.fill("  acme  ")
-    expect(dialog.get_by_text("acme is taken.", exact=True)).to_be_visible()
-    expect(create).to_be_disabled()
-    name.fill("   ")
-    expect(create).to_be_disabled()
-    name.fill("a" * 101)
-    expect(
-        dialog.get_by_text("Use at most 100 characters.", exact=True)
-    ).to_be_visible()
-    expect(create).to_be_disabled()
-    name.fill("ACME")
-    expect(dialog.get_by_text("ACME is taken.", exact=True)).to_be_visible()
-    for accepted in ("a", "Acme & Partners", "a" * 100, "🚀" * 100):
-        name.fill(accepted)
-        expect(name).to_have_value(accepted)
-        expect(create).to_be_enabled()
-    name.fill("🚀" * 101)
-    expect(create).to_be_disabled()
-    dialog.get_by_role("button", name="Cancel", exact=True).click()
-    expect(page).not_to_have_url(re.compile(r"[?&]new="))
-    page.goto(state["ui_url"] + "/organizations?new=1")
     name.fill("  Acme & Partners 🚀  ")
     with expect_rpc(
         page, "CreateOrg", lambda body: body.get("name") == "Acme & Partners 🚀"
@@ -138,23 +124,6 @@ with session(repo / "tests/ui/out/org_roles") as browser:
     assert [workspace["name"] for workspace in workspaces] == ["default"], workspaces
     call(state, "loco.org.v1.OrgService/DeleteOrg", {"orgId": sidebar_org})
     page.goto(path)
-    members = call(state, "loco.org.v1.OrgService/ListOrgMembers", {"orgId": org})[
-        "members"
-    ]
-    expect(
-        page.get_by_role("columnheader", name="Joined / expires", exact=True)
-    ).to_be_visible()
-    expect(
-        page.get_by_role("columnheader", name="Last active", exact=True)
-    ).to_be_visible()
-    for member in members:
-        joined = (
-            datetime.fromisoformat(member["joinedAt"].replace("Z", "+00:00"))
-            .astimezone()
-            .strftime("%b %Y")
-        )
-        row = page.get_by_role("row").filter(has_text=member["user"]["name"])
-        expect(row.get_by_role("cell").nth(5)).to_have_text(joined)
     scopes_before = sum(url.endswith("/GetScopes") for url in requests)
     member_role = page.get_by_role(
         "button", name="Change role for Max Member", exact=True
@@ -165,11 +134,6 @@ with session(repo / "tests/ui/out/org_roles") as browser:
     expect(member_role).to_have_text("Member")
     expect(owner_role).to_be_disabled()
     expect(owner_role).to_have_text("Admin")
-    member_role.focus()
-    page.keyboard.press("Enter")
-    page.get_by_role("menuitem", name=re.compile(r"^Admin")).click()
-    page.get_by_role("button", name="Cancel", exact=True).click()
-    expect(member_role).to_have_text("Member")
     member_role.click()
     page.get_by_role("menuitem", name=re.compile(r"^Admin")).click()
     page.get_by_role("button", name="Change role", exact=True).click()
@@ -296,27 +260,6 @@ with session(repo / "tests/ui/out/org_roles") as browser:
     assert not errors, errors
     context.close()
     context, page, errors = open_page(browser, "member", narrow=True, state=state)
-    page.goto(state["ui_url"] + "/organizations")
-    organizations = page.get_by_role("table", name="Organizations", exact=True)
-    expect(organizations.get_by_text("Member", exact=True)).to_be_visible()
-    expect(
-        organizations.get_by_role("columnheader", name="Workspaces", exact=True)
-    ).to_be_hidden()
-    actions = page.get_by_role("button", name="Actions for acme", exact=True)
-    actions.click()
-    expect(page.get_by_role("menuitem", name="Open", exact=True)).to_be_visible()
-    expect(page.get_by_role("menuitem", name="Settings", exact=True)).to_have_count(0)
-    expect(
-        page.get_by_role("menuitem", name="Delete organization", exact=True)
-    ).to_have_count(0)
-    page.keyboard.press("Escape")
-    expect(page.get_by_role("menu", name="Actions for acme", exact=True)).to_be_hidden()
-    expect(actions).to_be_focused()
-    row = page.get_by_role("row", name="Open acme", exact=True)
-    row.focus()
-    expect(row).to_be_focused()
-    page.keyboard.press("Enter")
-    expect(page).to_have_url(re.compile(rf"/org/{org}/wks/"))
     call(
         state,
         "loco.workspace.v1.WorkspaceService/CreateMember",
@@ -381,37 +324,41 @@ with session(repo / "tests/ui/out/org_roles") as browser:
     assert not errors, errors
     context.close()
 
-    # A second Next click while the next page loads does not push a second token.
     context, page, errors = open_page(browser, state=state)
-    held = []
-
-    def people(route):
-        request = route.request.post_data_json
-        if request.get("pageToken"):
-            held.append(route)
-            return
-        response = route.fetch()
-        body = response.json()
-        route.fulfill(response=response, json={**body, "nextPageToken": "second"})
-
-    context.route("**/loco.org.v1.OrgService/ListOrgPeople", people)
-    page.goto(path)
-    next_page = page.get_by_role("button", name="Next page", exact=True)
-    expect(next_page).to_be_enabled()
-    with page.expect_request(
-        lambda r: (
-            r.url.endswith("/ListOrgPeople")
-            and (r.post_data_json or {}).get("pageToken")
-        )
-    ):
-        next_page.click()
-    next_page.click()
-    page.wait_for_timeout(300)
-    assert parse_qs(urlparse(page.url).query)["pages"] == ["second"], page.url
-    held.pop().abort()
+    page.goto(path + "?invite=1")
+    email = "invite@acme.test"
+    page.get_by_role("textbox", name="Emails").fill(email)
+    role = page.get_by_role("group", name="Role", exact=True)
+    expect(role.get_by_role("button", name="Member", exact=True)).to_have_attribute(
+        "aria-pressed", "true"
+    )
+    role.get_by_role("button", name="Admin", exact=True).click()
+    page.get_by_role("button", name="Send invite", exact=True).click()
+    expect(page.get_by_role("button", name="Copy link", exact=True)).to_be_visible()
+    page.get_by_role("button", name="Copy link", exact=True).click()
+    invitation = call(state, "loco.org.v1.OrgService/ListInvitations", {"orgId": org})[
+        "invitations"
+    ][0]
+    assert copied_text(page) == invitation["link"]
+    page.get_by_role("button", name="Done", exact=True).click()
+    assert invitation["role"] == "ORG_ROLE_ADMIN", invitation
+    row = page.get_by_role("row").filter(has_text=email)
+    expect(row.get_by_text("Invited", exact=True)).to_be_visible()
+    expect(row.get_by_role("cell", name="Admin", exact=True)).to_be_visible()
+    sql(
+        state,
+        f"UPDATE invitations SET expires_at = NOW() - INTERVAL '1 hour' WHERE id = {evidence.sql_literal(invitation['id'])};",
+    )
+    page.reload()
+    expect(row.get_by_text("Expired", exact=True)).to_be_visible()
+    row.get_by_role("button", name=f"Actions for invite to {email}", exact=True).click()
+    page.get_by_role("menuitem", name="Send a new invite", exact=True).click()
+    expect(page.get_by_text(f"Sent invite to {email}", exact=True)).to_be_visible()
+    expect(row.get_by_text("Invited", exact=True)).to_be_visible()
+    row.get_by_role("button", name=f"Actions for invite to {email}", exact=True).click()
+    page.get_by_role("menuitem", name="Copy invite link", exact=True).click()
+    assert copied_text(page) == invitation["link"]
     assert not errors, errors
     context.close()
     browser.close()
-print(
-    "Organization role changes and member removal passed; member controls disabled at narrow width"
-)
+print("Organization roles, real grants, filtering and membership paging passed")

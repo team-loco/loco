@@ -13,7 +13,7 @@
 17 resource_details_ui
 16 account_deletion_ui
 15 active_sessions_ui
-15 org_roles_ui
+7 org_access_ui
 13 resource_regions_ui
 12 resource_load_ui
 12 tables_ui
@@ -25,9 +25,8 @@
 9 status_badge_ui
 8 activity_drawer_ui
 8 tokens_ui
-7 invitations_ui
 7 oidc_ui
-6 workspace_retention_ui
+6 workspace_settings_ui
 5 outside_changes_ui
 17 identity_ui
 4 cli_device_ui
