@@ -72,40 +72,28 @@ const inBytes = (chart: SystemChart, unit: string, size: number): SystemChart =>
 const GIGABYTE = 1e9;
 const MEGABYTE = 1e6;
 
-const CPU_USAGE: SystemChart = {
+/** Usage against the pod's limit, the sum of its containers' limits. */
+const CPU_VS_LIMIT: SystemChart = {
 	key: "cpu",
-	title: "CPU",
+	title: "CPU vs limit",
 	metric: "k8s.pod.cpu.usage",
 	aggregation: "avg",
 	unit: " vCPU",
-	noun: "in use",
-	format: (value) => formatCpu(value * 1000),
-};
-
-const MEMORY_USAGE: SystemChart = {
-	key: "memory",
-	title: "Memory",
-	metric: "k8s.pod.memory.working_set",
-	aggregation: "avg",
-	unit: " Mi",
-	noun: "working set",
-	format: formatMemory,
-	scale: 1 / MEBIBYTE,
-};
-
-/** Usage against the container limit, for components whose pods run one container. */
-const CPU_VS_LIMIT: SystemChart = {
-	...CPU_USAGE,
-	title: "CPU vs limit",
 	noun: "in use, dashed limit",
-	ceiling: { metric: "k8s.container.cpu_limit", name: "Limit" },
+	format: (value) => formatCpu(value * 1000),
+	ceiling: { metric: "k8s.pod.cpu.limit.current", name: "Limit" },
 };
 
 const MEMORY_VS_LIMIT: SystemChart = {
-	...MEMORY_USAGE,
+	key: "memory",
 	title: "Memory vs limit",
+	metric: "k8s.pod.memory.working_set",
+	aggregation: "avg",
+	unit: " Mi",
 	noun: "working set, dashed limit",
-	ceiling: { metric: "k8s.container.memory_limit", name: "Limit" },
+	format: formatMemory,
+	scale: 1 / MEBIBYTE,
+	ceiling: { metric: "k8s.pod.memory.limit.current", name: "Limit" },
 };
 
 /** OpenTelemetry's server-fault status codes for an RPC server; every other code is the caller's doing. */
@@ -183,10 +171,9 @@ export const SYSTEM_GROUPS: SystemGroup[] = [
 		title: "Observability proxy",
 		component: "loco-obs-proxy",
 		split: MetricGroup.POD,
-		// Its pod also runs the gateway tracing collector, so no one container's limit bounds the pod's usage.
 		charts: [
-			CPU_USAGE,
-			MEMORY_USAGE,
+			CPU_VS_LIMIT,
+			MEMORY_VS_LIMIT,
 			RESTARTS,
 			{ ...REPLICAS, ceiling: { metric: "k8s.hpa.max_replicas", name: "Autoscaler maximum" } },
 		],

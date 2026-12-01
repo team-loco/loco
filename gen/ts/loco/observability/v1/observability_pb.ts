@@ -841,7 +841,7 @@ export type QueryMetricsRequest = Message<"loco.observability.v1.QueryMetricsReq
   endTime?: Timestamp | undefined;
 
   /**
-   * Metric name; k8s.pod.{cpu,memory}.limit.utilization divide pod usage by summed container limits.
+   * Metric name; k8s.pod.{cpu,memory}.limit.current is a pod's summed container limits, .limit.utilization its usage over them.
    *
    * @generated from field: string metric_name = 5;
    */
@@ -995,7 +995,7 @@ export type QueryMetricsRequestJson = {
   endTime?: TimestampJson;
 
   /**
-   * Metric name; k8s.pod.{cpu,memory}.limit.utilization divide pod usage by summed container limits.
+   * Metric name; k8s.pod.{cpu,memory}.limit.current is a pod's summed container limits, .limit.utilization its usage over them.
    *
    * @generated from field: string metric_name = 5;
    */

@@ -1141,7 +1141,7 @@ type QueryMetricsRequest struct {
 	StartTime *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=start_time,json=startTime,proto3" json:"start_time,omitempty"`
 	// End of time range (inclusive).
 	EndTime *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=end_time,json=endTime,proto3" json:"end_time,omitempty"`
-	// Metric name; k8s.pod.{cpu,memory}.limit.utilization divide pod usage by summed container limits.
+	// Metric name; k8s.pod.{cpu,memory}.limit.current is a pod's summed container limits, .limit.utilization its usage over them.
 	MetricName string `protobuf:"bytes,5,opt,name=metric_name,json=metricName,proto3" json:"metric_name,omitempty"`
 	// Aggregation window in seconds (e.g., 60 for 1-minute buckets).
 	IntervalSeconds int32 `protobuf:"varint,6,opt,name=interval_seconds,json=intervalSeconds,proto3" json:"interval_seconds,omitempty"`

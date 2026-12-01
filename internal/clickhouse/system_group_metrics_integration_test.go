@@ -31,6 +31,7 @@ type systemSample struct {
 	value        float64
 	// node and component default to nodeA and loco-controller.
 	node, component string
+	container       string
 }
 
 // insertSystemSamples writes system-tenant gauges, or delta sums covering the minute before each
@@ -45,6 +46,8 @@ func (f *queryFixture) insertSystemSamples(t *testing.T, metric string, sum bool
 				componentAttribute:    component,
 				clusterAttribute:      sample.cluster,
 				podAttribute:          sample.pod,
+				podUIDAttribute:       sample.pod,
+				"k8s.container.name":  sample.container,
 				nodeAttribute:         cmp.Or(sample.node, nodeA),
 				retentionAttributeKey: strconv.Itoa(testRetentionDays),
 			}
@@ -189,6 +192,28 @@ func TestInstallationGaugesSplitByPod(t *testing.T) {
 	assertPodValues(t,
 		f.groupValues(t, metric, maxAggregation, observabilityv1.MetricGroup_METRIC_GROUP_POD, 0, start, end),
 		map[string]float64{clusterA + "/leader": 4, clusterA + "/standby": 0, clusterB + "/leader": 9})
+}
+
+func TestInstallationPodLimitsSumEachPodsContainers(t *testing.T) {
+	const proxyContainer, gatewayContainer = "proxy", "gateway"
+	f := newQueryFixture(t)
+	start, end := f.singleBucket()
+	f.insertSystemSamples(t, "k8s.pod.memory.working_set", false,
+		systemSample{cluster: clusterA, pod: podA, at: start, value: 100},
+		systemSample{cluster: clusterA, pod: podB, at: start, value: 50},
+		systemSample{cluster: clusterB, pod: podC, at: start, value: 10},
+	)
+	f.insertSystemSamples(t, "k8s.container.memory_limit", false,
+		systemSample{cluster: clusterA, pod: podA, container: proxyContainer, at: start, value: 300},
+		systemSample{cluster: clusterA, pod: podA, container: gatewayContainer, at: start, value: 200},
+		systemSample{cluster: clusterA, pod: podB, container: proxyContainer, at: start, value: 400},
+		systemSample{cluster: clusterB, pod: podC, container: proxyContainer, at: start, value: 300},
+		systemSample{cluster: clusterB, pod: podC, container: gatewayContainer, at: start, value: 300},
+	)
+	cluster := observabilityv1.MetricGroup_METRIC_GROUP_CLUSTER
+	assertPodValues(t,
+		f.groupValues(t, "k8s.pod.memory.limit.current", maxAggregation, cluster, 7, start, end),
+		map[string]float64{clusterA: 500, clusterB: 600})
 }
 
 func TestInstallationGaugesKeepTopGroupsAndFoldTheRest(t *testing.T) {

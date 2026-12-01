@@ -203,8 +203,8 @@ test("system logs filter components and carry the range and filter to applicable
 	const stores = /^loco\.(clickhouse|postgres)\./;
 	const perCluster = new Set([
 		"k8s.deployment.available",
-		"k8s.container.cpu_limit",
-		"k8s.container.memory_limit",
+		"k8s.pod.cpu.limit.current",
+		"k8s.pod.memory.limit.current",
 		"pgxpool.max_connections",
 	]);
 	for (const request of api.requests(ObservabilityService, "queryMetrics")) {
@@ -277,9 +277,23 @@ test("cluster suggestions search names but send ingestion IDs, and clearing filt
 	])
 		await expect.element(page.getByRole("heading", { name, exact: true })).toBeVisible();
 	await expect.element(page.getByRole("region", { name: "Reconciles", exact: true })).toHaveLength(2);
-	// The proxy's two-container pod has no single limit to draw, so it charts memory without one.
-	await expect.element(page.getByRole("region", { name: "Memory vs limit", exact: true })).toHaveLength(4);
-	await expect.element(page.getByRole("region", { name: "Memory", exact: true })).toHaveLength(1);
+	// Every component's pods, the proxy's two-container pod among them, draw their summed limit dashed.
+	const memory = page.getByRole("region", { name: "Memory vs limit", exact: true });
+	await expect.element(memory).toHaveLength(5);
+	for (const chart of memory.all()) {
+		const dashed = () =>
+			[...chart.element().querySelectorAll(".recharts-line-curve")].filter(
+				(line) => (line.getAttribute("stroke-dasharray") ?? "") !== "",
+			);
+		await expect.poll(() => dashed().length).toBe(1);
+	}
+	const proxyLimits = api
+		.requests(ObservabilityService, "queryMetrics")
+		.filter((request) => request.attributes["component"] === "loco-obs-proxy" && request.metricName.includes("limit"));
+	expect([...new Set(proxyLimits.map((request) => request.metricName))].toSorted()).toEqual([
+		"k8s.pod.cpu.limit.current",
+		"k8s.pod.memory.limit.current",
+	]);
 	await expect.element(page.getByRole("region", { name: "Node CPU in use", exact: true })).toBeVisible();
 	const nodeCpu = api
 		.requests(ObservabilityService, "queryMetrics")

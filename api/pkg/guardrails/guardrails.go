@@ -19,7 +19,7 @@ var (
 	errStartInFuture  = errors.New("start_time is in the future")
 	errTimestampRange = errors.New("timestamp is outside nanosecond precision range")
 	errTooManyBuckets = errors.New("time range holds too many buckets")
-	errPodUtilization = errors.New("pod limit utilization excludes sum_pods and rate")
+	errPodLimitMetric = errors.New("pod limit metrics exclude sum_pods and rate")
 )
 
 // Limits bounds what one query may ask for.
@@ -57,8 +57,8 @@ func ValidateMetricsRequest(req *observabilityv1.QueryMetricsRequest) error {
 		return err
 	}
 	pooled := req.GetSumPods() || req.GetAggregation() == "rate"
-	if pooled && clickhouse.IsLimitUtilization(req.GetMetricName()) {
-		return fmt.Errorf("%w: %s", errPodUtilization, req.GetMetricName())
+	if pooled && clickhouse.IsPodLimitMetric(req.GetMetricName()) {
+		return fmt.Errorf("%w: %s", errPodLimitMetric, req.GetMetricName())
 	}
 	return validateQueryTimeRange(req.GetStartTime(), req.GetEndTime())
 }

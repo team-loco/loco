@@ -17029,7 +17029,7 @@
             "type": "string",
             "title": "metric_name",
             "minLength": 1,
-            "description": "Metric name; k8s.pod.{cpu,memory}.limit.utilization divide pod usage by summed container limits."
+            "description": "Metric name; k8s.pod.{cpu,memory}.limit.current is a pod's summed container limits, .limit.utilization its usage over them."
           },
           "intervalSeconds": {
             "type": "integer",

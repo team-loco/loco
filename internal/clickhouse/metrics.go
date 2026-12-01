@@ -145,10 +145,10 @@ func buildMetricsQuery(req *observabilityv1.QueryMetricsRequest, queryTimeout ti
 	aggFunc := aggregationFunctions[req.GetAggregation()]
 	interval := req.GetIntervalSeconds()
 
-	utilization, isUtilization := limitUtilizations[req.GetMetricName()]
+	podLimit, isPodLimit := podLimitMetrics[req.GetMetricName()]
 	metric := req.GetMetricName()
-	if isUtilization {
-		metric = utilization.usage
+	if isPodLimit {
+		metric = podLimit.usage
 	}
 	b := &positionalBinder{}
 	whereParts := metricsFilters(req, b)
@@ -162,7 +162,7 @@ func buildMetricsQuery(req *observabilityv1.QueryMetricsRequest, queryTimeout ti
 		resource = "''"
 	}
 	series := resourceColumn + ", " + groupColumn(req) + " AS SeriesGroup, " + metricRegionColumn(req) + " AS Region"
-	if isUtilization {
+	if isPodLimit {
 		series += ", ResourceAttributes['k8s.pod.uid'] AS PodUID"
 	}
 	source := fmt.Sprintf(
@@ -180,10 +180,11 @@ func buildMetricsQuery(req *observabilityv1.QueryMetricsRequest, queryTimeout ti
 	}
 	// The WHERE clause appears once per table of the UNION.
 	args := slices.Concat(b.args, b.args)
-	if isUtilization {
-		limits, limitArgs := podLimitsQuery(req, utilization.limit)
+	if isPodLimit {
+		limits, limitArgs := podLimitsQuery(req, podLimit.limit)
 		source = fmt.Sprintf(
-			"SELECT * REPLACE (Value / PodLimit AS Value) FROM (%s) AS Usage INNER JOIN (%s) AS Limits USING PodUID",
+			"SELECT * REPLACE (%s AS Value) FROM (%s) AS Usage INNER JOIN (%s) AS Limits USING PodUID",
+			podLimit.value,
 			source,
 			limits,
 		)
@@ -239,15 +240,28 @@ func topGroupsQuery(
 	)
 }
 
-// limitUtilizations maps each limit utilization metric to the usage it divides by summed container limits.
-var limitUtilizations = map[string]struct{ usage, limit string }{
-	"k8s.pod.cpu.limit.utilization":    {"k8s.pod.cpu.usage", "k8s.container.cpu_limit"},
-	"k8s.pod.memory.limit.utilization": {"k8s.pod.memory.working_set", "k8s.container.memory_limit"},
+// podUsage is the usage a pod limit metric is read at and the container limit it sums per pod.
+type podUsage struct{ usage, limit string }
+
+var (
+	podCPU    = podUsage{"k8s.pod.cpu.usage", "k8s.container.cpu_limit"}
+	podMemory = podUsage{"k8s.pod.memory.working_set", "k8s.container.memory_limit"}
+)
+
+// podLimitMetrics maps each pod limit metric to its usage and the value it takes from Value and PodLimit.
+var podLimitMetrics = map[string]struct {
+	podUsage
+	value string
+}{
+	"k8s.pod.cpu.limit.current":        {podCPU, "PodLimit"},
+	"k8s.pod.memory.limit.current":     {podMemory, "PodLimit"},
+	"k8s.pod.cpu.limit.utilization":    {podCPU, "Value / PodLimit"},
+	"k8s.pod.memory.limit.utilization": {podMemory, "Value / PodLimit"},
 }
 
-// IsLimitUtilization reports whether the metric is a pod's usage as a share of its limit.
-func IsLimitUtilization(metric string) bool {
-	_, ok := limitUtilizations[metric]
+// IsPodLimitMetric reports whether the metric is a pod's summed container limit or its usage as a share of it.
+func IsPodLimitMetric(metric string) bool {
+	_, ok := podLimitMetrics[metric]
 	return ok
 }
 

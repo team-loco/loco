@@ -211,8 +211,9 @@ func TestPodGroupingNeedsExactlyOneResource(t *testing.T) {
 	}
 }
 
-func TestLimitUtilizationExcludesSumPodsAndRate(t *testing.T) {
+func TestPodLimitMetricsExcludeSumPodsAndRate(t *testing.T) {
 	const cpu, memory = "k8s.pod.cpu.limit.utilization", "k8s.pod.memory.limit.utilization"
+	const limit = "k8s.pod.cpu.limit.current"
 	now := time.Now()
 	for name, tc := range map[string]struct {
 		metric, aggregation string
@@ -221,8 +222,10 @@ func TestLimitUtilizationExcludesSumPodsAndRate(t *testing.T) {
 	}{
 		"cpu max":          {metric: cpu, aggregation: testWorkspaceAggregation},
 		"memory avg":       {metric: memory, aggregation: avgAggregation},
-		"cpu summed":       {metric: cpu, aggregation: avgAggregation, sumPods: true, want: errPodUtilization},
-		"memory rate":      {metric: memory, aggregation: "rate", want: errPodUtilization},
+		"cpu summed":       {metric: cpu, aggregation: avgAggregation, sumPods: true, want: errPodLimitMetric},
+		"memory rate":      {metric: memory, aggregation: "rate", want: errPodLimitMetric},
+		"limit max":        {metric: limit, aggregation: testWorkspaceAggregation},
+		"limit summed":     {metric: limit, aggregation: avgAggregation, sumPods: true, want: errPodLimitMetric},
 		"cpu usage summed": {metric: "k8s.pod.cpu.usage", aggregation: avgAggregation, sumPods: true},
 		"network io rate":  {metric: "k8s.pod.network.io", aggregation: "rate"},
 	} {
