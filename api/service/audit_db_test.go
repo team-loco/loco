@@ -145,6 +145,30 @@ func TestAuditIsClosedToWorkspaceAdmins(t *testing.T) {
 	}
 }
 
+func TestAWorkspaceFilterKeepsTheOrganizationsOwnRecords(t *testing.T) {
+	t.Parallel()
+	f := newEventFixture(t)
+	recordFromTheWeb(t, f)
+	orgID := uuid.MustParse(f.orgID)
+	web, api := f.tenant.workspace(t, "web"), f.tenant.workspace(t, "api")
+	for action, workspaceID := range map[string]uuid.UUID{audit.WorkspaceUpdated: web, audit.SecretSet: api} {
+		if err := audit.Record(f.owner, f.queries, audit.Action{
+			Name: action, OrgID: &orgID, WorkspaceID: &workspaceID,
+			Target: audit.Target{Type: events.SubjectWorkspace, ID: &workspaceID},
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	req := &auditv1.ListAuditRequest{OrgId: f.orgID, WorkspaceId: web.String()}
+	got := auditActions(listOrgAudit(t, f, f.owner, req))
+	if !slices.Contains(got, audit.OrgUpdated) || !slices.Contains(got, audit.WorkspaceUpdated) {
+		t.Fatalf("web's audit = %v, want org.updated and web's workspace.updated", got)
+	}
+	if slices.Contains(got, audit.SecretSet) {
+		t.Fatalf("web's audit = %v, want no record of the api workspace", got)
+	}
+}
+
 func auditActions(records []*auditv1.AuditRecord) []string {
 	out := make([]string, len(records))
 	for i, r := range records {

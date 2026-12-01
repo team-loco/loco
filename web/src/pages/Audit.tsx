@@ -2,7 +2,7 @@ import { createConnectQueryKey, createQueryOptions, useQuery, useTransport } fro
 import { listAudit } from "@gen/loco/audit/v1/audit-AuditService_connectquery";
 import { getWorkspace } from "@gen/loco/workspace/v1/workspace-WorkspaceService_connectquery";
 import { useQueries, useQueryClient, useQuery as useTanstackQuery } from "@tanstack/react-query";
-import { BoxIcon, BuildingIcon, GitBranchIcon, LayersIcon, PlayIcon, PauseIcon, ServerIcon } from "lucide-react";
+import { BoxIcon, BuildingIcon, GitBranchIcon, PlayIcon, PauseIcon, ServerIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import {
 	parseAsArrayOf,
@@ -28,7 +28,6 @@ import { formatShortId } from "@/lib/utils";
 import { errorKind } from "@/lib/error-handler";
 import { useHeldWhileClosed } from "@/hooks/useHeldWhileClosed";
 import { useOrgFilterChoices } from "@/hooks/orgFilterChoices";
-import { useWorkspaceFilterChoices } from "@/hooks/orgWorkspaces";
 import { useNow } from "@/hooks/useNow";
 import { useAuditSubscription } from "@/hooks/useEventSubscription";
 import { EventStreamNotice } from "@/components/design/EventStreamNotice";
@@ -75,7 +74,6 @@ const AUDIT_PARAMS = {
 	q: QUERY_PARSERS.q,
 	actor: parseAsString.withDefault(""),
 	size: parseAsNumberLiteral(PAGE_SIZES).withDefault(PAGE_SIZES[0]),
-	ws: parseAsString.withDefault(""),
 	res: parseAsString.withDefault(""),
 	env: parseAsString.withDefault(""),
 	event: parseAsString,
@@ -92,29 +90,26 @@ export function Audit({ system = false }: { system?: boolean }) {
 	const transport = useTransport();
 	const queryClient = useQueryClient();
 	const access = useAuditAccess(system ? null : routeOrgId);
-	const { orgs } = useOrgWorkspace();
+	const { orgs, activeWorkspaceId, workspacesSettled } = useOrgWorkspace();
 	const [openedAt, setOpenedAt] = useState(Date.now);
 	const now = useNow(NOW_TICK_MS).getTime();
 
-	const { types, actor, size, ws: wsParam } = params;
+	const { types, actor, size } = params;
 	const search = queryStr(params.q.tokens, params.q.text);
 	const range = RANGES.find((r) => r.value === params.range) ?? DEFAULT_RANGE;
 	const { from, to } = params;
 	const custom = from !== null && to !== null && to > from;
 	const sent = auditQuery(types, actor, search);
-	const orgChoices = useWorkspaceFilterChoices(routeOrgId, wsParam, access.org);
-	const choices = access.org ? orgChoices.workspaces : [];
-	const choicesLoading = access.isLoading || orgChoices.selectedLoading;
-	const workspaceId = choices.some((w) => w.id === wsParam) ? wsParam : "";
+	// An organization's log reads the navbar's workspace, whose records include the organization's own.
+	const workspaceId = system ? "" : (activeWorkspaceId ?? "");
+	const choicesLoading = access.isLoading || (!system && !workspacesSettled);
 	const selectedDetails = useWorkspaceDetails(workspaceId === "" ? [] : [workspaceId]);
 	const location = useLocation();
 	const [, setSearchParams] = useSearchParams();
-	const filtersReady = !choicesLoading;
 	const resourcesReady = selectedDetails.resourcesReady.has(workspaceId);
 	const environmentsReady = selectedDetails.environmentsReady.has(workspaceId);
 	const checked = auditLink(
 		location.search,
-		filtersReady ? choices.map((w) => w.id) : undefined,
 		resourcesReady ? (selectedDetails.resourcesOf.get(workspaceId) ?? []).map((r) => r.id) : undefined,
 		environmentsReady ? (selectedDetails.environmentsOf.get(workspaceId) ?? []).map((e) => e.id) : undefined,
 		workspaceId,
@@ -224,7 +219,7 @@ export function Audit({ system = false }: { system?: boolean }) {
 		setBaseline({ key: filterKey, seq: query.data.records[0]?.seq ?? 0n });
 	}
 	const events = (query.data?.records ?? []).map(auditEvent);
-	const known = new Set(choices.map((w) => w.id));
+	const known = new Set<string>();
 	const eventWorkspaceIds = [
 		...new Set(events.map((e) => e.workspaceId).filter((id) => id !== "" && (access.org || known.has(id)))),
 	];
@@ -240,7 +235,6 @@ export function Audit({ system = false }: { system?: boolean }) {
 	);
 	const names = new Map<string, string>([
 		...orgs.map((o): [string, string] => [o.id, o.name]),
-		...choices.map((w): [string, string] => [w.id, w.name]),
 		...eventWorkspaces.flatMap((q): [string, string][] =>
 			q.data?.workspace === undefined ? [] : [[q.data.workspace.id, q.data.workspace.name]],
 		),
@@ -285,9 +279,7 @@ export function Audit({ system = false }: { system?: boolean }) {
 	};
 
 	const searchFiltered = search !== "" || actor !== "" || types.length > 0;
-	const workspaceFilterActive = access.org && workspaceId !== "";
-	const orgFilterActive = system && orgId !== "";
-	const orgScoped = workspaceFilterActive || orgFilterActive || installationOnly;
+	const orgScoped = (system && orgId !== "") || installationOnly;
 	const resourceScoped = resourceId !== "" || environmentId !== "";
 	const anyFilter = searchFiltered || orgScoped || resourceScoped;
 	// Older leaves live mode and the open event; Newer and Newest keep the event open.
@@ -419,20 +411,6 @@ export function Audit({ system = false }: { system?: boolean }) {
 								</ToggleChip>
 							</>
 						)}
-						{(access.org || choices.length > 1) && (
-							<PickFilter
-								icon={<LayersIcon />}
-								label="Workspace"
-								items={choices}
-								placeholder="Find a workspace"
-								value={workspaceId}
-								clearable={access.org}
-								{...(access.org ? { onSearch: orgChoices.onSearch } : {})}
-								onChange={(id) => {
-									setFilters({ ws: id, res: null, env: null, event: null });
-								}}
-							/>
-						)}
 						{workspaceId !== "" && (
 							<>
 								<PickFilter
@@ -513,7 +491,6 @@ export function Audit({ system = false }: { system?: boolean }) {
 											types: null,
 											org: null,
 											installation: null,
-											ws: access.org ? null : wsParam,
 											res: null,
 											env: null,
 											actor: null,
@@ -572,11 +549,10 @@ export function Audit({ system = false }: { system?: boolean }) {
 					}
 				}}
 				onResource={
-					selected === undefined || selected.event.resourceId === "" || !known.has(selected.event.workspaceId)
+					selected === undefined || selected.event.resourceId === "" || selected.event.workspaceId !== workspaceId
 						? null
 						: () => {
 								setFilters({
-									ws: selected.event.workspaceId,
 									res: selected.event.resourceId,
 									env: null,
 									event: null,

@@ -699,7 +699,7 @@ VALUES('workspace.created','{org}','{shared}','system','none',jsonb_build_object
     page.goto(
         state["ui_url"]
         + audit_path
-        + f"?range=forever&types=resource.created,unknown.event&ws={shared}&res=00000000-0000-4000-8000-000000000001&env=00000000-0000-4000-8000-000000000002&size=bad&q=checkout"
+        + "?range=forever&types=resource.created,unknown.event&res=00000000-0000-4000-8000-000000000001&env=00000000-0000-4000-8000-000000000002&size=bad&q=checkout"
     )
     banner = page.get_by_role("status").filter(
         has_text="Some filters in this link couldn’t be used"
@@ -720,14 +720,14 @@ VALUES('workspace.created','{org}','{shared}','system','none',jsonb_build_object
     assert list_audit(calls)[-1]["body"]["workspaceId"] == shared
     page.get_by_role("button", name="Dismiss", exact=True).click()
     expect(banner).to_have_count(0)
-    page.goto(state["ui_url"] + audit_path + "?ws=missing&res=missing&env=missing")
+    page.goto(state["ui_url"] + audit_path + "?res=missing&env=missing")
     expect(
         page.get_by_role("status").filter(
             has_text="Some filters in this link couldn’t be used"
         )
-    ).to_contain_text("no workspace with this name")
+    ).to_contain_text("no resource with this name")
     expect(rows).to_have_count(50)
-    expect(page).not_to_have_url(re.compile(r"[?&](ws|res|env)="))
+    expect(page).not_to_have_url(re.compile(r"[?&](res|env)="))
     page.goto(state["ui_url"] + audit_path + "?before=bad")
     expect(page.get_by_text("Couldn’t load events for this page")).to_be_visible()
     page.get_by_role("button", name="Show newest events", exact=True).click()
@@ -797,16 +797,20 @@ VALUES('workspace.created','{org}','{shared}','system','none',jsonb_build_object
     assert not errors, errors
     context.close()
 
-    # Organization admins reach the log from workspace settings, filtered to that workspace and resource.
+    # Organization admins reach the log from workspace settings: the navbar's workspace and the organization's own actions.
     context, page, calls, errors = open_page(
         browser, "owner", f"/org/{org}/wks/{sibling}/settings?scope=workspace"
     )
-    page.get_by_role("link", name="Activity in audit log", exact=True).click()
-    page.wait_for_url(f"**{audit_path}?range=90d&ws={sibling}")
+    with expect_rpc(page, "ListAudit", lambda body: body.get("workspaceId") == sibling):
+        page.get_by_role("link", name="Activity in audit log", exact=True).click()
+    page.wait_for_url(f"**{audit_path}?range=90d")
     expect(
         page.get_by_role("button", name=re.compile(r"^Past 90 days"))
     ).to_be_visible()
-    expect(page.get_by_role("button", name="sibling", exact=True).last).to_be_visible()
+    expect(page.get_by_role("button", name="Workspace", exact=True)).to_have_count(0)
+    expect(page.get_by_role("table", name="Audit events")).to_contain_text(
+        "newhire@acme.test"
+    )
     with expect_rpc(
         page,
         "ListAudit",
@@ -815,10 +819,7 @@ VALUES('workspace.created','{org}','{shared}','system','none',jsonb_build_object
             and body.get("workspaceId") == sibling
         ),
     ) as filtered:
-        page.goto(
-            state["ui_url"]
-            + f"{audit_path}?ws={sibling}&res={state['audit']['inventory']}"
-        )
+        page.goto(state["ui_url"] + f"{audit_path}?res={state['audit']['inventory']}")
     expect(page.get_by_role("button", name="inventory", exact=True)).to_be_visible()
     expect(page.get_by_role("table", name="Audit events")).not_to_contain_text(
         "Wren Workspace"

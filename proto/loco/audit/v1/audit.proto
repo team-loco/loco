@@ -121,6 +121,7 @@ message ListAuditRequest {
     gte: 0
     lte: 500
   }];
+  // The workspace's records and the organization's own, which belong to no workspace.
   string workspace_id = 5 [
     (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE,
     (buf.validate.field).string.uuid = true

@@ -12,7 +12,6 @@ export interface DroppedFilter {
 
 export function auditLink(
 	search: string,
-	workspaces: readonly string[] | undefined,
 	resources: readonly string[] | undefined,
 	environments: readonly string[] | undefined,
 	selectedWorkspace = "",
@@ -46,16 +45,13 @@ export function auditLink(
 	} else if (params.has("org") && params.has("installation")) {
 		drop("installation", "Installation only", "an organization is selected; pick one or the other");
 	}
-	const workspace = params.get("ws");
-	if (workspace !== null && workspaces !== undefined && !workspaces.includes(workspace))
-		drop("ws", "Workspace", "no workspace with this name");
 	for (const [key, label, noun, ids] of [
 		["res", "Resource", "resource", resources],
 		["env", "Environment", "environment", environments],
 	] as const) {
 		const value = params.get(key);
 		if (value === null) continue;
-		if (!params.has("ws") && selectedWorkspace === "") drop(key, label, `pick a workspace to filter by ${noun}`);
+		if (selectedWorkspace === "") drop(key, label, `pick a workspace to filter by ${noun}`);
 		else if (ids !== undefined && !ids.includes(value)) drop(key, label, `no ${noun} with this name`);
 	}
 	return { search: params.toString(), dropped };
@@ -73,9 +69,7 @@ export const AUDIT_FILTER_FIXES = new Map<
 	string,
 	{
 		label: string;
-		params: Partial<
-			Record<"range" | "from" | "to" | "size" | "before" | "ws" | "res" | "env" | "org" | "installation", null>
-		>;
+		params: Partial<Record<"range" | "from" | "to" | "size" | "before" | "res" | "env" | "org" | "installation", null>>;
 	}
 >([
 	["start_time", { label: "Reset time range", params: { range: null, from: null, to: null } }],
@@ -84,7 +78,6 @@ export const AUDIT_FILTER_FIXES = new Map<
 	["page_token", { label: "Show newest events", params: { before: null } }],
 	["org_id", { label: "Clear organization filter", params: { org: null } }],
 	["installation_only", { label: "Clear installation filter", params: { installation: null } }],
-	["workspace_id", { label: "Clear workspace filter", params: { ws: null, res: null, env: null } }],
 	["resource_id", { label: "Clear resource filter", params: { res: null } }],
 	["environment_id", { label: "Clear environment filter", params: { env: null } }],
 ]);

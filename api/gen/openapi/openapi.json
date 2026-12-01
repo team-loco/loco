@@ -11229,7 +11229,8 @@
           "workspaceId": {
             "type": "string",
             "title": "workspace_id",
-            "format": "uuid"
+            "format": "uuid",
+            "description": "The workspace's records and the organization's own, which belong to no workspace."
           },
           "resourceId": {
             "type": "string",

@@ -6,20 +6,19 @@ import { auditFilterViolations, auditLink } from "./link";
 
 describe("audit links", () => {
 	test("an organization's log drops the System filters", () => {
-		const result = auditLink("?org=o1&installation=true&q=hi", [], undefined, undefined);
+		const result = auditLink("?org=o1&installation=true&q=hi", undefined, undefined);
 		expect(result.search).toBe("q=hi");
 		expect(result.dropped.map((f) => f.label)).toEqual(["Organization", "Installation only"]);
 	});
 	test("the System log keeps an organization and drops installation only beside it", () => {
-		const both = auditLink("?org=o1&installation=true", [], undefined, undefined, "", true);
+		const both = auditLink("?org=o1&installation=true", undefined, undefined, "", true);
 		expect(both.search).toBe("org=o1");
 		expect(both.dropped.map((f) => f.label)).toEqual(["Installation only"]);
-		expect(auditLink("?installation=true", [], undefined, undefined, "", true).dropped).toEqual([]);
+		expect(auditLink("?installation=true", undefined, undefined, "", true).dropped).toEqual([]);
 	});
 	test("keeps usable event types, page tokens, search and page size", () => {
 		const result = auditLink(
 			"?range=forever&types=resource.created,unknown,secret.set&before=AAAA,BBBB&size=100&q=hello",
-			[],
 			undefined,
 			undefined,
 		);
@@ -34,31 +33,18 @@ describe("audit links", () => {
 			["Event", "unknown"],
 		]);
 	});
-	test("drops unavailable scope values without discarding a valid workspace", () => {
-		const result = auditLink(
-			"?ws=shared&res=missing&env=production&size=wat",
-			["shared"],
-			["checkout"],
-			["production"],
-		);
-		expect(Object.fromEntries(new URLSearchParams(result.search))).toEqual({ ws: "shared", env: "production" });
+	test("drops unavailable scope values in the selected workspace", () => {
+		const result = auditLink("?res=missing&env=production&size=wat", ["checkout"], ["production"], "shared");
+		expect(Object.fromEntries(new URLSearchParams(result.search))).toEqual({ env: "production" });
 		expect(result.dropped.map((f) => f.value)).toEqual(["wat", "missing"]);
 	});
 	test("drops an environment without a workspace", () => {
-		expect(auditLink("?env=production", [], undefined, undefined).dropped).toEqual([
+		expect(auditLink("?env=production", undefined, undefined).dropped).toEqual([
 			{ label: "Environment", value: "production", reason: "pick a workspace to filter by environment" },
 		]);
 	});
 	test("waits for loaded metadata before treating an ID as missing", () => {
-		expect(auditLink("?ws=shared&res=checkout&env=production", undefined, undefined, undefined).dropped).toEqual([]);
-		expect(
-			auditLink("?ws=missing&res=checkout&env=production", ["shared"], undefined, undefined).dropped.map(
-				(f) => f.label,
-			),
-		).toEqual(["Workspace", "Resource", "Environment"]);
-	});
-	test("uses the workspace admin's selected workspace when the link omits it", () => {
-		expect(auditLink("?res=checkout", ["shared"], ["checkout"], [], "shared").dropped).toEqual([]);
+		expect(auditLink("?res=checkout&env=production", undefined, undefined, "shared").dropped).toEqual([]);
 	});
 });
 

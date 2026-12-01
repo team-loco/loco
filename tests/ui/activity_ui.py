@@ -433,19 +433,18 @@ with session(out) as browser:
             assert not forbidden, forbidden
         if user == "owner":
             page.goto(origin + base + "/settings?scope=workspace")
-            page.get_by_role("link", name="Activity in audit log", exact=True).click()
-            page.wait_for_url(
-                "**/org/"
-                + activity["orgId"]
-                + "/audit?range=90d&ws="
-                + activity["workspaceId"]
-            )
+            with expect_rpc(
+                page,
+                "ListAudit",
+                lambda body: body.get("workspaceId") == activity["workspaceId"],
+            ):
+                page.get_by_role(
+                    "link", name="Activity in audit log", exact=True
+                ).click()
+            page.wait_for_url("**/org/" + activity["orgId"] + "/audit?range=90d")
             page.get_by_role("table", name="Audit events").locator(
                 "tbody tr[data-interactive]"
             ).first.wait_for()
-            expect(
-                page.get_by_role("button", name="shared", exact=True).last
-            ).to_be_visible()
             page.goto(origin + base + "/resource/" + activity["resourceId"])
             page.get_by_role("button", name="Events", exact=True).wait_for()
             environment_switcher = page.get_by_title("Switch environment", exact=True)

@@ -201,7 +201,7 @@ func where(q Query, b *filtersql.Binder) string {
 		sql += " AND a.action = ANY(" + b.Bind(q.Actions) + ")"
 	}
 	if q.WorkspaceID != nil {
-		sql += " AND a.workspace_id = " + b.Bind(*q.WorkspaceID)
+		sql += " AND (a.workspace_id = " + b.Bind(*q.WorkspaceID) + " OR a.workspace_id IS NULL)"
 	}
 	if q.ResourceID != nil {
 		sql += " AND a.resource_id = " + b.Bind(*q.ResourceID)

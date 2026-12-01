@@ -686,6 +686,8 @@ export type ListAuditRequest = Message<"loco.audit.v1.ListAuditRequest"> & {
   pageSize: number;
 
   /**
+   * The workspace's records and the organization's own, which belong to no workspace.
+   *
    * @generated from field: string workspace_id = 5;
    */
   workspaceId: string;
@@ -782,6 +784,8 @@ export type ListAuditRequestJson = {
   pageSize?: number;
 
   /**
+   * The workspace's records and the organization's own, which belong to no workspace.
+   *
    * @generated from field: string workspace_id = 5;
    */
   workspaceId?: string;

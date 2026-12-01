@@ -152,7 +152,7 @@ export function WorkspaceTab({
 				actions={
 					audit.org ? (
 						<Link
-							to={`${auditPath(ws.orgId)}?range=90d&ws=${ws.id}`}
+							to={`${auditPath(ws.orgId)}?range=90d`}
 							className="inline-flex items-center gap-1 text-[12.5px] text-fg2 no-underline hover:text-foreground"
 						>
 							Activity in audit log
