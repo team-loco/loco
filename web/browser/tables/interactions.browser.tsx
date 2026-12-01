@@ -13,7 +13,7 @@ import { Webhooks } from "@/pages/Webhooks";
 import { ObservabilityService, LogLevel } from "@gen/loco/observability/v1/observability_pb";
 import { EventService } from "@gen/loco/event/v1/event_pb";
 import { renderConsole } from "../fixture";
-import { renderTraces, traceApi, stamp, traceId, rootName } from "../observability/trace-fixture";
+import { renderTraces, traceApi, stamp } from "../observability/trace-fixture";
 import { base, longName, tableApi } from "./table-fixture";
 
 const views = {
@@ -294,7 +294,13 @@ for (const view of [
 	test(`${view}: the row opens its own destination`, async () => {
 		const { router } = await setup(view);
 		const table = tableFor(view);
-		if (view === "organizations") await rowMenu(table, "beta", () => router.state.location.pathname, false);
+		if (view === "organizations")
+			await rowMenu(
+				table,
+				"beta",
+				() => router.state.location.pathname + router.state.location.search + router.state.location.hash,
+				false,
+			);
 		if (view === "audit") {
 			expect(table.element().querySelector("tbody tr[data-group]")?.textContent).toBe("Today");
 			await page.elementLocator(table.element().querySelector("tbody tr[data-interactive] td:nth-child(2)")!).click();
@@ -376,7 +382,9 @@ test("log columns resize, shrink, reorder, scroll and open the clicked line", as
 	await expect.poll(() => width(table, "Time")).toBeCloseTo(before + 32, 0);
 	const resourceBefore = width(table, "Resource");
 	await dragColumn(table, "Resource", 40);
-	await expect.poll(() => result.router.state.location.search).toContain("widths=time");
+	await expect
+		.poll(() => new URLSearchParams(result.router.state.location.search).get("widths"))
+		.toContain(`time:${Math.round(before + 32)}`);
 	expect(decodeURIComponent(result.router.state.location.search)).toContain(
 		`resource:${Math.round(resourceBefore + 40)}`,
 	);
@@ -418,7 +426,7 @@ test("trace rows restore mouse focus without a ring, resize in the URL and open 
 	const { api } = traceApi();
 	const result = await renderTraces(api);
 	const table = page.getByRole("table", { name: "Traces", exact: true });
-	const row = table.getByRole("row", { name: `Open trace ${rootName}`, exact: true });
+	const row = table.getByRole("row", { name: "Open trace GET /api/products", exact: true });
 	await row.getByRole("cell").nth(2).click();
 	const dialog = page.getByRole("dialog");
 	await dialog.getByRole("button", { name: "Close", exact: true }).click();
@@ -431,7 +439,9 @@ test("trace rows restore mouse focus without a ring, resize in the URL and open 
 	await expect.poll(() => width(table, "Time")).toBeCloseTo(before - 32, 0);
 	const spanBefore = width(table, "Root span");
 	await dragColumn(table, "Root span", 40);
-	await expect.poll(() => decodeURIComponent(result.router.state.location.search)).toContain(`when:${before - 32}`);
+	await expect
+		.poll(() => decodeURIComponent(result.router.state.location.search))
+		.toContain(`when:${Math.round(before - 32)}`);
 	expect(decodeURIComponent(result.router.state.location.search)).toContain(`span:${Math.round(spanBefore + 40)}`);
 	const shared = result.router.state.location.search;
 	await result.unmount();
@@ -441,7 +451,9 @@ test("trace rows restore mouse focus without a ring, resize in the URL and open 
 	await dragColumn(table, "Root span", -120);
 	row.element().focus();
 	await userEvent.keyboard("{Enter}");
-	await expect.poll(() => reopened.router.state.location.search).toContain(`trace=${traceId}`);
+	await expect
+		.poll(() => reopened.router.state.location.search)
+		.toContain(`trace=${(101).toString(16).padStart(32, "0")}`);
 });
 
 test("event columns resize and its row opens the matching detail", async () => {
