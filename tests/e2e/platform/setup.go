@@ -64,13 +64,17 @@ func (p *Platform) up(ctx context.Context) error {
 		p.cluster,
 		p.composeProject,
 	)
+	images := newImages(p)
+	buildCtx, cancelBuild := context.WithCancel(ctx)
+	defer cancelBuild()
+	group, groupCtx := errgroup.WithContext(buildCtx)
+	group.Go(func() error { return images.build(groupCtx) })
 	// Bind kind's API port before Compose allocates random host ports.
 	if err := p.setupKind(ctx); err != nil {
+		cancelBuild()
+		_ = group.Wait() //nolint:errcheck // return the kind setup error
 		return err
 	}
-	images := newImages(p)
-	group, groupCtx := errgroup.WithContext(ctx)
-	group.Go(func() error { return images.build(groupCtx) })
 	group.Go(func() error { return p.setupClusterSide(groupCtx) })
 	group.Go(func() error { return p.setupDataServices(groupCtx) })
 	if err := group.Wait(); err != nil {
