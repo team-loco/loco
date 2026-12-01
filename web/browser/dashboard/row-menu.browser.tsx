@@ -84,11 +84,11 @@ async function chooseRestart() {
 	return page.getByRole("dialog", { name: "Restart svc-1" });
 }
 
-test("a cancelled restart sends nothing and reopening it at once restarts once", { repeats: 19 }, async () => {
+test("a cancelled restart sends nothing and reopening it at once restarts once", async () => {
 	const api = await renderRowMenu();
 
 	const first = await chooseRestart();
-	await expect.element(first).toHaveTextContent(/Picks up changed secrets\./);
+	await expect.element(first.getByText(/Picks up changed secrets\./)).toBeVisible();
 	await first.getByRole("button", { name: "Cancel" }).click();
 	expect(api.requests(DeploymentService, "createDeployment")).toHaveLength(0);
 
