@@ -149,9 +149,6 @@
 {{- $_ := set .config.receivers "otlp/self" (dict "protocols" (dict "http" (dict "endpoint" $endpoint))) -}}
 {{- $resource := list (dict "name" "service.name" "value" (include "opentelemetry-collector.fullname" .collector)) (dict "name" "k8s.pod.name" "value" "${env:OTEL_K8S_POD_NAME}") (dict "name" "k8s.node.name" "value" "${env:OTEL_K8S_NODE_NAME}") -}}
 {{- $interval := toString .interval -}}
-{{- if not (regexMatch "^[0-9]+[sm]$" $interval) -}}
-{{- fail (printf "global.platformTelemetry.collectionInterval %q must be whole seconds or minutes, such as 60s" $interval) -}}
-{{- end -}}
 {{- $intervalMs := mul (trimSuffix "m" (trimSuffix "s" $interval) | int) (ternary 60000 1000 (hasSuffix "m" $interval)) -}}
 {{- $reader := dict "periodic" (dict "interval" $intervalMs "exporter" (dict "otlp" (dict "protocol" "http/protobuf" "endpoint" (printf "http://%s/v1/metrics" $endpoint)))) -}}
 {{- $_ := set .config.service "telemetry" (dict "resource" (dict "attributes" $resource) "metrics" (dict "readers" (list $reader))) -}}

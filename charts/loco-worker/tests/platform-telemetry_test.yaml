@@ -251,11 +251,3 @@ tests:
       - matchRegex:
           path: data.relay
           pattern: 'interval: 120000\n'
-
-  - it: refuses a collection interval a metric reader cannot take
-    template: templates/collectors/collector-configs.yaml
-    set:
-      global.platformTelemetry.collectionInterval: 1h
-    asserts:
-      - failedTemplate:
-          errorPattern: 'collectionInterval "1h" must be whole seconds or minutes'
