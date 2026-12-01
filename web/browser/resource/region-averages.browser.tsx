@@ -60,6 +60,6 @@ test("the hover dot follows the cursor to the nearest sample when data covers on
 				const dot = el.querySelector(".recharts-active-dot circle")?.getBoundingClientRect();
 				return dot === undefined ? Infinity : Math.abs(dot.left + dot.width / 2 - x);
 			})
-			.toBeLessThan(plot.width / 15 / 2);
+			.toBeLessThan(plot.width / 120);
 	}
 });

@@ -15,7 +15,7 @@ import { useTimePreferences } from "@/lib/useTimePreferences";
 
 import { chartMax, limitLabelX } from "./chart-layout";
 import { formatFullTime } from "./format";
-import { allocationRows, usageRows, RANGE_MS, type ChartMarker, type MetricRange } from "./metric";
+import { allocationRows, usageRows, RANGE_MS, type AllocationRow, type ChartMarker, type MetricRange } from "./metric";
 
 const AXIS_FONT = 11;
 const CHAR_PX = 6;
@@ -56,7 +56,7 @@ function ChartAnnotations({
 	limit: number | undefined;
 	limitLabel: string;
 	limitFrom: number;
-	allocations: readonly { time: number; limit: number | undefined }[];
+	allocations: readonly AllocationRow[];
 	markers: readonly ChartMarker[];
 }) {
 	const area = usePlotArea();

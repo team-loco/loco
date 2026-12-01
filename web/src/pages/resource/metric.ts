@@ -55,19 +55,24 @@ export function usageRows(
 	return [...rows.values()].toSorted((a, b) => a.time - b.time);
 }
 
+export interface AllocationRow {
+	time: number;
+	limit: number | undefined;
+}
+
 /** Known shared allocations only: missing predecessors leave the earlier interval blank. */
 export function allocationRows(
 	limits: ReadonlyMap<string, readonly LimitStep[]>,
 	from: number,
 	to: number,
-): { time: number; limit: number | undefined }[] {
+): AllocationRow[] {
 	const times = new Set([from, to]);
 	for (const steps of limits.values()) {
 		for (const step of steps) {
 			if (step.from > from && step.from < to) times.add(step.from);
 		}
 	}
-	const rows: { time: number; limit: number | undefined }[] = [];
+	const rows: AllocationRow[] = [];
 	for (const time of [...times].toSorted((a, b) => a - b)) {
 		const limit = sharedLimit(
 			[...limits.values()].map((steps) => steps.findLast((step) => step.from <= time)?.limit ?? 0),
