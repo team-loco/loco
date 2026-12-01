@@ -2147,8 +2147,7 @@ with session(out) as browser:
     )
     name.focus()
     name.evaluate("node => node.scrollIntoView({block: 'nearest'})")
-    box = name.bounding_box()
-    assert 0 <= box["y"] and box["y"] + box["height"] <= page.viewport_size["height"]
+    expect(name).to_be_in_viewport(ratio=1)
     for check in (
         shell_navigation,
         mobile_sidebar,
