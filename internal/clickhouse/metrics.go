@@ -48,7 +48,8 @@ func (c *Client) QueryMetrics(
 
 	type seriesKey struct {
 		resourceID  string
-		pod         string
+		group       string
+		rest        bool
 		region      string
 		metricType  string
 		temporality int32
@@ -59,7 +60,8 @@ func (c *Client) QueryMetrics(
 	for rows.Next() {
 		var (
 			resourceID  string
-			pod         string
+			group       string
+			rest        bool
 			region      string
 			bucket      time.Time
 			value       float64
@@ -69,7 +71,8 @@ func (c *Client) QueryMetrics(
 		)
 		if err := rows.Scan(
 			&resourceID,
-			&pod,
+			&group,
+			&rest,
 			&region,
 			&bucket,
 			&value,
@@ -82,7 +85,8 @@ func (c *Client) QueryMetrics(
 
 		key := seriesKey{
 			resourceID:  resourceID,
-			pod:         pod,
+			group:       group,
+			rest:        rest,
 			region:      region,
 			metricType:  metricType,
 			temporality: temporality,
@@ -92,6 +96,7 @@ func (c *Client) QueryMetrics(
 		if !ok {
 			series = &observabilityv1.MetricSeries{
 				ResourceId: resourceID,
+				Rest:       rest,
 			}
 			if metricType == sumMetricType {
 				series.Labels = map[string]string{
@@ -100,7 +105,7 @@ func (c *Client) QueryMetrics(
 					"is_monotonic":            strconv.FormatBool(monotonic),
 				}
 			}
-			labelPod(series, req, pod)
+			labelGroup(series, req, group, rest)
 			labelRegion(series, req, region)
 			seriesMap[key] = series
 		}
@@ -144,7 +149,7 @@ func buildMetricsQuery(req *observabilityv1.QueryMetricsRequest, queryTimeout ti
 	if req.GetCombineResources() {
 		resource = "''"
 	}
-	series := resourceColumn + ", " + podColumn(req) + " AS Pod, " + metricRegionColumn(req) + " AS Region"
+	series := resourceColumn + ", " + groupColumn(req) + " AS SeriesGroup, " + metricRegionColumn(req) + " AS Region"
 	source := fmt.Sprintf(
 		"SELECT %s, TimeUnix, Value, 'gauge' AS MetricType, toInt32(0) AS AggregationTemporality, false AS IsMonotonic "+
 			"FROM otel_metrics_gauge WHERE %s UNION ALL "+
@@ -158,20 +163,32 @@ func buildMetricsQuery(req *observabilityv1.QueryMetricsRequest, queryTimeout ti
 	if req.GetSumPods() {
 		return sumPodMetricsQuery(req, queryTimeout)
 	}
+	// The WHERE clause appears once per table of the UNION.
+	args := slices.Concat(b.args, b.args)
+	group, rest := "SeriesGroup", "false"
+	if top := req.GetTopGroups(); top > 0 {
+		group = fmt.Sprintf(
+			"if((SeriesGroup IN (SELECT SeriesGroup FROM (%s) GROUP BY SeriesGroup "+
+				"ORDER BY %s(Value) DESC, SeriesGroup LIMIT %d)) AS Kept, SeriesGroup, '')",
+			source, aggFunc, top)
+		rest = "NOT Kept"
+		args = slices.Concat(args, args)
+	}
 	query := fmt.Sprintf(
-		"SELECT %s AS GroupResource, Pod, Region, "+
+		"SELECT %s AS GroupResource, %s AS Grp, %s AS Rest, Region, "+
 			"toStartOfInterval(TimeUnix, INTERVAL %d SECOND) AS bucket, %s(Value) AS agg_value, "+
 			"MetricType, AggregationTemporality, IsMonotonic FROM (%s) "+
-			"GROUP BY GroupResource, Pod, Region, bucket, MetricType, AggregationTemporality, IsMonotonic "+
-			"ORDER BY GroupResource, Pod, Region, bucket SETTINGS max_execution_time = %d",
+			"GROUP BY GroupResource, Grp, Rest, Region, bucket, MetricType, AggregationTemporality, IsMonotonic "+
+			"ORDER BY GroupResource, Grp, Rest, Region, bucket SETTINGS max_execution_time = %d",
 		resource,
+		group,
+		rest,
 		interval,
 		aggFunc,
 		source,
 		int(queryTimeout.Seconds()),
 	)
-	// The WHERE clause appears once per table of the UNION.
-	return query, append(b.args, b.args...)
+	return query, args
 }
 
 // metricsFilters is the scope every metrics query shares, binding every value through b.
@@ -200,22 +217,37 @@ func metricsFilters(req *observabilityv1.QueryMetricsRequest, b binder) []string
 	return whereParts
 }
 
-// podColumn is the pod a series belongs to, or one empty pod per resource without pod grouping.
-func podColumn(req *observabilityv1.QueryMetricsRequest) string {
+// groupAttribute is the resource attribute that splits a resource's series: the pod for by_pod,
+// the request's group, or none.
+func groupAttribute(req *observabilityv1.QueryMetricsRequest) string {
 	if req.GetByPod() {
-		return "ResourceAttributes['" + podAttribute + "']"
+		return podAttribute
+	}
+	return groupAttributes[req.GetGroupBy()]
+}
+
+// groupColumn is the group a series belongs to, or one empty group per resource without grouping.
+func groupColumn(req *observabilityv1.QueryMetricsRequest) string {
+	if attribute := groupAttribute(req); attribute != "" {
+		return "ResourceAttributes['" + attribute + "']"
 	}
 	return "''"
 }
 
-func labelPod(series *observabilityv1.MetricSeries, req *observabilityv1.QueryMetricsRequest, pod string) {
-	if !req.GetByPod() {
+func labelGroup(
+	series *observabilityv1.MetricSeries,
+	req *observabilityv1.QueryMetricsRequest,
+	group string,
+	rest bool,
+) {
+	attribute := groupAttribute(req)
+	if attribute == "" || rest {
 		return
 	}
 	if series.Labels == nil {
 		series.Labels = map[string]string{}
 	}
-	series.Labels[podAttribute] = pod
+	series.Labels[attribute] = group
 }
 
 // Each pod counts by the share of the bucket it reported in, measured against the resource's most
@@ -232,7 +264,7 @@ func sumPodMetricsQuery(req *observabilityv1.QueryMetricsRequest, timeout time.D
 		resource = "''"
 	}
 	query := fmt.Sprintf(
-		`SELECT %s AS GroupResource, '' AS Pod, Region, bucket, sum(usage), 'gauge', toInt32(0), false
+		`SELECT %s AS GroupResource, '' AS Grp, false AS Rest, Region, bucket, sum(usage), 'gauge', toInt32(0), false
  FROM (SELECT ResourceId, Region, bucket, sum(total) / max(samples) AS usage
  FROM (SELECT ResourceId, ResourceAttributes['k8s.pod.uid'] AS uid,
  ResourceAttributes['k8s.pod.name'] AS name, %s AS Region,

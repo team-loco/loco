@@ -16567,6 +16567,18 @@
         ],
         "description": "LogOrder defines the sort order for historical log queries."
       },
+      "loco.observability.v1.MetricGroup": {
+        "type": "string",
+        "title": "MetricGroup",
+        "enum": [
+          "METRIC_GROUP_UNSPECIFIED",
+          "METRIC_GROUP_CLUSTER",
+          "METRIC_GROUP_COMPONENT",
+          "METRIC_GROUP_NODE",
+          "METRIC_GROUP_POD"
+        ],
+        "description": "MetricGroup is the identity an installation metrics query keeps in separate series, and the\n resource attribute each series is labelled with."
+      },
       "loco.observability.v1.MetricPoint": {
         "type": "object",
         "properties": {
@@ -16613,7 +16625,7 @@
               "type": "string",
               "title": "value"
             },
-            "description": "Sum series label metric_type=sum, aggregation_temporality with the OTel enum number,\n and is_monotonic=true/false. by_region and by_pod add their identity labels."
+            "description": "Sum series label metric_type=sum, aggregation_temporality with the OTel enum number,\n and is_monotonic=true/false. by_region, by_pod and group_by add their identity labels."
           },
           "points": {
             "type": "array",
@@ -16622,6 +16634,11 @@
             },
             "title": "points",
             "description": "Data points (sorted by timestamp)."
+          },
+          "rest": {
+            "type": "boolean",
+            "title": "rest",
+            "description": "Folds every group outside the request's top_groups, aggregated together; it has no group label."
           }
         },
         "title": "MetricSeries",
@@ -16911,6 +16928,19 @@
             "type": "boolean",
             "title": "readable_resources",
             "description": "With no resource_ids, reads only resources the caller may read in this workspace."
+          },
+          "groupBy": {
+            "title": "group_by",
+            "description": "Keeps each group of installation metrics in its own series.",
+            "$ref": "#/components/schemas/loco.observability.v1.MetricGroup"
+          },
+          "topGroups": {
+            "type": "integer",
+            "title": "top_groups",
+            "maximum": 100,
+            "minimum": 0,
+            "format": "int32",
+            "description": "With group_by, keeps the top_groups groups with the largest aggregate over the range and\n folds every other group into one series marked rest. Zero keeps every group."
           }
         },
         "title": "QueryMetricsRequest",
@@ -16919,7 +16949,7 @@
           "endTime"
         ],
         "additionalProperties": false,
-        "description": "QueryMetricsRequest specifies a metrics query with aggregation parameters.\nby_pod.needs_one_resource // by_pod needs exactly one resource_id\nmetrics.pod_grouping // by_pod cannot combine resources or sum pods\nmetrics.readable_workspace // readable_resources applies only to workspace metrics\nmetrics.region_filter // set region or regions, not both\nmetrics.sum_pods_gauge // sum_pods requires avg aggregation\nscope.workspace_xor_installation // set workspace_id or installation, not both and not neither\ntime_range.start_lte_end // start_time must be before or equal to end_time\n"
+        "description": "QueryMetricsRequest specifies a metrics query with aggregation parameters.\nby_pod.needs_one_resource // by_pod needs exactly one resource_id\nmetrics.group_installation // group_by applies only to installation metrics, without by_pod or sum_pods\nmetrics.pod_grouping // by_pod cannot combine resources or sum pods\nmetrics.readable_workspace // readable_resources applies only to workspace metrics\nmetrics.region_filter // set region or regions, not both\nmetrics.sum_pods_gauge // sum_pods requires avg aggregation\nmetrics.top_groups // top_groups needs group_by and an avg, sum, min, max or rate aggregation\nscope.workspace_xor_installation // set workspace_id or installation, not both and not neither\ntime_range.start_lte_end // start_time must be before or equal to end_time\n"
       },
       "loco.observability.v1.QueryMetricsResponse": {
         "type": "object",

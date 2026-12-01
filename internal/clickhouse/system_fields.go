@@ -3,16 +3,34 @@ package clickhouse
 import (
 	"strings"
 
+	observabilityv1 "github.com/team-loco/loco/gen/go/loco/observability/v1"
+
 	"github.com/team-loco/loco/internal/logquery"
 	"github.com/team-loco/loco/internal/systemtenant"
+)
+
+// The resource attributes that identify the sender of Loco's own telemetry.
+const (
+	componentAttribute = "service.name"
+	clusterAttribute   = "loco.cluster.id"
+	nodeAttribute      = "k8s.node.name"
+	instanceAttribute  = "service.instance.id"
 )
 
 // systemFieldAttributes maps the names the system scope filters by to the resource attributes of
 // Loco's own telemetry, rather than log, span or data-point attributes of the same name.
 var systemFieldAttributes = map[string]string{
-	"component": "service.name",
-	"cluster":   "loco.cluster.id",
-	"node":      "k8s.node.name",
+	"component": componentAttribute,
+	"cluster":   clusterAttribute,
+	"node":      nodeAttribute,
+}
+
+// groupAttributes maps each installation metric group to the resource attribute that names it.
+var groupAttributes = map[observabilityv1.MetricGroup]string{
+	observabilityv1.MetricGroup_METRIC_GROUP_CLUSTER:   clusterAttribute,
+	observabilityv1.MetricGroup_METRIC_GROUP_COMPONENT: componentAttribute,
+	observabilityv1.MetricGroup_METRIC_GROUP_NODE:      nodeAttribute,
+	observabilityv1.MetricGroup_METRIC_GROUP_POD:       instanceAttribute,
 }
 
 // resourceAttributePrefix marks a field key that names a resource attribute only; no parsed key
