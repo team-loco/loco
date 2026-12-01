@@ -10,6 +10,7 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/config"
 	metricsserver "sigs.k8s.io/controller-runtime/pkg/metrics/server"
 	v1Gateway "sigs.k8s.io/gateway-api/apis/v1"
 
@@ -21,6 +22,46 @@ const (
 	routeManagerPoll = 50 * time.Millisecond
 	disabledListener = "0"
 )
+
+var _ = Describe("Application manager cron jobs", func() {
+	It("schedules a cron Application with a reconciler built without a clock", func() {
+		f := newCronFixture("manager-clock", "*/5 * * * *")
+		DeferCleanup(func() { Expect(client.IgnoreNotFound(k8sClient.Delete(ctx, f.app))).To(Succeed()) })
+		mgr, err := ctrl.NewManager(cfg, ctrl.Options{
+			Scheme:                 k8sClient.Scheme(),
+			Cache:                  CacheOptions(testNamespace, "", false),
+			Controller:             config.Controller{SkipNameValidation: new(true)},
+			Metrics:                metricsserver.Options{BindAddress: disabledListener},
+			HealthProbeBindAddress: disabledListener,
+		})
+		Expect(err).NotTo(HaveOccurred())
+		r := &ApplicationReconciler{
+			Client:                   mgr.GetClient(),
+			APIReader:                mgr.GetAPIReader(),
+			Scheme:                   mgr.GetScheme(),
+			LocoNamespace:            testNamespace,
+			Gateway:                  testGateway,
+			WorkspaceNamespacePrefix: testWorkspaceNamespacePrefix,
+			Telemetry:                testTelemetry(),
+		}
+		Expect(r.SetupWithManager(mgr)).To(Succeed())
+		managerCtx, stop := context.WithCancel(ctx)
+		done := make(chan error, 1)
+		go func() { done <- mgr.Start(managerCtx) }()
+		DeferCleanup(func() {
+			stop()
+			Eventually(done, routeManagerWait).Should(Receive(BeNil()))
+		})
+
+		key := client.ObjectKeyFromObject(f.app)
+		Eventually(func(g Gomega) {
+			g.Expect(k8sClient.Get(ctx, key, f.app)).To(Succeed())
+			g.Expect(f.app.Status.Cron).NotTo(BeNil())
+			g.Expect(f.app.Status.Cron.NextTick).NotTo(BeNil())
+			g.Expect(f.app.Status.Cron.NextTick.Time).To(BeTemporally(">", time.Now()))
+		}, routeManagerWait, routeManagerPoll).Should(Succeed())
+	})
+})
 
 var _ = Describe("Application manager HTTPRoutes", func() {
 	It("recreates a deleted route and corrects route drift", func() {
