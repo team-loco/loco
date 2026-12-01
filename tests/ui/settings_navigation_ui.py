@@ -80,22 +80,22 @@ with session(out) as browser:
         }"""
     )
     nav.get_by_role("link", name="Health check", exact=True).click()
-    page.wait_for_function("window.settingsScroll.ended")
+    page.wait_for_function("() => window.settingsScroll.ended")
     expect(page.locator("#set-health")).to_be_in_viewport()
     expect(nav.get_by_role("link", name="Health check", exact=True)).to_have_attribute(
         "aria-current", "true"
     )
-    assert not page.evaluate("window.settingsScroll.lostHighlight")
+    assert not page.evaluate("() => window.settingsScroll.lostHighlight")
     # A wheel event hands the highlight back to the scroll-spy.
     page.mouse.wheel(0, 1)
-    page.evaluate("document.querySelector('#set-health').scrollIntoView()")
+    page.evaluate("() => document.querySelector('#set-health').scrollIntoView()")
     expect(nav.get_by_role("link", name="Health check", exact=True)).to_have_attribute(
         "aria-current", "true"
     )
     expect(nav.get_by_role("link", name="Image", exact=True)).not_to_have_attribute(
         "aria-current", "true"
     )
-    page.evaluate("document.querySelector('#set-scaling').scrollIntoView()")
+    page.evaluate("() => document.querySelector('#set-scaling').scrollIntoView()")
     expect(nav.get_by_role("link", name="Scaling", exact=True)).to_have_attribute(
         "aria-current", "true"
     )
