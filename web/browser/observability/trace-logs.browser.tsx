@@ -2,10 +2,7 @@ import { create } from "@bufbuild/protobuf";
 import { LogLevel, LogEntrySchema, ObservabilityService } from "@gen/loco/observability/v1/observability_pb";
 import { expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
-import { renderTraces, rootName, stamp, traceApi, traceId } from "./trace-fixture";
-
-const drawer = () => page.getByRole("dialog", { name: rootName, exact: true });
-const flame = () => drawer().getByRole("region", { name: "Flame graph" });
+import { renderTraces, stamp, traceApi, traceId, drawer, flame, traceRow } from "./trace-fixture";
 
 function logsApi() {
 	const fixture = traceApi();
@@ -100,7 +97,7 @@ test("bottom panel resizes with keys, collapses, persists and navigates tabs wit
 	const saved = JSON.parse(localStorage.getItem("loco-layout")!) as Record<string, unknown>;
 	expect(saved["trace.bottomCollapsed"]).toBe(true);
 	await drawer().getByRole("button", { name: "Close", exact: true }).click();
-	await page.getByRole("row", { name: `Open trace ${rootName}`, exact: true }).click();
+	await traceRow().click();
 	await expect.element(drawer().getByRole("button", { name: "Expand bottom panel" })).toBeVisible();
 	await drawer().getByRole("button", { name: "Expand bottom panel" }).click();
 	await drawer().getByRole("tab", { name: "Infrastructure", exact: true }).click();

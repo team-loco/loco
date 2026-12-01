@@ -17,13 +17,14 @@ export interface SpanTipPayload {
 const handle = createTooltipHandle<SpanTipPayload>();
 
 export function SpanTip() {
+	// Base UI's role="presentation" positioner wraps the popup.
 	return (
 		<Tooltip handle={handle}>
 			{({ payload }) =>
 				payload === undefined ? null : (
 					<TooltipContent
 						role="tooltip"
-						className="pointer-events-none [[role=presentation]:has(>&)]:pointer-events-none max-w-80 flex-col items-stretch gap-2"
+						className="[[role=presentation]:has(>&)]:pointer-events-none max-w-80 flex-col items-stretch gap-2"
 					>
 						{payload.entries.map((entry, i) => (
 							<div key={i} className="flex min-w-0 flex-col gap-0.5">

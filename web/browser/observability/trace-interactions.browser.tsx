@@ -2,9 +2,7 @@ import { create } from "@bufbuild/protobuf";
 import { TraceSpanSchema } from "@gen/loco/observability/v1/observability_pb";
 import { expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
-import { renderTraces, rootName, stamp, traceApi, traceId } from "./trace-fixture";
-
-const drawer = () => page.getByRole("dialog", { name: rootName, exact: true });
+import { renderTraces, rootName, stamp, traceApi, traceId, drawer, flame, traceRow } from "./trace-fixture";
 
 async function drag(element: Element, dx: number, dy: number) {
 	const box = element.getBoundingClientRect();
@@ -40,7 +38,7 @@ test("drawer and span details resize with pointer and keyboard, persist, and cla
 	await expect.element(details).toHaveAttribute("aria-valuenow", String(initial + 84));
 	await expect.poll(() => Math.abs(panelWidth() - initial - 84)).toBeLessThanOrEqual(1);
 	await drawer().getByRole("button", { name: "Close", exact: true }).click();
-	await page.getByRole("row", { name: `Open trace ${rootName}`, exact: true }).click();
+	await traceRow().click();
 	await expect.element(details).toHaveAttribute("aria-valuenow", String(initial + 84));
 	await expect.poll(() => Math.abs(panelWidth() - initial - 84)).toBeLessThanOrEqual(1);
 	details.element().focus();
@@ -121,7 +119,6 @@ test("pointer brushing, wheel zoom, minimap movement and reset work in both trac
 
 test("concurrent spans remain individually clickable and resource time is not double counted", async () => {
 	await page.viewport(1280, 800);
-	const { api, spans } = traceApi();
 	const rows = [
 		["root", "", "frontend", 0, 10],
 		["lookup", "root", "product-catalog", 0.5, 8],
@@ -130,29 +127,27 @@ test("concurrent spans remain individually clickable and resource time is not do
 		["cache", "a", "cache", 2, 4],
 		["c", "lookup", "product-catalog", 4, 3],
 	] as const;
-	spans.splice(
-		0,
-		spans.length,
-		...rows.map(([id, parent, service, offset, duration]) =>
-			create(TraceSpanSchema, {
-				traceId,
-				spanId: id,
-				parentSpanId: parent,
-				name: id === "root" ? rootName : id,
-				serviceName: service,
-				startTime: stamp(offset),
-				durationNanos: BigInt(duration * 1_000_000),
-			}),
-		),
+	const spans = rows.map(([id, parent, service, offset, duration]) =>
+		create(TraceSpanSchema, {
+			traceId,
+			spanId: id,
+			parentSpanId: parent,
+			name: id === "root" ? rootName : id,
+			serviceName: service,
+			startTime: stamp(offset),
+			durationNanos: BigInt(duration * 1_000_000),
+		}),
 	);
+	const { api } = traceApi(spans);
 	const { router } = await renderTraces(api, `&trace=${traceId}`);
-	const flame = drawer().getByRole("region", { name: "Flame graph" });
-	await expect.element(flame.getByRole("button")).toHaveLength(6);
-	await flame.getByRole("button", { name: /^product-catalog lookup,/ }).hover();
+	await expect.element(flame().getByRole("button")).toHaveLength(6);
+	await flame()
+		.getByRole("button", { name: /^product-catalog lookup,/ })
+		.hover();
 	await expect.element(page.getByRole("tooltip")).toMatchTextContent("lookup");
 	await expect.element(page.getByRole("tooltip")).toMatchTextContent("self ");
 	await expect.element(page.getByRole("tooltip")).not.toMatchTextContent("Double-click");
-	const lookup = flame
+	const lookup = flame()
 		.getByRole("button", { name: /^product-catalog lookup,/ })
 		.element()
 		.getBoundingClientRect();
@@ -162,7 +157,7 @@ test("concurrent spans remain individually clickable and resource time is not do
 			.every((element) => !element.hasAttribute("title")),
 	).toBe(true);
 	for (const span of spans) {
-		await page.elementLocator(flame.element().querySelector(`[data-span-id="${span.spanId}"]`)!).click();
+		await page.elementLocator(flame().element().querySelector(`[data-span-id="${span.spanId}"]`)!).click();
 		await expect.poll(() => new URLSearchParams(router.state.location.search).get("span")).toBe(span.spanId);
 	}
 	await userEvent.pointer({ coords: { x: 0, y: 0 } });
@@ -179,8 +174,9 @@ test("minimap dragging, plot panning and canceling a drag keep the chosen time w
 	await page.viewport(1280, 800);
 	const { api } = traceApi();
 	await renderTraces(api, `&trace=${traceId}`);
-	const flame = drawer().getByRole("region", { name: "Flame graph" });
-	await flame.getByRole("button", { name: /^payment POST \/payments\/authorize,/ }).dblClick();
+	await flame()
+		.getByRole("button", { name: /^payment POST \/payments\/authorize,/ })
+		.dblClick();
 	const overview = drawer().getByRole("slider", { name: "Trace overview" });
 	await expect.element(overview).toBeVisible();
 	const original = overview.element().getAttribute("aria-valuetext");
@@ -188,7 +184,7 @@ test("minimap dragging, plot panning and canceling a drag keep the chosen time w
 	await expect.element(overview).not.toHaveAttribute("aria-valuetext", original!);
 	await drawer().getByRole("button", { name: "Reset zoom", exact: true }).click();
 	await userEvent.keyboard("{Control>}");
-	await userEvent.wheel(flame, { delta: { y: -250 } });
+	await userEvent.wheel(flame(), { delta: { y: -250 } });
 	await userEvent.keyboard("{/Control}");
 	await expect.element(overview).toBeVisible();
 	const plot = drawer().element().querySelector<HTMLElement>("[data-trace-plot]")!;
@@ -217,15 +213,14 @@ test("hovering phone-width flame spans keeps ancestor scroll positions", async (
 	await page.viewport(390, 844);
 	const { api } = traceApi();
 	await renderTraces(api, `&trace=${traceId}`);
-	const flame = drawer().getByRole("region", { name: "Flame graph" });
-	await expect.element(flame.getByRole("button", { name: /^payment POST \/payments\/authorize,/ })).toBeVisible();
-	await flame.hover({ position: { x: 30, y: 30 } });
+	await expect.element(flame().getByRole("button", { name: /^payment POST \/payments\/authorize,/ })).toBeVisible();
+	await flame().hover({ position: { x: 30, y: 30 } });
 	const ancestors = () => {
 		const result: number[] = [];
-		for (let node = flame.element().parentElement; node; node = node.parentElement) result.push(node.scrollTop);
+		for (let node = flame().element().parentElement; node; node = node.parentElement) result.push(node.scrollTop);
 		return result;
 	};
 	const before = ancestors();
-	await flame.hover({ position: { x: 200, y: 40 } });
+	await flame().hover({ position: { x: 200, y: 40 } });
 	expect(ancestors()).toEqual(before);
 });

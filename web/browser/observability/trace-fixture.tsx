@@ -13,6 +13,7 @@ import { ResourceService } from "@gen/loco/resource/v1/resource_pb";
 import { EntityType, Scope, TokenService } from "@gen/loco/token/v1/token_pb";
 import { WorkspaceService } from "@gen/loco/workspace/v1/workspace_pb";
 import { onTestFinished } from "vitest";
+import { page } from "vitest/browser";
 import { toast } from "@/lib/toast";
 import { Toaster } from "@/components/design/Sonner";
 import { ThemeContext } from "@/lib/theme-context";
@@ -25,6 +26,9 @@ export const traceId = "4bf92f3577b34da6a3ce929d0e0e4736";
 export const linkedTrace = "1".repeat(32);
 export const linkedSpan = "2".repeat(16);
 export const rootName = "POST /api/checkout";
+export const drawer = () => page.getByRole("dialog", { name: rootName, exact: true });
+export const flame = () => drawer().getByRole("region", { name: "Flame graph" });
+export const traceRow = () => page.getByRole("row", { name: `Open trace ${rootName}`, exact: true });
 export const start = Date.now() - 600_000;
 export const stamp = (offset: number) => {
 	const timestamp = timestampFromMs(start + Math.floor(offset));
@@ -191,13 +195,13 @@ function TracePage() {
 	return <Observability />;
 }
 
-export async function renderTraces(api: FakeApi, query = "", view = "traces") {
+export async function renderTraces(api: FakeApi, query = "") {
 	onTestFinished(() => {
 		toast.dismiss();
 	});
 	history.replaceState(null, "", "/org/org-1/wks/ws-1/observability");
-	const params = new URLSearchParams({ view });
-	for (const [key, value] of new URLSearchParams(query.replace(/^&/, ""))) params.set(key, value);
+	const params = new URLSearchParams({ view: "traces" });
+	for (const [key, value] of new URLSearchParams(query)) params.set(key, value);
 	return await renderApp(
 		<ContextProvider>
 			<ThemeContext

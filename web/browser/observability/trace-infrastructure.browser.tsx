@@ -3,7 +3,7 @@ import { EventService } from "@gen/loco/event/v1/event_pb";
 import { ObservabilityService } from "@gen/loco/observability/v1/observability_pb";
 import { expect, test } from "vitest";
 import { page } from "vitest/browser";
-import { renderTraces, rootName, stamp, start, traceApi, traceId } from "./trace-fixture";
+import { renderTraces, rootName, stamp, start, traceApi, traceId, drawer, flame } from "./trace-fixture";
 
 function infrastructureApi() {
 	const fixture = traceApi();
@@ -91,7 +91,6 @@ function infrastructureApi() {
 	};
 }
 
-const drawer = () => page.getByRole("dialog", { name: rootName, exact: true });
 const infra = () => drawer().getByRole("region", { name: "Trace infrastructure" });
 
 test("infrastructure scopes six metric reads to the selected replica and shows units, limits and diagnostic events", async () => {
@@ -110,11 +109,12 @@ test("infrastructure scopes six metric reads to the selected replica and shows u
 	await expect.element(cpu.getByText("limit 0.5 vCPU", { exact: true })).toBeVisible();
 	await expect.element(memory.getByText("limit 512 Mi", { exact: true })).toBeVisible();
 	await expect.element(memory).not.toMatchTextContent("near the limit");
-	for (const [chart, title] of [
+	const charts = [
 		[cpu, "CPU"],
 		[memory, "Memory"],
 		[network, "Network"],
-	] as const) {
+	] as const;
+	for (const [chart, title] of charts) {
 		await expect.element(chart.getByRole("group", { name: `${title} usage`, exact: true })).toBeVisible();
 		await expect
 			.element(chart.getByRole("group", { name: `Events on ${title}`, exact: true }).getByRole("button"))
@@ -141,13 +141,7 @@ test("infrastructure scopes six metric reads to the selected replica and shows u
 	const axisLabels = network.element().querySelectorAll(".recharts-yAxis-tick-labels text");
 	expect(axisLabels.length).toBeGreaterThan(0);
 	for (const label of axisLabels) expect(label.textContent).toMatch(/B\/s$/);
-	const times = (
-		[
-			[cpu, "CPU"],
-			[memory, "Memory"],
-			[network, "Network"],
-		] as const
-	).map(([panel, title]) => {
+	const times = charts.map(([panel, title]) => {
 		return panel.getByLabelText(`${title} at cursor`).element().textContent.split(" at ").at(-1);
 	});
 	expect(new Set(times).size).toBe(1);
@@ -216,8 +210,7 @@ test("infrastructure follows a new pod, explains missing identity, and distingui
 	await expect
 		.element(infra().getByText("No replica identity was recorded for this span.", { exact: true }))
 		.toBeVisible();
-	await drawer()
-		.getByRole("region", { name: "Flame graph" })
+	await flame()
 		.getByRole("button", { name: /GetProduct · OLJCESPC7Z,/ })
 		.click();
 	const cpu = infra().getByRole("region", { name: "CPU for catalog-def-456", exact: true });
@@ -233,8 +226,7 @@ test("infrastructure follows a new pod, explains missing identity, and distingui
 	fixture.mode("normal");
 	await infra().getByRole("button", { name: "±1h", exact: true }).click();
 	await expect.element(cpu.getByRole("group", { name: "CPU usage", exact: true })).toBeVisible();
-	await drawer()
-		.getByRole("region", { name: "Flame graph" })
+	await flame()
 		.getByRole("button", { name: /POST \/payments\/authorize,/ })
 		.click();
 	await expect

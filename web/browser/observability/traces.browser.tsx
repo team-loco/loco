@@ -6,9 +6,8 @@ import { ObservabilityService, TraceOrder } from "@gen/loco/observability/v1/obs
 import { cleanup } from "vitest-browser-react";
 import { expect, onTestFinished, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
-import { renderTraces, rootName, stamp, traceApi, traceId } from "./trace-fixture";
+import { renderTraces, stamp, traceApi, traceId, drawer, flame, traceRow } from "./trace-fixture";
 
-const traceRow = () => page.getByRole("row", { name: `Open trace ${rootName}`, exact: true });
 const search = () => page.getByRole("combobox", { name: "Search and filter" });
 
 test("trace list keeps root names and paths, descending time, totals and keyboard row navigation", async () => {
@@ -31,33 +30,30 @@ test("trace list keeps root names and paths, descending time, totals and keyboar
 	});
 	await expect.element(traceRow()).toHaveAttribute("aria-selected", "false");
 	await traceRow().click({ position: { x: 20, y: 10 } });
-	const drawer = page.getByRole("dialog", { name: rootName, exact: true });
-	await expect.element(drawer).toBeVisible();
-	expect(drawer.element().contains(document.activeElement)).toBe(true);
+	await expect.element(drawer()).toBeVisible();
+	expect(drawer().element().contains(document.activeElement)).toBe(true);
 	await expect.poll(() => router.state.location.search).toContain(`trace=${traceId}`);
-	await drawer.getByRole("button", { name: "Close", exact: true }).click();
+	await drawer().getByRole("button", { name: "Close", exact: true }).click();
 	await traceRow().click();
 	await userEvent.keyboard("{ArrowDown}");
 	await expect.poll(() => router.state.location.search).not.toContain(`trace=${traceId}`);
 	await userEvent.keyboard("{ArrowUp}");
 	await expect.poll(() => router.state.location.search).toContain(`trace=${traceId}`);
-	await drawer.getByRole("button", { name: "Close", exact: true }).click();
+	await drawer().getByRole("button", { name: "Close", exact: true }).click();
 	traceRow().element().focus();
 	await userEvent.keyboard("{Enter}");
-	await expect.element(drawer).toBeVisible();
+	await expect.element(drawer()).toBeVisible();
 });
 
 test("reopening a trace requests late spans and whole-trace reads keep environment scope without resource filters", async () => {
 	const { api, spans } = traceApi();
 	await renderTraces(api);
 	await traceRow().click();
-	await expect.element(page.getByRole("dialog", { name: rootName, exact: true })).toBeVisible();
+	await expect.element(drawer()).toBeVisible();
 	await page.getByRole("dialog").getByRole("button", { name: "Close", exact: true }).click();
 	spans.push({ ...spans[5]!, spanId: "late", name: "Late exported span" });
 	await traceRow().click();
-	await expect
-		.element(page.getByRole("region", { name: "Flame graph" }).getByRole("button", { name: /Late exported span/ }))
-		.toBeVisible();
+	await expect.element(flame().getByRole("button", { name: /Late exported span/ })).toBeVisible();
 	expect(api.requests(ObservabilityService, "getTrace")).toHaveLength(2);
 	for (const request of api.requests(ObservabilityService, "getTrace"))
 		expect(request.scope).toMatchObject({ environmentId: "env-production", resourceIds: [] });
@@ -67,7 +63,7 @@ test("a shared trace URL uses the staging environment ID instead of the stored p
 	const { api } = traceApi();
 	localStorage.setItem("loco:env:v1:ws-1", "production");
 	const { router } = await renderTraces(api, `&env=env-staging&trace=${traceId}`);
-	await expect.element(page.getByRole("dialog", { name: rootName, exact: true })).toBeVisible();
+	await expect.element(drawer()).toBeVisible();
 	expect(new URLSearchParams(router.state.location.search).getAll("env").at(-1)).toBe("staging");
 	for (const method of ["getTrace", "listTraces", "queryTraceBuckets"] as const) {
 		const requests = api.requests(ObservabilityService, method);
@@ -243,15 +239,15 @@ test("stored staging becomes a shareable URL and reopening it overrides a differ
 	const { api } = traceApi();
 	localStorage.setItem("loco:env:v1:ws-1", "staging");
 	const { router } = await renderTraces(api, `&trace=${traceId}`);
-	await expect.element(page.getByRole("dialog", { name: rootName, exact: true })).toBeVisible();
+	await expect.element(drawer()).toBeVisible();
 	await expect.poll(() => new URLSearchParams(router.state.location.search).get("env")).toBe("staging");
 	expect(api.requests(ObservabilityService, "getTrace")[0]?.scope?.environmentId).toBe("env-staging");
 	const shared = router.state.location.search;
 	await cleanup();
 	localStorage.setItem("loco:env:v1:ws-1", "production");
 	const reopened = traceApi();
-	await renderTraces(reopened.api, shared.replace(/^\?/, "&"));
-	await expect.element(page.getByRole("dialog", { name: rootName, exact: true })).toBeVisible();
+	await renderTraces(reopened.api, shared);
+	await expect.element(drawer()).toBeVisible();
 	expect(reopened.api.requests(ObservabilityService, "getTrace")[0]?.scope?.environmentId).toBe("env-staging");
 });
 
@@ -430,13 +426,10 @@ test("recent searches stay in their view, discard a quickly cleared query, and c
 test("a shared span link restores its selection and query after changing the time bounds", async () => {
 	const { api, spans } = traceApi();
 	const { router } = await renderTraces(api, `&trace=${traceId}&span=${spans[10]!.spanId}&q=checkout`);
-	const drawer = page.getByRole("dialog", { name: rootName, exact: true });
-	const chosen = drawer
-		.getByRole("region", { name: "Flame graph" })
-		.getByRole("button", { name: /POST \/payments\/authorize,/ });
+	const chosen = flame().getByRole("button", { name: /POST \/payments\/authorize,/ });
 	await expect.element(chosen).toHaveAttribute("aria-pressed", "true");
 	const shared = router.state.location.search;
-	await drawer.getByRole("button", { name: "Close", exact: true }).click();
+	await drawer().getByRole("button", { name: "Close", exact: true }).click();
 	await page.getByRole("button", { name: /^Past 15 minutes / }).click();
 	await page
 		.getByRole("group", { name: "Presets" })
@@ -450,10 +443,10 @@ test("a shared span link restores its selection and query after changing the tim
 		.toBe(3600);
 	const reads = api.requests(ObservabilityService, "listTraces").length;
 	await cleanup();
-	const restored = await renderTraces(api, shared.replace(/^\?/, "&"));
+	const restored = await renderTraces(api, shared);
 	await expect.element(chosen).toHaveAttribute("aria-pressed", "true");
 	await expect
-		.element(drawer.getByRole("region", { name: "Selected span" }))
+		.element(drawer().getByRole("region", { name: "Selected span" }))
 		.toMatchTextContent("POST /payments/authorize");
 	expect(new URLSearchParams(restored.router.state.location.search).get("q")).toBe("checkout");
 	await expect.poll(() => api.requests(ObservabilityService, "listTraces").length).toBeGreaterThan(reads);

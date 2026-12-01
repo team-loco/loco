@@ -4,10 +4,20 @@ import { ObservabilityService, TraceSpanSchema } from "@gen/loco/observability/v
 import { WorkspaceService } from "@gen/loco/workspace/v1/workspace_pb";
 import { afterEach, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
-import { linkedSpan, linkedTrace, renderTraces, rootName, stack, start, traceApi, traceId } from "./trace-fixture";
+import {
+	linkedSpan,
+	linkedTrace,
+	renderTraces,
+	rootName,
+	stack,
+	start,
+	traceApi,
+	traceId,
+	drawer,
+	flame,
+	traceRow,
+} from "./trace-fixture";
 
-const drawer = () => page.getByRole("dialog", { name: rootName, exact: true });
-const flame = () => drawer().getByRole("region", { name: "Flame graph" });
 const failing = () => flame().getByRole("button", { name: /^payment POST \/payments\/authorize, .*error$/ });
 const attributes = () => drawer().getByRole("region", { name: "Span attributes" });
 afterEach(() => vi.restoreAllMocks());
@@ -323,7 +333,7 @@ test("zero-duration and 3001-span traces remain selectable and zoomable", async 
 	await expect.poll(() => router.state.location.search).toContain(`span=${spans[0]!.spanId}`);
 	await drawer().getByRole("button", { name: "Close", exact: true }).click();
 	large = true;
-	await page.getByRole("row", { name: `Open trace ${rootName}`, exact: true }).click();
+	await traceRow().click();
 	await expect.element(flame().getByRole("button")).toHaveLength(3001);
 	await flame().getByRole("button").first().hover();
 	await userEvent.wheel(flame().getByRole("button").first(), { delta: { y: -400 } });
