@@ -11,19 +11,8 @@ const locoEnv: Plugin = {
 	load: (id) => (id === "\0loco:env" ? envModule() : undefined),
 };
 
-// Imports a theme stylesheet as its URL, as the Bun build does.
-const themeFiles: Plugin = {
-	name: "theme-files",
-	enforce: "pre",
-	async resolveId(id, importer, options) {
-		if (!/\/themes\/[^/?]+\.css$/.test(id) || importer === undefined || importer.endsWith(".css")) return undefined;
-		const resolved = await this.resolve(id, importer, { ...options, skipSelf: true });
-		return resolved === null ? undefined : `${resolved.id}?url`;
-	},
-};
-
 export default defineConfig({
-	plugins: [locoEnv, themeFiles, tailwindcss()],
+	plugins: [locoEnv, tailwindcss()],
 	resolve: { tsconfigPaths: true },
 	// Scanning the tests up front bundles every dependency before the first run, so Vite never reloads a test mid-run.
 	optimizeDeps: { entries: ["browser/**/*.browser.tsx"] },
