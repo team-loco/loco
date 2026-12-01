@@ -17,7 +17,9 @@ import {
 	runDurationMs,
 	runLogQuery,
 	triggerLabel,
+	attemptDurationMs,
 	attemptOutcome,
+	weekdayDateTimeIn,
 	preciseRelativeLabel,
 	runRegions,
 } from "./runs";
@@ -128,5 +130,27 @@ describe("attemptOutcome", () => {
 		expect(attemptOutcome(attempt(true, 0))).toBe(CronRunOutcome.SUCCEEDED);
 		expect(attemptOutcome(attempt(true, 137))).toBe(CronRunOutcome.FAILED);
 		expect(attemptOutcome(attempt(true))).toBe(CronRunOutcome.FAILED);
+	});
+});
+
+describe("weekdayDateTimeIn", () => {
+	const pref = { zone: "utc", clock: "24" } as const;
+	test("reads the time in the job's zone", () => {
+		const ms = Date.UTC(2026, 10, 11, 7, 0);
+		expect(weekdayDateTimeIn(ms, "America/New_York", pref)).toBe("Wed Nov 11, 02:00");
+		expect(weekdayDateTimeIn(ms, "", pref)).toBe("Wed Nov 11, 07:00");
+	});
+});
+
+describe("attemptDurationMs", () => {
+	const at = (s: number) => timestampFromMs(s * 1000);
+	test("uses the attempt's own times, else the run's for one attempt", () => {
+		const own = create(CronRunAttemptSchema, { startedAt: at(10), finishedAt: at(50) });
+		const flat = create(CronRunAttemptSchema, { startedAt: at(10), finishedAt: at(10) });
+		const single = create(CronRunSchema, { startedAt: at(10), finishedAt: at(13), attempts: [flat] });
+		const several = create(CronRunSchema, { startedAt: at(10), finishedAt: at(13), attempts: [flat, own] });
+		expect(attemptDurationMs(own, several, 0)).toBe(40_000);
+		expect(attemptDurationMs(flat, single, 0)).toBe(3000);
+		expect(attemptDurationMs(flat, several, 0)).toBeUndefined();
 	});
 });

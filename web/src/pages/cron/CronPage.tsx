@@ -486,6 +486,7 @@ export function CronPage({
 			)}
 			<CronRunSheet
 				runIds={runIds}
+				timeZone={timeZone === "UTC" ? "" : timeZone}
 				imageOf={(deploymentId) => {
 					const dep = deployments.find((d) => d.id === deploymentId);
 					return dep === undefined ? "" : deploymentImage(dep);

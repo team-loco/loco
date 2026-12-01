@@ -13,7 +13,7 @@ import { Skeleton } from "@/components/design/Skeleton";
 import { ToggleGroup, ToggleGroupItem } from "@/components/design/ToggleGroup";
 import { NEEDS_WRITE } from "@/hooks/useMyScopes";
 import { useQueryLogs } from "@/hooks/useQueryLogs";
-import { formatClock, formatDateTime, maybeTsMs, msToTimestamp, timeZoneLabel } from "@/lib/time";
+import { formatClock, formatDateTime, maybeTsMs, msToTimestamp } from "@/lib/time";
 import { useTimePreferences } from "@/lib/use-time-preferences";
 import { shortImageRef } from "@/lib/image";
 import { cn, formatShortId } from "@/lib/utils";
@@ -29,7 +29,8 @@ import {
 	missedReasonLabel,
 	runDurationMs,
 	triggerLabel,
-	weekdayDateTime,
+	attemptDurationMs,
+	weekdayDateTimeIn,
 } from "./runs";
 
 const ACTIVE_RUN_POLL_MS = 5_000;
@@ -109,6 +110,7 @@ function AttemptLogs({
 function RunBody({
 	run,
 	imageOf,
+	timeZone,
 	resourceId,
 	workspaceId,
 	environmentId,
@@ -121,6 +123,8 @@ function RunBody({
 }: {
 	run: CronRun;
 	imageOf: (deploymentId: string) => string;
+	/** The cron job's time zone; empty is UTC. */
+	timeZone: string;
 	resourceId: string;
 	workspaceId: string;
 	environmentId: string;
@@ -171,13 +175,16 @@ function RunBody({
 					<>
 						<Fact term="Trigger">{triggerLabel(run)}</Fact>
 						<Fact term="Started">
-							{started === undefined ? "—" : `${weekdayDateTime(started, pref)} (${timeZoneLabel(started, pref)})`}
+							{started === undefined
+								? "—"
+								: `${weekdayDateTimeIn(started, timeZone, pref)} (${timeZone === "" ? "UTC" : timeZone})`}
 						</Fact>
-						<Fact term="Finished">{finishedMs === undefined ? "—" : weekdayDateTime(finishedMs, pref)}</Fact>
+						<Fact term="Finished">
+							{finishedMs === undefined ? "—" : weekdayDateTimeIn(finishedMs, timeZone, pref)}
+						</Fact>
 						<Fact term="Duration">{duration === undefined ? "—" : durationLabel(duration)}</Fact>
 					</>
 				)}
-				{run.message !== "" && <Fact term="Message">{run.message}</Fact>}
 				<Fact term="Region">
 					<span className="font-mono text-[12.5px]">{run.region}</span>
 				</Fact>
@@ -212,8 +219,7 @@ function RunBody({
 						className="m-0 flex list-none flex-col overflow-hidden rounded-[10px] border border-line p-0"
 					>
 						{run.attempts.map((a, i) => {
-							const begun = maybeTsMs(a.startedAt);
-							const finished = maybeTsMs(a.finishedAt);
+							const took = attemptDurationMs(a, run, nowMs);
 							const failedExit = a.exitCode !== undefined && a.exitCode !== 0;
 							return (
 								<li
@@ -225,7 +231,7 @@ function RunBody({
 										<OutcomeBadge outcome={attemptOutcome(a)} />
 									</span>
 									<span className="font-mono text-[12px] text-fg2">
-										{begun === undefined ? "" : durationLabel((finished ?? nowMs) - begun)}
+										{took === undefined ? "" : durationLabel(took)}
 									</span>
 									<span className={cn("text-right font-mono text-[12px]", failedExit ? "text-bad-fg" : "text-fg3")}>
 										{a.exitCode === undefined ? "—" : `exit ${a.exitCode.toString()}`}
@@ -284,6 +290,7 @@ export function CronRunSheet({
 	runId,
 	runIds,
 	imageOf,
+	timeZone,
 	resourceId,
 	workspaceId,
 	environmentId,
@@ -301,6 +308,7 @@ export function CronRunSheet({
 	runIds: readonly string[];
 	/** The image a version runs; empty when unknown. */
 	imageOf: (deploymentId: string) => string;
+	timeZone: string;
 	onRunAgain: () => void;
 	resourceId: string;
 	workspaceId: string;
@@ -336,7 +344,7 @@ export function CronRunSheet({
 			<SheetContent size="wide">
 				<SheetHeader>
 					<div className="flex min-w-0 flex-1 items-center gap-2.5">
-						<SheetTitle className="truncate text-[20px] font-normal tracking-[-0.02em]">
+						<SheetTitle className="shrink-0 text-[20px] font-normal tracking-[-0.02em]">
 							Run {runId === null ? "" : formatShortId(runId)}
 						</SheetTitle>
 						{run !== undefined && <OutcomeBadge outcome={run.outcome} attempts={run.attemptCount} />}
@@ -398,6 +406,7 @@ export function CronRunSheet({
 						logsHref={logsHref}
 						onCancel={onCancel}
 						imageOf={imageOf}
+						timeZone={timeZone}
 						onOpenRun={onOpenRun}
 					/>
 				)}
