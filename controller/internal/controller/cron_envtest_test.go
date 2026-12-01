@@ -286,6 +286,23 @@ var _ = Describe("Cron applications", func() {
 		f.reconcile()
 		Expect(f.app.Status.Cron.Missed).To(HaveLen(5))
 	})
+	It("reports a reconcile failure when listing cron Jobs fails", func() {
+		f := newCronFixture("reconcile-failure", "*/5 * * * *")
+		watched, err := client.NewWithWatch(cfg, client.Options{Scheme: k8sClient.Scheme()})
+		Expect(err).NotTo(HaveOccurred())
+		c := interceptor.NewClient(watched, interceptor.Funcs{
+			List: func(ctx context.Context, cl client.WithWatch, list client.ObjectList, opts ...client.ListOption) error {
+				if _, ok := list.(*batchv1.JobList); ok {
+					return errSimulatedCrash
+				}
+				return cl.List(ctx, list, opts...)
+			},
+		})
+		_, err = f.reconcileWith(cronReconciler(c, k8sClient, f.clock))
+		Expect(errors.Is(err, errSimulatedCrash)).To(BeTrue())
+		Expect(f.app.Status.Rollout.Problem.Reason).To(Equal(locov1alpha1.ProblemReconcileFailed))
+		Expect(f.app.Status.Rollout.Problem.Detail).To(ContainSubstring(errSimulatedCrash.Error()))
+	})
 	It("starts one Job per tick, created with the run-report finalizer", func() {
 		f := newCronFixture("ticks", "*/5 * * * *")
 		result := f.reconcile()

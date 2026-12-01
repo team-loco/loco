@@ -561,6 +561,7 @@ spec:
                         enum:
                         - build_failed
                         - apply_failed
+                        - reconcile_failed
                         - unschedulable
                         - image_pull_failed
                         - config_error
@@ -742,6 +743,7 @@ spec:
                         enum:
                         - build_failed
                         - apply_failed
+                        - reconcile_failed
                         - unschedulable
                         - image_pull_failed
                         - config_error

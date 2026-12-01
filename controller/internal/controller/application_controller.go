@@ -207,7 +207,7 @@ func (r *ApplicationReconciler) reconcile(ctx context.Context, req ctrl.Request)
 	result, err := r.reconcileWorkload(ctx, app, original)
 	if err != nil {
 		message := fmt.Sprintf("failed to %v", err)
-		setApplicationProblem(app, locov1alpha1.ProblemApplyFailed, message)
+		setApplicationProblem(app, locov1alpha1.ProblemReconcileFailed, message)
 	}
 
 	statusErr := tracing.Step(ctx, statusSpan, func(ctx context.Context) error {

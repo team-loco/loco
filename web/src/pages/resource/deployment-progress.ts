@@ -190,6 +190,7 @@ export function rolloutSteps(deployment: Deployment, built: boolean): RolloutSte
 export const PROBLEM_REASONS: Record<string, string> = {
 	build_failed: "Build failed",
 	apply_failed: "Couldn’t apply the deployment",
+	reconcile_failed: "Couldn’t reconcile the deployment",
 	unschedulable: "No room to run",
 	image_pull_failed: "Image pull failed",
 	config_error: "Configuration error",

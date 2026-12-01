@@ -246,3 +246,17 @@ func TestDiffRolloutRecordsEachNewRestart(t *testing.T) {
 		assertActivityMessages(t, diffRollout(previous, report(current)), []string{tt.want})
 	}
 }
+
+func TestProblemReportFailureCauses(t *testing.T) {
+	for _, tc := range []struct{ reason, message string }{
+		{"apply_failed", "Loco could not apply the deployment to the cluster."},
+		{"reconcile_failed", "The controller could not reconcile the deployment resources."},
+	} {
+		t.Run(tc.reason, func(t *testing.T) {
+			got := problemReportMessage(&agentv1.ProblemReport{Reason: tc.reason, Detail: "permission denied"})
+			if want := tc.message + " permission denied"; got != want {
+				t.Fatalf("message = %q, want %q", got, want)
+			}
+		})
+	}
+}

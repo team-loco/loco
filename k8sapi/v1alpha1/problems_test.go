@@ -4,7 +4,7 @@ import "testing"
 
 func TestProblemMessages(t *testing.T) {
 	reasons := []ProblemReason{
-		ProblemBuildFailed, ProblemApplyFailed, ProblemUnschedulable,
+		ProblemBuildFailed, ProblemApplyFailed, ProblemReconcileFailed, ProblemUnschedulable,
 		ProblemImagePullFailed, ProblemConfigError,
 		ProblemRestarting, ProblemRestartsExhausted, ProblemOutOfMemory, ProblemHealthCheckFailing,
 		ProblemDeployTimeout, ProblemUncleanShutdown,
@@ -34,6 +34,7 @@ func TestProblemMessages(t *testing.T) {
 func TestProblemHigherPriority(t *testing.T) {
 	for _, pair := range [][2]ProblemReason{
 		{ProblemBuildFailed, ProblemApplyFailed},
+		{ProblemApplyFailed, ProblemReconcileFailed},
 		{ProblemOutOfMemory, ProblemRestarting},
 		{ProblemRestartsExhausted, ProblemOutOfMemory},
 		{ProblemDeployTimeout, ProblemImagePullFailed},

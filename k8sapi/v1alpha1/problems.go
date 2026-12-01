@@ -2,12 +2,13 @@ package v1alpha1
 
 import metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
-// +kubebuilder:validation:Enum=build_failed;apply_failed;unschedulable;image_pull_failed;config_error;restarting;restarts_exhausted;out_of_memory;health_check_failing;deploy_timeout;unclean_shutdown
+// +kubebuilder:validation:Enum=build_failed;apply_failed;reconcile_failed;unschedulable;image_pull_failed;config_error;restarting;restarts_exhausted;out_of_memory;health_check_failing;deploy_timeout;unclean_shutdown
 type ProblemReason string
 
 const (
 	ProblemBuildFailed        ProblemReason = "build_failed"
 	ProblemApplyFailed        ProblemReason = "apply_failed"
+	ProblemReconcileFailed    ProblemReason = "reconcile_failed"
 	ProblemUnschedulable      ProblemReason = "unschedulable"
 	ProblemImagePullFailed    ProblemReason = "image_pull_failed"
 	ProblemConfigError        ProblemReason = "config_error"
@@ -26,6 +27,7 @@ var problems = []struct {
 }{
 	{ProblemBuildFailed, "The build failed."},
 	{ProblemApplyFailed, "Loco could not apply the deployment to the cluster."},
+	{ProblemReconcileFailed, "The controller could not reconcile the deployment resources."},
 	{ProblemRestartsExhausted, "A replica restarted more often than its restart policy allows. " +
 		"A new version that does this while it rolls out is stopped. Check its logs."},
 	{ProblemDeployTimeout, "The new version did not become healthy within its deploy timeout, so Loco stopped it. " +
