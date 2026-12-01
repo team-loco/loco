@@ -33,7 +33,12 @@ function logsApi() {
 
 test("trace logs load once, keep nanosecond offsets, link hover and marker selection, and filter a subtree", async () => {
 	const { api, spans } = logsApi();
+	for (const span of spans) span.resourceId = "res-1";
 	const { router } = await renderTraces(api, `&trace=${traceId}`);
+	await expect.element(drawer()).toBeVisible();
+	await expect
+		.element(drawer().getByRole("link", { name: "checkout (frontend-proxy)", exact: true }))
+		.toHaveAttribute("href", "/org/org-1/wks/ws-1/resource/res-1");
 	const logs = drawer().getByRole("region", { name: "Logs in this trace" });
 	const payment = logs.getByRole("button", { name: "Open log: Payment request failed" });
 	await expect.element(payment).toBeVisible();
@@ -43,7 +48,7 @@ test("trace logs load once, keep nanosecond offsets, link hover and marker selec
 		query: `@trace:${traceId}`,
 		environmentId: "env-production",
 	});
-	const failing = flame().getByRole("button", { name: /^payment POST \/payments\/authorize,/ });
+	const failing = flame().getByRole("button", { name: /^checkout \(payment\) POST \/payments\/authorize,/ });
 	await expect.element(failing).not.toHaveAttribute("data-linked", "true");
 	await payment.hover();
 	await expect.element(failing).toHaveAttribute("data-linked", "true");
@@ -55,6 +60,8 @@ test("trace logs load once, keep nanosecond offsets, link hover and marker selec
 	await marker.hover();
 	await expect.element(page.getByRole("tooltip")).toMatchTextContent("Payment request failed");
 	expect(marker.element().getAttribute("title")).toBeNull();
+	await userEvent.pointer({ coords: { x: 0, y: 0 } });
+	await expect.element(page.getByRole("tooltip")).not.toBeInTheDocument();
 	await marker.click();
 	await expect.poll(() => router.state.location.search).toContain(`span=${spans[10]!.spanId}`);
 	const detail = drawer().getByRole("complementary", { name: "Log line" });
@@ -64,7 +71,7 @@ test("trace logs load once, keep nanosecond offsets, link hover and marker selec
 	await drawer().getByRole("button", { name: "This span", exact: true }).click();
 	await expect.element(logs.getByRole("button")).toHaveLength(1);
 	await flame()
-		.getByRole("button", { name: /^currency Convert/ })
+		.getByRole("button", { name: /^checkout \(currency\) Convert/ })
 		.click();
 	await expect.element(logs.getByText("No logs from this span or its children.", { exact: true })).toBeVisible();
 	await flame()
@@ -88,6 +95,7 @@ test("bottom panel resizes with keys, collapses, persists and navigates tabs wit
 	await expect.element(resize).toHaveAttribute("aria-valuenow", String(before));
 	await drawer().getByRole("button", { name: "Collapse bottom panel" }).click();
 	await expect.element(resize).not.toBeInTheDocument();
+	await expect.element(drawer().getByRole("tablist", { name: "Trace bottom panel", exact: true })).toBeVisible();
 	await expect.element(drawer().getByRole("region", { name: "Logs in this trace" })).not.toBeInTheDocument();
 	const saved = JSON.parse(localStorage.getItem("loco-layout")!) as Record<string, unknown>;
 	expect(saved["trace.bottomCollapsed"]).toBe(true);

@@ -152,13 +152,21 @@ test("concurrent spans remain individually clickable and resource time is not do
 	await expect.element(page.getByRole("tooltip")).toMatchTextContent("lookup");
 	await expect.element(page.getByRole("tooltip")).toMatchTextContent("self ");
 	await expect.element(page.getByRole("tooltip")).not.toMatchTextContent("Double-click");
-	const lookup = flame.getByRole("button", { name: /^product-catalog lookup,/ }).element();
-	for (let node: Element | null = lookup; node; node = node.parentElement)
-		expect(node.hasAttribute("title")).toBe(false);
+	const lookup = flame
+		.getByRole("button", { name: /^product-catalog lookup,/ })
+		.element()
+		.getBoundingClientRect();
+	expect(
+		document
+			.elementsFromPoint(lookup.x + lookup.width / 2, lookup.y + lookup.height / 2)
+			.every((element) => !element.hasAttribute("title")),
+	).toBe(true);
 	for (const span of spans) {
 		await page.elementLocator(flame.element().querySelector(`[data-span-id="${span.spanId}"]`)!).click();
 		await expect.poll(() => new URLSearchParams(router.state.location.search).get("span")).toBe(span.spanId);
 	}
+	await userEvent.pointer({ coords: { x: 0, y: 0 } });
+	await expect.element(page.getByRole("tooltip")).not.toBeInTheDocument();
 	const ranking = drawer().getByRole("group", { name: "Time spent per resource" });
 	const text = ranking.element().textContent;
 	const percentages = [...text.matchAll(/\((<?)(\d+)%\)/g)].map((match) => Number(match[2]));

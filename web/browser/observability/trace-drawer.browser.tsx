@@ -77,13 +77,27 @@ test("copies the trace ID, OTLP JSON and selected link and downloads with the tr
 	});
 	await renderTraces(api, `&trace=${traceId}&span=000000000000000b`);
 	const chip = drawer().getByRole("button", { name: `Copy trace ID ${traceId}`, exact: true });
+	await expect.element(chip).toMatchTextContent(`Trace${traceId.slice(0, 8)}`);
 	await chip.hover();
 	await expect.element(page.getByText(traceId, { exact: true })).toBeVisible();
+	await userEvent.pointer({ coords: { x: 0, y: 0 } });
+	await expect.element(page.getByText(traceId, { exact: true })).not.toBeInTheDocument();
 	await chip.click();
 	expect(copy).toHaveBeenLastCalledWith(traceId);
 	const more = drawer().getByRole("button", { name: "More for this trace" });
 	await more.click();
 	await expect.element(page.getByRole("menuitem")).toHaveLength(4);
+	expect(
+		page
+			.getByRole("menuitem")
+			.elements()
+			.map((item) => item.textContent),
+	).toEqual([
+		"Logs for this traceFilter logs by @trace",
+		"Copy as JSON14 spans, OTLP shape",
+		`Download JSONtrace-${traceId.slice(0, 8)}….json`,
+		"Copy linkThis trace and span",
+	]);
 	await page.getByRole("menuitem", { name: /^Copy as JSON/ }).click();
 	const exported = JSON.parse(copy.mock.lastCall![0]) as {
 		resourceSpans: { scopeSpans: { spans: { spanId: string; events: unknown[] }[] }[] }[];
@@ -177,6 +191,7 @@ test("span links select within a trace and open another trace with zoom reset", 
 	await links.getByRole("link").first().click();
 	await expect.poll(() => router.state.location.search).toContain(`span=${spans[5]!.spanId}`);
 	await linking.dblClick();
+	await expect.element(drawer().getByRole("button", { name: "Reset zoom", exact: true })).toBeVisible();
 	await attributes().getByRole("tab", { name: "Links", exact: true }).click();
 	await links.getByRole("link").nth(1).click();
 	const linked = page.getByRole("dialog", { name: "Linked product lookup", exact: true });
@@ -186,6 +201,7 @@ test("span links select within a trace and open another trace with zoom reset", 
 	await expect.element(linked.getByRole("button", { name: "Reset zoom", exact: true })).not.toBeInTheDocument();
 	await router.navigate(-1);
 	await drawer().getByRole("button", { name: "2 linked spans", exact: true }).click();
+	await expect.poll(() => new URLSearchParams(router.state.location.search).get("span")).toBe(spans[11]!.spanId);
 	await expect
 		.element(attributes().getByRole("tab", { name: "Links", exact: true }))
 		.toHaveAttribute("aria-selected", "true");
@@ -337,8 +353,8 @@ test("a long root name keeps trace-ID copy usable on a phone", async () => {
 	const { api, spans } = traceApi();
 	const name = "flagd.evaluation.v2.Service/ResolveBoolean";
 	spans[0]!.name = name;
-	spans[0]!.serviceName = "resource-ws-1";
-	spans[0]!.resourceAttributes["service.name"] = "resource-ws-1";
+	spans[0]!.serviceName = "resource-00000000-0000-4000-8000-000000000001";
+	spans[0]!.resourceAttributes["service.name"] = "resource-00000000-0000-4000-8000-000000000001";
 	const copy = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue();
 	await renderTraces(api, `&trace=${traceId}`);
 	const phone = page.getByRole("dialog", { name, exact: true });
@@ -350,8 +366,13 @@ test("a long root name keeps trace-ID copy usable on a phone", async () => {
 		.getByRole("tab", { name: "Telemetry", exact: true })
 		.click();
 	await expect
-		.element(phone.getByRole("region", { name: "Span attributes" }).getByText("resource-ws-1", { exact: true }))
+		.element(
+			phone
+				.getByRole("region", { name: "Span attributes" })
+				.getByText("resource-00000000-0000-4000-8000-000000000001", { exact: true }),
+		)
 		.toBeVisible();
+	expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(innerWidth);
 });
 
 test("every span of a 114-span response is represented", async () => {

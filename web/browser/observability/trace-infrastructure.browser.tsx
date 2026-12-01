@@ -123,10 +123,24 @@ test("infrastructure scopes six metric reads to the selected replica and shows u
 	const chart = cpu.getByRole("group", { name: "CPU usage", exact: true });
 	const grid = chart.element().querySelector(".recharts-cartesian-grid")!.getBoundingClientRect();
 	const bounds = chart.element().getBoundingClientRect();
+	const band = chart.element().querySelector(".recharts-reference-area")!.getBoundingClientRect();
+	const marker = cpu
+		.getByRole("button", { name: /^Degraded in us-ca-1, / })
+		.element()
+		.getBoundingClientRect();
+	const expected = band.x - (grid.width * 120) / 1200;
+	expect(Math.abs(marker.x + marker.width / 2 - expected)).toBeLessThan(3);
+	await expect.element(network.getByText(/^limit /)).toHaveLength(0);
 	await chart.hover({ position: { x: grid.x - bounds.x + grid.width * 0.55, y: grid.y - bounds.y + grid.height / 2 } });
 	await expect.element(cpu.getByLabelText("CPU at cursor")).toMatchTextContent("0.46 vCPU at ");
 	await expect.element(memory.getByLabelText("Memory at cursor")).toMatchTextContent("307 Mi at ");
 	await expect.element(network.getByLabelText("Network at cursor")).toMatchTextContent(" B/s at ");
+	await expect.element(cpu.getByLabelText("CPU at trace start")).not.toBeInTheDocument();
+	for (const name of ["Memory", "Network"])
+		await expect.element(infra().getByLabelText(`${name} at trace start`)).not.toBeInTheDocument();
+	const axisLabels = network.element().querySelectorAll(".recharts-yAxis-tick-labels text");
+	expect(axisLabels.length).toBeGreaterThan(0);
+	for (const label of axisLabels) expect(label.textContent).toMatch(/B\/s$/);
 	const times = (
 		[
 			[cpu, "CPU"],
@@ -167,12 +181,20 @@ test("infrastructure scopes six metric reads to the selected replica and shows u
 	await expect.element(degraded).toMatchTextContent("2m before");
 	await events.getByRole("button", { name: "±1h", exact: true }).click();
 	await expect.element(events.getByRole("listitem")).toHaveLength(2);
-	await expect.element(drawer().getByRole("tab", { name: /^Events/ })).toMatchTextContent("2");
+	await expect.element(drawer().getByRole("tab", { name: /^Events/ })).toMatchTextContent(/^Events\s*2$/);
 	await drawer().getByRole("tab", { name: "Infrastructure", exact: true }).click();
 	await expect
 		.element(infra().getByRole("button", { name: "±1h", exact: true }))
 		.toHaveAttribute("aria-pressed", "true");
 	await expect.poll(() => api.requests(ObservabilityService, "queryMetrics").length).toBe(12);
+	await expect
+		.element(cpu.getByRole("group", { name: "Events on CPU", exact: true }).getByRole("button"))
+		.toHaveLength(2);
+	expect(
+		api
+			.requests(EventService, "listEvents")
+			.some((req) => Number(req.endTime!.seconds - req.startTime!.seconds) >= 1200),
+	).toBe(true);
 	for (const req of api.requests(ObservabilityService, "queryMetrics").slice(6))
 		expect(Number(req.endTime!.seconds - req.startTime!.seconds)).toBeGreaterThanOrEqual(7200);
 	await drawer()
@@ -200,6 +222,7 @@ test("infrastructure follows a new pod, explains missing identity, and distingui
 		.click();
 	const cpu = infra().getByRole("region", { name: "CPU for catalog-def-456", exact: true });
 	await expect.element(cpu.getByLabelText("CPU at trace start")).toMatchTextContent("0.075 vCPU");
+	await expect.element(cpu.getByText("0.23 vCPU", { exact: true })).toBeVisible();
 	await expect.element(cpu).not.toMatchTextContent("near the limit");
 	fixture.mode("empty");
 	await infra().getByRole("button", { name: "±5m", exact: true }).click();
@@ -225,5 +248,8 @@ test("infrastructure follows a new pod, explains missing identity, and distingui
 		.element(infra().getByRole("button", { name: "±1h", exact: true }))
 		.toHaveAttribute("aria-pressed", "true");
 	await page.viewport(390, 844);
-	await expect.element(infra().getByRole("group", { name: "Network usage", exact: true })).toBeVisible();
+	const networkChart = infra().getByRole("group", { name: "Network usage", exact: true });
+	networkChart.element().scrollIntoView();
+	await expect.element(networkChart).toBeVisible();
+	expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(innerWidth);
 });

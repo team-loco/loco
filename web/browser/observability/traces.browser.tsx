@@ -96,16 +96,20 @@ test("token paging, sorting, column resize and error filters send the selected v
 				nextPageToken: offset + req.pageSize < rows.length ? String(offset + req.pageSize) : "",
 			};
 		},
-		queryTraceBuckets: () => ({ total: { traceCount: 67n, errorCount: 1n } }),
+		queryTraceBuckets: (req) => ({
+			total: { traceCount: req.query.includes("@status:error") ? 1n : 67n, errorCount: 1n },
+		}),
 	});
 	const { router } = await renderTraces(api);
 	await expect.element(page.getByText("1–25 of 67", { exact: true })).toBeVisible();
+	await expect.element(page.getByRole("row", { name: /^Open trace / })).toHaveLength(25);
 	const first = api.requests(ObservabilityService, "listTraces")[0]!;
 	await page.getByRole("button", { name: "Next page", exact: true }).click();
 	await expect.element(page.getByText("26–50 of 67", { exact: true })).toBeVisible();
 	expect(api.requests(ObservabilityService, "listTraces").at(-1)?.pageToken).toBe("25");
 	await page.getByRole("button", { name: "Next page", exact: true }).click();
 	await expect.element(page.getByText("51–67 of 67", { exact: true })).toBeVisible();
+	await expect.element(page.getByRole("row", { name: /^Open trace / })).toHaveLength(17);
 	await expect.element(page.getByRole("button", { name: "Next page", exact: true })).toBeDisabled();
 	for (const [label, order] of [
 		["Duration", TraceOrder.DURATION],
@@ -127,14 +131,22 @@ test("token paging, sorting, column resize and error filters send the selected v
 		await page.getByRole("button", { name: label, exact: true }).click();
 		await expect.poll(() => api.requests(ObservabilityService, "listTraces").at(-1)?.descending).toBe(false);
 	}
-	await page.getByRole("separator", { name: "Resize Root span" }).click();
+	const column = page.getByRole("columnheader", { name: "Root span", exact: true });
+	const width = column.element().getBoundingClientRect().width;
+	page.getByRole("separator", { name: "Resize Root span" }).element().focus();
 	await userEvent.keyboard("{ArrowRight}");
 	await expect.poll(() => router.state.location.search).toMatch(/widths=span/);
+	await expect.poll(() => Math.abs(column.element().getBoundingClientRect().width - width - 16)).toBeLessThanOrEqual(1);
 	const buckets = api.requests(ObservabilityService, "queryTraceBuckets").length;
+	const reads = api.requests(ObservabilityService, "listTraces").length;
 	await page.getByRole("button", { name: /^Errors/ }).click();
 	await expect.poll(() => api.requests(ObservabilityService, "listTraces").at(-1)?.query).toBe("@status:error");
 	await expect.element(page.getByRole("button", { name: /^All\s*67$/ })).toBeVisible();
 	expect(api.requests(ObservabilityService, "queryTraceBuckets")).toHaveLength(buckets + 1);
+	expect(api.requests(ObservabilityService, "queryTraceBuckets").at(-1)?.query).toBe("@status:error");
+	expect(api.requests(ObservabilityService, "listTraces")).toHaveLength(reads + 1);
+	await expect.element(page.getByText("1–1 of 1", { exact: true })).toBeVisible();
+	await expect.poll(() => new URLSearchParams(router.state.location.search).get("q")).toBe("@status:error");
 });
 
 test("a rejected old page token recovers to the first page", async () => {
@@ -168,6 +180,8 @@ for (const query of ["products", "@duration:>100", "@trace:invalid"]) {
 		const { api } = traceApi();
 		await renderTraces(api, `&q=${encodeURIComponent(query)}`);
 		await expect.element(traceRow()).toBeVisible();
+		if (query === "@duration:>100")
+			await expect.element(page.getByRole("button", { name: "Remove duration >100", exact: true })).toBeVisible();
 		expect(api.requests(ObservabilityService, "listTraces").at(-1)?.query).toBe(query);
 	});
 }
@@ -211,6 +225,11 @@ test("recent trace searches persist per view and support pinning and individual 
 		await expect.element(suggestions.getByRole("option").filter({ hasText: "checkout" })).not.toBeInTheDocument();
 		await search().fill("chec");
 		await expect.element(suggestions.getByRole("option", { name: /^Search root span names for “chec”/ })).toBeVisible();
+		const hint = page.getByText("@duration:>500", { exact: true });
+		await expect.element(hint).toBeVisible();
+		await expect
+			.element(page.elementLocator(hint.element().parentElement!))
+			.toMatchTextContent(/@duration:>500\s*compare/);
 		await expect.element(page.getByRole("button", { name: "Pin this search" })).not.toBeInTheDocument();
 		await search().fill("");
 		await userEvent.keyboard("{Escape}");
@@ -237,9 +256,13 @@ test("stored staging becomes a shareable URL and reopening it overrides a differ
 });
 
 test("retention restricts time presets and refresh moves the frozen request window", async () => {
+	history.pushState(null, "", `${location.pathname}?history-sentinel=before-range`);
+	history.pushState(null, "", location.pathname);
 	const { api } = traceApi();
-	const { router } = await renderTraces(api);
+	const { router } = await renderTraces(api, "&q=history-anchor");
 	await expect.element(traceRow()).toBeVisible();
+	await expect.poll(() => new URLSearchParams(router.state.location.search).get("env")).toBe("production");
+	const previous = location.href;
 	const first = api.requests(ObservabilityService, "listTraces")[0]!;
 	await page.getByRole("button", { name: /^Past 15 minutes / }).click();
 	await expect.element(page.getByText("Ranges up to 24h.", { exact: true })).toBeVisible();
@@ -252,6 +275,7 @@ test("retention restricts time presets and refresh moves the frozen request wind
 		.click();
 	await expect.poll(() => router.state.location.search).toContain("range=1h");
 	history.back();
+	await expect.poll(() => location.href).toBe(previous);
 	await expect.poll(() => router.state.location.search).not.toContain("range=1h");
 	await page.getByRole("button", { name: "Refresh", exact: true }).click();
 	await expect
@@ -303,10 +327,10 @@ test("histogram readouts, brushing and reset change time bounds without adding a
 			return {
 				buckets: starts.map((seconds, i) => ({
 					startTime: { seconds: BigInt(seconds) },
-					traceCount: 5n,
-					errorCount: 1n,
-					p50DurationNanos: 80_000_000n,
-					p95DurationNanos: i === 0 ? 500_000_000_000n : 360_000_000n,
+					traceCount: BigInt(i + 2),
+					errorCount: BigInt(i % 2),
+					p50DurationNanos: BigInt(i + 1) * 20_000_000n,
+					p95DurationNanos: BigInt(i + 1) * 90_000_000n,
 				})),
 				total: { traceCount: 7n, errorCount: 1n, p50DurationNanos: 42_000_000n, p95DurationNanos: 360_000_000n },
 			};
@@ -322,8 +346,12 @@ test("histogram readouts, brushing and reset change time bounds without adding a
 	const box = chart.element().getBoundingClientRect();
 	await chart.hover({ position: { x: box.width - 2, y: box.height / 2 } });
 	await expect.element(page.getByRole("tooltip")).toHaveLength(2);
+	const request = api.requests(ObservabilityService, "queryTraceBuckets")[0]!;
+	const lastIndex = Math.floor(Number(request.endTime!.seconds - request.startTime!.seconds) / request.intervalSeconds);
 	for (const tip of page.getByRole("tooltip").elements()) {
-		expect(tip.textContent).toContain("Traces5Errors1p5080msp95360ms");
+		expect(tip.textContent).toContain(
+			`Traces${lastIndex + 2}Errors${lastIndex % 2}p50${(lastIndex + 1) * 20}msp95${(((lastIndex + 1) * 90) / 1000).toFixed(1)}s`,
+		);
 		expect(tip.textContent).toMatch(/\d\d:\d\d(:\d\d)?–\d\d:\d\d(:\d\d)?/);
 	}
 	await userEvent.pointer([
