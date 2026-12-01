@@ -1,6 +1,6 @@
 import { createClient, type Transport } from "@connectrpc/connect";
 import { createConnectQueryKey } from "@connectrpc/connect-query";
-import { ObservabilityService } from "@gen/loco/observability/v1/observability_pb";
+import { MetricGroup, ObservabilityService } from "@gen/loco/observability/v1/observability_pb";
 import { stepSeconds } from "@/lib/obs-time";
 import { msToTimestamp } from "@/lib/time";
 
@@ -25,6 +25,8 @@ interface UseQueryMetricsOptions {
 	byRegion?: boolean;
 	readableResources?: boolean;
 	regions?: string[];
+	groupBy?: MetricGroup;
+	topGroups?: number;
 	enabled?: boolean;
 }
 export function metricsQueryOptions(
@@ -46,6 +48,8 @@ export function metricsQueryOptions(
 		byRegion = false,
 		readableResources = false,
 		regions = [],
+		groupBy = MetricGroup.UNSPECIFIED,
+		topGroups = 0,
 		enabled = true,
 	}: UseQueryMetricsOptions,
 ) {
@@ -64,6 +68,8 @@ export function metricsQueryOptions(
 		byRegion,
 		readableResources,
 		regions,
+		groupBy,
+		topGroups,
 		intervalSeconds: stepSeconds(spanMs),
 	};
 	return {

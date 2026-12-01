@@ -1,3 +1,5 @@
+import { MetricGroup, type MetricSeries } from "@gen/loco/observability/v1/observability_pb";
+
 import { trafficValue } from "@/lib/traffic";
 
 import { liveTokens, passes, type Token } from "./query";
@@ -14,13 +16,20 @@ export interface SystemChart {
 	format: (value: number) => string;
 }
 
+/** What a group's charts draw a line for: each worker cluster or each pod. */
+export type SystemSplit = MetricGroup.CLUSTER | MetricGroup.POD;
+
 export interface SystemGroup {
 	key: string;
 	title: string;
 	/** The sender's service name, or null for the worker clusters' collectors, which name none. */
 	component: string | null;
+	split: SystemSplit;
 	charts: SystemChart[];
 }
+
+/** The lines each chart draws before folding the rest into one. */
+export const TOP_GROUPS = 10;
 
 const perSecond = (key: string, title: string, metric: string): SystemChart => ({
 	key,
@@ -42,18 +51,16 @@ const peak = (key: string, title: string, metric: string, noun: string): SystemC
 	format: (value) => trafficValue(value, ""),
 });
 
-const GOROUTINES = peak("goroutines", "Goroutines", "go.goroutine.count", "goroutines");
-
 function controller(key: string, title: string, component: string): SystemGroup {
 	return {
 		key,
 		title,
 		component,
+		split: MetricGroup.POD,
 		charts: [
 			perSecond("reconciles", "Reconciles", "controller_runtime_reconcile_total"),
 			perSecond("reconcile-errors", "Reconcile errors", "controller_runtime_reconcile_errors_total"),
 			peak("queue", "Work queue depth", "workqueue_depth", "items"),
-			GOROUTINES,
 		],
 	};
 }
@@ -64,10 +71,10 @@ export const SYSTEM_GROUPS: SystemGroup[] = [
 		key: "api",
 		title: "API",
 		component: "loco-api",
+		split: MetricGroup.POD,
 		charts: [
 			peak("streams", "Open streams", "loco.api.streams.open", "streams"),
 			perSecond("refused", "Refused streams", "loco.api.streams.refused"),
-			GOROUTINES,
 		],
 	},
 	controller("controller", "Application controller", "loco-controller"),
@@ -76,6 +83,7 @@ export const SYSTEM_GROUPS: SystemGroup[] = [
 		key: "clusters",
 		title: "Worker clusters",
 		component: null,
+		split: MetricGroup.CLUSTER,
 		charts: [
 			peak("node-cpu", "Node CPU in use", "k8s.node.cpu.usage", "cores"),
 			peak("node-allocatable", "Node CPU allocatable", "k8s.node.allocatable_cpu", "cores"),
@@ -91,10 +99,9 @@ export function visibleGroups(tokens: Token[]): SystemGroup[] {
 	);
 }
 
-export interface SystemSlice {
-	name: string;
+export interface SystemScope {
 	attributes: Record<string, string>;
-	region: string;
+	regions: string[];
 }
 
 /** The regions the @region terms keep: those named, or every known region, less those excluded; null without a term. */
@@ -106,16 +113,42 @@ function keptRegions(tokens: Token[], known: string[]): string[] | null {
 	return (named.length > 0 ? named : known).filter((region) => passes([region], excluded));
 }
 
-/** The series each chart draws: one per @cluster value named and region kept, or one across everything. */
-export function slices(tokens: Token[], knownRegions: string[]): SystemSlice[] {
+/** The request each chart sends: one per @cluster value named, in the regions kept; none when every region is excluded. */
+export function scopes(tokens: Token[], knownRegions: string[]): SystemScope[] {
 	const clusters = liveTokens("metrics", tokens, "cluster").filter((t) => !t.neg);
 	const regions = keptRegions(tokens, knownRegions);
-	if (clusters.length === 0 && regions === null) return [{ name: "All clusters", attributes: {}, region: "" }];
-	return (clusters.length === 0 ? [undefined] : clusters).flatMap((cluster) =>
-		(regions ?? [undefined]).map((region) => ({
-			name: [cluster?.value, region].filter((part) => part !== undefined).join(" · "),
-			attributes: cluster === undefined ? {} : { cluster: cluster.value },
-			region: region ?? "",
-		})),
-	);
+	if (regions?.length === 0) return [];
+	const attributes = clusters.length === 0 ? [{}] : clusters.map((cluster) => ({ cluster: cluster.value }));
+	return attributes.map((a) => ({ attributes: a, regions: regions ?? [] }));
+}
+
+/** The ID Loco's ingestion stamps on the control plane's own telemetry. */
+const CONTROL_PLANE = "control-plane";
+
+/** The name a split line shows: the cluster's name, the pod's name, or the rest folded together. */
+export function seriesName(
+	series: MetricSeries,
+	split: SystemSplit,
+	clusterNames: ReadonlyMap<string, string>,
+): string {
+	if (split === MetricGroup.POD) return series.rest ? "Other pods" : (series.labels["k8s.pod.name"] ?? "");
+	if (series.rest) return "Other clusters";
+	const id = series.labels["loco.cluster.id"] ?? "";
+	return id === CONTROL_PLANE ? "Control plane" : (clusterNames.get(id) ?? id);
+}
+
+/** Each scope's lines, named and ordered by name with the rest last, so a line keeps its colour across refreshes. */
+export function namedSeries(
+	results: MetricSeries[][],
+	split: SystemSplit,
+	clusterNames: ReadonlyMap<string, string>,
+): { key: string; name: string; series: MetricSeries }[] {
+	return results
+		.flatMap((list, scope) =>
+			list.map((series) => {
+				const name = seriesName(series, split, clusterNames);
+				return { key: `${String(scope)}/${String(series.rest)}/${name}`, name, series };
+			}),
+		)
+		.toSorted((a, b) => Number(a.series.rest) - Number(b.series.rest) || a.name.localeCompare(b.name));
 }

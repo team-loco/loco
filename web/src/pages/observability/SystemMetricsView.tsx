@@ -17,7 +17,15 @@ import { seriesColor, useObs, useObsNow } from "./context";
 import { MetricChart, type ChartSeries, type PinAction } from "./MetricChart";
 import { ObsHero } from "./ObsEmpty";
 import { QueryBar, type ValueCounts } from "./QueryBar";
-import { slices, SYSTEM_GROUPS, visibleGroups, type SystemChart } from "./system-metrics";
+import {
+	namedSeries,
+	scopes,
+	SYSTEM_GROUPS,
+	TOP_GROUPS,
+	visibleGroups,
+	type SystemChart,
+	type SystemSplit,
+} from "./system-metrics";
 import { ViewHeader } from "./ViewHeader";
 
 const NOW_TICK_MS = 60_000;
@@ -35,7 +43,8 @@ export function SystemMetricsView() {
 	const groups = visibleGroups(tokens);
 	const clusters = useQuery(listClusters, {});
 	const regions = [...new Set((clusters.data?.clusters ?? []).map((c) => c.region))];
-	const sliced = slices(tokens, regions);
+	const clusterNames = new Map((clusters.data?.clusters ?? []).map((c) => [c.id, c.name]));
+	const scoped = scopes(tokens, regions);
 	const valueCounts: ValueCounts = (key) => {
 		if (key === "component") {
 			return SYSTEM_GROUPS.flatMap((g) => (g.component === null ? [] : [[g.component, 0]]));
@@ -55,7 +64,7 @@ export function SystemMetricsView() {
 	);
 	const results = useQueries({
 		queries: charts.flatMap(({ group, chart }) =>
-			sliced.map((slice) =>
+			scoped.map((scope) =>
 				metricsQueryOptions(transport, {
 					workspaceId: "",
 					installation: true,
@@ -65,27 +74,29 @@ export function SystemMetricsView() {
 					endMs,
 					metricName: chart.metric,
 					aggregation: chart.aggregation,
-					region: slice.region,
-					attributes: group.component === null ? slice.attributes : { component: group.component, ...slice.attributes },
+					regions: scope.regions,
+					attributes: group.component === null ? scope.attributes : { component: group.component, ...scope.attributes },
+					groupBy: group.split,
+					topGroups: TOP_GROUPS,
 				}),
 			),
 		),
 	});
-	const resultsOf = (index: number) => results.slice(index * sliced.length, (index + 1) * sliced.length);
-	const seriesOf = (index: number): ChartSeries[] =>
-		sliced.flatMap((slice, i) =>
-			(resultsOf(index)[i]?.data ?? []).map((series, n) => ({
-				key: `${slice.name}/${String(n)}`,
-				name: slice.name,
-				color: seriesColor(i),
-				dashed: false,
-				limits: [],
-				points: series.points.flatMap((p) => {
-					const t = maybeTsMs(p.timestamp);
-					return t === undefined ? [] : [{ t, v: p.value }];
-				}),
-			})),
-		);
+	const resultsOf = (index: number) => results.slice(index * scoped.length, (index + 1) * scoped.length);
+	const seriesOf = (index: number, split: SystemSplit): ChartSeries[] => {
+		const data = resultsOf(index).map((r) => r.data ?? []);
+		return namedSeries(data, split, clusterNames).map(({ key, name, series }, i) => ({
+			key,
+			name,
+			color: seriesColor(i),
+			dashed: false,
+			limits: [],
+			points: series.points.flatMap((p) => {
+				const t = maybeTsMs(p.timestamp);
+				return t === undefined ? [] : [{ t, v: p.value }];
+			}),
+		}));
+	};
 	const actions = (t: number): PinAction[] => {
 		const around = aroundWindow(t, Date.now());
 		return [
@@ -123,8 +134,8 @@ export function SystemMetricsView() {
 		);
 	}
 
-	const card = (chart: SystemChart, index: number) => {
-		const series = seriesOf(index);
+	const card = (chart: SystemChart, split: SystemSplit, index: number) => {
+		const series = seriesOf(index, split);
 		const chartResults = resultsOf(index);
 		const failed = chartResults.find((r) => r.error !== null && !r.isFetching)?.error ?? null;
 		const loading = failed === null && chartResults.some((r) => r.isLoading);
@@ -180,7 +191,7 @@ export function SystemMetricsView() {
 			{groups.map((group) => (
 				<Section key={group.key} title={group.title} card={false}>
 					<div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
-						{charts.flatMap((c, index) => (c.group === group ? [card(c.chart, index)] : []))}
+						{charts.flatMap((c, index) => (c.group === group ? [card(c.chart, group.split, index)] : []))}
 					</div>
 				</Section>
 			))}
