@@ -1,5 +1,4 @@
 import { useTransport } from "@connectrpc/connect-query";
-import { MetricGroup } from "@gen/loco/observability/v1/observability_pb";
 import { useQueries } from "@tanstack/react-query";
 
 import { Section } from "@/components/design/Page";
@@ -50,7 +49,7 @@ export function TelemetryPipeline({
 				regions: scope.regions,
 				byRegion: scope.byRegion,
 				attributes: scope.attributes,
-				groupBy: MetricGroup.CLUSTER,
+				groupBy: read.group,
 				topGroups: read.top,
 			}),
 		),
@@ -73,7 +72,6 @@ export function TelemetryPipeline({
 		);
 		const series = pipelineLines(chart, lists, scopes, clusterNames).map((line) => ({
 			...line,
-			key: line.name,
 			color: seriesColor(lineColor(line.name)),
 			dashed: false,
 			limits: [],

@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
 	"net"
 	"net/http"
 	"testing"
@@ -97,5 +98,42 @@ func TestIngestMigratesWithItsMigratorAndRefusesUnauthenticatedTelemetry(t *test
 	stop()
 	if err := <-runErr; err != nil {
 		t.Fatalf("run: %v", err)
+	}
+}
+
+func TestShutdownExportsTheProxysOwnMetricsToItself(t *testing.T) {
+	db := clickhousetest.New(t, databasePrefix)
+	cfg := testConfig(db.User(t, "INSERT, SHOW COLUMNS"), db.DSN, db.Name, sharedRetryBudget)
+	token := rand.Text()
+	cfg.MetricsEnabled, cfg.SystemIngestToken, cfg.SystemRetentionDays = true, token, 1
+	ln := testListeners(t, localListener(t))
+	t.Setenv("OTEL_EXPORTER_OTLP_METRICS_ENDPOINT", "http://"+ln.otlpHTTP.Addr().String()+"/v1/metrics")
+	t.Setenv("OTEL_EXPORTER_OTLP_METRICS_HEADERS", "Authorization=Bearer%20"+token)
+	t.Setenv("OTEL_METRIC_EXPORT_INTERVAL", "3600000")
+	p, err := newProxy(cfg, lockFor(cfg), testVersion)
+	if err != nil {
+		t.Fatalf("newProxy: %v", err)
+	}
+	t.Cleanup(p.close)
+	ctx, stop := context.WithCancel(t.Context())
+	runErr := make(chan error, 1)
+	go func() { runErr <- p.run(ctx, cfg, ln) }()
+	waitReady(t, "http://"+ln.main.Addr().String())
+
+	stop()
+	if err := <-runErr; err != nil {
+		t.Fatalf("run: %v, want the final export of its own metrics to reach its listeners", err)
+	}
+	query := "SELECT (SELECT count() FROM " + db.Name + ".otel_metrics_gauge WHERE ServiceName = 'loco-obs-proxy') + " +
+		"(SELECT count() FROM " + db.Name + ".otel_metrics_sum WHERE ServiceName = 'loco-obs-proxy')"
+	var rows uint64
+	for deadline := time.Now().Add(readinessDeadline); rows == 0 && time.Now().Before(deadline); {
+		if err := db.Admin.QueryRow(t.Context(), query).Scan(&rows); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(testRetryInterval)
+	}
+	if rows == 0 {
+		t.Fatal("stored none of the proxy's own metrics, want its shutdown export")
 	}
 }

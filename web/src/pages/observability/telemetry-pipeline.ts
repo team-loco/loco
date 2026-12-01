@@ -1,4 +1,5 @@
-import { MetricGroup, type MetricSeries } from "@gen/loco/observability/v1/observability_pb";
+import { create } from "@bufbuild/protobuf";
+import { MetricGroup, MetricSeriesSchema, type MetricSeries } from "@gen/loco/observability/v1/observability_pb";
 
 import { trafficValue } from "@/lib/traffic";
 import { maybeTsMs } from "@/lib/time";
@@ -69,57 +70,78 @@ export const PIPELINE_CHARTS: PipelineChart[] = [
 export interface PipelineQuery {
 	metric: string;
 	top: number;
+	group: MetricGroup;
 }
 
-/** The reads a chart makes: its metrics, then its capacity's, which keeps the most clusters a read can. */
+/**
+ * The reads a chart makes: its metrics, then its capacity's. Queue fill reads each collector pod's queue and
+ * capacity; reads whose values add up each keep the most clusters a read can, naming the same clusters.
+ */
 export function chartQueries(chart: PipelineChart): PipelineQuery[] {
-	// Reads whose values add up each keep the most clusters a read can, naming the same clusters.
+	if (chart.capacity !== undefined) {
+		return [...chart.metrics, chart.capacity].map((metric) => ({
+			metric,
+			top: MAX_TOP_GROUPS,
+			group: MetricGroup.POD,
+		}));
+	}
 	const top = chart.metrics.length > 1 ? MAX_TOP_GROUPS : TOP_GROUPS;
-	const values = chart.metrics.map((metric) => ({ metric, top }));
-	if (chart.capacity === undefined) return values;
-	return [...values, { metric: chart.capacity, top: MAX_TOP_GROUPS }];
+	return chart.metrics.map((metric) => ({ metric, top, group: MetricGroup.CLUSTER }));
 }
 
 export interface PipelineLine {
+	key: string;
 	name: string;
 	points: { t: number; v: number }[];
 }
 
-interface MergedLine {
-	scope: number;
+interface Line {
+	key: string;
 	name: string;
+	scope: number;
 	rest: boolean;
 	points: Map<number, number>;
 }
 
-/** Every request's lines by name, adding up the series of every list. */
-function mergeLines(
-	lists: MetricSeries[][][],
-	scopes: SystemScope[],
+const label = (series: MetricSeries, key: string) => series.labels[key] ?? "";
+
+/** A series' cluster identity within its request: rest or not, cluster ID and region. */
+function clusterKey(series: MetricSeries, scope: number): string {
+	return [scope, series.rest, label(series, "loco.cluster.id"), label(series, "loco.region")].join("/");
+}
+
+/** The cluster line a series belongs to, named like the other System charts' cluster lines. */
+function clusterLine(
+	series: MetricSeries,
+	scope: SystemScope,
+	index: number,
 	clusterNames: ReadonlyMap<string, string>,
-	scale: number,
-): Map<string, MergedLine> {
-	const merged = new Map<string, MergedLine>();
-	for (const list of lists) {
-		scopes.forEach((scope, index) => {
-			const named = namedSeries([{ scope, series: list[index] ?? [] }], MetricGroup.CLUSTER, clusterNames);
-			for (const { name, series } of named) {
-				const line = merged.get(name) ?? { scope: index, name, rest: series.rest, points: new Map<number, number>() };
-				for (const point of series.points) {
-					const t = maybeTsMs(point.timestamp);
-					if (t !== undefined) line.points.set(t, (line.points.get(t) ?? 0) + point.value * scale);
-				}
-				merged.set(name, line);
-			}
-		});
-	}
-	return merged;
+): Line {
+	const cluster = create(MetricSeriesSchema, {
+		rest: series.rest,
+		labels: { "loco.cluster.id": label(series, "loco.cluster.id"), "loco.region": label(series, "loco.region") },
+	});
+	const [named] = namedSeries([{ scope, series: [cluster] }], MetricGroup.CLUSTER, clusterNames);
+	return {
+		key: clusterKey(series, index),
+		name: named?.name ?? "",
+		scope: index,
+		rest: series.rest,
+		points: new Map(),
+	};
+}
+
+function seriesPoints(series: MetricSeries, scale: number): [number, number][] {
+	return series.points.flatMap((p) => {
+		const t = maybeTsMs(p.timestamp);
+		return t === undefined ? [] : [[t, p.value * scale] as [number, number]];
+	});
 }
 
 /**
- * One line per cluster, adding up the chart's metrics, or as a percentage of the capacity at the same time. The
- * rest line divides by the largest capacity of the clusters it folds; a cluster outside the capacity read's groups
- * takes the largest capacity of that read's folded clusters.
+ * One line per cluster. Most charts add up their reads' values. Queue fill divides each collector pod's queue by its
+ * own capacity and shows the cluster's fullest pod; the folded pods divide by the largest capacity among them, and a
+ * pod outside the capacity read's groups takes the largest capacity of that read's folded pods.
  */
 export function pipelineLines(
 	chart: PipelineChart,
@@ -128,34 +150,54 @@ export function pipelineLines(
 	scopes: SystemScope[],
 	clusterNames: ReadonlyMap<string, string>,
 ): PipelineLine[] {
-	const count = chart.metrics.length;
-	const values = mergeLines(results.slice(0, count), scopes, clusterNames, chart.scale ?? 1);
-	const capacities = [...mergeLines(results.slice(count), scopes, clusterNames, 1).values()];
-	const named = new Set([...values.values()].flatMap((line) => (line.rest ? [] : [line.name])));
-	return [...values.values()].map((line) => {
-		if (chart.capacity === undefined) return { name: line.name, points: points(line.points) };
-		const capacity = line.rest
-			? largest(capacities.filter((c) => c.scope === line.scope && !named.has(c.name)))
-			: (capacities.find((c) => c.name === line.name) ?? capacities.find((c) => c.rest && c.scope === line.scope));
-		const shares = [...line.points].flatMap(([t, v]) => {
-			const limit = capacity?.points.get(t) ?? 0;
-			return limit > 0 ? [{ t, v: (v / limit) * PERCENT }] : [];
+	const lines = new Map<string, Line>();
+	const line = (series: MetricSeries, scope: SystemScope, index: number) => {
+		const key = clusterKey(series, index);
+		const found = lines.get(key) ?? clusterLine(series, scope, index, clusterNames);
+		lines.set(key, found);
+		return found;
+	};
+	if (chart.capacity === undefined) {
+		for (const list of results) {
+			scopes.forEach((scope, index) => {
+				for (const series of list[index] ?? []) {
+					const target = line(series, scope, index);
+					for (const [t, v] of seriesPoints(series, chart.scale ?? 1)) {
+						target.points.set(t, (target.points.get(t) ?? 0) + v);
+					}
+				}
+			});
+		}
+	} else {
+		const [sizes = [], capacities = []] = results;
+		scopes.forEach((scope, index) => {
+			const group = sizes[index] ?? [];
+			const podKey = (series: MetricSeries) => `${clusterKey(series, index)}/${label(series, "k8s.pod.name")}`;
+			const caps = capacities[index] ?? [];
+			const named = new Set(group.filter((s) => !s.rest).map(podKey));
+			const folded = peak(caps.filter((c) => c.rest || !named.has(podKey(c))));
+			const restCapacity = peak(caps.filter((c) => c.rest));
+			for (const series of group) {
+				const own = series.rest ? undefined : caps.find((c) => !c.rest && podKey(c) === podKey(series));
+				const limits = own === undefined ? (series.rest ? folded : restCapacity) : new Map(seriesPoints(own, 1));
+				const target = line(series, scope, index);
+				for (const [t, v] of seriesPoints(series, 1)) {
+					const limit = limits.get(t) ?? 0;
+					if (limit > 0) target.points.set(t, Math.max(target.points.get(t) ?? 0, (v / limit) * PERCENT));
+				}
+			}
 		});
-		return { name: line.name, points: shares };
-	});
-}
-
-/** The largest of the lines' values at each time, the capacity of the clusters a rest line folds together. */
-function largest(lines: MergedLine[]): MergedLine | undefined {
-	const first = lines[0];
-	if (first === undefined) return undefined;
-	const peak = new Map<number, number>();
-	for (const line of lines) {
-		for (const [t, v] of line.points) peak.set(t, Math.max(peak.get(t) ?? 0, v));
 	}
-	return { ...first, points: peak };
+	return [...lines.values()]
+		.toSorted((a, b) => Number(a.rest) - Number(b.rest) || a.name.localeCompare(b.name))
+		.map(({ key, name, points }) => ({ key, name, points: [...points].map(([t, v]) => ({ t, v })) }));
 }
 
-function points(values: Map<number, number>): { t: number; v: number }[] {
-	return [...values].map(([t, v]) => ({ t, v }));
+/** The largest of the series' values at each time. */
+function peak(series: MetricSeries[]): Map<number, number> {
+	const largest = new Map<number, number>();
+	for (const s of series) {
+		for (const [t, v] of seriesPoints(s, 1)) largest.set(t, Math.max(largest.get(t) ?? 0, v));
+	}
+	return largest;
 }

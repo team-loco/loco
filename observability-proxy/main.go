@@ -111,12 +111,13 @@ func (p *proxy) shutdown() error {
 		err = otelsetup.Stop(p.tracing)
 		p.tracing = nil
 	}
+	// The final export of the proxy's own metrics may go to this proxy's own listeners.
+	err = errors.Join(err, stopMetrics(p.metrics))
+	p.metrics = nil
 	err = errors.Join(err, p.ingest.shutdown(shutdownCtx))
 	if shutdownErr := p.server.Shutdown(shutdownCtx); shutdownErr != nil {
 		err = errors.Join(err, fmt.Errorf("shut down server: %w", shutdownErr))
 	}
-	err = errors.Join(err, stopMetrics(p.metrics))
-	p.metrics = nil
 	return err
 }
 
