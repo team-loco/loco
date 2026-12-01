@@ -9,12 +9,11 @@
 22 deployment_progress_ui
 21 deployment_history_ui
 18 activity_ui
-17 resource_details_ui
 16 account_deletion_ui
 15 active_sessions_ui
 7 org_access_ui
 13 resource_placement_ui
-12 resource_ui
+4 resource_ui
 12 tables_ui
 37 settings_data_ui
 27 webhooks_ui
@@ -27,6 +26,5 @@
 4 token_access_ui
 7 oidc_ui
 6 workspace_settings_ui
-5 outside_changes_ui
 17 identity_ui
 40 settings_ui

@@ -1,0 +1,287 @@
+import { EventService } from "@gen/loco/event/v1/event_pb";
+import { clone, create } from "@bufbuild/protobuf";
+import { timestampFromMs } from "@bufbuild/protobuf/wkt";
+import { Code, ConnectError } from "@connectrpc/connect";
+import { DeploymentSchema, DeploymentService, DeploymentTrigger } from "@gen/loco/deployment/v1/deployment_pb";
+import { ObservabilityService } from "@gen/loco/observability/v1/observability_pb";
+import { ResourceSchema, ResourceService, ResourceStatus } from "@gen/loco/resource/v1/resource_pb";
+import { expect, onTestFinished, test, vi } from "vitest";
+import { page, userEvent } from "vitest/browser";
+import { renderResource, resourceFixture } from "./resource-fixture";
+import { WEST } from "../settings/settings-fixture";
+
+const more = () => page.getByRole("button", { name: "More actions", exact: true });
+
+test("incident logs, public URL copy and telemetry links stay scoped to the resource", async () => {
+	const fixture = resourceFixture();
+	fixture.state.resource.environmentStatuses[0]!.regions[0]!.status = ResourceStatus.DEGRADED;
+	fixture.state.resource.environmentStatuses[0]!.regions[0]!.message = "The service exited with code 1.";
+	fixture.api.on(ObservabilityService, { queryLogs: () => ({ entries: [] }) });
+	const copy = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue();
+	onTestFinished(() => {
+		copy.mockRestore();
+	});
+	await renderResource(fixture);
+	const incident = page.elementLocator(document.querySelector('section[aria-labelledby="incident-title"]')!);
+	await expect.element(incident.getByRole("link", { name: "View logs", exact: true })).toBeVisible();
+	await expect.element(incident.getByLabelText(`Last log lines in ${WEST}`, { exact: true })).toBeVisible();
+	await page.getByRole("button", { name: "Copy resource URL", exact: true }).click();
+	expect(copy).toHaveBeenLastCalledWith("https://web.apps.example.test");
+	await page.getByRole("button", { name: "Telemetry", exact: true }).click();
+	for (const [label, view] of [
+		["Logs", "logs"],
+		["Metrics", "metrics"],
+		["Traces", "traces"],
+	] as const) {
+		const link = page.getByRole("menuitem", { name: label, exact: true });
+		await expect.element(link).toHaveAttribute("href", expect.stringContaining("/observability?"));
+		const params = new URL(link.element().getAttribute("href")!, location.origin).searchParams;
+		expect(params.getAll("r")).toEqual(["web"]);
+		expect(params.get("view") ?? "logs").toBe(view);
+	}
+});
+
+test("historical metric values use the current limits and range controls update the page URL", async () => {
+	const fixture = resourceFixture();
+	const deployment = fixture.state.deployments[0]!;
+	const spec = deployment.spec!.spec;
+	if (spec.case !== "service") throw new Error("Expected service");
+	spec.value.regions[WEST] = { ...spec.value.regions[WEST]!, cpu: "500m", memory: "512Mi" };
+	const previous = clone(DeploymentSchema, deployment);
+	previous.id = "dep-previous";
+	previous.createdAt = timestampFromMs(Date.now() - 2 * 3600_000);
+	previous.placements[0]!.live = false;
+	previous.placements[0]!.startedAt = previous.createdAt;
+	if (previous.spec!.spec.case === "service") previous.spec!.spec.value.regions[WEST]!.cpu = "100m";
+	fixture.state.deployments.push(previous);
+	let historical = false;
+	fixture.api.on(ObservabilityService, {
+		queryMetrics: (request) => ({
+			series: request.byPod
+				? []
+				: [
+						{
+							resourceId: "res-1",
+							points: [
+								{
+									timestamp: timestampFromMs(Date.now() - (historical ? 20 : 1) * 60_000),
+									value: request.metricName.includes("cpu") ? (historical ? 0.05 : 0.45) : 128 * 1024 * 1024,
+								},
+							],
+						},
+					],
+		}),
+	});
+	const { router } = await renderResource(fixture);
+	await expect.element(page.getByText("0.45 vCPU", { exact: true })).toBeVisible();
+	historical = true;
+	await page.getByRole("group", { name: "Time range" }).getByRole("button", { name: "6h", exact: true }).click();
+	await expect.element(page.getByText("0.05 vCPU", { exact: true })).toBeVisible();
+	expect(new URLSearchParams(router.state.location.search).get("range")).toBe("6h");
+	for (const [name, limit, labels] of [
+		["CPU: average", "limit 0.5 vCPU", ["0", "0.125", "0.25", "0.375", "0.5"]],
+		["Memory: average", "limit 512 Mi", ["0", "128", "256", "384", "512"]],
+	] as const) {
+		const chart = page.getByLabelText(name, { exact: true });
+		await expect.element(chart.getByText(limit, { exact: true })).toBeVisible();
+		for (const label of labels) await expect.element(chart.getByText(label, { exact: true })).toBeVisible();
+	}
+	await expect
+		.element(
+			page.elementLocator(
+				document.querySelectorAll('[aria-label="CPU: average"] .recharts-xAxis-tick-labels text')[2]!,
+			),
+		)
+		.toBeVisible();
+});
+
+test("resource activity opens and closes through the URL, image builds are empty and history uses creation time", async () => {
+	const fixture = resourceFixture();
+	fixture.api.on(EventService, {
+		listEvents: () => ({
+			events: [
+				{
+					id: "evt-1",
+					resourceId: "res-1",
+					workspaceId: "ws-1",
+					orgId: "org-1",
+					environmentId: "env-1",
+					type: "resource.degraded",
+					severity: "warning",
+					region: WEST,
+					reason: "restarting",
+					message: "The service exited with code 1.",
+					occurredAt: timestampFromMs(Date.now()),
+					data: { resourceName: "Public Shop" },
+				},
+			],
+		}),
+	});
+	const { router } = await renderResource(fixture);
+	await page.getByRole("button", { name: /^Events/ }).click();
+	await expect.element(page.getByRole("dialog", { name: "Public Shop activity", exact: true })).toBeVisible();
+	await expect
+		.element(
+			page
+				.getByRole("dialog", { name: "Public Shop activity", exact: true })
+				.getByText("The service exited with code 1.", { exact: true }),
+		)
+		.toBeVisible();
+	expect(new URLSearchParams(router.state.location.search).get("activity")).toBe("web");
+	await userEvent.keyboard("{Escape}");
+	await expect.element(page.getByRole("dialog", { name: "Public Shop activity", exact: true })).not.toBeInTheDocument();
+	expect(new URLSearchParams(router.state.location.search).has("activity")).toBe(false);
+	await page.getByRole("tab", { name: /^Builds/ }).click();
+	await expect.element(page.getByText("No builds. Public Shop runs a public image.", { exact: true })).toBeVisible();
+	await page.getByRole("tab", { name: /^Deployments/ }).click();
+	await expect
+		.element(
+			page
+				.getByRole("row")
+				.filter({ hasText: fixture.state.deployments[0]!.id.slice(-8) })
+				.getByRole("cell")
+				.filter({ hasText: "ago" }),
+		)
+		.toHaveTextContent("30m ago");
+});
+
+for (const many of [false, true])
+	test(`resource switcher identifies the current resource and filters only large lists (${String(many)})`, async () => {
+		const fixture = resourceFixture();
+		const resources = [fixture.state.resource];
+		if (many)
+			for (const fruit of ["pear", "apple", "mango", "plum", "fig", "kiwi", "lime", "date"])
+				resources.push(create(ResourceSchema, { id: fruit, name: `zzq-${fruit}` }));
+		fixture.api.on(ResourceService, { listWorkspaceResources: () => ({ resources }) });
+		await renderResource(fixture);
+		await page.getByRole("button", { name: "Switch resource", exact: true }).click();
+		const current = page.getByRole("option", { name: /^Public Shop/ });
+		await expect.element(current.getByText("Ranks products for each shopper", { exact: true })).toBeVisible();
+		await expect.element(current.getByText("Current resource", { exact: true })).toBeInTheDocument();
+		await expect.element(current).toHaveAttribute("data-checked", "true");
+		const filter = page.getByPlaceholder("Filter resources", { exact: true });
+		if (!many) {
+			await expect.element(filter).not.toBeInTheDocument();
+			return;
+		}
+		const names = page
+			.getByRole("option")
+			.elements()
+			.map((el) => el.textContent.split("Ranks")[0]);
+		expect(names).toEqual(names.toSorted());
+		await filter.fill("zzq-ma");
+		await expect.element(page.getByRole("option")).toHaveLength(1);
+		await expect.element(page.getByRole("option", { name: "zzq-mango", exact: true })).toBeVisible();
+		await filter.fill("zzq-none");
+		await expect.element(page.getByText("No resources match.", { exact: true })).toBeVisible();
+	});
+
+test("restart cancellation sends nothing, confirmation sends the source once and failure is shown", async () => {
+	const fixture = resourceFixture();
+	let fail = false;
+	fixture.api.on(DeploymentService, {
+		createDeployment: () => {
+			if (fail) throw new ConnectError("internal error", Code.Internal);
+			return {};
+		},
+	});
+	await renderResource(fixture);
+	await expect.element(page.getByText("Managed by loco.yaml")).not.toBeInTheDocument();
+	const open = async () => {
+		await more().click();
+		await page.getByRole("menuitem", { name: "Restart", exact: true }).click();
+		return page.getByRole("dialog", { name: "Restart Public Shop", exact: true });
+	};
+	const dialog = await open();
+	await expect.element(dialog).toMatchTextContent("Replaces every replica in");
+	await expect.element(dialog).toMatchTextContent("Picks up changed secrets.");
+	await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+	await expect.element(dialog).not.toBeInTheDocument();
+	expect(fixture.api.requests(DeploymentService, "createDeployment")).toHaveLength(0);
+	await open();
+	await dialog.getByRole("button", { name: "Restart", exact: true }).click();
+	await expect.element(page.getByText("Redeploying Public Shop", { exact: true })).toBeVisible();
+	const sent = fixture.api.requests(DeploymentService, "createDeployment");
+	expect(sent).toHaveLength(1);
+	expect(sent[0]).toMatchObject({
+		resourceId: "res-1",
+		trigger: DeploymentTrigger.REDEPLOY,
+		sourceDeploymentId: fixture.state.deployments[0]!.id,
+	});
+	expect(sent[0]?.spec).toBeUndefined();
+	expect(sent[0]?.commit).toBeUndefined();
+	fail = true;
+	await open();
+	await dialog.getByRole("button", { name: "Restart", exact: true }).click();
+	await expect.element(page.getByText("Redeploying Public Shop failed", { exact: true })).toBeVisible();
+});
+
+test("managed spec closes back to its action and variables explain their read-only values and secrets link", async () => {
+	const fixture = resourceFixture();
+	fixture.state.resource.partial = "recommendation";
+	fixture.api.on(ResourceService, {
+		getResourceEnv: () => ({ env: { MODE: "production", API_BASE_URL: "https://api.example.test" } }),
+	});
+	const { router } = await renderResource(fixture);
+	await more().click();
+	await page.getByRole("menuitem", { name: "View spec", exact: true }).click();
+	await page.getByRole("dialog").getByRole("button", { name: "Close", exact: true }).click();
+	await expect.element(more()).toHaveFocus();
+	await page.getByRole("button", { name: "Resource settings", exact: true }).click();
+	const variables = page.getByRole("region", { name: /^Variables/ });
+	await expect
+		.element(variables)
+		.toMatchTextContent(
+			"Plain values, visible to anyone who can read this resource. For anything sensitive, refer to a secret with ${{ secrets.NAME }}.",
+		);
+	for (const [name, value] of [
+		["MODE", "production"],
+		["API_BASE_URL", "https://api.example.test"],
+	]) {
+		const field = page.getByLabelText(`Value of ${name}`, { exact: true });
+		await expect.element(field).toHaveValue(value);
+		await expect.element(field).toHaveAttribute("readonly");
+	}
+	await expect.element(variables.getByRole("button", { name: "Add", exact: true })).not.toBeInTheDocument();
+	expect(document.querySelector("#set-env-title > span")?.textContent).toMatch(/^\d+$/);
+	await variables.getByRole("link", { name: "Manage secrets in production", exact: true }).click();
+	expect(router.state.location.pathname).toBe("/org/org-1/wks/ws-1/secrets");
+	expect(new URLSearchParams(router.state.location.search).get("env")).toBe("production");
+});
+
+test("delete requires the exact name, trims confirmation and locks dismissal until a failed request permits retry", async () => {
+	const fixture = resourceFixture();
+	fixture.state.resource.partial = "recommendation";
+	const held = fixture.api.hold<{}>();
+	fixture.api.on(ResourceService, { deleteResource: async () => await held.response });
+	await renderResource(fixture, "&tab=settings");
+	const remove = page.getByRole("button", { name: "Delete resource", exact: true });
+	await remove.click();
+	const dialog = page.getByRole("alertdialog", { name: "Delete Public Shop", exact: true });
+	await expect.element(dialog).toMatchTextContent("Type Public Shop to confirm");
+	await expect.element(dialog).toMatchTextContent("Deleting here causes drift");
+	await expect
+		.element(dialog)
+		.toMatchTextContent("It is running. Deleting it stops its compute right away and releases its domains");
+	const input = dialog.getByRole("textbox");
+	const confirm = dialog.getByRole("button", { name: "Delete Public Shop", exact: true });
+	await expect.element(input).toHaveFocus();
+	await expect.element(confirm).toBeDisabled();
+	await input.fill("PUBLIC SHOP");
+	await expect.element(confirm).toBeDisabled();
+	await input.fill(" Public Shop ");
+	await expect.element(confirm).toBeEnabled();
+	await userEvent.keyboard("{Escape}");
+	await expect.element(remove).toHaveFocus();
+	await remove.click();
+	await input.fill("Public Shop");
+	await confirm.click();
+	await expect.element(input).toBeDisabled();
+	await expect.element(dialog.getByRole("button", { name: "Cancel", exact: true })).toBeDisabled();
+	await userEvent.keyboard("{Escape}");
+	await expect.element(dialog).toBeVisible();
+	held.fail(new ConnectError("Try again", Code.Unavailable));
+	await expect.element(page.getByText("Try again.", { exact: true })).toBeVisible();
+	await expect.element(input).toHaveValue("Public Shop");
+	await expect.element(confirm).toBeEnabled();
+});

@@ -1,5 +1,4 @@
 import { create } from "@bufbuild/protobuf";
-import { useEnvironmentInUrl } from "@/hooks/useEnvironment";
 import { UserService } from "@gen/loco/user/v1/user_pb";
 import { TokenService, EntityType, Scope } from "@gen/loco/token/v1/token_pb";
 import { EnvironmentService } from "@gen/loco/environment/v1/environment_pb";
@@ -12,7 +11,6 @@ import { DeploymentService, PlacementStatus } from "@gen/loco/deployment/v1/depl
 import { EnvironmentStatusSchema, ResourceService, ResourceStatus } from "@gen/loco/resource/v1/resource_pb";
 import { EventService } from "@gen/loco/event/v1/event_pb";
 import { Resource } from "@/pages/Resource";
-import { Dashboard } from "@/pages/Dashboard";
 import { renderConsole } from "../fixture";
 import { settingsFixture, WEST } from "../settings/settings-fixture";
 
@@ -83,19 +81,5 @@ export async function renderResource(fixture = resourceFixture(), query = "") {
 		api: fixture.api,
 		route: `${base}/resource/res-1?env=production${query}`,
 		path: "/org/:orgId/wks/:workspaceId/resource/:resourceId",
-	});
-}
-
-function WorkspaceDashboard() {
-	useEnvironmentInUrl();
-	return <Dashboard />;
-}
-
-export async function renderDashboard(fixture: ReturnType<typeof resourceFixture>) {
-	history.replaceState(null, "", base);
-	return await renderConsole(<WorkspaceDashboard />, {
-		api: fixture.api,
-		route: base,
-		path: "/org/:orgId/wks/:workspaceId",
 	});
 }

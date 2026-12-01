@@ -6,7 +6,7 @@ import { ResourceService } from "@gen/loco/resource/v1/resource_pb";
 import { DeploymentService } from "@gen/loco/deployment/v1/deployment_pb";
 import { expect, test } from "vitest";
 import { page } from "vitest/browser";
-import { renderDashboard, renderResource, resourceFixture } from "./resource-fixture";
+import { renderResource, resourceFixture } from "./resource-fixture";
 
 test("delayed environments and metrics show loading states without repeating identical requests", async () => {
 	const fixture = resourceFixture();
@@ -47,15 +47,6 @@ test("delayed environments and metrics show loading states without repeating ide
 		);
 		expect(new Set(keys).size).toBe(keys.length);
 	}
-});
-
-test("the workspace URL selects production while its resource list is still pending", async () => {
-	const fixture = resourceFixture();
-	const listing = fixture.api.hold<{}>();
-	fixture.api.on(ResourceService, { listWorkspaceResources: async () => await listing.response });
-	const { router } = await renderDashboard(fixture);
-	await expect.poll(() => new URLSearchParams(router.state.location.search).get("env")).toBe("production");
-	expect(fixture.api.requests(ResourceService, "listWorkspaceResources").length).toBeGreaterThan(0);
 });
 
 test("a failed resource read keeps its known name above the error", async () => {
