@@ -2264,16 +2264,14 @@ def settle(page, *, exclude_animations=()):
 
 
 def authenticate(context, state, token):
-    # Chromium's cookie injection requires a secure scheme for __Host-
-    # cookies. The browser still sends them to the loopback HTTP fixture.
     context.add_cookies(
         [
             {
                 "name": SESSION_COOKIE,
                 "value": token,
-                "url": state["ui_url"].replace("http://", "https://", 1),
+                "url": state["ui_url"],
                 "httpOnly": True,
-                "secure": True,
+                "secure": False,
                 "sameSite": "Lax",
             }
         ]

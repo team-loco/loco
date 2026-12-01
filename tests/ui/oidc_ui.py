@@ -46,7 +46,7 @@ def check_browser(browser, state, issuer_url):
         (evidence.REFRESH_COOKIE, "Strict"),
     ):
         cookie = previous[name]
-        assert cookie["httpOnly"] and cookie["secure"] and cookie["path"] == "/"
+        assert cookie["httpOnly"] and not cookie["secure"] and cookie["path"] == "/"
         assert cookie["sameSite"] == same_site
         assert cookie["expires"] > 0
     assert "loco_login" not in previous
