@@ -110,7 +110,7 @@ spec:
             {{- if .Values.global.platformTelemetry.enabled }}
             - name: LOCO_CAPACITY_METRICS_ADDRESS
               value: {{ printf ":%v" .Values.agent.capacityMetricsPort | quote }}
-            {{- include "loco-worker.platformOTLPEnv" (dict "root" . "env" (list) "path" "agent.env") | nindent 12 }}
+            {{- include "loco-worker.platformOTLPEnv" (dict "root" .) | nindent 12 }}
             {{- end }}
           ports:
             - name: probes
@@ -119,14 +119,12 @@ spec:
             - name: capacity
               containerPort: {{ .Values.agent.capacityMetricsPort }}
             {{- end }}
-          livenessProbe:
-            httpGet:
-              path: /livez
-              port: probes
           readinessProbe:
             httpGet:
               path: /readyz
               port: probes
+            initialDelaySeconds: 5
+            periodSeconds: 10
           envFrom:
             - secretRef:
                 name: {{ .Release.Name }}-env

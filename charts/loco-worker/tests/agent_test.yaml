@@ -30,9 +30,6 @@ tests:
           path: spec.template.spec.containers[0].ports
           content: {name: probes, containerPort: 9091}
       - equal:
-          path: spec.template.spec.containers[0].livenessProbe.httpGet
-          value: {path: /livez, port: probes}
-      - equal:
           path: spec.template.spec.containers[0].readinessProbe.httpGet
           value: {path: /readyz, port: probes}
   - it: exports no agent metrics while platform telemetry is off

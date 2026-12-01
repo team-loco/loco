@@ -4,7 +4,7 @@
 
 The agent reads `agent.joinToken.existingSecret` (key `agent.joinToken.secretKey`) through an optional volume at `LOCO_JOIN_TOKEN_FILE`. It waits with backoff for the file and rereads it until enrollment succeeds, so creating or renewing the Secret requires no restart. Keep credentials in standalone Secrets. After enrollment the agent uses its persisted identity even if the token Secret is removed.
 
-The agent answers Kubernetes probes on port `agent.probePort` (8081): `/livez` while the process serves HTTP, and `/readyz` once it has started its Kubernetes watches. Neither probe asks the control plane, so an API outage or a cluster still waiting for its join token restarts no agent and blocks no rollout. With `global.platformTelemetry.enabled`, the agent sends its own metrics, as `loco-agent`, to the cluster collector's platform pipeline: sync stream state and reconnects, apply successes and failures, seconds since the last successful apply, lost heartbeats, outbound buffer and build queue depth, and failed inventory and capacity reads.
+The agent answers its readiness probe on port `agent.probePort` (8081): `/readyz` succeeds once the agent has started its Kubernetes watches. The probe does not ask the control plane, so an API outage or a cluster still waiting for its join token blocks no rollout. With `global.platformTelemetry.enabled`, the agent sends its own metrics, as `loco-agent`, to the cluster collector's platform pipeline: sync stream state and reconnect attempts, apply successes and failures, lost heartbeats, outbound buffer and build queue depth, and failed inventory and capacity reads.
 
 ## Resources
 

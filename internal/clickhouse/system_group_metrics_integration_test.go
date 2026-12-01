@@ -286,3 +286,35 @@ func TestOnlyControlPlaneRowsSplitByTheClusterTheirDataPointsName(t *testing.T) 
 		t.Fatalf("@cluster:%s series = %v, want only the control plane's point that names it", clusterA, series)
 	}
 }
+
+// TestInstallationMinimumKeepsADisconnectedClusterAmongHealthyOnes ranks the agents' stream-connected
+// gauge lowest first, so one disconnected cluster keeps its line among more healthy clusters than fit.
+func TestInstallationMinimumKeepsADisconnectedClusterAmongHealthyOnes(t *testing.T) {
+	f := newQueryFixture(t)
+	start, end := f.singleBucket()
+	const (
+		metric       = "loco.agent.sync.connected"
+		healthy      = 9
+		top          = 7
+		disconnected = "cluster-disconnected"
+	)
+	samples := make([]systemSample, 0, healthy+2)
+	samples = append(samples,
+		systemSample{cluster: disconnected, pod: podA, at: start, value: 1},
+		systemSample{cluster: disconnected, pod: podA, at: start.Add(time.Minute), value: 0},
+	)
+	for i := range healthy {
+		samples = append(
+			samples,
+			systemSample{cluster: "cluster-healthy-" + strconv.Itoa(i), pod: podA, at: start, value: 1},
+		)
+	}
+	f.insertSystemSamples(t, metric, false, samples...)
+	got := f.groupValues(t, metric, minAggregation, observabilityv1.MetricGroup_METRIC_GROUP_CLUSTER, top, start, end)
+	if value, kept := got[disconnected]; !kept || value != 0 {
+		t.Fatalf("groups = %v, want %s drawn at 0", got, disconnected)
+	}
+	if len(got) != top+1 || got[restGroup] != 1 {
+		t.Fatalf("groups = %v, want %d kept groups and a rest of 1", got, top)
+	}
+}

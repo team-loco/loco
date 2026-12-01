@@ -112,7 +112,7 @@ type Config struct {
 	RegistryCheckInterval    time.Duration
 	// CapacityMetricsAddress serves pod reservations for the cluster collector; empty disables it.
 	CapacityMetricsAddress string
-	// ProbeAddress serves the liveness and readiness probes.
+	// ProbeAddress serves the readiness probe.
 	ProbeAddress string
 	// Metrics exports the agent's own metrics over OTLP.
 	Metrics bool

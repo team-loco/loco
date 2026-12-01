@@ -154,7 +154,7 @@ agent:
   inventoryInterval: 10m
   # Port the agent serves pod reservations on for the cluster collector to scrape.
   capacityMetricsPort: 9465
-  # Port the agent answers its liveness and readiness probes on.
+  # Port the agent answers its readiness probe on.
   probePort: 8081
   buildRetention: 1h
   buildCollectInterval: 5m
