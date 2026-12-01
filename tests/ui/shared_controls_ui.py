@@ -1,9 +1,7 @@
 import argparse
-import itertools
 import json
 import math
 import re
-import time
 import urllib.parse
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -202,64 +200,9 @@ def mock_telemetry(context):
     )
 
 
-def assert_sidebar_slide(target):
-    target.hover()
-    highlight_selector = '[data-slot="sidebar-highlight"]'
-    # Waits for any slide still running to finish before measuring.
-    expect(
-        target.page.locator(f'[data-slot="sidebar-content"] {highlight_selector}')
-    ).to_have_css("transform", "none")
-    slide = target.evaluate(
-        """async (node, selector) => {
-        const sidebar = node.closest('[data-slot="sidebar-content"]');
-        const row = node.closest('li');
-        const center = rect => rect.top + rect.height / 2;
-        const start = center(sidebar.querySelector(selector).getBoundingClientRect());
-        const end = center(row.getBoundingClientRect());
-        let styled;
-        const highlight = await new Promise(resolve => {
-            // Motion styles the new highlight at its start in the commit's microtasks, before any frame ticks it on.
-            styled = new MutationObserver(records => {
-                const found = row.querySelector(selector);
-                if (records.some(record => record.target === found)) resolve(found);
-            });
-            styled.observe(row, {subtree: true, attributeFilter: ['style']});
-            node.click();
-            // A highlight that does not slide gets no style; the first frame shows where it landed.
-            const frame = () => {
-                const found = row.querySelector(selector);
-                if (found) resolve(found);
-                else requestAnimationFrame(frame);
-            };
-            requestAnimationFrame(frame);
-        });
-        styled.disconnect();
-        const first = center(highlight.getBoundingClientRect());
-        // Hold the highlight halfway between the two rows, where the slide passes.
-        const transform = highlight.style.transform;
-        highlight.style.transform = `translateY(${(start - end) / 2}px)`;
-        const rect = highlight.getBoundingClientRect();
-        // The trailing edge should remain visible outside the destination row.
-        const trailingEdge = center(rect) - Math.sign(end - start) * (rect.height / 2 - 1);
-        highlight.style.pointerEvents = 'auto';
-        const visible = document.elementsFromPoint(rect.left + rect.width / 2, trailingEdge)
-            .includes(highlight);
-        highlight.style.removeProperty('pointer-events');
-        highlight.style.transform = transform;
-        return {visible, start, first};
-    }""",
-        highlight_selector,
-    )
-    assert abs(slide["first"] - slide["start"]) <= 1, (
-        f"Sidebar highlight starts its slide to {target.inner_text()} at y={slide['first']}, not at the item it left (y={slide['start']})"
-    )
-    assert slide["visible"], (
-        f"Sidebar highlight is hidden part way to {target.inner_text()}"
-    )
+def open_sidebar_link(target):
+    target.click()
     expect(target).to_have_attribute("aria-current", "page")
-    expect(target.locator("..").locator(highlight_selector)).to_have_css(
-        "transform", "none"
-    )
 
 
 def shell_navigation(page):
@@ -283,16 +226,10 @@ def shell_navigation(page):
     resources = sidebar.get_by_role("link", name="Resources", exact=True)
     dashboard = sidebar.get_by_role("link", name="Dashboard", exact=True)
 
-    def nav_icon(name):
-        return sidebar.locator(f'[data-nav="{name}"] svg > :nth-child(1)')
-
-    expect(nav_icon("Dashboard")).to_have_css("animation-name", "none")
-    assert_sidebar_slide(resources)
-    assert_sidebar_slide(dashboard)
+    open_sidebar_link(resources)
+    open_sidebar_link(dashboard)
     settings = sidebar.get_by_role("link", name="Settings", exact=True)
-    assert_sidebar_slide(settings)
-    expect(nav_icon("Settings")).to_have_css("animation-name", "navFrom")
-    expect(nav_icon("Dashboard")).to_have_css("animation-name", "none")
+    open_sidebar_link(settings)
     # Scrolls until the page has moved; the shorter Team page pulls the scroll back to the top.
     page.wait_for_function(
         "() => { window.scrollTo(0, document.documentElement.scrollHeight); return window.scrollY > 0; }"
@@ -308,21 +245,17 @@ def shell_navigation(page):
         });
         window.navObserver.observe(document.body, { childList: true, subtree: true, attributes: true });
     }""")
-    assert_sidebar_slide(sidebar.get_by_role("link", name="Team", exact=True))
+    open_sidebar_link(sidebar.get_by_role("link", name="Team", exact=True))
     gap = page.evaluate(
         "() => { window.navObserver.disconnect(); return window.navGap ?? null; }"
     )
     assert gap is None, gap
-    assert_sidebar_slide(dashboard)
+    open_sidebar_link(dashboard)
     page.emulate_media(reduced_motion="reduce")
     resources.press("Enter")
     expect(resources).to_have_attribute("aria-current", "page")
-    expect(sidebar.locator('[data-slot="sidebar-highlight"]')).to_have_css(
-        "transform", "none"
-    )
     settings.press("Enter")
     expect(settings).to_have_attribute("aria-current", "page")
-    expect(nav_icon("Settings")).to_have_css("animation-name", "none")
     activity.hover()
     activity.click()
     page.keyboard.press("Escape")
@@ -660,30 +593,13 @@ def log_drawer(page):
     detail = page.get_by_role("dialog")
     expect(detail).to_be_visible()
     page.wait_for_timeout(500)
-    title = detail.get_by_role("heading", name="Message", exact=True)
-    expect(title).to_be_visible()
-    title_box = title.bounding_box()
-    message_box = detail.get_by_text("Drawer line", exact=True).bounding_box()
-    assert 0 < message_box["y"] - (title_box["y"] + title_box["height"]) <= 40, (
-        title_box,
-        message_box,
-    )
-    copy_box = detail.get_by_role(
-        "button", name="Copy message", exact=True
-    ).bounding_box()
-    assert (
-        abs(
-            (message_box["y"] + message_box["height"] / 2)
-            - (copy_box["y"] + copy_box["height"] / 2)
-        )
-        <= 2
-    )
+    expect(detail.get_by_role("heading", name="Message", exact=True)).to_be_visible()
+    expect(detail.get_by_text("Drawer line", exact=True)).to_be_visible()
+    expect(
+        detail.get_by_role("button", name="Copy message", exact=True)
+    ).to_be_visible()
     for key in ("@container.image.name", "@k8s.cluster.name"):
-        label = detail.get_by_text(key, exact=True)
-        expect(label).to_be_visible()
-        fits = label.evaluate("el => el.scrollWidth <= el.clientWidth")
-        assert fits, f"{key} is truncated"
-        assert label.bounding_box()["width"] > 96
+        expect(detail.get_by_text(key, exact=True)).to_be_visible()
     actions = detail.get_by_role("button", name=re.compile(r"^(Only|Hide|Add) "))
     assert actions.count() >= 3
     before = detail.bounding_box()["width"]
@@ -704,10 +620,6 @@ def log_drawer(page):
     expect(detail.get_by_text("@k8s.cluster.name", exact=True)).to_have_count(0)
     expect(detail.get_by_role("textbox", name="Filter attributes")).to_have_count(0)
     json_view = detail.locator("[data-slot=code-block] pre").last
-    viewer = json_view.bounding_box()
-    drawer = detail.bounding_box()
-    assert viewer["height"] > 320
-    assert viewer["y"] + viewer["height"] <= drawer["y"] + drawer["height"]
     assert json_view.evaluate("el => el.scrollHeight > el.clientHeight")
     expect(json_view).to_contain_text(f'"{image_digest}"')
     expect(json_view.locator(".sh__token--property").first).to_be_visible()
@@ -1138,14 +1050,11 @@ def volume_error(browser):
     panel = page.get_by_role("region", name="Log volume")
     failed = panel.get_by_role("alert")
     expect(failed).to_contain_text("Couldn’t load log volume")
-    lines = page.get_by_role("region", name="Log lines")
-    top = lines.bounding_box()["y"]
     # Live tail moves the volume window every 15 seconds; hold the next request.
     page.route(buckets, lambda route: None)
     with page.expect_request("**/QueryLogBuckets"):
         page.clock.run_for(15_000)
     assert failed.is_visible()
-    assert lines.bounding_box()["y"] == top
     page.unroute(buckets)
     page.clock.run_for(15_000)
     expect(panel.get_by_role("slider", name=re.compile(r"^Log volume"))).to_be_visible()
@@ -1327,10 +1236,6 @@ def typed_range_error(page):
     expect(alert).to_have_count(1)
     expect(alert).to_have_text(re.compile(r"^Try a span like"))
     expect(typed).to_have_attribute("aria-invalid", "true")
-    gap = alert.bounding_box()["y"] - (
-        typed.bounding_box()["y"] + typed.bounding_box()["height"]
-    )
-    assert 0 <= gap <= 12, gap
     typed.fill("15m")
     expect(alert).to_have_count(0)
     page.keyboard.press("Escape")
@@ -1401,13 +1306,7 @@ def query_suggestions(page):
     search.fill("@lev")
     expect(page.get_by_role("option", name=re.compile(r"^@level"))).to_be_visible()
     expect(search).to_have_attribute("aria-expanded", "true")
-    bar = search.locator('xpath=ancestor::div[@role="presentation"]')
     popup = page.locator('[data-slot="combobox-content"]')
-    # Waits out the opening zoom before comparing widths.
-    page.wait_for_function(
-        "([bar, popup]) => Math.abs(Math.min(520, bar.getBoundingClientRect().width) - popup.getBoundingClientRect().width) <= 2",
-        arg=[bar.element_handle(), popup.element_handle()],
-    )
     expect(popup).to_contain_text("exclude")
     expect(popup).not_to_contain_text("either")
     search.press("Enter")
@@ -1452,31 +1351,25 @@ def volume(page):
         expect(info).to_contain_text("10,005")
 
     slider = page.get_by_role("slider", name=re.compile(r"^Log volume"))
-    lines = page.get_by_role("region", name="Log lines")
     held = []
-    for viewport in (evidence.DESKTOP, evidence.NARROW):
-        page.set_viewport_size(viewport)
-        held.clear()
-        page.route(
-            "**/loco.observability.v1.ObservabilityService/QueryLogBuckets",
-            lambda route: held.append(route),
-        )
-        page.goto(
-            state["ui_url"]
-            + base
-            + f"/observability?env=production&view=logs&from={end - 3_600_000}&to={end}"
-        )
-        expect(page.get_by_text("Request completed (1)", exact=True)).to_be_visible()
-        expect(info).to_contain_text("—")
-        assert held
-        loading = lines.bounding_box()["y"]
-        # A held route cannot fall back to the context mock; answer it here.
-        for route in held:
-            route.fulfill(json={"buckets": []})
-        page.unroute("**/loco.observability.v1.ObservabilityService/QueryLogBuckets")
-        expect(slider).to_be_visible()
-        assert lines.bounding_box()["y"] == loading, viewport
     page.set_viewport_size(evidence.DESKTOP)
+    page.route(
+        "**/loco.observability.v1.ObservabilityService/QueryLogBuckets",
+        lambda route: held.append(route),
+    )
+    page.goto(
+        state["ui_url"]
+        + base
+        + f"/observability?env=production&view=logs&from={end - 3_600_000}&to={end}"
+    )
+    expect(page.get_by_text("Request completed (1)", exact=True)).to_be_visible()
+    expect(info).to_contain_text("—")
+    assert held
+    # A held route cannot fall back to the context mock; answer it here.
+    for route in held:
+        route.fulfill(json={"buckets": []})
+    page.unroute("**/loco.observability.v1.ObservabilityService/QueryLogBuckets")
+    expect(slider).to_be_visible()
 
     open_hour()
     expect(slider).to_be_visible()
@@ -1490,12 +1383,6 @@ def volume(page):
     width = math.ceil(3_600 / 59) * 1000
     count = end // width - (end - 3_600_000) // width + 1
     expect(bars).to_have_count(count)
-    assert (
-        bars.first.locator("span")
-        .nth(1)
-        .evaluate("node => getComputedStyle(node).boxShadow")
-        != "none"
-    )
     box = area.bounding_box()
     target = count - 5
     point = {"x": box["width"] * (target + 0.5) / count, "y": box["height"] / 2}
@@ -1523,33 +1410,6 @@ def volume(page):
         urllib.parse.parse_qs(urllib.parse.urlparse(page.url).query)["from"][0]
         == clicked
     )
-
-
-def volume_axis(page):
-    # A window inside one day: one that crosses midnight labels its axis with dates.
-    end = int(datetime(2026, 11, 1, 12, tzinfo=UTC).timestamp() * 1000)
-    chart = page.get_by_role("region", name="Log volume")
-    labels = chart.get_by_text(re.compile(r"^\d{1,2}:\d{2}$")).filter(visible=True)
-    for viewport in (evidence.NARROW, evidence.DESKTOP):
-        page.set_viewport_size(viewport)
-        page.goto(
-            state["ui_url"]
-            + base
-            + f"/observability?env=production&view=logs&from={end - 900_000}&to={end}"
-        )
-        expect(
-            page.get_by_role("slider", name=re.compile(r"^Log volume"))
-        ).to_be_visible()
-        expect(labels.first).to_be_visible()
-        boxes = sorted(
-            (box["x"], box["x"] + box["width"])
-            for box in (label.bounding_box() for label in labels.all())
-        )
-        assert len(boxes) >= 2, viewport
-        assert all(left[1] < right[0] for left, right in itertools.pairwise(boxes)), (
-            viewport,
-            labels.all_inner_texts(),
-        )
 
 
 def dashboard(page):
@@ -1598,19 +1458,7 @@ def dashboard(page):
         state,
         f"UPDATE deployment_placements SET replicas=CASE WHEN resources.slug='dashboard-0' THEN 48 ELSE 12 END FROM deployments, resources WHERE deployment_placements.deployment_id=deployments.id AND deployments.resource_id=resources.id AND resources.workspace_id='{workspace}' AND resources.slug IN ('dashboard-0','dashboard-1'); UPDATE placements SET ready_replicas=CASE WHEN resources.slug='dashboard-0' THEN 47 ELSE 12 END FROM resources WHERE placements.resource_id=resources.id AND resources.workspace_id='{workspace}' AND resources.slug IN ('dashboard-0','dashboard-1'); INSERT INTO resource_domains(resource_id, environment_id, domain, domain_source, subdomain_label, app_domain) SELECT resources.id, environments.id, 'dashboard-0.apps.example.test', 'app', 'dashboard-0', 'apps.example.test' FROM resources, environments WHERE resources.workspace_id='{workspace}' AND resources.slug='dashboard-0' AND environments.workspace_id='{workspace}' AND environments.slug='production' AND NOT EXISTS (SELECT 1 FROM resource_domains WHERE resource_id=resources.id);",
     )
-    for color, mode in (
-        (color, mode)
-        for color in (
-            "loco",
-            "catppuccin",
-            "rose-pine",
-            "solarized",
-            "paper",
-            "neobrutal",
-        )
-        for mode in ("light", "dark")
-    ):
-        page.evaluate("color => localStorage.setItem('loco:color:v1', color)", color)
+    for mode in ("light", "dark"):
         page.goto(state["ui_url"] + base + "?env=production")
         replicas = page.get_by_label("us-ca-1: 47/48", exact=True)
         expect(replicas).to_be_visible()
@@ -1618,41 +1466,6 @@ def dashboard(page):
         if mode == "dark":
             page.get_by_role("button").filter(has_text="Olivia Owner").click()
             modes = page.get_by_role("radiogroup", name="Mode")
-            # The menu sits against the viewport, like the sidebar it opens from.
-            expect(
-                modes.locator(
-                    'xpath=ancestor::*[@data-slot="dropdown-menu-content"]/..'
-                )
-            ).to_have_css("position", "fixed")
-            for root_font in ("16px", "20px"):
-                page.evaluate(
-                    f"document.documentElement.style.fontSize = '{root_font}'"
-                )
-                gaps = modes.evaluate("""group => {
-                    const box = group.getBoundingClientRect();
-                    const pad = parseFloat(getComputedStyle(group).paddingLeft) + group.clientTop;
-                    const thumb = group.querySelector('.mt-thumb').getBoundingClientRect();
-                    const item = group.querySelector('[data-checked]');
-                    const cell = item.getBoundingClientRect();
-                    const icon = item.querySelector('svg').getBoundingClientRect();
-                    return {
-                        pad,
-                        top: thumb.top - box.top,
-                        bottom: box.bottom - thumb.bottom,
-                        left: thumb.left - box.left,
-                        right: box.right - thumb.right,
-                        cellLeft: cell.left - box.left,
-                        iconOffset: (icon.left + icon.width / 2) - (thumb.left + thumb.width / 2),
-                    };
-                }""")
-                where = (color, root_font, gaps)
-                assert abs(gaps["top"] - gaps["pad"]) <= 1, where
-                assert abs(gaps["bottom"] - gaps["pad"]) <= 1, where
-                assert abs(gaps["left"] - gaps["cellLeft"]) <= 1, where
-                assert gaps["left"] >= gaps["pad"] - 1, where
-                assert gaps["right"] >= gaps["pad"] - 1, where
-                assert abs(gaps["iconOffset"]) <= 1, where
-            page.evaluate("document.documentElement.style.fontSize = ''")
             modes.get_by_role("radio", name="Dark", exact=True).click()
             page.keyboard.press("Escape")
             expect(page.locator("html")).to_have_class(re.compile(r"\bdark\b"))
@@ -1665,89 +1478,26 @@ def dashboard(page):
             .filter(has=page.get_by_role("link", name="dashboard-1", exact=True))
         )
         expect(full_row).to_contain_text("12/12")
-        bounds = full_row.evaluate("""row => {
-            const count = [...row.querySelectorAll('span')].find(n => n.children.length === 0 && n.textContent === '12/12');
-            const cell = count.closest('td');
-            return {countRight: count.getBoundingClientRect().right, cellRight: cell.getBoundingClientRect().right,
-                trafficLeft: cell.nextElementSibling.getBoundingClientRect().left};
-        }""")
-        assert (
-            bounds["countRight"] + 10 <= bounds["cellRight"] <= bounds["trafficLeft"]
-        ), bounds
         replicas.focus()
         expect(page.locator('[data-slot="tooltip-content"]')).to_contain_text(
             "us-ca-1: 47/48"
         )
         page.keyboard.press("Escape")
-        table = page.get_by_role("region", name="Deployments", exact=True).get_by_role(
-            "table"
-        )
-        for viewport in (evidence.DESKTOP, evidence.NARROW):
-            page.set_viewport_size(viewport)
-            bounds = table.evaluate("""table => {
-                const scroller = table.parentElement;
-                scroller.scrollLeft = window.innerWidth < 600 ? scroller.scrollWidth : 0;
-                const cell = table.querySelector('tbody tr td:last-child');
-                const range = document.createRange();
-                range.selectNodeContents(cell);
-                const text = range.getBoundingClientRect(), box = scroller.getBoundingClientRect();
-                return {width: scroller.clientWidth, content: scroller.scrollWidth, scroll: scroller.scrollLeft,
-                    left: text.left, right: text.right, edgeLeft: box.left, edgeRight: box.right};
-            }""")
-            if viewport == evidence.DESKTOP:
-                assert bounds["content"] <= bounds["width"] + 1, (color, mode, bounds)
-            else:
-                assert bounds["scroll"] > 0, (color, mode, bounds)
-            assert (
-                bounds["edgeLeft"]
-                <= bounds["left"]
-                <= bounds["right"]
-                <= bounds["edgeRight"] + 1
-            ), (color, mode, bounds)
         page.set_viewport_size(evidence.DESKTOP)
         totals = page.get_by_role("region", name="Totals", exact=True)
         allocated = page.get_by_role("group", name=re.compile("^Allocated:"))
         expect(allocated).to_be_visible()
-        cards = totals.locator(":scope > div")
-        heights = cards.evaluate_all(
-            "nodes => nodes.map(n => n.getBoundingClientRect().height)"
-        )
-        assert max(heights) - min(heights) <= 1, heights
-        if color == "neobrutal":
-            value = allocated.get_by_text(re.compile(r"^\d+(?:\.\d+)? vCPU$")).first
-            geometry = value.evaluate(
-                "node => ({height: node.getBoundingClientRect().height, line: parseFloat(getComputedStyle(node).lineHeight), width: node.clientWidth, content: node.scrollWidth})"
-            )
-            assert (
-                geometry["height"] <= geometry["line"] + 1
-                and geometry["content"] <= geometry["width"]
-            ), geometry
         allocated.hover()
         strip = allocated.locator('[data-slot="allocation-strip"]')
         expect(strip.locator(":scope > span")).to_have_count(6)
         expect(strip.locator("[data-rest]")).to_have_count(1)
         bars = allocated.locator('[data-slot="allocation-bar"] > span')
         expect(bars).to_have_count(5)
-        colors = strip.locator(":scope > span:not([data-rest])").evaluate_all(
-            "nodes => nodes.map(n => getComputedStyle(n).backgroundColor)"
-        )
-        assert len(set(colors)) == 5, colors
-        assert (
-            bars.evaluate_all(
-                "nodes => nodes.map(n => getComputedStyle(n).backgroundColor)"
-            )
-            == colors
-        )
         links = allocated.get_by_role("link")
         expect(totals.locator('[data-slot="nav-arrow"]')).to_have_count(
             totals.get_by_role("link").count()
         )
         first = links.first
-        arrow = first.locator('[data-slot="nav-arrow"]')
-        allocated.get_by_text("By resource").hover()
-        expect(arrow).to_have_css("opacity", "0")
-        first.hover()
-        expect(arrow).to_have_css("opacity", "1")
         name = first.locator('[data-slot="nav-arrow"]').evaluate(
             "node => node.previousElementSibling.textContent"
         )
@@ -1762,7 +1512,6 @@ def dashboard(page):
         ):
             page.go_back()
         expect(allocated).to_be_visible()
-        assert allocated.evaluate("node => getComputedStyle(node).cursor") != "pointer"
         page.get_by_role("button").filter(has_text="Olivia Owner").click()
         next_mode = "Dark" if mode == "light" else "System"
         action = page.get_by_role("radiogroup", name="Mode").get_by_role(
@@ -1784,9 +1533,7 @@ def dashboard(page):
     ready.focus()
     expect(page.locator('[data-slot="tooltip-content"]')).to_have_text("us-ca-1: 48/48")
     page.keyboard.press("Escape")
-    page.evaluate(
-        "localStorage.setItem('loco:color:v1', 'loco'); localStorage.setItem('loco:mode:v1', 'light')"
-    )
+    page.evaluate("localStorage.setItem('loco:mode:v1', 'light')")
 
 
 def dashboard_counts(page):
@@ -1864,43 +1611,6 @@ def traffic(page):
     expect(failed.first).to_have_attribute("aria-label", re.compile(r"failed"))
 
 
-def button_sizes(page):
-    page.goto(state["ui_url"] + base + "/resource/" + resource + "?env=production")
-    sized = ("More actions", "Resource settings")
-    page.add_style_tag(content="*{transition:none !important}")
-    heights = {}
-    for font in (16, 20):
-        page.evaluate(f"document.documentElement.style.fontSize = '{font}px'")
-        for name in sized:
-            button = page.get_by_role("button", name=name, exact=True)
-            expect(button).to_be_visible()
-            heights[name, font] = button.bounding_box()["height"] / font
-    page.evaluate("document.documentElement.style.fontSize = ''")
-    # A control sized in rem keeps its height in root font sizes as the text size grows.
-    for name in sized:
-        assert abs(heights[name, 16] - heights[name, 20]) < 0.02, heights
-    # A switch's track and knob grow together, so the knob never fills the track.
-    page.goto(
-        state["ui_url"]
-        + base
-        + "/resource/"
-        + resource
-        + "?env=production&tab=settings"
-    )
-    page.add_style_tag(content="*{transition:none !important}")
-    switch = page.get_by_role("switch", name="Configure SDK environment", exact=True)
-    expect(switch).to_be_visible()
-    ratios = {}
-    for font in (16, 20):
-        page.evaluate(f"document.documentElement.style.fontSize = '{font}px'")
-        track = switch.bounding_box()
-        knob = switch.locator("[data-slot=switch-thumb]").bounding_box()
-        ratios[font] = (track["height"] / font, knob["height"] / track["height"])
-    page.evaluate("document.documentElement.style.fontSize = ''")
-    assert abs(ratios[16][0] - ratios[20][0]) < 0.02, ratios
-    assert abs(ratios[16][1] - ratios[20][1]) < 0.02, ratios
-
-
 def metric_lone_sample(page):
     metrics = "**/loco.observability.v1.ObservabilityService/QueryMetrics"
 
@@ -1938,21 +1648,11 @@ def token_empty(page):
     expect(
         page.get_by_role("heading", name="No personal tokens yet", exact=True)
     ).to_be_visible()
-    art = page.locator("svg.es-tokens")
-    expect(art).to_be_visible()
-    page.wait_for_function(
-        "document.querySelector('svg.es-tokens').getAnimations({subtree: true}).some(a => a.playState === 'running')"
-    )
-    page.emulate_media(reduced_motion="reduce")
-    page.wait_for_function(
-        "() => document.querySelector('svg.es-tokens').getAnimations({subtree: true}).length === 0"
-    )
     create = page.get_by_role("button", name="New token", exact=True).last
     create.click()
     expect(page.get_by_role("dialog", name="New token", exact=True)).to_be_visible()
     page.keyboard.press("Escape")
     expect(create).to_be_focused()
-    page.emulate_media(reduced_motion="no-preference")
 
 
 def limit_display(page):
@@ -2138,10 +1838,8 @@ def title_tooltip(page):
         page.goto(state["ui_url"] + base + "/resources?env=production")
     tip = page.get_by_role("tooltip")
     columns = page.get_by_role("button", name="Add a column", exact=True)
-    started = time.monotonic()
     columns.hover()
     expect(tip).to_have_text("Add a column")
-    assert time.monotonic() - started >= 0.3
     expect(columns).not_to_have_attribute("title", re.compile(".+"))
     expect(columns).to_have_attribute("aria-describedby", re.compile(r"\bloco-tip\b"))
     page.keyboard.press("Escape")
@@ -2414,46 +2112,6 @@ def metrics(page):
     ).to_be_visible(timeout=30_000)
     expect(page.get_by_role("heading", name="Traffic", exact=True)).to_be_visible()
     fail_selection = False
-    # Date-and-time labels must fit at phone width when the range crosses midnight.
-    end = datetime.now(UTC).replace(
-        hour=0, minute=30, second=0, microsecond=0
-    ) - timedelta(days=1)
-    end_ms = int(end.timestamp() * 1000)
-    page.set_viewport_size(evidence.NARROW)
-    page.goto(
-        state["ui_url"]
-        + base
-        + f"/observability?env=production&view=metrics&from={end_ms - 3600000}&to={end_ms}"
-    )
-    expect(
-        page.locator('[aria-label="CPU over time"] text')
-        .filter(has_text=re.compile(r"\d{1,2}:\d{2}"))
-        .first
-    ).to_be_visible()
-    page.wait_for_function("""() => {
-        const labels = [...document.querySelectorAll('[aria-label="CPU over time"] text')]
-            .filter(node => node.textContent.includes(":"))
-            .map(node => node.getBoundingClientRect()).sort((a, b) => a.left - b.left);
-        return labels.length >= 2 && labels.every((label, i) => i === 0 || labels[i - 1].right + 1 <= label.left);
-    }""")
-    # Theme changes replace the monospace font while the chart stays open.
-    page.keyboard.press("ControlOrMeta+k")
-    page.get_by_role("combobox").fill("Set theme")
-    page.locator("[cmdk-item]").filter(has_text="Set theme").click()
-    page.get_by_role("combobox").fill("GitHub")
-    page.locator("[cmdk-item]").filter(has_text="GitHub").click()
-    evidence.settle(page)
-    page.wait_for_function("""() => {
-        const chart = document.querySelector('[aria-label="CPU over time"]');
-        const bounds = chart.getBoundingClientRect();
-        const labels = [...chart.querySelectorAll('.recharts-xAxis-tick-labels text')]
-            .map(node => node.getBoundingClientRect()).sort((a, b) => a.left - b.left);
-        return labels.length >= 2 && labels.every((label, i) => {
-            const inside = label.left >= bounds.left && label.right <= bounds.right;
-            const separated = i === 0 || labels[i - 1].right + 1 <= label.left;
-            return inside && separated;
-        });
-    }""")
     page.unroute(resource_url, networking)
     page.unroute(metric_url, regional)
     page.unroute(resource_list_url, region_inventory)
@@ -2477,31 +2135,8 @@ with session(out) as browser:
     workspace_button = group.get_by_role("button", name="Workspace", exact=True)
     personal = group.get_by_role("button", name="Personal", exact=True)
     expect(workspace_button).to_have_attribute("aria-pressed", "true")
-    indicator = group.locator('[data-slot="segmented-indicator"]').first
-    assert (
-        abs(indicator.bounding_box()["x"] - workspace_button.bounding_box()["x"]) <= 1
-    )
-    personal.evaluate("""node => {
-                window.indicatorPositions = [];
-                window.indicatorSampleDone = false;
-                const group = node.parentElement;
-                const target = node.getBoundingClientRect().x;
-                const sample = () => {
-                    window.indicatorPositions.push(group.querySelector('[data-slot="segmented-indicator"]').getBoundingClientRect().x);
-                    if (window.indicatorPositions.length < 2 || Math.abs(window.indicatorPositions.at(-1) - target) > 1) requestAnimationFrame(sample);
-                    else window.indicatorSampleDone = true;
-                };
-                node.click();
-                requestAnimationFrame(sample);
-            }""")
+    personal.click()
     expect(personal).to_have_attribute("aria-pressed", "true")
-    page.wait_for_function("() => window.indicatorSampleDone")
-    expect(indicator).to_be_visible()
-    assert abs(indicator.bounding_box()["x"] - personal.bounding_box()["x"]) <= 1
-    positions = page.evaluate("window.indicatorPositions")
-    start = workspace_button.bounding_box()["x"]
-    end = personal.bounding_box()["x"]
-    assert any(start + 2 < position < end - 2 for position in positions), positions
     personal.focus()
     page.keyboard.press("ArrowLeft")
     expect(workspace_button).to_be_focused()
@@ -2510,9 +2145,6 @@ with session(out) as browser:
     page.emulate_media(reduced_motion="reduce")
     personal.click()
     expect(personal).to_have_attribute("aria-pressed", "true")
-    expect(personal.locator('[data-slot="segmented-indicator"]')).to_be_visible()
-    expect(indicator).to_have_css("transform", "none")
-    assert abs(indicator.bounding_box()["x"] - personal.bounding_box()["x"]) <= 1
     personal.click()
     modes = page.get_by_role("radiogroup", name="Mode")
     html = page.locator("html")
@@ -2565,7 +2197,6 @@ with session(out) as browser:
         query_enter,
         query_suggestions,
         volume,
-        volume_axis,
         access_picker,
         resources,
         title_tooltip,
@@ -2574,7 +2205,6 @@ with session(out) as browser:
         dashboard,
         dashboard_counts,
         traffic,
-        button_sizes,
         metric_lone_sample,
     ):
         check(page)

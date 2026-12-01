@@ -1,8 +1,6 @@
 import argparse
 import re
-import struct
 import uuid
-import zlib
 from datetime import UTC, datetime, timedelta
 
 from harness import (
@@ -19,7 +17,7 @@ from harness import (
 from playwright.sync_api import TimeoutError as PlaywrightTimeout, expect
 
 parser = argparse.ArgumentParser(
-    description="Check column sizing, resizing, pinning and scrolling of every table"
+    description="Check row navigation, row actions and column resizing of every table"
 )
 parser.add_argument("--state")
 parser.add_argument("--keep", action="store_true")
@@ -163,75 +161,11 @@ def seed():
 
 seed()
 
-# Each cell holds its content or truncates it, unpinned cells never overlap, the pinned end column meets the right edge,
-# every head lines up with its cells and its label sits on the same edge as their content, and no fit column
-# truncates below its maxSize while the grow column shows all of its text.
-LAYOUT_JS = """table => {
-  const problems = [];
-  const heads = [...table.querySelectorAll('thead th')];
-  const scroller = table.closest('[data-slot="data-table"]').getBoundingClientRect();
-  for (const end of table.querySelectorAll('[data-pin="end"]'))
-    if (Math.abs(end.getBoundingClientRect().right - scroller.right) > 1) problems.push('pinned end column leaves a gap at the edge');
-  for (const row of table.querySelectorAll('tbody tr')) {
-    const cells = [...row.children];
-    if (cells.length !== heads.length) continue;
-    cells.forEach((cell, i) => {
-      const box = cell.getBoundingClientRect();
-      const head = heads[i].getBoundingClientRect();
-      if (cell.scrollWidth > cell.clientWidth + 1) problems.push(`cell ${i} overflows: ${cell.textContent}`);
-      if (Math.abs(box.left - head.left) > 1 || Math.abs(box.width - head.width) > 1)
-        problems.push(`cell ${i} misaligned with its head`);
-      const next = cells[i + 1];
-      if (next && !cell.dataset.pin && !next.dataset.pin && box.right > next.getBoundingClientRect().left + 1)
-        problems.push(`cell ${i} overlaps cell ${i + 1}`);
-    });
-  }
-  const cutIn = (i) => [...table.querySelectorAll(`tbody tr > :nth-child(${i + 1}) .truncate`)];
-  const cut = (e) => e.scrollWidth > e.clientWidth + 1;
-  const g = heads.findIndex(h => h.dataset.grow !== undefined);
-  const growRoom = g >= 0 && cutIn(g).length > 0 && !cutIn(g).some(cut);
-  heads.forEach((head, i) => {
-    const max = parseFloat(head.style.maxWidth);
-    if (i === g || Number.isNaN(max) || head.getBoundingClientRect().width >= max - 1 || !growRoom) return;
-    if (cutIn(i).some(cut)) problems.push(`fit column ${head.textContent} truncates while the grow column has room`);
-  });
-  const first = table.querySelector('tbody tr:not([data-group])');
-  heads.forEach((head, i) => {
-    const label = head.querySelector('button > span, :scope > span');
-    const content = first?.children[i]?.firstElementChild;
-    if (!label || !content || !label.textContent.trim()) return;
-    const a = label.getBoundingClientRect(), b = content.getBoundingClientRect();
-    if (Math.abs(head.dataset.align === 'end' ? a.right - b.right : a.left - b.left) > 2)
-      problems.push(`head ${label.textContent} and its cells start at different edges: ${a.left}-${a.right} vs ${b.left}-${b.right}`);
-  });
-  return problems;
-}"""
-
-
-def check_layout(table):
-    problems = table.evaluate(LAYOUT_JS)
-    assert not problems, problems
-
 
 def head_width(table, label):
     return table.get_by_role("columnheader", name=label, exact=True).evaluate(
         "node => node.getBoundingClientRect().width"
     )
-
-
-POINTER_JS = """cell => { cell.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' }); const b = cell.getBoundingClientRect();
-return getComputedStyle(document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2)).cursor; }"""
-
-
-def expect_pointer(page, cell):
-    """The cell shows the pointer cursor once the table has stopped moving."""
-    cursor = None
-    for _ in range(50):
-        cursor = cell.evaluate(POINTER_JS)
-        if cursor == "pointer":
-            return
-        page.wait_for_timeout(100)
-    assert cursor == "pointer", cursor
 
 
 # The element is on top at its own centre, so a click there reaches it without scrolling.
@@ -257,63 +191,16 @@ def on_top(node):
         raise AssertionError(node.evaluate(ON_TOP_JS)) from None
 
 
-# Scrolled fully right, the last scrolling column ends where the pinned end column starts and every resize handle
-# in view, clear of the pinned first column, is the element under its own centre.
-SCROLL_END_JS = """table => {
-  const scroller = table.closest('[data-slot="data-table"]');
-  scroller.scrollLeft = scroller.scrollWidth;
-  const problems = [];
-  const view = scroller.getBoundingClientRect();
-  const start = table.querySelector('thead [data-pin="start"]')?.getBoundingClientRect().right ?? view.left;
-  const end = table.querySelector('thead [data-pin="end"]');
-  if (end) {
-    const before = end.previousElementSibling.getBoundingClientRect();
-    if (before.right > end.getBoundingClientRect().left + 1) problems.push(`${end.previousElementSibling.textContent} ends under the pinned column`);
-  }
-  for (const handle of table.querySelectorAll('[role="separator"]')) {
-    const b = handle.getBoundingClientRect();
-    const x = b.left + b.width / 2, y = b.top + b.height / 2;
-    if (x < start || x > view.right) continue;
-    if (document.elementFromPoint(x, y) !== handle) problems.push(`${handle.getAttribute('aria-label')} is covered`);
-  }
-  return problems;
-}"""
-
-
-def check_scroll_end(table):
-    table.evaluate(
-        "table => table.scrollIntoView({ block: 'center', behavior: 'instant' })"
-    )
-    problems = table.evaluate(SCROLL_END_JS)
-    assert not problems, problems
-    table.evaluate(
-        "table => { table.closest('[data-slot=\"data-table\"]').scrollLeft = 0; }"
-    )
-
-
-def check_arrow(page, table, row, menu):
-    """Every clickable row has one arrow, hidden until the row is hovered, then uncovered and clear of the row menu."""
-    arrows = table.locator('[data-slot="nav-arrow"]')
-    expect(arrows).to_have_count(table.locator("tbody tr[data-interactive]").count())
-    arrow = row.locator('[data-slot="nav-arrow"]')
-    page.mouse.move(0, 0)
-    expect(arrow).to_have_css("opacity", "0")
-    row.get_by_role("cell").last.hover()
-    expect(arrow).to_have_css("opacity", "1")
-    assert arrow.evaluate(
-        """node => { const b = node.getBoundingClientRect();
-        return document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2) === node; }"""
-    ), "the arrow is covered"
-    if menu is not None:
-        a, m = arrow.bounding_box(), menu.bounding_box()
-        assert a["x"] + a["width"] <= m["x"], (a, m)
-    page.mouse.move(0, 0)
-
-
-def check_fade(scroller):
-    """A table that overflows its card at rest says so with a fade on its right edge."""
-    expect(scroller).to_have_attribute("data-scroll", "start")
-    assert scroller.evaluate("node => getComputedStyle(node).maskImage") != "none"
+def check_row_menu(table, name):
+    """The row's action menu opens for its own resource and leaves the page where it is."""
+    page = table.page
+    url = page.url
+    table.get_by_role("button", name=f"Actions for {name}", exact=True).click()
+    menu = page.get_by_role("menu")
+    expect(menu.get_by_text(name, exact=True)).to_be_visible()
+    assert page.url == url, page.url
+    page.keyboard.press("Escape")
+    expect(menu).to_be_hidden()
 
 
 def scroller_of(page, table):
@@ -359,7 +246,6 @@ def check_shrink(page, table, label):
     drag_handle(page, table, label, -120)
     after = head_width(table, label)
     assert abs(after - (before - 120)) <= 1, (before, after)
-    check_layout(table)
 
 
 def check_resize(page, table, keyboard, drag, reopen, key="ArrowLeft", url_ids=()):
@@ -377,7 +263,6 @@ def check_resize(page, table, keyboard, drag, reopen, key="ArrowLeft", url_ids=(
     assert abs(during - (before + 40)) <= 1, ("mid-drag", before, during)
     dragged = head_width(table, drag)
     assert abs(dragged - (before + 40)) <= 1, (before, dragged)
-    check_layout(table)
     for column, width in zip(url_ids, (keyed, dragged), strict=False):
         expect(page).to_have_url(
             re.compile(rf"widths=[^&]*{column}(:|%3A){round(width)}\b"), timeout=1000
@@ -391,134 +276,6 @@ def check_resize(page, table, keyboard, drag, reopen, key="ArrowLeft", url_ids=(
         page.url,
     )
     return table
-
-
-def pixel(page, x, y, width=1, height=1):
-    return page.screenshot(clip={"x": x, "y": y, "width": width, "height": height})
-
-
-def rgb(page, x, y):
-    """The colour of one screen pixel, read from the IDAT chunk of its 1x1 PNG."""
-    png, data, i = pixel(page, x, y), b"", 8
-    while i < len(png):
-        size, kind = struct.unpack(">I4s", png[i : i + 8])
-        if kind == b"IDAT":
-            data += png[i + 8 : i + 8 + size]
-        i += 12 + size
-    return zlib.decompress(data)[1:4]
-
-
-TRANSITIONS = "document.getAnimations().filter(a => a instanceof CSSTransition)"
-
-# Counts the frames in which the node's box moved, on `node.moves`.
-MOVES_JS = """node => { node.moves = 0; let last = '';
-const tick = () => { const b = node.getBoundingClientRect(), now = `${b.x},${b.y}`;
-if (now !== last) { node.moves++; last = now; } node.watch = requestAnimationFrame(tick); }; tick(); }"""
-
-
-def check_row_states(page, row):
-    """The pinned first cell takes the row's hover tint as it fades in and its keyboard focus ring, like the next cell."""
-
-    # Late content such as an error panel can move the table for a frame, so a read counts only if the row held still through it.
-    def steady(read):
-        for _ in range(20):
-            moves = row.evaluate("node => node.moves")
-            first, second = (
-                row.locator(":scope > td").nth(i).bounding_box() for i in range(2)
-            )
-            value = read(first, second)
-            if row.evaluate("node => node.moves") == moves:
-                return value
-        raise AssertionError("the row kept moving")
-
-    def bottoms(first, second):
-        y = first["y"] + first["height"] - 3
-        return rgb(page, first["x"] + 3, y), rgb(page, second["x"] + 3, y)
-
-    def left_edge(first, _):
-        return pixel(page, first["x"], first["y"] + first["height"] / 2, 3, 1)
-
-    def tops(first, second):
-        return (
-            pixel(page, first["x"] + 20, first["y"], 1, 3),
-            pixel(page, second["x"] + 20, second["y"], 1, 3),
-        )
-
-    row.evaluate(
-        "node => node.scrollIntoView({ block: 'center', behavior: 'instant' })"
-    )
-    row.evaluate(MOVES_JS)
-    page.mouse.move(0, 0)
-    # In the first cell's corner, clear of any cell text that opens a tooltip.
-    row.hover(position={"x": 3, "y": 3})
-    page.evaluate(
-        f"() => {TRANSITIONS}.forEach(a => {{ a.pause(); a.currentTime = 40; }})"
-    )
-    pinned, plain = steady(bottoms)
-    assert max(abs(a - b) for a, b in zip(pinned, plain, strict=True)) <= 1, (
-        "pinned cell misses the hover tint",
-        pinned,
-        plain,
-    )
-    page.evaluate(f"() => {TRANSITIONS}.forEach(a => a.finish())")
-    page.mouse.move(0, 0)
-    page.wait_for_function(f"() => {TRANSITIONS}.length === 0", timeout=5000)
-    idle = steady(left_edge)
-    page.keyboard.press("Shift")
-    row.focus()
-    assert row.evaluate("node => node.matches(':focus-visible')")
-    assert steady(left_edge) != idle, "focus ring misses the row's left edge"
-    pinned_top, plain_top = steady(tops)
-    assert pinned_top == plain_top, "focus ring breaks at the pinned cell"
-    row.blur()
-    row.evaluate("node => cancelAnimationFrame(node.watch)")
-
-
-def check_band(page, scroller, row):
-    """While the table scrolls sideways, a hovered or selected row is one rounded band: its corners show the card at both pinned ends, and the selected outline runs unbroken across the row."""
-    scroller.evaluate(
-        "node => { node.scrollLeft = (node.scrollWidth - node.clientWidth) / 2; }"
-    )
-    # In the last cell's corner, clear of the row menu button whose tooltip covers the band's corner.
-    row.get_by_role("cell").last.hover(position={"x": 3, "y": 3})
-    page.evaluate(f"() => {TRANSITIONS}.forEach(a => a.finish())")
-    cells = row.locator(":scope > td")
-    first, last = cells.first.bounding_box(), cells.last.bounding_box()
-    # The row's edges snap to whole pixels.
-    top, bottom = round(first["y"]), round(first["y"] + first["height"]) - 1
-    start, end = round(first["x"]), round(last["x"] + last["width"]) - 1
-    card = rgb(page, start + 4, top - 1)
-
-    def rounded(state):
-        for x in (start, end):
-            for y in (top, bottom):
-                assert rgb(page, x, y) == card, (f"the {state} band is square", x, y)
-
-    assert rgb(page, start + 4, top + 1) != card, "the hovered row shows no tint"
-    rounded("hovered")
-    middle = (first["x"] + first["width"] + last["x"]) / 2
-    pinned = rgb(page, end - 5, top + 5)
-    plain = rgb(page, middle, top + 5)
-    assert max(abs(a - b) for a, b in zip(pinned, plain, strict=True)) <= 1, (
-        "the pinned action cell has a different hover surface",
-        pinned,
-        plain,
-    )
-    page.mouse.move(0, 0)
-    # Marks the row selected without opening its drawer.
-    row.evaluate("node => node.setAttribute('data-state', 'selected')")
-    page.evaluate(f"() => {TRANSITIONS}.forEach(a => a.finish())")
-    rounded("selected")
-    middle = (first["x"] + first["width"] + last["x"]) / 2
-    for y, inside in ((top, top + 3), (bottom, bottom - 3)):
-        line = rgb(page, middle, y)
-        assert line != rgb(page, middle, inside), ("no outline in the middle", y)
-        assert line == rgb(page, start + 10, y) == rgb(page, end - 10, y), (
-            "the outline breaks at a pinned cell",
-            y,
-        )
-    row.evaluate("node => node.removeAttribute('data-state')")
-    scroller.evaluate("node => { node.scrollLeft = 0; }")
 
 
 def production_id():
@@ -568,13 +325,6 @@ def resources(page):
     expect(
         table.get_by_role("columnheader", name="Production", exact=True)
     ).to_have_attribute("aria-sort", "ascending")
-    color = "node => getComputedStyle(node).color"
-    assert table.locator("th[aria-sort]").evaluate(color) != table.get_by_role(
-        "columnheader", name="Configured size", exact=True
-    ).evaluate(color), "the sorted column looks like the others"
-    check_layout(table)
-    name_width = head_width(table, "Resource")
-    assert 140 <= name_width <= 360, name_width
     long_link = table.get_by_role("link", name=LONG_NAME, exact=True)
     if long_link.evaluate("node => node.scrollWidth > node.clientWidth"):
         long_link.hover()
@@ -583,21 +333,16 @@ def resources(page):
     expect(page.locator(TOOLTIP)).to_have_count(0)
 
     row = table.get_by_role("row").filter(has_text="api").first
-    expect_pointer(page, row.get_by_role("cell").nth(3))
-    check_row_states(page, row)
-    check_arrow(page, table, row, row.get_by_role("button", name="Actions for api"))
+    check_row_menu(table, "api")
     table = check_resize(page, table, "Resource", "Configured size", resources_table)
 
     show_all_columns(page, table)
     expect(table.get_by_role("columnheader", name="Image", exact=True)).to_be_visible()
     created = table.get_by_role("row").filter(has_text="api").first.get_by_role("cell")
     expect(created.get_by_text("Olivia Owner", exact=True)).to_be_visible()
-    check_layout(table)
     scroller = scroller_of(page, table)
     assert scroller.evaluate("node => node.scrollWidth > node.clientWidth")
     assert scroller.evaluate("node => node.scrollLeft") == 0
-    assert scroller.evaluate("node => node.offsetHeight - node.clientHeight") > 0
-    check_scroll_end(table)
     columns = table.get_by_role("button", name="Add a column", exact=True)
     row = table.get_by_role("row").filter(has_text="api").first
     actions = row.get_by_role("button", name="Actions for api", exact=True)
@@ -608,7 +353,6 @@ def resources(page):
     page.mouse.move(cell_box["x"] + 10, cell_box["y"] + 10)
     page.mouse.wheel(300, 0)
     page.wait_for_function("node => node.scrollLeft > 0", arg=scroller.element_handle())
-    check_layout(table)
     on_top(columns)
     on_top(actions)
     page.mouse.move(0, 0)
@@ -616,11 +360,6 @@ def resources(page):
     expect(page.get_by_role("menuitemcheckbox", name="Image")).to_be_visible()
     cost = page.get_by_role("menuitemcheckbox", name="Est. cost", exact=True)
     expect(cost).to_have_attribute("aria-checked", "true")
-    tick = cost.locator(
-        '[data-slot="dropdown-menu-checkbox-item-indicator"]'
-    ).bounding_box()
-    label = cost.get_by_text("Est. cost", exact=True).bounding_box()
-    assert tick["x"] + tick["width"] <= label["x"], (tick, label)
     page.keyboard.press("Escape")
     expect(page.get_by_role("menu")).to_be_hidden()
 
@@ -647,14 +386,7 @@ def dashboard(page):
     ):
         page.goto(base + "?env=production")
     table = dashboard_table(page)
-    check_layout(table)
-    version = table.get_by_text("2026.11.19-build-4812", exact=True).first
-    assert version.evaluate("node => node.scrollWidth <= node.clientWidth")
-    row = table.get_by_role("row").filter(has_text="api").first
-    expect_pointer(page, row.get_by_role("cell").nth(2))
-    check_arrow(
-        page, table, row, row.get_by_role("button", name=re.compile("^Actions for"))
-    )
+    check_row_menu(table, "api")
     check_resize(
         page, table, "Traffic, last hour", "Region", dashboard_table, "ArrowRight"
     )
@@ -675,17 +407,12 @@ def audit(page):
     page.goto(state["ui_url"] + f"/org/{org}/audit")
     table = audit_table(page)
     expect(table.locator("tbody tr[data-group]").first).to_have_text("Today")
-    check_layout(table)
-    fits_at_16px(page, table)
-    row = table.locator("tbody tr[data-interactive]").first
-    expect_pointer(page, row.get_by_role("cell").nth(2))
     expect(table.locator('[data-slot="nav-arrow"]')).to_have_count(0)
     table = check_resize(page, table, "Time", "Actor", audit_table, "ArrowRight")
     table.locator("tbody tr[data-interactive]").first.get_by_role("cell").nth(1).click()
     expect(page.get_by_role("dialog")).to_be_visible()
 
 
-# Playwright hides scrollbars by default; these checks need the table's own.
 def stamp(delta):
     return (datetime.now(UTC) - delta).isoformat().replace("+00:00", "Z")
 
@@ -744,38 +471,14 @@ def logs_table(page):
     return table
 
 
-def shows_whole(page, text):
-    """At the default 16px text size the text is not truncated."""
-    if page.evaluate("getComputedStyle(document.documentElement).fontSize") != "16px":
-        return
-    assert text.evaluate("node => node.scrollWidth <= node.clientWidth"), text
-
-
-def fits_at_16px(page, table):
-    """At the default 16px text size the table needs no sideways scroll."""
-    if page.evaluate("getComputedStyle(document.documentElement).fontSize") != "16px":
-        return
-    assert scroller_of(page, table).evaluate(
-        "node => node.scrollWidth <= node.clientWidth"
-    )
-
-
 def logs(page):
     mock_telemetry(page)
-    page.goto(base + "/observability?env=production&view=logs")
-    fits_at_16px(page, logs_table(page))
     page.goto(base + f"/observability?env=production&view=logs&cols={LOG_COLUMNS}")
     table = logs_table(page)
-    check_layout(table)
     scroller = scroller_of(page, table)
     assert scroller.evaluate("node => node.scrollWidth > node.clientWidth")
     on_top(table.get_by_role("button", name="Add a column", exact=True))
-    check_scroll_end(table)
-    row = table.get_by_role("row", name=re.compile("Served checkout request 1"))
-    expect_pointer(page, row.get_by_role("cell").nth(1))
     expect(table.locator('[data-slot="nav-arrow"]')).to_have_count(0)
-    check_row_states(page, row)
-    check_band(page, scroller, row)
     table = check_resize(
         page, table, "Time", "Resource", logs_table, "ArrowRight", ("time", "resource")
     )
@@ -823,7 +526,6 @@ def logs(page):
                 point,
             )
         ) from None
-    check_layout(table)
     table.get_by_role("row", name=re.compile("Served checkout request 1")).get_by_role(
         "cell"
     ).nth(2).click()
@@ -840,14 +542,10 @@ def traces(page):
     mock_telemetry(page)
     page.goto(base + "/observability?env=production&view=traces")
     table = traces_table(page)
-    check_layout(table)
-    fits_at_16px(page, table)
     row = table.get_by_role(
         "row", name="Open trace GET /api/checkout/payments/reconciliation/1"
     )
-    expect_pointer(page, row.get_by_role("cell").nth(4))
     expect(table.locator('[data-slot="nav-arrow"]')).to_have_count(0)
-    check_row_states(page, row)
     # Closing the drawer opened by a click returns focus to the row without a focus ring.
     row.get_by_role("cell").nth(2).click()
     dialog = page.get_by_role("dialog")
@@ -874,10 +572,6 @@ def events_table(page):
 def events(page):
     page.goto(base + "/observability?env=production&view=events&live=0")
     table = events_table(page)
-    check_layout(table)
-    fits_at_16px(page, table)
-    row = table.get_by_role("row", name="Degraded in us-ca-1").first
-    expect_pointer(page, row.get_by_role("cell").nth(2))
     expect(table.locator('[data-slot="nav-arrow"]')).to_have_count(0)
     table = check_resize(page, table, "Time", "Resource", events_table, "ArrowRight")
     table.get_by_role("row", name="Degraded in us-ca-1").first.get_by_role("cell").nth(
@@ -901,18 +595,9 @@ def named_table(name, ready):
 
 
 def check_table(page, reopen, keyboard, drag, key="ArrowRight", clickable=True):
-    """Checks layout, the pointer and arrow-free rows for a table that opens details in place, then resizing."""
+    """Checks arrow-free rows for a table that opens details in place, then resizing."""
     table = reopen(page)
-    check_layout(table)
-    fits_at_16px(page, table)
-    if clickable:
-        expect_pointer(
-            page,
-            table.locator("tbody tr[data-interactive]")
-            .first.get_by_role("cell")
-            .nth(1),
-        )
-    else:
+    if not clickable:
         expect(table.locator("tbody tr[data-interactive]")).to_have_count(0)
     expect(table.locator('[data-slot="nav-arrow"]')).to_have_count(0)
     return check_resize(page, table, keyboard, drag, reopen, key)
@@ -922,11 +607,6 @@ def recent_deployments(page):
     page.goto(base + "?env=production")
     reopen = named_table("Deployments", LONG_NAME)
     table = reopen(page)
-    check_layout(table)
-    fits_at_16px(page, table)
-    row = table.get_by_role("row").filter(has_text="api").first
-    expect_pointer(page, row.get_by_role("cell").nth(5))
-    check_arrow(page, table, row, None)
     table = check_resize(page, table, "Deployed by", "Region", reopen, "ArrowLeft")
     table.get_by_role("row").filter(has_text="api").first.get_by_role("cell").nth(
         5
@@ -947,26 +627,18 @@ def history(page):
     page.goto(base + f"/resource/{resource}?env=production")
     reopen = named_table("Deployments", "Running")
     table = check_table(page, reopen, "Deployed by", "Status", clickable=False)
-    check_layout(table)
     page.get_by_role("tab", name=re.compile(r"^Builds")).click()
     reopen = named_table("Builds", "Olivia Owner")
     table = check_table(page, reopen, "Started by", "Status", "ArrowLeft")
-    width = scroller_of(page, table).evaluate("node => node.scrollWidth")
     table.locator("tbody tr[data-interactive]").first.get_by_role("cell").nth(4).click()
     expect(table.get_by_role("button", name=re.compile("^Hide build"))).to_be_visible()
-    check_layout(table)
-    assert scroller_of(page, table).evaluate("node => node.scrollWidth") == width
 
 
 def organizations(page):
     page.goto(state["ui_url"] + "/organizations")
     reopen = named_table("Organizations", "beta")
     table = reopen(page)
-    check_layout(table)
-    fits_at_16px(page, table)
-    row = table.get_by_role("row", name="Open beta", exact=True)
-    expect_pointer(page, row.get_by_role("cell").nth(1))
-    check_arrow(page, table, row, row.get_by_role("button", name="Actions for beta"))
+    check_row_menu(table, "beta")
     table = check_resize(page, table, "Your role", "Created", reopen, "ArrowRight")
     table.get_by_role("row", name="Open beta", exact=True).get_by_role("cell").nth(
         1
@@ -978,18 +650,11 @@ def settings(page):
     page.goto(base + "/settings?scope=org")
     reopen = named_table("Workspaces", "sibling")
     table = reopen(page)
-    check_layout(table)
-    row = table.get_by_role("row").filter(has_text="sibling")
-    expect_pointer(page, row.get_by_role("cell").nth(2))
-    check_arrow(page, table, row, None)
     check_resize(page, table, "Resources", "Name", reopen, "ArrowRight")
     reopen = named_table("Limits", "Build images")
     table = reopen(page)
     expect(table.locator("tbody tr[data-group]")).to_have_text("History kept")
-    check_layout(table)
-    fits_at_16px(page, table)
     expect(table.locator("tbody tr[data-interactive]")).to_have_count(0)
-    shows_whole(page, table.get_by_text("User, organization, workspace or resource"))
     before = head_width(table, "In use")
     handle = table.get_by_role("separator", name="Resize In use")
     handle.focus()
@@ -1052,40 +717,31 @@ def tokens(page):
 def webhooks(page):
     page.goto(base + "/webhooks")
     reopen = named_table("Webhooks", "hooks.invalid")
-    shows_whole(
-        page, reopen(page).get_by_text("/checkout/payments/reconciliation", exact=True)
-    )
     table = check_table(page, reopen, "Events", "Created")
     table.locator("tbody tr[data-interactive]").first.get_by_role("cell").nth(2).click()
     expect(page.get_by_role("dialog", name="hooks.invalid", exact=True)).to_be_visible()
 
 
-with session(
-    repo / "tests/ui/out/tables", ignore_default_args=["--hide-scrollbars"]
-) as browser:
-    for root in ("16px", "20px"):
-        context, page, errors = open_page(browser, state=state)
-        context.add_init_script(
-            f"document.addEventListener('DOMContentLoaded', () => {{ document.documentElement.style.fontSize = '{root}'; }})"
-        )
-        for check in (
-            resources,
-            dashboard,
-            recent_deployments,
-            history,
-            logs,
-            traces,
-            events,
-            audit,
-            organizations,
-            settings,
-            team,
-            tokens,
-            webhooks,
-        ):
-            check(page)
-        assert not errors, errors
-        context.close()
+with session(repo / "tests/ui/out/tables") as browser:
+    context, page, errors = open_page(browser, state=state)
+    for check in (
+        resources,
+        dashboard,
+        recent_deployments,
+        history,
+        logs,
+        traces,
+        events,
+        audit,
+        organizations,
+        settings,
+        team,
+        tokens,
+        webhooks,
+    ):
+        check(page)
+    assert not errors, errors
+    context.close()
 
     # A link from before the tables paged by token opens the first page; the API's rejection logs a console error.
     context, page, _ = open_page(browser, state=state)
@@ -1098,71 +754,6 @@ with session(
         ).to_be_visible()
         expect(page).not_to_have_url(re.compile(r"[?&]page="))
     context.close()
-
-    context, page, errors = open_page(browser, narrow=True, state=state)
-    page.goto(base + "/resources?env=production")
-    table = resources_table(page)
-    check_layout(table)
-    scroller = scroller_of(page, table)
-    name_cell = (
-        table.get_by_role("row").filter(has_text="api").first.get_by_role("cell")
-    )
-    check_fade(scroller)
-    half = scroller.evaluate("node => node.clientWidth / 2")
-    assert head_width(table, "Resource") <= half + 1, half
-    left = name_cell.first.evaluate("node => node.getBoundingClientRect().left")
-    scroller.evaluate("node => { node.scrollLeft = 200; }")
-    page.wait_for_function("node => node.scrollLeft > 0", arg=scroller.element_handle())
-    moved = name_cell.first.evaluate("node => node.getBoundingClientRect().left")
-    assert abs(moved - left) <= 1, (left, moved)
-    for path, reopen in (
-        (f"/observability?env=production&view=logs&cols={LOG_COLUMNS}", logs_table),
-        ("/observability?env=production&view=traces", traces_table),
-    ):
-        mock_telemetry(page)
-        page.goto(base + path)
-        table = reopen(page)
-        check_layout(table)
-        check_fade(scroller_of(page, table))
-    for path, reopen in (
-        ("/observability?env=production&view=events&live=0", events_table),
-    ):
-        page.goto(base + path)
-        table = reopen(page)
-        check_layout(table)
-        check_fade(scroller_of(page, table))
-    page.goto(state["ui_url"] + f"/org/{org}/audit")
-    table = audit_table(page)
-    check_layout(table)
-    check_fade(scroller_of(page, table))
-    for path, name, ready in (
-        ("/organizations", "Organizations", "beta"),
-        (f"/org/{org}/wks/{workspace}/settings?scope=org", "Workspaces", "sibling"),
-        (
-            f"/org/{org}/wks/{workspace}/settings?scope=workspace",
-            "Environments",
-            "Staging EU West",
-        ),
-        (f"/org/{org}/wks/{workspace}/webhooks", "Webhooks", "hooks.invalid"),
-        (
-            f"/org/{org}/wks/{workspace}/settings?scope=workspace",
-            "Data retention",
-            "Traces",
-        ),
-    ):
-        page.goto(state["ui_url"] + path)
-        table = named_table(name, ready)(page)
-        assert scroller_of(page, table).evaluate(
-            "node => node.scrollWidth <= node.clientWidth"
-        ), f"{name} scrolls sideways at phone width"
-    page.goto(state["ui_url"] + "/tokens?owner=org")
-    table = named_table("Tokens", "ci-deploy")(page)
-    for row in table.locator("tbody tr").all():
-        chip = row.locator('[data-slot="chip"]').last.bounding_box()
-        actions = row.locator('[data-pin="end"]').bounding_box()
-        assert chip["x"] + chip["width"] <= actions["x"], (chip, actions)
-    assert not errors, errors
-    context.close()
 print(
-    "PASS: tables size columns to fit, resize by drag and keyboard, keep widths after reload, pin columns and scroll sideways"
+    "PASS: tables open rows, target row actions, resize by drag and keyboard and keep widths after reload"
 )

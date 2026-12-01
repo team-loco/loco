@@ -19,6 +19,7 @@ state = load_state(
 out = Path(args.out)
 out.mkdir(parents=True, exist_ok=True)
 slug, resource, base = seed_settings_resource(state, "rename")
+zoomed_slug, zoomed_resource, zoomed_base = seed_settings_resource(state, "zoomed")
 taken, _, _ = seed_settings_resource(state, "taken")
 sql(state, f"UPDATE resources SET name='Taken Name' WHERE slug='{taken}';")
 label = "Renamed Shop"
@@ -68,6 +69,35 @@ with session(out) as browser:
         state, f"SELECT slug || '|' || name FROM resources WHERE id='{resource}';"
     )
     assert stored == f"{slug}|{label}", stored
+    assert not errors, errors
+    context.close()
+
+    # At phone width with larger text, Save is reachable by scrolling and saves the edit.
+    context, page, errors = open_page(browser, state=state, narrow=True)
+    page.goto(zoomed_base + "?env=production&tab=settings")
+    page.evaluate("document.documentElement.style.fontSize = '24px'")
+    name_input = page.locator("#set-general").get_by_role(
+        "textbox", name="Name", exact=True
+    )
+    expect(name_input).to_have_value(zoomed_slug)
+    zoomed_label = "Zoomed Shop"
+    name_input.fill(zoomed_label)
+    save = page.get_by_role("button", name="Save", exact=True)
+    expect(save).to_be_enabled()
+    save.scroll_into_view_if_needed()
+    expect(save).to_be_in_viewport()
+    with expect_rpc(
+        page,
+        "UpdateResource",
+        lambda body: (
+            body.get("resourceId") == zoomed_resource
+            and body.get("name") == zoomed_label
+        ),
+    ) as saved:
+        save.click()
+    assert saved.value.ok, saved.value.text()
+    expect(page.get_by_text(f"Saved {zoomed_label}", exact=True)).to_be_visible()
+    expect(page.get_by_role("heading", level=1)).to_have_text(zoomed_label)
     assert not errors, errors
     context.close()
     browser.close()
