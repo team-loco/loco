@@ -30,7 +30,7 @@ state = load_state(
 workspace = state["workspaces"]["acme/shared"]
 org = state["orgs"]["acme"]["id"]
 suffix = uuid.uuid4().hex[:6]
-sql(state, "UPDATE clusters SET is_active=false;")
+sql(state, "UPDATE clusters SET is_active=false WHERE name LIKE 'evidence-%';")
 for region in ("us-ca-1", "us-va-1"):
     evidence.seed_cluster(
         state,
