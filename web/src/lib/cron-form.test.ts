@@ -29,8 +29,11 @@ describe("cronSettingsErrors", () => {
 	});
 
 	test("names each field that is wrong", () => {
-		const errors = cronSettingsErrors({ ...valid, regions: [], retries: "9", timeoutSeconds: "0" }, limits);
-		expect(Object.keys(errors).toSorted()).toEqual(["regions", "retries", "timeoutSeconds"]);
+		const errors = cronSettingsErrors(
+			{ ...valid, schedule: "", regions: [], retries: "9", timeoutSeconds: "0" },
+			limits,
+		);
+		expect(Object.keys(errors).toSorted()).toEqual(["regions", "retries", "schedule", "timeoutSeconds"]);
 	});
 
 	test("uses the installation's limits", () => {

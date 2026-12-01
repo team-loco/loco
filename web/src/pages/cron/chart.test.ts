@@ -131,21 +131,21 @@ describe("chartSlots", () => {
 	});
 
 	test("gives every bucket a column and puts each bar in its own", () => {
-		const slots = chartSlots([mark(2, "ok", 3000)], 4, 5000);
+		const slots = chartSlots([mark(2, "ok", 3000)], 4);
 		expect(slots.map((s) => s.mark?.id)).toEqual([undefined, undefined, "r2", undefined]);
-		expect(slots[2]?.barMs).toBe(3000);
-		expect(slots[0]?.barMs).toBeUndefined();
+		expect(slots[2]?.ms).toBe(3000);
+		expect(slots[0]?.ms).toBeUndefined();
 	});
 
-	test("draws a missed run as a short stub", () => {
-		expect(chartSlots([mark(0, "missed", 0)], 1, 100_000)[0]?.barMs).toBe(3000);
+	test("gives a missed run no height of its own", () => {
+		expect(chartSlots([mark(0, "missed", 0)], 1)[0]?.ms).toBe(0);
 	});
 });
 
 describe("timeTicks", () => {
 	test("labels whole four-hour steps of a day, each in the bucket it falls in", () => {
-		const now = Date.UTC(2026, 0, 14, 13, 0);
-		const ticks = timeTicks(now, "24h");
+		const start = Date.UTC(2026, 0, 13, 13, 0);
+		const ticks = timeTicks(start, "24h");
 		expect(ticks.map((t) => new Date(t.atMs).getUTCHours())).toEqual([16, 20, 0, 4, 8, 12]);
 		expect(ticks.map((t) => t.index)).toEqual([12, 28, 44, 60, 76, 92]);
 	});

@@ -434,7 +434,6 @@ export function CronPage({
 								startMs={startMs}
 								selectedRunId={runId}
 								firstRun={nextLabel}
-								nowMs={nowMs}
 								onOpenRun={(id) => void setParams({ run: id })}
 							/>
 						</>

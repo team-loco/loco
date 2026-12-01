@@ -5,7 +5,7 @@ import { Input } from "@/components/design/Input";
 import { ToggleGroup, ToggleGroupItem } from "@/components/design/ToggleGroup";
 import { TIME_ZONES, describeSchedule } from "@/lib/cron";
 import { buildSchedule, parseSchedule, SCHEDULE_PRESETS, type ScheduleParts } from "@/lib/cron-schedule";
-import type { CronSettings } from "@/lib/cron-form";
+import type { CronSettings, CronSettingsErrors } from "@/lib/cron-form";
 import { formatDateTime } from "@/lib/time";
 import { useCronTimePreferences } from "./useCronTime";
 
@@ -17,6 +17,7 @@ const NON_DIGITS_RE = /\D/g;
 /** The schedule of a cron job as a preset with its values, or an expression, and a preview of what it means. */
 export function CronScheduleEditor({
 	value,
+	errors,
 	disabled,
 	saved,
 	nextMs,
@@ -24,6 +25,7 @@ export function CronScheduleEditor({
 	onChange,
 }: {
 	value: Pick<CronSettings, "schedule" | "timeZone">;
+	errors: CronSettingsErrors;
 	disabled: boolean;
 	/** The schedule and time zone the job runs now, which the upcoming times belong to. */
 	saved: Pick<CronSettings, "schedule" | "timeZone">;
@@ -41,7 +43,7 @@ export function CronScheduleEditor({
 		const schedule = buildSchedule(next);
 		if (schedule !== undefined) onChange({ schedule });
 	};
-	const words = describeSchedule(value.schedule);
+	const words = errors.schedule === undefined ? describeSchedule(value.schedule) : "";
 	const unchanged = value.schedule.trim() === saved.schedule.trim() && zone === (saved.timeZone || "UTC");
 	return (
 		<div className="flex flex-col gap-4">
@@ -64,13 +66,14 @@ export function CronScheduleEditor({
 			</ToggleGroup>
 			<div className="grid grid-cols-[repeat(auto-fit,minmax(min(240px,100%),1fr))] gap-x-[18px] gap-y-3.5">
 				{parts.preset === "every" && (
-					<Field label="Every">
+					<Field label="Every" error={errors.schedule}>
 						<span className="flex items-center gap-2 text-[13px]">
 							<Input
 								value={parts.every}
 								inputMode="numeric"
 								className="w-20 font-mono"
 								disabled={disabled}
+								aria-invalid={errors.schedule !== undefined}
 								onChange={(e) => {
 									update({ every: e.target.value.replace(NON_DIGITS_RE, "") });
 								}}
@@ -80,12 +83,13 @@ export function CronScheduleEditor({
 					</Field>
 				)}
 				{parts.preset === "hourly" && (
-					<Field label="At minute">
+					<Field label="At minute" error={errors.schedule}>
 						<Input
 							value={parts.minute}
 							inputMode="numeric"
 							className="w-20 font-mono"
 							disabled={disabled}
+							aria-invalid={errors.schedule !== undefined}
 							onChange={(e) => {
 								update({ minute: e.target.value.replace(NON_DIGITS_RE, "") });
 							}}
@@ -114,12 +118,13 @@ export function CronScheduleEditor({
 					</div>
 				)}
 				{(parts.preset === "daily" || parts.preset === "weekly") && (
-					<Field label="At">
+					<Field label="At" error={errors.schedule}>
 						<Input
 							type="time"
 							value={parts.time}
 							className="w-36 font-mono"
 							disabled={disabled}
+							aria-invalid={errors.schedule !== undefined}
 							onChange={(e) => {
 								if (e.target.value !== "") update({ time: e.target.value });
 							}}
@@ -127,7 +132,11 @@ export function CronScheduleEditor({
 					</Field>
 				)}
 				{parts.preset === "custom" && (
-					<Field label="Cron expression" hint="Five fields: minute, hour, day of month, month, day of week.">
+					<Field
+						label="Cron expression"
+						hint="Five fields: minute, hour, day of month, month, day of week."
+						error={errors.schedule}
+					>
 						<Input
 							value={value.schedule}
 							className="font-mono"
@@ -135,6 +144,7 @@ export function CronScheduleEditor({
 							autoComplete="off"
 							spellCheck={false}
 							disabled={disabled}
+							aria-invalid={errors.schedule !== undefined}
 							onChange={(e) => {
 								onChange({ schedule: e.target.value });
 							}}

@@ -175,13 +175,13 @@ export function durationAxis(maxMs: number): { ticks: number[]; maxMs: number } 
 
 const TICK_STEP_MS: Record<RangeValue, number> = { "24h": 4 * HOUR_MS, "7d": DAY_MS, "30d": 5 * DAY_MS };
 
-/** Where the time axis is labelled: whole steps inside the range, away from both edges, as the bucket each falls in. */
-export function timeTicks(nowMs: number, range: RangeValue): { atMs: number; index: number }[] {
+/** Where the time axis is labelled: whole steps inside the window that starts at startMs, away from both edges, as the bucket each falls in. */
+export function timeTicks(startMs: number, range: RangeValue): { atMs: number; index: number }[] {
 	const rangeMs = RANGES.find((r) => r.value === range)?.ms ?? DAY_MS;
 	const step = TICK_STEP_MS[range];
-	const from = nowMs - rangeMs;
+	const from = startMs;
 	const ticks: { atMs: number; index: number }[] = [];
-	for (let t = Math.ceil(from / step) * step; t <= nowMs; t += step) {
+	for (let t = Math.ceil(from / step) * step; t <= from + rangeMs; t += step) {
 		const at = (t - from) / rangeMs;
 		if (at > 0.04 && at < 0.96) ticks.push({ atMs: t, index: Math.floor(at * BUCKETS[range]) });
 	}
@@ -192,20 +192,16 @@ export function timeTicks(nowMs: number, range: RangeValue): { atMs: number; ind
 export interface ChartSlot {
 	index: number;
 	mark: RunMark | undefined;
-	/** The bar's height in milliseconds; a missed run has no duration and draws a short stub. */
-	barMs: number | undefined;
+	/** The bar's height in milliseconds; a missed run has none and draws the shortest bar. */
+	ms: number | undefined;
 }
 
-const MISSED_STUB_SHARE = 0.03;
-
 /** Every bucket of the window as a column, in order, so each bar keeps its place and width. */
-export function chartSlots(marks: readonly RunMark[], bucketCount: number, axisMaxMs: number): ChartSlot[] {
+export function chartSlots(marks: readonly RunMark[], bucketCount: number): ChartSlot[] {
 	const byIndex = new Map(marks.map((m) => [m.index, m]));
 	return Array.from({ length: bucketCount }, (_, index) => {
 		const mark = byIndex.get(index);
-		const barMs =
-			mark === undefined ? undefined : mark.kind === "missed" ? axisMaxMs * MISSED_STUB_SHARE : mark.durationMs;
-		return { index, mark, barMs };
+		return { index, mark, ms: mark === undefined ? undefined : mark.kind === "missed" ? 0 : mark.durationMs };
 	});
 }
 

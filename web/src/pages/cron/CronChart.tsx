@@ -113,7 +113,6 @@ export function CronChart({
 	startMs,
 	selectedRunId,
 	firstRun,
-	nowMs,
 	onOpenRun,
 }: {
 	activity: CronActivity | undefined;
@@ -127,7 +126,6 @@ export function CronChart({
 	selectedRunId: string | null;
 	/** When the next run starts, for the empty state; empty when unknown. */
 	firstRun: string;
-	nowMs: number;
 	onOpenRun: (runId: string) => void;
 }) {
 	const pref = useCronTimePreferences();
@@ -136,9 +134,9 @@ export function CronChart({
 	const marks = bucketMarks(activity?.buckets ?? [], bucketCount, startMs, rangeMs);
 	const stats = runStats(activity?.stats);
 	const axis = durationAxis(Math.max(0, ...marks.map((m) => m.durationMs)));
-	const slots = chartSlots(marks, bucketCount, axis.maxMs);
+	const slots = chartSlots(marks, bucketCount);
 	const selectedSlot = slots.find((s) => s.mark?.id === selectedRunId);
-	const timeAxis = timeTicks(nowMs, range);
+	const timeAxis = timeTicks(startMs, range);
 	const timeLabels = new Map(
 		timeAxis.map((t) => [t.index, range === "24h" ? formatHourMinute(t.atMs, pref) : formatMonthDay(t.atMs, pref)]),
 	);
@@ -213,11 +211,20 @@ export function CronChart({
 				<ChartContainer
 					config={{}}
 					role="group"
+					data-slot="cron-chart"
 					aria-label={`Run durations, last ${range}`}
-					className="aspect-auto w-full [&_.recharts-bar-rectangle]:cursor-pointer [&_.recharts-bar-rectangle:hover]:opacity-70"
+					className="aspect-auto w-full [&_.recharts-wrapper]:cursor-pointer [&_.recharts-bar-rectangle:hover]:opacity-70"
 					style={{ height: PLOT_HEIGHT + X_AXIS_HEIGHT }}
 				>
-					<BarChart data={slots} margin={{ top: 8, right: 0, bottom: 0, left: 0 }} barCategoryGap="30%">
+					<BarChart
+						data={slots}
+						onClick={(state) => {
+							const mark = slots[Number(state.activeTooltipIndex)]?.mark;
+							if (mark !== undefined) onOpenRun(mark.id);
+						}}
+						margin={{ top: 8, right: 0, bottom: 0, left: 0 }}
+						barCategoryGap="30%"
+					>
 						<CartesianGrid vertical={false} stroke="var(--line)" strokeDasharray="3 3" />
 						<XAxis
 							dataKey="index"
@@ -243,16 +250,12 @@ export function CronChart({
 						)}
 						<ChartTooltip cursor={false} content={<RunTooltip pref={pref} />} />
 						<Bar
-							dataKey="barMs"
+							dataKey="ms"
 							shape={<RunBar selectedRunId={selectedRunId} />}
 							radius={2}
 							minPointSize={MIN_BAR_PX}
 							isAnimationActive={false}
-							onClick={(_, index) => {
-								const mark = slots[index]?.mark;
-								if (mark !== undefined) onOpenRun(mark.id);
-							}}
-						></Bar>
+						/>
 					</BarChart>
 				</ChartContainer>
 				<div className="flex flex-wrap items-center gap-4 text-[12.5px] text-fg2">
