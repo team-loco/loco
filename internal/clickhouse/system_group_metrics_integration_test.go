@@ -364,3 +364,71 @@ func TestInstallationMinimumKeepsTheLongestDisconnectedCluster(t *testing.T) {
 		t.Fatalf("groups = %v, want %d kept groups and the rest", got, top)
 	}
 }
+
+// insertSystemHistograms writes system-tenant delta histograms with bounds 0.1 and 1 covering the
+// minute before at, with a copy under a workspace that installation queries must not read.
+func (f *queryFixture) insertSystemHistograms(t *testing.T, metric string, at time.Time, pods map[[2]string][]uint64) {
+	t.Helper()
+	for pod, counts := range pods {
+		for _, workspaceID := range []string{systemtenant.WorkspaceID, testWorkspaceID} {
+			attrs := map[string]string{
+				workspaceAttributeKey: workspaceID,
+				componentAttribute:    apiComponent,
+				clusterAttribute:      pod[0],
+				podAttribute:          pod[1],
+				nodeAttribute:         nodeA,
+				retentionAttributeKey: strconv.Itoa(testRetentionDays),
+			}
+			stored := counts
+			if workspaceID != systemtenant.WorkspaceID {
+				stored = []uint64{0, 0, 1000}
+			}
+			var total uint64
+			for _, count := range stored {
+				total += count
+			}
+			err := f.conn.Exec(
+				t.Context(),
+				"INSERT INTO otel_metrics_histogram (ResourceAttributes, ServiceName, MetricName, StartTimeUnix, "+
+					"TimeUnix, Count, BucketCounts, ExplicitBounds, AggregationTemporality) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1)",
+				attrs, apiComponent, metric, at.Add(-time.Minute), at, total, stored, []float64{0.1, 1},
+			)
+			if err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+}
+
+func TestInstallationHistogramsSplitByGroupAndKeepTopGroups(t *testing.T) {
+	f := newQueryFixture(t)
+	const metric = "rpc.server.call.duration"
+	at := f.start.Add(time.Minute)
+	f.insertSystemHistograms(t, metric, at, map[[2]string][]uint64{
+		{clusterA, podA}:    {30, 0, 1},
+		{clusterA, "web-x"}: {20, 0, 0},
+		{clusterB, podB}:    {0, 0, 10},
+		{clusterC, podC}:    {2, 2, 0},
+	})
+	cluster, pod := observabilityv1.MetricGroup_METRIC_GROUP_CLUSTER, observabilityv1.MetricGroup_METRIC_GROUP_POD
+	// a's median interpolates inside its first bucket, b's lies past the last bound, c's ends its first bucket.
+	assertPodValues(t, f.groupValues(t, metric, "p50", cluster, 0, f.start, at),
+		map[string]float64{clusterA: 0.1 * 25.5 / 50, clusterB: 1, clusterC: 0.1})
+	assertPodValues(t, f.groupValues(t, metric, "p99", cluster, 0, f.start, at),
+		map[string]float64{clusterA: 1, clusterB: 1, clusterC: 0.1 + 0.9*(3.96-2)/2})
+	// Percentiles rank by observations and fold no rest: a has 51, b 10 and c 4.
+	assertPodValues(t, f.groupValues(t, metric, "p50", cluster, 2, f.start, at),
+		map[string]float64{clusterA: 0.1 * 25.5 / 50, clusterB: 1})
+	assertPodValues(t, f.groupValues(t, metric, "p50", pod, 0, f.start, at), map[string]float64{
+		clusterA + "/" + podA:    0.1 * 15.5 / 30,
+		clusterA + "/" + "web-x": 0.05,
+		clusterB + "/" + podB:    1,
+		clusterC + "/" + podC:    0.1,
+	})
+	// Rates count observations and sum the groups past the top into the rest.
+	assertPodValues(t, f.groupValues(t, metric, rateAggregation, pod, 2, f.start, at), map[string]float64{
+		clusterA + "/" + podA:    31.0 / 60,
+		clusterA + "/" + "web-x": 20.0 / 60,
+		restGroup:                14.0 / 60,
+	})
+}
