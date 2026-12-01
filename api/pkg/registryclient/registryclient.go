@@ -4,23 +4,19 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"math"
 	"net/http"
 	"net/url"
 	"time"
 
 	"github.com/google/go-containerregistry/pkg/authn"
 	"github.com/google/go-containerregistry/pkg/name"
-	v1 "github.com/google/go-containerregistry/pkg/v1"
 	"github.com/google/go-containerregistry/pkg/v1/remote"
 	"github.com/google/go-containerregistry/pkg/v1/remote/transport"
 	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 	"go.opentelemetry.io/otel/attribute"
 
-	"github.com/team-loco/loco/api/pkg/imageresolver"
 	"github.com/team-loco/loco/api/pkg/registrytoken"
 	"github.com/team-loco/loco/api/pkg/tracing"
-	"github.com/team-loco/loco/internal/workloadplatform"
 )
 
 const (
@@ -260,24 +256,18 @@ func (c *Client) TagDigest(ctx context.Context, path, tag string) (_ string, err
 	return desc.Digest.String(), nil
 }
 
-func (c *Client) ImageConfig(
-	ctx context.Context,
-	path, digest string,
-	platform workloadplatform.Platform,
-) (v1.Config, error) {
-	ctx, cancel := context.WithTimeout(ctx, c.timeout)
-	defer cancel()
+func (c *Client) Manifest(ctx context.Context, path, digest string) (*remote.Descriptor, error) {
 	repo, err := c.repository(path)
 	if err != nil {
-		return v1.Config{}, err
+		return nil, err
 	}
 	opts, err := c.options(ctx, repositoryAccess(path, registrytoken.ActionPull))
 	if err != nil {
-		return v1.Config{}, err
+		return nil, err
 	}
 	desc, err := remote.Get(repo.Digest(digest), opts...)
 	if err != nil {
-		return v1.Config{}, fmt.Errorf("read build image: %w", err)
+		return nil, fmt.Errorf("read build image: %w", err)
 	}
-	return imageresolver.Inspect(desc, math.MaxInt64, platform)
+	return desc, nil
 }

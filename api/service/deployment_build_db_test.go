@@ -69,12 +69,30 @@ func TestDeploymentWaitsForBuild(t *testing.T) {
 			}
 			status := buildStatus(buildID, agentv1.BuildPhase_BUILD_PHASE_SUCCEEDED)
 			status.ImageDigest = testImageDigest
-			if err := f.agentServer().
-				recordBuildStatus(f.ctx, f.clusterID, uuid.MustParse(buildID), status); err != nil {
+			agent := f.agentServer()
+			agent.resolver = &fakeResolver{
+				digest:     testDigest,
+				entrypoint: []string{"/built/start"},
+				cmd:        []string{"serve"},
+			}
+			if err := agent.recordBuildStatus(f.ctx, f.clusterID, uuid.MustParse(buildID), status); err != nil {
 				t.Fatal(err)
 			}
 			if got := f.deploymentStatus(t, id); got != genDb.DeploymentStatusDeploying {
 				t.Fatalf("status=%s", got)
+			}
+			row, err := f.queries.GetDeploymentByID(f.ctx, id)
+			if err != nil {
+				t.Fatal(err)
+			}
+			snapshot, err := converter.DeserializeDeploymentSpec(row.Spec, genDb.ResourceTypeService)
+			if err != nil {
+				t.Fatal(err)
+			}
+			source := snapshot.GetService().GetBuild()
+			if !slices.Equal(source.GetEntrypoint(), []string{"/built/start"}) ||
+				!slices.Equal(source.GetCmd(), []string{"serve"}) {
+				t.Fatalf("finished build defaults = %v", source)
 			}
 			p := f.placement(t, f.clusterID)
 			if p.DeploymentID == nil || *p.DeploymentID != id {

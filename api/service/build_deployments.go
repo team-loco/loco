@@ -11,7 +11,9 @@ import (
 	"github.com/team-loco/loco/api/pkg/converter"
 	"github.com/team-loco/loco/api/pkg/servicedefaults"
 	agentv1 "github.com/team-loco/loco/gen/go/loco/agent/v1"
+	"github.com/team-loco/loco/internal/workloadplatform"
 	loco "github.com/team-loco/loco/k8sapi/v1alpha1"
+	"google.golang.org/protobuf/encoding/protojson"
 )
 
 // FinishBuildDeployments records failed or canceled builds.
@@ -25,7 +27,7 @@ func FinishBuildDeployments(ctx context.Context, qtx *genDb.Queries, buildID uui
 		qtx,
 		build,
 		[]activityEntry{finishedBuildActivity(build)},
-		servicedefaults.Defaults{},
+		servicedefaults.Defaults{}, nil,
 	)
 }
 
@@ -70,6 +72,7 @@ func updateBuildingDeployments(
 	build genDb.Build,
 	entries []activityEntry,
 	defaults servicedefaults.Defaults,
+	resolver ImageResolver,
 ) error {
 	deployments, err := qtx.ListBuildingDeployments(ctx, build.ID.String())
 	if err != nil {
@@ -92,7 +95,7 @@ func updateBuildingDeployments(
 			genDb.BuildStatusCanceled:  genDb.PlacementStatusCanceled,
 		}[build.Status]
 		if build.Status == genDb.BuildStatusSucceeded {
-			if err := placeBuiltDeployment(ctx, qtx, deployment, placements, build, defaults); err != nil {
+			if err := placeBuiltDeployment(ctx, qtx, deployment, placements, build, defaults, resolver); err != nil {
 				return err
 			}
 		}
@@ -164,6 +167,7 @@ func placeBuiltDeployment(
 	placements []genDb.DeploymentPlacement,
 	build genDb.Build,
 	defaults servicedefaults.Defaults,
+	resolver ImageResolver,
 ) error {
 	resource, err := qtx.GetResourceByID(ctx, deployment.ResourceID)
 	if err != nil {
@@ -178,7 +182,11 @@ func placeBuiltDeployment(
 		return err
 	}
 	image := buildImage(build)
-	deploymentBuild(spec).Image = image
+	source := deploymentBuild(spec)
+	source.Image = image
+	if err := resolveBuildDefaults(ctx, resolver, source, workloadplatform.Platform(build.Platform)); err != nil {
+		return err
+	}
 	for _, placement := range placements {
 		if placement.Status != genDb.PlacementStatusPending {
 			continue
@@ -191,5 +199,9 @@ func placeBuiltDeployment(
 			return err
 		}
 	}
-	return qtx.SetDeploymentBuildImage(ctx, genDb.SetDeploymentBuildImageParams{ID: deployment.ID, Image: image})
+	encoded, encodeErr := protojson.Marshal(source)
+	if encodeErr != nil {
+		return fmt.Errorf("encode build source: %w", encodeErr)
+	}
+	return qtx.SetDeploymentBuildSource(ctx, genDb.SetDeploymentBuildSourceParams{ID: deployment.ID, Build: encoded})
 }

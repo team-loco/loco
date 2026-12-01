@@ -65,7 +65,6 @@ func (f *deployFixture) deploymentServer() *DeploymentServer {
 		f.queries,
 		nil,
 		"",
-		nil,
 		testServiceDefaults(),
 		testClusterSilentAfter,
 		testMaxPlacementBytes,

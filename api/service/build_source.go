@@ -51,6 +51,11 @@ var (
 
 type ImageResolver interface {
 	Resolve(ctx context.Context, ref name.Reference) (imageresolver.Result, error)
+	ResolveBuild(
+		ctx context.Context,
+		ref name.Reference,
+		platform workloadplatform.Platform,
+	) (imageresolver.Result, error)
 }
 
 func pinBuildSource(
@@ -69,7 +74,7 @@ func pinBuildSource(
 	sourceType := src.GetType()
 	switch sourceType {
 	case buildSourceTypeDockerfile:
-		return pinDockerfileBuild(ctx, builds, resourceID, src, platform)
+		return pinDockerfileBuild(ctx, builds, resolver, resourceID, src, platform)
 	case buildSourceTypeImage:
 		return pinPublicImage(ctx, resolver, registryHost, src)
 	default:
@@ -82,6 +87,7 @@ func pinBuildSource(
 func pinDockerfileBuild(
 	ctx context.Context,
 	builds genDb.Querier,
+	resolver ImageResolver,
 	resourceID uuid.UUID,
 	src *deploymentv1.BuildSource,
 	platform workloadplatform.Platform,
@@ -107,11 +113,13 @@ func pinDockerfileBuild(
 		return nil, errBuildImageMismatch
 	}
 	buildIDStr := build.ID.String()
-	return &deploymentv1.BuildSource{
-		Type:    buildSourceTypeDockerfile,
-		Image:   image,
-		BuildId: &buildIDStr,
-	}, nil
+	pinned := &deploymentv1.BuildSource{Type: buildSourceTypeDockerfile, Image: image, BuildId: &buildIDStr}
+	if build.ImageDigest != nil {
+		if err := resolveBuildDefaults(ctx, resolver, pinned, workloadplatform.Platform(build.Platform)); err != nil {
+			return nil, err
+		}
+	}
+	return pinned, nil
 }
 
 func loadResourceBuild(
@@ -150,7 +158,12 @@ func loadResourceBuild(
 	return build, nil
 }
 
-func lockPinnedBuildImage(ctx context.Context, qtx *genDb.Queries, pinned *deploymentv1.BuildSource) error {
+func lockPinnedBuildImage(
+	ctx context.Context,
+	qtx *genDb.Queries,
+	resolver ImageResolver,
+	pinned *deploymentv1.BuildSource,
+) error {
 	rawBuildID := pinned.GetBuildId()
 	if rawBuildID == "" {
 		return nil
@@ -169,7 +182,13 @@ func lockPinnedBuildImage(ctx context.Context, qtx *genDb.Queries, pinned *deplo
 	if build.Status == genDb.BuildStatusFailed || build.Status == genDb.BuildStatusCanceled {
 		return errBuildNotSucceeded
 	}
-	pinned.Image = buildImage(build)
+	image := buildImage(build)
+	if pinned.GetImage() != image {
+		pinned.Image = image
+		if build.ImageDigest != nil {
+			return resolveBuildDefaults(ctx, resolver, pinned, workloadplatform.Platform(build.Platform))
+		}
+	}
 	return nil
 }
 
@@ -193,7 +212,12 @@ func pinPublicImage(
 	if err != nil {
 		return nil, err
 	}
-	return &deploymentv1.BuildSource{Type: buildSourceTypeImage, Image: resolved.GetImage()}, nil
+	return &deploymentv1.BuildSource{
+		Type:       buildSourceTypeImage,
+		Image:      resolved.GetImage(),
+		Entrypoint: resolved.GetEntrypoint(),
+		Cmd:        resolved.GetCmd(),
+	}, nil
 }
 
 func resolvePublicImage(
@@ -280,4 +304,22 @@ func imageResolutionFailure(image string, err error) (message, reason string) {
 		}
 	}
 	return fmt.Sprintf("Could not resolve image %q. The registry may be unavailable; try again.", image), ""
+}
+
+func resolveBuildDefaults(
+	ctx context.Context,
+	resolver ImageResolver,
+	source *deploymentv1.BuildSource,
+	platform workloadplatform.Platform,
+) error {
+	ref, err := name.ParseReference(source.GetImage())
+	if err != nil {
+		return fmt.Errorf("parse build image: %w", err)
+	}
+	defaults, err := resolver.ResolveBuild(ctx, ref, platform)
+	if err != nil {
+		return fmt.Errorf("resolve build defaults: %w", err)
+	}
+	source.Entrypoint, source.Cmd = defaults.Entrypoint, defaults.Cmd
+	return nil
 }

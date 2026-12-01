@@ -1,6 +1,8 @@
-import type { ResolveImageResponse } from "@gen/loco/deployment/v1/deployment_pb";
+import type { BuildSource } from "@gen/loco/deployment/v1/deployment_pb";
 import { Field } from "./Field";
 import { Textarea } from "./Textarea";
+
+export type CommandDefaults = Pick<BuildSource, "entrypoint" | "cmd">;
 
 export interface CommandValue {
 	command: string;
@@ -16,12 +18,13 @@ export function CommandFields({
 	onChange,
 }: {
 	value: CommandValue;
-	defaults?: Pick<ResolveImageResponse, "entrypoint" | "cmd"> | undefined;
+	defaults?: CommandDefaults | undefined;
 	errors?: Partial<Record<keyof CommandValue, string | null>>;
 	disabled?: boolean;
 	describedBy?: string | undefined;
 	onChange: (patch: Partial<CommandValue>) => void;
 }) {
+	const commandSet = value.command.trim() !== "";
 	const field = (key: keyof CommandValue, label: string, hint: string, placeholder: string) => (
 		<Field label={label} hint={hint} error={errors?.[key]}>
 			<Textarea
@@ -50,8 +53,10 @@ export function CommandFields({
 			{field(
 				"args",
 				"Arguments",
-				"One entry per line. Replaces the image CMD; empty keeps it.",
-				imageDefault(defaults?.cmd, "Uses the image's CMD"),
+				commandSet
+					? "One entry per line. Passed to the command; empty passes no arguments."
+					: "One entry per line. Replaces the image CMD; empty keeps it.",
+				commandSet ? "No arguments" : imageDefault(defaults?.cmd, "Uses the image's CMD"),
 			)}
 		</div>
 	);

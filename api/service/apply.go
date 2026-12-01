@@ -110,6 +110,8 @@ func (s *PlanServer) Apply(
 			return limitErr
 		}
 		a = newApplier(planned.env, organizationID, counts, s.defaults, s.silentAfter)
+		a.resolver = s.resolver
+		a.sources = planned.sources
 		a.partial = planned.file.Partial
 		a.live = planned.live
 		a.desired = plan.Desired
@@ -311,7 +313,7 @@ func (s *PlanServer) resolveBuilds(
 		}
 		buildID := requested[service]
 		src := &deploymentv1.BuildSource{Type: buildSourceTypeDockerfile, BuildId: &buildID}
-		pinned, err := pinDockerfileBuild(ctx, s.queries, res.ID, src, s.defaults.TargetPlatform)
+		pinned, err := pinDockerfileBuild(ctx, s.queries, s.resolver, res.ID, src, s.defaults.TargetPlatform)
 		if err != nil {
 			return nil, err
 		}

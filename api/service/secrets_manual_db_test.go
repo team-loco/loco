@@ -28,7 +28,16 @@ func TestSavingSecretsReportsTheirUsersAndRestartSendsCurrentValues(t *testing.T
 		}
 		return response
 	}
-	agent := NewAgentServer(f.pool, f.queries, nil, nil, provider, testHeartbeatInterval, testAgentConfig())
+	agent := NewAgentServer(
+		f.pool,
+		f.queries,
+		&fakeResolver{digest: testDigest},
+		nil,
+		nil,
+		provider,
+		testHeartbeatInterval,
+		testAgentConfig(),
+	)
 	response := set(map[string]string{databaseURL: stripeValue, unusedKey: "unused"})
 	if users := response.GetUsedBy(); len(users) != 1 || users[0].GetResourceId() != f.resourceID.String() ||
 		users[0].GetResourceSlug() != deployFixtureService {

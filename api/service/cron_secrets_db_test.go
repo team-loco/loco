@@ -14,7 +14,16 @@ func TestCronJobSendsTheEnvironmentsCurrentSecretValues(t *testing.T) {
 	t.Parallel()
 	f := newCronJobFixture(t)
 	provider := newTestKeyProvider(t, "k1")
-	server := NewAgentServer(f.pool, f.queries, nil, nil, provider, testHeartbeatInterval, testAgentConfig())
+	server := NewAgentServer(
+		f.pool,
+		f.queries,
+		&fakeResolver{digest: testDigest},
+		nil,
+		nil,
+		provider,
+		testHeartbeatInterval,
+		testAgentConfig(),
+	)
 	f.storeSecret(t, provider, databaseURLName, "first")
 	f.deployCron(t, &deploymentv1.CronDeploymentSpec{
 		Build: &deploymentv1.BuildSource{Type: buildSourceTypeImage, Image: testPublicImage},

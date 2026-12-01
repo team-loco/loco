@@ -321,12 +321,12 @@ WHERE spec->'build'->>'buildId' = sqlc.arg(build_id)::text
  AND status = 'building'
 ORDER BY id FOR UPDATE;
 
--- name: SetDeploymentBuildImage :exec
+-- name: SetDeploymentBuildSource :exec
 WITH placed AS (
-    UPDATE deployment_placements SET image = sqlc.arg(image)::text, placed_at = clock_timestamp(), updated_at = NOW()
+    UPDATE deployment_placements SET image = sqlc.arg(build)::jsonb->>'image', placed_at = clock_timestamp(), updated_at = NOW()
     WHERE deployment_id = sqlc.arg(id) AND status = 'pending'
 )
-UPDATE deployments SET spec = jsonb_set(spec, '{build,image}', to_jsonb(sqlc.arg(image)::text))
+UPDATE deployments SET spec = jsonb_set(spec, '{build}', sqlc.arg(build)::jsonb)
 WHERE id = sqlc.arg(id);
 
 -- name: GetDeploymentPlacement :one

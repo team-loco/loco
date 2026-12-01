@@ -33,7 +33,16 @@ func (q *hookedBuildCredential) CreateBuildRegistryCredential(
 func (f *buildFixture) tokenModeServer(queries genDb.Querier) *AgentServer {
 	config := testAgentConfig()
 	config.RegistryTokenMode = true
-	return NewAgentServer(f.pool, queries, nil, f.bucket, nil, testHeartbeatInterval, config)
+	return NewAgentServer(
+		f.pool,
+		queries,
+		&fakeResolver{digest: testDigest},
+		nil,
+		f.bucket,
+		nil,
+		testHeartbeatInterval,
+		config,
+	)
 }
 
 func (f *buildFixture) sendBuilds(t *testing.T, session *syncSession, sent *sentMessages) []*agentv1.StartBuild {

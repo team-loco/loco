@@ -49,6 +49,8 @@ resource = evidence.seed_resources(
                         "build": {
                             "type": "image",
                             "image": "registry.example.com/echo:1",
+                            "entrypoint": ["/stored/start"],
+                            "cmd": ["--name=hello world", "--port=8080"],
                         },
                         "regions": {
                             region: {
@@ -96,7 +98,12 @@ cron = call(
 cron_spec = evidence.sql_literal(
     json.dumps(
         {
-            "build": {"type": "image", "image": "registry.example.com/backup:1"},
+            "build": {
+                "type": "image",
+                "image": "registry.example.com/backup:1",
+                "entrypoint": ["/stored/start"],
+                "cmd": ["--name=hello world", "--port=8080"],
+            },
             "platform": "linux/amd64",
             "schedule": "0 3 * * *",
             "timeoutSeconds": cron_defaults["timeoutSeconds"],
@@ -138,7 +145,7 @@ with session(out) as browser:
         result = {"image": image + "@" + digest}
         if not image.endswith(":3"):
             result.update(
-                entrypoint=["/image/start"], cmd=["--name=hello world", "--port=8080"]
+                entrypoint=["/edited/start"], cmd=["--name=hello world", "--port=8080"]
             )
         route.fulfill(json=result)
 
@@ -157,6 +164,9 @@ with session(out) as browser:
         build = body["spec"]["service"]["build"]
         if "@" not in build["image"]:
             build["image"] += "@" + digest
+        if "entrypoint" not in build:
+            build["entrypoint"] = ["/edited/start"]
+            build["cmd"] = ["--name=hello world", "--port=8080"]
         # Stores the requested spec as the active snapshot; the fixture image has no registry.
         runtime = evidence.sql_literal(json.dumps(body["spec"]["service"]))
         deployment = sql(
@@ -181,12 +191,13 @@ with session(out) as browser:
     command = section.get_by_role("textbox", name="Command", exact=True)
     arguments = section.get_by_role("textbox", name="Arguments", exact=True)
     expect(command).to_have_value("")
-    expect(command).to_have_attribute("placeholder", "/image/start")
+    expect(command).to_have_attribute("placeholder", "/stored/start")
     expect(arguments).to_have_value("-text=old")
     expect(arguments).to_have_attribute(
         "placeholder", "--name=hello world\n--port=8080"
     )
     expect(page.get_by_role("button", name="Discard", exact=True)).to_have_count(0)
+    assert not image_checks, image_checks
 
     def save():
         with expect_rpc(
@@ -208,6 +219,8 @@ with session(out) as browser:
         )
 
     command.fill("/http-echo")
+    expect(arguments).to_have_attribute("placeholder", "No arguments")
+    expect(section).not_to_contain_text("Replaces the image CMD")
     arguments.fill("-listen=:8080\n\n-text=hello, world\n")
     expect(page.get_by_text("2 unsaved changes", exact=True)).to_be_visible()
     save()
@@ -257,12 +270,12 @@ with session(out) as browser:
     page.reload()
     expect(tag).to_have_value("2")
     expect(image).to_contain_text(f"Pinned to {digest}")
-    expect(command).to_have_attribute("placeholder", "/image/start")
+    expect(command).to_have_attribute("placeholder", "/edited/start")
     tag.fill("3")
     expect(command).to_have_attribute("placeholder", "Uses the image's ENTRYPOINT")
     expect(arguments).to_have_attribute("placeholder", "Uses the image's CMD")
     page.get_by_role("button", name="Discard", exact=True).click()
-    expect(command).to_have_attribute("placeholder", "/image/start")
+    expect(command).to_have_attribute("placeholder", "/edited/start")
 
     page.goto(
         state["ui_url"]
@@ -270,17 +283,20 @@ with session(out) as browser:
     )
     cron_command = page.get_by_role("textbox", name="Command", exact=True)
     cron_args = page.get_by_role("textbox", name="Arguments", exact=True)
-    expect(cron_command).to_have_attribute("placeholder", "/image/start")
+    expect(cron_command).to_have_attribute("placeholder", "/stored/start")
     expect(cron_args).to_have_attribute(
         "placeholder", "--name=hello world\n--port=8080"
     )
     expect(cron_command).to_have_value("")
     expect(cron_args).to_have_value("")
     expect(page.get_by_role("button", name="Discard", exact=True)).to_have_count(0)
+    before_edit_checks = len(image_checks)
     cron_command.fill("/custom")
     expect(cron_command).to_have_value("/custom")
+    expect(cron_args).to_have_attribute("placeholder", "No arguments")
     page.get_by_role("button", name="Discard", exact=True).click()
     expect(cron_command).to_have_value("")
+    assert len(image_checks) == before_edit_checks, image_checks
     edited_image = "registry.example.com/backup:2"
     with expect_rpc(
         page, "ResolveImage", lambda body: body.get("image") == edited_image
@@ -294,7 +310,7 @@ with session(out) as browser:
         page.get_by_role("button", name="Save", exact=True).click()
     expect(page.get_by_role("button", name="Discard", exact=True)).to_have_count(0)
     checks = [check for check in image_checks if check["image"] == edited_image]
-    assert len(checks) == 1 and checks[0]["resourceId"] == cron, checks
+    assert len(checks) == 1 and checks[0]["workspaceId"] == workspace, checks
     assert cron_sent[-1]["build"]["image"] == edited_image + "@" + digest, cron_sent
     assert "command" not in cron_sent[-1] and "args" not in cron_sent[-1], cron_sent
     assert not errors, errors

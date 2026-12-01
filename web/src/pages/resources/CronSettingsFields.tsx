@@ -1,7 +1,7 @@
 import { useId } from "react";
 import type { RegionInfo } from "@gen/loco/resource/v1/resource_pb";
 
-import { CommandFields } from "@/components/design/CommandFields";
+import { CommandFields, type CommandDefaults } from "@/components/design/CommandFields";
 import { Field } from "@/components/design/Field";
 import { Input } from "@/components/design/Input";
 import { Notice } from "@/components/design/Notice";
@@ -139,13 +139,19 @@ export function LimitFields({ value, errors, disabled = false, onChange }: Field
 /** The schedule, regions, size, command, retries and time limit of a cron job. */
 export function CronSettingsFields({
 	value,
+	defaults,
 	errors,
 	regions,
 	envName,
 	sizes,
 	disabled = false,
 	onChange,
-}: FieldsProps & { regions: readonly RegionInfo[]; envName: string; sizes: SizeOptions }) {
+}: FieldsProps & {
+	regions: readonly RegionInfo[];
+	envName: string;
+	sizes: SizeOptions;
+	defaults?: CommandDefaults | undefined;
+}) {
 	const zoneListId = useId();
 	const words = errors.schedule === undefined ? describeSchedule(value.schedule) : "";
 	return (
@@ -207,7 +213,7 @@ export function CronSettingsFields({
 				<SizeFields value={value} sizes={sizes} disabled={disabled} onChange={onChange} />
 			</DrawerSection>
 			<DrawerSection title="Command">
-				<CommandFields value={value} disabled={disabled} onChange={onChange} />
+				<CommandFields defaults={defaults} value={value} disabled={disabled} onChange={onChange} />
 			</DrawerSection>
 			<DrawerSection title="Retries and time limit">
 				<LimitFields value={value} errors={errors} disabled={disabled} onChange={onChange} />

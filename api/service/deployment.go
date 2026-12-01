@@ -13,7 +13,6 @@ import (
 	"github.com/team-loco/loco/api/events"
 
 	"connectrpc.com/connect/v2"
-	imagename "github.com/google/go-containerregistry/pkg/name"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -27,7 +26,6 @@ import (
 	"github.com/team-loco/loco/api/limits"
 	"github.com/team-loco/loco/api/pkg/converter"
 	"github.com/team-loco/loco/api/pkg/pgnotify"
-	"github.com/team-loco/loco/api/pkg/registryclient"
 	"github.com/team-loco/loco/api/pkg/servicedefaults"
 	"github.com/team-loco/loco/api/pkg/varref"
 	auditv1 "github.com/team-loco/loco/gen/go/loco/audit/v1"
@@ -191,7 +189,6 @@ type DeploymentServer struct {
 	queries        genDb.Querier
 	resolver       ImageResolver
 	registryHost   string
-	registry       *registryclient.Client
 	defaults       servicedefaults.Defaults
 	authz          *authz.Authorizer
 	silentAfter    time.Duration
@@ -205,7 +202,6 @@ func NewDeploymentServer(
 	queries genDb.Querier,
 	resolver ImageResolver,
 	registryHost string,
-	registry *registryclient.Client,
 	defaults servicedefaults.Defaults,
 	clusterSilentAfter time.Duration,
 	maxSecretBytes int32,
@@ -218,7 +214,6 @@ func NewDeploymentServer(
 		queries:        queries,
 		resolver:       resolver,
 		registryHost:   registryHost,
-		registry:       registry,
 		defaults:       defaults,
 		authz:          authz.New(queries),
 		silentAfter:    clusterSilentAfter,
@@ -231,56 +226,14 @@ func (s *DeploymentServer) ResolveImage(
 	ctx context.Context,
 	req *deploymentv1.ResolveImageRequest,
 ) (*deploymentv1.ResolveImageResponse, error) {
-	if req.GetResourceId() == "" {
-		workspaceID, err := parseID("workspace_id", req.GetWorkspaceId())
-		if err != nil {
-			return nil, err
-		}
-		if err = authorize(ctx, s.authz, actions.CreateResource, workspaceID); err != nil {
-			return nil, err
-		}
-		if req.GetBuildId() != "" {
-			return nil, errImageBuildIDSet
-		}
-		return resolvePublicImage(ctx, s.resolver, s.registryHost, req.GetImage())
-	}
-	resourceID, err := parseID("resource_id", req.GetResourceId())
+	workspaceID, err := parseID("workspace_id", req.GetWorkspaceId())
 	if err != nil {
 		return nil, err
 	}
-	if err = authorize(ctx, s.authz, actions.GetResource, resourceID); err != nil {
+	if err = authorize(ctx, s.authz, actions.CreateResource, workspaceID); err != nil {
 		return nil, err
 	}
-	if req.GetBuildId() == "" {
-		return resolvePublicImage(ctx, s.resolver, s.registryHost, req.GetImage())
-	}
-	build, err := loadResourceBuild(ctx, s.queries, resourceID, req.GetBuildId())
-	if err != nil {
-		return nil, err
-	}
-	image := buildImage(build)
-	if req.GetImage() != image {
-		return nil, errBuildImageMismatch
-	}
-	if s.registry == nil {
-		return nil, buildsUnavailable(ErrBuildsNotEnabled)
-	}
-	ref, err := imagename.NewDigest(image)
-	if err != nil {
-		return nil, fmt.Errorf("parse build image: %w", err)
-	}
-	config, err := s.registry.ImageConfig(
-		ctx,
-		ref.Context().RepositoryStr(),
-		ref.DigestStr(),
-		workloadplatform.Platform(build.Platform),
-	)
-	if err != nil {
-		return nil, fmt.Errorf("resolve build image config: %w", err)
-	}
-	return &deploymentv1.ResolveImageResponse{
-		Image: image, Entrypoint: config.Entrypoint, Cmd: config.Cmd,
-	}, nil
+	return resolvePublicImage(ctx, s.resolver, s.registryHost, req.GetImage())
 }
 
 var errSourceDeployment = rpcerr.NewCoded(
@@ -355,7 +308,7 @@ func (s *DeploymentServer) CreateDeployment(
 
 	var deploymentID uuid.UUID
 	err = withTx(ctx, s.db, func(qtx *genDb.Queries) error {
-		lockedResource, lockErr := lockDeploymentInput(ctx, qtx, resource, environmentID, input)
+		lockedResource, lockErr := lockDeploymentInput(ctx, qtx, s.resolver, resource, environmentID, input)
 		if lockErr != nil {
 			return lockErr
 		}
@@ -523,6 +476,7 @@ type deploymentInput struct {
 func lockDeploymentInput(
 	ctx context.Context,
 	qtx *genDb.Queries,
+	resolver ImageResolver,
 	resource genDb.Resource,
 	environmentID uuid.UUID,
 	input deploymentInput,
@@ -536,7 +490,7 @@ func lockDeploymentInput(
 	if err := lockResource(ctx, qtx, resource.ID); err != nil {
 		return genDb.Resource{}, err
 	}
-	if err := lockPinnedBuildImage(ctx, qtx, deploymentBuild(input.spec)); err != nil {
+	if err := lockPinnedBuildImage(ctx, qtx, resolver, deploymentBuild(input.spec)); err != nil {
 		return genDb.Resource{}, err
 	}
 	locked, err := qtx.GetResourceByID(ctx, resource.ID)

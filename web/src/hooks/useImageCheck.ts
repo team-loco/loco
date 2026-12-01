@@ -14,14 +14,8 @@ export interface ImageCheck {
 	defaults: ResolveImageResponse | undefined;
 }
 
-export function imageResolutionOptions(
-	transport: Transport,
-	workspaceId: string,
-	image: string,
-	resourceId = "",
-	buildId = "",
-) {
-	const input = { workspaceId, image: image.trim(), resourceId, buildId };
+export function imageResolutionOptions(transport: Transport, workspaceId: string, image: string) {
+	const input = { workspaceId, image: image.trim() };
 	return queryOptions({
 		queryKey: createConnectQueryKey({
 			schema: DeploymentService.method.resolveImage,
@@ -40,14 +34,8 @@ export function imageResolutionOptions(
 }
 
 /** A pending deployment owns the check even when the image field switches queries. */
-export async function resolveDraftImage(
-	client: QueryClient,
-	transport: Transport,
-	workspaceId: string,
-	image: string,
-	resourceId = "",
-) {
-	const options = imageResolutionOptions(transport, workspaceId, image, resourceId);
+export async function resolveDraftImage(client: QueryClient, transport: Transport, workspaceId: string, image: string) {
+	const options = imageResolutionOptions(transport, workspaceId, image);
 	const observer = new QueryObserver(client, options);
 	const unsubscribe = observer.subscribe(() => {});
 	try {
@@ -58,9 +46,9 @@ export async function resolveDraftImage(
 }
 
 /** Asks the registry, once the image field settles, whether the image can be pulled. */
-export function useImageCheck(workspaceId: string, image: string, resourceId = "", buildId = ""): ImageCheck {
+export function useImageCheck(workspaceId: string, image: string): ImageCheck {
 	const query = useQuery({
-		...imageResolutionOptions(useTransport(), workspaceId, image, resourceId, buildId),
+		...imageResolutionOptions(useTransport(), workspaceId, image),
 		enabled: imageError(image.trim()) === null,
 	});
 	return {

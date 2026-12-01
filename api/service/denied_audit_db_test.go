@@ -91,7 +91,7 @@ func viewerDeploymentClient(t *testing.T, f *deployFixture) (deploymentv1connect
 		validate.NewServerInterceptor(),
 	)
 	deploymentv1connect.RegisterDeploymentServiceHandler(server, NewDeploymentServer(
-		f.pool, f.queries, nil, "", nil, testServiceDefaults(), testClusterSilentAfter, testMaxPlacementBytes,
+		f.pool, f.queries, nil, "", testServiceDefaults(), testClusterSilentAfter, testMaxPlacementBytes,
 		limits.Defaults(), nil,
 	))
 	mux := http.NewServeMux()

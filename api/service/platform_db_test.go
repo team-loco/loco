@@ -30,11 +30,18 @@ func TestBuildSelectsNativeWorkerAndRetainsItsPlatform(t *testing.T) {
 		t.Fatalf("build selected %s with target %s", started.GetClusterId(), started.GetPlatform())
 	}
 	source := &deploymentv1.BuildSource{Type: buildSourceTypeDockerfile, BuildId: new(created.GetBuildId())}
-	_, err = pinDockerfileBuild(f.ctx, f.queries, f.resourceID, source, testPlatform)
+	_, err = pinDockerfileBuild(f.ctx, f.queries, &fakeResolver{digest: testDigest}, f.resourceID, source, testPlatform)
 	if connect.CodeOf(err) != connect.CodeFailedPrecondition || !strings.Contains(err.Error(), "linux/arm64") {
 		t.Fatalf("wrong-platform build deployment: %v", err)
 	}
-	if _, err := pinDockerfileBuild(f.ctx, f.queries, f.resourceID, source, "linux/arm64"); err != nil {
+	if _, err := pinDockerfileBuild(
+		f.ctx,
+		f.queries,
+		&fakeResolver{digest: testDigest},
+		f.resourceID,
+		source,
+		"linux/arm64",
+	); err != nil {
 		t.Fatal(err)
 	}
 }

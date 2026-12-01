@@ -436,17 +436,17 @@ func TestImageRetentionZeroDisablesCleanup(t *testing.T) {
 	if ac.ImageSweep.Retention != imageRetentionDisabled {
 		t.Fatalf("retention = %d, want %d", ac.ImageSweep.Retention, imageRetentionDisabled)
 	}
-	disabled, err := newImageRegistry(ac.Registry, ac.ImageSweep.Retention)
+	disabled, err := newImageRegistry(ac.Registry)
 	if err != nil {
 		t.Fatalf("new image registry: %v", err)
 	}
-	if disabled != nil {
-		t.Fatal("retention 0 created a registry client, so the image sweeper would start")
+	if disabled == nil {
+		t.Fatal("registry metadata reads need a client when image cleanup is disabled")
 	}
 
 	t.Setenv("LOCO_IMAGE_RETENTION", "1")
 	ac = newAPIConfig()
-	enabled, err := newImageRegistry(ac.Registry, ac.ImageSweep.Retention)
+	enabled, err := newImageRegistry(ac.Registry)
 	if err != nil {
 		t.Fatalf("new image registry: %v", err)
 	}
@@ -463,7 +463,7 @@ func TestTokenModeImageRegistryNeedsNoCredentials(t *testing.T) {
 	t.Setenv(registryVersionEnv, "1")
 	t.Setenv(registryServiceEnv, testRegistryService)
 	ac := newAPIConfig()
-	without, err := newImageRegistry(ac.Registry, ac.ImageSweep.Retention)
+	without, err := newImageRegistry(ac.Registry)
 	if err != nil {
 		t.Fatalf("new image registry: %v", err)
 	}
@@ -474,7 +474,7 @@ func TestTokenModeImageRegistryNeedsNoCredentials(t *testing.T) {
 	tokenConfig.TokenSource = func(context.Context, []registrytoken.Access) (string, error) {
 		return "", nil
 	}
-	registry, err := newImageRegistry(tokenConfig, ac.ImageSweep.Retention)
+	registry, err := newImageRegistry(tokenConfig)
 	if err != nil {
 		t.Fatalf("new image registry: %v", err)
 	}

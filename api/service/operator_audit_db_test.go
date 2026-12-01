@@ -422,7 +422,6 @@ func TestDeploymentAuditPreservesAuthorityAcrossSecretReads(t *testing.T) {
 				f.queries,
 				&fakeResolver{digest: testDigest},
 				testRegistryHost,
-				nil,
 				testServiceDefaults(),
 				testClusterSilentAfter,
 				testMaxPlacementBytes,

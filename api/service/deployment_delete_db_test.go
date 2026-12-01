@@ -22,7 +22,6 @@ func (f *deployFixture) deploymentWriter(t *testing.T) (*DeploymentServer, conte
 		f.queries,
 		&fakeResolver{digest: testDigest},
 		testRegistryHost,
-		nil,
 		testServiceDefaults(),
 		testClusterSilentAfter,
 		testMaxPlacementBytes,

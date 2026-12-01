@@ -17,6 +17,7 @@ import (
 	"github.com/team-loco/loco/api/reqctx"
 	configv1 "github.com/team-loco/loco/gen/go/loco/config/v1"
 	planv1 "github.com/team-loco/loco/gen/go/loco/plan/v1"
+	"github.com/team-loco/loco/internal/workloadplatform"
 )
 
 const slowLookup = 300 * time.Millisecond
@@ -150,4 +151,20 @@ func TestPlanRefusesAFileOverTheServiceLimitBeforeResolvingImages(t *testing.T) 
 	}); err != nil {
 		t.Fatalf("Plan at the limit: %v", err)
 	}
+}
+
+func (r *slowResolver) ResolveBuild(
+	ctx context.Context,
+	ref name.Reference,
+	_ workloadplatform.Platform,
+) (imageresolver.Result, error) {
+	return r.Resolve(ctx, ref)
+}
+
+func (r stuckResolver) ResolveBuild(
+	ctx context.Context,
+	ref name.Reference,
+	_ workloadplatform.Platform,
+) (imageresolver.Result, error) {
+	return r.Resolve(ctx, ref)
 }

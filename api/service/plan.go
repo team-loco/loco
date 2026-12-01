@@ -97,6 +97,7 @@ type plannedFile struct {
 	live       liveEnvironment
 	appDomains []string
 	images     map[string]string
+	sources    map[string]*deploymentv1.BuildSource
 	plan       configplan.Plan
 }
 
@@ -240,6 +241,7 @@ func (s *PlanServer) loadPlan(
 		live:       live,
 		appDomains: appdomain.Served(targets),
 		images:     pinnedImages(images),
+		sources:    imageSources(images),
 		plan:       plan,
 	}, nil
 }
@@ -297,7 +299,7 @@ func pinnedImages(images map[string]configplan.ImageResult) map[string]string {
 		if result.Err != nil {
 			continue
 		}
-		pinned[reference] = result.Pinned
+		pinned[reference] = result.Build.GetImage()
 	}
 	return pinned
 }
@@ -354,7 +356,7 @@ func (s *PlanServer) resolveImage(ctx context.Context, image string) configplan.
 		}
 		return configplan.ImageResult{Err: err}
 	}
-	return configplan.ImageResult{Pinned: pinned.GetImage()}
+	return configplan.ImageResult{Build: pinned}
 }
 
 func (s *PlanServer) liveEnvironment(ctx context.Context, env genDb.Environment) (_ liveEnvironment, err error) {
@@ -675,4 +677,14 @@ func planErrorsToProto(planErrors []configplan.Error) []*planv1.PlanError {
 		})
 	}
 	return result
+}
+
+func imageSources(images map[string]configplan.ImageResult) map[string]*deploymentv1.BuildSource {
+	sources := make(map[string]*deploymentv1.BuildSource, len(images))
+	for _, result := range images {
+		if result.Err == nil {
+			sources[result.Build.GetImage()] = result.Build
+		}
+	}
+	return sources
 }

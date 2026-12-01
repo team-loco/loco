@@ -151,15 +151,13 @@ export function CommandSection({
 	describedBy,
 	onChange,
 	workspaceId,
-	resourceId,
-	buildId,
 }: SectionProps & {
 	workspaceId: string;
-	resourceId: string;
-	buildId: string;
 }) {
 	const image = draft.image ?? base.image;
-	const imageCheck = useImageCheck(workspaceId, image, resourceId, image === base.image ? buildId : "");
+	const imageEdited = image !== base.image;
+	const imageCheck = useImageCheck(workspaceId, imageEdited ? image : "");
+	const defaults = imageEdited ? imageCheck.defaults : base.build;
 	return (
 		<SettingsBlock
 			id="set-command"
@@ -168,7 +166,7 @@ export function CommandSection({
 		>
 			<CommandFields
 				value={{ command: draft.command ?? base.command, args: draft.args ?? base.args }}
-				defaults={imageCheck.defaults}
+				defaults={defaults}
 				disabled={locked}
 				describedBy={describedBy}
 				onChange={onChange}

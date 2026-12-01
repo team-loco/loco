@@ -26,7 +26,6 @@ func TestScaleBuildsOnTheReplacementThatCommitsWhileItWaits(t *testing.T) {
 		f.queries,
 		&fakeResolver{digest: movedDigest},
 		testRegistryHost,
-		nil,
 		testServiceDefaults(),
 		testClusterSilentAfter,
 		testMaxPlacementBytes,

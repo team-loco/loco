@@ -554,7 +554,7 @@ func (s *AgentServer) recordBuildStatus(
 			qtx,
 			current,
 			buildActivity(previous, current, stageSince),
-			s.config.ServiceDefaults,
+			s.config.ServiceDefaults, s.resolver,
 		)
 	})
 	if err != nil {

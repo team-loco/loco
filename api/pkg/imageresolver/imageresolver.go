@@ -17,6 +17,7 @@ import (
 	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 	"go.opentelemetry.io/otel/attribute"
 
+	"github.com/team-loco/loco/api/pkg/registryclient"
 	"github.com/team-loco/loco/api/pkg/tracing"
 )
 
@@ -27,6 +28,7 @@ const (
 )
 
 var ErrPlatformUnsupported = errors.New("image has no requested platform variant")
+var errRegistryUnavailable = errors.New("build image metadata requires registry credentials")
 
 type Result struct {
 	Digest     string
@@ -39,11 +41,17 @@ type Resolver struct {
 	timeout   time.Duration
 	maxBytes  int64
 	transport http.RoundTripper
+	registry  *registryclient.Client
 }
 
-func New(timeout time.Duration, maxBytes int64, platform workloadplatform.Platform) *Resolver {
+func New(
+	timeout time.Duration,
+	maxBytes int64,
+	platform workloadplatform.Platform,
+	registry *registryclient.Client,
+) *Resolver {
 	transport := otelhttp.NewTransport(remote.DefaultTransport)
-	return &Resolver{platform: platform, timeout: timeout, transport: transport, maxBytes: maxBytes}
+	return &Resolver{platform: platform, timeout: timeout, transport: transport, maxBytes: maxBytes, registry: registry}
 }
 
 // Resolve wraps one image's registry calls in a span, so a plan's lookups read as one step per image.
@@ -195,4 +203,25 @@ func checkImage(img v1.Image, limit int64, platform workloadplatform.Platform) (
 		return cfg.Config, nil
 	}
 	return v1.Config{}, fmt.Errorf("%w: %s", ErrPlatformUnsupported, platform)
+}
+
+func (r *Resolver) ResolveBuild(
+	ctx context.Context,
+	ref name.Reference,
+	platform workloadplatform.Platform,
+) (Result, error) {
+	if r.registry == nil {
+		return Result{}, errRegistryUnavailable
+	}
+	ctx, cancel := context.WithTimeout(ctx, r.timeout)
+	defer cancel()
+	desc, err := r.registry.Manifest(ctx, ref.Context().RepositoryStr(), ref.Identifier())
+	if err != nil {
+		return Result{}, err
+	}
+	config, err := Inspect(desc, math.MaxInt64, platform)
+	if err != nil {
+		return Result{}, err
+	}
+	return Result{Digest: desc.Digest.String(), Entrypoint: config.Entrypoint, Cmd: config.Cmd}, nil
 }

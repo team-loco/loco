@@ -386,7 +386,7 @@ func TestApplyReusedSourceBuildMustMatchTarget(t *testing.T) {
 			pinned := &deploymentv1.BuildSource{
 				Type: buildSourceTypeDockerfile, BuildId: new(id.String()), Image: buildImage(build),
 			}
-			a := &applier{defaults: testServiceDefaults()}
+			a := &applier{defaults: testServiceDefaults(), resolver: &fakeResolver{digest: testDigest}}
 			switch source {
 			case "named build":
 				a.builds = map[string]*deploymentv1.BuildSource{res.Slug: pinned}

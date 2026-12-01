@@ -13626,6 +13626,20 @@
             ],
             "title": "build_id",
             "format": "uuid"
+          },
+          "entrypoint": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "title": "entrypoint"
+          },
+          "cmd": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "title": "cmd"
           }
         },
         "title": "BuildSource",
@@ -15083,18 +15097,6 @@
             "type": "string",
             "title": "image",
             "minLength": 1
-          },
-          "resourceId": {
-            "type": "string",
-            "title": "resource_id",
-            "format": "uuid",
-            "description": "Settings may resolve images with resource read access."
-          },
-          "buildId": {
-            "type": "string",
-            "title": "build_id",
-            "format": "uuid",
-            "description": "A source build belonging to the resource, for a managed registry image."
           }
         },
         "title": "ResolveImageRequest",

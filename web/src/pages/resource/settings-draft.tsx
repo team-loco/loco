@@ -14,6 +14,7 @@ import {
 	type DeploymentSpec,
 	type HealthCheckConfig,
 	type SourceCommit,
+	type BuildSource,
 } from "@gen/loco/deployment/v1/deployment_pb";
 import { RegionTargetSchema, type RegionTarget } from "@gen/loco/resource/v1/resource_pb";
 
@@ -135,6 +136,7 @@ export interface Baseline {
 	name: string;
 	description: string;
 	image: string;
+	build?: BuildSource | undefined;
 	restartPolicy: RestartChoice;
 	maxRestarts: string;
 	deployTimeout: string;
@@ -196,6 +198,7 @@ export function baseline(
 		name,
 		description,
 		image: svc?.build?.image ?? "",
+		build: svc?.build,
 		...failurePolicySettings(failurePolicy, defaults),
 		observability: observabilitySettings(svc === undefined ? defaults.observability : svc.observability),
 		cpu: size?.cpu ?? "",

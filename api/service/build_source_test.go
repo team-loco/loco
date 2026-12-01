@@ -22,6 +22,7 @@ import (
 	"github.com/team-loco/loco/api/pkg/imageresolver"
 	"github.com/team-loco/loco/api/reqctx"
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
+	"github.com/team-loco/loco/internal/workloadplatform"
 )
 
 const (
@@ -30,17 +31,18 @@ const (
 )
 
 type fakeResolver struct {
-	digest string
-	err    error
-	mu     sync.Mutex
-	calls  []string
+	digest          string
+	entrypoint, cmd []string
+	err             error
+	mu              sync.Mutex
+	calls           []string
 }
 
 func (f *fakeResolver) Resolve(_ context.Context, ref name.Reference) (imageresolver.Result, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.calls = append(f.calls, ref.Name())
-	return imageresolver.Result{Digest: f.digest}, f.err
+	return imageresolver.Result{Digest: f.digest, Entrypoint: f.entrypoint, Cmd: f.cmd}, f.err
 }
 
 func connectCode(t *testing.T, err error) connect.Code {
@@ -357,4 +359,12 @@ func TestResolveImage(t *testing.T) {
 	if want := "index.docker.io/library/nginx:1.27@" + testDigest; result.GetImage() != want {
 		t.Fatalf("image = %q, want %q", result.GetImage(), want)
 	}
+}
+
+func (f *fakeResolver) ResolveBuild(
+	_ context.Context,
+	_ name.Reference,
+	_ workloadplatform.Platform,
+) (imageresolver.Result, error) {
+	return imageresolver.Result{Digest: f.digest, Entrypoint: f.entrypoint, Cmd: f.cmd}, f.err
 }

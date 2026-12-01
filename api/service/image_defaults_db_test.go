@@ -9,7 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"connectrpc.com/connect/v2"
+	"github.com/google/uuid"
+
 	"github.com/google/go-containerregistry/pkg/authn"
 	"github.com/google/go-containerregistry/pkg/name"
 	"github.com/google/go-containerregistry/pkg/registry"
@@ -17,28 +18,25 @@ import (
 	"github.com/google/go-containerregistry/pkg/v1/empty"
 	"github.com/google/go-containerregistry/pkg/v1/mutate"
 	"github.com/google/go-containerregistry/pkg/v1/remote"
-	"github.com/google/uuid"
-	"github.com/team-loco/loco/api/authz"
-	genDb "github.com/team-loco/loco/api/gen/db"
+	"github.com/team-loco/loco/api/limits"
 	"github.com/team-loco/loco/api/pkg/imageresolver"
 	"github.com/team-loco/loco/api/pkg/registryclient"
-	"github.com/team-loco/loco/api/reqctx"
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
 	"github.com/team-loco/loco/internal/workloadplatform"
 )
 
-func TestResolveImageDefaults(t *testing.T) {
+func TestDeploymentRecordsImageDefaults(t *testing.T) {
 	t.Parallel()
 	f := newDeployFixture(t)
-	const imageOS, username = "linux", "image-config-reader"
 	inner := registry.New()
-	password := uuid.NewString()
 	var protected atomic.Bool
+	password := uuid.NewString()
+	const reader = "image-reader"
 	endpoint := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if protected.Load() {
 			user, pass, ok := r.BasicAuth()
-			if !ok || user != username || pass != password {
-				w.Header().Set("WWW-Authenticate", `Basic realm="image-config-password"`)
+			if !ok || user != reader || pass != password {
+				w.Header().Set("WWW-Authenticate", `Basic realm="fixture"`)
 				w.WriteHeader(http.StatusUnauthorized)
 				return
 			}
@@ -46,153 +44,147 @@ func TestResolveImageDefaults(t *testing.T) {
 		inner.ServeHTTP(w, r)
 	}))
 	defer endpoint.Close()
-	host := strings.TrimPrefix(endpoint.URL, "http://")
-	config := v1.Config{Entrypoint: []string{"/app/start", "hello world"}, Cmd: []string{"--port=8080"}}
+	config := v1.Config{Entrypoint: []string{"/image/start", "hello world"}, Cmd: []string{"--serve"}}
 	img := imageWithDefaults(t, testPlatform, config)
-	ref, err := name.ParseReference(host + "/builds/app:test")
+	ref, err := name.ParseReference(strings.TrimPrefix(endpoint.URL, "http://") + "/image:test")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if err = remote.Write(ref, img); err != nil {
 		t.Fatal(err)
 	}
-	server := &DeploymentServer{
-		queries: f.queries, authz: authz.New(f.queries), defaults: testServiceDefaults(),
-		resolver: imageresolver.New(time.Second, 1<<30, testPlatform),
-	}
-	ctx := reqctx.WithPrincipal(t.Context(), reqctx.Principal{Scopes: []genDb.EntityScope{{
-		EntityType: genDb.EntityTypeResource, EntityID: f.resourceID, Scope: genDb.ScopeRead,
-	}}})
-	req := &deploymentv1.ResolveImageRequest{
-		WorkspaceId: f.workspaceID(t).String(),
-		ResourceId:  f.resourceID.String(),
-		Image:       ref.Name(),
-	}
-	result, err := server.ResolveImage(ctx, req)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !slices.Equal(result.GetEntrypoint(), config.Entrypoint) || !slices.Equal(result.GetCmd(), config.Cmd) {
-		t.Fatalf("defaults = %v", result)
-	}
-	t.Logf("public image request=%v response=%v", req, result)
-
-	req.ResourceId = uuid.NewString()
-	if _, err = server.ResolveImage(ctx, req); connect.CodeOf(err) != connect.CodePermissionDenied {
-		t.Fatalf("other resource: %v", err)
-	}
-	req.ResourceId = f.resourceID.String()
-	resource, err := f.queries.GetResourceByID(t.Context(), f.resourceID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	img = imageWithDefaults(t, workloadplatform.ARM64, config)
-	index := mutate.AppendManifests(
-		empty.Index,
-		mutate.IndexAddendum{
-			Add:      img,
-			Platform: &v1.Platform{OS: imageOS, Architecture: workloadplatform.ARM64.Architecture()},
-		},
+	client, err := registryclient.New(
+		registryclient.Config{URL: endpoint.URL, Username: reader, Password: password, Timeout: 10 * time.Second},
 	)
-	if err = remote.WriteIndex(ref, index); err != nil {
-		t.Fatal(err)
-	}
-	digest, err := index.Digest()
 	if err != nil {
 		t.Fatal(err)
 	}
-	req.BuildId = f.addRunningBuild(t, resource.Slug).String()
-	if _, err = f.pool.Exec(
-		t.Context(),
-		`UPDATE builds SET status='succeeded', platform='linux/arm64', image_repository=$2, image_digest=$3 WHERE id=$1`,
-		req.GetBuildId(),
-		ref.Context().Name(),
-		digest.String(),
-	); err != nil {
+	resolver := imageresolver.New(10*time.Second, 1<<30, testPlatform, client)
+	server := NewDeploymentServer(
+		f.pool,
+		f.queries,
+		resolver,
+		"",
+		testServiceDefaults(),
+		testClusterSilentAfter,
+		testMaxPlacementBytes,
+		limits.Defaults(),
+		nil,
+	)
+	seedDeployment(t, f, sameRegionSpec)
+	ctx := f.tenant.owner(t)
+	preview, err := server.ResolveImage(
+		ctx,
+		&deploymentv1.ResolveImageRequest{WorkspaceId: f.workspaceID(t).String(), Image: ref.Name()},
+	)
+	if err != nil {
 		t.Fatal(err)
+	}
+	if !slices.Equal(preview.GetEntrypoint(), config.Entrypoint) || !slices.Equal(preview.GetCmd(), config.Cmd) {
+		t.Fatalf("preview = %v", preview)
+	}
+	deploy := func(t *testing.T, source *deploymentv1.BuildSource) *deploymentv1.Deployment {
+		t.Helper()
+		response, deployErr := server.CreateDeployment(
+			ctx,
+			&deploymentv1.CreateDeploymentRequest{
+				ResourceId:    f.resourceID.String(),
+				EnvironmentId: f.envID.String(),
+				Regions:       []string{testRegion},
+				Spec: &deploymentv1.DeploymentSpec{
+					Spec: &deploymentv1.DeploymentSpec_Service{
+						Service: &deploymentv1.ServiceDeploymentSpec{Build: source},
+					},
+				},
+			},
+		)
+		if deployErr != nil {
+			t.Fatal(deployErr)
+		}
+		got, readErr := server.GetDeployment(
+			ctx,
+			&deploymentv1.GetDeploymentRequest{DeploymentId: response.GetDeploymentId()},
+		)
+		if readErr != nil {
+			t.Fatal(readErr)
+		}
+		return got.GetDeployment()
+	}
+	public := deploy(
+		t,
+		&deploymentv1.BuildSource{Type: buildSourceTypeImage, Image: ref.Name(), Entrypoint: []string{"spoofed"}},
+	)
+	f.finishRollouts(t)
+	if len(public.GetSpec().GetService().GetCommand()) != 0 || len(public.GetSpec().GetService().GetArgs()) != 0 {
+		t.Fatal("image defaults became runtime overrides")
+	}
+	defaults := public.GetSpec().GetService().GetBuild()
+	if !slices.Equal(defaults.GetEntrypoint(), config.Entrypoint) || !slices.Equal(defaults.GetCmd(), config.Cmd) {
+		t.Fatalf("public snapshot = %v", defaults)
 	}
 	protected.Store(true)
-	server.registryHost = host
-	server.registry, err = registryclient.New(
-		registryclient.Config{
-			URL:      endpoint.URL,
-			Username: username,
-			Password: password,
-			Timeout:  time.Second,
-		},
-	)
+	reloaded, err := server.GetDeployment(ctx, &deploymentv1.GetDeploymentRequest{DeploymentId: public.GetId()})
 	if err != nil {
 		t.Fatal(err)
 	}
-	req.Image = ref.Context().Name() + "@" + digest.String()
-	result, err = server.ResolveImage(ctx, req)
-	if err != nil {
-		t.Fatal(err)
+	if !slices.Equal(reloaded.GetDeployment().GetSpec().GetService().GetBuild().GetCmd(), config.Cmd) {
+		t.Fatal("stored defaults were lost")
 	}
-	if result.GetImage() != req.GetImage() {
-		t.Fatalf("build image = %q, want %q", result.GetImage(), req.GetImage())
-	}
-	if !slices.Equal(result.GetEntrypoint(), config.Entrypoint) || !slices.Equal(result.GetCmd(), config.Cmd) {
-		t.Fatalf("build defaults = %v", result)
-	}
-	t.Logf("source build request=%v response=%v", req, result)
 
-	otherConfig := config
-	otherConfig.Entrypoint = []string{"/other/start"}
-	variant := imageWithDefaults(t, workloadplatform.ARM64, otherConfig)
-	index = mutate.AppendManifests(
-		index,
-		mutate.IndexAddendum{
-			Add:      variant,
-			Platform: &v1.Platform{OS: imageOS, Architecture: workloadplatform.ARM64.Architecture(), Variant: "v8"},
-		},
-	)
-	credentials := remote.WithAuth(authn.FromConfig(authn.AuthConfig{Username: username, Password: password}))
-	if err = remote.WriteIndex(ref, index, credentials); err != nil {
-		t.Fatal(err)
-	}
-	digest, err = index.Digest()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err = f.pool.Exec(
-		t.Context(),
-		`UPDATE builds SET image_digest=$2 WHERE id=$1`,
-		req.GetBuildId(),
-		digest.String(),
-	); err != nil {
-		t.Fatal(err)
-	}
-	req.Image = ref.Context().Name() + "@" + digest.String()
-	result, err = server.ResolveImage(ctx, req)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(result.GetEntrypoint()) != 0 || !slices.Equal(result.GetCmd(), config.Cmd) {
-		t.Fatalf("differing build defaults = %v", result)
-	}
-	t.Logf("source index with differing entrypoints: response=%v", result)
-
-	if _, err = remote.Image(ref, remote.WithAuth(authn.Anonymous)); err == nil {
-		t.Fatal("registry accepted an anonymous request")
-	}
-	other := f.otherResource(t, "other")
-	otherCtx := reqctx.WithPrincipal(
-		t.Context(),
-		reqctx.Principal{
-			Scopes: []genDb.EntityScope{
-				{EntityType: genDb.EntityTypeResource, EntityID: other, Scope: genDb.ScopeRead},
-			},
-		},
-	)
-	req.ResourceId = other.String()
-	if _, err = server.ResolveImage(otherCtx, req); connectCode(t, err) != connect.CodeNotFound {
-		t.Fatalf("another resource's build: %v", err)
-	}
-	req.ResourceId = f.resourceID.String()
-	req.Image = ref.Context().Name() + "@" + testDigest
-	if _, err = server.ResolveImage(ctx, req); connectCode(t, err) != connect.CodeInvalidArgument {
-		t.Fatalf("mismatched build image: %v", err)
+	for _, differs := range []bool{false, true} {
+		t.Run(map[bool]string{false: "agree", true: "different entrypoints"}[differs], func(t *testing.T) {
+			index := mutate.AppendManifests(
+				empty.Index,
+				mutate.IndexAddendum{
+					Add: img,
+					Platform: &v1.Platform{
+						OS:           "linux",
+						Architecture: workloadplatform.Platform(testPlatform).Architecture(),
+					},
+				},
+			)
+			other := config
+			if differs {
+				other.Entrypoint = []string{"/other/start"}
+			}
+			variant := imageWithDefaults(t, testPlatform, other)
+			index = mutate.AppendManifests(index, mutate.IndexAddendum{Add: variant})
+			auth := remote.WithAuth(authn.FromConfig(authn.AuthConfig{Username: reader, Password: password}))
+			if writeErr := remote.WriteIndex(ref, index, auth); writeErr != nil {
+				t.Fatal(writeErr)
+			}
+			digest, err := index.Digest()
+			if err != nil {
+				t.Fatal(err)
+			}
+			resource, err := f.queries.GetResourceByID(t.Context(), f.resourceID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			buildID := f.addRunningBuild(t, resource.Slug)
+			if _, updateErr := f.pool.Exec(
+				t.Context(),
+				`UPDATE builds SET status='succeeded',image_repository=$2,image_digest=$3 WHERE id=$1`,
+				buildID,
+				ref.Context().Name(),
+				digest.String(),
+			); updateErr != nil {
+				t.Fatal(updateErr)
+			}
+			built := deploy(
+				t,
+				&deploymentv1.BuildSource{Type: buildSourceTypeDockerfile, BuildId: new(buildID.String())},
+			)
+			f.finishRollouts(t)
+			source := built.GetSpec().GetService().GetBuild()
+			command := config.Entrypoint
+			if differs {
+				command = nil
+			}
+			if !slices.Equal(source.GetEntrypoint(), command) || !slices.Equal(source.GetCmd(), config.Cmd) {
+				t.Fatalf("built snapshot = %v", source)
+			}
+		})
 	}
 }
 

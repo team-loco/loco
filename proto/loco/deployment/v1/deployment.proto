@@ -104,6 +104,8 @@ message BuildSource {
     (buf.validate.field).string = {pattern: "^([a-z0-9\\-._]+(:[0-9]+)?(/[a-z0-9\\-._]+)*)(:[a-z0-9\\-._]+)?(@sha256:[a-f0-9]{64})?$"}
   ]; // final image or pre-built
   optional string build_id = 3 [(buf.validate.field).string.uuid = true];
+  repeated string entrypoint = 4;
+  repeated string cmd = 5;
 }
 
 // ObservabilityConfig controls automatic application SDK environment configuration.
@@ -636,16 +638,6 @@ message FinishedRegion {
 message ResolveImageRequest {
   string workspace_id = 1 [(buf.validate.field).string.uuid = true];
   string image = 2 [(buf.validate.field).string.min_len = 1];
-  // Settings may resolve images with resource read access.
-  string resource_id = 3 [
-    (buf.validate.field).string.uuid = true,
-    (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE
-  ];
-  // A source build belonging to the resource, for a managed registry image.
-  string build_id = 4 [
-    (buf.validate.field).string.uuid = true,
-    (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE
-  ];
 }
 
 message ResolveImageResponse {

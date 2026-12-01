@@ -42,7 +42,6 @@ import (
 	"github.com/team-loco/loco/api/migrations"
 	"github.com/team-loco/loco/api/pkg/imageresolver"
 	"github.com/team-loco/loco/api/pkg/pgnotify"
-	"github.com/team-loco/loco/api/pkg/registryclient"
 	"github.com/team-loco/loco/api/pkg/registrytoken"
 	"github.com/team-loco/loco/api/pkg/transit"
 	"github.com/team-loco/loco/api/service"
@@ -372,7 +371,6 @@ func newDeps(
 			service.FinishBuildDeployments,
 		)
 	}
-	imageResolver := imageresolver.New(ac.ImageResolveTimeout, ac.PublicImageMaxBytes, ac.TargetPlatform)
 
 	var registryKey *transit.PinnedKey
 	if ac.RegistryAuth.TokenMode() {
@@ -407,19 +405,13 @@ func newDeps(
 	if ac.RegistryAuth.TokenMode() {
 		registryClientConfig.TokenSource = registryServiceHandler.SignAPIToken
 	}
-	var imageConfigRegistry *registryclient.Client
-	if registryClientConfig.Username != "" || registryClientConfig.TokenSource != nil {
-		imageConfigRegistry, err = registryclient.New(registryClientConfig)
-		if err != nil {
-			return nil, fmt.Errorf("image config registry: %w", err)
-		}
-	}
-	imageRegistry, err := newImageRegistry(registryClientConfig, ac.ImageSweep.Retention)
+	imageRegistry, err := newImageRegistry(registryClientConfig)
 	if err != nil {
 		return nil, err
 	}
+	imageResolver := imageresolver.New(ac.ImageResolveTimeout, ac.PublicImageMaxBytes, ac.TargetPlatform, imageRegistry)
 	var imageSweeper *sweepers.ImageSweeper
-	if imageRegistry != nil {
+	if imageRegistry != nil && ac.ImageSweep.Retention != imageRetentionDisabled {
 		imageSweeper = sweepers.NewImageSweeper(pool, queries, imageRegistry, ac.ImageSweep)
 	}
 	var registryKeyHandler http.HandlerFunc
@@ -504,7 +496,6 @@ func newDeps(
 			queries,
 			imageResolver,
 			ac.RegistryHost,
-			imageConfigRegistry,
 			ac.ServiceDefaults,
 			clusterSilentAfter,
 			ac.SecretLimits.MaxPlacementBytes,
@@ -523,6 +514,7 @@ func newDeps(
 		agent: service.NewAgentServer(
 			pool,
 			queries,
+			imageResolver,
 			placementNotifier,
 			sourceBucket,
 			secretKeyProvider,

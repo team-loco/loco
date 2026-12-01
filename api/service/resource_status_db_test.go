@@ -502,7 +502,6 @@ func TestRemovedRegionDropsOutOfTheStatus(t *testing.T) {
 		f.queries,
 		nil,
 		"",
-		nil,
 		testServiceDefaults(),
 		testClusterSilentAfter,
 		testMaxPlacementBytes,
