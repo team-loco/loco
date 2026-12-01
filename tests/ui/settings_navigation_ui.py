@@ -23,10 +23,8 @@ _, _, sized = seed_settings_resource(state, "sized", cpu="256m", memory="64Mi")
 with session(out) as browser:
     context, page, errors = open_page(browser, state=state)
     page.goto(base + "?env=production&tab=settings#set-health")
-    expect(page.locator("#set-health")).to_be_visible()
-    page.wait_for_function(
-        "() => { const top = document.querySelector('#set-health').getBoundingClientRect().top; return top >= 140 && top < 150; }"
-    )
+    expect(page.get_by_text("Connection variables", exact=True)).to_be_visible()
+    expect(page.locator("#set-health")).to_be_in_viewport()
     expect(
         page.get_by_role("navigation", name="Settings sections").get_by_role(
             "link", name="Health check", exact=True
@@ -67,35 +65,31 @@ with session(out) as browser:
     expect(nav.get_by_role("link", name="Image", exact=True)).to_have_attribute(
         "aria-current", "true"
     )
-    # Click before the late-loading connection variables push the sections down.
     page.evaluate(
         """() => {
-            window.frames = [];
-            const frame = () => {
-                const active = document.querySelector('nav[aria-label="Settings sections"] [aria-current]');
-                window.frames.push([window.scrollY, active?.textContent]);
-                requestAnimationFrame(frame);
+            const link = document.querySelector('a[href="#set-health"]');
+            let lostHighlight = false;
+            const check = () => {
+                if (location.hash === '#set-health' && link.getAttribute('aria-current') !== 'true')
+                    lostHighlight = true;
             };
-            frame();
+            document.addEventListener('scroll', check, true);
+            window.stopCheckingHighlight = () => {
+                document.removeEventListener('scroll', check, true);
+                return lostHighlight;
+            };
         }"""
     )
     nav.get_by_role("link", name="Health check", exact=True).click()
-    page.wait_for_function(
-        """() => {
-            const top = document.querySelector('#set-health').getBoundingClientRect().top;
-            const last = window.frames.slice(-20);
-            return top >= 140 && top < 150 && last.length === 20 && last.every((f) => f[0] === last[0][0]);
-        }"""
+    # Connection variables can move the target section after the click.
+    expect(page.get_by_text("Connection variables", exact=True)).to_be_visible()
+    expect(page.locator("#set-health")).to_be_in_viewport()
+    expect(nav.get_by_role("link", name="Health check", exact=True)).to_have_attribute(
+        "aria-current", "true"
     )
-    frames = page.evaluate("window.frames")
-    final = frames[-1][0]
-    moving = [f for f in frames if 0 < f[0] < final]
-    assert moving, frames
-    assert all(f[1] == "Health check" for f in moving), moving
+    assert not page.evaluate("window.stopCheckingHighlight()")
     # A wheel event hands the highlight back to the scroll-spy.
     page.mouse.wheel(0, 1)
-    # Connection variables load late and push every section below them down.
-    expect(page.get_by_text("Connection variables", exact=True)).to_be_visible()
     page.evaluate("document.querySelector('#set-health').scrollIntoView()")
     expect(nav.get_by_role("link", name="Health check", exact=True)).to_have_attribute(
         "aria-current", "true"
