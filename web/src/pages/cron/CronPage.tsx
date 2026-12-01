@@ -14,7 +14,6 @@ import {
 import { parseAsString, parseAsStringLiteral, useQueryStates } from "nuqs";
 import { useState } from "react";
 import { Link, useNavigate } from "react-router";
-import type { CronRun } from "@gen/loco/deployment/v1/cron_pb";
 import type { Build } from "@gen/loco/build/v1/build_pb";
 import { createDeployment } from "@gen/loco/deployment/v1/deployment-DeploymentService_connectquery";
 import { DeploymentTrigger, type Deployment } from "@gen/loco/deployment/v1/deployment_pb";
@@ -66,7 +65,7 @@ import { CronChart } from "./CronChart";
 import { CronIncident } from "./CronIncident";
 import { CronRegions } from "./CronRegions";
 import { CronSchedule } from "./CronSchedule";
-import { logWindow, relativeLabel, runLogQuery } from "./runs";
+import { relativeLabel, runLogQuery } from "./runs";
 import { CRON_STATE_STYLE, cronBadge, cronSnapshot, cronState } from "./state";
 import { CronRuns, RUN_PARAMS } from "./CronRuns";
 import { RunNowDialog } from "./RunNowDialog";
@@ -131,6 +130,7 @@ export function CronPage({
 	const environment = environmentStatus(resource, environmentId);
 	const { environments } = useEnvironments();
 	const [runOpen, setRunOpen] = useState(false);
+	const [runIds, setRunIds] = useState<readonly string[]>([]);
 	const envName = environments.find((e) => e.id === environmentId)?.name;
 	const config = configuredCron(resource, envId);
 	const paused = config?.paused === true;
@@ -218,10 +218,6 @@ export function CronPage({
 	const pausedBy = activity?.pause?.pausedBy;
 	const pausedAt = maybeTsMs(activity?.pause?.pausedAt);
 	const badge = cronBadge(environment?.status, state);
-	const incidentLogsHref = (run: CronRun) => {
-		const span = logWindow(maybeTsMs(run.startedAt), maybeTsMs(run.finishedAt), nowMs);
-		return runLogsLink(run.id, span.from, span.to);
-	};
 	const changeSchedule = () => {
 		void setParams({ tab: "settings" }, { history: "push" }).then(() => {
 			requestAnimationFrame(() => document.getElementById("set-schedule")?.scrollIntoView());
@@ -391,7 +387,6 @@ export function CronPage({
 									nowMs={nowMs}
 									canWrite={canWrite}
 									canceling={actions.pending}
-									logsHref={incidentLogsHref(run)}
 									onOpenRun={(id) => void setParams({ run: id })}
 									onCancel={(id) => void actions.cancelRun(id)}
 								/>
@@ -404,7 +399,6 @@ export function CronPage({
 									nowMs={nowMs}
 									canWrite={canWrite}
 									canceling={actions.pending}
-									logsHref={incidentLogsHref(failed)}
 									onOpenRun={(id) => void setParams({ run: id })}
 									onCancel={(id) => void actions.cancelRun(id)}
 								/>
@@ -447,7 +441,13 @@ export function CronPage({
 					<DeploymentsSection
 						runs={
 							environmentId === undefined ? undefined : (
-								<CronRuns resourceId={resource.id} environmentId={envId} regions={regionNames} nowMs={nowMs} />
+								<CronRuns
+									onLoaded={setRunIds}
+									resourceId={resource.id}
+									environmentId={envId}
+									regions={regionNames}
+									nowMs={nowMs}
+								/>
 							)
 						}
 						resourceName={resource.name}
@@ -485,6 +485,14 @@ export function CronPage({
 				/>
 			)}
 			<CronRunSheet
+				runIds={runIds}
+				imageOf={(deploymentId) => {
+					const dep = deployments.find((d) => d.id === deploymentId);
+					return dep === undefined ? "" : deploymentImage(dep);
+				}}
+				onRunAgain={() => {
+					setRunOpen(true);
+				}}
 				runId={runId}
 				resourceId={resource.id}
 				workspaceId={resource.workspaceId}

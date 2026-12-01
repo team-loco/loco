@@ -1,5 +1,4 @@
-import { ArrowRightIcon, XIcon } from "lucide-react";
-import { Link } from "react-router";
+import { XIcon } from "lucide-react";
 import type { CronRun } from "@gen/loco/deployment/v1/cron_pb";
 
 import { Button } from "@/components/design/Button";
@@ -33,7 +32,6 @@ export function CronIncident({
 	nowMs,
 	canWrite,
 	canceling,
-	logsHref,
 	onOpenRun,
 	onCancel,
 }: {
@@ -44,7 +42,6 @@ export function CronIncident({
 	nowMs: number;
 	canWrite: boolean;
 	canceling: boolean;
-	logsHref: string | undefined;
 	onOpenRun: (runId: string) => void;
 	onCancel: (runId: string) => void;
 }) {
@@ -80,12 +77,6 @@ export function CronIncident({
 					>
 						Run details
 					</Button>
-					{logsHref !== undefined && (
-						<Button variant="outline" size="sm" nativeButton={false} render={<Link to={logsHref} />}>
-							Open in Logs
-							<ArrowRightIcon />
-						</Button>
-					)}
 				</>
 			}
 		>

@@ -1,7 +1,13 @@
 import { create } from "@bufbuild/protobuf";
 import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import { describe, expect, test } from "bun:test";
-import { CronMissedReason, CronRunOutcome, CronRunSchema, CronRunTrigger } from "@gen/loco/deployment/v1/cron_pb";
+import {
+	CronMissedReason,
+	CronRunOutcome,
+	CronRunAttemptSchema,
+	CronRunSchema,
+	CronRunTrigger,
+} from "@gen/loco/deployment/v1/cron_pb";
 
 import {
 	durationLabel,
@@ -11,6 +17,7 @@ import {
 	runDurationMs,
 	runLogQuery,
 	triggerLabel,
+	attemptOutcome,
 	preciseRelativeLabel,
 	runRegions,
 } from "./runs";
@@ -107,5 +114,19 @@ describe("runRegions", () => {
 	test("sends every region as no region", () => {
 		expect(runRegions(["us-a", "us-b"], ["us-a", "us-b"])).toBeUndefined();
 		expect(runRegions(["us-b"], ["us-a", "us-b"])).toEqual(["us-b"]);
+	});
+});
+
+describe("attemptOutcome", () => {
+	test("reads an attempt by whether it finished and its exit code", () => {
+		const attempt = (finished: boolean, exitCode?: number) =>
+			create(CronRunAttemptSchema, {
+				...(finished ? { finishedAt: timestampFromMs(1) } : {}),
+				...(exitCode === undefined ? {} : { exitCode }),
+			});
+		expect(attemptOutcome(attempt(false))).toBe(CronRunOutcome.RUNNING);
+		expect(attemptOutcome(attempt(true, 0))).toBe(CronRunOutcome.SUCCEEDED);
+		expect(attemptOutcome(attempt(true, 137))).toBe(CronRunOutcome.FAILED);
+		expect(attemptOutcome(attempt(true))).toBe(CronRunOutcome.FAILED);
 	});
 });

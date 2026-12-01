@@ -61,7 +61,7 @@ export function CronRegions({
 											onOpenRun(last.id);
 										}}
 									>
-										<OutcomeBadge outcome={last.outcome} />
+										<OutcomeBadge outcome={last.outcome} attempts={last.attemptCount} />
 										<span className="truncate text-fg3">
 											{lastEnd === undefined ? "" : relativeLabel(lastEnd, nowMs)}
 											{lastDuration === undefined ? "" : `, took ${durationLabel(lastDuration)}`}

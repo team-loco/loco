@@ -1,5 +1,5 @@
 import { useQuery } from "@connectrpc/connect-query";
-import { ScrollTextIcon, XIcon } from "lucide-react";
+import { ChevronDownIcon, ChevronUpIcon, PlayIcon, XIcon } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router";
 import { LogOrder } from "@gen/loco/observability/v1/observability_pb";
@@ -7,21 +7,30 @@ import { CronRunOutcome, type CronRun, type CronRunAttempt } from "@gen/loco/dep
 import { getCronRun } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
 
 import { Button } from "@/components/design/Button";
-import { CellText } from "@/components/design/DataTable";
 import { ErrorState } from "@/components/design/ErrorState";
-import { Sheet, SheetBody, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/design/Sheet";
+import { Sheet, SheetBody, SheetContent, SheetHeader, SheetTitle } from "@/components/design/Sheet";
 import { Skeleton } from "@/components/design/Skeleton";
 import { ToggleGroup, ToggleGroupItem } from "@/components/design/ToggleGroup";
 import { NEEDS_WRITE } from "@/hooks/useMyScopes";
 import { useQueryLogs } from "@/hooks/useQueryLogs";
-import { formatClock, formatDateTime, maybeTsMs, msToTimestamp } from "@/lib/time";
+import { formatClock, formatDateTime, maybeTsMs, msToTimestamp, timeZoneLabel } from "@/lib/time";
 import { useTimePreferences } from "@/lib/use-time-preferences";
-import { formatShortId } from "@/lib/utils";
+import { shortImageRef } from "@/lib/image";
+import { cn, formatShortId } from "@/lib/utils";
 import { LevelBadge } from "@/pages/observability/format";
 import { logLevel } from "@/pages/observability/query";
 
 import { OutcomeBadge } from "./OutcomeBadge";
-import { durationLabel, isActiveOutcome, logWindow, missedReasonLabel, runDurationMs, triggerLabel } from "./runs";
+import {
+	attemptOutcome,
+	durationLabel,
+	isActiveOutcome,
+	logWindow,
+	missedReasonLabel,
+	runDurationMs,
+	triggerLabel,
+	weekdayDateTime,
+} from "./runs";
 
 const ACTIVE_RUN_POLL_MS = 5_000;
 const LOG_LINES = 200;
@@ -40,6 +49,7 @@ function AttemptLogs({
 	environmentId,
 	resourceId,
 	attempt,
+	number,
 	run,
 	nowMs,
 }: {
@@ -47,6 +57,7 @@ function AttemptLogs({
 	environmentId: string;
 	resourceId: string;
 	attempt: CronRunAttempt;
+	number: number;
 	run: CronRun;
 	nowMs: number;
 }) {
@@ -69,7 +80,7 @@ function AttemptLogs({
 	});
 	return (
 		<div
-			aria-label={`Logs of ${attempt.podName}`}
+			aria-label={`Logs of attempt ${number.toString()}`}
 			className="flex max-h-[360px] min-w-0 flex-col overflow-auto rounded-lg bg-panel p-3 font-mono text-[11.5px] leading-normal"
 		>
 			{logs.isLoading && <span className="text-fg3">Loading…</span>}
@@ -97,6 +108,7 @@ function AttemptLogs({
 
 function RunBody({
 	run,
+	imageOf,
 	resourceId,
 	workspaceId,
 	environmentId,
@@ -108,6 +120,7 @@ function RunBody({
 	onOpenRun,
 }: {
 	run: CronRun;
+	imageOf: (deploymentId: string) => string;
 	resourceId: string;
 	workspaceId: string;
 	environmentId: string;
@@ -125,45 +138,53 @@ function RunBody({
 		return ms === undefined ? "—" : formatDateTime(ms, true, false, pref);
 	};
 	const duration = runDurationMs(run, nowMs);
+	const finishedMs = maybeTsMs(run.finishedAt);
 	const attempt = run.attempts.find((a) => a.podName === picked) ?? run.attempts.at(-1);
 	const runWindow = logWindow(maybeTsMs(run.startedAt), maybeTsMs(run.finishedAt), nowMs);
 	const href = logsHref(run.id, runWindow.from, runWindow.to);
+	const image = imageOf(run.deploymentId);
+	const started = maybeTsMs(run.startedAt);
 	return (
 		<SheetBody>
 			<dl className="m-0 shrink-0 text-[13px]">
-				<Fact term="Result">
-					<OutcomeBadge outcome={run.outcome} />
-				</Fact>
+				{run.outcome === CronRunOutcome.MISSED ? (
+					<>
+						<Fact term="Scheduled">{when(run.scheduledAt)}</Fact>
+						<Fact term="Missed because">
+							{missedReasonLabel(run.missedReason)}
+							{run.blockedByRunId !== "" && (
+								<>
+									{", "}
+									<Button
+										variant="link"
+										onClick={() => {
+											onOpenRun(run.blockedByRunId);
+										}}
+									>
+										Run {formatShortId(run.blockedByRunId)}
+									</Button>
+								</>
+							)}
+						</Fact>
+					</>
+				) : (
+					<>
+						<Fact term="Trigger">{triggerLabel(run)}</Fact>
+						<Fact term="Started">
+							{started === undefined ? "—" : `${weekdayDateTime(started, pref)} (${timeZoneLabel(started, pref)})`}
+						</Fact>
+						<Fact term="Finished">{finishedMs === undefined ? "—" : weekdayDateTime(finishedMs, pref)}</Fact>
+						<Fact term="Duration">{duration === undefined ? "—" : durationLabel(duration)}</Fact>
+					</>
+				)}
 				{run.message !== "" && <Fact term="Message">{run.message}</Fact>}
 				<Fact term="Region">
 					<span className="font-mono text-[12.5px]">{run.region}</span>
 				</Fact>
-				{run.outcome === CronRunOutcome.MISSED ? (
-					<Fact term="Missed because">
-						{missedReasonLabel(run.missedReason)}
-						{run.blockedByRunId !== "" && (
-							<>
-								{", "}
-								<Button
-									variant="link"
-									onClick={() => {
-										onOpenRun(run.blockedByRunId);
-									}}
-								>
-									Run {formatShortId(run.blockedByRunId)}
-								</Button>
-							</>
-						)}
-					</Fact>
-				) : (
-					<Fact term="Started by">{triggerLabel(run)}</Fact>
-				)}
-				<Fact term="Scheduled">{when(run.scheduledAt)}</Fact>
-				<Fact term="Started">{when(run.startedAt)}</Fact>
-				<Fact term="Finished">{when(run.finishedAt)}</Fact>
-				<Fact term="Duration">{duration === undefined ? "—" : durationLabel(duration)}</Fact>
-				<Fact term="Version">
-					<span className="font-mono text-[12.5px]">{formatShortId(run.deploymentId)}</span>
+				<Fact term="Image">
+					<span className="font-mono text-[12.5px]" title={image}>
+						{image === "" ? "—" : shortImageRef(image)}
+					</span>
 				</Fact>
 			</dl>
 			{isActiveOutcome(run.outcome) && (
@@ -182,31 +203,31 @@ function RunBody({
 				</Button>
 			)}
 			<section className="flex flex-col gap-3">
-				<h3 className="m-0 text-[14px] font-medium tracking-[-0.01em]">Attempts</h3>
+				<h3 className="m-0 text-[13px] font-normal text-fg3">Attempts</h3>
 				{run.attempts.length === 0 ? (
-					<span className="text-[13px] text-fg3">No pod has started for this run.</span>
+					<span className="text-[13px] text-fg3">No attempt has started for this run.</span>
 				) : (
 					<ul
 						aria-label="Attempts"
 						className="m-0 flex list-none flex-col overflow-hidden rounded-[10px] border border-line p-0"
 					>
 						{run.attempts.map((a, i) => {
-							const started = maybeTsMs(a.startedAt);
+							const begun = maybeTsMs(a.startedAt);
 							const finished = maybeTsMs(a.finishedAt);
+							const failedExit = a.exitCode !== undefined && a.exitCode !== 0;
 							return (
 								<li
 									key={a.podName}
-									className="grid grid-cols-[28px_minmax(0,1fr)_auto] items-baseline gap-x-3 border-b border-line px-3 py-2 text-[12.5px] last:border-b-0"
+									className="grid grid-cols-[28px_minmax(0,1fr)_auto_72px] items-center gap-x-3 border-b border-line px-3 py-2 text-[12.5px] last:border-b-0"
 								>
 									<span className="font-mono text-fg3">#{i + 1}</span>
-									<span className="flex min-w-0 flex-col gap-0.5">
-										<CellText text={a.podName} className="font-mono text-[12px]" />
-										<span className="text-fg3">
-											{a.reason === "" ? "Running" : a.reason}
-											{started !== undefined && `, ${durationLabel((finished ?? nowMs) - started)}`}
-										</span>
+									<span>
+										<OutcomeBadge outcome={attemptOutcome(a)} />
 									</span>
-									<span className="font-mono text-[12px]">
+									<span className="font-mono text-[12px] text-fg2">
+										{begun === undefined ? "" : durationLabel((finished ?? nowMs) - begun)}
+									</span>
+									<span className={cn("text-right font-mono text-[12px]", failedExit ? "text-bad-fg" : "text-fg3")}>
 										{a.exitCode === undefined ? "—" : `exit ${a.exitCode.toString()}`}
 									</span>
 								</li>
@@ -217,7 +238,14 @@ function RunBody({
 			</section>
 			{attempt !== undefined && (
 				<section className="flex flex-col gap-3">
-					<h3 className="m-0 text-[14px] font-medium tracking-[-0.01em]">Logs</h3>
+					<div className="flex items-baseline justify-between gap-3">
+						<h3 className="m-0 text-[13px] font-normal text-fg3">Logs</h3>
+						{href !== undefined && (
+							<Button variant="link" nativeButton={false} render={<Link to={href} />}>
+								Open in Logs
+							</Button>
+						)}
+					</div>
 					{run.attempts.length > 1 && (
 						<ToggleGroup
 							variant="segmented"
@@ -241,30 +269,21 @@ function RunBody({
 						environmentId={environmentId}
 						resourceId={resourceId}
 						attempt={attempt}
+						number={run.attempts.indexOf(attempt) + 1}
 						run={run}
 						nowMs={nowMs}
 					/>
-					{href !== undefined && (
-						<Button variant="outline" size="sm" className="self-start" nativeButton={false} render={<Link to={href} />}>
-							<ScrollTextIcon />
-							Open in Logs
-						</Button>
-					)}
 				</section>
 			)}
 		</SheetBody>
 	);
 }
 
-/** The run's Job, or why it has none. */
-function sheetDescription(run: CronRun | undefined): string {
-	if (run?.outcome === CronRunOutcome.MISSED) return "Started no run";
-	return run?.jobName === undefined || run.jobName === "" ? "Waiting for its cluster" : run.jobName;
-}
-
 /** One run of a cron job: its facts, attempts with exit codes and the logs of each attempt. */
 export function CronRunSheet({
 	runId,
+	runIds,
+	imageOf,
 	resourceId,
 	workspaceId,
 	environmentId,
@@ -274,9 +293,15 @@ export function CronRunSheet({
 	logsHref,
 	onCancel,
 	onOpenRun,
+	onRunAgain,
 	onClose,
 }: {
 	runId: string | null;
+	/** The runs of the table, newest first, which the arrows step through. */
+	runIds: readonly string[];
+	/** The image a version runs; empty when unknown. */
+	imageOf: (deploymentId: string) => string;
+	onRunAgain: () => void;
 	resourceId: string;
 	workspaceId: string;
 	environmentId: string;
@@ -298,6 +323,9 @@ export function CronRunSheet({
 		},
 	);
 	const run = query.data?.run;
+	const at = runId === null ? -1 : runIds.indexOf(runId);
+	const newer = at > 0 ? runIds[at - 1] : undefined;
+	const older = at !== -1 ? runIds[at + 1] : undefined;
 	return (
 		<Sheet
 			open={runId !== null}
@@ -306,14 +334,47 @@ export function CronRunSheet({
 			}}
 		>
 			<SheetContent size="wide">
-				<SheetHeader className="items-start pr-4">
-					<div className="flex min-w-0 flex-1 flex-col gap-1.5">
+				<SheetHeader>
+					<div className="flex min-w-0 flex-1 items-center gap-2.5">
 						<SheetTitle className="truncate text-[20px] font-normal tracking-[-0.02em]">
 							Run {runId === null ? "" : formatShortId(runId)}
 						</SheetTitle>
-						<SheetDescription className="truncate font-mono text-[12px] text-fg3">
-							{sheetDescription(run)}
-						</SheetDescription>
+						{run !== undefined && <OutcomeBadge outcome={run.outcome} attempts={run.attemptCount} />}
+					</div>
+					<div className="flex shrink-0 items-center gap-0.5">
+						<Button
+							variant="outline"
+							size="sm"
+							className="mr-1.5"
+							disabled={!canWrite}
+							title={canWrite ? undefined : NEEDS_WRITE}
+							onClick={onRunAgain}
+						>
+							<PlayIcon />
+							Run again
+						</Button>
+						<Button
+							variant="ghost"
+							size="icon-sm"
+							aria-label="Newer run"
+							disabled={newer === undefined}
+							onClick={() => {
+								if (newer !== undefined) onOpenRun(newer);
+							}}
+						>
+							<ChevronUpIcon />
+						</Button>
+						<Button
+							variant="ghost"
+							size="icon-sm"
+							aria-label="Older run"
+							disabled={older === undefined}
+							onClick={() => {
+								if (older !== undefined) onOpenRun(older);
+							}}
+						>
+							<ChevronDownIcon />
+						</Button>
 					</div>
 				</SheetHeader>
 				{query.error !== null ? (
@@ -336,6 +397,7 @@ export function CronRunSheet({
 						canceling={canceling}
 						logsHref={logsHref}
 						onCancel={onCancel}
+						imageOf={imageOf}
 						onOpenRun={onOpenRun}
 					/>
 				)}

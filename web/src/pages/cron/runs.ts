@@ -1,4 +1,10 @@
-import { CronMissedReason, CronRunOutcome, CronRunTrigger, type CronRun } from "@gen/loco/deployment/v1/cron_pb";
+import {
+	CronMissedReason,
+	CronRunOutcome,
+	CronRunTrigger,
+	type CronRun,
+	type CronRunAttempt,
+} from "@gen/loco/deployment/v1/cron_pb";
 
 import { principalLabel } from "@/lib/deployment-utils";
 import { formatDateTime, formatWeekdayDate, maybeTsMs, shortDurationLabel, type TimePreferences } from "@/lib/time";
@@ -83,6 +89,12 @@ const MISSED_REASONS: Partial<Record<CronMissedReason, string>> = {
 /** The region to send Run now to: undefined runs every region the job runs in, which is what all of them selected means. */
 export function runRegions(selected: readonly string[], all: readonly string[]): readonly string[] | undefined {
 	return all.every((region) => selected.includes(region)) ? undefined : selected;
+}
+
+/** How one attempt ended: running until it finishes, then by its exit code. */
+export function attemptOutcome(attempt: CronRunAttempt): CronRunOutcome {
+	if (attempt.finishedAt === undefined) return CronRunOutcome.RUNNING;
+	return attempt.exitCode === 0 ? CronRunOutcome.SUCCEEDED : CronRunOutcome.FAILED;
 }
 
 /** Why a missed run started no run. */

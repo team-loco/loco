@@ -112,7 +112,7 @@ export function CronSchedule({
 						>
 							<Label>Last run</Label>
 							<span className="flex items-center gap-2.5">
-								<OutcomeBadge outcome={last.outcome} />
+								<OutcomeBadge outcome={last.outcome} attempts={last.attemptCount} />
 								{lastDuration !== undefined && (
 									<span className="font-mono text-[13px] text-fg2">{durationLabel(lastDuration)}</span>
 								)}

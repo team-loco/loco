@@ -1,7 +1,7 @@
 import { useQuery } from "@connectrpc/connect-query";
 import { keepPreviousData } from "@tanstack/react-query";
 import { GlobeIcon, SearchXIcon } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { functionalUpdate } from "@tanstack/react-table";
 import { parseAsString, parseAsStringLiteral, useQueryStates } from "nuqs";
 import type { CronRun } from "@gen/loco/deployment/v1/cron_pb";
@@ -76,7 +76,7 @@ function columns(nowMs: number, pref: ReturnType<typeof useTimePreferences>): Da
 			header: "Status",
 			size: 120,
 			meta: { fit: true },
-			cell: ({ row }) => <OutcomeBadge outcome={row.original.outcome} />,
+			cell: ({ row }) => <OutcomeBadge outcome={row.original.outcome} attempts={row.original.attemptCount} />,
 		},
 		{
 			id: "region",
@@ -176,7 +176,10 @@ export function CronRuns({
 	environmentId,
 	regions,
 	nowMs,
+	onLoaded,
 }: {
+	/** Receives the ids of the runs on show, newest first. */
+	onLoaded: (ids: readonly string[]) => void;
 	resourceId: string;
 	environmentId: string;
 	regions: readonly string[];
@@ -195,6 +198,10 @@ export function CronRuns({
 	);
 	const pager = tokenPager(state.runPage, listed.data?.nextPageToken ?? "", (page) => void setState({ runPage: page }));
 	const runs = listed.data?.runs ?? [];
+	const idsKey = runs.map((run) => run.id).join(",");
+	useEffect(() => {
+		onLoaded(idsKey === "" ? [] : idsKey.split(","));
+	}, [idsKey, onLoaded]);
 	const shown = useShownPage(
 		pager.page,
 		tokenPageLabel(pager.page, pageSize, runs.length, undefined),

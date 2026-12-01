@@ -3,6 +3,7 @@ import { CronRunOutcome } from "@gen/loco/deployment/v1/cron_pb";
 import { StatusBadge, type StatusStyle } from "@/components/design/StatusBadge";
 
 const UNKNOWN: StatusStyle = { label: "Unknown", glyph: "off" };
+const RETRIED: StatusStyle = { label: "Succeeded on retry", glyph: "warn" };
 
 const OUTCOMES: Partial<Record<CronRunOutcome, StatusStyle>> = {
 	[CronRunOutcome.PENDING]: { label: "Queued", glyph: "draft" },
@@ -14,6 +15,8 @@ const OUTCOMES: Partial<Record<CronRunOutcome, StatusStyle>> = {
 	[CronRunOutcome.MISSED]: { label: "Missed", glyph: "warn" },
 };
 
-export function OutcomeBadge({ outcome }: { outcome: CronRunOutcome }) {
-	return <StatusBadge {...(OUTCOMES[outcome] ?? UNKNOWN)} />;
+/** A run's result; a run that succeeded after more than one attempt says so. */
+export function OutcomeBadge({ outcome, attempts = 1 }: { outcome: CronRunOutcome; attempts?: number }) {
+	const retried = outcome === CronRunOutcome.SUCCEEDED && attempts > 1;
+	return <StatusBadge {...(retried ? RETRIED : (OUTCOMES[outcome] ?? UNKNOWN))} />;
 }
