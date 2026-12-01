@@ -912,17 +912,14 @@ function FooterError({ blocker, deployError }: { blocker: ReactNode; deployError
 	);
 }
 
-export function EnvSection({
+/** The variables of a new or existing resource, with paste and add; heading and description are the caller's. */
+export function EnvEditor({
 	env,
 	rows,
-	open,
-	onOpenChange,
 	onChange,
 }: {
 	env: Environment;
 	rows: EnvRow[];
-	open: boolean;
-	onOpenChange: (open: boolean) => void;
 	onChange: (rows: EnvRow[]) => void;
 }) {
 	const { activeOrgId, activeWorkspaceId } = useOrgWorkspace();
@@ -951,7 +948,7 @@ export function EnvSection({
 		onChange(rows.map((r) => (r.id === id ? { ...r, ...patch } : r)));
 	};
 	return (
-		<CollapsibleRow title="Variables" summary={variablesSummary(rows.length)} open={open} onOpenChange={onOpenChange}>
+		<div className="flex flex-col gap-3">
 			<Collapsible open={pasteOpen} onOpenChange={setPasteOpen} className="flex flex-col gap-3">
 				<span className="flex gap-1.5">
 					<CollapsibleTrigger render={<Button variant="outline" size="sm" />}>
@@ -1070,6 +1067,26 @@ export function EnvSection({
 					})}
 				</ul>
 			)}
+		</div>
+	);
+}
+
+export function EnvSection({
+	env,
+	rows,
+	open,
+	onOpenChange,
+	onChange,
+}: {
+	env: Environment;
+	rows: EnvRow[];
+	open: boolean;
+	onOpenChange: (open: boolean) => void;
+	onChange: (rows: EnvRow[]) => void;
+}) {
+	return (
+		<CollapsibleRow title="Variables" summary={variablesSummary(rows.length)} open={open} onOpenChange={onOpenChange}>
+			<EnvEditor env={env} rows={rows} onChange={onChange} />
 		</CollapsibleRow>
 	);
 }

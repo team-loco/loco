@@ -11,7 +11,8 @@ import {
 	Undo2Icon,
 } from "lucide-react";
 import { useState } from "react";
-import { Link, useNavigate } from "react-router";
+import { Link, useLocation, useNavigate } from "react-router";
+import { switchResourcePath } from "@/lib/routes";
 import type { Deployment } from "@gen/loco/deployment/v1/deployment_pb";
 import { ResourceStatus, type EnvironmentStatus, type Resource } from "@gen/loco/resource/v1/resource_pb";
 
@@ -40,7 +41,6 @@ interface SwitcherItem {
 	name: string;
 	description: string;
 	status: ResourceStatus | undefined;
-	href: string;
 }
 
 const SWITCHER_FILTER_FROM = 8;
@@ -48,6 +48,7 @@ const SWITCHER_FILTER_FROM = 8;
 export function Switcher({ items, currentId, offset }: { items: SwitcherItem[]; currentId: string; offset: number }) {
 	const [open, setOpen] = useState(false);
 	const navigate = useNavigate();
+	const location = useLocation();
 	const sorted = items.toSorted((a, b) => a.name.localeCompare(b.name));
 	return (
 		<Popover open={open} onOpenChange={setOpen}>
@@ -76,7 +77,7 @@ export function Switcher({ items, currentId, offset }: { items: SwitcherItem[]; 
 								className="h-auto min-h-7.5 py-1 text-[13px]"
 								onSelect={() => {
 									setOpen(false);
-									void navigate(it.href);
+									void navigate(switchResourcePath(location, currentId, it.id));
 								}}
 							>
 								<StatusGlyph glyph={resourceStatusStyle(it.status).glyph} />

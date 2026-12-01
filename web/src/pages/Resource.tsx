@@ -35,7 +35,7 @@ import { getErrorMessage, toastConnectError } from "@/lib/error-handler";
 import { notFound, resourceMissing } from "@/lib/not-found";
 import { configuredRegions, resourceConfiguration } from "@/lib/resource-regions";
 import { environmentStatus } from "@/lib/resource-status";
-import { activitySearch, buildLogsPath, observabilityPath, resourcePath, resourcesPath, withEnv } from "@/lib/routes";
+import { activitySearch, buildLogsPath, observabilityPath, resourcesPath, withEnv } from "@/lib/routes";
 import { runtimeEvent } from "@/lib/runtime-events";
 import { NoticeBanner, SecretsChangedNotice } from "@/pages/resource/Banners";
 import { DeploymentsSection } from "@/pages/resource/DeploymentsSection";
@@ -276,7 +276,6 @@ function ResourcePage({ resourceId }: { resourceId: string }) {
 				name: r.name,
 				description: r.description ?? "",
 				status: environmentStatus(r, environmentId)?.status,
-				href: resourcePath(activeOrgId, activeWorkspaceId, r.id, { env }),
 			}))
 		: [];
 

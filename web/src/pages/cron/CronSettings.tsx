@@ -14,6 +14,7 @@ import type { CronSpec, Resource } from "@gen/loco/resource/v1/resource_pb";
 
 import { DangerZone } from "@/components/design/DangerZone";
 import { EmptyState } from "@/components/design/EmptyState";
+import { CommandFields } from "@/components/design/CommandFields";
 import { Field } from "@/components/design/Field";
 import { InlineCode } from "@/components/design/InlineCode";
 import { Input } from "@/components/design/Input";
@@ -34,6 +35,7 @@ import {
 	type CronCreateForm,
 	type CronSize,
 } from "@/lib/cron-form";
+import { joinImage, splitImage } from "@/lib/image";
 import { getErrorMessage } from "@/lib/error-handler";
 import { commandText, envError, envVars, imageError, type EnvRow } from "@/lib/new-resource";
 import { resourceConfiguration } from "@/lib/resource-regions";
@@ -42,12 +44,27 @@ import { derivedSlugError, nameError } from "@/lib/slug";
 import { toast } from "@/lib/toast";
 import { LeaveGuard } from "@/pages/resource/LeaveGuard";
 import { SettingsBlock } from "@/pages/resource/SettingsSections";
-import { CronSettingsFields } from "@/pages/resources/CronSettingsFields";
-import { EnvSection } from "@/pages/resources/NewService";
+import { SettingsNav } from "@/pages/resource/SettingsNav";
+import { LimitFields, RegionFields, SizeFields } from "@/pages/resources/CronSettingsFields";
+
+import { CronScheduleEditor } from "./CronScheduleEditor";
+import { EnvEditor } from "@/pages/resources/NewService";
 
 interface CronSettingsForm extends CronCreateForm {
 	description: string;
 }
+
+const NAV = [
+	{ id: "set-schedule", label: "Schedule" },
+	{ id: "set-image", label: "Image" },
+	{ id: "set-command", label: "Start command" },
+	{ id: "set-env", label: "Variables" },
+	{ id: "set-size", label: "Size" },
+	{ id: "set-region", label: "Regions" },
+	{ id: "set-limits", label: "Retries and time limit" },
+	{ id: "set-general", label: "General" },
+	{ id: "set-danger", label: "Danger zone" },
+];
 
 const SETTINGS_KEYS = ["schedule", "timeZone", "regions", "cpu", "memory", "retries", "timeoutSeconds"] as const;
 const CONTAINER_KEYS = ["image", "command", "args"] as const;
@@ -118,6 +135,8 @@ export function CronSettingsView({
 	canDelete,
 	onDelete,
 	onSaved,
+	nextMs,
+	nowMs,
 }: {
 	resource: Resource;
 	environmentId: string;
@@ -130,6 +149,9 @@ export function CronSettingsView({
 	canDelete: boolean;
 	onDelete: () => void;
 	onSaved: () => Promise<void>;
+	/** The upcoming run times of the saved schedule. */
+	nextMs: readonly number[];
+	nowMs: number;
 }) {
 	const transport = useTransport();
 	const queryClient = useQueryClient();
@@ -144,7 +166,7 @@ export function CronSettingsView({
 	const deploy = useMutation(createDeployment);
 	const base = baseline(resource, config, version, image);
 	const [edits, setEdits] = useState<Partial<CronSettingsForm>>({});
-	const [varsOpen, setVarsOpen] = useState(false);
+	const [generation, setGeneration] = useState(0);
 	const [saving, setSaving] = useState(false);
 	const [error, setError] = useState<string | null>(null);
 	const form: CronSettingsForm = { ...base, ...edits };
@@ -276,115 +298,165 @@ export function CronSettingsView({
 	};
 
 	const disabled = !canWrite || saving;
+	const { repository, reference } = splitImage(form.image);
+	const setImage = (nextRepository: string, nextReference: string) => {
+		setEdits((c) => ({ ...c, image: joinImage(nextRepository, nextReference) }));
+	};
+	const patch = (change: Partial<CronSettingsForm>) => {
+		setEdits((c) => ({ ...c, ...change }));
+	};
 	return (
-		<div className="flex flex-col gap-0 rounded-card bg-panel px-5 py-5">
+		<div className="flex flex-col gap-5">
 			<LeaveGuard dirty={names.length > 0 && !saving} resourceName={resource.name} />
-			{!canWrite && (
-				<div className="pb-4">
-					<Notice tone="lock">{NEEDS_WRITE}.</Notice>
-				</div>
-			)}
-			<SettingsBlock id="set-general" title="General">
-				<div className="grid grid-cols-2 gap-x-[18px] gap-y-3.5 max-sm:grid-cols-1">
-					<Field label="Name" hint="Shown in the dashboard." error={nameProblem}>
-						<Input
-							value={form.name}
+			{!canWrite && <Notice tone="lock">{NEEDS_WRITE}.</Notice>}
+			<div className="grid grid-cols-1 items-start gap-8 md:grid-cols-[170px_minmax(0,1fr)]">
+				<SettingsNav sections={NAV} />
+				<div className="flex min-w-0 flex-col">
+					<SettingsBlock id="set-schedule" title="Schedule" hint="When runs start.">
+						<CronScheduleEditor
+							key={generation}
+							value={form}
+							errors={errors}
 							disabled={disabled}
-							aria-invalid={nameProblem !== null}
-							onChange={(e) => {
-								setEdits((c) => ({ ...c, name: e.target.value }));
-							}}
+							saved={base}
+							nextMs={nextMs}
+							nowMs={nowMs}
+							onChange={patch}
 						/>
-					</Field>
-					<Field label="Description" hint="Shown under the name in lists.">
-						<Input
-							value={form.description}
-							placeholder="No description"
+					</SettingsBlock>
+					<SettingsBlock
+						id="set-image"
+						title="Image"
+						hint="Each run starts a fresh container from this image. Saving a new image deploys a new version."
+					>
+						<div className="grid grid-cols-[repeat(auto-fit,minmax(min(240px,100%),1fr))] gap-x-[18px] gap-y-3.5">
+							<Field label="Repository" error={imageProblem}>
+								<Input
+									value={repository}
+									className="font-mono"
+									autoComplete="off"
+									spellCheck={false}
+									disabled={disabled}
+									aria-invalid={imageProblem !== null}
+									onChange={(e) => {
+										setImage(e.target.value, reference);
+									}}
+								/>
+							</Field>
+							<Field label="Tag or digest">
+								<Input
+									value={reference}
+									placeholder="latest"
+									className="font-mono"
+									autoComplete="off"
+									spellCheck={false}
+									disabled={disabled}
+									onChange={(e) => {
+										setImage(repository, e.target.value);
+									}}
+								/>
+							</Field>
+						</div>
+					</SettingsBlock>
+					<SettingsBlock
+						id="set-command"
+						title="Start command"
+						hint="What each run executes. The run succeeds when it exits with code 0."
+					>
+						<CommandFields value={form} disabled={disabled} onChange={patch} />
+					</SettingsBlock>
+					<SettingsBlock id="set-env" title="Variables" hint="Available to every run.">
+						<fieldset disabled={disabled} className="m-0 min-w-0 border-0 p-0">
+							<EnvEditor
+								env={env}
+								rows={form.vars}
+								onChange={(vars) => {
+									patch({ vars });
+								}}
+							/>
+						</fieldset>
+					</SettingsBlock>
+					<SettingsBlock id="set-size" title="Size" hint="Requests for each run's container.">
+						{sizesDiffer && (
+							<Notice tone="info">Regions run at different sizes. Choosing a size here sets it in every region.</Notice>
+						)}
+						<div className="flex max-w-[520px] flex-col gap-3.5">
+							<SizeFields value={form} sizes={sizeOptions(defaults.sizeLimits)} disabled={disabled} onChange={patch} />
+						</div>
+					</SettingsBlock>
+					<SettingsBlock id="set-region" title="Regions" hint="Where runs start. Most crons need one.">
+						<RegionFields
+							value={form}
+							errors={errors}
+							regions={regions}
+							envName="this environment"
 							disabled={disabled}
-							onChange={(e) => {
-								setEdits((c) => ({ ...c, description: e.target.value }));
-							}}
+							onChange={patch}
 						/>
-					</Field>
+					</SettingsBlock>
+					<SettingsBlock id="set-limits" title="Retries and time limit" hint="How a run that fails or hangs ends.">
+						<LimitFields value={form} errors={errors} disabled={disabled} onChange={patch} />
+					</SettingsBlock>
+					<SettingsBlock id="set-general" title="General">
+						<div className="grid grid-cols-[repeat(auto-fit,minmax(min(240px,100%),1fr))] gap-x-[18px] gap-y-3.5">
+							<Field label="Name" hint="Shown in the dashboard." error={nameProblem}>
+								<Input
+									value={form.name}
+									disabled={disabled}
+									aria-invalid={nameProblem !== null}
+									onChange={(e) => {
+										patch({ name: e.target.value });
+									}}
+								/>
+							</Field>
+							<Field label="Description" hint="Shown under the name in lists.">
+								<Input
+									value={form.description}
+									placeholder="No description"
+									disabled={disabled}
+									onChange={(e) => {
+										patch({ description: e.target.value });
+									}}
+								/>
+							</Field>
+						</div>
+					</SettingsBlock>
+					<SettingsBlock id="set-danger" title="Danger zone">
+						<DangerZone
+							title={
+								<>
+									Delete <InlineCode>{resource.name}</InlineCode>
+								</>
+							}
+							description="Removes it from every region, along with its run history."
+							actionLabel="Delete resource"
+							blockedReason={canDelete ? null : NEEDS_ADMIN}
+							onAction={onDelete}
+						/>
+					</SettingsBlock>
+					{error !== null && (
+						<div className="pt-4">
+							<Notice tone="bad" title="Couldn't save the settings">
+								{error}
+							</Notice>
+						</div>
+					)}
+					{names.length > 0 && canWrite && (
+						<SaveBar
+							count={names.length}
+							names={names}
+							saving={saving}
+							disabledReason={blocked}
+							onDiscard={() => {
+								setEdits({});
+								setGeneration((g) => g + 1);
+								setError(null);
+							}}
+							onSave={() => void save()}
+						/>
+					)}
 				</div>
-			</SettingsBlock>
-			<SettingsBlock id="set-image" title="Image">
-				<Field label="Container image" hint="Saving a new image deploys a new version." error={imageProblem}>
-					<Input
-						value={form.image}
-						className="font-mono"
-						autoComplete="off"
-						spellCheck={false}
-						disabled={disabled}
-						aria-invalid={imageProblem !== null}
-						onChange={(e) => {
-							setEdits((c) => ({ ...c, image: e.target.value }));
-						}}
-					/>
-				</Field>
-			</SettingsBlock>
-			<SettingsBlock id="set-run" title="Schedule and runs">
-				{sizesDiffer && (
-					<Notice tone="info">Regions run at different sizes. Choosing a size here sets it in every region.</Notice>
-				)}
-				<CronSettingsFields
-					value={form}
-					errors={errors}
-					regions={regions}
-					envName="this environment"
-					sizes={sizeOptions(defaults.sizeLimits)}
-					disabled={disabled}
-					onChange={(patch) => {
-						setEdits((c) => ({ ...c, ...patch }));
-					}}
-				/>
-			</SettingsBlock>
-			<SettingsBlock id="set-env" title="Variables">
-				<fieldset disabled={disabled} className="m-0 min-w-0 border-0 p-0">
-					<EnvSection
-						env={env}
-						rows={form.vars}
-						open={varsOpen}
-						onOpenChange={setVarsOpen}
-						onChange={(vars) => {
-							setEdits((c) => ({ ...c, vars }));
-						}}
-					/>
-				</fieldset>
-			</SettingsBlock>
-			<SettingsBlock id="set-danger" title="Danger zone">
-				<DangerZone
-					title={
-						<>
-							Delete <InlineCode>{resource.name}</InlineCode>
-						</>
-					}
-					description="Removes it from every region, along with its run history."
-					actionLabel="Delete resource"
-					blockedReason={canDelete ? null : NEEDS_ADMIN}
-					onAction={onDelete}
-				/>
-			</SettingsBlock>
-			{error !== null && (
-				<div className="pt-4">
-					<Notice tone="bad" title="Couldn't save the settings">
-						{error}
-					</Notice>
-				</div>
-			)}
-			{names.length > 0 && canWrite && (
-				<SaveBar
-					count={names.length}
-					names={names}
-					saving={saving}
-					disabledReason={blocked}
-					onDiscard={() => {
-						setEdits({});
-						setError(null);
-					}}
-					onSave={() => void save()}
-				/>
-			)}
+			</div>
 		</div>
 	);
 }

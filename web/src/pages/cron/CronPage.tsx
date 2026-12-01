@@ -1,6 +1,7 @@
 import { useMutation, useTransport } from "@connectrpc/connect-query";
 import { useQuery as useTanstackQuery, useQueryClient } from "@tanstack/react-query";
 import {
+	ArrowLeftIcon,
 	CalendarIcon,
 	ClockIcon,
 	EllipsisIcon,
@@ -46,8 +47,9 @@ import { configuredCron, describeSchedule } from "@/lib/cron";
 import { deploymentImage, deploymentRegions, getCronSpec, principalLabel } from "@/lib/deployment-utils";
 import { windowValues } from "@/lib/obs-time";
 import { toastConnectError } from "@/lib/error-handler";
+import { useEnvironments } from "@/hooks/useEnvironment";
 import { environmentStatus } from "@/lib/resource-status";
-import { buildLogsPath, observabilityPath, resourcePath, resourcesPath, withEnv } from "@/lib/routes";
+import { buildLogsPath, observabilityPath, resourcesPath, withEnv } from "@/lib/routes";
 import { formatDateTime, maybeTsMs } from "@/lib/time";
 import { toast } from "@/lib/toast";
 import { useTimePreferences } from "@/lib/use-time-preferences";
@@ -125,6 +127,8 @@ export function CronPage({
 
 	const hasWs = activeOrgId !== null && activeWorkspaceId !== null;
 	const environment = environmentStatus(resource, environmentId);
+	const { environments } = useEnvironments();
+	const envName = environments.find((e) => e.id === environmentId)?.name;
 	const config = configuredCron(resource, envId);
 	const paused = config?.paused === true;
 	const regions: RegionView[] = buildRegions(resource, deployments, envId, environment, currentDeployments);
@@ -155,7 +159,6 @@ export function CronPage({
 				name: r.name,
 				description: r.description ?? "",
 				status: environmentStatus(r, environmentId)?.status,
-				href: resourcePath(activeOrgId, activeWorkspaceId, r.id, { env }),
 			}))
 		: [];
 	const regionNames = regions.map((r) => r.name);
@@ -218,7 +221,7 @@ export function CronPage({
 	};
 	const changeSchedule = () => {
 		void setParams({ tab: "settings" }, { history: "push" }).then(() => {
-			requestAnimationFrame(() => document.getElementById("set-run")?.scrollIntoView());
+			requestAnimationFrame(() => document.getElementById("set-schedule")?.scrollIntoView());
 		});
 	};
 	return (
@@ -308,6 +311,24 @@ export function CronPage({
 				</div>
 			</div>
 
+			{tab === "settings" && (
+				<div className="flex items-center gap-3 border-b border-line pb-3.5">
+					<Button
+						variant="outline"
+						size="sm"
+						onClick={() => {
+							void setParams({ tab: null }, { history: "push" });
+						}}
+					>
+						<ArrowLeftIcon />
+						Overview
+					</Button>
+					<span className="text-[13px] text-fg3">
+						Settings for {resource.name}
+						{envName === undefined ? "" : ` in ${envName}`}
+					</span>
+				</div>
+			)}
 			{tab === "settings" && environmentId === undefined && (
 				<EmptyState title="No environment">Choose an environment to edit this cron job's settings.</EmptyState>
 			)}
@@ -326,6 +347,8 @@ export function CronPage({
 							setModal({ kind: "delete" });
 						}}
 						onSaved={refresh}
+						nextMs={upcoming}
+						nowMs={nowMs}
 					/>
 				</div>
 			)}
