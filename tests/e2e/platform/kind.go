@@ -188,6 +188,8 @@ func (p *Platform) installWorker(ctx context.Context, images *images, collectors
 			"workloadCollector.enabled=false",
 			"--set",
 			"clusterCollector.enabled=false",
+			"--set",
+			"global.platformTelemetry.enabled=false",
 		)
 	}
 	if p.Observability {

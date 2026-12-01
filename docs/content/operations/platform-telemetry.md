@@ -2,7 +2,7 @@
 title: "Platform telemetry"
 ---
 
-Platform telemetry is the logs, metrics and traces Loco's own components produce: the API, the controllers and the Kubernetes clusters they run on. It is off by default. Operators turn it on to watch the installation itself, across the control plane and every worker cluster.
+Platform telemetry is the logs, metrics and traces Loco's own components produce: the API, the controllers and the Kubernetes clusters they run on. It is on by default, so the System view can watch the installation itself, across the control plane and every worker cluster. The control plane needs its region; see [Configure it](#configure-it).
 
 ## What is collected
 
@@ -140,7 +140,7 @@ ORDER BY Timestamp DESC
 LIMIT 100
 ```
 
-## Turn it on
+## Configure it
 
 Cluster capacity totals in the System dashboard come from each agent's heartbeat report, the same report the API uses to decide whether a deployment fits. Node lists, reservation treemaps and workspace allocations come from ClickHouse. Enable worker platform telemetry and keep its destination pointed at the control plane to populate them. A custom platform exporter sends those observations to that backend instead; the control plane cannot display data it does not receive. No metrics-server installation is required.
 
@@ -148,11 +148,10 @@ The agent reports reservations through a private endpoint scraped by the cluster
 
 In System, open a cluster to select a node and inspect its CPU or memory reservations and usage. The treemap groups the largest consumers and lets you inspect the exact remaining consumers. Open an organization to rank its workspaces by allocated CPU or memory, then use the existing Resources list. Configured size remains the desired per-replica size. Runtime reservations follow the selected environment; builds belong to the workspace and remain visible across environments. Partial cluster coverage is shown explicitly.
 
-On the control plane, set its physical region. This is independent of the default region for new services:
+On the control plane, set its physical region. The chart refuses to render without it while platform telemetry is on, with `platformTelemetry.region is required when platform telemetry is enabled`. It is independent of the default region for new services. `locoadm init` sets it to the `--region` it is given:
 
 ```yaml
 platformTelemetry:
-  enabled: true
   region: us-ca-1
 ```
 
@@ -160,16 +159,21 @@ platformTelemetry:
 
 Each control-plane role follows `platformTelemetry.enabled` by default. Setting `nodeCollector.enabled: false` or `clusterCollector.enabled: false` delegates that role while retaining SDK export. When both installation charts share a cluster, let the worker own both collection roles and disable the control-plane roles. Add the control-plane namespace to the worker's `global.platformTelemetry.namespaces` when necessary. Running two owners would duplicate node metrics and cluster state. Collector deployment settings, including `namespaceOverride`, belong under the role values.
 
-On each worker, with the identity every platform record carries:
+Each worker stamps its records with `global.region`, which the worker chart always requires. `installation`, `cluster` and `environment` are optional; each set value is added as `loco.installation.id`, `k8s.cluster.name` and `deployment.environment.name`:
 
 ```yaml
 global:
   platformTelemetry:
-    enabled: true
     installation: production
     cluster: us-ca-1-a
     environment: production
 ```
+
+`locoadm init --single-cluster` turns off the control plane's `nodeCollector` and `clusterCollector`, so the worker on the same cluster collects alone.
+
+## Turn it off
+
+Set `platformTelemetry.enabled: false` on the control plane, or `global.platformTelemetry.enabled: false` on a worker. The control plane then needs no region, and the System view gets nothing from that chart. Turning off `obsProxy` on the control plane requires turning platform telemetry off or setting `platformTelemetry.exporter.endpoint`.
 
 ## Send it somewhere else
 
@@ -180,7 +184,6 @@ Each chart takes an OTLP/HTTP endpoint and headers for an operator's own collect
 ```yaml
 # loco-control-plane
 platformTelemetry:
-  enabled: true
   region: us-ca-1
   exporter:
     endpoint: https://otel.example.com
@@ -192,10 +195,6 @@ platformTelemetry:
 # loco-worker
 global:
   platformTelemetry:
-    enabled: true
-    installation: production
-    cluster: us-ca-1-a
-    environment: production
     exporter:
       endpoint: https://otel.example.com
       headers:

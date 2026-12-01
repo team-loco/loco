@@ -1,4 +1,6 @@
 controlPlaneHostname: api.example.com
+platformTelemetry:
+  region: us-ca-1
 ui:
   hostname: app.example.com
 api:

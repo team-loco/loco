@@ -166,7 +166,7 @@ The E2E suite builds the dashboard, API and proxy images, installs the CloudNati
 
 ## Platform telemetry
 
-`platformTelemetry.enabled: true` makes the API export its own traces and Go runtime metrics over OTLP/HTTP, and makes the observability proxy export workload-ingestion traces, Go runtime metrics and its ingest metrics by sending cluster (see [platform telemetry](../../docs/content/operations/platform-telemetry.md#watch-the-pipeline)). These SDK exporters send directly to the configured endpoint. System-only ingestion produces no proxy spans, so storing those traces cannot create an export loop.
+`platformTelemetry.enabled`, true by default, makes the API export its own traces and Go runtime metrics over OTLP/HTTP, and makes the observability proxy export workload-ingestion traces, Go runtime metrics and its ingest metrics by sending cluster (see [platform telemetry](../../docs/content/operations/platform-telemetry.md#watch-the-pipeline)). These SDK exporters send directly to the configured endpoint. System-only ingestion produces no proxy spans, so storing those traces cannot create an export loop.
 
 The chart installs two roles from the upstream OpenTelemetry collector chart:
 
@@ -187,11 +187,10 @@ The node collector runs in `loco-obs-control-plane`; change `nodeCollector.names
 
 Collector namespaces are kept when a role is disabled or the release is uninstalled, so deleting the namespace cannot discard the cluster collector's queued exports. Re-enabling the same role reuses its queue claims. Drain queued exports before explicitly deleting a collector namespace.
 
-`platformTelemetry.region` is required when enabled and identifies the control plane’s physical region as `loco.region` on every signal. It is independent of `defaultRegion`, which selects where new services deploy. Each API and proxy pod sets `service.instance.id` to its pod UID and `k8s.pod.name` to its pod name through `OTEL_RESOURCE_ATTRIBUTES`, which `api.env` and `obsProxy.ingest.env` then cannot set.
+`platformTelemetry.region` is required while platform telemetry is on, and the chart refuses to render without it. It identifies the control plane’s physical region as `loco.region` on every signal. It is independent of `defaultRegion`, which selects where new services deploy. Each API and proxy pod sets `service.instance.id` to its pod UID and `k8s.pod.name` to its pod name through `OTEL_RESOURCE_ATTRIBUTES`, which `api.env` and `obsProxy.ingest.env` then cannot set.
 
 ```yaml
 platformTelemetry:
-  enabled: true
   region: us-ca-1
 ```
 

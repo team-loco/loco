@@ -23,32 +23,18 @@ tests:
           path: data.relay
           pattern: 'collection_interval: 5m'
 
-  - it: requires an installation ID
+  - it: omits the identity attributes an operator leaves unset
     set:
-      global.platformTelemetry.installation: ""
+      global.platformTelemetry: {installation: "", cluster: "", environment: ""}
+    template: templates/collectors/collector-configs.yaml
+    documentSelector: {path: metadata.name, value: cluster-collector}
     asserts:
-      - failedTemplate:
-          errorPattern: "/global/platformTelemetry/installation': minLength"
-
-  - it: requires a cluster name
-    set:
-      global.platformTelemetry.cluster: ""
-    asserts:
-      - failedTemplate:
-          errorPattern: "/global/platformTelemetry/cluster': minLength"
-
-  - it: requires an environment
-    set:
-      global.platformTelemetry.environment: ""
-    asserts:
-      - failedTemplate:
-          errorPattern: "/global/platformTelemetry/environment': minLength"
-
-  - it: needs no identity while platform telemetry is off
-    set:
-      global.platformTelemetry: {enabled: false, installation: "", cluster: "", environment: ""}
-    asserts:
-      - notFailedTemplate: {}
+      - notMatchRegex:
+          path: data.relay
+          pattern: 'loco\.installation\.id|k8s\.cluster\.name: |deployment\.environment\.name'
+      - matchRegex:
+          path: data.relay
+          pattern: 'key: loco\.region\n\s+value: local-1'
 
   - it: names the platform service only on the node collector's platform pipelines
     template: templates/collectors/collector-configs.yaml

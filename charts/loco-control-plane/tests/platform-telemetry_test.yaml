@@ -12,7 +12,9 @@ templates:
   - templates/obs-proxy-ingest-deployment.yaml
   - templates/platform-telemetry-token.yaml
 tests:
-  - it: exports nothing by default
+  - it: exports nothing while platform telemetry is off
+    set:
+      platformTelemetry.enabled: false
     asserts:
       - notContains:
           path: spec.template.spec.containers[0].env
@@ -27,9 +29,7 @@ tests:
       - hasDocuments: {count: 0}
         template: templates/platform-telemetry-token.yaml
 
-  - it: sends the API's telemetry to the proxy's system ingest with a chart-managed token
-    set:
-      platformTelemetry.enabled: true
+  - it: sends the API's telemetry to the proxy's system ingest with a chart-managed token by default
     asserts:
       - containsDocument: {kind: Secret, apiVersion: v1, name: loco-control-plane-system-ingest-token}
         template: templates/platform-telemetry-token.yaml

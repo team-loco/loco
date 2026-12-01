@@ -6,6 +6,7 @@ values:
   - ../ci/default-values.yaml
 templates:
   - templates/obs-proxy-ingest-deployment.yaml
+  - templates/gateway-tracing-collector.yaml
   - templates/obs-proxy-ingest-network-policy.yaml
   - templates/obs-proxy-ingest-service.yaml
   - templates/obs-proxy-ingest-route.yaml
@@ -116,6 +117,7 @@ tests:
 
   - it: renders no proxy objects while the proxy is disabled
     set:
+      platformTelemetry.enabled: false
       obsProxy.enabled: false
       obsProxy.ingest.hostname: ingest.region.test
     asserts:
@@ -132,6 +134,7 @@ tests:
 
   - it: leaves the API without ClickHouse or a proxy policy source while the proxy is disabled
     set:
+      platformTelemetry.enabled: false
       obsProxy.enabled: false
       api.clickhouse.existingSecret.name: ""
     asserts:
@@ -152,6 +155,7 @@ tests:
 
   - it: needs no proxy image tag while the proxy is disabled
     set:
+      platformTelemetry.enabled: false
       obsProxy.enabled: false
       obsProxy.image.tag: ""
     asserts:
@@ -212,6 +216,8 @@ tests:
         template: templates/obs-proxy-ingest-deployment.yaml
 
   - it: exposes OTLP and the HTTP port that serves the telemetry purge from the ingest Service
+    set:
+      platformTelemetry.enabled: false
     template: templates/obs-proxy-ingest-service.yaml
     asserts:
       - lengthEqual:
@@ -228,6 +234,8 @@ tests:
           content: {name: http, protocol: TCP, port: 8080, targetPort: http}
 
   - it: admits OTLP to ingest from any pod in the namespace and the purge port from the API only
+    set:
+      platformTelemetry.enabled: false
     template: templates/obs-proxy-ingest-network-policy.yaml
     asserts:
       - lengthEqual:

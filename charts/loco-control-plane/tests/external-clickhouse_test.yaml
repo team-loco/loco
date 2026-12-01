@@ -11,6 +11,8 @@ templates:
   - "**/*"
 tests:
   - it: renders no ClickHouse server, credentials or ClickHouse network policy
+    set:
+      platformTelemetry.enabled: false
     asserts:
       - isKind:
           of: ClickHouseInstallation

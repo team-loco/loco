@@ -174,7 +174,7 @@ api:
 # Loco's SDK telemetry, container logs, node usage, cluster state and Kubernetes events.
 # @schema additionalProperties: false
 platformTelemetry:
-  enabled: false
+  enabled: true
   # Days the system tenant keeps each signal: the proxy's SYSTEM_RETENTION_DAYS and the API's LOCO_SYSTEM_RETENTION_DAYS.
   # @schema minimum: 1
   retentionDays: 30

@@ -31,7 +31,10 @@ def configured_relays():
     return collector_relays(render_chart("loco-worker", configured()))
 
 
-def test_platform_collection_is_opt_in(worker_relays):
+def test_platform_collection_is_on_by_default(worker_relays):
+    default = collector_relays(render_chart("loco-worker", {}))
+    for name in ("node-collector-agent", "cluster-collector"):
+        assert "metrics/platform" in default[name]["service"]["pipelines"]
     for config in worker_relays.values():
         assert "metrics/platform" not in config["service"]["pipelines"]
 

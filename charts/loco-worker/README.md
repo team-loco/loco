@@ -4,7 +4,7 @@
 
 The agent reads `agent.joinToken.existingSecret` (key `agent.joinToken.secretKey`) through an optional volume at `LOCO_JOIN_TOKEN_FILE`. It waits with backoff for the file and rereads it until enrollment succeeds, so creating or renewing the Secret requires no restart. Keep credentials in standalone Secrets. After enrollment the agent uses its persisted identity even if the token Secret is removed.
 
-The agent answers its readiness probe on port `agent.probePort` (8081): `/readyz` succeeds once the agent has started its Kubernetes watches. The probe does not ask the control plane, so an API outage or a cluster still waiting for its join token blocks no rollout. With `global.platformTelemetry.enabled`, the agent sends its own metrics, as `loco-agent`, to the cluster collector's platform pipeline: sync stream state and reconnect attempts, apply successes and failures, outbound buffer and build queue depth, and failed inventory and capacity reads. A cluster whose agent, collector or network is down sends none of these, or sends them late; the cluster list's last heartbeat and Not reporting state show it live.
+The agent answers its readiness probe on port `agent.probePort` (8081): `/readyz` succeeds once the agent has started its Kubernetes watches. The probe does not ask the control plane, so an API outage or a cluster still waiting for its join token blocks no rollout. With `global.platformTelemetry.enabled`, true by default, the agent sends its own metrics, as `loco-agent`, to the cluster collector's platform pipeline: sync stream state and reconnect attempts, apply successes and failures, outbound buffer and build queue depth, and failed inventory and capacity reads. A cluster whose agent, collector or network is down sends none of these, or sends them late; the cluster list's last heartbeat and Not reporting state show it live.
 
 ## Resources
 
@@ -167,12 +167,11 @@ Each collector persists requests before batching them for export (`global.export
 
 ### Kubernetes platform telemetry
 
-`global.platformTelemetry.enabled` adds platform pipelines to the node and cluster collectors: container logs, node metrics, cluster state and Kubernetes events from the release namespace, the collector namespaces and `global.platformTelemetry.namespaces`. Every platform resource carries `loco.installation.id`, `k8s.cluster.name`, `deployment.environment.name`, `loco.region` and `loco.telemetry.scope=platform`. The collectors delete `loco.telemetry.scope` from the telemetry workloads send, so only these pipelines set it. The platform metrics of a pod carry its `app.kubernetes.io/name` label as `service.name`, and the `loco-controller` and `loco-build-controller` Deployments' state carries their component name, so `@component` selects each controller's limits, restarts and replicas.
+`global.platformTelemetry.enabled`, true by default, adds platform pipelines to the node and cluster collectors: container logs, node metrics, cluster state and Kubernetes events from the release namespace, the collector namespaces and `global.platformTelemetry.namespaces`. Every platform resource carries `loco.region` and `loco.telemetry.scope=platform`, and `loco.installation.id`, `k8s.cluster.name` and `deployment.environment.name` from the optional `installation`, `cluster` and `environment` values when they are set. Set `enabled: false` to turn the platform pipelines off. The collectors delete `loco.telemetry.scope` from the telemetry workloads send, so only these pipelines set it. The platform metrics of a pod carry its `app.kubernetes.io/name` label as `service.name`, and the `loco-controller` and `loco-build-controller` Deployments' state carries their component name, so `@component` selects each controller's limits, restarts and replicas.
 
 ```yaml
 global:
   platformTelemetry:
-    enabled: true
     installation: local
     cluster: kind-local
     environment: development

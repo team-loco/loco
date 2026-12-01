@@ -32,7 +32,16 @@ tests:
       - equal:
           path: spec.template.spec.containers[0].readinessProbe.httpGet
           value: {path: /readyz, port: probes}
+  - it: exports agent metrics to the cluster collector by default
+    template: templates/agent-deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: OTEL_EXPORTER_OTLP_ENDPOINT}
+          any: true
   - it: exports no agent metrics while platform telemetry is off
+    set:
+      global.platformTelemetry.enabled: false
     template: templates/agent-deployment.yaml
     asserts:
       - notContains:

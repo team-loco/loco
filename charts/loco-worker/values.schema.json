@@ -677,56 +677,7 @@
           "additionalProperties": false
         },
         "platformTelemetry": {
-          "allOf": [
-            {
-              "if": {
-                "properties": {
-                  "enabled": {
-                    "const": true
-                  }
-                }
-              },
-              "then": {
-                "properties": {
-                  "installation": {
-                    "minLength": 1
-                  }
-                }
-              }
-            },
-            {
-              "if": {
-                "properties": {
-                  "enabled": {
-                    "const": true
-                  }
-                }
-              },
-              "then": {
-                "properties": {
-                  "cluster": {
-                    "minLength": 1
-                  }
-                }
-              }
-            },
-            {
-              "if": {
-                "properties": {
-                  "enabled": {
-                    "const": true
-                  }
-                }
-              },
-              "then": {
-                "properties": {
-                  "environment": {
-                    "minLength": 1
-                  }
-                }
-              }
-            }
-          ],
+          "type": "object",
           "properties": {
             "allocatableTypes": {
               "type": "array",

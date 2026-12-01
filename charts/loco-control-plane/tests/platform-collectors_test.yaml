@@ -15,6 +15,8 @@ templates:
   - charts/clusterCollector/templates/statefulset.yaml
 tests:
   - it: installs no infrastructure collectors while platform telemetry is off
+    set:
+      platformTelemetry.enabled: false
     template: templates/platform-collectors.yaml
     asserts:
       - hasDocuments: {count: 0}
@@ -110,6 +112,7 @@ tests:
         template: templates/api-deployment.yaml
   - it: refuses an explicitly enabled node collector while the master switch is off
     set:
+      platformTelemetry.enabled: false
       nodeCollector.enabled: true
     template: templates/platform-collectors.yaml
     asserts:
@@ -117,6 +120,7 @@ tests:
           errorMessage: nodeCollector.enabled requires platformTelemetry.enabled
   - it: refuses an explicitly enabled cluster collector while the master switch is off
     set:
+      platformTelemetry.enabled: false
       clusterCollector.enabled: true
     template: templates/platform-collectors.yaml
     asserts:

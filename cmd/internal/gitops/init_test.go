@@ -158,6 +158,24 @@ func TestInitSingleCluster(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	controlPlane, err := os.ReadFile(
+		filepath.Join(options.Output, "clusters", "combined", "values", "loco-control-plane.yaml"),
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var controlValues struct {
+		NodeCollector    struct{ Enabled *bool } `json:"nodeCollector"`
+		ClusterCollector struct{ Enabled *bool } `json:"clusterCollector"`
+	}
+	if err = yaml.Unmarshal(controlPlane, &controlValues); err != nil {
+		t.Fatal(err)
+	}
+	for _, enabled := range []*bool{controlValues.NodeCollector.Enabled, controlValues.ClusterCollector.Enabled} {
+		if enabled == nil || *enabled {
+			t.Fatalf("the control plane runs its own collectors next to the worker's: %s", controlPlane)
+		}
+	}
 	readSecret(t, filepath.Join(options.Output, "clusters", "combined", "config", "openbao-seal.yaml"))
 	base, err := os.ReadFile(filepath.Join(options.Output, "bases", "all", "loco.yaml"))
 	if err != nil || !strings.Contains(string(base), "path: ./all") {

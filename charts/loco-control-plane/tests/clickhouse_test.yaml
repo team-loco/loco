@@ -77,6 +77,7 @@ tests:
 
   - it: requires the proxy for in-cluster ClickHouse
     set:
+      platformTelemetry.enabled: false
       obsProxy.enabled: false
     asserts:
       - failedTemplate:

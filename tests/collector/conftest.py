@@ -4,7 +4,9 @@ from helpers import collector_relays, render_chart
 
 @pytest.fixture(scope="session")
 def worker_documents():
-    return render_chart("loco-worker", {})
+    return render_chart(
+        "loco-worker", {"global": {"platformTelemetry": {"enabled": False}}}
+    )
 
 
 @pytest.fixture(scope="session")

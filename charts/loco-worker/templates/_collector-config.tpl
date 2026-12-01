@@ -63,7 +63,9 @@
 {{- end -}}
 {{- $attributes := list -}}
 {{- range $key, $value := dict "loco.installation.id" $settings.installation "k8s.cluster.name" $settings.cluster "deployment.environment.name" $settings.environment "loco.region" .root.Values.global.region "loco.telemetry.scope" "platform" "loco.collection.interval" $settings.collectionInterval -}}
+{{- if $value -}}
 {{- $attributes = append $attributes (dict "key" $key "value" $value "action" "upsert") -}}
+{{- end -}}
 {{- end -}}
 {{- $_ := set $config.processors "resource/platform" (dict "attributes" $attributes) -}}
 {{- include "loco-worker.collectorSelfTelemetry" (dict "config" $config "collector" $collector "interval" $settings.collectionInterval) -}}

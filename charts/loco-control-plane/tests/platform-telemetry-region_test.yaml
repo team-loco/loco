@@ -1,13 +1,13 @@
-suite: platform telemetry explicit region
+suite: platform telemetry region
 values:
   - ../ci/default-values.yaml
 templates:
   - templates/gateway-tracing-collector.yaml
   - templates/obs-proxy-ingest-deployment.yaml
 tests:
-  - it: requires an explicit region with the shared chart values
+  - it: requires a region by default
     set:
-      platformTelemetry.enabled: true
+      platformTelemetry.region: ""
     template: templates/obs-proxy-ingest-deployment.yaml
     asserts:
       - failedTemplate:

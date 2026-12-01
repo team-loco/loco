@@ -301,7 +301,7 @@ func enrollmentArgs(data []byte, kubeContext string) ([]string, error) {
 }
 
 // recordRegion writes the region the API registered the local cluster in into the worker values
-// and makes it the API's default region.
+// and makes it the API's default region and the control plane's telemetry region.
 func (cfg config) recordRegion(ctx context.Context) error {
 	data, err := cfg.locoadm(ctx, "cluster", "list")
 	if err != nil {
@@ -328,7 +328,11 @@ func (cfg config) recordRegion(ctx context.Context) error {
 			}
 			return operatorrepo.Merge(
 				repo.Values("loco-control-plane"),
-				[]byte("api: {env: {LOCO_DEFAULT_REGION: "+cluster.Region+"}}\n"),
+				fmt.Appendf(
+					nil,
+					"api: {env: {LOCO_DEFAULT_REGION: %[1]s}}\nplatformTelemetry: {region: %[1]s}\n",
+					cluster.Region,
+				),
 			)
 		}
 	}

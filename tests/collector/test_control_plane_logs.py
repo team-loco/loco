@@ -34,14 +34,23 @@ def control_plane_config(documents, name):
     )
 
 
-def test_control_plane_telemetry_is_opt_in():
-    documents = render_chart("loco-control-plane", {})
-    assert not any(
-        document["kind"] in ("DaemonSet", "StatefulSet")
+def _collectors(documents):
+    return {
+        document["metadata"]["name"]
+        for document in documents
+        if document["kind"] in ("DaemonSet", "StatefulSet")
         and document["metadata"]["name"]
         in ("node-collector-agent", "cluster-collector")
-        for document in documents
-    )
+    }
+
+
+def test_control_plane_telemetry_is_on_by_default():
+    assert _collectors(render_chart("loco-control-plane", {})) == {
+        "node-collector-agent",
+        "cluster-collector",
+    }
+    off = render_chart("loco-control-plane", {"platformTelemetry": {"enabled": False}})
+    assert not _collectors(off)
 
 
 def test_control_plane_log_opt_out_keeps_node_metrics_cluster_state_and_events():

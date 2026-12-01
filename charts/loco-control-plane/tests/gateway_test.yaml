@@ -157,6 +157,7 @@ tests:
 
   - it: publishes ingest at its hostname through the Gateway
     set:
+      platformTelemetry.enabled: false
       obsProxy.ingest.hostname: ingest.region.test
     asserts:
       - contains:
@@ -185,6 +186,8 @@ tests:
         template: templates/obs-proxy-ingest-network-policy.yaml
 
   - it: does not publish ingest without a hostname
+    set:
+      platformTelemetry.enabled: false
     asserts:
       - notContains: &noIngestListener
           path: spec.listeners
@@ -201,6 +204,7 @@ tests:
 
   - it: does not publish ingest while the proxy is disabled
     set:
+      platformTelemetry.enabled: false
       obsProxy.enabled: false
       obsProxy.ingest.hostname: ingest.region.test
     asserts:
@@ -354,6 +358,8 @@ tests:
                   loco.region: test-region
 
   - it: leaves gateway tracing disabled without platform telemetry
+    set:
+      platformTelemetry.enabled: false
     template: templates/gateway.yaml
     documentSelector: {path: kind, value: EnvoyProxy}
     asserts:
