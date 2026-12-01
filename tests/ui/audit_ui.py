@@ -770,16 +770,14 @@ VALUES('workspace.created','{org}','{shared}','system','none',jsonb_build_object
     assert not errors, errors
     context.close()
 
-    # Organization admins reach the log from workspace settings: the navbar's workspace and the organization's own actions.
+    # Organization admins reach the log from the sidebar: the navbar's workspace and the organization's own actions.
     context, page, calls, errors = open_page(
         browser, "owner", f"/org/{org}/wks/{sibling}/settings?scope=workspace"
     )
     with expect_rpc(page, "ListAudit", lambda body: body.get("workspaceId") == sibling):
-        page.get_by_role("link", name="Activity in audit log", exact=True).click()
-    page.wait_for_url(f"**{audit_path}?range=90d")
-    expect(
-        page.get_by_role("button", name=re.compile(r"^Past 90 days"))
-    ).to_be_visible()
+        page.get_by_role("link", name="Audit log", exact=True).click()
+    page.wait_for_url(f"**{audit_path}")
+    expect(page.get_by_role("button", name=re.compile(r"^Past 7 days"))).to_be_visible()
     expect(page.get_by_role("table", name="Audit events")).to_contain_text(
         "newhire@acme.test"
     )
@@ -809,17 +807,12 @@ VALUES('workspace.created','{org}','{shared}','system','none',jsonb_build_object
     assert not errors, errors
     context.close()
 
-    # Workspace admins see no entry or workspace link, and the page says only admins can read it.
+    # Workspace admins see no entry, and the page says only admins can read it.
     context, page, calls, errors = open_page(
         browser, "workspace_admin", f"/org/{org}/wks/{shared}"
     )
     page.get_by_role("link", name="Team", exact=True).wait_for()
     expect(page.get_by_role("link", name="Audit log", exact=True)).to_have_count(0)
-    page.goto(state["ui_url"] + f"/org/{org}/wks/{sibling}/settings?scope=workspace")
-    expect(page.get_by_placeholder("storefront")).to_be_visible()
-    expect(
-        page.get_by_role("link", name="Activity in audit log", exact=True)
-    ).to_have_count(0)
     page.goto(state["ui_url"] + audit_path)
     expect(
         page.get_by_text("Only admins can see the audit log", exact=True)

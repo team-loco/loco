@@ -438,10 +438,8 @@ with session(out) as browser:
                 "ListAudit",
                 lambda body: body.get("workspaceId") == activity["workspaceId"],
             ):
-                page.get_by_role(
-                    "link", name="Activity in audit log", exact=True
-                ).click()
-            page.wait_for_url("**/org/" + activity["orgId"] + "/audit?range=90d")
+                page.get_by_role("link", name="Audit log", exact=True).click()
+            page.wait_for_url("**/org/" + activity["orgId"] + "/audit")
             page.get_by_role("table", name="Audit events").locator(
                 "tbody tr[data-interactive]"
             ).first.wait_for()
