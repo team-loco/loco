@@ -184,12 +184,13 @@ with session(out) as browser:
     )
     expect(rows).to_have_count(50)
     assert all(
-        call["body"]["orgId"] == org and not call["body"].get("workspaceId")
+        call["body"]["orgId"] == org and call["body"].get("workspaceId") == shared
         for call in list_audit(calls)
     ), list_audit(calls)
     assert any(call["body"].get("includeTotalCount") for call in list_audit(calls))
     expect(page.get_by_text(re.compile(r"^1–50 of [\d,]+ events,"))).to_be_visible()
-    expect(page.get_by_role("table", name="Audit events")).to_contain_text("ledger")
+    # The navbar's workspace scopes the log: another workspace's resources stay out.
+    expect(page.get_by_role("table", name="Audit events")).not_to_contain_text("ledger")
     events = page.get_by_role("table", name="Audit events")
     expect(
         events.locator("tbody tr[data-interactive]").filter(has_text="Invited someone")
@@ -340,7 +341,7 @@ VALUES('workspace.created','{org}','{shared}','system','none',jsonb_build_object
     page.get_by_role("option", name=re.compile(r"^Created a resource")).click()
     page.keyboard.press("Escape")
     expect(page).to_have_url(re.compile(r"[?&]types=resource\.created"))
-    expect(rows).to_have_count(4)
+    expect(rows).to_have_count(2)
     assert list_audit(calls)[-1]["body"]["query"] == "(@type:resource.created)"
 
     rows.first.click()
@@ -441,25 +442,24 @@ VALUES('workspace.created','{org}','{shared}','system','none',jsonb_build_object
     with expect_rpc(
         page,
         "ListAudit",
-        lambda body: body.get("query") == "(@type:resource.created) ledger",
+        lambda body: body.get("query") == "(@type:resource.created) checkout",
     ):
-        search_for("ledger")
+        search_for("checkout")
     expect(rows).to_have_count(1)
     clear_query()
-    expect(rows).to_have_count(4)
+    expect(rows).to_have_count(2)
     page.get_by_role("button", name="Clear event filter", exact=True).click()
     expect(rows).to_have_count(50)
-    # The search reads the whole log: inventory's events are older than the loaded page.
-    expect(page.get_by_role("table", name="Audit events")).not_to_contain_text(
-        "inventory"
-    )
+    # The search stays in the navbar's workspace: inventory belongs to the sibling workspace.
     with expect_rpc(
         page,
         "ListAudit",
-        lambda body: body.get("query") == "INVENTORY",
+        lambda body: (
+            body.get("query") == "INVENTORY" and body.get("workspaceId") == shared
+        ),
     ):
         search_for("INVENTORY")
-    expect(page.get_by_role("table", name="Audit events")).to_contain_text("inventory")
+    expect(page.get_by_text("No events match these filters.")).to_be_visible()
     # A denied attempt is marked with its repeat count and reason, and says how the principal signed in.
     clear_query()
     denied_row = events.locator("tbody tr[data-interactive]").filter(
@@ -531,19 +531,19 @@ VALUES('workspace.created','{org}','{shared}','system','none',jsonb_build_object
         .filter(has_text=re.compile(r"^deploy-bot\s*$"))
     ).to_be_visible()
     page.keyboard.press("Escape")
-    # The search matches a workspace name: the sibling workspace names events on its resources.
-    with expect_rpc(page, "ListAudit", lambda body: body.get("query") == "sibling"):
-        search_for("sibling")
+    # The search matches a workspace name: the shared workspace names events on its resources.
+    with expect_rpc(page, "ListAudit", lambda body: body.get("query") == "shared"):
+        search_for("shared")
     page.get_by_role("button", name="Add column", exact=True).click()
     page.get_by_role("checkbox", name="Workspace").click()
     page.keyboard.press("Escape")
     created_row = (
         page.get_by_role("table", name="Audit events")
         .locator("tbody tr[data-interactive]")
-        .filter(has_text="Created a resource")
+        .filter(has_text="Deleted a resource")
+        .first
     )
-    expect(created_row).to_contain_text("inventory")
-    expect(created_row).to_contain_text("sibling")
+    expect(created_row).to_contain_text("shared")
     page.get_by_role("button", name="Remove column Workspace", exact=True).click()
     clear_query()
     expect(rows).to_have_count(50)
@@ -565,7 +565,7 @@ VALUES('workspace.created','{org}','{shared}','system','none',jsonb_build_object
     search.fill("@type:resource.cr")
     expect(
         suggestions.get_by_role("option").filter(has_text="@type:resource.created")
-    ).to_have_text(re.compile(r"^@type:resource\.created\s*4$"))
+    ).to_have_text(re.compile(r"^@type:resource\.created\s*2$"))
     # A suggested value is written so the API matches it.
     search.fill("@actor:oliv")
     with expect_rpc(
@@ -640,7 +640,7 @@ VALUES('workspace.created','{org}','{shared}','system','none',jsonb_build_object
         search_for(request_id)
     assert not searched.value.request.post_data_json.get("pageToken")
     expect(rows).to_have_count(1)
-    expect(page.get_by_role("table", name="Audit events")).to_contain_text("inventory")
+    expect(page.get_by_role("table", name="Audit events")).to_contain_text("retired")
     expect(page).to_have_url(re.compile(r"[?&]q=" + request_id))
     page.set_viewport_size({"width": 390, "height": 844})
     expect(search).to_be_visible()
@@ -650,7 +650,7 @@ VALUES('workspace.created','{org}','{shared}','system','none',jsonb_build_object
     page.get_by_role("button", name="Event", exact=True).click()
     page.get_by_role("option", name=re.compile(r"^Created a resource")).click()
     page.keyboard.press("Escape")
-    expect(rows).to_have_count(4)
+    expect(rows).to_have_count(2)
     page.get_by_role("button", name="Actor", exact=True).click()
     expect(page.get_by_role("option", name="Loco System", exact=True)).to_be_visible()
     expect(page.get_by_role("option", name="Cluster agent", exact=True)).to_be_visible()
@@ -675,7 +675,7 @@ VALUES('workspace.created','{org}','{shared}','system','none',jsonb_build_object
     page.get_by_role("button", name="Event", exact=True).click()
     page.get_by_role("option", name=re.compile(r"^Created a resource")).click()
     page.keyboard.press("Escape")
-    expect(rows).to_have_count(4)
+    expect(rows).to_have_count(2)
     rows.first.click()
     with expect_rpc(
         page,
@@ -693,7 +693,7 @@ VALUES('workspace.created','{org}','{shared}','system','none',jsonb_build_object
     expect(page.get_by_role("dialog")).not_to_be_visible()
     expect(page).to_have_url(re.compile(r"[?&]actor=" + users["owner"]["id"]))
     page.reload()
-    expect(rows).to_have_count(4)
+    expect(rows).to_have_count(2)
     assert "@actor:" + users["owner"]["id"] in list_audit(calls)[-1]["body"]["query"]
 
     page.goto(
@@ -733,10 +733,6 @@ VALUES('workspace.created','{org}','{shared}','system','none',jsonb_build_object
     page.get_by_role("button", name="Show newest events", exact=True).click()
     expect(rows).to_have_count(50)
     expect(page).not_to_have_url(re.compile(r"[?&]before="))
-    page.goto(state["ui_url"] + audit_path + "?env=missing")
-    expect(banner).to_contain_text("pick a workspace to filter by environment")
-    expect(page.get_by_role("button", name="Environment", exact=True)).to_have_count(0)
-    expect(page).not_to_have_url(re.compile(r"[?&]env="))
 
     field = b"start_time"
     description = b"Time range is outside retention."
