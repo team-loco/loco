@@ -321,7 +321,7 @@ func (s *ResourceServer) scaleCronDeployments(
 	}
 	plans := make([]regionRedeploy, 0, len(groups))
 	for _, group := range groups {
-		spec, specErr := converter.DeserializeDeploymentSpec(group[0].Spec, res.Type)
+		spec, specErr := converter.StoredDeploymentSpec(group[0].Deployment, res.Type)
 		if specErr != nil {
 			return fmt.Errorf("decode deployment %s: %w", group[0].ID, specErr)
 		}

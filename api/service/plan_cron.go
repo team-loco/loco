@@ -43,7 +43,7 @@ func liveCronState(
 		return state, nil
 	}
 	newest := deployments[0]
-	deploymentSpec, err := converter.DeserializeDeploymentSpec(newest.Spec, res.Type)
+	deploymentSpec, err := converter.StoredDeploymentSpec(newest.Deployment, res.Type)
 	if err != nil {
 		return configplan.State{}, fmt.Errorf("deployment %s spec: %w", newest.ID, err)
 	}

@@ -169,7 +169,7 @@ func (s *ResourceServer) cronSettingsPlan(
 	source []liveDeployment,
 	resourceType genDb.ResourceType,
 ) (regionRedeploy, bool, error) {
-	spec, err := converter.DeserializeDeploymentSpec(source[0].Spec, resourceType)
+	spec, err := converter.StoredDeploymentSpec(source[0].Deployment, resourceType)
 	if err != nil {
 		return regionRedeploy{}, false, fmt.Errorf("decode deployment %s: %w", source[0].ID, err)
 	}
@@ -220,7 +220,7 @@ func (s *ResourceServer) addedCronRegions(
 	if len(source) == 0 {
 		return nil, nil
 	}
-	spec, err := converter.DeserializeDeploymentSpec(newest.Spec, res.Type)
+	spec, err := converter.StoredDeploymentSpec(newest, res.Type)
 	if err != nil {
 		return nil, fmt.Errorf("decode deployment %s: %w", newest.ID, err)
 	}

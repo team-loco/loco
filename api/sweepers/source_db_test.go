@@ -181,14 +181,14 @@ func (f *sweepFixture) buildingDeployment(t *testing.T, build uuid.UUID) uuid.UU
 	err := f.pool.QueryRow(f.ctx, `
 WITH d AS (
     INSERT INTO deployments (requested_by_audit_id, resource_id, status, trigger, spec, spec_version,
-                             environment_id)
-    VALUES ($5, $1, 'building', 'deploy', $3, 1, $4)
+                             environment_id, build_id)
+    VALUES ($5, $1, 'building', 'deploy', $3, 1, $4, $6)
     RETURNING id
 ), dp AS (
     INSERT INTO deployment_placements (deployment_id, cluster_id, region, replicas, status, image)
     SELECT id, $2, 'us-ca-1', 1, 'pending', '' FROM d
 )
-SELECT id FROM d`, f.resourceID, f.clusterID, []byte(spec), f.envID, f.requestedBy).Scan(&id)
+SELECT id FROM d`, f.resourceID, f.clusterID, []byte(spec), f.envID, f.requestedBy, build).Scan(&id)
 	if err != nil {
 		t.Fatalf("insert deployment: %v", err)
 	}

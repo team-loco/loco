@@ -17,7 +17,6 @@ import (
 
 	"github.com/team-loco/loco/api/events"
 	genDb "github.com/team-loco/loco/api/gen/db"
-	"github.com/team-loco/loco/api/pkg/converter"
 	"github.com/team-loco/loco/api/pkg/tracing"
 	agentv1 "github.com/team-loco/loco/gen/go/loco/agent/v1"
 	"github.com/team-loco/loco/gen/go/loco/agent/v1/agentv1connect"
@@ -1075,10 +1074,6 @@ func recordDeploymentEvent(
 	if err != nil {
 		return fmt.Errorf("get deployment event context: %w", err)
 	}
-	spec, err := converter.DeserializeDeploymentSpec(d.Spec, d.ResourceType)
-	if err != nil {
-		return fmt.Errorf("decode spec of deployment %s: %w", id, err)
-	}
 	placements, err := qtx.ListDeploymentPlacements(ctx, id)
 	if err != nil {
 		return fmt.Errorf("list deployment placements: %w", err)
@@ -1104,8 +1099,8 @@ func recordDeploymentEvent(
 	if restarts := cause.stopped.GetRestarts(); restarts > 0 {
 		data[events.FieldRestarts] = restarts
 	}
-	if buildID := deploymentBuild(spec).GetBuildId(); buildID != "" {
-		data[events.FieldBuildID] = buildID
+	if d.BuildID != nil {
+		data[events.FieldBuildID] = d.BuildID.String()
 	}
 	observed := events.Observation{
 		Type:          kind,

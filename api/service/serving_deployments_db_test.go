@@ -276,8 +276,8 @@ VALUES($1,$2,$3,'succeeded','upload',$1::uuid::text,10,'Dockerfile','registry.te
 		t.Fatal(err)
 	}
 	if _, err := f.pool.Exec(t.Context(),
-		`UPDATE deployments SET spec=jsonb_set(spec,'{build}',jsonb_build_object('type','image','image',$2::text))
-WHERE id=$1`, deployment, "registry.test/app@"+digest); err != nil {
+		`UPDATE deployments SET image_repository='registry.test/app', image_digest=$2 WHERE id=$1`,
+		deployment, digest); err != nil {
 		t.Fatal(err)
 	}
 	return id
@@ -323,6 +323,11 @@ func TestZeroReadyObservedContextRetainsArtifactsForLateReadyReport(t *testing.T
 	server.recordStatus(ctx, f.clusterID, 0, &agentv1.PlacementStatus{
 		PlacementId: current.ID.String(), DeploymentId: desired.String(), ObservedRevision: current.DesiredRevision,
 	})
+	if _, pruneErr := f.queries.PruneDeploymentHistory(ctx, genDb.PruneDeploymentHistoryParams{
+		ResourceID: f.resourceID, EnvironmentID: f.envID, Keep: 0,
+	}); pruneErr != nil {
+		t.Fatal(pruneErr)
+	}
 	candidates, err = f.queries.ListDeletableBuildImages(
 		ctx,
 		genDb.ListDeletableBuildImagesParams{Keep: 0, MaxBuilds: 10},
@@ -431,6 +436,11 @@ func TestServingObservationSpansBuildAndRetiringCluster(t *testing.T) {
 		PlacementId: retiring.ID.String(), Revision: retiring.DesiredRevision,
 	})
 	assertServingDeployments(t, f, next, next)
+	if _, pruneErr := f.queries.PruneDeploymentHistory(ctx, genDb.PruneDeploymentHistoryParams{
+		ResourceID: f.resourceID, EnvironmentID: f.envID, Keep: 0,
+	}); pruneErr != nil {
+		t.Fatal(pruneErr)
+	}
 	candidates, err = f.queries.ListDeletableBuildImages(
 		ctx,
 		genDb.ListDeletableBuildImagesParams{Keep: 0, MaxBuilds: 10},

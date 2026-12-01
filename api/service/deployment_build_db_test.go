@@ -1,6 +1,7 @@
 package service
 
 import (
+	"bytes"
 	"context"
 	"maps"
 	"slices"
@@ -55,6 +56,13 @@ func TestDeploymentWaitsForBuild(t *testing.T) {
 				}
 			}
 			id := deployBuild(t, f, buildID)
+			before, getErr := f.queries.GetDeploymentByID(f.ctx, id)
+			if getErr != nil {
+				t.Fatal(getErr)
+			}
+			if before.BuildID == nil || before.BuildID.String() != buildID || before.ImageDigest != "" {
+				t.Fatalf("pending build link/image: %+v", before)
+			}
 			if got := f.deploymentStatus(t, id); got != genDb.DeploymentStatusBuilding {
 				t.Fatalf("status=%s", got)
 			}
@@ -79,6 +87,20 @@ func TestDeploymentWaitsForBuild(t *testing.T) {
 			p := f.placement(t, f.clusterID)
 			if p.DeploymentID == nil || *p.DeploymentID != id {
 				t.Fatalf("placement deployment=%v", p.DeploymentID)
+			}
+			after, err := f.queries.GetDeploymentByID(f.ctx, id)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !bytes.Equal(before.Spec, after.Spec) {
+				t.Fatal("build completion changed the deployment snapshot")
+			}
+			wantImage := f.row(t, buildID).ImageRepository + "@" + testImageDigest
+			if after.ImageRepository+"@"+after.ImageDigest != wantImage {
+				t.Fatalf("stored image: %+v", after)
+			}
+			if got := f.getDeployment(t, id.String()).GetSpec().GetService().GetBuild().GetImage(); got != wantImage {
+				t.Fatalf("API image = %q, want %q", got, wantImage)
 			}
 			payload := desiredPayload(t, f.deployFixture)
 			if got := payload.AppSpec.ServiceSpec.Deployment.Image; got != f.row(
@@ -161,7 +183,7 @@ func TestDeploymentBuildPreservesEnvironment(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			rollback, err := converter.DeserializeDeploymentSpec(stored.Spec, genDb.ResourceTypeService)
+			rollback, err := converter.StoredDeploymentSpec(stored, genDb.ResourceTypeService)
 			if err != nil {
 				t.Fatal(err)
 			}

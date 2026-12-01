@@ -36,7 +36,7 @@ func TestDeploymentCommitMessageComesFromBuild(t *testing.T) {
 
 	if _, err := f.pool.Exec(
 		f.ctx,
-		`UPDATE deployments SET spec = jsonb_set(spec, '{build,buildId}', to_jsonb($2::text)) WHERE id = $1`,
+		`UPDATE deployments SET build_id = $2 WHERE id = $1`,
 		id, buildID,
 	); err != nil {
 		t.Fatal(err)

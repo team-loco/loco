@@ -277,6 +277,9 @@ CREATE TABLE
         status deployment_status NOT NULL,
         environment_id UUID NOT NULL REFERENCES environments (id),
         spec JSONB NOT NULL,
+        build_id UUID,
+        image_repository TEXT NOT NULL DEFAULT '',
+        image_digest TEXT NOT NULL DEFAULT '',
         spec_version INT NOT NULL,
         trigger deployment_trigger NOT NULL,
         source_deployment_id UUID REFERENCES deployments (id) ON DELETE SET NULL,
@@ -308,6 +311,10 @@ CREATE INDEX IF NOT EXISTS idx_deployments_resource_created_id_desc ON deploymen
 CREATE INDEX idx_deployments_environment_created_id_desc ON deployments (environment_id, created_at DESC, id DESC);
 
 CREATE INDEX idx_deployments_resource_environment_created_id_desc ON deployments (resource_id, environment_id, created_at DESC, id DESC);
+
+CREATE INDEX idx_deployments_build_id ON deployments (build_id);
+
+CREATE INDEX idx_deployments_image ON deployments (resource_id, image_repository, image_digest);
 
 CREATE INDEX idx_deployments_source_deployment_id ON deployments (source_deployment_id);
 
@@ -804,6 +811,8 @@ CREATE TABLE
             OR image_digest IS NOT NULL
         )
     );
+
+ALTER TABLE deployments ADD CONSTRAINT deployments_build_id_fkey FOREIGN KEY (build_id) REFERENCES builds (id);
 
 CREATE INDEX idx_builds_resource_created_at ON builds (resource_id, created_at DESC);
 

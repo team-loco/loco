@@ -84,7 +84,8 @@ func newResourceListFixture(t *testing.T) *resourceListFixture {
 	alphaStaging := f.deployResource(t, listAlpha, f.stagingCluster, f.stagingID, testRegion, 1)
 	f.reportReplicas(t, f.ids[listAlpha], f.stagingID, f.stagingCluster, servingReplica("alpha-s", "node-2", start))
 	f.exec(t, "UPDATE deployments SET started_at = $2 WHERE id = $1", alphaProd, start.Add(2*time.Hour))
-	f.exec(t, `UPDATE deployments SET started_at = $2, spec = spec || '{"build":{"image":"`+listImage+`"}}'
+	f.exec(t, `UPDATE deployments SET started_at = $2, image_repository = split_part('`+listImage+`', '@', 1),
+ image_digest = split_part('`+listImage+`', '@', 2)
 		WHERE id = $1`, alphaStaging, start.Add(3*time.Hour))
 
 	beta := f.deployResource(t, listBeta, f.stagingCluster, f.stagingID, testRegion, 3)

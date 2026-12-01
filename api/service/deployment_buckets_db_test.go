@@ -62,7 +62,7 @@ func (f bucketsFixture) seed(
 	}
 	_, err = f.pool.Exec(t.Context(), `
 UPDATE deployments
-SET created_at = $2, status = $3, spec = jsonb_set(spec, '{build}', jsonb_build_object('image', $4::text))
+SET created_at = $2, status = $3, image_repository = $4
 WHERE id = $1`, id, createdAt, status, image)
 	if err != nil {
 		t.Fatal(err)
@@ -351,13 +351,13 @@ func TestListDeploymentsFiltersByStatus(t *testing.T) {
 func TestListDeploymentsFiltersByBuild(t *testing.T) {
 	t.Parallel()
 	f := newBucketsFixture(t)
-	build := uuid.New()
 	first := f.seed(t, f.resourceID, genDb.DeploymentStatusSuperseded, bucketsBase.Add(time.Minute), "nginx:1")
+	build := insertObservedBuild(t, f.deployFixture, first, testImageDigest)
 	f.seed(t, f.resourceID, genDb.DeploymentStatusRunning, bucketsBase.Add(2*time.Minute), "nginx:2")
 	redeploy := f.seed(t, f.resourceID, genDb.DeploymentStatusRunning, bucketsBase.Add(3*time.Minute), "nginx:1")
 	for _, id := range []uuid.UUID{first, redeploy} {
 		_, err := f.pool.Exec(t.Context(),
-			`UPDATE deployments SET spec = jsonb_set(spec, '{build,buildId}', to_jsonb($2::text)) WHERE id = $1`,
+			`UPDATE deployments SET build_id = $2 WHERE id = $1`,
 			id, build.String())
 		if err != nil {
 			t.Fatal(err)

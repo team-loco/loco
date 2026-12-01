@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"strings"
 	"time"
 
 	"connectrpc.com/connect/v2"
@@ -81,6 +82,7 @@ func createDeployment(
 		if err != nil {
 			return uuid.Nil, err
 		}
+		params.BuildID = &build.ID
 		pendingBuild = build
 		if !buildStatusFinished(build.Status) {
 			params.Status = genDb.DeploymentStatusBuilding
@@ -90,6 +92,9 @@ func createDeployment(
 	specJSON, err := d.specJSON()
 	if err != nil {
 		return uuid.UUID{}, err
+	}
+	if placementStatus == genDb.PlacementStatusDeploying {
+		params.ImageRepository, params.ImageDigest, _ = strings.Cut(d.build().GetImage(), "@")
 	}
 	params.Spec = specJSON
 	params.SpecVersion = specVersion

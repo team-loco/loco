@@ -398,7 +398,10 @@ func TestApplyReusedSourceBuildMustMatchTarget(t *testing.T) {
 					t.Fatal(specErr)
 				}
 				a.live.deployments = map[uuid.UUID][]liveDeployment{
-					res.ID: {{Spec: spec}},
+					res.ID: {{
+						Spec: spec, BuildID: &id,
+						ImageRepository: build.ImageRepository, ImageDigest: *build.ImageDigest,
+					}},
 				}
 			case "latest successful build":
 				a.live.builds = map[uuid.UUID]genDb.ListLatestSucceededBuildsForResourcesRow{res.ID: {ID: id}}

@@ -167,7 +167,7 @@ func where(q Query, b *filtersql.Binder) string {
 // those of the build it deploys, which carry the build as their subject.
 func deploymentEventsSQL(deployment string) string {
 	return "(e.deployment_id = " + deployment + " OR (e.subject_type = '" + SubjectBuild + "' AND e.subject_id = " +
-		"(SELECT NULLIF(d.spec->'build'->>'buildId', '')::uuid FROM deployments d WHERE d.id = " + deployment + ")))"
+		"(SELECT d.build_id FROM deployments d WHERE d.id = " + deployment + ")))"
 }
 
 // Facet is the events per value of one key.

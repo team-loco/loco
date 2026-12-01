@@ -80,6 +80,32 @@ func DeserializeDeploymentSpec(
 	}
 }
 
+// StoredDeploymentSpec combines the immutable configuration with its build and image columns.
+func StoredDeploymentSpec(d genDb.Deployment, resourceType genDb.ResourceType) (*deploymentv1.DeploymentSpec, error) {
+	spec, err := DeserializeDeploymentSpec(d.Spec, resourceType)
+	if err != nil {
+		return nil, err
+	}
+	var build *deploymentv1.BuildSource
+	switch resourceType {
+	case genDb.ResourceTypeService:
+		build = spec.GetService().GetBuild()
+	case genDb.ResourceTypeCron:
+		build = spec.GetCron().GetBuild()
+	}
+	if build != nil {
+		build.Image = d.ImageRepository
+		if d.ImageDigest != "" {
+			build.Image += "@" + d.ImageDigest
+		}
+		build.BuildId = nil
+		if d.BuildID != nil {
+			build.BuildId = new(d.BuildID.String())
+		}
+	}
+	return spec, nil
+}
+
 // MergeDeploymentSpec merges a request DeploymentSpec with the resource's region targets and the
 // API's configured defaults for every target region. The request takes precedence, then the
 // region target, then the defaults. The merged spec sizes exactly the target regions.

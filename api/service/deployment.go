@@ -106,7 +106,7 @@ type placementView struct {
 
 func deploymentToProto(row genDb.GetDeploymentViewRow) (*deploymentv1.Deployment, error) {
 	d := row.Deployment
-	spec, err := converter.DeserializeDeploymentSpec(d.Spec, row.ResourceType)
+	spec, err := converter.StoredDeploymentSpec(d, row.ResourceType)
 	if err != nil {
 		return nil, fmt.Errorf("decode spec of deployment %s: %w", d.ID, err)
 	}
@@ -525,7 +525,7 @@ func (s *DeploymentServer) loadDeploymentInput(
 			)
 		}
 		var err error
-		input.spec, err = converter.DeserializeDeploymentSpec(source.Spec, resource.Type)
+		input.spec, err = converter.StoredDeploymentSpec(*source, resource.Type)
 		if err != nil {
 			return deploymentInput{}, fmt.Errorf("decode source deployment snapshot: %w", err)
 		}
@@ -707,9 +707,9 @@ func (s *DeploymentServer) ListDeployments(
 		until = &value
 	}
 	statuses := deploymentStatusNames(req.GetStatuses())
-	var buildID *string
+	var buildID *uuid.UUID
 	if req.GetBuildId() != "" {
-		buildID = new(req.GetBuildId())
+		buildID = new(uuid.MustParse(req.GetBuildId()))
 	}
 	readable := s.authz.ReadableEntities(p.Scopes)
 	pageSize := normalizePageSize(req.GetPageSize())

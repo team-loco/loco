@@ -1,8 +1,8 @@
 -- Deployment queries
 
 -- name: CreateDeployment :one
-INSERT INTO deployments (resource_id, status, spec, spec_version, environment_id, plain_env, secret_env, requested_by_audit_id, commit_sha, commit_dirty, trigger, source_deployment_id, traceparent)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, sqlc.narg(traceparent))
+INSERT INTO deployments (resource_id, status, spec, spec_version, environment_id, plain_env, secret_env, requested_by_audit_id, commit_sha, commit_dirty, trigger, source_deployment_id, traceparent, build_id, image_repository, image_digest)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, sqlc.narg(traceparent), sqlc.narg(build_id), sqlc.arg(image_repository), sqlc.arg(image_digest))
 RETURNING id;
 
 -- name: CreateDeploymentPlacement :exec
@@ -46,7 +46,7 @@ JOIN resources r ON r.id = d.resource_id
 JOIN workspaces w ON w.id = r.workspace_id
 JOIN audit_principals rb ON rb.id = d.requested_by_audit_id
 LEFT JOIN audit_principals cb ON cb.id = d.canceled_by_audit_id
-LEFT JOIN builds b ON b.id = (d.spec->'build'->>'buildId')::uuid
+LEFT JOIN builds b ON b.id = d.build_id
 WHERE d.resource_id = sqlc.arg('resource_id')
   AND (sqlc.narg('environment_id')::uuid IS NULL OR d.environment_id = sqlc.narg('environment_id'))
   AND (sqlc.arg('system_read')::bool
@@ -56,7 +56,7 @@ WHERE d.resource_id = sqlc.arg('resource_id')
   AND (sqlc.narg('since')::timestamptz IS NULL OR d.created_at >= sqlc.narg('since'))
   AND (sqlc.narg('until')::timestamptz IS NULL OR d.created_at < sqlc.narg('until'))
   AND (COALESCE(cardinality(sqlc.arg('statuses')::text[]), 0) = 0 OR d.status::text = ANY(sqlc.arg('statuses')::text[]))
-  AND (sqlc.narg('build_id')::text IS NULL OR d.spec->'build'->>'buildId' = sqlc.narg('build_id'))
+  AND (sqlc.narg('build_id')::uuid IS NULL OR d.build_id = sqlc.narg('build_id'))
   AND (sqlc.narg('page_token')::text IS NULL
        OR (d.created_at, d.id) < (
          sqlc.narg('page_created_at')::timestamptz,
@@ -76,7 +76,7 @@ JOIN resources r ON r.id = d.resource_id
 JOIN workspaces w ON w.id = r.workspace_id
 JOIN audit_principals rb ON rb.id = d.requested_by_audit_id
 LEFT JOIN audit_principals cb ON cb.id = d.canceled_by_audit_id
-LEFT JOIN builds b ON b.id = (d.spec->'build'->>'buildId')::uuid
+LEFT JOIN builds b ON b.id = d.build_id
 WHERE r.workspace_id = sqlc.arg('workspace_id')
   AND d.environment_id = sqlc.arg('environment_id')
   AND (sqlc.arg('system_read')::bool
@@ -86,7 +86,7 @@ WHERE r.workspace_id = sqlc.arg('workspace_id')
   AND (sqlc.narg('since')::timestamptz IS NULL OR d.created_at >= sqlc.narg('since'))
   AND (sqlc.narg('until')::timestamptz IS NULL OR d.created_at < sqlc.narg('until'))
   AND (COALESCE(cardinality(sqlc.arg('statuses')::text[]), 0) = 0 OR d.status::text = ANY(sqlc.arg('statuses')::text[]))
-  AND (sqlc.narg('build_id')::text IS NULL OR d.spec->'build'->>'buildId' = sqlc.narg('build_id'))
+  AND (sqlc.narg('build_id')::uuid IS NULL OR d.build_id = sqlc.narg('build_id'))
   AND (sqlc.narg('page_token')::text IS NULL
        OR (d.created_at, d.id) < (
          sqlc.narg('page_created_at')::timestamptz,
@@ -110,7 +110,7 @@ SELECT COUNT(*) FROM (
     AND (sqlc.narg('since')::timestamptz IS NULL OR d.created_at >= sqlc.narg('since'))
     AND (sqlc.narg('until')::timestamptz IS NULL OR d.created_at < sqlc.narg('until'))
     AND (COALESCE(cardinality(sqlc.arg('statuses')::text[]), 0) = 0 OR d.status::text = ANY(sqlc.arg('statuses')::text[]))
-    AND (sqlc.narg('build_id')::text IS NULL OR d.spec->'build'->>'buildId' = sqlc.narg('build_id'))
+    AND (sqlc.narg('build_id')::uuid IS NULL OR d.build_id = sqlc.narg('build_id'))
   LIMIT sqlc.arg('row_limit')
 ) capped;
 
@@ -118,7 +118,7 @@ SELECT COUNT(*) FROM (
 -- Splits [since, until) into bucket_count equal buckets by creation time, in exact numeric arithmetic.
 WITH matched AS (
   SELECT d.id, d.status, d.created_at, d.resource_id, r.name AS resource_name,
-         COALESCE(d.spec->'build'->>'image', '') AS image,
+         CASE WHEN d.image_digest = '' THEN d.image_repository ELSE d.image_repository || '@' || d.image_digest END AS image,
          CASE WHEN sqlc.arg('group_by_resource')::bool THEN d.resource_id ELSE '00000000-0000-0000-0000-000000000000'::uuid END AS group_id,
          div(EXTRACT(EPOCH FROM d.created_at - sqlc.arg('since')::timestamptz) * sqlc.arg('bucket_count')::int,
              EXTRACT(EPOCH FROM sqlc.arg('until')::timestamptz - sqlc.arg('since')::timestamptz)) AS bucket
@@ -176,7 +176,7 @@ FROM deployments d
 JOIN resources r ON r.id = d.resource_id
 JOIN audit_principals rb ON rb.id = d.requested_by_audit_id
 LEFT JOIN audit_principals cb ON cb.id = d.canceled_by_audit_id
-LEFT JOIN builds b ON b.id = (d.spec->'build'->>'buildId')::uuid
+LEFT JOIN builds b ON b.id = d.build_id
 WHERE d.id = $1;
 
 -- name: GetDeploymentResourceID :one
@@ -282,7 +282,7 @@ WHERE d.id = previous.id
 RETURNING previous.status AS previous_status, d.status, previous.ready AS previously_ready, d.ready;
 
 -- name: GetDeploymentEvent :one
-SELECT d.resource_id, d.environment_id, d.spec, r.name AS resource_name, r.type AS resource_type
+SELECT d.resource_id, d.environment_id, d.build_id, r.name AS resource_name, r.type AS resource_type
 FROM deployments d
 JOIN resources r ON r.id = d.resource_id
 WHERE d.id = $1;
@@ -317,7 +317,7 @@ WHERE p.id = $1 AND p.cluster_id = $2 FOR UPDATE OF r;
 
 -- name: ListBuildingDeployments :many
 SELECT * FROM deployments
-WHERE spec->'build'->>'buildId' = sqlc.arg(build_id)::text
+WHERE build_id = sqlc.arg(build_id)::uuid
  AND status = 'building'
 ORDER BY id FOR UPDATE;
 
@@ -326,8 +326,8 @@ WITH placed AS (
     UPDATE deployment_placements SET image = sqlc.arg(image)::text, placed_at = clock_timestamp(), updated_at = NOW()
     WHERE deployment_id = sqlc.arg(id) AND status = 'pending'
 )
-UPDATE deployments SET spec = jsonb_set(spec, '{build,image}', to_jsonb(sqlc.arg(image)::text))
-WHERE id = sqlc.arg(id);
+UPDATE deployments SET image_repository = sqlc.arg(image_repository), image_digest = sqlc.arg(image_digest)
+WHERE id = sqlc.arg(id) AND image_digest = '';
 
 -- name: GetDeploymentPlacement :one
 SELECT * FROM deployment_placements WHERE deployment_id = $1 AND cluster_id = $2;
@@ -372,7 +372,7 @@ WHERE id = sqlc.arg(id);
 -- name: BuildUsedByOtherDeployments :one
 SELECT EXISTS (
     SELECT 1 FROM deployments
-    WHERE spec->'build'->>'buildId' = sqlc.arg(build_id)::text
+    WHERE build_id = sqlc.arg(build_id)::uuid
       AND status IN ('building', 'deploying')
       AND id <> sqlc.arg(deployment_id)
 );

@@ -71,7 +71,7 @@ func updateBuildingDeployments(
 	entries []activityEntry,
 	defaults servicedefaults.Defaults,
 ) error {
-	deployments, err := qtx.ListBuildingDeployments(ctx, build.ID.String())
+	deployments, err := qtx.ListBuildingDeployments(ctx, build.ID)
 	if err != nil {
 		return fmt.Errorf("list building deployments: %w", err)
 	}
@@ -169,7 +169,7 @@ func placeBuiltDeployment(
 	if err != nil {
 		return fmt.Errorf("read build deployment resource: %w", err)
 	}
-	spec, err := converter.DeserializeDeploymentSpec(deployment.Spec, resource.Type)
+	spec, err := converter.StoredDeploymentSpec(deployment, resource.Type)
 	if err != nil {
 		return err
 	}
@@ -191,5 +191,8 @@ func placeBuiltDeployment(
 			return err
 		}
 	}
-	return qtx.SetDeploymentBuildImage(ctx, genDb.SetDeploymentBuildImageParams{ID: deployment.ID, Image: image})
+	return qtx.SetDeploymentBuildImage(ctx, genDb.SetDeploymentBuildImageParams{
+		ID: deployment.ID, Image: image,
+		ImageRepository: build.ImageRepository, ImageDigest: *build.ImageDigest,
+	})
 }

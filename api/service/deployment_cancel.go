@@ -2,7 +2,6 @@ package service
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -326,7 +325,7 @@ func rollbackRegions(
 	canceled, previous genDb.Deployment,
 	targets []placementTarget,
 ) (uuid.UUID, error) {
-	spec, err := converter.DeserializeDeploymentSpec(previous.Spec, render.resource.Type)
+	spec, err := converter.StoredDeploymentSpec(previous, render.resource.Type)
 	if err != nil {
 		return uuid.Nil, fmt.Errorf("%w: decode deployment %s: %w", errDesiredSpec, previous.ID, err)
 	}
@@ -432,7 +431,7 @@ func revertPlacement(
 	if err != nil {
 		return fmt.Errorf("find previous deployment in %s: %w", placement.Region, err)
 	}
-	spec, err := converter.DeserializeDeploymentSpec(previous.Spec, render.resource.Type)
+	spec, err := converter.StoredDeploymentSpec(previous, render.resource.Type)
 	if err != nil {
 		return fmt.Errorf("%w: decode deployment %s: %w", errDesiredSpec, previous.ID, err)
 	}
@@ -451,21 +450,11 @@ func cancelUnusedBuild(
 	deployment genDb.Deployment,
 	canceledBy uuid.UUID,
 ) error {
-	// Services and cron jobs keep their build at the same place in a deployment's spec.
-	var spec struct {
-		Build struct {
-			BuildID string `json:"buildId"`
-		} `json:"build"`
-	}
-	if err := json.Unmarshal(deployment.Spec, &spec); err != nil {
-		return fmt.Errorf("%w: decode deployment %s: %w", errDesiredSpec, deployment.ID, err)
-	}
-	rawBuildID := spec.Build.BuildID
-	if rawBuildID == "" {
+	if deployment.BuildID == nil {
 		return nil
 	}
 	used, err := qtx.BuildUsedByOtherDeployments(ctx, genDb.BuildUsedByOtherDeploymentsParams{
-		BuildID: rawBuildID, DeploymentID: deployment.ID,
+		BuildID: *deployment.BuildID, DeploymentID: deployment.ID,
 	})
 	if err != nil {
 		return fmt.Errorf("check build use: %w", err)
@@ -473,7 +462,7 @@ func cancelUnusedBuild(
 	if used {
 		return nil
 	}
-	_, err = cancelBuildTx(ctx, qtx, uuid.MustParse(rawBuildID), deployment.ResourceID, canceledBy)
+	_, err = cancelBuildTx(ctx, qtx, *deployment.BuildID, deployment.ResourceID, canceledBy)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil
 	}

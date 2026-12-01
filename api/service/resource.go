@@ -977,7 +977,7 @@ func currentServiceSpec(
 		return nil, errPreviousDeploymentNoSpec
 	}
 
-	deploymentSpec, err := converter.DeserializeDeploymentSpec(current.Spec, resourceType)
+	deploymentSpec, err := converter.StoredDeploymentSpec(current, resourceType)
 	if err != nil {
 		return nil, fmt.Errorf("decode deployment %s spec: %w", current.ID, err)
 	}
@@ -1205,7 +1205,7 @@ func (s *ResourceServer) GetResourceEnv(
 	variables := map[string]string{}
 	if len(deployments) > 0 {
 		deployment := deployments[0]
-		spec, specErr := converter.DeserializeDeploymentSpec(deployment.Spec, res.Type)
+		spec, specErr := converter.StoredDeploymentSpec(deployment.Deployment, res.Type)
 		if specErr != nil {
 			return nil, fmt.Errorf("decode spec of deployment %s: %w", deployment.ID, specErr)
 		}

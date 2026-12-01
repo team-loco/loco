@@ -129,7 +129,7 @@ func rerenderCronPlacements(
 		if getErr != nil {
 			return fmt.Errorf("get placed deployment: %w", getErr)
 		}
-		spec, specErr := converter.DeserializeDeploymentSpec(deployment.Spec, resource.Type)
+		spec, specErr := converter.StoredDeploymentSpec(deployment, resource.Type)
 		if specErr != nil {
 			return fmt.Errorf("decode deployment %s: %w", deployment.ID, specErr)
 		}
@@ -283,7 +283,7 @@ func (s *DeploymentServer) loadCronDeploymentInput(
 			)
 		}
 		var err error
-		input.spec, err = converter.DeserializeDeploymentSpec(source.Spec, resource.Type)
+		input.spec, err = converter.StoredDeploymentSpec(*source, resource.Type)
 		if err != nil {
 			return deploymentInput{}, fmt.Errorf("decode source deployment snapshot: %w", err)
 		}

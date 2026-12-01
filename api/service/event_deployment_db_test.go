@@ -38,9 +38,17 @@ func observeDeploymentEvents(t *testing.T, f *scopedAuditFixture) uuid.UUID {
 	var deployed [2]uuid.UUID
 	for i := range deployed {
 		buildID := uuid.New()
+		if _, err := f.pool.Exec(t.Context(), `INSERT INTO builds
+  (id,resource_id,status,source_type,source_key,source_size,
+   dockerfile_path,image_repository,platform,requested_by_audit_id)
+  VALUES($1,$2,'queued','upload',$1::uuid::text,10,'Dockerfile','registry.test/app','linux/amd64',$3)`,
+			buildID, f.resourceID, auditID); err != nil {
+			t.Fatal(err)
+		}
 		if err := f.pool.QueryRow(t.Context(), `
-INSERT INTO deployments (resource_id, status, environment_id, spec, spec_version, trigger, requested_by_audit_id)
-VALUES ($1, 'deploying', $2, jsonb_build_object('build', jsonb_build_object('buildId', $3::text)), 1, 'deploy', $4)
+INSERT INTO deployments (resource_id, status, environment_id, spec, spec_version,
+                         trigger, requested_by_audit_id, build_id)
+VALUES ($1, 'deploying', $2, jsonb_build_object('build', jsonb_build_object('buildId', $3::text)), 1, 'deploy', $4, $3)
 RETURNING id`, f.resourceID, envID, buildID, auditID).Scan(&deployed[i]); err != nil {
 			t.Fatal(err)
 		}

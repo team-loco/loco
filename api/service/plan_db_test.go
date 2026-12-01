@@ -242,9 +242,9 @@ func (f *deployFixture) runBuild(t *testing.T, resourceName string, buildID uuid
 	insert := `
 WITH d AS (
     INSERT INTO deployments (requested_by_audit_id, resource_id, status, trigger,
-                             spec, spec_version, environment_id, started_at)
+                             spec, spec_version, environment_id, started_at, build_id, image_repository, image_digest)
     SELECT $6, id, 'running', 'deploy',
-           $4, 1, $5, NOW() FROM resources WHERE name = $1
+           $4, 1, $5, NOW(), $7, $8, $9 FROM resources WHERE name = $1
     RETURNING id, resource_id
 ), dp AS (
     INSERT INTO deployment_placements (deployment_id, cluster_id, region, replicas, status, image, started_at)
@@ -252,7 +252,10 @@ WITH d AS (
 )
 INSERT INTO placements (resource_id, cluster_id, region, deployment_id, environment_id, desired_spec)
 SELECT resource_id, $3, $2, id, $5, '{"app_spec":{}}' FROM d`
-	args := []any{resourceName, testRegion, f.clusterID, spec, f.envID, f.requestedBy}
+	args := []any{
+		resourceName, testRegion, f.clusterID, spec, f.envID, f.requestedBy, buildID,
+		testRegistryHost + "/" + resourceName, testDigest,
+	}
 	if _, err := f.pool.Exec(context.Background(), insert, args...); err != nil {
 		t.Fatalf("run build for %s: %v", resourceName, err)
 	}

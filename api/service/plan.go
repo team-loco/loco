@@ -521,7 +521,7 @@ func liveState(
 			continue
 		}
 		seenRegions[deployment.Region] = true
-		deploymentSpec, specErr := converter.DeserializeDeploymentSpec(deployment.Spec, res.Type)
+		deploymentSpec, specErr := converter.StoredDeploymentSpec(deployment.Deployment, res.Type)
 		if specErr != nil {
 			return configplan.State{}, fmt.Errorf("deployment %s spec: %w", deployment.ID, specErr)
 		}

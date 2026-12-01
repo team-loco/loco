@@ -358,7 +358,7 @@ func TestRegionUpdateUsesActiveRuntimeAndPreservesItsCommit(t *testing.T) {
 		t.Fatal(err)
 	}
 	sha := strings.Repeat("a", 40)
-	retire := `UPDATE deployments SET spec = jsonb_set(spec, '{build,image}', '"stale.example.com/retired:old"')
+	retire := `UPDATE deployments SET image_repository = 'stale.example.com/retired:old', image_digest = ''
 WHERE resource_id = $1 AND id NOT IN (SELECT deployment_id FROM live_deployment_placements WHERE resource_id = $1)`
 	if _, err = f.pool.Exec(t.Context(), retire, f.resourceID); err != nil {
 		t.Fatal(err)
