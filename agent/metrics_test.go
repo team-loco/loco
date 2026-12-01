@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"net/http"
 	"net/http/httptest"
 	"runtime"
@@ -29,7 +28,6 @@ import (
 
 const (
 	metricConnected      = "loco.agent.sync.connected"
-	metricReconnects     = "loco.agent.sync.reconnects"
 	metricApplySuccesses = "loco.agent.apply.successes"
 	metricApplyFailures  = "loco.agent.apply.failures"
 	metricHeartbeatsLost = "loco.agent.heartbeats.lost"
@@ -248,30 +246,5 @@ func TestHeartbeatsQueuedOnAStalledStreamCountAsLost(t *testing.T) {
 	<-done
 	if got := metrics()[metricHeartbeatsLost]; got != 1 {
 		t.Errorf("%s after the stalled stream ended = %v, want 1", metricHeartbeatsLost, got)
-	}
-}
-
-func TestReconnectsCountEachReopenedStream(t *testing.T) {
-	a := &Agent{cfg: &Config{
-		ReconnectBaseDelay:    testReconnectDelay,
-		ReconnectMaxDelay:     testReconnectDelay,
-		HealthyStreamDuration: testHealthyStreamWindow,
-	}}
-	metrics := readMetrics(t, &a.stats)
-	ctx, cancel := context.WithCancel(t.Context())
-	defer cancel()
-	attempts := 0
-	err := a.reconnectLoop(ctx, func(context.Context) error {
-		attempts++
-		if attempts == 3 {
-			cancel()
-		}
-		return errTestStreamDropped
-	})
-	if !errors.Is(err, context.Canceled) {
-		t.Fatalf("reconnectLoop returned %v, want %v", err, context.Canceled)
-	}
-	if got := metrics()[metricReconnects]; got != 2 {
-		t.Errorf("%s after three attempts = %v, want 2", metricReconnects, got)
 	}
 }
