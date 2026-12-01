@@ -572,7 +572,8 @@ func TestInventoryInFlightPreservesASentBuild(t *testing.T) {
 	if err := session.reconcileInventory(f.ctx, &agentv1.Inventory{}); err != nil {
 		t.Fatal(err)
 	}
-	if starts := startedBuilds(sent.take()); len(starts) != 0 {
+	starts = startedBuilds(sent.take())
+	if len(starts) != 0 {
 		t.Fatalf("resent %v for an inventory received after the send but taken before it", starts)
 	}
 	if err := session.reconcileInventory(f.ctx, &agentv1.Inventory{
@@ -587,7 +588,11 @@ func TestInventoryInFlightPreservesASentBuild(t *testing.T) {
 	if starts[0].GetSequence() <= first[0].GetSequence() {
 		t.Fatal("resent build needs a later sequence")
 	}
-	t.Logf("inventory taken after send: repeated starts=%d, registry credentials=%d", len(starts), f.buildCredentialCount(t, id))
+	t.Logf(
+		"inventory taken after send: repeated starts=%d, registry credentials=%d",
+		len(starts),
+		f.buildCredentialCount(t, id),
+	)
 }
 
 func TestInventoryRecoversBuildsAfterAReconnect(t *testing.T) {
@@ -646,7 +651,10 @@ func TestInventoryRecoversBuildsAfterAReconnect(t *testing.T) {
 		t.Fatalf("queued build status = %s, want queued", status)
 	}
 
-	if err := session.reconcileInventory(f.ctx, &agentv1.Inventory{BuildStartSequence: starts[0].GetSequence()}); err != nil {
+	if err := session.reconcileInventory(
+		f.ctx,
+		&agentv1.Inventory{BuildStartSequence: starts[0].GetSequence()},
+	); err != nil {
 		t.Fatalf("reconcile: %v", err)
 	}
 	if starts := startedBuilds(sent.take()); len(starts) != 1 || starts[0].GetBuildId() != queued {

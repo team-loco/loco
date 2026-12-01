@@ -39,7 +39,7 @@ func (s *backloggedSyncServer) Sync(ctx context.Context, stream agentv1connect.A
 		payload[i] = byte(random.Uint32())
 	}
 	pending := &agentv1.SyncResponse{Message: &agentv1.SyncResponse_Apply{Apply: &agentv1.Apply{
-		PlacementId: "00000000-0000-0000-0000-000000000001", Revision: 1, Application: payload,
+		PlacementId: testSyncObjectID, Revision: 1, Application: payload,
 	}}}
 	for range 8 {
 		if err := stream.Send(pending); err != nil {

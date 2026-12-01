@@ -19,6 +19,8 @@ import (
 	"github.com/team-loco/loco/gen/go/loco/agent/v1/agentv1connect"
 )
 
+const testSyncObjectID = "00000000-0000-0000-0000-000000000001"
+
 type inventoryServer struct {
 	agentv1connect.UnimplementedAgentServiceHandler
 	received chan *agentv1.Inventory
@@ -95,7 +97,7 @@ func TestInventoryFitsTheHTTPTransportAtOneHundredThousandPlacements(t *testing.
 func TestInventoryStopsAfterAFailedChunk(t *testing.T) {
 	inventory := &agentv1.Inventory{Entries: make([]*agentv1.InventoryEntry, 3000)}
 	for i := range inventory.GetEntries() {
-		inventory.Entries[i] = &agentv1.InventoryEntry{PlacementId: "00000000-0000-0000-0000-000000000001", Revision: 1}
+		inventory.Entries[i] = &agentv1.InventoryEntry{PlacementId: testSyncObjectID, Revision: 1}
 	}
 	failed := errors.New("stream disconnected")
 	calls := 0
@@ -130,7 +132,7 @@ func TestInventorySequencesProcessedBuildStarts(t *testing.T) {
 	t.Cleanup(func() { cancel(); <-done })
 	start := func(sequence uint64) {
 		ops <- &agentv1.SyncResponse{Message: &agentv1.SyncResponse_StartBuild{
-			StartBuild: &agentv1.StartBuild{BuildId: "00000000-0000-0000-0000-000000000001", Sequence: sequence},
+			StartBuild: &agentv1.StartBuild{BuildId: testSyncObjectID, Sequence: sequence},
 		}}
 	}
 	check := func(want uint64) {
