@@ -16,7 +16,7 @@ import (
 
 const localRegion = "local-1"
 
-var errRegionNotFound = rpcerr.NewCoded(connect.CodeNotFound, "region not found")
+var errRegionNotFound = rpcerr.NewCoded(connect.CodeNotFound, "region has no cluster")
 
 type RegionAdminServer struct {
 	queries genDb.Querier

@@ -134,6 +134,10 @@ func TestListRegionsReportsDegradedRegions(t *testing.T) {
 		t.Fatalf("region = %v, want the unavailable region marked offline", regions[1])
 	}
 
+	if regions[1].GetHealthStatus() != clusterHealthDegraded {
+		t.Fatalf("region = %v, want degraded health status", regions[1])
+	}
+
 	_, err := eligibleCluster(ctx, f.queries, statusSecondRegion, testClusterSilentAfter, testPlatform)
 	wantCode(t, err, connect.CodeFailedPrecondition)
 }
