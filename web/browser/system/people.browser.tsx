@@ -1,7 +1,6 @@
 import { Code, ConnectError } from "@connectrpc/connect";
 import { SystemRole, SystemRoleService } from "@gen/loco/admin/v1/admin_pb";
-import { OrgService } from "@gen/loco/org/v1/org_pb";
-import { EntityType, Scope, TokenService } from "@gen/loco/token/v1/token_pb";
+import { Scope } from "@gen/loco/token/v1/token_pb";
 import { UserService, UserStatus } from "@gen/loco/user/v1/user_pb";
 import { Route, Routes } from "react-router";
 import { expect, test } from "vitest";
@@ -11,10 +10,11 @@ import { SystemOperators } from "@/pages/system/Operators";
 import { SystemUsers } from "@/pages/system/Users";
 import { FakeApi, renderConsole } from "../fixture";
 
+import { systemApi } from "./system-fixture";
+
 function peopleApi() {
-	return new FakeApi()
+	return systemApi(Scope.ADMIN)
 		.on(UserService, {
-			whoAmI: () => ({ user: { id: "admin", name: "Ada Admin" } }),
 			listUsers: () => ({
 				users: [{ id: "guest", name: "Gus Guest", email: "guest@acme.test", status: UserStatus.ACTIVE }],
 			}),
@@ -22,8 +22,6 @@ function peopleApi() {
 				user: { id: "guest", name: "Gus Guest", email: "guest@acme.test", status: UserStatus.ACTIVE },
 			}),
 		})
-		.on(TokenService, { getScopes: () => ({ scopes: [{ entityType: EntityType.SYSTEM, scope: Scope.ADMIN }] }) })
-		.on(OrgService, { listUserOrgs: () => ({ orgs: [] }) })
 		.on(SystemRoleService, {
 			listSystemRoles: () => ({
 				holders: [{ userId: "member", email: "member@acme.test", grantedRole: SystemRole.READ }],

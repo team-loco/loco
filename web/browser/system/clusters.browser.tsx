@@ -3,15 +3,13 @@ import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import { Code, ConnectError, createClient } from "@connectrpc/connect";
 import { ClusterAdminService, ClusterSchema, ClusterRole, NodeCapacitySchema } from "@gen/loco/cluster/v1/cluster_pb";
 import { ObservabilityService } from "@gen/loco/observability/v1/observability_pb";
-import { Scope, TokenService } from "@gen/loco/token/v1/token_pb";
+import { EntityType, Scope, TokenService } from "@gen/loco/token/v1/token_pb";
 import { OrgService } from "@gen/loco/org/v1/org_pb";
 import { Route, Routes } from "react-router";
 import { expect, test, vi } from "vitest";
 import { page } from "vitest/browser";
 import { ConfigService } from "@gen/loco/config/v1/config_pb";
 import { ResourceService } from "@gen/loco/resource/v1/resource_pb";
-import { WorkspaceService } from "@gen/loco/workspace/v1/workspace_pb";
-import { EnvironmentService } from "@gen/loco/environment/v1/environment_pb";
 import { DeploymentService } from "@gen/loco/deployment/v1/deployment_pb";
 import { Resource } from "@/pages/Resource";
 import { Resources } from "@/pages/Resources";
@@ -19,9 +17,10 @@ import { SystemClusters } from "@/pages/system/Clusters";
 import { SystemClusterDetail } from "@/pages/system/ClusterDetail";
 import { SystemOverview } from "@/pages/system/Overview";
 import { SystemAddCluster } from "@/pages/system/AddCluster";
-import { renderConsole } from "../fixture";
-import { systemApi } from "./system-fixture";
-import { capacityApi } from "./capacity-fixture";
+import { type FakeApi, renderConsole } from "../fixture";
+import { dashboardApi } from "../dashboard/dashboard-fixture";
+import { UserService } from "@gen/loco/user/v1/user_pb";
+import { capacityApi, capacityNode } from "./capacity-fixture";
 
 const clusterId = "00000000-0000-4000-8000-000000000001";
 const clusters = ["us-ca-1", "de-he-1", "de-he-1-b"].map((name, i) =>
@@ -45,18 +44,10 @@ const clusters = ["us-ca-1", "de-he-1", "de-he-1-b"].map((name, i) =>
 					},
 	}),
 );
-const node = (name: string) => ({
-	name,
-	ready: true,
-	cpuMillicoresAllocatable: 8000n,
-	memoryBytesAllocatable: 16n * 1024n ** 3n,
-	cpuMillicoresRequested: 7000n,
-	memoryBytesRequested: 1024n ** 3n,
-	resourceCount: 100000,
-	capacityReportedAt: timestampFromMs(Date.now()),
-});
 function clusterApi(scope = Scope.ADMIN) {
-	return systemApi(scope)
+	return dashboardApi()
+		.on(UserService, { whoAmI: () => ({ user: { id: "user-reader", name: "Reader" } }) })
+		.on(TokenService, { getScopes: () => ({ scopes: [{ entityType: EntityType.SYSTEM, scope }] }) })
 		.on(ConfigService, {
 			getConfig: () => ({
 				serviceDefaults: {
@@ -68,17 +59,9 @@ function clusterApi(scope = Scope.ADMIN) {
 				},
 			}),
 		})
-		.on(OrgService, { listUserOrgs: () => ({ orgs: [{ id: "org-1", name: "acme" }] }) })
-		.on(WorkspaceService, {
-			listOrgWorkspaces: () => ({ workspaces: [{ id: "ws-0", orgId: "org-1", name: "shared" }] }),
-			getWorkspace: () => ({ workspace: { id: "ws-0", orgId: "org-1", name: "shared" } }),
-		})
-		.on(EnvironmentService, {
-			listEnvironments: () => ({ environments: [{ id: "env-1", name: "production", slug: "production" }] }),
-		})
 		.on(ResourceService, {
 			getResource: () => ({
-				resource: { id: "res-0", workspaceId: "ws-0", name: "capacity-api", slug: "capacity-api" },
+				resource: { id: "res-0", workspaceId: "wks-1", name: "capacity-api", slug: "capacity-api" },
 			}),
 			listWorkspaceResources: () => ({ resources: [] }),
 		})
@@ -87,12 +70,12 @@ function clusterApi(scope = Scope.ADMIN) {
 			listClusters: () => ({ clusters }),
 			getClusterOperations: () => ({}),
 			listClusterNodes: () => ({
-				nodes: [node("node-0000"), node("node-0001")],
+				nodes: [capacityNode("node-0000"), capacityNode("node-0001")],
 				totalCount: 2,
 				sample: { id: "sample" },
 			}),
 			getNodeAllocations: (request) => ({
-				node: node(request.node),
+				node: capacityNode(request.node),
 				sample: { id: request.sampleId },
 				consumers: [],
 				totalCount: 0,
@@ -111,6 +94,7 @@ function clusterApi(scope = Scope.ADMIN) {
 			}),
 		});
 }
+const allocationsClient = (api: FakeApi) => createClient(ClusterAdminService, api.transport());
 async function setup(api = clusterApi(), route = "/system/clusters") {
 	await page.viewport(1280, 900);
 	return await renderConsole(
@@ -420,8 +404,7 @@ test("large node and consumer inventories stay bounded and stale reservations re
 
 test("failed reservation searches keep correction controls and recover to resource navigation", async () => {
 	const api = capacityApi(clusterApi());
-	const transport = api.transport();
-	const client = createClient(ClusterAdminService, transport);
+	const client = allocationsClient(api);
 	api.on(ClusterAdminService, {
 		getNodeAllocations: async (request) => {
 			if (request.query === "rejected-search") throw new ConnectError("invalid allocation query", Code.InvalidArgument);
@@ -441,9 +424,9 @@ test("failed reservation searches keep correction controls and recover to resour
 		.toHaveLength(2);
 	await page.getByRole("button", { name: /^Inspect Workspace 0000:/ }).click();
 	const link = page.getByRole("link", { name: "Resource 0", exact: true });
-	await expect.element(link).toHaveAttribute("href", "/org/org-1/wks/ws-0/resource/res-0");
+	await expect.element(link).toHaveAttribute("href", "/org/org-1/wks/wks-1/resource/res-0");
 	await link.click();
-	expect(router.state.location.pathname).toBe("/org/org-1/wks/ws-0/resource/res-0");
+	expect(router.state.location.pathname).toBe("/org/org-1/wks/wks-1/resource/res-0");
 	await expect.element(page.getByRole("heading", { name: "capacity-api", exact: true })).toBeVisible();
 });
 
@@ -464,8 +447,7 @@ test("the pinned inspector refreshes a node even after it is paged off the list"
 	vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
 	try {
 		const api = capacityApi(clusterApi());
-		const transport = api.transport();
-		const client = createClient(ClusterAdminService, transport);
+		const client = allocationsClient(api);
 		let shrunk = false;
 		api.on(ClusterAdminService, {
 			getNodeAllocations: async (request) => {

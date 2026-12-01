@@ -22,7 +22,7 @@ export function capacityApi(api: FakeApi) {
 		orgId: "org-1",
 		orgName: "Synthetic organization",
 		orgLinkAvailable: true,
-		workspaceId: "ws-0",
+		workspaceId: "wks-1",
 		resourceLinkAvailable: workspace !== "" && i === 0,
 		cpuMillicores: BigInt(top[i] ?? 1),
 		memoryBytes: BigInt(top[i] ?? 1) * 2n * 1024n ** 2n,
