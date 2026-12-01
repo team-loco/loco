@@ -2137,6 +2137,8 @@ with session(out) as browser:
     expect(catppuccin).to_be_checked()
     page.keyboard.press("ArrowLeft")
     expect(loco).to_be_checked()
+    # The page scrolls smoothly; a scroll still animating after the resize would carry on over the instant scrolls below.
+    page.emulate_media(reduced_motion="reduce")
     page.set_viewport_size(evidence.NARROW)
     workspace_button.click()
     name = page.get_by_role("textbox", name="Name", exact=True)
@@ -2150,6 +2152,7 @@ with session(out) as browser:
         "node => node.scrollIntoView({block: 'nearest', behavior: 'instant'})"
     )
     expect(name).to_be_in_viewport(ratio=1)
+    page.emulate_media(reduced_motion="no-preference")
     for check in (
         shell_navigation,
         mobile_sidebar,
