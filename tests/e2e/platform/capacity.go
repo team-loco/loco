@@ -2,6 +2,7 @@ package platform
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net"
 	"path/filepath"
@@ -118,24 +119,19 @@ spec:
 	return p.forwardAgentMetrics(ctx)
 }
 
-// forwardAgentMetrics forwards the host agent's OTLP port to the relay pod's platform pipeline listener.
+// forwardAgentMetrics forwards the host agent's OTLP port to the relay pod's platform pipeline listener
+// for the rest of the run.
 func (p *Platform) forwardAgentMetrics(ctx context.Context) error {
-	p.stopProcess(agentMetricsForward)
-	if err := p.startProcess(agentMetricsForward, nil, "kubectl", "--context", p.kubeContext, "-n", locoNamespace,
-		"port-forward", "--address", "127.0.0.1", "pod/"+capacityRelay,
-		fmt.Sprintf("%d:%d", p.ports.platformOTLP, platformOTLPPort)); err != nil {
+	listener, err := (&net.ListenConfig{}).Listen(ctx, "tcp", "127.0.0.1:"+strconv.Itoa(p.ports.platformOTLP))
+	if err != nil {
 		return err
 	}
-	return waitFor(ctx, readyTimeout, "the agent metrics port-forward", func(ctx context.Context) error {
-		conn, err := (&net.Dialer{}).DialContext(ctx, "tcp", "127.0.0.1:"+strconv.Itoa(p.ports.platformOTLP))
-		if err != nil {
-			return err
-		}
-		return conn.Close()
-	})
+	forward := p.newForward(p.runCtx, locoNamespace, "pod/"+capacityRelay, platformOTLPPort)
+	if err = forward.start(listener); err != nil {
+		return errors.Join(fmt.Errorf("forward the agent's metrics: %w", err), listener.Close())
+	}
+	return nil
 }
-
-const agentMetricsForward = "agent-metrics-forward"
 
 // agentCapacityAddress is where the host agent serves its capacity endpoint.
 func (p *Platform) agentCapacityAddress() string {

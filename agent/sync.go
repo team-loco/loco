@@ -56,8 +56,6 @@ type syncSession struct {
 	stream             agentv1connect.AgentServiceSyncClientStream
 	outbound           chan *agentv1.SyncRequest
 	done               <-chan struct{}
-	// heartbeats counts the heartbeats queued on this stream and not yet sent.
-	heartbeats atomic.Int64
 }
 
 func (ss *syncSession) enqueue(msg *agentv1.SyncRequest) {
@@ -82,9 +80,6 @@ func (ss *syncSession) sendLoop(ctx context.Context, sendErr chan<- error) {
 					}
 				}
 				return
-			}
-			if msg.GetHeartbeat() != nil {
-				ss.heartbeats.Add(-1)
 			}
 		}
 	}
@@ -123,7 +118,6 @@ func (a *Agent) syncLoop(ctx context.Context) error {
 		workers.Wait()
 		a.stats.connected.Store(0)
 		a.stats.queues.Store(nil)
-		a.stats.heartbeatsLost.Add(session.heartbeats.Load())
 	}()
 
 	sendErr := make(chan error, 1)
@@ -136,12 +130,7 @@ func (a *Agent) syncLoop(ctx context.Context) error {
 		case <-streamCtx.Done():
 		}
 	})
-	workers.Go(func() {
-		a.sendHeartbeats(streamCtx, func(msg *agentv1.SyncRequest) {
-			session.heartbeats.Add(1)
-			session.enqueue(msg)
-		})
-	})
+	workers.Go(func() { a.sendHeartbeats(streamCtx, session.enqueue) })
 	workers.Go(func() { a.runBuildOps(streamCtx, buildOps, session) })
 	received := make(chan *agentv1.SyncResponse)
 	recvErr := make(chan error, 1)

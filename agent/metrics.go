@@ -18,7 +18,6 @@ type agentStats struct {
 	reconnects        atomic.Int64
 	applySuccesses    atomic.Int64
 	applyFailures     atomic.Int64
-	heartbeatsLost    atomic.Int64
 	inventoryFailures atomic.Int64
 	capacityFailures  atomic.Int64
 	queues            atomic.Pointer[syncQueues]
@@ -51,11 +50,6 @@ func (s *agentStats) register(meter metric.Meter) error {
 		},
 		{"loco.agent.apply.successes", "Placement applies and deletions that succeeded.", &s.applySuccesses},
 		{"loco.agent.apply.failures", "Placement applies and deletions that failed.", &s.applyFailures},
-		{
-			"loco.agent.heartbeats.lost",
-			"Heartbeats dropped by a sync stream that ended before sending them.",
-			&s.heartbeatsLost,
-		},
 		{"loco.agent.inventory.failures", "Inventory reads from the cluster that failed.", &s.inventoryFailures},
 		{"loco.agent.capacity.failures", "Capacity reads from the cluster that failed.", &s.capacityFailures},
 	}

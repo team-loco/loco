@@ -1171,8 +1171,8 @@ type QueryMetricsRequest struct {
 	// Keeps each group of installation metrics in its own series.
 	GroupBy MetricGroup `protobuf:"varint,18,opt,name=group_by,json=groupBy,proto3,enum=loco.observability.v1.MetricGroup" json:"group_by,omitempty"`
 	// With group_by, keeps the top_groups groups ranked by their aggregate over the whole range and
-	// every region: the largest first, or the smallest for min, and for histogram percentiles the
-	// most observations. Every other group folds into one series per region marked rest, aggregated
+	// every region: the largest first, or the lowest average for min, and for histogram percentiles
+	// the most observations. Every other group folds into one series per region marked rest, aggregated
 	// with the same function over the raw values, or summed for rate. Histogram percentiles return
 	// no rest series. Zero takes the API's default of 20.
 	TopGroups int32 `protobuf:"varint,19,opt,name=top_groups,json=topGroups,proto3" json:"top_groups,omitempty"`
