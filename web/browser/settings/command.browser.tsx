@@ -1,17 +1,15 @@
 import { create } from "@bufbuild/protobuf";
-import { useState } from "react";
 import { expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
-import { DeploymentService, BuildSourceSchema, CronDeploymentSpecSchema } from "@gen/loco/deployment/v1/deployment_pb";
-import { EnvironmentService } from "@gen/loco/environment/v1/environment_pb";
-import { TokenService, Scope, EntityType } from "@gen/loco/token/v1/token_pb";
-import { ContextProvider } from "@/context/ContextProvider";
-import { ResourceSchema } from "@gen/loco/resource/v1/resource_pb";
-import { Dialog } from "@/components/design/Dialog";
-import { CronSettingsView } from "@/pages/cron/CronSettings";
-import { SpecDialogContent } from "@/pages/resource/SpecDialog";
-import { renderApp } from "../fixture";
-import { DIGEST, WEST, renderSettings, settingsFixture } from "./settings-fixture";
+import {
+	DeploymentSchema,
+	DeploymentSpecSchema,
+	DeploymentService,
+	BuildSourceSchema,
+	CronDeploymentSpecSchema,
+} from "@gen/loco/deployment/v1/deployment_pb";
+import { ResourceType, ResourceSpecSchema } from "@gen/loco/resource/v1/resource_pb";
+import { DIGEST, WEST, renderSettings, renderResource, settingsFixture } from "./settings-fixture";
 
 const field = (name: string) => page.getByRole("textbox", { name, exact: true });
 const discard = () => page.getByRole("button", { name: "Discard", exact: true });
@@ -86,37 +84,22 @@ test("editing a pinned tag hides the pin and reconciles image command defaults a
 	await expect.element(field("Command")).toHaveAttribute("placeholder", "/edited/start");
 });
 
-test("the spec dialog displays command and argument entries", async () => {
+test("the saved command and arguments open through the resource page's spec action", async () => {
 	const fixture = settingsFixture();
-	const deployment = fixture.state.deployments[0];
-	if (deployment?.spec?.spec.case !== "service") throw new Error("Missing service");
-	deployment.spec.spec.value.command = ["/http-echo"];
-	deployment.spec.spec.value.args = ["-listen=:8080", "-text=hello, world"];
-	function Spec() {
-		const [open, setOpen] = useState(false);
-		return (
-			<>
-				<button
-					onClick={() => {
-						setOpen(true);
-					}}
-				>
-					View spec
-				</button>
-				<Dialog open={open} onOpenChange={setOpen}>
-					<SpecDialogContent
-						resourceName="web"
-						deployments={[deployment!]}
-						deploymentId={deployment!.id}
-						compareId={null}
-						onChange={() => undefined}
-					/>
-				</Dialog>
-			</>
-		);
-	}
-	await renderApp(<Spec />);
-	await page.getByRole("button", { name: "View spec" }).click();
+	await renderResource(fixture);
+	await field("Command").fill("/http-echo");
+	await field("Arguments").fill("-listen=:8080\n-text=hello, world");
+	await save();
+	expect(fixture.api.requests(DeploymentService, "createDeployment")).toMatchObject([
+		{
+			spec: {
+				spec: { case: "service", value: { command: ["/http-echo"], args: ["-listen=:8080", "-text=hello, world"] } },
+			},
+		},
+	]);
+	await page.getByRole("button", { name: "Overview", exact: true }).click();
+	await page.getByRole("button", { name: "More actions", exact: true }).click();
+	await page.getByRole("menuitem", { name: "View spec", exact: true }).click();
 	const dialog = page.getByRole("dialog");
 	await expect.element(dialog).toMatchTextContent("- /http-echo");
 	await expect.element(dialog).toMatchTextContent('- "-listen=:8080"');
@@ -127,40 +110,48 @@ test("the spec dialog displays command and argument entries", async () => {
 
 test("cron settings use stored image command defaults without creating overrides", async () => {
 	const fixture = settingsFixture();
-	fixture.api
-		.on(TokenService, { getScopes: () => ({ scopes: [{ entityType: EntityType.SYSTEM, scope: Scope.ADMIN }] }) })
-		.on(EnvironmentService, {
-			listEnvironments: () => ({ environments: [{ id: "env-1", slug: "production", name: "Production" }] }),
-		});
 	const build = create(BuildSourceSchema, {
 		type: "image",
 		image: "registry.example.com/backup:1",
 		entrypoint: ["/stored/start"],
 		cmd: ["--name=hello world", "--port=8080"],
 	});
-	await renderApp(
-		<ContextProvider>
-			<CronSettingsView
-				resource={create(ResourceSchema, { id: "cron-1", workspaceId: "ws-1", slug: "backup", name: "backup" })}
-				environmentId="env-1"
-				config={undefined}
-				version={create(CronDeploymentSpecSchema, {
+	fixture.state.resource.type = ResourceType.CRON;
+	const configuration = fixture.state.resource.environments[0];
+	const deployment = fixture.state.deployments[0];
+	if (configuration === undefined || deployment === undefined) throw new Error("Missing cron fixture");
+	configuration.spec = create(ResourceSpecSchema, {
+		spec: {
+			case: "cron",
+			value: {
+				schedule: "0 3 * * *",
+				timeoutSeconds: 300,
+				observability: { injectOtel: true },
+				regions: { [WEST]: { enabled: true, cpu: "100m", memory: "128Mi" } },
+			},
+		},
+	});
+	const cronDeployment = create(DeploymentSchema, {
+		id: deployment.id,
+		resourceId: deployment.resourceId,
+		environmentId: deployment.environmentId,
+		status: deployment.status,
+		placements: deployment.placements,
+		spec: create(DeploymentSpecSchema, {
+			spec: {
+				case: "cron",
+				value: create(CronDeploymentSpecSchema, {
 					build,
 					schedule: "0 3 * * *",
+					timeoutSeconds: 300,
+					observability: { injectOtel: true },
 					regions: { [WEST]: { cpu: "100m", memory: "128Mi" } },
-				})}
-				image={build.image}
-				build={build}
-				canWrite
-				canDelete
-				onDelete={() => undefined}
-				onSaved={async () => {}}
-				nextMs={[]}
-				nowMs={0}
-			/>
-		</ContextProvider>,
-		{ api: fixture.api, route: "/org/org-1/wks/ws-1?env=production", path: "/org/:orgId/wks/:workspaceId" },
-	);
+				}),
+			},
+		}),
+	});
+	fixture.state.deployments = [cronDeployment];
+	await renderResource(fixture);
 	await expect.element(field("Command")).toHaveAttribute("placeholder", "/stored/start");
 	await expect.element(field("Arguments")).toHaveAttribute("placeholder", "--name=hello world\n--port=8080");
 	await expect.element(field("Command")).toHaveValue("");

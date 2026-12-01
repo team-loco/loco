@@ -1,3 +1,17 @@
+import { EnvironmentService } from "@gen/loco/environment/v1/environment_pb";
+import { EventService } from "@gen/loco/event/v1/event_pb";
+import { ObservabilityService } from "@gen/loco/observability/v1/observability_pb";
+import { SecretService } from "@gen/loco/secret/v1/secret_pb";
+import { EntityType, Scope, TokenService } from "@gen/loco/token/v1/token_pb";
+import { DomainService } from "@gen/loco/domain/v1/domain_pb";
+import { CommandPaletteProvider } from "@/components/shell/CommandMenu";
+import { AuthProvider } from "@/auth/AuthProvider";
+import { ThemeProvider } from "@/lib/ThemeProvider";
+import { KeyboardShortcutsProvider } from "@/components/shell/KeyboardShortcuts";
+import { UserService } from "@gen/loco/user/v1/user_pb";
+import { WorkspaceService } from "@gen/loco/workspace/v1/workspace_pb";
+import { ContextProvider } from "@/context/ContextProvider";
+import { Resource } from "@/pages/Resource";
 import { clone, create } from "@bufbuild/protobuf";
 import { Code, ConnectError, createClient } from "@connectrpc/connect";
 import { useTransport } from "@connectrpc/connect-query";
@@ -12,7 +26,6 @@ import {
 	HealthCheckConfigSchema,
 	type ServiceDeploymentSpec,
 } from "@gen/loco/deployment/v1/deployment_pb";
-import { DomainService } from "@gen/loco/domain/v1/domain_pb";
 import { ResourceSchema, ResourceService } from "@gen/loco/resource/v1/resource_pb";
 import { Notice } from "@/components/design/Notice";
 import { buildRegions, type Notice as NoticeState } from "@/pages/resource/model";
@@ -185,7 +198,6 @@ function SettingsPage({ fixture }: { fixture: SettingsFixture }) {
 	const [deployments, setDeployments] = useState(() => state.deployments.map((d) => clone(DeploymentSchema, d)));
 	const [draft, setDraft] = useState<SettingsDraft>({});
 	const [notice, setNotice] = useState<NoticeState | null>(null);
-	const [settings, setSettings] = useState(true);
 	const { save, saving, saveErrors } = useSaveSettings(async (next, saved) => {
 		setNotice(saved);
 		const response = await createClient(ResourceService, transport).getResource({
@@ -220,40 +232,28 @@ function SettingsPage({ fixture }: { fixture: SettingsFixture }) {
 					{notice.message}
 				</Notice>
 			)}
-			{settings ? (
-				<SettingsSaveErrorsContext value={saveErrors}>
-					<SettingsView
-						resource={resource}
-						secretsNotice={null}
-						environmentId="env-1"
-						regions={regions}
-						draft={draft}
-						base={base}
-						focus="settings"
-						canWrite
-						canDelete
-						canReadWorkspace={false}
-						onDraft={setDraft}
-						onBack={() => {
-							setSettings(false);
-						}}
-						onDelete={() => undefined}
-						onSaved={setNotice}
-						saving={saving}
-						onSave={async (next, validate) => {
-							await save({ resource, environmentId: "env-1", regions, base, draft: next, validate });
-						}}
-					/>
-				</SettingsSaveErrorsContext>
-			) : (
-				<button
-					onClick={() => {
-						setSettings(true);
+			<SettingsSaveErrorsContext value={saveErrors}>
+				<SettingsView
+					resource={resource}
+					secretsNotice={null}
+					environmentId="env-1"
+					regions={regions}
+					draft={draft}
+					base={base}
+					focus="settings"
+					canWrite
+					canDelete
+					canReadWorkspace={false}
+					onDraft={setDraft}
+					onBack={() => undefined}
+					onDelete={() => undefined}
+					onSaved={setNotice}
+					saving={saving}
+					onSave={async (next, validate) => {
+						await save({ resource, environmentId: "env-1", regions, base, draft: next, validate });
 					}}
-				>
-					Resource settings
-				</button>
-			)}
+				/>
+			</SettingsSaveErrorsContext>
 		</>
 	);
 }
@@ -261,4 +261,46 @@ function SettingsPage({ fixture }: { fixture: SettingsFixture }) {
 export async function renderSettings(fixture = settingsFixture()) {
 	await renderApp(<SettingsPage fixture={fixture} />, { api: fixture.api });
 	return fixture;
+}
+
+export async function renderResource(fixture: SettingsFixture) {
+	fixture.api
+		.on(UserService, { whoAmI: () => ({ user: { id: "user-1", email: "tester@example.test" } }) })
+		.on(WorkspaceService, {
+			getWorkspace: () => ({ workspace: { id: "ws-1", orgId: "org-1", name: "Shared", slug: "shared" } }),
+		})
+		.on(TokenService, { getScopes: () => ({ scopes: [{ entityType: EntityType.SYSTEM, scope: Scope.ADMIN }] }) })
+		.on(EnvironmentService, {
+			listEnvironments: () => ({
+				environments: [{ id: "env-1", workspaceId: "ws-1", slug: "production", name: "Production" }],
+			}),
+		})
+		.on(ResourceService, {
+			listWorkspaceResources: () => ({ resources: [fixture.state.resource] }),
+			listResourceOutputs: () => ({ resources: [] }),
+			queryCronActivity: () => ({}),
+		})
+		.on(DomainService, { listAppDomains: () => ({ appDomains: [] }) })
+		.on(SecretService, { listSecrets: () => ({ secrets: [] }) })
+		.on(EventService, { listEvents: () => ({ events: [] }) })
+		.on(ObservabilityService, { queryMetrics: () => ({}) })
+		.on(DeploymentService, { queryDeploymentBuckets: () => ({ buckets: [] }) });
+	return await renderApp(
+		<AuthProvider>
+			<ThemeProvider>
+				<ContextProvider>
+					<KeyboardShortcutsProvider>
+						<CommandPaletteProvider>
+							<Resource />
+						</CommandPaletteProvider>
+					</KeyboardShortcutsProvider>
+				</ContextProvider>
+			</ThemeProvider>
+		</AuthProvider>,
+		{
+			api: fixture.api,
+			route: "/org/org-1/wks/ws-1/resource/res-1?env=production&tab=settings",
+			path: "/org/:orgId/wks/:workspaceId/resource/:resourceId",
+		},
+	);
 }
