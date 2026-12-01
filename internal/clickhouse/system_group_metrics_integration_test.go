@@ -32,10 +32,12 @@ type systemSample struct {
 	// node and component default to nodeA and loco-controller.
 	node, component string
 	container       string
+	// counts makes the sample a delta histogram with bounds 0.1 and 1.
+	counts []uint64
 }
 
-// insertSystemSamples writes system-tenant gauges, or delta sums covering the minute before each
-// sample, with a copy under a workspace that installation queries must not read.
+// insertSystemSamples writes system-tenant gauges, or delta sums or histograms covering the minute
+// before each sample, with a copy under a workspace that installation queries must not read.
 func (f *queryFixture) insertSystemSamples(t *testing.T, metric string, sum bool, samples ...systemSample) {
 	t.Helper()
 	for _, sample := range samples {
@@ -62,6 +64,19 @@ func (f *queryFixture) insertSystemSamples(t *testing.T, metric string, sum bool
 				query = "INSERT INTO otel_metrics_sum (ResourceAttributes, ServiceName, MetricName, StartTimeUnix, " +
 					"TimeUnix, Value, AggregationTemporality, IsMonotonic) VALUES (?, ?, ?, ?, ?, ?, 1, true)"
 				args = []any{attrs, component, metric, sample.at.Add(-time.Minute), sample.at, value}
+			}
+			if sample.counts != nil {
+				counts := sample.counts
+				if workspaceID != systemtenant.WorkspaceID {
+					counts = []uint64{0, 0, 1000}
+				}
+				var total uint64
+				for _, count := range counts {
+					total += count
+				}
+				query = "INSERT INTO otel_metrics_histogram (ResourceAttributes, ServiceName, MetricName, StartTimeUnix, " +
+					"TimeUnix, BucketCounts, ExplicitBounds, Count, AggregationTemporality) VALUES (?, ?, ?, ?, ?, ?, [0.1, 1], ?, 1)"
+				args = []any{attrs, component, metric, sample.at.Add(-time.Minute), sample.at, counts, total}
 			}
 			if err := f.conn.Exec(t.Context(), query, args...); err != nil {
 				t.Fatal(err)
@@ -365,51 +380,16 @@ func TestInstallationMinimumKeepsTheLongestDisconnectedCluster(t *testing.T) {
 	}
 }
 
-// insertSystemHistograms writes system-tenant delta histograms with bounds 0.1 and 1 covering the
-// minute before at, with a copy under a workspace that installation queries must not read.
-func (f *queryFixture) insertSystemHistograms(t *testing.T, metric string, at time.Time, pods map[[2]string][]uint64) {
-	t.Helper()
-	for pod, counts := range pods {
-		for _, workspaceID := range []string{systemtenant.WorkspaceID, testWorkspaceID} {
-			attrs := map[string]string{
-				workspaceAttributeKey: workspaceID,
-				componentAttribute:    apiComponent,
-				clusterAttribute:      pod[0],
-				podAttribute:          pod[1],
-				nodeAttribute:         nodeA,
-				retentionAttributeKey: strconv.Itoa(testRetentionDays),
-			}
-			stored := counts
-			if workspaceID != systemtenant.WorkspaceID {
-				stored = []uint64{0, 0, 1000}
-			}
-			var total uint64
-			for _, count := range stored {
-				total += count
-			}
-			err := f.conn.Exec(
-				t.Context(),
-				"INSERT INTO otel_metrics_histogram (ResourceAttributes, ServiceName, MetricName, StartTimeUnix, "+
-					"TimeUnix, Count, BucketCounts, ExplicitBounds, AggregationTemporality) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1)",
-				attrs, apiComponent, metric, at.Add(-time.Minute), at, total, stored, []float64{0.1, 1},
-			)
-			if err != nil {
-				t.Fatal(err)
-			}
-		}
-	}
-}
-
 func TestInstallationHistogramsSplitByGroupAndKeepTopGroups(t *testing.T) {
 	f := newQueryFixture(t)
 	const metric = "rpc.server.call.duration"
 	at := f.start.Add(time.Minute)
-	f.insertSystemHistograms(t, metric, at, map[[2]string][]uint64{
-		{clusterA, podA}:    {30, 0, 1},
-		{clusterA, "web-x"}: {20, 0, 0},
-		{clusterB, podB}:    {0, 0, 10},
-		{clusterC, podC}:    {2, 2, 0},
-	})
+	f.insertSystemSamples(t, metric, false,
+		systemSample{cluster: clusterA, pod: podA, at: at, counts: []uint64{30, 0, 1}},
+		systemSample{cluster: clusterA, pod: "web-x", at: at, counts: []uint64{20, 0, 0}},
+		systemSample{cluster: clusterB, pod: podB, at: at, counts: []uint64{0, 0, 10}},
+		systemSample{cluster: clusterC, pod: podC, at: at, counts: []uint64{2, 2, 0}},
+	)
 	cluster, pod := observabilityv1.MetricGroup_METRIC_GROUP_CLUSTER, observabilityv1.MetricGroup_METRIC_GROUP_POD
 	// a's median interpolates inside its first bucket, b's lies past the last bound, c's ends its first bucket.
 	assertPodValues(t, f.groupValues(t, metric, medianAggregation, cluster, 0, f.start, at),

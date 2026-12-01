@@ -3,7 +3,6 @@ package clickhouse
 import (
 	"context"
 	"fmt"
-	"strconv"
 	"strings"
 	"time"
 
@@ -112,10 +111,6 @@ func trafficQuery(
 	start, end := req.GetStartTime().AsTime().UnixNano(), req.GetEndTime().AsTime().UnixNano()
 	var query string
 	if source.histogram {
-		quantile, err := strconv.ParseFloat(strings.TrimPrefix(req.GetAggregation(), "p"), 64)
-		if err != nil {
-			panic(fmt.Sprintf("percentile aggregation %q", req.GetAggregation()))
-		}
 		query = fmt.Sprintf(`SELECT Resource, SeriesGroup, false, Region, fromUnixTimestamp64Nano(Bucket),
  multiIf(isInfinite(Upper), Lower, Upper <= 0, Upper,
   Lower + (Upper - Lower) * (Target - Below) / (Cumulative[At] - Below))
@@ -126,7 +121,7 @@ func trafficQuery(
   Uppers[At] AS Upper, if(At = 1, 0, Uppers[At - 1]) AS Lower, if(At = 1, 0, Cumulative[At - 1]) AS Below
   FROM traffic_totals WHERE Estimable)
  ORDER BY Resource, SeriesGroup, Region, Bucket`,
-			quantile/100)
+			map[string]float64{"p50": .5, "p95": .95, "p99": .99}[req.GetAggregation()])
 	} else {
 		ranked := "SELECT *, true AS Kept FROM traffic_totals"
 		if top > 0 {
@@ -197,7 +192,7 @@ func trafficStages(
   if(SampleStart < %[2]d, toInt64(least(SampleStart * toInt128(1000), SampleEnd)), SampleStart),
   PreviousEnd) AS IntervalStart,
  SampleEnd >= %[3]d AND SampleEnd > SampleStart AND length(Counts) = length(Bounds) + 1 AS Valid,
- Temporality = 1 OR (Temporality = 2 AND HasPrevious AND SampleEnd > PreviousEnd) AS HasInterval
+ Temporality = 1 OR (Temporality = 2 AND HasPrevious) AS HasInterval
  FROM (SELECT *, row_number() OVER w > 1 AS HasPrevious,
   lagInFrame(SampleStart) OVER w AS PreviousStart, lagInFrame(SampleEnd) OVER w AS PreviousEnd,
   lagInFrame(Counts) OVER w AS PreviousCounts, lagInFrame(Bounds) OVER w AS PreviousBounds
