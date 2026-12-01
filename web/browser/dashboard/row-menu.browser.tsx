@@ -1,7 +1,8 @@
+import { historyFixture } from "../deployments/history-fixture";
 import { create } from "@bufbuild/protobuf";
 import { timestampFromDate } from "@bufbuild/protobuf/wkt";
 import { expect, test } from "vitest";
-import { page } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 
 import {
 	DeploymentPlacementSchema,
@@ -14,6 +15,7 @@ import {
 	EnvironmentStatusSchema,
 	RegionStatusSchema,
 	ResourceSchema,
+	ResourceService,
 	ResourceStatus,
 } from "@gen/loco/resource/v1/resource_pb";
 import { EntityType, Scope, TokenService } from "@gen/loco/token/v1/token_pb";
@@ -32,7 +34,13 @@ const running = create(DeploymentSchema, {
 	resourceId: "res-svc-1",
 	environmentId,
 	createdAt: timestampFromDate(new Date("2026-11-01T10:00:00Z")),
-	placements: [create(DeploymentPlacementSchema, { region: "us-west", live: true, status: PlacementStatus.RUNNING })],
+	placements: [
+		create(DeploymentPlacementSchema, {
+			region: "us-west",
+			live: true,
+			status: PlacementStatus.RUNNING,
+		}),
+	],
 });
 
 const failed = create(DeploymentSchema, {
@@ -40,7 +48,13 @@ const failed = create(DeploymentSchema, {
 	resourceId: "res-svc-1",
 	environmentId,
 	createdAt: timestampFromDate(new Date("2026-11-02T10:00:00Z")),
-	placements: [create(DeploymentPlacementSchema, { region: "us-west", live: false, status: PlacementStatus.FAILED })],
+	placements: [
+		create(DeploymentPlacementSchema, {
+			region: "us-west",
+			live: false,
+			status: PlacementStatus.FAILED,
+		}),
+	],
 });
 
 const resource = create(ResourceSchema, {
@@ -77,7 +91,13 @@ test("a cancelled restart sends nothing and reopening it at once restarts once",
 	const api = new FakeApi()
 		.on(TokenService, {
 			getScopes: () => ({
-				scopes: [{ scope: Scope.WRITE, entityType: EntityType.WORKSPACE, entityId: workspaceId }],
+				scopes: [
+					{
+						scope: Scope.WRITE,
+						entityType: EntityType.WORKSPACE,
+						entityId: workspaceId,
+					},
+				],
 			}),
 		})
 		.on(DeploymentService, { createDeployment: () => ({}) });
@@ -119,7 +139,10 @@ test("the dashboard row menu identifies its resource, confirms restart with a to
 		desktop,
 		dashboardApi().on(DeploymentService, { createDeployment: () => ({}) }),
 	);
-	const action = resourcesTable().getByRole("button", { name: `Actions for ${longName}`, exact: true });
+	const action = resourcesTable().getByRole("button", {
+		name: `Actions for ${longName}`,
+		exact: true,
+	});
 	await action.click();
 	const menu = page.getByRole("menu");
 	await expect.element(menu.getByText(longName, { exact: true })).toBeVisible();
@@ -148,4 +171,86 @@ test("the dashboard row menu identifies its resource, confirms restart with a to
 	await menu.getByRole("menuitem", { name: "Scale", exact: true }).click();
 	expect(new URLSearchParams(router.state.location.search).get("tab")).toBe("scaling");
 	expect(router.state.location.pathname).toMatch(/\/resource\/res-0$/);
+});
+
+test("the dashboard offers its last good rollout and expands the rollback spec comparison", async () => {
+	const fixture = historyFixture();
+	await setup("dashboard", desktop, fixture.api);
+	await page.getByRole("button", { name: "Actions for history-pilot", exact: true }).click();
+	await expect.element(page.getByRole("menuitem", { name: /^Restart\s*1 replica$/ })).toBeEnabled();
+	const rollback = page.getByRole("menuitem", { name: /^Roll back\s*to / });
+	await expect.element(rollback).toBeEnabled();
+	await rollback.click();
+	const dialog = page.getByRole("dialog", {
+		name: "Roll back history-pilot",
+		exact: true,
+	});
+	await expect.element(dialog.getByText(/^(\d+ changes?, \d+ unchanged|No spec changes, \d+ settings)$/)).toBeVisible();
+	await dialog.getByRole("button", { name: "Show everything", exact: true }).click();
+	await expect.element(dialog.getByRole("rowheader", { name: "image", exact: true })).toBeVisible();
+	await expect.element(dialog.getByRole("button", { name: /^Only changes/ })).toBeVisible();
+	await userEvent.keyboard("{Escape}");
+	expect(fixture.api.requests(DeploymentService, "createDeployment")).toHaveLength(0);
+});
+
+test("a region selection stays checked and deleting a running resource requires its typed name", async () => {
+	const fixture = historyFixture();
+	fixture.resource.environmentStatuses[0]!.regions.push(
+		create(RegionStatusSchema, {
+			region: "us-va-1",
+			deploymentId: fixture.deployments[0]!.id,
+			status: ResourceStatus.HEALTHY,
+			desiredReplicas: 1,
+			readyReplicas: 1,
+		}),
+	);
+	fixture.api.on(ResourceService, {
+		listWorkspaceResources: () => ({
+			resources: [fixture.resource],
+			totalCount: 1,
+			facets: {
+				regions: [
+					{ region: "us-ca-1", count: 1 },
+					{ region: "us-va-1", count: 1 },
+				],
+			},
+		}),
+	});
+	await setup("resources", desktop, fixture.api);
+	await page.getByRole("button", { name: "Region: All regions", exact: true }).click();
+	const region = page.getByRole("menuitemradio", { name: /^us-va-1/ });
+	await region.click();
+	await expect.element(region).toHaveAttribute("aria-checked", "true");
+	expect(region.element().querySelector("svg")).not.toBeNull();
+	await userEvent.keyboard("{Escape}");
+	await page.getByRole("button", { name: "Actions for history-pilot", exact: true }).click();
+	await page.getByRole("menuitem", { name: "Delete", exact: true }).click();
+	const dialog = page.getByRole("alertdialog", {
+		name: "Delete history-pilot?",
+		exact: true,
+	});
+	await expect
+		.element(
+			dialog.getByText("It is running. Deleting it stops its compute", {
+				exact: false,
+			}),
+		)
+		.toBeVisible();
+	await expect.element(dialog.getByRole("button", { name: "Delete", exact: true })).toBeDisabled();
+	await dialog.getByRole("textbox").fill("history-pilot");
+	await expect.element(dialog.getByRole("button", { name: "Delete", exact: true })).toBeEnabled();
+	await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+	expect(fixture.api.requests(ResourceService, "deleteResource")).toHaveLength(0);
+});
+
+test("a writer sees why deleting a resource from its row needs admin access", async () => {
+	const fixture = historyFixture();
+	fixture.api.on(TokenService, {
+		getScopes: () => ({ scopes: [{ scope: Scope.WRITE, entityType: EntityType.ORGANIZATION, entityId: "org-1" }] }),
+	});
+	await setup("resources", desktop, fixture.api);
+	await page.getByRole("button", { name: "Actions for history-pilot", exact: true }).click();
+	const remove = page.getByRole("menuitem", { name: "Delete", exact: true });
+	await expect.element(remove).toBeDisabled();
+	await expect.element(remove).toHaveAttribute("title", "Needs admin access to this resource");
 });
