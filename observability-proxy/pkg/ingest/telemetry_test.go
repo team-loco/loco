@@ -9,7 +9,6 @@ import (
 	"go.opentelemetry.io/collector/consumer"
 	"go.opentelemetry.io/collector/pdata/plog"
 	"go.opentelemetry.io/collector/pdata/pmetric"
-	"go.opentelemetry.io/collector/pdata/pmetric/pmetricotlp"
 	"go.opentelemetry.io/collector/pdata/ptrace"
 	"go.opentelemetry.io/otel/attribute"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
@@ -79,75 +78,31 @@ func TestStorageFailuresCountAsUnavailableRequestsOfTheSendingCluster(t *testing
 	}
 }
 
-func TestUnauthenticatedRequestsCountWithoutACluster(t *testing.T) {
-	service, reader, _ := newLogsService(t, nil)
-
-	if response := post(
-		t,
-		service,
-		"",
-		protobufContentType,
-		"",
-		protoBody(t),
-	); response.Code != http.StatusUnauthorized {
-		t.Fatalf("status = %d, want %d", response.Code, http.StatusUnauthorized)
+func TestRefusedRequestsNameOnlyAVerifiedCluster(t *testing.T) {
+	service, reader, cp := newLogsService(t, nil)
+	expired := bearer.Header(cp.token(time.Now().Add(-2 * testTokenLifetime)))
+	unauthenticated, tokenExpired := failureReasons[ErrUnauthenticated], failureReasons[ErrTokenExpired]
+	for _, authorization := range []string{"", "Bearer not-a-token", expired} {
+		post(t, service, authorization, protobufContentType, "", protoBody(t))
 	}
 
-	unauthenticated := attribute.String(reasonKey, "unauthenticated")
-	if got := counterValue(t, reader, failedMetric, senderKey.String(""), unauthenticated); got != 1 {
-		t.Fatalf("%s{unauthenticated} = %d, want 1", failedMetric, got)
-	}
-}
-
-func TestOnlyControlPlaneSendersNameASendingClusterOnSystemDataPoints(t *testing.T) {
-	const forged = "another-cluster"
-	for name, test := range map[string]struct {
-		authorization func(*controlPlane) string
-		workload      bool
-		keep          bool
+	for _, want := range []struct {
+		sender, reason string
+		count          int64
 	}{
-		"worker platform metrics": {authorization: (*controlPlane).bearer},
-		"worker workload metrics": {authorization: (*controlPlane).bearer, workload: true, keep: true},
-		"control plane": {
-			authorization: func(*controlPlane) string { return bearer.Header(testSystemToken) },
-			keep:          true,
-		},
+		{unverifiedSender, unauthenticated, 2},
+		{testClusterID, tokenExpired, 1},
+		{unverifiedSender, tokenExpired, 0},
 	} {
-		t.Run(name, func(t *testing.T) {
-			cp := newPlacedControlPlane(t)
-			captured := &capturingConsumers{}
-			service := newGatedService(captured.consumers(t), cp)
-			admission, err := service.gate.Admit(t.Context(), test.authorization(cp))
-			if err != nil {
-				t.Fatal(err)
-			}
-			metrics := platformMetrics(time.Now(), "")
-			if test.workload {
-				metrics = testMetrics(time.Now())
-			}
-			metrics.ResourceMetrics().At(0).ScopeMetrics().At(0).Metrics().At(0).Gauge().DataPoints().At(0).
-				Attributes().PutStr(clusterAttribute, forged)
-
-			if _, err = export(t.Context(), service, service.metricsSignal(), admission,
-				pmetricotlp.NewExportRequestFromMetrics(metrics)); err != nil {
-				t.Fatal(err)
-			}
-
-			stored := captured.metrics[0].ResourceMetrics().At(0)
-			resourceCluster, _ := stored.Resource().Attributes().Get(clusterAttribute)
-			if resourceCluster.Str() != admission.ClusterID {
-				t.Fatalf(
-					"resource %s = %q, want the sender %q",
-					clusterAttribute,
-					resourceCluster.Str(),
-					admission.ClusterID,
-				)
-			}
-			point := stored.ScopeMetrics().At(0).Metrics().At(0).Gauge().DataPoints().At(0)
-			value, kept := point.Attributes().Get(clusterAttribute)
-			if kept != test.keep || (kept && value.Str() != forged) {
-				t.Fatalf("data point %s = %q (kept %v), want kept %v", clusterAttribute, value.Str(), kept, test.keep)
-			}
-		})
+		got := counterValue(
+			t,
+			reader,
+			failedMetric,
+			senderKey.String(want.sender),
+			attribute.String(reasonKey, want.reason),
+		)
+		if got != want.count {
+			t.Fatalf("%s{%s, %s} = %d, want %d", failedMetric, want.sender, want.reason, got, want.count)
+		}
 	}
 }

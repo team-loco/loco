@@ -38,6 +38,15 @@ type Signer interface {
 	Sign(ctx context.Context, keyID string, input []byte) ([]byte, error)
 }
 
+// ExpiredError is a token whose signature verified but whose lifetime has ended; it is ErrExpired.
+type ExpiredError struct {
+	ClusterID string
+}
+
+func (*ExpiredError) Error() string { return ErrExpired.Error() }
+
+func (*ExpiredError) Is(target error) bool { return target == ErrExpired }
+
 type Claims struct {
 	ClusterID string
 	Expiry    time.Time
@@ -117,7 +126,7 @@ func verify(token string, keys jose.JSONWebKeySet, audience string, now time.Tim
 	expected := jwt.Expected{AnyAudience: jwt.Audience{audience}, Time: now}
 	err = claims.ValidateWithLeeway(expected, jwt.DefaultLeeway)
 	if errors.Is(err, jwt.ErrExpired) {
-		return Claims{}, ErrExpired
+		return Claims{}, &ExpiredError{ClusterID: claims.Subject}
 	}
 	if err != nil {
 		return Claims{}, fmt.Errorf("%w: %w", ErrInvalid, err)

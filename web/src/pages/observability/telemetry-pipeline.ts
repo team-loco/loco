@@ -21,8 +21,6 @@ export interface PipelineChart {
 	metrics: string[];
 	/** A metric each cluster's value is shown as a percentage of. */
 	capacity?: string;
-	/** Data-point attribute filters; each metric is read once per filter and the reads add up. */
-	filters?: Record<string, string>[];
 	/** Multiplies each value; insert latency arrives in seconds and shows in milliseconds. */
 	scale?: number;
 	format: (value: number) => string;
@@ -55,10 +53,7 @@ export const PIPELINE_CHARTS: PipelineChart[] = [
 	perSecond("send-failures", "Collector send failures", "records dropped", perSignal("otelcol_exporter_send_failed")),
 	perSecond("refused", "Collector refused records", "records", perSignal("otelcol_receiver_refused")),
 	perSecond("ingested", "Ingested records", "records", ["loco.ingest.records"]),
-	{
-		...perSecond("unavailable", "Ingest 503s", "requests", ["loco.ingest.failed_requests"]),
-		filters: ["token_expired", "auth_unavailable", "storage_unavailable"].map((reason) => ({ reason })),
-	},
+	perSecond("refused-requests", "Refused export requests", "requests, 503s included", ["loco.ingest.failed_requests"]),
 	{
 		key: "insert-latency",
 		title: "Insert latency",
@@ -73,21 +68,14 @@ export const PIPELINE_CHARTS: PipelineChart[] = [
 
 export interface PipelineQuery {
 	metric: string;
-	attributes: Record<string, string>;
 	top: number;
 }
 
-/** The reads a chart's lines add up. */
-function valueQueries(chart: PipelineChart): PipelineQuery[] {
-	const filters = chart.filters ?? [{}];
-	return chart.metrics.flatMap((metric) => filters.map((attributes) => ({ metric, attributes, top: TOP_GROUPS })));
-}
-
-/** The reads a chart makes: its values, then its capacity's, which keeps the most clusters a read can. */
+/** The reads a chart makes: its metrics, then its capacity's, which keeps the most clusters a read can. */
 export function chartQueries(chart: PipelineChart): PipelineQuery[] {
-	const values = valueQueries(chart);
+	const values = chart.metrics.map((metric) => ({ metric, top: TOP_GROUPS }));
 	if (chart.capacity === undefined) return values;
-	return [...values, { metric: chart.capacity, attributes: {}, top: MAX_TOP_GROUPS }];
+	return [...values, { metric: chart.capacity, top: MAX_TOP_GROUPS }];
 }
 
 export interface PipelineLine {
@@ -127,8 +115,9 @@ function mergeLines(
 }
 
 /**
- * One line per cluster, adding up the chart's metrics, or as a percentage of the capacity at the same time. A
- * cluster outside the capacity read's groups takes the largest capacity of its request's folded clusters.
+ * One line per cluster, adding up the chart's metrics, or as a percentage of the capacity at the same time. The
+ * rest line divides by the largest capacity of the clusters it folds; a cluster outside the capacity read's groups
+ * takes the largest capacity of that read's folded clusters.
  */
 export function pipelineLines(
 	chart: PipelineChart,
@@ -137,19 +126,32 @@ export function pipelineLines(
 	scopes: SystemScope[],
 	clusterNames: ReadonlyMap<string, string>,
 ): PipelineLine[] {
-	const count = valueQueries(chart).length;
+	const count = chart.metrics.length;
 	const values = mergeLines(results.slice(0, count), scopes, clusterNames, chart.scale ?? 1);
 	const capacities = [...mergeLines(results.slice(count), scopes, clusterNames, 1).values()];
+	const named = new Set([...values.values()].flatMap((line) => (line.rest ? [] : [line.name])));
 	return [...values.values()].map((line) => {
 		if (chart.capacity === undefined) return { name: line.name, points: points(line.points) };
-		const capacity =
-			capacities.find((c) => c.name === line.name) ?? capacities.find((c) => c.rest && c.scope === line.scope);
+		const capacity = line.rest
+			? largest(capacities.filter((c) => c.scope === line.scope && !named.has(c.name)))
+			: (capacities.find((c) => c.name === line.name) ?? capacities.find((c) => c.rest && c.scope === line.scope));
 		const shares = [...line.points].flatMap(([t, v]) => {
 			const limit = capacity?.points.get(t) ?? 0;
 			return limit > 0 ? [{ t, v: (v / limit) * PERCENT }] : [];
 		});
 		return { name: line.name, points: shares };
 	});
+}
+
+/** The largest of the lines' values at each time, the capacity of the clusters a rest line folds together. */
+function largest(lines: MergedLine[]): MergedLine | undefined {
+	const first = lines[0];
+	if (first === undefined) return undefined;
+	const peak = new Map<number, number>();
+	for (const line of lines) {
+		for (const [t, v] of line.points) peak.set(t, Math.max(peak.get(t) ?? 0, v));
+	}
+	return { ...first, points: peak };
 }
 
 function points(values: Map<number, number>): { t: number; v: number }[] {

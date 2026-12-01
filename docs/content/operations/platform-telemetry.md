@@ -67,7 +67,7 @@ Use the control-plane namespace and ClickHouse installation name you configured 
 
 ## Where it goes
 
-By default, everything goes to the control plane's observability proxy, which stores it in ClickHouse under the **system tenant**: rows whose `WorkspaceId` is `00000000-0000-0000-0000-000000000001`. No workspace has that ID, so no customer query returns these rows. Each row names its sender in `ResourceAttributes['loco.cluster.id']`: the collecting cluster's ID for node-collected logs, or `control-plane` for directly exported API and proxy traces and metrics. The proxy's own ingest metrics also name, on each data point, the cluster that sent the records they count, and the materialized `ClusterId` column of the metric tables takes that value first. `ServiceName` names the component, such as `loco-api`.
+By default, everything goes to the control plane's observability proxy, which stores it in ClickHouse under the **system tenant**: rows whose `WorkspaceId` is `00000000-0000-0000-0000-000000000001`. No workspace has that ID, so no customer query returns these rows. Each row names its sender in `ResourceAttributes['loco.cluster.id']`: the collecting cluster's ID for node-collected logs, or `control-plane` for directly exported API and proxy traces and metrics. The proxy's own ingest metrics also name, on each data point, the cluster that sent the records they count. On rows whose resource names `control-plane`, the materialized `ClusterId` column of the metric tables holds that data-point value; every other row keeps its resource's cluster. `ServiceName` names the component, such as `loco-api`.
 
 With platform pipelines sending to the cluster's own exporter, a worker stores node, cluster and platform-namespace metrics once, under the system tenant; its application pipelines carry only the workload namespaces' kubelet and cluster metrics.
 
@@ -87,7 +87,7 @@ platformTelemetry:
 
 Each collector reads its own metrics every `collectionInterval` and sends them through its own platform pipeline and persistent queue, as `service.name` `node-collector`, `workload-collector` or `cluster-collector` with `k8s.pod.name`. It keeps `otelcol_exporter_queue_size`, `otelcol_exporter_queue_capacity`, `otelcol_exporter_send_failed_*`, `otelcol_receiver_refused_*`, `otelcol_processor_memory_limiter_refused_*` and `otelcol_process_uptime`. Exporters retry until they succeed, so `otelcol_exporter_send_failed_*` counts only records a permanent error dropped. The gateway tracing collector sends its own metrics to the proxy as `gateway-tracing`.
 
-The observability proxy exports these metrics over OTLP, each naming the sending cluster in the data point's `loco.cluster.id`, empty for a request refused before authentication:
+The observability proxy exports these metrics over OTLP, each naming the sending cluster in the data point's `loco.cluster.id`. A request refused before a token's signature named a cluster, such as one without a valid token, is named `unauthenticated`:
 
 | Metric | Attributes |
 | --- | --- |
@@ -96,7 +96,7 @@ The observability proxy exports these metrics over OTLP, each naming the sending
 | `loco.ingest.failed_requests` | `reason`: `unauthenticated`, `cluster_revoked`, `token_expired`, `auth_unavailable`, `too_large`, `invalid`, `storage_unavailable` or `unsupported_content_type`; the HTTP 503 answers are `token_expired`, `auth_unavailable` and `storage_unavailable` |
 | `loco.ingest.insert.duration`, `loco.ingest.insert.errors` | `signal`: seconds to write one request's records to ClickHouse, and the writes that failed |
 
-When a cluster's pipeline is stuck, its own metrics wait in the same queue. `ClusterAdminService.ListTelemetryFreshness` reads, for the control plane and every cluster not removed, the time of the newest system metric stored from it, and for each collector pod the newest of its own metrics in a range. The System dashboard shows the first as Last telemetry on the cluster list and cluster page. System metrics has a Telemetry pipeline section with that table and charts per cluster of collector queue fill, send failures and refused records, and the proxy's ingested records, 503 answers and insert latency.
+When a cluster's pipeline is stuck, its own metrics wait in the same queue. `ClusterAdminService.ListTelemetryFreshness` reads, for the control plane and every cluster not removed, the time of the newest system metric stored from it, ignoring times more than five minutes ahead of the API's clock, and marks a cluster stale when that metric is older than three of its collection intervals. The System dashboard shows how long ago that was as Last telemetry on the cluster list and cluster page. System metrics has a Telemetry pipeline section with the same times and charts per cluster of collector queue fill, send failures and refused records, and the proxy's ingested records, refused requests and insert latency. The proxy's metrics carry the control plane's region, so `@region` keeps them only in that region.
 
 ## Read it through the API
 

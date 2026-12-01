@@ -127,9 +127,11 @@ export function scopes(tokens: Token[], knownRegions: string[]): SystemScope[] {
 /** The ID Loco's ingestion stamps on the control plane's own telemetry. */
 const CONTROL_PLANE = "control-plane";
 
-/** A cluster's registered name, the control plane's, or Unknown cluster for a request refused before it named one. */
+/** A cluster's registered name, the control plane's, or what names a sender no verified token named. */
 export function clusterName(id: string, clusterNames: ReadonlyMap<string, string>): string {
 	if (id === "") return "Unknown cluster";
+	// observability-proxy/pkg/ingest names the sender of a request refused before a token named a cluster.
+	if (id === "unauthenticated") return "Unauthenticated sender";
 	if (id === CONTROL_PLANE) return "Control plane";
 	return clusterNames.get(id) ?? id;
 }

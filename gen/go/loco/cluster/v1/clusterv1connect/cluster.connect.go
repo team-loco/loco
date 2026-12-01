@@ -161,8 +161,7 @@ type ClusterAdminServiceClient interface {
 	ListClusters(context.Context, *v1.ListClustersRequest) (*v1.ListClustersResponse, error)
 	GetClusterOperations(context.Context, *v1.GetClusterOperationsRequest) (*v1.GetClusterOperationsResponse, error)
 	ListClusterNodes(context.Context, *v1.ListClusterNodesRequest) (*v1.ListClusterNodesResponse, error)
-	// Lists, for every cluster not removed and the control plane, when Loco last stored its telemetry and
-	// when each of its collectors last sent its own metrics.
+	// Lists when Loco last stored telemetry from the control plane and every cluster not removed.
 	ListTelemetryFreshness(context.Context, *v1.ListTelemetryFreshnessRequest) (*v1.ListTelemetryFreshnessResponse, error)
 	GetNodeAllocations(context.Context, *v1.GetNodeAllocationsRequest) (*v1.GetNodeAllocationsResponse, error)
 	ListWorkspaceAllocations(context.Context, *v1.ListWorkspaceAllocationsRequest) (*v1.ListWorkspaceAllocationsResponse, error)
@@ -186,8 +185,7 @@ type ClusterAdminServiceHandler interface {
 	ListClusters(context.Context, *v1.ListClustersRequest) (*v1.ListClustersResponse, error)
 	GetClusterOperations(context.Context, *v1.GetClusterOperationsRequest) (*v1.GetClusterOperationsResponse, error)
 	ListClusterNodes(context.Context, *v1.ListClusterNodesRequest) (*v1.ListClusterNodesResponse, error)
-	// Lists, for every cluster not removed and the control plane, when Loco last stored its telemetry and
-	// when each of its collectors last sent its own metrics.
+	// Lists when Loco last stored telemetry from the control plane and every cluster not removed.
 	ListTelemetryFreshness(context.Context, *v1.ListTelemetryFreshnessRequest) (*v1.ListTelemetryFreshnessResponse, error)
 	GetNodeAllocations(context.Context, *v1.GetNodeAllocationsRequest) (*v1.GetNodeAllocationsResponse, error)
 	ListWorkspaceAllocations(context.Context, *v1.ListWorkspaceAllocationsRequest) (*v1.ListWorkspaceAllocationsResponse, error)

@@ -265,22 +265,7 @@ with session(repo / "tests/ui/out/system-telemetry") as browser:
     # Clearing the filter shows every component's group.
     freshness = {
         "clusters": [
-            {
-                "clusterId": "control-plane",
-                "lastReceivedAt": stamp(30),
-                "collectors": [
-                    {
-                        "component": "node-collector",
-                        "pod": "node-collector-quiet",
-                        "lastReceivedAt": stamp(600),
-                    },
-                    {
-                        "component": "cluster-collector",
-                        "pod": "cluster-collector-0",
-                        "lastReceivedAt": stamp(30),
-                    },
-                ],
-            },
+            {"clusterId": "control-plane", "lastReceivedAt": stamp(30)},
             {"clusterId": cluster["id"]},
         ]
     }
@@ -316,7 +301,7 @@ with session(repo / "tests/ui/out/system-telemetry") as browser:
         "Collector send failures",
         "Collector refused records",
         "Ingested records",
-        "Ingest 503s",
+        "Refused export requests",
         "Insert latency",
     ):
         expect(page.get_by_role("region", name=chart, exact=True)).to_be_visible()
@@ -329,25 +314,12 @@ with session(repo / "tests/ui/out/system-telemetry") as browser:
         pipeline
     )
     assert "otelcol_exporter_queue_capacity" in pipeline, pipeline
-    unavailable = {
-        m["attributes"].get("reason")
-        for m in scoped(requests, "QueryMetrics")
-        if m["metricName"] == "loco.ingest.failed_requests"
-    }
-    assert unavailable == {
-        "token_expired",
-        "auth_unavailable",
-        "storage_unavailable",
-    }, unavailable
 
-    # Each cluster shows its newest telemetry and its quietest collector in range.
+    # Each cluster shows how long ago Loco last stored its telemetry, or Never.
     sources = page.get_by_role("table", name="Telemetry by cluster", exact=True)
     rows = sources.get_by_role("row")
     expect(rows.filter(has_text="us-ca-1")).to_contain_text("Never")
-    expect(rows.filter(has_text="us-ca-1")).to_contain_text("None in range")
-    expect(rows.filter(has_text="Control plane")).to_contain_text(
-        "node-collector-quiet"
-    )
+    expect(rows.filter(has_text="Control plane")).to_contain_text("just now")
 
     sidebar.get_by_role("link", name="Traces", exact=True).click()
     expect(

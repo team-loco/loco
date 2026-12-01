@@ -29,7 +29,7 @@ function Fact({ label, children }: { label: string; children: ReactNode }) {
 export function SystemClusterDetail() {
 	const { clusterId = "" } = useParams();
 	const fleet = useFleet();
-	const freshness = useTelemetryFreshness();
+	const freshness = useTelemetryFreshness(clusterId);
 	const canChange = systemAccess(useMyScopes().scopes) === "admin";
 	if (fleet.isLoading) return <PageLoading />;
 	if (fleet.error !== null) {
@@ -77,7 +77,7 @@ export function SystemClusterDetail() {
 						<SystemTime ts={cluster.lastHeartbeat} />
 					</Fact>
 					<Fact label="Last telemetry">
-						<LastTelemetry cluster={cluster.id} freshness={freshness.byCluster} />
+						<LastTelemetry freshness={freshness.data?.clusters[0]} error={freshness.error} />
 					</Fact>
 					{cluster.removedAt !== undefined && (
 						<Fact label="Removed">

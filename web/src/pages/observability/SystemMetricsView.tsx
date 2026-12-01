@@ -170,6 +170,7 @@ export function SystemMetricsView() {
 					from={from}
 					to={to}
 					clusterNames={clusterNames}
+					clusterRegions={new Map((clusters.data?.clusters ?? []).map((c) => [c.id, c.region]))}
 					actions={actions}
 				/>
 			)}

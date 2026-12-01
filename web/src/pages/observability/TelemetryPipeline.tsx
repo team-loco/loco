@@ -20,6 +20,7 @@ export function TelemetryPipeline({
 	from,
 	to,
 	clusterNames,
+	clusterRegions,
 	actions,
 }: {
 	scopes: SystemScope[];
@@ -28,6 +29,7 @@ export function TelemetryPipeline({
 	from: number;
 	to: number;
 	clusterNames: ReadonlyMap<string, string>;
+	clusterRegions: ReadonlyMap<string, string>;
 	actions: (t: number) => PinAction[];
 }) {
 	const transport = useTransport();
@@ -47,12 +49,21 @@ export function TelemetryPipeline({
 				aggregation: chart.aggregation,
 				regions: scope.regions,
 				byRegion: scope.byRegion,
-				attributes: { ...read.attributes, ...scope.attributes },
+				attributes: scope.attributes,
 				groupBy: MetricGroup.CLUSTER,
 				topGroups: read.top,
 			}),
 		),
 	});
+	const named = scopes.flatMap((scope) =>
+		scope.attributes["cluster"] === undefined ? [] : [scope.attributes["cluster"]],
+	);
+	const regions = scopes.some((scope) => scope.byRegion) ? scopes.flatMap((scope) => scope.regions) : null;
+	/** Whether the page's @cluster and @region terms keep a cluster; the control plane's region is not listed. */
+	const kept = (id: string) => {
+		const inRegion = regions === null || regions.includes(clusterRegions.get(id) ?? "");
+		return (named.length === 0 || named.includes(id)) && inRegion;
+	};
 	const card = (chart: PipelineChart, index: number) => {
 		const planned = plan.flatMap((p, i) => (p.index === index ? [{ ...p, result: results[i] }] : []));
 		const chartResults = planned.flatMap((p) => (p.result === undefined ? [] : [p.result]));
@@ -84,14 +95,11 @@ export function TelemetryPipeline({
 	return (
 		<Section title="Telemetry pipeline" card={false}>
 			<div className="flex flex-col gap-3">
-				<TelemetryFreshness
-					from={from}
-					to={to}
-					clusters={scopes.flatMap((scope) =>
-						scope.attributes["cluster"] === undefined ? [] : [scope.attributes["cluster"]],
-					)}
-					nameOf={(id) => clusterName(id, clusterNames)}
-				/>
+				<p className="m-0 text-[13px] text-fg3">
+					Ingest charts come from the observability proxy, so @region terms keep them only in the control plane&apos;s
+					region.
+				</p>
+				<TelemetryFreshness keep={kept} nameOf={(id) => clusterName(id, clusterNames)} />
 				<div className="grid grid-cols-1 gap-3 lg:grid-cols-2">{PIPELINE_CHARTS.map(card)}</div>
 			</div>
 		</Section>

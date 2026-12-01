@@ -96,7 +96,7 @@ func (t *Telemetry) rejectedRecords(ctx context.Context, cluster string, counts 
 	}
 }
 
-// refused counts a failed request; cluster is empty when the request failed before admission.
+// refused counts a failed request from cluster, unverifiedSender when no token named one.
 func (t *Telemetry) refused(ctx context.Context, cluster string, public error) {
 	attrs := metric.WithAttributes(senderKey.String(cluster), attribute.String(reasonKey, failureReasons[public]))
 	t.failed.Add(ctx, 1, attrs)

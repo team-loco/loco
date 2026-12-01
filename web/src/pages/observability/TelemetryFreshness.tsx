@@ -1,23 +1,24 @@
-import type { ClusterFreshness, CollectorFreshness } from "@gen/loco/cluster/v1/cluster_pb";
+import type { ConnectError } from "@connectrpc/connect";
+import type { ClusterFreshness } from "@gen/loco/cluster/v1/cluster_pb";
 
 import { ErrorCard } from "@/components/ErrorCard";
 import { CellText, DataTable, useDataTable, type DataColumn } from "@/components/design/DataTable";
 import { maybeTsMs } from "@/lib/time";
 
-import { SystemTime } from "../system/shared";
+import { LastTelemetry } from "../system/ClusterTable";
 import { useTelemetryFreshness } from "../system/useTelemetryFreshness";
 
 interface FreshnessRow {
 	cluster: ClusterFreshness;
 	name: string;
-	oldest: CollectorFreshness | undefined;
+	error: ConnectError | null;
 }
 
 const columns: DataColumn<FreshnessRow>[] = [
 	{
 		id: "cluster",
 		header: "Cluster",
-		size: 200,
+		size: 240,
 		minSize: 120,
 		meta: { primary: true },
 		cell: ({ row: { original: r } }) => <CellText text={r.name} />,
@@ -25,70 +26,36 @@ const columns: DataColumn<FreshnessRow>[] = [
 	{
 		id: "received",
 		header: "Last telemetry",
-		size: 200,
+		size: 240,
 		minSize: 150,
-		cell: ({ row: { original: r } }) => <SystemTime ts={r.cluster.lastReceivedAt} />,
-	},
-	{
-		id: "collectors",
-		header: "Collectors reporting",
-		size: 150,
-		minSize: 110,
-		meta: { hideOnMobile: true },
-		cell: ({ row: { original: r } }) => <CellText text={String(r.cluster.collectors.length)} />,
-	},
-	{
-		id: "oldest",
-		header: "Quietest collector",
-		size: 260,
-		minSize: 160,
 		meta: { grow: true },
-		cell: ({ row: { original: r } }) =>
-			r.oldest === undefined ? (
-				<span className="text-fg3">None in range</span>
-			) : (
-				<span className="flex min-w-0 items-center gap-2">
-					<CellText text={r.oldest.pod} className="font-mono text-[12.5px]" />
-					<SystemTime ts={r.oldest.lastReceivedAt} />
-				</span>
-			),
+		cell: ({ row: { original: r } }) => <LastTelemetry freshness={r.cluster} error={r.error} />,
 	},
 ];
 
 /** Milliseconds of a time, or 0 for none, so clusters that sent nothing sort first. */
 const at = (ts: Parameters<typeof maybeTsMs>[0]) => maybeTsMs(ts) ?? 0;
 
-/** When Loco last stored telemetry from each cluster, quietest first, and its quietest collector in the range. */
+/** When Loco last stored telemetry from each cluster the page's terms keep, quietest first. */
 export function TelemetryFreshness({
-	from,
-	to,
-	clusters,
+	keep,
 	nameOf,
 }: {
-	from: number;
-	to: number;
-	/** The cluster IDs the page's @cluster terms name; empty keeps every cluster. */
-	clusters: string[];
-	nameOf: (id: string) => string;
+	keep: (clusterId: string) => boolean;
+	nameOf: (clusterId: string) => string;
 }) {
-	const freshness = useTelemetryFreshness({ from, to });
-	const rows = (freshness.query.data?.clusters ?? [])
-		.filter((c) => clusters.length === 0 || clusters.includes(c.clusterId))
-		.map((cluster) => ({
-			cluster,
-			name: nameOf(cluster.clusterId),
-			oldest: cluster.collectors.toSorted((a, b) => at(a.lastReceivedAt) - at(b.lastReceivedAt))[0],
-		}))
+	const freshness = useTelemetryFreshness();
+	const rows = (freshness.data?.clusters ?? [])
+		.filter((c) => keep(c.clusterId))
+		.map((cluster) => ({ cluster, name: nameOf(cluster.clusterId), error: freshness.error }))
 		.toSorted((a, b) => at(a.cluster.lastReceivedAt) - at(b.cluster.lastReceivedAt) || a.name.localeCompare(b.name));
 	const table = useDataTable("system-telemetry-freshness", {
 		columns,
 		data: rows,
 		getRowId: (r) => r.cluster.clusterId,
 	});
-	if (freshness.query.error !== null) {
-		return (
-			<ErrorCard error={freshness.query.error} fallbackMessage="Failed to load telemetry times" minHeight="min-h-32" />
-		);
+	if (freshness.error !== null && freshness.data === undefined) {
+		return <ErrorCard error={freshness.error} fallbackMessage="Failed to load telemetry times" minHeight="min-h-32" />;
 	}
-	return <DataTable table={table} label="Telemetry by cluster" band loading={freshness.query.isLoading} />;
+	return <DataTable table={table} label="Telemetry by cluster" band loading={freshness.isLoading} />;
 }

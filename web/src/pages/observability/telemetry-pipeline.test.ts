@@ -64,6 +64,22 @@ test("queue fill is each cluster's queue as a share of its capacity, or of the f
 test("insert latency shows in milliseconds, and a request refused before it named a cluster has its own line", () => {
 	const latency = pipelineLines(chart("insert-latency"), [[[series("7f3c", [[0, 0.25]])]]], scopes, names);
 	expect(latency[0]?.points).toEqual([{ t: 0, v: 250 }]);
-	const refused = pipelineLines(chart("unavailable"), [[[series("", [[0, 1]])]]], scopes, names);
-	expect(refused.map((l) => l.name)).toEqual(["Unknown cluster"]);
+	const refused = pipelineLines(chart("refused-requests"), [[[series("unauthenticated", [[0, 1]])]]], scopes, names);
+	expect(refused.map((l) => l.name)).toEqual(["Unauthenticated sender"]);
+});
+
+test("the folded clusters' queue fill divides by the largest capacity among them", () => {
+	const lines = pipelineLines(
+		chart("queue-fill"),
+		[
+			[[series("7f3c", [[0, 100]]), series(null, [[0, 400]])]],
+			[[series("7f3c", [[0, 5000]]), series("9a1b", [[0, 1000]]), series("c0de", [[0, 2000]])]],
+		],
+		scopes,
+		names,
+	);
+	expect(lines.map((l) => [l.name, l.points])).toEqual([
+		["us-ca-1", [{ t: 0, v: 2 }]],
+		["Other clusters", [{ t: 0, v: 20 }]],
+	]);
 });
