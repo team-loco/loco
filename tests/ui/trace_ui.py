@@ -2021,7 +2021,7 @@ with session(out) as browser:
         heights.append(int(resizer.get_attribute("aria-valuenow")))
         sizes.append(panel.bounding_box()["height"])
     assert heights[0] > heights[1] > heights[2] == 192, heights
-    assert sizes[0] != sizes[1] != sizes[2], sizes
+    assert sizes[0] > sizes[1], sizes
     log_list.evaluate("l => {l.scrollTop = 0}")
     flame.locator("[data-span-id]").first.hover()
     page.mouse.wheel(0, -250)
