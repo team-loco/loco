@@ -1,16 +1,11 @@
 import { create } from "@bufbuild/protobuf";
 import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import { EventSchema, EventService } from "@gen/loco/event/v1/event_pb";
-import { EnvironmentService } from "@gen/loco/environment/v1/environment_pb";
-import { OrgService } from "@gen/loco/org/v1/org_pb";
-import { WorkspaceService } from "@gen/loco/workspace/v1/workspace_pb";
 import { ResourceService } from "@gen/loco/resource/v1/resource_pb";
-import { TokenService, EntityType, Scope } from "@gen/loco/token/v1/token_pb";
 import { ConfigService } from "@gen/loco/config/v1/config_pb";
-import { UserService } from "@gen/loco/user/v1/user_pb";
 
-import { FakeApi } from "../fixture";
-export const base = "/org/org-1/wks/ws-1";
+import { dashboardApi } from "../dashboard/dashboard-fixture";
+export const base = "/org/org-1/wks/wks-1";
 const deploymentId = "7c41e90a-31d2-4c8e-b5f6-0a9e8d7c6b5a";
 export const message = "Back-off restarting app " + "layer-".repeat(40) + "0123456789abcdef".repeat(12);
 function eventMessage(index: number) {
@@ -31,7 +26,7 @@ export const events = [
 		seq: BigInt(10 - i),
 		type,
 		orgId: "org-1",
-		workspaceId: "ws-1",
+		workspaceId: "wks-1",
 		resourceId: "res-1",
 		environmentId: "env-1",
 		deploymentId: i === 0 || i === 2 ? deploymentId : "",
@@ -53,16 +48,7 @@ export const events = [
 	}),
 );
 export function eventsApi() {
-	return new FakeApi()
-		.on(UserService, { whoAmI: () => ({ user: { id: "owner", name: "Owner" } }) })
-		.on(TokenService, { getScopes: () => ({ scopes: [{ entityType: EntityType.SYSTEM, scope: Scope.ADMIN }] }) })
-		.on(OrgService, { listUserOrgs: () => ({ orgs: [{ id: "org-1", name: "acme" }] }) })
-		.on(WorkspaceService, { getWorkspace: () => ({ workspace: { id: "ws-1", orgId: "org-1", name: "shared" } }) })
-		.on(EnvironmentService, {
-			listEnvironments: () => ({
-				environments: [{ id: "env-1", workspaceId: "ws-1", name: "production", slug: "production" }],
-			}),
-		})
+	return dashboardApi()
 		.on(ConfigService, {
 			getConfig: () => ({
 				historyRetention: { events: { seconds: 86400n } },
@@ -70,8 +56,8 @@ export function eventsApi() {
 			}),
 		})
 		.on(ResourceService, {
-			listWorkspaceResources: () => ({ resources: [{ id: "res-1", workspaceId: "ws-1", name: "web", slug: "web" }] }),
-			getResource: () => ({ resource: { id: "res-1", workspaceId: "ws-1", name: "checkout", slug: "checkout" } }),
+			listWorkspaceResources: () => ({ resources: [{ id: "res-1", workspaceId: "wks-1", name: "web", slug: "web" }] }),
+			getResource: () => ({ resource: { id: "res-1", workspaceId: "wks-1", name: "checkout", slug: "checkout" } }),
 		})
 		.on(EventService, {
 			listEvents: (request) => ({

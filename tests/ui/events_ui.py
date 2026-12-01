@@ -22,10 +22,9 @@ parser.add_argument("--state")
 parser.add_argument("--keep", action="store_true")
 parser.add_argument("--out", default=str(repo / "tests/ui/out/events-ui"))
 args = parser.parse_args()
-state = load_state(args, "events-ui", "tests/ui/fixtures/events/scenario.json")
+state = load_state(args, "events-ui", "tests/ui/fixtures/activity-drawer/scenario.json")
 workspace = state["workspaces"]["acme/shared"]
-resource = state["resources"]["acme/shared/web"]
-owner = state["users"]["owner"]["id"]
+resource = state["resources"]["acme/shared/svc-1"]
 org = state["orgs"]["acme"]["id"]
 environment = sql(
     state,
@@ -34,16 +33,9 @@ environment = sql(
 base = f"/org/{org}/wks/{workspace}"
 sql(
     state,
-    f"""INSERT INTO events(type,org_id,workspace_id,resource_id,environment_id,deployment_id,producer_type,subject_type,request_id,reason,message,data,occurred_at)
-SELECT kind,'{org}','{workspace}','{resource}',CASE WHEN kind='resource.degraded' OR kind LIKE 'deployment.%' THEN '{environment}'::uuid ELSE NULL END,CASE WHEN kind='deployment.ready' OR (kind='resource.degraded' AND n=1) THEN '7c41e90a-31d2-4c8e-b5f6-0a9e8d7c6b5a'::uuid END,'agent',split_part(kind,'.',1),'req-events-ui',
-CASE WHEN kind='resource.degraded' THEN CASE WHEN n=1 THEN 'restarting' ELSE 'out_of_memory' END ELSE '' END,
-CASE WHEN kind='resource.degraded' THEN CASE WHEN n=1 THEN 'Back-off restarting app ' || repeat('layer-', 40) || repeat('0123456789abcdef', 12) ELSE 'The service ran out of memory. Increase its memory limit or reduce memory usage.' END WHEN kind='build.failed' THEN 'Build failed: package installation exited with code 1.' ELSE '' END,
-jsonb_build_object('region','us-ca-1','environmentId','{environment}') || CASE
-WHEN kind LIKE 'deployment.%' THEN jsonb_build_object('deploymentId','7c41e90a-31d2-4c8e-b5f6-0a9e8d7c6b5a')
-WHEN kind='build.failed' THEN jsonb_build_object('buildId','32c7419e-0000-4000-8000-000000000001')
-ELSE '{{}}'::jsonb END,NOW()-n*INTERVAL '1 minute'
-FROM (VALUES(1,'resource.degraded'),(2,'resource.degraded'),(3,'deployment.ready'),(4,'deployment.failed'),(5,'build.failed')) AS records(n,kind)
-ORDER BY n DESC;""",
+    f"""INSERT INTO events(type,org_id,workspace_id,resource_id,environment_id,producer_type,subject_type,data,occurred_at)
+VALUES ('resource.degraded','{org}','{workspace}','{resource}','{environment}','agent','resource',jsonb_build_object('region','us-ca-1'),NOW()-INTERVAL '1 minute'),
+('deployment.ready','{org}','{workspace}','{resource}','{environment}','agent','deployment',jsonb_build_object('region','us-ca-1'),NOW()-INTERVAL '3 minutes');""",
 )
 # A resource grant can list its events without workspace read access.
 reader = state["users"]["reader"]["id"]

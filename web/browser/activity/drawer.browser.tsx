@@ -16,7 +16,7 @@ import { base, eventsApi } from "./activity-fixture";
 
 const resources = Array.from({ length: 8 }, (_, i) => ({
 	id: `res-${i + 1}`,
-	workspaceId: "ws-1",
+	workspaceId: "wks-1",
 	name: `svc-${i + 1}`,
 	slug: `svc-${i + 1}`,
 }));
@@ -48,7 +48,7 @@ function drawerApi() {
 			type,
 			resourceId: "res-1",
 			environmentId: "env-1",
-			workspaceId: "ws-1",
+			workspaceId: "wks-1",
 			orgId: "org-1",
 			title: i === 0 ? "Degraded in us-ca-1" : "Recovered in us-ca-1",
 			severity: i === 0 ? "warning" : "normal",

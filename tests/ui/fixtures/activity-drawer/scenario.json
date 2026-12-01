@@ -3,6 +3,10 @@
     "owner": {
       "email": "owner@acme.test",
       "name": "Olivia Owner"
+    },
+    "reader": {
+      "email": "reader@acme.test",
+      "name": "Riley Reader"
     }
   },
   "orgs": [
@@ -11,6 +15,9 @@
       "owner": "owner",
       "workspaces": [
         "shared"
+      ],
+      "members": [
+        "reader"
       ]
     }
   ],

@@ -13,69 +13,80 @@ import { Observability } from "@/pages/Observability";
 import { renderConsole } from "../fixture";
 import { base, eventsApi } from "./activity-fixture";
 
-for (const view of ["logs", "metrics", "traces"] as const) {
-	test(`resource readers render canned ${view} with the production environment and their readable scope`, async () => {
-		const stamp = timestampFromMs(Date.now() - 60000);
-		const api = eventsApi()
-			.on(TokenService, {
-				getScopes: () => ({ scopes: [{ entityType: EntityType.RESOURCE, entityId: "res-1", scope: Scope.READ }] }),
-			})
-			.on(ObservabilityService, {
-				queryLogs: () => ({
-					entries: [{ timestamp: stamp, level: LogLevel.INFO, body: "checkout order placed", resourceId: "res-1" }],
-				}),
-				queryLogBuckets: () => ({ buckets: [{ startTime: stamp, level: LogLevel.INFO, count: 1n }] }),
-				queryMetrics: () => ({ series: [{ resourceId: "res-1", points: [{ timestamp: stamp, value: 0.25 }] }] }),
-				listTraces: () => ({
-					totalCount: 1n,
-					summaries: [
-						{
-							traceId: "0af7651916cd43dd8448eb211c80319c",
-							rootSpanName: "POST /api/checkout",
-							serviceName: "checkout",
-							startTime: stamp,
-							durationNanos: 12000000n,
-							status: TraceStatus.OK,
-							spanCount: 1n,
-							resourceId: "res-1",
-						},
-					],
-				}),
-				queryTraceBuckets: () => ({
-					buckets: [],
-					total: { traceCount: 1n, p50DurationNanos: 12000000n, p95DurationNanos: 12000000n },
-				}),
-			});
-		await page.viewport(1280, 900);
-		await renderConsole(<Observability />, {
-			api,
-			route: `${base}/observability?view=${view}&env=production&live=0`,
-			path: "/org/:orgId/wks/:workspaceId/observability",
-		});
-		if (view === "logs") {
-			await expect.element(page.getByText("checkout order placed").first()).toBeVisible();
-			for (const method of ["queryLogs", "queryLogBuckets"] as const) {
-				expect(api.requests(ObservabilityService, method).length).toBeGreaterThan(0);
-				for (const request of api.requests(ObservabilityService, method))
-					expect(request).toMatchObject({ workspaceId: "ws-1", environmentId: "env-1", resourceIds: ["res-1"] });
-			}
-		} else if (view === "traces") {
-			await expect.element(page.getByText("POST /api/checkout").first()).toBeVisible();
-			for (const request of api.requests(ObservabilityService, "listTraces"))
-				expect(request.scope).toMatchObject({ workspaceId: "ws-1", environmentId: "env-1", resourceIds: ["res-1"] });
-		} else {
-			await expect.element(page.getByRole("heading", { name: "Metrics", exact: true })).toBeVisible();
-			await expect.poll(() => api.requests(ObservabilityService, "queryMetrics").length).toBeGreaterThan(0);
-			for (const request of api.requests(ObservabilityService, "queryMetrics"))
-				expect(request).toMatchObject({
-					workspaceId: "ws-1",
-					environmentId: "env-1",
-					readableResources: true,
-					resourceIds: [],
-				});
-		}
+function readerApi() {
+	return eventsApi().on(TokenService, {
+		getScopes: () => ({ scopes: [{ entityType: EntityType.RESOURCE, entityId: "res-1", scope: Scope.READ }] }),
 	});
 }
+async function setupReader(api: ReturnType<typeof readerApi>, view: string) {
+	await page.viewport(1280, 900);
+	await renderConsole(<Observability />, {
+		api,
+		route: `${base}/observability?view=${view}&env=production&live=0`,
+		path: "/org/:orgId/wks/:workspaceId/observability",
+	});
+}
+test("resource readers render canned logs with the production environment and their readable scope", async () => {
+	const stamp = timestampFromMs(Date.now() - 60000);
+	const api = readerApi().on(ObservabilityService, {
+		queryLogs: () => ({
+			entries: [{ timestamp: stamp, level: LogLevel.INFO, body: "checkout order placed", resourceId: "res-1" }],
+		}),
+		queryLogBuckets: () => ({ buckets: [{ startTime: stamp, level: LogLevel.INFO, count: 1n }] }),
+	});
+	await setupReader(api, "logs");
+	await expect.element(page.getByText("checkout order placed").first()).toBeVisible();
+	for (const method of ["queryLogs", "queryLogBuckets"] as const) {
+		expect(api.requests(ObservabilityService, method).length).toBeGreaterThan(0);
+		for (const request of api.requests(ObservabilityService, method))
+			expect(request).toMatchObject({ workspaceId: "wks-1", environmentId: "env-1", resourceIds: ["res-1"] });
+	}
+});
+test("resource readers render canned metrics with the production environment and their readable scope", async () => {
+	const api = readerApi().on(ObservabilityService, {
+		queryMetrics: () => ({
+			series: [{ resourceId: "res-1", points: [{ timestamp: timestampFromMs(Date.now() - 60000), value: 0.25 }] }],
+		}),
+	});
+	await setupReader(api, "metrics");
+	await expect.element(page.getByRole("heading", { name: "Metrics", exact: true })).toBeVisible();
+	await expect.poll(() => api.requests(ObservabilityService, "queryMetrics").length).toBeGreaterThan(0);
+	for (const request of api.requests(ObservabilityService, "queryMetrics"))
+		expect(request).toMatchObject({
+			workspaceId: "wks-1",
+			environmentId: "env-1",
+			readableResources: true,
+			resourceIds: [],
+		});
+});
+test("resource readers render canned traces with the production environment and their readable scope", async () => {
+	const api = readerApi().on(ObservabilityService, {
+		listTraces: () => ({
+			totalCount: 1n,
+			summaries: [
+				{
+					traceId: "0af7651916cd43dd8448eb211c80319c",
+					rootSpanName: "POST /api/checkout",
+					serviceName: "checkout",
+					startTime: timestampFromMs(Date.now() - 60000),
+					durationNanos: 12000000n,
+					status: TraceStatus.OK,
+					spanCount: 1n,
+					resourceId: "res-1",
+				},
+			],
+		}),
+		queryTraceBuckets: () => ({
+			buckets: [],
+			total: { traceCount: 1n, p50DurationNanos: 12000000n, p95DurationNanos: 12000000n },
+		}),
+	});
+	await setupReader(api, "traces");
+	await expect.element(page.getByText("POST /api/checkout").first()).toBeVisible();
+	expect(api.requests(ObservabilityService, "listTraces").length).toBeGreaterThan(0);
+	for (const request of api.requests(ObservabilityService, "listTraces"))
+		expect(request.scope).toMatchObject({ workspaceId: "wks-1", environmentId: "env-1", resourceIds: ["res-1"] });
+});
 
 test("runtime events keep diagnostics and exclude deployments whose data names another environment", async () => {
 	const stamp = timestampFromMs(Date.now() - 60000);
@@ -147,7 +158,7 @@ test("a scoped unavailable resource still renders its last log lines", async () 
 			getResource: () => ({
 				resource: {
 					id: "res-1",
-					workspaceId: "ws-1",
+					workspaceId: "wks-1",
 					name: "checkout",
 					slug: "checkout",
 					environmentStatuses: [
