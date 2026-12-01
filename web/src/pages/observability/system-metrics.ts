@@ -29,7 +29,7 @@ export interface SystemGroup {
 }
 
 /** The lines each chart draws before folding the rest into one. */
-export const TOP_GROUPS = 10;
+export const TOP_GROUPS = 7;
 
 const perSecond = (key: string, title: string, metric: string): SystemChart => ({
 	key,
@@ -102,6 +102,8 @@ export function visibleGroups(tokens: Token[]): SystemGroup[] {
 export interface SystemScope {
 	attributes: Record<string, string>;
 	regions: string[];
+	/** Keeps each region kept in its own lines, when the reader names or excludes regions. */
+	byRegion: boolean;
 }
 
 /** The regions the @region terms keep: those named, or every known region, less those excluded; null without a term. */
@@ -115,36 +117,60 @@ function keptRegions(tokens: Token[], known: string[]): string[] | null {
 
 /** The request each chart sends: one per @cluster value named, in the regions kept; none when every region is excluded. */
 export function scopes(tokens: Token[], knownRegions: string[]): SystemScope[] {
-	const clusters = liveTokens("metrics", tokens, "cluster").filter((t) => !t.neg);
+	const clusters = new Set(liveTokens("metrics", tokens, "cluster").flatMap((t) => (t.neg ? [] : [t.value])));
 	const regions = keptRegions(tokens, knownRegions);
 	if (regions?.length === 0) return [];
-	const attributes = clusters.length === 0 ? [{}] : clusters.map((cluster) => ({ cluster: cluster.value }));
-	return attributes.map((a) => ({ attributes: a, regions: regions ?? [] }));
+	const attributes = clusters.size === 0 ? [{}] : [...clusters].map((cluster) => ({ cluster }));
+	return attributes.map((a) => ({ attributes: a, regions: regions ?? [], byRegion: regions !== null }));
 }
 
 /** The ID Loco's ingestion stamps on the control plane's own telemetry. */
 const CONTROL_PLANE = "control-plane";
 
-/** The name a split line shows: the cluster's name, the pod's name, or the rest folded together. */
-function seriesName(series: MetricSeries, split: SystemSplit, clusterNames: ReadonlyMap<string, string>): string {
-	if (split === MetricGroup.POD) return series.rest ? "Other pods" : (series.labels["k8s.pod.name"] ?? "");
-	if (series.rest) return "Other clusters";
-	const id = series.labels["loco.cluster.id"] ?? "";
-	return id === CONTROL_PLANE ? "Control plane" : (clusterNames.get(id) ?? id);
+function clusterName(id: string, clusterNames: ReadonlyMap<string, string>): string {
+	if (id === "") return "Unknown cluster";
+	if (id === CONTROL_PLANE) return "Control plane";
+	return clusterNames.get(id) ?? id;
 }
 
-/** Each scope's lines, named and ordered by name with the rest last, so a line keeps its colour across refreshes. */
-export function namedSeries(
-	results: MetricSeries[][],
+/** A label's value, or the fallback when the sender did not set it. */
+function labelOr(series: MetricSeries, key: string, fallback: string): string {
+	const value = series.labels[key] ?? "";
+	return value === "" ? fallback : value;
+}
+
+/** The name a line shows: its cluster, its cluster and pod, or the rest of its request's scope, then its region. */
+function seriesName(
+	series: MetricSeries,
+	scope: SystemScope,
 	split: SystemSplit,
 	clusterNames: ReadonlyMap<string, string>,
-): { key: string; name: string; series: MetricSeries }[] {
+): string {
+	const pods = split === MetricGroup.POD;
+	const cluster = clusterName(series.labels["loco.cluster.id"] ?? "", clusterNames);
+	const pod = labelOr(series, "k8s.pod.name", "Unknown pod");
+	const scopeCluster = scope.attributes["cluster"];
+	const rest = [pods ? "Other pods" : "Other clusters"];
+	if (scopeCluster !== undefined) rest.push(clusterName(scopeCluster, clusterNames));
+	const parts = series.rest ? rest : pods ? [cluster, pod] : [cluster];
+	if (scope.byRegion) parts.push(labelOr(series, "loco.region", "Unknown region"));
+	return parts.join(" · ");
+}
+
+/** Every request's lines, named and ordered by name with the rest last. */
+export function namedSeries(
+	results: { scope: SystemScope; series: MetricSeries[] }[],
+	split: SystemSplit,
+	clusterNames: ReadonlyMap<string, string>,
+): { name: string; series: MetricSeries }[] {
 	return results
-		.flatMap((list, scope) =>
-			list.map((series) => {
-				const name = seriesName(series, split, clusterNames);
-				return { key: `${String(scope)}/${String(series.rest)}/${name}`, name, series };
-			}),
-		)
+		.flatMap(({ scope, series }) => series.map((s) => ({ name: seriesName(s, scope, split, clusterNames), series: s })))
 		.toSorted((a, b) => Number(a.series.rest) - Number(b.series.rest) || a.name.localeCompare(b.name));
+}
+
+/** A colour index fixed by a line's name. */
+export function lineColor(name: string): number {
+	let hash = 2166136261;
+	for (const char of name) hash = Math.imul(hash ^ (char.codePointAt(0) ?? 0), 16777619);
+	return hash >>> 0;
 }

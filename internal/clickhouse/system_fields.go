@@ -25,7 +25,7 @@ var (
 	componentGroup = seriesGroup{componentAttribute, "ServiceName"}
 	clusterGroup   = seriesGroup{clusterAttribute, "ClusterId"}
 	nodeGroup      = seriesGroup{nodeAttribute, "NodeName"}
-	podGroup       = seriesGroup{podAttribute, "ResourceAttributes['" + podAttribute + "']"}
+	podGroup       = seriesGroup{podAttribute, "PodName"}
 )
 
 // systemFields maps the names the system scope filters by to the resource attributes of Loco's
@@ -41,7 +41,7 @@ var metricGroups = map[observabilityv1.MetricGroup][]seriesGroup{
 	observabilityv1.MetricGroup_METRIC_GROUP_CLUSTER:   {clusterGroup},
 	observabilityv1.MetricGroup_METRIC_GROUP_COMPONENT: {componentGroup},
 	observabilityv1.MetricGroup_METRIC_GROUP_NODE:      {clusterGroup, nodeGroup},
-	observabilityv1.MetricGroup_METRIC_GROUP_POD:       {podGroup},
+	observabilityv1.MetricGroup_METRIC_GROUP_POD:       {clusterGroup, podGroup},
 }
 
 // resourceAttributePrefix marks a field key that names a resource attribute only; no parsed key

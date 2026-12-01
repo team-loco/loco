@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"math"
 	"net/http"
 	"testing"
@@ -305,4 +306,100 @@ func TestControllerLogsLinkToTheirReconcile(t *testing.T) {
 			return errors.New("no correlated controller diagnostic for this deployment yet")
 		},
 	)
+}
+
+// TestSystemMetricsGroupByClusterAndPod ingests one metric from the worker cluster and the control
+// plane, then reads it split by cluster and by pod, keeping the top groups and folding the rest.
+func TestSystemMetricsGroupByClusterAndPod(t *testing.T) {
+	t.Parallel()
+	var token string
+	platform.Eventually(t, ingestTokenTimeout, "the cluster ingest token", func(ctx context.Context) error {
+		var err error
+		token, err = p.IngestToken(ctx, p.CollectorNamespace())
+		if err == nil && token == "" {
+			return errors.New("empty ingest token")
+		}
+		return err
+	})
+	const (
+		name = "e2e.group.depth"
+		rest = "rest"
+	)
+	timestamp := time.Now().Truncate(time.Second)
+	export := func(bearer string, pods map[string]float64) {
+		metrics := pmetric.NewMetrics()
+		for pod, value := range pods {
+			resource := metrics.ResourceMetrics().AppendEmpty()
+			resource.Resource().Attributes().PutStr("loco.telemetry.scope", "platform")
+			resource.Resource().Attributes().PutStr("k8s.pod.name", pod)
+			metric := resource.ScopeMetrics().AppendEmpty().Metrics().AppendEmpty()
+			metric.SetName(name)
+			point := metric.SetEmptyGauge().DataPoints().AppendEmpty()
+			point.SetTimestamp(pcommon.NewTimestampFromTime(timestamp))
+			point.SetDoubleValue(value)
+		}
+		payload, err := pmetricotlp.NewExportRequestFromMetrics(metrics).MarshalProto()
+		if err != nil {
+			t.Fatal(err)
+		}
+		response := do(t, t.Context(), http.MethodPost, p.OTLPURL+"/v1/metrics", map[string]string{
+			contentType: protobufContentType, authorizationHeader: "Bearer " + bearer,
+		}, payload)
+		if response.status != http.StatusOK {
+			t.Fatalf("metric ingestion status %d: %s", response.status, response.body)
+		}
+	}
+	export(token, map[string]float64{"e2e-group-a": 1, "e2e-group-b": 5})
+	export(platform.SystemIngestToken, map[string]float64{"e2e-group-api": 3})
+
+	query := func(ctx context.Context, group observabilityv1.MetricGroup, top int32) (map[string]float64, error) {
+		response, err := p.Admin.Observability.QueryMetrics(ctx, &observabilityv1.QueryMetricsRequest{
+			Installation:    true,
+			MetricName:      name,
+			Aggregation:     "max",
+			IntervalSeconds: 600,
+			StartTime:       timestamppb.New(timestamp.Add(-time.Minute)),
+			EndTime:         timestamppb.New(timestamp.Add(time.Minute)),
+			GroupBy:         group,
+			TopGroups:       top,
+		})
+		if err != nil {
+			return nil, err
+		}
+		values := map[string]float64{}
+		for _, series := range response.GetSeries() {
+			key := rest
+			if !series.GetRest() {
+				key = series.GetLabels()["loco.cluster.id"] + "/" + series.GetLabels()["k8s.pod.name"]
+			}
+			for _, point := range series.GetPoints() {
+				values[key] = math.Max(values[key], point.GetValue())
+			}
+		}
+		return values, nil
+	}
+	cases := []struct {
+		group observabilityv1.MetricGroup
+		top   int32
+		want  map[string]float64
+	}{
+		{observabilityv1.MetricGroup_METRIC_GROUP_CLUSTER, 1, map[string]float64{p.ClusterID + "/": 5, rest: 3}},
+		{observabilityv1.MetricGroup_METRIC_GROUP_POD, 2, map[string]float64{
+			p.ClusterID + "/e2e-group-b":                          5,
+			systemtenant.ControlPlaneClusterID + "/e2e-group-api": 3,
+			rest: 1,
+		}},
+	}
+	platform.Eventually(t, telemetryTimeout, "metrics grouped by cluster and pod", func(ctx context.Context) error {
+		for _, c := range cases {
+			got, err := query(ctx, c.group, c.top)
+			if err != nil {
+				return err
+			}
+			if !maps.Equal(got, c.want) {
+				return fmt.Errorf("%v top %d = %v, want %v", c.group, c.top, got, c.want)
+			}
+		}
+		return nil
+	})
 }

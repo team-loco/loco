@@ -17,7 +17,15 @@ import { seriesColor, useObs, useObsNow } from "./context";
 import { MetricChart, type ChartSeries, type PinAction } from "./MetricChart";
 import { ObsHero } from "./ObsEmpty";
 import { QueryBar, type ValueCounts } from "./QueryBar";
-import { namedSeries, scopes, SYSTEM_GROUPS, TOP_GROUPS, visibleGroups, type SystemChart } from "./system-metrics";
+import {
+	lineColor,
+	namedSeries,
+	scopes,
+	SYSTEM_GROUPS,
+	TOP_GROUPS,
+	visibleGroups,
+	type SystemChart,
+} from "./system-metrics";
 import { ViewHeader } from "./ViewHeader";
 
 const NOW_TICK_MS = 60_000;
@@ -67,6 +75,7 @@ export function SystemMetricsView() {
 					metricName: chart.metric,
 					aggregation: chart.aggregation,
 					regions: scope.regions,
+					byRegion: scope.byRegion,
 					attributes: group.component === null ? scope.attributes : { component: group.component, ...scope.attributes },
 					groupBy: group.split,
 					topGroups: TOP_GROUPS,
@@ -78,11 +87,11 @@ export function SystemMetricsView() {
 	const seriesOf = (index: number): ChartSeries[] => {
 		const entry = charts[index];
 		if (entry === undefined) return [];
-		const data = resultsOf(index).map((r) => r.data ?? []);
-		return namedSeries(data, entry.group.split, clusterNames).map(({ key, name, series }, i) => ({
-			key,
+		const data = scoped.map((scope, i) => ({ scope, series: resultsOf(index)[i]?.data ?? [] }));
+		return namedSeries(data, entry.group.split, clusterNames).map(({ name, series }) => ({
+			key: name,
 			name,
-			color: seriesColor(i),
+			color: seriesColor(lineColor(name)),
 			dashed: false,
 			limits: [],
 			points: series.points.flatMap((p) => {

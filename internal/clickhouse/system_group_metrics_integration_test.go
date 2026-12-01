@@ -173,10 +173,11 @@ func TestInstallationGaugesSplitByPod(t *testing.T) {
 	f.insertSystemSamples(t, metric, false,
 		systemSample{cluster: clusterA, pod: "leader", at: f.start, value: 4},
 		systemSample{cluster: clusterA, pod: "standby", at: f.start, value: 0},
+		systemSample{cluster: clusterB, pod: "leader", at: f.start, value: 9},
 	)
 	assertPodValues(t,
 		f.groupValues(t, metric, maxAggregation, observabilityv1.MetricGroup_METRIC_GROUP_POD, 0, f.start, f.end),
-		map[string]float64{"leader": 4, "standby": 0})
+		map[string]float64{clusterA + "/leader": 4, clusterA + "/standby": 0, clusterB + "/leader": 9})
 }
 
 func TestInstallationGaugesKeepTopGroupsAndFoldTheRest(t *testing.T) {
@@ -201,9 +202,9 @@ func TestInstallationGaugesKeepTopGroupsAndFoldTheRest(t *testing.T) {
 	// min keeps the lowest minimums: a=1, d=2.
 	assertPodValues(t, f.groupValues(t, metric, "min", cluster, 2, f.start, f.end),
 		map[string]float64{clusterA: 1, clusterD: 2, restGroup: 3})
-	// Percentiles keep the top groups without a rest series.
+	// Gauge percentiles fold the rest over its raw values: the median of 1, 3, 3, 2 and 10.
 	assertPodValues(t, f.groupValues(t, metric, "p50", cluster, 1, f.start, f.end),
-		map[string]float64{clusterC: 6})
+		map[string]float64{clusterC: 6, restGroup: 3})
 }
 
 func TestInstallationRatesKeepTopGroupsAndSumTheRest(t *testing.T) {
@@ -223,5 +224,5 @@ func TestInstallationRatesKeepTopGroupsAndSumTheRest(t *testing.T) {
 		map[string]float64{clusterC: 11, restGroup: 3})
 	assertPodValues(t,
 		f.groupValues(t, metric, rateAggregation, observabilityv1.MetricGroup_METRIC_GROUP_POD, 2, f.start, at),
-		map[string]float64{podC: 10, podB: 2, restGroup: 2})
+		map[string]float64{clusterC + "/" + podC: 10, clusterB + "/" + podB: 2, restGroup: 2})
 }

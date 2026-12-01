@@ -16940,7 +16940,7 @@
             "maximum": 100,
             "minimum": 0,
             "format": "int32",
-            "description": "With group_by, keeps the top_groups groups ranked by their aggregate over the whole range and\n every region: the largest first, or the smallest for min, and for histogram percentiles the\n most observations. Every other group folds into one series per region marked rest, aggregated\n with the same function over the raw values, or summed for rate. Percentiles return no rest\n series, as their buckets do not fold. Zero takes the API's default of 20."
+            "description": "With group_by, keeps the top_groups groups ranked by their aggregate over the whole range and\n every region: the largest first, or the smallest for min, and for histogram percentiles the\n most observations. Every other group folds into one series per region marked rest, aggregated\n with the same function over the raw values, or summed for rate. Histogram percentiles return\n no rest series. Zero takes the API's default of 20."
           }
         },
         "title": "QueryMetricsRequest",

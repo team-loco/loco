@@ -193,9 +193,9 @@ const (
 	MetricGroup_METRIC_GROUP_CLUSTER MetricGroup = 1
 	// service.name.
 	MetricGroup_METRIC_GROUP_COMPONENT MetricGroup = 2
-	// loco.cluster.id and k8s.node.name; node names repeat across clusters.
+	// loco.cluster.id and k8s.node.name.
 	MetricGroup_METRIC_GROUP_NODE MetricGroup = 3
-	// k8s.pod.name.
+	// loco.cluster.id and k8s.pod.name.
 	MetricGroup_METRIC_GROUP_POD MetricGroup = 4
 )
 
@@ -1171,8 +1171,8 @@ type QueryMetricsRequest struct {
 	// With group_by, keeps the top_groups groups ranked by their aggregate over the whole range and
 	// every region: the largest first, or the smallest for min, and for histogram percentiles the
 	// most observations. Every other group folds into one series per region marked rest, aggregated
-	// with the same function over the raw values, or summed for rate. Percentiles return no rest
-	// series, as their buckets do not fold. Zero takes the API's default of 20.
+	// with the same function over the raw values, or summed for rate. Histogram percentiles return
+	// no rest series. Zero takes the API's default of 20.
 	TopGroups     int32 `protobuf:"varint,19,opt,name=top_groups,json=topGroups,proto3" json:"top_groups,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

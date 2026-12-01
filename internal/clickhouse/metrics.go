@@ -184,43 +184,41 @@ func buildMetricsQuery(req *observabilityv1.QueryMetricsRequest, queryTimeout ti
 	return query, args
 }
 
-// topGroupsQuery aggregates each group's buckets once into states, ranks the groups by their
-// states merged over the range, and merges every group past top_groups into one rest group per
-// bucket; percentiles drop those groups instead.
+// topGroupsQuery aggregates each group's buckets once into states, collects them into one row per
+// group, ranks those rows by the group's merged state, and merges every group past top_groups into
+// one rest group per bucket.
 func topGroupsQuery(
 	req *observabilityv1.QueryMetricsRequest,
 	resource, source string,
 	queryTimeout time.Duration,
 ) string {
 	aggFunc := aggregationFunctions[req.GetAggregation()]
-	state, merge := combinator(aggFunc, "State"), combinator(aggFunc, "Merge")
-	order, percentile := "DESC", strings.HasPrefix(req.GetAggregation(), "p")
+	order := "DESC"
 	if req.GetAggregation() == minAggregation {
 		order = "ASC"
 	}
-	keep := ""
-	if percentile {
-		keep = "WHERE Kept "
-	}
 	return fmt.Sprintf(
-		`SELECT GroupResource, if(Kept, Members, CAST([], 'Array(String)')) AS SeriesGroup, NOT Kept AS Rest, Region,
- bucket, %[2]s(state) AS agg_value, MetricType, AggregationTemporality, IsMonotonic
- FROM (SELECT *, dense_rank() OVER (ORDER BY GroupTotal %[3]s, Members) <= %[4]d AS Kept
- FROM (SELECT *, %[2]s(state) OVER (PARTITION BY Members) AS GroupTotal
+		`SELECT Cell.1 AS GroupResource, if(Kept, Members, CAST([], 'Array(String)')) AS SeriesGroup, NOT Kept AS Rest,
+ Cell.2 AS Region, Cell.3 AS bucket, %[2]s(Cell.7) AS agg_value, Cell.4 AS MetricType,
+ Cell.5 AS AggregationTemporality, Cell.6 AS IsMonotonic
+ FROM (SELECT Members, Cells, dense_rank() OVER (ORDER BY GroupTotal %[3]s, Members) <= %[4]d AS Kept
+ FROM (SELECT Members, %[2]s(state) AS GroupTotal,
+ groupArray((GroupResource, Region, bucket, MetricType, AggregationTemporality, IsMonotonic, state)) AS Cells
  FROM (SELECT %[5]s AS GroupResource, SeriesGroup AS Members, Region,
  toStartOfInterval(TimeUnix, INTERVAL %[6]d SECOND) AS bucket, MetricType, AggregationTemporality, IsMonotonic,
  %[1]s(Value) AS state FROM (%[7]s)
- GROUP BY GroupResource, Members, Region, bucket, MetricType, AggregationTemporality, IsMonotonic)))
- %[8]sGROUP BY GroupResource, SeriesGroup, Rest, Region, bucket, MetricType, AggregationTemporality, IsMonotonic
- ORDER BY GroupResource, SeriesGroup, Rest, Region, bucket SETTINGS max_execution_time = %[9]d`,
-		state,
-		merge,
+ GROUP BY GroupResource, Members, Region, bucket, MetricType, AggregationTemporality, IsMonotonic)
+ GROUP BY Members))
+ ARRAY JOIN Cells AS Cell
+ GROUP BY GroupResource, SeriesGroup, Rest, Region, bucket, MetricType, AggregationTemporality, IsMonotonic
+ ORDER BY GroupResource, SeriesGroup, Rest, Region, bucket SETTINGS max_execution_time = %[8]d`,
+		combinator(aggFunc, "State"),
+		combinator(aggFunc, "Merge"),
 		order,
 		req.GetTopGroups(),
 		resource,
 		req.GetIntervalSeconds(),
 		source,
-		keep,
 		int(queryTimeout.Seconds()),
 	)
 }
