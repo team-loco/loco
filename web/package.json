@@ -12,7 +12,7 @@
 		"lint:types": "eslint --cache --max-warnings 0 .",
 		"preview": "bun preview.ts",
 		"test": "bun test",
-		"test:browser": "vitest run --config vitest.browser.config.ts"
+		"test:browser": "vitest run --config vitest.browser.config.ts browser/scaling --repeat 19"
 	},
 	"dependencies": {
 		"@base-ui/react": "^1.9.0",
