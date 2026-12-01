@@ -407,6 +407,8 @@ VALUES('workspace.created','{org}','{shared}','system','none',jsonb_build_object
     # Event ID and Target show by default; each event ID is distinct and copyable.
     table = page.get_by_role("table", name="Audit events")
     expect(table.get_by_role("columnheader", name="Target")).to_be_visible()
+    headers = [h.strip() for h in table.get_by_role("columnheader").all_inner_texts()]
+    assert headers[:5] == ["Time", "Event ID", "Event", "Target", "Actor"], headers
     event_ids = table.get_by_role("button", name="Copy event ID")
     expect(event_ids.first).to_be_visible()
     id_texts = (
