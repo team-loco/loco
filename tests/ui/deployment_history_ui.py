@@ -284,7 +284,8 @@ with session(out) as browser:
         state,
         f"UPDATE builds SET status='awaiting_upload', message='', finished_at=NULL WHERE id='{data['builds']['awaiting']}';",
     )
-    context, page, errors = open_page(browser, state=state)
+    # Focus restoration must finish scrolling before a spec-menu item is clicked.
+    context, page, errors = open_page(browser, state=state, reduced_motion="reduce")
     context.set_default_timeout(evidence.STEP_TIMEOUT_MS)
     requests = []
 
