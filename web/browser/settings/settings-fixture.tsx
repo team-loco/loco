@@ -12,6 +12,7 @@ import { EntityType, Scope, TokenService } from "@gen/loco/token/v1/token_pb";
 import { DomainService } from "@gen/loco/domain/v1/domain_pb";
 import { CommandPaletteProvider } from "@/components/shell/CommandMenu";
 import { AuthProvider } from "@/auth/AuthProvider";
+import { Toaster } from "@/components/design/Sonner";
 import { ThemeProvider } from "@/lib/ThemeProvider";
 import { KeyboardShortcutsProvider } from "@/components/shell/KeyboardShortcuts";
 import { UserService } from "@gen/loco/user/v1/user_pb";
@@ -112,6 +113,7 @@ export function settingsFixture({
 					}),
 				)
 			: [],
+		env: { LOG_LEVEL: "info" } as Record<string, string>,
 		failing: new Set<string>(),
 		override: {} as Partial<ServiceDeploymentSpec>,
 	};
@@ -129,10 +131,11 @@ export function settingsFixture({
 				},
 			}),
 		})
+		.on(SecretService, { listSecrets: () => ({ secrets: [] }) })
 		.on(ResourceService, {
 			getResource: () => ({ resource: state.resource }),
 			listWorkspaceResources: () => ({ resources: [state.resource] }),
-			getResourceEnv: () => ({ env: { LOG_LEVEL: "info" } }),
+			getResourceEnv: () => ({ env: state.env }),
 			listResourceOutputs: () => ({ resources: [] }),
 			listRegions: () => ({ regions: [] }),
 		})
@@ -167,6 +170,7 @@ export function settingsFixture({
 				if (snapshot.spec?.spec.case === "service") {
 					const service = snapshot.spec.spec.value;
 					Object.assign(service, state.override);
+					state.env = service.env;
 					if (service.build !== undefined) {
 						if (!service.build.image.includes("@")) service.build.image += `@${DIGEST}`;
 						service.build.entrypoint = ["/edited/start"];
@@ -217,7 +221,6 @@ export async function renderResource(
 			queryCronActivity: () => ({}),
 		})
 		.on(DomainService, { listAppDomains: () => ({ appDomains: [] }) })
-		.on(SecretService, { listSecrets: () => ({ secrets: [] }) })
 		.on(EventService, { listEvents: () => ({ events: [] }) })
 		.on(ObservabilityService, { queryMetrics: () => ({}) })
 		.on(DeploymentService, { queryDeploymentBuckets: () => ({ buckets: [] }) });
@@ -232,6 +235,7 @@ export async function renderResource(
 	return await renderApp(
 		<AuthProvider>
 			<ThemeProvider>
+				<Toaster />
 				<ContextProvider>
 					<KeyboardShortcutsProvider>
 						<CommandPaletteProvider>
