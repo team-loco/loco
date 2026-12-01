@@ -639,6 +639,38 @@ func TestPlacementMissesRefetchAtMostOncePerInterval(t *testing.T) {
 	}
 }
 
+func TestAMissAfterAnotherRequestRefetchedUsesThatSnapshotWithoutWaiting(t *testing.T) {
+	cp := newPlacedControlPlane(t)
+	captured := &capturingConsumers{}
+	service := newGatedService(captured.consumers(t), cp)
+	const interval = 50 * time.Millisecond
+	service.gate.cfg.RefetchInterval = interval
+	exportFor(t, service, cp, testWorkspaceID)
+	time.Sleep(interval)
+	waiting, err := service.gate.Admit(t.Context(), cp.bearer())
+	if err != nil {
+		t.Fatal(err)
+	}
+	exportFor(t, service, cp, testNeverPlacedID)
+	if list, _ := cp.Calls(); list != 2 {
+		t.Fatalf("placements fetched %d times, want the first fetch and the other request's refetch", list)
+	}
+
+	service.gate.cfg.RefetchInterval = time.Hour
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	result, err := waiting.check(ctx, testNeverPlacedID, "", time.Now())
+	if err != nil {
+		t.Fatalf("check waited for another refetch: %v", err)
+	}
+	if result != rejectNotPlaced {
+		t.Fatalf("verdict = %q, want %q", result, rejectNotPlaced)
+	}
+	if list, _ := cp.Calls(); list != 2 {
+		t.Fatalf("placements fetched %d times, want the other request's refetch reused", list)
+	}
+}
+
 func TestAMissOlderThanTheSnapshotIsRejectedWithoutARefetch(t *testing.T) {
 	cp := newPlacedControlPlane(t)
 	captured := &capturingConsumers{}

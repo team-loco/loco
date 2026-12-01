@@ -229,10 +229,13 @@ func (c *clusterPlacements) load(ctx context.Context, g *Gate, token string, max
 // loadSince returns a snapshot fetched at or after since, fetching at most once per refetch interval.
 func (c *clusterPlacements) loadSince(ctx context.Context, g *Gate, token string, since time.Time) (snapshot, error) {
 	c.mu.Lock()
+	stale := c.snapshot.fetchedAt.Before(since)
 	wait := time.Until(c.snapshot.fetchedAt.Add(g.cfg.RefetchInterval))
 	c.mu.Unlock()
-	if err := sleep(ctx, wait); err != nil {
-		return snapshot{}, err
+	if stale {
+		if err := sleep(ctx, wait); err != nil {
+			return snapshot{}, err
+		}
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
