@@ -21,7 +21,10 @@ export function SpanTip() {
 		<Tooltip handle={handle}>
 			{({ payload }) =>
 				payload === undefined ? null : (
-					<TooltipContent role="tooltip" className="pointer-events-none max-w-80 flex-col items-stretch gap-2">
+					<TooltipContent
+						role="tooltip"
+						className="pointer-events-none [[role=presentation]:has(>&)]:pointer-events-none max-w-80 flex-col items-stretch gap-2"
+					>
 						{payload.entries.map((entry, i) => (
 							<div key={i} className="flex min-w-0 flex-col gap-0.5">
 								<span className="line-clamp-2 text-[12.5px] leading-snug font-medium [overflow-wrap:anywhere]">

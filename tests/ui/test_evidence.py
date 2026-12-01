@@ -526,17 +526,18 @@ def test_failure_summary_lists_failing_suites_and_shots():
             "ok line",
             "::endgroup::",
             "events_ui passed in 4s",
-            "::group::trace_ui",
+            "::group::example_ui",
             "Traceback (most recent call last):",
             "AssertionError: expected 3 rows",
             "::endgroup::",
-            "trace_ui failed in 9s",
+            "example_ui failed in 9s",
         ]
     )
     shots = "error: something\nFAILED replicas-after-light.png: selector never became visible\n"
     summary = evidence.failure_summary(suites, shots)
     assert (
-        "## Suite trace_ui" in summary and "AssertionError: expected 3 rows" in summary
+        "## Suite example_ui" in summary
+        and "AssertionError: expected 3 rows" in summary
     )
     assert "events_ui" not in summary
     assert "## Screenshots" in summary and "FAILED replicas-after-light.png" in summary

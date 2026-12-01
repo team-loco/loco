@@ -1,0 +1,430 @@
+import { create, toBinary } from "@bufbuild/protobuf";
+import { timestampFromDate } from "@bufbuild/protobuf/wkt";
+import { BadRequestSchema, ErrorInfoSchema } from "@gen/google/rpc/error_details_pb";
+import { Code, ConnectError } from "@connectrpc/connect";
+import { ObservabilityService, TraceOrder } from "@gen/loco/observability/v1/observability_pb";
+import { cleanup } from "vitest-browser-react";
+import { expect, onTestFinished, test, vi } from "vitest";
+import { page, userEvent } from "vitest/browser";
+import { renderTraces, rootName, stamp, traceApi, traceId } from "./trace-fixture";
+
+const traceRow = () => page.getByRole("row", { name: `Open trace ${rootName}`, exact: true });
+const search = () => page.getByRole("combobox", { name: "Search and filter" });
+
+test("trace list keeps root names and paths, descending time, totals and keyboard row navigation", async () => {
+	const { api } = traceApi();
+	const { router } = await renderTraces(api);
+	await expect.element(traceRow()).toBeVisible();
+	await expect.element(traceRow()).toMatchTextContent("Error");
+	await expect
+		.element(page.getByRole("row", { name: "Open trace GET", exact: true }))
+		.toMatchTextContent("GET, /quote");
+	await expect.element(page.getByRole("heading", { name: "Traces", level: 1 })).toBeVisible();
+	await expect
+		.element(page.getByRole("columnheader", { name: "Time", exact: true }))
+		.toHaveAttribute("aria-sort", "descending");
+	await expect.element(page.getByRole("button", { name: /^All\s*7$/ })).toBeVisible();
+	await expect.element(page.getByRole("button", { name: /^Errors\s*1$/ })).toBeVisible();
+	expect(api.requests(ObservabilityService, "listTraces")[0]).toMatchObject({
+		orderBy: TraceOrder.START_TIME,
+		descending: true,
+	});
+	await expect.element(traceRow()).toHaveAttribute("aria-selected", "false");
+	await traceRow().click({ position: { x: 20, y: 10 } });
+	const drawer = page.getByRole("dialog", { name: rootName, exact: true });
+	await expect.element(drawer).toBeVisible();
+	expect(drawer.element().contains(document.activeElement)).toBe(true);
+	await expect.poll(() => router.state.location.search).toContain(`trace=${traceId}`);
+	await drawer.getByRole("button", { name: "Close", exact: true }).click();
+	await traceRow().click();
+	await userEvent.keyboard("{ArrowDown}");
+	await expect.poll(() => router.state.location.search).not.toContain(`trace=${traceId}`);
+	await userEvent.keyboard("{ArrowUp}");
+	await expect.poll(() => router.state.location.search).toContain(`trace=${traceId}`);
+	await drawer.getByRole("button", { name: "Close", exact: true }).click();
+	traceRow().element().focus();
+	await userEvent.keyboard("{Enter}");
+	await expect.element(drawer).toBeVisible();
+});
+
+test("reopening a trace requests late spans and whole-trace reads keep environment scope without resource filters", async () => {
+	const { api, spans } = traceApi();
+	await renderTraces(api);
+	await traceRow().click();
+	await expect.element(page.getByRole("dialog", { name: rootName, exact: true })).toBeVisible();
+	await page.getByRole("dialog").getByRole("button", { name: "Close", exact: true }).click();
+	spans.push({ ...spans[5]!, spanId: "late", name: "Late exported span" });
+	await traceRow().click();
+	await expect
+		.element(page.getByRole("region", { name: "Flame graph" }).getByRole("button", { name: /Late exported span/ }))
+		.toBeVisible();
+	expect(api.requests(ObservabilityService, "getTrace")).toHaveLength(2);
+	for (const request of api.requests(ObservabilityService, "getTrace"))
+		expect(request.scope).toMatchObject({ environmentId: "env-production", resourceIds: [] });
+});
+
+test("a shared trace URL uses the staging environment ID instead of the stored production choice", async () => {
+	const { api } = traceApi();
+	localStorage.setItem("loco:env:v1:ws-1", "production");
+	const { router } = await renderTraces(api, `&env=env-staging&trace=${traceId}`);
+	await expect.element(page.getByRole("dialog", { name: rootName, exact: true })).toBeVisible();
+	expect(new URLSearchParams(router.state.location.search).getAll("env").at(-1)).toBe("staging");
+	for (const method of ["getTrace", "listTraces", "queryTraceBuckets"] as const) {
+		const requests = api.requests(ObservabilityService, method);
+		expect(requests.length).toBeGreaterThan(0);
+		for (const request of requests) expect(request.scope?.environmentId).toBe("env-staging");
+	}
+	expect(api.requests(ObservabilityService, "queryLogs")[0]?.environmentId).toBe("env-staging");
+});
+
+test("token paging, sorting, column resize and error filters send the selected values and frozen bounds", async () => {
+	const { api, summaries } = traceApi();
+	const all = [
+		...summaries,
+		...Array.from({ length: 60 }, (_, i) => ({
+			...summaries[1]!,
+			traceId: String(i).padStart(32, "f"),
+			rootSpanName: `Paged trace ${i}`,
+		})),
+	];
+	api.on(ObservabilityService, {
+		listTraces: (req) => {
+			const rows = req.query.includes("@status:error") ? all.slice(0, 1) : all;
+			const offset = Number(req.pageToken);
+			return {
+				summaries: rows.slice(offset, offset + req.pageSize),
+				nextPageToken: offset + req.pageSize < rows.length ? String(offset + req.pageSize) : "",
+			};
+		},
+		queryTraceBuckets: () => ({ total: { traceCount: 67n, errorCount: 1n } }),
+	});
+	const { router } = await renderTraces(api);
+	await expect.element(page.getByText("1–25 of 67", { exact: true })).toBeVisible();
+	const first = api.requests(ObservabilityService, "listTraces")[0]!;
+	await page.getByRole("button", { name: "Next page", exact: true }).click();
+	await expect.element(page.getByText("26–50 of 67", { exact: true })).toBeVisible();
+	expect(api.requests(ObservabilityService, "listTraces").at(-1)?.pageToken).toBe("25");
+	await page.getByRole("button", { name: "Next page", exact: true }).click();
+	await expect.element(page.getByText("51–67 of 67", { exact: true })).toBeVisible();
+	await expect.element(page.getByRole("button", { name: "Next page", exact: true })).toBeDisabled();
+	for (const [label, order] of [
+		["Duration", TraceOrder.DURATION],
+		["Root span", TraceOrder.OPERATION],
+		["Resource", TraceOrder.RESOURCE],
+		["Status", TraceOrder.STATUS],
+		["Spans", TraceOrder.SPAN_COUNT],
+	] as const) {
+		await page.getByRole("button", { name: label, exact: true }).click();
+		await expect
+			.poll(() => api.requests(ObservabilityService, "listTraces").at(-1))
+			.toMatchObject({
+				pageToken: "",
+				orderBy: order,
+				descending: true,
+				startTime: first.startTime,
+				endTime: first.endTime,
+			});
+		await page.getByRole("button", { name: label, exact: true }).click();
+		await expect.poll(() => api.requests(ObservabilityService, "listTraces").at(-1)?.descending).toBe(false);
+	}
+	await page.getByRole("separator", { name: "Resize Root span" }).click();
+	await userEvent.keyboard("{ArrowRight}");
+	await expect.poll(() => router.state.location.search).toMatch(/widths=span/);
+	const buckets = api.requests(ObservabilityService, "queryTraceBuckets").length;
+	await page.getByRole("button", { name: /^Errors/ }).click();
+	await expect.poll(() => api.requests(ObservabilityService, "listTraces").at(-1)?.query).toBe("@status:error");
+	await expect.element(page.getByRole("button", { name: /^All\s*67$/ })).toBeVisible();
+	expect(api.requests(ObservabilityService, "queryTraceBuckets")).toHaveLength(buckets + 1);
+});
+
+test("a rejected old page token recovers to the first page", async () => {
+	let flashedError = false;
+	const observer = new MutationObserver(() => {
+		if (document.body.innerText.includes("Couldn’t load traces")) flashedError = true;
+	});
+	observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+	onTestFinished(() => {
+		observer.disconnect();
+	});
+	const { api, summaries } = traceApi();
+	api.on(ObservabilityService, {
+		listTraces: (req) => {
+			if (req.pageToken === "stale") throw new ConnectError("invalid page_token", Code.InvalidArgument);
+			return { summaries };
+		},
+	});
+	const { router } = await renderTraces(api, "&page=stale");
+	await expect.element(traceRow()).toBeVisible();
+	await expect.poll(() => router.state.location.search).not.toContain("stale");
+	expect(api.requests(ObservabilityService, "listTraces").map((r) => r.pageToken)).toEqual(["stale", ""]);
+	expect(flashedError).toBe(false);
+	await expect
+		.element(page.getByRole("heading", { name: "Couldn’t load traces", exact: true }))
+		.not.toBeInTheDocument();
+});
+
+for (const query of ["products", "@duration:>100", "@resource:not-a-resource", "@trace:invalid"]) {
+	test(`submits query ${query} without rewriting it`, async () => {
+		const { api } = traceApi();
+		await renderTraces(api, `&q=${encodeURIComponent(query)}`);
+		await expect.element(traceRow()).toBeVisible();
+		expect(api.requests(ObservabilityService, "listTraces").at(-1)?.query).toBe(query);
+	});
+}
+
+test("empty onboarding and unavailable storage have different actions", async () => {
+	const { api } = traceApi();
+	let unavailable = false;
+	api.on(ObservabilityService, {
+		listTraces: () => {
+			if (unavailable) throw new ConnectError("Trace storage is temporarily unavailable", Code.Unavailable);
+			return { summaries: [] };
+		},
+	});
+	await renderTraces(api);
+	await expect.element(page.getByText("No traces collected", { exact: true })).toBeVisible();
+	await expect.element(search()).not.toBeInTheDocument();
+	await page.getByRole("tab", { name: "Python", exact: true }).click();
+	await expect.element(page.getByText("opentelemetry-instrument python app.py", { exact: false })).toBeVisible();
+	unavailable = true;
+	await page.getByRole("button", { name: "Refresh", exact: true }).click();
+	await expect.element(page.getByRole("heading", { name: "Couldn’t load traces", exact: true })).toBeVisible();
+	await expect.element(page.getByText("Trace storage is temporarily unavailable", { exact: false })).toBeVisible();
+	await expect.element(page.getByText("ObservabilityService/ListTraces", { exact: true })).toBeVisible();
+});
+
+test("recent trace searches persist per view and support pinning and individual removal", async () => {
+	vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"], shouldAdvanceTime: true });
+	try {
+		const { api } = traceApi();
+		const { router } = await renderTraces(api, "&q=checkout");
+		await expect.element(search()).toHaveValue("checkout");
+		await vi.advanceTimersByTimeAsync(1500);
+		await page.getByRole("button", { name: "Pin this search" }).click();
+		await expect.element(page.getByText("Pinned", { exact: true })).toBeVisible();
+		await router.navigate(`${router.state.location.pathname}?view=traces&env=production`);
+		await search().click();
+		const suggestions = page.getByRole("listbox", { name: "Suggestions" });
+		await expect.element(suggestions.getByRole("option").filter({ hasText: "checkout" })).toHaveLength(1);
+		await suggestions.getByRole("button", { name: "Unpin checkout" }).click();
+		await suggestions.getByRole("button", { name: "Remove checkout" }).click();
+		await expect.element(suggestions.getByRole("option").filter({ hasText: "checkout" })).not.toBeInTheDocument();
+		await search().fill("chec");
+		await expect.element(suggestions.getByRole("option", { name: /^Search root span names for “chec”/ })).toBeVisible();
+		await expect.element(page.getByRole("button", { name: "Pin this search" })).not.toBeInTheDocument();
+		await search().fill("");
+		await userEvent.keyboard("{Escape}");
+		await expect.element(page.getByRole("button", { name: "Pin this search" })).not.toBeInTheDocument();
+	} finally {
+		vi.useRealTimers();
+	}
+});
+
+test("stored staging becomes a shareable URL and reopening it overrides a different stored environment", async () => {
+	const { api } = traceApi();
+	localStorage.setItem("loco:env:v1:ws-1", "staging");
+	const { router } = await renderTraces(api, `&trace=${traceId}`);
+	await expect.element(page.getByRole("dialog", { name: rootName, exact: true })).toBeVisible();
+	await expect.poll(() => new URLSearchParams(router.state.location.search).get("env")).toBe("staging");
+	expect(api.requests(ObservabilityService, "getTrace")[0]?.scope?.environmentId).toBe("env-staging");
+	const shared = router.state.location.search;
+	await cleanup();
+	localStorage.setItem("loco:env:v1:ws-1", "production");
+	const reopened = traceApi();
+	await renderTraces(reopened.api, shared.replace(/^\?/, "&"));
+	await expect.element(page.getByRole("dialog", { name: rootName, exact: true })).toBeVisible();
+	expect(reopened.api.requests(ObservabilityService, "getTrace")[0]?.scope?.environmentId).toBe("env-staging");
+});
+
+test("retention restricts time presets and refresh moves the frozen request window", async () => {
+	const { api } = traceApi();
+	const { router } = await renderTraces(api);
+	await expect.element(traceRow()).toBeVisible();
+	const first = api.requests(ObservabilityService, "listTraces")[0]!;
+	await page.getByRole("button", { name: /^Past 15 minutes / }).click();
+	await expect.element(page.getByText("Ranges up to 24h.", { exact: true })).toBeVisible();
+	await expect
+		.element(page.getByRole("group", { name: "Presets" }).getByRole("button", { name: /Past 2 days/ }))
+		.not.toBeInTheDocument();
+	await page
+		.getByRole("group", { name: "Presets" })
+		.getByRole("button", { name: /Past hour/ })
+		.click();
+	await expect.poll(() => router.state.location.search).toContain("range=1h");
+	history.back();
+	await expect.poll(() => router.state.location.search).not.toContain("range=1h");
+	await page.getByRole("button", { name: "Refresh", exact: true }).click();
+	await expect
+		.poll(() => api.requests(ObservabilityService, "listTraces").at(-1)?.startTime)
+		.not.toEqual(first.startTime);
+});
+
+test("query syntax errors keep the list and overview usable", async () => {
+	const { api } = traceApi();
+	const error = new ConnectError("unclosed (", Code.InvalidArgument);
+	error.details.push(
+		{
+			type: BadRequestSchema.typeName,
+			value: toBinary(
+				BadRequestSchema,
+				create(BadRequestSchema, { fieldViolations: [{ field: "query", description: "unclosed (" }] }),
+			),
+		},
+		{
+			type: ErrorInfoSchema.typeName,
+			value: toBinary(
+				ErrorInfoSchema,
+				create(ErrorInfoSchema, { reason: "QUERY_SYNTAX", metadata: { position: "1" } }),
+			),
+		},
+	);
+	api.on(ObservabilityService, {
+		listTraces: () => {
+			throw error;
+		},
+	});
+	await renderTraces(api, "&q=(((");
+	await expect.element(page.getByRole("alert")).toMatchTextContent("unclosed (");
+	await expect.element(page.getByRole("region", { name: "Trace list", exact: true })).toBeVisible();
+	await expect.element(page.getByRole("region", { name: "Overview", exact: true })).toBeVisible();
+	await expect
+		.element(page.getByRole("heading", { name: "Couldn’t load traces", exact: true }))
+		.not.toBeInTheDocument();
+});
+
+test("histogram readouts, brushing and reset change time bounds without adding a duration filter", async () => {
+	const { api } = traceApi();
+	api.on(ObservabilityService, {
+		queryTraceBuckets: (req) => {
+			const first = Number(req.startTime!.seconds);
+			const last = Number(req.endTime!.seconds);
+			const width = req.intervalSeconds;
+			const starts = Array.from({ length: Math.floor((last - first) / width) + 1 }, (_, i) => first + i * width);
+			return {
+				buckets: starts.map((seconds, i) => ({
+					startTime: { seconds: BigInt(seconds) },
+					traceCount: 5n,
+					errorCount: 1n,
+					p50DurationNanos: 80_000_000n,
+					p95DurationNanos: i === 0 ? 500_000_000_000n : 360_000_000n,
+				})),
+				total: { traceCount: 7n, errorCount: 1n, p50DurationNanos: 42_000_000n, p95DurationNanos: 360_000_000n },
+			};
+		},
+	});
+	await page.viewport(1280, 800);
+	const { router } = await renderTraces(api);
+	const chart = page.getByRole("img", { name: /^Traces per \d+-second bucket, 7 in range with 1 errors/ });
+	await expect.element(chart).toBeVisible();
+	await expect.element(page.getByText("360ms", { exact: true })).toBeVisible();
+	await expect.element(page.getByText("14% errors", { exact: true })).toBeVisible();
+	await expect.element(page.getByRole("img", { name: /^p50 and p95 trace duration/ })).toBeVisible();
+	const box = chart.element().getBoundingClientRect();
+	await chart.hover({ position: { x: box.width - 2, y: box.height / 2 } });
+	await expect.element(page.getByRole("tooltip")).toHaveLength(2);
+	for (const tip of page.getByRole("tooltip").elements()) {
+		expect(tip.textContent).toContain("Traces5Errors1p5080msp95360ms");
+		expect(tip.textContent).toMatch(/\d\d:\d\d(:\d\d)?–\d\d:\d\d(:\d\d)?/);
+	}
+	await userEvent.pointer([
+		{ target: chart, coords: { x: 2, y: 2 }, keys: "[MouseLeft>]" },
+		{ target: chart, coords: { x: box.width * 0.8, y: box.height * 0.8 } },
+		{ keys: "[/MouseLeft]" },
+	]);
+	await expect.poll(() => router.state.location.search).toContain("from=");
+	expect(api.requests(ObservabilityService, "queryTraceBuckets").at(-1)?.query).not.toContain("@duration");
+	await page.getByRole("button", { name: "Reset zoom", exact: true }).click();
+	await expect.poll(() => router.state.location.search).not.toContain("from=");
+	await expect.element(page.getByRole("button", { name: "Reset zoom", exact: true })).not.toBeInTheDocument();
+});
+
+test("dates identify older traces and every row keeps its status and span count", async () => {
+	vi.useFakeTimers({ toFake: ["Date"] });
+	const noon = new Date();
+	noon.setHours(12, 0, 0, 0);
+	vi.setSystemTime(noon);
+	try {
+		const { api, summaries } = traceApi();
+		for (const summary of summaries) summary.startTime = timestampFromDate(noon);
+		summaries[6]!.startTime = { ...summaries[6]!.startTime!, seconds: summaries[6]!.startTime!.seconds - 3n * 86400n };
+		await renderTraces(api);
+		const list = page.getByRole("region", { name: "Trace list", exact: true });
+		const rows = list.getByRole("row", { name: /^Open trace / });
+		await expect.element(rows).toHaveLength(7);
+		await expect.element(rows.nth(6)).toMatchTextContent(/^[A-Z][a-z]{2} \d+, \d\d:\d\d/);
+		await expect.element(rows.first()).not.toMatchTextContent(/^[A-Z][a-z]{2} \d+, /);
+		for (const row of rows.elements()) {
+			expect(row.textContent).toMatch(/(OK|Error)\d/);
+		}
+	} finally {
+		vi.useRealTimers();
+	}
+});
+
+test("recent searches stay in their view, discard a quickly cleared query, and clear all persisted entries", async () => {
+	vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"], shouldAdvanceTime: true });
+	try {
+		const { api } = traceApi();
+		api.on(ObservabilityService, {
+			queryLogs: () => ({ entries: [{ body: "Checkout complete", resourceId: "res-1", timestamp: stamp(0) }] }),
+		});
+		const { router } = await renderTraces(api, "&q=checkout");
+		await expect.element(search()).toHaveValue("checkout");
+		await vi.advanceTimersByTimeAsync(1500);
+		await router.navigate(`${router.state.location.pathname}?view=traces&env=production&q=quick`);
+		await expect.element(search()).toHaveValue("quick");
+		await page.getByRole("button", { name: "Clear", exact: true }).click();
+		await vi.advanceTimersByTimeAsync(1500);
+		await search().click();
+		const suggestions = page.getByRole("listbox", { name: "Suggestions" });
+		await expect.element(suggestions.getByRole("option").filter({ hasText: "checkout" })).toHaveLength(1);
+		await expect.element(suggestions.getByRole("option").filter({ hasText: "quick" })).toHaveLength(0);
+		await userEvent.keyboard("{Escape}");
+		await router.navigate(`${router.state.location.pathname}?view=logs&env=production&live=0`);
+		await search().click();
+		await expect.element(suggestions.getByRole("option").filter({ hasText: "checkout" })).toHaveLength(0);
+		await userEvent.keyboard("{Escape}");
+		await router.navigate(`${router.state.location.pathname}?view=traces&env=production`);
+		await search().click();
+		await expect.element(suggestions.getByRole("option").filter({ hasText: "checkout" })).toHaveLength(1);
+		await page.getByRole("button", { name: "Clear recent searches", exact: true }).click();
+		await expect.element(suggestions.getByRole("option").filter({ hasText: "checkout" })).toHaveLength(0);
+		await userEvent.keyboard("{Escape}");
+		await router.navigate(`${router.state.location.pathname}?view=logs&env=production&live=0`);
+		await router.navigate(`${router.state.location.pathname}?view=traces&env=production`);
+		await search().click();
+		await expect.element(suggestions.getByRole("option").filter({ hasText: "checkout" })).toHaveLength(0);
+	} finally {
+		vi.useRealTimers();
+	}
+});
+
+test("a shared span link restores its selection and query after changing the time bounds", async () => {
+	const { api, spans } = traceApi();
+	const { router } = await renderTraces(api, `&trace=${traceId}&span=${spans[10]!.spanId}&q=checkout`);
+	const drawer = page.getByRole("dialog", { name: rootName, exact: true });
+	const chosen = drawer
+		.getByRole("region", { name: "Flame graph" })
+		.getByRole("button", { name: /POST \/payments\/authorize,/ });
+	await expect.element(chosen).toHaveAttribute("aria-pressed", "true");
+	const shared = router.state.location.search;
+	await drawer.getByRole("button", { name: "Close", exact: true }).click();
+	await page.getByRole("button", { name: /^Past 15 minutes / }).click();
+	await page
+		.getByRole("group", { name: "Presets" })
+		.getByRole("button", { name: /Past hour/ })
+		.click();
+	await expect
+		.poll(() => {
+			const request = api.requests(ObservabilityService, "listTraces").at(-1)!;
+			return Number(request.endTime!.seconds - request.startTime!.seconds);
+		})
+		.toBe(3600);
+	await cleanup();
+	await renderTraces(api, shared.replace(/^\?/, "&"));
+	await expect.element(chosen).toHaveAttribute("aria-pressed", "true");
+	await expect
+		.element(drawer.getByRole("region", { name: "Selected span" }))
+		.toMatchTextContent("POST /payments/authorize");
+	expect(new URLSearchParams(router.state.location.search).get("q")).toBe("checkout");
+});

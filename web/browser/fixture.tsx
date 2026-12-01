@@ -136,11 +136,18 @@ export async function renderApp(
 			initialEntries: [route],
 		},
 	);
-	// nuqs observes browser history, including navigation outside its own setters.
-	const unsubscribe = router.subscribe((state) => {
-		history.replaceState(null, "", `${location.pathname}${state.location.search}`);
+	// A memory router does not write browser history; nuqs reads and observes that URL.
+	const unsubscribe = router.subscribe(({ location: next }) => {
+		if (location.search !== next.search) history.replaceState(null, "", `${location.pathname}${next.search}`);
 	});
-	onTestFinished(unsubscribe);
+	const onPopState = () => {
+		void router.navigate({ search: location.search }, { replace: true });
+	};
+	window.addEventListener("popstate", onPopState);
+	onTestFinished(() => {
+		unsubscribe();
+		window.removeEventListener("popstate", onPopState);
+	});
 	const screen = await render(
 		<TransportProvider transport={api.transport()}>
 			<QueryClientProvider client={queryClient}>
