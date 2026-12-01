@@ -111,7 +111,6 @@ if "progress" not in state:
         "cluster": cluster,
         "previous": previous,
         "current": current,
-        "old_image": old_image,
     }
     evidence.write_json(Path(args.state), state)
 
@@ -297,7 +296,7 @@ jsonb_build_object('region','us-ca-1'));""",
         0
     )
     phase("deploying", new_ready=True)
-    page.reload()
+    page.goto(state["ui_url"] + path)
     panel = page.get_by_role("region", name="Deploying", exact=True)
     expect(
         panel.get_by_role("button", name=re.compile(r"^Deploy\s*,"))
