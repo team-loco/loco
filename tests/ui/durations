@@ -17,6 +17,7 @@
 13 resource_regions_ui
 12 resource_load_ui
 12 tables_ui
+37 settings_data_ui
 12 webhooks_ui
 10 events_ui
 10 resource_replicas_ui
@@ -31,4 +32,3 @@
 17 identity_ui
 4 cli_device_ui
 40 settings_ui
-15 settings_data_ui

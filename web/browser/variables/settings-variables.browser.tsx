@@ -10,13 +10,18 @@ const value = (name: string) => page.getByLabelText(`Value of ${name}`, { exact:
 
 test("variables validate new rows, choose resource references and reconcile saves, later edits and removals", async () => {
 	const fixture = settingsFixture();
-	fixture.state.env = { LOG_LEVEL: "info", SESSION_KEY: "${{ secrets.SESSION_KEY }}" };
+	const initialEnv = { LOG_LEVEL: "info", SESSION_KEY: "${{ secrets.SESSION_KEY }}" };
 	for (const deployment of fixture.state.deployments) {
 		if (deployment.spec?.spec.case !== "service") throw new Error("Missing service");
-		deployment.spec.spec.value.env = fixture.state.env;
+		deployment.spec.spec.value.env = initialEnv;
 	}
 	fixture.api.on(SecretService, { listSecrets: () => ({ secrets: [{ name: "SESSION_KEY" }] }) });
 	fixture.api.on(ResourceService, {
+		getResourceEnv: () => {
+			const snapshot = fixture.state.deployments[0]?.spec?.spec;
+			if (snapshot?.case !== "service") throw new Error("Missing service snapshot");
+			return { env: snapshot.value.env };
+		},
 		listResourceOutputs: () => ({
 			resources: [
 				{
@@ -102,6 +107,7 @@ test("variables validate new rows, choose resource references and reconcile save
 	await expect.element(variables().getByRole("button", { name: "Keep FEATURE_FLAGS", exact: true })).toBeVisible();
 	await expect.element(page.getByText("4 unsaved changes", { exact: true })).toBeVisible();
 	await saveAndWait();
+	await expect.element(value("LOG_LEVEL")).toHaveValue("debug");
 	expect(fixture.api.requests(DeploymentService, "createDeployment")[2]?.spec?.spec).toMatchObject({
 		case: "service",
 		value: { env: { LOG_LEVEL: "debug" } },

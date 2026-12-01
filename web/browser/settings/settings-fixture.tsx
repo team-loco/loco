@@ -113,7 +113,6 @@ export function settingsFixture({
 					}),
 				)
 			: [],
-		env: { LOG_LEVEL: "info" } as Record<string, string>,
 		failing: new Set<string>(),
 		override: {} as Partial<ServiceDeploymentSpec>,
 	};
@@ -135,7 +134,7 @@ export function settingsFixture({
 		.on(ResourceService, {
 			getResource: () => ({ resource: state.resource }),
 			listWorkspaceResources: () => ({ resources: [state.resource] }),
-			getResourceEnv: () => ({ env: state.env }),
+			getResourceEnv: () => ({ env: { LOG_LEVEL: "info" } }),
 			listResourceOutputs: () => ({ resources: [] }),
 			listRegions: () => ({ regions: [] }),
 		})
@@ -170,7 +169,6 @@ export function settingsFixture({
 				if (snapshot.spec?.spec.case === "service") {
 					const service = snapshot.spec.spec.value;
 					Object.assign(service, state.override);
-					state.env = service.env;
 					if (service.build !== undefined) {
 						if (!service.build.image.includes("@")) service.build.image += `@${DIGEST}`;
 						service.build.entrypoint = ["/edited/start"];
