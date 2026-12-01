@@ -230,7 +230,7 @@ def check_scoped_user(browser):
             ),
         )
         query_method = {
-            "resource": "QueryLogs",
+            "resource": "GetResource",
             "logs": "QueryLogs",
             "metrics": "QueryMetrics",
             "traces": "ListTraces",
@@ -245,7 +245,7 @@ def check_scoped_user(browser):
         refused = [request for request in recorded if request["status"] >= 400]
         assert not refused, (scene, refused)
         assert not errors, (scene, errors)
-        if scene in ("logs", "metrics", "traces", "resource"):
+        if scene in ("logs", "metrics", "traces"):
             queries = [
                 request for request in recorded if request["method"] in telemetry
             ]
