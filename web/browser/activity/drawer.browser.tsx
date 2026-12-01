@@ -89,6 +89,10 @@ test("the activity drawer defers deployment reads, pages cards and filters by wa
 	const { api } = drawerApi();
 	const { router } = await setup(api);
 	await expect.element(page.getByRole("heading", { name: "Workspace", exact: true })).toBeVisible();
+	await expect.poll(() => api.requests(EventService, "streamEvents").length).toBeGreaterThan(0);
+	await page.getByRole("button", { name: /Owner$/ }).click();
+	await expect.element(page.getByRole("menuitem", { name: "Account", exact: true })).toBeVisible();
+	await userEvent.keyboard("{Escape}");
 	expect(api.requests(DeploymentService, "listDeployments")).toHaveLength(0);
 	await page.getByRole("button", { name: /^Workspace activity,/ }).click();
 	await expect.element(drawer().getByText("Degraded in us-ca-1", { exact: true })).toBeVisible();
@@ -108,6 +112,10 @@ test("the activity drawer defers deployment reads, pages cards and filters by wa
 	await expect.element(scoped).toBeVisible();
 	expect(new URLSearchParams(router.state.location.search).get("activity")).toBe("svc-2");
 	await expect.element(scoped.getByText("No warnings.", { exact: true })).toBeVisible();
+	expect(api.requests(EventService, "listEvents").at(-1)).toMatchObject({
+		resourceIds: ["res-2"],
+		query: "",
+	});
 	await scoped.getByRole("button", { name: "All", exact: true }).click();
 	const close = page.getByRole("button", { name: "Close workspace activity", exact: true });
 	await close.hover();

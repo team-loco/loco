@@ -60,24 +60,6 @@ with session(out) as browser:
     live = page.locator("[data-live-button]")
     expect(live).to_have_attribute("aria-pressed", "true")
     expect(live).to_have_text("Pause")
-    stream_url = "**/loco.event.v1.EventService/StreamEvents"
-    page.route(
-        stream_url,
-        lambda route: route.fulfill(
-            status=403,
-            json={"code": "permission_denied", "message": "Event stream refused"},
-        ),
-    )
-    page.reload()
-    notice = page.get_by_role("status").filter(has_text="Live updates disconnected")
-    expect(notice).to_contain_text("HTTP 403")
-    expect(
-        events.get_by_role("row", name="Deploy ready in us-ca-1", exact=True)
-    ).to_be_visible()
-    page.unroute(stream_url)
-    with page.expect_request(lambda request: request.url.endswith("/StreamEvents")):
-        notice.get_by_role("button", name="Reconnect", exact=True).click()
-    expect(notice).to_have_count(0)
     # A normal event updates broader counts even while the table shows only errors.
     events.get_by_role("button", name=re.compile(r"^Errors")).click()
     all_events = events.get_by_role("button", name=re.compile(r"^All"))

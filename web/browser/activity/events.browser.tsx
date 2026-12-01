@@ -66,6 +66,10 @@ test("warning filters send their query and drawer keys select adjacent events", 
 		.poll(() => api.requests(EventService, "listEvents").some((r) => r.query === "@severity:warning"))
 		.toBe(true);
 	await expect.element(degraded()).toHaveLength(2);
+	expect(api.requests(EventService, "listEvents").at(-1)).toMatchObject({
+		resourceIds: [],
+		query: "@severity:warning",
+	});
 	await expect
 		.element(region().getByRole("row", { name: "Deploy failed in us-ca-1", exact: true }))
 		.not.toBeInTheDocument();
@@ -119,6 +123,7 @@ test("long diagnostics wrap, raw events scroll, clipboard actions preserve data 
 	expect(audit.searchParams.get("q")).toBe("@request:req-events-ui");
 	await page.getByRole("menuitem", { name: "Copy as JSON", exact: true }).click();
 	expect(copy.mock.lastCall![0]).toContain('"request_id": "req-events-ui"');
+	await expect.element(page.getByRole("menu")).not.toBeInTheDocument();
 	await drawer().getByRole("button", { name: "Event actions", exact: true }).click();
 	await userEvent.keyboard("{Escape}");
 	await expect.element(page.getByRole("menu")).not.toBeInTheDocument();
@@ -140,6 +145,10 @@ test("attribute filtering closes the drawer and no-match queries expose their em
 	await search.fill("no-such-event");
 	await userEvent.keyboard("{Enter}{Escape}");
 	await expect.element(page.getByText("No events match.", { exact: true })).toBeVisible();
+	expect(api.requests(EventService, "listEvents").at(-1)).toMatchObject({
+		resourceIds: [],
+		query: "@region:us-ca-1 (no-such-event)",
+	});
 });
 
 test("empty historical ranges offer widening while empty workspaces offer a new resource", async () => {
@@ -200,4 +209,27 @@ test("Subscribe opens the real webhook form and canceling does not reopen it on 
 	await expect.poll(() => router.state.location.pathname + router.state.location.search).toBe(eventUrl);
 	await expect.element(form).not.toBeInTheDocument();
 	await expect.element(drawer()).toBeVisible();
+});
+
+test("a refused event stream preserves history and reconnects explicitly", async () => {
+	const api = eventsApi();
+	const held = api.hold<{ events: typeof events; cursor: string }>();
+	let refused = true;
+	api.on(EventService, {
+		listEvents: () => ({ events, totalCount: 5, streamCursor: "event-cursor" }),
+		async *streamEvents() {
+			if (refused) throw new ConnectError("HTTP 403: Event stream refused", Code.PermissionDenied);
+			yield { events: [], cursor: "event-cursor" };
+			yield await held.response;
+		},
+	});
+	await setup(api, "");
+	const notice = page.getByRole("status").filter({ hasText: "Live updates disconnected" });
+	await expect.element(notice).toMatchTextContent("HTTP 403");
+	await expect.element(region().getByRole("row", { name: "Deploy ready in us-ca-1", exact: true })).toBeVisible();
+	const count = api.requests(EventService, "streamEvents").length;
+	refused = false;
+	await notice.getByRole("button", { name: "Reconnect", exact: true }).click();
+	await expect.poll(() => api.requests(EventService, "streamEvents").length).toBeGreaterThan(count);
+	await expect.element(notice).not.toBeInTheDocument();
 });
