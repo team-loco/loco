@@ -378,8 +378,8 @@ func TestToolCacheFollowsJobSelection(t *testing.T) {
 				values[key] = value
 			}
 			assert.Equal(t, strings.Contains(","+selection+",", ",helm,"), values["helm"] == "true")
-			require.Len(t, values["hash"], 64)
-			results[selection] = values["hash"]
+			require.NotEmpty(t, values["cache-key"])
+			results[selection] = values["cache-key"]
 		})
 	}
 	assert.NotEqual(t, results["go"], results["go,bun,uv,python,yq,github:project-zot/zot"])

@@ -54,7 +54,7 @@ runs:
       shell: bash
       run: |
         python3 -I -c '
-        import hashlib, json, os, tomllib
+        import hashlib, json, os, re, tomllib
         config = tomllib.load(open("mise.toml", "rb"))
         tools = config["tools"]
         enabled = os.environ.get("MISE_ENABLE_TOOLS")
@@ -63,8 +63,9 @@ runs:
         print("helm=" + str("helm" in tools).lower())
         digest = hashlib.sha256(open("mise.lock", "rb").read())
         digest.update(json.dumps([tools, config["settings"]], sort_keys=True).encode())
-        digest.update(open(".github/actions/setup-tools/action.yml", "rb").read())
-        print("hash=" + digest.hexdigest())
+        version = re.search(r"version: (\d+\.\d+\.\d+)\n", open(".github/actions/setup-tools/action.yml").read()).group(1)
+        digest.update(version.encode())
+        print("dir=" + os.path.expanduser("~/.local/share/mise"))
         image = os.environ.get("ImageOS", "${{ runner.os }}")
         print("cache-key=mise-" + image + "-${{ runner.arch }}-" + digest.hexdigest())
         ' >> "$GITHUB_OUTPUT"
@@ -73,20 +74,24 @@ runs:
       uses: jdx/mise-action@b44d12e7d0d8ee7461bb893e1b1993500433185b # v5.2.7
       with:
         version: 2026.11.5
+        mise_dir: ${{ steps.mise-tools.outputs.dir }}
         install: false
         cache_save: false
         cache_key: ${{ steps.mise-tools.outputs.cache-key }}
 
     - name: Install tools
       shell: bash
+      env:
+        MISE_GITHUB_TOKEN: ${{ github.token }}
       run: |
         bash .github/retry.sh mise install --locked
-        mise env --paths >> "$GITHUB_PATH"
+        mise env --dotenv | sed '/^PATH=/d' >> "$GITHUB_ENV"
+        mise env --paths | tac >> "$GITHUB_PATH"
 
     - if: github.ref == 'refs/heads/main' && steps.mise.outputs.cache-hit != 'true'
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
-        path: ~/.local/share/mise
+        path: ${{ steps.mise-tools.outputs.dir }}
         key: ${{ steps.mise-tools.outputs.cache-key }}
 
     - if: github.ref == 'refs/heads/main' && steps.mise-tools.outputs.helm == 'true'
