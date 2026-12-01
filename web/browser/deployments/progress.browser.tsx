@@ -1,0 +1,262 @@
+import { create } from "@bufbuild/protobuf";
+import { timestampFromMs } from "@bufbuild/protobuf/wkt";
+import {
+	ActivitySchema,
+	DeploymentService,
+	DeploymentStatus,
+	DeploymentTrigger,
+	PlacementStatus,
+} from "@gen/loco/deployment/v1/deployment_pb";
+import { ObservabilityService } from "@gen/loco/observability/v1/observability_pb";
+import { EntityType, Scope, TokenService } from "@gen/loco/token/v1/token_pb";
+import { expect, onTestFinished, test, vi } from "vitest";
+import { page, userEvent } from "vitest/browser";
+import { progressFixture, renderProgress, at, REGION } from "./progress-fixture";
+
+const panel = (name: string) => page.getByRole("region", { name, exact: true });
+
+test("building shows its saved spec and copyable ID before replicas can expand", async () => {
+	const f = progressFixture(DeploymentStatus.BUILDING);
+	f.current.placements[0]!.status = PlacementStatus.PENDING;
+	await renderProgress(f);
+	const p = panel("Building");
+	await expect.element(p.getByRole("group", { name: "Rollout", exact: true })).toMatchTextContent("Triggered by");
+	await expect.element(p.getByRole("button", { name: /^Deploy\s*,/ })).toBeDisabled();
+	await expect.element(p.getByText("No events yet.", { exact: true })).toBeVisible();
+	const copy = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue();
+	onTestFinished(() => {
+		copy.mockRestore();
+	});
+	await p.getByTitle("Copy deployment ID").click();
+	expect(copy).toHaveBeenCalledWith(f.current.id);
+	await p.getByRole("button", { name: "Spec", exact: true }).click();
+	await expect.element(p.getByText("0.1 vCPU, 128 Mi", { exact: true })).toBeVisible();
+	await expect.element(p.getByText("/health every 10s", { exact: true })).toBeVisible();
+});
+
+test("deploy replicas expose starting, serving and draining state with a live countdown", async () => {
+	vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
+	onTestFinished(() => {
+		vi.useRealTimers();
+	});
+	await renderProgress();
+	const p = panel("Deploying");
+	await p.getByRole("button", { name: /^Deploy\s*,/ }).click();
+	const current = p.getByRole("region", { name: "New version", exact: true });
+	const previous = p.getByRole("region", { name: "Previous version", exact: true });
+	for (const text of ["progress-new-1", "worker-east-3", "Starting", "Waiting for readiness"])
+		await expect.element(current.getByText(text, { exact: true })).toBeVisible();
+	await expect.element(previous.getByRole("listitem")).toHaveLength(2);
+	for (const text of ["Serving", "Stopping"])
+		await expect.element(previous.getByText(text, { exact: true })).toBeVisible();
+	const countdown = previous.getByRole("progressbar", { name: "progress-old-2 stopping time remaining", exact: true });
+	await expect.element(countdown).toBeVisible();
+	const before = countdown.element().getAttribute("aria-valuenow");
+	await vi.advanceTimersByTimeAsync(2000);
+	await expect.element(countdown).not.toHaveAttribute("aria-valuenow", before!);
+});
+
+test("failed rollout diagnostics keep surviving replicas, compare and historical replica/build log links", async () => {
+	const f = progressFixture(DeploymentStatus.FAILED);
+	await renderProgress(f);
+	const p = panel("Deploy failed");
+	await expect.element(page.getByRole("heading", { name: "Deployment failed", exact: true })).not.toBeInTheDocument();
+	await expect.element(p.getByRole("button", { name: "Compare spec", exact: true })).toBeVisible();
+	await expect
+		.element(p.getByText("The rollout stopped. v1 is still serving on 1 replica.", { exact: false }))
+		.toBeVisible();
+	await expect.element(p.getByText("A replica keeps restarting. Check its logs.", { exact: false })).toBeVisible();
+	const links = p.getByRole("link", { name: /^Open in Logs/ });
+	await expect.element(links).toHaveLength(1);
+	let query = new URL(links.first().element().getAttribute("href")!, location.origin).searchParams;
+	expect(query.get("r")).toBe("progress-ui");
+	expect(query.get("q")).toBe("@replica:progress-new-1");
+	await p.getByRole("button", { name: /^Build\s*,/ }).click();
+	await expect.element(links).toHaveLength(2);
+	await expect.element(links.last()).toHaveAttribute("href", expect.stringContaining("@build"));
+	await p.getByRole("button", { name: /^Deploy\s*,/ }).click();
+	await expect
+		.element(p.getByRole("region", { name: "New version", exact: true }).getByText("Failing", { exact: true }))
+		.toBeVisible();
+	await page.getByRole("button", { name: "1, Failing", exact: true }).click();
+	const replica = page.getByRole("link", { name: "Replica logs", exact: true });
+	query = new URL(replica.element().getAttribute("href")!, location.origin).searchParams;
+	expect(query.get("q")).toBe("@replica:progress-new-1");
+	expect(Math.abs(Number(query.get("at")) - at)).toBeLessThan(1);
+	await userEvent.keyboard("{Escape}");
+});
+
+test("an old failure with a removed replica shows bounded before/after logs without invented diagnostics", async () => {
+	const f = progressFixture(DeploymentStatus.FAILED, { historical: true, removed: true });
+	await renderProgress(f);
+	await expect.element(panel("Deploy failed")).not.toBeInTheDocument();
+	await expect.element(page.getByText(/^Serving deployment v1 in us-ca-1, deployed /)).toBeVisible();
+	const link = page.getByRole("link", { name: "View logs", exact: true });
+	const query = new URL(link.element().getAttribute("href")!, location.origin).searchParams;
+	expect(query.get("q")).toBe("@replica:progress-new-1");
+	expect(Number(query.get("at"))).toBe(at);
+	expect(Number(query.get("from"))).toBe(at - 300000);
+	expect(Number(query.get("to"))).toBe(at + 300000);
+	for (const text of ["Process exited with code 1", "Since", "Affected regions"])
+		await expect.element(page.getByText(text, { exact: true })).toBeVisible();
+	await expect.element(page.getByText("Exit code", { exact: true })).not.toBeInTheDocument();
+	await expect.element(page.getByText("Before failure", { exact: true })).toBeVisible();
+	await expect.element(page.getByText("After failure", { exact: true })).toBeVisible();
+	const incident = page.getByRole("heading", { name: "Deployment failed", exact: true }).element().closest("section")!;
+	const preview = incident.querySelector('[data-slot="incident-log"]')!;
+	expect(preview.textContent.indexOf("Before failure")).toBeLessThan(preview.textContent.indexOf("After failure"));
+	const requests = f.api.requests(ObservabilityService, "queryLogs");
+	expect(requests).toHaveLength(2);
+	for (const r of requests) {
+		expect(r).toMatchObject({ query: "@replica:progress-new-1", environmentId: "env-1", resourceIds: ["res-0"] });
+		expect(Number(r.startTime!.seconds) * 1000).toBeGreaterThanOrEqual(Math.floor((at - 300000) / 1000) * 1000);
+		expect(Number(r.endTime!.seconds) * 1000).toBeLessThanOrEqual(at + 300000);
+	}
+	expect(Math.min(...requests.map((r) => Number(r.startTime!.seconds) * 1000))).toBe(
+		Math.floor((at - 300000) / 1000) * 1000,
+	);
+	expect(Math.max(...requests.map((r) => Number(r.endTime!.seconds) * 1000))).toBe(
+		Math.floor((at + 300000) / 1000) * 1000,
+	);
+	await page.getByRole("button", { name: "Roll back", exact: true }).click();
+	const dialog = page.getByRole("dialog", { name: "Roll back progress-ui", exact: true });
+	await dialog.getByRole("button", { name: "Roll back", exact: true }).click();
+	await expect.element(dialog).not.toBeInTheDocument();
+	const sent = f.api.requests(DeploymentService, "createDeployment");
+	expect(sent).toHaveLength(1);
+	expect(sent[0]).toMatchObject({
+		environmentId: "env-1",
+		regions: [REGION],
+		trigger: DeploymentTrigger.ROLLBACK,
+		sourceDeploymentId: f.previous.id,
+	});
+	expect(sent[0]!.spec).toBeUndefined();
+	expect(sent[0]!.commit).toBeUndefined();
+});
+
+test("reported exit/restart details remain visible and a reader cannot roll back", async () => {
+	const f = progressFixture(DeploymentStatus.FAILED, {
+		historical: true,
+		details: "exit 1 · 3 restarts · Back-off restarting failed container",
+	});
+	f.api.on(TokenService, {
+		getScopes: () => ({ scopes: [{ scope: Scope.READ, entityType: EntityType.ORGANIZATION, entityId: "org-1" }] }),
+	});
+	await renderProgress(f);
+	await page.viewport(390, 844);
+	onTestFinished(async () => {
+		await page.viewport(1280, 720);
+	});
+	for (const text of ["Exit code", "Restarts", "Back-off restarting failed container"])
+		await expect.element(page.getByText(text, { exact: true })).toBeVisible();
+	await expect.element(page.getByRole("button", { name: "Roll back", exact: true })).toBeDisabled();
+	expect(f.api.requests(DeploymentService, "createDeployment")).toHaveLength(0);
+});
+
+test("cancel confirmation can be declined and confirmation sends only the selected deployment", async () => {
+	const f = progressFixture();
+	await renderProgress(f);
+	const cancel = panel("Deploying").getByRole("button", { name: "Cancel", exact: true });
+	await cancel.click();
+	const dialog = page.getByRole("alertdialog");
+	await expect.element(dialog).toMatchTextContent("go back to the version that served them before");
+	await dialog.getByRole("button", { name: "Keep deployment", exact: true }).click();
+	await expect.element(dialog).not.toBeInTheDocument();
+	expect(f.api.requests(DeploymentService, "cancelDeployment")).toHaveLength(0);
+	await cancel.click();
+	await dialog.getByRole("button", { name: "Cancel deployment", exact: true }).click();
+	await expect.element(dialog).not.toBeInTheDocument();
+	expect(f.api.requests(DeploymentService, "cancelDeployment")).toMatchObject([
+		{ deploymentId: f.current.id, rollbackFinishedRegions: false },
+	]);
+});
+
+test("a finished placement cannot be canceled", async () => {
+	const f = progressFixture(DeploymentStatus.DEPLOYING, { started: true });
+	await renderProgress(f);
+	await expect.element(panel("Deploying").getByRole("button", { name: "Cancel", exact: true })).not.toBeInTheDocument();
+});
+
+test("running without a start time offers Cancel, while a started rollout offers Dismiss", async () => {
+	const f = progressFixture(DeploymentStatus.RUNNING);
+	f.current.placements[0]!.status = PlacementStatus.RUNNING;
+	const first = await renderProgress(f);
+	await expect.element(panel("Deployed").getByRole("button", { name: "Cancel", exact: true })).toBeVisible();
+	await expect.element(panel("Deployed").getByRole("button", { name: "Dismiss", exact: true })).not.toBeInTheDocument();
+	await first.unmount();
+	first.queryClient.clear();
+	const started = progressFixture(DeploymentStatus.RUNNING, { started: true });
+	started.current.placements[0]!.status = PlacementStatus.RUNNING;
+	await renderProgress(started);
+	await expect.element(panel("Deployed").getByRole("button", { name: "Cancel", exact: true })).not.toBeInTheDocument();
+	await panel("Deployed").getByRole("button", { name: "Dismiss", exact: true }).click();
+	await expect.element(panel("Deployed")).not.toBeInTheDocument();
+});
+
+test("a restart groups current-revision replicas separately and counts readiness from that revision", async () => {
+	const f = progressFixture();
+	const placement = f.current.placements[0]!;
+	placement.currentRevision = 3n;
+	const serving = placement.replicas[0]!;
+	serving.state = "Serving";
+	serving.ready = true;
+	placement.replicas = [
+		{
+			...serving,
+			name: "progress-restart-1",
+			uid: "restart-1",
+			placementRevision: 3n,
+			ready: false,
+			state: "Starting",
+		},
+		serving,
+		{ ...serving, name: "progress-new-2", uid: "replica-2" },
+		placement.replicas[1]!,
+	];
+	f.activity.push(
+		create(ActivitySchema, {
+			seq: 1n,
+			revision: 2n,
+			at: timestampFromMs(Date.now() - 45000),
+			region: REGION,
+			message: "Deployment requested",
+		}),
+		create(ActivitySchema, {
+			seq: 2n,
+			revision: 3n,
+			at: timestampFromMs(Date.now() - 3000),
+			severity: "info",
+			replicaName: "progress-restart-1",
+			message: "Starting",
+			region: REGION,
+		}),
+	);
+	f.resource.environmentStatuses[0]!.regions[0]!.replicas = placement.replicas;
+	await renderProgress(f);
+	const p = panel("Deploying");
+	await p.getByRole("button", { name: /^Deploy\s*,/ }).click();
+	await expect
+		.element(p.getByRole("region", { name: "New version", exact: true }).getByRole("listitem"))
+		.toHaveLength(1);
+	await expect
+		.element(p.getByRole("region", { name: "New version", exact: true }))
+		.toMatchTextContent("progress-restart-1");
+	const previous = p.getByRole("region", { name: "Previous version", exact: true });
+	await expect.element(previous.getByRole("listitem")).toHaveLength(2);
+	await expect.element(previous).not.toMatchTextContent("progress-old-1");
+	await expect.element(p.getByTitle("Time since the restart started")).toBeVisible();
+	await expect.element(p.getByRole("button", { name: /^Deploy\s*,/ })).toMatchTextContent("0/2 ready");
+	await expect.element(panel("Metrics")).toMatchTextContent("0/2 ready");
+});
+
+test("settings explain that a newer stopped deployment differs from the version still serving", async () => {
+	const f = progressFixture(DeploymentStatus.FAILED, { historical: true });
+	await renderProgress(f, "?env=production&tab=settings");
+	await expect
+		.element(
+			page
+				.getByRole("note")
+				.filter({ hasText: "These settings are from a newer deployment which hasn’t finished rolling out." }),
+		)
+		.toBeVisible();
+});

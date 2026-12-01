@@ -3,13 +3,11 @@ import json
 import re
 import time
 import uuid
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from pathlib import Path
-from urllib.parse import parse_qs, urlparse
 
 from harness import (
     call,
-    copied_text,
     evidence,
     load_state,
     open_page,
@@ -298,32 +296,6 @@ jsonb_build_object('region','us-ca-1'));""",
     expect(page.get_by_role("row", name=re.compile(r"Build succeeded"))).to_have_count(
         0
     )
-    page.goto(state["ui_url"] + path)
-    panel.get_by_title("Copy deployment ID").click()
-    assert copied_text(page) == p["current"]
-    panel.get_by_role("button", name="Spec", exact=True).click()
-    expect(panel.get_by_text("0.1 vCPU, 128 Mi", exact=True)).to_be_visible()
-    expect(panel.get_by_text("/health every 10s", exact=True)).to_be_visible()
-    phase("deploying")
-    page.reload()
-    panel = page.get_by_role("region", name="Deploying", exact=True)
-    deploy_step = panel.get_by_role("button", name=re.compile(r"^Deploy\s*,"))
-    deploy_step.click()
-    new_version = panel.get_by_role("region", name="New version", exact=True)
-    old_version = panel.get_by_role("region", name="Previous version", exact=True)
-    expect(new_version.get_by_text("progress-new-1", exact=True)).to_be_visible()
-    expect(new_version.get_by_text("worker-east-3", exact=True)).to_be_visible()
-    expect(new_version.get_by_text("Starting", exact=True)).to_be_visible()
-    expect(new_version.get_by_text("Waiting for readiness", exact=True)).to_be_visible()
-    expect(old_version.get_by_role("listitem")).to_have_count(2)
-    expect(old_version.get_by_text("Serving", exact=True)).to_be_visible()
-    expect(old_version.get_by_text("Stopping", exact=True)).to_be_visible()
-    countdown = old_version.get_by_role(
-        "progressbar", name="progress-old-2 stopping time remaining", exact=True
-    )
-    expect(countdown).to_be_visible()
-    remaining = countdown.get_attribute("aria-valuenow")
-    expect(countdown).not_to_have_attribute("aria-valuenow", remaining, timeout=3000)
     phase("deploying", new_ready=True)
     page.reload()
     panel = page.get_by_role("region", name="Deploying", exact=True)
@@ -371,145 +343,12 @@ jsonb_build_object('region','us-ca-1'));""",
             "The rollout stopped. v1 is still serving on 2 replicas.", exact=False
         )
     ).to_be_visible(timeout=25000)
-    logs = panel.get_by_role("link", name="Open in Logs", exact=True)
-    query = parse_qs(urlparse(logs.get_attribute("href")).query)
-    assert query.get("r") == ["progress-ui"] and query.get("q") == [
-        "@replica:progress-new-1"
-    ], query
-    expect(logs).to_have_count(1)
-    panel.get_by_role("button", name=re.compile(r"^Build\s*,")).click()
-    expect(logs).to_have_count(2)
-    expect(logs.last).to_have_attribute("href", re.compile(r"@build"))
-    panel.get_by_role("button", name=re.compile(r"^Deploy\s*,")).click()
-    expect(
-        panel.get_by_role("region", name="New version", exact=True).get_by_text(
-            "Failing", exact=True
-        )
-    ).to_be_visible()
-    # An exited replica opens its historical failure, rather than recent logs.
-    page.get_by_role("button", name="1, Failing", exact=True).click()
-    replica_link = page.get_by_role("link", name="Replica logs", exact=True)
-    replica_params = parse_qs(urlparse(replica_link.get_attribute("href")).query)
-    assert replica_params["q"] == ["@replica:progress-new-1"], replica_params
-    assert (
-        abs(int(replica_params["at"][0]) - (time.time() - 6 * 60 * 60) * 1000) < 30_000
-    ), replica_params
-    page.keyboard.press("Escape")
-    # The incident card shows once no deploy card does.
+    phase("failed")
     sql(
         state,
         f"UPDATE deployments SET updated_at=NOW()-INTERVAL '10 minutes',completed_at=NOW()-INTERVAL '10 minutes' WHERE id='{p['current']}';",
     )
-    # Keep the failure six hours old, with its replica already removed.
-    failed_at = sql(
-        state,
-        "SELECT to_char(NOW()-INTERVAL '6 hours', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"');",
-    ).strip()
-    sql(
-        state,
-        f"UPDATE deployment_rollouts SET snapshot=jsonb_set(jsonb_set(snapshot, '{{problem,since}}', jsonb_build_object('seconds', EXTRACT(EPOCH FROM '{failed_at}'::timestamptz)::bigint)), '{{replicas}}', (SELECT jsonb_agg(replica) FROM jsonb_array_elements(snapshot->'replicas') replica WHERE replica->>'name' <> 'progress-new-1')) WHERE deployment_id='{p['current']}';",
-    )
-    failure_time = datetime.fromisoformat(failed_at.replace("Z", "+00:00"))
-    preview_requests = []
-
-    def incident_history(route):
-        request = route.request.post_data_json
-        preview_requests.append(request)
-        older = (
-            datetime.fromisoformat(request["endTime"].replace("Z", "+00:00"))
-            < failure_time
-        )
-        at = failure_time + timedelta(seconds=-1 if older else 1)
-        route.fulfill(
-            json={
-                "entries": [
-                    {
-                        "timestamp": at.isoformat(),
-                        "level": "LOG_LEVEL_ERROR",
-                        "body": "Before failure" if older else "After failure",
-                    }
-                ]
-            }
-        )
-
-    context.route(
-        "**/loco.observability.v1.ObservabilityService/QueryLogs", incident_history
-    )
-    page.reload()
-    expect(panel).to_have_count(0)
     incident = page.locator('section[aria-labelledby="incident-title"]')
-    expect(
-        incident.get_by_text(
-            re.compile(
-                r"^Serving deployment v1 in us-ca-1, deployed (just now|\d+[mhd] ago)$"
-            )
-        )
-    ).to_be_visible()
-    incident_logs = incident.get_by_role("link", name="View logs", exact=True)
-    incident_query = parse_qs(urlparse(incident_logs.get_attribute("href")).query)
-    assert incident_query.get("q") == ["@replica:progress-new-1"], incident_query
-    failure_ms = int(
-        datetime.fromisoformat(failed_at.replace("Z", "+00:00")).timestamp() * 1000
-    )
-    assert incident_query.get("at") == [str(failure_ms)], incident_query
-    assert int(incident_query["from"][0]) == failure_ms - 5 * 60_000, incident_query
-    assert int(incident_query["to"][0]) == failure_ms + 5 * 60_000, incident_query
-    expect(
-        incident.get_by_text("Process exited with code 1", exact=True)
-    ).to_be_visible()
-    expect(incident.get_by_text("Since", exact=True)).to_be_visible()
-    expect(
-        incident.get_by_role("heading", name="Deployment failed", exact=True)
-    ).to_be_visible()
-    expect(incident.get_by_text("Affected regions", exact=True)).to_be_visible()
-    expect(incident.get_by_text("Exit code", exact=True)).to_have_count(0)
-    preview = incident.locator('[data-slot="incident-log"]')
-    expect(preview.get_by_text("Before failure", exact=True)).to_be_visible()
-    expect(preview.get_by_text("After failure", exact=True)).to_be_visible()
-    assert preview.inner_text().index("Before failure") < preview.inner_text().index(
-        "After failure"
-    )
-    assert len(preview_requests) == 2, preview_requests
-    for request in preview_requests:
-        assert request["query"] == "@replica:progress-new-1", request
-        assert request["environmentId"] == p["environment"], request
-        assert request["resourceIds"] == [p["resource"]], request
-        assert datetime.fromisoformat(
-            request["startTime"].replace("Z", "+00:00")
-        ) >= failure_time - timedelta(minutes=5), request
-        assert datetime.fromisoformat(
-            request["endTime"].replace("Z", "+00:00")
-        ) <= failure_time + timedelta(minutes=5), request
-
-    starts = [
-        datetime.fromisoformat(r["startTime"].replace("Z", "+00:00"))
-        for r in preview_requests
-    ]
-    ends = [
-        datetime.fromisoformat(r["endTime"].replace("Z", "+00:00"))
-        for r in preview_requests
-    ]
-    assert min(starts) == failure_time - timedelta(minutes=5), preview_requests
-    assert max(ends) == failure_time + timedelta(minutes=5), preview_requests
-
-    context.unroute(
-        "**/loco.observability.v1.ObservabilityService/QueryLogs", incident_history
-    )
-    # Render only reported diagnostics, keeping arbitrary failure details intact.
-    sql(
-        state,
-        f"UPDATE deployment_rollouts SET snapshot=jsonb_set(snapshot, '{{problem,detail}}', to_jsonb('exit 1 · 3 restarts · Back-off restarting failed container'::text)) WHERE deployment_id='{p['current']}';",
-    )
-    page.reload()
-    expect(
-        incident.locator("dt").filter(has_text=re.compile(r"^Exit code$"))
-    ).to_be_visible()
-    expect(
-        incident.locator("dt").filter(has_text=re.compile(r"^Restarts$"))
-    ).to_be_visible()
-    expect(
-        incident.get_by_text("Back-off restarting failed container", exact=True)
-    ).to_be_visible()
     # A later cluster outage must not be replaced by this stale deployment problem.
     sql(
         state,
@@ -533,32 +372,6 @@ jsonb_build_object('region','us-ca-1'));""",
         f"UPDATE cluster_heartbeats SET last_heartbeat=NOW() WHERE cluster_id='{p['cluster']}';",
     )
     page.reload()
-    incident.get_by_role("button", name="Roll back", exact=True).click()
-    dialog = page.get_by_role("dialog", name="Roll back progress-ui", exact=True)
-    expect(dialog).to_be_visible()
-    mutations = []
-
-    def rollback(route):
-        mutations.append(route.request.post_data_json)
-        route.fulfill(json={"deploymentId": str(uuid.uuid4())})
-
-    context.route("**/loco.deployment.v1.DeploymentService/CreateDeployment", rollback)
-    dialog.get_by_role("button", name="Roll back", exact=True).click()
-    expect(dialog).to_be_hidden()
-    assert len(mutations) == 1, mutations
-    assert "spec" not in mutations[0] and "commit" not in mutations[0], mutations
-    assert (
-        mutations[0]["environmentId"] == p["environment"]
-        and mutations[0]["regions"] == ["us-ca-1"]
-        and mutations[0]["trigger"] == "DEPLOYMENT_TRIGGER_ROLLBACK"
-        and mutations[0]["sourceDeploymentId"] == p["previous"]
-    ), mutations
-    page.goto(state["ui_url"] + path + "&tab=settings")
-    expect(
-        page.get_by_role("note").filter(
-            has_text="These settings are from a newer deployment which hasn’t finished rolling out."
-        )
-    ).to_be_visible()
     phase("canceled")
     cancel_audit = str(uuid.uuid4())
     sql(
@@ -594,152 +407,6 @@ jsonb_build_object('region','us-ca-1'));""",
         )
     ).to_be_visible()
     expect(panel.get_by_role("link", name="Open in Logs", exact=True)).to_have_count(1)
-    assert not errors, errors
-    context.close()
-
-    phase("failed")
-    sql(
-        state,
-        f"UPDATE deployments SET updated_at=NOW()-INTERVAL '10 minutes',completed_at=NOW()-INTERVAL '10 minutes' WHERE id='{p['current']}';",
-    )
-    context, page, errors = open_page(browser, "member", narrow=True, state=state)
-    page.goto(state["ui_url"] + path)
-    incident = page.locator('section[aria-labelledby="incident-title"]')
-    expect(
-        incident.get_by_role("button", name="Roll back", exact=True)
-    ).to_be_disabled()
-    assert not errors, errors
-    context.close()
-
-    phase("deploying")
-    context, page, errors = open_page(browser, state=state, reduced_motion="reduce")
-    page.goto(state["ui_url"] + path)
-    panel = page.get_by_role("region", name="Deploying", exact=True)
-    panel.get_by_role("button", name=re.compile(r"^Deploy\s*,")).click()
-    expect(
-        panel.get_by_role("region", name="New version", exact=True).get_by_text(
-            "Starting", exact=True
-        )
-    ).to_be_visible()
-    sql(
-        state,
-        f"UPDATE deployment_placements SET started_at=NOW() WHERE deployment_id='{p['current']}';",
-    )
-    page.reload()
-    restarting = page.get_by_role("region", name="Deploying", exact=True)
-    expect(restarting).to_be_visible()
-    expect(restarting.get_by_role("button", name="Cancel", exact=True)).to_have_count(0)
-    sql(
-        state,
-        f"UPDATE deployment_placements SET started_at=NULL WHERE deployment_id='{p['current']}';",
-    )
-    page.reload()
-    panel = page.get_by_role("region", name="Deploying", exact=True)
-    cancels = []
-
-    def cancel(route):
-        cancels.append(route.request.post_data_json)
-        route.fulfill(json={})
-
-    context.route("**/loco.deployment.v1.DeploymentService/CancelDeployment", cancel)
-    panel.get_by_role("button", name="Cancel", exact=True).click()
-    dialog = page.get_by_role("alertdialog")
-    expect(dialog).to_contain_text("go back to the version that served them before")
-    dialog.get_by_role("button", name="Keep deployment", exact=True).click()
-    expect(dialog).to_be_hidden()
-    assert cancels == [], cancels
-    panel.get_by_role("button", name="Cancel", exact=True).click()
-    page.get_by_role("alertdialog").get_by_role(
-        "button", name="Cancel deployment", exact=True
-    ).click()
-    expect(page.get_by_role("alertdialog")).to_be_hidden()
-    assert cancels == [{"deploymentId": p["current"]}], cancels
-    assert not errors, errors
-    context.close()
-
-    phase("running")
-    sql(
-        state,
-        f"UPDATE deployments SET started_at=NULL WHERE id='{p['current']}';"
-        f"UPDATE deployment_placements SET started_at=NULL WHERE deployment_id='{p['current']}';",
-    )
-    context, page, errors = open_page(browser, state=state)
-    page.goto(state["ui_url"] + path)
-    panel = page.get_by_role("region", name="Deployed", exact=True)
-    expect(panel.get_by_role("button", name="Cancel", exact=True)).to_be_visible()
-    expect(panel.get_by_role("button", name="Dismiss", exact=True)).to_have_count(0)
-    sql(
-        state,
-        f"UPDATE deployments SET started_at=NOW() WHERE id='{p['current']}';"
-        f"UPDATE deployment_placements SET started_at=NOW() WHERE deployment_id='{p['current']}';",
-    )
-    page.reload()
-    panel = page.get_by_role("region", name="Deployed", exact=True)
-    expect(panel.get_by_role("button", name="Dismiss", exact=True)).to_be_visible()
-    expect(panel.get_by_role("button", name="Cancel", exact=True)).to_have_count(0)
-    assert not errors, errors
-    context.close()
-
-    phase("running")
-    placement = sql(
-        state, f"SELECT id FROM placements WHERE resource_id='{p['resource']}';"
-    )
-
-    def pod(name, revision, state_name, ready=False, deployment=p["current"]):
-        return {
-            "uid": name,
-            "name": name,
-            "node": "worker-east-5",
-            "placement_revision": revision,
-            "deployment_id": deployment,
-            "ready": ready,
-            "state": state_name,
-        }
-
-    restart = {
-        "placementId": placement,
-        "replicas": [
-            pod("progress-restart-1", 3, "Starting"),
-            pod("progress-new-1", 2, "Serving", True),
-            pod("progress-new-2", 2, "Serving", True),
-            pod("progress-old-1", 1, "Stopped", deployment=p["previous"]),
-        ],
-    }
-    last_seq = int(
-        sql(
-            state,
-            f"SELECT COALESCE(MAX(seq),0) FROM deployment_activity WHERE deployment_id='{p['current']}';",
-        )
-    )
-    sql(
-        state,
-        f"""BEGIN;
-    UPDATE placements SET desired_revision=3,observed_revision=3,status_updated_at=NOW() WHERE id='{placement}';
-    UPDATE deployment_placements SET status='deploying',completed_at=NULL,updated_at=NOW() WHERE deployment_id='{p["current"]}';
-    UPDATE deployments SET status='deploying',completed_at=NULL,updated_at=NOW() WHERE id='{p["current"]}';
-    INSERT INTO deployment_rollouts(deployment_id,cluster_id,revision,snapshot)
-    VALUES('{p["current"]}','{p["cluster"]}',3,{evidence.sql_literal(json.dumps(restart))});
-    INSERT INTO deployment_activity(deployment_id,seq,revision,at,severity,replica_name,message,cluster_id,region) VALUES
-    ('{p["current"]}',{last_seq + 1},3,NOW()-INTERVAL '3 seconds','info','progress-restart-1','Starting','{p["cluster"]}','us-ca-1'),
-    ('{p["current"]}',{last_seq + 2},3,NOW()-INTERVAL '1 second','info','progress-new-1','Stopping','{p["cluster"]}','us-ca-1');
-    COMMIT;""",
-    )
-    context, page, errors = open_page(browser, state=state)
-    page.goto(state["ui_url"] + path)
-    panel = page.get_by_role("region", name="Deploying", exact=True)
-    panel.get_by_role("button", name=re.compile(r"^Deploy\s*,")).click()
-    new_version = panel.get_by_role("region", name="New version", exact=True)
-    expect(new_version.get_by_role("listitem")).to_have_count(1)
-    expect(new_version).to_contain_text("progress-restart-1")
-    previous_version = panel.get_by_role("region", name="Previous version", exact=True)
-    expect(previous_version.get_by_role("listitem")).to_have_count(2)
-    expect(previous_version).not_to_contain_text("progress-old-1")
-    expect(panel.get_by_title("Time since the restart started")).to_be_visible()
-    expect(
-        panel.get_by_role("button", name=re.compile(r"^Deploy\s*,"))
-    ).to_contain_text("0/2 ready")
-    replicas = page.get_by_role("region", name="Metrics", exact=True)
-    expect(replicas).to_contain_text("0/2 ready")
     assert not errors, errors
     context.close()
 
@@ -828,10 +495,6 @@ jsonb_build_object('region','us-ca-1'));""",
     assert not errors, errors
     context.close()
     # A mounted failure preview must follow a newer problem from the deployment watch.
-    sql(
-        state,
-        f"DELETE FROM deployment_rollouts WHERE deployment_id='{p['current']}' AND revision > 2;",
-    )
     first_failure = int(time.time() * 1000)
     phase("deploying", "restarting", problem_since=first_failure)
     context, page, errors = open_page(browser, state=state)
@@ -889,5 +552,5 @@ jsonb_build_object('region','us-ca-1'));""",
     context.close()
     browser.close()
 print(
-    "Deployment progress phases, replica watches, logs, rollback, reduced motion, restarts and cancel rollback passed"
+    "PASS: real deployment watches, build-event association, cluster outages, cancellation and failure-window refresh"
 )
