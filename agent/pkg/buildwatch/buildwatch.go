@@ -25,7 +25,6 @@ import (
 )
 
 const (
-	inventoryPageSize = 500
 	namePrefix        = "build-"
 	maxMessageLength  = 4000
 	truncatedPrefix   = "..."
@@ -245,9 +244,9 @@ func (w *Watcher) remove(ctx context.Context, buildID string) error {
 	return nil
 }
 
-func (w *Watcher) list(ctx context.Context) ([]locoControllerV1.Build, error) {
+func (w *Watcher) list(ctx context.Context, reader client.Reader) ([]locoControllerV1.Build, error) {
 	var builds locoControllerV1.BuildList
-	if err := w.reader.List(ctx, &builds, client.InNamespace(w.namespace)); err != nil {
+	if err := reader.List(ctx, &builds, client.InNamespace(w.namespace)); err != nil {
 		return nil, fmt.Errorf("failed to list Builds: %w", err)
 	}
 	return builds.Items, nil
@@ -256,30 +255,23 @@ func (w *Watcher) list(ctx context.Context) ([]locoControllerV1.Build, error) {
 func (w *Watcher) inventory(ctx context.Context) ([]*agentv1.InventoryBuild, error) {
 	ctx, cancel := context.WithTimeout(ctx, w.inventoryTimeout)
 	defer cancel()
-	entries := make([]*agentv1.InventoryBuild, 0)
-	var next string
-	for {
-		var builds locoControllerV1.BuildList
-		if err := w.client.List(ctx, &builds, client.InNamespace(w.namespace),
-			client.Limit(inventoryPageSize), client.Continue(next)); err != nil {
-			return nil, fmt.Errorf("failed to list Builds for inventory: %w", err)
-		}
-		for i := range builds.Items {
-			build := &builds.Items[i]
-			if !ownedBuild(build) {
-				continue
-			}
-			phase := apiPhase(build.Status.Phase)
-			if phase == agentv1.BuildPhase_BUILD_PHASE_UNSPECIFIED {
-				phase = agentv1.BuildPhase_BUILD_PHASE_PENDING
-			}
-			entries = append(entries, &agentv1.InventoryBuild{BuildId: build.Spec.BuildID, Phase: phase})
-		}
-		next = builds.Continue
-		if next == "" {
-			return entries, nil
-		}
+	builds, err := w.list(ctx, w.client)
+	if err != nil {
+		return nil, err
 	}
+	entries := make([]*agentv1.InventoryBuild, 0, len(builds))
+	for i := range builds {
+		build := &builds[i]
+		if !ownedBuild(build) {
+			continue
+		}
+		phase := apiPhase(build.Status.Phase)
+		if phase == agentv1.BuildPhase_BUILD_PHASE_UNSPECIFIED {
+			phase = agentv1.BuildPhase_BUILD_PHASE_PENDING
+		}
+		entries = append(entries, &agentv1.InventoryBuild{BuildId: build.Spec.BuildID, Phase: phase})
+	}
+	return entries, nil
 }
 
 // WithInventory calls fn with the inventory while no status is forwarded, so the API never
@@ -367,7 +359,7 @@ func (w *Watcher) forget(build *locoControllerV1.Build) {
 }
 
 func (w *Watcher) collect(ctx context.Context) error {
-	builds, err := w.list(ctx)
+	builds, err := w.list(ctx, w.reader)
 	if err != nil {
 		return err
 	}
