@@ -152,13 +152,13 @@ test("the command trigger works with a closed sidebar and on a phone, restores f
 });
 
 test("mode radios and nested commands support keyboard navigation and preserve typed searches", async () => {
+	localStorage.setItem("loco:mode:v1", "light");
 	await setup();
 	await page.getByRole("button").filter({ hasText: "Olivia Owner" }).click();
 	const mode = page.getByRole("radiogroup", { name: "Mode", exact: true });
 	const light = mode.getByRole("radio", { name: "Light", exact: true });
 	const dark = mode.getByRole("radio", { name: "Dark", exact: true });
 	const system = mode.getByRole("radio", { name: "System", exact: true });
-	await light.click();
 	await expect.element(light).toHaveAttribute("aria-checked", "true");
 	await dark.click();
 	await expect.element(dark).toHaveAttribute("aria-checked", "true");
