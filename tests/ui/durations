@@ -13,7 +13,7 @@
 7 org_access_ui
 13 resource_placement_ui
 22 resource_ui
-12 tables_ui
+12 shell_tables_ui
 37 settings_data_ui
 27 webhooks_ui
 10 deployments_cron_ui

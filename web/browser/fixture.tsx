@@ -119,7 +119,8 @@ export class FakeApi {
 	}
 }
 
-afterEach(() => {
+afterEach(async () => {
+	await cleanup();
 	localStorage.clear();
 	sessionStorage.clear();
 	history.replaceState(null, "", location.pathname);
@@ -145,8 +146,7 @@ export async function renderApp(
 ) {
 	const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 	shareRecentAnswers(queryClient);
-	onTestFinished(async () => {
-		await cleanup();
+	onTestFinished(() => {
 		api.releaseAll();
 		queryClient.clear();
 	});
