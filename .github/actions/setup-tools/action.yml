@@ -65,7 +65,8 @@ runs:
         digest.update(json.dumps([tools, config["settings"]], sort_keys=True).encode())
         digest.update(open(".github/actions/setup-tools/action.yml", "rb").read())
         print("hash=" + digest.hexdigest())
-        print("cache-key=mise-${{ runner.os }}-${{ runner.arch }}-" + digest.hexdigest())
+        image = os.environ.get("ImageOS", "${{ runner.os }}")
+        print("cache-key=mise-" + image + "-${{ runner.arch }}-" + digest.hexdigest())
         ' >> "$GITHUB_OUTPUT"
 
     - id: mise
