@@ -108,8 +108,6 @@ func TestSyncReceivesPendingWorkWhileSendingItsInitialInventory(t *testing.T) {
 		t.Logf("received all %d placements while the server sent 8 MiB of pending work", got)
 	case <-done:
 		t.Fatalf("sync ended before completing inventory: %v", syncErr)
-	case <-ctx.Done():
-		t.Fatal(ctx.Err())
 	}
 }
 
