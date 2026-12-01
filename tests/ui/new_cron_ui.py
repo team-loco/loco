@@ -91,7 +91,7 @@ with session(out) as browser:
     dialog.get_by_role("textbox", name="Name", exact=True).fill(name)
     schedule = dialog.get_by_role("textbox", name="Schedule", exact=True)
     schedule.fill("0 3 * * *")
-    expect(dialog.get_by_text("Every day at 03:00", exact=True)).to_be_visible()
+    expect(dialog.get_by_text("At 03:00", exact=True)).to_be_visible()
 
     warning = dialog.get_by_text(
         "so it must be safe to run more than once", exact=False
@@ -124,7 +124,7 @@ with session(out) as browser:
     assert sql(state, f"SELECT type FROM resources WHERE id='{resource}';") == "cron"
     expect(page.get_by_role("heading", level=1)).to_have_text(name)
     expect(page.get_by_role("button", name="Run now", exact=True)).to_be_visible()
-    expect(page.get_by_text("Every day at 03:00", exact=True)).to_be_visible()
+    expect(page.get_by_text("At 03:00", exact=True)).to_be_visible()
     expect(page.get_by_text("Cron", exact=True)).to_be_visible()
     # A missed run shows inline among the runs with the run that was still going.
     missed_row = page.get_by_role("row").filter(has_text="Missed")
@@ -159,9 +159,7 @@ with session(out) as browser:
     page.goto(base + "?env=production")
     crons = page.get_by_role("table", name="Crons")
     expect(crons.get_by_role("row").filter(has_text=name)).to_be_visible()
-    expect(
-        crons.get_by_role("row").filter(has_text="Every day at 03:00")
-    ).to_be_visible()
+    expect(crons.get_by_role("row").filter(has_text="At 03:00")).to_be_visible()
     page.goto(base + "/resources?env=production&q=" + name)
     expect(
         page.get_by_role("row").filter(has_text=name).get_by_text("Cron", exact=True)

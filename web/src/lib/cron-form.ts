@@ -1,7 +1,6 @@
 import type { MessageInitShape } from "@bufbuild/protobuf";
 import type { BuildSourceSchema } from "@gen/loco/deployment/v1/deployment_pb";
 
-import { scheduleError } from "@/lib/cron";
 import { commandEntries, envVars, type EnvRow } from "@/lib/new-resource";
 
 /** The cron fields a form edits, as typed. */
@@ -32,12 +31,11 @@ function wholeNumberError(text: string, min: number, max: number, label: string)
 	return n >= min && n <= max ? null : `${label} is between ${min.toString()} and ${max.toString()}.`;
 }
 
-export type CronSettingsErrors = Partial<Record<"schedule" | "regions" | "retries" | "timeoutSeconds", string>>;
+export type CronSettingsErrors = Partial<Record<"regions" | "retries" | "timeoutSeconds", string>>;
 
 export function cronSettingsErrors(settings: CronSettings, limits: CronLimits): CronSettingsErrors {
 	const errors: CronSettingsErrors = {};
 	const entries: [keyof CronSettingsErrors, string | null][] = [
-		["schedule", scheduleError(settings.schedule)],
 		["regions", settings.regions.length === 0 ? "Choose at least one region." : null],
 		["retries", wholeNumberError(settings.retries, 0, limits.maxRetries, "Retries")],
 		["timeoutSeconds", wholeNumberError(settings.timeoutSeconds, 1, limits.maxTimeoutSeconds, "Time limit")],

@@ -9,7 +9,17 @@ import {
 	CronRunStatsSchema,
 } from "@gen/loco/deployment/v1/cron_pb";
 
-import { bucketMarks, countNotes, durationAxis, durationNote, runKind, runStats, type RunMark } from "./chart";
+import {
+	bucketMarks,
+	chartSlots,
+	countNotes,
+	durationAxis,
+	durationNote,
+	runKind,
+	runStats,
+	timeTicks,
+	type RunMark,
+} from "./chart";
 
 const START = Date.UTC(2026, 0, 14, 12, 0);
 const HOUR = 3_600_000;
@@ -55,6 +65,7 @@ describe("bucketMarks", () => {
 describe("durationNote", () => {
 	const mark = (counts: object): RunMark => ({
 		id: "r1",
+		index: 0,
 		atMs: START,
 		runAtMs: START,
 		durationMs: 42_000,
@@ -107,23 +118,35 @@ describe("durationAxis", () => {
 	});
 });
 
-describe("bar height", () => {
-	test("a 3s run stands at 60% of a 5s axis", () => {
-		const bucket = (seconds: number) =>
-			create(CronRunBucketSchema, {
-				index: 0,
-				counts: create(CronRunCountsSchema, { succeeded: 1 }),
-				medianDuration: { seconds: BigInt(seconds), nanos: 0 },
-				longestDuration: { seconds: BigInt(seconds), nanos: 0 },
-				worstRun: create(CronRunSchema, {
-					id: "r",
-					outcome: CronRunOutcome.SUCCEEDED,
-					startedAt: timestampFromMs(START),
-				}),
-			});
-		const marks = bucketMarks([bucket(3), bucket(5)], 24, START, 24 * HOUR);
-		const axis = durationAxis(Math.max(...marks.map((m) => m.durationMs)));
-		expect(axis.maxMs).toBe(5000);
-		expect((marks[0]?.durationMs ?? 0) / axis.maxMs).toBeCloseTo(0.6);
+describe("chartSlots", () => {
+	const mark = (index: number, kind: RunMark["kind"], durationMs: number): RunMark => ({
+		id: `r${index.toString()}`,
+		index,
+		atMs: START,
+		runAtMs: START,
+		durationMs,
+		longestMs: durationMs,
+		kind,
+		counts: create(CronRunCountsSchema, { succeeded: 1 }),
+	});
+
+	test("gives every bucket a column and puts each bar in its own", () => {
+		const slots = chartSlots([mark(2, "ok", 3000)], 4, 5000);
+		expect(slots.map((s) => s.mark?.id)).toEqual([undefined, undefined, "r2", undefined]);
+		expect(slots[2]?.barMs).toBe(3000);
+		expect(slots[0]?.barMs).toBeUndefined();
+	});
+
+	test("draws a missed run as a short stub", () => {
+		expect(chartSlots([mark(0, "missed", 0)], 1, 100_000)[0]?.barMs).toBe(3000);
+	});
+});
+
+describe("timeTicks", () => {
+	test("labels whole four-hour steps of a day, each in the bucket it falls in", () => {
+		const now = Date.UTC(2026, 0, 14, 13, 0);
+		const ticks = timeTicks(now, "24h");
+		expect(ticks.map((t) => new Date(t.atMs).getUTCHours())).toEqual([16, 20, 0, 4, 8, 12]);
+		expect(ticks.map((t) => t.index)).toEqual([12, 28, 44, 60, 76, 92]);
 	});
 });

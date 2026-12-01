@@ -34,13 +34,14 @@ export const MARK_LABEL: Record<MarkKind, string> = {
 	active: "Running",
 };
 
+/** The colour of a mark as a CSS variable: `bg-(--mark)` paints it, `fill-(--mark)` fills a chart bar. */
 export const MARK_CLASS: Record<MarkKind, string> = {
-	ok: "bg-[color-mix(in_oklch,var(--ok)_72%,var(--bg))]",
-	retry: "bg-warn",
-	fail: "bg-err",
-	missed: "bg-[color-mix(in_oklch,var(--fg)_22%,var(--bg))]",
-	stopped: "bg-[color-mix(in_oklch,var(--fg)_22%,var(--bg))]",
-	active: "bg-info",
+	ok: "[--mark:color-mix(in_oklch,var(--ok)_72%,var(--bg))] bg-(--mark)",
+	retry: "[--mark:var(--color-warn)] bg-(--mark)",
+	fail: "[--mark:var(--color-err)] bg-(--mark)",
+	missed: "[--mark:color-mix(in_oklch,var(--fg)_22%,var(--bg))] bg-(--mark)",
+	stopped: "[--mark:color-mix(in_oklch,var(--fg)_22%,var(--bg))] bg-(--mark)",
+	active: "[--mark:var(--color-info)] bg-(--mark)",
 };
 
 export function runKind(run: CronRun): MarkKind {
@@ -70,6 +71,8 @@ export function runAtMs(run: CronRun): number {
 export interface RunMark {
 	/** The run a click opens. */
 	id: string;
+	/** The bucket's place among the window's equal slices. */
+	index: number;
 	/** Where the bar sits: the middle of its slice of the window. */
 	atMs: number;
 	/** When the bar's run began, for tooltips; for a bar of several runs, the worst one's. */
@@ -101,6 +104,7 @@ export function bucketMarks(
 		return [
 			{
 				id: run.id,
+				index: bucket.index,
 				atMs: startMs + ((bucket.index + 0.5) / bucketCount) * windowMs,
 				runAtMs: runAtMs(run),
 				durationMs: durationToMs(bucket.medianDuration),
@@ -171,17 +175,38 @@ export function durationAxis(maxMs: number): { ticks: number[]; maxMs: number } 
 
 const TICK_STEP_MS: Record<RangeValue, number> = { "24h": 4 * HOUR_MS, "7d": DAY_MS, "30d": 5 * DAY_MS };
 
-/** Where the time axis is labelled: whole steps inside the range, away from both edges. */
-export function timeTicks(nowMs: number, range: RangeValue): { atMs: number; at: number }[] {
+/** Where the time axis is labelled: whole steps inside the range, away from both edges, as the bucket each falls in. */
+export function timeTicks(nowMs: number, range: RangeValue): { atMs: number; index: number }[] {
 	const rangeMs = RANGES.find((r) => r.value === range)?.ms ?? DAY_MS;
 	const step = TICK_STEP_MS[range];
 	const from = nowMs - rangeMs;
-	const ticks: { atMs: number; at: number }[] = [];
+	const ticks: { atMs: number; index: number }[] = [];
 	for (let t = Math.ceil(from / step) * step; t <= nowMs; t += step) {
 		const at = (t - from) / rangeMs;
-		if (at > 0.04 && at < 0.96) ticks.push({ atMs: t, at });
+		if (at > 0.04 && at < 0.96) ticks.push({ atMs: t, index: Math.floor(at * BUCKETS[range]) });
 	}
 	return ticks;
+}
+
+/** One column of the runs chart: a bucket of the window with the bar its runs draw, if any. */
+export interface ChartSlot {
+	index: number;
+	mark: RunMark | undefined;
+	/** The bar's height in milliseconds; a missed run has no duration and draws a short stub. */
+	barMs: number | undefined;
+}
+
+const MISSED_STUB_SHARE = 0.03;
+
+/** Every bucket of the window as a column, in order, so each bar keeps its place and width. */
+export function chartSlots(marks: readonly RunMark[], bucketCount: number, axisMaxMs: number): ChartSlot[] {
+	const byIndex = new Map(marks.map((m) => [m.index, m]));
+	return Array.from({ length: bucketCount }, (_, index) => {
+		const mark = byIndex.get(index);
+		const barMs =
+			mark === undefined ? undefined : mark.kind === "missed" ? axisMaxMs * MISSED_STUB_SHARE : mark.durationMs;
+		return { index, mark, barMs };
+	});
 }
 
 /** A tick label such as "30s", "5m" or "2h". */

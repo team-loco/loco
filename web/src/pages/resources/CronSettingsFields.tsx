@@ -147,7 +147,7 @@ export function CronSettingsFields({
 	onChange,
 }: FieldsProps & { regions: readonly RegionInfo[]; envName: string; sizes: SizeOptions }) {
 	const zoneListId = useId();
-	const words = errors.schedule === undefined ? describeSchedule(value.schedule) : "";
+	const words = describeSchedule(value.schedule);
 	return (
 		<div className="flex flex-col gap-6">
 			<DrawerSection title="Schedule">
@@ -157,7 +157,6 @@ export function CronSettingsFields({
 						hint={
 							words === value.schedule.trim() ? "Five fields: minute, hour, day of month, month, day of week." : words
 						}
-						error={errors.schedule}
 					>
 						<Input
 							value={value.schedule}
@@ -166,7 +165,6 @@ export function CronSettingsFields({
 							autoComplete="off"
 							spellCheck={false}
 							disabled={disabled}
-							aria-invalid={errors.schedule !== undefined}
 							onChange={(e) => {
 								onChange({ schedule: e.target.value });
 							}}

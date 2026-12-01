@@ -316,7 +316,6 @@ export function CronSettingsView({
 						<CronScheduleEditor
 							key={generation}
 							value={form}
-							errors={errors}
 							disabled={disabled}
 							saved={base}
 							nextMs={nextMs}
