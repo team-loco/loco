@@ -25,6 +25,8 @@ import { createDeployments, currentSources, toastRedeploying, type DeploymentSou
 import type { EnvResource } from "./useDashboardData";
 import { withCode } from "@/components/design/InlineCode";
 
+let restartOpened = false;
+
 interface Rollback {
 	target: Deployment;
 	current: Deployment | undefined;
@@ -139,6 +141,8 @@ export function DashboardRowMenu({
 					disabled={!canWrite || last === undefined || rollingOut || deploy.isPending}
 					title={canWrite ? undefined : NEEDS_WRITE}
 					onClick={() => {
+						if (restartOpened) return;
+						restartOpened = true;
 						setRestarting(
 							currentSources(buildRegions(resource, [], item.environmentId, item.environment, item.deployments)),
 						);
