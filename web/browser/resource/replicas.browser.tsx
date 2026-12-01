@@ -102,11 +102,9 @@ test("replica popovers show identity, state, restarts and usage, close and link 
 	await userEvent.keyboard("{Escape}");
 	await expect.element(popover()).not.toBeInTheDocument();
 	for (const region of [WEST, EAST])
-		for (const metricName of ["k8s.pod.cpu.usage", "k8s.pod.memory.working_set"]) {
+		for (const metricName of ["k8s.pod.cpu.limit.utilization", "k8s.pod.memory.limit.utilization"]) {
 			expect(api.requests(ObservabilityService, "queryMetrics")).toEqual(
-				expect.arrayContaining([
-					expect.objectContaining({ region, resourceIds: ["res-1"], metricName, byPod: true, shareOfLimit: true }),
-				]),
+				expect.arrayContaining([expect.objectContaining({ region, resourceIds: ["res-1"], metricName, byPod: true })]),
 			);
 		}
 });
