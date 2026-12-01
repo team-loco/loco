@@ -57,6 +57,27 @@ var _ = Describe("Application whose new revision misses its deploy timeout", fun
 		}
 	})
 
+	It("stops a config error at the deploy deadline with its detail", func() {
+		app := deadlineApp("deadline-config", 1)
+		Expect(k8sClient.Create(ctx, app)).To(Succeed())
+		reconcileStuckApp(r, app)
+		pod := createReplica(app, "deadline-config-replica")
+		setWaiting(pod, reasonCreateContainerConfigError, kubeletConfigMessage)
+		reconcileStuckApp(r, app)
+		Expect(app.Status.Rollout.Stopped).To(BeNil())
+		problem := app.Status.Rollout.Problem.Detail
+
+		passDeadline(app)
+		reconcileStuckApp(r, app)
+		stopped := app.Status.Rollout.Stopped
+		Expect(stopped).NotTo(BeNil())
+		Expect(stopped.Reason).To(Equal(locov1alpha1.ProblemDeployTimeout))
+		Expect(stopped.Detail).To(Equal("not healthy within 10 min · " + problem))
+		Expect(stopped.Detail).To(ContainSubstring(kubeletConfigMessage))
+		Expect(app.Status.Rollout.Problem.Detail).To(Equal(stopped.Detail))
+		Expect(*appDeployment(app).Spec.Replicas).To(BeZero())
+	})
+
 	It("stops an unschedulable revision at its deadline and keeps the previous one serving", func() {
 		app := deadlineApp("deadline-unschedulable", 2)
 		Expect(k8sClient.Create(ctx, app)).To(Succeed())

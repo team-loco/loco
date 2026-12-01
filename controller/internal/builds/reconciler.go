@@ -55,7 +55,6 @@ var (
 	sha256Digest    = regexp.MustCompile(`^sha256:[a-f0-9]{64}$`)
 	stuckReasons    = []string{
 		"CreateContainerError",
-		"CreateContainerConfigError",
 		"ErrImagePull",
 		"ErrImageNeverPull",
 		"ImagePullBackOff",

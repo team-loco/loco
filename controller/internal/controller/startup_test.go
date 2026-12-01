@@ -15,7 +15,7 @@ func TestStartupFailedRevision(t *testing.T) {
 		reason, detail string
 		want           loco.ProblemReason
 	}{
-		{reasonCreateContainerConfigError, "secret key missing", loco.ProblemConfigError},
+		{reasonCreateContainerConfigError, "secret key missing", ""},
 		{"InvalidImageName", "invalid reference format", loco.ProblemImagePullFailed},
 		{"ErrImagePull", "registry unavailable", ""},
 		{"ImagePullBackOff", "registry unavailable", ""},

@@ -17,7 +17,7 @@ import (
 
 const (
 	stuckWorkspace       = "ws-stuck"
-	kubeletConfigMessage = `secret "app-env" not found`
+	kubeletConfigMessage = "failed to sync secret cache: timed out waiting for the condition"
 	kubeletPullMessage   = "Back-off pulling image \"registry.example.com/app:v1\""
 	kubeletCrashMessage  = "back-off 5m0s restarting failed container"
 )
@@ -100,80 +100,55 @@ var _ = Describe("Application with replicas that cannot start", func() {
 		}
 	})
 
-	It("stops missing environment configuration until a new revision is placed", func() {
-		app := isolationTestApplication(stuckWorkspace, "config-recovery")
-		app.Spec.ServiceSpec.Routing = nil
-		app.Annotations = map[string]string{locov1alpha1.KeyPlacementRevision: "2"}
+	It("keeps a config error retryable before the deploy deadline", func() {
+		app := deadlineApp("config-recovery", 1)
 		Expect(k8sClient.Create(ctx, app)).To(Succeed())
 		reconcileStuckApp(r, app)
-		Expect(app.Status.Rollout.Available).To(BeFalse())
-
 		pod := createReplica(app, "config-recovery-replica")
 		setWaiting(pod, reasonCreateContainerConfigError, kubeletConfigMessage)
 		reconcileStuckApp(r, app)
 
+		Expect(app.Status.Rollout.Stopped).To(BeNil())
 		Expect(app.Status.Rollout.Problem).NotTo(BeNil())
 		Expect(app.Status.Rollout.Problem.Reason).To(Equal(locov1alpha1.ProblemConfigError))
 		Expect(app.Status.Rollout.Problem.Detail).To(ContainSubstring(kubeletConfigMessage))
-		Expect(app.Status.Rollout.Stopped).NotTo(BeNil())
-		Expect(app.Status.Rollout.Stopped.Reason).To(Equal(locov1alpha1.ProblemConfigError))
-		Expect(app.Status.Rollout.Stopped.Replica).To(Equal(pod.Name))
-		Expect(app.Status.Rollout.Stopped.Restarts).To(BeZero())
-		Expect(*appDeployment(app).Spec.Replicas).To(BeZero())
 		Expect(app.Status.Rollout.Deadline.At.After(time.Now())).To(BeTrue())
+		Expect(*appDeployment(app).Spec.Replicas).To(Equal(int32(1)))
 
-		started := metav1.Now()
-		running := &corev1.ContainerStateRunning{StartedAt: started}
-		state := corev1.ContainerState{Running: running}
-		setContainerState(pod, corev1.PodRunning, state)
-		reconcileStuckApp(r, app)
-
-		Expect(app.Status.Rollout.Available).To(BeFalse())
-		Expect(app.Status.Rollout.Stopped).NotTo(BeNil())
-		Expect(*appDeployment(app).Spec.Replicas).To(BeZero())
-
-		app.Annotations[locov1alpha1.KeyPlacementRevision] = "3"
-		Expect(k8sClient.Update(ctx, app)).To(Succeed())
+		setContainerState(pod, corev1.PodRunning, corev1.ContainerState{
+			Running: &corev1.ContainerStateRunning{StartedAt: metav1.Now()},
+		})
 		reconcileStuckApp(r, app)
 		Expect(app.Status.Rollout.Stopped).To(BeNil())
 		Expect(app.Status.Rollout.Problem).To(BeNil())
-		Expect(*appDeployment(app).Spec.Replicas).To(Equal(int32(1)))
 	})
 
-	It("stops invalid configuration and image names while preserving the previous version", func() {
-		for _, tc := range []struct {
-			name, reason string
-			want         locov1alpha1.ProblemReason
-		}{
-			{"config", reasonCreateContainerConfigError, locov1alpha1.ProblemConfigError},
-			{"invalid-image", reasonInvalidImageName, locov1alpha1.ProblemImagePullFailed},
-		} {
-			app := isolationTestApplication(stuckWorkspace, tc.name)
-			app.Spec.ServiceSpec.Routing = nil
-			app.Spec.ServiceSpec.RestartPolicy = locov1alpha1.RestartPolicySpec{Mode: locov1alpha1.RestartAlways}
-			app.Annotations = map[string]string{locov1alpha1.KeyPlacementRevision: "2"}
-			Expect(k8sClient.Create(ctx, app)).To(Succeed())
-			reconcileStuckApp(r, app)
-			previous := createReplicaSet(app, tc.name+"-previous", "1", 1)
-			stale := createReplicaAt(app, tc.name+"-stale", testImage, "1")
-			setWaiting(stale, tc.reason, "stale failure")
-			reconcileStuckApp(r, app)
-			Expect(app.Status.Rollout.Stopped).To(BeNil())
-			current := createReplicaSet(app, tc.name+"-current", "2", 1)
-			pod := createReplica(app, tc.name+"-replica")
-			setWaiting(pod, tc.reason, "invalid startup configuration")
-			reconcileStuckApp(r, app)
-			Expect(app.Status.Rollout.Stopped).NotTo(BeNil())
-			Expect(app.Status.Rollout.Stopped.Reason).To(Equal(tc.want))
-			Expect(app.Status.Rollout.Stopped.Rollout).To(BeTrue())
-			Expect(appDeployment(app).Spec.Paused).To(BeTrue())
-			Expect(replicaSetReplicas(current)).To(BeZero())
-			Expect(replicaSetReplicas(previous)).To(Equal(int32(1)))
-			Expect(k8sClient.Delete(ctx, pod)).To(Succeed())
-			reconcileStuckApp(r, app)
-			Expect(app.Status.Rollout.Problem.Detail).To(ContainSubstring("invalid startup configuration"))
-			Expect(replicaSetReplicas(current)).To(BeZero())
-		}
+	It("stops invalid image names while preserving the previous version", func() {
+		app := isolationTestApplication(stuckWorkspace, "invalid-image")
+		app.Spec.ServiceSpec.Routing = nil
+		app.Spec.ServiceSpec.RestartPolicy = locov1alpha1.RestartPolicySpec{Mode: locov1alpha1.RestartAlways}
+		app.Annotations = map[string]string{locov1alpha1.KeyPlacementRevision: "2"}
+		Expect(k8sClient.Create(ctx, app)).To(Succeed())
+		reconcileStuckApp(r, app)
+		previous := createReplicaSet(app, "invalid-image-previous", "1", 1)
+		stale := createReplicaAt(app, "invalid-image-stale", testImage, "1")
+		setWaiting(stale, reasonInvalidImageName, "stale failure")
+		reconcileStuckApp(r, app)
+		Expect(app.Status.Rollout.Stopped).To(BeNil())
+		current := createReplicaSet(app, "invalid-image-current", "2", 1)
+		pod := createReplica(app, "invalid-image-replica")
+		setWaiting(pod, reasonInvalidImageName, "invalid startup configuration")
+		reconcileStuckApp(r, app)
+		Expect(app.Status.Rollout.Stopped).NotTo(BeNil())
+		Expect(app.Status.Rollout.Stopped.Reason).To(Equal(locov1alpha1.ProblemImagePullFailed))
+		Expect(app.Status.Rollout.Stopped.Rollout).To(BeTrue())
+		Expect(appDeployment(app).Spec.Paused).To(BeTrue())
+		Expect(replicaSetReplicas(current)).To(BeZero())
+		Expect(replicaSetReplicas(previous)).To(Equal(int32(1)))
+		Expect(k8sClient.Delete(ctx, pod)).To(Succeed())
+		reconcileStuckApp(r, app)
+		Expect(app.Status.Rollout.Problem.Detail).To(ContainSubstring("invalid startup configuration"))
+		Expect(replicaSetReplicas(current)).To(BeZero())
 	})
 
 	It("reports image pull problems for the current revision", func() {

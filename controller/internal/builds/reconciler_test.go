@@ -525,6 +525,26 @@ var _ = Describe("Build reconcile", Ordered, func() {
 		Expect(deadline.Status.Message).To(Equal("build did not finish within 30m0s"))
 	})
 
+	It("keeps the job while kubelet retries container configuration", func() {
+		r := testReconciler()
+		build := testBuild("config-cache")
+		Expect(k8sClient.Create(ctx, build)).To(Succeed())
+		reconcileBuild(r, build)
+		job := buildJobFor(build)
+		pod := createBuildPod(job, corev1.PodStatus{
+			Phase:                 corev1.PodPending,
+			InitContainerStatuses: []corev1.ContainerStatus{waiting(buildContainerBuild, "CreateContainerConfigError")},
+		})
+		reconcileBuild(r, build)
+		Expect(build.Finished()).To(BeFalse())
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(job), job)).To(Succeed())
+		Expect(job.DeletionTimestamp).To(BeNil())
+		pod.Status.InitContainerStatuses = []corev1.ContainerStatus{terminated(buildContainerBuild, 0, "")}
+		Expect(k8sClient.Status().Update(ctx, pod)).To(Succeed())
+		reconcileBuild(r, build)
+		Expect(build.Finished()).To(BeFalse())
+	})
+
 	It("fails promptly and removes the job when a step cannot start", func() {
 		r := testReconciler()
 		build := testBuild("stuck")
