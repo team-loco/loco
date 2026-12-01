@@ -275,7 +275,10 @@ func TestADelayedBuildReportKeepsWhenTheBuildFinished(t *testing.T) {
 	f := newBuildFixture(t)
 	session, _ := f.dispatchSession()
 	id := f.queued(t)
-	finished := time.Now().Add(-time.Hour).UTC().Truncate(time.Microsecond)
+	var finished time.Time
+	if err := f.pool.QueryRow(t.Context(), "SELECT NOW() - INTERVAL '1 hour'").Scan(&finished); err != nil {
+		t.Fatal(err)
+	}
 	failed := buildStatus(id, agentv1.BuildPhase_BUILD_PHASE_FAILED)
 	failed.FinishedAt = timestamppb.New(finished)
 	if err := session.handleBuildStatus(f.ctx, failed); err != nil {
