@@ -23,11 +23,16 @@ OTLP_ROOTS = {
 }
 
 
-@pytest.mark.parametrize("gateway", [False, True], ids=["dependency", "gateway"])
+@pytest.mark.parametrize("sender_kind", ["dependency", "gateway", "self-named"])
 def test_ownership_uses_the_connected_pod_or_gateway_route_namespace(
-    worker_relays, tmp_path, gateway
+    worker_relays, tmp_path, sender_kind
 ):
-    """Exercise real pod association and namespace lookup, including an unmatched sender."""
+    """Exercise real pod association and namespace lookup, including an unmatched sender.
+
+    A self-named sender is an app pod that names itself loco-gateway: it gets the mark and loses
+    its k8s.* attributes, but its records stay in its own namespace's workspace.
+    """
+    gateway = sender_kind == "gateway"
     name = f"loco-namespace-tenancy-{uuid.uuid4().hex}"
     sender = f"{name}-sender"
     namespace = "loco-ws-environment-a"
@@ -136,7 +141,11 @@ def test_ownership_uses_the_connected_pod_or_gateway_route_namespace(
                 resource = {
                     "attributes": attributes(
                         {
-                            "service.name": "loco-gateway" if gateway else "dependency",
+                            "service.name": (
+                                "dependency"
+                                if sender_kind == "dependency"
+                                else "loco-gateway"
+                            ),
                             "k8s.namespace.name": namespace,
                             "k8s.pod.name": "forged-pod",
                             "loco.organization.id": "forged-org",
@@ -207,6 +216,13 @@ def test_ownership_uses_the_connected_pod_or_gateway_route_namespace(
             ), (signal, attrs)
             if gateway:
                 assert attrs[0]["loco.resource.id"] == "resource-a", signal
+                assert attrs[0]["loco.platform.component"] == "loco-gateway", signal
+                assert not [key for key in attrs[0] if key.startswith("k8s.")], (
+                    signal,
+                    attrs,
+                )
+            elif sender_kind == "self-named":
+                assert "loco.resource.id" not in attrs[0], signal
                 assert attrs[0]["loco.platform.component"] == "loco-gateway", signal
                 assert not [key for key in attrs[0] if key.startswith("k8s.")], (
                     signal,

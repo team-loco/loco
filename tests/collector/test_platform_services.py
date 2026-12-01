@@ -91,7 +91,7 @@ def test_platform_service_records_lose_loco_internals_except_metric_data_points(
         assert not INTERNAL_RECORD.keys() & record.keys(), record
 
 
-def test_other_services_keep_their_attributes_and_cannot_forge_the_mark(
+def test_other_services_keep_their_attributes_and_lose_a_mark_they_send(
     platform_records,
 ):
     _, received = platform_records
