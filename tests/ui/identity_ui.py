@@ -7,7 +7,6 @@ from pathlib import Path
 
 from harness import (
     call,
-    copied_text,
     evidence,
     expect_rpc,
     load_state,
@@ -23,12 +22,12 @@ parser = argparse.ArgumentParser(
 )
 parser.add_argument("--state")
 parser.add_argument("--keep", action="store_true")
-parser.add_argument("--out", default=str(repo / "tests/ui/out/not-found"))
+parser.add_argument("--out", default=str(repo / "tests/ui/out/identity"))
 args = parser.parse_args()
 out = Path(args.out)
 out.mkdir(parents=True, exist_ok=True)
 state = load_state(
-    args, "not-found", "tests/ui/fixtures/deployment-history/scenario.json"
+    args, "identity", "tests/ui/fixtures/deployment-history/scenario.json"
 )
 ui = state["ui_url"]
 shared = state["workspaces"]["acme/shared"]
@@ -38,18 +37,9 @@ base = f"{ui}/org/{org}/wks/{shared}"
 WORKSPACE_URL = re.compile(re.escape(base) + r"(\?env=[\w-]+)?$")
 issuer = f"{ui}/dex"
 TITLE = "Page not found"
-CONFIG = "**/loco.config.v1.ConfigService/GetConfig*"
 
 
 open_page = partial(new_page, state=state)
-
-
-def multi_tenant(route):
-    config = route.fetch()
-    route.fulfill(
-        response=config,
-        json={**config.json(), "deploymentMode": "DEPLOYMENT_MODE_MULTI_TENANT"},
-    )
 
 
 def expect_not_found(page, path):
@@ -88,7 +78,54 @@ def stub_sign_in(context, user):
     context.route("**/CompleteWebLogin", complete)
 
 
+WHOAMI = "**/loco.user.v1.UserService/WhoAmI"
+# Sets window.__interrupted once the sidebar has rendered and then leaves the page, even for a moment.
+WATCH_JS = """
+window.__interrupted = false;
+let seen = false;
+new MutationObserver(() => {
+  const up = document.querySelector('a[aria-label="Loco dashboard"]') !== null;
+  if (up) seen = true;
+  else if (seen) window.__interrupted = true;
+}).observe(document, { childList: true, subtree: true });
+"""
+FAILURES = {
+    401: '{"code":"unauthenticated","message":"expired"}',
+}
+
+
+def fail_once(context, status):
+    context.route(
+        WHOAMI,
+        lambda route: route.fulfill(
+            status=status, content_type="application/json", body=FAILURES[status]
+        ),
+        times=1,
+    )
+
+
+def refocus(page, status):
+    with expect_rpc(page, "loco.user.v1.UserService/WhoAmI", lambda body: True) as info:
+        page.evaluate(
+            "document.dispatchEvent(new Event('visibilitychange', { bubbles: true }))"
+        )
+    assert info.value.status == status
+
+
 with session(out) as browser:
+    for status in (401,):
+        context, page, errors = open_page(browser, state=state)
+        context.add_init_script(WATCH_JS)
+        page.goto(state["ui_url"] + "/dashboard")
+        expect(page.get_by_role("heading", level=1)).to_have_text("Dashboard")
+        fail_once(context, status)
+        refocus(page, status)
+        refocus(page, 200)
+        assert not page.evaluate("window.__interrupted"), status
+        expect(page.get_by_role("heading", level=1)).to_have_text("Dashboard")
+        assert not errors, errors
+        context.close()
+
     cases = []
     context, page, errors = open_page(browser, "owner")
     page.goto(ui + "/no/such/page?x=1")
@@ -106,164 +143,6 @@ with session(out) as browser:
     missing = str(uuid.uuid4())
     page.goto(base + f"/resource/{missing}")
     expect_not_found(page, f"/org/{org}/wks/{shared}/resource/{missing}")
-    palette = page.get_by_role("dialog", name="Command palette")
-    results = palette.get_by_role("listbox", name="Results")
-    query = palette.get_by_role("combobox", name="Search resources, pages and actions")
-    dashboard = page.get_by_role("link", name="Go to dashboard", exact=True)
-    dashboard.focus()
-    page.keyboard.press("ControlOrMeta+k")
-    expect(query).to_be_focused()
-    page.keyboard.press("Escape")
-    expect(palette).to_have_count(0)
-    expect(dashboard).to_be_focused()
-
-    page.goto(base + "/resources")
-    header = page.locator('[data-slot="top-bar"]')
-    sidebar = page.locator('[data-sidebar="sidebar"]')
-    top_search = header.get_by_role("button", name="Search and run commands")
-    expect(sidebar.get_by_role("button", name="Search and run commands")).to_have_count(
-        0
-    )
-    label = top_search.get_by_text("Search or jump to…")
-    expect(top_search).to_be_visible()
-    expect(label).to_be_visible()
-    page.get_by_role("button", name="Close sidebar").click()
-    expect(top_search).to_be_visible()
-    expect(label).to_be_visible()
-    header.get_by_role("button", name="Open sidebar").click()
-    expect(label).to_be_visible()
-    page.set_viewport_size(evidence.NARROW)
-    expect(top_search).to_be_visible()
-    expect(label).to_be_hidden()
-    top_search.click()
-    expect(query).to_be_focused()
-    page.keyboard.press("Escape")
-    expect(palette).to_have_count(0)
-    page.set_viewport_size(evidence.DESKTOP)
-    top_search.focus()
-    page.keyboard.press("Enter")
-    expect(query).to_be_focused()
-    page.keyboard.press("Escape")
-    expect(palette).to_have_count(0)
-    expect(top_search).to_be_focused()
-
-    top_search.click()
-    expect(query).to_be_focused()
-    for group in ("Actions", "Copy", "Go to"):
-        expect(results.get_by_role("group", name=group)).to_be_visible()
-    expect(results.get_by_role("group", name="Workspaces")).to_have_count(0)
-    for option in (
-        "New resource",
-        "New token",
-        "New webhook",
-    ):
-        expect(palette.get_by_role("option", name=option)).to_have_attribute(
-            "aria-selected", "true"
-        )
-        page.keyboard.press("ArrowDown")
-    page.keyboard.press("Home")
-    page.keyboard.press("Escape")
-    expect(palette).to_have_count(0)
-    top_search.click()
-    expect(query).to_be_focused()
-    query.fill("sibling")
-    expect(
-        results.get_by_role("group", name="Workspaces").get_by_role(
-            "option", name=re.compile(r"^Switch to sibling")
-        )
-    ).to_be_visible()
-    query.fill("api keys")
-    expect(palette.get_by_role("option", name="Tokens", exact=True)).to_have_attribute(
-        "aria-selected", "true"
-    )
-    page.keyboard.press("Enter")
-    expect(palette).to_have_count(0)
-    expect(page).to_have_url(re.compile(r"/tokens$"))
-    expect(top_search).to_be_focused()
-
-    nav_link = page.get_by_role("link", name="Resources", exact=True)
-    nav_link.focus()
-    page.keyboard.press("ControlOrMeta+k")
-    expect(query).to_be_focused()
-    page.keyboard.press("Escape")
-    expect(palette).to_have_count(0)
-    expect(nav_link).to_be_focused()
-
-    page.get_by_role("button").filter(has_text="Olivia Owner").click()
-    mode = page.get_by_role("radiogroup", name="Mode", exact=True)
-    light = mode.get_by_role("radio", name="Light", exact=True)
-    dark = mode.get_by_role("radio", name="Dark", exact=True)
-    system = mode.get_by_role("radio", name="System", exact=True)
-    expect(light).to_have_attribute("aria-checked", "true")
-
-    dark.click()
-    expect(dark).to_have_attribute("aria-checked", "true")
-    expect(page.locator("html")).to_have_class(re.compile(r"\bdark\b"))
-    dark.focus()
-    page.keyboard.press("ArrowLeft")
-    expect(light).to_be_focused()
-    expect(light).to_have_attribute("aria-checked", "true")
-    expect(page.locator("html")).not_to_have_class(re.compile(r"\bdark\b"))
-    page.keyboard.press("ArrowLeft")
-    expect(system).to_be_focused()
-    expect(system).to_have_attribute("aria-checked", "true")
-    assert page.evaluate("localStorage.getItem('loco:mode:v1')") is None
-    page.keyboard.press("Escape")
-    top_search.click()
-    query.fill("Set mode")
-    page.keyboard.press("Enter")
-    choose_mode = palette.get_by_role("combobox", name="Choose a mode")
-    expect(choose_mode).to_be_focused()
-    expect(palette.get_by_role("option", name=re.compile("^System"))).to_have_attribute(
-        "aria-selected", "true"
-    )
-    choose_mode.fill("dark")
-    page.keyboard.press("Backspace")
-    expect(choose_mode).to_have_value("dar")
-    page.keyboard.press("Escape")
-    expect(query).to_be_focused()
-    expect(query).to_have_value("")
-    query.fill("Set theme")
-    page.keyboard.press("Enter")
-    choose_theme = palette.get_by_role("combobox", name="Choose a theme")
-    expect(choose_theme).to_be_focused()
-    page.keyboard.press("Backspace")
-    expect(query).to_be_focused()
-    query.fill("Set theme")
-    page.keyboard.press("Enter")
-    palette.get_by_role("button", name="Back to all commands", exact=True).click()
-    expect(query).to_be_focused()
-    query.fill("Set mode")
-    page.keyboard.press("Enter")
-    choose_mode.fill("dark")
-    page.keyboard.press("Enter")
-    expect(palette).to_have_count(0)
-    expect(page.locator("html")).to_have_class(re.compile(r"\bdark\b"))
-    top_search.click()
-    query.fill("Keyboard shortcuts")
-    page.keyboard.press("Enter")
-    shortcuts = page.get_by_role("dialog", name="Keyboard shortcuts", exact=True)
-    expect(shortcuts).to_be_visible()
-    expect(shortcuts).to_contain_text("Search and commands")
-    page.keyboard.press("Escape")
-    expect(shortcuts).not_to_be_visible()
-    page.get_by_role("button").filter(has_text="Olivia Owner").click()
-    page.get_by_role("menuitem", name="Keyboard shortcuts", exact=True).click()
-    expect(shortcuts).to_be_visible()
-    shortcuts.get_by_role("button", name="Close", exact=True).click()
-    page.locator("body").click(position={"x": 700, "y": 500})
-    page.keyboard.press("?")
-    expect(shortcuts).to_be_visible()
-    expect(shortcuts).to_contain_text("Previous or next item, with its panel open")
-    page.keyboard.press("?")
-    expect(shortcuts).not_to_be_visible()
-    top_search.click()
-    expect(query).to_be_focused()
-    page.keyboard.press("?")
-    expect(query).to_have_value("?")
-    expect(palette).to_be_visible()
-    page.keyboard.press("Escape")
-
     page.goto(ui + "/404.html")
     expect(page.get_by_role("heading", name=TITLE, exact=True)).to_be_visible()
     expect(page.get_by_role("link", name="Loco dashboard")).to_be_visible()
@@ -349,64 +228,9 @@ with session(out) as browser:
     page.goto(ui + f"/org/{created_org}/team")
     expect(page.get_by_role("region", name="It’s just you so far")).to_be_visible()
     expect(page.get_by_role("heading", name=TITLE, exact=True)).to_have_count(0)
-    # Hold the API until the loading overlay shows, so the code below is read while the
-    # overlay fades out and must stay the only exposed status.
-    held = []
-    page.route(
-        "**/loco.*/**",
-        lambda route: held.append(route) if held is not None else route.continue_(),
-    )
-    page.goto(ui + "/cli/device?code=ABCD-EFGH")
-    expect(page.get_by_role("status")).to_be_visible()
-    pending, held = held, None
-    for route in pending:
-        route.continue_()
-    expect(
-        page.get_by_text("Check that this matches your terminal", exact=True)
-    ).to_be_visible()
-    expect(page.get_by_role("status")).to_have_text("ABCD-EFGH")
-    expect(page.get_by_role("textbox", name="Device code")).to_have_count(0)
-    page.goto(ui + "/cli/device")
-    code = page.get_by_role("textbox", name="Device code")
-    expect(code).to_be_editable()
-    code.fill("WRONG-CODE")
-    code.press("Enter")
-    expect(page.get_by_text("That code is invalid or has expired.")).to_be_visible()
-    code.fill("OTHER-CODE")
-    expect(page.get_by_text("That code is invalid or has expired.")).to_have_count(0)
     assert not errors, errors
     cases.append("owner-other-org")
     context.close()
-
-    # A workspace of the caller's own organization draws its page without waiting for the workspace lookup.
-    context, page, errors = open_page(browser, "owner")
-    held = []
-    page.route(
-        "**/loco.workspace.v1.WorkspaceService/GetWorkspace",
-        lambda route: held.append(route),
-    )
-    with page.expect_request(re.compile(r"/ListSecrets$")):
-        page.goto(base + "/secrets", wait_until="commit")
-    for route in held:
-        route.continue_()
-    context.close()
-
-    # A cold load of a page waits for nothing the page does not wait for itself: only the page's own loader shows.
-    context, page, errors = open_page(browser, "owner")
-    held = []
-    page.route(
-        "**/loco.token.v1.TokenService/GetScopes", lambda route: held.append(route)
-    )
-    with expect_rpc(page, "ListUserOrgs", lambda body: True):
-        page.goto(base + "/secrets", wait_until="commit")
-    page.evaluate(
-        "new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))"
-    )
-    expect(page.locator('[data-slot="page-loader"]')).to_have_count(0)
-    for route in held:
-        route.continue_()
-    context.close()
-
     context, page, errors = open_page(browser, "member")
     foreign = f"/org/{uuid.uuid4()}/wks/{sibling}"
     page.goto(ui + foreign)
@@ -514,73 +338,16 @@ with session(out) as browser:
     ).to_be_visible()
     assert not errors, errors
     cases.append("self-hosted-root")
-    context.close()
-
-    context, page, errors = open_page(browser, None)
-    held = []
-    context.route(CONFIG, multi_tenant)
-    context.route(CONFIG, lambda route: held.append(route), times=1)
-    page.goto(ui + "/")
-    expect(page.get_by_role("status")).to_be_visible()
-    assert held
-    expect(page).to_have_url(ui + "/")
-    expect(page.get_by_role("button", name="Onboard your agent to Loco")).to_have_count(
-        0
-    )
-    multi_tenant(held[0])
-    expect(page).to_have_url(ui + "/")
-    expect(page.get_by_role("heading", name=TITLE, exact=True)).to_have_count(0)
-    account = (
-        page.get_by_role("contentinfo").get_by_text("Account", exact=True).locator("..")
-    )
-    expect(account.get_by_role("button", name="Sign in", exact=True)).to_be_visible()
-    expect(account.get_by_role("link", name="Dashboard", exact=True)).to_have_count(0)
-    expect(
-        page.get_by_role("contentinfo").get_by_role(
-            "link", name="Dashboard", exact=True
-        )
-    ).to_have_count(0)
-    prompt = "Deploy my app to Loco: https://loco.build/skills.md"
-    assert prompt in (repo / "docs/content/reference/ai.md").read_text()
-    onboard = page.get_by_role("button", name="Onboard your agent to Loco", exact=True)
-    expect(onboard).to_have_attribute("title", "Copies: " + prompt)
-    onboard.click()
-    expect(
-        page.get_by_role("button", name="Copied. Paste it into your agent", exact=True)
-    ).to_be_visible()
-    assert copied_text(page) == prompt
-    expect(onboard).to_be_visible()
-    page.set_viewport_size(evidence.NARROW)
-    page.emulate_media(reduced_motion="reduce")
-    onboard.focus()
-    page.keyboard.press("Enter")
-    expect(
-        page.get_by_role("button", name="Copied. Paste it into your agent", exact=True)
-    ).to_be_visible()
-    assert copied_text(page) == prompt
-    expect(onboard).to_be_visible()
-    page.set_viewport_size(evidence.DESKTOP)
-
-    # Reduced motion holds the deploy demo on its last frame.
-    page.reload()
-    demo = page.locator("#product")
-    build = demo.get_by_text(re.compile(r"^Build \S+ (running|succeeded in 38s)"))
-    expect(build).to_have_count(1)
-    expect(build).to_contain_text("succeeded in 38s")
-    pods = demo.get_by_text("us-ca-1", exact=True).locator("xpath=..").locator("i")
-    pods.first.hover()
-    expect(page.locator("[data-slot=tooltip-content]")).to_contain_text("ready")
-    page.emulate_media(reduced_motion="no-preference")
 
     page.goto(ui + "/auth/callback?error=access_denied")
     expect(page).to_have_url(ui + "/login")
     expect(
         page.get_by_role("heading", name="Sign in to loco", exact=True)
     ).to_be_visible()
+
     expect(page.get_by_role("link", name="loco home", exact=True)).to_have_attribute(
         "href", "/"
     )
-    expect(page.locator("aside canvas")).to_be_visible()
 
     deep = f"/org/{org}/wks/{shared}/no-such-tab?env=production"
     stub_sign_in(context, "owner")
