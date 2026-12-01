@@ -212,7 +212,7 @@ func TestPodGroupingNeedsExactlyOneResource(t *testing.T) {
 }
 
 func TestLimitUtilizationExcludesSumPodsAndRate(t *testing.T) {
-	const cpu, memory = "k8s.pod.cpu_limit_utilization", "k8s.pod.memory_limit_utilization"
+	const cpu, memory = "k8s.pod.cpu.limit.utilization", "k8s.pod.memory.limit.utilization"
 	now := time.Now()
 	for name, tc := range map[string]struct {
 		metric, aggregation string

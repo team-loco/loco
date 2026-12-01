@@ -27,13 +27,13 @@ function infrastructureApi() {
 				case "k8s.pod.cpu.usage":
 					values = [0.15, 0.46, 0.225];
 					break;
-				case "k8s.pod.cpu_limit_utilization":
+				case "k8s.pod.cpu.limit.utilization":
 					values = [0.3, 0.92, 0.45];
 					break;
 				case "k8s.pod.memory.working_set":
 					values = [0.4, 0.6, 0.5].map((v) => v * 512 * 1024 * 1024);
 					break;
-				case "k8s.pod.memory_limit_utilization":
+				case "k8s.pod.memory.limit.utilization":
 					values = [0.4, 0.6, 0.5];
 					break;
 				case "k8s.pod.network.io":
@@ -163,9 +163,9 @@ test("infrastructure scopes six metric reads to the selected replica and shows u
 	expect(new Set(api.requests(ObservabilityService, "queryMetrics").map((req) => req.metricName))).toEqual(
 		new Set([
 			"k8s.pod.cpu.usage",
-			"k8s.pod.cpu_limit_utilization",
+			"k8s.pod.cpu.limit.utilization",
 			"k8s.pod.memory.working_set",
-			"k8s.pod.memory_limit_utilization",
+			"k8s.pod.memory.limit.utilization",
 			"k8s.pod.network.io",
 		]),
 	);

@@ -27,9 +27,9 @@ import { WindowToggle } from "./TraceEvents";
 
 const METRICS = [
 	{ metric: "k8s.pod.cpu.usage", aggregation: "avg", direction: "" },
-	{ metric: "k8s.pod.cpu_limit_utilization", aggregation: "avg", direction: "" },
+	{ metric: "k8s.pod.cpu.limit.utilization", aggregation: "avg", direction: "" },
 	{ metric: "k8s.pod.memory.working_set", aggregation: "avg", direction: "" },
-	{ metric: "k8s.pod.memory_limit_utilization", aggregation: "avg", direction: "" },
+	{ metric: "k8s.pod.memory.limit.utilization", aggregation: "avg", direction: "" },
 	{ metric: "k8s.pod.network.io", aggregation: "rate", direction: "receive" },
 	{ metric: "k8s.pod.network.io", aggregation: "rate", direction: "transmit" },
 ];

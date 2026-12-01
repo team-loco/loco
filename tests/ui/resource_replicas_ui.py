@@ -225,12 +225,12 @@ def report_scaled():
 
 
 usage = {
-    "k8s.pod.cpu_limit_utilization": {
+    "k8s.pod.cpu.limit.utilization": {
         "replicas-ui-east-a1": 0.45,
         "replicas-ui-east-b2": 0.9,
         "replicas-ui-west-c3": 0.1,
     },
-    "k8s.pod.memory_limit_utilization": {
+    "k8s.pod.memory.limit.utilization": {
         "replicas-ui-east-a1": 0.6,
         "replicas-ui-east-b2": 0.99,
         "replicas-ui-west-c3": 0.25,

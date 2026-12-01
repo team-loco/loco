@@ -242,8 +242,8 @@ func topGroupsQuery(
 // limitUtilizations maps each pod limit utilization metric to the usage metric it divides by the
 // sum of the pod's container limits.
 var limitUtilizations = map[string]struct{ usage, limit string }{
-	"k8s.pod.cpu_limit_utilization":    {"k8s.pod.cpu.usage", "k8s.container.cpu_limit"},
-	"k8s.pod.memory_limit_utilization": {"k8s.pod.memory.working_set", "k8s.container.memory_limit"},
+	"k8s.pod.cpu.limit.utilization":    {"k8s.pod.cpu.usage", "k8s.container.cpu_limit"},
+	"k8s.pod.memory.limit.utilization": {"k8s.pod.memory.working_set", "k8s.container.memory_limit"},
 }
 
 // IsLimitUtilization reports whether the metric is a pod's usage as a share of its limit.

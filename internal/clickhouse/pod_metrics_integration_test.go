@@ -154,7 +154,7 @@ func TestQueryMetricsDividesUsageByThePodLimit(t *testing.T) {
 	)
 
 	req := metricsRequest(f.start, f.end)
-	req.MetricName, req.ByPod = "k8s.pod.cpu_limit_utilization", true
+	req.MetricName, req.ByPod = "k8s.pod.cpu.limit.utilization", true
 	assertPodValues(t, f.podValues(t, req), map[string]float64{podA: 0.3, podB: 0.45})
 
 	req.ByPod, req.Aggregation = false, maxAggregation
