@@ -3,6 +3,7 @@ package interceptor
 import (
 	"context"
 	"fmt"
+	"strings"
 	"sync"
 
 	"connectrpc.com/connect/v2"
@@ -68,7 +69,7 @@ func (l *streamLimiter) Interceptor() connect.ServerInterceptor {
 			if spec.StreamType != connect.StreamTypeServer || !ok {
 				return next(ctx, spec, stream)
 			}
-			method := attribute.String(streamMethodAttr, spec.Procedure)
+			method := attribute.String(streamMethodAttr, strings.TrimPrefix(spec.Procedure, "/"))
 			if limit, err := l.acquire(ctx, principal.Entity, method); err != nil {
 				l.refusals.Add(ctx, 1, metric.WithAttributes(method, attribute.String(streamLimitAttr, limit)))
 				return err

@@ -512,6 +512,14 @@ func (cp *controlPlane) logDiagnostics(t *testing.T) {
 		ns+"get gateways,httproutes,clickhouseinstallations -o yaml",
 		ns+"logs -l app="+release+"-openbao --all-containers --tail=200",
 		ns+"logs -l app="+release+"-openbao-setup --all-containers --tail=200")
+	collectorNamespaces := []string{
+		cp.values.NodeCollector.NamespaceOverride,
+		cp.values.ClusterCollector.NamespaceOverride,
+	}
+	for _, collectors := range collectorNamespaces {
+		c.LogKubectl(t, "-n "+collectors+" get pods,events -o wide",
+			"-n "+collectors+" logs -l app.kubernetes.io/name --all-pods=true --all-containers --prefix --tail=200")
+	}
 }
 
 // persisted returns the value stored under name in the run's directory, generating and storing it

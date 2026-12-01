@@ -45,6 +45,11 @@ true
 {{- $_ := set $config "receivers" (pick $config.receivers "kubeletstats") -}}
 {{- end -}}
 {{- else -}}
+{{- $proxy := printf "%s-obs-proxy-ingest" $root.Release.Name -}}
+{{- $deployments := dict (printf "%s-api" $root.Release.Name) "loco-api" (printf "%s-ui" $root.Release.Name) "loco-ui" $proxy "loco-obs-proxy" -}}
+{{- $components := dict "k8s.deployment.name" $deployments "k8s.hpa.name" (dict $proxy "loco-obs-proxy") -}}
+{{- $_ := set $config.processors "transform/platform_component" (include "loco-control-plane.componentTransform" $components | fromYaml) -}}
+{{- $_ := set (index $config.processors "k8s_attributes/pod_uid") "filter" (dict "namespace" $root.Release.Namespace) -}}
 {{- $_ := set $config.receivers.k8s_cluster "collection_interval" $settings.collectionInterval -}}
 {{- $_ := set $config.receivers.k8s_cluster "node_conditions_to_report" $settings.nodeConditions -}}
 {{- $_ := set $config.receivers.k8s_cluster "allocatable_types_to_report" $settings.allocatableTypes -}}
@@ -105,4 +110,15 @@ true
 {{- fail (printf "platformTelemetry.collectionInterval %q must be whole seconds or minutes, such as 60s" $interval) -}}
 {{- end -}}
 {{- mul (trimSuffix "m" (trimSuffix "s" $interval) | int) (ternary 60000 1000 (hasSuffix "m" $interval)) -}}
+{{- end -}}
+
+{{/* Names the component of each Deployment and HorizontalPodAutoscaler, keyed by its name attribute, then its name. */}}
+{{- define "loco-control-plane.componentTransform" -}}
+{{- $statements := list -}}
+{{- range $attribute, $workloads := . -}}
+{{- range $workload, $component := $workloads -}}
+{{- $statements = append $statements (printf "set(attributes[\"service.name\"], %s) where attributes[%s] == %s" ($component | toJson) ($attribute | toJson) ($workload | toJson)) -}}
+{{- end -}}
+{{- end -}}
+{{- dict "error_mode" "propagate" "metric_statements" (list (dict "context" "resource" "statements" $statements)) | toYaml -}}
 {{- end -}}

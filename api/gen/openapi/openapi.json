@@ -16427,6 +16427,30 @@
         "additionalProperties": false,
         "description": "Retention is how many days ClickHouse keeps each signal's rows."
       },
+      "loco.observability.v1.AttributeIn": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "key",
+            "maxLength": 256,
+            "minLength": 1
+          },
+          "values": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 256
+            },
+            "title": "values",
+            "maxItems": 32,
+            "minItems": 1
+          }
+        },
+        "title": "AttributeIn",
+        "additionalProperties": false,
+        "description": "AttributeIn matches a data point whose attribute key holds any of values."
+      },
       "loco.observability.v1.GetTraceRequest": {
         "type": "object",
         "properties": {
@@ -16985,7 +17009,7 @@
           "aggregation": {
             "type": "string",
             "title": "aggregation",
-            "description": "Aggregation function (\"avg\", \"sum\", \"min\", \"max\", \"p50\", \"p95\", \"p99\", \"rate\").\naggregation.valid_values // aggregation must be one of: avg, sum, min, max, p50, p95, p99, rate\n"
+            "description": "Aggregation function (\"avg\", \"sum\", \"min\", \"max\", \"p50\", \"p95\", \"p99\", \"rate\"). rate is the\n per-second increase of a monotonic sum or of a histogram's observation count.\naggregation.valid_values // aggregation must be one of: avg, sum, min, max, p50, p95, p99, rate\n"
           },
           "environmentId": {
             "type": "string",
@@ -17052,6 +17076,15 @@
             "minimum": 0,
             "format": "int32",
             "description": "With group_by, keeps the top_groups groups ranked by their aggregate over the whole range and\n every region: the largest first, or the smallest for min, and for histogram percentiles the\n most observations. Every other group folds into one series per region marked rest, aggregated\n with the same function over the raw values, or summed for rate. Histogram percentiles return\n no rest series. Zero takes the API's default of 20."
+          },
+          "attributeIn": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/loco.observability.v1.AttributeIn"
+            },
+            "title": "attribute_in",
+            "maxItems": 8,
+            "description": "Keeps data points whose attribute holds one of the listed values, as attributes keeps those\n holding one value."
           }
         },
         "title": "QueryMetricsRequest",

@@ -223,8 +223,50 @@ with session(repo / "tests/ui/out/system-telemetry") as browser:
     metrics = scoped(requests, "QueryMetrics")
     assert metrics and all(m.get("installation") is True for m in metrics), metrics
     assert all(m["attributes"]["component"] == "loco-api" for m in metrics), metrics
-    # Each chart asks once for a line per pod.
-    assert all(m["groupBy"] == "METRIC_GROUP_POD" for m in metrics), metrics
+    # Each chart asks once for a line per pod; replicas and the limits, a line per cluster.
+    per_cluster = {
+        "k8s.deployment.available",
+        "k8s.container.cpu_limit",
+        "k8s.container.memory_limit",
+        "pgxpool.max_connections",
+    }
+    assert all(
+        m["groupBy"]
+        == (
+            "METRIC_GROUP_CLUSTER"
+            if m["metricName"] in per_cluster
+            else "METRIC_GROUP_POD"
+        )
+        for m in metrics
+    ), metrics
+    # Failed requests count only the server's faults.
+    assert any(
+        m["metricName"] == "rpc.server.call.duration"
+        and m["aggregation"] == "rate"
+        and m.get("attributeIn")
+        == [
+            {
+                "key": "rpc.response.status_code",
+                "values": [
+                    "UNKNOWN",
+                    "DEADLINE_EXCEEDED",
+                    "UNIMPLEMENTED",
+                    "INTERNAL",
+                    "UNAVAILABLE",
+                    "DATA_LOSS",
+                ],
+            }
+        ]
+        for m in metrics
+    ), metrics
+    # Database connections draw each pod's line and each cluster's dashed pool size.
+    connections = page.get_by_role("region", name="Database connections", exact=True)
+    expect(connections.locator(".recharts-line")).to_have_count(4)
+    expect(
+        connections.locator(
+            ".recharts-line-curve[stroke-dasharray]:not([stroke-dasharray=''])"
+        )
+    ).to_have_count(2)
     assert not any("controller" in m["metricName"] for m in metrics), metrics
 
     # Suggestions use the IDs ingestion stores, including the control plane, and selecting
@@ -276,12 +318,17 @@ with session(repo / "tests/ui/out/system-telemetry") as browser:
     page.goto(ui + "/system/metrics")
     for group in (
         "API",
+        "Observability proxy",
+        "Dashboard",
         "Application controller",
         "Build controller",
         "Worker clusters",
     ):
         expect(page.get_by_role("heading", name=group, exact=True)).to_be_visible()
     expect(page.get_by_role("region", name="Reconciles")).to_have_count(2)
+    expect(
+        page.get_by_role("region", name="Memory vs limit", exact=True)
+    ).to_have_count(5)
     expect(page.get_by_role("region", name="Node CPU in use")).to_be_visible()
     node_cpu = [
         m

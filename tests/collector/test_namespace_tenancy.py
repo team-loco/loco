@@ -1,19 +1,14 @@
 import copy
 import json
-import select
-import socket
 import subprocess
 import sys
-import threading
-import urllib.parse
 import uuid
-from collections import Counter
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
 from helpers import (
     chart_values,
     docker,
+    fake_kubernetes,
     post_otlp,
     read_output,
     run_collector,
@@ -43,10 +38,6 @@ def test_ownership_uses_the_connected_pod_or_gateway_route_namespace(
     }
     curl_image = chart_values("loco-control-plane")["openbao"]["curlImage"]
     docker("network", "create", name)
-    server = None
-    watches = Counter()
-    watch_lock = threading.Lock()
-    stop_watches = threading.Event()
     try:
         docker(
             "run",
@@ -101,107 +92,6 @@ def test_ownership_uses_the_connected_pod_or_gateway_route_namespace(
             ],
         }
 
-        class API(BaseHTTPRequestHandler):
-            def do_GET(self):
-                request = urllib.parse.urlparse(self.path)
-                items = objects.get(request.path, [])
-                metadata_only = "as=PartialObjectMetadata" in self.headers.get(
-                    "Accept", ""
-                )
-                if metadata_only:
-                    items = [
-                        {
-                            "apiVersion": "meta.k8s.io/v1",
-                            "kind": "PartialObjectMetadata",
-                            "metadata": item["metadata"],
-                        }
-                        for item in items
-                    ]
-                self.send_response(200)
-                self.send_header("Content-Type", "application/json")
-                self.end_headers()
-                if urllib.parse.parse_qs(request.query).get("watch") == ["true"]:
-                    with watch_lock:
-                        watches[request.path] += 1
-                    for item in items:
-                        self.wfile.write(
-                            json.dumps({"type": "ADDED", "object": item}).encode()
-                            + b"\n"
-                        )
-                    self.wfile.write(
-                        json.dumps(
-                            {
-                                "type": "BOOKMARK",
-                                "object": {
-                                    "apiVersion": "meta.k8s.io/v1"
-                                    if metadata_only
-                                    else "v1",
-                                    "kind": "PartialObjectMetadata"
-                                    if metadata_only
-                                    else "Pod",
-                                    "metadata": {
-                                        "resourceVersion": "1",
-                                        "annotations": {
-                                            "k8s.io/initial-events-end": "true"
-                                        },
-                                    },
-                                },
-                            }
-                        ).encode()
-                        + b"\n"
-                    )
-                    self.wfile.flush()
-                    try:
-                        while not stop_watches.wait(0.1):
-                            readable, _, _ = select.select([self.connection], [], [], 0)
-                            if readable and not self.connection.recv(
-                                1, socket.MSG_PEEK
-                            ):
-                                break
-                    finally:
-                        with watch_lock:
-                            watches[request.path] -= 1
-                else:
-                    kind = {
-                        "/api/v1/pods": "PodList",
-                        "/api/v1/namespaces": "NamespaceList",
-                    }.get(request.path, "ReplicaSetList")
-                    if metadata_only:
-                        kind = "PartialObjectMetadataList"
-                    self.wfile.write(
-                        json.dumps(
-                            {
-                                "apiVersion": "meta.k8s.io/v1"
-                                if metadata_only
-                                else "v1",
-                                "kind": kind,
-                                "metadata": {"resourceVersion": "1"},
-                                "items": items,
-                            }
-                        ).encode()
-                    )
-
-            def log_message(self, *_):
-                pass
-
-        server = ThreadingHTTPServer(("0.0.0.0", 0), API)
-        api_thread = threading.Thread(target=server.serve_forever)
-        api_thread.start()
-        kubeconfig = {
-            "apiVersion": "v1",
-            "kind": "Config",
-            "clusters": [
-                {
-                    "name": "test",
-                    "cluster": {
-                        "server": f"http://host.docker.internal:{server.server_port}"
-                    },
-                }
-            ],
-            "contexts": [{"name": "test", "context": {"cluster": "test"}}],
-            "current-context": "test",
-        }
-        (tmp_path / "kubeconfig").write_text(json.dumps(kubeconfig))
         config = copy.deepcopy(worker_relays["workload-collector"])
         for processor, settings in config["processors"].items():
             if processor.startswith("k8s_attributes/"):
@@ -224,20 +114,23 @@ def test_ownership_uses_the_connected_pod_or_gateway_route_namespace(
             if sys.platform == "linux"
             else []
         )
-        with run_collector(
-            tmp_path,
-            config,
-            "workload-collector",
-            "--network",
-            name,
-            "--memory",
-            "512m",
-            "--cpus",
-            "1",
-            *host_gateway,
-            "--env",
-            "KUBECONFIG=/data/kubeconfig",
-        ) as collector:
+        with (
+            fake_kubernetes(tmp_path, objects) as watches,
+            run_collector(
+                tmp_path,
+                config,
+                "workload-collector",
+                "--network",
+                name,
+                "--memory",
+                "512m",
+                "--cpus",
+                "1",
+                *host_gateway,
+                "--env",
+                "KUBECONFIG=/data/kubeconfig",
+            ) as collector,
+        ):
             received = {}
             for signal, (cluster_key, payload, records) in SIGNALS.items():
                 resource = {
@@ -293,9 +186,8 @@ def test_ownership_uses_the_connected_pod_or_gateway_route_namespace(
                     ),
                     2,
                 )
-            with watch_lock:
-                assert watches["/api/v1/pods"] == 2, dict(watches)
-                assert watches["/api/v1/namespaces"] == 2, dict(watches)
+            assert watches["/api/v1/pods"] == 2, dict(watches)
+            assert watches["/api/v1/namespaces"] == 2, dict(watches)
         for signal, items in received.items():
             attrs = [
                 {
@@ -329,18 +221,9 @@ def test_ownership_uses_the_connected_pod_or_gateway_route_namespace(
                 )
             ), (signal, attrs)
     finally:
-        try:
-            subprocess.run(
-                ["docker", "rm", "--force", sender],
-                check=False,
-                capture_output=True,
-            )
-            subprocess.run(
-                ["docker", "network", "rm", name], check=False, capture_output=True
-            )
-        finally:
-            if server is not None:
-                stop_watches.set()
-                server.shutdown()
-                server.server_close()
-                api_thread.join()
+        subprocess.run(
+            ["docker", "rm", "--force", sender], check=False, capture_output=True
+        )
+        subprocess.run(
+            ["docker", "network", "rm", name], check=False, capture_output=True
+        )

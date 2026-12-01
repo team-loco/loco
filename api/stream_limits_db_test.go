@@ -66,7 +66,7 @@ func TestAuthenticatedServerCapsStreamsButNotUnaryCalls(t *testing.T) {
 		StreamLimits: interceptor.StreamLimits{PerReplica: 1, PerPrincipal: 1},
 	}
 	base, authenticated, err := newRPCServers(
-		t.Context(), config, &deps{machine: machine, authorizer: authz.New(queries)}, apiMeter(nil),
+		t.Context(), config, &deps{machine: machine, authorizer: authz.New(queries)}, apiMeters(nil),
 	)
 	if err != nil {
 		t.Fatal(err)

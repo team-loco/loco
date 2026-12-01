@@ -183,7 +183,7 @@ func run() (err error) {
 	if err = migrations.Up(context.Background(), ac.Database.URL); err != nil {
 		return err
 	}
-	pool, err := db.NewPool(context.Background(), ac.Database)
+	pool, err := db.NewPool(context.Background(), ac.Database, apiMeters(meterProvider))
 	if err != nil {
 		return err
 	}
@@ -216,7 +216,7 @@ func run() (err error) {
 		return fmt.Errorf("start job queue: %w", err)
 	}
 	defer stopJobs(d.jobs)
-	baseServer, authenticatedServer, err := newRPCServers(ctx, ac, d, apiMeter(meterProvider))
+	baseServer, authenticatedServer, err := newRPCServers(ctx, ac, d, apiMeters(meterProvider))
 	if err != nil {
 		return err
 	}
@@ -553,7 +553,7 @@ func newRPCServers(
 	ctx context.Context,
 	ac *APIConfig,
 	d *deps,
-	meter metric.Meter,
+	meters metric.MeterProvider,
 ) (base, authenticated *connect.Server, err error) {
 	deadlineInterceptor := interceptor.NewDeadlineInterceptor(ctx, ac.RPCTimeout, ac.AuditSearchTimeout)
 	errorInterceptor := interceptor.NewErrorInterceptor()
@@ -561,13 +561,20 @@ func newRPCServers(
 	if err != nil {
 		return nil, nil, err
 	}
-	streamLimiter, err := interceptor.NewStreamLimiter(ac.StreamLimits, meter)
+	metricsInterceptor, err := newMetricsInterceptor(meters)
 	if err != nil {
 		return nil, nil, err
 	}
-	base = connect.NewServer(tracingInterceptor, deadlineInterceptor.Interceptor(), errorInterceptor)
+	streamLimiter, err := interceptor.NewStreamLimiter(ac.StreamLimits, meters.Meter(meterName))
+	if err != nil {
+		return nil, nil, err
+	}
+	base = connect.NewServer(
+		tracingInterceptor, metricsInterceptor, deadlineInterceptor.Interceptor(), errorInterceptor,
+	)
 	authenticated = connect.NewServer(
 		tracingInterceptor,
+		metricsInterceptor,
 		deadlineInterceptor.Interceptor(),
 		errorInterceptor,
 		interceptor.NewContextInterceptor(ac.TrustedProxyHops).Interceptor(),

@@ -3,12 +3,17 @@ package main
 import (
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"sync/atomic"
 	"testing"
 
 	"connectrpc.com/connect/v2"
 	"connectrpc.com/connect/v2/connecthttp"
 	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/metric"
+	"go.opentelemetry.io/otel/metric/noop"
+	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
+	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 	"go.opentelemetry.io/otel/trace"
@@ -102,14 +107,18 @@ type tracedAgent struct {
 	agentv1connect.UnimplementedAgentServiceHandler
 }
 
-func newTracedServer(t *testing.T) *httptest.Server {
+func newTracedServer(t *testing.T, meters metric.MeterProvider) *httptest.Server {
 	t.Helper()
 	tracingInterceptor, err := newTracingInterceptor()
 	if err != nil {
 		t.Fatal(err)
 	}
-	base := connect.NewServer(tracingInterceptor)
-	authenticated := connect.NewServer(tracingInterceptor)
+	metricsInterceptor, err := newMetricsInterceptor(meters)
+	if err != nil {
+		t.Fatal(err)
+	}
+	base := connect.NewServer(tracingInterceptor, metricsInterceptor)
+	authenticated := connect.NewServer(tracingInterceptor, metricsInterceptor)
 	configv1connect.RegisterConfigServiceHandler(base, &publicConfig{})
 	agentv1connect.RegisterAgentServiceHandler(base, &tracedAgent{})
 	mux := http.NewServeMux()
@@ -127,7 +136,7 @@ func newTracedServer(t *testing.T) *httptest.Server {
 
 func TestRPCSpanStartsItsOwnTraceAndLinksTheCaller(t *testing.T) {
 	recorder := recordGlobalSpans(t)
-	srv := newTracedServer(t)
+	srv := newTracedServer(t, noop.NewMeterProvider())
 	transport := connecthttp.NewTransport(srv.Client(), srv.URL)
 	client := configv1connect.NewConfigServiceClient(connect.NewClient(transport))
 	ctx, info := connect.NewClientContext(t.Context())
@@ -165,7 +174,7 @@ func TestRPCSpanStartsItsOwnTraceAndLinksTheCaller(t *testing.T) {
 
 func TestUntracedRoutesRecordNoSpans(t *testing.T) {
 	recorder := recordGlobalSpans(t)
-	srv := newTracedServer(t)
+	srv := newTracedServer(t, noop.NewMeterProvider())
 	for _, path := range []string{rootPath, livePath, readyPath, healthPath} {
 		req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, srv.URL+path, nil)
 		if err != nil {
@@ -221,4 +230,49 @@ func TestOutboundHTTPClientPropagatesTraceContext(t *testing.T) {
 		t.Fatal(closeErr)
 	}
 	tracingtest.AssertContinues(t, server.Traceparent(), ctx)
+}
+
+func TestOnlyUnaryRPCsRecordCallDuration(t *testing.T) {
+	reader := sdkmetric.NewManualReader()
+	srv := newTracedServer(t, sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader)))
+	transport := connecthttp.NewTransport(srv.Client(), srv.URL)
+	client := configv1connect.NewConfigServiceClient(connect.NewClient(transport))
+	if _, err := client.GetConfig(t.Context(), &configv1.GetConfigRequest{}); err != nil {
+		t.Fatal(err)
+	}
+	stream, err := agentv1connect.NewAgentServiceClient(connect.NewClient(transport)).Sync(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if closeErr := stream.CloseSend(); closeErr != nil {
+		t.Fatal(closeErr)
+	}
+	if _, recvErr := stream.Receive(); connect.CodeOf(recvErr) != connect.CodeUnimplemented {
+		t.Fatalf("sync error = %v, want the handler's unimplemented error", recvErr)
+	}
+	if closeErr := stream.Close(); closeErr != nil {
+		t.Fatal(closeErr)
+	}
+
+	var collected metricdata.ResourceMetrics
+	if err = reader.Collect(t.Context(), &collected); err != nil {
+		t.Fatal(err)
+	}
+	methods := map[string][]string{}
+	for _, scope := range collected.ScopeMetrics {
+		for _, m := range scope.Metrics {
+			histogram, ok := m.Data.(metricdata.Histogram[float64])
+			if !ok {
+				continue
+			}
+			for _, point := range histogram.DataPoints {
+				method, _ := point.Attributes.Value("rpc.method")
+				methods[m.Name] = append(methods[m.Name], method.AsString())
+			}
+		}
+	}
+	want := []string{configv1connect.ConfigServiceGetConfigProcedure[1:]}
+	if got := methods["rpc.server.call.duration"]; !slices.Equal(got, want) {
+		t.Errorf("rpc.server.call.duration methods = %q, want only the unary %q", got, want)
+	}
 }

@@ -305,6 +305,12 @@ def test_controller_runtime_metrics_pass_the_platform_metrics_pipeline(
 ):
     cluster = configured_relays["cluster-collector"]
     config = platform_pipeline_config(cluster, "metrics/platform")
+    # Kubernetes enrichment needs an API server and matches no pod on these resources.
+    processors = config["service"]["pipelines"]["metrics"]["processors"]
+    processors[:] = [
+        name for name in processors if not name.startswith("k8s_attributes")
+    ]
+    config["processors"] = {name: config["processors"][name] for name in processors}
     point = {"timeUnixNano": "1", "asDouble": 1}
     controller = {"key": "controller", "value": {"stringValue": "application"}}
 

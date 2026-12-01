@@ -903,6 +903,15 @@ clusterCollector:
         check_interval: 1s
         limit_mib: 384
         spike_limit_mib: 96
+      k8s_attributes/pod_uid:
+        auth_type: serviceAccount
+        passthrough: false
+        pod_association:
+          - sources: [{from: resource_attribute, name: k8s.pod.uid}]
+        extract:
+          metadata: [k8s.pod.uid]
+          labels:
+            - {from: pod, key: app.kubernetes.io/name, tag_name: service.name}
       transform/event_namespace:
         error_mode: propagate
         log_statements:
@@ -914,7 +923,7 @@ clusterCollector:
       pipelines:
         metrics:
           receivers: [k8s_cluster]
-          processors: [memory_limiter, filter/platform_namespace, resource/platform]
+          processors: [memory_limiter, filter/platform_namespace, k8s_attributes/pod_uid, transform/platform_component, resource/platform]
           exporters: [otlp_http]
         logs:
           receivers: [k8sobjects]

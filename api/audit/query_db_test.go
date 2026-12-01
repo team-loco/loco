@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"go.opentelemetry.io/otel/metric/noop"
+
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -111,7 +113,7 @@ func (f fixture) shortTimeoutPool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
 	pool, err := apiDb.NewPool(t.Context(), apiDb.Config{
 		URL: f.pool.Config().ConnString(), MaxConns: 1, StatementTimeout: shortStatementTimeout,
-	})
+	}, noop.NewMeterProvider())
 	if err != nil {
 		t.Fatal(err)
 	}

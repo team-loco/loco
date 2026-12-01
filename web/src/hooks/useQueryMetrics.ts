@@ -27,6 +27,7 @@ interface UseQueryMetricsOptions {
 	regions?: string[];
 	groupBy?: MetricGroup;
 	topGroups?: number;
+	attributeIn?: { key: string; values: string[] }[];
 	enabled?: boolean;
 }
 export function metricsQueryOptions(
@@ -50,6 +51,7 @@ export function metricsQueryOptions(
 		regions = [],
 		groupBy = MetricGroup.UNSPECIFIED,
 		topGroups = 0,
+		attributeIn = [],
 		enabled = true,
 	}: UseQueryMetricsOptions,
 ) {
@@ -70,6 +72,7 @@ export function metricsQueryOptions(
 		regions,
 		groupBy,
 		topGroups,
+		attributeIn,
 		intervalSeconds: stepSeconds(spanMs),
 	};
 	return {

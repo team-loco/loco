@@ -78,6 +78,8 @@
 {{- $pattern := printf "^(%s)$" (join "|" $namespaces) -}}
 {{- $filter := printf "resource.attributes[\"k8s.namespace.name\"] != nil and not IsMatch(resource.attributes[\"k8s.namespace.name\"], %s)" ($pattern | toJson) -}}
 {{- $_ := set $config.processors "filter/platform" (dict "error_mode" "propagate" "metric_conditions" (list $filter) "log_conditions" (list "resource.attributes[\"k8s.namespace.name\"] == nil" $filter)) -}}
+{{- $platformLabel := dict "from" "pod" "key" "app.kubernetes.io/name" "tag_name" "loco.platform.service.name" -}}
+{{- $podIdentity := "k8s_attributes/pod_uid" -}}
 {{- $receivers := list "k8s_cluster" -}}
 {{- if eq .name "nodeCollector" -}}
 {{- $receivers = list "kubeletstats/platform" -}}
@@ -90,7 +92,7 @@
 {{- $podMetadata := index $config.processors "k8s_attributes/pod_uid" -}}
 {{/* Existing stdout files must not outrun the initial pod identity lookup. */}}
 {{- $_ := set $podMetadata "wait_for_metadata" true -}}
-{{- $_ := set $podMetadata.extract "labels" (append $podMetadata.extract.labels (dict "from" "pod" "key" "app.kubernetes.io/name" "tag_name" "loco.platform.service.name")) -}}
+{{- $_ := set $podMetadata.extract "labels" (append $podMetadata.extract.labels $platformLabel) -}}
 {{- $_ := set $config.processors "filter/workload_logs" (dict "error_mode" "propagate" "log_conditions" (list (printf "resource.attributes[\"k8s.namespace.name\"] != nil and IsMatch(resource.attributes[\"k8s.namespace.name\"], %s)" ($pattern | toJson)))) -}}
 {{- $_ := set $config.service.pipelines.logs "processors" (append $config.service.pipelines.logs.processors "filter/workload_logs") -}}
 {{- if $settings.logs.enabled -}}
@@ -107,6 +109,9 @@
 
 {{- else -}}
 {{- $receivers = list "k8s_cluster" "otlp/platform" -}}
+{{- $podIdentity = "k8s_attributes/platform" -}}
+{{- $podUID := index $config.processors "k8s_attributes/pod_uid" -}}
+{{- $_ := set $config.processors $podIdentity (dict "passthrough" false "pod_association" $podUID.pod_association "extract" (dict "metadata" (list "k8s.pod.uid") "labels" (list $platformLabel))) -}}
 {{- $_ := set $config.receivers "otlp/platform" (dict "protocols" (dict "http" (dict "endpoint" (printf "${env:MY_POD_IP}:%v" (include "loco-worker.platformOTLPPort" .root))))) -}}
 {{- $_ := set $config.receivers "prometheus/capacity" (include "loco-worker.capacityScrape" .root | fromYaml) -}}
 {{- $_ := set $config.service.pipelines "metrics/capacity" (dict "receivers" (list "prometheus/capacity") "processors" (list "memory_limiter" "resource/platform")) -}}
@@ -117,7 +122,9 @@
 {{- $_ := set $config.processors "transform/platform_event" (dict "error_mode" "propagate" "log_statements" (list (dict "context" "log" "statements" (list "set(resource.attributes[\"k8s.namespace.name\"], body[\"object\"][\"metadata\"][\"namespace\"]) where IsMap(body) and IsMap(body[\"object\"])" "set(resource.attributes[\"k8s.namespace.name\"], body[\"metadata\"][\"namespace\"]) where IsMap(body) and IsMap(body[\"metadata\"])")))) -}}
 {{- $_ := set $config.service.pipelines "logs/platform" (dict "receivers" (list "k8sobjects") "processors" (list "memory_limiter" "transform/platform_event" "filter/platform" "resource/platform")) -}}
 {{- end -}}
-{{- $_ := set $config.service.pipelines "metrics/platform" (dict "receivers" $receivers "processors" (list "memory_limiter" "filter/platform" "resource/platform")) -}}
+{{- $components := dict .root.Values.controller.name "loco-controller" "loco-build-controller" "loco-build-controller" -}}
+{{- $_ := set $config.processors "transform/platform_component" (include "loco-worker.componentTransform" $components | fromYaml) -}}
+{{- $_ := set $config.service.pipelines "metrics/platform" (dict "receivers" $receivers "processors" (list "memory_limiter" "filter/platform" $podIdentity "transform/platform_component" "resource/platform")) -}}
 {{- if eq $platformExporter $exporterName -}}
 {{/* The platform pipeline stores node, cluster and platform-namespace metrics; the application pipeline keeps the rest. */}}
 {{- $_ := set $config.processors "filter/platform_copies" (dict "error_mode" "propagate" "metric_conditions" (list (printf "resource.attributes[\"k8s.namespace.name\"] == nil or IsMatch(resource.attributes[\"k8s.namespace.name\"], %s)" ($pattern | toJson)))) -}}
@@ -151,4 +158,16 @@
 {{- $kept := "^otelcol_(exporter_queue_size|exporter_queue_capacity|exporter_send_failed_.+|receiver_refused_.+|processor_memory_limiter_refused_.+|process_uptime)$" -}}
 {{- $_ := set .config.processors "filter/self" (dict "error_mode" "propagate" "metric_conditions" (list (printf "not IsMatch(metric.name, %s)" ($kept | toJson)))) -}}
 {{- $_ := set .config.service.pipelines "metrics/self" (dict "receivers" (list "otlp/self") "processors" (list "memory_limiter" "filter/self" "resource/platform")) -}}
+{{- end -}}
+
+{{/* Names the component of pod state by its app.kubernetes.io/name label and of each Deployment by its name. */}}
+{{- define "loco-worker.componentTransform" -}}
+{{- $statements := list
+  "set(attributes[\"service.name\"], attributes[\"loco.platform.service.name\"]) where attributes[\"loco.platform.service.name\"] != nil"
+  "delete_key(attributes, \"loco.platform.service.name\")"
+-}}
+{{- range $workload, $component := . -}}
+{{- $statements = append $statements (printf "set(attributes[\"service.name\"], %s) where attributes[\"k8s.deployment.name\"] == %s" ($component | toJson) ($workload | toJson)) -}}
+{{- end -}}
+{{- dict "error_mode" "propagate" "metric_statements" (list (dict "context" "resource" "statements" $statements)) | toYaml -}}
 {{- end -}}

@@ -165,7 +165,7 @@ Each collector persists requests before batching them for export (`global.export
 
 ### Kubernetes platform telemetry
 
-`global.platformTelemetry.enabled` adds platform pipelines to the node and cluster collectors: container logs, node metrics, cluster state and Kubernetes events from the release namespace, the collector namespaces and `global.platformTelemetry.namespaces`. Every platform resource carries `loco.installation.id`, `k8s.cluster.name`, `deployment.environment.name`, `loco.region` and `loco.telemetry.scope=platform`. The collectors delete `loco.telemetry.scope` from the telemetry workloads send, so only these pipelines set it.
+`global.platformTelemetry.enabled` adds platform pipelines to the node and cluster collectors: container logs, node metrics, cluster state and Kubernetes events from the release namespace, the collector namespaces and `global.platformTelemetry.namespaces`. Every platform resource carries `loco.installation.id`, `k8s.cluster.name`, `deployment.environment.name`, `loco.region` and `loco.telemetry.scope=platform`. The collectors delete `loco.telemetry.scope` from the telemetry workloads send, so only these pipelines set it. The platform metrics of a pod carry its `app.kubernetes.io/name` label as `service.name`, and the `loco-controller` and `loco-build-controller` Deployments' state carries their component name, so `@component` selects each controller's limits, restarts and replicas.
 
 ```yaml
 global:
