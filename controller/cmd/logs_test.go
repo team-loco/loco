@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"os"
 	"os/exec"
@@ -23,9 +24,12 @@ func TestConfiguredFrameworkLoggerWritesItsDiagnostic(t *testing.T) {
 	}
 	cmd := exec.CommandContext(t.Context(), executable, "-test.run=^"+t.Name()+"$")
 	cmd.Env = append(os.Environ(), "LOCO_TEST_FRAMEWORK_LOG=1")
-	output, err := cmd.CombinedOutput()
+	output, err := cmd.Output()
 	if err != nil {
-		t.Fatalf("framework logging process: %v\n%s", err, output)
+		if exitErr, ok := errors.AsType[*exec.ExitError](err); ok {
+			t.Fatalf("framework logging process: %v\n%s", err, exitErr.Stderr)
+		}
+		t.Fatal(err)
 	}
 	var record map[string]any
 	if err := json.Unmarshal(output, &record); err != nil {
