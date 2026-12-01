@@ -72,7 +72,7 @@ function replicasFixture({ fresh = false, count = 2 } = {}) {
 }
 const panel = () => page.getByRole("region", { name: "Metrics", exact: true });
 const cells = (region: string) => page.getByRole("group", { name: `Replicas in ${region}`, exact: true });
-const popover = () => page.elementLocator(document.querySelector('[data-slot="popover-content"][data-open]')!);
+const popover = () => page.getByRole("dialog");
 async function overview(fixture = replicasFixture()) {
 	const rendered = await renderResource(fixture);
 	await page.getByRole("button", { name: "Overview", exact: true }).click();
@@ -91,16 +91,17 @@ test("replica popovers show identity, state, restarts and usage, close and link 
 	const href = popover().getByRole("link", { name: "Replica logs", exact: true }).element().getAttribute("href")!;
 	expect(new URL(href, location.origin).searchParams.get("q")).toBe("@replica:replicas-ui-east-a1");
 	await popover().getByRole("button", { name: "Close", exact: true }).click();
-	await expect.poll(() => document.querySelector('[data-slot="popover-content"][data-open]')).toBeNull();
+	await expect.element(popover()).not.toBeInTheDocument();
 	await cells(WEST).getByRole("button", { name: /^b2, / }).click();
 	await expect.element(popover()).toMatchTextContent("Failing, 4 restarts");
 	await expect.element(popover()).toMatchTextContent("CPU 0.45/0.5 vCPU");
 	await userEvent.keyboard("{Escape}");
+	await expect.element(popover()).not.toBeInTheDocument();
 	await cells(EAST).getByRole("button", { name: /^d4, / }).click();
 	await expect.element(popover()).toMatchTextContent("CPU —");
 	await expect.element(popover()).toMatchTextContent("Mem —");
 	await userEvent.keyboard("{Escape}");
-	await expect.poll(() => document.querySelector('[data-slot="popover-content"][data-open]')).toBeNull();
+	await expect.element(popover()).not.toBeInTheDocument();
 	for (const region of [WEST, EAST])
 		for (const metricName of ["k8s.pod.cpu.usage", "k8s.pod.memory.working_set"]) {
 			expect(api.requests(ObservabilityService, "queryMetrics")).toEqual(
@@ -160,24 +161,21 @@ for (const afterStartup of [true, false])
 			}),
 		});
 		await overview(fixture);
-		const notice = () => page.elementLocator(document.querySelector("#secrets-notice-ov")!);
+		const notice = () => document.querySelector("#secrets-notice-ov");
 		if (!afterStartup) {
-			expect(document.querySelector("#secrets-notice-ov")).toBeNull();
+			await expect.element(cells(WEST).getByRole("button")).toHaveLength(2);
+			await expect.poll(() => notice()).toBeNull();
 			return;
 		}
 		await expect
-			.element(notice())
-			.toMatchTextContent(
-				/^STRIPE_SECRET_KEY changed after this deployment\. Restart to use the new value\.\s*Restart$/,
-			);
-		await notice().getByRole("button", { name: "Restart", exact: true }).click();
+			.poll(() => notice()?.textContent)
+			.toMatch(/^STRIPE_SECRET_KEY changed after this deployment\. Restart to use the new value\.\s*Restart$/);
+		await page.getByRole("button", { name: "Restart", exact: true }).click();
 		const restart = page.getByRole("dialog", { name: "Restart Public Shop", exact: true });
 		await expect.element(restart).toBeVisible();
 		await restart.getByRole("button", { name: "Cancel", exact: true }).click();
 		await page.getByRole("button", { name: "Resource settings", exact: true }).click();
-		await expect
-			.element(page.elementLocator(document.querySelector("#secrets-notice-set")!))
-			.toMatchTextContent("STRIPE_SECRET_KEY");
+		await expect.poll(() => document.querySelector("#secrets-notice-set")?.textContent).toContain("STRIPE_SECRET_KEY");
 	});
 
 test("a fresh resource hides charts and usage until two minutes have passed, then shows the normal no-data state", async () => {
