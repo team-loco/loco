@@ -474,9 +474,13 @@ func TestWebhookDeliveriesPageAndFilterByStatus(t *testing.T) {
 		}
 	}
 
-	failed := list(t, &webhookv1.ListWebhookDeliveriesRequest{Status: webhooks.StatusFailed}).GetDeliveries()
-	if len(failed) != 1 || failed[0].GetId() != failedID {
-		t.Fatalf("failed deliveries = %+v", failed)
+	for status, wantID := range map[string]string{
+		webhooks.StatusFailed: failedID, webhooks.StatusSucceeded: all.GetDeliveries()[3].GetId(),
+	} {
+		deliveries := list(t, &webhookv1.ListWebhookDeliveriesRequest{Status: status}).GetDeliveries()
+		if len(deliveries) != 1 || deliveries[0].GetId() != wantID {
+			t.Fatalf("%s deliveries = %+v", status, deliveries)
+		}
 	}
 	pending := list(t, &webhookv1.ListWebhookDeliveriesRequest{Status: webhooks.StatusPending}).GetDeliveries()
 	if len(pending) != 2 {

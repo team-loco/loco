@@ -10,6 +10,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -24,14 +25,19 @@ import (
 	"github.com/riverqueue/river/rivertype"
 	standardwebhooks "github.com/standard-webhooks/standard-webhooks/libraries/go"
 	"github.com/team-loco/loco/api/audit"
+	"github.com/team-loco/loco/api/authz"
 	"github.com/team-loco/loco/api/db/dbtest"
 	"github.com/team-loco/loco/api/events"
 	genDb "github.com/team-loco/loco/api/gen/db"
+	"github.com/team-loco/loco/api/limits"
 	"github.com/team-loco/loco/api/pkg/secretkeys"
 	"github.com/team-loco/loco/api/pkg/transit"
 	"github.com/team-loco/loco/api/pkg/transit/transittest"
 	"github.com/team-loco/loco/api/reqctx"
+	"github.com/team-loco/loco/api/service"
 	"github.com/team-loco/loco/api/webhooks"
+	webhookv1 "github.com/team-loco/loco/gen/go/loco/webhook/v1"
+	workspacev1 "github.com/team-loco/loco/gen/go/loco/workspace/v1"
 	"github.com/team-loco/loco/internal/logquery"
 )
 
@@ -47,6 +53,8 @@ type receiver struct {
 	mu           sync.Mutex
 	payloads     []webhooks.Payload
 	traceparents []string
+	paths        []string
+	ids          []string
 }
 
 func newReceiver(t *testing.T, secret string) *receiver {
@@ -73,6 +81,8 @@ func newReceiver(t *testing.T, secret string) *receiver {
 		}
 		r.mu.Lock()
 		r.payloads = append(r.payloads, p)
+		r.paths = append(r.paths, req.URL.Path)
+		r.ids = append(r.ids, req.Header.Get(standardwebhooks.HeaderWebhookID))
 		r.traceparents = append(r.traceparents, req.Header.Get("Traceparent"))
 		r.mu.Unlock()
 		w.WriteHeader(int(r.status.Load()))
@@ -295,6 +305,98 @@ func (f *fixture) deliveries(t *testing.T, webhookID uuid.UUID) []genDb.ListWebh
 		t.Fatalf("deliveries: %v", err)
 	}
 	return rows
+}
+
+// owner supplies the authenticated principal that the API interceptor would attach.
+func (f *fixture) owner(t *testing.T) context.Context {
+	t.Helper()
+	return reqctx.WithPrincipal(t.Context(), reqctx.Principal{
+		Entity: genDb.Entity{Type: genDb.EntityTypeUser, ID: f.userID},
+		UserID: f.userID, ActorType: genDb.DeploymentActorTypeUser, ActorID: f.userID,
+		Scopes: authz.OrgRoleScopes(f.orgID, genDb.OrgRoleAdmin),
+	})
+}
+
+func TestWorkspaceWebhookSendsUpdatesRedeliveriesAndTestEvents(t *testing.T) {
+	f := newFixture(t)
+	ctx := f.owner(t)
+	api := service.NewWebhookServer(f.pool, f.queries, f.provider, true, limits.Defaults())
+	// The API generates the secret, so the receiver is installed after creation.
+	created, err := api.CreateWebhook(ctx, &webhookv1.CreateWebhookRequest{
+		WorkspaceId: f.workspaceID.String(), Url: "https://placeholder.test",
+		EventTypes: []string{audit.WorkspaceUpdated},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	hookID := created.GetWebhook().GetId()
+	receiver := newReceiver(t, created.GetSecret())
+	update := func(path string) {
+		t.Helper()
+		updated, updateErr := api.UpdateWebhook(ctx, &webhookv1.UpdateWebhookRequest{
+			WorkspaceId: f.workspaceID.String(), WebhookId: hookID,
+			Url: receiver.srv.URL + path, EventTypes: []string{audit.WorkspaceUpdated},
+		})
+		if updateErr != nil || updated.GetWebhook().GetUrl() != receiver.srv.URL+path {
+			t.Fatalf("update endpoint = %v (%v)", updated, updateErr)
+		}
+	}
+	workspace := service.NewWorkspaceServer(f.pool, f.queries, limits.Defaults(), nil)
+	worker := f.worker(f.provider, true)
+	touch := func(description string) {
+		t.Helper()
+		if _, updateErr := workspace.UpdateWorkspace(ctx, &workspacev1.UpdateWorkspaceRequest{
+			WorkspaceId: f.workspaceID.String(), Description: new(description),
+		}); updateErr != nil {
+			t.Fatal(updateErr)
+		}
+		if sent := f.deliverDue(ctx, t, worker); sent != 1 {
+			t.Fatalf("sent %d deliveries, want one workspace update", sent)
+		}
+	}
+	const movedPath = "/second"
+	update("/first")
+	touch("first")
+	update(movedPath)
+	touch("second")
+
+	first := f.deliveries(t, uuid.MustParse(hookID))[1]
+	if _, err = api.RedeliverWebhookDelivery(ctx, &webhookv1.RedeliverWebhookDeliveryRequest{
+		WorkspaceId: f.workspaceID.String(), WebhookId: hookID, DeliveryId: first.ID.String(),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if sent := f.deliverDue(ctx, t, worker); sent != 1 {
+		t.Fatalf("sent %d redeliveries, want one", sent)
+	}
+	if _, err = api.SendTestEvent(ctx, &webhookv1.SendTestEventRequest{
+		WorkspaceId: f.workspaceID.String(), WebhookId: hookID,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if sent := f.deliverDue(ctx, t, worker); sent != 1 {
+		t.Fatalf("sent %d test events, want one", sent)
+	}
+
+	receiver.mu.Lock()
+	defer receiver.mu.Unlock()
+	if !reflect.DeepEqual(receiver.paths, []string{"/first", movedPath, movedPath, movedPath}) {
+		t.Fatalf("delivery paths = %v", receiver.paths)
+	}
+	initial, repeated, ping := receiver.payloads[0], receiver.payloads[2], receiver.payloads[3]
+	if initial.Type != audit.WorkspaceUpdated || !reflect.DeepEqual(initial, repeated) {
+		t.Fatalf("redelivery changed the workspace update: initial=%+v repeated=%+v", initial, repeated)
+	}
+	if receiver.ids[0] != first.ID.String() || receiver.ids[2] != receiver.ids[0] {
+		t.Fatalf("redelivery IDs = %v, want %s reused", receiver.ids, first.ID)
+	}
+	t.Logf("workspace updates and redelivery: paths=%v delivery IDs=%v; redelivery body unchanged",
+		receiver.paths, receiver.ids)
+	if ping.Type != audit.WebhookTest || ping.Subject.Type != events.SubjectWebhook ||
+		!sameID(ping.Subject.ID, uuid.MustParse(hookID)) {
+		t.Fatalf("test event = %+v", ping)
+	}
+	t.Logf("signed test event: type=%s subject=%s/%s", ping.Type, ping.Subject.Type, *ping.Subject.ID)
 }
 
 func TestTokenRequestActorReachesAuditAndWebhook(t *testing.T) {
@@ -542,7 +644,10 @@ func assertRejectedDeliveryFails(t *testing.T, status int) {
 }
 
 func TestFailedDeliveriesRetryThenGiveUp(t *testing.T) {
-	for _, status := range []int{http.StatusRequestTimeout, http.StatusTooManyRequests, http.StatusInternalServerError} {
+	for _, status := range []int{
+		http.StatusRequestTimeout, http.StatusTooManyRequests,
+		http.StatusInternalServerError, http.StatusServiceUnavailable,
+	} {
 		t.Run(http.StatusText(status), func(t *testing.T) {
 			assertDeliveryRetriesThenFails(t, status)
 		})
@@ -616,7 +721,7 @@ func TestOutcomeIsRecordedAfterShutdown(t *testing.T) {
 
 func TestDeliveriesCarryThePreviousSecretUntilItExpires(t *testing.T) {
 	f := newFixture(t)
-	hook, previous := f.webhook(t, f.workspaceID)
+	hook, previous := f.webhook(t, f.workspaceID, events.BuildFailed)
 	current := newSecret(t)
 	key, _, _ := f.stored(t, hook.ID)
 	sealed, err := webhooks.SealSecret(t.Context(), f.provider, hook.ID, key, current)
@@ -677,6 +782,25 @@ func TestDeliveriesCarryThePreviousSecretUntilItExpires(t *testing.T) {
 		t.Fatalf("delivery after the grace period = %v, want only the current secret's signature",
 			after.header.Values(standardwebhooks.HeaderWebhookSignature))
 	}
+	api := service.NewWebhookServer(f.pool, f.queries, f.provider, true, limits.Defaults())
+	immediate, err := api.RotateWebhookSecret(f.owner(t), &webhookv1.RotateWebhookSecretRequest{
+		WorkspaceId: f.workspaceID.String(), WebhookId: hook.ID.String(),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if immediate.GetWebhook().GetPreviousSecretExpiresAt() != nil {
+		t.Fatal("immediate rotation retained a grace period")
+	}
+	f.record(t, f.workspaceID, events.BuildFailed)
+	f.deliverDue(t.Context(), t, worker)
+	rotated := <-requests
+	if !verifies(immediate.GetSecret(), rotated) || verifies(current, rotated) || verifies(previous, rotated) {
+		t.Fatalf("delivery after immediate rotation = %v, want only the new secret's signature",
+			rotated.header.Values(standardwebhooks.HeaderWebhookSignature))
+	}
+	t.Log("rotation signatures verified: both keys during grace; current key after expiry; " +
+		"only new key after immediate rotation")
 }
 
 // unavailableProvider seals through the wrapped provider but cannot unwrap, like a sealed Transit.

@@ -13,7 +13,6 @@
 21 settings_labels_ui
 20 system_telemetry_ui
 18 activity_ui
-18 webhooks_api
 17 resource_details_ui
 16 account_deletion_ui
 15 active_sessions_ui
