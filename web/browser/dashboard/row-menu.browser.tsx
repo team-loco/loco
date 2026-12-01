@@ -17,6 +17,7 @@ import {
 } from "@gen/loco/resource/v1/resource_pb";
 import { EntityType, Scope, TokenService } from "@gen/loco/token/v1/token_pb";
 import { Toaster } from "@/components/design/Sonner";
+import { ThemeProvider } from "@/lib/theme-provider";
 import { DashboardRowMenu } from "@/pages/dashboard/DashboardRowMenu";
 import { envResource } from "@/pages/dashboard/useDashboardData";
 
@@ -63,7 +64,9 @@ function RowMenu() {
 				workspaceId={workspaceId}
 				envName="production"
 			/>
-			<Toaster />
+			<ThemeProvider>
+				<Toaster />
+			</ThemeProvider>
 		</>
 	);
 }
@@ -88,7 +91,7 @@ async function chooseRestart() {
 	return page.getByRole("dialog", { name: "Restart svc-1" });
 }
 
-test("cancelling the restart dialog sends nothing and reopening it at once restarts the resource once", async () => {
+test("a cancelled restart sends nothing and reopening it at once restarts once", async () => {
 	const api = await renderRowMenu();
 
 	const first = await chooseRestart();
