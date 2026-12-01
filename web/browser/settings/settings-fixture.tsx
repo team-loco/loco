@@ -1,3 +1,5 @@
+import { create } from "@bufbuild/protobuf";
+import { Code, ConnectError } from "@connectrpc/connect";
 import { EnvironmentService } from "@gen/loco/environment/v1/environment_pb";
 import { EventService } from "@gen/loco/event/v1/event_pb";
 import { ObservabilityService } from "@gen/loco/observability/v1/observability_pb";
@@ -12,10 +14,6 @@ import { UserService } from "@gen/loco/user/v1/user_pb";
 import { WorkspaceService } from "@gen/loco/workspace/v1/workspace_pb";
 import { ContextProvider } from "@/context/ContextProvider";
 import { Resource } from "@/pages/Resource";
-import { clone, create } from "@bufbuild/protobuf";
-import { Code, ConnectError, createClient } from "@connectrpc/connect";
-import { useTransport } from "@connectrpc/connect-query";
-import { useState } from "react";
 import { ConfigService, DefaultServiceConfigSchema } from "@gen/loco/config/v1/config_pb";
 import {
 	DeploymentSchema,
@@ -27,12 +25,6 @@ import {
 	type ServiceDeploymentSpec,
 } from "@gen/loco/deployment/v1/deployment_pb";
 import { ResourceSchema, ResourceService } from "@gen/loco/resource/v1/resource_pb";
-import { Notice } from "@/components/design/Notice";
-import { buildRegions, type Notice as NoticeState } from "@/pages/resource/model";
-import { baseline, type SettingsDraft } from "@/pages/resource/settings-draft";
-import { SettingsSaveErrorsContext } from "@/pages/resource/SettingsSections";
-import { SettingsView } from "@/pages/resource/SettingsView";
-import { useSaveSettings } from "@/pages/resource/useSaveSettings";
 import { FakeApi, renderApp } from "../fixture";
 
 export const WEST = "us-ca-1";
@@ -191,75 +183,8 @@ export function settingsFixture({
 
 export type SettingsFixture = ReturnType<typeof settingsFixture>;
 
-function SettingsPage({ fixture }: { fixture: SettingsFixture }) {
-	const { state } = fixture;
-	const transport = useTransport();
-	const [resource, setResource] = useState(() => clone(ResourceSchema, state.resource));
-	const [deployments, setDeployments] = useState(() => state.deployments.map((d) => clone(DeploymentSchema, d)));
-	const [draft, setDraft] = useState<SettingsDraft>({});
-	const [notice, setNotice] = useState<NoticeState | null>(null);
-	const { save, saving, saveErrors } = useSaveSettings(async (next, saved) => {
-		setNotice(saved);
-		const response = await createClient(ResourceService, transport).getResource({
-			key: { case: "resourceId", value: resource.id },
-		});
-		const history = await createClient(DeploymentService, transport).listDeployments({
-			resourceId: resource.id,
-			environmentId: "env-1",
-		});
-		if (response.resource === undefined) throw new Error("Missing resource snapshot");
-		setResource(response.resource);
-		setDeployments(history.deployments);
-		setDraft(next);
-	});
-	const regions = buildRegions(resource, deployments, "env-1", undefined);
-	const stored = resource.environments[0]?.spec?.spec;
-	const base = baseline(
-		resource.slug,
-		resource.name,
-		resource.description ?? "",
-		regions,
-		[],
-		resource.domains.length > 0,
-		DEFAULTS,
-		resource.environments[0]?.failurePolicy,
-		stored?.case === "service" ? stored.value.healthCheck : undefined,
-	);
-	return (
-		<>
-			{notice !== null && (
-				<Notice role="status" tone={notice.tone} title={notice.title}>
-					{notice.message}
-				</Notice>
-			)}
-			<SettingsSaveErrorsContext value={saveErrors}>
-				<SettingsView
-					resource={resource}
-					secretsNotice={null}
-					environmentId="env-1"
-					regions={regions}
-					draft={draft}
-					base={base}
-					focus="settings"
-					canWrite
-					canDelete
-					canReadWorkspace={false}
-					onDraft={setDraft}
-					onBack={() => undefined}
-					onDelete={() => undefined}
-					onSaved={setNotice}
-					saving={saving}
-					onSave={async (next, validate) => {
-						await save({ resource, environmentId: "env-1", regions, base, draft: next, validate });
-					}}
-				/>
-			</SettingsSaveErrorsContext>
-		</>
-	);
-}
-
 export async function renderSettings(fixture = settingsFixture()) {
-	await renderApp(<SettingsPage fixture={fixture} />, { api: fixture.api });
+	await renderResource(fixture);
 	return fixture;
 }
 

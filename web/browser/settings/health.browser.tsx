@@ -99,7 +99,13 @@ test("a partial regional save names saved and failed regions, locks through relo
 	const fixture = settingsFixture({ regions: [WEST, EAST] });
 	fixture.state.failing.add(EAST);
 	const reload = fixture.api.hold<{ resource: typeof fixture.state.resource }>();
-	fixture.api.on(ResourceService, { getResource: async () => await reload.response });
+	let holdReload = false;
+	fixture.api.on(ResourceService, {
+		getResource: async () => {
+			if (holdReload) return await reload.response;
+			return { resource: fixture.state.resource };
+		},
+	});
 	await renderSettings(fixture);
 	await toggle().click();
 	await page
@@ -108,10 +114,13 @@ test("a partial regional save names saved and failed regions, locks through relo
 		.click();
 	await page.getByLabelText("Name of new variable", { exact: true }).fill("FEATURE_FLAG");
 	await page.getByLabelText("Value of FEATURE_FLAG", { exact: true }).fill("on");
+	const reads = fixture.api.requests(ResourceService, "getResource").length;
+	holdReload = true;
 	await save().click();
-	await expect.poll(() => fixture.api.requests(ResourceService, "getResource")).toHaveLength(1);
+	await expect.poll(() => fixture.api.requests(ResourceService, "getResource").length).toBeGreaterThan(reads);
 	await expect.element(page.getByRole("button", { name: "Saving…", exact: true })).toBeDisabled();
 	await expect.element(toggle()).toBeDisabled();
+	holdReload = false;
 	reload.release({ resource: fixture.state.resource });
 	await expect.element(discard()).not.toBeInTheDocument();
 	const notice = page.getByRole("status").filter({ hasText: `${EAST}: Region down.` });
