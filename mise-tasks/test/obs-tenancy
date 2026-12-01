@@ -207,6 +207,10 @@ for signal in logs traces metrics; do
 	[ "$impostor_rows" -eq 0 ] || fail "$envoy_collector gave route tenancy to $impostor_rows $signal row(s) from a client that is not Envoy"
 done
 
+sent=$(date +%s)
+if ! wait_for "the ingest proxy's own metrics" has_rows "$(proxy_reported_since "$sent")"; then
+	fail "the ingest proxy exported no metrics after the test records"
+fi
 not_placed=$(rejected_records workspace_not_placed)
 [ "$not_placed" -eq 0 ] || fail "$not_placed record(s) reached the ingest proxy with a client-supplied workspace"
 
