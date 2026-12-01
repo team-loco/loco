@@ -26,6 +26,7 @@ function runningIn(name: string): RegionView {
 				value: {
 					build: { type: "image", image: "registry.example.com/acme/web:1" },
 					port: 8080,
+					observability: { injectOtel: true },
 					regions: { [name]: { cpu: "0.25", memory: "256Mi", minReplicas: 1, maxReplicas: 1 } },
 				},
 			},
