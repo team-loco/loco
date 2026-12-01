@@ -3,12 +3,10 @@ package appwatch
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
 	"strconv"
-	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -17,9 +15,10 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/apimachinery/pkg/watch"
 	"k8s.io/client-go/rest"
 	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/client/fake"
+	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 
 	agentv1 "github.com/team-loco/loco/gen/go/loco/agent/v1"
 	locoControllerV1 "github.com/team-loco/loco/k8sapi/v1alpha1"
@@ -62,12 +61,9 @@ func writeInventoryJSON(tb testing.TB, w http.ResponseWriter, body any) {
 	}
 }
 
-func TestInventoryMatchesClusterAfterWatchError(t *testing.T) {
+func TestInventoryMatchesClusterWhileCacheLags(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
-	defer cancel()
 	var changed atomic.Bool
-	expire := make(chan struct{})
-	watchFailed := make(chan struct{})
 	server := httptest.NewServer(inventoryAPI(t, func(w http.ResponseWriter, r *http.Request) {
 		query := r.URL.Query()
 		if query.Get("sendInitialEvents") == "true" {
@@ -75,22 +71,11 @@ func TestInventoryMatchesClusterAfterWatchError(t *testing.T) {
 			return
 		}
 		if query.Get("watch") == "true" {
-			select {
-			case <-expire:
-				expired := apierrors.NewResourceExpired("watch history expired")
-				expired.ErrStatus.Kind, expired.ErrStatus.APIVersion = "Status", "v1"
-				writeInventoryJSON(t, w, watch.Event{Type: watch.Error, Object: &expired.ErrStatus})
-			case <-ctx.Done():
-			}
+			<-r.Context().Done()
 			return
 		}
 		items := []locoControllerV1.Application{*app("updated", "p1", "1"), *app("deleted", "p2", "1")}
 		if changed.Load() {
-			if query.Get("resourceVersion") != "" {
-				close(watchFailed)
-				<-r.Context().Done()
-				return
-			}
 			items = []locoControllerV1.Application{*app("updated", "p1", "2"), *app("created", "p3", "1")}
 		}
 		writeInventoryJSON(t, w, &locoControllerV1.ApplicationList{
@@ -124,71 +109,142 @@ func TestInventoryMatchesClusterAfterWatchError(t *testing.T) {
 	}
 	assertInventory(map[string]int64{"p1": 1, "p2": 1})
 	changed.Store(true)
-	close(expire)
-	select {
-	case <-watchFailed:
-	case <-ctx.Done():
-		t.Fatal("reflector did not relist after watch error")
-	}
 	assertInventory(map[string]int64{"p1": 2, "p3": 1})
 }
 
-func BenchmarkInventoryLiveList(b *testing.B) {
-	for _, count := range []int{1000, 100000} {
-		b.Run(strconv.Itoa(count), func(b *testing.B) {
-			items := make([]locoControllerV1.Application, count)
-			for i := range items {
-				application := app(fmt.Sprintf("resource-%d", i), fmt.Sprintf("placement-%d", i), "1")
-				application.Spec = locoControllerV1.ApplicationSpec{
-					Type: locoControllerV1.ResourceTypeService, ResourceID: application.Name,
-					WorkspaceID: "workspace", EnvironmentID: "environment", DeploymentID: "deployment",
-					ServiceSpec: &locoControllerV1.ServiceSpec{Deployment: &locoControllerV1.ServiceDeploymentSpec{
-						Image: "example.invalid/app:v1", Platform: "linux/arm64", Port: new(int32(testPort)),
-						Env: map[string]string{"CONFIG": strings.Repeat("x", 1024)},
-					}},
+func TestInventoryListsAllPages(t *testing.T) {
+	for _, expired := range []bool{false, true} {
+		name := "complete"
+		if expired {
+			name = "expired snapshot"
+		}
+		t.Run(name, func(t *testing.T) {
+			var requests atomic.Int32
+			server := httptest.NewServer(inventoryAPI(t, func(w http.ResponseWriter, r *http.Request) {
+				query := r.URL.Query()
+				if query.Get("limit") != "500" || query.Get("resourceVersion") != "" {
+					t.Errorf("list query = %s, want limit=500 and current snapshot", r.URL.RawQuery)
 				}
-				items[i] = *application
-			}
-			body, err := json.Marshal(&locoControllerV1.ApplicationList{
-				APIVersion:      locoControllerV1.GroupVersion.String(),
-				Kind:            "ApplicationList",
-				ResourceVersion: "1",
-				Items:           items,
-			})
-			if err != nil {
-				b.Fatal(err)
-			}
-			server := httptest.NewServer(inventoryAPI(b, func(w http.ResponseWriter, _ *http.Request) {
-				w.Header().Set("Content-Type", "application/json")
-				if _, writeErr := w.Write(body); writeErr != nil {
-					b.Error(writeErr)
+				start := 0
+				switch query.Get("continue") {
+				case "":
+				case "snapshot-500":
+					start = 500
+				case "snapshot-1000":
+					start = 1000
+				default:
+					t.Errorf("unexpected continuation %q", query.Get("continue"))
+					w.WriteHeader(http.StatusBadRequest)
+					return
 				}
+				requests.Add(1)
+				if expired && start == 500 {
+					rejection := apierrors.NewResourceExpired("snapshot expired")
+					rejection.ErrStatus.Kind, rejection.ErrStatus.APIVersion = "Status", "v1"
+					w.Header().Set("Content-Type", "application/json")
+					w.WriteHeader(http.StatusGone)
+					writeInventoryJSON(t, w, &rejection.ErrStatus)
+					return
+				}
+				end := min(start+500, 1001)
+				items := make([]locoControllerV1.Application, 0, end-start)
+				for i := start; i < end; i++ {
+					application := app("app-"+strconv.Itoa(i), "placement-"+strconv.Itoa(i), strconv.Itoa(i+1))
+					if i == 0 || i == 1000 {
+						application.Spec.Type = locoControllerV1.ResourceTypeService
+						application.Spec.ServiceSpec = &locoControllerV1.ServiceSpec{
+							Deployment: &locoControllerV1.ServiceDeploymentSpec{
+								EnvSecretRef: &locoControllerV1.EnvSecretRef{Name: "missing", Revision: 1},
+							},
+						}
+					}
+					items = append(items, *application)
+				}
+				continuation := ""
+				if end < 1001 {
+					continuation = "snapshot-" + strconv.Itoa(end)
+				}
+				writeInventoryJSON(t, w, &locoControllerV1.ApplicationList{
+					APIVersion: locoControllerV1.GroupVersion.String(), Kind: "ApplicationList",
+					ResourceVersion: "1", Continue: continuation, Items: items,
+				})
 			}))
 			defer server.Close()
-			ctx, cancel := context.WithCancel(b.Context())
-			defer cancel()
 			scheme, err := kube.NewScheme()
 			if err != nil {
-				b.Fatal(err)
+				t.Fatal(err)
 			}
 			reader, err := client.New(&rest.Config{Host: server.URL}, client.Options{Scheme: scheme})
 			if err != nil {
-				b.Fatal(err)
+				t.Fatal(err)
 			}
-			watcher := newWatcher(reader, testNamespace)
-			b.ReportAllocs()
-			b.ResetTimer()
-			for b.Loop() {
-				if err := watcher.WithInventory(ctx, func(inventory *agentv1.Inventory) error {
-					if len(inventory.GetEntries()) != count {
-						b.Fatalf("entries = %d, want %d", len(inventory.GetEntries()), count)
-					}
-					return nil
-				}); err != nil {
-					b.Fatal(err)
+			sent := false
+			err = newWatcher(
+				reader,
+				testNamespace,
+			).WithInventory(t.Context(), func(inventory *agentv1.Inventory) error {
+				sent = true
+				if len(inventory.GetEntries()) != 1001 {
+					t.Fatalf("entries = %d, want 1001", len(inventory.GetEntries()))
 				}
+				for i, entry := range inventory.GetEntries() {
+					if entry.GetPlacementId() != "placement-"+strconv.Itoa(i) || entry.GetRevision() != int64(i+1) {
+						t.Fatalf("entry %d = %v", i, entry)
+					}
+					if entry.GetEnvSecretPending() != (i == 0 || i == 1000) {
+						t.Fatalf("entry %d Secret pending = %v", i, entry.GetEnvSecretPending())
+					}
+				}
+				return nil
+			})
+			if expired {
+				if !apierrors.IsResourceExpired(err) || sent || requests.Load() != 2 {
+					t.Fatalf(
+						"error = %v, sent = %v, requests = %d; want expired snapshot, no send, two pages",
+						err,
+						sent,
+						requests.Load(),
+					)
+				}
+				t.Log("expired page 2: no inventory sent")
+				return
 			}
-			b.ReportMetric(float64(len(body)), "response-bytes")
+			if err != nil || !sent || requests.Load() != 3 {
+				t.Fatalf(
+					"error = %v, sent = %v, requests = %d; want complete inventory and three pages",
+					err,
+					sent,
+					requests.Load(),
+				)
+			}
+			t.Log("three pages: all 1001 placements and Secret references preserved")
 		})
+	}
+}
+
+func TestInventoryBoundsListDuration(t *testing.T) {
+	scheme, err := kube.NewScheme()
+	if err != nil {
+		t.Fatal(err)
+	}
+	lists := 0
+	reader := fake.NewClientBuilder().WithScheme(scheme).WithInterceptorFuncs(interceptor.Funcs{
+		List: func(ctx context.Context, c client.WithWatch, list client.ObjectList, opts ...client.ListOption) error {
+			deadline, ok := ctx.Deadline()
+			if !ok || time.Until(deadline) > inventoryListTimeout {
+				t.Fatal("inventory list has no bounded deadline")
+			}
+			lists++
+			return c.List(ctx, list, opts...)
+		},
+	}).Build()
+	if err := newWatcher(
+		reader,
+		testNamespace,
+	).WithInventory(t.Context(), func(*agentv1.Inventory) error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if lists != 2 {
+		t.Fatalf("lists = %d, want Application and Secret lists", lists)
 	}
 }

@@ -10,7 +10,6 @@ import (
 
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
-	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
 	corev1 "k8s.io/api/core/v1"
@@ -468,26 +467,5 @@ func TestStartupFailureIsReportedAsStopped(t *testing.T) {
 				t.Fatalf("problem = %v", got.GetProblem())
 			}
 		})
-	}
-}
-
-func TestInventoryDoesNotSendWhenApplicationListFails(t *testing.T) {
-	scheme, err := kube.NewScheme()
-	if err != nil {
-		t.Fatal(err)
-	}
-	unavailable := apierrors.NewServiceUnavailable("Application list unavailable")
-	c := fake.NewClientBuilder().WithScheme(scheme).WithInterceptorFuncs(interceptor.Funcs{
-		List: func(context.Context, client.WithWatch, client.ObjectList, ...client.ListOption) error {
-			return unavailable
-		},
-	}).Build()
-	sent := false
-	err = newWatcher(c, testNamespace).WithInventory(t.Context(), func(*agentv1.Inventory) error {
-		sent = true
-		return nil
-	})
-	if !errors.Is(err, unavailable) || sent {
-		t.Fatalf("inventory error = %v, sent = %v; want List failure without sending", err, sent)
 	}
 }
