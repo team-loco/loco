@@ -38,6 +38,7 @@ func TestDesiredDeploymentProbesReadiness(t *testing.T) {
 				testEnvironmentNamespace(app),
 				envSecretMount{},
 				testTelemetry(),
+				testDisk,
 				testMinReadySeconds,
 				testDrainSeconds,
 			)
@@ -79,6 +80,7 @@ func TestDesiredDeploymentKeepsOldReplicasUntilNewOnesStayReady(t *testing.T) {
 		testEnvironmentNamespace(app),
 		envSecretMount{},
 		testTelemetry(),
+		testDisk,
 		17,
 		testDrainSeconds,
 	)
@@ -100,7 +102,7 @@ func TestDesiredDeploymentReservesDrainTimeBeforeProcessShutdown(t *testing.T) {
 	for _, drain := range []int32{testDrainSeconds, 1<<31 - 1} {
 		app := testApplication()
 		deployment := desiredDeployment(
-			app, testEnvironmentNamespace(app), envSecretMount{}, testTelemetry(), testMinReadySeconds, drain,
+			app, testEnvironmentNamespace(app), envSecretMount{}, testTelemetry(), testDisk, testMinReadySeconds, drain,
 		)
 		pod := deployment.Spec.Template.Spec
 		lifecycle := pod.Containers[0].Lifecycle
@@ -119,7 +121,13 @@ func TestDesiredDeploymentDoesNotDelayPortlessWorkerShutdown(t *testing.T) {
 	app := testApplication()
 	app.Spec.ServiceSpec.Deployment.Port = nil
 	deployment := desiredDeployment(
-		app, testEnvironmentNamespace(app), envSecretMount{}, testTelemetry(), testMinReadySeconds, testDrainSeconds,
+		app,
+		testEnvironmentNamespace(app),
+		envSecretMount{},
+		testTelemetry(),
+		testDisk,
+		testMinReadySeconds,
+		testDrainSeconds,
 	)
 	pod := deployment.Spec.Template.Spec
 	if pod.Containers[0].Lifecycle != nil || pod.TerminationGracePeriodSeconds != nil {
@@ -135,6 +143,7 @@ func TestDesiredDeploymentLetsNonRootPodsBindLowPorts(t *testing.T) {
 		testEnvironmentNamespace(app),
 		envSecretMount{},
 		testTelemetry(),
+		testDisk,
 		testMinReadySeconds,
 		testDrainSeconds,
 	)

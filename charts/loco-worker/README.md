@@ -14,6 +14,8 @@ The Go runtime sets `GOMAXPROCS` from the container CPU limit, rounding a limit 
 
 The delay lets routing remove the retiring endpoint while the process accepts traffic. Increase it when endpoint withdrawal takes longer in the cluster; it does not guarantee convergence while the control plane or routing is stalled. The Pod's total termination grace is the drain delay plus Kubernetes' default 30-second process shutdown budget. Workers without ports stop without the delay. Changing the drain setting rolls serving Pod templates, and each Pod gets the hook when it is replaced.
 
+`controller.disk.request` and `controller.disk.limit` set the local disk of every application and cron container, `256Mi` and `2Gi` by default. The container's writable layer and logs count toward it, and the kubelet evicts a Pod past the limit. The scheduler reserves the request on a node for each replica. The chart supplies them as `LOCO_DISK_REQUEST` and `LOCO_DISK_LIMIT`, and the request must not exceed the limit. Changing either rolls every application.
+
 `controller.healthyAfterSeconds`, 300 by default, is how long every replica of a rollout must run without a restart before the rollout counts as healthy. The chart supplies it as `LOCO_HEALTHY_AFTER_SECONDS`.
 
 ## Controller metrics and traces

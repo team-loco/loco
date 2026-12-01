@@ -453,6 +453,7 @@ var _ = Describe("Application reconcile", func() {
 			testEnvironmentNamespace(app),
 			envSecretMount{},
 			testTelemetry(),
+			testDisk,
 			testMinReadySeconds,
 			testDrainSeconds,
 		)

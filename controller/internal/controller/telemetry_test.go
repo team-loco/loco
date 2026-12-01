@@ -49,6 +49,7 @@ func buildDeployment(t *testing.T, app *locov1alpha1.Application) *appsv1ac.Depl
 		testEnvironmentNamespace(app),
 		envSecretMount{},
 		testTelemetry(),
+		testDisk,
 		testMinReadySeconds,
 		testDrainSeconds,
 	)
@@ -120,6 +121,7 @@ func TestOTLPEndpointIsBuiltFromTheCollectorAddress(t *testing.T) {
 		testEnvironmentNamespace(app),
 		envSecretMount{},
 		telemetry,
+		testDisk,
 		testMinReadySeconds,
 		testDrainSeconds,
 	)
