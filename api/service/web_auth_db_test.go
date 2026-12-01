@@ -176,6 +176,59 @@ func (f *webAuthFixture) start(t *testing.T, code string) (*authv1.CompleteWebLo
 		responseCookie(t, info, auth.WebLoginCookie)
 }
 
+func TestWebLoginOnPlainHTTPLocalStackAPI(t *testing.T) {
+	t.Parallel()
+	f := newWebAuthFixture(t)
+	f.server.web.Cookies = auth.NewWebCookies("http://localhost:5273", nil)
+	localStackCall := func(cookies ...*http.Cookie) (context.Context, *connect.CallInfo) {
+		ctx, info := connect.NewClientContext(t.Context())
+		info.RequestHeader().Set("Host", "api.loco-dev-1.localhost:8100")
+		info.RequestHeader().Set("X-Forwarded-Proto", "http")
+		info.RequestHeader().Set("Origin", "http://localhost:5273")
+		for _, cookie := range cookies {
+			info.RequestHeader().Add("Cookie", cookie.Name+"="+cookie.Value)
+		}
+		return ctx, info
+	}
+	plainCookie := func(info *connect.CallInfo, name string) *http.Cookie {
+		for _, value := range info.ResponseHeader().Values("Set-Cookie") {
+			cookie, err := http.ParseSetCookie(value)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if cookie.Name == name && !cookie.Secure && cookie.HttpOnly {
+				return cookie
+			}
+		}
+		t.Fatalf("missing non-Secure %s cookie in %v", name, info.ResponseHeader().Values("Set-Cookie"))
+		return nil
+	}
+
+	ctx, info := localStackCall()
+	started, err := f.client.StartWebLogin(ctx, &authv1.StartWebLoginRequest{LoginHint: dashboardEmail})
+	if err != nil {
+		t.Fatalf("start web login: %v", err)
+	}
+	authorization, err := url.Parse(started.GetAuthorizationUrl())
+	if err != nil {
+		t.Fatal(err)
+	}
+	values := authorization.Query()
+	f.OIDC.mu.Lock()
+	f.OIDC.challenge, f.OIDC.nonce = values.Get("code_challenge"), values.Get("nonce")
+	f.OIDC.mu.Unlock()
+	callback := url.Values{"code": {"good-code"}, webLoginState: {values.Get(webLoginState)}}
+
+	ctx, info = localStackCall(plainCookie(info, auth.WebLoginCookie))
+	if _, err := f.client.CompleteWebLogin(
+		ctx, &authv1.CompleteWebLoginRequest{CallbackUrl: dashboardOrigin + "/auth/callback?" + callback.Encode()},
+	); err != nil {
+		t.Fatalf("complete web login: %v", err)
+	}
+	plainCookie(info, auth.WebSessionCookie)
+	plainCookie(info, auth.WebRefreshCookie)
+}
+
 func TestWebLoginRequiresBoundSingleUseStateAndNonce(t *testing.T) {
 	t.Parallel()
 	f := newWebAuthFixture(t)

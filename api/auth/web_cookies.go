@@ -19,13 +19,14 @@ const (
 	WebLoginCookie   = "loco_login"
 	httpsScheme      = "https"
 	httpScheme       = "http"
+	// The chart's gateway sets X-Forwarded-Proto to the scheme the browser used.
+	forwardedProtoHeader = "X-Forwarded-Proto"
 )
 
 // WebCookies describes the dashboard cookies and the origins permitted to use them.
 type WebCookies struct {
 	origin         string
 	allowedOrigins []string
-	secure         bool
 }
 
 func NewWebCookies(webURL string, allowedOrigins []string) WebCookies {
@@ -37,14 +38,7 @@ func NewWebCookies(webURL string, allowedOrigins []string) WebCookies {
 	if origin == "" {
 		return WebCookies{}
 	}
-
-	hostname := strings.ToLower(u.Hostname())
-	ip, ipErr := netip.ParseAddr(hostname)
-	return WebCookies{
-		origin:         origin,
-		allowedOrigins: allowedOrigins,
-		secure:         u.Scheme == httpsScheme || hostname == "localhost" || (ipErr == nil && ip.IsLoopback()),
-	}
+	return WebCookies{origin: origin, allowedOrigins: allowedOrigins}
 }
 
 func webOrigin(u *url.URL) string {
@@ -60,22 +54,23 @@ func webOrigin(u *url.URL) string {
 
 func (c WebCookies) Origin() string { return c.origin }
 
-func (c WebCookies) Read(headers interface{ Values(string) []string }, name string) string {
+// Read returns the named cookie from request headers that carry the request's Host.
+func (WebCookies) Read(headers interface{ Values(string) []string }, name string) string {
 	request := http.Request{Header: http.Header{"Cookie": headers.Values("Cookie")}}
-	cookies := request.CookiesNamed(c.name(name))
+	cookies := request.CookiesNamed(cookieName(headers, name))
 	if len(cookies) != 1 {
 		return ""
 	}
 	return cookies[0].Value
 }
 
-// Set writes a session cookie. A zero expiry clears the cookie.
-func (c WebCookies) Set(headers *connect.Header, name, value string, expires time.Time, sameSite http.SameSite) {
-	cookie := &http.Cookie{ //nolint:gosec // A non-loopback HTTP dashboard cannot use Secure cookies.
-		Name:     c.name(name),
+// Set writes a session cookie to the call's response. A zero expiry clears the cookie.
+func (WebCookies) Set(info *connect.CallInfo, name, value string, expires time.Time, sameSite http.SameSite) {
+	cookie := &http.Cookie{ //nolint:gosec // Browsers drop Secure cookies an HTTP API sets off localhost.
+		Name:     cookieName(info.RequestHeader(), name),
 		Value:    value,
 		Path:     "/",
-		Secure:   c.secure,
+		Secure:   secureOrigin(info.RequestHeader()),
 		HttpOnly: true,
 		SameSite: sameSite,
 		Expires:  expires,
@@ -83,7 +78,7 @@ func (c WebCookies) Set(headers *connect.Header, name, value string, expires tim
 	if expires.IsZero() {
 		cookie.MaxAge = -1
 	}
-	headers.Add("Set-Cookie", cookie.String())
+	info.ResponseHeader().Add("Set-Cookie", cookie.String())
 }
 
 // AllowsRequest checks for the Connect header and, for requests with an Origin,
@@ -114,9 +109,24 @@ func (c WebCookies) AllowsRequest(ctx context.Context, headers interface{ Values
 	}
 }
 
-func (c WebCookies) name(name string) string {
-	if c.secure {
+func cookieName(headers interface{ Values(string) []string }, name string) string {
+	if secureOrigin(headers) {
 		return "__Host-" + name
 	}
 	return name
+}
+
+// secureOrigin reports whether the browser reached the API at an origin where it keeps Secure
+// cookies: over HTTPS, or over HTTP at exactly localhost or a loopback address.
+func secureOrigin(headers interface{ Values(string) []string }) bool {
+	if slices.Equal(headers.Values(forwardedProtoHeader), []string{httpsScheme}) {
+		return true
+	}
+	hosts := headers.Values("Host")
+	if len(hosts) != 1 {
+		return false
+	}
+	hostname := strings.ToLower((&url.URL{Host: hosts[0]}).Hostname())
+	ip, err := netip.ParseAddr(hostname)
+	return hostname == "localhost" || err == nil && ip.IsLoopback()
 }
