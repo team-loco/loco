@@ -1058,9 +1058,9 @@ def seed_fleet(state, clusters):
             "ARRAY[" + ",".join(q(d) for d in cluster.get("domains", [])) + "]::text[]"
         )
         statements = [
-            "INSERT INTO clusters(id,name,region,provider,platforms,domains,is_active,is_default,"
+            "INSERT INTO clusters(id,name,region,platforms,domains,is_active,is_default,"
             "removed_at,agent_version,agent_public_key,role) "
-            f"VALUES({q(cluster_id)},{q(cluster['name'])},{q(cluster['region'])},'fixture',"
+            f"VALUES({q(cluster_id)},{q(cluster['name'])},{q(cluster['region'])},"
             f"ARRAY['linux/amd64'],{domains},{str(cluster.get('active', True)).lower()},false,"
             f"{removed},{version},{key},{q(cluster.get('role', 'all'))});"
         ]
@@ -1128,8 +1128,8 @@ def cluster_row(
     q = sql_literal
     domain_array = "ARRAY[" + ",".join(q(domain) for domain in domains) + "]::text[]"
     return (
-        "INSERT INTO clusters(id,name,region,provider,platforms,domains,is_active,is_default) "
-        f"VALUES({q(cluster_id)},{q(name or 'evidence-' + cluster_id)},{q(region)},'fixture',ARRAY['linux/amd64'],"
+        "INSERT INTO clusters(id,name,region,platforms,domains,is_active,is_default) "
+        f"VALUES({q(cluster_id)},{q(name or 'evidence-' + cluster_id)},{q(region)},ARRAY['linux/amd64'],"
         f"{domain_array},true,{str(default).lower()});"
         "INSERT INTO cluster_heartbeats(cluster_id,last_heartbeat,health_status,capacity_reported_at,capacity_nodes) "
         f"VALUES({q(cluster_id)},NOW(),{q(health)},NOW(),{q(ROOMY_NODES)});"

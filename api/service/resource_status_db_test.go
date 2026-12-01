@@ -49,8 +49,8 @@ func newResourceStatusFixture(t *testing.T) *resourceStatusFixture {
 
 	row := f.pool.QueryRow(ctx, `
 WITH c AS (
-    INSERT INTO clusters (platforms, name, region, provider, is_active, is_default)
-    VALUES (ARRAY['linux/amd64'], 'c3', $1, 'kind', true, true) RETURNING id
+    INSERT INTO clusters (platforms, name, region, is_active, is_default)
+    VALUES (ARRAY['linux/amd64'], 'c3', $1, true, true) RETURNING id
 )
 SELECT c.id FROM c`, statusSecondRegion)
 	if err := row.Scan(&f.regionCluster); err != nil {

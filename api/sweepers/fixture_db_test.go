@@ -46,11 +46,11 @@ WITH u AS (
     INSERT INTO environments (workspace_id, slug, name, created_by)
     SELECT w.id, 'prod', 'prod', u.id FROM w, u RETURNING id
 ), c AS (
-    INSERT INTO clusters (platforms, name, region, provider, is_active, is_default)
-    VALUES (ARRAY['linux/amd64'], 'c1', 'us-ca-1', 'kind', true, true) RETURNING id
+    INSERT INTO clusters (platforms, name, region, is_active, is_default)
+    VALUES (ARRAY['linux/amd64'], 'c1', 'us-ca-1', true, true) RETURNING id
 ), c2 AS (
-    INSERT INTO clusters (platforms, name, region, provider, is_active, is_default)
-    VALUES (ARRAY['linux/amd64'], 'c2', 'us-ca-1', 'kind', true, false) RETURNING id
+    INSERT INTO clusters (platforms, name, region, is_active, is_default)
+    VALUES (ARRAY['linux/amd64'], 'c2', 'us-ca-1', true, false) RETURNING id
 ), r AS (
     INSERT INTO resources (workspace_id, slug, name, type, description, created_by)
     SELECT w.id, 'svc', 'svc', 'service', '', u.id FROM w, u RETURNING id

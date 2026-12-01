@@ -267,8 +267,8 @@ func TestUpdateResourceRegionsValidatesAndChangesOnlyTheRequestedEnvironment(t *
 	targets, revision := regionTargets(t, f)
 	targets[otherRegion] = proto.CloneOf(targets[testRegion])
 	insert := `
-INSERT INTO clusters(platforms, name,region,provider,is_active,is_default)
-VALUES(ARRAY['linux/amd64'], 'extra',$1,'kind',true,false) RETURNING id`
+INSERT INTO clusters(platforms, name,region,is_active,is_default)
+VALUES(ARRAY['linux/amd64'], 'extra',$1,true,false) RETURNING id`
 	var extra uuid.UUID
 	if err := f.pool.QueryRow(t.Context(), insert, otherRegion).Scan(&extra); err != nil {
 		t.Fatal(err)

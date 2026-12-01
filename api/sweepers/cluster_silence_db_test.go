@@ -98,12 +98,12 @@ func TestClusterSilenceSkipsHeardPausedRemovedAndNeverReportedClusters(t *testin
 	f := newFixture(t)
 	var paused, removed, heard uuid.UUID
 	if err := f.pool.QueryRow(f.ctx, `
-WITH p AS (INSERT INTO clusters (platforms, name, region, provider, is_active, is_default)
-           VALUES (ARRAY['linux/amd64'], 'paused', 'us-ca-1', 'kind', false, false) RETURNING id),
-     r AS (INSERT INTO clusters (platforms, name, region, provider, is_active, is_default, removed_at)
-           VALUES (ARRAY['linux/amd64'], 'removed', 'us-ca-1', 'kind', false, false, now()) RETURNING id),
-     h AS (INSERT INTO clusters (platforms, name, region, provider, is_active, is_default)
-           VALUES (ARRAY['linux/amd64'], 'heard', 'us-ca-1', 'kind', true, false) RETURNING id)
+WITH p AS (INSERT INTO clusters (platforms, name, region, is_active, is_default)
+           VALUES (ARRAY['linux/amd64'], 'paused', 'us-ca-1', false, false) RETURNING id),
+     r AS (INSERT INTO clusters (platforms, name, region, is_active, is_default, removed_at)
+           VALUES (ARRAY['linux/amd64'], 'removed', 'us-ca-1', false, false, now()) RETURNING id),
+     h AS (INSERT INTO clusters (platforms, name, region, is_active, is_default)
+           VALUES (ARRAY['linux/amd64'], 'heard', 'us-ca-1', true, false) RETURNING id)
 SELECT p.id, r.id, h.id FROM p, r, h`).Scan(&paused, &removed, &heard); err != nil {
 		t.Fatal(err)
 	}

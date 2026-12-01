@@ -46,8 +46,8 @@ func (cp *controlPlane) checkIngest(t *testing.T) {
 		WITH u AS (INSERT INTO users (email) VALUES ('%[1]s@test.local') RETURNING id),
 		o AS (INSERT INTO organizations (name, created_by) SELECT '%[1]s', id FROM u RETURNING id),
 		w AS (INSERT INTO workspaces (org_id, name, created_by) SELECT o.id, '%[1]s', u.id FROM o, u RETURNING id),
-		c AS (INSERT INTO clusters (name, region, provider, is_active, is_default, agent_public_key)
-		      VALUES ('%[1]s', 'local-1', 'kind', true, false, decode('%[2]s', 'hex')) RETURNING id),
+		c AS (INSERT INTO clusters (name, region, is_active, is_default, agent_public_key)
+		      VALUES ('%[1]s', 'local-1', true, false, decode('%[2]s', 'hex')) RETURNING id),
 		p AS (INSERT INTO placement_windows (resource_id, cluster_id, workspace_id, placed_at)
 		      SELECT uuidv7(), c.id, w.id, NOW() - INTERVAL '1 hour' FROM c, w)
 		SELECT c.id, w.id FROM c, w`, name, hex.EncodeToString(public)), "-F", " "))
