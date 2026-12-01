@@ -93,21 +93,11 @@ func TestDeleteUserRemovesAWorkspaceGrantThatCommitsWhileItWaits(t *testing.T) {
 func TestDeleteUserKeepsHistoricalReferences(t *testing.T) {
 	t.Parallel()
 	f := newDeployFixture(t)
-	workspaceID := f.workspaceID(t)
-	server := NewUserServer(f.pool, f.queries, nil)
-
 	for _, tt := range []struct {
 		name      string
 		insert    string
 		reference string
-		clear     bool
 	}{
-		{
-			name:      "organization creator",
-			insert:    `INSERT INTO organizations (name, created_by) SELECT 'other', $1 FROM workspaces WHERE id = $2`,
-			reference: "organizations.created_by",
-			clear:     true,
-		},
 		{
 			name: "workspace",
 			insert: `INSERT INTO workspaces (org_id, name, created_by)
@@ -119,15 +109,6 @@ func TestDeleteUserKeepsHistoricalReferences(t *testing.T) {
 			insert: `INSERT INTO environments (workspace_id, slug, name, created_by)
 			           VALUES ($2, 'other', 'other', $1)`,
 			reference: "environments.created_by",
-		},
-		{
-			name: "token",
-			insert: `INSERT INTO api_tokens (display_suffix, token_hash, name, entity_type, entity_id,
- scopes, created_by, expires_at)
-			         VALUES ('test', 'test-hash', 'test-token', 'workspace', $2, '[]', $1,
- now() + interval '1 hour')`,
-			reference: "api_tokens.created_by",
-			clear:     true,
 		},
 		{
 			name: "sent invitation",
@@ -143,60 +124,94 @@ func TestDeleteUserKeepsHistoricalReferences(t *testing.T) {
 		},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			ctx := t.Context()
-			var userID uuid.UUID
-			if err := f.pool.QueryRow(ctx, `INSERT INTO users (email) VALUES ($1) RETURNING id`,
-				uuid.NewString()+"@example.com").Scan(&userID); err != nil {
-				t.Fatal(err)
-			}
-			if _, err := f.pool.Exec(ctx, tt.insert, userID, workspaceID); err != nil {
-				t.Fatal(err)
-			}
-			if err := f.queries.AddUserScope(ctx, genDb.AddUserScopeParams{
-				UserID: userID, EntityType: genDb.EntityTypeUser, EntityID: userID, Scope: genDb.ScopeAdmin,
-			}); err != nil {
-				t.Fatal(err)
-			}
-			ctx = reqctx.WithPrincipal(
-				ctx,
-				reqctx.Principal{
-					UserID:    userID,
-					Method:    genDb.DeploymentMethodCli,
-					ActorType: genDb.DeploymentActorTypeUser,
-					ActorID:   userID,
-					Entity:    genDb.Entity{Type: genDb.EntityTypeUser, ID: userID},
-					Scopes: []genDb.EntityScope{
-						{EntityType: genDb.EntityTypeUser, EntityID: userID, Scope: genDb.ScopeAdmin},
-					},
-				},
-			)
-
-			_, err := server.DeleteUser(ctx, &userv1.DeleteUserRequest{UserId: userID.String()})
-			if err != nil {
-				t.Fatal(err)
-			}
-			table, column, _ := strings.Cut(tt.reference, ".")
-			if tt.clear {
-				var cleared int
-				if err = f.pool.QueryRow(ctx, "SELECT count(*) FROM "+table+" WHERE "+column+" IS NULL").
-					Scan(&cleared); err != nil {
-					t.Fatal(err)
-				}
-				t.Logf("after DeleteUser: %s rows with NULL creator=%d", table, cleared)
-				if cleared != 1 {
-					t.Fatalf("cleared creator references = %d, want 1", cleared)
-				}
-				return
-			}
-			var preserved int
-			if err = f.pool.QueryRow(ctx, "SELECT count(*) FROM "+table+" WHERE "+column+" = $1", userID).
-				Scan(&preserved); err != nil {
-				t.Fatal(err)
-			}
-			if preserved != 1 {
-				t.Fatalf("historical references preserved = %d, want 1", preserved)
-			}
+			testDeleteUserReference(t, f, tt.insert, tt.reference, false)
 		})
+	}
+}
+
+func TestDeleteUserClearsCreatorReferences(t *testing.T) {
+	t.Parallel()
+	f := newDeployFixture(t)
+	for _, tt := range []struct {
+		name      string
+		insert    string
+		reference string
+	}{
+		{
+			name:      "organization creator",
+			insert:    `INSERT INTO organizations (name, created_by) SELECT 'other', $1 FROM workspaces WHERE id = $2`,
+			reference: "organizations.created_by",
+		},
+		{
+			name: "token",
+			insert: `INSERT INTO api_tokens (display_suffix, token_hash, name, entity_type, entity_id,
+ scopes, created_by, expires_at)
+			         VALUES ('test', 'test-hash', 'test-token', 'workspace', $2, '[]', $1,
+ now() + interval '1 hour')`,
+			reference: "api_tokens.created_by",
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			testDeleteUserReference(t, f, tt.insert, tt.reference, true)
+		})
+	}
+}
+
+func testDeleteUserReference(t *testing.T, f *deployFixture, insert, reference string, clear bool) {
+	t.Helper()
+	workspaceID := f.workspaceID(t)
+	server := NewUserServer(f.pool, f.queries, nil)
+	ctx := t.Context()
+	var userID uuid.UUID
+	if err := f.pool.QueryRow(ctx, `INSERT INTO users (email) VALUES ($1) RETURNING id`,
+		uuid.NewString()+"@example.com").Scan(&userID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.pool.Exec(ctx, insert, userID, workspaceID); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.queries.AddUserScope(ctx, genDb.AddUserScopeParams{
+		UserID: userID, EntityType: genDb.EntityTypeUser, EntityID: userID, Scope: genDb.ScopeAdmin,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	ctx = reqctx.WithPrincipal(
+		ctx,
+		reqctx.Principal{
+			UserID:    userID,
+			Method:    genDb.DeploymentMethodCli,
+			ActorType: genDb.DeploymentActorTypeUser,
+			ActorID:   userID,
+			Entity:    genDb.Entity{Type: genDb.EntityTypeUser, ID: userID},
+			Scopes: []genDb.EntityScope{
+				{EntityType: genDb.EntityTypeUser, EntityID: userID, Scope: genDb.ScopeAdmin},
+			},
+		},
+	)
+
+	_, err := server.DeleteUser(ctx, &userv1.DeleteUserRequest{UserId: userID.String()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	table, column, _ := strings.Cut(reference, ".")
+	if clear {
+		var cleared int
+		if err = f.pool.QueryRow(ctx, "SELECT count(*) FROM "+table+" WHERE "+column+" IS NULL").
+			Scan(&cleared); err != nil {
+			t.Fatal(err)
+		}
+		if cleared != 1 {
+			t.Fatalf("cleared creator references = %d, want 1", cleared)
+		}
+		return
+	}
+	var preserved int
+	if err = f.pool.QueryRow(ctx, "SELECT count(*) FROM "+table+" WHERE "+column+" = $1", userID).
+		Scan(&preserved); err != nil {
+		t.Fatal(err)
+	}
+	if preserved != 1 {
+		t.Fatalf("historical references preserved = %d, want 1", preserved)
 	}
 }
 

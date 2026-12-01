@@ -119,7 +119,6 @@ func TestAuditRetentionKeepsTheCronPauseRecord(t *testing.T) {
  EXISTS (SELECT 1 FROM audit_log WHERE id = $2)`, paused, unreferenced).Scan(&kept, &expired); err != nil {
 		t.Fatal(err)
 	}
-	t.Logf("after cron pause, publish and retention: pause record kept=%v, unreferenced record kept=%v", kept, expired)
 	if !kept || expired {
 		t.Fatalf("pause record kept = %v, unreferenced record kept = %v", kept, expired)
 	}
@@ -139,7 +138,6 @@ func TestDeploymentActivityRequiresAnExistingCluster(t *testing.T) {
 	if !ok || pgErr.Code != "23503" {
 		t.Fatalf("unknown cluster insert = %v, want foreign key violation", err)
 	}
-	t.Logf("activity with unknown cluster: SQLSTATE %s", pgErr.Code)
 	for i, cluster := range []*uuid.UUID{nil, new(f.clusterID)} {
 		if _, insertErr := f.pool.Exec(t.Context(), insert, deployment, i+2, cluster); insertErr != nil {
 			t.Fatal(insertErr)
@@ -150,5 +148,4 @@ func TestDeploymentActivityRequiresAnExistingCluster(t *testing.T) {
 	if !ok || pgErr.Code != "23001" {
 		t.Fatalf("delete referenced cluster = %v, want restrict violation", err)
 	}
-	t.Logf("activity with existing/null cluster accepted; referenced cluster delete: SQLSTATE %s", pgErr.Code)
 }

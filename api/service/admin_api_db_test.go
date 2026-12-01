@@ -217,7 +217,7 @@ func TestPersonalAPITokenCreatesHumanOwnedOrganizations(t *testing.T) {
 		t.Fatal(err)
 	}
 	row, err := api.queries.GetOrgByID(t.Context(), uuid.MustParse(created.GetOrgId()))
-	if err != nil || (row.CreatedBy == nil || *row.CreatedBy != user.id) {
+	if err != nil || row.CreatedBy == nil || *row.CreatedBy != user.id {
 		t.Fatalf("organization owner = %v, %v", row, err)
 	}
 }
