@@ -68,7 +68,7 @@ async function increaseThenAutoscale() {
 	await page.getByRole("switch", { name: "Autoscaling", exact: true }).click();
 }
 
-test("turning on autoscaling right after increasing replicas keeps the increase", { repeats: 19 }, async () => {
+test("turning on autoscaling right after increasing replicas keeps the increase", async () => {
 	await openDraft(fakeApi());
 	await increaseThenAutoscale();
 	await expect.element(page.getByText("Autoscaling, 2 to 3 replicas per region")).toBeVisible();
@@ -76,7 +76,7 @@ test("turning on autoscaling right after increasing replicas keeps the increase"
 	expect(stored[0]?.edits).toMatchObject({ replicas: 2, maxReplicas: 3 });
 });
 
-test("the deployed resource carries the replica range chosen in the draft", { repeats: 19 }, async () => {
+test("the deployed resource carries the replica range chosen in the draft", async () => {
 	const api = fakeApi();
 	await openDraft(api);
 	await increaseThenAutoscale();

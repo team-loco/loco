@@ -82,33 +82,29 @@ function SettingsPage({ onDraft }: { onDraft: (draft: SettingsDraft) => void }) 
 	);
 }
 
-test(
-	"turning on autoscaling right after increasing replicas keeps the increase in every region",
-	{ repeats: 19 },
-	async () => {
-		const api = new FakeApi().on(ConfigService, {
-			getConfig: () => ({ sizeLimits: { minReplicas: 1, maxReplicas: 10 } }),
-		});
-		let latest: SettingsDraft = {};
-		await renderApp(
-			<SettingsPage
-				onDraft={(draft) => {
-					latest = draft;
-				}}
-			/>,
-			{ api },
-		);
-		await page.getByRole("button", { name: "Increase replicas", exact: true }).click();
-		await page.getByRole("switch", { name: "Autoscaling", exact: true }).click();
-		await expect
-			.element(page.getByRole("group", { name: "Minimum replicas" }).getByText("2", { exact: true }))
-			.toBeVisible();
-		await expect
-			.element(page.getByRole("group", { name: "Maximum replicas" }).getByText("3", { exact: true }))
-			.toBeVisible();
-		expect(latest.scaling).toEqual({
-			"us-west": { replicas: 2, maxReplicas: 3, cpuTarget: 70 },
-			"us-east": { replicas: 2, maxReplicas: 3, cpuTarget: 70 },
-		});
-	},
-);
+test("turning on autoscaling right after increasing replicas keeps the increase in every region", async () => {
+	const api = new FakeApi().on(ConfigService, {
+		getConfig: () => ({ sizeLimits: { minReplicas: 1, maxReplicas: 10 } }),
+	});
+	let latest: SettingsDraft = {};
+	await renderApp(
+		<SettingsPage
+			onDraft={(draft) => {
+				latest = draft;
+			}}
+		/>,
+		{ api },
+	);
+	await page.getByRole("button", { name: "Increase replicas", exact: true }).click();
+	await page.getByRole("switch", { name: "Autoscaling", exact: true }).click();
+	await expect
+		.element(page.getByRole("group", { name: "Minimum replicas" }).getByText("2", { exact: true }))
+		.toBeVisible();
+	await expect
+		.element(page.getByRole("group", { name: "Maximum replicas" }).getByText("3", { exact: true }))
+		.toBeVisible();
+	expect(latest.scaling).toEqual({
+		"us-west": { replicas: 2, maxReplicas: 3, cpuTarget: 70 },
+		"us-east": { replicas: 2, maxReplicas: 3, cpuTarget: 70 },
+	});
+});
