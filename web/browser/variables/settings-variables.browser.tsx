@@ -92,6 +92,7 @@ test("variables validate new rows, choose resource references and reconcile save
 		case: "service",
 		value: { env },
 	});
+	expect(fixture.api.requests(DeploymentService, "createDeployment")[0]?.spec?.spec.value?.env).toEqual(env);
 	await expect.element(variables().getByText("new", { exact: true })).not.toBeInTheDocument();
 	await field("Command").fill("/serve");
 	await saveAndWait();
@@ -99,6 +100,7 @@ test("variables validate new rows, choose resource references and reconcile save
 		case: "service",
 		value: { env, command: ["/serve"] },
 	});
+	expect(fixture.api.requests(DeploymentService, "createDeployment")[1]?.spec?.spec.value?.env).toEqual(env);
 	await value("LOG_LEVEL").fill("debug");
 	for (const name of ["FEATURE_FLAGS", "SESSION_KEY", "SPLIT_URL"])
 		await variables()
@@ -113,8 +115,12 @@ test("variables validate new rows, choose resource references and reconcile save
 		value: { env: { LOG_LEVEL: "debug" } },
 	});
 	await expect.element(value("FEATURE_FLAGS")).not.toBeInTheDocument();
+	expect(fixture.api.requests(DeploymentService, "createDeployment")[2]?.spec?.spec.value?.env).toEqual({
+		LOG_LEVEL: "debug",
+	});
 	await variables().getByRole("button", { name: "Remove LOG_LEVEL", exact: true }).click();
 	await saveAndWait();
+	expect(fixture.api.requests(DeploymentService, "createDeployment")).toHaveLength(4);
 	const last = fixture.api.requests(DeploymentService, "createDeployment")[3]?.spec?.spec;
 	expect(last?.case === "service" ? last.value.env : undefined).toEqual({});
 	await expect.element(value("LOG_LEVEL")).not.toBeInTheDocument();
