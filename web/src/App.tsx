@@ -179,7 +179,7 @@ function ProfileRedirect() {
 	);
 }
 
-function AppRoutes() {
+export function AppRoutes() {
 	return (
 		<Suspense fallback={<AppLoading />}>
 			<Routes>

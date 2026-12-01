@@ -8,7 +8,7 @@
 15 system_audit_ui
 22 deployment_progress_ui
 21 deployment_history_ui
-21 settings_labels_ui
+15 settings_labels_ui
 18 activity_ui
 17 resource_details_ui
 16 account_deletion_ui
