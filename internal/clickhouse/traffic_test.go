@@ -131,3 +131,19 @@ func TestTrafficCountsFirstEnvoyDelta(t *testing.T) {
 		t.Fatalf("first delta rate = %v, want 6 requests over the minute since the sink started", series)
 	}
 }
+
+func TestHistogramTopGroupsRankByObservationsAndDropTheRest(t *testing.T) {
+	at := time.Date(2026, time.November, 11, 0, 0, 0, 0, time.UTC)
+	bucket := func(cluster string) trafficBucket {
+		return trafficBucket{group: groupKey{cluster}, time: at}
+	}
+	// a has the most observations though b has more in its +Inf bucket.
+	kept := foldRestGroups(map[trafficBucket]map[float64]float64{
+		bucket(clusterA): {0.1: 50, math.Inf(1): 1},
+		bucket(clusterB): {0.1: 0, math.Inf(1): 10},
+		bucket(clusterC): {0.1: 2, math.Inf(1): 2},
+	}, 1, true)
+	if len(kept) != 1 || kept[bucket(clusterA)] == nil {
+		t.Fatalf("kept = %v, want only %s", kept, clusterA)
+	}
+}

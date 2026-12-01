@@ -16,19 +16,20 @@ import (
 const (
 	regionAttribute     = "loco.region"
 	sumMetricType       = "sum"
+	minAggregation      = "min"
 	noRecordedValueFlag = 1
 )
 
 // aggregationFunctions maps the aggregations the QueryMetricsRequest proto rule allows to their
 // ClickHouse functions; update both together.
 var aggregationFunctions = map[string]string{
-	"avg": "avg",
-	"sum": "sum",
-	"min": "min",
-	"max": "max",
-	"p50": "quantile(0.5)",
-	"p95": "quantile(0.95)",
-	"p99": "quantile(0.99)",
+	"avg":          "avg",
+	"sum":          "sum",
+	minAggregation: "min",
+	"max":          "max",
+	"p50":          "quantile(0.5)",
+	"p95":          "quantile(0.95)",
+	"p99":          "quantile(0.99)",
 }
 
 func (c *Client) QueryMetrics(
@@ -48,7 +49,7 @@ func (c *Client) QueryMetrics(
 
 	type seriesKey struct {
 		resourceID  string
-		group       string
+		group       groupKey
 		rest        bool
 		region      string
 		metricType  string
@@ -60,7 +61,7 @@ func (c *Client) QueryMetrics(
 	for rows.Next() {
 		var (
 			resourceID  string
-			group       string
+			group       []string
 			rest        bool
 			region      string
 			bucket      time.Time
@@ -85,7 +86,7 @@ func (c *Client) QueryMetrics(
 
 		key := seriesKey{
 			resourceID:  resourceID,
-			group:       group,
+			group:       newGroupKey(group),
 			rest:        rest,
 			region:      region,
 			metricType:  metricType,
@@ -165,30 +166,73 @@ func buildMetricsQuery(req *observabilityv1.QueryMetricsRequest, queryTimeout ti
 	}
 	// The WHERE clause appears once per table of the UNION.
 	args := slices.Concat(b.args, b.args)
-	group, rest := "SeriesGroup", "false"
-	if top := req.GetTopGroups(); top > 0 {
-		group = fmt.Sprintf(
-			"if((SeriesGroup IN (SELECT SeriesGroup FROM (%s) GROUP BY SeriesGroup "+
-				"ORDER BY %s(Value) DESC, SeriesGroup LIMIT %d)) AS Kept, SeriesGroup, '')",
-			source, aggFunc, top)
-		rest = "NOT Kept"
-		args = slices.Concat(args, args)
+	if req.GetTopGroups() > 0 {
+		return topGroupsQuery(req, resource, source, queryTimeout), args
 	}
 	query := fmt.Sprintf(
-		"SELECT %s AS GroupResource, %s AS Grp, %s AS Rest, Region, "+
+		"SELECT %s AS GroupResource, SeriesGroup, false AS Rest, Region, "+
 			"toStartOfInterval(TimeUnix, INTERVAL %d SECOND) AS bucket, %s(Value) AS agg_value, "+
 			"MetricType, AggregationTemporality, IsMonotonic FROM (%s) "+
-			"GROUP BY GroupResource, Grp, Rest, Region, bucket, MetricType, AggregationTemporality, IsMonotonic "+
-			"ORDER BY GroupResource, Grp, Rest, Region, bucket SETTINGS max_execution_time = %d",
+			"GROUP BY GroupResource, SeriesGroup, Region, bucket, MetricType, AggregationTemporality, IsMonotonic "+
+			"ORDER BY GroupResource, SeriesGroup, Region, bucket SETTINGS max_execution_time = %d",
 		resource,
-		group,
-		rest,
 		interval,
 		aggFunc,
 		source,
 		int(queryTimeout.Seconds()),
 	)
 	return query, args
+}
+
+// topGroupsQuery aggregates each group's buckets once into states, ranks the groups by their
+// states merged over the range, and merges every group past top_groups into one rest group per
+// bucket; percentiles drop those groups instead.
+func topGroupsQuery(
+	req *observabilityv1.QueryMetricsRequest,
+	resource, source string,
+	queryTimeout time.Duration,
+) string {
+	aggFunc := aggregationFunctions[req.GetAggregation()]
+	state, merge := combinator(aggFunc, "State"), combinator(aggFunc, "Merge")
+	order, percentile := "DESC", strings.HasPrefix(req.GetAggregation(), "p")
+	if req.GetAggregation() == minAggregation {
+		order = "ASC"
+	}
+	keep := ""
+	if percentile {
+		keep = "WHERE Kept "
+	}
+	return fmt.Sprintf(
+		`SELECT GroupResource, if(Kept, Members, CAST([], 'Array(String)')) AS SeriesGroup, NOT Kept AS Rest, Region,
+ bucket, %[2]s(state) AS agg_value, MetricType, AggregationTemporality, IsMonotonic
+ FROM (SELECT *, dense_rank() OVER (ORDER BY GroupTotal %[3]s, Members) <= %[4]d AS Kept
+ FROM (SELECT *, %[2]s(state) OVER (PARTITION BY Members) AS GroupTotal
+ FROM (SELECT %[5]s AS GroupResource, SeriesGroup AS Members, Region,
+ toStartOfInterval(TimeUnix, INTERVAL %[6]d SECOND) AS bucket, MetricType, AggregationTemporality, IsMonotonic,
+ %[1]s(Value) AS state FROM (%[7]s)
+ GROUP BY GroupResource, Members, Region, bucket, MetricType, AggregationTemporality, IsMonotonic)))
+ %[8]sGROUP BY GroupResource, SeriesGroup, Rest, Region, bucket, MetricType, AggregationTemporality, IsMonotonic
+ ORDER BY GroupResource, SeriesGroup, Rest, Region, bucket SETTINGS max_execution_time = %[9]d`,
+		state,
+		merge,
+		order,
+		req.GetTopGroups(),
+		resource,
+		req.GetIntervalSeconds(),
+		source,
+		keep,
+		int(queryTimeout.Seconds()),
+	)
+}
+
+// combinator applies an aggregate function combinator, keeping a parametric function's parameters:
+// quantile(0.5) with State is quantileState(0.5).
+func combinator(function, suffix string) string {
+	name, parameters, parametric := strings.Cut(function, "(")
+	if parametric {
+		return name + suffix + "(" + parameters
+	}
+	return name + suffix
 }
 
 // metricsFilters is the scope every metrics query shares, binding every value through b.
@@ -217,37 +261,53 @@ func metricsFilters(req *observabilityv1.QueryMetricsRequest, b binder) []string
 	return whereParts
 }
 
-// groupAttribute is the resource attribute that splits a resource's series: the pod for by_pod,
-// the request's group, or none.
-func groupAttribute(req *observabilityv1.QueryMetricsRequest) string {
-	if req.GetByPod() {
-		return podAttribute
-	}
-	return groupAttributes[req.GetGroupBy()]
+// groupKey is a series' group values in a comparable form; no group has more than two.
+type groupKey [2]string
+
+func newGroupKey(values []string) groupKey {
+	var key groupKey
+	copy(key[:], values)
+	return key
 }
 
-// groupColumn is the group a series belongs to, or one empty group per resource without grouping.
-func groupColumn(req *observabilityv1.QueryMetricsRequest) string {
-	if attribute := groupAttribute(req); attribute != "" {
-		return "ResourceAttributes['" + attribute + "']"
+// seriesGroups are the identities that split a resource's series: the pod for by_pod, the
+// request's group, or none.
+func seriesGroups(req *observabilityv1.QueryMetricsRequest) []seriesGroup {
+	if req.GetByPod() {
+		return []seriesGroup{podGroup}
 	}
-	return "''"
+	return metricGroups[req.GetGroupBy()]
+}
+
+// groupColumn is the array of group values a series belongs to, empty without grouping.
+func groupColumn(req *observabilityv1.QueryMetricsRequest) string {
+	groups := seriesGroups(req)
+	columns := make([]string, 0, len(groups))
+	for _, group := range groups {
+		columns = append(columns, group.column)
+	}
+	if len(columns) == 0 {
+		return "CAST([], 'Array(String)')"
+	}
+	return "[" + strings.Join(columns, ", ") + "]"
 }
 
 func labelGroup(
 	series *observabilityv1.MetricSeries,
 	req *observabilityv1.QueryMetricsRequest,
-	group string,
+	values []string,
 	rest bool,
 ) {
-	attribute := groupAttribute(req)
-	if attribute == "" || rest {
+	groups := seriesGroups(req)
+	if len(groups) == 0 || rest {
 		return
 	}
 	if series.Labels == nil {
 		series.Labels = map[string]string{}
 	}
-	series.Labels[attribute] = group
+	for i, group := range groups {
+		series.Labels[group.attribute] = values[i]
+	}
 }
 
 // Each pod counts by the share of the bucket it reported in, measured against the resource's most
@@ -264,7 +324,8 @@ func sumPodMetricsQuery(req *observabilityv1.QueryMetricsRequest, timeout time.D
 		resource = "''"
 	}
 	query := fmt.Sprintf(
-		`SELECT %s AS GroupResource, '' AS Grp, false AS Rest, Region, bucket, sum(usage), 'gauge', toInt32(0), false
+		`SELECT %s AS GroupResource, CAST([], 'Array(String)') AS SeriesGroup, false AS Rest, Region, bucket,
+ sum(usage), 'gauge', toInt32(0), false
  FROM (SELECT ResourceId, Region, bucket, sum(total) / max(samples) AS usage
  FROM (SELECT ResourceId, ResourceAttributes['k8s.pod.uid'] AS uid,
  ResourceAttributes['k8s.pod.name'] AS name, %s AS Region,

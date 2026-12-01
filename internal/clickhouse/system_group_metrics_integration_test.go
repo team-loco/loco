@@ -1,7 +1,9 @@
 package clickhouse
 
 import (
+	"cmp"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -17,12 +19,18 @@ const (
 	clusterC  = "cluster-c"
 	clusterD  = "cluster-d"
 	podC      = "web-c"
+	nodeA     = "node-a"
+	nodeB     = "node-b"
+	// apiComponent is the API's service.name.
+	apiComponent = "loco-api"
 )
 
 type systemSample struct {
 	cluster, pod string
 	at           time.Time
 	value        float64
+	// node and component default to nodeA and loco-controller.
+	node, component string
 }
 
 // insertSystemSamples writes system-tenant gauges, or delta sums covering the minute before each
@@ -31,24 +39,26 @@ func (f *queryFixture) insertSystemSamples(t *testing.T, metric string, sum bool
 	t.Helper()
 	for _, sample := range samples {
 		for _, workspaceID := range []string{systemtenant.WorkspaceID, testWorkspaceID} {
+			component := cmp.Or(sample.component, "loco-controller")
 			attrs := map[string]string{
 				workspaceAttributeKey: workspaceID,
-				componentAttribute:    "loco-controller",
+				componentAttribute:    component,
 				clusterAttribute:      sample.cluster,
 				podAttribute:          sample.pod,
-				nodeAttribute:         sample.cluster + "-node",
+				nodeAttribute:         cmp.Or(sample.node, nodeA),
 				retentionAttributeKey: strconv.Itoa(testRetentionDays),
 			}
 			value := sample.value
 			if workspaceID != systemtenant.WorkspaceID {
 				value = 1000
 			}
-			query := "INSERT INTO otel_metrics_gauge (ResourceAttributes, MetricName, TimeUnix, Value) VALUES (?, ?, ?, ?)"
-			args := []any{attrs, metric, sample.at, value}
+			query := "INSERT INTO otel_metrics_gauge (ResourceAttributes, ServiceName, MetricName, TimeUnix, Value) " +
+				"VALUES (?, ?, ?, ?, ?)"
+			args := []any{attrs, component, metric, sample.at, value}
 			if sum {
-				query = "INSERT INTO otel_metrics_sum (ResourceAttributes, MetricName, StartTimeUnix, TimeUnix, Value, " +
-					"AggregationTemporality, IsMonotonic) VALUES (?, ?, ?, ?, ?, 1, true)"
-				args = []any{attrs, metric, sample.at.Add(-time.Minute), sample.at, value}
+				query = "INSERT INTO otel_metrics_sum (ResourceAttributes, ServiceName, MetricName, StartTimeUnix, " +
+					"TimeUnix, Value, AggregationTemporality, IsMonotonic) VALUES (?, ?, ?, ?, ?, ?, 1, true)"
+				args = []any{attrs, component, metric, sample.at.Add(-time.Minute), sample.at, value}
 			}
 			if err := f.conn.Exec(t.Context(), query, args...); err != nil {
 				t.Fatal(err)
@@ -57,7 +67,8 @@ func (f *queryFixture) insertSystemSamples(t *testing.T, metric string, sum bool
 	}
 }
 
-// groupValues queries one bucket per series and keys each value by its group label, or rest.
+// groupValues queries one bucket per series and keys each value by its group labels joined with
+// a slash, or rest.
 func (f *queryFixture) groupValues(
 	t *testing.T,
 	metric, aggregation string,
@@ -80,16 +91,21 @@ func (f *queryFixture) groupValues(
 	if err != nil {
 		t.Fatal(err)
 	}
-	attribute := groupAttributes[group]
 	values := map[string]float64{}
 	for _, s := range series {
 		if len(s.GetPoints()) != 1 {
 			t.Fatalf("series = %v, want one point", s)
 		}
-		name, ok := s.GetLabels()[attribute]
-		if s.GetRest() == ok {
-			t.Fatalf("series %v: rest = %v with %s label present = %v", s, s.GetRest(), attribute, ok)
+		labels := []string{}
+		for _, group := range metricGroups[group] {
+			if label, ok := s.GetLabels()[group.attribute]; ok {
+				labels = append(labels, label)
+			}
 		}
+		if s.GetRest() != (len(labels) == 0) {
+			t.Fatalf("series %v: rest = %v with group labels %v", s, s.GetRest(), labels)
+		}
+		name := strings.Join(labels, "/")
 		if s.GetRest() {
 			name = restGroup
 		}
@@ -105,10 +121,10 @@ func TestInstallationGaugesSplitByCluster(t *testing.T) {
 	f := newQueryFixture(t)
 	const metric = "k8s.node.cpu.usage"
 	f.insertSystemSamples(t, metric, false,
-		systemSample{clusterA, podA, f.start, 1},
-		systemSample{clusterA, podA, f.start.Add(time.Minute), 3},
-		systemSample{clusterB, podB, f.start, 5},
-		systemSample{systemtenant.ControlPlaneClusterID, "pod-api", f.start, 7},
+		systemSample{cluster: clusterA, pod: podA, at: f.start, value: 1},
+		systemSample{cluster: clusterA, pod: podA, at: f.start.Add(time.Minute), value: 3},
+		systemSample{cluster: clusterB, pod: podB, at: f.start, value: 5},
+		systemSample{cluster: systemtenant.ControlPlaneClusterID, pod: "pod-api", at: f.start, value: 7},
 	)
 	cluster := observabilityv1.MetricGroup_METRIC_GROUP_CLUSTER
 	assertPodValues(t, f.groupValues(t, metric, avgAggregation, cluster, 0, f.start, f.end),
@@ -117,12 +133,46 @@ func TestInstallationGaugesSplitByCluster(t *testing.T) {
 		map[string]float64{clusterA: 3, clusterB: 5, systemtenant.ControlPlaneClusterID: 7})
 }
 
+func TestInstallationGaugesSplitByNodeWithinEachCluster(t *testing.T) {
+	f := newQueryFixture(t)
+	const metric = "k8s.node.cpu.usage"
+	f.insertSystemSamples(t, metric, false,
+		systemSample{cluster: clusterA, pod: podA, at: f.start, value: 1},
+		systemSample{cluster: clusterA, pod: podA, at: f.start, value: 2, node: nodeB},
+		systemSample{cluster: clusterB, pod: podB, at: f.start, value: 5},
+	)
+	assertPodValues(t,
+		f.groupValues(t, metric, maxAggregation, observabilityv1.MetricGroup_METRIC_GROUP_NODE, 0, f.start, f.end),
+		map[string]float64{clusterA + "/" + nodeA: 1, clusterA + "/" + nodeB: 2, clusterB + "/" + nodeA: 5})
+}
+
+func TestInstallationGaugesSplitByComponent(t *testing.T) {
+	f := newQueryFixture(t)
+	const metric = "go.goroutine.count"
+	f.insertSystemSamples(
+		t,
+		metric,
+		false,
+		systemSample{cluster: clusterA, pod: podA, at: f.start, value: 30},
+		systemSample{
+			cluster:   systemtenant.ControlPlaneClusterID,
+			pod:       podB,
+			at:        f.start,
+			value:     90,
+			component: apiComponent,
+		},
+	)
+	assertPodValues(t,
+		f.groupValues(t, metric, maxAggregation, observabilityv1.MetricGroup_METRIC_GROUP_COMPONENT, 0, f.start, f.end),
+		map[string]float64{"loco-controller": 30, apiComponent: 90})
+}
+
 func TestInstallationGaugesSplitByPod(t *testing.T) {
 	f := newQueryFixture(t)
 	const metric = "workqueue_depth"
 	f.insertSystemSamples(t, metric, false,
-		systemSample{clusterA, "leader", f.start, 4},
-		systemSample{clusterA, "standby", f.start, 0},
+		systemSample{cluster: clusterA, pod: "leader", at: f.start, value: 4},
+		systemSample{cluster: clusterA, pod: "standby", at: f.start, value: 0},
 	)
 	assertPodValues(t,
 		f.groupValues(t, metric, maxAggregation, observabilityv1.MetricGroup_METRIC_GROUP_POD, 0, f.start, f.end),
@@ -133,12 +183,12 @@ func TestInstallationGaugesKeepTopGroupsAndFoldTheRest(t *testing.T) {
 	f := newQueryFixture(t)
 	const metric = "k8s.node.cpu.usage"
 	f.insertSystemSamples(t, metric, false,
-		systemSample{clusterA, podA, f.start, 1},
-		systemSample{clusterB, podB, f.start, 3},
-		systemSample{clusterB, podB, f.start.Add(time.Minute), 3},
-		systemSample{clusterC, podC, f.start, 6},
-		systemSample{clusterD, "pod-d", f.start, 2},
-		systemSample{clusterD, "pod-d", f.start.Add(time.Minute), 10},
+		systemSample{cluster: clusterA, pod: podA, at: f.start, value: 1},
+		systemSample{cluster: clusterB, pod: podB, at: f.start, value: 3},
+		systemSample{cluster: clusterB, pod: podB, at: f.start.Add(time.Minute), value: 3},
+		systemSample{cluster: clusterC, pod: podC, at: f.start, value: 6},
+		systemSample{cluster: clusterD, pod: "pod-d", at: f.start, value: 2},
+		systemSample{cluster: clusterD, pod: "pod-d", at: f.start.Add(time.Minute), value: 10},
 	)
 	cluster := observabilityv1.MetricGroup_METRIC_GROUP_CLUSTER
 	// Ranked by the aggregate over the range: avg d=6, c=6, b=3, a=1; max d=10, c=6, b=3, a=1.
@@ -148,6 +198,12 @@ func TestInstallationGaugesKeepTopGroupsAndFoldTheRest(t *testing.T) {
 		map[string]float64{clusterD: 10, restGroup: 6})
 	assertPodValues(t, f.groupValues(t, metric, maxAggregation, cluster, 4, f.start, f.end),
 		map[string]float64{clusterA: 1, clusterB: 3, clusterC: 6, clusterD: 10})
+	// min keeps the lowest minimums: a=1, d=2.
+	assertPodValues(t, f.groupValues(t, metric, "min", cluster, 2, f.start, f.end),
+		map[string]float64{clusterA: 1, clusterD: 2, restGroup: 3})
+	// Percentiles keep the top groups without a rest series.
+	assertPodValues(t, f.groupValues(t, metric, "p50", cluster, 1, f.start, f.end),
+		map[string]float64{clusterC: 6})
 }
 
 func TestInstallationRatesKeepTopGroupsAndSumTheRest(t *testing.T) {
@@ -155,10 +211,10 @@ func TestInstallationRatesKeepTopGroupsAndSumTheRest(t *testing.T) {
 	const metric = "controller_runtime_reconcile_total"
 	at := f.start.Add(time.Minute)
 	f.insertSystemSamples(t, metric, true,
-		systemSample{clusterA, podA, at, 60},
-		systemSample{clusterB, podB, at, 120},
-		systemSample{clusterC, podC, at, 600},
-		systemSample{clusterC, "pod-c2", at, 60},
+		systemSample{cluster: clusterA, pod: podA, at: at, value: 60},
+		systemSample{cluster: clusterB, pod: podB, at: at, value: 120},
+		systemSample{cluster: clusterC, pod: podC, at: at, value: 600},
+		systemSample{cluster: clusterC, pod: "pod-c2", at: at, value: 60},
 	)
 	cluster := observabilityv1.MetricGroup_METRIC_GROUP_CLUSTER
 	assertPodValues(t, f.groupValues(t, metric, rateAggregation, cluster, 0, f.start, at),

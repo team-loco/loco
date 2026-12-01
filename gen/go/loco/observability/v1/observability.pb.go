@@ -183,7 +183,8 @@ func (LogOrder) EnumDescriptor() ([]byte, []int) {
 }
 
 // MetricGroup is the identity an installation metrics query keeps in separate series, and the
-// resource attribute each series is labelled with.
+// resource attributes each series is labelled with. An empty label value means the sender did
+// not set that attribute.
 type MetricGroup int32
 
 const (
@@ -192,7 +193,7 @@ const (
 	MetricGroup_METRIC_GROUP_CLUSTER MetricGroup = 1
 	// service.name.
 	MetricGroup_METRIC_GROUP_COMPONENT MetricGroup = 2
-	// k8s.node.name.
+	// loco.cluster.id and k8s.node.name; node names repeat across clusters.
 	MetricGroup_METRIC_GROUP_NODE MetricGroup = 3
 	// k8s.pod.name.
 	MetricGroup_METRIC_GROUP_POD MetricGroup = 4
@@ -1167,8 +1168,11 @@ type QueryMetricsRequest struct {
 	ReadableResources bool `protobuf:"varint,17,opt,name=readable_resources,json=readableResources,proto3" json:"readable_resources,omitempty"`
 	// Keeps each group of installation metrics in its own series.
 	GroupBy MetricGroup `protobuf:"varint,18,opt,name=group_by,json=groupBy,proto3,enum=loco.observability.v1.MetricGroup" json:"group_by,omitempty"`
-	// With group_by, keeps the top_groups groups with the largest aggregate over the range and
-	// folds every other group into one series marked rest. Zero keeps every group.
+	// With group_by, keeps the top_groups groups ranked by their aggregate over the whole range and
+	// every region: the largest first, or the smallest for min, and for histogram percentiles the
+	// most observations. Every other group folds into one series per region marked rest, aggregated
+	// with the same function over the raw values, or summed for rate. Percentiles return no rest
+	// series, as their buckets do not fold. Zero takes the API's default of 20.
 	TopGroups     int32 `protobuf:"varint,19,opt,name=top_groups,json=topGroups,proto3" json:"top_groups,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -1393,7 +1397,7 @@ type MetricSeries struct {
 	Labels map[string]string `protobuf:"bytes,2,rep,name=labels,proto3" json:"labels,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	// Data points (sorted by timestamp).
 	Points []*MetricPoint `protobuf:"bytes,3,rep,name=points,proto3" json:"points,omitempty"`
-	// Folds every group outside the request's top_groups, aggregated together; it has no group label.
+	// Folds every group outside the request's top_groups, aggregated together; it has no group labels.
 	Rest          bool `protobuf:"varint,4,opt,name=rest,proto3" json:"rest,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -2830,7 +2834,7 @@ const file_loco_observability_v1_observability_proto_rawDesc = "" +
 	"\theartbeat\x18\x02 \x01(\v2 .loco.observability.v1.HeartbeatH\x00R\theartbeatB\a\n" +
 	"\x05event\"E\n" +
 	"\tHeartbeat\x128\n" +
-	"\ttimestamp\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\ttimestamp\"\xca\x12\n" +
+	"\ttimestamp\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\ttimestamp\"\x84\x12\n" +
 	"\x13QueryMetricsRequest\x12.\n" +
 	"\fworkspace_id\x18\x01 \x01(\tB\v\xbaH\b\xd8\x01\x01r\x03\xb0\x01\x01R\vworkspaceId\x12\"\n" +
 	"\finstallation\x18\f \x01(\bR\finstallation\x120\n" +
@@ -2861,9 +2865,10 @@ const file_loco_observability_v1_observability_proto_rawDesc = "" +
 	"top_groups\x18\x13 \x01(\x05B\t\xbaH\x06\x1a\x04\x18d(\x00R\ttopGroups\x1a=\n" +
 	"\x0fAttributesEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01:\xcf\t\xbaH\xcb\t\x1a\xb4\x01\n" +
-	"\x1ametrics.group_installation\x12Igroup_by applies only to installation metrics, without by_pod or sum_pods\x1aKthis.group_by == 0 || (this.installation && !this.by_pod && !this.sum_pods)\x1a\xc7\x01\n" +
-	"\x12metrics.top_groups\x12Gtop_groups needs group_by and an avg, sum, min, max or rate aggregation\x1ahthis.top_groups == 0 || (this.group_by != 0 && this.aggregation in ['avg', 'sum', 'min', 'max', 'rate'])\x1a\x82\x01\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01:\x89\t\xbaH\x85\t\x1ab\n" +
+	"\x1ametrics.group_installation\x12\x1bgroup_by needs installation\x1a'this.group_by == 0 || this.installation\x1ax\n" +
+	"\x17metrics.group_exclusive\x12%group_by excludes by_pod and sum_pods\x1a6this.group_by == 0 || (!this.by_pod && !this.sum_pods)\x1a[\n" +
+	"\x12metrics.top_groups\x12\x19top_groups needs group_by\x1a*this.top_groups == 0 || this.group_by != 0\x1a\x82\x01\n" +
 	"\x1ametrics.readable_workspace\x124readable_resources applies only to workspace metrics\x1a.!this.readable_resources || !this.installation\x1af\n" +
 	"\x15metrics.region_filter\x12\x1fset region or regions, not both\x1a,this.region == '' || size(this.regions) == 0\x1a\x80\x01\n" +
 	"\x14metrics.pod_grouping\x12+by_pod cannot combine resources or sum pods\x1a;!this.by_pod || (!this.combine_resources && !this.sum_pods)\x1ah\n" +

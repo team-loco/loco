@@ -16,16 +16,18 @@ import (
 )
 
 type trafficSample struct {
-	resource, group, region, stream string
-	start, end                      time.Time
-	temporality                     int32
-	values, bounds                  []float64
+	resource, region, stream string
+	group                    []string
+	start, end               time.Time
+	temporality              int32
+	values, bounds           []float64
 }
 
 type trafficBucket struct {
-	resource, group, region string
-	rest                    bool
-	time                    time.Time
+	resource, region string
+	group            groupKey
+	rest             bool
+	time             time.Time
 }
 
 func (c *Client) queryTrafficMetrics(
@@ -101,33 +103,42 @@ func (c *Client) queryTrafficMetrics(
 		return nil, fmt.Errorf("iterate traffic metrics: %w", err)
 	}
 	if top := int(req.GetTopGroups()); top > 0 {
-		buckets = foldRestGroups(buckets, top)
+		buckets = foldRestGroups(buckets, top, histogram)
 	}
 	return trafficSeries(buckets, req, histogram), nil
 }
 
 // foldRestGroups keeps the top groups with the most counts over the range and sums every other
-// group into one rest series.
-func foldRestGroups(buckets map[trafficBucket]map[float64]float64, top int) map[trafficBucket]map[float64]float64 {
-	totals := map[string]float64{}
+// group into one rest series, or drops them for histograms, whose buckets do not fold.
+func foldRestGroups(
+	buckets map[trafficBucket]map[float64]float64,
+	top int,
+	histogram bool,
+) map[trafficBucket]map[float64]float64 {
+	totals := map[groupKey]float64{}
 	for key, counts := range buckets {
-		totals[key.group] += counts[math.Inf(1)]
+		for _, count := range counts {
+			totals[key.group] += count
+		}
 	}
 	groups := slices.Collect(maps.Keys(totals))
-	slices.SortFunc(groups, func(a, b string) int {
+	slices.SortFunc(groups, func(a, b groupKey) int {
 		if n := cmp.Compare(totals[b], totals[a]); n != 0 {
 			return n
 		}
-		return strings.Compare(a, b)
+		return slices.Compare(a[:], b[:])
 	})
-	kept := map[string]bool{}
+	kept := map[groupKey]bool{}
 	for _, group := range groups[:min(top, len(groups))] {
 		kept[group] = true
 	}
 	folded := make(map[trafficBucket]map[float64]float64, len(buckets))
 	for key, counts := range buckets {
 		if !kept[key.group] {
-			key.group, key.rest = "", true
+			if histogram {
+				continue
+			}
+			key.group, key.rest = groupKey{}, true
 		}
 		if folded[key] == nil {
 			folded[key] = map[float64]float64{}
@@ -214,7 +225,12 @@ func addTrafficSample(
 			right = clippedEnd
 		}
 		weight := right.Sub(left).Seconds() / duration
-		key := trafficBucket{resource: sample.resource, group: sample.group, region: sample.region, time: at}
+		key := trafficBucket{
+			resource: sample.resource,
+			group:    newGroupKey(sample.group),
+			region:   sample.region,
+			time:     at,
+		}
 		counts := buckets[key]
 		if counts == nil {
 			counts = make(map[float64]float64)
@@ -241,7 +257,7 @@ func trafficSeries(
 		if n := strings.Compare(a.resource, b.resource); n != 0 {
 			return n
 		}
-		if n := strings.Compare(a.group, b.group); n != 0 {
+		if n := slices.Compare(a.group[:], b.group[:]); n != 0 {
 			return n
 		}
 		if a.rest != b.rest {
@@ -279,7 +295,7 @@ func trafficSeries(
 		if len(result) == 0 || identity != current {
 			current = identity
 			series := &observabilityv1.MetricSeries{ResourceId: key.resource, Rest: key.rest}
-			labelGroup(series, req, key.group, key.rest)
+			labelGroup(series, req, key.group[:], key.rest)
 			labelRegion(series, req, key.region)
 			result = append(result, series)
 		}

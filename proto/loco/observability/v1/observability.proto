@@ -237,14 +237,15 @@ message Heartbeat {
 // ---------- Metrics Query ----------
 
 // MetricGroup is the identity an installation metrics query keeps in separate series, and the
-// resource attribute each series is labelled with.
+// resource attributes each series is labelled with. An empty label value means the sender did
+// not set that attribute.
 enum MetricGroup {
   METRIC_GROUP_UNSPECIFIED = 0;
   // loco.cluster.id: a worker cluster's ID, or control-plane.
   METRIC_GROUP_CLUSTER = 1;
   // service.name.
   METRIC_GROUP_COMPONENT = 2;
-  // k8s.node.name.
+  // loco.cluster.id and k8s.node.name; node names repeat across clusters.
   METRIC_GROUP_NODE = 3;
   // k8s.pod.name.
   METRIC_GROUP_POD = 4;
@@ -309,21 +310,29 @@ message QueryMetricsRequest {
   bool readable_resources = 17;
   // Keeps each group of installation metrics in its own series.
   MetricGroup group_by = 18 [(buf.validate.field).enum.defined_only = true];
-  // With group_by, keeps the top_groups groups with the largest aggregate over the range and
-  // folds every other group into one series marked rest. Zero keeps every group.
+  // With group_by, keeps the top_groups groups ranked by their aggregate over the whole range and
+  // every region: the largest first, or the smallest for min, and for histogram percentiles the
+  // most observations. Every other group folds into one series per region marked rest, aggregated
+  // with the same function over the raw values, or summed for rate. Percentiles return no rest
+  // series, as their buckets do not fold. Zero takes the API's default of 20.
   int32 top_groups = 19 [(buf.validate.field).int32 = {
     gte: 0
     lte: 100
   }];
   option (buf.validate.message).cel = {
     id: "metrics.group_installation"
-    message: "group_by applies only to installation metrics, without by_pod or sum_pods"
-    expression: "this.group_by == 0 || (this.installation && !this.by_pod && !this.sum_pods)"
+    message: "group_by needs installation"
+    expression: "this.group_by == 0 || this.installation"
+  };
+  option (buf.validate.message).cel = {
+    id: "metrics.group_exclusive"
+    message: "group_by excludes by_pod and sum_pods"
+    expression: "this.group_by == 0 || (!this.by_pod && !this.sum_pods)"
   };
   option (buf.validate.message).cel = {
     id: "metrics.top_groups"
-    message: "top_groups needs group_by and an avg, sum, min, max or rate aggregation"
-    expression: "this.top_groups == 0 || (this.group_by != 0 && this.aggregation in ['avg', 'sum', 'min', 'max', 'rate'])"
+    message: "top_groups needs group_by"
+    expression: "this.top_groups == 0 || this.group_by != 0"
   };
   option (buf.validate.message).cel = {
     id: "metrics.readable_workspace"
@@ -380,7 +389,7 @@ message MetricSeries {
   map<string, string> labels = 2;
   // Data points (sorted by timestamp).
   repeated MetricPoint points = 3;
-  // Folds every group outside the request's top_groups, aggregated together; it has no group label.
+  // Folds every group outside the request's top_groups, aggregated together; it has no group labels.
   bool rest = 4;
 }
 

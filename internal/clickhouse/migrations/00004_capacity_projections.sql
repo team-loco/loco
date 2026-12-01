@@ -5,6 +5,12 @@ ALTER TABLE ${DATABASE}.otel_metrics_gauge
     ADD COLUMN IF NOT EXISTS ClusterId LowCardinality(String) MATERIALIZED ResourceAttributes['loco.cluster.id'],
     ADD COLUMN IF NOT EXISTS NodeName LowCardinality(String) MATERIALIZED ResourceAttributes['k8s.node.name'],
     ADD COLUMN IF NOT EXISTS CollectionInterval LowCardinality(String) MATERIALIZED ResourceAttributes['loco.collection.interval'];
+ALTER TABLE ${DATABASE}.otel_metrics_sum
+    ADD COLUMN IF NOT EXISTS ClusterId LowCardinality(String) MATERIALIZED ResourceAttributes['loco.cluster.id'],
+    ADD COLUMN IF NOT EXISTS NodeName LowCardinality(String) MATERIALIZED ResourceAttributes['k8s.node.name'];
+ALTER TABLE ${DATABASE}.otel_metrics_histogram
+    ADD COLUMN IF NOT EXISTS ClusterId LowCardinality(String) MATERIALIZED ResourceAttributes['loco.cluster.id'],
+    ADD COLUMN IF NOT EXISTS NodeName LowCardinality(String) MATERIALIZED ResourceAttributes['k8s.node.name'];
 
 ALTER TABLE ${DATABASE}.otel_metrics_gauge ADD PROJECTION IF NOT EXISTS system_capacity_time
 (
@@ -28,6 +34,12 @@ ALTER TABLE ${DATABASE}.otel_metrics_gauge MATERIALIZE PROJECTION latest_system_
 -- +goose Down
 ALTER TABLE ${DATABASE}.otel_metrics_gauge DROP PROJECTION IF EXISTS latest_system_node_capacity;
 ALTER TABLE ${DATABASE}.otel_metrics_gauge DROP PROJECTION IF EXISTS system_capacity_time;
+ALTER TABLE ${DATABASE}.otel_metrics_histogram
+    DROP COLUMN IF EXISTS NodeName,
+    DROP COLUMN IF EXISTS ClusterId;
+ALTER TABLE ${DATABASE}.otel_metrics_sum
+    DROP COLUMN IF EXISTS NodeName,
+    DROP COLUMN IF EXISTS ClusterId;
 ALTER TABLE ${DATABASE}.otel_metrics_gauge
     DROP COLUMN IF EXISTS CollectionInterval,
     DROP COLUMN IF EXISTS NodeName,

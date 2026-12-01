@@ -16,20 +16,32 @@ const (
 	nodeAttribute      = "k8s.node.name"
 )
 
-// systemFieldAttributes maps the names the system scope filters by to the resource attributes of
-// Loco's own telemetry, rather than log, span or data-point attributes of the same name.
-var systemFieldAttributes = map[string]string{
-	"component": componentAttribute,
-	"cluster":   clusterAttribute,
-	"node":      nodeAttribute,
+// seriesGroup is a resource attribute that splits metric series, and the metric table column holding it.
+type seriesGroup struct {
+	attribute, column string
 }
 
-// groupAttributes maps each installation metric group to the resource attribute that names it.
-var groupAttributes = map[observabilityv1.MetricGroup]string{
-	observabilityv1.MetricGroup_METRIC_GROUP_CLUSTER:   clusterAttribute,
-	observabilityv1.MetricGroup_METRIC_GROUP_COMPONENT: componentAttribute,
-	observabilityv1.MetricGroup_METRIC_GROUP_NODE:      nodeAttribute,
-	observabilityv1.MetricGroup_METRIC_GROUP_POD:       podAttribute,
+var (
+	componentGroup = seriesGroup{componentAttribute, "ServiceName"}
+	clusterGroup   = seriesGroup{clusterAttribute, "ClusterId"}
+	nodeGroup      = seriesGroup{nodeAttribute, "NodeName"}
+	podGroup       = seriesGroup{podAttribute, "ResourceAttributes['" + podAttribute + "']"}
+)
+
+// systemFields maps the names the system scope filters by to the resource attributes of Loco's
+// own telemetry, rather than log, span or data-point attributes of the same name.
+var systemFields = map[string]seriesGroup{
+	"component": componentGroup,
+	"cluster":   clusterGroup,
+	"node":      nodeGroup,
+}
+
+// metricGroups maps each installation metric group to the identities that name its series.
+var metricGroups = map[observabilityv1.MetricGroup][]seriesGroup{
+	observabilityv1.MetricGroup_METRIC_GROUP_CLUSTER:   {clusterGroup},
+	observabilityv1.MetricGroup_METRIC_GROUP_COMPONENT: {componentGroup},
+	observabilityv1.MetricGroup_METRIC_GROUP_NODE:      {clusterGroup, nodeGroup},
+	observabilityv1.MetricGroup_METRIC_GROUP_POD:       {podGroup},
 }
 
 // resourceAttributePrefix marks a field key that names a resource attribute only; no parsed key
@@ -47,8 +59,8 @@ func SystemFields(expr logquery.Expr) logquery.Expr {
 	case logquery.Not:
 		return logquery.Not{Term: SystemFields(expr.Term)}
 	case logquery.Field:
-		if attribute, ok := systemFieldAttributes[expr.Key]; ok {
-			expr.Key = resourceAttributePrefix + attribute
+		if group, ok := systemFields[expr.Key]; ok {
+			expr.Key = resourceAttributePrefix + group.attribute
 		}
 		return expr
 	}
@@ -73,10 +85,10 @@ func systemTerms(terms []logquery.Expr) []logquery.Expr {
 }
 
 // metricAttribute is the column expression a metrics request's attribute key filters: the data
-// point's own attribute, or a resource identity attribute in the system scope.
+// point's own attribute, or a resource identity column in the system scope.
 func metricAttribute(workspaceID, key string, b binder) string {
-	if attribute, ok := systemFieldAttributes[key]; ok && workspaceID == systemtenant.WorkspaceID {
-		return "ResourceAttributes[" + b.str(attribute) + "]"
+	if group, ok := systemFields[key]; ok && workspaceID == systemtenant.WorkspaceID {
+		return group.column
 	}
 	return "Attributes[" + b.str(key) + "]"
 }

@@ -133,7 +133,7 @@ func readCalls() map[string]readCall {
 			_, err := client.QueryMetrics(ctx, &observabilityv1.QueryMetricsRequest{
 				WorkspaceId: scopeWorkspace(workspace), Installation: scopeInstallation(workspace),
 				ResourceIds: resources, StartTime: start, EndTime: end,
-				MetricName: "http.server.requests", IntervalSeconds: 60, Aggregation: "max",
+				MetricName: "http.server.requests", IntervalSeconds: 60, Aggregation: maxAggregation,
 			})
 			return err
 		},

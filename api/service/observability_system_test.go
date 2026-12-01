@@ -24,6 +24,7 @@ const (
 	workspaceMetricValue  = 999
 	spanError             = "Error"
 	apiComponent          = "loco-api"
+	maxAggregation        = "max"
 	componentKey          = "component"
 	clusterKey            = "cluster"
 	logInfo               = "INFO"
@@ -112,9 +113,9 @@ func seedSystemTelemetry(t *testing.T) (client observabilityClient, start, end *
 	} {
 		if err = ch.Conn().Exec(
 			t.Context(),
-			"INSERT INTO otel_metrics_gauge (ResourceAttributes, MetricName, TimeUnix, Value, Flags) "+
-				"VALUES (?, ?, ?, ?, 0)",
-			row.resource, systemMetric, at, row.value,
+			"INSERT INTO otel_metrics_gauge (ResourceAttributes, ServiceName, MetricName, TimeUnix, Value, Flags) "+
+				"VALUES (?, ?, ?, ?, ?, 0)",
+			row.resource, row.resource["service.name"], systemMetric, at, row.value,
 		); err != nil {
 			t.Fatal(err)
 		}
@@ -221,7 +222,7 @@ func TestSystemReadersQueryMetrics(t *testing.T) {
 	} {
 		response, err := client.QueryMetrics(callerContext(t, systemReader), &observabilityv1.QueryMetricsRequest{
 			Installation: true, StartTime: start, EndTime: end, MetricName: systemMetric,
-			IntervalSeconds: 60, Aggregation: "max", Attributes: tc.attributes,
+			IntervalSeconds: 60, Aggregation: maxAggregation, Attributes: tc.attributes,
 		})
 		if err != nil {
 			t.Fatal(err)
@@ -301,6 +302,46 @@ func TestSystemReadersQueryMetricsByNode(t *testing.T) {
 				t.Fatalf("node %s = %v, want %v", node, got, want)
 			}
 		})
+	}
+}
+
+func TestSystemReadersGroupMetricsUpToTheDefaultTopGroups(t *testing.T) {
+	t.Parallel()
+	f := newObservabilityFixture(t)
+	ch := newTestClickHouse(t)
+	at := time.Now().UTC().Truncate(time.Minute).Add(-time.Minute)
+	const clusters = defaultTopGroups + 1
+	for i := range clusters {
+		resource := systemResource("loco-otel", fmt.Sprintf("cluster-%02d", i))
+		if err := ch.Conn().Exec(t.Context(),
+			"INSERT INTO otel_metrics_gauge (ResourceAttributes, MetricName, TimeUnix, Value) VALUES (?, ?, ?, ?)",
+			resource, systemMetric, at, float64(i),
+		); err != nil {
+			t.Fatal(err)
+		}
+	}
+	client := observabilityTestClient(
+		t, NewObservabilityServer(ch, f.authorizer, f.queries, observabilityTestConfig), f.callers,
+	)
+	response, err := client.QueryMetrics(callerContext(t, systemReader), &observabilityv1.QueryMetricsRequest{
+		Installation: true,
+		StartTime:    timestamppb.New(at.Add(-time.Second)),
+		EndTime:      timestamppb.New(at.Add(time.Second)),
+		MetricName:   systemMetric, IntervalSeconds: 60, Aggregation: maxAggregation,
+		GroupBy: observabilityv1.MetricGroup_METRIC_GROUP_CLUSTER,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var rest []*observabilityv1.MetricSeries
+	for _, series := range response.GetSeries() {
+		if series.GetRest() {
+			rest = append(rest, series)
+		}
+	}
+	if len(response.GetSeries()) != defaultTopGroups+1 || len(rest) != 1 ||
+		rest[0].GetPoints()[0].GetValue() != 0 {
+		t.Fatalf("series = %v, want %d clusters and a rest of cluster-00", response.GetSeries(), defaultTopGroups)
 	}
 }
 

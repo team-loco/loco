@@ -16577,7 +16577,7 @@
           "METRIC_GROUP_NODE",
           "METRIC_GROUP_POD"
         ],
-        "description": "MetricGroup is the identity an installation metrics query keeps in separate series, and the\n resource attribute each series is labelled with."
+        "description": "MetricGroup is the identity an installation metrics query keeps in separate series, and the\n resource attributes each series is labelled with. An empty label value means the sender did\n not set that attribute."
       },
       "loco.observability.v1.MetricPoint": {
         "type": "object",
@@ -16638,7 +16638,7 @@
           "rest": {
             "type": "boolean",
             "title": "rest",
-            "description": "Folds every group outside the request's top_groups, aggregated together; it has no group label."
+            "description": "Folds every group outside the request's top_groups, aggregated together; it has no group labels."
           }
         },
         "title": "MetricSeries",
@@ -16940,7 +16940,7 @@
             "maximum": 100,
             "minimum": 0,
             "format": "int32",
-            "description": "With group_by, keeps the top_groups groups with the largest aggregate over the range and\n folds every other group into one series marked rest. Zero keeps every group."
+            "description": "With group_by, keeps the top_groups groups ranked by their aggregate over the whole range and\n every region: the largest first, or the smallest for min, and for histogram percentiles the\n most observations. Every other group folds into one series per region marked rest, aggregated\n with the same function over the raw values, or summed for rate. Percentiles return no rest\n series, as their buckets do not fold. Zero takes the API's default of 20."
           }
         },
         "title": "QueryMetricsRequest",
@@ -16949,7 +16949,7 @@
           "endTime"
         ],
         "additionalProperties": false,
-        "description": "QueryMetricsRequest specifies a metrics query with aggregation parameters.\nby_pod.needs_one_resource // by_pod needs exactly one resource_id\nmetrics.group_installation // group_by applies only to installation metrics, without by_pod or sum_pods\nmetrics.pod_grouping // by_pod cannot combine resources or sum pods\nmetrics.readable_workspace // readable_resources applies only to workspace metrics\nmetrics.region_filter // set region or regions, not both\nmetrics.sum_pods_gauge // sum_pods requires avg aggregation\nmetrics.top_groups // top_groups needs group_by and an avg, sum, min, max or rate aggregation\nscope.workspace_xor_installation // set workspace_id or installation, not both and not neither\ntime_range.start_lte_end // start_time must be before or equal to end_time\n"
+        "description": "QueryMetricsRequest specifies a metrics query with aggregation parameters.\nby_pod.needs_one_resource // by_pod needs exactly one resource_id\nmetrics.group_exclusive // group_by excludes by_pod and sum_pods\nmetrics.group_installation // group_by needs installation\nmetrics.pod_grouping // by_pod cannot combine resources or sum pods\nmetrics.readable_workspace // readable_resources applies only to workspace metrics\nmetrics.region_filter // set region or regions, not both\nmetrics.sum_pods_gauge // sum_pods requires avg aggregation\nmetrics.top_groups // top_groups needs group_by\nscope.workspace_xor_installation // set workspace_id or installation, not both and not neither\ntime_range.start_lte_end // start_time must be before or equal to end_time\n"
       },
       "loco.observability.v1.QueryMetricsResponse": {
         "type": "object",
