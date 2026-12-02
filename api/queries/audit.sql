@@ -43,6 +43,95 @@ SELECT COALESCE(CASE sqlc.arg(target_type)::text
     WHEN 'token' THEN (SELECT name FROM api_tokens WHERE id = sqlc.arg(target_id)::uuid)
 END, '')::text AS name;
 
+-- name: ListAuditRecords :many
+-- The records the filters select, newest first. A record stores the organization of its subject, so
+-- the organization's name comes from it, or from the name a record about a deleted one holds.
+SELECT sqlc.embed(a), COALESCE(o.name, CASE WHEN a.target_type = 'organization' THEN a.data->>'name' END, '')::text AS org_name
+FROM audit_log a
+LEFT JOIN organizations o ON o.id = a.org_id
+WHERE (sqlc.narg('org_id')::uuid IS NULL OR a.org_id = sqlc.narg('org_id')::uuid)
+    AND (NOT sqlc.arg('installation_only')::bool OR a.org_id IS NULL)
+    AND (cardinality(sqlc.arg('actions')::text[]) = 0 OR a.action = ANY(sqlc.arg('actions')::text[]))
+    AND (sqlc.narg('workspace_id')::uuid IS NULL OR a.workspace_id = sqlc.narg('workspace_id')::uuid OR a.workspace_id IS NULL)
+    AND (sqlc.narg('resource_id')::uuid IS NULL OR a.resource_id = sqlc.narg('resource_id')::uuid)
+    AND (sqlc.narg('environment_id')::uuid IS NULL OR a.environment_id = sqlc.narg('environment_id')::uuid)
+    AND (sqlc.narg('actor_id')::uuid IS NULL OR a.principal_id = sqlc.narg('actor_id')::uuid)
+    AND (sqlc.narg('actor_type')::text IS NULL OR a.principal_type::text = sqlc.narg('actor_type')::text)
+    AND (sqlc.narg('start_time')::timestamptz IS NULL OR a.occurred_at >= sqlc.narg('start_time')::timestamptz)
+    AND (sqlc.narg('end_time')::timestamptz IS NULL OR a.occurred_at < sqlc.narg('end_time')::timestamptz)
+    AND (sqlc.narg('after_position')::bigint IS NULL OR a.stream_position > sqlc.narg('after_position')::bigint)
+    AND (sqlc.narg('before_seq')::bigint IS NULL OR a.seq < sqlc.narg('before_seq')::bigint)
+ORDER BY a.seq DESC
+LIMIT sqlc.arg('row_limit');
+
+-- name: StreamAuditRecords :many
+-- The published records after after_position that the filters select, in stream order.
+SELECT sqlc.embed(a), COALESCE(o.name, CASE WHEN a.target_type = 'organization' THEN a.data->>'name' END, '')::text AS org_name
+FROM audit_log a
+LEFT JOIN organizations o ON o.id = a.org_id
+WHERE (sqlc.narg('org_id')::uuid IS NULL OR a.org_id = sqlc.narg('org_id')::uuid)
+    AND (NOT sqlc.arg('installation_only')::bool OR a.org_id IS NULL)
+    AND (cardinality(sqlc.arg('actions')::text[]) = 0 OR a.action = ANY(sqlc.arg('actions')::text[]))
+    AND (sqlc.narg('workspace_id')::uuid IS NULL OR a.workspace_id = sqlc.narg('workspace_id')::uuid OR a.workspace_id IS NULL)
+    AND (sqlc.narg('resource_id')::uuid IS NULL OR a.resource_id = sqlc.narg('resource_id')::uuid)
+    AND (sqlc.narg('environment_id')::uuid IS NULL OR a.environment_id = sqlc.narg('environment_id')::uuid)
+    AND (sqlc.narg('actor_id')::uuid IS NULL OR a.principal_id = sqlc.narg('actor_id')::uuid)
+    AND (sqlc.narg('actor_type')::text IS NULL OR a.principal_type::text = sqlc.narg('actor_type')::text)
+    AND (sqlc.narg('start_time')::timestamptz IS NULL OR a.occurred_at >= sqlc.narg('start_time')::timestamptz)
+    AND (sqlc.narg('end_time')::timestamptz IS NULL OR a.occurred_at < sqlc.narg('end_time')::timestamptz)
+    AND (sqlc.narg('after_position')::bigint IS NULL OR a.stream_position > sqlc.narg('after_position')::bigint)
+ORDER BY a.stream_position
+LIMIT sqlc.arg('row_limit');
+
+-- name: CountAuditRecords :one
+-- Counts the records the filters select, at most row_limit of them.
+SELECT count(*) FROM (
+    SELECT 1 FROM audit_log a
+    WHERE (sqlc.narg('org_id')::uuid IS NULL OR a.org_id = sqlc.narg('org_id')::uuid)
+    AND (NOT sqlc.arg('installation_only')::bool OR a.org_id IS NULL)
+    AND (cardinality(sqlc.arg('actions')::text[]) = 0 OR a.action = ANY(sqlc.arg('actions')::text[]))
+    AND (sqlc.narg('workspace_id')::uuid IS NULL OR a.workspace_id = sqlc.narg('workspace_id')::uuid OR a.workspace_id IS NULL)
+    AND (sqlc.narg('resource_id')::uuid IS NULL OR a.resource_id = sqlc.narg('resource_id')::uuid)
+    AND (sqlc.narg('environment_id')::uuid IS NULL OR a.environment_id = sqlc.narg('environment_id')::uuid)
+    AND (sqlc.narg('actor_id')::uuid IS NULL OR a.principal_id = sqlc.narg('actor_id')::uuid)
+    AND (sqlc.narg('actor_type')::text IS NULL OR a.principal_type::text = sqlc.narg('actor_type')::text)
+    AND (sqlc.narg('start_time')::timestamptz IS NULL OR a.occurred_at >= sqlc.narg('start_time')::timestamptz)
+    AND (sqlc.narg('end_time')::timestamptz IS NULL OR a.occurred_at < sqlc.narg('end_time')::timestamptz)
+    AND (sqlc.narg('after_position')::bigint IS NULL OR a.stream_position > sqlc.narg('after_position')::bigint)
+    LIMIT sqlc.arg('row_limit')
+) capped;
+
+-- name: CountAuditFacets :many
+-- Counts each facet key's values over the newest row_limit records the filters select.
+SELECT f.key::text AS key, f.value::text AS value, count(*) AS records
+FROM (
+    SELECT a.action, a.outcome, a.principal_type, a.principal_name, r.name AS resource_name
+    FROM audit_log a
+    LEFT JOIN resources r ON r.id = a.resource_id
+    WHERE (sqlc.narg('org_id')::uuid IS NULL OR a.org_id = sqlc.narg('org_id')::uuid)
+    AND (NOT sqlc.arg('installation_only')::bool OR a.org_id IS NULL)
+    AND (cardinality(sqlc.arg('actions')::text[]) = 0 OR a.action = ANY(sqlc.arg('actions')::text[]))
+    AND (sqlc.narg('workspace_id')::uuid IS NULL OR a.workspace_id = sqlc.narg('workspace_id')::uuid OR a.workspace_id IS NULL)
+    AND (sqlc.narg('resource_id')::uuid IS NULL OR a.resource_id = sqlc.narg('resource_id')::uuid)
+    AND (sqlc.narg('environment_id')::uuid IS NULL OR a.environment_id = sqlc.narg('environment_id')::uuid)
+    AND (sqlc.narg('actor_id')::uuid IS NULL OR a.principal_id = sqlc.narg('actor_id')::uuid)
+    AND (sqlc.narg('actor_type')::text IS NULL OR a.principal_type::text = sqlc.narg('actor_type')::text)
+    AND (sqlc.narg('start_time')::timestamptz IS NULL OR a.occurred_at >= sqlc.narg('start_time')::timestamptz)
+    AND (sqlc.narg('end_time')::timestamptz IS NULL OR a.occurred_at < sqlc.narg('end_time')::timestamptz)
+    AND (sqlc.narg('after_position')::bigint IS NULL OR a.stream_position > sqlc.narg('after_position')::bigint)
+    ORDER BY a.seq DESC
+    LIMIT sqlc.arg('row_limit')
+) a
+CROSS JOIN LATERAL (VALUES
+    ('type', a.action),
+    ('outcome', a.outcome::text),
+    ('actor', CASE WHEN a.principal_type = 'system' THEN 'system' ELSE a.principal_name END),
+    ('resource', COALESCE(a.resource_name, ''))
+) f(key, value)
+WHERE f.value <> ''
+GROUP BY f.key, f.value
+ORDER BY f.key, count(*) DESC, f.value;
+
 -- name: ExpireAuditRecords :one
 -- Returns the last seq examined and the number of records deleted.
 SELECT audit_log_expire(sqlc.arg('cutoff'), sqlc.arg('after_seq'), sqlc.arg('batch_size'))::bigint[] AS result;

@@ -83,8 +83,6 @@ function placeholder(view: QueryView, installation: boolean): string {
 			return "Search messages, or type @ to filter by resource, level, replica…";
 		case "metrics":
 			return "Type @resource to filter";
-		case "audit":
-			return "Search, or type @ to filter by actor, type, target…";
 		case "traces":
 		case "events":
 			return "Type @resource to filter";
@@ -96,7 +94,6 @@ function searchLabel(view: QueryView, text: string): string {
 		case "traces":
 			return `Search root span names for “${text}”`;
 		case "events":
-		case "audit":
 			return `Search events for “${text}”`;
 		case "logs":
 		case "metrics":

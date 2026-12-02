@@ -15,7 +15,7 @@ func TestWorkspaceAuditStream(t *testing.T) {
 	sibling := w.NewWorkspace(t, "stream-sibling")
 	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
 	defer cancel()
-	request := &auditv1.StreamAuditRequest{OrgId: w.OrgID, WorkspaceId: w.ID, Query: "@type:workspace.updated"}
+	request := &auditv1.StreamAuditRequest{OrgId: w.OrgID, WorkspaceId: w.ID, Actions: []string{workspaceUpdated}}
 	for _, workspace := range []string{sibling.ID, w.ID} {
 		if _, err := p.User.Workspace.UpdateWorkspace(
 			ctx,

@@ -94,7 +94,7 @@ message ListEventsRequest {
   // Event query: free text matched against the producer, target, event type, title, reason, region,
   // message and request ID, the @producer, @target, @type, @request, @severity, @region, @reason and
   // @resource fields, AND, OR, - and parentheses.
-  // docs/content/reference/audit-queries.md describes the fields. Empty matches every event.
+  // Empty matches every event.
   string query = 13 [(buf.validate.field).string.max_bytes = 4096];
   // Sets total_count in the response.
   bool include_total_count = 14;
@@ -174,7 +174,7 @@ message StreamEventsRequest {
   // Event query: free text matched against the producer, target, event type, title, reason, region,
   // message and request ID, the @producer, @target, @type, @request, @severity, @region, @reason and
   // @resource fields, AND, OR, - and parentheses.
-  // docs/content/reference/audit-queries.md describes the fields. Empty matches every event.
+  // Empty matches every event.
   string query = 13 [(buf.validate.field).string.max_bytes = 4096];
   // Uses the same scope, authorization and type filters as ListEvents.
   bool installation_only = 19;

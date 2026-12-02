@@ -17,7 +17,7 @@ import { scopeLevel, useMyScopes } from "@/hooks/useMyScopes";
 import { useNow } from "@/hooks/useNow";
 import { aroundWindow } from "@/lib/obs-time";
 import { cn, formatShortId } from "@/lib/utils";
-import { auditPath, resourcePath, webhooksPath } from "@/lib/routes";
+import { resourcePath, webhooksPath } from "@/lib/routes";
 import { agoLabel, formatFullTime } from "@/lib/time";
 import { useTimePreferences } from "@/lib/useTimePreferences";
 
@@ -143,15 +143,6 @@ function EventBody({ item, onPrev, onNext, onClose }: Omit<Props, "item" | "onKe
 						<ChevronDownIcon />
 					</Button>
 					<RowMenu label="Event actions">
-						{item.event.requestId !== "" && (
-							<DropdownMenuItem
-								render={
-									<Link to={`${auditPath(orgId)}?${new URLSearchParams({ q: `@request:${item.event.requestId}` })}`} />
-								}
-							>
-								Open in audit log
-							</DropdownMenuItem>
-						)}
 						<DropdownMenuItem
 							onClick={() => {
 								copy("id", item.id, "Copied event ID");

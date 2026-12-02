@@ -14,14 +14,15 @@ import (
 )
 
 func BuildAuditCmd() *cobra.Command {
-	var org, query string
+	var org, actorID, actorType string
+	var actions []string
 	var installationOnly bool
 	var limit int32
 	command := &cobra.Command{
 		Use:   "audit",
 		Short: "List recent audit records of every organization and the installation (requires system admin)",
 		Example: "  locoadm audit --installation-only\n" +
-			"  locoadm audit --org 0192... --query '@type:org.suspended'",
+			"  locoadm audit --org 0192... --action org.suspended",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if org != "" {
@@ -29,12 +30,18 @@ func BuildAuditCmd() *cobra.Command {
 					return fmt.Errorf("invalid organization ID: %w", err)
 				}
 			}
+			if actorID != "" {
+				if _, err := uuid.Parse(actorID); err != nil {
+					return fmt.Errorf("invalid actor ID: %w", err)
+				}
+			}
 			login, err := auth.ResolveLogin(cmd)
 			if err != nil {
 				return err
 			}
 			listed, err := login.Clients.Audit.ListAudit(cmd.Context(), &auditv1.ListAuditRequest{
-				OrgId: org, InstallationOnly: installationOnly, Query: query, PageSize: limit,
+				OrgId: org, InstallationOnly: installationOnly, Actions: actions, ActorId: actorID,
+				ActorType: actorType, PageSize: limit,
 			})
 			if err != nil {
 				return fmt.Errorf("unable to list audit records: %w", err)
@@ -53,7 +60,13 @@ func BuildAuditCmd() *cobra.Command {
 	command.Flags().BoolVar(
 		&installationOnly, "installation-only", false, "Only the records that belong to no organization",
 	)
-	command.Flags().StringVar(&query, "query", "", "Audit query, such as '@type:org.suspended'")
+	command.Flags().StringSliceVar(
+		&actions, "action", nil, "Only records of this action, such as org.suspended; repeatable",
+	)
+	command.Flags().StringVar(&actorID, "actor-id", "", "Only the records of this user or API token ID")
+	command.Flags().StringVar(
+		&actorType, "actor-type", "", "Only the records of principals of this type: user, api_token or system",
+	)
 	command.Flags().Int32Var(&limit, "limit", 100, "Number of records to list, at most 500")
 	command.MarkFlagsMutuallyExclusive("org", "installation-only")
 	return command

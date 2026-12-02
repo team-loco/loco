@@ -2,9 +2,7 @@ import { toJson, type JsonObject, type JsonValue } from "@bufbuild/protobuf";
 import { ValueSchema, type Timestamp, type Value } from "@bufbuild/protobuf/wkt";
 import type { AuditRecord } from "@gen/loco/audit/v1/audit_pb";
 
-import { eventTypesQuery } from "@/lib/audit-query";
 import { formatShortId } from "@/lib/utils";
-import { hasBoolean } from "@/pages/observability/query";
 import { DAY_MS, formatIsoDate, formatWeekdayDate, previousDay, type TimePreferences, tsMs } from "@/lib/time";
 import {
 	AUDIT_CATEGORIES,
@@ -72,15 +70,9 @@ export const ACTOR_KINDS: Record<string, string> = {
 /** The Actor filter selects these by type: Loco has no actor ID, and cluster agents are one choice. */
 export const TYPE_ACTORS = ["system", "agent"];
 
-/**
- * The audit query for the toolbar filters and the search text; the actor is an actor ID or one of
- * TYPE_ACTORS. Search text that uses AND, OR or parentheses is grouped, so the filters apply to all of it.
- */
-export function auditQuery(types: readonly string[], actor: string, search: string): string {
-	const actorField = TYPE_ACTORS.includes(actor) ? "actor_type" : "actor";
-	const filters = [eventTypesQuery(types), actor === "" ? "" : `@${actorField}:${actor}`].filter((p) => p !== "");
-	const text = search.trim();
-	return [...filters, filters.length > 0 && hasBoolean(text) ? `(${text})` : text].filter((p) => p !== "").join(" ");
+/** The request fields of the Actor filter: the actor is an actor ID or one of TYPE_ACTORS. */
+export function actorFilter(actor: string): { actorId: string; actorType: string } {
+	return TYPE_ACTORS.includes(actor) ? { actorId: "", actorType: actor } : { actorId: actor, actorType: "" };
 }
 
 /** An audit record in the row model's shape: the principal as actor, the target as subject, changes as old and new. */

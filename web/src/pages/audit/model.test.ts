@@ -4,7 +4,15 @@ import { expect, test } from "bun:test";
 
 import { typesIn } from "@/pages/settings/audit-events";
 
-import { auditQuery, auditRow, orgFilterItems, toggleCategory, toggleType, typesLabel, type AuditEntry } from "./model";
+import {
+	actorFilter,
+	auditRow,
+	orgFilterItems,
+	toggleCategory,
+	toggleType,
+	typesLabel,
+	type AuditEntry,
+} from "./model";
 
 /** An audit entry with the given fields and empty defaults. */
 function entry(fields: Partial<Omit<AuditEntry, "record">>): AuditEntry {
@@ -48,15 +56,11 @@ test("a category toggle selects every type in it, then clears them", () => {
 	expect(toggleType(some, "token.created")).toEqual([]);
 });
 
-test("the toolbar filters and the search text become one audit query", () => {
+test("an actor is an ID or a type actor", () => {
 	const id = "0198f2a4-6c1e-7c3b-9d4e-2f6a1b3c5d7e";
-	expect(auditQuery([], "", "  ")).toBe("");
-	expect(auditQuery([], "", "ada OR shop")).toBe("ada OR shop");
-	expect(auditQuery(["token.created", "token.revoked"], "system", "")).toBe(
-		"(@type:token.created OR @type:token.revoked) @actor_type:system",
-	);
-	expect(auditQuery([], id, " ada -@type:secret.* ")).toBe(`@actor:${id} ada -@type:secret.*`);
-	expect(auditQuery(["token.created"], "", "ada OR shop")).toBe("(@type:token.created) (ada OR shop)");
+	expect(actorFilter("")).toEqual({ actorId: "", actorType: "" });
+	expect(actorFilter("system")).toEqual({ actorId: "", actorType: "system" });
+	expect(actorFilter(id)).toEqual({ actorId: id, actorType: "" });
 });
 
 test("rows name where an event happened from the IDs the caller can read", () => {

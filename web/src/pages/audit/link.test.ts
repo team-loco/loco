@@ -61,15 +61,12 @@ describe("audit links", () => {
 	});
 });
 
-test("filter errors require InvalidArgument with non-query field violations", () => {
+test("filter errors require InvalidArgument with field violations", () => {
 	const details = [
 		{
 			desc: BadRequestSchema,
 			value: create(BadRequestSchema, {
-				fieldViolations: [
-					{ field: "query", description: "syntax" },
-					{ field: "start_time", description: "outside retention" },
-				],
+				fieldViolations: [{ field: "start_time", description: "outside retention" }],
 			}),
 		},
 	];

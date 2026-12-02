@@ -323,7 +323,7 @@ type ListEventsRequest struct {
 	// Event query: free text matched against the producer, target, event type, title, reason, region,
 	// message and request ID, the @producer, @target, @type, @request, @severity, @region, @reason and
 	// @resource fields, AND, OR, - and parentheses.
-	// docs/content/reference/audit-queries.md describes the fields. Empty matches every event.
+	// Empty matches every event.
 	Query string `protobuf:"bytes,13,opt,name=query,proto3" json:"query,omitempty"`
 	// Sets total_count in the response.
 	IncludeTotalCount bool `protobuf:"varint,14,opt,name=include_total_count,json=includeTotalCount,proto3" json:"include_total_count,omitempty"`
@@ -697,7 +697,7 @@ type StreamEventsRequest struct {
 	// Event query: free text matched against the producer, target, event type, title, reason, region,
 	// message and request ID, the @producer, @target, @type, @request, @severity, @region, @reason and
 	// @resource fields, AND, OR, - and parentheses.
-	// docs/content/reference/audit-queries.md describes the fields. Empty matches every event.
+	// Empty matches every event.
 	Query string `protobuf:"bytes,13,opt,name=query,proto3" json:"query,omitempty"`
 	// Uses the same scope, authorization and type filters as ListEvents.
 	InstallationOnly  bool     `protobuf:"varint,19,opt,name=installation_only,json=installationOnly,proto3" json:"installation_only,omitempty"`

@@ -8,7 +8,6 @@ import (
 
 	"connectrpc.com/connect/v2"
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5/pgxpool"
 	"google.golang.org/genproto/googleapis/rpc/errdetails"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/types/known/structpb"
@@ -22,24 +21,18 @@ import (
 	"github.com/team-loco/loco/api/pkg/tracing"
 	auditv1 "github.com/team-loco/loco/gen/go/loco/audit/v1"
 	"github.com/team-loco/loco/gen/go/loco/audit/v1/auditv1connect"
-	"github.com/team-loco/loco/internal/logquery"
 )
 
 const auditStreamPollSpan = "audit.stream.poll"
 
 type AuditServer struct {
-	db      *pgxpool.Pool
 	queries genDb.Querier
-	// searchTimeout is the statement timeout of a filtered audit read.
-	searchTimeout time.Duration
-	authz         *authz.Authorizer
-	poll          time.Duration
+	authz   *authz.Authorizer
+	poll    time.Duration
 }
 
-func NewAuditServer(db *pgxpool.Pool, queries genDb.Querier, searchTimeout time.Duration) *AuditServer {
-	return &AuditServer{
-		db: db, queries: queries, searchTimeout: searchTimeout, poll: streamPollInterval, authz: authz.New(queries),
-	}
+func NewAuditServer(queries genDb.Querier) *AuditServer {
+	return &AuditServer{queries: queries, poll: streamPollInterval, authz: authz.New(queries)}
 }
 
 func (s *AuditServer) ListAudit(
@@ -72,13 +65,13 @@ func (s *AuditServer) ListAudit(
 	total, err := totalCount(ctx, req.GetIncludeTotalCount(), func(ctx context.Context, limit int32) (int64, error) {
 		counted := query
 		counted.Limit = limit
-		return audit.Count(ctx, s.db, s.searchTimeout, counted)
+		return audit.Count(ctx, s.queries, counted)
 	})
 	if err != nil {
 		return nil, fmt.Errorf("count audit records: %w", err)
 	}
 	query.BeforeSeq, query.Limit = int64(before), pageSize+1
-	rows, err := audit.List(ctx, s.db, s.searchTimeout, query)
+	rows, err := audit.List(ctx, s.queries, query)
 	if err != nil {
 		return nil, fmt.Errorf("list audit records: %w", err)
 	}
@@ -110,7 +103,8 @@ func (s *AuditServer) StreamAudit(
 	scoped := &auditv1.ListAuditRequest{
 		OrgId: req.GetOrgId(), InstallationOnly: req.GetInstallationOnly(), WorkspaceId: req.GetWorkspaceId(),
 		ResourceId: req.GetResourceId(), EnvironmentId: req.GetEnvironmentId(), StartTime: req.GetStartTime(),
-		EndTime: req.GetEndTime(), Query: req.GetQuery(), Actions: req.GetActions(),
+		EndTime: req.GetEndTime(), Actions: req.GetActions(), ActorId: req.GetActorId(),
+		ActorType: req.GetActorType(),
 	}
 	query, err := s.auditQuery(ctx, scoped)
 	if err != nil {
@@ -141,7 +135,7 @@ func (s *AuditServer) StreamAudit(
 	for {
 		pollCtx, span := tracing.StartLinked(ctx, auditStreamPollSpan)
 		query.Stream, query.AfterPosition, query.Limit = true, new(int64(position)), streamBatch
-		rows, readErr := audit.List(pollCtx, s.db, s.searchTimeout, query)
+		rows, readErr := audit.List(pollCtx, s.queries, query)
 		tracing.EndLive(ctx, span, readErr)
 		if readErr != nil {
 			if ctx.Err() != nil {
@@ -173,8 +167,7 @@ func (s *AuditServer) StreamAudit(
 // auditQuery authorizes req and turns its filters into an audit.Query. Workspace, resource and
 // environment filters match the scope records stored, so records of deleted ones stay readable.
 func (s *AuditServer) auditQuery(ctx context.Context, req *auditv1.ListAuditRequest) (audit.Query, error) {
-	filter, err := parseAuditFilter(req)
-	if err != nil {
+	if err := validateAuditTimeRange(req); err != nil {
 		return audit.Query{}, err
 	}
 	orgID, err := s.authorizeAudit(ctx, req)
@@ -182,12 +175,14 @@ func (s *AuditServer) auditQuery(ctx context.Context, req *auditv1.ListAuditRequ
 		return audit.Query{}, err
 	}
 	query := audit.Query{
-		OrgID: orgID, InstallationOnly: req.GetInstallationOnly(), Filter: filter, Actions: req.GetActions(),
+		OrgID: orgID, InstallationOnly: req.GetInstallationOnly(), Actions: req.GetActions(),
+		ActorType: req.GetActorType(),
 	}
 	for _, scope := range []struct {
 		field, raw string
 		into       **uuid.UUID
 	}{
+		{"actor_id", req.GetActorId(), &query.ActorID},
 		{"workspace_id", req.GetWorkspaceId(), &query.WorkspaceID},
 		{"resource_id", req.GetResourceId(), &query.ResourceID},
 		{"environment_id", req.GetEnvironmentId(), &query.EnvironmentID},
@@ -248,7 +243,7 @@ func auditNarrowed(req *auditv1.ListAuditRequest) bool {
 }
 
 func (s *AuditServer) facets(ctx context.Context, query audit.Query) ([]*auditv1.AuditFacet, error) {
-	rows, err := audit.Facets(ctx, s.db, query)
+	rows, err := audit.Facets(ctx, s.queries, query)
 	if err != nil {
 		return nil, fmt.Errorf("count audit facets: %w", err)
 	}
@@ -263,24 +258,17 @@ func (s *AuditServer) facets(ctx context.Context, query audit.Query) ([]*auditv1
 	return out, nil
 }
 
-func parseAuditFilter(req *auditv1.ListAuditRequest) (logquery.Expr, error) {
+func validateAuditTimeRange(req *auditv1.ListAuditRequest) error {
 	bounded := req.GetStartTime() != nil && req.GetEndTime() != nil
 	if bounded && !req.GetStartTime().AsTime().Before(req.GetEndTime().AsTime()) {
 		public := connect.NewError(connect.CodeInvalidArgument, "end_time must be after start_time")
-		return nil, withDetail(public, &errdetails.BadRequest{
+		return withDetail(public, &errdetails.BadRequest{
 			FieldViolations: []*errdetails.BadRequest_FieldViolation{
 				{Field: "end_time", Description: "must be after start_time"},
 			},
 		})
 	}
-	filter, err := logquery.Parse(req.GetQuery())
-	if err == nil {
-		err = audit.ValidateQuery(filter)
-	}
-	if err != nil {
-		return nil, querySyntaxError(err)
-	}
-	return filter, nil
+	return nil
 }
 
 func auditRecords(rows []audit.Entry) []*auditv1.AuditRecord {

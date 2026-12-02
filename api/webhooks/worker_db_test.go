@@ -39,7 +39,6 @@ import (
 	"github.com/team-loco/loco/api/webhooks"
 	webhookv1 "github.com/team-loco/loco/gen/go/loco/webhook/v1"
 	workspacev1 "github.com/team-loco/loco/gen/go/loco/workspace/v1"
-	"github.com/team-loco/loco/internal/logquery"
 )
 
 const (
@@ -426,10 +425,8 @@ func TestTokenRequestActorReachesAuditAndWebhook(t *testing.T) {
 			}); err != nil {
 				t.Fatalf("record: %v", err)
 			}
-			rows, err := audit.List(t.Context(), f.pool, time.Minute, audit.Query{
-				OrgID:  f.orgID,
-				Filter: logquery.Field{Key: "actor", Match: logquery.Equal, Value: tokenID.String()},
-				Limit:  10,
+			rows, err := audit.List(t.Context(), genDb.New(f.pool), audit.Query{
+				OrgID: f.orgID, ActorID: &tokenID, Limit: 10,
 			})
 			if err != nil || len(rows) != 1 {
 				t.Fatalf("token audit records = %d (%v), want one", len(rows), err)

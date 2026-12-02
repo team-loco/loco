@@ -62,10 +62,7 @@ export function auditLink(
 
 export function auditFilterViolations(error: unknown) {
 	if (!(error instanceof ConnectError) || error.code !== Code.InvalidArgument) return [];
-	return error
-		.findDetails(BadRequestSchema)
-		.flatMap((d) => d.fieldViolations)
-		.filter((v) => v.field !== "query");
+	return error.findDetails(BadRequestSchema).flatMap((d) => d.fieldViolations);
 }
 
 export const AUDIT_FILTER_FIXES = new Map<

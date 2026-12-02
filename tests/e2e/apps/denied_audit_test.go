@@ -33,7 +33,7 @@ func TestRefusedChangesFoldIntoOneDeniedAuditRecord(t *testing.T) {
 		t.Fatal("a refused rename changed the workspace")
 	}
 	listed, err := p.User.Audit.ListAudit(t.Context(), &auditv1.ListAuditRequest{
-		OrgId: w.OrgID, Query: "@outcome:denied",
+		OrgId: w.OrgID, ActorId: viewer.id, Actions: []string{workspaceUpdated},
 	})
 	if err != nil {
 		t.Fatal(err)

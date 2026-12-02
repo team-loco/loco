@@ -56,15 +56,10 @@ export type FieldKey =
 	| "duration"
 	| "severity"
 	| "reason"
-	| "actor"
-	| "producer"
-	| "actor_type"
-	| "target"
-	| "request"
-	| "outcome";
+	| "producer";
 
-/** A page with a query bar: an observability view or the audit log. */
-export type QueryView = ObservabilityView | "audit";
+/** A page with a query bar. */
+export type QueryView = ObservabilityView;
 
 export interface FieldDef {
 	key: FieldKey;
@@ -75,11 +70,9 @@ export interface FieldDef {
 	scope?: "workspace" | "installation";
 }
 
-const ALL_VIEWS: QueryView[] = ["logs", "metrics", "traces", "events", "audit"];
+const ALL_VIEWS: QueryView[] = ["logs", "metrics", "traces", "events"];
 const SYSTEM_VIEWS: QueryView[] = ["logs", "metrics", "traces"];
 const REGION_VIEWS: QueryView[] = ["logs", "metrics", "events"];
-const AUDIT: QueryView[] = ["audit"];
-const EVENT_VIEWS: QueryView[] = ["events", "audit"];
 
 export const FIELDS: FieldDef[] = [
 	{ key: "resource", label: "Resource", views: ALL_VIEWS, negate: ALL_VIEWS, scope: "workspace" },
@@ -94,13 +87,8 @@ export const FIELDS: FieldDef[] = [
 	{ key: "method", label: "HTTP method", views: ["logs"], negate: ["logs"] },
 	{ key: "severity", label: "Severity", views: ["events"], negate: ["events"] },
 	{ key: "reason", label: "Reason", views: ["events"], negate: ["events"] },
-	{ key: "actor", label: "Actor", views: AUDIT, negate: AUDIT },
 	{ key: "producer", label: "Reported by", views: ["events"], negate: ["events"] },
-	{ key: "actor_type", label: "How the actor signed in", views: AUDIT, negate: AUDIT },
-	{ key: "target", label: "Event subject", views: AUDIT, negate: AUDIT },
-	{ key: "type", label: "Event type", views: EVENT_VIEWS, negate: EVENT_VIEWS },
-	{ key: "request", label: "Request ID", views: AUDIT, negate: AUDIT },
-	{ key: "outcome", label: "Outcome", views: AUDIT, negate: AUDIT },
+	{ key: "type", label: "Event type", views: ["events"], negate: ["events"] },
 	{ key: "status", label: "Trace status", views: ["traces"], negate: ["traces"] },
 	{ key: "trace", label: "Trace ID", views: ["logs", "traces"], negate: ["logs"] },
 	{ key: "duration", label: "Duration (ms)", views: ["traces"], negate: [] },
@@ -261,7 +249,7 @@ export interface TokenSupport {
 const SUPPORTED: TokenSupport = { ok: true, reason: "" };
 
 // The API parses the query for these views, so any field applies.
-const QUERY_VIEWS = new Set<QueryView>(["logs", "traces", "audit"]);
+const QUERY_VIEWS = new Set<QueryView>(["logs", "traces"]);
 
 export function tokenSupport(view: QueryView, tokens: Token[]): TokenSupport[] {
 	return tokens.map((t) => {

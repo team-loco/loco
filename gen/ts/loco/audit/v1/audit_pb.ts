@@ -13,7 +13,7 @@ import type { JsonObject, Message } from "@bufbuild/protobuf";
  * Describes the file loco/audit/v1/audit.proto.
  */
 export const file_loco_audit_v1_audit: GenFile = /*@__PURE__*/
-  fileDesc("Chlsb2NvL2F1ZGl0L3YxL2F1ZGl0LnByb3RvEg1sb2NvLmF1ZGl0LnYxIkIKCVByaW5jaXBhbBIMCgR0eXBlGAEgASgJEgoKAmlkGAIgASgJEgwKBG5hbWUYAyABKAkSDQoFZW1haWwYBCABKAkikAEKEVByaW5jaXBhbFNuYXBzaG90EgwKBHR5cGUYASABKAkSCgoCaWQYAiABKAkSDAoEbmFtZRgDIAEoCRINCgVlbWFpbBgEIAEoCRIXCg9jcmVkZW50aWFsX3R5cGUYBSABKAkSFwoPY3JlZGVudGlhbF9uYW1lGAYgASgJEhIKCmF2YXRhcl91cmwYByABKAkiNAoKQ3JlZGVudGlhbBIMCgR0eXBlGAEgASgJEgoKAmlkGAIgASgJEgwKBG5hbWUYAyABKAkiMAoGVGFyZ2V0EgwKBHR5cGUYASABKAkSCgoCaWQYAiABKAkSDAoEbmFtZRgDIAEoCSJXCgZDaGFuZ2USJgoGYmVmb3JlGAEgASgLMhYuZ29vZ2xlLnByb3RvYnVmLlZhbHVlEiUKBWFmdGVyGAIgASgLMhYuZ29vZ2xlLnByb3RvYnVmLlZhbHVlIr4FCgtBdWRpdFJlY29yZBILCgNzZXEYASABKAMSCgoCaWQYAiABKAkSDgoGYWN0aW9uGAMgASgJEg8KB291dGNvbWUYBCABKAkSFgoOb3V0Y29tZV9yZWFzb24YBSABKAkSFAoMcmVwZWF0X2NvdW50GAYgASgFEg4KBm9yZ19pZBgHIAEoCRIQCghvcmdfbmFtZRgIIAEoCRIUCgx3b3Jrc3BhY2VfaWQYCSABKAkSEwoLcmVzb3VyY2VfaWQYCiABKAkSFgoOZW52aXJvbm1lbnRfaWQYCyABKAkSJQoGdGFyZ2V0GAwgASgLMhUubG9jby5hdWRpdC52MS5UYXJnZXQSKwoJcHJpbmNpcGFsGA0gASgLMhgubG9jby5hdWRpdC52MS5QcmluY2lwYWwSLQoKY3JlZGVudGlhbBgOIAEoCzIZLmxvY28uYXVkaXQudjEuQ3JlZGVudGlhbBIYChB0b2tlbl9vd25lcl90eXBlGA8gASgJEhYKDnRva2VuX293bmVyX2lkGBAgASgJEhkKEWFjdGVkX2FzX29wZXJhdG9yGBEgASgIEhEKCWNsaWVudF9pcBgSIAEoCRISCgp1c2VyX2FnZW50GBMgASgJEhIKCnJlcXVlc3RfaWQYFCABKAkSOAoHY2hhbmdlcxgVIAMoCzInLmxvY28uYXVkaXQudjEuQXVkaXRSZWNvcmQuQ2hhbmdlc0VudHJ5EiUKBGRhdGEYFiABKAsyFy5nb29nbGUucHJvdG9idWYuU3RydWN0Ei8KC29jY3VycmVkX2F0GBcgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBpFCgxDaGFuZ2VzRW50cnkSCwoDa2V5GAEgASgJEiQKBXZhbHVlGAIgASgLMhUubG9jby5hdWRpdC52MS5DaGFuZ2U6AjgBItYDChBMaXN0QXVkaXRSZXF1ZXN0EhsKBm9yZ19pZBgBIAEoCUILukgI2AEBcgOwAQESGQoRaW5zdGFsbGF0aW9uX29ubHkYAiABKAgSGwoKcGFnZV90b2tlbhgDIAEoCUIHukgEcgIYQBIdCglwYWdlX3NpemUYBCABKAVCCrpIBxoFGPQDKAASIQoMd29ya3NwYWNlX2lkGAUgASgJQgu6SAjYAQFyA7ABARIgCgtyZXNvdXJjZV9pZBgGIAEoCUILukgI2AEBcgOwAQESIwoOZW52aXJvbm1lbnRfaWQYByABKAlCC7pICNgBAXIDsAEBEi4KCnN0YXJ0X3RpbWUYCCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEiwKCGVuZF90aW1lGAkgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIXCgVxdWVyeRgKIAEoCUIIukgFcgMogCASGwoTaW5jbHVkZV90b3RhbF9jb3VudBgLIAEoCBIZCgdhY3Rpb25zGAwgAygJQgi6SAWSAQIQZBIWCg5pbmNsdWRlX2ZhY2V0cxgNIAEoCBIdCgxhZnRlcl9jdXJzb3IYDiABKAlCB7pIBHICGEAiSQoKQXVkaXRGYWNldBILCgNrZXkYASABKAkSLgoGdmFsdWVzGAIgAygLMh4ubG9jby5hdWRpdC52MS5BdWRpdEZhY2V0VmFsdWUiLwoPQXVkaXRGYWNldFZhbHVlEg0KBXZhbHVlGAEgASgJEg0KBWNvdW50GAIgASgFIrABChFMaXN0QXVkaXRSZXNwb25zZRIrCgdyZWNvcmRzGAEgAygLMhoubG9jby5hdWRpdC52MS5BdWRpdFJlY29yZBIXCg9uZXh0X3BhZ2VfdG9rZW4YAiABKAkSEwoLdG90YWxfY291bnQYAyABKAUSKQoGZmFjZXRzGAQgAygLMhkubG9jby5hdWRpdC52MS5BdWRpdEZhY2V0EhUKDXN0cmVhbV9jdXJzb3IYBSABKAki4QIKElN0cmVhbUF1ZGl0UmVxdWVzdBIXCgZjdXJzb3IYASABKAlCB7pIBHICGEASGwoGb3JnX2lkGAIgASgJQgu6SAjYAQFyA7ABARIZChFpbnN0YWxsYXRpb25fb25seRgDIAEoCBIhCgx3b3Jrc3BhY2VfaWQYBCABKAlCC7pICNgBAXIDsAEBEiAKC3Jlc291cmNlX2lkGAUgASgJQgu6SAjYAQFyA7ABARIjCg5lbnZpcm9ubWVudF9pZBgGIAEoCUILukgI2AEBcgOwAQESLgoKc3RhcnRfdGltZRgHIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLAoIZW5kX3RpbWUYCCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhcKBXF1ZXJ5GAkgASgJQgi6SAVyAyiAIBIZCgdhY3Rpb25zGAogAygJQgi6SAWSAQIQZCJSChNTdHJlYW1BdWRpdFJlc3BvbnNlEisKB3JlY29yZHMYASADKAsyGi5sb2NvLmF1ZGl0LnYxLkF1ZGl0UmVjb3JkEg4KBmN1cnNvchgCIAEoCTK2AQoMQXVkaXRTZXJ2aWNlEk4KCUxpc3RBdWRpdBIfLmxvY28uYXVkaXQudjEuTGlzdEF1ZGl0UmVxdWVzdBogLmxvY28uYXVkaXQudjEuTGlzdEF1ZGl0UmVzcG9uc2USVgoLU3RyZWFtQXVkaXQSIS5sb2NvLmF1ZGl0LnYxLlN0cmVhbUF1ZGl0UmVxdWVzdBoiLmxvY28uYXVkaXQudjEuU3RyZWFtQXVkaXRSZXNwb25zZTABQjhaNmdpdGh1Yi5jb20vdGVhbS1sb2NvL2xvY28vZ2VuL2dvL2xvY28vYXVkaXQvdjE7YXVkaXR2MWIGcHJvdG8z", [file_buf_validate_validate, file_google_protobuf_struct, file_google_protobuf_timestamp]);
+  fileDesc("Chlsb2NvL2F1ZGl0L3YxL2F1ZGl0LnByb3RvEg1sb2NvLmF1ZGl0LnYxIkIKCVByaW5jaXBhbBIMCgR0eXBlGAEgASgJEgoKAmlkGAIgASgJEgwKBG5hbWUYAyABKAkSDQoFZW1haWwYBCABKAkikAEKEVByaW5jaXBhbFNuYXBzaG90EgwKBHR5cGUYASABKAkSCgoCaWQYAiABKAkSDAoEbmFtZRgDIAEoCRINCgVlbWFpbBgEIAEoCRIXCg9jcmVkZW50aWFsX3R5cGUYBSABKAkSFwoPY3JlZGVudGlhbF9uYW1lGAYgASgJEhIKCmF2YXRhcl91cmwYByABKAkiNAoKQ3JlZGVudGlhbBIMCgR0eXBlGAEgASgJEgoKAmlkGAIgASgJEgwKBG5hbWUYAyABKAkiMAoGVGFyZ2V0EgwKBHR5cGUYASABKAkSCgoCaWQYAiABKAkSDAoEbmFtZRgDIAEoCSJXCgZDaGFuZ2USJgoGYmVmb3JlGAEgASgLMhYuZ29vZ2xlLnByb3RvYnVmLlZhbHVlEiUKBWFmdGVyGAIgASgLMhYuZ29vZ2xlLnByb3RvYnVmLlZhbHVlIr4FCgtBdWRpdFJlY29yZBILCgNzZXEYASABKAMSCgoCaWQYAiABKAkSDgoGYWN0aW9uGAMgASgJEg8KB291dGNvbWUYBCABKAkSFgoOb3V0Y29tZV9yZWFzb24YBSABKAkSFAoMcmVwZWF0X2NvdW50GAYgASgFEg4KBm9yZ19pZBgHIAEoCRIQCghvcmdfbmFtZRgIIAEoCRIUCgx3b3Jrc3BhY2VfaWQYCSABKAkSEwoLcmVzb3VyY2VfaWQYCiABKAkSFgoOZW52aXJvbm1lbnRfaWQYCyABKAkSJQoGdGFyZ2V0GAwgASgLMhUubG9jby5hdWRpdC52MS5UYXJnZXQSKwoJcHJpbmNpcGFsGA0gASgLMhgubG9jby5hdWRpdC52MS5QcmluY2lwYWwSLQoKY3JlZGVudGlhbBgOIAEoCzIZLmxvY28uYXVkaXQudjEuQ3JlZGVudGlhbBIYChB0b2tlbl9vd25lcl90eXBlGA8gASgJEhYKDnRva2VuX293bmVyX2lkGBAgASgJEhkKEWFjdGVkX2FzX29wZXJhdG9yGBEgASgIEhEKCWNsaWVudF9pcBgSIAEoCRISCgp1c2VyX2FnZW50GBMgASgJEhIKCnJlcXVlc3RfaWQYFCABKAkSOAoHY2hhbmdlcxgVIAMoCzInLmxvY28uYXVkaXQudjEuQXVkaXRSZWNvcmQuQ2hhbmdlc0VudHJ5EiUKBGRhdGEYFiABKAsyFy5nb29nbGUucHJvdG9idWYuU3RydWN0Ei8KC29jY3VycmVkX2F0GBcgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBpFCgxDaGFuZ2VzRW50cnkSCwoDa2V5GAEgASgJEiQKBXZhbHVlGAIgASgLMhUubG9jby5hdWRpdC52MS5DaGFuZ2U6AjgBIvkDChBMaXN0QXVkaXRSZXF1ZXN0EhsKBm9yZ19pZBgBIAEoCUILukgI2AEBcgOwAQESGQoRaW5zdGFsbGF0aW9uX29ubHkYAiABKAgSGwoKcGFnZV90b2tlbhgDIAEoCUIHukgEcgIYQBIdCglwYWdlX3NpemUYBCABKAVCCrpIBxoFGPQDKAASIQoMd29ya3NwYWNlX2lkGAUgASgJQgu6SAjYAQFyA7ABARIgCgtyZXNvdXJjZV9pZBgGIAEoCUILukgI2AEBcgOwAQESIwoOZW52aXJvbm1lbnRfaWQYByABKAlCC7pICNgBAXIDsAEBEi4KCnN0YXJ0X3RpbWUYCCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEiwKCGVuZF90aW1lGAkgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIbChNpbmNsdWRlX3RvdGFsX2NvdW50GAsgASgIEhkKB2FjdGlvbnMYDCADKAlCCLpIBZIBAhBkEhYKDmluY2x1ZGVfZmFjZXRzGA0gASgIEh0KDGFmdGVyX2N1cnNvchgOIAEoCUIHukgEcgIYQBIdCghhY3Rvcl9pZBgPIAEoCUILukgI2AEBcgOwAQESGwoKYWN0b3JfdHlwZRgQIAEoCUIHukgEcgIYICJJCgpBdWRpdEZhY2V0EgsKA2tleRgBIAEoCRIuCgZ2YWx1ZXMYAiADKAsyHi5sb2NvLmF1ZGl0LnYxLkF1ZGl0RmFjZXRWYWx1ZSIvCg9BdWRpdEZhY2V0VmFsdWUSDQoFdmFsdWUYASABKAkSDQoFY291bnQYAiABKAUisAEKEUxpc3RBdWRpdFJlc3BvbnNlEisKB3JlY29yZHMYASADKAsyGi5sb2NvLmF1ZGl0LnYxLkF1ZGl0UmVjb3JkEhcKD25leHRfcGFnZV90b2tlbhgCIAEoCRITCgt0b3RhbF9jb3VudBgDIAEoBRIpCgZmYWNldHMYBCADKAsyGS5sb2NvLmF1ZGl0LnYxLkF1ZGl0RmFjZXQSFQoNc3RyZWFtX2N1cnNvchgFIAEoCSKEAwoSU3RyZWFtQXVkaXRSZXF1ZXN0EhcKBmN1cnNvchgBIAEoCUIHukgEcgIYQBIbCgZvcmdfaWQYAiABKAlCC7pICNgBAXIDsAEBEhkKEWluc3RhbGxhdGlvbl9vbmx5GAMgASgIEiEKDHdvcmtzcGFjZV9pZBgEIAEoCUILukgI2AEBcgOwAQESIAoLcmVzb3VyY2VfaWQYBSABKAlCC7pICNgBAXIDsAEBEiMKDmVudmlyb25tZW50X2lkGAYgASgJQgu6SAjYAQFyA7ABARIuCgpzdGFydF90aW1lGAcgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIsCghlbmRfdGltZRgIIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASGQoHYWN0aW9ucxgKIAMoCUIIukgFkgECEGQSHQoIYWN0b3JfaWQYCyABKAlCC7pICNgBAXIDsAEBEhsKCmFjdG9yX3R5cGUYDCABKAlCB7pIBHICGCAiUgoTU3RyZWFtQXVkaXRSZXNwb25zZRIrCgdyZWNvcmRzGAEgAygLMhoubG9jby5hdWRpdC52MS5BdWRpdFJlY29yZBIOCgZjdXJzb3IYAiABKAkytgEKDEF1ZGl0U2VydmljZRJOCglMaXN0QXVkaXQSHy5sb2NvLmF1ZGl0LnYxLkxpc3RBdWRpdFJlcXVlc3QaIC5sb2NvLmF1ZGl0LnYxLkxpc3RBdWRpdFJlc3BvbnNlElYKC1N0cmVhbUF1ZGl0EiEubG9jby5hdWRpdC52MS5TdHJlYW1BdWRpdFJlcXVlc3QaIi5sb2NvLmF1ZGl0LnYxLlN0cmVhbUF1ZGl0UmVzcG9uc2UwAUI4WjZnaXRodWIuY29tL3RlYW0tbG9jby9sb2NvL2dlbi9nby9sb2NvL2F1ZGl0L3YxO2F1ZGl0djFiBnByb3RvMw", [file_buf_validate_validate, file_google_protobuf_struct, file_google_protobuf_timestamp]);
 
 /**
  * Principal is who performed an action, as it was when the record was written.
@@ -715,16 +715,6 @@ export type ListAuditRequest = Message<"loco.audit.v1.ListAuditRequest"> & {
   endTime?: Timestamp | undefined;
 
   /**
-   * Audit query: free text matched against the principal, target, action, request ID and the
-   * denial reason, the @actor, @actor_type, @target, @type, @request, @resource and @outcome
-   * fields, AND, OR, - and parentheses. docs/content/reference/audit-queries.md describes the
-   * fields. Empty matches every record.
-   *
-   * @generated from field: string query = 10;
-   */
-  query: string;
-
-  /**
    * Sets total_count in the response.
    *
    * @generated from field: bool include_total_count = 11;
@@ -751,6 +741,21 @@ export type ListAuditRequest = Message<"loco.audit.v1.ListAuditRequest"> & {
    * @generated from field: string after_cursor = 14;
    */
   afterCursor: string;
+
+  /**
+   * Only records this principal (a user or an API token) acted in.
+   *
+   * @generated from field: string actor_id = 15;
+   */
+  actorId: string;
+
+  /**
+   * Only records of principals of this type: user, api_token or system. Loco itself is the
+   * system principal, which has no ID.
+   *
+   * @generated from field: string actor_type = 16;
+   */
+  actorType: string;
 };
 
 /**
@@ -813,16 +818,6 @@ export type ListAuditRequestJson = {
   endTime?: TimestampJson;
 
   /**
-   * Audit query: free text matched against the principal, target, action, request ID and the
-   * denial reason, the @actor, @actor_type, @target, @type, @request, @resource and @outcome
-   * fields, AND, OR, - and parentheses. docs/content/reference/audit-queries.md describes the
-   * fields. Empty matches every record.
-   *
-   * @generated from field: string query = 10;
-   */
-  query?: string;
-
-  /**
    * Sets total_count in the response.
    *
    * @generated from field: bool include_total_count = 11;
@@ -849,6 +844,21 @@ export type ListAuditRequestJson = {
    * @generated from field: string after_cursor = 14;
    */
   afterCursor?: string;
+
+  /**
+   * Only records this principal (a user or an API token) acted in.
+   *
+   * @generated from field: string actor_id = 15;
+   */
+  actorId?: string;
+
+  /**
+   * Only records of principals of this type: user, api_token or system. Loco itself is the
+   * system principal, which has no ID.
+   *
+   * @generated from field: string actor_type = 16;
+   */
+  actorType?: string;
 };
 
 /**
@@ -968,7 +978,7 @@ export type ListAuditResponse = Message<"loco.audit.v1.ListAuditResponse"> & {
 
   /**
    * Set when include_facets is: counts per value of each facet key over the newest 10,001 records
-   * the scope, time range and actions match, ignoring query and page_token.
+   * the scope, time range and actions match, ignoring page_token.
    *
    * @generated from field: repeated loco.audit.v1.AuditFacet facets = 4;
    */
@@ -1011,7 +1021,7 @@ export type ListAuditResponseJson = {
 
   /**
    * Set when include_facets is: counts per value of each facet key over the newest 10,001 records
-   * the scope, time range and actions match, ignoring query and page_token.
+   * the scope, time range and actions match, ignoring page_token.
    *
    * @generated from field: repeated loco.audit.v1.AuditFacet facets = 4;
    */
@@ -1034,7 +1044,7 @@ export const ListAuditResponseSchema: GenMessage<ListAuditResponse, {jsonType: L
   messageDesc(file_loco_audit_v1_audit, 9);
 
 /**
- * StreamAuditRequest takes ListAuditRequest's scope, time range, query and actions, and its authorization.
+ * StreamAuditRequest takes ListAuditRequest's scope, time range, actions and actor, and its authorization.
  *
  * @generated from message loco.audit.v1.StreamAuditRequest
  */
@@ -1080,18 +1090,23 @@ export type StreamAuditRequest = Message<"loco.audit.v1.StreamAuditRequest"> & {
   endTime?: Timestamp | undefined;
 
   /**
-   * @generated from field: string query = 9;
-   */
-  query: string;
-
-  /**
    * @generated from field: repeated string actions = 10;
    */
   actions: string[];
+
+  /**
+   * @generated from field: string actor_id = 11;
+   */
+  actorId: string;
+
+  /**
+   * @generated from field: string actor_type = 12;
+   */
+  actorType: string;
 };
 
 /**
- * StreamAuditRequest takes ListAuditRequest's scope, time range, query and actions, and its authorization.
+ * StreamAuditRequest takes ListAuditRequest's scope, time range, actions and actor, and its authorization.
  *
  * @generated from message loco.audit.v1.StreamAuditRequest
  */
@@ -1137,14 +1152,19 @@ export type StreamAuditRequestJson = {
   endTime?: TimestampJson;
 
   /**
-   * @generated from field: string query = 9;
-   */
-  query?: string;
-
-  /**
    * @generated from field: repeated string actions = 10;
    */
   actions?: string[];
+
+  /**
+   * @generated from field: string actor_id = 11;
+   */
+  actorId?: string;
+
+  /**
+   * @generated from field: string actor_type = 12;
+   */
+  actorType?: string;
 };
 
 /**

@@ -107,12 +107,7 @@ def open_page(browser, user, path=None):
 
 
 def list_audit(calls):
-    """The ListAudit calls that read records, without the ones that count facet values."""
-    return [
-        call
-        for call in calls
-        if call["method"] == "ListAudit" and not call["body"].get("includeFacets")
-    ]
+    return [call for call in calls if call["method"] == "ListAudit"]
 
 
 with session(out) as browser:
@@ -247,7 +242,7 @@ VALUES('workspace.created','{org}','{shared}','system','none',jsonb_build_object
     page.keyboard.press("Escape")
     expect(page).to_have_url(re.compile(r"[?&]types=resource\.created"))
     expect(rows).to_have_count(2)
-    assert list_audit(calls)[-1]["body"]["query"] == "(@type:resource.created)"
+    assert list_audit(calls)[-1]["body"]["actions"] == ["resource.created"]
 
     rows.first.click()
     drawer = page.get_by_role("dialog")
@@ -267,47 +262,9 @@ VALUES('workspace.created','{org}','{shared}','system','none',jsonb_build_object
     expect(drawer.get_by_role("button", name="Newer", exact=True)).to_be_enabled()
     page.keyboard.press("Escape")
     expect(page).not_to_have_url(re.compile(r"[?&]event="))
-    search = page.get_by_role("combobox", name="Search and filter")
-    suggestions = page.get_by_role("listbox", name="Suggestions")
-
-    def close_suggestions():
-        # The open list hides the table from role queries and keeps the bar's width while it closes.
-        search.press("Escape")
-        expect(suggestions).to_have_count(0)
-
-    def clear_query():
-        page.get_by_role("button", name="Clear", exact=True).click()
-        close_suggestions()
-
-    def search_for(text):
-        search.fill(text)
-        search.press("Enter")
-        close_suggestions()
-
-    with expect_rpc(
-        page,
-        "ListAudit",
-        lambda body: body.get("query") == "(@type:resource.created) checkout",
-    ):
-        search_for("checkout")
-    expect(rows).to_have_count(1)
-    clear_query()
-    expect(rows).to_have_count(2)
     page.get_by_role("button", name="Clear event filter", exact=True).click()
     expect(rows).to_have_count(50)
-    # The search stays in the navbar's workspace: inventory belongs to the sibling workspace.
-    with expect_rpc(
-        page,
-        "ListAudit",
-        lambda body: (
-            body.get("query") == "INVENTORY" and body.get("workspaceId") == shared
-        ),
-    ):
-        search_for("INVENTORY")
-    expect(page.get_by_text("No events match these filters.")).to_be_visible()
-    # A token that acted is named, with its owner kind beneath, and the search matches its name.
-    with expect_rpc(page, "ListAudit", lambda body: body.get("query") == "deploy-bot"):
-        search_for("deploy-bot")
+    # A token that acted is named, with its owner kind beneath.
     token_row = (
         page.get_by_role("table", name="Audit events")
         .locator("tbody tr[data-interactive]")
@@ -323,9 +280,7 @@ VALUES('workspace.created','{org}','{shared}','system','none',jsonb_build_object
         .filter(has_text=re.compile(r"^deploy-bot\s*$"))
     ).to_be_visible()
     page.keyboard.press("Escape")
-    # The search matches a workspace name: the shared workspace names events on its resources.
-    with expect_rpc(page, "ListAudit", lambda body: body.get("query") == "shared"):
-        search_for("shared")
+    # The Workspace column names the workspace of each record.
     page.get_by_role("button", name="Add column", exact=True).click()
     page.get_by_role("checkbox", name="Workspace").click()
     page.keyboard.press("Escape")
@@ -337,40 +292,6 @@ VALUES('workspace.created','{org}','{shared}','system','none',jsonb_build_object
     )
     expect(created_row).to_contain_text("shared")
     page.get_by_role("button", name="Remove column Workspace", exact=True).click()
-    clear_query()
-    expect(rows).to_have_count(50)
-    # The server still rejects invalid query syntax; browser tests cover its presentation.
-    with expect_rpc(
-        page,
-        "ListAudit",
-        lambda body: body.get("query") == "@type:>1",
-    ) as rejected:
-        search_for("@type:>1")
-    assert rejected.value.status == 400, rejected.value.status
-    page.get_by_role("button", name="Remove type >1", exact=True).click()
-    with expect_rpc(
-        page,
-        "ListAudit",
-        lambda body: body.get("query") == "@wrong:value",
-    ) as unknown:
-        search_for("@wrong:value")
-    assert unknown.value.status == 400, unknown.value.status
-    clear_query()
-
-    with expect_rpc(
-        page,
-        "ListAudit",
-        lambda body: body.get("query") == request_id,
-    ) as searched:
-        search_for(request_id)
-    assert not searched.value.request.post_data_json.get("pageToken")
-    expect(rows).to_have_count(1)
-    expect(page.get_by_role("table", name="Audit events")).to_contain_text("retired")
-    expect(page).to_have_url(re.compile(r"[?&]q=" + request_id))
-    page.set_viewport_size({"width": 390, "height": 844})
-    expect(search).to_be_visible()
-    page.set_viewport_size(evidence.DESKTOP)
-    clear_query()
     expect(rows).to_have_count(50)
     page.get_by_role("button", name="Event", exact=True).click()
     page.get_by_role("option", name=re.compile(r"^Created a resource")).click()
@@ -382,20 +303,16 @@ VALUES('workspace.created','{org}','{shared}','system','none',jsonb_build_object
     with expect_rpc(
         page,
         "ListAudit",
-        lambda body: "@actor_type:system" in body.get("query", ""),
+        lambda body: body.get("actorType") == "system",
     ) as system_events:
         page.get_by_role("option", name="Loco System", exact=True).click()
-    assert (
-        system_events.value.request.post_data_json["query"]
-        == "(@type:resource.created) @actor_type:system"
-    )
+    assert system_events.value.request.post_data_json["actions"] == ["resource.created"]
+    assert not system_events.value.request.post_data_json.get("actorId")
     expect(
         page.get_by_text(re.compile(r"^No events match these filters\. Clear filters$"))
     ).to_be_visible()
-    search_for("no-such-event")
     page.get_by_role("button", name="Clear filters", exact=True).click()
-    expect(search).to_have_value("")
-    expect(page).not_to_have_url(re.compile(r"[?&](actor|types|q)="))
+    expect(page).not_to_have_url(re.compile(r"[?&](actor|types)="))
     expect(rows).to_have_count(50)
     page.get_by_role("button", name="Event", exact=True).click()
     page.get_by_role("option", name=re.compile(r"^Created a resource")).click()
@@ -405,21 +322,19 @@ VALUES('workspace.created','{org}','{shared}','system','none',jsonb_build_object
     with expect_rpc(
         page,
         "ListAudit",
-        lambda body: "@actor:" + users["owner"]["id"] in body.get("query", ""),
+        lambda body: body.get("actorId") == users["owner"]["id"],
     ) as by_actor:
         page.get_by_role("dialog").get_by_role(
             "button", name="More for this event", exact=True
         ).click()
         page.get_by_role("menuitem", name=re.compile(r"^More by ")).click()
-    assert (
-        "@actor:" + users["owner"]["id"]
-        in by_actor.value.request.post_data_json["query"]
-    )
+    assert by_actor.value.request.post_data_json["actions"] == ["resource.created"]
+    assert not by_actor.value.request.post_data_json.get("actorType")
     expect(page.get_by_role("dialog")).not_to_be_visible()
     expect(page).to_have_url(re.compile(r"[?&]actor=" + users["owner"]["id"]))
     page.reload()
     expect(rows).to_have_count(2)
-    assert "@actor:" + users["owner"]["id"] in list_audit(calls)[-1]["body"]["query"]
+    assert list_audit(calls)[-1]["body"]["actorId"] == users["owner"]["id"]
 
     page.goto(state["ui_url"] + audit_path + "?before=bad")
     expect(page.get_by_text("Couldn’t load events for this page")).to_be_visible()
@@ -524,7 +439,6 @@ VALUES('workspace.created','{org}','{shared}','system','none',jsonb_build_object
     expect(page.get_by_role("button", name=re.compile(r"^Past 7 days"))).to_have_count(
         0
     )
-    expect(page.get_by_role("combobox", name="Search and filter")).to_have_count(0)
     assert not errors, errors
     context.close()
     browser.close()

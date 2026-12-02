@@ -37,10 +37,6 @@ import { msParser, type TimeWindow } from "@/lib/obs-time";
 import { pageTokensParser, tokenPageLabel, tokenPager } from "@/lib/paging";
 import { agoLabel, msToTimestamp } from "@/lib/time";
 import { TimeRangePicker } from "./observability/Toolbar";
-import type { ObsResource } from "./observability/context";
-import { QueryErrorLine, QueryInput } from "./observability/QueryBar";
-import { QUERY_PARSERS, queryStr, type FieldKey } from "./observability/query";
-import { auditSearchError } from "./audit/query-error";
 
 import { AUDIT_FILTER_FIXES, auditLink, auditFilterViolations, type DroppedFilter } from "./audit/link";
 import { DroppedFilters, AuditFilterError } from "./audit/AuditFeedback";
@@ -49,8 +45,8 @@ import { ActorFilter, EventFilter } from "./audit/AuditFilters";
 import { AuditTable } from "./audit/AuditTable";
 import {
 	ACTOR_KINDS,
+	actorFilter,
 	auditEvent,
-	auditQuery,
 	auditRow,
 	DEFAULT_RANGE,
 	orgFilterItems,
@@ -62,7 +58,6 @@ import { useWorkspaceDetails } from "./audit/useWorkspaceDetails";
 import { AUDIT_EVENT_TYPES, type AuditUser } from "./settings/audit-events";
 
 const NOW_TICK_MS = 60_000;
-const NO_RESOURCES = new Map<string, ObsResource>();
 
 const AUDIT_PARAMS = {
 	before: pageTokensParser,
@@ -71,7 +66,6 @@ const AUDIT_PARAMS = {
 	from: msParser,
 	to: msParser,
 	types: parseAsArrayOf(parseAsStringLiteral(AUDIT_EVENT_TYPES)).withDefault([]),
-	q: QUERY_PARSERS.q,
 	actor: parseAsString.withDefault(""),
 	size: parseAsNumberLiteral(PAGE_SIZES).withDefault(PAGE_SIZES[0]),
 	res: parseAsString.withDefault(""),
@@ -95,11 +89,10 @@ export function Audit({ system = false }: { system?: boolean }) {
 	const now = useNow(NOW_TICK_MS).getTime();
 
 	const { types, actor, size } = params;
-	const search = queryStr(params.q.tokens, params.q.text);
 	const range = RANGES.find((r) => r.value === params.range) ?? DEFAULT_RANGE;
 	const { from, to } = params;
 	const custom = from !== null && to !== null && to > from;
-	const sent = auditQuery(types, actor, search);
+	const actorQuery = actorFilter(actor);
 	// An organization's log reads the navbar's workspace, whose records include the organization's own.
 	const workspaceId = system ? "" : (activeWorkspaceId ?? "");
 	const choicesLoading = access.isLoading || (!system && !workspacesSettled);
@@ -151,7 +144,7 @@ export function Audit({ system = false }: { system?: boolean }) {
 		resourceId,
 		environmentId,
 		size,
-		sent,
+		actor,
 		installationOnly,
 	]);
 	const stack = params.before;
@@ -164,7 +157,8 @@ export function Audit({ system = false }: { system?: boolean }) {
 		workspaceId,
 		resourceId,
 		environmentId,
-		query: sent,
+		actions: types,
+		...actorQuery,
 		installationOnly,
 		pageSize: size,
 		startTime: msToTimestamp(custom ? from : openedAt - range.ms),
@@ -177,7 +171,6 @@ export function Audit({ system = false }: { system?: boolean }) {
 	const { query, nextPageToken, total } = useTokenPage(listAudit, input, stack, {
 		enabled,
 	});
-	const facets = useQuery(listAudit, { ...input, query: "", pageSize: 1, includeFacets: true }, { enabled });
 	const refresh = useCoalescedRefresh(
 		async () => {
 			await queryClient.invalidateQueries({
@@ -204,11 +197,6 @@ export function Audit({ system = false }: { system?: boolean }) {
 			refresh();
 		},
 	);
-	// Loco's own events match @actor_type:system, not @actor:system.
-	const valueCounts = (key: FieldKey): [string, number][] =>
-		(facets.data?.facets.find((f) => f.key === key)?.values ?? [])
-			.filter((v) => key !== "actor" || v.value !== "system")
-			.map((v) => [v.value, v.count]);
 	const members = useTanstackQuery({
 		...orgMembersOptions(transport, orgId),
 		enabled: access.org,
@@ -267,10 +255,10 @@ export function Audit({ system = false }: { system?: boolean }) {
 		void setParams({ event: rows[index]?.event.id ?? null });
 	};
 
-	const searchFiltered = search !== "" || actor !== "" || types.length > 0;
+	const toolbarFiltered = actor !== "" || types.length > 0;
 	const orgScoped = (system && orgId !== "") || installationOnly;
 	const resourceScoped = resourceId !== "" || environmentId !== "";
-	const anyFilter = searchFiltered || orgScoped || resourceScoped;
+	const anyFilter = toolbarFiltered || orgScoped || resourceScoped;
 	// Older leaves live mode and the open event; Newer and Newest keep the event open.
 	const pager = tokenPager(stack, nextPageToken, (before) => {
 		void setParams((before?.length ?? 0) > stack.length ? { before, live: null, event: null } : { before });
@@ -278,10 +266,9 @@ export function Audit({ system = false }: { system?: boolean }) {
 	const first = rows[0];
 	const last = rows.at(-1);
 	const loading = choicesLoading || query.isLoading;
-	const rejected = query.error === null ? null : auditSearchError(query.error, types, actor, search);
 	const filterRejected = auditFilterViolations(query.error).length > 0;
-	const loadError = rejected === null && !filterRejected ? query.error : null;
-	const showRows = !filterRejected && rejected === null && loadError === null;
+	const loadError = filterRejected ? null : query.error;
+	const showRows = !filterRejected && loadError === null;
 	const timeWindow: TimeWindow = custom ? { kind: "absolute", from, to } : { kind: "relative", spanMs: range.ms };
 	const setWindow = (next: TimeWindow) => {
 		const preset = next.kind === "relative" ? RANGES.find((r) => r.ms === next.spanMs) : undefined;
@@ -349,23 +336,6 @@ export function Audit({ system = false }: { system?: boolean }) {
 					onRetry={query.refetch}
 				/>
 			)}
-			<div className="flex flex-col gap-2">
-				<QueryInput
-					valueCounts={valueCounts}
-					state={{
-						orgId,
-						workspaceId,
-						view: "audit",
-						tokens: params.q.tokens,
-						text: params.q.text,
-						setQuery: (tokens, text) => {
-							setFilters({ q: { tokens, text }, event: null });
-						},
-						resourceByName: NO_RESOURCES,
-					}}
-				/>
-				{rejected !== null && <QueryErrorLine error={rejected.error} highlightTo={rejected.end} />}
-			</div>
 			<Section
 				filters={
 					<>
@@ -483,7 +453,6 @@ export function Audit({ system = false }: { system?: boolean }) {
 											res: null,
 											env: null,
 											actor: null,
-											q: null,
 											event: null,
 										});
 									}}

@@ -7,13 +7,11 @@ import (
 	"time"
 
 	"connectrpc.com/connect/v2"
-
-	"github.com/team-loco/loco/gen/go/loco/audit/v1/auditv1connect"
 )
 
 func TestDeadlineInterceptorUnaryTimeout(t *testing.T) {
 	t.Parallel()
-	ic := NewDeadlineInterceptor(t.Context(), 10*time.Millisecond, time.Minute)
+	ic := NewDeadlineInterceptor(t.Context(), 10*time.Millisecond)
 	next := func(ctx context.Context, _ connect.Spec, _ connect.ServerStream) error {
 		<-ctx.Done()
 		return ctx.Err()
@@ -25,25 +23,6 @@ func TestDeadlineInterceptorUnaryTimeout(t *testing.T) {
 	}
 }
 
-func TestDeadlineInterceptorGivesListAuditTwoSearches(t *testing.T) {
-	t.Parallel()
-	configured, search := time.Hour, time.Minute
-	ic := NewDeadlineInterceptor(t.Context(), configured, search)
-	var deadline time.Time
-	next := func(ctx context.Context, _ connect.Spec, _ connect.ServerStream) error {
-		deadline, _ = ctx.Deadline()
-		return nil
-	}
-	start := time.Now()
-	spec := connect.Spec{StreamType: connect.StreamTypeUnary, Procedure: auditv1connect.AuditServiceListAuditProcedure}
-	if err := ic.Interceptor()(next)(t.Context(), spec, nil); err != nil {
-		t.Fatal(err)
-	}
-	if want := start.Add(configured + 2*search); deadline.Before(want) {
-		t.Fatalf("ListAudit deadline = %s after start, want at least %s", deadline.Sub(start), want.Sub(start))
-	}
-}
-
 func TestDeadlineInterceptorCancelsStreamsOnShutdown(t *testing.T) {
 	t.Parallel()
 	for _, streamType := range []connect.StreamType{
@@ -52,7 +31,7 @@ func TestDeadlineInterceptorCancelsStreamsOnShutdown(t *testing.T) {
 		t.Run(streamType.String(), func(t *testing.T) {
 			shutdownCtx, shutdown := context.WithCancel(t.Context())
 			defer shutdown()
-			ic := NewDeadlineInterceptor(shutdownCtx, time.Second, time.Minute)
+			ic := NewDeadlineInterceptor(shutdownCtx, time.Second)
 			started := make(chan struct{})
 			next := func(ctx context.Context, _ connect.Spec, _ connect.ServerStream) error {
 				close(started)
