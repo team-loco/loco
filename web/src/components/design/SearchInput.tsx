@@ -1,6 +1,7 @@
 import { SearchIcon, XIcon } from "lucide-react";
 
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/design/InputGroup";
+import { Kbd } from "@/components/design/Kbd";
 import { cn } from "@/lib/utils";
 
 function SearchInput({
@@ -30,6 +31,13 @@ function SearchInput({
 					>
 						<XIcon className="size-3" />
 					</button>
+				</InputGroupAddon>
+			)}
+			{props["aria-keyshortcuts"] === "/" && (
+				<InputGroupAddon align="inline-end" className="pr-1.5">
+					<Kbd aria-hidden="true" className="size-5.5 justify-center p-0 text-[12.5px]">
+						/
+					</Kbd>
 				</InputGroupAddon>
 			)}
 		</InputGroup>

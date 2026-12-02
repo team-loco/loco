@@ -488,6 +488,11 @@ export function QueryInput({ state, valueCounts, sampledKeys, onOpenChange }: Qu
 							Clear
 						</Button>
 					)}
+					{searchShortcut && (
+						<Kbd aria-hidden="true" className="size-5.5 shrink-0 justify-center p-0 text-[12.5px]">
+							/
+						</Kbd>
+					)}
 				</div>
 				<ComboboxContent
 					anchor={anchor}
