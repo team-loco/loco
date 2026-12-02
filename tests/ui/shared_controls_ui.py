@@ -457,6 +457,8 @@ def log_columns(page):
     expect(
         page.get_by_text("No lines match these filters.", exact=True)
     ).to_be_visible()
+    volume = "**/loco.observability.v1.ObservabilityService/QueryLogBuckets"
+    page.route(volume, lambda route: route.fulfill(json={"buckets": []}))
     page.goto(logs_url)
     expect(
         page.get_by_text(
@@ -464,6 +466,7 @@ def log_columns(page):
             exact=True,
         )
     ).to_be_visible()
+    page.unroute(volume)
     page.unroute("**/loco.observability.v1.ObservabilityService/QueryLogs")
 
 
