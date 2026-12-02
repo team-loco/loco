@@ -581,3 +581,49 @@ VALUES ($1, $2, $3, 'us-va-1', $4, 'schedule', $5, $5, 'succeeded')`,
 		t.Fatalf("region status after another region's runs pruned history = %s, want its failure kept", got)
 	}
 }
+
+func TestMissedReportAcknowledgesTheEnvironmentPlacement(t *testing.T) {
+	t.Parallel()
+	f := newCronFixture(t)
+	report := &agentv1.CronMissedReport{
+		PlacementId:        f.placementID.String(),
+		PlacementNamespace: "loco-ws-test-environment",
+		PlacementName:      "resource-test",
+		Ticks: []*agentv1.CronMissedTick{
+			missedTick(
+				time.Now().Truncate(time.Minute),
+				deploymentv1.CronMissedReason_CRON_MISSED_REASON_CLUSTER_DOWN,
+				"",
+			),
+		},
+	}
+	var ack *agentv1.CronMissedAck
+	session := newSyncSession(
+		f.server,
+		f.clusterID,
+		func(response *agentv1.SyncResponse) error { ack = response.GetCronMissedAck(); return nil },
+	)
+	session.generation = f.generation
+	settle, err := session.applyCronMissed(t.Context(), report)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ack != nil {
+		t.Fatal("acknowledgement preceded settlement")
+	}
+	if settle == nil {
+		t.Fatal("missing settlement")
+	}
+	if err := settle(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if ack.GetPlacementId() != report.GetPlacementId() ||
+		ack.GetPlacementNamespace() != report.GetPlacementNamespace() ||
+		ack.GetPlacementName() != report.GetPlacementName() {
+		t.Fatalf("acknowledgement lost placement address: %+v", ack)
+	}
+	if len(ack.GetTicks()) != 1 ||
+		!ack.GetTicks()[0].GetScheduledAt().AsTime().Equal(report.GetTicks()[0].GetScheduledAt().AsTime()) {
+		t.Fatalf("acknowledged ticks = %v", ack.GetTicks())
+	}
+}

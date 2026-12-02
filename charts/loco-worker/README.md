@@ -12,7 +12,7 @@ The Go runtime sets `GOMAXPROCS` from the container CPU limit, rounding a limit 
 
 ## Application rollouts
 
-`controller.minReadySeconds` requires a new replica to stay ready before it replaces an old one. `controller.drainSeconds` is the positive whole-second delay before Kubernetes signals a retiring service container to stop, defaulting to 5. The chart supplies it as `LOCO_DRAIN_SECONDS`; an Placement controller run outside the chart must set that variable too. Kubernetes runs the delay as a native preStop sleep, so application images need no shell or sleep command.
+`controller.minReadySeconds` requires a new replica to stay ready before it replaces an old one. `controller.drainSeconds` is the positive whole-second delay before Kubernetes signals a retiring service container to stop, defaulting to 5. The chart supplies it as `LOCO_DRAIN_SECONDS`; a Placement controller run outside the chart must set that variable too. Kubernetes runs the delay as a native preStop sleep, so application images need no shell or sleep command.
 
 The delay lets routing remove the retiring endpoint while the process accepts traffic. Increase it when endpoint withdrawal takes longer in the cluster; it does not guarantee convergence while the control plane or routing is stalled. The Pod's total termination grace is the drain delay plus Kubernetes' default 30-second process shutdown budget. Workers without ports stop without the delay. Changing the drain setting rolls serving Pod templates, and each Pod gets the hook when it is replaced.
 
@@ -22,7 +22,7 @@ The delay lets routing remove the retiring endpoint while the process accepts tr
 
 Each controller serves the controller-runtime Prometheus metrics at `/metrics` on port 8080. They include reconcile time (`controller_runtime_reconcile_time_seconds`), work queue depth and wait (`workqueue_depth`, `workqueue_queue_duration_seconds`) and Kubernetes API client latency and rate-limiter wait (`rest_client_request_duration_seconds`, `rest_client_rate_limiter_duration_seconds`). The release namespace denies ingress, so read them with `kubectl port-forward deploy/loco-controller 8080 -n loco-system`. Adding `--metrics-bind-address=0` to `controller.args` or `builds.controller.args` turns the endpoint off.
 
-Setting `OTEL_EXPORTER_OTLP_ENDPOINT` or `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` in `controller.env` or `builds.controller.env` exports that controller's traces over OTLP/HTTP, as `loco-controller` or `loco-build-controller`; the SDK reads the other `OTEL_*` variables too. Each Application reconcile is an `application.reconcile` span with a child span per step and a client span per Kubernetes API call; each Build reconcile is a `build.reconcile` span. When the API request that created the deployment or build was traced, the agent records its trace context in the object's `loco.io/traceparent` annotation and each reconcile span links to that request's span. Without either variable the controllers export no traces.
+Setting `OTEL_EXPORTER_OTLP_ENDPOINT` or `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` in `controller.env` or `builds.controller.env` exports that controller's traces over OTLP/HTTP, as `loco-controller` or `loco-build-controller`; the SDK reads the other `OTEL_*` variables too. Each Placement reconcile is a `placement.reconcile` span with a child span per step and a client span per Kubernetes API call; each Build reconcile is a `build.reconcile` span. When the API request that created the deployment or build was traced, the agent records its trace context in the object's `loco.io/traceparent` annotation and each reconcile span links to that request's span. Without either variable the controllers export no traces.
 
 ```yaml
 controller:
@@ -40,7 +40,7 @@ An unavailable metrics APIService can block API discovery and namespace deletion
 
 ## Replicas and disruption budgets
 
-The Application and build controllers run `controller.replicas` and `builds.controller.replicas` replicas, 2 by default. The chart passes `--leader-elect` to both, whatever `controller.args` and `builds.controller.args` hold, so one replica reconciles while the others wait for its lease. Envoy Gateway and metrics-server run 2 replicas. The Gateway's Envoy proxies scale on CPU between `envoyProxy.autoscaling.minReplicas` and `maxReplicas`, 2 to 6 by default, or run `envoyProxy.replicas` with `envoyProxy.autoscaling.enabled: false`. The gateway collector, `workload-collector`, runs a fixed `workloadCollector.replicaCount` of 2 with no autoscaler, because each replica queues exports on its own volume and a removed replica strands its queue; raise `workloadCollector.resources` to give it more capacity, and `global.exporter.queue.num_consumers` to drain a backlog behind a slow endpoint. The agent runs one replica, the schema's maximum: every agent replica uses the cluster's one identity. The two controllers, Envoy Gateway, metrics-server, the Gateway's Envoy proxies and `workload-collector` each have a PodDisruptionBudget that lets one pod go at a time, whatever their replica count, and spread their pods across nodes by hostname with `whenUnsatisfiable: ScheduleAnyway`, so a one-node cluster still schedules them. The agent and the cluster collector, `cluster-collector`, have neither.
+The Placement and build controllers run `controller.replicas` and `builds.controller.replicas` replicas, 2 by default. The chart passes `--leader-elect` to both, whatever `controller.args` and `builds.controller.args` hold, so one replica reconciles while the others wait for its lease. Envoy Gateway and metrics-server run 2 replicas. The Gateway's Envoy proxies scale on CPU between `envoyProxy.autoscaling.minReplicas` and `maxReplicas`, 2 to 6 by default, or run `envoyProxy.replicas` with `envoyProxy.autoscaling.enabled: false`. The gateway collector, `workload-collector`, runs a fixed `workloadCollector.replicaCount` of 2 with no autoscaler, because each replica queues exports on its own volume and a removed replica strands its queue; raise `workloadCollector.resources` to give it more capacity, and `global.exporter.queue.num_consumers` to drain a backlog behind a slow endpoint. The agent runs one replica, the schema's maximum: every agent replica uses the cluster's one identity. The two controllers, Envoy Gateway, metrics-server, the Gateway's Envoy proxies and `workload-collector` each have a PodDisruptionBudget that lets one pod go at a time, whatever their replica count, and spread their pods across nodes by hostname with `whenUnsatisfiable: ScheduleAnyway`, so a one-node cluster still schedules them. The agent and the cluster collector, `cluster-collector`, have neither.
 
 ## Gateway certificates
 
@@ -118,6 +118,14 @@ envoyProxy:
 
 Envoy Gateway creates and reconciles this Service. `externalTrafficPolicy: Cluster` allows a kind host mapping to reach the proxy even when the proxy pod runs on another node. Map the kind node's port `30080` to the desired host port. The patch merges the HTTP listener's generated Service port and preserves its generated target port.
 
+## Environment access
+
+The agent creates environment namespaces using `LOCO_WORKSPACE_NAMESPACE_PREFIX` and applies Placements there. It creates a Loco-managed RoleBinding in each environment namespace before reading or writing environment Secrets. The binding grants the agent ServiceAccount the chart's Secret-only ClusterRole. The chart binds that role in the agent namespace too, for its identity and registry credentials. The agent has no cluster-wide Secret permissions.
+
+The chart sets `LOCO_SERVICE_ACCOUNT` from the Pod's ServiceAccount and `LOCO_ENV_SECRET_ROLE` from the delegated role's name. An agent started outside the chart must supply both, plus `LOCO_NAMESPACE` for the ServiceAccount's namespace. Namespace get, create, list and delete remain cluster-wide: Kubernetes RBAC cannot filter dynamically named namespaces by prefix or management labels. The agent uses those labels when pruning namespaces.
+
+Environment Secrets use `resource-<resource ID>-env-r<revision>` and belong to the Placement. The controller retains revisions referenced by a Deployment, ReplicaSet, Pod or unfinished cron Job, then prunes them. The agent deletes Placements with foreground propagation and UID/resourceVersion preconditions, and reports deletion only after cleanup finishes.
+
 ## Registry credentials
 
 `registry.auth` selects how the worker cluster authenticates to the image registry, and must match the API's `LOCO_REGISTRY_AUTH`. The chart passes it to the agent and both controllers as `LOCO_REGISTRY_AUTH`.
@@ -131,7 +139,7 @@ builds:
   pushSecretName: loco-registry-push
 ```
 
-With `token`, the cluster holds no shared registry Secret and the chart fails when `registry.pullSecretName` or `builds.pushSecretName` is set. The agent writes `loco-registry-pull-<workspace id>` in the release namespace before it applies a workspace's first Application, and the Placement controller copies it into each environment namespace as `loco-registry-pull`. Until the copy source exists, the Application stays `Deploying` with the message `Waiting for the agent to write the registry pull secret...`. For each build the agent writes `build-<build id>-registry` in the builds namespace, and the build controller mounts it in both the `fetch` and `push` steps.
+With `token`, the cluster holds no shared registry Secret and the chart fails when `registry.pullSecretName` or `builds.pushSecretName` is set. The agent writes `loco-registry-pull-<workspace id>` in the release namespace before it applies a workspace's first Placement, and the Placement controller copies it into each environment namespace as `loco-registry-pull`. Until the copy source exists, the Placement stays `Deploying` with the message `Waiting for the agent to write the registry pull secret...`. For each build the agent writes `build-<build id>-registry` in the builds namespace, and the build controller mounts it in both the `fetch` and `push` steps.
 
 ```yaml
 registry:
