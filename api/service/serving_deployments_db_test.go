@@ -107,7 +107,7 @@ func TestServingDeploymentFollowsAcceptedObservation(t *testing.T) {
 	}
 	if _, err := f.pool.Exec(ctx, `CREATE FUNCTION reject_observation() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN RAISE EXCEPTION 'observation write failed'; END $$;
-CREATE TRIGGER reject_observation BEFORE UPDATE ON placements
+CREATE TRIGGER reject_observation BEFORE UPDATE OF rollout, reported_deployment_id ON placements
 FOR EACH ROW EXECUTE FUNCTION reject_observation();`); err != nil {
 		t.Fatal(err)
 	}
