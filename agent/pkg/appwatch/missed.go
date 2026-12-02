@@ -7,7 +7,7 @@ import (
 )
 
 // AttachMissed replays every cron placement's held missed ticks to sink and forwards later changes.
-func (w *Watcher) AttachMissed(sink func(*agentv1.CronMissedReport)) func() {
+func (w *Watcher) AttachMissed(sink func(*agentv1.JobMissedReport)) func() {
 	return w.missed.Attach(sink)
 }
 

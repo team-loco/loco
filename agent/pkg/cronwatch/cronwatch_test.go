@@ -92,8 +92,8 @@ func holdsFinalizer(t *testing.T, c client.Client, job *batchv1.Job) bool {
 	return controllerutil.ContainsFinalizer(live, locoControllerV1.FinalizerCronRunReport)
 }
 
-func ack(outcome deploymentv1.CronRunOutcome) *agentv1.CronRunAck {
-	return &agentv1.CronRunAck{JobUid: testJobUID, Outcome: outcome}
+func ack(outcome deploymentv1.JobRunOutcome) *agentv1.JobRunAck {
+	return &agentv1.JobRunAck{JobUid: testJobUID, Outcome: outcome}
 }
 
 func TestReportDescribesAFinishedRunFromTheControllersRecord(t *testing.T) {
@@ -112,8 +112,8 @@ func TestReportDescribesAFinishedRunFromTheControllersRecord(t *testing.T) {
 		Message: "Job has reached the specified backoff limit",
 	}}
 	w, _ := newTestWatcher(t)
-	var reports []*agentv1.CronRunReport
-	w.Attach(func(r *agentv1.CronRunReport) { reports = append(reports, r) })
+	var reports []*agentv1.JobRunReport
+	w.Attach(func(r *agentv1.JobRunReport) { reports = append(reports, r) })
 
 	w.observe(job)
 
@@ -121,7 +121,7 @@ func TestReportDescribesAFinishedRunFromTheControllersRecord(t *testing.T) {
 		t.Fatalf("reports = %d, want 1", len(reports))
 	}
 	got := reports[0]
-	if got.GetOutcome() != deploymentv1.CronRunOutcome_CRON_RUN_OUTCOME_FAILED ||
+	if got.GetOutcome() != deploymentv1.JobRunOutcome_JOB_RUN_OUTCOME_FAILED ||
 		got.GetPlacementId() != testPlacementID || got.GetDeploymentId() != testDeploymentID ||
 		!got.GetScheduledAt().AsTime().Equal(testTick) || !got.GetFinishedAt().AsTime().Equal(ended.Time) ||
 		got.GetMessage() != "Job has reached the specified backoff limit" {
@@ -134,12 +134,12 @@ func TestReportDescribesAFinishedRunFromTheControllersRecord(t *testing.T) {
 
 func TestReportOfARunningJobHasNoEnd(t *testing.T) {
 	w, _ := newTestWatcher(t)
-	var reports []*agentv1.CronRunReport
-	w.Attach(func(r *agentv1.CronRunReport) { reports = append(reports, r) })
+	var reports []*agentv1.JobRunReport
+	w.Attach(func(r *agentv1.JobRunReport) { reports = append(reports, r) })
 
 	w.observe(cronJob(testRunID, ""))
 
-	if len(reports) != 1 || reports[0].GetOutcome() != deploymentv1.CronRunOutcome_CRON_RUN_OUTCOME_RUNNING ||
+	if len(reports) != 1 || reports[0].GetOutcome() != deploymentv1.JobRunOutcome_JOB_RUN_OUTCOME_RUNNING ||
 		reports[0].GetFinishedAt() != nil || reports[0].GetRunId() != testRunID {
 		t.Fatalf("reports = %v, want one running report of the manual run", reports)
 	}
@@ -154,8 +154,8 @@ func TestReconnectReplaysOnlyJobsThatHoldTheFinalizer(t *testing.T) {
 	w.observe(held)
 	w.observe(released)
 
-	var replayed []*agentv1.CronRunReport
-	w.Attach(func(r *agentv1.CronRunReport) { replayed = append(replayed, r) })()
+	var replayed []*agentv1.JobRunReport
+	w.Attach(func(r *agentv1.JobRunReport) { replayed = append(replayed, r) })()
 
 	if len(replayed) != 1 || replayed[0].GetJobUid() != testJobUID {
 		t.Fatalf("replayed = %v, want only the held Job", replayed)
@@ -167,13 +167,13 @@ func TestFinalizerComesOffOnlyAfterATerminalAck(t *testing.T) {
 	w, c := newTestWatcher(t, job, cronApp(testTick))
 	w.observe(job)
 
-	w.Acknowledge(ack(deploymentv1.CronRunOutcome_CRON_RUN_OUTCOME_RUNNING))
+	w.Acknowledge(ack(deploymentv1.JobRunOutcome_JOB_RUN_OUTCOME_RUNNING))
 	w.releaseAcked(t.Context())
 	if !holdsFinalizer(t, c, job) {
 		t.Fatal("a running ack released the Job")
 	}
 
-	w.Acknowledge(ack(deploymentv1.CronRunOutcome_CRON_RUN_OUTCOME_SUCCEEDED))
+	w.Acknowledge(ack(deploymentv1.JobRunOutcome_JOB_RUN_OUTCOME_SUCCEEDED))
 	w.releaseAcked(t.Context())
 	if holdsFinalizer(t, c, job) {
 		t.Fatal("a terminal ack left the finalizer")
@@ -212,7 +212,7 @@ func TestFinalizerWaitsForTheControllerToMovePastTheClaim(t *testing.T) {
 			w, c := newTestWatcher(t, job, app)
 			w.observe(job)
 
-			w.Acknowledge(ack(deploymentv1.CronRunOutcome_CRON_RUN_OUTCOME_SUCCEEDED))
+			w.Acknowledge(ack(deploymentv1.JobRunOutcome_JOB_RUN_OUTCOME_SUCCEEDED))
 			w.releaseAcked(t.Context())
 			if !holdsFinalizer(t, c, job) {
 				t.Fatal("released a Job the controller could create again")
@@ -239,7 +239,7 @@ func TestFinalizerComesOffWhenTheApplicationIsGone(t *testing.T) {
 	w, c := newTestWatcher(t, job)
 	w.observe(job)
 
-	w.Acknowledge(ack(deploymentv1.CronRunOutcome_CRON_RUN_OUTCOME_CANCELED))
+	w.Acknowledge(ack(deploymentv1.JobRunOutcome_JOB_RUN_OUTCOME_CANCELED))
 	w.releaseAcked(t.Context())
 
 	if holdsFinalizer(t, c, job) {

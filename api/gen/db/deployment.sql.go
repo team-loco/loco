@@ -208,7 +208,7 @@ func (q *Queries) FinishPendingRegion(ctx context.Context, arg FinishPendingRegi
 
 const finishPlacementRegions = `-- name: FinishPlacementRegions :exec
 WITH finishing AS (
-    SELECT p.id, p.resource_id, p.cluster_id, p.region, p.deployment_id, p.pending_deployment_id, p.status, p.deployed, p.placed_at, p.started_at, p.completed_at, p.capacity_holds, p.reported_deployment_id, p.rollout, p.environment_id, p.secret_env, p.desired_revision, p.desired_spec, p.desired_deleted, p.restarted_at, p.applied_revision, p.applied_error, p.retry_after, p.apply_attempts, p.apply_failed, p.observed_revision, p.ready_replicas, p.problem_reason, p.status_updated_at, p.region_transition_to, p.region_transition_at, p.cron_next_run_at, p.cron_held_deployment_ids, p.created_at, p.updated_at, p.started_at IS NULL AND p.status IN ('pending','deploying','running','degraded','crashed') AS unstarted
+    SELECT p.id, p.resource_id, p.cluster_id, p.region, p.deployment_id, p.pending_deployment_id, p.status, p.deployed, p.placed_at, p.started_at, p.completed_at, p.capacity_holds, p.reported_deployment_id, p.rollout, p.environment_id, p.secret_env, p.desired_revision, p.desired_spec, p.desired_deleted, p.restarted_at, p.applied_revision, p.applied_error, p.retry_after, p.apply_attempts, p.apply_failed, p.observed_revision, p.ready_replicas, p.problem_reason, p.status_updated_at, p.region_transition_to, p.region_transition_at, p.job_next_run_at, p.job_held_deployment_ids, p.created_at, p.updated_at, p.started_at IS NULL AND p.status IN ('pending','deploying','running','degraded','crashed') AS unstarted
     FROM placements p WHERE p.resource_id = $2 AND p.environment_id = $3
       AND p.cluster_id = $4 AND p.deployment_id IS NOT NULL
 ), current AS (
@@ -1401,7 +1401,7 @@ type PruneDeploymentHistoryParams struct {
 }
 
 // Deletes the resource's deployments in the environment past the newest keep, except unfinished
-// ones, those a region still runs or reports, and those an unfinished or held cron Job runs.
+// ones, those a region still runs or reports, and those an unfinished or held job Job runs.
 func (q *Queries) PruneDeploymentHistory(ctx context.Context, arg PruneDeploymentHistoryParams) (int64, error) {
 	result, err := q.db.Exec(ctx, pruneDeploymentHistory, arg.ResourceID, arg.EnvironmentID, arg.Keep)
 	if err != nil {

@@ -78,7 +78,7 @@ SELECT s.*,
 FROM (
     SELECT i.*,
            c.cause AS status_cause,
-           region_status(c.cause, i.ready_replicas, i.desired_replicas, i.placement_status, i.cron_state)::text AS status,
+           region_status(c.cause, i.ready_replicas, i.desired_replicas, i.placement_status, i.job_state)::text AS status,
            COALESCE((SELECT d.id::text FROM deployments d
             WHERE d.resource_id = i.resource_id
               AND d.environment_id = i.environment_id
@@ -135,7 +135,7 @@ SELECT r.workspace_id, w.org_id FROM resources r JOIN workspaces w ON r.workspac
 -- name: ListWorkspacePlannedResources :many
 SELECT r.id, r.workspace_id, r.slug, r.name, r.type, r.description, r.partial, r.created_by, r.created_at, r.updated_at
 FROM resources r
-WHERE r.workspace_id = $1 AND r.type IN ('service', 'cron')
+WHERE r.workspace_id = $1 AND r.type IN ('service', 'job')
 ORDER BY r.slug ASC;
 
 -- name: WorkspaceHoldsAnyResource :one

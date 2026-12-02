@@ -36,7 +36,7 @@ import { ResourceStatusBadge, RolloutBadge, StatusBadge } from "@/components/des
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/design/Tooltip";
 import { useShownPage } from "@/hooks/useTokenPage";
 import { useCurrentDeployments } from "@/hooks/useWorkspaceDeployments";
-import { cronSchedule } from "@/lib/cron";
+import { jobSchedule } from "@/lib/job";
 import { deployMarkers, MARKER_NAMES } from "@/lib/deploy-markers";
 import { deploymentImage } from "@/lib/deployment-utils";
 import { DRAFT_NOTE } from "@/lib/drafts";
@@ -178,10 +178,10 @@ function NameCell({ item }: { item: DashboardItem }) {
 
 function ReplicasCell({ item }: { item: DashboardItem }) {
 	if (isDraftItem(item)) return <span className="font-mono text-[12px] text-fg4">—</span>;
-	if (item.resource.type === ResourceType.CRON)
+	if (item.resource.type === ResourceType.JOB)
 		return (
 			<CellText
-				text={cronSchedule(item.resource, item.environmentId, item.last) || "—"}
+				text={jobSchedule(item.resource, item.environmentId, item.last) || "—"}
 				className="text-[12.5px] text-fg2"
 			/>
 		);
@@ -261,7 +261,7 @@ function MenuCell({ item }: { item: DashboardItem }) {
 
 function TrafficCell({ item }: { item: DashboardItem }) {
 	const { traffic, deploys, trafficLoading, trafficError, nowMs } = useCells();
-	if (isDraftItem(item) || item.resource.type === ResourceType.CRON) return <span className="text-fg3">—</span>;
+	if (isDraftItem(item) || item.resource.type === ResourceType.JOB) return <span className="text-fg3">—</span>;
 	const markers = deployMarkers(deploys.get(item.resource.id) ?? [], nowMs - HOUR_MS, nowMs, nowMs);
 	const rate = trafficLoading
 		? "…"

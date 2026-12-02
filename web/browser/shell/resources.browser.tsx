@@ -105,18 +105,11 @@ test("resources: an added Created column sends descending creation order", async
 	expect(table.element().querySelectorAll("th[aria-sort]")).toHaveLength(1);
 });
 
-test("new resources offer service and cron while unavailable types explain Soon", async () => {
+test("new resources offer service and job while unavailable types explain Soon", async () => {
 	await renderShell(`${base}/resources?env=production`, shellApi());
 	await page.getByRole("button", { name: "New resource", exact: true }).click();
 	const items = page.getByRole("menu").getByRole("menuitem");
-	const labels = [
-		"New service",
-		"New cron job",
-		/Database\s*Soon/,
-		/Cache\s*Soon/,
-		/Queue\s*Soon/,
-		/Blob storage\s*Soon/,
-	];
+	const labels = ["New service", "New job", /Database\s*Soon/, /Cache\s*Soon/, /Queue\s*Soon/, /Blob storage\s*Soon/];
 	await expect.element(items).toHaveLength(labels.length);
 	for (const [index, label] of labels.entries()) await expect.element(items.nth(index)).toMatchTextContent(label);
 	await expect.element(items.nth(0)).not.toHaveAttribute("aria-disabled", "true");

@@ -73,7 +73,7 @@ func runPlan(cmd *cobra.Command, path string) error {
 	if err != nil {
 		return err
 	}
-	if err = warnMultiRegionCrons(os.Stderr, file, []string{t.Environment.GetSlug()}); err != nil {
+	if err = warnMultiRegionJobs(os.Stderr, file, []string{t.Environment.GetSlug()}); err != nil {
 		return err
 	}
 	plan, err := requestPlan(ctx, t, data)

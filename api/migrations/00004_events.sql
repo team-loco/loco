@@ -249,10 +249,10 @@ CREATE INDEX deployments_requested_by_audit_idx ON deployment_requests (requeste
 CREATE INDEX deployments_canceled_by_audit_idx ON deployment_requests (canceled_by_audit_id) WHERE canceled_by_audit_id IS NOT NULL;
 
 ALTER TABLE resource_environments
-    ADD CONSTRAINT resource_environments_cron_paused_audit_fk FOREIGN KEY (cron_paused_audit_id)
+    ADD CONSTRAINT resource_environments_job_paused_audit_fk FOREIGN KEY (job_paused_audit_id)
         REFERENCES audit_log (id) ON DELETE RESTRICT DEFERRABLE INITIALLY DEFERRED;
-CREATE INDEX resource_environments_cron_paused_audit_idx ON resource_environments (cron_paused_audit_id)
-WHERE cron_paused_audit_id IS NOT NULL;
+CREATE INDEX resource_environments_job_paused_audit_idx ON resource_environments (job_paused_audit_id)
+WHERE job_paused_audit_id IS NOT NULL;
 
 ALTER TABLE secrets
     ADD CONSTRAINT secrets_created_by_audit_fk FOREIGN KEY (created_by_audit_id)
@@ -419,9 +419,9 @@ $$;
 -- How the dashboard's Events view grades an event; a firing alert by its severity label.
 CREATE FUNCTION event_severity (type TEXT, data JSONB) RETURNS TEXT LANGUAGE sql IMMUTABLE AS $$
   SELECT CASE
-    WHEN type IN ('build.failed', 'deployment.failed', 'deployment.crashed', 'cron.run.failed') THEN 'error'
+    WHEN type IN ('build.failed', 'deployment.failed', 'deployment.crashed', 'job.run.failed') THEN 'error'
     WHEN type = 'alert.firing' AND data->'labels'->>'severity' = 'critical' THEN 'error'
-    WHEN type IN ('resource.degraded', 'cron.run.missed', 'alert.firing') THEN 'warning'
+    WHEN type IN ('resource.degraded', 'job.run.missed', 'alert.firing') THEN 'warning'
     ELSE 'normal'
   END
 $$;
@@ -444,8 +444,8 @@ CREATE FUNCTION event_title (type TEXT, data JSONB) RETURNS TEXT LANGUAGE sql IM
       WHEN 'build.succeeded' THEN 'Build succeeded'
       WHEN 'build.failed' THEN 'Build failed'
       WHEN 'build.canceled' THEN 'Build canceled'
-      WHEN 'cron.run.failed' THEN 'Cron run failed'
-      WHEN 'cron.run.missed' THEN 'Cron run missed'
+      WHEN 'job.run.failed' THEN 'Job run failed'
+      WHEN 'job.run.missed' THEN 'Job run missed'
       WHEN 'alert.firing' THEN 'Alert firing'
       WHEN 'alert.resolved' THEN 'Alert resolved'
       ELSE type
@@ -453,7 +453,7 @@ CREATE FUNCTION event_title (type TEXT, data JSONB) RETURNS TEXT LANGUAGE sql IM
     || CASE
       WHEN type IN ('resource.degraded', 'resource.recovered', 'resource.restarted',
                     'deployment.ready', 'deployment.failed', 'deployment.crashed',
-                    'cron.run.failed', 'cron.run.missed')
+                    'job.run.failed', 'job.run.missed')
         AND event_region(data) <> '' THEN ' in ' || event_region(data)
       ELSE ''
     END
@@ -507,11 +507,11 @@ DROP TABLE IF EXISTS webhook_deliveries;
 DROP FUNCTION IF EXISTS webhook_deliveries_enqueue();
 DROP TABLE IF EXISTS webhooks;
 DROP VIEW IF EXISTS audit_principals;
-ALTER TABLE resource_environments DROP CONSTRAINT IF EXISTS resource_environments_cron_paused_audit_fk;
+ALTER TABLE resource_environments DROP CONSTRAINT IF EXISTS resource_environments_job_paused_audit_fk;
 ALTER TABLE secrets DROP CONSTRAINT IF EXISTS secrets_created_by_audit_fk,
     DROP CONSTRAINT IF EXISTS secrets_updated_by_audit_fk;
 DROP INDEX IF EXISTS deployments_requested_by_audit_idx, deployments_canceled_by_audit_idx,
-    builds_requested_by_audit_idx, builds_canceled_by_audit_idx, resource_environments_cron_paused_audit_idx,
+    builds_requested_by_audit_idx, builds_canceled_by_audit_idx, resource_environments_job_paused_audit_idx,
     secrets_created_by_audit_idx, secrets_updated_by_audit_idx;
 ALTER TABLE deployment_requests DROP CONSTRAINT IF EXISTS deployments_requested_by_audit_fk,
 

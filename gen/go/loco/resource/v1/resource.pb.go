@@ -38,7 +38,7 @@ const (
 	ResourceType_RESOURCE_TYPE_QUEUE       ResourceType = 5
 	ResourceType_RESOURCE_TYPE_BLOB        ResourceType = 6
 	// A job that runs on a schedule and exits.
-	ResourceType_RESOURCE_TYPE_CRON ResourceType = 7
+	ResourceType_RESOURCE_TYPE_JOB ResourceType = 7
 )
 
 // Enum value maps for ResourceType.
@@ -50,7 +50,7 @@ var (
 		4: "RESOURCE_TYPE_CACHE",
 		5: "RESOURCE_TYPE_QUEUE",
 		6: "RESOURCE_TYPE_BLOB",
-		7: "RESOURCE_TYPE_CRON",
+		7: "RESOURCE_TYPE_JOB",
 	}
 	ResourceType_value = map[string]int32{
 		"RESOURCE_TYPE_UNSPECIFIED": 0,
@@ -59,7 +59,7 @@ var (
 		"RESOURCE_TYPE_CACHE":       4,
 		"RESOURCE_TYPE_QUEUE":       5,
 		"RESOURCE_TYPE_BLOB":        6,
-		"RESOURCE_TYPE_CRON":        7,
+		"RESOURCE_TYPE_JOB":         7,
 	}
 )
 
@@ -95,7 +95,7 @@ func (ResourceType) EnumDescriptor() ([]byte, []int) {
 // regions are not ready. UNAVAILABLE: no replica is ready. DEPLOYING: a first rollout has no ready
 // replica yet.
 // UNKNOWN: the cluster running it stopped reporting, so its last report cannot be trusted.
-// A cron job's status reads its runs instead of replicas: HEALTHY when its newest finished run in
+// A job's status reads its runs instead of replicas: HEALTHY when its newest finished run in
 // the region succeeded or none has finished yet, DEGRADED when that run failed or timed out,
 // PAUSED while paused, DEPLOYING until the cluster accepted its first version, UNKNOWN as above.
 type ResourceStatus int32
@@ -508,8 +508,8 @@ func (x *ServiceSpec) GetObservability() *v1.ObservabilityConfig {
 	return nil
 }
 
-// CronSpec is the desired runtime configuration of a cron job in one environment.
-type CronSpec struct {
+// JobSpec is the desired runtime configuration of a job in one environment.
+type JobSpec struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// key = region name. Each region runs the schedule on its own: a job in two regions runs twice
 	// per scheduled time. min_replicas, max_replicas and scalers stay unset.
@@ -530,20 +530,20 @@ type CronSpec struct {
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *CronSpec) Reset() {
-	*x = CronSpec{}
+func (x *JobSpec) Reset() {
+	*x = JobSpec{}
 	mi := &file_loco_resource_v1_resource_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *CronSpec) String() string {
+func (x *JobSpec) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*CronSpec) ProtoMessage() {}
+func (*JobSpec) ProtoMessage() {}
 
-func (x *CronSpec) ProtoReflect() protoreflect.Message {
+func (x *JobSpec) ProtoReflect() protoreflect.Message {
 	mi := &file_loco_resource_v1_resource_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -555,54 +555,54 @@ func (x *CronSpec) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use CronSpec.ProtoReflect.Descriptor instead.
-func (*CronSpec) Descriptor() ([]byte, []int) {
+// Deprecated: Use JobSpec.ProtoReflect.Descriptor instead.
+func (*JobSpec) Descriptor() ([]byte, []int) {
 	return file_loco_resource_v1_resource_proto_rawDescGZIP(), []int{3}
 }
 
-func (x *CronSpec) GetRegions() map[string]*RegionTarget {
+func (x *JobSpec) GetRegions() map[string]*RegionTarget {
 	if x != nil {
 		return x.Regions
 	}
 	return nil
 }
 
-func (x *CronSpec) GetSchedule() string {
+func (x *JobSpec) GetSchedule() string {
 	if x != nil {
 		return x.Schedule
 	}
 	return ""
 }
 
-func (x *CronSpec) GetTimeZone() string {
+func (x *JobSpec) GetTimeZone() string {
 	if x != nil {
 		return x.TimeZone
 	}
 	return ""
 }
 
-func (x *CronSpec) GetPaused() bool {
+func (x *JobSpec) GetPaused() bool {
 	if x != nil {
 		return x.Paused
 	}
 	return false
 }
 
-func (x *CronSpec) GetTimeoutSeconds() int32 {
+func (x *JobSpec) GetTimeoutSeconds() int32 {
 	if x != nil && x.TimeoutSeconds != nil {
 		return *x.TimeoutSeconds
 	}
 	return 0
 }
 
-func (x *CronSpec) GetRetries() int32 {
+func (x *JobSpec) GetRetries() int32 {
 	if x != nil && x.Retries != nil {
 		return *x.Retries
 	}
 	return 0
 }
 
-func (x *CronSpec) GetObservability() *v1.ObservabilityConfig {
+func (x *JobSpec) GetObservability() *v1.ObservabilityConfig {
 	if x != nil {
 		return x.Observability
 	}
@@ -616,7 +616,7 @@ type ResourceSpec struct {
 	// Types that are valid to be assigned to Spec:
 	//
 	//	*ResourceSpec_Service
-	//	*ResourceSpec_Cron
+	//	*ResourceSpec_Job
 	Spec          isResourceSpec_Spec `protobuf_oneof:"spec"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -668,10 +668,10 @@ func (x *ResourceSpec) GetService() *ServiceSpec {
 	return nil
 }
 
-func (x *ResourceSpec) GetCron() *CronSpec {
+func (x *ResourceSpec) GetJob() *JobSpec {
 	if x != nil {
-		if x, ok := x.Spec.(*ResourceSpec_Cron); ok {
-			return x.Cron
+		if x, ok := x.Spec.(*ResourceSpec_Job); ok {
+			return x.Job
 		}
 	}
 	return nil
@@ -685,13 +685,13 @@ type ResourceSpec_Service struct {
 	Service *ServiceSpec `protobuf:"bytes,1,opt,name=service,proto3,oneof"`
 }
 
-type ResourceSpec_Cron struct {
-	Cron *CronSpec `protobuf:"bytes,2,opt,name=cron,proto3,oneof"`
+type ResourceSpec_Job struct {
+	Job *JobSpec `protobuf:"bytes,2,opt,name=job,proto3,oneof"`
 }
 
 func (*ResourceSpec_Service) isResourceSpec_Spec() {}
 
-func (*ResourceSpec_Cron) isResourceSpec_Spec() {}
+func (*ResourceSpec_Job) isResourceSpec_Spec() {}
 
 // Resource represents a resource in a workspace.
 type Resource struct {
@@ -1023,8 +1023,8 @@ type RegionStatus struct {
 	// The replicas the cluster last reported for this region's placement. GetResource fills them;
 	// list responses leave them empty.
 	Replicas []*v1.Replica `protobuf:"bytes,9,rep,name=replicas,proto3" json:"replicas,omitempty"`
-	// Set for a cron job.
-	Cron          *CronRegionStatus `protobuf:"bytes,15,opt,name=cron,proto3" json:"cron,omitempty"`
+	// Set for a job.
+	Job           *JobRegionStatus `protobuf:"bytes,15,opt,name=job,proto3" json:"job,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1143,41 +1143,41 @@ func (x *RegionStatus) GetReplicas() []*v1.Replica {
 	return nil
 }
 
-func (x *RegionStatus) GetCron() *CronRegionStatus {
+func (x *RegionStatus) GetJob() *JobRegionStatus {
 	if x != nil {
-		return x.Cron
+		return x.Job
 	}
 	return nil
 }
 
-// CronRegionStatus is a cron job's schedule and newest runs in one region.
-type CronRegionStatus struct {
+// JobRegionStatus is a job's schedule and newest runs in one region.
+type JobRegionStatus struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The next scheduled time the cluster reported. A scheduled time can still be missed. Unset
 	// while paused or before the cluster accepted the schedule.
 	NextRunAt *timestamppb.Timestamp `protobuf:"bytes,1,opt,name=next_run_at,json=nextRunAt,proto3,oneof" json:"next_run_at,omitempty"`
 	// The newest run that finished; unset before the first.
-	LastFinishedRun *v1.CronRun `protobuf:"bytes,2,opt,name=last_finished_run,json=lastFinishedRun,proto3" json:"last_finished_run,omitempty"`
+	LastFinishedRun *v1.JobRun `protobuf:"bytes,2,opt,name=last_finished_run,json=lastFinishedRun,proto3" json:"last_finished_run,omitempty"`
 	// The run going now; unset when none is.
-	ActiveRun     *v1.CronRun `protobuf:"bytes,3,opt,name=active_run,json=activeRun,proto3" json:"active_run,omitempty"`
+	ActiveRun     *v1.JobRun `protobuf:"bytes,3,opt,name=active_run,json=activeRun,proto3" json:"active_run,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *CronRegionStatus) Reset() {
-	*x = CronRegionStatus{}
+func (x *JobRegionStatus) Reset() {
+	*x = JobRegionStatus{}
 	mi := &file_loco_resource_v1_resource_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *CronRegionStatus) String() string {
+func (x *JobRegionStatus) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*CronRegionStatus) ProtoMessage() {}
+func (*JobRegionStatus) ProtoMessage() {}
 
-func (x *CronRegionStatus) ProtoReflect() protoreflect.Message {
+func (x *JobRegionStatus) ProtoReflect() protoreflect.Message {
 	mi := &file_loco_resource_v1_resource_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -1189,26 +1189,26 @@ func (x *CronRegionStatus) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use CronRegionStatus.ProtoReflect.Descriptor instead.
-func (*CronRegionStatus) Descriptor() ([]byte, []int) {
+// Deprecated: Use JobRegionStatus.ProtoReflect.Descriptor instead.
+func (*JobRegionStatus) Descriptor() ([]byte, []int) {
 	return file_loco_resource_v1_resource_proto_rawDescGZIP(), []int{9}
 }
 
-func (x *CronRegionStatus) GetNextRunAt() *timestamppb.Timestamp {
+func (x *JobRegionStatus) GetNextRunAt() *timestamppb.Timestamp {
 	if x != nil {
 		return x.NextRunAt
 	}
 	return nil
 }
 
-func (x *CronRegionStatus) GetLastFinishedRun() *v1.CronRun {
+func (x *JobRegionStatus) GetLastFinishedRun() *v1.JobRun {
 	if x != nil {
 		return x.LastFinishedRun
 	}
 	return nil
 }
 
-func (x *CronRegionStatus) GetActiveRun() *v1.CronRun {
+func (x *JobRegionStatus) GetActiveRun() *v1.JobRun {
 	if x != nil {
 		return x.ActiveRun
 	}
@@ -2071,11 +2071,11 @@ type UpdateResourceRequest struct {
 	// Resources that loco.yaml manages keep the slug the file names them by.
 	Slug          *string `protobuf:"bytes,7,opt,name=slug,proto3,oneof" json:"slug,omitempty"`
 	EnvironmentId string  `protobuf:"bytes,8,opt,name=environment_id,json=environmentId,proto3" json:"environment_id,omitempty"`
-	// cron replaces a cron job's settings in this environment, checked against revision like
+	// job replaces a job's settings in this environment, checked against revision like
 	// regions. A region it leaves out or disables stops running the job; a region it adds gets the
 	// job on the next deploy; a changed schedule, time zone, timeout, retries or size takes effect
 	// at once as a new version of each live one.
-	Cron          *CronSpec `protobuf:"bytes,9,opt,name=cron,proto3,oneof" json:"cron,omitempty"`
+	Job           *JobSpec `protobuf:"bytes,9,opt,name=job,proto3,oneof" json:"job,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2166,9 +2166,9 @@ func (x *UpdateResourceRequest) GetEnvironmentId() string {
 	return ""
 }
 
-func (x *UpdateResourceRequest) GetCron() *CronSpec {
+func (x *UpdateResourceRequest) GetJob() *JobSpec {
 	if x != nil {
-		return x.Cron
+		return x.Job
 	}
 	return nil
 }
@@ -3910,36 +3910,36 @@ func (x *ListResourceAllocationsResponse) GetWorkspaceBuildMemoryBytes() int64 {
 	return 0
 }
 
-// ListCronRunsRequest names the cron job, the environment and the page of its runs to list.
-type ListCronRunsRequest struct {
+// ListJobRunsRequest names the job, the environment and the page of its runs to list.
+type ListJobRunsRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	ResourceId    string                 `protobuf:"bytes,1,opt,name=resource_id,json=resourceId,proto3" json:"resource_id,omitempty"`
 	EnvironmentId string                 `protobuf:"bytes,2,opt,name=environment_id,json=environmentId,proto3" json:"environment_id,omitempty"`
 	// Only runs in this region; empty lists every region.
 	Region string `protobuf:"bytes,3,opt,name=region,proto3" json:"region,omitempty"`
 	// Only runs with these outcomes; empty lists every outcome.
-	Outcomes []v1.CronRunOutcome `protobuf:"varint,4,rep,packed,name=outcomes,proto3,enum=loco.deployment.v1.CronRunOutcome" json:"outcomes,omitempty"`
-	PageSize int32               `protobuf:"varint,5,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"` // default: 50, max: 200
+	Outcomes []v1.JobRunOutcome `protobuf:"varint,4,rep,packed,name=outcomes,proto3,enum=loco.deployment.v1.JobRunOutcome" json:"outcomes,omitempty"`
+	PageSize int32              `protobuf:"varint,5,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"` // default: 50, max: 200
 	// next_page_token from the previous page of the same request; empty for the first page.
 	PageToken     string `protobuf:"bytes,6,opt,name=page_token,json=pageToken,proto3" json:"page_token,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *ListCronRunsRequest) Reset() {
-	*x = ListCronRunsRequest{}
+func (x *ListJobRunsRequest) Reset() {
+	*x = ListJobRunsRequest{}
 	mi := &file_loco_resource_v1_resource_proto_msgTypes[51]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *ListCronRunsRequest) String() string {
+func (x *ListJobRunsRequest) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*ListCronRunsRequest) ProtoMessage() {}
+func (*ListJobRunsRequest) ProtoMessage() {}
 
-func (x *ListCronRunsRequest) ProtoReflect() protoreflect.Message {
+func (x *ListJobRunsRequest) ProtoReflect() protoreflect.Message {
 	mi := &file_loco_resource_v1_resource_proto_msgTypes[51]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -3951,76 +3951,76 @@ func (x *ListCronRunsRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use ListCronRunsRequest.ProtoReflect.Descriptor instead.
-func (*ListCronRunsRequest) Descriptor() ([]byte, []int) {
+// Deprecated: Use ListJobRunsRequest.ProtoReflect.Descriptor instead.
+func (*ListJobRunsRequest) Descriptor() ([]byte, []int) {
 	return file_loco_resource_v1_resource_proto_rawDescGZIP(), []int{51}
 }
 
-func (x *ListCronRunsRequest) GetResourceId() string {
+func (x *ListJobRunsRequest) GetResourceId() string {
 	if x != nil {
 		return x.ResourceId
 	}
 	return ""
 }
 
-func (x *ListCronRunsRequest) GetEnvironmentId() string {
+func (x *ListJobRunsRequest) GetEnvironmentId() string {
 	if x != nil {
 		return x.EnvironmentId
 	}
 	return ""
 }
 
-func (x *ListCronRunsRequest) GetRegion() string {
+func (x *ListJobRunsRequest) GetRegion() string {
 	if x != nil {
 		return x.Region
 	}
 	return ""
 }
 
-func (x *ListCronRunsRequest) GetOutcomes() []v1.CronRunOutcome {
+func (x *ListJobRunsRequest) GetOutcomes() []v1.JobRunOutcome {
 	if x != nil {
 		return x.Outcomes
 	}
 	return nil
 }
 
-func (x *ListCronRunsRequest) GetPageSize() int32 {
+func (x *ListJobRunsRequest) GetPageSize() int32 {
 	if x != nil {
 		return x.PageSize
 	}
 	return 0
 }
 
-func (x *ListCronRunsRequest) GetPageToken() string {
+func (x *ListJobRunsRequest) GetPageToken() string {
 	if x != nil {
 		return x.PageToken
 	}
 	return ""
 }
 
-// ListCronRunsResponse is one page of runs, newest scheduled first.
-type ListCronRunsResponse struct {
+// ListJobRunsResponse is one page of runs, newest scheduled first.
+type ListJobRunsResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Runs          []*v1.CronRun          `protobuf:"bytes,1,rep,name=runs,proto3" json:"runs,omitempty"`
+	Runs          []*v1.JobRun           `protobuf:"bytes,1,rep,name=runs,proto3" json:"runs,omitempty"`
 	NextPageToken string                 `protobuf:"bytes,2,opt,name=next_page_token,json=nextPageToken,proto3" json:"next_page_token,omitempty"` // empty on the last page
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *ListCronRunsResponse) Reset() {
-	*x = ListCronRunsResponse{}
+func (x *ListJobRunsResponse) Reset() {
+	*x = ListJobRunsResponse{}
 	mi := &file_loco_resource_v1_resource_proto_msgTypes[52]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *ListCronRunsResponse) String() string {
+func (x *ListJobRunsResponse) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*ListCronRunsResponse) ProtoMessage() {}
+func (*ListJobRunsResponse) ProtoMessage() {}
 
-func (x *ListCronRunsResponse) ProtoReflect() protoreflect.Message {
+func (x *ListJobRunsResponse) ProtoReflect() protoreflect.Message {
 	mi := &file_loco_resource_v1_resource_proto_msgTypes[52]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -4032,46 +4032,46 @@ func (x *ListCronRunsResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use ListCronRunsResponse.ProtoReflect.Descriptor instead.
-func (*ListCronRunsResponse) Descriptor() ([]byte, []int) {
+// Deprecated: Use ListJobRunsResponse.ProtoReflect.Descriptor instead.
+func (*ListJobRunsResponse) Descriptor() ([]byte, []int) {
 	return file_loco_resource_v1_resource_proto_rawDescGZIP(), []int{52}
 }
 
-func (x *ListCronRunsResponse) GetRuns() []*v1.CronRun {
+func (x *ListJobRunsResponse) GetRuns() []*v1.JobRun {
 	if x != nil {
 		return x.Runs
 	}
 	return nil
 }
 
-func (x *ListCronRunsResponse) GetNextPageToken() string {
+func (x *ListJobRunsResponse) GetNextPageToken() string {
 	if x != nil {
 		return x.NextPageToken
 	}
 	return ""
 }
 
-type GetCronRunRequest struct {
+type GetJobRunRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	RunId         string                 `protobuf:"bytes,1,opt,name=run_id,json=runId,proto3" json:"run_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *GetCronRunRequest) Reset() {
-	*x = GetCronRunRequest{}
+func (x *GetJobRunRequest) Reset() {
+	*x = GetJobRunRequest{}
 	mi := &file_loco_resource_v1_resource_proto_msgTypes[53]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *GetCronRunRequest) String() string {
+func (x *GetJobRunRequest) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*GetCronRunRequest) ProtoMessage() {}
+func (*GetJobRunRequest) ProtoMessage() {}
 
-func (x *GetCronRunRequest) ProtoReflect() protoreflect.Message {
+func (x *GetJobRunRequest) ProtoReflect() protoreflect.Message {
 	mi := &file_loco_resource_v1_resource_proto_msgTypes[53]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -4083,39 +4083,39 @@ func (x *GetCronRunRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use GetCronRunRequest.ProtoReflect.Descriptor instead.
-func (*GetCronRunRequest) Descriptor() ([]byte, []int) {
+// Deprecated: Use GetJobRunRequest.ProtoReflect.Descriptor instead.
+func (*GetJobRunRequest) Descriptor() ([]byte, []int) {
 	return file_loco_resource_v1_resource_proto_rawDescGZIP(), []int{53}
 }
 
-func (x *GetCronRunRequest) GetRunId() string {
+func (x *GetJobRunRequest) GetRunId() string {
 	if x != nil {
 		return x.RunId
 	}
 	return ""
 }
 
-type GetCronRunResponse struct {
+type GetJobRunResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Run           *v1.CronRun            `protobuf:"bytes,1,opt,name=run,proto3" json:"run,omitempty"`
+	Run           *v1.JobRun             `protobuf:"bytes,1,opt,name=run,proto3" json:"run,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *GetCronRunResponse) Reset() {
-	*x = GetCronRunResponse{}
+func (x *GetJobRunResponse) Reset() {
+	*x = GetJobRunResponse{}
 	mi := &file_loco_resource_v1_resource_proto_msgTypes[54]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *GetCronRunResponse) String() string {
+func (x *GetJobRunResponse) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*GetCronRunResponse) ProtoMessage() {}
+func (*GetJobRunResponse) ProtoMessage() {}
 
-func (x *GetCronRunResponse) ProtoReflect() protoreflect.Message {
+func (x *GetJobRunResponse) ProtoReflect() protoreflect.Message {
 	mi := &file_loco_resource_v1_resource_proto_msgTypes[54]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -4127,20 +4127,20 @@ func (x *GetCronRunResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use GetCronRunResponse.ProtoReflect.Descriptor instead.
-func (*GetCronRunResponse) Descriptor() ([]byte, []int) {
+// Deprecated: Use GetJobRunResponse.ProtoReflect.Descriptor instead.
+func (*GetJobRunResponse) Descriptor() ([]byte, []int) {
 	return file_loco_resource_v1_resource_proto_rawDescGZIP(), []int{54}
 }
 
-func (x *GetCronRunResponse) GetRun() *v1.CronRun {
+func (x *GetJobRunResponse) GetRun() *v1.JobRun {
 	if x != nil {
 		return x.Run
 	}
 	return nil
 }
 
-// TriggerCronRunRequest asks for one run of the cron job's live version now.
-type TriggerCronRunRequest struct {
+// TriggerJobRunRequest asks for one run of the job's live version now.
+type TriggerJobRunRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	ResourceId    string                 `protobuf:"bytes,1,opt,name=resource_id,json=resourceId,proto3" json:"resource_id,omitempty"`
 	EnvironmentId string                 `protobuf:"bytes,2,opt,name=environment_id,json=environmentId,proto3" json:"environment_id,omitempty"`
@@ -4150,20 +4150,20 @@ type TriggerCronRunRequest struct {
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *TriggerCronRunRequest) Reset() {
-	*x = TriggerCronRunRequest{}
+func (x *TriggerJobRunRequest) Reset() {
+	*x = TriggerJobRunRequest{}
 	mi := &file_loco_resource_v1_resource_proto_msgTypes[55]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *TriggerCronRunRequest) String() string {
+func (x *TriggerJobRunRequest) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*TriggerCronRunRequest) ProtoMessage() {}
+func (*TriggerJobRunRequest) ProtoMessage() {}
 
-func (x *TriggerCronRunRequest) ProtoReflect() protoreflect.Message {
+func (x *TriggerJobRunRequest) ProtoReflect() protoreflect.Message {
 	mi := &file_loco_resource_v1_resource_proto_msgTypes[55]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -4175,54 +4175,54 @@ func (x *TriggerCronRunRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use TriggerCronRunRequest.ProtoReflect.Descriptor instead.
-func (*TriggerCronRunRequest) Descriptor() ([]byte, []int) {
+// Deprecated: Use TriggerJobRunRequest.ProtoReflect.Descriptor instead.
+func (*TriggerJobRunRequest) Descriptor() ([]byte, []int) {
 	return file_loco_resource_v1_resource_proto_rawDescGZIP(), []int{55}
 }
 
-func (x *TriggerCronRunRequest) GetResourceId() string {
+func (x *TriggerJobRunRequest) GetResourceId() string {
 	if x != nil {
 		return x.ResourceId
 	}
 	return ""
 }
 
-func (x *TriggerCronRunRequest) GetEnvironmentId() string {
+func (x *TriggerJobRunRequest) GetEnvironmentId() string {
 	if x != nil {
 		return x.EnvironmentId
 	}
 	return ""
 }
 
-func (x *TriggerCronRunRequest) GetRegion() string {
+func (x *TriggerJobRunRequest) GetRegion() string {
 	if x != nil && x.Region != nil {
 		return *x.Region
 	}
 	return ""
 }
 
-// TriggerCronRunResponse lists the queued runs, one per region, ordered by region.
-type TriggerCronRunResponse struct {
+// TriggerJobRunResponse lists the queued runs, one per region, ordered by region.
+type TriggerJobRunResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Runs          []*v1.CronRun          `protobuf:"bytes,1,rep,name=runs,proto3" json:"runs,omitempty"`
+	Runs          []*v1.JobRun           `protobuf:"bytes,1,rep,name=runs,proto3" json:"runs,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *TriggerCronRunResponse) Reset() {
-	*x = TriggerCronRunResponse{}
+func (x *TriggerJobRunResponse) Reset() {
+	*x = TriggerJobRunResponse{}
 	mi := &file_loco_resource_v1_resource_proto_msgTypes[56]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *TriggerCronRunResponse) String() string {
+func (x *TriggerJobRunResponse) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*TriggerCronRunResponse) ProtoMessage() {}
+func (*TriggerJobRunResponse) ProtoMessage() {}
 
-func (x *TriggerCronRunResponse) ProtoReflect() protoreflect.Message {
+func (x *TriggerJobRunResponse) ProtoReflect() protoreflect.Message {
 	mi := &file_loco_resource_v1_resource_proto_msgTypes[56]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -4234,39 +4234,39 @@ func (x *TriggerCronRunResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use TriggerCronRunResponse.ProtoReflect.Descriptor instead.
-func (*TriggerCronRunResponse) Descriptor() ([]byte, []int) {
+// Deprecated: Use TriggerJobRunResponse.ProtoReflect.Descriptor instead.
+func (*TriggerJobRunResponse) Descriptor() ([]byte, []int) {
 	return file_loco_resource_v1_resource_proto_rawDescGZIP(), []int{56}
 }
 
-func (x *TriggerCronRunResponse) GetRuns() []*v1.CronRun {
+func (x *TriggerJobRunResponse) GetRuns() []*v1.JobRun {
 	if x != nil {
 		return x.Runs
 	}
 	return nil
 }
 
-type CancelCronRunRequest struct {
+type CancelJobRunRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	RunId         string                 `protobuf:"bytes,1,opt,name=run_id,json=runId,proto3" json:"run_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *CancelCronRunRequest) Reset() {
-	*x = CancelCronRunRequest{}
+func (x *CancelJobRunRequest) Reset() {
+	*x = CancelJobRunRequest{}
 	mi := &file_loco_resource_v1_resource_proto_msgTypes[57]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *CancelCronRunRequest) String() string {
+func (x *CancelJobRunRequest) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*CancelCronRunRequest) ProtoMessage() {}
+func (*CancelJobRunRequest) ProtoMessage() {}
 
-func (x *CancelCronRunRequest) ProtoReflect() protoreflect.Message {
+func (x *CancelJobRunRequest) ProtoReflect() protoreflect.Message {
 	mi := &file_loco_resource_v1_resource_proto_msgTypes[57]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -4278,39 +4278,39 @@ func (x *CancelCronRunRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use CancelCronRunRequest.ProtoReflect.Descriptor instead.
-func (*CancelCronRunRequest) Descriptor() ([]byte, []int) {
+// Deprecated: Use CancelJobRunRequest.ProtoReflect.Descriptor instead.
+func (*CancelJobRunRequest) Descriptor() ([]byte, []int) {
 	return file_loco_resource_v1_resource_proto_rawDescGZIP(), []int{57}
 }
 
-func (x *CancelCronRunRequest) GetRunId() string {
+func (x *CancelJobRunRequest) GetRunId() string {
 	if x != nil {
 		return x.RunId
 	}
 	return ""
 }
 
-type CancelCronRunResponse struct {
+type CancelJobRunResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Run           *v1.CronRun            `protobuf:"bytes,1,opt,name=run,proto3" json:"run,omitempty"`
+	Run           *v1.JobRun             `protobuf:"bytes,1,opt,name=run,proto3" json:"run,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *CancelCronRunResponse) Reset() {
-	*x = CancelCronRunResponse{}
+func (x *CancelJobRunResponse) Reset() {
+	*x = CancelJobRunResponse{}
 	mi := &file_loco_resource_v1_resource_proto_msgTypes[58]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *CancelCronRunResponse) String() string {
+func (x *CancelJobRunResponse) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*CancelCronRunResponse) ProtoMessage() {}
+func (*CancelJobRunResponse) ProtoMessage() {}
 
-func (x *CancelCronRunResponse) ProtoReflect() protoreflect.Message {
+func (x *CancelJobRunResponse) ProtoReflect() protoreflect.Message {
 	mi := &file_loco_resource_v1_resource_proto_msgTypes[58]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -4322,19 +4322,19 @@ func (x *CancelCronRunResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use CancelCronRunResponse.ProtoReflect.Descriptor instead.
-func (*CancelCronRunResponse) Descriptor() ([]byte, []int) {
+// Deprecated: Use CancelJobRunResponse.ProtoReflect.Descriptor instead.
+func (*CancelJobRunResponse) Descriptor() ([]byte, []int) {
 	return file_loco_resource_v1_resource_proto_rawDescGZIP(), []int{58}
 }
 
-func (x *CancelCronRunResponse) GetRun() *v1.CronRun {
+func (x *CancelJobRunResponse) GetRun() *v1.JobRun {
 	if x != nil {
 		return x.Run
 	}
 	return nil
 }
 
-type SetCronPausedRequest struct {
+type SetJobPausedRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	ResourceId    string                 `protobuf:"bytes,1,opt,name=resource_id,json=resourceId,proto3" json:"resource_id,omitempty"`
 	EnvironmentId string                 `protobuf:"bytes,2,opt,name=environment_id,json=environmentId,proto3" json:"environment_id,omitempty"`
@@ -4343,20 +4343,20 @@ type SetCronPausedRequest struct {
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *SetCronPausedRequest) Reset() {
-	*x = SetCronPausedRequest{}
+func (x *SetJobPausedRequest) Reset() {
+	*x = SetJobPausedRequest{}
 	mi := &file_loco_resource_v1_resource_proto_msgTypes[59]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *SetCronPausedRequest) String() string {
+func (x *SetJobPausedRequest) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*SetCronPausedRequest) ProtoMessage() {}
+func (*SetJobPausedRequest) ProtoMessage() {}
 
-func (x *SetCronPausedRequest) ProtoReflect() protoreflect.Message {
+func (x *SetJobPausedRequest) ProtoReflect() protoreflect.Message {
 	mi := &file_loco_resource_v1_resource_proto_msgTypes[59]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -4368,52 +4368,52 @@ func (x *SetCronPausedRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use SetCronPausedRequest.ProtoReflect.Descriptor instead.
-func (*SetCronPausedRequest) Descriptor() ([]byte, []int) {
+// Deprecated: Use SetJobPausedRequest.ProtoReflect.Descriptor instead.
+func (*SetJobPausedRequest) Descriptor() ([]byte, []int) {
 	return file_loco_resource_v1_resource_proto_rawDescGZIP(), []int{59}
 }
 
-func (x *SetCronPausedRequest) GetResourceId() string {
+func (x *SetJobPausedRequest) GetResourceId() string {
 	if x != nil {
 		return x.ResourceId
 	}
 	return ""
 }
 
-func (x *SetCronPausedRequest) GetEnvironmentId() string {
+func (x *SetJobPausedRequest) GetEnvironmentId() string {
 	if x != nil {
 		return x.EnvironmentId
 	}
 	return ""
 }
 
-func (x *SetCronPausedRequest) GetPaused() bool {
+func (x *SetJobPausedRequest) GetPaused() bool {
 	if x != nil {
 		return x.Paused
 	}
 	return false
 }
 
-type SetCronPausedResponse struct {
+type SetJobPausedResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *SetCronPausedResponse) Reset() {
-	*x = SetCronPausedResponse{}
+func (x *SetJobPausedResponse) Reset() {
+	*x = SetJobPausedResponse{}
 	mi := &file_loco_resource_v1_resource_proto_msgTypes[60]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *SetCronPausedResponse) String() string {
+func (x *SetJobPausedResponse) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*SetCronPausedResponse) ProtoMessage() {}
+func (*SetJobPausedResponse) ProtoMessage() {}
 
-func (x *SetCronPausedResponse) ProtoReflect() protoreflect.Message {
+func (x *SetJobPausedResponse) ProtoReflect() protoreflect.Message {
 	mi := &file_loco_resource_v1_resource_proto_msgTypes[60]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -4425,15 +4425,15 @@ func (x *SetCronPausedResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use SetCronPausedResponse.ProtoReflect.Descriptor instead.
-func (*SetCronPausedResponse) Descriptor() ([]byte, []int) {
+// Deprecated: Use SetJobPausedResponse.ProtoReflect.Descriptor instead.
+func (*SetJobPausedResponse) Descriptor() ([]byte, []int) {
 	return file_loco_resource_v1_resource_proto_rawDescGZIP(), []int{60}
 }
 
-type QueryCronActivityRequest struct {
+type QueryJobActivityRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	EnvironmentId string                 `protobuf:"bytes,1,opt,name=environment_id,json=environmentId,proto3" json:"environment_id,omitempty"`
-	// Cron jobs of the environment's workspace; those the caller cannot read are left out.
+	// Jobs of the environment's workspace; those the caller cannot read are left out.
 	ResourceIds []string `protobuf:"bytes,2,rep,name=resource_ids,json=resourceIds,proto3" json:"resource_ids,omitempty"`
 	// Only runs in this region; empty counts every region.
 	Region string `protobuf:"bytes,3,opt,name=region,proto3" json:"region,omitempty"`
@@ -4445,20 +4445,20 @@ type QueryCronActivityRequest struct {
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *QueryCronActivityRequest) Reset() {
-	*x = QueryCronActivityRequest{}
+func (x *QueryJobActivityRequest) Reset() {
+	*x = QueryJobActivityRequest{}
 	mi := &file_loco_resource_v1_resource_proto_msgTypes[61]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *QueryCronActivityRequest) String() string {
+func (x *QueryJobActivityRequest) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*QueryCronActivityRequest) ProtoMessage() {}
+func (*QueryJobActivityRequest) ProtoMessage() {}
 
-func (x *QueryCronActivityRequest) ProtoReflect() protoreflect.Message {
+func (x *QueryJobActivityRequest) ProtoReflect() protoreflect.Message {
 	mi := &file_loco_resource_v1_resource_proto_msgTypes[61]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -4470,76 +4470,76 @@ func (x *QueryCronActivityRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use QueryCronActivityRequest.ProtoReflect.Descriptor instead.
-func (*QueryCronActivityRequest) Descriptor() ([]byte, []int) {
+// Deprecated: Use QueryJobActivityRequest.ProtoReflect.Descriptor instead.
+func (*QueryJobActivityRequest) Descriptor() ([]byte, []int) {
 	return file_loco_resource_v1_resource_proto_rawDescGZIP(), []int{61}
 }
 
-func (x *QueryCronActivityRequest) GetEnvironmentId() string {
+func (x *QueryJobActivityRequest) GetEnvironmentId() string {
 	if x != nil {
 		return x.EnvironmentId
 	}
 	return ""
 }
 
-func (x *QueryCronActivityRequest) GetResourceIds() []string {
+func (x *QueryJobActivityRequest) GetResourceIds() []string {
 	if x != nil {
 		return x.ResourceIds
 	}
 	return nil
 }
 
-func (x *QueryCronActivityRequest) GetRegion() string {
+func (x *QueryJobActivityRequest) GetRegion() string {
 	if x != nil {
 		return x.Region
 	}
 	return ""
 }
 
-func (x *QueryCronActivityRequest) GetStartTime() *timestamppb.Timestamp {
+func (x *QueryJobActivityRequest) GetStartTime() *timestamppb.Timestamp {
 	if x != nil {
 		return x.StartTime
 	}
 	return nil
 }
 
-func (x *QueryCronActivityRequest) GetEndTime() *timestamppb.Timestamp {
+func (x *QueryJobActivityRequest) GetEndTime() *timestamppb.Timestamp {
 	if x != nil {
 		return x.EndTime
 	}
 	return nil
 }
 
-func (x *QueryCronActivityRequest) GetBucketCount() int32 {
+func (x *QueryJobActivityRequest) GetBucketCount() int32 {
 	if x != nil {
 		return x.BucketCount
 	}
 	return 0
 }
 
-// QueryCronActivityResponse holds one entry per requested cron job the caller can read that is
+// QueryJobActivityResponse holds one entry per requested job the caller can read that is
 // configured in the environment, ordered by resource_id.
-type QueryCronActivityResponse struct {
+type QueryJobActivityResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Crons         []*CronActivity        `protobuf:"bytes,1,rep,name=crons,proto3" json:"crons,omitempty"`
+	Jobs          []*JobActivity         `protobuf:"bytes,1,rep,name=jobs,proto3" json:"jobs,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *QueryCronActivityResponse) Reset() {
-	*x = QueryCronActivityResponse{}
+func (x *QueryJobActivityResponse) Reset() {
+	*x = QueryJobActivityResponse{}
 	mi := &file_loco_resource_v1_resource_proto_msgTypes[62]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *QueryCronActivityResponse) String() string {
+func (x *QueryJobActivityResponse) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*QueryCronActivityResponse) ProtoMessage() {}
+func (*QueryJobActivityResponse) ProtoMessage() {}
 
-func (x *QueryCronActivityResponse) ProtoReflect() protoreflect.Message {
+func (x *QueryJobActivityResponse) ProtoReflect() protoreflect.Message {
 	mi := &file_loco_resource_v1_resource_proto_msgTypes[62]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -4551,50 +4551,50 @@ func (x *QueryCronActivityResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use QueryCronActivityResponse.ProtoReflect.Descriptor instead.
-func (*QueryCronActivityResponse) Descriptor() ([]byte, []int) {
+// Deprecated: Use QueryJobActivityResponse.ProtoReflect.Descriptor instead.
+func (*QueryJobActivityResponse) Descriptor() ([]byte, []int) {
 	return file_loco_resource_v1_resource_proto_rawDescGZIP(), []int{62}
 }
 
-func (x *QueryCronActivityResponse) GetCrons() []*CronActivity {
+func (x *QueryJobActivityResponse) GetJobs() []*JobActivity {
 	if x != nil {
-		return x.Crons
+		return x.Jobs
 	}
 	return nil
 }
 
-// CronActivity is one cron job's runs and schedule in the environment.
-type CronActivity struct {
+// JobActivity is one job's runs and schedule in the environment.
+type JobActivity struct {
 	state      protoimpl.MessageState `protogen:"open.v1"`
 	ResourceId string                 `protobuf:"bytes,1,opt,name=resource_id,json=resourceId,proto3" json:"resource_id,omitempty"`
 	// The nonempty buckets, ordered by index.
-	Buckets []*v1.CronRunBucket `protobuf:"bytes,2,rep,name=buckets,proto3" json:"buckets,omitempty"`
-	Stats   *v1.CronRunStats    `protobuf:"bytes,3,opt,name=stats,proto3" json:"stats,omitempty"`
+	Buckets []*v1.JobRunBucket `protobuf:"bytes,2,rep,name=buckets,proto3" json:"buckets,omitempty"`
+	Stats   *v1.JobRunStats    `protobuf:"bytes,3,opt,name=stats,proto3" json:"stats,omitempty"`
 	// The newest succeeded, failed or timed-out run in any region; unset before the first.
-	LastFinishedRun *v1.CronRun `protobuf:"bytes,4,opt,name=last_finished_run,json=lastFinishedRun,proto3" json:"last_finished_run,omitempty"`
+	LastFinishedRun *v1.JobRun `protobuf:"bytes,4,opt,name=last_finished_run,json=lastFinishedRun,proto3" json:"last_finished_run,omitempty"`
 	// The scheduled times after now in the job's time zone: every one in the next 24 hours, and at
 	// least the next three, at most 300. Empty while paused or before a version is placed.
 	NextRuns []*timestamppb.Timestamp `protobuf:"bytes,5,rep,name=next_runs,json=nextRuns,proto3" json:"next_runs,omitempty"`
 	// Set while the job is paused.
-	Pause         *CronPause `protobuf:"bytes,6,opt,name=pause,proto3" json:"pause,omitempty"`
+	Pause         *JobPause `protobuf:"bytes,6,opt,name=pause,proto3" json:"pause,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *CronActivity) Reset() {
-	*x = CronActivity{}
+func (x *JobActivity) Reset() {
+	*x = JobActivity{}
 	mi := &file_loco_resource_v1_resource_proto_msgTypes[63]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *CronActivity) String() string {
+func (x *JobActivity) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*CronActivity) ProtoMessage() {}
+func (*JobActivity) ProtoMessage() {}
 
-func (x *CronActivity) ProtoReflect() protoreflect.Message {
+func (x *JobActivity) ProtoReflect() protoreflect.Message {
 	mi := &file_loco_resource_v1_resource_proto_msgTypes[63]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -4606,55 +4606,55 @@ func (x *CronActivity) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use CronActivity.ProtoReflect.Descriptor instead.
-func (*CronActivity) Descriptor() ([]byte, []int) {
+// Deprecated: Use JobActivity.ProtoReflect.Descriptor instead.
+func (*JobActivity) Descriptor() ([]byte, []int) {
 	return file_loco_resource_v1_resource_proto_rawDescGZIP(), []int{63}
 }
 
-func (x *CronActivity) GetResourceId() string {
+func (x *JobActivity) GetResourceId() string {
 	if x != nil {
 		return x.ResourceId
 	}
 	return ""
 }
 
-func (x *CronActivity) GetBuckets() []*v1.CronRunBucket {
+func (x *JobActivity) GetBuckets() []*v1.JobRunBucket {
 	if x != nil {
 		return x.Buckets
 	}
 	return nil
 }
 
-func (x *CronActivity) GetStats() *v1.CronRunStats {
+func (x *JobActivity) GetStats() *v1.JobRunStats {
 	if x != nil {
 		return x.Stats
 	}
 	return nil
 }
 
-func (x *CronActivity) GetLastFinishedRun() *v1.CronRun {
+func (x *JobActivity) GetLastFinishedRun() *v1.JobRun {
 	if x != nil {
 		return x.LastFinishedRun
 	}
 	return nil
 }
 
-func (x *CronActivity) GetNextRuns() []*timestamppb.Timestamp {
+func (x *JobActivity) GetNextRuns() []*timestamppb.Timestamp {
 	if x != nil {
 		return x.NextRuns
 	}
 	return nil
 }
 
-func (x *CronActivity) GetPause() *CronPause {
+func (x *JobActivity) GetPause() *JobPause {
 	if x != nil {
 		return x.Pause
 	}
 	return nil
 }
 
-// CronPause is who paused a cron job and when; both are unset when the record of the pause is gone.
-type CronPause struct {
+// JobPause is who paused a job and when; both are unset when the record of the pause is gone.
+type JobPause struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	PausedBy      *v13.PrincipalSnapshot `protobuf:"bytes,1,opt,name=paused_by,json=pausedBy,proto3" json:"paused_by,omitempty"`
 	PausedAt      *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=paused_at,json=pausedAt,proto3" json:"paused_at,omitempty"`
@@ -4662,20 +4662,20 @@ type CronPause struct {
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *CronPause) Reset() {
-	*x = CronPause{}
+func (x *JobPause) Reset() {
+	*x = JobPause{}
 	mi := &file_loco_resource_v1_resource_proto_msgTypes[64]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *CronPause) String() string {
+func (x *JobPause) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*CronPause) ProtoMessage() {}
+func (*JobPause) ProtoMessage() {}
 
-func (x *CronPause) ProtoReflect() protoreflect.Message {
+func (x *JobPause) ProtoReflect() protoreflect.Message {
 	mi := &file_loco_resource_v1_resource_proto_msgTypes[64]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -4687,19 +4687,19 @@ func (x *CronPause) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use CronPause.ProtoReflect.Descriptor instead.
-func (*CronPause) Descriptor() ([]byte, []int) {
+// Deprecated: Use JobPause.ProtoReflect.Descriptor instead.
+func (*JobPause) Descriptor() ([]byte, []int) {
 	return file_loco_resource_v1_resource_proto_rawDescGZIP(), []int{64}
 }
 
-func (x *CronPause) GetPausedBy() *v13.PrincipalSnapshot {
+func (x *JobPause) GetPausedBy() *v13.PrincipalSnapshot {
 	if x != nil {
 		return x.PausedBy
 	}
 	return nil
 }
 
-func (x *CronPause) GetPausedAt() *timestamppb.Timestamp {
+func (x *JobPause) GetPausedAt() *timestamppb.Timestamp {
 	if x != nil {
 		return x.PausedAt
 	}
@@ -4710,7 +4710,7 @@ var File_loco_resource_v1_resource_proto protoreflect.FileDescriptor
 
 const file_loco_resource_v1_resource_proto_rawDesc = "" +
 	"\n" +
-	"\x1floco/resource/v1/resource.proto\x12\x10loco.resource.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x19loco/audit/v1/audit.proto\x1a\x1floco/capacity/v1/capacity.proto\x1a\x1dloco/deployment/v1/cron.proto\x1a#loco/deployment/v1/deployment.proto\x1a\x1bloco/domain/v1/domain.proto\"\x94\x02\n" +
+	"\x1floco/resource/v1/resource.proto\x12\x10loco.resource.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x19loco/audit/v1/audit.proto\x1a\x1floco/capacity/v1/capacity.proto\x1a\x1cloco/deployment/v1/job.proto\x1a#loco/deployment/v1/deployment.proto\x1a\x1bloco/domain/v1/domain.proto\"\x94\x02\n" +
 	"\rRoutingConfig\x12\x17\n" +
 	"\x04port\x18\x01 \x01(\x05H\x00R\x04port\x88\x01\x01\x12\x1f\n" +
 	"\vpath_prefix\x18\x02 \x01(\tR\n" +
@@ -4736,9 +4736,9 @@ const file_loco_resource_v1_resource_proto_rawDesc = "" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x124\n" +
 	"\x05value\x18\x02 \x01(\v2\x1e.loco.resource.v1.RegionTargetR\x05value:\x028\x01:\xa7\x01\xbaH\xa3\x01\x1a\xa0\x01\n" +
 	"\"service.health_check_requires_port\x12Ghealth_check needs routing.port: the HTTP check probes the service port\x1a1has(this.routing.port) || !has(this.health_check)B\x0f\n" +
-	"\r_health_checkJ\x04\b\x05\x10\x06\"\xed\x03\n" +
-	"\bCronSpec\x12K\n" +
-	"\aregions\x18\x01 \x03(\v2'.loco.resource.v1.CronSpec.RegionsEntryB\b\xbaH\x05\x9a\x01\x02\b\x01R\aregions\x12&\n" +
+	"\r_health_checkJ\x04\b\x05\x10\x06\"\xeb\x03\n" +
+	"\aJobSpec\x12J\n" +
+	"\aregions\x18\x01 \x03(\v2&.loco.resource.v1.JobSpec.RegionsEntryB\b\xbaH\x05\x9a\x01\x02\b\x01R\aregions\x12&\n" +
 	"\bschedule\x18\x02 \x01(\tB\n" +
 	"\xbaH\ar\x05\x10\x01\x18\x80\x01R\bschedule\x12$\n" +
 	"\ttime_zone\x18\x03 \x01(\tB\a\xbaH\x04r\x02\x18@R\btimeZone\x12\x16\n" +
@@ -4751,10 +4751,10 @@ const file_loco_resource_v1_resource_proto_rawDesc = "" +
 	"\x05value\x18\x02 \x01(\v2\x1e.loco.resource.v1.RegionTargetR\x05value:\x028\x01B\x12\n" +
 	"\x10_timeout_secondsB\n" +
 	"\n" +
-	"\b_retries\"\x83\x01\n" +
+	"\b_retries\"\x80\x01\n" +
 	"\fResourceSpec\x129\n" +
-	"\aservice\x18\x01 \x01(\v2\x1d.loco.resource.v1.ServiceSpecH\x00R\aservice\x120\n" +
-	"\x04cron\x18\x02 \x01(\v2\x1a.loco.resource.v1.CronSpecH\x00R\x04cronB\x06\n" +
+	"\aservice\x18\x01 \x01(\v2\x1d.loco.resource.v1.ServiceSpecH\x00R\aservice\x12-\n" +
+	"\x03job\x18\x02 \x01(\v2\x19.loco.resource.v1.JobSpecH\x00R\x03jobB\x06\n" +
 	"\x04spec\"\xb3\x05\n" +
 	"\bResource\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12!\n" +
@@ -4789,7 +4789,7 @@ const file_loco_resource_v1_resource_proto_rawDesc = "" +
 	"\x06status\x18\x03 \x01(\x0e2 .loco.resource.v1.ResourceStatusR\x06status\x128\n" +
 	"\aregions\x18\x04 \x03(\v2\x1e.loco.resource.v1.RegionStatusR\aregions\x12B\n" +
 	"\fstatus_since\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampH\x00R\vstatusSince\x88\x01\x01B\x0f\n" +
-	"\r_status_since\"\xdb\x05\n" +
+	"\r_status_since\"\xd8\x05\n" +
 	"\fRegionStatus\x12\x16\n" +
 	"\x06region\x18\x01 \x01(\tR\x06region\x128\n" +
 	"\x06status\x18\x02 \x01(\x0e2 .loco.resource.v1.ResourceStatusR\x06status\x12%\n" +
@@ -4804,18 +4804,18 @@ const file_loco_resource_v1_resource_proto_rawDesc = "" +
 	"\vreported_at\x18\b \x01(\v2\x1a.google.protobuf.TimestampH\x01R\n" +
 	"reportedAt\x88\x01\x01\x12B\n" +
 	"\fstatus_since\x18\f \x01(\v2\x1a.google.protobuf.TimestampH\x02R\vstatusSince\x88\x01\x01\x127\n" +
-	"\breplicas\x18\t \x03(\v2\x1b.loco.deployment.v1.ReplicaR\breplicas\x126\n" +
-	"\x04cron\x18\x0f \x01(\v2\".loco.resource.v1.CronRegionStatusR\x04cronB\n" +
+	"\breplicas\x18\t \x03(\v2\x1b.loco.deployment.v1.ReplicaR\breplicas\x123\n" +
+	"\x03job\x18\x0f \x01(\v2!.loco.resource.v1.JobRegionStatusR\x03jobB\n" +
 	"\n" +
 	"\b_messageB\x0e\n" +
 	"\f_reported_atB\x0f\n" +
-	"\r_status_sinceJ\x04\b\v\x10\f\"\xe8\x01\n" +
-	"\x10CronRegionStatus\x12?\n" +
-	"\vnext_run_at\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampH\x00R\tnextRunAt\x88\x01\x01\x12G\n" +
-	"\x11last_finished_run\x18\x02 \x01(\v2\x1b.loco.deployment.v1.CronRunR\x0flastFinishedRun\x12:\n" +
+	"\r_status_sinceJ\x04\b\v\x10\f\"\xe5\x01\n" +
+	"\x0fJobRegionStatus\x12?\n" +
+	"\vnext_run_at\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampH\x00R\tnextRunAt\x88\x01\x01\x12F\n" +
+	"\x11last_finished_run\x18\x02 \x01(\v2\x1a.loco.deployment.v1.JobRunR\x0flastFinishedRun\x129\n" +
 	"\n" +
-	"active_run\x18\x03 \x01(\v2\x1b.loco.deployment.v1.CronRunR\tactiveRunB\x0e\n" +
-	"\f_next_run_at\"\x9b\a\n" +
+	"active_run\x18\x03 \x01(\v2\x1a.loco.deployment.v1.JobRunR\tactiveRunB\x0e\n" +
+	"\f_next_run_at\"\x92\a\n" +
 	"\x15CreateResourceRequest\x12+\n" +
 	"\fworkspace_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\vworkspaceId\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12>\n" +
@@ -4825,10 +4825,10 @@ const file_loco_resource_v1_resource_proto_rawDesc = "" +
 	"\x04spec\x18\x05 \x01(\v2\x1e.loco.resource.v1.ResourceSpecB\x06\xbaH\x03\xc8\x01\x01R\x04spec\x12/\n" +
 	"\vdescription\x18\x06 \x01(\tB\b\xbaH\x05r\x03\x18\x80\x02H\x01R\vdescription\x88\x01\x01\x12/\n" +
 	"\x0eenvironment_id\x18\a \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\renvironmentId\x12\x17\n" +
-	"\x04slug\x18\b \x01(\tH\x02R\x04slug\x88\x01\x01:\xeb\x03\xbaH\xe7\x03\x1a\xc8\x01\n" +
-	"$create_resource.domain_requires_port\x12Tdomain needs spec.service.routing.port: a service without a port receives no traffic\x1aJ!has(this.domain) || this.type == 7 || has(this.spec.service.routing.port)\x1a{\n" +
-	"!create_resource.no_domain_on_cron\x121cron jobs take no domain: they receive no traffic\x1a#!has(this.domain) || this.type != 7\x1a\x9c\x01\n" +
-	"!create_resource.spec_matches_type\x128spec must match type: service for SERVICE, cron for CRON\x1a=this.type == 1 ? has(this.spec.service) : has(this.spec.cron)B\t\n" +
+	"\x04slug\x18\b \x01(\tH\x02R\x04slug\x88\x01\x01:\xe2\x03\xbaH\xde\x03\x1a\xc8\x01\n" +
+	"$create_resource.domain_requires_port\x12Tdomain needs spec.service.routing.port: a service without a port receives no traffic\x1aJ!has(this.domain) || this.type == 7 || has(this.spec.service.routing.port)\x1au\n" +
+	" create_resource.no_domain_on_job\x12,jobs take no domain: they receive no traffic\x1a#!has(this.domain) || this.type != 7\x1a\x99\x01\n" +
+	"!create_resource.spec_matches_type\x126spec must match type: service for SERVICE, job for JOB\x1a<this.type == 1 ? has(this.spec.service) : has(this.spec.job)B\t\n" +
 	"\a_domainB\x0e\n" +
 	"\f_descriptionB\a\n" +
 	"\x05_slug\"9\n" +
@@ -4890,7 +4890,7 @@ const file_loco_resource_v1_resource_proto_rawDesc = "" +
 	"\x05count\x18\x02 \x01(\x05R\x05count\"]\n" +
 	"\x11ResourceTypeCount\x122\n" +
 	"\x04type\x18\x01 \x01(\x0e2\x1e.loco.resource.v1.ResourceTypeR\x04type\x12\x14\n" +
-	"\x05count\x18\x02 \x01(\x05R\x05count\"\xd3\x06\n" +
+	"\x05count\x18\x02 \x01(\x05R\x05count\"\xc5\x06\n" +
 	"\x15UpdateResourceRequest\x12)\n" +
 	"\vresource_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\n" +
 	"resourceId\x12\x17\n" +
@@ -4900,17 +4900,17 @@ const file_loco_resource_v1_resource_proto_rawDesc = "" +
 	"\brevision\x18\x05 \x01(\x03R\brevision\x12M\n" +
 	"\x0efailure_policy\x18\x06 \x01(\v2!.loco.deployment.v1.FailurePolicyH\x03R\rfailurePolicy\x88\x01\x01\x12\x17\n" +
 	"\x04slug\x18\a \x01(\tH\x04R\x04slug\x88\x01\x01\x122\n" +
-	"\x0eenvironment_id\x18\b \x01(\tB\v\xbaH\b\xd8\x01\x01r\x03\xb0\x01\x01R\renvironmentId\x123\n" +
-	"\x04cron\x18\t \x01(\v2\x1a.loco.resource.v1.CronSpecH\x05R\x04cron\x88\x01\x01:\xcd\x02\xbaH\xc9\x02\x1a\xd0\x01\n" +
-	"2update_resource.configuration_requires_environment\x127regions, failure_policy and cron require environment_id\x1aa(!has(this.regions) && !has(this.failure_policy) && !has(this.cron)) || this.environment_id != ''\x1at\n" +
-	"$update_resource.cron_without_regions\x12%a cron job's regions are part of cron\x1a%!has(this.cron) || !has(this.regions)B\a\n" +
+	"\x0eenvironment_id\x18\b \x01(\tB\v\xbaH\b\xd8\x01\x01r\x03\xb0\x01\x01R\renvironmentId\x120\n" +
+	"\x03job\x18\t \x01(\v2\x19.loco.resource.v1.JobSpecH\x05R\x03job\x88\x01\x01:\xc3\x02\xbaH\xbf\x02\x1a\xce\x01\n" +
+	"2update_resource.configuration_requires_environment\x126regions, failure_policy and job require environment_id\x1a`(!has(this.regions) && !has(this.failure_policy) && !has(this.job)) || this.environment_id != ''\x1al\n" +
+	"#update_resource.job_without_regions\x12\x1fa job's regions are part of job\x1a$!has(this.job) || !has(this.regions)B\a\n" +
 	"\x05_nameB\x0e\n" +
 	"\f_descriptionB\n" +
 	"\n" +
 	"\b_regionsB\x11\n" +
 	"\x0f_failure_policyB\a\n" +
-	"\x05_slugB\a\n" +
-	"\x05_cron\"\xb3\x01\n" +
+	"\x05_slugB\x06\n" +
+	"\x04_job\"\xb3\x01\n" +
 	"\rRegionTargets\x12F\n" +
 	"\atargets\x18\x01 \x03(\v2,.loco.resource.v1.RegionTargets.TargetsEntryR\atargets\x1aZ\n" +
 	"\fTargetsEntry\x12\x10\n" +
@@ -5048,43 +5048,43 @@ const file_loco_resource_v1_resource_proto_rawDesc = "" +
 	"\x06memory\x18\x05 \x01(\bR\x06memory\x12@\n" +
 	"\bcoverage\x18\x06 \x01(\v2$.loco.capacity.v1.AllocationCoverageR\bcoverage\x12C\n" +
 	"\x1eworkspace_build_cpu_millicores\x18\a \x01(\x03R\x1bworkspaceBuildCpuMillicores\x12?\n" +
-	"\x1cworkspace_build_memory_bytes\x18\b \x01(\x03R\x19workspaceBuildMemoryBytes\"\xb7\x02\n" +
-	"\x13ListCronRunsRequest\x12)\n" +
+	"\x1cworkspace_build_memory_bytes\x18\b \x01(\x03R\x19workspaceBuildMemoryBytes\"\xb5\x02\n" +
+	"\x12ListJobRunsRequest\x12)\n" +
 	"\vresource_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\n" +
 	"resourceId\x12/\n" +
 	"\x0eenvironment_id\x18\x02 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\renvironmentId\x12\x1f\n" +
-	"\x06region\x18\x03 \x01(\tB\a\xbaH\x04r\x02\x18?R\x06region\x12Q\n" +
-	"\boutcomes\x18\x04 \x03(\x0e2\".loco.deployment.v1.CronRunOutcomeB\x11\xbaH\x0e\x92\x01\v\x18\x01\"\a\x82\x01\x04\x10\x01 \x00R\boutcomes\x12'\n" +
+	"\x06region\x18\x03 \x01(\tB\a\xbaH\x04r\x02\x18?R\x06region\x12P\n" +
+	"\boutcomes\x18\x04 \x03(\x0e2!.loco.deployment.v1.JobRunOutcomeB\x11\xbaH\x0e\x92\x01\v\x18\x01\"\a\x82\x01\x04\x10\x01 \x00R\boutcomes\x12'\n" +
 	"\tpage_size\x18\x05 \x01(\x05B\n" +
 	"\xbaH\a\x1a\x05\x18\xc8\x01(\x00R\bpageSize\x12'\n" +
 	"\n" +
-	"page_token\x18\x06 \x01(\tB\b\xbaH\x05r\x03\x18\x80\bR\tpageToken\"o\n" +
-	"\x14ListCronRunsResponse\x12/\n" +
-	"\x04runs\x18\x01 \x03(\v2\x1b.loco.deployment.v1.CronRunR\x04runs\x12&\n" +
-	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\"4\n" +
-	"\x11GetCronRunRequest\x12\x1f\n" +
-	"\x06run_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\x05runId\"C\n" +
-	"\x12GetCronRunResponse\x12-\n" +
-	"\x03run\x18\x01 \x01(\v2\x1b.loco.deployment.v1.CronRunR\x03run\"\xa4\x01\n" +
-	"\x15TriggerCronRunRequest\x12)\n" +
+	"page_token\x18\x06 \x01(\tB\b\xbaH\x05r\x03\x18\x80\bR\tpageToken\"m\n" +
+	"\x13ListJobRunsResponse\x12.\n" +
+	"\x04runs\x18\x01 \x03(\v2\x1a.loco.deployment.v1.JobRunR\x04runs\x12&\n" +
+	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\"3\n" +
+	"\x10GetJobRunRequest\x12\x1f\n" +
+	"\x06run_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\x05runId\"A\n" +
+	"\x11GetJobRunResponse\x12,\n" +
+	"\x03run\x18\x01 \x01(\v2\x1a.loco.deployment.v1.JobRunR\x03run\"\xa3\x01\n" +
+	"\x14TriggerJobRunRequest\x12)\n" +
 	"\vresource_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\n" +
 	"resourceId\x12/\n" +
 	"\x0eenvironment_id\x18\x02 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\renvironmentId\x12$\n" +
 	"\x06region\x18\x03 \x01(\tB\a\xbaH\x04r\x02\x10\x01H\x00R\x06region\x88\x01\x01B\t\n" +
-	"\a_region\"I\n" +
-	"\x16TriggerCronRunResponse\x12/\n" +
-	"\x04runs\x18\x01 \x03(\v2\x1b.loco.deployment.v1.CronRunR\x04runs\"7\n" +
-	"\x14CancelCronRunRequest\x12\x1f\n" +
-	"\x06run_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\x05runId\"F\n" +
-	"\x15CancelCronRunResponse\x12-\n" +
-	"\x03run\x18\x01 \x01(\v2\x1b.loco.deployment.v1.CronRunR\x03run\"\x8a\x01\n" +
-	"\x14SetCronPausedRequest\x12)\n" +
+	"\a_region\"G\n" +
+	"\x15TriggerJobRunResponse\x12.\n" +
+	"\x04runs\x18\x01 \x03(\v2\x1a.loco.deployment.v1.JobRunR\x04runs\"6\n" +
+	"\x13CancelJobRunRequest\x12\x1f\n" +
+	"\x06run_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\x05runId\"D\n" +
+	"\x14CancelJobRunResponse\x12,\n" +
+	"\x03run\x18\x01 \x01(\v2\x1a.loco.deployment.v1.JobRunR\x03run\"\x89\x01\n" +
+	"\x13SetJobPausedRequest\x12)\n" +
 	"\vresource_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\n" +
 	"resourceId\x12/\n" +
 	"\x0eenvironment_id\x18\x02 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\renvironmentId\x12\x16\n" +
-	"\x06paused\x18\x03 \x01(\bR\x06paused\"\x17\n" +
-	"\x15SetCronPausedResponse\"\xb9\x04\n" +
-	"\x18QueryCronActivityRequest\x12/\n" +
+	"\x06paused\x18\x03 \x01(\bR\x06paused\"\x16\n" +
+	"\x14SetJobPausedResponse\"\xb6\x04\n" +
+	"\x17QueryJobActivityRequest\x12/\n" +
 	"\x0eenvironment_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\renvironmentId\x126\n" +
 	"\fresource_ids\x18\x02 \x03(\tB\x13\xbaH\x10\x92\x01\r\b\x01\x102\x18\x01\"\x05r\x03\xb0\x01\x01R\vresourceIds\x12\x1f\n" +
 	"\x06region\x18\x03 \x01(\tB\a\xbaH\x04r\x02\x18?R\x06region\x12A\n" +
@@ -5092,30 +5092,30 @@ const file_loco_resource_v1_resource_proto_rawDesc = "" +
 	"start_time\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampB\x06\xbaH\x03\xc8\x01\x01R\tstartTime\x12=\n" +
 	"\bend_time\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampB\x06\xbaH\x03\xc8\x01\x01R\aendTime\x12-\n" +
 	"\fbucket_count\x18\x06 \x01(\x05B\n" +
-	"\xbaH\a\x1a\x05\x18\xc8\x01(\x01R\vbucketCount:\xe1\x01\xbaH\xdd\x01\x1a_\n" +
-	"\x1aquery_cron_activity.window\x12 start_time must precede end_time\x1a\x1fthis.start_time < this.end_time\x1az\n" +
-	"!query_cron_activity.window_length\x12 the window spans at most 30 days\x1a3this.end_time - this.start_time <= duration('720h')\"Q\n" +
-	"\x19QueryCronActivityResponse\x124\n" +
-	"\x05crons\x18\x01 \x03(\v2\x1e.loco.resource.v1.CronActivityR\x05crons\"\xd9\x02\n" +
-	"\fCronActivity\x12\x1f\n" +
+	"\xbaH\a\x1a\x05\x18\xc8\x01(\x01R\vbucketCount:\xdf\x01\xbaH\xdb\x01\x1a^\n" +
+	"\x19query_job_activity.window\x12 start_time must precede end_time\x1a\x1fthis.start_time < this.end_time\x1ay\n" +
+	" query_job_activity.window_length\x12 the window spans at most 30 days\x1a3this.end_time - this.start_time <= duration('720h')\"M\n" +
+	"\x18QueryJobActivityResponse\x121\n" +
+	"\x04jobs\x18\x01 \x03(\v2\x1d.loco.resource.v1.JobActivityR\x04jobs\"\xd4\x02\n" +
+	"\vJobActivity\x12\x1f\n" +
 	"\vresource_id\x18\x01 \x01(\tR\n" +
-	"resourceId\x12;\n" +
-	"\abuckets\x18\x02 \x03(\v2!.loco.deployment.v1.CronRunBucketR\abuckets\x126\n" +
-	"\x05stats\x18\x03 \x01(\v2 .loco.deployment.v1.CronRunStatsR\x05stats\x12G\n" +
-	"\x11last_finished_run\x18\x04 \x01(\v2\x1b.loco.deployment.v1.CronRunR\x0flastFinishedRun\x127\n" +
-	"\tnext_runs\x18\x05 \x03(\v2\x1a.google.protobuf.TimestampR\bnextRuns\x121\n" +
-	"\x05pause\x18\x06 \x01(\v2\x1b.loco.resource.v1.CronPauseR\x05pause\"\x83\x01\n" +
-	"\tCronPause\x12=\n" +
+	"resourceId\x12:\n" +
+	"\abuckets\x18\x02 \x03(\v2 .loco.deployment.v1.JobRunBucketR\abuckets\x125\n" +
+	"\x05stats\x18\x03 \x01(\v2\x1f.loco.deployment.v1.JobRunStatsR\x05stats\x12F\n" +
+	"\x11last_finished_run\x18\x04 \x01(\v2\x1a.loco.deployment.v1.JobRunR\x0flastFinishedRun\x127\n" +
+	"\tnext_runs\x18\x05 \x03(\v2\x1a.google.protobuf.TimestampR\bnextRuns\x120\n" +
+	"\x05pause\x18\x06 \x01(\v2\x1a.loco.resource.v1.JobPauseR\x05pause\"\x82\x01\n" +
+	"\bJobPause\x12=\n" +
 	"\tpaused_by\x18\x01 \x01(\v2 .loco.audit.v1.PrincipalSnapshotR\bpausedBy\x127\n" +
-	"\tpaused_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\bpausedAt*\xe4\x01\n" +
+	"\tpaused_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\bpausedAt*\xe3\x01\n" +
 	"\fResourceType\x12\x1d\n" +
 	"\x19RESOURCE_TYPE_UNSPECIFIED\x10\x00\x12\x19\n" +
 	"\x15RESOURCE_TYPE_SERVICE\x10\x01\x12\x1a\n" +
 	"\x16RESOURCE_TYPE_DATABASE\x10\x02\x12\x17\n" +
 	"\x13RESOURCE_TYPE_CACHE\x10\x04\x12\x17\n" +
 	"\x13RESOURCE_TYPE_QUEUE\x10\x05\x12\x16\n" +
-	"\x12RESOURCE_TYPE_BLOB\x10\x06\x12\x16\n" +
-	"\x12RESOURCE_TYPE_CRON\x10\a\"\x04\b\x03\x10\x03*\x16RESOURCE_TYPE_FUNCTION*\xe5\x01\n" +
+	"\x12RESOURCE_TYPE_BLOB\x10\x06\x12\x15\n" +
+	"\x11RESOURCE_TYPE_JOB\x10\a\"\x04\b\x03\x10\x03*\x16RESOURCE_TYPE_FUNCTION*\xe5\x01\n" +
 	"\x0eResourceStatus\x12\x1f\n" +
 	"\x1bRESOURCE_STATUS_UNSPECIFIED\x10\x00\x12\x1b\n" +
 	"\x17RESOURCE_STATUS_HEALTHY\x10\x01\x12\x1d\n" +
@@ -5137,7 +5137,7 @@ const file_loco_resource_v1_resource_proto_rawDesc = "" +
 	"\x1fREGION_AVAILABILITY_UNSPECIFIED\x10\x00\x12!\n" +
 	"\x1dREGION_AVAILABILITY_AVAILABLE\x10\x01\x12\x1f\n" +
 	"\x1bREGION_AVAILABILITY_OFFLINE\x10\x02\x12\x1c\n" +
-	"\x18REGION_AVAILABILITY_FULL\x10\x032\xbe\x10\n" +
+	"\x18REGION_AVAILABILITY_FULL\x10\x032\xac\x10\n" +
 	"\x0fResourceService\x12~\n" +
 	"\x17ListResourceAllocations\x120.loco.resource.v1.ListResourceAllocationsRequest\x1a1.loco.resource.v1.ListResourceAllocationsResponse\x12c\n" +
 	"\x0eCreateResource\x12'.loco.resource.v1.CreateResourceRequest\x1a(.loco.resource.v1.CreateResourceResponse\x12Z\n" +
@@ -5152,14 +5152,13 @@ const file_loco_resource_v1_resource_proto_rawDesc = "" +
 	"\x13ListResourceOutputs\x12,.loco.resource.v1.ListResourceOutputsRequest\x1a-.loco.resource.v1.ListResourceOutputsResponse\x12`\n" +
 	"\rScaleResource\x12&.loco.resource.v1.ScaleResourceRequest\x1a'.loco.resource.v1.ScaleResourceResponse\x12f\n" +
 	"\x0fRestartResource\x12(.loco.resource.v1.RestartResourceRequest\x1a).loco.resource.v1.RestartResourceResponse\x12f\n" +
-	"\x0fTransferPartial\x12(.loco.resource.v1.TransferPartialRequest\x1a).loco.resource.v1.TransferPartialResponse\x12]\n" +
-	"\fListCronRuns\x12%.loco.resource.v1.ListCronRunsRequest\x1a&.loco.resource.v1.ListCronRunsResponse\x12W\n" +
-	"\n" +
-	"GetCronRun\x12#.loco.resource.v1.GetCronRunRequest\x1a$.loco.resource.v1.GetCronRunResponse\x12c\n" +
-	"\x0eTriggerCronRun\x12'.loco.resource.v1.TriggerCronRunRequest\x1a(.loco.resource.v1.TriggerCronRunResponse\x12`\n" +
-	"\rCancelCronRun\x12&.loco.resource.v1.CancelCronRunRequest\x1a'.loco.resource.v1.CancelCronRunResponse\x12`\n" +
-	"\rSetCronPaused\x12&.loco.resource.v1.SetCronPausedRequest\x1a'.loco.resource.v1.SetCronPausedResponse\x12l\n" +
-	"\x11QueryCronActivity\x12*.loco.resource.v1.QueryCronActivityRequest\x1a+.loco.resource.v1.QueryCronActivityResponseB>Z<github.com/team-loco/loco/gen/go/loco/resource/v1;resourcev1b\x06proto3"
+	"\x0fTransferPartial\x12(.loco.resource.v1.TransferPartialRequest\x1a).loco.resource.v1.TransferPartialResponse\x12Z\n" +
+	"\vListJobRuns\x12$.loco.resource.v1.ListJobRunsRequest\x1a%.loco.resource.v1.ListJobRunsResponse\x12T\n" +
+	"\tGetJobRun\x12\".loco.resource.v1.GetJobRunRequest\x1a#.loco.resource.v1.GetJobRunResponse\x12`\n" +
+	"\rTriggerJobRun\x12&.loco.resource.v1.TriggerJobRunRequest\x1a'.loco.resource.v1.TriggerJobRunResponse\x12]\n" +
+	"\fCancelJobRun\x12%.loco.resource.v1.CancelJobRunRequest\x1a&.loco.resource.v1.CancelJobRunResponse\x12]\n" +
+	"\fSetJobPaused\x12%.loco.resource.v1.SetJobPausedRequest\x1a&.loco.resource.v1.SetJobPausedResponse\x12i\n" +
+	"\x10QueryJobActivity\x12).loco.resource.v1.QueryJobActivityRequest\x1a*.loco.resource.v1.QueryJobActivityResponseB>Z<github.com/team-loco/loco/gen/go/loco/resource/v1;resourcev1b\x06proto3"
 
 var (
 	file_loco_resource_v1_resource_proto_rawDescOnce sync.Once
@@ -5183,13 +5182,13 @@ var file_loco_resource_v1_resource_proto_goTypes = []any{
 	(*RoutingConfig)(nil),                    // 4: loco.resource.v1.RoutingConfig
 	(*RegionTarget)(nil),                     // 5: loco.resource.v1.RegionTarget
 	(*ServiceSpec)(nil),                      // 6: loco.resource.v1.ServiceSpec
-	(*CronSpec)(nil),                         // 7: loco.resource.v1.CronSpec
+	(*JobSpec)(nil),                          // 7: loco.resource.v1.JobSpec
 	(*ResourceSpec)(nil),                     // 8: loco.resource.v1.ResourceSpec
 	(*Resource)(nil),                         // 9: loco.resource.v1.Resource
 	(*ResourceEnvironment)(nil),              // 10: loco.resource.v1.ResourceEnvironment
 	(*EnvironmentStatus)(nil),                // 11: loco.resource.v1.EnvironmentStatus
 	(*RegionStatus)(nil),                     // 12: loco.resource.v1.RegionStatus
-	(*CronRegionStatus)(nil),                 // 13: loco.resource.v1.CronRegionStatus
+	(*JobRegionStatus)(nil),                  // 13: loco.resource.v1.JobRegionStatus
 	(*CreateResourceRequest)(nil),            // 14: loco.resource.v1.CreateResourceRequest
 	(*CreateResourceResponse)(nil),           // 15: loco.resource.v1.CreateResourceResponse
 	(*GetResourceSlugKey)(nil),               // 16: loco.resource.v1.GetResourceSlugKey
@@ -5231,22 +5230,22 @@ var file_loco_resource_v1_resource_proto_goTypes = []any{
 	(*ListResourceAllocationsRequest)(nil),   // 52: loco.resource.v1.ListResourceAllocationsRequest
 	(*ResourceReservation)(nil),              // 53: loco.resource.v1.ResourceReservation
 	(*ListResourceAllocationsResponse)(nil),  // 54: loco.resource.v1.ListResourceAllocationsResponse
-	(*ListCronRunsRequest)(nil),              // 55: loco.resource.v1.ListCronRunsRequest
-	(*ListCronRunsResponse)(nil),             // 56: loco.resource.v1.ListCronRunsResponse
-	(*GetCronRunRequest)(nil),                // 57: loco.resource.v1.GetCronRunRequest
-	(*GetCronRunResponse)(nil),               // 58: loco.resource.v1.GetCronRunResponse
-	(*TriggerCronRunRequest)(nil),            // 59: loco.resource.v1.TriggerCronRunRequest
-	(*TriggerCronRunResponse)(nil),           // 60: loco.resource.v1.TriggerCronRunResponse
-	(*CancelCronRunRequest)(nil),             // 61: loco.resource.v1.CancelCronRunRequest
-	(*CancelCronRunResponse)(nil),            // 62: loco.resource.v1.CancelCronRunResponse
-	(*SetCronPausedRequest)(nil),             // 63: loco.resource.v1.SetCronPausedRequest
-	(*SetCronPausedResponse)(nil),            // 64: loco.resource.v1.SetCronPausedResponse
-	(*QueryCronActivityRequest)(nil),         // 65: loco.resource.v1.QueryCronActivityRequest
-	(*QueryCronActivityResponse)(nil),        // 66: loco.resource.v1.QueryCronActivityResponse
-	(*CronActivity)(nil),                     // 67: loco.resource.v1.CronActivity
-	(*CronPause)(nil),                        // 68: loco.resource.v1.CronPause
+	(*ListJobRunsRequest)(nil),               // 55: loco.resource.v1.ListJobRunsRequest
+	(*ListJobRunsResponse)(nil),              // 56: loco.resource.v1.ListJobRunsResponse
+	(*GetJobRunRequest)(nil),                 // 57: loco.resource.v1.GetJobRunRequest
+	(*GetJobRunResponse)(nil),                // 58: loco.resource.v1.GetJobRunResponse
+	(*TriggerJobRunRequest)(nil),             // 59: loco.resource.v1.TriggerJobRunRequest
+	(*TriggerJobRunResponse)(nil),            // 60: loco.resource.v1.TriggerJobRunResponse
+	(*CancelJobRunRequest)(nil),              // 61: loco.resource.v1.CancelJobRunRequest
+	(*CancelJobRunResponse)(nil),             // 62: loco.resource.v1.CancelJobRunResponse
+	(*SetJobPausedRequest)(nil),              // 63: loco.resource.v1.SetJobPausedRequest
+	(*SetJobPausedResponse)(nil),             // 64: loco.resource.v1.SetJobPausedResponse
+	(*QueryJobActivityRequest)(nil),          // 65: loco.resource.v1.QueryJobActivityRequest
+	(*QueryJobActivityResponse)(nil),         // 66: loco.resource.v1.QueryJobActivityResponse
+	(*JobActivity)(nil),                      // 67: loco.resource.v1.JobActivity
+	(*JobPause)(nil),                         // 68: loco.resource.v1.JobPause
 	nil,                                      // 69: loco.resource.v1.ServiceSpec.RegionsEntry
-	nil,                                      // 70: loco.resource.v1.CronSpec.RegionsEntry
+	nil,                                      // 70: loco.resource.v1.JobSpec.RegionsEntry
 	nil,                                      // 71: loco.resource.v1.RegionTargets.TargetsEntry
 	nil,                                      // 72: loco.resource.v1.GetResourceEnvResponse.EnvEntry
 	(*v1.Scalers)(nil),                       // 73: loco.deployment.v1.Scalers
@@ -5257,12 +5256,12 @@ var file_loco_resource_v1_resource_proto_goTypes = []any{
 	(*v1.FailurePolicy)(nil),                 // 78: loco.deployment.v1.FailurePolicy
 	(v1.PlacementStatus)(0),                  // 79: loco.deployment.v1.PlacementStatus
 	(*v1.Replica)(nil),                       // 80: loco.deployment.v1.Replica
-	(*v1.CronRun)(nil),                       // 81: loco.deployment.v1.CronRun
+	(*v1.JobRun)(nil),                        // 81: loco.deployment.v1.JobRun
 	(*v11.DomainInput)(nil),                  // 82: loco.domain.v1.DomainInput
 	(*v12.AllocationCoverage)(nil),           // 83: loco.capacity.v1.AllocationCoverage
-	(v1.CronRunOutcome)(0),                   // 84: loco.deployment.v1.CronRunOutcome
-	(*v1.CronRunBucket)(nil),                 // 85: loco.deployment.v1.CronRunBucket
-	(*v1.CronRunStats)(nil),                  // 86: loco.deployment.v1.CronRunStats
+	(v1.JobRunOutcome)(0),                    // 84: loco.deployment.v1.JobRunOutcome
+	(*v1.JobRunBucket)(nil),                  // 85: loco.deployment.v1.JobRunBucket
+	(*v1.JobRunStats)(nil),                   // 86: loco.deployment.v1.JobRunStats
 	(*v13.PrincipalSnapshot)(nil),            // 87: loco.audit.v1.PrincipalSnapshot
 }
 var file_loco_resource_v1_resource_proto_depIdxs = []int32{
@@ -5271,10 +5270,10 @@ var file_loco_resource_v1_resource_proto_depIdxs = []int32{
 	69, // 2: loco.resource.v1.ServiceSpec.regions:type_name -> loco.resource.v1.ServiceSpec.RegionsEntry
 	74, // 3: loco.resource.v1.ServiceSpec.health_check:type_name -> loco.deployment.v1.HealthCheckConfig
 	75, // 4: loco.resource.v1.ServiceSpec.observability:type_name -> loco.deployment.v1.ObservabilityConfig
-	70, // 5: loco.resource.v1.CronSpec.regions:type_name -> loco.resource.v1.CronSpec.RegionsEntry
-	75, // 6: loco.resource.v1.CronSpec.observability:type_name -> loco.deployment.v1.ObservabilityConfig
+	70, // 5: loco.resource.v1.JobSpec.regions:type_name -> loco.resource.v1.JobSpec.RegionsEntry
+	75, // 6: loco.resource.v1.JobSpec.observability:type_name -> loco.deployment.v1.ObservabilityConfig
 	6,  // 7: loco.resource.v1.ResourceSpec.service:type_name -> loco.resource.v1.ServiceSpec
-	7,  // 8: loco.resource.v1.ResourceSpec.cron:type_name -> loco.resource.v1.CronSpec
+	7,  // 8: loco.resource.v1.ResourceSpec.job:type_name -> loco.resource.v1.JobSpec
 	0,  // 9: loco.resource.v1.Resource.type:type_name -> loco.resource.v1.ResourceType
 	76, // 10: loco.resource.v1.Resource.domains:type_name -> loco.domain.v1.ResourceDomain
 	77, // 11: loco.resource.v1.Resource.created_at:type_name -> google.protobuf.Timestamp
@@ -5291,10 +5290,10 @@ var file_loco_resource_v1_resource_proto_depIdxs = []int32{
 	77, // 22: loco.resource.v1.RegionStatus.reported_at:type_name -> google.protobuf.Timestamp
 	77, // 23: loco.resource.v1.RegionStatus.status_since:type_name -> google.protobuf.Timestamp
 	80, // 24: loco.resource.v1.RegionStatus.replicas:type_name -> loco.deployment.v1.Replica
-	13, // 25: loco.resource.v1.RegionStatus.cron:type_name -> loco.resource.v1.CronRegionStatus
-	77, // 26: loco.resource.v1.CronRegionStatus.next_run_at:type_name -> google.protobuf.Timestamp
-	81, // 27: loco.resource.v1.CronRegionStatus.last_finished_run:type_name -> loco.deployment.v1.CronRun
-	81, // 28: loco.resource.v1.CronRegionStatus.active_run:type_name -> loco.deployment.v1.CronRun
+	13, // 25: loco.resource.v1.RegionStatus.job:type_name -> loco.resource.v1.JobRegionStatus
+	77, // 26: loco.resource.v1.JobRegionStatus.next_run_at:type_name -> google.protobuf.Timestamp
+	81, // 27: loco.resource.v1.JobRegionStatus.last_finished_run:type_name -> loco.deployment.v1.JobRun
+	81, // 28: loco.resource.v1.JobRegionStatus.active_run:type_name -> loco.deployment.v1.JobRun
 	0,  // 29: loco.resource.v1.CreateResourceRequest.type:type_name -> loco.resource.v1.ResourceType
 	82, // 30: loco.resource.v1.CreateResourceRequest.domain:type_name -> loco.domain.v1.DomainInput
 	8,  // 31: loco.resource.v1.CreateResourceRequest.spec:type_name -> loco.resource.v1.ResourceSpec
@@ -5312,7 +5311,7 @@ var file_loco_resource_v1_resource_proto_depIdxs = []int32{
 	0,  // 43: loco.resource.v1.ResourceTypeCount.type:type_name -> loco.resource.v1.ResourceType
 	26, // 44: loco.resource.v1.UpdateResourceRequest.regions:type_name -> loco.resource.v1.RegionTargets
 	78, // 45: loco.resource.v1.UpdateResourceRequest.failure_policy:type_name -> loco.deployment.v1.FailurePolicy
-	7,  // 46: loco.resource.v1.UpdateResourceRequest.cron:type_name -> loco.resource.v1.CronSpec
+	7,  // 46: loco.resource.v1.UpdateResourceRequest.job:type_name -> loco.resource.v1.JobSpec
 	71, // 47: loco.resource.v1.RegionTargets.targets:type_name -> loco.resource.v1.RegionTargets.TargetsEntry
 	3,  // 48: loco.resource.v1.RegionInfo.availability:type_name -> loco.resource.v1.RegionAvailability
 	31, // 49: loco.resource.v1.RegionInfo.cluster:type_name -> loco.resource.v1.RegionCluster
@@ -5325,23 +5324,23 @@ var file_loco_resource_v1_resource_proto_depIdxs = []int32{
 	44, // 56: loco.resource.v1.ListResourceOutputsResponse.resources:type_name -> loco.resource.v1.ResourceOutputs
 	53, // 57: loco.resource.v1.ListResourceAllocationsResponse.resources:type_name -> loco.resource.v1.ResourceReservation
 	83, // 58: loco.resource.v1.ListResourceAllocationsResponse.coverage:type_name -> loco.capacity.v1.AllocationCoverage
-	84, // 59: loco.resource.v1.ListCronRunsRequest.outcomes:type_name -> loco.deployment.v1.CronRunOutcome
-	81, // 60: loco.resource.v1.ListCronRunsResponse.runs:type_name -> loco.deployment.v1.CronRun
-	81, // 61: loco.resource.v1.GetCronRunResponse.run:type_name -> loco.deployment.v1.CronRun
-	81, // 62: loco.resource.v1.TriggerCronRunResponse.runs:type_name -> loco.deployment.v1.CronRun
-	81, // 63: loco.resource.v1.CancelCronRunResponse.run:type_name -> loco.deployment.v1.CronRun
-	77, // 64: loco.resource.v1.QueryCronActivityRequest.start_time:type_name -> google.protobuf.Timestamp
-	77, // 65: loco.resource.v1.QueryCronActivityRequest.end_time:type_name -> google.protobuf.Timestamp
-	67, // 66: loco.resource.v1.QueryCronActivityResponse.crons:type_name -> loco.resource.v1.CronActivity
-	85, // 67: loco.resource.v1.CronActivity.buckets:type_name -> loco.deployment.v1.CronRunBucket
-	86, // 68: loco.resource.v1.CronActivity.stats:type_name -> loco.deployment.v1.CronRunStats
-	81, // 69: loco.resource.v1.CronActivity.last_finished_run:type_name -> loco.deployment.v1.CronRun
-	77, // 70: loco.resource.v1.CronActivity.next_runs:type_name -> google.protobuf.Timestamp
-	68, // 71: loco.resource.v1.CronActivity.pause:type_name -> loco.resource.v1.CronPause
-	87, // 72: loco.resource.v1.CronPause.paused_by:type_name -> loco.audit.v1.PrincipalSnapshot
-	77, // 73: loco.resource.v1.CronPause.paused_at:type_name -> google.protobuf.Timestamp
+	84, // 59: loco.resource.v1.ListJobRunsRequest.outcomes:type_name -> loco.deployment.v1.JobRunOutcome
+	81, // 60: loco.resource.v1.ListJobRunsResponse.runs:type_name -> loco.deployment.v1.JobRun
+	81, // 61: loco.resource.v1.GetJobRunResponse.run:type_name -> loco.deployment.v1.JobRun
+	81, // 62: loco.resource.v1.TriggerJobRunResponse.runs:type_name -> loco.deployment.v1.JobRun
+	81, // 63: loco.resource.v1.CancelJobRunResponse.run:type_name -> loco.deployment.v1.JobRun
+	77, // 64: loco.resource.v1.QueryJobActivityRequest.start_time:type_name -> google.protobuf.Timestamp
+	77, // 65: loco.resource.v1.QueryJobActivityRequest.end_time:type_name -> google.protobuf.Timestamp
+	67, // 66: loco.resource.v1.QueryJobActivityResponse.jobs:type_name -> loco.resource.v1.JobActivity
+	85, // 67: loco.resource.v1.JobActivity.buckets:type_name -> loco.deployment.v1.JobRunBucket
+	86, // 68: loco.resource.v1.JobActivity.stats:type_name -> loco.deployment.v1.JobRunStats
+	81, // 69: loco.resource.v1.JobActivity.last_finished_run:type_name -> loco.deployment.v1.JobRun
+	77, // 70: loco.resource.v1.JobActivity.next_runs:type_name -> google.protobuf.Timestamp
+	68, // 71: loco.resource.v1.JobActivity.pause:type_name -> loco.resource.v1.JobPause
+	87, // 72: loco.resource.v1.JobPause.paused_by:type_name -> loco.audit.v1.PrincipalSnapshot
+	77, // 73: loco.resource.v1.JobPause.paused_at:type_name -> google.protobuf.Timestamp
 	5,  // 74: loco.resource.v1.ServiceSpec.RegionsEntry.value:type_name -> loco.resource.v1.RegionTarget
-	5,  // 75: loco.resource.v1.CronSpec.RegionsEntry.value:type_name -> loco.resource.v1.RegionTarget
+	5,  // 75: loco.resource.v1.JobSpec.RegionsEntry.value:type_name -> loco.resource.v1.RegionTarget
 	5,  // 76: loco.resource.v1.RegionTargets.TargetsEntry.value:type_name -> loco.resource.v1.RegionTarget
 	52, // 77: loco.resource.v1.ResourceService.ListResourceAllocations:input_type -> loco.resource.v1.ListResourceAllocationsRequest
 	14, // 78: loco.resource.v1.ResourceService.CreateResource:input_type -> loco.resource.v1.CreateResourceRequest
@@ -5357,12 +5356,12 @@ var file_loco_resource_v1_resource_proto_depIdxs = []int32{
 	46, // 88: loco.resource.v1.ResourceService.ScaleResource:input_type -> loco.resource.v1.ScaleResourceRequest
 	50, // 89: loco.resource.v1.ResourceService.RestartResource:input_type -> loco.resource.v1.RestartResourceRequest
 	48, // 90: loco.resource.v1.ResourceService.TransferPartial:input_type -> loco.resource.v1.TransferPartialRequest
-	55, // 91: loco.resource.v1.ResourceService.ListCronRuns:input_type -> loco.resource.v1.ListCronRunsRequest
-	57, // 92: loco.resource.v1.ResourceService.GetCronRun:input_type -> loco.resource.v1.GetCronRunRequest
-	59, // 93: loco.resource.v1.ResourceService.TriggerCronRun:input_type -> loco.resource.v1.TriggerCronRunRequest
-	61, // 94: loco.resource.v1.ResourceService.CancelCronRun:input_type -> loco.resource.v1.CancelCronRunRequest
-	63, // 95: loco.resource.v1.ResourceService.SetCronPaused:input_type -> loco.resource.v1.SetCronPausedRequest
-	65, // 96: loco.resource.v1.ResourceService.QueryCronActivity:input_type -> loco.resource.v1.QueryCronActivityRequest
+	55, // 91: loco.resource.v1.ResourceService.ListJobRuns:input_type -> loco.resource.v1.ListJobRunsRequest
+	57, // 92: loco.resource.v1.ResourceService.GetJobRun:input_type -> loco.resource.v1.GetJobRunRequest
+	59, // 93: loco.resource.v1.ResourceService.TriggerJobRun:input_type -> loco.resource.v1.TriggerJobRunRequest
+	61, // 94: loco.resource.v1.ResourceService.CancelJobRun:input_type -> loco.resource.v1.CancelJobRunRequest
+	63, // 95: loco.resource.v1.ResourceService.SetJobPaused:input_type -> loco.resource.v1.SetJobPausedRequest
+	65, // 96: loco.resource.v1.ResourceService.QueryJobActivity:input_type -> loco.resource.v1.QueryJobActivityRequest
 	54, // 97: loco.resource.v1.ResourceService.ListResourceAllocations:output_type -> loco.resource.v1.ListResourceAllocationsResponse
 	15, // 98: loco.resource.v1.ResourceService.CreateResource:output_type -> loco.resource.v1.CreateResourceResponse
 	18, // 99: loco.resource.v1.ResourceService.GetResource:output_type -> loco.resource.v1.GetResourceResponse
@@ -5377,12 +5376,12 @@ var file_loco_resource_v1_resource_proto_depIdxs = []int32{
 	47, // 108: loco.resource.v1.ResourceService.ScaleResource:output_type -> loco.resource.v1.ScaleResourceResponse
 	51, // 109: loco.resource.v1.ResourceService.RestartResource:output_type -> loco.resource.v1.RestartResourceResponse
 	49, // 110: loco.resource.v1.ResourceService.TransferPartial:output_type -> loco.resource.v1.TransferPartialResponse
-	56, // 111: loco.resource.v1.ResourceService.ListCronRuns:output_type -> loco.resource.v1.ListCronRunsResponse
-	58, // 112: loco.resource.v1.ResourceService.GetCronRun:output_type -> loco.resource.v1.GetCronRunResponse
-	60, // 113: loco.resource.v1.ResourceService.TriggerCronRun:output_type -> loco.resource.v1.TriggerCronRunResponse
-	62, // 114: loco.resource.v1.ResourceService.CancelCronRun:output_type -> loco.resource.v1.CancelCronRunResponse
-	64, // 115: loco.resource.v1.ResourceService.SetCronPaused:output_type -> loco.resource.v1.SetCronPausedResponse
-	66, // 116: loco.resource.v1.ResourceService.QueryCronActivity:output_type -> loco.resource.v1.QueryCronActivityResponse
+	56, // 111: loco.resource.v1.ResourceService.ListJobRuns:output_type -> loco.resource.v1.ListJobRunsResponse
+	58, // 112: loco.resource.v1.ResourceService.GetJobRun:output_type -> loco.resource.v1.GetJobRunResponse
+	60, // 113: loco.resource.v1.ResourceService.TriggerJobRun:output_type -> loco.resource.v1.TriggerJobRunResponse
+	62, // 114: loco.resource.v1.ResourceService.CancelJobRun:output_type -> loco.resource.v1.CancelJobRunResponse
+	64, // 115: loco.resource.v1.ResourceService.SetJobPaused:output_type -> loco.resource.v1.SetJobPausedResponse
+	66, // 116: loco.resource.v1.ResourceService.QueryJobActivity:output_type -> loco.resource.v1.QueryJobActivityResponse
 	97, // [97:117] is the sub-list for method output_type
 	77, // [77:97] is the sub-list for method input_type
 	77, // [77:77] is the sub-list for extension type_name
@@ -5401,7 +5400,7 @@ func file_loco_resource_v1_resource_proto_init() {
 	file_loco_resource_v1_resource_proto_msgTypes[3].OneofWrappers = []any{}
 	file_loco_resource_v1_resource_proto_msgTypes[4].OneofWrappers = []any{
 		(*ResourceSpec_Service)(nil),
-		(*ResourceSpec_Cron)(nil),
+		(*ResourceSpec_Job)(nil),
 	}
 	file_loco_resource_v1_resource_proto_msgTypes[5].OneofWrappers = []any{}
 	file_loco_resource_v1_resource_proto_msgTypes[7].OneofWrappers = []any{}

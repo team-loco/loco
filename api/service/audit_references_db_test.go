@@ -92,16 +92,16 @@ func TestAuditRetentionCannotDeleteAReferencedRecord(t *testing.T) {
 	}
 }
 
-func TestAuditRetentionKeepsTheCronPauseRecord(t *testing.T) {
+func TestAuditRetentionKeepsTheJobPauseRecord(t *testing.T) {
 	t.Parallel()
-	f := newCronJobFixture(t)
-	if _, err := f.resources.SetCronPaused(f.ctx, &resourcev1.SetCronPausedRequest{
+	f := newJobFixture(t)
+	if _, err := f.resources.SetJobPaused(f.ctx, &resourcev1.SetJobPausedRequest{
 		ResourceId: f.resourceID.String(), EnvironmentId: f.envID.String(), Paused: true,
 	}); err != nil {
 		t.Fatal(err)
 	}
 	var paused uuid.UUID
-	if err := f.pool.QueryRow(t.Context(), `SELECT cron_paused_audit_id FROM resource_environments
+	if err := f.pool.QueryRow(t.Context(), `SELECT job_paused_audit_id FROM resource_environments
  WHERE resource_id = $1 AND environment_id = $2`, f.resourceID, f.envID).Scan(&paused); err != nil {
 		t.Fatal(err)
 	}

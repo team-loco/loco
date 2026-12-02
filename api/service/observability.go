@@ -180,11 +180,11 @@ func (s *ObservabilityServer) runJobs(
 	if err != nil {
 		return nil, err
 	}
-	rows, err := s.queries.ListWorkspaceCronRunJobs(ctx, genDb.ListWorkspaceCronRunJobsParams{
+	rows, err := s.queries.ListWorkspaceJobRunJobs(ctx, genDb.ListWorkspaceJobRunJobsParams{
 		RunIds: slices.Collect(maps.Keys(values)), WorkspaceID: workspace,
 	})
 	if err != nil {
-		return nil, fmt.Errorf("list the Jobs of cron runs: %w", err)
+		return nil, fmt.Errorf("list the Jobs of job runs: %w", err)
 	}
 	for _, row := range rows {
 		for _, value := range values[row.ID] {

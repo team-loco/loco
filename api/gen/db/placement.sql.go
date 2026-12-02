@@ -104,7 +104,7 @@ WITH retained AS (
     UPDATE placements p SET deployment_id = NULL, reported_deployment_id = NULL, rollout = '{}',
         ready_replicas = 0, observed_revision = 0, applied_revision = desired_revision, desired_deleted = false,
         region_transition_to = '', region_transition_at = NULL, status_updated_at = NULL, problem_reason = '',
-        restarted_at = NULL, cron_next_run_at = NULL, cron_held_deployment_ids = '{}',
+        restarted_at = NULL, job_next_run_at = NULL, job_held_deployment_ids = '{}',
         status = 'deploying', deployed = false, placed_at = NULL, started_at = NULL, completed_at = NULL
     WHERE p.id = $1 AND p.cluster_id = $2 AND p.desired_revision = $3
       AND p.desired_deleted AND p.pending_deployment_id IS NOT NULL RETURNING p.id
@@ -168,7 +168,7 @@ func (q *Queries) GetPlacementTraceparent(ctx context.Context, id uuid.UUID) (*s
 }
 
 const getResourceEnvironmentPlacement = `-- name: GetResourceEnvironmentPlacement :one
-SELECT id, resource_id, cluster_id, region, deployment_id, pending_deployment_id, status, deployed, placed_at, started_at, completed_at, capacity_holds, reported_deployment_id, rollout, environment_id, secret_env, desired_revision, desired_spec, desired_deleted, restarted_at, applied_revision, applied_error, retry_after, apply_attempts, apply_failed, observed_revision, ready_replicas, problem_reason, status_updated_at, region_transition_to, region_transition_at, cron_next_run_at, cron_held_deployment_ids, created_at, updated_at FROM placements
+SELECT id, resource_id, cluster_id, region, deployment_id, pending_deployment_id, status, deployed, placed_at, started_at, completed_at, capacity_holds, reported_deployment_id, rollout, environment_id, secret_env, desired_revision, desired_spec, desired_deleted, restarted_at, applied_revision, applied_error, retry_after, apply_attempts, apply_failed, observed_revision, ready_replicas, problem_reason, status_updated_at, region_transition_to, region_transition_at, job_next_run_at, job_held_deployment_ids, created_at, updated_at FROM placements
 WHERE resource_id = $1 AND environment_id = $2 AND cluster_id = $3
 `
 
@@ -213,8 +213,8 @@ func (q *Queries) GetResourceEnvironmentPlacement(ctx context.Context, arg GetRe
 		&i.StatusUpdatedAt,
 		&i.RegionTransitionTo,
 		&i.RegionTransitionAt,
-		&i.CronNextRunAt,
-		&i.CronHeldDeploymentIds,
+		&i.JobNextRunAt,
+		&i.JobHeldDeploymentIds,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
@@ -487,7 +487,7 @@ func (q *Queries) ListPendingPlacements(ctx context.Context, clusterID uuid.UUID
 }
 
 const listPlacementsByIDs = `-- name: ListPlacementsByIDs :many
-SELECT placements.id, placements.resource_id, placements.cluster_id, placements.region, placements.deployment_id, placements.pending_deployment_id, placements.status, placements.deployed, placements.placed_at, placements.started_at, placements.completed_at, placements.capacity_holds, placements.reported_deployment_id, placements.rollout, placements.environment_id, placements.secret_env, placements.desired_revision, placements.desired_spec, placements.desired_deleted, placements.restarted_at, placements.applied_revision, placements.applied_error, placements.retry_after, placements.apply_attempts, placements.apply_failed, placements.observed_revision, placements.ready_replicas, placements.problem_reason, placements.status_updated_at, placements.region_transition_to, placements.region_transition_at, placements.cron_next_run_at, placements.cron_held_deployment_ids, placements.created_at, placements.updated_at,
+SELECT placements.id, placements.resource_id, placements.cluster_id, placements.region, placements.deployment_id, placements.pending_deployment_id, placements.status, placements.deployed, placements.placed_at, placements.started_at, placements.completed_at, placements.capacity_holds, placements.reported_deployment_id, placements.rollout, placements.environment_id, placements.secret_env, placements.desired_revision, placements.desired_spec, placements.desired_deleted, placements.restarted_at, placements.applied_revision, placements.applied_error, placements.retry_after, placements.apply_attempts, placements.apply_failed, placements.observed_revision, placements.ready_replicas, placements.problem_reason, placements.status_updated_at, placements.region_transition_to, placements.region_transition_at, placements.job_next_run_at, placements.job_held_deployment_ids, placements.created_at, placements.updated_at,
        resource_suspended(placements.resource_id)::boolean AS suspended,
        COALESCE((SELECT d.traceparent FROM deployments d WHERE d.id = placements.deployment_id), '')::text
          AS traceparent
@@ -549,8 +549,8 @@ func (q *Queries) ListPlacementsByIDs(ctx context.Context, arg ListPlacementsByI
 			&i.Placement.StatusUpdatedAt,
 			&i.Placement.RegionTransitionTo,
 			&i.Placement.RegionTransitionAt,
-			&i.Placement.CronNextRunAt,
-			&i.Placement.CronHeldDeploymentIds,
+			&i.Placement.JobNextRunAt,
+			&i.Placement.JobHeldDeploymentIds,
 			&i.Placement.CreatedAt,
 			&i.Placement.UpdatedAt,
 			&i.Suspended,
@@ -567,7 +567,7 @@ func (q *Queries) ListPlacementsByIDs(ctx context.Context, arg ListPlacementsByI
 }
 
 const listResourceEnvironmentPlacements = `-- name: ListResourceEnvironmentPlacements :many
-SELECT id, resource_id, cluster_id, region, deployment_id, pending_deployment_id, status, deployed, placed_at, started_at, completed_at, capacity_holds, reported_deployment_id, rollout, environment_id, secret_env, desired_revision, desired_spec, desired_deleted, restarted_at, applied_revision, applied_error, retry_after, apply_attempts, apply_failed, observed_revision, ready_replicas, problem_reason, status_updated_at, region_transition_to, region_transition_at, cron_next_run_at, cron_held_deployment_ids, created_at, updated_at FROM placements
+SELECT id, resource_id, cluster_id, region, deployment_id, pending_deployment_id, status, deployed, placed_at, started_at, completed_at, capacity_holds, reported_deployment_id, rollout, environment_id, secret_env, desired_revision, desired_spec, desired_deleted, restarted_at, applied_revision, applied_error, retry_after, apply_attempts, apply_failed, observed_revision, ready_replicas, problem_reason, status_updated_at, region_transition_to, region_transition_at, job_next_run_at, job_held_deployment_ids, created_at, updated_at FROM placements
 WHERE resource_id = $1 AND environment_id = $2 AND NOT desired_deleted AND desired_spec IS NOT NULL
 ORDER BY id
 FOR UPDATE
@@ -619,8 +619,8 @@ func (q *Queries) ListResourceEnvironmentPlacements(ctx context.Context, arg Lis
 			&i.StatusUpdatedAt,
 			&i.RegionTransitionTo,
 			&i.RegionTransitionAt,
-			&i.CronNextRunAt,
-			&i.CronHeldDeploymentIds,
+			&i.JobNextRunAt,
+			&i.JobHeldDeploymentIds,
 			&i.CreatedAt,
 			&i.UpdatedAt,
 		); err != nil {

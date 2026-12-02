@@ -26,10 +26,10 @@ const (
 func newLogsCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "logs <name>",
-		Short: "View service and cron job logs",
-		Long: `Show a service's or cron job's logs from every region it runs in, oldest first.
+		Short: "View service and job logs",
+		Long: `Show a service's or job's logs from every region it runs in, oldest first.
 
-With --run, show the logs of one run of a cron job, every attempt included, from the time
+With --run, show the logs of one run of a job, every attempt included, from the time
 it started to the time it ended.
 
 Examples:
@@ -50,7 +50,7 @@ Examples:
 	cmd.Flags().Duration("since", defaultLogWindow, "How far back to look, up to 24h")
 	cmd.Flags().StringP("output", "o", outputText, "Output format (text, json)")
 	cmd.Flags().StringP("query", "q", "", "Only lines matching this log query, such as '@level:error timeout'")
-	cmd.Flags().String("run", "", "ID of a cron job's run whose logs to show")
+	cmd.Flags().String("run", "", "ID of a job's run whose logs to show")
 	cmd.MarkFlagsMutuallyExclusive("run", "since")
 
 	return cmd
@@ -131,7 +131,7 @@ const runLogMargin = time.Minute
 var errRunNotStarted = errors.New("the run has not started yet, so it has no logs")
 
 // runLogScope selects the lines of one run over the time the run took.
-func runLogScope(run *deploymentv1.CronRun, opts logOptions, now time.Time) (string, logstream.Window, error) {
+func runLogScope(run *deploymentv1.JobRun, opts logOptions, now time.Time) (string, logstream.Window, error) {
 	if run.GetJobName() == "" {
 		return "", logstream.Window{}, errRunNotStarted
 	}

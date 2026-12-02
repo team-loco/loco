@@ -67,23 +67,23 @@ var (
 		entityType: db.EntityTypeResource,
 		scope:      db.ScopeWrite,
 	}
-	// ReadCronRuns requires resource:read.
-	ReadCronRuns = Action{
+	// ReadJobRuns requires resource:read.
+	ReadJobRuns = Action{
 		entityType: db.EntityTypeResource,
 		scope:      db.ScopeRead,
 	}
-	// TriggerCronRun requires resource:write.
-	TriggerCronRun = Action{
+	// TriggerJobRun requires resource:write.
+	TriggerJobRun = Action{
 		entityType: db.EntityTypeResource,
 		scope:      db.ScopeWrite,
 	}
-	// CancelCronRun requires resource:write.
-	CancelCronRun = Action{
+	// CancelJobRun requires resource:write.
+	CancelJobRun = Action{
 		entityType: db.EntityTypeResource,
 		scope:      db.ScopeWrite,
 	}
-	// PauseCron requires resource:write.
-	PauseCron = Action{
+	// PauseJob requires resource:write.
+	PauseJob = Action{
 		entityType: db.EntityTypeResource,
 		scope:      db.ScopeWrite,
 	}

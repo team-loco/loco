@@ -15,7 +15,7 @@ import { deleteResource, getResource } from "@gen/loco/resource/v1/resource-Reso
 import { listSecrets } from "@gen/loco/secret/v1/secret-SecretService_connectquery";
 import { ResourceType } from "@gen/loco/resource/v1/resource_pb";
 import { Scope } from "@gen/loco/token/v1/token_pb";
-import { CronPage } from "@/pages/cron/CronPage";
+import { JobPage } from "@/pages/job/JobPage";
 
 import { DeleteResourceDialog } from "@/components/DeleteResourceDialog";
 import { InlineCode, InlineCodeList, withCode } from "@/components/design/InlineCode";
@@ -184,9 +184,9 @@ function ResourcePage({ resourceId }: { resourceId: string }) {
 	};
 
 	if (isLoading) return <ResourceSkeleton />;
-	if (loaded?.type === ResourceType.CRON)
+	if (loaded?.type === ResourceType.JOB)
 		return (
-			<CronPage
+			<JobPage
 				resource={loaded}
 				environmentId={environmentId}
 				deployments={deployments}

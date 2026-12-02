@@ -71,10 +71,10 @@ func setSecrets(ctx context.Context, cmd *cobra.Command, values map[string]strin
 	for _, v := range versions {
 		fmt.Fprintf(out, "  %s v%d\n", v.GetName(), v.GetVersion())
 	}
-	var services, crons []string
+	var services, jobs []string
 	for _, user := range resp.GetUsedBy() {
-		if user.GetResourceType() == resourcev1.ResourceType_RESOURCE_TYPE_CRON {
-			crons = append(crons, user.GetResourceSlug())
+		if user.GetResourceType() == resourcev1.ResourceType_RESOURCE_TYPE_JOB {
+			jobs = append(jobs, user.GetResourceSlug())
 		} else {
 			services = append(services, user.GetResourceSlug())
 		}
@@ -85,10 +85,10 @@ func setSecrets(ctx context.Context, cmd *cobra.Command, values map[string]strin
 			fmt.Fprintf(out, "  loco resource restart %s --env %s\n", slug, t.Environment.GetSlug())
 		}
 	}
-	if len(crons) > 0 {
-		fmt.Fprintln(out, "These cron jobs read a changed value:")
+	if len(jobs) > 0 {
+		fmt.Fprintln(out, "These jobs read a changed value:")
 		fmt.Fprintln(out, "They get it on their next run after a deploy, settings change, Run now, pause or resume.")
-		for _, slug := range crons {
+		for _, slug := range jobs {
 			fmt.Fprintf(out, "  loco resource run %s --env %s\n", slug, t.Environment.GetSlug())
 		}
 	}

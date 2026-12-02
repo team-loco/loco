@@ -133,8 +133,8 @@ type GetConfigResponse struct {
 	// that code is not a live region
 	DefaultRegion string `protobuf:"bytes,13,opt,name=default_region,json=defaultRegion,proto3" json:"default_region,omitempty"`
 	// deployment_mode says who runs this install, from LOCO_DEPLOYMENT_MODE.
-	DeploymentMode DeploymentMode     `protobuf:"varint,14,opt,name=deployment_mode,json=deploymentMode,proto3,enum=loco.config.v1.DeploymentMode" json:"deployment_mode,omitempty"`
-	CronDefaults   *DefaultCronConfig `protobuf:"bytes,15,opt,name=cron_defaults,json=cronDefaults,proto3" json:"cron_defaults,omitempty"`
+	DeploymentMode DeploymentMode    `protobuf:"varint,14,opt,name=deployment_mode,json=deploymentMode,proto3,enum=loco.config.v1.DeploymentMode" json:"deployment_mode,omitempty"`
+	JobDefaults    *DefaultJobConfig `protobuf:"bytes,15,opt,name=job_defaults,json=jobDefaults,proto3" json:"job_defaults,omitempty"`
 	// system_retention_days is how many days the installation scope keeps each signal.
 	SystemRetentionDays int32 `protobuf:"varint,16,opt,name=system_retention_days,json=systemRetentionDays,proto3" json:"system_retention_days,omitempty"`
 	unknownFields       protoimpl.UnknownFields
@@ -255,9 +255,9 @@ func (x *GetConfigResponse) GetDeploymentMode() DeploymentMode {
 	return DeploymentMode_DEPLOYMENT_MODE_UNSPECIFIED
 }
 
-func (x *GetConfigResponse) GetCronDefaults() *DefaultCronConfig {
+func (x *GetConfigResponse) GetJobDefaults() *DefaultJobConfig {
 	if x != nil {
-		return x.CronDefaults
+		return x.JobDefaults
 	}
 	return nil
 }
@@ -269,9 +269,9 @@ func (x *GetConfigResponse) GetSystemRetentionDays() int32 {
 	return 0
 }
 
-// DefaultCronConfig holds the values a cron job runs with when it sets none, and the shortest
+// DefaultJobConfig holds the values a job runs with when it sets none, and the shortest
 // interval its schedule may have.
-type DefaultCronConfig struct {
+type DefaultJobConfig struct {
 	state          protoimpl.MessageState `protogen:"open.v1"`
 	Cpu            string                 `protobuf:"bytes,1,opt,name=cpu,proto3" json:"cpu,omitempty"`       // e.g., "0.25"
 	Memory         string                 `protobuf:"bytes,2,opt,name=memory,proto3" json:"memory,omitempty"` // e.g., "256Mi"
@@ -280,27 +280,27 @@ type DefaultCronConfig struct {
 	// A schedule whose scheduled times come closer together than this is refused.
 	MinIntervalSeconds int32                   `protobuf:"varint,5,opt,name=min_interval_seconds,json=minIntervalSeconds,proto3" json:"min_interval_seconds,omitempty"`
 	Observability      *v1.ObservabilityConfig `protobuf:"bytes,6,opt,name=observability,proto3" json:"observability,omitempty"`
-	// The largest timeout_seconds and retries a cron job may set.
+	// The largest timeout_seconds and retries a job may set.
 	MaxTimeoutSeconds int32 `protobuf:"varint,7,opt,name=max_timeout_seconds,json=maxTimeoutSeconds,proto3" json:"max_timeout_seconds,omitempty"`
 	MaxRetries        int32 `protobuf:"varint,8,opt,name=max_retries,json=maxRetries,proto3" json:"max_retries,omitempty"`
 	unknownFields     protoimpl.UnknownFields
 	sizeCache         protoimpl.SizeCache
 }
 
-func (x *DefaultCronConfig) Reset() {
-	*x = DefaultCronConfig{}
+func (x *DefaultJobConfig) Reset() {
+	*x = DefaultJobConfig{}
 	mi := &file_loco_config_v1_config_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *DefaultCronConfig) String() string {
+func (x *DefaultJobConfig) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*DefaultCronConfig) ProtoMessage() {}
+func (*DefaultJobConfig) ProtoMessage() {}
 
-func (x *DefaultCronConfig) ProtoReflect() protoreflect.Message {
+func (x *DefaultJobConfig) ProtoReflect() protoreflect.Message {
 	mi := &file_loco_config_v1_config_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -312,61 +312,61 @@ func (x *DefaultCronConfig) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use DefaultCronConfig.ProtoReflect.Descriptor instead.
-func (*DefaultCronConfig) Descriptor() ([]byte, []int) {
+// Deprecated: Use DefaultJobConfig.ProtoReflect.Descriptor instead.
+func (*DefaultJobConfig) Descriptor() ([]byte, []int) {
 	return file_loco_config_v1_config_proto_rawDescGZIP(), []int{2}
 }
 
-func (x *DefaultCronConfig) GetCpu() string {
+func (x *DefaultJobConfig) GetCpu() string {
 	if x != nil {
 		return x.Cpu
 	}
 	return ""
 }
 
-func (x *DefaultCronConfig) GetMemory() string {
+func (x *DefaultJobConfig) GetMemory() string {
 	if x != nil {
 		return x.Memory
 	}
 	return ""
 }
 
-func (x *DefaultCronConfig) GetTimeoutSeconds() int32 {
+func (x *DefaultJobConfig) GetTimeoutSeconds() int32 {
 	if x != nil {
 		return x.TimeoutSeconds
 	}
 	return 0
 }
 
-func (x *DefaultCronConfig) GetRetries() int32 {
+func (x *DefaultJobConfig) GetRetries() int32 {
 	if x != nil {
 		return x.Retries
 	}
 	return 0
 }
 
-func (x *DefaultCronConfig) GetMinIntervalSeconds() int32 {
+func (x *DefaultJobConfig) GetMinIntervalSeconds() int32 {
 	if x != nil {
 		return x.MinIntervalSeconds
 	}
 	return 0
 }
 
-func (x *DefaultCronConfig) GetObservability() *v1.ObservabilityConfig {
+func (x *DefaultJobConfig) GetObservability() *v1.ObservabilityConfig {
 	if x != nil {
 		return x.Observability
 	}
 	return nil
 }
 
-func (x *DefaultCronConfig) GetMaxTimeoutSeconds() int32 {
+func (x *DefaultJobConfig) GetMaxTimeoutSeconds() int32 {
 	if x != nil {
 		return x.MaxTimeoutSeconds
 	}
 	return 0
 }
 
-func (x *DefaultCronConfig) GetMaxRetries() int32 {
+func (x *DefaultJobConfig) GetMaxRetries() int32 {
 	if x != nil {
 		return x.MaxRetries
 	}
@@ -459,11 +459,11 @@ type CountLimits struct {
 	ExpiredTokenRetentionDays int32 `protobuf:"varint,16,opt,name=expired_token_retention_days,json=expiredTokenRetentionDays,proto3" json:"expired_token_retention_days,omitempty"`
 	// services_per_file is how many services one loco.yaml file may declare.
 	ServicesPerFile int32 `protobuf:"varint,17,opt,name=services_per_file,json=servicesPerFile,proto3" json:"services_per_file,omitempty"`
-	// cron_run_history is how many runs a cron job keeps in each environment; older finished runs
+	// job_run_history is how many runs a job keeps in each environment; older finished runs
 	// are deleted.
-	CronRunHistory int32 `protobuf:"varint,18,opt,name=cron_run_history,json=cronRunHistory,proto3" json:"cron_run_history,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	JobRunHistory int32 `protobuf:"varint,18,opt,name=job_run_history,json=jobRunHistory,proto3" json:"job_run_history,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *CountLimits) Reset() {
@@ -608,9 +608,9 @@ func (x *CountLimits) GetServicesPerFile() int32 {
 	return 0
 }
 
-func (x *CountLimits) GetCronRunHistory() int32 {
+func (x *CountLimits) GetJobRunHistory() int32 {
 	if x != nil {
-		return x.CronRunHistory
+		return x.JobRunHistory
 	}
 	return 0
 }
@@ -863,7 +863,7 @@ var File_loco_config_v1_config_proto protoreflect.FileDescriptor
 const file_loco_config_v1_config_proto_rawDesc = "" +
 	"\n" +
 	"\x1bloco/config/v1/config.proto\x12\x0eloco.config.v1\x1a\x1egoogle/protobuf/duration.proto\x1a#loco/deployment/v1/deployment.proto\"\x12\n" +
-	"\x10GetConfigRequest\"\xd8\x06\n" +
+	"\x10GetConfigRequest\"\xd5\x06\n" +
 	"\x11GetConfigResponse\x12O\n" +
 	"\x10service_defaults\x18\x01 \x01(\v2$.loco.config.v1.DefaultServiceConfigR\x0fserviceDefaults\x12&\n" +
 	"\x0fmin_cli_version\x18\x02 \x01(\tR\rminCliVersion\x12\x1d\n" +
@@ -879,11 +879,11 @@ const file_loco_config_v1_config_proto_rawDesc = "" +
 	"apiVersion\x12(\n" +
 	"\x10web_auth_enabled\x18\f \x01(\bR\x0ewebAuthEnabled\x12%\n" +
 	"\x0edefault_region\x18\r \x01(\tR\rdefaultRegion\x12G\n" +
-	"\x0fdeployment_mode\x18\x0e \x01(\x0e2\x1e.loco.config.v1.DeploymentModeR\x0edeploymentMode\x12F\n" +
-	"\rcron_defaults\x18\x0f \x01(\v2!.loco.config.v1.DefaultCronConfigR\fcronDefaults\x122\n" +
+	"\x0fdeployment_mode\x18\x0e \x01(\x0e2\x1e.loco.config.v1.DeploymentModeR\x0edeploymentMode\x12C\n" +
+	"\fjob_defaults\x18\x0f \x01(\v2 .loco.config.v1.DefaultJobConfigR\vjobDefaults\x122\n" +
 	"\x15system_retention_days\x18\x10 \x01(\x05R\x13systemRetentionDaysJ\x04\b\x03\x10\x04J\x04\b\n" +
-	"\x10\vR\x04authR\x1cobservability_max_time_range\"\xd2\x02\n" +
-	"\x11DefaultCronConfig\x12\x10\n" +
+	"\x10\vR\x04authR\x1cobservability_max_time_range\"\xd1\x02\n" +
+	"\x10DefaultJobConfig\x12\x10\n" +
 	"\x03cpu\x18\x01 \x01(\tR\x03cpu\x12\x16\n" +
 	"\x06memory\x18\x02 \x01(\tR\x06memory\x12'\n" +
 	"\x0ftimeout_seconds\x18\x03 \x01(\x05R\x0etimeoutSeconds\x12\x18\n" +
@@ -895,7 +895,7 @@ const file_loco_config_v1_config_proto_rawDesc = "" +
 	"maxRetries\"\x80\x01\n" +
 	"\x10HistoryRetention\x129\n" +
 	"\x19build_images_per_resource\x18\x01 \x01(\x05R\x16buildImagesPerResource\x121\n" +
-	"\x06events\x18\x02 \x01(\v2\x19.google.protobuf.DurationR\x06events\"\xe2\x06\n" +
+	"\x06events\x18\x02 \x01(\v2\x19.google.protobuf.DurationR\x06events\"\xe0\x06\n" +
 	"\vCountLimits\x12\"\n" +
 	"\rorgs_per_user\x18\x01 \x01(\x05R\vorgsPerUser\x12,\n" +
 	"\x12workspaces_per_org\x18\x02 \x01(\x05R\x10workspacesPerOrg\x12&\n" +
@@ -913,8 +913,8 @@ const file_loco_config_v1_config_proto_rawDesc = "" +
 	"\x14trace_retention_days\x18\x0e \x01(\x05R\x12traceRetentionDays\x122\n" +
 	"\x15metric_retention_days\x18\x0f \x01(\x05R\x13metricRetentionDays\x12?\n" +
 	"\x1cexpired_token_retention_days\x18\x10 \x01(\x05R\x19expiredTokenRetentionDays\x12*\n" +
-	"\x11services_per_file\x18\x11 \x01(\x05R\x0fservicesPerFile\x12(\n" +
-	"\x10cron_run_history\x18\x12 \x01(\x05R\x0ecronRunHistoryJ\x04\b\t\x10\n" +
+	"\x11services_per_file\x18\x11 \x01(\x05R\x0fservicesPerFile\x12&\n" +
+	"\x0fjob_run_history\x18\x12 \x01(\x05R\rjobRunHistoryJ\x04\b\t\x10\n" +
 	"R\x14domains_per_resource\"\xf2\x01\n" +
 	"\n" +
 	"SizeLimits\x12$\n" +
@@ -964,7 +964,7 @@ var file_loco_config_v1_config_proto_goTypes = []any{
 	(DeploymentMode)(0),            // 0: loco.config.v1.DeploymentMode
 	(*GetConfigRequest)(nil),       // 1: loco.config.v1.GetConfigRequest
 	(*GetConfigResponse)(nil),      // 2: loco.config.v1.GetConfigResponse
-	(*DefaultCronConfig)(nil),      // 3: loco.config.v1.DefaultCronConfig
+	(*DefaultJobConfig)(nil),       // 3: loco.config.v1.DefaultJobConfig
 	(*HistoryRetention)(nil),       // 4: loco.config.v1.HistoryRetention
 	(*CountLimits)(nil),            // 5: loco.config.v1.CountLimits
 	(*SizeLimits)(nil),             // 6: loco.config.v1.SizeLimits
@@ -982,8 +982,8 @@ var file_loco_config_v1_config_proto_depIdxs = []int32{
 	5,  // 3: loco.config.v1.GetConfigResponse.count_limits:type_name -> loco.config.v1.CountLimits
 	4,  // 4: loco.config.v1.GetConfigResponse.history_retention:type_name -> loco.config.v1.HistoryRetention
 	0,  // 5: loco.config.v1.GetConfigResponse.deployment_mode:type_name -> loco.config.v1.DeploymentMode
-	3,  // 6: loco.config.v1.GetConfigResponse.cron_defaults:type_name -> loco.config.v1.DefaultCronConfig
-	9,  // 7: loco.config.v1.DefaultCronConfig.observability:type_name -> loco.deployment.v1.ObservabilityConfig
+	3,  // 6: loco.config.v1.GetConfigResponse.job_defaults:type_name -> loco.config.v1.DefaultJobConfig
+	9,  // 7: loco.config.v1.DefaultJobConfig.observability:type_name -> loco.deployment.v1.ObservabilityConfig
 	10, // 8: loco.config.v1.HistoryRetention.events:type_name -> google.protobuf.Duration
 	11, // 9: loco.config.v1.DefaultServiceConfig.health_check:type_name -> loco.deployment.v1.HealthCheckConfig
 	9,  // 10: loco.config.v1.DefaultServiceConfig.observability:type_name -> loco.deployment.v1.ObservabilityConfig

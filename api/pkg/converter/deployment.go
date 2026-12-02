@@ -25,7 +25,7 @@ var (
 )
 
 // DeserializeResourceSpec deserializes a ResourceSpec from the JSON bytes stored in the database.
-// Only services and cron jobs have a spec; any other type is an error.
+// Only services and jobs have a spec; any other type is an error.
 func DeserializeResourceSpec(specBytes []byte, resourceType genDb.ResourceType) (*resourcev1.ResourceSpec, error) {
 	if len(specBytes) == 0 {
 		return nil, errEmptySpecBytes
@@ -40,12 +40,12 @@ func DeserializeResourceSpec(specBytes []byte, resourceType genDb.ResourceType) 
 		return &resourcev1.ResourceSpec{
 			Spec: &resourcev1.ResourceSpec_Service{Service: &serviceSpec},
 		}, nil
-	case genDb.ResourceTypeCron:
-		var cronSpec resourcev1.CronSpec
-		if err := protojson.Unmarshal(specBytes, &cronSpec); err != nil {
-			return nil, fmt.Errorf("failed to unmarshal cron spec: %w", err)
+	case genDb.ResourceTypeJob:
+		var jobSpec resourcev1.JobSpec
+		if err := protojson.Unmarshal(specBytes, &jobSpec); err != nil {
+			return nil, fmt.Errorf("failed to unmarshal job spec: %w", err)
 		}
-		return &resourcev1.ResourceSpec{Spec: &resourcev1.ResourceSpec_Cron{Cron: &cronSpec}}, nil
+		return &resourcev1.ResourceSpec{Spec: &resourcev1.ResourceSpec_Job{Job: &jobSpec}}, nil
 	default:
 		return nil, fmt.Errorf("unsupported resource type: %s", resourceType)
 	}
@@ -70,12 +70,12 @@ func DeserializeDeploymentSpec(
 		return &deploymentv1.DeploymentSpec{
 			Spec: &deploymentv1.DeploymentSpec_Service{Service: &serviceSpec},
 		}, nil
-	case genDb.ResourceTypeCron:
-		var cronSpec deploymentv1.CronDeploymentSpec
-		if err := protojson.Unmarshal(specBytes, &cronSpec); err != nil {
-			return nil, fmt.Errorf("failed to unmarshal cron deployment spec: %w", err)
+	case genDb.ResourceTypeJob:
+		var jobSpec deploymentv1.JobDeploymentSpec
+		if err := protojson.Unmarshal(specBytes, &jobSpec); err != nil {
+			return nil, fmt.Errorf("failed to unmarshal job deployment spec: %w", err)
 		}
-		return &deploymentv1.DeploymentSpec{Spec: &deploymentv1.DeploymentSpec_Cron{Cron: &cronSpec}}, nil
+		return &deploymentv1.DeploymentSpec{Spec: &deploymentv1.DeploymentSpec_Job{Job: &jobSpec}}, nil
 	default:
 		return nil, fmt.Errorf("unsupported resource type: %s", resourceType)
 	}
@@ -91,8 +91,8 @@ func StoredDeploymentSpec(d genDb.Deployment, resourceType genDb.ResourceType) (
 	switch resourceType {
 	case genDb.ResourceTypeService:
 		build = spec.GetService().GetBuild()
-	case genDb.ResourceTypeCron:
-		build = spec.GetCron().GetBuild()
+	case genDb.ResourceTypeJob:
+		build = spec.GetJob().GetBuild()
 	}
 	if build != nil {
 		build.Image = imagepath.JoinImage(d.ImageRepository, d.ImageTag, d.ImageDigest)

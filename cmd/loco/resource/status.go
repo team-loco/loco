@@ -32,8 +32,8 @@ var (
 func newStatusCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "status <name>",
-		Short: "Show service or cron job status",
-		Long: `Display the current status of a service or cron job. For a cron job it shows the schedule,
+		Short: "Show service or job status",
+		Long: `Display the current status of a service or job. For a job it shows the schedule,
 the next scheduled time, the last and active run in each region, recent runs and scheduled
 times that started no run.
 
@@ -69,8 +69,8 @@ Examples:
 				return err
 			}
 
-			if cmdutil.IsCron(resource) {
-				return renderCronStatus(ctx, t, cmd.OutOrStdout(), cmd.ErrOrStderr(), resource)
+			if cmdutil.IsJob(resource) {
+				return renderJobStatus(ctx, t, cmd.OutOrStdout(), cmd.ErrOrStderr(), resource)
 			}
 			return renderStatusView(cmd.OutOrStdout(), name, resource)
 		},

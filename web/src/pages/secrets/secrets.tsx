@@ -21,13 +21,13 @@ export function secretHint(name: string, users: SecretUser[], updating: boolean)
 	if (!updating)
 		return withCode`Refer to it from a resource’s variables as ${referenceOf("secrets", name === "" ? "NAME" : name)}.`;
 	if (users.length === 0) return "No resource refers to it yet.";
-	const services = users.filter((user) => user.resourceType !== ResourceType.CRON).map((user) => user.resourceSlug);
-	const crons = users.filter((user) => user.resourceType === ResourceType.CRON).map((user) => user.resourceSlug);
+	const services = users.filter((user) => user.resourceType !== ResourceType.JOB).map((user) => user.resourceSlug);
+	const jobs = users.filter((user) => user.resourceType === ResourceType.JOB).map((user) => user.resourceSlug);
 	return (
 		<>
 			{gets(services, "deploy or restart")}
-			{services.length > 0 && crons.length > 0 && " "}
-			{gets(crons, "run after a deploy, settings change, Run now, pause or resume")}
+			{services.length > 0 && jobs.length > 0 && " "}
+			{gets(jobs, "run after a deploy, settings change, Run now, pause or resume")}
 		</>
 	);
 }

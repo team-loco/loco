@@ -83,9 +83,9 @@ services:
       production:
         observability: {traceSampling: -1}
 `,
-		"cron": `version: 1
+		"job": `version: 1
 partial: apps
-crons:
+jobs:
   backup:
     image: example.com/backup:v1
     schedule: "@daily"

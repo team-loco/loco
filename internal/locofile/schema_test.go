@@ -242,7 +242,7 @@ func TestSchemaMatchesTypes(t *testing.T) {
 		reflect.TypeFor[Region](),
 		reflect.TypeFor[Replicas](),
 		reflect.TypeFor[Autoscaling](),
-		reflect.TypeFor[CronRegion](),
+		reflect.TypeFor[JobRegion](),
 	}
 	for _, goType := range nested {
 		defs[goType.Name()] = goType
@@ -251,8 +251,8 @@ func TestSchemaMatchesTypes(t *testing.T) {
 	defs["Deploy"] = reflect.TypeFor[Deploy]()
 	defs["Service"] = reflect.TypeFor[Service]()
 	defs["Override"] = reflect.TypeFor[Override]()
-	defs["Cron"] = reflect.TypeFor[Cron]()
-	defs["CronOverride"] = reflect.TypeFor[CronOverride]()
+	defs["Job"] = reflect.TypeFor[Job]()
+	defs["JobOverride"] = reflect.TypeFor[JobOverride]()
 
 	for name, goType := range defs {
 		object, found := schema.Defs[name]
@@ -303,8 +303,8 @@ func TestSchemaAcceptsWhatParseAndResolveAccept(t *testing.T) {
 		"null removals":        nullOverrideFile,
 		"empty services":       "version: 1\npartial: api\nservices: {}\n",
 		"overrides and toggle": tddExample,
-		"crons only":           cronFile,
-		"services and crons":   minimalFile + strings.TrimPrefix(cronFile, "version: 1\npartial: api\n"),
+		"jobs only":            jobFile,
+		"services and jobs":    minimalFile + strings.TrimPrefix(jobFile, "version: 1\npartial: api\n"),
 	}
 	for name, file := range files {
 		t.Run(name, func(t *testing.T) {
@@ -333,14 +333,14 @@ func TestSchemaRejectsNullOutsideOverrides(t *testing.T) {
 	}
 }
 
-func TestSchemaRejectsWhatParseRejectsForCrons(t *testing.T) {
+func TestSchemaRejectsWhatParseRejectsForJobs(t *testing.T) {
 	schema := compileSchema(t)
 	files := map[string]string{
-		"neither services nor crons": "version: 1\npartial: api\n",
-		"cron without schedule":      strings.Replace(cronFile, "    schedule: \"0 3 * * *\"\n", "", 1),
-		"cron with replicas": strings.Replace(cronFile, "{ cpu: 100m, memory: 256Mi }",
+		"neither services nor jobs": "version: 1\npartial: api\n",
+		"job without schedule":      strings.Replace(jobFile, "    schedule: \"0 3 * * *\"\n", "", 1),
+		"job with replicas": strings.Replace(jobFile, "{ cpu: 100m, memory: 256Mi }",
 			"{ cpu: 100m, memory: 256Mi, replicas: { min: 1, max: 1 } }", 1),
-		"cron with a port": strings.Replace(cronFile, "    regions:", "    port: 8080\n    regions:", 1),
+		"job with a port": strings.Replace(jobFile, "    regions:", "    port: 8080\n    regions:", 1),
 	}
 	for name, file := range files {
 		t.Run(name, func(t *testing.T) {

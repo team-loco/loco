@@ -27,13 +27,13 @@ describe("secretHint", () => {
 		resourceSlug: "web",
 		resourceType: ResourceType.SERVICE,
 	});
-	const cron = create(SecretUserSchema, {
+	const job = create(SecretUserSchema, {
 		resourceSlug: "nightly-backup",
-		resourceType: ResourceType.CRON,
+		resourceType: ResourceType.JOB,
 	});
-	const secondCron = create(SecretUserSchema, {
+	const secondJob = create(SecretUserSchema, {
 		resourceSlug: "cleanup",
-		resourceType: ResourceType.CRON,
+		resourceType: ResourceType.JOB,
 	});
 	test("shows the reference for a new secret and who gets an updated value", () => {
 		expect(textOf(secretHint("", [], false))).toBe("Refer to it from a resource’s variables as ${{ secrets.NAME }}.");
@@ -47,16 +47,16 @@ describe("secretHint", () => {
 		const user = create(SecretUserSchema, { resourceSlug: "api" });
 		expect(textOf(secretHint("API_KEY", [user], true))).toBe("api gets the new value on its next deploy or restart.");
 	});
-	test("explains cron-only updates", () => {
-		expect(textOf(secretHint("API_KEY", [cron], true))).toBe(
+	test("explains job-only updates", () => {
+		expect(textOf(secretHint("API_KEY", [job], true))).toBe(
 			"nightly-backup gets the new value on its next run after a deploy, settings change, Run now, pause or resume.",
 		);
-		expect(textOf(secretHint("API_KEY", [cron, secondCron], true))).toBe(
+		expect(textOf(secretHint("API_KEY", [job, secondJob], true))).toBe(
 			"nightly-backup and cleanup get the new value on their next run after a deploy, settings change, Run now, pause or resume.",
 		);
 	});
-	test("names services and cron jobs with their applicable actions", () => {
-		expect(textOf(secretHint("API_KEY", [api, cron], true))).toBe(
+	test("names services and jobs with their applicable actions", () => {
+		expect(textOf(secretHint("API_KEY", [api, job], true))).toBe(
 			"api gets the new value on its next deploy or restart. nightly-backup gets the new value on its next run after a deploy, settings change, Run now, pause or resume.",
 		);
 	});

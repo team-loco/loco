@@ -208,24 +208,24 @@ func (s *ResourceServer) CreateResource(
 	return &resourcev1.CreateResourceResponse{ResourceId: resourceID.String()}, nil
 }
 
-// newResourceSpec checks the configuration a new service or cron job starts with and encodes it.
+// newResourceSpec checks the configuration a new service or job starts with and encodes it.
 func (s *ResourceServer) newResourceSpec(req *resourcev1.CreateResourceRequest) (genDb.ResourceType, []byte, error) {
 	switch {
 	case req.GetType() == resourcev1.ResourceType_RESOURCE_TYPE_SERVICE && req.GetSpec().GetService() != nil:
-	case req.GetType() == resourcev1.ResourceType_RESOURCE_TYPE_CRON && req.GetSpec().GetCron() != nil:
+	case req.GetType() == resourcev1.ResourceType_RESOURCE_TYPE_JOB && req.GetSpec().GetJob() != nil:
 	default:
 		return "", nil, connect.NewError(connect.CodeInvalidArgument, publicInvalidRequest).
 			WithCause(errSpecTypeMismatch)
 	}
-	if cron := req.GetSpec().GetCron(); cron != nil {
-		if err := validateCronSpec(cron, s.defaults); err != nil {
+	if job := req.GetSpec().GetJob(); job != nil {
+		if err := validateJobSpec(job, s.defaults); err != nil {
 			return "", nil, err
 		}
-		specJSON, err := protojson.Marshal(cron)
+		specJSON, err := protojson.Marshal(job)
 		if err != nil {
 			return "", nil, fmt.Errorf("marshal resource spec: %w", err)
 		}
-		return genDb.ResourceTypeCron, specJSON, nil
+		return genDb.ResourceTypeJob, specJSON, nil
 	}
 	for _, target := range req.GetSpec().GetService().GetRegions() {
 		size := s.defaults.Fill(target, nil)
@@ -433,12 +433,12 @@ func (s *ResourceServer) UpdateResource(
 		}
 		changes := resourceChanges(resource, updateParams)
 		actionID := uuid.Must(uuid.NewV7())
-		if req.GetCron() != nil {
-			cronChanges, updateErr := s.updateCronSettings(ctx, qtx, resource, environmentID, req, actionID)
+		if req.GetJob() != nil {
+			jobChanges, updateErr := s.updateJobSettings(ctx, qtx, resource, environmentID, req, actionID)
 			if updateErr != nil {
 				return updateErr
 			}
-			maps.Copy(changes, cronChanges)
+			maps.Copy(changes, jobChanges)
 		}
 		if req.GetRegions() != nil {
 			regionChanges, updateErr := s.updateRegions(ctx, qtx, resource, req)
@@ -448,8 +448,8 @@ func (s *ResourceServer) UpdateResource(
 			maps.Copy(changes, regionChanges)
 		}
 		if policy := req.GetFailurePolicy(); policy != nil {
-			if resource.Type == genDb.ResourceTypeCron {
-				return errCronFailurePolicy
+			if resource.Type == genDb.ResourceTypeJob {
+				return errJobFailurePolicy
 			}
 			if resource.Type != genDb.ResourceTypeService {
 				return errOnlyServiceResources
@@ -548,7 +548,7 @@ func lockResourceUpdate(
 	req *resourcev1.UpdateResourceRequest,
 	metadataChanged bool,
 ) (uuid.UUID, error) {
-	changesPlacements := req.GetRegions() != nil || req.GetCron() != nil
+	changesPlacements := req.GetRegions() != nil || req.GetJob() != nil
 	if changesPlacements {
 		if err := ensureOrganizationActive(ctx, qtx, resourceID); err != nil {
 			return uuid.Nil, err
@@ -776,8 +776,8 @@ func (s *ResourceServer) ScaleResource(
 		if getErr != nil {
 			return fmt.Errorf("read resource before scaling: %w", getErr)
 		}
-		if currentResource.Type == genDb.ResourceTypeCron {
-			return s.scaleCronDeployments(ctx, qtx, currentResource, env.ID, req)
+		if currentResource.Type == genDb.ResourceTypeJob {
+			return s.scaleJobDeployments(ctx, qtx, currentResource, env.ID, req)
 		}
 		return s.scaleCurrentDeployments(ctx, qtx, currentResource, env.ID, req)
 	})
@@ -892,16 +892,16 @@ func (s *ResourceServer) scaleCurrentDeployments(
 }
 
 // regionRedeploy is a copy of the deployment live in some regions with a new spec: a service's,
-// or a cron job's in cron.
+// or a job's in job.
 type regionRedeploy struct {
 	source  []liveDeployment
 	service *deploymentv1.ServiceDeploymentSpec
-	cron    *deploymentv1.CronDeploymentSpec
+	job     *deploymentv1.JobDeploymentSpec
 }
 
 func (r regionRedeploy) platform() string {
-	if r.cron != nil {
-		return r.cron.GetPlatform()
+	if r.job != nil {
+		return r.job.GetPlatform()
 	}
 	return r.service.GetPlatform()
 }
@@ -1020,7 +1020,7 @@ func (s *ResourceServer) redeployRegions(
 				SourceDeploymentID: &source.ID,
 			},
 			service:  plan.service,
-			cron:     plan.cron,
+			job:      plan.job,
 			resolved: storedResolution(source.Deployment),
 			targets:  targets,
 			render:   render.payload,
@@ -1224,7 +1224,7 @@ func (s *ResourceServer) ListResourceOutputs(
 	}
 	resources := make([]*resourcev1.ResourceOutputs, 0, len(targets))
 	for _, target := range targets {
-		if target.resourceType == genDb.ResourceTypeCron {
+		if target.resourceType == genDb.ResourceTypeJob {
 			continue
 		}
 		outputs := []*resourcev1.ResourceOutput{}

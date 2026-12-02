@@ -126,10 +126,10 @@ export function newResourcePath(
 	return `${resourcesPath(orgId, workspaceId)}${serializeNewResource(new URLSearchParams(params), { [NEW_RESOURCE_PARAM]: "1" })}`;
 }
 
-export const NEW_CRON = "cron";
+export const NEW_JOB = "job";
 
-export function newCronPath(orgId: string, workspaceId: string, params: string | Record<string, string> = {}): string {
-	return `${resourcesPath(orgId, workspaceId)}${serializeNewResource(new URLSearchParams(params), { [NEW_RESOURCE_PARAM]: NEW_CRON })}`;
+export function newJobPath(orgId: string, workspaceId: string, params: string | Record<string, string> = {}): string {
+	return `${resourcesPath(orgId, workspaceId)}${serializeNewResource(new URLSearchParams(params), { [NEW_RESOURCE_PARAM]: NEW_JOB })}`;
 }
 
 export function draftSearch(search: string | URLSearchParams, draftId: string): string {

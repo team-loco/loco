@@ -18,13 +18,13 @@ import (
 )
 
 // MissedReport describes the missed ticks a cron placement holds, or nil when it holds none.
-func MissedReport(placementID string, status *locoControllerV1.CronStatus) *agentv1.CronMissedReport {
+func MissedReport(placementID string, status *locoControllerV1.CronStatus) *agentv1.JobMissedReport {
 	if status == nil || len(status.Missed) == 0 {
 		return nil
 	}
-	report := &agentv1.CronMissedReport{PlacementId: placementID}
+	report := &agentv1.JobMissedReport{PlacementId: placementID}
 	for _, missed := range status.Missed {
-		report.Ticks = append(report.Ticks, &agentv1.CronMissedTick{
+		report.Ticks = append(report.Ticks, &agentv1.JobMissedTick{
 			ScheduledAt:      timestamppb.New(missed.At.Time),
 			Reason:           missedReason(missed.Reason),
 			BlockedByJobName: missed.BlockedBy,
@@ -34,7 +34,7 @@ func MissedReport(placementID string, status *locoControllerV1.CronStatus) *agen
 }
 
 // AcknowledgeMissed queues saved missed ticks for acknowledgement on the Application.
-func (w *Watcher) AcknowledgeMissed(ack *agentv1.CronMissedAck) {
+func (w *Watcher) AcknowledgeMissed(ack *agentv1.JobMissedAck) {
 	w.mu.Lock()
 	for _, tick := range ack.GetTicks() {
 		at := tick.GetScheduledAt().AsTime()
@@ -94,17 +94,17 @@ func (w *Watcher) acknowledgeSaved(ctx context.Context, placementID string, thro
 	})
 }
 
-func missedReason(reason locoControllerV1.CronMissedReason) deploymentv1.CronMissedReason {
+func missedReason(reason locoControllerV1.CronMissedReason) deploymentv1.JobMissedReason {
 	switch reason {
 	case locoControllerV1.CronMissedClusterDown:
-		return deploymentv1.CronMissedReason_CRON_MISSED_REASON_CLUSTER_DOWN
+		return deploymentv1.JobMissedReason_JOB_MISSED_REASON_CLUSTER_DOWN
 	case locoControllerV1.CronMissedStillRunning:
-		return deploymentv1.CronMissedReason_CRON_MISSED_REASON_STILL_RUNNING
+		return deploymentv1.JobMissedReason_JOB_MISSED_REASON_STILL_RUNNING
 	case locoControllerV1.CronMissedBacklog:
-		return deploymentv1.CronMissedReason_CRON_MISSED_REASON_BACKLOG
+		return deploymentv1.JobMissedReason_JOB_MISSED_REASON_BACKLOG
 	case locoControllerV1.CronMissedScheduleChanged:
-		return deploymentv1.CronMissedReason_CRON_MISSED_REASON_SCHEDULE_CHANGED
+		return deploymentv1.JobMissedReason_JOB_MISSED_REASON_SCHEDULE_CHANGED
 	default:
-		return deploymentv1.CronMissedReason_CRON_MISSED_REASON_UNSPECIFIED
+		return deploymentv1.JobMissedReason_JOB_MISSED_REASON_UNSPECIFIED
 	}
 }

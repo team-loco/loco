@@ -843,7 +843,7 @@ func TestDeletionAcknowledgementClearsTheOldPlacementsRuntimeFacts(t *testing.T)
 	deleted := f.placement(t, f.clusterID)
 	const oldFacts = `UPDATE placements SET region_transition_to='RESOURCE_STATUS_UNAVAILABLE',
  region_transition_at=NOW(),status_updated_at=NOW(),problem_reason='old failure',restarted_at=NOW(),
- cron_next_run_at=NOW(),cron_held_deployment_ids=ARRAY[$2::uuid] WHERE id=$1`
+ job_next_run_at=NOW(),job_held_deployment_ids=ARRAY[$2::uuid] WHERE id=$1`
 	if _, err = f.pool.Exec(t.Context(), oldFacts, deleted.ID, first.GetDeploymentId()); err != nil {
 		t.Fatal(err)
 	}
@@ -857,11 +857,11 @@ func TestDeletionAcknowledgementClearsTheOldPlacementsRuntimeFacts(t *testing.T)
 	if retained.RegionTransitionAt != nil || retained.StatusUpdatedAt != nil {
 		t.Fatalf("old transition times retained: %+v", retained)
 	}
-	if retained.RestartedAt != nil || retained.CronNextRunAt != nil {
+	if retained.RestartedAt != nil || retained.JobNextRunAt != nil {
 		t.Fatalf("old runtime times retained: %+v", retained)
 	}
-	if len(retained.CronHeldDeploymentIds) != 0 {
-		t.Fatalf("old cron references retained: %v", retained.CronHeldDeploymentIds)
+	if len(retained.JobHeldDeploymentIds) != 0 {
+		t.Fatalf("old job references retained: %v", retained.JobHeldDeploymentIds)
 	}
 	f.succeed(t, buildID)
 	payload, err := decodePlacement(f.placement(t, f.clusterID))

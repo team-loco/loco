@@ -1,11 +1,11 @@
 import type { ColumnSort, ColumnVisibilityState } from "@tanstack/react-table";
 import { createParser, parseAsNumberLiteral, parseAsString, parseAsStringLiteral } from "nuqs";
-import type { CronDeploymentSpec, Deployment, ServiceDeploymentSpec } from "@gen/loco/deployment/v1/deployment_pb";
+import type { JobDeploymentSpec, Deployment, ServiceDeploymentSpec } from "@gen/loco/deployment/v1/deployment_pb";
 import type { Environment } from "@gen/loco/environment/v1/environment_pb";
 import { ResourceStatus, ResourceType, type RegionInfo, type Resource } from "@gen/loco/resource/v1/resource_pb";
 
-import { cronSchedule } from "@/lib/cron";
-import { deploymentImage, getCronSpec, getServiceSpec, regionTarget } from "@/lib/deployment-utils";
+import { jobSchedule } from "@/lib/job";
+import { deploymentImage, getJobSpec, getServiceSpec, regionTarget } from "@/lib/deployment-utils";
 import { draftRegions, draftSizing, type Draft, type ServiceSizing } from "@/lib/drafts";
 import { imageName, imageVersion } from "@/lib/image";
 import { parseCpuMilli, parseMemMi } from "@/lib/quantity";
@@ -49,8 +49,8 @@ export interface EnvCell {
 	regions: string[];
 	note: string;
 	deployedMs: number;
-	spec: ServiceDeploymentSpec | CronDeploymentSpec | undefined;
-	/** The schedule in words for a cron job, "—" before it has one; undefined for a service. */
+	spec: ServiceDeploymentSpec | JobDeploymentSpec | undefined;
+	/** The schedule in words for a job, "—" before it has one; undefined for a service. */
 	schedule: string | undefined;
 }
 
@@ -102,8 +102,8 @@ function envCell(resource: Resource, environment: Environment, deployments: Depl
 		regions: status.regions.map((r) => r.region),
 		note: status.regions.find((r) => (r.message ?? "") !== "")?.message ?? "",
 		deployedMs: active === undefined ? 0 : (readyMs(active) ?? 0),
-		spec: active === undefined ? undefined : (getServiceSpec(active) ?? getCronSpec(active)),
-		schedule: resource.type === ResourceType.CRON ? cronSchedule(resource, environment.id, active) || "—" : undefined,
+		spec: active === undefined ? undefined : (getServiceSpec(active) ?? getJobSpec(active)),
+		schedule: resource.type === ResourceType.JOB ? jobSchedule(resource, environment.id, active) || "—" : undefined,
 	};
 }
 
@@ -115,7 +115,7 @@ function resourceSizing(resource: Resource, cells: Map<string, EnvCell>, environ
 	const sizes = ids.map((id) => {
 		const spec = resourceConfiguration(resource, id)?.spec?.spec;
 		const region = configuredRegions(resource, id)[0];
-		const configured = spec?.case === "service" || spec?.case === "cron" ? spec.value.regions : undefined;
+		const configured = spec?.case === "service" || spec?.case === "job" ? spec.value.regions : undefined;
 		const target = region === undefined ? undefined : configured?.[region];
 		const runningSpec = cells.get(id)?.spec;
 		const firstRunning = Object.keys(runningSpec?.regions ?? {}).toSorted()[0];
@@ -223,7 +223,7 @@ export const FILTER_URL_KEYS = { query: "q" };
 
 export const TYPE_FILTERS: { value: string; type: ResourceType; label: string }[] = [
 	{ value: "service", type: ResourceType.SERVICE, label: "Service" },
-	{ value: "cron", type: ResourceType.CRON, label: "Cron job" },
+	{ value: "job", type: ResourceType.JOB, label: "Job" },
 	{ value: "database", type: ResourceType.DATABASE, label: "Database" },
 	{ value: "cache", type: ResourceType.CACHE, label: "Cache" },
 	{ value: "queue", type: ResourceType.QUEUE, label: "Queue" },

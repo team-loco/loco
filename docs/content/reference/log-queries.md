@@ -25,7 +25,7 @@ A word, such as `timeout`, matches lines whose message contains it. A quoted phr
 | `@trace` | The OpenTelemetry trace ID, ignoring case. |
 | `@replica` | The pod name, such as `web-7c41e9-x2kd9`. |
 | `@build` | The build ID of a build log. |
-| `@run` | The ID of a cron job's run: the lines of every attempt of that run. Takes the whole ID, as `loco resource runs` prints it. |
+| `@run` | The ID of a job's run: the lines of every attempt of that run. Takes the whole ID, as `loco resource runs` prints it. |
 | `@region` | The region the line was recorded in, ignoring case. |
 | any other key | The log attribute of that name, or the resource attribute when the line has no such log attribute. |
 

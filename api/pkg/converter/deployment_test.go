@@ -186,22 +186,22 @@ func TestRedeployingASnapshotWithoutObservabilityInheritsTheResource(t *testing.
 		t.Fatalf("service redeploy observability = %v, want inject_otel false and trace_sampling 25", got)
 	}
 
-	cronSnapshot, err := DeserializeDeploymentSpec([]byte(`{}`), genDb.ResourceTypeCron)
+	jobSnapshot, err := DeserializeDeploymentSpec([]byte(`{}`), genDb.ResourceTypeJob)
 	if err != nil {
-		t.Fatalf("DeserializeDeploymentSpec cron: %v", err)
+		t.Fatalf("DeserializeDeploymentSpec job: %v", err)
 	}
-	cron := &resourcev1.CronSpec{
+	job := &resourcev1.JobSpec{
 		Regions:       map[string]*resourcev1.RegionTarget{testRegion: {Enabled: true}},
 		Observability: resource.GetObservability(),
 	}
-	mergedCron, err := MergeCronDeploymentSpec(
-		cron, cronSnapshot.GetCron(), []string{testRegion}, servicedefaults.Defaults{CPU: testCPU, Memory: testMemory},
+	mergedJob, err := MergeJobDeploymentSpec(
+		job, jobSnapshot.GetJob(), []string{testRegion}, servicedefaults.Defaults{CPU: testCPU, Memory: testMemory},
 	)
 	if err != nil {
-		t.Fatalf("MergeCronDeploymentSpec: %v", err)
+		t.Fatalf("MergeJobDeploymentSpec: %v", err)
 	}
-	got = mergedCron.GetObservability()
+	got = mergedJob.GetObservability()
 	if got.GetInjectOtel() || got.GetTraceSampling() != 25 {
-		t.Fatalf("cron redeploy observability = %v, want inject_otel false and trace_sampling 25", got)
+		t.Fatalf("job redeploy observability = %v, want inject_otel false and trace_sampling 25", got)
 	}
 }

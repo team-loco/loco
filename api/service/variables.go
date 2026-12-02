@@ -116,7 +116,7 @@ func loadVariableReferences(
 	resources := make(map[string]varref.Target, len(targets))
 	ids := make(map[string]uuid.UUID, len(targets))
 	for _, target := range targets {
-		if target.resourceType == genDb.ResourceTypeCron {
+		if target.resourceType == genDb.ResourceTypeJob {
 			continue
 		}
 		resources[target.slug] = target.target
@@ -148,16 +148,16 @@ func withPlainEnv(spec *deploymentv1.DeploymentSpec, env map[string]string) *dep
 	if service := clone.GetService(); service != nil {
 		service.Env = env
 	}
-	if cron := clone.GetCron(); cron != nil {
-		cron.Env = env
+	if job := clone.GetJob(); job != nil {
+		job.Env = env
 	}
 	return clone
 }
 
 // deploymentEnv is the variables a deployment of any resource type runs with, as written.
 func deploymentEnv(spec *deploymentv1.DeploymentSpec) map[string]string {
-	if cron := spec.GetCron(); cron != nil {
-		return cron.GetEnv()
+	if job := spec.GetJob(); job != nil {
+		return job.GetEnv()
 	}
 	return spec.GetService().GetEnv()
 }

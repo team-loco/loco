@@ -91,10 +91,10 @@ const AUDIT_TYPES: Record<string, AuditType> = {
 	},
 	"webhook.deleted": { label: "Removed a webhook", category: "workspaces" },
 	"resource.transferred": { label: "Moved a resource to another partial", category: "deploys" },
-	"resource.run_triggered": { label: "Ran a cron job now", category: "deploys" },
-	"resource.paused": { label: "Paused a cron job", category: "deploys" },
-	"resource.resumed": { label: "Resumed a cron job", category: "deploys" },
-	"cron_run.cancel_requested": { label: "Canceled a cron run", category: "deploys" },
+	"resource.run_triggered": { label: "Ran a job now", category: "deploys" },
+	"resource.paused": { label: "Paused a job", category: "deploys" },
+	"resource.resumed": { label: "Resumed a job", category: "deploys" },
+	"job_run.cancel_requested": { label: "Canceled a job run", category: "deploys" },
 	"deployment.requested": { label: "Deployed", category: "deploys" },
 	"deployment.cancel_requested": { label: "Canceled a deployment", category: "deploys" },
 	"build.requested": { label: "Requested a build", category: "deploys" },
@@ -102,7 +102,7 @@ const AUDIT_TYPES: Record<string, AuditType> = {
 	"build_image.deleted": { label: "Deleted an expired build image", category: "deploys" },
 	"build_history.pruned": { label: "Pruned build history", category: "deploys" },
 	"deployment_history.pruned": { label: "Pruned deployment history", category: "deploys" },
-	"cron_run_history.pruned": { label: "Pruned cron run history", category: "deploys" },
+	"job_run_history.pruned": { label: "Pruned job run history", category: "deploys" },
 	"webhook_delivery.redelivered": { label: "Redelivered a webhook", category: "workspaces" },
 };
 
@@ -125,8 +125,8 @@ const EVENT_TYPES: Record<string, AuditType> = {
 	"build.succeeded": { label: "Build succeeded", category: "deploys" },
 	"build.failed": { label: "Build failed", category: "deploys" },
 	"build.canceled": { label: "Canceled a build", category: "deploys" },
-	"cron.run.failed": { label: "Cron run failed", category: "deploys" },
-	"cron.run.missed": { label: "Cron run missed", category: "deploys" },
+	"job.run.failed": { label: "Job run failed", category: "deploys" },
+	"job.run.missed": { label: "Job run missed", category: "deploys" },
 };
 
 /** Events of the installation, listed only in the System audit log. */

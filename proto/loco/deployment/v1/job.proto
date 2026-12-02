@@ -1,0 +1,130 @@
+syntax = "proto3";
+
+package loco.deployment.v1;
+
+import "google/protobuf/duration.proto";
+import "google/protobuf/timestamp.proto";
+import "loco/audit/v1/audit.proto";
+
+option go_package = "github.com/team-loco/loco/gen/go/loco/deployment/v1;deploymentv1";
+
+// JobRunOutcome is where a job's run stands. It only moves forward: pending, running, then
+// one terminal outcome, and a step can be skipped.
+enum JobRunOutcome {
+  JOB_RUN_OUTCOME_UNSPECIFIED = 0;
+  // A Run now request waiting for its cluster to start it.
+  JOB_RUN_OUTCOME_PENDING = 1;
+  JOB_RUN_OUTCOME_RUNNING = 2;
+  JOB_RUN_OUTCOME_SUCCEEDED = 3;
+  JOB_RUN_OUTCOME_FAILED = 4;
+  // The run went past the job's timeout, retries included.
+  JOB_RUN_OUTCOME_TIMED_OUT = 5;
+  // Canceled before it started, or stopped by its cluster on a cancel request.
+  JOB_RUN_OUTCOME_CANCELED = 6;
+  // A scheduled time that started no run; missed_reason says why.
+  JOB_RUN_OUTCOME_MISSED = 7;
+}
+
+// JobRunTrigger is what started a run.
+enum JobRunTrigger {
+  JOB_RUN_TRIGGER_UNSPECIFIED = 0;
+  JOB_RUN_TRIGGER_SCHEDULE = 1;
+  // Run now.
+  JOB_RUN_TRIGGER_MANUAL = 2;
+}
+
+// JobMissedReason is why a scheduled time started no run.
+enum JobMissedReason {
+  JOB_MISSED_REASON_UNSPECIFIED = 0;
+  // The cluster or its controller was down past the time a late start allows.
+  JOB_MISSED_REASON_CLUSTER_DOWN = 1;
+  // The previous run had not finished.
+  JOB_MISSED_REASON_STILL_RUNNING = 2;
+  reserved 3;
+  reserved "JOB_MISSED_REASON_PAUSED";
+  // Too many finished runs were waiting for the control plane to save them.
+  JOB_MISSED_REASON_BACKLOG = 4;
+  // A new schedule replaced the one these times belonged to.
+  JOB_MISSED_REASON_SCHEDULE_CHANGED = 5;
+}
+
+// JobRun is one execution of a job in one region: a Kubernetes Job and its attempts.
+message JobRun {
+  string id = 1;
+  string resource_id = 2;
+  string environment_id = 3;
+  // The version the run executes.
+  string deployment_id = 4;
+  string region = 5;
+  JobRunTrigger trigger = 6;
+  // The principal that pressed Run now; unset for scheduled runs.
+  loco.audit.v1.PrincipalSnapshot requested_by = 7;
+  // The tick a scheduled run belongs to, or when Run now was requested.
+  google.protobuf.Timestamp scheduled_at = 8;
+  optional google.protobuf.Timestamp started_at = 9;
+  optional google.protobuf.Timestamp finished_at = 10;
+  JobRunOutcome outcome = 11;
+  // Why the run failed, timed out or was canceled; empty otherwise.
+  string message = 12;
+  // The Kubernetes Job's name, which log queries select the run's pods by; empty while pending.
+  string job_name = 13;
+  // The exit code of the newest attempt that exited.
+  optional int32 exit_code = 14;
+  int32 attempt_count = 15;
+  // GetJobRun fills the attempts, oldest first; list responses leave them empty.
+  repeated JobRunAttempt attempts = 16;
+  // Why the scheduled time started no run; unset for other outcomes.
+  JobMissedReason missed_reason = 17;
+  // The run still going when a still-running missed run was due; empty when unknown or for other reasons.
+  string blocked_by_run_id = 18;
+}
+
+// JobRunAttempt is one pod of a run; a run with retries has several.
+message JobRunAttempt {
+  string pod_name = 1;
+  optional google.protobuf.Timestamp started_at = 2;
+  optional google.protobuf.Timestamp finished_at = 3;
+  // Unset while the pod runs or when it ended without its container exiting.
+  optional int32 exit_code = 4;
+  // The kubelet's termination reason, such as Completed, Error, OOMKilled or DeadlineExceeded.
+  string reason = 5;
+}
+
+// JobRunCounts counts runs by outcome.
+message JobRunCounts {
+  int32 succeeded = 1;
+  // The succeeded runs that took more than one attempt.
+  int32 retried = 2;
+  int32 failed = 3;
+  int32 timed_out = 4;
+  int32 canceled = 5;
+  int32 missed = 6;
+  // Pending and running runs.
+  int32 active = 7;
+}
+
+// JobRunBucket summarizes the runs scheduled in one equal slice of a window.
+message JobRunBucket {
+  // The bucket's position in the window, from 0 to bucket_count - 1.
+  int32 index = 1;
+  JobRunCounts counts = 2;
+  // The longest run, a running run counted until now; zero when no run of the bucket started.
+  google.protobuf.Duration longest_duration = 3;
+  // The run the bucket stands for: failed or timed out first, then succeeded after a retry,
+  // pending or running, missed, canceled and succeeded, the newest on a tie. The bucket's only run
+  // when it holds one.
+  JobRun worst_run = 4;
+  // The median duration of the succeeded, failed and timed-out runs; the longest duration without any.
+  google.protobuf.Duration median_duration = 5;
+}
+
+// JobRunStats summarizes the runs scheduled in a window.
+message JobRunStats {
+  JobRunCounts counts = 1;
+  // The share of succeeded, failed and timed-out runs that succeeded, from 0 to 1; unset without any.
+  optional double success_rate = 2;
+  // The median duration of the succeeded, failed and timed-out runs; zero without any.
+  google.protobuf.Duration median_duration = 3;
+  // The longest succeeded, failed or timed-out run; unset without any.
+  JobRun longest_run = 4;
+}

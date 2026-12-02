@@ -511,7 +511,7 @@ export type PlanOperation = Message<"loco.plan.v1.PlanOperation"> & {
   needsDeploy: boolean;
 
   /**
-   * RESOURCE_TYPE_SERVICE or RESOURCE_TYPE_CRON: the kind of resource the operation acts on.
+   * RESOURCE_TYPE_SERVICE or RESOURCE_TYPE_JOB: the kind of resource the operation acts on.
    *
    * @generated from field: loco.resource.v1.ResourceType type = 6;
    */
@@ -552,7 +552,7 @@ export type PlanOperationJson = {
   needsDeploy?: boolean;
 
   /**
-   * RESOURCE_TYPE_SERVICE or RESOURCE_TYPE_CRON: the kind of resource the operation acts on.
+   * RESOURCE_TYPE_SERVICE or RESOURCE_TYPE_JOB: the kind of resource the operation acts on.
    *
    * @generated from field: loco.resource.v1.ResourceType type = 6;
    */

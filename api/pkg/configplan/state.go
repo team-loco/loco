@@ -59,7 +59,7 @@ type State struct {
 	Env           map[string]string
 	Regions       map[string]Region
 	Deploy        *locofile.Deploy
-	Cron          *Cron
+	Job           *Job
 }
 
 // Health is a service health check with every field set.
@@ -227,14 +227,14 @@ func flatten(state *State) map[string]string {
 	for key, value := range state.Env {
 		fields[pathEnv+"."+key] = value
 	}
-	if state.Cron != nil {
-		flattenCron(state.Cron, fields)
+	if state.Job != nil {
+		flattenJob(state.Job, fields)
 	}
 	for name, region := range state.Regions {
 		prefix := pathRegions + "." + name + "."
 		fields[prefix+"cpu"] = region.CPU
 		fields[prefix+"memory"] = region.Memory
-		if state.Cron != nil {
+		if state.Job != nil {
 			continue
 		}
 		fields[prefix+"replicas.min"] = formatInt(region.MinReplicas)

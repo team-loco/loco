@@ -27,21 +27,21 @@ const ICONS: Record<number, ReactNode> = {
 	[ResourceType.CACHE]: <ZapIcon />,
 	[ResourceType.QUEUE]: <ListOrderedIcon />,
 	[ResourceType.BLOB]: <ArchiveIcon />,
-	[ResourceType.CRON]: <ClockIcon />,
+	[ResourceType.JOB]: <ClockIcon />,
 };
 
 export function NewResourceMenu({
 	serviceHref,
-	cronHref,
+	jobHref,
 	disabled,
 }: {
 	serviceHref: string;
-	cronHref: string;
+	jobHref: string;
 	disabled: boolean;
 }) {
 	const links: Partial<Record<ResourceType, { href: string; label: string }>> = {
 		[ResourceType.SERVICE]: { href: serviceHref, label: "New service" },
-		[ResourceType.CRON]: { href: cronHref, label: "New cron job" },
+		[ResourceType.JOB]: { href: jobHref, label: "New job" },
 	};
 	return (
 		<DropdownMenu>

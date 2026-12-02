@@ -133,12 +133,12 @@ function NameCell({ row }: { row: ListRow }) {
 					render={<Link to={rowPath(row, orgId, workspaceId, search)} />}
 					className="text-[14.5px] font-medium text-foreground"
 				/>
-				{!draft && row.resource.type === ResourceType.CRON && (
+				{!draft && row.resource.type === ResourceType.JOB && (
 					<span
-						data-slot="cron-tag"
+						data-slot="job-tag"
 						className="inline-flex h-[18px] shrink-0 items-center rounded-[4px] px-1.5 text-[11.5px] text-fg2 shadow-[inset_0_0_0_1px_var(--line2)]"
 					>
-						Cron
+						Job
 					</span>
 				)}
 			</div>

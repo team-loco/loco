@@ -27,8 +27,8 @@ var (
 		"--image requires selecting exactly one service; omit the name only for a single-service environment",
 	)
 	errEmptyImage       = errors.New("image reference must not be empty")
-	errServiceNotInFile = errors.New("the file does not run the service or cron job in this environment")
-	errServiceHasImage  = errors.New("the service or cron job runs a public image and is not built")
+	errServiceNotInFile = errors.New("the file does not run the service or job in this environment")
+	errServiceHasImage  = errors.New("the service or job runs a public image and is not built")
 )
 
 type buildTarget struct {
@@ -40,10 +40,10 @@ type buildTarget struct {
 // resolvedFile is what the file runs in one environment.
 type resolvedFile struct {
 	services map[string]locofile.Service
-	crons    map[string]locofile.Cron
+	jobs     map[string]locofile.Job
 }
 
-// source is how a service or cron job gets its image: a public image or a source build.
+// source is how a service or job gets its image: a public image or a source build.
 type source struct {
 	image      string
 	dockerfile string
@@ -51,12 +51,12 @@ type source struct {
 }
 
 func (r resolvedFile) sources() map[string]source {
-	sources := make(map[string]source, len(r.services)+len(r.crons))
+	sources := make(map[string]source, len(r.services)+len(r.jobs))
 	for name, service := range r.services {
 		sources[name] = source{image: service.Image, dockerfile: service.Dockerfile, context: service.Context}
 	}
-	for name, cron := range r.crons {
-		sources[name] = source{image: cron.Image, dockerfile: cron.Dockerfile, context: cron.Context}
+	for name, job := range r.jobs {
+		sources[name] = source{image: job.Image, dockerfile: job.Dockerfile, context: job.Context}
 	}
 	return sources
 }
@@ -86,7 +86,7 @@ that directory, keeps every Dockerfile it builds, and never contains .git, .env 
 files. A new source service is created first so it can be built; every other change of the
 plan is applied with the builds. With --wait, Ctrl-C detaches without canceling builds or deployments.
 Image services are applied without a build. Without service names, every source service the
-file runs in the environment is built. Cron jobs under crons: build and deploy the same way;
+file runs in the environment is built. Jobs under jobs: build and deploy the same way;
 name one like a service.
 
 --image deploys a public image without a source build. With loco.yaml, it overrides
@@ -175,7 +175,7 @@ func runDeploy(cmd *cobra.Command, names []string) error {
 	if err != nil {
 		return err
 	}
-	if err = warnMultiRegionCrons(os.Stderr, file, []string{environment}); err != nil {
+	if err = warnMultiRegionJobs(os.Stderr, file, []string{environment}); err != nil {
 		return err
 	}
 
@@ -254,11 +254,11 @@ func resolveFile(file *locofile.File, filePath, environment string) (resolvedFil
 	if err != nil {
 		return resolvedFile{}, fmt.Errorf("%s does not resolve for environment %s: %w", filePath, environment, err)
 	}
-	crons, err := locofile.ResolveCrons(file, environment)
+	jobs, err := locofile.ResolveJobs(file, environment)
 	if err != nil {
 		return resolvedFile{}, fmt.Errorf("%s does not resolve for environment %s: %w", filePath, environment, err)
 	}
-	return resolvedFile{services: services, crons: crons}, nil
+	return resolvedFile{services: services, jobs: jobs}, nil
 }
 
 func deployTargets(
@@ -405,11 +405,11 @@ func buildServices(
 func writeReachability(w io.Writer, resolved resolvedFile) error {
 	services := resolved.services
 	var b strings.Builder
-	for _, name := range slices.Sorted(maps.Keys(resolved.crons)) {
-		cron := resolved.crons[name]
-		fmt.Fprintf(&b, "%s runs on schedule %q", name, cron.Schedule)
-		if cron.Timezone != "" {
-			fmt.Fprintf(&b, " in %s", cron.Timezone)
+	for _, name := range slices.Sorted(maps.Keys(resolved.jobs)) {
+		job := resolved.jobs[name]
+		fmt.Fprintf(&b, "%s runs on schedule %q", name, job.Schedule)
+		if job.Timezone != "" {
+			fmt.Fprintf(&b, " in %s", job.Timezone)
 		}
 		b.WriteString(".\n")
 	}

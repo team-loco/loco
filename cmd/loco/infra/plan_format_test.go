@@ -35,7 +35,7 @@ func TestFormatPlanGroupsOperationsByKind(t *testing.T) {
 				Kind:        planv1.PlanOperationKind_PLAN_OPERATION_KIND_DELETE,
 				Service:     "worker",
 				Destructive: true,
-				Type:        resourcev1.ResourceType_RESOURCE_TYPE_CRON,
+				Type:        resourcev1.ResourceType_RESOURCE_TYPE_JOB,
 			},
 			{Kind: planv1.PlanOperationKind_PLAN_OPERATION_KIND_IMPORT, Service: "db"},
 			{
@@ -65,13 +65,13 @@ func TestFormatPlanGroupsOperationsByKind(t *testing.T) {
 		"      regions.us-ca-1.cpu: 250m -> 500m",
 		"      env.TRACE: on -> (removed)",
 		"Delete",
-		"  - worker  (cron job, destructive)",
+		"  - worker  (job, destructive)",
 		"Import",
 		"  ← db",
 		"Plan: 1 to create, 1 to update, 1 to delete, 1 to import.",
 		"Destructive operations need --confirm-destructive on apply.",
 		"Import operations need --confirm-import on apply.",
-		"Services and cron jobs marked needs deploy start after loco deploy builds them.",
+		"Services and jobs marked needs deploy start after loco deploy builds them.",
 	}
 	rest := got
 	for _, line := range wantInOrder {

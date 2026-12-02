@@ -189,139 +189,6 @@ func (ns NullCredentialType) Value() (driver.Value, error) {
 	return string(ns.CredentialType), nil
 }
 
-type CronMissedReason string
-
-const (
-	CronMissedReasonClusterDown     CronMissedReason = "cluster_down"
-	CronMissedReasonStillRunning    CronMissedReason = "still_running"
-	CronMissedReasonBacklog         CronMissedReason = "backlog"
-	CronMissedReasonScheduleChanged CronMissedReason = "schedule_changed"
-)
-
-func (e *CronMissedReason) Scan(src interface{}) error {
-	switch s := src.(type) {
-	case []byte:
-		*e = CronMissedReason(s)
-	case string:
-		*e = CronMissedReason(s)
-	default:
-		return fmt.Errorf("unsupported scan type for CronMissedReason: %T", src)
-	}
-	return nil
-}
-
-type NullCronMissedReason struct {
-	CronMissedReason CronMissedReason `json:"cronMissedReason"`
-	Valid            bool             `json:"valid"` // Valid is true if CronMissedReason is not NULL
-}
-
-// Scan implements the Scanner interface.
-func (ns *NullCronMissedReason) Scan(value interface{}) error {
-	if value == nil {
-		ns.CronMissedReason, ns.Valid = "", false
-		return nil
-	}
-	ns.Valid = true
-	return ns.CronMissedReason.Scan(value)
-}
-
-// Value implements the driver Valuer interface.
-func (ns NullCronMissedReason) Value() (driver.Value, error) {
-	if !ns.Valid {
-		return nil, nil
-	}
-	return string(ns.CronMissedReason), nil
-}
-
-type CronRunOutcome string
-
-const (
-	CronRunOutcomePending   CronRunOutcome = "pending"
-	CronRunOutcomeRunning   CronRunOutcome = "running"
-	CronRunOutcomeSucceeded CronRunOutcome = "succeeded"
-	CronRunOutcomeFailed    CronRunOutcome = "failed"
-	CronRunOutcomeTimedOut  CronRunOutcome = "timed_out"
-	CronRunOutcomeCanceled  CronRunOutcome = "canceled"
-	CronRunOutcomeMissed    CronRunOutcome = "missed"
-)
-
-func (e *CronRunOutcome) Scan(src interface{}) error {
-	switch s := src.(type) {
-	case []byte:
-		*e = CronRunOutcome(s)
-	case string:
-		*e = CronRunOutcome(s)
-	default:
-		return fmt.Errorf("unsupported scan type for CronRunOutcome: %T", src)
-	}
-	return nil
-}
-
-type NullCronRunOutcome struct {
-	CronRunOutcome CronRunOutcome `json:"cronRunOutcome"`
-	Valid          bool           `json:"valid"` // Valid is true if CronRunOutcome is not NULL
-}
-
-// Scan implements the Scanner interface.
-func (ns *NullCronRunOutcome) Scan(value interface{}) error {
-	if value == nil {
-		ns.CronRunOutcome, ns.Valid = "", false
-		return nil
-	}
-	ns.Valid = true
-	return ns.CronRunOutcome.Scan(value)
-}
-
-// Value implements the driver Valuer interface.
-func (ns NullCronRunOutcome) Value() (driver.Value, error) {
-	if !ns.Valid {
-		return nil, nil
-	}
-	return string(ns.CronRunOutcome), nil
-}
-
-type CronRunTrigger string
-
-const (
-	CronRunTriggerSchedule CronRunTrigger = "schedule"
-	CronRunTriggerManual   CronRunTrigger = "manual"
-)
-
-func (e *CronRunTrigger) Scan(src interface{}) error {
-	switch s := src.(type) {
-	case []byte:
-		*e = CronRunTrigger(s)
-	case string:
-		*e = CronRunTrigger(s)
-	default:
-		return fmt.Errorf("unsupported scan type for CronRunTrigger: %T", src)
-	}
-	return nil
-}
-
-type NullCronRunTrigger struct {
-	CronRunTrigger CronRunTrigger `json:"cronRunTrigger"`
-	Valid          bool           `json:"valid"` // Valid is true if CronRunTrigger is not NULL
-}
-
-// Scan implements the Scanner interface.
-func (ns *NullCronRunTrigger) Scan(value interface{}) error {
-	if value == nil {
-		ns.CronRunTrigger, ns.Valid = "", false
-		return nil
-	}
-	ns.Valid = true
-	return ns.CronRunTrigger.Scan(value)
-}
-
-// Value implements the driver Valuer interface.
-func (ns NullCronRunTrigger) Value() (driver.Value, error) {
-	if !ns.Valid {
-		return nil, nil
-	}
-	return string(ns.CronRunTrigger), nil
-}
-
 type DeploymentActorType string
 
 const (
@@ -585,6 +452,139 @@ func (ns NullEntityType) Value() (driver.Value, error) {
 	return string(ns.EntityType), nil
 }
 
+type JobMissedReason string
+
+const (
+	JobMissedReasonClusterDown     JobMissedReason = "cluster_down"
+	JobMissedReasonStillRunning    JobMissedReason = "still_running"
+	JobMissedReasonBacklog         JobMissedReason = "backlog"
+	JobMissedReasonScheduleChanged JobMissedReason = "schedule_changed"
+)
+
+func (e *JobMissedReason) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = JobMissedReason(s)
+	case string:
+		*e = JobMissedReason(s)
+	default:
+		return fmt.Errorf("unsupported scan type for JobMissedReason: %T", src)
+	}
+	return nil
+}
+
+type NullJobMissedReason struct {
+	JobMissedReason JobMissedReason `json:"jobMissedReason"`
+	Valid           bool            `json:"valid"` // Valid is true if JobMissedReason is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullJobMissedReason) Scan(value interface{}) error {
+	if value == nil {
+		ns.JobMissedReason, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.JobMissedReason.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullJobMissedReason) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.JobMissedReason), nil
+}
+
+type JobRunOutcome string
+
+const (
+	JobRunOutcomePending   JobRunOutcome = "pending"
+	JobRunOutcomeRunning   JobRunOutcome = "running"
+	JobRunOutcomeSucceeded JobRunOutcome = "succeeded"
+	JobRunOutcomeFailed    JobRunOutcome = "failed"
+	JobRunOutcomeTimedOut  JobRunOutcome = "timed_out"
+	JobRunOutcomeCanceled  JobRunOutcome = "canceled"
+	JobRunOutcomeMissed    JobRunOutcome = "missed"
+)
+
+func (e *JobRunOutcome) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = JobRunOutcome(s)
+	case string:
+		*e = JobRunOutcome(s)
+	default:
+		return fmt.Errorf("unsupported scan type for JobRunOutcome: %T", src)
+	}
+	return nil
+}
+
+type NullJobRunOutcome struct {
+	JobRunOutcome JobRunOutcome `json:"jobRunOutcome"`
+	Valid         bool          `json:"valid"` // Valid is true if JobRunOutcome is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullJobRunOutcome) Scan(value interface{}) error {
+	if value == nil {
+		ns.JobRunOutcome, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.JobRunOutcome.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullJobRunOutcome) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.JobRunOutcome), nil
+}
+
+type JobRunTrigger string
+
+const (
+	JobRunTriggerSchedule JobRunTrigger = "schedule"
+	JobRunTriggerManual   JobRunTrigger = "manual"
+)
+
+func (e *JobRunTrigger) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = JobRunTrigger(s)
+	case string:
+		*e = JobRunTrigger(s)
+	default:
+		return fmt.Errorf("unsupported scan type for JobRunTrigger: %T", src)
+	}
+	return nil
+}
+
+type NullJobRunTrigger struct {
+	JobRunTrigger JobRunTrigger `json:"jobRunTrigger"`
+	Valid         bool          `json:"valid"` // Valid is true if JobRunTrigger is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullJobRunTrigger) Scan(value interface{}) error {
+	if value == nil {
+		ns.JobRunTrigger, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.JobRunTrigger.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullJobRunTrigger) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.JobRunTrigger), nil
+}
+
 type OrgRole string
 
 const (
@@ -771,7 +771,7 @@ const (
 	ResourceTypeCache    ResourceType = "cache"
 	ResourceTypeQueue    ResourceType = "queue"
 	ResourceTypeBlob     ResourceType = "blob"
-	ResourceTypeCron     ResourceType = "cron"
+	ResourceTypeJob      ResourceType = "job"
 )
 
 func (e *ResourceType) Scan(src interface{}) error {
@@ -1130,39 +1130,6 @@ type ClusterHeartbeat struct {
 	HealthMessage          string     `json:"healthMessage"`
 }
 
-type CronRun struct {
-	ID                 uuid.UUID         `json:"id"`
-	ResourceID         uuid.UUID         `json:"resourceId"`
-	EnvironmentID      uuid.UUID         `json:"environmentId"`
-	ClusterID          uuid.UUID         `json:"clusterId"`
-	Region             string            `json:"region"`
-	DeploymentID       *uuid.UUID        `json:"deploymentId"`
-	JobUid             *string           `json:"jobUid"`
-	JobName            string            `json:"jobName"`
-	Trigger            CronRunTrigger    `json:"trigger"`
-	RequestedByAuditID *uuid.UUID        `json:"requestedByAuditId"`
-	CanceledByAuditID  *uuid.UUID        `json:"canceledByAuditId"`
-	ScheduledAt        time.Time         `json:"scheduledAt"`
-	StartedAt          *time.Time        `json:"startedAt"`
-	FinishedAt         *time.Time        `json:"finishedAt"`
-	Outcome            CronRunOutcome    `json:"outcome"`
-	Message            string            `json:"message"`
-	MissedReason       *CronMissedReason `json:"missedReason"`
-	BlockedByRunID     *uuid.UUID        `json:"blockedByRunId"`
-	CreatedAt          time.Time         `json:"createdAt"`
-	UpdatedAt          time.Time         `json:"updatedAt"`
-}
-
-type CronRunAttempt struct {
-	RunID      uuid.UUID  `json:"runId"`
-	PodUid     string     `json:"podUid"`
-	PodName    string     `json:"podName"`
-	StartedAt  *time.Time `json:"startedAt"`
-	FinishedAt *time.Time `json:"finishedAt"`
-	ExitCode   *int32     `json:"exitCode"`
-	Reason     string     `json:"reason"`
-}
-
 type Deployment struct {
 	ID                 uuid.UUID         `json:"id"`
 	ResourceID         uuid.UUID         `json:"resourceId"`
@@ -1334,6 +1301,39 @@ type Invitation struct {
 	RevokedAt *time.Time `json:"revokedAt"`
 }
 
+type JobRun struct {
+	ID                 uuid.UUID        `json:"id"`
+	ResourceID         uuid.UUID        `json:"resourceId"`
+	EnvironmentID      uuid.UUID        `json:"environmentId"`
+	ClusterID          uuid.UUID        `json:"clusterId"`
+	Region             string           `json:"region"`
+	DeploymentID       *uuid.UUID       `json:"deploymentId"`
+	JobUid             *string          `json:"jobUid"`
+	JobName            string           `json:"jobName"`
+	Trigger            JobRunTrigger    `json:"trigger"`
+	RequestedByAuditID *uuid.UUID       `json:"requestedByAuditId"`
+	CanceledByAuditID  *uuid.UUID       `json:"canceledByAuditId"`
+	ScheduledAt        time.Time        `json:"scheduledAt"`
+	StartedAt          *time.Time       `json:"startedAt"`
+	FinishedAt         *time.Time       `json:"finishedAt"`
+	Outcome            JobRunOutcome    `json:"outcome"`
+	Message            string           `json:"message"`
+	MissedReason       *JobMissedReason `json:"missedReason"`
+	BlockedByRunID     *uuid.UUID       `json:"blockedByRunId"`
+	CreatedAt          time.Time        `json:"createdAt"`
+	UpdatedAt          time.Time        `json:"updatedAt"`
+}
+
+type JobRunAttempt struct {
+	RunID      uuid.UUID  `json:"runId"`
+	PodUid     string     `json:"podUid"`
+	PodName    string     `json:"podName"`
+	StartedAt  *time.Time `json:"startedAt"`
+	FinishedAt *time.Time `json:"finishedAt"`
+	ExitCode   *int32     `json:"exitCode"`
+	Reason     string     `json:"reason"`
+}
+
 type LiveRegion struct {
 	DeploymentID    uuid.UUID       `json:"deploymentId"`
 	ResourceID      uuid.UUID       `json:"resourceId"`
@@ -1360,7 +1360,7 @@ type OrgLimitOverride struct {
 	TraceRetentionDays        *int32     `json:"traceRetentionDays"`
 	MetricRetentionDays       *int32     `json:"metricRetentionDays"`
 	ExpiredTokenRetentionDays *int32     `json:"expiredTokenRetentionDays"`
-	CronRunHistory            *int32     `json:"cronRunHistory"`
+	JobRunHistory             *int32     `json:"jobRunHistory"`
 	Reason                    string     `json:"reason"`
 	UpdatedBy                 *uuid.UUID `json:"updatedBy"`
 	UpdatedAt                 time.Time  `json:"updatedAt"`
@@ -1377,41 +1377,41 @@ type Organization struct {
 }
 
 type Placement struct {
-	ID                    uuid.UUID         `json:"id"`
-	ResourceID            uuid.UUID         `json:"resourceId"`
-	ClusterID             uuid.UUID         `json:"clusterId"`
-	Region                string            `json:"region"`
-	DeploymentID          *uuid.UUID        `json:"deploymentId"`
-	PendingDeploymentID   *uuid.UUID        `json:"pendingDeploymentId"`
-	Status                PlacementStatus   `json:"status"`
-	Deployed              bool              `json:"deployed"`
-	PlacedAt              *time.Time        `json:"placedAt"`
-	StartedAt             *time.Time        `json:"startedAt"`
-	CompletedAt           *time.Time        `json:"completedAt"`
-	CapacityHolds         []byte            `json:"capacityHolds"`
-	ReportedDeploymentID  *uuid.UUID        `json:"reportedDeploymentId"`
-	Rollout               []byte            `json:"rollout"`
-	EnvironmentID         uuid.UUID         `json:"environmentId"`
-	SecretEnv             map[string]string `json:"secretEnv"`
-	DesiredRevision       int64             `json:"desiredRevision"`
-	DesiredSpec           []byte            `json:"desiredSpec"`
-	DesiredDeleted        bool              `json:"desiredDeleted"`
-	RestartedAt           *time.Time        `json:"restartedAt"`
-	AppliedRevision       int64             `json:"appliedRevision"`
-	AppliedError          *string           `json:"appliedError"`
-	RetryAfter            *time.Time        `json:"retryAfter"`
-	ApplyAttempts         int32             `json:"applyAttempts"`
-	ApplyFailed           bool              `json:"applyFailed"`
-	ObservedRevision      int64             `json:"observedRevision"`
-	ReadyReplicas         int32             `json:"readyReplicas"`
-	ProblemReason         string            `json:"problemReason"`
-	StatusUpdatedAt       *time.Time        `json:"statusUpdatedAt"`
-	RegionTransitionTo    string            `json:"regionTransitionTo"`
-	RegionTransitionAt    *time.Time        `json:"regionTransitionAt"`
-	CronNextRunAt         *time.Time        `json:"cronNextRunAt"`
-	CronHeldDeploymentIds []uuid.UUID       `json:"cronHeldDeploymentIds"`
-	CreatedAt             time.Time         `json:"createdAt"`
-	UpdatedAt             time.Time         `json:"updatedAt"`
+	ID                   uuid.UUID         `json:"id"`
+	ResourceID           uuid.UUID         `json:"resourceId"`
+	ClusterID            uuid.UUID         `json:"clusterId"`
+	Region               string            `json:"region"`
+	DeploymentID         *uuid.UUID        `json:"deploymentId"`
+	PendingDeploymentID  *uuid.UUID        `json:"pendingDeploymentId"`
+	Status               PlacementStatus   `json:"status"`
+	Deployed             bool              `json:"deployed"`
+	PlacedAt             *time.Time        `json:"placedAt"`
+	StartedAt            *time.Time        `json:"startedAt"`
+	CompletedAt          *time.Time        `json:"completedAt"`
+	CapacityHolds        []byte            `json:"capacityHolds"`
+	ReportedDeploymentID *uuid.UUID        `json:"reportedDeploymentId"`
+	Rollout              []byte            `json:"rollout"`
+	EnvironmentID        uuid.UUID         `json:"environmentId"`
+	SecretEnv            map[string]string `json:"secretEnv"`
+	DesiredRevision      int64             `json:"desiredRevision"`
+	DesiredSpec          []byte            `json:"desiredSpec"`
+	DesiredDeleted       bool              `json:"desiredDeleted"`
+	RestartedAt          *time.Time        `json:"restartedAt"`
+	AppliedRevision      int64             `json:"appliedRevision"`
+	AppliedError         *string           `json:"appliedError"`
+	RetryAfter           *time.Time        `json:"retryAfter"`
+	ApplyAttempts        int32             `json:"applyAttempts"`
+	ApplyFailed          bool              `json:"applyFailed"`
+	ObservedRevision     int64             `json:"observedRevision"`
+	ReadyReplicas        int32             `json:"readyReplicas"`
+	ProblemReason        string            `json:"problemReason"`
+	StatusUpdatedAt      *time.Time        `json:"statusUpdatedAt"`
+	RegionTransitionTo   string            `json:"regionTransitionTo"`
+	RegionTransitionAt   *time.Time        `json:"regionTransitionAt"`
+	JobNextRunAt         *time.Time        `json:"jobNextRunAt"`
+	JobHeldDeploymentIds []uuid.UUID       `json:"jobHeldDeploymentIds"`
+	CreatedAt            time.Time         `json:"createdAt"`
+	UpdatedAt            time.Time         `json:"updatedAt"`
 }
 
 type PlacementObservation struct {
@@ -1489,7 +1489,7 @@ type ResourceEnvironment struct {
 	RestartPolicy        *string    `json:"restartPolicy"`
 	MaxRestarts          *int32     `json:"maxRestarts"`
 	DeployTimeoutSeconds *int32     `json:"deployTimeoutSeconds"`
-	CronPausedAuditID    *uuid.UUID `json:"cronPausedAuditId"`
+	JobPausedAuditID     *uuid.UUID `json:"jobPausedAuditId"`
 	CreatedAt            time.Time  `json:"createdAt"`
 	UpdatedAt            time.Time  `json:"updatedAt"`
 }
@@ -1513,8 +1513,8 @@ type ResourceRegionInput struct {
 	Replicas           []byte          `json:"replicas"`
 	LastHeartbeat      *time.Time      `json:"lastHeartbeat"`
 	HealthStatus       *string         `json:"healthStatus"`
-	CronState          string          `json:"cronState"`
-	CronNextRunAt      *time.Time      `json:"cronNextRunAt"`
+	JobState           string          `json:"jobState"`
+	JobNextRunAt       *time.Time      `json:"jobNextRunAt"`
 	UnservedDomains    []string        `json:"unservedDomains"`
 }
 

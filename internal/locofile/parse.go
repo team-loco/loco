@@ -16,7 +16,7 @@ const (
 	keyVersion      = "version"
 	keyPartial      = "partial"
 	keyServices     = "services"
-	keyCrons        = "crons"
+	keyJobs         = "jobs"
 	keyEnvironments = "environments"
 	keyEnabled      = "enabled"
 )
@@ -111,7 +111,7 @@ func rejectReservedKeys(raw map[string]any) error {
 			return &FieldError{Path: key, Err: ErrNotSupportedYet}
 		}
 	}
-	for _, section := range []string{keyServices, keyCrons} {
+	for _, section := range []string{keyServices, keyJobs} {
 		if err := rejectNestedEnvironments(raw, section); err != nil {
 			return err
 		}

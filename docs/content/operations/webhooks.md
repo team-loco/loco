@@ -59,7 +59,7 @@ Operational events:
 | Deployments | `deployment.created`, `deployment.ready`, `deployment.failed`, `deployment.crashed`, `deployment.canceled` |
 | Builds | `build.created`, `build.started`, `build.succeeded`, `build.failed`, `build.canceled` |
 | Clusters | `cluster.silent`, `cluster.recovered`, `cluster.health_changed` |
-| Cron jobs | `cron.run.failed`, `cron.run.missed` |
+| Jobs | `job.run.failed`, `job.run.missed` |
 | Installation alerts | `alert.firing`, `alert.resolved`; install webhooks only, see [installation alerts](alerts.md) |
 
 Audit actions:
@@ -73,14 +73,14 @@ Audit actions:
 | Workspaces | `workspace.created`, `workspace.updated`, `workspace.deleted`, `member.added`, `member.removed` |
 | Environments | `environment.created`, `environment.updated`, `environment.deleted` |
 | Resources | `resource.created`, `resource.updated`, `resource.delete_requested`, `resource.scaled`, `resource.restarted`, `resource.transferred`, `resource.run_triggered`, `resource.paused`, `resource.resumed` |
-| Cron runs | `cron_run.cancel_requested` |
+| Job runs | `job_run.cancel_requested` |
 | Domains | `domain.created`, `domain.updated`, `domain.deleted` |
 | Secrets | `secret.set`, `secret.deleted`, `secret_key.rewrapped` |
 | Tokens | `token.created`, `token.revoked` |
 | Webhooks | `webhook.created`, `webhook.updated`, `webhook.deleted`, `webhook.secret_rotated`, `webhook.test`, `webhook_delivery.redelivered` |
 | Builds and deployments | `build.requested`, `build.cancel_requested`, `deployment.requested`, `deployment.cancel_requested`, `deployment.deleted` |
 | Clusters | `cluster.registered`, `cluster.created`, `cluster.join_token_issued`, `cluster.paused`, `cluster.resumed`, `cluster.removed`, `cluster.restored` |
-| Loco itself | `build_image.deleted`, `build_history.pruned`, `deployment_history.pruned`, `cron_run_history.pruned` |
+| Loco itself | `build_image.deleted`, `build_history.pruned`, `deployment_history.pruned`, `job_run_history.pruned` |
 
 The **Choose events** list on the **Webhooks** page offers the types the dashboard shows.
 
@@ -159,14 +159,14 @@ The enclosing event includes `orgId`, `subject.type` (`invitation`), and `subjec
 
 `deployment.canceled` records a deployment that ended `canceled`, once. Its `subject.id` is the deployment ID and `data.deploymentId` repeats it. When a user or API token canceled it, the `deployment.cancel_requested` audit record names that caller, `data.regionsReverted` and `data.regionsKept` list the regions that went back to the previous deployment and the regions that kept this one, and `data.rollbackDeploymentIds` lists the rollback deployments queued for the kept regions. When a newer deployment replaced it, that audit record's principal is `system` and `data.supersededBy` is the newer deployment's ID.
 
-## Cron job events
+## Job events
 
-`cron.run.failed` records a cron job's run that ended failed or timed out, once per run. Its `subject.type` is `cron_run` with the run ID as `subject.id`, its `reason` is `failed` or `timed_out`, and its `producer` is the agent of the cluster that ran it. `cron.run.missed` records scheduled times in one region that started no run, once for each reason in a report from the cluster, covering the times that report adds; its `subject` is the resource and its `reason` is `cluster_down`, `still_running`, `backlog` or `schedule_changed`. A paused cron job records none. It covers only the missed times a report adds, so after an outage longer than the cron run history limit it reports only the newest ones.
+`job.run.failed` records a job's run that ended failed or timed out, once per run. Its `subject.type` is `job_run` with the run ID as `subject.id`, its `reason` is `failed` or `timed_out`, and its `producer` is the agent of the cluster that ran it. `job.run.missed` records scheduled times in one region that started no run, once for each reason in a report from the cluster, covering the times that report adds; its `subject` is the resource and its `reason` is `cluster_down`, `still_running`, `backlog` or `schedule_changed`. A paused job records none. It covers only the missed times a report adds, so after an outage longer than the job run history limit it reports only the newest ones.
 
 | Event | Extra `data` fields |
 | --- | --- |
-| `cron.run.failed` | `runId`, `region`, `outcome`, `scheduledAt`, `message` |
-| `cron.run.missed` | `region`, `from` and `to` (the first and last missed time the report adds, RFC3339), `count` |
+| `job.run.failed` | `runId`, `region`, `outcome`, `scheduledAt`, `message` |
+| `job.run.missed` | `region`, `from` and `to` (the first and last missed time the report adds, RFC3339), `count` |
 
 ## User deletion
 

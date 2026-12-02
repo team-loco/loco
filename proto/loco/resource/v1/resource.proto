@@ -6,8 +6,8 @@ import "buf/validate/validate.proto";
 import "google/protobuf/timestamp.proto";
 import "loco/audit/v1/audit.proto";
 import "loco/capacity/v1/capacity.proto";
-import "loco/deployment/v1/cron.proto";
 import "loco/deployment/v1/deployment.proto";
+import "loco/deployment/v1/job.proto";
 import "loco/domain/v1/domain.proto";
 
 option go_package = "github.com/team-loco/loco/gen/go/loco/resource/v1;resourcev1";
@@ -24,7 +24,7 @@ enum ResourceType {
   RESOURCE_TYPE_QUEUE = 5;
   RESOURCE_TYPE_BLOB = 6;
   // A job that runs on a schedule and exits.
-  RESOURCE_TYPE_CRON = 7;
+  RESOURCE_TYPE_JOB = 7;
 }
 
 // ResourceStatus is whether a resource is serving, derived from the replicas its clusters report ready.
@@ -32,7 +32,7 @@ enum ResourceType {
 // regions are not ready. UNAVAILABLE: no replica is ready. DEPLOYING: a first rollout has no ready
 // replica yet.
 // UNKNOWN: the cluster running it stopped reporting, so its last report cannot be trusted.
-// A cron job's status reads its runs instead of replicas: HEALTHY when its newest finished run in
+// A job's status reads its runs instead of replicas: HEALTHY when its newest finished run in
 // the region succeeded or none has finished yet, DEGRADED when that run failed or timed out,
 // PAUSED while paused, DEPLOYING until the cluster accepted its first version, UNKNOWN as above.
 enum ResourceStatus {
@@ -85,27 +85,27 @@ service ResourceService {
   // TransferPartial moves a resource to another partial.
   rpc TransferPartial(TransferPartialRequest) returns (TransferPartialResponse);
 
-  // Cron job operations
-  // ListCronRuns lists a cron job's runs in one environment, newest scheduled first.
-  rpc ListCronRuns(ListCronRunsRequest) returns (ListCronRunsResponse);
-  // GetCronRun returns one run with its attempts.
-  rpc GetCronRun(GetCronRunRequest) returns (GetCronRunResponse);
-  // TriggerCronRun is Run now: it queues one run in each region the job runs in, or in one
+  // Job operations
+  // ListJobRuns lists a job's runs in one environment, newest scheduled first.
+  rpc ListJobRuns(ListJobRunsRequest) returns (ListJobRunsResponse);
+  // GetJobRun returns one run with its attempts.
+  rpc GetJobRun(GetJobRunRequest) returns (GetJobRunResponse);
+  // TriggerJobRun is Run now: it queues one run in each region the job runs in, or in one
   // region. A region runs one run at a time, so a queued run starts once the active run ends.
   // Refused while ten runs already wait in a region; a paused job runs and stays paused.
-  rpc TriggerCronRun(TriggerCronRunRequest) returns (TriggerCronRunResponse);
-  // CancelCronRun stops a pending or running run. A pending run is canceled at once; a running
+  rpc TriggerJobRun(TriggerJobRunRequest) returns (TriggerJobRunResponse);
+  // CancelJobRun stops a pending or running run. A pending run is canceled at once; a running
   // one goes to its cluster as part of the placement's desired state, and its outcome is CANCELED
   // only if the cluster stopped the Job. A run that finished first keeps its own outcome.
-  rpc CancelCronRun(CancelCronRunRequest) returns (CancelCronRunResponse);
-  // SetCronPaused sets CronSpec.paused of one environment, the field loco.yaml's paused writes, so a
+  rpc CancelJobRun(CancelJobRunRequest) returns (CancelJobRunResponse);
+  // SetJobPaused sets JobSpec.paused of one environment, the field loco.yaml's paused writes, so a
   // later apply of a file without paused: true resumes the job. A paused job starts no scheduled
   // run and records no missed runs; a run already going finishes.
-  rpc SetCronPaused(SetCronPausedRequest) returns (SetCronPausedResponse);
-  // QueryCronActivity summarizes, for each of the cron jobs the caller can read, its runs in one
+  rpc SetJobPaused(SetJobPausedRequest) returns (SetJobPausedResponse);
+  // QueryJobActivity summarizes, for each of the jobs the caller can read, its runs in one
   // environment per equal bucket of a window, with the window's statistics, its last finished run,
   // its next scheduled times and its pause.
-  rpc QueryCronActivity(QueryCronActivityRequest) returns (QueryCronActivityResponse);
+  rpc QueryJobActivity(QueryJobActivityRequest) returns (QueryJobActivityResponse);
 }
 
 // RoutingConfig defines routing configuration for a resource. A service without a port is a
@@ -148,8 +148,8 @@ message ServiceSpec {
   reserved 5;
 }
 
-// CronSpec is the desired runtime configuration of a cron job in one environment.
-message CronSpec {
+// JobSpec is the desired runtime configuration of a job in one environment.
+message JobSpec {
   // key = region name. Each region runs the schedule on its own: a job in two regions runs twice
   // per scheduled time. min_replicas, max_replicas and scalers stay unset.
   map<string, RegionTarget> regions = 1 [(buf.validate.field).map.min_pairs = 1];
@@ -181,7 +181,7 @@ message CronSpec {
 message ResourceSpec {
   oneof spec {
     ServiceSpec service = 1;
-    CronSpec cron = 2;
+    JobSpec job = 2;
   }
 }
 
@@ -257,19 +257,19 @@ message RegionStatus {
   // list responses leave them empty.
   repeated deployment.v1.Replica replicas = 9;
   reserved 11;
-  // Set for a cron job.
-  CronRegionStatus cron = 15;
+  // Set for a job.
+  JobRegionStatus job = 15;
 }
 
-// CronRegionStatus is a cron job's schedule and newest runs in one region.
-message CronRegionStatus {
+// JobRegionStatus is a job's schedule and newest runs in one region.
+message JobRegionStatus {
   // The next scheduled time the cluster reported. A scheduled time can still be missed. Unset
   // while paused or before the cluster accepted the schedule.
   optional google.protobuf.Timestamp next_run_at = 1;
   // The newest run that finished; unset before the first.
-  deployment.v1.CronRun last_finished_run = 2;
+  deployment.v1.JobRun last_finished_run = 2;
   // The run going now; unset when none is.
-  deployment.v1.CronRun active_run = 3;
+  deployment.v1.JobRun active_run = 3;
 }
 
 // --- CRUD ---
@@ -282,14 +282,14 @@ message CreateResourceRequest {
     expression: "!has(this.domain) || this.type == 7 || has(this.spec.service.routing.port)"
   };
   option (buf.validate.message).cel = {
-    id: "create_resource.no_domain_on_cron"
-    message: "cron jobs take no domain: they receive no traffic"
+    id: "create_resource.no_domain_on_job"
+    message: "jobs take no domain: they receive no traffic"
     expression: "!has(this.domain) || this.type != 7"
   };
   option (buf.validate.message).cel = {
     id: "create_resource.spec_matches_type"
-    message: "spec must match type: service for SERVICE, cron for CRON"
-    expression: "this.type == 1 ? has(this.spec.service) : has(this.spec.cron)"
+    message: "spec must match type: service for SERVICE, job for JOB"
+    expression: "this.type == 1 ? has(this.spec.service) : has(this.spec.job)"
   };
 
   string workspace_id = 1 [(buf.validate.field).string.uuid = true];
@@ -473,13 +473,13 @@ message ResourceTypeCount {
 message UpdateResourceRequest {
   option (buf.validate.message).cel = {
     id: "update_resource.configuration_requires_environment"
-    message: "regions, failure_policy and cron require environment_id"
-    expression: "(!has(this.regions) && !has(this.failure_policy) && !has(this.cron)) || this.environment_id != ''"
+    message: "regions, failure_policy and job require environment_id"
+    expression: "(!has(this.regions) && !has(this.failure_policy) && !has(this.job)) || this.environment_id != ''"
   };
   option (buf.validate.message).cel = {
-    id: "update_resource.cron_without_regions"
-    message: "a cron job's regions are part of cron"
-    expression: "!has(this.cron) || !has(this.regions)"
+    id: "update_resource.job_without_regions"
+    message: "a job's regions are part of job"
+    expression: "!has(this.job) || !has(this.regions)"
   };
 
   string resource_id = 1 [(buf.validate.field).string.uuid = true];
@@ -499,11 +499,11 @@ message UpdateResourceRequest {
     (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE,
     (buf.validate.field).string.uuid = true
   ];
-  // cron replaces a cron job's settings in this environment, checked against revision like
+  // job replaces a job's settings in this environment, checked against revision like
   // regions. A region it leaves out or disables stops running the job; a region it adds gets the
   // job on the next deploy; a changed schedule, time zone, timeout, retries or size takes effect
   // at once as a new version of each live one.
-  optional CronSpec cron = 9;
+  optional JobSpec job = 9;
 }
 
 // RegionTargets is one environment's desired region map, keyed by region name.
@@ -761,16 +761,16 @@ message ListResourceAllocationsResponse {
   int64 workspace_build_memory_bytes = 8;
 }
 
-// --- Cron job operations ---
+// --- Job operations ---
 
-// ListCronRunsRequest names the cron job, the environment and the page of its runs to list.
-message ListCronRunsRequest {
+// ListJobRunsRequest names the job, the environment and the page of its runs to list.
+message ListJobRunsRequest {
   string resource_id = 1 [(buf.validate.field).string.uuid = true];
   string environment_id = 2 [(buf.validate.field).string.uuid = true];
   // Only runs in this region; empty lists every region.
   string region = 3 [(buf.validate.field).string.max_len = 63];
   // Only runs with these outcomes; empty lists every outcome.
-  repeated deployment.v1.CronRunOutcome outcomes = 4 [(buf.validate.field).repeated = {
+  repeated deployment.v1.JobRunOutcome outcomes = 4 [(buf.validate.field).repeated = {
     unique: true
     items: {
       enum: {
@@ -787,62 +787,62 @@ message ListCronRunsRequest {
   string page_token = 6 [(buf.validate.field).string.max_len = 1024];
 }
 
-// ListCronRunsResponse is one page of runs, newest scheduled first.
-message ListCronRunsResponse {
-  repeated deployment.v1.CronRun runs = 1;
+// ListJobRunsResponse is one page of runs, newest scheduled first.
+message ListJobRunsResponse {
+  repeated deployment.v1.JobRun runs = 1;
   string next_page_token = 2; // empty on the last page
 }
 
-message GetCronRunRequest {
+message GetJobRunRequest {
   string run_id = 1 [(buf.validate.field).string.uuid = true];
 }
 
-message GetCronRunResponse {
-  deployment.v1.CronRun run = 1;
+message GetJobRunResponse {
+  deployment.v1.JobRun run = 1;
 }
 
-// TriggerCronRunRequest asks for one run of the cron job's live version now.
-message TriggerCronRunRequest {
+// TriggerJobRunRequest asks for one run of the job's live version now.
+message TriggerJobRunRequest {
   string resource_id = 1 [(buf.validate.field).string.uuid = true];
   string environment_id = 2 [(buf.validate.field).string.uuid = true];
   // Run only in this region; empty runs in every region the job runs in.
   optional string region = 3 [(buf.validate.field).string.min_len = 1];
 }
 
-// TriggerCronRunResponse lists the queued runs, one per region, ordered by region.
-message TriggerCronRunResponse {
-  repeated deployment.v1.CronRun runs = 1;
+// TriggerJobRunResponse lists the queued runs, one per region, ordered by region.
+message TriggerJobRunResponse {
+  repeated deployment.v1.JobRun runs = 1;
 }
 
-message CancelCronRunRequest {
+message CancelJobRunRequest {
   string run_id = 1 [(buf.validate.field).string.uuid = true];
 }
 
-message CancelCronRunResponse {
-  deployment.v1.CronRun run = 1;
+message CancelJobRunResponse {
+  deployment.v1.JobRun run = 1;
 }
 
-message SetCronPausedRequest {
+message SetJobPausedRequest {
   string resource_id = 1 [(buf.validate.field).string.uuid = true];
   string environment_id = 2 [(buf.validate.field).string.uuid = true];
   bool paused = 3;
 }
 
-message SetCronPausedResponse {}
+message SetJobPausedResponse {}
 
-message QueryCronActivityRequest {
+message QueryJobActivityRequest {
   option (buf.validate.message).cel = {
-    id: "query_cron_activity.window"
+    id: "query_job_activity.window"
     message: "start_time must precede end_time"
     expression: "this.start_time < this.end_time"
   };
   option (buf.validate.message).cel = {
-    id: "query_cron_activity.window_length"
+    id: "query_job_activity.window_length"
     message: "the window spans at most 30 days"
     expression: "this.end_time - this.start_time <= duration('720h')"
   };
   string environment_id = 1 [(buf.validate.field).string.uuid = true];
-  // Cron jobs of the environment's workspace; those the caller cannot read are left out.
+  // Jobs of the environment's workspace; those the caller cannot read are left out.
   repeated string resource_ids = 2 [(buf.validate.field).repeated = {
     min_items: 1
     max_items: 50
@@ -862,29 +862,29 @@ message QueryCronActivityRequest {
   }];
 }
 
-// QueryCronActivityResponse holds one entry per requested cron job the caller can read that is
+// QueryJobActivityResponse holds one entry per requested job the caller can read that is
 // configured in the environment, ordered by resource_id.
-message QueryCronActivityResponse {
-  repeated CronActivity crons = 1;
+message QueryJobActivityResponse {
+  repeated JobActivity jobs = 1;
 }
 
-// CronActivity is one cron job's runs and schedule in the environment.
-message CronActivity {
+// JobActivity is one job's runs and schedule in the environment.
+message JobActivity {
   string resource_id = 1;
   // The nonempty buckets, ordered by index.
-  repeated deployment.v1.CronRunBucket buckets = 2;
-  deployment.v1.CronRunStats stats = 3;
+  repeated deployment.v1.JobRunBucket buckets = 2;
+  deployment.v1.JobRunStats stats = 3;
   // The newest succeeded, failed or timed-out run in any region; unset before the first.
-  deployment.v1.CronRun last_finished_run = 4;
+  deployment.v1.JobRun last_finished_run = 4;
   // The scheduled times after now in the job's time zone: every one in the next 24 hours, and at
   // least the next three, at most 300. Empty while paused or before a version is placed.
   repeated google.protobuf.Timestamp next_runs = 5;
   // Set while the job is paused.
-  CronPause pause = 6;
+  JobPause pause = 6;
 }
 
-// CronPause is who paused a cron job and when; both are unset when the record of the pause is gone.
-message CronPause {
+// JobPause is who paused a job and when; both are unset when the record of the pause is gone.
+message JobPause {
   loco.audit.v1.PrincipalSnapshot paused_by = 1;
   google.protobuf.Timestamp paused_at = 2;
 }

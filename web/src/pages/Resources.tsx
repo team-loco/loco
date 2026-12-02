@@ -18,9 +18,9 @@ import { useNow } from "@/hooks/useNow";
 import { useOrgLimits } from "@/hooks/useOrgLimits";
 import { useWorkspaceResourcesOptions } from "@/hooks/workspace-resources";
 import { limitReason, limitUsage } from "@/lib/limits";
-import { DRAFT_PARAM, NEW_CRON, NEW_RESOURCE_PARAM, newCronPath, newResourcePath } from "@/lib/routes";
+import { DRAFT_PARAM, NEW_JOB, NEW_RESOURCE_PARAM, newJobPath, newResourcePath } from "@/lib/routes";
 import { NewResourceMenu } from "@/pages/resources/NewResourceMenu";
-import { NewCron } from "@/pages/resources/NewCron";
+import { NewJob } from "@/pages/resources/NewJob";
 import { DraftSheet, NewService } from "@/pages/resources/NewService";
 import { EmptyWorkspace } from "@/pages/dashboard/EmptyWorkspace";
 import { ResourceTable } from "@/pages/resources/ResourceTable";
@@ -75,7 +75,7 @@ export function Resources() {
 	const { [DRAFT_PARAM]: draftId } = params;
 	const envParam = active === undefined ? {} : { env: active.slug };
 	const serviceHref = newResourcePath(orgId, workspaceId, envParam);
-	const cronHref = newCronPath(orgId, workspaceId, envParam);
+	const jobHref = newJobPath(orgId, workspaceId, envParam);
 
 	const body = (() => {
 		if (data.error !== null) {
@@ -129,14 +129,14 @@ export function Resources() {
 				actions={
 					<div className="flex items-center gap-2.5">
 						<LimitedAction reason={createBlocked}>
-							<NewResourceMenu serviceHref={serviceHref} cronHref={cronHref} disabled={createBlocked !== null} />
+							<NewResourceMenu serviceHref={serviceHref} jobHref={jobHref} disabled={createBlocked !== null} />
 						</LimitedAction>
 					</div>
 				}
 			/>
 			{body}
-			{params[NEW_RESOURCE_PARAM] === NEW_CRON && (
-				<NewCron
+			{params[NEW_RESOURCE_PARAM] === NEW_JOB && (
+				<NewJob
 					loading={envsLoading}
 					orgId={orgId}
 					workspaceId={workspaceId}
@@ -146,7 +146,7 @@ export function Resources() {
 					}}
 				/>
 			)}
-			{params[NEW_RESOURCE_PARAM] !== null && params[NEW_RESOURCE_PARAM] !== NEW_CRON && (
+			{params[NEW_RESOURCE_PARAM] !== null && params[NEW_RESOURCE_PARAM] !== NEW_JOB && (
 				<NewService
 					loading={envsLoading}
 					orgId={orgId}

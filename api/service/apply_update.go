@@ -41,7 +41,7 @@ func (a *applier) update(ctx context.Context, qtx *genDb.Queries, op configplan.
 	if _, updateErr := qtx.UpsertResourceEnvironment(ctx, specParams); updateErr != nil {
 		return fmt.Errorf("update resource spec: %w", updateErr)
 	}
-	if op.Desired.Cron == nil {
+	if op.Desired.Job == nil {
 		if deployErr := setDeployPolicy(ctx, qtx, res.ID, a.env.ID, op.Desired.Deploy); deployErr != nil {
 			return deployErr
 		}
@@ -78,15 +78,15 @@ func (a *applier) update(ctx context.Context, qtx *genDb.Queries, op configplan.
 		}
 	}
 	if changesPause(op) {
-		return rerenderCronPlacements(ctx, qtx, res, a.env.ID, a.defaults)
+		return rerenderJobPlacements(ctx, qtx, res, a.env.ID, a.defaults)
 	}
 	return nil
 }
 
-// updatedSpecJSON is the environment configuration an update writes: a cron job's as the file
+// updatedSpecJSON is the environment configuration an update writes: a job's as the file
 // declares it, a service's merged with the regions it keeps.
 func (a *applier) updatedSpecJSON(res genDb.Resource, desired configplan.State) ([]byte, error) {
-	if desired.Cron != nil {
+	if desired.Job != nil {
 		return resourceSpecJSON(desired)
 	}
 	current := &resourcev1.ServiceSpec{}
@@ -104,7 +104,7 @@ func (a *applier) updatedSpecJSON(res genDb.Resource, desired configplan.State) 
 	return specJSON, nil
 }
 
-// changesPause reports whether the operation pauses or resumes a cron job, which its placements
+// changesPause reports whether the operation pauses or resumes a job, which its placements
 // carry without a new version.
 func changesPause(op configplan.Operation) bool {
 	return slices.ContainsFunc(

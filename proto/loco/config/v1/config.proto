@@ -37,14 +37,14 @@ message GetConfigResponse {
   string default_region = 13;
   // deployment_mode says who runs this install, from LOCO_DEPLOYMENT_MODE.
   DeploymentMode deployment_mode = 14;
-  DefaultCronConfig cron_defaults = 15;
+  DefaultJobConfig job_defaults = 15;
   // system_retention_days is how many days the installation scope keeps each signal.
   int32 system_retention_days = 16;
 }
 
-// DefaultCronConfig holds the values a cron job runs with when it sets none, and the shortest
+// DefaultJobConfig holds the values a job runs with when it sets none, and the shortest
 // interval its schedule may have.
-message DefaultCronConfig {
+message DefaultJobConfig {
   string cpu = 1; // e.g., "0.25"
   string memory = 2; // e.g., "256Mi"
   int32 timeout_seconds = 3;
@@ -52,7 +52,7 @@ message DefaultCronConfig {
   // A schedule whose scheduled times come closer together than this is refused.
   int32 min_interval_seconds = 5;
   deployment.v1.ObservabilityConfig observability = 6;
-  // The largest timeout_seconds and retries a cron job may set.
+  // The largest timeout_seconds and retries a job may set.
   int32 max_timeout_seconds = 7;
   int32 max_retries = 8;
 }
@@ -108,9 +108,9 @@ message CountLimits {
   int32 expired_token_retention_days = 16;
   // services_per_file is how many services one loco.yaml file may declare.
   int32 services_per_file = 17;
-  // cron_run_history is how many runs a cron job keeps in each environment; older finished runs
+  // job_run_history is how many runs a job keeps in each environment; older finished runs
   // are deleted.
-  int32 cron_run_history = 18;
+  int32 job_run_history = 18;
 }
 
 // SizeLimits are the inclusive bounds a service's CPU, memory and replica counts must

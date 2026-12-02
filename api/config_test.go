@@ -502,8 +502,8 @@ func TestNewAPIConfigReadsServiceDefaults(t *testing.T) {
 	t.Setenv("LOCO_APPLY_RETRY_DELAY", "60")
 	t.Setenv("LOCO_DEFAULT_MAX_RESTARTS", "3")
 	t.Setenv("LOCO_DEFAULT_DEPLOY_TIMEOUT", "120")
-	t.Setenv("LOCO_DEFAULT_CRON_TIMEOUT", "900")
-	t.Setenv("LOCO_CRON_MIN_INTERVAL", "600")
+	t.Setenv("LOCO_DEFAULT_JOB_TIMEOUT", "900")
+	t.Setenv("LOCO_JOB_MIN_INTERVAL", "600")
 	ac := newAPIConfig()
 	want := servicedefaults.Defaults{
 		TargetPlatform:           workloadplatform.AMD64,
@@ -522,8 +522,8 @@ func TestNewAPIConfigReadsServiceDefaults(t *testing.T) {
 		HealthStartupGracePeriod: 15,
 		MaxRestarts:              3,
 		DeployTimeout:            120,
-		CronTimeout:              900,
-		CronMinInterval:          600,
+		JobTimeout:               900,
+		JobMinInterval:           600,
 	}
 	if ac.ServiceDefaults != want {
 		t.Errorf("service defaults = %+v, want %+v", ac.ServiceDefaults, want)

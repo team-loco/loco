@@ -776,7 +776,7 @@
 	}
 }
 
-[data-theme="neobrutal"] :is([data-slot="cron-type"], [data-slot="cron-tag"]) {
+[data-theme="neobrutal"] :is([data-slot="job-type"], [data-slot="job-tag"]) {
 	border: 2px solid var(--ink);
 	border-radius: 4px;
 	background: var(--tint);
@@ -787,14 +787,14 @@
 		color: #000000;
 	}
 }
-.dark[data-theme="neobrutal"] :is([data-slot="cron-type"], [data-slot="cron-tag"]) {
+.dark[data-theme="neobrutal"] :is([data-slot="job-type"], [data-slot="job-tag"]) {
 	color: var(--fg);
 	& svg {
 		color: var(--fg);
 	}
 }
 
-[data-theme="neobrutal"] [data-slot="cron-chip"] {
+[data-theme="neobrutal"] [data-slot="job-chip"] {
 	border: 2px solid var(--ink);
 	border-radius: 4px;
 	background: var(--raise);
@@ -803,26 +803,26 @@
 	font-weight: 600;
 }
 
-[data-theme="neobrutal"] :is([data-slot="cron-last-run"], [data-slot="cron-incident-logs"]) {
+[data-theme="neobrutal"] :is([data-slot="job-last-run"], [data-slot="job-incident-logs"]) {
 	border: 2px solid var(--ink);
 	border-radius: 5px;
 	background: var(--raise);
 	box-shadow: 3px 3px 0 0 var(--ink);
 }
 
-[data-theme="neobrutal"] :is([data-slot="cron-failed"], [data-slot="cron-running"]) {
+[data-theme="neobrutal"] :is([data-slot="job-failed"], [data-slot="job-running"]) {
 	border: 2px solid var(--ink);
 	border-radius: 5px;
 	box-shadow: 4px 4px 0 0 var(--ink);
 }
-[data-theme="neobrutal"] [data-slot="cron-failed"] {
+[data-theme="neobrutal"] [data-slot="job-failed"] {
 	background: color-mix(in oklch, var(--err) 14%, var(--bg));
 }
-[data-theme="neobrutal"] [data-slot="cron-running"] {
+[data-theme="neobrutal"] [data-slot="job-running"] {
 	background: color-mix(in oklch, var(--info) 14%, var(--bg));
 }
 
-[data-theme="neobrutal"] [data-slot="cron-next"] {
+[data-theme="neobrutal"] [data-slot="job-next"] {
 	border-left: 2px solid var(--ink);
 	background: var(--raise);
 	@media (max-width: 900px) {
@@ -830,21 +830,21 @@
 		border-left: 0;
 	}
 }
-[data-theme="neobrutal"] [data-slot="cron-then"] {
+[data-theme="neobrutal"] [data-slot="job-then"] {
 	border-top: 2px solid var(--ink);
 }
 
-[data-theme="neobrutal"] :is([data-slot="cron-tick"], [data-slot="cron-swatch"]) {
+[data-theme="neobrutal"] :is([data-slot="job-tick"], [data-slot="job-swatch"]) {
 	box-shadow: 0 0 0 1.5px var(--ink);
 }
-[data-theme="neobrutal"] [data-slot="cron-chart"] .recharts-bar-rectangle path {
+[data-theme="neobrutal"] [data-slot="job-chart"] .recharts-bar-rectangle path {
 	stroke: var(--ink);
 	stroke-width: 1.5px;
 }
-[data-theme="neobrutal"] [data-slot="cron-chart"] .recharts-bar-rectangle path.cron-bar-selected {
+[data-theme="neobrutal"] [data-slot="job-chart"] .recharts-bar-rectangle path.job-bar-selected {
 	stroke-width: 3px;
 }
-[data-theme="neobrutal"] [data-slot="cron-now"] {
+[data-theme="neobrutal"] [data-slot="job-now"] {
 	background: var(--ink);
 	opacity: 1;
 	width: 2px;

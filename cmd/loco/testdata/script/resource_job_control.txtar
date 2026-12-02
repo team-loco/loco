@@ -1,0 +1,102 @@
+# Pause, resume and cancel act on a job; restart and scale --replicas refuse one.
+fakeapi job backup us-ca-1
+
+exec loco resource pause backup
+stdout '^Paused backup in production\.$'
+fakeapi job-paused true
+
+exec loco resource resume backup
+stdout '^Resumed backup in production\.$'
+fakeapi job-paused false
+
+fakeapi job-outcome running
+exec loco resource run backup
+exec loco resource cancel backup --run 00000000-0000-7000-8000-000000000913
+stdout '^Stopping run 00000000-0000-7000-8000-000000000913 of backup in us-ca-1; it shows canceled once its cluster stops it\.$'
+fakeapi job-canceled 00000000-0000-7000-8000-000000000913
+
+fakeapi job-outcome pending
+exec loco resource run backup
+exec loco resource cancel backup --run 00000000-0000-7000-8000-000000000914
+stdout '^Canceled run 00000000-0000-7000-8000-000000000914 of backup in us-ca-1\.$'
+
+exec loco resource cancel backup --run 00000000-0000-7000-8000-000000000901
+stdout 'had already ended: succeeded'
+
+! exec loco resource restart backup
+stderr '(?i)backup is a job and has no replicas to restart; start a run with loco resource run'
+
+! exec loco resource scale backup --replicas 2
+stderr '(?i)backup is a job and runs one run at a time'
+
+exec loco resource scale backup --cpu 200m
+stdout 'Scaled job backup'
+
+! exec loco resource cancel backup --run 00000000-0000-7000-8000-000000000901 --env production
+stderr '(?i)none of the others can be'
+
+-- home/.loco/credentials.json --
+{"Host":"${LOCO_HOST}","ExpiresAt":"2099-01-01T00:00:00Z","Token":"test-token","RefreshToken":""}
+-- home/.loco/config.yaml --
+organization:
+  name: acme
+  id: "1"
+workspace:
+  name: production
+  id: "2"
+
+fakeapi job-canceled 00000000-0000-7000-8000-000000000913
+
+exec loco resource run backup
+exec loco resource cancel backup --run 00000000-0000-7000-8000-000000000914
+stdout '^Canceled run 00000000-0000-7000-8000-000000000914 of backup in us-ca-1\.
+exec loco resource cancel backup --run 00000000-0000-7000-8000-000000000901
+stdout 'had already ended: succeeded'
+
+! exec loco resource restart backup
+stderr '(?i)backup is a job and has no replicas to restart; start a run with loco resource run'
+
+! exec loco resource scale backup --replicas 2
+stderr '(?i)backup is a job and runs one run at a time'
+
+exec loco resource scale backup --cpu 200m
+stdout 'Scaled job backup'
+
+! exec loco resource cancel backup --run 00000000-0000-7000-8000-000000000901 --env production
+stderr '(?i)none of the others can be'
+
+-- home/.loco/credentials.json --
+{"Host":"${LOCO_HOST}","ExpiresAt":"2099-01-01T00:00:00Z","Token":"test-token","RefreshToken":""}
+-- home/.loco/config.yaml --
+organization:
+  name: acme
+  id: "1"
+workspace:
+  name: production
+  id: "2"
+
+
+exec loco resource cancel backup --run 00000000-0000-7000-8000-000000000901
+stdout 'had already ended: succeeded'
+
+! exec loco resource restart backup
+stderr '(?i)backup is a job and has no replicas to restart; start a run with loco resource run'
+
+! exec loco resource scale backup --replicas 2
+stderr '(?i)backup is a job and runs one run at a time'
+
+exec loco resource scale backup --cpu 200m
+stdout 'Scaled job backup'
+
+! exec loco resource cancel backup --run 00000000-0000-7000-8000-000000000901 --env production
+stderr '(?i)none of the others can be'
+
+-- home/.loco/credentials.json --
+{"Host":"${LOCO_HOST}","ExpiresAt":"2099-01-01T00:00:00Z","Token":"test-token","RefreshToken":""}
+-- home/.loco/config.yaml --
+organization:
+  name: acme
+  id: "1"
+workspace:
+  name: production
+  id: "2"

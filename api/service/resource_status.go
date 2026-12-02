@@ -58,7 +58,7 @@ func (s *ResourceServer) environmentStatuses(
 		return nil, fmt.Errorf("list region statuses: %w", err)
 	}
 	statuses := make(map[uuid.UUID][]*resourcev1.EnvironmentStatus, len(resourceIDs))
-	cronRegions := map[cronRegionKey]*resourcev1.CronRegionStatus{}
+	jobRegions := map[jobRegionKey]*resourcev1.JobRegionStatus{}
 	var current *resourcev1.EnvironmentStatus
 	var currentResource uuid.UUID
 	for _, row := range rows {
@@ -66,10 +66,10 @@ func (s *ResourceServer) environmentStatuses(
 		if regionErr != nil {
 			return nil, fmt.Errorf("resource %s region %s: %w", row.ResourceID, row.Region, regionErr)
 		}
-		if row.CronState != "" {
-			cron := &resourcev1.CronRegionStatus{NextRunAt: optionalTimestamp(row.CronNextRunAt)}
-			region.Cron = cron
-			cronRegions[cronRegionKey{row.ResourceID, row.EnvironmentID, row.ClusterID}] = cron
+		if row.JobState != "" {
+			job := &resourcev1.JobRegionStatus{NextRunAt: optionalTimestamp(row.JobNextRunAt)}
+			region.Job = job
+			jobRegions[jobRegionKey{row.ResourceID, row.EnvironmentID, row.ClusterID}] = job
 		}
 		environmentID := row.EnvironmentID.String()
 		if current == nil || currentResource != row.ResourceID || current.GetEnvironmentId() != environmentID {
@@ -92,21 +92,21 @@ func (s *ResourceServer) environmentStatuses(
 			environment.StatusSince = environmentSince(environment.GetRegions(), environment.GetStatus())
 		}
 	}
-	if err := s.addCronRegionRuns(ctx, cronRegions); err != nil {
+	if err := s.addJobRegionRuns(ctx, jobRegions); err != nil {
 		return nil, err
 	}
 	return statuses, nil
 }
 
-// cronRegionKey names one region of a cron job by the cluster that runs it.
-type cronRegionKey struct {
+// jobRegionKey names one region of a job by the cluster that runs it.
+type jobRegionKey struct {
 	resourceID, environmentID, clusterID uuid.UUID
 }
 
-// addCronRegionRuns fills each cron region with its newest finished run and its running run.
-func (s *ResourceServer) addCronRegionRuns(
+// addJobRegionRuns fills each job region with its newest finished run and its running run.
+func (s *ResourceServer) addJobRegionRuns(
 	ctx context.Context,
-	regions map[cronRegionKey]*resourcev1.CronRegionStatus,
+	regions map[jobRegionKey]*resourcev1.JobRegionStatus,
 ) error {
 	if len(regions) == 0 {
 		return nil
@@ -115,20 +115,20 @@ func (s *ResourceServer) addCronRegionRuns(
 	for key := range regions {
 		ids = append(ids, key.resourceID)
 	}
-	rows, err := s.queries.ListCronRegionRuns(ctx, ids)
+	rows, err := s.queries.ListJobRegionRuns(ctx, ids)
 	if err != nil {
-		return fmt.Errorf("list cron region runs: %w", err)
+		return fmt.Errorf("list job region runs: %w", err)
 	}
-	runs, err := cronRunsProto(ctx, s.queries, rows, false)
+	runs, err := jobRunsProto(ctx, s.queries, rows, false)
 	if err != nil {
 		return err
 	}
 	for i, row := range rows {
-		region, ok := regions[cronRegionKey{row.ResourceID, row.EnvironmentID, row.ClusterID}]
+		region, ok := regions[jobRegionKey{row.ResourceID, row.EnvironmentID, row.ClusterID}]
 		if !ok {
 			continue
 		}
-		if row.Outcome == genDb.CronRunOutcomeRunning {
+		if row.Outcome == genDb.JobRunOutcomeRunning {
 			region.ActiveRun = runs[i]
 		} else {
 			region.LastFinishedRun = runs[i]

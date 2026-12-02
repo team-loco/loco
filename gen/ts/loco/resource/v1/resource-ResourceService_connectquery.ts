@@ -109,52 +109,52 @@ export const restartResource = ResourceService.method.restartResource;
 export const transferPartial = ResourceService.method.transferPartial;
 
 /**
- * Cron job operations
- * ListCronRuns lists a cron job's runs in one environment, newest scheduled first.
+ * Job operations
+ * ListJobRuns lists a job's runs in one environment, newest scheduled first.
  *
- * @generated from rpc loco.resource.v1.ResourceService.ListCronRuns
+ * @generated from rpc loco.resource.v1.ResourceService.ListJobRuns
  */
-export const listCronRuns = ResourceService.method.listCronRuns;
+export const listJobRuns = ResourceService.method.listJobRuns;
 
 /**
- * GetCronRun returns one run with its attempts.
+ * GetJobRun returns one run with its attempts.
  *
- * @generated from rpc loco.resource.v1.ResourceService.GetCronRun
+ * @generated from rpc loco.resource.v1.ResourceService.GetJobRun
  */
-export const getCronRun = ResourceService.method.getCronRun;
+export const getJobRun = ResourceService.method.getJobRun;
 
 /**
- * TriggerCronRun is Run now: it queues one run in each region the job runs in, or in one
+ * TriggerJobRun is Run now: it queues one run in each region the job runs in, or in one
  * region. A region runs one run at a time, so a queued run starts once the active run ends.
  * Refused while ten runs already wait in a region; a paused job runs and stays paused.
  *
- * @generated from rpc loco.resource.v1.ResourceService.TriggerCronRun
+ * @generated from rpc loco.resource.v1.ResourceService.TriggerJobRun
  */
-export const triggerCronRun = ResourceService.method.triggerCronRun;
+export const triggerJobRun = ResourceService.method.triggerJobRun;
 
 /**
- * CancelCronRun stops a pending or running run. A pending run is canceled at once; a running
+ * CancelJobRun stops a pending or running run. A pending run is canceled at once; a running
  * one goes to its cluster as part of the placement's desired state, and its outcome is CANCELED
  * only if the cluster stopped the Job. A run that finished first keeps its own outcome.
  *
- * @generated from rpc loco.resource.v1.ResourceService.CancelCronRun
+ * @generated from rpc loco.resource.v1.ResourceService.CancelJobRun
  */
-export const cancelCronRun = ResourceService.method.cancelCronRun;
+export const cancelJobRun = ResourceService.method.cancelJobRun;
 
 /**
- * SetCronPaused sets CronSpec.paused of one environment, the field loco.yaml's paused writes, so a
+ * SetJobPaused sets JobSpec.paused of one environment, the field loco.yaml's paused writes, so a
  * later apply of a file without paused: true resumes the job. A paused job starts no scheduled
  * run and records no missed runs; a run already going finishes.
  *
- * @generated from rpc loco.resource.v1.ResourceService.SetCronPaused
+ * @generated from rpc loco.resource.v1.ResourceService.SetJobPaused
  */
-export const setCronPaused = ResourceService.method.setCronPaused;
+export const setJobPaused = ResourceService.method.setJobPaused;
 
 /**
- * QueryCronActivity summarizes, for each of the cron jobs the caller can read, its runs in one
+ * QueryJobActivity summarizes, for each of the jobs the caller can read, its runs in one
  * environment per equal bucket of a window, with the window's statistics, its last finished run,
  * its next scheduled times and its pause.
  *
- * @generated from rpc loco.resource.v1.ResourceService.QueryCronActivity
+ * @generated from rpc loco.resource.v1.ResourceService.QueryJobActivity
  */
-export const queryCronActivity = ResourceService.method.queryCronActivity;
+export const queryJobActivity = ResourceService.method.queryJobActivity;

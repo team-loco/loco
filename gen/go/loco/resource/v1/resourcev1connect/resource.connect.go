@@ -66,23 +66,23 @@ const (
 	// ResourceServiceTransferPartialProcedure is the procedure name of the ResourceService's
 	// TransferPartial RPC.
 	ResourceServiceTransferPartialProcedure = "/loco.resource.v1.ResourceService/TransferPartial"
-	// ResourceServiceListCronRunsProcedure is the procedure name of the ResourceService's ListCronRuns
+	// ResourceServiceListJobRunsProcedure is the procedure name of the ResourceService's ListJobRuns
 	// RPC.
-	ResourceServiceListCronRunsProcedure = "/loco.resource.v1.ResourceService/ListCronRuns"
-	// ResourceServiceGetCronRunProcedure is the procedure name of the ResourceService's GetCronRun RPC.
-	ResourceServiceGetCronRunProcedure = "/loco.resource.v1.ResourceService/GetCronRun"
-	// ResourceServiceTriggerCronRunProcedure is the procedure name of the ResourceService's
-	// TriggerCronRun RPC.
-	ResourceServiceTriggerCronRunProcedure = "/loco.resource.v1.ResourceService/TriggerCronRun"
-	// ResourceServiceCancelCronRunProcedure is the procedure name of the ResourceService's
-	// CancelCronRun RPC.
-	ResourceServiceCancelCronRunProcedure = "/loco.resource.v1.ResourceService/CancelCronRun"
-	// ResourceServiceSetCronPausedProcedure is the procedure name of the ResourceService's
-	// SetCronPaused RPC.
-	ResourceServiceSetCronPausedProcedure = "/loco.resource.v1.ResourceService/SetCronPaused"
-	// ResourceServiceQueryCronActivityProcedure is the procedure name of the ResourceService's
-	// QueryCronActivity RPC.
-	ResourceServiceQueryCronActivityProcedure = "/loco.resource.v1.ResourceService/QueryCronActivity"
+	ResourceServiceListJobRunsProcedure = "/loco.resource.v1.ResourceService/ListJobRuns"
+	// ResourceServiceGetJobRunProcedure is the procedure name of the ResourceService's GetJobRun RPC.
+	ResourceServiceGetJobRunProcedure = "/loco.resource.v1.ResourceService/GetJobRun"
+	// ResourceServiceTriggerJobRunProcedure is the procedure name of the ResourceService's
+	// TriggerJobRun RPC.
+	ResourceServiceTriggerJobRunProcedure = "/loco.resource.v1.ResourceService/TriggerJobRun"
+	// ResourceServiceCancelJobRunProcedure is the procedure name of the ResourceService's CancelJobRun
+	// RPC.
+	ResourceServiceCancelJobRunProcedure = "/loco.resource.v1.ResourceService/CancelJobRun"
+	// ResourceServiceSetJobPausedProcedure is the procedure name of the ResourceService's SetJobPaused
+	// RPC.
+	ResourceServiceSetJobPausedProcedure = "/loco.resource.v1.ResourceService/SetJobPaused"
+	// ResourceServiceQueryJobActivityProcedure is the procedure name of the ResourceService's
+	// QueryJobActivity RPC.
+	ResourceServiceQueryJobActivityProcedure = "/loco.resource.v1.ResourceService/QueryJobActivity"
 )
 
 var (
@@ -184,46 +184,46 @@ var (
 			Procedure:  ResourceServiceTransferPartialProcedure,
 		}
 	})
-	resourceServiceListCronRunsSpec = sync.OnceValue(func() connect.Spec {
+	resourceServiceListJobRunsSpec = sync.OnceValue(func() connect.Spec {
 		return connect.Spec{
 			StreamType: connect.StreamTypeUnary,
-			Schema:     v1.File_loco_resource_v1_resource_proto.Services().ByName("ResourceService").Methods().ByName("ListCronRuns"),
-			Procedure:  ResourceServiceListCronRunsProcedure,
+			Schema:     v1.File_loco_resource_v1_resource_proto.Services().ByName("ResourceService").Methods().ByName("ListJobRuns"),
+			Procedure:  ResourceServiceListJobRunsProcedure,
 		}
 	})
-	resourceServiceGetCronRunSpec = sync.OnceValue(func() connect.Spec {
+	resourceServiceGetJobRunSpec = sync.OnceValue(func() connect.Spec {
 		return connect.Spec{
 			StreamType: connect.StreamTypeUnary,
-			Schema:     v1.File_loco_resource_v1_resource_proto.Services().ByName("ResourceService").Methods().ByName("GetCronRun"),
-			Procedure:  ResourceServiceGetCronRunProcedure,
+			Schema:     v1.File_loco_resource_v1_resource_proto.Services().ByName("ResourceService").Methods().ByName("GetJobRun"),
+			Procedure:  ResourceServiceGetJobRunProcedure,
 		}
 	})
-	resourceServiceTriggerCronRunSpec = sync.OnceValue(func() connect.Spec {
+	resourceServiceTriggerJobRunSpec = sync.OnceValue(func() connect.Spec {
 		return connect.Spec{
 			StreamType: connect.StreamTypeUnary,
-			Schema:     v1.File_loco_resource_v1_resource_proto.Services().ByName("ResourceService").Methods().ByName("TriggerCronRun"),
-			Procedure:  ResourceServiceTriggerCronRunProcedure,
+			Schema:     v1.File_loco_resource_v1_resource_proto.Services().ByName("ResourceService").Methods().ByName("TriggerJobRun"),
+			Procedure:  ResourceServiceTriggerJobRunProcedure,
 		}
 	})
-	resourceServiceCancelCronRunSpec = sync.OnceValue(func() connect.Spec {
+	resourceServiceCancelJobRunSpec = sync.OnceValue(func() connect.Spec {
 		return connect.Spec{
 			StreamType: connect.StreamTypeUnary,
-			Schema:     v1.File_loco_resource_v1_resource_proto.Services().ByName("ResourceService").Methods().ByName("CancelCronRun"),
-			Procedure:  ResourceServiceCancelCronRunProcedure,
+			Schema:     v1.File_loco_resource_v1_resource_proto.Services().ByName("ResourceService").Methods().ByName("CancelJobRun"),
+			Procedure:  ResourceServiceCancelJobRunProcedure,
 		}
 	})
-	resourceServiceSetCronPausedSpec = sync.OnceValue(func() connect.Spec {
+	resourceServiceSetJobPausedSpec = sync.OnceValue(func() connect.Spec {
 		return connect.Spec{
 			StreamType: connect.StreamTypeUnary,
-			Schema:     v1.File_loco_resource_v1_resource_proto.Services().ByName("ResourceService").Methods().ByName("SetCronPaused"),
-			Procedure:  ResourceServiceSetCronPausedProcedure,
+			Schema:     v1.File_loco_resource_v1_resource_proto.Services().ByName("ResourceService").Methods().ByName("SetJobPaused"),
+			Procedure:  ResourceServiceSetJobPausedProcedure,
 		}
 	})
-	resourceServiceQueryCronActivitySpec = sync.OnceValue(func() connect.Spec {
+	resourceServiceQueryJobActivitySpec = sync.OnceValue(func() connect.Spec {
 		return connect.Spec{
 			StreamType: connect.StreamTypeUnary,
-			Schema:     v1.File_loco_resource_v1_resource_proto.Services().ByName("ResourceService").Methods().ByName("QueryCronActivity"),
-			Procedure:  ResourceServiceQueryCronActivityProcedure,
+			Schema:     v1.File_loco_resource_v1_resource_proto.Services().ByName("ResourceService").Methods().ByName("QueryJobActivity"),
+			Procedure:  ResourceServiceQueryJobActivityProcedure,
 		}
 	})
 )
@@ -265,27 +265,27 @@ type ResourceServiceClient interface {
 	RestartResource(context.Context, *v1.RestartResourceRequest) (*v1.RestartResourceResponse, error)
 	// TransferPartial moves a resource to another partial.
 	TransferPartial(context.Context, *v1.TransferPartialRequest) (*v1.TransferPartialResponse, error)
-	// Cron job operations
-	// ListCronRuns lists a cron job's runs in one environment, newest scheduled first.
-	ListCronRuns(context.Context, *v1.ListCronRunsRequest) (*v1.ListCronRunsResponse, error)
-	// GetCronRun returns one run with its attempts.
-	GetCronRun(context.Context, *v1.GetCronRunRequest) (*v1.GetCronRunResponse, error)
-	// TriggerCronRun is Run now: it queues one run in each region the job runs in, or in one
+	// Job operations
+	// ListJobRuns lists a job's runs in one environment, newest scheduled first.
+	ListJobRuns(context.Context, *v1.ListJobRunsRequest) (*v1.ListJobRunsResponse, error)
+	// GetJobRun returns one run with its attempts.
+	GetJobRun(context.Context, *v1.GetJobRunRequest) (*v1.GetJobRunResponse, error)
+	// TriggerJobRun is Run now: it queues one run in each region the job runs in, or in one
 	// region. A region runs one run at a time, so a queued run starts once the active run ends.
 	// Refused while ten runs already wait in a region; a paused job runs and stays paused.
-	TriggerCronRun(context.Context, *v1.TriggerCronRunRequest) (*v1.TriggerCronRunResponse, error)
-	// CancelCronRun stops a pending or running run. A pending run is canceled at once; a running
+	TriggerJobRun(context.Context, *v1.TriggerJobRunRequest) (*v1.TriggerJobRunResponse, error)
+	// CancelJobRun stops a pending or running run. A pending run is canceled at once; a running
 	// one goes to its cluster as part of the placement's desired state, and its outcome is CANCELED
 	// only if the cluster stopped the Job. A run that finished first keeps its own outcome.
-	CancelCronRun(context.Context, *v1.CancelCronRunRequest) (*v1.CancelCronRunResponse, error)
-	// SetCronPaused sets CronSpec.paused of one environment, the field loco.yaml's paused writes, so a
+	CancelJobRun(context.Context, *v1.CancelJobRunRequest) (*v1.CancelJobRunResponse, error)
+	// SetJobPaused sets JobSpec.paused of one environment, the field loco.yaml's paused writes, so a
 	// later apply of a file without paused: true resumes the job. A paused job starts no scheduled
 	// run and records no missed runs; a run already going finishes.
-	SetCronPaused(context.Context, *v1.SetCronPausedRequest) (*v1.SetCronPausedResponse, error)
-	// QueryCronActivity summarizes, for each of the cron jobs the caller can read, its runs in one
+	SetJobPaused(context.Context, *v1.SetJobPausedRequest) (*v1.SetJobPausedResponse, error)
+	// QueryJobActivity summarizes, for each of the jobs the caller can read, its runs in one
 	// environment per equal bucket of a window, with the window's statistics, its last finished run,
 	// its next scheduled times and its pause.
-	QueryCronActivity(context.Context, *v1.QueryCronActivityRequest) (*v1.QueryCronActivityResponse, error)
+	QueryJobActivity(context.Context, *v1.QueryJobActivityRequest) (*v1.QueryJobActivityResponse, error)
 }
 
 // NewResourceServiceClient constructs a client for the loco.resource.v1.ResourceService service.
@@ -331,27 +331,27 @@ type ResourceServiceHandler interface {
 	RestartResource(context.Context, *v1.RestartResourceRequest) (*v1.RestartResourceResponse, error)
 	// TransferPartial moves a resource to another partial.
 	TransferPartial(context.Context, *v1.TransferPartialRequest) (*v1.TransferPartialResponse, error)
-	// Cron job operations
-	// ListCronRuns lists a cron job's runs in one environment, newest scheduled first.
-	ListCronRuns(context.Context, *v1.ListCronRunsRequest) (*v1.ListCronRunsResponse, error)
-	// GetCronRun returns one run with its attempts.
-	GetCronRun(context.Context, *v1.GetCronRunRequest) (*v1.GetCronRunResponse, error)
-	// TriggerCronRun is Run now: it queues one run in each region the job runs in, or in one
+	// Job operations
+	// ListJobRuns lists a job's runs in one environment, newest scheduled first.
+	ListJobRuns(context.Context, *v1.ListJobRunsRequest) (*v1.ListJobRunsResponse, error)
+	// GetJobRun returns one run with its attempts.
+	GetJobRun(context.Context, *v1.GetJobRunRequest) (*v1.GetJobRunResponse, error)
+	// TriggerJobRun is Run now: it queues one run in each region the job runs in, or in one
 	// region. A region runs one run at a time, so a queued run starts once the active run ends.
 	// Refused while ten runs already wait in a region; a paused job runs and stays paused.
-	TriggerCronRun(context.Context, *v1.TriggerCronRunRequest) (*v1.TriggerCronRunResponse, error)
-	// CancelCronRun stops a pending or running run. A pending run is canceled at once; a running
+	TriggerJobRun(context.Context, *v1.TriggerJobRunRequest) (*v1.TriggerJobRunResponse, error)
+	// CancelJobRun stops a pending or running run. A pending run is canceled at once; a running
 	// one goes to its cluster as part of the placement's desired state, and its outcome is CANCELED
 	// only if the cluster stopped the Job. A run that finished first keeps its own outcome.
-	CancelCronRun(context.Context, *v1.CancelCronRunRequest) (*v1.CancelCronRunResponse, error)
-	// SetCronPaused sets CronSpec.paused of one environment, the field loco.yaml's paused writes, so a
+	CancelJobRun(context.Context, *v1.CancelJobRunRequest) (*v1.CancelJobRunResponse, error)
+	// SetJobPaused sets JobSpec.paused of one environment, the field loco.yaml's paused writes, so a
 	// later apply of a file without paused: true resumes the job. A paused job starts no scheduled
 	// run and records no missed runs; a run already going finishes.
-	SetCronPaused(context.Context, *v1.SetCronPausedRequest) (*v1.SetCronPausedResponse, error)
-	// QueryCronActivity summarizes, for each of the cron jobs the caller can read, its runs in one
+	SetJobPaused(context.Context, *v1.SetJobPausedRequest) (*v1.SetJobPausedResponse, error)
+	// QueryJobActivity summarizes, for each of the jobs the caller can read, its runs in one
 	// environment per equal bucket of a window, with the window's statistics, its last finished run,
 	// its next scheduled times and its pause.
-	QueryCronActivity(context.Context, *v1.QueryCronActivityRequest) (*v1.QueryCronActivityResponse, error)
+	QueryJobActivity(context.Context, *v1.QueryJobActivityRequest) (*v1.QueryJobActivityResponse, error)
 }
 
 // RegisterResourceServiceHandler registers svc as the loco.resource.v1.ResourceService
@@ -373,12 +373,12 @@ func RegisterResourceServiceHandler(server *connect.Server, svc ResourceServiceH
 		connect.Method{Spec: resourceServiceScaleResourceSpec(), Handler: adapter.scaleResource},
 		connect.Method{Spec: resourceServiceRestartResourceSpec(), Handler: adapter.restartResource},
 		connect.Method{Spec: resourceServiceTransferPartialSpec(), Handler: adapter.transferPartial},
-		connect.Method{Spec: resourceServiceListCronRunsSpec(), Handler: adapter.listCronRuns},
-		connect.Method{Spec: resourceServiceGetCronRunSpec(), Handler: adapter.getCronRun},
-		connect.Method{Spec: resourceServiceTriggerCronRunSpec(), Handler: adapter.triggerCronRun},
-		connect.Method{Spec: resourceServiceCancelCronRunSpec(), Handler: adapter.cancelCronRun},
-		connect.Method{Spec: resourceServiceSetCronPausedSpec(), Handler: adapter.setCronPaused},
-		connect.Method{Spec: resourceServiceQueryCronActivitySpec(), Handler: adapter.queryCronActivity},
+		connect.Method{Spec: resourceServiceListJobRunsSpec(), Handler: adapter.listJobRuns},
+		connect.Method{Spec: resourceServiceGetJobRunSpec(), Handler: adapter.getJobRun},
+		connect.Method{Spec: resourceServiceTriggerJobRunSpec(), Handler: adapter.triggerJobRun},
+		connect.Method{Spec: resourceServiceCancelJobRunSpec(), Handler: adapter.cancelJobRun},
+		connect.Method{Spec: resourceServiceSetJobPausedSpec(), Handler: adapter.setJobPaused},
+		connect.Method{Spec: resourceServiceQueryJobActivitySpec(), Handler: adapter.queryJobActivity},
 	)
 }
 
@@ -441,28 +441,28 @@ func (UnimplementedResourceServiceHandler) TransferPartial(context.Context, *v1.
 	return nil, connect.NewError(connect.CodeUnimplemented, "loco.resource.v1.ResourceService.TransferPartial is not implemented")
 }
 
-func (UnimplementedResourceServiceHandler) ListCronRuns(context.Context, *v1.ListCronRunsRequest) (*v1.ListCronRunsResponse, error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, "loco.resource.v1.ResourceService.ListCronRuns is not implemented")
+func (UnimplementedResourceServiceHandler) ListJobRuns(context.Context, *v1.ListJobRunsRequest) (*v1.ListJobRunsResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "loco.resource.v1.ResourceService.ListJobRuns is not implemented")
 }
 
-func (UnimplementedResourceServiceHandler) GetCronRun(context.Context, *v1.GetCronRunRequest) (*v1.GetCronRunResponse, error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, "loco.resource.v1.ResourceService.GetCronRun is not implemented")
+func (UnimplementedResourceServiceHandler) GetJobRun(context.Context, *v1.GetJobRunRequest) (*v1.GetJobRunResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "loco.resource.v1.ResourceService.GetJobRun is not implemented")
 }
 
-func (UnimplementedResourceServiceHandler) TriggerCronRun(context.Context, *v1.TriggerCronRunRequest) (*v1.TriggerCronRunResponse, error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, "loco.resource.v1.ResourceService.TriggerCronRun is not implemented")
+func (UnimplementedResourceServiceHandler) TriggerJobRun(context.Context, *v1.TriggerJobRunRequest) (*v1.TriggerJobRunResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "loco.resource.v1.ResourceService.TriggerJobRun is not implemented")
 }
 
-func (UnimplementedResourceServiceHandler) CancelCronRun(context.Context, *v1.CancelCronRunRequest) (*v1.CancelCronRunResponse, error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, "loco.resource.v1.ResourceService.CancelCronRun is not implemented")
+func (UnimplementedResourceServiceHandler) CancelJobRun(context.Context, *v1.CancelJobRunRequest) (*v1.CancelJobRunResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "loco.resource.v1.ResourceService.CancelJobRun is not implemented")
 }
 
-func (UnimplementedResourceServiceHandler) SetCronPaused(context.Context, *v1.SetCronPausedRequest) (*v1.SetCronPausedResponse, error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, "loco.resource.v1.ResourceService.SetCronPaused is not implemented")
+func (UnimplementedResourceServiceHandler) SetJobPaused(context.Context, *v1.SetJobPausedRequest) (*v1.SetJobPausedResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "loco.resource.v1.ResourceService.SetJobPaused is not implemented")
 }
 
-func (UnimplementedResourceServiceHandler) QueryCronActivity(context.Context, *v1.QueryCronActivityRequest) (*v1.QueryCronActivityResponse, error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, "loco.resource.v1.ResourceService.QueryCronActivity is not implemented")
+func (UnimplementedResourceServiceHandler) QueryJobActivity(context.Context, *v1.QueryJobActivityRequest) (*v1.QueryJobActivityResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "loco.resource.v1.ResourceService.QueryJobActivity is not implemented")
 }
 
 type resourceServiceClient struct {
@@ -581,49 +581,49 @@ func (c *resourceServiceClient) TransferPartial(ctx context.Context, req *v1.Tra
 	return &res, nil
 }
 
-func (c *resourceServiceClient) ListCronRuns(ctx context.Context, req *v1.ListCronRunsRequest) (*v1.ListCronRunsResponse, error) {
-	var res v1.ListCronRunsResponse
-	if err := c.client.CallUnary(ctx, resourceServiceListCronRunsSpec(), req, &res); err != nil {
+func (c *resourceServiceClient) ListJobRuns(ctx context.Context, req *v1.ListJobRunsRequest) (*v1.ListJobRunsResponse, error) {
+	var res v1.ListJobRunsResponse
+	if err := c.client.CallUnary(ctx, resourceServiceListJobRunsSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
 }
 
-func (c *resourceServiceClient) GetCronRun(ctx context.Context, req *v1.GetCronRunRequest) (*v1.GetCronRunResponse, error) {
-	var res v1.GetCronRunResponse
-	if err := c.client.CallUnary(ctx, resourceServiceGetCronRunSpec(), req, &res); err != nil {
+func (c *resourceServiceClient) GetJobRun(ctx context.Context, req *v1.GetJobRunRequest) (*v1.GetJobRunResponse, error) {
+	var res v1.GetJobRunResponse
+	if err := c.client.CallUnary(ctx, resourceServiceGetJobRunSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
 }
 
-func (c *resourceServiceClient) TriggerCronRun(ctx context.Context, req *v1.TriggerCronRunRequest) (*v1.TriggerCronRunResponse, error) {
-	var res v1.TriggerCronRunResponse
-	if err := c.client.CallUnary(ctx, resourceServiceTriggerCronRunSpec(), req, &res); err != nil {
+func (c *resourceServiceClient) TriggerJobRun(ctx context.Context, req *v1.TriggerJobRunRequest) (*v1.TriggerJobRunResponse, error) {
+	var res v1.TriggerJobRunResponse
+	if err := c.client.CallUnary(ctx, resourceServiceTriggerJobRunSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
 }
 
-func (c *resourceServiceClient) CancelCronRun(ctx context.Context, req *v1.CancelCronRunRequest) (*v1.CancelCronRunResponse, error) {
-	var res v1.CancelCronRunResponse
-	if err := c.client.CallUnary(ctx, resourceServiceCancelCronRunSpec(), req, &res); err != nil {
+func (c *resourceServiceClient) CancelJobRun(ctx context.Context, req *v1.CancelJobRunRequest) (*v1.CancelJobRunResponse, error) {
+	var res v1.CancelJobRunResponse
+	if err := c.client.CallUnary(ctx, resourceServiceCancelJobRunSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
 }
 
-func (c *resourceServiceClient) SetCronPaused(ctx context.Context, req *v1.SetCronPausedRequest) (*v1.SetCronPausedResponse, error) {
-	var res v1.SetCronPausedResponse
-	if err := c.client.CallUnary(ctx, resourceServiceSetCronPausedSpec(), req, &res); err != nil {
+func (c *resourceServiceClient) SetJobPaused(ctx context.Context, req *v1.SetJobPausedRequest) (*v1.SetJobPausedResponse, error) {
+	var res v1.SetJobPausedResponse
+	if err := c.client.CallUnary(ctx, resourceServiceSetJobPausedSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
 }
 
-func (c *resourceServiceClient) QueryCronActivity(ctx context.Context, req *v1.QueryCronActivityRequest) (*v1.QueryCronActivityResponse, error) {
-	var res v1.QueryCronActivityResponse
-	if err := c.client.CallUnary(ctx, resourceServiceQueryCronActivitySpec(), req, &res); err != nil {
+func (c *resourceServiceClient) QueryJobActivity(ctx context.Context, req *v1.QueryJobActivityRequest) (*v1.QueryJobActivityResponse, error) {
+	var res v1.QueryJobActivityResponse
+	if err := c.client.CallUnary(ctx, resourceServiceQueryJobActivitySpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
@@ -799,72 +799,72 @@ func (h resourceServiceHandler) transferPartial(ctx context.Context, _ connect.S
 	return stream.Send(res)
 }
 
-func (h resourceServiceHandler) listCronRuns(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
-	var req v1.ListCronRunsRequest
+func (h resourceServiceHandler) listJobRuns(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.ListJobRunsRequest
 	if err := stream.Receive(&req); err != nil {
 		return err
 	}
-	res, err := h.svc.ListCronRuns(ctx, &req)
+	res, err := h.svc.ListJobRuns(ctx, &req)
 	if err != nil {
 		return err
 	}
 	return stream.Send(res)
 }
 
-func (h resourceServiceHandler) getCronRun(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
-	var req v1.GetCronRunRequest
+func (h resourceServiceHandler) getJobRun(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.GetJobRunRequest
 	if err := stream.Receive(&req); err != nil {
 		return err
 	}
-	res, err := h.svc.GetCronRun(ctx, &req)
+	res, err := h.svc.GetJobRun(ctx, &req)
 	if err != nil {
 		return err
 	}
 	return stream.Send(res)
 }
 
-func (h resourceServiceHandler) triggerCronRun(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
-	var req v1.TriggerCronRunRequest
+func (h resourceServiceHandler) triggerJobRun(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.TriggerJobRunRequest
 	if err := stream.Receive(&req); err != nil {
 		return err
 	}
-	res, err := h.svc.TriggerCronRun(ctx, &req)
+	res, err := h.svc.TriggerJobRun(ctx, &req)
 	if err != nil {
 		return err
 	}
 	return stream.Send(res)
 }
 
-func (h resourceServiceHandler) cancelCronRun(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
-	var req v1.CancelCronRunRequest
+func (h resourceServiceHandler) cancelJobRun(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.CancelJobRunRequest
 	if err := stream.Receive(&req); err != nil {
 		return err
 	}
-	res, err := h.svc.CancelCronRun(ctx, &req)
+	res, err := h.svc.CancelJobRun(ctx, &req)
 	if err != nil {
 		return err
 	}
 	return stream.Send(res)
 }
 
-func (h resourceServiceHandler) setCronPaused(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
-	var req v1.SetCronPausedRequest
+func (h resourceServiceHandler) setJobPaused(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.SetJobPausedRequest
 	if err := stream.Receive(&req); err != nil {
 		return err
 	}
-	res, err := h.svc.SetCronPaused(ctx, &req)
+	res, err := h.svc.SetJobPaused(ctx, &req)
 	if err != nil {
 		return err
 	}
 	return stream.Send(res)
 }
 
-func (h resourceServiceHandler) queryCronActivity(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
-	var req v1.QueryCronActivityRequest
+func (h resourceServiceHandler) queryJobActivity(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.QueryJobActivityRequest
 	if err := stream.Receive(&req); err != nil {
 		return err
 	}
-	res, err := h.svc.QueryCronActivity(ctx, &req)
+	res, err := h.svc.QueryJobActivity(ctx, &req)
 	if err != nil {
 		return err
 	}

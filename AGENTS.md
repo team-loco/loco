@@ -37,7 +37,7 @@ Loco separates the control plane (platform state and APIs) from the data plane (
 
 ### Data plane (`charts/loco-worker/`)
 
-- **`agent/`**: In-cluster bridge to the control plane: apply desired applications and builds, report rollout replicas, problems, build stages and cron runs, and renew telemetry credentials.
+- **`agent/`**: In-cluster bridge to the control plane: apply desired applications and builds, report rollout replicas, problems, build stages and job runs, and renew telemetry credentials.
 - **`controller/`**: Kubebuilder operators: reconcile `Application` CRs into workloads, services, routing and network policies; reconcile `Build` CRs into BuildKit jobs.
 - **`builder/`**: Runs inside build jobs: fetch source, restore build cache, and push built images and cache to the registry. BuildKit builds the images.
 - Application workloads run here, alongside Envoy Gateway for ingress, cert-manager for certificates and OpenTelemetry collectors exporting to the control plane.
@@ -169,7 +169,7 @@ Read [charts/AGENTS.md](charts/AGENTS.md) before chart work.
 
 ## loco.yaml
 
-- **Types and validation**: `internal/locofile` (`types.go`, `cron.go` for `crons:`,
+- **Types and validation**: `internal/locofile` (`types.go`, `job.go` for `jobs:`,
   `validate.go`, `merge.go` for environment overrides). `schemas/loco.v1.json` is the JSON Schema editors load;
   `TestSchemaMatchesTypes` reflects over the types and fails when the schema drifts.
   `TestSchemaSizeBoundsMatchResourceValidation` in `api/pkg/configplan` fails when the schema's

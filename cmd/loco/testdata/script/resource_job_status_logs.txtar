@@ -1,0 +1,32 @@
+# loco resource status shows a job's schedule, regions and recent runs, missed ones inline;
+# loco resource logs --run reads one run's logs.
+fakeapi job backup us-ca-1 us-va-1
+env NO_COLOR=1
+
+exec loco resource status backup
+stdout 'Job Status'
+stdout 'Schedule: 0 3 \* \* \* \(America/New_York\) · retries 1'
+stdout 'REGION\s+STATUS\s+NEXT RUN\s+LAST RUN\s+ACTIVE RUN'
+stdout 'us-ca-1\s+Degraded\s+.*\(in 2h\)\s+failed 58m ago\s+—'
+stdout 'Recent runs'
+stdout '000000000903\s+us-ca-1\s+schedule\s+.*missed: still running \(run 00000000-0000-7000-8000-000000000902\)'
+stderr '(?i)Warning: job backup runs in 2 regions'
+
+exec loco resource logs backup --run 00000000-0000-7000-8000-000000000901
+fakeapi log-query '@run:00000000-0000-7000-8000-000000000901'
+
+exec loco resource logs backup --run 00000000-0000-7000-8000-000000000901 --query timeout
+fakeapi log-query '@run:00000000-0000-7000-8000-000000000901 (timeout)'
+
+! exec loco resource logs backup --run 00000000-0000-7000-8000-000000000901 --since 1h
+stderr '(?i)none of the others can be'
+
+-- home/.loco/credentials.json --
+{"Host":"${LOCO_HOST}","ExpiresAt":"2099-01-01T00:00:00Z","Token":"test-token","RefreshToken":""}
+-- home/.loco/config.yaml --
+organization:
+  name: acme
+  id: "1"
+workspace:
+  name: production
+  id: "2"

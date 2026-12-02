@@ -138,7 +138,7 @@ func TestPlanRefusesAFileOverTheServiceLimitBeforeResolvingImages(t *testing.T) 
 	if !errors.Is(err, limits.ErrLimitReached) {
 		t.Fatalf("Plan = %v, want %v", err, limits.ErrLimitReached)
 	}
-	if !strings.Contains(err.Error(), "3 services and cron jobs and the limit is 2") {
+	if !strings.Contains(err.Error(), "3 services and jobs and the limit is 2") {
 		t.Fatalf("Plan = %v, want the count and the limit", err)
 	}
 	if len(resolver.calls) != 0 {

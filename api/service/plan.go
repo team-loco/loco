@@ -154,9 +154,9 @@ func (s *PlanServer) loadPlan(
 
 	_, mergeSpan := tracing.Start(ctx, planMergeSpan)
 	services, err := locofile.Resolve(file, env.Slug)
-	var crons map[string]locofile.Cron
+	var jobs map[string]locofile.Job
 	if err == nil {
-		crons, err = locofile.ResolveCrons(file, env.Slug)
+		jobs, err = locofile.ResolveJobs(file, env.Slug)
 	}
 	mergeSpan.End()
 	if err != nil {
@@ -186,7 +186,7 @@ func (s *PlanServer) loadPlan(
 	}
 	targets := regionClusters(clusters)
 
-	images := s.resolveImages(ctx, fileImages(services, crons))
+	images := s.resolveImages(ctx, fileImages(services, jobs))
 	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
 		return nil, connect.NewError(connect.CodeDeadlineExceeded, publicPlanOutOfTime).WithCause(ctx.Err())
 	}
@@ -197,7 +197,7 @@ func (s *PlanServer) loadPlan(
 	plan, err := configplan.Compute(configplan.Input{
 		Partial:          file.Partial,
 		Services:         services,
-		Crons:            crons,
+		Jobs:             jobs,
 		Disabled:         disabledKinds(file, env.Slug),
 		FileEnvironments: locofile.EnvironmentNames(file),
 		Environments:     environmentNames,
@@ -268,24 +268,24 @@ func nameErrors(operations []configplan.Operation, resources map[string]genDb.Re
 	return errs
 }
 
-// disabledKinds maps each name the file turns off in env to whether it is a cron job.
+// disabledKinds maps each name the file turns off in env to whether it is a job.
 func disabledKinds(file *locofile.File, env string) map[string]bool {
 	disabled := map[string]bool{}
 	for _, name := range locofile.Disabled(file, env) {
-		_, isCron := file.Crons[name]
-		disabled[name] = isCron
+		_, isJob := file.Jobs[name]
+		disabled[name] = isJob
 	}
 	return disabled
 }
 
-// fileImages returns, sorted and once each, the public images the services and cron jobs run.
-func fileImages(services map[string]locofile.Service, crons map[string]locofile.Cron) []string {
-	images := make([]string, 0, len(services)+len(crons))
+// fileImages returns, sorted and once each, the public images the services and jobs run.
+func fileImages(services map[string]locofile.Service, jobs map[string]locofile.Job) []string {
+	images := make([]string, 0, len(services)+len(jobs))
 	for _, service := range services {
 		images = append(images, service.Image)
 	}
-	for _, cron := range crons {
-		images = append(images, cron.Image)
+	for _, job := range jobs {
+		images = append(images, job.Image)
 	}
 	slices.Sort(images)
 	return slices.DeleteFunc(slices.Compact(images), func(image string) bool { return image == "" })
@@ -302,19 +302,19 @@ func pinnedImages(images map[string]configplan.ImageResult) map[string]string {
 	return pinned
 }
 
-// checkServiceCount refuses a file with more services and cron jobs than the limit, before any
+// checkServiceCount refuses a file with more services and jobs than the limit, before any
 // image lookup.
 func (s *PlanServer) checkServiceCount(file *locofile.File) error {
 	limit, err := limits.ServicesPerFile.Get(limits.Install(s.counts))
 	if err != nil {
 		return err
 	}
-	declared := len(file.Services) + len(file.Crons)
+	declared := len(file.Services) + len(file.Jobs)
 	if declared <= int(limit) {
 		return nil
 	}
 	return limits.ErrLimitReached.Detail(
-		"the file declares %d services and cron jobs and the limit is %d; "+
+		"the file declares %d services and jobs and the limit is %d; "+
 			"split it into partials or ask a Loco administrator to raise %s",
 		declared, limit, limits.ServicesPerFile.Env,
 	)
@@ -440,7 +440,7 @@ func (s *PlanServer) liveEnvironment(ctx context.Context, env genDb.Environment)
 		live.resources[res.Slug] = res
 		live.services = append(live.services, configplan.Service{
 			Name:           res.Slug,
-			Cron:           res.Type == genDb.ResourceTypeCron,
+			Job:            res.Type == genDb.ResourceTypeJob,
 			Partial:        derefString(res.Partial),
 			Built:          built,
 			RunningRegions: deploymentRegions(live.deployments[res.ID]),
@@ -476,8 +476,8 @@ func liveState(
 	if err != nil {
 		return configplan.State{}, fmt.Errorf("resource spec: %w", err)
 	}
-	if cron := resourceSpec.GetCron(); cron != nil {
-		return liveCronState(ctx, queries, res, cron, deployments)
+	if job := resourceSpec.GetJob(); job != nil {
+		return liveJobState(ctx, queries, res, job, deployments)
 	}
 	spec := resourceSpec.GetService()
 
@@ -644,8 +644,8 @@ func planOperationsToProto(operations []configplan.Operation) []*planv1.PlanOper
 }
 
 func operationType(op configplan.Operation) resourcev1.ResourceType {
-	if op.Cron {
-		return resourcev1.ResourceType_RESOURCE_TYPE_CRON
+	if op.Job {
+		return resourcev1.ResourceType_RESOURCE_TYPE_JOB
 	}
 	return resourcev1.ResourceType_RESOURCE_TYPE_SERVICE
 }

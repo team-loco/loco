@@ -125,7 +125,7 @@ WITH retained AS (
     UPDATE placements p SET deployment_id = NULL, reported_deployment_id = NULL, rollout = '{}',
         ready_replicas = 0, observed_revision = 0, applied_revision = desired_revision, desired_deleted = false,
         region_transition_to = '', region_transition_at = NULL, status_updated_at = NULL, problem_reason = '',
-        restarted_at = NULL, cron_next_run_at = NULL, cron_held_deployment_ids = '{}',
+        restarted_at = NULL, job_next_run_at = NULL, job_held_deployment_ids = '{}',
         status = 'deploying', deployed = false, placed_at = NULL, started_at = NULL, completed_at = NULL
     WHERE p.id = sqlc.arg(id) AND p.cluster_id = sqlc.arg(cluster_id) AND p.desired_revision = sqlc.arg(desired_revision)
       AND p.desired_deleted AND p.pending_deployment_id IS NOT NULL RETURNING p.id

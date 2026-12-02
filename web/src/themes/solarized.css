@@ -163,13 +163,13 @@
 
 [data-theme="solarized"]
 	:is(
-		[data-slot="cron-type"],
-		[data-slot="cron-tag"],
-		[data-slot="cron-chip"],
-		[data-slot="cron-last-run"],
-		[data-slot="cron-failed"],
-		[data-slot="cron-running"],
-		[data-slot="cron-incident-logs"]
+		[data-slot="job-type"],
+		[data-slot="job-tag"],
+		[data-slot="job-chip"],
+		[data-slot="job-last-run"],
+		[data-slot="job-failed"],
+		[data-slot="job-running"],
+		[data-slot="job-incident-logs"]
 	) {
 	border-radius: 2px;
 }

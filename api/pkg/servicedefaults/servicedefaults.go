@@ -18,18 +18,18 @@ var (
 	errInvalidRoute     = errors.New("the default route is not accepted by the controller")
 	errInvalidHealth    = errors.New("the default health check is not accepted by the controller")
 	errInvalidRestarts  = errors.New("the default failure policy is not accepted by the controller")
-	errInvalidCron      = errors.New("the cron job defaults are not accepted by the controller")
+	errInvalidJob       = errors.New("the job defaults are not accepted by the controller")
 )
 
-// MaxCronTimeoutSeconds is the longest a cron job's run may take, retries included, and
-// MaxCronRetries the most times a failed run may start again; CronSpec's rules enforce both.
+// MaxJobTimeoutSeconds is the longest a job's run may take, retries included, and
+// MaxJobRetries the most times a failed run may start again; JobSpec's rules enforce both.
 const (
-	MaxCronTimeoutSeconds = 86400
-	MaxCronRetries        = 5
+	MaxJobTimeoutSeconds = 86400
+	MaxJobRetries        = 5
 )
 
-// minCronIntervalSeconds is the shortest interval a schedule can express.
-const minCronIntervalSeconds = 60
+// minJobIntervalSeconds is the shortest interval a schedule can express.
+const minJobIntervalSeconds = 60
 
 // Defaults carries installation service policy and the values the API fills when a request omits them.
 // There is no default port: a service without one is a worker. Disk, the local disk every container
@@ -51,10 +51,10 @@ type Defaults struct {
 	HealthStartupGracePeriod int32
 	MaxRestarts              int32
 	DeployTimeout            int32
-	// CronTimeout is how long a cron job's run may take, retries included, when it sets no timeout.
-	CronTimeout int32
-	// CronMinInterval is the shortest time a cron job's schedule may leave between two runs.
-	CronMinInterval int32
+	// JobTimeout is how long a job's run may take, retries included, when it sets no timeout.
+	JobTimeout int32
+	// JobMinInterval is the shortest time a job's schedule may leave between two runs.
+	JobMinInterval int32
 }
 
 // Resources is what a deployment runs with in one region.
@@ -220,20 +220,20 @@ func (d Defaults) Validate() error {
 	if err := d.FailurePolicy(nil, nil, nil).Validate(); err != nil {
 		return fmt.Errorf("%w: %w", errInvalidRestarts, err)
 	}
-	if d.CronTimeout < 1 || d.CronTimeout > MaxCronTimeoutSeconds {
+	if d.JobTimeout < 1 || d.JobTimeout > MaxJobTimeoutSeconds {
 		return fmt.Errorf(
 			"%w: timeout %d is outside 1 to %d seconds",
-			errInvalidCron,
-			d.CronTimeout,
-			MaxCronTimeoutSeconds,
+			errInvalidJob,
+			d.JobTimeout,
+			MaxJobTimeoutSeconds,
 		)
 	}
-	if d.CronMinInterval < minCronIntervalSeconds {
+	if d.JobMinInterval < minJobIntervalSeconds {
 		return fmt.Errorf(
 			"%w: minimum interval %d is under %d seconds",
-			errInvalidCron,
-			d.CronMinInterval,
-			minCronIntervalSeconds,
+			errInvalidJob,
+			d.JobMinInterval,
+			minJobIntervalSeconds,
 		)
 	}
 	return nil

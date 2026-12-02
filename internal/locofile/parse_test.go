@@ -181,13 +181,13 @@ func TestParseRejects(t *testing.T) {
 			name: "no services key",
 			yaml: "version: 1\npartial: api\n",
 			err:  ErrNothingDeclared,
-			path: "services or crons",
+			path: "services or jobs",
 		},
 		{
 			name: "null services",
 			yaml: "version: 1\npartial: api\nservices: null\n",
 			err:  ErrNothingDeclared,
-			path: "services or crons",
+			path: "services or jobs",
 		},
 		{
 			name: "service name without a letter or digit",

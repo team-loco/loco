@@ -72,10 +72,10 @@ func resolve[T any](file *File, env, section string, check func(string, T) []err
 	return resolved, nil
 }
 
-// Disabled returns, sorted, the names of the services and cron jobs the file disables for env.
+// Disabled returns, sorted, the names of the services and jobs the file disables for env.
 func Disabled(file *File, env string) []string {
 	names := disabledIn(file.Services, func(service Service) *bool { return service.Environments[env].Enabled })
-	names = append(names, disabledIn(file.Crons, func(cron Cron) *bool { return cron.Environments[env].Enabled })...)
+	names = append(names, disabledIn(file.Jobs, func(job Job) *bool { return job.Environments[env].Enabled })...)
 	slices.Sort(names)
 	return names
 }
@@ -106,7 +106,7 @@ func rawDocument(file *File) (map[string]any, error) {
 	return raw, nil
 }
 
-// rawEntries returns the entries of one section, services or crons; a missing section has none.
+// rawEntries returns the entries of one section, services or jobs; a missing section has none.
 func rawEntries(file *File, section string) (map[string]map[string]any, error) {
 	raw, err := rawDocument(file)
 	if err != nil {

@@ -347,8 +347,8 @@ func (s *DomainServer) checkResourceDomain(
 	if err != nil {
 		return "", "", fmt.Errorf("get resource %s: %w", resourceID, err)
 	}
-	if resource.Type == genDb.ResourceTypeCron {
-		return "", "", errCronDomain
+	if resource.Type == genDb.ResourceTypeJob {
+		return "", "", errJobDomain
 	}
 	config, err := resourceEnvironment(ctx, queries, resourceID, environmentID)
 	if err != nil {

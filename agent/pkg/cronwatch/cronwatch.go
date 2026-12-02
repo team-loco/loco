@@ -44,7 +44,7 @@ type Watcher struct {
 	client    client.Client
 	namespace string
 	cache     *kube.Cache
-	feed      *kube.Feed[*agentv1.CronRunReport]
+	feed      *kube.Feed[*agentv1.JobRunReport]
 
 	mu sync.Mutex
 	// held are the Jobs holding the finalizer, by UID.
@@ -86,7 +86,7 @@ func New(c client.Client, namespace string) *Watcher {
 	return &Watcher{
 		client:    c,
 		namespace: namespace,
-		feed:      kube.NewFeed[*agentv1.CronRunReport](),
+		feed:      kube.NewFeed[*agentv1.JobRunReport](),
 		held:      map[string]heldJob{},
 		acked:     map[string]struct{}{},
 		missed:    map[string]time.Time{},
@@ -115,7 +115,7 @@ func (w *Watcher) Wait(ctx context.Context) error {
 }
 
 // Attach replays the report of every held Job to sink and forwards later changes to it.
-func (w *Watcher) Attach(sink func(*agentv1.CronRunReport)) func() {
+func (w *Watcher) Attach(sink func(*agentv1.JobRunReport)) func() {
 	return w.feed.Attach(sink)
 }
 
@@ -138,7 +138,7 @@ func (w *Watcher) HeldDeployments() map[string][]string {
 }
 
 // Acknowledge records a run ack; a terminal outcome lets Run release the Job.
-func (w *Watcher) Acknowledge(ack *agentv1.CronRunAck) {
+func (w *Watcher) Acknowledge(ack *agentv1.JobRunAck) {
 	if !terminal(ack.GetOutcome()) {
 		return
 	}
@@ -283,7 +283,7 @@ func (w *Watcher) forget(job *batchv1.Job) {
 }
 
 // runReport describes the run of job from the labels, annotations and status the controller set.
-func runReport(job *batchv1.Job) (*agentv1.CronRunReport, error) {
+func runReport(job *batchv1.Job) (*agentv1.JobRunReport, error) {
 	scheduled, err := scheduledAt(job)
 	if err != nil {
 		return nil, err
@@ -298,7 +298,7 @@ func runReport(job *batchv1.Job) (*agentv1.CronRunReport, error) {
 			return nil, fmt.Errorf("decode attempts: %w", err)
 		}
 	}
-	report := &agentv1.CronRunReport{
+	report := &agentv1.JobRunReport{
 		PlacementId:  job.Labels[locoControllerV1.KeyPlacementID],
 		JobUid:       string(job.UID),
 		JobName:      job.Name,
@@ -311,7 +311,7 @@ func runReport(job *batchv1.Job) (*agentv1.CronRunReport, error) {
 	if job.Status.StartTime != nil {
 		report.StartedAt = timestamppb.New(job.Status.StartTime.Time)
 	}
-	if outcome == deploymentv1.CronRunOutcome_CRON_RUN_OUTCOME_RUNNING {
+	if outcome == deploymentv1.JobRunOutcome_JOB_RUN_OUTCOME_RUNNING {
 		return report, nil
 	}
 	finished, message := jobEnd(job, attempts)
@@ -331,29 +331,29 @@ func scheduledAt(job *batchv1.Job) (time.Time, error) {
 	return scheduled, nil
 }
 
-func runOutcome(outcome locoControllerV1.CronOutcome) (deploymentv1.CronRunOutcome, error) {
+func runOutcome(outcome locoControllerV1.CronOutcome) (deploymentv1.JobRunOutcome, error) {
 	switch outcome {
 	case "":
-		return deploymentv1.CronRunOutcome_CRON_RUN_OUTCOME_RUNNING, nil
+		return deploymentv1.JobRunOutcome_JOB_RUN_OUTCOME_RUNNING, nil
 	case locoControllerV1.CronSucceeded:
-		return deploymentv1.CronRunOutcome_CRON_RUN_OUTCOME_SUCCEEDED, nil
+		return deploymentv1.JobRunOutcome_JOB_RUN_OUTCOME_SUCCEEDED, nil
 	case locoControllerV1.CronFailed:
-		return deploymentv1.CronRunOutcome_CRON_RUN_OUTCOME_FAILED, nil
+		return deploymentv1.JobRunOutcome_JOB_RUN_OUTCOME_FAILED, nil
 	case locoControllerV1.CronTimedOut:
-		return deploymentv1.CronRunOutcome_CRON_RUN_OUTCOME_TIMED_OUT, nil
+		return deploymentv1.JobRunOutcome_JOB_RUN_OUTCOME_TIMED_OUT, nil
 	case locoControllerV1.CronCanceled:
-		return deploymentv1.CronRunOutcome_CRON_RUN_OUTCOME_CANCELED, nil
+		return deploymentv1.JobRunOutcome_JOB_RUN_OUTCOME_CANCELED, nil
 	default:
 		return 0, fmt.Errorf("%w %q", errUnknownOutcome, outcome)
 	}
 }
 
-func terminal(outcome deploymentv1.CronRunOutcome) bool {
+func terminal(outcome deploymentv1.JobRunOutcome) bool {
 	switch outcome {
-	case deploymentv1.CronRunOutcome_CRON_RUN_OUTCOME_SUCCEEDED,
-		deploymentv1.CronRunOutcome_CRON_RUN_OUTCOME_FAILED,
-		deploymentv1.CronRunOutcome_CRON_RUN_OUTCOME_TIMED_OUT,
-		deploymentv1.CronRunOutcome_CRON_RUN_OUTCOME_CANCELED:
+	case deploymentv1.JobRunOutcome_JOB_RUN_OUTCOME_SUCCEEDED,
+		deploymentv1.JobRunOutcome_JOB_RUN_OUTCOME_FAILED,
+		deploymentv1.JobRunOutcome_JOB_RUN_OUTCOME_TIMED_OUT,
+		deploymentv1.JobRunOutcome_JOB_RUN_OUTCOME_CANCELED:
 		return true
 	default:
 		return false
@@ -361,11 +361,11 @@ func terminal(outcome deploymentv1.CronRunOutcome) bool {
 }
 
 // attemptReports keeps the newest maxAttempts attempts, oldest first.
-func attemptReports(attempts []locoControllerV1.CronAttempt) []*agentv1.CronRunAttemptReport {
+func attemptReports(attempts []locoControllerV1.CronAttempt) []*agentv1.JobRunAttemptReport {
 	attempts = attempts[max(0, len(attempts)-maxAttempts):]
-	reports := make([]*agentv1.CronRunAttemptReport, 0, len(attempts))
+	reports := make([]*agentv1.JobRunAttemptReport, 0, len(attempts))
 	for _, attempt := range attempts {
-		report := &agentv1.CronRunAttemptReport{
+		report := &agentv1.JobRunAttemptReport{
 			PodUid:   attempt.PodUID,
 			PodName:  attempt.PodName,
 			ExitCode: attempt.ExitCode,
