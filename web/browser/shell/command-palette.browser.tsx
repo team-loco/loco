@@ -35,7 +35,7 @@ const deployment = create(DeploymentSchema, {
 			value: {
 				build: { type: "image", image: "example.invalid/app:1" },
 				port: 8080,
-				observability: { injectOtel: true },
+				observability: { injectOtel: true, traceSampling: 100 },
 				regions: { "us-ca-1": { cpu: "100m", memory: "128Mi", minReplicas: 1, maxReplicas: 1 } },
 			},
 		},

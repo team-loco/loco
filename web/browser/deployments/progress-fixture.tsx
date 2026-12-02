@@ -33,7 +33,7 @@ export function progressFixture(
 				case: "service",
 				value: {
 					platform: "linux/amd64",
-					observability: { injectOtel: true },
+					observability: { injectOtel: true, traceSampling: 100 },
 					build: { type: "image", image: `registry.example.test/progress:v1@sha256:${"1".repeat(64)}` },
 					port: 8080,
 					regions: { [REGION]: { cpu: "100m", memory: "128Mi", minReplicas: 2, maxReplicas: 2 } },

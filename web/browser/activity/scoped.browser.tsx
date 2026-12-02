@@ -150,7 +150,7 @@ test("a scoped unavailable resource still renders its last log lines", async () 
 					memory: "128Mi",
 					minReplicas: 1,
 					maxReplicas: 1,
-					observability: { injectOtel: true },
+					observability: { injectOtel: true, traceSampling: 100 },
 				},
 			}),
 		})

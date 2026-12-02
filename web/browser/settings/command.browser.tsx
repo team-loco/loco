@@ -116,7 +116,7 @@ test("cron settings use stored image command defaults without creating overrides
 			value: {
 				schedule: "0 3 * * *",
 				timeoutSeconds: 300,
-				observability: { injectOtel: true },
+				observability: { injectOtel: true, traceSampling: 100 },
 				regions: { [WEST]: { enabled: true, cpu: "100m", memory: "128Mi" } },
 			},
 		},
@@ -130,7 +130,7 @@ test("cron settings use stored image command defaults without creating overrides
 			build,
 			schedule: "0 3 * * *",
 			timeoutSeconds: 300,
-			observability: { injectOtel: true },
+			observability: { injectOtel: true, traceSampling: 100 },
 			regions: { [WEST]: { cpu: "100m", memory: "128Mi" } },
 		}),
 	};

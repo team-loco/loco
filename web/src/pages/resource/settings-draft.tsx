@@ -90,13 +90,11 @@ export interface ObservabilitySettings {
 	traceSampling: string;
 }
 
-const DEFAULT_TRACE_SAMPLING = 100;
-
 function observabilitySettings(config: ObservabilityConfig | undefined): ObservabilitySettings {
-	if (config?.injectOtel === undefined) {
+	if (config?.injectOtel === undefined || config.traceSampling === undefined) {
 		throw new Error("The API returned incomplete observability settings");
 	}
-	return { injectOtel: config.injectOtel, traceSampling: (config.traceSampling ?? DEFAULT_TRACE_SAMPLING).toString() };
+	return { injectOtel: config.injectOtel, traceSampling: config.traceSampling.toString() };
 }
 
 /**
@@ -377,7 +375,9 @@ export function domainsChange(draft: SettingsDraft, base: Baseline): "add" | "re
 	return isPublic ? "add" : "remove";
 }
 
-export type DraftErrors = Partial<Record<keyof SettingsDraft | HealthErrorKey | `scaling.${string}`, ReactNode>>;
+export type DraftErrors = Partial<
+	Record<keyof SettingsDraft | HealthErrorKey | "traceSampling" | `scaling.${string}`, ReactNode>
+>;
 
 /** Fields whose errors show while the user types, before the first save attempt. */
 export const LIVE_ERROR_KEYS = [
@@ -385,7 +385,7 @@ export const LIVE_ERROR_KEYS = [
 	"health",
 	"maxRestarts",
 	"deployTimeout",
-	"observability",
+	"traceSampling",
 ] as const;
 
 function percent(value: string): boolean {
@@ -432,7 +432,7 @@ export function validateDraft(
 	if (draft.deployTimeout !== undefined && !positive(next.deployTimeout))
 		errors.deployTimeout = "Whole seconds, at least 1";
 	if (draft.observability !== undefined && !percent(next.observability.traceSampling))
-		errors.observability = "A whole number from 0 to 100";
+		errors.traceSampling = "A whole number from 0 to 100";
 	if (!Object.values(next.regions).some(Boolean)) errors.regions = "Keep at least one region";
 	else if (regionMapChanged(draft, base) && hasDeployments)
 		errors.regions =

@@ -525,7 +525,7 @@ export function ObservabilitySection({ draft, base, errors, locked, describedBy,
 					label="Trace sampling"
 					unit="%"
 					value={next.traceSampling}
-					error={errors.observability}
+					error={errors.traceSampling}
 					locked={locked}
 					reserve={false}
 					describedBy={["observability-traceSampling-hint", describedBy].filter(Boolean).join(" ")}

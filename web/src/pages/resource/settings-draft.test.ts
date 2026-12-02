@@ -227,28 +227,15 @@ describe("planSave", () => {
 		}
 		const errors = (traceSampling: string): unknown =>
 			validateDraft({ observability: { injectOtel: true, traceSampling } }, base, regions, SERVED, 10, ENV, true)
-				.observability;
+				.traceSampling;
 		for (const ok of ["0", "50", "100"]) expect(errors(ok)).toBeUndefined();
 		for (const bad of ["", "101", "-1", "1.5", "x"]) expect(errors(bad)).toBe("A whole number from 0 to 100");
-	});
-
-	test("trace sampling is 100 when the API leaves it unset", () => {
-		const configured = create(DefaultServiceConfigSchema, {
-			...defaults,
-			observability: create(ObservabilityConfigSchema, { injectOtel: true }),
-		});
-		expect(baseline("shop", "shop", "", [], [EAST], true, configured, POLICY).observability.traceSampling).toBe("100");
-		const set = create(DefaultServiceConfigSchema, {
-			...defaults,
-			observability: create(ObservabilityConfigSchema, { injectOtel: true, traceSampling: 10 }),
-		});
-		expect(baseline("shop", "shop", "", [], [EAST], true, set, POLICY).observability.traceSampling).toBe("10");
 	});
 
 	test("an undeployed resource uses the API observability defaults", () => {
 		const configured = create(DefaultServiceConfigSchema, {
 			...defaults,
-			observability: create(ObservabilityConfigSchema, { injectOtel: false }),
+			observability: create(ObservabilityConfigSchema, { injectOtel: false, traceSampling: 100 }),
 		});
 		expect(baseline("shop", "shop", "", [], [EAST], true, configured, POLICY).observability.injectOtel).toBe(false);
 	});

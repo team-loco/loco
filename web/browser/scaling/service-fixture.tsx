@@ -41,7 +41,7 @@ export const base = `/org/${ORG}/wks/${WORKSPACE}`;
 export const config = {
 	defaultRegion: REGION,
 	serviceDefaults: {
-		observability: { injectOtel: true },
+		observability: { injectOtel: true, traceSampling: 100 },
 		cpu: "0.25",
 		memory: "256Mi",
 		minReplicas: 1,
@@ -110,7 +110,7 @@ export function serviceFixture() {
 				const requested = request.spec?.spec;
 				if (requested?.case !== "service") throw new Error("Expected a service deployment");
 				const service = clone(ServiceDeploymentSpecSchema, requested.value);
-				service.observability = create(ObservabilityConfigSchema, { injectOtel: true });
+				service.observability = create(ObservabilityConfigSchema, { injectOtel: true, traceSampling: 100 });
 				const spec = create(DeploymentSpecSchema, { spec: { case: "service", value: service } });
 				state.deployment = create(DeploymentSchema, {
 					id: "dep-created",

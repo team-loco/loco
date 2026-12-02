@@ -53,7 +53,7 @@ export const DEFAULTS = create(DefaultServiceConfigSchema, {
 	minReplicas: 1,
 	maxReplicas: 1,
 	cpuTarget: 70,
-	observability: { injectOtel: true },
+	observability: { injectOtel: true, traceSampling: 100 },
 	healthCheck: { ...CHECK, path: "/healthz", initialDelaySeconds: 17 },
 });
 
@@ -103,7 +103,7 @@ export function settingsFixture({
 									},
 									regions: { [region]: { cpu: "100m", memory: "128Mi", minReplicas: 1, maxReplicas: 1 } },
 									port: 8080,
-									observability: { injectOtel: true },
+									observability: { injectOtel: true, traceSampling: 100 },
 									healthCheck: health ? CHECK : undefined,
 									args: command ? ["-text=old"] : [],
 									env: { LOG_LEVEL: "info" },
