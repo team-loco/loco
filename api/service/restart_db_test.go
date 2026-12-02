@@ -229,7 +229,7 @@ func TestCancelAndConfigRewriteKeepTheStoredRestartTime(t *testing.T) {
 	}
 	restarted := f.placement(t, f.clusterID)
 	want := restarted.RestartedAt.UTC().Format(time.RFC3339Nano)
-	assertStored := func() {
+	assertStoredAndSent := func() {
 		t.Helper()
 		payload, decodeErr := decodePlacement(f.placement(t, f.clusterID))
 		if decodeErr != nil {
@@ -238,20 +238,45 @@ func TestCancelAndConfigRewriteKeepTheStoredRestartTime(t *testing.T) {
 		if payload.AppSpec.RestartedAt != want {
 			t.Fatalf("stored restart time = %q, want %q", payload.AppSpec.RestartedAt, want)
 		}
+		messages := f.sendPending(t, f.agentServer())
+		if len(messages) != 1 {
+			t.Fatalf("pending messages = %d, want one Apply", len(messages))
+		}
+		sent, decodeErr := decodePlacement(genDb.Placement{DesiredSpec: messages[0].GetApply().GetApplication()})
+		if decodeErr != nil {
+			t.Fatal(decodeErr)
+		}
+		if sent.AppSpec.RestartedAt != want {
+			t.Fatalf("sent restart time = %q, want %q", sent.AppSpec.RestartedAt, want)
+		}
 	}
+	assertStoredAndSent()
+	// A stored timestamp with trailing fractional zeros must retain its canonical wire value.
+	fixed := time.Date(2026, time.January, 2, 3, 4, 5, 123450000, time.UTC)
+	want = "2026-01-02T03:04:05.12345Z"
+	if _, err = f.pool.Exec(
+		t.Context(),
+		`UPDATE placements SET restarted_at=$2,
+ desired_spec=jsonb_set(desired_spec,'{app_spec,restartedAt}',to_jsonb($3::text)) WHERE id=$1`,
+		restarted.ID, fixed, want,
+	); err != nil {
+		t.Fatal(err)
+	}
+	assertStoredAndSent()
 	second, err := deployService(t, f, imageService())
 	if err != nil {
 		t.Fatal(err)
 	}
+	assertStoredAndSent()
 	if err = f.cancelDeployment(t, second.GetDeploymentId()); err != nil {
 		t.Fatal(err)
 	}
 	if got := f.placement(t, f.clusterID); got.DeploymentID.String() != first.GetDeploymentId() {
 		t.Fatalf("cancel restored %v", got.DeploymentID)
 	}
-	assertStored()
+	assertStoredAndSent()
 	if err = newDomainClient(t, f).add(testDomain); err != nil {
 		t.Fatal(err)
 	}
-	assertStored()
+	assertStoredAndSent()
 }
