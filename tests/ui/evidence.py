@@ -1747,7 +1747,11 @@ def postgres_starter(image):
 
 def browser_starter(options):
     def start(root):
-        run([sys.executable, "-m", "playwright", "install", "chromium"], capture=True)
+        run(
+            [sys.executable, "-m", "playwright", "install", "chromium"],
+            env={**os.environ, "PLAYWRIGHT_SKIP_BROWSER_GC": "1"},
+            capture=True,
+        )
         # Clear what is left of an earlier server before starting.
         if (root / "state.json").exists():
             stop_browser(root, load_state(root / "state.json")["pid"])
