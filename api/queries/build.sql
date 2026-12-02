@@ -216,7 +216,7 @@ WHERE source_key = ANY(sqlc.arg(keys)::text[])
   AND status IN ('awaiting_upload', 'queued', 'running');
 
 -- name: ListDeletableBuildImages :many
--- Pruning keeps deployments used by placements, rollouts or cron runs, so their images stay retained.
+-- Runtime references protect images; superseded history alone does not keep them.
 WITH ranked AS (
   SELECT b.id,
          b.resource_id,
@@ -256,6 +256,7 @@ WHERE c.image_deleted_at IS NULL
       )
       AND NOT EXISTS (
         SELECT 1 FROM deployments d
+        JOIN referenced_deployments used ON used.id = d.id
         WHERE d.resource_id = c.resource_id
           AND d.image_repository = c.image_repository
           AND d.image_digest = c.image_digest

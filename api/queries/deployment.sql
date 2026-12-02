@@ -299,18 +299,7 @@ WHERE d.id IN (
     OFFSET sqlc.arg(keep)::int
 )
   AND d.status IN ('superseded', 'failed', 'canceled')
-  AND NOT EXISTS (SELECT 1 FROM placements p WHERE p.deployment_id = d.id)
-  AND NOT EXISTS (
-      SELECT 1 FROM cron_runs cr WHERE cr.deployment_id = d.id AND cr.outcome IN ('pending', 'running'))
-  AND NOT EXISTS (SELECT 1 FROM placements p WHERE d.id = ANY(p.cron_held_deployment_ids))
-  AND NOT EXISTS (
-      SELECT 1 FROM observed_placement_rollouts ro
-      WHERE ro.resource_id = d.resource_id AND ro.environment_id = d.environment_id
-        AND (ro.reported_deployment_id = d.id OR EXISTS (
-            SELECT 1 FROM jsonb_array_elements(COALESCE(ro.snapshot->'replicas', '[]'::jsonb)) replica
-            WHERE replica->>'deployment_id' = d.id::text AND replica->>'state' NOT IN ('Stopped', 'Killed')
-        ))
-  );
+  AND NOT EXISTS (SELECT 1 FROM referenced_deployments used WHERE used.id = d.id);
 
 -- name: LockPlacementResource :one
 SELECT r.id FROM resources r JOIN placements p ON p.resource_id = r.id

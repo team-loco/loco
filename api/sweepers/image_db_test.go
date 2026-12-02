@@ -310,6 +310,13 @@ SELECT id FROM d`, f.resourceID, f.clusterID, []byte(spec), f.envID, f.requested
 func (f *imageSweepFixture) desiredPlacement(t *testing.T, clusterID uuid.UUID, image string) {
 	t.Helper()
 	deployment := f.activeDeployment(t, image)
+	if _, err := f.pool.Exec(
+		f.ctx,
+		`UPDATE deployment_placements SET status='deploying' WHERE deployment_id=$1`,
+		deployment,
+	); err != nil {
+		t.Fatal(err)
+	}
 	spec := fmt.Sprintf(`{"app_spec":{"serviceSpec":{"image":"%s/%s@%s"}}}`, testRegistryHost, f.repoPath, image)
 	if _, err := f.pool.Exec(f.ctx, `
 INSERT INTO placements (resource_id, cluster_id, region, desired_spec, environment_id, deployment_id)
@@ -394,10 +401,11 @@ func TestImageSweepKeepsImagesInUse(t *testing.T) {
 	active := f.activeDeployment(t, deployed.image)
 	f.desiredPlacement(t, f.otherCluster, placed.image)
 
-	if result := f.sweep(t); result.ImagesDeleted != 0 {
-		t.Fatalf("deleted %d retained images, want 0", result.ImagesDeleted)
+	if result := f.sweep(t); result.ImagesDeleted != 1 {
+		t.Fatalf("deleted %d images, want 1", result.ImagesDeleted)
 	}
-	f.wantKept(t, history, deployed, placed, newest)
+	f.wantDeleted(t, history)
+	f.wantKept(t, deployed, placed, newest)
 
 	if _, err := f.pool.Exec(
 		f.ctx, `UPDATE deployment_placements SET status = 'canceled' WHERE deployment_id = $1`, active,
@@ -414,11 +422,8 @@ func TestImageSweepKeepsImagesInUse(t *testing.T) {
 	if _, err := f.pool.Exec(f.ctx, `DELETE FROM placements WHERE resource_id=$1`, f.resourceID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.pool.Exec(f.ctx, `DELETE FROM deployments WHERE resource_id=$1`, f.resourceID); err != nil {
-		t.Fatal(err)
-	}
-	if result := f.sweep(t); result.ImagesDeleted != 3 {
-		t.Fatalf("deleted %d images once unused, want 3", result.ImagesDeleted)
+	if result := f.sweep(t); result.ImagesDeleted != 2 {
+		t.Fatalf("deleted %d images once unused, want 2", result.ImagesDeleted)
 	}
 	f.wantDeleted(t, history, deployed, placed)
 	f.wantKept(t, newest)

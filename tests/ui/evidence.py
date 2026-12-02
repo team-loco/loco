@@ -1389,8 +1389,13 @@ def seed_deployments(state, resource_id, deployments, user="owner", then=()):
             canceled_by = q(cancel_id)
         created = f"NOW()-{q(deployment.get('age', '0 seconds'))}::interval"
         started = created if deployment.get("started", True) else "NULL"
+        build_id = runtime["build"].get("buildId")
+        repository, _, digest = runtime["build"]["image"].partition("@")
+        tag = ""
+        if repository.rfind(":") > repository.rfind("/"):
+            repository, tag = repository.rsplit(":", 1)
         if "build" in deployment:
-            build_id = str(uuid.uuid4())
+            build_id = build_id or str(uuid.uuid4())
             runtime = {**runtime, "build": {**runtime["build"], "buildId": build_id}}
             # The scenario's build fields are builds columns and override these.
             columns = {
@@ -1401,7 +1406,8 @@ def seed_deployments(state, resource_id, deployments, user="owner", then=()):
                 "source_key": q(build_id),
                 "source_size": "0",
                 "dockerfile_path": "'Dockerfile'",
-                "image_repository": q(runtime["build"]["image"]),
+                "image_repository": q(repository),
+                **({"image_digest": q(digest)} if digest else {}),
                 "requested_by_audit_id": q(audit_id),
                 "platform": "'linux/amd64'",
                 "created_at": created,
@@ -1417,10 +1423,10 @@ def seed_deployments(state, resource_id, deployments, user="owner", then=()):
             )
         rows.append(
             "INSERT INTO deployments(id,resource_id,status,environment_id,spec,spec_version,trigger,"
-            "requested_by_audit_id,canceled_by_audit_id,created_at,started_at) "
+            "requested_by_audit_id,canceled_by_audit_id,created_at,started_at,build_id,image_repository,image_digest,image_tag) "
             f"VALUES({q(deployment_id)},{q(resource_id)},{q(status)},{q(environment)},{q(json.dumps(runtime))},"
             f"1,{q(deployment.get('trigger', 'deploy'))},{q(audit_id)},{canceled_by},"
-            f"{created},{started});"
+            f"{created},{started},{q(build_id) if build_id else 'NULL'},{q(repository)},{q(digest)},{q(tag)});"
         )
         for region, sizing in runtime["regions"].items():
             placement = deployment.get("placements", {}).get(region, {})

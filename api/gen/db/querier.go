@@ -278,7 +278,7 @@ type Querier interface {
 	ListCronRunAttempts(ctx context.Context, runIds []uuid.UUID) ([]CronRunAttempt, error)
 	ListCronRuns(ctx context.Context, arg ListCronRunsParams) ([]CronRun, error)
 	ListCronRunsByID(ctx context.Context, ids []uuid.UUID) ([]CronRun, error)
-	// Pruning keeps deployments used by placements, rollouts or cron runs, so their images stay retained.
+	// Runtime references protect images; superseded history alone does not keep them.
 	ListDeletableBuildImages(ctx context.Context, arg ListDeletableBuildImagesParams) ([]ListDeletableBuildImagesRow, error)
 	ListDeploymentActivity(ctx context.Context, arg ListDeploymentActivityParams) ([]DeploymentActivity, error)
 	ListDeploymentPlacements(ctx context.Context, deploymentID uuid.UUID) ([]DeploymentPlacement, error)

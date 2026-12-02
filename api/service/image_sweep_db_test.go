@@ -329,3 +329,35 @@ func TestImageSweepRunsOnRegistryAccessTokens(t *testing.T) {
 		t.Fatal("the sweep never reached the empty repository")
 	}
 }
+
+func TestImageSweepDeletesReplacedImageWithDeploymentHistoryKept(t *testing.T) {
+	t.Parallel()
+	f := newImageSweepFixture(t)
+	registry := newBlockingRegistry()
+	close(registry.release)
+	f.sweepWith(registry, 1)
+	first := f.succeeded(t)
+	created, err := createDeploymentWith(t, f.deployFixture, sameRegionSpec, dockerfileService(first.id))
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.finishRollouts(t)
+	second := f.succeeded(t)
+	f.sweep(t)
+	if f.imageDeleted(t, first) {
+		t.Fatal("the running image was deleted")
+	}
+	if _, err = deployService(t, f.deployFixture, dockerfileService(second.id)); err != nil {
+		t.Fatal(err)
+	}
+	f.finishRollouts(t)
+	f.sweep(t)
+	if !f.imageDeleted(t, first) {
+		t.Fatal("the replaced image is retained")
+	}
+	if f.imageDeleted(t, second) {
+		t.Fatal("the replacement image was deleted")
+	}
+	f.getDeployment(t, created.GetDeploymentId())
+	t.Log("synthetic registry acknowledgements: running image kept; replaced image deleted; deployment history kept")
+}

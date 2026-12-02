@@ -1397,6 +1397,10 @@ type PlacementWindow struct {
 	RemovedAt     *time.Time `json:"removedAt"`
 }
 
+type ReferencedDeployment struct {
+	ID uuid.UUID `json:"id"`
+}
+
 type RegistryCredential struct {
 	ID          uuid.UUID  `json:"id"`
 	Kind        string     `json:"kind"`

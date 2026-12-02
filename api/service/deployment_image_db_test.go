@@ -81,7 +81,7 @@ func TestDeploymentImageRetention(t *testing.T) {
 			if d.Status != genDb.DeploymentStatusSuperseded {
 				t.Fatalf("rollback version status = %s", d.Status)
 			}
-			candidates(0)
+			candidates(1)
 			if _, err := f.queries.PruneDeploymentHistory(
 				f.ctx,
 				genDb.PruneDeploymentHistoryParams{ResourceID: f.resourceID, EnvironmentID: f.envID, Keep: 1},

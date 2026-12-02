@@ -167,7 +167,6 @@ def history(browser):
                     "workspace": "acme/shared",
                     "name": "history-pilot",
                     "service": service,
-                    "deployments": releases,
                 },
             ],
         )
@@ -208,6 +207,7 @@ def history(browser):
                 f"INSERT INTO builds (origin_environment_id, platform, id,resource_id,status,source_type,source_key,source_size,dockerfile_path,context,image_repository,image_digest,message,requested_by_audit_id,created_at,started_at,finished_at) VALUES ('{production}', 'linux/amd64', '{builds[name]}','{resource}','{status}','upload','pilot/{builds[name]}',1024,'Dockerfile','.','example.invalid/browser-pilot',{digest},'{message}','{build_audit}',NOW()-INTERVAL '{minutes} minutes',{started},{finished});"
             )
         sql(state, "BEGIN;" + "\n".join(rows) + "COMMIT;")
+        evidence.seed_deployments(state, resource, releases)
         data = {
             "resource": resource,
             "production": production,
@@ -538,22 +538,13 @@ def progress(browser):
                 {
                     "workspace": "acme/shared",
                     "name": "progress-ui",
-                    "deployments": [
-                        {
-                            **target,
-                            "id": previous,
-                            "spec": old_spec,
-                            "age": "10 minutes",
+                    "service": {
+                        "routing": {"port": 8080},
+                        "regions": {
+                            region: {"enabled": True, **sizing}
+                            for region, sizing in old_spec["regions"].items()
                         },
-                        {
-                            **target,
-                            "id": current,
-                            "spec": spec,
-                            "status": "building",
-                            "live": False,
-                            "age": "45 seconds",
-                        },
-                    ],
+                    },
                 }
             ],
         )["acme/shared/progress-ui"]
@@ -565,6 +556,21 @@ def progress(browser):
         INSERT INTO builds(origin_environment_id,platform, id,resource_id,status,source_type,source_key,source_size,dockerfile_path,image_repository,image_digest,requested_by_audit_id,started_at,finished_at,git_commit,git_branch,git_commit_message)
         VALUES('{production}','linux/amd64', '{build}','{resource}','succeeded','upload','progress-{build}',100,'Dockerfile','registry.example.test/progress','sha256:{"2" * 64}','{build_audit}',NOW()-INTERVAL '2 minutes',NOW()-INTERVAL '52 seconds','{"a" * 40}','main','Show saved cards');
         COMMIT;""",
+        )
+        evidence.seed_deployments(
+            state,
+            resource,
+            [
+                {**target, "id": previous, "spec": old_spec, "age": "10 minutes"},
+                {
+                    **target,
+                    "id": current,
+                    "spec": spec,
+                    "status": "building",
+                    "live": False,
+                    "age": "45 seconds",
+                },
+            ],
         )
         state["progress"] = {
             "org": org,
@@ -692,7 +698,7 @@ def progress(browser):
             f"""BEGIN;
         UPDATE cluster_heartbeats SET last_heartbeat=NOW() WHERE cluster_id='{p["cluster"]}';
         UPDATE deployments SET status='{status}',updated_at=NOW(),completed_at={completed} WHERE id='{p["current"]}';
-        UPDATE deployment_placements SET status='{"pending" if status == "building" else status}',image={"''" if status == "building" else "spec->'build'->>'image'"},started_at={"NOW()" if status == "running" else "NULL"},completed_at={completed},updated_at=NOW()
+        UPDATE deployment_placements SET status='{"pending" if status == "building" else status}',image={image},started_at={"NOW()" if status == "running" else "NULL"},completed_at={completed},updated_at=NOW()
         FROM deployments WHERE deployments.id=deployment_placements.deployment_id AND deployment_id='{p["current"]}';
         UPDATE placements SET deployment_id='{p["previous"] if building else p["current"]}',desired_revision={1 if building else 2},observed_revision={1 if building else 2},ready_replicas={ready_count},status_updated_at=NOW() WHERE resource_id='{p["resource"]}';
         INSERT INTO deployment_rollouts(deployment_id,cluster_id,revision,snapshot)
@@ -721,7 +727,7 @@ def progress(browser):
     expect(events.get_by_text("No events yet.", exact=True)).to_be_visible()
     build_id = sql(
         state,
-        f"SELECT spec->'build'->>'buildId' FROM deployments WHERE id='{p['current']}'",
+        f"SELECT build_id FROM deployments WHERE id='{p['current']}'",
     )
     # The build keeps the environment it was made in, which is not the deployment's.
     origin = sql(
