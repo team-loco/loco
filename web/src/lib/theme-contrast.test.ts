@@ -24,7 +24,6 @@ const pairs = [
 	["--brand", "--bg"] as const,
 	["--brand", "--panel"] as const,
 	["--brand", "--shell"] as const,
-	["--fg", "--shell-active"] as const,
 ];
 
 const sheets = [
@@ -159,7 +158,9 @@ describe("colour theme contrast", () => {
 		for (const dark of [false, true]) {
 			test(`${id} ${dark ? "dark" : "light"} keeps text at ${minimumContrast}:1`, () => {
 				const values = tokens(id, dark);
-				const failing = pairs
+				const navText = values.has("--nav-fg") ? "--nav-fg" : "--fg";
+				const textPairs = [...pairs, [navText, "--shell-active"] as const];
+				const failing = textPairs
 					.map(([text, surface]) => {
 						const ratio = contrast(resolve(text, values), resolve(surface, values));
 						return { pair: `${text} on ${surface}`, ratio: Math.round(ratio * 100) / 100 };
