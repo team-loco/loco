@@ -79,9 +79,7 @@ func SplitImage(image string) (repository, tag, digest string) {
 	if colon > strings.LastIndex(repository, "/") {
 		tag = repository[colon+1:]
 	}
-	if tag != "" {
-		repository = strings.TrimSuffix(repository, ":"+tag)
-	}
+	repository = strings.TrimSuffix(repository, ":"+tag)
 	return repository, tag, digest
 }
 

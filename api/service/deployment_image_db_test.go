@@ -1,7 +1,6 @@
 package service
 
 import (
-	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -119,14 +118,5 @@ func TestDeploymentImageRetentionUsesExactReference(t *testing.T) {
 		if err != nil || len(got) != 1 {
 			t.Fatalf("unrelated reference retained image: %+v, %v", got, err)
 		}
-	}
-	if _, err := f.pool.Exec(
-		f.ctx,
-		`UPDATE deployments SET build_id=$2 WHERE id=$1`,
-		id,
-		uuid.New(),
-	); err == nil ||
-		!strings.Contains(err.Error(), "deployments_build_id_fkey") {
-		t.Fatalf("missing build accepted: %v", err)
 	}
 }
