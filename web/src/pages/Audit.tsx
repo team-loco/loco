@@ -92,7 +92,6 @@ export function Audit({ system = false }: { system?: boolean }) {
 	const range = RANGES.find((r) => r.value === params.range) ?? DEFAULT_RANGE;
 	const { from, to } = params;
 	const custom = from !== null && to !== null && to > from;
-	const actorQuery = actorFilter(actor);
 	// An organization's log reads the navbar's workspace, whose records include the organization's own.
 	const workspaceId = system ? "" : (activeWorkspaceId ?? "");
 	const choicesLoading = access.isLoading || (!system && !workspacesSettled);
@@ -158,7 +157,7 @@ export function Audit({ system = false }: { system?: boolean }) {
 		resourceId,
 		environmentId,
 		actions: types,
-		...actorQuery,
+		...actorFilter(actor),
 		installationOnly,
 		pageSize: size,
 		startTime: msToTimestamp(custom ? from : openedAt - range.ms),

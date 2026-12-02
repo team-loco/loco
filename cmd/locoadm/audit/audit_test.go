@@ -29,13 +29,11 @@ func (f *fakeAudit) ListAudit(
 	return &auditv1.ListAuditResponse{Records: []*auditv1.AuditRecord{
 		{
 			Action: "org.suspended", OrgId: "org-1", ActedAsOperator: true, OccurredAt: at,
-			Principal: &auditv1.Principal{Type: userType, Email: "ops@loco.test"},
+			Principal: &auditv1.Principal{Type: "user", Email: "ops@loco.test"},
 		},
 		{Action: "cluster.paused", Principal: &auditv1.Principal{Type: "user", Name: "Ada"}, OccurredAt: at},
 	}}, nil
 }
-
-const userType = "user"
 
 func runAuditCmd(t *testing.T, fake *fakeAudit, args ...string) (string, error) {
 	t.Helper()
@@ -55,13 +53,13 @@ func TestAuditListsRecordsAndLabelsOperators(t *testing.T) {
 	orgID, actorID := uuid.NewString(), uuid.NewString()
 	fake := &fakeAudit{}
 	output, err := runAuditCmd(t, fake, "--org", orgID, "--action", "org.suspended", "--action", "org.resumed",
-		"--actor-type", userType, "--actor-id", actorID, "--limit", "5")
+		"--actor-type", "api_token", "--actor-id", actorID, "--limit", "5")
 	if err != nil {
 		t.Fatalf("audit: %v\n%s", err, output)
 	}
 	req := fake.requests[0]
 	if req.GetOrgId() != orgID || !slices.Equal(req.GetActions(), []string{"org.suspended", "org.resumed"}) ||
-		req.GetActorId() != actorID || req.GetActorType() != userType || req.GetPageSize() != 5 ||
+		req.GetActorId() != actorID || req.GetActorType() != "api_token" || req.GetPageSize() != 5 ||
 		req.GetInstallationOnly() {
 		t.Fatalf("request = %v", req)
 	}
