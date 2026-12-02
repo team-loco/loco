@@ -468,6 +468,9 @@ DROP VIEW IF EXISTS audit_principals;
 ALTER TABLE resource_environments DROP CONSTRAINT IF EXISTS resource_environments_cron_paused_audit_fk;
 ALTER TABLE secrets DROP CONSTRAINT IF EXISTS secrets_created_by_audit_fk,
     DROP CONSTRAINT IF EXISTS secrets_updated_by_audit_fk;
+DROP INDEX IF EXISTS deployments_requested_by_audit_idx, deployments_canceled_by_audit_idx,
+    builds_requested_by_audit_idx, builds_canceled_by_audit_idx, resource_environments_cron_paused_audit_idx,
+    secrets_created_by_audit_idx, secrets_updated_by_audit_idx;
 ALTER TABLE deployments DROP CONSTRAINT IF EXISTS deployments_requested_by_audit_fk,
     DROP CONSTRAINT IF EXISTS deployments_canceled_by_audit_fk;
 ALTER TABLE builds DROP CONSTRAINT IF EXISTS builds_requested_by_audit_fk,
