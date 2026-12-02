@@ -175,7 +175,7 @@ func observationFixture(
 	set := ownedAtRevision(app, pod, "2")
 	kube := fake.NewClientBuilder().WithScheme(scheme.Scheme).WithObjects(pod, set).Build()
 	r := &PlacementReconciler{Client: kube, APIReader: kube}
-	dep := appsv1ac.Deployment(testAppName(app), pod.Namespace).WithGeneration(1).
+	dep := appsv1ac.Deployment(testAppName(app), pod.Namespace).WithUID(testDeploymentUID(app)).WithGeneration(1).
 		WithSpec(appsv1ac.DeploymentSpec().WithReplicas(1)).
 		WithStatus(appsv1ac.DeploymentStatus().WithObservedGeneration(1).WithReplicas(1).
 			WithUpdatedReplicas(1).WithReadyReplicas(1).WithAvailableReplicas(1))

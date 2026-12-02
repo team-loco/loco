@@ -10,18 +10,19 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/equality"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/types"
 	appsv1ac "k8s.io/client-go/applyconfigurations/apps/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	loco "github.com/team-loco/loco/k8sapi/v1alpha1"
 )
 
-// replicaSetRevisions records the revision on ReplicaSets running the applied template and returns all by name.
+// replicaSetRevisions records the revision on ReplicaSets running the applied template and returns all by UID.
 func (r *PlacementReconciler) replicaSetRevisions(
 	ctx context.Context,
 	app *loco.Placement,
 	dep *appsv1ac.DeploymentApplyConfiguration,
-) (map[string]int64, error) {
+) (map[types.UID]int64, error) {
 	sets, err := replicaSets(ctx, r.Client, *dep.Namespace, *dep.Name)
 	if err != nil {
 		return nil, err
@@ -36,9 +37,13 @@ func (r *PlacementReconciler) replicaSetRevisions(
 		return nil, fmt.Errorf("decode the template of deployment %s/%s: %w", *dep.Namespace, *dep.Name, err)
 	}
 	revision, placed := app.PlacementRevision()
-	revisions := make(map[string]int64, len(sets))
+	revisions := make(map[types.UID]int64, len(sets))
 	for i := range sets {
 		set := &sets[i]
+		owner := metav1.GetControllerOf(set)
+		if owner == nil || owner.UID != *dep.UID {
+			continue
+		}
 		setRevision := replicaSetRevision(set)
 		if placed && setRevision < revision && runsTemplate(set, &template) {
 			patch := client.MergeFrom(set.DeepCopy())
@@ -53,18 +58,18 @@ func (r *PlacementReconciler) replicaSetRevisions(
 			}
 			setRevision = revision
 		}
-		revisions[set.Name] = setRevision
+		revisions[set.UID] = setRevision
 	}
 	return revisions, nil
 }
 
 // podRevision is the placement revision of the ReplicaSet that owns the pod, 0 when none is recorded.
-func podRevision(pod *corev1.Pod, revisions map[string]int64) int64 {
+func podRevision(pod *corev1.Pod, revisions map[types.UID]int64) int64 {
 	owner := metav1.GetControllerOf(pod)
 	if owner == nil {
 		return 0
 	}
-	return revisions[owner.Name]
+	return revisions[owner.UID]
 }
 
 func replicaSets(ctx context.Context, reader client.Reader, namespace, name string) ([]appsv1.ReplicaSet, error) {

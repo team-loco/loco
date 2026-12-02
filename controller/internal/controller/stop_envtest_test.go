@@ -39,6 +39,9 @@ func createReplicaSet(app *locov1alpha1.Placement, name, revision string, replic
 		Name:      name,
 		Namespace: dep.Namespace,
 		Labels:    template.Labels,
+		OwnerReferences: []metav1.OwnerReference{
+			*metav1.NewControllerRef(dep, appsv1.SchemeGroupVersion.WithKind("Deployment")),
+		},
 		Annotations: map[string]string{
 			annotationDeploymentRevision:      revision,
 			locov1alpha1.KeyPlacementRevision: revision,

@@ -102,8 +102,17 @@ func templateReplicaSet(app *locov1alpha1.Placement, name string) (*appsv1.Repli
 	template := *stored.Spec.Template.DeepCopy()
 	template.Labels[appsv1.DefaultDeploymentUniqueLabelKey] = name
 	set := &appsv1.ReplicaSet{
-		Name: testAppName(app) + "-" + name, Namespace: stored.Namespace, Labels: template.Labels,
-		Spec: appsv1.ReplicaSetSpec{Replicas: new(int32(1)), Selector: stored.Spec.Selector, Template: template},
+		Name:      testAppName(app) + "-" + name,
+		Namespace: stored.Namespace,
+		Labels:    template.Labels,
+		OwnerReferences: []metav1.OwnerReference{
+			*metav1.NewControllerRef(stored, appsv1.SchemeGroupVersion.WithKind("Deployment")),
+		},
+		Spec: appsv1.ReplicaSetSpec{
+			Replicas: new(int32(1)),
+			Selector: stored.Spec.Selector,
+			Template: template,
+		},
 	}
 	Expect(k8sClient.Create(ctx, set)).To(Succeed())
 	pod := &corev1.Pod{

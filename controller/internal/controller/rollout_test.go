@@ -12,6 +12,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 	appsv1ac "k8s.io/client-go/applyconfigurations/apps/v1"
+	corev1ac "k8s.io/client-go/applyconfigurations/core/v1"
 	"k8s.io/client-go/kubernetes/scheme"
 	"k8s.io/client-go/util/workqueue"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -111,10 +112,11 @@ func TestObserveDeletedReplica(t *testing.T) {
 			},
 		}},
 	}
-	kube := fake.NewClientBuilder().WithScheme(scheme.Scheme).WithObjects(ownedAtRevision(app, pod, "1")).Build()
+	set := ownedAtRevision(app, pod, "1")
+	kube := fake.NewClientBuilder().WithScheme(scheme.Scheme).WithObjects(set).Build()
 	r := &PlacementReconciler{Client: kube, APIReader: kube}
 	r.recordDeletedPod(types.NamespacedName{Namespace: app.Namespace, Name: app.Name}, pod, now)
-	dep := appsv1ac.Deployment(testAppName(app), pod.Namespace).WithGeneration(1).
+	dep := appsv1ac.Deployment(testAppName(app), pod.Namespace).WithUID(testDeploymentUID(app)).WithGeneration(1).
 		WithSpec(appsv1ac.DeploymentSpec().WithReplicas(2)).
 		WithStatus(appsv1ac.DeploymentStatus().WithObservedGeneration(1))
 	if _, err := r.observeReplicas(context.Background(), app, dep, now); err != nil {
@@ -127,6 +129,9 @@ func TestObserveDeletedReplica(t *testing.T) {
 	}
 	pod.Status.ContainerStatuses[0].State.Terminated.ExitCode = 137
 	pod.Status.ContainerStatuses[0].State.Terminated.FinishedAt = metav1.NewTime(now)
+	if err := kube.Delete(t.Context(), set); err != nil {
+		t.Fatal(err)
+	}
 	r.recordDeletedPod(client.ObjectKeyFromObject(app), pod, now)
 	next, err := r.observeReplicas(t.Context(), app, dep, now)
 	if err != nil {
@@ -146,6 +151,12 @@ func TestObserveDeletedReplica(t *testing.T) {
 	}
 	if app.Status.Rollout.Problem != nil {
 		t.Fatalf("expired shutdown problem remains: %+v", app.Status.Rollout.Problem)
+	}
+	set.ResourceVersion = ""
+	set.UID = "current-replica-set"
+	pod.OwnerReferences[0].UID = set.UID
+	if err := kube.Create(t.Context(), set); err != nil {
+		t.Fatal(err)
 	}
 	pod.DeletionTimestamp = nil
 	pod.Status.ContainerStatuses = nil
@@ -195,7 +206,7 @@ func TestEvictedReplicaIsGone(t *testing.T) {
 	kube := fake.NewClientBuilder().WithScheme(scheme.Scheme).WithObjects(ownedAtRevision(app, evicted, "2"), evicted).
 		WithStatusSubresource(evicted).Build()
 	r := &PlacementReconciler{Client: kube, APIReader: kube}
-	dep := appsv1ac.Deployment(testAppName(app), evicted.Namespace).WithGeneration(1).
+	dep := appsv1ac.Deployment(testAppName(app), evicted.Namespace).WithUID(testDeploymentUID(app)).WithGeneration(1).
 		WithSpec(appsv1ac.DeploymentSpec().WithReplicas(1)).
 		WithStatus(appsv1ac.DeploymentStatus().WithObservedGeneration(1))
 	if _, err := r.observeReplicas(t.Context(), app, dep, now); err != nil {
@@ -268,14 +279,13 @@ func TestProblemIgnoresEarlierRevisions(t *testing.T) {
 				Waiting: &corev1.ContainerStateWaiting{Reason: reasonCrashLoopBackOff},
 			}}}},
 		}
-		objects := []client.Object{pod}
-		if tt.revision != "" {
-			objects = append(objects, ownedAtRevision(app, pod, tt.revision))
-		}
+		objects := []client.Object{pod, ownedAtRevision(app, pod, tt.revision)}
 		kube := fake.NewClientBuilder().WithScheme(scheme.Scheme).WithObjects(objects...).Build()
 		r := &PlacementReconciler{
 			Client: kube, APIReader: kube}
-		dep := appsv1ac.Deployment(testAppName(app), pod.Namespace).WithSpec(appsv1ac.DeploymentSpec().WithReplicas(1))
+		dep := appsv1ac.Deployment(testAppName(app), pod.Namespace).
+			WithUID(testDeploymentUID(app)).
+			WithSpec(appsv1ac.DeploymentSpec().WithReplicas(1))
 		if _, err := r.observeReplicas(context.Background(), app, dep, time.Now()); err != nil {
 			t.Fatal(err)
 		}
@@ -317,7 +327,7 @@ func TestDeletedReplicaKeepsItsPreviousExit(t *testing.T) {
 	kube := fake.NewClientBuilder().WithScheme(scheme.Scheme).WithObjects(ownedAtRevision(app, pod, "1")).Build()
 	r := &PlacementReconciler{Client: kube, APIReader: kube}
 	r.recordDeletedPod(client.ObjectKeyFromObject(app), pod, now)
-	dep := appsv1ac.Deployment(testAppName(app), pod.Namespace).WithGeneration(1).
+	dep := appsv1ac.Deployment(testAppName(app), pod.Namespace).WithUID(testDeploymentUID(app)).WithGeneration(1).
 		WithSpec(appsv1ac.DeploymentSpec().WithReplicas(1)).
 		WithStatus(appsv1ac.DeploymentStatus().WithObservedGeneration(1))
 	if _, err := r.observeReplicas(context.Background(), app, dep, now); err != nil {
@@ -335,13 +345,27 @@ func TestDeletedReplicaKeepsItsPreviousExit(t *testing.T) {
 	}
 }
 
-// ownedAtRevision puts the pod under a ReplicaSet recorded at the revision, as the controller records
-// the ReplicaSet that runs a revision's template, and returns that ReplicaSet.
+// ownedAtRevision gives a Pod the Deployment and ReplicaSet lineage of the recorded revision.
 func ownedAtRevision(app *locov1alpha1.Placement, pod *corev1.Pod, revision string) *appsv1.ReplicaSet {
 	labels := map[string]string{labelApp: testAppName(app)}
+	suffix := revision
+	if suffix == "" {
+		suffix = "unrecorded"
+	}
 	set := &appsv1.ReplicaSet{
-		Name: testAppName(app) + "-" + revision, Namespace: testEnvironmentNamespace(app),
-		UID: types.UID("rs-" + revision), Labels: labels,
+		Name:      testAppName(app) + "-" + suffix,
+		Namespace: testEnvironmentNamespace(app),
+		UID:       types.UID("rs-" + suffix),
+		Labels:    labels,
+		OwnerReferences: []metav1.OwnerReference{
+			{
+				APIVersion: appsv1.SchemeGroupVersion.String(),
+				Kind:       "Deployment",
+				Name:       testAppName(app),
+				UID:        testDeploymentUID(app),
+				Controller: new(true),
+			},
+		},
 		Annotations: map[string]string{locov1alpha1.KeyPlacementRevision: revision},
 		Spec:        appsv1.ReplicaSetSpec{Template: corev1.PodTemplateSpec{Labels: labels}},
 	}
@@ -426,4 +450,78 @@ func TestReadFailureStillPrunesExpiredOwnerReplicas(t *testing.T) {
 	if len(r.deletedPods[other]) != 1 {
 		t.Fatal("other owner's state pruned")
 	}
+}
+
+func TestReplacementPlacementIgnoresPredecessorPods(t *testing.T) {
+	now := time.Now()
+	app := workspaceApp("reused-name", "reused-name")
+	app.UID = "new-placement"
+	app.Annotations = map[string]string{locov1alpha1.KeyPlacementRevision: "2"}
+	app.Status.ObservedPlacementRevision = 2
+	pod := &corev1.Pod{
+		Name:              "old-pod",
+		Namespace:         app.Namespace,
+		UID:               "old-pod-uid",
+		Labels:            map[string]string{labelApp: app.Name},
+		Finalizers:        []string{"test/cache"},
+		DeletionTimestamp: new(metav1.NewTime(now)),
+		Status: corev1.PodStatus{
+			ContainerStatuses: []corev1.ContainerStatus{
+				{
+					State: corev1.ContainerState{
+						Terminated: &corev1.ContainerStateTerminated{ExitCode: 137, FinishedAt: metav1.NewTime(now)},
+					},
+				},
+			},
+		},
+	}
+	set := ownedAtRevision(app, pod, "1")
+	set.OwnerReferences[0].UID = "old-deployment"
+	kube := fake.NewClientBuilder().WithScheme(scheme.Scheme).WithObjects(set, pod).Build()
+	r := &PlacementReconciler{Client: kube, APIReader: kube}
+	dep := appsv1ac.Deployment(app.Name, app.Namespace).WithUID(testDeploymentUID(app)).WithGeneration(1).
+		WithSpec(appsv1ac.DeploymentSpec().WithReplicas(1).
+			WithTemplate(corev1ac.PodTemplateSpec().WithLabels(set.Spec.Template.Labels))).
+		WithStatus(appsv1ac.DeploymentStatus().WithObservedGeneration(1))
+	queue := workqueue.NewTypedRateLimitingQueue(workqueue.DefaultTypedControllerRateLimiter[reconcile.Request]())
+	defer queue.ShutDown()
+	deliver := func() {
+		r.podHandler(handler.EnqueueRequestsFromMapFunc(placementForObject)).
+			Delete(t.Context(), event.DeleteEvent{Object: pod}, queue)
+	}
+	observe := func() {
+		t.Helper()
+		if _, err := r.observeReplicas(t.Context(), app, dep, now); err != nil {
+			t.Fatal(err)
+		}
+		if len(app.Status.Rollout.Replicas) != 0 || app.Status.Rollout.Problem != nil {
+			t.Fatalf("replacement inherited predecessor state: %+v", app.Status.Rollout)
+		}
+	}
+	deliver()
+	observe()
+	deliver()
+	observe()
+	found := &appsv1.ReplicaSet{}
+	if err := kube.Get(t.Context(), client.ObjectKeyFromObject(set), found); err != nil {
+		t.Fatal(err)
+	}
+	if found.Annotations[locov1alpha1.KeyPlacementRevision] != "1" {
+		t.Fatal("predecessor ReplicaSet revision changed")
+	}
+	if err := kube.Delete(t.Context(), set); err != nil {
+		t.Fatal(err)
+	}
+	replacement := set.DeepCopy()
+	replacement.ResourceVersion, replacement.UID = "", "new-replica-set"
+	replacement.Annotations[locov1alpha1.KeyPlacementRevision] = "2"
+	replacement.OwnerReferences[0].UID = *dep.UID
+	if err := kube.Create(t.Context(), replacement); err != nil {
+		t.Fatal(err)
+	}
+	observe()
+}
+
+func testDeploymentUID(app *locov1alpha1.Placement) types.UID {
+	return types.UID("deployment-" + string(app.UID))
 }

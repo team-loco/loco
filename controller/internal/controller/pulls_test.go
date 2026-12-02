@@ -68,7 +68,9 @@ func TestPullEvents(t *testing.T) {
 	}
 	e.Regarding.Name, e.Regarding.UID = other.Name, other.UID
 	r.placementForPodEvent(t.Context(), e)
-	dep := appsv1ac.Deployment(testAppName(app), pod.Namespace).WithSpec(appsv1ac.DeploymentSpec().WithReplicas(1))
+	dep := appsv1ac.Deployment(testAppName(app), pod.Namespace).
+		WithUID(testDeploymentUID(app)).
+		WithSpec(appsv1ac.DeploymentSpec().WithReplicas(1))
 	if err := r.Delete(t.Context(), pod); err != nil {
 		t.Fatal(err)
 	}
@@ -138,7 +140,9 @@ func TestReadinessProbeFailureIsTheProblemDetail(t *testing.T) {
 
 		HealthyAfter: testHealthyAfter,
 	}
-	dep := appsv1ac.Deployment(testAppName(app), pod.Namespace).WithSpec(appsv1ac.DeploymentSpec().WithReplicas(1))
+	dep := appsv1ac.Deployment(testAppName(app), pod.Namespace).
+		WithUID(testDeploymentUID(app)).
+		WithSpec(appsv1ac.DeploymentSpec().WithReplicas(1))
 	// detail returns the rollout problem's detail and the replica's detail.
 	detail := func() (string, string) {
 		t.Helper()

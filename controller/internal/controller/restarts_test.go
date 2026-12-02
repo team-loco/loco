@@ -288,7 +288,7 @@ func TestObserveReplicasStopsTheRevisionPastTheBudget(t *testing.T) {
 	r := &PlacementReconciler{
 		Client: client, APIReader: client, HealthyAfter: testHealthyAfter,
 	}
-	dep := appsv1ac.Deployment(testAppName(app), pod.Namespace).WithGeneration(1).
+	dep := appsv1ac.Deployment(testAppName(app), pod.Namespace).WithUID(testDeploymentUID(app)).WithGeneration(1).
 		WithSpec(appsv1ac.DeploymentSpec().WithReplicas(1)).
 		WithStatus(appsv1ac.DeploymentStatus().WithObservedGeneration(1).
 			WithReplicas(1).WithUpdatedReplicas(1).WithReadyReplicas(1).WithAvailableReplicas(1))
@@ -359,7 +359,9 @@ func TestLivenessKillEventMakesTheRestartAHealthCheck(t *testing.T) {
 
 		HealthyAfter: testHealthyAfter,
 	}
-	dep := appsv1ac.Deployment(testAppName(app), pod.Namespace).WithSpec(appsv1ac.DeploymentSpec().WithReplicas(1))
+	dep := appsv1ac.Deployment(testAppName(app), pod.Namespace).
+		WithUID(testDeploymentUID(app)).
+		WithSpec(appsv1ac.DeploymentSpec().WithReplicas(1))
 	if _, err := r.observeReplicas(context.Background(), app, dep, now); err != nil {
 		t.Fatal(err)
 	}

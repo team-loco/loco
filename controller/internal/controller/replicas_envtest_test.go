@@ -57,7 +57,7 @@ var _ = Describe("Replica rollout reports", func() {
 		}
 		stored := &appsv1.Deployment{}
 		Expect(k8sClient.Get(ctx, client.ObjectKey{Namespace: ns.Name, Name: testAppName(app)}, stored)).To(Succeed())
-		dep := appsv1ac.Deployment(stored.Name, stored.Namespace).
+		dep := appsv1ac.Deployment(stored.Name, stored.Namespace).WithUID(stored.UID).
 			WithGeneration(stored.Generation).
 			WithSpec(appsv1ac.DeploymentSpec().
 				WithReplicas(2)).
