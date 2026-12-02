@@ -112,10 +112,7 @@ test("the activity drawer defers deployment reads, pages cards and filters by wa
 	await expect.element(scoped).toBeVisible();
 	expect(new URLSearchParams(router.state.location.search).get("activity")).toBe("svc-2");
 	await expect.element(scoped.getByText("No warnings.", { exact: true })).toBeVisible();
-	expect(api.requests(EventService, "listEvents").at(-1)).toMatchObject({
-		resourceIds: ["res-2"],
-		query: "",
-	});
+	expect(api.requests(EventService, "listEvents").at(-1)).toMatchObject({ resourceIds: ["res-2"] });
 	await scoped.getByRole("button", { name: "All", exact: true }).click();
 	const close = page.getByRole("button", { name: "Close workspace activity", exact: true });
 	await close.hover();
@@ -133,7 +130,7 @@ test("warning toasts expire while failed deployments persist", async () => {
 		const end = api.hold<{ events: Event[]; cursor: string }>();
 		api.on(EventService, {
 			async *streamEvents(request) {
-				if (!request.query.includes("deployment.created")) return;
+				if (!request.types.includes("deployment.created")) return;
 				yield await batch.response;
 				yield await end.response;
 			},

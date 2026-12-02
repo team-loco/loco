@@ -29,12 +29,8 @@ test("event history requests use the selected environment and window start", asy
 		await client.query(
 			runtimeEventsOptions(transport, scope, { types: ENVIRONMENT_EVENT_TYPES, startMs: 1_700_000_000_000 }),
 		);
-		expect(requests.map((r) => [r.environmentId, r.query, Number(r.startTime?.seconds)])).toEqual([
-			[
-				"production",
-				"(@type:resource.degraded OR @type:resource.recovered OR @type:deployment.created OR @type:build.created OR @type:build.started OR @type:build.succeeded OR @type:build.failed OR @type:build.canceled OR @type:deployment.ready OR @type:deployment.failed OR @type:deployment.crashed)",
-				1_700_000_000,
-			],
+		expect(requests.map((r) => [r.environmentId, r.types.join(), Number(r.startTime?.seconds)])).toEqual([
+			["production", ENVIRONMENT_EVENT_TYPES.join(), 1_700_000_000],
 		]);
 	} finally {
 		client.clear();
@@ -82,9 +78,11 @@ test("warning counts include later pages with the same environment scope", async
 			}),
 		);
 		expect(recentWarningCount(result.events.map(runtimeEvent), now)).toBe(501);
-		expect(requests.map((r) => [r.orgId, r.workspaceId, r.resourceId, r.environmentId, r.query, r.pageToken])).toEqual([
-			["org", "workspace", "resource", "production", "(@type:resource.degraded OR @type:resource.recovered)", ""],
-			["org", "workspace", "resource", "production", "(@type:resource.degraded OR @type:resource.recovered)", "next"],
+		expect(
+			requests.map((r) => [r.orgId, r.workspaceId, r.resourceId, r.environmentId, r.types.join(), r.pageToken]),
+		).toEqual([
+			["org", "workspace", "resource", "production", "resource.degraded,resource.recovered", ""],
+			["org", "workspace", "resource", "production", "resource.degraded,resource.recovered", "next"],
 		]);
 	} finally {
 		client.clear();

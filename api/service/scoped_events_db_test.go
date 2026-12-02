@@ -28,6 +28,8 @@ type scopedAuditFixture struct {
 	otherOrgID       uuid.UUID
 }
 
+const auditServiceName = "audit-service"
+
 func newScopedAuditFixture(t *testing.T) *scopedAuditFixture {
 	t.Helper()
 	f := newEventFixture(t)
@@ -49,7 +51,7 @@ func newScopedAuditFixture(t *testing.T) *scopedAuditFixture {
 		workspaces = append(workspaces, id)
 	}
 	resources := make([]uuid.UUID, 0, 2)
-	for _, name := range []string{"audit-service", "audit-sibling"} {
+	for _, name := range []string{auditServiceName, "audit-sibling"} {
 		id, err := f.queries.CreateResource(
 			t.Context(),
 			genDb.CreateResourceParams{
@@ -295,8 +297,9 @@ func TestListEventsPagesMatchingHistoryAndRetainsDeletedResource(t *testing.T) {
 	f := newScopedAuditFixture(t)
 	ctx := scopedPrincipal(t, genDb.EntityTypeResource, f.resourceID, genDb.ScopeRead)
 	request := &eventv1.ListEventsRequest{OrgId: f.orgID, ResourceId: f.resourceID.String(), PageSize: 2,
-		Query: "@type:" + events.DeploymentCanceled + " OR @type:" + events.DeploymentFailed + " OR @type:" +
-			events.BuildCanceled + " OR @type:" + events.DeploymentReady}
+		Filter: &eventv1.EventFilter{Types: []string{
+			events.DeploymentCanceled, events.DeploymentFailed, events.BuildCanceled, events.DeploymentReady,
+		}}}
 	var seqs []int64
 	var kinds []string
 	for {
@@ -423,7 +426,7 @@ func wantEnvironmentEvent(
 	ctx := scopedPrincipal(t, genDb.EntityTypeResource, resourceID, genDb.ScopeRead)
 	response, err := server.ListEvents(ctx, &eventv1.ListEventsRequest{
 		OrgId: owner.OrgID.String(), ResourceId: resourceID.String(), EnvironmentId: environmentID.String(),
-		Query: "@type:" + kind,
+		Types: []string{kind},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -489,7 +492,7 @@ func TestWorkspaceEventStreamFiltersAndReconnects(t *testing.T) {
 		OrgId:       f.orgID,
 		WorkspaceId: f.workspaceID.String(),
 		ResourceId:  f.resourceID.String(),
-		Query:       "@type:" + events.ResourceRecovered,
+		Filter:      &eventv1.EventFilter{Types: []string{events.ResourceRecovered}},
 	}
 	publishEvents(t, f.pool)
 	stream, err := client.StreamEvents(ctx, request)
@@ -587,20 +590,28 @@ func TestEnvironmentLifecycleEventsStayInTheirEnvironment(t *testing.T) {
 	want(audit.EnvironmentDeleted)
 }
 
-func TestListEventsSearchMatchesTheWhereColumn(t *testing.T) {
+func TestListEventsFiltersByResourceName(t *testing.T) {
 	t.Parallel()
 	f := newScopedAuditFixture(t)
-	for query, want := range map[string]int{
-		"audit-service @type:" + events.DeploymentFailed: 1,
-		"audit-primary @type:" + events.DeploymentFailed: 2,
-		"audit-other @type:" + events.DeploymentFailed:   0,
+	for _, tc := range []struct {
+		resources []string
+		want      int
+	}{
+		{[]string{auditServiceName}, 1},
+		{[]string{auditServiceName, "audit-sibling"}, 2},
+		{[]string{"audit-other"}, 0},
 	} {
-		res, err := f.events.ListEvents(f.owner, &eventv1.ListEventsRequest{OrgId: f.orgID, Query: query})
+		res, err := f.events.ListEvents(f.owner, &eventv1.ListEventsRequest{
+			OrgId: f.orgID,
+			Filter: &eventv1.EventFilter{
+				Types: []string{events.DeploymentFailed}, Resources: tc.resources,
+			},
+		})
 		if err != nil {
-			t.Fatalf("ListEvents(%q): %v", query, err)
+			t.Fatalf("ListEvents(%v): %v", tc.resources, err)
 		}
-		if got := len(res.GetEvents()); got != want {
-			t.Errorf("ListEvents(%q) found %d events, want %d", query, got, want)
+		if got := len(res.GetEvents()); got != tc.want {
+			t.Errorf("ListEvents(%v) found %d events, want %d", tc.resources, got, tc.want)
 		}
 	}
 }

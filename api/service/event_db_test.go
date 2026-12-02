@@ -502,17 +502,17 @@ FROM generate_series(1, $2::int) g`, f.orgID, totalCountCap+5); err != nil {
 		t.Fatal(err)
 	}
 	for _, tc := range []struct {
-		query string
-		want  int32
+		filter *eventv1.EventFilter
+		want   int32
 	}{
-		{"", totalCountCap + 1},
-		{"@type:" + events.BuildFailed, 1},
+		{nil, totalCountCap + 1},
+		{&eventv1.EventFilter{Types: []string{events.BuildFailed}}, 1},
 	} {
 		got, err := f.events.ListEvents(f.owner, &eventv1.ListEventsRequest{
-			OrgId: f.orgID, PageSize: 1, Query: tc.query, IncludeTotalCount: true,
+			OrgId: f.orgID, PageSize: 1, Filter: tc.filter, IncludeTotalCount: true,
 		})
 		if err != nil || got.GetTotalCount() != tc.want {
-			t.Fatalf("query %q total = %d (%v), want %d", tc.query, got.GetTotalCount(), err, tc.want)
+			t.Fatalf("filter %v total = %d (%v), want %d", tc.filter, got.GetTotalCount(), err, tc.want)
 		}
 	}
 }

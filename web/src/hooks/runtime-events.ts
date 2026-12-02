@@ -4,7 +4,6 @@ import { createConnectQueryKey } from "@connectrpc/connect-query";
 import { queryOptions } from "@tanstack/react-query";
 import { listEvents } from "@gen/loco/event/v1/event-EventService_connectquery";
 import { EventService, ListEventsResponseSchema, type ListEventsRequest } from "@gen/loco/event/v1/event_pb";
-import { eventTypesQuery } from "@/lib/event-query";
 import { collectPages } from "@/lib/collect-pages";
 import { msToTimestamp } from "@/lib/time";
 import { RUNTIME_EVENT_TYPES } from "@/lib/runtime-events";
@@ -23,7 +22,8 @@ export function runtimeEventsOptions(
 ) {
 	const input = {
 		...scope,
-		query: warningsOnly ? `${eventTypesQuery(types)} -@severity:normal` : eventTypesQuery(types),
+		types,
+		...(warningsOnly ? { filter: { severities: ["warning", "error"] } } : {}),
 		pageSize: 500,
 		...(startMs === undefined ? {} : { startTime: msToTimestamp(startMs) }),
 		...(endMs === undefined ? {} : { endTime: msToTimestamp(endMs) }),

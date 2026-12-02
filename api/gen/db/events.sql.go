@@ -12,6 +12,157 @@ import (
 	"github.com/google/uuid"
 )
 
+const countEventFacets = `-- name: CountEventFacets :many
+SELECT f.key::text AS key, f.value::text AS value, count(*) AS events
+FROM (
+    SELECT e.type, e.data, e.reason, e.producer_type, rn.name AS resource_name
+    FROM events_matching(
+    $1::uuid, $2::bool, $3::text[],
+    $4::uuid, $5::uuid, $6::uuid[],
+    $7::bool, $8::uuid, $9::uuid,
+    $10::timestamptz, $11::timestamptz,
+    $12::bigint, $13::bigint, '{}', '{}', '{}', '{}', '{}', '{}', NULL) e
+    LEFT JOIN resources rn ON rn.id = e.resource_id
+    ORDER BY e.seq DESC
+    LIMIT $14
+) e
+CROSS JOIN LATERAL (VALUES
+    ('type'::text, e.type), ('severity', event_severity(e.type, e.data)), ('region', event_region(e.data)),
+    ('reason', e.reason), ('producer', e.producer_type::text), ('resource', COALESCE(e.resource_name, ''))
+) f(key, value)
+WHERE f.value <> ''
+GROUP BY f.key, f.value
+ORDER BY f.key, count(*) DESC, f.value
+`
+
+type CountEventFacetsParams struct {
+	OrgID            *uuid.UUID  `json:"orgId"`
+	InstallationOnly bool        `json:"installationOnly"`
+	Types            []string    `json:"types"`
+	WorkspaceID      *uuid.UUID  `json:"workspaceId"`
+	ResourceID       *uuid.UUID  `json:"resourceId"`
+	ResourceIds      []uuid.UUID `json:"resourceIds"`
+	ResourcesOnly    bool        `json:"resourcesOnly"`
+	EnvironmentID    *uuid.UUID  `json:"environmentId"`
+	DeploymentID     *uuid.UUID  `json:"deploymentId"`
+	StartTime        *time.Time  `json:"startTime"`
+	EndTime          *time.Time  `json:"endTime"`
+	AfterPosition    *int64      `json:"afterPosition"`
+	BeforeSeq        *int64      `json:"beforeSeq"`
+	RowLimit         int32       `json:"rowLimit"`
+}
+
+type CountEventFacetsRow struct {
+	Key    string `json:"key"`
+	Value  string `json:"value"`
+	Events int64  `json:"events"`
+}
+
+// The events per value of each facet key, over the newest row_limit events the scope selects.
+func (q *Queries) CountEventFacets(ctx context.Context, arg CountEventFacetsParams) ([]CountEventFacetsRow, error) {
+	rows, err := q.db.Query(ctx, countEventFacets,
+		arg.OrgID,
+		arg.InstallationOnly,
+		arg.Types,
+		arg.WorkspaceID,
+		arg.ResourceID,
+		arg.ResourceIds,
+		arg.ResourcesOnly,
+		arg.EnvironmentID,
+		arg.DeploymentID,
+		arg.StartTime,
+		arg.EndTime,
+		arg.AfterPosition,
+		arg.BeforeSeq,
+		arg.RowLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CountEventFacetsRow
+	for rows.Next() {
+		var i CountEventFacetsRow
+		if err := rows.Scan(&i.Key, &i.Value, &i.Events); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const countEvents = `-- name: CountEvents :one
+SELECT count(*) FROM (
+    SELECT 1 FROM events_matching(
+    $1::uuid, $2::bool, $3::text[],
+    $4::uuid, $5::uuid, $6::uuid[],
+    $7::bool, $8::uuid, $9::uuid,
+    $10::timestamptz, $11::timestamptz,
+    $12::bigint, $13::bigint, $14::text[],
+    $15::text[], $16::text[], $17::text[],
+    $18::text[], $19::text[],
+    $20::text) e
+    LIMIT $21
+) capped
+`
+
+type CountEventsParams struct {
+	OrgID            *uuid.UUID  `json:"orgId"`
+	InstallationOnly bool        `json:"installationOnly"`
+	Types            []string    `json:"types"`
+	WorkspaceID      *uuid.UUID  `json:"workspaceId"`
+	ResourceID       *uuid.UUID  `json:"resourceId"`
+	ResourceIds      []uuid.UUID `json:"resourceIds"`
+	ResourcesOnly    bool        `json:"resourcesOnly"`
+	EnvironmentID    *uuid.UUID  `json:"environmentId"`
+	DeploymentID     *uuid.UUID  `json:"deploymentId"`
+	StartTime        *time.Time  `json:"startTime"`
+	EndTime          *time.Time  `json:"endTime"`
+	AfterPosition    *int64      `json:"afterPosition"`
+	BeforeSeq        *int64      `json:"beforeSeq"`
+	FilterTypes      []string    `json:"filterTypes"`
+	Severities       []string    `json:"severities"`
+	Regions          []string    `json:"regions"`
+	Reasons          []string    `json:"reasons"`
+	Producers        []string    `json:"producers"`
+	Resources        []string    `json:"resources"`
+	RequestID        *string     `json:"requestId"`
+	RowLimit         int32       `json:"rowLimit"`
+}
+
+// Counts the events events_matching selects, at most row_limit of them.
+func (q *Queries) CountEvents(ctx context.Context, arg CountEventsParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countEvents,
+		arg.OrgID,
+		arg.InstallationOnly,
+		arg.Types,
+		arg.WorkspaceID,
+		arg.ResourceID,
+		arg.ResourceIds,
+		arg.ResourcesOnly,
+		arg.EnvironmentID,
+		arg.DeploymentID,
+		arg.StartTime,
+		arg.EndTime,
+		arg.AfterPosition,
+		arg.BeforeSeq,
+		arg.FilterTypes,
+		arg.Severities,
+		arg.Regions,
+		arg.Reasons,
+		arg.Producers,
+		arg.Resources,
+		arg.RequestID,
+		arg.RowLimit,
+	)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const deleteEventsBefore = `-- name: DeleteEventsBefore :execrows
 DELETE FROM events
 WHERE seq IN (
@@ -102,6 +253,147 @@ func (q *Queries) InsertEvent(ctx context.Context, arg InsertEventParams) (int64
 	return seq, err
 }
 
+const listEvents = `-- name: ListEvents :many
+SELECT e.seq, e.stream_position, e.id, e.type, e.org_id, e.workspace_id, e.resource_id, e.environment_id, e.deployment_id, e.producer_type, e.producer_id, e.subject_type, e.subject_id, e.reason, e.message, e.request_id, e.traceparent, e.data, e.occurred_at, e.recorded_at, event_title(e.type, e.data) AS title, event_severity(e.type, e.data) AS severity,
+    event_region(e.data) AS region, COALESCE(o.name, '')::text AS org_name, ip.principal AS initiator
+FROM events_matching(
+    $1::uuid, $2::bool, $3::text[],
+    $4::uuid, $5::uuid, $6::uuid[],
+    $7::bool, $8::uuid, $9::uuid,
+    $10::timestamptz, $11::timestamptz,
+    $12::bigint, $13::bigint, $14::text[],
+    $15::text[], $16::text[], $17::text[],
+    $18::text[], $19::text[],
+    $20::text) e
+LEFT JOIN organizations o ON o.id = e.org_id
+LEFT JOIN builds sb ON e.subject_type = 'build' AND sb.id = e.subject_id
+LEFT JOIN deployments sd ON e.subject_type = 'deployment' AND sd.id = e.subject_id
+LEFT JOIN audit_principals ip ON ip.id = COALESCE(sb.requested_by_audit_id, sd.requested_by_audit_id)
+ORDER BY e.seq DESC
+LIMIT $21
+`
+
+type ListEventsParams struct {
+	OrgID            *uuid.UUID  `json:"orgId"`
+	InstallationOnly bool        `json:"installationOnly"`
+	Types            []string    `json:"types"`
+	WorkspaceID      *uuid.UUID  `json:"workspaceId"`
+	ResourceID       *uuid.UUID  `json:"resourceId"`
+	ResourceIds      []uuid.UUID `json:"resourceIds"`
+	ResourcesOnly    bool        `json:"resourcesOnly"`
+	EnvironmentID    *uuid.UUID  `json:"environmentId"`
+	DeploymentID     *uuid.UUID  `json:"deploymentId"`
+	StartTime        *time.Time  `json:"startTime"`
+	EndTime          *time.Time  `json:"endTime"`
+	AfterPosition    *int64      `json:"afterPosition"`
+	BeforeSeq        *int64      `json:"beforeSeq"`
+	FilterTypes      []string    `json:"filterTypes"`
+	Severities       []string    `json:"severities"`
+	Regions          []string    `json:"regions"`
+	Reasons          []string    `json:"reasons"`
+	Producers        []string    `json:"producers"`
+	Resources        []string    `json:"resources"`
+	RequestID        *string     `json:"requestId"`
+	RowLimit         int32       `json:"rowLimit"`
+}
+
+type ListEventsRow struct {
+	Seq            int64        `json:"seq"`
+	StreamPosition *int64       `json:"streamPosition"`
+	ID             uuid.UUID    `json:"id"`
+	Type           string       `json:"type"`
+	OrgID          *uuid.UUID   `json:"orgId"`
+	WorkspaceID    *uuid.UUID   `json:"workspaceId"`
+	ResourceID     *uuid.UUID   `json:"resourceId"`
+	EnvironmentID  *uuid.UUID   `json:"environmentId"`
+	DeploymentID   *uuid.UUID   `json:"deploymentId"`
+	ProducerType   ProducerType `json:"producerType"`
+	ProducerID     *uuid.UUID   `json:"producerId"`
+	SubjectType    *string      `json:"subjectType"`
+	SubjectID      *uuid.UUID   `json:"subjectId"`
+	Reason         string       `json:"reason"`
+	Message        string       `json:"message"`
+	RequestID      *string      `json:"requestId"`
+	Traceparent    *string      `json:"traceparent"`
+	Data           []byte       `json:"data"`
+	OccurredAt     time.Time    `json:"occurredAt"`
+	RecordedAt     time.Time    `json:"recordedAt"`
+	Title          string       `json:"title"`
+	Severity       string       `json:"severity"`
+	Region         string       `json:"region"`
+	OrgName        string       `json:"orgName"`
+	Initiator      []byte       `json:"initiator"`
+}
+
+// The events events_matching selects, newest first.
+func (q *Queries) ListEvents(ctx context.Context, arg ListEventsParams) ([]ListEventsRow, error) {
+	rows, err := q.db.Query(ctx, listEvents,
+		arg.OrgID,
+		arg.InstallationOnly,
+		arg.Types,
+		arg.WorkspaceID,
+		arg.ResourceID,
+		arg.ResourceIds,
+		arg.ResourcesOnly,
+		arg.EnvironmentID,
+		arg.DeploymentID,
+		arg.StartTime,
+		arg.EndTime,
+		arg.AfterPosition,
+		arg.BeforeSeq,
+		arg.FilterTypes,
+		arg.Severities,
+		arg.Regions,
+		arg.Reasons,
+		arg.Producers,
+		arg.Resources,
+		arg.RequestID,
+		arg.RowLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListEventsRow
+	for rows.Next() {
+		var i ListEventsRow
+		if err := rows.Scan(
+			&i.Seq,
+			&i.StreamPosition,
+			&i.ID,
+			&i.Type,
+			&i.OrgID,
+			&i.WorkspaceID,
+			&i.ResourceID,
+			&i.EnvironmentID,
+			&i.DeploymentID,
+			&i.ProducerType,
+			&i.ProducerID,
+			&i.SubjectType,
+			&i.SubjectID,
+			&i.Reason,
+			&i.Message,
+			&i.RequestID,
+			&i.Traceparent,
+			&i.Data,
+			&i.OccurredAt,
+			&i.RecordedAt,
+			&i.Title,
+			&i.Severity,
+			&i.Region,
+			&i.OrgName,
+			&i.Initiator,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockEventStreamCounter = `-- name: LockEventStreamCounter :one
 SELECT position FROM event_stream_counter WHERE singleton FOR UPDATE
 `
@@ -152,4 +444,145 @@ func (q *Queries) PublishEvents(ctx context.Context, arg PublishEventsParams) (i
 	var position int64
 	err := row.Scan(&position)
 	return position, err
+}
+
+const streamEvents = `-- name: StreamEvents :many
+SELECT e.seq, e.stream_position, e.id, e.type, e.org_id, e.workspace_id, e.resource_id, e.environment_id, e.deployment_id, e.producer_type, e.producer_id, e.subject_type, e.subject_id, e.reason, e.message, e.request_id, e.traceparent, e.data, e.occurred_at, e.recorded_at, event_title(e.type, e.data) AS title, event_severity(e.type, e.data) AS severity,
+    event_region(e.data) AS region, COALESCE(o.name, '')::text AS org_name, ip.principal AS initiator
+FROM events_matching(
+    $1::uuid, $2::bool, $3::text[],
+    $4::uuid, $5::uuid, $6::uuid[],
+    $7::bool, $8::uuid, $9::uuid,
+    $10::timestamptz, $11::timestamptz,
+    $12::bigint, $13::bigint, $14::text[],
+    $15::text[], $16::text[], $17::text[],
+    $18::text[], $19::text[],
+    $20::text) e
+LEFT JOIN organizations o ON o.id = e.org_id
+LEFT JOIN builds sb ON e.subject_type = 'build' AND sb.id = e.subject_id
+LEFT JOIN deployments sd ON e.subject_type = 'deployment' AND sd.id = e.subject_id
+LEFT JOIN audit_principals ip ON ip.id = COALESCE(sb.requested_by_audit_id, sd.requested_by_audit_id)
+ORDER BY e.stream_position
+LIMIT $21
+`
+
+type StreamEventsParams struct {
+	OrgID            *uuid.UUID  `json:"orgId"`
+	InstallationOnly bool        `json:"installationOnly"`
+	Types            []string    `json:"types"`
+	WorkspaceID      *uuid.UUID  `json:"workspaceId"`
+	ResourceID       *uuid.UUID  `json:"resourceId"`
+	ResourceIds      []uuid.UUID `json:"resourceIds"`
+	ResourcesOnly    bool        `json:"resourcesOnly"`
+	EnvironmentID    *uuid.UUID  `json:"environmentId"`
+	DeploymentID     *uuid.UUID  `json:"deploymentId"`
+	StartTime        *time.Time  `json:"startTime"`
+	EndTime          *time.Time  `json:"endTime"`
+	AfterPosition    *int64      `json:"afterPosition"`
+	BeforeSeq        *int64      `json:"beforeSeq"`
+	FilterTypes      []string    `json:"filterTypes"`
+	Severities       []string    `json:"severities"`
+	Regions          []string    `json:"regions"`
+	Reasons          []string    `json:"reasons"`
+	Producers        []string    `json:"producers"`
+	Resources        []string    `json:"resources"`
+	RequestID        *string     `json:"requestId"`
+	RowLimit         int32       `json:"rowLimit"`
+}
+
+type StreamEventsRow struct {
+	Seq            int64        `json:"seq"`
+	StreamPosition *int64       `json:"streamPosition"`
+	ID             uuid.UUID    `json:"id"`
+	Type           string       `json:"type"`
+	OrgID          *uuid.UUID   `json:"orgId"`
+	WorkspaceID    *uuid.UUID   `json:"workspaceId"`
+	ResourceID     *uuid.UUID   `json:"resourceId"`
+	EnvironmentID  *uuid.UUID   `json:"environmentId"`
+	DeploymentID   *uuid.UUID   `json:"deploymentId"`
+	ProducerType   ProducerType `json:"producerType"`
+	ProducerID     *uuid.UUID   `json:"producerId"`
+	SubjectType    *string      `json:"subjectType"`
+	SubjectID      *uuid.UUID   `json:"subjectId"`
+	Reason         string       `json:"reason"`
+	Message        string       `json:"message"`
+	RequestID      *string      `json:"requestId"`
+	Traceparent    *string      `json:"traceparent"`
+	Data           []byte       `json:"data"`
+	OccurredAt     time.Time    `json:"occurredAt"`
+	RecordedAt     time.Time    `json:"recordedAt"`
+	Title          string       `json:"title"`
+	Severity       string       `json:"severity"`
+	Region         string       `json:"region"`
+	OrgName        string       `json:"orgName"`
+	Initiator      []byte       `json:"initiator"`
+}
+
+// The events events_matching selects, in stream order.
+func (q *Queries) StreamEvents(ctx context.Context, arg StreamEventsParams) ([]StreamEventsRow, error) {
+	rows, err := q.db.Query(ctx, streamEvents,
+		arg.OrgID,
+		arg.InstallationOnly,
+		arg.Types,
+		arg.WorkspaceID,
+		arg.ResourceID,
+		arg.ResourceIds,
+		arg.ResourcesOnly,
+		arg.EnvironmentID,
+		arg.DeploymentID,
+		arg.StartTime,
+		arg.EndTime,
+		arg.AfterPosition,
+		arg.BeforeSeq,
+		arg.FilterTypes,
+		arg.Severities,
+		arg.Regions,
+		arg.Reasons,
+		arg.Producers,
+		arg.Resources,
+		arg.RequestID,
+		arg.RowLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []StreamEventsRow
+	for rows.Next() {
+		var i StreamEventsRow
+		if err := rows.Scan(
+			&i.Seq,
+			&i.StreamPosition,
+			&i.ID,
+			&i.Type,
+			&i.OrgID,
+			&i.WorkspaceID,
+			&i.ResourceID,
+			&i.EnvironmentID,
+			&i.DeploymentID,
+			&i.ProducerType,
+			&i.ProducerID,
+			&i.SubjectType,
+			&i.SubjectID,
+			&i.Reason,
+			&i.Message,
+			&i.RequestID,
+			&i.Traceparent,
+			&i.Data,
+			&i.OccurredAt,
+			&i.RecordedAt,
+			&i.Title,
+			&i.Severity,
+			&i.Region,
+			&i.OrgName,
+			&i.Initiator,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }

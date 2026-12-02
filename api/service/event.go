@@ -25,7 +25,6 @@ import (
 	"github.com/team-loco/loco/api/pkg/tracing"
 	eventv1 "github.com/team-loco/loco/gen/go/loco/event/v1"
 	"github.com/team-loco/loco/gen/go/loco/event/v1/eventv1connect"
-	"github.com/team-loco/loco/internal/logquery"
 	"github.com/team-loco/loco/internal/rpcerr"
 )
 
@@ -109,8 +108,7 @@ func (s *EventServer) ListEvents(
 	ctx context.Context,
 	req *eventv1.ListEventsRequest,
 ) (*eventv1.ListEventsResponse, error) {
-	filter, err := parseEventFilter(req)
-	if err != nil {
+	if err := validateEventRange(req); err != nil {
 		return nil, err
 	}
 	scope, err := s.authorizeListScope(ctx, req)
@@ -125,7 +123,7 @@ func (s *EventServer) ListEvents(
 	if pageSize == 0 {
 		pageSize = defaultEventPage
 	}
-	query, err := auditQuery(req, scope, filter)
+	query, err := eventQuery(req, scope)
 	if err != nil {
 		return nil, err
 	}
@@ -398,19 +396,18 @@ func (s *EventServer) StreamEvents(
 	scoped := &eventv1.ListEventsRequest{
 		OrgId: req.GetOrgId(), WorkspaceId: req.GetWorkspaceId(), ResourceId: req.GetResourceId(),
 		EnvironmentId: req.GetEnvironmentId(), InstallationOnly: req.GetInstallationOnly(),
-		StartTime: req.GetStartTime(), EndTime: req.GetEndTime(), Query: req.GetQuery(),
+		StartTime: req.GetStartTime(), EndTime: req.GetEndTime(), Filter: req.GetFilter(),
 		Types: req.GetTypes(), ReadableResources: req.GetReadableResources(), ResourceIds: req.GetResourceIds(),
 		DeploymentId: req.GetDeploymentId(),
 	}
-	filter, err := parseEventFilter(scoped)
-	if err != nil {
+	if err = validateEventRange(scoped); err != nil {
 		return err
 	}
 	scope, err := s.authorizeListScope(ctx, scoped)
 	if err != nil {
 		return err
 	}
-	query, err := auditQuery(scoped, scope, filter)
+	query, err := eventQuery(scoped, scope)
 	if err != nil {
 		return err
 	}
@@ -505,29 +502,23 @@ func eventScopeNarrowed(previous, current eventScope) bool {
 	return false
 }
 
-func parseEventFilter(req *eventv1.ListEventsRequest) (logquery.Expr, error) {
+func validateEventRange(req *eventv1.ListEventsRequest) error {
 	if req.GetStartTime() != nil && req.GetEndTime() != nil &&
 		!req.GetStartTime().AsTime().Before(req.GetEndTime().AsTime()) {
 		public := connect.NewError(connect.CodeInvalidArgument, "end_time must be after start_time")
-		return nil, withDetail(public, &errdetails.BadRequest{
+		return withDetail(public, &errdetails.BadRequest{
 			FieldViolations: []*errdetails.BadRequest_FieldViolation{
 				{Field: "end_time", Description: "must be after start_time"},
 			},
 		})
 	}
-	filter, err := logquery.Parse(req.GetQuery())
-	if err == nil {
-		err = events.ValidateQuery(filter)
-	}
-	if err != nil {
-		return nil, querySyntaxError(err)
-	}
-	return filter, nil
+	return nil
 }
 
-func auditQuery(req *eventv1.ListEventsRequest, scope eventScope, filter logquery.Expr) (events.Query, error) {
+func eventQuery(req *eventv1.ListEventsRequest, scope eventScope) (events.Query, error) {
 	query := events.Query{
-		OrgID: scope.orgID, InstallationOnly: req.GetInstallationOnly(), Filter: filter, Types: req.GetTypes(),
+		OrgID: scope.orgID, InstallationOnly: req.GetInstallationOnly(), Types: req.GetTypes(),
+		Filter: eventFilter(req.GetFilter()),
 	}
 	if req.GetAfterCursor() != "" {
 		position, err := decodeEventPosition(req.GetAfterCursor())
@@ -569,4 +560,11 @@ func auditQuery(req *eventv1.ListEventsRequest, scope eventScope, filter logquer
 		query.End = new(req.GetEndTime().AsTime())
 	}
 	return query, nil
+}
+
+func eventFilter(f *eventv1.EventFilter) events.Filter {
+	return events.Filter{
+		Types: f.GetTypes(), Severities: f.GetSeverities(), Regions: f.GetRegions(), Reasons: f.GetReasons(),
+		Producers: f.GetProducers(), Resources: f.GetResources(), RequestID: f.GetRequestId(),
+	}
 }

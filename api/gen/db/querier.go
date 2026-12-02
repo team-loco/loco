@@ -43,6 +43,10 @@ type Querier interface {
 	CountDeployments(ctx context.Context, arg CountDeploymentsParams) (int64, error)
 	CountDeploymentsByEnvironment(ctx context.Context, environmentID uuid.UUID) (int64, error)
 	CountEntityAPITokens(ctx context.Context, arg CountEntityAPITokensParams) (int64, error)
+	// The events per value of each facet key, over the newest row_limit events the scope selects.
+	CountEventFacets(ctx context.Context, arg CountEventFacetsParams) ([]CountEventFacetsRow, error)
+	// Counts the events events_matching selects, at most row_limit of them.
+	CountEvents(ctx context.Context, arg CountEventsParams) (int64, error)
 	CountOpenOrgInvitations(ctx context.Context, orgID uuid.UUID) (int64, error)
 	CountOrgMembers(ctx context.Context, entityID uuid.UUID) (int64, error)
 	CountOrgPeopleByWorkspace(ctx context.Context, orgID uuid.UUID) ([]CountOrgPeopleByWorkspaceRow, error)
@@ -301,6 +305,8 @@ type Querier interface {
 	// Every resource of the workspace with what references to it read in the environment: its latest
 	// deployment there that was not canceled, and its domain there.
 	ListEnvironmentTargets(ctx context.Context, arg ListEnvironmentTargetsParams) ([]ListEnvironmentTargetsRow, error)
+	// The events events_matching selects, newest first.
+	ListEvents(ctx context.Context, arg ListEventsParams) ([]ListEventsRow, error)
 	ListExistingResourceIDs(ctx context.Context, ids []uuid.UUID) ([]uuid.UUID, error)
 	ListInstallWebhookIDs(ctx context.Context) ([]ListInstallWebhookIDsRow, error)
 	ListInvitationsByIDs(ctx context.Context, ids []uuid.UUID) ([]Invitation, error)
@@ -511,6 +517,8 @@ type Querier interface {
 	StoreRollout(ctx context.Context, arg StoreRolloutParams) error
 	// The records audit_matching selects, in stream order.
 	StreamAuditRecords(ctx context.Context, arg StreamAuditRecordsParams) ([]StreamAuditRecordsRow, error)
+	// The events events_matching selects, in stream order.
+	StreamEvents(ctx context.Context, arg StreamEventsParams) ([]StreamEventsRow, error)
 	// Retires the older deployments' placements in the cluster's region: one that never ran is canceled,
 	// one that ran is superseded. Without include_started only the never-started ones change. The
 	// placement the cluster still runs stays until the deployment is placed there.

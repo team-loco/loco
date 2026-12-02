@@ -33,7 +33,8 @@ func newEventsCmd() *cobra.Command {
 Examples:
   loco resource events myapp
   loco resource events myapp --limit 20
-  loco resource events myapp --query '@type:deployment.* -@producer:api'
+  loco resource events myapp --type deployment.failed --type build.failed
+  loco resource events myapp --request 7f1c0a3e-2b44-4c8e-9a51-6d0e8b2f4c19
   loco resource events myapp --output json`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -50,9 +51,14 @@ Examples:
 				return fmt.Errorf("error reading limit flag: %w", err)
 			}
 
-			query, err := cmd.Flags().GetString("query")
+			types, err := cmd.Flags().GetStringArray("type")
 			if err != nil {
-				return fmt.Errorf("error reading query flag: %w", err)
+				return fmt.Errorf("error reading type flag: %w", err)
+			}
+
+			requestID, err := cmd.Flags().GetString("request")
+			if err != nil {
+				return fmt.Errorf("error reading request flag: %w", err)
 			}
 
 			t, err := cmdutil.ResolveTarget(ctx, cmd)
@@ -76,7 +82,7 @@ Examples:
 				OrgId:       workspace.GetWorkspace().GetOrgId(),
 				WorkspaceId: t.WorkspaceID,
 				ResourceId:  resource.GetId(),
-				Query:       query,
+				Filter:      &eventv1.EventFilter{Types: types, RequestId: requestID},
 			}
 			if limit < 0 {
 				return errInvalidEventLimit
@@ -109,7 +115,8 @@ Examples:
 	cmdutil.AddWorkspaceFlags(cmd)
 	cmd.Flags().String("output", "table", "Output format (table, json)")
 	cmd.Flags().Int32("limit", 0, "Maximum number of events to display (0 = all)")
-	cmd.Flags().StringP("query", "q", "", "Only events matching this event query, such as '@type:deployment.*'")
+	cmd.Flags().String("request", "", "Only events caused by this request ID")
+	cmd.Flags().StringArray("type", nil, "Only events of this type, such as deployment.failed; repeat for more")
 
 	return cmd
 }

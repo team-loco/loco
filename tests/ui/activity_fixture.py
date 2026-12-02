@@ -133,7 +133,10 @@ def verify_activity_access(state, activity):
             event["id"] for event in second["events"]
         }
         filtered = call(
-            state, method, {**scope, "query": "@type:resource.degraded"}, user=user
+            state,
+            method,
+            {**scope, "filter": {"types": ["resource.degraded"]}},
+            user=user,
         )
         assert (
             len(filtered["events"]) == 1

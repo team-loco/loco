@@ -57,18 +57,18 @@ test("events stay ungrouped, expose messages and link deployment attributes to t
 	await expect.element(ready).not.toBeInTheDocument();
 });
 
-test("warning filters send their query and drawer keys select adjacent events", async () => {
+test("warning filters send their filter and drawer keys select adjacent events", async () => {
 	const { api, router } = await setup();
 	await region()
 		.getByRole("button", { name: /^Warnings/ })
 		.click();
 	await expect
-		.poll(() => api.requests(EventService, "listEvents").some((r) => r.query === "@severity:warning"))
+		.poll(() => api.requests(EventService, "listEvents").some((r) => r.filter?.severities.join() === "warning"))
 		.toBe(true);
 	await expect.element(degraded()).toHaveLength(2);
 	expect(api.requests(EventService, "listEvents").at(-1)).toMatchObject({
 		resourceIds: [],
-		query: "@severity:warning",
+		filter: { severities: ["warning"] },
 	});
 	await expect
 		.element(region().getByRole("row", { name: "Deploy failed in us-ca-1", exact: true }))
@@ -133,22 +133,40 @@ test("long diagnostics wrap, raw events scroll, clipboard actions preserve data 
 	copy.mockRestore();
 });
 
-test("attribute filtering closes the drawer and no-match queries expose their empty state", async () => {
+test("attribute filtering closes the drawer, lists the value as a filter and clears it", async () => {
 	const { api } = await setup();
 	await degraded().first().click();
 	await drawer().getByRole("button", { name: "Only events with region us-ca-1", exact: true }).click();
 	await expect.element(drawer()).not.toBeInTheDocument();
 	await expect
-		.poll(() => api.requests(EventService, "listEvents").some((r) => r.query.includes("@region:us-ca-1")))
+		.poll(() => api.requests(EventService, "listEvents").some((r) => r.filter?.regions.join() === "us-ca-1"))
 		.toBe(true);
-	const search = page.getByRole("combobox", { name: "Search and filter" });
-	await search.fill("no-such-event");
-	await userEvent.keyboard("{Enter}{Escape}");
+	await page.getByRole("button", { name: "Clear region filter", exact: true }).click();
+	await expect.poll(() => api.requests(EventService, "listEvents").at(-1)?.filter?.regions.length).toBe(0);
+});
+
+test("choosing facet values filters by any of them and keeps other keys", async () => {
+	const { api } = await setup();
+	const lastFilter = () => api.requests(EventService, "listEvents").findLast((r) => r.filter !== undefined)?.filter;
+	await page.getByRole("button", { name: "Region", exact: true }).click();
+	await page.getByRole("option", { name: /^us-ca-1/ }).click();
+	await page.getByRole("option", { name: /^us-va-1/ }).click();
+	await userEvent.keyboard("{Escape}");
+	await page.getByRole("button", { name: "Reason", exact: true }).click();
+	await page.getByRole("option", { name: /^restarting/ }).click();
+	await userEvent.keyboard("{Escape}");
+	await expect
+		.poll(() => [lastFilter()?.regions, lastFilter()?.reasons])
+		.toEqual([["us-ca-1", "us-va-1"], ["restarting"]]);
+	await page.getByRole("button", { name: /^us-ca-1 \+1/ }).click();
+	await page.getByRole("option", { name: /^us-ca-1/ }).click();
+	await userEvent.keyboard("{Escape}");
+	await expect.poll(() => [lastFilter()?.regions, lastFilter()?.reasons]).toEqual([["us-va-1"], ["restarting"]]);
+});
+
+test("a filter that matches nothing shows the empty state", async () => {
+	await setup(eventsApi(), "&live=0&q=%40region%3Aus-nowhere");
 	await expect.element(page.getByText("No events match.", { exact: true })).toBeVisible();
-	expect(api.requests(EventService, "listEvents").at(-1)).toMatchObject({
-		resourceIds: [],
-		query: "@region:us-ca-1 (no-such-event)",
-	});
 });
 
 test("empty historical ranges offer widening while empty workspaces offer a new resource", async () => {
@@ -232,4 +250,13 @@ test("a refused event stream preserves history and reconnects explicitly", async
 	await notice.getByRole("button", { name: "Reconnect", exact: true }).click();
 	await expect.poll(() => api.requests(EventService, "streamEvents").length).toBeGreaterThan(count);
 	await expect.element(notice).not.toBeInTheDocument();
+});
+
+test("a bookmarked free-text or negated query does not apply", async () => {
+	const { api } = await setup(eventsApi(), "&live=0&q=%40region%3Aus-ca-1%20-%40reason%3Arestarting%20checkout");
+	await expect
+		.poll(() => api.requests(EventService, "listEvents").some((r) => r.filter?.regions.join() === "us-ca-1"))
+		.toBe(true);
+	expect(api.requests(EventService, "listEvents").every((r) => (r.filter?.reasons.length ?? 0) === 0)).toBe(true);
+	await expect.element(page.getByRole("button", { name: "Reason", exact: true })).toBeVisible();
 });

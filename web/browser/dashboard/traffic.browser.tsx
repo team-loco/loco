@@ -20,7 +20,7 @@ test("traffic shows totals, comparison, deleted names and deployment markers", a
 		.on(ResourceService, { listWorkspaceResources: () => ({ resources: [resources[0]!], totalCount: 1 }) })
 		.on(EventService, {
 			listEvents: (request) => ({
-				events: request.query.includes("resource.deleted")
+				events: request.types.includes("resource.deleted")
 					? [{ id: "deletion", type: "resource.deleted", subjectId: "retired", data: { name: "controls-retired" } }]
 					: [],
 			}),

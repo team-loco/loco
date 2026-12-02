@@ -5,12 +5,8 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5"
 
-	apiDb "github.com/team-loco/loco/api/db"
 	genDb "github.com/team-loco/loco/api/gen/db"
-	"github.com/team-loco/loco/api/pkg/filtersql"
-	"github.com/team-loco/loco/internal/logquery"
 )
 
 // Query selects events within optional scope and time bounds: an organization's, or with no
@@ -25,16 +21,26 @@ type Query struct {
 	// ResourcesOnly keeps events of resources currently in the event's workspace.
 	ResourcesOnly bool
 	EnvironmentID *uuid.UUID
-	DeploymentID  *uuid.UUID
-	Start, End    *time.Time
+	// DeploymentID keeps the events of a deployment and, with BuildID, those about the build it deploys.
+	DeploymentID *uuid.UUID
+	BuildID      *uuid.UUID
+	Start, End   *time.Time
 	// BeforeSeq, when positive, selects events with a lower seq.
 	BeforeSeq     int64
 	AfterPosition *int64
 	Stream        bool
 	// Types, when set, keeps events of these types.
 	Types  []string
-	Filter logquery.Expr
+	Filter Filter
 	Limit  int32
+}
+
+// Filter keeps the events whose value for each key set is one of that key's values; an unset key keeps
+// every event. Resources are resource names.
+type Filter struct {
+	Types, Severities, Regions, Reasons, Producers, Resources []string
+	// RequestID keeps the events of one request; empty keeps every event.
+	RequestID string
 }
 
 // Entry is a stored event with the dashboard's labels for it.
@@ -52,122 +58,82 @@ type Entry struct {
 	Initiator []byte
 }
 
-const listSelect = `SELECT e.seq, e.stream_position, e.id, e.type, e.org_id, e.workspace_id, e.resource_id,
-	e.environment_id, e.deployment_id, e.producer_type, e.producer_id, e.subject_type, e.subject_id, e.reason,
-	e.message, e.request_id, e.traceparent, e.data, e.occurred_at, e.recorded_at,
-	event_title(e.type, e.data), event_severity(e.type, e.data), event_region(e.data), COALESCE(o.name, ''),
-	ip.principal` + listTables + `
-LEFT JOIN builds sb ON e.subject_type = '` + SubjectBuild + `' AND sb.id = e.subject_id
-LEFT JOIN deployments sd ON e.subject_type = '` + SubjectDeployment + `' AND sd.id = e.subject_id
-LEFT JOIN audit_principals ip ON ip.id = COALESCE(sb.requested_by_audit_id, sd.requested_by_audit_id)
-WHERE true`
-
-const listFrom = listTables + `
-WHERE true`
-
-const listTables = `
-FROM events e
-LEFT JOIN organizations o ON o.id = e.org_id
-LEFT JOIN resources r ON r.id = e.resource_id
-LEFT JOIN workspaces w ON w.id = e.workspace_id
-LEFT JOIN environments n ON n.id = e.environment_id`
-
 // List reads the events q selects, newest first, or in stream order for a stream.
 func List(ctx context.Context, db genDb.DBTX, q Query) ([]Entry, error) {
-	sql, args := listSQL(q)
-	rows, err := db.Query(ctx, apiDb.Named("ListEvents", sql), args...)
-	if err != nil {
-		return nil, err
-	}
-	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (Entry, error) {
-		var e Entry
-		err := row.Scan(
-			&e.Seq, &e.StreamPosition, &e.ID, &e.Type, &e.OrgID, &e.WorkspaceID, &e.ResourceID, &e.EnvironmentID,
-			&e.DeploymentID, &e.ProducerType, &e.ProducerID, &e.SubjectType, &e.SubjectID, &e.Reason, &e.Message,
-			&e.RequestID, &e.Traceparent, &e.Data, &e.OccurredAt, &e.RecordedAt,
-			&e.Title, &e.Severity, &e.Region, &e.OrgName, &e.Initiator,
-		)
-		return e, err
-	})
-}
-
-func listSQL(q Query) (string, []any) {
-	b := &filtersql.Binder{}
-	sql := listSelect + where(q, b)
+	queries := genDb.New(db)
+	params := q.params()
+	var rows []genDb.ListEventsRow
 	if q.Stream {
-		sql += " ORDER BY e.stream_position"
+		streamed, err := queries.StreamEvents(ctx, genDb.StreamEventsParams(params))
+		if err != nil {
+			return nil, err
+		}
+		for _, row := range streamed {
+			rows = append(rows, genDb.ListEventsRow(row))
+		}
 	} else {
-		sql += " ORDER BY e.seq DESC"
+		var err error
+		if rows, err = queries.ListEvents(ctx, params); err != nil {
+			return nil, err
+		}
 	}
-	sql += " LIMIT " + b.Bind(q.Limit)
-	return sql, b.Args
+	out := make([]Entry, len(rows))
+	for i, r := range rows {
+		out[i] = Entry{
+			genDb.Event{
+				Seq: r.Seq, StreamPosition: r.StreamPosition, ID: r.ID, Type: r.Type, OrgID: r.OrgID,
+				WorkspaceID: r.WorkspaceID, ResourceID: r.ResourceID, EnvironmentID: r.EnvironmentID,
+				DeploymentID: r.DeploymentID, ProducerType: r.ProducerType, ProducerID: r.ProducerID,
+				SubjectType: r.SubjectType, SubjectID: r.SubjectID, Reason: r.Reason, Message: r.Message,
+				RequestID: r.RequestID, Traceparent: r.Traceparent, Data: r.Data, OccurredAt: r.OccurredAt,
+				RecordedAt: r.RecordedAt,
+			},
+			r.Title, r.Severity, r.Region, r.OrgName, r.Initiator,
+		}
+	}
+	return out, nil
 }
 
 // Count counts the events q selects, at most q.Limit of them.
 func Count(ctx context.Context, db genDb.DBTX, q Query) (int64, error) {
-	b := &filtersql.Binder{}
-	sql := "SELECT count(*) FROM (SELECT 1" + listFrom + where(q, b) + " LIMIT " + b.Bind(q.Limit) + ") capped"
-	var n int64
-	err := db.QueryRow(ctx, apiDb.Named("CountEvents", sql), b.Args...).Scan(&n)
-	return n, err
+	return genDb.New(db).CountEvents(ctx, genDb.CountEventsParams(q.params()))
 }
 
-// where is the conditions after listFrom's WHERE.
-func where(q Query, b *filtersql.Binder) string {
-	sql := ""
+func (q Query) params() genDb.ListEventsParams {
+	p := genDb.ListEventsParams{
+		Types:         q.Types,
+		WorkspaceID:   q.WorkspaceID,
+		ResourceID:    q.ResourceID,
+		ResourceIds:   q.ResourceIDs,
+		ResourcesOnly: q.ResourcesOnly,
+		EnvironmentID: q.EnvironmentID,
+		DeploymentID:  q.DeploymentID,
+		StartTime:     q.Start,
+		EndTime:       q.End,
+		AfterPosition: q.AfterPosition,
+		FilterTypes:   q.Filter.Types,
+		Severities:    q.Filter.Severities,
+		Regions:       q.Filter.Regions,
+		Reasons:       q.Filter.Reasons,
+		Producers:     q.Filter.Producers,
+		Resources:     q.Filter.Resources,
+		RowLimit:      q.Limit,
+	}
+	if q.Filter.RequestID != "" {
+		p.RequestID = &q.Filter.RequestID
+	}
 	if q.OrgID != uuid.Nil {
-		sql += " AND e.org_id = " + b.Bind(q.OrgID)
-	} else if q.InstallationOnly {
-		sql += " AND e.org_id IS NULL"
+		p.OrgID = &q.OrgID
+	} else {
+		p.InstallationOnly = q.InstallationOnly
 	}
-	if len(q.Types) > 0 {
-		sql += " AND e.type = ANY(" + b.Bind(q.Types) + ")"
-	}
-	if q.WorkspaceID != nil {
-		sql += " AND e.workspace_id = " + b.Bind(*q.WorkspaceID)
-	}
-	if q.ResourceID != nil {
-		sql += " AND e.resource_id = " + b.Bind(*q.ResourceID)
-	}
-	if q.ResourceIDs != nil {
-		sql += " AND e.resource_id = ANY(" + b.Bind(q.ResourceIDs) + ")"
-	}
-	if q.ResourcesOnly {
-		sql += " AND r.workspace_id = e.workspace_id"
-	}
-	if q.EnvironmentID != nil {
-		sql += " AND e.environment_id = " + b.Bind(*q.EnvironmentID)
-	}
-	if q.DeploymentID != nil {
-		sql += " AND " + deploymentEventsSQL(b.Bind(*q.DeploymentID))
-	}
-	if q.Start != nil {
-		sql += " AND e.occurred_at >= " + b.Bind(*q.Start)
-	}
-	if q.End != nil {
-		sql += " AND e.occurred_at < " + b.Bind(*q.End)
+	if q.Stream && p.AfterPosition == nil {
+		p.AfterPosition = new(int64)
 	}
 	if q.BeforeSeq > 0 {
-		sql += " AND e.seq < " + b.Bind(q.BeforeSeq)
+		p.BeforeSeq = &q.BeforeSeq
 	}
-	if q.Stream || q.AfterPosition != nil {
-		var position int64
-		if q.AfterPosition != nil {
-			position = *q.AfterPosition
-		}
-		sql += " AND e.stream_position > " + b.Bind(position)
-	}
-	if q.Filter != nil {
-		sql += " AND " + querySQL(q.Filter, b)
-	}
-	return sql
-}
-
-// deploymentEventsSQL keeps the events of the deployment the placeholder names: those that carry its ID and
-// those of the build it deploys, which carry the build as their subject.
-func deploymentEventsSQL(deployment string) string {
-	return "(e.deployment_id = " + deployment + " OR (e.subject_type = '" + SubjectBuild + "' AND e.subject_id = " +
-		"(SELECT d.build_id FROM deployments d WHERE d.id = " + deployment + ")))"
+	return p
 }
 
 // Facet is the events per value of one key.
@@ -176,27 +142,21 @@ type Facet struct {
 	Count      int64
 }
 
-// facetValues are the facet keys over the subquery e of Facets.
-const facetValues = `(VALUES ('type', e.type), ('severity', event_severity(e.type, e.data)),
-	('region', event_region(e.data)), ('reason', e.reason), ('producer', e.producer_type::text),
-	('resource', COALESCE(e.resource_name, '')))`
-
 // Facets counts each facet key's values over the newest q.Limit events q selects, ignoring q.Filter.
 func Facets(ctx context.Context, db genDb.DBTX, q Query) ([]Facet, error) {
-	q.Filter = nil
-	b := &filtersql.Binder{}
-	sql := "SELECT f.key, f.value, count(*) FROM (SELECT e.type, e.data, e.reason, e.producer_type, " +
-		"r.name AS resource_name" + listFrom + where(q, b) +
-		" ORDER BY e.seq DESC LIMIT " + b.Bind(q.Limit) + ") e" +
-		" CROSS JOIN LATERAL " + facetValues + " f(key, value) WHERE f.value <> '' GROUP BY f.key, f.value" +
-		" ORDER BY f.key, count(*) DESC, f.value"
-	rows, err := db.Query(ctx, apiDb.Named("CountEventFacets", sql), b.Args...)
+	p := q.params()
+	rows, err := genDb.New(db).CountEventFacets(ctx, genDb.CountEventFacetsParams{
+		OrgID: p.OrgID, InstallationOnly: p.InstallationOnly, Types: p.Types, WorkspaceID: p.WorkspaceID,
+		ResourceID: p.ResourceID, ResourceIds: p.ResourceIds, ResourcesOnly: p.ResourcesOnly,
+		EnvironmentID: p.EnvironmentID, DeploymentID: p.DeploymentID, StartTime: p.StartTime,
+		EndTime: p.EndTime, AfterPosition: p.AfterPosition, BeforeSeq: p.BeforeSeq, RowLimit: p.RowLimit,
+	})
 	if err != nil {
 		return nil, err
 	}
-	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (Facet, error) {
-		var f Facet
-		err := row.Scan(&f.Key, &f.Value, &f.Count)
-		return f, err
-	})
+	out := make([]Facet, len(rows))
+	for i, row := range rows {
+		out[i] = Facet{Key: row.Key, Value: row.Value, Count: row.Events}
+	}
+	return out, nil
 }

@@ -60,12 +60,27 @@ export function eventsApi() {
 			getResource: () => ({ resource: { id: "res-1", workspaceId: "wks-1", name: "checkout", slug: "checkout" } }),
 		})
 		.on(EventService, {
-			listEvents: (request) => ({
-				events: request.query.includes("no-such")
-					? []
-					: events.filter((event) => !request.query.includes("@severity:warning") || event.severity === "warning"),
-				totalCount: 5,
-			}),
+			listEvents: (request) => {
+				const { severities = [], regions = [] } = request.filter ?? {};
+				return {
+					events: events.filter(
+						(event) =>
+							(severities.length === 0 || severities.includes(event.severity)) &&
+							(regions.length === 0 || regions.includes(event.region)),
+					),
+					totalCount: 5,
+					facets: [
+						{
+							key: "region",
+							values: [
+								{ value: "us-ca-1", count: 3 },
+								{ value: "us-va-1", count: 2 },
+							],
+						},
+						{ key: "reason", values: [{ value: "restarting", count: 2 }] },
+					],
+				};
+			},
 			async *streamEvents() {},
 		});
 }

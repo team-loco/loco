@@ -7,7 +7,6 @@ import { useEffect, useEffectEvent, useState } from "react";
 
 import { followEvents } from "@/lib/follow-events";
 import { workspaceResourcesKey } from "@/hooks/workspace-resources";
-import { eventTypesQuery } from "@/lib/event-query";
 import { msToTimestamp } from "@/lib/time";
 
 const DEPLOY_EVENT_TYPES = [
@@ -49,12 +48,19 @@ export function useDeployEvents(
 		let abort: AbortController | null = null;
 		const open = (fromMs: number) => {
 			abort = new AbortController();
-			const query = eventTypesQuery(DEPLOY_EVENT_TYPES);
 			const startTime = msToTimestamp(fromMs);
 			void followEvents(
 				(cursor, signal) =>
 					client.streamEvents(
-						{ orgId, workspaceId, environmentId, startTime, cursor, query, readableResources: true },
+						{
+							orgId,
+							workspaceId,
+							environmentId,
+							startTime,
+							cursor,
+							types: DEPLOY_EVENT_TYPES,
+							readableResources: true,
+						},
 						{ signal },
 					),
 				(events) => {
