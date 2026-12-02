@@ -62,7 +62,7 @@ func (s *ResourceServer) RestartResource(
 			return lockErr
 		}
 		// The restart time reaches the pod template, so it rolls replicas without changing the
-		// desired spec or deployment ID.
+		// deployment ID.
 		clusters, restartErr := qtx.RestartResourcePlacements(ctx, genDb.RestartResourcePlacementsParams{
 			ResourceID: resourceID, EnvironmentID: environmentID, Region: req.GetRegion(),
 		})

@@ -715,6 +715,8 @@ WITH restarted AS (
     UPDATE placements
     SET desired_revision = desired_revision + 1,
         restarted_at = NOW(),
+        desired_spec = jsonb_set(desired_spec, '{app_spec,restartedAt}',
+            to_jsonb(to_char(NOW() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'))),
         applied_error = NULL,
         retry_after = NULL,
         apply_attempts = 0,
@@ -1010,7 +1012,9 @@ VALUES ($1, $2, $3, $4, $5, $6, $7)
 ON CONFLICT (resource_id, environment_id, cluster_id) DO UPDATE
 SET region = EXCLUDED.region,
     deployment_id = EXCLUDED.deployment_id,
-    desired_spec = EXCLUDED.desired_spec,
+    desired_spec = CASE WHEN placements.restarted_at IS NULL THEN EXCLUDED.desired_spec
+        ELSE jsonb_set(EXCLUDED.desired_spec, '{app_spec,restartedAt}',
+            to_jsonb(to_char(placements.restarted_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'))) END,
     secret_env = EXCLUDED.secret_env,
     desired_deleted = false,
     desired_revision = placements.desired_revision + 1,
