@@ -35,6 +35,7 @@ func newFixture(t *testing.T) *fixture {
 		ctx: context.Background(), pool: pool, queries: genDb.New(pool),
 		requestedBy: dbtest.AuditRecord(t, pool, "build.requested"),
 	}
+	dbtest.SeedRegion(t, pool, "us-ca-1")
 	row := pool.QueryRow(f.ctx, `
 WITH u AS (
     INSERT INTO users (email) VALUES ('test@example.com') RETURNING id

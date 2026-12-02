@@ -10,6 +10,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/team-loco/loco/api/db/dbtest"
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/limits"
 	"github.com/team-loco/loco/api/reqctx"
@@ -47,6 +48,7 @@ func newResourceStatusFixture(t *testing.T) *resourceStatusFixture {
 	f.stagingID = f.addStagingEnvironment(t)
 	f.stagingCluster = f.otherCluster
 
+	dbtest.SeedRegion(t, f.pool, statusSecondRegion)
 	row := f.pool.QueryRow(ctx, `
 WITH c AS (
     INSERT INTO clusters (platforms, name, region, provider, is_active, is_default)

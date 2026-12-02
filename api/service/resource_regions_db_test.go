@@ -10,6 +10,7 @@ import (
 
 	"connectrpc.com/connect/v2"
 	"github.com/google/uuid"
+	"github.com/team-loco/loco/api/db/dbtest"
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/limits"
 	"github.com/team-loco/loco/api/pkg/converter"
@@ -84,6 +85,7 @@ func prepareRegionUpdate(t *testing.T) *deployFixture {
 	if _, err := createTestDeployment(t, f, sameRegionSpec); err != nil {
 		t.Fatal(err)
 	}
+	dbtest.SeedRegion(t, f.pool, otherRegion)
 	f.finishRollouts(t)
 	if _, err := f.pool.Exec(
 		t.Context(),
@@ -266,6 +268,7 @@ func TestUpdateResourceRegionsValidatesAndChangesOnlyTheRequestedEnvironment(t *
 	f.finishRollouts(t)
 	targets, revision := regionTargets(t, f)
 	targets[otherRegion] = proto.CloneOf(targets[testRegion])
+	dbtest.SeedRegion(t, f.pool, otherRegion)
 	insert := `
 INSERT INTO clusters(platforms, name,region,provider,is_active,is_default)
 VALUES(ARRAY['linux/amd64'], 'extra',$1,'kind',true,false) RETURNING id`

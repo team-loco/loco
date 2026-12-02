@@ -10,6 +10,7 @@ import (
 	"github.com/google/uuid"
 	"google.golang.org/protobuf/proto"
 
+	"github.com/team-loco/loco/api/db/dbtest"
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/limits"
 	"github.com/team-loco/loco/api/reqctx"
@@ -47,6 +48,7 @@ func TestListRegionsUsesTheSameEligibleClustersForEveryEnvironment(t *testing.T)
 	f := newDeployFixture(t)
 	f.markClustersHealthy(t)
 	f.markClusterUnhealthy(t, f.clusterID)
+	dbtest.SeedRegion(t, f.pool, statusSecondRegion)
 	if _, err := f.pool.Exec(t.Context(), moveCluster, f.clusterID, statusSecondRegion); err != nil {
 		t.Fatal(err)
 	}
@@ -119,14 +121,21 @@ func TestListRegionsReportsDegradedRegions(t *testing.T) {
 		t.Fatalf("regions with a healthy fallback = %v, want the healthy cluster", regions)
 	}
 
+	dbtest.SeedRegion(t, f.pool, statusSecondRegion)
 	if _, err := f.pool.Exec(ctx, moveCluster, f.clusterID, statusSecondRegion); err != nil {
 		t.Fatalf("move degraded cluster to its own region: %v", err)
 	}
 	regions = listRegions(t, server, scopes, f.envID.String())
-	if len(regions) != 2 || regions[0].GetRegion() != testRegion ||
-		regions[1].GetRegion() != statusSecondRegion ||
-		regions[1].GetHealthStatus() != clusterHealthDegraded {
-		t.Fatalf("regions = %v, want the healthy region first and the degraded region second", regions)
+	if len(regions) != 2 || regions[0].GetRegion() != testRegion {
+		t.Fatalf("regions = %v, want the available region first and the offline region second", regions)
+	}
+	if regions[1].GetRegion() != statusSecondRegion ||
+		regions[1].GetAvailability() != resourcev1.RegionAvailability_REGION_AVAILABILITY_OFFLINE {
+		t.Fatalf("region = %v, want the unavailable region marked offline", regions[1])
+	}
+
+	if regions[1].GetHealthStatus() != clusterHealthDegraded {
+		t.Fatalf("region = %v, want degraded health status", regions[1])
 	}
 
 	_, err := eligibleCluster(ctx, f.queries, statusSecondRegion, testClusterSilentAfter, testPlatform)
@@ -158,14 +167,18 @@ func TestListRegionsReportsOfflineClusters(t *testing.T) {
 		t.Fatalf("regions = %v, want the available fallback cluster", regions)
 	}
 
+	dbtest.SeedRegion(t, f.pool, statusSecondRegion)
 	if _, err := f.pool.Exec(t.Context(), moveCluster, f.clusterID, statusSecondRegion); err != nil {
 		t.Fatal(err)
 	}
 	setHeartbeats(t, f.pool, time.Now().Add(-24*time.Hour), clusterHealthHealthy, f.clusterID)
 	regions = listRegions(t, server, scopes, f.envID.String())
-	if len(regions) != 2 || regions[1].GetRegion() != statusSecondRegion ||
+	if len(regions) != 2 || regions[0].GetRegion() != testRegion {
+		t.Fatalf("regions = %v, want the available region first and the offline region second", regions)
+	}
+	if regions[1].GetRegion() != statusSecondRegion ||
 		regions[1].GetAvailability() != resourcev1.RegionAvailability_REGION_AVAILABILITY_OFFLINE {
-		t.Fatalf("regions = %v, want the offline region second", regions)
+		t.Fatalf("region = %v, want the unavailable region marked offline", regions[1])
 	}
 }
 

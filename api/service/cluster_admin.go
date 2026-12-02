@@ -174,6 +174,9 @@ func createClusterRow(
 	if name == "" {
 		name = region
 	}
+	if err = queries.UpsertRegion(ctx, region); err != nil {
+		return genDb.LockClusterRegistrationRow{}, fmt.Errorf("insert region: %w", err)
+	}
 	if err = queries.CreateCluster(ctx, genDb.CreateClusterParams{Name: name, Region: region, ID: id}); err != nil {
 		return genDb.LockClusterRegistrationRow{}, fmt.Errorf("insert cluster: %w", err)
 	}

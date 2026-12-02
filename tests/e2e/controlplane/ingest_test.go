@@ -43,7 +43,8 @@ func (cp *controlPlane) checkIngest(t *testing.T) {
 	}
 	name := "ingest-e2e-" + platform.RandomHex(4)
 	ids := strings.Fields(cp.psql(t, fmt.Sprintf(`
-		WITH u AS (INSERT INTO users (email) VALUES ('%[1]s@test.local') RETURNING id),
+		INSERT INTO regions (code) VALUES ('local-1') ON CONFLICT DO NOTHING;
+        WITH u AS (INSERT INTO users (email) VALUES ('%[1]s@test.local') RETURNING id),
 		o AS (INSERT INTO organizations (name, created_by) SELECT '%[1]s', id FROM u RETURNING id),
 		w AS (INSERT INTO workspaces (org_id, name, created_by) SELECT o.id, '%[1]s', u.id FROM o, u RETURNING id),
 		c AS (INSERT INTO clusters (name, region, provider, is_active, is_default, agent_public_key)

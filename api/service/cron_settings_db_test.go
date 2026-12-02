@@ -9,6 +9,7 @@ import (
 	"github.com/google/uuid"
 	"google.golang.org/protobuf/proto"
 
+	"github.com/team-loco/loco/api/db/dbtest"
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/pkg/converter"
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
@@ -86,6 +87,7 @@ func TestCronDeployWritesItsScheduleIntoTheSettings(t *testing.T) {
 func TestCronSettingsAddAndRemoveRegions(t *testing.T) {
 	t.Parallel()
 	f := newCronJobFixture(t)
+	dbtest.SeedRegion(t, f.pool, otherRegion)
 	var east uuid.UUID
 	if err := f.pool.QueryRow(f.ctx, `
 INSERT INTO clusters (platforms, name, region, provider, is_active, is_default)

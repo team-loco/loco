@@ -416,6 +416,7 @@ func (f *secretFixture) serverWith(t *testing.T, provider secretkeys.Provider, c
 func (f *secretFixture) declare(t *testing.T, resourceID uuid.UUID, names ...string) {
 	t.Helper()
 	ctx := t.Context()
+	dbtest.SeedRegion(t, f.pool, testRegion)
 	var clusterID uuid.UUID
 	err := f.pool.QueryRow(ctx, `
 INSERT INTO clusters (platforms, name, region, provider, is_active, is_default)

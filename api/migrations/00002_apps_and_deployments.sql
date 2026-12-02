@@ -112,6 +112,8 @@ CREATE TABLE
         rewrapped_at TIMESTAMPTZ
     );
 
+CREATE TABLE regions (code TEXT PRIMARY KEY);
+
 -- Clusters table
 CREATE TABLE
     clusters (
@@ -119,7 +121,7 @@ CREATE TABLE
         name TEXT NOT NULL,
         cluster_key UUID UNIQUE,
         removed_at TIMESTAMPTZ,
-        region TEXT NOT NULL,
+        region TEXT NOT NULL REFERENCES regions (code),
         provider TEXT NOT NULL,
         is_active BOOLEAN NOT NULL,
         is_default BOOLEAN NOT NULL,
@@ -155,6 +157,15 @@ CREATE TABLE
         -- Set to the last heartbeat heard while cluster.silent is outstanding; cleared by cluster.recovered.
         silent_since TIMESTAMPTZ
     );
+
+
+-- +goose StatementBegin
+CREATE FUNCTION cluster_is_eligible(active boolean, removed_at timestamptz, health text, heartbeat timestamptz, silent_after_seconds double precision)
+RETURNS boolean LANGUAGE sql AS $$
+    SELECT active AND removed_at IS NULL AND health = 'healthy'
+        AND heartbeat >= clock_timestamp() - make_interval(secs => silent_after_seconds);
+$$;
+-- +goose StatementEnd
 
 
 CREATE TABLE
@@ -430,6 +441,9 @@ CREATE TABLE
         UNIQUE (resource_id, environment_id, cluster_id),
         CHECK (desired_deleted OR desired_spec IS NOT NULL)
     );
+
+CREATE UNIQUE INDEX idx_placements_live_region ON placements (resource_id, environment_id, region)
+WHERE NOT desired_deleted;
 
 -- One run of a cron job in one region. A scheduled run is known by its Job's UID; a Run now
 -- request waits as pending, without one, until its cluster starts the Job.
@@ -940,6 +954,8 @@ DROP TABLE IF EXISTS resources;
 DROP TABLE IF EXISTS cluster_assertions;
 DROP TABLE IF EXISTS cluster_heartbeats;
 DROP TABLE IF EXISTS clusters;
+DROP TABLE IF EXISTS regions;
+DROP FUNCTION IF EXISTS cluster_is_eligible;
 DROP TABLE IF EXISTS environment_keys;
 DROP TABLE IF EXISTS environments;
 DROP TYPE IF EXISTS cluster_role;

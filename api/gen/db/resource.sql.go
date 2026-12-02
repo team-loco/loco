@@ -174,17 +174,17 @@ func (q *Queries) GetWorkspaceOrganizationIDByResourceID(ctx context.Context, id
 const listClusterRegions = `-- name: ListClusterRegions :many
 SELECT id, name, role, region, health_status, available
 FROM (
-    SELECT DISTINCT ON (region) id, name, role, region, health_status,
-           COALESCE(last_heartbeat >= clock_timestamp() - make_interval(secs => $1::float8), false)::boolean AS available
-    FROM clusters LEFT JOIN cluster_heartbeats ON cluster_id = id
-    WHERE is_active = true
-      AND role IN ('apps', 'all')
-      AND $2::text = ANY(platforms)
-      AND (health_status IN ('healthy', 'degraded')
-           OR last_heartbeat < clock_timestamp() - make_interval(secs => $1::float8)
-           OR last_heartbeat IS NULL)
-    ORDER BY region, available DESC, (health_status = 'healthy') DESC, is_default DESC, created_at ASC
-) AS region_clusters
+    SELECT DISTINCT ON (r.code) c.id, c.name, c.role, r.code AS region, h.health_status,
+           (cluster_is_eligible(c.is_active, c.removed_at, h.health_status, h.last_heartbeat,
+               $1::float8) IS TRUE)::boolean AS available
+    FROM regions r JOIN clusters c ON c.region = r.code
+    LEFT JOIN cluster_heartbeats h ON h.cluster_id = c.id
+    WHERE c.is_active AND c.removed_at IS NULL
+      AND c.role IN ('apps', 'all')
+      AND $2::text = ANY(c.platforms)
+    ORDER BY r.code, available DESC, (h.health_status = 'healthy') DESC,
+             c.is_default DESC, c.created_at, c.id
+) region_clusters
 ORDER BY available DESC, (health_status = 'healthy') DESC, region
 `
 
@@ -230,20 +230,18 @@ func (q *Queries) ListClusterRegions(ctx context.Context, arg ListClusterRegions
 }
 
 const listEligibleClusters = `-- name: ListEligibleClusters :many
-SELECT id, name, region, provider, is_active, is_default, endpoint, health_status,
+SELECT DISTINCT ON (region) id, name, region, provider, is_active, is_default, endpoint, health_status,
        last_heartbeat, agent_version, created_at, updated_at, domains
 FROM clusters JOIN cluster_heartbeats ON cluster_id = id
-WHERE is_active = true
+WHERE cluster_is_eligible(is_active, removed_at, health_status, last_heartbeat, $1::float8)
   AND role IN ('apps', 'all')
-  AND $1::text = ANY(platforms)
-  AND health_status = 'healthy'
-  AND last_heartbeat >= clock_timestamp() - make_interval(secs => $2::float8)
-ORDER BY region ASC, is_default DESC, created_at ASC
+  AND $2::text = ANY(platforms)
+ORDER BY region ASC, is_default DESC, created_at ASC, id
 `
 
 type ListEligibleClustersParams struct {
-	Platform           string  `json:"platform"`
 	SilentAfterSeconds float64 `json:"silentAfterSeconds"`
+	Platform           string  `json:"platform"`
 }
 
 type ListEligibleClustersRow struct {
@@ -263,7 +261,7 @@ type ListEligibleClustersRow struct {
 }
 
 func (q *Queries) ListEligibleClusters(ctx context.Context, arg ListEligibleClustersParams) ([]ListEligibleClustersRow, error) {
-	rows, err := q.db.Query(ctx, listEligibleClusters, arg.Platform, arg.SilentAfterSeconds)
+	rows, err := q.db.Query(ctx, listEligibleClusters, arg.SilentAfterSeconds, arg.Platform)
 	if err != nil {
 		return nil, err
 	}

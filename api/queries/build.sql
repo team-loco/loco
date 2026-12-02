@@ -82,11 +82,9 @@ WHERE b.id = $1;
 
 -- name: GetBuildCluster :one
 SELECT id FROM clusters JOIN cluster_heartbeats ON cluster_id = id
-WHERE is_active = true
+WHERE cluster_is_eligible(is_active, removed_at, health_status, last_heartbeat, sqlc.arg(silent_after_seconds)::float8)
   AND role IN ('builds', 'all')
   AND sqlc.arg(platform)::text = ANY(platforms)
-  AND health_status = 'healthy'
-  AND last_heartbeat >= clock_timestamp() - make_interval(secs => sqlc.arg(silent_after_seconds)::float8)
 ORDER BY created_at, id
 LIMIT 1;
 

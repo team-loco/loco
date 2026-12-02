@@ -10,6 +10,7 @@ import (
 	"connectrpc.com/connect/v2"
 	"github.com/google/uuid"
 
+	"github.com/team-loco/loco/api/db/dbtest"
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/reqctx"
 	agentv1 "github.com/team-loco/loco/gen/go/loco/agent/v1"
@@ -59,6 +60,7 @@ func (f *deployFixture) setClusterDomains(t *testing.T, clusterID uuid.UUID, dom
 
 func (f *deployFixture) addRegionCluster(t *testing.T, domains ...string) {
 	t.Helper()
+	dbtest.SeedRegion(t, f.pool, statusSecondRegion)
 	insert := `
 INSERT INTO clusters (platforms, name, region, provider, is_active, is_default, domains)
 VALUES (ARRAY['linux/amd64'], $1, $2, 'kind', true, true, $3) RETURNING id`

@@ -13,6 +13,7 @@ import (
 	"buf.build/go/protovalidate"
 	"connectrpc.com/connect/v2"
 	"github.com/google/uuid"
+	"github.com/team-loco/loco/api/db/dbtest"
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/limits"
 	"github.com/team-loco/loco/api/pkg/buildsource"
@@ -423,6 +424,7 @@ func TestStartBuildPicksTheOldestEligibleCluster(t *testing.T) {
 		t.Fatalf("build queued on %q, want the oldest cluster %q", got, want)
 	}
 
+	dbtest.SeedRegion(t, f.pool, otherRegion)
 	exec(`UPDATE cluster_heartbeats SET health_status = 'healthy' WHERE cluster_id = $1`, f.clusterID)
 	exec(
 		`UPDATE clusters SET created_at = NOW() - INTERVAL '2 hours',

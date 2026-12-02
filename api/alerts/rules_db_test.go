@@ -7,6 +7,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/team-loco/loco/api/db/dbtest"
 	chClient "github.com/team-loco/loco/internal/clickhouse"
 	"github.com/team-loco/loco/internal/clickhouse/clickhousetest"
 	"github.com/team-loco/loco/internal/clickhouse/migrations"
@@ -38,6 +39,7 @@ func withClickHouse(t *testing.T, f *fixture) *Evaluator {
 // registerClusters registers n clusters and returns their IDs.
 func registerClusters(t *testing.T, f *fixture, n int) []string {
 	t.Helper()
+	dbtest.SeedRegion(t, f.pool, "us-ca-1")
 	ids := make([]string, n)
 	for i := range ids {
 		var id uuid.UUID
