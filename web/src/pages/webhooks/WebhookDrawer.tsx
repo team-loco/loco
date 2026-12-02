@@ -35,6 +35,7 @@ import {
 	deliveryTick,
 	deliveryWhen,
 	refreshDeliveries,
+	webhookEventGroups,
 	STATUS_FAILED,
 	STATUS_SUCCEEDED,
 } from "./webhooks";
@@ -181,17 +182,24 @@ function WebhookDetail({
 						{webhook.eventTypes.length === 0 ? (
 							<span className="text-[13px]">All events in this workspace</span>
 						) : (
-							<ul aria-label="Events" className="m-0 flex list-none flex-wrap gap-1 p-0">
-								{webhook.eventTypes.map((c) => (
-									<li
-										key={c}
-										data-slot="chip"
-										className="rounded-[5px] bg-panel2 px-[7px] font-mono text-[11.5px] leading-5 text-fg2"
-									>
-										{c}
-									</li>
+							<div className="flex flex-col gap-2">
+								{webhookEventGroups(webhook.eventTypes).map((group) => (
+									<div key={group.label}>
+										<div className="mb-1 text-fg3">{group.label}</div>
+										<ul aria-label={`${group.label} events`} className="m-0 flex list-none flex-wrap gap-1 p-0">
+											{group.types.map((type) => (
+												<li
+													key={type}
+													data-slot="chip"
+													className="min-w-0 rounded-[5px] bg-panel2 px-[7px] font-mono text-[11.5px] leading-5 break-all text-fg2"
+												>
+													{type}
+												</li>
+											))}
+										</ul>
+									</div>
 								))}
-							</ul>
+							</div>
 						)}
 					</dd>
 					<dt className="text-fg3">Created</dt>

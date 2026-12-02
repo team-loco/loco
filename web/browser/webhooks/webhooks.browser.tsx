@@ -146,6 +146,32 @@ test("search, drawer links and clipboard identify the selected webhook and resto
 	}
 });
 
+test("drawer groups selected events by type and preserves full event names", async () => {
+	const f = fixture();
+	f.state.hooks[0]!.eventTypes = [
+		"domain.created",
+		"resource.created",
+		"resource.partial_transferred",
+		"domain.deleted",
+		"build.failed",
+	];
+	await setup(f);
+	await openDrawer();
+	for (const [group, types] of [
+		["Resources", ["resource.created", "resource.partial_transferred"]],
+		["Domains", ["domain.created", "domain.deleted"]],
+		["Builds", ["build.failed"]],
+	] as const) {
+		const list = drawer().getByRole("list", { name: `${group} events`, exact: true });
+		await expect.element(list.getByRole("listitem")).toHaveLength(types.length);
+		for (const type of types) await expect.element(list.getByText(type, { exact: true })).toBeVisible();
+	}
+	await expect.element(drawer().getByRole("list", { name: "Deployments events", exact: true })).not.toBeInTheDocument();
+	await page.viewport(390, 844);
+	await expect.element(drawer().getByText("resource.partial_transferred", { exact: true })).toBeVisible();
+	expect(drawer().element().scrollWidth).toBeLessThanOrEqual(drawer().element().clientWidth);
+});
+
 test("paging and page size preserve keyboard focus while loading and request the chosen page", async () => {
 	const f = fixture();
 	const held = f.api.hold<ReturnType<typeof f.response>>();
