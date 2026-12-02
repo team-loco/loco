@@ -693,12 +693,15 @@ def progress(browser):
         completed = (
             "NULL" if status in ("building", "deploying", "running") else "NOW()"
         )
+        image_sql = "''"
+        if status != "building":
+            image_sql = "concat_ws('@', concat_ws(':', image_repository, NULLIF(image_tag, '')), NULLIF(image_digest, ''))"
         sql(
             state,
             f"""BEGIN;
         UPDATE cluster_heartbeats SET last_heartbeat=NOW() WHERE cluster_id='{p["cluster"]}';
         UPDATE deployments SET status='{status}',updated_at=NOW(),completed_at={completed} WHERE id='{p["current"]}';
-        UPDATE deployment_placements SET status='{"pending" if status == "building" else status}',image={image},started_at={"NOW()" if status == "running" else "NULL"},completed_at={completed},updated_at=NOW()
+        UPDATE deployment_placements SET status='{"pending" if status == "building" else status}',image={image_sql},started_at={"NOW()" if status == "running" else "NULL"},completed_at={completed},updated_at=NOW()
         FROM deployments WHERE deployments.id=deployment_placements.deployment_id AND deployment_id='{p["current"]}';
         UPDATE placements SET deployment_id='{p["previous"] if building else p["current"]}',desired_revision={1 if building else 2},observed_revision={1 if building else 2},ready_replicas={ready_count},status_updated_at=NOW() WHERE resource_id='{p["resource"]}';
         INSERT INTO deployment_rollouts(deployment_id,cluster_id,revision,snapshot)
