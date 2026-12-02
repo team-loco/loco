@@ -35,6 +35,8 @@ each ended turn wakes the main session with an interim update. This skill does n
    `scenario.example.json`. Suite names after the flags run those `tests/ui` suites in the
    same run.
 
+Suite arguments are filenames under `tests/ui/` without `.py`, including their `_ui` or `_api` suffix: for example `deployments_ui deployments_flows_ui resource_rollout_ui`.
+
 Put one PR's suites and shots into one call. One call is one CI job, out of a pool PR CI also
 uses.
 

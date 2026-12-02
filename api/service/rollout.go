@@ -242,6 +242,7 @@ func ingestRollout(
 	}
 	if scope.previousRevision != revision {
 		previous.Count = 0
+		previous.Problem = nil
 	}
 	entries := diffRollout(previous, report)
 	next := rolloutSnapshot{

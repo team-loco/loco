@@ -165,7 +165,7 @@ func (q *Queries) GetPlacementTraceparent(ctx context.Context, id uuid.UUID) (*s
 }
 
 const getResourceEnvironmentPlacement = `-- name: GetResourceEnvironmentPlacement :one
-SELECT id, resource_id, cluster_id, region, deployment_id, pending_deployment_id, status, deployed, placed_at, started_at, completed_at, capacity_holds, reported_deployment_id, rollout, environment_id, secret_env, desired_revision, desired_spec, desired_deleted, restarted_at, applied_revision, applied_error, retry_after, apply_attempts, apply_failed, observed_revision, ready_replicas, problem_reason, status_updated_at, region_status_times, cron_next_run_at, cron_held_deployment_ids, created_at, updated_at FROM placements
+SELECT id, resource_id, cluster_id, region, deployment_id, pending_deployment_id, status, deployed, placed_at, started_at, completed_at, capacity_holds, reported_deployment_id, rollout, environment_id, secret_env, desired_revision, desired_spec, desired_deleted, restarted_at, applied_revision, applied_error, retry_after, apply_attempts, apply_failed, observed_revision, ready_replicas, problem_reason, status_updated_at, region_transition_to, region_transition_at, cron_next_run_at, cron_held_deployment_ids, created_at, updated_at FROM placements
 WHERE resource_id = $1 AND environment_id = $2 AND cluster_id = $3
 `
 
@@ -208,7 +208,8 @@ func (q *Queries) GetResourceEnvironmentPlacement(ctx context.Context, arg GetRe
 		&i.ReadyReplicas,
 		&i.ProblemReason,
 		&i.StatusUpdatedAt,
-		&i.RegionStatusTimes,
+		&i.RegionTransitionTo,
+		&i.RegionTransitionAt,
 		&i.CronNextRunAt,
 		&i.CronHeldDeploymentIds,
 		&i.CreatedAt,
@@ -444,7 +445,7 @@ func (q *Queries) ListPendingPlacements(ctx context.Context, clusterID uuid.UUID
 }
 
 const listPlacementsByIDs = `-- name: ListPlacementsByIDs :many
-SELECT placements.id, placements.resource_id, placements.cluster_id, placements.region, placements.deployment_id, placements.pending_deployment_id, placements.status, placements.deployed, placements.placed_at, placements.started_at, placements.completed_at, placements.capacity_holds, placements.reported_deployment_id, placements.rollout, placements.environment_id, placements.secret_env, placements.desired_revision, placements.desired_spec, placements.desired_deleted, placements.restarted_at, placements.applied_revision, placements.applied_error, placements.retry_after, placements.apply_attempts, placements.apply_failed, placements.observed_revision, placements.ready_replicas, placements.problem_reason, placements.status_updated_at, placements.region_status_times, placements.cron_next_run_at, placements.cron_held_deployment_ids, placements.created_at, placements.updated_at,
+SELECT placements.id, placements.resource_id, placements.cluster_id, placements.region, placements.deployment_id, placements.pending_deployment_id, placements.status, placements.deployed, placements.placed_at, placements.started_at, placements.completed_at, placements.capacity_holds, placements.reported_deployment_id, placements.rollout, placements.environment_id, placements.secret_env, placements.desired_revision, placements.desired_spec, placements.desired_deleted, placements.restarted_at, placements.applied_revision, placements.applied_error, placements.retry_after, placements.apply_attempts, placements.apply_failed, placements.observed_revision, placements.ready_replicas, placements.problem_reason, placements.status_updated_at, placements.region_transition_to, placements.region_transition_at, placements.cron_next_run_at, placements.cron_held_deployment_ids, placements.created_at, placements.updated_at,
        resource_suspended(placements.resource_id)::boolean AS suspended,
        COALESCE((SELECT d.traceparent FROM deployments d WHERE d.id = placements.deployment_id), '')::text
          AS traceparent
@@ -504,7 +505,8 @@ func (q *Queries) ListPlacementsByIDs(ctx context.Context, arg ListPlacementsByI
 			&i.Placement.ReadyReplicas,
 			&i.Placement.ProblemReason,
 			&i.Placement.StatusUpdatedAt,
-			&i.Placement.RegionStatusTimes,
+			&i.Placement.RegionTransitionTo,
+			&i.Placement.RegionTransitionAt,
 			&i.Placement.CronNextRunAt,
 			&i.Placement.CronHeldDeploymentIds,
 			&i.Placement.CreatedAt,
@@ -523,7 +525,7 @@ func (q *Queries) ListPlacementsByIDs(ctx context.Context, arg ListPlacementsByI
 }
 
 const listResourceEnvironmentPlacements = `-- name: ListResourceEnvironmentPlacements :many
-SELECT id, resource_id, cluster_id, region, deployment_id, pending_deployment_id, status, deployed, placed_at, started_at, completed_at, capacity_holds, reported_deployment_id, rollout, environment_id, secret_env, desired_revision, desired_spec, desired_deleted, restarted_at, applied_revision, applied_error, retry_after, apply_attempts, apply_failed, observed_revision, ready_replicas, problem_reason, status_updated_at, region_status_times, cron_next_run_at, cron_held_deployment_ids, created_at, updated_at FROM placements
+SELECT id, resource_id, cluster_id, region, deployment_id, pending_deployment_id, status, deployed, placed_at, started_at, completed_at, capacity_holds, reported_deployment_id, rollout, environment_id, secret_env, desired_revision, desired_spec, desired_deleted, restarted_at, applied_revision, applied_error, retry_after, apply_attempts, apply_failed, observed_revision, ready_replicas, problem_reason, status_updated_at, region_transition_to, region_transition_at, cron_next_run_at, cron_held_deployment_ids, created_at, updated_at FROM placements
 WHERE resource_id = $1 AND environment_id = $2 AND NOT desired_deleted AND desired_spec IS NOT NULL
 ORDER BY id
 FOR UPDATE
@@ -573,7 +575,8 @@ func (q *Queries) ListResourceEnvironmentPlacements(ctx context.Context, arg Lis
 			&i.ReadyReplicas,
 			&i.ProblemReason,
 			&i.StatusUpdatedAt,
-			&i.RegionStatusTimes,
+			&i.RegionTransitionTo,
+			&i.RegionTransitionAt,
 			&i.CronNextRunAt,
 			&i.CronHeldDeploymentIds,
 			&i.CreatedAt,
@@ -628,13 +631,14 @@ const markPlacementDeleted = `-- name: MarkPlacementDeleted :many
 UPDATE placements
 SET desired_deleted = true,
     desired_spec = NULL,
-    desired_revision = desired_revision + 1,
+    pending_deployment_id = NULL,
+    desired_revision = desired_revision + CASE WHEN desired_deleted THEN 0 ELSE 1 END,
     applied_error = NULL,
     retry_after = NULL,
     apply_attempts = 0,
     apply_failed = false,
     updated_at = NOW()
-WHERE resource_id = $1 AND environment_id = $2 AND cluster_id = $3 AND NOT desired_deleted
+WHERE resource_id = $1 AND environment_id = $2 AND cluster_id = $3 AND (NOT desired_deleted OR pending_deployment_id IS NOT NULL)
 RETURNING id, cluster_id, desired_revision
 `
 
@@ -674,13 +678,14 @@ const markResourcePlacementsDeleted = `-- name: MarkResourcePlacementsDeleted :m
 UPDATE placements
 SET desired_deleted = true,
     desired_spec = NULL,
-    desired_revision = desired_revision + 1,
+    pending_deployment_id = NULL,
+    desired_revision = desired_revision + CASE WHEN desired_deleted THEN 0 ELSE 1 END,
     applied_error = NULL,
     retry_after = NULL,
     apply_attempts = 0,
     apply_failed = false,
     updated_at = NOW()
-WHERE resource_id = $1 AND NOT desired_deleted
+WHERE resource_id = $1 AND (NOT desired_deleted OR pending_deployment_id IS NOT NULL)
 RETURNING id, cluster_id, desired_revision
 `
 
@@ -855,7 +860,7 @@ func (q *Queries) ResumeOrgPlacements(ctx context.Context, orgID uuid.UUID) ([]R
 }
 
 const retireOtherRegionPlacements = `-- name: RetireOtherRegionPlacements :many
-UPDATE placements SET desired_deleted = true, desired_spec = NULL,
+UPDATE placements SET desired_deleted = true, desired_spec = NULL, pending_deployment_id = NULL,
  desired_revision = desired_revision + 1, applied_error = NULL, retry_after = NULL,
  apply_attempts = 0, apply_failed = false, updated_at = NOW()
 WHERE resource_id = $1 AND environment_id = $2
@@ -1075,7 +1080,8 @@ SET region = EXCLUDED.region,
         ELSE (SELECT started_at FROM deployment_region_results r WHERE r.deployment_id = EXCLUDED.deployment_id AND r.region = EXCLUDED.region) END,
     completed_at = NULL,
     placed_at = CASE WHEN placements.deployment_id = EXCLUDED.deployment_id THEN placements.placed_at ELSE clock_timestamp() END,
-    pending_deployment_id = NULL,
+    pending_deployment_id = CASE WHEN placements.deployment_id = EXCLUDED.deployment_id
+        THEN placements.pending_deployment_id ELSE NULL END,
     deployment_id = EXCLUDED.deployment_id,
     desired_spec = CASE WHEN placements.restarted_at IS NULL THEN EXCLUDED.desired_spec
         ELSE jsonb_set(EXCLUDED.desired_spec, '{app_spec,restartedAt}',

@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"sync"
 	"testing"
@@ -208,7 +209,8 @@ func TestRolloutActivityLimit(t *testing.T) {
 	}
 	if _, err := f.pool.Exec(
 		ctx,
-		`UPDATE placements SET rollout='{"count":499}',observed_revision=$3 WHERE deployment_id=$1 AND cluster_id=$2`,
+		`UPDATE placements SET rollout='{"count":499}', reported_deployment_id=$1, observed_revision=$3
+ WHERE deployment_id=$1 AND cluster_id=$2`,
 		id,
 		f.clusterID,
 		p.DesiredRevision,
@@ -350,5 +352,52 @@ func TestRolloutRestartRecordsOnlyWhatChanged(t *testing.T) {
 	}
 	if !slices.Equal(got, want) {
 		t.Fatalf("restart activity=%q want %q", got, want)
+	}
+}
+
+func TestEachRolloutRevisionRecordsItsOwnProblem(t *testing.T) {
+	t.Parallel()
+	for _, fails := range []bool{false, true} {
+		t.Run(fmt.Sprintf("failure=%v", fails), func(t *testing.T) {
+			t.Parallel()
+			f := newDeployFixture(t)
+			if _, err := f.deploy(t.Context(), staticSpec); err != nil {
+				t.Fatal(err)
+			}
+			p := f.placement(t, f.clusterID)
+			report := &agentv1.PlacementStatus{PlacementId: p.ID.String(), ObservedRevision: p.DesiredRevision,
+				Problem: &agentv1.ProblemReport{Reason: string(loco.ProblemOutOfMemory)}}
+			f.agentServer().recordStatus(t.Context(), f.clusterID, 0, report)
+			replacement, err := f.deploy(t.Context(), staticSpec)
+			if err != nil {
+				t.Fatal(err)
+			}
+			report.ObservedRevision = f.placement(t, f.clusterID).DesiredRevision
+			if !fails {
+				report.Problem = nil
+			}
+			f.agentServer().recordStatus(t.Context(), f.clusterID, 0, report)
+			rows, err := f.queries.ListDeploymentActivity(
+				t.Context(),
+				genDb.ListDeploymentActivityParams{DeploymentID: replacement, PageSize: 100},
+			)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var problems []string
+			expected, _ := loco.ProblemMessage(loco.ProblemOutOfMemory)
+			for _, row := range rows {
+				if row.Message == "Problem cleared" || row.Message == expected {
+					problems = append(problems, row.Message)
+				}
+			}
+			if fails {
+				if len(problems) != 1 || problems[0] != expected {
+					t.Fatalf("new revision problem activity = %v", problems)
+				}
+			} else if len(problems) != 0 {
+				t.Fatalf("new revision inherited problem activity = %v", problems)
+			}
+		})
 	}
 }

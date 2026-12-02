@@ -229,6 +229,7 @@ WITH current AS (
     FROM placements p WHERE p.resource_id = $2 AND p.environment_id = $3
       AND p.cluster_id = $4 AND p.pending_deployment_id IS NOT NULL
       AND p.pending_deployment_id IS DISTINCT FROM $1::uuid
+      AND ($1::uuid IS NULL OR p.deployment_id IS DISTINCT FROM $1::uuid)
     ON CONFLICT (deployment_id,region) DO UPDATE SET outcome = EXCLUDED.outcome, completed_at = EXCLUDED.completed_at,
        snapshot = EXCLUDED.snapshot, cluster_id = EXCLUDED.cluster_id, superseded_by = EXCLUDED.superseded_by
     RETURNING deployment_id
@@ -834,6 +835,68 @@ func (q *Queries) ListLiveDeploymentsForResource(ctx context.Context, resourceID
 			&i.Region,
 			&i.DesiredReplicas,
 			&i.PlacementStatus,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listPlacedDeploymentsForRestart = `-- name: ListPlacedDeploymentsForRestart :many
+SELECT d.id, d.resource_id, d.environment_id, d.spec, d.build_id, d.image_repository, d.image_digest, d.image_tag, d.spec_version, d.trigger, d.source_deployment_id, d.requested_by_audit_id, d.canceled_by_audit_id, d.commit_sha, d.commit_dirty, d.plain_env, d.secret_env, d.activity_seq, d.traceparent, d.created_at, d.started_at, d.completed_at, d.updated_at, d.status, d.ready FROM deployments d
+WHERE EXISTS (
+    SELECT 1 FROM placements p WHERE p.deployment_id = d.id
+      AND p.resource_id = $1 AND p.environment_id = $2
+      AND ($3::text = '' OR p.region = $3)
+      AND NOT p.desired_deleted AND p.desired_spec IS NOT NULL
+)
+`
+
+type ListPlacedDeploymentsForRestartParams struct {
+	ResourceID    uuid.UUID `json:"resourceId"`
+	EnvironmentID uuid.UUID `json:"environmentId"`
+	Region        string    `json:"region"`
+}
+
+func (q *Queries) ListPlacedDeploymentsForRestart(ctx context.Context, arg ListPlacedDeploymentsForRestartParams) ([]Deployment, error) {
+	rows, err := q.db.Query(ctx, listPlacedDeploymentsForRestart, arg.ResourceID, arg.EnvironmentID, arg.Region)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Deployment
+	for rows.Next() {
+		var i Deployment
+		if err := rows.Scan(
+			&i.ID,
+			&i.ResourceID,
+			&i.EnvironmentID,
+			&i.Spec,
+			&i.BuildID,
+			&i.ImageRepository,
+			&i.ImageDigest,
+			&i.ImageTag,
+			&i.SpecVersion,
+			&i.Trigger,
+			&i.SourceDeploymentID,
+			&i.RequestedByAuditID,
+			&i.CanceledByAuditID,
+			&i.CommitSha,
+			&i.CommitDirty,
+			&i.PlainEnv,
+			&i.SecretEnv,
+			&i.ActivitySeq,
+			&i.Traceparent,
+			&i.CreatedAt,
+			&i.StartedAt,
+			&i.CompletedAt,
+			&i.UpdatedAt,
+			&i.Status,
+			&i.Ready,
 		); err != nil {
 			return nil, err
 		}

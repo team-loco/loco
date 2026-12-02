@@ -393,8 +393,9 @@ CREATE TABLE
         ready_replicas INT NOT NULL DEFAULT 0,
         problem_reason TEXT NOT NULL DEFAULT '',
         status_updated_at TIMESTAMPTZ,
-        -- Last observed transition time for each resource status; never used to choose its current status.
-        region_status_times JSONB NOT NULL DEFAULT '{}',
+        -- The last observed transition is a timestamped fact, never the source of current region status.
+        region_transition_to TEXT NOT NULL DEFAULT '',
+        region_transition_at TIMESTAMPTZ,
         -- a cron placement's next scheduled time, as the cluster last reported it
         cron_next_run_at TIMESTAMPTZ,
         -- the deployments a cron Job still held on the cluster runs, as its last inventory listed them
@@ -516,7 +517,8 @@ JOIN resources resource ON resource.id = d.resource_id
 LEFT JOIN LATERAL (
     SELECT next.id, n.started_at FROM deployment_requests next
     JOIN chosen n ON n.deployment_id = next.id AND n.region = i.region
-    WHERE next.resource_id = d.resource_id AND next.environment_id = d.environment_id
+    WHERE i.priority = 0 AND i.status IN ('running','degraded','crashed')
+      AND next.resource_id = d.resource_id AND next.environment_id = d.environment_id
       AND (next.created_at,next.id) > (d.created_at,d.id) AND n.started_at IS NOT NULL
     ORDER BY next.created_at,next.id LIMIT 1
 ) newer ON true;
@@ -581,15 +583,13 @@ WHERE EXISTS (SELECT 1 FROM deployment_regions dp WHERE dp.deployment_id = d.id 
 -- The deployment each region of a resource's environment runs or is about to run: the
 -- placement's deployment, or a newer one still waiting for its build.
 CREATE VIEW live_regions AS
-SELECT DISTINCT ON (d.resource_id, d.environment_id, dp.cluster_id)
-       d.id AS deployment_id, d.resource_id, d.environment_id, dp.cluster_id, dp.region, dp.desired_replicas, dp.status
-FROM deployment_regions dp
-JOIN deployments d ON d.id = dp.deployment_id
-WHERE dp.status = 'pending' OR EXISTS (
-    SELECT 1 FROM placements p
-    WHERE p.deployment_id = dp.deployment_id AND p.cluster_id = dp.cluster_id AND NOT p.desired_deleted
-)
-ORDER BY d.resource_id, d.environment_id, dp.cluster_id, d.created_at DESC, d.id DESC;
+SELECT d.id AS deployment_id, p.resource_id, p.environment_id, p.cluster_id, p.region,
+       CASE WHEN r.type = 'cron' THEN 1 ELSE (d.spec->'regions'->p.region->>'minReplicas')::int END::int AS desired_replicas,
+       CASE WHEN p.pending_deployment_id IS NOT NULL THEN 'pending'::placement_status ELSE p.status END::placement_status AS status
+FROM placements p
+JOIN deployment_requests d ON d.id = COALESCE(p.pending_deployment_id,p.deployment_id)
+JOIN resources r ON r.id = p.resource_id
+WHERE p.pending_deployment_id IS NOT NULL OR NOT p.desired_deleted;
 
 -- What a region's status is derived from: its live deployment, placement, latest report and cluster.
 CREATE VIEW resource_region_inputs AS
@@ -606,7 +606,8 @@ SELECT l.resource_id,
        p.deployment_id AS placed_deployment_id,
        COALESCE(p.ready_replicas, 0)::int AS ready_replicas,
        p.status_updated_at,
-       COALESCE(p.region_status_times, '{}'::jsonb)::jsonb AS region_status_times,
+       COALESCE(p.region_transition_to, '')::text AS region_transition_to,
+       p.region_transition_at,
        COALESCE((SELECT ro.replicas FROM placement_observations ro WHERE ro.placement_id = p.id),
                 '[]'::jsonb)::jsonb AS replicas,
        h.last_heartbeat,

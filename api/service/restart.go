@@ -64,16 +64,16 @@ func (s *ResourceServer) RestartResource(
 			return lockErr
 		}
 		restartedAt, timeErr := qtx.GetRestartTime(ctx)
-		if timeErr != nil {
-			return fmt.Errorf("read restart time: %w", timeErr)
-	}
-		before, readErr := qtx.ListLiveDeploymentsForResource(ctx, resourceID)
+		if timeErr != nil { return fmt.Errorf("read restart time: %w", timeErr) }
+		before, readErr := qtx.ListPlacedDeploymentsForRestart(ctx, genDb.ListPlacedDeploymentsForRestartParams{
+			ResourceID: resourceID, EnvironmentID: environmentID, Region: req.GetRegion(),
+		})
 		if readErr != nil {
 			return readErr
 		}
 		previous := make(map[uuid.UUID]genDb.Deployment)
 		for _, row := range before {
-			previous[row.Deployment.ID] = row.Deployment
+			previous[row.ID] = row
 		}
 		// The restart time reaches the pod template, so it rolls replicas without changing the
 		// deployment ID.

@@ -11,7 +11,8 @@ SET region = EXCLUDED.region,
         ELSE (SELECT started_at FROM deployment_region_results r WHERE r.deployment_id = EXCLUDED.deployment_id AND r.region = EXCLUDED.region) END,
     completed_at = NULL,
     placed_at = CASE WHEN placements.deployment_id = EXCLUDED.deployment_id THEN placements.placed_at ELSE clock_timestamp() END,
-    pending_deployment_id = NULL,
+    pending_deployment_id = CASE WHEN placements.deployment_id = EXCLUDED.deployment_id
+        THEN placements.pending_deployment_id ELSE NULL END,
     deployment_id = EXCLUDED.deployment_id,
     desired_spec = CASE WHEN placements.restarted_at IS NULL THEN EXCLUDED.desired_spec
         ELSE jsonb_set(EXCLUDED.desired_spec, '{app_spec,restartedAt}',
@@ -30,26 +31,28 @@ RETURNING id, desired_revision;
 UPDATE placements
 SET desired_deleted = true,
     desired_spec = NULL,
-    desired_revision = desired_revision + 1,
+    pending_deployment_id = NULL,
+    desired_revision = desired_revision + CASE WHEN desired_deleted THEN 0 ELSE 1 END,
     applied_error = NULL,
     retry_after = NULL,
     apply_attempts = 0,
     apply_failed = false,
     updated_at = NOW()
-WHERE resource_id = $1 AND environment_id = $2 AND cluster_id = $3 AND NOT desired_deleted
+WHERE resource_id = $1 AND environment_id = $2 AND cluster_id = $3 AND (NOT desired_deleted OR pending_deployment_id IS NOT NULL)
 RETURNING id, cluster_id, desired_revision;
 
 -- name: MarkResourcePlacementsDeleted :many
 UPDATE placements
 SET desired_deleted = true,
     desired_spec = NULL,
-    desired_revision = desired_revision + 1,
+    pending_deployment_id = NULL,
+    desired_revision = desired_revision + CASE WHEN desired_deleted THEN 0 ELSE 1 END,
     applied_error = NULL,
     retry_after = NULL,
     apply_attempts = 0,
     apply_failed = false,
     updated_at = NOW()
-WHERE resource_id = $1 AND NOT desired_deleted
+WHERE resource_id = $1 AND (NOT desired_deleted OR pending_deployment_id IS NOT NULL)
 RETURNING id, cluster_id, desired_revision;
 
 -- name: GetResourceEnvironmentPlacement :one
@@ -308,7 +311,7 @@ WITH restarted AS (
 SELECT cluster_id, deployment_id FROM restarted;
 
 -- name: RetireOtherRegionPlacements :many
-UPDATE placements SET desired_deleted = true, desired_spec = NULL,
+UPDATE placements SET desired_deleted = true, desired_spec = NULL, pending_deployment_id = NULL,
  desired_revision = desired_revision + 1, applied_error = NULL, retry_after = NULL,
  apply_attempts = 0, apply_failed = false, updated_at = NOW()
 WHERE resource_id = sqlc.arg(resource_id) AND environment_id = sqlc.arg(environment_id)

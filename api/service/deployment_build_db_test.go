@@ -15,6 +15,7 @@ import (
 	"github.com/team-loco/loco/api/pkg/converter"
 	agentv1 "github.com/team-loco/loco/gen/go/loco/agent/v1"
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
+	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
 	loco "github.com/team-loco/loco/k8sapi/v1alpha1"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
@@ -626,5 +627,82 @@ func TestDeleteAcknowledgementKeepsAReplacementWaitingForItsBuild(t *testing.T) 
 	sent := f.sendPending(t, server)
 	if len(sent) != 1 || sent[0].GetApply() == nil {
 		t.Fatalf("replacement applications = %v", sent)
+	}
+}
+
+func TestPlacementEditsKeepAPendingBuild(t *testing.T) {
+	t.Parallel()
+	for _, edit := range []string{"add domain", "rename slug", "restart service"} {
+		t.Run(edit, func(t *testing.T) {
+			t.Parallel()
+			f := newBuildFixture(t)
+			serving := imageService()
+			serving.Port = new(int32(8080))
+			if _, err := createDeploymentWith(t, f.deployFixture, sameRegionSpec, serving); err != nil {
+				t.Fatal(err)
+			}
+			f.finishRollouts(t)
+			buildID := f.queued(t)
+			response, err := deployService(t, f.deployFixture, &deploymentv1.ServiceDeploymentSpec{
+				Port:  new(int32(8080)),
+				Build: &deploymentv1.BuildSource{Type: buildSourceTypeDockerfile, BuildId: &buildID},
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			pending := uuid.MustParse(response.GetDeploymentId())
+			switch edit {
+			case "add domain":
+				if err := newDomainClient(t, f.deployFixture).add(testDomain); err != nil {
+					t.Fatal(err)
+				}
+			case "restart service":
+				if err := restartResource(t, f.deployFixture, f.envID, "", genDb.ScopeWrite); err != nil {
+					t.Fatal(err)
+				}
+			default:
+				request := &resourcev1.UpdateResourceRequest{Slug: new(testNewSlug)}
+				if err := updateKeys(t, f.deployFixture, request); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if got := f.deploymentStatus(t, pending); got != genDb.DeploymentStatusBuilding {
+				t.Fatalf("edited placement lost pending build: %s", got)
+			}
+			f.succeed(t, buildID)
+			if got := f.deploymentStatus(t, pending); got != genDb.DeploymentStatusDeploying {
+				t.Fatalf("built deployment: %s", got)
+			}
+			placed := f.placement(t, f.clusterID)
+			if placed.DeploymentID == nil || *placed.DeploymentID != pending {
+				t.Fatalf("placement = %+v", placed)
+			}
+		})
+	}
+}
+
+func TestDeletingAPendingDeploymentPreventsItsBuildFromRestoringIt(t *testing.T) {
+	t.Parallel()
+	f := newBuildFixture(t)
+	buildID := f.queued(t)
+	pending := deployBuild(t, f, buildID)
+	server, ctx := f.deploymentWriter(t)
+	if _, err := server.DeleteDeployment(
+		ctx,
+		&deploymentv1.DeleteDeploymentRequest{DeploymentId: pending.String()},
+	); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.deploymentStatus(t, pending); got != genDb.DeploymentStatusCanceled {
+		t.Fatalf("deleted deployment: %s", got)
+	}
+	f.succeed(t, buildID)
+	if got := f.deploymentStatus(t, pending); got != genDb.DeploymentStatusCanceled {
+		t.Fatalf("build restored deleted deployment: %s", got)
+	}
+	for _, message := range f.sendPending(t, f.agentServer()) {
+		if message.GetApply() != nil {
+			t.Fatalf("deleted deployment sent an application: %v", message)
+		}
 	}
 }

@@ -88,3 +88,6 @@ sql:
               import: "github.com/google/uuid"
               type: "UUID"
               pointer: true
+          - column: "live_regions.status"
+            go_type:
+              type: "PlacementStatus"

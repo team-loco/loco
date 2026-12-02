@@ -501,18 +501,19 @@ func (q *Queries) ListOrgResources(ctx context.Context, arg ListOrgResourcesPara
 }
 
 const listRegionStatusesForResources = `-- name: ListRegionStatusesForResources :many
-SELECT s.resource_id, s.environment_id, s.environment_slug, s.region, s.cluster_id, s.deployment_id, s.placement_status, s.desired_replicas, s.problem, s.placed, s.placed_deployment_id, s.ready_replicas, s.status_updated_at, s.region_status_times, s.replicas, s.last_heartbeat, s.health_status, s.cron_state, s.cron_next_run_at, s.unserved_domains, s.status_cause, s.status, s.last_good_deployment_id,
+SELECT s.resource_id, s.environment_id, s.environment_slug, s.region, s.cluster_id, s.deployment_id, s.placement_status, s.desired_replicas, s.problem, s.placed, s.placed_deployment_id, s.ready_replicas, s.status_updated_at, s.region_transition_to, s.region_transition_at, s.replicas, s.last_heartbeat, s.health_status, s.cron_state, s.cron_next_run_at, s.unserved_domains, s.status_cause, s.status, s.last_good_deployment_id,
        environment_status(array_agg(s.status) OVER (PARTITION BY s.resource_id, s.environment_id))::text
            AS environment_status
 FROM (
-    SELECT i.resource_id, i.environment_id, i.environment_slug, i.region, i.cluster_id, i.deployment_id, i.placement_status, i.desired_replicas, i.problem, i.placed, i.placed_deployment_id, i.ready_replicas, i.status_updated_at, i.region_status_times, i.replicas, i.last_heartbeat, i.health_status, i.cron_state, i.cron_next_run_at, i.unserved_domains,
+    SELECT i.resource_id, i.environment_id, i.environment_slug, i.region, i.cluster_id, i.deployment_id, i.placement_status, i.desired_replicas, i.problem, i.placed, i.placed_deployment_id, i.ready_replicas, i.status_updated_at, i.region_transition_to, i.region_transition_at, i.replicas, i.last_heartbeat, i.health_status, i.cron_state, i.cron_next_run_at, i.unserved_domains,
            c.cause AS status_cause,
            region_status(c.cause, i.ready_replicas, i.desired_replicas, i.placement_status, i.cron_state)::text AS status,
            COALESCE((SELECT d.id::text FROM deployments d
-            JOIN deployment_regions dp ON dp.deployment_id = d.id AND dp.region = i.region
             WHERE d.resource_id = i.resource_id
               AND d.environment_id = i.environment_id
               AND d.id <> i.deployment_id
+              -- Keep membership correlated to this ordered candidate instead of expanding all region history.
+              AND EXISTS (SELECT 1 FROM deployment_regions dp WHERE dp.deployment_id = d.id AND dp.region = i.region OFFSET 0)
               AND d.status IN ('running', 'superseded')
             ORDER BY d.created_at DESC, d.id DESC
             LIMIT 1), '')::text AS last_good_deployment_id
@@ -547,7 +548,8 @@ type ListRegionStatusesForResourcesRow struct {
 	PlacedDeploymentID   *uuid.UUID      `json:"placedDeploymentId"`
 	ReadyReplicas        int32           `json:"readyReplicas"`
 	StatusUpdatedAt      *time.Time      `json:"statusUpdatedAt"`
-	RegionStatusTimes    []byte          `json:"regionStatusTimes"`
+	RegionTransitionTo   string          `json:"regionTransitionTo"`
+	RegionTransitionAt   *time.Time      `json:"regionTransitionAt"`
 	Replicas             []byte          `json:"replicas"`
 	LastHeartbeat        *time.Time      `json:"lastHeartbeat"`
 	HealthStatus         *string         `json:"healthStatus"`
@@ -583,7 +585,8 @@ func (q *Queries) ListRegionStatusesForResources(ctx context.Context, arg ListRe
 			&i.PlacedDeploymentID,
 			&i.ReadyReplicas,
 			&i.StatusUpdatedAt,
-			&i.RegionStatusTimes,
+			&i.RegionTransitionTo,
+			&i.RegionTransitionAt,
 			&i.Replicas,
 			&i.LastHeartbeat,
 			&i.HealthStatus,
@@ -740,7 +743,7 @@ func (q *Queries) LockResources(ctx context.Context, ids []uuid.UUID) ([]uuid.UU
 
 const setRegionStatusTime = `-- name: SetRegionStatusTime :exec
 UPDATE placements
-SET region_status_times = jsonb_set(region_status_times, ARRAY[$1::text], to_jsonb(clock_timestamp()))
+SET region_transition_to = $1, region_transition_at = clock_timestamp()
 WHERE resource_id = $2 AND environment_id = $3
   AND cluster_id = $4 AND NOT desired_deleted
 `

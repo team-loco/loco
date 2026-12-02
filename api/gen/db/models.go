@@ -1406,7 +1406,8 @@ type Placement struct {
 	ReadyReplicas         int32             `json:"readyReplicas"`
 	ProblemReason         string            `json:"problemReason"`
 	StatusUpdatedAt       *time.Time        `json:"statusUpdatedAt"`
-	RegionStatusTimes     []byte            `json:"regionStatusTimes"`
+	RegionTransitionTo    string            `json:"regionTransitionTo"`
+	RegionTransitionAt    *time.Time        `json:"regionTransitionAt"`
 	CronNextRunAt         *time.Time        `json:"cronNextRunAt"`
 	CronHeldDeploymentIds []uuid.UUID       `json:"cronHeldDeploymentIds"`
 	CreatedAt             time.Time         `json:"createdAt"`
@@ -1507,7 +1508,8 @@ type ResourceRegionInput struct {
 	PlacedDeploymentID *uuid.UUID      `json:"placedDeploymentId"`
 	ReadyReplicas      int32           `json:"readyReplicas"`
 	StatusUpdatedAt    *time.Time      `json:"statusUpdatedAt"`
-	RegionStatusTimes  []byte          `json:"regionStatusTimes"`
+	RegionTransitionTo string          `json:"regionTransitionTo"`
+	RegionTransitionAt *time.Time      `json:"regionTransitionAt"`
 	Replicas           []byte          `json:"replicas"`
 	LastHeartbeat      *time.Time      `json:"lastHeartbeat"`
 	HealthStatus       *string         `json:"healthStatus"`

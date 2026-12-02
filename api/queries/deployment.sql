@@ -50,6 +50,7 @@ WITH current AS (
     FROM placements p WHERE p.resource_id = sqlc.arg(resource_id) AND p.environment_id = sqlc.arg(environment_id)
       AND p.cluster_id = sqlc.arg(cluster_id) AND p.pending_deployment_id IS NOT NULL
       AND p.pending_deployment_id IS DISTINCT FROM sqlc.narg(next_deployment_id)::uuid
+      AND (sqlc.narg(next_deployment_id)::uuid IS NULL OR p.deployment_id IS DISTINCT FROM sqlc.narg(next_deployment_id)::uuid)
     ON CONFLICT (deployment_id,region) DO UPDATE SET outcome = EXCLUDED.outcome, completed_at = EXCLUDED.completed_at,
        snapshot = EXCLUDED.snapshot, cluster_id = EXCLUDED.cluster_id, superseded_by = EXCLUDED.superseded_by
     RETURNING deployment_id
@@ -386,3 +387,12 @@ FROM deployment_regions r WHERE r.deployment_id=sqlc.arg(deployment_id)::uuid AN
 ON CONFLICT(deployment_id,region) DO UPDATE SET outcome=EXCLUDED.outcome,deployed=EXCLUDED.deployed,
     placed_at=EXCLUDED.placed_at,started_at=EXCLUDED.started_at,completed_at=EXCLUDED.completed_at,
     revision=EXCLUDED.revision,snapshot=EXCLUDED.snapshot,superseded_by=NULL;
+
+-- name: ListPlacedDeploymentsForRestart :many
+SELECT d.* FROM deployments d
+WHERE EXISTS (
+    SELECT 1 FROM placements p WHERE p.deployment_id = d.id
+      AND p.resource_id = sqlc.arg(resource_id) AND p.environment_id = sqlc.arg(environment_id)
+      AND (sqlc.arg(region)::text = '' OR p.region = sqlc.arg(region))
+      AND NOT p.desired_deleted AND p.desired_spec IS NOT NULL
+);

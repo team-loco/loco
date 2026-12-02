@@ -80,10 +80,11 @@ FROM (
            c.cause AS status_cause,
            region_status(c.cause, i.ready_replicas, i.desired_replicas, i.placement_status, i.cron_state)::text AS status,
            COALESCE((SELECT d.id::text FROM deployments d
-            JOIN deployment_regions dp ON dp.deployment_id = d.id AND dp.region = i.region
             WHERE d.resource_id = i.resource_id
               AND d.environment_id = i.environment_id
               AND d.id <> i.deployment_id
+              -- Keep membership correlated to this ordered candidate instead of expanding all region history.
+              AND EXISTS (SELECT 1 FROM deployment_regions dp WHERE dp.deployment_id = d.id AND dp.region = i.region OFFSET 0)
               AND d.status IN ('running', 'superseded')
             ORDER BY d.created_at DESC, d.id DESC
             LIMIT 1), '')::text AS last_good_deployment_id
@@ -155,7 +156,7 @@ WHERE r.workspace_id = $1;
 
 -- name: SetRegionStatusTime :exec
 UPDATE placements
-SET region_status_times = jsonb_set(region_status_times, ARRAY[sqlc.arg(region_status)::text], to_jsonb(clock_timestamp()))
+SET region_transition_to = sqlc.arg(region_status), region_transition_at = clock_timestamp()
 WHERE resource_id = sqlc.arg(resource_id) AND environment_id = sqlc.arg(environment_id)
   AND cluster_id = sqlc.arg(cluster_id) AND NOT desired_deleted;
 

@@ -184,10 +184,7 @@ func regionStatus(row genDb.ListRegionStatusesForResourcesRow) (*resourcev1.Regi
 	} else if region.Message, err = regionMessage(row, status); err != nil {
 		return nil, err
 	}
-	region.StatusSince, err = statusSince(row, status)
-	if err != nil {
-		return nil, err
-	}
+	region.StatusSince = statusSince(row, status)
 	return region, nil
 }
 
@@ -219,37 +216,18 @@ func servingDeployment(replicas []*deploymentv1.Replica, live string) string {
 	return serving
 }
 
-// The timestamps retain observed transition facts. Status itself always comes from the read projection.
-func latestRegionTransition(data []byte) (string, *time.Time, error) {
-	var times map[string]time.Time
-	if err := json.Unmarshal(data, &times); err != nil {
-		return "", nil, fmt.Errorf("decode status transition times: %w", err)
-	}
-	var status string
-	var latest *time.Time
-	for name, at := range times {
-		if latest == nil || at.After(*latest) {
-			status, latest = name, new(at)
-		}
-	}
-	return status, latest, nil
-}
-
 func statusSince(
 	row genDb.ListRegionStatusesForResourcesRow,
 	status resourcev1.ResourceStatus,
-) (*timestamppb.Timestamp, error) {
-	observed, at, err := latestRegionTransition(row.RegionStatusTimes)
-	if err != nil {
-		return nil, err
-	}
-	if observed != status.String() {
+) *timestamppb.Timestamp {
+	at := row.RegionTransitionAt
+	if row.RegionTransitionTo != status.String() {
 		at = row.StatusUpdatedAt
 	}
 	if at == nil {
-		return nil, nil
+		return nil
 	}
-	return timestamppb.New(*at), nil
+	return timestamppb.New(*at)
 }
 
 // recordRegionStatuses stamps the time each region of a resource entered its current status.
@@ -272,11 +250,7 @@ func recordRegionStatuses(
 			return fmt.Errorf("resource %s region %s: %w", row.ResourceID, row.Region, regionErr)
 		}
 		status := region.GetStatus().String()
-		observed, _, err := latestRegionTransition(row.RegionStatusTimes)
-		if err != nil {
-			return err
-		}
-		if status == observed {
+		if status == row.RegionTransitionTo {
 			continue
 		}
 		if setErr := q.SetRegionStatusTime(ctx, genDb.SetRegionStatusTimeParams{
