@@ -504,7 +504,7 @@ message DeploymentBucketEntry {
   string resource_name = 3;
   DeploymentStatus status = 4;
   google.protobuf.Timestamp created_at = 5;
-  // The image the deployment's spec names; empty while its build runs.
+  // The deployment image, using its build tag while the build runs.
   string image = 6;
 }
 

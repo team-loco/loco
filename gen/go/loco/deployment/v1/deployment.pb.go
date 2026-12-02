@@ -2180,7 +2180,7 @@ type DeploymentBucketEntry struct {
 	ResourceName string                 `protobuf:"bytes,3,opt,name=resource_name,json=resourceName,proto3" json:"resource_name,omitempty"`
 	Status       DeploymentStatus       `protobuf:"varint,4,opt,name=status,proto3,enum=loco.deployment.v1.DeploymentStatus" json:"status,omitempty"`
 	CreatedAt    *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
-	// The image the deployment's spec names; empty while its build runs.
+	// The deployment image, using its build tag while the build runs.
 	Image         string `protobuf:"bytes,6,opt,name=image,proto3" json:"image,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

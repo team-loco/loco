@@ -316,7 +316,7 @@ WITH placed AS (
     UPDATE deployment_placements SET image = sqlc.arg(image)::text, placed_at = clock_timestamp(), updated_at = NOW()
     WHERE deployment_id = sqlc.arg(id) AND status = 'pending'
 )
-UPDATE deployments SET image_repository = sqlc.arg(image_repository), image_digest = sqlc.arg(image_digest)
+UPDATE deployments SET image_digest = sqlc.arg(image_digest), image_tag = ''
 WHERE id = sqlc.arg(id) AND image_digest = '';
 
 -- name: GetDeploymentPlacement :one

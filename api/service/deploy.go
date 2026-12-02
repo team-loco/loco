@@ -93,9 +93,7 @@ func createDeployment(
 	if err != nil {
 		return uuid.UUID{}, err
 	}
-	if placementStatus == genDb.PlacementStatusDeploying {
-		params.ImageRepository, params.ImageTag, params.ImageDigest = imagepath.SplitImage(d.build().GetImage())
-	}
+	params.ImageRepository, params.ImageTag, params.ImageDigest = imagepath.SplitImage(d.build().GetImage())
 	params.Spec = specJSON
 	params.SpecVersion = specVersion
 	params.PlainEnv = d.resolved.Plain

@@ -2007,7 +2007,7 @@ export type DeploymentBucketEntry = Message<"loco.deployment.v1.DeploymentBucket
   createdAt?: Timestamp | undefined;
 
   /**
-   * The image the deployment's spec names; empty while its build runs.
+   * The deployment image, using its build tag while the build runs.
    *
    * @generated from field: string image = 6;
    */
@@ -2044,7 +2044,7 @@ export type DeploymentBucketEntryJson = {
   createdAt?: TimestampJson;
 
   /**
-   * The image the deployment's spec names; empty while its build runs.
+   * The deployment image, using its build tag while the build runs.
    *
    * @generated from field: string image = 6;
    */

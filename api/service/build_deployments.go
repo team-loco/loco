@@ -193,6 +193,6 @@ func placeBuiltDeployment(
 	}
 	return qtx.SetDeploymentBuildImage(ctx, genDb.SetDeploymentBuildImageParams{
 		ID: deployment.ID, Image: image,
-		ImageRepository: build.ImageRepository, ImageDigest: *build.ImageDigest,
+		ImageDigest: *build.ImageDigest,
 	})
 }

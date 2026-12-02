@@ -14758,7 +14758,7 @@
           "image": {
             "type": "string",
             "title": "image",
-            "description": "The image the deployment's spec names; empty while its build runs."
+            "description": "The deployment image, using its build tag while the build runs."
           }
         },
         "title": "DeploymentBucketEntry",

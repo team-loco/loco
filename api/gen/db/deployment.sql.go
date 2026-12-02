@@ -1322,27 +1322,21 @@ func (q *Queries) RecomputeDeploymentStatus(ctx context.Context, id uuid.UUID) (
 
 const setDeploymentBuildImage = `-- name: SetDeploymentBuildImage :exec
 WITH placed AS (
-    UPDATE deployment_placements SET image = $4::text, placed_at = clock_timestamp(), updated_at = NOW()
-    WHERE deployment_id = $3 AND status = 'pending'
+    UPDATE deployment_placements SET image = $3::text, placed_at = clock_timestamp(), updated_at = NOW()
+    WHERE deployment_id = $2 AND status = 'pending'
 )
-UPDATE deployments SET image_repository = $1, image_digest = $2
-WHERE id = $3 AND image_digest = ''
+UPDATE deployments SET image_digest = $1, image_tag = ''
+WHERE id = $2 AND image_digest = ''
 `
 
 type SetDeploymentBuildImageParams struct {
-	ImageRepository string    `json:"imageRepository"`
-	ImageDigest     string    `json:"imageDigest"`
-	ID              uuid.UUID `json:"id"`
-	Image           string    `json:"image"`
+	ImageDigest string    `json:"imageDigest"`
+	ID          uuid.UUID `json:"id"`
+	Image       string    `json:"image"`
 }
 
 func (q *Queries) SetDeploymentBuildImage(ctx context.Context, arg SetDeploymentBuildImageParams) error {
-	_, err := q.db.Exec(ctx, setDeploymentBuildImage,
-		arg.ImageRepository,
-		arg.ImageDigest,
-		arg.ID,
-		arg.Image,
-	)
+	_, err := q.db.Exec(ctx, setDeploymentBuildImage, arg.ImageDigest, arg.ID, arg.Image)
 	return err
 }
 
