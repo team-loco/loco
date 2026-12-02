@@ -77,8 +77,8 @@ func TestAJobRunsOnItsSchedule(t *testing.T) {
 		return nil
 	})
 
- runID := runNow(t,w,dir,app)
- waitOutcome(t,resourceID,w.EnvironmentID,runID,deploymentv1.JobRunOutcome_JOB_RUN_OUTCOME_RUNNING)
+	runID := runNow(t, w, dir, app)
+	waitOutcome(t, resourceID, w.EnvironmentID, runID, deploymentv1.JobRunOutcome_JOB_RUN_OUTCOME_RUNNING)
 
 	emptyFile := "version: 1\npartial: " + app + "\njobs: {}\n"
 	if err := os.WriteFile(filepath.Join(dir, locofile.FileName), []byte(emptyFile), 0o600); err != nil {

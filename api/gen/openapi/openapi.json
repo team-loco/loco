@@ -10422,6 +10422,14 @@
               "$ref": "#/components/schemas/loco.agent.v1.JobMissedTick"
             },
             "title": "ticks"
+          },
+          "placementNamespace": {
+            "type": "string",
+            "title": "placement_namespace"
+          },
+          "placementName": {
+            "type": "string",
+            "title": "placement_name"
           }
         },
         "title": "JobMissedAck",
@@ -10445,6 +10453,16 @@
             "maxItems": 288,
             "minItems": 1,
             "description": "At most a day of ticks at the shortest schedule interval; jobMissedLimit in the controller matches it."
+          },
+          "placementNamespace": {
+            "type": "string",
+            "title": "placement_namespace",
+            "minLength": 1
+          },
+          "placementName": {
+            "type": "string",
+            "title": "placement_name",
+            "minLength": 1
           }
         },
         "title": "JobMissedReport",

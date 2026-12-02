@@ -1292,9 +1292,11 @@ type JobMissedReport struct {
 	state       protoimpl.MessageState `protogen:"open.v1"`
 	PlacementId string                 `protobuf:"bytes,1,opt,name=placement_id,json=placementId,proto3" json:"placement_id,omitempty"`
 	// At most a day of ticks at the shortest schedule interval; jobMissedLimit in the controller matches it.
-	Ticks         []*JobMissedTick `protobuf:"bytes,2,rep,name=ticks,proto3" json:"ticks,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Ticks              []*JobMissedTick `protobuf:"bytes,2,rep,name=ticks,proto3" json:"ticks,omitempty"`
+	PlacementNamespace string           `protobuf:"bytes,3,opt,name=placement_namespace,json=placementNamespace,proto3" json:"placement_namespace,omitempty"`
+	PlacementName      string           `protobuf:"bytes,4,opt,name=placement_name,json=placementName,proto3" json:"placement_name,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
 }
 
 func (x *JobMissedReport) Reset() {
@@ -1339,6 +1341,20 @@ func (x *JobMissedReport) GetTicks() []*JobMissedTick {
 		return x.Ticks
 	}
 	return nil
+}
+
+func (x *JobMissedReport) GetPlacementNamespace() string {
+	if x != nil {
+		return x.PlacementNamespace
+	}
+	return ""
+}
+
+func (x *JobMissedReport) GetPlacementName() string {
+	if x != nil {
+		return x.PlacementName
+	}
+	return ""
 }
 
 // JobMissedTick is one scheduled time that started no run.
@@ -1843,11 +1859,13 @@ func (x *JobRunAck) GetOutcome() v11.JobRunOutcome {
 // JobMissedAck confirms the control plane saved the ticks of a JobMissedReport, echoed as
 // reported; the agent drops them from the placement's status.
 type JobMissedAck struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	PlacementId   string                 `protobuf:"bytes,1,opt,name=placement_id,json=placementId,proto3" json:"placement_id,omitempty"`
-	Ticks         []*JobMissedTick       `protobuf:"bytes,2,rep,name=ticks,proto3" json:"ticks,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state              protoimpl.MessageState `protogen:"open.v1"`
+	PlacementId        string                 `protobuf:"bytes,1,opt,name=placement_id,json=placementId,proto3" json:"placement_id,omitempty"`
+	Ticks              []*JobMissedTick       `protobuf:"bytes,2,rep,name=ticks,proto3" json:"ticks,omitempty"`
+	PlacementNamespace string                 `protobuf:"bytes,3,opt,name=placement_namespace,json=placementNamespace,proto3" json:"placement_namespace,omitempty"`
+	PlacementName      string                 `protobuf:"bytes,4,opt,name=placement_name,json=placementName,proto3" json:"placement_name,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
 }
 
 func (x *JobMissedAck) Reset() {
@@ -1892,6 +1910,20 @@ func (x *JobMissedAck) GetTicks() []*JobMissedTick {
 		return x.Ticks
 	}
 	return nil
+}
+
+func (x *JobMissedAck) GetPlacementNamespace() string {
+	if x != nil {
+		return x.PlacementNamespace
+	}
+	return ""
+}
+
+func (x *JobMissedAck) GetPlacementName() string {
+	if x != nil {
+		return x.PlacementName
+	}
+	return ""
 }
 
 type Apply struct {
@@ -2782,10 +2814,12 @@ const file_loco_agent_v1_agent_proto_rawDesc = "" +
 	"\texit_code\x18\x05 \x01(\x05H\x00R\bexitCode\x88\x01\x01\x12 \n" +
 	"\x06reason\x18\x06 \x01(\tB\b\xbaH\x05r\x03\x18\x80\x02R\x06reasonB\f\n" +
 	"\n" +
-	"_exit_code\"\x7f\n" +
+	"_exit_code\"\xe9\x01\n" +
 	"\x0fJobMissedReport\x12+\n" +
 	"\fplacement_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\vplacementId\x12?\n" +
-	"\x05ticks\x18\x02 \x03(\v2\x1c.loco.agent.v1.JobMissedTickB\v\xbaH\b\x92\x01\x05\b\x01\x10\xa0\x02R\x05ticks\"\xd7\x01\n" +
+	"\x05ticks\x18\x02 \x03(\v2\x1c.loco.agent.v1.JobMissedTickB\v\xbaH\b\x92\x01\x05\b\x01\x10\xa0\x02R\x05ticks\x128\n" +
+	"\x13placement_namespace\x18\x03 \x01(\tB\a\xbaH\x04r\x02\x10\x01R\x12placementNamespace\x12.\n" +
+	"\x0eplacement_name\x18\x04 \x01(\tB\a\xbaH\x04r\x02\x10\x01R\rplacementName\"\xd7\x01\n" +
 	"\rJobMissedTick\x12E\n" +
 	"\fscheduled_at\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampB\x06\xbaH\x03\xc8\x01\x01R\vscheduledAt\x12G\n" +
 	"\x06reason\x18\x02 \x01(\x0e2#.loco.deployment.v1.JobMissedReasonB\n" +
@@ -2823,10 +2857,12 @@ const file_loco_agent_v1_agent_proto_rawDesc = "" +
 	"\x0eenvironment_id\x18\x02 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\renvironmentId\"a\n" +
 	"\tJobRunAck\x12\x17\n" +
 	"\ajob_uid\x18\x01 \x01(\tR\x06jobUid\x12;\n" +
-	"\aoutcome\x18\x02 \x01(\x0e2!.loco.deployment.v1.JobRunOutcomeR\aoutcome\"e\n" +
+	"\aoutcome\x18\x02 \x01(\x0e2!.loco.deployment.v1.JobRunOutcomeR\aoutcome\"\xbd\x01\n" +
 	"\fJobMissedAck\x12!\n" +
 	"\fplacement_id\x18\x01 \x01(\tR\vplacementId\x122\n" +
-	"\x05ticks\x18\x02 \x03(\v2\x1c.loco.agent.v1.JobMissedTickR\x05ticks\"\xee\x01\n" +
+	"\x05ticks\x18\x02 \x03(\v2\x1c.loco.agent.v1.JobMissedTickR\x05ticks\x12/\n" +
+	"\x13placement_namespace\x18\x03 \x01(\tR\x12placementNamespace\x12%\n" +
+	"\x0eplacement_name\x18\x04 \x01(\tR\rplacementName\"\xee\x01\n" +
 	"\x05Apply\x12!\n" +
 	"\fplacement_id\x18\x01 \x01(\tR\vplacementId\x12\x1a\n" +
 	"\brevision\x18\x02 \x01(\x03R\brevision\x12\x1f\n" +

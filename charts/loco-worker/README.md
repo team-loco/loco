@@ -122,7 +122,7 @@ Envoy Gateway creates and reconciles this Service. `externalTrafficPolicy: Clust
 
 The agent creates environment namespaces using `LOCO_WORKSPACE_NAMESPACE_PREFIX` and applies Placements there. It stages each placement's env Secret as `env-<placement ID>` in the agent namespace. The controller copies the staged values into the environment namespace as `resource-<resource ID>-env-r<revision>`, owned by the Placement. The agent removes staging values after Placement deletion or when inventory pruning finds no Placement referencing them.
 
-The controller retains copied revisions referenced by a Deployment, ReplicaSet, Pod or unfinished cron Job, then prunes them. The agent deletes Placements with foreground propagation and UID/resourceVersion preconditions, and reports deletion after the Placement and its staged Secret are gone.
+The controller retains copied revisions referenced by a Deployment, ReplicaSet, Pod or unfinished Job, then prunes them. The agent deletes Placements with foreground propagation and UID/resourceVersion preconditions, and reports deletion after the Placement and its staged Secret are gone.
 
 ## Registry credentials
 
