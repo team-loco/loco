@@ -1,5 +1,6 @@
 import { create } from "@bufbuild/protobuf";
 import { timestampFromMs } from "@bufbuild/protobuf/wkt";
+import { createConnectQueryKey } from "@connectrpc/connect-query";
 import {
 	LogEntrySchema,
 	LogLevel,
@@ -22,7 +23,13 @@ function logsApi() {
 	return traceApi().api.on(ObservabilityService, {
 		queryLogs: () => ({ entries }),
 		queryLogBuckets: (req) => ({
-			buckets: [{ startTime: req.endTime, level: LogLevel.INFO, count: 1n }],
+			buckets: [
+				{
+					startTime: { seconds: (req.endTime!.seconds / BigInt(req.intervalSeconds)) * BigInt(req.intervalSeconds) },
+					level: LogLevel.INFO,
+					count: 1n,
+				},
+			],
 		}),
 		async *tailLogs() {},
 	});
@@ -33,6 +40,23 @@ async function renderLogs(api = logsApi(), query = "&view=logs&live=0") {
 }
 const query = (router: Awaited<ReturnType<typeof renderLogs>>["router"]) =>
 	new URLSearchParams(router.state.location.search);
+
+for (const pending of [false, true])
+	test(`an empty first batch keeps controls while volume ${pending ? "is loading" : "has data"}`, async () => {
+		const api = logsApi().on(ObservabilityService, { queryLogs: () => ({ entries: [] }) });
+		const held = api.hold<{ buckets: [] }>();
+		if (pending) api.on(ObservabilityService, { queryLogBuckets: async () => await held.response });
+		const result = await renderLogs(api);
+		await expect.poll(() => api.requests(ObservabilityService, "queryLogBuckets").length).toBeGreaterThan(0);
+		const logKey = createConnectQueryKey({ schema: ObservabilityService.method.queryLogs, cardinality: "finite" });
+		await expect.poll(() => result.queryClient.isFetching({ queryKey: logKey })).toBe(0);
+		await expect
+			.element(page.getByRole("region", { name: "Log lines", exact: true }))
+			.toHaveAttribute("aria-busy", "false");
+		await expect.element(page.getByRole("combobox", { name: "Search and filter" })).toBeVisible();
+		const info = page.getByRole("group", { name: "Log levels" }).getByRole("button", { name: /^Info/ });
+		await expect.element(info).toMatchTextContent(pending ? "—" : "1");
+	});
 
 test("Live/Pause keeps focus and volume while pending, suppresses duplicate starts and resumes a fixed window", async () => {
 	const api = logsApi();
