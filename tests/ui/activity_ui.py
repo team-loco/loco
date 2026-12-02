@@ -358,6 +358,9 @@ with session(out) as browser:
             assert not forbidden, forbidden
         if user == "owner":
             page.goto(origin + base + "/settings?scope=workspace")
+            expect(page.get_by_role("textbox", name="Name", exact=True)).to_have_value(
+                "shared"
+            )
             with expect_rpc(
                 page,
                 "ListAudit",
