@@ -215,6 +215,8 @@ export function LogsView() {
 	const tailRows = frozen ? allTail.filter((r) => r.ts <= freezeTs) : allTail;
 	const held = frozen ? allTail.length - tailRows.length : 0;
 	const rows = visibleLogRows(batchRows, tailRows, playback.paused?.rows ?? null);
+	const [hasHadLogs, setHasHadLogs] = useState(false);
+	if (rows.length > 0 && !hasHadLogs) setHasHadLogs(true);
 	// The page and selected line live in the URL so a reload or shared link reopens them.
 	const setView = (nextPage: number | "last", key: string | null) => {
 		void setParams({ page: nextPage, log: key });
@@ -480,7 +482,12 @@ export function LogsView() {
 		);
 	}
 
-	const firstRun = !isLoading && error === null && rows.length === 0 && query === "";
+	const logsEmpty = rows.length === 0 && !hasHadLogs;
+	const volumeEmpty = inRange === 0 && !volume.isFetching;
+	const emptyRange = logsEmpty && volumeEmpty;
+	const unfilteredEmpty = emptyRange && query === "";
+	const settled = !isLoading && error === null;
+	const firstRun = settled && unfilteredEmpty;
 
 	return (
 		<>
