@@ -5,7 +5,6 @@ import (
 
 	agentv1 "github.com/team-loco/loco/gen/go/loco/agent/v1"
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
-	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -16,21 +15,22 @@ func TestDeploymentHistoryKeepsDiagnosticsAfterItsPlacementIsReplaced(t *testing
 	if err != nil {
 		t.Fatal(err)
 	}
-	p := f.placement(t, f.clusterID)
+	report := currentDeploymentReport(t, f)
 	replica := &deploymentv1.Replica{
 		Uid: "failed-pod", Name: "failed-replica", DeploymentId: first.GetDeploymentId(),
-		PlacementRevision: p.DesiredRevision, State: "Stopped", Detail: "exit code 23",
+		PlacementRevision: report.GetObservedRevision(), State: "Stopped", Detail: "exit code 23",
 	}
-	f.agentServer().recordStatus(t.Context(), f.clusterID, 0, &agentv1.PlacementStatus{
-		PlacementId:      p.ID.String(),
-		DeploymentId:     first.GetDeploymentId(),
-		ObservedRevision: p.DesiredRevision, DesiredReplicas: 1, Stopped: deployTimedOut(),
-		Replicas: []*deploymentv1.Replica{replica},
-		Problem: &agentv1.ProblemReport{
-			Reason: "deploy_timeout", Detail: "startup probe failed", ReplicaName: replica.GetName(),
-		},
-	})
+	report.Stopped = deployTimedOut()
+	report.Replicas = []*deploymentv1.Replica{replica}
+	report.Problem = &agentv1.ProblemReport{
+		Reason: "deploy_timeout", Detail: "startup probe failed", ReplicaName: replica.GetName(),
+	}
+	f.agentServer().recordStatus(t.Context(), f.clusterID, 0, report)
+
 	before := f.getDeployment(t, first.GetDeploymentId()).GetPlacements()[0]
+	if before.GetStatus() != deploymentv1.PlacementStatus_PLACEMENT_STATUS_FAILED {
+		t.Fatalf("reported failure status = %s", before.GetStatus())
+	}
 	if before.GetProblem().GetDetail() != "startup probe failed" ||
 		before.GetProblem().GetLogsQuery() != "@replica:failed-replica" {
 		t.Fatalf("failure diagnostics = %v", before)
@@ -55,5 +55,13 @@ func TestDeploymentHistoryKeepsDiagnosticsAfterItsPlacementIsReplaced(t *testing
 	if len(after.GetReplicas()) != 1 || !proto.Equal(after.GetReplicas()[0], replica) {
 		t.Fatalf("historical replicas = %v, want %v", after.GetReplicas(), replica)
 	}
-	t.Logf("synthetic failed report -> replacement report -> GetDeployment history: %s", protojson.Format(after))
+}
+
+func currentDeploymentReport(t *testing.T, f *deployFixture) *agentv1.PlacementStatus {
+	t.Helper()
+	p := f.placement(t, f.clusterID)
+	return &agentv1.PlacementStatus{
+		PlacementId: p.ID.String(), DeploymentId: p.DeploymentID.String(),
+		ObservedRevision: p.DesiredRevision, DesiredReplicas: 1,
+	}
 }
