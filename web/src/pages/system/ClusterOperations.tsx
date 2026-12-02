@@ -114,17 +114,7 @@ export function ClusterOperations({
 			</Section>
 		);
 	return (
-		<Section
-			title="Events"
-			actions={
-				<Link
-					to={`/system/audit?q=${encodeURIComponent(`@target:${clusterId}`)}`}
-					className="text-[12.5px] text-fg2 underline underline-offset-4"
-				>
-					Audit log
-				</Link>
-			}
-		>
+		<Section title="Events">
 			{entries.length === 0 ? (
 				<p className="m-0 px-5 py-5 text-[13px] text-fg3">No events</p>
 			) : (
