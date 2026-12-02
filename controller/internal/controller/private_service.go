@@ -31,7 +31,7 @@ var (
 )
 
 func ownsPrivateService(app *locov1alpha1.Placement, svc *corev1.Service) bool {
-	return svc.Labels[managed.LabelComponent] == componentPrivateService && ownedByApp(app, svc)
+	return svc.Labels[managed.LabelComponent] == componentPrivateService && ownedByPlacement(app, svc)
 }
 
 func (r *PlacementReconciler) ensurePrivateService(ctx context.Context, app *locov1alpha1.Placement) error {

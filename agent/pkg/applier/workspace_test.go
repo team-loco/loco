@@ -2,6 +2,7 @@ package applier
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	corev1 "k8s.io/api/core/v1"
@@ -275,7 +276,7 @@ func TestKeepWorkspacesWaitsForPlacementDeletion(t *testing.T) {
 		EnvironmentID: app.Spec.EnvironmentID,
 		Revision:      2,
 	}
-	if err := a.DeletePlacement(ctx, deletion); !apierrors.IsConflict(err) {
+	if err := a.DeletePlacement(ctx, deletion); !errors.Is(err, ErrPlacementDeleting) {
 		t.Fatalf("placement deletion = %v, want cleanup pending", err)
 	}
 	if err := a.KeepWorkspaces(ctx, nil, nil); err != nil {

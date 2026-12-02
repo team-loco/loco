@@ -384,7 +384,7 @@ func cronJobs(
 	); err != nil {
 		return nil, fmt.Errorf("list cron jobs in %s: %w", namespace, err)
 	}
-	jobs := slices.DeleteFunc(list.Items, func(job batchv1.Job) bool { return !ownedByApp(app, &job) })
+	jobs := slices.DeleteFunc(list.Items, func(job batchv1.Job) bool { return !ownedByPlacement(app, &job) })
 	slices.SortFunc(jobs, func(a, b batchv1.Job) int {
 		return a.CreationTimestamp.Compare(b.CreationTimestamp.Time)
 	})
@@ -413,7 +413,7 @@ func (r *PlacementReconciler) claimedJob(
 }
 
 func servesClaim(app *locov1alpha1.Placement, job *batchv1.Job, claim *locov1alpha1.CronRunRef) bool {
-	if !ownedByApp(app, job) || job.Labels[locov1alpha1.LabelCronRunID] != claim.RunID {
+	if !ownedByPlacement(app, job) || job.Labels[locov1alpha1.LabelCronRunID] != claim.RunID {
 		return false
 	}
 	return claim.RunID != "" ||
@@ -697,7 +697,7 @@ func (r *PlacementReconciler) pruneCronEnvSecrets(
 	used := map[string]bool{}
 	if app.DeletionTimestamp.IsZero() {
 		if ref := app.Spec.Container().EnvSecretRef; ref != nil {
-			used[ref.Name] = true
+			used[locov1alpha1.PlacementEnvSecretName(&app.Spec, ref.Revision)] = true
 		}
 	}
 	for i := range jobs {
@@ -734,7 +734,7 @@ func (r *PlacementReconciler) pruneEnvSecrets(
 	currentRevision, _ := app.PlacementRevision()
 	for i := range secrets.Items {
 		secret := &secrets.Items[i]
-		if !ownedByApp(app, secret) {
+		if !ownedByPlacement(app, secret) {
 			continue
 		}
 		if used[secret.Name] {

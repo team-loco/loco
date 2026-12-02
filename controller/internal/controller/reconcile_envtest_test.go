@@ -82,7 +82,7 @@ var _ = Describe("Placement reconcile", func() {
 						Observability: locov1alpha1.ObservabilityConfig{InjectOtel: true},
 						Port:          new(int32(8080)),
 						Env:           map[string]string{"B": "2", "A": "1", "C": "3"},
-						EnvSecretRef:  &locov1alpha1.EnvSecretRef{Name: "resource-converge-env-r2", Revision: 2},
+						EnvSecretRef:  &locov1alpha1.EnvSecretRef{Name: "env-converge", Revision: 2},
 					},
 					Resources:            testResources(),
 					RestartPolicy:        testRestartPolicy,
@@ -125,8 +125,7 @@ var _ = Describe("Placement reconcile", func() {
 		Expect(apierrors.IsNotFound(err)).To(BeTrue(), "a Deployment was created before its secrets arrived")
 
 		staged := &corev1.Secret{
-			Name: locov1alpha1.PlacementEnvSecretName(&app.Spec, 2), Namespace: app.Namespace,
-			OwnerReferences: testOwnerReferences(app),
+			Name: "env-converge", Namespace: testNamespace,
 			Labels: map[string]string{
 				locov1alpha1.KeyPlacementID:       convergePlacementID,
 				locov1alpha1.KeyPlacementRevision: "1",
@@ -201,7 +200,7 @@ var _ = Describe("Placement reconcile", func() {
 
 		previous := staged
 		staged = staged.DeepCopy()
-		staged.Name = locov1alpha1.PlacementEnvSecretName(&app.Spec, 3)
+		staged.Name = "env-converge-next"
 		staged.ResourceVersion, staged.UID = "", ""
 		staged.Labels[locov1alpha1.KeyPlacementRevision] = "3"
 		staged.Data["DATABASE_URL"] = []byte("postgres://next")
@@ -213,9 +212,8 @@ var _ = Describe("Placement reconcile", func() {
 		result, err = r.Reconcile(ctx, req)
 		Expect(err).NotTo(HaveOccurred())
 		Expect(result.RequeueAfter).To(Equal(envSecretRequeue))
-		envKey.Name = staged.Name
-		Expect(k8sClient.Get(ctx, envKey, envSecret)).To(Succeed())
-		Expect(envSecret.UID).To(Equal(staged.UID))
+		envKey.Name = locov1alpha1.PlacementEnvSecretName(&app.Spec, 3)
+		Expect(apierrors.IsNotFound(k8sClient.Get(ctx, envKey, envSecret))).To(BeTrue())
 		Expect(k8sClient.Get(ctx, depKey, dep)).To(Succeed())
 		Expect(dep.Spec.Template.Annotations).To(HaveKeyWithValue(locolabels.AnnotationEnvSecretChecksum, checksum))
 
@@ -260,7 +258,7 @@ var _ = Describe("Placement reconcile", func() {
 		Expect(err).NotTo(HaveOccurred())
 		err = k8sClient.Get(ctx, envKey, envSecret)
 		Expect(err).NotTo(HaveOccurred())
-		Expect(envSecret.UID).To(Equal(staged.UID))
+		Expect(metav1.IsControlledBy(envSecret, app)).To(BeTrue())
 		Expect(k8sClient.Get(ctx, depKey, dep)).To(Succeed())
 		Expect(dep.Spec.Template.Spec.Containers[0].EnvFrom).To(BeEmpty())
 		Expect(dep.Spec.Template.Annotations).NotTo(HaveKey(locolabels.AnnotationEnvSecretChecksum))
@@ -338,7 +336,7 @@ var _ = Describe("Placement reconcile", func() {
 		rotated := []byte(`{"auths":{"registry.example.com":{}}}`)
 		pullSecret.Data = map[string][]byte{corev1.DockerConfigJsonKey: rotated}
 		Expect(k8sClient.Update(ctx, pullSecret)).To(Succeed())
-		requests := r.applicationPerEnvironment(ctx, pullSecret)
+		requests := r.placementPerEnvironment(ctx, pullSecret)
 		var workspaceRequests []reconcile.Request
 		for _, req := range requests {
 			if req == firstReq || req == secondReq {
@@ -422,7 +420,7 @@ var _ = Describe("Placement reconcile", func() {
 		Expect(k8sClient.Create(ctx, source)).To(Succeed())
 		Expect(r.isPullSecret(source)).To(BeTrue())
 		siblingReq := reconcile.Request{NamespacedName: client.ObjectKeyFromObject(sibling)}
-		Expect(r.applicationsForPullSecret(ctx, source)).To(ConsistOf(req, siblingReq))
+		Expect(r.placementsForPullSecret(ctx, source)).To(ConsistOf(req, siblingReq))
 
 		_, err = r.Reconcile(ctx, req)
 		Expect(err).NotTo(HaveOccurred())

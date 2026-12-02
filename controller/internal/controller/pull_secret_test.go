@@ -125,7 +125,7 @@ func TestPlacementPerEnvironmentEnqueuesOneLiveAppPerEnvironment(t *testing.T) {
 	r := pullSecretReconciler(kubeClient)
 
 	testCtx := context.Background()
-	requests := r.applicationPerEnvironment(testCtx, nil)
+	requests := r.placementPerEnvironment(testCtx, nil)
 	workspaces := make(map[string]int, len(requests))
 	for _, req := range requests {
 		if req.Name == deleting.Name || req.Name == invalid.Name {

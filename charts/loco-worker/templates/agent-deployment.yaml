@@ -57,12 +57,6 @@ spec:
             {{- end }}
             - name: LOCO_WORKSPACE_NAMESPACE_PREFIX
               value: {{ .Values.global.workspaceNamespacePrefix | quote }}
-            - name: LOCO_SERVICE_ACCOUNT
-              valueFrom:
-                fieldRef:
-                  fieldPath: spec.serviceAccountName
-            - name: LOCO_ENV_SECRET_ROLE
-              value: {{ include "loco-worker.agentEnvSecretRole" . | quote }}
             - name: LOCO_NAMESPACE
               valueFrom:
                 fieldRef:

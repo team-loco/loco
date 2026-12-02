@@ -13,7 +13,7 @@ import (
 func (r *PlacementReconciler) pruneServiceEnvSecrets(ctx context.Context, app *locov1alpha1.Placement) error {
 	used := map[string]bool{}
 	if ref := app.Spec.Container().EnvSecretRef; ref != nil {
-		used[ref.Name] = true
+		used[locov1alpha1.PlacementEnvSecretName(&app.Spec, ref.Revision)] = true
 	}
 	keep := func(spec corev1.PodSpec) {
 		for _, container := range append(spec.InitContainers, spec.Containers...) {

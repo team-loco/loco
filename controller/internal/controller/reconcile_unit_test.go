@@ -394,7 +394,7 @@ func TestPlacementForObject(t *testing.T) {
 	obj := &corev1.Secret{Namespace: app.Namespace, OwnerReferences: testOwnerReferences(app)}
 	testCtx := context.Background()
 
-	requests := applicationForObject(testCtx, obj)
+	requests := placementForObject(testCtx, obj)
 	if len(requests) != 1 {
 		t.Fatalf("expected one request, got %d", len(requests))
 	}
@@ -403,7 +403,7 @@ func TestPlacementForObject(t *testing.T) {
 	}
 
 	unowned := &corev1.Secret{}
-	if got := applicationForObject(testCtx, unowned); len(got) != 0 {
+	if got := placementForObject(testCtx, unowned); len(got) != 0 {
 		t.Errorf("expected no requests for an unannotated object, got %v", got)
 	}
 }

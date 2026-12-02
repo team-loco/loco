@@ -144,7 +144,3 @@ app.kubernetes.io/name: loco-build-controller
   value: "service.instance.id=$(LOCO_POD_UID),k8s.pod.name=$(LOCO_POD_NAME),k8s.namespace.name={{ .root.Release.Namespace }}"
 {{- end -}}
 {{- end -}}
-
-{{- define "loco-worker.agentEnvSecretRole" -}}
-{{ .Release.Name }}-agent-env-secrets
-{{- end -}}

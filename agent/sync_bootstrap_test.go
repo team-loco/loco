@@ -159,7 +159,7 @@ func bootstrapWatcher(t *testing.T, ctx context.Context, count int) *appwatch.Wa
 					{Name: "placements", Kind: "Placement", Namespaced: true, Verbs: []string{"list", "watch"}},
 				},
 			}
-		case "/api/v1/secrets":
+		case "/api/v1/namespaces/" + testAgentNamespace + "/secrets":
 			response = &corev1.SecretList{APIVersion: "v1", Kind: "SecretList"}
 		case "/apis/" + version + "/placements":
 			switch {
@@ -192,7 +192,7 @@ func bootstrapWatcher(t *testing.T, ctx context.Context, count int) *appwatch.Wa
 	t.Cleanup(srv.Close)
 	watchCtx, stop := context.WithCancel(ctx)
 	t.Cleanup(stop)
-	watcher, err := appwatch.Start(watchCtx, &rest.Config{Host: srv.URL})
+	watcher, err := appwatch.Start(watchCtx, &rest.Config{Host: srv.URL}, testAgentNamespace)
 	if err != nil {
 		t.Fatal(err)
 	}

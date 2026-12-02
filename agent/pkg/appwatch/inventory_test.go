@@ -48,7 +48,10 @@ func inventoryAPI(tb testing.TB, applications http.HandlerFunc) http.Handler {
 	respond("/api/v1", &metav1.APIResourceList{
 		GroupVersion: "v1", APIResources: []metav1.APIResource{{Name: "secrets", Kind: "Secret", Namespaced: true}},
 	})
-	respond("/api/v1/secrets", &corev1.SecretList{APIVersion: "v1", Kind: "SecretList"})
+	respond(
+		"/api/v1/namespaces/"+testAgentNamespace+"/secrets",
+		&corev1.SecretList{APIVersion: "v1", Kind: "SecretList"},
+	)
 	mux.HandleFunc("GET "+applicationsPath, applications)
 	return mux
 }
@@ -87,7 +90,7 @@ func TestInventoryMatchesClusterWhileCacheLags(t *testing.T) {
 	}))
 	defer server.Close()
 	defer cancel()
-	watcher, err := Start(ctx, &rest.Config{Host: server.URL})
+	watcher, err := Start(ctx, &rest.Config{Host: server.URL}, testAgentNamespace)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -181,6 +184,7 @@ func TestInventoryListsAllPages(t *testing.T) {
 			sent := false
 			err = newWatcher(
 				reader,
+				testAgentNamespace,
 			).WithInventory(t.Context(), func(inventory *agentv1.Inventory) error {
 				sent = true
 				if len(inventory.GetEntries()) != 1001 {
@@ -239,10 +243,11 @@ func TestInventoryBoundsListDuration(t *testing.T) {
 		Build()
 	if err := newWatcher(
 		reader,
+		testAgentNamespace,
 	).WithInventory(t.Context(), func(*agentv1.Inventory) error { return nil }); err != nil {
 		t.Fatal(err)
 	}
-	if lists != 1 {
-		t.Fatalf("lists = %d, want one Placement list", lists)
+	if lists != 2 {
+		t.Fatalf("lists = %d, want Placement and staged Secret lists", lists)
 	}
 }

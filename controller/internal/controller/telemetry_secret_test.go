@@ -28,13 +28,12 @@ func telemetrySecretFixture(
 	t.Helper()
 	applied := 0
 	stage := &corev1.Secret{
-		Name: "env-telemetry", Namespace: app.Namespace,
+		Name: "env-telemetry", Namespace: testNamespace,
 		Labels: map[string]string{
 			locov1alpha1.KeyPlacementID:       testStagedPlacementID,
 			locov1alpha1.KeyPlacementRevision: "1",
 		},
-		OwnerReferences: testOwnerReferences(app),
-		Data:            map[string][]byte{name: []byte(testSecretTelemetryValue)},
+		Data: map[string][]byte{name: []byte(testSecretTelemetryValue)},
 	}
 	app.Spec.PlacementID = testStagedPlacementID
 	app.Spec.ServiceSpec.Deployment.EnvSecretRef = &locov1alpha1.EnvSecretRef{Name: stage.Name, Revision: 1}
@@ -50,9 +49,10 @@ func telemetrySecretFixture(
 	}
 	kube := fake.NewClientBuilder().WithScheme(scheme).WithObjects(stage).WithInterceptorFuncs(funcs).Build()
 	return &PlacementReconciler{
-		Client:    kube,
-		APIReader: kube,
-		Gateway:   testGateway,
+		Client:        kube,
+		APIReader:     kube,
+		Gateway:       testGateway,
+		LocoNamespace: testNamespace,
 	}, stage, &applied
 }
 
@@ -141,7 +141,7 @@ func TestStagedSecretAheadOfTheReferencedRevisionIsPending(t *testing.T) {
 func TestStagedSecretOfAnotherPlacementIsNotCopied(t *testing.T) {
 	app := telemetryTestPlacement()
 	r, stage, applied := telemetrySecretFixture(t, app, envOTelServiceName)
-	stage.OwnerReferences[0].UID = "other-placement"
+	stage.Labels[locov1alpha1.KeyPlacementID] = "other-placement"
 	if err := r.Update(t.Context(), stage); err != nil {
 		t.Fatal(err)
 	}

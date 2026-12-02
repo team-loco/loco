@@ -212,9 +212,7 @@ func (w *Watcher) release(ctx context.Context, uid string) (bool, error) {
 	}
 	app := &locoControllerV1.Placement{}
 	owner := metav1.GetControllerOf(job)
-	isPlacementOwner := owner != nil && owner.Kind == "Placement" &&
-		owner.APIVersion == locoControllerV1.GroupVersion.String()
-	if !isPlacementOwner {
+	if !isPlacementOwner(owner) {
 		return false, fmt.Errorf("cron Job %s has no Placement owner", held.key)
 	}
 	appKey := client.ObjectKey{Namespace: job.Namespace, Name: owner.Name}
@@ -413,4 +411,9 @@ func truncate(s string, limit int) string {
 		return s
 	}
 	return strings.ToValidUTF8(s[:limit], "")
+}
+
+// isPlacementOwner identifies the controller reference used to locate a cron Job's Placement.
+func isPlacementOwner(owner *metav1.OwnerReference) bool {
+	return owner != nil && owner.Kind == "Placement" && owner.APIVersion == locoControllerV1.GroupVersion.String()
 }

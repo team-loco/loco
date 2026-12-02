@@ -65,7 +65,7 @@ func BenchmarkListRolloutPods(b *testing.B) {
 				if i == 0 {
 					kube.listed = kube.current
 				}
-				requests := r.applicationForPodEvent(b.Context(), &eventsv1.Event{Namespace: kube.namespace.Name,
+				requests := r.placementForPodEvent(b.Context(), &eventsv1.Event{Namespace: kube.namespace.Name,
 					Reason: pullReasonPulling, EventTime: metav1.NewMicroTime(time.Now()),
 					Regarding: corev1.ObjectReference{Kind: podKind, Name: kube.current.Name, UID: kube.current.UID}})
 				if len(requests) != 1 {

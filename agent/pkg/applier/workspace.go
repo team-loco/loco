@@ -62,9 +62,19 @@ func (a *Applier) deleteOrphanPlacements(ctx context.Context, orphanIDs []string
 	for _, id := range orphanIDs {
 		orphans[id] = true
 	}
+	// Read sources first so a newly staged Secret follows its Placement in the snapshot.
+	var secrets corev1.SecretList
+	if err := a.client.List(
+		ctx,
+		&secrets,
+		client.InNamespace(a.namespace),
+		client.HasLabels{locov1alpha1.KeyPlacementID},
+	); err != nil {
+		return nil, fmt.Errorf("list staged env Secrets: %w", err)
+	}
 	apps := &locov1alpha1.PlacementList{}
 	if err := a.client.List(ctx, apps); err != nil {
-		return nil, fmt.Errorf("list applications for workspace teardown: %w", err)
+		return nil, fmt.Errorf("list Placements for workspace teardown: %w", err)
 	}
 	remaining := make(map[environment]bool)
 	for idx := range apps.Items {
@@ -78,8 +88,35 @@ func (a *Applier) deleteOrphanPlacements(ctx context.Context, orphanIDs []string
 		precondition := client.Preconditions{UID: &app.UID, ResourceVersion: &app.ResourceVersion}
 		err := a.client.Delete(ctx, app, precondition, client.PropagationPolicy(metav1.DeletePropagationForeground))
 		if client.IgnoreNotFound(err) != nil {
-			return nil, fmt.Errorf("delete application %s without a placement: %w", app.Name, err)
+			return nil, fmt.Errorf("delete Placement %s without a placement: %w", app.Name, err)
 		}
 	}
+	if err := a.pruneStagedEnvSecrets(ctx, secrets.Items, apps.Items); err != nil {
+		return nil, err
+	}
 	return remaining, nil
+}
+
+// pruneStagedEnvSecrets removes source values after their Placement stops referencing them.
+func (a *Applier) pruneStagedEnvSecrets(
+	ctx context.Context,
+	secrets []corev1.Secret,
+	placements []locov1alpha1.Placement,
+) error {
+	referenced := map[string]bool{}
+	for _, placement := range placements {
+		if container := placement.Spec.Container(); container != nil && container.EnvSecretRef != nil {
+			referenced[container.EnvSecretRef.Name] = true
+		}
+	}
+	for i := range secrets {
+		secret := &secrets[i]
+		if referenced[secret.Name] {
+			continue
+		}
+		if err := a.deleteEnvSecret(ctx, secret); err != nil {
+			return err
+		}
+	}
+	return nil
 }

@@ -77,7 +77,7 @@ func TestPodDeleteHandler(t *testing.T) {
 	}
 	q := workqueue.NewTypedRateLimitingQueue(workqueue.DefaultTypedControllerRateLimiter[reconcile.Request]())
 	defer q.ShutDown()
-	h := r.podHandler(handler.EnqueueRequestsFromMapFunc(applicationForObject))
+	h := r.podHandler(handler.EnqueueRequestsFromMapFunc(placementForObject))
 	h.Delete(context.Background(), event.DeleteEvent{Object: pod, DeleteStateUnknown: true}, q)
 	if got := r.deletedReplicas(key, time.Now()); len(got) != 0 {
 		t.Fatalf("unknown delete recorded: %v", got)

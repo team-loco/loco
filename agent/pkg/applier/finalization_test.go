@@ -18,10 +18,13 @@ import (
 func TestPlacementDeletionWaitsForApplicationFinalization(t *testing.T) {
 	app := appliedApplication(1, true)
 	app.Finalizers = []string{loco.FinalizerAppResourcesCleanup}
-	a := newTestApplier(t, app)
+	a := newTestApplier(t, app, stagedSecret(1, "held"))
 	deletion := placement(t, testPlacementID, 2)
-	if err := a.DeletePlacement(t.Context(), deletion); !apierrors.IsConflict(err) {
-		t.Fatalf("delete before finalization = %v, want retryable conflict", err)
+	if err := a.DeletePlacement(t.Context(), deletion); !errors.Is(err, ErrPlacementDeleting) {
+		t.Fatalf("delete before finalization = %v, want cleanup pending", err)
+	}
+	if _, err := a.envSecret(t); err != nil {
+		t.Fatalf("staged Secret removed before finalization: %v", err)
 	}
 	retiring, err := a.live(t)
 	if err != nil {
@@ -36,6 +39,11 @@ func TestPlacementDeletionWaitsForApplicationFinalization(t *testing.T) {
 	}
 	if err := a.DeletePlacement(t.Context(), deletion); err != nil {
 		t.Fatalf("delete after finalization = %v", err)
+	}
+	var source corev1.Secret
+	sourceKey := client.ObjectKey{Namespace: testAgentNamespace, Name: loco.StagedEnvSecretName(testPlacementID)}
+	if err := a.client.Get(t.Context(), sourceKey, &source); !apierrors.IsNotFound(err) {
+		t.Fatalf("staged Secret after finalization = %v", err)
 	}
 	// Only the acknowledged retirement lets the API allocate another placement ID.
 	replacement := placement(t, "replacement", 1)
@@ -60,8 +68,8 @@ func TestReenabledPlacementWaitsBeforeUpdatingRetiringApplicationSecrets(t *test
 	requested := placement(t, testPlacementID, 3)
 	requested.Application = serviceApplication(t)
 	requested.EnvSecret = &EnvSecret{Revision: 3, Data: map[string][]byte{databaseURLName: []byte("new")}}
-	if err := a.ApplyPlacement(t.Context(), requested); !apierrors.IsConflict(err) {
-		t.Fatalf("apply during finalization = %v, want retryable conflict", err)
+	if err := a.ApplyPlacement(t.Context(), requested); !errors.Is(err, ErrPlacementDeleting) {
+		t.Fatalf("apply during finalization = %v, want cleanup pending", err)
 	}
 	if len(writes.writes) != 0 {
 		t.Fatalf("apply during finalization wrote %v", writes.writes)
@@ -72,10 +80,6 @@ func TestReenabledPlacementWaitsBeforeUpdatingRetiringApplicationSecrets(t *test
 	}
 	app.Finalizers = nil
 	if err = a.client.Update(t.Context(), app); err != nil {
-		t.Fatal(err)
-	}
-	// Real Kubernetes garbage-collects the staged Secret with its Placement.
-	if err = a.client.Delete(t.Context(), &corev1.Secret{Name: secret.Name, Namespace: secret.Namespace}); err != nil {
 		t.Fatal(err)
 	}
 	if err = a.ApplyPlacement(t.Context(), requested); err != nil {
@@ -150,5 +154,34 @@ func TestDeletePlacementKeepsAReplacementCreatedAfterItsRead(t *testing.T) {
 	}
 	if current.UID != replacementID {
 		t.Fatalf("replacement UID = %s", current.UID)
+	}
+}
+
+func TestDeletingPlacementIsReadOnce(t *testing.T) {
+	app := appliedApplication(1, true)
+	app.Finalizers = []string{loco.FinalizerAppResourcesCleanup}
+	app.DeletionTimestamp = new(metav1.Now())
+	a := newTestApplier(t, app)
+	base, ok := a.client.(client.WithWatch)
+	if !ok {
+		t.Fatal("fake client cannot watch")
+	}
+	reads := 0
+	a.client = interceptor.NewClient(base, interceptor.Funcs{
+		Get: func(
+			ctx context.Context, c client.WithWatch, key client.ObjectKey, obj client.Object, opts ...client.GetOption,
+		) error {
+			if _, placement := obj.(*loco.Placement); placement {
+				reads++
+			}
+			return c.Get(ctx, key, obj, opts...)
+		},
+	})
+	err := a.DeletePlacement(t.Context(), placement(t, testPlacementID, 2))
+	if !errors.Is(err, ErrPlacementDeleting) || apierrors.IsConflict(err) {
+		t.Fatalf("deleting state = %v", err)
+	}
+	if reads != 1 {
+		t.Fatalf("deleting Placement reads = %d, want one", reads)
 	}
 }

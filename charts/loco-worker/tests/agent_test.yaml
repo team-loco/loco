@@ -59,7 +59,7 @@ tests:
     asserts:
       - contains:
           path: rules
-          content: {apiGroups: [""], resources: [namespaces], verbs: [get, create, list, delete]}
+          content: {apiGroups: [""], resources: [namespaces], verbs: [get, create]}
         template: templates/agent-rbac.yaml
         documentIndex: 3
   - it: reports the chart's region
@@ -381,7 +381,7 @@ tests:
           path: rules
           content: {apiGroups: [""], resources: [secrets], verbs: [create, get, list, update, delete]}
         template: templates/agent-rbac.yaml
-        documentIndex: 5
+        documentIndex: 1
 
   - it: rejects an unknown registry auth mode
     set:
@@ -404,37 +404,27 @@ tests:
           path: spec.template.metadata.labels["app.kubernetes.io/name"]
           value: loco-agent
 
-  - it: delegates Secret access through namespaced bindings
+
+  - it: confines the agent Secret permissions to the release namespace
     template: templates/agent-rbac.yaml
-    documentIndex: 3
-    asserts:
-      - notContains:
-          path: rules
-          content: {resources: [secrets]}
-          any: true
-      - contains:
-          path: rules
-          content: {apiGroups: [rbac.authorization.k8s.io], resources: [rolebindings], verbs: [create]}
-      - contains:
-          path: rules
-          content: {apiGroups: [rbac.authorization.k8s.io], resources: [clusterroles], resourceNames: [loco-worker-agent-env-secrets], verbs: [bind]}
-  - it: gives the delegated role only Secret permissions
-    template: templates/agent-rbac.yaml
-    documentIndex: 5
-    asserts:
-      - equal:
-          path: rules
-          value: [{apiGroups: [""], resources: [secrets], verbs: [create, get, list, update, delete]}]
-  - it: binds Secret access only in the agent namespace at install
-    template: templates/agent-rbac.yaml
-    documentIndex: 6
+    documentIndex: 1
     asserts:
       - equal:
           path: metadata.namespace
           value: loco-system
+      - contains:
+          path: rules
+          content: {apiGroups: [""], resources: [secrets], verbs: [create, get, list, update, delete]}
+
+  - it: grants only the agent cluster operations required for placement lifecycle
+    template: templates/agent-rbac.yaml
+    documentIndex: 3
+    asserts:
       - equal:
-          path: roleRef
-          value: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: loco-worker-agent-env-secrets}
-      - equal:
-          path: subjects
-          value: [{kind: ServiceAccount, name: loco-worker-agent, namespace: loco-system}]
+          path: rules
+          value:
+            - {apiGroups: [infra.loco.io], resources: [placements], verbs: [create, get, list, watch, update, patch, delete]}
+            - {apiGroups: [""], resources: [namespaces], verbs: [get, create]}
+            - {apiGroups: [""], resources: [namespaces], verbs: [list, delete]}
+            - {apiGroups: [""], resources: [nodes, pods], verbs: [list, watch]}
+            - {apiGroups: [batch], resources: [jobs], verbs: [get, list, watch, patch]}

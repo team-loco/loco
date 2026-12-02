@@ -94,7 +94,7 @@ var (
 // PlacementReconciler reconciles a Placement object
 type PlacementReconciler struct {
 	podEventsMu sync.Mutex
-	// Group by owner so rollout observation never scans unrelated applications.
+	// Group by owner so rollout observation never scans unrelated Placements.
 	podEvents   map[types.NamespacedName][]podEvent
 	deletedMu   sync.Mutex
 	deletedPods map[types.NamespacedName]map[types.UID]deletedReplica
@@ -148,7 +148,7 @@ func (r *PlacementReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 }
 
 func (r *PlacementReconciler) reconcile(ctx context.Context, req ctrl.Request) (ctrl.Result, error) {
-	slog.DebugContext(ctx, "reconciling application", "namespace", req.Namespace, "name", req.Name)
+	slog.DebugContext(ctx, "reconciling Placement", "namespace", req.Namespace, "name", req.Name)
 	// Expire this owner's retained pods even if a read, validation or resource step exits early.
 	r.deletedMu.Lock()
 	r.pruneDeletedPods(req.NamespacedName, time.Now())
@@ -166,7 +166,7 @@ func (r *PlacementReconciler) reconcile(ctx context.Context, req ctrl.Request) (
 			r.deletedMu.Unlock()
 			return ctrl.Result{}, nil
 		}
-		return ctrl.Result{}, fmt.Errorf("fetch application: %w", err)
+		return ctrl.Result{}, fmt.Errorf("fetch Placement: %w", err)
 	}
 	trace.SpanFromContext(ctx).SetAttributes(
 		attribute.String(resourceIDAttr, app.Spec.ResourceID),
@@ -190,7 +190,7 @@ func (r *PlacementReconciler) reconcile(ctx context.Context, req ctrl.Request) (
 		message := fmt.Sprintf("validation failed: %v", err)
 		observePlacementRevision(app)
 		setPlacementProblem(app, locov1alpha1.ProblemConfigError, message)
-		wrapped := fmt.Errorf("invalid application spec: %w", err)
+		wrapped := fmt.Errorf("invalid Placement spec: %w", err)
 		statusErr := r.patchStatus(ctx, app, original)
 		joined := errors.Join(wrapped, statusErr)
 		return ctrl.Result{}, reconcile.TerminalError(joined)
@@ -389,7 +389,7 @@ func (r *PlacementReconciler) patchStatus(
 	// A cached copy can predate our own last status write; the lock makes that patch conflict instead of restamping it.
 	patch := client.MergeFromWithOptions(original, client.MergeFromWithOptimisticLock{})
 	if err := r.Status().Patch(ctx, app, patch); err != nil {
-		return fmt.Errorf("patch application status: %w", err)
+		return fmt.Errorf("patch Placement status: %w", err)
 	}
 	logRolloutChange(ctx, original, app)
 	return nil
@@ -405,7 +405,7 @@ func logRolloutChange(ctx context.Context, original, app *locov1alpha1.Placement
 		return
 	}
 	attrs = append(attrs, "resource", app.Spec.ResourceID, "placement", app.PlacementID())
-	slog.InfoContext(ctx, "application rollout changed", attrs...)
+	slog.InfoContext(ctx, "placement rollout changed", attrs...)
 }
 
 func rolloutLogAttributes(rollout *locov1alpha1.RolloutStatus) []any {
@@ -462,10 +462,6 @@ func (r *PlacementReconciler) handleDeletion(
 	return ctrl.Result{}, nil
 }
 
-func ownedByApp(app *locov1alpha1.Placement, obj client.Object) bool {
-	return app.UID != "" && obj.GetNamespace() == app.Namespace && metav1.IsControlledBy(obj, app)
-}
-
 func getRouteName(app *locov1alpha1.Placement) string {
 	return fmt.Sprintf("%s-route", locov1alpha1.PlacementName(app.Spec.ResourceID))
 }
@@ -507,7 +503,7 @@ type envSecretMount struct {
 	Names    []string
 }
 
-// ensureEnvSecret waits for the agent's values before starting the referenced revision.
+// ensureEnvSecret copies the staged values into the referenced workload revision.
 func (r *PlacementReconciler) ensureEnvSecret(
 	ctx context.Context,
 	app *locov1alpha1.Placement,
@@ -516,23 +512,34 @@ func (r *PlacementReconciler) ensureEnvSecret(
 	if ref == nil {
 		return envSecretMount{}, nil
 	}
-	secret := &corev1.Secret{}
-	key := client.ObjectKey{Namespace: app.Namespace, Name: ref.Name}
-	if err := r.APIReader.Get(ctx, key, secret); err != nil {
+	var staged corev1.Secret
+	key := client.ObjectKey{Namespace: r.LocoNamespace, Name: ref.Name}
+	if err := r.APIReader.Get(ctx, key, &staged); err != nil {
 		if apierrors.IsNotFound(err) {
 			return envSecretMount{}, errEnvSecretPending
 		}
-		return envSecretMount{}, fmt.Errorf("get env secret %s: %w", key, err)
+		return envSecretMount{}, fmt.Errorf("get staged env Secret %s: %w", key, err)
 	}
-	if !ownedByApp(app, secret) {
+	if staged.Labels[locov1alpha1.KeyPlacementID] != app.Spec.PlacementID {
 		return envSecretMount{}, fmt.Errorf("%w: %s", errEnvSecretPlacement, key)
 	}
-	revision, ok := locov1alpha1.EnvSecretRevision(secret.Labels)
+	revision, ok := locov1alpha1.EnvSecretRevision(staged.Labels)
 	if !ok || revision != ref.Revision {
 		return envSecretMount{}, errEnvSecretPending
 	}
-	names := slices.Sorted(maps.Keys(secret.Data))
-	return envSecretMount{Mounted: true, Name: ref.Name, Checksum: envChecksum(secret.Data, names), Names: names}, nil
+	name := locov1alpha1.PlacementEnvSecretName(&app.Spec, ref.Revision)
+	labels := managedLabels(app)
+	labels[locov1alpha1.KeyPlacementRevision] = strconv.FormatInt(ref.Revision, 10)
+	copied := corev1ac.Secret(name, app.Namespace).
+		WithLabels(labels).
+		WithOwnerReferences(placementOwner(app)).
+		WithType(corev1.SecretTypeOpaque).
+		WithData(staged.Data)
+	if err := r.Apply(ctx, copied, managed.ApplyOptions()...); err != nil {
+		return envSecretMount{}, fmt.Errorf("copy env Secret %s/%s: %w", app.Namespace, name, err)
+	}
+	names := slices.Sorted(maps.Keys(staged.Data))
+	return envSecretMount{Mounted: true, Name: name, Checksum: envChecksum(staged.Data, names), Names: names}, nil
 }
 
 // envChecksum digests the secret values, so the pod template changes exactly when they do.
@@ -934,7 +941,7 @@ func (r *PlacementReconciler) ensureHTTPRoute(ctx context.Context, app *locov1al
 			if err != nil {
 				return err
 			}
-			if !ownedByApp(app, obj) {
+			if !ownedByPlacement(app, obj) {
 				continue
 			}
 			uid, version := obj.GetUID(), obj.GetResourceVersion()
@@ -994,14 +1001,14 @@ func (r *PlacementReconciler) SetupWithManager(mgr ctrl.Manager) error {
 	if err := r.watchWorkspacePodEvents(mgr, podEvents); err != nil {
 		return err
 	}
-	applicationChanged := predicate.Or[client.Object](
+	placementChanged := predicate.Or[client.Object](
 		predicate.GenerationChangedPredicate{},
 		predicate.AnnotationChangedPredicate{},
 	)
-	applicationPredicates := builder.WithPredicates(applicationChanged)
-	applicationHandler := handler.EnqueueRequestsFromMapFunc(applicationForObject)
+	placementPredicates := builder.WithPredicates(placementChanged)
+	placementHandler := handler.EnqueueRequestsFromMapFunc(placementForObject)
 	// Gateways report attachment and acceptance in status. Only desired route changes need repair.
-	routeChanged := predicate.Or(applicationChanged, predicate.LabelChangedPredicate{})
+	routeChanged := predicate.Or(placementChanged, predicate.LabelChangedPredicate{})
 	routePredicates := builder.WithPredicates(routeChanged)
 	options := crcontroller.Options{MaxConcurrentReconciles: maxConcurrentReconciles}
 
@@ -1013,20 +1020,20 @@ func (r *PlacementReconciler) SetupWithManager(mgr ctrl.Manager) error {
 	)
 
 	controllerBuilder := ctrl.NewControllerManagedBy(mgr).
-		For(&locov1alpha1.Placement{}, applicationPredicates).
-		Watches(&appsv1.Deployment{}, applicationHandler).
-		Watches(&batchv1.Job{}, applicationHandler).
-		Watches(&appsv1.ReplicaSet{}, applicationHandler, applicationPredicates).
-		Watches(&autoscalingv2.HorizontalPodAutoscaler{}, applicationHandler, applicationPredicates).
-		Watches(&corev1.Pod{}, r.podHandler(applicationHandler)).
-		WatchesRawSource(source.Channel(podEvents, handler.EnqueueRequestsFromMapFunc(r.applicationForPodEvent))).
-		Watches(&corev1.Service{}, applicationHandler).
-		Watches(&v1Gateway.HTTPRoute{}, applicationHandler, routePredicates).
+		For(&locov1alpha1.Placement{}, placementPredicates).
+		Watches(&appsv1.Deployment{}, placementHandler).
+		Watches(&batchv1.Job{}, placementHandler).
+		Watches(&appsv1.ReplicaSet{}, placementHandler, placementPredicates).
+		Watches(&autoscalingv2.HorizontalPodAutoscaler{}, placementHandler, placementPredicates).
+		Watches(&corev1.Pod{}, r.podHandler(placementHandler)).
+		WatchesRawSource(source.Channel(podEvents, handler.EnqueueRequestsFromMapFunc(r.placementForPodEvent))).
+		Watches(&corev1.Service{}, placementHandler).
+		Watches(&v1Gateway.HTTPRoute{}, placementHandler, routePredicates).
 		Watches(&corev1.Secret{}, envSecretHandler).
-		Watches(&corev1.ServiceAccount{}, applicationHandler).
-		Watches(&networkingv1.NetworkPolicy{}, applicationHandler)
+		Watches(&corev1.ServiceAccount{}, placementHandler).
+		Watches(&networkingv1.NetworkPolicy{}, placementHandler)
 	if r.copiesPullSecret() {
-		pullSecretHandler := handler.EnqueueRequestsFromMapFunc(r.applicationsForPullSecret)
+		pullSecretHandler := handler.EnqueueRequestsFromMapFunc(r.placementsForPullSecret)
 		pullSecretChanges := r.pullSecretChanged()
 		pullSecretPredicates := builder.WithPredicates(pullSecretChanges)
 		controllerBuilder = controllerBuilder.Watches(&corev1.Secret{}, pullSecretHandler, pullSecretPredicates)
@@ -1048,7 +1055,7 @@ func (r *PlacementReconciler) podHandler(base handler.EventHandler) handler.Even
 			q workqueue.TypedRateLimitingInterface[reconcile.Request],
 		) {
 			r.podEventsMu.Lock()
-			for _, request := range applicationForObject(ctx, e.Object) {
+			for _, request := range placementForObject(ctx, e.Object) {
 				events := r.podEvents[request.NamespacedName]
 				events = slices.DeleteFunc(events, func(recorded podEvent) bool {
 					return recorded.uid == e.Object.GetUID()
@@ -1062,7 +1069,7 @@ func (r *PlacementReconciler) podHandler(base handler.EventHandler) handler.Even
 			r.podEventsMu.Unlock()
 			if !e.DeleteStateUnknown {
 				if pod, ok := e.Object.(*corev1.Pod); ok {
-					for _, request := range applicationForObject(ctx, pod) {
+					for _, request := range placementForObject(ctx, pod) {
 						r.recordDeletedPod(request.NamespacedName, pod, time.Now())
 					}
 				}

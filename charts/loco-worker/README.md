@@ -118,13 +118,11 @@ envoyProxy:
 
 Envoy Gateway creates and reconciles this Service. `externalTrafficPolicy: Cluster` allows a kind host mapping to reach the proxy even when the proxy pod runs on another node. Map the kind node's port `30080` to the desired host port. The patch merges the HTTP listener's generated Service port and preserves its generated target port.
 
-## Environment access
+## Environment Secrets
 
-The agent creates environment namespaces using `LOCO_WORKSPACE_NAMESPACE_PREFIX` and applies Placements there. It creates a Loco-managed RoleBinding in each environment namespace before reading or writing environment Secrets. The binding grants the agent ServiceAccount the chart's Secret-only ClusterRole. The chart binds that role in the agent namespace too, for its identity and registry credentials. The agent has no cluster-wide Secret permissions.
+The agent creates environment namespaces using `LOCO_WORKSPACE_NAMESPACE_PREFIX` and applies Placements there. It stages each placement's env Secret as `env-<placement ID>` in the agent namespace. The controller copies the staged values into the environment namespace as `resource-<resource ID>-env-r<revision>`, owned by the Placement. The agent removes staging values after Placement deletion or when inventory pruning finds no Placement referencing them.
 
-The chart sets `LOCO_SERVICE_ACCOUNT` from the Pod's ServiceAccount and `LOCO_ENV_SECRET_ROLE` from the delegated role's name. An agent started outside the chart must supply both, plus `LOCO_NAMESPACE` for the ServiceAccount's namespace. Namespace get, create, list and delete remain cluster-wide: Kubernetes RBAC cannot filter dynamically named namespaces by prefix or management labels. The agent uses those labels when pruning namespaces.
-
-Environment Secrets use `resource-<resource ID>-env-r<revision>` and belong to the Placement. The controller retains revisions referenced by a Deployment, ReplicaSet, Pod or unfinished cron Job, then prunes them. The agent deletes Placements with foreground propagation and UID/resourceVersion preconditions, and reports deletion only after cleanup finishes.
+The controller retains copied revisions referenced by a Deployment, ReplicaSet, Pod or unfinished cron Job, then prunes them. The agent deletes Placements with foreground propagation and UID/resourceVersion preconditions, and reports deletion after the Placement and its staged Secret are gone.
 
 ## Registry credentials
 

@@ -46,7 +46,7 @@ type podEvent struct {
 	readinessFailedAt metav1.Time
 }
 
-func (r *PlacementReconciler) applicationForPodEvent(ctx context.Context, obj client.Object) []reconcile.Request {
+func (r *PlacementReconciler) placementForPodEvent(ctx context.Context, obj client.Object) []reconcile.Request {
 	e, ok := obj.(*eventsv1.Event)
 	if !ok {
 		return nil
@@ -88,7 +88,7 @@ func (r *PlacementReconciler) applicationForPodEvent(ctx context.Context, obj cl
 	if pod.UID != e.Regarding.UID {
 		return nil
 	}
-	requests := applicationForObject(ctx, pod)
+	requests := placementForObject(ctx, pod)
 	if len(requests) == 0 {
 		return nil
 	}

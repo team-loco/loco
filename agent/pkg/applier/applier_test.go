@@ -17,6 +17,7 @@ import (
 const testPlatform = "linux/amd64"
 
 const (
+	testAgentNamespace  = "loco-system"
 	testNamespacePrefix = "loco-ws-"
 	testNamespace       = testNamespacePrefix + testEnvironmentID
 	testResourceID      = "abc"
@@ -38,11 +39,7 @@ func newTestApplier(t *testing.T, existing ...client.Object) *Applier {
 	return &Applier{
 		client:          c,
 		namespacePrefix: testNamespacePrefix,
-		access: NamespaceAccess{
-			Namespace:      "loco-system",
-			ServiceAccount: "agent",
-			SecretRole:     "agent-env-secrets",
-		},
+		namespace:       testAgentNamespace,
 	}
 }
 
@@ -95,14 +92,14 @@ func (a *Applier) envSecret(t *testing.T) (*corev1.Secret, error) {
 	}
 	secret := &corev1.Secret{}
 	key := client.ObjectKey{
-		Namespace: testNamespace,
-		Name:      locoControllerV1.PlacementEnvSecretName(&app.Spec, ref.Revision),
+		Namespace: testAgentNamespace,
+		Name:      ref.Name,
 	}
 	err = a.client.Get(context.Background(), key, secret)
 	return secret, err
 }
 
-func TestApplyPlacementWritesTheEnvSecretOwnedByTheApplication(t *testing.T) {
+func TestApplyPlacementStagesItsEnvSecretInTheAgentNamespace(t *testing.T) {
 	ctx := context.Background()
 	existing := &locoControllerV1.Placement{
 		Name:      locoControllerV1.PlacementName(testResourceID),
@@ -129,8 +126,8 @@ func TestApplyPlacementWritesTheEnvSecretOwnedByTheApplication(t *testing.T) {
 		t.Fatalf("get Placement: %v", err)
 	}
 	ref := app.Spec.ServiceSpec.Deployment.EnvSecretRef
-	if ref == nil || ref.Name != "resource-abc-env-r2" || ref.Revision != 2 {
-		t.Fatalf("envSecretRef = %+v, want resource-abc-env-r2 at revision 2", ref)
+	if ref == nil || ref.Name != "env-p1" || ref.Revision != 2 {
+		t.Fatalf("envSecretRef = %+v, want env-p1 at revision 2", ref)
 	}
 	if app.Spec.ServiceSpec.Deployment.Env != nil {
 		t.Fatalf("the Placement carries env values: %v", app.Spec.ServiceSpec.Deployment.Env)
@@ -146,9 +143,8 @@ func TestApplyPlacementWritesTheEnvSecretOwnedByTheApplication(t *testing.T) {
 		secret.Labels[locoControllerV1.KeyPlacementRevision] != "2" {
 		t.Fatalf("env Secret labels = %v, want placement p1 at revision 2", secret.Labels)
 	}
-	if len(secret.OwnerReferences) != 1 || secret.OwnerReferences[0].Kind != placementKind ||
-		secret.OwnerReferences[0].Name != app.Name || secret.OwnerReferences[0].UID != existing.UID {
-		t.Fatalf("env Secret owners = %+v, want the Placement %s (%s)", secret.OwnerReferences, app.Name, app.UID)
+	if len(secret.OwnerReferences) != 0 || secret.Namespace != testAgentNamespace {
+		t.Fatalf("staged Secret metadata = %+v", secret.ObjectMeta)
 	}
 
 	withoutSecret := placement(t, "p1", 3)
@@ -271,7 +267,7 @@ func TestDeletePlacementOnlyDeletesItsOwnApplication(t *testing.T) {
 		t.Fatalf("Placement owned by p1 was deleted for p0: %v", err)
 	}
 
-	if err := a.DeletePlacement(ctx, placement(t, "p1", 2)); err != nil && !apierrors.IsConflict(err) {
+	if err := a.DeletePlacement(ctx, placement(t, "p1", 2)); err != nil && !errors.Is(err, ErrPlacementDeleting) {
 		t.Fatalf("delete request = %v, want cleanup pending until the next read", err)
 	}
 	if _, err := a.live(t); !apierrors.IsNotFound(err) {
@@ -418,7 +414,7 @@ func TestPlacementsOfOneResourceHaveIndependentPlacements(t *testing.T) {
 	}
 	deletion := placement(t, "staging", 2)
 	deletion.EnvironmentID = "staging"
-	if err := a.DeletePlacement(t.Context(), deletion); err != nil && !apierrors.IsConflict(err) {
+	if err := a.DeletePlacement(t.Context(), deletion); err != nil && !errors.Is(err, ErrPlacementDeleting) {
 		t.Fatalf("delete request = %v, want cleanup pending", err)
 	}
 	if err := a.DeletePlacement(t.Context(), deletion); err != nil {

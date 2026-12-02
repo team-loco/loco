@@ -16,14 +16,12 @@ import (
 )
 
 const (
-	testAgentNamespace      = "loco-system"
-	testAgentServiceAccount = "agent"
-	testAgentEnvSecretRole  = "agent-env-secrets"
-	testControlPlaneURL     = "https://api.loco.test"
-	testAgentVersion        = "sha-test"
-	testIngestSecret        = "loco-otlp-exporter" //nolint:gosec
-	testIngestSecretKey     = "token"
-	testIngestNamespaces    = "observability,observability-node"
+	testAgentNamespace   = "loco-system"
+	testControlPlaneURL  = "https://api.loco.test"
+	testAgentVersion     = "sha-test"
+	testIngestSecret     = "loco-otlp-exporter" //nolint:gosec
+	testIngestSecretKey  = "token"
+	testIngestNamespaces = "observability,observability-node"
 )
 
 func agentEnv() map[string]string {
@@ -33,8 +31,6 @@ func agentEnv() map[string]string {
 		envAssertionLifetime:        "90s",
 		envWorkspaceNamespacePrefix: "loco-ws-",
 		envNamespace:                testAgentNamespace,
-		envServiceAccount:           testAgentServiceAccount,
-		envEnvSecretRole:            testAgentEnvSecretRole,
 
 		envControllerDeployment:     "loco-controller",
 		envBuildNamespace:           "loco-builds",
@@ -88,8 +84,6 @@ func TestParseAgentConfigReadsTheEnvironment(t *testing.T) {
 		AgentVersion:             testAgentVersion,
 		Namespace:                testAgentNamespace,
 		WorkspaceNamespacePrefix: "loco-ws-",
-		ServiceAccount:           testAgentServiceAccount,
-		EnvSecretRole:            testAgentEnvSecretRole,
 		ControllerDeployment:     "loco-controller",
 		BuildNamespace:           "loco-builds",
 		Role:                     clusterv1.ClusterRole_CLUSTER_ROLE_APPS,
@@ -128,8 +122,6 @@ func TestParseAgentConfigRejectsMissingValues(t *testing.T) {
 		envKeySecret,
 		envAssertionLifetime,
 		envNamespace,
-		envServiceAccount,
-		envEnvSecretRole,
 		envControllerDeployment,
 		envBuildNamespace,
 		envClusterRole,

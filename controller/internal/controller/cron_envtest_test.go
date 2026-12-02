@@ -90,7 +90,8 @@ func cronReconciler(
 	clock *testingclock.FakePassiveClock,
 ) *PlacementReconciler {
 	return &PlacementReconciler{
-		Client: c, APIReader: reader, Scheme: k8sClient.Scheme(), Gateway: testGateway,
+		LocoNamespace: testNamespace,
+		Client:        c, APIReader: reader, Scheme: k8sClient.Scheme(), Gateway: testGateway,
 		Telemetry: testTelemetry(), Clock: clock,
 	}
 }
@@ -716,10 +717,9 @@ var _ = Describe("Cron applications", func() {
 	It("mounts the env values of the version that started the run", func() {
 		f := newCronFixture("secrets", "*/5 * * * *")
 		staged := &corev1.Secret{
-			Name: locov1alpha1.PlacementEnvSecretName(&f.app.Spec, 1), Namespace: f.app.Namespace,
-			OwnerReferences: testOwnerReferences(f.app),
-			Labels:          managedLabels(f.app),
-			Data:            map[string][]byte{testEnvSecretKey: []byte("one")},
+			Name: locov1alpha1.StagedEnvSecretName(f.app.Spec.PlacementID), Namespace: testNamespace,
+			Labels: map[string]string{locov1alpha1.KeyPlacementID: f.app.Spec.PlacementID},
+			Data:   map[string][]byte{testEnvSecretKey: []byte("one")},
 		}
 		staged.Labels[locov1alpha1.KeyPlacementRevision] = "1"
 		Expect(k8sClient.Create(ctx, staged)).To(Succeed())
@@ -732,12 +732,9 @@ var _ = Describe("Cron applications", func() {
 			job.Spec.Template.Spec.Containers[0].EnvFrom[0].SecretRef.Name,
 		).To(Equal(locov1alpha1.PlacementEnvSecretName(&f.app.Spec, 1)))
 
-		staged = staged.DeepCopy()
-		staged.Name = locov1alpha1.PlacementEnvSecretName(&f.app.Spec, 2)
-		staged.ResourceVersion, staged.UID = "", ""
 		staged.Labels[locov1alpha1.KeyPlacementRevision] = "2"
 		staged.Data[testEnvSecretKey] = []byte("two")
-		Expect(k8sClient.Create(ctx, staged)).To(Succeed())
+		Expect(k8sClient.Update(ctx, staged)).To(Succeed())
 		f.app.Spec.CronSpec.Container.EnvSecretRef.Name = staged.Name
 		f.app.Spec.CronSpec.Container.EnvSecretRef.Revision = 2
 		f.app.Annotations[locov1alpha1.KeyPlacementRevision] = "2"

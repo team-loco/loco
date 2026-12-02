@@ -255,7 +255,7 @@ func TestDeletionWaitsForAnotherEnvironmentsPlacement(t *testing.T) {
 			if err = lockResource(ctx, qtx, f.resourceID); err != nil {
 				t.Fatal(err)
 			}
-			if err = placeApplication(ctx, qtx, genDb.UpsertPlacementParams{
+			if err = placePlacement(ctx, qtx, genDb.UpsertPlacementParams{
 				ResourceID: f.resourceID, EnvironmentID: staging, ClusterID: f.clusterID,
 				Region: testRegion, DesiredSpec: []byte(`{"app_spec":{}}`), SecretEnv: map[string]string{},
 			}); err != nil {

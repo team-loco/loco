@@ -105,16 +105,7 @@ func main() {
 		}
 	}
 
-	kubeApplier, err := applier.New(
-		restConfig,
-		cfg.WorkspaceNamespacePrefix,
-		pullSecrets,
-		applier.NamespaceAccess{
-			Namespace:      cfg.Namespace,
-			ServiceAccount: cfg.ServiceAccount,
-			SecretRole:     cfg.EnvSecretRole,
-		},
-	)
+	kubeApplier, err := applier.New(restConfig, cfg.Namespace, cfg.WorkspaceNamespacePrefix, pullSecrets)
 	if err != nil {
 		slog.Error("failed to create kubernetes applier", "error", err)
 		os.Exit(1)
@@ -164,7 +155,7 @@ func main() {
 		go serve(ctx, "capacity metrics", cfg.CapacityMetricsAddress, capacity)
 	}
 
-	watcher, err := appwatch.Start(ctx, restConfig)
+	watcher, err := appwatch.Start(ctx, restConfig, cfg.Namespace)
 	if err != nil {
 		slog.Error("failed to watch Placements", "error", err)
 		os.Exit(1)

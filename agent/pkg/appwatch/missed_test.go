@@ -24,7 +24,7 @@ func cronApp(missed ...locoControllerV1.CronMissedTick) *locoControllerV1.Placem
 }
 
 func TestCronStatusReportsTheNextRunAndTheHeldMissedTicks(t *testing.T) {
-	w := newWatcher(nil)
+	w := newWatcher(nil, testAgentNamespace)
 	var statuses []*agentv1.PlacementStatus
 	var missed []*agentv1.JobMissedReport
 	w.Attach(func(s *agentv1.PlacementStatus) { statuses = append(statuses, s) })

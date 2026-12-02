@@ -55,7 +55,7 @@ func TestACronPlacementCarriesItsRunRequestsAndKeepsItsEnvSecret(t *testing.T) {
 	}
 	if err = a.client.Get(
 		ctx,
-		client.ObjectKey{Namespace: app.Namespace, Name: spec.Container.EnvSecretRef.Name},
+		client.ObjectKey{Namespace: testAgentNamespace, Name: spec.Container.EnvSecretRef.Name},
 		&corev1.Secret{},
 	); err != nil {
 		t.Fatalf("get the env Secret a cron Placement references: %v", err)

@@ -25,10 +25,11 @@ import (
 )
 
 const (
-	testNamespace   = "loco-ws-env-test"
-	testPlacementID = "p1"
-	testResourceID  = "abc"
-	testPort        = 8080
+	testAgentNamespace = "loco-system"
+	testNamespace      = "loco-ws-env-test"
+	testPlacementID    = "p1"
+	testResourceID     = "abc"
+	testPort           = 8080
 )
 
 var errAgentCrashed = errors.New("agent stopped between the Placement and the Secret write")
@@ -52,7 +53,7 @@ func app(name, placementID, revision string) *locoControllerV1.Placement {
 
 func TestStatusReportsTheRevisionTheControllerObserved(t *testing.T) {
 	const observedID = "observed-a"
-	w := newWatcher(nil)
+	w := newWatcher(nil, testAgentNamespace)
 	lagging := app("resource-a", "p1", "5")
 	lagging.Spec.DeploymentID = "desired-b"
 	lagging.Spec.ServiceSpec = &locoControllerV1.ServiceSpec{
@@ -79,7 +80,7 @@ func TestStatusReportsTheRevisionTheControllerObserved(t *testing.T) {
 }
 
 func TestStatusForwardsReadyReplicaChanges(t *testing.T) {
-	w := newWatcher(nil)
+	w := newWatcher(nil, testAgentNamespace)
 	application := app("resource-a", "p1", "5")
 	application.Status.ReadyReplicas = 1
 	var got []*agentv1.PlacementStatus
@@ -113,7 +114,7 @@ func TestInventorySkipsPlacementsWithoutPlacement(t *testing.T) {
 		).
 		Build()
 
-	inventory, err := newWatcher(c).inventory(context.Background())
+	inventory, err := newWatcher(c, testAgentNamespace).inventory(context.Background())
 	if err != nil {
 		t.Fatalf("inventory: %v", err)
 	}
@@ -124,7 +125,7 @@ func TestInventorySkipsPlacementsWithoutPlacement(t *testing.T) {
 }
 
 func TestStatusIsForwardedOnlyWhenItChanges(t *testing.T) {
-	w := newWatcher(nil)
+	w := newWatcher(nil, testAgentNamespace)
 	w.observe(app("resource-a", "p1", "2"))
 
 	var got []*agentv1.PlacementStatus
@@ -213,14 +214,7 @@ func newCrashingCluster(t *testing.T) (*applier.Applier, *Watcher) {
 		WithScheme(scheme).
 		WithInterceptorFuncs(crash.funcs()).
 		Build()
-	return applier.NewWithClient(
-			c,
-			testNamespace,
-			nil,
-			applier.NamespaceAccess{Namespace: "loco-system", ServiceAccount: "agent", SecretRole: "agent-env-secrets"},
-		), newWatcher(
-			c,
-		)
+	return applier.NewWithClient(c, "loco-system", testNamespace, nil), newWatcher(c, testAgentNamespace)
 }
 
 func singleEntry(t *testing.T, watcher *Watcher) *agentv1.InventoryEntry {
@@ -291,15 +285,15 @@ func TestInventoryMarksAPlacementPendingWhileItsEnvSecretHasAnotherRevision(t *t
 	referencing := app("resource-a", testPlacementID, "3")
 	referencing.Spec.ResourceID = "a"
 	ref := &locoControllerV1.EnvSecretRef{
-		Name:     locoControllerV1.PlacementEnvSecretName(&referencing.Spec, 3),
+		Name:     locoControllerV1.StagedEnvSecretName(testPlacementID),
 		Revision: 3,
 	}
 	deployment := &locoControllerV1.ServiceDeploymentSpec{Platform: "linux/amd64", EnvSecretRef: ref}
 	referencing.Spec.Type = locoControllerV1.ResourceTypeService
 	referencing.Spec.ServiceSpec = &locoControllerV1.ServiceSpec{Deployment: deployment}
 	staged := &corev1.Secret{
-		Name:      locoControllerV1.PlacementEnvSecretName(&referencing.Spec, 3),
-		Namespace: testNamespace,
+		Name:      locoControllerV1.StagedEnvSecretName(testPlacementID),
+		Namespace: testAgentNamespace,
 		Labels: map[string]string{
 			locoControllerV1.KeyPlacementID:       testPlacementID,
 			locoControllerV1.KeyPlacementRevision: "4",
@@ -310,7 +304,7 @@ func TestInventoryMarksAPlacementPendingWhileItsEnvSecretHasAnotherRevision(t *t
 		WithObjects(referencing, staged).
 		Build()
 
-	entry := singleEntry(t, newWatcher(c))
+	entry := singleEntry(t, newWatcher(c, testAgentNamespace))
 	if entry.GetRevision() != 3 || !entry.GetEnvSecretPending() {
 		t.Fatalf("entry = %v, want revision 3 with the env Secret pending", entry)
 	}
@@ -319,7 +313,7 @@ func TestInventoryMarksAPlacementPendingWhileItsEnvSecretHasAnotherRevision(t *t
 func TestRolloutForwarding(t *testing.T) {
 	const currentReplicaName = "new"
 	const observedDeploymentID = "deployment-new"
-	w := newWatcher(nil)
+	w := newWatcher(nil, testAgentNamespace)
 	application := app("rollout", testPlacementID, "5")
 	application.Spec.DeploymentID = "deployment-later"
 	application.Spec.ServiceSpec = &locoControllerV1.ServiceSpec{
@@ -468,7 +462,7 @@ func TestRolloutForwarding(t *testing.T) {
 
 func TestStartupFailureIsReportedAsStopped(t *testing.T) {
 	reason := locoControllerV1.ProblemImagePullFailed
-	w := newWatcher(nil)
+	w := newWatcher(nil, testAgentNamespace)
 	application := app("startup", testPlacementID, "5")
 	application.Status.Rollout = &locoControllerV1.RolloutStatus{
 		Stopped: &locoControllerV1.StoppedRevision{PlacementRevision: 5, Reason: reason},

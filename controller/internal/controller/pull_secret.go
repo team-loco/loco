@@ -88,12 +88,12 @@ func (r *PlacementReconciler) pullSecretChanged() predicate.Predicate {
 	return predicate.NewPredicateFuncs(r.isPullSecret)
 }
 
-func (r *PlacementReconciler) applicationsForPullSecret(
+func (r *PlacementReconciler) placementsForPullSecret(
 	ctx context.Context,
 	obj client.Object,
 ) []reconcile.Request {
 	if !r.RegistryTokenMode {
-		return r.applicationPerEnvironment(ctx, obj)
+		return r.placementPerEnvironment(ctx, obj)
 	}
 	workspaceID := obj.GetLabels()[locov1alpha1.LabelRegistryPull]
 	var apps locov1alpha1.PlacementList

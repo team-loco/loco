@@ -6,11 +6,9 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"slices"
 	"strconv"
 
 	corev1 "k8s.io/api/core/v1"
-	rbacv1 "k8s.io/api/rbac/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
@@ -33,9 +31,9 @@ var (
 	ErrInvalidPayload    = errors.New("invalid payload")
 	ErrStaleRevision     = errors.New("revision is older than the one applied")
 	errNoContainer       = errors.New("env secret needs a container spec")
-	errPlacementDeleting = errors.New("placement cleanup is still in progress")
-	errNoEnvironmentID   = errors.New("application has no environment id")
-	errNoWorkspaceID     = errors.New("application has no workspace id")
+	ErrPlacementDeleting = errors.New("placement cleanup is still in progress")
+	errNoEnvironmentID   = errors.New("placement has no environment id")
+	errNoWorkspaceID     = errors.New("placement has no workspace id")
 
 	errEnvSecretRevision = errors.New("env secret revision differs from the apply revision")
 )
@@ -45,22 +43,14 @@ type Applier struct {
 	client          client.Client
 	namespacePrefix string
 	pullSecrets     *registrycred.Manager
-	access          NamespaceAccess
-}
-
-// NamespaceAccess identifies the agent and the role it binds in environment namespaces.
-type NamespaceAccess struct {
-	Namespace      string
-	ServiceAccount string
-	SecretRole     string
+	namespace       string
 }
 
 // New creates a new Applier for the given cluster config.
 func New(
 	cfg *rest.Config,
-	namespacePrefix string,
+	namespace, namespacePrefix string,
 	pullSecrets *registrycred.Manager,
-	access NamespaceAccess,
 ) (*Applier, error) {
 	scheme, err := kube.NewScheme()
 	if err != nil {
@@ -72,17 +62,16 @@ func New(
 		return nil, fmt.Errorf("failed to create kubernetes client: %w", err)
 	}
 
-	return NewWithClient(c, namespacePrefix, pullSecrets, access), nil
+	return NewWithClient(c, namespace, namespacePrefix, pullSecrets), nil
 }
 
 // NewWithClient creates an Applier that writes through the given client.
 func NewWithClient(
 	c client.Client,
-	namespacePrefix string,
+	namespace, namespacePrefix string,
 	pullSecrets *registrycred.Manager,
-	access NamespaceAccess,
 ) *Applier {
-	return &Applier{client: c, namespacePrefix: namespacePrefix, pullSecrets: pullSecrets, access: access}
+	return &Applier{client: c, namespacePrefix: namespacePrefix, pullSecrets: pullSecrets, namespace: namespace}
 }
 
 type EnvSecret struct {
@@ -95,7 +84,6 @@ type Placement struct {
 	Revision      int64
 	ResourceID    string
 	EnvironmentID string
-	secretName    string
 	Application   []byte
 	EnvSecret     *EnvSecret
 	Traceparent   string
@@ -104,7 +92,7 @@ type Placement struct {
 func (a *Applier) ApplyPlacement(ctx context.Context, placement Placement) error {
 	var payload locoControllerV1.PlacementPayload
 	if err := json.Unmarshal(placement.Application, &payload); err != nil {
-		return fmt.Errorf("%w: unmarshal application: %w", ErrInvalidPayload, err)
+		return fmt.Errorf("%w: unmarshal placement: %w", ErrInvalidPayload, err)
 	}
 	if placement.ID == "" {
 		return fmt.Errorf("%w: placement has no id", ErrInvalidPayload)
@@ -113,7 +101,7 @@ func (a *Applier) ApplyPlacement(ctx context.Context, placement Placement) error
 		return fmt.Errorf("%w: placement has no resource_id", ErrInvalidPayload)
 	}
 	if payload.AppSpec == nil {
-		return fmt.Errorf("%w: application has no app_spec", ErrInvalidPayload)
+		return fmt.Errorf("%w: placement has no app_spec", ErrInvalidPayload)
 	}
 	if payload.AppSpec.EnvironmentID == "" {
 		return fmt.Errorf("%w: %w", ErrInvalidPayload, errNoEnvironmentID)
@@ -123,7 +111,6 @@ func (a *Applier) ApplyPlacement(ctx context.Context, placement Placement) error
 			ErrInvalidPayload, errEnvSecretRevision, placement.EnvSecret.Revision, placement.Revision)
 	}
 	placement.EnvironmentID = payload.AppSpec.EnvironmentID
-	placement.secretName = locoControllerV1.PlacementEnvSecretName(payload.AppSpec, placement.Revision)
 	if err := setEnvSecretRef(payload.AppSpec, placement); err != nil {
 		return err
 	}
@@ -144,12 +131,14 @@ func (a *Applier) ApplyPlacement(ctx context.Context, placement Placement) error
 			if applyErr := a.applyPlacement(ctx, name, live, placement, payload.AppSpec); applyErr != nil {
 				return applyErr
 			}
-			return a.deleteEnvSecret(ctx, live)
+			return a.deleteEnvSecret(ctx, live.secret)
 		}
-		if live.secretRevision == placement.Revision && live.ownsSecret() {
+		secretStaged := live.secret != nil && live.secretRevision == placement.Revision &&
+			live.secret.Labels[locoControllerV1.KeyPlacementID] == placement.ID
+		if secretStaged {
 			return a.applyPlacement(ctx, name, live, placement, payload.AppSpec)
 		}
-		if live.application != nil {
+		if live.referencesSecret() {
 			if writeErr := a.writeEnvSecret(ctx, live, placement); writeErr != nil {
 				return writeErr
 			}
@@ -162,7 +151,7 @@ func (a *Applier) ApplyPlacement(ctx context.Context, placement Placement) error
 		if getErr != nil {
 			return getErr
 		}
-		live.application = applied
+		live.placement = applied
 		return a.writeEnvSecret(ctx, live, placement)
 	})
 }
@@ -185,18 +174,17 @@ func isWriteRace(err error) bool {
 }
 
 type livePlacement struct {
-	application    *locoControllerV1.Placement
+	placement      *locoControllerV1.Placement
 	secret         *corev1.Secret
 	secretRevision int64
 }
 
-func (l livePlacement) ownsSecret() bool {
-	if l.application == nil || l.secret == nil {
+func (l livePlacement) referencesSecret() bool {
+	if l.placement == nil {
 		return false
 	}
-	return slices.ContainsFunc(l.secret.OwnerReferences, func(owner metav1.OwnerReference) bool {
-		return owner.UID == l.application.UID
-	})
+	container := l.placement.Spec.Container()
+	return container != nil && container.EnvSecretRef != nil
 }
 
 func (a *Applier) readPlacement(ctx context.Context, name string, placement Placement) (livePlacement, error) {
@@ -209,7 +197,7 @@ func (a *Applier) readPlacement(ctx context.Context, name string, placement Plac
 		if !app.DeletionTimestamp.IsZero() {
 			return live, placementDeletionPending(name)
 		}
-		live.application = app
+		live.placement = app
 		if app.Spec.PlacementID != "" && app.Spec.PlacementID != placement.ID {
 			return live, placementDeletionPending(name)
 		}
@@ -220,8 +208,8 @@ func (a *Applier) readPlacement(ctx context.Context, name string, placement Plac
 	}
 	secret := &corev1.Secret{}
 	key := client.ObjectKey{
-		Namespace: locoControllerV1.EnvironmentNamespace(a.namespacePrefix, placement.EnvironmentID),
-		Name:      placement.secretName,
+		Namespace: a.namespace,
+		Name:      locoControllerV1.StagedEnvSecretName(placement.ID),
 	}
 	err = a.client.Get(ctx, key, secret)
 	if apierrors.IsNotFound(err) {
@@ -265,8 +253,8 @@ func (a *Applier) applyPlacement(
 	spec *locoControllerV1.PlacementSpec,
 ) error {
 	resourceVersion := ""
-	if live.application != nil {
-		resourceVersion = live.application.ResourceVersion
+	if live.placement != nil {
+		resourceVersion = live.placement.ResourceVersion
 	}
 	applyConfig, err := placementApplyConfiguration(
 		name,
@@ -314,18 +302,21 @@ func setEnvSecretRef(spec *locoControllerV1.PlacementSpec, placement Placement) 
 		return fmt.Errorf("%w: %w", ErrInvalidPayload, errNoContainer)
 	}
 	container.EnvSecretRef = &locoControllerV1.EnvSecretRef{
-		Name:     locoControllerV1.PlacementEnvSecretName(spec, placement.Revision),
+		Name:     locoControllerV1.StagedEnvSecretName(placement.ID),
 		Revision: placement.EnvSecret.Revision,
 	}
 	return nil
 }
 
-func (a *Applier) deleteEnvSecret(ctx context.Context, live livePlacement) error {
-	if live.secret == nil || !live.ownsSecret() {
+func (a *Applier) deleteEnvSecret(ctx context.Context, secret *corev1.Secret) error {
+	if secret == nil {
 		return nil
 	}
-	stale := live.secret
-	err := a.client.Delete(ctx, stale, client.Preconditions{UID: &stale.UID, ResourceVersion: &stale.ResourceVersion})
+	err := a.client.Delete(
+		ctx,
+		secret,
+		client.Preconditions{UID: &secret.UID, ResourceVersion: &secret.ResourceVersion},
+	)
 	if client.IgnoreNotFound(err) != nil {
 		return fmt.Errorf("failed to delete env Secret: %w", err)
 	}
@@ -336,24 +327,15 @@ func (a *Applier) writeEnvSecret(ctx context.Context, live livePlacement, placem
 	secret := live.secret
 	if secret == nil {
 		secret = &corev1.Secret{}
-		secret.Name = placement.secretName
-		secret.Namespace = live.application.Namespace
+		secret.Name = locoControllerV1.StagedEnvSecretName(placement.ID)
+		secret.Namespace = a.namespace
 	}
 	revision := strconv.FormatInt(placement.EnvSecret.Revision, 10)
 	secret.Labels = map[string]string{
 		locoControllerV1.KeyPlacementID:       placement.ID,
-		locolabels.LabelManagedBy:             locolabels.ControllerManagedBy,
-		locolabels.LabelApp:                   locoControllerV1.PlacementName(placement.ResourceID),
+		locolabels.LabelManagedBy:             kube.ManagedBy,
 		locoControllerV1.KeyPlacementRevision: revision,
 	}
-	secret.OwnerReferences = []metav1.OwnerReference{{
-		APIVersion:         locoControllerV1.GroupVersion.String(),
-		Kind:               placementKind,
-		Name:               live.application.Name,
-		UID:                live.application.UID,
-		Controller:         new(true),
-		BlockOwnerDeletion: new(true),
-	}}
 	secret.Type = corev1.SecretTypeOpaque
 	secret.Data = placement.EnvSecret.Data
 	if live.secret == nil {
@@ -365,7 +347,7 @@ func (a *Applier) writeEnvSecret(ctx context.Context, live livePlacement, placem
 	}
 	slog.InfoContext(ctx, "wrote env Secret",
 		"name", secret.Name,
-		"namespace", locoControllerV1.EnvironmentNamespace(a.namespacePrefix, placement.EnvironmentID),
+		"namespace", a.namespace,
 		"placement_id", placement.ID,
 		"revision", placement.EnvSecret.Revision,
 	)
@@ -416,7 +398,8 @@ func (a *Applier) DeletePlacement(ctx context.Context, placement Placement) erro
 	}
 	name := locoControllerV1.PlacementName(placement.ResourceID)
 
-	return retry.RetryOnConflict(retry.DefaultRetry, func() error {
+	pending := false
+	err := retry.RetryOnConflict(retry.DefaultRetry, func() error {
 		live := &locoControllerV1.Placement{}
 		key := client.ObjectKey{
 			Namespace: locoControllerV1.EnvironmentNamespace(a.namespacePrefix, placement.EnvironmentID),
@@ -424,7 +407,7 @@ func (a *Applier) DeletePlacement(ctx context.Context, placement Placement) erro
 		}
 		if err := a.client.Get(ctx, key, live); err != nil {
 			if client.IgnoreNotFound(err) == nil {
-				return nil
+				return a.deleteStagedEnvSecret(ctx, placement)
 			}
 			return fmt.Errorf("failed to read Placement: %w", err)
 		}
@@ -436,14 +419,15 @@ func (a *Applier) DeletePlacement(ctx context.Context, placement Placement) erro
 				"placement_id", placement.ID,
 				"owner_placement_id", storedID,
 			)
-			return nil
+			return a.deleteStagedEnvSecret(ctx, placement)
 		}
 		if storedRevision > placement.Revision {
 			return fmt.Errorf("%w: have %d, got %d", ErrStaleRevision, storedRevision, placement.Revision)
 		}
 
 		if !live.DeletionTimestamp.IsZero() {
-			return placementDeletionPending(name)
+			pending = true
+			return nil
 		}
 		precondition := client.Preconditions{UID: &live.UID, ResourceVersion: &live.ResourceVersion}
 		if err := a.client.Delete(
@@ -453,7 +437,7 @@ func (a *Applier) DeletePlacement(ctx context.Context, placement Placement) erro
 			client.PropagationPolicy(metav1.DeletePropagationForeground),
 		); err != nil {
 			if client.IgnoreNotFound(err) == nil {
-				return nil
+				return a.deleteStagedEnvSecret(ctx, placement)
 			}
 			return fmt.Errorf("failed to delete Placement: %w", err)
 		}
@@ -468,13 +452,20 @@ func (a *Applier) DeletePlacement(ctx context.Context, placement Placement) erro
 			placement.ID,
 		)
 		// Keep the API's tombstone until cleanup cannot delete a replacement's objects.
-		return placementDeletionPending(name)
+		pending = true
+		return nil
 	})
+	if err != nil {
+		return err
+	}
+	if pending {
+		return placementDeletionPending(name)
+	}
+	return nil
 }
 
 func placementDeletionPending(name string) error {
-	resource := locoControllerV1.GroupVersion.WithResource("placements").GroupResource()
-	return apierrors.NewConflict(resource, name, errPlacementDeleting)
+	return fmt.Errorf("Placement %s: %w", name, ErrPlacementDeleting)
 }
 
 func (a *Applier) ensureNamespace(ctx context.Context, spec *locoControllerV1.PlacementSpec) error {
@@ -483,9 +474,9 @@ func (a *Applier) ensureNamespace(ctx context.Context, spec *locoControllerV1.Pl
 	err := a.client.Get(ctx, client.ObjectKey{Name: name}, ns)
 	if err == nil {
 		if !ns.DeletionTimestamp.IsZero() {
-			return apierrors.NewConflict(corev1.Resource("namespaces"), name, errPlacementDeleting)
+			return apierrors.NewConflict(corev1.Resource("namespaces"), name, ErrPlacementDeleting)
 		}
-		return a.ensureSecretAccess(ctx, name)
+		return nil
 	}
 	if !apierrors.IsNotFound(err) {
 		return fmt.Errorf("get environment namespace: %w", err)
@@ -495,20 +486,18 @@ func (a *Applier) ensureNamespace(ctx context.Context, spec *locoControllerV1.Pl
 	if err = a.client.Create(ctx, ns); err != nil && !apierrors.IsAlreadyExists(err) {
 		return fmt.Errorf("create environment namespace: %w", err)
 	}
-	return a.ensureSecretAccess(ctx, name)
+	return nil
 }
 
-func (a *Applier) ensureSecretAccess(ctx context.Context, namespace string) error {
-	binding := &rbacv1.RoleBinding{
-		Name: a.access.SecretRole, Namespace: namespace,
-		Labels:  map[string]string{locolabels.LabelManagedBy: kube.ManagedBy},
-		RoleRef: rbacv1.RoleRef{APIGroup: rbacv1.GroupName, Kind: "ClusterRole", Name: a.access.SecretRole},
-		Subjects: []rbacv1.Subject{
-			{Kind: "ServiceAccount", Namespace: a.access.Namespace, Name: a.access.ServiceAccount},
-		},
+func (a *Applier) deleteStagedEnvSecret(ctx context.Context, placement Placement) error {
+	var secret corev1.Secret
+	key := client.ObjectKey{Namespace: a.namespace, Name: locoControllerV1.StagedEnvSecretName(placement.ID)}
+	if err := a.client.Get(ctx, key, &secret); err != nil {
+		return client.IgnoreNotFound(err)
 	}
-	if err := a.client.Create(ctx, binding); err != nil && !apierrors.IsAlreadyExists(err) {
-		return fmt.Errorf("create environment Secret RoleBinding: %w", err)
+	revision, ok := locoControllerV1.EnvSecretRevision(secret.Labels)
+	if ok && revision > placement.Revision {
+		return ErrStaleRevision
 	}
-	return nil
+	return a.deleteEnvSecret(ctx, &secret)
 }

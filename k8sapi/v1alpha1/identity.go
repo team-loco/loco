@@ -55,3 +55,6 @@ func revisionOf(values map[string]string, key string) (int64, bool) {
 func PlacementEnvSecretName(spec *PlacementSpec, revision int64) string {
 	return PlacementName(spec.ResourceID) + "-env-r" + strconv.FormatInt(revision, 10)
 }
+
+// StagedEnvSecretName addresses the agent's copy of a placement's current values.
+func StagedEnvSecretName(placementID string) string { return "env-" + placementID }

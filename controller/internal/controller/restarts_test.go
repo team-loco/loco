@@ -371,13 +371,13 @@ func TestLivenessKillEventMakesTheRestartAHealthCheck(t *testing.T) {
 		Note:      "Container app failed liveness probe, will be restarted",
 		Regarding: corev1.ObjectReference{Kind: podKind, Name: pod.Name, Namespace: pod.Namespace, UID: pod.UID},
 	}
-	if got := r.applicationForPodEvent(context.Background(), kill); len(got) != 1 {
+	if got := r.placementForPodEvent(context.Background(), kill); len(got) != 1 {
 		t.Fatalf("kill event requests = %v", got)
 	}
 	stopping := kill.DeepCopy()
 	stopping.Note = "Stopping container app"
 	stopping.EventTime = metav1.NewMicroTime(now)
-	if got := r.applicationForPodEvent(context.Background(), stopping); len(got) != 0 {
+	if got := r.placementForPodEvent(context.Background(), stopping); len(got) != 0 {
 		t.Fatalf("a deletion's Killing event was recorded: %v", got)
 	}
 	if _, err := r.observeReplicas(context.Background(), app, dep, now); err != nil {

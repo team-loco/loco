@@ -109,7 +109,7 @@ func TestRuntimePodRoutesToPlacement(t *testing.T) {
 		testDrainSeconds,
 	)
 	pod := &corev1.Pod{Namespace: application.Namespace, Labels: deployment.Spec.Template.Labels}
-	requests := applicationForObject(t.Context(), pod)
+	requests := placementForObject(t.Context(), pod)
 	if len(requests) != 1 || requests[0].Name != application.Name || requests[0].Namespace != application.Namespace {
 		t.Fatalf("pod watch requests = %v", requests)
 	}

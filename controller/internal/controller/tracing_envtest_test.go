@@ -41,18 +41,19 @@ var _ = Describe("Placement reconcile tracing", func() {
 		Expect(ensureTestNamespace(ctx, k8sClient, app)).To(Succeed())
 		Expect(k8sClient.Create(ctx, app)).To(Succeed())
 		staged := &corev1.Secret{
-			Name: "env-traced", Namespace: app.Namespace,
+			Name: "env-traced", Namespace: testNamespace,
 			Labels: map[string]string{
 				locov1alpha1.KeyPlacementID:       "p-other",
 				locov1alpha1.KeyPlacementRevision: "1",
 			},
 		}
 		r := &PlacementReconciler{
-			Client:    tracedClient,
-			APIReader: tracedClient,
-			Scheme:    k8sClient.Scheme(),
-			Telemetry: testTelemetry(),
-			Gateway:   testGateway,
+			Client:        tracedClient,
+			APIReader:     tracedClient,
+			Scheme:        k8sClient.Scheme(),
+			Telemetry:     testTelemetry(),
+			Gateway:       testGateway,
+			LocoNamespace: testNamespace,
 		}
 		req := reconcile.Request{NamespacedName: client.ObjectKeyFromObject(app)}
 		DeferCleanup(func() {

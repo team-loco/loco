@@ -20,20 +20,22 @@ import (
 const testEnvSecretKey = "TOKEN"
 
 var _ = Describe("Placement ownership", func() {
-	It("owns its workloads and references the agent's environment Secret", func() {
+	It("owns its workloads and copies the agent's staged Secret", func() {
 		app := isolationTestPlacement("ownership", "ownership")
 		app.Spec.PlacementID = "placement-identity"
 		app.Annotations = map[string]string{loco.KeyPlacementRevision: "1"}
 		app.Spec.ServiceSpec.Routing = testRouting()
 		app.Spec.ServiceSpec.Resources.Scalers = loco.ScalersSpec{Enabled: true, CPUTarget: 70}
 		name := loco.PlacementEnvSecretName(&app.Spec, 1)
-		app.Spec.ServiceSpec.Deployment.EnvSecretRef = &loco.EnvSecretRef{Name: name, Revision: 1}
+		app.Spec.ServiceSpec.Deployment.EnvSecretRef = &loco.EnvSecretRef{
+			Name:     loco.StagedEnvSecretName(app.Spec.PlacementID),
+			Revision: 1,
+		}
 		Expect(ensureTestNamespace(ctx, k8sClient, app)).To(Succeed())
 		Expect(k8sClient.Create(ctx, app)).To(Succeed())
-		secret := &corev1.Secret{Name: name, Namespace: app.Namespace,
-			OwnerReferences: testOwnerReferences(app),
-			Labels:          map[string]string{loco.KeyPlacementRevision: "1"},
-			Data:            map[string][]byte{testEnvSecretKey: []byte("synthetic")},
+		secret := &corev1.Secret{Name: loco.StagedEnvSecretName(app.Spec.PlacementID), Namespace: testNamespace,
+			Labels: map[string]string{loco.KeyPlacementID: app.Spec.PlacementID, loco.KeyPlacementRevision: "1"},
+			Data:   map[string][]byte{testEnvSecretKey: []byte("synthetic")},
 		}
 		Expect(k8sClient.Create(ctx, secret)).To(Succeed())
 		version := secret.ResourceVersion
@@ -61,30 +63,25 @@ var _ = Describe("Placement ownership", func() {
 		Expect(secret.ResourceVersion).To(Equal(version))
 		dep := &appsv1.Deployment{}
 		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(app), dep)).To(Succeed())
-		Expect(dep.Spec.Template.Spec.Containers[0].EnvFrom[0].SecretRef.Name).To(Equal(secret.Name))
+		Expect(dep.Spec.Template.Spec.Containers[0].EnvFrom[0].SecretRef.Name).To(Equal(name))
 		Expect(k8sClient.Delete(ctx, app)).To(Succeed())
 		_, err = r.Reconcile(ctx, req)
 		Expect(err).NotTo(HaveOccurred())
 		Expect(apierrors.IsNotFound(k8sClient.Get(ctx, req.NamespacedName, app))).To(BeTrue())
 		// Envtest has no garbage collector; e2e verifies the owned children are removed.
 	})
-	It("retains Secret revisions referenced during a service rollout", func() {
+
+	It("retains copied Secret revisions referenced during a service rollout", func() {
 		app := isolationTestPlacement("secret-rollout", "secret-rollout")
 		app.Annotations = map[string]string{loco.KeyPlacementRevision: "1"}
 		app.Spec.PlacementID = "secret-rollout"
-		oldName := loco.PlacementEnvSecretName(&app.Spec, 1)
-		app.Spec.Container().EnvSecretRef = &loco.EnvSecretRef{Name: oldName, Revision: 1}
+		source := &corev1.Secret{Name: loco.StagedEnvSecretName(app.Spec.PlacementID), Namespace: testNamespace,
+			Labels: map[string]string{loco.KeyPlacementID: app.Spec.PlacementID, loco.KeyPlacementRevision: "1"},
+			Data:   map[string][]byte{testEnvSecretKey: []byte("old")}}
+		app.Spec.Container().EnvSecretRef = &loco.EnvSecretRef{Name: source.Name, Revision: 1}
 		Expect(ensureTestNamespace(ctx, k8sClient, app)).To(Succeed())
 		Expect(k8sClient.Create(ctx, app)).To(Succeed())
-		secret := &corev1.Secret{
-			Name:            oldName,
-			Namespace:       app.Namespace,
-			OwnerReferences: testOwnerReferences(app),
-			Labels:          managedLabels(app),
-			Data:            map[string][]byte{testEnvSecretKey: []byte("old")},
-		}
-		secret.Labels[loco.KeyPlacementRevision] = "1"
-		Expect(k8sClient.Create(ctx, secret)).To(Succeed())
+		Expect(k8sClient.Create(ctx, source)).To(Succeed())
 		r := &PlacementReconciler{
 			Client:        k8sClient,
 			APIReader:     k8sClient,
@@ -101,7 +98,6 @@ var _ = Describe("Placement ownership", func() {
 			Name:      app.Name + "-old",
 			Namespace: app.Namespace,
 			Labels:    dep.Spec.Template.Labels,
-
 			Spec: appsv1.ReplicaSetSpec{
 				Replicas: new(int32(1)),
 				Selector: dep.Spec.Selector,
@@ -113,34 +109,36 @@ var _ = Describe("Placement ownership", func() {
 			Name:      app.Name + "-old",
 			Namespace: app.Namespace,
 			Labels:    dep.Spec.Template.Labels,
-
-			Spec: dep.Spec.Template.Spec,
+			Spec:      dep.Spec.Template.Spec,
 		}
 		Expect(k8sClient.Create(ctx, pod)).To(Succeed())
+		source.Labels[loco.KeyPlacementRevision] = "2"
+		source.Data[testEnvSecretKey] = []byte("new")
+		Expect(k8sClient.Update(ctx, source)).To(Succeed())
 		Expect(k8sClient.Get(ctx, req.NamespacedName, app)).To(Succeed())
 		app.Annotations[loco.KeyPlacementRevision] = "2"
-		newName := loco.PlacementEnvSecretName(&app.Spec, 2)
-		app.Spec.Container().EnvSecretRef = &loco.EnvSecretRef{Name: newName, Revision: 2}
-		updated := secret.DeepCopy()
-		updated.Name, updated.ResourceVersion, updated.UID = newName, "", ""
-		updated.Labels[loco.KeyPlacementRevision] = "2"
-		updated.Data[testEnvSecretKey] = []byte("new")
-		Expect(k8sClient.Create(ctx, updated)).To(Succeed())
+		app.Spec.Container().EnvSecretRef.Revision = 2
 		Expect(k8sClient.Update(ctx, app)).To(Succeed())
 		_, err = r.Reconcile(ctx, req)
 		Expect(err).NotTo(HaveOccurred())
+		newName := loco.PlacementEnvSecretName(&app.Spec, 2)
 		Expect(k8sClient.Get(ctx, req.NamespacedName, dep)).To(Succeed())
 		Expect(dep.Spec.Template.Spec.Containers[0].EnvFrom[0].SecretRef.Name).To(Equal(newName))
-		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(secret), secret)).To(Succeed())
-		Expect(string(secret.Data[testEnvSecretKey])).To(Equal("old"))
+		old := &corev1.Secret{}
+		oldKey := client.ObjectKey{Namespace: app.Namespace, Name: loco.PlacementEnvSecretName(&app.Spec, 1)}
+		Expect(k8sClient.Get(ctx, oldKey, old)).To(Succeed())
+		Expect(string(old.Data[testEnvSecretKey])).To(Equal("old"))
 		Expect(k8sClient.Delete(ctx, set)).To(Succeed())
 		Expect(r.pruneServiceEnvSecrets(ctx, app)).To(Succeed())
-		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(secret), secret)).To(Succeed())
+		Expect(k8sClient.Get(ctx, oldKey, old)).To(Succeed())
 		Expect(k8sClient.Delete(ctx, pod, client.GracePeriodSeconds(0))).To(Succeed())
 		Expect(r.pruneServiceEnvSecrets(ctx, app)).To(Succeed())
-		Expect(apierrors.IsNotFound(k8sClient.Get(ctx, client.ObjectKeyFromObject(secret), secret))).To(BeTrue())
-		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(updated), updated)).To(Succeed())
-		Expect(string(updated.Data[testEnvSecretKey])).To(Equal("new"))
+		Expect(apierrors.IsNotFound(k8sClient.Get(ctx, oldKey, old))).To(BeTrue())
+		current := &corev1.Secret{}
+		Expect(k8sClient.Get(ctx, client.ObjectKey{Namespace: app.Namespace, Name: newName}, current)).To(Succeed())
+		Expect(string(current.Data[testEnvSecretKey])).To(Equal("new"))
+		Expect(metav1.IsControlledBy(current, app)).To(BeTrue())
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(source), source)).To(Succeed())
+		Expect(source.OwnerReferences).To(BeEmpty())
 	})
-
 })

@@ -57,12 +57,7 @@ func newKubeApplier(t *testing.T) *kubeApplier {
 			},
 		}).
 		Build()
-	k.Applier = applier.NewWithClient(
-		k.kube,
-		testNamespacePrefix,
-		nil,
-		applier.NamespaceAccess{Namespace: "loco-system", ServiceAccount: "agent", SecretRole: "agent-env-secrets"},
-	)
+	k.Applier = applier.NewWithClient(k.kube, "loco-system", testNamespacePrefix, nil)
 	return k
 }
 
@@ -210,7 +205,7 @@ func TestTransientErrorsAreRetriedAndReportedOnce(t *testing.T) {
 	resource := schema.GroupResource{Group: testGroup, Resource: testResource}
 	timeout := apierrors.NewServerTimeout(resource, "patch", 1)
 	ka := newKubeApplier(t)
-	ka.errs = []error{timeout, timeout}
+	ka.errs = []error{timeout, applier.ErrPlacementDeleting}
 	r := newReports()
 	rec := New(ka.Applier, r.report, testConfig(1))
 	rec.Submit(work(t, 1))
