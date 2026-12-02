@@ -16,41 +16,55 @@ export interface SpanTipPayload {
 
 const handle = createTooltipHandle<SpanTipPayload>();
 
+const tipClass = "[[role=presentation]:has(>&)]:pointer-events-none max-w-80 flex-col items-stretch gap-2";
+
+function SpanTipEntries({ entries }: { entries: SpanTipEntry[] }) {
+	return entries.map((entry, i) => (
+		<div key={i} className="flex min-w-0 flex-col gap-0.5">
+			<span className="line-clamp-2 text-[12.5px] leading-snug font-medium [overflow-wrap:anywhere]">
+				{entry.title}
+			</span>
+			<span className="flex min-w-0 items-center gap-1.5 text-[11px] text-fg3 tabular-nums">
+				{entry.color !== undefined && (
+					<i
+						data-slot="span-tip-dot"
+						className="size-[7px] shrink-0 rounded-full"
+						style={{ background: entry.color }}
+					/>
+				)}
+				<span className="min-w-0 [overflow-wrap:anywhere]">{entry.meta}</span>
+			</span>
+			{entry.error !== undefined && (
+				<span data-slot="span-tip-error" className="text-[11px] text-bad-fg [overflow-wrap:anywhere]">
+					{entry.error}
+				</span>
+			)}
+		</div>
+	));
+}
+
 export function SpanTip() {
 	// Base UI's role="presentation" positioner wraps the popup.
 	return (
 		<Tooltip handle={handle}>
 			{({ payload }) =>
 				payload === undefined ? null : (
-					<TooltipContent
-						role="tooltip"
-						className="[[role=presentation]:has(>&)]:pointer-events-none max-w-80 flex-col items-stretch gap-2"
-					>
-						{payload.entries.map((entry, i) => (
-							<div key={i} className="flex min-w-0 flex-col gap-0.5">
-								<span className="line-clamp-2 text-[12.5px] leading-snug font-medium [overflow-wrap:anywhere]">
-									{entry.title}
-								</span>
-								<span className="flex min-w-0 items-center gap-1.5 text-[11px] text-fg3 tabular-nums">
-									{entry.color !== undefined && (
-										<i
-											data-slot="span-tip-dot"
-											className="size-[7px] shrink-0 rounded-full"
-											style={{ background: entry.color }}
-										/>
-									)}
-									<span className="min-w-0 [overflow-wrap:anywhere]">{entry.meta}</span>
-								</span>
-								{entry.error !== undefined && (
-									<span data-slot="span-tip-error" className="text-[11px] text-bad-fg [overflow-wrap:anywhere]">
-										{entry.error}
-									</span>
-								)}
-							</div>
-						))}
+					<TooltipContent role="tooltip" className={tipClass}>
+						<SpanTipEntries entries={payload.entries} />
 					</TooltipContent>
 				)
 			}
+		</Tooltip>
+	);
+}
+
+/** One tooltip for a container of many elements: the caller opens it for the hovered or focused element. */
+export function AnchoredSpanTip({ anchor, entries }: { anchor: HTMLElement | null; entries: SpanTipEntry[] }) {
+	return (
+		<Tooltip open={anchor !== null}>
+			<TooltipContent role="tooltip" anchor={anchor} className={tipClass}>
+				<SpanTipEntries entries={entries} />
+			</TooltipContent>
 		</Tooltip>
 	);
 }

@@ -147,6 +147,13 @@ test("concurrent spans remain individually clickable and resource time is not do
 	await expect.element(page.getByRole("tooltip")).toMatchTextContent("lookup");
 	await expect.element(page.getByRole("tooltip")).toMatchTextContent("self ");
 	await expect.element(page.getByRole("tooltip")).not.toMatchTextContent("Double-click");
+	await userEvent.pointer({ coords: { x: 0, y: 0 } });
+	await expect.element(page.getByRole("tooltip")).not.toBeInTheDocument();
+	flame()
+		.getByRole("button", { name: /^product-catalog lookup,/ })
+		.element()
+		.focus();
+	await expect.element(page.getByRole("tooltip")).toMatchTextContent("lookup");
 	const lookup = flame()
 		.getByRole("button", { name: /^product-catalog lookup,/ })
 		.element()
