@@ -44,6 +44,7 @@ func TestJobApplicationValidate(t *testing.T) {
 		"memory over limit":     func(s *PlacementSpec) { s.JobSpec.Resources.Memory = "64Gi" },
 		"bad schedule":          func(s *PlacementSpec) { s.JobSpec.Schedule = "every night" },
 		"bad time zone":         func(s *PlacementSpec) { s.JobSpec.TimeZone = "Berlin" },
+		"manual bad time zone":  func(s *PlacementSpec) { s.JobSpec.Schedule = ""; s.JobSpec.TimeZone = "Berlin" },
 		"zero timeout":          func(s *PlacementSpec) { s.JobSpec.TimeoutSeconds = 0 },
 		"timeout over a day":    func(s *PlacementSpec) { s.JobSpec.TimeoutSeconds = MaxJobTimeoutSeconds + 1 },
 		"negative retries":      func(s *PlacementSpec) { s.JobSpec.Retries = -1 },

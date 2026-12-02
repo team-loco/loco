@@ -142,6 +142,9 @@ func (spec *JobSpec) Validate() error {
 	if err := spec.Resources.Validate(); err != nil {
 		return fmt.Errorf("invalid resources: %w", err)
 	}
+	if err := validateScheduleTimeZone(spec.TimeZone); err != nil {
+		return err
+	}
 	if spec.Schedule != "" {
 		if _, err := ParseCronSchedule(spec.Schedule, spec.TimeZone); err != nil {
 			return err

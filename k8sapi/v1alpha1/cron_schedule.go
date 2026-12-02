@@ -49,11 +49,8 @@ func ParseCronSchedule(schedule, timeZone string) (CronSchedule, error) {
 	if timeZone == "" {
 		timeZone = "UTC"
 	}
-	if timeZone == "Local" {
-		return CronSchedule{}, errScheduleLocalZone
-	}
-	if _, err := time.LoadLocation(timeZone); err != nil {
-		return CronSchedule{}, fmt.Errorf("timeZone %q is not an IANA time zone", timeZone)
+	if err := validateScheduleTimeZone(timeZone); err != nil {
+		return CronSchedule{}, err
 	}
 	parsed, err := cronParser.Parse("CRON_TZ=" + timeZone + " " + expression)
 	if err != nil {
@@ -70,11 +67,24 @@ func ParseCronSchedule(schedule, timeZone string) (CronSchedule, error) {
 	return result, nil
 }
 
+func validateScheduleTimeZone(timeZone string) error {
+	if timeZone == "" {
+		return nil
+	}
+	if timeZone == "Local" {
+		return errScheduleLocalZone
+	}
+	if _, err := time.LoadLocation(timeZone); err != nil {
+		return fmt.Errorf("timeZone %q is not an IANA time zone", timeZone)
+	}
+	return nil
+}
+
 // ValidateCronSchedule parses a schedule and checks its ticks in the year from its next tick are at
 // least minInterval apart.
 func ValidateCronSchedule(schedule, timeZone string, minInterval time.Duration, now time.Time) error {
 	if schedule == "" {
-		return nil
+		return validateScheduleTimeZone(timeZone)
 	}
 	parsed, err := ParseCronSchedule(schedule, timeZone)
 	if err != nil {

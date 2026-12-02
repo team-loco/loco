@@ -139,7 +139,7 @@ func TestJobScheduleBelowTheMinimumIntervalIsRefused(t *testing.T) {
 	const everyTwoMinutes = "*/2 * * * *"
 	spec := &deploymentv1.JobDeploymentSpec{
 		Build:    &deploymentv1.BuildSource{Type: buildSourceTypeImage, Image: testPublicImage},
-		Schedule: everyTwoMinutes,
+		Schedule: new(everyTwoMinutes),
 	}
 	_, err := deployRequest(t, f.deployFixture, &deploymentv1.CreateDeploymentRequest{
 		ResourceId: f.resourceID.String(), EnvironmentId: f.envID.String(),

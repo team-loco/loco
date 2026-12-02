@@ -69,6 +69,10 @@ func MergeJobDeploymentSpec(
 	if request.Retries != nil {
 		retries = request.GetRetries()
 	}
+	schedule := config.GetSchedule()
+	if request.Schedule != nil {
+		schedule = request.GetSchedule()
+	}
 	merged := &deploymentv1.JobDeploymentSpec{
 		Build:          request.GetBuild(),
 		Env:            request.GetEnv(),
@@ -77,7 +81,7 @@ func MergeJobDeploymentSpec(
 		Platform:       servicedefaults.FirstSet(request.GetPlatform(), string(defaults.TargetPlatform)),
 		Observability:  observabilityconfig.Resolve(config.GetObservability(), request.GetObservability()).Proto(),
 		Regions:        targets,
-		Schedule:       servicedefaults.FirstSet(request.GetSchedule(), config.GetSchedule()),
+		Schedule:       &schedule,
 		TimeZone:       servicedefaults.FirstSet(request.GetTimeZone(), config.GetTimeZone(), JobTimeZoneUTC),
 		TimeoutSeconds: &timeout,
 		Retries:        &retries,

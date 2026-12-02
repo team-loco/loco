@@ -75,13 +75,20 @@ func TestJobSettingsEditSurvivesAnImageOnlyDeploy(t *testing.T) {
 
 func TestJobDeployWritesItsScheduleIntoTheSettings(t *testing.T) {
 	t.Parallel()
-	f := newJobFixture(t, testJobSchedule)
-	f.deployJob(t, &deploymentv1.JobDeploymentSpec{
-		Build:    &deploymentv1.BuildSource{Type: buildSourceTypeImage, Image: testPublicImage},
-		Schedule: testNightlySchedule,
-	})
-	if spec, _ := f.settings(t); spec.GetSchedule() != testNightlySchedule {
-		t.Fatalf("stored schedule after a deploy = %q, want %q", spec.GetSchedule(), testNightlySchedule)
+	for _, schedule := range []string{testNightlySchedule, ""} {
+		t.Run(schedule, func(t *testing.T) {
+			f := newJobFixture(t, testJobSchedule)
+			f.deployJob(t, &deploymentv1.JobDeploymentSpec{
+				Build:    &deploymentv1.BuildSource{Type: buildSourceTypeImage, Image: testPublicImage},
+				Schedule: &schedule,
+			})
+			if spec, _ := f.settings(t); spec.GetSchedule() != schedule {
+				t.Fatalf("stored schedule after a deploy = %q, want %q", spec.GetSchedule(), schedule)
+			}
+			if got := f.jobSpec(t).Schedule; got != schedule {
+				t.Fatalf("placed schedule after a deploy = %q, want %q", got, schedule)
+			}
+		})
 	}
 }
 
@@ -161,6 +168,12 @@ func TestManualJobRunNowAndScheduleChanges(t *testing.T) {
 	if spec := f.jobSpec(t); spec.Schedule != "" {
 		t.Fatalf("manual schedule = %q", spec.Schedule)
 	}
+	spec, revision := f.settings(t)
+	spec.TimeZone = "Not/AZone"
+	_, err := f.resources.UpdateResource(f.ctx, &resourcev1.UpdateResourceRequest{
+		ResourceId: f.resourceID.String(), EnvironmentId: f.envID.String(), Revision: revision, Job: spec,
+	})
+	wantCode(t, err, connect.CodeInvalidArgument)
 	var count int
 	if err := f.pool.QueryRow(f.ctx, "SELECT count(*) FROM job_runs WHERE resource_id=$1", f.resourceID).
 		Scan(&count); err != nil {

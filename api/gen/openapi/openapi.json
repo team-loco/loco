@@ -14722,10 +14722,13 @@
             "description": "The CPU and memory of a run in each region, keyed by region name; a job has no replicas\n or autoscaling. Each region runs the schedule on its own, so a job in two regions runs twice\n per scheduled time. In a request, an entry overrides the environment's region target; the\n stored snapshot carries every target region filled in."
           },
           "schedule": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "title": "schedule",
             "maxLength": 128,
-            "description": "A five-field cron expression or a macro such as @hourly; empty in a request uses the\n environment's schedule."
+            "description": "A five-field cron expression or a macro such as @hourly; omit to use the environment's\n schedule, or set empty to run only on request."
           },
           "timeZone": {
             "type": "string",

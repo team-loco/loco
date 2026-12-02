@@ -879,9 +879,9 @@ type JobDeploymentSpec struct {
 	// per scheduled time. In a request, an entry overrides the environment's region target; the
 	// stored snapshot carries every target region filled in.
 	Regions map[string]*RegionDeploymentTarget `protobuf:"bytes,7,rep,name=regions,proto3" json:"regions,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	// A five-field cron expression or a macro such as @hourly; empty in a request uses the
-	// environment's schedule.
-	Schedule string `protobuf:"bytes,8,opt,name=schedule,proto3" json:"schedule,omitempty"`
+	// A five-field cron expression or a macro such as @hourly; omit to use the environment's
+	// schedule, or set empty to run only on request.
+	Schedule *string `protobuf:"bytes,8,opt,name=schedule,proto3,oneof" json:"schedule,omitempty"`
 	// The IANA time zone the schedule is read in; empty in a request uses the environment's, and
 	// the stored snapshot carries UTC when neither sets one.
 	TimeZone string `protobuf:"bytes,9,opt,name=time_zone,json=timeZone,proto3" json:"time_zone,omitempty"`
@@ -973,8 +973,8 @@ func (x *JobDeploymentSpec) GetRegions() map[string]*RegionDeploymentTarget {
 }
 
 func (x *JobDeploymentSpec) GetSchedule() string {
-	if x != nil {
-		return x.Schedule
+	if x != nil && x.Schedule != nil {
+		return *x.Schedule
 	}
 	return ""
 }
@@ -3481,7 +3481,7 @@ const file_loco_deployment_v1_deployment_proto_rawDesc = "" +
 	"\x0eServiceRouting\x12\x1f\n" +
 	"\vpath_prefix\x18\x01 \x01(\tR\n" +
 	"pathPrefix\x12!\n" +
-	"\fidle_timeout\x18\x02 \x01(\x05R\vidleTimeout\"\x86\x06\n" +
+	"\fidle_timeout\x18\x02 \x01(\x05R\vidleTimeout\"\x98\x06\n" +
 	"\x11JobDeploymentSpec\x12=\n" +
 	"\x05build\x18\x01 \x01(\v2\x1f.loco.deployment.v1.BuildSourceB\x06\xbaH\x03\xc8\x01\x01R\x05build\x12@\n" +
 	"\x03env\x18\x02 \x03(\v2..loco.deployment.v1.JobDeploymentSpec.EnvEntryR\x03env\x12(\n" +
@@ -3489,18 +3489,19 @@ const file_loco_deployment_v1_deployment_proto_rawDesc = "" +
 	"\x04args\x18\x04 \x03(\tB\b\xbaH\x05\x92\x01\x02\x10dR\x04args\x12\x1a\n" +
 	"\bplatform\x18\x05 \x01(\tR\bplatform\x12M\n" +
 	"\robservability\x18\x06 \x01(\v2'.loco.deployment.v1.ObservabilityConfigR\robservability\x12L\n" +
-	"\aregions\x18\a \x03(\v22.loco.deployment.v1.JobDeploymentSpec.RegionsEntryR\aregions\x12$\n" +
-	"\bschedule\x18\b \x01(\tB\b\xbaH\x05r\x03\x18\x80\x01R\bschedule\x12$\n" +
+	"\aregions\x18\a \x03(\v22.loco.deployment.v1.JobDeploymentSpec.RegionsEntryR\aregions\x12)\n" +
+	"\bschedule\x18\b \x01(\tB\b\xbaH\x05r\x03\x18\x80\x01H\x00R\bschedule\x88\x01\x01\x12$\n" +
 	"\ttime_zone\x18\t \x01(\tB\a\xbaH\x04r\x02\x18@R\btimeZone\x129\n" +
 	"\x0ftimeout_seconds\x18\n" +
-	" \x01(\x05B\v\xbaH\b\x1a\x06\x18\x80\xa3\x05(\x01H\x00R\x0etimeoutSeconds\x88\x01\x01\x12(\n" +
-	"\aretries\x18\v \x01(\x05B\t\xbaH\x06\x1a\x04\x18\x05(\x00H\x01R\aretries\x88\x01\x01\x1a6\n" +
+	" \x01(\x05B\v\xbaH\b\x1a\x06\x18\x80\xa3\x05(\x01H\x01R\x0etimeoutSeconds\x88\x01\x01\x12(\n" +
+	"\aretries\x18\v \x01(\x05B\t\xbaH\x06\x1a\x04\x18\x05(\x00H\x02R\aretries\x88\x01\x01\x1a6\n" +
 	"\bEnvEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\x1af\n" +
 	"\fRegionsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12@\n" +
-	"\x05value\x18\x02 \x01(\v2*.loco.deployment.v1.RegionDeploymentTargetR\x05value:\x028\x01B\x12\n" +
+	"\x05value\x18\x02 \x01(\v2*.loco.deployment.v1.RegionDeploymentTargetR\x05value:\x028\x01B\v\n" +
+	"\t_scheduleB\x12\n" +
 	"\x10_timeout_secondsB\n" +
 	"\n" +
 	"\b_retries\"\x9a\x01\n" +

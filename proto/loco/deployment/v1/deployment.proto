@@ -214,9 +214,9 @@ message JobDeploymentSpec {
   // per scheduled time. In a request, an entry overrides the environment's region target; the
   // stored snapshot carries every target region filled in.
   map<string, RegionDeploymentTarget> regions = 7;
-  // A five-field cron expression or a macro such as @hourly; empty in a request uses the
-  // environment's schedule.
-  string schedule = 8 [(buf.validate.field).string.max_len = 128];
+  // A five-field cron expression or a macro such as @hourly; omit to use the environment's
+  // schedule, or set empty to run only on request.
+  optional string schedule = 8 [(buf.validate.field).string.max_len = 128];
   // The IANA time zone the schedule is read in; empty in a request uses the environment's, and
   // the stored snapshot carries UTC when neither sets one.
   string time_zone = 9 [(buf.validate.field).string.max_len = 64];
