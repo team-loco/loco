@@ -158,3 +158,39 @@ test("off-step CPU targets stay unchanged and mixed regional scaling explains it
 		.toBeVisible();
 	await expect.element(section().getByRole("switch")).toHaveLength(1);
 });
+
+const sampling = () => page.getByRole("textbox", { name: "Trace sampling", exact: true });
+
+test("trace sampling saves with the deployment, rejects out-of-range input and reverts", async () => {
+	const fixture = settingsFixture();
+	fixture.api.on(DeploymentService, { createDeployment: () => ({ deploymentId: "saved" }) });
+	await renderResource(fixture);
+	await expect.element(sampling()).toHaveValue("100");
+	await sampling().fill("101");
+	const observability = page.getByRole("region", { name: "Observability", exact: true });
+	await expect.element(observability).toMatchTextContent("A whole number from 0 to 100");
+	await expect.element(sampling()).toBeInvalid();
+	await save().click();
+	expect(fixture.api.requests(DeploymentService, "createDeployment")).toHaveLength(0);
+	await sampling().fill("25");
+	await expect.element(observability).not.toMatchTextContent("A whole number from 0 to 100");
+	await expect.element(page.getByText("1 unsaved change", { exact: true })).toBeVisible();
+	await sampling().fill("100");
+	await expect.element(discard()).not.toBeInTheDocument();
+	await sampling().fill("25");
+	await save().click();
+	await expect.element(discard()).not.toBeInTheDocument();
+	const [request] = fixture.api.requests(DeploymentService, "createDeployment");
+	expect(request?.spec?.spec).toMatchObject({
+		case: "service",
+		value: { observability: { injectOtel: true, traceSampling: 25 } },
+	});
+});
+
+test("trace sampling is read-only for a resource managed by loco.yaml", async () => {
+	const fixture = settingsFixture();
+	fixture.state.resource.partial = "app";
+	await renderResource(fixture);
+	await expect.element(page.getByRole("switch", { name: "Configure SDK environment", exact: true })).toBeDisabled();
+	await expect.element(sampling()).toBeDisabled();
+});

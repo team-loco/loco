@@ -84,13 +84,19 @@ function failurePolicySettings(
 	};
 }
 
-export type ObservabilitySettings = Required<Pick<ObservabilityConfig, "injectOtel">>;
+/** `traceSampling` is the percent of new traces kept, as typed. */
+export interface ObservabilitySettings {
+	injectOtel: boolean;
+	traceSampling: string;
+}
+
+const DEFAULT_TRACE_SAMPLING = 100;
 
 function observabilitySettings(config: ObservabilityConfig | undefined): ObservabilitySettings {
 	if (config?.injectOtel === undefined) {
 		throw new Error("The API returned incomplete observability settings");
 	}
-	return { injectOtel: config.injectOtel };
+	return { injectOtel: config.injectOtel, traceSampling: (config.traceSampling ?? DEFAULT_TRACE_SAMPLING).toString() };
 }
 
 /**
@@ -309,6 +315,7 @@ export function changeNames(draft: SettingsDraft, base: Baseline): string[] {
 	if (next.isPublic !== base.isPublic) names.push(next.isPublic ? "Public access" : "Internal only");
 	names.push(...failurePolicyChanges(next, base));
 	if (next.observability.injectOtel !== base.observability.injectOtel) names.push("Configure SDK environment");
+	if (differs(next.observability.traceSampling, base.observability.traceSampling)) names.push("Trace sampling");
 	return names;
 }
 
@@ -353,7 +360,9 @@ export function effectiveDraft(draft: SettingsDraft, base: Baseline): SettingsDr
 		maxRestarts: !differs(next.maxRestarts, base.maxRestarts),
 		deployTimeout: !differs(next.deployTimeout, base.deployTimeout),
 		isPublic: next.isPublic === base.isPublic,
-		observability: next.observability.injectOtel === base.observability.injectOtel,
+		observability:
+			next.observability.injectOtel === base.observability.injectOtel &&
+			!differs(next.observability.traceSampling, base.observability.traceSampling),
 	};
 	return Object.fromEntries(Object.entries(draft).filter(([k]) => unchanged[k] !== true));
 }
@@ -376,7 +385,12 @@ export const LIVE_ERROR_KEYS = [
 	"health",
 	"maxRestarts",
 	"deployTimeout",
+	"observability",
 ] as const;
+
+function percent(value: string): boolean {
+	return WHOLE.test(value.trim()) && Number(value.trim()) <= 100;
+}
 
 function positive(value: string): boolean {
 	return WHOLE.test(value.trim()) && Number(value.trim()) > 0;
@@ -417,6 +431,8 @@ export function validateDraft(
 		errors.maxRestarts = "A whole number, at least 1";
 	if (draft.deployTimeout !== undefined && !positive(next.deployTimeout))
 		errors.deployTimeout = "Whole seconds, at least 1";
+	if (draft.observability !== undefined && !percent(next.observability.traceSampling))
+		errors.observability = "A whole number from 0 to 100";
 	if (!Object.values(next.regions).some(Boolean)) errors.regions = "Keep at least one region";
 	else if (regionMapChanged(draft, base) && hasDeployments)
 		errors.regions =
@@ -497,7 +513,11 @@ function applyDraft(
 		svc.build = create(BuildSourceSchema, { type: IMAGE_BUILD, image: want.image.trim() });
 	}
 	if (draft.port !== undefined) svc.port = Number(want.port.trim());
-	if (draft.observability !== undefined) svc.observability = create(ObservabilityConfigSchema, want.observability);
+	if (draft.observability !== undefined)
+		svc.observability = create(ObservabilityConfigSchema, {
+			injectOtel: want.observability.injectOtel,
+			traceSampling: Number(want.observability.traceSampling.trim()),
+		});
 	// A deployment without a port runs no health check.
 	if (draft.health !== undefined && svc.port !== undefined)
 		svc.healthCheck = intendedHealth(draft.health, svc.healthCheck, base.healthDefaultDelay);
