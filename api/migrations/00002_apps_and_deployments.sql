@@ -910,7 +910,6 @@ FOR EACH ROW EXECUTE FUNCTION notify_deployment_placement_change();
 
 -- +goose Down
 DROP TABLE IF EXISTS registry_credentials;
-DROP TABLE IF EXISTS builds;
 DROP FUNCTION IF EXISTS deployment_placements_json;
 DROP FUNCTION IF EXISTS memory_bytes;
 DROP FUNCTION IF EXISTS cpu_millicores;
@@ -933,6 +932,7 @@ DROP TABLE IF EXISTS deployment_rollouts;
 DROP FUNCTION IF EXISTS deployment_status_from_placements;
 DROP TABLE IF EXISTS deployment_placements;
 DROP TABLE IF EXISTS deployments;
+DROP TABLE IF EXISTS builds;
 DROP FUNCTION IF EXISTS notify_deployment_placement_change;
 DROP FUNCTION IF EXISTS notify_deployment_change;
 DROP TYPE IF EXISTS deployment_trigger;
