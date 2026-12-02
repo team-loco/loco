@@ -279,8 +279,43 @@ test("retention restricts time presets and refresh moves the frozen request wind
 		.not.toEqual(first.startTime);
 });
 
+test("retry keeps the trace error and spinner in place until the request settles", async () => {
+	const { api, summaries } = traceApi();
+	const failedRetry = api.hold<Record<string, never>>();
+	const recoveredRetry = api.hold<{ summaries: typeof summaries }>();
+	let reads = 0;
+	api.on(ObservabilityService, {
+		listTraces: async () => {
+			reads += 1;
+			if (reads === 1) throw new ConnectError("Invalid request.", Code.InvalidArgument);
+			if (reads === 2) return await failedRetry.response;
+			return await recoveredRetry.response;
+		},
+	});
+	await renderTraces(api);
+	const error = page.getByRole("alert");
+	const retry = page.getByRole("button", { name: "Retry", exact: true });
+	await expect.element(error).toMatchTextContent("Couldn’t load traces");
+	await retry.click();
+	await expect.poll(() => reads).toBe(2);
+	const retrying = page.getByRole("button", { name: /Retrying$/ });
+	await expect.element(retrying).toBeDisabled();
+	await expect.element(retrying.getByRole("status", { name: "Loading" })).toBeVisible();
+	await expect.element(error).toMatchTextContent("Couldn’t load traces");
+	await expect.element(page.getByRole("region", { name: "Trace list", exact: true })).not.toBeInTheDocument();
+	failedRetry.fail(new ConnectError("Invalid request.", Code.InvalidArgument));
+	await expect.element(retry).toBeEnabled();
+	await retry.click();
+	await expect.poll(() => reads).toBe(3);
+	await expect.element(retrying).toBeDisabled();
+	recoveredRetry.release({ summaries });
+	await expect.element(traceRow()).toBeVisible();
+	await expect.element(error).not.toBeInTheDocument();
+});
+
 test("query syntax errors keep the list and overview usable", async () => {
-	const { api } = traceApi();
+	const { api, summaries } = traceApi();
+	const corrected = api.hold<{ summaries: typeof summaries }>();
 	const error = new ConnectError("unclosed (", Code.InvalidArgument);
 	error.details.push(
 		{
@@ -299,8 +334,9 @@ test("query syntax errors keep the list and overview usable", async () => {
 		},
 	);
 	api.on(ObservabilityService, {
-		listTraces: () => {
-			throw error;
+		listTraces: async (req) => {
+			if (req.query === "(((") throw error;
+			return await corrected.response;
 		},
 	});
 	await renderTraces(api, "&q=(((");
@@ -310,6 +346,12 @@ test("query syntax errors keep the list and overview usable", async () => {
 	await expect
 		.element(page.getByRole("heading", { name: "Couldn’t load traces", exact: true }))
 		.not.toBeInTheDocument();
+	await search().fill("checkout");
+	await userEvent.keyboard("{Enter}");
+	await expect.poll(() => api.requests(ObservabilityService, "listTraces").at(-1)?.query).toBe("checkout");
+	await expect.element(page.getByRole("alert")).not.toBeInTheDocument();
+	corrected.release({ summaries });
+	await expect.element(traceRow()).toBeVisible();
 });
 
 test("histogram readouts, brushing and reset change time bounds without adding a duration filter", async () => {
