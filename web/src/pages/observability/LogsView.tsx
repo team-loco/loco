@@ -126,6 +126,7 @@ export function LogsView() {
 	const { workspace } = useWorkspace(orgId, workspaceId);
 	const { size, page, log: selectedKey, cols: columns, widths, at: anchor, live } = params;
 	const [history, setHistory] = useState(createLogHistory);
+	const [hasHadLogs, setHasHadLogs] = useState(false);
 	const [focusActive, setFocusActive] = useState(anchor !== null);
 	const [windowEnd, setWindowEnd] = useState(Date.now);
 	const [freezeTs, setFreezeTs] = useState<number | null>(null);
@@ -169,6 +170,7 @@ export function LogsView() {
 	const nowMs = useObsNow(tail ? TAIL_TICK_MS : IDLE_TICK_MS);
 	if (prevKey !== queryKey) {
 		setPrevKey(queryKey);
+		setHasHadLogs(false);
 		setHistory(createLogHistory());
 		setWindowEnd(Math.max(windowEnd, nowMs));
 		setFocusActive(anchor !== null);
@@ -215,8 +217,8 @@ export function LogsView() {
 	const tailRows = frozen ? allTail.filter((r) => r.ts <= freezeTs) : allTail;
 	const held = frozen ? allTail.length - tailRows.length : 0;
 	const rows = visibleLogRows(batchRows, tailRows, playback.paused?.rows ?? null);
-	const [hasHadLogs, setHasHadLogs] = useState(false);
-	if (rows.length > 0 && !hasHadLogs) setHasHadLogs(true);
+	const currentScopeHasLogs = rows.length > 0 && !logs.isPlaceholderData;
+	if (currentScopeHasLogs && !hasHadLogs) setHasHadLogs(true);
 	// The page and selected line live in the URL so a reload or shared link reopens them.
 	const setView = (nextPage: number | "last", key: string | null) => {
 		void setParams({ page: nextPage, log: key });
@@ -482,12 +484,10 @@ export function LogsView() {
 		);
 	}
 
-	const logsEmpty = rows.length === 0 && !hasHadLogs;
-	const volumeEmpty = inRange === 0 && !volume.isFetching;
-	const emptyRange = logsEmpty && volumeEmpty;
-	const unfilteredEmpty = emptyRange && query === "";
-	const settled = !isLoading && error === null;
-	const firstRun = settled && unfilteredEmpty;
+	const seenLogs = rows.length > 0 || hasHadLogs;
+	const volumeActive = inRange > 0 || volume.isFetching;
+	const settledUnfiltered = !isLoading && error === null && query === "";
+	const firstRun = settledUnfiltered && !seenLogs && !volumeActive;
 
 	return (
 		<>

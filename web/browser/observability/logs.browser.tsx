@@ -19,18 +19,11 @@ const entries = [
 		resourceId: "res-1",
 	}),
 ];
+const bucket = { startTime: timestampFromMs(Date.now() - 60_000), level: LogLevel.INFO, count: 1n };
 function logsApi() {
 	return traceApi().api.on(ObservabilityService, {
 		queryLogs: () => ({ entries }),
-		queryLogBuckets: (req) => ({
-			buckets: [
-				{
-					startTime: { seconds: (req.endTime!.seconds / BigInt(req.intervalSeconds)) * BigInt(req.intervalSeconds) },
-					level: LogLevel.INFO,
-					count: 1n,
-				},
-			],
-		}),
+		queryLogBuckets: () => ({ buckets: [bucket] }),
 		async *tailLogs() {},
 	});
 }
@@ -65,18 +58,9 @@ test("Live/Pause keeps focus and volume while pending, suppresses duplicate star
 	let hold = false;
 	api.on(ObservabilityService, {
 		queryLogs: async () => (hold ? await held.response : { entries }),
-		queryLogBuckets: async (req) => {
+		queryLogBuckets: async () => {
 			if (hold) return await buckets.response;
-			const width = BigInt(req.intervalSeconds);
-			return {
-				buckets: [
-					{
-						startTime: { seconds: (req.endTime!.seconds / width) * width },
-						level: LogLevel.INFO,
-						count: 10005n,
-					},
-				],
-			};
+			return { buckets: [{ ...bucket, count: 10005n }] };
 		},
 	});
 	const result = await renderLogs(api, "&view=logs");
@@ -114,7 +98,7 @@ test("Live/Pause keeps focus and volume while pending, suppresses duplicate star
 	held.release({ entries: [] });
 	await expect.element(live()).toHaveAttribute("aria-pressed", "true");
 	await expect.element(live()).toHaveFocus();
-	expect(document.querySelector('[data-slot="volume-bars"]'), document.body.innerText).not.toBeNull();
+	await expect.poll(() => document.querySelector('[data-slot="volume-bars"]')).not.toBeNull();
 	await expect.element(volume).toBeVisible();
 	buckets.release({ buckets: [] });
 	await expect.poll(() => paused.queryClient.isFetching()).toBe(0);
@@ -142,4 +126,24 @@ test("a first visit with no logs or volume keeps the first-run guidance", async 
 	});
 	await renderLogs(api);
 	await expect.element(page.getByText("No logs in the past 15 minutes", { exact: true })).toBeVisible();
+});
+
+test("switching from a scope with logs to an empty time range restores first-run guidance", async () => {
+	const timestamp = timestampFromMs(Date.now() - 600_000);
+	const entry = create(LogEntrySchema, {
+		timestamp,
+		level: LogLevel.INFO,
+		body: "A log from ten minutes ago",
+		resourceId: "res-1",
+	});
+	const api = logsApi().on(ObservabilityService, {
+		queryLogs: (req) => ({ entries: req.startTime!.seconds <= timestamp.seconds ? [entry] : [] }),
+		queryLogBuckets: (req) => ({
+			buckets: req.startTime!.seconds <= timestamp.seconds ? [{ ...bucket, startTime: timestamp }] : [],
+		}),
+	});
+	const { router } = await renderLogs(api);
+	await expect.element(page.getByText(entry.body, { exact: true })).toBeVisible();
+	await router.navigate({ search: "?view=logs&live=0&range=5m" });
+	await expect.element(page.getByText("No logs in the past 5 minutes", { exact: true })).toBeVisible();
 });
