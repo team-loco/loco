@@ -14,6 +14,7 @@ import { Section } from "@/components/design/Page";
 import { Pager } from "@/components/design/Pager";
 import { ToggleGroup, ToggleGroupItem } from "@/components/design/ToggleGroup";
 import { useGetTrace } from "@/hooks/useGetTrace";
+import { useHeldError } from "@/hooks/useHeldError";
 import { useHeldWhileClosed } from "@/hooks/useHeldWhileClosed";
 import { scopeReady as canRun } from "@/hooks/observability-scope";
 import { useTokenPage } from "@/hooks/useTokenPage";
@@ -132,6 +133,7 @@ function TraceSession({
 		resetPage,
 	);
 	const browse = listed.query;
+	const error = useHeldError(listed.error, browse.isFetching);
 	const widthSeconds = bucketSeconds(bounds.to - bounds.from);
 	const overview = useTraceBuckets({
 		...filters,
@@ -228,7 +230,7 @@ function TraceSession({
 
 	const header = <ViewHeader />;
 
-	if (!loading && listed.error !== null && isUnimplemented(listed.error)) {
+	if (error !== null && isUnimplemented(error)) {
 		return (
 			<>
 				{header}
@@ -244,13 +246,13 @@ function TraceSession({
 			</>
 		);
 	}
-	const rejected = listed.error === null ? null : queryError(listed.error, query);
-	if (!loading && listed.error !== null && rejected === null) {
+	const rejected = error === null ? null : queryError(error, query);
+	if (error !== null && rejected === null) {
 		return (
 			<>
 				{header}
 				<QueryBar valueCounts={valueCounts} />
-				<ErrorState error={listed.error} what="traces" rpc={listTraces} onRetry={browse.refetch} />
+				<ErrorState error={error} what="traces" rpc={listTraces} onRetry={browse.refetch} />
 			</>
 		);
 	}
