@@ -293,7 +293,7 @@ function metricRequests(api: Awaited<ReturnType<typeof setup>>["api"], match: (n
 }
 
 test("clearing a cluster filter restores every metric group", async () => {
-	const { router } = await setup(`${metricsRoute}&q=${encodeURIComponent(`@cluster:${clusterId}`)}`);
+	const { api, router } = await setup(`${metricsRoute}&q=${encodeURIComponent(`@cluster:${clusterId}`)}`);
 	const clear = page.getByRole("button", { name: "Clear", exact: true });
 	await expect.element(clear).toBeVisible();
 	expect(new URLSearchParams(router.state.location.search).get("q")).toBe(`@cluster:${clusterId}`);
@@ -312,6 +312,7 @@ test("clearing a cluster filter restores every metric group", async () => {
 	])
 		await expect.element(page.getByRole("heading", { name, exact: true })).toBeVisible();
 	await expect.element(page.getByRole("region", { name: "Reconciles", exact: true })).toHaveLength(2);
+	for (const request of api.requests(ObservabilityService, "queryMetrics")) expectInstallation(request);
 });
 
 test("every component draws its summed memory limit dashed", async () => {
