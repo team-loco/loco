@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/team-loco/loco/api/audit"
@@ -61,10 +62,17 @@ func (s *ResourceServer) RestartResource(
 		if lockErr := lockResource(ctx, qtx, resourceID); lockErr != nil {
 			return lockErr
 		}
+		restartedAt, timeErr := qtx.GetRestartTime(ctx)
+		if timeErr != nil {
+			return fmt.Errorf("read restart time: %w", timeErr)
+		}
 		// The restart time reaches the pod template, so it rolls replicas without changing the
-		// desired spec or deployment ID.
+		// deployment ID.
 		clusters, restartErr := qtx.RestartResourcePlacements(ctx, genDb.RestartResourcePlacementsParams{
-			ResourceID: resourceID, EnvironmentID: environmentID, Region: req.GetRegion(),
+			ResourceID:    resourceID,
+			EnvironmentID: environmentID,
+			Region:        req.GetRegion(),
+			RestartTime:   placementRestartTime(restartedAt),
 		})
 		if restartErr != nil {
 			return fmt.Errorf("restart placements: %w", restartErr)
@@ -99,4 +107,8 @@ func (s *ResourceServer) RestartResource(
 		return nil, err
 	}
 	return &resourcev1.RestartResourceResponse{}, nil
+}
+
+func placementRestartTime(at time.Time) string {
+	return at.UTC().Format(time.RFC3339Nano)
 }

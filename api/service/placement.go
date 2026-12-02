@@ -6,9 +6,9 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	genDb "github.com/team-loco/loco/api/gen/db"
 	locoControllerV1 "github.com/team-loco/loco/k8sapi/v1alpha1"
 )
@@ -35,6 +35,15 @@ func placeApplication(
 	}
 	if notifyErr := notifyRemovedPlacements(ctx, qtx, params.ResourceID, removed); notifyErr != nil {
 		return notifyErr
+	}
+	previous, readErr := qtx.GetResourceEnvironmentPlacement(ctx, genDb.GetResourceEnvironmentPlacementParams{
+		ResourceID: params.ResourceID, EnvironmentID: params.EnvironmentID, ClusterID: params.ClusterID,
+	})
+	if readErr != nil && !errors.Is(readErr, pgx.ErrNoRows) {
+		return fmt.Errorf("read placement restart time: %w", readErr)
+	}
+	if previous.RestartedAt != nil {
+		params.RestartTime = placementRestartTime(*previous.RestartedAt)
 	}
 	placement, err := qtx.UpsertPlacement(ctx, params)
 	if err != nil {
@@ -155,20 +164,6 @@ func decodePlacement(placement genDb.Placement) (locoControllerV1.PlacementPaylo
 		return payload, fmt.Errorf("placement %s: %w", placement.ID, errPlacementApplicationMissing)
 	}
 	return payload, nil
-}
-
-// restartedSpec is the placement's desired spec with its last restart time, which rolls its replicas.
-func restartedSpec(placement genDb.Placement) ([]byte, error) {
-	payload, err := decodePlacement(placement)
-	if err != nil {
-		return nil, err
-	}
-	payload.AppSpec.RestartedAt = placement.RestartedAt.UTC().Format(time.RFC3339Nano)
-	spec, err := json.Marshal(payload)
-	if err != nil {
-		return nil, fmt.Errorf("encode placement %s: %w", placement.ID, err)
-	}
-	return spec, nil
 }
 
 // rewritePlacement stores a changed payload as the placement's next desired revision.

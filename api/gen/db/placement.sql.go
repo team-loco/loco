@@ -201,6 +201,17 @@ func (q *Queries) GetResourceEnvironmentPlacement(ctx context.Context, arg GetRe
 	return i, err
 }
 
+const getRestartTime = `-- name: GetRestartTime :one
+SELECT NOW()::timestamptz AS restarted_at
+`
+
+func (q *Queries) GetRestartTime(ctx context.Context) (time.Time, error) {
+	row := q.db.QueryRow(ctx, getRestartTime)
+	var restarted_at time.Time
+	err := row.Scan(&restarted_at)
+	return restarted_at, err
+}
+
 const listClusterEnvironmentsSince = `-- name: ListClusterEnvironmentsSince :many
 SELECT DISTINCT pw.workspace_id, pw.environment_id FROM placement_windows pw
 JOIN environments e ON e.id = pw.environment_id
@@ -715,14 +726,16 @@ WITH restarted AS (
     UPDATE placements
     SET desired_revision = desired_revision + 1,
         restarted_at = NOW(),
+        desired_spec = jsonb_set(desired_spec, '{app_spec,restartedAt}',
+            to_jsonb($1::text)),
         applied_error = NULL,
         retry_after = NULL,
         apply_attempts = 0,
         apply_failed = false,
         updated_at = NOW()
-    WHERE placements.resource_id = $1
-      AND placements.environment_id = $2
-      AND ($3::text = '' OR placements.region = $3)
+    WHERE placements.resource_id = $2
+      AND placements.environment_id = $3
+      AND ($4::text = '' OR placements.region = $4)
       AND NOT desired_deleted
     RETURNING cluster_id, deployment_id
 ), deploying AS (
@@ -735,6 +748,7 @@ SELECT cluster_id, deployment_id FROM restarted
 `
 
 type RestartResourcePlacementsParams struct {
+	RestartTime   string    `json:"restartTime"`
 	ResourceID    uuid.UUID `json:"resourceId"`
 	EnvironmentID uuid.UUID `json:"environmentId"`
 	Region        string    `json:"region"`
@@ -746,7 +760,12 @@ type RestartResourcePlacementsRow struct {
 }
 
 func (q *Queries) RestartResourcePlacements(ctx context.Context, arg RestartResourcePlacementsParams) ([]RestartResourcePlacementsRow, error) {
-	rows, err := q.db.Query(ctx, restartResourcePlacements, arg.ResourceID, arg.EnvironmentID, arg.Region)
+	rows, err := q.db.Query(ctx, restartResourcePlacements,
+		arg.RestartTime,
+		arg.ResourceID,
+		arg.EnvironmentID,
+		arg.Region,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -1010,7 +1029,9 @@ VALUES ($1, $2, $3, $4, $5, $6, $7)
 ON CONFLICT (resource_id, environment_id, cluster_id) DO UPDATE
 SET region = EXCLUDED.region,
     deployment_id = EXCLUDED.deployment_id,
-    desired_spec = EXCLUDED.desired_spec,
+    desired_spec = CASE WHEN placements.restarted_at IS NULL THEN EXCLUDED.desired_spec
+        ELSE jsonb_set(EXCLUDED.desired_spec, '{app_spec,restartedAt}',
+            to_jsonb($8::text)) END,
     secret_env = EXCLUDED.secret_env,
     desired_deleted = false,
     desired_revision = placements.desired_revision + 1,
@@ -1030,6 +1051,7 @@ type UpsertPlacementParams struct {
 	DesiredSpec   []byte            `json:"desiredSpec"`
 	EnvironmentID uuid.UUID         `json:"environmentId"`
 	SecretEnv     map[string]string `json:"secretEnv"`
+	RestartTime   string            `json:"restartTime"`
 }
 
 type UpsertPlacementRow struct {
@@ -1046,6 +1068,7 @@ func (q *Queries) UpsertPlacement(ctx context.Context, arg UpsertPlacementParams
 		arg.DesiredSpec,
 		arg.EnvironmentID,
 		arg.SecretEnv,
+		arg.RestartTime,
 	)
 	var i UpsertPlacementRow
 	err := row.Scan(&i.ID, &i.DesiredRevision)

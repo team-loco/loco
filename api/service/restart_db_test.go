@@ -1,7 +1,7 @@
 package service
 
 import (
-	"bytes"
+	"reflect"
 	"testing"
 	"time"
 
@@ -95,10 +95,30 @@ func TestRestartResourcePreservesSpecsAndTargetsOnlyTheRequestedPlacements(t *te
 				if restarted {
 					wantRevision++
 				}
-				if after.DesiredRevision != wantRevision || *after.DeploymentID != *before.DeploymentID ||
-					!bytes.Equal(after.DesiredSpec, before.DesiredSpec) {
-					t.Fatalf("placement %s changed spec/deployment or has revision %d, want %d",
-						before.ID, after.DesiredRevision, wantRevision)
+				beforePayload, decodeErr := decodePlacement(before)
+				if decodeErr != nil {
+					t.Fatal(decodeErr)
+				}
+				afterPayload, decodeErr := decodePlacement(after)
+				if decodeErr != nil {
+					t.Fatal(decodeErr)
+				}
+				if restarted {
+					restartTime, parseErr := time.Parse(time.RFC3339Nano, afterPayload.AppSpec.RestartedAt)
+					if parseErr != nil || !restartTime.Equal(*after.RestartedAt) {
+						t.Fatalf("stored restart time = %q (%v)", afterPayload.AppSpec.RestartedAt, parseErr)
+					}
+					afterPayload.AppSpec.RestartedAt = beforePayload.AppSpec.RestartedAt
+				}
+				if after.DesiredRevision != wantRevision {
+					t.Fatalf("placement revision = %d, want %d", after.DesiredRevision, wantRevision)
+				}
+				if *after.DeploymentID != *before.DeploymentID {
+					t.Fatalf("restart changed deployment from %v to %v", before.DeploymentID, after.DeploymentID)
+				}
+				if !reflect.DeepEqual(afterPayload, beforePayload) {
+					t.Fatalf("restart changed application beyond its restart time: before=%v after=%v",
+						beforePayload, afterPayload)
 				}
 				if (after.RestartedAt != nil) != restarted {
 					t.Fatalf("placement %s restarted at %v, restarted = %v", before.ID, after.RestartedAt, restarted)
@@ -174,6 +194,13 @@ func TestDeployAfterARestartKeepsTheRestartTime(t *testing.T) {
 	if after.RestartedAt == nil || !after.RestartedAt.Equal(*restarted.RestartedAt) {
 		t.Fatalf("restart time after the deploy = %v, want %v", after.RestartedAt, restarted.RestartedAt)
 	}
+	stored, err := decodePlacement(after)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stored.AppSpec.RestartedAt != restarted.RestartedAt.UTC().Format(time.RFC3339Nano) {
+		t.Fatalf("stored restart time = %q, want %v", stored.AppSpec.RestartedAt, restarted.RestartedAt)
+	}
 	server := NewAgentServer(f.pool, f.queries, nil, nil, newTestKeyProvider(t, "k1"), testHeartbeatInterval,
 		testAgentConfig())
 	sent := f.sendPending(t, server)
@@ -184,30 +211,72 @@ func TestDeployAfterARestartKeepsTheRestartTime(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := after.RestartedAt.UTC().Format(time.RFC3339Nano); payload.AppSpec.RestartedAt != want {
-		t.Fatalf("sent restart time = %q, want %q", payload.AppSpec.RestartedAt, want)
+	if payload.AppSpec.RestartedAt != stored.AppSpec.RestartedAt {
+		t.Fatalf("sent restart time = %q, stored %q", payload.AppSpec.RestartedAt, stored.AppSpec.RestartedAt)
 	}
 }
 
-func TestSyncRecordsAnApplyErrorForARestartedPlacementItCannotRead(t *testing.T) {
+func TestCancelAndConfigRewriteKeepTheStoredRestartTime(t *testing.T) {
 	t.Parallel()
 	f := newDeployFixture(t)
-	if _, err := createTestDeployment(t, f, sameRegionSpec); err != nil {
+	first, err := createTestDeployment(t, f, sameRegionSpec)
+	if err != nil {
 		t.Fatal(err)
 	}
-	if err := restartResource(t, f, f.envID, "", genDb.ScopeWrite); err != nil {
+	f.finishRollouts(t)
+	if err = restartResource(t, f, f.envID, "", genDb.ScopeWrite); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.pool.Exec(t.Context(), `UPDATE placements SET desired_spec = '{}' WHERE resource_id = $1`,
-		f.resourceID); err != nil {
+	restarted := f.placement(t, f.clusterID)
+	want := restarted.RestartedAt.UTC().Format(time.RFC3339Nano)
+	assertStoredAndSent := func() {
+		t.Helper()
+		payload, decodeErr := decodePlacement(f.placement(t, f.clusterID))
+		if decodeErr != nil {
+			t.Fatal(decodeErr)
+		}
+		if payload.AppSpec.RestartedAt != want {
+			t.Fatalf("stored restart time = %q, want %q", payload.AppSpec.RestartedAt, want)
+		}
+		messages := f.sendPending(t, f.agentServer())
+		if len(messages) != 1 {
+			t.Fatalf("pending messages = %d, want one Apply", len(messages))
+		}
+		sent, decodeErr := decodePlacement(genDb.Placement{DesiredSpec: messages[0].GetApply().GetApplication()})
+		if decodeErr != nil {
+			t.Fatal(decodeErr)
+		}
+		if sent.AppSpec.RestartedAt != want {
+			t.Fatalf("sent restart time = %q, want %q", sent.AppSpec.RestartedAt, want)
+		}
+	}
+	assertStoredAndSent()
+	// A stored timestamp with trailing fractional zeros must retain its canonical wire value.
+	fixed := time.Date(2026, time.January, 2, 3, 4, 5, 123450000, time.UTC)
+	want = "2026-01-02T03:04:05.12345Z"
+	if _, err = f.pool.Exec(
+		t.Context(),
+		`UPDATE placements SET restarted_at=$2,
+ desired_spec=jsonb_set(desired_spec,'{app_spec,restartedAt}',to_jsonb($3::text)) WHERE id=$1`,
+		restarted.ID, fixed, want,
+	); err != nil {
 		t.Fatal(err)
 	}
-	server := NewAgentServer(f.pool, f.queries, nil, nil, newTestKeyProvider(t, "k1"), testHeartbeatInterval,
-		testAgentConfig())
-	if sent := f.sendPending(t, server); len(sent) != 0 {
-		t.Fatalf("sent %v for a placement without an application", sent)
+	assertStoredAndSent()
+	second, err := deployService(t, f, imageService())
+	if err != nil {
+		t.Fatal(err)
 	}
-	if placement := f.placement(t, f.clusterID); placement.AppliedError == nil {
-		t.Fatal("the unreadable placement has no apply error")
+	assertStoredAndSent()
+	if err = f.cancelDeployment(t, second.GetDeploymentId()); err != nil {
+		t.Fatal(err)
 	}
+	if got := f.placement(t, f.clusterID); got.DeploymentID.String() != first.GetDeploymentId() {
+		t.Fatalf("cancel restored %v", got.DeploymentID)
+	}
+	assertStoredAndSent()
+	if err = newDomainClient(t, f).add(testDomain); err != nil {
+		t.Fatal(err)
+	}
+	assertStoredAndSent()
 }

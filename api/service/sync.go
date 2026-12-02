@@ -368,13 +368,6 @@ func (ss *syncSession) send(ctx context.Context, secrets *secretSnapshot, listed
 		envSecret = secret
 		defer zeroEnvSecretData(envSecret.GetData())
 	}
-	if placement.RestartedAt != nil && !placement.DesiredDeleted {
-		spec, err := restartedSpec(placement)
-		if err != nil {
-			return ss.reject(ctx, placement, err)
-		}
-		placement.DesiredSpec = spec
-	}
 	msg := placementMessage(placement, envSecret, listed.traceparent)
 	if err := ss.sendFn(msg); err != nil {
 		return fmt.Errorf("send placement %s: %w", placement.ID, err)
