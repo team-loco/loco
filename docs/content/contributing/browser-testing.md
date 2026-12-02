@@ -17,7 +17,7 @@ Install the pinned tools and start Docker or OrbStack:
 ```sh
 mise run setup
 uv run --frozen --project tests playwright install chromium
-mise run test:ui deployments_history_ui
+mise run test:ui deployments_flows_ui
 ```
 
 `mise run test:ui` with no arguments runs every suite in `tests/ui/`: each `*_ui.py` file drives Chromium and each `*_api.py` file calls the API alone. A new suite is one new file there; add its CI duration in seconds to `tests/ui/durations`. Suites run side by side, one per two CPUs or `--jobs N` at a time, longest first, and each suite's output prints as one block when it ends. A suite named several times runs that many times, labelled `name`, `name#2` and so on, which repeats a suite to look for a flake. `--shard i/N` runs the ith of N shards with equal expected duration. The task builds the API and production UI once. A clean checkout reuses the build of its commit from a machine-wide cache, so every checkout and agent builds a commit once; uncommitted changes build in place and never enter the cache. Each suite then starts its own API and UI processes and creates its own database on the PostgreSQL server and seeded OpenBao that every run on the machine shares; the server stops when no run uses it. The suite seeds its database, drives the page in its own browser context of the headless Chromium every run on the machine shares, and removes its resources on success or failure. The shared Chromium starts on demand through `playwright launch-server` and stops when no run uses it. The UI reads its API address from `/runtime-config.js`, as it does behind the chart, so one build serves every suite. Running a suite file directly uses the cached build of `HEAD`, building it in a temporary worktree when missing. Users and hashed session tokens are inserted only in that database because creating identities requires an external provider. Organizations, workspace membership, environments and resources use the API. Historical deployment and placement rows are inserted privately to represent 221 releases and three controller reports without running builds or clusters. Each environment uses separate fixture clusters.
@@ -27,7 +27,7 @@ mise run test:ui deployments_history_ui
 `mise run ci:evidence` runs named suites in CI for the pushed head of the current branch, waits for that run (joining one already going for the same commit and inputs) and downloads its output into `--out`. It exits non-zero when a suite fails.
 
 ```sh
-mise run ci:evidence --out /tmp/loco-suites shell_tables_ui deployments_history_ui
+mise run ci:evidence --out /tmp/loco-suites shell_tables_ui deployments_flows_ui
 ```
 
 The download holds `suites.log`, the combined suite output, and `suites/`, each suite's output directory. A draft pull request runs no CI, so this is how a draft gets its browser suites run. The [CI evidence skill](https://github.com/team-loco/loco/blob/main/.agents/skills/ci-evidence/SKILL.md) describes the workflow for agents.
@@ -36,7 +36,7 @@ To inspect a failed fixture locally, run the driver with `--keep`; it prints its
 
 ## Deployment history
 
-`tests/ui/deployments_history_ui.py` checks the real server in light mode:
+`tests/ui/deployments_flows_ui.py` checks the real server in light mode:
 
 - The first API page contains 200 of 221 production releases. The next page contains the remaining 21, and `GetDeployment` retrieves an old release's full spec.
 - The table reaches all 221 releases through four distinct older-page cursors at 50 rows per page.

@@ -1,12 +1,10 @@
 # Seconds each suite takes on a CI runner: test:ui balances shards by them and starts the longest suite first.
 81 shared_controls_ui
-42 deployments_service_ui
+80 deployments_flows_ui
 28 audit_ui
 28 deployments_ui
 25 system_ui
 15 system_audit_ui
-89 deployments_progress_ui
-38 deployments_history_ui
 16 activity_ui
 16 account_ui
 7 org_access_ui
@@ -15,7 +13,6 @@
 12 shell_tables_ui
 37 settings_data_ui
 27 shell_webhooks_ui
-10 deployments_cron_ui
 8 events_ui
 10 resource_rollout_ui
 34 shell_ui
