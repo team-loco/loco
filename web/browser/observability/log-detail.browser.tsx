@@ -101,7 +101,11 @@ for (const body of ['{"msg":"Structured line","status":200,"cached":true}', ""])
 			}),
 		});
 		await renderControls(api);
-		await page.getByRole("region", { name: "Log lines" }).getByRole("row").last().click();
+		await page
+			.getByRole("region", { name: "Log lines" })
+			.getByRole("row")
+			.filter({ has: page.getByRole("button", { name: "Line actions", exact: true }) })
+			.click();
 		await expect.element(detail()).toBeVisible();
 		const message = detail().getByRole("region", { name: "Message", exact: true });
 		if (body === "") await expect.element(message).not.toBeInTheDocument();
