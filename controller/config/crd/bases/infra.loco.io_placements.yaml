@@ -39,8 +39,23 @@ spec:
           spec:
             description: spec defines the desired state of Placement
             properties:
-              cronSpec:
-                description: CronSpec runs the container as one Kubernetes Job per
+              deploymentId:
+                type: string
+              disk:
+                description: Disk is the local disk, writable layer and logs, each
+                  container requests and is evicted past.
+                minLength: 1
+                type: string
+              environmentId:
+                minLength: 1
+                type: string
+                x-kubernetes-validations:
+                - message: environmentId is immutable
+                  rule: self == oldSelf
+              environmentName:
+                type: string
+              jobSpec:
+                description: JobSpec runs the container as one Kubernetes Job per
                   scheduled tick or manual run.
                 properties:
                   cancelJobUids:
@@ -165,9 +180,8 @@ spec:
                   schedule:
                     description: |-
                       Schedule is a five-field cron expression or one of @yearly, @annually, @monthly, @weekly,
-                      @daily, @midnight and @hourly.
+                      @daily, @midnight and @hourly. Empty runs only on request.
                     maxLength: 256
-                    minLength: 1
                     type: string
                   suspend:
                     description: 'Suspend pauses the schedule: no scheduled run starts
@@ -186,24 +200,8 @@ spec:
                 required:
                 - container
                 - resources
-                - schedule
                 - timeoutSeconds
                 type: object
-              deploymentId:
-                type: string
-              disk:
-                description: Disk is the local disk, writable layer and logs, each
-                  container requests and is evicted past.
-                minLength: 1
-                type: string
-              environmentId:
-                minLength: 1
-                type: string
-                x-kubernetes-validations:
-                - message: environmentId is immutable
-                  rule: self == oldSelf
-              environmentName:
-                type: string
               organizationId:
                 type: string
               placementId:
@@ -423,7 +421,7 @@ spec:
               slug:
                 type: string
               type:
-                description: 'Type is the resource type: SERVICE or CRON.'
+                description: 'Type is the resource type: SERVICE or JOB.'
                 type: string
               workspaceId:
                 type: string
@@ -437,9 +435,9 @@ spec:
           status:
             description: status defines the observed state of Placement
             properties:
-              cron:
-                description: CronStatus is the controller's schedule cursor and run
-                  claim for a cron Placement.
+              job:
+                description: JobStatus is the controller's schedule cursor and run
+                  claim for a job Placement.
                 properties:
                   activeRun:
                     description: ActiveRun holds the one-run claim; a scheduled run
@@ -469,7 +467,7 @@ spec:
                     description: Missed holds the missed ticks the control plane has
                       not acknowledged, oldest first.
                     items:
-                      description: CronMissedTick is one scheduled tick that started
+                      description: JobMissedTick is one scheduled tick that started
                         no run.
                       properties:
                         at:
@@ -480,7 +478,7 @@ spec:
                             at a StillRunning tick.
                           type: string
                         reason:
-                          description: CronMissedReason is why a scheduled tick started
+                          description: JobMissedReason is why a scheduled tick started
                             no run.
                           enum:
                           - ClusterDown

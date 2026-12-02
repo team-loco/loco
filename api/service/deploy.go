@@ -494,7 +494,7 @@ func (r placementRenderer) placementSpec(
 		appSpec.ServiceSpec.DeployTimeoutSeconds = policy.DeployTimeoutSeconds
 
 	case genDb.ResourceTypeJob:
-		appSpec.Type = locoControllerV1.ResourceTypeCron
+		appSpec.Type = locoControllerV1.ResourceTypeJob
 		jobSpec, err := converter.ProtoToJobSpec(deploymentSpec.GetJob(), region)
 		if err != nil {
 			return nil, &invalidSpecError{err: err}
@@ -504,7 +504,7 @@ func (r placementRenderer) placementSpec(
 		jobSpec.ManualRuns = desired.manualRuns
 		jobSpec.CancelRunIDs = desired.cancelRunIDs
 		jobSpec.CancelJobUIDs = desired.cancelJobUIDs
-		appSpec.CronSpec = jobSpec
+		appSpec.JobSpec = jobSpec
 
 	default:
 		return nil, fmt.Errorf("unknown resource type: %s", r.resource.Type)

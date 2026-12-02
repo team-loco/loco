@@ -12,7 +12,7 @@ import (
 
 func TestJobSendsTheEnvironmentsCurrentSecretValues(t *testing.T) {
 	t.Parallel()
-	f := newJobFixture(t)
+	f := newJobFixture(t, testJobSchedule)
 	provider := newTestKeyProvider(t, "k1")
 	server := NewAgentServer(f.pool, f.queries, nil, nil, provider, testHeartbeatInterval, testAgentConfig())
 	f.storeSecret(t, provider, databaseURLName, "first")
@@ -45,7 +45,7 @@ func TestJobSendsTheEnvironmentsCurrentSecretValues(t *testing.T) {
 
 func TestSecretUsersIncludeJobType(t *testing.T) {
 	t.Parallel()
-	f := newJobFixture(t)
+	f := newJobFixture(t, testJobSchedule)
 	provider := newTestKeyProvider(t, "k1")
 	f.storeSecret(t, provider, databaseURLName, "first")
 	f.deployJob(t, &deploymentv1.JobDeploymentSpec{

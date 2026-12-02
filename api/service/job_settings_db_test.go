@@ -2,6 +2,7 @@ package service
 
 import (
 	"encoding/json"
+	"slices"
 	"testing"
 	"time"
 
@@ -45,18 +46,18 @@ func (f *jobFixture) updateSettings(t *testing.T, change func(*resourcev1.JobSpe
 	}
 }
 
-func (f *jobFixture) jobSpecIn(t *testing.T, clusterID uuid.UUID) *locoControllerV1.CronSpec {
+func (f *jobFixture) jobSpecIn(t *testing.T, clusterID uuid.UUID) *locoControllerV1.JobSpec {
 	t.Helper()
 	var payload locoControllerV1.PlacementPayload
 	if err := json.Unmarshal(f.placement(t, clusterID).DesiredSpec, &payload); err != nil {
 		t.Fatalf("decode desired spec: %v", err)
 	}
-	return payload.AppSpec.CronSpec
+	return payload.AppSpec.JobSpec
 }
 
 func TestJobSettingsEditSurvivesAnImageOnlyDeploy(t *testing.T) {
 	t.Parallel()
-	f := newJobFixture(t)
+	f := newJobFixture(t, testJobSchedule)
 	f.updateSettings(t, func(spec *resourcev1.JobSpec) { spec.Schedule = testNightlySchedule })
 	if got := f.jobSpec(t).Schedule; got != testNightlySchedule {
 		t.Fatalf("placed schedule after the edit = %q, want %q", got, testNightlySchedule)
@@ -74,7 +75,7 @@ func TestJobSettingsEditSurvivesAnImageOnlyDeploy(t *testing.T) {
 
 func TestJobDeployWritesItsScheduleIntoTheSettings(t *testing.T) {
 	t.Parallel()
-	f := newJobFixture(t)
+	f := newJobFixture(t, testJobSchedule)
 	f.deployJob(t, &deploymentv1.JobDeploymentSpec{
 		Build:    &deploymentv1.BuildSource{Type: buildSourceTypeImage, Image: testPublicImage},
 		Schedule: testNightlySchedule,
@@ -86,7 +87,7 @@ func TestJobDeployWritesItsScheduleIntoTheSettings(t *testing.T) {
 
 func TestJobSettingsAddAndRemoveRegions(t *testing.T) {
 	t.Parallel()
-	f := newJobFixture(t)
+	f := newJobFixture(t, testJobSchedule)
 	dbtest.SeedRegion(t, f.pool, otherRegion)
 	var east uuid.UUID
 	if err := f.pool.QueryRow(f.ctx, `
@@ -122,7 +123,7 @@ VALUES (ARRAY['linux/amd64'], 'c3', $1, 'kind', true, true) RETURNING id`, other
 
 func TestJobSettingsRefuseAStaleRevision(t *testing.T) {
 	t.Parallel()
-	f := newJobFixture(t)
+	f := newJobFixture(t, testJobSchedule)
 	spec, revision := f.settings(t)
 	_, err := f.resources.UpdateResource(f.ctx, &resourcev1.UpdateResourceRequest{
 		ResourceId: f.resourceID.String(), EnvironmentId: f.envID.String(), Revision: revision - 1,
@@ -133,7 +134,7 @@ func TestJobSettingsRefuseAStaleRevision(t *testing.T) {
 
 func TestPausingThroughSettingsCancelsQueuedRuns(t *testing.T) {
 	t.Parallel()
-	f := newJobFixture(t)
+	f := newJobFixture(t, testJobSchedule)
 	queued := f.trigger(t)
 	f.updateSettings(t, func(spec *resourcev1.JobSpec) { spec.Paused = true })
 	if got := f.jobSpec(t); !got.Suspend || len(got.CancelRunIDs) != 1 || got.CancelRunIDs[0] != queued.GetId() {
@@ -143,7 +144,7 @@ func TestPausingThroughSettingsCancelsQueuedRuns(t *testing.T) {
 
 func TestJobSettingsRefuseALocoYAMLManagedJob(t *testing.T) {
 	t.Parallel()
-	f := newJobFixture(t)
+	f := newJobFixture(t, testJobSchedule)
 	if _, err := f.pool.Exec(f.ctx, `UPDATE resources SET partial = 'jobs' WHERE id = $1`, f.resourceID); err != nil {
 		t.Fatal(err)
 	}
@@ -152,4 +153,41 @@ func TestJobSettingsRefuseALocoYAMLManagedJob(t *testing.T) {
 		ResourceId: f.resourceID.String(), EnvironmentId: f.envID.String(), Revision: revision, Job: spec,
 	})
 	wantCode(t, err, connect.CodeFailedPrecondition)
+}
+
+func TestManualJobRunNowAndScheduleChanges(t *testing.T) {
+	t.Parallel()
+	f := newJobFixture(t, "")
+	if spec := f.jobSpec(t); spec.Schedule != "" {
+		t.Fatalf("manual schedule = %q", spec.Schedule)
+	}
+	var count int
+	if err := f.pool.QueryRow(f.ctx, "SELECT count(*) FROM job_runs WHERE resource_id=$1", f.resourceID).
+		Scan(&count); err != nil {
+		t.Fatal(err)
+	}
+	if count != 0 {
+		t.Fatalf("unrequested runs = %d", count)
+	}
+	run := f.trigger(t)
+	if got := f.jobSpec(t).ManualRuns; !slices.Contains(got, run.GetId()) {
+		t.Fatalf("manual requests = %v", got)
+	}
+	f.updateSettings(t, func(spec *resourcev1.JobSpec) { spec.Schedule = testNightlySchedule })
+	if got := f.jobSpec(t).Schedule; got != testNightlySchedule {
+		t.Fatalf("schedule = %q", got)
+	}
+	f.updateSettings(t, func(spec *resourcev1.JobSpec) { spec.Schedule = "" })
+	if got := f.jobSpec(t).Schedule; got != "" {
+		t.Fatalf("manual schedule = %q", got)
+	}
+	f.deployJob(
+		t,
+		&deploymentv1.JobDeploymentSpec{
+			Build: &deploymentv1.BuildSource{Type: buildSourceTypeImage, Image: testPublicImage},
+		},
+	)
+	if got := f.jobSpec(t).Schedule; got != "" {
+		t.Fatalf("redeployed manual schedule = %q", got)
+	}
 }

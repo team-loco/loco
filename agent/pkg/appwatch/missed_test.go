@@ -15,23 +15,23 @@ import (
 
 var testTick = time.Date(2026, 11, 29, 3, 0, 0, 0, time.UTC)
 
-func cronApp(missed ...locoControllerV1.CronMissedTick) *locoControllerV1.Placement {
+func jobApp(missed ...locoControllerV1.JobMissedTick) *locoControllerV1.Placement {
 	a := app(locoControllerV1.PlacementName(testResourceID), testPlacementID, "1")
-	a.Spec.Type = locoControllerV1.ResourceTypeCron
-	a.Spec.CronSpec = &locoControllerV1.CronSpec{Schedule: "* * * * *"}
-	a.Status.Cron = &locoControllerV1.CronStatus{NextTick: &metav1.Time{Time: testTick}, Missed: missed}
+	a.Spec.Type = locoControllerV1.ResourceTypeJob
+	a.Spec.JobSpec = &locoControllerV1.JobSpec{Schedule: "* * * * *"}
+	a.Status.Job = &locoControllerV1.JobStatus{NextTick: &metav1.Time{Time: testTick}, Missed: missed}
 	return a
 }
 
-func TestCronStatusReportsTheNextRunAndTheHeldMissedTicks(t *testing.T) {
+func TestJobStatusReportsTheNextRunAndTheHeldMissedTicks(t *testing.T) {
 	w := newWatcher(nil, testAgentNamespace)
 	var statuses []*agentv1.PlacementStatus
 	var missed []*agentv1.JobMissedReport
 	w.Attach(func(s *agentv1.PlacementStatus) { statuses = append(statuses, s) })
 	w.AttachMissed(func(r *agentv1.JobMissedReport) { missed = append(missed, r) })
 
-	w.observe(cronApp(locoControllerV1.CronMissedTick{
-		At: metav1.NewTime(testTick), Reason: locoControllerV1.CronMissedStillRunning, BlockedBy: "job-1",
+	w.observe(jobApp(locoControllerV1.JobMissedTick{
+		At: metav1.NewTime(testTick), Reason: locoControllerV1.JobMissedStillRunning, BlockedBy: "job-1",
 	}))
 
 	if len(statuses) != 1 || !statuses[0].GetJob().GetNextRunAt().AsTime().Equal(testTick) {
@@ -46,7 +46,7 @@ func TestCronStatusReportsTheNextRunAndTheHeldMissedTicks(t *testing.T) {
 		t.Fatalf("missed = %v, want one still-running tick blocked by job-1", missed)
 	}
 
-	w.observe(cronApp())
+	w.observe(jobApp())
 	var replayed []*agentv1.JobMissedReport
 	w.AttachMissed(func(r *agentv1.JobMissedReport) { replayed = append(replayed, r) })()
 	if len(replayed) != 0 {

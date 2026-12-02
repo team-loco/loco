@@ -169,10 +169,10 @@ func (w *Watcher) observe(app *locoControllerV1.Placement) {
 		ObservedRevision: app.Status.ObservedPlacementRevision,
 		ReadyReplicas:    app.Status.ReadyReplicas,
 	}
-	if app.Spec.Type == locoControllerV1.ResourceTypeCron {
+	if app.Spec.Type == locoControllerV1.ResourceTypeJob {
 		status.Job = &agentv1.JobPlacementStatus{}
-		if cron := app.Status.Cron; cron != nil && cron.NextTick != nil {
-			status.Job.NextRunAt = timestamppb.New(cron.NextTick.Time)
+		if job := app.Status.Job; job != nil && job.NextTick != nil {
+			status.Job.NextRunAt = timestamppb.New(job.NextTick.Time)
 		}
 		w.observeMissed(app)
 	}

@@ -23,7 +23,12 @@ import { NewJob } from "@/pages/resources/NewJob";
 import { Resource } from "@/pages/Resource";
 import { FakeApi, renderApp, renderConsole } from "../fixture";
 
-const env = create(EnvironmentSchema, { id: "env-1", workspaceId: "ws-1", name: "Production", slug: "production" });
+const env = create(EnvironmentSchema, {
+	id: "env-1",
+	workspaceId: "ws-1",
+	name: "Production",
+	slug: "production",
+});
 const base = "/org/org-1/wks/ws-1";
 const regions = ["us-ca-1", "us-va-1"] as const;
 const blocker = "run-previous-12345678";
@@ -74,7 +79,9 @@ const deployment = create(DeploymentSchema, {
 
 function jobApi() {
 	return new FakeApi()
-		.on(TokenService, { getScopes: () => ({ scopes: [{ entityType: EntityType.SYSTEM, scope: Scope.ADMIN }] }) })
+		.on(TokenService, {
+			getScopes: () => ({ scopes: [{ entityType: EntityType.SYSTEM, scope: Scope.ADMIN }] }),
+		})
 		.on(ConfigService, {
 			getConfig: () => ({
 				defaultRegion: regions[0],
@@ -86,7 +93,12 @@ function jobApi() {
 					maxTimeoutSeconds: 3600,
 					maxRetries: 10,
 				},
-				sizeLimits: { minCpuMillis: 100, maxCpuMillis: 4000, minMemoryBytes: 134217728n, maxMemoryBytes: 8589934592n },
+				sizeLimits: {
+					minCpuMillis: 100,
+					maxCpuMillis: 4000,
+					minMemoryBytes: 134217728n,
+					maxMemoryBytes: 8589934592n,
+				},
 				historyRetention: { events: { seconds: 604800n } },
 			}),
 		})
@@ -122,10 +134,18 @@ function jobApi() {
 			queryDeploymentBuckets: () => ({}),
 		})
 		.on(UserService, { whoAmI: () => ({ user: { id: "user-1", name: "Owner" } }) })
-		.on(OrgService, { listUserOrgs: () => ({ orgs: [{ id: "org-1", name: "acme" }] }), listOrgMembers: () => ({}) })
+		.on(OrgService, {
+			listUserOrgs: () => ({ orgs: [{ id: "org-1", name: "acme" }] }),
+			listOrgMembers: () => ({}),
+		})
 		.on(WorkspaceService, {
 			getWorkspace: () => ({
-				workspace: { id: "ws-1", orgId: "org-1", name: "shared", effectiveRetention: { logDays: 7, metricDays: 7 } },
+				workspace: {
+					id: "ws-1",
+					orgId: "org-1",
+					name: "shared",
+					effectiveRetention: { logDays: 7, metricDays: 7 },
+				},
 			}),
 			listOrgWorkspaces: () => ({ workspaces: [{ id: "ws-1", orgId: "org-1", name: "shared" }] }),
 		})
@@ -145,7 +165,7 @@ async function form(api = jobApi()) {
 test("the schedule describes its time and warns only when more than one region is selected", async () => {
 	await form();
 	await field("Container image").fill("example.invalid/backup:1");
-	await field("Schedule").fill("0 3 * * *");
+	await field("Schedule (optional)").fill("0 3 * * *");
 	await expect.element(page.getByText("At 03:00", { exact: true })).toBeVisible();
 	const warning = page.getByText("so it must be safe to run more than once", { exact: false });
 	await expect.element(warning).not.toBeInTheDocument();
@@ -224,4 +244,37 @@ test("a missed run names its blocker and Run now and Pause send the selected job
 		environmentId: env.id,
 		paused: true,
 	});
+});
+
+test("a manual Job displays Manual and queues Run now", async () => {
+	const api = jobApi();
+	const manual = create(ResourceSchema, resource);
+	const config = manual.environments[0]?.spec?.spec;
+	if (config?.case !== "job") throw new Error("missing job configuration");
+	config.value.schedule = "";
+	const version = create(DeploymentSchema, deployment);
+	if (version.spec?.spec.case !== "job") throw new Error("missing job version");
+	version.spec.spec.value.schedule = "";
+	let triggered = false;
+	api.on(ResourceService, {
+		getResource: () => ({ resource: manual }),
+		triggerJobRun: () => {
+			triggered = true;
+			return {};
+		},
+	});
+	api.on(DeploymentService, {
+		listDeployments: () => ({ deployments: [version] }),
+		getDeployment: () => ({ deployment: version }),
+	});
+	await renderConsole(<Resource />, {
+		api,
+		route: `${base}/resource/res-1?env=production`,
+		path: "/org/:orgId/wks/:workspaceId/resource/:resourceId",
+	});
+	await expect.element(page.getByText("Manual", { exact: true }).first()).toBeVisible();
+	await expect.element(page.getByText("Next run", { exact: true })).not.toBeInTheDocument();
+	await page.getByRole("button", { name: "Run now", exact: true }).click();
+	await page.getByRole("alertdialog").getByRole("button", { name: "Run now", exact: true }).click();
+	expect(triggered).toBe(true);
 });

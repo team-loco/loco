@@ -116,7 +116,7 @@ type PlacementReconciler struct {
 	DrainSeconds int32
 	// HealthyAfter is how long every current replica must go without a restart before the rollout is healthy.
 	HealthyAfter time.Duration
-	// Clock is the time cron schedules run against; SetupWithManager defaults it to the real clock.
+	// Clock is the time job schedules run against; SetupWithManager defaults it to the real clock.
 	Clock clock.PassiveClock
 }
 
@@ -222,7 +222,7 @@ func (r *PlacementReconciler) reconcile(ctx context.Context, req ctrl.Request) (
 }
 
 // reconcileWorkload runs the steps every resource type shares, then the type's own; original is the
-// status last written, which the cron path moves forward with each write it commits.
+// status last written, which the job path moves forward with each write it commits.
 func (r *PlacementReconciler) reconcileWorkload(
 	ctx context.Context,
 	app *locov1alpha1.Placement,
@@ -232,8 +232,8 @@ func (r *PlacementReconciler) reconcileWorkload(
 	if err != nil || !wait.IsZero() {
 		return wait, err
 	}
-	if app.Spec.Type == locov1alpha1.ResourceTypeCron {
-		return r.reconcileCron(ctx, app, original, envSecret)
+	if app.Spec.Type == locov1alpha1.ResourceTypeJob {
+		return r.reconcileJob(ctx, app, original, envSecret)
 	}
 	return r.reconcileService(ctx, app, envSecret)
 }
@@ -431,7 +431,7 @@ func (r *PlacementReconciler) ensureFinalizer(ctx context.Context, app *locov1al
 	return nil
 }
 
-// handleDeletion finishes cron reporting and private Service pruning before releasing the Placement.
+// handleDeletion finishes job reporting and private Service pruning before releasing the Placement.
 func (r *PlacementReconciler) handleDeletion(
 	ctx context.Context,
 	app *locov1alpha1.Placement,
@@ -440,10 +440,10 @@ func (r *PlacementReconciler) handleDeletion(
 		return ctrl.Result{}, nil
 	}
 
-	if app.Spec.Type == locov1alpha1.ResourceTypeCron {
-		gone, err := r.finishCronJobs(ctx, app)
+	if app.Spec.Type == locov1alpha1.ResourceTypeJob {
+		gone, err := r.finishRunJobs(ctx, app)
 		if err != nil || !gone {
-			return ctrl.Result{RequeueAfter: cronDeletionRequeue}, err
+			return ctrl.Result{RequeueAfter: jobDeletionRequeue}, err
 		}
 	}
 

@@ -113,6 +113,7 @@ export function JobChart({
 	startMs,
 	selectedRunId,
 	firstRun,
+	manual,
 	onOpenRun,
 }: {
 	activity: JobActivity | undefined;
@@ -126,8 +127,14 @@ export function JobChart({
 	selectedRunId: string | null;
 	/** When the next run starts, for the empty state; empty when unknown. */
 	firstRun: string;
+	manual: boolean;
 	onOpenRun: (runId: string) => void;
 }) {
+	let emptyHint = "Use Run now to start a run.";
+	if (!manual) {
+		const next = firstRun === "" ? "" : `The next run starts ${firstRun}. `;
+		emptyHint = `${next}Use Run now to try it sooner.`;
+	}
 	const pref = useJobTimePreferences();
 	const rangeMs = RANGES.find((r) => r.value === range)?.ms ?? 0;
 	const bucketCount = BUCKETS[range];
@@ -177,9 +184,7 @@ export function JobChart({
 					<h3 className="m-0 text-[16px] font-medium">
 						{activity?.lastFinishedRun === undefined ? "No runs yet" : `No runs in the last ${range}`}
 					</h3>
-					<p className="m-0 text-[13.5px] text-fg2">
-						{firstRun === "" ? "" : `The next run starts ${firstRun}. `}Use Run now to try it sooner.
-					</p>
+					<p className="m-0 text-[13.5px] text-fg2">{emptyHint}</p>
 				</div>
 			</Section>
 		);

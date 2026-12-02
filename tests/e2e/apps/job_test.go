@@ -352,3 +352,28 @@ func nextRunAt(ctx context.Context, w *platform.Workspace, app string) (time.Tim
 	}
 	return time.Time{}, errNoNextRun
 }
+
+func TestManualJobRunNow(t *testing.T) {
+	t.Parallel()
+	w := p.NewTenant(t)
+	const app = "e2e-job-manual"
+	dir := t.TempDir()
+	platform.WriteLocoFile(t, dir, jobFile(app, "", "sh", "-ec", "echo manual-job"))
+	w.MustLoco(t, dir, "deploy", "--yes", "--wait")
+	resourceID := w.ResourceID(t, app)
+	if got := w.MustLoco(t, dir, "resource", "status", app); !strings.Contains(got.Output(), "Manual") {
+		t.Fatalf("manual status:\n%s", got.Output())
+	}
+	runs, err := p.Admin.Resource.ListJobRuns(
+		t.Context(),
+		&resourcev1.ListJobRunsRequest{ResourceId: resourceID, EnvironmentId: w.EnvironmentID},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(runs.GetRuns()) != 0 {
+		t.Fatalf("unrequested runs = %v", runs.GetRuns())
+	}
+	runID := runNow(t, w, dir, app)
+	waitOutcome(t, resourceID, w.EnvironmentID, runID, deploymentv1.JobRunOutcome_JOB_RUN_OUTCOME_SUCCEEDED)
+}

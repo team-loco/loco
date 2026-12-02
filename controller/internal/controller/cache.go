@@ -62,9 +62,9 @@ func CacheOptions(locoNamespace, pullSecretName string, registryTokenMode bool) 
 	placementPods := cache.ByObject{Label: podSelector}
 	jobSet := labels.Set{
 		locolabels.LabelManagedBy: locolabels.ControllerManagedBy,
-		managed.LabelComponent:    componentCron,
+		managed.LabelComponent:    componentJob,
 	}
-	cronJobs := cache.ByObject{Label: labels.SelectorFromSet(jobSet)}
+	runJobs := cache.ByObject{Label: labels.SelectorFromSet(jobSet)}
 	stripManagedFields := cache.TransformStripManagedFields()
 	return cache.Options{
 		DefaultTransform: stripManagedFields,
@@ -75,7 +75,7 @@ func CacheOptions(locoNamespace, pullSecretName string, registryTokenMode bool) 
 			&corev1.ServiceAccount{}:                 managedObjects,
 			&networkingv1.NetworkPolicy{}:            managedObjects,
 			&appsv1.Deployment{}:                     managedObjects,
-			&batchv1.Job{}:                           cronJobs,
+			&batchv1.Job{}:                           runJobs,
 			&appsv1.ReplicaSet{}:                     placementPods,
 			&autoscalingv2.HorizontalPodAutoscaler{}: managedObjects,
 			&v1Gateway.HTTPRoute{}:                   managedObjects,

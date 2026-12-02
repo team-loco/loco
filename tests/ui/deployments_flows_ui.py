@@ -971,7 +971,7 @@ jsonb_build_object('region','us-ca-1'));""",
     )
 
 
-def job(browser):
+def job(browser, manual=False):
     workspace = state["workspaces"]["acme/shared"]
     org = state["orgs"]["acme"]["id"]
     suffix = uuid.uuid4().hex[:6]
@@ -985,7 +985,7 @@ def job(browser):
             default=region == "us-ca-1",
         )
     base = state["ui_url"] + f"/org/{org}/wks/{workspace}"
-    name = "nightly-backup"
+    name = "manual-backup" if manual else "nightly-backup"
 
     image = next(
         line.split()[1]
@@ -1002,9 +1002,12 @@ def job(browser):
     dialog = page.get_by_role("dialog", name="New job", exact=True)
     dialog.get_by_role("textbox", name="Container image", exact=True).fill(image)
     dialog.get_by_role("textbox", name="Name", exact=True).fill(name)
-    schedule = dialog.get_by_role("textbox", name="Schedule", exact=True)
-    schedule.fill("0 3 * * *")
-    expect(dialog.get_by_text("At 03:00", exact=True)).to_be_visible()
+    schedule = dialog.get_by_role("textbox", name="Schedule (optional)", exact=True)
+    expression = "" if manual else "0 3 * * *"
+    label = "Manual" if manual else "At 03:00"
+    schedule.fill(expression)
+    if not manual:
+        expect(dialog.get_by_text(label, exact=True)).to_be_visible()
 
     with (
         expect_rpc(
@@ -1020,7 +1023,7 @@ def job(browser):
     ):
         dialog.get_by_role("button", name="Create job", exact=True).click()
     job = created.value.request.post_data_json["spec"]["job"]
-    assert job["schedule"] == "0 3 * * *", job
+    assert job.get("schedule", "") == expression, job
     assert list(job["regions"]) == ["us-ca-1"], job
 
     expect(page).to_have_url(re.compile(r"/resource/[0-9a-f-]+\?env=production$"))
@@ -1028,7 +1031,7 @@ def job(browser):
     assert sql(state, f"SELECT type FROM resources WHERE id='{resource}';") == "job"
     expect(page.get_by_role("heading", level=1)).to_have_text(name)
     expect(page.get_by_role("button", name="Run now", exact=True)).to_be_visible()
-    expect(page.get_by_text("At 03:00", exact=True)).to_be_visible()
+    expect(page.get_by_text(label, exact=True).first).to_be_visible()
     expect(page.get_by_text("Job", exact=True)).to_be_visible()
     deployment_id = deployed.value.json()["deploymentId"]
     assert (
@@ -1040,12 +1043,27 @@ def job(browser):
     )
     page.reload()
     expect(page.get_by_role("heading", level=1)).to_have_text(name)
-    expect(page.get_by_text("At 03:00", exact=True)).to_be_visible()
+    expect(page.get_by_text(label, exact=True).first).to_be_visible()
+    if manual:
+        page.get_by_role("button", name="Run now", exact=True).click()
+        with expect_rpc(
+            page, "TriggerJobRun", lambda body: body.get("resourceId") == resource
+        ):
+            page.get_by_role("alertdialog").get_by_role(
+                "button", name="Run now", exact=True
+            ).click()
+        assert (
+            sql(
+                state,
+                f"SELECT count(*) FROM job_runs WHERE resource_id='{resource}' AND trigger='manual';",
+            )
+            == "1"
+        )
     # The dashboard lists the job in its Jobs section, and the resources page tags it.
     page.goto(base + "?env=production")
     jobs = page.get_by_role("table", name="Jobs")
     expect(jobs.get_by_role("row").filter(has_text=name)).to_be_visible()
-    expect(jobs.get_by_role("row").filter(has_text="At 03:00")).to_be_visible()
+    expect(jobs.get_by_role("row").filter(has_text=label)).to_be_visible()
     page.goto(base + "/resources?env=production&q=" + name)
     expect(
         page.get_by_role("row").filter(has_text=name).get_by_text("Job", exact=True)
@@ -1398,4 +1416,5 @@ with session(out) as browser:
     history(browser)
     progress(browser)
     job(browser)
+    job(browser, manual=True)
     service(browser)

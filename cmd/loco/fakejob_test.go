@@ -43,6 +43,21 @@ func cmdFakeJob(ts *testscript.TestScript, api *fakeAPI, neg bool, args []string
 			ts.Fatalf("usage: fakeapi job <name> <region>...")
 		}
 		addFakeJob(api.platform, args[1], args[2:])
+	case "job-manual":
+		requireArgs(ts, neg, args, 1, "fakeapi job-manual")
+		for _, res := range api.platform.resources {
+			if res.GetType() != resourcev1.ResourceType_RESOURCE_TYPE_JOB {
+				continue
+			}
+			for _, env := range res.GetEnvironments() {
+				env.GetSpec().GetJob().Schedule = ""
+			}
+			for _, env := range res.GetEnvironmentStatuses() {
+				for _, region := range env.GetRegions() {
+					region.GetJob().NextRunAt = nil
+				}
+			}
+		}
 	case "job-outcome":
 		requireArgs(ts, neg, args, 2, "fakeapi job-outcome <succeeded|failed|running|pending>")
 		value := deploymentv1.JobRunOutcome_value["JOB_RUN_OUTCOME_"+strings.ToUpper(args[1])]

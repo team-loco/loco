@@ -148,21 +148,18 @@ export function JobSettingsFields({
 }: FieldsProps & { regions: readonly RegionInfo[]; envName: string; sizes: SizeOptions }) {
 	const zoneListId = useId();
 	const words = errors.schedule === undefined ? describeSchedule(value.schedule) : "";
+	let hint = words;
+	if (value.schedule.trim() === "") hint = "Leave empty to run only on request.";
+	else if (words === value.schedule.trim()) hint = "Five fields: minute, hour, day of month, month, day of week.";
 	return (
 		<div className="flex flex-col gap-6">
 			<DrawerSection title="Schedule">
 				<div className="grid grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] gap-x-[18px] gap-y-3.5 max-sm:grid-cols-1">
-					<Field
-						label="Schedule"
-						hint={
-							words === value.schedule.trim() ? "Five fields: minute, hour, day of month, month, day of week." : words
-						}
-						error={errors.schedule}
-					>
+					<Field label="Schedule (optional)" hint={hint} error={errors.schedule}>
 						<Input
 							value={value.schedule}
 							className="font-mono"
-							placeholder="0 3 * * *"
+							placeholder="Manual"
 							autoComplete="off"
 							spellCheck={false}
 							disabled={disabled}

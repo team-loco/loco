@@ -6,7 +6,7 @@ const (
 	MaxJobTimeout = 86400
 )
 
-// Job is a job the workspace runs on a schedule. Each region runs the schedule on its own, so a
+// Job runs to completion on request or on an optional schedule. Each region runs the schedule on its own, so a
 // job in two regions runs twice per scheduled time.
 type Job struct {
 	Observability *Observability         `json:"observability,omitempty"`
@@ -15,7 +15,7 @@ type Job struct {
 	Image         string                 `json:"image,omitempty"`
 	Command       []string               `json:"command,omitempty"`
 	Args          []string               `json:"args,omitempty"`
-	Schedule      string                 `json:"schedule"`
+	Schedule      string                 `json:"schedule,omitempty"`
 	Timezone      string                 `json:"timezone,omitempty"`
 	Timeout       *int32                 `json:"timeout,omitempty"`
 	Retries       *int32                 `json:"retries,omitempty"`
@@ -58,9 +58,6 @@ func validateJob(path string, job Job) []error {
 	errs := validateObservability(path, job.Observability)
 	if imageWithBuild(job.Image, job.Dockerfile, job.Context) {
 		errs = append(errs, &FieldError{Path: path, Err: ErrImageWithBuild})
-	}
-	if job.Schedule == "" {
-		errs = append(errs, &FieldError{Path: path + ".schedule", Err: ErrScheduleRequired})
 	}
 	if outOfRange(job.Timeout, 1, MaxJobTimeout) {
 		errs = append(errs, &FieldError{Path: path + ".timeout", Err: ErrJobTimeout})

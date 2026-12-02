@@ -17,7 +17,7 @@ const SCHEDULE_HINT = "Use five fields, such as 0 3 * * *, or a macro such as @d
 /** A shape check the API repeats with the full parser; null when the text could be a schedule. */
 export function scheduleError(schedule: string): string | null {
 	const text = schedule.trim();
-	if (text === "") return "Enter a schedule.";
+	if (text === "") return null;
 	if (text.startsWith("@")) return null;
 	return text.split(/\s+/).length === 5 ? null : SCHEDULE_HINT;
 }
@@ -25,6 +25,7 @@ export function scheduleError(schedule: string): string | null {
 /** A schedule in words on a 24-hour clock; text the API would refuse, or cronstrue cannot read, comes back as written. */
 export function describeSchedule(schedule: string): string {
 	const text = schedule.trim();
+	if (text === "") return "Manual";
 	if (scheduleError(text) !== null) return text;
 	try {
 		return cronstrue.toString(text, { use24HourTimeFormat: true });

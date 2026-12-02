@@ -208,12 +208,12 @@ export function JobPage({
 	const activity = activityQuery.data?.jobs.find((c) => c.resourceId === resource.id);
 	const last = activity?.lastFinishedRun ?? snapshot.last;
 	const upcoming = (activity?.nextRuns ?? []).map((t) => maybeTsMs(t) ?? 0);
-	const state = jobState(paused, snapshot.actives, last);
-	const failed = state === "failing" ? last : undefined;
 	const configured = Object.entries(config?.regions ?? {})
 		.filter(([, target]) => target.enabled)
 		.map(([name]) => name);
 	const schedule = config?.schedule ?? version?.schedule ?? "";
+	const state = jobState(paused, snapshot.actives, last, schedule);
+	const failed = state === "failing" ? last : undefined;
 	const timeZone = (config?.timeZone ?? version?.timeZone ?? "") || "UTC";
 	const nextLabel = upcoming[0] === undefined ? "" : formatDateTime(upcoming[0], false, false, { ...pref, timeZone });
 	const pausedBy = activity?.pause?.pausedBy;
@@ -434,6 +434,7 @@ export function JobPage({
 								startMs={startMs}
 								selectedRunId={runId}
 								firstRun={nextLabel}
+								manual={schedule === ""}
 								onOpenRun={(id) => void setParams({ run: id })}
 							/>
 						</>

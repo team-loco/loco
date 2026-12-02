@@ -147,7 +147,7 @@ When a cluster's agent cannot apply a deployment and will not retry it itself, f
 
 ## Jobs
 
-A job runs a program on a schedule and lets it exit. Declare jobs under `jobs:`, beside `services:`:
+A Job runs a program to completion, on a schedule or on request. Declare jobs under `jobs:`, beside `services:`:
 
 ```yaml
 jobs:
@@ -170,7 +170,7 @@ jobs:
 
 A job takes the container fields of a service: `image` or `dockerfile` and `context`, `command`, `args`, `env` and `observability`. It has no `port`, `domains`, `health`, `routing`, `deploy`, `replicas` or `autoscaling`. Each region sets only `cpu` and `memory`, the size of one run, with the same bounds as a service replica.
 
-- `schedule` is required: five fields (minute, hour, day of month, month, day of week) such as `0 3 * * *`, or one of `@yearly`, `@annually`, `@monthly`, `@weekly`, `@daily`, `@midnight` and `@hourly`. The plan rejects a schedule the API cannot read and one whose scheduled times can come less than 5 minutes apart, such as `*/2 * * * *` or `58,1 * * * *`, in the job's time zone. `*/5 * * * *` is the most frequent schedule it accepts. An installation can change the 5-minute minimum with [`LOCO_JOB_MIN_INTERVAL`](../reference/api-environment.md). Run now is not limited by it.
+- `schedule` is optional. Omit it to run only through Run now, `loco resource run` or the API. A manual Job has no automatic runs or missed ticks. A schedule has five fields (minute, hour, day of month, month, day of week) such as `0 3 * * *`, or one of `@yearly`, `@annually`, `@monthly`, `@weekly`, `@daily`, `@midnight` and `@hourly`. The plan rejects a schedule the API cannot read and one whose scheduled times can come less than 5 minutes apart, such as `*/2 * * * *` or `58,1 * * * *`, in the job's time zone. `*/5 * * * *` is the most frequent schedule it accepts. An installation can change the 5-minute minimum with [`LOCO_JOB_MIN_INTERVAL`](../reference/api-environment.md). Run now is not limited by it.
 - `timezone` is the IANA zone the schedule is read in, such as `America/New_York`, and defaults to UTC. In a zone with daylight saving time, a time such as 02:30 is skipped or repeated on the days the clocks change.
 - `timeout` is how many seconds a run may take, retries included, from 1 to 86400, before Loco stops it as timed out. `retries` is how many times a failed run starts again, from 0 to 5. The API fills either when it is left out, and `GetConfig` reports the defaults.
 - `paused: true` starts no scheduled run; Run now still starts one and leaves the job paused. A scheduled time while paused is not recorded as missed. `loco resource pause` and `resume` set the same field, so an apply of a file without `paused: true` resumes the job.

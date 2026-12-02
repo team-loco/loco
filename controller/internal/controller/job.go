@@ -28,61 +28,65 @@ import (
 )
 
 const (
-	// cronLateStart is how late a tick may still start its run; later ticks are missed.
-	cronLateStart = 5 * time.Minute
-	// cronBacklog is how many finished runs may wait for their report before new ticks are missed.
-	cronBacklog = 100
-	// cronKeptJobs is how many reported Jobs stay for their logs and pod metadata, newest first.
-	cronKeptJobs = 10
-	// cronJobRetention is how long a reported Job beyond the kept ones stays.
-	cronJobRetention = time.Hour
-	// cronMissedLimit bounds held missed ticks to a day at 5 minutes; the CRD and agent.proto match it.
-	cronMissedLimit = 288
-	// cronDeletionRequeue is how often a deleting cron Placement checks its Jobs are gone.
-	cronDeletionRequeue = 5 * time.Second
-	// labelCronJob selects the pods of one cron Job.
-	labelCronJob = "loco.io/cron-job"
+	// jobLateStart is how late a tick may still start its run; later ticks are missed.
+	jobLateStart = 5 * time.Minute
+	// jobBacklog is how many finished runs may wait for their report before new ticks are missed.
+	jobBacklog = 100
+	// jobKeptJobs is how many reported Jobs stay for their logs and pod metadata, newest first.
+	jobKeptJobs = 10
+	// runJobRetention is how long a reported Job beyond the kept ones stays.
+	runJobRetention = time.Hour
+	// jobMissedLimit bounds held missed ticks to a day at 5 minutes; the CRD and agent.proto match it.
+	jobMissedLimit = 288
+	// jobDeletionRequeue is how often a deleting job Placement checks its Jobs are gone.
+	jobDeletionRequeue = 5 * time.Second
+	// labelRunJob selects the pods of one run Job.
+	labelRunJob = "loco.io/job"
 	// manualJobSuffix is how many base-36 characters of the run id hash name a manual Job.
 	manualJobSuffix = 10
-	componentCron   = "cron"
+	componentJob    = "job"
 )
 
-var errCronJobOwner = errors.New("a Job of the same name belongs to another run")
+var errRunJobOwner = errors.New("a Job of the same name belongs to another run")
 
-// reconcileCron starts scheduled and manual runs one at a time, claiming each in guarded status first.
-func (r *PlacementReconciler) reconcileCron(
+// reconcileJob starts scheduled and manual runs one at a time, claiming each in guarded status first.
+func (r *PlacementReconciler) reconcileJob(
 	ctx context.Context,
 	app *locov1alpha1.Placement,
 	original *locov1alpha1.Placement,
 	envSecret envSecretMount,
 ) (ctrl.Result, error) {
-	spec := app.Spec.CronSpec
-	schedule, err := locov1alpha1.ParseCronSchedule(spec.Schedule, spec.TimeZone)
-	if err != nil {
-		return ctrl.Result{}, reconcile.TerminalError(err)
+	spec := app.Spec.JobSpec
+	var schedule locov1alpha1.CronSchedule
+	if spec.Schedule != "" {
+		parsed, err := locov1alpha1.ParseCronSchedule(spec.Schedule, spec.TimeZone)
+		if err != nil {
+			return ctrl.Result{}, reconcile.TerminalError(err)
+		}
+		schedule = parsed
 	}
 	now := r.Clock.Now()
-	if app.Status.Cron == nil {
-		app.Status.Cron = &locov1alpha1.CronStatus{}
+	if app.Status.Job == nil {
+		app.Status.Job = &locov1alpha1.JobStatus{}
 	}
 	pruneSavedMissed(ctx, app)
-	run := cronRun{r: r, app: app, original: original, envSecret: envSecret, schedule: schedule, now: now}
+	run := jobRun{r: r, app: app, original: original, envSecret: envSecret, schedule: schedule, now: now}
 
-	jobs, err := cronJobs(ctx, r.Client, app)
+	jobs, err := runJobs(ctx, r.Client, app)
 	if err != nil {
 		return ctrl.Result{}, err
 	}
 	for i := range jobs {
-		if err = r.observeCronJob(ctx, app, &jobs[i]); err != nil {
+		if err = r.observeRunJob(ctx, app, &jobs[i]); err != nil {
 			return ctrl.Result{}, err
 		}
 	}
 	if err = run.settle(ctx); err != nil {
 		return ctrl.Result{}, err
 	}
-	backlogged := backlog(jobs) >= cronBacklog
+	backlogged := backlog(jobs) >= jobBacklog
 	if tick := run.advance(backlogged); !tick.IsZero() {
-		claim := locov1alpha1.CronRunRef{JobName: cronJobName(app, tick), ScheduledAt: metav1.NewTime(tick)}
+		claim := locov1alpha1.JobRunRef{JobName: runJobName(app, tick), ScheduledAt: metav1.NewTime(tick)}
 		if err = run.start(ctx, claim); err != nil {
 			return ctrl.Result{}, err
 		}
@@ -91,29 +95,35 @@ func (r *PlacementReconciler) reconcileCron(
 		return ctrl.Result{}, err
 	}
 
-	status := app.Status.Cron
+	status := app.Status.Job
 	status.StartedManualRuns = slices.DeleteFunc(status.StartedManualRuns, func(id string) bool {
 		return !slices.Contains(spec.ManualRuns, id)
 	})
-	next := schedule.Next(laterOf(now, status.LastTick.Time))
-	status.NextTick = &metav1.Time{Time: next}
-	if spec.Suspend {
-		status.NextTick = nil
+	var next time.Time
+	status.NextTick = nil
+	if spec.Schedule != "" {
+		next = schedule.Next(laterOf(now, status.LastTick.Time))
+		if !spec.Suspend {
+			status.NextTick = &metav1.Time{Time: next}
+		}
 	}
-	if err = r.pruneCronJobs(ctx, jobs, now); err != nil {
+	if err = r.pruneRunJobs(ctx, jobs, now); err != nil {
 		return ctrl.Result{}, err
 	}
-	if err = r.pruneCronEnvSecrets(ctx, app, jobs); err != nil {
+	if err = r.pruneJobEnvSecrets(ctx, app, jobs); err != nil {
 		return ctrl.Result{}, err
 	}
-	acceptCron(app)
+	acceptJob(app)
+	if next.IsZero() {
+		return ctrl.Result{}, nil
+	}
 	// A paused job still wakes at each tick to move its cursor past it.
 	return ctrl.Result{RequeueAfter: max(next.Sub(now), time.Nanosecond)}, nil
 }
 
 // pruneSavedMissed removes acknowledged ticks and ignores malformed acknowledgements.
 func pruneSavedMissed(ctx context.Context, app *locov1alpha1.Placement) {
-	raw := app.Annotations[locov1alpha1.AnnotationCronMissedSavedThrough]
+	raw := app.Annotations[locov1alpha1.AnnotationJobMissedSavedThrough]
 	if raw == "" {
 		return
 	}
@@ -123,13 +133,13 @@ func pruneSavedMissed(ctx context.Context, app *locov1alpha1.Placement) {
 			"placement", client.ObjectKeyFromObject(app), "error", err)
 		return
 	}
-	app.Status.Cron.Missed = slices.DeleteFunc(app.Status.Cron.Missed, func(t locov1alpha1.CronMissedTick) bool {
+	app.Status.Job.Missed = slices.DeleteFunc(app.Status.Job.Missed, func(t locov1alpha1.JobMissedTick) bool {
 		return !t.At.After(through)
 	})
 }
 
-// cronRun carries one reconcile's view of a cron Placement through its claim steps.
-type cronRun struct {
+// jobRun carries one reconcile's view of a job Placement through its claim steps.
+type jobRun struct {
 	r         *PlacementReconciler
 	app       *locov1alpha1.Placement
 	original  *locov1alpha1.Placement
@@ -139,7 +149,7 @@ type cronRun struct {
 }
 
 // commit writes status now, guarded by the resourceVersion the Placement was read at.
-func (c *cronRun) commit(ctx context.Context) error {
+func (c *jobRun) commit(ctx context.Context) error {
 	if err := c.r.patchStatus(ctx, c.app, c.original); err != nil {
 		return err
 	}
@@ -148,8 +158,8 @@ func (c *cronRun) commit(ctx context.Context) error {
 }
 
 // pending is whether the claim's Job may not exist yet: its start is not recorded.
-func (c *cronRun) pending(claim *locov1alpha1.CronRunRef) bool {
-	status := c.app.Status.Cron
+func (c *jobRun) pending(claim *locov1alpha1.JobRunRef) bool {
+	status := c.app.Status.Job
 	if claim.RunID != "" {
 		return !slices.Contains(status.StartedManualRuns, claim.RunID)
 	}
@@ -157,8 +167,8 @@ func (c *cronRun) pending(claim *locov1alpha1.CronRunRef) bool {
 }
 
 // settle releases a final or gone run's claim and finishes a claim an earlier reconcile left.
-func (c *cronRun) settle(ctx context.Context) error {
-	status := c.app.Status.Cron
+func (c *jobRun) settle(ctx context.Context) error {
+	status := c.app.Status.Job
 	claim := status.ActiveRun
 	if claim == nil {
 		return nil
@@ -169,29 +179,33 @@ func (c *cronRun) settle(ctx context.Context) error {
 	}
 	if job != nil {
 		c.started(claim)
-		if job.Annotations[locov1alpha1.AnnotationCronOutcome] != "" {
+		if job.Annotations[locov1alpha1.AnnotationJobOutcome] != "" {
 			status.ActiveRun = nil
 		}
 		return nil
 	}
-	dropped := claim.RunID != "" && !slices.Contains(c.app.Spec.CronSpec.ManualRuns, claim.RunID)
+	if claim.RunID == "" && c.app.Spec.JobSpec.Schedule == "" {
+		status.ActiveRun = nil
+		return nil
+	}
+	dropped := claim.RunID != "" && !slices.Contains(c.app.Spec.JobSpec.ManualRuns, claim.RunID)
 	if !c.pending(claim) || dropped {
 		status.ActiveRun = nil
 		return nil
 	}
-	if slices.Contains(c.app.Spec.CronSpec.CancelRunIDs, claim.RunID) {
+	if slices.Contains(c.app.Spec.JobSpec.CancelRunIDs, claim.RunID) {
 		status.ActiveRun = nil
 		return c.cancelUnstarted(ctx, claim.RunID)
 	}
-	if claim.RunID == "" && c.now.Sub(claim.ScheduledAt.Time) > cronLateStart {
-		if !c.app.Spec.CronSpec.Suspend {
-			c.miss(locov1alpha1.CronMissedClusterDown, claim.ScheduledAt.Time, claim.ScheduledAt.Time)
+	if claim.RunID == "" && c.now.Sub(claim.ScheduledAt.Time) > jobLateStart {
+		if !c.app.Spec.JobSpec.Suspend {
+			c.miss(locov1alpha1.JobMissedClusterDown, claim.ScheduledAt.Time, claim.ScheduledAt.Time)
 		}
 		status.LastTick = &claim.ScheduledAt
 		status.ActiveRun = nil
 		return nil
 	}
-	if err = c.r.createCronJob(ctx, c.app, *claim, c.envSecret); err != nil {
+	if err = c.r.createRunJob(ctx, c.app, *claim, c.envSecret); err != nil {
 		return err
 	}
 	c.started(claim)
@@ -199,8 +213,13 @@ func (c *cronRun) settle(ctx context.Context) error {
 }
 
 // advance moves the cursor over the ticks due since LastTick and returns the one to start, if any.
-func (c *cronRun) advance(backlogged bool) time.Time {
-	spec, status := c.app.Spec.CronSpec, c.app.Status.Cron
+func (c *jobRun) advance(backlogged bool) time.Time {
+	spec, status := c.app.Spec.JobSpec, c.app.Status.Job
+	if spec.Schedule == "" {
+		status.Schedule, status.TimeZone = "", ""
+		status.LastTick = nil
+		return time.Time{}
+	}
 	scheduleChanged := status.Schedule != spec.Schedule || status.TimeZone != spec.TimeZone
 	if status.LastTick == nil || scheduleChanged {
 		c.replaceSchedule()
@@ -221,32 +240,32 @@ func (c *cronRun) advance(backlogged bool) time.Time {
 	}
 	if count > 1 {
 		_, previous, _ := c.schedule.Due(status.LastTick.Time, last.Add(-time.Nanosecond))
-		c.miss(locov1alpha1.CronMissedClusterDown, first, previous)
+		c.miss(locov1alpha1.JobMissedClusterDown, first, previous)
 		status.LastTick = &metav1.Time{Time: previous}
 	}
 	return last
 }
 
 // skipReason is why the newest due tick starts no run, or empty when it starts one.
-func (c *cronRun) skipReason(tick time.Time, backlogged bool) locov1alpha1.CronMissedReason {
+func (c *jobRun) skipReason(tick time.Time, backlogged bool) locov1alpha1.JobMissedReason {
 	switch {
-	case c.app.Status.Cron.ActiveRun != nil:
-		return locov1alpha1.CronMissedStillRunning
+	case c.app.Status.Job.ActiveRun != nil:
+		return locov1alpha1.JobMissedStillRunning
 	case backlogged:
-		return locov1alpha1.CronMissedBacklog
-	case c.now.Sub(tick) > cronLateStart:
-		return locov1alpha1.CronMissedClusterDown
+		return locov1alpha1.JobMissedBacklog
+	case c.now.Sub(tick) > jobLateStart:
+		return locov1alpha1.JobMissedClusterDown
 	}
 	return ""
 }
 
 // replaceSchedule restarts the cursor at now and records the old schedule's unhandled ticks.
-func (c *cronRun) replaceSchedule() {
-	spec, status := c.app.Spec.CronSpec, c.app.Status.Cron
+func (c *jobRun) replaceSchedule() {
+	spec, status := c.app.Spec.JobSpec, c.app.Status.Job
 	if status.LastTick != nil {
 		if old, err := locov1alpha1.ParseCronSchedule(status.Schedule, status.TimeZone); err == nil && !spec.Suspend {
 			first, last, _ := old.Due(status.LastTick.Time, c.now)
-			status.Missed = addMissed(status.Missed, old, locov1alpha1.CronMissedScheduleChanged, first, last, "")
+			status.Missed = addMissed(status.Missed, old, locov1alpha1.JobMissedScheduleChanged, first, last, "")
 		}
 	}
 	status.Schedule, status.TimeZone = spec.Schedule, spec.TimeZone
@@ -255,8 +274,8 @@ func (c *cronRun) replaceSchedule() {
 
 // startManual cancels the queued manual runs the control plane stopped, then starts the oldest
 // other one once no run is active.
-func (c *cronRun) startManual(ctx context.Context, backlogged bool) error {
-	spec, status := c.app.Spec.CronSpec, c.app.Status.Cron
+func (c *jobRun) startManual(ctx context.Context, backlogged bool) error {
+	spec, status := c.app.Spec.JobSpec, c.app.Status.Job
 	var queued []string
 	for _, id := range spec.ManualRuns {
 		claimed := status.ActiveRun != nil && status.ActiveRun.RunID == id
@@ -275,7 +294,7 @@ func (c *cronRun) startManual(ctx context.Context, backlogged bool) error {
 		return nil
 	}
 	for _, id := range queued {
-		claim := locov1alpha1.CronRunRef{
+		claim := locov1alpha1.JobRunRef{
 			JobName: manualJobName(c.app, id), ScheduledAt: metav1.NewTime(c.now), RunID: id,
 		}
 		return c.start(ctx, claim)
@@ -284,16 +303,16 @@ func (c *cronRun) startManual(ctx context.Context, backlogged bool) error {
 }
 
 // cancelUnstarted records a manual run canceled before it started as a Job that never runs.
-func (c *cronRun) cancelUnstarted(ctx context.Context, runID string) error {
-	claim := locov1alpha1.CronRunRef{
+func (c *jobRun) cancelUnstarted(ctx context.Context, runID string) error {
+	claim := locov1alpha1.JobRunRef{
 		JobName: manualJobName(c.app, runID), ScheduledAt: metav1.NewTime(c.now), RunID: runID,
 	}
-	job, err := c.r.desiredCronJob(c.app, claim, c.envSecret)
+	job, err := c.r.desiredRunJob(c.app, claim, c.envSecret)
 	if err != nil {
 		return err
 	}
 	job.Spec.Suspend = new(true)
-	job.Annotations[locov1alpha1.AnnotationCronOutcome] = string(locov1alpha1.CronCanceled)
+	job.Annotations[locov1alpha1.AnnotationJobOutcome] = string(locov1alpha1.JobCanceled)
 	if err = c.r.createJob(ctx, c.app, claim, job); err != nil {
 		return err
 	}
@@ -302,20 +321,20 @@ func (c *cronRun) cancelUnstarted(ctx context.Context, runID string) error {
 }
 
 // start claims the run in status, creates its Job, then records the start.
-func (c *cronRun) start(ctx context.Context, claim locov1alpha1.CronRunRef) error {
-	c.app.Status.Cron.ActiveRun = &claim
+func (c *jobRun) start(ctx context.Context, claim locov1alpha1.JobRunRef) error {
+	c.app.Status.Job.ActiveRun = &claim
 	if err := c.commit(ctx); err != nil {
-		return fmt.Errorf("claim cron run %s: %w", claim.JobName, err)
+		return fmt.Errorf("claim job run %s: %w", claim.JobName, err)
 	}
-	if err := c.r.createCronJob(ctx, c.app, claim, c.envSecret); err != nil {
+	if err := c.r.createRunJob(ctx, c.app, claim, c.envSecret); err != nil {
 		return err
 	}
 	c.started(&claim)
 	return nil
 }
 
-func (c *cronRun) started(claim *locov1alpha1.CronRunRef) {
-	status := c.app.Status.Cron
+func (c *jobRun) started(claim *locov1alpha1.JobRunRef) {
+	status := c.app.Status.Job
 	if claim.RunID != "" {
 		if !slices.Contains(status.StartedManualRuns, claim.RunID) {
 			status.StartedManualRuns = append(status.StartedManualRuns, claim.RunID)
@@ -328,34 +347,34 @@ func (c *cronRun) started(claim *locov1alpha1.CronRunRef) {
 }
 
 // miss records the ticks in [first, last]; a StillRunning tick names the active run's Job.
-func (c *cronRun) miss(reason locov1alpha1.CronMissedReason, first, last time.Time) {
-	status := c.app.Status.Cron
+func (c *jobRun) miss(reason locov1alpha1.JobMissedReason, first, last time.Time) {
+	status := c.app.Status.Job
 	blockedBy := ""
-	if reason == locov1alpha1.CronMissedStillRunning {
+	if reason == locov1alpha1.JobMissedStillRunning {
 		blockedBy = status.ActiveRun.JobName
 	}
 	status.Missed = addMissed(status.Missed, c.schedule, reason, first, last, blockedBy)
 }
 
-// addMissed appends the ticks in [first, last] and keeps the newest cronMissedLimit.
+// addMissed appends the ticks in [first, last] and keeps the newest jobMissedLimit.
 func addMissed(
-	missed []locov1alpha1.CronMissedTick,
+	missed []locov1alpha1.JobMissedTick,
 	schedule locov1alpha1.CronSchedule,
-	reason locov1alpha1.CronMissedReason,
+	reason locov1alpha1.JobMissedReason,
 	first, last time.Time,
 	blockedBy string,
-) []locov1alpha1.CronMissedTick {
-	for _, at := range schedule.Ticks(first, last, cronMissedLimit) {
+) []locov1alpha1.JobMissedTick {
+	for _, at := range schedule.Ticks(first, last, jobMissedLimit) {
 		missed = append(
 			missed,
-			locov1alpha1.CronMissedTick{At: metav1.NewTime(at), Reason: reason, BlockedBy: blockedBy},
+			locov1alpha1.JobMissedTick{At: metav1.NewTime(at), Reason: reason, BlockedBy: blockedBy},
 		)
 	}
-	return slices.Delete(missed, 0, max(0, len(missed)-cronMissedLimit))
+	return slices.Delete(missed, 0, max(0, len(missed)-jobMissedLimit))
 }
 
-// acceptCron reports the placement revision as installed: the schedule runs on this cluster.
-func acceptCron(app *locov1alpha1.Placement) {
+// acceptJob reports the placement revision as installed: the schedule runs on this cluster.
+func acceptJob(app *locov1alpha1.Placement) {
 	revision, _ := app.PlacementRevision()
 	app.Status.ReadyReplicas = 0
 	app.Status.Rollout = &locov1alpha1.RolloutStatus{Available: true, Healthy: true, DeployedRevision: revision}
@@ -368,8 +387,8 @@ func laterOf(now time.Time, tick time.Time) time.Time {
 	return now
 }
 
-// cronJobs lists the Jobs this Placement created, oldest first.
-func cronJobs(
+// runJobs lists the Jobs this Placement created, oldest first.
+func runJobs(
 	ctx context.Context,
 	reader client.Reader,
 	app *locov1alpha1.Placement,
@@ -382,7 +401,7 @@ func cronJobs(
 		client.InNamespace(namespace),
 		client.MatchingLabels(managedLabels(app)),
 	); err != nil {
-		return nil, fmt.Errorf("list cron jobs in %s: %w", namespace, err)
+		return nil, fmt.Errorf("list jobs in %s: %w", namespace, err)
 	}
 	jobs := slices.DeleteFunc(list.Items, func(job batchv1.Job) bool { return !ownedByPlacement(app, &job) })
 	slices.SortFunc(jobs, func(a, b batchv1.Job) int {
@@ -395,7 +414,7 @@ func cronJobs(
 func (r *PlacementReconciler) claimedJob(
 	ctx context.Context,
 	app *locov1alpha1.Placement,
-	claim *locov1alpha1.CronRunRef,
+	claim *locov1alpha1.JobRunRef,
 ) (*batchv1.Job, error) {
 	job := &batchv1.Job{}
 	key := client.ObjectKey{Namespace: app.Namespace, Name: claim.JobName}
@@ -404,30 +423,30 @@ func (r *PlacementReconciler) claimedJob(
 		return nil, nil
 	}
 	if err != nil {
-		return nil, fmt.Errorf("get cron job %s: %w", key, err)
+		return nil, fmt.Errorf("get job %s: %w", key, err)
 	}
 	if !servesClaim(app, job, claim) {
-		return nil, fmt.Errorf("%w: %s", errCronJobOwner, key)
+		return nil, fmt.Errorf("%w: %s", errRunJobOwner, key)
 	}
 	return job, nil
 }
 
-func servesClaim(app *locov1alpha1.Placement, job *batchv1.Job, claim *locov1alpha1.CronRunRef) bool {
-	if !ownedByPlacement(app, job) || job.Labels[locov1alpha1.LabelCronRunID] != claim.RunID {
+func servesClaim(app *locov1alpha1.Placement, job *batchv1.Job, claim *locov1alpha1.JobRunRef) bool {
+	if !ownedByPlacement(app, job) || job.Labels[locov1alpha1.LabelJobRunID] != claim.RunID {
 		return false
 	}
 	return claim.RunID != "" ||
-		job.Annotations[locov1alpha1.AnnotationCronScheduledAt] == claim.ScheduledAt.UTC().Format(time.RFC3339)
+		job.Annotations[locov1alpha1.AnnotationJobScheduledAt] == claim.ScheduledAt.UTC().Format(time.RFC3339)
 }
 
-// createCronJob creates the claim's Job with its run-report finalizer; the claim's own Job counts as created.
-func (r *PlacementReconciler) createCronJob(
+// createRunJob creates the claim's Job with its run-report finalizer; the claim's own Job counts as created.
+func (r *PlacementReconciler) createRunJob(
 	ctx context.Context,
 	app *locov1alpha1.Placement,
-	claim locov1alpha1.CronRunRef,
+	claim locov1alpha1.JobRunRef,
 	envSecret envSecretMount,
 ) error {
-	job, err := r.desiredCronJob(app, claim, envSecret)
+	job, err := r.desiredRunJob(app, claim, envSecret)
 	if err != nil {
 		return err
 	}
@@ -438,51 +457,51 @@ func (r *PlacementReconciler) createCronJob(
 func (r *PlacementReconciler) createJob(
 	ctx context.Context,
 	app *locov1alpha1.Placement,
-	claim locov1alpha1.CronRunRef,
+	claim locov1alpha1.JobRunRef,
 	job *batchv1.Job,
 ) error {
 	err := r.Create(ctx, job)
 	if apierrors.IsAlreadyExists(err) {
 		existing, getErr := r.claimedJob(ctx, app, &claim)
 		if getErr == nil && existing == nil {
-			getErr = fmt.Errorf("cron job %s/%s vanished after a conflicting create", job.Namespace, job.Name)
+			getErr = fmt.Errorf("job %s/%s vanished after a conflicting create", job.Namespace, job.Name)
 		}
 		return getErr
 	}
 	if err != nil {
-		return fmt.Errorf("create cron job %s/%s: %w", job.Namespace, job.Name, err)
+		return fmt.Errorf("create job %s/%s: %w", job.Namespace, job.Name, err)
 	}
 	return nil
 }
 
-func (r *PlacementReconciler) desiredCronJob(
+func (r *PlacementReconciler) desiredRunJob(
 	app *locov1alpha1.Placement,
-	claim locov1alpha1.CronRunRef,
+	claim locov1alpha1.JobRunRef,
 	envSecret envSecretMount,
 ) (*batchv1.Job, error) {
-	spec := app.Spec.CronSpec
+	spec := app.Spec.JobSpec
 	namespace := app.Namespace
 	template := podTemplate(app, namespace, envSecret, r.Telemetry, &spec.Resources, corev1.RestartPolicyNever)
-	template.WithLabels(map[string]string{labelCronJob: claim.JobName})
+	template.WithLabels(map[string]string{labelRunJob: claim.JobName})
 	raw, err := json.Marshal(template)
 	if err != nil {
-		return nil, fmt.Errorf("encode the pod template of cron job %s: %w", claim.JobName, err)
+		return nil, fmt.Errorf("encode the pod template of job %s: %w", claim.JobName, err)
 	}
 	var podTemplate corev1.PodTemplateSpec
 	if err = json.Unmarshal(raw, &podTemplate); err != nil {
-		return nil, fmt.Errorf("decode the pod template of cron job %s: %w", claim.JobName, err)
+		return nil, fmt.Errorf("decode the pod template of job %s: %w", claim.JobName, err)
 	}
 
 	placementID, revision, _ := app.Placement()
 	labels := workloadLabels(app)
-	labels[managed.LabelComponent] = componentCron
+	labels[managed.LabelComponent] = componentJob
 	labels[locov1alpha1.KeyPlacementID] = placementID
 	labels[locov1alpha1.KeyPlacementRevision] = strconv.FormatInt(revision, 10)
 	if claim.RunID != "" {
-		labels[locov1alpha1.LabelCronRunID] = claim.RunID
+		labels[locov1alpha1.LabelJobRunID] = claim.RunID
 	}
 	annotations := map[string]string{}
-	annotations[locov1alpha1.AnnotationCronScheduledAt] = claim.ScheduledAt.UTC().Format(time.RFC3339)
+	annotations[locov1alpha1.AnnotationJobScheduledAt] = claim.ScheduledAt.UTC().Format(time.RFC3339)
 	annotations[locov1alpha1.AnnotationDeploymentID] = app.Spec.DeploymentID
 	return &batchv1.Job{
 		Name:        claim.JobName,
@@ -492,7 +511,7 @@ func (r *PlacementReconciler) desiredCronJob(
 		OwnerReferences: []metav1.OwnerReference{
 			*metav1.NewControllerRef(app, locov1alpha1.GroupVersion.WithKind("Placement")),
 		},
-		Finalizers: []string{locov1alpha1.FinalizerCronRunReport},
+		Finalizers: []string{locov1alpha1.FinalizerJobRunReport},
 		Spec: batchv1.JobSpec{
 			BackoffLimit:          new(spec.Retries),
 			ActiveDeadlineSeconds: new(int64(spec.TimeoutSeconds)),
@@ -502,23 +521,23 @@ func (r *PlacementReconciler) desiredCronJob(
 	}, nil
 }
 
-// observeCronJob records ended pods, suspends a canceled Job and sets the outcome once no pod runs.
-func (r *PlacementReconciler) observeCronJob(
+// observeRunJob records ended pods, suspends a canceled Job and sets the outcome once no pod runs.
+func (r *PlacementReconciler) observeRunJob(
 	ctx context.Context,
 	app *locov1alpha1.Placement,
 	job *batchv1.Job,
 ) error {
-	if job.Annotations[locov1alpha1.AnnotationCronOutcome] != "" {
+	if job.Annotations[locov1alpha1.AnnotationJobOutcome] != "" {
 		return nil
 	}
 	// The pod cache can lag the Job's own status, and an outcome freezes the attempts it records.
 	var pods corev1.PodList
 	if err := r.APIReader.List(ctx, &pods, client.InNamespace(job.Namespace),
-		client.MatchingLabels{labelCronJob: job.Name}); err != nil {
-		return fmt.Errorf("list pods of cron job %s/%s: %w", job.Namespace, job.Name, err)
+		client.MatchingLabels{labelRunJob: job.Name}); err != nil {
+		return fmt.Errorf("list pods of job %s/%s: %w", job.Namespace, job.Name, err)
 	}
 	original := job.DeepCopy()
-	attempts, err := cronAttempts(job)
+	attempts, err := jobAttempts(job)
 	if err != nil {
 		return err
 	}
@@ -531,23 +550,23 @@ func (r *PlacementReconciler) observeCronJob(
 		}
 		if !slices.ContainsFunc(
 			attempts,
-			func(a locov1alpha1.CronAttempt) bool { return a.PodUID == string(pod.UID) },
+			func(a locov1alpha1.JobAttempt) bool { return a.PodUID == string(pod.UID) },
 		) {
 			attempts = append(attempts, endedAttempt(pod))
 		}
 	}
-	slices.SortStableFunc(attempts, func(a, b locov1alpha1.CronAttempt) int {
+	slices.SortStableFunc(attempts, func(a, b locov1alpha1.JobAttempt) int {
 		return ptr.Deref(a.StartedAt, metav1.Time{}).Compare(ptr.Deref(b.StartedAt, metav1.Time{}).Time)
 	})
 	if len(attempts) > 0 {
 		raw, encodeErr := json.Marshal(attempts)
 		if encodeErr != nil {
-			return fmt.Errorf("encode attempts of cron job %s/%s: %w", job.Namespace, job.Name, encodeErr)
+			return fmt.Errorf("encode attempts of job %s/%s: %w", job.Namespace, job.Name, encodeErr)
 		}
-		metav1.SetMetaDataAnnotation(&job.ObjectMeta, locov1alpha1.AnnotationCronAttempts, string(raw))
+		metav1.SetMetaDataAnnotation(&job.ObjectMeta, locov1alpha1.AnnotationJobAttempts, string(raw))
 	}
 	deleting := !job.DeletionTimestamp.IsZero()
-	canceled := deleting || !app.DeletionTimestamp.IsZero() || cancelRequested(app.Spec.CronSpec, job)
+	canceled := deleting || !app.DeletionTimestamp.IsZero() || cancelRequested(app.Spec.JobSpec, job)
 	if canceled && !ptr.Deref(job.Spec.Suspend, false) {
 		job.Spec.Suspend = new(true)
 	}
@@ -555,7 +574,7 @@ func (r *PlacementReconciler) observeCronJob(
 	idle := running == 0 && (deleting || job.Status.Active == 0)
 	cancellationFinished := canceled && (deleting || jobSuspended(job))
 	if outcome := jobOutcome(job, cancellationFinished); outcome != "" && idle {
-		metav1.SetMetaDataAnnotation(&job.ObjectMeta, locov1alpha1.AnnotationCronOutcome, string(outcome))
+		metav1.SetMetaDataAnnotation(&job.ObjectMeta, locov1alpha1.AnnotationJobOutcome, string(outcome))
 	}
 	if equality.Semantic.DeepEqual(original, job) {
 		return nil
@@ -565,16 +584,16 @@ func (r *PlacementReconciler) observeCronJob(
 		job,
 		client.MergeFromWithOptions(original, client.MergeFromWithOptimisticLock{}),
 	); err != nil {
-		return fmt.Errorf("record cron job %s/%s: %w", job.Namespace, job.Name, err)
+		return fmt.Errorf("record job %s/%s: %w", job.Namespace, job.Name, err)
 	}
 	return nil
 }
 
-func cancelRequested(spec *locov1alpha1.CronSpec, job *batchv1.Job) bool {
+func cancelRequested(spec *locov1alpha1.JobSpec, job *batchv1.Job) bool {
 	if slices.Contains(spec.CancelJobUIDs, string(job.UID)) {
 		return true
 	}
-	runID := job.Labels[locov1alpha1.LabelCronRunID]
+	runID := job.Labels[locov1alpha1.LabelJobRunID]
 	if runID == "" {
 		return false
 	}
@@ -593,41 +612,41 @@ func jobSuspended(job *batchv1.Job) bool {
 }
 
 // jobOutcome reads the Job's terminal condition; a stopped canceled Job without one ends canceled.
-func jobOutcome(job *batchv1.Job, canceled bool) locov1alpha1.CronOutcome {
+func jobOutcome(job *batchv1.Job, canceled bool) locov1alpha1.JobOutcome {
 	for _, condition := range job.Status.Conditions {
 		if condition.Status != corev1.ConditionTrue {
 			continue
 		}
 		switch condition.Type {
 		case batchv1.JobComplete:
-			return locov1alpha1.CronSucceeded
+			return locov1alpha1.JobSucceeded
 		case batchv1.JobFailed:
 			if condition.Reason == batchv1.JobReasonDeadlineExceeded {
-				return locov1alpha1.CronTimedOut
+				return locov1alpha1.JobTimedOut
 			}
-			return locov1alpha1.CronFailed
+			return locov1alpha1.JobFailed
 		}
 	}
 	if canceled {
-		return locov1alpha1.CronCanceled
+		return locov1alpha1.JobCanceled
 	}
 	return ""
 }
 
-func cronAttempts(job *batchv1.Job) ([]locov1alpha1.CronAttempt, error) {
-	var attempts []locov1alpha1.CronAttempt
-	raw := job.Annotations[locov1alpha1.AnnotationCronAttempts]
+func jobAttempts(job *batchv1.Job) ([]locov1alpha1.JobAttempt, error) {
+	var attempts []locov1alpha1.JobAttempt
+	raw := job.Annotations[locov1alpha1.AnnotationJobAttempts]
 	if raw == "" {
 		return nil, nil
 	}
 	if err := json.Unmarshal([]byte(raw), &attempts); err != nil {
-		return nil, fmt.Errorf("decode attempts of cron job %s/%s: %w", job.Namespace, job.Name, err)
+		return nil, fmt.Errorf("decode attempts of job %s/%s: %w", job.Namespace, job.Name, err)
 	}
 	return attempts, nil
 }
 
-func endedAttempt(pod *corev1.Pod) locov1alpha1.CronAttempt {
-	attempt := locov1alpha1.CronAttempt{PodUID: string(pod.UID), PodName: pod.Name, StartedAt: pod.Status.StartTime}
+func endedAttempt(pod *corev1.Pod) locov1alpha1.JobAttempt {
+	attempt := locov1alpha1.JobAttempt{PodUID: string(pod.UID), PodName: pod.Name, StartedAt: pod.Status.StartTime}
 	for _, status := range pod.Status.ContainerStatuses {
 		if terminated := status.State.Terminated; terminated != nil {
 			attempt.ExitCode = &terminated.ExitCode
@@ -649,47 +668,47 @@ func backlog(jobs []batchv1.Job) int {
 	held := 0
 	for i := range jobs {
 		job := &jobs[i]
-		if job.Annotations[locov1alpha1.AnnotationCronOutcome] != "" &&
-			controllerutil.ContainsFinalizer(job, locov1alpha1.FinalizerCronRunReport) {
+		if job.Annotations[locov1alpha1.AnnotationJobOutcome] != "" &&
+			controllerutil.ContainsFinalizer(job, locov1alpha1.FinalizerJobRunReport) {
 			held++
 		}
 	}
 	return held
 }
 
-// pruneCronJobs deletes reported Jobs past the newest cronKeptJobs once they are cronJobRetention old.
-func (r *PlacementReconciler) pruneCronJobs(ctx context.Context, jobs []batchv1.Job, now time.Time) error {
+// pruneRunJobs deletes reported Jobs past the newest jobKeptJobs once they are runJobRetention old.
+func (r *PlacementReconciler) pruneRunJobs(ctx context.Context, jobs []batchv1.Job, now time.Time) error {
 	kept := 0
 	for i := len(jobs) - 1; i >= 0; i-- {
 		job := &jobs[i]
-		reported := job.Annotations[locov1alpha1.AnnotationCronOutcome] != "" &&
-			!controllerutil.ContainsFinalizer(job, locov1alpha1.FinalizerCronRunReport)
+		reported := job.Annotations[locov1alpha1.AnnotationJobOutcome] != "" &&
+			!controllerutil.ContainsFinalizer(job, locov1alpha1.FinalizerJobRunReport)
 		if !reported || !job.DeletionTimestamp.IsZero() {
 			continue
 		}
 		kept++
-		if kept <= cronKeptJobs || now.Sub(job.CreationTimestamp.Time) < cronJobRetention {
+		if kept <= jobKeptJobs || now.Sub(job.CreationTimestamp.Time) < runJobRetention {
 			continue
 		}
-		if err := r.deleteCronJob(ctx, job); err != nil {
+		if err := r.deleteRunJob(ctx, job); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func (r *PlacementReconciler) deleteCronJob(ctx context.Context, job *batchv1.Job) error {
+func (r *PlacementReconciler) deleteRunJob(ctx context.Context, job *batchv1.Job) error {
 	uid := job.UID
 	err := r.Delete(ctx, job, client.PropagationPolicy(metav1.DeletePropagationBackground),
 		client.Preconditions{UID: &uid})
 	if client.IgnoreNotFound(err) != nil {
-		return fmt.Errorf("delete cron job %s/%s: %w", job.Namespace, job.Name, err)
+		return fmt.Errorf("delete job %s/%s: %w", job.Namespace, job.Name, err)
 	}
 	return nil
 }
 
-// pruneCronEnvSecrets deletes version env Secrets that neither the current version nor an unfinished Job uses.
-func (r *PlacementReconciler) pruneCronEnvSecrets(
+// pruneJobEnvSecrets deletes version env Secrets that neither the current version nor an unfinished Job uses.
+func (r *PlacementReconciler) pruneJobEnvSecrets(
 	ctx context.Context,
 	app *locov1alpha1.Placement,
 	jobs []batchv1.Job,
@@ -701,7 +720,7 @@ func (r *PlacementReconciler) pruneCronEnvSecrets(
 		}
 	}
 	for i := range jobs {
-		if jobs[i].Annotations[locov1alpha1.AnnotationCronOutcome] != "" {
+		if jobs[i].Annotations[locov1alpha1.AnnotationJobOutcome] != "" {
 			continue
 		}
 		for _, container := range jobs[i].Spec.Template.Spec.Containers {
@@ -759,31 +778,31 @@ func (r *PlacementReconciler) pruneEnvSecrets(
 	return nil
 }
 
-// finishCronJobs cancels and deletes a deleting Placement's Jobs and reports whether all are gone.
-func (r *PlacementReconciler) finishCronJobs(ctx context.Context, app *locov1alpha1.Placement) (bool, error) {
+// finishRunJobs cancels and deletes a deleting Placement's Jobs and reports whether all are gone.
+func (r *PlacementReconciler) finishRunJobs(ctx context.Context, app *locov1alpha1.Placement) (bool, error) {
 	// The cache can lag a Job created just before the deletion.
-	jobs, err := cronJobs(ctx, r.APIReader, app)
+	jobs, err := runJobs(ctx, r.APIReader, app)
 	if err != nil {
 		return false, err
 	}
 	for i := range jobs {
 		job := &jobs[i]
-		if err = r.observeCronJob(ctx, app, job); err != nil {
+		if err = r.observeRunJob(ctx, app, job); err != nil {
 			return false, err
 		}
-		if job.Annotations[locov1alpha1.AnnotationCronOutcome] != "" && job.DeletionTimestamp.IsZero() {
-			if err = r.deleteCronJob(ctx, job); err != nil {
+		if job.Annotations[locov1alpha1.AnnotationJobOutcome] != "" && job.DeletionTimestamp.IsZero() {
+			if err = r.deleteRunJob(ctx, job); err != nil {
 				return false, err
 			}
 		}
 	}
-	if err = r.pruneCronEnvSecrets(ctx, app, jobs); err != nil {
+	if err = r.pruneJobEnvSecrets(ctx, app, jobs); err != nil {
 		return false, err
 	}
 	return len(jobs) == 0, nil
 }
 
-func cronJobName(app *locov1alpha1.Placement, tick time.Time) string {
+func runJobName(app *locov1alpha1.Placement, tick time.Time) string {
 	return locov1alpha1.PlacementName(app.Spec.ResourceID) + "-" + strconv.FormatInt(tick.Unix()/60, 10)
 }
 

@@ -12,7 +12,7 @@ import (
 	"connectrpc.com/connect/v2"
 	"connectrpc.com/connect/v2/connecthttp"
 	"github.com/team-loco/loco/agent/pkg/buildwatch"
-	"github.com/team-loco/loco/agent/pkg/cronwatch"
+	"github.com/team-loco/loco/agent/pkg/jobwatch"
 	"google.golang.org/protobuf/proto"
 
 	agentv1 "github.com/team-loco/loco/gen/go/loco/agent/v1"
@@ -120,7 +120,7 @@ func TestInventorySequencesProcessedBuildStarts(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	a := &Agent{
 		builds: buildwatch.Disabled{}, watcher: bootstrapWatcher(t, ctx, 0),
-		crons: cronwatch.New(nil),
+		jobs: jobwatch.New(nil),
 	}
 	session := &syncSession{outbound: make(chan *agentv1.SyncRequest), done: ctx.Done()}
 	ops := make(chan *agentv1.SyncResponse)

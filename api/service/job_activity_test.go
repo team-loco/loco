@@ -47,3 +47,16 @@ func TestNextJobRunsMergeTheSchedulesOfEveryRegion(t *testing.T) {
 		}
 	}
 }
+
+func TestManualJobHasNoNextRuns(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)
+	got, err := nextJobRuns([]placedSchedule{{}}, now)
+	if err != nil || len(got) != 0 {
+		t.Fatalf("manual next runs = %v, %v", got, err)
+	}
+	mixed, err := nextJobRuns([]placedSchedule{{}, {Schedule: "@daily"}}, now)
+	if err != nil || len(mixed) != minNextJobRuns {
+		t.Fatalf("mixed next runs = %v, %v", mixed, err)
+	}
+}

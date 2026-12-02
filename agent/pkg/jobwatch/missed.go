@@ -1,4 +1,4 @@
-package cronwatch
+package jobwatch
 
 import (
 	"context"
@@ -17,9 +17,9 @@ import (
 	locoControllerV1 "github.com/team-loco/loco/k8sapi/v1alpha1"
 )
 
-// MissedReport describes the missed ticks a cron placement holds, or nil when it holds none.
+// MissedReport describes the missed ticks a job placement holds, or nil when it holds none.
 func MissedReport(app *locoControllerV1.Placement) *agentv1.JobMissedReport {
-	status := app.Status.Cron
+	status := app.Status.Job
 	if status == nil || len(status.Missed) == 0 {
 		return nil
 	}
@@ -91,7 +91,7 @@ func (w *Watcher) acknowledgeSaved(
 		if app.Spec.PlacementID != placementID {
 			return nil
 		}
-		if raw := app.Annotations[locoControllerV1.AnnotationCronMissedSavedThrough]; raw != "" {
+		if raw := app.Annotations[locoControllerV1.AnnotationJobMissedSavedThrough]; raw != "" {
 			previous, err := time.Parse(time.RFC3339, raw)
 			if err != nil {
 				return fmt.Errorf("parse missed tick acknowledgement: %w", err)
@@ -103,7 +103,7 @@ func (w *Watcher) acknowledgeSaved(
 		original := app.DeepCopy()
 		metav1.SetMetaDataAnnotation(
 			&app.ObjectMeta,
-			locoControllerV1.AnnotationCronMissedSavedThrough,
+			locoControllerV1.AnnotationJobMissedSavedThrough,
 			through.UTC().Format(time.RFC3339),
 		)
 		patch := client.MergeFromWithOptions(original, client.MergeFromWithOptimisticLock{})
@@ -114,15 +114,15 @@ func (w *Watcher) acknowledgeSaved(
 	})
 }
 
-func missedReason(reason locoControllerV1.CronMissedReason) deploymentv1.JobMissedReason {
+func missedReason(reason locoControllerV1.JobMissedReason) deploymentv1.JobMissedReason {
 	switch reason {
-	case locoControllerV1.CronMissedClusterDown:
+	case locoControllerV1.JobMissedClusterDown:
 		return deploymentv1.JobMissedReason_JOB_MISSED_REASON_CLUSTER_DOWN
-	case locoControllerV1.CronMissedStillRunning:
+	case locoControllerV1.JobMissedStillRunning:
 		return deploymentv1.JobMissedReason_JOB_MISSED_REASON_STILL_RUNNING
-	case locoControllerV1.CronMissedBacklog:
+	case locoControllerV1.JobMissedBacklog:
 		return deploymentv1.JobMissedReason_JOB_MISSED_REASON_BACKLOG
-	case locoControllerV1.CronMissedScheduleChanged:
+	case locoControllerV1.JobMissedScheduleChanged:
 		return deploymentv1.JobMissedReason_JOB_MISSED_REASON_SCHEDULE_CHANGED
 	default:
 		return deploymentv1.JobMissedReason_JOB_MISSED_REASON_UNSPECIFIED

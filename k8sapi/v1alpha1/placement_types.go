@@ -78,7 +78,7 @@ type PlacementSpec struct {
 	// +kubebuilder:validation:MinLength=1
 	// +kubebuilder:validation:XValidation:rule="self == oldSelf",message="placementId is immutable"
 	PlacementID string `json:"placementId"`
-	// Type is the resource type: SERVICE or CRON.
+	// Type is the resource type: SERVICE or JOB.
 	Type           string `json:"type"`
 	ResourceID     string `json:"resourceId,omitempty"` // UUIDv7 as string
 	Slug           string `json:"slug,omitempty"`
@@ -98,7 +98,7 @@ type PlacementSpec struct {
 	Disk string `json:"disk"`
 
 	ServiceSpec *ServiceSpec `json:"serviceSpec,omitempty"`
-	CronSpec    *CronSpec    `json:"cronSpec,omitempty"`
+	JobSpec     *JobSpec     `json:"jobSpec,omitempty"`
 }
 
 // Container returns the container of the spec Type names, or nil when that spec is missing.
@@ -109,11 +109,11 @@ func (spec *PlacementSpec) Container() *ContainerSpec {
 			return nil
 		}
 		return &spec.ServiceSpec.Deployment.ContainerSpec
-	case ResourceTypeCron:
-		if spec.CronSpec == nil {
+	case ResourceTypeJob:
+		if spec.JobSpec == nil {
 			return nil
 		}
-		return &spec.CronSpec.Container
+		return &spec.JobSpec.Container
 	}
 	return nil
 }
@@ -238,7 +238,7 @@ type PlacementStatus struct {
 	ObservedPlacementRevision int64  `json:"observedPlacementRevision,omitzero"`
 	ObservedDeploymentID      string `json:"observedDeploymentId,omitempty"`
 
-	Cron *CronStatus `json:"cron,omitempty"`
+	Job *JobStatus `json:"job,omitempty"`
 }
 
 // +kubebuilder:object:root=true

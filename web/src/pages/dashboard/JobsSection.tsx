@@ -132,7 +132,16 @@ function columns(
 			cell: ({ row }) => {
 				const snap = jobSnapshot(environmentStatus(row.original, environmentId));
 				return (
-					<StatusBadge {...JOB_STATE_STYLE[jobState(pausedOf(row.original), snap.actives, lastOf(row.original))]} />
+					<StatusBadge
+						{...JOB_STATE_STYLE[
+							jobState(
+								pausedOf(row.original),
+								snap.actives,
+								lastOf(row.original),
+								configuredJob(row.original, environmentId)?.schedule ?? "",
+							)
+						]}
+					/>
 				);
 			},
 		},

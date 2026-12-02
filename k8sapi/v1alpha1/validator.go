@@ -18,9 +18,9 @@ var (
 	errWorkspaceIDMissing     = errors.New("workspaceId must be set")
 	errTypeMissing            = errors.New("type must be set")
 	errServiceSpecMissing     = errors.New("serviceSpec must be set for SERVICE type")
-	errCronSpecMissing        = errors.New("cronSpec must be set for CRON type")
-	errCronSpecOnService      = errors.New("cronSpec must not be set for SERVICE type")
-	errServiceSpecOnCron      = errors.New("serviceSpec must not be set for CRON type")
+	errJobSpecMissing         = errors.New("jobSpec must be set for JOB type")
+	errJobSpecOnService       = errors.New("jobSpec must not be set for SERVICE type")
+	errServiceSpecOnJob       = errors.New("serviceSpec must not be set for JOB type")
 	errCancelJobEmpty         = errors.New("cancelJobUids entries must not be empty")
 	errDeploymentMissing      = errors.New("serviceSpec.deployment must be set")
 	errImageMissing           = errors.New("image must be set")
@@ -67,13 +67,13 @@ const (
 	maxHealthFailThreshold = 10
 )
 
-// Bounds of a cron job's run limits.
+// Bounds of a job's run limits.
 const (
-	MinCronTimeoutSeconds = 1
-	MaxCronTimeoutSeconds = 24 * 60 * 60
-	MaxCronRetries        = 5
-	MaxCronManualRuns     = 10
-	MaxCronCancelJobs     = 20
+	MinJobTimeoutSeconds = 1
+	MaxJobTimeoutSeconds = 24 * 60 * 60
+	MaxJobRetries        = 5
+	MaxJobManualRuns     = 10
+	MaxJobCancelJobs     = 20
 )
 
 // Bounds of a RestartPolicySpec and a deploy timeout.
@@ -118,54 +118,56 @@ func (spec *PlacementSpec) Validate() error {
 		if spec.ServiceSpec == nil {
 			return errServiceSpecMissing
 		}
-		if spec.CronSpec != nil {
-			return errCronSpecOnService
+		if spec.JobSpec != nil {
+			return errJobSpecOnService
 		}
 		return validateServiceSpec(spec.ServiceSpec)
-	case ResourceTypeCron:
-		if spec.CronSpec == nil {
-			return errCronSpecMissing
+	case ResourceTypeJob:
+		if spec.JobSpec == nil {
+			return errJobSpecMissing
 		}
 		if spec.ServiceSpec != nil {
-			return errServiceSpecOnCron
+			return errServiceSpecOnJob
 		}
-		return spec.CronSpec.Validate()
+		return spec.JobSpec.Validate()
 	}
 	return fmt.Errorf("unknown resource type: %s", spec.Type)
 }
 
-// Validate checks a cron spec's container, resources, schedule and run limits.
-func (spec *CronSpec) Validate() error {
+// Validate checks a job spec's container, resources, schedule and run limits.
+func (spec *JobSpec) Validate() error {
 	if err := validateContainerSpec(&spec.Container); err != nil {
 		return fmt.Errorf("invalid container: %w", err)
 	}
 	if err := spec.Resources.Validate(); err != nil {
 		return fmt.Errorf("invalid resources: %w", err)
 	}
-	if _, err := ParseCronSchedule(spec.Schedule, spec.TimeZone); err != nil {
-		return err
+	if spec.Schedule != "" {
+		if _, err := ParseCronSchedule(spec.Schedule, spec.TimeZone); err != nil {
+			return err
+		}
 	}
-	if spec.TimeoutSeconds < MinCronTimeoutSeconds || spec.TimeoutSeconds > MaxCronTimeoutSeconds {
+	if spec.TimeoutSeconds < MinJobTimeoutSeconds || spec.TimeoutSeconds > MaxJobTimeoutSeconds {
 		return fmt.Errorf("timeoutSeconds must be between %d and %d, got %d",
-			MinCronTimeoutSeconds, MaxCronTimeoutSeconds, spec.TimeoutSeconds)
+			MinJobTimeoutSeconds, MaxJobTimeoutSeconds, spec.TimeoutSeconds)
 	}
-	if spec.Retries < 0 || spec.Retries > MaxCronRetries {
-		return fmt.Errorf("retries must be between 0 and %d, got %d", MaxCronRetries, spec.Retries)
+	if spec.Retries < 0 || spec.Retries > MaxJobRetries {
+		return fmt.Errorf("retries must be between 0 and %d, got %d", MaxJobRetries, spec.Retries)
 	}
-	if len(spec.ManualRuns) > MaxCronManualRuns {
-		return fmt.Errorf("manualRuns has %d entries (max %d)", len(spec.ManualRuns), MaxCronManualRuns)
+	if len(spec.ManualRuns) > MaxJobManualRuns {
+		return fmt.Errorf("manualRuns has %d entries (max %d)", len(spec.ManualRuns), MaxJobManualRuns)
 	}
 	if err := validateRunIDs("manualRuns", spec.ManualRuns); err != nil {
 		return err
 	}
-	if len(spec.CancelRunIDs) > MaxCronManualRuns {
-		return fmt.Errorf("cancelRunIds has %d entries (max %d)", len(spec.CancelRunIDs), MaxCronManualRuns)
+	if len(spec.CancelRunIDs) > MaxJobManualRuns {
+		return fmt.Errorf("cancelRunIds has %d entries (max %d)", len(spec.CancelRunIDs), MaxJobManualRuns)
 	}
 	if err := validateRunIDs("cancelRunIds", spec.CancelRunIDs); err != nil {
 		return err
 	}
-	if len(spec.CancelJobUIDs) > MaxCronCancelJobs {
-		return fmt.Errorf("cancelJobUids has %d entries (max %d)", len(spec.CancelJobUIDs), MaxCronCancelJobs)
+	if len(spec.CancelJobUIDs) > MaxJobCancelJobs {
+		return fmt.Errorf("cancelJobUids has %d entries (max %d)", len(spec.CancelJobUIDs), MaxJobCancelJobs)
 	}
 	if slices.Contains(spec.CancelJobUIDs, "") {
 		return errCancelJobEmpty

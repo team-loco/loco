@@ -23,7 +23,7 @@ enum ResourceType {
   RESOURCE_TYPE_CACHE = 4;
   RESOURCE_TYPE_QUEUE = 5;
   RESOURCE_TYPE_BLOB = 6;
-  // A job that runs on a schedule and exits.
+  // A job that runs to completion, on request or on an optional schedule.
   RESOURCE_TYPE_JOB = 7;
 }
 
@@ -153,11 +153,8 @@ message JobSpec {
   // key = region name. Each region runs the schedule on its own: a job in two regions runs twice
   // per scheduled time. min_replicas, max_replicas and scalers stay unset.
   map<string, RegionTarget> regions = 1 [(buf.validate.field).map.min_pairs = 1];
-  // A five-field cron expression or a macro such as @hourly.
-  string schedule = 2 [(buf.validate.field).string = {
-    min_len: 1
-    max_len: 128
-  }];
+  // A five-field cron expression or a macro such as @hourly; empty runs only on request.
+  string schedule = 2 [(buf.validate.field).string = {max_len: 128}];
   // The IANA time zone the schedule is read in; empty is UTC.
   string time_zone = 3 [(buf.validate.field).string.max_len = 64];
   // A paused job starts no scheduled run; Run now still starts one.

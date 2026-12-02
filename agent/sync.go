@@ -157,11 +157,11 @@ func (a *Agent) syncLoop(ctx context.Context) error {
 				continue
 			}
 			if ack := msg.GetJobRunAck(); ack != nil {
-				a.crons.Acknowledge(ack)
+				a.jobs.Acknowledge(ack)
 				continue
 			}
 			if ack := msg.GetJobMissedAck(); ack != nil {
-				a.crons.AcknowledgeMissed(ack)
+				a.jobs.AcknowledgeMissed(ack)
 				continue
 			}
 			if isBuildMessage(msg) {
@@ -220,7 +220,7 @@ func (a *Agent) reportState(ctx context.Context, session *syncSession) error {
 	})
 	defer detach()
 	// Runs replay first, so a missed tick's blocking run is saved before the tick names it.
-	detachRuns := a.crons.Attach(func(report *agentv1.JobRunReport) {
+	detachRuns := a.jobs.Attach(func(report *agentv1.JobRunReport) {
 		session.enqueue(&agentv1.SyncRequest{Message: &agentv1.SyncRequest_JobRun{JobRun: report}})
 	})
 	defer detachRuns()
@@ -259,7 +259,7 @@ func (a *Agent) sendInventory(ctx context.Context, session *syncSession, send fu
 		return a.watcher.WithInventory(ctx, func(inventory *agentv1.Inventory) error {
 			inventory.BuildStartSequence = sequence
 			inventory.Builds = builds
-			held := a.crons.HeldDeployments()
+			held := a.jobs.HeldDeployments()
 			for _, entry := range inventory.GetEntries() {
 				entry.JobDeploymentIds = held[entry.GetPlacementId()]
 			}

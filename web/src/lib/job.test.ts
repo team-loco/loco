@@ -12,7 +12,7 @@ describe("describeSchedule", () => {
 		expect(describeSchedule(" 0 3 * * ")).toBe("0 3 * *");
 		expect(describeSchedule("0 0 3 * * *")).toBe("0 0 3 * * *");
 		expect(describeSchedule("@sometimes")).toBe("@sometimes");
-		expect(describeSchedule("")).toBe("");
+		expect(describeSchedule("")).toBe("Manual");
 	});
 });
 
@@ -23,7 +23,7 @@ describe("scheduleError", () => {
 	});
 
 	test("names what is missing or malformed", () => {
-		expect(scheduleError("")).toBe("Enter a schedule.");
+		expect(scheduleError("")).toBeNull();
 		expect(scheduleError("0 3 * *")).toContain("five fields");
 		expect(scheduleError("0 0 3 * * *")).toContain("five fields");
 	});

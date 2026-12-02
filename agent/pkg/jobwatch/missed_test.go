@@ -1,4 +1,4 @@
-package cronwatch
+package jobwatch
 
 import (
 	"context"
@@ -22,15 +22,15 @@ import (
 var errMetadataUnavailable = errors.New("metadata write unavailable")
 
 func TestMissedAcknowledgementFindsTheEnvironmentPlacementAndRetries(t *testing.T) {
-	saved := locoControllerV1.CronMissedTick{
+	saved := locoControllerV1.JobMissedTick{
 		At:     metav1.NewTime(testTick),
-		Reason: locoControllerV1.CronMissedClusterDown,
+		Reason: locoControllerV1.JobMissedClusterDown,
 	}
-	unsaved := locoControllerV1.CronMissedTick{
-		At: metav1.NewTime(testTick.Add(time.Hour)), Reason: locoControllerV1.CronMissedBacklog,
+	unsaved := locoControllerV1.JobMissedTick{
+		At: metav1.NewTime(testTick.Add(time.Hour)), Reason: locoControllerV1.JobMissedBacklog,
 	}
-	app := cronApp(testTick)
-	app.Status.Cron.Missed = []locoControllerV1.CronMissedTick{saved, unsaved}
+	app := jobApp(testTick)
+	app.Status.Job.Missed = []locoControllerV1.JobMissedTick{saved, unsaved}
 	scheme, err := kube.NewScheme()
 	if err != nil {
 		t.Fatal(err)
@@ -64,7 +64,7 @@ func TestMissedAcknowledgementFindsTheEnvironmentPlacementAndRetries(t *testing.
 	w := New(c)
 
 	w.AcknowledgeMissed(
-		&agentv1.JobMissedAck{PlacementNamespace: testJobNamespace, PlacementName: cronApp(testTick).Name,
+		&agentv1.JobMissedAck{PlacementNamespace: testJobNamespace, PlacementName: jobApp(testTick).Name,
 			PlacementId: testPlacementID, Ticks: []*agentv1.JobMissedTick{{ScheduledAt: timestamppb.New(testTick)}},
 		},
 	)
@@ -82,7 +82,7 @@ func TestMissedAcknowledgementFindsTheEnvironmentPlacementAndRetries(t *testing.
 	if err := c.Get(t.Context(), key, live); err != nil {
 		t.Fatal(err)
 	}
-	if got := live.Annotations[locoControllerV1.AnnotationCronMissedSavedThrough]; got != testTick.Format(
+	if got := live.Annotations[locoControllerV1.AnnotationJobMissedSavedThrough]; got != testTick.Format(
 		time.RFC3339,
 	) {
 		t.Fatalf("acknowledgement = %q, want %s", got, testTick)
@@ -90,7 +90,7 @@ func TestMissedAcknowledgementFindsTheEnvironmentPlacementAndRetries(t *testing.
 }
 
 func TestMissedAcknowledgementPreservesConcurrentMetadata(t *testing.T) {
-	app := cronApp(testTick)
+	app := jobApp(testTick)
 	scheme, err := kube.NewScheme()
 	if err != nil {
 		t.Fatal(err)
@@ -111,7 +111,7 @@ func TestMissedAcknowledgementPreservesConcurrentMetadata(t *testing.T) {
 					metav1.SetMetaDataLabel(&live.ObjectMeta, locolabels.LabelManagedBy, "other-writer")
 					metav1.SetMetaDataAnnotation(
 						&live.ObjectMeta,
-						locoControllerV1.AnnotationCronMissedSavedThrough,
+						locoControllerV1.AnnotationJobMissedSavedThrough,
 						testTick.Add(time.Hour).Format(time.RFC3339),
 					)
 					if err := cl.Update(ctx, live); err != nil {
@@ -129,7 +129,7 @@ func TestMissedAcknowledgementPreservesConcurrentMetadata(t *testing.T) {
 		}).Build()
 	w := New(c)
 	w.AcknowledgeMissed(
-		&agentv1.JobMissedAck{PlacementNamespace: testJobNamespace, PlacementName: cronApp(testTick).Name,
+		&agentv1.JobMissedAck{PlacementNamespace: testJobNamespace, PlacementName: jobApp(testTick).Name,
 			PlacementId: testPlacementID,
 			Ticks:       []*agentv1.JobMissedTick{{ScheduledAt: timestamppb.New(testTick)}},
 		},
@@ -142,7 +142,7 @@ func TestMissedAcknowledgementPreservesConcurrentMetadata(t *testing.T) {
 	if !conflicted || live.Labels[locolabels.LabelManagedBy] != "other-writer" {
 		t.Fatalf("concurrent metadata lost: %v", live.Labels)
 	}
-	if got := live.Annotations[locoControllerV1.AnnotationCronMissedSavedThrough]; got != testTick.Add(time.Hour).
+	if got := live.Annotations[locoControllerV1.AnnotationJobMissedSavedThrough]; got != testTick.Add(time.Hour).
 		Format(time.RFC3339) {
 		t.Fatalf("watermark regressed: %s", got)
 	}
@@ -151,12 +151,12 @@ func TestMissedAcknowledgementPreservesConcurrentMetadata(t *testing.T) {
 	}
 }
 
-func heldMissed(t *testing.T, c client.Client) []locoControllerV1.CronMissedTick {
+func heldMissed(t *testing.T, c client.Client) []locoControllerV1.JobMissedTick {
 	t.Helper()
 	live := &locoControllerV1.Placement{}
 	key := client.ObjectKey{Namespace: testJobNamespace, Name: locoControllerV1.PlacementName(testResourceID)}
 	if err := c.Get(context.Background(), key, live); err != nil {
 		t.Fatal(err)
 	}
-	return live.Status.Cron.Missed
+	return live.Status.Job.Missed
 }

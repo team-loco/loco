@@ -71,7 +71,7 @@ The dashboard's **Restart all replicas** action restarts the environment selecte
 
 ## Jobs
 
-A [job](../deployment/loco-yaml.md#jobs) has runs instead of replicas. Each run is one Kubernetes Job in one region, and a run with retries has one attempt per try. Every command below takes `--env` or `LOCO_ENV` like scale.
+A [job](../deployment/loco-yaml.md#jobs) has runs instead of replicas. Without a schedule, it runs only when started from Run now, `loco resource run` or the API. Each run is one Kubernetes Job in one region, and a run with retries has one attempt per try. Every command below takes `--env` or `LOCO_ENV` like scale.
 
 `loco resource status` on a job shows its schedule, time zone, timeout, retries and whether it is paused, then for each region the next scheduled time, the last finished run and the run going now, then the newest runs. A scheduled time that started no run is a run with the result `missed` and a reason: the cluster was down, the previous run was still going (with that run's ID), too many finished runs waited to be saved, or the schedule changed. A paused job records no missed runs; a pause the cluster's controller never saw, because it was down for the whole pause, can still record the paused times as missed with the reason cluster down. Missed runs count toward the organization's job run history limit like other runs, and `loco resource runs --status missed` lists only them. The next scheduled time is not a promise: a time can still be missed. A region's status is `Paused` while the job is paused, `Degraded` when its newest finished run failed or timed out, and `Healthy` when it succeeded or no run has finished yet.
 

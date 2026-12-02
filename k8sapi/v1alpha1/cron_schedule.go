@@ -73,6 +73,9 @@ func ParseCronSchedule(schedule, timeZone string) (CronSchedule, error) {
 // ValidateCronSchedule parses a schedule and checks its ticks in the year from its next tick are at
 // least minInterval apart.
 func ValidateCronSchedule(schedule, timeZone string, minInterval time.Duration, now time.Time) error {
+	if schedule == "" {
+		return nil
+	}
 	parsed, err := ParseCronSchedule(schedule, timeZone)
 	if err != nil {
 		return err

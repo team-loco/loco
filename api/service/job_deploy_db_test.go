@@ -34,7 +34,7 @@ type jobFixture struct {
 	workspaceScopes []genDb.EntityScope
 }
 
-func newJobFixture(t *testing.T) *jobFixture {
+func newJobFixture(t *testing.T, schedule string) *jobFixture {
 	t.Helper()
 	f := newDeployFixture(t)
 	f.markClustersHealthy(t)
@@ -59,10 +59,12 @@ func newJobFixture(t *testing.T) *jobFixture {
 	ctx := reqctx.WithPrincipal(t.Context(), reqctx.Principal{
 		UserID: f.userID, Scopes: scopes, ActorType: genDb.DeploymentActorTypeUser, Method: genDb.DeploymentMethodWeb,
 	})
+	spec := testJobSpec()
+	spec.Schedule = schedule
 	created, err := server.CreateResource(ctx, &resourcev1.CreateResourceRequest{
 		WorkspaceId: workspaceID.String(), Name: "nightly", Type: resourcev1.ResourceType_RESOURCE_TYPE_JOB,
 		EnvironmentId: f.envID.String(),
-		Spec:          &resourcev1.ResourceSpec{Spec: &resourcev1.ResourceSpec_Job{Job: testJobSpec()}},
+		Spec:          &resourcev1.ResourceSpec{Spec: &resourcev1.ResourceSpec_Job{Job: spec}},
 	})
 	if err != nil {
 		t.Fatalf("create job: %v", err)
@@ -94,21 +96,21 @@ func (f *jobFixture) deployJob(t *testing.T, spec *deploymentv1.JobDeploymentSpe
 	}
 }
 
-func (f *jobFixture) jobSpec(t *testing.T) *locoControllerV1.CronSpec {
+func (f *jobFixture) jobSpec(t *testing.T) *locoControllerV1.JobSpec {
 	t.Helper()
 	var payload locoControllerV1.PlacementPayload
 	if err := json.Unmarshal(f.placement(t, f.clusterID).DesiredSpec, &payload); err != nil {
 		t.Fatalf("decode desired spec: %v", err)
 	}
-	if payload.AppSpec.Type != locoControllerV1.ResourceTypeCron || payload.AppSpec.CronSpec == nil {
+	if payload.AppSpec.Type != locoControllerV1.ResourceTypeJob || payload.AppSpec.JobSpec == nil {
 		t.Fatalf("application = %+v, want a job Application", payload.AppSpec)
 	}
-	return payload.AppSpec.CronSpec
+	return payload.AppSpec.JobSpec
 }
 
 func TestJobDeployPlacesAScheduleWithItsDefaults(t *testing.T) {
 	t.Parallel()
-	f := newJobFixture(t)
+	f := newJobFixture(t, testJobSchedule)
 	spec := f.jobSpec(t)
 	if spec.Schedule != testJobSchedule || spec.TimeZone != "UTC" || spec.TimeoutSeconds != 3600 || spec.Retries != 0 {
 		t.Fatalf("job spec = %+v, want the schedule in UTC with the default timeout and no retries", spec)
@@ -133,7 +135,7 @@ WHERE d.resource_id = $1 AND dp.desired_replicas = 1`); n != 1 {
 
 func TestJobScheduleBelowTheMinimumIntervalIsRefused(t *testing.T) {
 	t.Parallel()
-	f := newJobFixture(t)
+	f := newJobFixture(t, testJobSchedule)
 	const everyTwoMinutes = "*/2 * * * *"
 	spec := &deploymentv1.JobDeploymentSpec{
 		Build:    &deploymentv1.BuildSource{Type: buildSourceTypeImage, Image: testPublicImage},
@@ -186,7 +188,7 @@ func (f *jobFixture) trigger(t *testing.T) *deploymentv1.JobRun {
 
 func TestRunNowCarriesTheRunUntilItFinishes(t *testing.T) {
 	t.Parallel()
-	f := newJobFixture(t)
+	f := newJobFixture(t, testJobSchedule)
 	before := f.placement(t, f.clusterID).DesiredRevision
 	run := f.trigger(t)
 	if got := f.jobSpec(t).ManualRuns; !slices.Equal(got, []string{run.GetId()}) {
@@ -224,7 +226,7 @@ func TestRunNowCarriesTheRunUntilItFinishes(t *testing.T) {
 
 func TestRunNowRunsWhilePausedAndIsRefusedPastTheQueue(t *testing.T) {
 	t.Parallel()
-	f := newJobFixture(t)
+	f := newJobFixture(t, testJobSchedule)
 	if _, err := f.resources.SetJobPaused(f.ctx, &resourcev1.SetJobPausedRequest{
 		ResourceId: f.resourceID.String(), EnvironmentId: f.envID.String(), Paused: true,
 	}); err != nil {
@@ -290,7 +292,7 @@ func (f *jobFixture) cancel(t *testing.T, runID string) *deploymentv1.JobRun {
 
 func TestCancelAsksTheClusterToStopARunNowRequest(t *testing.T) {
 	t.Parallel()
-	f := newJobFixture(t)
+	f := newJobFixture(t, testJobSchedule)
 	queued := f.trigger(t)
 	if got := f.cancel(t, queued.GetId()).GetOutcome(); got != deploymentv1.JobRunOutcome_JOB_RUN_OUTCOME_PENDING {
 		t.Fatalf("queued run after cancel = %s, want PENDING until its cluster reports", got)
@@ -313,7 +315,7 @@ func TestCancelAsksTheClusterToStopARunNowRequest(t *testing.T) {
 
 func TestCancelOfARunThatFinishedFirstKeepsItsOutcome(t *testing.T) {
 	t.Parallel()
-	f := newJobFixture(t)
+	f := newJobFixture(t, testJobSchedule)
 	run := f.trigger(t)
 	f.report(t, run.GetId(), testJobUID, deploymentv1.JobRunOutcome_JOB_RUN_OUTCOME_RUNNING)
 	f.cancel(t, run.GetId())
@@ -328,7 +330,7 @@ func TestCancelOfARunThatFinishedFirstKeepsItsOutcome(t *testing.T) {
 
 func TestCancelStopsAScheduledRunByItsJob(t *testing.T) {
 	t.Parallel()
-	f := newJobFixture(t)
+	f := newJobFixture(t, testJobSchedule)
 	f.report(t, "", "job-s", deploymentv1.JobRunOutcome_JOB_RUN_OUTCOME_RUNNING)
 	var runID string
 	if err := f.pool.QueryRow(f.ctx, `SELECT id FROM job_runs WHERE job_uid = 'job-s'`).Scan(&runID); err != nil {
@@ -342,7 +344,7 @@ func TestCancelStopsAScheduledRunByItsJob(t *testing.T) {
 
 func TestPauseCancelsQueuedRunNowRequests(t *testing.T) {
 	t.Parallel()
-	f := newJobFixture(t)
+	f := newJobFixture(t, testJobSchedule)
 	queued := f.trigger(t)
 	if _, err := f.resources.SetJobPaused(f.ctx, &resourcev1.SetJobPausedRequest{
 		ResourceId: f.resourceID.String(), EnvironmentId: f.envID.String(), Paused: true,
@@ -356,7 +358,7 @@ func TestPauseCancelsQueuedRunNowRequests(t *testing.T) {
 
 func TestRemovingARegionEndsItsUnstartedRuns(t *testing.T) {
 	t.Parallel()
-	f := newJobFixture(t)
+	f := newJobFixture(t, testJobSchedule)
 	queued := f.trigger(t)
 	if err := withTx(f.ctx, f.pool, func(qtx *genDb.Queries) error {
 		return removePlacement(f.ctx, qtx, f.resourceID, f.envID, f.clusterID)
@@ -375,7 +377,7 @@ func TestRemovingARegionEndsItsUnstartedRuns(t *testing.T) {
 
 func TestJobRefusesRestartAndReplicaScaling(t *testing.T) {
 	t.Parallel()
-	f := newJobFixture(t)
+	f := newJobFixture(t, testJobSchedule)
 	scopes := []genDb.EntityScope{
 		{EntityType: genDb.EntityTypeResource, EntityID: f.resourceID, Scope: genDb.ScopeWrite},
 	}
@@ -400,7 +402,7 @@ func TestJobRefusesRestartAndReplicaScaling(t *testing.T) {
 
 func TestPauseReachesThePlacedVersionWhileANewerOneBuilds(t *testing.T) {
 	t.Parallel()
-	f := newJobFixture(t)
+	f := newJobFixture(t, testJobSchedule)
 	placed := f.placement(t, f.clusterID)
 	if _, err := f.pool.Exec(f.ctx, `
 WITH newer AS (
@@ -424,7 +426,7 @@ INSERT INTO deployment_region_results (deployment_id, cluster_id, region, outcom
 
 func TestPlacementsCarryOnlyTheirClustersRunNowRequests(t *testing.T) {
 	t.Parallel()
-	f := newJobFixture(t)
+	f := newJobFixture(t, testJobSchedule)
 	if _, err := f.pool.Exec(f.ctx, `
 INSERT INTO job_runs (resource_id, environment_id, cluster_id, region, trigger, scheduled_at, outcome)
 VALUES ($1, $2, $3, $4, 'manual', now(), 'pending')`, f.resourceID, f.envID, f.otherCluster, testRegion); err != nil {
@@ -438,7 +440,7 @@ VALUES ($1, $2, $3, $4, 'manual', now(), 'pending')`, f.resourceID, f.envID, f.o
 
 func TestRunNowPrunesFinishedRunHistory(t *testing.T) {
 	t.Parallel()
-	f := newJobFixture(t)
+	f := newJobFixture(t, testJobSchedule)
 	f.limitRunHistory(t, 1)
 	for _, job := range []string{testJobUID, "job-2"} {
 		run := f.trigger(t)

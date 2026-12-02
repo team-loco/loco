@@ -67,8 +67,12 @@ func renderJobStatus(
 }
 
 func scheduleLine(spec *resourcev1.JobSpec) string {
-	line := "Schedule: " + spec.GetSchedule()
-	if zone := spec.GetTimeZone(); zone != "" {
+	schedule := spec.GetSchedule()
+	if schedule == "" {
+		schedule = "Manual"
+	}
+	line := "Schedule: " + schedule
+	if zone := spec.GetTimeZone(); zone != "" && spec.GetSchedule() != "" {
 		line += " (" + zone + ")"
 	}
 	if spec.TimeoutSeconds != nil {

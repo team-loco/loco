@@ -1,5 +1,5 @@
-// Package cronwatch reports cron runs and missed ticks and releases what the control plane saved.
-package cronwatch
+// Package jobwatch reports job runs and missed ticks and releases what the control plane saved.
+package jobwatch
 
 import (
 	"context"
@@ -31,7 +31,7 @@ import (
 	locoControllerV1 "github.com/team-loco/loco/k8sapi/v1alpha1"
 )
 
-// The CronRunReport bounds in proto/loco/agent/v1/agent.proto; update both together.
+// The JobRunReport bounds in proto/loco/agent/v1/agent.proto; update both together.
 const (
 	maxHeldDeployments = 100
 	maxAttempts        = 16
@@ -39,9 +39,9 @@ const (
 	maxReasonLength    = 256
 )
 
-var errUnknownOutcome = errors.New("unknown cron outcome")
+var errUnknownOutcome = errors.New("unknown job outcome")
 
-// Watcher reports the cron Jobs holding the run-report finalizer and applies the control plane's acks.
+// Watcher reports the run Jobs holding the run-report finalizer and applies the control plane's acks.
 type Watcher struct {
 	client client.Client
 	cache  *kube.Cache
@@ -63,7 +63,7 @@ type heldJob struct {
 	deploymentID string
 }
 
-// Start watches the cron Jobs of every namespace and returns once the watch has synced.
+// Start watches the run Jobs of every namespace and returns once the watch has synced.
 func Start(ctx context.Context, cfg *rest.Config) (*Watcher, error) {
 	scheme, err := kube.NewScheme()
 	if err != nil {
@@ -71,10 +71,10 @@ func Start(ctx context.Context, cfg *rest.Config) (*Watcher, error) {
 	}
 	c, err := client.New(cfg, client.Options{Scheme: scheme})
 	if err != nil {
-		return nil, fmt.Errorf("failed to create the cron Job client: %w", err)
+		return nil, fmt.Errorf("failed to create the run Job client: %w", err)
 	}
 	w := New(c)
-	scope := map[string]cache.Config{cache.AllNamespaces: {LabelSelector: cronJobSelector()}}
+	scope := map[string]cache.Config{cache.AllNamespaces: {LabelSelector: jobSelector()}}
 	w.cache, err = kube.StartCache(ctx, cfg, scheme, scope, &batchv1.Job{}, w.observe, w.forget)
 	if err != nil {
 		return nil, err
@@ -94,8 +94,8 @@ func New(c client.Client) *Watcher {
 	}
 }
 
-// cronJobSelector matches the Jobs the controller creates for cron placements.
-func cronJobSelector() labels.Selector {
+// jobSelector matches the Jobs the controller creates for job placements.
+func jobSelector() labels.Selector {
 	placement, err := labels.NewRequirement(locoControllerV1.KeyPlacementID, selection.Exists, nil)
 	if err != nil {
 		panic(err)
@@ -181,7 +181,7 @@ func (w *Watcher) releaseAcked(ctx context.Context) {
 	for _, uid := range uids {
 		released, err := w.release(ctx, uid)
 		if err != nil {
-			slog.WarnContext(ctx, "failed to release a cron Job", "job_uid", uid, "error", err)
+			slog.WarnContext(ctx, "failed to release a run Job", "job_uid", uid, "error", err)
 			continue
 		}
 		if released {
@@ -205,48 +205,48 @@ func (w *Watcher) release(ctx context.Context, uid string) (bool, error) {
 		if client.IgnoreNotFound(err) == nil {
 			return true, nil
 		}
-		return false, fmt.Errorf("read cron Job %s: %w", held.key, err)
+		return false, fmt.Errorf("read run Job %s: %w", held.key, err)
 	}
-	if string(job.UID) != uid || !controllerutil.ContainsFinalizer(job, locoControllerV1.FinalizerCronRunReport) {
+	if string(job.UID) != uid || !controllerutil.ContainsFinalizer(job, locoControllerV1.FinalizerJobRunReport) {
 		return true, nil
 	}
 	app := &locoControllerV1.Placement{}
 	owner := metav1.GetControllerOf(job)
 	if !isPlacementOwner(owner) {
-		return false, fmt.Errorf("cron Job %s has no Placement owner", held.key)
+		return false, fmt.Errorf("run Job %s has no Placement owner", held.key)
 	}
 	appKey := client.ObjectKey{Namespace: job.Namespace, Name: owner.Name}
 	err := w.client.Get(ctx, appKey, app)
 	if client.IgnoreNotFound(err) != nil {
-		return false, fmt.Errorf("read the Placement of cron Job %s: %w", held.key, err)
+		return false, fmt.Errorf("read the Placement of run Job %s: %w", held.key, err)
 	}
 	claimOpen := err == nil && app.UID == owner.UID && !claimPassed(app, job)
 	if claimOpen {
 		return false, nil
 	}
 	original := job.DeepCopy()
-	controllerutil.RemoveFinalizer(job, locoControllerV1.FinalizerCronRunReport)
+	controllerutil.RemoveFinalizer(job, locoControllerV1.FinalizerJobRunReport)
 	patch := client.MergeFromWithOptions(original, client.MergeFromWithOptimisticLock{})
 	err = w.client.Patch(ctx, job, patch)
 	if client.IgnoreNotFound(err) != nil {
-		return false, fmt.Errorf("release cron Job %s: %w", held.key, err)
+		return false, fmt.Errorf("release run Job %s: %w", held.key, err)
 	}
-	slog.InfoContext(ctx, "released cron Job", "job", held.key, "placement_id", held.placementID)
+	slog.InfoContext(ctx, "released run Job", "job", held.key, "placement_id", held.placementID)
 	return true, nil
 }
 
 // claimPassed reports whether the controller will never create job again.
 func claimPassed(app *locoControllerV1.Placement, job *batchv1.Job) bool {
-	if !app.DeletionTimestamp.IsZero() || app.Spec.CronSpec == nil {
+	if !app.DeletionTimestamp.IsZero() || app.Spec.JobSpec == nil {
 		return true
 	}
-	status := app.Status.Cron
+	status := app.Status.Job
 	if status == nil {
 		return false
 	}
-	if runID := job.Labels[locoControllerV1.LabelCronRunID]; runID != "" {
+	if runID := job.Labels[locoControllerV1.LabelJobRunID]; runID != "" {
 		started := slices.Contains(status.StartedManualRuns, runID)
-		return started || !slices.Contains(app.Spec.CronSpec.ManualRuns, runID)
+		return started || !slices.Contains(app.Spec.JobSpec.ManualRuns, runID)
 	}
 	scheduledAt, err := scheduledAt(job)
 	if err != nil || status.LastTick == nil {
@@ -257,7 +257,7 @@ func claimPassed(app *locoControllerV1.Placement, job *batchv1.Job) bool {
 
 func (w *Watcher) observe(job *batchv1.Job) {
 	uid := string(job.UID)
-	if !controllerutil.ContainsFinalizer(job, locoControllerV1.FinalizerCronRunReport) {
+	if !controllerutil.ContainsFinalizer(job, locoControllerV1.FinalizerJobRunReport) {
 		w.forget(job)
 		return
 	}
@@ -270,7 +270,7 @@ func (w *Watcher) observe(job *batchv1.Job) {
 	w.mu.Unlock()
 	report, err := runReport(job)
 	if err != nil {
-		slog.Error("cannot report cron Job", "job", client.ObjectKeyFromObject(job), "error", err)
+		slog.Error("cannot report run Job", "job", client.ObjectKeyFromObject(job), "error", err)
 		return
 	}
 	w.feed.Publish(uid, report)
@@ -290,12 +290,12 @@ func runReport(job *batchv1.Job) (*agentv1.JobRunReport, error) {
 	if err != nil {
 		return nil, err
 	}
-	outcome, err := runOutcome(locoControllerV1.CronOutcome(job.Annotations[locoControllerV1.AnnotationCronOutcome]))
+	outcome, err := runOutcome(locoControllerV1.JobOutcome(job.Annotations[locoControllerV1.AnnotationJobOutcome]))
 	if err != nil {
 		return nil, err
 	}
-	var attempts []locoControllerV1.CronAttempt
-	if raw := job.Annotations[locoControllerV1.AnnotationCronAttempts]; raw != "" {
+	var attempts []locoControllerV1.JobAttempt
+	if raw := job.Annotations[locoControllerV1.AnnotationJobAttempts]; raw != "" {
 		if err = json.Unmarshal([]byte(raw), &attempts); err != nil {
 			return nil, fmt.Errorf("decode attempts: %w", err)
 		}
@@ -304,7 +304,7 @@ func runReport(job *batchv1.Job) (*agentv1.JobRunReport, error) {
 		PlacementId:  job.Labels[locoControllerV1.KeyPlacementID],
 		JobUid:       string(job.UID),
 		JobName:      job.Name,
-		RunId:        job.Labels[locoControllerV1.LabelCronRunID],
+		RunId:        job.Labels[locoControllerV1.LabelJobRunID],
 		DeploymentId: job.Annotations[locoControllerV1.AnnotationDeploymentID],
 		ScheduledAt:  timestamppb.New(scheduled),
 		Outcome:      outcome,
@@ -325,25 +325,25 @@ func runReport(job *batchv1.Job) (*agentv1.JobRunReport, error) {
 }
 
 func scheduledAt(job *batchv1.Job) (time.Time, error) {
-	raw := job.Annotations[locoControllerV1.AnnotationCronScheduledAt]
+	raw := job.Annotations[locoControllerV1.AnnotationJobScheduledAt]
 	scheduled, err := time.Parse(time.RFC3339, raw)
 	if err != nil {
-		return time.Time{}, fmt.Errorf("parse %s %q: %w", locoControllerV1.AnnotationCronScheduledAt, raw, err)
+		return time.Time{}, fmt.Errorf("parse %s %q: %w", locoControllerV1.AnnotationJobScheduledAt, raw, err)
 	}
 	return scheduled, nil
 }
 
-func runOutcome(outcome locoControllerV1.CronOutcome) (deploymentv1.JobRunOutcome, error) {
+func runOutcome(outcome locoControllerV1.JobOutcome) (deploymentv1.JobRunOutcome, error) {
 	switch outcome {
 	case "":
 		return deploymentv1.JobRunOutcome_JOB_RUN_OUTCOME_RUNNING, nil
-	case locoControllerV1.CronSucceeded:
+	case locoControllerV1.JobSucceeded:
 		return deploymentv1.JobRunOutcome_JOB_RUN_OUTCOME_SUCCEEDED, nil
-	case locoControllerV1.CronFailed:
+	case locoControllerV1.JobFailed:
 		return deploymentv1.JobRunOutcome_JOB_RUN_OUTCOME_FAILED, nil
-	case locoControllerV1.CronTimedOut:
+	case locoControllerV1.JobTimedOut:
 		return deploymentv1.JobRunOutcome_JOB_RUN_OUTCOME_TIMED_OUT, nil
-	case locoControllerV1.CronCanceled:
+	case locoControllerV1.JobCanceled:
 		return deploymentv1.JobRunOutcome_JOB_RUN_OUTCOME_CANCELED, nil
 	default:
 		return 0, fmt.Errorf("%w %q", errUnknownOutcome, outcome)
@@ -363,7 +363,7 @@ func terminal(outcome deploymentv1.JobRunOutcome) bool {
 }
 
 // attemptReports keeps the newest maxAttempts attempts, oldest first.
-func attemptReports(attempts []locoControllerV1.CronAttempt) []*agentv1.JobRunAttemptReport {
+func attemptReports(attempts []locoControllerV1.JobAttempt) []*agentv1.JobRunAttemptReport {
 	attempts = attempts[max(0, len(attempts)-maxAttempts):]
 	reports := make([]*agentv1.JobRunAttemptReport, 0, len(attempts))
 	for _, attempt := range attempts {
@@ -385,7 +385,7 @@ func attemptReports(attempts []locoControllerV1.CronAttempt) []*agentv1.JobRunAt
 }
 
 // jobEnd is when and why a final Job ended: its terminal condition, else its newest attempt's end.
-func jobEnd(job *batchv1.Job, attempts []locoControllerV1.CronAttempt) (time.Time, string) {
+func jobEnd(job *batchv1.Job, attempts []locoControllerV1.JobAttempt) (time.Time, string) {
 	for _, condition := range job.Status.Conditions {
 		if condition.Status != corev1.ConditionTrue {
 			continue
@@ -413,7 +413,7 @@ func truncate(s string, limit int) string {
 	return strings.ToValidUTF8(s[:limit], "")
 }
 
-// isPlacementOwner identifies the controller reference used to locate a cron Job's Placement.
+// isPlacementOwner identifies the controller reference used to locate a run Job's Placement.
 func isPlacementOwner(owner *metav1.OwnerReference) bool {
 	return owner != nil && owner.Kind == "Placement" && owner.APIVersion == locoControllerV1.GroupVersion.String()
 }

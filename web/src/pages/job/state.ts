@@ -5,9 +5,10 @@ import type { StatusStyle } from "@/components/design/StatusBadge";
 import { maybeTsMs } from "@/lib/time";
 
 /** What a job is doing now. A job that waits for its next time is scheduled. */
-export type JobState = "running" | "failing" | "paused" | "scheduled";
+export type JobState = "running" | "failing" | "paused" | "scheduled" | "manual";
 
 export const JOB_STATE_STYLE: Record<JobState, StatusStyle> = {
+	manual: { label: "Manual", glyph: "ok" },
 	scheduled: { label: "Scheduled", glyph: "ok" },
 	running: { label: "Running", glyph: "spin" },
 	failing: { label: "Failing", glyph: "err" },
@@ -60,9 +61,14 @@ export function jobBadge(health: ResourceStatus | undefined, state: JobState): "
 	return health !== undefined && HEALTH_SAID_BY[health] === state ? "run" : "health";
 }
 
-export function jobState(paused: boolean, actives: readonly JobRun[], last: JobRun | undefined): JobState {
+export function jobState(
+	paused: boolean,
+	actives: readonly JobRun[],
+	last: JobRun | undefined,
+	schedule: string,
+): JobState {
 	if (paused) return "paused";
 	if (actives.length > 0) return "running";
 	if (last?.outcome === JobRunOutcome.FAILED || last?.outcome === JobRunOutcome.TIMED_OUT) return "failing";
-	return "scheduled";
+	return schedule === "" ? "manual" : "scheduled";
 }

@@ -15,7 +15,7 @@ import (
 	"github.com/team-loco/loco/agent/pkg/appwatch"
 	"github.com/team-loco/loco/agent/pkg/buildwatch"
 	"github.com/team-loco/loco/agent/pkg/cluster"
-	"github.com/team-loco/loco/agent/pkg/cronwatch"
+	"github.com/team-loco/loco/agent/pkg/jobwatch"
 	agentv1 "github.com/team-loco/loco/gen/go/loco/agent/v1"
 	"github.com/team-loco/loco/gen/go/loco/agent/v1/agentv1connect"
 	locov1 "github.com/team-loco/loco/k8sapi/v1alpha1"
@@ -84,7 +84,7 @@ func TestSyncReceivesPendingWorkWhileSendingItsInitialInventory(t *testing.T) {
 	cfg.BuildQueueSize = 4
 	// This test exercises transport startup. Zero reconcile workers prevent application writes.
 	a := &Agent{cfg: cfg, client: agentv1connect.NewAgentServiceClient(connect.NewClient(transport)),
-		watcher: watcher, crons: cronwatch.New(nil), builds: buildwatch.Disabled{},
+		watcher: watcher, jobs: jobwatch.New(nil), builds: buildwatch.Disabled{},
 		inspector: cluster.NewInspector(fake.NewClientset(), testAgentNamespace, "loco-controller"),
 		domains:   testDomains(t), heartbeatInterval: time.Hour}
 	done := make(chan struct{})

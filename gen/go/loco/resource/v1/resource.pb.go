@@ -37,7 +37,7 @@ const (
 	ResourceType_RESOURCE_TYPE_CACHE       ResourceType = 4
 	ResourceType_RESOURCE_TYPE_QUEUE       ResourceType = 5
 	ResourceType_RESOURCE_TYPE_BLOB        ResourceType = 6
-	// A job that runs on a schedule and exits.
+	// A job that runs to completion, on request or on an optional schedule.
 	ResourceType_RESOURCE_TYPE_JOB ResourceType = 7
 )
 
@@ -514,7 +514,7 @@ type JobSpec struct {
 	// key = region name. Each region runs the schedule on its own: a job in two regions runs twice
 	// per scheduled time. min_replicas, max_replicas and scalers stay unset.
 	Regions map[string]*RegionTarget `protobuf:"bytes,1,rep,name=regions,proto3" json:"regions,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	// A five-field cron expression or a macro such as @hourly.
+	// A five-field cron expression or a macro such as @hourly; empty runs only on request.
 	Schedule string `protobuf:"bytes,2,opt,name=schedule,proto3" json:"schedule,omitempty"`
 	// The IANA time zone the schedule is read in; empty is UTC.
 	TimeZone string `protobuf:"bytes,3,opt,name=time_zone,json=timeZone,proto3" json:"time_zone,omitempty"`
@@ -4736,11 +4736,10 @@ const file_loco_resource_v1_resource_proto_rawDesc = "" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x124\n" +
 	"\x05value\x18\x02 \x01(\v2\x1e.loco.resource.v1.RegionTargetR\x05value:\x028\x01:\xa7\x01\xbaH\xa3\x01\x1a\xa0\x01\n" +
 	"\"service.health_check_requires_port\x12Ghealth_check needs routing.port: the HTTP check probes the service port\x1a1has(this.routing.port) || !has(this.health_check)B\x0f\n" +
-	"\r_health_checkJ\x04\b\x05\x10\x06\"\xeb\x03\n" +
+	"\r_health_checkJ\x04\b\x05\x10\x06\"\xe9\x03\n" +
 	"\aJobSpec\x12J\n" +
-	"\aregions\x18\x01 \x03(\v2&.loco.resource.v1.JobSpec.RegionsEntryB\b\xbaH\x05\x9a\x01\x02\b\x01R\aregions\x12&\n" +
-	"\bschedule\x18\x02 \x01(\tB\n" +
-	"\xbaH\ar\x05\x10\x01\x18\x80\x01R\bschedule\x12$\n" +
+	"\aregions\x18\x01 \x03(\v2&.loco.resource.v1.JobSpec.RegionsEntryB\b\xbaH\x05\x9a\x01\x02\b\x01R\aregions\x12$\n" +
+	"\bschedule\x18\x02 \x01(\tB\b\xbaH\x05r\x03\x18\x80\x01R\bschedule\x12$\n" +
 	"\ttime_zone\x18\x03 \x01(\tB\a\xbaH\x04r\x02\x18@R\btimeZone\x12\x16\n" +
 	"\x06paused\x18\x04 \x01(\bR\x06paused\x129\n" +
 	"\x0ftimeout_seconds\x18\x05 \x01(\x05B\v\xbaH\b\x1a\x06\x18\x80\xa3\x05(\x01H\x00R\x0etimeoutSeconds\x88\x01\x01\x12(\n" +
