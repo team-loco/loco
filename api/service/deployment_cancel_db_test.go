@@ -476,8 +476,8 @@ FROM deployments WHERE id = $2`, failed, uuid.MustParse(first)); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := f.pool.Exec(t.Context(), `
-INSERT INTO deployment_placements (deployment_id, cluster_id, region, replicas, status, image, started_at)
-SELECT $1, cluster_id, region, replicas, 'failed', image, NOW()
+INSERT INTO deployment_placements (deployment_id, cluster_id, region, desired_replicas, status, image, started_at)
+SELECT $1, cluster_id, region, desired_replicas, 'failed', image, NOW()
 FROM deployment_placements WHERE deployment_id = $2 AND cluster_id = $3`,
 		failed, uuid.MustParse(first), f.clusterID); err != nil {
 		t.Fatal(err)

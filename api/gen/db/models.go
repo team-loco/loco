@@ -502,8 +502,7 @@ func (ns NullDeploymentTrigger) Value() (driver.Value, error) {
 type DomainSource string
 
 const (
-	DomainSourceApp    DomainSource = "app"
-	DomainSourceCustom DomainSource = "custom"
+	DomainSourceApp DomainSource = "app"
 )
 
 func (e *DomainSource) Scan(src interface{}) error {
@@ -768,7 +767,6 @@ type ResourceType string
 
 const (
 	ResourceTypeService  ResourceType = "service"
-	ResourceTypeWorker   ResourceType = "worker"
 	ResourceTypeDatabase ResourceType = "database"
 	ResourceTypeCache    ResourceType = "cache"
 	ResourceTypeQueue    ResourceType = "queue"
@@ -1210,7 +1208,7 @@ type DeploymentPlacement struct {
 	DeploymentID          uuid.UUID       `json:"deploymentId"`
 	ClusterID             uuid.UUID       `json:"clusterId"`
 	Region                string          `json:"region"`
-	Replicas              int32           `json:"replicas"`
+	DesiredReplicas       int32           `json:"desiredReplicas"`
 	AdmittedReplicas      int32           `json:"admittedReplicas"`
 	AdmittedCpuMillicores int64           `json:"admittedCpuMillicores"`
 	AdmittedMemoryBytes   int64           `json:"admittedMemoryBytes"`
@@ -1306,13 +1304,13 @@ type Invitation struct {
 }
 
 type LiveDeploymentPlacement struct {
-	DeploymentID  uuid.UUID       `json:"deploymentId"`
-	ResourceID    uuid.UUID       `json:"resourceId"`
-	EnvironmentID uuid.UUID       `json:"environmentId"`
-	ClusterID     uuid.UUID       `json:"clusterId"`
-	Region        string          `json:"region"`
-	Replicas      int32           `json:"replicas"`
-	Status        PlacementStatus `json:"status"`
+	DeploymentID    uuid.UUID       `json:"deploymentId"`
+	ResourceID      uuid.UUID       `json:"resourceId"`
+	EnvironmentID   uuid.UUID       `json:"environmentId"`
+	ClusterID       uuid.UUID       `json:"clusterId"`
+	Region          string          `json:"region"`
+	DesiredReplicas int32           `json:"desiredReplicas"`
+	Status          PlacementStatus `json:"status"`
 }
 
 type ObservedPlacementRollout struct {

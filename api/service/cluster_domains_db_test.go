@@ -344,7 +344,7 @@ VALUES ($1, $2, $3, 'app', 'app', $4)`
 
 func (c *domainClient) addUnder(label, appDomain string) error {
 	input := &domainv1.DomainInput{
-		DomainSource: domainv1.DomainType_DOMAIN_TYPE_APP,
+		DomainSource: domainv1.DomainSource_DOMAIN_SOURCE_APP,
 		Subdomain:    &label,
 		AppDomain:    &appDomain,
 	}

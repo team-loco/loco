@@ -51,7 +51,7 @@ func newAllocationFixture(t *testing.T) *resourceListFixture {
 		deployment := f.deployResource(t, name, f.clusterID, f.envID, testRegion, 1)
 		f.size(t, deployment, testRegion, size[0], size[1])
 	}
-	f.exec(t, `UPDATE deployment_placements SET replicas = 0
+	f.exec(t, `UPDATE deployment_placements SET desired_replicas = 0
 		WHERE deployment_id IN (SELECT id FROM deployments WHERE resource_id = $1)`, f.ids["idle"])
 
 	west := f.deployResource(t, "wide", f.clusterID, f.envID, testRegion, 2)

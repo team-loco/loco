@@ -92,7 +92,7 @@ func liveDeployments(rows []genDb.ListLiveDeploymentsForResourceRow) []liveDeplo
 			Deployment:      row.Deployment,
 			ClusterID:       row.ClusterID,
 			Region:          row.Region,
-			Replicas:        row.Replicas,
+			Replicas:        row.DesiredReplicas,
 			PlacementStatus: row.PlacementStatus,
 		})
 	}

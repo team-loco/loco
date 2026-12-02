@@ -464,7 +464,8 @@ func requireLiveWithOneReplica(t *testing.T, f *deployFixture, resourceID uuid.U
 	live, err := f.queries.GetLiveDeploymentForRegion(t.Context(), genDb.GetLiveDeploymentForRegionParams{
 		ResourceID: resourceID, EnvironmentID: f.envID, Region: testRegion,
 	})
-	if err != nil || live.Deployment.ID != deployment.ID || live.Replicas != 1 || deployment.EnvironmentID != f.envID {
+	if err != nil || live.Deployment.ID != deployment.ID || live.DesiredReplicas != 1 ||
+		deployment.EnvironmentID != f.envID {
 		t.Fatalf("live deployment = %+v (%v), want %s live in the environment with one replica",
 			live, err, deployment.ID)
 	}

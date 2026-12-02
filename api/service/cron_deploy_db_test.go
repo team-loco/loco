@@ -117,7 +117,7 @@ func TestCronDeployPlacesAScheduleWithItsDefaults(t *testing.T) {
 		t.Fatalf("cron spec = %+v, want the region's size and a pinned image", spec)
 	}
 	if n := f.count(t, `SELECT count(*) FROM deployment_placements dp JOIN deployments d ON d.id = dp.deployment_id
-WHERE d.resource_id = $1 AND dp.replicas = 1`); n != 1 {
+WHERE d.resource_id = $1 AND dp.desired_replicas = 1`); n != 1 {
 		t.Fatalf("placements of one replica = %d, want 1", n)
 	}
 	got, err := f.resources.GetResource(f.ctx, &resourcev1.GetResourceRequest{
@@ -408,7 +408,7 @@ WITH newer AS (
     SELECT resource_id, 'building', environment_id, spec, spec_version, 'deploy', requested_by_audit_id
     FROM deployments WHERE id = $1 RETURNING id
 )
-INSERT INTO deployment_placements (deployment_id, cluster_id, region, replicas, status, image)
+INSERT INTO deployment_placements (deployment_id, cluster_id, region, desired_replicas, status, image)
 SELECT id, $2, $3, 1, 'pending', '' FROM newer`, *placed.DeploymentID, f.clusterID, testRegion); err != nil {
 		t.Fatalf("queue a newer version behind its build: %v", err)
 	}

@@ -111,12 +111,12 @@ func createDeployment(
 	}
 	for _, target := range d.targets {
 		if createErr := qtx.CreateDeploymentPlacement(ctx, genDb.CreateDeploymentPlacementParams{
-			DeploymentID: deploymentID,
-			ClusterID:    target.clusterID,
-			Region:       target.region,
-			Replicas:     d.region(target.region).GetMinReplicas(),
-			Status:       placementStatus,
-			Image:        image,
+			DeploymentID:    deploymentID,
+			ClusterID:       target.clusterID,
+			Region:          target.region,
+			DesiredReplicas: d.region(target.region).GetMinReplicas(),
+			Status:          placementStatus,
+			Image:           image,
 
 			AdmittedReplicas:      int32(admitted[target.clusterID].replicas),
 			AdmittedCpuMillicores: admitted[target.clusterID].size.CPU,

@@ -28,7 +28,7 @@ WITH d AS (
     VALUES ($1, $4, $6, '{}', 1, 'deploy', $8, NOW(), NOW() - $7::interval)
     RETURNING id
 ), dp AS (
-    INSERT INTO deployment_placements (deployment_id, cluster_id, region, replicas, status, image)
+    INSERT INTO deployment_placements (deployment_id, cluster_id, region, desired_replicas, status, image)
     SELECT id, $2, $3, 1, $5, '' FROM d
 )
 SELECT id FROM d`, f.resourceID, clusterID, region, status, placement, f.envID, age, f.requestedBy).

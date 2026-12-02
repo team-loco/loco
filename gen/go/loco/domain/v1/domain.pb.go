@@ -24,50 +24,50 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
-// DomainType indicates the source of a domain.
-type DomainType int32
+// DomainSource indicates the source of a domain.
+type DomainSource int32
 
 const (
-	DomainType_DOMAIN_TYPE_UNSPECIFIED DomainType = 0
-	DomainType_DOMAIN_TYPE_APP         DomainType = 1
+	DomainSource_DOMAIN_SOURCE_UNSPECIFIED DomainSource = 0
+	DomainSource_DOMAIN_SOURCE_APP         DomainSource = 1
 )
 
-// Enum value maps for DomainType.
+// Enum value maps for DomainSource.
 var (
-	DomainType_name = map[int32]string{
-		0: "DOMAIN_TYPE_UNSPECIFIED",
-		1: "DOMAIN_TYPE_APP",
+	DomainSource_name = map[int32]string{
+		0: "DOMAIN_SOURCE_UNSPECIFIED",
+		1: "DOMAIN_SOURCE_APP",
 	}
-	DomainType_value = map[string]int32{
-		"DOMAIN_TYPE_UNSPECIFIED": 0,
-		"DOMAIN_TYPE_APP":         1,
+	DomainSource_value = map[string]int32{
+		"DOMAIN_SOURCE_UNSPECIFIED": 0,
+		"DOMAIN_SOURCE_APP":         1,
 	}
 )
 
-func (x DomainType) Enum() *DomainType {
-	p := new(DomainType)
+func (x DomainSource) Enum() *DomainSource {
+	p := new(DomainSource)
 	*p = x
 	return p
 }
 
-func (x DomainType) String() string {
+func (x DomainSource) String() string {
 	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
 }
 
-func (DomainType) Descriptor() protoreflect.EnumDescriptor {
+func (DomainSource) Descriptor() protoreflect.EnumDescriptor {
 	return file_loco_domain_v1_domain_proto_enumTypes[0].Descriptor()
 }
 
-func (DomainType) Type() protoreflect.EnumType {
+func (DomainSource) Type() protoreflect.EnumType {
 	return &file_loco_domain_v1_domain_proto_enumTypes[0]
 }
 
-func (x DomainType) Number() protoreflect.EnumNumber {
+func (x DomainSource) Number() protoreflect.EnumNumber {
 	return protoreflect.EnumNumber(x)
 }
 
-// Deprecated: Use DomainType.Descriptor instead.
-func (DomainType) EnumDescriptor() ([]byte, []int) {
+// Deprecated: Use DomainSource.Descriptor instead.
+func (DomainSource) EnumDescriptor() ([]byte, []int) {
 	return file_loco_domain_v1_domain_proto_rawDescGZIP(), []int{0}
 }
 
@@ -127,7 +127,7 @@ func (x *AppDomain) GetRegions() []string {
 // DomainInput specifies domain configuration for a resource.
 type DomainInput struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	DomainSource  DomainType             `protobuf:"varint,1,opt,name=domain_source,json=domainSource,proto3,enum=loco.domain.v1.DomainType" json:"domain_source,omitempty"`
+	DomainSource  DomainSource           `protobuf:"varint,1,opt,name=domain_source,json=domainSource,proto3,enum=loco.domain.v1.DomainSource" json:"domain_source,omitempty"`
 	Subdomain     *string                `protobuf:"bytes,2,opt,name=subdomain,proto3,oneof" json:"subdomain,omitempty"`                  // for APP: "myapp"
 	AppDomain     *string                `protobuf:"bytes,3,opt,name=app_domain,json=appDomain,proto3,oneof" json:"app_domain,omitempty"` // for APP: an app domain a cluster serves
 	unknownFields protoimpl.UnknownFields
@@ -164,11 +164,11 @@ func (*DomainInput) Descriptor() ([]byte, []int) {
 	return file_loco_domain_v1_domain_proto_rawDescGZIP(), []int{1}
 }
 
-func (x *DomainInput) GetDomainSource() DomainType {
+func (x *DomainInput) GetDomainSource() DomainSource {
 	if x != nil {
 		return x.DomainSource
 	}
-	return DomainType_DOMAIN_TYPE_UNSPECIFIED
+	return DomainSource_DOMAIN_SOURCE_UNSPECIFIED
 }
 
 func (x *DomainInput) GetSubdomain() string {
@@ -191,7 +191,7 @@ type ResourceDomain struct {
 	Id             string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
 	ResourceId     string                 `protobuf:"bytes,2,opt,name=resource_id,json=resourceId,proto3" json:"resource_id,omitempty"`
 	Domain         string                 `protobuf:"bytes,3,opt,name=domain,proto3" json:"domain,omitempty"`
-	DomainSource   DomainType             `protobuf:"varint,4,opt,name=domain_source,json=domainSource,proto3,enum=loco.domain.v1.DomainType" json:"domain_source,omitempty"`
+	DomainSource   DomainSource           `protobuf:"varint,4,opt,name=domain_source,json=domainSource,proto3,enum=loco.domain.v1.DomainSource" json:"domain_source,omitempty"`
 	SubdomainLabel *string                `protobuf:"bytes,5,opt,name=subdomain_label,json=subdomainLabel,proto3,oneof" json:"subdomain_label,omitempty"`
 	AppDomain      *string                `protobuf:"bytes,6,opt,name=app_domain,json=appDomain,proto3,oneof" json:"app_domain,omitempty"`
 	CreatedAt      *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
@@ -252,11 +252,11 @@ func (x *ResourceDomain) GetDomain() string {
 	return ""
 }
 
-func (x *ResourceDomain) GetDomainSource() DomainType {
+func (x *ResourceDomain) GetDomainSource() DomainSource {
 	if x != nil {
 		return x.DomainSource
 	}
-	return DomainType_DOMAIN_TYPE_UNSPECIFIED
+	return DomainSource_DOMAIN_SOURCE_UNSPECIFIED
 }
 
 func (x *ResourceDomain) GetSubdomainLabel() string {
@@ -775,9 +775,9 @@ const file_loco_domain_v1_domain_proto_rawDesc = "" +
 	"\x1bloco/domain/v1/domain.proto\x12\x0eloco.domain.v1\x1a\x1bbuf/validate/validate.proto\x1a google/protobuf/field_mask.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"=\n" +
 	"\tAppDomain\x12\x16\n" +
 	"\x06domain\x18\x01 \x01(\tR\x06domain\x12\x18\n" +
-	"\aregions\x18\x02 \x03(\tR\aregions\"\xea\x03\n" +
-	"\vDomainInput\x12K\n" +
-	"\rdomain_source\x18\x01 \x01(\x0e2\x1a.loco.domain.v1.DomainTypeB\n" +
+	"\aregions\x18\x02 \x03(\tR\aregions\"\xec\x03\n" +
+	"\vDomainInput\x12M\n" +
+	"\rdomain_source\x18\x01 \x01(\x0e2\x1c.loco.domain.v1.DomainSourceB\n" +
 	"\xbaH\a\x82\x01\x04\x10\x01 \x00R\fdomainSource\x12!\n" +
 	"\tsubdomain\x18\x02 \x01(\tH\x00R\tsubdomain\x88\x01\x01\x12+\n" +
 	"\n" +
@@ -786,13 +786,13 @@ const file_loco_domain_v1_domain_proto_rawDesc = "" +
 	"\x17app.app_domain_required\x12&app_domain is required for app domains\x1aJthis.domain_source != 1 || (has(this.app_domain) && this.app_domain != '')B\f\n" +
 	"\n" +
 	"_subdomainB\r\n" +
-	"\v_app_domain\"\xbe\x03\n" +
+	"\v_app_domain\"\xc0\x03\n" +
 	"\x0eResourceDomain\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1f\n" +
 	"\vresource_id\x18\x02 \x01(\tR\n" +
 	"resourceId\x12\x16\n" +
-	"\x06domain\x18\x03 \x01(\tR\x06domain\x12?\n" +
-	"\rdomain_source\x18\x04 \x01(\x0e2\x1a.loco.domain.v1.DomainTypeR\fdomainSource\x12,\n" +
+	"\x06domain\x18\x03 \x01(\tR\x06domain\x12A\n" +
+	"\rdomain_source\x18\x04 \x01(\x0e2\x1c.loco.domain.v1.DomainSourceR\fdomainSource\x12,\n" +
 	"\x0fsubdomain_label\x18\x05 \x01(\tH\x00R\x0esubdomainLabel\x88\x01\x01\x12\"\n" +
 	"\n" +
 	"app_domain\x18\x06 \x01(\tH\x01R\tappDomain\x88\x01\x01\x129\n" +
@@ -831,11 +831,10 @@ const file_loco_domain_v1_domain_proto_rawDesc = "" +
 	"\x1eCheckDomainAvailabilityRequest\x12\x1f\n" +
 	"\x06domain\x18\x01 \x01(\tB\a\xbaH\x04r\x02\x10\x01R\x06domain\"D\n" +
 	"\x1fCheckDomainAvailabilityResponse\x12!\n" +
-	"\fis_available\x18\x01 \x01(\bR\visAvailable*>\n" +
-	"\n" +
-	"DomainType\x12\x1b\n" +
-	"\x17DOMAIN_TYPE_UNSPECIFIED\x10\x00\x12\x13\n" +
-	"\x0fDOMAIN_TYPE_APP\x10\x012\xc5\x04\n" +
+	"\fis_available\x18\x01 \x01(\bR\visAvailable*D\n" +
+	"\fDomainSource\x12\x1d\n" +
+	"\x19DOMAIN_SOURCE_UNSPECIFIED\x10\x00\x12\x15\n" +
+	"\x11DOMAIN_SOURCE_APP\x10\x012\xc5\x04\n" +
 	"\rDomainService\x12_\n" +
 	"\x0eListAppDomains\x12%.loco.domain.v1.ListAppDomainsRequest\x1a&.loco.domain.v1.ListAppDomainsResponse\x12q\n" +
 	"\x14CreateResourceDomain\x12+.loco.domain.v1.CreateResourceDomainRequest\x1a,.loco.domain.v1.CreateResourceDomainResponse\x12q\n" +
@@ -858,7 +857,7 @@ func file_loco_domain_v1_domain_proto_rawDescGZIP() []byte {
 var file_loco_domain_v1_domain_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
 var file_loco_domain_v1_domain_proto_msgTypes = make([]protoimpl.MessageInfo, 13)
 var file_loco_domain_v1_domain_proto_goTypes = []any{
-	(DomainType)(0),                         // 0: loco.domain.v1.DomainType
+	(DomainSource)(0),                       // 0: loco.domain.v1.DomainSource
 	(*AppDomain)(nil),                       // 1: loco.domain.v1.AppDomain
 	(*DomainInput)(nil),                     // 2: loco.domain.v1.DomainInput
 	(*ResourceDomain)(nil),                  // 3: loco.domain.v1.ResourceDomain
@@ -876,8 +875,8 @@ var file_loco_domain_v1_domain_proto_goTypes = []any{
 	(*fieldmaskpb.FieldMask)(nil),           // 15: google.protobuf.FieldMask
 }
 var file_loco_domain_v1_domain_proto_depIdxs = []int32{
-	0,  // 0: loco.domain.v1.DomainInput.domain_source:type_name -> loco.domain.v1.DomainType
-	0,  // 1: loco.domain.v1.ResourceDomain.domain_source:type_name -> loco.domain.v1.DomainType
+	0,  // 0: loco.domain.v1.DomainInput.domain_source:type_name -> loco.domain.v1.DomainSource
+	0,  // 1: loco.domain.v1.ResourceDomain.domain_source:type_name -> loco.domain.v1.DomainSource
 	14, // 2: loco.domain.v1.ResourceDomain.created_at:type_name -> google.protobuf.Timestamp
 	14, // 3: loco.domain.v1.ResourceDomain.updated_at:type_name -> google.protobuf.Timestamp
 	1,  // 4: loco.domain.v1.ListAppDomainsResponse.app_domains:type_name -> loco.domain.v1.AppDomain

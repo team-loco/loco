@@ -383,9 +383,7 @@ func TestUpdateResourceDomainRejectsATakenDomain(t *testing.T) {
 	if err := client.add(testDomain); err != nil {
 		t.Fatalf("add %s: %v", testDomain, err)
 	}
-	insert := `
-INSERT INTO resource_domains (resource_id, environment_id, domain, domain_source)
-VALUES ($1, $2, $3, 'custom')`
+	insert := insertAppDomain
 	if _, err := f.pool.Exec(t.Context(), insert, f.addService(t, "owner"), f.envID, testSecondDomain); err != nil {
 		t.Fatalf("add %s to another service: %v", testSecondDomain, err)
 	}
@@ -492,7 +490,7 @@ func TestDomainRPCUsesTheSelectedEnvironmentsPortAndDomain(t *testing.T) {
 						ResourceId:    f.resourceID.String(),
 						EnvironmentId: staging.String(),
 						Domain: &domainv1.DomainInput{
-							DomainSource: domainv1.DomainType_DOMAIN_TYPE_APP,
+							DomainSource: domainv1.DomainSource_DOMAIN_SOURCE_APP,
 							Subdomain:    &label,
 							AppDomain:    new(testAppDomain),
 						},

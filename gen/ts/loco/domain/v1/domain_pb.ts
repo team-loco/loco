@@ -13,7 +13,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file loco/domain/v1/domain.proto.
  */
 export const file_loco_domain_v1_domain: GenFile = /*@__PURE__*/
-  fileDesc("Chtsb2NvL2RvbWFpbi92MS9kb21haW4ucHJvdG8SDmxvY28uZG9tYWluLnYxIiwKCUFwcERvbWFpbhIOCgZkb21haW4YASABKAkSDwoHcmVnaW9ucxgCIAMoCSLGAwoLRG9tYWluSW5wdXQSPQoNZG9tYWluX3NvdXJjZRgBIAEoDjIaLmxvY28uZG9tYWluLnYxLkRvbWFpblR5cGVCCrpIB4IBBBABIAASFgoJc3ViZG9tYWluGAIgASgJSACIAQESIAoKYXBwX2RvbWFpbhgDIAEoCUIHukgEcgJoAUgBiAEBOqACukicAhqJAQoWYXBwLnN1YmRvbWFpbl9yZXF1aXJlZBIlc3ViZG9tYWluIGlzIHJlcXVpcmVkIGZvciBhcHAgZG9tYWlucxpIdGhpcy5kb21haW5fc291cmNlICE9IDEgfHwgKGhhcyh0aGlzLnN1YmRvbWFpbikgJiYgdGhpcy5zdWJkb21haW4gIT0gJycpGo0BChdhcHAuYXBwX2RvbWFpbl9yZXF1aXJlZBImYXBwX2RvbWFpbiBpcyByZXF1aXJlZCBmb3IgYXBwIGRvbWFpbnMaSnRoaXMuZG9tYWluX3NvdXJjZSAhPSAxIHx8IChoYXModGhpcy5hcHBfZG9tYWluKSAmJiB0aGlzLmFwcF9kb21haW4gIT0gJycpQgwKCl9zdWJkb21haW5CDQoLX2FwcF9kb21haW4i2AIKDlJlc291cmNlRG9tYWluEgoKAmlkGAEgASgJEhMKC3Jlc291cmNlX2lkGAIgASgJEg4KBmRvbWFpbhgDIAEoCRIxCg1kb21haW5fc291cmNlGAQgASgOMhoubG9jby5kb21haW4udjEuRG9tYWluVHlwZRIcCg9zdWJkb21haW5fbGFiZWwYBSABKAlIAIgBARIXCgphcHBfZG9tYWluGAYgASgJSAGIAQESLgoKY3JlYXRlZF9hdBgIIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLgoKdXBkYXRlZF9hdBgJIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASFgoOZW52aXJvbm1lbnRfaWQYCiABKAlCEgoQX3N1YmRvbWFpbl9sYWJlbEINCgtfYXBwX2RvbWFpbkoECAcQCFIKaXNfcHJpbWFyeSI5ChVMaXN0QXBwRG9tYWluc1JlcXVlc3QSIAoOZW52aXJvbm1lbnRfaWQYASABKAlCCLpIBXIDsAEBIkgKFkxpc3RBcHBEb21haW5zUmVzcG9uc2USLgoLYXBwX2RvbWFpbnMYASADKAsyGS5sb2NvLmRvbWFpbi52MS5BcHBEb21haW4ikwEKG0NyZWF0ZVJlc291cmNlRG9tYWluUmVxdWVzdBIdCgtyZXNvdXJjZV9pZBgBIAEoCUIIukgFcgOwAQESMwoGZG9tYWluGAIgASgLMhsubG9jby5kb21haW4udjEuRG9tYWluSW5wdXRCBrpIA8gBARIgCg5lbnZpcm9ubWVudF9pZBgDIAEoCUIIukgFcgOwAQEiMQocQ3JlYXRlUmVzb3VyY2VEb21haW5SZXNwb25zZRIRCglkb21haW5faWQYASABKAkilAEKG1VwZGF0ZVJlc291cmNlRG9tYWluUmVxdWVzdBIbCglkb21haW5faWQYASABKAlCCLpIBXIDsAEBEi8KC3VwZGF0ZV9tYXNrGAIgASgLMhouZ29vZ2xlLnByb3RvYnVmLkZpZWxkTWFzaxIcCgZkb21haW4YAyABKAlCB7pIBHICEAFIAIgBAUIJCgdfZG9tYWluIjEKHFVwZGF0ZVJlc291cmNlRG9tYWluUmVzcG9uc2USEQoJZG9tYWluX2lkGAEgASgJIjoKG0RlbGV0ZVJlc291cmNlRG9tYWluUmVxdWVzdBIbCglkb21haW5faWQYASABKAlCCLpIBXIDsAEBIh4KHERlbGV0ZVJlc291cmNlRG9tYWluUmVzcG9uc2UiOQoeQ2hlY2tEb21haW5BdmFpbGFiaWxpdHlSZXF1ZXN0EhcKBmRvbWFpbhgBIAEoCUIHukgEcgIQASI3Ch9DaGVja0RvbWFpbkF2YWlsYWJpbGl0eVJlc3BvbnNlEhQKDGlzX2F2YWlsYWJsZRgBIAEoCCo+CgpEb21haW5UeXBlEhsKF0RPTUFJTl9UWVBFX1VOU1BFQ0lGSUVEEAASEwoPRE9NQUlOX1RZUEVfQVBQEAEyxQQKDURvbWFpblNlcnZpY2USXwoOTGlzdEFwcERvbWFpbnMSJS5sb2NvLmRvbWFpbi52MS5MaXN0QXBwRG9tYWluc1JlcXVlc3QaJi5sb2NvLmRvbWFpbi52MS5MaXN0QXBwRG9tYWluc1Jlc3BvbnNlEnEKFENyZWF0ZVJlc291cmNlRG9tYWluEisubG9jby5kb21haW4udjEuQ3JlYXRlUmVzb3VyY2VEb21haW5SZXF1ZXN0GiwubG9jby5kb21haW4udjEuQ3JlYXRlUmVzb3VyY2VEb21haW5SZXNwb25zZRJxChRVcGRhdGVSZXNvdXJjZURvbWFpbhIrLmxvY28uZG9tYWluLnYxLlVwZGF0ZVJlc291cmNlRG9tYWluUmVxdWVzdBosLmxvY28uZG9tYWluLnYxLlVwZGF0ZVJlc291cmNlRG9tYWluUmVzcG9uc2UScQoURGVsZXRlUmVzb3VyY2VEb21haW4SKy5sb2NvLmRvbWFpbi52MS5EZWxldGVSZXNvdXJjZURvbWFpblJlcXVlc3QaLC5sb2NvLmRvbWFpbi52MS5EZWxldGVSZXNvdXJjZURvbWFpblJlc3BvbnNlEnoKF0NoZWNrRG9tYWluQXZhaWxhYmlsaXR5Ei4ubG9jby5kb21haW4udjEuQ2hlY2tEb21haW5BdmFpbGFiaWxpdHlSZXF1ZXN0Gi8ubG9jby5kb21haW4udjEuQ2hlY2tEb21haW5BdmFpbGFiaWxpdHlSZXNwb25zZUI6WjhnaXRodWIuY29tL3RlYW0tbG9jby9sb2NvL2dlbi9nby9sb2NvL2RvbWFpbi92MTtkb21haW52MWIGcHJvdG8z", [file_buf_validate_validate, file_google_protobuf_field_mask, file_google_protobuf_timestamp]);
+  fileDesc("Chtsb2NvL2RvbWFpbi92MS9kb21haW4ucHJvdG8SDmxvY28uZG9tYWluLnYxIiwKCUFwcERvbWFpbhIOCgZkb21haW4YASABKAkSDwoHcmVnaW9ucxgCIAMoCSLIAwoLRG9tYWluSW5wdXQSPwoNZG9tYWluX3NvdXJjZRgBIAEoDjIcLmxvY28uZG9tYWluLnYxLkRvbWFpblNvdXJjZUIKukgHggEEEAEgABIWCglzdWJkb21haW4YAiABKAlIAIgBARIgCgphcHBfZG9tYWluGAMgASgJQge6SARyAmgBSAGIAQE6oAK6SJwCGokBChZhcHAuc3ViZG9tYWluX3JlcXVpcmVkEiVzdWJkb21haW4gaXMgcmVxdWlyZWQgZm9yIGFwcCBkb21haW5zGkh0aGlzLmRvbWFpbl9zb3VyY2UgIT0gMSB8fCAoaGFzKHRoaXMuc3ViZG9tYWluKSAmJiB0aGlzLnN1YmRvbWFpbiAhPSAnJykajQEKF2FwcC5hcHBfZG9tYWluX3JlcXVpcmVkEiZhcHBfZG9tYWluIGlzIHJlcXVpcmVkIGZvciBhcHAgZG9tYWlucxpKdGhpcy5kb21haW5fc291cmNlICE9IDEgfHwgKGhhcyh0aGlzLmFwcF9kb21haW4pICYmIHRoaXMuYXBwX2RvbWFpbiAhPSAnJylCDAoKX3N1YmRvbWFpbkINCgtfYXBwX2RvbWFpbiLaAgoOUmVzb3VyY2VEb21haW4SCgoCaWQYASABKAkSEwoLcmVzb3VyY2VfaWQYAiABKAkSDgoGZG9tYWluGAMgASgJEjMKDWRvbWFpbl9zb3VyY2UYBCABKA4yHC5sb2NvLmRvbWFpbi52MS5Eb21haW5Tb3VyY2USHAoPc3ViZG9tYWluX2xhYmVsGAUgASgJSACIAQESFwoKYXBwX2RvbWFpbhgGIAEoCUgBiAEBEi4KCmNyZWF0ZWRfYXQYCCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEi4KCnVwZGF0ZWRfYXQYCSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhYKDmVudmlyb25tZW50X2lkGAogASgJQhIKEF9zdWJkb21haW5fbGFiZWxCDQoLX2FwcF9kb21haW5KBAgHEAhSCmlzX3ByaW1hcnkiOQoVTGlzdEFwcERvbWFpbnNSZXF1ZXN0EiAKDmVudmlyb25tZW50X2lkGAEgASgJQgi6SAVyA7ABASJIChZMaXN0QXBwRG9tYWluc1Jlc3BvbnNlEi4KC2FwcF9kb21haW5zGAEgAygLMhkubG9jby5kb21haW4udjEuQXBwRG9tYWluIpMBChtDcmVhdGVSZXNvdXJjZURvbWFpblJlcXVlc3QSHQoLcmVzb3VyY2VfaWQYASABKAlCCLpIBXIDsAEBEjMKBmRvbWFpbhgCIAEoCzIbLmxvY28uZG9tYWluLnYxLkRvbWFpbklucHV0Qga6SAPIAQESIAoOZW52aXJvbm1lbnRfaWQYAyABKAlCCLpIBXIDsAEBIjEKHENyZWF0ZVJlc291cmNlRG9tYWluUmVzcG9uc2USEQoJZG9tYWluX2lkGAEgASgJIpQBChtVcGRhdGVSZXNvdXJjZURvbWFpblJlcXVlc3QSGwoJZG9tYWluX2lkGAEgASgJQgi6SAVyA7ABARIvCgt1cGRhdGVfbWFzaxgCIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5GaWVsZE1hc2sSHAoGZG9tYWluGAMgASgJQge6SARyAhABSACIAQFCCQoHX2RvbWFpbiIxChxVcGRhdGVSZXNvdXJjZURvbWFpblJlc3BvbnNlEhEKCWRvbWFpbl9pZBgBIAEoCSI6ChtEZWxldGVSZXNvdXJjZURvbWFpblJlcXVlc3QSGwoJZG9tYWluX2lkGAEgASgJQgi6SAVyA7ABASIeChxEZWxldGVSZXNvdXJjZURvbWFpblJlc3BvbnNlIjkKHkNoZWNrRG9tYWluQXZhaWxhYmlsaXR5UmVxdWVzdBIXCgZkb21haW4YASABKAlCB7pIBHICEAEiNwofQ2hlY2tEb21haW5BdmFpbGFiaWxpdHlSZXNwb25zZRIUCgxpc19hdmFpbGFibGUYASABKAgqRAoMRG9tYWluU291cmNlEh0KGURPTUFJTl9TT1VSQ0VfVU5TUEVDSUZJRUQQABIVChFET01BSU5fU09VUkNFX0FQUBABMsUECg1Eb21haW5TZXJ2aWNlEl8KDkxpc3RBcHBEb21haW5zEiUubG9jby5kb21haW4udjEuTGlzdEFwcERvbWFpbnNSZXF1ZXN0GiYubG9jby5kb21haW4udjEuTGlzdEFwcERvbWFpbnNSZXNwb25zZRJxChRDcmVhdGVSZXNvdXJjZURvbWFpbhIrLmxvY28uZG9tYWluLnYxLkNyZWF0ZVJlc291cmNlRG9tYWluUmVxdWVzdBosLmxvY28uZG9tYWluLnYxLkNyZWF0ZVJlc291cmNlRG9tYWluUmVzcG9uc2UScQoUVXBkYXRlUmVzb3VyY2VEb21haW4SKy5sb2NvLmRvbWFpbi52MS5VcGRhdGVSZXNvdXJjZURvbWFpblJlcXVlc3QaLC5sb2NvLmRvbWFpbi52MS5VcGRhdGVSZXNvdXJjZURvbWFpblJlc3BvbnNlEnEKFERlbGV0ZVJlc291cmNlRG9tYWluEisubG9jby5kb21haW4udjEuRGVsZXRlUmVzb3VyY2VEb21haW5SZXF1ZXN0GiwubG9jby5kb21haW4udjEuRGVsZXRlUmVzb3VyY2VEb21haW5SZXNwb25zZRJ6ChdDaGVja0RvbWFpbkF2YWlsYWJpbGl0eRIuLmxvY28uZG9tYWluLnYxLkNoZWNrRG9tYWluQXZhaWxhYmlsaXR5UmVxdWVzdBovLmxvY28uZG9tYWluLnYxLkNoZWNrRG9tYWluQXZhaWxhYmlsaXR5UmVzcG9uc2VCOlo4Z2l0aHViLmNvbS90ZWFtLWxvY28vbG9jby9nZW4vZ28vbG9jby9kb21haW4vdjE7ZG9tYWludjFiBnByb3RvMw", [file_buf_validate_validate, file_google_protobuf_field_mask, file_google_protobuf_timestamp]);
 
 /**
  * AppDomain is a domain the clusters of an environment serve, with the regions whose cluster serves it.
@@ -63,9 +63,9 @@ export const AppDomainSchema: GenMessage<AppDomain, {jsonType: AppDomainJson}> =
  */
 export type DomainInput = Message<"loco.domain.v1.DomainInput"> & {
   /**
-   * @generated from field: loco.domain.v1.DomainType domain_source = 1;
+   * @generated from field: loco.domain.v1.DomainSource domain_source = 1;
    */
-  domainSource: DomainType;
+  domainSource: DomainSource;
 
   /**
    * for APP: "myapp"
@@ -89,9 +89,9 @@ export type DomainInput = Message<"loco.domain.v1.DomainInput"> & {
  */
 export type DomainInputJson = {
   /**
-   * @generated from field: loco.domain.v1.DomainType domain_source = 1;
+   * @generated from field: loco.domain.v1.DomainSource domain_source = 1;
    */
-  domainSource?: DomainTypeJson;
+  domainSource?: DomainSourceJson;
 
   /**
    * for APP: "myapp"
@@ -137,9 +137,9 @@ export type ResourceDomain = Message<"loco.domain.v1.ResourceDomain"> & {
   domain: string;
 
   /**
-   * @generated from field: loco.domain.v1.DomainType domain_source = 4;
+   * @generated from field: loco.domain.v1.DomainSource domain_source = 4;
    */
-  domainSource: DomainType;
+  domainSource: DomainSource;
 
   /**
    * @generated from field: optional string subdomain_label = 5;
@@ -189,9 +189,9 @@ export type ResourceDomainJson = {
   domain?: string;
 
   /**
-   * @generated from field: loco.domain.v1.DomainType domain_source = 4;
+   * @generated from field: loco.domain.v1.DomainSource domain_source = 4;
    */
-  domainSource?: DomainTypeJson;
+  domainSource?: DomainSourceJson;
 
   /**
    * @generated from field: optional string subdomain_label = 5;
@@ -569,33 +569,33 @@ export const CheckDomainAvailabilityResponseSchema: GenMessage<CheckDomainAvaila
   messageDesc(file_loco_domain_v1_domain, 12);
 
 /**
- * DomainType indicates the source of a domain.
+ * DomainSource indicates the source of a domain.
  *
- * @generated from enum loco.domain.v1.DomainType
+ * @generated from enum loco.domain.v1.DomainSource
  */
-export enum DomainType {
+export enum DomainSource {
   /**
-   * @generated from enum value: DOMAIN_TYPE_UNSPECIFIED = 0;
+   * @generated from enum value: DOMAIN_SOURCE_UNSPECIFIED = 0;
    */
   UNSPECIFIED = 0,
 
   /**
-   * @generated from enum value: DOMAIN_TYPE_APP = 1;
+   * @generated from enum value: DOMAIN_SOURCE_APP = 1;
    */
   APP = 1,
 }
 
 /**
- * DomainType indicates the source of a domain.
+ * DomainSource indicates the source of a domain.
  *
- * @generated from enum loco.domain.v1.DomainType
+ * @generated from enum loco.domain.v1.DomainSource
  */
-export type DomainTypeJson = "DOMAIN_TYPE_UNSPECIFIED" | "DOMAIN_TYPE_APP";
+export type DomainSourceJson = "DOMAIN_SOURCE_UNSPECIFIED" | "DOMAIN_SOURCE_APP";
 
 /**
- * Describes the enum loco.domain.v1.DomainType.
+ * Describes the enum loco.domain.v1.DomainSource.
  */
-export const DomainTypeSchema: GenEnum<DomainType, DomainTypeJson> = /*@__PURE__*/
+export const DomainSourceSchema: GenEnum<DomainSource, DomainSourceJson> = /*@__PURE__*/
   enumDesc(file_loco_domain_v1_domain, 0);
 
 /**
