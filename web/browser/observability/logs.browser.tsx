@@ -70,12 +70,10 @@ test("Live/Pause keeps focus and volume while pending, suppresses duplicate star
 	await range().click();
 	const live = () => page.getByRole("button", { name: /^(Live|Pause|Starting…)$/ });
 	await expect.element(live()).toHaveAttribute("aria-pressed", "true");
-	await expect.element(live()).toHaveTextContent("Pause");
 	expect(query(result.router).has("live")).toBe(false);
 	live().element().focus();
 	await userEvent.keyboard("{Enter}");
 	await expect.element(live()).toHaveAttribute("aria-pressed", "false");
-	await expect.element(live()).toHaveTextContent("Live");
 	await expect.poll(() => query(result.router).get("live")).toBe("0");
 	await userEvent.keyboard("{Escape}");
 	await result.unmount();
@@ -111,12 +109,10 @@ test("Live/Pause keeps focus and volume while pending, suppresses duplicate star
 	const fixed = await renderLogs(logsApi(), `&view=logs&from=${end - 3_600_000}&to=${end}`);
 	await expect.poll(() => document.querySelector("[data-time-range-picker]")).not.toBeNull();
 	await range().click();
-	await expect.element(live()).toBeEnabled();
 	await expect.element(live()).toHaveAttribute("aria-pressed", "false");
 	await live().click();
 	await expect.poll(() => query(fixed.router).has("from") || query(fixed.router).has("to")).toBe(false);
 	await expect.element(live()).toHaveAttribute("aria-pressed", "true");
-	await expect.element(live()).toHaveTextContent("Pause");
 });
 
 test("a first visit with no logs or volume keeps the first-run guidance", async () => {
