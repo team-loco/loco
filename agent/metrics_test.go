@@ -14,7 +14,6 @@ import (
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 	"k8s.io/client-go/kubernetes/fake"
-	ctrlclient "sigs.k8s.io/controller-runtime/pkg/client"
 	fakeclient "sigs.k8s.io/controller-runtime/pkg/client/fake"
 
 	"github.com/team-loco/loco/agent/pkg/applier"
@@ -135,9 +134,6 @@ func syncAgent(t *testing.T, client agentv1connect.AgentServiceClient, placement
 	}
 	clusterClient := fakeclient.NewClientBuilder().
 		WithScheme(scheme).
-		WithIndex(&locov1.Placement{}, "metadata.name", func(obj ctrlclient.Object) []string {
-			return []string{obj.GetName()}
-		}).
 		Build()
 	cfg := testConfig()
 	cfg.InventoryInterval = time.Hour

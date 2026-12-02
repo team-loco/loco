@@ -16,6 +16,7 @@ import (
 )
 
 const (
+	testAgentNamespace      = "loco-system"
 	testAgentServiceAccount = "agent"
 	testAgentEnvSecretRole  = "agent-env-secrets"
 	testControlPlaneURL     = "https://api.loco.test"

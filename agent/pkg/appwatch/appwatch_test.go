@@ -107,9 +107,6 @@ func TestInventorySkipsPlacementsWithoutPlacement(t *testing.T) {
 	}
 	c := fake.NewClientBuilder().
 		WithScheme(scheme).
-		WithIndex(&locoControllerV1.Placement{}, "metadata.name", func(obj client.Object) []string {
-			return []string{obj.GetName()}
-		}).
 		WithObjects(
 			app("resource-a", "p1", "4"),
 			app("resource-b", "", ""),
@@ -214,9 +211,6 @@ func newCrashingCluster(t *testing.T) (*applier.Applier, *Watcher) {
 	crash := &crashBeforeSecretWrite{}
 	c := fake.NewClientBuilder().
 		WithScheme(scheme).
-		WithIndex(&locoControllerV1.Placement{}, "metadata.name", func(obj client.Object) []string {
-			return []string{obj.GetName()}
-		}).
 		WithInterceptorFuncs(crash.funcs()).
 		Build()
 	return applier.NewWithClient(
@@ -295,12 +289,16 @@ func TestInventoryMarksAPlacementPendingWhileItsEnvSecretHasAnotherRevision(t *t
 		t.Fatal(err)
 	}
 	referencing := app("resource-a", testPlacementID, "3")
-	ref := &locoControllerV1.EnvSecretRef{Name: locoControllerV1.EnvSecretName(testPlacementID), Revision: 3}
+	referencing.Spec.ResourceID = "a"
+	ref := &locoControllerV1.EnvSecretRef{
+		Name:     locoControllerV1.PlacementEnvSecretName(&referencing.Spec, 3),
+		Revision: 3,
+	}
 	deployment := &locoControllerV1.ServiceDeploymentSpec{Platform: "linux/amd64", EnvSecretRef: ref}
 	referencing.Spec.Type = locoControllerV1.ResourceTypeService
 	referencing.Spec.ServiceSpec = &locoControllerV1.ServiceSpec{Deployment: deployment}
 	staged := &corev1.Secret{
-		Name:      locoControllerV1.EnvSecretName(testPlacementID),
+		Name:      locoControllerV1.PlacementEnvSecretName(&referencing.Spec, 3),
 		Namespace: testNamespace,
 		Labels: map[string]string{
 			locoControllerV1.KeyPlacementID:       testPlacementID,
@@ -309,9 +307,6 @@ func TestInventoryMarksAPlacementPendingWhileItsEnvSecretHasAnotherRevision(t *t
 	}
 	c := fake.NewClientBuilder().
 		WithScheme(scheme).
-		WithIndex(&locoControllerV1.Placement{}, "metadata.name", func(obj client.Object) []string {
-			return []string{obj.GetName()}
-		}).
 		WithObjects(referencing, staged).
 		Build()
 

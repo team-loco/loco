@@ -179,7 +179,6 @@ var _ = Describe("Placement with replicas that cannot start", func() {
 		reconcileStuckApp(r, app)
 		Expect(app.Status.Rollout.Available).To(BeFalse())
 		Expect(app.Status.Rollout.Problem).To(BeNil())
-
 	})
 	It("reports another replica's startup failure while an image pull retries", func() {
 		app := isolationTestPlacement(stuckWorkspace, "mixed-pull")

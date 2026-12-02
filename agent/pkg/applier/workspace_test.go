@@ -6,6 +6,7 @@ import (
 
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 
@@ -32,6 +33,32 @@ func TestKeepWorkspacesDeletesOrphanPlacementsAndDroppedNamespaces(t *testing.T)
 	keptApp := workspaceApplication(keptEnvironment, droppedWorkspace, keptWorkspace, true)
 	orphan := workspaceApplication("orphan", "orphan-id", "orphan-id", true)
 	a := newTestApplier(t, kept, dropped, droppedSibling, unmanaged, droppedApp, keptApp, orphan)
+	base, ok := a.client.(client.WithWatch)
+	if !ok {
+		t.Fatal("fake client cannot watch")
+	}
+	a.client = interceptor.NewClient(base, interceptor.Funcs{
+		Delete: func(ctx context.Context, c client.WithWatch, obj client.Object, opts ...client.DeleteOption) error {
+			if _, placed := obj.(*locov1alpha1.Placement); placed {
+				options := (&client.DeleteOptions{}).ApplyOptions(opts)
+				if options.PropagationPolicy == nil ||
+					*options.PropagationPolicy != metav1.DeletePropagationForeground {
+					t.Fatal("orphan Placement deletion must use foreground garbage collection")
+				}
+				pre := options.Preconditions
+				if pre == nil {
+					t.Fatal("orphan Placement deletion lacks preconditions")
+				}
+				if pre.UID == nil || pre.ResourceVersion == nil {
+					t.Fatal("orphan Placement deletion lacks UID or resourceVersion preconditions")
+				}
+				if *pre.UID != obj.GetUID() || *pre.ResourceVersion != obj.GetResourceVersion() {
+					t.Fatal("orphan Placement delete preconditions differ from the listed Placement")
+				}
+			}
+			return c.Delete(ctx, obj, opts...)
+		},
+	})
 
 	// The first call deletes the Placements, the second the namespaces they no longer hold.
 	for range 2 {

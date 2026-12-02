@@ -653,10 +653,21 @@ var _ = Describe("Cron applications", func() {
 		f.reconcile()
 		f.at(tick(5).Add(10 * time.Second)).reconcile()
 		job := f.job(cronJobName(f.app, tick(5)))
+		Expect(metav1.IsControlledBy(job, f.app)).To(BeTrue())
+		Expect(metav1.GetControllerOf(job).BlockOwnerDeletion).To(HaveValue(BeTrue()))
+		pod := &corev1.Pod{Name: job.Name + "-running", Namespace: job.Namespace,
+			Labels: map[string]string{labelCronJob: job.Name}, Spec: job.Spec.Template.Spec}
+		Expect(k8sClient.Create(ctx, pod)).To(Succeed())
+		pod.Status.Phase = corev1.PodRunning
+		Expect(k8sClient.Status().Update(ctx, pod)).To(Succeed())
+		job.Status.Active = 1
+		Expect(k8sClient.Status().Update(ctx, job)).To(Succeed())
 		Expect(k8sClient.Delete(ctx, f.app)).To(Succeed())
+		Expect(k8sClient.Delete(ctx, job, client.PropagationPolicy(metav1.DeletePropagationBackground))).To(Succeed())
 		f.reconcile()
 		Expect(*f.job(job.Name).Spec.Suspend).To(BeTrue())
-		suspendJob(job)
+		Expect(f.job(job.Name).Annotations).NotTo(HaveKey(locov1alpha1.AnnotationCronOutcome))
+		Expect(k8sClient.Delete(ctx, pod, client.GracePeriodSeconds(0))).To(Succeed())
 		f.reconcile()
 		held := f.job(job.Name)
 		Expect(
@@ -675,9 +686,12 @@ var _ = Describe("Cron applications", func() {
 		f := newCronFixture("secret-prune-race", "*/5 * * * *")
 		secrets := make([]*corev1.Secret, 0, 2)
 		for _, revision := range []int64{1, 2} {
-			secret := &corev1.Secret{Name: cronEnvSecretName(f.app, revision), Namespace: f.app.Namespace,
-				OwnerReferences: testOwnerReferences(f.app), Labels: managedLabels(f.app),
-				Data: map[string][]byte{"REVISION_VALUE": []byte(strconv.FormatInt(revision, 10))},
+			secret := &corev1.Secret{
+				Name:            locov1alpha1.PlacementEnvSecretName(&f.app.Spec, revision),
+				Namespace:       f.app.Namespace,
+				OwnerReferences: testOwnerReferences(f.app),
+				Labels:          managedLabels(f.app),
+				Data:            map[string][]byte{"REVISION_VALUE": []byte(strconv.FormatInt(revision, 10))},
 			}
 			secret.Labels[locov1alpha1.KeyPlacementRevision] = strconv.FormatInt(revision, 10)
 			secrets = append(secrets, secret)
@@ -702,7 +716,7 @@ var _ = Describe("Cron applications", func() {
 	It("mounts the env values of the version that started the run", func() {
 		f := newCronFixture("secrets", "*/5 * * * *")
 		staged := &corev1.Secret{
-			Name: cronEnvSecretName(f.app, 1), Namespace: f.app.Namespace,
+			Name: locov1alpha1.PlacementEnvSecretName(&f.app.Spec, 1), Namespace: f.app.Namespace,
 			OwnerReferences: testOwnerReferences(f.app),
 			Labels:          managedLabels(f.app),
 			Data:            map[string][]byte{testEnvSecretKey: []byte("one")},
@@ -714,10 +728,12 @@ var _ = Describe("Cron applications", func() {
 		f.reconcile()
 		f.at(tick(5).Add(10 * time.Second)).reconcile()
 		job := f.job(cronJobName(f.app, tick(5)))
-		Expect(job.Spec.Template.Spec.Containers[0].EnvFrom[0].SecretRef.Name).To(Equal(cronEnvSecretName(f.app, 1)))
+		Expect(
+			job.Spec.Template.Spec.Containers[0].EnvFrom[0].SecretRef.Name,
+		).To(Equal(locov1alpha1.PlacementEnvSecretName(&f.app.Spec, 1)))
 
 		staged = staged.DeepCopy()
-		staged.Name = cronEnvSecretName(f.app, 2)
+		staged.Name = locov1alpha1.PlacementEnvSecretName(&f.app.Spec, 2)
 		staged.ResourceVersion, staged.UID = "", ""
 		staged.Labels[locov1alpha1.KeyPlacementRevision] = "2"
 		staged.Data[testEnvSecretKey] = []byte("two")
@@ -729,14 +745,24 @@ var _ = Describe("Cron applications", func() {
 		f.reconcile()
 		namespace := testEnvironmentNamespace(f.app)
 		first := &corev1.Secret{}
-		Expect(k8sClient.Get(ctx, client.ObjectKey{Namespace: namespace, Name: cronEnvSecretName(f.app, 1)}, first)).
+		Expect(
+			k8sClient.Get(
+				ctx,
+				client.ObjectKey{Namespace: namespace, Name: locov1alpha1.PlacementEnvSecretName(&f.app.Spec, 1)},
+				first,
+			),
+		).
 			To(Succeed(), "the running Job's values stay")
 		Expect(string(first.Data[testEnvSecretKey])).To(Equal("one"))
 
 		runPod(job, "a", corev1.PodSucceeded, 0)
 		endJob(job, batchv1.JobComplete, "CompletionsReached")
 		f.reconcile()
-		err := k8sClient.Get(ctx, client.ObjectKey{Namespace: namespace, Name: cronEnvSecretName(f.app, 1)}, first)
+		err := k8sClient.Get(
+			ctx,
+			client.ObjectKey{Namespace: namespace, Name: locov1alpha1.PlacementEnvSecretName(&f.app.Spec, 1)},
+			first,
+		)
 		Expect(apierrors.IsNotFound(err)).To(BeTrue(), "the old version's values go once no run uses them")
 	})
 })

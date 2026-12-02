@@ -41,9 +41,6 @@ func TestACronPlacementCarriesItsRunRequestsAndKeepsItsEnvSecret(t *testing.T) {
 	if err := a.ApplyPlacement(ctx, first); err != nil {
 		t.Fatalf("apply: %v", err)
 	}
-	if err := a.SweepEnvSecrets(ctx); err != nil {
-		t.Fatalf("sweep: %v", err)
-	}
 	app, err := a.live(t)
 	if err != nil {
 		t.Fatalf("get Placement: %v", err)
@@ -61,6 +58,6 @@ func TestACronPlacementCarriesItsRunRequestsAndKeepsItsEnvSecret(t *testing.T) {
 		client.ObjectKey{Namespace: app.Namespace, Name: spec.Container.EnvSecretRef.Name},
 		&corev1.Secret{},
 	); err != nil {
-		t.Fatalf("the sweep deleted the env Secret a cron Placement references: %v", err)
+		t.Fatalf("get the env Secret a cron Placement references: %v", err)
 	}
 }

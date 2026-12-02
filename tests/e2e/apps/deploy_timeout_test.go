@@ -110,7 +110,7 @@ func TestATimedOutDeployKeepsThePreviousVersionServing(t *testing.T) {
 			return nil
 		},
 	)
-	application, err := p.Application(t.Context(), resourceID, w.EnvironmentID)
+	application, err := p.Placement(t.Context(), resourceID, w.EnvironmentID)
 	if err != nil {
 		t.Fatal(err)
 	}

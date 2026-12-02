@@ -26,7 +26,7 @@ var _ = Describe("Placement ownership", func() {
 		app.Annotations = map[string]string{loco.KeyPlacementRevision: "1"}
 		app.Spec.ServiceSpec.Routing = testRouting()
 		app.Spec.ServiceSpec.Resources.Scalers = loco.ScalersSpec{Enabled: true, CPUTarget: 70}
-		name := loco.EnvSecretName(app.Spec.ResourceID)
+		name := loco.PlacementEnvSecretName(&app.Spec, 1)
 		app.Spec.ServiceSpec.Deployment.EnvSecretRef = &loco.EnvSecretRef{Name: name, Revision: 1}
 		Expect(ensureTestNamespace(ctx, k8sClient, app)).To(Succeed())
 		Expect(k8sClient.Create(ctx, app)).To(Succeed())
@@ -54,6 +54,8 @@ var _ = Describe("Placement ownership", func() {
 			child.SetNamespace(app.Namespace)
 			Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(child), child)).To(Succeed())
 			Expect(metav1.IsControlledBy(child, app)).To(BeTrue(), "%T has the wrong owner", child)
+			Expect(metav1.GetControllerOf(child).BlockOwnerDeletion).To(HaveValue(BeTrue()),
+				"%T must block foreground deletion", child)
 		}
 		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(secret), secret)).To(Succeed())
 		Expect(secret.ResourceVersion).To(Equal(version))
@@ -63,9 +65,8 @@ var _ = Describe("Placement ownership", func() {
 		Expect(k8sClient.Delete(ctx, app)).To(Succeed())
 		_, err = r.Reconcile(ctx, req)
 		Expect(err).NotTo(HaveOccurred())
-		for _, child := range children {
-			Expect(apierrors.IsNotFound(k8sClient.Get(ctx, client.ObjectKeyFromObject(child), child))).To(BeTrue())
-		}
+		Expect(apierrors.IsNotFound(k8sClient.Get(ctx, req.NamespacedName, app))).To(BeTrue())
+		// Envtest has no garbage collector; e2e verifies the owned children are removed.
 	})
 	It("retains Secret revisions referenced during a service rollout", func() {
 		app := isolationTestPlacement("secret-rollout", "secret-rollout")

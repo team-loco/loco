@@ -10,7 +10,6 @@ import (
 	"math/big"
 	"slices"
 	"strconv"
-	"strings"
 	"time"
 
 	batchv1 "k8s.io/api/batch/v1"
@@ -121,7 +120,7 @@ func pruneSavedMissed(ctx context.Context, app *locov1alpha1.Placement) {
 	through, err := time.Parse(time.RFC3339, raw)
 	if err != nil {
 		slog.WarnContext(ctx, "ignoring invalid missed tick acknowledgement",
-			"application", client.ObjectKeyFromObject(app), "error", err)
+			"placement", client.ObjectKeyFromObject(app), "error", err)
 		return
 	}
 	app.Status.Cron.Missed = slices.DeleteFunc(app.Status.Cron.Missed, func(t locov1alpha1.CronMissedTick) bool {
@@ -547,13 +546,15 @@ func (r *PlacementReconciler) observeCronJob(
 		}
 		metav1.SetMetaDataAnnotation(&job.ObjectMeta, locov1alpha1.AnnotationCronAttempts, string(raw))
 	}
-	canceled := !app.DeletionTimestamp.IsZero() || cancelRequested(app.Spec.CronSpec, job)
+	deleting := !job.DeletionTimestamp.IsZero()
+	canceled := deleting || !app.DeletionTimestamp.IsZero() || cancelRequested(app.Spec.CronSpec, job)
 	if canceled && !ptr.Deref(job.Spec.Suspend, false) {
 		job.Spec.Suspend = new(true)
 	}
 	// The Job controller's own counts cover pods the cache has not seen yet.
-	idle := running == 0 && job.Status.Active == 0
-	if outcome := jobOutcome(job, canceled && jobSuspended(job)); outcome != "" && idle {
+	idle := running == 0 && (deleting || job.Status.Active == 0)
+	cancellationFinished := canceled && (deleting || jobSuspended(job))
+	if outcome := jobOutcome(job, cancellationFinished); outcome != "" && idle {
 		metav1.SetMetaDataAnnotation(&job.ObjectMeta, locov1alpha1.AnnotationCronOutcome, string(outcome))
 	}
 	if equality.Semantic.DeepEqual(original, job) {
@@ -726,14 +727,14 @@ func (r *PlacementReconciler) pruneEnvSecrets(
 		&secrets,
 		client.InNamespace(namespace),
 		client.MatchingLabels(managedLabels(app)),
+		client.HasLabels{locov1alpha1.KeyPlacementRevision},
 	); err != nil {
 		return fmt.Errorf("list env secrets in %s: %w", namespace, err)
 	}
-	prefix := cronEnvSecretPrefix(app)
 	currentRevision, _ := app.PlacementRevision()
 	for i := range secrets.Items {
 		secret := &secrets.Items[i]
-		if !strings.HasPrefix(secret.Name, prefix) || !ownedByApp(app, secret) {
+		if !ownedByApp(app, secret) {
 			continue
 		}
 		if used[secret.Name] {
@@ -742,6 +743,9 @@ func (r *PlacementReconciler) pruneEnvSecrets(
 		revision, ok := locov1alpha1.EnvSecretRevision(secret.Labels)
 		if !ok {
 			return fmt.Errorf("env secret %s/%s has no placement revision", namespace, secret.Name)
+		}
+		if secret.Name != locov1alpha1.PlacementEnvSecretName(&app.Spec, revision) {
+			continue
 		}
 		if app.DeletionTimestamp.IsZero() && revision >= currentRevision {
 			continue
@@ -787,12 +791,4 @@ func manualJobName(app *locov1alpha1.Placement, runID string) string {
 	sum := sha256.Sum256([]byte(runID))
 	suffix := new(big.Int).SetBytes(sum[:]).Text(36)
 	return locov1alpha1.PlacementName(app.Spec.ResourceID) + "-m" + suffix[:manualJobSuffix]
-}
-
-func cronEnvSecretPrefix(app *locov1alpha1.Placement) string {
-	return getEnvSecretName(app) + "-r"
-}
-
-func cronEnvSecretName(app *locov1alpha1.Placement, revision int64) string {
-	return cronEnvSecretPrefix(app) + strconv.FormatInt(revision, 10)
 }

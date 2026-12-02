@@ -285,7 +285,6 @@ func (a *Agent) Run(ctx context.Context) error {
 	if a.pullSecrets != nil {
 		go a.pullSecrets.Run(ctx)
 	}
-	go a.sweepEnvSecrets(ctx)
 	go a.crons.Run(ctx, a.cfg.InventoryInterval)
 
 	errCh := make(chan error, agentLoops)

@@ -76,7 +76,7 @@ func TestAgentLifecycle(t *testing.T) {
 			30*time.Second,
 			"the agent to create the Application at placement revision 1",
 			func(ctx context.Context) error {
-				application, err := p.Application(ctx, resourceID, w.EnvironmentID)
+				application, err := p.Placement(ctx, resourceID, w.EnvironmentID)
 				if err != nil {
 					return err
 				}

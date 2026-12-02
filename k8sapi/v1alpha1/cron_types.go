@@ -2,7 +2,7 @@ package v1alpha1
 
 import metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
-// ResourceTypeCron is the Type of an Placement that runs its container on a schedule.
+// ResourceTypeCron is the Type of a Placement that runs its container on a schedule.
 const ResourceTypeCron = "CRON"
 
 // CronSpec runs the container as one Kubernetes Job per scheduled tick or manual run.

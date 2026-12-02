@@ -43,9 +43,6 @@ func newKubeApplier(t *testing.T) *kubeApplier {
 	k := &kubeApplier{}
 	k.kube = fake.NewClientBuilder().
 		WithScheme(scheme).
-		WithIndex(&locov1alpha1.Placement{}, "metadata.name", func(obj client.Object) []string {
-			return []string{obj.GetName()}
-		}).
 		WithInterceptorFuncs(interceptor.Funcs{
 			Apply: func(
 				ctx context.Context,

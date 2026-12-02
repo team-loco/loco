@@ -107,7 +107,7 @@ func TestDesiredDeploymentInlinesPlainEnvAndMountsTheEnvSecret(t *testing.T) {
 	dep := desiredDeployment(
 		app,
 		testEnvironmentNamespace(app),
-		envSecretMount{Mounted: true, Name: getEnvSecretName(app), Checksum: "abc"},
+		envSecretMount{Mounted: true, Name: locov1alpha1.PlacementEnvSecretName(&app.Spec, 1), Checksum: "abc"},
 		testTelemetry(),
 		testMinReadySeconds,
 		testDrainSeconds,
@@ -132,7 +132,7 @@ func TestDesiredDeploymentInlinesPlainEnvAndMountsTheEnvSecret(t *testing.T) {
 		t.Fatalf("expected a single secret envFrom, got %+v", container.EnvFrom)
 	}
 	secretName := ptr.Deref(container.EnvFrom[0].SecretRef.Name, "")
-	wantSecretName := getEnvSecretName(app)
+	wantSecretName := locov1alpha1.PlacementEnvSecretName(&app.Spec, 1)
 	if secretName != wantSecretName {
 		t.Errorf("envFrom secret = %q, want %q", secretName, wantSecretName)
 	}

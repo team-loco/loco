@@ -56,7 +56,7 @@ func TestReenabledPlacementWaitsBeforeUpdatingRetiringApplicationSecrets(t *test
 	app := appliedApplication(1, true)
 	app.Finalizers = []string{loco.FinalizerAppResourcesCleanup}
 	app.DeletionTimestamp = new(metav1.Now())
-	a, writes := newRecordingApplier(t, app, stagedSecret(testPlacementID, 1, "old"))
+	a, writes := newRecordingApplier(t, app, stagedSecret(1, "old"))
 	requested := placement(t, testPlacementID, 3)
 	requested.Application = serviceApplication(t)
 	requested.EnvSecret = &EnvSecret{Revision: 3, Data: map[string][]byte{databaseURLName: []byte("new")}}
@@ -120,6 +120,10 @@ func TestDeletePlacementKeepsAReplacementCreatedAfterItsRead(t *testing.T) {
 				options := &client.DeleteOptions{}
 				for _, option := range opts {
 					option.ApplyToDelete(options)
+				}
+				if options.PropagationPolicy == nil ||
+					*options.PropagationPolicy != metav1.DeletePropagationForeground {
+					t.Fatal("placement deletion must wait for foreground garbage collection")
 				}
 				if options.Preconditions == nil || options.Preconditions.UID == nil ||
 					options.Preconditions.ResourceVersion == nil {

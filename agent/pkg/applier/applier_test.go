@@ -33,9 +33,6 @@ func newTestApplier(t *testing.T, existing ...client.Object) *Applier {
 	}
 	c := fake.NewClientBuilder().
 		WithScheme(scheme).
-		WithIndex(&locoControllerV1.Placement{}, "metadata.name", func(obj client.Object) []string {
-			return []string{obj.GetName()}
-		}).
 		WithObjects(existing...).
 		Build()
 	return &Applier{
@@ -274,8 +271,8 @@ func TestDeletePlacementOnlyDeletesItsOwnApplication(t *testing.T) {
 		t.Fatalf("Placement owned by p1 was deleted for p0: %v", err)
 	}
 
-	if err := a.DeletePlacement(ctx, placement(t, "p1", 2)); err != nil {
-		t.Fatalf("delete: %v", err)
+	if err := a.DeletePlacement(ctx, placement(t, "p1", 2)); err != nil && !apierrors.IsConflict(err) {
+		t.Fatalf("delete request = %v, want cleanup pending until the next read", err)
 	}
 	if _, err := a.live(t); !apierrors.IsNotFound(err) {
 		t.Fatalf("Placement still present after delete, err = %v", err)
@@ -419,8 +416,21 @@ func TestPlacementsOfOneResourceHaveIndependentPlacements(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := a.DeletePlacement(t.Context(), placement(t, "staging", 2)); err != nil {
+	deletion := placement(t, "staging", 2)
+	deletion.EnvironmentID = "staging"
+	if err := a.DeletePlacement(t.Context(), deletion); err != nil && !apierrors.IsConflict(err) {
+		t.Fatalf("delete request = %v, want cleanup pending", err)
+	}
+	if err := a.DeletePlacement(t.Context(), deletion); err != nil {
 		t.Fatal(err)
+	}
+	staging := &locoControllerV1.Placement{}
+	stagingKey := client.ObjectKey{
+		Namespace: testNamespacePrefix + "staging",
+		Name:      locoControllerV1.PlacementName(testResourceID),
+	}
+	if err := a.client.Get(t.Context(), stagingKey, staging); !apierrors.IsNotFound(err) {
+		t.Fatalf("staging Placement remains: %v", err)
 	}
 	production := &locoControllerV1.Placement{}
 	if err := a.client.Get(

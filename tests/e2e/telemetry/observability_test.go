@@ -97,7 +97,7 @@ func TestObservability(t *testing.T) {
 		Services: map[string]locofile.Service{unreadyApp: unready},
 	})
 	w.MustLoco(t, unreadyDir, "deploy", "--yes")
-	application, err := p.Application(t.Context(), resourceID, w.EnvironmentID)
+	application, err := p.Placement(t.Context(), resourceID, w.EnvironmentID)
 	if err != nil {
 		t.Fatal(err)
 	}

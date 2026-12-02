@@ -80,7 +80,7 @@ func newBudgetService(t *testing.T, app string) *budgetService {
 func (s *budgetService) waitProven(t *testing.T) {
 	t.Helper()
 	platform.Eventually(t, 3*time.Minute, "the revision to prove itself", func(ctx context.Context) error {
-		current, err := p.Application(ctx, s.resourceID, s.w.EnvironmentID)
+		current, err := p.Placement(ctx, s.resourceID, s.w.EnvironmentID)
 		if err != nil {
 			return err
 		}
@@ -163,7 +163,7 @@ func (s *budgetService) waitStopped(t *testing.T, rollout bool, exitCode int32) 
 	t.Helper()
 	var stopped *locov1alpha1.StoppedRevision
 	platform.Eventually(t, 6*time.Minute, "the controller to stop the new revision", func(ctx context.Context) error {
-		current, err := p.Application(ctx, s.resourceID, s.w.EnvironmentID)
+		current, err := p.Placement(ctx, s.resourceID, s.w.EnvironmentID)
 		if err != nil {
 			return err
 		}
@@ -339,7 +339,7 @@ func TestRestartBudgetKeepsAProvenServiceRunning(t *testing.T) {
 		2*time.Minute,
 		"the replica to report its used-up restarts",
 		func(ctx context.Context) error {
-			current, err := p.Application(ctx, s.resourceID, w.EnvironmentID)
+			current, err := p.Placement(ctx, s.resourceID, w.EnvironmentID)
 			if err != nil {
 				return err
 			}

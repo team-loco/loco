@@ -431,8 +431,7 @@ func (r *PlacementReconciler) ensureFinalizer(ctx context.Context, app *locov1al
 	return nil
 }
 
-// handleDeletion deletes the app's own objects and removes its finalizer. Shared workspace
-// infrastructure stays until workspace teardown so cleanup cannot race with another app's creation.
+// handleDeletion finishes cron reporting and private Service pruning before releasing the Placement.
 func (r *PlacementReconciler) handleDeletion(
 	ctx context.Context,
 	app *locov1alpha1.Placement,
@@ -448,7 +447,7 @@ func (r *PlacementReconciler) handleDeletion(
 		}
 	}
 
-	if err := r.deleteAppObjects(ctx, app); err != nil {
+	if err := r.prunePrivateServices(ctx, app, ""); err != nil {
 		return ctrl.Result{}, err
 	}
 
@@ -463,63 +462,8 @@ func (r *PlacementReconciler) handleDeletion(
 	return ctrl.Result{}, nil
 }
 
-func (r *PlacementReconciler) deleteAppObjects(ctx context.Context, app *locov1alpha1.Placement) error {
-	if err := r.prunePrivateServices(ctx, app, ""); err != nil {
-		return err
-	}
-	name := locov1alpha1.PlacementName(app.Spec.ResourceID)
-	namespace := app.Namespace
-	routeName := getRouteName(app)
-	gatewayPolicyName := getGatewayPolicyName(app)
-	envSecretName := getEnvSecretName(app)
-
-	objects := []client.Object{
-		&v1Gateway.HTTPRoute{Name: routeName, Namespace: namespace},
-		&egv1a1.BackendTrafficPolicy{Name: routeName, Namespace: namespace},
-		&networkingv1.NetworkPolicy{Name: gatewayPolicyName, Namespace: namespace},
-		&corev1.Service{Name: name, Namespace: namespace},
-		&autoscalingv2.HorizontalPodAutoscaler{Name: name, Namespace: namespace},
-		&appsv1.Deployment{Name: name, Namespace: namespace},
-		&corev1.ServiceAccount{Name: name, Namespace: namespace},
-		&corev1.Secret{Name: envSecretName, Namespace: namespace},
-	}
-	for _, obj := range objects {
-		if err := r.deleteOwnedObject(ctx, app, obj); err != nil {
-			return fmt.Errorf("delete %T %s/%s: %w", obj, namespace, obj.GetName(), err)
-		}
-	}
-	slog.InfoContext(ctx, "app objects deleted", "namespace", namespace, "name", name)
-	return nil
-}
-
-// deleteOwnedObject deletes obj only while app owns it: another placement of the same resource and
-// environment writes objects under the same names.
-func (r *PlacementReconciler) deleteOwnedObject(
-	ctx context.Context,
-	app *locov1alpha1.Placement,
-	obj client.Object,
-) error {
-	err := r.APIReader.Get(ctx, client.ObjectKeyFromObject(obj), obj)
-	if apierrors.IsNotFound(err) || meta.IsNoMatchError(err) {
-		return nil
-	}
-	if err != nil {
-		return err
-	}
-	if !ownedByApp(app, obj) {
-		return nil
-	}
-	uid, version := obj.GetUID(), obj.GetResourceVersion()
-	err = r.Delete(ctx, obj, client.Preconditions{UID: &uid, ResourceVersion: &version})
-	return client.IgnoreNotFound(err)
-}
-
 func ownedByApp(app *locov1alpha1.Placement, obj client.Object) bool {
 	return app.UID != "" && obj.GetNamespace() == app.Namespace && metav1.IsControlledBy(obj, app)
-}
-
-func getEnvSecretName(app *locov1alpha1.Placement) string {
-	return fmt.Sprintf("%s-env", locov1alpha1.PlacementName(app.Spec.ResourceID))
 }
 
 func getRouteName(app *locov1alpha1.Placement) string {
@@ -978,13 +922,26 @@ func (r *PlacementReconciler) ensureHTTPRoute(ctx context.Context, app *locov1al
 	routing := app.Spec.ServiceSpec.Routing
 
 	if routing == nil {
-		route := &v1Gateway.HTTPRoute{Name: routeName, Namespace: namespace}
-		if err := r.deleteOwnedObject(ctx, app, route); err != nil {
-			return fmt.Errorf("delete HTTPRoute %s/%s: %w", namespace, routeName, err)
+		objects := []client.Object{
+			&v1Gateway.HTTPRoute{Name: routeName, Namespace: namespace},
+			&egv1a1.BackendTrafficPolicy{Name: routeName, Namespace: namespace},
 		}
-		policy := &egv1a1.BackendTrafficPolicy{Name: routeName, Namespace: namespace}
-		if err := r.deleteOwnedObject(ctx, app, policy); err != nil {
-			return fmt.Errorf("delete BackendTrafficPolicy %s/%s: %w", namespace, routeName, err)
+		for _, obj := range objects {
+			err := r.APIReader.Get(ctx, client.ObjectKeyFromObject(obj), obj)
+			if apierrors.IsNotFound(err) || meta.IsNoMatchError(err) {
+				continue
+			}
+			if err != nil {
+				return err
+			}
+			if !ownedByApp(app, obj) {
+				continue
+			}
+			uid, version := obj.GetUID(), obj.GetResourceVersion()
+			err = r.Delete(ctx, obj, client.Preconditions{UID: &uid, ResourceVersion: &version})
+			if client.IgnoreNotFound(err) != nil {
+				return fmt.Errorf("delete %T %s/%s: %w", obj, namespace, routeName, err)
+			}
 		}
 		return nil
 	}

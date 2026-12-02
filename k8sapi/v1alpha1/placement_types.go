@@ -70,7 +70,7 @@ type RoutingSpec struct {
 	IdleTimeout int32 `json:"idleTimeout"` // seconds
 }
 
-// ResourceTypeService is the Type of an Placement that runs a long-lived service.
+// ResourceTypeService is the Type of a Placement that runs a long-lived service.
 const ResourceTypeService = "SERVICE"
 
 // PlacementSpec defines the desired state of Placement

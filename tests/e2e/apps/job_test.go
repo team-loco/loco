@@ -64,7 +64,7 @@ func TestAJobRunsOnItsSchedule(t *testing.T) {
 	if run.GetExitCode() != 0 || run.GetAttemptCount() != 1 {
 		t.Fatalf("run = %v, want one attempt that exited 0", run)
 	}
-	platform.WriteLocoFile(t, dir, jobFile(app, yearly, "sh", "-ec", "echo "+marker))
+	platform.WriteLocoFile(t, dir, jobFile(app, yearly, "sh", "-ec", "sleep 600"))
 	w.MustLoco(t, dir, "deploy", "--yes", "--wait")
 	platform.Eventually(t, jobRunTimeout, "the yearly schedule on the cluster", func(ctx context.Context) error {
 		next, err := nextRunAt(ctx, w, app)
@@ -76,6 +76,9 @@ func TestAJobRunsOnItsSchedule(t *testing.T) {
 		}
 		return nil
 	})
+
+ runID := runNow(t,w,dir,app)
+ waitOutcome(t,resourceID,w.EnvironmentID,runID,deploymentv1.JobRunOutcome_JOB_RUN_OUTCOME_RUNNING)
 
 	emptyFile := "version: 1\npartial: " + app + "\njobs: {}\n"
 	if err := os.WriteFile(filepath.Join(dir, locofile.FileName), []byte(emptyFile), 0o600); err != nil {
@@ -90,12 +93,12 @@ func TestAJobRunsOnItsSchedule(t *testing.T) {
 		if !platform.IsNotFound(err) {
 			return err
 		}
-		jobs, err := p.Kubectl(ctx, "-n", w.Namespace, "get", "jobs", "-o", "name")
+		objects, err := p.Kubectl(ctx, "-n", w.Namespace, "get", "placements,jobs,pods", "-o", "name")
 		if err != nil {
 			return err
 		}
-		if strings.Contains(jobs, resourceID) {
-			return fmt.Errorf("%w:\n%s", errJobsRemain, jobs)
+		if strings.Contains(objects, resourceID) {
+			return fmt.Errorf("%w:\n%s", errJobsRemain, objects)
 		}
 		return nil
 	})

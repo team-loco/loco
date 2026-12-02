@@ -53,7 +53,7 @@ var _ = Describe("Placement reconcile", func() {
 		}
 	})
 
-	It("converges without rewriting unchanged objects and cleans up on delete", func() {
+	It("converges without rewriting unchanged objects and releases its finalizer on delete", func() {
 		pullSecretName := testPullSecretName
 		pullSecret := &corev1.Secret{
 			Name: pullSecretName, Namespace: testNamespace,
@@ -82,7 +82,7 @@ var _ = Describe("Placement reconcile", func() {
 						Observability: locov1alpha1.ObservabilityConfig{InjectOtel: true},
 						Port:          new(int32(8080)),
 						Env:           map[string]string{"B": "2", "A": "1", "C": "3"},
-						EnvSecretRef:  &locov1alpha1.EnvSecretRef{Name: "resource-converge-env", Revision: 2},
+						EnvSecretRef:  &locov1alpha1.EnvSecretRef{Name: "resource-converge-env-r2", Revision: 2},
 					},
 					Resources:            testResources(),
 					RestartPolicy:        testRestartPolicy,
@@ -111,7 +111,7 @@ var _ = Describe("Placement reconcile", func() {
 			Namespace: testEnvironmentNamespace(app),
 			Name:      testAppName(app),
 		}
-		envSecretName := getEnvSecretName(app)
+		envSecretName := locov1alpha1.PlacementEnvSecretName(&app.Spec, 2)
 		envKey := client.ObjectKey{Namespace: depKey.Namespace, Name: envSecretName}
 		imageKey := client.ObjectKey{Namespace: depKey.Namespace, Name: workspacePullSecretName}
 
@@ -125,7 +125,7 @@ var _ = Describe("Placement reconcile", func() {
 		Expect(apierrors.IsNotFound(err)).To(BeTrue(), "a Deployment was created before its secrets arrived")
 
 		staged := &corev1.Secret{
-			Name: getEnvSecretName(app), Namespace: app.Namespace,
+			Name: locov1alpha1.PlacementEnvSecretName(&app.Spec, 2), Namespace: app.Namespace,
 			OwnerReferences: testOwnerReferences(app),
 			Labels: map[string]string{
 				locov1alpha1.KeyPlacementID:       convergePlacementID,
@@ -199,19 +199,28 @@ var _ = Describe("Placement reconcile", func() {
 		Expect(k8sClient.Get(ctx, appKey, app)).To(Succeed())
 		Expect(app.ResourceVersion).To(Equal(appVersion))
 
+		previous := staged
+		staged = staged.DeepCopy()
+		staged.Name = locov1alpha1.PlacementEnvSecretName(&app.Spec, 3)
+		staged.ResourceVersion, staged.UID = "", ""
 		staged.Labels[locov1alpha1.KeyPlacementRevision] = "3"
 		staged.Data["DATABASE_URL"] = []byte("postgres://next")
-		Expect(k8sClient.Update(ctx, staged)).To(Succeed())
+		Expect(k8sClient.Create(ctx, staged)).To(Succeed())
+		// The old reference cannot satisfy the newly requested revision.
+		Expect(k8sClient.Get(ctx, appKey, app)).To(Succeed())
+		app.Spec.ServiceSpec.Deployment.EnvSecretRef.Revision = 3
+		Expect(k8sClient.Update(ctx, app)).To(Succeed())
 		result, err = r.Reconcile(ctx, req)
 		Expect(err).NotTo(HaveOccurred())
 		Expect(result.RequeueAfter).To(Equal(envSecretRequeue))
+		envKey.Name = staged.Name
 		Expect(k8sClient.Get(ctx, envKey, envSecret)).To(Succeed())
 		Expect(envSecret.UID).To(Equal(staged.UID))
 		Expect(k8sClient.Get(ctx, depKey, dep)).To(Succeed())
 		Expect(dep.Spec.Template.Annotations).To(HaveKeyWithValue(locolabels.AnnotationEnvSecretChecksum, checksum))
 
 		Expect(k8sClient.Get(ctx, appKey, app)).To(Succeed())
-		app.Spec.ServiceSpec.Deployment.EnvSecretRef.Revision = 3
+		app.Spec.ServiceSpec.Deployment.EnvSecretRef.Name = staged.Name
 		Expect(k8sClient.Update(ctx, app)).To(Succeed())
 		_, err = r.Reconcile(ctx, req)
 		Expect(err).NotTo(HaveOccurred())
@@ -221,11 +230,7 @@ var _ = Describe("Placement reconcile", func() {
 		next := dep.Spec.Template.Annotations[locolabels.AnnotationEnvSecretChecksum]
 		Expect(next).NotTo(Or(BeEmpty(), Equal(checksum)), "new secret values left the pod template alone")
 
-		staged.Labels[locov1alpha1.KeyPlacementRevision] = "4"
 		Expect(k8sClient.Update(ctx, staged)).To(Succeed())
-		Expect(k8sClient.Get(ctx, appKey, app)).To(Succeed())
-		app.Spec.ServiceSpec.Deployment.EnvSecretRef.Revision = 4
-		Expect(k8sClient.Update(ctx, app)).To(Succeed())
 		generation := dep.Generation
 		_, err = r.Reconcile(ctx, req)
 		Expect(err).NotTo(HaveOccurred())
@@ -261,6 +266,7 @@ var _ = Describe("Placement reconcile", func() {
 		Expect(dep.Spec.Template.Annotations).NotTo(HaveKey(locolabels.AnnotationEnvSecretChecksum))
 
 		Expect(k8sClient.Delete(ctx, staged)).To(Succeed())
+		Expect(k8sClient.Delete(ctx, previous)).To(Succeed())
 		Expect(k8sClient.Delete(ctx, app)).To(Succeed())
 		_, err = r.Reconcile(ctx, req)
 		Expect(err).NotTo(HaveOccurred())

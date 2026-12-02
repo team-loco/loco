@@ -226,9 +226,6 @@ func TestInventoryBoundsListDuration(t *testing.T) {
 	lists := 0
 	reader := fake.NewClientBuilder().
 		WithScheme(scheme).
-		WithIndex(&locoControllerV1.Placement{}, "metadata.name", func(obj client.Object) []string {
-			return []string{obj.GetName()}
-		}).
 		WithInterceptorFuncs(interceptor.Funcs{
 			List: func(ctx context.Context, c client.WithWatch, list client.ObjectList, opts ...client.ListOption) error {
 				deadline, ok := ctx.Deadline()

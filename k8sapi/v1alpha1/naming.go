@@ -5,7 +5,7 @@ const (
 	FinalizerAppResourcesCleanup = "infra.loco.io/app-resources-cleanup"
 )
 
-// RolloutSurgePercent is the share of an Placement's replicas, rounded up, a rollout starts
+// RolloutSurgePercent is the share of a Placement's replicas, rounded up, a rollout starts
 // beyond the replica count before it stops an old replica. The API admits that room before a
 // deployment.
 const RolloutSurgePercent = 25

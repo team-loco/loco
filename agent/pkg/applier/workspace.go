@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	corev1 "k8s.io/api/core/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	agentv1 "github.com/team-loco/loco/gen/go/loco/agent/v1"
@@ -75,7 +76,7 @@ func (a *Applier) deleteOrphanPlacements(ctx context.Context, orphanIDs []string
 			continue
 		}
 		precondition := client.Preconditions{UID: &app.UID, ResourceVersion: &app.ResourceVersion}
-		err := a.client.Delete(ctx, app, precondition)
+		err := a.client.Delete(ctx, app, precondition, client.PropagationPolicy(metav1.DeletePropagationForeground))
 		if client.IgnoreNotFound(err) != nil {
 			return nil, fmt.Errorf("delete application %s without a placement: %w", app.Name, err)
 		}

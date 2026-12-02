@@ -72,11 +72,6 @@ var _ = Describe("Placement autoscaling", func() {
 		Expect(reconciler.ensureAutoscaler(ctx, app, dep)).To(Succeed())
 		Expect(apierrors.IsNotFound(k8sClient.Get(ctx, key, hpa))).To(BeTrue())
 		Expect(dep.Spec.Replicas).To(HaveValue(Equal(int32(2))))
-
-		resources.Scalers.Enabled = true
-		Expect(reconciler.ensureAutoscaler(ctx, app, dep)).To(Succeed())
-		Expect(reconciler.deleteAppObjects(ctx, app)).To(Succeed())
-		Expect(apierrors.IsNotFound(k8sClient.Get(ctx, key, hpa))).To(BeTrue())
 	})
 })
 

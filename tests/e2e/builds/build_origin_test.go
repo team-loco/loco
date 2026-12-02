@@ -39,7 +39,7 @@ func TestBuildOriginDoesNotBindItsImageToAnEnvironment(t *testing.T) {
 	deployAndWait(t, w, resourceID, build.GetId(), "")
 	image := build.GetImageRepository() + "@" + build.GetImageDigest()
 	for _, environmentID := range []string{originID, w.EnvironmentID} {
-		application, appErr := p.Application(t.Context(), resourceID, environmentID)
+		application, appErr := p.Placement(t.Context(), resourceID, environmentID)
 		if appErr != nil || application.Spec.ServiceSpec.Deployment.Image != image {
 			t.Fatalf(
 				"environment %s application = %v, error %v, want image %s",

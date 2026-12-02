@@ -52,7 +52,7 @@ func workspaceApp(name, resourceID string) *locov1alpha1.Placement {
 func appObjects(app *locov1alpha1.Placement) []client.Object {
 	name := testAppName(app)
 	namespace := testEnvironmentNamespace(app)
-	envSecretName := getEnvSecretName(app)
+	envSecretName := locov1alpha1.PlacementEnvSecretName(&app.Spec, 1)
 	objects := []client.Object{
 		&appsv1.Deployment{Name: name, Namespace: namespace},
 		&corev1.Service{Name: name, Namespace: namespace},
@@ -105,74 +105,6 @@ func TestEnvironmentsSeparateWorkloadsForTheSameResource(t *testing.T) {
 	}
 	if testAppName(production) != testAppName(staging) {
 		t.Fatal("resource workload names differ across environment namespaces")
-	}
-}
-
-func TestDeletingAnAppKeepsTheWorkspaceNamespace(t *testing.T) {
-	scheme := workspaceTestScheme(t)
-	deleted := workspaceApp("first", "1")
-	remaining := workspaceApp("second", "3")
-	namespace := &corev1.Namespace{Name: testEnvironmentNamespace(deleted)}
-	pullSecret := &corev1.Secret{Name: workspacePullSecretName, Namespace: namespace.Name}
-	deletedObjects := appObjects(deleted)
-	remainingObjects := appObjects(remaining)
-
-	builder := fake.NewClientBuilder().WithScheme(scheme).WithObjects(namespace, pullSecret, deleted, remaining)
-	builder = builder.WithObjects(deletedObjects...).WithObjects(remainingObjects...)
-	kubeClient := builder.Build()
-	r := &PlacementReconciler{
-		Client:    kubeClient,
-		APIReader: kubeClient,
-		Gateway:   testGateway,
-	}
-
-	ctx := context.Background()
-	if err := r.deleteAppObjects(ctx, deleted); err != nil {
-		t.Fatalf("deleteAppObjects: %v", err)
-	}
-
-	for _, obj := range appObjects(deleted) {
-		if objectExists(t, kubeClient, obj) {
-			t.Errorf("%T %s survived its app's deletion", obj, obj.GetName())
-		}
-	}
-	for _, obj := range appObjects(remaining) {
-		if !objectExists(t, kubeClient, obj) {
-			t.Errorf("%T %s of another app was deleted", obj, obj.GetName())
-		}
-	}
-	if !objectExists(t, kubeClient, &corev1.Namespace{Name: namespace.Name}) {
-		t.Error("workspace namespace deleted while another app still uses it")
-	}
-	pullSecretKey := &corev1.Secret{Name: pullSecret.Name, Namespace: pullSecret.Namespace}
-	if !objectExists(t, kubeClient, pullSecretKey) {
-		t.Error("workspace pull secret deleted while another app still uses it")
-	}
-}
-
-func TestDeletingAnAppKeepsObjectsItDoesNotOwn(t *testing.T) {
-	forgotten := workspaceApp("placement-forgotten", "1")
-	replacement := workspaceApp("placement-replacement", "1")
-	replaced := appObjects(replacement)
-	unowned := &corev1.Secret{Name: getEnvSecretName(forgotten), Namespace: testEnvironmentNamespace(forgotten)}
-	kubeClient := fake.NewClientBuilder().
-		WithScheme(workspaceTestScheme(t)).
-		WithObjects(replacement).
-		WithObjects(replaced[:3]...).
-		WithObjects(unowned).
-		Build()
-	r := &PlacementReconciler{
-		Client:    kubeClient,
-		APIReader: kubeClient,
-		Gateway:   testGateway,
-	}
-	if err := r.deleteAppObjects(context.Background(), forgotten); err != nil {
-		t.Fatalf("deleteAppObjects: %v", err)
-	}
-	for _, obj := range append(replaced[:3], unowned) {
-		if !objectExists(t, kubeClient, obj) {
-			t.Errorf("%T %s that the deleted app does not own was deleted", obj, obj.GetName())
-		}
 	}
 }
 

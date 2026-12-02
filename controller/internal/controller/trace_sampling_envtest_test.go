@@ -11,7 +11,7 @@ import (
 )
 
 var _ = Describe("Gateway trace sampling", func() {
-	It("samples the app route at the app's rate and removes the policy with the route and the app", func() {
+	It("samples the app route at the app's rate and removes the policy when routing is disabled", func() {
 		reconciler := &PlacementReconciler{
 			Gateway: testGateway,
 
@@ -45,11 +45,6 @@ var _ = Describe("Gateway trace sampling", func() {
 
 		app.Spec.ServiceSpec.Routing = nil
 		Expect(reconciler.ensureHTTPRoute(ctx, app)).To(Succeed())
-		Expect(policyGone()).To(BeTrue())
-
-		app.Spec.ServiceSpec.Routing = testRouting()
-		Expect(reconciler.ensureHTTPRoute(ctx, app)).To(Succeed())
-		Expect(reconciler.deleteAppObjects(ctx, app)).To(Succeed())
 		Expect(policyGone()).To(BeTrue())
 	})
 })

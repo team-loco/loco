@@ -365,7 +365,7 @@ func (r *registryRun) firstDeploys(t *testing.T) {
 		if status := buildStatus(t, firstBuild[w]); status != buildSucceeded {
 			t.Errorf("build of %s is %s", app, status)
 		}
-		application, err := p.Application(t.Context(), w.ResourceID(t, app), w.EnvironmentID)
+		application, err := p.Placement(t.Context(), w.ResourceID(t, app), w.EnvironmentID)
 		if err != nil {
 			t.Fatal(err)
 		}

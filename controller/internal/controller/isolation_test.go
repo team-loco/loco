@@ -177,7 +177,7 @@ var _ = Describe("Workspace isolation", func() {
 		Expect(internet.Spec.Egress[0].To[0].IPBlock.Except).To(ContainElement("169.254.0.0/16"))
 	})
 
-	It("gives a routed app its own gateway policy and removes it with the route and the app", func() {
+	It("gives a routed app its own gateway policy and removes it when routing is disabled", func() {
 		app := isolationTestPlacement("ws-gateway", "gateway")
 		namespace := testEnvironmentNamespace(app)
 		policyName := getGatewayPolicyName(app)
@@ -198,12 +198,6 @@ var _ = Describe("Workspace isolation", func() {
 		Expect(reconciler.ensureGatewayIngressPolicy(ctx, app)).To(Succeed())
 		key := client.ObjectKey{Namespace: namespace, Name: policyName}
 		err := k8sClient.Get(ctx, key, &networkingv1.NetworkPolicy{})
-		Expect(apierrors.IsNotFound(err)).To(BeTrue())
-
-		app.Spec.ServiceSpec.Routing = testRouting()
-		Expect(reconciler.ensureGatewayIngressPolicy(ctx, app)).To(Succeed())
-		Expect(reconciler.deleteAppObjects(ctx, app)).To(Succeed())
-		err = k8sClient.Get(ctx, key, &networkingv1.NetworkPolicy{})
 		Expect(apierrors.IsNotFound(err)).To(BeTrue())
 	})
 

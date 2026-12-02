@@ -13,11 +13,6 @@ type PlacementPayload struct {
 	AppSpec *PlacementSpec `json:"app_spec"`
 }
 
-// EnvSecretName is the name of the Secret in the environment namespace that holds a placement's secret values.
-func EnvSecretName(resourceID string) string {
-	return PlacementName(resourceID) + "-env"
-}
-
 // EnvSecretRevision reads the placement revision label of an env Secret.
 func EnvSecretRevision(labels map[string]string) (int64, bool) {
 	return revisionOf(labels, KeyPlacementRevision)
@@ -58,5 +53,5 @@ func revisionOf(values map[string]string, key string) (int64, bool) {
 
 // PlacementEnvSecretName keeps each revision's values available to its workloads.
 func PlacementEnvSecretName(spec *PlacementSpec, revision int64) string {
-	return EnvSecretName(spec.ResourceID) + "-r" + strconv.FormatInt(revision, 10)
+	return PlacementName(spec.ResourceID) + "-env-r" + strconv.FormatInt(revision, 10)
 }

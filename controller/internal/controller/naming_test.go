@@ -60,7 +60,7 @@ func TestNamesFitKubernetesLimitsForRealIDs(t *testing.T) {
 	if errs := validation.IsDNS1123Label(name); len(errs) > 0 {
 		t.Errorf("name %q is not a valid service name: %v", name, errs)
 	}
-	envSecretName := getEnvSecretName(app)
+	envSecretName := locov1alpha1.PlacementEnvSecretName(&app.Spec, 1)
 	routeName := getRouteName(app)
 	for _, objectName := range []string{envSecretName, routeName} {
 		if errs := validation.IsDNS1123Subdomain(objectName); len(errs) > 0 {

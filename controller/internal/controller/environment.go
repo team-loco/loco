@@ -56,9 +56,6 @@ func (r *PlacementReconciler) reconcileEnvironment(ctx context.Context, req ctrl
 				}
 				return ctrl.Result{}, err
 			}
-			if app.Namespace != req.Name {
-				continue
-			}
 			if !app.DeletionTimestamp.IsZero() {
 				continue
 			}

@@ -118,7 +118,7 @@ var _ = Describe("Private service discovery", func() {
 		Expect(apierrors.IsNotFound(k8sClient.Get(ctx, key, svc))).To(BeTrue())
 		key.Name = "product-catalog"
 		Expect(k8sClient.Get(ctx, key, svc)).To(Succeed())
-		Expect(r.deleteAppObjects(ctx, app)).To(Succeed())
+		Expect(r.prunePrivateServices(ctx, app, "")).To(Succeed())
 		Expect(apierrors.IsNotFound(k8sClient.Get(ctx, key, svc))).To(BeTrue())
 	})
 
@@ -140,7 +140,7 @@ var _ = Describe("Private service discovery", func() {
 		Expect(r.ensurePrivateService(ctx, old)).To(Succeed())
 		Expect(r.ensurePrivateService(ctx, replacement)).
 			To(MatchError(ContainSubstring(errPrivateServiceCollision.Error())))
-		Expect(r.deleteAppObjects(ctx, old)).To(Succeed())
+		Expect(r.prunePrivateServices(ctx, old, "")).To(Succeed())
 		Expect(r.ensurePrivateService(ctx, replacement)).To(Succeed())
 		Expect(r.prunePrivateServices(ctx, old, "")).To(Succeed())
 		svc := &corev1.Service{}

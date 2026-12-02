@@ -470,7 +470,7 @@ func environmentControllerWork() (queued, active float64, err error) {
 		}
 		for _, metric := range family.GetMetric() {
 			for _, label := range metric.GetLabel() {
-				if label.GetValue() != "application" && label.GetValue() != "environment" {
+				if label.GetValue() != "placement" && label.GetValue() != "environment" {
 					continue
 				}
 				if family.GetName() == "workqueue_depth" {

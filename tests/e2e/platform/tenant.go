@@ -241,8 +241,8 @@ func IsNotFound(err error) bool {
 	return connect.CodeOf(err) == connect.CodeNotFound
 }
 
-// Application returns the Application of a resource in one environment.
-func (p *Platform) Application(ctx context.Context, resourceID, environmentID string) (*v1alpha1.Placement, error) {
+// Placement returns the Placement of a resource in one environment.
+func (p *Platform) Placement(ctx context.Context, resourceID, environmentID string) (*v1alpha1.Placement, error) {
 	var applications v1alpha1.PlacementList
 	selector := "loco.io/resource-id=" + resourceID + ",loco.io/environment-id=" + environmentID
 	if err := p.Get(ctx, &applications, "-A", "placements", "-l", selector); err != nil {
@@ -250,7 +250,7 @@ func (p *Platform) Application(ctx context.Context, resourceID, environmentID st
 	}
 	if len(applications.Items) != 1 {
 		return nil, fmt.Errorf(
-			"resource %s environment %s has %d Applications",
+			"resource %s environment %s has %d Placements",
 			resourceID,
 			environmentID,
 			len(applications.Items),
