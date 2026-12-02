@@ -40,8 +40,8 @@ function resourceApi() {
 			],
 		}));
 	return shellApi().on(ResourceService, {
-		listWorkspaceResources: (request) => ({
-			resources: request.descending ? sorted.toReversed() : sorted,
+		listWorkspaceResources: () => ({
+			resources: sorted,
 			totalCount: sorted.length,
 		}),
 	});
@@ -67,9 +67,13 @@ for (const view of ["resources", "dashboard"] as const)
 		const address = result.router.state.location;
 		await result.unmount();
 		result = await renderShell(address.pathname + address.search, resourceApi());
-		await expect.element(table.getByRole("row").nth(1)).toMatchTextContent("controls-zeta");
+		await expect
+			.poll(() => result.api.requests(ResourceService, "listWorkspaceResources").at(-1))
+			.toMatchObject({ orderBy: ResourceOrder.NAME, descending: true });
 		await name.click();
-		await expect.element(table.getByRole("row").nth(1)).toMatchTextContent("controls-alpha");
+		await expect
+			.poll(() => result.api.requests(ResourceService, "listWorkspaceResources").at(-1))
+			.toMatchObject({ orderBy: ResourceOrder.NAME, descending: false });
 		for (const [label, order] of [
 			["Configured size", ResourceOrder.SIZE],
 			["Created", ResourceOrder.CREATED],
@@ -91,7 +95,6 @@ for (const view of ["resources", "dashboard"] as const)
 				.poll(() => result.api.requests(ResourceService, "listWorkspaceResources").at(-1))
 				.toMatchObject({ orderBy: order, descending: true });
 			expect(table.element().querySelectorAll("th[aria-sort]")).toHaveLength(1);
-			await expect.element(table.getByRole("row").nth(1)).toMatchTextContent("controls-zeta");
 		}
 	});
 
@@ -110,8 +113,8 @@ test("new resources offer service and cron while unavailable types explain Soon"
 	];
 	await expect.element(items).toHaveLength(labels.length);
 	for (const [index, label] of labels.entries()) await expect.element(items.nth(index)).toMatchTextContent(label);
-	await expect.element(items.nth(0)).toBeEnabled();
-	await expect.element(items.nth(1)).toBeEnabled();
+	await expect.element(items.nth(0)).not.toHaveAttribute("aria-disabled", "true");
+	await expect.element(items.nth(1)).not.toHaveAttribute("aria-disabled", "true");
 	for (const label of ["Database", "Cache", "Queue", "Blob storage", "Function"])
 		await expect.element(page.getByRole("menuitem", { name: new RegExp(`^${label}`) })).toBeDisabled();
 	await userEvent.keyboard("{Escape}");

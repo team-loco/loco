@@ -309,11 +309,17 @@ test("volume failure stays visible during a pending live poll and recovers witho
 		const panel = page.getByRole("region", { name: "Log volume" });
 		const failed = panel.getByRole("alert");
 		await expect.element(failed).toMatchTextContent("Couldn’t load log volume");
+		await expect
+			.element(page.elementLocator(document.querySelector("[data-time-range-picker]")!))
+			.toMatchTextContent("Live");
 		mode = "held";
 		const reads = api.requests(ObservabilityService, "queryLogBuckets").length;
 		await vi.advanceTimersByTimeAsync(15_000);
 		await expect.poll(() => api.requests(ObservabilityService, "queryLogBuckets").length).toBeGreaterThan(reads);
 		await expect.element(failed).toBeVisible();
+		await expect
+			.element(page.elementLocator(document.querySelector("[data-time-range-picker]")!))
+			.toMatchTextContent("Live");
 		mode = "normal";
 		held.release({ buckets: [] });
 		await expect.element(panel.getByRole("slider", { name: /^Log volume/ })).toBeVisible();

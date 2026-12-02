@@ -66,8 +66,12 @@ test("activity restores focus and shell navigation keeps workspace links, curren
 		await expect.element(link).toHaveAttribute("aria-current", "page");
 	}
 	await expect.element(page.getByRole("textbox", { name: "Name", exact: true })).toBeVisible();
-	window.scrollTo(0, document.documentElement.scrollHeight);
-	await expect.poll(() => scrollY).toBeGreaterThan(0);
+	await expect
+		.poll(() => {
+			window.scrollTo(0, document.documentElement.scrollHeight);
+			return scrollY;
+		})
+		.toBeGreaterThan(0);
 	let gap: string | null = null;
 	const observer = new MutationObserver(() => {
 		const nav = document.querySelector('[data-slot="sidebar-content"]');

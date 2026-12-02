@@ -35,8 +35,12 @@ test("settings scope, mode and color theme respond to keyboard selection and the
 	await workspace.click();
 	const name = page.getByRole("textbox", { name: "Name", exact: true });
 	await expect.element(name).toHaveValue("shared");
-	window.scrollTo(0, document.documentElement.scrollHeight);
-	await expect.poll(() => scrollY).toBeGreaterThan(0);
+	await expect
+		.poll(() => {
+			window.scrollTo(0, document.documentElement.scrollHeight);
+			return scrollY;
+		})
+		.toBeGreaterThan(0);
 	name.element().focus();
 	name.element().scrollIntoView({ block: "nearest" });
 	await expect
