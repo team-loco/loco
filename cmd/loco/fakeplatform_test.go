@@ -804,7 +804,7 @@ func (s *fakeEventService) ListEvents(
 			Seq: seq, Type: fmt.Sprintf("event-%d", seq), Message: s.api.platform.message,
 			Producer: &eventv1.Producer{Type: "agent"},
 		}
-		if req.GetQuery() == "" || req.GetQuery() == "@type:"+event.GetType() {
+		if types := req.GetFilter().GetTypes(); len(types) == 0 || slices.Contains(types, event.GetType()) {
 			events = append(events, event)
 		}
 	}

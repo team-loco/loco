@@ -521,7 +521,7 @@ func resourceEvents(
 		WorkspaceId:   w.ID,
 		ResourceId:    resourceID,
 		EnvironmentId: w.EnvironmentID,
-		Query:         "@type:" + eventType,
+		Filter:        &eventv1.EventFilter{Types: []string{eventType}},
 	})
 	if err != nil {
 		t.Fatal(err)

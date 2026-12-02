@@ -305,6 +305,96 @@ func (x *Event) GetInitiator() *v1.PrincipalSnapshot {
 	return nil
 }
 
+// EventFilter keeps the events whose value for each key set is one of that key's values; a key with no
+// values keeps every event. The keys are the ones EventFacet counts.
+type EventFilter struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Types []string               `protobuf:"bytes,1,rep,name=types,proto3" json:"types,omitempty"`
+	// error, warning or normal.
+	Severities []string `protobuf:"bytes,2,rep,name=severities,proto3" json:"severities,omitempty"`
+	Regions    []string `protobuf:"bytes,3,rep,name=regions,proto3" json:"regions,omitempty"`
+	Reasons    []string `protobuf:"bytes,4,rep,name=reasons,proto3" json:"reasons,omitempty"`
+	// Producer types such as agent or controller.
+	Producers []string `protobuf:"bytes,5,rep,name=producers,proto3" json:"producers,omitempty"`
+	// Resource names or slugs. In a view of a whole organization, a name matches the resources of that name in
+	// every workspace.
+	Resources     []string `protobuf:"bytes,6,rep,name=resources,proto3" json:"resources,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *EventFilter) Reset() {
+	*x = EventFilter{}
+	mi := &file_loco_event_v1_event_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *EventFilter) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*EventFilter) ProtoMessage() {}
+
+func (x *EventFilter) ProtoReflect() protoreflect.Message {
+	mi := &file_loco_event_v1_event_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use EventFilter.ProtoReflect.Descriptor instead.
+func (*EventFilter) Descriptor() ([]byte, []int) {
+	return file_loco_event_v1_event_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *EventFilter) GetTypes() []string {
+	if x != nil {
+		return x.Types
+	}
+	return nil
+}
+
+func (x *EventFilter) GetSeverities() []string {
+	if x != nil {
+		return x.Severities
+	}
+	return nil
+}
+
+func (x *EventFilter) GetRegions() []string {
+	if x != nil {
+		return x.Regions
+	}
+	return nil
+}
+
+func (x *EventFilter) GetReasons() []string {
+	if x != nil {
+		return x.Reasons
+	}
+	return nil
+}
+
+func (x *EventFilter) GetProducers() []string {
+	if x != nil {
+		return x.Producers
+	}
+	return nil
+}
+
+func (x *EventFilter) GetResources() []string {
+	if x != nil {
+		return x.Resources
+	}
+	return nil
+}
+
 type ListEventsRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Empty lists the events of every organization and the installation, which needs system read.
@@ -320,11 +410,8 @@ type ListEventsRequest struct {
 	// Inclusive start and exclusive end of the time the events occurred.
 	StartTime *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=start_time,json=startTime,proto3" json:"start_time,omitempty"`
 	EndTime   *timestamppb.Timestamp `protobuf:"bytes,9,opt,name=end_time,json=endTime,proto3" json:"end_time,omitempty"`
-	// Event query: free text matched against the producer, target, event type, title, reason, region,
-	// message and request ID, the @producer, @target, @type, @request, @severity, @region, @reason and
-	// @resource fields, AND, OR, - and parentheses.
-	// Empty matches every event.
-	Query string `protobuf:"bytes,13,opt,name=query,proto3" json:"query,omitempty"`
+	// Keeps events matching every key set here. Facets ignore it.
+	Filter *EventFilter `protobuf:"bytes,13,opt,name=filter,proto3" json:"filter,omitempty"`
 	// Sets total_count in the response.
 	IncludeTotalCount bool `protobuf:"varint,14,opt,name=include_total_count,json=includeTotalCount,proto3" json:"include_total_count,omitempty"`
 	// Only events of these types; empty matches every type. Facets count within these types.
@@ -347,7 +434,7 @@ type ListEventsRequest struct {
 
 func (x *ListEventsRequest) Reset() {
 	*x = ListEventsRequest{}
-	mi := &file_loco_event_v1_event_proto_msgTypes[2]
+	mi := &file_loco_event_v1_event_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -359,7 +446,7 @@ func (x *ListEventsRequest) String() string {
 func (*ListEventsRequest) ProtoMessage() {}
 
 func (x *ListEventsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_event_v1_event_proto_msgTypes[2]
+	mi := &file_loco_event_v1_event_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -372,7 +459,7 @@ func (x *ListEventsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListEventsRequest.ProtoReflect.Descriptor instead.
 func (*ListEventsRequest) Descriptor() ([]byte, []int) {
-	return file_loco_event_v1_event_proto_rawDescGZIP(), []int{2}
+	return file_loco_event_v1_event_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *ListEventsRequest) GetOrgId() string {
@@ -438,11 +525,11 @@ func (x *ListEventsRequest) GetEndTime() *timestamppb.Timestamp {
 	return nil
 }
 
-func (x *ListEventsRequest) GetQuery() string {
+func (x *ListEventsRequest) GetFilter() *EventFilter {
 	if x != nil {
-		return x.Query
+		return x.Filter
 	}
-	return ""
+	return nil
 }
 
 func (x *ListEventsRequest) GetIncludeTotalCount() bool {
@@ -506,7 +593,7 @@ type EventFacet struct {
 
 func (x *EventFacet) Reset() {
 	*x = EventFacet{}
-	mi := &file_loco_event_v1_event_proto_msgTypes[3]
+	mi := &file_loco_event_v1_event_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -518,7 +605,7 @@ func (x *EventFacet) String() string {
 func (*EventFacet) ProtoMessage() {}
 
 func (x *EventFacet) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_event_v1_event_proto_msgTypes[3]
+	mi := &file_loco_event_v1_event_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -531,7 +618,7 @@ func (x *EventFacet) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EventFacet.ProtoReflect.Descriptor instead.
 func (*EventFacet) Descriptor() ([]byte, []int) {
-	return file_loco_event_v1_event_proto_rawDescGZIP(), []int{3}
+	return file_loco_event_v1_event_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *EventFacet) GetKey() string {
@@ -558,7 +645,7 @@ type EventFacetValue struct {
 
 func (x *EventFacetValue) Reset() {
 	*x = EventFacetValue{}
-	mi := &file_loco_event_v1_event_proto_msgTypes[4]
+	mi := &file_loco_event_v1_event_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -570,7 +657,7 @@ func (x *EventFacetValue) String() string {
 func (*EventFacetValue) ProtoMessage() {}
 
 func (x *EventFacetValue) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_event_v1_event_proto_msgTypes[4]
+	mi := &file_loco_event_v1_event_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -583,7 +670,7 @@ func (x *EventFacetValue) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EventFacetValue.ProtoReflect.Descriptor instead.
 func (*EventFacetValue) Descriptor() ([]byte, []int) {
-	return file_loco_event_v1_event_proto_rawDescGZIP(), []int{4}
+	return file_loco_event_v1_event_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *EventFacetValue) GetValue() string {
@@ -610,7 +697,7 @@ type ListEventsResponse struct {
 	// Exact up to 10,000; 10,001 means more than 10,000.
 	TotalCount int32 `protobuf:"varint,3,opt,name=total_count,json=totalCount,proto3" json:"total_count,omitempty"`
 	// Set when include_facets is: counts per value of each facet key over the newest 10,001 events the
-	// scope, time range and types match, ignoring query and page_token.
+	// scope, time range and types match, ignoring filter and page_token.
 	Facets []*EventFacet `protobuf:"bytes,4,rep,name=facets,proto3" json:"facets,omitempty"`
 	// Publication boundary captured before reading history. Resume StreamEvents or count arrivals
 	// with after_cursor from here; transactions published after this boundary cannot be skipped.
@@ -621,7 +708,7 @@ type ListEventsResponse struct {
 
 func (x *ListEventsResponse) Reset() {
 	*x = ListEventsResponse{}
-	mi := &file_loco_event_v1_event_proto_msgTypes[5]
+	mi := &file_loco_event_v1_event_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -633,7 +720,7 @@ func (x *ListEventsResponse) String() string {
 func (*ListEventsResponse) ProtoMessage() {}
 
 func (x *ListEventsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_event_v1_event_proto_msgTypes[5]
+	mi := &file_loco_event_v1_event_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -646,7 +733,7 @@ func (x *ListEventsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListEventsResponse.ProtoReflect.Descriptor instead.
 func (*ListEventsResponse) Descriptor() ([]byte, []int) {
-	return file_loco_event_v1_event_proto_rawDescGZIP(), []int{5}
+	return file_loco_event_v1_event_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *ListEventsResponse) GetEvents() []*Event {
@@ -694,11 +781,7 @@ type StreamEventsRequest struct {
 	// Inclusive start and exclusive end of the time the events occurred.
 	StartTime *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=start_time,json=startTime,proto3" json:"start_time,omitempty"`
 	EndTime   *timestamppb.Timestamp `protobuf:"bytes,9,opt,name=end_time,json=endTime,proto3" json:"end_time,omitempty"`
-	// Event query: free text matched against the producer, target, event type, title, reason, region,
-	// message and request ID, the @producer, @target, @type, @request, @severity, @region, @reason and
-	// @resource fields, AND, OR, - and parentheses.
-	// Empty matches every event.
-	Query string `protobuf:"bytes,13,opt,name=query,proto3" json:"query,omitempty"`
+	Filter    *EventFilter           `protobuf:"bytes,13,opt,name=filter,proto3" json:"filter,omitempty"`
 	// Uses the same scope, authorization and type filters as ListEvents.
 	InstallationOnly  bool     `protobuf:"varint,19,opt,name=installation_only,json=installationOnly,proto3" json:"installation_only,omitempty"`
 	Types             []string `protobuf:"bytes,15,rep,name=types,proto3" json:"types,omitempty"`
@@ -712,7 +795,7 @@ type StreamEventsRequest struct {
 
 func (x *StreamEventsRequest) Reset() {
 	*x = StreamEventsRequest{}
-	mi := &file_loco_event_v1_event_proto_msgTypes[6]
+	mi := &file_loco_event_v1_event_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -724,7 +807,7 @@ func (x *StreamEventsRequest) String() string {
 func (*StreamEventsRequest) ProtoMessage() {}
 
 func (x *StreamEventsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_event_v1_event_proto_msgTypes[6]
+	mi := &file_loco_event_v1_event_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -737,7 +820,7 @@ func (x *StreamEventsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StreamEventsRequest.ProtoReflect.Descriptor instead.
 func (*StreamEventsRequest) Descriptor() ([]byte, []int) {
-	return file_loco_event_v1_event_proto_rawDescGZIP(), []int{6}
+	return file_loco_event_v1_event_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *StreamEventsRequest) GetCursor() string {
@@ -789,11 +872,11 @@ func (x *StreamEventsRequest) GetEndTime() *timestamppb.Timestamp {
 	return nil
 }
 
-func (x *StreamEventsRequest) GetQuery() string {
+func (x *StreamEventsRequest) GetFilter() *EventFilter {
 	if x != nil {
-		return x.Query
+		return x.Filter
 	}
-	return ""
+	return nil
 }
 
 func (x *StreamEventsRequest) GetInstallationOnly() bool {
@@ -841,7 +924,7 @@ type StreamEventsResponse struct {
 
 func (x *StreamEventsResponse) Reset() {
 	*x = StreamEventsResponse{}
-	mi := &file_loco_event_v1_event_proto_msgTypes[7]
+	mi := &file_loco_event_v1_event_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -853,7 +936,7 @@ func (x *StreamEventsResponse) String() string {
 func (*StreamEventsResponse) ProtoMessage() {}
 
 func (x *StreamEventsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_event_v1_event_proto_msgTypes[7]
+	mi := &file_loco_event_v1_event_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -866,7 +949,7 @@ func (x *StreamEventsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StreamEventsResponse.ProtoReflect.Descriptor instead.
 func (*StreamEventsResponse) Descriptor() ([]byte, []int) {
-	return file_loco_event_v1_event_proto_rawDescGZIP(), []int{7}
+	return file_loco_event_v1_event_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *StreamEventsResponse) GetEvents() []*Event {
@@ -922,7 +1005,16 @@ const file_loco_event_v1_event_proto_rawDesc = "" +
 	"\tinitiator\x18\x1c \x01(\v2 .loco.audit.v1.PrincipalSnapshotR\tinitiatorJ\x04\b\x06\x10\aJ\x04\b\a\x10\bJ\x04\b\r\x10\x0eJ\x04\b\x0e\x10\x0fJ\x04\b\x11\x10\x12J\x04\b\x16\x10\x17R\n" +
 	"actor_typeR\bactor_idR\vactor_emailR\n" +
 	"actor_nameR\x10actor_token_typeR\x11acted_as_operatorR\n" +
-	"created_at\"\x91\x06\n" +
+	"created_at\"\xef\x01\n" +
+	"\vEventFilter\x12\x1e\n" +
+	"\x05types\x18\x01 \x03(\tB\b\xbaH\x05\x92\x01\x02\x10dR\x05types\x12(\n" +
+	"\n" +
+	"severities\x18\x02 \x03(\tB\b\xbaH\x05\x92\x01\x02\x10dR\n" +
+	"severities\x12\"\n" +
+	"\aregions\x18\x03 \x03(\tB\b\xbaH\x05\x92\x01\x02\x10dR\aregions\x12\"\n" +
+	"\areasons\x18\x04 \x03(\tB\b\xbaH\x05\x92\x01\x02\x10dR\areasons\x12&\n" +
+	"\tproducers\x18\x05 \x03(\tB\b\xbaH\x05\x92\x01\x02\x10dR\tproducers\x12&\n" +
+	"\tresources\x18\x06 \x03(\tB\b\xbaH\x05\x92\x01\x02\x10dR\tresources\"\xa5\x06\n" +
 	"\x11ListEventsRequest\x12\"\n" +
 	"\x06org_id\x18\x01 \x01(\tB\v\xbaH\b\xd8\x01\x01r\x03\xb0\x01\x01R\x05orgId\x12+\n" +
 	"\x11installation_only\x18\x13 \x01(\bR\x10installationOnly\x12&\n" +
@@ -936,8 +1028,8 @@ const file_loco_event_v1_event_proto_rawDesc = "" +
 	"\x0eenvironment_id\x18\a \x01(\tB\v\xbaH\b\xd8\x01\x01r\x03\xb0\x01\x01R\renvironmentId\x129\n" +
 	"\n" +
 	"start_time\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\tstartTime\x125\n" +
-	"\bend_time\x18\t \x01(\v2\x1a.google.protobuf.TimestampR\aendTime\x12\x1e\n" +
-	"\x05query\x18\r \x01(\tB\b\xbaH\x05r\x03(\x80 R\x05query\x12.\n" +
+	"\bend_time\x18\t \x01(\v2\x1a.google.protobuf.TimestampR\aendTime\x122\n" +
+	"\x06filter\x18\r \x01(\v2\x1a.loco.event.v1.EventFilterR\x06filter\x12.\n" +
 	"\x13include_total_count\x18\x0e \x01(\bR\x11includeTotalCount\x12\x1e\n" +
 	"\x05types\x18\x0f \x03(\tB\b\xbaH\x05\x92\x01\x02\x10dR\x05types\x12%\n" +
 	"\x0einclude_facets\x18\x10 \x01(\bR\rincludeFacets\x12-\n" +
@@ -958,7 +1050,7 @@ const file_loco_event_v1_event_proto_rawDesc = "" +
 	"\vtotal_count\x18\x03 \x01(\x05R\n" +
 	"totalCount\x121\n" +
 	"\x06facets\x18\x04 \x03(\v2\x19.loco.event.v1.EventFacetR\x06facets\x12#\n" +
-	"\rstream_cursor\x18\x05 \x01(\tR\fstreamCursor\"\xe0\x04\n" +
+	"\rstream_cursor\x18\x05 \x01(\tR\fstreamCursor\"\xf4\x04\n" +
 	"\x13StreamEventsRequest\x12\x1f\n" +
 	"\x06cursor\x18\x01 \x01(\tB\a\xbaH\x04r\x02\x18@R\x06cursor\x12\"\n" +
 	"\x06org_id\x18\x02 \x01(\tB\v\xbaH\b\xd8\x01\x01r\x03\xb0\x01\x01R\x05orgId\x12.\n" +
@@ -968,8 +1060,8 @@ const file_loco_event_v1_event_proto_rawDesc = "" +
 	"\x0eenvironment_id\x18\a \x01(\tB\v\xbaH\b\xd8\x01\x01r\x03\xb0\x01\x01R\renvironmentId\x129\n" +
 	"\n" +
 	"start_time\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\tstartTime\x125\n" +
-	"\bend_time\x18\t \x01(\v2\x1a.google.protobuf.TimestampR\aendTime\x12\x1e\n" +
-	"\x05query\x18\r \x01(\tB\b\xbaH\x05r\x03(\x80 R\x05query\x12+\n" +
+	"\bend_time\x18\t \x01(\v2\x1a.google.protobuf.TimestampR\aendTime\x122\n" +
+	"\x06filter\x18\r \x01(\v2\x1a.loco.event.v1.EventFilterR\x06filter\x12+\n" +
 	"\x11installation_only\x18\x13 \x01(\bR\x10installationOnly\x12\x1e\n" +
 	"\x05types\x18\x0f \x03(\tB\b\xbaH\x05\x92\x01\x02\x10dR\x05types\x12-\n" +
 	"\x12readable_resources\x18\x11 \x01(\bR\x11readableResources\x122\n" +
@@ -995,43 +1087,46 @@ func file_loco_event_v1_event_proto_rawDescGZIP() []byte {
 	return file_loco_event_v1_event_proto_rawDescData
 }
 
-var file_loco_event_v1_event_proto_msgTypes = make([]protoimpl.MessageInfo, 8)
+var file_loco_event_v1_event_proto_msgTypes = make([]protoimpl.MessageInfo, 9)
 var file_loco_event_v1_event_proto_goTypes = []any{
 	(*Producer)(nil),              // 0: loco.event.v1.Producer
 	(*Event)(nil),                 // 1: loco.event.v1.Event
-	(*ListEventsRequest)(nil),     // 2: loco.event.v1.ListEventsRequest
-	(*EventFacet)(nil),            // 3: loco.event.v1.EventFacet
-	(*EventFacetValue)(nil),       // 4: loco.event.v1.EventFacetValue
-	(*ListEventsResponse)(nil),    // 5: loco.event.v1.ListEventsResponse
-	(*StreamEventsRequest)(nil),   // 6: loco.event.v1.StreamEventsRequest
-	(*StreamEventsResponse)(nil),  // 7: loco.event.v1.StreamEventsResponse
-	(*structpb.Struct)(nil),       // 8: google.protobuf.Struct
-	(*timestamppb.Timestamp)(nil), // 9: google.protobuf.Timestamp
-	(*v1.PrincipalSnapshot)(nil),  // 10: loco.audit.v1.PrincipalSnapshot
+	(*EventFilter)(nil),           // 2: loco.event.v1.EventFilter
+	(*ListEventsRequest)(nil),     // 3: loco.event.v1.ListEventsRequest
+	(*EventFacet)(nil),            // 4: loco.event.v1.EventFacet
+	(*EventFacetValue)(nil),       // 5: loco.event.v1.EventFacetValue
+	(*ListEventsResponse)(nil),    // 6: loco.event.v1.ListEventsResponse
+	(*StreamEventsRequest)(nil),   // 7: loco.event.v1.StreamEventsRequest
+	(*StreamEventsResponse)(nil),  // 8: loco.event.v1.StreamEventsResponse
+	(*structpb.Struct)(nil),       // 9: google.protobuf.Struct
+	(*timestamppb.Timestamp)(nil), // 10: google.protobuf.Timestamp
+	(*v1.PrincipalSnapshot)(nil),  // 11: loco.audit.v1.PrincipalSnapshot
 }
 var file_loco_event_v1_event_proto_depIdxs = []int32{
-	8,  // 0: loco.event.v1.Event.data:type_name -> google.protobuf.Struct
-	9,  // 1: loco.event.v1.Event.recorded_at:type_name -> google.protobuf.Timestamp
+	9,  // 0: loco.event.v1.Event.data:type_name -> google.protobuf.Struct
+	10, // 1: loco.event.v1.Event.recorded_at:type_name -> google.protobuf.Timestamp
 	0,  // 2: loco.event.v1.Event.producer:type_name -> loco.event.v1.Producer
-	9,  // 3: loco.event.v1.Event.occurred_at:type_name -> google.protobuf.Timestamp
-	10, // 4: loco.event.v1.Event.initiator:type_name -> loco.audit.v1.PrincipalSnapshot
-	9,  // 5: loco.event.v1.ListEventsRequest.start_time:type_name -> google.protobuf.Timestamp
-	9,  // 6: loco.event.v1.ListEventsRequest.end_time:type_name -> google.protobuf.Timestamp
-	4,  // 7: loco.event.v1.EventFacet.values:type_name -> loco.event.v1.EventFacetValue
-	1,  // 8: loco.event.v1.ListEventsResponse.events:type_name -> loco.event.v1.Event
-	3,  // 9: loco.event.v1.ListEventsResponse.facets:type_name -> loco.event.v1.EventFacet
-	9,  // 10: loco.event.v1.StreamEventsRequest.start_time:type_name -> google.protobuf.Timestamp
-	9,  // 11: loco.event.v1.StreamEventsRequest.end_time:type_name -> google.protobuf.Timestamp
-	1,  // 12: loco.event.v1.StreamEventsResponse.events:type_name -> loco.event.v1.Event
-	2,  // 13: loco.event.v1.EventService.ListEvents:input_type -> loco.event.v1.ListEventsRequest
-	6,  // 14: loco.event.v1.EventService.StreamEvents:input_type -> loco.event.v1.StreamEventsRequest
-	5,  // 15: loco.event.v1.EventService.ListEvents:output_type -> loco.event.v1.ListEventsResponse
-	7,  // 16: loco.event.v1.EventService.StreamEvents:output_type -> loco.event.v1.StreamEventsResponse
-	15, // [15:17] is the sub-list for method output_type
-	13, // [13:15] is the sub-list for method input_type
-	13, // [13:13] is the sub-list for extension type_name
-	13, // [13:13] is the sub-list for extension extendee
-	0,  // [0:13] is the sub-list for field type_name
+	10, // 3: loco.event.v1.Event.occurred_at:type_name -> google.protobuf.Timestamp
+	11, // 4: loco.event.v1.Event.initiator:type_name -> loco.audit.v1.PrincipalSnapshot
+	10, // 5: loco.event.v1.ListEventsRequest.start_time:type_name -> google.protobuf.Timestamp
+	10, // 6: loco.event.v1.ListEventsRequest.end_time:type_name -> google.protobuf.Timestamp
+	2,  // 7: loco.event.v1.ListEventsRequest.filter:type_name -> loco.event.v1.EventFilter
+	5,  // 8: loco.event.v1.EventFacet.values:type_name -> loco.event.v1.EventFacetValue
+	1,  // 9: loco.event.v1.ListEventsResponse.events:type_name -> loco.event.v1.Event
+	4,  // 10: loco.event.v1.ListEventsResponse.facets:type_name -> loco.event.v1.EventFacet
+	10, // 11: loco.event.v1.StreamEventsRequest.start_time:type_name -> google.protobuf.Timestamp
+	10, // 12: loco.event.v1.StreamEventsRequest.end_time:type_name -> google.protobuf.Timestamp
+	2,  // 13: loco.event.v1.StreamEventsRequest.filter:type_name -> loco.event.v1.EventFilter
+	1,  // 14: loco.event.v1.StreamEventsResponse.events:type_name -> loco.event.v1.Event
+	3,  // 15: loco.event.v1.EventService.ListEvents:input_type -> loco.event.v1.ListEventsRequest
+	7,  // 16: loco.event.v1.EventService.StreamEvents:input_type -> loco.event.v1.StreamEventsRequest
+	6,  // 17: loco.event.v1.EventService.ListEvents:output_type -> loco.event.v1.ListEventsResponse
+	8,  // 18: loco.event.v1.EventService.StreamEvents:output_type -> loco.event.v1.StreamEventsResponse
+	17, // [17:19] is the sub-list for method output_type
+	15, // [15:17] is the sub-list for method input_type
+	15, // [15:15] is the sub-list for extension type_name
+	15, // [15:15] is the sub-list for extension extendee
+	0,  // [0:15] is the sub-list for field type_name
 }
 
 func init() { file_loco_event_v1_event_proto_init() }
@@ -1045,7 +1140,7 @@ func file_loco_event_v1_event_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_loco_event_v1_event_proto_rawDesc), len(file_loco_event_v1_event_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   8,
+			NumMessages:   9,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

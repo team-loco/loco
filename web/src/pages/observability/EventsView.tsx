@@ -1,10 +1,14 @@
 import { useListNavigation } from "@/hooks/useListNavigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { createConnectQueryKey, useQuery } from "@connectrpc/connect-query";
 import { keepPreviousData, useQueryClient } from "@tanstack/react-query";
 import type { MessageInitShape } from "@bufbuild/protobuf";
 import { listEvents } from "@gen/loco/event/v1/event-EventService_connectquery";
-import { type ListEventsRequest, type ListEventsRequestSchema } from "@gen/loco/event/v1/event_pb";
+import {
+	type EventFilterSchema,
+	type ListEventsRequest,
+	type ListEventsRequestSchema,
+} from "@gen/loco/event/v1/event_pb";
 import { parseAsString, parseAsStringLiteral, useQueryStates } from "nuqs";
 import { Link } from "react-router";
 import { PlusIcon } from "lucide-react";
@@ -31,11 +35,10 @@ import { useObs } from "./context";
 import { EventDetail } from "./EventDetail";
 import { eventItem, producerText, type EventItem, type Severity } from "./events";
 import { useCoalescedRefresh } from "@/hooks/useCoalescedRefresh";
-import { eventsQuery } from "./events-query";
+import { EventFilters } from "./EventFilters";
 import { ObsHero, WidenRangeButton } from "./ObsEmpty";
 import { LevelBadge } from "./format";
-import { liveTokens, type FieldKey, type Level, type Token } from "./query";
-import { QueryBar } from "./QueryBar";
+import { liveTokens, unquoteValue, type FieldKey, type Level, type Token } from "./query";
 import { PAGE_SIZES } from "./shared";
 import { LiveButton } from "./Toolbar";
 import { ViewHeader } from "./ViewHeader";
@@ -64,6 +67,15 @@ const SHOW_TOKENS: Record<Exclude<Show, "all">, Token> = {
 export function EventsView() {
 	const { orgId, workspaceId, resources, resourcesLoading, range, tokens, text, setQuery } = useObs();
 	const [params, setParams] = useQueryStates(EVENTS_PARAMS, { history: "replace" });
+	// The Events view filters by value only; a bookmarked URL's free text or negated term is dropped.
+	const staleQuery = text !== "" || tokens.some((t) => t.neg);
+	useEffect(() => {
+		if (staleQuery)
+			setQuery(
+				tokens.filter((t) => !t.neg),
+				"",
+			);
+	}, [staleQuery, tokens, setQuery]);
 	const live = params.live === null;
 	const [openedAt] = useState(Date.now);
 	const { active: environment } = useEnvironments();
@@ -90,10 +102,10 @@ export function EventsView() {
 		...(range.kind === "absolute" ? { endTime: msToTimestamp(span.to) } : {}),
 	};
 	const enabled = orgId !== "" && workspaceId !== "" && environment !== undefined;
-	const chips = EVENT_KEYS.flatMap((key) => liveTokens("events", tokens, key));
+	const chips = EVENT_KEYS.flatMap((key) => liveTokens("events", tokens, key).filter((t) => !t.neg));
 	const resourceChips = chips.filter((t) => t.key === "resource");
-	const query = eventsQuery(chips, text);
-	const page = useTokenPage(listEvents, { ...base, query, pageSize: params.size }, params.page, {
+	const filter = eventFilter(chips);
+	const page = useTokenPage(listEvents, { ...base, filter, pageSize: params.size }, params.page, {
 		enabled,
 		placeholderData: keepPreviousData,
 	});
@@ -110,8 +122,8 @@ export function EventsView() {
 		initialCursor,
 		on: live && enabled,
 		environmentId: readEnvironmentId,
-		query,
 		onFirstPage: params.page.length === 0,
+		filter,
 	});
 	const facets = useQuery(
 		listEvents,
@@ -170,6 +182,16 @@ export function EventsView() {
 		getRowId: (e) => e.id,
 	});
 
+	const filters = (
+		<EventFilters
+			tokens={tokens}
+			valueCounts={valueCounts}
+			deploymentId={deploymentId}
+			onChange={(next) => {
+				setQuery(next, "");
+			}}
+		/>
+	);
 	const header = (
 		<>
 			<ViewHeader
@@ -191,12 +213,12 @@ export function EventsView() {
 		return (
 			<>
 				{header}
-				<QueryBar valueCounts={valueCounts} />
+				<div className="flex flex-wrap items-center gap-2">{filters}</div>
 				<ErrorState error={error} what="events" rpc={listEvents} onRetry={refetch} />
 			</>
 		);
 	}
-	if (!loading && allCount === 0 && query === "") {
+	if (!loading && allCount === 0 && chips.length === 0) {
 		const hasResources = resources.length > 0;
 		return (
 			<>
@@ -225,7 +247,6 @@ export function EventsView() {
 	return (
 		<>
 			{header}
-			<QueryBar valueCounts={valueCounts} />
 			<div>
 				<section aria-label="Events" className="flex min-w-0 flex-col rounded-card bg-panel">
 					<div className="flex flex-wrap items-center gap-2.5 px-5 pt-3.5 pb-2.5">
@@ -236,7 +257,7 @@ export function EventsView() {
 							onValueChange={(v: string[]) => {
 								const rest = tokens.filter((t) => t.key !== "severity");
 								const next = v[0];
-								setQuery(next === "warning" || next === "error" ? [...rest, SHOW_TOKENS[next]] : rest, text);
+								setQuery(next === "warning" || next === "error" ? [...rest, SHOW_TOKENS[next]] : rest, "");
 							}}
 						>
 							<ToggleGroupItem value="all" count={countLabel(allCount)}>
@@ -249,6 +270,7 @@ export function EventsView() {
 								Errors
 							</ToggleGroupItem>
 						</ToggleGroup>
+						{filters}
 						{stream.newEvents > 0 && pager.onFirst !== null && (
 							<Button variant="ghost" size="sm" onClick={pager.onFirst}>
 								{stream.newEvents === 1 ? "1 new event" : `${formatTotal(stream.newEvents)} new events`}
@@ -320,7 +342,7 @@ function useEventStream({
 	deploymentId,
 	types,
 	environmentId,
-	query,
+	filter,
 	startTime,
 	endTime,
 	initialCursor,
@@ -332,7 +354,7 @@ function useEventStream({
 	deploymentId: string;
 	types: string[];
 	environmentId: string;
-	query: string;
+	filter: MessageInitShape<typeof EventFilterSchema>;
 	startTime: number;
 	endTime: number | undefined;
 	initialCursor: string;
@@ -345,7 +367,7 @@ function useEventStream({
 		startTime: msToTimestamp(startTime),
 		...(endTime === undefined ? {} : { endTime: msToTimestamp(endTime) }),
 	};
-	const key = `${scope}/${query}`;
+	const key = `${scope}/${JSON.stringify(filter)}`;
 	const [viewed, setViewed] = useState({ scope, cursor: "" });
 
 	const invalidate = (counts: boolean) => async () => {
@@ -389,7 +411,7 @@ function useEventStream({
 			workspaceId,
 			deploymentId,
 			environmentId,
-			query,
+			filter,
 			types,
 			readableResources: true,
 			...bounds,
@@ -418,9 +440,22 @@ function useSeverityCount(
 	const chips = severity === null ? resourceChips : [...resourceChips, SHOW_TOKENS[severity]];
 	return useQuery(
 		listEvents,
-		{ ...base, query: eventsQuery(chips, ""), pageSize: 1, includeTotalCount: true },
+		{ ...base, filter: eventFilter(chips), pageSize: 1, includeTotalCount: true },
 		{ enabled },
 	).data?.totalCount;
+}
+
+/** The chips as the API's filter: values of one key are alternatives and different keys all apply. */
+function eventFilter(chips: readonly Token[]): MessageInitShape<typeof EventFilterSchema> {
+	const values = (key: string) => chips.filter((t) => t.key === key).map((t) => unquoteValue(t.value));
+	return {
+		types: values("type"),
+		severities: values("severity"),
+		regions: values("region"),
+		reasons: values("reason"),
+		producers: values("producer"),
+		resources: values("resource"),
+	};
 }
 
 function countLabel(count: number | undefined): string | undefined {

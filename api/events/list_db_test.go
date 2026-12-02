@@ -1,14 +1,68 @@
 package events
 
 import (
+	"context"
 	"encoding/json"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/team-loco/loco/api/db/dbtest"
-	"github.com/team-loco/loco/internal/logquery"
+	genDb "github.com/team-loco/loco/api/gen/db"
 )
+
+// genericPlanPool connects like pool but plans every statement without its parameter values, as a prepared
+// statement does after a few executions.
+func genericPlanPool(t *testing.T, pool *pgxpool.Pool) *pgxpool.Pool {
+	t.Helper()
+	cfg := pool.Config()
+	cfg.ConnConfig.RuntimeParams["plan_cache_mode"] = "force_generic_plan"
+	generic, err := pgxpool.NewWithConfig(t.Context(), cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(generic.Close)
+	return generic
+}
+
+// checkScanBound runs the statement recorded from a List call as the plan it gets with its parameter values
+// and as the plan it gets without them, and checks that each returns want rows and examines at most 1000 events.
+func checkScanBound(t *testing.T, pools map[string]*pgxpool.Pool, recorded *recordingDB, want int) {
+	t.Helper()
+	for mode, pool := range pools {
+		var raw []byte
+		if err := pool.QueryRow(t.Context(), "EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) "+recorded.sql, recorded.args...).
+			Scan(&raw); err != nil {
+			t.Fatal(err)
+		}
+		var plans []struct {
+			Plan auditScanPlan `json:"Plan"`
+		}
+		if err := json.Unmarshal(raw, &plans); err != nil {
+			t.Fatal(err)
+		}
+		if plans[0].Plan.Rows != float64(want) {
+			t.Errorf("%s plan: rows = %.0f, want %d: %s", mode, plans[0].Plan.Rows, want, raw)
+		}
+		if scanned := plans[0].Plan.eventsScanned(); scanned > 1000 {
+			t.Errorf("%s plan examined %.0f events for %d results: %s", mode, scanned, want, raw)
+		}
+	}
+}
+
+// recordingDB keeps the statement of the last Query, which List ran, with its arguments.
+type recordingDB struct {
+	genDb.DBTX
+	sql  string
+	args []any
+}
+
+func (r *recordingDB) Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error) {
+	r.sql, r.args = sql, args
+	return r.DBTX.Query(ctx, sql, args...)
+}
 
 func TestAuditFilterScanBounds(t *testing.T) {
 	pool := dbtest.NewPool(t)
@@ -25,6 +79,7 @@ FROM generate_series(1, 50000) g`, org, workspace, resource, environment)
 	if _, err = pool.Exec(t.Context(), "ANALYZE events"); err != nil {
 		t.Fatal(err)
 	}
+	pools := map[string]*pgxpool.Pool{"custom": pool, "generic": genericPlanPool(t, pool)}
 	at := time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC)
 	for _, scope := range []struct {
 		name                    string
@@ -38,12 +93,12 @@ FROM generate_series(1, 50000) g`, org, workspace, resource, environment)
 			name        string
 			environment *uuid.UUID
 			start, end  *time.Time
-			query       string
+			filter      Filter
 			want        int
 		}{
-			{name: "rare type", query: "@type:rare", want: 1},
-			{name: "multiple types", query: "@type:rare OR @type:absent", want: 1},
-			{name: "absent type", query: "@type:absent"},
+			{name: "rare type", filter: Filter{Types: []string{rareType}}, want: 1},
+			{name: "multiple types", filter: Filter{Types: []string{rareType, absentName}}, want: 1},
+			{name: "absent type", filter: Filter{Types: []string{absentName}}},
 			{name: "environment", environment: &environment, want: 1},
 			{name: "time window", start: new(at.Add(25000 * time.Second)),
 				end: new(at.Add(25100 * time.Second)), want: 100},
@@ -51,31 +106,15 @@ FROM generate_series(1, 50000) g`, org, workspace, resource, environment)
 			{name: "end", end: new(at.Add(101 * time.Second)), want: 100},
 		} {
 			t.Run(scope.name+"/"+filter.name, func(t *testing.T) {
-				expr, err := logquery.Parse(filter.query)
-				if err != nil {
-					t.Fatal(err)
-				}
-				sql, args := listSQL(Query{
+				recorder := &recordingDB{DBTX: pool}
+				if _, err := List(t.Context(), recorder, Query{
 					OrgID: org, WorkspaceID: scope.workspaceID, ResourceID: scope.resourceID,
-					EnvironmentID: filter.environment, Start: filter.start, End: filter.end, Filter: expr, Limit: 101,
-				})
-				var raw []byte
-				if err := pool.QueryRow(t.Context(), "EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) "+sql, args...).
-					Scan(&raw); err != nil {
+					EnvironmentID: filter.environment, Start: filter.start, End: filter.end, Filter: filter.filter,
+					Limit: 101,
+				}); err != nil {
 					t.Fatal(err)
 				}
-				var plans []struct {
-					Plan auditScanPlan `json:"Plan"`
-				}
-				if err := json.Unmarshal(raw, &plans); err != nil {
-					t.Fatal(err)
-				}
-				if plans[0].Plan.Rows != float64(filter.want) {
-					t.Fatalf("rows = %.0f, want %d: %s", plans[0].Plan.Rows, filter.want, raw)
-				}
-				if scanned := plans[0].Plan.eventsScanned(); scanned > 1000 {
-					t.Fatalf("examined %.0f events for %d results: %s", scanned, filter.want, raw)
-				}
+				checkScanBound(t, pools, recorder, filter.want)
 			})
 		}
 	}
@@ -98,4 +137,77 @@ func (p auditScanPlan) eventsScanned() float64 {
 		n += child.eventsScanned()
 	}
 	return n
+}
+
+const (
+	rareType   = "rare"
+	absentName = "absent"
+	webName    = "web"
+)
+
+func TestFilterScanBounds(t *testing.T) {
+	pool := dbtest.NewPool(t)
+	queries := genDb.New(pool)
+	user, err := queries.CreateUser(t.Context(), genDb.CreateUserParams{Email: "scan@acme.test"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	org, err := queries.CreateOrganization(t.Context(), genDb.CreateOrganizationParams{
+		Name: "scan", CreatedBy: &user.ID,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	workspace, err := queries.CreateWorkspace(t.Context(), genDb.CreateWorkspaceParams{
+		OrgID: org.ID, Name: "scan", CreatedBy: user.ID,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	resource, err := queries.CreateResource(t.Context(), genDb.CreateResourceParams{
+		CreatedBy: user.ID, WorkspaceID: workspace, Slug: webName, Name: webName, Type: genDb.ResourceTypeService,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = pool.Exec(t.Context(), `
+INSERT INTO events (type, org_id, workspace_id, resource_id, producer_type, reason, data, occurred_at)
+SELECT 'build.created', $1, $2, $3, 'api', 'restarting', '{"region": "us-ca-1"}',
+       '2026-01-01'::timestamptz + (50001 - g) * interval '1 second'
+FROM generate_series(1, 50000) g`, org.ID, workspace, resource); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = pool.Exec(t.Context(), "ANALYZE events"); err != nil {
+		t.Fatal(err)
+	}
+	pools := map[string]*pgxpool.Pool{"custom": pool, "generic": genericPlanPool(t, pool)}
+	for _, tc := range []struct {
+		name   string
+		filter Filter
+		want   int
+	}{
+		{"type", Filter{Types: []string{"build.created"}}, 26},
+		{"severity", Filter{Severities: []string{"normal"}}, 26},
+		{"region", Filter{Regions: []string{"us-ca-1"}}, 26},
+		{"reason", Filter{Reasons: []string{"restarting"}}, 26},
+		{"producer", Filter{Producers: []string{"api"}}, 26},
+		{"resource name", Filter{Resources: []string{webName}}, 26},
+		{"resource slug", Filter{Resources: []string{webName, absentName}}, 26},
+		{"every key", Filter{
+			Types: []string{"build.created"}, Severities: []string{"normal"}, Regions: []string{"us-ca-1"},
+			Reasons: []string{"restarting"}, Producers: []string{"api"}, Resources: []string{webName},
+		}, 26},
+		{"unmatched resource", Filter{Resources: []string{absentName}}, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			recorder := &recordingDB{DBTX: pool}
+			got, err := List(t.Context(), recorder, Query{OrgID: org.ID, Filter: tc.filter, Limit: 26})
+			if err != nil || len(got) != tc.want {
+				t.Fatalf("List = %d events (%v), want %d", len(got), err, tc.want)
+			}
+			if tc.want > 0 {
+				checkScanBound(t, pools, recorder, tc.want)
+			}
+		})
+	}
 }

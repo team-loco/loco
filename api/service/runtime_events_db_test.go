@@ -91,7 +91,7 @@ func TestRuntimeEventsTransitionsAndConcurrentReplay(t *testing.T) {
 		WorkspaceId:   parents.WorkspaceID.String(),
 		ResourceId:    f.resourceID.String(),
 		EnvironmentId: f.envID.String(),
-		Query:         "@type:" + events.ResourceDegraded + " OR @type:" + events.ResourceRecovered,
+		Filter:        &eventv1.EventFilter{Types: []string{events.ResourceDegraded, events.ResourceRecovered}},
 		StartTime:     timestamppb.New(start),
 		EndTime:       timestamppb.New(time.Now().Add(time.Second)),
 		PageSize:      2,
@@ -182,7 +182,8 @@ func TestListRuntimeEventTimeBoundariesAtEveryScope(t *testing.T) {
 	ctx := scopedPrincipal(t, genDb.EntityTypeSystem, uuid.Nil, genDb.ScopeAdmin)
 	server := NewEventServer(f.pool, f.queries)
 	req := &eventv1.ListEventsRequest{OrgId: parents.OrgID.String(), WorkspaceId: parents.WorkspaceID.String(),
-		ResourceId: f.resourceID.String(), EnvironmentId: f.envID.String(), Query: "@type:" + events.ResourceDegraded}
+		ResourceId: f.resourceID.String(), EnvironmentId: f.envID.String(),
+		Filter: &eventv1.EventFilter{Types: []string{events.ResourceDegraded}}}
 	response, err := server.ListEvents(ctx, req)
 	if err != nil || len(response.GetEvents()) != 1 {
 		t.Fatalf("initial = %v (%v)", response, err)

@@ -1,4 +1,4 @@
-import { ChevronDownIcon, ChevronUpIcon, MinusIcon, PlusIcon, WebhookIcon, XIcon } from "lucide-react";
+import { ChevronDownIcon, ChevronUpIcon, PlusIcon, WebhookIcon, XIcon } from "lucide-react";
 import type { KeyboardEventHandler } from "react";
 import { Scope } from "@gen/loco/token/v1/token_pb";
 import { Link } from "react-router";
@@ -60,7 +60,7 @@ export function EventDetail({ item, onKeyDown, ...nav }: Props) {
 }
 
 function EventBody({ item, onPrev, onNext, onClose }: Omit<Props, "item" | "onKeyDown"> & { item: EventItem }) {
-	const { orgId, workspaceId, tokens, text, setQuery, goTo } = useObs();
+	const { orgId, workspaceId, tokens, setQuery, goTo } = useObs();
 	const { environments } = useEnvironments();
 	const admin = useMyScopes().workspaceLevel(orgId, workspaceId) >= scopeLevel(Scope.ADMIN);
 	const pref = useTimePreferences();
@@ -111,8 +111,8 @@ function EventBody({ item, onPrev, onNext, onClose }: Omit<Props, "item" | "onKe
 				filter: false,
 			})),
 	].filter((field) => field.value !== "");
-	const filter = (key: string, value: string, neg: boolean) => {
-		setQuery(withToken(tokens, { key, value: quoteValue(value), neg }), text);
+	const filter = (key: string, value: string) => {
+		setQuery(withToken(tokens, { key, value: quoteValue(value), neg: false }), "");
 	};
 	return (
 		<>
@@ -246,30 +246,17 @@ function EventBody({ item, onPrev, onNext, onClose }: Omit<Props, "item" | "onKe
 								</dd>
 								<span className="flex opacity-60 group-hover/attr:opacity-100 group-focus-within/attr:opacity-100">
 									{field.filter && (
-										<>
-											<Button
-												variant="ghost"
-												size="icon-xs"
-												title="Only this value"
-												aria-label={`Only events with ${field.key} ${field.value}`}
-												onClick={() => {
-													filter(field.key, field.value, false);
-												}}
-											>
-												<PlusIcon />
-											</Button>
-											<Button
-												variant="ghost"
-												size="icon-xs"
-												title="Hide this value"
-												aria-label={`Hide events with ${field.key} ${field.value}`}
-												onClick={() => {
-													filter(field.key, field.value, true);
-												}}
-											>
-												<MinusIcon />
-											</Button>
-										</>
+										<Button
+											variant="ghost"
+											size="icon-xs"
+											title="Only this value"
+											aria-label={`Only events with ${field.key} ${field.value}`}
+											onClick={() => {
+												filter(field.key, field.value);
+											}}
+										>
+											<PlusIcon />
+										</Button>
 									)}
 								</span>
 							</div>

@@ -9,7 +9,6 @@ import { ACTIVITY_EVENT_TYPES, runtimeEvent } from "@/lib/runtime-events";
 import { formatHourMinute, msToTimestamp, tsMs } from "@/lib/time";
 import { useTimePreferences } from "@/lib/useTimePreferences";
 import { eventSummary } from "./events";
-import { quoteValue } from "./query";
 import { useObs } from "./context";
 
 export function MetricActivity({
@@ -44,7 +43,7 @@ export function MetricActivity({
 					"deployment.failed",
 					"deployment.crashed",
 				],
-				query: regions.map((region) => `@region:${quoteValue(region)}`).join(" OR "),
+				filter: { regions },
 			},
 			{ transport },
 		),

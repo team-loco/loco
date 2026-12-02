@@ -15,7 +15,7 @@ import type { JsonObject, Message } from "@bufbuild/protobuf";
  * Describes the file loco/event/v1/event.proto.
  */
 export const file_loco_event_v1_event: GenFile = /*@__PURE__*/
-  fileDesc("Chlsb2NvL2V2ZW50L3YxL2V2ZW50LnByb3RvEg1sb2NvLmV2ZW50LnYxIiQKCFByb2R1Y2VyEgwKBHR5cGUYASABKAkSCgoCaWQYAiABKAkipwUKBUV2ZW50EgsKA3NlcRgBIAEoAxIKCgJpZBgCIAEoCRIMCgR0eXBlGAMgASgJEg4KBm9yZ19pZBgEIAEoCRIUCgx3b3Jrc3BhY2VfaWQYBSABKAkSFAoMc3ViamVjdF90eXBlGAggASgJEhIKCnN1YmplY3RfaWQYCSABKAkSEgoKcmVxdWVzdF9pZBgKIAEoCRIlCgRkYXRhGAsgASgLMhcuZ29vZ2xlLnByb3RvYnVmLlN0cnVjdBIvCgtyZWNvcmRlZF9hdBgMIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASEwoLcmVzb3VyY2VfaWQYDyABKAkSFgoOZW52aXJvbm1lbnRfaWQYECABKAkSFQoNZGVwbG95bWVudF9pZBgSIAEoCRINCgV0aXRsZRgTIAEoCRIQCghzZXZlcml0eRgUIAEoCRIOCgZyZWdpb24YFSABKAkSEAoIb3JnX25hbWUYFyABKAkSKQoIcHJvZHVjZXIYGCABKAsyFy5sb2NvLmV2ZW50LnYxLlByb2R1Y2VyEg4KBnJlYXNvbhgZIAEoCRIPCgdtZXNzYWdlGBogASgJEi8KC29jY3VycmVkX2F0GBsgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIzCglpbml0aWF0b3IYHCABKAsyIC5sb2NvLmF1ZGl0LnYxLlByaW5jaXBhbFNuYXBzaG90SgQIBhAHSgQIBxAISgQIDRAOSgQIDhAPSgQIERASSgQIFhAXUgphY3Rvcl90eXBlUghhY3Rvcl9pZFILYWN0b3JfZW1haWxSCmFjdG9yX25hbWVSEGFjdG9yX3Rva2VuX3R5cGVSEWFjdGVkX2FzX29wZXJhdG9yUgpjcmVhdGVkX2F0IrwEChFMaXN0RXZlbnRzUmVxdWVzdBIbCgZvcmdfaWQYASABKAlCC7pICNgBAXIDsAEBEhkKEWluc3RhbGxhdGlvbl9vbmx5GBMgASgIEhsKCnBhZ2VfdG9rZW4YAiABKAlCB7pIBHICGEASHQoJcGFnZV9zaXplGAQgASgFQgq6SAcaBRj0AygAEiEKDHdvcmtzcGFjZV9pZBgFIAEoCUILukgI2AEBcgOwAQESIAoLcmVzb3VyY2VfaWQYBiABKAlCC7pICNgBAXIDsAEBEiMKDmVudmlyb25tZW50X2lkGAcgASgJQgu6SAjYAQFyA7ABARIuCgpzdGFydF90aW1lGAggASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIsCghlbmRfdGltZRgJIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASFwoFcXVlcnkYDSABKAlCCLpIBXIDKIAgEhsKE2luY2x1ZGVfdG90YWxfY291bnQYDiABKAgSFwoFdHlwZXMYDyADKAlCCLpIBZIBAhBkEhYKDmluY2x1ZGVfZmFjZXRzGBAgASgIEhoKEnJlYWRhYmxlX3Jlc291cmNlcxgRIAEoCBIlCgxyZXNvdXJjZV9pZHMYEiADKAlCD7pIDJIBCRBkIgVyA7ABARIdCgxhZnRlcl9jdXJzb3IYFCABKAlCB7pIBHICGEASIgoNZGVwbG95bWVudF9pZBgVIAEoCUILukgI2AEBcgOwAQEiSQoKRXZlbnRGYWNldBILCgNrZXkYASABKAkSLgoGdmFsdWVzGAIgAygLMh4ubG9jby5ldmVudC52MS5FdmVudEZhY2V0VmFsdWUiLwoPRXZlbnRGYWNldFZhbHVlEg0KBXZhbHVlGAEgASgJEg0KBWNvdW50GAIgASgFIqoBChJMaXN0RXZlbnRzUmVzcG9uc2USJAoGZXZlbnRzGAEgAygLMhQubG9jby5ldmVudC52MS5FdmVudBIXCg9uZXh0X3BhZ2VfdG9rZW4YAiABKAkSEwoLdG90YWxfY291bnQYAyABKAUSKQoGZmFjZXRzGAQgAygLMhkubG9jby5ldmVudC52MS5FdmVudEZhY2V0EhUKDXN0cmVhbV9jdXJzb3IYBSABKAkixwMKE1N0cmVhbUV2ZW50c1JlcXVlc3QSFwoGY3Vyc29yGAEgASgJQge6SARyAhhAEhsKBm9yZ19pZBgCIAEoCUILukgI2AEBcgOwAQESIQoMd29ya3NwYWNlX2lkGAUgASgJQgu6SAjYAQFyA7ABARIgCgtyZXNvdXJjZV9pZBgGIAEoCUILukgI2AEBcgOwAQESIwoOZW52aXJvbm1lbnRfaWQYByABKAlCC7pICNgBAXIDsAEBEi4KCnN0YXJ0X3RpbWUYCCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEiwKCGVuZF90aW1lGAkgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIXCgVxdWVyeRgNIAEoCUIIukgFcgMogCASGQoRaW5zdGFsbGF0aW9uX29ubHkYEyABKAgSFwoFdHlwZXMYDyADKAlCCLpIBZIBAhBkEhoKEnJlYWRhYmxlX3Jlc291cmNlcxgRIAEoCBIlCgxyZXNvdXJjZV9pZHMYEiADKAlCD7pIDJIBCRBkIgVyA7ABARIiCg1kZXBsb3ltZW50X2lkGBUgASgJQgu6SAjYAQFyA7ABASJMChRTdHJlYW1FdmVudHNSZXNwb25zZRIkCgZldmVudHMYASADKAsyFC5sb2NvLmV2ZW50LnYxLkV2ZW50Eg4KBmN1cnNvchgCIAEoCTK8AQoMRXZlbnRTZXJ2aWNlElEKCkxpc3RFdmVudHMSIC5sb2NvLmV2ZW50LnYxLkxpc3RFdmVudHNSZXF1ZXN0GiEubG9jby5ldmVudC52MS5MaXN0RXZlbnRzUmVzcG9uc2USWQoMU3RyZWFtRXZlbnRzEiIubG9jby5ldmVudC52MS5TdHJlYW1FdmVudHNSZXF1ZXN0GiMubG9jby5ldmVudC52MS5TdHJlYW1FdmVudHNSZXNwb25zZTABQjhaNmdpdGh1Yi5jb20vdGVhbS1sb2NvL2xvY28vZ2VuL2dvL2xvY28vZXZlbnQvdjE7ZXZlbnR2MWIGcHJvdG8z", [file_buf_validate_validate, file_google_protobuf_struct, file_google_protobuf_timestamp, file_loco_audit_v1_audit]);
+  fileDesc("Chlsb2NvL2V2ZW50L3YxL2V2ZW50LnByb3RvEg1sb2NvLmV2ZW50LnYxIiQKCFByb2R1Y2VyEgwKBHR5cGUYASABKAkSCgoCaWQYAiABKAkipwUKBUV2ZW50EgsKA3NlcRgBIAEoAxIKCgJpZBgCIAEoCRIMCgR0eXBlGAMgASgJEg4KBm9yZ19pZBgEIAEoCRIUCgx3b3Jrc3BhY2VfaWQYBSABKAkSFAoMc3ViamVjdF90eXBlGAggASgJEhIKCnN1YmplY3RfaWQYCSABKAkSEgoKcmVxdWVzdF9pZBgKIAEoCRIlCgRkYXRhGAsgASgLMhcuZ29vZ2xlLnByb3RvYnVmLlN0cnVjdBIvCgtyZWNvcmRlZF9hdBgMIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASEwoLcmVzb3VyY2VfaWQYDyABKAkSFgoOZW52aXJvbm1lbnRfaWQYECABKAkSFQoNZGVwbG95bWVudF9pZBgSIAEoCRINCgV0aXRsZRgTIAEoCRIQCghzZXZlcml0eRgUIAEoCRIOCgZyZWdpb24YFSABKAkSEAoIb3JnX25hbWUYFyABKAkSKQoIcHJvZHVjZXIYGCABKAsyFy5sb2NvLmV2ZW50LnYxLlByb2R1Y2VyEg4KBnJlYXNvbhgZIAEoCRIPCgdtZXNzYWdlGBogASgJEi8KC29jY3VycmVkX2F0GBsgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIzCglpbml0aWF0b3IYHCABKAsyIC5sb2NvLmF1ZGl0LnYxLlByaW5jaXBhbFNuYXBzaG90SgQIBhAHSgQIBxAISgQIDRAOSgQIDhAPSgQIERASSgQIFhAXUgphY3Rvcl90eXBlUghhY3Rvcl9pZFILYWN0b3JfZW1haWxSCmFjdG9yX25hbWVSEGFjdG9yX3Rva2VuX3R5cGVSEWFjdGVkX2FzX29wZXJhdG9yUgpjcmVhdGVkX2F0IrQBCgtFdmVudEZpbHRlchIXCgV0eXBlcxgBIAMoCUIIukgFkgECEGQSHAoKc2V2ZXJpdGllcxgCIAMoCUIIukgFkgECEGQSGQoHcmVnaW9ucxgDIAMoCUIIukgFkgECEGQSGQoHcmVhc29ucxgEIAMoCUIIukgFkgECEGQSGwoJcHJvZHVjZXJzGAUgAygJQgi6SAWSAQIQZBIbCglyZXNvdXJjZXMYBiADKAlCCLpIBZIBAhBkIs8EChFMaXN0RXZlbnRzUmVxdWVzdBIbCgZvcmdfaWQYASABKAlCC7pICNgBAXIDsAEBEhkKEWluc3RhbGxhdGlvbl9vbmx5GBMgASgIEhsKCnBhZ2VfdG9rZW4YAiABKAlCB7pIBHICGEASHQoJcGFnZV9zaXplGAQgASgFQgq6SAcaBRj0AygAEiEKDHdvcmtzcGFjZV9pZBgFIAEoCUILukgI2AEBcgOwAQESIAoLcmVzb3VyY2VfaWQYBiABKAlCC7pICNgBAXIDsAEBEiMKDmVudmlyb25tZW50X2lkGAcgASgJQgu6SAjYAQFyA7ABARIuCgpzdGFydF90aW1lGAggASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIsCghlbmRfdGltZRgJIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASKgoGZmlsdGVyGA0gASgLMhoubG9jby5ldmVudC52MS5FdmVudEZpbHRlchIbChNpbmNsdWRlX3RvdGFsX2NvdW50GA4gASgIEhcKBXR5cGVzGA8gAygJQgi6SAWSAQIQZBIWCg5pbmNsdWRlX2ZhY2V0cxgQIAEoCBIaChJyZWFkYWJsZV9yZXNvdXJjZXMYESABKAgSJQoMcmVzb3VyY2VfaWRzGBIgAygJQg+6SAySAQkQZCIFcgOwAQESHQoMYWZ0ZXJfY3Vyc29yGBQgASgJQge6SARyAhhAEiIKDWRlcGxveW1lbnRfaWQYFSABKAlCC7pICNgBAXIDsAEBIkkKCkV2ZW50RmFjZXQSCwoDa2V5GAEgASgJEi4KBnZhbHVlcxgCIAMoCzIeLmxvY28uZXZlbnQudjEuRXZlbnRGYWNldFZhbHVlIi8KD0V2ZW50RmFjZXRWYWx1ZRINCgV2YWx1ZRgBIAEoCRINCgVjb3VudBgCIAEoBSKqAQoSTGlzdEV2ZW50c1Jlc3BvbnNlEiQKBmV2ZW50cxgBIAMoCzIULmxvY28uZXZlbnQudjEuRXZlbnQSFwoPbmV4dF9wYWdlX3Rva2VuGAIgASgJEhMKC3RvdGFsX2NvdW50GAMgASgFEikKBmZhY2V0cxgEIAMoCzIZLmxvY28uZXZlbnQudjEuRXZlbnRGYWNldBIVCg1zdHJlYW1fY3Vyc29yGAUgASgJItoDChNTdHJlYW1FdmVudHNSZXF1ZXN0EhcKBmN1cnNvchgBIAEoCUIHukgEcgIYQBIbCgZvcmdfaWQYAiABKAlCC7pICNgBAXIDsAEBEiEKDHdvcmtzcGFjZV9pZBgFIAEoCUILukgI2AEBcgOwAQESIAoLcmVzb3VyY2VfaWQYBiABKAlCC7pICNgBAXIDsAEBEiMKDmVudmlyb25tZW50X2lkGAcgASgJQgu6SAjYAQFyA7ABARIuCgpzdGFydF90aW1lGAggASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIsCghlbmRfdGltZRgJIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASKgoGZmlsdGVyGA0gASgLMhoubG9jby5ldmVudC52MS5FdmVudEZpbHRlchIZChFpbnN0YWxsYXRpb25fb25seRgTIAEoCBIXCgV0eXBlcxgPIAMoCUIIukgFkgECEGQSGgoScmVhZGFibGVfcmVzb3VyY2VzGBEgASgIEiUKDHJlc291cmNlX2lkcxgSIAMoCUIPukgMkgEJEGQiBXIDsAEBEiIKDWRlcGxveW1lbnRfaWQYFSABKAlCC7pICNgBAXIDsAEBIkwKFFN0cmVhbUV2ZW50c1Jlc3BvbnNlEiQKBmV2ZW50cxgBIAMoCzIULmxvY28uZXZlbnQudjEuRXZlbnQSDgoGY3Vyc29yGAIgASgJMrwBCgxFdmVudFNlcnZpY2USUQoKTGlzdEV2ZW50cxIgLmxvY28uZXZlbnQudjEuTGlzdEV2ZW50c1JlcXVlc3QaIS5sb2NvLmV2ZW50LnYxLkxpc3RFdmVudHNSZXNwb25zZRJZCgxTdHJlYW1FdmVudHMSIi5sb2NvLmV2ZW50LnYxLlN0cmVhbUV2ZW50c1JlcXVlc3QaIy5sb2NvLmV2ZW50LnYxLlN0cmVhbUV2ZW50c1Jlc3BvbnNlMAFCOFo2Z2l0aHViLmNvbS90ZWFtLWxvY28vbG9jby9nZW4vZ28vbG9jby9ldmVudC92MTtldmVudHYxYgZwcm90bzM", [file_buf_validate_validate, file_google_protobuf_struct, file_google_protobuf_timestamp, file_loco_audit_v1_audit]);
 
 /**
  * Producer is the component that observed an event.
@@ -352,6 +352,103 @@ export const EventSchema: GenMessage<Event, {jsonType: EventJson}> = /*@__PURE__
   messageDesc(file_loco_event_v1_event, 1);
 
 /**
+ * EventFilter keeps the events whose value for each key set is one of that key's values; a key with no
+ * values keeps every event. The keys are the ones EventFacet counts.
+ *
+ * @generated from message loco.event.v1.EventFilter
+ */
+export type EventFilter = Message<"loco.event.v1.EventFilter"> & {
+  /**
+   * @generated from field: repeated string types = 1;
+   */
+  types: string[];
+
+  /**
+   * error, warning or normal.
+   *
+   * @generated from field: repeated string severities = 2;
+   */
+  severities: string[];
+
+  /**
+   * @generated from field: repeated string regions = 3;
+   */
+  regions: string[];
+
+  /**
+   * @generated from field: repeated string reasons = 4;
+   */
+  reasons: string[];
+
+  /**
+   * Producer types such as agent or controller.
+   *
+   * @generated from field: repeated string producers = 5;
+   */
+  producers: string[];
+
+  /**
+   * Resource names or slugs. In a view of a whole organization, a name matches the resources of that name in
+   * every workspace.
+   *
+   * @generated from field: repeated string resources = 6;
+   */
+  resources: string[];
+};
+
+/**
+ * EventFilter keeps the events whose value for each key set is one of that key's values; a key with no
+ * values keeps every event. The keys are the ones EventFacet counts.
+ *
+ * @generated from message loco.event.v1.EventFilter
+ */
+export type EventFilterJson = {
+  /**
+   * @generated from field: repeated string types = 1;
+   */
+  types?: string[];
+
+  /**
+   * error, warning or normal.
+   *
+   * @generated from field: repeated string severities = 2;
+   */
+  severities?: string[];
+
+  /**
+   * @generated from field: repeated string regions = 3;
+   */
+  regions?: string[];
+
+  /**
+   * @generated from field: repeated string reasons = 4;
+   */
+  reasons?: string[];
+
+  /**
+   * Producer types such as agent or controller.
+   *
+   * @generated from field: repeated string producers = 5;
+   */
+  producers?: string[];
+
+  /**
+   * Resource names or slugs. In a view of a whole organization, a name matches the resources of that name in
+   * every workspace.
+   *
+   * @generated from field: repeated string resources = 6;
+   */
+  resources?: string[];
+};
+
+/**
+ * Describes the message loco.event.v1.EventFilter.
+ * Use `create(EventFilterSchema)` to create a new message.
+ */
+export const EventFilterSchema: GenMessage<EventFilter, {jsonType: EventFilterJson}> = /*@__PURE__*/
+  messageDesc(file_loco_event_v1_event, 2);
+
+/**
  * @generated from message loco.event.v1.ListEventsRequest
  */
 export type ListEventsRequest = Message<"loco.event.v1.ListEventsRequest"> & {
@@ -409,14 +506,11 @@ export type ListEventsRequest = Message<"loco.event.v1.ListEventsRequest"> & {
   endTime?: Timestamp | undefined;
 
   /**
-   * Event query: free text matched against the producer, target, event type, title, reason, region,
-   * message and request ID, the @producer, @target, @type, @request, @severity, @region, @reason and
-   * @resource fields, AND, OR, - and parentheses.
-   * Empty matches every event.
+   * Keeps events matching every key set here. Facets ignore it.
    *
-   * @generated from field: string query = 13;
+   * @generated from field: loco.event.v1.EventFilter filter = 13;
    */
-  query: string;
+  filter?: EventFilter | undefined;
 
   /**
    * Sets total_count in the response.
@@ -528,14 +622,11 @@ export type ListEventsRequestJson = {
   endTime?: TimestampJson;
 
   /**
-   * Event query: free text matched against the producer, target, event type, title, reason, region,
-   * message and request ID, the @producer, @target, @type, @request, @severity, @region, @reason and
-   * @resource fields, AND, OR, - and parentheses.
-   * Empty matches every event.
+   * Keeps events matching every key set here. Facets ignore it.
    *
-   * @generated from field: string query = 13;
+   * @generated from field: loco.event.v1.EventFilter filter = 13;
    */
-  query?: string;
+  filter?: EventFilterJson;
 
   /**
    * Sets total_count in the response.
@@ -594,7 +685,7 @@ export type ListEventsRequestJson = {
  * Use `create(ListEventsRequestSchema)` to create a new message.
  */
 export const ListEventsRequestSchema: GenMessage<ListEventsRequest, {jsonType: ListEventsRequestJson}> = /*@__PURE__*/
-  messageDesc(file_loco_event_v1_event, 2);
+  messageDesc(file_loco_event_v1_event, 3);
 
 /**
  * EventFacet counts the events per value of one key.
@@ -639,7 +730,7 @@ export type EventFacetJson = {
  * Use `create(EventFacetSchema)` to create a new message.
  */
 export const EventFacetSchema: GenMessage<EventFacet, {jsonType: EventFacetJson}> = /*@__PURE__*/
-  messageDesc(file_loco_event_v1_event, 3);
+  messageDesc(file_loco_event_v1_event, 4);
 
 /**
  * @generated from message loco.event.v1.EventFacetValue
@@ -676,7 +767,7 @@ export type EventFacetValueJson = {
  * Use `create(EventFacetValueSchema)` to create a new message.
  */
 export const EventFacetValueSchema: GenMessage<EventFacetValue, {jsonType: EventFacetValueJson}> = /*@__PURE__*/
-  messageDesc(file_loco_event_v1_event, 4);
+  messageDesc(file_loco_event_v1_event, 5);
 
 /**
  * @generated from message loco.event.v1.ListEventsResponse
@@ -706,7 +797,7 @@ export type ListEventsResponse = Message<"loco.event.v1.ListEventsResponse"> & {
 
   /**
    * Set when include_facets is: counts per value of each facet key over the newest 10,001 events the
-   * scope, time range and types match, ignoring query and page_token.
+   * scope, time range and types match, ignoring filter and page_token.
    *
    * @generated from field: repeated loco.event.v1.EventFacet facets = 4;
    */
@@ -749,7 +840,7 @@ export type ListEventsResponseJson = {
 
   /**
    * Set when include_facets is: counts per value of each facet key over the newest 10,001 events the
-   * scope, time range and types match, ignoring query and page_token.
+   * scope, time range and types match, ignoring filter and page_token.
    *
    * @generated from field: repeated loco.event.v1.EventFacet facets = 4;
    */
@@ -769,7 +860,7 @@ export type ListEventsResponseJson = {
  * Use `create(ListEventsResponseSchema)` to create a new message.
  */
 export const ListEventsResponseSchema: GenMessage<ListEventsResponse, {jsonType: ListEventsResponseJson}> = /*@__PURE__*/
-  messageDesc(file_loco_event_v1_event, 5);
+  messageDesc(file_loco_event_v1_event, 6);
 
 /**
  * @generated from message loco.event.v1.StreamEventsRequest
@@ -813,14 +904,9 @@ export type StreamEventsRequest = Message<"loco.event.v1.StreamEventsRequest"> &
   endTime?: Timestamp | undefined;
 
   /**
-   * Event query: free text matched against the producer, target, event type, title, reason, region,
-   * message and request ID, the @producer, @target, @type, @request, @severity, @region, @reason and
-   * @resource fields, AND, OR, - and parentheses.
-   * Empty matches every event.
-   *
-   * @generated from field: string query = 13;
+   * @generated from field: loco.event.v1.EventFilter filter = 13;
    */
-  query: string;
+  filter?: EventFilter | undefined;
 
   /**
    * Uses the same scope, authorization and type filters as ListEvents.
@@ -894,14 +980,9 @@ export type StreamEventsRequestJson = {
   endTime?: TimestampJson;
 
   /**
-   * Event query: free text matched against the producer, target, event type, title, reason, region,
-   * message and request ID, the @producer, @target, @type, @request, @severity, @region, @reason and
-   * @resource fields, AND, OR, - and parentheses.
-   * Empty matches every event.
-   *
-   * @generated from field: string query = 13;
+   * @generated from field: loco.event.v1.EventFilter filter = 13;
    */
-  query?: string;
+  filter?: EventFilterJson;
 
   /**
    * Uses the same scope, authorization and type filters as ListEvents.
@@ -938,7 +1019,7 @@ export type StreamEventsRequestJson = {
  * Use `create(StreamEventsRequestSchema)` to create a new message.
  */
 export const StreamEventsRequestSchema: GenMessage<StreamEventsRequest, {jsonType: StreamEventsRequestJson}> = /*@__PURE__*/
-  messageDesc(file_loco_event_v1_event, 6);
+  messageDesc(file_loco_event_v1_event, 7);
 
 /**
  * @generated from message loco.event.v1.StreamEventsResponse
@@ -975,7 +1056,7 @@ export type StreamEventsResponseJson = {
  * Use `create(StreamEventsResponseSchema)` to create a new message.
  */
 export const StreamEventsResponseSchema: GenMessage<StreamEventsResponse, {jsonType: StreamEventsResponseJson}> = /*@__PURE__*/
-  messageDesc(file_loco_event_v1_event, 7);
+  messageDesc(file_loco_event_v1_event, 8);
 
 /**
  * @generated from service loco.event.v1.EventService

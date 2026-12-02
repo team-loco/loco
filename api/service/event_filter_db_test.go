@@ -8,24 +8,24 @@ import (
 	"github.com/google/uuid"
 	"github.com/team-loco/loco/api/events"
 	genDb "github.com/team-loco/loco/api/gen/db"
-	"github.com/team-loco/loco/api/reqctx"
 	eventv1 "github.com/team-loco/loco/gen/go/loco/event/v1"
 )
 
-func TestListEventsRequestIDAndProducers(t *testing.T) {
+const labelScheduler = "scheduler"
+
+func TestListEventsProducerFilterAtEveryScope(t *testing.T) {
 	t.Parallel()
 	f := newScopedAuditFixture(t)
 	orgID := uuid.MustParse(f.orgID)
 	cluster, other := uuid.New(), uuid.New()
 	var primary []int64
-	requestIDs := []string{uuid.NewString(), uuid.NewString(), uuid.NewString(), uuid.NewString(), uuid.NewString()}
 	for _, workspace := range []uuid.UUID{f.workspaceID, f.otherWorkspaceID} {
 		producers := []events.Producer{
 			{Type: genDb.ProducerTypeApi}, {Type: genDb.ProducerTypeAgent, ID: &cluster},
 			{Type: genDb.ProducerTypeScheduler}, {Type: genDb.ProducerTypeAgent, ID: &other},
 			{Type: genDb.ProducerTypeApi},
 		}
-		for i, producer := range producers {
+		for _, producer := range producers {
 			seq, err := f.queries.InsertEvent(t.Context(), genDb.InsertEventParams{
 				Type:         events.BuildFailed,
 				OrgID:        &orgID,
@@ -33,7 +33,6 @@ func TestListEventsRequestIDAndProducers(t *testing.T) {
 				ResourceID:   &f.resourceID,
 				ProducerType: producer.Type,
 				ProducerID:   producer.ID,
-				RequestID:    new(requestIDs[i]),
 				Data:         []byte(`{}`),
 			})
 			if err != nil {
@@ -44,23 +43,17 @@ func TestListEventsRequestIDAndProducers(t *testing.T) {
 			}
 		}
 	}
-	api := "@producer:" + string(genDb.ProducerTypeApi)
 	for _, tc := range []struct {
-		name  string
-		query string
-		want  []int64
+		name      string
+		producers []string
+		want      []int64
 	}{
-		{name: "the API", query: api, want: []int64{primary[4], primary[0]}},
-		{name: "one cluster's agent", query: "@producer:" + cluster.String(), want: []int64{primary[1]}},
-		{name: "every agent", query: "@producer:agent", want: []int64{primary[3], primary[1]}},
-		{name: "scheduler", query: "@producer:scheduler", want: []int64{primary[2]}},
-		{name: "API and scheduler", query: "(" + api + " OR @producer:scheduler)",
+		{name: "the API", producers: []string{labelAPI}, want: []int64{primary[4], primary[0]}},
+		{name: "every agent", producers: []string{string(genDb.ProducerTypeAgent)}, want: []int64{primary[3], primary[1]}},
+		{name: "scheduler", producers: []string{labelScheduler}, want: []int64{primary[2]}},
+		{name: "API and scheduler", producers: []string{labelAPI, labelScheduler},
 			want: []int64{primary[4], primary[2], primary[0]}},
-		{name: "request ID", query: "@request:" + requestIDs[1], want: []int64{primary[1]}},
-		{name: "request ID as text", query: requestIDs[1], want: []int64{primary[1]}},
-		{name: "combined", query: "@producer:" + cluster.String() + " @request:" + requestIDs[1], want: []int64{primary[1]}},
-		{name: "different request", query: "@request:" + uuid.NewString()},
-		{name: "different producer", query: "@producer:" + uuid.NewString()},
+		{name: "no builder", producers: []string{"builder"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			for _, resource := range []string{"", f.resourceID.String()} {
@@ -68,7 +61,7 @@ func TestListEventsRequestIDAndProducers(t *testing.T) {
 					OrgId:       f.orgID,
 					WorkspaceId: f.workspaceID.String(),
 					ResourceId:  resource,
-					Query:       "@type:" + events.BuildFailed + " " + tc.query,
+					Filter:      &eventv1.EventFilter{Types: []string{events.BuildFailed}, Producers: tc.producers},
 					PageSize:    1,
 				}
 				var got []int64
@@ -92,11 +85,11 @@ func TestListEventsRequestIDAndProducers(t *testing.T) {
 		})
 	}
 	req := &eventv1.ListEventsRequest{
-		OrgId: f.orgID,
-		Query: "@type:" + events.BuildFailed + " @request:" + requestIDs[0] + " " + api,
+		OrgId:  f.orgID,
+		Filter: &eventv1.EventFilter{Types: []string{events.BuildFailed}, Producers: []string{labelAPI}},
 	}
 	orgResult, err := f.events.ListEvents(f.owner, req)
-	if err != nil || len(orgResult.GetEvents()) != 2 {
+	if err != nil || len(orgResult.GetEvents()) != 4 {
 		t.Fatalf("org search=%v %v", orgResult, err)
 	}
 	admin := scopedPrincipal(t, genDb.EntityTypeWorkspace, f.workspaceID, genDb.ScopeAdmin)
@@ -108,18 +101,16 @@ func TestListEventsRequestIDAndProducers(t *testing.T) {
 	}
 	req.WorkspaceId = f.workspaceID.String()
 	scoped, err := f.events.ListEvents(admin, req)
-	if err != nil || len(scoped.GetEvents()) != 1 {
+	if err != nil || len(scoped.GetEvents()) != 2 {
 		t.Fatalf("workspace search=%v %v", scoped, err)
 	}
 }
 
-func TestEventRequestIDTimeBoundsAtEveryScope(t *testing.T) {
+func TestEventTimeBoundsAtEveryScope(t *testing.T) {
 	t.Parallel()
 	f := newScopedAuditFixture(t)
 	orgID := uuid.MustParse(f.orgID)
-	requestID := uuid.NewString()
-	ctx := reqctx.WithRequest(f.owner, reqctx.Request{ID: requestID})
-	if err := events.Observe(ctx, f.queries, events.Observation{
+	if err := events.Observe(f.owner, f.queries, events.Observation{
 		Type: events.BuildFailed, ResourceID: &f.resourceID,
 	}); err != nil {
 		t.Fatal(err)
@@ -128,8 +119,10 @@ func TestEventRequestIDTimeBoundsAtEveryScope(t *testing.T) {
 		genDb.EntityTypeOrganization, genDb.EntityTypeWorkspace, genDb.EntityTypeResource,
 	}
 	for _, scope := range scopes {
-		req := &eventv1.ListEventsRequest{OrgId: orgID.String(), Query: "@request:" + requestID +
-			" @producer:api @type:" + events.BuildFailed}
+		req := &eventv1.ListEventsRequest{
+			OrgId:  orgID.String(),
+			Filter: &eventv1.EventFilter{Types: []string{events.BuildFailed}, Producers: []string{labelAPI}},
+		}
 		if scope != genDb.EntityTypeOrganization {
 			req.WorkspaceId = f.workspaceID.String()
 		}
