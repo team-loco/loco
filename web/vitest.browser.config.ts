@@ -46,7 +46,15 @@ export default defineConfig({
 			enabled: true,
 			headless: true,
 			provider: playwright({ contextOptions: { reducedMotion: "reduce" } }),
-			instances: [{ browser: "chromium" }],
+			instances: [
+				{ browser: "chromium", exclude: ["browser/observability/time-range.browser.tsx"] },
+				{
+					browser: "chromium",
+					name: "chromium-new-york",
+					include: ["browser/observability/time-range.browser.tsx"],
+					provider: playwright({ contextOptions: { reducedMotion: "reduce", timezoneId: "America/New_York" } }),
+				},
+			],
 		},
 	},
 });

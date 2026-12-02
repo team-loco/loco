@@ -1,0 +1,75 @@
+import { LogBucketGroup, ObservabilityService } from "@gen/loco/observability/v1/observability_pb";
+import { expect, test } from "vitest";
+import { page, userEvent } from "vitest/browser";
+import { controlsApi, renderControls } from "./controls-fixture";
+
+const search = () => page.getByRole("combobox", { name: "Search and filter" });
+
+test("only a supported applied search can be pinned", async () => {
+	const result = await renderControls(controlsApi(), "&view=metrics&range=1h&q=checkout");
+	await expect
+		.element(page.getByRole("alert").filter({ hasText: "These filters are not supported for metrics." }))
+		.toBeVisible();
+	await expect.element(page.getByRole("button", { name: /^Clear filters/ })).toBeVisible();
+	await expect.element(page.getByRole("button", { name: "Pin this search" })).not.toBeInTheDocument();
+	await result.router.navigate(`${result.router.state.location.pathname}?view=logs&live=0&q=checkout`);
+	await expect.element(page.getByRole("button", { name: "Pin this search" })).toBeVisible();
+	await expect.element(search()).toHaveValue("checkout");
+	await result.router.navigate(`${result.router.state.location.pathname}?view=logs&live=0`);
+	await search().fill("checkout @lev");
+	await expect.element(page.getByRole("option", { name: /^@level/ })).toBeVisible();
+	await expect.element(page.getByRole("button", { name: "Clear", exact: true })).not.toBeInTheDocument();
+	await expect.element(page.getByRole("button", { name: "Pin this search" })).not.toBeInTheDocument();
+	await userEvent.keyboard("{Escape}");
+});
+
+test("Enter closes suggestions, clears empty editing input and applies text without losing a level filter", async () => {
+	const { router } = await renderControls(controlsApi(), "&view=logs&live=0&q=@level:warn");
+	await search().click();
+	const suggestions = page.getByRole("listbox", { name: "Suggestions" });
+	await expect.element(suggestions).toBeVisible();
+	await userEvent.keyboard("{Enter}");
+	await expect.element(suggestions).not.toBeInTheDocument();
+	await expect.element(search()).toHaveValue("");
+	await expect.poll(() => new URLSearchParams(router.state.location.search).get("q")).toBe("@level:warn");
+	await userEvent.keyboard("checkout ");
+	await expect.element(suggestions).toBeVisible();
+	await userEvent.keyboard("{Enter}");
+	await expect.element(suggestions).not.toBeInTheDocument();
+	await expect.poll(() => new URLSearchParams(router.state.location.search).get("q")).toBe("@level:warn checkout");
+});
+
+test("suggestions lazily load resource counts, explain exclusions, select with keys and show no matches", async () => {
+	const api = controlsApi();
+	await renderControls(api);
+	await expect.element(search()).toBeVisible();
+	await expect
+		.poll(() =>
+			api.requests(ObservabilityService, "queryLogBuckets").some((req) => req.groupBy === LogBucketGroup.LEVEL),
+		)
+		.toBe(true);
+	expect(
+		api.requests(ObservabilityService, "queryLogBuckets").filter((req) => req.groupBy === LogBucketGroup.RESOURCE),
+	).toHaveLength(0);
+	await search().fill("@lev");
+	await expect.element(page.getByRole("option", { name: /^@level/ })).toBeVisible();
+	await expect.element(search()).toHaveAttribute("aria-expanded", "true");
+	const popup = () => page.elementLocator(document.querySelector('[data-slot="combobox-content"]')!);
+	await expect.element(popup()).toMatchTextContent("exclude");
+	await expect.element(popup()).not.toMatchTextContent("either");
+	await userEvent.keyboard("{Enter}");
+	await expect.element(search()).toHaveValue("@level:");
+	await search().fill("@level:warn");
+	await userEvent.keyboard("{Tab}");
+	await expect.element(search()).toHaveValue("");
+	await search().fill("@resource:");
+	await expect.element(page.getByRole("option", { name: /^@resource:controls-pilot/ })).toMatchTextContent("647");
+	await expect.element(page.getByRole("option", { name: /^@resource:controls-alpha/ })).toBeVisible();
+	await expect.element(page.getByText("@resource values", { exact: true })).toBeVisible();
+	await search().fill("@region:us");
+	await expect.element(page.getByText("@region values, counts from loaded lines")).toBeVisible();
+	await search().fill("@zz");
+	await expect.element(page.getByText("No matches", { exact: true })).toBeVisible();
+	await userEvent.keyboard("{Escape}");
+	await expect.element(search()).toHaveAttribute("aria-expanded", "false");
+});

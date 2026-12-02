@@ -166,11 +166,14 @@ export async function renderApp(
 	);
 	// A memory router does not write browser history; nuqs reads and observes that URL.
 	const unsubscribe = router.subscribe(({ location: next }) => {
-		if (location.pathname !== next.pathname || location.search !== next.search)
-			history.replaceState(null, "", next.pathname + next.search);
+		const address = next.pathname + next.search + next.hash;
+		if (location.pathname + location.search + location.hash !== address) history.replaceState(null, "", address);
 	});
 	const onPopState = () => {
-		void router.navigate({ pathname: location.pathname, search: location.search }, { replace: true });
+		void router.navigate(
+			{ pathname: location.pathname, search: location.search, hash: location.hash },
+			{ replace: true },
+		);
 	};
 	window.addEventListener("popstate", onPopState);
 	onTestFinished(() => {
