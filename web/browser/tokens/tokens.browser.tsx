@@ -256,6 +256,11 @@ test("slash preserves modified keys, dialog focus and text editing", async () =>
 	if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
 	for (const key of ["{Control>}/{/Control}", "{Meta>}/{/Meta}", "{Alt>}/{/Alt}"]) await userEvent.keyboard(key);
 	await expect.element(search).not.toHaveFocus();
+	// Some keyboard layouts produce / with Shift (for example Shift+7 in German).
+	document.body.dispatchEvent(
+		new KeyboardEvent("keydown", { key: "/", shiftKey: true, bubbles: true, cancelable: true }),
+	);
+	await expect.element(search).toHaveFocus();
 	await page.getByRole("button", { name: "New token", exact: true }).first().click();
 	await expect.element(drawer()).toBeVisible();
 	const name = drawer().getByLabelText("Name", { exact: true });

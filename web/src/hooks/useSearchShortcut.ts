@@ -7,7 +7,7 @@ export function useSearchShortcut(enabled = true) {
 		const onKeyDown = (event: KeyboardEvent) => {
 			if (event.defaultPrevented || event.isComposing) return;
 			if (event.key !== "/") return;
-			const modified = event.metaKey || event.ctrlKey || event.altKey || event.shiftKey;
+			const modified = event.metaKey || event.ctrlKey || event.altKey;
 			if (modified) return;
 			if (
 				event.target instanceof Element &&
