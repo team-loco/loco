@@ -64,11 +64,10 @@ export function dayLabel(ms: number, nowMs: number, pref: TimePreferences): stri
 export const ACTOR_KINDS: Record<string, string> = {
 	user: "Person",
 	system: "Loco System",
-	agent: "Cluster agent",
 };
 
-/** The Actor filter selects these by type: Loco has no actor ID, and cluster agents are one choice. */
-export const TYPE_ACTORS = ["system", "agent"];
+/** The Actor filter selects these by type: Loco has no actor ID. */
+export const TYPE_ACTORS = ["system"];
 
 /** The request fields of the Actor filter: the actor is an actor ID or one of TYPE_ACTORS. */
 export function actorFilter(actor: string): { actorId: string; actorType: string } {

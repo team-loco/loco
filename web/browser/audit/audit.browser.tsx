@@ -211,6 +211,29 @@ test("the actor filter sends a principal ID, or a type for Loco's own records", 
 		.toBe(true);
 });
 
+test("an actor in the link that is not an ID is explained and cleared", async () => {
+	const api = auditApi().on(AuditService, {
+		listAudit: (request) => {
+			if (request.actorId === "Alice")
+				throw new ConnectError("Invalid filters", Code.InvalidArgument, undefined, [
+					{
+						desc: BadRequestSchema,
+						value: create(BadRequestSchema, {
+							fieldViolations: [{ field: "actor_id", description: "must be a valid UUID" }],
+						}),
+					},
+				]);
+			return { records };
+		},
+	});
+	const { router } = await setup(api, "?actor=Alice");
+	await expect.element(page.getByRole("alert")).toMatchTextContent("actor_id");
+	await expect.element(table()).not.toBeInTheDocument();
+	await page.getByRole("alert").getByRole("button", { name: "Clear actor filter", exact: true }).click();
+	await expect.element(table()).toBeVisible();
+	await expect.poll(() => new URLSearchParams(router.state.location.search).has("actor")).toBe(false);
+});
+
 test("invalid link filters explain each removal and retain the valid type", async () => {
 	const { api, router } = await setup(
 		auditApi(),

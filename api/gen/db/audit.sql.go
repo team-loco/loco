@@ -13,107 +13,15 @@ import (
 	"github.com/google/uuid"
 )
 
-const countAuditFacets = `-- name: CountAuditFacets :many
-SELECT f.key::text AS key, f.value::text AS value, count(*) AS records
-FROM (
-    SELECT a.action, a.outcome, a.principal_type, a.principal_name, r.name AS resource_name
-    FROM audit_log a
-    LEFT JOIN resources r ON r.id = a.resource_id
-    WHERE ($1::uuid IS NULL OR a.org_id = $1::uuid)
-    AND (NOT $2::bool OR a.org_id IS NULL)
-    AND (cardinality($3::text[]) = 0 OR a.action = ANY($3::text[]))
-    AND ($4::uuid IS NULL OR a.workspace_id = $4::uuid OR a.workspace_id IS NULL)
-    AND ($5::uuid IS NULL OR a.resource_id = $5::uuid)
-    AND ($6::uuid IS NULL OR a.environment_id = $6::uuid)
-    AND ($7::uuid IS NULL OR a.principal_id = $7::uuid)
-    AND ($8::text IS NULL OR a.principal_type::text = $8::text)
-    AND ($9::timestamptz IS NULL OR a.occurred_at >= $9::timestamptz)
-    AND ($10::timestamptz IS NULL OR a.occurred_at < $10::timestamptz)
-    AND ($11::bigint IS NULL OR a.stream_position > $11::bigint)
-    ORDER BY a.seq DESC
-    LIMIT $12
-) a
-CROSS JOIN LATERAL (VALUES
-    ('type', a.action),
-    ('outcome', a.outcome::text),
-    ('actor', CASE WHEN a.principal_type = 'system' THEN 'system' ELSE a.principal_name END),
-    ('resource', COALESCE(a.resource_name, ''))
-) f(key, value)
-WHERE f.value <> ''
-GROUP BY f.key, f.value
-ORDER BY f.key, count(*) DESC, f.value
-`
-
-type CountAuditFacetsParams struct {
-	OrgID            *uuid.UUID `json:"orgId"`
-	InstallationOnly bool       `json:"installationOnly"`
-	Actions          []string   `json:"actions"`
-	WorkspaceID      *uuid.UUID `json:"workspaceId"`
-	ResourceID       *uuid.UUID `json:"resourceId"`
-	EnvironmentID    *uuid.UUID `json:"environmentId"`
-	ActorID          *uuid.UUID `json:"actorId"`
-	ActorType        *string    `json:"actorType"`
-	StartTime        *time.Time `json:"startTime"`
-	EndTime          *time.Time `json:"endTime"`
-	AfterPosition    *int64     `json:"afterPosition"`
-	RowLimit         int32      `json:"rowLimit"`
-}
-
-type CountAuditFacetsRow struct {
-	Key     string `json:"key"`
-	Value   string `json:"value"`
-	Records int64  `json:"records"`
-}
-
-// Counts each facet key's values over the newest row_limit records the filters select.
-func (q *Queries) CountAuditFacets(ctx context.Context, arg CountAuditFacetsParams) ([]CountAuditFacetsRow, error) {
-	rows, err := q.db.Query(ctx, countAuditFacets,
-		arg.OrgID,
-		arg.InstallationOnly,
-		arg.Actions,
-		arg.WorkspaceID,
-		arg.ResourceID,
-		arg.EnvironmentID,
-		arg.ActorID,
-		arg.ActorType,
-		arg.StartTime,
-		arg.EndTime,
-		arg.AfterPosition,
-		arg.RowLimit,
-	)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []CountAuditFacetsRow
-	for rows.Next() {
-		var i CountAuditFacetsRow
-		if err := rows.Scan(&i.Key, &i.Value, &i.Records); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const countAuditRecords = `-- name: CountAuditRecords :one
 SELECT count(*) FROM (
-    SELECT 1 FROM audit_log a
-    WHERE ($1::uuid IS NULL OR a.org_id = $1::uuid)
-    AND (NOT $2::bool OR a.org_id IS NULL)
-    AND (cardinality($3::text[]) = 0 OR a.action = ANY($3::text[]))
-    AND ($4::uuid IS NULL OR a.workspace_id = $4::uuid OR a.workspace_id IS NULL)
-    AND ($5::uuid IS NULL OR a.resource_id = $5::uuid)
-    AND ($6::uuid IS NULL OR a.environment_id = $6::uuid)
-    AND ($7::uuid IS NULL OR a.principal_id = $7::uuid)
-    AND ($8::text IS NULL OR a.principal_type::text = $8::text)
-    AND ($9::timestamptz IS NULL OR a.occurred_at >= $9::timestamptz)
-    AND ($10::timestamptz IS NULL OR a.occurred_at < $10::timestamptz)
-    AND ($11::bigint IS NULL OR a.stream_position > $11::bigint)
-    LIMIT $12
+    SELECT 1 FROM audit_matching(
+    $1::uuid, $2::bool, $3::text[],
+    $4::uuid, $5::uuid, $6::uuid,
+    $7::uuid, $8::text, $9::timestamptz,
+    $10::timestamptz, $11::bigint, $12::bigint
+)
+    LIMIT $13
 ) capped
 `
 
@@ -128,11 +36,12 @@ type CountAuditRecordsParams struct {
 	ActorType        *string    `json:"actorType"`
 	StartTime        *time.Time `json:"startTime"`
 	EndTime          *time.Time `json:"endTime"`
+	BeforeSeq        *int64     `json:"beforeSeq"`
 	AfterPosition    *int64     `json:"afterPosition"`
 	RowLimit         int32      `json:"rowLimit"`
 }
 
-// Counts the records the filters select, at most row_limit of them.
+// Counts the records audit_matching selects, at most row_limit of them.
 func (q *Queries) CountAuditRecords(ctx context.Context, arg CountAuditRecordsParams) (int64, error) {
 	row := q.db.QueryRow(ctx, countAuditRecords,
 		arg.OrgID,
@@ -145,6 +54,7 @@ func (q *Queries) CountAuditRecords(ctx context.Context, arg CountAuditRecordsPa
 		arg.ActorType,
 		arg.StartTime,
 		arg.EndTime,
+		arg.BeforeSeq,
 		arg.AfterPosition,
 		arg.RowLimit,
 	)
@@ -370,20 +280,13 @@ func (q *Queries) ListAuditPrincipals(ctx context.Context, ids []uuid.UUID) ([]A
 
 const listAuditRecords = `-- name: ListAuditRecords :many
 SELECT a.seq, a.stream_position, a.id, a.action, a.outcome, a.outcome_reason, a.repeat_count, a.org_id, a.workspace_id, a.resource_id, a.environment_id, a.target_type, a.target_id, a.target_name, a.principal_type, a.principal_id, a.principal_name, a.principal_email, a.credential_type, a.credential_id, a.credential_name, a.token_owner_type, a.token_owner_id, a.acted_as_operator, a.client_ip, a.user_agent, a.request_id, a.traceparent, a.changes, a.data, a.occurred_at, COALESCE(o.name, CASE WHEN a.target_type = 'organization' THEN a.data->>'name' END, '')::text AS org_name
-FROM audit_log a
+FROM audit_matching(
+    $1::uuid, $2::bool, $3::text[],
+    $4::uuid, $5::uuid, $6::uuid,
+    $7::uuid, $8::text, $9::timestamptz,
+    $10::timestamptz, $11::bigint, $12::bigint
+) a
 LEFT JOIN organizations o ON o.id = a.org_id
-WHERE ($1::uuid IS NULL OR a.org_id = $1::uuid)
-    AND (NOT $2::bool OR a.org_id IS NULL)
-    AND (cardinality($3::text[]) = 0 OR a.action = ANY($3::text[]))
-    AND ($4::uuid IS NULL OR a.workspace_id = $4::uuid OR a.workspace_id IS NULL)
-    AND ($5::uuid IS NULL OR a.resource_id = $5::uuid)
-    AND ($6::uuid IS NULL OR a.environment_id = $6::uuid)
-    AND ($7::uuid IS NULL OR a.principal_id = $7::uuid)
-    AND ($8::text IS NULL OR a.principal_type::text = $8::text)
-    AND ($9::timestamptz IS NULL OR a.occurred_at >= $9::timestamptz)
-    AND ($10::timestamptz IS NULL OR a.occurred_at < $10::timestamptz)
-    AND ($11::bigint IS NULL OR a.stream_position > $11::bigint)
-    AND ($12::bigint IS NULL OR a.seq < $12::bigint)
 ORDER BY a.seq DESC
 LIMIT $13
 `
@@ -399,18 +302,48 @@ type ListAuditRecordsParams struct {
 	ActorType        *string    `json:"actorType"`
 	StartTime        *time.Time `json:"startTime"`
 	EndTime          *time.Time `json:"endTime"`
-	AfterPosition    *int64     `json:"afterPosition"`
 	BeforeSeq        *int64     `json:"beforeSeq"`
+	AfterPosition    *int64     `json:"afterPosition"`
 	RowLimit         int32      `json:"rowLimit"`
 }
 
 type ListAuditRecordsRow struct {
-	AuditLog AuditLog `json:"auditLog"`
-	OrgName  string   `json:"orgName"`
+	Seq             int64          `json:"seq"`
+	StreamPosition  *int64         `json:"streamPosition"`
+	ID              uuid.UUID      `json:"id"`
+	Action          string         `json:"action"`
+	Outcome         AuditOutcome   `json:"outcome"`
+	OutcomeReason   *string        `json:"outcomeReason"`
+	RepeatCount     int32          `json:"repeatCount"`
+	OrgID           *uuid.UUID     `json:"orgId"`
+	WorkspaceID     *uuid.UUID     `json:"workspaceId"`
+	ResourceID      *uuid.UUID     `json:"resourceId"`
+	EnvironmentID   *uuid.UUID     `json:"environmentId"`
+	TargetType      *string        `json:"targetType"`
+	TargetID        *uuid.UUID     `json:"targetId"`
+	TargetName      string         `json:"targetName"`
+	PrincipalType   PrincipalType  `json:"principalType"`
+	PrincipalID     *uuid.UUID     `json:"principalId"`
+	PrincipalName   string         `json:"principalName"`
+	PrincipalEmail  string         `json:"principalEmail"`
+	CredentialType  CredentialType `json:"credentialType"`
+	CredentialID    *uuid.UUID     `json:"credentialId"`
+	CredentialName  string         `json:"credentialName"`
+	TokenOwnerType  *EntityType    `json:"tokenOwnerType"`
+	TokenOwnerID    *uuid.UUID     `json:"tokenOwnerId"`
+	ActedAsOperator bool           `json:"actedAsOperator"`
+	ClientIp        *netip.Addr    `json:"clientIp"`
+	UserAgent       string         `json:"userAgent"`
+	RequestID       *string        `json:"requestId"`
+	Traceparent     *string        `json:"traceparent"`
+	Changes         []byte         `json:"changes"`
+	Data            []byte         `json:"data"`
+	OccurredAt      time.Time      `json:"occurredAt"`
+	OrgName         string         `json:"orgName"`
 }
 
-// The records the filters select, newest first. A record stores the organization of its subject, so
-// the organization's name comes from it, or from the name a record about a deleted one holds.
+// The records audit_matching selects, newest first. The organization's name comes from the organization,
+// or from the name a record about a deleted organization holds.
 func (q *Queries) ListAuditRecords(ctx context.Context, arg ListAuditRecordsParams) ([]ListAuditRecordsRow, error) {
 	rows, err := q.db.Query(ctx, listAuditRecords,
 		arg.OrgID,
@@ -423,8 +356,8 @@ func (q *Queries) ListAuditRecords(ctx context.Context, arg ListAuditRecordsPara
 		arg.ActorType,
 		arg.StartTime,
 		arg.EndTime,
-		arg.AfterPosition,
 		arg.BeforeSeq,
+		arg.AfterPosition,
 		arg.RowLimit,
 	)
 	if err != nil {
@@ -434,71 +367,6 @@ func (q *Queries) ListAuditRecords(ctx context.Context, arg ListAuditRecordsPara
 	var items []ListAuditRecordsRow
 	for rows.Next() {
 		var i ListAuditRecordsRow
-		if err := rows.Scan(
-			&i.AuditLog.Seq,
-			&i.AuditLog.StreamPosition,
-			&i.AuditLog.ID,
-			&i.AuditLog.Action,
-			&i.AuditLog.Outcome,
-			&i.AuditLog.OutcomeReason,
-			&i.AuditLog.RepeatCount,
-			&i.AuditLog.OrgID,
-			&i.AuditLog.WorkspaceID,
-			&i.AuditLog.ResourceID,
-			&i.AuditLog.EnvironmentID,
-			&i.AuditLog.TargetType,
-			&i.AuditLog.TargetID,
-			&i.AuditLog.TargetName,
-			&i.AuditLog.PrincipalType,
-			&i.AuditLog.PrincipalID,
-			&i.AuditLog.PrincipalName,
-			&i.AuditLog.PrincipalEmail,
-			&i.AuditLog.CredentialType,
-			&i.AuditLog.CredentialID,
-			&i.AuditLog.CredentialName,
-			&i.AuditLog.TokenOwnerType,
-			&i.AuditLog.TokenOwnerID,
-			&i.AuditLog.ActedAsOperator,
-			&i.AuditLog.ClientIp,
-			&i.AuditLog.UserAgent,
-			&i.AuditLog.RequestID,
-			&i.AuditLog.Traceparent,
-			&i.AuditLog.Changes,
-			&i.AuditLog.Data,
-			&i.AuditLog.OccurredAt,
-			&i.OrgName,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listClusterAuditRecords = `-- name: ListClusterAuditRecords :many
-SELECT seq, stream_position, id, action, outcome, outcome_reason, repeat_count, org_id, workspace_id, resource_id, environment_id, target_type, target_id, target_name, principal_type, principal_id, principal_name, principal_email, credential_type, credential_id, credential_name, token_owner_type, token_owner_id, acted_as_operator, client_ip, user_agent, request_id, traceparent, changes, data, occurred_at FROM audit_log
-WHERE target_type = 'cluster' AND target_id = $1
-ORDER BY seq DESC
-LIMIT $2
-`
-
-type ListClusterAuditRecordsParams struct {
-	ClusterID *uuid.UUID `json:"clusterId"`
-	RowLimit  int32      `json:"rowLimit"`
-}
-
-func (q *Queries) ListClusterAuditRecords(ctx context.Context, arg ListClusterAuditRecordsParams) ([]AuditLog, error) {
-	rows, err := q.db.Query(ctx, listClusterAuditRecords, arg.ClusterID, arg.RowLimit)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []AuditLog
-	for rows.Next() {
-		var i AuditLog
 		if err := rows.Scan(
 			&i.Seq,
 			&i.StreamPosition,
@@ -531,6 +399,108 @@ func (q *Queries) ListClusterAuditRecords(ctx context.Context, arg ListClusterAu
 			&i.Changes,
 			&i.Data,
 			&i.OccurredAt,
+			&i.OrgName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listClusterAuditRecords = `-- name: ListClusterAuditRecords :many
+SELECT seq, stream_position, id, action, outcome, outcome_reason, repeat_count, org_id, workspace_id, resource_id, environment_id, target_type, target_id, target_name, principal_type, principal_id, principal_name, principal_email, credential_type, credential_id, credential_name, token_owner_type, token_owner_id, acted_as_operator, client_ip, user_agent, request_id, traceparent, changes, data, occurred_at, ''::text AS org_name FROM audit_log
+WHERE target_type = 'cluster' AND target_id = $1
+ORDER BY seq DESC
+LIMIT $2
+`
+
+type ListClusterAuditRecordsParams struct {
+	ClusterID *uuid.UUID `json:"clusterId"`
+	RowLimit  int32      `json:"rowLimit"`
+}
+
+type ListClusterAuditRecordsRow struct {
+	Seq             int64          `json:"seq"`
+	StreamPosition  *int64         `json:"streamPosition"`
+	ID              uuid.UUID      `json:"id"`
+	Action          string         `json:"action"`
+	Outcome         AuditOutcome   `json:"outcome"`
+	OutcomeReason   *string        `json:"outcomeReason"`
+	RepeatCount     int32          `json:"repeatCount"`
+	OrgID           *uuid.UUID     `json:"orgId"`
+	WorkspaceID     *uuid.UUID     `json:"workspaceId"`
+	ResourceID      *uuid.UUID     `json:"resourceId"`
+	EnvironmentID   *uuid.UUID     `json:"environmentId"`
+	TargetType      *string        `json:"targetType"`
+	TargetID        *uuid.UUID     `json:"targetId"`
+	TargetName      string         `json:"targetName"`
+	PrincipalType   PrincipalType  `json:"principalType"`
+	PrincipalID     *uuid.UUID     `json:"principalId"`
+	PrincipalName   string         `json:"principalName"`
+	PrincipalEmail  string         `json:"principalEmail"`
+	CredentialType  CredentialType `json:"credentialType"`
+	CredentialID    *uuid.UUID     `json:"credentialId"`
+	CredentialName  string         `json:"credentialName"`
+	TokenOwnerType  *EntityType    `json:"tokenOwnerType"`
+	TokenOwnerID    *uuid.UUID     `json:"tokenOwnerId"`
+	ActedAsOperator bool           `json:"actedAsOperator"`
+	ClientIp        *netip.Addr    `json:"clientIp"`
+	UserAgent       string         `json:"userAgent"`
+	RequestID       *string        `json:"requestId"`
+	Traceparent     *string        `json:"traceparent"`
+	Changes         []byte         `json:"changes"`
+	Data            []byte         `json:"data"`
+	OccurredAt      time.Time      `json:"occurredAt"`
+	OrgName         string         `json:"orgName"`
+}
+
+// A cluster's records belong to no organization, so org_name is empty.
+func (q *Queries) ListClusterAuditRecords(ctx context.Context, arg ListClusterAuditRecordsParams) ([]ListClusterAuditRecordsRow, error) {
+	rows, err := q.db.Query(ctx, listClusterAuditRecords, arg.ClusterID, arg.RowLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListClusterAuditRecordsRow
+	for rows.Next() {
+		var i ListClusterAuditRecordsRow
+		if err := rows.Scan(
+			&i.Seq,
+			&i.StreamPosition,
+			&i.ID,
+			&i.Action,
+			&i.Outcome,
+			&i.OutcomeReason,
+			&i.RepeatCount,
+			&i.OrgID,
+			&i.WorkspaceID,
+			&i.ResourceID,
+			&i.EnvironmentID,
+			&i.TargetType,
+			&i.TargetID,
+			&i.TargetName,
+			&i.PrincipalType,
+			&i.PrincipalID,
+			&i.PrincipalName,
+			&i.PrincipalEmail,
+			&i.CredentialType,
+			&i.CredentialID,
+			&i.CredentialName,
+			&i.TokenOwnerType,
+			&i.TokenOwnerID,
+			&i.ActedAsOperator,
+			&i.ClientIp,
+			&i.UserAgent,
+			&i.RequestID,
+			&i.Traceparent,
+			&i.Changes,
+			&i.Data,
+			&i.OccurredAt,
+			&i.OrgName,
 		); err != nil {
 			return nil, err
 		}
@@ -558,21 +528,15 @@ func (q *Queries) LockDeniedAuditKey(ctx context.Context, arg LockDeniedAuditKey
 
 const streamAuditRecords = `-- name: StreamAuditRecords :many
 SELECT a.seq, a.stream_position, a.id, a.action, a.outcome, a.outcome_reason, a.repeat_count, a.org_id, a.workspace_id, a.resource_id, a.environment_id, a.target_type, a.target_id, a.target_name, a.principal_type, a.principal_id, a.principal_name, a.principal_email, a.credential_type, a.credential_id, a.credential_name, a.token_owner_type, a.token_owner_id, a.acted_as_operator, a.client_ip, a.user_agent, a.request_id, a.traceparent, a.changes, a.data, a.occurred_at, COALESCE(o.name, CASE WHEN a.target_type = 'organization' THEN a.data->>'name' END, '')::text AS org_name
-FROM audit_log a
+FROM audit_matching(
+    $1::uuid, $2::bool, $3::text[],
+    $4::uuid, $5::uuid, $6::uuid,
+    $7::uuid, $8::text, $9::timestamptz,
+    $10::timestamptz, $11::bigint, $12::bigint
+) a
 LEFT JOIN organizations o ON o.id = a.org_id
-WHERE ($1::uuid IS NULL OR a.org_id = $1::uuid)
-    AND (NOT $2::bool OR a.org_id IS NULL)
-    AND (cardinality($3::text[]) = 0 OR a.action = ANY($3::text[]))
-    AND ($4::uuid IS NULL OR a.workspace_id = $4::uuid OR a.workspace_id IS NULL)
-    AND ($5::uuid IS NULL OR a.resource_id = $5::uuid)
-    AND ($6::uuid IS NULL OR a.environment_id = $6::uuid)
-    AND ($7::uuid IS NULL OR a.principal_id = $7::uuid)
-    AND ($8::text IS NULL OR a.principal_type::text = $8::text)
-    AND ($9::timestamptz IS NULL OR a.occurred_at >= $9::timestamptz)
-    AND ($10::timestamptz IS NULL OR a.occurred_at < $10::timestamptz)
-    AND ($11::bigint IS NULL OR a.stream_position > $11::bigint)
 ORDER BY a.stream_position
-LIMIT $12
+LIMIT $13
 `
 
 type StreamAuditRecordsParams struct {
@@ -586,16 +550,47 @@ type StreamAuditRecordsParams struct {
 	ActorType        *string    `json:"actorType"`
 	StartTime        *time.Time `json:"startTime"`
 	EndTime          *time.Time `json:"endTime"`
+	BeforeSeq        *int64     `json:"beforeSeq"`
 	AfterPosition    *int64     `json:"afterPosition"`
 	RowLimit         int32      `json:"rowLimit"`
 }
 
 type StreamAuditRecordsRow struct {
-	AuditLog AuditLog `json:"auditLog"`
-	OrgName  string   `json:"orgName"`
+	Seq             int64          `json:"seq"`
+	StreamPosition  *int64         `json:"streamPosition"`
+	ID              uuid.UUID      `json:"id"`
+	Action          string         `json:"action"`
+	Outcome         AuditOutcome   `json:"outcome"`
+	OutcomeReason   *string        `json:"outcomeReason"`
+	RepeatCount     int32          `json:"repeatCount"`
+	OrgID           *uuid.UUID     `json:"orgId"`
+	WorkspaceID     *uuid.UUID     `json:"workspaceId"`
+	ResourceID      *uuid.UUID     `json:"resourceId"`
+	EnvironmentID   *uuid.UUID     `json:"environmentId"`
+	TargetType      *string        `json:"targetType"`
+	TargetID        *uuid.UUID     `json:"targetId"`
+	TargetName      string         `json:"targetName"`
+	PrincipalType   PrincipalType  `json:"principalType"`
+	PrincipalID     *uuid.UUID     `json:"principalId"`
+	PrincipalName   string         `json:"principalName"`
+	PrincipalEmail  string         `json:"principalEmail"`
+	CredentialType  CredentialType `json:"credentialType"`
+	CredentialID    *uuid.UUID     `json:"credentialId"`
+	CredentialName  string         `json:"credentialName"`
+	TokenOwnerType  *EntityType    `json:"tokenOwnerType"`
+	TokenOwnerID    *uuid.UUID     `json:"tokenOwnerId"`
+	ActedAsOperator bool           `json:"actedAsOperator"`
+	ClientIp        *netip.Addr    `json:"clientIp"`
+	UserAgent       string         `json:"userAgent"`
+	RequestID       *string        `json:"requestId"`
+	Traceparent     *string        `json:"traceparent"`
+	Changes         []byte         `json:"changes"`
+	Data            []byte         `json:"data"`
+	OccurredAt      time.Time      `json:"occurredAt"`
+	OrgName         string         `json:"orgName"`
 }
 
-// The published records after after_position that the filters select, in stream order.
+// The records audit_matching selects, in stream order.
 func (q *Queries) StreamAuditRecords(ctx context.Context, arg StreamAuditRecordsParams) ([]StreamAuditRecordsRow, error) {
 	rows, err := q.db.Query(ctx, streamAuditRecords,
 		arg.OrgID,
@@ -608,6 +603,7 @@ func (q *Queries) StreamAuditRecords(ctx context.Context, arg StreamAuditRecords
 		arg.ActorType,
 		arg.StartTime,
 		arg.EndTime,
+		arg.BeforeSeq,
 		arg.AfterPosition,
 		arg.RowLimit,
 	)
@@ -619,37 +615,37 @@ func (q *Queries) StreamAuditRecords(ctx context.Context, arg StreamAuditRecords
 	for rows.Next() {
 		var i StreamAuditRecordsRow
 		if err := rows.Scan(
-			&i.AuditLog.Seq,
-			&i.AuditLog.StreamPosition,
-			&i.AuditLog.ID,
-			&i.AuditLog.Action,
-			&i.AuditLog.Outcome,
-			&i.AuditLog.OutcomeReason,
-			&i.AuditLog.RepeatCount,
-			&i.AuditLog.OrgID,
-			&i.AuditLog.WorkspaceID,
-			&i.AuditLog.ResourceID,
-			&i.AuditLog.EnvironmentID,
-			&i.AuditLog.TargetType,
-			&i.AuditLog.TargetID,
-			&i.AuditLog.TargetName,
-			&i.AuditLog.PrincipalType,
-			&i.AuditLog.PrincipalID,
-			&i.AuditLog.PrincipalName,
-			&i.AuditLog.PrincipalEmail,
-			&i.AuditLog.CredentialType,
-			&i.AuditLog.CredentialID,
-			&i.AuditLog.CredentialName,
-			&i.AuditLog.TokenOwnerType,
-			&i.AuditLog.TokenOwnerID,
-			&i.AuditLog.ActedAsOperator,
-			&i.AuditLog.ClientIp,
-			&i.AuditLog.UserAgent,
-			&i.AuditLog.RequestID,
-			&i.AuditLog.Traceparent,
-			&i.AuditLog.Changes,
-			&i.AuditLog.Data,
-			&i.AuditLog.OccurredAt,
+			&i.Seq,
+			&i.StreamPosition,
+			&i.ID,
+			&i.Action,
+			&i.Outcome,
+			&i.OutcomeReason,
+			&i.RepeatCount,
+			&i.OrgID,
+			&i.WorkspaceID,
+			&i.ResourceID,
+			&i.EnvironmentID,
+			&i.TargetType,
+			&i.TargetID,
+			&i.TargetName,
+			&i.PrincipalType,
+			&i.PrincipalID,
+			&i.PrincipalName,
+			&i.PrincipalEmail,
+			&i.CredentialType,
+			&i.CredentialID,
+			&i.CredentialName,
+			&i.TokenOwnerType,
+			&i.TokenOwnerID,
+			&i.ActedAsOperator,
+			&i.ClientIp,
+			&i.UserAgent,
+			&i.RequestID,
+			&i.Traceparent,
+			&i.Changes,
+			&i.Data,
+			&i.OccurredAt,
 			&i.OrgName,
 		); err != nil {
 			return nil, err

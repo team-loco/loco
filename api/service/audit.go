@@ -80,13 +80,6 @@ func (s *AuditServer) ListAudit(
 		TotalCount:   total,
 		StreamCursor: eventPosition(position).encode(),
 	}
-	if req.GetIncludeFacets() {
-		faceted := query
-		faceted.BeforeSeq, faceted.Limit = 0, totalCountCap+1
-		if response.Facets, err = s.facets(ctx, faceted); err != nil {
-			return nil, err
-		}
-	}
 	if len(response.GetRecords()) > int(pageSize) {
 		response.Records = response.GetRecords()[:pageSize]
 		last := response.GetRecords()[len(response.GetRecords())-1]
@@ -240,22 +233,6 @@ func auditNarrowed(req *auditv1.ListAuditRequest) bool {
 		return true
 	}
 	return req.GetEnvironmentId() != ""
-}
-
-func (s *AuditServer) facets(ctx context.Context, query audit.Query) ([]*auditv1.AuditFacet, error) {
-	rows, err := audit.Facets(ctx, s.queries, query)
-	if err != nil {
-		return nil, fmt.Errorf("count audit facets: %w", err)
-	}
-	var out []*auditv1.AuditFacet
-	for _, row := range rows {
-		if len(out) == 0 || out[len(out)-1].GetKey() != row.Key {
-			out = append(out, &auditv1.AuditFacet{Key: row.Key})
-		}
-		facet := out[len(out)-1]
-		facet.Values = append(facet.Values, &auditv1.AuditFacetValue{Value: row.Value, Count: cappedCount(row.Count)})
-	}
-	return out, nil
 }
 
 func validateAuditTimeRange(req *auditv1.ListAuditRequest) error {

@@ -299,7 +299,6 @@ VALUES('workspace.created','{org}','{shared}','system','none',jsonb_build_object
     expect(rows).to_have_count(2)
     page.get_by_role("button", name="Actor", exact=True).click()
     expect(page.get_by_role("option", name="Loco System", exact=True)).to_be_visible()
-    expect(page.get_by_role("option", name="Cluster agent", exact=True)).to_be_visible()
     with expect_rpc(
         page,
         "ListAudit",

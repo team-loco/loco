@@ -108,6 +108,8 @@ message AuditRecord {
 }
 
 message ListAuditRequest {
+  reserved 10, 13;
+  reserved "query", "include_facets";
   // Empty lists every organization's records and the installation's, which needs installation admin.
   string org_id = 1 [
     (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE,
@@ -139,10 +141,8 @@ message ListAuditRequest {
   google.protobuf.Timestamp end_time = 9;
   // Sets total_count in the response.
   bool include_total_count = 11;
-  // Only records of these actions; empty matches every action. Facets count within these actions.
+  // Only records of these actions; empty matches every action.
   repeated string actions = 12 [(buf.validate.field).repeated.max_items = 100];
-  // Sets facets in the response.
-  bool include_facets = 13;
   // Only published records after this StreamAudit cursor, for counting new arrivals.
   string after_cursor = 14 [(buf.validate.field).string.max_len = 64];
   // Only records this principal (a user or an API token) acted in.
@@ -152,22 +152,21 @@ message ListAuditRequest {
   ];
   // Only records of principals of this type: user, api_token or system. Loco itself is the
   // system principal, which has no ID.
-  string actor_type = 16 [(buf.validate.field).string.max_len = 32];
-}
-
-// AuditFacet counts the records per value of one key.
-message AuditFacet {
-  // type, outcome, actor or resource.
-  string key = 1;
-  repeated AuditFacetValue values = 2;
-}
-
-message AuditFacetValue {
-  string value = 1;
-  int32 count = 2;
+  string actor_type = 16 [
+    (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE,
+    (buf.validate.field).string = {
+      in: [
+        "user",
+        "api_token",
+        "system"
+      ]
+    }
+  ];
 }
 
 message ListAuditResponse {
+  reserved 4;
+  reserved "facets";
   // Newest first.
   repeated AuditRecord records = 1;
   // Empty on the last page.
@@ -175,9 +174,6 @@ message ListAuditResponse {
   // The records the filters match, ignoring page_token; set when include_total_count is.
   // Exact up to 10,000; 10,001 means more than 10,000.
   int32 total_count = 3;
-  // Set when include_facets is: counts per value of each facet key over the newest 10,001 records
-  // the scope, time range and actions match, ignoring page_token.
-  repeated AuditFacet facets = 4;
   // Publication boundary captured before reading history. Resume StreamAudit or count arrivals
   // with after_cursor from here.
   string stream_cursor = 5;
@@ -185,6 +181,8 @@ message ListAuditResponse {
 
 // StreamAuditRequest takes ListAuditRequest's scope, time range, actions and actor, and its authorization.
 message StreamAuditRequest {
+  reserved 9;
+  reserved "query";
   string cursor = 1 [(buf.validate.field).string.max_len = 64];
   string org_id = 2 [
     (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE,
@@ -210,7 +208,16 @@ message StreamAuditRequest {
     (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE,
     (buf.validate.field).string.uuid = true
   ];
-  string actor_type = 12 [(buf.validate.field).string.max_len = 32];
+  string actor_type = 12 [
+    (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE,
+    (buf.validate.field).string = {
+      in: [
+        "user",
+        "api_token",
+        "system"
+      ]
+    }
+  ];
 }
 
 message StreamAuditResponse {

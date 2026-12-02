@@ -69,7 +69,9 @@ export const AUDIT_FILTER_FIXES = new Map<
 	string,
 	{
 		label: string;
-		params: Partial<Record<"range" | "from" | "to" | "size" | "before" | "res" | "env" | "org" | "installation", null>>;
+		params: Partial<
+			Record<"range" | "from" | "to" | "size" | "before" | "res" | "env" | "org" | "installation" | "actor", null>
+		>;
 	}
 >([
 	["start_time", { label: "Reset time range", params: { range: null, from: null, to: null } }],
@@ -78,6 +80,7 @@ export const AUDIT_FILTER_FIXES = new Map<
 	["page_token", { label: "Show newest events", params: { before: null } }],
 	["org_id", { label: "Clear organization filter", params: { org: null } }],
 	["installation_only", { label: "Clear installation filter", params: { installation: null } }],
+	["actor_id", { label: "Clear actor filter", params: { actor: null } }],
 	["resource_id", { label: "Clear resource filter", params: { res: null } }],
 	["environment_id", { label: "Clear environment filter", params: { env: null } }],
 ]);

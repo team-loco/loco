@@ -30,97 +30,48 @@ type Query struct {
 	Limit   int32
 }
 
-// Entry is a stored audit record and the name of its organization.
-type Entry struct {
-	genDb.AuditLog
-	// OrgName is the organization's name, or the name a record about a deleted organization holds.
-	OrgName string
-}
-
-// Facet is the records per value of one key.
-type Facet struct {
-	Key, Value string
-	Count      int64
-}
+// Entry is a stored audit record and the name of its organization: the organization's name, or the
+// name a record about a deleted organization holds.
+type Entry = genDb.ListAuditRecordsRow
 
 // List reads the records q selects, newest first, or in stream order.
 func List(ctx context.Context, queries genDb.Querier, q Query) ([]Entry, error) {
-	if q.Stream {
-		rows, err := queries.StreamAuditRecords(ctx, genDb.StreamAuditRecordsParams{
-			OrgID: q.orgID(), InstallationOnly: q.InstallationOnly, Actions: q.actions(),
-			WorkspaceID: q.WorkspaceID, ResourceID: q.ResourceID, EnvironmentID: q.EnvironmentID,
-			ActorID: q.ActorID, ActorType: q.actorType(), StartTime: q.Start, EndTime: q.End,
-			AfterPosition: q.AfterPosition, RowLimit: q.Limit,
-		})
-		entries := make([]Entry, len(rows))
-		for i, row := range rows {
-			entries[i] = Entry{AuditLog: row.AuditLog, OrgName: row.OrgName}
-		}
-		return entries, err
+	params := q.params()
+	if !q.Stream {
+		return queries.ListAuditRecords(ctx, params)
 	}
-	rows, err := queries.ListAuditRecords(ctx, genDb.ListAuditRecordsParams{
-		OrgID: q.orgID(), InstallationOnly: q.InstallationOnly, Actions: q.actions(),
-		WorkspaceID: q.WorkspaceID, ResourceID: q.ResourceID, EnvironmentID: q.EnvironmentID,
-		ActorID: q.ActorID, ActorType: q.actorType(), StartTime: q.Start, EndTime: q.End,
-		AfterPosition: q.AfterPosition, BeforeSeq: q.beforeSeq(), RowLimit: q.Limit,
-	})
+	rows, err := queries.StreamAuditRecords(ctx, genDb.StreamAuditRecordsParams(params))
 	entries := make([]Entry, len(rows))
 	for i, row := range rows {
-		entries[i] = Entry{AuditLog: row.AuditLog, OrgName: row.OrgName}
+		entries[i] = Entry(row)
 	}
 	return entries, err
 }
 
 // Count counts the records q selects, at most q.Limit of them.
 func Count(ctx context.Context, queries genDb.Querier, q Query) (int64, error) {
-	return queries.CountAuditRecords(ctx, genDb.CountAuditRecordsParams{
-		OrgID: q.orgID(), InstallationOnly: q.InstallationOnly, Actions: q.actions(),
-		WorkspaceID: q.WorkspaceID, ResourceID: q.ResourceID, EnvironmentID: q.EnvironmentID,
-		ActorID: q.ActorID, ActorType: q.actorType(), StartTime: q.Start, EndTime: q.End,
-		AfterPosition: q.AfterPosition, RowLimit: q.Limit,
-	})
+	return queries.CountAuditRecords(ctx, genDb.CountAuditRecordsParams(q.params()))
 }
 
-// Facets counts each facet key's values over the newest q.Limit records q selects.
-func Facets(ctx context.Context, queries genDb.Querier, q Query) ([]Facet, error) {
-	rows, err := queries.CountAuditFacets(ctx, genDb.CountAuditFacetsParams{
-		OrgID: q.orgID(), InstallationOnly: q.InstallationOnly, Actions: q.actions(),
-		WorkspaceID: q.WorkspaceID, ResourceID: q.ResourceID, EnvironmentID: q.EnvironmentID,
-		ActorID: q.ActorID, ActorType: q.actorType(), StartTime: q.Start, EndTime: q.End,
-		AfterPosition: q.AfterPosition, RowLimit: q.Limit,
-	})
-	facets := make([]Facet, len(rows))
-	for i, row := range rows {
-		facets[i] = Facet{Key: row.Key, Value: row.Value, Count: row.Records}
+// params are the arguments the audit queries share; each query converts them to its own parameter type.
+func (q Query) params() genDb.ListAuditRecordsParams {
+	params := genDb.ListAuditRecordsParams{
+		InstallationOnly: q.InstallationOnly, Actions: q.Actions, WorkspaceID: q.WorkspaceID,
+		ResourceID: q.ResourceID, EnvironmentID: q.EnvironmentID, ActorID: q.ActorID, StartTime: q.Start,
+		EndTime: q.End, AfterPosition: q.AfterPosition, RowLimit: q.Limit,
 	}
-	return facets, err
-}
-
-func (q Query) orgID() *uuid.UUID {
-	if q.OrgID == uuid.Nil {
-		return nil
+	if q.OrgID != uuid.Nil {
+		params.OrgID = &q.OrgID
 	}
-	return &q.OrgID
-}
-
-// actions is never nil: the query reads a null array as matching nothing.
-func (q Query) actions() []string {
-	if q.Actions == nil {
-		return []string{}
+	if q.ActorType != "" {
+		params.ActorType = &q.ActorType
 	}
-	return q.Actions
-}
-
-func (q Query) actorType() *string {
-	if q.ActorType == "" {
-		return nil
+	if q.BeforeSeq > 0 {
+		params.BeforeSeq = &q.BeforeSeq
 	}
-	return &q.ActorType
-}
-
-func (q Query) beforeSeq() *int64 {
-	if q.BeforeSeq <= 0 {
-		return nil
+	if params.Actions == nil {
+		// The filter reads a null array as matching nothing.
+		params.Actions = []string{}
 	}
-	return &q.BeforeSeq
+	return params
 }
