@@ -198,8 +198,7 @@ func TestDeployAfterARestartKeepsTheRestartTime(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	storedRestart, err := time.Parse(time.RFC3339Nano, stored.AppSpec.RestartedAt)
-	if err != nil || !storedRestart.Equal(*restarted.RestartedAt) {
+	if stored.AppSpec.RestartedAt != restarted.RestartedAt.UTC().Format(time.RFC3339Nano) {
 		t.Fatalf("stored restart time = %q, want %v", stored.AppSpec.RestartedAt, restarted.RestartedAt)
 	}
 	server := NewAgentServer(f.pool, f.queries, nil, nil, newTestKeyProvider(t, "k1"), testHeartbeatInterval,
@@ -215,5 +214,44 @@ func TestDeployAfterARestartKeepsTheRestartTime(t *testing.T) {
 	if payload.AppSpec.RestartedAt != stored.AppSpec.RestartedAt {
 		t.Fatalf("sent restart time = %q, stored %q", payload.AppSpec.RestartedAt, stored.AppSpec.RestartedAt)
 	}
-	t.Logf("restart -> deploy -> sync: stored=%q sent=%q", stored.AppSpec.RestartedAt, payload.AppSpec.RestartedAt)
+}
+
+func TestCancelAndConfigRewriteKeepTheStoredRestartTime(t *testing.T) {
+	t.Parallel()
+	f := newDeployFixture(t)
+	first, err := createTestDeployment(t, f, sameRegionSpec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.finishRollouts(t)
+	if err = restartResource(t, f, f.envID, "", genDb.ScopeWrite); err != nil {
+		t.Fatal(err)
+	}
+	restarted := f.placement(t, f.clusterID)
+	want := restarted.RestartedAt.UTC().Format(time.RFC3339Nano)
+	assertStored := func() {
+		t.Helper()
+		payload, decodeErr := decodePlacement(f.placement(t, f.clusterID))
+		if decodeErr != nil {
+			t.Fatal(decodeErr)
+		}
+		if payload.AppSpec.RestartedAt != want {
+			t.Fatalf("stored restart time = %q, want %q", payload.AppSpec.RestartedAt, want)
+		}
+	}
+	second, err := deployService(t, f, imageService())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = f.cancelDeployment(t, second.GetDeploymentId()); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.placement(t, f.clusterID); got.DeploymentID.String() != first.GetDeploymentId() {
+		t.Fatalf("cancel restored %v", got.DeploymentID)
+	}
+	assertStored()
+	if err = newDomainClient(t, f).add(testDomain); err != nil {
+		t.Fatal(err)
+	}
+	assertStored()
 }

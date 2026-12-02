@@ -8,6 +8,7 @@ import (
 	"log/slog"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	genDb "github.com/team-loco/loco/api/gen/db"
 	locoControllerV1 "github.com/team-loco/loco/k8sapi/v1alpha1"
 )
@@ -34,6 +35,15 @@ func placeApplication(
 	}
 	if notifyErr := notifyRemovedPlacements(ctx, qtx, params.ResourceID, removed); notifyErr != nil {
 		return notifyErr
+	}
+	previous, readErr := qtx.GetResourceEnvironmentPlacement(ctx, genDb.GetResourceEnvironmentPlacementParams{
+		ResourceID: params.ResourceID, EnvironmentID: params.EnvironmentID, ClusterID: params.ClusterID,
+	})
+	if readErr != nil && !errors.Is(readErr, pgx.ErrNoRows) {
+		return fmt.Errorf("read placement restart time: %w", readErr)
+	}
+	if previous.RestartedAt != nil {
+		params.RestartTime = placementRestartTime(*previous.RestartedAt)
 	}
 	placement, err := qtx.UpsertPlacement(ctx, params)
 	if err != nil {

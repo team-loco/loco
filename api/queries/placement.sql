@@ -6,7 +6,7 @@ SET region = EXCLUDED.region,
     deployment_id = EXCLUDED.deployment_id,
     desired_spec = CASE WHEN placements.restarted_at IS NULL THEN EXCLUDED.desired_spec
         ELSE jsonb_set(EXCLUDED.desired_spec, '{app_spec,restartedAt}',
-            to_jsonb(to_char(placements.restarted_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'))) END,
+            to_jsonb(sqlc.arg(restart_time)::text)) END,
     secret_env = EXCLUDED.secret_env,
     desired_deleted = false,
     desired_revision = placements.desired_revision + 1,
@@ -267,7 +267,7 @@ WITH restarted AS (
     SET desired_revision = desired_revision + 1,
         restarted_at = NOW(),
         desired_spec = jsonb_set(desired_spec, '{app_spec,restartedAt}',
-            to_jsonb(to_char(NOW() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'))),
+            to_jsonb(sqlc.arg(restart_time)::text)),
         applied_error = NULL,
         retry_after = NULL,
         apply_attempts = 0,
@@ -299,3 +299,6 @@ SELECT d.traceparent
 FROM placements p
 JOIN deployments d ON d.id = p.deployment_id
 WHERE p.id = $1;
+
+-- name: GetRestartTime :one
+SELECT NOW()::timestamptz AS restarted_at;
