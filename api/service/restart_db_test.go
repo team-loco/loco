@@ -110,10 +110,15 @@ func TestRestartResourcePreservesSpecsAndTargetsOnlyTheRequestedPlacements(t *te
 					}
 					afterPayload.AppSpec.RestartedAt = beforePayload.AppSpec.RestartedAt
 				}
-				if after.DesiredRevision != wantRevision || *after.DeploymentID != *before.DeploymentID ||
-					!reflect.DeepEqual(afterPayload, beforePayload) {
-					t.Fatalf("placement %s changed spec/deployment or has revision %d, want %d",
-						before.ID, after.DesiredRevision, wantRevision)
+				if after.DesiredRevision != wantRevision {
+					t.Fatalf("placement revision = %d, want %d", after.DesiredRevision, wantRevision)
+				}
+				if *after.DeploymentID != *before.DeploymentID {
+					t.Fatalf("restart changed deployment from %v to %v", before.DeploymentID, after.DeploymentID)
+				}
+				if !reflect.DeepEqual(afterPayload, beforePayload) {
+					t.Fatalf("restart changed application beyond its restart time: before=%v after=%v",
+						beforePayload, afterPayload)
 				}
 				if (after.RestartedAt != nil) != restarted {
 					t.Fatalf("placement %s restarted at %v, restarted = %v", before.ID, after.RestartedAt, restarted)
