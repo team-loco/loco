@@ -154,6 +154,7 @@ test("concurrent spans remain individually clickable and resource time is not do
 		.element()
 		.focus();
 	await expect.element(page.getByRole("tooltip")).toMatchTextContent("lookup");
+	expect(document.activeElement?.getAttribute("aria-describedby")).toBe(page.getByRole("tooltip").element().id);
 	(document.activeElement as HTMLElement).blur();
 	await expect.element(page.getByRole("tooltip")).not.toBeInTheDocument();
 	await flame()

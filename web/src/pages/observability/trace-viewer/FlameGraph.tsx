@@ -1,6 +1,6 @@
 import { TimeAxis } from "./TimeAxis";
 import type { SetTraceZoom } from "./useTraceZoom";
-import { useMemo, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import type { TraceSpan } from "@gen/loco/observability/v1/observability_pb";
 
@@ -47,6 +47,7 @@ export function FlameGraph({
 	// The tooltip keeps its last bar while closed, so it fades out in place.
 	const [anchor, setAnchor] = useState<HTMLElement | null>(null);
 	const [open, setOpen] = useState(false);
+	const tipId = useId();
 	const tipBlock = anchor === null ? undefined : blocks.find((b) => b.span.spanId === anchor.dataset["spanId"]);
 	const tipEntries: SpanTipEntry[] =
 		tipBlock === undefined
@@ -105,6 +106,7 @@ export function FlameGraph({
 							key={b.span.spanId}
 							data-span-id={b.span.spanId}
 							data-linked={linkedSpan === b.span.spanId || undefined}
+							aria-describedby={open && b === tipBlock ? tipId : undefined}
 							onFocus={() => {
 								onHoverSpan(b.span.spanId);
 							}}
@@ -145,7 +147,15 @@ export function FlameGraph({
 						</button>
 					);
 				})}
-				<AnchoredSpanTip open={open && tipBlock !== undefined} anchor={anchor} entries={tipEntries} />
+				<AnchoredSpanTip
+					id={tipId}
+					open={open && tipBlock !== undefined}
+					onClose={() => {
+						setOpen(false);
+					}}
+					anchor={anchor}
+					entries={tipEntries}
+				/>
 			</div>
 		</section>
 	);

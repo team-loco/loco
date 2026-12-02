@@ -1,5 +1,11 @@
 import type { ReactElement, ReactNode } from "react";
-import { Tooltip, TooltipContent, TooltipTrigger, createTooltipHandle } from "@/components/design/Tooltip";
+import {
+	AnchoredTooltipContent,
+	Tooltip,
+	TooltipContent,
+	TooltipTrigger,
+	createTooltipHandle,
+} from "@/components/design/Tooltip";
 
 export interface SpanTipEntry {
 	title: string;
@@ -60,19 +66,28 @@ export function SpanTip() {
 
 /** One tooltip for a container of many elements: the caller opens it for the hovered or focused element. */
 export function AnchoredSpanTip({
+	id,
 	open,
+	onClose,
 	anchor,
 	entries,
 }: {
+	id: string;
 	open: boolean;
+	onClose: () => void;
 	anchor: HTMLElement | null;
 	entries: SpanTipEntry[];
 }) {
 	return (
-		<Tooltip open={open}>
-			<TooltipContent role="tooltip" anchor={anchor} className={tipClass}>
+		<Tooltip
+			open={open}
+			onOpenChange={(next) => {
+				if (!next) onClose();
+			}}
+		>
+			<AnchoredTooltipContent id={id} role="tooltip" anchor={anchor} className={tipClass}>
 				<SpanTipEntries entries={entries} />
-			</TooltipContent>
+			</AnchoredTooltipContent>
 		</Tooltip>
 	);
 }
