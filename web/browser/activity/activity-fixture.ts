@@ -69,7 +69,16 @@ export function eventsApi() {
 							(regions.length === 0 || regions.includes(event.region)),
 					),
 					totalCount: 5,
-					facets: [{ key: "region", values: [{ value: "us-ca-1", count: 5 }] }],
+					facets: [
+						{
+							key: "region",
+							values: [
+								{ value: "us-ca-1", count: 3 },
+								{ value: "us-va-1", count: 2 },
+							],
+						},
+						{ key: "reason", values: [{ value: "restarting", count: 2 }] },
+					],
 				};
 			},
 			async *streamEvents() {},

@@ -147,12 +147,21 @@ test("attribute filtering closes the drawer, lists the value as a filter and cle
 
 test("choosing facet values filters by any of them and keeps other keys", async () => {
 	const { api } = await setup();
+	const lastFilter = () => api.requests(EventService, "listEvents").findLast((r) => r.filter !== undefined)?.filter;
 	await page.getByRole("button", { name: "Region", exact: true }).click();
 	await page.getByRole("option", { name: /^us-ca-1/ }).click();
+	await page.getByRole("option", { name: /^us-va-1/ }).click();
+	await userEvent.keyboard("{Escape}");
+	await page.getByRole("button", { name: "Reason", exact: true }).click();
+	await page.getByRole("option", { name: /^restarting/ }).click();
+	await userEvent.keyboard("{Escape}");
 	await expect
-		.poll(() => api.requests(EventService, "listEvents").some((r) => r.filter?.regions.join() === "us-ca-1"))
-		.toBe(true);
-	await expect.element(page.getByRole("combobox", { name: "Search and filter" })).not.toBeInTheDocument();
+		.poll(() => [lastFilter()?.regions, lastFilter()?.reasons])
+		.toEqual([["us-ca-1", "us-va-1"], ["restarting"]]);
+	await page.getByRole("button", { name: /^us-ca-1 \+1/ }).click();
+	await page.getByRole("option", { name: /^us-ca-1/ }).click();
+	await userEvent.keyboard("{Escape}");
+	await expect.poll(() => [lastFilter()?.regions, lastFilter()?.reasons]).toEqual([["us-va-1"], ["restarting"]]);
 });
 
 test("a filter that matches nothing shows the empty state", async () => {
