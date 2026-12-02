@@ -135,6 +135,12 @@ func TestListDeploymentsFiltersByEnvironmentAcrossPages(t *testing.T) {
 	if got := previous(page.GetDeployments()[0]); !slices.Equal(got, []string{first.String()}) {
 		t.Errorf("previous of %s = %v, want %s, not the staging deployment between them", second, got, first)
 	}
+	for _, placement := range page.GetDeployments()[0].GetPlacements() {
+		if placement.GetDesiredReplicas() != 1 || placement.GetCurrentRevision() != 2 {
+			t.Fatalf("placement replicas/revision = %d/%d, want 1/2",
+				placement.GetDesiredReplicas(), placement.GetCurrentRevision())
+		}
+	}
 	production.PageToken = page.GetNextPageToken()
 	page = f.listDeployments(t, production)
 	if got := deploymentIDs(page.GetDeployments()); len(got) != 1 || got[0] != first.String() {

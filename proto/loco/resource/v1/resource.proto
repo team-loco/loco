@@ -14,6 +14,9 @@ option go_package = "github.com/team-loco/loco/gen/go/loco/resource/v1;resourcev
 
 // ResourceType categorizes the type of resource being deployed.
 enum ResourceType {
+  reserved 3;
+  reserved "RESOURCE_TYPE_FUNCTION";
+
   RESOURCE_TYPE_UNSPECIFIED = 0;
   RESOURCE_TYPE_SERVICE = 1;
   RESOURCE_TYPE_DATABASE = 2;

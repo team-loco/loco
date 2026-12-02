@@ -5107,7 +5107,7 @@ const file_loco_resource_v1_resource_proto_rawDesc = "" +
 	"\x05pause\x18\x06 \x01(\v2\x1b.loco.resource.v1.CronPauseR\x05pause\"\x83\x01\n" +
 	"\tCronPause\x12=\n" +
 	"\tpaused_by\x18\x01 \x01(\v2 .loco.audit.v1.PrincipalSnapshotR\bpausedBy\x127\n" +
-	"\tpaused_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\bpausedAt*\xc6\x01\n" +
+	"\tpaused_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\bpausedAt*\xe4\x01\n" +
 	"\fResourceType\x12\x1d\n" +
 	"\x19RESOURCE_TYPE_UNSPECIFIED\x10\x00\x12\x19\n" +
 	"\x15RESOURCE_TYPE_SERVICE\x10\x01\x12\x1a\n" +
@@ -5115,7 +5115,7 @@ const file_loco_resource_v1_resource_proto_rawDesc = "" +
 	"\x13RESOURCE_TYPE_CACHE\x10\x04\x12\x17\n" +
 	"\x13RESOURCE_TYPE_QUEUE\x10\x05\x12\x16\n" +
 	"\x12RESOURCE_TYPE_BLOB\x10\x06\x12\x16\n" +
-	"\x12RESOURCE_TYPE_CRON\x10\a*\xe5\x01\n" +
+	"\x12RESOURCE_TYPE_CRON\x10\a\"\x04\b\x03\x10\x03*\x16RESOURCE_TYPE_FUNCTION*\xe5\x01\n" +
 	"\x0eResourceStatus\x12\x1f\n" +
 	"\x1bRESOURCE_STATUS_UNSPECIFIED\x10\x00\x12\x1b\n" +
 	"\x17RESOURCE_STATUS_HEALTHY\x10\x01\x12\x1d\n" +

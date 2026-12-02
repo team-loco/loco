@@ -91,15 +91,15 @@ var deploymentTriggersFromProto = map[deploymentv1.DeploymentTrigger]genDb.Deplo
 type placementView struct {
 	ClusterID            uuid.UUID             `json:"clusterId"`
 	Region               string                `json:"region"`
-	DesiredReplicas      int32                 `json:"desired_replicas"`
+	DesiredReplicas      int32                 `json:"desiredReplicas"`
 	Status               genDb.PlacementStatus `json:"status"`
 	Image                string                `json:"image"`
 	StartedAt            *time.Time            `json:"startedAt"`
 	CompletedAt          *time.Time            `json:"completedAt"`
 	SupersededBy         *uuid.UUID            `json:"supersededBy"`
-	PreviousDeploymentID *uuid.UUID            `json:"previous_deployment_id"`
+	PreviousDeploymentID *uuid.UUID            `json:"previousDeploymentId"`
 	Live                 bool                  `json:"live"`
-	CurrentRevision      int64                 `json:"current_revision"`
+	CurrentRevision      int64                 `json:"currentRevision"`
 	Rollout              json.RawMessage       `json:"rollout"`
 	Observed             json.RawMessage       `json:"observed"`
 }
