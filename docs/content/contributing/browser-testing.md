@@ -36,7 +36,7 @@ To inspect a failed fixture locally, run the driver with `--keep`; it prints its
 
 ## Deployment history
 
-`tests/ui/deployments_flows_ui.py` checks the real server in light mode:
+`tests/ui/deployments_flows_ui.py` runs the deployment history, progress, cron and service journeys against one real server in light mode. Its history checks:
 
 - The first API page contains 200 of 221 production releases. The next page contains the remaining 21, and `GetDeployment` retrieves an old release's full spec.
 - The table reaches all 221 releases through four distinct older-page cursors at 50 rows per page.
