@@ -1,7 +1,13 @@
 import { create } from "@bufbuild/protobuf";
 import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import { Code, ConnectError } from "@connectrpc/connect";
-import { expect, test } from "vitest";
+import { expect, onTestFinished, test, vi } from "vitest";
+import { act } from "react";
+import { flushSync } from "react-dom";
+import { notifyManager } from "@tanstack/react-query";
+import { Audit } from "@/pages/Audit";
+import { AuditService } from "@gen/loco/audit/v1/audit_pb";
+import { EventService } from "@gen/loco/event/v1/event_pb";
 import { page, userEvent } from "vitest/browser";
 import { ConfigService } from "@gen/loco/config/v1/config_pb";
 import { OrgService } from "@gen/loco/org/v1/org_pb";
@@ -19,6 +25,7 @@ import { AppRoutes } from "@/App";
 import { AuthProvider } from "@/auth/AuthProvider";
 import { ThemeProvider } from "@/lib/ThemeProvider";
 import { Toaster } from "@/components/design/Sonner";
+import { pageImporters } from "@/lib/lazy-pages";
 import { FakeApi, renderConsole, renderApp } from "../fixture";
 
 const base = "/org/org-1/wks/ws-1";
@@ -90,6 +97,67 @@ function descriptions(input: Element) {
 }
 const name = () => page.getByRole("textbox", { name: "Name", exact: true });
 const discard = () => page.getByRole("button", { name: "Discard", exact: true });
+
+test("settings mounting during navigation preserves the destination URL", async () => {
+	await page.viewport(1280, 900);
+	const api = fixture().on(AuditService, { listAudit: () => ({ records: [] }) });
+	const events = api.hold<never>();
+	api.on(EventService, {
+		listEvents: () => ({ events: [] }),
+		async *streamEvents() {
+			yield await events.response;
+		},
+	});
+	const sibling = { ...workspace, name: "sibling" };
+	const other = { ...workspace, id: "ws-other", name: "other" };
+	api.on(WorkspaceService, {
+		getWorkspace: ({ workspaceId }) => ({ workspace: [other, sibling].find((w) => w.id === workspaceId) }),
+		listOrgWorkspaces: ({ pageSize }) => ({ workspaces: [other, sibling].slice(0, pageSize || 2) }),
+	});
+	const orgs = api.hold<{ orgs: { id: string; name: string }[] }>();
+	api.on(OrgService, { listUserOrgs: async () => await orgs.response });
+	const settings = api.hold<typeof import("@/pages/Settings")>();
+	const audit = api.hold<typeof import("@/pages/Audit")>();
+	const settingsImporter = vi.spyOn(pageImporters, "Settings").mockImplementation(async () => await settings.response);
+	const auditImporter = vi.spyOn(pageImporters, "Audit").mockImplementation(async () => await audit.response);
+	notifyManager.setNotifyFunction((callback) => {
+		flushSync(callback);
+	});
+	onTestFinished(() => {
+		settingsImporter.mockRestore();
+		auditImporter.mockRestore();
+		notifyManager.setNotifyFunction((callback) => {
+			callback();
+		});
+	});
+	await routes(api, `${base}/settings?scope=workspace`);
+	const link = page.getByRole("link", { name: "Audit log", exact: true });
+	await expect.element(link).toBeVisible();
+	vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+	vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+	try {
+		await act(async () => {
+			await link.click();
+			settings.release({ Settings, PersonalSettings });
+			await settings.response;
+			orgs.release({ orgs: [{ id: "org-1", name: "acme" }] });
+			await orgs.response;
+			await vi.runAllTimersAsync();
+		});
+		await act(async () => {
+			audit.release({ Audit });
+			await audit.response;
+			await vi.runAllTimersAsync();
+		});
+	} finally {
+		vi.unstubAllGlobals();
+		vi.useRealTimers();
+	}
+	expect(location.pathname + location.search).toBe("/org/org-1/audit");
+	await expect.element(page.getByRole("table", { name: "Audit events", exact: true })).toBeVisible();
+	await expect.poll(() => api.requests(AuditService, "listAudit").length).toBeGreaterThan(0);
+	for (const request of api.requests(AuditService, "listAudit")) expect(request.workspaceId).toBe(sibling.id);
+});
 
 for (const scope of ["workspace", "org"])
 	for (const member of [false, true]) {
@@ -336,7 +404,7 @@ test("linked token creation previews its normalized name and custom expiry, then
 	await expect.poll(() => new URLSearchParams(router.state.location.search).has("new")).toBe(false);
 });
 
-async function routes(api: FakeApi) {
+async function routes(api: FakeApi, route = "/org/org-1/settings") {
 	return await renderApp(
 		<AuthProvider>
 			<ThemeProvider>
@@ -344,7 +412,7 @@ async function routes(api: FakeApi) {
 				<AppRoutes />
 			</ThemeProvider>
 		</AuthProvider>,
-		{ api, route: "/org/org-1/settings", path: "*" },
+		{ api, route, path: "*" },
 	);
 }
 
