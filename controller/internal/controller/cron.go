@@ -722,12 +722,24 @@ func (r *PlacementReconciler) pruneCronEnvSecrets(
 		return fmt.Errorf("list env secrets in %s: %w", namespace, err)
 	}
 	prefix := cronEnvSecretPrefix(app)
+	currentRevision, _ := app.PlacementRevision()
 	for i := range secrets.Items {
 		secret := &secrets.Items[i]
-		if !strings.HasPrefix(secret.Name, prefix) || used[secret.Name] || !ownedByApp(app, secret) {
+		if !strings.HasPrefix(secret.Name, prefix) || !ownedByApp(app, secret) {
 			continue
 		}
-		err := r.Delete(ctx, secret)
+		if used[secret.Name] {
+			continue
+		}
+		revision, ok := locov1alpha1.EnvSecretRevision(secret.Labels)
+		if !ok {
+			return fmt.Errorf("env secret %s/%s has no placement revision", namespace, secret.Name)
+		}
+		if app.DeletionTimestamp.IsZero() && revision >= currentRevision {
+			continue
+		}
+		preconditions := client.Preconditions{UID: &secret.UID, ResourceVersion: &secret.ResourceVersion}
+		err := r.Delete(ctx, secret, preconditions)
 		if client.IgnoreNotFound(err) != nil {
 			return fmt.Errorf("delete env secret %s/%s: %w", namespace, secret.Name, err)
 		}

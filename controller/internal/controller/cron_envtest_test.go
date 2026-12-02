@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strconv"
 	"time"
 
 	. "github.com/onsi/ginkgo/v2"
@@ -668,6 +669,38 @@ var _ = Describe("Cron applications", func() {
 		f.reconcile()
 		err := k8sClient.Get(ctx, client.ObjectKeyFromObject(f.app), &locov1alpha1.Placement{})
 		Expect(apierrors.IsNotFound(err)).To(BeTrue(), "the Placement stays until its Jobs are gone: %v", err)
+	})
+
+	It("preserves a newer revision's Secret during an older reconcile", func() {
+		f := newCronFixture("secret-prune-race", "*/5 * * * *")
+		secrets := make([]*corev1.Secret, 0, 2)
+		for _, revision := range []int64{1, 2} {
+			secret := &corev1.Secret{Name: cronEnvSecretName(f.app, revision), Namespace: f.app.Namespace,
+				OwnerReferences: testOwnerReferences(f.app), Labels: managedLabels(f.app),
+				Data: map[string][]byte{"REVISION_VALUE": []byte(strconv.FormatInt(revision, 10))},
+			}
+			secret.Labels[locov1alpha1.KeyPlacementRevision] = strconv.FormatInt(revision, 10)
+			secrets = append(secrets, secret)
+		}
+		f.app.Spec.CronSpec.Container.EnvSecretRef = &locov1alpha1.EnvSecretRef{Name: secrets[0].Name, Revision: 1}
+		Expect(k8sClient.Update(ctx, f.app)).To(Succeed())
+		Expect(k8sClient.Create(ctx, secrets[0])).To(Succeed())
+		snapshot := f.app.DeepCopy()
+		f.app.Annotations[locov1alpha1.KeyPlacementRevision] = "2"
+		f.app.Spec.CronSpec.Container.EnvSecretRef = &locov1alpha1.EnvSecretRef{Name: secrets[1].Name, Revision: 2}
+		Expect(k8sClient.Update(ctx, f.app)).To(Succeed())
+		Expect(k8sClient.Create(ctx, secrets[1])).To(Succeed())
+		Expect(f.r.pruneCronEnvSecrets(ctx, snapshot, nil)).To(Succeed())
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(secrets[1]), &corev1.Secret{})).To(Succeed())
+		fmt.Fprintln(
+			GinkgoWriter,
+			"read revision=1; apply revision=2 plus Secret; prune revision=1 => revision-2 Secret retained",
+		)
+		Expect(f.r.pruneCronEnvSecrets(ctx, f.app, nil)).To(Succeed())
+		Expect(
+			apierrors.IsNotFound(k8sClient.Get(ctx, client.ObjectKeyFromObject(secrets[0]), &corev1.Secret{})),
+		).To(BeTrue())
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(secrets[1]), &corev1.Secret{})).To(Succeed())
 	})
 
 	It("mounts the env values of the version that started the run", func() {
