@@ -59,9 +59,17 @@ export function SpanTip() {
 }
 
 /** One tooltip for a container of many elements: the caller opens it for the hovered or focused element. */
-export function AnchoredSpanTip({ anchor, entries }: { anchor: HTMLElement | null; entries: SpanTipEntry[] }) {
+export function AnchoredSpanTip({
+	open,
+	anchor,
+	entries,
+}: {
+	open: boolean;
+	anchor: HTMLElement | null;
+	entries: SpanTipEntry[];
+}) {
 	return (
-		<Tooltip open={anchor !== null}>
+		<Tooltip open={open}>
 			<TooltipContent role="tooltip" anchor={anchor} className={tipClass}>
 				<SpanTipEntries entries={entries} />
 			</TooltipContent>

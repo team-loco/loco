@@ -44,11 +44,10 @@ export function FlameGraph({
 	const { blocks, depth } = useMemo(() => zoomLayout(layout, zoom), [layout, zoom]);
 	const related = useMemo(() => lineage(trace, selected.spanId), [trace, selected.spanId]);
 	const ticks = offsetTicks(trace.duration, zoom);
-	const [tip, setTip] = useState<{
-		spanId: string;
-		anchor: HTMLElement;
-	} | null>(null);
-	const tipBlock = tip === null ? undefined : blocks.find((b) => b.span.spanId === tip.spanId);
+	// The tooltip keeps its last bar while closed, so it fades out in place.
+	const [anchor, setAnchor] = useState<HTMLElement | null>(null);
+	const [open, setOpen] = useState(false);
+	const tipBlock = anchor === null ? undefined : blocks.find((b) => b.span.spanId === anchor.dataset["spanId"]);
 	const tipEntries: SpanTipEntry[] =
 		tipBlock === undefined
 			? []
@@ -61,8 +60,13 @@ export function FlameGraph({
 					},
 				];
 	const showTip = (target: EventTarget) => {
-		const bar = target instanceof Element ? target.closest<HTMLElement>("[data-span-id]") : null;
-		setTip(bar === null ? null : { spanId: bar.getAttribute("data-span-id") ?? "", anchor: bar });
+		const bar = spanBar(target);
+		if (bar === null) return;
+		setAnchor(bar);
+		setOpen(true);
+	};
+	const hideTip = (next: EventTarget | null) => {
+		if (spanBar(next) === null) setOpen(false);
 	};
 	return (
 		<section aria-label="Flame graph" className="flex flex-col gap-1.5">
@@ -74,14 +78,14 @@ export function FlameGraph({
 				onMouseOver={(e) => {
 					showTip(e.target);
 				}}
-				onMouseOut={() => {
-					setTip(null);
+				onMouseOut={(e) => {
+					hideTip(e.relatedTarget);
 				}}
 				onFocus={(e) => {
 					showTip(e.target);
 				}}
-				onBlur={() => {
-					setTip(null);
+				onBlur={(e) => {
+					hideTip(e.relatedTarget);
 				}}
 			>
 				{ticks.map((t) => (
@@ -141,8 +145,12 @@ export function FlameGraph({
 						</button>
 					);
 				})}
-				<AnchoredSpanTip anchor={tip?.anchor ?? null} entries={tipEntries} />
+				<AnchoredSpanTip open={open && tipBlock !== undefined} anchor={anchor} entries={tipEntries} />
 			</div>
 		</section>
 	);
+}
+
+function spanBar(target: EventTarget | null) {
+	return target instanceof Element ? target.closest<HTMLElement>("[data-span-id]") : null;
 }
