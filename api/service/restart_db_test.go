@@ -193,8 +193,9 @@ func TestDeployAfterARestartKeepsTheRestartTime(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if stored.AppSpec.RestartedAt == "" {
-		t.Fatal("stored desired spec lost the restart time")
+	storedRestart, err := time.Parse(time.RFC3339Nano, stored.AppSpec.RestartedAt)
+	if err != nil || !storedRestart.Equal(*restarted.RestartedAt) {
+		t.Fatalf("stored restart time = %q, want %v", stored.AppSpec.RestartedAt, restarted.RestartedAt)
 	}
 	server := NewAgentServer(f.pool, f.queries, nil, nil, newTestKeyProvider(t, "k1"), testHeartbeatInterval,
 		testAgentConfig())
