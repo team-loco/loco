@@ -90,7 +90,7 @@ def history(browser):
         def runtime(image, regions, replicas=1, build=None):
             return {
                 "platform": "linux/amd64",
-                "observability": {"injectOtel": True},
+                "observability": {"injectOtel": True, "traceSampling": 100},
                 "build": build or {"type": "image", "image": image},
                 "port": 8080,
                 "regions": {
@@ -511,7 +511,7 @@ def progress(browser):
         image = "registry.example.test/progress:v2@sha256:" + "2" * 64
         old_spec = {
             "platform": "linux/amd64",
-            "observability": {"injectOtel": True},
+            "observability": {"injectOtel": True, "traceSampling": 100},
             "build": {"type": "image", "image": old_image},
             "port": 8080,
             "regions": {
@@ -884,7 +884,7 @@ jsonb_build_object('region','us-ca-1'));""",
     def cancel_spec(image):
         return {
             "platform": "linux/amd64",
-            "observability": {"injectOtel": True},
+            "observability": {"injectOtel": True, "traceSampling": 100},
             "build": {"type": "image", "image": image},
             "regions": {"us-ca-1": sizing, "us-va-1": sizing},
         }
