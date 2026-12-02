@@ -98,7 +98,7 @@ func (s *ClusterAdminServer) GetClusterOperations(
 		return nil, fmt.Errorf("list cluster audit records: %w", err)
 	}
 	for _, record := range records {
-		out.Records = append(out.Records, auditRecordProto(audit.Entry{AuditLog: record}))
+		out.Records = append(out.Records, auditRecordProto(audit.Entry(record)))
 	}
 	return out, nil
 }

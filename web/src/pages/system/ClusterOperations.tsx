@@ -118,7 +118,7 @@ export function ClusterOperations({
 			title="Events"
 			actions={
 				<Link
-					to={`/system/audit?q=${encodeURIComponent(`@target:${clusterId}`)}`}
+					to={`/system/audit?${new URLSearchParams({ target: clusterId })}`}
 					className="text-[12.5px] text-fg2 underline underline-offset-4"
 				>
 					Audit log

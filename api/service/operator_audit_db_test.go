@@ -248,7 +248,7 @@ func TestSystemReaderListsEveryOrganizationAndTheInstallation(t *testing.T) {
 		}
 	}
 	paged, err := f.audit.ListAudit(reader, &auditv1.ListAuditRequest{
-		PageSize: 1, IncludeTotalCount: true, Query: "@type:org.created",
+		PageSize: 1, IncludeTotalCount: true, Actions: []string{audit.OrgCreated},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -260,7 +260,7 @@ func TestSystemReaderListsEveryOrganizationAndTheInstallation(t *testing.T) {
 		t.Fatal("paged has no next page token")
 	}
 	next, err := f.audit.ListAudit(reader, &auditv1.ListAuditRequest{
-		PageSize: 1, Query: "@type:org.created", PageToken: paged.GetNextPageToken(),
+		PageSize: 1, Actions: []string{audit.OrgCreated}, PageToken: paged.GetNextPageToken(),
 	})
 	if err != nil {
 		t.Fatal(err)

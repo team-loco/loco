@@ -623,19 +623,21 @@ type ListAuditRequest struct {
 	// Inclusive start and exclusive end of the time the actions occurred.
 	StartTime *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=start_time,json=startTime,proto3" json:"start_time,omitempty"`
 	EndTime   *timestamppb.Timestamp `protobuf:"bytes,9,opt,name=end_time,json=endTime,proto3" json:"end_time,omitempty"`
-	// Audit query: free text matched against the principal, target, action, request ID and the
-	// denial reason, the @actor, @actor_type, @target, @type, @request, @resource and @outcome
-	// fields, AND, OR, - and parentheses. docs/content/reference/audit-queries.md describes the
-	// fields. Empty matches every record.
-	Query string `protobuf:"bytes,10,opt,name=query,proto3" json:"query,omitempty"`
 	// Sets total_count in the response.
 	IncludeTotalCount bool `protobuf:"varint,11,opt,name=include_total_count,json=includeTotalCount,proto3" json:"include_total_count,omitempty"`
-	// Only records of these actions; empty matches every action. Facets count within these actions.
+	// Only records of these actions; empty matches every action.
 	Actions []string `protobuf:"bytes,12,rep,name=actions,proto3" json:"actions,omitempty"`
-	// Sets facets in the response.
-	IncludeFacets bool `protobuf:"varint,13,opt,name=include_facets,json=includeFacets,proto3" json:"include_facets,omitempty"`
 	// Only published records after this StreamAudit cursor, for counting new arrivals.
-	AfterCursor   string `protobuf:"bytes,14,opt,name=after_cursor,json=afterCursor,proto3" json:"after_cursor,omitempty"`
+	AfterCursor string `protobuf:"bytes,14,opt,name=after_cursor,json=afterCursor,proto3" json:"after_cursor,omitempty"`
+	// Only records this principal (a user or an API token) acted in.
+	ActorId string `protobuf:"bytes,15,opt,name=actor_id,json=actorId,proto3" json:"actor_id,omitempty"`
+	// Only records of principals of this type: user, api_token or system. Loco itself is the
+	// system principal, which has no ID.
+	ActorType string `protobuf:"bytes,16,opt,name=actor_type,json=actorType,proto3" json:"actor_type,omitempty"`
+	// Only records of the request with this ID.
+	RequestId string `protobuf:"bytes,17,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
+	// Only records about the target with this ID.
+	TargetId      string `protobuf:"bytes,18,opt,name=target_id,json=targetId,proto3" json:"target_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -733,13 +735,6 @@ func (x *ListAuditRequest) GetEndTime() *timestamppb.Timestamp {
 	return nil
 }
 
-func (x *ListAuditRequest) GetQuery() string {
-	if x != nil {
-		return x.Query
-	}
-	return ""
-}
-
 func (x *ListAuditRequest) GetIncludeTotalCount() bool {
 	if x != nil {
 		return x.IncludeTotalCount
@@ -754,13 +749,6 @@ func (x *ListAuditRequest) GetActions() []string {
 	return nil
 }
 
-func (x *ListAuditRequest) GetIncludeFacets() bool {
-	if x != nil {
-		return x.IncludeFacets
-	}
-	return false
-}
-
 func (x *ListAuditRequest) GetAfterCursor() string {
 	if x != nil {
 		return x.AfterCursor
@@ -768,110 +756,32 @@ func (x *ListAuditRequest) GetAfterCursor() string {
 	return ""
 }
 
-// AuditFacet counts the records per value of one key.
-type AuditFacet struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// type, outcome, actor or resource.
-	Key           string             `protobuf:"bytes,1,opt,name=key,proto3" json:"key,omitempty"`
-	Values        []*AuditFacetValue `protobuf:"bytes,2,rep,name=values,proto3" json:"values,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *AuditFacet) Reset() {
-	*x = AuditFacet{}
-	mi := &file_loco_audit_v1_audit_proto_msgTypes[7]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *AuditFacet) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*AuditFacet) ProtoMessage() {}
-
-func (x *AuditFacet) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_audit_v1_audit_proto_msgTypes[7]
+func (x *ListAuditRequest) GetActorId() string {
 	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use AuditFacet.ProtoReflect.Descriptor instead.
-func (*AuditFacet) Descriptor() ([]byte, []int) {
-	return file_loco_audit_v1_audit_proto_rawDescGZIP(), []int{7}
-}
-
-func (x *AuditFacet) GetKey() string {
-	if x != nil {
-		return x.Key
+		return x.ActorId
 	}
 	return ""
 }
 
-func (x *AuditFacet) GetValues() []*AuditFacetValue {
+func (x *ListAuditRequest) GetActorType() string {
 	if x != nil {
-		return x.Values
-	}
-	return nil
-}
-
-type AuditFacetValue struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Value         string                 `protobuf:"bytes,1,opt,name=value,proto3" json:"value,omitempty"`
-	Count         int32                  `protobuf:"varint,2,opt,name=count,proto3" json:"count,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *AuditFacetValue) Reset() {
-	*x = AuditFacetValue{}
-	mi := &file_loco_audit_v1_audit_proto_msgTypes[8]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *AuditFacetValue) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*AuditFacetValue) ProtoMessage() {}
-
-func (x *AuditFacetValue) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_audit_v1_audit_proto_msgTypes[8]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use AuditFacetValue.ProtoReflect.Descriptor instead.
-func (*AuditFacetValue) Descriptor() ([]byte, []int) {
-	return file_loco_audit_v1_audit_proto_rawDescGZIP(), []int{8}
-}
-
-func (x *AuditFacetValue) GetValue() string {
-	if x != nil {
-		return x.Value
+		return x.ActorType
 	}
 	return ""
 }
 
-func (x *AuditFacetValue) GetCount() int32 {
+func (x *ListAuditRequest) GetRequestId() string {
 	if x != nil {
-		return x.Count
+		return x.RequestId
 	}
-	return 0
+	return ""
+}
+
+func (x *ListAuditRequest) GetTargetId() string {
+	if x != nil {
+		return x.TargetId
+	}
+	return ""
 }
 
 type ListAuditResponse struct {
@@ -883,9 +793,6 @@ type ListAuditResponse struct {
 	// The records the filters match, ignoring page_token; set when include_total_count is.
 	// Exact up to 10,000; 10,001 means more than 10,000.
 	TotalCount int32 `protobuf:"varint,3,opt,name=total_count,json=totalCount,proto3" json:"total_count,omitempty"`
-	// Set when include_facets is: counts per value of each facet key over the newest 10,001 records
-	// the scope, time range and actions match, ignoring query and page_token.
-	Facets []*AuditFacet `protobuf:"bytes,4,rep,name=facets,proto3" json:"facets,omitempty"`
 	// Publication boundary captured before reading history. Resume StreamAudit or count arrivals
 	// with after_cursor from here.
 	StreamCursor  string `protobuf:"bytes,5,opt,name=stream_cursor,json=streamCursor,proto3" json:"stream_cursor,omitempty"`
@@ -895,7 +802,7 @@ type ListAuditResponse struct {
 
 func (x *ListAuditResponse) Reset() {
 	*x = ListAuditResponse{}
-	mi := &file_loco_audit_v1_audit_proto_msgTypes[9]
+	mi := &file_loco_audit_v1_audit_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -907,7 +814,7 @@ func (x *ListAuditResponse) String() string {
 func (*ListAuditResponse) ProtoMessage() {}
 
 func (x *ListAuditResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_audit_v1_audit_proto_msgTypes[9]
+	mi := &file_loco_audit_v1_audit_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -920,7 +827,7 @@ func (x *ListAuditResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListAuditResponse.ProtoReflect.Descriptor instead.
 func (*ListAuditResponse) Descriptor() ([]byte, []int) {
-	return file_loco_audit_v1_audit_proto_rawDescGZIP(), []int{9}
+	return file_loco_audit_v1_audit_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *ListAuditResponse) GetRecords() []*AuditRecord {
@@ -944,13 +851,6 @@ func (x *ListAuditResponse) GetTotalCount() int32 {
 	return 0
 }
 
-func (x *ListAuditResponse) GetFacets() []*AuditFacet {
-	if x != nil {
-		return x.Facets
-	}
-	return nil
-}
-
 func (x *ListAuditResponse) GetStreamCursor() string {
 	if x != nil {
 		return x.StreamCursor
@@ -958,7 +858,7 @@ func (x *ListAuditResponse) GetStreamCursor() string {
 	return ""
 }
 
-// StreamAuditRequest takes ListAuditRequest's scope, time range, query and actions, and its authorization.
+// StreamAuditRequest takes ListAuditRequest's scope, time range, actions, actor, request ID and target, and its authorization.
 type StreamAuditRequest struct {
 	state            protoimpl.MessageState `protogen:"open.v1"`
 	Cursor           string                 `protobuf:"bytes,1,opt,name=cursor,proto3" json:"cursor,omitempty"`
@@ -969,15 +869,18 @@ type StreamAuditRequest struct {
 	EnvironmentId    string                 `protobuf:"bytes,6,opt,name=environment_id,json=environmentId,proto3" json:"environment_id,omitempty"`
 	StartTime        *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=start_time,json=startTime,proto3" json:"start_time,omitempty"`
 	EndTime          *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=end_time,json=endTime,proto3" json:"end_time,omitempty"`
-	Query            string                 `protobuf:"bytes,9,opt,name=query,proto3" json:"query,omitempty"`
 	Actions          []string               `protobuf:"bytes,10,rep,name=actions,proto3" json:"actions,omitempty"`
+	ActorId          string                 `protobuf:"bytes,11,opt,name=actor_id,json=actorId,proto3" json:"actor_id,omitempty"`
+	ActorType        string                 `protobuf:"bytes,12,opt,name=actor_type,json=actorType,proto3" json:"actor_type,omitempty"`
+	RequestId        string                 `protobuf:"bytes,13,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
+	TargetId         string                 `protobuf:"bytes,14,opt,name=target_id,json=targetId,proto3" json:"target_id,omitempty"`
 	unknownFields    protoimpl.UnknownFields
 	sizeCache        protoimpl.SizeCache
 }
 
 func (x *StreamAuditRequest) Reset() {
 	*x = StreamAuditRequest{}
-	mi := &file_loco_audit_v1_audit_proto_msgTypes[10]
+	mi := &file_loco_audit_v1_audit_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -989,7 +892,7 @@ func (x *StreamAuditRequest) String() string {
 func (*StreamAuditRequest) ProtoMessage() {}
 
 func (x *StreamAuditRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_audit_v1_audit_proto_msgTypes[10]
+	mi := &file_loco_audit_v1_audit_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1002,7 +905,7 @@ func (x *StreamAuditRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StreamAuditRequest.ProtoReflect.Descriptor instead.
 func (*StreamAuditRequest) Descriptor() ([]byte, []int) {
-	return file_loco_audit_v1_audit_proto_rawDescGZIP(), []int{10}
+	return file_loco_audit_v1_audit_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *StreamAuditRequest) GetCursor() string {
@@ -1061,18 +964,39 @@ func (x *StreamAuditRequest) GetEndTime() *timestamppb.Timestamp {
 	return nil
 }
 
-func (x *StreamAuditRequest) GetQuery() string {
-	if x != nil {
-		return x.Query
-	}
-	return ""
-}
-
 func (x *StreamAuditRequest) GetActions() []string {
 	if x != nil {
 		return x.Actions
 	}
 	return nil
+}
+
+func (x *StreamAuditRequest) GetActorId() string {
+	if x != nil {
+		return x.ActorId
+	}
+	return ""
+}
+
+func (x *StreamAuditRequest) GetActorType() string {
+	if x != nil {
+		return x.ActorType
+	}
+	return ""
+}
+
+func (x *StreamAuditRequest) GetRequestId() string {
+	if x != nil {
+		return x.RequestId
+	}
+	return ""
+}
+
+func (x *StreamAuditRequest) GetTargetId() string {
+	if x != nil {
+		return x.TargetId
+	}
+	return ""
 }
 
 type StreamAuditResponse struct {
@@ -1085,7 +1009,7 @@ type StreamAuditResponse struct {
 
 func (x *StreamAuditResponse) Reset() {
 	*x = StreamAuditResponse{}
-	mi := &file_loco_audit_v1_audit_proto_msgTypes[11]
+	mi := &file_loco_audit_v1_audit_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1097,7 +1021,7 @@ func (x *StreamAuditResponse) String() string {
 func (*StreamAuditResponse) ProtoMessage() {}
 
 func (x *StreamAuditResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_audit_v1_audit_proto_msgTypes[11]
+	mi := &file_loco_audit_v1_audit_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1110,7 +1034,7 @@ func (x *StreamAuditResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StreamAuditResponse.ProtoReflect.Descriptor instead.
 func (*StreamAuditResponse) Descriptor() ([]byte, []int) {
-	return file_loco_audit_v1_audit_proto_rawDescGZIP(), []int{11}
+	return file_loco_audit_v1_audit_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *StreamAuditResponse) GetRecords() []*AuditRecord {
@@ -1191,7 +1115,7 @@ const file_loco_audit_v1_audit_proto_rawDesc = "" +
 	"occurredAt\x1aQ\n" +
 	"\fChangesEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12+\n" +
-	"\x05value\x18\x02 \x01(\v2\x15.loco.audit.v1.ChangeR\x05value:\x028\x01\"\xff\x04\n" +
+	"\x05value\x18\x02 \x01(\v2\x15.loco.audit.v1.ChangeR\x05value:\x028\x01\"\x98\x06\n" +
 	"\x10ListAuditRequest\x12\"\n" +
 	"\x06org_id\x18\x01 \x01(\tB\v\xbaH\b\xd8\x01\x01r\x03\xb0\x01\x01R\x05orgId\x12+\n" +
 	"\x11installation_only\x18\x02 \x01(\bR\x10installationOnly\x12&\n" +
@@ -1205,27 +1129,23 @@ const file_loco_audit_v1_audit_proto_rawDesc = "" +
 	"\x0eenvironment_id\x18\a \x01(\tB\v\xbaH\b\xd8\x01\x01r\x03\xb0\x01\x01R\renvironmentId\x129\n" +
 	"\n" +
 	"start_time\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\tstartTime\x125\n" +
-	"\bend_time\x18\t \x01(\v2\x1a.google.protobuf.TimestampR\aendTime\x12\x1e\n" +
-	"\x05query\x18\n" +
-	" \x01(\tB\b\xbaH\x05r\x03(\x80 R\x05query\x12.\n" +
+	"\bend_time\x18\t \x01(\v2\x1a.google.protobuf.TimestampR\aendTime\x12.\n" +
 	"\x13include_total_count\x18\v \x01(\bR\x11includeTotalCount\x12\"\n" +
-	"\aactions\x18\f \x03(\tB\b\xbaH\x05\x92\x01\x02\x10dR\aactions\x12%\n" +
-	"\x0einclude_facets\x18\r \x01(\bR\rincludeFacets\x12*\n" +
-	"\fafter_cursor\x18\x0e \x01(\tB\a\xbaH\x04r\x02\x18@R\vafterCursor\"V\n" +
+	"\aactions\x18\f \x03(\tB\b\xbaH\x05\x92\x01\x02\x10dR\aactions\x12*\n" +
+	"\fafter_cursor\x18\x0e \x01(\tB\a\xbaH\x04r\x02\x18@R\vafterCursor\x12&\n" +
+	"\bactor_id\x18\x0f \x01(\tB\v\xbaH\b\xd8\x01\x01r\x03\xb0\x01\x01R\aactorId\x12@\n" +
 	"\n" +
-	"AuditFacet\x12\x10\n" +
-	"\x03key\x18\x01 \x01(\tR\x03key\x126\n" +
-	"\x06values\x18\x02 \x03(\v2\x1e.loco.audit.v1.AuditFacetValueR\x06values\"=\n" +
-	"\x0fAuditFacetValue\x12\x14\n" +
-	"\x05value\x18\x01 \x01(\tR\x05value\x12\x14\n" +
-	"\x05count\x18\x02 \x01(\x05R\x05count\"\xea\x01\n" +
+	"actor_type\x18\x10 \x01(\tB!\xbaH\x1e\xd8\x01\x01r\x19R\x04userR\tapi_tokenR\x06systemR\tactorType\x12'\n" +
+	"\n" +
+	"request_id\x18\x11 \x01(\tB\b\xbaH\x05r\x03\x18\x80\x01R\trequestId\x12(\n" +
+	"\ttarget_id\x18\x12 \x01(\tB\v\xbaH\b\xd8\x01\x01r\x03\xb0\x01\x01R\btargetIdJ\x04\b\n" +
+	"\x10\vJ\x04\b\r\x10\x0eR\x05queryR\x0einclude_facets\"\xc5\x01\n" +
 	"\x11ListAuditResponse\x124\n" +
 	"\arecords\x18\x01 \x03(\v2\x1a.loco.audit.v1.AuditRecordR\arecords\x12&\n" +
 	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\x12\x1f\n" +
 	"\vtotal_count\x18\x03 \x01(\x05R\n" +
-	"totalCount\x121\n" +
-	"\x06facets\x18\x04 \x03(\v2\x19.loco.audit.v1.AuditFacetR\x06facets\x12#\n" +
-	"\rstream_cursor\x18\x05 \x01(\tR\fstreamCursor\"\xce\x03\n" +
+	"totalCount\x12#\n" +
+	"\rstream_cursor\x18\x05 \x01(\tR\fstreamCursorJ\x04\b\x04\x10\x05R\x06facets\"\xf8\x04\n" +
 	"\x12StreamAuditRequest\x12\x1f\n" +
 	"\x06cursor\x18\x01 \x01(\tB\a\xbaH\x04r\x02\x18@R\x06cursor\x12\"\n" +
 	"\x06org_id\x18\x02 \x01(\tB\v\xbaH\b\xd8\x01\x01r\x03\xb0\x01\x01R\x05orgId\x12+\n" +
@@ -1236,10 +1156,16 @@ const file_loco_audit_v1_audit_proto_rawDesc = "" +
 	"\x0eenvironment_id\x18\x06 \x01(\tB\v\xbaH\b\xd8\x01\x01r\x03\xb0\x01\x01R\renvironmentId\x129\n" +
 	"\n" +
 	"start_time\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\tstartTime\x125\n" +
-	"\bend_time\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\aendTime\x12\x1e\n" +
-	"\x05query\x18\t \x01(\tB\b\xbaH\x05r\x03(\x80 R\x05query\x12\"\n" +
+	"\bend_time\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\aendTime\x12\"\n" +
 	"\aactions\x18\n" +
-	" \x03(\tB\b\xbaH\x05\x92\x01\x02\x10dR\aactions\"c\n" +
+	" \x03(\tB\b\xbaH\x05\x92\x01\x02\x10dR\aactions\x12&\n" +
+	"\bactor_id\x18\v \x01(\tB\v\xbaH\b\xd8\x01\x01r\x03\xb0\x01\x01R\aactorId\x12@\n" +
+	"\n" +
+	"actor_type\x18\f \x01(\tB!\xbaH\x1e\xd8\x01\x01r\x19R\x04userR\tapi_tokenR\x06systemR\tactorType\x12'\n" +
+	"\n" +
+	"request_id\x18\r \x01(\tB\b\xbaH\x05r\x03\x18\x80\x01R\trequestId\x12(\n" +
+	"\ttarget_id\x18\x0e \x01(\tB\v\xbaH\b\xd8\x01\x01r\x03\xb0\x01\x01R\btargetIdJ\x04\b\t\x10\n" +
+	"R\x05query\"c\n" +
 	"\x13StreamAuditResponse\x124\n" +
 	"\arecords\x18\x01 \x03(\v2\x1a.loco.audit.v1.AuditRecordR\arecords\x12\x16\n" +
 	"\x06cursor\x18\x02 \x01(\tR\x06cursor2\xb6\x01\n" +
@@ -1259,7 +1185,7 @@ func file_loco_audit_v1_audit_proto_rawDescGZIP() []byte {
 	return file_loco_audit_v1_audit_proto_rawDescData
 }
 
-var file_loco_audit_v1_audit_proto_msgTypes = make([]protoimpl.MessageInfo, 13)
+var file_loco_audit_v1_audit_proto_msgTypes = make([]protoimpl.MessageInfo, 11)
 var file_loco_audit_v1_audit_proto_goTypes = []any{
 	(*Principal)(nil),             // 0: loco.audit.v1.Principal
 	(*PrincipalSnapshot)(nil),     // 1: loco.audit.v1.PrincipalSnapshot
@@ -1268,43 +1194,39 @@ var file_loco_audit_v1_audit_proto_goTypes = []any{
 	(*Change)(nil),                // 4: loco.audit.v1.Change
 	(*AuditRecord)(nil),           // 5: loco.audit.v1.AuditRecord
 	(*ListAuditRequest)(nil),      // 6: loco.audit.v1.ListAuditRequest
-	(*AuditFacet)(nil),            // 7: loco.audit.v1.AuditFacet
-	(*AuditFacetValue)(nil),       // 8: loco.audit.v1.AuditFacetValue
-	(*ListAuditResponse)(nil),     // 9: loco.audit.v1.ListAuditResponse
-	(*StreamAuditRequest)(nil),    // 10: loco.audit.v1.StreamAuditRequest
-	(*StreamAuditResponse)(nil),   // 11: loco.audit.v1.StreamAuditResponse
-	nil,                           // 12: loco.audit.v1.AuditRecord.ChangesEntry
-	(*structpb.Value)(nil),        // 13: google.protobuf.Value
-	(*structpb.Struct)(nil),       // 14: google.protobuf.Struct
-	(*timestamppb.Timestamp)(nil), // 15: google.protobuf.Timestamp
+	(*ListAuditResponse)(nil),     // 7: loco.audit.v1.ListAuditResponse
+	(*StreamAuditRequest)(nil),    // 8: loco.audit.v1.StreamAuditRequest
+	(*StreamAuditResponse)(nil),   // 9: loco.audit.v1.StreamAuditResponse
+	nil,                           // 10: loco.audit.v1.AuditRecord.ChangesEntry
+	(*structpb.Value)(nil),        // 11: google.protobuf.Value
+	(*structpb.Struct)(nil),       // 12: google.protobuf.Struct
+	(*timestamppb.Timestamp)(nil), // 13: google.protobuf.Timestamp
 }
 var file_loco_audit_v1_audit_proto_depIdxs = []int32{
-	13, // 0: loco.audit.v1.Change.before:type_name -> google.protobuf.Value
-	13, // 1: loco.audit.v1.Change.after:type_name -> google.protobuf.Value
+	11, // 0: loco.audit.v1.Change.before:type_name -> google.protobuf.Value
+	11, // 1: loco.audit.v1.Change.after:type_name -> google.protobuf.Value
 	3,  // 2: loco.audit.v1.AuditRecord.target:type_name -> loco.audit.v1.Target
 	0,  // 3: loco.audit.v1.AuditRecord.principal:type_name -> loco.audit.v1.Principal
 	2,  // 4: loco.audit.v1.AuditRecord.credential:type_name -> loco.audit.v1.Credential
-	12, // 5: loco.audit.v1.AuditRecord.changes:type_name -> loco.audit.v1.AuditRecord.ChangesEntry
-	14, // 6: loco.audit.v1.AuditRecord.data:type_name -> google.protobuf.Struct
-	15, // 7: loco.audit.v1.AuditRecord.occurred_at:type_name -> google.protobuf.Timestamp
-	15, // 8: loco.audit.v1.ListAuditRequest.start_time:type_name -> google.protobuf.Timestamp
-	15, // 9: loco.audit.v1.ListAuditRequest.end_time:type_name -> google.protobuf.Timestamp
-	8,  // 10: loco.audit.v1.AuditFacet.values:type_name -> loco.audit.v1.AuditFacetValue
-	5,  // 11: loco.audit.v1.ListAuditResponse.records:type_name -> loco.audit.v1.AuditRecord
-	7,  // 12: loco.audit.v1.ListAuditResponse.facets:type_name -> loco.audit.v1.AuditFacet
-	15, // 13: loco.audit.v1.StreamAuditRequest.start_time:type_name -> google.protobuf.Timestamp
-	15, // 14: loco.audit.v1.StreamAuditRequest.end_time:type_name -> google.protobuf.Timestamp
-	5,  // 15: loco.audit.v1.StreamAuditResponse.records:type_name -> loco.audit.v1.AuditRecord
-	4,  // 16: loco.audit.v1.AuditRecord.ChangesEntry.value:type_name -> loco.audit.v1.Change
-	6,  // 17: loco.audit.v1.AuditService.ListAudit:input_type -> loco.audit.v1.ListAuditRequest
-	10, // 18: loco.audit.v1.AuditService.StreamAudit:input_type -> loco.audit.v1.StreamAuditRequest
-	9,  // 19: loco.audit.v1.AuditService.ListAudit:output_type -> loco.audit.v1.ListAuditResponse
-	11, // 20: loco.audit.v1.AuditService.StreamAudit:output_type -> loco.audit.v1.StreamAuditResponse
-	19, // [19:21] is the sub-list for method output_type
-	17, // [17:19] is the sub-list for method input_type
-	17, // [17:17] is the sub-list for extension type_name
-	17, // [17:17] is the sub-list for extension extendee
-	0,  // [0:17] is the sub-list for field type_name
+	10, // 5: loco.audit.v1.AuditRecord.changes:type_name -> loco.audit.v1.AuditRecord.ChangesEntry
+	12, // 6: loco.audit.v1.AuditRecord.data:type_name -> google.protobuf.Struct
+	13, // 7: loco.audit.v1.AuditRecord.occurred_at:type_name -> google.protobuf.Timestamp
+	13, // 8: loco.audit.v1.ListAuditRequest.start_time:type_name -> google.protobuf.Timestamp
+	13, // 9: loco.audit.v1.ListAuditRequest.end_time:type_name -> google.protobuf.Timestamp
+	5,  // 10: loco.audit.v1.ListAuditResponse.records:type_name -> loco.audit.v1.AuditRecord
+	13, // 11: loco.audit.v1.StreamAuditRequest.start_time:type_name -> google.protobuf.Timestamp
+	13, // 12: loco.audit.v1.StreamAuditRequest.end_time:type_name -> google.protobuf.Timestamp
+	5,  // 13: loco.audit.v1.StreamAuditResponse.records:type_name -> loco.audit.v1.AuditRecord
+	4,  // 14: loco.audit.v1.AuditRecord.ChangesEntry.value:type_name -> loco.audit.v1.Change
+	6,  // 15: loco.audit.v1.AuditService.ListAudit:input_type -> loco.audit.v1.ListAuditRequest
+	8,  // 16: loco.audit.v1.AuditService.StreamAudit:input_type -> loco.audit.v1.StreamAuditRequest
+	7,  // 17: loco.audit.v1.AuditService.ListAudit:output_type -> loco.audit.v1.ListAuditResponse
+	9,  // 18: loco.audit.v1.AuditService.StreamAudit:output_type -> loco.audit.v1.StreamAuditResponse
+	17, // [17:19] is the sub-list for method output_type
+	15, // [15:17] is the sub-list for method input_type
+	15, // [15:15] is the sub-list for extension type_name
+	15, // [15:15] is the sub-list for extension extendee
+	0,  // [0:15] is the sub-list for field type_name
 }
 
 func init() { file_loco_audit_v1_audit_proto_init() }
@@ -1318,7 +1240,7 @@ func file_loco_audit_v1_audit_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_loco_audit_v1_audit_proto_rawDesc), len(file_loco_audit_v1_audit_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   13,
+			NumMessages:   11,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

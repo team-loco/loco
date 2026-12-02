@@ -1,125 +1,225 @@
 package service
 
 import (
+	"context"
 	"slices"
 	"testing"
+	"time"
 
+	"buf.build/go/protovalidate"
+	"connectrpc.com/connect/v2"
+	"connectrpc.com/connect/v2/connectinprocess"
 	"github.com/google/uuid"
 
 	"github.com/team-loco/loco/api/audit"
-	"github.com/team-loco/loco/api/events"
 	genDb "github.com/team-loco/loco/api/gen/db"
+	"github.com/team-loco/loco/api/reqctx"
 	auditv1 "github.com/team-loco/loco/gen/go/loco/audit/v1"
+	"github.com/team-loco/loco/gen/go/loco/audit/v1/auditv1connect"
 )
 
-func TestListAuditQuery(t *testing.T) {
-	t.Parallel()
-	f := newEventFixture(t)
+// actorRecords are the IDs of three audit records in the fixture's organization: two by users, one by Loco.
+const notAnID = "not-an-id"
+
+type actorRecords struct {
+	ada, obrien               uuid.UUID
+	secret, member, restarted string
+	// secretTarget is the target of the secret record, and secretRequest its request ID.
+	secretTarget  uuid.UUID
+	secretRequest string
+}
+
+func seedActorRecords(t *testing.T, f *eventFixture) actorRecords {
+	t.Helper()
 	orgID := uuid.MustParse(f.orgID)
-	ada := uuid.MustParse("00000000-0000-4000-8000-000000000001")
-	obrien := uuid.MustParse("00000000-0000-4000-8000-000000000002")
-	domainID := uuid.MustParse("00000000-0000-4000-8000-000000000003")
-	requestID := "11111111-1111-4111-8111-111111111111"
-	insert := func(r genDb.InsertAuditRecordParams) string {
-		r.OrgID, r.Outcome, r.Changes = &orgID, genDb.AuditOutcomeSucceeded, []byte(`{}`)
-		if r.PrincipalType == "" {
-			r.PrincipalType, r.CredentialType = genDb.PrincipalTypeSystem, genDb.CredentialTypeNone
+	r := actorRecords{
+		ada:           uuid.MustParse("00000000-0000-4000-8000-000000000001"),
+		obrien:        uuid.MustParse("00000000-0000-4000-8000-000000000002"),
+		secretTarget:  uuid.MustParse("00000000-0000-4000-8000-000000000003"),
+		secretRequest: "request-for-the-secret",
+	}
+	insert := func(p genDb.InsertAuditRecordParams) string {
+		p.OrgID, p.Outcome, p.Changes = &orgID, genDb.AuditOutcomeSucceeded, []byte(`{}`)
+		if p.PrincipalType == "" {
+			p.PrincipalType, p.CredentialType = genDb.PrincipalTypeSystem, genDb.CredentialTypeNone
 		} else {
-			r.CredentialType = genDb.CredentialTypeSession
+			p.CredentialType = genDb.CredentialTypeSession
 		}
-		id, err := f.queries.InsertAuditRecord(t.Context(), r)
+		id, err := f.queries.InsertAuditRecord(t.Context(), p)
 		if err != nil {
 			t.Fatal(err)
 		}
 		return id.String()
 	}
-	secret := insert(genDb.InsertAuditRecordParams{
-		Action: audit.SecretSet, PrincipalType: genDb.PrincipalTypeUser, PrincipalID: &ada,
-		PrincipalName: "Ada Lovelace", PrincipalEmail: "ada@acme.test", RequestID: &requestID,
-		Data: []byte(`{"names": ["DB_URL", "100%_off"]}`),
+	r.secret = insert(genDb.InsertAuditRecordParams{
+		Action: audit.SecretSet, PrincipalType: genDb.PrincipalTypeUser, PrincipalID: &r.ada,
+		PrincipalName: "Ada Lovelace", PrincipalEmail: "ada@acme.test", Data: []byte(`{}`),
+		TargetType: new("secret"), TargetID: &r.secretTarget, RequestID: &r.secretRequest,
 	})
-	domain := insert(genDb.InsertAuditRecordParams{
-		Action: audit.DomainCreated, TargetType: new(events.SubjectDomain), TargetID: &domainID,
-		Data: []byte(`{"domain": "shop.example.com"}`),
+	r.member = insert(genDb.InsertAuditRecordParams{
+		Action: audit.MemberAdded, PrincipalType: genDb.PrincipalTypeUser, PrincipalID: &r.obrien,
+		PrincipalName: "Conan O'Brien", PrincipalEmail: "ob@acme.test", Data: []byte(`{}`),
 	})
-	member := insert(genDb.InsertAuditRecordParams{
-		Action: audit.MemberAdded, PrincipalType: genDb.PrincipalTypeUser, PrincipalID: &obrien,
-		PrincipalName: `O'Brien \ "Q"`, PrincipalEmail: "ob@acme.test",
-		TargetType: new(events.SubjectUser), TargetID: &ada, TargetName: "ada@acme.test", Data: []byte(`{}`),
-	})
-	restarted := insert(genDb.InsertAuditRecordParams{
-		Action: audit.ResourceRestarted, Data: []byte(`{"name": "a_b"}`),
-	})
-	updated := insert(genDb.InsertAuditRecordParams{
-		Action: audit.ResourceUpdated, Data: []byte(`{"name": "aXb"}`),
-	})
-	for query, want := range map[string][]string{
-		"":                                  {secret, domain, member, restarted, updated},
-		"ada":                               {secret, member},
-		"LOVELACE":                          {secret},
-		"@actor:ada*":                       {secret},
-		"@actor:ADA@ACME.TEST":              {secret},
-		"@actor:ada":                        nil,
-		"@actor:" + ada.String():            {secret},
-		"@target:ada@acme.test":             {member},
-		"@target:" + ada.String():           {member},
-		"@target:" + domainID.String():      {domain},
-		"@target:shop.example.com":          {domain},
-		"@target:db_url":                    {secret},
-		"shop":                              {domain},
-		"db_url":                            {secret},
-		"%":                                 {secret},
-		"100%":                              {secret},
-		"_":                                 {secret, restarted},
-		"a_b":                               {restarted},
-		"@target:a_b*":                      {restarted},
-		`"O'Brien"`:                         {member},
-		`\`:                                 {member},
-		`"\\ \"Q\""`:                        {member},
-		"@actor:o'brien*":                   {member},
-		"SECRET":                            {secret},
-		"@type:resource.*":                  {restarted, updated},
-		"-@type:resource.*":                 {secret, domain, member},
-		"@type:Resource.*":                  nil,
-		"@type:resource.%":                  nil,
-		"@actor_type:system":                {domain, restarted, updated},
-		"@actor_type:user -@actor:ada*":     {member},
-		"@outcome:succeeded":                {secret, domain, member, restarted, updated},
-		"@outcome:denied":                   nil,
-		requestID:                           {secret},
-		"@request:" + requestID:             {secret},
-		requestID[:8]:                       nil,
-		"-@target:ada*":                     {secret, domain, restarted, updated},
-		"-@request:" + requestID:            {domain, member, restarted, updated},
-		"ada OR shop":                       {secret, domain, member},
-		"-(ada OR @actor_type:api_token)":   {domain, restarted, updated},
-		`"'; DROP TABLE audit_log; --"`:     nil,
-		`@target:"x' OR '1'='1"`:            nil,
-		`@actor:"\\" OR @target:"%" -"_"`:   nil,
-		"@type:" + audit.SecretSet + " ada": {secret},
-	} {
-		// The fixture's org.created record stays out of every result.
-		scoped := "-@type:" + audit.OrgCreated
-		if query != "" {
-			scoped += " (" + query + ")"
-		}
-		res, err := f.audit.ListAudit(f.owner, &auditv1.ListAuditRequest{OrgId: f.orgID, Query: scoped})
-		if err != nil {
-			t.Errorf("ListAudit(%q): %v", query, err)
-			continue
-		}
-		var got []string
-		for _, record := range res.GetRecords() {
+	r.restarted = insert(genDb.InsertAuditRecordParams{Action: audit.ResourceRestarted, Data: []byte(`{}`)})
+	return r
+}
+
+// ownIDs keeps the ids of the three seeded records, sorted; the fixture's org.created record is none of them.
+func (r actorRecords) ownIDs(records []*auditv1.AuditRecord) []string {
+	var got []string
+	for _, record := range records {
+		if slices.Contains([]string{r.secret, r.member, r.restarted}, record.GetId()) {
 			got = append(got, record.GetId())
 		}
-		slices.Sort(got)
-		slices.Sort(want)
-		if !slices.Equal(got, want) {
-			t.Errorf("ListAudit(%q) = %v, want %v", query, got, want)
+	}
+	slices.Sort(got)
+	return got
+}
+
+type actorCase struct {
+	name      string
+	actorID   string
+	actorType string
+	actions   []string
+	requestID string
+	targetID  string
+	want      []string
+}
+
+func actorCases(r actorRecords) []actorCase {
+	user, system := string(genDb.PrincipalTypeUser), string(genDb.PrincipalTypeSystem)
+	return []actorCase{
+		{name: "no actor", want: []string{r.secret, r.member, r.restarted}},
+		{name: "principal ID", actorID: r.ada.String(), want: []string{r.secret}},
+		{name: "another principal", actorID: r.obrien.String(), want: []string{r.member}},
+		{name: "unknown principal", actorID: uuid.NewString()},
+		{name: "system type", actorType: system, want: []string{r.restarted}},
+		{name: "user type", actorType: user, want: []string{r.secret, r.member}},
+		{name: "principal ID and type", actorID: r.ada.String(), actorType: user, want: []string{r.secret}},
+		{name: "principal ID and other type", actorID: r.ada.String(), actorType: system},
+		{name: "request ID", requestID: r.secretRequest, want: []string{r.secret}},
+		{name: "unknown request ID", requestID: "no-such-request"},
+		{name: "target ID", targetID: r.secretTarget.String(), want: []string{r.secret}},
+		{name: "unknown target ID", targetID: uuid.NewString()},
+		{name: "target ID and other actor", targetID: r.secretTarget.String(), actorID: r.obrien.String()},
+		{name: "type and action", actorType: user, actions: []string{audit.MemberAdded}, want: []string{r.member}},
+	}
+}
+
+func TestListAuditFilters(t *testing.T) {
+	t.Parallel()
+	f := newEventFixture(t)
+	r := seedActorRecords(t, f)
+	for _, tc := range actorCases(r) {
+		t.Run(tc.name, func(t *testing.T) {
+			res, err := f.audit.ListAudit(f.owner, &auditv1.ListAuditRequest{
+				OrgId: f.orgID, ActorId: tc.actorID, ActorType: tc.actorType, Actions: tc.actions,
+				RequestId: tc.requestID, TargetId: tc.targetID, IncludeTotalCount: true,
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := r.ownIDs(res.GetRecords()); !slices.Equal(got, slices.Sorted(slices.Values(tc.want))) {
+				t.Fatalf("ListAudit = %v, want %v", got, tc.want)
+			}
+			if want := int32(len(res.GetRecords())); res.GetTotalCount() != want {
+				t.Fatalf("total_count = %d, want %d", res.GetTotalCount(), want)
+			}
+		})
+	}
+}
+
+func TestListAuditIDsMustBeUUIDs(t *testing.T) {
+	t.Parallel()
+	f := newEventFixture(t)
+	_, err := f.audit.ListAudit(f.owner, &auditv1.ListAuditRequest{OrgId: f.orgID, ActorId: "Alice"})
+	if connect.CodeOf(err) != connect.CodeInvalidArgument {
+		t.Fatalf("ListAudit with actor_id Alice = %v, want InvalidArgument", err)
+	}
+	_, err = f.audit.ListAudit(f.owner, &auditv1.ListAuditRequest{OrgId: f.orgID, TargetId: notAnID})
+	if connect.CodeOf(err) != connect.CodeInvalidArgument {
+		t.Fatalf("ListAudit with target_id not-an-id = %v, want InvalidArgument", err)
+	}
+}
+
+func TestAuditRequestFiltersAreValidated(t *testing.T) {
+	t.Parallel()
+	if err := protovalidate.Validate(&auditv1.ListAuditRequest{TargetId: notAnID}); err == nil {
+		t.Error("target_id not-an-id accepted by ListAuditRequest")
+	}
+	if err := protovalidate.Validate(&auditv1.StreamAuditRequest{TargetId: notAnID}); err == nil {
+		t.Error("target_id not-an-id accepted by StreamAuditRequest")
+	}
+	long := string(make([]byte, 129))
+	if err := protovalidate.Validate(&auditv1.ListAuditRequest{RequestId: long}); err == nil {
+		t.Error("a 129-byte request_id accepted by ListAuditRequest")
+	}
+	if err := protovalidate.Validate(&auditv1.StreamAuditRequest{RequestId: long}); err == nil {
+		t.Error("a 129-byte request_id accepted by StreamAuditRequest")
+	}
+}
+
+func TestAuditActorTypeIsAPrincipalType(t *testing.T) {
+	t.Parallel()
+	for _, kind := range []string{"user", "api_token", "system", ""} {
+		if err := protovalidate.Validate(&auditv1.ListAuditRequest{ActorType: kind}); err != nil {
+			t.Errorf("actor_type %q rejected: %v", kind, err)
+		}
+		if err := protovalidate.Validate(&auditv1.StreamAuditRequest{ActorType: kind}); err != nil {
+			t.Errorf("stream actor_type %q rejected: %v", kind, err)
 		}
 	}
-	all, err := f.audit.ListAudit(f.owner, &auditv1.ListAuditRequest{OrgId: f.orgID})
-	if err != nil || len(all.GetRecords()) != 6 {
-		t.Fatalf("records after the injection-shaped queries = %v, %v", all, err)
+	if err := protovalidate.Validate(&auditv1.ListAuditRequest{ActorType: "agent"}); err == nil {
+		t.Error("actor_type agent accepted by ListAuditRequest")
+	}
+	if err := protovalidate.Validate(&auditv1.StreamAuditRequest{ActorType: "agent"}); err == nil {
+		t.Error("actor_type agent accepted by StreamAuditRequest")
+	}
+}
+
+func TestStreamAuditFilters(t *testing.T) {
+	t.Parallel()
+	f := newEventFixture(t)
+	f.audit.poll = 10 * time.Millisecond
+	r := seedActorRecords(t, f)
+	publishEvents(t, f.pool)
+	principal, _ := reqctx.PrincipalFrom(f.owner)
+	server := connect.NewServer(eventPrincipalInjector{principal}.Interceptor)
+	auditv1connect.RegisterAuditServiceHandler(server, f.audit)
+	client := auditv1connect.NewAuditServiceClient(connect.NewClient(connectinprocess.New(server)))
+	for _, tc := range actorCases(r) {
+		if len(tc.actions) > 0 {
+			continue
+		}
+		t.Run(tc.name, func(t *testing.T) {
+			wait := 5 * time.Second
+			if len(tc.want) == 0 {
+				wait = 300 * time.Millisecond
+			}
+			ctx, cancel := context.WithTimeout(t.Context(), wait)
+			defer cancel()
+			stream, err := client.StreamAudit(ctx, &auditv1.StreamAuditRequest{
+				OrgId: f.orgID, ActorId: tc.actorID, ActorType: tc.actorType,
+				RequestId: tc.requestID, TargetId: tc.targetID,
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer stream.Close()
+			if len(tc.want) == 0 {
+				// Nothing matches, so the stream sends nothing until the context ends.
+				if batch, recvErr := stream.Receive(); recvErr == nil && len(r.ownIDs(batch.GetRecords())) > 0 {
+					t.Fatalf("stream sent %v, want none of the seeded records", batch.GetRecords())
+				}
+				return
+			}
+			batch, err := stream.Receive()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := r.ownIDs(batch.GetRecords()); !slices.Equal(got, slices.Sorted(slices.Values(tc.want))) {
+				t.Fatalf("StreamAudit = %v, want %v", got, tc.want)
+			}
+		})
 	}
 }

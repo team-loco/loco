@@ -124,7 +124,7 @@ func TestSystemAdminSeesAnInstallationClusterPauseInTheAuditLog(t *testing.T) {
 		t.Fatalf("ListAudit as a system reader: %v, want permission_denied", err)
 	}
 	listed, err := admin.session.Audit.ListAudit(t.Context(), &auditv1.ListAuditRequest{
-		InstallationOnly: true, Query: "@type:cluster.paused",
+		InstallationOnly: true, Actions: []string{"cluster.paused"},
 	})
 	if err != nil {
 		t.Fatalf("ListAudit as a system admin: %v", err)

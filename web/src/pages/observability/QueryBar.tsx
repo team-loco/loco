@@ -44,9 +44,9 @@ import {
 	type FieldDef,
 	type FieldKey,
 	type QueryError,
-	type QueryView,
 	type Token,
 } from "./query";
+import type { ObservabilityView } from "@/lib/routes";
 import { Dot } from "./shared";
 
 interface Suggestion {
@@ -74,7 +74,7 @@ const RECENT_SAVE_MS = 1500;
 
 export type ValueCounts = (key: FieldKey) => [value: string, count: number, label?: string][];
 
-function placeholder(view: QueryView, installation: boolean): string {
+function placeholder(view: ObservabilityView, installation: boolean): string {
 	if (installation) {
 		return view === "logs" ? "Search messages, or type @ to filter…" : "Type @component or @cluster to filter";
 	}
@@ -83,20 +83,17 @@ function placeholder(view: QueryView, installation: boolean): string {
 			return "Search messages, or type @ to filter by resource, level, replica…";
 		case "metrics":
 			return "Type @resource to filter";
-		case "audit":
-			return "Search, or type @ to filter by actor, type, target…";
 		case "traces":
 		case "events":
 			return "Type @resource to filter";
 	}
 }
 
-function searchLabel(view: QueryView, text: string): string {
+function searchLabel(view: ObservabilityView, text: string): string {
 	switch (view) {
 		case "traces":
 			return `Search root span names for “${text}”`;
 		case "events":
-		case "audit":
 			return `Search events for “${text}”`;
 		case "logs":
 		case "metrics":
@@ -125,7 +122,7 @@ interface QueryBarProps {
 export interface QueryState {
 	orgId: string;
 	workspaceId: string;
-	view: QueryView;
+	view: ObservabilityView;
 	/** Reads Loco's own telemetry: fields name components and clusters, not resources. */
 	installation?: boolean;
 	tokens: Token[];

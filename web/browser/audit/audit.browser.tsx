@@ -1,7 +1,7 @@
 import { create } from "@bufbuild/protobuf";
 import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import { Code, ConnectError } from "@connectrpc/connect";
-import { BadRequestSchema, ErrorInfoSchema } from "@gen/google/rpc/error_details_pb";
+import { BadRequestSchema } from "@gen/google/rpc/error_details_pb";
 import { AuditRecordSchema, AuditService } from "@gen/loco/audit/v1/audit_pb";
 import { expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
@@ -46,10 +46,6 @@ function auditApi() {
 		listAudit: () => ({
 			records,
 			totalCount: records.length,
-			facets: [
-				{ key: "type", values: [{ value: "resource.created", count: 2 }] },
-				{ key: "actor", values: [{ value: "Olivia Owner", count: 4 }] },
-			],
 		}),
 	});
 }
@@ -97,7 +93,7 @@ test("drawer wraps and copies JSON, navigates records and closes its menu before
 	await expect.element(drawer().getByRole("button", { name: "Newer", exact: true })).toBeEnabled();
 	await userEvent.keyboard("{Escape}");
 	await expect.element(drawer()).not.toBeInTheDocument();
-	expect(new URLSearchParams(router.state.location.search).has("event")).toBe(false);
+	await expect.poll(() => new URLSearchParams(router.state.location.search).has("event")).toBe(false);
 	copy.mockRestore();
 });
 
@@ -171,7 +167,7 @@ test("custom and preset ranges send bounds, hide stale rows while pending and di
 	const { router } = await setup(api, `?from=${Date.now() - 86400000}&to=${Date.now()}`);
 	await expect.element(table()).toBeVisible();
 	await expect.element(page.getByRole("button", { name: "Live", exact: true })).toBeDisabled();
-	const request = api.requests(AuditService, "listAudit").find((r) => !r.includeFacets)!;
+	const request = api.requests(AuditService, "listAudit").at(0)!;
 	expect(request.startTime!.seconds).toBeLessThan(request.endTime!.seconds);
 	await page.getByRole("button", { name: /–/ }).click();
 	const range = page.getByRole("dialog", { name: "Time range", exact: true });
@@ -186,7 +182,7 @@ test("custom and preset ranges send bounds, hide stale rows while pending and di
 	await expect.element(page.getByRole("button", { name: "Live", exact: true })).toBeEnabled();
 });
 
-test("event options retain Access ordering and dispatch the chosen type query", async () => {
+test("event options retain Access ordering and send the chosen types as actions", async () => {
 	const { api, router } = await setup();
 	await page.getByRole("button", { name: "Event", exact: true }).click();
 	await expect.element(page.getByText(/^0 of \d+$/)).toBeVisible();
@@ -195,96 +191,95 @@ test("event options retain Access ordering and dispatch the chosen type query", 
 	await page.getByRole("option", { name: /^Created a resource/ }).click();
 	await userEvent.keyboard("{Escape}");
 	await expect
-		.poll(() =>
-			api.requests(AuditService, "listAudit").some((r) => !r.includeFacets && r.query === "(@type:resource.created)"),
-		)
+		.poll(() => api.requests(AuditService, "listAudit").some((r) => r.actions.join() === "resource.created"))
 		.toBe(true);
 	expect(new URLSearchParams(router.state.location.search).get("types")).toBe("resource.created");
 });
 
-test("suggestions count values, quote actor names and incomplete terms send no history query", async () => {
+test("the actor filter sends a principal ID, or a type for Loco's own records", async () => {
 	const { api } = await setup();
 	await expect.element(row("Created a resource")).toHaveLength(2);
-	const search = page.getByRole("combobox", { name: "Search and filter" });
-	const suggestions = page.getByRole("listbox", { name: "Suggestions" });
-	await search.fill("@");
-	for (const key of ["actor", "actor_type", "target", "type", "request", "resource", "outcome"])
-		await expect.element(suggestions.getByRole("option", { name: new RegExp(`^@${key}\\s*[A-Z]`) })).toHaveLength(1);
-	await expect.element(suggestions.getByRole("option")).toHaveLength(7);
-	await search.fill("@type:resource.cr");
+	await page.getByRole("button", { name: "Actor", exact: true }).click();
+	await page.getByRole("option", { name: /^Loco System/ }).click();
 	await expect
-		.element(suggestions.getByRole("option").filter({ hasText: "@type:resource.created" }))
-		.toMatchTextContent(/^@type:resource\.created\s*2$/);
-	await search.fill("@actor:oliv");
-	await suggestions.getByRole("option").filter({ hasText: '@actor:"Olivia Owner"' }).click();
-	await userEvent.keyboard("{Escape}");
-	await expect
-		.poll(() => api.requests(AuditService, "listAudit").some((r) => r.query === '@actor:"Olivia Owner"'))
+		.poll(() => api.requests(AuditService, "listAudit").some((r) => r.actorType === "system" && r.actorId === ""))
 		.toBe(true);
-	await page.getByRole("button", { name: "Clear", exact: true }).click();
-	await userEvent.keyboard("{Escape}");
-	await expect.poll(() => api.requests(AuditService, "listAudit").at(-1)?.query).toBe("");
-	const count = api.requests(AuditService, "listAudit").length;
-	await search.click();
-	await userEvent.keyboard("@type:secret.set");
-	await new Promise<void>((resolve) =>
-		requestAnimationFrame(() =>
-			requestAnimationFrame(() => {
-				resolve();
-			}),
-		),
-	);
-	expect(api.requests(AuditService, "listAudit")).toHaveLength(count);
-	await userEvent.keyboard("{Enter}{Escape}");
-	await expect.poll(() => api.requests(AuditService, "listAudit").at(-1)?.query).toBe("@type:secret.set");
-	expect([
-		...new Set(
-			api
-				.requests(AuditService, "listAudit")
-				.slice(count)
-				.filter((r) => !r.includeFacets)
-				.map((r) => r.query),
-		),
-	]).toEqual(["@type:secret.set"]);
+	await page.getByRole("button", { name: /Loco System/ }).click();
+	await page.getByRole("option", { name: /^Olivia Owner/ }).click();
+	await expect
+		.poll(() => api.requests(AuditService, "listAudit").some((r) => r.actorId === "owner" && r.actorType === ""))
+		.toBe(true);
 });
 
-function syntaxError(query: string) {
-	const description = query.includes("wrong") ? "unknown field @wrong" : "@type does not compare numbers";
-	return new ConnectError(description, Code.InvalidArgument, undefined, [
-		{ desc: BadRequestSchema, value: create(BadRequestSchema, { fieldViolations: [{ field: "query", description }] }) },
-		{ desc: ErrorInfoSchema, value: create(ErrorInfoSchema, { reason: "QUERY_SYNTAX", metadata: { position: "1" } }) },
-	]);
-}
-
-test("rejected terms hide the table and remain correctable and readable on a phone and URL remount", async () => {
+test("an actor in the link that is not an ID is explained and cleared", async () => {
 	const api = auditApi().on(AuditService, {
 		listAudit: (request) => {
-			if (request.query) throw syntaxError(request.query);
+			if (request.actorId === "Alice")
+				throw new ConnectError("Invalid filters", Code.InvalidArgument, undefined, [
+					{
+						desc: BadRequestSchema,
+						value: create(BadRequestSchema, {
+							fieldViolations: [{ field: "actor_id", description: "must be a valid UUID" }],
+						}),
+					},
+				]);
 			return { records };
 		},
 	});
-	const { router } = await setup(api, "?q=@type:>1");
-	const alert = page.getByRole("alert");
-	await expect.element(alert).toMatchTextContent("@type does not compare numbers");
-	expect(alert.element().querySelector("mark")?.textContent).toBe("@type:>1");
+	const { router } = await setup(api, "?actor=Alice");
+	await expect.element(page.getByRole("alert")).toMatchTextContent("actor_id");
 	await expect.element(table()).not.toBeInTheDocument();
-	await expect.element(page.getByRole("group", { name: "Rows per page" })).not.toBeInTheDocument();
-	await page.getByRole("button", { name: "Remove type >1", exact: true }).click();
+	await page.getByRole("alert").getByRole("button", { name: "Clear actor filter", exact: true }).click();
 	await expect.element(table()).toBeVisible();
-	await page.getByRole("combobox", { name: "Search and filter" }).fill("@wrong:value");
-	await userEvent.keyboard("{Enter}{Escape}");
-	await expect.element(alert).toMatchTextContent("unknown field @wrong");
-	await page.viewport(390, 844);
-	await expect.element(alert).toBeVisible();
-	await expect.poll(() => document.documentElement.scrollWidth).toBeLessThanOrEqual(innerWidth);
-	expect(new URLSearchParams(router.state.location.search).get("q")).toBe("@wrong:value");
-	expect(alert.element().querySelector("mark")?.textContent).toBe("@wrong:value");
+	await expect.poll(() => new URLSearchParams(router.state.location.search).has("actor")).toBe(false);
 });
 
-test("invalid link filters explain each removal and retain the valid type and text", async () => {
+test("request and target filters from a link are sent, shown and cleared", async () => {
+	const id = "00000000-0000-4000-8000-000000000042";
+	const { api, router } = await setup(auditApi(), `?request=req-9&target=${id}`);
+	await expect
+		.poll(() => api.requests(AuditService, "listAudit").some((r) => r.requestId === "req-9" && r.targetId === id))
+		.toBe(true);
+	const request = page.getByRole("button", { name: /^Request / });
+	const target = page.getByRole("button", { name: /^Target / });
+	await expect.element(request).toHaveAttribute("aria-pressed", "true");
+	await request.click();
+	await target.click();
+	await expect
+		.poll(
+			() =>
+				api.requests(AuditService, "listAudit").at(-1)?.requestId === "" &&
+				api.requests(AuditService, "listAudit").at(-1)?.targetId === "",
+		)
+		.toBe(true);
+	const params = new URLSearchParams(router.state.location.search);
+	expect(params.has("request") || params.has("target")).toBe(false);
+});
+
+test("a target in the link that is not an ID is explained and cleared", async () => {
+	const api = auditApi().on(AuditService, {
+		listAudit: (request) => {
+			if (request.targetId === "web")
+				throw new ConnectError("Invalid filters", Code.InvalidArgument, undefined, [
+					{
+						desc: BadRequestSchema,
+						value: create(BadRequestSchema, {
+							fieldViolations: [{ field: "target_id", description: "must be a valid UUID" }],
+						}),
+					},
+				]);
+			return { records };
+		},
+	});
+	await setup(api, "?target=web");
+	await page.getByRole("alert").getByRole("button", { name: "Clear target filter", exact: true }).click();
+	await expect.element(table()).toBeVisible();
+});
+
+test("invalid link filters explain each removal and retain the valid type", async () => {
 	const { api, router } = await setup(
 		auditApi(),
-		"?range=forever&types=resource.created,unknown.event&res=missing&env=missing&size=bad&q=checkout",
+		"?range=forever&types=resource.created,unknown.event&res=missing&env=missing&size=bad",
 	);
 	const banner = page.getByRole("status").filter({ hasText: "Some filters in this link couldn’t be used" });
 	await expect.element(banner).toBeVisible();
@@ -294,12 +289,11 @@ test("invalid link filters explain each removal and retain the valid type and te
 		.poll(() =>
 			api
 				.requests(AuditService, "listAudit")
-				.some((r) => r.query === "(@type:resource.created) checkout" && r.workspaceId === "wks-1"),
+				.some((r) => r.actions.join() === "resource.created" && r.workspaceId === "wks-1"),
 		)
 		.toBe(true);
 	const params = new URLSearchParams(router.state.location.search);
 	for (const key of ["range", "res", "env", "size"]) expect(params.has(key)).toBe(false);
-	await expect.element(page.getByRole("combobox", { name: "Search and filter" })).toHaveValue("checkout");
 	await page.getByRole("button", { name: "Dismiss", exact: true }).click();
 	await expect.element(banner).not.toBeInTheDocument();
 });
@@ -327,7 +321,6 @@ test("structured range errors expose field, RPC and copyable request ID and rese
 		await expect.element(alert).toMatchTextContent(text);
 	await expect.element(table()).not.toBeInTheDocument();
 	await expect.element(page.getByRole("group", { name: "Rows per page" })).not.toBeInTheDocument();
-	await expect.element(page.getByRole("combobox", { name: "Search and filter" })).toBeVisible();
 	const copy = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue();
 	await alert.getByTitle("Copy request ID", { exact: true }).click();
 	expect(copy).toHaveBeenLastCalledWith(id);

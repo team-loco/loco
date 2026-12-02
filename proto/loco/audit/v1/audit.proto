@@ -108,6 +108,8 @@ message AuditRecord {
 }
 
 message ListAuditRequest {
+  reserved 10, 13;
+  reserved "query", "include_facets";
   // Empty lists every organization's records and the installation's, which needs installation admin.
   string org_id = 1 [
     (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE,
@@ -137,34 +139,41 @@ message ListAuditRequest {
   // Inclusive start and exclusive end of the time the actions occurred.
   google.protobuf.Timestamp start_time = 8;
   google.protobuf.Timestamp end_time = 9;
-  // Audit query: free text matched against the principal, target, action, request ID and the
-  // denial reason, the @actor, @actor_type, @target, @type, @request, @resource and @outcome
-  // fields, AND, OR, - and parentheses. docs/content/reference/audit-queries.md describes the
-  // fields. Empty matches every record.
-  string query = 10 [(buf.validate.field).string.max_bytes = 4096];
   // Sets total_count in the response.
   bool include_total_count = 11;
-  // Only records of these actions; empty matches every action. Facets count within these actions.
+  // Only records of these actions; empty matches every action.
   repeated string actions = 12 [(buf.validate.field).repeated.max_items = 100];
-  // Sets facets in the response.
-  bool include_facets = 13;
   // Only published records after this StreamAudit cursor, for counting new arrivals.
   string after_cursor = 14 [(buf.validate.field).string.max_len = 64];
-}
-
-// AuditFacet counts the records per value of one key.
-message AuditFacet {
-  // type, outcome, actor or resource.
-  string key = 1;
-  repeated AuditFacetValue values = 2;
-}
-
-message AuditFacetValue {
-  string value = 1;
-  int32 count = 2;
+  // Only records this principal (a user or an API token) acted in.
+  string actor_id = 15 [
+    (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE,
+    (buf.validate.field).string.uuid = true
+  ];
+  // Only records of principals of this type: user, api_token or system. Loco itself is the
+  // system principal, which has no ID.
+  string actor_type = 16 [
+    (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE,
+    (buf.validate.field).string = {
+      in: [
+        "user",
+        "api_token",
+        "system"
+      ]
+    }
+  ];
+  // Only records of the request with this ID.
+  string request_id = 17 [(buf.validate.field).string.max_len = 128];
+  // Only records about the target with this ID.
+  string target_id = 18 [
+    (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE,
+    (buf.validate.field).string.uuid = true
+  ];
 }
 
 message ListAuditResponse {
+  reserved 4;
+  reserved "facets";
   // Newest first.
   repeated AuditRecord records = 1;
   // Empty on the last page.
@@ -172,16 +181,15 @@ message ListAuditResponse {
   // The records the filters match, ignoring page_token; set when include_total_count is.
   // Exact up to 10,000; 10,001 means more than 10,000.
   int32 total_count = 3;
-  // Set when include_facets is: counts per value of each facet key over the newest 10,001 records
-  // the scope, time range and actions match, ignoring query and page_token.
-  repeated AuditFacet facets = 4;
   // Publication boundary captured before reading history. Resume StreamAudit or count arrivals
   // with after_cursor from here.
   string stream_cursor = 5;
 }
 
-// StreamAuditRequest takes ListAuditRequest's scope, time range, query and actions, and its authorization.
+// StreamAuditRequest takes ListAuditRequest's scope, time range, actions, actor, request ID and target, and its authorization.
 message StreamAuditRequest {
+  reserved 9;
+  reserved "query";
   string cursor = 1 [(buf.validate.field).string.max_len = 64];
   string org_id = 2 [
     (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE,
@@ -202,8 +210,26 @@ message StreamAuditRequest {
   ];
   google.protobuf.Timestamp start_time = 7;
   google.protobuf.Timestamp end_time = 8;
-  string query = 9 [(buf.validate.field).string.max_bytes = 4096];
   repeated string actions = 10 [(buf.validate.field).repeated.max_items = 100];
+  string actor_id = 11 [
+    (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE,
+    (buf.validate.field).string.uuid = true
+  ];
+  string actor_type = 12 [
+    (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE,
+    (buf.validate.field).string = {
+      in: [
+        "user",
+        "api_token",
+        "system"
+      ]
+    }
+  ];
+  string request_id = 13 [(buf.validate.field).string.max_len = 128];
+  string target_id = 14 [
+    (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE,
+    (buf.validate.field).string.uuid = true
+  ];
 }
 
 message StreamAuditResponse {

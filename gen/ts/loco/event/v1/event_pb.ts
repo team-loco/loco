@@ -412,7 +412,7 @@ export type ListEventsRequest = Message<"loco.event.v1.ListEventsRequest"> & {
    * Event query: free text matched against the producer, target, event type, title, reason, region,
    * message and request ID, the @producer, @target, @type, @request, @severity, @region, @reason and
    * @resource fields, AND, OR, - and parentheses.
-   * docs/content/reference/audit-queries.md describes the fields. Empty matches every event.
+   * Empty matches every event.
    *
    * @generated from field: string query = 13;
    */
@@ -531,7 +531,7 @@ export type ListEventsRequestJson = {
    * Event query: free text matched against the producer, target, event type, title, reason, region,
    * message and request ID, the @producer, @target, @type, @request, @severity, @region, @reason and
    * @resource fields, AND, OR, - and parentheses.
-   * docs/content/reference/audit-queries.md describes the fields. Empty matches every event.
+   * Empty matches every event.
    *
    * @generated from field: string query = 13;
    */
@@ -816,7 +816,7 @@ export type StreamEventsRequest = Message<"loco.event.v1.StreamEventsRequest"> &
    * Event query: free text matched against the producer, target, event type, title, reason, region,
    * message and request ID, the @producer, @target, @type, @request, @severity, @region, @reason and
    * @resource fields, AND, OR, - and parentheses.
-   * docs/content/reference/audit-queries.md describes the fields. Empty matches every event.
+   * Empty matches every event.
    *
    * @generated from field: string query = 13;
    */
@@ -897,7 +897,7 @@ export type StreamEventsRequestJson = {
    * Event query: free text matched against the producer, target, event type, title, reason, region,
    * message and request ID, the @producer, @target, @type, @request, @severity, @region, @reason and
    * @resource fields, AND, OR, - and parentheses.
-   * docs/content/reference/audit-queries.md describes the fields. Empty matches every event.
+   * Empty matches every event.
    *
    * @generated from field: string query = 13;
    */

@@ -45,9 +45,6 @@ type eventFixture struct {
 	orgID   string
 }
 
-// testAuditSearchTimeout is the statement timeout of the test audit servers' filtered reads.
-const testAuditSearchTimeout = time.Minute
-
 func scoped(t *testing.T, q genDb.Querier, userID uuid.UUID) context.Context {
 	t.Helper()
 	scopes, err := authz.New(q).UserScopes(t.Context(), userID)
@@ -73,7 +70,7 @@ func newEventFixture(t *testing.T) *eventFixture {
 		tenant:  tn,
 		machine: machine,
 		events:  NewEventServer(pool, queries),
-		audit:   NewAuditServer(pool, queries, testAuditSearchTimeout),
+		audit:   NewAuditServer(queries),
 		owner:   tn.owner(t),
 		orgID:   tn.orgID.String(),
 	}
@@ -185,7 +182,7 @@ func TestListOrganizationAuditAuthorizationPagingAndFilter(t *testing.T) {
 	}
 
 	filtered, err := f.audit.ListAudit(f.owner, &auditv1.ListAuditRequest{
-		OrgId: f.orgID, Query: "@type:" + audit.OrgCreated,
+		OrgId: f.orgID, Actions: []string{audit.OrgCreated},
 	})
 	if err != nil || len(filtered.GetRecords()) != 1 {
 		t.Fatalf("filtered = %v (%v)", auditActions(filtered.GetRecords()), err)

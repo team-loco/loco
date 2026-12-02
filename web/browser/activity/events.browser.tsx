@@ -120,7 +120,7 @@ test("long diagnostics wrap, raw events scroll, clipboard actions preserve data 
 		page.getByRole("menuitem", { name: "Open in audit log", exact: true }).element().getAttribute("href")!,
 		location.origin,
 	);
-	expect(audit.searchParams.get("q")).toBe("@request:req-events-ui");
+	expect(audit.searchParams.get("request")).toBe("req-events-ui");
 	await page.getByRole("menuitem", { name: "Copy as JSON", exact: true }).click();
 	expect(copy.mock.lastCall![0]).toContain('"request_id": "req-events-ui"');
 	await expect.element(page.getByRole("menu")).not.toBeInTheDocument();

@@ -11239,42 +11239,6 @@
         "additionalProperties": false,
         "description": "At most one of `apply`, `delete`, `startBuild`, `cancelBuild`, `keepWorkspaces`, `cronRunAck`, `cronMissedAck` may be set."
       },
-      "loco.audit.v1.AuditFacet": {
-        "type": "object",
-        "properties": {
-          "key": {
-            "type": "string",
-            "title": "key",
-            "description": "type, outcome, actor or resource."
-          },
-          "values": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/loco.audit.v1.AuditFacetValue"
-            },
-            "title": "values"
-          }
-        },
-        "title": "AuditFacet",
-        "additionalProperties": false,
-        "description": "AuditFacet counts the records per value of one key."
-      },
-      "loco.audit.v1.AuditFacetValue": {
-        "type": "object",
-        "properties": {
-          "value": {
-            "type": "string",
-            "title": "value"
-          },
-          "count": {
-            "type": "integer",
-            "title": "count",
-            "format": "int32"
-          }
-        },
-        "title": "AuditFacetValue",
-        "additionalProperties": false
-      },
       "loco.audit.v1.AuditRecord": {
         "type": "object",
         "properties": {
@@ -11480,11 +11444,6 @@
             "title": "end_time",
             "$ref": "#/components/schemas/google.protobuf.Timestamp"
           },
-          "query": {
-            "type": "string",
-            "title": "query",
-            "description": "Audit query: free text matched against the principal, target, action, request ID and the\n denial reason, the @actor, @actor_type, @target, @type, @request, @resource and @outcome\n fields, AND, OR, - and parentheses. docs/content/reference/audit-queries.md describes the\n fields. Empty matches every record.\nstring.max_bytes = 4096\n"
-          },
           "includeTotalCount": {
             "type": "boolean",
             "title": "include_total_count",
@@ -11497,18 +11456,41 @@
             },
             "title": "actions",
             "maxItems": 100,
-            "description": "Only records of these actions; empty matches every action. Facets count within these actions."
-          },
-          "includeFacets": {
-            "type": "boolean",
-            "title": "include_facets",
-            "description": "Sets facets in the response."
+            "description": "Only records of these actions; empty matches every action."
           },
           "afterCursor": {
             "type": "string",
             "title": "after_cursor",
             "maxLength": 64,
             "description": "Only published records after this StreamAudit cursor, for counting new arrivals."
+          },
+          "actorId": {
+            "type": "string",
+            "title": "actor_id",
+            "format": "uuid",
+            "description": "Only records this principal (a user or an API token) acted in."
+          },
+          "actorType": {
+            "type": "string",
+            "title": "actor_type",
+            "enum": [
+              "user",
+              "api_token",
+              "system"
+            ],
+            "description": "Only records of principals of this type: user, api_token or system. Loco itself is the\n system principal, which has no ID."
+          },
+          "requestId": {
+            "type": "string",
+            "title": "request_id",
+            "maxLength": 128,
+            "description": "Only records of the request with this ID."
+          },
+          "targetId": {
+            "type": "string",
+            "title": "target_id",
+            "format": "uuid",
+            "description": "Only records about the target with this ID."
           }
         },
         "title": "ListAuditRequest",
@@ -11535,14 +11517,6 @@
             "title": "total_count",
             "format": "int32",
             "description": "The records the filters match, ignoring page_token; set when include_total_count is.\n Exact up to 10,000; 10,001 means more than 10,000."
-          },
-          "facets": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/loco.audit.v1.AuditFacet"
-            },
-            "title": "facets",
-            "description": "Set when include_facets is: counts per value of each facet key over the newest 10,001 records\n the scope, time range and actions match, ignoring query and page_token."
           },
           "streamCursor": {
             "type": "string",
@@ -11664,11 +11638,6 @@
             "title": "end_time",
             "$ref": "#/components/schemas/google.protobuf.Timestamp"
           },
-          "query": {
-            "type": "string",
-            "title": "query",
-            "description": "string.max_bytes = 4096\n"
-          },
           "actions": {
             "type": "array",
             "items": {
@@ -11676,11 +11645,35 @@
             },
             "title": "actions",
             "maxItems": 100
+          },
+          "actorId": {
+            "type": "string",
+            "title": "actor_id",
+            "format": "uuid"
+          },
+          "actorType": {
+            "type": "string",
+            "title": "actor_type",
+            "enum": [
+              "user",
+              "api_token",
+              "system"
+            ]
+          },
+          "requestId": {
+            "type": "string",
+            "title": "request_id",
+            "maxLength": 128
+          },
+          "targetId": {
+            "type": "string",
+            "title": "target_id",
+            "format": "uuid"
           }
         },
         "title": "StreamAuditRequest",
         "additionalProperties": false,
-        "description": "StreamAuditRequest takes ListAuditRequest's scope, time range, query and actions, and its authorization."
+        "description": "StreamAuditRequest takes ListAuditRequest's scope, time range, actions, actor, request ID and target, and its authorization."
       },
       "loco.audit.v1.StreamAuditResponse": {
         "type": "object",
@@ -16417,7 +16410,7 @@
           "query": {
             "type": "string",
             "title": "query",
-            "description": "Event query: free text matched against the producer, target, event type, title, reason, region,\n message and request ID, the @producer, @target, @type, @request, @severity, @region, @reason and\n @resource fields, AND, OR, - and parentheses.\n docs/content/reference/audit-queries.md describes the fields. Empty matches every event.\nstring.max_bytes = 4096\n"
+            "description": "Event query: free text matched against the producer, target, event type, title, reason, region,\n message and request ID, the @producer, @target, @type, @request, @severity, @region, @reason and\n @resource fields, AND, OR, - and parentheses.\n Empty matches every event.\nstring.max_bytes = 4096\n"
           },
           "includeTotalCount": {
             "type": "boolean",
@@ -16566,7 +16559,7 @@
           "query": {
             "type": "string",
             "title": "query",
-            "description": "Event query: free text matched against the producer, target, event type, title, reason, region,\n message and request ID, the @producer, @target, @type, @request, @severity, @region, @reason and\n @resource fields, AND, OR, - and parentheses.\n docs/content/reference/audit-queries.md describes the fields. Empty matches every event.\nstring.max_bytes = 4096\n"
+            "description": "Event query: free text matched against the producer, target, event type, title, reason, region,\n message and request ID, the @producer, @target, @type, @request, @severity, @region, @reason and\n @resource fields, AND, OR, - and parentheses.\n Empty matches every event.\nstring.max_bytes = 4096\n"
           },
           "installationOnly": {
             "type": "boolean",

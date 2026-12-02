@@ -37,6 +37,8 @@ type Querier interface {
 	ClaimInvitation(ctx context.Context, arg ClaimInvitationParams) (Invitation, error)
 	ClaimSystemRole(ctx context.Context, arg ClaimSystemRoleParams) (int64, error)
 	ClosePlacementWindow(ctx context.Context, arg ClosePlacementWindowParams) error
+	// Counts the records audit_matching selects, at most row_limit of them.
+	CountAuditRecords(ctx context.Context, arg CountAuditRecordsParams) (int64, error)
 	CountBuildsForResource(ctx context.Context, arg CountBuildsForResourceParams) (int64, error)
 	CountDeployments(ctx context.Context, arg CountDeploymentsParams) (int64, error)
 	CountDeploymentsByEnvironment(ctx context.Context, environmentID uuid.UUID) (int64, error)
@@ -241,12 +243,16 @@ type Querier interface {
 	ListAllocationResources(ctx context.Context, arg ListAllocationResourcesParams) ([]ListAllocationResourcesRow, error)
 	ListAllocationWorkspaces(ctx context.Context, arg ListAllocationWorkspacesParams) ([]ListAllocationWorkspacesRow, error)
 	ListAuditPrincipals(ctx context.Context, ids []uuid.UUID) ([]AuditPrincipal, error)
+	// The records audit_matching selects, newest first. The organization's name comes from the organization,
+	// or from the name a record about a deleted organization holds.
+	ListAuditRecords(ctx context.Context, arg ListAuditRecordsParams) ([]ListAuditRecordsRow, error)
 	ListBuildStatesByIDs(ctx context.Context, ids []uuid.UUID) ([]ListBuildStatesByIDsRow, error)
 	ListBuildTagStates(ctx context.Context, ids []uuid.UUID) ([]ListBuildTagStatesRow, error)
 	ListBuildingDeployments(ctx context.Context, buildID uuid.UUID) ([]Deployment, error)
 	ListBuildsForResource(ctx context.Context, arg ListBuildsForResourceParams) ([]Build, error)
 	ListClusterAttention(ctx context.Context, arg ListClusterAttentionParams) ([]ListClusterAttentionRow, error)
-	ListClusterAuditRecords(ctx context.Context, arg ListClusterAuditRecordsParams) ([]AuditLog, error)
+	// A cluster's records belong to no organization, so org_name is empty.
+	ListClusterAuditRecords(ctx context.Context, arg ListClusterAuditRecordsParams) ([]ListClusterAuditRecordsRow, error)
 	// The room admitted to the cluster that a capacity report taken at reported_at cannot show: live placements
 	// handed to the cluster after it, or still waiting for their build. canceled_by names the resource and
 	// environment whose next deploy cancels a placement that never started.
@@ -505,6 +511,8 @@ type Querier interface {
 	StartAuthStates(ctx context.Context, arg StartAuthStatesParams) (int64, error)
 	StartBuildImageDeletion(ctx context.Context, id uuid.UUID) error
 	StoreRollout(ctx context.Context, arg StoreRolloutParams) error
+	// The records audit_matching selects, in stream order.
+	StreamAuditRecords(ctx context.Context, arg StreamAuditRecordsParams) ([]StreamAuditRecordsRow, error)
 	// Retires the older deployments' placements in the cluster's region: one that never ran is canceled,
 	// one that ran is superseded. Without include_started only the never-started ones change. The
 	// placement the cluster still runs stays until the deployment is placed there.

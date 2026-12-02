@@ -18,7 +18,7 @@ The `loco-control-plane` chart sets some of these from typed values and passes t
 | `CORS_ALLOWED_ORIGINS` | empty | Comma-separated browser origins allowed to call the API. The `WEB_URL` origin is always allowed. |
 | `WEB_URL` | empty | Dashboard origin. Required when `AUTH_ISSUERS` configures a dashboard client; invitation links point at it. |
 | `LOCO_TRUSTED_PROXY_HOPS` | `0` | How many proxies in front of the API append the address they received a request from to `X-Forwarded-For`. The API shows the entry that many places from the right as a session's address; `0` uses the connection's address. The chart sets `1` for its gateway. |
-| `LOCO_RPC_TIMEOUT` | `30s` | Deadline of each unary RPC. `AuditService.ListAudit` gets `LOCO_RPC_TIMEOUT` plus twice `AUDIT_SEARCH_TIMEOUT`, room for a search's count and list. Streams have none. |
+| `LOCO_RPC_TIMEOUT` | `30s` | Deadline of each unary RPC. Streams have none. |
 | `LOCO_SHUTDOWN_DRAIN_TIMEOUT` | `30s` | How long shutdown waits for open requests before closing their connections. |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | empty | OTLP/HTTP endpoint for the API's own traces and Go runtime metrics. Tracing is off while this and `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` are both empty; metrics are off while this and `OTEL_EXPORTER_OTLP_METRICS_ENDPOINT` are both empty. A backend that accepts only traces belongs in `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT`, which leaves metrics off. The OpenTelemetry SDK reads its other `OTEL_*` variables too. |
 | `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` | empty | OTLP/HTTP endpoint for traces only. |
@@ -33,7 +33,7 @@ The `loco-control-plane` chart sets some of these from typed values and passes t
 | `DATABASE_LISTEN_URL` | `DATABASE_URL` | Connection for `LISTEN` notifications. Set it to a direct connection when `DATABASE_URL` goes through a transaction pooler. |
 | `DATABASE_MAX_CONNS` | `25` | Largest connection pool size. |
 | `DATABASE_MIN_CONNS` | `20` | Connections the pool keeps open, so a burst of queries from a page load finds them ready. Must not exceed `DATABASE_MAX_CONNS`; unset, it is 20 or `DATABASE_MAX_CONNS`, whichever is smaller. Each API replica holds this many PostgreSQL connections. |
-| `DATABASE_STATEMENT_TIMEOUT` | `15s` | PostgreSQL `statement_timeout` of each pooled connection. A search of audit records uses `AUDIT_SEARCH_TIMEOUT`. |
+| `DATABASE_STATEMENT_TIMEOUT` | `15s` | PostgreSQL `statement_timeout` of each pooled connection. |
 | `LOCO_PLACEMENT_POLL_INTERVAL` | `5s` | How often agent streams recheck placements in case a notification was missed. |
 | `LOCO_ACTIVITY_POLL_INTERVAL` | `30s` | How often deployment watches recheck activity in case a notification was missed. |
 
@@ -174,7 +174,6 @@ A dashboard sign-in, `loco login` and `loco login --device` keep their state in 
 | --- | --- | --- |
 | `EVENTS_RETENTION` | `2160h` | How long operational events are kept. |
 | `AUDIT_RETENTION` | `8760h` | How long audit records are kept. The API refuses to start when it is shorter than `EVENTS_RETENTION`. A record is deleted only after this time and only when nothing references it. |
-| `AUDIT_SEARCH_TIMEOUT` | `60s` | PostgreSQL `statement_timeout` of an audit read with a `query`, which can read every record in scope. |
 | `INSTALL_WEBHOOKS` | empty | JSON array of install webhooks. See [webhooks](../operations/webhooks.md). |
 | `WEBHOOK_TIMEOUT` | `10s` | Limit on each delivery attempt. |
 | `WEBHOOK_RETRY_DELAYS` | `30s,2m,10m,1h,6h,24h` | Comma-separated waits between delivery attempts. |

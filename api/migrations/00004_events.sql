@@ -134,6 +134,34 @@ CREATE INDEX audit_log_org_stream_position_idx ON audit_log (org_id, stream_posi
 CREATE INDEX audit_log_denied_idx ON audit_log (principal_id, action, occurred_at DESC) WHERE outcome = 'denied';
 
 -- +goose StatementBegin
+-- The audit records the filters select. A NULL filter selects every record, an empty actions array every
+-- action, installation_only the records of no organization when org_id is NULL, and after_position the
+-- published records after that stream position. A single-SELECT SQL function is inlined into the calling
+-- query, so each query is planned with its own filter values.
+CREATE FUNCTION audit_matching(
+    p_org_id UUID, p_installation_only BOOLEAN, p_actions TEXT[], p_workspace_id UUID, p_resource_id UUID,
+    p_environment_id UUID, p_actor_id UUID, p_actor_type TEXT, p_start_time TIMESTAMPTZ, p_end_time TIMESTAMPTZ,
+    p_before_seq BIGINT, p_after_position BIGINT, p_request_id TEXT, p_target_id UUID
+) RETURNS SETOF audit_log AS $$
+    SELECT a.* FROM audit_log a
+    WHERE (p_org_id IS NULL OR a.org_id = p_org_id)
+        AND (NOT p_installation_only OR a.org_id IS NULL)
+        AND (cardinality(p_actions) = 0 OR a.action = ANY(p_actions))
+        AND (p_workspace_id IS NULL OR a.workspace_id = p_workspace_id OR a.workspace_id IS NULL)
+        AND (p_resource_id IS NULL OR a.resource_id = p_resource_id)
+        AND (p_environment_id IS NULL OR a.environment_id = p_environment_id)
+        AND (p_actor_id IS NULL OR a.principal_id = p_actor_id)
+        AND (p_actor_type IS NULL OR a.principal_type::text = p_actor_type)
+        AND (p_start_time IS NULL OR a.occurred_at >= p_start_time)
+        AND (p_end_time IS NULL OR a.occurred_at < p_end_time)
+        AND (p_before_seq IS NULL OR a.seq < p_before_seq)
+        AND (p_after_position IS NULL OR a.stream_position > p_after_position)
+        AND (p_request_id IS NULL OR a.request_id = p_request_id)
+        AND (p_target_id IS NULL OR a.target_id = p_target_id)
+$$ LANGUAGE sql STABLE;
+-- +goose StatementEnd
+
+-- +goose StatementBegin
 -- A denied record also counts its repeats: an update may add one to repeat_count and change nothing else.
 CREATE FUNCTION audit_log_reject_update() RETURNS trigger AS $$
 DECLARE
@@ -444,6 +472,7 @@ ALTER TABLE deployments DROP CONSTRAINT IF EXISTS deployments_requested_by_audit
     DROP CONSTRAINT IF EXISTS deployments_canceled_by_audit_fk;
 ALTER TABLE builds DROP CONSTRAINT IF EXISTS builds_requested_by_audit_fk,
     DROP CONSTRAINT IF EXISTS builds_canceled_by_audit_fk;
+DROP FUNCTION IF EXISTS audit_matching(UUID, BOOLEAN, TEXT[], UUID, UUID, UUID, UUID, TEXT, TIMESTAMPTZ, TIMESTAMPTZ, BIGINT, BIGINT, TEXT, UUID);
 DROP TABLE IF EXISTS audit_log;
 DROP TABLE IF EXISTS events;
 DROP SEQUENCE IF EXISTS record_seq;

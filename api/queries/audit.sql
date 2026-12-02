@@ -23,7 +23,8 @@ SELECT name, email FROM users WHERE id = $1;
 SELECT name FROM api_tokens WHERE id = $1;
 
 -- name: ListClusterAuditRecords :many
-SELECT * FROM audit_log
+-- A cluster's records belong to no organization, so org_name is empty.
+SELECT *, ''::text AS org_name FROM audit_log
 WHERE target_type = 'cluster' AND target_id = sqlc.arg(cluster_id)
 ORDER BY seq DESC
 LIMIT sqlc.arg(row_limit);
@@ -42,6 +43,48 @@ SELECT COALESCE(CASE sqlc.arg(target_type)::text
     WHEN 'user' THEN (SELECT email FROM users WHERE id = sqlc.arg(target_id)::uuid)
     WHEN 'token' THEN (SELECT name FROM api_tokens WHERE id = sqlc.arg(target_id)::uuid)
 END, '')::text AS name;
+
+-- name: ListAuditRecords :many
+-- The records audit_matching selects, newest first. The organization's name comes from the organization,
+-- or from the name a record about a deleted organization holds.
+SELECT a.*, COALESCE(o.name, CASE WHEN a.target_type = 'organization' THEN a.data->>'name' END, '')::text AS org_name
+FROM audit_matching(
+    sqlc.narg('org_id')::uuid, sqlc.arg('installation_only')::bool, sqlc.arg('actions')::text[],
+    sqlc.narg('workspace_id')::uuid, sqlc.narg('resource_id')::uuid, sqlc.narg('environment_id')::uuid,
+    sqlc.narg('actor_id')::uuid, sqlc.narg('actor_type')::text, sqlc.narg('start_time')::timestamptz,
+    sqlc.narg('end_time')::timestamptz, sqlc.narg('before_seq')::bigint, sqlc.narg('after_position')::bigint,
+    sqlc.narg('request_id')::text, sqlc.narg('target_id')::uuid
+) a
+LEFT JOIN organizations o ON o.id = a.org_id
+ORDER BY a.seq DESC
+LIMIT sqlc.arg('row_limit');
+
+-- name: StreamAuditRecords :many
+-- The records audit_matching selects, in stream order.
+SELECT a.*, COALESCE(o.name, CASE WHEN a.target_type = 'organization' THEN a.data->>'name' END, '')::text AS org_name
+FROM audit_matching(
+    sqlc.narg('org_id')::uuid, sqlc.arg('installation_only')::bool, sqlc.arg('actions')::text[],
+    sqlc.narg('workspace_id')::uuid, sqlc.narg('resource_id')::uuid, sqlc.narg('environment_id')::uuid,
+    sqlc.narg('actor_id')::uuid, sqlc.narg('actor_type')::text, sqlc.narg('start_time')::timestamptz,
+    sqlc.narg('end_time')::timestamptz, sqlc.narg('before_seq')::bigint, sqlc.narg('after_position')::bigint,
+    sqlc.narg('request_id')::text, sqlc.narg('target_id')::uuid
+) a
+LEFT JOIN organizations o ON o.id = a.org_id
+ORDER BY a.stream_position
+LIMIT sqlc.arg('row_limit');
+
+-- name: CountAuditRecords :one
+-- Counts the records audit_matching selects, at most row_limit of them.
+SELECT count(*) FROM (
+    SELECT 1 FROM audit_matching(
+    sqlc.narg('org_id')::uuid, sqlc.arg('installation_only')::bool, sqlc.arg('actions')::text[],
+    sqlc.narg('workspace_id')::uuid, sqlc.narg('resource_id')::uuid, sqlc.narg('environment_id')::uuid,
+    sqlc.narg('actor_id')::uuid, sqlc.narg('actor_type')::text, sqlc.narg('start_time')::timestamptz,
+    sqlc.narg('end_time')::timestamptz, sqlc.narg('before_seq')::bigint, sqlc.narg('after_position')::bigint,
+    sqlc.narg('request_id')::text, sqlc.narg('target_id')::uuid
+)
+    LIMIT sqlc.arg('row_limit')
+) capped;
 
 -- name: ExpireAuditRecords :one
 -- Returns the last seq examined and the number of records deleted.

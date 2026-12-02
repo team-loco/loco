@@ -145,9 +145,7 @@ function EventBody({ item, onPrev, onNext, onClose }: Omit<Props, "item" | "onKe
 					<RowMenu label="Event actions">
 						{item.event.requestId !== "" && (
 							<DropdownMenuItem
-								render={
-									<Link to={`${auditPath(orgId)}?${new URLSearchParams({ q: `@request:${item.event.requestId}` })}`} />
-								}
+								render={<Link to={`${auditPath(orgId)}?${new URLSearchParams({ request: item.event.requestId })}`} />}
 							>
 								Open in audit log
 							</DropdownMenuItem>

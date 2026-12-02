@@ -4,6 +4,7 @@
     "applications",
     "variables",
     "access",
+    "audit-log",
     "self-hosting",
     "platform-telemetry",
     "webhooks",

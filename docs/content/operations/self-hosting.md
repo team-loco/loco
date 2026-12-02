@@ -72,7 +72,7 @@ A system admin grants a role with `locoadm admin grant USER_UUID --role read|adm
 
 ### Installation audit log
 
-`AuditService.ListAudit` without an `org_id` lists the audit records of every organization and the installation's own, newest first, with the same `query`, paging and total count as an organization's audit log. It needs system admin. `org_id` narrows it to one organization, and `installation_only` keeps the records that belong to no organization. `StreamAudit` follows the same records live. `locoadm audit` calls `ListAudit` and prints a table; `--org ORG_UUID`, `--installation-only`, `--query` and `--limit` (default 100) select records.
+`AuditService.ListAudit` without an `org_id` lists the audit records of every organization and the installation's own, newest first, with the same filters, paging and total count as an organization's [audit log](audit-log.md). It needs system admin. `org_id` narrows it to one organization, and `installation_only` keeps the records that belong to no organization. `StreamAudit` follows the same records live. `locoadm audit` calls `ListAudit` and prints a table; `--org ORG_UUID`, `--installation-only`, `--action` (repeatable), `--actor-id`, `--actor-type` and `--limit` (default 100) select records.
 
 Account creation, updates and deletion, session revocation, CLI sign-in, cluster registration, creation, join-token issue, pause, resume, removal and restore, user suspension and reinstatement, and installation role claims, grants and revokes are audit records with no organization. Organization members never see them.
 
