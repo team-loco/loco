@@ -798,3 +798,34 @@ func TestReplacingAPendingRegionKeepsItsHistoryOnAnotherWorker(t *testing.T) {
 		})
 	}
 }
+
+func TestReplacingAPendingBuildOnAnotherWorkerKeepsTheNewBuild(t *testing.T) {
+	t.Parallel()
+	f := newBuildFixture(t)
+	olderBuild := f.queued(t)
+	older := deployBuild(t, f, olderBuild)
+	if _, err := f.pool.Exec(t.Context(), "UPDATE clusters SET is_active=false WHERE id=$1", f.clusterID); err != nil {
+		t.Fatal(err)
+	}
+	newerBuild := olderBuild
+	response, err := deployService(t, f.deployFixture, &deploymentv1.ServiceDeploymentSpec{
+		Build: &deploymentv1.BuildSource{Type: buildSourceTypeDockerfile, BuildId: &newerBuild},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	newer := uuid.MustParse(response.GetDeploymentId())
+	if p := f.placement(t, f.otherCluster); p.PendingDeploymentID == nil || *p.PendingDeploymentID != newer {
+		t.Fatalf("replacement pending placement = %+v", p)
+	}
+	if got := f.deploymentStatus(t, older); got != genDb.DeploymentStatusCanceled {
+		t.Fatalf("older pending deployment = %s", got)
+	}
+	if got := f.row(t, olderBuild).Status; got != genDb.BuildStatusQueued {
+		t.Fatalf("older build = %s", got)
+	}
+	f.succeed(t, newerBuild)
+	if p := f.placement(t, f.otherCluster); p.DeploymentID == nil || *p.DeploymentID != newer {
+		t.Fatalf("replacement placement = %+v", p)
+	}
+}

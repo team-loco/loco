@@ -1618,9 +1618,28 @@ func (q *Queries) RecordRegionFinish(ctx context.Context, arg RecordRegionFinish
 }
 
 const reserveBuildPlacement = `-- name: ReserveBuildPlacement :exec
+WITH request AS MATERIALIZED (
+    SELECT d.id, d.resource_id, d.environment_id FROM deployment_requests d WHERE d.id = $3
+), finished AS (
+    INSERT INTO deployment_region_results (deployment_id, cluster_id, region, outcome, deployed, completed_at, revision, snapshot, superseded_by)
+    SELECT p.pending_deployment_id, p.cluster_id, p.region, 'canceled', false, NOW(), 0, '{}', d.id
+    FROM placements p JOIN request d USING (resource_id, environment_id)
+    WHERE p.region = $2 AND p.pending_deployment_id IS NOT NULL AND p.pending_deployment_id <> d.id
+    ON CONFLICT (deployment_id, region) DO UPDATE SET outcome = EXCLUDED.outcome, completed_at = EXCLUDED.completed_at,
+        snapshot = EXCLUDED.snapshot, cluster_id = EXCLUDED.cluster_id, superseded_by = EXCLUDED.superseded_by
+), unused AS (
+    DELETE FROM placements p USING request d
+    WHERE p.resource_id = d.resource_id AND p.environment_id = d.environment_id AND p.region = $2
+      AND p.cluster_id <> $1 AND p.pending_deployment_id IS NOT NULL
+      AND p.desired_spec IS NULL AND NOT p.desired_deleted
+), cleared AS (
+    UPDATE placements p SET pending_deployment_id = NULL FROM request d
+    WHERE p.resource_id = d.resource_id AND p.environment_id = d.environment_id AND p.region = $2
+      AND p.cluster_id <> $1 AND p.pending_deployment_id IS NOT NULL
+      AND (p.desired_spec IS NOT NULL OR p.desired_deleted)
+)
 INSERT INTO placements (resource_id, environment_id, cluster_id, region, pending_deployment_id, desired_revision)
-SELECT d.resource_id, d.environment_id, $1, $2, d.id, 0
-FROM deployment_requests d WHERE d.id = $3
+SELECT d.resource_id, d.environment_id, $1, $2, d.id, 0 FROM request d
 ON CONFLICT (resource_id, environment_id, cluster_id) DO UPDATE
 SET pending_deployment_id = EXCLUDED.pending_deployment_id, updated_at = NOW()
 `

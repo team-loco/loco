@@ -5,9 +5,28 @@ INSERT INTO deployment_requests (resource_id, spec, spec_version, environment_id
 VALUES (sqlc.arg(resource_id), sqlc.arg(spec), sqlc.arg(spec_version), sqlc.arg(environment_id), sqlc.arg(plain_env), sqlc.arg(secret_env), sqlc.arg(requested_by_audit_id), sqlc.narg(commit_sha), sqlc.arg(commit_dirty), sqlc.arg(trigger), sqlc.narg(source_deployment_id), sqlc.narg(traceparent), sqlc.narg(build_id), sqlc.arg(image_repository), sqlc.arg(image_digest), sqlc.arg(image_tag)) RETURNING id;
 
 -- name: ReserveBuildPlacement :exec
+WITH request AS MATERIALIZED (
+    SELECT d.id, d.resource_id, d.environment_id FROM deployment_requests d WHERE d.id = sqlc.arg(deployment_id)
+), finished AS (
+    INSERT INTO deployment_region_results (deployment_id, cluster_id, region, outcome, deployed, completed_at, revision, snapshot, superseded_by)
+    SELECT p.pending_deployment_id, p.cluster_id, p.region, 'canceled', false, NOW(), 0, '{}', d.id
+    FROM placements p JOIN request d USING (resource_id, environment_id)
+    WHERE p.region = sqlc.arg(region) AND p.pending_deployment_id IS NOT NULL AND p.pending_deployment_id <> d.id
+    ON CONFLICT (deployment_id, region) DO UPDATE SET outcome = EXCLUDED.outcome, completed_at = EXCLUDED.completed_at,
+        snapshot = EXCLUDED.snapshot, cluster_id = EXCLUDED.cluster_id, superseded_by = EXCLUDED.superseded_by
+), unused AS (
+    DELETE FROM placements p USING request d
+    WHERE p.resource_id = d.resource_id AND p.environment_id = d.environment_id AND p.region = sqlc.arg(region)
+      AND p.cluster_id <> sqlc.arg(cluster_id) AND p.pending_deployment_id IS NOT NULL
+      AND p.desired_spec IS NULL AND NOT p.desired_deleted
+), cleared AS (
+    UPDATE placements p SET pending_deployment_id = NULL FROM request d
+    WHERE p.resource_id = d.resource_id AND p.environment_id = d.environment_id AND p.region = sqlc.arg(region)
+      AND p.cluster_id <> sqlc.arg(cluster_id) AND p.pending_deployment_id IS NOT NULL
+      AND (p.desired_spec IS NOT NULL OR p.desired_deleted)
+)
 INSERT INTO placements (resource_id, environment_id, cluster_id, region, pending_deployment_id, desired_revision)
-SELECT d.resource_id, d.environment_id, sqlc.arg(cluster_id), sqlc.arg(region), d.id, 0
-FROM deployment_requests d WHERE d.id = sqlc.arg(deployment_id)
+SELECT d.resource_id, d.environment_id, sqlc.arg(cluster_id), sqlc.arg(region), d.id, 0 FROM request d
 ON CONFLICT (resource_id, environment_id, cluster_id) DO UPDATE
 SET pending_deployment_id = EXCLUDED.pending_deployment_id, updated_at = NOW();
 
