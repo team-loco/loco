@@ -1,5 +1,12 @@
 import { Route, Routes } from "react-router";
 import { page } from "vitest/browser";
+import { ConfigService } from "@gen/loco/config/v1/config_pb";
+import { DeploymentService } from "@gen/loco/deployment/v1/deployment_pb";
+import { EnvironmentService } from "@gen/loco/environment/v1/environment_pb";
+import { OrgService } from "@gen/loco/org/v1/org_pb";
+import { ResourceService } from "@gen/loco/resource/v1/resource_pb";
+import { EntityType, Scope, TokenService } from "@gen/loco/token/v1/token_pb";
+import { WorkspaceService } from "@gen/loco/workspace/v1/workspace_pb";
 import { Dashboard } from "@/pages/Dashboard";
 import { Resources } from "@/pages/Resources";
 import { Resource } from "@/pages/Resource";
@@ -7,7 +14,65 @@ import { Settings } from "@/pages/Settings";
 import { Team } from "@/pages/Team";
 import { Tokens } from "@/pages/Tokens";
 import { renderConsole } from "../fixture";
-import { base, orgId, workspaceId, shellApi } from "./controls-api";
+import { dashboardApi, deployments } from "../dashboard/dashboard-fixture";
+import { resources } from "../observability/controls-fixture";
+
+export { resources };
+const orgId = "org-1";
+const workspaceId = resources[0]!.workspaceId;
+export const environmentId = "env-production";
+export const base = `/org/${orgId}/wks/${workspaceId}`;
+
+export function shellApi() {
+	const deployment = { ...deployments[0]!, resourceId: resources[0]!.id, environmentId };
+	return dashboardApi()
+		.on(TokenService, {
+			listTokens: () => ({ tokens: [] }),
+			getScopes: () => ({
+				scopes: [Scope.READ, Scope.WRITE, Scope.ADMIN].flatMap((scope) => [
+					{ entityType: EntityType.USER, entityId: "user-1", scope },
+					{ entityType: EntityType.ORGANIZATION, entityId: orgId, scope },
+				]),
+			}),
+		})
+		.on(OrgService, {
+			getOrg: () => ({ organization: { id: orgId, name: "acme" } }),
+			getOrgLimits: () => ({ limits: { limits: { tokensPerEntity: 20, expiredTokenRetentionDays: 30 } } }),
+			listOrgPeople: () => ({ people: [] }),
+		})
+		.on(WorkspaceService, {
+			getWorkspace: () => ({ workspace: { id: workspaceId, orgId, name: "shared" } }),
+			listOrgWorkspaces: () => ({ workspaces: [{ id: workspaceId, orgId, name: "shared" }] }),
+		})
+		.on(EnvironmentService, {
+			listEnvironments: () => ({
+				environments: [{ id: environmentId, workspaceId, name: "production", slug: "production" }],
+			}),
+		})
+		.on(ConfigService, {
+			getConfig: () => ({
+				countLimits: { tokensPerEntity: 20, orgsPerUser: 10 },
+				systemRetentionDays: 7,
+				historyRetention: { events: { seconds: 604800n } },
+			}),
+		})
+		.on(ResourceService, {
+			listWorkspaceResources: (req) => ({
+				resources: resources.filter((resource) => resource.name.includes(req.query)),
+				totalCount: resources.filter((resource) => resource.name.includes(req.query)).length,
+			}),
+			listOrgResources: (req) => ({
+				resources: resources
+					.filter((resource) => resource.name.includes(req.query))
+					.map(({ id, name, slug }) => ({ id, name, slug, workspaceId, orgId })),
+			}),
+			getResource: () => ({ resource: resources[0] }),
+		})
+		.on(DeploymentService, {
+			listDeployments: () => ({ deployments: [deployment] }),
+			getDeployment: () => ({ deployment }),
+		});
+}
 
 export async function renderShell(route = `${base}?env=production`, api = shellApi()) {
 	await page.viewport(1280, 900);

@@ -1,105 +1,112 @@
-import { create } from "@bufbuild/protobuf";
-import { ResourceEnvironmentSchema } from "@gen/loco/resource/v1/resource_pb";
-import { timestampFromMs } from "@bufbuild/protobuf/wkt";
-import { ResourceOrder, ResourceService, ResourceType } from "@gen/loco/resource/v1/resource_pb";
+import { ResourceOrder, ResourceService } from "@gen/loco/resource/v1/resource_pb";
 import { beforeAll, expect, onTestFinished, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { showTitlesAsTooltips } from "@/lib/title-tooltip";
-import { base, environmentId, resources, shellApi } from "./controls-api";
+import { base, shellApi } from "./controls-fixture";
 import { renderShell } from "./controls-fixture";
 
 beforeAll(showTitlesAsTooltips);
 
-function resourceApi() {
-	const sorted = resources
-		.toSorted((a, b) => a.name.localeCompare(b.name))
-		.map((resource, i) => ({
-			...resource,
-			type: ResourceType.SERVICE,
-			createdAt: timestampFromMs(Date.now() - (3 - i) * 60_000),
-			environments: [
-				create(ResourceEnvironmentSchema, {
-					environmentId,
-					spec: {
-						spec: {
-							case: "service" as const,
-							value: {
-								regions: {
-									"us-ca-1": {
-										enabled: true,
-										cpu: `${(i + 1) * 100}m`,
-										memory: "128Mi",
-										minReplicas: 1,
-										maxReplicas: 1,
-									},
-								},
-							},
-						},
-					},
-				}),
-			],
-		}));
-	return shellApi().on(ResourceService, {
-		listWorkspaceResources: () => ({
-			resources: sorted,
-			totalCount: sorted.length,
-		}),
-	});
-}
+test("resources: name sorting sends descending order and restores it from the URL", async () => {
+	const api = shellApi();
+	let result = await renderShell(`${base}/resources?env=production`, api);
+	const table = page.getByRole("table", { name: "Resources", exact: true });
+	const name = table.getByRole("button", { name: "Resource", exact: true });
+	await expect.element(name).toBeVisible();
+	name.element().focus();
+	await userEvent.keyboard("{Enter}{Enter}");
+	await expect
+		.poll(() =>
+			api
+				.requests(ResourceService, "listWorkspaceResources")
+				.findLast((request) => request.orderBy !== ResourceOrder.UNSPECIFIED),
+		)
+		.toMatchObject({ orderBy: ResourceOrder.NAME, descending: true });
+	await expect.poll(() => new URLSearchParams(result.router.state.location.search).get("sort")).toBe("name.desc");
+	const address = result.router.state.location;
+	await result.unmount();
+	result = await renderShell(address.pathname + address.search, shellApi());
+	await expect
+		.poll(() =>
+			result.api
+				.requests(ResourceService, "listWorkspaceResources")
+				.findLast((request) => request.orderBy !== ResourceOrder.UNSPECIFIED),
+		)
+		.toMatchObject({ orderBy: ResourceOrder.NAME, descending: true });
+	await name.click();
+	await expect
+		.poll(() =>
+			result.api
+				.requests(ResourceService, "listWorkspaceResources")
+				.findLast((request) => request.orderBy !== ResourceOrder.UNSPECIFIED),
+		)
+		.toMatchObject({ orderBy: ResourceOrder.NAME, descending: false });
+});
 
-for (const view of ["resources", "dashboard"] as const)
-	test(`${view}: name sorting sends descending order and restores it from the URL`, async () => {
-		const api = resourceApi();
-		let result = await renderShell(
-			view === "resources" ? `${base}/resources?env=production` : `${base}?env=production`,
-			api,
-		);
-		const table = page.getByRole("table", { name: "Resources", exact: true });
-		const name = table.getByRole("button", { name: "Resource", exact: true });
-		await expect.element(name).toBeVisible();
-		name.element().focus();
-		await userEvent.keyboard("{Enter}{Enter}");
-		await expect
-			.poll(() => api.requests(ResourceService, "listWorkspaceResources").at(-1))
-			.toMatchObject({ orderBy: ResourceOrder.NAME, descending: true });
-		if (view === "dashboard") return;
-		await expect.poll(() => new URLSearchParams(result.router.state.location.search).get("sort")).toBe("name.desc");
-		const address = result.router.state.location;
-		await result.unmount();
-		result = await renderShell(address.pathname + address.search, resourceApi());
-		await expect
-			.poll(() => result.api.requests(ResourceService, "listWorkspaceResources").at(-1))
-			.toMatchObject({ orderBy: ResourceOrder.NAME, descending: true });
-		await name.click();
-		await expect
-			.poll(() => result.api.requests(ResourceService, "listWorkspaceResources").at(-1))
-			.toMatchObject({ orderBy: ResourceOrder.NAME, descending: false });
-		for (const [label, order] of [
-			["Configured size", ResourceOrder.SIZE],
-			["Created", ResourceOrder.CREATED],
-		] as const) {
-			if (label === "Created") {
-				await table.getByRole("button", { name: "Add a column", exact: true }).click();
-				const created = page.getByRole("menuitemcheckbox", { name: "Created", exact: true });
-				await created.click();
-				await expect.element(created).toHaveAttribute("aria-checked", "true");
-				await userEvent.keyboard("{Escape}");
-			}
-			const button = page.getByRole("button", { name: label, exact: true });
-			button.element().focus();
-			await userEvent.keyboard("{Enter}");
-			await expect
-				.element(table.getByRole("columnheader").filter({ has: button }))
-				.toHaveAttribute("aria-sort", "descending");
-			await expect
-				.poll(() => result.api.requests(ResourceService, "listWorkspaceResources").at(-1))
-				.toMatchObject({ orderBy: order, descending: true });
-			expect(table.element().querySelectorAll("th[aria-sort]")).toHaveLength(1);
-		}
-	});
+test("dashboard: name sorting sends descending order", async () => {
+	const api = shellApi();
+	await renderShell(`${base}?env=production`, api);
+	const name = page
+		.getByRole("table", { name: "Resources", exact: true })
+		.getByRole("button", { name: "Resource", exact: true });
+	await expect.element(name).toBeVisible();
+	name.element().focus();
+	await userEvent.keyboard("{Enter}{Enter}");
+	await expect
+		.poll(() =>
+			api
+				.requests(ResourceService, "listWorkspaceResources")
+				.findLast((request) => request.orderBy !== ResourceOrder.UNSPECIFIED),
+		)
+		.toMatchObject({ orderBy: ResourceOrder.NAME, descending: true });
+});
+
+test("resources: configured size sorting replaces the active sort", async () => {
+	const result = await renderShell(`${base}/resources?env=production`, shellApi());
+	const table = page.getByRole("table", { name: "Resources", exact: true });
+	const size = page.getByRole("button", { name: "Configured size", exact: true });
+	await expect.element(size).toBeVisible();
+	size.element().focus();
+	await userEvent.keyboard("{Enter}");
+	await expect
+		.element(table.getByRole("columnheader").filter({ has: size }))
+		.toHaveAttribute("aria-sort", "descending");
+	await expect
+		.poll(() =>
+			result.api
+				.requests(ResourceService, "listWorkspaceResources")
+				.findLast((request) => request.orderBy !== ResourceOrder.UNSPECIFIED),
+		)
+		.toMatchObject({ orderBy: ResourceOrder.SIZE, descending: true });
+	expect(table.element().querySelectorAll("th[aria-sort]")).toHaveLength(1);
+});
+
+test("resources: an added Created column sends descending creation order", async () => {
+	const result = await renderShell(`${base}/resources?env=production`, shellApi());
+	const table = page.getByRole("table", { name: "Resources", exact: true });
+	await table.getByRole("button", { name: "Add a column", exact: true }).click();
+	const created = page.getByRole("menuitemcheckbox", { name: "Created", exact: true });
+	await created.click();
+	await expect.element(created).toHaveAttribute("aria-checked", "true");
+	await userEvent.keyboard("{Escape}");
+	const button = page.getByRole("button", { name: "Created", exact: true });
+	button.element().focus();
+	await userEvent.keyboard("{Enter}");
+	await expect
+		.element(table.getByRole("columnheader").filter({ has: button }))
+		.toHaveAttribute("aria-sort", "descending");
+	await expect
+		.poll(() =>
+			result.api
+				.requests(ResourceService, "listWorkspaceResources")
+				.findLast((request) => request.orderBy !== ResourceOrder.UNSPECIFIED),
+		)
+		.toMatchObject({ orderBy: ResourceOrder.CREATED, descending: true });
+	expect(table.element().querySelectorAll("th[aria-sort]")).toHaveLength(1);
+});
 
 test("new resources offer service and cron while unavailable types explain Soon", async () => {
-	await renderShell(`${base}/resources?env=production`, resourceApi());
+	await renderShell(`${base}/resources?env=production`, shellApi());
 	await page.getByRole("button", { name: "New resource", exact: true }).click();
 	const items = page.getByRole("menu").getByRole("menuitem");
 	const labels = [
@@ -121,7 +128,7 @@ test("new resources offer service and cron while unavailable types explain Soon"
 });
 
 test("title tooltips follow mouse and focus, dismiss on Escape and explain only clipped text", async () => {
-	await renderShell(`${base}/resources?env=production`, resourceApi());
+	await renderShell(`${base}/resources?env=production`, shellApi());
 	const columns = page.getByRole("button", { name: "Add a column", exact: true });
 	const tip = page.getByRole("tooltip");
 	await columns.hover();

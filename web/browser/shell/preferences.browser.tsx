@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
-import { base } from "./controls-api";
+import { base } from "./controls-fixture";
 import { renderShell } from "./controls-fixture";
 
 test("settings scope, mode and color theme respond to keyboard selection and the narrow name stays reachable", async () => {

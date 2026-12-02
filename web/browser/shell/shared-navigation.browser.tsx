@@ -2,7 +2,7 @@ import { expect, onTestFinished, test } from "vitest";
 import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import { DeploymentService, DeploymentStatus, PlacementStatus } from "@gen/loco/deployment/v1/deployment_pb";
 import { page, userEvent } from "vitest/browser";
-import { base, environmentId, resources, shellApi } from "./controls-api";
+import { base, environmentId, resources, shellApi } from "./controls-fixture";
 import { renderShell } from "./controls-fixture";
 
 const sidebar = () => page.elementLocator(document.querySelector('[data-slot="sidebar-content"]')!);
@@ -13,7 +13,7 @@ test("activity cards distinguish an active rollout from completed readiness and 
 		listDeployments: () => ({
 			deployments: [
 				{
-					id: "dep-catalog",
+					id: "dep-0",
 					resourceId: resources[0]!.id,
 					environmentId,
 					status: DeploymentStatus.RUNNING,

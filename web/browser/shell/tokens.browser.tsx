@@ -3,9 +3,7 @@ import { ConfigService } from "@gen/loco/config/v1/config_pb";
 import { EntityType, TokenService } from "@gen/loco/token/v1/token_pb";
 import { beforeAll, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
-import { shellApi } from "./controls-api";
-import { renderShell } from "./controls-fixture";
-import { base } from "./controls-api";
+import { base, renderShell, shellApi } from "./controls-fixture";
 import { showTitlesAsTooltips } from "@/lib/title-tooltip";
 beforeAll(showTitlesAsTooltips);
 const inViewport = (element: Element) => {
@@ -46,61 +44,69 @@ test("access picker supports pointer deselection, Enter fallback, empty searches
 	await expect.element(page.getByRole("dialog")).toBeVisible();
 });
 
-for (const [limit, label] of [
-	[11, null],
-	[10, "9 of 10 used"],
-	[9, "Personal limit reached"],
-] as const) {
-	test(`personal token count at limit ${limit} controls the heading link and creation`, async () => {
-		const api = shellApi()
-			.on(TokenService, {
-				listTokens: () => ({
-					tokens: Array.from({ length: 9 }, (_, i) => ({
-						id: `token-${i}`,
-						name: `limit-display-${i + 1}`,
-						entityType: EntityType.USER,
-						entityId: "user-owner",
-						createdBy: "user-owner",
-						expiresAt: timestampFromMs(Date.now() + 86400000),
-					})),
-				}),
-			})
-			.on(ConfigService, {
-				getConfig: () => ({ countLimits: { tokensPerEntity: limit, orgsPerUser: 10 }, systemRetentionDays: 7 }),
-			});
-		const result = await renderShell("/tokens?owner=user", api);
-		await expect.element(page.getByText("limit-display-1", { exact: true })).toBeVisible();
-		const heading = page.getByRole("heading", { name: /^Tokens/ });
-		const link = heading.getByRole("link");
-		const create = page.getByRole("button", { name: "New token", exact: true }).first();
-		if (label === null) await expect.element(link).not.toBeInTheDocument();
-		else {
-			await expect.element(link).toHaveAccessibleName(label);
-			await expect.element(page.getByRole("link", { name: label, exact: true })).toHaveLength(1);
-			await expect.poll(() => link.element().getAttribute("href")).toMatch(/\/org\/.*(?:scope=org|\/settings)#s-lim$/);
-		}
-		if (limit === 9) {
-			await expect.element(create).toBeDisabled();
-			const reason = "You've reached the limit of 9 personal tokens. Delete one, or ask a Loco admin to raise it.";
-			await expect.element(link).toHaveAttribute("title", reason);
-			await page.elementLocator(create.element().parentElement!).hover();
-			await expect.poll(() => document.querySelector('[data-slot="tooltip-content"]')?.textContent).toBe(reason);
-			await userEvent.keyboard("{Escape}");
-			await link.click();
-			await expect.poll(() => result.router.state.location.hash).toBe("#s-lim");
-			const limits = () => page.getByRole("heading", { name: "Limits", exact: true });
-			await expect.element(limits()).toBeVisible();
-			await expect.poll(() => inViewport(limits().element())).toBe(true);
-			const shared = result.router.state.location;
-			await result.unmount();
-			const restored = await renderShell(shared.pathname + shared.search + shared.hash, api);
-			await expect.poll(() => inViewport(limits().element())).toBe(true);
-			await restored.router.navigate(`${base}/settings?scope=org#organization-danger`);
-			const danger = page.getByRole("heading", { name: "Danger zone", exact: true });
-			await expect.poll(() => inViewport(danger.element())).toBe(true);
-		} else {
-			await expect.element(create).toBeEnabled();
-			if (limit === 10) await expect.poll(() => link.element().getAttribute("title")).toBeFalsy();
-		}
-	});
+async function renderTokenLimit(limit: number) {
+	const api = shellApi()
+		.on(TokenService, {
+			listTokens: () => ({
+				tokens: Array.from({ length: 9 }, (_, i) => ({
+					id: `token-${i}`,
+					name: `limit-display-${i + 1}`,
+					entityType: EntityType.USER,
+					entityId: "user-1",
+					createdBy: "user-1",
+					expiresAt: timestampFromMs(Date.now() + 86400000),
+				})),
+			}),
+		})
+		.on(ConfigService, {
+			getConfig: () => ({ countLimits: { tokensPerEntity: limit, orgsPerUser: 10 }, systemRetentionDays: 7 }),
+		});
+	const result = await renderShell("/tokens?owner=user", api);
+	await expect.element(page.getByText("limit-display-1", { exact: true })).toBeVisible();
+	return result;
 }
+const limitLink = () => page.getByRole("heading", { name: /^Tokens/ }).getByRole("link");
+const newToken = () => page.getByRole("button", { name: "New token", exact: true }).first();
+async function expectLimitLink(label: string) {
+	await expect.element(limitLink()).toHaveAccessibleName(label);
+	await expect.element(page.getByRole("link", { name: label, exact: true })).toHaveLength(1);
+	await expect
+		.poll(() => limitLink().element().getAttribute("href"))
+		.toMatch(/\/org\/.*(?:scope=org|\/settings)#s-lim$/);
+}
+
+test("personal token count below the warning threshold has no heading link", async () => {
+	await renderTokenLimit(11);
+	await expect.element(limitLink()).not.toBeInTheDocument();
+	await expect.element(newToken()).toBeEnabled();
+});
+
+test("personal token count near the limit links to limits and allows creation", async () => {
+	await renderTokenLimit(10);
+	await expectLimitLink("9 of 10 used");
+	await expect.element(newToken()).toBeEnabled();
+	await expect.poll(() => limitLink().element().getAttribute("title")).toBeFalsy();
+});
+
+test("personal token count at the limit explains blocked creation and restores shared settings anchors", async () => {
+	const result = await renderTokenLimit(9);
+	await expectLimitLink("Personal limit reached");
+	await expect.element(newToken()).toBeDisabled();
+	const reason = "You've reached the limit of 9 personal tokens. Delete one, or ask a Loco admin to raise it.";
+	await expect.element(limitLink()).toHaveAttribute("title", reason);
+	await page.elementLocator(newToken().element().parentElement!).hover();
+	await expect.poll(() => document.querySelector('[data-slot="tooltip-content"]')?.textContent).toBe(reason);
+	await userEvent.keyboard("{Escape}");
+	await limitLink().click();
+	await expect.poll(() => result.router.state.location.hash).toBe("#s-lim");
+	const limits = () => page.getByRole("heading", { name: "Limits", exact: true });
+	await expect.element(limits()).toBeVisible();
+	await expect.poll(() => inViewport(limits().element())).toBe(true);
+	const shared = result.router.state.location;
+	await result.unmount();
+	const restored = await renderShell(shared.pathname + shared.search + shared.hash, result.api);
+	await expect.poll(() => inViewport(limits().element())).toBe(true);
+	await restored.router.navigate(`${base}/settings?scope=org#organization-danger`);
+	const danger = page.getByRole("heading", { name: "Danger zone", exact: true });
+	await expect.poll(() => inViewport(danger.element())).toBe(true);
+});

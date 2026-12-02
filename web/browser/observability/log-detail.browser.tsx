@@ -1,8 +1,8 @@
 import { create } from "@bufbuild/protobuf";
-import { LogEntrySchema, LogLevel, ObservabilityService } from "@gen/loco/observability/v1/observability_pb";
+import { LogEntrySchema, LogLevel } from "@gen/loco/observability/v1/observability_pb";
 import { expect, onTestFinished, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
-import { controlsApi, pilot, renderControls, stamp } from "./controls-fixture";
+import { pilot, renderControls, stamp, withLogs } from "./controls-fixture";
 
 const detail = () => page.getByRole("dialog");
 const jsonView = () => {
@@ -23,7 +23,7 @@ test("log details resize by pointer and keyboard, retain JSON/wrap preferences a
 			...Object.fromEntries(Array.from({ length: 30 }, (_, i) => [`test.attribute.${i}`, "value"])),
 		},
 	});
-	const api = controlsApi().on(ObservabilityService, { queryLogs: () => ({ entries: [entry] }) });
+	const api = withLogs([entry]);
 	const copy = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue();
 	onTestFinished(() => {
 		copy.mockRestore();
@@ -95,11 +95,9 @@ test("log details resize by pointer and keyboard, retain JSON/wrap preferences a
 
 for (const body of ['{"msg":"Structured line","status":200,"cached":true}', ""])
 	test(`log detail represents ${body === "" ? "an empty" : "a structured"} message`, async () => {
-		const api = controlsApi().on(ObservabilityService, {
-			queryLogs: () => ({
-				entries: [create(LogEntrySchema, { timestamp: stamp(5000), level: LogLevel.INFO, body, resourceId: pilot.id })],
-			}),
-		});
+		const api = withLogs([
+			create(LogEntrySchema, { timestamp: stamp(5000), level: LogLevel.INFO, body, resourceId: pilot.id }),
+		]);
 		await renderControls(api);
 		await page
 			.getByRole("region", { name: "Log lines" })

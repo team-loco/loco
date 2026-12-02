@@ -3,10 +3,9 @@ import { ObservabilityService } from "@gen/loco/observability/v1/observability_p
 import { ResourceService } from "@gen/loco/resource/v1/resource_pb";
 import { expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
-import { controlsApi, pilot, points, renderControls, resources, stamp } from "./controls-fixture";
+import { controlsApi, pilot, points, renderControls, resources, stamp, regions } from "./controls-fixture";
 const curves = (name = "CPU over time") =>
 	document.querySelector(`[aria-label="${name}"]`)!.querySelectorAll(".recharts-line");
-const regions = ["us-ca-1", "us-va-1", "eu-de-1", "ap-sg-1"];
 function regionalApi() {
 	return controlsApi().on(ObservabilityService, {
 		queryMetrics: (req) => ({

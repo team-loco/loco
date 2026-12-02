@@ -1,24 +1,15 @@
 import { create } from "@bufbuild/protobuf";
 import { Code, ConnectError } from "@connectrpc/connect";
-import {
-	LogEntrySchema,
-	LogLevel,
-	ObservabilityService,
-	type LogEntry,
-} from "@gen/loco/observability/v1/observability_pb";
+import { LogEntrySchema, LogLevel, ObservabilityService } from "@gen/loco/observability/v1/observability_pb";
 import { expect, onTestFinished, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
-import { controlsApi, entries, pilot, renderControls, stamp } from "./controls-fixture";
+import { controlsApi, entries, pilot, renderControls, stamp, withLogs } from "./controls-fixture";
 
 const lines = () => page.getByRole("region", { name: "Log lines", exact: true });
 const detail = () => page.getByRole("dialog");
 const search = () => page.getByRole("combobox", { name: "Search and filter" });
 const query = (router: Awaited<ReturnType<typeof renderControls>>["router"]) =>
 	new URLSearchParams(router.state.location.search);
-
-function withLogs(logs: LogEntry[]) {
-	return controlsApi().on(ObservabilityService, { queryLogs: () => ({ entries: logs }) });
-}
 
 test("level counts and keyboard toggles update the applied query and the selected line's severity", async () => {
 	const { router } = await renderControls(controlsApi(), "&view=logs&live=0&q=@level:warn");

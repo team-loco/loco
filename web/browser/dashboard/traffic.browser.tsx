@@ -14,79 +14,83 @@ const rates: Record<string, number> = {
 	"cluster.upstream_rq_time": 190,
 };
 
-for (const empty of [false, true])
-	test(`traffic ${empty ? "has no prior data" : "shows totals, comparison, deleted names and deployment markers"}`, async () => {
-		let failed = false;
-		const api = dashboardApi()
-			.on(ResourceService, { listWorkspaceResources: () => ({ resources: [resources[0]!], totalCount: 1 }) })
-			.on(EventService, {
-				listEvents: (request) => ({
-					events: request.query.includes("resource.deleted")
-						? [{ id: "deletion", type: "resource.deleted", subjectId: "retired", data: { name: "controls-retired" } }]
-						: [],
-				}),
-			})
-			.on(ObservabilityService, {
-				queryMetrics: (request) => {
-					if (empty) return { series: [] };
-					const end = Number(request.endTime!.seconds) * 1000 + request.endTime!.nanos / 1_000_000;
-					const start = Number(request.startTime!.seconds) * 1000 + request.startTime!.nanos / 1_000_000;
-					return {
-						series: [resources[0]!.id, "retired", "unknown"].map((resourceId) => ({
-							resourceId,
-							points: [50, 30, 10].map((fraction) => ({
-								timestamp: timestampFromMs(end - ((end - start) * fraction) / 60),
-								value: rates[request.metricName]!,
-							})),
+test("traffic shows totals, comparison, deleted names and deployment markers", async () => {
+	let failed = false;
+	const api = dashboardApi()
+		.on(ResourceService, { listWorkspaceResources: () => ({ resources: [resources[0]!], totalCount: 1 }) })
+		.on(EventService, {
+			listEvents: (request) => ({
+				events: request.query.includes("resource.deleted")
+					? [{ id: "deletion", type: "resource.deleted", subjectId: "retired", data: { name: "controls-retired" } }]
+					: [],
+			}),
+		})
+		.on(ObservabilityService, {
+			queryMetrics: (request) => {
+				const end = Number(request.endTime!.seconds) * 1000 + request.endTime!.nanos / 1_000_000;
+				const start = Number(request.startTime!.seconds) * 1000 + request.startTime!.nanos / 1_000_000;
+				return {
+					series: [resources[0]!.id, "retired", "unknown"].map((resourceId) => ({
+						resourceId,
+						points: [50, 30, 10].map((fraction) => ({
+							timestamp: timestampFromMs(end - ((end - start) * fraction) / 60),
+							value: rates[request.metricName]!,
 						})),
-					};
-				},
-			})
-			.on(DeploymentService, {
-				queryDeploymentBuckets: (request) => ({
-					buckets: [
-						{
-							meanCreatedAt: timestampFromMs(Number(request.endTime!.seconds) * 1000 - 60 * 60_000),
-							deploymentCount: 3,
-							resourceCount: 1,
-							resourceNames: [resources[0]!.name],
-							statusCounts: [{ status: failed ? DeploymentStatus.FAILED : DeploymentStatus.RUNNING, count: 3 }],
-						},
-					],
-				}),
-			});
-		const result = await setup("dashboard", desktop, api);
-		const totals = page.getByRole("region", { name: "Totals", exact: true });
-		for (const [label, value] of [
-			["Requests", empty ? "—" : "129.6K"],
-			["Errors", empty ? "—" : "13K"],
-		]) {
-			const card = totals.getByRole("group", { name: `${label}: ${value},`, exact: false });
-			await expect
-				.element(card.getByText(empty ? "No prior 24h data to compare" : "0% vs prior 24h", { exact: true }))
-				.toBeVisible();
-		}
-		if (empty) return;
-		const card = totals.getByRole("group", { name: "Requests: 129.6K,", exact: false });
-		await card.hover();
-		await expect.element(card.getByRole("link", { name: new RegExp(`^${resources[0]!.name}`) })).toBeVisible();
-		const markers = () => card.element().querySelectorAll('[data-slot="deploy-marker"]');
-		await expect.poll(() => markers().length).toBeGreaterThan(0);
-		expect(markers()[0]!.getAttribute("aria-label")).toMatch(/deployed|deploys/);
-		expect(card.element().querySelectorAll('[data-slot="deploy-marker"][data-failed]')).toHaveLength(0);
-		await page.elementLocator(markers()[0]!).hover();
-		await expect.element(page.getByText(/3 deploys/)).toBeVisible();
-		for (const name of ["controls-retired (deleted)", "Deleted resource"]) {
-			await expect.element(card.getByText(name, { exact: true })).toBeVisible();
-			await expect
-				.element(card.getByRole("link", { name: new RegExp(name.replace(/[()]/g, "\\$&")) }))
-				.not.toBeInTheDocument();
-		}
-		failed = true;
-		await userEvent.pointer({ coords: { x: 0, y: 0 } });
-		await result.unmount();
-		await setup("dashboard", desktop, api);
+					})),
+				};
+			},
+		})
+		.on(DeploymentService, {
+			queryDeploymentBuckets: (request) => ({
+				buckets: [
+					{
+						meanCreatedAt: timestampFromMs(Number(request.endTime!.seconds) * 1000 - 60 * 60_000),
+						deploymentCount: 3,
+						resourceCount: 1,
+						resourceNames: [resources[0]!.name],
+						statusCounts: [{ status: failed ? DeploymentStatus.FAILED : DeploymentStatus.RUNNING, count: 3 }],
+					},
+				],
+			}),
+		});
+	const result = await setup("dashboard", desktop, api);
+	const totals = page.getByRole("region", { name: "Totals", exact: true });
+	for (const [label, value] of [
+		["Requests", "129.6K"],
+		["Errors", "13K"],
+	]) {
+		const card = totals.getByRole("group", { name: `${label}: ${value},`, exact: false });
+		await expect.element(card.getByText("0% vs prior 24h", { exact: true })).toBeVisible();
+	}
+	const card = totals.getByRole("group", { name: "Requests: 129.6K,", exact: false });
+	await card.hover();
+	await expect.element(card.getByRole("link", { name: new RegExp(`^${resources[0]!.name}`) })).toBeVisible();
+	const markers = () => card.element().querySelectorAll('[data-slot="deploy-marker"]');
+	await expect.poll(() => markers().length).toBeGreaterThan(0);
+	expect(markers()[0]!.getAttribute("aria-label")).toMatch(/deployed|deploys/);
+	expect(card.element().querySelectorAll('[data-slot="deploy-marker"][data-failed]')).toHaveLength(0);
+	await page.elementLocator(markers()[0]!).hover();
+	await expect.element(page.getByText(/3 deploys/)).toBeVisible();
+	for (const name of ["controls-retired (deleted)", "Deleted resource"]) {
+		await expect.element(card.getByText(name, { exact: true })).toBeVisible();
 		await expect
-			.poll(() => card.element().querySelector('[data-slot="deploy-marker"][data-failed]')?.getAttribute("aria-label"))
-			.toMatch(/failed/);
-	});
+			.element(card.getByRole("link", { name: new RegExp(name.replace(/[()]/g, "\\$&")) }))
+			.not.toBeInTheDocument();
+	}
+	failed = true;
+	await userEvent.pointer({ coords: { x: 0, y: 0 } });
+	await result.unmount();
+	await setup("dashboard", desktop, api);
+	await expect
+		.poll(() => card.element().querySelector('[data-slot="deploy-marker"][data-failed]')?.getAttribute("aria-label"))
+		.toMatch(/failed/);
+});
+
+test("traffic has no prior data", async () => {
+	await setup("dashboard", desktop);
+	const totals = page.getByRole("region", { name: "Totals", exact: true });
+	for (const label of ["Requests", "Errors"]) {
+		const card = totals.getByRole("group", { name: `${label}: —,`, exact: false });
+		await expect.element(card.getByText("No prior 24h data to compare", { exact: true })).toBeVisible();
+	}
+});

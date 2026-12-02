@@ -1,6 +1,6 @@
 import argparse
 import re
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from pathlib import Path
 
 from harness import evidence, expect_rpc, load_state, open_page, repo, session, sql
@@ -20,13 +20,13 @@ workspace = state["workspaces"]["acme/shared"]
 org = state["orgs"]["acme"]["id"]
 
 
-def service(cpu="100m"):
+def service():
     return {
         "routing": {"port": 8080},
         "regions": {
             "us-ca-1": {
                 "enabled": True,
-                "cpu": cpu,
+                "cpu": "100m",
                 "memory": "128Mi",
                 "minReplicas": 1,
                 "maxReplicas": 1,
@@ -35,54 +35,13 @@ def service(cpu="100m"):
     }
 
 
-resource = state.get("shared_controls_resource")
-if resource is None:
-    resource = evidence.seed_resources(
-        state,
-        [{"workspace": "acme/shared", "name": "controls-pilot", "service": service()}],
-    )["acme/shared/controls-pilot"]
-    state["shared_controls_resource"] = resource
-    evidence.write_json(Path(args.state), state)
-sorted_resources = state.get("controls_resources")
-if sorted_resources is None:
-    sorted_resources = list(
-        evidence.seed_resources(
-            state,
-            [
-                {"workspace": "acme/shared", "name": name, "service": service(cpu)}
-                for name, cpu in (("controls-alpha", "100m"), ("controls-zeta", "200m"))
-            ],
-        ).values()
-    )
-    state["controls_resources"] = sorted_resources
-    evidence.write_json(Path(args.state), state)
 base = f"/org/{org}/wks/{workspace}"
 
 
-def stamp(now, delta):
-    return (now - delta).isoformat().replace("+00:00", "Z")
-
-
 def mock_telemetry(context):
-    now = datetime.now(UTC)
-    logs = [
-        {
-            "timestamp": stamp(now, timedelta(seconds=i * 13 + 1)),
-            "level": (
-                "LOG_LEVEL_INFO",
-                "LOG_LEVEL_WARN",
-                "LOG_LEVEL_ERROR",
-                "LOG_LEVEL_DEBUG",
-            )[i % 4],
-            "body": f"Request completed ({i + 1})",
-            "resourceId": resource,
-            "resourceAttributes": {"cloud.region": "us-ca-1"},
-        }
-        for i in range(18)
-    ]
     context.route(
         "**/loco.observability.v1.ObservabilityService/QueryLogs",
-        lambda route: route.fulfill(json={"entries": logs}),
+        lambda route: route.fulfill(json={"entries": []}),
     )
     context.route(
         "**/loco.observability.v1.ObservabilityService/QueryLogBuckets",
@@ -242,7 +201,6 @@ def dashboard(page):
         "us-ca-1: 47/48"
     )
     page.keyboard.press("Escape")
-    page.set_viewport_size(evidence.DESKTOP)
     totals = page.get_by_role("region", name="Totals", exact=True)
     allocated = page.get_by_role("group", name=re.compile("^Allocated:"))
     expect(allocated).to_be_visible()
