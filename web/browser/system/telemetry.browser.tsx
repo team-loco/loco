@@ -286,8 +286,14 @@ test("cluster suggestions search names but send ingestion IDs", async () => {
 	expect(new URLSearchParams(router.state.location.search).get("q")).toBe(`@cluster:${clusterId}`);
 });
 
+const metricsRoute = "/system/metrics?range=6h";
+
+function metricRequests(api: Awaited<ReturnType<typeof setup>>["api"], match: (name: string) => boolean) {
+	return api.requests(ObservabilityService, "queryMetrics").filter((request) => match(request.metricName));
+}
+
 test("clearing a cluster filter restores every metric group", async () => {
-	const { api, router } = await setup(`/system/metrics?range=6h&q=${encodeURIComponent(`@cluster:${clusterId}`)}`);
+	const { router } = await setup(`${metricsRoute}&q=${encodeURIComponent(`@cluster:${clusterId}`)}`);
 	const clear = page.getByRole("button", { name: "Clear", exact: true });
 	await expect.element(clear).toBeVisible();
 	expect(new URLSearchParams(router.state.location.search).get("q")).toBe(`@cluster:${clusterId}`);
@@ -306,6 +312,10 @@ test("clearing a cluster filter restores every metric group", async () => {
 	])
 		await expect.element(page.getByRole("heading", { name, exact: true })).toBeVisible();
 	await expect.element(page.getByRole("region", { name: "Reconciles", exact: true })).toHaveLength(2);
+});
+
+test("every component draws its summed memory limit dashed", async () => {
+	await setup(metricsRoute);
 	// Every component's pods, the proxy's two-container pod among them, draw their summed limit dashed.
 	const memory = page.getByRole("region", { name: "Memory vs limit", exact: true });
 	await expect.element(memory).toHaveLength(5);
@@ -316,22 +326,29 @@ test("clearing a cluster filter restores every metric group", async () => {
 			);
 		await expect.poll(() => dashed().length).toBe(1);
 	}
+});
+
+test("node CPU is grouped by cluster and every metric request uses installation scope", async () => {
+	const { api } = await setup(metricsRoute);
 	await expect.element(page.getByRole("region", { name: "Node CPU in use", exact: true })).toBeVisible();
-	const nodeCpu = api
-		.requests(ObservabilityService, "queryMetrics")
-		.filter((request) => request.metricName === "k8s.node.cpu.usage");
-	expect(nodeCpu.length).toBeGreaterThan(0);
-	for (const request of nodeCpu) expect(request.groupBy).toBe(MetricGroup.CLUSTER);
+	await expect.poll(() => metricRequests(api, (name) => name === "k8s.node.cpu.usage").length).toBeGreaterThan(0);
+	for (const request of metricRequests(api, (name) => name === "k8s.node.cpu.usage"))
+		expect(request.groupBy).toBe(MetricGroup.CLUSTER);
 	for (const request of api.requests(ObservabilityService, "queryMetrics")) expectInstallation(request);
+});
+
+test("agent metrics are grouped by cluster for the agent component", async () => {
+	const { api } = await setup(metricsRoute);
 	await expect.element(page.getByRole("region", { name: "Stream connected", exact: true })).toBeVisible();
-	const agents = api
-		.requests(ObservabilityService, "queryMetrics")
-		.filter((request) => request.metricName.startsWith("loco.agent."));
-	expect(agents.length).toBeGreaterThan(0);
-	for (const request of agents) {
+	await expect.poll(() => metricRequests(api, (name) => name.startsWith("loco.agent.")).length).toBeGreaterThan(0);
+	for (const request of metricRequests(api, (name) => name.startsWith("loco.agent."))) {
 		expect(request.groupBy).toBe(MetricGroup.CLUSTER);
 		expect(request.attributes["component"]).toBe("loco-agent");
 	}
+});
+
+test("data stores show ClickHouse and PostgreSQL charts with their requests", async () => {
+	const { api } = await setup(metricsRoute);
 	for (const name of [
 		"ClickHouse disk used",
 		"ClickHouse disk free",
@@ -346,14 +363,17 @@ test("clearing a cluster filter restores every metric group", async () => {
 	const postgresCurves = () => postgres.element().querySelectorAll(".recharts-line-curve");
 	await expect.poll(() => postgresCurves().length).toBe(4);
 	expect([...postgresCurves()].filter((line) => (line.getAttribute("stroke-dasharray") ?? "") !== "")).toHaveLength(2);
-	const failedInserts = api
-		.requests(ObservabilityService, "queryMetrics")
-		.filter((request) => request.metricName === "loco.clickhouse.inserts.failed");
-	expect(failedInserts.length).toBeGreaterThan(0);
-	for (const request of failedInserts) {
+	await expect
+		.poll(() => metricRequests(api, (name) => name === "loco.clickhouse.inserts.failed").length)
+		.toBeGreaterThan(0);
+	for (const request of metricRequests(api, (name) => name === "loco.clickhouse.inserts.failed")) {
 		expect(request.aggregation).toBe("rate");
 		expect(request.attributes["component"]).toBe("loco-api");
 	}
+});
+
+test("telemetry pipeline charts group queues by pod and the rest by cluster", async () => {
+	const { api } = await setup(metricsRoute);
 	await expect.element(page.getByRole("heading", { name: "Telemetry pipeline", exact: true })).toBeVisible();
 	for (const name of [
 		"Collector queue fill",
@@ -365,12 +385,16 @@ test("clearing a cluster filter restores every metric group", async () => {
 	])
 		await expect.element(page.getByRole("region", { name, exact: true })).toBeVisible();
 	const queues = new Set(["otelcol_exporter_queue_size", "otelcol_exporter_queue_capacity"]);
-	const pipeline = api
-		.requests(ObservabilityService, "queryMetrics")
-		.filter((request) => /^(otelcol_|loco\.ingest\.)/.test(request.metricName));
-	expect(pipeline.some((request) => request.metricName === "otelcol_exporter_queue_capacity")).toBe(true);
-	for (const request of pipeline)
+	const pipelineRequests = () => metricRequests(api, (name) => /^(otelcol_|loco\.ingest\.)/.test(name));
+	await expect
+		.poll(() => pipelineRequests().some((request) => request.metricName === "otelcol_exporter_queue_capacity"))
+		.toBe(true);
+	for (const request of pipelineRequests())
 		expect(request.groupBy).toBe(queues.has(request.metricName) ? MetricGroup.POD : MetricGroup.CLUSTER);
+});
+
+test("the per-cluster table shows when each cluster last reported and its collector health", async () => {
+	await setup(metricsRoute);
 	const rows = page.getByRole("table", { name: "Telemetry by cluster", exact: true }).getByRole("row");
 	await expect.element(rows.filter({ hasText: "us-ca-1" })).toMatchTextContent(/Never/);
 	const controlPlane = rows.filter({ hasText: "Control plane" });
