@@ -60,7 +60,7 @@ rules:
   - apiGroups: [""]
     resources: ["nodes", "pods"]
     verbs: ["list", "watch"]
-  # Report cron runs; patch only removes a Job's loco.io/run-report finalizer once its result is saved.
+  # Report job runs; patch only removes a Job's loco.io/job-run-report finalizer once its result is saved.
   - apiGroups: ["batch"]
     resources: ["jobs"]
     verbs: ["get", "list", "watch", "patch"]

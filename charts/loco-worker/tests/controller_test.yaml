@@ -28,7 +28,7 @@ tests:
           pattern: ^builds(/.*)?$
         template: templates/controller/manager-role.yaml
 
-  - it: lets the Placement controller manage the cron Jobs it starts
+  - it: lets the Placement controller manage the run Jobs it starts
     asserts:
       - equal:
           path: rules[?(@.resources[?(@ == 'jobs')])].verbs
