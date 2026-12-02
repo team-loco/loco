@@ -1,7 +1,7 @@
 import { create } from "@bufbuild/protobuf";
 import { Route, Routes } from "react-router";
 import { expect, test, vi } from "vitest";
-import { page } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 import { EnvironmentService } from "@gen/loco/environment/v1/environment_pb";
 import { OrgService } from "@gen/loco/org/v1/org_pb";
 import { SecretSchema, SecretService } from "@gen/loco/secret/v1/secret_pb";
@@ -154,4 +154,19 @@ test("env import previews found and replaced names while search persists in the 
 	await expect.element(page.getByText("No secrets match.", { exact: true })).toBeVisible();
 	await search().fill("");
 	await expect.poll(() => new URLSearchParams(next.router.state.location.search).has("q")).toBe(false);
+});
+
+test("slash focuses page search and allows immediate typing", async () => {
+	await setup();
+	const search = page.getByRole("textbox", {
+		name: "Search secrets",
+		exact: true,
+	});
+	await expect.element(search).toBeVisible();
+	if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+	await userEvent.keyboard("/checkout");
+	await expect.element(search).toHaveFocus();
+	await expect.element(search).toHaveValue("checkout");
+	await userEvent.keyboard("/");
+	await expect.element(search).toHaveValue("checkout/");
 });

@@ -343,3 +343,18 @@ test("prefilled events, labels and private-address validation lead to a named we
 		{ name: "Billing alerts", url: "https://hooks.invalid/named", eventTypes: ["build.failed"] },
 	]);
 });
+
+test("slash focuses page search and allows immediate typing", async () => {
+	await setup();
+	const search = page.getByRole("textbox", {
+		name: "Search webhooks",
+		exact: true,
+	});
+	await expect.element(search).toBeVisible();
+	if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+	await userEvent.keyboard("/checkout");
+	await expect.element(search).toHaveFocus();
+	await expect.element(search).toHaveValue("checkout");
+	await userEvent.keyboard("/");
+	await expect.element(search).toHaveValue("checkout/");
+});

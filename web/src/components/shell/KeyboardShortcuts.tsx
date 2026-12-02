@@ -17,6 +17,7 @@ const GROUPS: { title: string; rows: [string[], string][] }[] = [
 	{
 		title: "Search and filter bar",
 		rows: [
+			[["/"], "Focus search on logs, traces, team, tokens, webhooks and secrets"],
 			[["↑", "↓"], "Move through suggestions"],
 			[["↵"], "Choose"],
 			[["⌫"], "Remove the last filter, when the bar is empty"],

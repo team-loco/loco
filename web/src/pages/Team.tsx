@@ -1,3 +1,4 @@
+import { useSearchShortcut } from "@/hooks/useSearchShortcut";
 import { useMutation } from "@connectrpc/connect-query";
 import {
 	listOrgPeople,
@@ -63,6 +64,7 @@ const TEAM_PARAMS = {
 };
 
 export function Team() {
+	const searchRef = useSearchShortcut();
 	const { orgId = "" } = useParams<{ orgId: string }>();
 	const [params, setParams] = useQueryStates(TEAM_PARAMS, { history: "replace" });
 	const { user } = useAuth();
@@ -340,6 +342,8 @@ export function Team() {
 					}
 					search={
 						<SearchInput
+							ref={searchRef}
+							aria-keyshortcuts="/"
 							value={q}
 							onChange={(e) => {
 								void setParams({ q: e.target.value, ...resetPage });

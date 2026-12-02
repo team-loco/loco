@@ -216,3 +216,18 @@ test("retention edits are inline, validate whole days, use the limit and cancel 
 		.toHaveTextContent("Logs7 daysset for this workspace365 days");
 	expect(api.requests(WorkspaceService, "updateWorkspace")).toHaveLength(0);
 });
+
+test("slash focuses page search and allows immediate typing", async () => {
+	await team();
+	const search = page.getByRole("textbox", {
+		name: "Search people",
+		exact: true,
+	});
+	await expect.element(search).toBeVisible();
+	if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+	await userEvent.keyboard("/checkout");
+	await expect.element(search).toHaveFocus();
+	await expect.element(search).toHaveValue("checkout");
+	await userEvent.keyboard("/");
+	await expect.element(search).toHaveValue("checkout/");
+});

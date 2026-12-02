@@ -1,3 +1,4 @@
+import { useSearchShortcut } from "@/hooks/useSearchShortcut";
 import { createConnectQueryKey, useMutation, useQuery, useTransport } from "@connectrpc/connect-query";
 import { deleteSecrets, listSecrets } from "@gen/loco/secret/v1/secret-SecretService_connectquery";
 import type { Secret } from "@gen/loco/secret/v1/secret_pb";
@@ -55,6 +56,7 @@ export function SecretsPage({
 	environmentSlug: string;
 	canWrite: boolean;
 }) {
+	const searchRef = useSearchShortcut();
 	const transport = useTransport();
 	const queryClient = useQueryClient();
 	const timePref = useTimePreferences();
@@ -143,6 +145,8 @@ export function SecretsPage({
 					}
 					search={
 						<SearchInput
+							ref={searchRef}
+							aria-keyshortcuts="/"
 							aria-label="Search secrets"
 							placeholder="Search by name or resource"
 							value={search}

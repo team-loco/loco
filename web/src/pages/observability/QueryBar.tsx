@@ -1,3 +1,4 @@
+import { useSearchShortcut } from "@/hooks/useSearchShortcut";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { HistoryIcon, SearchIcon, StarIcon, XIcon } from "lucide-react";
 import { toast } from "@/lib/toast";
@@ -157,7 +158,8 @@ export function QueryInput({ state, valueCounts, sampledKeys, onOpenChange }: Qu
 	const [pinnedList, updatePinned] = useStoredJSON(pinnedKey(orgId, workspaceId, view), pinnedQueries);
 	const scope = recentKey(orgId, workspaceId, view);
 	const [recent, updateRecent] = useStoredJSON(scope, recentQueries);
-	const inputRef = useRef<HTMLInputElement>(null);
+	const searchShortcut = view === "logs" || view === "traces";
+	const inputRef = useSearchShortcut(searchShortcut);
 
 	const appliedRecent = recentQuery(view, tokens, applied);
 	useEffect(() => {
@@ -433,6 +435,7 @@ export function QueryInput({ state, valueCounts, sampledKeys, onOpenChange }: Qu
 					))}
 					<ComboboxChipsInput
 						ref={inputRef}
+						aria-keyshortcuts={searchShortcut ? "/" : undefined}
 						onKeyDown={onKeyDown}
 						onFocus={() => {
 							setNow(Date.now());
