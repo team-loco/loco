@@ -25,7 +25,7 @@ SCALED_PODS = [f"scaled-ui-7f9c-p{i:02d}" for i in range(SCALED_REPLICAS)]
 if "replicas" not in state:
     spec = {
         "platform": "linux/amd64",
-        "observability": {"injectOtel": True},
+        "observability": {"injectOtel": True, "traceSampling": 100},
         "build": {"type": "image", "image": "registry.example.test/replicas:v2"},
         "port": 8080,
         "regions": {
@@ -82,7 +82,7 @@ if "scaling" not in state:
     def scaled_spec(sizes):
         return {
             "platform": "linux/amd64",
-            "observability": {"injectOtel": True},
+            "observability": {"injectOtel": True, "traceSampling": 100},
             "build": {"type": "image", "image": "registry.example.test/scaled:v1"},
             "port": 8080,
             "regions": {

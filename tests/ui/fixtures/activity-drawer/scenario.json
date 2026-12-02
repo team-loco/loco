@@ -31,7 +31,8 @@
           "status": "running",
           "spec": {
             "observability": {
-              "injectOtel": true
+              "injectOtel": true,
+              "traceSampling": 100
             },
             "build": {
               "type": "image",
@@ -59,7 +60,8 @@
           "status": "running",
           "spec": {
             "observability": {
-              "injectOtel": true
+              "injectOtel": true,
+              "traceSampling": 100
             },
             "build": {
               "type": "image",
@@ -87,7 +89,8 @@
           "status": "running",
           "spec": {
             "observability": {
-              "injectOtel": true
+              "injectOtel": true,
+              "traceSampling": 100
             },
             "build": {
               "type": "image",
@@ -115,7 +118,8 @@
           "status": "running",
           "spec": {
             "observability": {
-              "injectOtel": true
+              "injectOtel": true,
+              "traceSampling": 100
             },
             "build": {
               "type": "image",
@@ -143,7 +147,8 @@
           "status": "running",
           "spec": {
             "observability": {
-              "injectOtel": true
+              "injectOtel": true,
+              "traceSampling": 100
             },
             "build": {
               "type": "image",
@@ -171,7 +176,8 @@
           "status": "running",
           "spec": {
             "observability": {
-              "injectOtel": true
+              "injectOtel": true,
+              "traceSampling": 100
             },
             "build": {
               "type": "image",
@@ -199,7 +205,8 @@
           "status": "running",
           "spec": {
             "observability": {
-              "injectOtel": true
+              "injectOtel": true,
+              "traceSampling": 100
             },
             "build": {
               "type": "image",
@@ -227,7 +234,8 @@
           "status": "running",
           "spec": {
             "observability": {
-              "injectOtel": true
+              "injectOtel": true,
+              "traceSampling": 100
             },
             "build": {
               "type": "image",

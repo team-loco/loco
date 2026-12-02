@@ -13,7 +13,7 @@
         "live": false,
         "age": "3 hours",
         "spec": {
-          "observability": {"injectOtel": true},
+          "observability": {"injectOtel": true, "traceSampling": 100},
           "build": {"type": "image", "image": "example.invalid/web:1.4.1"},
           "port": 8080,
           "regions": {"us-ca-1": {"cpu": "500m", "memory": "256Mi", "minReplicas": 3, "maxReplicas": 3}}
@@ -52,7 +52,7 @@
           }
         }},
         "spec": {
-          "observability": {"injectOtel": true},
+          "observability": {"injectOtel": true, "traceSampling": 100},
           "build": {"type": "dockerfile", "image": "example.invalid/web:1.4.2"},
           "port": 8080,
           "regions": {"us-ca-1": {"cpu": "500m", "memory": "256Mi", "minReplicas": 3, "maxReplicas": 3}}

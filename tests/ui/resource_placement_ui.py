@@ -49,7 +49,7 @@ with session(out) as browser:
                         "placements": {"us-ca-1": {"cluster": east_cluster}},
                         "spec": {
                             "platform": "linux/amd64",
-                            "observability": {"injectOtel": True},
+                            "observability": {"injectOtel": True, "traceSampling": 100},
                             "build": {
                                 "type": "image",
                                 "image": "registry.example.com/shop:latest",
@@ -70,7 +70,7 @@ with session(out) as browser:
                         "placements": {"us-ca-1": {"cluster": east_cluster}},
                         "spec": {
                             "platform": "linux/amd64",
-                            "observability": {"injectOtel": True},
+                            "observability": {"injectOtel": True, "traceSampling": 100},
                             "build": {
                                 "type": "image",
                                 "image": "registry.example.com/shop:staging",

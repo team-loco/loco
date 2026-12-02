@@ -102,7 +102,7 @@ with session(out) as browser:
                         },
                         "spec": {
                             "platform": "linux/amd64",
-                            "observability": {"injectOtel": True},
+                            "observability": {"injectOtel": True, "traceSampling": 100},
                             "build": {
                                 "type": "image",
                                 "image": "registry.example.test/alerts:v1",

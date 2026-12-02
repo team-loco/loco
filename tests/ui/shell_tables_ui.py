@@ -32,7 +32,7 @@ LONG_IMAGE = "registry.example.test/team/checkout-payments:2026.11.19-build-4812
 
 def runtime(image, regions):
     return {
-        "observability": {"injectOtel": True},
+        "observability": {"injectOtel": True, "traceSampling": 100},
         "build": {"type": "image", "image": image},
         "port": 8080,
         "regions": {
