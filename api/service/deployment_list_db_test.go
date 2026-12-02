@@ -326,7 +326,7 @@ func TestListDeploymentSummaryKeepsIdentityAndFetchesFullConfiguration(t *testin
 	f := newDeployFixture(t)
 	service := &deploymentv1.ServiceDeploymentSpec{
 		Build:    &deploymentv1.BuildSource{Type: "image", Image: "example.test/app:release"},
-		Platform: "linux/amd64",
+		Platform: testPlatform,
 		Env:      map[string]string{"PUBLIC_TEST_CONFIGURATION": strings.Repeat("synthetic-configuration-", 512)},
 		Command:  []string{"node", "server.js"},
 	}
@@ -404,4 +404,41 @@ func TestListDeploymentsRejectsInvalidBuildID(t *testing.T) {
 		ResourceId: f.resourceID.String(), BuildId: "invalid-build-id",
 	})
 	wantCode(t, err, connect.CodeInvalidArgument)
+}
+
+func TestServedDeploymentSpecShowsObservabilityDefaultsForALegacySnapshot(t *testing.T) {
+	t.Parallel()
+	f := newDeployFixture(t)
+	params := f.paramsFor(f.clusterID)
+	var err error
+	params.Spec, err = protojson.Marshal(&deploymentv1.ServiceDeploymentSpec{
+		Build:    &deploymentv1.BuildSource{Type: buildSourceTypeImage, Image: "example.test/app:legacy"},
+		Platform: "linux/amd64",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var deploymentID uuid.UUID
+	err = withTx(t.Context(), f.pool, func(qtx *genDb.Queries) error {
+		var createErr error
+		deploymentID, createErr = recordTestDeployment(
+			t.Context(), qtx, limits.Install(limits.Defaults()), params, staticSpec,
+		)
+		return createErr
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	clients, _ := deploymentActorClients(t, f, genDb.DeploymentMethodCli)
+	fetched, err := clients.Deployment.GetDeployment(
+		t.Context(),
+		&deploymentv1.GetDeploymentRequest{DeploymentId: deploymentID.String()},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := fetched.GetDeployment().GetSpec().GetService().GetObservability()
+	if got == nil || !got.GetInjectOtel() || got.TraceSampling == nil || got.GetTraceSampling() != 100 {
+		t.Fatalf("served observability = %v, want inject_otel true and trace_sampling 100", got)
+	}
 }

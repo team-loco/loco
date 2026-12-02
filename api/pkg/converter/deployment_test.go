@@ -161,55 +161,47 @@ func TestTraceSamplingReachesTheApplicationFromTheResource(t *testing.T) {
 	}
 }
 
-func TestDeserializeDeploymentSpecServesObservabilityDefaults(t *testing.T) {
-	tests := []struct {
-		name          string
-		resourceType  genDb.ResourceType
-		stored        string
-		injectOtel    bool
-		traceSampling int32
-		observe       func(*deploymentv1.DeploymentSpec) *deploymentv1.ObservabilityConfig
-	}{
-		{"service without observability", genDb.ResourceTypeService, `{}`, true, 100, serviceObservability},
-		{
-			"service stored before trace sampling",
-			genDb.ResourceTypeService,
-			`{"observability":{"injectOtel":false}}`,
-			false, 100, serviceObservability,
-		},
-		{
-			"service with a stored rate",
-			genDb.ResourceTypeService,
-			`{"observability":{"traceSampling":10}}`,
-			true, 10, serviceObservability,
-		},
-		{
-			"cron stored before trace sampling",
-			genDb.ResourceTypeCron,
-			`{"observability":{"injectOtel":false}}`,
-			false, 100,
-			func(spec *deploymentv1.DeploymentSpec) *deploymentv1.ObservabilityConfig {
-				return spec.GetCron().GetObservability()
-			},
-		},
+// A snapshot saved before an observability setting existed stores nothing for it, so redeploying it
+// inherits the resource's value.
+func TestRedeployingASnapshotWithoutObservabilityInheritsTheResource(t *testing.T) {
+	resource := &resourcev1.ServiceSpec{
+		Regions:       map[string]*resourcev1.RegionTarget{testRegion: {Enabled: true, MinReplicas: 1, MaxReplicas: 1}},
+		Observability: &deploymentv1.ObservabilityConfig{InjectOtel: new(false), TraceSampling: new(int32(25))},
 	}
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			spec, err := DeserializeDeploymentSpec([]byte(tc.stored), tc.resourceType)
-			if err != nil {
-				t.Fatalf("DeserializeDeploymentSpec: %v", err)
-			}
-			got := tc.observe(spec)
-			if got.InjectOtel == nil || got.GetInjectOtel() != tc.injectOtel {
-				t.Errorf("inject_otel = %v, want %v", got.InjectOtel, tc.injectOtel)
-			}
-			if got.TraceSampling == nil || got.GetTraceSampling() != tc.traceSampling {
-				t.Errorf("trace_sampling = %v, want %d", got.TraceSampling, tc.traceSampling)
-			}
-		})
-	}
-}
+	stored := []byte(`{"build":{"type":"image","image":"example.test/app:1"}}`)
 
-func serviceObservability(spec *deploymentv1.DeploymentSpec) *deploymentv1.ObservabilityConfig {
-	return spec.GetService().GetObservability()
+	snapshot, err := DeserializeDeploymentSpec(stored, genDb.ResourceTypeService)
+	if err != nil {
+		t.Fatalf("DeserializeDeploymentSpec: %v", err)
+	}
+	merged, err := MergeDeploymentSpec(
+		&resourcev1.ResourceSpec{Spec: &resourcev1.ResourceSpec_Service{Service: resource}},
+		snapshot, []string{testRegion}, servicedefaults.Defaults{CPU: testCPU, Memory: testMemory},
+	)
+	if err != nil {
+		t.Fatalf("MergeDeploymentSpec: %v", err)
+	}
+	got := merged.GetService().GetObservability()
+	if got.GetInjectOtel() || got.GetTraceSampling() != 25 {
+		t.Fatalf("service redeploy observability = %v, want inject_otel false and trace_sampling 25", got)
+	}
+
+	cronSnapshot, err := DeserializeDeploymentSpec([]byte(`{}`), genDb.ResourceTypeCron)
+	if err != nil {
+		t.Fatalf("DeserializeDeploymentSpec cron: %v", err)
+	}
+	cron := &resourcev1.CronSpec{
+		Regions:       map[string]*resourcev1.RegionTarget{testRegion: {Enabled: true}},
+		Observability: resource.GetObservability(),
+	}
+	mergedCron, err := MergeCronDeploymentSpec(
+		cron, cronSnapshot.GetCron(), []string{testRegion}, servicedefaults.Defaults{CPU: testCPU, Memory: testMemory},
+	)
+	if err != nil {
+		t.Fatalf("MergeCronDeploymentSpec: %v", err)
+	}
+	got = mergedCron.GetObservability()
+	if got.GetInjectOtel() || got.GetTraceSampling() != 25 {
+		t.Fatalf("cron redeploy observability = %v, want inject_otel false and trace_sampling 25", got)
+	}
 }

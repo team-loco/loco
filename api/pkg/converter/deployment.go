@@ -53,7 +53,6 @@ func DeserializeResourceSpec(specBytes []byte, resourceType genDb.ResourceType) 
 
 // DeserializeDeploymentSpec deserializes a DeploymentSpec from JSON bytes based on the resource type.
 // The specBytes should contain only the inner deployment spec (ServiceDeploymentSpec, etc.), not the wrapper.
-// A stored spec without observability settings comes back with the API defaults.
 func DeserializeDeploymentSpec(
 	specBytes []byte,
 	resourceType genDb.ResourceType,
@@ -68,7 +67,6 @@ func DeserializeDeploymentSpec(
 		if err := protojson.Unmarshal(specBytes, &serviceSpec); err != nil {
 			return nil, fmt.Errorf("failed to unmarshal service deployment spec: %w", err)
 		}
-		serviceSpec.Observability = observabilityconfig.Resolve(nil, serviceSpec.GetObservability()).Proto()
 		return &deploymentv1.DeploymentSpec{
 			Spec: &deploymentv1.DeploymentSpec_Service{Service: &serviceSpec},
 		}, nil
@@ -77,7 +75,6 @@ func DeserializeDeploymentSpec(
 		if err := protojson.Unmarshal(specBytes, &cronSpec); err != nil {
 			return nil, fmt.Errorf("failed to unmarshal cron deployment spec: %w", err)
 		}
-		cronSpec.Observability = observabilityconfig.Resolve(nil, cronSpec.GetObservability()).Proto()
 		return &deploymentv1.DeploymentSpec{Spec: &deploymentv1.DeploymentSpec_Cron{Cron: &cronSpec}}, nil
 	default:
 		return nil, fmt.Errorf("unsupported resource type: %s", resourceType)
