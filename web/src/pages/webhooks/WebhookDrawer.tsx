@@ -35,7 +35,7 @@ import {
 	deliveryTick,
 	deliveryWhen,
 	refreshDeliveries,
-	webhookEventGroups,
+	groupWebhookEvents,
 	STATUS_FAILED,
 	STATUS_SUCCEEDED,
 } from "./webhooks";
@@ -183,7 +183,7 @@ function WebhookDetail({
 							<span className="text-[13px]">All events in this workspace</span>
 						) : (
 							<div className="flex flex-col gap-2">
-								{webhookEventGroups(webhook.eventTypes).map((group) => (
+								{groupWebhookEvents(webhook.eventTypes).map((group) => (
 									<div key={group.label}>
 										<div className="mb-1 text-fg3">{group.label}</div>
 										<ul aria-label={`${group.label} events`} className="m-0 flex list-none flex-wrap gap-1 p-0">

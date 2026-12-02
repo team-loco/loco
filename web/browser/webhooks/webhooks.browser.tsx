@@ -154,6 +154,8 @@ test("drawer groups selected events by type and preserves full event names", asy
 		"resource.partial_transferred",
 		"domain.deleted",
 		"build.failed",
+		"webhook.test",
+		"invitation.created",
 	];
 	await setup(f);
 	await openDrawer();
@@ -161,15 +163,21 @@ test("drawer groups selected events by type and preserves full event names", asy
 		["Resources", ["resource.created", "resource.partial_transferred"]],
 		["Domains", ["domain.created", "domain.deleted"]],
 		["Builds", ["build.failed"]],
+		["Workspace", ["webhook.test"]],
+		["Other", ["invitation.created"]],
 	] as const) {
 		const list = drawer().getByRole("list", { name: `${group} events`, exact: true });
 		await expect.element(list.getByRole("listitem")).toHaveLength(types.length);
 		for (const type of types) await expect.element(list.getByText(type, { exact: true })).toBeVisible();
 	}
 	await expect.element(drawer().getByRole("list", { name: "Deployments events", exact: true })).not.toBeInTheDocument();
-	await page.viewport(390, 844);
+	await page.viewport(320, 844);
 	await expect.element(drawer().getByText("resource.partial_transferred", { exact: true })).toBeVisible();
-	expect(drawer().element().scrollWidth).toBeLessThanOrEqual(drawer().element().clientWidth);
+	const body = drawer().element().querySelector<HTMLElement>('[data-slot="sheet-body"]')!;
+	expect(body.scrollWidth).toBeLessThanOrEqual(body.clientWidth);
+	const chip = drawer().getByText("resource.partial_transferred", { exact: true }).element();
+	expect(chip.scrollWidth).toBeLessThanOrEqual(chip.clientWidth);
+	expect(chip.getBoundingClientRect().right).toBeLessThanOrEqual(body.getBoundingClientRect().right);
 });
 
 test("paging and page size preserve keyboard focus while loading and request the chosen page", async () => {
