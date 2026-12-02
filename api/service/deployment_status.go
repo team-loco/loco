@@ -62,37 +62,22 @@ type deploymentStatusChange struct {
 	Ready           bool
 }
 
-func terminalDeployment(status genDb.DeploymentStatus) bool {
-	switch status {
-	case genDb.DeploymentStatusFailed, genDb.DeploymentStatusCanceled, genDb.DeploymentStatusSuperseded:
-		return true
-	default:
-		return false
-	}
-}
-
 func finishDeploymentTransition(
 	ctx context.Context,
 	qtx *genDb.Queries,
 	before genDb.Deployment,
 ) (deploymentStatusChange, error) {
-	after, err := qtx.GetDeploymentByID(ctx, before.ID)
+	after, err := qtx.RecordDeploymentTimes(ctx, genDb.RecordDeploymentTimesParams{
+		ID: before.ID, PreviousStatus: before.Status,
+	})
 	if err != nil {
-		return deploymentStatusChange{}, fmt.Errorf("read deployment transition: %w", err)
+		return deploymentStatusChange{}, fmt.Errorf("record deployment transition: %w", err)
 	}
 	change := deploymentStatusChange{
 		PreviousStatus:  before.Status,
 		Status:          after.Status,
 		PreviouslyReady: before.Ready,
 		Ready:           after.Ready,
-	}
-	if err := qtx.RecordDeploymentTimes(ctx, genDb.RecordDeploymentTimesParams{
-		ID:       before.ID,
-		Ready:    after.Ready,
-		Terminal: terminalDeployment(after.Status),
-		Changed:  after.Status != before.Status,
-	}); err != nil {
-		return change, fmt.Errorf("record deployment times: %w", err)
 	}
 	if change.Ready && !change.PreviouslyReady {
 		if err := recordDeploymentEvent(

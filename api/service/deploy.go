@@ -105,10 +105,22 @@ func createDeployment(
 	spec := withPlainEnv(d.spec(), d.resolved.Plain)
 	for _, target := range d.targets {
 		if placementStatus == genDb.PlacementStatusPending {
+			previous, readErr := qtx.ListDisplacedDeployments(ctx, genDb.ListDisplacedDeploymentsParams{
+				ResourceID:       params.ResourceID,
+				EnvironmentID:    params.EnvironmentID,
+				Region:           target.region,
+				NextDeploymentID: &deploymentID,
+			})
+			if readErr != nil {
+				return uuid.Nil, readErr
+			}
 			if err := qtx.ReserveBuildPlacement(ctx, genDb.ReserveBuildPlacementParams{
 				DeploymentID: deploymentID, ClusterID: target.clusterID, Region: target.region,
 			}); err != nil {
 				return uuid.Nil, fmt.Errorf("reserve build placement: %w", err)
+			}
+			if finishErr := finishDisplaced(ctx, qtx, previous, &deploymentID); finishErr != nil {
+				return uuid.Nil, finishErr
 			}
 		}
 		if placementStatus == genDb.PlacementStatusDeploying {
@@ -245,32 +257,7 @@ func finalizeSupersededDeployments(
 	if err != nil {
 		return fmt.Errorf("finish replaced regions: %w", err)
 	}
-	for _, before := range finished {
-		if _, transitionErr := finishDeploymentTransition(ctx, qtx, before); transitionErr != nil {
-			return transitionErr
-		}
-	}
-	retired, err := qtx.ListSupersededRegionDeployments(ctx, deploymentID)
-	if err != nil {
-		return fmt.Errorf("read superseded regions: %w", err)
-	}
-	for _, id := range retired {
-		d, getErr := qtx.GetDeploymentByID(ctx, id)
-		if getErr != nil {
-			return getErr
-		}
-		if err := qtx.RecordDeploymentTimes(ctx, genDb.RecordDeploymentTimesParams{
-			ID: id, Ready: d.Ready, Terminal: terminalDeployment(d.Status), Changed: true,
-		}); err != nil {
-			return err
-		}
-		if d.Status == genDb.DeploymentStatusCanceled && d.CanceledByAuditID == nil {
-			if err := recordSupersededCancel(ctx, qtx, id, deploymentID); err != nil {
-				return err
-			}
-		}
-	}
-	return nil
+	return finishDisplaced(ctx, qtx, finished, &deploymentID)
 }
 
 // recordSupersededCancel cancels the build a superseded deployment waited for, unless another

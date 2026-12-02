@@ -1004,7 +1004,8 @@ func advanceReportedPlacement(
 	}
 	var deployed int64
 	var err error
-	if next == genDb.PlacementStatusRunning && status.GetDeployed() {
+	runningDeployed := next == genDb.PlacementStatusRunning && status.GetDeployed()
+	if runningDeployed {
 		deployed, err = qtx.MarkPlacementDeployed(
 			ctx,
 			genDb.MarkPlacementDeployedParams{DeploymentID: deploymentID, ClusterID: clusterID},
@@ -1013,11 +1014,7 @@ func advanceReportedPlacement(
 			return fmt.Errorf("record region deployed: %w", err)
 		}
 	}
-	finished := changed && next == genDb.PlacementStatusFailed
-	runningDeployed := next == genDb.PlacementStatusRunning && status.GetDeployed()
-	if runningDeployed {
-		finished = true
-	}
+	finished := runningDeployed || (changed && next == genDb.PlacementStatusFailed)
 	if finished {
 		if err := qtx.RecordRegionFinish(
 			ctx,

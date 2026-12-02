@@ -34,7 +34,9 @@ SET pending_deployment_id = EXCLUDED.pending_deployment_id, updated_at = NOW();
 UPDATE placements p
 SET capacity_holds = COALESCE((
         SELECT jsonb_agg(h.value) FROM jsonb_array_elements(p.capacity_holds) AS h(value)
-        WHERE ((h.value->>'placedAt')::timestamptz IS NULL OR (h.value->>'placedAt')::timestamptz > (
+        JOIN deployment_regions r ON r.deployment_id = (h.value->>'deploymentId')::uuid AND r.region = p.region
+        WHERE r.status NOT IN ('canceled','superseded')
+          AND ((h.value->>'placedAt')::timestamptz IS NULL OR (h.value->>'placedAt')::timestamptz > (
               SELECT capacity_reported_at FROM cluster_heartbeats WHERE cluster_id = p.cluster_id))
     ), '[]'::jsonb) || jsonb_build_array(jsonb_build_object(
         'deploymentId', sqlc.arg(deployment_id)::uuid,
@@ -49,7 +51,6 @@ WITH finishing AS (
     SELECT p.*, p.started_at IS NULL AND p.status IN ('pending','deploying','running','degraded','crashed') AS unstarted
     FROM placements p WHERE p.resource_id = sqlc.arg(resource_id) AND p.environment_id = sqlc.arg(environment_id)
       AND p.cluster_id = sqlc.arg(cluster_id) AND p.deployment_id IS NOT NULL
-      AND sqlc.arg(finish_current)::boolean
 ), current AS (
     INSERT INTO deployment_region_results (deployment_id, cluster_id, region, outcome, deployed, placed_at, started_at, completed_at, revision, snapshot, superseded_by)
     SELECT p.deployment_id, p.cluster_id, p.region,
@@ -298,18 +299,19 @@ WHERE deployment_id = sqlc.arg(deployment_id)::uuid AND cluster_id = sqlc.arg(cl
 UPDATE placements SET deployed = true, started_at = COALESCE(started_at,NOW()), updated_at = NOW()
 WHERE deployment_id = sqlc.arg(deployment_id)::uuid AND cluster_id = sqlc.arg(cluster_id) AND status = 'running' AND NOT deployed;
 
--- name: ListSupersededRegionDeployments :many
-SELECT DISTINCT r.deployment_id FROM deployment_regions r
-JOIN deployment_requests d ON d.id = r.deployment_id
-WHERE r.superseded_by = sqlc.arg(deployment_id)::uuid AND r.status = 'canceled'
-  AND d.canceled_by_audit_id IS NULL AND (SELECT status FROM deployments WHERE id=d.id) = 'canceled';
-
--- name: RecordDeploymentTimes :exec
-UPDATE deployment_requests d
-SET started_at = CASE WHEN sqlc.arg(ready)::boolean THEN COALESCE(d.started_at,NOW()) ELSE d.started_at END,
-    completed_at = CASE WHEN sqlc.arg(terminal)::boolean THEN COALESCE(d.completed_at,NOW()) ELSE NULL END,
-    updated_at = CASE WHEN sqlc.arg(changed)::boolean THEN NOW() ELSE d.updated_at END
-WHERE d.id = sqlc.arg(id);
+-- name: RecordDeploymentTimes :one
+WITH state AS MATERIALIZED (
+    SELECT current.id, current.status, current.ready FROM deployments current WHERE current.id = sqlc.arg(id)
+), recorded AS (
+    UPDATE deployment_requests d
+    SET started_at = CASE WHEN state.ready THEN COALESCE(d.started_at,NOW()) ELSE d.started_at END,
+        completed_at = CASE WHEN state.status IN ('failed','canceled','superseded')
+            THEN COALESCE(d.completed_at,NOW()) ELSE NULL END,
+        updated_at = CASE WHEN state.status <> sqlc.arg(previous_status)::deployment_status THEN NOW() ELSE d.updated_at END
+    FROM state WHERE d.id = state.id
+    RETURNING d.id
+)
+SELECT state.status, state.ready FROM state JOIN recorded ON recorded.id = state.id;
 
 -- name: GetDeploymentEvent :one
 SELECT d.resource_id, d.environment_id, d.build_id, r.name AS resource_name, r.type AS resource_type

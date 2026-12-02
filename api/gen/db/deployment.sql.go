@@ -16,7 +16,9 @@ const admitPlacement = `-- name: AdmitPlacement :exec
 UPDATE placements p
 SET capacity_holds = COALESCE((
         SELECT jsonb_agg(h.value) FROM jsonb_array_elements(p.capacity_holds) AS h(value)
-        WHERE ((h.value->>'placedAt')::timestamptz IS NULL OR (h.value->>'placedAt')::timestamptz > (
+        JOIN deployment_regions r ON r.deployment_id = (h.value->>'deploymentId')::uuid AND r.region = p.region
+        WHERE r.status NOT IN ('canceled','superseded')
+          AND ((h.value->>'placedAt')::timestamptz IS NULL OR (h.value->>'placedAt')::timestamptz > (
               SELECT capacity_reported_at FROM cluster_heartbeats WHERE cluster_id = p.cluster_id))
     ), '[]'::jsonb) || jsonb_build_array(jsonb_build_object(
         'deploymentId', $1::uuid,
@@ -209,7 +211,6 @@ WITH finishing AS (
     SELECT p.id, p.resource_id, p.cluster_id, p.region, p.deployment_id, p.pending_deployment_id, p.status, p.deployed, p.placed_at, p.started_at, p.completed_at, p.capacity_holds, p.reported_deployment_id, p.rollout, p.environment_id, p.secret_env, p.desired_revision, p.desired_spec, p.desired_deleted, p.restarted_at, p.applied_revision, p.applied_error, p.retry_after, p.apply_attempts, p.apply_failed, p.observed_revision, p.ready_replicas, p.problem_reason, p.status_updated_at, p.region_transition_to, p.region_transition_at, p.cron_next_run_at, p.cron_held_deployment_ids, p.created_at, p.updated_at, p.started_at IS NULL AND p.status IN ('pending','deploying','running','degraded','crashed') AS unstarted
     FROM placements p WHERE p.resource_id = $2 AND p.environment_id = $3
       AND p.cluster_id = $4 AND p.deployment_id IS NOT NULL
-      AND $5::boolean
 ), current AS (
     INSERT INTO deployment_region_results (deployment_id, cluster_id, region, outcome, deployed, placed_at, started_at, completed_at, revision, snapshot, superseded_by)
     SELECT p.deployment_id, p.cluster_id, p.region,
@@ -240,7 +241,6 @@ type FinishPlacementRegionsParams struct {
 	ResourceID       uuid.UUID  `json:"resourceId"`
 	EnvironmentID    uuid.UUID  `json:"environmentId"`
 	ClusterID        uuid.UUID  `json:"clusterId"`
-	FinishCurrent    bool       `json:"finishCurrent"`
 }
 
 func (q *Queries) FinishPlacementRegions(ctx context.Context, arg FinishPlacementRegionsParams) error {
@@ -249,7 +249,6 @@ func (q *Queries) FinishPlacementRegions(ctx context.Context, arg FinishPlacemen
 		arg.ResourceID,
 		arg.EnvironmentID,
 		arg.ClusterID,
-		arg.FinishCurrent,
 	)
 	return err
 }
@@ -1231,33 +1230,6 @@ func (q *Queries) ListRunningPlacements(ctx context.Context, environmentID uuid.
 	return items, nil
 }
 
-const listSupersededRegionDeployments = `-- name: ListSupersededRegionDeployments :many
-SELECT DISTINCT r.deployment_id FROM deployment_regions r
-JOIN deployment_requests d ON d.id = r.deployment_id
-WHERE r.superseded_by = $1::uuid AND r.status = 'canceled'
-  AND d.canceled_by_audit_id IS NULL AND (SELECT status FROM deployments WHERE id=d.id) = 'canceled'
-`
-
-func (q *Queries) ListSupersededRegionDeployments(ctx context.Context, deploymentID uuid.UUID) ([]uuid.UUID, error) {
-	rows, err := q.db.Query(ctx, listSupersededRegionDeployments, deploymentID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []uuid.UUID
-	for rows.Next() {
-		var deployment_id uuid.UUID
-		if err := rows.Scan(&deployment_id); err != nil {
-			return nil, err
-		}
-		items = append(items, deployment_id)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const lockDeployment = `-- name: LockDeployment :exec
 SELECT id FROM deployment_requests WHERE id = $1 FOR UPDATE
 `
@@ -1570,29 +1542,36 @@ func (q *Queries) QueryDeploymentBuckets(ctx context.Context, arg QueryDeploymen
 	return items, nil
 }
 
-const recordDeploymentTimes = `-- name: RecordDeploymentTimes :exec
-UPDATE deployment_requests d
-SET started_at = CASE WHEN $1::boolean THEN COALESCE(d.started_at,NOW()) ELSE d.started_at END,
-    completed_at = CASE WHEN $2::boolean THEN COALESCE(d.completed_at,NOW()) ELSE NULL END,
-    updated_at = CASE WHEN $3::boolean THEN NOW() ELSE d.updated_at END
-WHERE d.id = $4
+const recordDeploymentTimes = `-- name: RecordDeploymentTimes :one
+WITH state AS MATERIALIZED (
+    SELECT current.id, current.status, current.ready FROM deployments current WHERE current.id = $1
+), recorded AS (
+    UPDATE deployment_requests d
+    SET started_at = CASE WHEN state.ready THEN COALESCE(d.started_at,NOW()) ELSE d.started_at END,
+        completed_at = CASE WHEN state.status IN ('failed','canceled','superseded')
+            THEN COALESCE(d.completed_at,NOW()) ELSE NULL END,
+        updated_at = CASE WHEN state.status <> $2::deployment_status THEN NOW() ELSE d.updated_at END
+    FROM state WHERE d.id = state.id
+    RETURNING d.id
+)
+SELECT state.status, state.ready FROM state JOIN recorded ON recorded.id = state.id
 `
 
 type RecordDeploymentTimesParams struct {
-	Ready    bool      `json:"ready"`
-	Terminal bool      `json:"terminal"`
-	Changed  bool      `json:"changed"`
-	ID       uuid.UUID `json:"id"`
+	ID             uuid.UUID        `json:"id"`
+	PreviousStatus DeploymentStatus `json:"previousStatus"`
 }
 
-func (q *Queries) RecordDeploymentTimes(ctx context.Context, arg RecordDeploymentTimesParams) error {
-	_, err := q.db.Exec(ctx, recordDeploymentTimes,
-		arg.Ready,
-		arg.Terminal,
-		arg.Changed,
-		arg.ID,
-	)
-	return err
+type RecordDeploymentTimesRow struct {
+	Status DeploymentStatus `json:"status"`
+	Ready  bool             `json:"ready"`
+}
+
+func (q *Queries) RecordDeploymentTimes(ctx context.Context, arg RecordDeploymentTimesParams) (RecordDeploymentTimesRow, error) {
+	row := q.db.QueryRow(ctx, recordDeploymentTimes, arg.ID, arg.PreviousStatus)
+	var i RecordDeploymentTimesRow
+	err := row.Scan(&i.Status, &i.Ready)
+	return i, err
 }
 
 const recordRegionFinish = `-- name: RecordRegionFinish :exec

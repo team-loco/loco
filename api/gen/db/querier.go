@@ -352,7 +352,6 @@ type Querier interface {
 	// Who last set each secret: the user, or the entity that owns the token that set it.
 	ListSecrets(ctx context.Context, environmentID uuid.UUID) ([]ListSecretsRow, error)
 	ListSessionsForUser(ctx context.Context, userID uuid.UUID) ([]ListSessionsForUserRow, error)
-	ListSupersededRegionDeployments(ctx context.Context, deploymentID uuid.UUID) ([]uuid.UUID, error)
 	ListSystemRoleEntriesExcept(ctx context.Context, arg ListSystemRoleEntriesExceptParams) ([]ListSystemRoleEntriesExceptRow, error)
 	ListSystemRoleHolders(ctx context.Context) ([]ListSystemRoleHoldersRow, error)
 	ListUnclaimedSystemRoleEmails(ctx context.Context) ([]ListUnclaimedSystemRoleEmailsRow, error)
@@ -476,7 +475,7 @@ type Querier interface {
 	// Stamps the heartbeat with the database clock under the row lock, so the time never moves backwards, and ends
 	// any silence mark.
 	RecordClusterHeartbeat(ctx context.Context, arg RecordClusterHeartbeatParams) (time.Time, error)
-	RecordDeploymentTimes(ctx context.Context, arg RecordDeploymentTimesParams) error
+	RecordDeploymentTimes(ctx context.Context, arg RecordDeploymentTimesParams) (RecordDeploymentTimesRow, error)
 	RecordRegionFinish(ctx context.Context, arg RecordRegionFinishParams) error
 	ReencryptSecrets(ctx context.Context, arg ReencryptSecretsParams) (int64, error)
 	RegionExists(ctx context.Context, code string) (bool, error)

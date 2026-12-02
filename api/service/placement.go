@@ -41,7 +41,7 @@ func placeApplication(
 	for _, oldCluster := range regional {
 		if finishErr := qtx.FinishPlacementRegions(ctx, genDb.FinishPlacementRegionsParams{
 			ResourceID: params.ResourceID, EnvironmentID: params.EnvironmentID, ClusterID: oldCluster,
-			NextDeploymentID: params.DeploymentID, FinishCurrent: true,
+			NextDeploymentID: params.DeploymentID,
 		}); finishErr != nil {
 			return finishErr
 		}
@@ -73,7 +73,7 @@ func placeApplication(
 	}
 	if finishErr := qtx.FinishPlacementRegions(ctx, genDb.FinishPlacementRegionsParams{
 		ResourceID: params.ResourceID, EnvironmentID: params.EnvironmentID, ClusterID: params.ClusterID,
-		NextDeploymentID: params.DeploymentID, FinishCurrent: true,
+		NextDeploymentID: params.DeploymentID,
 	}); finishErr != nil {
 		return finishErr
 	}
@@ -81,18 +81,8 @@ func placeApplication(
 	if err != nil {
 		return fmt.Errorf("upsert placement: %w", err)
 	}
-	for _, before := range previous {
-		change, err := finishDeploymentTransition(ctx, qtx, before)
-		if err != nil {
-			return err
-		}
-		supersededWithoutCancel := change.Status == genDb.DeploymentStatusCanceled && before.CanceledByAuditID == nil &&
-			params.DeploymentID != nil
-		if supersededWithoutCancel {
-			if err := recordSupersededCancel(ctx, qtx, before.ID, *params.DeploymentID); err != nil {
-				return err
-			}
-		}
+	if err := finishDisplaced(ctx, qtx, previous, params.DeploymentID); err != nil {
+		return err
 	}
 	window := genDb.OpenPlacementWindowParams{
 		ResourceID:    params.ResourceID,
@@ -117,7 +107,7 @@ func placeApplication(
 
 func removePlacement(ctx context.Context, qtx *genDb.Queries, resourceID, environmentID, clusterID uuid.UUID) error {
 	if finishErr := qtx.FinishPlacementRegions(ctx, genDb.FinishPlacementRegionsParams{
-		ResourceID: resourceID, EnvironmentID: environmentID, ClusterID: clusterID, FinishCurrent: true,
+		ResourceID: resourceID, EnvironmentID: environmentID, ClusterID: clusterID,
 	}); finishErr != nil {
 		return finishErr
 	}
@@ -243,5 +233,27 @@ func storePlacementSpec(ctx context.Context, qtx *genDb.Queries, placement genDb
 	}
 	slog.InfoContext(ctx, "placement updated", "placement_id", placement.ID, "revision", revision,
 		"cluster_id", placement.ClusterID, "resource_id", placement.ResourceID)
+	return nil
+}
+
+func finishDisplaced(
+	ctx context.Context,
+	qtx *genDb.Queries,
+	previous []genDb.Deployment,
+	nextDeploymentID *uuid.UUID,
+) error {
+	for _, before := range previous {
+		change, err := finishDeploymentTransition(ctx, qtx, before)
+		if err != nil {
+			return err
+		}
+		supersededWithoutCancel := change.Status == genDb.DeploymentStatusCanceled && before.CanceledByAuditID == nil &&
+			nextDeploymentID != nil
+		if supersededWithoutCancel {
+			if err := recordSupersededCancel(ctx, qtx, before.ID, *nextDeploymentID); err != nil {
+				return err
+			}
+		}
+	}
 	return nil
 }
