@@ -711,6 +711,14 @@ func (r *PlacementReconciler) pruneCronEnvSecrets(
 			}
 		}
 	}
+	return r.pruneEnvSecrets(ctx, app, used)
+}
+
+func (r *PlacementReconciler) pruneEnvSecrets(
+	ctx context.Context,
+	app *locov1alpha1.Placement,
+	used map[string]bool,
+) error {
 	var secrets corev1.SecretList
 	namespace := app.Namespace
 	if err := r.List(

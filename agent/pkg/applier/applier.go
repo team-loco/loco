@@ -10,6 +10,7 @@ import (
 	"strconv"
 
 	corev1 "k8s.io/api/core/v1"
+	rbacv1 "k8s.io/api/rbac/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
@@ -45,10 +46,23 @@ type Applier struct {
 	client          client.Client
 	namespacePrefix string
 	pullSecrets     *registrycred.Manager
+	access          NamespaceAccess
+}
+
+// NamespaceAccess identifies the agent and the role it binds in environment namespaces.
+type NamespaceAccess struct {
+	Namespace      string
+	ServiceAccount string
+	SecretRole     string
 }
 
 // New creates a new Applier for the given cluster config.
-func New(cfg *rest.Config, namespacePrefix string, pullSecrets *registrycred.Manager) (*Applier, error) {
+func New(
+	cfg *rest.Config,
+	namespacePrefix string,
+	pullSecrets *registrycred.Manager,
+	access NamespaceAccess,
+) (*Applier, error) {
 	scheme, err := kube.NewScheme()
 	if err != nil {
 		return nil, err
@@ -59,12 +73,17 @@ func New(cfg *rest.Config, namespacePrefix string, pullSecrets *registrycred.Man
 		return nil, fmt.Errorf("failed to create kubernetes client: %w", err)
 	}
 
-	return NewWithClient(c, namespacePrefix, pullSecrets), nil
+	return NewWithClient(c, namespacePrefix, pullSecrets, access), nil
 }
 
 // NewWithClient creates an Applier that writes through the given client.
-func NewWithClient(c client.Client, namespacePrefix string, pullSecrets *registrycred.Manager) *Applier {
-	return &Applier{client: c, namespacePrefix: namespacePrefix, pullSecrets: pullSecrets}
+func NewWithClient(
+	c client.Client,
+	namespacePrefix string,
+	pullSecrets *registrycred.Manager,
+	access NamespaceAccess,
+) *Applier {
+	return &Applier{client: c, namespacePrefix: namespacePrefix, pullSecrets: pullSecrets, access: access}
 }
 
 type EnvSecret struct {
@@ -114,21 +133,12 @@ func (a *Applier) ApplyPlacement(ctx context.Context, placement Placement) error
 	}
 
 	name := locoControllerV1.PlacementName(placement.ResourceID)
-	var placements locoControllerV1.PlacementList
-	if err := a.client.List(ctx, &placements, client.MatchingFields{"metadata.name": name}); err != nil {
-		return fmt.Errorf("list resource placements: %w", err)
-	}
-	for _, existing := range placements.Items {
-		if existing.Spec.PlacementID == placement.ID && existing.Spec.EnvironmentID != placement.EnvironmentID {
-			return fmt.Errorf("%w: %w", ErrInvalidPayload, errEnvironmentChanged)
-		}
-	}
 	return retry.OnError(retry.DefaultRetry, isWriteRace, func() error {
-		live, err := a.readPlacement(ctx, name, placement)
-		if err != nil {
+		if err := a.ensureNamespace(ctx, payload.AppSpec); err != nil {
 			return err
 		}
-		if err := a.ensureNamespace(ctx, payload.AppSpec); err != nil {
+		live, err := a.readPlacement(ctx, name, placement)
+		if err != nil {
 			return err
 		}
 		if live.application != nil && live.application.Spec.EnvironmentID != payload.AppSpec.EnvironmentID {
@@ -143,7 +153,7 @@ func (a *Applier) ApplyPlacement(ctx context.Context, placement Placement) error
 		if live.secretRevision == placement.Revision && live.ownsSecret() {
 			return a.applyPlacement(ctx, name, live, placement, payload.AppSpec)
 		}
-		if live.referencesSecret() {
+		if live.application != nil {
 			if writeErr := a.writeEnvSecret(ctx, live, placement); writeErr != nil {
 				return writeErr
 			}
@@ -191,14 +201,6 @@ func (l livePlacement) ownsSecret() bool {
 	return slices.ContainsFunc(l.secret.OwnerReferences, func(owner metav1.OwnerReference) bool {
 		return owner.UID == l.application.UID
 	})
-}
-
-func (l livePlacement) referencesSecret() bool {
-	if l.application == nil || l.secret == nil {
-		return false
-	}
-	container := l.application.Spec.Container()
-	return container != nil && container.EnvSecretRef != nil
 }
 
 func (a *Applier) readPlacement(ctx context.Context, name string, placement Placement) (livePlacement, error) {
@@ -345,7 +347,7 @@ func (a *Applier) writeEnvSecret(ctx context.Context, live livePlacement, placem
 	secret.Labels = map[string]string{
 		locoControllerV1.KeyPlacementID:       placement.ID,
 		locolabels.LabelManagedBy:             locolabels.ControllerManagedBy,
-		"app":                                 locoControllerV1.PlacementName(placement.ResourceID),
+		locolabels.LabelApp:                   locoControllerV1.PlacementName(placement.ResourceID),
 		locoControllerV1.KeyPlacementRevision: revision,
 	}
 	secret.OwnerReferences = []metav1.OwnerReference{{
@@ -397,10 +399,11 @@ func (a *Applier) SweepEnvSecrets(ctx context.Context) error {
 	}
 	for i := range secrets.Items {
 		secret := &secrets.Items[i]
-		if slices.ContainsFunc(apps.Items, func(app locoControllerV1.Placement) bool {
+		cronOwnsSecret := slices.ContainsFunc(apps.Items, func(app locoControllerV1.Placement) bool {
 			return app.Spec.Type == locoControllerV1.ResourceTypeCron && app.Namespace == secret.Namespace &&
 				metav1.IsControlledBy(secret, &app)
-		}) {
+		})
+		if cronOwnsSecret {
 			continue
 		}
 		if _, ok := referenced[client.ObjectKeyFromObject(secret)]; ok {
@@ -524,7 +527,7 @@ func (a *Applier) ensureNamespace(ctx context.Context, spec *locoControllerV1.Pl
 		if !ns.DeletionTimestamp.IsZero() {
 			return apierrors.NewConflict(corev1.Resource("namespaces"), name, errPlacementDeleting)
 		}
-		return nil
+		return a.ensureSecretAccess(ctx, name)
 	}
 	if !apierrors.IsNotFound(err) {
 		return fmt.Errorf("get environment namespace: %w", err)
@@ -533,6 +536,21 @@ func (a *Applier) ensureNamespace(ctx context.Context, spec *locoControllerV1.Pl
 	ns.Labels = locolabels.EnvironmentNamespaceLabels(spec.OrganizationID, spec.WorkspaceID, spec.EnvironmentID)
 	if err = a.client.Create(ctx, ns); err != nil && !apierrors.IsAlreadyExists(err) {
 		return fmt.Errorf("create environment namespace: %w", err)
+	}
+	return a.ensureSecretAccess(ctx, name)
+}
+
+func (a *Applier) ensureSecretAccess(ctx context.Context, namespace string) error {
+	binding := &rbacv1.RoleBinding{
+		Name: a.access.SecretRole, Namespace: namespace,
+		Labels:  map[string]string{locolabels.LabelManagedBy: kube.ManagedBy},
+		RoleRef: rbacv1.RoleRef{APIGroup: rbacv1.GroupName, Kind: "ClusterRole", Name: a.access.SecretRole},
+		Subjects: []rbacv1.Subject{
+			{Kind: "ServiceAccount", Namespace: a.access.Namespace, Name: a.access.ServiceAccount},
+		},
+	}
+	if err := a.client.Create(ctx, binding); err != nil && !apierrors.IsAlreadyExists(err) {
+		return fmt.Errorf("create environment Secret RoleBinding: %w", err)
 	}
 	return nil
 }

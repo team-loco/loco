@@ -2,7 +2,6 @@ package controller
 
 import (
 	"context"
-	"fmt"
 	"time"
 
 	"go.opentelemetry.io/otel"
@@ -58,10 +57,6 @@ var _ = Describe("Time-driven rollout transitions", func() {
 		}, 12*time.Second, routeManagerPoll).Should(Succeed())
 		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(pod), pod)).To(Succeed())
 		Expect(pod.ResourceVersion).To(Equal(originalPodVersion), "Pod updates must not mask a missing timer")
-		fmt.Fprintln(
-			GinkgoWriter,
-			"synthetic unchanged serving Pod: revision became proven and healthy at its qualification deadline",
-		)
 		result, err := seed.Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKeyFromObject(app)})
 		Expect(err).NotTo(HaveOccurred())
 		Expect(result.RequeueAfter).To(BeZero(), "completed transition must leave no periodic rollout polling")
@@ -108,12 +103,6 @@ var _ = Describe("Time-driven rollout transitions", func() {
 		Expect(*deployment.Spec.Replicas).To(BeZero())
 		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(pod), pod)).To(Succeed())
 		Expect(pod.ResourceVersion).To(Equal(originalPodVersion))
-		fmt.Fprintf(
-			GinkgoWriter,
-			"synthetic unchanged unschedulable Pod: reason=%s deployment paused with zero replicas; deadline lateness=%s\n",
-			app.Status.Rollout.Stopped.Reason,
-			time.Since(deadline),
-		)
 		result, err := seed.Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKeyFromObject(app)})
 		Expect(err).NotTo(HaveOccurred())
 		Expect(result.RequeueAfter).To(BeZero(), "completed transition must leave no periodic rollout polling")

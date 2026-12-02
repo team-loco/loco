@@ -44,13 +44,17 @@ kind: ClusterRole
 metadata:
   name: {{ .Release.Name }}-agent
 rules:
-  # Permissions for managing Placements and their environment Secrets
+  # Permissions for managing Placements
   - apiGroups: ["infra.loco.io"]
     resources: ["placements"]
     verbs: ["create", "get", "list", "watch", "update", "patch", "delete"]
-  - apiGroups: [""]
-    resources: ["secrets"]
-    verbs: ["create", "get", "list", "update", "delete"]
+  - apiGroups: ["rbac.authorization.k8s.io"]
+    resources: ["rolebindings"]
+    verbs: ["create"]
+  - apiGroups: ["rbac.authorization.k8s.io"]
+    resources: ["clusterroles"]
+    resourceNames: [{{ include "loco-worker.agentEnvSecretRole" . | quote }}]
+    verbs: ["bind"]
 
   - apiGroups: [""]
     resources: ["namespaces"]
@@ -71,6 +75,29 @@ roleRef:
   apiGroup: rbac.authorization.k8s.io
   kind: ClusterRole
   name: {{ .Release.Name }}-agent
+subjects:
+  - kind: ServiceAccount
+    name: {{ include "loco-worker.agentServiceAccount" . }}
+    namespace: {{ .Release.Namespace }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ include "loco-worker.agentEnvSecretRole" . }}
+rules:
+  - apiGroups: [""]
+    resources: ["secrets"]
+    verbs: ["create", "get", "list", "update", "delete"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ include "loco-worker.agentEnvSecretRole" . }}
+  namespace: {{ .Release.Namespace }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: {{ include "loco-worker.agentEnvSecretRole" . }}
 subjects:
   - kind: ServiceAccount
     name: {{ include "loco-worker.agentServiceAccount" . }}

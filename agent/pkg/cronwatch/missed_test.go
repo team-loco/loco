@@ -21,7 +21,7 @@ import (
 
 var errMetadataUnavailable = errors.New("metadata write unavailable")
 
-func TestMissedAcknowledgementRetriesMetadataWrite(t *testing.T) {
+func TestMissedAcknowledgementFindsTheEnvironmentPlacementAndRetries(t *testing.T) {
 	saved := locoControllerV1.CronMissedTick{
 		At:     metav1.NewTime(testTick),
 		Reason: locoControllerV1.CronMissedClusterDown,
@@ -39,6 +39,10 @@ func TestMissedAcknowledgementRetriesMetadataWrite(t *testing.T) {
 	c := fake.NewClientBuilder().WithScheme(scheme).WithObjects(app).
 		WithStatusSubresource(&locoControllerV1.Placement{}).
 		WithInterceptorFuncs(interceptor.Funcs{
+			List: func(context.Context, client.WithWatch, client.ObjectList, ...client.ListOption) error {
+				t.Fatal("missed acknowledgement listed placements")
+				return nil
+			},
 			SubResourcePatch: func(
 				_ context.Context, _ client.Client, sub string, _ client.Object,
 				_ client.Patch, _ ...client.SubResourcePatchOption,
@@ -59,9 +63,11 @@ func TestMissedAcknowledgementRetriesMetadataWrite(t *testing.T) {
 		}).Build()
 	w := New(c)
 
-	w.AcknowledgeMissed(&agentv1.JobMissedAck{
-		PlacementId: testPlacementID, Ticks: []*agentv1.JobMissedTick{{ScheduledAt: timestamppb.New(testTick)}},
-	})
+	w.AcknowledgeMissed(
+		&agentv1.JobMissedAck{PlacementNamespace: testJobNamespace, PlacementName: cronApp(testTick).Name,
+			PlacementId: testPlacementID, Ticks: []*agentv1.JobMissedTick{{ScheduledAt: timestamppb.New(testTick)}},
+		},
+	)
 	w.clearMissed(t.Context())
 	if got := heldMissed(t, c); len(got) != 2 {
 		t.Fatalf("missed after a failed write = %+v, want both ticks", got)
@@ -123,7 +129,7 @@ func TestMissedAcknowledgementPreservesConcurrentMetadata(t *testing.T) {
 		}).Build()
 	w := New(c)
 	w.AcknowledgeMissed(
-		&agentv1.JobMissedAck{
+		&agentv1.JobMissedAck{PlacementNamespace: testJobNamespace, PlacementName: cronApp(testTick).Name,
 			PlacementId: testPlacementID,
 			Ticks:       []*agentv1.JobMissedTick{{ScheduledAt: timestamppb.New(testTick)}},
 		},

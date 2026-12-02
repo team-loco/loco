@@ -57,30 +57,30 @@ import (
 )
 
 const (
-	labelApp                = "app"
+	labelApp                = locolabels.LabelApp
 	envRegion               = "LOCO_REGION"
 	envDeploymentID         = "LOCO_DEPLOYMENT_ID"
-	componentPlacement      = "application"
+	componentPlacement      = "placement"
 	servicePort             = int32(80)
 	applicationPortName     = "http"
 	envSecretRequeue        = 5 * time.Second
 	maxConcurrentReconciles = 4
 
-	reconcileSpan       = "application.reconcile"
-	finalizerSpan       = "application.finalizer"
-	namespaceSpan       = "application.namespace"
-	networkPoliciesSpan = "application.network_policies"
-	pullSecretSpan      = "application.pull_secret"
-	envSecretSpan       = "application.env_secret"
-	serviceAccountSpan  = "application.service_account"
-	deploymentSpan      = "application.deployment"
-	replicasSpan        = "application.replicas"
-	autoscalerSpan      = "application.autoscaler"
-	serviceSpan         = "application.service"
-	privateServiceSpan  = "application.private_service"
-	gatewayPolicySpan   = "application.gateway_policy"
-	routeSpan           = "application.route"
-	statusSpan          = "application.status"
+	reconcileSpan       = "placement.reconcile"
+	finalizerSpan       = "placement.finalizer"
+	namespaceSpan       = "placement.namespace"
+	networkPoliciesSpan = "placement.network_policies"
+	pullSecretSpan      = "placement.pull_secret"
+	envSecretSpan       = "placement.env_secret"
+	serviceAccountSpan  = "placement.service_account"
+	deploymentSpan      = "placement.deployment"
+	replicasSpan        = "placement.replicas"
+	autoscalerSpan      = "placement.autoscaler"
+	serviceSpan         = "placement.service"
+	privateServiceSpan  = "placement.private_service"
+	gatewayPolicySpan   = "placement.gateway_policy"
+	routeSpan           = "placement.route"
+	statusSpan          = "placement.status"
 	resourceIDAttr      = "loco.resource.id"
 	placementIDAttr     = "loco.placement.id"
 	deploymentIDAttr    = "loco.deployment.id"
@@ -91,7 +91,7 @@ var (
 	errEnvSecretPlacement = errors.New("the staging env secret belongs to another placement")
 )
 
-// PlacementReconciler reconciles an Placement object
+// PlacementReconciler reconciles a Placement object
 type PlacementReconciler struct {
 	podEventsMu sync.Mutex
 	// Group by owner so rollout observation never scans unrelated applications.
@@ -343,6 +343,9 @@ func (r *PlacementReconciler) reconcileService(
 		return ctrl.Result{}, fmt.Errorf("ensure HTTP route: %w", err)
 	}
 
+	if err := r.pruneServiceEnvSecrets(ctx, app); err != nil {
+		return ctrl.Result{}, err
+	}
 	if next.at.IsZero() {
 		trace.SpanFromContext(ctx).SetAttributes(attribute.String("loco.reconcile.reason", "watch"))
 		return ctrl.Result{}, nil
@@ -1073,7 +1076,7 @@ func (r *PlacementReconciler) SetupWithManager(mgr ctrl.Manager) error {
 	}
 	return controllerBuilder.
 		WithOptions(options).
-		Named("application").
+		Named("placement").
 		Complete(r)
 }
 

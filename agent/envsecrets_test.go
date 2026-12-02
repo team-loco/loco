@@ -33,8 +33,17 @@ func TestSweepEnvSecretsDeletesOrphanedSecretsWithoutASyncStream(t *testing.T) {
 	}
 	cluster := fakeclient.NewClientBuilder().WithScheme(scheme).WithObjects(orphan).Build()
 	a := &Agent{
-		cfg:     &Config{InventoryInterval: time.Hour},
-		applier: applier.NewWithClient(cluster, testAgentNamespace, nil),
+		cfg: &Config{InventoryInterval: time.Hour},
+		applier: applier.NewWithClient(
+			cluster,
+			testAgentNamespace,
+			nil,
+			applier.NamespaceAccess{
+				Namespace:      testAgentNamespace,
+				ServiceAccount: testAgentServiceAccount,
+				SecretRole:     testAgentEnvSecretRole,
+			},
+		),
 	}
 	ctx, cancel := context.WithCancel(t.Context())
 	stopped := make(chan struct{})

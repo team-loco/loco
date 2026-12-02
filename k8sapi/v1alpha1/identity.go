@@ -18,7 +18,7 @@ func EnvSecretName(resourceID string) string {
 	return PlacementName(resourceID) + "-env"
 }
 
-// EnvSecretRevision reads the placement revision label of a env Secret.
+// EnvSecretRevision reads the placement revision label of an env Secret.
 func EnvSecretRevision(labels map[string]string) (int64, bool) {
 	return revisionOf(labels, KeyPlacementRevision)
 }
@@ -56,11 +56,7 @@ func revisionOf(values map[string]string, key string) (int64, bool) {
 	return revision, true
 }
 
-// PlacementEnvSecretName keeps each cron revision's values available to unfinished runs.
+// PlacementEnvSecretName keeps each revision's values available to its workloads.
 func PlacementEnvSecretName(spec *PlacementSpec, revision int64) string {
-	name := EnvSecretName(spec.ResourceID)
-	if spec.Type == ResourceTypeCron {
-		return name + "-r" + strconv.FormatInt(revision, 10)
-	}
-	return name
+	return EnvSecretName(spec.ResourceID) + "-r" + strconv.FormatInt(revision, 10)
 }

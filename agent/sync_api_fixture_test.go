@@ -87,10 +87,19 @@ func TestSyncAgainstRealAPIBacklog(t *testing.T) {
 		watcher: watcher,
 		crons:   cronwatch.New(clusterClient),
 		builds:  buildwatch.Disabled{},
-		applier: applier.NewWithClient(clusterClient, testAgentNamespace, nil),
+		applier: applier.NewWithClient(
+			clusterClient,
+			testAgentNamespace,
+			nil,
+			applier.NamespaceAccess{
+				Namespace:      testAgentNamespace,
+				ServiceAccount: testAgentServiceAccount,
+				SecretRole:     testAgentEnvSecretRole,
+			},
+		),
 		inspector: cluster.NewInspector(
 			fake.NewClientset(),
-			"loco-system",
+			testAgentNamespace,
 			"loco-controller",
 		),
 		domains:           testDomains(t),

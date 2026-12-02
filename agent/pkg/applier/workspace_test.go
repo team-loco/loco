@@ -27,7 +27,7 @@ func TestKeepWorkspacesDeletesOrphanPlacementsAndDroppedNamespaces(t *testing.T)
 	droppedSibling := workspaceNamespace("dropped-second-environment", droppedWorkspace)
 	unmanaged := workspaceNamespace("unmanaged", droppedWorkspace)
 	delete(unmanaged.Labels, locolabels.LabelManagedBy)
-	// The spec, not the label, names the workspace an Placement belongs to.
+	// The spec, not the label, names the workspace a Placement belongs to.
 	droppedApp := workspaceApplication("dropped", keptWorkspace, droppedWorkspace, true)
 	keptApp := workspaceApplication(keptEnvironment, droppedWorkspace, keptWorkspace, true)
 	orphan := workspaceApplication("orphan", "orphan-id", "orphan-id", true)
@@ -93,7 +93,7 @@ func TestKeepWorkspacesDeletesANamespaceOnlyAfterItsOrphanPlacements(t *testing.
 		t.Fatal(err)
 	}
 	if !exists(t, a, unplaced) {
-		t.Fatal("an Placement without placement annotations was deleted")
+		t.Fatal("a Placement without placement annotations was deleted")
 	}
 	if !exists(t, a, namespace) {
 		t.Fatal("namespace deleted while an unplaced Placement of its workspace remains")

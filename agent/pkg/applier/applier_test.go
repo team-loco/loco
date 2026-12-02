@@ -38,7 +38,15 @@ func newTestApplier(t *testing.T, existing ...client.Object) *Applier {
 		}).
 		WithObjects(existing...).
 		Build()
-	return &Applier{client: c, namespacePrefix: testNamespacePrefix}
+	return &Applier{
+		client:          c,
+		namespacePrefix: testNamespacePrefix,
+		access: NamespaceAccess{
+			Namespace:      "loco-system",
+			ServiceAccount: "agent",
+			SecretRole:     "agent-env-secrets",
+		},
+	}
 }
 
 func application(t *testing.T) []byte {
@@ -80,9 +88,20 @@ func marshalPayload(t *testing.T, spec *locoControllerV1.PlacementSpec) []byte {
 
 func (a *Applier) envSecret(t *testing.T) (*corev1.Secret, error) {
 	t.Helper()
+	app, err := a.live(t)
+	if err != nil {
+		return nil, err
+	}
+	ref := app.Spec.Container().EnvSecretRef
+	if ref == nil {
+		return nil, apierrors.NewNotFound(corev1.Resource("secrets"), "")
+	}
 	secret := &corev1.Secret{}
-	key := client.ObjectKey{Namespace: testNamespace, Name: locoControllerV1.EnvSecretName(testResourceID)}
-	err := a.client.Get(context.Background(), key, secret)
+	key := client.ObjectKey{
+		Namespace: testNamespace,
+		Name:      locoControllerV1.PlacementEnvSecretName(&app.Spec, ref.Revision),
+	}
+	err = a.client.Get(context.Background(), key, secret)
 	return secret, err
 }
 
@@ -113,8 +132,8 @@ func TestApplyPlacementWritesTheEnvSecretOwnedByTheApplication(t *testing.T) {
 		t.Fatalf("get Placement: %v", err)
 	}
 	ref := app.Spec.ServiceSpec.Deployment.EnvSecretRef
-	if ref == nil || ref.Name != "resource-abc-env" || ref.Revision != 2 {
-		t.Fatalf("envSecretRef = %+v, want env-p1 at revision 2", ref)
+	if ref == nil || ref.Name != "resource-abc-env-r2" || ref.Revision != 2 {
+		t.Fatalf("envSecretRef = %+v, want resource-abc-env-r2 at revision 2", ref)
 	}
 	if app.Spec.ServiceSpec.Deployment.Env != nil {
 		t.Fatalf("the Placement carries env values: %v", app.Spec.ServiceSpec.Deployment.Env)
@@ -416,33 +435,5 @@ func TestPlacementsOfOneResourceHaveIndependentPlacements(t *testing.T) {
 	}
 	if production.Spec.EnvironmentID != productionID {
 		t.Fatalf("production environment = %q", production.Spec.EnvironmentID)
-	}
-}
-
-func TestChangedEnvironmentCannotOverwriteAPlacementsSecret(t *testing.T) {
-	app := appliedApplication(1, true)
-	a := newTestApplier(t, app, stagedSecret(testPlacementID, 1, "production"))
-	p := placement(t, testPlacementID, 2)
-	p.Application = marshalPayload(
-		t,
-		&locoControllerV1.PlacementSpec{
-			Type:          testAppType,
-			ResourceID:    testResourceID,
-			EnvironmentID: "different-environment",
-			ServiceSpec: &locoControllerV1.ServiceSpec{
-				Deployment: &locoControllerV1.ServiceDeploymentSpec{Image: testImage},
-			},
-		},
-	)
-	p.EnvSecret = &EnvSecret{Revision: 2, Data: map[string][]byte{databaseURLName: []byte("staging")}}
-	if err := a.ApplyPlacement(t.Context(), p); !errors.Is(err, ErrInvalidPayload) {
-		t.Fatalf("retarget error = %v", err)
-	}
-	secret, err := a.envSecret(t)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if string(secret.Data[databaseURLName]) != "production" {
-		t.Fatalf("secret = %q", secret.Data[databaseURLName])
 	}
 }

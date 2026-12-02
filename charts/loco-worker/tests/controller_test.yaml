@@ -192,7 +192,7 @@ tests:
           path: spec.template.spec.containers[0].resources.limits.cpu
           value: "2"
 
-  - it: grants the agent Placement and Secret access across environment namespaces
+  - it: grants the agent Placement and namespace access
     asserts:
       - equal:
           path: rules[?(@.resources[?(@ == 'placements')])].verbs
@@ -203,7 +203,7 @@ tests:
           path: rules[?(@.resources[?(@ == 'secrets')])].verbs
           value: [create, get, list, update, delete]
         template: templates/agent-rbac.yaml
-        documentIndex: 3
+        documentIndex: 5
       - equal:
           path: rules[?(@.resources[?(@ == 'namespaces')])].verbs
           value: [get, create, list, delete]

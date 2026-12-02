@@ -307,7 +307,7 @@ func TestCheckWritesAMissingSecretForAPlacedWorkspace(t *testing.T) {
 	}
 	secret, err := f.secret(t, testWorkspace)
 	if err != nil {
-		t.Fatalf("pull Secret of a workspace with an Placement: %v", err)
+		t.Fatalf("pull Secret of a workspace with a Placement: %v", err)
 	}
 	if auth := decodeAuth(t, secret); auth.Password != testFirstPassword {
 		t.Fatalf("password = %q, want secret-1", auth.Password)

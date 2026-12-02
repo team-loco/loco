@@ -692,10 +692,6 @@ var _ = Describe("Cron applications", func() {
 		Expect(k8sClient.Create(ctx, secrets[1])).To(Succeed())
 		Expect(f.r.pruneCronEnvSecrets(ctx, snapshot, nil)).To(Succeed())
 		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(secrets[1]), &corev1.Secret{})).To(Succeed())
-		fmt.Fprintln(
-			GinkgoWriter,
-			"read revision=1; apply revision=2 plus Secret; prune revision=1 => revision-2 Secret retained",
-		)
 		Expect(f.r.pruneCronEnvSecrets(ctx, f.app, nil)).To(Succeed())
 		Expect(
 			apierrors.IsNotFound(k8sClient.Get(ctx, client.ObjectKeyFromObject(secrets[0]), &corev1.Secret{})),
@@ -709,7 +705,7 @@ var _ = Describe("Cron applications", func() {
 			Name: cronEnvSecretName(f.app, 1), Namespace: f.app.Namespace,
 			OwnerReferences: testOwnerReferences(f.app),
 			Labels:          managedLabels(f.app),
-			Data:            map[string][]byte{"TOKEN": []byte("one")},
+			Data:            map[string][]byte{testEnvSecretKey: []byte("one")},
 		}
 		staged.Labels[locov1alpha1.KeyPlacementRevision] = "1"
 		Expect(k8sClient.Create(ctx, staged)).To(Succeed())
@@ -724,7 +720,7 @@ var _ = Describe("Cron applications", func() {
 		staged.Name = cronEnvSecretName(f.app, 2)
 		staged.ResourceVersion, staged.UID = "", ""
 		staged.Labels[locov1alpha1.KeyPlacementRevision] = "2"
-		staged.Data["TOKEN"] = []byte("two")
+		staged.Data[testEnvSecretKey] = []byte("two")
 		Expect(k8sClient.Create(ctx, staged)).To(Succeed())
 		f.app.Spec.CronSpec.Container.EnvSecretRef.Name = staged.Name
 		f.app.Spec.CronSpec.Container.EnvSecretRef.Revision = 2
@@ -735,7 +731,7 @@ var _ = Describe("Cron applications", func() {
 		first := &corev1.Secret{}
 		Expect(k8sClient.Get(ctx, client.ObjectKey{Namespace: namespace, Name: cronEnvSecretName(f.app, 1)}, first)).
 			To(Succeed(), "the running Job's values stay")
-		Expect(string(first.Data["TOKEN"])).To(Equal("one"))
+		Expect(string(first.Data[testEnvSecretKey])).To(Equal("one"))
 
 		runPod(job, "a", corev1.PodSucceeded, 0)
 		endJob(job, batchv1.JobComplete, "CompletionsReached")

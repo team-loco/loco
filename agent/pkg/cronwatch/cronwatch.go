@@ -53,7 +53,7 @@ type Watcher struct {
 	// acked are the Jobs whose terminal result the control plane saved, by UID.
 	acked map[string]struct{}
 	// missed holds the latest saved tick awaiting metadata acknowledgement per placement.
-	missed map[string]time.Time
+	missed map[string]savedMissed
 	wake   chan struct{}
 }
 
@@ -89,7 +89,7 @@ func New(c client.Client) *Watcher {
 		feed:   kube.NewFeed[*agentv1.JobRunReport](),
 		held:   map[string]heldJob{},
 		acked:  map[string]struct{}{},
-		missed: map[string]time.Time{},
+		missed: map[string]savedMissed{},
 		wake:   make(chan struct{}, 1),
 	}
 }
@@ -212,7 +212,9 @@ func (w *Watcher) release(ctx context.Context, uid string) (bool, error) {
 	}
 	app := &locoControllerV1.Placement{}
 	owner := metav1.GetControllerOf(job)
-	if owner == nil || owner.Kind != "Placement" || owner.APIVersion != locoControllerV1.GroupVersion.String() {
+	isPlacementOwner := owner != nil && owner.Kind == "Placement" &&
+		owner.APIVersion == locoControllerV1.GroupVersion.String()
+	if !isPlacementOwner {
 		return false, fmt.Errorf("cron Job %s has no Placement owner", held.key)
 	}
 	appKey := client.ObjectKey{Namespace: job.Namespace, Name: owner.Name}
@@ -220,7 +222,8 @@ func (w *Watcher) release(ctx context.Context, uid string) (bool, error) {
 	if client.IgnoreNotFound(err) != nil {
 		return false, fmt.Errorf("read the Placement of cron Job %s: %w", held.key, err)
 	}
-	if err == nil && app.UID == owner.UID && !claimPassed(app, job) {
+	claimOpen := err == nil && app.UID == owner.UID && !claimPassed(app, job)
+	if claimOpen {
 		return false, nil
 	}
 	original := job.DeepCopy()

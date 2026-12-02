@@ -255,7 +255,7 @@ func TestJobRunHistoryKeepsTheNewestRuns(t *testing.T) {
 
 func (f *runReportFixture) recordMissed(t *testing.T, ticks ...*agentv1.JobMissedTick) {
 	t.Helper()
-	report := &agentv1.JobMissedReport{PlacementId: f.placementID.String(), Ticks: ticks}
+	report := &agentv1.JobMissedReport{PlacementNamespace: "loco-ws-env-test", PlacementName: "resource-job", PlacementId: f.placementID.String(), Ticks: ticks}
 	if err := f.server.recordJobMissed(context.Background(), f.clusterID, f.generation, report); err != nil {
 		t.Fatalf("record missed: %v", err)
 	}
@@ -451,7 +451,7 @@ func TestJobReportsFromAReplacedStreamAreNotAcked(t *testing.T) {
 	); err == nil {
 		t.Fatal("a run report from a replaced stream was acked")
 	}
-	missed := &agentv1.JobMissedReport{PlacementId: f.placementID.String(), Ticks: []*agentv1.JobMissedTick{
+	missed := &agentv1.JobMissedReport{PlacementNamespace: "loco-ws-env-test", PlacementName: "resource-job", PlacementId: f.placementID.String(), Ticks: []*agentv1.JobMissedTick{
 		missedTick(time.Now(), deploymentv1.JobMissedReason_JOB_MISSED_REASON_CLUSTER_DOWN, ""),
 	}}
 	if err := f.server.recordJobMissed(ctx, f.clusterID, f.generation, missed); err == nil {

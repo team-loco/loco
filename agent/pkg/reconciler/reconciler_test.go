@@ -60,7 +60,12 @@ func newKubeApplier(t *testing.T) *kubeApplier {
 			},
 		}).
 		Build()
-	k.Applier = applier.NewWithClient(k.kube, testNamespacePrefix, nil)
+	k.Applier = applier.NewWithClient(
+		k.kube,
+		testNamespacePrefix,
+		nil,
+		applier.NamespaceAccess{Namespace: "loco-system", ServiceAccount: "agent", SecretRole: "agent-env-secrets"},
+	)
 	return k
 }
 

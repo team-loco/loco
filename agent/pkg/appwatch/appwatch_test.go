@@ -219,7 +219,14 @@ func newCrashingCluster(t *testing.T) (*applier.Applier, *Watcher) {
 		}).
 		WithInterceptorFuncs(crash.funcs()).
 		Build()
-	return applier.NewWithClient(c, testNamespace, nil), newWatcher(c)
+	return applier.NewWithClient(
+			c,
+			testNamespace,
+			nil,
+			applier.NamespaceAccess{Namespace: "loco-system", ServiceAccount: "agent", SecretRole: "agent-env-secrets"},
+		), newWatcher(
+			c,
+		)
 }
 
 func singleEntry(t *testing.T, watcher *Watcher) *agentv1.InventoryEntry {

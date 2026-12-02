@@ -212,6 +212,8 @@ message JobMissedReport {
     min_items: 1
     max_items: 288
   }];
+  string placement_namespace = 3 [(buf.validate.field).string.min_len = 1];
+  string placement_name = 4 [(buf.validate.field).string.min_len = 1];
 }
 
 // JobMissedTick is one scheduled time that started no run.
@@ -304,6 +306,8 @@ message JobRunAck {
 message JobMissedAck {
   string placement_id = 1;
   repeated JobMissedTick ticks = 2;
+  string placement_namespace = 3;
+  string placement_name = 4;
 }
 
 message Apply {

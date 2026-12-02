@@ -25,6 +25,8 @@ const (
 	envAssertionLifetime        = "LOCO_ASSERTION_LIFETIME"
 	envKubeconfig               = "KUBECONFIG"
 	envWorkspaceNamespacePrefix = "LOCO_WORKSPACE_NAMESPACE_PREFIX"
+	envServiceAccount           = "LOCO_SERVICE_ACCOUNT"
+	envEnvSecretRole            = "LOCO_ENV_SECRET_ROLE" //nolint:gosec
 	envNamespace                = "LOCO_NAMESPACE"
 	envControllerDeployment     = "LOCO_CONTROLLER_DEPLOYMENT"
 	envBuildNamespace           = "LOCO_BUILD_NAMESPACE"
@@ -87,6 +89,8 @@ type Config struct {
 	AgentVersion             string
 	Kubeconfig               string
 	Namespace                string
+	ServiceAccount           string
+	EnvSecretRole            string
 	WorkspaceNamespacePrefix string
 	ControllerDeployment     string
 	BuildNamespace           string
@@ -155,6 +159,8 @@ func parseAgentConfig(getenv func(string) string, agentVersion string) (*Config,
 		envKeySecret:                &cfg.KeySecret,
 		envWorkspaceNamespacePrefix: &cfg.WorkspaceNamespacePrefix,
 		envNamespace:                &cfg.Namespace,
+		envServiceAccount:           &cfg.ServiceAccount,
+		envEnvSecretRole:            &cfg.EnvSecretRole,
 		envControllerDeployment:     &cfg.ControllerDeployment,
 		envBuildNamespace:           &cfg.BuildNamespace,
 		envGateway:                  &cfg.Gateway,

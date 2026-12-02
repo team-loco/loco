@@ -91,7 +91,7 @@ type inventoryPlacement struct {
 	envSecretRevision int64
 }
 
-// inventory lists the placement revision of every Placement. An Placement that references a
+// inventory lists the placement revision of every Placement. A Placement that references an
 // env Secret not yet labeled with the referenced revision is reported with EnvSecretPending,
 // so the API resends an Apply that stopped between its two writes instead of recording it as
 // applied, and can still advance past a revision the cluster holds ahead of the database.
@@ -126,7 +126,7 @@ func (w *Watcher) inventory(ctx context.Context) (*agentv1.Inventory, error) {
 			break
 		}
 	}
-	staged, err := w.stagedRevisions(ctx)
+	staged, err := w.stagedRevisions(ctx, placements)
 	if err != nil {
 		return nil, err
 	}
@@ -140,17 +140,25 @@ func (w *Watcher) inventory(ctx context.Context) (*agentv1.Inventory, error) {
 	return &agentv1.Inventory{Entries: entries}, nil
 }
 
-func (w *Watcher) stagedRevisions(ctx context.Context) (map[client.ObjectKey]int64, error) {
-	var secrets corev1.SecretList
-	hasPlacement := client.HasLabels{locoControllerV1.KeyPlacementID}
-	if err := w.reader.List(ctx, &secrets, hasPlacement); err != nil {
-		return nil, fmt.Errorf("failed to list env Secrets: %w", err)
-	}
-	revisions := make(map[client.ObjectKey]int64, len(secrets.Items))
-	for i := range secrets.Items {
-		revision, ok := locoControllerV1.EnvSecretRevision(secrets.Items[i].Labels)
-		if ok {
-			revisions[client.ObjectKeyFromObject(&secrets.Items[i])] = revision
+func (w *Watcher) stagedRevisions(
+	ctx context.Context,
+	placements []inventoryPlacement,
+) (map[client.ObjectKey]int64, error) {
+	revisions := make(map[client.ObjectKey]int64, len(placements))
+	for _, placement := range placements {
+		key := placement.envSecretName
+		if key.Name == "" {
+			continue
+		}
+		var secret corev1.Secret
+		if err := w.reader.Get(ctx, key, &secret); err != nil {
+			if client.IgnoreNotFound(err) == nil {
+				continue
+			}
+			return nil, fmt.Errorf("get env Secret %s: %w", key, err)
+		}
+		if revision, ok := locoControllerV1.EnvSecretRevision(secret.Labels); ok {
+			revisions[key] = revision
 		}
 	}
 	return revisions, nil
@@ -180,7 +188,7 @@ func (w *Watcher) observe(app *locoControllerV1.Placement) {
 		if cron := app.Status.Cron; cron != nil && cron.NextTick != nil {
 			status.Job.NextRunAt = timestamppb.New(cron.NextTick.Time)
 		}
-		w.observeMissed(placementID, app.Status.Cron)
+		w.observeMissed(app)
 	}
 	if rollout := app.Status.Rollout; rollout != nil {
 		status.DesiredReplicas = rollout.DesiredReplicas

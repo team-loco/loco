@@ -52,6 +52,7 @@ func (ss *syncSession) applyJobMissed(ctx context.Context, report *agentv1.JobMi
 	}
 	ack := &agentv1.SyncResponse{Message: &agentv1.SyncResponse_JobMissedAck{JobMissedAck: &agentv1.JobMissedAck{
 		PlacementId: report.GetPlacementId(), Ticks: report.GetTicks(),
+		PlacementNamespace: report.GetPlacementNamespace(), PlacementName: report.GetPlacementName(),
 	}}}
 	return func(context.Context) error { return ss.sendFn(ack) }, nil
 }

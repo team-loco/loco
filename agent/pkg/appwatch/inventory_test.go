@@ -245,7 +245,7 @@ func TestInventoryBoundsListDuration(t *testing.T) {
 	).WithInventory(t.Context(), func(*agentv1.Inventory) error { return nil }); err != nil {
 		t.Fatal(err)
 	}
-	if lists != 2 {
-		t.Fatalf("lists = %d, want Placement and Secret lists", lists)
+	if lists != 1 {
+		t.Fatalf("lists = %d, want one Placement list", lists)
 	}
 }

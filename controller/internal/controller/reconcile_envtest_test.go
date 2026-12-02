@@ -645,7 +645,7 @@ var _ = Describe("Placement reconcile", func() {
 		Expect(app.Status.Rollout.Replicas[0].StateSince.Time).To(BeTemporally("==", rolledOut.Time))
 		Expect(k8sClient.Delete(ctx, app)).To(Succeed())
 	})
-	It("rejects an Placement without the values the controller requires", func() {
+	It("rejects a Placement without the values the controller requires", func() {
 		valid := isolationTestPlacement("ws-required", "required-valid")
 		Expect(ensureTestNamespace(ctx, k8sClient, valid)).To(Succeed())
 		Expect(k8sClient.Create(ctx, valid)).To(Succeed())
@@ -669,7 +669,7 @@ var _ = Describe("Placement reconcile", func() {
 			}
 			unset(app.Spec.ServiceSpec)
 			err := k8sClient.Create(ctx, app)
-			Expect(apierrors.IsInvalid(err)).To(BeTrue(), "creating an Placement without %s returned %v", name, err)
+			Expect(apierrors.IsInvalid(err)).To(BeTrue(), "creating a Placement without %s returned %v", name, err)
 		}
 	})
 })

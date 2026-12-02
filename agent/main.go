@@ -105,7 +105,16 @@ func main() {
 		}
 	}
 
-	kubeApplier, err := applier.New(restConfig, cfg.WorkspaceNamespacePrefix, pullSecrets)
+	kubeApplier, err := applier.New(
+		restConfig,
+		cfg.WorkspaceNamespacePrefix,
+		pullSecrets,
+		applier.NamespaceAccess{
+			Namespace:      cfg.Namespace,
+			ServiceAccount: cfg.ServiceAccount,
+			SecretRole:     cfg.EnvSecretRole,
+		},
+	)
 	if err != nil {
 		slog.Error("failed to create kubernetes applier", "error", err)
 		os.Exit(1)

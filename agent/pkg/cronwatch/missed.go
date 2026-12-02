@@ -18,11 +18,16 @@ import (
 )
 
 // MissedReport describes the missed ticks a cron placement holds, or nil when it holds none.
-func MissedReport(placementID string, status *locoControllerV1.CronStatus) *agentv1.JobMissedReport {
+func MissedReport(app *locoControllerV1.Placement) *agentv1.JobMissedReport {
+	status := app.Status.Cron
 	if status == nil || len(status.Missed) == 0 {
 		return nil
 	}
-	report := &agentv1.JobMissedReport{PlacementId: placementID}
+	report := &agentv1.JobMissedReport{
+		PlacementId:        app.Spec.PlacementID,
+		PlacementNamespace: app.Namespace,
+		PlacementName:      app.Name,
+	}
 	for _, missed := range status.Missed {
 		report.Ticks = append(report.Ticks, &agentv1.JobMissedTick{
 			ScheduledAt:      timestamppb.New(missed.At.Time),
@@ -33,13 +38,21 @@ func MissedReport(placementID string, status *locoControllerV1.CronStatus) *agen
 	return report
 }
 
+type savedMissed struct {
+	key     client.ObjectKey
+	through time.Time
+}
+
 // AcknowledgeMissed queues saved missed ticks for acknowledgement on the Placement.
 func (w *Watcher) AcknowledgeMissed(ack *agentv1.JobMissedAck) {
 	w.mu.Lock()
 	for _, tick := range ack.GetTicks() {
 		at := tick.GetScheduledAt().AsTime()
-		if at.After(w.missed[ack.GetPlacementId()]) {
-			w.missed[ack.GetPlacementId()] = at
+		if at.After(w.missed[ack.GetPlacementId()].through) {
+			w.missed[ack.GetPlacementId()] = savedMissed{
+				key:     client.ObjectKey{Namespace: ack.GetPlacementNamespace(), Name: ack.GetPlacementName()},
+				through: at,
+			}
 		}
 	}
 	w.mu.Unlock()
@@ -48,37 +61,28 @@ func (w *Watcher) AcknowledgeMissed(ack *agentv1.JobMissedAck) {
 
 func (w *Watcher) clearMissed(ctx context.Context) {
 	w.mu.Lock()
-	pending := make(map[string]time.Time, len(w.missed))
+	pending := make(map[string]savedMissed, len(w.missed))
 	maps.Copy(pending, w.missed)
 	w.mu.Unlock()
 	for placementID, saved := range pending {
-		if err := w.acknowledgeSaved(ctx, placementID, saved); err != nil {
+		if err := w.acknowledgeSaved(ctx, saved.key, placementID, saved.through); err != nil {
 			slog.WarnContext(ctx, "failed to acknowledge saved missed ticks", "placement_id", placementID, "error", err)
 			continue
 		}
 		w.mu.Lock()
-		if !w.missed[placementID].After(saved) {
+		if !w.missed[placementID].through.After(saved.through) {
 			delete(w.missed, placementID)
 		}
 		w.mu.Unlock()
 	}
 }
 
-func (w *Watcher) acknowledgeSaved(ctx context.Context, placementID string, through time.Time) error {
-	var placements locoControllerV1.PlacementList
-	if err := w.client.List(ctx, &placements); err != nil {
-		return fmt.Errorf("list placements for missed ticks: %w", err)
-	}
-	var key client.ObjectKey
-	for i := range placements.Items {
-		if placements.Items[i].Spec.PlacementID == placementID {
-			key = client.ObjectKeyFromObject(&placements.Items[i])
-			break
-		}
-	}
-	if key.Name == "" {
-		return nil
-	}
+func (w *Watcher) acknowledgeSaved(
+	ctx context.Context,
+	key client.ObjectKey,
+	placementID string,
+	through time.Time,
+) error {
 	return retry.RetryOnConflict(retry.DefaultRetry, func() error {
 		app := &locoControllerV1.Placement{}
 		if err := w.client.Get(ctx, key, app); err != nil {

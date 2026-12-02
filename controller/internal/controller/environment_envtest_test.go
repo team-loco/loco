@@ -87,11 +87,6 @@ var _ = Describe("Environment infrastructure", func() {
 			}
 		}
 		writes := transport.count()
-		fmt.Fprintf(
-			GinkgoWriter,
-			"synthetic environment: 2 applications, 6 unchanged observations, shared policy writes=%d\n",
-			writes,
-		)
 		Expect(writes).To(BeZero(), "unchanged sibling observations rewrote shared environment policies")
 		policy := &networkingv1.NetworkPolicy{}
 		key := client.ObjectKey{Namespace: testEnvironmentNamespace(first), Name: isolation.PolicyDefaultDeny}
@@ -224,11 +219,6 @@ var _ = Describe("Environment infrastructure", func() {
 			g.Expect(k8sClient.Get(ctx, accountKey, account)).To(Succeed())
 			g.Expect(account.UID).NotTo(Equal(accountUID))
 		}, routeManagerWait, routeManagerPoll).Should(Succeed())
-		fmt.Fprintf(
-			GinkgoWriter,
-			"synthetic settled rollout: policy deletion and drift repaired; "+
-				"service account recreated without a rollout timer\n",
-		)
 		Expect(k8sClient.Delete(ctx, app)).To(Succeed())
 	})
 	It("rechecks live prerequisites before a new workload when the informer snapshot is stale", func() {
@@ -309,10 +299,6 @@ var _ = Describe("Environment infrastructure", func() {
 		Expect(
 			k8sClient.Get(ctx, client.ObjectKey{Namespace: namespace.Name, Name: testAppName(sibling)}, deployment),
 		).To(Succeed())
-		fmt.Fprintln(
-			GinkgoWriter,
-			"synthetic stale informer: live policy and namespace repaired before the sibling Deployment write",
-		)
 		for _, app := range []*loco.Placement{first, sibling} {
 			Expect(k8sClient.Delete(ctx, app)).To(Succeed())
 			_, err = r.Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKeyFromObject(app)})
@@ -377,10 +363,6 @@ var _ = Describe("Environment infrastructure", func() {
 				Expect(k8sClient.Delete(ctx, app)).To(Succeed())
 			}
 		}
-		fmt.Fprintln(
-			GinkgoWriter,
-			"synthetic stale Placement list: removed and replaced sources did not recreate an abandoned environment",
-		)
 	})
 
 	It("does not create a workload when a prerequisite policy write fails", func() {

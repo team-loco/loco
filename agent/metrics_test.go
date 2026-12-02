@@ -147,13 +147,22 @@ func syncAgent(t *testing.T, client agentv1connect.AgentServiceClient, placement
 	cfg.SyncOutboundBuffer = 4
 	cfg.BuildQueueSize = 4
 	return &Agent{
-		cfg:               cfg,
-		client:            client,
-		watcher:           bootstrapWatcher(t, t.Context(), placements),
-		crons:             cronwatch.New(clusterClient),
-		builds:            buildwatch.Disabled{},
-		applier:           applier.NewWithClient(clusterClient, testAgentNamespace, nil),
-		inspector:         cluster.NewInspector(fake.NewClientset(), "loco-system", "loco-controller"),
+		cfg:     cfg,
+		client:  client,
+		watcher: bootstrapWatcher(t, t.Context(), placements),
+		crons:   cronwatch.New(clusterClient),
+		builds:  buildwatch.Disabled{},
+		applier: applier.NewWithClient(
+			clusterClient,
+			testAgentNamespace,
+			nil,
+			applier.NamespaceAccess{
+				Namespace:      testAgentNamespace,
+				ServiceAccount: testAgentServiceAccount,
+				SecretRole:     testAgentEnvSecretRole,
+			},
+		),
+		inspector:         cluster.NewInspector(fake.NewClientset(), testAgentNamespace, "loco-controller"),
 		domains:           testDomains(t),
 		heartbeatInterval: time.Hour,
 	}
