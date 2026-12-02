@@ -771,7 +771,6 @@ const (
 	ResourceTypeCache    ResourceType = "cache"
 	ResourceTypeQueue    ResourceType = "queue"
 	ResourceTypeBlob     ResourceType = "blob"
-	ResourceTypeFunction ResourceType = "function"
 	ResourceTypeCron     ResourceType = "cron"
 )
 
