@@ -130,14 +130,17 @@ export function chosenLabel(selected: number, total: number): string {
 }
 
 export function webhookEventGroups(types: readonly string[] = WEBHOOK_EVENT_TYPES): EventGroup[] {
-	const offered = types.filter((t) => t !== "webhook.test" && !ORGANIZATION_SUBJECTS.has(subjectOf(t)));
+	return groupWebhookEvents(types.filter((t) => t !== "webhook.test" && !ORGANIZATION_SUBJECTS.has(subjectOf(t))));
+}
+
+export function groupWebhookEvents(types: readonly string[]): EventGroup[] {
 	const known = new Set(GROUPS.flatMap((g) => g.subjects));
 	const groups = [
 		...GROUPS.map((g) => ({
 			label: g.label,
-			types: offered.filter((t) => g.subjects.includes(subjectOf(t))),
+			types: types.filter((t) => g.subjects.includes(subjectOf(t))),
 		})),
-		{ label: "Other", types: offered.filter((t) => !known.has(subjectOf(t))) },
+		{ label: "Other", types: types.filter((t) => !known.has(subjectOf(t))) },
 	];
 	return groups.filter((g) => g.types.length > 0);
 }
