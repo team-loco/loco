@@ -1731,10 +1731,12 @@ func (*SyncResponse_CronMissedAck) isSyncResponse_Message() {}
 
 // KeepWorkspaces is the complete set of workspace environments the cluster keeps.
 type KeepWorkspaces struct {
-	state         protoimpl.MessageState        `protogen:"open.v1"`
-	Environments  []*KeepWorkspaces_Environment `protobuf:"bytes,1,rep,name=environments,proto3" json:"environments,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state        protoimpl.MessageState        `protogen:"open.v1"`
+	Environments []*KeepWorkspaces_Environment `protobuf:"bytes,1,rep,name=environments,proto3" json:"environments,omitempty"`
+	// Placements reported by this cluster that have no row in the API.
+	OrphanPlacementIds []string `protobuf:"bytes,2,rep,name=orphan_placement_ids,json=orphanPlacementIds,proto3" json:"orphan_placement_ids,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
 }
 
 func (x *KeepWorkspaces) Reset() {
@@ -1770,6 +1772,13 @@ func (*KeepWorkspaces) Descriptor() ([]byte, []int) {
 func (x *KeepWorkspaces) GetEnvironments() []*KeepWorkspaces_Environment {
 	if x != nil {
 		return x.Environments
+	}
+	return nil
+}
+
+func (x *KeepWorkspaces) GetOrphanPlacementIds() []string {
+	if x != nil {
+		return x.OrphanPlacementIds
 	}
 	return nil
 }
@@ -2797,9 +2806,11 @@ const file_loco_agent_v1_agent_proto_rawDesc = "" +
 	"\fcron_run_ack\x18\a \x01(\v2\x19.loco.agent.v1.CronRunAckH\x00R\n" +
 	"cronRunAck\x12F\n" +
 	"\x0fcron_missed_ack\x18\b \x01(\v2\x1c.loco.agent.v1.CronMissedAckH\x00R\rcronMissedAckB\t\n" +
-	"\amessageJ\x04\b\x05\x10\x06R\x10delete_workspace\"\xcc\x01\n" +
+	"\amessageJ\x04\b\x05\x10\x06R\x10delete_workspace\"\x8d\x02\n" +
 	"\x0eKeepWorkspaces\x12M\n" +
-	"\fenvironments\x18\x01 \x03(\v2).loco.agent.v1.KeepWorkspaces.EnvironmentR\fenvironments\x1ak\n" +
+	"\fenvironments\x18\x01 \x03(\v2).loco.agent.v1.KeepWorkspaces.EnvironmentR\fenvironments\x12?\n" +
+	"\x14orphan_placement_ids\x18\x02 \x03(\tB\r\xbaH\n" +
+	"\x92\x01\a\"\x05r\x03\xb0\x01\x01R\x12orphanPlacementIds\x1ak\n" +
 	"\vEnvironment\x12+\n" +
 	"\fworkspace_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\vworkspaceId\x12/\n" +
 	"\x0eenvironment_id\x18\x02 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\renvironmentId\"c\n" +

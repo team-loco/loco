@@ -73,7 +73,7 @@ func TestKeptWorkspacesLeaveOutADeletedWorkspace(t *testing.T) {
 		t.Fatal(err)
 	}
 	session, sent := recordingSession(f)
-	if err := session.sendKeptWorkspaces(ctx); err != nil {
+	if err := session.sendKeptWorkspaces(ctx, nil); err != nil {
 		t.Fatal(err)
 	}
 	if ids, _ := lastKeptWorkspaces(t, *sent); len(ids) != 0 {
@@ -92,7 +92,7 @@ func TestKeptWorkspacesAreNotSentWhenTheQueryFails(t *testing.T) {
 	session, sent := recordingSession(f)
 	session.server.db = closed
 	session.server.queries = genDb.New(closed)
-	if err := session.sendKeptWorkspaces(t.Context()); err == nil {
+	if err := session.sendKeptWorkspaces(t.Context(), nil); err == nil {
 		t.Fatal("a failed workspace query returned nil")
 	}
 	if len(*sent) != 0 {
@@ -166,7 +166,7 @@ func TestKeptEnvironmentsFollowClusterPlacementGrace(t *testing.T) {
 	check := func(want ...string) {
 		t.Helper()
 		*sent = nil
-		if err := session.sendKeptWorkspaces(ctx); err != nil {
+		if err := session.sendKeptWorkspaces(ctx, nil); err != nil {
 			t.Fatal(err)
 		}
 		environments := (*sent)[0].GetKeepWorkspaces().GetEnvironments()

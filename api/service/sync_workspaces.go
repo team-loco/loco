@@ -10,7 +10,7 @@ import (
 )
 
 // sendKeptWorkspaces keeps environments with an open placement window or one closed within the grace.
-func (ss *syncSession) sendKeptWorkspaces(ctx context.Context) error {
+func (ss *syncSession) sendKeptWorkspaces(ctx context.Context, orphanIDs []string) error {
 	environments, err := ss.server.queries.ListClusterEnvironmentsSince(ctx, genDb.ListClusterEnvironmentsSinceParams{
 		ClusterID: ss.clusterID,
 		Since:     time.Now().Add(-ss.server.config.WorkspaceNamespaceGrace),
@@ -18,7 +18,7 @@ func (ss *syncSession) sendKeptWorkspaces(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("list the cluster's environments: %w", err)
 	}
-	kept := &agentv1.KeepWorkspaces{}
+	kept := &agentv1.KeepWorkspaces{OrphanPlacementIds: orphanIDs}
 	for _, environment := range environments {
 		kept.Environments = append(kept.Environments, &agentv1.KeepWorkspaces_Environment{
 			WorkspaceId: environment.WorkspaceID.String(), EnvironmentId: environment.EnvironmentID.String(),

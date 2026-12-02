@@ -10633,6 +10633,15 @@
               "$ref": "#/components/schemas/loco.agent.v1.KeepWorkspaces.Environment"
             },
             "title": "environments"
+          },
+          "orphanPlacementIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "title": "orphan_placement_ids",
+            "description": "Placements reported by this cluster that have no row in the API."
           }
         },
         "title": "KeepWorkspaces",
