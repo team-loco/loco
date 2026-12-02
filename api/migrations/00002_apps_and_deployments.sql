@@ -32,6 +32,7 @@ CREATE TYPE resource_type AS ENUM (
     'cache',
     'queue',
     'blob',
+    'function',
     'cron'
 );
 

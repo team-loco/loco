@@ -228,6 +228,7 @@ export const TYPE_FILTERS: { value: string; type: ResourceType; label: string }[
 	{ value: "cache", type: ResourceType.CACHE, label: "Cache" },
 	{ value: "queue", type: ResourceType.QUEUE, label: "Queue" },
 	{ value: "blob", type: ResourceType.BLOB, label: "Blob storage" },
+	{ value: "function", type: ResourceType.FUNCTION, label: "Function" },
 ];
 
 export const FILTER_PARSERS = {
