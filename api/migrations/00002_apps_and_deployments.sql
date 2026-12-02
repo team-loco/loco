@@ -492,7 +492,7 @@ WITH inputs AS (
     FROM deployment_region_results r
     LEFT JOIN placements report ON report.reported_deployment_id = r.deployment_id
       AND report.cluster_id = r.cluster_id AND report.region = r.region
-      AND r.outcome IN ('deploying','running','degraded','crashed')
+      AND r.outcome IN ('deploying','running','degraded','crashed','canceled')
     UNION ALL
     SELECT p.deployment_id, p.cluster_id, p.region, p.status, p.deployed,
            p.placed_at, p.started_at, p.completed_at, p.desired_revision,
@@ -955,8 +955,6 @@ DROP VIEW IF EXISTS deployments;
 DROP VIEW IF EXISTS deployment_regions;
 DROP TABLE IF EXISTS placements;
 DROP TABLE IF EXISTS deployment_activity;
-DROP VIEW IF EXISTS deployments;
-DROP VIEW IF EXISTS deployment_regions;
 
 DROP TABLE IF EXISTS deployment_region_results;
 DROP TABLE IF EXISTS deployment_requests;

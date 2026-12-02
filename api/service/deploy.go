@@ -138,9 +138,10 @@ func createDeployment(
 		}); err != nil {
 			return uuid.Nil, fmt.Errorf("admit placement: %w", err)
 		}
-		if supersedeErr := finalizeSupersededDeployments(ctx, qtx, deploymentID); supersedeErr != nil {
-			return uuid.UUID{}, supersedeErr
-		}
+	}
+
+	if supersedeErr := finalizeSupersededDeployments(ctx, qtx, deploymentID); supersedeErr != nil {
+		return uuid.UUID{}, supersedeErr
 	}
 
 	if placementStatus == genDb.PlacementStatusPending {

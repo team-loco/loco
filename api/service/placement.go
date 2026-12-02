@@ -86,8 +86,9 @@ func placeApplication(
 		if err != nil {
 			return err
 		}
-		if change.Status == genDb.DeploymentStatusCanceled && before.CanceledByAuditID == nil &&
-			params.DeploymentID != nil {
+		supersededWithoutCancel := change.Status == genDb.DeploymentStatusCanceled && before.CanceledByAuditID == nil &&
+			params.DeploymentID != nil
+		if supersededWithoutCancel {
 			if err := recordSupersededCancel(ctx, qtx, before.ID, *params.DeploymentID); err != nil {
 				return err
 			}

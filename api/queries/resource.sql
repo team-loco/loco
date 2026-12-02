@@ -83,7 +83,7 @@ FROM (
             WHERE d.resource_id = i.resource_id
               AND d.environment_id = i.environment_id
               AND d.id <> i.deployment_id
-              -- Keep membership correlated to this ordered candidate instead of expanding all region history.
+              -- OFFSET 0 prevents EXISTS from becoming a history-wide join, keeping the lookup per ordered candidate.
               AND EXISTS (SELECT 1 FROM deployment_regions dp WHERE dp.deployment_id = d.id AND dp.region = i.region OFFSET 0)
               AND d.status IN ('running', 'superseded')
             ORDER BY d.created_at DESC, d.id DESC

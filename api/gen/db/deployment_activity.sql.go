@@ -121,7 +121,7 @@ WITH finished_report AS (
     WHERE p.id = $3 AND p.cluster_id = $4
       AND p.reported_deployment_id = r.deployment_id AND p.cluster_id = r.cluster_id AND p.region = r.region
       AND p.reported_deployment_id IS DISTINCT FROM $2::uuid
-      AND r.outcome IN ('deploying','running','degraded','crashed')
+      AND r.outcome IN ('deploying','running','degraded','crashed','canceled')
 )
 UPDATE placements SET rollout = $1, reported_deployment_id = $2
 WHERE placements.id = $3 AND placements.cluster_id = $4

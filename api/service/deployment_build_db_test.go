@@ -829,3 +829,46 @@ func TestReplacingAPendingBuildOnAnotherWorkerKeepsTheNewBuild(t *testing.T) {
 		t.Fatalf("replacement placement = %+v", p)
 	}
 }
+
+func TestDeletionAcknowledgementClearsTheOldPlacementsRuntimeFacts(t *testing.T) {
+	t.Parallel()
+	f := newBuildFixture(t)
+	first, err := createTestDeployment(t, f.deployFixture, sameRegionSpec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = f.cancelDeployment(t, first.GetDeploymentId()); err != nil {
+		t.Fatal(err)
+	}
+	deleted := f.placement(t, f.clusterID)
+	const oldFacts = `UPDATE placements SET region_transition_to='RESOURCE_STATUS_UNAVAILABLE',
+ region_transition_at=NOW(),status_updated_at=NOW(),problem_reason='old failure',restarted_at=NOW(),
+ cron_next_run_at=NOW(),cron_held_deployment_ids=ARRAY[$2::uuid] WHERE id=$1`
+	if _, err = f.pool.Exec(t.Context(), oldFacts, deleted.ID, first.GetDeploymentId()); err != nil {
+		t.Fatal(err)
+	}
+	buildID := f.queued(t)
+	deployBuild(t, f, buildID)
+	f.agentServer().recordApplied(f.ctx, f.clusterID, applied(deleted.ID, deleted.DesiredRevision))
+	retained := f.placement(t, f.clusterID)
+	if retained.RegionTransitionTo != "" || retained.ProblemReason != "" {
+		t.Fatalf("old diagnostic facts retained: %+v", retained)
+	}
+	if retained.RegionTransitionAt != nil || retained.StatusUpdatedAt != nil {
+		t.Fatalf("old transition times retained: %+v", retained)
+	}
+	if retained.RestartedAt != nil || retained.CronNextRunAt != nil {
+		t.Fatalf("old runtime times retained: %+v", retained)
+	}
+	if len(retained.CronHeldDeploymentIds) != 0 {
+		t.Fatalf("old cron references retained: %v", retained.CronHeldDeploymentIds)
+	}
+	f.succeed(t, buildID)
+	payload, err := decodePlacement(f.placement(t, f.clusterID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if payload.AppSpec.RestartedAt != "" {
+		t.Fatalf("replacement inherited restart time %q", payload.AppSpec.RestartedAt)
+	}
+}

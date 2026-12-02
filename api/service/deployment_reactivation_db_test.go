@@ -169,3 +169,45 @@ func TestTheServingVersionsLastReportSurvivesTheNextVersionsReports(t *testing.T
 	report(second.GetDeploymentId(), "next-observation", current.DesiredRevision, true)
 	assertLast()
 }
+
+func TestALateCanceledReportKeepsItsSnapshotWhenTheNextReportArrives(t *testing.T) {
+	t.Parallel()
+	f := newDeployFixture(t)
+	if _, err := createTestDeployment(t, f, sameRegionSpec); err != nil {
+		t.Fatal(err)
+	}
+	f.finishRollouts(t)
+	second, err := deployService(t, f, imageService())
+	if err != nil {
+		t.Fatal(err)
+	}
+	late := currentDeploymentReport(t, f)
+	late.Replicas = []*deploymentv1.Replica{
+		{
+			Uid:               "before-cancel",
+			DeploymentId:      second.GetDeploymentId(),
+			PlacementRevision: late.GetObservedRevision(),
+			State:             string(loco.ReplicaStarting),
+		},
+	}
+	f.agentServer().recordStatus(t.Context(), f.clusterID, 0, late)
+	if err = f.cancelDeployment(t, second.GetDeploymentId()); err != nil {
+		t.Fatal(err)
+	}
+	late.Replicas[0].Uid = "late-canceled-pod"
+	f.agentServer().recordStatus(t.Context(), f.clusterID, 0, late)
+	assertCanceled := func() {
+		t.Helper()
+		got := f.getDeployment(t, second.GetDeploymentId())
+		if got.GetStatus() != deploymentv1.DeploymentStatus_DEPLOYMENT_STATUS_CANCELED {
+			t.Fatalf("late report changed cancel outcome: %v", got)
+		}
+		replicas := got.GetPlacements()[0].GetReplicas()
+		if len(replicas) != 1 || replicas[0].GetUid() != "late-canceled-pod" {
+			t.Fatalf("canceled snapshot = %v", replicas)
+		}
+	}
+	assertCanceled()
+	f.finishRollouts(t)
+	assertCanceled()
+}

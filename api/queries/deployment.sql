@@ -34,9 +34,7 @@ SET pending_deployment_id = EXCLUDED.pending_deployment_id, updated_at = NOW();
 UPDATE placements p
 SET capacity_holds = COALESCE((
         SELECT jsonb_agg(h.value) FROM jsonb_array_elements(p.capacity_holds) AS h(value)
-        JOIN deployment_regions r ON r.deployment_id = (h.value->>'deploymentId')::uuid AND r.region = p.region
-        WHERE r.status NOT IN ('canceled','superseded','failed')
-          AND ((h.value->>'placedAt')::timestamptz IS NULL OR (h.value->>'placedAt')::timestamptz > (
+        WHERE ((h.value->>'placedAt')::timestamptz IS NULL OR (h.value->>'placedAt')::timestamptz > (
               SELECT capacity_reported_at FROM cluster_heartbeats WHERE cluster_id = p.cluster_id))
     ), '[]'::jsonb) || jsonb_build_array(jsonb_build_object(
         'deploymentId', sqlc.arg(deployment_id)::uuid,
@@ -47,18 +45,21 @@ SET capacity_holds = COALESCE((
 WHERE p.cluster_id = sqlc.arg(cluster_id) AND (p.deployment_id = sqlc.arg(deployment_id) OR p.pending_deployment_id = sqlc.arg(deployment_id));
 
 -- name: FinishPlacementRegions :exec
-WITH current AS (
+WITH finishing AS (
+    SELECT p.*, p.started_at IS NULL AND p.status IN ('pending','deploying','running','degraded','crashed') AS unstarted
+    FROM placements p WHERE p.resource_id = sqlc.arg(resource_id) AND p.environment_id = sqlc.arg(environment_id)
+      AND p.cluster_id = sqlc.arg(cluster_id) AND p.deployment_id IS NOT NULL
+      AND sqlc.arg(finish_current)::boolean
+), current AS (
     INSERT INTO deployment_region_results (deployment_id, cluster_id, region, outcome, deployed, placed_at, started_at, completed_at, revision, snapshot, superseded_by)
     SELECT p.deployment_id, p.cluster_id, p.region,
-           CASE WHEN p.started_at IS NULL AND p.status IN ('pending','deploying','running','degraded','crashed') THEN 'canceled'::placement_status ELSE p.status END,
+           CASE WHEN p.unstarted THEN 'canceled'::placement_status ELSE p.status END,
            p.deployed, p.placed_at, p.started_at,
            CASE WHEN p.started_at IS NULL THEN COALESCE(p.completed_at,NOW()) ELSE p.completed_at END,
            p.desired_revision,
            CASE WHEN p.reported_deployment_id = p.deployment_id THEN p.rollout ELSE '{}'::jsonb END,
-           CASE WHEN p.started_at IS NULL AND p.status IN ('pending','deploying','running','degraded','crashed') THEN sqlc.narg(next_deployment_id)::uuid ELSE NULL END
-    FROM placements p WHERE p.resource_id = sqlc.arg(resource_id) AND p.environment_id = sqlc.arg(environment_id)
-      AND p.cluster_id = sqlc.arg(cluster_id) AND p.deployment_id IS NOT NULL
-      AND sqlc.arg(finish_current)::boolean
+           CASE WHEN p.unstarted THEN sqlc.narg(next_deployment_id)::uuid ELSE NULL END
+    FROM finishing p
     ON CONFLICT (deployment_id,region) DO UPDATE SET outcome = EXCLUDED.outcome, deployed = EXCLUDED.deployed,
        placed_at = EXCLUDED.placed_at, started_at = EXCLUDED.started_at, completed_at = EXCLUDED.completed_at,
        revision = CASE WHEN EXCLUDED.snapshot = '{}'::jsonb THEN deployment_region_results.revision ELSE EXCLUDED.revision END,

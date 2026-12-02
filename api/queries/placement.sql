@@ -123,7 +123,10 @@ RETURNING placements.deployment_id, placements.desired_deleted, placements.apply
 -- name: DeleteAppliedPlacement :one
 WITH retained AS (
     UPDATE placements p SET deployment_id = NULL, reported_deployment_id = NULL, rollout = '{}',
-        ready_replicas = 0, observed_revision = 0, applied_revision = desired_revision, desired_deleted = false
+        ready_replicas = 0, observed_revision = 0, applied_revision = desired_revision, desired_deleted = false,
+        region_transition_to = '', region_transition_at = NULL, status_updated_at = NULL, problem_reason = '',
+        restarted_at = NULL, cron_next_run_at = NULL, cron_held_deployment_ids = '{}',
+        status = 'deploying', deployed = false, placed_at = NULL, started_at = NULL, completed_at = NULL
     WHERE p.id = sqlc.arg(id) AND p.cluster_id = sqlc.arg(cluster_id) AND p.desired_revision = sqlc.arg(desired_revision)
       AND p.desired_deleted AND p.pending_deployment_id IS NOT NULL RETURNING p.id
 ), removed AS (
@@ -149,26 +152,24 @@ RETURNING desired_revision;
 
 -- name: UpdatePlacementStatus :one
 WITH previous AS MATERIALIZED (
-    SELECT id, observed_revision,
-           CASE WHEN reported_deployment_id IS NOT NULL THEN rollout ELSE '{}'::jsonb END AS rollout
-    FROM placements WHERE placements.id = sqlc.arg(id) AND placements.cluster_id = sqlc.arg(cluster_id) FOR UPDATE
+    SELECT p.id, p.observed_revision,
+           CASE WHEN p.reported_deployment_id IS NOT NULL THEN p.rollout ELSE '{}'::jsonb END AS rollout,
+           NOT p.desired_deleted AND NOT resource_suspended(p.resource_id) AS accepts_reports,
+           sqlc.arg(observed_revision)::bigint BETWEEN p.observed_revision AND p.desired_revision AS revision_in_range,
+           (sqlc.arg(observed_revision)::bigint <> p.observed_revision
+            OR p.reported_deployment_id IS NULL
+            OR p.reported_deployment_id = COALESCE(sqlc.narg(reported_deployment_id)::uuid,p.deployment_id)) AS same_attribution
+    FROM placements p WHERE p.id = sqlc.arg(id) AND p.cluster_id = sqlc.arg(cluster_id) FOR UPDATE
+), accepted AS (
+    SELECT * FROM previous WHERE accepts_reports AND revision_in_range AND same_attribution
 )
 UPDATE placements
-SET observed_revision = sqlc.arg(observed_revision),
-    ready_replicas = sqlc.arg(ready_replicas),
-    status_updated_at = NOW(),
-    updated_at = NOW()
-FROM previous
-WHERE placements.id = previous.id AND placements.id = sqlc.arg(id)
-  AND placements.cluster_id = sqlc.arg(cluster_id)
-  AND NOT desired_deleted
-  AND NOT resource_suspended(placements.resource_id)
-  AND sqlc.arg(observed_revision)::bigint >= placements.observed_revision
-  AND sqlc.arg(observed_revision)::bigint <= desired_revision
-  AND (sqlc.arg(observed_revision)::bigint <> placements.observed_revision
-       OR placements.reported_deployment_id IS NULL
-       OR placements.reported_deployment_id = COALESCE(sqlc.narg(reported_deployment_id)::uuid,placements.deployment_id))
-RETURNING deployment_id, desired_revision, resource_id, environment_id, region, previous.observed_revision AS previous_revision, previous.rollout AS previous_rollout;
+SET observed_revision = sqlc.arg(observed_revision), ready_replicas = sqlc.arg(ready_replicas),
+    status_updated_at = NOW(), updated_at = NOW()
+FROM accepted
+WHERE placements.id = accepted.id
+RETURNING deployment_id, desired_revision, resource_id, environment_id, region,
+          accepted.observed_revision AS previous_revision, accepted.rollout AS previous_rollout;
 
 -- name: NotifyClusterPlacements :exec
 SELECT pg_notify('placements', sqlc.arg(cluster_id)::text);

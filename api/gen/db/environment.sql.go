@@ -34,7 +34,7 @@ func (q *Queries) BumpResourceEnvironmentRevisions(ctx context.Context, id uuid.
 }
 
 const countDeploymentsByEnvironment = `-- name: CountDeploymentsByEnvironment :one
-SELECT COUNT(*) FROM deployments WHERE environment_id = $1
+SELECT COUNT(*) FROM deployment_requests WHERE environment_id = $1
 `
 
 func (q *Queries) CountDeploymentsByEnvironment(ctx context.Context, environmentID uuid.UUID) (int64, error) {

@@ -102,7 +102,10 @@ func (q *Queries) ClosePlacementWindow(ctx context.Context, arg ClosePlacementWi
 const deleteAppliedPlacement = `-- name: DeleteAppliedPlacement :one
 WITH retained AS (
     UPDATE placements p SET deployment_id = NULL, reported_deployment_id = NULL, rollout = '{}',
-        ready_replicas = 0, observed_revision = 0, applied_revision = desired_revision, desired_deleted = false
+        ready_replicas = 0, observed_revision = 0, applied_revision = desired_revision, desired_deleted = false,
+        region_transition_to = '', region_transition_at = NULL, status_updated_at = NULL, problem_reason = '',
+        restarted_at = NULL, cron_next_run_at = NULL, cron_held_deployment_ids = '{}',
+        status = 'deploying', deployed = false, placed_at = NULL, started_at = NULL, completed_at = NULL
     WHERE p.id = $1 AND p.cluster_id = $2 AND p.desired_revision = $3
       AND p.desired_deleted AND p.pending_deployment_id IS NOT NULL RETURNING p.id
 ), removed AS (
@@ -1069,34 +1072,32 @@ func (q *Queries) SuspendOrgPlacements(ctx context.Context, orgID uuid.UUID) ([]
 
 const updatePlacementStatus = `-- name: UpdatePlacementStatus :one
 WITH previous AS MATERIALIZED (
-    SELECT id, observed_revision,
-           CASE WHEN reported_deployment_id IS NOT NULL THEN rollout ELSE '{}'::jsonb END AS rollout
-    FROM placements WHERE placements.id = $3 AND placements.cluster_id = $4 FOR UPDATE
+    SELECT p.id, p.observed_revision,
+           CASE WHEN p.reported_deployment_id IS NOT NULL THEN p.rollout ELSE '{}'::jsonb END AS rollout,
+           NOT p.desired_deleted AND NOT resource_suspended(p.resource_id) AS accepts_reports,
+           $1::bigint BETWEEN p.observed_revision AND p.desired_revision AS revision_in_range,
+           ($1::bigint <> p.observed_revision
+            OR p.reported_deployment_id IS NULL
+            OR p.reported_deployment_id = COALESCE($3::uuid,p.deployment_id)) AS same_attribution
+    FROM placements p WHERE p.id = $4 AND p.cluster_id = $5 FOR UPDATE
+), accepted AS (
+    SELECT id, observed_revision, rollout, accepts_reports, revision_in_range, same_attribution FROM previous WHERE accepts_reports AND revision_in_range AND same_attribution
 )
 UPDATE placements
-SET observed_revision = $1,
-    ready_replicas = $2,
-    status_updated_at = NOW(),
-    updated_at = NOW()
-FROM previous
-WHERE placements.id = previous.id AND placements.id = $3
-  AND placements.cluster_id = $4
-  AND NOT desired_deleted
-  AND NOT resource_suspended(placements.resource_id)
-  AND $1::bigint >= placements.observed_revision
-  AND $1::bigint <= desired_revision
-  AND ($1::bigint <> placements.observed_revision
-       OR placements.reported_deployment_id IS NULL
-       OR placements.reported_deployment_id = COALESCE($5::uuid,placements.deployment_id))
-RETURNING deployment_id, desired_revision, resource_id, environment_id, region, previous.observed_revision AS previous_revision, previous.rollout AS previous_rollout
+SET observed_revision = $1, ready_replicas = $2,
+    status_updated_at = NOW(), updated_at = NOW()
+FROM accepted
+WHERE placements.id = accepted.id
+RETURNING deployment_id, desired_revision, resource_id, environment_id, region,
+          accepted.observed_revision AS previous_revision, accepted.rollout AS previous_rollout
 `
 
 type UpdatePlacementStatusParams struct {
 	ObservedRevision     int64      `json:"observedRevision"`
 	ReadyReplicas        int32      `json:"readyReplicas"`
+	ReportedDeploymentID *uuid.UUID `json:"reportedDeploymentId"`
 	ID                   uuid.UUID  `json:"id"`
 	ClusterID            uuid.UUID  `json:"clusterId"`
-	ReportedDeploymentID *uuid.UUID `json:"reportedDeploymentId"`
 }
 
 type UpdatePlacementStatusRow struct {
@@ -1113,9 +1114,9 @@ func (q *Queries) UpdatePlacementStatus(ctx context.Context, arg UpdatePlacement
 	row := q.db.QueryRow(ctx, updatePlacementStatus,
 		arg.ObservedRevision,
 		arg.ReadyReplicas,
+		arg.ReportedDeploymentID,
 		arg.ID,
 		arg.ClusterID,
-		arg.ReportedDeploymentID,
 	)
 	var i UpdatePlacementStatusRow
 	err := row.Scan(
