@@ -11,6 +11,6 @@
 		"@connectrpc/protoc-gen-connect-query": "2.3.1"
 	},
 	"overrides": {
-		"minimatch": "11.0.5"
+		"minimatch": "11.0.8"
 	}
 }
