@@ -124,8 +124,8 @@ with session(out) as browser:
     )["acme/shared/alerts-ui"]
     sql(
         state,
-        "UPDATE placements SET region_status='RESOURCE_STATUS_DEGRADED', "
-        f"region_status_since=NOW()-INTERVAL '3 hours', status_updated_at=NOW() WHERE resource_id='{resource}';",
+        "UPDATE placements SET region_transition_to='RESOURCE_STATUS_DEGRADED', "
+        f"region_transition_at=NOW()-INTERVAL '3 hours', status_updated_at=NOW() WHERE resource_id='{resource}';",
     )
     context, page, errors = open_page(browser, state=state)
     page.goto(f"{state['ui_url']}/org/{org}/wks/{workspace}?env=production")
