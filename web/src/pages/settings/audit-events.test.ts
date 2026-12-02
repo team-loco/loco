@@ -25,12 +25,10 @@ test("role changes appear in the access audit filter", () => {
 	expect(typesIn("access")).toContain("org_member.role_changed");
 });
 
-test("app domains read as public or internal and only user domains read as custom", () => {
+test("app domains read as public or internal", () => {
 	const app = { domainSource: "app" };
 	expect(auditLabel("domain.created", app)).toBe("Made a resource public");
 	expect(auditLabel("domain.deleted", app)).toBe("Made a resource internal");
-	expect(auditLabel("domain.created", { domainSource: "custom" })).toBe("Added a custom domain");
-	expect(auditLabel("domain.deleted", { domainSource: "custom" })).toBe("Removed a custom domain");
 	expect(auditLabel("domain.created")).toBe("Added a domain");
 });
 

@@ -1111,17 +1111,12 @@ func applyScale(r *resourcev1.ScaleResourceRequest, target *deploymentv1.RegionD
 func resourceDomainToListProto(domains []genDb.ResourceDomain) []*domainv1.ResourceDomain {
 	protoDomains := make([]*domainv1.ResourceDomain, 0, len(domains))
 	for _, d := range domains {
-		domainSource := domainv1.DomainSource_DOMAIN_SOURCE_UNSPECIFIED
-		if d.DomainSource == genDb.DomainSourceApp {
-			domainSource = domainv1.DomainSource_DOMAIN_SOURCE_APP
-		}
-
 		domain := &domainv1.ResourceDomain{
 			Id:            d.ID.String(),
 			ResourceId:    d.ResourceID.String(),
 			EnvironmentId: d.EnvironmentID.String(),
 			Domain:        d.Domain,
-			DomainSource:  domainSource,
+			DomainSource:  domainv1.DomainSource_DOMAIN_SOURCE_APP,
 			CreatedAt:     timestamppb.New(d.CreatedAt),
 			UpdatedAt:     timestamppb.New(d.UpdatedAt),
 		}

@@ -197,31 +197,22 @@ func (s *DomainServer) UpdateResourceDomain(
 		if lockErr != nil {
 			return fmt.Errorf("lock resource domain: %w", lockErr)
 		}
-		var subdomainLabel *string
-		var appDomain *string
 		if changed {
-			if domainRow.DomainSource == genDb.DomainSourceApp {
-				domain, label, checkErr := s.checkResourceDomain(
-					ctx,
-					qtx,
-					domainRow.ResourceID,
-					domainRow.EnvironmentID,
-					req.GetDomain(),
-				)
-				if checkErr != nil {
-					return fmt.Errorf("check the resource domain: %w", checkErr)
-				}
-				subdomainLabel = &label
-				appDomain = &domain
+			domain, label, checkErr := s.checkResourceDomain(
+				ctx,
+				qtx,
+				domainRow.ResourceID,
+				domainRow.EnvironmentID,
+				req.GetDomain(),
+			)
+			if checkErr != nil {
+				return fmt.Errorf("check the resource domain: %w", checkErr)
 			}
-		}
-
-		if changed {
 			_, updateErr := qtx.UpdateResourceDomain(ctx, genDb.UpdateResourceDomainParams{
 				ID:             domainID,
 				Domain:         req.GetDomain(),
-				SubdomainLabel: subdomainLabel,
-				AppDomain:      appDomain,
+				SubdomainLabel: &label,
+				AppDomain:      &domain,
 			})
 			if isDomainTaken(updateErr) {
 				return ErrDomainAlreadyExists
