@@ -565,7 +565,7 @@ func (ss *syncSession) applyInventoryChunk(ctx context.Context, chunk *agentv1.I
 
 // applyInventory records what the cluster holds; its settleFunc resends what it lacks and reconciles its builds.
 func (ss *syncSession) applyInventory(ctx context.Context, inventory *agentv1.Inventory) (settleFunc, error) {
-	toSend, err := ss.recordPlacementInventory(ctx, inventory)
+	toSend, orphanIDs, err := ss.recordPlacementInventory(ctx, inventory)
 	if err != nil {
 		return nil, err
 	}
@@ -584,7 +584,7 @@ func (ss *syncSession) applyInventory(ctx context.Context, inventory *agentv1.In
 				return err
 			}
 		}
-		if err := ss.sendKeptWorkspaces(ctx); err != nil {
+		if err := ss.sendKeptWorkspaces(ctx, orphanIDs); err != nil {
 			return err
 		}
 		ss.builds.track(builds, inventory.GetBuildStartSequence())
@@ -592,11 +592,11 @@ func (ss *syncSession) applyInventory(ctx context.Context, inventory *agentv1.In
 	}, nil
 }
 
-// recordPlacementInventory records the placements the inventory shows applied and returns those to send.
+// recordPlacementInventory records the placements the inventory shows applied and identifies orphan Applications.
 func (ss *syncSession) recordPlacementInventory(
 	ctx context.Context,
 	inventory *agentv1.Inventory,
-) ([]uuid.UUID, error) {
+) ([]uuid.UUID, []string, error) {
 	observed := make(map[uuid.UUID]*agentv1.InventoryEntry, len(inventory.GetEntries()))
 	for _, entry := range inventory.GetEntries() {
 		id, err := uuid.Parse(entry.GetPlacementId())
@@ -612,7 +612,7 @@ func (ss *syncSession) recordPlacementInventory(
 
 	rows, err := ss.server.queries.ListClusterPlacementRevisions(ctx, ss.clusterID)
 	if err != nil {
-		return nil, fmt.Errorf("list placements for inventory: %w", err)
+		return nil, nil, fmt.Errorf("list placements for inventory: %w", err)
 	}
 
 	toSend := make([]uuid.UUID, 0)
@@ -660,7 +660,7 @@ func (ss *syncSession) recordPlacementInventory(
 	}
 
 	if err := ss.recordCronHeldDeployments(ctx, observed); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	slog.InfoContext(ctx, "inventory reconciled",
 		"cluster_id", ss.clusterID,
@@ -668,7 +668,17 @@ func (ss *syncSession) recordPlacementInventory(
 		"placements", len(rows),
 		"to_send", len(toSend),
 	)
-	return toSend, nil
+	for _, row := range rows {
+		if row.DesiredDeleted && row.ApplyFailed {
+			continue
+		}
+		delete(observed, row.ID)
+	}
+	orphanIDs := make([]string, 0, len(observed))
+	for id := range observed {
+		orphanIDs = append(orphanIDs, id.String())
+	}
+	return toSend, orphanIDs, nil
 }
 
 func (s *AgentServer) advancePastRevision(
@@ -784,12 +794,7 @@ func (s *AgentServer) recordApplyError(
 		if _, resourceErr := qtx.LockPlacementResource(
 			ctx,
 			genDb.LockPlacementResourceParams{ID: placementID, ClusterID: clusterID},
-		); errors.Is(
-			resourceErr,
-			pgx.ErrNoRows,
-		) {
-			return nil
-		} else if resourceErr != nil {
+		); resourceErr != nil && !errors.Is(resourceErr, pgx.ErrNoRows) {
 			return fmt.Errorf("lock apply resource: %w", resourceErr)
 		}
 

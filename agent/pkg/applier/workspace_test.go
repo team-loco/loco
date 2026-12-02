@@ -20,7 +20,7 @@ const (
 	droppedWorkspace = "dropped-id"
 )
 
-func TestKeepWorkspacesDeletesTheApplicationsAndNamespacesOfOtherWorkspaces(t *testing.T) {
+func TestKeepWorkspacesDeletesOrphanApplicationsAndDroppedNamespaces(t *testing.T) {
 	ctx := t.Context()
 	kept := workspaceNamespace(keptEnvironment, keptWorkspace)
 	dropped := workspaceNamespace("dropped", droppedWorkspace)
@@ -37,7 +37,7 @@ func TestKeepWorkspacesDeletesTheApplicationsAndNamespacesOfOtherWorkspaces(t *t
 	for range 2 {
 		if err := a.KeepWorkspaces(ctx, []*agentv1.KeepWorkspaces_Environment{{
 			WorkspaceId: keptWorkspace, EnvironmentId: keptEnvironment,
-		}}); err != nil {
+		}}, []string{droppedApp.Name, orphan.Name}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -61,7 +61,7 @@ func TestKeepWorkspacesDeletesTheApplicationsAndNamespacesOfOtherWorkspaces(t *t
 	}
 }
 
-func TestKeepWorkspacesDeletesANamespaceOnlyAfterItsApplications(t *testing.T) {
+func TestKeepWorkspacesDeletesANamespaceOnlyAfterItsOrphanApplications(t *testing.T) {
 	ctx := t.Context()
 	namespace := workspaceNamespace("dropped", droppedWorkspace)
 	placed := workspaceApplication("dropped", droppedWorkspace, droppedWorkspace, true)
@@ -69,7 +69,7 @@ func TestKeepWorkspacesDeletesANamespaceOnlyAfterItsApplications(t *testing.T) {
 	unplaced := workspaceApplication("dropped", droppedWorkspace, droppedWorkspace, false)
 	a := newTestApplier(t, namespace, placed)
 
-	if err := a.KeepWorkspaces(ctx, nil); err != nil {
+	if err := a.KeepWorkspaces(ctx, nil, []string{placed.Name}); err != nil {
 		t.Fatal(err)
 	}
 	if !exists(t, a, namespace) {
@@ -89,7 +89,7 @@ func TestKeepWorkspacesDeletesANamespaceOnlyAfterItsApplications(t *testing.T) {
 	if err := a.client.Create(ctx, unplaced); err != nil {
 		t.Fatal(err)
 	}
-	if err := a.KeepWorkspaces(ctx, nil); err != nil {
+	if err := a.KeepWorkspaces(ctx, nil, []string{placed.Name}); err != nil {
 		t.Fatal(err)
 	}
 	if !exists(t, a, unplaced) {
@@ -102,7 +102,7 @@ func TestKeepWorkspacesDeletesANamespaceOnlyAfterItsApplications(t *testing.T) {
 	if err := a.client.Delete(ctx, unplaced); err != nil {
 		t.Fatal(err)
 	}
-	if err := a.KeepWorkspaces(ctx, nil); err != nil {
+	if err := a.KeepWorkspaces(ctx, nil, []string{placed.Name}); err != nil {
 		t.Fatal(err)
 	}
 	if exists(t, a, namespace) {
@@ -145,7 +145,7 @@ func exists(t *testing.T, a *Applier, obj client.Object) bool {
 	return true
 }
 
-func TestKeepWorkspacesPrunesOneEnvironmentAfterItsFinalizers(t *testing.T) {
+func TestKeepWorkspacesPrunesOneEnvironmentAfterItsOrphanFinalizers(t *testing.T) {
 	ctx := t.Context()
 	kept := workspaceNamespace(keptEnvironment, keptWorkspace)
 	dropped := workspaceNamespace("dropped", keptWorkspace)
@@ -155,7 +155,7 @@ func TestKeepWorkspacesPrunesOneEnvironmentAfterItsFinalizers(t *testing.T) {
 	a := newTestApplier(t, kept, dropped, placed, keptApp)
 	keep := []*agentv1.KeepWorkspaces_Environment{{WorkspaceId: keptWorkspace, EnvironmentId: keptEnvironment}}
 	for range 2 {
-		if err := a.KeepWorkspaces(ctx, keep); err != nil {
+		if err := a.KeepWorkspaces(ctx, keep, []string{placed.Name}); err != nil {
 			t.Fatal(err)
 		}
 		if !exists(t, a, dropped) {
@@ -172,7 +172,7 @@ func TestKeepWorkspacesPrunesOneEnvironmentAfterItsFinalizers(t *testing.T) {
 	if err := a.client.Update(ctx, placed); err != nil {
 		t.Fatal(err)
 	}
-	if err := a.KeepWorkspaces(ctx, keep); err != nil {
+	if err := a.KeepWorkspaces(ctx, keep, []string{placed.Name}); err != nil {
 		t.Fatal(err)
 	}
 	if exists(t, a, dropped) {
@@ -213,10 +213,75 @@ func TestKeepWorkspacesUsesNamespaceDeletePreconditions(t *testing.T) {
 	})
 	if err := a.KeepWorkspaces(ctx, []*agentv1.KeepWorkspaces_Environment{{
 		WorkspaceId: keptWorkspace, EnvironmentId: keptEnvironment,
-	}}); err != nil {
+	}}, nil); err != nil {
 		t.Fatal(err)
 	}
 	if !deleted {
 		t.Fatal("dropped environment namespace was not deleted")
+	}
+}
+
+func TestKeepWorkspacesWaitsForPlacementDeletion(t *testing.T) {
+	ctx := t.Context()
+	namespace := workspaceNamespace("dropped", droppedWorkspace)
+	app := workspaceApplication("dropped", droppedWorkspace, droppedWorkspace, true)
+	app.Name = locov1alpha1.ApplicationName("dropped")
+	app.Finalizers = []string{locov1alpha1.FinalizerAppResourcesCleanup}
+	a := newTestApplier(t, namespace, app)
+	if err := a.KeepWorkspaces(ctx, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.client.Get(ctx, client.ObjectKeyFromObject(app), app); err != nil {
+		t.Fatal(err)
+	}
+	if !app.DeletionTimestamp.IsZero() {
+		t.Fatal("namespace pruning started deletion of a known placement")
+	}
+	if !exists(t, a, namespace) {
+		t.Fatal("namespace deleted while its placement remains")
+	}
+	deletion := Placement{ID: "dropped", ResourceID: "resource", Revision: 2}
+	if err := a.DeletePlacement(ctx, deletion); !apierrors.IsConflict(err) {
+		t.Fatalf("placement deletion = %v, want cleanup pending", err)
+	}
+	if err := a.KeepWorkspaces(ctx, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	if !exists(t, a, namespace) {
+		t.Fatal("namespace deleted before placement cleanup finished")
+	}
+	if err := a.client.Get(ctx, client.ObjectKeyFromObject(app), app); err != nil {
+		t.Fatal(err)
+	}
+	app.Finalizers = nil
+	if err := a.client.Update(ctx, app); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.DeletePlacement(ctx, deletion); err != nil {
+		t.Fatalf("placement deletion after cleanup = %v", err)
+	}
+	if err := a.KeepWorkspaces(ctx, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	if exists(t, a, namespace) {
+		t.Fatal("namespace remains after placement cleanup")
+	}
+	t.Log(
+		"prune preserves known Application; placement deletion waits for finalizer; namespace is removed after cleanup",
+	)
+}
+
+func TestKeepWorkspacesDeletesAnOrphanInAKeptEnvironment(t *testing.T) {
+	namespace := workspaceNamespace(keptEnvironment, keptWorkspace)
+	app := workspaceApplication("orphan", keptWorkspace, keptWorkspace, true)
+	app.Spec.EnvironmentID = keptEnvironment
+	a := newTestApplier(t, namespace, app)
+	if err := a.KeepWorkspaces(t.Context(), []*agentv1.KeepWorkspaces_Environment{{
+		WorkspaceId: keptWorkspace, EnvironmentId: keptEnvironment,
+	}}, []string{app.Name}); err != nil {
+		t.Fatal(err)
+	}
+	if exists(t, a, app) || !exists(t, a, namespace) {
+		t.Fatal("orphan cleanup must remove its Application and preserve the kept namespace")
 	}
 }

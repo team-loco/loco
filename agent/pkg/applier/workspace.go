@@ -13,12 +13,16 @@ import (
 )
 
 // KeepWorkspaces prunes namespaces after their Applications finish deleting.
-func (a *Applier) KeepWorkspaces(ctx context.Context, kept []*agentv1.KeepWorkspaces_Environment) error {
+func (a *Applier) KeepWorkspaces(
+	ctx context.Context,
+	kept []*agentv1.KeepWorkspaces_Environment,
+	orphanIDs []string,
+) error {
 	keep := make(map[environment]bool)
 	for _, item := range kept {
 		keep[environment{item.GetWorkspaceId(), item.GetEnvironmentId()}] = true
 	}
-	remaining, err := a.deleteApplications(ctx, keep)
+	remaining, err := a.deleteOrphanApplications(ctx, orphanIDs)
 	if err != nil {
 		return err
 	}
@@ -51,8 +55,12 @@ type environment struct {
 	environmentID string
 }
 
-// deleteApplications returns environments whose Applications still need to finish deleting.
-func (a *Applier) deleteApplications(ctx context.Context, keep map[environment]bool) (map[environment]bool, error) {
+// deleteOrphanApplications deletes orphan Applications and returns environments that still hold Applications.
+func (a *Applier) deleteOrphanApplications(ctx context.Context, orphanIDs []string) (map[environment]bool, error) {
+	orphans := make(map[string]bool, len(orphanIDs))
+	for _, id := range orphanIDs {
+		orphans[id] = true
+	}
 	apps := &locov1alpha1.ApplicationList{}
 	if err := a.client.List(ctx, apps, client.InNamespace(a.namespace)); err != nil {
 		return nil, fmt.Errorf("list applications for workspace teardown: %w", err)
@@ -61,17 +69,15 @@ func (a *Applier) deleteApplications(ctx context.Context, keep map[environment]b
 	for idx := range apps.Items {
 		app := &apps.Items[idx]
 		id := environment{app.Spec.WorkspaceID, app.Spec.EnvironmentID}
-		if keep[id] {
-			continue
-		}
 		remaining[id] = true
-		if _, _, placed := app.Placement(); !placed {
+		placementID, _, placed := app.Placement()
+		if !placed || !orphans[placementID] {
 			continue
 		}
 		precondition := client.Preconditions{UID: &app.UID, ResourceVersion: &app.ResourceVersion}
 		err := a.client.Delete(ctx, app, precondition)
 		if client.IgnoreNotFound(err) != nil {
-			return nil, fmt.Errorf("delete application %s of a dropped workspace: %w", app.Name, err)
+			return nil, fmt.Errorf("delete application %s without a placement: %w", app.Name, err)
 		}
 	}
 	return remaining, nil

@@ -9,8 +9,11 @@ import (
 	agentv1 "github.com/team-loco/loco/gen/go/loco/agent/v1"
 )
 
+// Matches KeepWorkspaces.orphan_placement_ids and agent/inventory.go's inventoryChunkEntries.
+const orphanPlacementChunkEntries = 1000
+
 // sendKeptWorkspaces keeps environments with an open placement window or one closed within the grace.
-func (ss *syncSession) sendKeptWorkspaces(ctx context.Context) error {
+func (ss *syncSession) sendKeptWorkspaces(ctx context.Context, orphanIDs []string) error {
 	environments, err := ss.server.queries.ListClusterEnvironmentsSince(ctx, genDb.ListClusterEnvironmentsSinceParams{
 		ClusterID: ss.clusterID,
 		Since:     time.Now().Add(-ss.server.config.WorkspaceNamespaceGrace),
@@ -24,11 +27,17 @@ func (ss *syncSession) sendKeptWorkspaces(ctx context.Context) error {
 			WorkspaceId: environment.WorkspaceID.String(), EnvironmentId: environment.EnvironmentID.String(),
 		})
 	}
-	msg := &agentv1.SyncResponse{Message: &agentv1.SyncResponse_KeepWorkspaces{
-		KeepWorkspaces: kept,
-	}}
-	if err := ss.sendFn(msg); err != nil {
-		return fmt.Errorf("send kept workspaces: %w", err)
+	for {
+		n := min(len(orphanIDs), orphanPlacementChunkEntries)
+		kept.OrphanPlacementIds = orphanIDs[:n]
+		msg := &agentv1.SyncResponse{Message: &agentv1.SyncResponse_KeepWorkspaces{KeepWorkspaces: kept}}
+		if err := ss.sendFn(msg); err != nil {
+			return fmt.Errorf("send kept workspaces: %w", err)
+		}
+		orphanIDs = orphanIDs[n:]
+		if len(orphanIDs) == 0 {
+			return nil
+		}
+		kept = &agentv1.KeepWorkspaces{Environments: kept.GetEnvironments()}
 	}
-	return nil
 }

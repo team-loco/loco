@@ -502,7 +502,7 @@ func TestDeploymentHistoryKeepsVersionsTheInventoryHolds(t *testing.T) {
 	session := newSyncSession(f.server, f.clusterID, func(*agentv1.SyncResponse) error { return nil })
 	inventory := func(held ...string) {
 		t.Helper()
-		if _, err := session.recordPlacementInventory(ctx, &agentv1.Inventory{Entries: []*agentv1.InventoryEntry{{
+		if _, _, err := session.recordPlacementInventory(ctx, &agentv1.Inventory{Entries: []*agentv1.InventoryEntry{{
 			PlacementId: f.placementID.String(), Revision: 1, CronDeploymentIds: held,
 		}}}); err != nil {
 			t.Fatalf("record inventory: %v", err)
