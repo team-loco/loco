@@ -7,7 +7,7 @@ RETURNING id;
 
 -- name: CreateDeploymentPlacement :exec
 INSERT INTO deployment_placements (
-    deployment_id, cluster_id, region, replicas, status, image,
+    deployment_id, cluster_id, region, desired_replicas, status, image,
     admitted_replicas, admitted_cpu_millicores, admitted_memory_bytes, placed_at
 )
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, CASE WHEN $5::placement_status = 'pending' THEN NULL ELSE clock_timestamp() END);
@@ -16,9 +16,9 @@ VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, CASE WHEN $5::placement_status = 'pe
 -- The placement each resource of the environment runs on each cluster: the newest one handed to the cluster
 -- that has been deployed and is still live, with its reported ready and desired replica counts. A deploy
 -- cancels a placement that was never deployed, so its replicas are not counted as running.
-SELECT DISTINCT ON (d.resource_id, dp.cluster_id) d.resource_id, dp.cluster_id, dp.replicas,
+SELECT DISTINCT ON (d.resource_id, dp.cluster_id) d.resource_id, dp.cluster_id, dp.desired_replicas,
        COALESCE(p.ready_replicas, 0)::int AS ready_replicas,
-       COALESCE((observed.snapshot->>'desiredReplicas')::int, 0)::int AS desired_replicas
+       COALESCE((observed.snapshot->>'desiredReplicas')::int, 0)::int AS observed_desired_replicas
 FROM deployment_placements dp
 JOIN deployments d ON d.id = dp.deployment_id
 LEFT JOIN placements p ON p.resource_id = d.resource_id AND p.environment_id = d.environment_id
@@ -184,21 +184,21 @@ WHERE d.id = $1;
 SELECT resource_id FROM deployments WHERE id = $1;
 
 -- name: ListLiveDeploymentsForResource :many
-SELECT sqlc.embed(d), l.cluster_id, l.region, l.replicas, l.status AS placement_status
+SELECT sqlc.embed(d), l.cluster_id, l.region, l.desired_replicas, l.status AS placement_status
 FROM live_deployment_placements l
 JOIN deployments d ON d.id = l.deployment_id
 WHERE l.resource_id = $1
 ORDER BY l.environment_id, d.created_at DESC, d.id DESC, l.region, l.cluster_id;
 
 -- name: ListLiveDeploymentsForEnvironment :many
-SELECT sqlc.embed(d), l.cluster_id, l.region, l.replicas, l.status AS placement_status
+SELECT sqlc.embed(d), l.cluster_id, l.region, l.desired_replicas, l.status AS placement_status
 FROM live_deployment_placements l
 JOIN deployments d ON d.id = l.deployment_id
 WHERE l.environment_id = $1
 ORDER BY l.resource_id, d.created_at DESC, d.id DESC, l.region, l.cluster_id;
 
 -- name: GetLiveDeploymentForRegion :one
-SELECT sqlc.embed(d), l.cluster_id, l.region, l.replicas, l.status AS placement_status
+SELECT sqlc.embed(d), l.cluster_id, l.region, l.desired_replicas, l.status AS placement_status
 FROM live_deployment_placements l
 JOIN deployments d ON d.id = l.deployment_id
 WHERE l.resource_id = $1 AND l.environment_id = $2 AND l.region = $3

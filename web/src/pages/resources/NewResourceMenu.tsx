@@ -6,7 +6,6 @@ import {
 	ListOrderedIcon,
 	PlusIcon,
 	ServerIcon,
-	SquareFunctionIcon,
 	ZapIcon,
 } from "lucide-react";
 import type { ReactNode } from "react";
@@ -28,7 +27,6 @@ const ICONS: Record<number, ReactNode> = {
 	[ResourceType.CACHE]: <ZapIcon />,
 	[ResourceType.QUEUE]: <ListOrderedIcon />,
 	[ResourceType.BLOB]: <ArchiveIcon />,
-	[ResourceType.FUNCTION]: <SquareFunctionIcon />,
 	[ResourceType.CRON]: <ClockIcon />,
 };
 

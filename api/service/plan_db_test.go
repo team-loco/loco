@@ -247,7 +247,7 @@ WITH d AS (
            $4, 1, $5, NOW(), $7, $8, $9 FROM resources WHERE name = $1
     RETURNING id, resource_id
 ), dp AS (
-    INSERT INTO deployment_placements (deployment_id, cluster_id, region, replicas, status, image, started_at)
+    INSERT INTO deployment_placements (deployment_id, cluster_id, region, desired_replicas, status, image, started_at)
     SELECT id, $3, $2, 1, 'running', '', NOW() FROM d
 )
 INSERT INTO placements (resource_id, cluster_id, region, deployment_id, environment_id, desired_spec)

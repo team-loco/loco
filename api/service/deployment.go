@@ -90,19 +90,19 @@ var deploymentTriggersFromProto = map[deploymentv1.DeploymentTrigger]genDb.Deplo
 
 // placementView is one element of the placements JSON the deployment queries return.
 type placementView struct {
-	ClusterID    uuid.UUID             `json:"clusterId"`
-	Region       string                `json:"region"`
-	Replicas     int32                 `json:"replicas"`
-	Status       genDb.PlacementStatus `json:"status"`
-	Image        string                `json:"image"`
-	StartedAt    *time.Time            `json:"startedAt"`
-	CompletedAt  *time.Time            `json:"completedAt"`
-	SupersededBy *uuid.UUID            `json:"supersededBy"`
-	Previous     *uuid.UUID            `json:"previous"`
-	Live         bool                  `json:"live"`
-	Revision     int64                 `json:"revision"`
-	Rollout      json.RawMessage       `json:"rollout"`
-	Observed     json.RawMessage       `json:"observed"`
+	ClusterID            uuid.UUID             `json:"clusterId"`
+	Region               string                `json:"region"`
+	DesiredReplicas      int32                 `json:"desiredReplicas"`
+	Status               genDb.PlacementStatus `json:"status"`
+	Image                string                `json:"image"`
+	StartedAt            *time.Time            `json:"startedAt"`
+	CompletedAt          *time.Time            `json:"completedAt"`
+	SupersededBy         *uuid.UUID            `json:"supersededBy"`
+	PreviousDeploymentID *uuid.UUID            `json:"previousDeploymentId"`
+	Live                 bool                  `json:"live"`
+	CurrentRevision      int64                 `json:"currentRevision"`
+	Rollout              json.RawMessage       `json:"rollout"`
+	Observed             json.RawMessage       `json:"observed"`
 }
 
 // withObservabilityDefaults fills unset observability settings with the API defaults for clients.
@@ -135,16 +135,16 @@ func deploymentToProto(row genDb.GetDeploymentViewRow) (*deploymentv1.Deployment
 		placement := &deploymentv1.DeploymentPlacement{
 			ClusterId:       view.ClusterID.String(),
 			Region:          view.Region,
-			DesiredReplicas: view.Replicas,
+			DesiredReplicas: view.DesiredReplicas,
 			Status:          placementStatuses[view.Status],
 			Image:           view.Image,
 			StartedAt:       optionalTimestamp(view.StartedAt),
 			CompletedAt:     optionalTimestamp(view.CompletedAt),
-			CurrentRevision: view.Revision,
+			CurrentRevision: view.CurrentRevision,
 			Live:            view.Live,
 		}
-		if view.Previous != nil {
-			placement.PreviousDeploymentId = view.Previous.String()
+		if view.PreviousDeploymentID != nil {
+			placement.PreviousDeploymentId = view.PreviousDeploymentID.String()
 		}
 		if view.SupersededBy != nil {
 			placement.SupersededBy = view.SupersededBy.String()

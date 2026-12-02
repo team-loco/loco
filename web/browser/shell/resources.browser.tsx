@@ -116,13 +116,12 @@ test("new resources offer service and cron while unavailable types explain Soon"
 		/Cache\s*Soon/,
 		/Queue\s*Soon/,
 		/Blob storage\s*Soon/,
-		/Function\s*Soon/,
 	];
 	await expect.element(items).toHaveLength(labels.length);
 	for (const [index, label] of labels.entries()) await expect.element(items.nth(index)).toMatchTextContent(label);
 	await expect.element(items.nth(0)).not.toHaveAttribute("aria-disabled", "true");
 	await expect.element(items.nth(1)).not.toHaveAttribute("aria-disabled", "true");
-	for (const label of ["Database", "Cache", "Queue", "Blob storage", "Function"])
+	for (const label of ["Database", "Cache", "Queue", "Blob storage"])
 		await expect.element(page.getByRole("menuitem", { name: new RegExp(`^${label}`) })).toBeDisabled();
 	await userEvent.keyboard("{Escape}");
 });

@@ -40,7 +40,7 @@ func TestBuildDispatch(t *testing.T) {
 		Name:          name,
 		Type:          resourcev1.ResourceType_RESOURCE_TYPE_SERVICE,
 		Domain: &domainv1.DomainInput{
-			DomainSource: domainv1.DomainType_DOMAIN_TYPE_APP,
+			DomainSource: domainv1.DomainSource_DOMAIN_SOURCE_APP,
 			Subdomain:    new(name),
 			AppDomain:    new(p.Domain),
 		},

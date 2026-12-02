@@ -8,10 +8,10 @@ import "google/protobuf/timestamp.proto";
 
 option go_package = "github.com/team-loco/loco/gen/go/loco/domain/v1;domainv1";
 
-// DomainType indicates the source of a domain.
-enum DomainType {
-  DOMAIN_TYPE_UNSPECIFIED = 0;
-  DOMAIN_TYPE_APP = 1;
+// DomainSource indicates the source of a domain.
+enum DomainSource {
+  DOMAIN_SOURCE_UNSPECIFIED = 0;
+  DOMAIN_SOURCE_APP = 1;
 }
 
 // --- Messages ---
@@ -24,7 +24,7 @@ message AppDomain {
 
 // DomainInput specifies domain configuration for a resource.
 message DomainInput {
-  DomainType domain_source = 1 [(buf.validate.field).enum = {
+  DomainSource domain_source = 1 [(buf.validate.field).enum = {
     defined_only: true
     not_in: [0]
   }];
@@ -48,7 +48,7 @@ message ResourceDomain {
   string id = 1;
   string resource_id = 2;
   string domain = 3;
-  DomainType domain_source = 4;
+  DomainSource domain_source = 4;
   optional string subdomain_label = 5;
   optional string app_domain = 6;
   reserved 7;

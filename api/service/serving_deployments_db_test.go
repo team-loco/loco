@@ -352,7 +352,7 @@ WITH d AS (
     SELECT $2,d.status,d.trigger,d.environment_id,d.spec,d.spec_version,d.requested_by_audit_id
     FROM deployments d WHERE d.resource_id=$1 RETURNING id
 ), dp AS (
-    INSERT INTO deployment_placements(deployment_id,cluster_id,region,replicas,status,image)
+    INSERT INTO deployment_placements(deployment_id,cluster_id,region,desired_replicas,status,image)
     SELECT d.id,$3,$4,1,'deploying','' FROM d
 )
 SELECT id FROM d`, f.resourceID, foreignResource, f.clusterID, testRegion).Scan(&foreign)
@@ -395,7 +395,7 @@ func TestServingObservationSpansBuildAndRetiringCluster(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err = f.queries.CreateDeploymentPlacement(ctx, genDb.CreateDeploymentPlacementParams{
-		DeploymentID: building, ClusterID: f.otherCluster, Region: testRegion, Replicas: 1,
+		DeploymentID: building, ClusterID: f.otherCluster, Region: testRegion, DesiredReplicas: 1,
 		Status: genDb.PlacementStatusPending,
 	}); err != nil {
 		t.Fatal(err)

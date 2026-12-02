@@ -15859,11 +15859,11 @@
           "domainSource": {
             "not": {
               "enum": [
-                "DOMAIN_TYPE_UNSPECIFIED"
+                "DOMAIN_SOURCE_UNSPECIFIED"
               ]
             },
             "title": "domain_source",
-            "$ref": "#/components/schemas/loco.domain.v1.DomainType"
+            "$ref": "#/components/schemas/loco.domain.v1.DomainSource"
           },
           "subdomain": {
             "type": [
@@ -15887,14 +15887,14 @@
         "additionalProperties": false,
         "description": "DomainInput specifies domain configuration for a resource.\napp.app_domain_required // app_domain is required for app domains\napp.subdomain_required // subdomain is required for app domains\n"
       },
-      "loco.domain.v1.DomainType": {
+      "loco.domain.v1.DomainSource": {
         "type": "string",
-        "title": "DomainType",
+        "title": "DomainSource",
         "enum": [
-          "DOMAIN_TYPE_UNSPECIFIED",
-          "DOMAIN_TYPE_APP"
+          "DOMAIN_SOURCE_UNSPECIFIED",
+          "DOMAIN_SOURCE_APP"
         ],
-        "description": "DomainType indicates the source of a domain."
+        "description": "DomainSource indicates the source of a domain."
       },
       "loco.domain.v1.ListAppDomainsRequest": {
         "type": "object",
@@ -15941,7 +15941,7 @@
           },
           "domainSource": {
             "title": "domain_source",
-            "$ref": "#/components/schemas/loco.domain.v1.DomainType"
+            "$ref": "#/components/schemas/loco.domain.v1.DomainSource"
           },
           "subdomainLabel": {
             "type": [
@@ -20905,7 +20905,6 @@
           "RESOURCE_TYPE_UNSPECIFIED",
           "RESOURCE_TYPE_SERVICE",
           "RESOURCE_TYPE_DATABASE",
-          "RESOURCE_TYPE_FUNCTION",
           "RESOURCE_TYPE_CACHE",
           "RESOURCE_TYPE_QUEUE",
           "RESOURCE_TYPE_BLOB",

@@ -75,7 +75,7 @@ func testCreateResourceDomain(t *testing.T, platform, staging bool) {
 		}
 		label := "private"
 		input = &domainv1.DomainInput{
-			DomainSource: domainv1.DomainType_DOMAIN_TYPE_APP,
+			DomainSource: domainv1.DomainSource_DOMAIN_SOURCE_APP,
 			AppDomain:    new(testAppDomain), Subdomain: &label,
 		}
 	}

@@ -103,7 +103,7 @@ func (s *ResourceServer) updateRegions(
 			Deployment: latest[index],
 			ClusterID:  placements[0].ClusterID,
 			Region:     placements[0].Region,
-			Replicas:   placements[0].Replicas,
+			Replicas:   placements[0].DesiredReplicas,
 		}}
 	}
 	template, templateErr := currentServiceSpec(runtime[0].Deployment, res.Type)

@@ -98,8 +98,9 @@ func TestPlanSeesOnlyTheDomainsOfItsEnvironment(t *testing.T) {
 		t.Fatal(err)
 	}
 	insert := `
-INSERT INTO resource_domains (resource_id, environment_id, domain, domain_source)
-SELECT id, $2, $3, 'custom' FROM resources WHERE slug = $1`
+INSERT INTO resource_domains (resource_id, environment_id, domain, domain_source, subdomain_label, app_domain)
+SELECT id, $2, $3, 'app', split_part($3, '.', 1), substring($3 from position('.' in $3) + 1)
+FROM resources WHERE slug = $1`
 	if _, err := f.pool.Exec(context.Background(), insert, planOwned, stagingID, stagingDomain); err != nil {
 		t.Fatalf("add staging domain: %v", err)
 	}

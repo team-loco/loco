@@ -4,7 +4,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import type { DefaultServiceConfig } from "@gen/loco/config/v1/config_pb";
 import { DeploymentService } from "@gen/loco/deployment/v1/deployment_pb";
-import { DomainType } from "@gen/loco/domain/v1/domain_pb";
+import { DomainSource } from "@gen/loco/domain/v1/domain_pb";
 import type { Environment } from "@gen/loco/environment/v1/environment_pb";
 import { ResourceService, ResourceType } from "@gen/loco/resource/v1/resource_pb";
 import { DOMAIN_AVAILABILITY_KEY } from "@/hooks/useDomainAvailability";
@@ -62,7 +62,7 @@ export function useServiceDeploy(workspaceId: string, env: Environment) {
 				...(form.isPublic
 					? {
 							domain: {
-								domainSource: DomainType.APP,
+								domainSource: DomainSource.APP,
 								subdomain: form.subdomain,
 								appDomain: form.appDomain,
 							},

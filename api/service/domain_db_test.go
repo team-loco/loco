@@ -376,6 +376,50 @@ func TestAddingTheFirstDomainUpdatesAPrivatePlacement(t *testing.T) {
 	}
 }
 
+func TestUpdateResourceDomainKeepsUnchangedRouting(t *testing.T) {
+	t.Parallel()
+	for name, requested := range map[string]*string{"absent domain field": nil, "existing hostname": new(testDomain)} {
+		t.Run(name, func(t *testing.T) {
+			f := newDeployFixture(t)
+			client := newDomainClient(t, f)
+			if err := client.add(testDomain); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := createTestDeployment(t, f, sameRegionSpec); err != nil {
+				t.Fatal(err)
+			}
+			id := client.domainID(t, testDomain)
+			before, err := f.queries.GetResourceDomainByID(t.Context(), uuid.MustParse(id))
+			if err != nil {
+				t.Fatal(err)
+			}
+			placement := f.placement(t, f.clusterID)
+			revision := getEnvironment(t, f).GetRevision()
+			f.serveDomains(t, "unrelated.example.test")
+			_, err = client.server.UpdateResourceDomain(client.ctx, &domainv1.UpdateResourceDomainRequest{
+				DomainId: id, Domain: requested,
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			after, err := f.queries.GetResourceDomainByID(t.Context(), uuid.MustParse(id))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !reflect.DeepEqual(before, after) {
+				t.Fatal("unchanged domain rewrote the domain record")
+			}
+			if got := f.placement(t, f.clusterID).DesiredRevision; got != placement.DesiredRevision {
+				t.Fatalf("placement revision = %d, want %d", got, placement.DesiredRevision)
+			}
+			if got := getEnvironment(t, f).GetRevision(); got != revision {
+				t.Fatalf("environment revision = %d, want %d", got, revision)
+			}
+			wantEnvironmentRecord(t, f, f.resourceID, f.envID, audit.DomainUpdated)
+		})
+	}
+}
+
 func TestUpdateResourceDomainRejectsATakenDomain(t *testing.T) {
 	t.Parallel()
 	f := newDeployFixture(t)
@@ -383,9 +427,7 @@ func TestUpdateResourceDomainRejectsATakenDomain(t *testing.T) {
 	if err := client.add(testDomain); err != nil {
 		t.Fatalf("add %s: %v", testDomain, err)
 	}
-	insert := `
-INSERT INTO resource_domains (resource_id, environment_id, domain, domain_source)
-VALUES ($1, $2, $3, 'custom')`
+	insert := insertAppDomain
 	if _, err := f.pool.Exec(t.Context(), insert, f.addService(t, "owner"), f.envID, testSecondDomain); err != nil {
 		t.Fatalf("add %s to another service: %v", testSecondDomain, err)
 	}
@@ -492,7 +534,7 @@ func TestDomainRPCUsesTheSelectedEnvironmentsPortAndDomain(t *testing.T) {
 						ResourceId:    f.resourceID.String(),
 						EnvironmentId: staging.String(),
 						Domain: &domainv1.DomainInput{
-							DomainSource: domainv1.DomainType_DOMAIN_TYPE_APP,
+							DomainSource: domainv1.DomainSource_DOMAIN_SOURCE_APP,
 							Subdomain:    &label,
 							AppDomain:    new(testAppDomain),
 						},

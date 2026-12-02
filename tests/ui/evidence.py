@@ -1439,7 +1439,7 @@ def seed_deployments(state, resource_id, deployments, user="owner", then=()):
             )
             image = "" if placement_status == "pending" else runtime["build"]["image"]
             rows.append(
-                "INSERT INTO deployment_placements(deployment_id,cluster_id,region,replicas,status,image,started_at) "
+                "INSERT INTO deployment_placements(deployment_id,cluster_id,region,desired_replicas,status,image,started_at) "
                 f"VALUES({q(deployment_id)},{q(cluster)},{q(region)},{sizing['minReplicas']},"
                 f"{q(placement_status)},{q(image)},{started});"
             )

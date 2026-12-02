@@ -55,7 +55,7 @@ func TestRecomputeDeploymentStatusAggregatesPlacements(t *testing.T) {
 				{ClusterID: f.clusterID, Region: testRegion},
 				{ClusterID: f.otherCluster, Region: otherRegion},
 			} {
-				cluster.DeploymentID, cluster.Replicas, cluster.Status = id, 1, tt.placements[i]
+				cluster.DeploymentID, cluster.DesiredReplicas, cluster.Status = id, 1, tt.placements[i]
 				if err = f.queries.CreateDeploymentPlacement(t.Context(), cluster); err != nil {
 					t.Fatal(err)
 				}
@@ -98,7 +98,7 @@ func TestConcurrentRegionReportsAggregateBothPlacements(t *testing.T) {
 	regions := map[uuid.UUID]string{f.clusterID: testRegion, f.otherCluster: statusSecondRegion}
 	for _, cluster := range clusters {
 		if err := f.queries.CreateDeploymentPlacement(t.Context(), genDb.CreateDeploymentPlacementParams{
-			DeploymentID: id, ClusterID: cluster, Region: regions[cluster], Replicas: 1,
+			DeploymentID: id, ClusterID: cluster, Region: regions[cluster], DesiredReplicas: 1,
 			Status: genDb.PlacementStatusDeploying,
 		}); err != nil {
 			t.Fatal(err)

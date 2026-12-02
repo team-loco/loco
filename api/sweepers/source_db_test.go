@@ -185,7 +185,7 @@ WITH d AS (
     VALUES ($5, $1, 'building', 'deploy', $3, 1, $4, $6)
     RETURNING id
 ), dp AS (
-    INSERT INTO deployment_placements (deployment_id, cluster_id, region, replicas, status, image)
+    INSERT INTO deployment_placements (deployment_id, cluster_id, region, desired_replicas, status, image)
     SELECT id, $2, 'us-ca-1', 1, 'pending', '' FROM d
 )
 SELECT id FROM d`, f.resourceID, f.clusterID, []byte(spec), f.envID, f.requestedBy, build).Scan(&id)

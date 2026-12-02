@@ -215,7 +215,7 @@ func checkApplicationFallback(t *testing.T, w *platform.Workspace, publicHost st
 		Name:          "e2e-ingress-idle",
 		Type:          resourcev1.ResourceType_RESOURCE_TYPE_SERVICE,
 		Domain: &domainv1.DomainInput{
-			DomainSource: domainv1.DomainType_DOMAIN_TYPE_APP,
+			DomainSource: domainv1.DomainSource_DOMAIN_SOURCE_APP,
 			Subdomain:    new(strings.TrimSuffix(idleHost, "."+p.Domain)),
 			AppDomain:    new(p.Domain),
 		},

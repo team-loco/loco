@@ -115,11 +115,13 @@ func deployRequest(
 	return server.CreateDeployment(ctx, req)
 }
 
+const insertAppDomain = `
+INSERT INTO resource_domains (resource_id, environment_id, domain, domain_source, subdomain_label, app_domain)
+VALUES ($1, $2, $3, 'app', split_part($3, '.', 1), substring($3 from position('.' in $3) + 1))`
+
 func (f *deployFixture) addDomain(t *testing.T, domain string) {
 	t.Helper()
-	insert := `
-INSERT INTO resource_domains (resource_id, environment_id, domain, domain_source)
-VALUES ($1, $2, $3, 'custom')`
+	insert := insertAppDomain
 	if _, err := f.pool.Exec(context.Background(), insert, f.resourceID, f.envID, domain); err != nil {
 		t.Fatalf("add domain %s: %v", domain, err)
 	}

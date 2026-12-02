@@ -5,7 +5,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { createDeployment } from "@gen/loco/deployment/v1/deployment-DeploymentService_connectquery";
 import { createResourceDomain, deleteResourceDomain } from "@gen/loco/domain/v1/domain-DomainService_connectquery";
-import { DomainType } from "@gen/loco/domain/v1/domain_pb";
+import { DomainSource } from "@gen/loco/domain/v1/domain_pb";
 import {
 	getResource,
 	getResourceEnv,
@@ -188,7 +188,7 @@ export function useSaveSettings(onDone: (next: SettingsDraft, notice: Notice) =>
 						resourceId,
 						environmentId,
 						domain: {
-							domainSource: DomainType.APP,
+							domainSource: DomainSource.APP,
 							subdomain: draft.subdomain ?? "",
 							appDomain: draft.appDomain ?? "",
 						},

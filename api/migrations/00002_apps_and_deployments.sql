@@ -28,7 +28,6 @@ CREATE TYPE deployment_trigger AS ENUM ('deploy', 'redeploy', 'rollback', 'scale
 -- Resource type enum
 CREATE TYPE resource_type AS ENUM (
     'service',
-    'worker',
     'database',
     'cache',
     'queue',
@@ -75,7 +74,7 @@ CREATE TYPE build_status AS ENUM (
 );
 
 -- Domain source enum (who manages the domain)
-CREATE TYPE domain_source AS ENUM ('app', 'custom');
+CREATE TYPE domain_source AS ENUM ('app');
 
 CREATE TYPE cluster_role AS ENUM ('apps', 'builds', 'all');
 
@@ -250,11 +249,6 @@ CREATE TABLE
                 AND subdomain_label IS NOT NULL
                 AND app_domain IS NOT NULL
             )
-            OR (
-                domain_source = 'custom'
-                AND subdomain_label IS NULL
-                AND app_domain IS NULL
-            )
         )
     );
 
@@ -325,7 +319,7 @@ CREATE TABLE
         deployment_id UUID NOT NULL REFERENCES deployments (id) ON DELETE CASCADE,
         cluster_id UUID NOT NULL REFERENCES clusters (id) ON DELETE RESTRICT,
         region TEXT NOT NULL,
-        replicas INT NOT NULL,
+        desired_replicas INT NOT NULL,
         -- the replicas the API admitted to the cluster's free room, and the size of each
         admitted_replicas INT NOT NULL DEFAULT 0,
         admitted_cpu_millicores BIGINT NOT NULL DEFAULT 0,
@@ -556,7 +550,7 @@ WHERE EXISTS (SELECT 1 FROM deployment_placements dp WHERE dp.deployment_id = d.
 -- placement's deployment, or a newer one still waiting for its build.
 CREATE VIEW live_deployment_placements AS
 SELECT DISTINCT ON (d.resource_id, d.environment_id, dp.cluster_id)
-       d.id AS deployment_id, d.resource_id, d.environment_id, dp.cluster_id, dp.region, dp.replicas, dp.status
+       d.id AS deployment_id, d.resource_id, d.environment_id, dp.cluster_id, dp.region, dp.desired_replicas, dp.status
 FROM deployment_placements dp
 JOIN deployments d ON d.id = dp.deployment_id
 WHERE dp.status = 'pending' OR EXISTS (
@@ -574,7 +568,7 @@ SELECT l.resource_id,
        l.cluster_id,
        l.deployment_id,
        l.status AS placement_status,
-       l.replicas AS desired_replicas,
+       l.desired_replicas,
        COALESCE((SELECT ro.snapshot->'problem' FROM deployment_rollouts ro
                  WHERE ro.deployment_id = l.deployment_id AND ro.cluster_id = l.cluster_id
                  ORDER BY revision DESC LIMIT 1), 'null'::jsonb)::jsonb AS problem,
@@ -723,20 +717,20 @@ CREATE FUNCTION deployment_placements_json (deployment UUID) RETURNS JSONB LANGU
     SELECT COALESCE(jsonb_agg(jsonb_build_object(
         'clusterId', dp.cluster_id,
         'region', dp.region,
-        'replicas', dp.replicas,
+        'desiredReplicas', dp.desired_replicas,
         'status', dp.status,
         'image', dp.image,
         'startedAt', dp.started_at,
         'completedAt', dp.completed_at,
         'supersededBy', dp.superseded_by,
-        'previous', (
+        'previousDeploymentId', (
             SELECT older.id FROM deployments older
             JOIN deployment_placements odp ON odp.deployment_id = older.id
             WHERE older.resource_id = d.resource_id AND older.environment_id = d.environment_id
               AND odp.region = dp.region AND (older.created_at, older.id) < (d.created_at, d.id)
             ORDER BY older.created_at DESC, older.id DESC LIMIT 1),
         'live', l.live,
-        'revision', CASE WHEN p.deployment_id = dp.deployment_id THEN p.desired_revision ELSE COALESCE((
+        'currentRevision', CASE WHEN p.deployment_id = dp.deployment_id THEN p.desired_revision ELSE COALESCE((
             SELECT max(ro.revision) FROM deployment_rollouts ro
             WHERE ro.deployment_id = dp.deployment_id AND ro.cluster_id = dp.cluster_id), 0) END,
         'rollout', COALESCE((
