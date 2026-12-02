@@ -230,7 +230,7 @@ func (q *Queries) ListClusterRegions(ctx context.Context, arg ListClusterRegions
 }
 
 const listEligibleClusters = `-- name: ListEligibleClusters :many
-SELECT id, name, region, is_active, is_default, health_status,
+SELECT id, name, region, provider, is_active, is_default, endpoint, health_status,
        last_heartbeat, agent_version, created_at, updated_at, domains
 FROM clusters JOIN cluster_heartbeats ON cluster_id = id
 WHERE is_active = true
@@ -250,8 +250,10 @@ type ListEligibleClustersRow struct {
 	ID            uuid.UUID `json:"id"`
 	Name          string    `json:"name"`
 	Region        string    `json:"region"`
+	Provider      string    `json:"provider"`
 	IsActive      bool      `json:"isActive"`
 	IsDefault     bool      `json:"isDefault"`
+	Endpoint      *string   `json:"endpoint"`
 	HealthStatus  string    `json:"healthStatus"`
 	LastHeartbeat time.Time `json:"lastHeartbeat"`
 	AgentVersion  *string   `json:"agentVersion"`
@@ -273,8 +275,10 @@ func (q *Queries) ListEligibleClusters(ctx context.Context, arg ListEligibleClus
 			&i.ID,
 			&i.Name,
 			&i.Region,
+			&i.Provider,
 			&i.IsActive,
 			&i.IsDefault,
+			&i.Endpoint,
 			&i.HealthStatus,
 			&i.LastHeartbeat,
 			&i.AgentVersion,

@@ -34,7 +34,7 @@ workspace = state["workspaces"]["acme/shared"]
 org = state["orgs"]["acme"]["id"]
 suffix = uuid.uuid4().hex[:6]
 app_domain = "apps.e2e.test"
-sql(state, "UPDATE clusters SET is_active=false WHERE name LIKE 'evidence-%';")
+sql(state, "UPDATE clusters SET is_active=false WHERE provider='fixture';")
 clusters = {
     health: evidence.seed_cluster(
         state,

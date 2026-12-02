@@ -35,8 +35,8 @@ func (f *deployFixture) getDeployment(t *testing.T, id string) *deploymentv1.Dep
 func (f *deployFixture) addOtherRegionCluster(t *testing.T) uuid.UUID {
 	t.Helper()
 	addCluster := `
-INSERT INTO clusters (platforms, name, region, is_active, is_default)
-VALUES (ARRAY['linux/amd64'], 'c3', $1, true, false) RETURNING id`
+INSERT INTO clusters (platforms, name, region, provider, is_active, is_default)
+VALUES (ARRAY['linux/amd64'], 'c3', $1, 'kind', true, false) RETURNING id`
 	var id uuid.UUID
 	if err := f.pool.QueryRow(context.Background(), addCluster, otherRegion).Scan(&id); err != nil {
 		t.Fatalf("add cluster: %v", err)

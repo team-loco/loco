@@ -47,7 +47,7 @@ FOR UPDATE;
 SELECT workspace_id FROM resources WHERE id = $1;
 
 -- name: ListEligibleClusters :many
-SELECT id, name, region, is_active, is_default, health_status,
+SELECT id, name, region, provider, is_active, is_default, endpoint, health_status,
        last_heartbeat, agent_version, created_at, updated_at, domains
 FROM clusters JOIN cluster_heartbeats ON cluster_id = id
 WHERE is_active = true

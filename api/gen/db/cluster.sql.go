@@ -13,8 +13,8 @@ import (
 )
 
 const createCluster = `-- name: CreateCluster :exec
-INSERT INTO clusters (name, region, is_active, is_default, id)
-VALUES ($1, $2, true, false,
+INSERT INTO clusters (name, region, provider, is_active, is_default, id)
+VALUES ($1, $2, 'kubernetes', true, false,
         $3)
 ON CONFLICT (id) DO NOTHING
 `
@@ -132,7 +132,7 @@ func (q *Queries) EnrollCluster(ctx context.Context, arg EnrollClusterParams) (E
 }
 
 const getClusterByID = `-- name: GetClusterByID :one
-SELECT id, name, region, is_active, is_default, health_status,
+SELECT id, name, region, provider, is_active, is_default, endpoint, health_status,
        last_heartbeat, agent_version, created_at, updated_at
 FROM clusters LEFT JOIN cluster_heartbeats ON cluster_id = id
 WHERE id = $1
@@ -142,8 +142,10 @@ type GetClusterByIDRow struct {
 	ID            uuid.UUID  `json:"id"`
 	Name          string     `json:"name"`
 	Region        string     `json:"region"`
+	Provider      string     `json:"provider"`
 	IsActive      bool       `json:"isActive"`
 	IsDefault     bool       `json:"isDefault"`
+	Endpoint      *string    `json:"endpoint"`
 	HealthStatus  *string    `json:"healthStatus"`
 	LastHeartbeat *time.Time `json:"lastHeartbeat"`
 	AgentVersion  *string    `json:"agentVersion"`
@@ -158,8 +160,10 @@ func (q *Queries) GetClusterByID(ctx context.Context, id uuid.UUID) (GetClusterB
 		&i.ID,
 		&i.Name,
 		&i.Region,
+		&i.Provider,
 		&i.IsActive,
 		&i.IsDefault,
+		&i.Endpoint,
 		&i.HealthStatus,
 		&i.LastHeartbeat,
 		&i.AgentVersion,

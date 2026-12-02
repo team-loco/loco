@@ -60,8 +60,8 @@ func (f *deployFixture) setClusterDomains(t *testing.T, clusterID uuid.UUID, dom
 func (f *deployFixture) addRegionCluster(t *testing.T, domains ...string) {
 	t.Helper()
 	insert := `
-INSERT INTO clusters (platforms, name, region, is_active, is_default, domains)
-VALUES (ARRAY['linux/amd64'], $1, $2, true, true, $3) RETURNING id`
+INSERT INTO clusters (platforms, name, region, provider, is_active, is_default, domains)
+VALUES (ARRAY['linux/amd64'], $1, $2, 'kind', true, true, $3) RETURNING id`
 	served := append([]string{}, domains...)
 	var id uuid.UUID
 	if err := f.pool.QueryRow(

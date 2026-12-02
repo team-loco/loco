@@ -88,8 +88,8 @@ func TestCronSettingsAddAndRemoveRegions(t *testing.T) {
 	f := newCronJobFixture(t)
 	var east uuid.UUID
 	if err := f.pool.QueryRow(f.ctx, `
-INSERT INTO clusters (platforms, name, region, is_active, is_default)
-VALUES (ARRAY['linux/amd64'], 'c3', $1, true, true) RETURNING id`, otherRegion).Scan(&east); err != nil {
+INSERT INTO clusters (platforms, name, region, provider, is_active, is_default)
+VALUES (ARRAY['linux/amd64'], 'c3', $1, 'kind', true, true) RETURNING id`, otherRegion).Scan(&east); err != nil {
 		t.Fatalf("seed cluster: %v", err)
 	}
 	enrollTestCluster(t, f.pool, east)

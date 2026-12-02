@@ -78,14 +78,14 @@ DELETE FROM cluster_heartbeats WHERE cluster_id = $1;
 SELECT role FROM clusters WHERE id = $1;
 
 -- name: GetClusterByID :one
-SELECT id, name, region, is_active, is_default, health_status,
+SELECT id, name, region, provider, is_active, is_default, endpoint, health_status,
        last_heartbeat, agent_version, created_at, updated_at
 FROM clusters LEFT JOIN cluster_heartbeats ON cluster_id = id
 WHERE id = $1;
 
 -- name: CreateCluster :exec
-INSERT INTO clusters (name, region, is_active, is_default, id)
-VALUES (sqlc.arg(name), sqlc.arg(region), true, false,
+INSERT INTO clusters (name, region, provider, is_active, is_default, id)
+VALUES (sqlc.arg(name), sqlc.arg(region), 'kubernetes', true, false,
         sqlc.arg(id))
 ON CONFLICT (id) DO NOTHING;
 

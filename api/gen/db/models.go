@@ -1092,8 +1092,10 @@ type Cluster struct {
 	ClusterKey         *uuid.UUID  `json:"clusterKey"`
 	RemovedAt          *time.Time  `json:"removedAt"`
 	Region             string      `json:"region"`
+	Provider           string      `json:"provider"`
 	IsActive           bool        `json:"isActive"`
 	IsDefault          bool        `json:"isDefault"`
+	Endpoint           *string     `json:"endpoint"`
 	Platforms          []string    `json:"platforms"`
 	AgentVersion       *string     `json:"agentVersion"`
 	SyncGeneration     int64       `json:"syncGeneration"`
