@@ -69,8 +69,8 @@ staticPasswords:
     username: denied-viewer
     userID: 63a60509-18ac-4683-baba-382aec41271c
     hash: "$2y$10$vfSi9m1OEnaluYBI3vRm1.Wi6fm//wfdPE4aN.IvABgykcA.5NBsi"
-  - email: cron-activity-stranger@test.local
-    username: cron-activity-stranger
+  - email: job-activity-stranger@test.local
+    username: job-activity-stranger
     userID: 9b0f3e52-6c1d-4f7a-a8e2-3d5c71b04e96
     hash: "$2y$10$vfSi9m1OEnaluYBI3vRm1.Wi6fm//wfdPE4aN.IvABgykcA.5NBsi"
   - email: system-admin-org-owner@test.local
