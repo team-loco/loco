@@ -44,8 +44,7 @@ CREATE INDEX events_recorded_at_idx ON events (recorded_at);
 CREATE INDEX events_occurred_at_idx ON events (occurred_at);
 CREATE INDEX events_unpublished_seq_idx ON events (seq) WHERE stream_position IS NULL;
 CREATE UNIQUE INDEX events_stream_position_idx ON events (stream_position);
--- An event's workspace, environment and resource follow from its organization. Without this the planner
--- multiplies their selectivities, expects almost no rows and reads a whole scope instead of walking an index.
+-- Functional dependencies between an event's organization, workspace, environment and resource.
 CREATE STATISTICS events_scope_stats (dependencies) ON org_id, workspace_id, environment_id, resource_id FROM events;
 
 CREATE TABLE event_stream_counter (
@@ -463,15 +462,15 @@ $$;
 
 -- +goose StatementBegin
 -- The events a scope and a filter select, for the list, stream, count and facet reads. A NULL argument or an
--- empty array leaves its condition out, except p_resource_ids, where an empty array keeps no event. p_build_id
--- is the build p_deployment_id deploys, whose events name it as their subject. A single-SELECT SQL function is
+-- empty array leaves its condition out, except p_resource_ids, where an empty array keeps no event. A deployment's
+-- events include those of the build it deploys, which name the build as their subject. A single-SELECT SQL function is
 -- inlined into the calling query, so each query is planned with its own values.
 CREATE FUNCTION events_matching(
     p_org_id UUID, p_installation_only BOOLEAN, p_types TEXT[], p_workspace_id UUID, p_resource_id UUID,
-    p_resource_ids UUID[], p_resources_only BOOLEAN, p_environment_id UUID, p_deployment_id UUID, p_build_id UUID,
+    p_resource_ids UUID[], p_resources_only BOOLEAN, p_environment_id UUID, p_deployment_id UUID,
     p_start_time TIMESTAMPTZ, p_end_time TIMESTAMPTZ, p_after_position BIGINT, p_before_seq BIGINT,
     p_filter_types TEXT[], p_severities TEXT[], p_regions TEXT[], p_reasons TEXT[], p_producers TEXT[],
-    p_resources TEXT[]
+    p_resources TEXT[], p_request_id TEXT
 ) RETURNS SETOF events AS $$
     SELECT e.* FROM events e
     WHERE (p_org_id IS NULL OR e.org_id = p_org_id)
@@ -483,7 +482,8 @@ CREATE FUNCTION events_matching(
         AND (NOT p_resources_only OR EXISTS (
             SELECT 1 FROM resources r WHERE r.id = e.resource_id AND r.workspace_id = e.workspace_id))
         AND (p_environment_id IS NULL OR e.environment_id = p_environment_id)
-        AND (p_deployment_id IS NULL OR e.deployment_id = p_deployment_id OR e.subject_id = p_build_id)
+        AND (p_deployment_id IS NULL OR (e.deployment_id = p_deployment_id OR (e.subject_type = 'build'
+            AND e.subject_id = (SELECT d.build_id FROM deployments d WHERE d.id = p_deployment_id))))
         AND (p_start_time IS NULL OR e.occurred_at >= p_start_time)
         AND (p_end_time IS NULL OR e.occurred_at < p_end_time)
         AND (p_after_position IS NULL OR e.stream_position > p_after_position)
@@ -496,6 +496,7 @@ CREATE FUNCTION events_matching(
         AND (COALESCE(cardinality(p_resources), 0) = 0 OR EXISTS (
             SELECT 1 FROM resources r WHERE r.id = e.resource_id
                 AND (r.name = ANY(p_resources) OR r.slug = ANY(p_resources))))
+        AND (p_request_id IS NULL OR e.request_id = p_request_id)
 $$ LANGUAGE sql STABLE;
 -- +goose StatementEnd
 
@@ -516,7 +517,7 @@ ALTER TABLE deployments DROP CONSTRAINT IF EXISTS deployments_requested_by_audit
     DROP CONSTRAINT IF EXISTS deployments_canceled_by_audit_fk;
 ALTER TABLE builds DROP CONSTRAINT IF EXISTS builds_requested_by_audit_fk,
     DROP CONSTRAINT IF EXISTS builds_canceled_by_audit_fk;
-DROP FUNCTION IF EXISTS events_matching(UUID, BOOLEAN, TEXT[], UUID, UUID, UUID[], BOOLEAN, UUID, UUID, UUID, TIMESTAMPTZ, TIMESTAMPTZ, BIGINT, BIGINT, TEXT[], TEXT[], TEXT[], TEXT[], TEXT[], TEXT[]);
+DROP FUNCTION IF EXISTS events_matching(UUID, BOOLEAN, TEXT[], UUID, UUID, UUID[], BOOLEAN, UUID, UUID, TIMESTAMPTZ, TIMESTAMPTZ, BIGINT, BIGINT, TEXT[], TEXT[], TEXT[], TEXT[], TEXT[], TEXT[], TEXT);
 DROP FUNCTION IF EXISTS audit_matching(UUID, BOOLEAN, TEXT[], UUID, UUID, UUID, UUID, TEXT, TIMESTAMPTZ, TIMESTAMPTZ, BIGINT, BIGINT, TEXT, UUID);
 DROP TABLE IF EXISTS audit_log;
 DROP TABLE IF EXISTS events;

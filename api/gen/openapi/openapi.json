@@ -16409,11 +16409,17 @@
             "title": "resources",
             "maxItems": 100,
             "description": "Resource names or slugs. In a view of a whole organization, a name matches the resources of that name in\n every workspace."
+          },
+          "requestId": {
+            "type": "string",
+            "title": "request_id",
+            "maxLength": 128,
+            "description": "The ID of the request that caused the event; empty keeps every event."
           }
         },
         "title": "EventFilter",
         "additionalProperties": false,
-        "description": "EventFilter keeps the events whose value for each key set is one of that key's values; a key with no\n values keeps every event. The keys are the ones EventFacet counts."
+        "description": "EventFilter narrows the events a request's scope selects, and facets ignore it. It keeps the events whose\n value for each key set is one of that key's values; a key with no values keeps every event. The keys are the\n ones EventFacet counts, and request_id."
       },
       "loco.event.v1.ListEventsRequest": {
         "type": "object",
@@ -16483,7 +16489,7 @@
             },
             "title": "types",
             "maxItems": 100,
-            "description": "Only events of these types; empty matches every type. Facets count within these types."
+            "description": "Only events of these types; empty matches every type. Part of the scope: facets count within these types,\n unlike filter.types, which they ignore."
           },
           "includeFacets": {
             "type": "boolean",

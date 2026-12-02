@@ -305,8 +305,9 @@ func (x *Event) GetInitiator() *v1.PrincipalSnapshot {
 	return nil
 }
 
-// EventFilter keeps the events whose value for each key set is one of that key's values; a key with no
-// values keeps every event. The keys are the ones EventFacet counts.
+// EventFilter narrows the events a request's scope selects, and facets ignore it. It keeps the events whose
+// value for each key set is one of that key's values; a key with no values keeps every event. The keys are the
+// ones EventFacet counts, and request_id.
 type EventFilter struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	Types []string               `protobuf:"bytes,1,rep,name=types,proto3" json:"types,omitempty"`
@@ -318,7 +319,9 @@ type EventFilter struct {
 	Producers []string `protobuf:"bytes,5,rep,name=producers,proto3" json:"producers,omitempty"`
 	// Resource names or slugs. In a view of a whole organization, a name matches the resources of that name in
 	// every workspace.
-	Resources     []string `protobuf:"bytes,6,rep,name=resources,proto3" json:"resources,omitempty"`
+	Resources []string `protobuf:"bytes,6,rep,name=resources,proto3" json:"resources,omitempty"`
+	// The ID of the request that caused the event; empty keeps every event.
+	RequestId     string `protobuf:"bytes,7,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -395,6 +398,13 @@ func (x *EventFilter) GetResources() []string {
 	return nil
 }
 
+func (x *EventFilter) GetRequestId() string {
+	if x != nil {
+		return x.RequestId
+	}
+	return ""
+}
+
 type ListEventsRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Empty lists the events of every organization and the installation, which needs system read.
@@ -414,7 +424,8 @@ type ListEventsRequest struct {
 	Filter *EventFilter `protobuf:"bytes,13,opt,name=filter,proto3" json:"filter,omitempty"`
 	// Sets total_count in the response.
 	IncludeTotalCount bool `protobuf:"varint,14,opt,name=include_total_count,json=includeTotalCount,proto3" json:"include_total_count,omitempty"`
-	// Only events of these types; empty matches every type. Facets count within these types.
+	// Only events of these types; empty matches every type. Part of the scope: facets count within these types,
+	// unlike filter.types, which they ignore.
 	Types []string `protobuf:"bytes,15,rep,name=types,proto3" json:"types,omitempty"`
 	// Sets facets in the response.
 	IncludeFacets bool `protobuf:"varint,16,opt,name=include_facets,json=includeFacets,proto3" json:"include_facets,omitempty"`
@@ -1005,7 +1016,7 @@ const file_loco_event_v1_event_proto_rawDesc = "" +
 	"\tinitiator\x18\x1c \x01(\v2 .loco.audit.v1.PrincipalSnapshotR\tinitiatorJ\x04\b\x06\x10\aJ\x04\b\a\x10\bJ\x04\b\r\x10\x0eJ\x04\b\x0e\x10\x0fJ\x04\b\x11\x10\x12J\x04\b\x16\x10\x17R\n" +
 	"actor_typeR\bactor_idR\vactor_emailR\n" +
 	"actor_nameR\x10actor_token_typeR\x11acted_as_operatorR\n" +
-	"created_at\"\xef\x01\n" +
+	"created_at\"\x98\x02\n" +
 	"\vEventFilter\x12\x1e\n" +
 	"\x05types\x18\x01 \x03(\tB\b\xbaH\x05\x92\x01\x02\x10dR\x05types\x12(\n" +
 	"\n" +
@@ -1014,7 +1025,9 @@ const file_loco_event_v1_event_proto_rawDesc = "" +
 	"\aregions\x18\x03 \x03(\tB\b\xbaH\x05\x92\x01\x02\x10dR\aregions\x12\"\n" +
 	"\areasons\x18\x04 \x03(\tB\b\xbaH\x05\x92\x01\x02\x10dR\areasons\x12&\n" +
 	"\tproducers\x18\x05 \x03(\tB\b\xbaH\x05\x92\x01\x02\x10dR\tproducers\x12&\n" +
-	"\tresources\x18\x06 \x03(\tB\b\xbaH\x05\x92\x01\x02\x10dR\tresources\"\xa5\x06\n" +
+	"\tresources\x18\x06 \x03(\tB\b\xbaH\x05\x92\x01\x02\x10dR\tresources\x12'\n" +
+	"\n" +
+	"request_id\x18\a \x01(\tB\b\xbaH\x05r\x03\x18\x80\x01R\trequestId\"\xa5\x06\n" +
 	"\x11ListEventsRequest\x12\"\n" +
 	"\x06org_id\x18\x01 \x01(\tB\v\xbaH\b\xd8\x01\x01r\x03\xb0\x01\x01R\x05orgId\x12+\n" +
 	"\x11installation_only\x18\x13 \x01(\bR\x10installationOnly\x12&\n" +

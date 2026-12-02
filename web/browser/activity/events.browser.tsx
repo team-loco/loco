@@ -243,7 +243,11 @@ test("a refused event stream preserves history and reconnects explicitly", async
 	await expect.element(notice).not.toBeInTheDocument();
 });
 
-test("a bookmarked free-text or negated query is dropped from the URL", async () => {
-	const { router } = await setup(eventsApi(), "&live=0&q=%40region%3Aus-ca-1%20-%40reason%3Arestarting%20checkout");
-	await expect.poll(() => new URLSearchParams(router.state.location.search).get("q")).toBe("@region:us-ca-1");
+test("a bookmarked free-text or negated query does not apply", async () => {
+	const { api } = await setup(eventsApi(), "&live=0&q=%40region%3Aus-ca-1%20-%40reason%3Arestarting%20checkout");
+	await expect
+		.poll(() => api.requests(EventService, "listEvents").some((r) => r.filter?.regions.join() === "us-ca-1"))
+		.toBe(true);
+	expect(api.requests(EventService, "listEvents").every((r) => (r.filter?.reasons.length ?? 0) === 0)).toBe(true);
+	await expect.element(page.getByRole("button", { name: "Reason", exact: true })).toBeVisible();
 });

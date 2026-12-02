@@ -1,5 +1,5 @@
 import { useListNavigation } from "@/hooks/useListNavigation";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { createConnectQueryKey, useQuery } from "@connectrpc/connect-query";
 import { keepPreviousData, useQueryClient } from "@tanstack/react-query";
 import type { MessageInitShape } from "@bufbuild/protobuf";
@@ -65,17 +65,8 @@ const SHOW_TOKENS: Record<Exclude<Show, "all">, Token> = {
 };
 
 export function EventsView() {
-	const { orgId, workspaceId, resources, resourcesLoading, range, tokens, text, setQuery } = useObs();
+	const { orgId, workspaceId, resources, resourcesLoading, range, tokens, setQuery } = useObs();
 	const [params, setParams] = useQueryStates(EVENTS_PARAMS, { history: "replace" });
-	// The Events view filters by value only; a bookmarked URL's free text or negated term is dropped.
-	const staleQuery = text !== "" || tokens.some((t) => t.neg);
-	useEffect(() => {
-		if (staleQuery)
-			setQuery(
-				tokens.filter((t) => !t.neg),
-				"",
-			);
-	}, [staleQuery, tokens, setQuery]);
 	const live = params.live === null;
 	const [openedAt] = useState(Date.now);
 	const { active: environment } = useEnvironments();
@@ -218,7 +209,8 @@ export function EventsView() {
 			</>
 		);
 	}
-	if (!loading && allCount === 0 && chips.length === 0) {
+	const noEvents = allCount === 0 && chips.length === 0;
+	if (!loading && noEvents) {
 		const hasResources = resources.length > 0;
 		return (
 			<>

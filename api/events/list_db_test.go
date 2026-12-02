@@ -143,6 +143,7 @@ const (
 	rareType   = "rare"
 	absentName = "absent"
 	webName    = "web"
+	rareName   = "rare-resource"
 )
 
 func TestFilterScanBounds(t *testing.T) {
@@ -164,40 +165,61 @@ func TestFilterScanBounds(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	resource, err := queries.CreateResource(t.Context(), genDb.CreateResourceParams{
-		CreatedBy: user.ID, WorkspaceID: workspace, Slug: webName, Name: webName, Type: genDb.ResourceTypeService,
-	})
-	if err != nil {
-		t.Fatal(err)
+	resources := map[string]uuid.UUID{}
+	for _, name := range []string{webName, rareName} {
+		resources[name], err = queries.CreateResource(t.Context(), genDb.CreateResourceParams{
+			CreatedBy: user.ID, WorkspaceID: workspace, Slug: name, Name: name, Type: genDb.ResourceTypeService,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
 	}
+	// 50,000 common events, and the oldest event of the scope with a rare value for every key.
 	if _, err = pool.Exec(t.Context(), `
-INSERT INTO events (type, org_id, workspace_id, resource_id, producer_type, reason, data, occurred_at)
-SELECT 'build.created', $1, $2, $3, 'api', 'restarting', '{"region": "us-ca-1"}',
+INSERT INTO events (type, org_id, workspace_id, resource_id, producer_type, reason, data, request_id, occurred_at)
+SELECT CASE WHEN g = 1 THEN 'deployment.failed' ELSE 'build.created' END, $1, $2,
+       CASE WHEN g = 1 THEN $4::uuid ELSE $3::uuid END,
+       CASE WHEN g = 1 THEN 'builder' ELSE 'api' END::producer_type,
+       CASE WHEN g = 1 THEN 'rare_reason' ELSE 'restarting' END,
+       jsonb_build_object('region', CASE WHEN g = 1 THEN 'rare-region' ELSE 'us-ca-1' END),
+       CASE WHEN g = 1 THEN 'rare-request' END,
        '2026-01-01'::timestamptz + (50001 - g) * interval '1 second'
-FROM generate_series(1, 50000) g`, org.ID, workspace, resource); err != nil {
+FROM generate_series(1, 50000) g`, org.ID, workspace, resources[webName], resources[rareName]); err != nil {
 		t.Fatal(err)
 	}
 	if _, err = pool.Exec(t.Context(), "ANALYZE events"); err != nil {
 		t.Fatal(err)
 	}
 	pools := map[string]*pgxpool.Pool{"custom": pool, "generic": genericPlanPool(t, pool)}
+	// Only a type or a request ID has an index that finds a rare value without reading the scope's newer
+	// events, so the other rare and unmatched cases check the rows alone.
 	for _, tc := range []struct {
-		name   string
-		filter Filter
-		want   int
+		name    string
+		filter  Filter
+		want    int
+		bounded bool
 	}{
-		{"type", Filter{Types: []string{"build.created"}}, 26},
-		{"severity", Filter{Severities: []string{"normal"}}, 26},
-		{"region", Filter{Regions: []string{"us-ca-1"}}, 26},
-		{"reason", Filter{Reasons: []string{"restarting"}}, 26},
-		{"producer", Filter{Producers: []string{"api"}}, 26},
-		{"resource name", Filter{Resources: []string{webName}}, 26},
-		{"resource slug", Filter{Resources: []string{webName, absentName}}, 26},
-		{"every key", Filter{
+		{"common type", Filter{Types: []string{"build.created"}}, 26, true},
+		{"common severity", Filter{Severities: []string{"normal"}}, 26, true},
+		{"common region", Filter{Regions: []string{"us-ca-1"}}, 26, true},
+		{"common reason", Filter{Reasons: []string{"restarting"}}, 26, true},
+		{"common producer", Filter{Producers: []string{"api"}}, 26, true},
+		{"common resource name", Filter{Resources: []string{webName}}, 26, true},
+		{"common resource slug", Filter{Resources: []string{webName, absentName}}, 26, true},
+		{"common every key", Filter{
 			Types: []string{"build.created"}, Severities: []string{"normal"}, Regions: []string{"us-ca-1"},
 			Reasons: []string{"restarting"}, Producers: []string{"api"}, Resources: []string{webName},
-		}, 26},
-		{"unmatched resource", Filter{Resources: []string{absentName}}, 0},
+		}, 26, true},
+		{"rare type", Filter{Types: []string{"deployment.failed"}}, 1, true},
+		{"rare request", Filter{RequestID: "rare-request"}, 1, true},
+		{"rare resource", Filter{Resources: []string{rareName}}, 1, false},
+		{"rare severity", Filter{Severities: []string{"error"}}, 1, false},
+		{"rare region", Filter{Regions: []string{"rare-region"}}, 1, false},
+		{"rare reason", Filter{Reasons: []string{"rare_reason"}}, 1, false},
+		{"rare producer", Filter{Producers: []string{"builder"}}, 1, false},
+		{"unmatched request", Filter{RequestID: absentName}, 0, true},
+		{"unmatched resource", Filter{Resources: []string{absentName}}, 0, false},
+		{"unmatched region", Filter{Regions: []string{absentName}}, 0, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			recorder := &recordingDB{DBTX: pool}
@@ -205,7 +227,7 @@ FROM generate_series(1, 50000) g`, org.ID, workspace, resource); err != nil {
 			if err != nil || len(got) != tc.want {
 				t.Fatalf("List = %d events (%v), want %d", len(got), err, tc.want)
 			}
-			if tc.want > 0 {
+			if tc.bounded {
 				checkScanBound(t, pools, recorder, tc.want)
 			}
 		})

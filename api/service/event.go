@@ -123,7 +123,7 @@ func (s *EventServer) ListEvents(
 	if pageSize == 0 {
 		pageSize = defaultEventPage
 	}
-	query, err := s.eventQuery(ctx, req, scope)
+	query, err := eventQuery(req, scope)
 	if err != nil {
 		return nil, err
 	}
@@ -407,7 +407,7 @@ func (s *EventServer) StreamEvents(
 	if err != nil {
 		return err
 	}
-	query, err := s.eventQuery(ctx, scoped, scope)
+	query, err := eventQuery(scoped, scope)
 	if err != nil {
 		return err
 	}
@@ -515,11 +515,7 @@ func validateEventRange(req *eventv1.ListEventsRequest) error {
 	return nil
 }
 
-func (s *EventServer) eventQuery(
-	ctx context.Context,
-	req *eventv1.ListEventsRequest,
-	scope eventScope,
-) (events.Query, error) {
+func eventQuery(req *eventv1.ListEventsRequest, scope eventScope) (events.Query, error) {
 	query := events.Query{
 		OrgID: scope.orgID, InstallationOnly: req.GetInstallationOnly(), Types: req.GetTypes(),
 		Filter: eventFilter(req.GetFilter()),
@@ -556,11 +552,6 @@ func (s *EventServer) eventQuery(
 			return events.Query{}, err
 		}
 		query.DeploymentID = &id
-		build, buildErr := s.queries.GetDeploymentBuildID(ctx, id)
-		if buildErr != nil && !errors.Is(buildErr, pgx.ErrNoRows) {
-			return events.Query{}, fmt.Errorf("read the build of deployment %s: %w", id, buildErr)
-		}
-		query.BuildID = build
 	}
 	if req.GetStartTime() != nil {
 		query.Start = new(req.GetStartTime().AsTime())
@@ -574,6 +565,6 @@ func (s *EventServer) eventQuery(
 func eventFilter(f *eventv1.EventFilter) events.Filter {
 	return events.Filter{
 		Types: f.GetTypes(), Severities: f.GetSeverities(), Regions: f.GetRegions(), Reasons: f.GetReasons(),
-		Producers: f.GetProducers(), Resources: f.GetResources(),
+		Producers: f.GetProducers(), Resources: f.GetResources(), RequestID: f.GetRequestId(),
 	}
 }

@@ -62,8 +62,9 @@ message Event {
   loco.audit.v1.PrincipalSnapshot initiator = 28;
 }
 
-// EventFilter keeps the events whose value for each key set is one of that key's values; a key with no
-// values keeps every event. The keys are the ones EventFacet counts.
+// EventFilter narrows the events a request's scope selects, and facets ignore it. It keeps the events whose
+// value for each key set is one of that key's values; a key with no values keeps every event. The keys are the
+// ones EventFacet counts, and request_id.
 message EventFilter {
   repeated string types = 1 [(buf.validate.field).repeated.max_items = 100];
   // error, warning or normal.
@@ -75,6 +76,8 @@ message EventFilter {
   // Resource names or slugs. In a view of a whole organization, a name matches the resources of that name in
   // every workspace.
   repeated string resources = 6 [(buf.validate.field).repeated.max_items = 100];
+  // The ID of the request that caused the event; empty keeps every event.
+  string request_id = 7 [(buf.validate.field).string.max_len = 128];
 }
 
 message ListEventsRequest {
@@ -110,7 +113,8 @@ message ListEventsRequest {
   EventFilter filter = 13;
   // Sets total_count in the response.
   bool include_total_count = 14;
-  // Only events of these types; empty matches every type. Facets count within these types.
+  // Only events of these types; empty matches every type. Part of the scope: facets count within these types,
+  // unlike filter.types, which they ignore.
   repeated string types = 15 [(buf.validate.field).repeated.max_items = 100];
   // Sets facets in the response.
   bool include_facets = 16;

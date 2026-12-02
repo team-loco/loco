@@ -122,7 +122,10 @@ function useObsParams(view: ObservabilityView, orgId: string | null, workspaceId
 	if (view === "traces") signal = "traceDays";
 	const queryMaxMs = useTelemetryRetention(signal, orgId, workspaceId);
 	const retentionMs = useEventsRetention() ?? EVENTS_MAX_MS;
-	const { tokens, text } = toQuery(params);
+	const parsed = toQuery(params);
+	// The Events view filters by value only; a bookmarked URL's free text and negated terms do not apply.
+	const tokens = view === "events" ? parsed.tokens.filter((t) => !t.neg) : parsed.tokens;
+	const text = view === "events" ? "" : parsed.text;
 	const followsDeployment = view === "events" && liveTokens("events", tokens, "deployment").length > 0;
 	let maxMs = queryMaxMs;
 	if (view === "events") maxMs = followsDeployment ? retentionMs : EVENTS_MAX_MS;

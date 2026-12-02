@@ -802,9 +802,11 @@ func (s *fakeEventService) ListEvents(
 	for ; seq > 0 && len(events) < size; seq-- {
 		event := &eventv1.Event{
 			Seq: seq, Type: fmt.Sprintf("event-%d", seq), Message: s.api.platform.message,
-			Producer: &eventv1.Producer{Type: "agent"},
+			Producer: &eventv1.Producer{Type: "agent"}, RequestId: fmt.Sprintf("request-%d", seq),
 		}
-		if types := req.GetFilter().GetTypes(); len(types) == 0 || slices.Contains(types, event.GetType()) {
+		filter := req.GetFilter()
+		if (len(filter.GetTypes()) == 0 || slices.Contains(filter.GetTypes(), event.GetType())) &&
+			(filter.GetRequestId() == "" || filter.GetRequestId() == event.GetRequestId()) {
 			events = append(events, event)
 		}
 	}

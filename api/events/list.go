@@ -39,6 +39,8 @@ type Query struct {
 // every event. Resources are resource names.
 type Filter struct {
 	Types, Severities, Regions, Reasons, Producers, Resources []string
+	// RequestID keeps the events of one request; empty keeps every event.
+	RequestID string
 }
 
 // Entry is a stored event with the dashboard's labels for it.
@@ -106,7 +108,6 @@ func (q Query) params() genDb.ListEventsParams {
 		ResourcesOnly: q.ResourcesOnly,
 		EnvironmentID: q.EnvironmentID,
 		DeploymentID:  q.DeploymentID,
-		BuildID:       q.BuildID,
 		StartTime:     q.Start,
 		EndTime:       q.End,
 		AfterPosition: q.AfterPosition,
@@ -117,6 +118,9 @@ func (q Query) params() genDb.ListEventsParams {
 		Producers:     q.Filter.Producers,
 		Resources:     q.Filter.Resources,
 		RowLimit:      q.Limit,
+	}
+	if q.Filter.RequestID != "" {
+		p.RequestID = &q.Filter.RequestID
 	}
 	if q.OrgID != uuid.Nil {
 		p.OrgID = &q.OrgID
@@ -144,7 +148,7 @@ func Facets(ctx context.Context, db genDb.DBTX, q Query) ([]Facet, error) {
 	rows, err := genDb.New(db).CountEventFacets(ctx, genDb.CountEventFacetsParams{
 		OrgID: p.OrgID, InstallationOnly: p.InstallationOnly, Types: p.Types, WorkspaceID: p.WorkspaceID,
 		ResourceID: p.ResourceID, ResourceIds: p.ResourceIds, ResourcesOnly: p.ResourcesOnly,
-		EnvironmentID: p.EnvironmentID, DeploymentID: p.DeploymentID, BuildID: p.BuildID, StartTime: p.StartTime,
+		EnvironmentID: p.EnvironmentID, DeploymentID: p.DeploymentID, StartTime: p.StartTime,
 		EndTime: p.EndTime, AfterPosition: p.AfterPosition, BeforeSeq: p.BeforeSeq, RowLimit: p.RowLimit,
 	})
 	if err != nil {

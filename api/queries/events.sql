@@ -53,10 +53,6 @@ SET position = COALESCE((
 WHERE singleton
 RETURNING position;
 
--- name: GetDeploymentBuildID :one
--- The build a deployment deploys, NULL when it has none.
-SELECT d.build_id FROM deployments d WHERE d.id = $1;
-
 -- name: ListEvents :many
 -- The events events_matching selects, newest first.
 SELECT e.*, event_title(e.type, e.data) AS title, event_severity(e.type, e.data) AS severity,
@@ -65,10 +61,11 @@ FROM events_matching(
     sqlc.narg('org_id')::uuid, sqlc.arg('installation_only')::bool, sqlc.arg('types')::text[],
     sqlc.narg('workspace_id')::uuid, sqlc.narg('resource_id')::uuid, sqlc.narg('resource_ids')::uuid[],
     sqlc.arg('resources_only')::bool, sqlc.narg('environment_id')::uuid, sqlc.narg('deployment_id')::uuid,
-    sqlc.narg('build_id')::uuid, sqlc.narg('start_time')::timestamptz, sqlc.narg('end_time')::timestamptz,
+    sqlc.narg('start_time')::timestamptz, sqlc.narg('end_time')::timestamptz,
     sqlc.narg('after_position')::bigint, sqlc.narg('before_seq')::bigint, sqlc.arg('filter_types')::text[],
     sqlc.arg('severities')::text[], sqlc.arg('regions')::text[], sqlc.arg('reasons')::text[],
-    sqlc.arg('producers')::text[], sqlc.arg('resources')::text[]) e
+    sqlc.arg('producers')::text[], sqlc.arg('resources')::text[],
+    sqlc.narg('request_id')::text) e
 LEFT JOIN organizations o ON o.id = e.org_id
 LEFT JOIN builds sb ON e.subject_type = 'build' AND sb.id = e.subject_id
 LEFT JOIN deployments sd ON e.subject_type = 'deployment' AND sd.id = e.subject_id
@@ -84,10 +81,11 @@ FROM events_matching(
     sqlc.narg('org_id')::uuid, sqlc.arg('installation_only')::bool, sqlc.arg('types')::text[],
     sqlc.narg('workspace_id')::uuid, sqlc.narg('resource_id')::uuid, sqlc.narg('resource_ids')::uuid[],
     sqlc.arg('resources_only')::bool, sqlc.narg('environment_id')::uuid, sqlc.narg('deployment_id')::uuid,
-    sqlc.narg('build_id')::uuid, sqlc.narg('start_time')::timestamptz, sqlc.narg('end_time')::timestamptz,
+    sqlc.narg('start_time')::timestamptz, sqlc.narg('end_time')::timestamptz,
     sqlc.narg('after_position')::bigint, sqlc.narg('before_seq')::bigint, sqlc.arg('filter_types')::text[],
     sqlc.arg('severities')::text[], sqlc.arg('regions')::text[], sqlc.arg('reasons')::text[],
-    sqlc.arg('producers')::text[], sqlc.arg('resources')::text[]) e
+    sqlc.arg('producers')::text[], sqlc.arg('resources')::text[],
+    sqlc.narg('request_id')::text) e
 LEFT JOIN organizations o ON o.id = e.org_id
 LEFT JOIN builds sb ON e.subject_type = 'build' AND sb.id = e.subject_id
 LEFT JOIN deployments sd ON e.subject_type = 'deployment' AND sd.id = e.subject_id
@@ -102,10 +100,11 @@ SELECT count(*) FROM (
     sqlc.narg('org_id')::uuid, sqlc.arg('installation_only')::bool, sqlc.arg('types')::text[],
     sqlc.narg('workspace_id')::uuid, sqlc.narg('resource_id')::uuid, sqlc.narg('resource_ids')::uuid[],
     sqlc.arg('resources_only')::bool, sqlc.narg('environment_id')::uuid, sqlc.narg('deployment_id')::uuid,
-    sqlc.narg('build_id')::uuid, sqlc.narg('start_time')::timestamptz, sqlc.narg('end_time')::timestamptz,
+    sqlc.narg('start_time')::timestamptz, sqlc.narg('end_time')::timestamptz,
     sqlc.narg('after_position')::bigint, sqlc.narg('before_seq')::bigint, sqlc.arg('filter_types')::text[],
     sqlc.arg('severities')::text[], sqlc.arg('regions')::text[], sqlc.arg('reasons')::text[],
-    sqlc.arg('producers')::text[], sqlc.arg('resources')::text[]) e
+    sqlc.arg('producers')::text[], sqlc.arg('resources')::text[],
+    sqlc.narg('request_id')::text) e
     LIMIT sqlc.arg('row_limit')
 ) capped;
 
@@ -118,8 +117,8 @@ FROM (
     sqlc.narg('org_id')::uuid, sqlc.arg('installation_only')::bool, sqlc.arg('types')::text[],
     sqlc.narg('workspace_id')::uuid, sqlc.narg('resource_id')::uuid, sqlc.narg('resource_ids')::uuid[],
     sqlc.arg('resources_only')::bool, sqlc.narg('environment_id')::uuid, sqlc.narg('deployment_id')::uuid,
-    sqlc.narg('build_id')::uuid, sqlc.narg('start_time')::timestamptz, sqlc.narg('end_time')::timestamptz,
-    sqlc.narg('after_position')::bigint, sqlc.narg('before_seq')::bigint, '{}', '{}', '{}', '{}', '{}', '{}') e
+    sqlc.narg('start_time')::timestamptz, sqlc.narg('end_time')::timestamptz,
+    sqlc.narg('after_position')::bigint, sqlc.narg('before_seq')::bigint, '{}', '{}', '{}', '{}', '{}', '{}', NULL) e
     LEFT JOIN resources rn ON rn.id = e.resource_id
     ORDER BY e.seq DESC
     LIMIT sqlc.arg('row_limit')

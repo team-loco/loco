@@ -20,11 +20,11 @@ FROM (
     $1::uuid, $2::bool, $3::text[],
     $4::uuid, $5::uuid, $6::uuid[],
     $7::bool, $8::uuid, $9::uuid,
-    $10::uuid, $11::timestamptz, $12::timestamptz,
-    $13::bigint, $14::bigint, '{}', '{}', '{}', '{}', '{}', '{}') e
+    $10::timestamptz, $11::timestamptz,
+    $12::bigint, $13::bigint, '{}', '{}', '{}', '{}', '{}', '{}', NULL) e
     LEFT JOIN resources rn ON rn.id = e.resource_id
     ORDER BY e.seq DESC
-    LIMIT $15
+    LIMIT $14
 ) e
 CROSS JOIN LATERAL (VALUES
     ('type'::text, e.type), ('severity', event_severity(e.type, e.data)), ('region', event_region(e.data)),
@@ -45,7 +45,6 @@ type CountEventFacetsParams struct {
 	ResourcesOnly    bool        `json:"resourcesOnly"`
 	EnvironmentID    *uuid.UUID  `json:"environmentId"`
 	DeploymentID     *uuid.UUID  `json:"deploymentId"`
-	BuildID          *uuid.UUID  `json:"buildId"`
 	StartTime        *time.Time  `json:"startTime"`
 	EndTime          *time.Time  `json:"endTime"`
 	AfterPosition    *int64      `json:"afterPosition"`
@@ -71,7 +70,6 @@ func (q *Queries) CountEventFacets(ctx context.Context, arg CountEventFacetsPara
 		arg.ResourcesOnly,
 		arg.EnvironmentID,
 		arg.DeploymentID,
-		arg.BuildID,
 		arg.StartTime,
 		arg.EndTime,
 		arg.AfterPosition,
@@ -102,10 +100,11 @@ SELECT count(*) FROM (
     $1::uuid, $2::bool, $3::text[],
     $4::uuid, $5::uuid, $6::uuid[],
     $7::bool, $8::uuid, $9::uuid,
-    $10::uuid, $11::timestamptz, $12::timestamptz,
-    $13::bigint, $14::bigint, $15::text[],
-    $16::text[], $17::text[], $18::text[],
-    $19::text[], $20::text[]) e
+    $10::timestamptz, $11::timestamptz,
+    $12::bigint, $13::bigint, $14::text[],
+    $15::text[], $16::text[], $17::text[],
+    $18::text[], $19::text[],
+    $20::text) e
     LIMIT $21
 ) capped
 `
@@ -120,7 +119,6 @@ type CountEventsParams struct {
 	ResourcesOnly    bool        `json:"resourcesOnly"`
 	EnvironmentID    *uuid.UUID  `json:"environmentId"`
 	DeploymentID     *uuid.UUID  `json:"deploymentId"`
-	BuildID          *uuid.UUID  `json:"buildId"`
 	StartTime        *time.Time  `json:"startTime"`
 	EndTime          *time.Time  `json:"endTime"`
 	AfterPosition    *int64      `json:"afterPosition"`
@@ -131,6 +129,7 @@ type CountEventsParams struct {
 	Reasons          []string    `json:"reasons"`
 	Producers        []string    `json:"producers"`
 	Resources        []string    `json:"resources"`
+	RequestID        *string     `json:"requestId"`
 	RowLimit         int32       `json:"rowLimit"`
 }
 
@@ -146,7 +145,6 @@ func (q *Queries) CountEvents(ctx context.Context, arg CountEventsParams) (int64
 		arg.ResourcesOnly,
 		arg.EnvironmentID,
 		arg.DeploymentID,
-		arg.BuildID,
 		arg.StartTime,
 		arg.EndTime,
 		arg.AfterPosition,
@@ -157,6 +155,7 @@ func (q *Queries) CountEvents(ctx context.Context, arg CountEventsParams) (int64
 		arg.Reasons,
 		arg.Producers,
 		arg.Resources,
+		arg.RequestID,
 		arg.RowLimit,
 	)
 	var count int64
@@ -184,18 +183,6 @@ func (q *Queries) DeleteEventsBefore(ctx context.Context, arg DeleteEventsBefore
 		return 0, err
 	}
 	return result.RowsAffected(), nil
-}
-
-const getDeploymentBuildID = `-- name: GetDeploymentBuildID :one
-SELECT d.build_id FROM deployments d WHERE d.id = $1
-`
-
-// The build a deployment deploys, NULL when it has none.
-func (q *Queries) GetDeploymentBuildID(ctx context.Context, id uuid.UUID) (*uuid.UUID, error) {
-	row := q.db.QueryRow(ctx, getDeploymentBuildID, id)
-	var build_id *uuid.UUID
-	err := row.Scan(&build_id)
-	return build_id, err
 }
 
 const getEventStreamPosition = `-- name: GetEventStreamPosition :one
@@ -273,10 +260,11 @@ FROM events_matching(
     $1::uuid, $2::bool, $3::text[],
     $4::uuid, $5::uuid, $6::uuid[],
     $7::bool, $8::uuid, $9::uuid,
-    $10::uuid, $11::timestamptz, $12::timestamptz,
-    $13::bigint, $14::bigint, $15::text[],
-    $16::text[], $17::text[], $18::text[],
-    $19::text[], $20::text[]) e
+    $10::timestamptz, $11::timestamptz,
+    $12::bigint, $13::bigint, $14::text[],
+    $15::text[], $16::text[], $17::text[],
+    $18::text[], $19::text[],
+    $20::text) e
 LEFT JOIN organizations o ON o.id = e.org_id
 LEFT JOIN builds sb ON e.subject_type = 'build' AND sb.id = e.subject_id
 LEFT JOIN deployments sd ON e.subject_type = 'deployment' AND sd.id = e.subject_id
@@ -295,7 +283,6 @@ type ListEventsParams struct {
 	ResourcesOnly    bool        `json:"resourcesOnly"`
 	EnvironmentID    *uuid.UUID  `json:"environmentId"`
 	DeploymentID     *uuid.UUID  `json:"deploymentId"`
-	BuildID          *uuid.UUID  `json:"buildId"`
 	StartTime        *time.Time  `json:"startTime"`
 	EndTime          *time.Time  `json:"endTime"`
 	AfterPosition    *int64      `json:"afterPosition"`
@@ -306,6 +293,7 @@ type ListEventsParams struct {
 	Reasons          []string    `json:"reasons"`
 	Producers        []string    `json:"producers"`
 	Resources        []string    `json:"resources"`
+	RequestID        *string     `json:"requestId"`
 	RowLimit         int32       `json:"rowLimit"`
 }
 
@@ -349,7 +337,6 @@ func (q *Queries) ListEvents(ctx context.Context, arg ListEventsParams) ([]ListE
 		arg.ResourcesOnly,
 		arg.EnvironmentID,
 		arg.DeploymentID,
-		arg.BuildID,
 		arg.StartTime,
 		arg.EndTime,
 		arg.AfterPosition,
@@ -360,6 +347,7 @@ func (q *Queries) ListEvents(ctx context.Context, arg ListEventsParams) ([]ListE
 		arg.Reasons,
 		arg.Producers,
 		arg.Resources,
+		arg.RequestID,
 		arg.RowLimit,
 	)
 	if err != nil {
@@ -465,10 +453,11 @@ FROM events_matching(
     $1::uuid, $2::bool, $3::text[],
     $4::uuid, $5::uuid, $6::uuid[],
     $7::bool, $8::uuid, $9::uuid,
-    $10::uuid, $11::timestamptz, $12::timestamptz,
-    $13::bigint, $14::bigint, $15::text[],
-    $16::text[], $17::text[], $18::text[],
-    $19::text[], $20::text[]) e
+    $10::timestamptz, $11::timestamptz,
+    $12::bigint, $13::bigint, $14::text[],
+    $15::text[], $16::text[], $17::text[],
+    $18::text[], $19::text[],
+    $20::text) e
 LEFT JOIN organizations o ON o.id = e.org_id
 LEFT JOIN builds sb ON e.subject_type = 'build' AND sb.id = e.subject_id
 LEFT JOIN deployments sd ON e.subject_type = 'deployment' AND sd.id = e.subject_id
@@ -487,7 +476,6 @@ type StreamEventsParams struct {
 	ResourcesOnly    bool        `json:"resourcesOnly"`
 	EnvironmentID    *uuid.UUID  `json:"environmentId"`
 	DeploymentID     *uuid.UUID  `json:"deploymentId"`
-	BuildID          *uuid.UUID  `json:"buildId"`
 	StartTime        *time.Time  `json:"startTime"`
 	EndTime          *time.Time  `json:"endTime"`
 	AfterPosition    *int64      `json:"afterPosition"`
@@ -498,6 +486,7 @@ type StreamEventsParams struct {
 	Reasons          []string    `json:"reasons"`
 	Producers        []string    `json:"producers"`
 	Resources        []string    `json:"resources"`
+	RequestID        *string     `json:"requestId"`
 	RowLimit         int32       `json:"rowLimit"`
 }
 
@@ -541,7 +530,6 @@ func (q *Queries) StreamEvents(ctx context.Context, arg StreamEventsParams) ([]S
 		arg.ResourcesOnly,
 		arg.EnvironmentID,
 		arg.DeploymentID,
-		arg.BuildID,
 		arg.StartTime,
 		arg.EndTime,
 		arg.AfterPosition,
@@ -552,6 +540,7 @@ func (q *Queries) StreamEvents(ctx context.Context, arg StreamEventsParams) ([]S
 		arg.Reasons,
 		arg.Producers,
 		arg.Resources,
+		arg.RequestID,
 		arg.RowLimit,
 	)
 	if err != nil {
