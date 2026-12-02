@@ -73,3 +73,15 @@ test("suggestions lazily load resource counts, explain exclusions, select with k
 	await userEvent.keyboard("{Escape}");
 	await expect.element(search()).toHaveAttribute("aria-expanded", "false");
 });
+
+for (const view of ["logs", "traces"])
+	test(`slash focuses ${view} search and allows immediate typing`, async () => {
+		await renderControls(controlsApi(), `&view=${view}&live=0`);
+		await expect.element(search()).toBeVisible();
+		if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+		await userEvent.keyboard("/checkout");
+		await expect.element(search()).toHaveFocus();
+		await expect.element(search()).toHaveValue("checkout");
+		await userEvent.keyboard("/");
+		await expect.element(search()).toHaveValue("checkout/");
+	});

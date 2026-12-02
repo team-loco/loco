@@ -230,3 +230,45 @@ test("duplicate waits for one batched resource inventory and resolves its parent
 		true,
 	);
 });
+
+test("slash focuses page search and allows immediate typing", async () => {
+	await setup();
+	const search = page.getByRole("textbox", {
+		name: "Search tokens",
+		exact: true,
+	});
+	await expect.element(search).toBeVisible();
+	if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+	await userEvent.keyboard("/checkout");
+	await expect.element(search).toHaveFocus();
+	await expect.element(search).toHaveValue("checkout");
+	await userEvent.keyboard("/");
+	await expect.element(search).toHaveValue("checkout/");
+});
+
+test("slash preserves modified keys, dialog focus and text editing", async () => {
+	await setup();
+	const search = page.getByRole("textbox", {
+		name: "Search tokens",
+		exact: true,
+	});
+	await expect.element(search).toBeVisible();
+	if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+	for (const key of ["{Control>}/{/Control}", "{Meta>}/{/Meta}", "{Alt>}/{/Alt}"]) await userEvent.keyboard(key);
+	await expect.element(search).not.toHaveFocus();
+	// Some keyboard layouts produce / with Shift (for example Shift+7 in German).
+	document.body.dispatchEvent(
+		new KeyboardEvent("keydown", { key: "/", shiftKey: true, bubbles: true, cancelable: true }),
+	);
+	await expect.element(search).toHaveFocus();
+	await page.getByRole("button", { name: "New token", exact: true }).first().click();
+	await expect.element(drawer()).toBeVisible();
+	const name = drawer().getByLabelText("Name", { exact: true });
+	await name.fill("path");
+	await userEvent.keyboard("/");
+	await expect.element(name).toHaveValue("path/");
+	const close = drawer().getByRole("button", { name: "Close", exact: true });
+	close.element().focus();
+	await userEvent.keyboard("/");
+	await expect.element(close).toHaveFocus();
+});

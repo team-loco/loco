@@ -1,3 +1,4 @@
+import { useSearchShortcut } from "@/hooks/useSearchShortcut";
 import { useQueryClient } from "@tanstack/react-query";
 import { PlusIcon, SearchXIcon, XIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
@@ -81,6 +82,7 @@ function firstRun(owner: Owner): { title: string; body: ReactNode } {
 }
 
 export function Tokens() {
+	const searchRef = useSearchShortcut();
 	const [{ owner: ownerKey, [NEW_PARAM]: createLinked, q }, setParams] = useQueryStates(TOKENS_PARAMS, {
 		history: "replace",
 	});
@@ -245,6 +247,8 @@ export function Tokens() {
 				}
 				search={
 					<SearchInput
+						ref={searchRef}
+						aria-keyshortcuts="/"
 						value={q}
 						onChange={(e) => {
 							void setParams({ q: e.target.value });

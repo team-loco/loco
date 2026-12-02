@@ -1,3 +1,4 @@
+import { useSearchShortcut } from "@/hooks/useSearchShortcut";
 import { useTimePreferences } from "@/lib/useTimePreferences";
 import { createConnectQueryKey, useMutation, useQuery } from "@connectrpc/connect-query";
 import type { Webhook } from "@gen/loco/webhook/v1/webhook_pb";
@@ -58,6 +59,7 @@ export function WebhooksPage({
 	workspaceId: string;
 	workspaceName: string;
 }) {
+	const searchRef = useSearchShortcut();
 	const queryClient = useQueryClient();
 	const query = useQuery(listWebhooks, { workspaceId });
 	const limits = useOrgLimits(orgId);
@@ -168,6 +170,8 @@ export function WebhooksPage({
 				<Section
 					search={
 						<SearchInput
+							ref={searchRef}
+							aria-keyshortcuts="/"
 							aria-label="Search webhooks"
 							placeholder="Search by name, URL or event type"
 							value={search}
