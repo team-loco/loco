@@ -159,16 +159,20 @@ func TestFirstCreationAppliesThePlacementBeforeItsEnvSecret(t *testing.T) {
 	}
 }
 
-func TestASecretUpdateStagesValuesBeforeApplyingThePlacement(t *testing.T) {
-	a, log := newRecordingApplier(t, appliedApplication(2, true), stagedSecret(2, "v2"))
+func TestASecretUpdateStoresTheRequestedRevision(t *testing.T) {
+	a, _ := newRecordingApplier(t, appliedApplication(2, true), stagedSecret(2, "v2"))
 	if err := a.ApplyPlacement(context.Background(), secretPlacement(t, 4, "v4")); err != nil {
 		t.Fatalf("apply: %v", err)
 	}
-	if want := []string{updateSecret, writeApplication}; !slices.Equal(log.writes, want) {
-		t.Fatalf("writes = %v, want %v", log.writes, want)
-	}
 	if value, revision := a.stagedValue(t); value != "v4" || revision != "4" {
 		t.Fatalf("env Secret = %q at revision %s, want v4 at 4", value, revision)
+	}
+	app, err := a.live(t)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ref := app.Spec.Container().EnvSecretRef; ref == nil || ref.Revision != 4 {
+		t.Fatalf("requested reference = %+v", ref)
 	}
 }
 
@@ -274,12 +278,9 @@ func TestAPlacementWithoutSecretsClearsItsReference(t *testing.T) {
 func TestARetryRepairsTheStagedPlacementLabel(t *testing.T) {
 	orphan := stagedSecret(3, "v3")
 	orphan.Labels[locoControllerV1.KeyPlacementID] = "different-placement"
-	a, log := newRecordingApplier(t, appliedApplication(2, true), orphan)
+	a, _ := newRecordingApplier(t, appliedApplication(2, true), orphan)
 	if err := a.ApplyPlacement(context.Background(), secretPlacement(t, 3, "v3")); err != nil {
 		t.Fatalf("apply: %v", err)
-	}
-	if want := []string{updateSecret, writeApplication}; !slices.Equal(log.writes, want) {
-		t.Fatalf("writes = %v, want %v", log.writes, want)
 	}
 	secret, err := a.envSecret(t)
 	if err != nil {

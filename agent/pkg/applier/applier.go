@@ -127,31 +127,17 @@ func (a *Applier) ApplyPlacement(ctx context.Context, placement Placement) error
 		if err != nil {
 			return err
 		}
+		if err := a.applyPlacement(ctx, name, live, placement, payload.AppSpec); err != nil {
+			return err
+		}
 		if placement.EnvSecret == nil {
-			if applyErr := a.applyPlacement(ctx, name, live, placement, payload.AppSpec); applyErr != nil {
-				return applyErr
-			}
 			return a.deleteEnvSecret(ctx, live.secret)
 		}
 		secretStaged := live.secret != nil && live.secretRevision == placement.Revision &&
 			live.secret.Labels[locoControllerV1.KeyPlacementID] == placement.ID
 		if secretStaged {
-			return a.applyPlacement(ctx, name, live, placement, payload.AppSpec)
+			return nil
 		}
-		if live.referencesSecret() {
-			if writeErr := a.writeEnvSecret(ctx, live, placement); writeErr != nil {
-				return writeErr
-			}
-			return a.applyPlacement(ctx, name, live, placement, payload.AppSpec)
-		}
-		if applyErr := a.applyPlacement(ctx, name, live, placement, payload.AppSpec); applyErr != nil {
-			return applyErr
-		}
-		applied, getErr := a.getPlacement(ctx, name, placement.EnvironmentID)
-		if getErr != nil {
-			return getErr
-		}
-		live.placement = applied
 		return a.writeEnvSecret(ctx, live, placement)
 	})
 }
@@ -177,14 +163,6 @@ type livePlacement struct {
 	placement      *locoControllerV1.Placement
 	secret         *corev1.Secret
 	secretRevision int64
-}
-
-func (l livePlacement) referencesSecret() bool {
-	if l.placement == nil {
-		return false
-	}
-	container := l.placement.Spec.Container()
-	return container != nil && container.EnvSecretRef != nil
 }
 
 func (a *Applier) readPlacement(ctx context.Context, name string, placement Placement) (livePlacement, error) {

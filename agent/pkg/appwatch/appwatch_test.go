@@ -479,3 +479,37 @@ func TestStartupFailureIsReportedAsStopped(t *testing.T) {
 		t.Fatalf("problem = %v", got.GetProblem())
 	}
 }
+
+func TestInventoryReplaysAnInterruptedStagingUpdate(t *testing.T) {
+	scheme, err := kube.NewScheme()
+	if err != nil {
+		t.Fatal(err)
+	}
+	interrupted := false
+	c := fake.NewClientBuilder().WithScheme(scheme).WithInterceptorFuncs(interceptor.Funcs{
+		Update: func(ctx context.Context, c client.WithWatch, obj client.Object, opts ...client.UpdateOption) error {
+			if _, secret := obj.(*corev1.Secret); secret && !interrupted {
+				interrupted = true
+				return errAgentCrashed
+			}
+			return c.Update(ctx, obj, opts...)
+		},
+	}).Build()
+	writer := applier.NewWithClient(c, testAgentNamespace, testNamespace, nil)
+	watcher := newWatcher(c, testAgentNamespace)
+	if err := writer.ApplyPlacement(t.Context(), envSecretPlacement(t, 1)); err != nil {
+		t.Fatal(err)
+	}
+	if err := writer.ApplyPlacement(t.Context(), envSecretPlacement(t, 2)); !errors.Is(err, errAgentCrashed) {
+		t.Fatalf("interrupted update = %v", err)
+	}
+	if entry := singleEntry(t, watcher); entry.GetRevision() != 2 || !entry.GetEnvSecretPending() {
+		t.Fatalf("interrupted inventory = %+v", entry)
+	}
+	if err := writer.ApplyPlacement(t.Context(), envSecretPlacement(t, 2)); err != nil {
+		t.Fatal(err)
+	}
+	if entry := singleEntry(t, watcher); entry.GetRevision() != 2 || entry.GetEnvSecretPending() {
+		t.Fatalf("replayed inventory = %+v", entry)
+	}
+}
