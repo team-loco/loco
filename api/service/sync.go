@@ -669,6 +669,9 @@ func (ss *syncSession) recordPlacementInventory(
 		"to_send", len(toSend),
 	)
 	for _, row := range rows {
+		if row.DesiredDeleted && row.ApplyFailed {
+			continue
+		}
 		delete(observed, row.ID)
 	}
 	orphanIDs := make([]string, 0, len(observed))
@@ -791,12 +794,7 @@ func (s *AgentServer) recordApplyError(
 		if _, resourceErr := qtx.LockPlacementResource(
 			ctx,
 			genDb.LockPlacementResourceParams{ID: placementID, ClusterID: clusterID},
-		); errors.Is(
-			resourceErr,
-			pgx.ErrNoRows,
-		) {
-			return nil
-		} else if resourceErr != nil {
+		); resourceErr != nil && !errors.Is(resourceErr, pgx.ErrNoRows) {
 			return fmt.Errorf("lock apply resource: %w", resourceErr)
 		}
 

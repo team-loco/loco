@@ -62,7 +62,7 @@ ORDER BY retry_after
 LIMIT 1;
 
 -- name: ListClusterPlacementRevisions :many
-SELECT id, desired_revision, desired_deleted, applied_revision,
+SELECT id, desired_revision, desired_deleted, applied_revision, apply_failed,
        (apply_failed OR COALESCE(retry_after > NOW(), false))::boolean AS send_held,
        resource_suspended(placements.resource_id)::boolean AS suspended
 FROM placements

@@ -55,7 +55,7 @@ type environment struct {
 	environmentID string
 }
 
-// deleteOrphanApplications returns environments that still contain Applications.
+// deleteOrphanApplications deletes orphan Applications and returns environments that still hold Applications.
 func (a *Applier) deleteOrphanApplications(ctx context.Context, orphanIDs []string) (map[environment]bool, error) {
 	orphans := make(map[string]bool, len(orphanIDs))
 	for _, id := range orphanIDs {

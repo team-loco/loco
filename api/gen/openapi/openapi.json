@@ -10641,6 +10641,7 @@
               "format": "uuid"
             },
             "title": "orphan_placement_ids",
+            "maxItems": 1000,
             "description": "Placements reported by this cluster that have no row in the API."
           }
         },

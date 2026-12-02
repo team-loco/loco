@@ -11,6 +11,7 @@ import (
 	environmentv1 "github.com/team-loco/loco/gen/go/loco/environment/v1"
 	orgv1 "github.com/team-loco/loco/gen/go/loco/org/v1"
 	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
+	workspacev1 "github.com/team-loco/loco/gen/go/loco/workspace/v1"
 )
 
 const environmentClusterDeparture = "environment-cluster"
@@ -181,5 +182,74 @@ func TestInventoryProtectsHeldPlacementsFromOrphanPruning(t *testing.T) {
 		if got := (*sent)[prune].GetKeepWorkspaces().GetOrphanPlacementIds(); !slices.Equal(got, []string{orphan}) {
 			t.Fatalf("orphans with apply_failed=%v = %v, want %s", failed, got, orphan)
 		}
+	}
+}
+
+func TestPruningIncludesFailedDeletionAfterParentDeletion(t *testing.T) {
+	for _, parent := range []string{"environment-parent", "workspace-parent"} {
+		t.Run(parent, func(t *testing.T) {
+			f := newDeployFixture(t)
+			ctx := f.tenant.owner(t)
+			workspaceID := f.workspaceID(t)
+			if _, err := f.deploy(ctx, staticSpec); err != nil {
+				t.Fatal(err)
+			}
+			resources := NewResourceServer(
+				f.pool,
+				f.queries,
+				testServiceDefaults(),
+				testClusterSilentAfter,
+				limits.Defaults(),
+				nil,
+				nil,
+			)
+			if _, err := resources.DeleteResource(
+				ctx,
+				&resourcev1.DeleteResourceRequest{ResourceId: f.resourceID.String()},
+			); err != nil {
+				t.Fatal(err)
+			}
+			retired := f.placement(t, f.clusterID)
+			server := f.agentServer()
+			for range server.config.ApplyAttempts {
+				f.expireRetry(t)
+				server.recordApplied(ctx, f.clusterID, &agentv1.Applied{
+					PlacementId: retired.ID.String(), Revision: retired.DesiredRevision, Error: "cleanup failed",
+				})
+			}
+			if got := f.placement(t, f.clusterID); !got.ApplyFailed {
+				t.Fatal("Delete has not exhausted its attempts")
+			}
+			switch parent {
+			case "environment-parent":
+				_, err := NewEnvironmentServer(f.pool, f.queries, limits.Defaults()).DeleteEnvironment(
+					ctx, &environmentv1.DeleteEnvironmentRequest{EnvironmentId: f.envID.String()},
+				)
+				if err != nil {
+					t.Fatal(err)
+				}
+			case "workspace-parent":
+				_, err := NewWorkspaceServer(f.pool, f.queries, limits.Defaults(), nil).DeleteWorkspace(
+					ctx, &workspacev1.DeleteWorkspaceRequest{WorkspaceId: workspaceID.String()},
+				)
+				if err != nil {
+					t.Fatal(err)
+				}
+			}
+			session, sent := recordingSession(f)
+			if err := session.reconcileInventory(ctx, &agentv1.Inventory{Entries: []*agentv1.InventoryEntry{{
+				PlacementId: retired.ID.String(), Revision: retired.DesiredRevision - 1,
+			}}}); err != nil {
+				t.Fatal(err)
+			}
+			if len(*sent) != 1 {
+				t.Fatalf("messages = %v, want pruning without resending failed Delete", *sent)
+			}
+			prune := (*sent)[0].GetKeepWorkspaces()
+			if len(prune.GetEnvironments()) != 0 ||
+				!slices.Equal(prune.GetOrphanPlacementIds(), []string{retired.ID.String()}) {
+				t.Fatalf("prune = %v, want failed deletion pruned without retaining its namespace", prune)
+			}
+		})
 	}
 }

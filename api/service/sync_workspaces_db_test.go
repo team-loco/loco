@@ -4,6 +4,9 @@ import (
 	"slices"
 	"testing"
 
+	"buf.build/go/protovalidate"
+	"github.com/google/uuid"
+
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	genDb "github.com/team-loco/loco/api/gen/db"
@@ -222,4 +225,30 @@ WHERE environment_id = $1 AND cluster_id = $2`, staging, f.clusterID); err != ni
 		t.Fatal(err)
 	}
 	check(f.envID.String())
+}
+
+func TestKeptWorkspacesBoundsOrphanChunks(t *testing.T) {
+	t.Parallel()
+	f := newDeployFixture(t)
+	session, sent := recordingSession(f)
+	ids := make([]string, orphanPlacementChunkEntries+1)
+	for i := range ids {
+		ids[i] = uuid.NewString()
+	}
+	if err := session.sendKeptWorkspaces(t.Context(), ids); err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, msg := range *sent {
+		if err := protovalidate.Validate(msg); err != nil {
+			t.Fatal(err)
+		}
+		got = append(got, msg.GetKeepWorkspaces().GetOrphanPlacementIds()...)
+	}
+	if len(*sent) != 2 || !slices.Equal(got, ids) {
+		t.Fatalf("sent %d messages containing %d IDs, want two messages containing every orphan", len(*sent), len(got))
+	}
+	if err := protovalidate.Validate(&agentv1.KeepWorkspaces{OrphanPlacementIds: ids}); err == nil {
+		t.Fatal("oversized orphan list passed validation")
+	}
 }

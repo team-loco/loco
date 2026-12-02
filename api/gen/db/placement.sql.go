@@ -280,7 +280,7 @@ func (q *Queries) ListClusterPlacementResources(ctx context.Context, arg ListClu
 }
 
 const listClusterPlacementRevisions = `-- name: ListClusterPlacementRevisions :many
-SELECT id, desired_revision, desired_deleted, applied_revision,
+SELECT id, desired_revision, desired_deleted, applied_revision, apply_failed,
        (apply_failed OR COALESCE(retry_after > NOW(), false))::boolean AS send_held,
        resource_suspended(placements.resource_id)::boolean AS suspended
 FROM placements
@@ -292,6 +292,7 @@ type ListClusterPlacementRevisionsRow struct {
 	DesiredRevision int64     `json:"desiredRevision"`
 	DesiredDeleted  bool      `json:"desiredDeleted"`
 	AppliedRevision int64     `json:"appliedRevision"`
+	ApplyFailed     bool      `json:"applyFailed"`
 	SendHeld        bool      `json:"sendHeld"`
 	Suspended       bool      `json:"suspended"`
 }
@@ -310,6 +311,7 @@ func (q *Queries) ListClusterPlacementRevisions(ctx context.Context, clusterID u
 			&i.DesiredRevision,
 			&i.DesiredDeleted,
 			&i.AppliedRevision,
+			&i.ApplyFailed,
 			&i.SendHeld,
 			&i.Suspended,
 		); err != nil {

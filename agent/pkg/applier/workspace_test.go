@@ -20,7 +20,7 @@ const (
 	droppedWorkspace = "dropped-id"
 )
 
-func TestKeepWorkspacesDeletesTheApplicationsAndNamespacesOfOtherWorkspaces(t *testing.T) {
+func TestKeepWorkspacesDeletesOrphanApplicationsAndDroppedNamespaces(t *testing.T) {
 	ctx := t.Context()
 	kept := workspaceNamespace(keptEnvironment, keptWorkspace)
 	dropped := workspaceNamespace("dropped", droppedWorkspace)
@@ -61,7 +61,7 @@ func TestKeepWorkspacesDeletesTheApplicationsAndNamespacesOfOtherWorkspaces(t *t
 	}
 }
 
-func TestKeepWorkspacesDeletesANamespaceOnlyAfterItsApplications(t *testing.T) {
+func TestKeepWorkspacesDeletesANamespaceOnlyAfterItsOrphanApplications(t *testing.T) {
 	ctx := t.Context()
 	namespace := workspaceNamespace("dropped", droppedWorkspace)
 	placed := workspaceApplication("dropped", droppedWorkspace, droppedWorkspace, true)
@@ -145,7 +145,7 @@ func exists(t *testing.T, a *Applier, obj client.Object) bool {
 	return true
 }
 
-func TestKeepWorkspacesPrunesOneEnvironmentAfterItsFinalizers(t *testing.T) {
+func TestKeepWorkspacesPrunesOneEnvironmentAfterItsOrphanFinalizers(t *testing.T) {
 	ctx := t.Context()
 	kept := workspaceNamespace(keptEnvironment, keptWorkspace)
 	dropped := workspaceNamespace("dropped", keptWorkspace)
