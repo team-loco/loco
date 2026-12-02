@@ -43,10 +43,17 @@ func TestDeploymentHistoryKeepsDiagnosticsAfterItsPlacementIsReplaced(t *testing
 	}
 	f.finishRollouts(t)
 	after := f.getDeployment(t, first.GetDeploymentId()).GetPlacements()[0]
-	if after.GetLive() || after.GetStatus() != before.GetStatus() ||
-		!proto.Equal(after.GetProblem(), before.GetProblem()) || len(after.GetReplicas()) != 1 ||
-		!proto.Equal(after.GetReplicas()[0], replica) {
-		t.Fatalf("history changed after replacement: before=%v after=%v", before, after)
+	if after.GetLive() {
+		t.Fatal("replaced deployment is still live")
+	}
+	if after.GetStatus() != before.GetStatus() {
+		t.Fatalf("historical status = %s, want %s", after.GetStatus(), before.GetStatus())
+	}
+	if !proto.Equal(after.GetProblem(), before.GetProblem()) {
+		t.Fatalf("historical problem = %v, want %v", after.GetProblem(), before.GetProblem())
+	}
+	if len(after.GetReplicas()) != 1 || !proto.Equal(after.GetReplicas()[0], replica) {
+		t.Fatalf("historical replicas = %v, want %v", after.GetReplicas(), replica)
 	}
 	t.Logf("synthetic failed report -> replacement report -> GetDeployment history: %s", protojson.Format(after))
 }
