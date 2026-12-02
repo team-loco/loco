@@ -14,12 +14,10 @@ import (
 	workspacev1 "github.com/team-loco/loco/gen/go/loco/workspace/v1"
 )
 
-const environmentClusterDeparture = "environment-cluster"
-
 func TestApplicationDeletionEntryPointsRetainPlacementUntilReport(t *testing.T) {
 	for _, entry := range []string{
 		"delete-resource", "delete-workspace", "delete-environment", "delete-organization",
-		"workspace-cluster", environmentClusterDeparture,
+		"workspace-cluster", "environment-cluster",
 	} {
 		t.Run(entry, func(t *testing.T) {
 			f := newDeployFixture(t)
@@ -44,6 +42,12 @@ func TestApplicationDeletionEntryPointsRetainPlacementUntilReport(t *testing.T) 
 					ctx,
 					&resourcev1.DeleteResourceRequest{ResourceId: f.resourceID.String()},
 				); err != nil {
+					t.Fatal(err)
+				}
+			}
+			moveToOtherCluster := func() {
+				t.Helper()
+				if _, err := f.deployTo(ctx, f.otherCluster, staticSpec); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -76,21 +80,19 @@ func TestApplicationDeletionEntryPointsRetainPlacementUntilReport(t *testing.T) 
 				); err != nil {
 					t.Fatal(err)
 				}
-			case "workspace-cluster", environmentClusterDeparture:
-				if entry == environmentClusterDeparture {
-					staging := f.addStagingEnvironment(t)
-					if err := withTx(ctx, f.pool, func(qtx *genDb.Queries) error {
-						return placeApplication(ctx, qtx, genDb.UpsertPlacementParams{
-							ResourceID: f.resourceID, EnvironmentID: staging, ClusterID: f.clusterID,
-							Region: testRegion, DesiredSpec: []byte(`{"app_spec":{}}`), SecretEnv: map[string]string{},
-						})
-					}); err != nil {
-						t.Fatal(err)
-					}
-				}
-				if _, err := f.deployTo(ctx, f.otherCluster, staticSpec); err != nil {
+			case "workspace-cluster":
+				moveToOtherCluster()
+			case "environment-cluster":
+				staging := f.addStagingEnvironment(t)
+				if err := withTx(ctx, f.pool, func(qtx *genDb.Queries) error {
+					return placeApplication(ctx, qtx, genDb.UpsertPlacementParams{
+						ResourceID: f.resourceID, EnvironmentID: staging, ClusterID: f.clusterID,
+						Region: testRegion, DesiredSpec: []byte(`{"app_spec":{}}`), SecretEnv: map[string]string{},
+					})
+				}); err != nil {
 					t.Fatal(err)
 				}
+				moveToOtherCluster()
 			}
 			retired := f.placement(t, f.clusterID)
 			if !retired.DesiredDeleted || retired.DesiredSpec != nil ||
@@ -134,12 +136,6 @@ func TestApplicationDeletionEntryPointsRetainPlacementUntilReport(t *testing.T) 
 				count != 0 {
 				t.Fatalf("placements after cleanup report = %d, %v", count, err)
 			}
-			t.Logf(
-				"%s: desired deletion revision %d; Delete precedes prune; only unknown ID is orphaned; "+
-					"tombstone survives cleanup retry and is removed on success",
-				entry,
-				retired.DesiredRevision,
-			)
 		})
 	}
 }
