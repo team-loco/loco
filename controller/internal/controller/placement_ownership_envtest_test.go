@@ -84,9 +84,9 @@ var _ = Describe("Placement ownership", func() {
 		Expect(k8sClient.Create(ctx, source)).To(Succeed())
 		owner := *metav1.NewControllerRef(app, loco.GroupVersion.WithKind("Placement"))
 		owner.UID = "predecessor"
-		foreign := &corev1.Secret{Name: loco.PlacementEnvSecretName(&app.Spec, 0), Namespace: app.Namespace,
+		foreign := &corev1.Secret{Name: loco.PlacementEnvSecretName(&app.Spec, 1), Namespace: app.Namespace,
 			Labels: managedLabels(app), OwnerReferences: []metav1.OwnerReference{owner}, Data: source.Data}
-		foreign.Labels[loco.KeyPlacementRevision] = "0"
+		foreign.Labels[loco.KeyPlacementRevision] = "1"
 		Expect(k8sClient.Create(ctx, foreign)).To(Succeed())
 		r := &PlacementReconciler{Client: k8sClient, APIReader: k8sClient, LocoNamespace: testNamespace}
 		place := func(revision int64) corev1.PodTemplateSpec {
@@ -101,28 +101,28 @@ var _ = Describe("Placement ownership", func() {
 			Expect(err).NotTo(HaveOccurred())
 			return appDeployment(app).Spec.Template
 		}
-		previous := place(1)
+		previous := place(2)
 		Expect(
 			previous.Spec.Containers[0].EnvFrom[0].SecretRef.Name,
-		).To(Equal(loco.PlacementEnvSecretName(&app.Spec, 1)))
+		).To(Equal(loco.PlacementEnvSecretName(&app.Spec, 2)))
 		templateReplicaSet(app, "serving")
 		app.Spec.Container().Image = "registry.example.com/app:stuck"
-		Expect(place(2)).NotTo(Equal(previous))
+		Expect(place(3)).NotTo(Equal(previous))
 		app.Spec.Container().Image = testImage
-		Expect(place(3)).To(Equal(previous))
+		Expect(place(4)).To(Equal(previous))
 		Expect(r.pruneServiceEnvSecrets(ctx, app)).To(Succeed())
 		first := &corev1.Secret{}
 		key := client.ObjectKey{Namespace: app.Namespace, Name: previous.Spec.Containers[0].EnvFrom[0].SecretRef.Name}
 		Expect(k8sClient.Get(ctx, key, first)).To(Succeed())
 
 		app.Spec.Container().Image = "registry.example.com/app:stuck"
-		place(4)
+		place(5)
 		source.Data[testEnvSecretKey] = []byte("second")
 		app.Spec.Container().Image = testImage
-		changed := place(5)
+		changed := place(6)
 		Expect(changed).NotTo(Equal(previous))
 		name := changed.Spec.Containers[0].EnvFrom[0].SecretRef.Name
-		Expect(name).To(Equal(loco.PlacementEnvSecretName(&app.Spec, 5)))
+		Expect(name).To(Equal(loco.PlacementEnvSecretName(&app.Spec, 6)))
 		current := &corev1.Secret{}
 		Expect(k8sClient.Get(ctx, client.ObjectKey{Namespace: app.Namespace, Name: name}, current)).To(Succeed())
 		Expect(string(current.Data[testEnvSecretKey])).To(Equal("second"))
