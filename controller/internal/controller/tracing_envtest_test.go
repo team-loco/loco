@@ -1,6 +1,10 @@
 package controller
 
 import (
+	"bytes"
+	"encoding/json"
+	"log/slog"
+
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 	"go.opentelemetry.io/otel"
@@ -16,11 +20,17 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 
 	"github.com/team-loco/loco/controller/internal/tracing"
+	"github.com/team-loco/loco/internal/otelsetup"
 	locov1alpha1 "github.com/team-loco/loco/k8sapi/v1alpha1"
 )
 
 var _ = Describe("Placement reconcile tracing", func() {
 	It("records the reconcile, its steps and their API calls, failing only the step that failed", func() {
+		var output bytes.Buffer
+		previousLogger := slog.Default()
+		slog.SetDefault(slog.New(otelsetup.LogHandler(slog.NewJSONHandler(&output, nil), nil)))
+		DeferCleanup(func() { slog.SetDefault(previousLogger) })
+
 		recorder := tracetest.NewSpanRecorder()
 		previous := otel.GetTracerProvider()
 		otel.SetTracerProvider(sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(recorder)))
@@ -97,6 +107,13 @@ var _ = Describe("Placement reconcile tracing", func() {
 		Expect(children).To(HaveKey(finalizerSpan))
 		Expect(children).To(HaveKey(namespaceSpan))
 		Expect(children).To(HaveKey(statusSpan))
+		status := children[statusSpan]
+		Expect(status.Name()).To(Equal("placement.status"))
+		var diagnostic map[string]any
+		Expect(json.Unmarshal(bytes.TrimSpace(output.Bytes()), &diagnostic)).To(Succeed())
+		Expect(diagnostic["resource"]).To(Equal(app.Spec.ResourceID))
+		Expect(diagnostic["trace_id"]).To(Equal(status.SpanContext().TraceID().String()))
+		Expect(diagnostic["span_id"]).To(Equal(status.SpanContext().SpanID().String()))
 		Expect(children).NotTo(HaveKey(deploymentSpan))
 		Expect(children).To(HaveKey(envSecretSpan))
 		Expect(children[envSecretSpan].Status().Code).To(Equal(codes.Error))

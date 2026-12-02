@@ -323,7 +323,7 @@ func TestControllerLogsLinkToTheirReconcile(t *testing.T) {
 					return err
 				}
 				for _, span := range trace.GetSpans() {
-					if span.GetSpanId() == entry.GetSpanId() && span.GetName() == "application.status" {
+					if span.GetSpanId() == entry.GetSpanId() && span.GetName() == "placement.status" {
 						t.Logf(
 							"controller diagnostic read through API: body=%q reason=%s detail=%q trace=%s span=%s resource=%s cluster=%s",
 							entry.GetBody(),
@@ -337,6 +337,11 @@ func TestControllerLogsLinkToTheirReconcile(t *testing.T) {
 						return nil
 					}
 				}
+				return fmt.Errorf(
+					"controller diagnostic trace %s has no placement.status span %s yet",
+					entry.GetTraceId(),
+					entry.GetSpanId(),
+				)
 			}
 			return errors.New("no correlated controller diagnostic for this deployment yet")
 		},

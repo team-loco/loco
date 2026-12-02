@@ -13,9 +13,11 @@ import (
 
 	appsv1 "k8s.io/api/apps/v1"
 	autoscalingv2 "k8s.io/api/autoscaling/v2"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/yaml"
 
 	"github.com/team-loco/loco/internal/locofile"
+	"github.com/team-loco/loco/k8sapi/v1alpha1"
 	"github.com/team-loco/loco/tests/e2e/platform"
 )
 
@@ -367,14 +369,19 @@ func autoscalerMatches(ctx context.Context, w *platform.Workspace, target int32)
 	if err := p.Get(ctx, &hpa, "-n", w.Namespace, "hpa", "resource-"+resource.GetId()); err != nil {
 		return err
 	}
+	var placement v1alpha1.Placement
+	if err := p.Get(ctx, &placement, "-n", w.Namespace, "placement", hpa.Name); err != nil {
+		return err
+	}
+	if !metav1.IsControlledBy(&hpa, &placement) {
+		return fmt.Errorf("HPA owner %+v, want Placement %s (%s)", hpa.OwnerReferences, placement.Name, placement.UID)
+	}
 	spec := hpa.Spec
 	if spec.MinReplicas == nil || *spec.MinReplicas != 1 || spec.MaxReplicas != 2 ||
 		spec.ScaleTargetRef.Name != "resource-"+resource.GetId() ||
 		len(spec.Metrics) == 0 || spec.Metrics[0].Resource == nil ||
 		spec.Metrics[0].Resource.Target.AverageUtilization == nil ||
-		*spec.Metrics[0].Resource.Target.AverageUtilization != target ||
-		len(hpa.OwnerReferences) == 0 ||
-		hpa.OwnerReferences[0].Kind != "Deployment" {
+		*spec.Metrics[0].Resource.Target.AverageUtilization != target {
 		return fmt.Errorf("HPA spec %+v owned by %+v", spec, hpa.OwnerReferences)
 	}
 	for _, condition := range hpa.Status.Conditions {

@@ -27,6 +27,8 @@ var _ = Describe("Placement autoscaling", func() {
 			Telemetry: testTelemetry(),
 		}
 		Expect(ensureTestNamespace(ctx, k8sClient, app)).To(Succeed())
+		Expect(k8sClient.Create(ctx, app)).To(Succeed())
+		DeferCleanup(func() { Expect(k8sClient.Delete(ctx, app)).To(Succeed()) })
 		resources := app.Spec.ServiceSpec.Resources
 		resources.Replicas = locov1alpha1.ReplicasSpec{Min: 2, Max: 5}
 		resources.Scalers = locov1alpha1.ScalersSpec{Enabled: true, CPUTarget: 70}
@@ -44,7 +46,8 @@ var _ = Describe("Placement autoscaling", func() {
 		Expect(hpa.Spec.Metrics).To(HaveLen(1))
 		Expect(hpa.Spec.Metrics[0].Resource.Name).To(Equal(corev1.ResourceCPU))
 		Expect(hpa.Spec.Metrics[0].Resource.Target.AverageUtilization).To(HaveValue(Equal(int32(70))))
-		Expect(metav1.GetControllerOf(hpa).UID).To(Equal(app.UID))
+		Expect(metav1.IsControlledBy(hpa, app)).To(BeTrue())
+		Expect(metav1.GetControllerOf(hpa).Kind).To(Equal("Placement"))
 
 		deployment := &appsv1.Deployment{}
 		Expect(k8sClient.Get(ctx, key, deployment)).To(Succeed())

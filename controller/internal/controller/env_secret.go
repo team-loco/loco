@@ -1,8 +1,10 @@
 package controller
 
 import (
+	"bytes"
 	"context"
 	"fmt"
+	"maps"
 
 	locov1alpha1 "github.com/team-loco/loco/k8sapi/v1alpha1"
 	appsv1 "k8s.io/api/apps/v1"
@@ -46,4 +48,38 @@ func (r *PlacementReconciler) pruneServiceEnvSecrets(ctx context.Context, app *l
 		keep(pod.Spec)
 	}
 	return r.pruneEnvSecrets(ctx, app, used)
+}
+
+// serviceEnvSecretName reuses identical owned values so returning to a template preserves its ReplicaSet.
+func (r *PlacementReconciler) serviceEnvSecretName(
+	ctx context.Context,
+	app *locov1alpha1.Placement,
+	data map[string][]byte,
+) (string, error) {
+	revision := app.Spec.Container().EnvSecretRef.Revision
+	name := locov1alpha1.PlacementEnvSecretName(&app.Spec, revision)
+	var secrets corev1.SecretList
+	if err := r.APIReader.List(
+		ctx,
+		&secrets,
+		client.InNamespace(app.Namespace),
+		client.MatchingLabels(managedLabels(app)),
+	); err != nil {
+		return "", fmt.Errorf("list reusable env Secrets: %w", err)
+	}
+	for i := range secrets.Items {
+		secret := &secrets.Items[i]
+		if !ownedByPlacement(app, secret) || !maps.EqualFunc(secret.Data, data, bytes.Equal) {
+			continue
+		}
+		candidate, ok := locov1alpha1.EnvSecretRevision(secret.Labels)
+		if !ok || candidate >= revision {
+			continue
+		}
+		if secret.Name != locov1alpha1.PlacementEnvSecretName(&app.Spec, candidate) {
+			continue
+		}
+		name, revision = secret.Name, candidate
+	}
+	return name, nil
 }

@@ -528,6 +528,21 @@ func (r *PlacementReconciler) ensureEnvSecret(
 		return envSecretMount{}, errEnvSecretPending
 	}
 	name := locov1alpha1.PlacementEnvSecretName(&app.Spec, ref.Revision)
+	if app.Spec.ServiceSpec != nil {
+		reused, err := r.serviceEnvSecretName(ctx, app, staged.Data)
+		if err != nil {
+			return envSecretMount{}, err
+		}
+		if reused != name {
+			names := slices.Sorted(maps.Keys(staged.Data))
+			return envSecretMount{
+				Mounted:  true,
+				Name:     reused,
+				Checksum: envChecksum(staged.Data, names),
+				Names:    names,
+			}, nil
+		}
+	}
 	labels := managedLabels(app)
 	labels[locov1alpha1.KeyPlacementRevision] = strconv.FormatInt(ref.Revision, 10)
 	copied := corev1ac.Secret(name, app.Namespace).
