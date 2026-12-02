@@ -709,7 +709,11 @@ func (s *DeploymentServer) ListDeployments(
 	statuses := deploymentStatusNames(req.GetStatuses())
 	var buildID *uuid.UUID
 	if req.GetBuildId() != "" {
-		buildID = new(uuid.MustParse(req.GetBuildId()))
+		id, parseErr := parseID("build_id", req.GetBuildId())
+		if parseErr != nil {
+			return nil, parseErr
+		}
+		buildID = &id
 	}
 	readable := s.authz.ReadableEntities(p.Scopes)
 	pageSize := normalizePageSize(req.GetPageSize())

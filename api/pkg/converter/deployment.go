@@ -6,6 +6,7 @@ import (
 	"slices"
 
 	genDb "github.com/team-loco/loco/api/gen/db"
+	"github.com/team-loco/loco/api/pkg/imagepath"
 	"github.com/team-loco/loco/api/pkg/servicedefaults"
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
 	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
@@ -94,13 +95,7 @@ func StoredDeploymentSpec(d genDb.Deployment, resourceType genDb.ResourceType) (
 		build = spec.GetCron().GetBuild()
 	}
 	if build != nil {
-		build.Image = d.ImageRepository
-		if d.ImageTag != "" {
-			build.Image += ":" + d.ImageTag
-		}
-		if d.ImageDigest != "" {
-			build.Image += "@" + d.ImageDigest
-		}
+		build.Image = imagepath.JoinImage(d.ImageRepository, d.ImageTag, d.ImageDigest)
 		build.BuildId = nil
 		if d.BuildID != nil {
 			build.BuildId = new(d.BuildID.String())

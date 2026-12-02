@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"strings"
 	"time"
 
 	"connectrpc.com/connect/v2"
@@ -18,6 +17,7 @@ import (
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/limits"
 	"github.com/team-loco/loco/api/pkg/converter"
+	"github.com/team-loco/loco/api/pkg/imagepath"
 	"github.com/team-loco/loco/api/pkg/servicedefaults"
 	"github.com/team-loco/loco/api/pkg/tracing"
 	"github.com/team-loco/loco/api/pkg/varref"
@@ -94,11 +94,7 @@ func createDeployment(
 		return uuid.UUID{}, err
 	}
 	if placementStatus == genDb.PlacementStatusDeploying {
-		params.ImageRepository, params.ImageDigest, _ = strings.Cut(d.build().GetImage(), "@")
-		params.ImageTag = imageTag(d.build().GetImage())
-		if params.ImageTag != "" {
-			params.ImageRepository = strings.TrimSuffix(params.ImageRepository, ":"+params.ImageTag)
-		}
+		params.ImageRepository, params.ImageTag, params.ImageDigest = imagepath.SplitImage(d.build().GetImage())
 	}
 	params.Spec = specJSON
 	params.SpecVersion = specVersion

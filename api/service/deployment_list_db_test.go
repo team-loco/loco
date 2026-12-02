@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"buf.build/go/protovalidate"
+	"connectrpc.com/connect/v2"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
@@ -393,4 +394,14 @@ func TestListDeploymentSummaryKeepsIdentityAndFetchesFullConfiguration(t *testin
 		t.Fatal(err)
 	}
 	t.Logf("synthetic configuration, same deployment: summary=%d bytes, full=%d bytes", len(summaryJSON), len(fullJSON))
+}
+
+func TestListDeploymentsRejectsInvalidBuildID(t *testing.T) {
+	t.Parallel()
+	f := newDeployFixture(t)
+	ctx := reqctx.WithPrincipal(t.Context(), reqctx.Principal{})
+	_, err := f.deploymentServer().ListDeployments(ctx, &deploymentv1.ListDeploymentsRequest{
+		ResourceId: f.resourceID.String(), BuildId: "invalid-build-id",
+	})
+	wantCode(t, err, connect.CodeInvalidArgument)
 }

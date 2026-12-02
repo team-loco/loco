@@ -77,3 +77,31 @@ func TestParseResourceRoundTripsRepository(t *testing.T) {
 		}
 	}
 }
+
+func TestImageReference(t *testing.T) {
+	for _, tt := range []struct{ image, repository, tag, digest string }{
+		{"", "", "", ""},
+		{"registry.test/app", "registry.test/app", "", ""},
+		{"registry.test:5000/app@sha256:abc", "registry.test:5000/app", "", "sha256:abc"},
+		{"registry.test:5000/app:release@sha256:abc", "registry.test:5000/app", "release", "sha256:abc"},
+		{"nginx:release", "nginx", "release", ""},
+	} {
+		t.Run(tt.image, func(t *testing.T) {
+			repository, tag, digest := SplitImage(tt.image)
+			if repository != tt.repository || tag != tt.tag || digest != tt.digest {
+				t.Fatalf(
+					"split = (%q, %q, %q), want (%q, %q, %q)",
+					repository,
+					tag,
+					digest,
+					tt.repository,
+					tt.tag,
+					tt.digest,
+				)
+			}
+			if got := JoinImage(repository, tag, digest); got != tt.image {
+				t.Fatalf("joined image=%q, want %q", got, tt.image)
+			}
+		})
+	}
+}

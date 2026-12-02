@@ -772,6 +772,7 @@ type ListDeletableBuildImagesRow struct {
 	CacheDigest     *string   `json:"cacheDigest"`
 }
 
+// Pruning keeps deployments used by placements, rollouts or cron runs, so their images stay retained.
 func (q *Queries) ListDeletableBuildImages(ctx context.Context, arg ListDeletableBuildImagesParams) ([]ListDeletableBuildImagesRow, error) {
 	rows, err := q.db.Query(ctx, listDeletableBuildImages, arg.BuildID, arg.Keep, arg.MaxBuilds)
 	if err != nil {

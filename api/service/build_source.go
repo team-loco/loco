@@ -15,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	genDb "github.com/team-loco/loco/api/gen/db"
+	"github.com/team-loco/loco/api/pkg/imagepath"
 	"github.com/team-loco/loco/api/pkg/imageresolver"
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
 	"github.com/team-loco/loco/internal/rpcerr"
@@ -204,7 +205,7 @@ func pinPublicImage(
 	}
 
 	pinned := repository.Name()
-	if tag := imageTag(image); tag != "" {
+	if _, tag, _ := imagepath.SplitImage(image); tag != "" {
 		pinned += ":" + tag
 	}
 	pinned += "@" + result.Digest
@@ -214,16 +215,6 @@ func pinPublicImage(
 		Entrypoint: result.Entrypoint,
 		Cmd:        result.Cmd,
 	}, nil
-}
-
-// imageTag is the tag the reference names, if any, before an optional digest.
-func imageTag(image string) string {
-	reference, _, _ := strings.Cut(image, "@")
-	colon := strings.LastIndex(reference, ":")
-	if colon <= strings.LastIndex(reference, "/") {
-		return ""
-	}
-	return reference[colon+1:]
 }
 
 func imageResolutionFailure(image string, err error) (message, reason string) {

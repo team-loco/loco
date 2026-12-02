@@ -216,6 +216,7 @@ WHERE source_key = ANY(sqlc.arg(keys)::text[])
   AND status IN ('awaiting_upload', 'queued', 'running');
 
 -- name: ListDeletableBuildImages :many
+-- Pruning keeps deployments used by placements, rollouts or cron runs, so their images stay retained.
 WITH ranked AS (
   SELECT b.id,
          b.resource_id,
