@@ -72,7 +72,10 @@ Three layers; use the first one that can expose the bug.
   changes arriving in an open page.
 
 Tests assert behaviour: values, requests sent, what is shown or enabled, focus. They never assert looks (colours,
-sizes, positions, shadows, opacity, animations). A failing test means the app or the test is wrong; fix that one
+shadows, opacity, animations, exact pixel sizes). Layout that changes what a user can reach or read is behaviour and
+is asserted: the page scrolling sideways at phone widths, a table scrolling inside its own box with its last column
+reachable, an overlay covering something clickable, chart data at the wrong position, a resize or width setting
+taking effect. A failing test means the app or the test is wrong; fix that one
 rather than retrying, sleeping, lengthening a timeout or forcing a click.
 
 `browser/fixture.tsx` holds the shared fixture (`renderApp`, `FakeApi`); its doc comments are the reference.
