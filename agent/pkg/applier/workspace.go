@@ -12,7 +12,7 @@ import (
 	locov1alpha1 "github.com/team-loco/loco/k8sapi/v1alpha1"
 )
 
-// KeepWorkspaces prunes namespaces after their Applications finish deleting.
+// KeepWorkspaces prunes namespaces after their Placements finish deleting.
 func (a *Applier) KeepWorkspaces(
 	ctx context.Context,
 	kept []*agentv1.KeepWorkspaces_Environment,
@@ -22,7 +22,7 @@ func (a *Applier) KeepWorkspaces(
 	for _, item := range kept {
 		keep[environment{item.GetWorkspaceId(), item.GetEnvironmentId()}] = true
 	}
-	remaining, err := a.deleteOrphanApplications(ctx, orphanIDs)
+	remaining, err := a.deleteOrphanPlacements(ctx, orphanIDs)
 	if err != nil {
 		return err
 	}
@@ -55,14 +55,14 @@ type environment struct {
 	environmentID string
 }
 
-// deleteOrphanApplications deletes orphan Applications and returns environments that still hold Applications.
-func (a *Applier) deleteOrphanApplications(ctx context.Context, orphanIDs []string) (map[environment]bool, error) {
+// deleteOrphanPlacements deletes orphan Placements and returns environments that still hold Placements.
+func (a *Applier) deleteOrphanPlacements(ctx context.Context, orphanIDs []string) (map[environment]bool, error) {
 	orphans := make(map[string]bool, len(orphanIDs))
 	for _, id := range orphanIDs {
 		orphans[id] = true
 	}
-	apps := &locov1alpha1.ApplicationList{}
-	if err := a.client.List(ctx, apps, client.InNamespace(a.namespace)); err != nil {
+	apps := &locov1alpha1.PlacementList{}
+	if err := a.client.List(ctx, apps); err != nil {
 		return nil, fmt.Errorf("list applications for workspace teardown: %w", err)
 	}
 	remaining := make(map[environment]bool)

@@ -73,7 +73,7 @@ Each range goes under its family's block (IPv4 under `0.0.0.0/0`, IPv6 under `::
 Ranges already inside a reserved range are left out, and the lists are deduplicated and
 sorted, so the policy only changes when the cluster's ranges do. The controller watches
 Nodes and, when a node is added, removed, or its pod CIDRs or internal addresses change,
-reconciles one Application per environment, which re-applies that namespace's policies.
+reconciles one Placement per environment, which re-applies that namespace's policies.
 
 ### Private egress for build pods
 

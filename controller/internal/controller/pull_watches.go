@@ -38,7 +38,7 @@ type namespacePullWatch struct {
 	done   chan struct{}
 }
 
-func (r *ApplicationReconciler) watchWorkspacePodEvents(mgr ctrl.Manager, events chan<- event.GenericEvent) error {
+func (r *PlacementReconciler) watchWorkspacePodEvents(mgr ctrl.Manager, events chan<- event.GenericEvent) error {
 	return mgr.Add(manager.RunnableFunc(func(parent context.Context) (result error) {
 		ctx, cancel := context.WithCancelCause(parent)
 		defer cancel(nil)
@@ -147,7 +147,7 @@ func (r *ApplicationReconciler) watchWorkspacePodEvents(mgr ctrl.Manager, events
 	}))
 }
 
-func (r *ApplicationReconciler) forgetPodEventNamespace(namespace string) {
+func (r *PlacementReconciler) forgetPodEventNamespace(namespace string) {
 	r.podEventsMu.Lock()
 	defer r.podEventsMu.Unlock()
 	for application, events := range r.podEvents {

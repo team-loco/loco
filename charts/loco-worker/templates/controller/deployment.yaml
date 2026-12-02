@@ -20,7 +20,7 @@ spec:
         spec:
             containers:
                 - args:
-                    - --reconciler=application
+                    - --reconciler=placement
                     - --health-probe-bind-address=:8081
                     {{- range .Values.controller.args }}
                     - {{ . }}
@@ -44,8 +44,6 @@ spec:
                       value: {{ index .Values "workloadCollector" "ports" "otlp-http" "servicePort" | quote }}
                     - name: LOCO_GATEWAY
                       value: {{ include "loco-worker.gateway" . | quote }}
-                    - name: LOCO_WORKSPACE_NAMESPACE_PREFIX
-                      value: {{ .Values.global.workspaceNamespacePrefix | quote }}
                     - name: LOCO_MIN_READY_SECONDS
                       value: {{ .Values.controller.minReadySeconds | quote }}
                     - name: LOCO_DRAIN_SECONDS

@@ -25,38 +25,38 @@ func validCron() *CronSpec {
 }
 
 func TestCronApplicationValidate(t *testing.T) {
-	spec := ApplicationSpec{
+	spec := PlacementSpec{
 		ResourceID: "cron-resource", WorkspaceID: "cron-workspace", EnvironmentID: "env",
 		Type: ResourceTypeCron, Disk: testDisk, CronSpec: validCron(),
 	}
 	if err := spec.Validate(); err != nil {
 		t.Fatalf("valid cron rejected: %v", err)
 	}
-	invalid := map[string]func(*ApplicationSpec){
-		"no cron spec":     func(s *ApplicationSpec) { s.CronSpec = nil },
-		"service spec too": func(s *ApplicationSpec) { s.ServiceSpec = &ServiceSpec{} },
-		"cron spec on service": func(s *ApplicationSpec) {
+	invalid := map[string]func(*PlacementSpec){
+		"no cron spec":     func(s *PlacementSpec) { s.CronSpec = nil },
+		"service spec too": func(s *PlacementSpec) { s.ServiceSpec = &ServiceSpec{} },
+		"cron spec on service": func(s *PlacementSpec) {
 			s.Type = ResourceTypeService
 			s.ServiceSpec = &ServiceSpec{}
 		},
-		"no image":              func(s *ApplicationSpec) { s.CronSpec.Container.Image = "" },
-		"no cpu":                func(s *ApplicationSpec) { s.CronSpec.Resources.CPU = "" },
-		"memory over limit":     func(s *ApplicationSpec) { s.CronSpec.Resources.Memory = "64Gi" },
-		"bad schedule":          func(s *ApplicationSpec) { s.CronSpec.Schedule = "every night" },
-		"bad time zone":         func(s *ApplicationSpec) { s.CronSpec.TimeZone = "Berlin" },
-		"zero timeout":          func(s *ApplicationSpec) { s.CronSpec.TimeoutSeconds = 0 },
-		"timeout over a day":    func(s *ApplicationSpec) { s.CronSpec.TimeoutSeconds = MaxCronTimeoutSeconds + 1 },
-		"negative retries":      func(s *ApplicationSpec) { s.CronSpec.Retries = -1 },
-		"too many retries":      func(s *ApplicationSpec) { s.CronSpec.Retries = MaxCronRetries + 1 },
-		"empty manual run":      func(s *ApplicationSpec) { s.CronSpec.ManualRuns = []string{""} },
-		"too many manual runs":  func(s *ApplicationSpec) { s.CronSpec.ManualRuns = make([]string, MaxCronManualRuns+1) },
-		"run id not a label":    func(s *ApplicationSpec) { s.CronSpec.ManualRuns = []string{"run/1"} },
-		"cancel id not a label": func(s *ApplicationSpec) { s.CronSpec.CancelRunIDs = []string{"run/1"} },
-		"too many run cancels": func(s *ApplicationSpec) {
+		"no image":              func(s *PlacementSpec) { s.CronSpec.Container.Image = "" },
+		"no cpu":                func(s *PlacementSpec) { s.CronSpec.Resources.CPU = "" },
+		"memory over limit":     func(s *PlacementSpec) { s.CronSpec.Resources.Memory = "64Gi" },
+		"bad schedule":          func(s *PlacementSpec) { s.CronSpec.Schedule = "every night" },
+		"bad time zone":         func(s *PlacementSpec) { s.CronSpec.TimeZone = "Berlin" },
+		"zero timeout":          func(s *PlacementSpec) { s.CronSpec.TimeoutSeconds = 0 },
+		"timeout over a day":    func(s *PlacementSpec) { s.CronSpec.TimeoutSeconds = MaxCronTimeoutSeconds + 1 },
+		"negative retries":      func(s *PlacementSpec) { s.CronSpec.Retries = -1 },
+		"too many retries":      func(s *PlacementSpec) { s.CronSpec.Retries = MaxCronRetries + 1 },
+		"empty manual run":      func(s *PlacementSpec) { s.CronSpec.ManualRuns = []string{""} },
+		"too many manual runs":  func(s *PlacementSpec) { s.CronSpec.ManualRuns = make([]string, MaxCronManualRuns+1) },
+		"run id not a label":    func(s *PlacementSpec) { s.CronSpec.ManualRuns = []string{"run/1"} },
+		"cancel id not a label": func(s *PlacementSpec) { s.CronSpec.CancelRunIDs = []string{"run/1"} },
+		"too many run cancels": func(s *PlacementSpec) {
 			s.CronSpec.CancelRunIDs = make([]string, MaxCronManualRuns+1)
 		},
-		"empty cancel":     func(s *ApplicationSpec) { s.CronSpec.CancelJobUIDs = []string{""} },
-		"too many cancels": func(s *ApplicationSpec) { s.CronSpec.CancelJobUIDs = make([]string, MaxCronCancelJobs+1) },
+		"empty cancel":     func(s *PlacementSpec) { s.CronSpec.CancelJobUIDs = []string{""} },
+		"too many cancels": func(s *PlacementSpec) { s.CronSpec.CancelJobUIDs = make([]string, MaxCronCancelJobs+1) },
 	}
 	for name, change := range invalid {
 		t.Run(name, func(t *testing.T) {
@@ -275,7 +275,7 @@ func TestAutoscalingValidation(t *testing.T) {
 
 func TestApplicationRequiresPositiveDisk(t *testing.T) {
 	for _, disk := range []string{"", "0", "-1Mi", "plenty"} {
-		spec := ApplicationSpec{
+		spec := PlacementSpec{
 			ResourceID: "cron-resource", WorkspaceID: "cron-workspace", EnvironmentID: "env",
 			Type: ResourceTypeCron, Disk: disk, CronSpec: validCron(),
 		}
@@ -286,7 +286,7 @@ func TestApplicationRequiresPositiveDisk(t *testing.T) {
 }
 
 func TestApplicationRequiresEnvironmentIdentity(t *testing.T) {
-	spec := ApplicationSpec{ResourceID: "resource", WorkspaceID: "workspace", Type: "SERVICE"}
+	spec := PlacementSpec{ResourceID: "resource", WorkspaceID: "workspace", Type: "SERVICE"}
 	if err := spec.Validate(); !errors.Is(err, errEnvironmentIDMissing) {
 		t.Fatalf("missing environment: %v", err)
 	}
@@ -294,7 +294,7 @@ func TestApplicationRequiresEnvironmentIdentity(t *testing.T) {
 
 func TestApplicationAcceptsOnlyTheServiceType(t *testing.T) {
 	for _, kind := range []string{"DATABASE", "CACHE", "QUEUE", "BLOB"} {
-		spec := ApplicationSpec{
+		spec := PlacementSpec{
 			ResourceID: "resource", WorkspaceID: "workspace", EnvironmentID: "environment", Type: kind,
 			Disk: testDisk,
 		}

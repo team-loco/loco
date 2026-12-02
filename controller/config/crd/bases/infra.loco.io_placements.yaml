@@ -4,20 +4,20 @@ kind: CustomResourceDefinition
 metadata:
   annotations:
     controller-gen.kubebuilder.io/version: v0.23.0
-  name: applications.infra.loco.io
+  name: placements.infra.loco.io
 spec:
   group: infra.loco.io
   names:
-    kind: Application
-    listKind: ApplicationList
-    plural: applications
-    singular: application
+    kind: Placement
+    listKind: PlacementList
+    plural: placements
+    singular: placement
   scope: Namespaced
   versions:
   - name: v1alpha1
     schema:
       openAPIV3Schema:
-        description: Application is the Schema for the applications API
+        description: Placement is the Schema for the placements API
         properties:
           apiVersion:
             description: |-
@@ -37,7 +37,7 @@ spec:
           metadata:
             type: object
           spec:
-            description: spec defines the desired state of Application
+            description: spec defines the desired state of Placement
             properties:
               cronSpec:
                 description: CronSpec runs the container as one Kubernetes Job per
@@ -87,7 +87,7 @@ spec:
                         type: object
                       envSecretRef:
                         description: |-
-                          EnvSecretRef names the Secret in the Application's namespace that holds the container's secret values
+                          EnvSecretRef names the Secret in the Placement's namespace that holds the container's secret values
                           and the placement revision whose values it must carry.
                         properties:
                           name:
@@ -206,6 +206,12 @@ spec:
                 type: string
               organizationId:
                 type: string
+              placementId:
+                minLength: 1
+                type: string
+                x-kubernetes-validations:
+                - message: placementId is immutable
+                  rule: self == oldSelf
               region:
                 minLength: 1
                 type: string
@@ -250,7 +256,7 @@ spec:
                         type: object
                       envSecretRef:
                         description: |-
-                          EnvSecretRef names the Secret in the Application's namespace that holds the container's secret values
+                          EnvSecretRef names the Secret in the Placement's namespace that holds the container's secret values
                           and the placement revision whose values it must carry.
                         properties:
                           name:
@@ -424,15 +430,16 @@ spec:
             required:
             - disk
             - environmentId
+            - placementId
             - region
             - type
             type: object
           status:
-            description: status defines the observed state of Application
+            description: status defines the observed state of Placement
             properties:
               cron:
                 description: CronStatus is the controller's schedule cursor and run
-                  claim for a cron Application.
+                  claim for a cron Placement.
                 properties:
                   activeRun:
                     description: ActiveRun holds the one-run claim; a scheduled run

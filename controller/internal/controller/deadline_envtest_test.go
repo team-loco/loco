@@ -26,39 +26,40 @@ func setUnschedulable(pod *corev1.Pod) {
 }
 
 // passDeadline moves the current revision's deploy deadline into the past.
-func passDeadline(app *locov1alpha1.Application) {
+func passDeadline(app *locov1alpha1.Placement) {
 	GinkgoHelper()
 	Expect(app.Status.Rollout.Deadline).NotTo(BeNil())
 	app.Status.Rollout.Deadline.At = metav1.NewTime(time.Now().Add(-time.Second))
 	Expect(k8sClient.Status().Update(ctx, app)).To(Succeed())
 }
 
-func deadlineApp(name string, replicas int32) *locov1alpha1.Application {
-	app := isolationTestApplication(deadlineWorkspace, name)
+func deadlineApp(name string, replicas int32) *locov1alpha1.Placement {
+	app := isolationTestPlacement(deadlineWorkspace, name)
 	app.Spec.ServiceSpec.Routing = nil
 	app.Spec.ServiceSpec.Resources.Replicas = locov1alpha1.ReplicasSpec{Min: replicas, Max: replicas}
 	app.Annotations = map[string]string{locov1alpha1.KeyPlacementRevision: "2"}
 	return app
 }
 
-var _ = Describe("Application whose new revision misses its deploy timeout", func() {
-	var r *ApplicationReconciler
+var _ = Describe("Placement whose new revision misses its deploy timeout", func() {
+	var r *PlacementReconciler
 
 	BeforeEach(func() {
-		r = &ApplicationReconciler{
-			Gateway:                  testGateway,
-			WorkspaceNamespacePrefix: testWorkspaceNamespacePrefix,
-			Client:                   k8sClient,
-			APIReader:                k8sClient,
-			Scheme:                   k8sClient.Scheme(),
-			LocoNamespace:            testNamespace,
-			Telemetry:                testTelemetry(),
-			HealthyAfter:             testHealthyAfter,
+		r = &PlacementReconciler{
+			Gateway: testGateway,
+
+			Client:        k8sClient,
+			APIReader:     k8sClient,
+			Scheme:        k8sClient.Scheme(),
+			LocoNamespace: testNamespace,
+			Telemetry:     testTelemetry(),
+			HealthyAfter:  testHealthyAfter,
 		}
 	})
 
 	It("stops a config error at the deploy deadline with its detail", func() {
 		app := deadlineApp("deadline-config", 1)
+		Expect(ensureTestNamespace(ctx, k8sClient, app)).To(Succeed())
 		Expect(k8sClient.Create(ctx, app)).To(Succeed())
 		reconcileStuckApp(r, app)
 		pod := createReplica(app, "deadline-config-replica")
@@ -80,6 +81,7 @@ var _ = Describe("Application whose new revision misses its deploy timeout", fun
 
 	It("stops an unschedulable revision at its deadline and keeps the previous one serving", func() {
 		app := deadlineApp("deadline-unschedulable", 2)
+		Expect(ensureTestNamespace(ctx, k8sClient, app)).To(Succeed())
 		Expect(k8sClient.Create(ctx, app)).To(Succeed())
 		reconcileStuckApp(r, app)
 		previous := createReplicaSet(app, "deadline-unschedulable-previous", "1", 2)
@@ -119,6 +121,7 @@ var _ = Describe("Application whose new revision misses its deploy timeout", fun
 
 	It("empties a revision whose image cannot be pulled at its deadline when nothing ran before it", func() {
 		app := deadlineApp("deadline-pull", 1)
+		Expect(ensureTestNamespace(ctx, k8sClient, app)).To(Succeed())
 		Expect(k8sClient.Create(ctx, app)).To(Succeed())
 		reconcileStuckApp(r, app)
 		current := createReplicaSet(app, "deadline-pull-current", "2", 1)
@@ -140,6 +143,7 @@ var _ = Describe("Application whose new revision misses its deploy timeout", fun
 	It("lets a crash loop run under always until the deadline stops it", func() {
 		app := deadlineApp("deadline-always", 1)
 		app.Spec.ServiceSpec.RestartPolicy = locov1alpha1.RestartPolicySpec{Mode: locov1alpha1.RestartAlways}
+		Expect(ensureTestNamespace(ctx, k8sClient, app)).To(Succeed())
 		Expect(k8sClient.Create(ctx, app)).To(Succeed())
 		reconcileStuckApp(r, app)
 		previous := createReplicaSet(app, "deadline-always-previous", "1", 1)
@@ -160,6 +164,7 @@ var _ = Describe("Application whose new revision misses its deploy timeout", fun
 		app.Spec.ServiceSpec.RestartPolicy = locov1alpha1.RestartPolicySpec{
 			Mode: locov1alpha1.RestartOnFailure, MaxRestarts: 2,
 		}
+		Expect(ensureTestNamespace(ctx, k8sClient, app)).To(Succeed())
 		Expect(k8sClient.Create(ctx, app)).To(Succeed())
 		reconcileStuckApp(r, app)
 		createReplicaSet(app, "deadline-restarted-previous", "1", 1)
@@ -176,6 +181,7 @@ var _ = Describe("Application whose new revision misses its deploy timeout", fun
 
 	It("holds a revision that became healthy to no deadline", func() {
 		app := deadlineApp("deadline-healthy", 1)
+		Expect(ensureTestNamespace(ctx, k8sClient, app)).To(Succeed())
 		Expect(k8sClient.Create(ctx, app)).To(Succeed())
 		reconcileStuckApp(r, app)
 		Expect(app.Status.Rollout.Deadline).NotTo(BeNil())
@@ -269,6 +275,7 @@ var _ = Describe("Application whose new revision misses its deploy timeout", fun
 
 	It("reports a service healthy once its replicas are ready and deployed once they are available", func() {
 		app := deadlineApp("first-deploy-ready", 1)
+		Expect(ensureTestNamespace(ctx, k8sClient, app)).To(Succeed())
 		Expect(k8sClient.Create(ctx, app)).To(Succeed())
 		reconcileStuckApp(r, app)
 		serveReplica(app, "first-deploy-ready-replica")
@@ -288,6 +295,7 @@ var _ = Describe("Application whose new revision misses its deploy timeout", fun
 
 	It("stops a service that crashes after its replicas became ready but before they were available", func() {
 		app := deadlineApp("first-deploy-crash", 1)
+		Expect(ensureTestNamespace(ctx, k8sClient, app)).To(Succeed())
 		Expect(k8sClient.Create(ctx, app)).To(Succeed())
 		reconcileStuckApp(r, app)
 		pod := serveReplica(app, "first-deploy-crash-replica")
@@ -307,7 +315,7 @@ var _ = Describe("Application whose new revision misses its deploy timeout", fun
 })
 
 // serveReplica creates a ready replica of the revision.
-func serveReplica(app *locov1alpha1.Application, name string) *corev1.Pod {
+func serveReplica(app *locov1alpha1.Placement, name string) *corev1.Pod {
 	GinkgoHelper()
 	pod := createReplica(app, name)
 	setContainerState(pod, corev1.PodRunning, corev1.ContainerState{
@@ -323,7 +331,7 @@ func serveReplica(app *locov1alpha1.Application, name string) *corev1.Pod {
 }
 
 // setRolloutCounts stands in for the Deployment controller once every desired replica is updated.
-func setRolloutCounts(app *locov1alpha1.Application, ready, available int32) {
+func setRolloutCounts(app *locov1alpha1.Placement, ready, available int32) {
 	GinkgoHelper()
 	dep := appDeployment(app)
 	replicas := app.Spec.ServiceSpec.Resources.Replicas.Min
@@ -334,11 +342,12 @@ func setRolloutCounts(app *locov1alpha1.Application, ready, available int32) {
 }
 
 // scaledUpApp deploys a one-replica service, then has the autoscaler add a replica that is not ready yet.
-func scaledUpApp(r *ApplicationReconciler, name string) (*locov1alpha1.Application, *corev1.Pod) {
+func scaledUpApp(r *PlacementReconciler, name string) (*locov1alpha1.Placement, *corev1.Pod) {
 	GinkgoHelper()
 	app := deadlineApp(name, 1)
 	app.Spec.ServiceSpec.Resources.Replicas.Max = 3
 	app.Spec.ServiceSpec.Resources.Scalers = locov1alpha1.ScalersSpec{Enabled: true, CPUTarget: 70}
+	Expect(ensureTestNamespace(ctx, k8sClient, app)).To(Succeed())
 	Expect(k8sClient.Create(ctx, app)).To(Succeed())
 	reconcileStuckApp(r, app)
 	serving := serveReplica(app, name+"-serving")
@@ -355,11 +364,12 @@ func scaledUpApp(r *ApplicationReconciler, name string) (*locov1alpha1.Applicati
 }
 
 // servingApp deploys an autoscaled service that the autoscaler runs at count serving replicas.
-func servingApp(r *ApplicationReconciler, name string, count int32) (*locov1alpha1.Application, []*corev1.Pod) {
+func servingApp(r *PlacementReconciler, name string, count int32) (*locov1alpha1.Placement, []*corev1.Pod) {
 	GinkgoHelper()
 	app := deadlineApp(name, 1)
 	app.Spec.ServiceSpec.Resources.Replicas.Max = 3
 	app.Spec.ServiceSpec.Resources.Scalers = locov1alpha1.ScalersSpec{Enabled: true, CPUTarget: 70}
+	Expect(ensureTestNamespace(ctx, k8sClient, app)).To(Succeed())
 	Expect(k8sClient.Create(ctx, app)).To(Succeed())
 	reconcileStuckApp(r, app)
 	scaleAsAutoscaler(appDeployment(app), count)
@@ -376,7 +386,7 @@ func servingApp(r *ApplicationReconciler, name string, count int32) (*locov1alph
 
 // scaledDownApp runs servingApp, then has the autoscaler remove its last replica and observes it before
 // the Deployment's counts catch up.
-func scaledDownApp(r *ApplicationReconciler, name string, count int32) (*locov1alpha1.Application, []*corev1.Pod) {
+func scaledDownApp(r *PlacementReconciler, name string, count int32) (*locov1alpha1.Placement, []*corev1.Pod) {
 	GinkgoHelper()
 	app, serving := servingApp(r, name, count)
 	scaleAsAutoscaler(appDeployment(app), count-1)
@@ -386,7 +396,7 @@ func scaledDownApp(r *ApplicationReconciler, name string, count int32) (*locov1a
 }
 
 // setDeploymentCounts stands in for the Deployment controller once it observes the current generation.
-func setDeploymentCounts(app *locov1alpha1.Application, replicas, ready int32) {
+func setDeploymentCounts(app *locov1alpha1.Placement, replicas, ready int32) {
 	GinkgoHelper()
 	dep := appDeployment(app)
 	dep.Status.ObservedGeneration = dep.Generation

@@ -44,7 +44,7 @@ func newBudgetService(t *testing.T, app string) *budgetService {
 	s.w.MustLoco(t, s.dir, "deploy", "--yes", "--wait")
 	s.deployment = regionStatus(t, s.w, app).GetDeploymentId()
 	s.resourceID = s.w.ResourceID(t, app)
-	s.selector = "app=" + locov1alpha1.WorkloadName(s.resourceID)
+	s.selector = "app=" + locov1alpha1.PlacementName(s.resourceID)
 	var sets appsv1.ReplicaSetList
 	p.MustGet(t, &sets, "-n", s.w.Namespace, "replicasets", "-l", s.selector)
 	if len(sets.Items) != 1 {
@@ -183,7 +183,7 @@ func (s *budgetService) waitStopped(t *testing.T, rollout bool, exitCode int32) 
 			stopped, rollout, exitCode)
 	}
 	var deployment appsv1.Deployment
-	p.MustGet(t, &deployment, "-n", s.w.Namespace, "deployment", locov1alpha1.WorkloadName(s.resourceID))
+	p.MustGet(t, &deployment, "-n", s.w.Namespace, "deployment", locov1alpha1.PlacementName(s.resourceID))
 	if !deployment.Spec.Paused {
 		t.Error("the Deployment of the stopped revision is not paused")
 	}
@@ -308,7 +308,7 @@ func TestRestartBudgetKeepsAProvenServiceRunning(t *testing.T) {
 	platform.WriteLocoFile(t, dir, locofile.File{Partial: app, Services: map[string]locofile.Service{app: service}})
 	w.MustLoco(t, dir, "deploy", "--yes", "--wait")
 	s := &budgetService{w: w, app: app, dir: dir, resourceID: w.ResourceID(t, app)}
-	s.selector = "app=" + locov1alpha1.WorkloadName(s.resourceID)
+	s.selector = "app=" + locov1alpha1.PlacementName(s.resourceID)
 	deployment := regionStatus(t, w, app).GetDeploymentId()
 	s.waitProven(t)
 	stop := func() {
@@ -363,7 +363,7 @@ func TestRestartBudgetKeepsAProvenServiceRunning(t *testing.T) {
 		return nil
 	})
 	var running appsv1.Deployment
-	p.MustGet(t, &running, "-n", w.Namespace, "deployment", locov1alpha1.WorkloadName(s.resourceID))
+	p.MustGet(t, &running, "-n", w.Namespace, "deployment", locov1alpha1.PlacementName(s.resourceID))
 	if running.Spec.Paused || running.Spec.Replicas == nil || *running.Spec.Replicas != 1 {
 		t.Errorf("the crashed Deployment is paused %t with %v replicas, want running with 1",
 			running.Spec.Paused, running.Spec.Replicas)

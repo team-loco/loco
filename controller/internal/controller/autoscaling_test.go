@@ -16,15 +16,15 @@ import (
 	locov1alpha1 "github.com/team-loco/loco/k8sapi/v1alpha1"
 )
 
-var _ = Describe("Application autoscaling", func() {
+var _ = Describe("Placement autoscaling", func() {
 	It("creates, updates and removes autoscalers without resetting HPA-owned replicas", func() {
-		app := isolationTestApplication("ws-autoscaling", "autoscaling")
-		reconciler := &ApplicationReconciler{
-			Client:                   k8sClient,
-			APIReader:                k8sClient,
-			Scheme:                   scheme.Scheme,
-			WorkspaceNamespacePrefix: "loco-ws-",
-			Telemetry:                testTelemetry(),
+		app := isolationTestPlacement("ws-autoscaling", "autoscaling")
+		reconciler := &PlacementReconciler{
+			Client:    k8sClient,
+			APIReader: k8sClient,
+			Scheme:    scheme.Scheme,
+
+			Telemetry: testTelemetry(),
 		}
 		Expect(ensureTestNamespace(ctx, k8sClient, app)).To(Succeed())
 		resources := app.Spec.ServiceSpec.Resources
@@ -44,7 +44,7 @@ var _ = Describe("Application autoscaling", func() {
 		Expect(hpa.Spec.Metrics).To(HaveLen(1))
 		Expect(hpa.Spec.Metrics[0].Resource.Name).To(Equal(corev1.ResourceCPU))
 		Expect(hpa.Spec.Metrics[0].Resource.Target.AverageUtilization).To(HaveValue(Equal(int32(70))))
-		Expect(metav1.GetControllerOf(hpa).UID).To(Equal(*dep.UID))
+		Expect(metav1.GetControllerOf(hpa).UID).To(Equal(app.UID))
 
 		deployment := &appsv1.Deployment{}
 		Expect(k8sClient.Get(ctx, key, deployment)).To(Succeed())

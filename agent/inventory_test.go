@@ -120,7 +120,7 @@ func TestInventorySequencesProcessedBuildStarts(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	a := &Agent{
 		builds: buildwatch.Disabled{}, watcher: bootstrapWatcher(t, ctx, 0),
-		crons: cronwatch.New(nil, testAgentNamespace),
+		crons: cronwatch.New(nil),
 	}
 	session := &syncSession{outbound: make(chan *agentv1.SyncRequest), done: ctx.Done()}
 	ops := make(chan *agentv1.SyncResponse)

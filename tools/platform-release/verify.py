@@ -46,7 +46,7 @@ def documents(data):
 def main():
     names = (
         *CHARTS,
-        "loco-applications-crd",
+        "loco-placements-crd",
         "loco-builds-crd",
         "loco-gateway-crd",
         "cert-manager-chart",
@@ -341,7 +341,7 @@ def main():
                 for entry in archive.getmembers()
             ):
                 raise RuntimeError("gateway dependency contains no CRDs")
-        for name in ("applications", "builds"):
+        for name in ("placements", "builds"):
             path = ROOT / f"controller/config/crd/bases/infra.loco.io_{name}.yaml"
             if documents(path.read_text())[0].get("kind") != "CustomResourceDefinition":
                 raise RuntimeError(f"{path} is not a CRD")

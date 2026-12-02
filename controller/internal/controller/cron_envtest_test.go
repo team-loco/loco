@@ -27,22 +27,23 @@ var errSimulatedCrash = errors.New("simulated crash")
 var cronStart = time.Date(2027, time.January, 4, 10, 0, 30, 0, time.UTC)
 
 type cronFixture struct {
-	app   *locov1alpha1.Application
-	r     *ApplicationReconciler
+	app   *locov1alpha1.Placement
+	r     *PlacementReconciler
 	clock *testingclock.FakePassiveClock
 }
 
 func newCronFixture(name, schedule string) *cronFixture {
 	GinkgoHelper()
-	app := &locov1alpha1.Application{
-		Name: "cron-" + name, Namespace: testNamespace,
+	app := &locov1alpha1.Placement{
+		Name: "resource-cron-" + name, Namespace: testWorkspaceNamespacePrefix + "env-cron-" + name,
 		Annotations: map[string]string{
 			locov1alpha1.KeyPlacementID:       "p-" + name,
 			locov1alpha1.KeyPlacementRevision: "1",
 		},
-		Spec: locov1alpha1.ApplicationSpec{
-			Disk: testDisk,
-			Type: locov1alpha1.ResourceTypeCron, Region: testRegion, ResourceID: "cron-" + name, Slug: name,
+		Spec: locov1alpha1.PlacementSpec{
+			PlacementID: "p-" + name,
+			Disk:        testDisk,
+			Type:        locov1alpha1.ResourceTypeCron, Region: testRegion, ResourceID: "cron-" + name, Slug: name,
 			WorkspaceID: "ws-cron", EnvironmentID: "env-cron-" + name, DeploymentID: "d-" + name,
 			CronSpec: &locov1alpha1.CronSpec{
 				Container:      locov1alpha1.ContainerSpec{Platform: testPlatform, Image: testImage},
@@ -53,6 +54,7 @@ func newCronFixture(name, schedule string) *cronFixture {
 			},
 		},
 	}
+	Expect(ensureTestNamespace(ctx, k8sClient, app)).To(Succeed())
 	Expect(k8sClient.Create(ctx, app)).To(Succeed())
 	namespace := &corev1.Namespace{Name: testEnvironmentNamespace(app)}
 	Expect(client.IgnoreAlreadyExists(k8sClient.Create(ctx, namespace))).To(Succeed())
@@ -62,12 +64,12 @@ func newCronFixture(name, schedule string) *cronFixture {
 	return f
 }
 
-// remove deletes the Application without waiting for its Jobs, so no later manager spec reconciles it.
+// remove deletes the Placement without waiting for its Jobs, so no later manager spec reconciles it.
 func (f *cronFixture) remove() {
 	GinkgoHelper()
 	key := client.ObjectKeyFromObject(f.app)
 	Eventually(func(g Gomega) {
-		app := &locov1alpha1.Application{}
+		app := &locov1alpha1.Placement{}
 		err := k8sClient.Get(ctx, key, app)
 		if apierrors.IsNotFound(err) {
 			return
@@ -85,14 +87,14 @@ func cronReconciler(
 	c client.Client,
 	reader client.Reader,
 	clock *testingclock.FakePassiveClock,
-) *ApplicationReconciler {
-	return &ApplicationReconciler{
+) *PlacementReconciler {
+	return &PlacementReconciler{
 		Client: c, APIReader: reader, Scheme: k8sClient.Scheme(), Gateway: testGateway,
-		WorkspaceNamespacePrefix: testWorkspaceNamespacePrefix, Telemetry: testTelemetry(), Clock: clock,
+		Telemetry: testTelemetry(), Clock: clock,
 	}
 }
 
-func (f *cronFixture) reconcileWith(r *ApplicationReconciler) (ctrl.Result, error) {
+func (f *cronFixture) reconcileWith(r *PlacementReconciler) (ctrl.Result, error) {
 	result, err := r.Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKeyFromObject(f.app)})
 	if getErr := k8sClient.Get(ctx, client.ObjectKeyFromObject(f.app), f.app); !apierrors.IsNotFound(getErr) {
 		Expect(getErr).NotTo(HaveOccurred())
@@ -215,14 +217,14 @@ func tick(minute int) time.Time {
 	return time.Date(2027, time.January, 4, 10, 0, 0, 0, time.UTC).Add(time.Duration(minute) * time.Minute)
 }
 
-// staleReader returns the Application as it was when frozen, as a former leader's view would.
+// staleReader returns the Placement as it was when frozen, as a former leader's view would.
 type staleReader struct {
 	client.Reader
-	app *locov1alpha1.Application
+	app *locov1alpha1.Placement
 }
 
 func (s staleReader) Get(ctx context.Context, key client.ObjectKey, obj client.Object, opts ...client.GetOption) error {
-	if app, ok := obj.(*locov1alpha1.Application); ok && key == client.ObjectKeyFromObject(s.app) {
+	if app, ok := obj.(*locov1alpha1.Placement); ok && key == client.ObjectKeyFromObject(s.app) {
 		s.app.DeepCopyInto(app)
 		return nil
 	}
@@ -664,17 +666,19 @@ var _ = Describe("Cron applications", func() {
 
 		releaseJob(held)
 		f.reconcile()
-		err := k8sClient.Get(ctx, client.ObjectKeyFromObject(f.app), &locov1alpha1.Application{})
-		Expect(apierrors.IsNotFound(err)).To(BeTrue(), "the Application stays until its Jobs are gone: %v", err)
+		err := k8sClient.Get(ctx, client.ObjectKeyFromObject(f.app), &locov1alpha1.Placement{})
+		Expect(apierrors.IsNotFound(err)).To(BeTrue(), "the Placement stays until its Jobs are gone: %v", err)
 	})
 
 	It("mounts the env values of the version that started the run", func() {
 		f := newCronFixture("secrets", "*/5 * * * *")
 		staged := &corev1.Secret{
-			Name: "env-p-secrets", Namespace: testNamespace,
-			Labels: map[string]string{locov1alpha1.KeyPlacementID: "p-secrets", locov1alpha1.KeyPlacementRevision: "1"},
-			Data:   map[string][]byte{"TOKEN": []byte("one")},
+			Name: cronEnvSecretName(f.app, 1), Namespace: f.app.Namespace,
+			OwnerReferences: testOwnerReferences(f.app),
+			Labels:          managedLabels(f.app),
+			Data:            map[string][]byte{"TOKEN": []byte("one")},
 		}
+		staged.Labels[locov1alpha1.KeyPlacementRevision] = "1"
 		Expect(k8sClient.Create(ctx, staged)).To(Succeed())
 		f.app.Spec.CronSpec.Container.EnvSecretRef = &locov1alpha1.EnvSecretRef{Name: staged.Name, Revision: 1}
 		Expect(k8sClient.Update(ctx, f.app)).To(Succeed())
@@ -683,9 +687,13 @@ var _ = Describe("Cron applications", func() {
 		job := f.job(cronJobName(f.app, tick(5)))
 		Expect(job.Spec.Template.Spec.Containers[0].EnvFrom[0].SecretRef.Name).To(Equal(cronEnvSecretName(f.app, 1)))
 
+		staged = staged.DeepCopy()
+		staged.Name = cronEnvSecretName(f.app, 2)
+		staged.ResourceVersion, staged.UID = "", ""
 		staged.Labels[locov1alpha1.KeyPlacementRevision] = "2"
 		staged.Data["TOKEN"] = []byte("two")
-		Expect(k8sClient.Update(ctx, staged)).To(Succeed())
+		Expect(k8sClient.Create(ctx, staged)).To(Succeed())
+		f.app.Spec.CronSpec.Container.EnvSecretRef.Name = staged.Name
 		f.app.Spec.CronSpec.Container.EnvSecretRef.Revision = 2
 		f.app.Annotations[locov1alpha1.KeyPlacementRevision] = "2"
 		Expect(k8sClient.Update(ctx, f.app)).To(Succeed())

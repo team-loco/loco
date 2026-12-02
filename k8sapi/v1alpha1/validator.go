@@ -92,7 +92,7 @@ var (
 )
 
 // Validate checks the identity fields and the spec of the application's type.
-func (spec *ApplicationSpec) Validate() error {
+func (spec *PlacementSpec) Validate() error {
 	if spec.ResourceID == "" {
 		return errResourceIDMissing
 	}

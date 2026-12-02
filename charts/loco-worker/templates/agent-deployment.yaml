@@ -55,6 +55,8 @@ spec:
             - name: LOCO_JOIN_TOKEN_FILE
               value: /var/run/loco-join-token/token
             {{- end }}
+            - name: LOCO_WORKSPACE_NAMESPACE_PREFIX
+              value: {{ .Values.global.workspaceNamespacePrefix | quote }}
             - name: LOCO_NAMESPACE
               valueFrom:
                 fieldRef:

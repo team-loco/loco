@@ -1,8 +1,6 @@
 package controller
 
 import (
-	"context"
-
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 	"k8s.io/apimachinery/pkg/api/errors"
@@ -11,26 +9,25 @@ import (
 	locov1alpha1 "github.com/team-loco/loco/k8sapi/v1alpha1"
 )
 
-var _ = Describe("Application Controller", func() {
+var _ = Describe("Placement Controller", func() {
 	Context("When reconciling a resource", func() {
 		const resourceName = "test-resource"
-
-		ctx := context.Background()
 
 		typeNamespacedName := types.NamespacedName{
 			Name:      resourceName,
 			Namespace: "default",
 		}
-		application := &locov1alpha1.Application{}
+		application := &locov1alpha1.Placement{}
 
 		BeforeEach(func() {
-			By("creating the custom resource for the Kind Application")
+			By("creating the custom resource for the Kind Placement")
 			err := k8sClient.Get(ctx, typeNamespacedName, application)
 			if err != nil && errors.IsNotFound(err) {
-				resource := &locov1alpha1.Application{
+				resource := &locov1alpha1.Placement{
 					Name:      resourceName,
 					Namespace: "default",
-					Spec: locov1alpha1.ApplicationSpec{
+					Spec: locov1alpha1.PlacementSpec{
+						PlacementID:   testPlacementID,
 						Disk:          testDisk,
 						Type:          "SERVICE",
 						ResourceID:    "1",
@@ -75,24 +72,25 @@ var _ = Describe("Application Controller", func() {
 						},
 					},
 				}
+				Expect(ensureTestNamespace(ctx, k8sClient, resource)).To(Succeed())
 				Expect(k8sClient.Create(ctx, resource)).To(Succeed())
 				application = resource
 			}
 		})
 
 		AfterEach(func() {
-			resource := &locov1alpha1.Application{}
+			resource := &locov1alpha1.Placement{}
 			err := k8sClient.Get(ctx, typeNamespacedName, resource)
 			Expect(err).NotTo(HaveOccurred())
 
-			By("Cleanup the specific resource instance Application")
+			By("Cleanup the specific resource instance Placement")
 			Expect(k8sClient.Delete(ctx, resource)).To(Succeed())
 		})
-		It("preserves replica counts through the Application status schema", func() {
+		It("preserves replica counts through the Placement status schema", func() {
 			application.Status.ReadyReplicas = 1
 			application.Status.Rollout = &locov1alpha1.RolloutStatus{DesiredReplicas: 2}
 			Expect(k8sClient.Status().Update(ctx, application)).To(Succeed())
-			observed := &locov1alpha1.Application{}
+			observed := &locov1alpha1.Placement{}
 			Expect(k8sClient.Get(ctx, typeNamespacedName, observed)).To(Succeed())
 			Expect(observed.Status.ReadyReplicas).To(Equal(int32(1)))
 			Expect(observed.Status.Rollout.DesiredReplicas).To(Equal(int32(2)))

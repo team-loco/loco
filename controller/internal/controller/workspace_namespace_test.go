@@ -4,6 +4,8 @@ import (
 	"context"
 	"testing"
 
+	"k8s.io/apimachinery/pkg/types"
+
 	egv1a1 "github.com/envoyproxy/gateway/api/v1alpha1"
 
 	appsv1 "k8s.io/api/apps/v1"
@@ -39,14 +41,15 @@ func workspaceTestScheme(t *testing.T) *runtime.Scheme {
 	return scheme
 }
 
-func workspaceApp(name, resourceID string) *locov1alpha1.Application {
-	app := testApplication()
-	app.Name = name
+func workspaceApp(name, resourceID string) *locov1alpha1.Placement {
+	app := testPlacement()
+	app.Name = locov1alpha1.PlacementName(resourceID)
+	app.UID = types.UID(name)
 	app.Spec.ResourceID = resourceID
 	return app
 }
 
-func appObjects(app *locov1alpha1.Application) []client.Object {
+func appObjects(app *locov1alpha1.Placement) []client.Object {
 	name := testAppName(app)
 	namespace := testEnvironmentNamespace(app)
 	envSecretName := getEnvSecretName(app)
@@ -58,7 +61,7 @@ func appObjects(app *locov1alpha1.Application) []client.Object {
 	}
 	for _, obj := range objects {
 		obj.SetLabels(managedLabels(app))
-		obj.SetAnnotations(ownerAnnotations(app))
+		obj.SetOwnerReferences(testOwnerReferences(app))
 	}
 	return objects
 }
@@ -90,8 +93,13 @@ func TestAppsInAWorkspaceShareANamespace(t *testing.T) {
 func TestEnvironmentsSeparateWorkloadsForTheSameResource(t *testing.T) {
 	production := workspaceApp("production", "shared-resource")
 	production.Spec.EnvironmentID = testProductionEnvironmentID
+	production.Namespace = locov1alpha1.EnvironmentNamespace(
+		testWorkspaceNamespacePrefix,
+		production.Spec.EnvironmentID,
+	)
 	staging := production.DeepCopy()
 	staging.Spec.EnvironmentID = testPreviewEnvironmentID
+	staging.Namespace = locov1alpha1.EnvironmentNamespace(testWorkspaceNamespacePrefix, staging.Spec.EnvironmentID)
 	if testEnvironmentNamespace(production) == testEnvironmentNamespace(staging) {
 		t.Fatal("environments share a workload namespace")
 	}
@@ -112,11 +120,10 @@ func TestDeletingAnAppKeepsTheWorkspaceNamespace(t *testing.T) {
 	builder := fake.NewClientBuilder().WithScheme(scheme).WithObjects(namespace, pullSecret, deleted, remaining)
 	builder = builder.WithObjects(deletedObjects...).WithObjects(remainingObjects...)
 	kubeClient := builder.Build()
-	r := &ApplicationReconciler{
-		Client:                   kubeClient,
-		APIReader:                kubeClient,
-		Gateway:                  testGateway,
-		WorkspaceNamespacePrefix: testWorkspaceNamespacePrefix,
+	r := &PlacementReconciler{
+		Client:    kubeClient,
+		APIReader: kubeClient,
+		Gateway:   testGateway,
 	}
 
 	ctx := context.Background()
@@ -150,15 +157,14 @@ func TestDeletingAnAppKeepsObjectsItDoesNotOwn(t *testing.T) {
 	unowned := &corev1.Secret{Name: getEnvSecretName(forgotten), Namespace: testEnvironmentNamespace(forgotten)}
 	kubeClient := fake.NewClientBuilder().
 		WithScheme(workspaceTestScheme(t)).
-		WithObjects(forgotten, replacement).
+		WithObjects(replacement).
 		WithObjects(replaced[:3]...).
 		WithObjects(unowned).
 		Build()
-	r := &ApplicationReconciler{
-		Client:                   kubeClient,
-		APIReader:                kubeClient,
-		Gateway:                  testGateway,
-		WorkspaceNamespacePrefix: testWorkspaceNamespacePrefix,
+	r := &PlacementReconciler{
+		Client:    kubeClient,
+		APIReader: kubeClient,
+		Gateway:   testGateway,
 	}
 	if err := r.deleteAppObjects(context.Background(), forgotten); err != nil {
 		t.Fatalf("deleteAppObjects: %v", err)
@@ -170,7 +176,7 @@ func TestDeletingAnAppKeepsObjectsItDoesNotOwn(t *testing.T) {
 	}
 }
 
-func TestApplicationCreatedDuringCleanupKeepsWorkspaceInfrastructure(t *testing.T) {
+func TestPlacementCreatedDuringCleanupKeepsWorkspaceInfrastructure(t *testing.T) {
 	ctx := context.Background()
 	app := workspaceApp("old", "1")
 	app.Finalizers = []string{locov1alpha1.FinalizerAppResourcesCleanup}
@@ -209,7 +215,7 @@ func TestApplicationCreatedDuringCleanupKeepsWorkspaceInfrastructure(t *testing.
 			if err := c.List(ctx, list, opts...); err != nil {
 				return err
 			}
-			if _, ok := list.(*locov1alpha1.ApplicationList); ok {
+			if _, ok := list.(*locov1alpha1.PlacementList); ok {
 				return create()
 			}
 			return nil
@@ -223,11 +229,10 @@ func TestApplicationCreatedDuringCleanupKeepsWorkspaceInfrastructure(t *testing.
 			return c.Patch(ctx, obj, patch, opts...)
 		},
 	})
-	r := &ApplicationReconciler{
-		Client:                   interleaved,
-		APIReader:                interleaved,
-		Gateway:                  testGateway,
-		WorkspaceNamespacePrefix: testWorkspaceNamespacePrefix,
+	r := &PlacementReconciler{
+		Client:    interleaved,
+		APIReader: interleaved,
+		Gateway:   testGateway,
 	}
 	if _, err := r.handleDeletion(ctx, app); err != nil {
 		t.Fatal(err)

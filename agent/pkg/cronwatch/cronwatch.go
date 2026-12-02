@@ -15,6 +15,7 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/labels"
 	"k8s.io/apimachinery/pkg/selection"
 	"k8s.io/client-go/rest"
@@ -26,6 +27,7 @@ import (
 	agentv1 "github.com/team-loco/loco/gen/go/loco/agent/v1"
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
 	locolabels "github.com/team-loco/loco/k8sapi/labels"
+
 	locoControllerV1 "github.com/team-loco/loco/k8sapi/v1alpha1"
 )
 
@@ -41,10 +43,9 @@ var errUnknownOutcome = errors.New("unknown cron outcome")
 
 // Watcher reports the cron Jobs holding the run-report finalizer and applies the control plane's acks.
 type Watcher struct {
-	client    client.Client
-	namespace string
-	cache     *kube.Cache
-	feed      *kube.Feed[*agentv1.JobRunReport]
+	client client.Client
+	cache  *kube.Cache
+	feed   *kube.Feed[*agentv1.JobRunReport]
 
 	mu sync.Mutex
 	// held are the Jobs holding the finalizer, by UID.
@@ -63,7 +64,7 @@ type heldJob struct {
 }
 
 // Start watches the cron Jobs of every namespace and returns once the watch has synced.
-func Start(ctx context.Context, cfg *rest.Config, namespace string) (*Watcher, error) {
+func Start(ctx context.Context, cfg *rest.Config) (*Watcher, error) {
 	scheme, err := kube.NewScheme()
 	if err != nil {
 		return nil, err
@@ -72,7 +73,7 @@ func Start(ctx context.Context, cfg *rest.Config, namespace string) (*Watcher, e
 	if err != nil {
 		return nil, fmt.Errorf("failed to create the cron Job client: %w", err)
 	}
-	w := New(c, namespace)
+	w := New(c)
 	scope := map[string]cache.Config{cache.AllNamespaces: {LabelSelector: cronJobSelector()}}
 	w.cache, err = kube.StartCache(ctx, cfg, scheme, scope, &batchv1.Job{}, w.observe, w.forget)
 	if err != nil {
@@ -81,16 +82,15 @@ func Start(ctx context.Context, cfg *rest.Config, namespace string) (*Watcher, e
 	return w, nil
 }
 
-// New returns a Watcher that writes through c to Jobs and to the Applications in namespace.
-func New(c client.Client, namespace string) *Watcher {
+// New returns a Watcher that writes through c to Jobs and to their owning Placements.
+func New(c client.Client) *Watcher {
 	return &Watcher{
-		client:    c,
-		namespace: namespace,
-		feed:      kube.NewFeed[*agentv1.JobRunReport](),
-		held:      map[string]heldJob{},
-		acked:     map[string]struct{}{},
-		missed:    map[string]time.Time{},
-		wake:      make(chan struct{}, 1),
+		client: c,
+		feed:   kube.NewFeed[*agentv1.JobRunReport](),
+		held:   map[string]heldJob{},
+		acked:  map[string]struct{}{},
+		missed: map[string]time.Time{},
+		wake:   make(chan struct{}, 1),
 	}
 }
 
@@ -210,16 +210,17 @@ func (w *Watcher) release(ctx context.Context, uid string) (bool, error) {
 	if string(job.UID) != uid || !controllerutil.ContainsFinalizer(job, locoControllerV1.FinalizerCronRunReport) {
 		return true, nil
 	}
-	app := &locoControllerV1.Application{}
-	appKey := client.ObjectKey{
-		Namespace: job.Annotations[locolabels.AnnotationApplicationNamespace],
-		Name:      job.Annotations[locolabels.AnnotationApplicationName],
+	app := &locoControllerV1.Placement{}
+	owner := metav1.GetControllerOf(job)
+	if owner == nil || owner.Kind != "Placement" || owner.APIVersion != locoControllerV1.GroupVersion.String() {
+		return false, fmt.Errorf("cron Job %s has no Placement owner", held.key)
 	}
+	appKey := client.ObjectKey{Namespace: job.Namespace, Name: owner.Name}
 	err := w.client.Get(ctx, appKey, app)
 	if client.IgnoreNotFound(err) != nil {
-		return false, fmt.Errorf("read the Application of cron Job %s: %w", held.key, err)
+		return false, fmt.Errorf("read the Placement of cron Job %s: %w", held.key, err)
 	}
-	if err == nil && !claimPassed(app, job) {
+	if err == nil && app.UID == owner.UID && !claimPassed(app, job) {
 		return false, nil
 	}
 	original := job.DeepCopy()
@@ -234,7 +235,7 @@ func (w *Watcher) release(ctx context.Context, uid string) (bool, error) {
 }
 
 // claimPassed reports whether the controller will never create job again.
-func claimPassed(app *locoControllerV1.Application, job *batchv1.Job) bool {
+func claimPassed(app *locoControllerV1.Placement, job *batchv1.Job) bool {
 	if !app.DeletionTimestamp.IsZero() || app.Spec.CronSpec == nil {
 		return true
 	}

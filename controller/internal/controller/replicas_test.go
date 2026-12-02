@@ -142,10 +142,10 @@ func TestReplicaState(t *testing.T) {
 	}
 }
 func TestRolloutAvailable(t *testing.T) {
-	app := &loco.Application{
+	app := &loco.Placement{
 		Annotations: map[string]string{loco.KeyPlacementRevision: "2"},
-		Spec:        loco.ApplicationSpec{ServiceSpec: &loco.ServiceSpec{Deployment: &loco.ServiceDeploymentSpec{}}},
-		Status:      loco.ApplicationStatus{ObservedPlacementRevision: 2},
+		Spec:        loco.PlacementSpec{ServiceSpec: &loco.ServiceSpec{Deployment: &loco.ServiceDeploymentSpec{}}},
+		Status:      loco.PlacementStatus{ObservedPlacementRevision: 2},
 	}
 	dep := appsv1ac.Deployment("app", "ns").
 		WithGeneration(3).

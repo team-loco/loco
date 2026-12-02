@@ -2,7 +2,7 @@ package v1alpha1
 
 import metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
-// ResourceTypeCron is the Type of an Application that runs its container on a schedule.
+// ResourceTypeCron is the Type of an Placement that runs its container on a schedule.
 const ResourceTypeCron = "CRON"
 
 // CronSpec runs the container as one Kubernetes Job per scheduled tick or manual run.
@@ -90,7 +90,7 @@ const (
 	CronFailed    CronOutcome = "Failed"
 	// CronTimedOut is a run stopped at its whole-run time limit.
 	CronTimedOut CronOutcome = "TimedOut"
-	// CronCanceled is a run the controller stopped on request or on the Application's deletion.
+	// CronCanceled is a run the controller stopped on request or on the Placement's deletion.
 	CronCanceled CronOutcome = "Canceled"
 )
 
@@ -143,7 +143,7 @@ type CronRunRef struct {
 	RunID string `json:"runId,omitempty"`
 }
 
-// CronStatus is the controller's schedule cursor and run claim for a cron Application.
+// CronStatus is the controller's schedule cursor and run claim for a cron Placement.
 type CronStatus struct {
 	// Schedule and TimeZone are the schedule LastTick belongs to.
 	Schedule string `json:"schedule,omitempty"`

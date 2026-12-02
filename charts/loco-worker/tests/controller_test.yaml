@@ -21,21 +21,21 @@ tests:
       - failedTemplate:
           errorPattern: "/controller/image/tag': minLength"
 
-  - it: grants the Application controller no access to Builds
+  - it: grants the Placement controller no access to Builds
     asserts:
       - notMatchRegex:
           path: rules[*].resources[*]
           pattern: ^builds(/.*)?$
         template: templates/controller/manager-role.yaml
 
-  - it: lets the Application controller manage the cron Jobs it starts
+  - it: lets the Placement controller manage the cron Jobs it starts
     asserts:
       - equal:
           path: rules[?(@.resources[?(@ == 'jobs')])].verbs
           value: [create, delete, get, list, patch, update, watch]
         template: templates/controller/manager-role.yaml
 
-  - it: grants the Application controller only read access to pods
+  - it: grants the Placement controller only read access to pods
     asserts:
       - equal:
           path: rules[?(@.resources[?(@ == 'pods')])].verbs
@@ -49,7 +49,7 @@ tests:
           value: [create, get, list, patch, update, watch]
         template: templates/controller/manager-role.yaml
 
-  - it: lets the Application controller write the gateway trace sampling of its routes
+  - it: lets the Placement controller write the gateway trace sampling of its routes
     asserts:
       - equal:
           path: rules[?(@.resources[?(@ == 'backendtrafficpolicies')])].verbs
@@ -100,7 +100,7 @@ tests:
           path: spec.template.spec.containers[0].env
           content: {name: LOCO_OTEL_COLLECTOR_HTTP_PORT, value: "14318"}
 
-  - it: passes the rollout's min ready seconds to the Application controller
+  - it: passes the rollout's min ready seconds to the Placement controller
     set:
       controller.minReadySeconds: 25
     template: templates/controller/deployment.yaml
@@ -109,7 +109,7 @@ tests:
           path: spec.template.spec.containers[0].env
           content: {name: LOCO_MIN_READY_SECONDS, value: "25"}
 
-  - it: passes the endpoint drain window to the Application controller
+  - it: passes the endpoint drain window to the Placement controller
     set:
       controller.drainSeconds: 7
     template: templates/controller/deployment.yaml
@@ -118,7 +118,7 @@ tests:
           path: spec.template.spec.containers[0].env
           content: {name: LOCO_DRAIN_SECONDS, value: "7"}
 
-  - it: passes the health window to the Application controller
+  - it: passes the health window to the Placement controller
     set:
       controller.healthyAfterSeconds: 120
     template: templates/controller/deployment.yaml
@@ -134,23 +134,23 @@ tests:
       - failedTemplate:
           errorPattern: "/controller/drainSeconds': minimum"
 
-  - it: names workspace namespaces with the prefix the values give
+  - it: names environment namespaces with the prefix the values give
     set:
       global.workspaceNamespacePrefix: tenant-
-    template: templates/controller/deployment.yaml
+    template: templates/agent-deployment.yaml
     asserts:
       - contains:
           path: spec.template.spec.containers[0].env
           content: {name: LOCO_WORKSPACE_NAMESPACE_PREFIX, value: tenant-}
 
-  - it: names workspace namespaces with the loco- prefix by default
-    template: templates/controller/deployment.yaml
+  - it: names environment namespaces with the loco- prefix by default
+    template: templates/agent-deployment.yaml
     asserts:
       - matchRegex:
-          path: spec.template.spec.containers[?(@.name == 'manager')].env[?(@.name == 'LOCO_WORKSPACE_NAMESPACE_PREFIX')].value
+          path: spec.template.spec.containers[0].env[?(@.name == 'LOCO_WORKSPACE_NAMESPACE_PREFIX')].value
           pattern: ^loco-
 
-  - it: runs the Application controller in static registry mode by default
+  - it: runs the Placement controller in static registry mode by default
     template: templates/controller/deployment.yaml
     set:
       registry.pullSecretName: pull
@@ -162,7 +162,7 @@ tests:
           path: spec.template.spec.containers[0].env
           content: {name: REGISTRY_PULL_SECRET_NAME, value: pull}
 
-  - it: runs the Application controller in token registry mode
+  - it: runs the Placement controller in token registry mode
     template: templates/controller/deployment.yaml
     set:
       registry.auth: token
@@ -191,3 +191,21 @@ tests:
       - equal:
           path: spec.template.spec.containers[0].resources.limits.cpu
           value: "2"
+
+  - it: grants the agent Placement and Secret access across environment namespaces
+    asserts:
+      - equal:
+          path: rules[?(@.resources[?(@ == 'placements')])].verbs
+          value: [create, get, list, watch, update, patch, delete]
+        template: templates/agent-rbac.yaml
+        documentIndex: 3
+      - equal:
+          path: rules[?(@.resources[?(@ == 'secrets')])].verbs
+          value: [create, get, list, update, delete]
+        template: templates/agent-rbac.yaml
+        documentIndex: 3
+      - equal:
+          path: rules[?(@.resources[?(@ == 'namespaces')])].verbs
+          value: [get, create, list, delete]
+        template: templates/agent-rbac.yaml
+        documentIndex: 3

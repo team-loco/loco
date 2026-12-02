@@ -8,6 +8,7 @@ import (
 	networkingv1 "k8s.io/api/networking/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/apimachinery/pkg/util/intstr"
 	"k8s.io/client-go/kubernetes/scheme"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -17,10 +18,15 @@ import (
 	locov1alpha1 "github.com/team-loco/loco/k8sapi/v1alpha1"
 )
 
-func isolationTestApplication(workspaceID, resourceID string) *locov1alpha1.Application {
-	return &locov1alpha1.Application{
-		Name: "isolation-" + resourceID, Namespace: testNamespace,
-		Spec: locov1alpha1.ApplicationSpec{
+func isolationTestPlacement(workspaceID, resourceID string) *locov1alpha1.Placement {
+	return &locov1alpha1.Placement{
+		Name: locov1alpha1.PlacementName(
+			resourceID,
+		),
+		Namespace: testWorkspaceNamespacePrefix + "env-" + workspaceID,
+		UID:       "isolation-uid-" + types.UID(resourceID),
+		Spec: locov1alpha1.PlacementSpec{
+			PlacementID:    testPlacementID,
 			Disk:           testDisk,
 			Type:           testAppType,
 			OrganizationID: testOrganizationID,
@@ -66,22 +72,22 @@ func getPolicy(namespace, name string) *networkingv1.NetworkPolicy {
 }
 
 var _ = Describe("Workspace isolation", func() {
-	var reconciler *ApplicationReconciler
+	var reconciler *PlacementReconciler
 
 	BeforeEach(func() {
-		reconciler = &ApplicationReconciler{
-			Gateway:                  testGateway,
-			WorkspaceNamespacePrefix: testWorkspaceNamespacePrefix,
-			Client:                   k8sClient,
-			APIReader:                k8sClient,
-			Scheme:                   scheme.Scheme,
-			LocoNamespace:            testLocoNamespace,
-			Telemetry:                testTelemetry(),
+		reconciler = &PlacementReconciler{
+			Gateway: testGateway,
+
+			Client:        k8sClient,
+			APIReader:     k8sClient,
+			Scheme:        scheme.Scheme,
+			LocoNamespace: testLocoNamespace,
+			Telemetry:     testTelemetry(),
 		}
 	})
 
 	It("labels the workspace namespace with ownership and restricted pod security", func() {
-		app := isolationTestApplication("ws-labels", "labels")
+		app := isolationTestPlacement("ws-labels", "labels")
 		Expect(ensureTestNamespace(ctx, k8sClient, app)).To(Succeed())
 
 		ns := &corev1.Namespace{}
@@ -98,7 +104,7 @@ var _ = Describe("Workspace isolation", func() {
 	})
 
 	It("keeps labels it does not own on an existing namespace", func() {
-		app := isolationTestApplication("ws-existing", "existing")
+		app := isolationTestPlacement("ws-existing", "existing")
 		existing := &corev1.Namespace{
 			Name:   testEnvironmentNamespace(app),
 			Labels: map[string]string{"unrelated": "kept"}}
@@ -113,8 +119,8 @@ var _ = Describe("Workspace isolation", func() {
 	})
 
 	It("creates the workspace policies once for every app in the workspace", func() {
-		first := isolationTestApplication("ws-policies", "policies-first")
-		second := isolationTestApplication("ws-policies", "policies-second")
+		first := isolationTestPlacement("ws-policies", "policies-first")
+		second := isolationTestPlacement("ws-policies", "policies-second")
 		namespace := testEnvironmentNamespace(first)
 		Expect(ensureTestNamespace(ctx, k8sClient, first)).To(Succeed())
 		Expect(reconciler.ensureWorkspaceNetworkPolicies(ctx, first)).To(Succeed())
@@ -172,7 +178,7 @@ var _ = Describe("Workspace isolation", func() {
 	})
 
 	It("gives a routed app its own gateway policy and removes it with the route and the app", func() {
-		app := isolationTestApplication("ws-gateway", "gateway")
+		app := isolationTestPlacement("ws-gateway", "gateway")
 		namespace := testEnvironmentNamespace(app)
 		policyName := getGatewayPolicyName(app)
 		Expect(ensureTestNamespace(ctx, k8sClient, app)).To(Succeed())
@@ -202,7 +208,7 @@ var _ = Describe("Workspace isolation", func() {
 	})
 
 	It("runs the app without a service account token under restricted pod security", func() {
-		app := isolationTestApplication("ws-pods", "pods")
+		app := isolationTestPlacement("ws-pods", "pods")
 		namespace := testEnvironmentNamespace(app)
 		Expect(ensureTestNamespace(ctx, k8sClient, app)).To(Succeed())
 		Expect(reconciler.ensureServiceAccount(ctx, app)).To(Succeed())

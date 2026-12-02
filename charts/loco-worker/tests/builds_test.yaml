@@ -60,7 +60,7 @@ tests:
           count: 0
         template: templates/builds/serviceaccount.yaml
 
-  - it: renders the Application controller for the all role
+  - it: renders the Placement controller for the all role
     asserts: &controller
       - containsDocument: {kind: Deployment, apiVersion: apps/v1, name: loco-controller}
         template: templates/controller/deployment.yaml
@@ -71,12 +71,12 @@ tests:
       - containsDocument: {kind: ClusterRoleBinding, apiVersion: rbac.authorization.k8s.io/v1, name: loco-controller}
         template: templates/controller/manager-rolebinding.yaml
 
-  - it: renders the Application controller for the apps role
+  - it: renders the Placement controller for the apps role
     set:
       cluster.role: apps
     asserts: *controller
 
-  - it: renders the build controller and no Application controller for the builds role
+  - it: renders the build controller and no Placement controller for the builds role
     set:
       cluster.role: builds
     asserts:

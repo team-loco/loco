@@ -175,9 +175,9 @@ func (m *Manager) check(ctx context.Context) (time.Time, error) {
 	if err := m.client.List(ctx, secrets, client.InNamespace(m.namespace), pullSecrets); err != nil {
 		return time.Time{}, fmt.Errorf("list registry pull Secrets: %w", err)
 	}
-	apps := &locoControllerV1.ApplicationList{}
-	if err := m.client.List(ctx, apps, client.InNamespace(m.namespace)); err != nil {
-		return time.Time{}, fmt.Errorf("list Applications: %w", err)
+	apps := &locoControllerV1.PlacementList{}
+	if err := m.client.List(ctx, apps); err != nil {
+		return time.Time{}, fmt.Errorf("list Placements: %w", err)
 	}
 	placed := make(map[string]struct{}, len(apps.Items))
 	for i := range apps.Items {
@@ -268,7 +268,7 @@ func (m *Manager) remove(ctx context.Context, secret *corev1.Secret) error {
 	if client.IgnoreNotFound(err) != nil {
 		return fmt.Errorf("delete registry pull Secret %s: %w", secret.Name, err)
 	}
-	slog.InfoContext(ctx, "deleted registry pull Secret of a workspace with no Application", "name", secret.Name)
+	slog.InfoContext(ctx, "deleted registry pull Secret of a workspace with no Placement", "name", secret.Name)
 	return nil
 }
 

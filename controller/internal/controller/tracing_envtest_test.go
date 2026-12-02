@@ -19,7 +19,7 @@ import (
 	locov1alpha1 "github.com/team-loco/loco/k8sapi/v1alpha1"
 )
 
-var _ = Describe("Application reconcile tracing", func() {
+var _ = Describe("Placement reconcile tracing", func() {
 	It("records the reconcile, its steps and their API calls, failing only the step that failed", func() {
 		recorder := tracetest.NewSpanRecorder()
 		previous := otel.GetTracerProvider()
@@ -31,27 +31,28 @@ var _ = Describe("Application reconcile tracing", func() {
 		tracedClient, err := client.New(tracedConfig, client.Options{Scheme: k8sClient.Scheme()})
 		Expect(err).NotTo(HaveOccurred())
 
-		app := isolationTestApplication("ws-traced", "traced")
+		app := isolationTestPlacement("ws-traced", "traced")
+		app.Spec.PlacementID = "p-traced"
 		app.Annotations = map[string]string{
 			locov1alpha1.KeyPlacementID: "p-traced",
 			locov1alpha1.KeyTraceparent: "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
 		}
 		app.Spec.ServiceSpec.Deployment.EnvSecretRef = &locov1alpha1.EnvSecretRef{Name: "env-traced", Revision: 1}
+		Expect(ensureTestNamespace(ctx, k8sClient, app)).To(Succeed())
 		Expect(k8sClient.Create(ctx, app)).To(Succeed())
 		staged := &corev1.Secret{
-			Name: "env-traced", Namespace: testNamespace,
+			Name: "env-traced", Namespace: app.Namespace,
 			Labels: map[string]string{
 				locov1alpha1.KeyPlacementID:       "p-other",
 				locov1alpha1.KeyPlacementRevision: "1",
 			},
 		}
-		r := &ApplicationReconciler{
-			Client:                   tracedClient,
-			APIReader:                tracedClient,
-			Scheme:                   k8sClient.Scheme(),
-			Telemetry:                testTelemetry(),
-			Gateway:                  testGateway,
-			WorkspaceNamespacePrefix: testWorkspaceNamespacePrefix,
+		r := &PlacementReconciler{
+			Client:    tracedClient,
+			APIReader: tracedClient,
+			Scheme:    k8sClient.Scheme(),
+			Telemetry: testTelemetry(),
+			Gateway:   testGateway,
 		}
 		req := reconcile.Request{NamespacedName: client.ObjectKeyFromObject(app)}
 		DeferCleanup(func() {

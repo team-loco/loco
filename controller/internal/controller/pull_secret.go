@@ -24,11 +24,11 @@ const (
 
 var errRegistryPullSecretPending = errors.New("the agent has not written the workspace's registry pull secret")
 
-func (r *ApplicationReconciler) copiesPullSecret() bool {
+func (r *PlacementReconciler) copiesPullSecret() bool {
 	return r.RegistryTokenMode || r.PullSecretName != ""
 }
 
-func (r *ApplicationReconciler) pullSecretSource(app *locov1alpha1.Application) client.ObjectKey {
+func (r *PlacementReconciler) pullSecretSource(app *locov1alpha1.Placement) client.ObjectKey {
 	if r.RegistryTokenMode {
 		name := locov1alpha1.RegistryPullSecretName(app.Spec.WorkspaceID)
 		return client.ObjectKey{Namespace: r.LocoNamespace, Name: name}
@@ -36,11 +36,11 @@ func (r *ApplicationReconciler) pullSecretSource(app *locov1alpha1.Application) 
 	return client.ObjectKey{Namespace: r.LocoNamespace, Name: r.PullSecretName}
 }
 
-func (r *ApplicationReconciler) ensureWorkspacePullSecret(
+func (r *PlacementReconciler) ensureWorkspacePullSecret(
 	ctx context.Context,
-	app *locov1alpha1.Application,
+	app *locov1alpha1.Placement,
 ) error {
-	namespace := r.environmentNamespace(app)
+	namespace := app.Namespace
 	key := client.ObjectKey{Namespace: namespace, Name: workspacePullSecretName}
 
 	if !r.copiesPullSecret() {
@@ -58,7 +58,7 @@ func (r *ApplicationReconciler) ensureWorkspacePullSecret(
 	return err
 }
 
-func (r *ApplicationReconciler) deleteWorkspacePullSecret(ctx context.Context, key client.ObjectKey) error {
+func (r *PlacementReconciler) deleteWorkspacePullSecret(ctx context.Context, key client.ObjectKey) error {
 	existing := &corev1.Secret{}
 	err := r.Get(ctx, key, existing)
 	if apierrors.IsNotFound(err) {
@@ -73,7 +73,7 @@ func (r *ApplicationReconciler) deleteWorkspacePullSecret(ctx context.Context, k
 	return nil
 }
 
-func (r *ApplicationReconciler) isPullSecret(obj client.Object) bool {
+func (r *PlacementReconciler) isPullSecret(obj client.Object) bool {
 	if obj.GetNamespace() != r.LocoNamespace {
 		return false
 	}
@@ -84,11 +84,11 @@ func (r *ApplicationReconciler) isPullSecret(obj client.Object) bool {
 	return obj.GetName() == r.PullSecretName
 }
 
-func (r *ApplicationReconciler) pullSecretChanged() predicate.Predicate {
+func (r *PlacementReconciler) pullSecretChanged() predicate.Predicate {
 	return predicate.NewPredicateFuncs(r.isPullSecret)
 }
 
-func (r *ApplicationReconciler) applicationsForPullSecret(
+func (r *PlacementReconciler) applicationsForPullSecret(
 	ctx context.Context,
 	obj client.Object,
 ) []reconcile.Request {
@@ -96,7 +96,7 @@ func (r *ApplicationReconciler) applicationsForPullSecret(
 		return r.applicationPerEnvironment(ctx, obj)
 	}
 	workspaceID := obj.GetLabels()[locov1alpha1.LabelRegistryPull]
-	var apps locov1alpha1.ApplicationList
+	var apps locov1alpha1.PlacementList
 	if err := r.List(ctx, &apps); err != nil {
 		slog.WarnContext(ctx, "failed to list applications for a registry pull secret change", "error", err)
 		return nil

@@ -8,9 +8,10 @@ import (
 )
 
 var _ = Describe("Environment identity", func() {
-	It("rejects retargeting an existing Application while accepting same-environment updates", func() {
-		app := isolationTestApplication("identity-workspace", "identity-resource")
+	It("rejects retargeting an existing Placement while accepting same-environment updates", func() {
+		app := isolationTestPlacement("identity-workspace", "identity-resource")
 		app.Spec.EnvironmentID = testProductionEnvironmentID
+		Expect(ensureTestNamespace(ctx, k8sClient, app)).To(Succeed())
 		Expect(k8sClient.Create(ctx, app)).To(Succeed())
 		DeferCleanup(func() { Expect(k8sClient.Delete(ctx, app)).To(Succeed()) })
 		key := client.ObjectKeyFromObject(app)

@@ -531,7 +531,7 @@ func (p *Platform) resetClusterState(ctx context.Context) error {
 	if _, err := p.Kubectl(
 		ctx,
 		"delete",
-		"applications.infra.loco.io",
+		"placements.infra.loco.io",
 		"--all",
 		"--all-namespaces",
 		"--cascade=foreground",

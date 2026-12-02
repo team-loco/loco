@@ -14,6 +14,7 @@ import (
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 	"k8s.io/client-go/kubernetes/fake"
+	ctrlclient "sigs.k8s.io/controller-runtime/pkg/client"
 	fakeclient "sigs.k8s.io/controller-runtime/pkg/client/fake"
 
 	"github.com/team-loco/loco/agent/pkg/applier"
@@ -132,7 +133,12 @@ func syncAgent(t *testing.T, client agentv1connect.AgentServiceClient, placement
 	if err != nil {
 		t.Fatal(err)
 	}
-	clusterClient := fakeclient.NewClientBuilder().WithScheme(scheme).Build()
+	clusterClient := fakeclient.NewClientBuilder().
+		WithScheme(scheme).
+		WithIndex(&locov1.Placement{}, "metadata.name", func(obj ctrlclient.Object) []string {
+			return []string{obj.GetName()}
+		}).
+		Build()
 	cfg := testConfig()
 	cfg.InventoryInterval = time.Hour
 	cfg.ReconcileWorkers = 1
@@ -144,7 +150,7 @@ func syncAgent(t *testing.T, client agentv1connect.AgentServiceClient, placement
 		cfg:               cfg,
 		client:            client,
 		watcher:           bootstrapWatcher(t, t.Context(), placements),
-		crons:             cronwatch.New(clusterClient, testAgentNamespace),
+		crons:             cronwatch.New(clusterClient),
 		builds:            buildwatch.Disabled{},
 		applier:           applier.NewWithClient(clusterClient, testAgentNamespace, nil),
 		inspector:         cluster.NewInspector(fake.NewClientset(), "loco-system", "loco-controller"),
@@ -171,7 +177,7 @@ func runSyncLoop(t *testing.T, a *Agent) (done <-chan struct{}, err *error) {
 }
 
 func TestSyncMetricsFollowTheStreamAndItsApplies(t *testing.T) {
-	spec := &locov1.ApplicationSpec{Type: "SERVICE", ResourceID: "valid", EnvironmentID: "env-test"}
+	spec := &locov1.PlacementSpec{Type: "SERVICE", ResourceID: "valid", EnvironmentID: "env-test"}
 	application, err := json.Marshal(locov1.PlacementPayload{AppSpec: spec})
 	if err != nil {
 		t.Fatal(err)

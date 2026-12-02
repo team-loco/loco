@@ -20,7 +20,6 @@ const (
 	envRegistryPullSecretName = "REGISTRY_PULL_SECRET_NAME" //nolint:gosec
 	envRegistryAuth           = "LOCO_REGISTRY_AUTH"
 	envGateway                = "LOCO_GATEWAY"
-	envWorkspacePrefix        = "LOCO_WORKSPACE_NAMESPACE_PREFIX"
 	envMinReadySeconds        = "LOCO_MIN_READY_SECONDS"
 	envDrainSeconds           = "LOCO_DRAIN_SECONDS"
 	envHealthyAfterSeconds    = "LOCO_HEALTHY_AFTER_SECONDS"
@@ -37,13 +36,13 @@ var errInvalidRegistryAuth = errors.New(
 )
 
 type operatorConfig struct {
-	LocoNamespace            string
-	PullSecretName           string
-	RegistryTokenMode        bool
-	Gateway                  string
-	WorkspaceNamespacePrefix string
-	RawBuildConfig           string
-	Telemetry                controller.TelemetryConfig
+	LocoNamespace     string
+	PullSecretName    string
+	RegistryTokenMode bool
+	Gateway           string
+
+	RawBuildConfig string
+	Telemetry      controller.TelemetryConfig
 	// Tracing exports the controller's own traces over OTLP.
 	Tracing bool
 	// Metrics exports the controller's own metrics over OTLP.
@@ -66,18 +65,18 @@ func newOperatorConfig() operatorConfig {
 		HTTPPort:         portEnv(envOTelCollectorHTTPPort),
 	}
 	return operatorConfig{
-		LocoNamespace:            os.Getenv(envLocoNamespace),
-		PullSecretName:           os.Getenv(envRegistryPullSecretName),
-		RegistryTokenMode:        registryTokenMode(),
-		Gateway:                  os.Getenv(envGateway),
-		WorkspaceNamespacePrefix: os.Getenv(envWorkspacePrefix),
-		RawBuildConfig:           os.Getenv(builds.EnvConfig),
-		Telemetry:                telemetry,
-		Tracing:                  os.Getenv(envOTLPEndpoint) != "" || os.Getenv(envOTLPTracesEndpoint) != "",
-		Metrics:                  os.Getenv(envOTLPEndpoint) != "" || os.Getenv(envOTLPMetricsEndpoint) != "",
-		MinReadySeconds:          secondsEnv(envMinReadySeconds),
-		DrainSeconds:             drainSeconds,
-		HealthyAfterSeconds:      secondsEnv(envHealthyAfterSeconds),
+		LocoNamespace:     os.Getenv(envLocoNamespace),
+		PullSecretName:    os.Getenv(envRegistryPullSecretName),
+		RegistryTokenMode: registryTokenMode(),
+		Gateway:           os.Getenv(envGateway),
+
+		RawBuildConfig:      os.Getenv(builds.EnvConfig),
+		Telemetry:           telemetry,
+		Tracing:             os.Getenv(envOTLPEndpoint) != "" || os.Getenv(envOTLPTracesEndpoint) != "",
+		Metrics:             os.Getenv(envOTLPEndpoint) != "" || os.Getenv(envOTLPMetricsEndpoint) != "",
+		MinReadySeconds:     secondsEnv(envMinReadySeconds),
+		DrainSeconds:        drainSeconds,
+		HealthyAfterSeconds: secondsEnv(envHealthyAfterSeconds),
 	}
 }
 

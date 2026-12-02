@@ -24,7 +24,7 @@ import (
 	locoControllerV1 "github.com/team-loco/loco/k8sapi/v1alpha1"
 )
 
-const applicationsPath = "/apis/infra.loco.io/v1alpha1/namespaces/" + testNamespace + "/applications"
+const applicationsPath = "/apis/infra.loco.io/v1alpha1/placements"
 
 func inventoryAPI(tb testing.TB, applications http.HandlerFunc) http.Handler {
 	tb.Helper()
@@ -43,12 +43,12 @@ func inventoryAPI(tb testing.TB, applications http.HandlerFunc) http.Handler {
 	}}})
 	respond("/apis/infra.loco.io/v1alpha1", &metav1.APIResourceList{
 		GroupVersion: version.GroupVersion,
-		APIResources: []metav1.APIResource{{Name: "applications", Kind: "Application", Namespaced: true}},
+		APIResources: []metav1.APIResource{{Name: "placements", Kind: "Placement", Namespaced: true}},
 	})
 	respond("/api/v1", &metav1.APIResourceList{
 		GroupVersion: "v1", APIResources: []metav1.APIResource{{Name: "secrets", Kind: "Secret", Namespaced: true}},
 	})
-	respond("/api/v1/namespaces/"+testNamespace+"/secrets", &corev1.SecretList{APIVersion: "v1", Kind: "SecretList"})
+	respond("/api/v1/secrets", &corev1.SecretList{APIVersion: "v1", Kind: "SecretList"})
 	mux.HandleFunc("GET "+applicationsPath, applications)
 	return mux
 }
@@ -74,20 +74,20 @@ func TestInventoryMatchesClusterWhileCacheLags(t *testing.T) {
 			<-r.Context().Done()
 			return
 		}
-		items := []locoControllerV1.Application{*app("updated", "p1", "1"), *app("deleted", "p2", "1")}
+		items := []locoControllerV1.Placement{*app("updated", "p1", "1"), *app("deleted", "p2", "1")}
 		if changed.Load() {
-			items = []locoControllerV1.Application{*app("updated", "p1", "2"), *app("created", "p3", "1")}
+			items = []locoControllerV1.Placement{*app("updated", "p1", "2"), *app("created", "p3", "1")}
 		}
-		writeInventoryJSON(t, w, &locoControllerV1.ApplicationList{
+		writeInventoryJSON(t, w, &locoControllerV1.PlacementList{
 			APIVersion:      locoControllerV1.GroupVersion.String(),
-			Kind:            "ApplicationList",
+			Kind:            "PlacementList",
 			ResourceVersion: "1",
 			Items:           items,
 		})
 	}))
 	defer server.Close()
 	defer cancel()
-	watcher, err := Start(ctx, &rest.Config{Host: server.URL}, testNamespace)
+	watcher, err := Start(ctx, &rest.Config{Host: server.URL})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -147,7 +147,7 @@ func TestInventoryListsAllPages(t *testing.T) {
 					return
 				}
 				end := min(start+500, 1001)
-				items := make([]locoControllerV1.Application, 0, end-start)
+				items := make([]locoControllerV1.Placement, 0, end-start)
 				for i := start; i < end; i++ {
 					application := app("app-"+strconv.Itoa(i), "placement-"+strconv.Itoa(i), strconv.Itoa(i+1))
 					if i == 0 || i == 1000 {
@@ -164,8 +164,8 @@ func TestInventoryListsAllPages(t *testing.T) {
 				if end < 1001 {
 					continuation = "snapshot-" + strconv.Itoa(end)
 				}
-				writeInventoryJSON(t, w, &locoControllerV1.ApplicationList{
-					APIVersion: locoControllerV1.GroupVersion.String(), Kind: "ApplicationList",
+				writeInventoryJSON(t, w, &locoControllerV1.PlacementList{
+					APIVersion: locoControllerV1.GroupVersion.String(), Kind: "PlacementList",
 					ResourceVersion: "1", Continue: continuation, Items: items,
 				})
 			}))
@@ -181,7 +181,6 @@ func TestInventoryListsAllPages(t *testing.T) {
 			sent := false
 			err = newWatcher(
 				reader,
-				testNamespace,
 			).WithInventory(t.Context(), func(inventory *agentv1.Inventory) error {
 				sent = true
 				if len(inventory.GetEntries()) != 1001 {
@@ -225,23 +224,28 @@ func TestInventoryBoundsListDuration(t *testing.T) {
 		t.Fatal(err)
 	}
 	lists := 0
-	reader := fake.NewClientBuilder().WithScheme(scheme).WithInterceptorFuncs(interceptor.Funcs{
-		List: func(ctx context.Context, c client.WithWatch, list client.ObjectList, opts ...client.ListOption) error {
-			deadline, ok := ctx.Deadline()
-			if !ok || time.Until(deadline) > inventoryListTimeout {
-				t.Fatal("inventory list has no bounded deadline")
-			}
-			lists++
-			return c.List(ctx, list, opts...)
-		},
-	}).Build()
+	reader := fake.NewClientBuilder().
+		WithScheme(scheme).
+		WithIndex(&locoControllerV1.Placement{}, "metadata.name", func(obj client.Object) []string {
+			return []string{obj.GetName()}
+		}).
+		WithInterceptorFuncs(interceptor.Funcs{
+			List: func(ctx context.Context, c client.WithWatch, list client.ObjectList, opts ...client.ListOption) error {
+				deadline, ok := ctx.Deadline()
+				if !ok || time.Until(deadline) > inventoryListTimeout {
+					t.Fatal("inventory list has no bounded deadline")
+				}
+				lists++
+				return c.List(ctx, list, opts...)
+			},
+		}).
+		Build()
 	if err := newWatcher(
 		reader,
-		testNamespace,
 	).WithInventory(t.Context(), func(*agentv1.Inventory) error { return nil }); err != nil {
 		t.Fatal(err)
 	}
 	if lists != 2 {
-		t.Fatalf("lists = %d, want Application and Secret lists", lists)
+		t.Fatalf("lists = %d, want Placement and Secret lists", lists)
 	}
 }

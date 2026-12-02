@@ -18,20 +18,20 @@ const (
 	testPullSecretName = "registry-pull"
 )
 
-func pullSecretReconciler(kubeClient client.Client) *ApplicationReconciler {
-	return &ApplicationReconciler{
-		Gateway:                  testGateway,
-		WorkspaceNamespacePrefix: testWorkspaceNamespacePrefix,
-		Client:                   kubeClient,
-		APIReader:                kubeClient,
-		LocoNamespace:            testLocoNamespace,
-		PullSecretName:           testPullSecretName,
+func pullSecretReconciler(kubeClient client.Client) *PlacementReconciler {
+	return &PlacementReconciler{
+		Gateway: testGateway,
+
+		Client:         kubeClient,
+		APIReader:      kubeClient,
+		LocoNamespace:  testLocoNamespace,
+		PullSecretName: testPullSecretName,
 	}
 }
 
 func TestEnsureWorkspacePullSecretRejectsNonDockerConfigSecret(t *testing.T) {
 	scheme := workspaceTestScheme(t)
-	app := testApplication()
+	app := testPlacement()
 	source := &corev1.Secret{
 		Name: testPullSecretName, Namespace: testLocoNamespace,
 		Type: corev1.SecretTypeOpaque,
@@ -48,7 +48,7 @@ func TestEnsureWorkspacePullSecretRejectsNonDockerConfigSecret(t *testing.T) {
 
 func TestEnsureWorkspacePullSecretFailsWhenSourceIsMissing(t *testing.T) {
 	scheme := workspaceTestScheme(t)
-	app := testApplication()
+	app := testPlacement()
 	kubeClient := fake.NewClientBuilder().WithScheme(scheme).Build()
 	r := pullSecretReconciler(kubeClient)
 
@@ -81,7 +81,7 @@ func TestPullSecretChangedMatchesOnlyTheConfiguredSecret(t *testing.T) {
 }
 
 func TestPullSecretChangedMatchesTheAgentsSecretsInTokenMode(t *testing.T) {
-	r := &ApplicationReconciler{LocoNamespace: testLocoNamespace, RegistryTokenMode: true}
+	r := &PlacementReconciler{LocoNamespace: testLocoNamespace, RegistryTokenMode: true}
 	const workspace = "ws-1"
 	agentLabels := map[string]string{locov1alpha1.LabelRegistryPull: workspace}
 	sourceName := locov1alpha1.RegistryPullSecretName(workspace)
@@ -105,7 +105,7 @@ func TestPullSecretChangedMatchesTheAgentsSecretsInTokenMode(t *testing.T) {
 	}
 }
 
-func TestApplicationPerEnvironmentEnqueuesOneLiveAppPerEnvironment(t *testing.T) {
+func TestPlacementPerEnvironmentEnqueuesOneLiveAppPerEnvironment(t *testing.T) {
 	scheme := workspaceTestScheme(t)
 	deleting := workspaceApp("deleting", "1")
 	deleting.Finalizers = []string{locov1alpha1.FinalizerAppResourcesCleanup}
@@ -117,6 +117,7 @@ func TestApplicationPerEnvironmentEnqueuesOneLiveAppPerEnvironment(t *testing.T)
 	sibling := workspaceApp("sibling", "4")
 	elsewhere := workspaceApp("elsewhere", "5")
 	elsewhere.Spec.EnvironmentID = "env-9"
+	elsewhere.Namespace = locov1alpha1.EnvironmentNamespace(testWorkspaceNamespacePrefix, elsewhere.Spec.EnvironmentID)
 	kubeClient := fake.NewClientBuilder().
 		WithScheme(scheme).
 		WithObjects(deleting, invalid, live, sibling, elsewhere).
@@ -130,7 +131,7 @@ func TestApplicationPerEnvironmentEnqueuesOneLiveAppPerEnvironment(t *testing.T)
 		if req.Name == deleting.Name || req.Name == invalid.Name {
 			t.Errorf("enqueued %s, which will not reconcile workspace objects", req.Name)
 		}
-		app := &locov1alpha1.Application{}
+		app := &locov1alpha1.Placement{}
 		if err := kubeClient.Get(testCtx, req.NamespacedName, app); err != nil {
 			t.Fatalf("get %s: %v", req.NamespacedName, err)
 		}

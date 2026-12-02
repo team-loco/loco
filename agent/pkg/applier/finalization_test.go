@@ -1,8 +1,11 @@
 package applier
 
 import (
+	"context"
 	"errors"
 	"testing"
+
+	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -25,7 +28,7 @@ func TestPlacementDeletionWaitsForApplicationFinalization(t *testing.T) {
 		t.Fatal(err)
 	}
 	if retiring.DeletionTimestamp.IsZero() {
-		t.Fatal("Application deletion was not requested")
+		t.Fatal("Placement deletion was not requested")
 	}
 	retiring.Finalizers = nil
 	if err := a.client.Update(t.Context(), retiring); err != nil {
@@ -42,8 +45,8 @@ func TestPlacementDeletionWaitsForApplicationFinalization(t *testing.T) {
 	if err := a.DeletePlacement(t.Context(), deletion); err != nil {
 		t.Fatal(err)
 	}
-	current := &loco.Application{}
-	key := client.ObjectKey{Namespace: testNamespace, Name: loco.ApplicationName(replacement.ID)}
+	current := &loco.Placement{}
+	key := client.ObjectKey{Namespace: testNamespace, Name: loco.PlacementName(replacement.ResourceID)}
 	if err := a.client.Get(t.Context(), key, current); err != nil {
 		t.Fatalf("late deletion removed the replacement: %v", err)
 	}
@@ -71,7 +74,7 @@ func TestReenabledPlacementWaitsBeforeUpdatingRetiringApplicationSecrets(t *test
 	if err = a.client.Update(t.Context(), app); err != nil {
 		t.Fatal(err)
 	}
-	// Real Kubernetes garbage-collects the staged Secret with its Application.
+	// Real Kubernetes garbage-collects the staged Secret with its Placement.
 	if err = a.client.Delete(t.Context(), &corev1.Secret{Name: secret.Name, Namespace: secret.Namespace}); err != nil {
 		t.Fatal(err)
 	}
@@ -84,5 +87,64 @@ func TestReenabledPlacementWaitsBeforeUpdatingRetiringApplicationSecrets(t *test
 	}
 	if err := a.DeletePlacement(t.Context(), placement(t, testPlacementID, 2)); !errors.Is(err, ErrStaleRevision) {
 		t.Fatalf("late old delete = %v, want stale revision", err)
+	}
+}
+
+func TestDeletePlacementKeepsAReplacementCreatedAfterItsRead(t *testing.T) {
+	const replacementID = "replacement"
+	app := appliedApplication(1, false)
+	app.ResourceVersion = "1"
+	a := newTestApplier(t, app)
+	base, ok := a.client.(client.WithWatch)
+	if !ok {
+		t.Fatal("fake client cannot watch")
+	}
+	replaced := false
+	a.client = interceptor.NewClient(
+		base,
+		interceptor.Funcs{
+			Delete: func(ctx context.Context, c client.WithWatch, obj client.Object, opts ...client.DeleteOption) error {
+				if !replaced {
+					replaced = true
+					if err := c.Delete(ctx, obj); err != nil {
+						return err
+					}
+					replacement := app.DeepCopy()
+					replacement.UID = replacementID
+					replacement.ResourceVersion = ""
+					replacement.Spec.PlacementID = replacementID
+					if err := c.Create(ctx, replacement); err != nil {
+						return err
+					}
+				}
+				options := &client.DeleteOptions{}
+				for _, option := range opts {
+					option.ApplyToDelete(options)
+				}
+				if options.Preconditions == nil || options.Preconditions.UID == nil ||
+					options.Preconditions.ResourceVersion == nil {
+					t.Fatal("placement delete omitted UID or resourceVersion preconditions")
+				}
+				if *options.Preconditions.UID != obj.GetUID() ||
+					*options.Preconditions.ResourceVersion != obj.GetResourceVersion() {
+					t.Fatal("placement delete preconditions differ from its read")
+				}
+				return apierrors.NewConflict(
+					loco.GroupVersion.WithResource("placements").GroupResource(),
+					obj.GetName(),
+					errors.New("UID precondition failed"),
+				)
+			},
+		},
+	)
+	if err := a.DeletePlacement(t.Context(), placement(t, testPlacementID, 2)); err != nil {
+		t.Fatal(err)
+	}
+	current, err := a.live(t)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if current.UID != replacementID {
+		t.Fatalf("replacement UID = %s", current.UID)
 	}
 }

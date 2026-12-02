@@ -13,20 +13,19 @@ import (
 )
 
 const (
-	reconcilerApplication       = "application"
-	reconcilerBuild             = "build"
-	applicationLeaderElectionID = "be6ed5b1.loco.io"
-	buildLeaderElectionID       = "loco-build-controller.loco.io"
-	applicationServiceName      = "loco-controller"
-	buildServiceName            = "loco-build-controller"
+	reconcilerPlacement       = "placement"
+	reconcilerBuild           = "build"
+	placementLeaderElectionID = "be6ed5b1.loco.io"
+	buildLeaderElectionID     = "loco-build-controller.loco.io"
+	placementServiceName      = "loco-controller"
+	buildServiceName          = "loco-build-controller"
 )
 
 var (
-	errGatewayMissing          = errors.New("the application reconciler requires " + envGateway)
-	errWorkspacePrefixMissing  = errors.New("the application reconciler requires " + envWorkspacePrefix)
-	errMinReadySecondsMissing  = errors.New("the application reconciler requires " + envMinReadySeconds)
-	errDrainSecondsMissing     = errors.New("the application reconciler requires " + envDrainSeconds)
-	errHealthyAfterMissing     = errors.New("the application reconciler requires " + envHealthyAfterSeconds)
+	errGatewayMissing          = errors.New("the placement reconciler requires " + envGateway)
+	errMinReadySecondsMissing  = errors.New("the placement reconciler requires " + envMinReadySeconds)
+	errDrainSecondsMissing     = errors.New("the placement reconciler requires " + envDrainSeconds)
+	errHealthyAfterMissing     = errors.New("the placement reconciler requires " + envHealthyAfterSeconds)
 	errNoLocoNamespace         = errors.New("registry secrets require " + envLocoNamespace)
 	errNoPushSecret            = errors.New("builds require a registry push secret outside registry token mode")
 	errStaticSecretInTokenMode = errors.New(
@@ -44,29 +43,26 @@ type reconcilerSetup struct {
 
 func selectReconciler(name string, operator operatorConfig) (reconcilerSetup, error) {
 	switch name {
-	case reconcilerApplication:
-		return applicationSetup(operator)
+	case reconcilerPlacement:
+		return placementSetup(operator)
 	case reconcilerBuild:
 		return buildSetup(operator)
 	default:
 		return reconcilerSetup{}, fmt.Errorf(
 			"--reconciler must be %q or %q, got %q",
-			reconcilerApplication,
+			reconcilerPlacement,
 			reconcilerBuild,
 			name,
 		)
 	}
 }
 
-func applicationSetup(operator operatorConfig) (reconcilerSetup, error) {
+func placementSetup(operator operatorConfig) (reconcilerSetup, error) {
 	if err := operator.Telemetry.Validate(); err != nil {
-		return reconcilerSetup{}, fmt.Errorf("application configuration: %w", err)
+		return reconcilerSetup{}, fmt.Errorf("placement configuration: %w", err)
 	}
 	if operator.Gateway == "" {
 		return reconcilerSetup{}, errGatewayMissing
-	}
-	if operator.WorkspaceNamespacePrefix == "" {
-		return reconcilerSetup{}, errWorkspacePrefixMissing
 	}
 	if operator.MinReadySeconds == nil {
 		return reconcilerSetup{}, errMinReadySecondsMissing
@@ -89,25 +85,25 @@ func applicationSetup(operator operatorConfig) (reconcilerSetup, error) {
 		operator.RegistryTokenMode,
 	)
 	register := func(mgr ctrl.Manager) error {
-		reconciler := &controller.ApplicationReconciler{
-			Client:                   mgr.GetClient(),
-			Scheme:                   mgr.GetScheme(),
-			APIReader:                mgr.GetAPIReader(),
-			LocoNamespace:            operator.LocoNamespace,
-			PullSecretName:           operator.PullSecretName,
-			RegistryTokenMode:        operator.RegistryTokenMode,
-			Gateway:                  operator.Gateway,
-			WorkspaceNamespacePrefix: operator.WorkspaceNamespacePrefix,
-			Telemetry:                operator.Telemetry,
-			MinReadySeconds:          *operator.MinReadySeconds,
-			DrainSeconds:             *operator.DrainSeconds,
-			HealthyAfter:             time.Duration(*operator.HealthyAfterSeconds) * time.Second,
+		reconciler := &controller.PlacementReconciler{
+			Client:            mgr.GetClient(),
+			Scheme:            mgr.GetScheme(),
+			APIReader:         mgr.GetAPIReader(),
+			LocoNamespace:     operator.LocoNamespace,
+			PullSecretName:    operator.PullSecretName,
+			RegistryTokenMode: operator.RegistryTokenMode,
+			Gateway:           operator.Gateway,
+
+			Telemetry:       operator.Telemetry,
+			MinReadySeconds: *operator.MinReadySeconds,
+			DrainSeconds:    *operator.DrainSeconds,
+			HealthyAfter:    time.Duration(*operator.HealthyAfterSeconds) * time.Second,
 		}
 		return reconciler.SetupWithManager(mgr)
 	}
 	return reconcilerSetup{
-		serviceName:      applicationServiceName,
-		leaderElectionID: applicationLeaderElectionID,
+		serviceName:      placementServiceName,
+		leaderElectionID: placementLeaderElectionID,
 		cache:            cacheOptions,
 		register:         register,
 	}, nil

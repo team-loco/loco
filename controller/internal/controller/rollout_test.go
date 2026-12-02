@@ -6,7 +6,6 @@ import (
 	"testing"
 	"time"
 
-	locolabels "github.com/team-loco/loco/k8sapi/labels"
 	locov1alpha1 "github.com/team-loco/loco/k8sapi/v1alpha1"
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
@@ -55,7 +54,7 @@ func observed(now time.Time, pods ...corev1.Pod) []observedReplica {
 }
 
 func TestDeletedReplicaExpiry(t *testing.T) {
-	r := &ApplicationReconciler{}
+	r := &PlacementReconciler{}
 	now := time.Now()
 	key := types.NamespacedName{Namespace: "rollout-control", Name: "rollout-app"}
 	pod := &corev1.Pod{UID: "deleted-pod", Name: "deleted-replica"}
@@ -69,14 +68,12 @@ func TestDeletedReplicaExpiry(t *testing.T) {
 }
 
 func TestPodDeleteHandler(t *testing.T) {
-	r := &ApplicationReconciler{}
+	r := &PlacementReconciler{}
 	key := types.NamespacedName{Namespace: "rollout-control", Name: "rollout-app"}
 	pod := &corev1.Pod{
-		UID: "deleted-pod",
-		Annotations: map[string]string{
-			locolabels.AnnotationApplicationNamespace: key.Namespace,
-			locolabels.AnnotationApplicationName:      key.Name,
-		},
+		UID:       "deleted-pod",
+		Namespace: key.Namespace,
+		Labels:    map[string]string{labelApp: key.Name},
 	}
 	q := workqueue.NewTypedRateLimitingQueue(workqueue.DefaultTypedControllerRateLimiter[reconcile.Request]())
 	defer q.ShutDown()
@@ -115,7 +112,7 @@ func TestObserveDeletedReplica(t *testing.T) {
 		}},
 	}
 	kube := fake.NewClientBuilder().WithScheme(scheme.Scheme).WithObjects(ownedAtRevision(app, pod, "1")).Build()
-	r := &ApplicationReconciler{Client: kube, APIReader: kube, WorkspaceNamespacePrefix: testWorkspaceNamespacePrefix}
+	r := &PlacementReconciler{Client: kube, APIReader: kube}
 	r.recordDeletedPod(types.NamespacedName{Namespace: app.Namespace, Name: app.Name}, pod, now)
 	dep := appsv1ac.Deployment(testAppName(app), pod.Namespace).WithGeneration(1).
 		WithSpec(appsv1ac.DeploymentSpec().WithReplicas(2)).
@@ -197,7 +194,7 @@ func TestEvictedReplicaIsGone(t *testing.T) {
 	}
 	kube := fake.NewClientBuilder().WithScheme(scheme.Scheme).WithObjects(ownedAtRevision(app, evicted, "2"), evicted).
 		WithStatusSubresource(evicted).Build()
-	r := &ApplicationReconciler{Client: kube, APIReader: kube, WorkspaceNamespacePrefix: testWorkspaceNamespacePrefix}
+	r := &PlacementReconciler{Client: kube, APIReader: kube}
 	dep := appsv1ac.Deployment(testAppName(app), evicted.Namespace).WithGeneration(1).
 		WithSpec(appsv1ac.DeploymentSpec().WithReplicas(1)).
 		WithStatus(appsv1ac.DeploymentStatus().WithObservedGeneration(1))
@@ -276,9 +273,8 @@ func TestProblemIgnoresEarlierRevisions(t *testing.T) {
 			objects = append(objects, ownedAtRevision(app, pod, tt.revision))
 		}
 		kube := fake.NewClientBuilder().WithScheme(scheme.Scheme).WithObjects(objects...).Build()
-		r := &ApplicationReconciler{
-			Client: kube, APIReader: kube, WorkspaceNamespacePrefix: testWorkspaceNamespacePrefix,
-		}
+		r := &PlacementReconciler{
+			Client: kube, APIReader: kube}
 		dep := appsv1ac.Deployment(testAppName(app), pod.Namespace).WithSpec(appsv1ac.DeploymentSpec().WithReplicas(1))
 		if _, err := r.observeReplicas(context.Background(), app, dep, time.Now()); err != nil {
 			t.Fatal(err)
@@ -319,7 +315,7 @@ func TestDeletedReplicaKeepsItsPreviousExit(t *testing.T) {
 		}}},
 	}
 	kube := fake.NewClientBuilder().WithScheme(scheme.Scheme).WithObjects(ownedAtRevision(app, pod, "1")).Build()
-	r := &ApplicationReconciler{Client: kube, APIReader: kube, WorkspaceNamespacePrefix: testWorkspaceNamespacePrefix}
+	r := &PlacementReconciler{Client: kube, APIReader: kube}
 	r.recordDeletedPod(client.ObjectKeyFromObject(app), pod, now)
 	dep := appsv1ac.Deployment(testAppName(app), pod.Namespace).WithGeneration(1).
 		WithSpec(appsv1ac.DeploymentSpec().WithReplicas(1)).
@@ -341,7 +337,7 @@ func TestDeletedReplicaKeepsItsPreviousExit(t *testing.T) {
 
 // ownedAtRevision puts the pod under a ReplicaSet recorded at the revision, as the controller records
 // the ReplicaSet that runs a revision's template, and returns that ReplicaSet.
-func ownedAtRevision(app *locov1alpha1.Application, pod *corev1.Pod, revision string) *appsv1.ReplicaSet {
+func ownedAtRevision(app *locov1alpha1.Placement, pod *corev1.Pod, revision string) *appsv1.ReplicaSet {
 	labels := map[string]string{labelApp: testAppName(app)}
 	set := &appsv1.ReplicaSet{
 		Name: testAppName(app) + "-" + revision, Namespace: testEnvironmentNamespace(app),
@@ -355,8 +351,8 @@ func ownedAtRevision(app *locov1alpha1.Application, pod *corev1.Pod, revision st
 	return set
 }
 
-func TestMissingApplicationDropsOnlyItsReplicaState(t *testing.T) {
-	r := &ApplicationReconciler{APIReader: fake.NewClientBuilder().WithScheme(workspaceTestScheme(t)).Build()}
+func TestMissingPlacementDropsOnlyItsReplicaState(t *testing.T) {
+	r := &PlacementReconciler{APIReader: fake.NewClientBuilder().WithScheme(workspaceTestScheme(t)).Build()}
 	key := types.NamespacedName{Namespace: "control", Name: "removed"}
 	other := types.NamespacedName{Namespace: key.Namespace, Name: "remaining"}
 	now := time.Now()
@@ -377,12 +373,12 @@ func TestMissingApplicationDropsOnlyItsReplicaState(t *testing.T) {
 	}
 }
 
-func TestInvalidApplicationDropsDeletedReplicasAndPreservesPodEvents(t *testing.T) {
+func TestInvalidPlacementDropsDeletedReplicasAndPreservesPodEvents(t *testing.T) {
 	app := workspaceApp("invalid-replicas", "invalid-replicas")
 	app.Spec.ServiceSpec = nil
 	kube := fake.NewClientBuilder().WithScheme(workspaceTestScheme(t)).WithObjects(app).
 		WithStatusSubresource(app).Build()
-	r := &ApplicationReconciler{Client: kube, APIReader: kube}
+	r := &PlacementReconciler{Client: kube, APIReader: kube}
 	key := client.ObjectKeyFromObject(app)
 	other := types.NamespacedName{Namespace: key.Namespace, Name: "other-owner"}
 	now := time.Now()
@@ -413,7 +409,7 @@ func TestReadFailureStillPrunesExpiredOwnerReplicas(t *testing.T) {
 			return readErr
 		},
 	}).Build()
-	r := &ApplicationReconciler{APIReader: kube}
+	r := &PlacementReconciler{APIReader: kube}
 	key := types.NamespacedName{Namespace: "unreadable-control", Name: "unreadable"}
 	other := types.NamespacedName{Namespace: key.Namespace, Name: "other-owner"}
 	expired := time.Now().Add(-deletedPodRetention)

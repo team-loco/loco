@@ -31,7 +31,7 @@ func TestDesiredDeploymentProbesReadiness(t *testing.T) {
 		{name: "http", health: health},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			app := testApplication()
+			app := testPlacement()
 			app.Spec.ServiceSpec.Deployment.HealthCheck = tc.health
 			deployment := desiredDeployment(
 				app,
@@ -73,7 +73,7 @@ func TestDesiredDeploymentProbesReadiness(t *testing.T) {
 }
 
 func TestDesiredDeploymentKeepsOldReplicasUntilNewOnesStayReady(t *testing.T) {
-	app := testApplication()
+	app := testPlacement()
 	deployment := desiredDeployment(
 		app,
 		testEnvironmentNamespace(app),
@@ -98,7 +98,7 @@ func TestDesiredDeploymentKeepsOldReplicasUntilNewOnesStayReady(t *testing.T) {
 
 func TestDesiredDeploymentReservesDrainTimeBeforeProcessShutdown(t *testing.T) {
 	for _, drain := range []int32{testDrainSeconds, 1<<31 - 1} {
-		app := testApplication()
+		app := testPlacement()
 		deployment := desiredDeployment(
 			app, testEnvironmentNamespace(app), envSecretMount{}, testTelemetry(), testMinReadySeconds, drain,
 		)
@@ -116,7 +116,7 @@ func TestDesiredDeploymentReservesDrainTimeBeforeProcessShutdown(t *testing.T) {
 }
 
 func TestDesiredDeploymentDoesNotDelayPortlessWorkerShutdown(t *testing.T) {
-	app := testApplication()
+	app := testPlacement()
 	app.Spec.ServiceSpec.Deployment.Port = nil
 	deployment := desiredDeployment(
 		app, testEnvironmentNamespace(app), envSecretMount{}, testTelemetry(), testMinReadySeconds, testDrainSeconds,
@@ -129,7 +129,7 @@ func TestDesiredDeploymentDoesNotDelayPortlessWorkerShutdown(t *testing.T) {
 }
 
 func TestDesiredDeploymentLetsNonRootPodsBindLowPorts(t *testing.T) {
-	app := testApplication()
+	app := testPlacement()
 	deployment := desiredDeployment(
 		app,
 		testEnvironmentNamespace(app),

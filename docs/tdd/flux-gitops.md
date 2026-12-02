@@ -2,7 +2,7 @@
 
 Flux installs and upgrades Loco's platform software on control-plane and worker clusters. Each cluster reconciles its own configuration from an operator-owned repository. Core publishes versioned charts, images and an OCI platform bundle; CI holds no kubeconfig.
 
-Customer workloads follow the API → agent → `Application` path. Flux owns platform resources, including their CRDs, and leaves customer applications to Loco's controllers.
+Customer workloads follow the API → agent → `Placement` path. Flux owns platform resources, including their CRDs, and leaves customer applications to Loco's controllers.
 
 ## Ownership
 
@@ -55,7 +55,7 @@ Flux applies these layers in dependency order and checks health before proceedin
 |---|---|---|
 | `loco-namespaces` | `loco-system` with Pod Security labels, `cert-manager`, reconciler service account | None |
 | `loco-cluster-config` (operator-owned) | Decrypted Secrets, optional issuer | Namespaces |
-| `loco-crds` | Gateway API, Envoy Gateway and Loco Application/Build CRDs | Namespaces |
+| `loco-crds` | Gateway API, Envoy Gateway and Loco Placement/Build CRDs | Namespaces |
 | `loco-infra` | cert-manager and a separate Envoy Gateway release | CRDs |
 | `loco-control-plane` | API, UI, ingest proxy, OpenBao, ClickHouse | Infrastructure and cluster config |
 | `loco-worker` | Agent, controllers, collectors | Infrastructure and cluster config |

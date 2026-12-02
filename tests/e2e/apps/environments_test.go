@@ -75,7 +75,7 @@ WHERE resource_id=$1 AND cluster_id=$2 AND NOT desired_deleted`, id, p.ClusterID
 		placementEnvironments != 2 {
 		t.Fatalf("same-cluster placements=%d: %v", placementEnvironments, queryErr)
 	}
-	workload := loco.WorkloadName(id)
+	workload := loco.PlacementName(id)
 	deployment := func(namespace string) appsv1.Deployment {
 		t.Helper()
 		var result appsv1.Deployment

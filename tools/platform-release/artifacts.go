@@ -32,7 +32,7 @@ var upstreamCharts = []struct{ name, path, repository string }{
 }
 
 var crdSources = []struct{ name, path string }{
-	{"applications", "controller/config/crd/bases/infra.loco.io_applications.yaml"},
+	{"placements", "controller/config/crd/bases/infra.loco.io_placements.yaml"},
 	{buildsName, "controller/config/crd/bases/infra.loco.io_builds.yaml"},
 	{gatewayName, "charts/loco-worker/Chart.yaml"},
 }

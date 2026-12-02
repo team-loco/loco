@@ -4,7 +4,7 @@
 
 Loco is a container orchestration platform that simplifies application deployment. Loco's goal is to be an OSS competitor to Vercel and Railway.
 
-Loco turns application configuration into Kubernetes resources. Users deploy source or container images; the control plane records desired state, cluster agents apply `Application` CRs, and controllers reconcile workloads, services and routing. Loco handles workspace network isolation through NetworkPolicy, ingress through Envoy Gateway, TLS certificates through cert-manager, and logs, metrics and traces through OpenTelemetry.
+Loco turns application configuration into Kubernetes resources. Users deploy source or container images; the control plane records desired state, cluster agents apply `Placement` CRs, and controllers reconcile workloads, services and routing. Loco handles workspace network isolation through NetworkPolicy, ingress through Envoy Gateway, TLS certificates through cert-manager, and logs, metrics and traces through OpenTelemetry.
 
 Clients can use infrastructure as code through `loco.yaml`: a declarative file describing services, images or source builds, regions, sizing, domains and environment overrides. `loco infra plan/apply` previews and applies changes; `loco deploy` also builds source services. See [the field reference](docs/content/deployment/loco-yaml.md).
 
@@ -38,14 +38,14 @@ Loco separates the control plane (platform state and APIs) from the data plane (
 ### Data plane (`charts/loco-worker/`)
 
 - **`agent/`**: In-cluster bridge to the control plane: apply desired applications and builds, report rollout replicas, problems, build stages and job runs, and renew telemetry credentials.
-- **`controller/`**: Kubebuilder operators: reconcile `Application` CRs into workloads, services, routing and network policies; reconcile `Build` CRs into BuildKit jobs.
+- **`controller/`**: Kubebuilder operators: reconcile `Placement` CRs into workloads, services, routing and network policies; reconcile `Build` CRs into BuildKit jobs.
 - **`builder/`**: Runs inside build jobs: fetch source, restore build cache, and push built images and cache to the registry. BuildKit builds the images.
 - Application workloads run here, alongside Envoy Gateway for ingress, cert-manager for certificates and OpenTelemetry collectors exporting to the control plane.
 - **Platform staging and production use separate clusters.** User environments within an installation can share worker clusters. A resource has at most one placement per environment and cluster; each user environment has its own workload namespace.
 
 ### Shared code and tooling
 
-- **`k8sapi/`**: Shared Kubernetes API types and validation for `Application` and `Build` CRs, plus resource labels.
+- **`k8sapi/`**: Shared Kubernetes API types and validation for `Placement` and `Build` CRs, plus resource labels.
 - **`proto/loco/`**, **`gen/`**: Protobuf service definitions and generated Go/TypeScript types and clients; do not edit generated code directly.
 - **`internal/`**: Shared Go packages, including `loco.yaml` parsing and validation, RPC clients, authentication and session helpers, and the ClickHouse telemetry queries, schema migrations and migration lock. CLI-only packages live in `cmd/internal/`.
 - **`charts/`**: Helm charts for the control plane and worker clusters.

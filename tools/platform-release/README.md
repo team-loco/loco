@@ -6,7 +6,7 @@ Each Helm chart and CRD bundle is versioned on its own and published as an immut
 
 ## Charts and CRD bundles
 
-A chart's version is the `version` in its `Chart.yaml`. The Application, Build and Gateway CRD bundles take theirs from `tools/platform-release/crds.yaml`. The Gateway bundle holds the CRDs of the `gateway-helm` dependency `charts/loco-worker/Chart.yaml` pins. The cert-manager and CloudNativePG charts are mirrored at the upstream versions `charts/cert-manager.yaml` and `charts/cloudnative-pg.yaml` pin. Envoy Gateway is mirrored as its own chart at the `gateway-helm` version the worker chart pins. Charts set no `appVersion` and no default Loco image tag.
+A chart's version is the `version` in its `Chart.yaml`. The Placement, Build and Gateway CRD bundles take theirs from `tools/platform-release/crds.yaml`. The Gateway bundle holds the CRDs of the `gateway-helm` dependency `charts/loco-worker/Chart.yaml` pins. The cert-manager and CloudNativePG charts are mirrored at the upstream versions `charts/cert-manager.yaml` and `charts/cloudnative-pg.yaml` pin. Envoy Gateway is mirrored as its own chart at the `gateway-helm` version the worker chart pins. Charts set no `appVersion` and no default Loco image tag.
 
 Bump a chart's version when a file the chart packages changes, and a CRD bundle's version when its CRD file or the `gateway-helm` dependency changes. Pull requests run these checks:
 
@@ -44,7 +44,7 @@ charts/loco-control-plane
 charts/cert-manager
 charts/cloudnative-pg
 charts/gateway-helm
-crds/applications
+crds/placements
 crds/builds
 crds/gateway
 platform

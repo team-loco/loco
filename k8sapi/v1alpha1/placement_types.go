@@ -70,11 +70,14 @@ type RoutingSpec struct {
 	IdleTimeout int32 `json:"idleTimeout"` // seconds
 }
 
-// ResourceTypeService is the Type of an Application that runs a long-lived service.
+// ResourceTypeService is the Type of an Placement that runs a long-lived service.
 const ResourceTypeService = "SERVICE"
 
-// ApplicationSpec defines the desired state of Application
-type ApplicationSpec struct {
+// PlacementSpec defines the desired state of Placement
+type PlacementSpec struct {
+	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:XValidation:rule="self == oldSelf",message="placementId is immutable"
+	PlacementID string `json:"placementId"`
 	// Type is the resource type: SERVICE or CRON.
 	Type           string `json:"type"`
 	ResourceID     string `json:"resourceId,omitempty"` // UUIDv7 as string
@@ -99,7 +102,7 @@ type ApplicationSpec struct {
 }
 
 // Container returns the container of the spec Type names, or nil when that spec is missing.
-func (spec *ApplicationSpec) Container() *ContainerSpec {
+func (spec *PlacementSpec) Container() *ContainerSpec {
 	switch spec.Type {
 	case ResourceTypeService:
 		if spec.ServiceSpec == nil || spec.ServiceSpec.Deployment == nil {
@@ -215,7 +218,7 @@ type ServiceDeploymentSpec struct {
 	HealthCheck *HealthCheckSpec `json:"healthCheck,omitempty"`
 }
 
-// EnvSecretRef names the Secret in the Application's namespace that holds the container's secret values
+// EnvSecretRef names the Secret in the Placement's namespace that holds the container's secret values
 // and the placement revision whose values it must carry.
 type EnvSecretRef struct {
 	// +required
@@ -226,8 +229,8 @@ type EnvSecretRef struct {
 	Revision int64 `json:"revision"`
 }
 
-// ApplicationStatus defines the observed state of Application.
-type ApplicationStatus struct {
+// PlacementStatus defines the observed state of Placement.
+type PlacementStatus struct {
 	ReadyReplicas int32 `json:"readyReplicas,omitzero"`
 
 	Rollout *RolloutStatus `json:"rollout,omitempty"`
@@ -241,32 +244,32 @@ type ApplicationStatus struct {
 // +kubebuilder:object:root=true
 // +kubebuilder:subresource:status
 
-// Application is the Schema for the applications API
-type Application struct {
+// Placement is the Schema for the placements API
+type Placement struct {
 	metav1.TypeMeta `json:",inline"`
 
 	// metadata is a standard object metadata
 	// +optional
 	metav1.ObjectMeta `json:"metadata,omitzero"`
 
-	// spec defines the desired state of Application
+	// spec defines the desired state of Placement
 	// +required
-	Spec ApplicationSpec `json:"spec"`
+	Spec PlacementSpec `json:"spec"`
 
-	// status defines the observed state of Application
+	// status defines the observed state of Placement
 	// +optional
-	Status ApplicationStatus `json:"status,omitzero"`
+	Status PlacementStatus `json:"status,omitzero"`
 }
 
 // +kubebuilder:object:root=true
 
-// ApplicationList contains a list of Application
-type ApplicationList struct {
+// PlacementList contains a list of Placement
+type PlacementList struct {
 	metav1.TypeMeta `json:",inline"`
 	metav1.ListMeta `json:"metadata,omitzero"`
-	Items           []Application `json:"items"`
+	Items           []Placement `json:"items"`
 }
 
 func init() {
-	SchemeBuilder.Register(&Application{}, &ApplicationList{})
+	SchemeBuilder.Register(&Placement{}, &PlacementList{})
 }

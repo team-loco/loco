@@ -98,7 +98,7 @@ func TestATimedOutDeployKeepsThePreviousVersionServing(t *testing.T) {
 		"the previous version to serve on every replica",
 		func(context.Context) error {
 			var sets appsv1.ReplicaSetList
-			p.MustGet(t, &sets, "-n", w.Namespace, "replicasets", "-l", "app="+locov1alpha1.WorkloadName(resourceID))
+			p.MustGet(t, &sets, "-n", w.Namespace, "replicasets", "-l", "app="+locov1alpha1.PlacementName(resourceID))
 			for _, set := range sets.Items {
 				mode := templateEnv(set.Spec.Template.Spec, versionModeKey)
 				if replicas := ptr.Deref(set.Spec.Replicas, 0); mode == "crashing" && replicas != 0 ||

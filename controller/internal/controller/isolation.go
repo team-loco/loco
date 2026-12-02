@@ -30,34 +30,15 @@ const (
 	labelGatewayName       = "gateway.envoyproxy.io/owning-gateway-name"
 	labelGatewayNamespace  = "gateway.envoyproxy.io/owning-gateway-namespace"
 	labelAppKubernetesName = "app.kubernetes.io/name"
-	podSecurityLevel       = "restricted"
-	podSecurityVersion     = "latest"
 	policyWorkspaceAccess  = "allow-workspace"
 	policyTelemetryEgress  = "allow-telemetry-egress"
 )
 
-func podSecurityLabels() map[string]string {
-	return map[string]string{
-		"pod-security.kubernetes.io/enforce":         podSecurityLevel,
-		"pod-security.kubernetes.io/enforce-version": podSecurityVersion,
-		"pod-security.kubernetes.io/audit":           podSecurityLevel,
-		"pod-security.kubernetes.io/audit-version":   podSecurityVersion,
-		"pod-security.kubernetes.io/warn":            podSecurityLevel,
-		"pod-security.kubernetes.io/warn-version":    podSecurityVersion,
-	}
+func environmentNamespaceLabels(app *locov1alpha1.Placement) map[string]string {
+	return locolabels.EnvironmentNamespaceLabels(app.Spec.OrganizationID, app.Spec.WorkspaceID, app.Spec.EnvironmentID)
 }
 
-func environmentNamespaceLabels(app *locov1alpha1.Application) map[string]string {
-	labels := podSecurityLabels()
-	labels[locolabels.LabelLocoApp] = namespaceAppLabelValue
-	labels[locolabels.LabelManagedBy] = locolabels.ControllerManagedBy
-	labels[locolabels.LabelOrganizationID] = app.Spec.OrganizationID
-	labels[locolabels.LabelWorkspaceID] = app.Spec.WorkspaceID
-	labels[locolabels.LabelEnvironmentID] = app.Spec.EnvironmentID
-	return labels
-}
-
-func workspaceObjectLabels(app *locov1alpha1.Application) map[string]string {
+func workspaceObjectLabels(app *locov1alpha1.Placement) map[string]string {
 	return map[string]string{
 		locolabels.LabelManagedBy:   locolabels.ControllerManagedBy,
 		locolabels.LabelWorkspaceID: app.Spec.WorkspaceID,
@@ -111,11 +92,11 @@ func workspacePeer(workspaceID string) *networkingv1ac.NetworkPolicyPeerApplyCon
 		WithPodSelector(metav1ac.LabelSelector())
 }
 
-func (r *ApplicationReconciler) workspaceNetworkPolicies(
-	app *locov1alpha1.Application,
+func (r *PlacementReconciler) workspaceNetworkPolicies(
+	app *locov1alpha1.Placement,
 	exclusions isolation.EgressExclusions,
 ) []*networkingv1ac.NetworkPolicyApplyConfiguration {
-	namespace := r.environmentNamespace(app)
+	namespace := app.Namespace
 	labels := workspaceObjectLabels(app)
 	ingress := networkingv1.PolicyTypeIngress
 	egress := networkingv1.PolicyTypeEgress
@@ -153,9 +134,9 @@ func (r *ApplicationReconciler) workspaceNetworkPolicies(
 	}
 }
 
-func (r *ApplicationReconciler) ensureWorkspaceNetworkPolicies(
+func (r *PlacementReconciler) ensureWorkspaceNetworkPolicies(
 	ctx context.Context,
-	app *locov1alpha1.Application,
+	app *locov1alpha1.Placement,
 ) error {
 	exclusions, err := isolation.DiscoverEgressExclusions(ctx, r.Client)
 	if err != nil {
@@ -197,14 +178,13 @@ func (r *ApplicationReconciler) ensureWorkspaceNetworkPolicies(
 	return nil
 }
 
-func (r *ApplicationReconciler) gatewayIngressPolicy(
-	app *locov1alpha1.Application,
+func (r *PlacementReconciler) gatewayIngressPolicy(
+	app *locov1alpha1.Placement,
 ) *networkingv1ac.NetworkPolicyApplyConfiguration {
-	name := locov1alpha1.WorkloadName(app.Spec.ResourceID)
-	namespace := r.environmentNamespace(app)
+	name := locov1alpha1.PlacementName(app.Spec.ResourceID)
+	namespace := app.Namespace
 	policyName := getGatewayPolicyName(app)
 	labels := managedLabels(app)
-	annotations := ownerAnnotations(app)
 
 	appLabels := map[string]string{labelApp: name}
 	appSelector := metav1ac.LabelSelector().WithMatchLabels(appLabels)
@@ -222,15 +202,15 @@ func (r *ApplicationReconciler) gatewayIngressPolicy(
 
 	return networkingv1ac.NetworkPolicy(policyName, namespace).
 		WithLabels(labels).
-		WithAnnotations(annotations).
+		WithOwnerReferences(placementOwner(app)).
 		WithSpec(spec)
 }
 
-func (r *ApplicationReconciler) ensureGatewayIngressPolicy(
+func (r *PlacementReconciler) ensureGatewayIngressPolicy(
 	ctx context.Context,
-	app *locov1alpha1.Application,
+	app *locov1alpha1.Placement,
 ) error {
-	namespace := r.environmentNamespace(app)
+	namespace := app.Namespace
 	policyName := getGatewayPolicyName(app)
 
 	if app.Spec.ServiceSpec.Routing == nil {

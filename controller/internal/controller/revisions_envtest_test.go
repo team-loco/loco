@@ -16,22 +16,22 @@ import (
 )
 
 var _ = Describe("Placement revisions", func() {
-	var r *ApplicationReconciler
-	newApp := func(name string) *locov1alpha1.Application {
+	var r *PlacementReconciler
+	newApp := func(name string) *locov1alpha1.Placement {
 		GinkgoHelper()
 		app := workspaceApp(name, name)
 		app.Spec.EnvironmentID = name
+		app.Namespace = locov1alpha1.EnvironmentNamespace(testWorkspaceNamespacePrefix, app.Spec.EnvironmentID)
 		app.Annotations = map[string]string{locov1alpha1.KeyPlacementRevision: "1"}
 		namespace := &corev1.Namespace{Name: testEnvironmentNamespace(app)}
-		Expect(k8sClient.Create(ctx, namespace)).To(Succeed())
+		Expect(client.IgnoreAlreadyExists(k8sClient.Create(ctx, namespace))).To(Succeed())
 		DeferCleanup(func() { Expect(k8sClient.Delete(ctx, namespace)).To(Succeed()) })
-		r = &ApplicationReconciler{
-			Client: k8sClient, APIReader: k8sClient, WorkspaceNamespacePrefix: testWorkspaceNamespacePrefix,
-			Telemetry: testTelemetry(),
+		r = &PlacementReconciler{
+			Client: k8sClient, APIReader: k8sClient, Telemetry: testTelemetry(),
 		}
 		return app
 	}
-	place := func(app *locov1alpha1.Application, revision string) *appsv1ac.DeploymentApplyConfiguration {
+	place := func(app *locov1alpha1.Placement, revision string) *appsv1ac.DeploymentApplyConfiguration {
 		GinkgoHelper()
 		app.Annotations[locov1alpha1.KeyPlacementRevision] = revision
 		dep, err := r.ensureDeployment(ctx, app, envSecretMount{})
@@ -96,7 +96,7 @@ var _ = Describe("Placement revisions", func() {
 })
 
 // templateReplicaSet stands in for the Deployment controller with a ReplicaSet of the current template and one pod.
-func templateReplicaSet(app *locov1alpha1.Application, name string) (*appsv1.ReplicaSet, *corev1.Pod) {
+func templateReplicaSet(app *locov1alpha1.Placement, name string) (*appsv1.ReplicaSet, *corev1.Pod) {
 	GinkgoHelper()
 	stored := appDeployment(app)
 	template := *stored.Spec.Template.DeepCopy()

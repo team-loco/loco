@@ -142,11 +142,11 @@ func newInterceptedFixture(
 	return &fixture{manager: manager, client: c, issuer: issuer, clock: clk}
 }
 
-func placedApplication() *locoControllerV1.Application {
-	return &locoControllerV1.Application{
+func placedApplication() *locoControllerV1.Placement {
+	return &locoControllerV1.Placement{
 		Name:      "resource-a",
 		Namespace: testNamespace,
-		Spec:      locoControllerV1.ApplicationSpec{Type: "SERVICE", WorkspaceID: testWorkspace},
+		Spec:      locoControllerV1.PlacementSpec{Type: "SERVICE", WorkspaceID: testWorkspace},
 	}
 }
 
@@ -291,7 +291,7 @@ func TestCheckDeletesSecretsOfWorkspacesWithNoApplication(t *testing.T) {
 		t.Fatalf("check: %v", err)
 	}
 	if _, err := f.secret(t, testOtherSpace); !apierrors.IsNotFound(err) {
-		t.Fatalf("Secret of a workspace with no Application: err = %v, want not found", err)
+		t.Fatalf("Secret of a workspace with no Placement: err = %v, want not found", err)
 	}
 	if _, err := f.secret(t, testWorkspace); err != nil {
 		t.Fatalf("Secret of a placed workspace: %v", err)
@@ -307,7 +307,7 @@ func TestCheckWritesAMissingSecretForAPlacedWorkspace(t *testing.T) {
 	}
 	secret, err := f.secret(t, testWorkspace)
 	if err != nil {
-		t.Fatalf("pull Secret of a workspace with an Application: %v", err)
+		t.Fatalf("pull Secret of a workspace with an Placement: %v", err)
 	}
 	if auth := decodeAuth(t, secret); auth.Password != testFirstPassword {
 		t.Fatalf("password = %q, want secret-1", auth.Password)
@@ -406,7 +406,7 @@ func TestEnsureWaitsForACheckThatDeletesTheSecret(t *testing.T) {
 	var once sync.Once
 	funcs := interceptor.Funcs{
 		List: func(ctx context.Context, c client.WithWatch, list client.ObjectList, opts ...client.ListOption) error {
-			if _, ok := list.(*locoControllerV1.ApplicationList); ok {
+			if _, ok := list.(*locoControllerV1.PlacementList); ok {
 				once.Do(func() {
 					close(listing)
 					<-release
@@ -459,7 +459,7 @@ func TestARefusedWorkspaceDoesNotFailTheCheck(t *testing.T) {
 	deleting.Finalizers = []string{"loco.io/test"}
 	f := newFixture(t, testInterval, placedApplication(), other, deleting)
 	if err := f.client.Delete(ctx, deleting); err != nil {
-		t.Fatalf("mark Application for deletion: %v", err)
+		t.Fatalf("mark Placement for deletion: %v", err)
 	}
 	f.issuer.refused = map[string]bool{testOtherSpace: true}
 
@@ -473,7 +473,7 @@ func TestARefusedWorkspaceDoesNotFailTheCheck(t *testing.T) {
 		t.Fatalf("pull Secret of a refused workspace: err = %v, want not found", err)
 	}
 	if _, err := f.secret(t, deleting.Spec.WorkspaceID); !apierrors.IsNotFound(err) {
-		t.Fatalf("pull Secret of a workspace whose Application is being deleted: err = %v, want not found", err)
+		t.Fatalf("pull Secret of a workspace whose Placement is being deleted: err = %v, want not found", err)
 	}
 }
 

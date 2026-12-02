@@ -143,16 +143,16 @@ func classifyReplica(pod *corev1.Pod, events *podEvent, now time.Time) loco.Repl
 }
 
 // rolloutAvailable counts a service's ready replicas, which its readiness probe gates, and a worker's available ones.
-func rolloutAvailable(dep *appsv1ac.DeploymentApplyConfiguration, app *loco.Application) bool {
+func rolloutAvailable(dep *appsv1ac.DeploymentApplyConfiguration, app *loco.Placement) bool {
 	return rolloutCounted(dep, app, app.Spec.ServiceSpec.Deployment.Port != nil)
 }
 
 // rolloutSettled is whether every desired replica has stayed ready for minReadySeconds.
-func rolloutSettled(dep *appsv1ac.DeploymentApplyConfiguration, app *loco.Application) bool {
+func rolloutSettled(dep *appsv1ac.DeploymentApplyConfiguration, app *loco.Placement) bool {
 	return rolloutCounted(dep, app, false)
 }
 
-func rolloutCounted(dep *appsv1ac.DeploymentApplyConfiguration, app *loco.Application, ready bool) bool {
+func rolloutCounted(dep *appsv1ac.DeploymentApplyConfiguration, app *loco.Placement, ready bool) bool {
 	revision, ok := app.PlacementRevision()
 	return ok && app.Status.ObservedPlacementRevision == revision &&
 		deploymentReady(dep, ptr.Deref(dep.Spec.Replicas, 0), ready)

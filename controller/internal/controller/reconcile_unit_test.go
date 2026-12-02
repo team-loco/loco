@@ -51,10 +51,11 @@ func testRouting() *locov1alpha1.RoutingSpec {
 	return &locov1alpha1.RoutingSpec{HostName: testHostName, PathPrefix: "/", IdleTimeout: 60}
 }
 
-func testApplication() *locov1alpha1.Application {
-	return &locov1alpha1.Application{
-		Name: "app", Namespace: "loco",
-		Spec: locov1alpha1.ApplicationSpec{
+func testPlacement() *locov1alpha1.Placement {
+	return &locov1alpha1.Placement{
+		Name: "resource-1", Namespace: testWorkspaceNamespacePrefix + "env-2", UID: "test-placement-uid",
+		Spec: locov1alpha1.PlacementSpec{
+			PlacementID:   testPlacementID,
 			Disk:          testDisk,
 			Region:        testRegion,
 			Type:          testAppType,
@@ -102,7 +103,7 @@ func envValue(t *testing.T, dep *appsv1ac.DeploymentApplyConfiguration, name str
 }
 
 func TestDesiredDeploymentInlinesPlainEnvAndMountsTheEnvSecret(t *testing.T) {
-	app := testApplication()
+	app := testPlacement()
 	dep := desiredDeployment(
 		app,
 		testEnvironmentNamespace(app),
@@ -160,7 +161,7 @@ func TestDesiredDeploymentInlinesPlainEnvAndMountsTheEnvSecret(t *testing.T) {
 }
 
 func TestDesiredDeploymentWithoutRouting(t *testing.T) {
-	app := testApplication()
+	app := testPlacement()
 	app.Spec.ServiceSpec.Routing = nil
 	dep := desiredDeployment(
 		app,
@@ -180,7 +181,7 @@ func TestDesiredDeploymentWithoutRouting(t *testing.T) {
 }
 
 func TestDesiredDeploymentUsesSpecResources(t *testing.T) {
-	app := testApplication()
+	app := testPlacement()
 	dep := desiredDeployment(
 		app,
 		testEnvironmentNamespace(app),
@@ -248,7 +249,7 @@ func TestDeploymentReady(t *testing.T) {
 }
 
 func TestReplicaCountUsesObservedPodReadiness(t *testing.T) {
-	app := testApplication()
+	app := testPlacement()
 	app.Status.Rollout = &locov1alpha1.RolloutStatus{Replicas: []locov1alpha1.ReplicaStatus{
 		{Ready: true, State: locov1alpha1.ReplicaFailing},
 		{Ready: false, State: locov1alpha1.ReplicaStarting},
@@ -268,10 +269,11 @@ func TestRemovedRoutingDeletesOnlyThePlacementsOwnRouteAndPolicy(t *testing.T) {
 		t.Fatalf("install Envoy Gateway scheme: %v", err)
 	}
 
-	app := testApplication()
+	app := testPlacement()
 	app.Spec.ServiceSpec.Routing = nil
 	other := app.DeepCopy()
 	other.Name = "other-placement"
+	other.UID = "other-placement-uid"
 	namespace := testEnvironmentNamespace(app)
 	routeName := getRouteName(app)
 	key := client.ObjectKey{Namespace: namespace, Name: routeName}
@@ -279,16 +281,15 @@ func TestRemovedRoutingDeletesOnlyThePlacementsOwnRouteAndPolicy(t *testing.T) {
 		obj.SetName(routeName)
 		obj.SetNamespace(namespace)
 		obj.SetLabels(managedLabels(other))
-		obj.SetAnnotations(ownerAnnotations(other))
+		obj.SetOwnerReferences(testOwnerReferences(other))
 		return obj
 	}
 	kubeClient := fake.NewClientBuilder().WithScheme(scheme).
 		WithObjects(owned(&v1Gateway.HTTPRoute{}), owned(&egv1a1.BackendTrafficPolicy{})).Build()
-	r := &ApplicationReconciler{
-		Client:                   kubeClient,
-		APIReader:                kubeClient,
-		Gateway:                  testGateway,
-		WorkspaceNamespacePrefix: testWorkspaceNamespacePrefix,
+	r := &PlacementReconciler{
+		Client:    kubeClient,
+		APIReader: kubeClient,
+		Gateway:   testGateway,
 	}
 	testCtx := context.Background()
 	objects := []client.Object{&v1Gateway.HTTPRoute{}, &egv1a1.BackendTrafficPolicy{}}
@@ -325,8 +326,8 @@ func TestTraceSamplingSkipsAGatewayWithoutThePolicyAPI(t *testing.T) {
 			return noMatch
 		},
 	}).Build()
-	r := &ApplicationReconciler{Client: kubeClient, WorkspaceNamespacePrefix: testWorkspaceNamespacePrefix}
-	if err := r.ensureTraceSampling(context.Background(), testApplication()); err != nil {
+	r := &PlacementReconciler{Client: kubeClient}
+	if err := r.ensureTraceSampling(context.Background(), testPlacement()); err != nil {
 		t.Fatalf("ensureTraceSampling without the BackendTrafficPolicy API: %v", err)
 	}
 }
@@ -339,15 +340,14 @@ func TestEnsureHTTPRouteAttachesToTheConfiguredGateway(t *testing.T) {
 	if err := egv1a1.AddToScheme(scheme); err != nil {
 		t.Fatalf("install Envoy Gateway scheme: %v", err)
 	}
-	app := testApplication()
+	app := testPlacement()
 	app.Spec.ServiceSpec.Routing = testRouting()
 	kubeClient := fake.NewClientBuilder().WithScheme(scheme).Build()
-	r := &ApplicationReconciler{
-		Client:                   kubeClient,
-		APIReader:                kubeClient,
-		LocoNamespace:            testLocoNamespace,
-		Gateway:                  testGateway,
-		WorkspaceNamespacePrefix: testWorkspaceNamespacePrefix,
+	r := &PlacementReconciler{
+		Client:        kubeClient,
+		APIReader:     kubeClient,
+		LocoNamespace: testLocoNamespace,
+		Gateway:       testGateway,
 	}
 
 	testCtx := context.Background()
@@ -367,7 +367,7 @@ func TestEnsureHTTPRouteAttachesToTheConfiguredGateway(t *testing.T) {
 }
 
 func TestObservePlacementRevision(t *testing.T) {
-	app := testApplication()
+	app := testPlacement()
 	observePlacementRevision(app)
 	if app.Status.ObservedPlacementRevision != 0 {
 		t.Fatalf("observed revision without annotations = %d, want 0", app.Status.ObservedPlacementRevision)
@@ -389,10 +389,9 @@ func TestObservePlacementRevision(t *testing.T) {
 	}
 }
 
-func TestApplicationForObject(t *testing.T) {
-	app := testApplication()
-	annotations := ownerAnnotations(app)
-	obj := &corev1.Secret{Annotations: annotations}
+func TestPlacementForObject(t *testing.T) {
+	app := testPlacement()
+	obj := &corev1.Secret{Namespace: app.Namespace, OwnerReferences: testOwnerReferences(app)}
 	testCtx := context.Background()
 
 	requests := applicationForObject(testCtx, obj)
@@ -411,7 +410,7 @@ func TestApplicationForObject(t *testing.T) {
 
 func TestWorkloadSchedulesOnlyOnItsTargetPlatform(t *testing.T) {
 	for _, arch := range []string{"amd64", "arm64"} {
-		app := testApplication()
+		app := testPlacement()
 		app.Spec.ServiceSpec.Deployment.Platform = "linux/" + arch
 		template := podTemplate(app, testEnvironmentNamespace(app), envSecretMount{}, TelemetryConfig{},
 			&app.Spec.ServiceSpec.Resources.ContainerResources, corev1.RestartPolicyAlways)

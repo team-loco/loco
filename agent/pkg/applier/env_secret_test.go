@@ -24,7 +24,7 @@ const (
 	testAppUID      = types.UID("app-uid")
 	databaseURLName = "DATABASE_URL"
 
-	writeApplication  = "apply Application"
+	writeApplication  = "apply Placement"
 	createSecret      = "create Secret"
 	updateSecret      = "update Secret"
 	deleteSecretWrite = "delete Secret"
@@ -46,7 +46,9 @@ func (w *writeLog) funcs() interceptor.Funcs {
 			return c.Apply(ctx, obj, opts...)
 		},
 		Create: func(ctx context.Context, c client.WithWatch, obj client.Object, opts ...client.CreateOption) error {
-			w.writes = append(w.writes, createSecret)
+			if _, ok := obj.(*corev1.Secret); ok {
+				w.writes = append(w.writes, createSecret)
+			}
 			return c.Create(ctx, obj, opts...)
 		},
 		Update: func(ctx context.Context, c client.WithWatch, obj client.Object, opts ...client.UpdateOption) error {
@@ -69,13 +71,16 @@ func newRecordingApplier(t *testing.T, existing ...client.Object) (*Applier, *wr
 	log := &writeLog{}
 	c := fake.NewClientBuilder().
 		WithScheme(scheme).
+		WithIndex(&locoControllerV1.Placement{}, "metadata.name", func(obj client.Object) []string {
+			return []string{obj.GetName()}
+		}).
 		WithObjects(existing...).
 		WithInterceptorFuncs(log.funcs()).
 		Build()
-	return &Applier{client: c, namespace: testNamespace}, log
+	return &Applier{client: c, namespacePrefix: testNamespacePrefix}, log
 }
 
-func appliedApplication(revision int64, withRef bool) *locoControllerV1.Application {
+func appliedApplication(revision int64, withRef bool) *locoControllerV1.Placement {
 	deployment := &locoControllerV1.ServiceDeploymentSpec{
 		Platform: testPlatform,
 		Image:    testImage,
@@ -83,19 +88,20 @@ func appliedApplication(revision int64, withRef bool) *locoControllerV1.Applicat
 	}
 	if withRef {
 		deployment.EnvSecretRef = &locoControllerV1.EnvSecretRef{
-			Name:     locoControllerV1.EnvSecretName(testPlacementID),
+			Name:     locoControllerV1.EnvSecretName(testResourceID),
 			Revision: revision,
 		}
 	}
-	return &locoControllerV1.Application{
-		Name:      locoControllerV1.ApplicationName(testPlacementID),
+	return &locoControllerV1.Placement{
+		Name:      locoControllerV1.PlacementName(testResourceID),
 		Namespace: testNamespace,
 		UID:       testAppUID,
 		Annotations: map[string]string{
 			locoControllerV1.KeyPlacementID:       testPlacementID,
 			locoControllerV1.KeyPlacementRevision: strconv.FormatInt(revision, 10),
 		},
-		Spec: locoControllerV1.ApplicationSpec{
+		Spec: locoControllerV1.PlacementSpec{
+			PlacementID:   testPlacementID,
 			Type:          testAppType,
 			ResourceID:    testResourceID,
 			EnvironmentID: testEnvironmentID,
@@ -105,10 +111,14 @@ func appliedApplication(revision int64, withRef bool) *locoControllerV1.Applicat
 }
 
 func stagedSecret(placementID string, revision int64, value string) *corev1.Secret {
+	resourceID := placementID
+	if placementID == testPlacementID {
+		resourceID = testResourceID
+	}
 	return &corev1.Secret{
-		Name:            locoControllerV1.EnvSecretName(placementID),
+		Name:            locoControllerV1.EnvSecretName(resourceID),
 		Namespace:       testNamespace,
-		OwnerReferences: []metav1.OwnerReference{{Kind: applicationKind, UID: testAppUID}},
+		OwnerReferences: []metav1.OwnerReference{{Kind: placementKind, UID: testAppUID}},
 		Labels: map[string]string{
 			locoControllerV1.KeyPlacementID:       placementID,
 			locoControllerV1.KeyPlacementRevision: strconv.FormatInt(revision, 10),
@@ -144,15 +154,15 @@ func TestFirstCreationAppliesTheApplicationBeforeItsEnvSecret(t *testing.T) {
 	}
 	app, err := a.live(t)
 	if err != nil {
-		t.Fatalf("get Application: %v", err)
+		t.Fatalf("get Placement: %v", err)
 	}
 	secret, err := a.envSecret(t)
 	if err != nil {
 		t.Fatalf("get env Secret: %v", err)
 	}
 	owners := secret.OwnerReferences
-	if len(owners) != 1 || owners[0].Name != app.Name || owners[0].UID != app.UID || owners[0].Kind != applicationKind {
-		t.Fatalf("env Secret owners = %+v, want the Application %s (%s)", owners, app.Name, app.UID)
+	if len(owners) != 1 || owners[0].Name != app.Name || owners[0].UID != app.UID || owners[0].Kind != placementKind {
+		t.Fatalf("env Secret owners = %+v, want the Placement %s (%s)", owners, app.Name, app.UID)
 	}
 }
 
@@ -172,7 +182,7 @@ func TestAnUpdateWritesTheEnvSecretBeforeTheApplication(t *testing.T) {
 		t.Fatalf("get env Secret: %v", err)
 	}
 	if owners := secret.OwnerReferences; len(owners) != 1 || owners[0].UID != testAppUID {
-		t.Fatalf("env Secret owners = %+v, want the Application", owners)
+		t.Fatalf("env Secret owners = %+v, want the Placement", owners)
 	}
 }
 
@@ -183,7 +193,7 @@ func TestAnEnvSecretThatIsNotNewerIsRejectedBeforeAnyWrite(t *testing.T) {
 		apply    int64
 	}{
 		{
-			name:     "older than the applied Application",
+			name:     "older than the applied Placement",
 			existing: []client.Object{appliedApplication(5, true), stagedSecret(testPlacementID, 5, "v5")},
 			apply:    4,
 		},
@@ -217,7 +227,7 @@ func TestARetryAtTheStagedRevisionSkipsTheSecretWrite(t *testing.T) {
 	}
 	app, err := a.live(t)
 	if err != nil {
-		t.Fatalf("get Application: %v", err)
+		t.Fatalf("get Placement: %v", err)
 	}
 	if ref := app.Spec.ServiceSpec.Deployment.EnvSecretRef; ref == nil || ref.Revision != 3 {
 		t.Fatalf("envSecretRef = %+v, want revision 3", ref)
@@ -264,8 +274,8 @@ func TestAPlacementWithoutSecretsDeletesItsStagedSecretAfterTheApplication(t *te
 func TestSweepEnvSecretsDeletesOrphans(t *testing.T) {
 	referenced := appliedApplication(2, true)
 	unreferencing := appliedApplication(2, false)
-	unreferencing.Name = locoControllerV1.ApplicationName("other")
-	unreferencing.Annotations[locoControllerV1.KeyPlacementID] = "p2"
+	unreferencing.Name = locoControllerV1.PlacementName("other")
+	unreferencing.Spec.PlacementID = "p2"
 	unrelated := &corev1.Secret{Name: "registry", Namespace: testNamespace}
 	a, _ := newRecordingApplier(t,
 		referenced,
@@ -288,7 +298,7 @@ func TestSweepEnvSecretsDeletesOrphans(t *testing.T) {
 		names = append(names, secret.Name)
 	}
 	slices.Sort(names)
-	if want := []string{"env-p1", "registry"}; !slices.Equal(names, want) {
+	if want := []string{"registry", "resource-abc-env"}; !slices.Equal(names, want) {
 		t.Fatalf("secrets after the sweep = %v, want %v", names, want)
 	}
 }
@@ -308,23 +318,26 @@ func TestARetryRewritesASecretThatAnotherApplicationOwned(t *testing.T) {
 		t.Fatalf("get env Secret: %v", err)
 	}
 	if owners := secret.OwnerReferences; len(owners) != 1 || owners[0].UID != testAppUID {
-		t.Fatalf("env Secret owners = %+v, want the live Application", owners)
+		t.Fatalf("env Secret owners = %+v, want the live Placement", owners)
 	}
 }
 
 func TestAPayloadRefWithoutAnEnvSecretIsCleared(t *testing.T) {
 	a, _ := newRecordingApplier(t)
 	p := placement(t, testPlacementID, 1)
-	p.Application = marshalPayload(t, &locoControllerV1.ApplicationSpec{
+	p.Application = marshalPayload(t, &locoControllerV1.PlacementSpec{
 		Type:          testAppType,
 		ResourceID:    testResourceID,
 		EnvironmentID: testEnvironmentID,
 		ServiceSpec: &locoControllerV1.ServiceSpec{
 			Deployment: &locoControllerV1.ServiceDeploymentSpec{
-				Platform:     testPlatform,
-				Image:        testImage,
-				Port:         new(int32(8080)),
-				EnvSecretRef: &locoControllerV1.EnvSecretRef{Name: locoControllerV1.EnvSecretName("p2"), Revision: 1},
+				Platform: testPlatform,
+				Image:    testImage,
+				Port:     new(int32(8080)),
+				EnvSecretRef: &locoControllerV1.EnvSecretRef{
+					Name:     locoControllerV1.EnvSecretName("other"),
+					Revision: 1,
+				},
 			},
 		},
 	})
@@ -333,7 +346,7 @@ func TestAPayloadRefWithoutAnEnvSecretIsCleared(t *testing.T) {
 	}
 	app, err := a.live(t)
 	if err != nil {
-		t.Fatalf("get Application: %v", err)
+		t.Fatalf("get Placement: %v", err)
 	}
 	if ref := app.Spec.ServiceSpec.Deployment.EnvSecretRef; ref != nil {
 		t.Fatalf("EnvSecretRef = %+v, want nil", ref)

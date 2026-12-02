@@ -28,19 +28,21 @@ const (
 	testDeploymentID   = "00000000-0000-0000-0000-000000000002"
 	testRunID          = "00000000-0000-0000-0000-000000000003"
 	testJobUID         = "job-uid"
+	testResourceID     = "abc"
 )
 
 var testTick = time.Date(2026, 11, 29, 3, 0, 0, 0, time.UTC)
 
-func cronApp(lastTick time.Time) *locoControllerV1.Application {
-	return &locoControllerV1.Application{
-		Name:      locoControllerV1.ApplicationName(testPlacementID),
-		Namespace: testAgentNamespace,
-		Spec: locoControllerV1.ApplicationSpec{
+func cronApp(lastTick time.Time) *locoControllerV1.Placement {
+	return &locoControllerV1.Placement{
+		Name:      locoControllerV1.PlacementName(testResourceID),
+		UID:       "cron-owner",
+		Namespace: testJobNamespace,
+		Spec: locoControllerV1.PlacementSpec{PlacementID: testPlacementID,
 			Type:     locoControllerV1.ResourceTypeCron,
 			CronSpec: &locoControllerV1.CronSpec{Schedule: "0 3 * * *"},
 		},
-		Status: locoControllerV1.ApplicationStatus{
+		Status: locoControllerV1.PlacementStatus{
 			Cron: &locoControllerV1.CronStatus{LastTick: &metav1.Time{Time: lastTick}},
 		},
 	}
@@ -55,9 +57,10 @@ func cronJob(runID string, outcome locoControllerV1.CronOutcome) *batchv1.Job {
 			locolabels.LabelManagedBy:       locolabels.ControllerManagedBy,
 			locoControllerV1.KeyPlacementID: testPlacementID,
 		},
+		OwnerReferences: []metav1.OwnerReference{
+			*metav1.NewControllerRef(cronApp(testTick), locoControllerV1.GroupVersion.WithKind("Placement")),
+		},
 		Annotations: map[string]string{
-			locolabels.AnnotationApplicationNamespace:  testAgentNamespace,
-			locolabels.AnnotationApplicationName:       locoControllerV1.ApplicationName(testPlacementID),
 			locoControllerV1.AnnotationCronScheduledAt: testTick.Format(time.RFC3339),
 			locoControllerV1.AnnotationDeploymentID:    testDeploymentID,
 		},
@@ -80,7 +83,7 @@ func newTestWatcher(t *testing.T, objects ...client.Object) (*Watcher, client.Cl
 		t.Fatal(err)
 	}
 	c := fake.NewClientBuilder().WithScheme(scheme).WithObjects(objects...).Build()
-	return New(c, testAgentNamespace), c
+	return New(c), c
 }
 
 func holdsFinalizer(t *testing.T, c client.Client, job *batchv1.Job) bool {
@@ -183,23 +186,23 @@ func TestFinalizerComesOffOnlyAfterATerminalAck(t *testing.T) {
 func TestFinalizerWaitsForTheControllerToMovePastTheClaim(t *testing.T) {
 	cases := map[string]struct {
 		runID   string
-		pending func(*locoControllerV1.Application)
-		passed  func(*locoControllerV1.Application)
+		pending func(*locoControllerV1.Placement)
+		passed  func(*locoControllerV1.Placement)
 	}{
 		"scheduled run whose tick is ahead of the cursor": {
-			pending: func(app *locoControllerV1.Application) {
+			pending: func(app *locoControllerV1.Placement) {
 				app.Status.Cron.LastTick = &metav1.Time{Time: testTick.Add(-time.Hour)}
 			},
-			passed: func(app *locoControllerV1.Application) {
+			passed: func(app *locoControllerV1.Placement) {
 				app.Status.Cron.LastTick = &metav1.Time{Time: testTick}
 			},
 		},
 		"manual run not yet recorded as started": {
 			runID: testRunID,
-			pending: func(app *locoControllerV1.Application) {
+			pending: func(app *locoControllerV1.Placement) {
 				app.Spec.CronSpec.ManualRuns = []string{testRunID}
 			},
-			passed: func(app *locoControllerV1.Application) {
+			passed: func(app *locoControllerV1.Placement) {
 				app.Status.Cron.StartedManualRuns = []string{testRunID}
 			},
 		},
@@ -218,7 +221,7 @@ func TestFinalizerWaitsForTheControllerToMovePastTheClaim(t *testing.T) {
 				t.Fatal("released a Job the controller could create again")
 			}
 
-			live := &locoControllerV1.Application{}
+			live := &locoControllerV1.Placement{}
 			if err := c.Get(t.Context(), client.ObjectKeyFromObject(app), live); err != nil {
 				t.Fatal(err)
 			}
@@ -243,7 +246,7 @@ func TestFinalizerComesOffWhenTheApplicationIsGone(t *testing.T) {
 	w.releaseAcked(t.Context())
 
 	if holdsFinalizer(t, c, job) {
-		t.Fatal("a Job whose Application is gone kept the finalizer")
+		t.Fatal("a Job whose Placement is gone kept the finalizer")
 	}
 }
 

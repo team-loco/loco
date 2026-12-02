@@ -11,10 +11,10 @@ import (
 
 func TestWorkspacePolicyAllowsOtherEnvironmentsButNotOtherWorkspaces(t *testing.T) {
 	const otherEnvironment = "another-environment"
-	app := testApplication()
-	reconciler := &ApplicationReconciler{
-		WorkspaceNamespacePrefix: testWorkspaceNamespacePrefix,
-		Telemetry:                testTelemetry(),
+	app := testPlacement()
+	reconciler := &PlacementReconciler{
+
+		Telemetry: testTelemetry(),
 	}
 	policies := reconciler.workspaceNetworkPolicies(app, isolation.EgressExclusions{})
 	for _, policy := range policies {

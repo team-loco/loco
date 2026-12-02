@@ -25,7 +25,7 @@ type deletedReplica struct {
 	at  time.Time
 }
 
-func (r *ApplicationReconciler) recordDeletedPod(key types.NamespacedName, pod *corev1.Pod, now time.Time) {
+func (r *PlacementReconciler) recordDeletedPod(key types.NamespacedName, pod *corev1.Pod, now time.Time) {
 	r.deletedMu.Lock()
 	defer r.deletedMu.Unlock()
 	if r.deletedPods == nil {
@@ -36,7 +36,7 @@ func (r *ApplicationReconciler) recordDeletedPod(key types.NamespacedName, pod *
 	}
 	r.deletedPods[key][pod.UID] = deletedReplica{pod.DeepCopy(), now}
 }
-func (r *ApplicationReconciler) deletedReplicas(key types.NamespacedName, now time.Time) []corev1.Pod {
+func (r *PlacementReconciler) deletedReplicas(key types.NamespacedName, now time.Time) []corev1.Pod {
 	r.deletedMu.Lock()
 	defer r.deletedMu.Unlock()
 	r.pruneDeletedPods(key, now)
@@ -54,7 +54,7 @@ func (r *ApplicationReconciler) deletedReplicas(key types.NamespacedName, now ti
 }
 
 // pruneDeletedPods requires deletedMu to be held.
-func (r *ApplicationReconciler) pruneDeletedPods(key types.NamespacedName, now time.Time) {
+func (r *PlacementReconciler) pruneDeletedPods(key types.NamespacedName, now time.Time) {
 	records := r.deletedPods[key]
 	for uid, pod := range records {
 		if now.Sub(pod.at) >= deletedPodRetention {
@@ -99,9 +99,9 @@ func replicaProblem(
 	return best
 }
 
-func (r *ApplicationReconciler) observeReplicas(
+func (r *PlacementReconciler) observeReplicas(
 	ctx context.Context,
-	app *locov1alpha1.Application,
+	app *locov1alpha1.Placement,
 	dep *appsv1ac.DeploymentApplyConfiguration,
 	now time.Time,
 ) (observationDeadline, error) {
@@ -299,7 +299,7 @@ func observeDeadline(
 
 // observeHealth marks an available rollout healthy once no current replica restarted within
 // HealthyAfter, and its settled revision proven once every current replica has also served that long.
-func (r *ApplicationReconciler) observeHealth(
+func (r *PlacementReconciler) observeHealth(
 	rollout *locov1alpha1.RolloutStatus,
 	current []observedReplica,
 	revision int64,
@@ -395,8 +395,8 @@ type observationDeadline struct {
 	reason string
 }
 
-func (r *ApplicationReconciler) nextObservation(
-	app *locov1alpha1.Application,
+func (r *PlacementReconciler) nextObservation(
+	app *locov1alpha1.Placement,
 	current []observedReplica,
 	now time.Time,
 ) observationDeadline {

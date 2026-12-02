@@ -449,13 +449,13 @@ func environmentHostname(
 	return hostname, nil
 }
 
-// applicationSpec builds the ApplicationSpec a placement carries to the controller.
+// applicationSpec builds the PlacementSpec a placement carries to the controller.
 func (r placementRenderer) applicationSpec(
 	deploymentSpec *deploymentv1.DeploymentSpec,
 	region string,
 	deploymentID uuid.UUID,
-) (*locoControllerV1.ApplicationSpec, error) {
-	appSpec := &locoControllerV1.ApplicationSpec{
+) (*locoControllerV1.PlacementSpec, error) {
+	appSpec := &locoControllerV1.PlacementSpec{
 		ResourceID:      r.resource.ID.String(),
 		Slug:            r.resource.Slug,
 		OrganizationID:  r.organizationID.String(),

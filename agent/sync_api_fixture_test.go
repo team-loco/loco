@@ -19,6 +19,7 @@ import (
 	"github.com/team-loco/loco/agent/pkg/kube"
 	"github.com/team-loco/loco/gen/go/loco/agent/v1/agentv1connect"
 	clusterv1 "github.com/team-loco/loco/gen/go/loco/cluster/v1"
+	locov1 "github.com/team-loco/loco/k8sapi/v1alpha1"
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/client-go/kubernetes/fake"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -53,17 +54,23 @@ func TestSyncAgainstRealAPIBacklog(t *testing.T) {
 		t.Fatal(err)
 	}
 	inventorySeen := make(chan struct{}, 1)
-	clusterClient := fakeclient.NewClientBuilder().WithScheme(scheme).WithInterceptorFuncs(interceptor.Funcs{
-		List: func(ctx context.Context, c client.WithWatch, list client.ObjectList, opts ...client.ListOption) error {
-			if _, ok := list.(*corev1.NamespaceList); ok {
-				select {
-				case inventorySeen <- struct{}{}:
-				default:
+	clusterClient := fakeclient.NewClientBuilder().
+		WithScheme(scheme).
+		WithIndex(&locov1.Placement{}, "metadata.name", func(obj client.Object) []string {
+			return []string{obj.GetName()}
+		}).
+		WithInterceptorFuncs(interceptor.Funcs{
+			List: func(ctx context.Context, c client.WithWatch, list client.ObjectList, opts ...client.ListOption) error {
+				if _, ok := list.(*corev1.NamespaceList); ok {
+					select {
+					case inventorySeen <- struct{}{}:
+					default:
+					}
 				}
-			}
-			return c.List(ctx, list, opts...)
-		},
-	}).Build()
+				return c.List(ctx, list, opts...)
+			},
+		}).
+		Build()
 	cfg := testConfig()
 	cfg.Role = clusterv1.ClusterRole_CLUSTER_ROLE_ALL
 	cfg.InventoryInterval = time.Hour
@@ -78,7 +85,7 @@ func TestSyncAgainstRealAPIBacklog(t *testing.T) {
 			connect.NewClient(connecthttp.NewTransport(httpClient, endpoint)),
 		),
 		watcher: watcher,
-		crons:   cronwatch.New(clusterClient, testAgentNamespace),
+		crons:   cronwatch.New(clusterClient),
 		builds:  buildwatch.Disabled{},
 		applier: applier.NewWithClient(clusterClient, testAgentNamespace, nil),
 		inspector: cluster.NewInspector(

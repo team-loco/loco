@@ -5,6 +5,9 @@ import (
 	"slices"
 	"testing"
 
+	corev1 "k8s.io/api/core/v1"
+	"sigs.k8s.io/controller-runtime/pkg/client"
+
 	locoControllerV1 "github.com/team-loco/loco/k8sapi/v1alpha1"
 )
 
@@ -15,7 +18,7 @@ const (
 
 func cronApplication(t *testing.T, manualRuns, cancels []string) []byte {
 	t.Helper()
-	return marshalPayload(t, &locoControllerV1.ApplicationSpec{
+	return marshalPayload(t, &locoControllerV1.PlacementSpec{
 		Type:          locoControllerV1.ResourceTypeCron,
 		ResourceID:    testResourceID,
 		EnvironmentID: testEnvironmentID,
@@ -43,7 +46,7 @@ func TestACronPlacementCarriesItsRunRequestsAndKeepsItsEnvSecret(t *testing.T) {
 	}
 	app, err := a.live(t)
 	if err != nil {
-		t.Fatalf("get Application: %v", err)
+		t.Fatalf("get Placement: %v", err)
 	}
 	spec := app.Spec.CronSpec
 	if spec == nil || !slices.Equal(spec.ManualRuns, []string{testRunA, testRunB}) ||
@@ -53,7 +56,11 @@ func TestACronPlacementCarriesItsRunRequestsAndKeepsItsEnvSecret(t *testing.T) {
 	if ref := spec.Container.EnvSecretRef; ref == nil || ref.Revision != 2 {
 		t.Fatalf("envSecretRef = %+v, want revision 2", ref)
 	}
-	if _, err = a.envSecret(t); err != nil {
-		t.Fatalf("the sweep deleted the env Secret a cron Application references: %v", err)
+	if err = a.client.Get(
+		ctx,
+		client.ObjectKey{Namespace: app.Namespace, Name: spec.Container.EnvSecretRef.Name},
+		&corev1.Secret{},
+	); err != nil {
+		t.Fatalf("the sweep deleted the env Secret a cron Placement references: %v", err)
 	}
 }

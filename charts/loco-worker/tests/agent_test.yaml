@@ -55,11 +55,11 @@ tests:
           content: {apiGroups: [""], resources: [nodes, pods], verbs: [list, watch]}
         template: templates/agent-rbac.yaml
         documentSelector: {path: kind, value: ClusterRole}
-  - it: can inventory and delete workspace namespaces
+  - it: can create, inventory and delete environment namespaces
     asserts:
       - contains:
           path: rules
-          content: {apiGroups: [""], resources: [namespaces], verbs: [list, delete]}
+          content: {apiGroups: [""], resources: [namespaces], verbs: [get, create, list, delete]}
         template: templates/agent-rbac.yaml
         documentSelector: {path: kind, value: ClusterRole}
   - it: reports the chart's region
@@ -381,7 +381,7 @@ tests:
           path: rules
           content: {apiGroups: [""], resources: [secrets], verbs: [create, get, list, update, delete]}
         template: templates/agent-rbac.yaml
-        documentSelector: {path: kind, value: Role}
+        documentSelector: {path: kind, value: ClusterRole}
 
   - it: rejects an unknown registry auth mode
     set:

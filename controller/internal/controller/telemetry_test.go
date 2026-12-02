@@ -33,8 +33,8 @@ func testTelemetry() TelemetryConfig {
 	}
 }
 
-func telemetryTestApplication() *locov1alpha1.Application {
-	app := testApplication()
+func telemetryTestPlacement() *locov1alpha1.Placement {
+	app := testPlacement()
 	app.Spec.ServiceSpec.Deployment.Observability.InjectOtel = true
 	app.Spec.ServiceSpec.Deployment.Observability.TraceSampling = 25
 	app.Spec.EnvironmentName = testEnvironmentName
@@ -43,7 +43,7 @@ func telemetryTestApplication() *locov1alpha1.Application {
 	return app
 }
 
-func buildDeployment(t *testing.T, app *locov1alpha1.Application) *appsv1ac.DeploymentApplyConfiguration {
+func buildDeployment(t *testing.T, app *locov1alpha1.Placement) *appsv1ac.DeploymentApplyConfiguration {
 	t.Helper()
 	dep := desiredDeployment(
 		app,
@@ -88,7 +88,7 @@ func requireNoEnv(t *testing.T, dep *appsv1ac.DeploymentApplyConfiguration, name
 }
 
 func TestDesiredDeploymentPointsOpenTelemetryAtTheCollector(t *testing.T) {
-	app := telemetryTestApplication()
+	app := telemetryTestPlacement()
 	dep := buildDeployment(t, app)
 
 	requireEnv(t, dep, envOTLPEndpoint, testCollectorEndpoint)
@@ -102,14 +102,14 @@ func TestDesiredDeploymentPointsOpenTelemetryAtTheCollector(t *testing.T) {
 
 func TestSamplerRatioCoversTheWholePercentRange(t *testing.T) {
 	for samplingPercent, want := range map[int32]string{0: "0", 1: "0.01", 100: "1"} {
-		app := telemetryTestApplication()
+		app := telemetryTestPlacement()
 		app.Spec.ServiceSpec.Deployment.Observability.TraceSampling = samplingPercent
 		requireEnv(t, buildDeployment(t, app), envTracesSamplerArg, want)
 	}
 }
 
-func TestDisabledInjectionLeavesApplicationEnvironmentIntact(t *testing.T) {
-	app := telemetryTestApplication()
+func TestDisabledInjectionLeavesPlacementEnvironmentIntact(t *testing.T) {
+	app := telemetryTestPlacement()
 	app.Spec.ServiceSpec.Deployment.Observability.InjectOtel = false
 	dep := buildDeployment(t, app)
 	for _, name := range injectedOpenTelemetryVars {
@@ -125,7 +125,7 @@ func TestOTLPEndpointIsBuiltFromTheCollectorAddress(t *testing.T) {
 	telemetry.CollectorService = "other"
 	telemetry.Namespace = "elsewhere"
 	telemetry.HTTPPort = 9999
-	app := telemetryTestApplication()
+	app := telemetryTestPlacement()
 	dep := desiredDeployment(
 		app,
 		testEnvironmentNamespace(app),
@@ -139,7 +139,7 @@ func TestOTLPEndpointIsBuiltFromTheCollectorAddress(t *testing.T) {
 }
 
 func TestResourceAttributesArePercentEncoded(t *testing.T) {
-	app := telemetryTestApplication()
+	app := telemetryTestPlacement()
 	app.Spec.EnvironmentName = "staging, east=2"
 	dep := buildDeployment(t, app)
 
@@ -148,7 +148,7 @@ func TestResourceAttributesArePercentEncoded(t *testing.T) {
 }
 
 func TestResourceAttributesSkipEmptyValues(t *testing.T) {
-	app := telemetryTestApplication()
+	app := telemetryTestPlacement()
 	app.Spec.EnvironmentName = ""
 	dep := buildDeployment(t, app)
 	requireEnv(t, dep, envOTelResourceAttributes, "loco.deployment.id="+testDeploymentID)
@@ -166,7 +166,7 @@ var injectedOpenTelemetryVars = []string{
 func TestUserOpenTelemetryVariableReplacesOnlyItsDefault(t *testing.T) {
 	for _, name := range injectedOpenTelemetryVars {
 		t.Run(name, func(t *testing.T) {
-			app := telemetryTestApplication()
+			app := telemetryTestPlacement()
 			app.Spec.ServiceSpec.Deployment.Env[name] = userEnvValue
 			dep := buildDeployment(t, app)
 			requireSingleEnv(t, dep, name, userEnvValue)
@@ -185,7 +185,7 @@ func TestSignalSpecificExporterSettingsKeepEveryDefault(t *testing.T) {
 		"OTEL_EXPORTER_OTLP_METRICS_TEMPORALITY_PREFERENCE", "OTEL_EXPORTER_OTLP_LOGS_PROTOCOL",
 	} {
 		t.Run(name, func(t *testing.T) {
-			app := telemetryTestApplication()
+			app := telemetryTestPlacement()
 			app.Spec.ServiceSpec.Deployment.Env[name] = userEnvValue
 			dep := buildDeployment(t, app)
 			requireSingleEnv(t, dep, name, userEnvValue)
@@ -196,7 +196,7 @@ func TestSignalSpecificExporterSettingsKeepEveryDefault(t *testing.T) {
 	}
 }
 
-func injectedValue(app *locov1alpha1.Application, name string) string {
+func injectedValue(app *locov1alpha1.Placement, name string) string {
 	return map[string]string{
 		envOTLPEndpoint:           testCollectorEndpoint,
 		envOTLPProtocol:           otlpProtocolHTTP,
@@ -208,7 +208,7 @@ func injectedValue(app *locov1alpha1.Application, name string) string {
 }
 
 func TestSDKDiagnosticsDoNotSuppressInjection(t *testing.T) {
-	app := telemetryTestApplication()
+	app := telemetryTestPlacement()
 	app.Spec.ServiceSpec.Deployment.Env["OTEL_LOG_LEVEL"] = "debug"
 	dep := buildDeployment(t, app)
 	requireSingleEnv(t, dep, "OTEL_LOG_LEVEL", "debug")
@@ -220,14 +220,14 @@ func TestSDKDiagnosticsDoNotSuppressInjection(t *testing.T) {
 }
 
 func TestUserEnvDoesNotOverrideLocoEnv(t *testing.T) {
-	app := telemetryTestApplication()
+	app := telemetryTestPlacement()
 	app.Spec.ServiceSpec.Deployment.Env["LOCO_DEPLOYMENT_ID"] = "user"
 	dep := buildDeployment(t, app)
 	requireEnv(t, dep, "LOCO_DEPLOYMENT_ID", testDeploymentID)
 }
 
 func TestPodTemplateCarriesTheAppNameLabelOutsideTheSelector(t *testing.T) {
-	app := telemetryTestApplication()
+	app := telemetryTestPlacement()
 	dep := buildDeployment(t, app)
 	name := testAppName(app)
 
@@ -242,7 +242,7 @@ func TestPodTemplateCarriesTheAppNameLabelOutsideTheSelector(t *testing.T) {
 }
 
 func TestPodTemplateCarriesTheOrganizationLabel(t *testing.T) {
-	app := telemetryTestApplication()
+	app := telemetryTestPlacement()
 	dep := buildDeployment(t, app)
 
 	if got := dep.Spec.Template.Labels[locolabels.LabelOrganizationID]; got != testOrganizationID {

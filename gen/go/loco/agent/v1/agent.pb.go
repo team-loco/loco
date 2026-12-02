@@ -1979,7 +1979,7 @@ func (x *Apply) GetTraceparent() string {
 	return ""
 }
 
-// EnvSecret carries the secret values a placement declares, beside the Application that never holds them.
+// EnvSecret carries the secret values a placement declares, beside the Placement that never holds them.
 type EnvSecret struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Revision      int64                  `protobuf:"varint,1,opt,name=revision,proto3" json:"revision,omitempty"`
@@ -2034,6 +2034,7 @@ func (x *EnvSecret) GetData() map[string][]byte {
 
 type Delete struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
+	EnvironmentId string                 `protobuf:"bytes,4,opt,name=environment_id,json=environmentId,proto3" json:"environment_id,omitempty"`
 	PlacementId   string                 `protobuf:"bytes,1,opt,name=placement_id,json=placementId,proto3" json:"placement_id,omitempty"`
 	Revision      int64                  `protobuf:"varint,2,opt,name=revision,proto3" json:"revision,omitempty"`
 	ResourceId    string                 `protobuf:"bytes,3,opt,name=resource_id,json=resourceId,proto3" json:"resource_id,omitempty"`
@@ -2069,6 +2070,13 @@ func (x *Delete) ProtoReflect() protoreflect.Message {
 // Deprecated: Use Delete.ProtoReflect.Descriptor instead.
 func (*Delete) Descriptor() ([]byte, []int) {
 	return file_loco_agent_v1_agent_proto_rawDescGZIP(), []int{23}
+}
+
+func (x *Delete) GetEnvironmentId() string {
+	if x != nil {
+		return x.EnvironmentId
+	}
+	return ""
 }
 
 func (x *Delete) GetPlacementId() string {
@@ -2833,8 +2841,9 @@ const file_loco_agent_v1_agent_proto_rawDesc = "" +
 	"\x04data\x18\x02 \x03(\v2\".loco.agent.v1.EnvSecret.DataEntryR\x04data\x1a7\n" +
 	"\tDataEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\fR\x05value:\x028\x01\"h\n" +
-	"\x06Delete\x12!\n" +
+	"\x05value\x18\x02 \x01(\fR\x05value:\x028\x01\"\x8f\x01\n" +
+	"\x06Delete\x12%\n" +
+	"\x0eenvironment_id\x18\x04 \x01(\tR\renvironmentId\x12!\n" +
 	"\fplacement_id\x18\x01 \x01(\tR\vplacementId\x12\x1a\n" +
 	"\brevision\x18\x02 \x01(\x03R\brevision\x12\x1f\n" +
 	"\vresource_id\x18\x03 \x01(\tR\n" +

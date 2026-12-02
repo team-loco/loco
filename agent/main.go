@@ -105,7 +105,7 @@ func main() {
 		}
 	}
 
-	kubeApplier, err := applier.New(restConfig, cfg.Namespace, pullSecrets)
+	kubeApplier, err := applier.New(restConfig, cfg.WorkspaceNamespacePrefix, pullSecrets)
 	if err != nil {
 		slog.Error("failed to create kubernetes applier", "error", err)
 		os.Exit(1)
@@ -155,13 +155,13 @@ func main() {
 		go serve(ctx, "capacity metrics", cfg.CapacityMetricsAddress, capacity)
 	}
 
-	watcher, err := appwatch.Start(ctx, restConfig, cfg.Namespace)
+	watcher, err := appwatch.Start(ctx, restConfig)
 	if err != nil {
-		slog.Error("failed to watch Applications", "error", err)
+		slog.Error("failed to watch Placements", "error", err)
 		os.Exit(1)
 	}
 
-	crons, err := cronwatch.Start(ctx, restConfig, cfg.Namespace)
+	crons, err := cronwatch.Start(ctx, restConfig)
 	if err != nil {
 		slog.Error("failed to watch cron Jobs", "error", err)
 		os.Exit(1)

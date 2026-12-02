@@ -56,7 +56,7 @@ func CacheOptions(locoNamespace, pullSecretName string, registryTokenMode bool) 
 	}
 	podSet := labels.Set{
 		locolabels.LabelManagedBy: locolabels.ControllerManagedBy,
-		managed.LabelComponent:    componentApplication,
+		managed.LabelComponent:    componentPlacement,
 	}
 	podSelector := labels.SelectorFromSet(podSet)
 	applicationPods := cache.ByObject{Label: podSelector}
@@ -85,21 +85,23 @@ func CacheOptions(locoNamespace, pullSecretName string, registryTokenMode bool) 
 }
 
 func applicationForObject(_ context.Context, obj client.Object) []reconcile.Request {
-	annotations := obj.GetAnnotations()
-	namespace, ok := annotations[locolabels.AnnotationApplicationNamespace]
-	if !ok || namespace == "" {
+	name := obj.GetLabels()[labelApp]
+	for _, owner := range obj.GetOwnerReferences() {
+		if owner.APIVersion == locov1alpha1.GroupVersion.String() && owner.Kind == "Placement" {
+			name = owner.Name
+			break
+		}
+	}
+	if name == "" {
 		return nil
 	}
-	name, ok := annotations[locolabels.AnnotationApplicationName]
-	if !ok || name == "" {
-		return nil
-	}
+	namespace := obj.GetNamespace()
 	key := types.NamespacedName{Namespace: namespace, Name: name}
 	return []reconcile.Request{{NamespacedName: key}}
 }
 
-func (r *ApplicationReconciler) applicationPerEnvironment(ctx context.Context, _ client.Object) []reconcile.Request {
-	var apps locov1alpha1.ApplicationList
+func (r *PlacementReconciler) applicationPerEnvironment(ctx context.Context, _ client.Object) []reconcile.Request {
+	var apps locov1alpha1.PlacementList
 	if err := r.List(ctx, &apps); err != nil {
 		slog.WarnContext(ctx, "failed to list applications for an environment-wide change", "error", err)
 		return nil

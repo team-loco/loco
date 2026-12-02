@@ -4,7 +4,7 @@ import (
 	"testing"
 )
 
-func TestApplicationPlacement(t *testing.T) {
+func TestPlacementIdentity(t *testing.T) {
 	tests := []struct {
 		name        string
 		annotations map[string]string
@@ -26,8 +26,9 @@ func TestApplicationPlacement(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			app := &Application{}
+			app := &Placement{}
 			app.Annotations = tt.annotations
+			app.Spec.PlacementID = tt.annotations[KeyPlacementID]
 			id, revision, ok := app.Placement()
 			if id != tt.id || revision != tt.revision || ok != tt.ok {
 				t.Fatalf("Placement() = %q, %d, %v; want %q, %d, %v", id, revision, ok, tt.id, tt.revision, tt.ok)

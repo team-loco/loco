@@ -57,7 +57,7 @@ func TestCRDDriftChecksKeepSourcePollingAndFailureRetriesResponsive(t *testing.T
 	manifest, _, namespace := bundleFixture(t)
 	files, err := buildBundle(manifest, namespace)
 	require.NoError(t, err)
-	for _, name := range []string{applicationsName, buildsName, gatewayName} {
+	for _, name := range []string{placementsName, buildsName, gatewayName} {
 		t.Run(name, func(t *testing.T) {
 			prefix := "layers/crds/loco-" + name + "-crd-"
 			var custom, source object

@@ -48,7 +48,7 @@ func main() {
 	var pprofAddr string
 	var reconcilerName string
 	flag.StringVar(&reconcilerName, "reconciler", "",
-		"The reconciler this manager runs: "+reconcilerApplication+" or "+reconcilerBuild+".")
+		"The reconciler this manager runs: "+reconcilerPlacement+" or "+reconcilerBuild+".")
 	flag.StringVar(&metricsAddr, "metrics-bind-address", ":8080",
 		"The address the Prometheus metrics endpoint binds to. Use 0 to disable it.")
 	flag.StringVar(&probeAddr, "health-probe-bind-address", ":8081", "The address the probe endpoint binds to.")

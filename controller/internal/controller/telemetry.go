@@ -69,7 +69,7 @@ func formatPort(port int32) string {
 }
 
 func openTelemetryEnvVars(
-	app *locov1alpha1.Application, telemetry TelemetryConfig, secretNames []string,
+	app *locov1alpha1.Placement, telemetry TelemetryConfig, secretNames []string,
 ) []corev1.EnvVar {
 	container := app.Spec.Container()
 	if !container.Observability.InjectOtel {
@@ -94,7 +94,7 @@ func samplingRatio(samplingPercent int32) string {
 	return strconv.FormatFloat(float64(samplingPercent)/tracePercentBase, 'f', -1, 64)
 }
 
-func resourceAttributeVars(app *locov1alpha1.Application) []corev1.EnvVar {
+func resourceAttributeVars(app *locov1alpha1.Placement) []corev1.EnvVar {
 	attributes := []struct{ key, value string }{
 		{key: attributeEnvironmentName, value: app.Spec.EnvironmentName},
 		{key: attributeDeploymentID, value: app.Spec.DeploymentID},

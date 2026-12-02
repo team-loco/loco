@@ -18,16 +18,16 @@ const (
 
 var _ = Describe("Private service discovery", func() {
 	It("exposes a logical TCP endpoint alongside the UUID HTTP routing endpoint", func() {
-		app := isolationTestApplication("discovery", testPrivateHTTPName)
+		app := isolationTestPlacement("discovery", testPrivateHTTPName)
 		Expect(json.Unmarshal([]byte(`{"slug":"cart"}`), &app.Spec)).To(Succeed())
 		app.Spec.ServiceSpec.Deployment.Port = new(int32(7070))
+		Expect(ensureTestNamespace(ctx, k8sClient, app)).To(Succeed())
 		Expect(k8sClient.Create(ctx, app)).To(Succeed())
 		Expect(ensureTestNamespace(ctx, k8sClient, app)).To(Succeed())
-		reconciler := &ApplicationReconciler{
-			Client:                   k8sClient,
-			APIReader:                k8sClient,
-			Gateway:                  testGateway,
-			WorkspaceNamespacePrefix: testWorkspaceNamespacePrefix,
+		reconciler := &PlacementReconciler{
+			Client:    k8sClient,
+			APIReader: k8sClient,
+			Gateway:   testGateway,
 		}
 		Expect(reconciler.ensureService(ctx, app)).To(Succeed())
 		Expect(reconciler.ensurePrivateService(ctx, app)).To(Succeed())
@@ -63,15 +63,15 @@ var _ = Describe("Private service discovery", func() {
 		Expect(legacy.Spec.Ports[0].TargetPort).To(Equal(intstr.FromString("http")))
 	})
 	It("removes both Services when the service drops its port", func() {
-		app := isolationTestApplication("discovery-worker", "worker")
+		app := isolationTestPlacement("discovery-worker", "worker")
 		app.Spec.Slug = "worker"
+		Expect(ensureTestNamespace(ctx, k8sClient, app)).To(Succeed())
 		Expect(k8sClient.Create(ctx, app)).To(Succeed())
 		Expect(ensureTestNamespace(ctx, k8sClient, app)).To(Succeed())
-		r := &ApplicationReconciler{
-			Client:                   k8sClient,
-			APIReader:                k8sClient,
-			Gateway:                  testGateway,
-			WorkspaceNamespacePrefix: testWorkspaceNamespacePrefix,
+		r := &PlacementReconciler{
+			Client:    k8sClient,
+			APIReader: k8sClient,
+			Gateway:   testGateway,
 		}
 		Expect(r.ensureService(ctx, app)).To(Succeed())
 		Expect(r.ensurePrivateService(ctx, app)).To(Succeed())
@@ -86,16 +86,16 @@ var _ = Describe("Private service discovery", func() {
 		}
 	})
 	It("keeps the ClusterIP on port changes and removes only the renamed alias", func() {
-		app := isolationTestApplication("discovery-rename", "rename")
+		app := isolationTestPlacement("discovery-rename", "rename")
 		app.Spec.Slug = testPrivateTCPName
 		app.Spec.ServiceSpec.Deployment.Port = new(int32(50051))
+		Expect(ensureTestNamespace(ctx, k8sClient, app)).To(Succeed())
 		Expect(k8sClient.Create(ctx, app)).To(Succeed())
 		Expect(ensureTestNamespace(ctx, k8sClient, app)).To(Succeed())
-		r := &ApplicationReconciler{
-			Client:                   k8sClient,
-			APIReader:                k8sClient,
-			Gateway:                  testGateway,
-			WorkspaceNamespacePrefix: testWorkspaceNamespacePrefix,
+		r := &PlacementReconciler{
+			Client:    k8sClient,
+			APIReader: k8sClient,
+			Gateway:   testGateway,
 		}
 		Expect(r.ensurePrivateService(ctx, app)).To(Succeed())
 		key := client.ObjectKey{Namespace: testEnvironmentNamespace(app), Name: testPrivateTCPName}
@@ -123,18 +123,19 @@ var _ = Describe("Private service discovery", func() {
 	})
 
 	It("waits for the previous owner to release a reused name and protects the replacement", func() {
-		old := isolationTestApplication("discovery-replacement", "old-owner")
+		old := isolationTestPlacement("discovery-replacement", "old-owner")
 		old.Spec.Slug = testPrivateHTTPName
-		replacement := isolationTestApplication("discovery-replacement", "new-owner")
+		replacement := isolationTestPlacement("discovery-replacement", "new-owner")
 		replacement.Spec.Slug = testPrivateHTTPName
+		Expect(ensureTestNamespace(ctx, k8sClient, old)).To(Succeed())
 		Expect(k8sClient.Create(ctx, old)).To(Succeed())
+		Expect(ensureTestNamespace(ctx, k8sClient, replacement)).To(Succeed())
 		Expect(k8sClient.Create(ctx, replacement)).To(Succeed())
 		Expect(ensureTestNamespace(ctx, k8sClient, old)).To(Succeed())
-		r := &ApplicationReconciler{
-			Client:                   k8sClient,
-			APIReader:                k8sClient,
-			Gateway:                  testGateway,
-			WorkspaceNamespacePrefix: testWorkspaceNamespacePrefix,
+		r := &PlacementReconciler{
+			Client:    k8sClient,
+			APIReader: k8sClient,
+			Gateway:   testGateway,
 		}
 		Expect(r.ensurePrivateService(ctx, old)).To(Succeed())
 		Expect(r.ensurePrivateService(ctx, replacement)).
@@ -152,8 +153,9 @@ var _ = Describe("Private service discovery", func() {
 	})
 
 	It("refuses to adopt an unmanaged name collision", func() {
-		app := isolationTestApplication("discovery-collision", "collision")
+		app := isolationTestPlacement("discovery-collision", "collision")
 		app.Spec.Slug = testPrivateHTTPName
+		Expect(ensureTestNamespace(ctx, k8sClient, app)).To(Succeed())
 		Expect(k8sClient.Create(ctx, app)).To(Succeed())
 		Expect(ensureTestNamespace(ctx, k8sClient, app)).To(Succeed())
 		existing := &corev1.Service{
@@ -165,11 +167,10 @@ var _ = Describe("Private service discovery", func() {
 		}
 		Expect(k8sClient.Create(ctx, existing)).To(Succeed())
 		version := existing.ResourceVersion
-		r := &ApplicationReconciler{
-			Client:                   k8sClient,
-			APIReader:                k8sClient,
-			Gateway:                  testGateway,
-			WorkspaceNamespacePrefix: testWorkspaceNamespacePrefix,
+		r := &PlacementReconciler{
+			Client:    k8sClient,
+			APIReader: k8sClient,
+			Gateway:   testGateway,
 		}
 		Expect(r.ensurePrivateService(ctx, app)).To(MatchError(ContainSubstring(errPrivateServiceCollision.Error())))
 		Expect(r.prunePrivateServices(ctx, app, "")).To(Succeed())
@@ -179,15 +180,15 @@ var _ = Describe("Private service discovery", func() {
 	})
 
 	It("scopes identical logical names to separate workspaces", func() {
-		r := &ApplicationReconciler{
-			Client:                   k8sClient,
-			APIReader:                k8sClient,
-			Gateway:                  testGateway,
-			WorkspaceNamespacePrefix: testWorkspaceNamespacePrefix,
+		r := &PlacementReconciler{
+			Client:    k8sClient,
+			APIReader: k8sClient,
+			Gateway:   testGateway,
 		}
 		for _, workspace := range []string{"discovery-first", "discovery-second"} {
-			app := isolationTestApplication(workspace, workspace)
+			app := isolationTestPlacement(workspace, workspace)
 			app.Spec.Slug = testPrivateTCPName
+			Expect(ensureTestNamespace(ctx, k8sClient, app)).To(Succeed())
 			Expect(k8sClient.Create(ctx, app)).To(Succeed())
 			Expect(ensureTestNamespace(ctx, k8sClient, app)).To(Succeed())
 			Expect(r.ensurePrivateService(ctx, app)).To(Succeed())
@@ -201,15 +202,14 @@ var _ = Describe("Private service discovery", func() {
 	It("fails reconciliation for a stored name that is not a valid logical name", func() {
 		invalid := []string{"", "Legacy_API", "123cart", "localhost", "resource-01234567-89ab-cdef-0123-456789abcdef"}
 		for _, name := range invalid {
-			app := isolationTestApplication("discovery-invalid", "invalid")
+			app := isolationTestPlacement("discovery-invalid", "invalid")
 			app.Spec.Slug = name
 			app.UID = "invalid-uid"
 			Expect(ensureTestNamespace(ctx, k8sClient, app)).To(Succeed())
-			r := &ApplicationReconciler{
-				Client:                   k8sClient,
-				APIReader:                k8sClient,
-				Gateway:                  testGateway,
-				WorkspaceNamespacePrefix: testWorkspaceNamespacePrefix,
+			r := &PlacementReconciler{
+				Client:    k8sClient,
+				APIReader: k8sClient,
+				Gateway:   testGateway,
 			}
 			Expect(
 				r.ensurePrivateService(ctx, app),
@@ -218,16 +218,15 @@ var _ = Describe("Private service discovery", func() {
 	})
 
 	It("exposes port 80 once when the target is already port 80", func() {
-		app := isolationTestApplication("discovery-default-port", "default-port")
+		app := isolationTestPlacement("discovery-default-port", "default-port")
 		app.Spec.Slug = testPrivateHTTPName
 		app.Spec.ServiceSpec.Deployment.Port = new(servicePort)
 		app.UID = "default-port-owner"
 		Expect(ensureTestNamespace(ctx, k8sClient, app)).To(Succeed())
-		r := &ApplicationReconciler{
-			Client:                   k8sClient,
-			APIReader:                k8sClient,
-			Gateway:                  testGateway,
-			WorkspaceNamespacePrefix: testWorkspaceNamespacePrefix,
+		r := &PlacementReconciler{
+			Client:    k8sClient,
+			APIReader: k8sClient,
+			Gateway:   testGateway,
 		}
 		Expect(r.ensurePrivateService(ctx, app)).To(Succeed())
 		svc := &corev1.Service{}

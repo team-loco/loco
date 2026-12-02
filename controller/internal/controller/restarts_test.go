@@ -191,7 +191,7 @@ func TestRestartAfterText(t *testing.T) {
 }
 
 func TestHealthWaitsForQuietReplicas(t *testing.T) {
-	r := &ApplicationReconciler{HealthyAfter: testHealthyAfter}
+	r := &PlacementReconciler{HealthyAfter: testHealthyAfter}
 	now := replicaTestNow
 	restartedAt := metav1.NewTime(now.Add(-2 * time.Minute))
 	restarted := observedReplica{status: loco.ReplicaStatus{LastRestart: &loco.ReplicaRestart{At: restartedAt}}}
@@ -224,7 +224,7 @@ func TestHealthWaitsForQuietReplicas(t *testing.T) {
 }
 
 func TestRevisionIsProvenOnceEveryReplicaServedForTheHealthWindow(t *testing.T) {
-	r := &ApplicationReconciler{HealthyAfter: testHealthyAfter}
+	r := &PlacementReconciler{HealthyAfter: testHealthyAfter}
 	now := replicaTestNow
 	serving := func(since time.Duration) observedReplica {
 		at := metav1.NewTime(now.Add(-since))
@@ -285,9 +285,8 @@ func TestObserveReplicasStopsTheRevisionPastTheBudget(t *testing.T) {
 	pod.Labels = map[string]string{labelApp: testAppName(app)}
 	set := ownedAtRevision(app, pod, "2")
 	client := fake.NewClientBuilder().WithScheme(workspaceTestScheme(t)).WithObjects(pod, set).Build()
-	r := &ApplicationReconciler{
-		Client: client, APIReader: client, WorkspaceNamespacePrefix: testWorkspaceNamespacePrefix,
-		HealthyAfter: testHealthyAfter,
+	r := &PlacementReconciler{
+		Client: client, APIReader: client, HealthyAfter: testHealthyAfter,
 	}
 	dep := appsv1ac.Deployment(testAppName(app), pod.Namespace).WithGeneration(1).
 		WithSpec(appsv1ac.DeploymentSpec().WithReplicas(1)).
@@ -349,16 +348,16 @@ func TestLivenessKillEventMakesTheRestartAHealthCheck(t *testing.T) {
 	pod := restartedPod(1, corev1.ContainerStateTerminated{ExitCode: 137, FinishedAt: metav1.NewTime(now)})
 	pod.UID, pod.Name, pod.Namespace = "liveness-uid", "liveness-replica", testEnvironmentNamespace(app)
 	pod.Labels = map[string]string{labelApp: testAppName(app)}
-	pod.Annotations = ownerAnnotations(app)
+	pod.OwnerReferences = testOwnerReferences(app)
 	kube := fake.NewClientBuilder().WithScheme(workspaceTestScheme(t)).WithObjects(
 		pod, ownedAtRevision(app, pod, "1"),
 		&corev1.Namespace{Name: pod.Namespace, Labels: environmentNamespaceLabels(app)},
 	).Build()
-	r := &ApplicationReconciler{
-		Client:                   kube,
-		APIReader:                kube,
-		WorkspaceNamespacePrefix: testWorkspaceNamespacePrefix,
-		HealthyAfter:             testHealthyAfter,
+	r := &PlacementReconciler{
+		Client:    kube,
+		APIReader: kube,
+
+		HealthyAfter: testHealthyAfter,
 	}
 	dep := appsv1ac.Deployment(testAppName(app), pod.Namespace).WithSpec(appsv1ac.DeploymentSpec().WithReplicas(1))
 	if _, err := r.observeReplicas(context.Background(), app, dep, now); err != nil {

@@ -7,9 +7,9 @@ import (
 )
 
 func TestGatewayIngressFollowsEachPodPort(t *testing.T) {
-	r := &ApplicationReconciler{Gateway: testGateway, LocoNamespace: testLocoNamespace}
+	r := &PlacementReconciler{Gateway: testGateway, LocoNamespace: testLocoNamespace}
 	for _, port := range []int32{8080, 9090} {
-		app := testApplication()
+		app := testPlacement()
 		app.Spec.ServiceSpec.Deployment.Port = new(port)
 		deployment := desiredDeployment(
 			app, testEnvironmentNamespace(app), envSecretMount{}, testTelemetry(), testMinReadySeconds,

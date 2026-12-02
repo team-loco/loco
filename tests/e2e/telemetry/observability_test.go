@@ -606,7 +606,7 @@ type observed struct {
 	file           locofile.File
 	host           string
 	resourceID     string
-	tenant         v1alpha1.ApplicationSpec
+	tenant         v1alpha1.PlacementSpec
 	own, other     *rpc.Clients
 	traceID        string
 	clientSpan     string

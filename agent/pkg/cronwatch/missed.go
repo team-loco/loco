@@ -33,7 +33,7 @@ func MissedReport(placementID string, status *locoControllerV1.CronStatus) *agen
 	return report
 }
 
-// AcknowledgeMissed queues saved missed ticks for acknowledgement on the Application.
+// AcknowledgeMissed queues saved missed ticks for acknowledgement on the Placement.
 func (w *Watcher) AcknowledgeMissed(ack *agentv1.JobMissedAck) {
 	w.mu.Lock()
 	for _, tick := range ack.GetTicks() {
@@ -65,11 +65,27 @@ func (w *Watcher) clearMissed(ctx context.Context) {
 }
 
 func (w *Watcher) acknowledgeSaved(ctx context.Context, placementID string, through time.Time) error {
-	key := client.ObjectKey{Namespace: w.namespace, Name: locoControllerV1.ApplicationName(placementID)}
+	var placements locoControllerV1.PlacementList
+	if err := w.client.List(ctx, &placements); err != nil {
+		return fmt.Errorf("list placements for missed ticks: %w", err)
+	}
+	var key client.ObjectKey
+	for i := range placements.Items {
+		if placements.Items[i].Spec.PlacementID == placementID {
+			key = client.ObjectKeyFromObject(&placements.Items[i])
+			break
+		}
+	}
+	if key.Name == "" {
+		return nil
+	}
 	return retry.RetryOnConflict(retry.DefaultRetry, func() error {
-		app := &locoControllerV1.Application{}
+		app := &locoControllerV1.Placement{}
 		if err := w.client.Get(ctx, key, app); err != nil {
 			return client.IgnoreNotFound(err)
+		}
+		if app.Spec.PlacementID != placementID {
+			return nil
 		}
 		if raw := app.Annotations[locoControllerV1.AnnotationCronMissedSavedThrough]; raw != "" {
 			previous, err := time.Parse(time.RFC3339, raw)

@@ -20,20 +20,20 @@ const (
 	droppedWorkspace = "dropped-id"
 )
 
-func TestKeepWorkspacesDeletesOrphanApplicationsAndDroppedNamespaces(t *testing.T) {
+func TestKeepWorkspacesDeletesOrphanPlacementsAndDroppedNamespaces(t *testing.T) {
 	ctx := t.Context()
 	kept := workspaceNamespace(keptEnvironment, keptWorkspace)
 	dropped := workspaceNamespace("dropped", droppedWorkspace)
 	droppedSibling := workspaceNamespace("dropped-second-environment", droppedWorkspace)
 	unmanaged := workspaceNamespace("unmanaged", droppedWorkspace)
 	delete(unmanaged.Labels, locolabels.LabelManagedBy)
-	// The spec, not the label, names the workspace an Application belongs to.
+	// The spec, not the label, names the workspace an Placement belongs to.
 	droppedApp := workspaceApplication("dropped", keptWorkspace, droppedWorkspace, true)
 	keptApp := workspaceApplication(keptEnvironment, droppedWorkspace, keptWorkspace, true)
 	orphan := workspaceApplication("orphan", "orphan-id", "orphan-id", true)
 	a := newTestApplier(t, kept, dropped, droppedSibling, unmanaged, droppedApp, keptApp, orphan)
 
-	// The first call deletes the Applications, the second the namespaces they no longer hold.
+	// The first call deletes the Placements, the second the namespaces they no longer hold.
 	for range 2 {
 		if err := a.KeepWorkspaces(ctx, []*agentv1.KeepWorkspaces_Environment{{
 			WorkspaceId: keptWorkspace, EnvironmentId: keptEnvironment,
@@ -41,13 +41,13 @@ func TestKeepWorkspacesDeletesOrphanApplicationsAndDroppedNamespaces(t *testing.
 			t.Fatal(err)
 		}
 	}
-	for _, app := range []*locov1alpha1.Application{droppedApp, orphan} {
+	for _, app := range []*locov1alpha1.Placement{droppedApp, orphan} {
 		if exists(t, a, app) {
-			t.Errorf("Application %s of a dropped workspace remains", app.Name)
+			t.Errorf("Placement %s of a dropped workspace remains", app.Name)
 		}
 	}
 	if !exists(t, a, keptApp) {
-		t.Error("the kept workspace's Application was deleted")
+		t.Error("the kept workspace's Placement was deleted")
 	}
 	for _, ns := range []*corev1.Namespace{dropped, droppedSibling} {
 		if exists(t, a, ns) {
@@ -61,7 +61,7 @@ func TestKeepWorkspacesDeletesOrphanApplicationsAndDroppedNamespaces(t *testing.
 	}
 }
 
-func TestKeepWorkspacesDeletesANamespaceOnlyAfterItsOrphanApplications(t *testing.T) {
+func TestKeepWorkspacesDeletesANamespaceOnlyAfterItsOrphanPlacements(t *testing.T) {
 	ctx := t.Context()
 	namespace := workspaceNamespace("dropped", droppedWorkspace)
 	placed := workspaceApplication("dropped", droppedWorkspace, droppedWorkspace, true)
@@ -73,14 +73,14 @@ func TestKeepWorkspacesDeletesANamespaceOnlyAfterItsOrphanApplications(t *testin
 		t.Fatal(err)
 	}
 	if !exists(t, a, namespace) {
-		t.Fatal("namespace deleted while a terminating Application of its workspace remains")
+		t.Fatal("namespace deleted while a terminating Placement of its workspace remains")
 	}
 
 	if err := a.client.Get(ctx, client.ObjectKeyFromObject(placed), placed); err != nil {
 		t.Fatal(err)
 	}
 	if placed.DeletionTimestamp.IsZero() {
-		t.Fatal("the placed Application of a dropped workspace is not deleting")
+		t.Fatal("the placed Placement of a dropped workspace is not deleting")
 	}
 	placed.Finalizers = nil
 	if err := a.client.Update(ctx, placed); err != nil {
@@ -93,10 +93,10 @@ func TestKeepWorkspacesDeletesANamespaceOnlyAfterItsOrphanApplications(t *testin
 		t.Fatal(err)
 	}
 	if !exists(t, a, unplaced) {
-		t.Fatal("an Application without placement annotations was deleted")
+		t.Fatal("an Placement without placement annotations was deleted")
 	}
 	if !exists(t, a, namespace) {
-		t.Fatal("namespace deleted while an unplaced Application of its workspace remains")
+		t.Fatal("namespace deleted while an unplaced Placement of its workspace remains")
 	}
 
 	if err := a.client.Delete(ctx, unplaced); err != nil {
@@ -106,7 +106,7 @@ func TestKeepWorkspacesDeletesANamespaceOnlyAfterItsOrphanApplications(t *testin
 		t.Fatal(err)
 	}
 	if exists(t, a, namespace) {
-		t.Fatal("namespace remains after its workspace's Applications are gone")
+		t.Fatal("namespace remains after its workspace's Placements are gone")
 	}
 }
 
@@ -118,13 +118,14 @@ func workspaceNamespace(name, workspaceID string) *corev1.Namespace {
 	}}
 }
 
-func workspaceApplication(name, label, workspaceID string, placed bool) *locov1alpha1.Application {
-	app := &locov1alpha1.Application{Name: name, Namespace: testNamespace,
+func workspaceApplication(name, label, workspaceID string, placed bool) *locov1alpha1.Placement {
+	app := &locov1alpha1.Placement{Name: name, Namespace: testNamespace,
 		Labels: map[string]string{locolabels.LabelWorkspaceID: label},
-		Spec:   locov1alpha1.ApplicationSpec{WorkspaceID: workspaceID, EnvironmentID: name},
+		Spec:   locov1alpha1.PlacementSpec{WorkspaceID: workspaceID, EnvironmentID: name},
 	}
 	if placed {
-		app.Annotations = map[string]string{locov1alpha1.KeyPlacementID: name, locov1alpha1.KeyPlacementRevision: "1"}
+		app.Spec.PlacementID = name
+		app.Annotations = map[string]string{locov1alpha1.KeyPlacementRevision: "1"}
 	}
 	return app
 }
@@ -159,14 +160,14 @@ func TestKeepWorkspacesPrunesOneEnvironmentAfterItsOrphanFinalizers(t *testing.T
 			t.Fatal(err)
 		}
 		if !exists(t, a, dropped) {
-			t.Fatal("environment namespace deleted before its Application finalizer completed")
+			t.Fatal("environment namespace deleted before its Placement finalizer completed")
 		}
 	}
 	if err := a.client.Get(ctx, client.ObjectKeyFromObject(placed), placed); err != nil {
 		t.Fatal(err)
 	}
 	if placed.DeletionTimestamp.IsZero() {
-		t.Fatal("Application of the dropped environment is not deleting")
+		t.Fatal("Placement of the dropped environment is not deleting")
 	}
 	placed.Finalizers = nil
 	if err := a.client.Update(ctx, placed); err != nil {
@@ -176,12 +177,12 @@ func TestKeepWorkspacesPrunesOneEnvironmentAfterItsOrphanFinalizers(t *testing.T
 		t.Fatal(err)
 	}
 	if exists(t, a, dropped) {
-		t.Fatal("environment namespace remains after its Application is gone")
+		t.Fatal("environment namespace remains after its Placement is gone")
 	}
 	if !exists(t, a, kept) || !exists(t, a, keptApp) {
 		t.Fatal("the sibling environment was deleted")
 	}
-	t.Log("dropped environment waits for its Application finalizer, then is pruned; sibling environment remains")
+	t.Log("dropped environment waits for its Placement finalizer, then is pruned; sibling environment remains")
 }
 
 func TestKeepWorkspacesUsesNamespaceDeletePreconditions(t *testing.T) {
@@ -225,7 +226,8 @@ func TestKeepWorkspacesWaitsForPlacementDeletion(t *testing.T) {
 	ctx := t.Context()
 	namespace := workspaceNamespace("dropped", droppedWorkspace)
 	app := workspaceApplication("dropped", droppedWorkspace, droppedWorkspace, true)
-	app.Name = locov1alpha1.ApplicationName("dropped")
+	app.Namespace = testNamespacePrefix + "dropped"
+	app.Name = locov1alpha1.PlacementName("dropped")
 	app.Finalizers = []string{locov1alpha1.FinalizerAppResourcesCleanup}
 	a := newTestApplier(t, namespace, app)
 	if err := a.KeepWorkspaces(ctx, nil, nil); err != nil {
@@ -240,7 +242,12 @@ func TestKeepWorkspacesWaitsForPlacementDeletion(t *testing.T) {
 	if !exists(t, a, namespace) {
 		t.Fatal("namespace deleted while its placement remains")
 	}
-	deletion := Placement{ID: "dropped", ResourceID: "resource", Revision: 2}
+	deletion := Placement{
+		ID:            app.Spec.PlacementID,
+		ResourceID:    "dropped",
+		EnvironmentID: app.Spec.EnvironmentID,
+		Revision:      2,
+	}
 	if err := a.DeletePlacement(ctx, deletion); !apierrors.IsConflict(err) {
 		t.Fatalf("placement deletion = %v, want cleanup pending", err)
 	}
@@ -267,7 +274,7 @@ func TestKeepWorkspacesWaitsForPlacementDeletion(t *testing.T) {
 		t.Fatal("namespace remains after placement cleanup")
 	}
 	t.Log(
-		"prune preserves known Application; placement deletion waits for finalizer; namespace is removed after cleanup",
+		"prune preserves known Placement; placement deletion waits for finalizer; namespace is removed after cleanup",
 	)
 }
 
@@ -282,6 +289,6 @@ func TestKeepWorkspacesDeletesAnOrphanInAKeptEnvironment(t *testing.T) {
 		t.Fatal(err)
 	}
 	if exists(t, a, app) || !exists(t, a, namespace) {
-		t.Fatal("orphan cleanup must remove its Application and preserve the kept namespace")
+		t.Fatal("orphan cleanup must remove its Placement and preserve the kept namespace")
 	}
 }

@@ -53,7 +53,7 @@ func BenchmarkListRolloutPods(b *testing.B) {
 			kube := &rolloutEventBenchmarkClient{namespace: corev1.Namespace{
 				Name: testEnvironmentNamespace(app), Labels: environmentNamespaceLabels(app),
 			}}
-			r := &ApplicationReconciler{Client: kube, WorkspaceNamespacePrefix: testWorkspaceNamespacePrefix}
+			r := &PlacementReconciler{Client: kube}
 			for i := range applications {
 				owner := workspaceApp(fmt.Sprintf("application-%d", i), "resource")
 				if i == 0 {
@@ -61,7 +61,7 @@ func BenchmarkListRolloutPods(b *testing.B) {
 				}
 				kube.current = corev1.Pod{
 					UID: types.UID(fmt.Sprintf("pod-%d", i)), Name: "benchmark-pod", Namespace: kube.namespace.Name,
-					Annotations: ownerAnnotations(owner)}
+					OwnerReferences: testOwnerReferences(owner)}
 				if i == 0 {
 					kube.listed = kube.current
 				}
@@ -94,7 +94,7 @@ func BenchmarkListRolloutPods(b *testing.B) {
 func BenchmarkDeletedReplicas(b *testing.B) {
 	for _, applications := range []int{1, 1000, 100000} {
 		b.Run(fmt.Sprintf("applications=%d", applications), func(b *testing.B) {
-			r := &ApplicationReconciler{}
+			r := &PlacementReconciler{}
 			now := time.Now()
 			key := types.NamespacedName{Namespace: "control", Name: "target"}
 			for i := range applications {

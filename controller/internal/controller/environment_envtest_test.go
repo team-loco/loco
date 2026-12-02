@@ -41,17 +41,17 @@ var _ = Describe("Environment infrastructure", func() {
 		observedConfig.Wrap(func(base http.RoundTripper) http.RoundTripper { transport.base = base; return transport })
 		observed, err := client.New(observedConfig, client.Options{Scheme: k8sClient.Scheme()})
 		Expect(err).NotTo(HaveOccurred())
-		r := &ApplicationReconciler{
-			Client:                   observed,
-			APIReader:                observed,
-			Scheme:                   observed.Scheme(),
-			LocoNamespace:            testNamespace,
-			Gateway:                  testGateway,
-			WorkspaceNamespacePrefix: testWorkspaceNamespacePrefix,
-			Telemetry:                testTelemetry(),
+		r := &PlacementReconciler{
+			Client:        observed,
+			APIReader:     observed,
+			Scheme:        observed.Scheme(),
+			LocoNamespace: testNamespace,
+			Gateway:       testGateway,
+
+			Telemetry: testTelemetry(),
 		}
-		first := isolationTestApplication("ws-env-writes", "env-first")
-		second := isolationTestApplication("ws-env-writes", "env-second")
+		first := isolationTestPlacement("ws-env-writes", "env-first")
+		second := isolationTestPlacement("ws-env-writes", "env-second")
 		transport.beforeDeployment = func() error {
 			namespace := testEnvironmentNamespace(first)
 			for _, name := range []string{
@@ -73,14 +73,15 @@ var _ = Describe("Environment infrastructure", func() {
 			}
 			return nil
 		}
-		for _, app := range []*loco.Application{first, second} {
+		for _, app := range []*loco.Placement{first, second} {
+			Expect(ensureTestNamespace(ctx, k8sClient, app)).To(Succeed())
 			Expect(k8sClient.Create(ctx, app)).To(Succeed())
 			_, err := r.Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKeyFromObject(app)})
 			Expect(err).NotTo(HaveOccurred())
 		}
 		transport.reset()
 		for range 3 {
-			for _, app := range []*loco.Application{first, second} {
+			for _, app := range []*loco.Placement{first, second} {
 				_, err := r.Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKeyFromObject(app)})
 				Expect(err).NotTo(HaveOccurred())
 			}
@@ -98,7 +99,7 @@ var _ = Describe("Environment infrastructure", func() {
 		Expect(policy.Spec.PolicyTypes).To(ConsistOf(networkingv1.PolicyTypeIngress, networkingv1.PolicyTypeEgress))
 		Expect(policy.Spec.Ingress).To(BeEmpty())
 		Expect(policy.Spec.Egress).To(BeEmpty())
-		for _, app := range []*loco.Application{first, second} {
+		for _, app := range []*loco.Placement{first, second} {
 			Expect(k8sClient.Delete(ctx, app)).To(Succeed())
 			_, err := r.Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKeyFromObject(app)})
 			Expect(err).NotTo(HaveOccurred())
@@ -111,12 +112,12 @@ var _ = Describe("Environment infrastructure", func() {
 		provider := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(recorder))
 		otel.SetTracerProvider(provider)
 		DeferCleanup(func() { otel.SetTracerProvider(previous); Expect(provider.Shutdown(ctx)).To(Succeed()) })
-		app := isolationTestApplication("ws-env-watch", "env-watch")
+		app := isolationTestPlacement("ws-env-watch", "env-watch")
 		cacheOptions := CacheOptions(testNamespace, "", false)
 		cacheOptions.DefaultNamespaces = map[string]cache.Config{
 			testNamespace: {}, testEnvironmentNamespace(app): {},
 		}
-		cacheOptions.ByObject[&loco.Application{}] = cache.ByObject{
+		cacheOptions.ByObject[&loco.Placement{}] = cache.ByObject{
 			Field: fields.OneTermEqualSelector("metadata.name", app.Name),
 		}
 		mgr, err := ctrl.NewManager(
@@ -132,25 +133,26 @@ var _ = Describe("Environment infrastructure", func() {
 			},
 		)
 		Expect(err).NotTo(HaveOccurred())
-		r := &ApplicationReconciler{
-			Client:                   mgr.GetClient(),
-			APIReader:                mgr.GetAPIReader(),
-			Scheme:                   mgr.GetScheme(),
-			LocoNamespace:            testNamespace,
-			Gateway:                  testGateway,
-			WorkspaceNamespacePrefix: testWorkspaceNamespacePrefix,
-			Telemetry:                testTelemetry(),
+		r := &PlacementReconciler{
+			Client:        mgr.GetClient(),
+			APIReader:     mgr.GetAPIReader(),
+			Scheme:        mgr.GetScheme(),
+			LocoNamespace: testNamespace,
+			Gateway:       testGateway,
+
+			Telemetry: testTelemetry(),
 		}
-		seed := &ApplicationReconciler{
-			Client:                   k8sClient,
-			APIReader:                k8sClient,
-			Scheme:                   k8sClient.Scheme(),
-			LocoNamespace:            testNamespace,
-			Gateway:                  testGateway,
-			WorkspaceNamespacePrefix: testWorkspaceNamespacePrefix,
-			Telemetry:                testTelemetry(),
+		seed := &PlacementReconciler{
+			Client:        k8sClient,
+			APIReader:     k8sClient,
+			Scheme:        k8sClient.Scheme(),
+			LocoNamespace: testNamespace,
+			Gateway:       testGateway,
+
+			Telemetry: testTelemetry(),
 		}
 		app.Annotations = map[string]string{loco.KeyPlacementRevision: "1"}
+		Expect(ensureTestNamespace(ctx, k8sClient, app)).To(Succeed())
 		Expect(k8sClient.Create(ctx, app)).To(Succeed())
 		key := client.ObjectKeyFromObject(app)
 		_, err = seed.Reconcile(ctx, ctrl.Request{NamespacedName: key})
@@ -235,16 +237,17 @@ var _ = Describe("Environment infrastructure", func() {
 		observedConfig.Wrap(func(base http.RoundTripper) http.RoundTripper { transport.base = base; return transport })
 		observed, err := client.NewWithWatch(observedConfig, client.Options{Scheme: k8sClient.Scheme()})
 		Expect(err).NotTo(HaveOccurred())
-		r := &ApplicationReconciler{
-			Client:                   observed,
-			APIReader:                k8sClient,
-			Scheme:                   k8sClient.Scheme(),
-			LocoNamespace:            testNamespace,
-			Gateway:                  testGateway,
-			WorkspaceNamespacePrefix: testWorkspaceNamespacePrefix,
-			Telemetry:                testTelemetry(),
+		r := &PlacementReconciler{
+			Client:        observed,
+			APIReader:     k8sClient,
+			Scheme:        k8sClient.Scheme(),
+			LocoNamespace: testNamespace,
+			Gateway:       testGateway,
+
+			Telemetry: testTelemetry(),
 		}
-		first := isolationTestApplication("ws-stale-environment", "stale-env-first")
+		first := isolationTestPlacement("ws-stale-environment", "stale-env-first")
+		Expect(ensureTestNamespace(ctx, k8sClient, first)).To(Succeed())
 		Expect(k8sClient.Create(ctx, first)).To(Succeed())
 		_, err = r.Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKeyFromObject(first)})
 		Expect(err).NotTo(HaveOccurred())
@@ -297,7 +300,8 @@ var _ = Describe("Environment infrastructure", func() {
 			}
 			return nil
 		}
-		sibling := isolationTestApplication(first.Spec.WorkspaceID, "stale-env-second")
+		sibling := isolationTestPlacement(first.Spec.WorkspaceID, "stale-env-second")
+		Expect(ensureTestNamespace(ctx, k8sClient, sibling)).To(Succeed())
 		Expect(k8sClient.Create(ctx, sibling)).To(Succeed())
 		_, err = r.Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKeyFromObject(sibling)})
 		Expect(err).NotTo(HaveOccurred())
@@ -309,14 +313,14 @@ var _ = Describe("Environment infrastructure", func() {
 			GinkgoWriter,
 			"synthetic stale informer: live policy and namespace repaired before the sibling Deployment write",
 		)
-		for _, app := range []*loco.Application{first, sibling} {
+		for _, app := range []*loco.Placement{first, sibling} {
 			Expect(k8sClient.Delete(ctx, app)).To(Succeed())
 			_, err = r.Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKeyFromObject(app)})
 			Expect(err).NotTo(HaveOccurred())
 		}
 	})
 
-	It("does not recreate an environment from a removed or replaced cached Application", func() {
+	It("does not recreate an environment from a removed or replaced cached Placement", func() {
 		observed, err := client.NewWithWatch(cfg, client.Options{Scheme: k8sClient.Scheme()})
 		Expect(err).NotTo(HaveOccurred())
 		for _, removed := range []bool{true, false} {
@@ -324,48 +328,58 @@ var _ = Describe("Environment infrastructure", func() {
 			if removed {
 				name = "removed-environment"
 			}
-			app := isolationTestApplication("ws-"+name, name)
+			app := isolationTestPlacement("ws-"+name, name)
+			Expect(ensureTestNamespace(ctx, k8sClient, app)).To(Succeed())
 			Expect(k8sClient.Create(ctx, app)).To(Succeed())
 			snapshot := app.DeepCopy()
 			namespace := testEnvironmentNamespace(app)
 			Expect(k8sClient.Delete(ctx, app)).To(Succeed())
 			if !removed {
-				app = isolationTestApplication("ws-replacement", name)
+				app = isolationTestPlacement("ws-replacement", name)
+				Expect(ensureTestNamespace(ctx, k8sClient, app)).To(Succeed())
 				Expect(k8sClient.Create(ctx, app)).To(Succeed())
 			}
 			cached := interceptor.NewClient(observed, interceptor.Funcs{List: func(
 				ctx context.Context, underlying client.WithWatch, list client.ObjectList, opts ...client.ListOption,
 			) error {
-				if apps, ok := list.(*loco.ApplicationList); ok {
-					apps.Items = []loco.Application{*snapshot.DeepCopy()}
+				if apps, ok := list.(*loco.PlacementList); ok {
+					apps.Items = []loco.Placement{*snapshot.DeepCopy()}
 					return nil
 				}
 				return underlying.List(ctx, list, opts...)
 			}})
-			r := &ApplicationReconciler{
-				Client:                   cached,
-				APIReader:                k8sClient,
-				Scheme:                   k8sClient.Scheme(),
-				LocoNamespace:            testNamespace,
-				Gateway:                  testGateway,
-				WorkspaceNamespacePrefix: testWorkspaceNamespacePrefix,
-				Telemetry:                testTelemetry(),
+			r := &PlacementReconciler{
+				Client:        cached,
+				APIReader:     k8sClient,
+				Scheme:        k8sClient.Scheme(),
+				LocoNamespace: testNamespace,
+				Gateway:       testGateway,
+
+				Telemetry: testTelemetry(),
 			}
 			_, err = r.reconcileEnvironment(ctx, ctrl.Request{Name: namespace})
 			Expect(err).NotTo(HaveOccurred())
-			err = k8sClient.Get(ctx, client.ObjectKey{Name: namespace}, &corev1.Namespace{})
+			err = k8sClient.Get(
+				ctx,
+				client.ObjectKey{Namespace: namespace, Name: isolation.PolicyDefaultDeny},
+				&networkingv1.NetworkPolicy{},
+			)
 			Expect(apierrors.IsNotFound(err)).To(BeTrue(), "stale desired state recreated an abandoned namespace")
 			if !removed {
-				err = k8sClient.Get(ctx, client.ObjectKey{Name: testEnvironmentNamespace(app)}, &corev1.Namespace{})
+				err = k8sClient.Get(
+					ctx,
+					client.ObjectKey{Namespace: testEnvironmentNamespace(app), Name: isolation.PolicyDefaultDeny},
+					&networkingv1.NetworkPolicy{},
+				)
 				Expect(
 					apierrors.IsNotFound(err),
-				).To(BeTrue(), "old environment work created resources for a replacement Application")
+				).To(BeTrue(), "old environment work created resources for a replacement Placement")
 				Expect(k8sClient.Delete(ctx, app)).To(Succeed())
 			}
 		}
 		fmt.Fprintln(
 			GinkgoWriter,
-			"synthetic stale Application list: removed and replaced sources did not recreate an abandoned environment",
+			"synthetic stale Placement list: removed and replaced sources did not recreate an abandoned environment",
 		)
 	})
 
@@ -375,16 +389,17 @@ var _ = Describe("Environment infrastructure", func() {
 		observedConfig.Wrap(func(base http.RoundTripper) http.RoundTripper { transport.base = base; return transport })
 		observed, err := client.New(observedConfig, client.Options{Scheme: k8sClient.Scheme()})
 		Expect(err).NotTo(HaveOccurred())
-		r := &ApplicationReconciler{
-			Client:                   observed,
-			APIReader:                observed,
-			Scheme:                   observed.Scheme(),
-			LocoNamespace:            testNamespace,
-			Gateway:                  testGateway,
-			WorkspaceNamespacePrefix: testWorkspaceNamespacePrefix,
-			Telemetry:                testTelemetry(),
+		r := &PlacementReconciler{
+			Client:        observed,
+			APIReader:     observed,
+			Scheme:        observed.Scheme(),
+			LocoNamespace: testNamespace,
+			Gateway:       testGateway,
+
+			Telemetry: testTelemetry(),
 		}
-		app := isolationTestApplication("ws-policy-failure", "policy-failure")
+		app := isolationTestPlacement("ws-policy-failure", "policy-failure")
+		Expect(ensureTestNamespace(ctx, k8sClient, app)).To(Succeed())
 		Expect(k8sClient.Create(ctx, app)).To(Succeed())
 		_, err = r.Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKeyFromObject(app)})
 		Expect(err).To(MatchError(ContainSubstring("injected policy transport failure")))

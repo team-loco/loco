@@ -39,7 +39,7 @@ const (
 	cronJobRetention = time.Hour
 	// cronMissedLimit bounds held missed ticks to a day at 5 minutes; the CRD and agent.proto match it.
 	cronMissedLimit = 288
-	// cronDeletionRequeue is how often a deleting cron Application checks its Jobs are gone.
+	// cronDeletionRequeue is how often a deleting cron Placement checks its Jobs are gone.
 	cronDeletionRequeue = 5 * time.Second
 	// labelCronJob selects the pods of one cron Job.
 	labelCronJob = "loco.io/cron-job"
@@ -51,10 +51,10 @@ const (
 var errCronJobOwner = errors.New("a Job of the same name belongs to another run")
 
 // reconcileCron starts scheduled and manual runs one at a time, claiming each in guarded status first.
-func (r *ApplicationReconciler) reconcileCron(
+func (r *PlacementReconciler) reconcileCron(
 	ctx context.Context,
-	app *locov1alpha1.Application,
-	original *locov1alpha1.Application,
+	app *locov1alpha1.Placement,
+	original *locov1alpha1.Placement,
 	envSecret envSecretMount,
 ) (ctrl.Result, error) {
 	spec := app.Spec.CronSpec
@@ -69,7 +69,7 @@ func (r *ApplicationReconciler) reconcileCron(
 	pruneSavedMissed(ctx, app)
 	run := cronRun{r: r, app: app, original: original, envSecret: envSecret, schedule: schedule, now: now}
 
-	jobs, err := r.cronJobs(ctx, r.Client, app)
+	jobs, err := cronJobs(ctx, r.Client, app)
 	if err != nil {
 		return ctrl.Result{}, err
 	}
@@ -113,7 +113,7 @@ func (r *ApplicationReconciler) reconcileCron(
 }
 
 // pruneSavedMissed removes acknowledged ticks and ignores malformed acknowledgements.
-func pruneSavedMissed(ctx context.Context, app *locov1alpha1.Application) {
+func pruneSavedMissed(ctx context.Context, app *locov1alpha1.Placement) {
 	raw := app.Annotations[locov1alpha1.AnnotationCronMissedSavedThrough]
 	if raw == "" {
 		return
@@ -129,17 +129,17 @@ func pruneSavedMissed(ctx context.Context, app *locov1alpha1.Application) {
 	})
 }
 
-// cronRun carries one reconcile's view of a cron Application through its claim steps.
+// cronRun carries one reconcile's view of a cron Placement through its claim steps.
 type cronRun struct {
-	r         *ApplicationReconciler
-	app       *locov1alpha1.Application
-	original  *locov1alpha1.Application
+	r         *PlacementReconciler
+	app       *locov1alpha1.Placement
+	original  *locov1alpha1.Placement
 	envSecret envSecretMount
 	schedule  locov1alpha1.CronSchedule
 	now       time.Time
 }
 
-// commit writes status now, guarded by the resourceVersion the Application was read at.
+// commit writes status now, guarded by the resourceVersion the Placement was read at.
 func (c *cronRun) commit(ctx context.Context) error {
 	if err := c.r.patchStatus(ctx, c.app, c.original); err != nil {
 		return err
@@ -356,7 +356,7 @@ func addMissed(
 }
 
 // acceptCron reports the placement revision as installed: the schedule runs on this cluster.
-func acceptCron(app *locov1alpha1.Application) {
+func acceptCron(app *locov1alpha1.Placement) {
 	revision, _ := app.PlacementRevision()
 	app.Status.ReadyReplicas = 0
 	app.Status.Rollout = &locov1alpha1.RolloutStatus{Available: true, Healthy: true, DeployedRevision: revision}
@@ -369,14 +369,14 @@ func laterOf(now time.Time, tick time.Time) time.Time {
 	return now
 }
 
-// cronJobs lists the Jobs this Application created, oldest first.
-func (r *ApplicationReconciler) cronJobs(
+// cronJobs lists the Jobs this Placement created, oldest first.
+func cronJobs(
 	ctx context.Context,
 	reader client.Reader,
-	app *locov1alpha1.Application,
+	app *locov1alpha1.Placement,
 ) ([]batchv1.Job, error) {
 	var list batchv1.JobList
-	namespace := r.environmentNamespace(app)
+	namespace := app.Namespace
 	if err := reader.List(
 		ctx,
 		&list,
@@ -393,13 +393,13 @@ func (r *ApplicationReconciler) cronJobs(
 }
 
 // claimedJob reads the claim's Job, nil when none exists; a Job of that name for another run is an error.
-func (r *ApplicationReconciler) claimedJob(
+func (r *PlacementReconciler) claimedJob(
 	ctx context.Context,
-	app *locov1alpha1.Application,
+	app *locov1alpha1.Placement,
 	claim *locov1alpha1.CronRunRef,
 ) (*batchv1.Job, error) {
 	job := &batchv1.Job{}
-	key := client.ObjectKey{Namespace: r.environmentNamespace(app), Name: claim.JobName}
+	key := client.ObjectKey{Namespace: app.Namespace, Name: claim.JobName}
 	err := r.APIReader.Get(ctx, key, job)
 	if apierrors.IsNotFound(err) {
 		return nil, nil
@@ -413,7 +413,7 @@ func (r *ApplicationReconciler) claimedJob(
 	return job, nil
 }
 
-func servesClaim(app *locov1alpha1.Application, job *batchv1.Job, claim *locov1alpha1.CronRunRef) bool {
+func servesClaim(app *locov1alpha1.Placement, job *batchv1.Job, claim *locov1alpha1.CronRunRef) bool {
 	if !ownedByApp(app, job) || job.Labels[locov1alpha1.LabelCronRunID] != claim.RunID {
 		return false
 	}
@@ -422,9 +422,9 @@ func servesClaim(app *locov1alpha1.Application, job *batchv1.Job, claim *locov1a
 }
 
 // createCronJob creates the claim's Job with its run-report finalizer; the claim's own Job counts as created.
-func (r *ApplicationReconciler) createCronJob(
+func (r *PlacementReconciler) createCronJob(
 	ctx context.Context,
-	app *locov1alpha1.Application,
+	app *locov1alpha1.Placement,
 	claim locov1alpha1.CronRunRef,
 	envSecret envSecretMount,
 ) error {
@@ -436,9 +436,9 @@ func (r *ApplicationReconciler) createCronJob(
 }
 
 // createJob creates job for the claim; the claim's own Job already existing counts as created.
-func (r *ApplicationReconciler) createJob(
+func (r *PlacementReconciler) createJob(
 	ctx context.Context,
-	app *locov1alpha1.Application,
+	app *locov1alpha1.Placement,
 	claim locov1alpha1.CronRunRef,
 	job *batchv1.Job,
 ) error {
@@ -456,13 +456,13 @@ func (r *ApplicationReconciler) createJob(
 	return nil
 }
 
-func (r *ApplicationReconciler) desiredCronJob(
-	app *locov1alpha1.Application,
+func (r *PlacementReconciler) desiredCronJob(
+	app *locov1alpha1.Placement,
 	claim locov1alpha1.CronRunRef,
 	envSecret envSecretMount,
 ) (*batchv1.Job, error) {
 	spec := app.Spec.CronSpec
-	namespace := r.environmentNamespace(app)
+	namespace := app.Namespace
 	template := podTemplate(app, namespace, envSecret, r.Telemetry, &spec.Resources, corev1.RestartPolicyNever)
 	template.WithLabels(map[string]string{labelCronJob: claim.JobName})
 	raw, err := json.Marshal(template)
@@ -482,7 +482,7 @@ func (r *ApplicationReconciler) desiredCronJob(
 	if claim.RunID != "" {
 		labels[locov1alpha1.LabelCronRunID] = claim.RunID
 	}
-	annotations := ownerAnnotations(app)
+	annotations := map[string]string{}
 	annotations[locov1alpha1.AnnotationCronScheduledAt] = claim.ScheduledAt.UTC().Format(time.RFC3339)
 	annotations[locov1alpha1.AnnotationDeploymentID] = app.Spec.DeploymentID
 	return &batchv1.Job{
@@ -490,7 +490,10 @@ func (r *ApplicationReconciler) desiredCronJob(
 		Namespace:   namespace,
 		Labels:      labels,
 		Annotations: annotations,
-		Finalizers:  []string{locov1alpha1.FinalizerCronRunReport},
+		OwnerReferences: []metav1.OwnerReference{
+			*metav1.NewControllerRef(app, locov1alpha1.GroupVersion.WithKind("Placement")),
+		},
+		Finalizers: []string{locov1alpha1.FinalizerCronRunReport},
 		Spec: batchv1.JobSpec{
 			BackoffLimit:          new(spec.Retries),
 			ActiveDeadlineSeconds: new(int64(spec.TimeoutSeconds)),
@@ -501,9 +504,9 @@ func (r *ApplicationReconciler) desiredCronJob(
 }
 
 // observeCronJob records ended pods, suspends a canceled Job and sets the outcome once no pod runs.
-func (r *ApplicationReconciler) observeCronJob(
+func (r *PlacementReconciler) observeCronJob(
 	ctx context.Context,
-	app *locov1alpha1.Application,
+	app *locov1alpha1.Placement,
 	job *batchv1.Job,
 ) error {
 	if job.Annotations[locov1alpha1.AnnotationCronOutcome] != "" {
@@ -654,7 +657,7 @@ func backlog(jobs []batchv1.Job) int {
 }
 
 // pruneCronJobs deletes reported Jobs past the newest cronKeptJobs once they are cronJobRetention old.
-func (r *ApplicationReconciler) pruneCronJobs(ctx context.Context, jobs []batchv1.Job, now time.Time) error {
+func (r *PlacementReconciler) pruneCronJobs(ctx context.Context, jobs []batchv1.Job, now time.Time) error {
 	kept := 0
 	for i := len(jobs) - 1; i >= 0; i-- {
 		job := &jobs[i]
@@ -674,7 +677,7 @@ func (r *ApplicationReconciler) pruneCronJobs(ctx context.Context, jobs []batchv
 	return nil
 }
 
-func (r *ApplicationReconciler) deleteCronJob(ctx context.Context, job *batchv1.Job) error {
+func (r *PlacementReconciler) deleteCronJob(ctx context.Context, job *batchv1.Job) error {
 	uid := job.UID
 	err := r.Delete(ctx, job, client.PropagationPolicy(metav1.DeletePropagationBackground),
 		client.Preconditions{UID: &uid})
@@ -685,15 +688,15 @@ func (r *ApplicationReconciler) deleteCronJob(ctx context.Context, job *batchv1.
 }
 
 // pruneCronEnvSecrets deletes version env Secrets that neither the current version nor an unfinished Job uses.
-func (r *ApplicationReconciler) pruneCronEnvSecrets(
+func (r *PlacementReconciler) pruneCronEnvSecrets(
 	ctx context.Context,
-	app *locov1alpha1.Application,
+	app *locov1alpha1.Placement,
 	jobs []batchv1.Job,
 ) error {
 	used := map[string]bool{}
 	if app.DeletionTimestamp.IsZero() {
 		if ref := app.Spec.Container().EnvSecretRef; ref != nil {
-			used[cronEnvSecretName(app, ref.Revision)] = true
+			used[ref.Name] = true
 		}
 	}
 	for i := range jobs {
@@ -709,7 +712,7 @@ func (r *ApplicationReconciler) pruneCronEnvSecrets(
 		}
 	}
 	var secrets corev1.SecretList
-	namespace := r.environmentNamespace(app)
+	namespace := app.Namespace
 	if err := r.List(
 		ctx,
 		&secrets,
@@ -732,10 +735,10 @@ func (r *ApplicationReconciler) pruneCronEnvSecrets(
 	return nil
 }
 
-// finishCronJobs cancels and deletes a deleting Application's Jobs and reports whether all are gone.
-func (r *ApplicationReconciler) finishCronJobs(ctx context.Context, app *locov1alpha1.Application) (bool, error) {
+// finishCronJobs cancels and deletes a deleting Placement's Jobs and reports whether all are gone.
+func (r *PlacementReconciler) finishCronJobs(ctx context.Context, app *locov1alpha1.Placement) (bool, error) {
 	// The cache can lag a Job created just before the deletion.
-	jobs, err := r.cronJobs(ctx, r.APIReader, app)
+	jobs, err := cronJobs(ctx, r.APIReader, app)
 	if err != nil {
 		return false, err
 	}
@@ -756,20 +759,20 @@ func (r *ApplicationReconciler) finishCronJobs(ctx context.Context, app *locov1a
 	return len(jobs) == 0, nil
 }
 
-func cronJobName(app *locov1alpha1.Application, tick time.Time) string {
-	return locov1alpha1.WorkloadName(app.Spec.ResourceID) + "-" + strconv.FormatInt(tick.Unix()/60, 10)
+func cronJobName(app *locov1alpha1.Placement, tick time.Time) string {
+	return locov1alpha1.PlacementName(app.Spec.ResourceID) + "-" + strconv.FormatInt(tick.Unix()/60, 10)
 }
 
-func manualJobName(app *locov1alpha1.Application, runID string) string {
+func manualJobName(app *locov1alpha1.Placement, runID string) string {
 	sum := sha256.Sum256([]byte(runID))
 	suffix := new(big.Int).SetBytes(sum[:]).Text(36)
-	return locov1alpha1.WorkloadName(app.Spec.ResourceID) + "-m" + suffix[:manualJobSuffix]
+	return locov1alpha1.PlacementName(app.Spec.ResourceID) + "-m" + suffix[:manualJobSuffix]
 }
 
-func cronEnvSecretPrefix(app *locov1alpha1.Application) string {
+func cronEnvSecretPrefix(app *locov1alpha1.Placement) string {
 	return getEnvSecretName(app) + "-r"
 }
 
-func cronEnvSecretName(app *locov1alpha1.Application, revision int64) string {
+func cronEnvSecretName(app *locov1alpha1.Placement, revision int64) string {
 	return cronEnvSecretPrefix(app) + strconv.FormatInt(revision, 10)
 }

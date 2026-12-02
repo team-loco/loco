@@ -28,7 +28,9 @@ func agentEnv() map[string]string {
 		envControlPlaneURL:          testControlPlaneURL,
 		envKeySecret:                "agent-identity",
 		envAssertionLifetime:        "90s",
+		envWorkspaceNamespacePrefix: "loco-ws-",
 		envNamespace:                "loco-system",
+
 		envControllerDeployment:     "loco-controller",
 		envBuildNamespace:           "loco-builds",
 		envClusterRole:              "apps",
@@ -80,6 +82,7 @@ func TestParseAgentConfigReadsTheEnvironment(t *testing.T) {
 		AssertionLifetime:        90 * time.Second,
 		AgentVersion:             testAgentVersion,
 		Namespace:                "loco-system",
+		WorkspaceNamespacePrefix: "loco-ws-",
 		ControllerDeployment:     "loco-controller",
 		BuildNamespace:           "loco-builds",
 		Role:                     clusterv1.ClusterRole_CLUSTER_ROLE_APPS,

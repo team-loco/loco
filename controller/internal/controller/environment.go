@@ -22,11 +22,9 @@ import (
 	loco "github.com/team-loco/loco/k8sapi/v1alpha1"
 )
 
-const environmentNamespaceIndex = "loco.environment.namespace"
-
-// Applications verify prerequisites synchronously before creating a workload. The environment
+// Placements verify prerequisites synchronously before creating a workload. The environment
 // controller also repairs shared infrastructure when no application is rolling out.
-func (r *ApplicationReconciler) ensureEnvironment(ctx context.Context, app *loco.Application) error {
+func (r *PlacementReconciler) ensureEnvironment(ctx context.Context, app *loco.Placement) error {
 	if err := tracing.Step(
 		ctx,
 		namespaceSpan,
@@ -44,10 +42,10 @@ func (r *ApplicationReconciler) ensureEnvironment(ctx context.Context, app *loco
 	return nil
 }
 
-func (r *ApplicationReconciler) reconcileEnvironment(ctx context.Context, req ctrl.Request) (ctrl.Result, error) {
+func (r *PlacementReconciler) reconcileEnvironment(ctx context.Context, req ctrl.Request) (ctrl.Result, error) {
 	return tracing.Reconcile(ctx, "environment.reconcile", req, func(ctx context.Context) (ctrl.Result, error) {
-		var apps loco.ApplicationList
-		if err := r.List(ctx, &apps, client.MatchingFields{environmentNamespaceIndex: req.Name}); err != nil {
+		var apps loco.PlacementList
+		if err := r.List(ctx, &apps, client.InNamespace(req.Name)); err != nil {
 			return ctrl.Result{}, err
 		}
 		for i := range apps.Items {
@@ -58,7 +56,7 @@ func (r *ApplicationReconciler) reconcileEnvironment(ctx context.Context, req ct
 				}
 				return ctrl.Result{}, err
 			}
-			if r.environmentNamespace(app) != req.Name {
+			if app.Namespace != req.Name {
 				continue
 			}
 			if !app.DeletionTimestamp.IsZero() {
@@ -73,17 +71,10 @@ func (r *ApplicationReconciler) reconcileEnvironment(ctx context.Context, req ct
 	})
 }
 
-func (r *ApplicationReconciler) setupEnvironmentController(mgr ctrl.Manager) error {
-	if err := mgr.GetFieldIndexer().
-		IndexField(context.Background(), &loco.Application{}, environmentNamespaceIndex, func(obj client.Object) []string {
-			app := obj.(*loco.Application) //nolint:errcheck // The registered source and index accept Applications only.
-			return []string{r.environmentNamespace(app)}
-		}); err != nil {
-		return err
-	}
+func (r *PlacementReconciler) setupEnvironmentController(mgr ctrl.Manager) error {
 	application := handler.EnqueueRequestsFromMapFunc(func(_ context.Context, obj client.Object) []reconcile.Request {
-		app := obj.(*loco.Application) //nolint:errcheck // The registered source and index accept Applications only.
-		return []reconcile.Request{{Name: r.environmentNamespace(app)}}
+		app := obj.(*loco.Placement) //nolint:errcheck // The registered source and index accept Placements only.
+		return []reconcile.Request{{Name: app.Namespace}}
 	})
 	namespace := handler.EnqueueRequestsFromMapFunc(func(_ context.Context, obj client.Object) []reconcile.Request {
 		return []reconcile.Request{{Name: obj.GetName()}}
@@ -97,14 +88,14 @@ func (r *ApplicationReconciler) setupEnvironmentController(mgr ctrl.Manager) err
 	nodeHandler := handler.EnqueueRequestsFromMapFunc(r.environmentsForNode)
 	nodePredicates := builder.WithPredicates(isolation.NodeRangesChanged())
 	return ctrl.NewControllerManagedBy(mgr).Named("environment").
-		Watches(&loco.Application{}, application, changes).
+		Watches(&loco.Placement{}, application, changes).
 		Watches(&corev1.Namespace{}, namespace, changes).
 		Watches(&networkingv1.NetworkPolicy{}, policy, changes).
 		Watches(&corev1.Node{}, nodeHandler, nodePredicates).
 		Complete(reconcile.Func(r.reconcileEnvironment))
 }
 
-func (r *ApplicationReconciler) environmentsForNode(ctx context.Context, _ client.Object) []reconcile.Request {
+func (r *PlacementReconciler) environmentsForNode(ctx context.Context, _ client.Object) []reconcile.Request {
 	var namespaces corev1.NamespaceList
 	if err := r.List(ctx, &namespaces); err != nil {
 		slog.WarnContext(ctx, "failed to list environments for a node change", "error", err)
@@ -131,8 +122,8 @@ func containsLabels(current, want map[string]string) bool {
 }
 
 // ensureNamespace ensures the application namespace exists and is configured
-func (r *ApplicationReconciler) ensureNamespace(ctx context.Context, app *loco.Application) error {
-	namespace := r.environmentNamespace(app)
+func (r *PlacementReconciler) ensureNamespace(ctx context.Context, app *loco.Placement) error {
+	namespace := app.Namespace
 	slog.DebugContext(ctx, "ensuring namespace", "namespace", namespace)
 
 	labels := environmentNamespaceLabels(app)

@@ -47,7 +47,7 @@ func TestForgottenWorkspaceLeavesTheCluster(t *testing.T) {
 
 	const what = "the cluster to delete the forgotten workspace"
 	platform.Eventually(t, forgottenTimeout, what, func(ctx context.Context) error {
-		apps, err := p.Exists(ctx, "applications", "-A", "-l", labels.LabelResourceID+"="+resourceID)
+		apps, err := p.Exists(ctx, "placements", "-A", "-l", labels.LabelResourceID+"="+resourceID)
 		if err != nil {
 			return err
 		}

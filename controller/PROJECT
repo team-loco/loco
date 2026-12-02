@@ -15,7 +15,7 @@ resources:
   controller: true
   domain: loco.io
   group: infra
-  kind: Application
+  kind: Placement
   path: github.com/team-loco/loco/k8sapi/v1alpha1
   version: v1alpha1
 version: "3"

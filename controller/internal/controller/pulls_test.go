@@ -21,15 +21,15 @@ import (
 func TestPullEvents(t *testing.T) {
 	app := workspaceApp("pulls", "pulls")
 	pod := &corev1.Pod{UID: "pod", Name: "pod", Namespace: testEnvironmentNamespace(app),
-		Labels: map[string]string{labelApp: testAppName(app)}, Annotations: ownerAnnotations(app)}
+		Labels: map[string]string{labelApp: testAppName(app)}, OwnerReferences: testOwnerReferences(app)}
 	other := pod.DeepCopy()
 	other.Name, other.UID = "second-pod", "second-pod"
-	other.Annotations = ownerAnnotations(workspaceApp("second-pod", "second-pod"))
+	other.OwnerReferences = testOwnerReferences(workspaceApp("second-pod", "second-pod"))
 	kube := fake.NewClientBuilder().
 		WithScheme(workspaceTestScheme(t)).
 		WithObjects(pod, other, &corev1.Namespace{Name: pod.Namespace, Labels: environmentNamespaceLabels(app)}).
 		Build()
-	r := &ApplicationReconciler{Client: kube, APIReader: kube, WorkspaceNamespacePrefix: testWorkspaceNamespacePrefix}
+	r := &PlacementReconciler{Client: kube, APIReader: kube}
 	now := time.Now().Truncate(time.Microsecond)
 	e := &eventsv1.Event{Namespace: pod.Namespace, Reason: pullReasonPulling, EventTime: metav1.NewMicroTime(now),
 		Regarding: corev1.ObjectReference{Kind: podKind, Name: pod.Name, Namespace: pod.Namespace, UID: pod.UID}}
@@ -118,7 +118,7 @@ func TestReadinessProbeFailureIsTheProblemDetail(t *testing.T) {
 	}
 	app.Annotations = map[string]string{loco.KeyPlacementRevision: "1"}
 	pod := &corev1.Pod{UID: "readiness-uid", Name: "readiness-replica", Namespace: testEnvironmentNamespace(app),
-		Labels: map[string]string{labelApp: testAppName(app)}, Annotations: ownerAnnotations(app),
+		Labels: map[string]string{labelApp: testAppName(app)}, OwnerReferences: testOwnerReferences(app),
 		Spec: corev1.PodSpec{Containers: []corev1.Container{{Name: "web", ReadinessProbe: &corev1.Probe{
 			PeriodSeconds: 10, FailureThreshold: 3,
 		}}}},
@@ -131,12 +131,12 @@ func TestReadinessProbeFailureIsTheProblemDetail(t *testing.T) {
 				State: corev1.ContainerState{Running: &corev1.ContainerStateRunning{StartedAt: started}}}},
 		}}
 	set := ownedAtRevision(app, pod, "1")
-	r := &ApplicationReconciler{
+	r := &PlacementReconciler{
 		Client: fake.NewClientBuilder().WithScheme(workspaceTestScheme(t)).WithObjects(
 			set, pod, &corev1.Namespace{Name: pod.Namespace, Labels: environmentNamespaceLabels(app)},
 		).Build(),
-		WorkspaceNamespacePrefix: testWorkspaceNamespacePrefix,
-		HealthyAfter:             testHealthyAfter,
+
+		HealthyAfter: testHealthyAfter,
 	}
 	dep := appsv1ac.Deployment(testAppName(app), pod.Namespace).WithSpec(appsv1ac.DeploymentSpec().WithReplicas(1))
 	// detail returns the rollout problem's detail and the replica's detail.

@@ -98,8 +98,8 @@ func TestReplicaProblemReason(t *testing.T) {
 	}
 }
 
-func TestRuntimePodRoutesToApplication(t *testing.T) {
-	application := testApplication()
+func TestRuntimePodRoutesToPlacement(t *testing.T) {
+	application := testPlacement()
 	deployment := desiredDeployment(
 		application,
 		testEnvironmentNamespace(application),
@@ -108,7 +108,7 @@ func TestRuntimePodRoutesToApplication(t *testing.T) {
 		testMinReadySeconds,
 		testDrainSeconds,
 	)
-	pod := &corev1.Pod{Annotations: deployment.Spec.Template.Annotations}
+	pod := &corev1.Pod{Namespace: application.Namespace, Labels: deployment.Spec.Template.Labels}
 	requests := applicationForObject(t.Context(), pod)
 	if len(requests) != 1 || requests[0].Name != application.Name || requests[0].Namespace != application.Namespace {
 		t.Fatalf("pod watch requests = %v", requests)

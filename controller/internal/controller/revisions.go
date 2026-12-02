@@ -17,9 +17,9 @@ import (
 )
 
 // replicaSetRevisions records the revision on ReplicaSets running the applied template and returns all by name.
-func (r *ApplicationReconciler) replicaSetRevisions(
+func (r *PlacementReconciler) replicaSetRevisions(
 	ctx context.Context,
-	app *loco.Application,
+	app *loco.Placement,
 	dep *appsv1ac.DeploymentApplyConfiguration,
 ) (map[string]int64, error) {
 	sets, err := replicaSets(ctx, r.Client, *dep.Namespace, *dep.Name)

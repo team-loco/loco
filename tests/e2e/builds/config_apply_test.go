@@ -390,9 +390,8 @@ func waitApplicationGone(t *testing.T, resourceID string) {
 	platform.Eventually(t, time.Minute, "the Application to be removed", func(ctx context.Context) error {
 		if found, err := p.Exists(
 			ctx,
-			"-n",
-			p.Namespace,
-			"applications",
+			"-A",
+			"placements",
 			"-l",
 			"loco.io/resource-id="+resourceID,
 		); err != nil ||

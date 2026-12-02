@@ -547,7 +547,7 @@ func dumpPlacement(t *testing.T, w *platform.Workspace, resourceID string) {
 		rows.Close()
 	}
 	for _, args := range [][]string{
-		{"-n", p.Namespace, "get", "applications", "-l", "loco.io/resource-id=" + resourceID, "-o", "jsonpath={.status}"},
+		{"-n", w.Namespace, "get", "placements", "-l", "loco.io/resource-id=" + resourceID, "-o", "jsonpath={.status}"},
 		{"-n", w.Namespace, "get", "pods", "-l", "app=resource-" + resourceID, "-o", "yaml"},
 	} {
 		out, err := p.Kubectl(ctx, args...)
@@ -785,7 +785,7 @@ func (s *status) cancelKeepsPreviousServing(t *testing.T) {
 	runsPrevious := func(ctx context.Context) error {
 		out, kubectlErr := p.Kubectl(
 			ctx,
-			"-n", p.Namespace, "get", "applications", "-l", "loco.io/resource-id="+id,
+			"-n", w.Namespace, "get", "placements", "-l", "loco.io/resource-id="+id,
 			"-o", "jsonpath={.items[0].spec.deploymentId}",
 		)
 		if kubectlErr != nil {
