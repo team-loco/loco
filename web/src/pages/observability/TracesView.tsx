@@ -133,7 +133,8 @@ function TraceSession({
 		resetPage,
 	);
 	const browse = listed.query;
-	const error = useHeldError(listed.error, browse.isFetching);
+	const rejected = listed.error === null ? null : queryError(listed.error, query);
+	const error = useHeldError(rejected === null ? listed.error : null, browse.isFetching);
 	const widthSeconds = bucketSeconds(bounds.to - bounds.from);
 	const overview = useTraceBuckets({
 		...filters,
@@ -246,7 +247,6 @@ function TraceSession({
 			</>
 		);
 	}
-	const rejected = error === null ? null : queryError(error, query);
 	if (error !== null && rejected === null) {
 		return (
 			<>

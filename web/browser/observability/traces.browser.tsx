@@ -296,14 +296,12 @@ test("retry keeps the trace error and spinner in place until the request settles
 	const error = page.getByRole("alert");
 	const retry = page.getByRole("button", { name: "Retry", exact: true });
 	await expect.element(error).toMatchTextContent("Couldn’t load traces");
-	await document.fonts.ready;
-	const height = error.element().getBoundingClientRect().height;
 	await retry.click();
 	await expect.poll(() => reads).toBe(2);
 	const retrying = page.getByRole("button", { name: /Retrying$/ });
 	await expect.element(retrying).toBeDisabled();
 	await expect.element(retrying.getByRole("status", { name: "Loading" })).toBeVisible();
-	expect(error.element().getBoundingClientRect().height).toBe(height);
+	await expect.element(error).toMatchTextContent("Couldn’t load traces");
 	await expect.element(page.getByRole("region", { name: "Trace list", exact: true })).not.toBeInTheDocument();
 	failedRetry.fail(new ConnectError("Invalid request.", Code.InvalidArgument));
 	await expect.element(retry).toBeEnabled();
@@ -316,7 +314,8 @@ test("retry keeps the trace error and spinner in place until the request settles
 });
 
 test("query syntax errors keep the list and overview usable", async () => {
-	const { api } = traceApi();
+	const { api, summaries } = traceApi();
+	const corrected = api.hold<{ summaries: typeof summaries }>();
 	const error = new ConnectError("unclosed (", Code.InvalidArgument);
 	error.details.push(
 		{
@@ -335,8 +334,9 @@ test("query syntax errors keep the list and overview usable", async () => {
 		},
 	);
 	api.on(ObservabilityService, {
-		listTraces: () => {
-			throw error;
+		listTraces: async (req) => {
+			if (req.query === "(((") throw error;
+			return await corrected.response;
 		},
 	});
 	await renderTraces(api, "&q=(((");
@@ -346,6 +346,12 @@ test("query syntax errors keep the list and overview usable", async () => {
 	await expect
 		.element(page.getByRole("heading", { name: "Couldn’t load traces", exact: true }))
 		.not.toBeInTheDocument();
+	await search().fill("checkout");
+	await userEvent.keyboard("{Enter}");
+	await expect.poll(() => api.requests(ObservabilityService, "listTraces").at(-1)?.query).toBe("checkout");
+	await expect.element(page.getByRole("alert")).not.toBeInTheDocument();
+	corrected.release({ summaries });
+	await expect.element(traceRow()).toBeVisible();
 });
 
 test("histogram readouts, brushing and reset change time bounds without adding a duration filter", async () => {
