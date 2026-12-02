@@ -321,7 +321,7 @@ WHERE d.id = $1;
 
 -- name: PruneDeploymentHistory :execrows
 -- Deletes the resource's deployments in the environment past the newest keep, except unfinished
--- ones, those a region still runs or reports, and those an unfinished or held job Job runs.
+-- ones, those a region still runs or reports, and those used by an unfinished or held Job for a job run.
 DELETE FROM deployment_requests d
 WHERE d.id IN (
     SELECT old.id FROM deployments old

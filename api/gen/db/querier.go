@@ -452,7 +452,7 @@ type Querier interface {
 	// sweeper treats a failed or canceled build's tags like those of a missing row.
 	PruneBuildHistory(ctx context.Context, arg PruneBuildHistoryParams) (int64, error)
 	// Deletes the resource's deployments in the environment past the newest keep, except unfinished
-	// ones, those a region still runs or reports, and those an unfinished or held job Job runs.
+	// ones, those a region still runs or reports, and those used by an unfinished or held Job for a job run.
 	PruneDeploymentHistory(ctx context.Context, arg PruneDeploymentHistoryParams) (int64, error)
 	// Deletes the job's finished and missed runs in the environment past the newest keep of them,
 	// except each region's newest run that decided its status.

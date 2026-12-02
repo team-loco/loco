@@ -10544,7 +10544,7 @@
         },
         "title": "JobRunAttemptReport",
         "additionalProperties": false,
-        "description": "JobRunAttemptReport is one pod of a job Job."
+        "description": "JobRunAttemptReport is one pod of a job run."
       },
       "loco.agent.v1.JobRunReport": {
         "type": "object",
@@ -10622,7 +10622,7 @@
           "scheduledAt"
         ],
         "additionalProperties": false,
-        "description": "JobRunReport is the state of one job Job. The agent sends it when the Job starts and when it\n finishes, and again after a reconnect for every Job that still holds its run-report finalizer."
+        "description": "JobRunReport is the state of a job run's Kubernetes Job. The agent sends it when the Job starts\n or finishes, and after reconnecting for every Job that still holds its run-report finalizer."
       },
       "loco.agent.v1.KeepWorkspaces": {
         "type": "object",

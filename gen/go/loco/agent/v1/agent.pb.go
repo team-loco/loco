@@ -1068,8 +1068,8 @@ func (x *JobPlacementStatus) GetNextRunAt() *timestamppb.Timestamp {
 	return nil
 }
 
-// JobRunReport is the state of one job Job. The agent sends it when the Job starts and when it
-// finishes, and again after a reconnect for every Job that still holds its run-report finalizer.
+// JobRunReport is the state of a job run's Kubernetes Job. The agent sends it when the Job starts
+// or finishes, and after reconnecting for every Job that still holds its run-report finalizer.
 type JobRunReport struct {
 	state       protoimpl.MessageState `protogen:"open.v1"`
 	PlacementId string                 `protobuf:"bytes,1,opt,name=placement_id,json=placementId,proto3" json:"placement_id,omitempty"`
@@ -1201,7 +1201,7 @@ func (x *JobRunReport) GetAttempts() []*JobRunAttemptReport {
 	return nil
 }
 
-// JobRunAttemptReport is one pod of a job Job.
+// JobRunAttemptReport is one pod of a job run.
 type JobRunAttemptReport struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	PodUid        string                 `protobuf:"bytes,1,opt,name=pod_uid,json=podUid,proto3" json:"pod_uid,omitempty"`
@@ -2666,7 +2666,7 @@ var File_loco_agent_v1_agent_proto protoreflect.FileDescriptor
 
 const file_loco_agent_v1_agent_proto_rawDesc = "" +
 	"\n" +
-	"\x19loco/agent/v1/agent.proto\x12\rloco.agent.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1egoogle/protobuf/duration.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x1dloco/cluster/v1/cluster.proto\x1a\x1cloco/deployment/v1/job.proto\x1a#loco/deployment/v1/deployment.proto\"\x95\x03\n" +
+	"\x19loco/agent/v1/agent.proto\x12\rloco.agent.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1egoogle/protobuf/duration.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x1dloco/cluster/v1/cluster.proto\x1a#loco/deployment/v1/deployment.proto\x1a\x1cloco/deployment/v1/job.proto\"\x95\x03\n" +
 	"\x0fRegisterRequest\x12#\n" +
 	"\ragent_version\x18\x01 \x01(\tR\fagentVersion\x128\n" +
 	"\bcapacity\x18\x02 \x01(\v2\x1c.loco.agent.v1.AgentCapacityR\bcapacity\x12<\n" +

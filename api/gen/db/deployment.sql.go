@@ -1401,7 +1401,7 @@ type PruneDeploymentHistoryParams struct {
 }
 
 // Deletes the resource's deployments in the environment past the newest keep, except unfinished
-// ones, those a region still runs or reports, and those an unfinished or held job Job runs.
+// ones, those a region still runs or reports, and those used by an unfinished or held Job for a job run.
 func (q *Queries) PruneDeploymentHistory(ctx context.Context, arg PruneDeploymentHistoryParams) (int64, error) {
 	result, err := q.db.Exec(ctx, pruneDeploymentHistory, arg.ResourceID, arg.EnvironmentID, arg.Keep)
 	if err != nil {

@@ -159,8 +159,8 @@ message JobPlacementStatus {
   google.protobuf.Timestamp next_run_at = 1;
 }
 
-// JobRunReport is the state of one job Job. The agent sends it when the Job starts and when it
-// finishes, and again after a reconnect for every Job that still holds its run-report finalizer.
+// JobRunReport is the state of a job run's Kubernetes Job. The agent sends it when the Job starts
+// or finishes, and after reconnecting for every Job that still holds its run-report finalizer.
 message JobRunReport {
   string placement_id = 1 [(buf.validate.field).string.uuid = true];
   // The Job's UID: the run's identity on the cluster.
@@ -193,7 +193,7 @@ message JobRunReport {
   repeated JobRunAttemptReport attempts = 11 [(buf.validate.field).repeated.max_items = 16];
 }
 
-// JobRunAttemptReport is one pod of a job Job.
+// JobRunAttemptReport is one pod of a job run.
 message JobRunAttemptReport {
   string pod_uid = 1 [(buf.validate.field).string.min_len = 1];
   string pod_name = 2 [(buf.validate.field).string.min_len = 1];

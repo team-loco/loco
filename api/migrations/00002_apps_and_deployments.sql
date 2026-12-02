@@ -398,7 +398,7 @@ CREATE TABLE
         region_transition_at TIMESTAMPTZ,
         -- a job placement's next scheduled time, as the cluster last reported it
         job_next_run_at TIMESTAMPTZ,
-        -- the deployments a job Job still held on the cluster runs, as its last inventory listed them
+        -- deployments run by held Jobs on the cluster, as its last inventory listed them
         job_held_deployment_ids UUID[] NOT NULL DEFAULT '{}',
         created_at TIMESTAMPTZ NOT NULL DEFAULT NOW (),
         updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW (),
@@ -563,7 +563,7 @@ SELECT d.id FROM deployments d
 WHERE EXISTS (SELECT 1 FROM deployment_regions dp WHERE dp.deployment_id = d.id AND dp.status = 'pending')
    OR EXISTS (SELECT 1 FROM placements p WHERE p.deployment_id = d.id)
    OR EXISTS (SELECT 1 FROM placements p WHERE d.id = ANY(p.job_held_deployment_ids))
-   OR EXISTS (SELECT 1 FROM job_runs cr WHERE cr.deployment_id = d.id AND cr.outcome IN ('pending', 'running'))
+   OR EXISTS (SELECT 1 FROM job_runs jr WHERE jr.deployment_id = d.id AND jr.outcome IN ('pending', 'running'))
    OR EXISTS (
        SELECT 1 FROM placement_observations ro
        WHERE ro.resource_id = d.resource_id AND ro.environment_id = d.environment_id
@@ -608,10 +608,10 @@ SELECT l.resource_id,
        -- '' for a service; for a job, paused, failed when its newest finished run failed, or ok
        CASE WHEN r.type = 'job' THEN CASE
            WHEN COALESCE((re.spec->>'paused')::boolean, false) THEN 'paused'
-           WHEN (SELECT cr.outcome FROM job_runs cr
-                 WHERE cr.resource_id = l.resource_id AND cr.environment_id = l.environment_id
-                   AND cr.cluster_id = l.cluster_id AND cr.outcome IN ('succeeded', 'failed', 'timed_out')
-                 ORDER BY cr.finished_at DESC, cr.id DESC LIMIT 1) IN ('failed', 'timed_out') THEN 'failed'
+           WHEN (SELECT jr.outcome FROM job_runs jr
+                 WHERE jr.resource_id = l.resource_id AND jr.environment_id = l.environment_id
+                   AND jr.cluster_id = l.cluster_id AND jr.outcome IN ('succeeded', 'failed', 'timed_out')
+                 ORDER BY jr.finished_at DESC, jr.id DESC LIMIT 1) IN ('failed', 'timed_out') THEN 'failed'
            ELSE 'ok' END ELSE '' END::text AS job_state,
        p.job_next_run_at,
        ARRAY(

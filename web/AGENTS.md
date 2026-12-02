@@ -5,8 +5,8 @@ Paths and commands below are relative to `web/`.
 - **Components**: `src/components/ui/` is stock vendored shadcn and is never edited. All Loco
   styling goes in `src/components/design/<Name>.tsx` wrappers layered on with `cn()`, and pages
   import from `design/`.
-- **File names**: a file whose main export is a component is PascalCase (`CronChart.tsx`), a
-  hook file is `useName.ts`, and every other module is kebab-case (`cron-timeline.ts`), `.tsx`
+- **File names**: a file whose main export is a component is PascalCase (`JobChart.tsx`), a
+  hook file is `useName.ts`, and every other module is kebab-case (`job-timeline.ts`), `.tsx`
   included. A test file takes its subject's name. Hooks that `src/components/ui/` imports keep the
   names shadcn uses (`use-mobile.ts`, `use-theme.ts`). `oxlint` enforces the casing.
 - **Colours**: use the theme tokens (`bg-bg2`, `text-fg3`, `border-line`, the `ok/warn/bad`
