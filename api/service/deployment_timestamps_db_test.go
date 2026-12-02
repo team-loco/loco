@@ -6,6 +6,8 @@ import (
 
 	genDb "github.com/team-loco/loco/api/gen/db"
 	agentv1 "github.com/team-loco/loco/gen/go/loco/agent/v1"
+	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
+	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
 )
 
 func TestDeploymentTimestampsFollowClusterReports(t *testing.T) {
@@ -164,5 +166,60 @@ func TestReplacingDeploymentsFinalizesTimestamps(t *testing.T) {
 				t.Fatalf("completion = %v, want preserved %v", old.CompletedAt, completed)
 			}
 		})
+	}
+}
+
+func TestMetadataRewriteKeepsTheRegionsFinishTime(t *testing.T) {
+	t.Parallel()
+	f := newDeployFixture(t)
+	created, err := createTestDeployment(t, f, sameRegionSpec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := f.placement(t, f.clusterID)
+	f.agentServer().recordStatus(t.Context(), f.clusterID, 0, &agentv1.PlacementStatus{
+		PlacementId:      p.ID.String(),
+		DeploymentId:     created.GetDeploymentId(),
+		ObservedRevision: p.DesiredRevision,
+		Stopped:          deployTimedOut(),
+	})
+	before := f.getDeployment(t, created.GetDeploymentId()).GetPlacements()[0]
+	if before.GetCompletedAt() == nil {
+		t.Fatal("failed region has no finish time")
+	}
+	if err := updateKeys(t, f, &resourcev1.UpdateResourceRequest{Slug: new(testNewSlug)}); err != nil {
+		t.Fatal(err)
+	}
+	after := f.getDeployment(t, created.GetDeploymentId()).GetPlacements()[0]
+	if after.GetCompletedAt() == nil || !after.GetCompletedAt().AsTime().Equal(before.GetCompletedAt().AsTime()) {
+		t.Fatalf(
+			"metadata edit changed finish time: before=%v after=%v",
+			before.GetCompletedAt(),
+			after.GetCompletedAt(),
+		)
+	}
+}
+
+func TestReplacingAStartedDeploymentDuringRestartSupersedesIt(t *testing.T) {
+	t.Parallel()
+	f := newDeployFixture(t)
+	first, err := createTestDeployment(t, f, sameRegionSpec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.finishRollouts(t)
+	if err := restartResource(t, f, f.envID, "", genDb.ScopeWrite); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := deployService(t, f, imageService()); err != nil {
+		t.Fatal(err)
+	}
+	f.finishRollouts(t)
+	previous := f.getDeployment(t, first.GetDeploymentId())
+	if previous.GetStatus() != deploymentv1.DeploymentStatus_DEPLOYMENT_STATUS_SUPERSEDED {
+		t.Fatalf("restarted predecessor = %v", previous)
+	}
+	if previous.GetCompletedAt() == nil {
+		t.Fatal("superseded deployment has no finish time")
 	}
 }

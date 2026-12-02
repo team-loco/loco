@@ -105,7 +105,7 @@ func createDeployment(
 	spec := withPlainEnv(d.spec(), d.resolved.Plain)
 	for _, target := range d.targets {
 		if placementStatus == genDb.PlacementStatusPending {
-			if err := finishPlacementRegions(ctx, qtx, genDb.FinishPlacementRegionsParams{
+			if err := qtx.FinishPlacementRegions(ctx, genDb.FinishPlacementRegionsParams{
 				ResourceID: params.ResourceID, EnvironmentID: params.EnvironmentID, ClusterID: target.clusterID,
 				NextDeploymentID: &deploymentID,
 			}); err != nil {

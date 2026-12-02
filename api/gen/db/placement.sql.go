@@ -411,6 +411,45 @@ func (q *Queries) ListClusterPlacementWindows(ctx context.Context, arg ListClust
 	return items, nil
 }
 
+const listOtherRegionPlacements = `-- name: ListOtherRegionPlacements :many
+SELECT cluster_id FROM placements
+WHERE resource_id = $1 AND environment_id = $2
+  AND region = $3 AND cluster_id <> $4
+  AND (NOT desired_deleted OR pending_deployment_id IS NOT NULL)
+`
+
+type ListOtherRegionPlacementsParams struct {
+	ResourceID    uuid.UUID `json:"resourceId"`
+	EnvironmentID uuid.UUID `json:"environmentId"`
+	Region        string    `json:"region"`
+	ClusterID     uuid.UUID `json:"clusterId"`
+}
+
+func (q *Queries) ListOtherRegionPlacements(ctx context.Context, arg ListOtherRegionPlacementsParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, listOtherRegionPlacements,
+		arg.ResourceID,
+		arg.EnvironmentID,
+		arg.Region,
+		arg.ClusterID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var cluster_id uuid.UUID
+		if err := rows.Scan(&cluster_id); err != nil {
+			return nil, err
+		}
+		items = append(items, cluster_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listPendingPlacements = `-- name: ListPendingPlacements :many
 SELECT id, desired_revision FROM placements
 WHERE cluster_id = $1 AND applied_revision < desired_revision
@@ -1078,7 +1117,7 @@ SET region = EXCLUDED.region,
         ELSE COALESCE((SELECT deployed FROM deployment_region_results r WHERE r.deployment_id = EXCLUDED.deployment_id AND r.region = EXCLUDED.region),false) END,
     started_at = CASE WHEN placements.deployment_id = EXCLUDED.deployment_id THEN placements.started_at
         ELSE (SELECT started_at FROM deployment_region_results r WHERE r.deployment_id = EXCLUDED.deployment_id AND r.region = EXCLUDED.region) END,
-    completed_at = NULL,
+    completed_at = CASE WHEN placements.deployment_id = EXCLUDED.deployment_id THEN placements.completed_at ELSE NULL END,
     placed_at = CASE WHEN placements.deployment_id = EXCLUDED.deployment_id THEN placements.placed_at ELSE clock_timestamp() END,
     pending_deployment_id = CASE WHEN placements.deployment_id = EXCLUDED.deployment_id
         THEN placements.pending_deployment_id ELSE NULL END,

@@ -141,7 +141,7 @@ type Querier interface {
 	FailClusterBuilds(ctx context.Context, arg FailClusterBuildsParams) ([]FailClusterBuildsRow, error)
 	FinishBuild(ctx context.Context, arg FinishBuildParams) (FinishBuildRow, error)
 	FinishPendingRegion(ctx context.Context, arg FinishPendingRegionParams) error
-	FinishPlacementRegions(ctx context.Context, arg FinishPlacementRegionsParams) ([]uuid.UUID, error)
+	FinishPlacementRegions(ctx context.Context, arg FinishPlacementRegionsParams) error
 	// Ends the Run now requests a removed placement never started; its cluster no longer runs them.
 	FinishUnstartedCronRuns(ctx context.Context, placementID uuid.UUID) error
 	FinishWebhookDelivery(ctx context.Context, arg FinishWebhookDeliveryParams) (int64, error)
@@ -324,6 +324,7 @@ type Querier interface {
 	ListOrgResources(ctx context.Context, arg ListOrgResourcesParams) ([]ListOrgResourcesRow, error)
 	ListOrgSummariesByIDs(ctx context.Context, orgIds []uuid.UUID) ([]ListOrgSummariesByIDsRow, error)
 	ListOrgsForUser(ctx context.Context, arg ListOrgsForUserParams) ([]ListOrgsForUserRow, error)
+	ListOtherRegionPlacements(ctx context.Context, arg ListOtherRegionPlacementsParams) ([]uuid.UUID, error)
 	ListPendingPlacements(ctx context.Context, clusterID uuid.UUID) ([]ListPendingPlacementsRow, error)
 	ListPlacedDeploymentsForRestart(ctx context.Context, arg ListPlacedDeploymentsForRestartParams) ([]Deployment, error)
 	ListPlacementSecretEnvs(ctx context.Context, environmentID uuid.UUID) ([]ListPlacementSecretEnvsRow, error)

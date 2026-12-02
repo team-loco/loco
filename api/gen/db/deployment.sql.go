@@ -183,10 +183,10 @@ WITH finished AS (
 )
 , unused AS (
     DELETE FROM placements p WHERE p.pending_deployment_id = $1
-      AND p.cluster_id = $2 AND p.desired_spec IS NULL
+      AND p.cluster_id = $2 AND p.desired_spec IS NULL AND NOT p.desired_deleted
 )
 UPDATE placements p SET pending_deployment_id = NULL WHERE p.pending_deployment_id = $1
-  AND p.cluster_id = $2 AND p.desired_spec IS NOT NULL
+  AND p.cluster_id = $2 AND (p.desired_spec IS NOT NULL OR p.desired_deleted)
 `
 
 type FinishPendingRegionParams struct {
@@ -206,7 +206,7 @@ func (q *Queries) FinishPendingRegion(ctx context.Context, arg FinishPendingRegi
 	return err
 }
 
-const finishPlacementRegions = `-- name: FinishPlacementRegions :many
+const finishPlacementRegions = `-- name: FinishPlacementRegions :exec
 WITH current AS (
     INSERT INTO deployment_region_results (deployment_id, cluster_id, region, outcome, deployed, placed_at, started_at, completed_at, revision, snapshot, superseded_by)
     SELECT p.deployment_id, p.cluster_id, p.region,
@@ -222,8 +222,7 @@ WITH current AS (
     ON CONFLICT (deployment_id,region) DO UPDATE SET outcome = EXCLUDED.outcome, deployed = EXCLUDED.deployed,
        placed_at = EXCLUDED.placed_at, started_at = EXCLUDED.started_at, completed_at = EXCLUDED.completed_at,
        revision = EXCLUDED.revision, snapshot = EXCLUDED.snapshot, cluster_id = EXCLUDED.cluster_id, superseded_by = EXCLUDED.superseded_by
-    RETURNING deployment_id
-), pending AS (
+)
     INSERT INTO deployment_region_results (deployment_id, cluster_id, region, outcome, deployed, completed_at, revision, snapshot, superseded_by)
     SELECT p.pending_deployment_id, p.cluster_id, p.region, 'canceled', false, NOW(), 0, '{}', $1::uuid
     FROM placements p WHERE p.resource_id = $2 AND p.environment_id = $3
@@ -232,9 +231,6 @@ WITH current AS (
       AND ($1::uuid IS NULL OR p.deployment_id IS DISTINCT FROM $1::uuid)
     ON CONFLICT (deployment_id,region) DO UPDATE SET outcome = EXCLUDED.outcome, completed_at = EXCLUDED.completed_at,
        snapshot = EXCLUDED.snapshot, cluster_id = EXCLUDED.cluster_id, superseded_by = EXCLUDED.superseded_by
-    RETURNING deployment_id
-)
-SELECT deployment_id FROM current UNION SELECT deployment_id FROM pending
 `
 
 type FinishPlacementRegionsParams struct {
@@ -245,30 +241,15 @@ type FinishPlacementRegionsParams struct {
 	FinishCurrent    bool       `json:"finishCurrent"`
 }
 
-func (q *Queries) FinishPlacementRegions(ctx context.Context, arg FinishPlacementRegionsParams) ([]uuid.UUID, error) {
-	rows, err := q.db.Query(ctx, finishPlacementRegions,
+func (q *Queries) FinishPlacementRegions(ctx context.Context, arg FinishPlacementRegionsParams) error {
+	_, err := q.db.Exec(ctx, finishPlacementRegions,
 		arg.NextDeploymentID,
 		arg.ResourceID,
 		arg.EnvironmentID,
 		arg.ClusterID,
 		arg.FinishCurrent,
 	)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []uuid.UUID
-	for rows.Next() {
-		var deployment_id uuid.UUID
-		if err := rows.Scan(&deployment_id); err != nil {
-			return nil, err
-		}
-		items = append(items, deployment_id)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
+	return err
 }
 
 const getDeploymentByID = `-- name: GetDeploymentByID :one

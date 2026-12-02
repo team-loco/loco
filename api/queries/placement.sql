@@ -9,7 +9,7 @@ SET region = EXCLUDED.region,
         ELSE COALESCE((SELECT deployed FROM deployment_region_results r WHERE r.deployment_id = EXCLUDED.deployment_id AND r.region = EXCLUDED.region),false) END,
     started_at = CASE WHEN placements.deployment_id = EXCLUDED.deployment_id THEN placements.started_at
         ELSE (SELECT started_at FROM deployment_region_results r WHERE r.deployment_id = EXCLUDED.deployment_id AND r.region = EXCLUDED.region) END,
-    completed_at = NULL,
+    completed_at = CASE WHEN placements.deployment_id = EXCLUDED.deployment_id THEN placements.completed_at ELSE NULL END,
     placed_at = CASE WHEN placements.deployment_id = EXCLUDED.deployment_id THEN placements.placed_at ELSE clock_timestamp() END,
     pending_deployment_id = CASE WHEN placements.deployment_id = EXCLUDED.deployment_id
         THEN placements.pending_deployment_id ELSE NULL END,
@@ -326,3 +326,8 @@ WHERE p.id = $1;
 
 -- name: GetRestartTime :one
 SELECT NOW()::timestamptz AS restarted_at;
+-- name: ListOtherRegionPlacements :many
+SELECT cluster_id FROM placements
+WHERE resource_id = sqlc.arg(resource_id) AND environment_id = sqlc.arg(environment_id)
+  AND region = sqlc.arg(region) AND cluster_id <> sqlc.arg(cluster_id)
+  AND (NOT desired_deleted OR pending_deployment_id IS NOT NULL);

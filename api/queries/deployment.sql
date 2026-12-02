@@ -27,7 +27,7 @@ SET capacity_holds = COALESCE((
         'placedAt', CASE WHEN p.pending_deployment_id = sqlc.arg(deployment_id) THEN NULL ELSE p.placed_at END))
 WHERE p.cluster_id = sqlc.arg(cluster_id) AND (p.deployment_id = sqlc.arg(deployment_id) OR p.pending_deployment_id = sqlc.arg(deployment_id));
 
--- name: FinishPlacementRegions :many
+-- name: FinishPlacementRegions :exec
 WITH current AS (
     INSERT INTO deployment_region_results (deployment_id, cluster_id, region, outcome, deployed, placed_at, started_at, completed_at, revision, snapshot, superseded_by)
     SELECT p.deployment_id, p.cluster_id, p.region,
@@ -43,8 +43,7 @@ WITH current AS (
     ON CONFLICT (deployment_id,region) DO UPDATE SET outcome = EXCLUDED.outcome, deployed = EXCLUDED.deployed,
        placed_at = EXCLUDED.placed_at, started_at = EXCLUDED.started_at, completed_at = EXCLUDED.completed_at,
        revision = EXCLUDED.revision, snapshot = EXCLUDED.snapshot, cluster_id = EXCLUDED.cluster_id, superseded_by = EXCLUDED.superseded_by
-    RETURNING deployment_id
-), pending AS (
+)
     INSERT INTO deployment_region_results (deployment_id, cluster_id, region, outcome, deployed, completed_at, revision, snapshot, superseded_by)
     SELECT p.pending_deployment_id, p.cluster_id, p.region, 'canceled', false, NOW(), 0, '{}', sqlc.narg(next_deployment_id)::uuid
     FROM placements p WHERE p.resource_id = sqlc.arg(resource_id) AND p.environment_id = sqlc.arg(environment_id)
@@ -53,9 +52,7 @@ WITH current AS (
       AND (sqlc.narg(next_deployment_id)::uuid IS NULL OR p.deployment_id IS DISTINCT FROM sqlc.narg(next_deployment_id)::uuid)
     ON CONFLICT (deployment_id,region) DO UPDATE SET outcome = EXCLUDED.outcome, completed_at = EXCLUDED.completed_at,
        snapshot = EXCLUDED.snapshot, cluster_id = EXCLUDED.cluster_id, superseded_by = EXCLUDED.superseded_by
-    RETURNING deployment_id
-)
-SELECT deployment_id FROM current UNION SELECT deployment_id FROM pending;
+;
 
 -- name: FinishPendingRegion :exec
 WITH finished AS (
@@ -66,10 +63,10 @@ WITH finished AS (
 )
 , unused AS (
     DELETE FROM placements p WHERE p.pending_deployment_id = sqlc.arg(deployment_id)
-      AND p.cluster_id = sqlc.arg(cluster_id) AND p.desired_spec IS NULL
+      AND p.cluster_id = sqlc.arg(cluster_id) AND p.desired_spec IS NULL AND NOT p.desired_deleted
 )
 UPDATE placements p SET pending_deployment_id = NULL WHERE p.pending_deployment_id = sqlc.arg(deployment_id)
-  AND p.cluster_id = sqlc.arg(cluster_id) AND p.desired_spec IS NOT NULL;
+  AND p.cluster_id = sqlc.arg(cluster_id) AND (p.desired_spec IS NOT NULL OR p.desired_deleted);
 
 -- name: ListRunningPlacements :many
 -- The placement each resource of the environment runs on each cluster: the newest one handed to the cluster

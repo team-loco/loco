@@ -706,3 +706,64 @@ func TestDeletingAPendingDeploymentPreventsItsBuildFromRestoringIt(t *testing.T)
 		}
 	}
 }
+
+func TestPendingBuildFinishKeepsAnUnacknowledgedDeletion(t *testing.T) {
+	t.Parallel()
+	for _, outcome := range []string{"build failure", "deployment cancel"} {
+		t.Run(outcome, func(t *testing.T) {
+			t.Parallel()
+			f := newBuildFixture(t)
+			first, err := createTestDeployment(t, f.deployFixture, sameRegionSpec)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := f.cancelDeployment(t, first.GetDeploymentId()); err != nil {
+				t.Fatal(err)
+			}
+			deleted := f.placement(t, f.clusterID)
+			buildID := f.queued(t)
+			pending := deployBuild(t, f, buildID)
+			if outcome == "build failure" {
+				report := buildStatus(buildID, agentv1.BuildPhase_BUILD_PHASE_FAILED)
+				if err := f.agentServer().
+					recordBuildStatus(f.ctx, f.clusterID, uuid.MustParse(buildID), report); err != nil {
+					t.Fatal(err)
+				}
+			} else if err := f.cancelDeployment(t, pending.String()); err != nil {
+				t.Fatal(err)
+			}
+			sent := f.sendPending(t, f.agentServer())
+			if len(sent) != 1 || sent[0].GetDelete().GetPlacementId() != deleted.ID.String() {
+				t.Fatalf("lost outstanding deletion: %v", sent)
+			}
+			f.agentServer().recordApplied(f.ctx, f.clusterID, applied(deleted.ID, deleted.DesiredRevision))
+			if got := f.count(t, "SELECT count(*) FROM placements WHERE resource_id=$1"); got != 0 {
+				t.Fatalf("acknowledged tombstones = %d", got)
+			}
+		})
+	}
+}
+
+func TestReplacingAPendingRegionKeepsItsHistoryOnAnotherWorker(t *testing.T) {
+	t.Parallel()
+	f := newBuildFixture(t)
+	buildID := f.queued(t)
+	pending := deployBuild(t, f, buildID)
+	if _, err := f.pool.Exec(t.Context(), "UPDATE clusters SET is_active=false WHERE id=$1", f.clusterID); err != nil {
+		t.Fatal(err)
+	}
+	replacement, err := deployService(t, f.deployFixture, imageService())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p := f.placement(t, f.otherCluster); p.DeploymentID.String() != replacement.GetDeploymentId() {
+		t.Fatalf("replacement = %+v", p)
+	}
+	history := f.getDeployment(t, pending.String()).GetPlacements()
+	if len(history) != 1 || history[0].GetStatus() != deploymentv1.PlacementStatus_PLACEMENT_STATUS_CANCELED {
+		t.Fatalf("pending region history = %v", history)
+	}
+	if status := f.row(t, buildID).Status; status != genDb.BuildStatusCanceled {
+		t.Fatalf("superseded build = %s", status)
+	}
+}

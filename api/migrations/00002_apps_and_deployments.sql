@@ -503,12 +503,12 @@ WITH inputs AS (
 )
 SELECT i.deployment_id, i.cluster_id, i.region,
        CASE WHEN resource.type = 'cron' THEN 1 ELSE (d.spec->'regions'->i.region->>'minReplicas')::int END::int AS desired_replicas,
-       CASE WHEN i.priority = 0 AND i.status IN ('running','degraded','crashed') AND newer.id IS NOT NULL
+       CASE WHEN i.priority = 0 AND i.status IN ('deploying','running','degraded','crashed') AND newer.id IS NOT NULL
             THEN 'superseded'::placement_status ELSE i.status END::placement_status AS status,
        i.deployed, i.placed_at, i.started_at,
-       CASE WHEN i.priority = 0 AND i.status IN ('running','degraded','crashed') AND newer.id IS NOT NULL
+       CASE WHEN i.priority = 0 AND i.status IN ('deploying','running','degraded','crashed') AND newer.id IS NOT NULL
             THEN newer.started_at ELSE i.completed_at END AS completed_at,
-       CASE WHEN i.priority = 0 AND i.status IN ('running','degraded','crashed') AND newer.id IS NOT NULL
+       CASE WHEN i.priority = 0 AND i.status IN ('deploying','running','degraded','crashed') AND newer.id IS NOT NULL
             THEN newer.id ELSE i.replacement END AS superseded_by,
        concat_ws('@', concat_ws(':', d.image_repository, NULLIF(d.image_tag,'')), NULLIF(d.image_digest,''))::text AS image,
        i.revision, i.snapshot
@@ -517,7 +517,7 @@ JOIN resources resource ON resource.id = d.resource_id
 LEFT JOIN LATERAL (
     SELECT next.id, n.started_at FROM deployment_requests next
     JOIN chosen n ON n.deployment_id = next.id AND n.region = i.region
-    WHERE i.priority = 0 AND i.status IN ('running','degraded','crashed')
+    WHERE i.priority = 0 AND i.status IN ('deploying','running','degraded','crashed')
       AND next.resource_id = d.resource_id AND next.environment_id = d.environment_id
       AND (next.created_at,next.id) > (d.created_at,d.id) AND n.started_at IS NOT NULL
     ORDER BY next.created_at,next.id LIMIT 1

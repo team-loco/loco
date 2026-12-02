@@ -64,7 +64,9 @@ func (s *ResourceServer) RestartResource(
 			return lockErr
 		}
 		restartedAt, timeErr := qtx.GetRestartTime(ctx)
-		if timeErr != nil { return fmt.Errorf("read restart time: %w", timeErr) }
+		if timeErr != nil {
+			return fmt.Errorf("read restart time: %w", timeErr)
+		}
 		before, readErr := qtx.ListPlacedDeploymentsForRestart(ctx, genDb.ListPlacedDeploymentsForRestartParams{
 			ResourceID: resourceID, EnvironmentID: environmentID, Region: req.GetRegion(),
 		})
