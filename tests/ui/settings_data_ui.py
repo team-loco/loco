@@ -95,7 +95,7 @@ resource = evidence.seed_resources(
                     "status": "running",
                     "placements": {"us-ca-1": {"ready_replicas": 1}},
                     "spec": {
-                        "observability": {"injectOtel": True},
+                        "observability": {"injectOtel": True, "traceSampling": 100},
                         "build": {
                             "type": "image",
                             "image": "registry.example.com/app:1",
@@ -133,7 +133,7 @@ def regional(region, mode):
         "environment": "production",
         "status": "running",
         "spec": {
-            "observability": {"injectOtel": True},
+            "observability": {"injectOtel": True, "traceSampling": 100},
             "build": {"type": "image", "image": "registry.example.com/app:1"},
             "port": 8080,
             "env": {"MODE": mode},

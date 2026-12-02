@@ -75,7 +75,7 @@ export function historyFixture() {
 					case: "service",
 					value: {
 						platform: "linux/amd64",
-						observability: { injectOtel: true },
+						observability: { injectOtel: true, traceSampling: 100 },
 						port: 8080,
 						build: {
 							type: i === 1 ? "dockerfile" : "image",

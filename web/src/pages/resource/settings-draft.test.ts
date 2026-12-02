@@ -48,7 +48,8 @@ const EAST = "us-va-1";
 const WEST = "us-ca-1";
 const IMAGE = "ghcr.io/acme/shop:1.4.0";
 const SERVED = ["loco.example.com"];
-const OBSERVABILITY = { injectOtel: true };
+const OBSERVABILITY = { injectOtel: true, traceSampling: 100 };
+const OBSERVED = { injectOtel: true, traceSampling: "100" };
 
 function deployment(id: string, regionName: string, replicas = 2): Deployment {
 	return create(DeploymentSchema, {
@@ -204,23 +205,37 @@ describe("planSave", () => {
 	});
 
 	test("SDK environment configuration redeploys every running region and preserves application variables", () => {
-		expect(base.observability).toEqual(OBSERVABILITY);
-		const observability = { injectOtel: false };
+		expect(base.observability).toEqual(OBSERVED);
+		const observability = { injectOtel: false, traceSampling: "100" };
 		expect(changeCount({ observability }, base)).toBe(1);
 		const changed = plan({ observability });
 		expect(changed.flatMap((d) => d.regions)).toEqual([EAST, WEST]);
 		for (const d of changed) {
 			const svc = getServiceSpec(create(DeploymentSchema, { spec: d.spec }));
-			expect(svc?.observability).toEqual(create(ObservabilityConfigSchema, observability));
+			expect(svc?.observability).toEqual(create(ObservabilityConfigSchema, { injectOtel: false, traceSampling: 100 }));
 			expect(svc?.env).toEqual({ LOG_LEVEL: "info" });
 		}
-		expect(changeCount({ observability: OBSERVABILITY }, base)).toBe(0);
+		expect(changeCount({ observability: OBSERVED }, base)).toBe(0);
+	});
+
+	test("trace sampling is a change, a planned number and a 0 to 100 whole number", () => {
+		const observability = { injectOtel: true, traceSampling: " 25 " };
+		expect(changeNames({ observability }, base)).toEqual(["Trace sampling"]);
+		for (const d of plan({ observability })) {
+			const svc = getServiceSpec(create(DeploymentSchema, { spec: d.spec }));
+			expect(svc?.observability).toEqual(create(ObservabilityConfigSchema, { injectOtel: true, traceSampling: 25 }));
+		}
+		const errors = (traceSampling: string): unknown =>
+			validateDraft({ observability: { injectOtel: true, traceSampling } }, base, regions, SERVED, 10, ENV, true)
+				.traceSampling;
+		for (const ok of ["0", "50", "100"]) expect(errors(ok)).toBeUndefined();
+		for (const bad of ["", "101", "-1", "1.5", "x"]) expect(errors(bad)).toBe("A whole number from 0 to 100");
 	});
 
 	test("an undeployed resource uses the API observability defaults", () => {
 		const configured = create(DefaultServiceConfigSchema, {
 			...defaults,
-			observability: create(ObservabilityConfigSchema, { injectOtel: false }),
+			observability: create(ObservabilityConfigSchema, { injectOtel: false, traceSampling: 100 }),
 		});
 		expect(baseline("shop", "shop", "", [], [EAST], true, configured, POLICY).observability.injectOtel).toBe(false);
 	});

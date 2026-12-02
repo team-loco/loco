@@ -55,7 +55,7 @@ with session(out) as browser:
     oldest_id = str(uuid.uuid4())
     stage_id = str(uuid.uuid4())
     runtime = {
-        "observability": {"injectOtel": True},
+        "observability": {"injectOtel": True, "traceSampling": 100},
         "build": {"type": "image", "image": "example.invalid/history:stable"},
         "regions": {
             "us-ca-1": {

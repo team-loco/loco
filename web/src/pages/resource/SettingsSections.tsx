@@ -496,7 +496,7 @@ export function DeploymentSection({ draft, base, errors, locked, describedBy, on
 	);
 }
 
-export function ObservabilitySection({ draft, base, locked, describedBy, onChange }: SectionProps) {
+export function ObservabilitySection({ draft, base, errors, locked, describedBy, onChange }: SectionProps) {
 	const next = draft.observability ?? base.observability;
 	return (
 		<SettingsBlock id="set-observability" title="Observability" hint="Changes apply on the next rollout.">
@@ -516,9 +516,26 @@ export function ObservabilitySection({ draft, base, locked, describedBy, onChang
 					disabled={locked}
 					aria-describedby={["observability-injectOtel-hint", describedBy].filter(Boolean).join(" ")}
 					onCheckedChange={(injectOtel: boolean) => {
-						onChange({ observability: { injectOtel } });
+						onChange({ observability: { ...next, injectOtel } });
 					}}
 				/>
+			</div>
+			<div className="mt-3.5 max-w-xs">
+				<UnitInput
+					label="Trace sampling"
+					unit="%"
+					value={next.traceSampling}
+					error={errors.traceSampling}
+					locked={locked}
+					reserve={false}
+					describedBy={["observability-traceSampling-hint", describedBy].filter(Boolean).join(" ")}
+					onChange={(traceSampling) => {
+						onChange({ observability: { ...next, traceSampling } });
+					}}
+				/>
+				<p id="observability-traceSampling-hint" className="m-0 mt-1.5 text-[13px] text-fg3">
+					The percent of new traces kept, by the gateway and by your app's tracing SDK. 100 keeps every trace.
+				</p>
 			</div>
 		</SettingsBlock>
 	);

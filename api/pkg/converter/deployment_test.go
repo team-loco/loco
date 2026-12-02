@@ -3,6 +3,7 @@ package converter
 import (
 	"testing"
 
+	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/pkg/servicedefaults"
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
 	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
@@ -157,5 +158,50 @@ func TestTraceSamplingReachesTheApplicationFromTheResource(t *testing.T) {
 	}
 	if got := ProtoToServiceDeploymentSpec(merged).Observability.TraceSampling; got != 25 {
 		t.Fatalf("application trace sampling = %d, want the resource's 25", got)
+	}
+}
+
+// A snapshot saved before an observability setting existed stores nothing for it, so redeploying it
+// inherits the resource's value.
+func TestRedeployingASnapshotWithoutObservabilityInheritsTheResource(t *testing.T) {
+	resource := &resourcev1.ServiceSpec{
+		Regions:       map[string]*resourcev1.RegionTarget{testRegion: {Enabled: true, MinReplicas: 1, MaxReplicas: 1}},
+		Observability: &deploymentv1.ObservabilityConfig{InjectOtel: new(false), TraceSampling: new(int32(25))},
+	}
+	stored := []byte(`{"build":{"type":"image","image":"example.test/app:1"}}`)
+
+	snapshot, err := DeserializeDeploymentSpec(stored, genDb.ResourceTypeService)
+	if err != nil {
+		t.Fatalf("DeserializeDeploymentSpec: %v", err)
+	}
+	merged, err := MergeDeploymentSpec(
+		&resourcev1.ResourceSpec{Spec: &resourcev1.ResourceSpec_Service{Service: resource}},
+		snapshot, []string{testRegion}, servicedefaults.Defaults{CPU: testCPU, Memory: testMemory},
+	)
+	if err != nil {
+		t.Fatalf("MergeDeploymentSpec: %v", err)
+	}
+	got := merged.GetService().GetObservability()
+	if got.GetInjectOtel() || got.GetTraceSampling() != 25 {
+		t.Fatalf("service redeploy observability = %v, want inject_otel false and trace_sampling 25", got)
+	}
+
+	cronSnapshot, err := DeserializeDeploymentSpec([]byte(`{}`), genDb.ResourceTypeCron)
+	if err != nil {
+		t.Fatalf("DeserializeDeploymentSpec cron: %v", err)
+	}
+	cron := &resourcev1.CronSpec{
+		Regions:       map[string]*resourcev1.RegionTarget{testRegion: {Enabled: true}},
+		Observability: resource.GetObservability(),
+	}
+	mergedCron, err := MergeCronDeploymentSpec(
+		cron, cronSnapshot.GetCron(), []string{testRegion}, servicedefaults.Defaults{CPU: testCPU, Memory: testMemory},
+	)
+	if err != nil {
+		t.Fatalf("MergeCronDeploymentSpec: %v", err)
+	}
+	got = mergedCron.GetObservability()
+	if got.GetInjectOtel() || got.GetTraceSampling() != 25 {
+		t.Fatalf("cron redeploy observability = %v, want inject_otel false and trace_sampling 25", got)
 	}
 }

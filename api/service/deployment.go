@@ -32,6 +32,7 @@ import (
 	configv1 "github.com/team-loco/loco/gen/go/loco/config/v1"
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
 	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
+	"github.com/team-loco/loco/internal/observabilityconfig"
 	"github.com/team-loco/loco/internal/rpcerr"
 	"github.com/team-loco/loco/internal/workloadplatform"
 )
@@ -104,12 +105,23 @@ type placementView struct {
 	Observed     json.RawMessage       `json:"observed"`
 }
 
+// withObservabilityDefaults fills unset observability settings with the API defaults for clients.
+func withObservabilityDefaults(spec *deploymentv1.DeploymentSpec) {
+	switch v := spec.GetSpec().(type) {
+	case *deploymentv1.DeploymentSpec_Service:
+		v.Service.Observability = observabilityconfig.Resolve(nil, v.Service.GetObservability()).Proto()
+	case *deploymentv1.DeploymentSpec_Cron:
+		v.Cron.Observability = observabilityconfig.Resolve(nil, v.Cron.GetObservability()).Proto()
+	}
+}
+
 func deploymentToProto(row genDb.GetDeploymentViewRow) (*deploymentv1.Deployment, error) {
 	d := row.Deployment
 	spec, err := converter.StoredDeploymentSpec(d, row.ResourceType)
 	if err != nil {
 		return nil, fmt.Errorf("decode spec of deployment %s: %w", d.ID, err)
 	}
+	withObservabilityDefaults(spec)
 	var commit *deploymentv1.SourceCommit
 	if d.CommitSha != nil {
 		commit = &deploymentv1.SourceCommit{Sha: *d.CommitSha, Dirty: d.CommitDirty, Message: row.CommitMessage}

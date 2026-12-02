@@ -147,7 +147,7 @@ The **Variables** section of a resource's settings lists the variables the activ
 
 ### Trace sampling
 
-Each resource has one trace sampling rate, the percent of new traces Loco keeps. It defaults to 100. Set it with `observability.traceSampling` in `loco.yaml`:
+Each resource has one trace sampling rate, the percent of new traces Loco keeps. It defaults to 100. Set it with `observability.traceSampling` in `loco.yaml`, or, for a service deployed from the dashboard, in the **Trace sampling** field of the resource's **Observability** settings. Saving the field redeploys the service. For a service deployed from `loco.yaml`, the settings show the rate read-only.
 
 ```yaml
 services:

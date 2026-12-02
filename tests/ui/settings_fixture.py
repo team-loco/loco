@@ -22,7 +22,7 @@ def seed_settings_resource(state, prefix, cpu="100m", memory="128Mi", health=Tru
             }
         },
         "port": 8080,
-        "observability": {"injectOtel": True},
+        "observability": {"injectOtel": True, "traceSampling": 100},
         "healthCheck": {
             "path": "/health",
             "initialDelaySeconds": 5,

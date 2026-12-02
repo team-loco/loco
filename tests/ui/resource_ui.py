@@ -47,7 +47,7 @@ def check_transport(state, browser):
                         "placements": {"us-ca-1": {}},
                         "spec": {
                             "platform": "linux/amd64",
-                            "observability": {"injectOtel": True},
+                            "observability": {"injectOtel": True, "traceSampling": 100},
                             "build": {
                                 "type": "image",
                                 "image": "registry.example.com/shop:latest",
@@ -164,7 +164,7 @@ def check_details(state, browser):
     image = f"registry.example.com/recommendation-{resource}:{deployment}"
     runtime = {
         "platform": "linux/amd64",
-        "observability": {"injectOtel": True},
+        "observability": {"injectOtel": True, "traceSampling": 100},
         "build": {"type": "image", "image": image},
         "port": 8080,
         "env": {"MODE": "production", "API_BASE_URL": "https://api.example.test"},

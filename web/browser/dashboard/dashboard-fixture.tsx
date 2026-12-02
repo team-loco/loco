@@ -73,7 +73,7 @@ export const deployments = resources.map((resource, i) =>
 				value: {
 					build: { type: "image", image: "registry.example.com/responsive/application:production" },
 					port: 8080,
-					observability: { injectOtel: true },
+					observability: { injectOtel: true, traceSampling: 100 },
 					regions: { "us-ca-1": { cpu: "100m", memory: "128Mi", minReplicas: 1, maxReplicas: 1 } },
 				},
 			},
@@ -154,7 +154,7 @@ export function dashboardApi() {
 					memory: "128Mi",
 					minReplicas: 1,
 					maxReplicas: 1,
-					observability: { injectOtel: true },
+					observability: { injectOtel: true, traceSampling: 100 },
 				},
 			}),
 		})

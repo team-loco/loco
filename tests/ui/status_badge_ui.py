@@ -27,7 +27,7 @@ drafts_key = f"loco:drafts:v1:{org}:{workspace}:{production}"
 
 def runtime(replicas):
     return {
-        "observability": {"injectOtel": True},
+        "observability": {"injectOtel": True, "traceSampling": 100},
         "build": {"type": "image", "image": "example.invalid/badge:1"},
         "port": 8080,
         "regions": {
