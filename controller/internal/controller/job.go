@@ -107,13 +107,17 @@ func (r *PlacementReconciler) reconcileJob(
 			status.NextTick = &metav1.Time{Time: next}
 		}
 	}
-	if err = r.pruneRunJobs(ctx, jobs, now); err != nil {
+	pruneAt, err := r.pruneRunJobs(ctx, jobs, now)
+	if err != nil {
 		return ctrl.Result{}, err
 	}
 	if err = r.pruneJobEnvSecrets(ctx, app, jobs); err != nil {
 		return ctrl.Result{}, err
 	}
 	acceptJob(app)
+	if next.IsZero() {
+		next = pruneAt
+	}
 	if next.IsZero() {
 		return ctrl.Result{}, nil
 	}
@@ -677,7 +681,8 @@ func backlog(jobs []batchv1.Job) int {
 }
 
 // pruneRunJobs deletes reported Jobs past the newest jobKeptJobs once they are runJobRetention old.
-func (r *PlacementReconciler) pruneRunJobs(ctx context.Context, jobs []batchv1.Job, now time.Time) error {
+func (r *PlacementReconciler) pruneRunJobs(ctx context.Context, jobs []batchv1.Job, now time.Time) (time.Time, error) {
+	var next time.Time
 	kept := 0
 	for i := len(jobs) - 1; i >= 0; i-- {
 		job := &jobs[i]
@@ -687,14 +692,21 @@ func (r *PlacementReconciler) pruneRunJobs(ctx context.Context, jobs []batchv1.J
 			continue
 		}
 		kept++
-		if kept <= jobKeptJobs || now.Sub(job.CreationTimestamp.Time) < runJobRetention {
+		if kept <= jobKeptJobs {
+			continue
+		}
+		expires := job.CreationTimestamp.Add(runJobRetention)
+		if now.Before(expires) {
+			if next.IsZero() || expires.Before(next) {
+				next = expires
+			}
 			continue
 		}
 		if err := r.deleteRunJob(ctx, job); err != nil {
-			return err
+			return time.Time{}, err
 		}
 	}
-	return nil
+	return next, nil
 }
 
 func (r *PlacementReconciler) deleteRunJob(ctx context.Context, job *batchv1.Job) error {

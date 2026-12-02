@@ -197,6 +197,15 @@ func TestFinalizerWaitsForTheControllerToMovePastTheClaim(t *testing.T) {
 				app.Status.Job.LastTick = &metav1.Time{Time: testTick}
 			},
 		},
+		"scheduled run whose schedule is removed": {
+			pending: func(app *locoControllerV1.Placement) {
+				app.Status.Job.LastTick = &metav1.Time{Time: testTick.Add(-time.Hour)}
+			},
+			passed: func(app *locoControllerV1.Placement) {
+				app.Spec.JobSpec.Schedule = ""
+				app.Status.Job.LastTick = nil
+			},
+		},
 		"manual run not yet recorded as started": {
 			runID: testRunID,
 			pending: func(app *locoControllerV1.Placement) {

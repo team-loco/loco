@@ -688,6 +688,30 @@ var _ = Describe("Job placements", func() {
 		Expect(f.missed()).To(BeEmpty())
 	})
 
+	It("requeues manual Job retention without starting a run", func() {
+		f := newJobFixture("manual-retention", "")
+		for i := range jobKeptJobs + 1 {
+			claim := locov1alpha1.JobRunRef{
+				RunID:   fmt.Sprintf("run-%d", i),
+				JobName: fmt.Sprintf("%s-done-%d", testAppName(f.app), i),
+			}
+			job, err := f.r.desiredRunJob(f.app, claim, envSecretMount{})
+			Expect(err).NotTo(HaveOccurred())
+			job.Annotations[locov1alpha1.AnnotationJobOutcome] = string(locov1alpha1.JobSucceeded)
+			job.Finalizers = nil
+			Expect(k8sClient.Create(ctx, job)).To(Succeed())
+		}
+		created := f.jobs()[0].CreationTimestamp.Time
+		result := f.at(created.Add(30 * time.Minute)).reconcile()
+		Expect(result.RequeueAfter).To(Equal(30 * time.Minute))
+		Expect(f.jobs()).To(HaveLen(jobKeptJobs + 1))
+		result = f.at(created.Add(runJobRetention)).reconcile()
+		Expect(result.RequeueAfter).To(BeZero())
+		Expect(f.jobs()).To(HaveLen(jobKeptJobs))
+		Expect(f.app.Status.Job.NextTick).To(BeNil())
+		Expect(f.missed()).To(BeEmpty())
+	})
+
 	It("misses new ticks while too many finished runs wait to be reported", func() {
 		f := newJobFixture("backlog", "*/5 * * * *")
 		f.reconcile()

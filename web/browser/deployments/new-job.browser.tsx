@@ -23,12 +23,7 @@ import { NewJob } from "@/pages/resources/NewJob";
 import { Resource } from "@/pages/Resource";
 import { FakeApi, renderApp, renderConsole } from "../fixture";
 
-const env = create(EnvironmentSchema, {
-	id: "env-1",
-	workspaceId: "ws-1",
-	name: "Production",
-	slug: "production",
-});
+const env = create(EnvironmentSchema, { id: "env-1", workspaceId: "ws-1", name: "Production", slug: "production" });
 const base = "/org/org-1/wks/ws-1";
 const regions = ["us-ca-1", "us-va-1"] as const;
 const blocker = "run-previous-12345678";
@@ -79,9 +74,7 @@ const deployment = create(DeploymentSchema, {
 
 function jobApi() {
 	return new FakeApi()
-		.on(TokenService, {
-			getScopes: () => ({ scopes: [{ entityType: EntityType.SYSTEM, scope: Scope.ADMIN }] }),
-		})
+		.on(TokenService, { getScopes: () => ({ scopes: [{ entityType: EntityType.SYSTEM, scope: Scope.ADMIN }] }) })
 		.on(ConfigService, {
 			getConfig: () => ({
 				defaultRegion: regions[0],
@@ -93,12 +86,7 @@ function jobApi() {
 					maxTimeoutSeconds: 3600,
 					maxRetries: 10,
 				},
-				sizeLimits: {
-					minCpuMillis: 100,
-					maxCpuMillis: 4000,
-					minMemoryBytes: 134217728n,
-					maxMemoryBytes: 8589934592n,
-				},
+				sizeLimits: { minCpuMillis: 100, maxCpuMillis: 4000, minMemoryBytes: 134217728n, maxMemoryBytes: 8589934592n },
 				historyRetention: { events: { seconds: 604800n } },
 			}),
 		})
@@ -134,18 +122,10 @@ function jobApi() {
 			queryDeploymentBuckets: () => ({}),
 		})
 		.on(UserService, { whoAmI: () => ({ user: { id: "user-1", name: "Owner" } }) })
-		.on(OrgService, {
-			listUserOrgs: () => ({ orgs: [{ id: "org-1", name: "acme" }] }),
-			listOrgMembers: () => ({}),
-		})
+		.on(OrgService, { listUserOrgs: () => ({ orgs: [{ id: "org-1", name: "acme" }] }), listOrgMembers: () => ({}) })
 		.on(WorkspaceService, {
 			getWorkspace: () => ({
-				workspace: {
-					id: "ws-1",
-					orgId: "org-1",
-					name: "shared",
-					effectiveRetention: { logDays: 7, metricDays: 7 },
-				},
+				workspace: { id: "ws-1", orgId: "org-1", name: "shared", effectiveRetention: { logDays: 7, metricDays: 7 } },
 			}),
 			listOrgWorkspaces: () => ({ workspaces: [{ id: "ws-1", orgId: "org-1", name: "shared" }] }),
 		})

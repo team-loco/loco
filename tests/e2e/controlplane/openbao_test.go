@@ -102,7 +102,7 @@ func (cp *controlPlane) checkRestore(t *testing.T) {
 		return c.MustKubectl(t, append(ns, args...)...)
 	}
 	kubectl("delete", "job", snapshotJob, "--ignore-not-found")
-	kubectl("create", "job", snapshotJob, "--from=jobjob/"+release+"-openbao-snapshot")
+	kubectl("create", "job", snapshotJob, "--from=cronjob/"+release+"-openbao-snapshot")
 	kubectl("wait", "--for=condition=complete", "job/"+snapshotJob, "--timeout", installTimeout.String())
 	s3 := cp.values.OpenBao.Snapshots.S3
 	objects := strings.Fields(kubectl("exec", "deployment/s3", "--", "find", "/data/"+s3.Bucket+"/"+s3.Prefix,
