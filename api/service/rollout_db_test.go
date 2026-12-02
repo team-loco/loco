@@ -149,40 +149,39 @@ func activityRows(t *testing.T, f *deployFixture, id uuid.UUID) int {
 func TestRolloutConcurrentSequences(t *testing.T) {
 	t.Parallel()
 	f := newDeployFixture(t)
-	id, err := f.deploy(t.Context(), staticSpec)
-	if err != nil {
-		t.Fatal(err)
-	}
-	placement := f.placement(t, f.clusterID)
+	id, other, _ := f.twoRegionDeployment(t)
+	worker, _ := f.resourceByName(t, applyWorker)
+	placements := []genDb.Placement{f.placementOf(t, worker.ID, f.clusterID), f.placementOf(t, worker.ID, other)}
 	var wg sync.WaitGroup
-	errs := make(chan error, 2)
-	for _, revision := range []int64{2, 3} {
+	for _, placement := range placements {
 		wg.Go(func() {
-			errs <- withTx(t.Context(), f.pool, func(qtx *genDb.Queries) error {
-				report := &agentv1.PlacementStatus{
-					PlacementId: placement.ID.String(), ObservedRevision: revision,
-					DesiredReplicas: 1,
-					Replicas:        []*deploymentv1.Replica{{Uid: uuid.NewString(), State: "Serving", PlacementRevision: revision}},
-				}
-				scope := activityScope{clusterID: &f.clusterID, region: testRegion, revision: revision}
-				return ingestRollout(t.Context(), qtx, id, scope, report)
+			f.agentServer().recordStatus(t.Context(), placement.ClusterID, 0, &agentv1.PlacementStatus{
+				PlacementId:      placement.ID.String(),
+				DeploymentId:     id.String(),
+				ObservedRevision: placement.DesiredRevision,
+				Healthy:          true,
+				Available:        true,
+				Deployed:         true,
+				ReadyReplicas:    1,
+				DesiredReplicas:  1,
+				Replicas: []*deploymentv1.Replica{
+					{
+						Uid:               uuid.NewString(),
+						State:             string(loco.ReplicaServing),
+						PlacementRevision: placement.DesiredRevision,
+					},
+				},
 			})
 		})
 	}
 	wg.Wait()
-	close(errs)
-	for err := range errs {
-		if err != nil {
-			t.Fatal(err)
-		}
+	var count, maxSeq, serving int64
+	if err := f.pool.QueryRow(t.Context(), `SELECT count(*),max(seq),count(*) FILTER (WHERE message='Serving traffic')
+ FROM deployment_activity WHERE deployment_id=$1`, id).Scan(&count, &maxSeq, &serving); err != nil {
+		t.Fatal(err)
 	}
-	var count int
-	var maxSeq int64
-	if err := f.pool.QueryRow(t.Context(), `SELECT count(*),max(seq) FROM deployment_activity WHERE deployment_id=$1`, id).
-		Scan(&count, &maxSeq); err != nil ||
-		int64(count) != maxSeq ||
-		count != 4 {
-		t.Fatalf("count=%d max=%d err=%v", count, maxSeq, err)
+	if serving != 2 || count != maxSeq {
+		t.Fatalf("serving=%d count=%d max=%d", serving, count, maxSeq)
 	}
 }
 

@@ -229,15 +229,8 @@ func ingestRollout(
 	if err != nil {
 		return fmt.Errorf("reported placement id: %w", err)
 	}
-	stored, err := qtx.GetPlacementObservation(
-		ctx,
-		genDb.GetPlacementObservationParams{ID: placementID, ClusterID: clusterID},
-	)
-	if err != nil {
-		return fmt.Errorf("read placement observation: %w", err)
-	}
 	var previous rolloutSnapshot
-	if err := json.Unmarshal(stored.Rollout, &previous); err != nil {
+	if err := json.Unmarshal(scope.previousRollout, &previous); err != nil {
 		return fmt.Errorf("decode observation: %w", err)
 	}
 	if scope.previousRevision != revision {
@@ -325,6 +318,7 @@ func capturePlacementRollout(
 		region:           placement.Region,
 		revision:         report.GetObservedRevision(),
 		previousRevision: placement.PreviousRevision,
+		previousRollout:  placement.PreviousRollout,
 	}
 	if err := ingestRollout(ctx, qtx, id, scope, report); err != nil {
 		return genDb.Deployment{}, err
@@ -367,6 +361,7 @@ type activityScope struct {
 	region           string
 	revision         int64
 	previousRevision int64
+	previousRollout  []byte
 }
 
 func writeDeploymentActivity(

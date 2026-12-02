@@ -1069,7 +1069,9 @@ func (q *Queries) SuspendOrgPlacements(ctx context.Context, orgID uuid.UUID) ([]
 
 const updatePlacementStatus = `-- name: UpdatePlacementStatus :one
 WITH previous AS MATERIALIZED (
-    SELECT id, observed_revision FROM placements WHERE placements.id = $3 AND placements.cluster_id = $4 FOR UPDATE
+    SELECT id, observed_revision,
+           CASE WHEN reported_deployment_id IS NOT NULL THEN rollout ELSE '{}'::jsonb END AS rollout
+    FROM placements WHERE placements.id = $3 AND placements.cluster_id = $4 FOR UPDATE
 )
 UPDATE placements
 SET observed_revision = $1,
@@ -1086,7 +1088,7 @@ WHERE placements.id = previous.id AND placements.id = $3
   AND ($1::bigint <> placements.observed_revision
        OR placements.reported_deployment_id IS NULL
        OR placements.reported_deployment_id = COALESCE($5::uuid,placements.deployment_id))
-RETURNING deployment_id, desired_revision, resource_id, environment_id, region, previous.observed_revision AS previous_revision
+RETURNING deployment_id, desired_revision, resource_id, environment_id, region, previous.observed_revision AS previous_revision, previous.rollout AS previous_rollout
 `
 
 type UpdatePlacementStatusParams struct {
@@ -1104,6 +1106,7 @@ type UpdatePlacementStatusRow struct {
 	EnvironmentID    uuid.UUID  `json:"environmentId"`
 	Region           string     `json:"region"`
 	PreviousRevision int64      `json:"previousRevision"`
+	PreviousRollout  []byte     `json:"previousRollout"`
 }
 
 func (q *Queries) UpdatePlacementStatus(ctx context.Context, arg UpdatePlacementStatusParams) (UpdatePlacementStatusRow, error) {
@@ -1122,6 +1125,7 @@ func (q *Queries) UpdatePlacementStatus(ctx context.Context, arg UpdatePlacement
 		&i.EnvironmentID,
 		&i.Region,
 		&i.PreviousRevision,
+		&i.PreviousRollout,
 	)
 	return i, err
 }

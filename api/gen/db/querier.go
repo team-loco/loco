@@ -192,7 +192,6 @@ type Querier interface {
 	GetOrgLimitOverrides(ctx context.Context, orgID uuid.UUID) (OrgLimitOverride, error)
 	GetOrganizationByID(ctx context.Context, id uuid.UUID) (GetOrganizationByIDRow, error)
 	GetOrganizationIDByWorkspaceID(ctx context.Context, id uuid.UUID) (uuid.UUID, error)
-	GetPlacementObservation(ctx context.Context, arg GetPlacementObservationParams) (GetPlacementObservationRow, error)
 	GetPlacementTraceparent(ctx context.Context, id uuid.UUID) (*string, error)
 	GetRegistryGrant(ctx context.Context, arg GetRegistryGrantParams) (GetRegistryGrantRow, error)
 	GetResourceByID(ctx context.Context, id uuid.UUID) (Resource, error)

@@ -149,7 +149,9 @@ RETURNING desired_revision;
 
 -- name: UpdatePlacementStatus :one
 WITH previous AS MATERIALIZED (
-    SELECT id, observed_revision FROM placements WHERE placements.id = sqlc.arg(id) AND placements.cluster_id = sqlc.arg(cluster_id) FOR UPDATE
+    SELECT id, observed_revision,
+           CASE WHEN reported_deployment_id IS NOT NULL THEN rollout ELSE '{}'::jsonb END AS rollout
+    FROM placements WHERE placements.id = sqlc.arg(id) AND placements.cluster_id = sqlc.arg(cluster_id) FOR UPDATE
 )
 UPDATE placements
 SET observed_revision = sqlc.arg(observed_revision),
@@ -166,7 +168,7 @@ WHERE placements.id = previous.id AND placements.id = sqlc.arg(id)
   AND (sqlc.arg(observed_revision)::bigint <> placements.observed_revision
        OR placements.reported_deployment_id IS NULL
        OR placements.reported_deployment_id = COALESCE(sqlc.narg(reported_deployment_id)::uuid,placements.deployment_id))
-RETURNING deployment_id, desired_revision, resource_id, environment_id, region, previous.observed_revision AS previous_revision;
+RETURNING deployment_id, desired_revision, resource_id, environment_id, region, previous.observed_revision AS previous_revision, previous.rollout AS previous_rollout;
 
 -- name: NotifyClusterPlacements :exec
 SELECT pg_notify('placements', sqlc.arg(cluster_id)::text);

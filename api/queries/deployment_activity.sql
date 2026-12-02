@@ -6,10 +6,6 @@ WHERE id = sqlc.arg(deployment_id) RETURNING activity_seq;
 INSERT INTO deployment_activity(deployment_id, seq, revision, at, severity, replica_uid, replica_name, message, cluster_id, region)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10);
 
--- name: GetPlacementObservation :one
-SELECT CASE WHEN reported_deployment_id IS NOT NULL THEN rollout ELSE '{}'::jsonb END AS rollout, observed_revision FROM placements
-WHERE id = sqlc.arg(id) AND cluster_id = sqlc.arg(cluster_id) FOR UPDATE;
-
 -- name: StorePlacementObservation :exec
 -- A report switches attribution only after freezing the outgoing version's last report.
 WITH finished_report AS (

@@ -29,28 +29,6 @@ func (q *Queries) AllocateActivitySeq(ctx context.Context, arg AllocateActivityS
 	return activity_seq, err
 }
 
-const getPlacementObservation = `-- name: GetPlacementObservation :one
-SELECT CASE WHEN reported_deployment_id IS NOT NULL THEN rollout ELSE '{}'::jsonb END AS rollout, observed_revision FROM placements
-WHERE id = $1 AND cluster_id = $2 FOR UPDATE
-`
-
-type GetPlacementObservationParams struct {
-	ID        uuid.UUID `json:"id"`
-	ClusterID uuid.UUID `json:"clusterId"`
-}
-
-type GetPlacementObservationRow struct {
-	Rollout          []byte `json:"rollout"`
-	ObservedRevision int64  `json:"observedRevision"`
-}
-
-func (q *Queries) GetPlacementObservation(ctx context.Context, arg GetPlacementObservationParams) (GetPlacementObservationRow, error) {
-	row := q.db.QueryRow(ctx, getPlacementObservation, arg.ID, arg.ClusterID)
-	var i GetPlacementObservationRow
-	err := row.Scan(&i.Rollout, &i.ObservedRevision)
-	return i, err
-}
-
 const insertDeploymentActivity = `-- name: InsertDeploymentActivity :exec
 INSERT INTO deployment_activity(deployment_id, seq, revision, at, severity, replica_uid, replica_name, message, cluster_id, region)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
