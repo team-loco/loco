@@ -167,6 +167,9 @@ func (c *jobRun) pending(claim *locov1alpha1.JobRunRef) bool {
 	if claim.RunID != "" {
 		return !slices.Contains(status.StartedManualRuns, claim.RunID)
 	}
+	if c.app.Spec.JobSpec.Manual() {
+		return false
+	}
 	return status.LastTick == nil || claim.ScheduledAt.After(status.LastTick.Time)
 }
 
@@ -186,10 +189,6 @@ func (c *jobRun) settle(ctx context.Context) error {
 		if job.Annotations[locov1alpha1.AnnotationJobOutcome] != "" {
 			status.ActiveRun = nil
 		}
-		return nil
-	}
-	if claim.RunID == "" && c.app.Spec.JobSpec.Manual() {
-		status.ActiveRun = nil
 		return nil
 	}
 	dropped := claim.RunID != "" && !slices.Contains(c.app.Spec.JobSpec.ManualRuns, claim.RunID)
@@ -221,7 +220,6 @@ func (c *jobRun) advance(backlogged bool) time.Time {
 	spec, status := c.app.Spec.JobSpec, c.app.Status.Job
 	if spec.Manual() {
 		c.replaceSchedule()
-		status.Schedule, status.TimeZone = "", ""
 		status.LastTick = nil
 		return time.Time{}
 	}

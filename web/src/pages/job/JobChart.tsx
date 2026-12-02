@@ -130,11 +130,9 @@ export function JobChart({
 	manual: boolean;
 	onOpenRun: (runId: string) => void;
 }) {
-	let emptyHint = "Use Run now to start a run.";
-	if (!manual) {
-		const next = firstRun === "" ? "" : `The next run starts ${firstRun}. `;
-		emptyHint = `${next}Use Run now to try it sooner.`;
-	}
+	const emptyHint = manual
+		? "Use Run now to start a run."
+		: `${firstRun && `The next run starts ${firstRun}. `}Use Run now to try it sooner.`;
 	const pref = useJobTimePreferences();
 	const rangeMs = RANGES.find((r) => r.value === range)?.ms ?? 0;
 	const bucketCount = BUCKETS[range];
