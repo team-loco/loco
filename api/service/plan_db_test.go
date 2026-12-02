@@ -241,14 +241,13 @@ func (f *deployFixture) runBuild(t *testing.T, resourceName string, buildID uuid
 		testRegistryHost, resourceName, testDigest, buildID, testRegion)
 	insert := `
 WITH d AS (
-    INSERT INTO deployments (requested_by_audit_id, resource_id, status, trigger,
-                             spec, spec_version, environment_id, started_at, build_id, image_repository, image_digest)
-    SELECT $6, id, 'running', 'deploy',
-           $4, 1, $5, NOW(), $7, $8, $9 FROM resources WHERE name = $1
+    INSERT INTO deployment_requests (requested_by_audit_id, resource_id, trigger, spec, spec_version,
+    environment_id, started_at, build_id, image_repository, image_digest) SELECT $6, id, 'deploy', $4, 1, $5,
+    NOW(), $7, $8, $9 FROM resources WHERE name = $1
     RETURNING id, resource_id
 ), dp AS (
-    INSERT INTO deployment_placements (deployment_id, cluster_id, region, desired_replicas, status, image, started_at)
-    SELECT id, $3, $2, 1, 'running', '', NOW() FROM d
+    INSERT INTO deployment_region_results (deployment_id, cluster_id, region, outcome, started_at) SELECT id,
+    $3, $2, 'running', NOW() FROM d
 )
 INSERT INTO placements (resource_id, cluster_id, region, deployment_id, environment_id, desired_spec)
 SELECT resource_id, $3, $2, id, $5, '{"app_spec":{}}' FROM d`

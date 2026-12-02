@@ -14,6 +14,7 @@ import (
 type Querier interface {
 	AddSystemRoleEntries(ctx context.Context, arg AddSystemRoleEntriesParams) error
 	AddUserScope(ctx context.Context, arg AddUserScopeParams) error
+	AdmitPlacement(ctx context.Context, arg AdmitPlacementParams) error
 	// Records a report of a Run now request's Job on its pending row, moving the outcome forward only.
 	AdvanceManualCronRun(ctx context.Context, arg AdvanceManualCronRunParams) (CronRunOutcome, error)
 	AdvancePlacementPastRevision(ctx context.Context, arg AdvancePlacementPastRevisionParams) (int64, error)
@@ -77,7 +78,6 @@ type Querier interface {
 	CreateClusterHeartbeat(ctx context.Context, arg CreateClusterHeartbeatParams) (CreateClusterHeartbeatRow, error)
 	// Deployment queries
 	CreateDeployment(ctx context.Context, arg CreateDeploymentParams) (uuid.UUID, error)
-	CreateDeploymentPlacement(ctx context.Context, arg CreateDeploymentPlacementParams) error
 	CreateEnvironment(ctx context.Context, arg CreateEnvironmentParams) (Environment, error)
 	CreateIdentity(ctx context.Context, arg CreateIdentityParams) (Identity, error)
 	CreateInvitation(ctx context.Context, arg CreateInvitationParams) (Invitation, error)
@@ -100,7 +100,7 @@ type Querier interface {
 	DeleteAPITokenByHash(ctx context.Context, tokenHash string) error
 	DeleteAPITokenByNameAndEntity(ctx context.Context, arg DeleteAPITokenByNameAndEntityParams) error
 	DeleteAlert(ctx context.Context, fingerprint string) error
-	DeleteAppliedPlacement(ctx context.Context, arg DeleteAppliedPlacementParams) (int64, error)
+	DeleteAppliedPlacement(ctx context.Context, arg DeleteAppliedPlacementParams) (int32, error)
 	DeleteClusterHeartbeat(ctx context.Context, clusterID uuid.UUID) error
 	DeleteClusterRegistryCredentials(ctx context.Context, clusterID uuid.UUID) error
 	DeleteEnvironment(ctx context.Context, id uuid.UUID) error
@@ -131,8 +131,6 @@ type Querier interface {
 	DeleteWebhookDeliveriesBefore(ctx context.Context, arg DeleteWebhookDeliveriesBeforeParams) (int64, error)
 	DeleteWorkspace(ctx context.Context, id uuid.UUID) error
 	DeleteWorkspaceWebhook(ctx context.Context, arg DeleteWorkspaceWebhookParams) (int64, error)
-	// Records that a running placement's current revision became healthy with every replica available.
-	DeployDeploymentPlacement(ctx context.Context, arg DeployDeploymentPlacementParams) (int64, error)
 	EnrollCluster(ctx context.Context, arg EnrollClusterParams) (EnrollClusterRow, error)
 	// Returns the last seq examined and the number of records deleted.
 	ExpireAuditRecords(ctx context.Context, arg ExpireAuditRecordsParams) ([]int64, error)
@@ -142,6 +140,11 @@ type Querier interface {
 	// Locks each build's resource before the build, in resource id order.
 	FailClusterBuilds(ctx context.Context, arg FailClusterBuildsParams) ([]FailClusterBuildsRow, error)
 	FinishBuild(ctx context.Context, arg FinishBuildParams) (FinishBuildRow, error)
+	FinishPendingRegion(ctx context.Context, arg FinishPendingRegionParams) error
+	FinishPlacementRegions(ctx context.Context, arg FinishPlacementRegionsParams) error
+	// The returned deployment projections precede this statement's writes. The next statement sees
+	// the saved regional finishes, so aggregate transition events compare the two under the resource lock.
+	FinishReplacedRegions(ctx context.Context, deploymentID uuid.UUID) ([]Deployment, error)
 	// Ends the Run now requests a removed placement never started; its cluster no longer runs them.
 	FinishUnstartedCronRuns(ctx context.Context, placementID uuid.UUID) error
 	FinishWebhookDelivery(ctx context.Context, arg FinishWebhookDeliveryParams) (int64, error)
@@ -170,7 +173,7 @@ type Querier interface {
 	GetDatabaseStats(ctx context.Context) (GetDatabaseStatsRow, error)
 	GetDeploymentByID(ctx context.Context, id uuid.UUID) (Deployment, error)
 	GetDeploymentEvent(ctx context.Context, id uuid.UUID) (GetDeploymentEventRow, error)
-	GetDeploymentPlacement(ctx context.Context, arg GetDeploymentPlacementParams) (DeploymentPlacement, error)
+	GetDeploymentPlacement(ctx context.Context, arg GetDeploymentPlacementParams) (DeploymentRegion, error)
 	GetDeploymentResourceID(ctx context.Context, id uuid.UUID) (uuid.UUID, error)
 	GetDeploymentView(ctx context.Context, id uuid.UUID) (GetDeploymentViewRow, error)
 	GetEnrolledCluster(ctx context.Context, id uuid.UUID) (GetEnrolledClusterRow, error)
@@ -190,7 +193,6 @@ type Querier interface {
 	GetOrganizationByID(ctx context.Context, id uuid.UUID) (GetOrganizationByIDRow, error)
 	GetOrganizationIDByWorkspaceID(ctx context.Context, id uuid.UUID) (uuid.UUID, error)
 	GetPlacementTraceparent(ctx context.Context, id uuid.UUID) (*string, error)
-	GetPreviousPlacementRollout(ctx context.Context, arg GetPreviousPlacementRolloutParams) ([]byte, error)
 	GetRegistryGrant(ctx context.Context, arg GetRegistryGrantParams) (GetRegistryGrantRow, error)
 	GetResourceByID(ctx context.Context, id uuid.UUID) (Resource, error)
 	GetResourceBySlugAndWorkspace(ctx context.Context, arg GetResourceBySlugAndWorkspaceParams) (Resource, error)
@@ -292,7 +294,8 @@ type Querier interface {
 	// Runtime references protect images; superseded history alone does not keep them.
 	ListDeletableBuildImages(ctx context.Context, arg ListDeletableBuildImagesParams) ([]ListDeletableBuildImagesRow, error)
 	ListDeploymentActivity(ctx context.Context, arg ListDeploymentActivityParams) ([]DeploymentActivity, error)
-	ListDeploymentPlacements(ctx context.Context, deploymentID uuid.UUID) ([]DeploymentPlacement, error)
+	ListDeploymentPlacements(ctx context.Context, deploymentID uuid.UUID) ([]DeploymentRegion, error)
+	ListDisplacedDeployments(ctx context.Context, arg ListDisplacedDeploymentsParams) ([]Deployment, error)
 	ListEligibleClusters(ctx context.Context, arg ListEligibleClustersParams) ([]ListEligibleClustersRow, error)
 	// The six largest allocations of the workspace's resources in the environment, each row carrying
 	// the totals and count over every resource with an allocation. A resource's allocation sums, over
@@ -324,7 +327,9 @@ type Querier interface {
 	ListOrgResources(ctx context.Context, arg ListOrgResourcesParams) ([]ListOrgResourcesRow, error)
 	ListOrgSummariesByIDs(ctx context.Context, orgIds []uuid.UUID) ([]ListOrgSummariesByIDsRow, error)
 	ListOrgsForUser(ctx context.Context, arg ListOrgsForUserParams) ([]ListOrgsForUserRow, error)
+	ListOtherRegionPlacements(ctx context.Context, arg ListOtherRegionPlacementsParams) ([]uuid.UUID, error)
 	ListPendingPlacements(ctx context.Context, clusterID uuid.UUID) ([]ListPendingPlacementsRow, error)
+	ListPlacedDeploymentsForRestart(ctx context.Context, arg ListPlacedDeploymentsForRestartParams) ([]Deployment, error)
 	ListPlacementSecretEnvs(ctx context.Context, environmentID uuid.UUID) ([]ListPlacementSecretEnvsRow, error)
 	ListPlacementsByIDs(ctx context.Context, arg ListPlacementsByIDsParams) ([]ListPlacementsByIDsRow, error)
 	ListQueuedClusterBuilds(ctx context.Context, clusterID *uuid.UUID) ([]ListQueuedClusterBuildsRow, error)
@@ -398,7 +403,6 @@ type Querier interface {
 	LockResourceEnvironments(ctx context.Context, id uuid.UUID) error
 	LockResourceOrganization(ctx context.Context, id uuid.UUID) (*string, error)
 	LockResources(ctx context.Context, ids []uuid.UUID) ([]uuid.UUID, error)
-	LockRollout(ctx context.Context, arg LockRolloutParams) ([]byte, error)
 	// Locks every system:admin row so concurrent changes cannot remove the last admin.
 	LockSystemAdmins(ctx context.Context) ([]uuid.UUID, error)
 	LockSystemRoleEntriesExcept(ctx context.Context, arg LockSystemRoleEntriesExceptParams) ([]LockSystemRoleEntriesExceptRow, error)
@@ -419,6 +423,7 @@ type Querier interface {
 	MarkBuildSourceDeleted(ctx context.Context, id uuid.UUID) error
 	MarkPlacementApplied(ctx context.Context, arg MarkPlacementAppliedParams) error
 	MarkPlacementDeleted(ctx context.Context, arg MarkPlacementDeletedParams) ([]MarkPlacementDeletedRow, error)
+	MarkPlacementDeployed(ctx context.Context, arg MarkPlacementDeployedParams) (int64, error)
 	MarkResourcePlacementsDeleted(ctx context.Context, resourceID uuid.UUID) ([]MarkResourcePlacementsDeletedRow, error)
 	// Marks each active cluster whose last heartbeat is older than silent_after_seconds on the database clock, the clock
 	// heartbeats are stamped with, and returns it once. The cluster rows
@@ -433,7 +438,6 @@ type Querier interface {
 	// Records that an alert's condition holds: a new alert starts pending at now; a known one takes the new value.
 	ObserveAlert(ctx context.Context, arg ObserveAlertParams) (Alert, error)
 	OpenPlacementWindow(ctx context.Context, arg OpenPlacementWindowParams) error
-	OpenRollout(ctx context.Context, arg OpenRolloutParams) error
 	OrgAdminHasNoActiveSuccessor(ctx context.Context, arg OrgAdminHasNoActiveSuccessorParams) (bool, error)
 	OrgHasWorkspacesWithResources(ctx context.Context, orgID uuid.UUID) (bool, error)
 	PostponeWebhookDelivery(ctx context.Context, arg PostponeWebhookDeliveryParams) error
@@ -465,13 +469,14 @@ type Querier interface {
 	// Splits [since, until) into bucket_count equal buckets by creation time, in exact numeric arithmetic.
 	QueryDeploymentBuckets(ctx context.Context, arg QueryDeploymentBucketsParams) ([]QueryDeploymentBucketsRow, error)
 	QueueBuild(ctx context.Context, arg QueueBuildParams) (int64, error)
-	RecomputeDeploymentStatus(ctx context.Context, id uuid.UUID) (RecomputeDeploymentStatusRow, error)
 	RecordClusterAssertion(ctx context.Context, arg RecordClusterAssertionParams) (int64, error)
 	// Runs under the heartbeat transaction/stream lock. A missing sample leaves the last sample's timestamp unchanged.
 	RecordClusterCapacity(ctx context.Context, arg RecordClusterCapacityParams) error
 	// Stamps the heartbeat with the database clock under the row lock, so the time never moves backwards, and ends
 	// any silence mark.
 	RecordClusterHeartbeat(ctx context.Context, arg RecordClusterHeartbeatParams) (time.Time, error)
+	RecordDeploymentTimes(ctx context.Context, arg RecordDeploymentTimesParams) (RecordDeploymentTimesRow, error)
+	RecordRegionFinish(ctx context.Context, arg RecordRegionFinishParams) error
 	ReencryptSecrets(ctx context.Context, arg ReencryptSecretsParams) (int64, error)
 	RegionExists(ctx context.Context, code string) (bool, error)
 	RemoveAllScopesForUserOnEntity(ctx context.Context, arg RemoveAllScopesForUserOnEntityParams) error
@@ -483,6 +488,7 @@ type Querier interface {
 	RemoveUserScope(ctx context.Context, arg RemoveUserScopeParams) error
 	RemoveWorkspace(ctx context.Context, id uuid.UUID) error
 	RequeueWebhookDelivery(ctx context.Context, id uuid.UUID) error
+	ReserveBuildPlacement(ctx context.Context, arg ReserveBuildPlacementParams) error
 	ResetLockTimeout(ctx context.Context) error
 	RestartResourcePlacements(ctx context.Context, arg RestartResourcePlacementsParams) ([]RestartResourcePlacementsRow, error)
 	ResumeOrg(ctx context.Context, id uuid.UUID) (Organization, error)
@@ -491,6 +497,7 @@ type Querier interface {
 	RevokeExpiredInvitations(ctx context.Context, arg RevokeExpiredInvitationsParams) ([]Invitation, error)
 	RevokeInvitation(ctx context.Context, id uuid.UUID) (Invitation, error)
 	RewrapEnvironmentKey(ctx context.Context, arg RewrapEnvironmentKeyParams) (int64, error)
+	RewritePlacementSpec(ctx context.Context, arg RewritePlacementSpecParams) (int64, error)
 	RotateSessionToken(ctx context.Context, arg RotateSessionTokenParams) (int64, error)
 	RotateWorkspaceWebhookSecret(ctx context.Context, arg RotateWorkspaceWebhookSecretParams) (Webhook, error)
 	// Entries sharing a started_at belong to one started sign-in.
@@ -501,11 +508,11 @@ type Querier interface {
 	SetCronHeldDeployments(ctx context.Context, arg SetCronHeldDeploymentsParams) error
 	SetDeploymentBuildImage(ctx context.Context, arg SetDeploymentBuildImageParams) error
 	SetDeploymentCanceledBy(ctx context.Context, arg SetDeploymentCanceledByParams) error
-	SetDeploymentPlacementStatus(ctx context.Context, arg SetDeploymentPlacementStatusParams) (int64, error)
 	SetLockTimeout(ctx context.Context, timeout string) error
 	SetPlacementApplyError(ctx context.Context, arg SetPlacementApplyErrorParams) (SetPlacementApplyErrorRow, error)
 	SetPlacementCronNextRun(ctx context.Context, arg SetPlacementCronNextRunParams) error
-	SetPlacementRegionStatus(ctx context.Context, arg SetPlacementRegionStatusParams) error
+	SetPlacementPhase(ctx context.Context, arg SetPlacementPhaseParams) (int64, error)
+	SetRegionStatusTime(ctx context.Context, arg SetRegionStatusTimeParams) error
 	SetResourceEnvironmentDeployPolicy(ctx context.Context, arg SetResourceEnvironmentDeployPolicyParams) (int64, error)
 	SetResourcePartial(ctx context.Context, arg SetResourcePartialParams) error
 	SetSystemRoleGrant(ctx context.Context, arg SetSystemRoleGrantParams) error
@@ -515,15 +522,12 @@ type Querier interface {
 	// be stored again.
 	StartAuthStates(ctx context.Context, arg StartAuthStatesParams) (int64, error)
 	StartBuildImageDeletion(ctx context.Context, id uuid.UUID) error
-	StoreRollout(ctx context.Context, arg StoreRolloutParams) error
+	// A report switches attribution only after freezing the outgoing version's last report.
+	StorePlacementObservation(ctx context.Context, arg StorePlacementObservationParams) error
 	// The records audit_matching selects, in stream order.
 	StreamAuditRecords(ctx context.Context, arg StreamAuditRecordsParams) ([]StreamAuditRecordsRow, error)
 	// The events events_matching selects, in stream order.
 	StreamEvents(ctx context.Context, arg StreamEventsParams) ([]StreamEventsRow, error)
-	// Retires the older deployments' placements in the cluster's region: one that never ran is canceled,
-	// one that ran is superseded. Without include_started only the never-started ones change. The
-	// placement the cluster still runs stays until the deployment is placed there.
-	SupersedePlacements(ctx context.Context, arg SupersedePlacementsParams) ([]uuid.UUID, error)
 	SuspendOrg(ctx context.Context, arg SuspendOrgParams) (Organization, error)
 	SuspendOrgPlacements(ctx context.Context, orgID uuid.UUID) ([]SuspendOrgPlacementsRow, error)
 	TakeAuthState(ctx context.Context, key string) (TakeAuthStateRow, error)

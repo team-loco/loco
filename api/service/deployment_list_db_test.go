@@ -222,7 +222,7 @@ func TestListDeploymentsWorkspaceEnvironment(t *testing.T) {
 		}
 		_, err = f.pool.Exec(
 			ctx,
-			"UPDATE deployments SET created_at = $2 WHERE id = $1",
+			"UPDATE deployment_requests SET created_at = $2 WHERE id = $1",
 			id,
 			base.Add(time.Duration(i)*time.Hour),
 		)

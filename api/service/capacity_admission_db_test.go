@@ -92,8 +92,8 @@ func TestADeployThatFitsIsAdmitted(t *testing.T) {
 	var replicas int32
 	var cpu, memory int64
 	if err := f.pool.QueryRow(t.Context(), `
-SELECT admitted_replicas, admitted_cpu_millicores, admitted_memory_bytes FROM deployment_placements dp
-JOIN deployments d ON d.id = dp.deployment_id WHERE d.resource_id = $1`, f.resourceID).
+SELECT (h->>'replicas')::int, (h->>'cpu')::bigint, (h->>'memory')::bigint
+FROM placements p CROSS JOIN LATERAL jsonb_array_elements(p.capacity_holds) h WHERE p.resource_id=$1`, f.resourceID).
 		Scan(&replicas, &cpu, &memory); err != nil {
 		t.Fatal(err)
 	}
@@ -407,4 +407,69 @@ func TestDisablingAutoscalingIgnoresUnscheduledDesiredReplicas(t *testing.T) {
 	})
 	f.reportRoom(t, 0)
 	wantNoRoom(t, f.deployWith(f.resourceID, 2, func(*testDeploymentParams) {}), "for 0 of the 1 replicas")
+}
+
+func TestARecoveredDeploymentKeepsItsUnaccountedRoom(t *testing.T) {
+	t.Parallel()
+	f := newBuildFixture(t)
+	other := f.addService(t, "other")
+	f.reportRoom(t, 300)
+	if err := f.deployReplicas(f.resourceID, 1); err != nil {
+		t.Fatal(err)
+	}
+	failed := currentDeploymentReport(t, f.deployFixture)
+	failed.Stopped = deployTimedOut()
+	f.agentServer().recordStatus(t.Context(), f.clusterID, 0, failed)
+	if got := f.deploymentStatus(t, uuid.MustParse(failed.GetDeploymentId())); got != genDb.DeploymentStatusFailed {
+		t.Fatalf("failed deployment = %s", got)
+	}
+	buildID := f.queued(t)
+	if err := f.deployBuilt(f.resourceID, 1, buildID); err != nil {
+		t.Fatal(err)
+	}
+	wantNoRoom(t, f.deployReplicas(other, 1), "for 0 of the 1 replicas")
+	recovered := currentDeploymentReport(t, f.deployFixture)
+	recovered.Healthy, recovered.Available, recovered.Deployed, recovered.ReadyReplicas = true, true, true, 1
+	f.agentServer().recordStatus(t.Context(), f.clusterID, 0, recovered)
+	wantNoRoom(t, f.deployReplicas(other, 1), "for 0 of the 1 replicas")
+	f.reportRoom(t, 150)
+	// A capacity report can account for the recovered workload, but not the pending build.
+	wantNoRoom(t, f.deployReplicas(other, 1), "for 0 of the 1 replicas")
+}
+
+func TestAnUnaccountedHoldSurvivesReplacement(t *testing.T) {
+	t.Parallel()
+	f := newDeployFixture(t)
+	other := f.addService(t, "other")
+	f.reportRoom(t, 300)
+	if err := f.deployReplicas(f.resourceID, 1); err != nil {
+		t.Fatal(err)
+	}
+	f.finishRollouts(t)
+	if err := f.deployReplicas(f.resourceID, 1); err != nil {
+		t.Fatal(err)
+	}
+	wantNoRoom(t, f.deployReplicas(other, 1), "for 0 of the 1 replicas")
+	f.reportRoom(t, 150)
+	if err := f.deployReplicas(other, 1); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestAFailedHoldCannotBeReusedByAPendingReplacement(t *testing.T) {
+	t.Parallel()
+	f := newBuildFixture(t)
+	f.reportRoom(t, 150)
+	if err := f.deployReplicas(f.resourceID, 1); err != nil {
+		t.Fatal(err)
+	}
+	failed := currentDeploymentReport(t, f.deployFixture)
+	failed.Stopped = deployTimedOut()
+	f.agentServer().recordStatus(t.Context(), f.clusterID, 0, failed)
+	buildID := f.queued(t)
+	wantNoRoom(t, f.deployBuilt(f.resourceID, 1, buildID), "for 0 of the 1 replicas")
+	f.reportRoom(t, 150)
+	if err := f.deployBuilt(f.resourceID, 1, buildID); err != nil {
+		t.Fatal(err)
+	}
 }

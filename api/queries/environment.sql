@@ -27,7 +27,7 @@ RETURNING *;
 DELETE FROM environments WHERE id = $1;
 
 -- name: CountDeploymentsByEnvironment :one
-SELECT COUNT(*) FROM deployments WHERE environment_id = $1;
+SELECT COUNT(*) FROM deployment_requests WHERE environment_id = $1;
 
 -- name: BumpEnvironmentRevision :exec
 UPDATE environments

@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"sync"
 	"testing"
@@ -127,17 +128,11 @@ func TestRolloutActivityReports(t *testing.T) {
 		t.Fatal(err)
 	}
 	rows.Close()
-	if _, err := f.pool.Exec(ctx, `DELETE FROM deployments WHERE id=$1`, id); err != nil {
+	if _, err := f.pool.Exec(ctx, `DELETE FROM deployment_requests WHERE id=$1`, id); err != nil {
 		t.Fatal(err)
 	}
 	if activityRows(t, f, id) != 0 {
 		t.Fatal("activity did not cascade")
-	}
-	var count int
-	if err := f.pool.QueryRow(ctx, `SELECT count(*) FROM deployment_rollouts WHERE deployment_id=$1`, id).
-		Scan(&count); err != nil ||
-		count != 0 {
-		t.Fatalf("rollout cascade %d %v", count, err)
 	}
 }
 
@@ -154,39 +149,39 @@ func activityRows(t *testing.T, f *deployFixture, id uuid.UUID) int {
 func TestRolloutConcurrentSequences(t *testing.T) {
 	t.Parallel()
 	f := newDeployFixture(t)
-	id, err := f.deploy(t.Context(), staticSpec)
-	if err != nil {
-		t.Fatal(err)
-	}
+	id, other, _ := f.twoRegionDeployment(t)
+	worker, _ := f.resourceByName(t, applyWorker)
+	placements := []genDb.Placement{f.placementOf(t, worker.ID, f.clusterID), f.placementOf(t, worker.ID, other)}
 	var wg sync.WaitGroup
-	errs := make(chan error, 2)
-	for _, revision := range []int64{2, 3} {
+	for _, placement := range placements {
 		wg.Go(func() {
-			errs <- withTx(t.Context(), f.pool, func(qtx *genDb.Queries) error {
-				report := &agentv1.PlacementStatus{
-					ObservedRevision: revision,
-					DesiredReplicas:  1,
-					Replicas:         []*deploymentv1.Replica{{Uid: uuid.NewString(), State: "Serving", PlacementRevision: revision}},
-				}
-				scope := activityScope{clusterID: &f.clusterID, region: testRegion, revision: revision}
-				return ingestRollout(t.Context(), qtx, id, scope, report)
+			f.agentServer().recordStatus(t.Context(), placement.ClusterID, 0, &agentv1.PlacementStatus{
+				PlacementId:      placement.ID.String(),
+				DeploymentId:     id.String(),
+				ObservedRevision: placement.DesiredRevision,
+				Healthy:          true,
+				Available:        true,
+				Deployed:         true,
+				ReadyReplicas:    1,
+				DesiredReplicas:  1,
+				Replicas: []*deploymentv1.Replica{
+					{
+						Uid:               uuid.NewString(),
+						State:             string(loco.ReplicaServing),
+						PlacementRevision: placement.DesiredRevision,
+					},
+				},
 			})
 		})
 	}
 	wg.Wait()
-	close(errs)
-	for err := range errs {
-		if err != nil {
-			t.Fatal(err)
-		}
+	var count, maxSeq, serving int64
+	if err := f.pool.QueryRow(t.Context(), `SELECT count(*),max(seq),count(*) FILTER (WHERE message='Serving traffic')
+ FROM deployment_activity WHERE deployment_id=$1`, id).Scan(&count, &maxSeq, &serving); err != nil {
+		t.Fatal(err)
 	}
-	var count int
-	var maxSeq int64
-	if err := f.pool.QueryRow(t.Context(), `SELECT count(*),max(seq) FROM deployment_activity WHERE deployment_id=$1`, id).
-		Scan(&count, &maxSeq); err != nil ||
-		int64(count) != maxSeq ||
-		count != 4 {
-		t.Fatalf("count=%d max=%d err=%v", count, maxSeq, err)
+	if serving != 2 || count != maxSeq {
+		t.Fatalf("serving=%d count=%d max=%d", serving, count, maxSeq)
 	}
 }
 
@@ -208,12 +203,13 @@ func TestRolloutActivityLimit(t *testing.T) {
 	); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.pool.Exec(ctx, `UPDATE deployments SET activity_seq=499 WHERE id=$1`, id); err != nil {
+	if _, err := f.pool.Exec(ctx, `UPDATE deployment_requests SET activity_seq=499 WHERE id=$1`, id); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := f.pool.Exec(
 		ctx,
-		`INSERT INTO deployment_rollouts(deployment_id,cluster_id,revision,snapshot) VALUES ($1,$2,$3,'{"count":499}')`,
+		`UPDATE placements SET rollout='{"count":499}', reported_deployment_id=$1, observed_revision=$3
+ WHERE deployment_id=$1 AND cluster_id=$2`,
 		id,
 		f.clusterID,
 		p.DesiredRevision,
@@ -286,17 +282,9 @@ func TestRolloutSnapshotNotifications(t *testing.T) {
 	if got := activityRows(t, f, id); got != 1 {
 		t.Fatalf("detail change wrote %d activity rows", got)
 	}
-	var before, after string
-	query := `SELECT xmin::text FROM deployment_rollouts WHERE deployment_id=$1`
-	if err := f.pool.QueryRow(ctx, query, id).Scan(&before); err != nil {
-		t.Fatal(err)
-	}
 	f.agentServer().recordStatus(ctx, f.clusterID, 0, report)
-	if err := f.pool.QueryRow(ctx, query, id).Scan(&after); err != nil {
-		t.Fatal(err)
-	}
-	if before != after {
-		t.Fatalf("equal replay rewrote snapshot: %s -> %s", before, after)
+	if got := activityRows(t, f, id); got != 1 {
+		t.Fatalf("equal report duplicated activity: %d", got)
 	}
 }
 
@@ -363,5 +351,52 @@ func TestRolloutRestartRecordsOnlyWhatChanged(t *testing.T) {
 	}
 	if !slices.Equal(got, want) {
 		t.Fatalf("restart activity=%q want %q", got, want)
+	}
+}
+
+func TestEachRolloutRevisionRecordsItsOwnProblem(t *testing.T) {
+	t.Parallel()
+	for _, fails := range []bool{false, true} {
+		t.Run(fmt.Sprintf("failure=%v", fails), func(t *testing.T) {
+			t.Parallel()
+			f := newDeployFixture(t)
+			if _, err := f.deploy(t.Context(), staticSpec); err != nil {
+				t.Fatal(err)
+			}
+			p := f.placement(t, f.clusterID)
+			report := &agentv1.PlacementStatus{PlacementId: p.ID.String(), ObservedRevision: p.DesiredRevision,
+				Problem: &agentv1.ProblemReport{Reason: string(loco.ProblemOutOfMemory)}}
+			f.agentServer().recordStatus(t.Context(), f.clusterID, 0, report)
+			replacement, err := f.deploy(t.Context(), staticSpec)
+			if err != nil {
+				t.Fatal(err)
+			}
+			report.ObservedRevision = f.placement(t, f.clusterID).DesiredRevision
+			if !fails {
+				report.Problem = nil
+			}
+			f.agentServer().recordStatus(t.Context(), f.clusterID, 0, report)
+			rows, err := f.queries.ListDeploymentActivity(
+				t.Context(),
+				genDb.ListDeploymentActivityParams{DeploymentID: replacement, PageSize: 100},
+			)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var problems []string
+			expected, _ := loco.ProblemMessage(loco.ProblemOutOfMemory)
+			for _, row := range rows {
+				if row.Message == "Problem cleared" || row.Message == expected {
+					problems = append(problems, row.Message)
+				}
+			}
+			if fails {
+				if len(problems) != 1 || problems[0] != expected {
+					t.Fatalf("new revision problem activity = %v", problems)
+				}
+			} else if len(problems) != 0 {
+				t.Fatalf("new revision inherited problem activity = %v", problems)
+			}
+		})
 	}
 }

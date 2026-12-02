@@ -191,7 +191,7 @@ with session(out) as browser:
     assert "hunter2" not in stored("DATABASE_URL")
     sql(
         state,
-        f"""UPDATE deployments SET secret_env={evidence.sql_literal(json.dumps({"DATABASE_URL": "${{ secrets.DATABASE_URL }}"}))}::jsonb
+        f"""UPDATE deployment_requests SET secret_env={evidence.sql_literal(json.dumps({"DATABASE_URL": "${{ secrets.DATABASE_URL }}"}))}::jsonb
 WHERE resource_id='{secret_resource}';""",
     )
     page.reload()
@@ -245,7 +245,7 @@ WHERE resource_id='{secret_resource}';""",
     page.keyboard.press("Escape")
     sql(
         state,
-        f"UPDATE deployments SET secret_env='{{}}'::jsonb WHERE resource_id='{secret_resource}';",
+        f"UPDATE deployment_requests SET secret_env='{{}}'::jsonb WHERE resource_id='{secret_resource}';",
     )
     page.reload()
     row.get_by_role("button", name="Actions for DATABASE_URL", exact=True).click()

@@ -285,21 +285,25 @@ func (f *imageSweepFixture) wantKept(t *testing.T, builds ...sweptBuild) {
 	}
 }
 
-func (f *imageSweepFixture) activeDeployment(t *testing.T, image string) uuid.UUID {
+func (f *imageSweepFixture) activeDeployment(t *testing.T, image string, clusterID uuid.UUID) uuid.UUID {
 	t.Helper()
-	spec := fmt.Sprintf(`{"build":{"type":"dockerfile","image":"%s/%s@%s"}}`, testRegistryHost, f.repoPath, image)
+	spec := fmt.Sprintf(
+		`{"build":{"type":"dockerfile","image":"%s/%s@%s"},"regions":{"us-ca-1":{"minReplicas":1}}}`,
+		testRegistryHost,
+		f.repoPath,
+		image,
+	)
 	var id uuid.UUID
 	err := f.pool.QueryRow(f.ctx, `
 WITH d AS (
-    INSERT INTO deployments (requested_by_audit_id, resource_id, status, trigger, spec, spec_version,
-                             environment_id, image_repository, image_digest)
-    VALUES ($5, $1, 'building', 'deploy', $3, 1, $4, $6, $7)
+    INSERT INTO deployment_requests (requested_by_audit_id, resource_id, trigger, spec, spec_version,
+    environment_id, image_repository, image_digest) VALUES ($5, $1, 'deploy', $3, 1, $4, $6, $7)
     RETURNING id
 ), dp AS (
-    INSERT INTO deployment_placements (deployment_id, cluster_id, region, desired_replicas, status, image)
-    SELECT id, $2, 'us-ca-1', 1, 'pending', '' FROM d
+    INSERT INTO placements(resource_id,environment_id,cluster_id,region,pending_deployment_id,
+    desired_revision) SELECT $1,$4,$2,'us-ca-1',id,0 FROM d
 )
-SELECT id FROM d`, f.resourceID, f.clusterID, []byte(spec), f.envID, f.requestedBy,
+SELECT id FROM d`, f.resourceID, clusterID, []byte(spec), f.envID, f.requestedBy,
 		testRegistryHost+"/"+f.repoPath, image).Scan(&id)
 	if err != nil {
 		t.Fatalf("insert deployment: %v", err)
@@ -309,18 +313,20 @@ SELECT id FROM d`, f.resourceID, f.clusterID, []byte(spec), f.envID, f.requested
 
 func (f *imageSweepFixture) desiredPlacement(t *testing.T, clusterID uuid.UUID, image string) {
 	t.Helper()
-	deployment := f.activeDeployment(t, image)
+	deployment := f.activeDeployment(t, image, clusterID)
 	if _, err := f.pool.Exec(
 		f.ctx,
-		`UPDATE deployment_placements SET status='deploying' WHERE deployment_id=$1`,
+		`UPDATE placements SET status='deploying' WHERE deployment_id=$1`,
 		deployment,
 	); err != nil {
 		t.Fatal(err)
 	}
 	spec := fmt.Sprintf(`{"app_spec":{"serviceSpec":{"image":"%s/%s@%s"}}}`, testRegistryHost, f.repoPath, image)
 	if _, err := f.pool.Exec(f.ctx, `
-INSERT INTO placements (resource_id, cluster_id, region, desired_spec, environment_id, deployment_id)
-VALUES ($1, $2, 'us-ca-1', $3, $4, $5)`, f.resourceID, clusterID, spec, f.envID, deployment); err != nil {
+UPDATE placements SET desired_spec=$3, pending_deployment_id=NULL, deployment_id=$5,desired_revision=1,
+    desired_deleted=false
+WHERE resource_id=$1 AND environment_id=$4 AND cluster_id=$2
+`, f.resourceID, clusterID, spec, f.envID, deployment); err != nil {
 		t.Fatalf("insert placement: %v", err)
 	}
 }
@@ -392,13 +398,13 @@ func TestImageSweepKeepsImagesInUse(t *testing.T) {
 	placed := f.succeeded(t)
 	newest := f.succeeded(t)
 
-	inactive := f.activeDeployment(t, history.image)
+	inactive := f.activeDeployment(t, history.image, f.clusterID)
 	if _, err := f.pool.Exec(
-		f.ctx, `UPDATE deployment_placements SET status = 'canceled' WHERE deployment_id = $1`, inactive,
+		f.ctx, `DELETE FROM placements WHERE pending_deployment_id=$1`, inactive,
 	); err != nil {
 		t.Fatalf("deactivate deployment: %v", err)
 	}
-	active := f.activeDeployment(t, deployed.image)
+	active := f.activeDeployment(t, deployed.image, f.clusterID)
 	f.desiredPlacement(t, f.otherCluster, placed.image)
 
 	if result := f.sweep(t); result.ImagesDeleted != 1 {
@@ -408,7 +414,7 @@ func TestImageSweepKeepsImagesInUse(t *testing.T) {
 	f.wantKept(t, deployed, placed, newest)
 
 	if _, err := f.pool.Exec(
-		f.ctx, `UPDATE deployment_placements SET status = 'canceled' WHERE deployment_id = $1`, active,
+		f.ctx, `DELETE FROM placements WHERE pending_deployment_id=$1`, active,
 	); err != nil {
 		t.Fatalf("deactivate deployment: %v", err)
 	}

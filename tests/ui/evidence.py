@@ -1428,9 +1428,9 @@ def seed_deployments(state, resource_id, deployments, user="owner", then=()):
                 f"INSERT INTO builds({','.join(columns)}) VALUES({','.join(columns.values())});"
             )
         rows.append(
-            "INSERT INTO deployments(id,resource_id,status,environment_id,spec,spec_version,trigger,"
+            "INSERT INTO deployment_requests(id,resource_id,environment_id,spec,spec_version,trigger,"
             "requested_by_audit_id,canceled_by_audit_id,created_at,started_at,build_id,image_repository,image_digest,image_tag) "
-            f"VALUES({q(deployment_id)},{q(resource_id)},{q(status)},{q(environment)},{q(json.dumps(runtime))},"
+            f"VALUES({q(deployment_id)},{q(resource_id)},{q(environment)},{q(json.dumps(runtime))},"
             f"1,{q(deployment.get('trigger', 'deploy'))},{q(audit_id)},{canceled_by},"
             f"{created},{started},{q(build_id) if build_id else 'NULL'},{q(repository)},{q(digest)},{q(tag)});"
         )
@@ -1443,13 +1443,8 @@ def seed_deployments(state, resource_id, deployments, user="owner", then=()):
             placement_status = placement.get(
                 "status", "pending" if status == "building" else status
             )
-            image = "" if placement_status == "pending" else runtime["build"]["image"]
-            rows.append(
-                "INSERT INTO deployment_placements(deployment_id,cluster_id,region,desired_replicas,status,image,started_at) "
-                f"VALUES({q(deployment_id)},{q(cluster)},{q(region)},{sizing['minReplicas']},"
-                f"{q(placement_status)},{q(image)},{started});"
-            )
             placement_id = str(uuid.uuid4())
+            snapshot = {}
             if "replicas" in placement or "problem" in placement:
                 snapshot = {
                     "replicas": [
@@ -1466,12 +1461,19 @@ def seed_deployments(state, resource_id, deployments, user="owner", then=()):
                     snapshot["problem"] = placement["problem"]
                 if live:
                     snapshot["placementId"] = placement_id
-                rows.append(
-                    "INSERT INTO deployment_rollouts(deployment_id,cluster_id,revision,snapshot) "
-                    f"VALUES({q(deployment_id)},{q(cluster)},1,"
-                    f"{q(json.dumps(fill_placeholders(snapshot, placeholders, now)))});"
-                )
+            snapshot_sql = q(json.dumps(fill_placeholders(snapshot, placeholders, now)))
             if not live:
+                rows.append(
+                    "INSERT INTO deployment_region_results(deployment_id,cluster_id,region,outcome,deployed,started_at,placed_at,completed_at,revision,snapshot) "
+                    f"VALUES({q(deployment_id)},{q(cluster)},{q(region)},{q(placement_status)},false,{started},{created},"
+                    f"{'NOW()' if placement_status in ('failed', 'canceled', 'superseded') else 'NULL'},1,{snapshot_sql});"
+                )
+                continue
+            if placement_status == "pending":
+                rows.append(
+                    "INSERT INTO placements(id,resource_id,cluster_id,region,environment_id,pending_deployment_id,desired_revision) "
+                    f"VALUES({q(placement_id)},{q(resource_id)},{q(cluster)},{q(region)},{q(environment)},{q(deployment_id)},0);"
+                )
                 continue
             app = {
                 "type": "SERVICE",
@@ -1501,9 +1503,11 @@ def seed_deployments(state, resource_id, deployments, user="owner", then=()):
             }
             rows.append(
                 "INSERT INTO placements(id,resource_id,cluster_id,region,deployment_id,environment_id,desired_spec,"
-                "applied_revision,observed_revision,ready_replicas,status_updated_at) "
+                "applied_revision,observed_revision,ready_replicas,status_updated_at,status,deployed,started_at,placed_at,completed_at,reported_deployment_id,rollout) "
                 f"VALUES({q(placement_id)},{q(resource_id)},{q(cluster)},{q(region)},{q(deployment_id)},{q(environment)},"
-                f"{q(json.dumps({'app_spec': app}))},1,1,{placement.get('ready_replicas', sizing['minReplicas'])},NOW());"
+                f"{q(json.dumps({'app_spec': app}))},1,1,{placement.get('ready_replicas', sizing['minReplicas'])},NOW(),"
+                f"{q(placement_status)},false,{started},{created},{'NOW()' if placement_status in ('failed', 'canceled', 'superseded') else 'NULL'},"
+                f"{q(deployment_id)},{snapshot_sql});"
             )
     rows += then
     if rows:

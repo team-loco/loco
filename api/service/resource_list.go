@@ -92,7 +92,7 @@ const resourceSizeSQL = `
     LEFT JOIN LATERAL (
       SELECT min(l.region) AS first_region,
         (array_agg(d.spec ORDER BY d.created_at DESC, d.id DESC))[1] AS live_spec
-      FROM live_deployment_placements l JOIN deployments d ON d.id = l.deployment_id
+      FROM live_regions l JOIN deployments d ON d.id = l.deployment_id
       WHERE l.resource_id = config.resource_id AND l.environment_id = config.environment_id
     ) env ON true
     LEFT JOIN LATERAL (

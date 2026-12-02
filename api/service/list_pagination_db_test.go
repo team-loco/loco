@@ -64,7 +64,7 @@ func TestDeploymentPagingSurvivesDeletingTheCursorRow(t *testing.T) {
 		})
 		return deploymentIDs(resp.GetDeployments()), resp.GetNextPageToken()
 	}
-	assertPagingSurvivesDeletingTheCursorRow(t, newestFirst, list, f.deleteByID("deployments"))
+	assertPagingSurvivesDeletingTheCursorRow(t, newestFirst, list, f.deleteByID("deployment_requests"))
 }
 
 func TestBuildPagingSurvivesDeletingTheCursorRow(t *testing.T) {

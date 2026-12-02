@@ -394,8 +394,13 @@ func TestCancelWithRollbackRestoresTheFinishedRegion(t *testing.T) {
 	first, second, worker, other := twoRegionRollout(t, f)
 	plain := map[string]string{"ROLLBACK_MARKER": "previous-env"}
 	secret := map[string]string{"DATABASE_URL": "${{ secrets.DATABASE_URL }}"}
-	if _, err := f.pool.Exec(t.Context(), `UPDATE deployments SET plain_env = $2, secret_env = $3 WHERE id = $1`,
-		first, plain, secret); err != nil {
+	if _, err := f.pool.Exec(
+		t.Context(),
+		`UPDATE deployment_requests SET plain_env = $2, secret_env = $3 WHERE id = $1`,
+		first,
+		plain,
+		secret,
+	); err != nil {
 		t.Fatal(err)
 	}
 	rollbacks := f.cancelWithRollback(t, second)
@@ -468,17 +473,16 @@ func TestCancelImpactSkipsAnEarlierDeploymentThatFailed(t *testing.T) {
 	first, second, _, _ := twoRegionRollout(t, f)
 	failed := uuid.New()
 	if _, err := f.pool.Exec(t.Context(), `
-INSERT INTO deployments (id, resource_id, status, environment_id, spec, spec_version, trigger, requested_by_audit_id,
-  created_at)
-SELECT $1, resource_id, 'failed', environment_id, spec, spec_version, trigger, requested_by_audit_id,
-  created_at + INTERVAL '1 microsecond'
+INSERT INTO deployment_requests (id, resource_id, environment_id, spec, spec_version, trigger,
+    requested_by_audit_id, created_at) SELECT $1, resource_id, environment_id, spec, spec_version, trigger,
+    requested_by_audit_id, created_at + INTERVAL '1 microsecond'
 FROM deployments WHERE id = $2`, failed, uuid.MustParse(first)); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := f.pool.Exec(t.Context(), `
-INSERT INTO deployment_placements (deployment_id, cluster_id, region, desired_replicas, status, image, started_at)
-SELECT $1, cluster_id, region, desired_replicas, 'failed', image, NOW()
-FROM deployment_placements WHERE deployment_id = $2 AND cluster_id = $3`,
+INSERT INTO deployment_region_results (deployment_id, cluster_id, region, outcome, started_at) SELECT $1,
+    cluster_id, region, 'failed', NOW()
+FROM deployment_regions WHERE deployment_id = $2 AND cluster_id = $3`,
 		failed, uuid.MustParse(first), f.clusterID); err != nil {
 		t.Fatal(err)
 	}
@@ -495,10 +499,9 @@ func TestCancelWithRollbackPrunesHistory(t *testing.T) {
 	f.setLimit(t, limits.DeploymentHistory, 2)
 	old := uuid.New()
 	if _, err := f.pool.Exec(t.Context(), `
-INSERT INTO deployments (id, resource_id, status, environment_id, spec, spec_version, trigger, requested_by_audit_id,
-  created_at)
-SELECT $1, resource_id, 'superseded', environment_id, spec, spec_version, trigger, requested_by_audit_id,
-  created_at - INTERVAL '5 days'
+INSERT INTO deployment_requests (id, resource_id, environment_id, spec, spec_version, trigger,
+    requested_by_audit_id, created_at) SELECT $1, resource_id, environment_id, spec, spec_version, trigger,
+    requested_by_audit_id, created_at - INTERVAL '5 days'
 FROM deployments WHERE id = $2`, old, uuid.MustParse(first)); err != nil {
 		t.Fatal(err)
 	}

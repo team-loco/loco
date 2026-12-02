@@ -273,7 +273,7 @@ func (q *Queries) GetCronRun(ctx context.Context, id uuid.UUID) (CronRun, error)
 }
 
 const getLatestEnvironmentDeployment = `-- name: GetLatestEnvironmentDeployment :one
-SELECT id, resource_id, status, environment_id, spec, build_id, image_repository, image_digest, image_tag, spec_version, trigger, source_deployment_id, requested_by_audit_id, canceled_by_audit_id, commit_sha, commit_dirty, plain_env, secret_env, activity_seq, traceparent, ready, created_at, started_at, completed_at, updated_at FROM deployments
+SELECT id, resource_id, environment_id, spec, build_id, image_repository, image_digest, image_tag, spec_version, trigger, source_deployment_id, requested_by_audit_id, canceled_by_audit_id, commit_sha, commit_dirty, plain_env, secret_env, activity_seq, traceparent, created_at, started_at, completed_at, updated_at, status, ready FROM deployments
 WHERE resource_id = $1 AND environment_id = $2 AND status <> 'canceled'
 ORDER BY created_at DESC, id DESC
 LIMIT 1
@@ -291,7 +291,6 @@ func (q *Queries) GetLatestEnvironmentDeployment(ctx context.Context, arg GetLat
 	err := row.Scan(
 		&i.ID,
 		&i.ResourceID,
-		&i.Status,
 		&i.EnvironmentID,
 		&i.Spec,
 		&i.BuildID,
@@ -309,11 +308,12 @@ func (q *Queries) GetLatestEnvironmentDeployment(ctx context.Context, arg GetLat
 		&i.SecretEnv,
 		&i.ActivitySeq,
 		&i.Traceparent,
-		&i.Ready,
 		&i.CreatedAt,
 		&i.StartedAt,
 		&i.CompletedAt,
 		&i.UpdatedAt,
+		&i.Status,
+		&i.Ready,
 	)
 	return i, err
 }

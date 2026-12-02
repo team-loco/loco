@@ -107,7 +107,7 @@ func TestServingDeploymentFollowsAcceptedObservation(t *testing.T) {
 	}
 	if _, err := f.pool.Exec(ctx, `CREATE FUNCTION reject_observation() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN RAISE EXCEPTION 'observation write failed'; END $$;
-CREATE TRIGGER reject_observation BEFORE UPDATE ON deployment_rollouts
+CREATE TRIGGER reject_observation BEFORE UPDATE OF rollout, reported_deployment_id ON placements
 FOR EACH ROW EXECUTE FUNCTION reject_observation();`); err != nil {
 		t.Fatal(err)
 	}
@@ -116,7 +116,7 @@ FOR EACH ROW EXECUTE FUNCTION reject_observation();`); err != nil {
 		t.Fatalf("snapshot failure advanced observation: %d", got)
 	}
 	assertServingDeployments(t, f, third, first, second)
-	if _, err := f.pool.Exec(ctx, `DROP TRIGGER reject_observation ON deployment_rollouts`); err != nil {
+	if _, err := f.pool.Exec(ctx, `DROP TRIGGER reject_observation ON placements`); err != nil {
 		t.Fatal(err)
 	}
 	server.recordStatus(ctx, f.clusterID, 0, report)
@@ -276,7 +276,7 @@ VALUES($1,$2,$3,'succeeded','upload',$1::uuid::text,10,'Dockerfile','registry.te
 		t.Fatal(err)
 	}
 	if _, err := f.pool.Exec(t.Context(),
-		`UPDATE deployments SET image_repository='registry.test/app', image_digest=$2 WHERE id=$1`,
+		`UPDATE deployment_requests SET image_repository='registry.test/app', image_digest=$2 WHERE id=$1`,
 		deployment, digest); err != nil {
 		t.Fatal(err)
 	}
@@ -348,12 +348,12 @@ func TestObservationDeploymentMustBelongToPlacement(t *testing.T) {
 	var foreign uuid.UUID
 	err := f.pool.QueryRow(t.Context(), `
 WITH d AS (
-    INSERT INTO deployments(resource_id,status,trigger,environment_id,spec,spec_version,requested_by_audit_id)
-    SELECT $2,d.status,d.trigger,d.environment_id,d.spec,d.spec_version,d.requested_by_audit_id
-    FROM deployments d WHERE d.resource_id=$1 RETURNING id
+    INSERT INTO deployment_requests (resource_id, trigger, environment_id, spec, spec_version,
+    requested_by_audit_id) SELECT $2, d.trigger, d.environment_id, d.spec, d.spec_version,
+    d.requested_by_audit_id FROM deployments d WHERE d.resource_id=$1 RETURNING id
 ), dp AS (
-    INSERT INTO deployment_placements(deployment_id,cluster_id,region,desired_replicas,status,image)
-    SELECT d.id,$3,$4,1,'deploying','' FROM d
+    INSERT INTO deployment_region_results (deployment_id, cluster_id, region, outcome) SELECT d.id, $3, $4,
+    'deploying' FROM d
 )
 SELECT id FROM d`, f.resourceID, foreignResource, f.clusterID, testRegion).Scan(&foreign)
 	if err != nil {
@@ -389,17 +389,11 @@ func TestServingObservationSpansBuildAndRetiringCluster(t *testing.T) {
 			State: string(loco.ReplicaServing), PlacementRevision: old.DesiredRevision}},
 	})
 	params := f.paramsFor(f.otherCluster)
-	params.Status = genDb.DeploymentStatusBuilding
 	building, err := f.queries.CreateDeployment(ctx, params.CreateDeploymentParams)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = f.queries.CreateDeploymentPlacement(ctx, genDb.CreateDeploymentPlacementParams{
-		DeploymentID: building, ClusterID: f.otherCluster, Region: testRegion, DesiredReplicas: 1,
-		Status: genDb.PlacementStatusPending,
-	}); err != nil {
-		t.Fatal(err)
-	}
+	seedDeploymentRegion(t, f, building, f.otherCluster, testRegion, genDb.PlacementStatusPending)
 	assertServingDeployments(t, f, building, first)
 	if _, statusErr := (&ResourceServer{queries: f.queries}).environmentStatuses(
 		ctx,

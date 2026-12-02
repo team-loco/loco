@@ -534,9 +534,8 @@ func dumpPlacement(t *testing.T, w *platform.Workspace, resourceID string) {
 	ctx := context.WithoutCancel(t.Context())
 	rows, err := p.DB.Query(
 		ctx,
-		`SELECT p.desired_revision, p.applied_revision, p.ready_replicas, p.status_updated_at, ro.snapshot
- FROM placements p LEFT JOIN deployment_rollouts ro
- ON ro.deployment_id = p.deployment_id AND ro.revision = p.observed_revision
+		`SELECT p.desired_revision, p.applied_revision, p.ready_replicas, p.status_updated_at, p.rollout
+ FROM placements p
  WHERE p.resource_id = $1`,
 		resourceID,
 	)

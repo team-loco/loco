@@ -17,6 +17,7 @@ import (
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/pkg/converter"
 	"github.com/team-loco/loco/api/pkg/servicedefaults"
+	"github.com/team-loco/loco/api/pkg/tracing"
 	"github.com/team-loco/loco/api/pkg/varref"
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
 	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
@@ -133,9 +134,14 @@ func rerenderCronPlacements(
 		if specErr != nil {
 			return fmt.Errorf("decode deployment %s: %w", deployment.ID, specErr)
 		}
-		target := placementTarget{region: placement.Region, clusterID: placement.ClusterID}
-		if placeErr := placeDeployment(ctx, qtx, render, deployment, target, spec); placeErr != nil {
-			return placeErr
+		_, span := tracing.Start(ctx, deploymentRenderSpan)
+		payload, renderErr := render.payload(withPlainEnv(spec, deployment.PlainEnv), deployment.ID, placement.Region)
+		tracing.End(span, renderErr)
+		if renderErr != nil {
+			return renderErr
+		}
+		if writeErr := storePlacementSpec(ctx, qtx, placement, payload); writeErr != nil {
+			return writeErr
 		}
 	}
 	return nil

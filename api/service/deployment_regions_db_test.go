@@ -179,7 +179,7 @@ func TestANewDeploymentCancelsAnUnstartedOne(t *testing.T) {
 		t.Fatalf("first = %s, want canceled by the newer deployment", canceled.GetStatus())
 	}
 	var supersededBy []uuid.UUID
-	rows, err := f.pool.Query(t.Context(), `SELECT superseded_by FROM deployment_placements WHERE deployment_id = $1`,
+	rows, err := f.pool.Query(t.Context(), `SELECT superseded_by FROM deployment_regions WHERE deployment_id = $1`,
 		first.GetDeploymentId())
 	if err != nil {
 		t.Fatal(err)

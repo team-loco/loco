@@ -107,7 +107,7 @@ func TestDeploymentImageRetentionUsesExactReference(t *testing.T) {
 		{row.ImageRepository + "/other", built.image},
 		{row.ImageRepository, built.image + "0"},
 	} {
-		if _, err := f.pool.Exec(f.ctx, `UPDATE deployments SET image_repository=$2, image_digest=$3,
+		if _, err := f.pool.Exec(f.ctx, `UPDATE deployment_requests SET image_repository=$2, image_digest=$3,
    spec=jsonb_set(spec, '{env}', jsonb_build_object('DIGEST_NOTE',$4::text)) WHERE id=$1`,
 			id, ref.repository, ref.digest, built.image); err != nil {
 			t.Fatal(err)

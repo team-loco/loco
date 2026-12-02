@@ -1166,7 +1166,6 @@ type CronRunAttempt struct {
 type Deployment struct {
 	ID                 uuid.UUID         `json:"id"`
 	ResourceID         uuid.UUID         `json:"resourceId"`
-	Status             DeploymentStatus  `json:"status"`
 	EnvironmentID      uuid.UUID         `json:"environmentId"`
 	Spec               []byte            `json:"spec"`
 	BuildID            *uuid.UUID        `json:"buildId"`
@@ -1184,11 +1183,12 @@ type Deployment struct {
 	SecretEnv          map[string]string `json:"secretEnv"`
 	ActivitySeq        int64             `json:"activitySeq"`
 	Traceparent        *string           `json:"traceparent"`
-	Ready              bool              `json:"ready"`
 	CreatedAt          time.Time         `json:"createdAt"`
 	StartedAt          *time.Time        `json:"startedAt"`
 	CompletedAt        *time.Time        `json:"completedAt"`
 	UpdatedAt          time.Time         `json:"updatedAt"`
+	Status             DeploymentStatus  `json:"status"`
+	Ready              bool              `json:"ready"`
 }
 
 type DeploymentActivity struct {
@@ -1204,29 +1204,60 @@ type DeploymentActivity struct {
 	Region       string     `json:"region"`
 }
 
-type DeploymentPlacement struct {
-	DeploymentID          uuid.UUID       `json:"deploymentId"`
-	ClusterID             uuid.UUID       `json:"clusterId"`
-	Region                string          `json:"region"`
-	DesiredReplicas       int32           `json:"desiredReplicas"`
-	AdmittedReplicas      int32           `json:"admittedReplicas"`
-	AdmittedCpuMillicores int64           `json:"admittedCpuMillicores"`
-	AdmittedMemoryBytes   int64           `json:"admittedMemoryBytes"`
-	PlacedAt              *time.Time      `json:"placedAt"`
-	Status                PlacementStatus `json:"status"`
-	Image                 string          `json:"image"`
-	SupersededBy          *uuid.UUID      `json:"supersededBy"`
-	Deployed              bool            `json:"deployed"`
-	StartedAt             *time.Time      `json:"startedAt"`
-	CompletedAt           *time.Time      `json:"completedAt"`
-	UpdatedAt             time.Time       `json:"updatedAt"`
+type DeploymentRegion struct {
+	DeploymentID    uuid.UUID       `json:"deploymentId"`
+	ClusterID       uuid.UUID       `json:"clusterId"`
+	Region          string          `json:"region"`
+	DesiredReplicas int32           `json:"desiredReplicas"`
+	Status          PlacementStatus `json:"status"`
+	Deployed        bool            `json:"deployed"`
+	PlacedAt        *time.Time      `json:"placedAt"`
+	StartedAt       *time.Time      `json:"startedAt"`
+	CompletedAt     *time.Time      `json:"completedAt"`
+	SupersededBy    *uuid.UUID      `json:"supersededBy"`
+	Image           string          `json:"image"`
+	Revision        int64           `json:"revision"`
+	Snapshot        []byte          `json:"snapshot"`
 }
 
-type DeploymentRollout struct {
-	DeploymentID uuid.UUID `json:"deploymentId"`
-	ClusterID    uuid.UUID `json:"clusterId"`
-	Revision     int64     `json:"revision"`
-	Snapshot     []byte    `json:"snapshot"`
+type DeploymentRegionResult struct {
+	DeploymentID uuid.UUID       `json:"deploymentId"`
+	Region       string          `json:"region"`
+	ClusterID    uuid.UUID       `json:"clusterId"`
+	Outcome      PlacementStatus `json:"outcome"`
+	SupersededBy *uuid.UUID      `json:"supersededBy"`
+	Deployed     bool            `json:"deployed"`
+	PlacedAt     *time.Time      `json:"placedAt"`
+	StartedAt    *time.Time      `json:"startedAt"`
+	CompletedAt  *time.Time      `json:"completedAt"`
+	Revision     int64           `json:"revision"`
+	Snapshot     []byte          `json:"snapshot"`
+}
+
+type DeploymentRequest struct {
+	ID                 uuid.UUID         `json:"id"`
+	ResourceID         uuid.UUID         `json:"resourceId"`
+	EnvironmentID      uuid.UUID         `json:"environmentId"`
+	Spec               []byte            `json:"spec"`
+	BuildID            *uuid.UUID        `json:"buildId"`
+	ImageRepository    string            `json:"imageRepository"`
+	ImageDigest        string            `json:"imageDigest"`
+	ImageTag           string            `json:"imageTag"`
+	SpecVersion        int32             `json:"specVersion"`
+	Trigger            DeploymentTrigger `json:"trigger"`
+	SourceDeploymentID *uuid.UUID        `json:"sourceDeploymentId"`
+	RequestedByAuditID uuid.UUID         `json:"requestedByAuditId"`
+	CanceledByAuditID  *uuid.UUID        `json:"canceledByAuditId"`
+	CommitSha          *string           `json:"commitSha"`
+	CommitDirty        bool              `json:"commitDirty"`
+	PlainEnv           map[string]string `json:"plainEnv"`
+	SecretEnv          map[string]string `json:"secretEnv"`
+	ActivitySeq        int64             `json:"activitySeq"`
+	Traceparent        *string           `json:"traceparent"`
+	CreatedAt          time.Time         `json:"createdAt"`
+	StartedAt          *time.Time        `json:"startedAt"`
+	CompletedAt        *time.Time        `json:"completedAt"`
+	UpdatedAt          time.Time         `json:"updatedAt"`
 }
 
 type Environment struct {
@@ -1303,7 +1334,7 @@ type Invitation struct {
 	RevokedAt *time.Time `json:"revokedAt"`
 }
 
-type LiveDeploymentPlacement struct {
+type LiveRegion struct {
 	DeploymentID    uuid.UUID       `json:"deploymentId"`
 	ResourceID      uuid.UUID       `json:"resourceId"`
 	EnvironmentID   uuid.UUID       `json:"environmentId"`
@@ -1311,17 +1342,6 @@ type LiveDeploymentPlacement struct {
 	Region          string          `json:"region"`
 	DesiredReplicas int32           `json:"desiredReplicas"`
 	Status          PlacementStatus `json:"status"`
-}
-
-type ObservedPlacementRollout struct {
-	PlacementID          uuid.UUID `json:"placementId"`
-	ResourceID           uuid.UUID `json:"resourceId"`
-	EnvironmentID        uuid.UUID `json:"environmentId"`
-	ClusterID            uuid.UUID `json:"clusterId"`
-	Region               string    `json:"region"`
-	ReportedDeploymentID uuid.UUID `json:"reportedDeploymentId"`
-	Snapshot             []byte    `json:"snapshot"`
-	Replicas             []byte    `json:"replicas"`
 }
 
 type OrgLimitOverride struct {
@@ -1362,6 +1382,15 @@ type Placement struct {
 	ClusterID             uuid.UUID         `json:"clusterId"`
 	Region                string            `json:"region"`
 	DeploymentID          *uuid.UUID        `json:"deploymentId"`
+	PendingDeploymentID   *uuid.UUID        `json:"pendingDeploymentId"`
+	Status                PlacementStatus   `json:"status"`
+	Deployed              bool              `json:"deployed"`
+	PlacedAt              *time.Time        `json:"placedAt"`
+	StartedAt             *time.Time        `json:"startedAt"`
+	CompletedAt           *time.Time        `json:"completedAt"`
+	CapacityHolds         []byte            `json:"capacityHolds"`
+	ReportedDeploymentID  *uuid.UUID        `json:"reportedDeploymentId"`
+	Rollout               []byte            `json:"rollout"`
 	EnvironmentID         uuid.UUID         `json:"environmentId"`
 	SecretEnv             map[string]string `json:"secretEnv"`
 	DesiredRevision       int64             `json:"desiredRevision"`
@@ -1377,12 +1406,23 @@ type Placement struct {
 	ReadyReplicas         int32             `json:"readyReplicas"`
 	ProblemReason         string            `json:"problemReason"`
 	StatusUpdatedAt       *time.Time        `json:"statusUpdatedAt"`
-	RegionStatus          string            `json:"regionStatus"`
-	RegionStatusSince     *time.Time        `json:"regionStatusSince"`
+	RegionTransitionTo    string            `json:"regionTransitionTo"`
+	RegionTransitionAt    *time.Time        `json:"regionTransitionAt"`
 	CronNextRunAt         *time.Time        `json:"cronNextRunAt"`
 	CronHeldDeploymentIds []uuid.UUID       `json:"cronHeldDeploymentIds"`
 	CreatedAt             time.Time         `json:"createdAt"`
 	UpdatedAt             time.Time         `json:"updatedAt"`
+}
+
+type PlacementObservation struct {
+	PlacementID          uuid.UUID  `json:"placementId"`
+	ResourceID           uuid.UUID  `json:"resourceId"`
+	EnvironmentID        uuid.UUID  `json:"environmentId"`
+	ClusterID            uuid.UUID  `json:"clusterId"`
+	Region               string     `json:"region"`
+	ReportedDeploymentID *uuid.UUID `json:"reportedDeploymentId"`
+	Snapshot             []byte     `json:"snapshot"`
+	Replicas             []byte     `json:"replicas"`
 }
 
 type PlacementWindow struct {
@@ -1468,8 +1508,8 @@ type ResourceRegionInput struct {
 	PlacedDeploymentID *uuid.UUID      `json:"placedDeploymentId"`
 	ReadyReplicas      int32           `json:"readyReplicas"`
 	StatusUpdatedAt    *time.Time      `json:"statusUpdatedAt"`
-	StoredStatus       string          `json:"storedStatus"`
-	RegionStatusSince  *time.Time      `json:"regionStatusSince"`
+	RegionTransitionTo string          `json:"regionTransitionTo"`
+	RegionTransitionAt *time.Time      `json:"regionTransitionAt"`
 	Replicas           []byte          `json:"replicas"`
 	LastHeartbeat      *time.Time      `json:"lastHeartbeat"`
 	HealthStatus       *string         `json:"healthStatus"`

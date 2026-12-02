@@ -274,7 +274,7 @@ func requireDeploymentOrigin(t *testing.T, w *platform.Workspace, repo, name str
 	if err := p.DB.QueryRow(t.Context(), `SELECT count(*) FROM deployments d JOIN resources r ON r.id = d.resource_id
 		JOIN audit_log a ON a.id = d.requested_by_audit_id
 		WHERE r.workspace_id = $1 AND r.name = $2 AND a.principal_type = 'user' AND a.principal_id = $3
-		  AND d.id IN (SELECT deployment_id FROM live_deployment_placements)
+		  AND d.id IN (SELECT deployment_id FROM live_regions)
 		  AND a.credential_type = 'cli_session' AND d.commit_sha = $4 AND d.commit_dirty = $5`,
 		w.ID, name, p.UserID, strings.TrimSpace(head), dirty).Scan(&count); err != nil {
 		t.Fatal(err)

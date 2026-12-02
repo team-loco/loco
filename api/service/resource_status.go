@@ -216,17 +216,18 @@ func servingDeployment(replicas []*deploymentv1.Replica, live string) string {
 	return serving
 }
 
-// statusSince is when the region entered status: the time recordRegionStatuses stamped, or the
-// last report when the stamp belongs to another status.
-func statusSince(row genDb.ListRegionStatusesForResourcesRow, status resourcev1.ResourceStatus) *timestamppb.Timestamp {
-	since := row.StatusUpdatedAt
-	if row.StoredStatus == status.String() && row.RegionStatusSince != nil {
-		since = row.RegionStatusSince
+func statusSince(
+	row genDb.ListRegionStatusesForResourcesRow,
+	status resourcev1.ResourceStatus,
+) *timestamppb.Timestamp {
+	at := row.RegionTransitionAt
+	if row.RegionTransitionTo != status.String() {
+		at = row.StatusUpdatedAt
 	}
-	if since == nil {
+	if at == nil {
 		return nil
 	}
-	return timestamppb.New(*since)
+	return timestamppb.New(*at)
 }
 
 // recordRegionStatuses stamps the time each region of a resource entered its current status.
@@ -249,10 +250,10 @@ func recordRegionStatuses(
 			return fmt.Errorf("resource %s region %s: %w", row.ResourceID, row.Region, regionErr)
 		}
 		status := region.GetStatus().String()
-		if status == row.StoredStatus {
+		if status == row.RegionTransitionTo {
 			continue
 		}
-		if setErr := q.SetPlacementRegionStatus(ctx, genDb.SetPlacementRegionStatusParams{
+		if setErr := q.SetRegionStatusTime(ctx, genDb.SetRegionStatusTimeParams{
 			ResourceID:    row.ResourceID,
 			EnvironmentID: row.EnvironmentID,
 			ClusterID:     row.ClusterID,

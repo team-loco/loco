@@ -319,11 +319,10 @@ func TestCronActivityNextRunsFollowTheRegionsPlacedSchedule(t *testing.T) {
 	f := newCronJobFixture(t)
 	if _, err := f.pool.Exec(t.Context(), `
 WITH daily AS (
-    INSERT INTO deployments (id, resource_id, status, environment_id, spec, spec_version, trigger,
-                             requested_by_audit_id)
-    SELECT uuidv7(), resource_id, status, environment_id, jsonb_set(spec, '{schedule}', '"0 0 * * *"'), spec_version,
-           trigger, requested_by_audit_id
-    FROM deployments WHERE resource_id = $1 AND environment_id = $2
+    INSERT INTO deployment_requests (id, resource_id, environment_id, spec, spec_version, trigger,
+    requested_by_audit_id) SELECT uuidv7(), resource_id, environment_id, jsonb_set(spec, '{schedule}',
+    '"0 0 * * *"'), spec_version, trigger, requested_by_audit_id FROM deployments WHERE resource_id = $1 AND
+    environment_id = $2
     ORDER BY created_at DESC LIMIT 1
     RETURNING id
 )

@@ -74,7 +74,6 @@ func createDeployment(
 		return uuid.UUID{}, admitErr
 	}
 
-	params.Status = genDb.DeploymentStatusDeploying
 	placementStatus := genDb.PlacementStatusDeploying
 	var pendingBuild genDb.Build
 	if rawBuildID := d.build().GetBuildId(); rawBuildID != "" {
@@ -85,7 +84,6 @@ func createDeployment(
 		params.BuildID = &build.ID
 		pendingBuild = build
 		if !buildStatusFinished(build.Status) {
-			params.Status = genDb.DeploymentStatusBuilding
 			placementStatus = genDb.PlacementStatusPending
 		}
 	}
@@ -105,24 +103,25 @@ func createDeployment(
 	}
 
 	spec := withPlainEnv(d.spec(), d.resolved.Plain)
-	image := ""
-	if placementStatus == genDb.PlacementStatusDeploying {
-		image = d.build().GetImage()
-	}
 	for _, target := range d.targets {
-		if createErr := qtx.CreateDeploymentPlacement(ctx, genDb.CreateDeploymentPlacementParams{
-			DeploymentID:    deploymentID,
-			ClusterID:       target.clusterID,
-			Region:          target.region,
-			DesiredReplicas: d.region(target.region).GetMinReplicas(),
-			Status:          placementStatus,
-			Image:           image,
-
-			AdmittedReplicas:      int32(admitted[target.clusterID].replicas),
-			AdmittedCpuMillicores: admitted[target.clusterID].size.CPU,
-			AdmittedMemoryBytes:   admitted[target.clusterID].size.Memory,
-		}); createErr != nil {
-			return uuid.UUID{}, fmt.Errorf("create deployment placement: %w", createErr)
+		if placementStatus == genDb.PlacementStatusPending {
+			previous, readErr := qtx.ListDisplacedDeployments(ctx, genDb.ListDisplacedDeploymentsParams{
+				ResourceID:       params.ResourceID,
+				EnvironmentID:    params.EnvironmentID,
+				Region:           target.region,
+				NextDeploymentID: &deploymentID,
+			})
+			if readErr != nil {
+				return uuid.Nil, readErr
+			}
+			if err := qtx.ReserveBuildPlacement(ctx, genDb.ReserveBuildPlacementParams{
+				DeploymentID: deploymentID, ClusterID: target.clusterID, Region: target.region,
+			}); err != nil {
+				return uuid.Nil, fmt.Errorf("reserve build placement: %w", err)
+			}
+			if finishErr := finishDisplaced(ctx, qtx, previous, &deploymentID); finishErr != nil {
+				return uuid.Nil, finishErr
+			}
 		}
 		if placementStatus == genDb.PlacementStatusDeploying {
 			_, renderSpan := tracing.Start(ctx, deploymentRenderSpan)
@@ -143,9 +142,18 @@ func createDeployment(
 				return uuid.UUID{}, placeErr
 			}
 		}
-		if supersedeErr := supersedePlacements(ctx, qtx, deploymentID, target.clusterID, false); supersedeErr != nil {
-			return uuid.UUID{}, supersedeErr
+		if err := qtx.AdmitPlacement(ctx, genDb.AdmitPlacementParams{
+			DeploymentID: deploymentID, ClusterID: target.clusterID,
+			AdmittedReplicas:      int32(admitted[target.clusterID].replicas),
+			AdmittedCpuMillicores: admitted[target.clusterID].size.CPU,
+			AdmittedMemoryBytes:   admitted[target.clusterID].size.Memory,
+		}); err != nil {
+			return uuid.Nil, fmt.Errorf("admit placement: %w", err)
 		}
+	}
+
+	if supersedeErr := finalizeSupersededDeployments(ctx, qtx, deploymentID); supersedeErr != nil {
+		return uuid.UUID{}, supersedeErr
 	}
 
 	if placementStatus == genDb.PlacementStatusPending {
@@ -239,33 +247,17 @@ func targetRegions(targets []placementTarget) []string {
 	return regions
 }
 
-// supersedePlacements retires the older placements on the cluster that the deployment replaces
-// and recomputes their deployments' status.
-func supersedePlacements(
+// finalizeSupersededDeployments saves regional finish facts and their aggregate transition events.
+func finalizeSupersededDeployments(
 	ctx context.Context,
 	qtx *genDb.Queries,
-	deploymentID, clusterID uuid.UUID,
-	includeStarted bool,
+	deploymentID uuid.UUID,
 ) error {
-	retired, err := qtx.SupersedePlacements(ctx, genDb.SupersedePlacementsParams{
-		DeploymentID: deploymentID, ClusterID: clusterID, IncludeStarted: includeStarted,
-	})
+	finished, err := qtx.FinishReplacedRegions(ctx, deploymentID)
 	if err != nil {
-		return fmt.Errorf("supersede placements: %w", err)
+		return fmt.Errorf("finish replaced regions: %w", err)
 	}
-	for _, id := range retired {
-		status, recomputeErr := recomputeDeploymentStatus(ctx, qtx, id)
-		if recomputeErr != nil {
-			return fmt.Errorf("recompute superseded deployment %s: %w", id, recomputeErr)
-		}
-		if status.Status != genDb.DeploymentStatusCanceled || status.PreviousStatus == status.Status {
-			continue
-		}
-		if canceledErr := recordSupersededCancel(ctx, qtx, id, deploymentID); canceledErr != nil {
-			return canceledErr
-		}
-	}
-	return nil
+	return finishDisplaced(ctx, qtx, finished, &deploymentID)
 }
 
 // recordSupersededCancel cancels the build a superseded deployment waited for, unless another
@@ -341,18 +333,20 @@ func pruneDeploymentHistory(
 // retireDeployment takes one region of a deployment out of service: its placement is removed
 // and canceled. A deployment left with no region records deployment.deleted.
 func retireDeployment(ctx context.Context, qtx *genDb.Queries, res genDb.Resource, live liveDeployment) error {
-	if err := removePlacement(ctx, qtx, res.ID, live.EnvironmentID, live.ClusterID); err != nil {
+	before, err := qtx.GetDeploymentByID(ctx, live.ID)
+	if err != nil {
 		return err
 	}
-	if _, err := qtx.SetDeploymentPlacementStatus(ctx, genDb.SetDeploymentPlacementStatusParams{
-		Status:       genDb.PlacementStatusCanceled,
-		DeploymentID: live.ID,
-		ClusterID:    live.ClusterID,
+	if _, setErr := qtx.SetPlacementPhase(ctx, genDb.SetPlacementPhaseParams{
+		Status: genDb.PlacementStatusCanceled, DeploymentID: live.ID, ClusterID: live.ClusterID,
 		FromStatuses: placementStatusNames(placementLiveStatuses...),
-	}); err != nil {
-		return fmt.Errorf("cancel placement of deployment %s: %w", live.ID, err)
+	}); setErr != nil {
+		return setErr
 	}
-	status, err := recomputeDeploymentStatus(ctx, qtx, live.ID)
+	if removeErr := removePlacement(ctx, qtx, res.ID, live.EnvironmentID, live.ClusterID); removeErr != nil {
+		return removeErr
+	}
+	status, err := finishDeploymentTransition(ctx, qtx, before)
 	if err != nil {
 		return fmt.Errorf("recompute retired deployment %s: %w", live.ID, err)
 	}

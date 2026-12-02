@@ -36,7 +36,7 @@ func TestDeploymentCommitMessageComesFromBuild(t *testing.T) {
 
 	if _, err := f.pool.Exec(
 		f.ctx,
-		`UPDATE deployments SET build_id = $2 WHERE id = $1`,
+		`UPDATE deployment_requests SET build_id = $2 WHERE id = $1`,
 		id, buildID,
 	); err != nil {
 		t.Fatal(err)

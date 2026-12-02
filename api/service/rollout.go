@@ -225,26 +225,17 @@ func ingestRollout(
 	report *agentv1.PlacementStatus,
 ) error {
 	clusterID, revision := *scope.clusterID, scope.revision
-	if err := qtx.OpenRollout(
-		ctx,
-		genDb.OpenRolloutParams{DeploymentID: deploymentID, ClusterID: clusterID, Revision: revision},
-	); err != nil {
-		return fmt.Errorf("open rollout: %w", err)
-	}
-	snapshot, loadErr := qtx.LockRollout(ctx, genDb.LockRolloutParams{
-		DeploymentID: deploymentID, ClusterID: clusterID, Revision: revision,
-	})
-	if loadErr != nil {
-		return fmt.Errorf("lock rollout: %w", loadErr)
+	placementID, err := uuid.Parse(report.GetPlacementId())
+	if err != nil {
+		return fmt.Errorf("reported placement id: %w", err)
 	}
 	var previous rolloutSnapshot
-	if err := json.Unmarshal(snapshot, &previous); err != nil {
-		return fmt.Errorf("decode rollout snapshot: %w", err)
+	if err := json.Unmarshal(scope.previousRollout, &previous); err != nil {
+		return fmt.Errorf("decode observation: %w", err)
 	}
-	if previous.PlacementID == "" && report.GetPlacementId() != "" {
-		if err := seedRollout(ctx, qtx, &previous, report.GetPlacementId(), revision); err != nil {
-			return err
-		}
+	if scope.previousRevision != revision {
+		previous.Count = 0
+		previous.Problem = nil
 	}
 	entries := diffRollout(previous, report)
 	next := rolloutSnapshot{
@@ -259,7 +250,7 @@ func ingestRollout(
 		return err
 	}
 	next.Count += int32(len(entries))
-	if len(entries) == 0 && previous.PlacementID == next.PlacementID &&
+	if scope.previousRevision == revision && len(entries) == 0 && previous.PlacementID == next.PlacementID &&
 		previous.DesiredReplicas == next.DesiredReplicas &&
 		proto.Equal(previous.Problem, next.Problem) &&
 		maps.Equal(previous.Started, next.Started) &&
@@ -274,42 +265,19 @@ func ingestRollout(
 	if encodeErr != nil {
 		return fmt.Errorf("encode rollout snapshot: %w", encodeErr)
 	}
-	if err := qtx.StoreRollout(
-		ctx,
-		genDb.StoreRolloutParams{DeploymentID: deploymentID, ClusterID: clusterID, Revision: revision, Snapshot: data},
-	); err != nil {
-		return fmt.Errorf("store rollout: %w", err)
+	if err := qtx.StorePlacementObservation(ctx, genDb.StorePlacementObservationParams{
+		ID:               placementID,
+		ClusterID:        clusterID,
+		DeploymentID:     &deploymentID,
+		Snapshot:         data,
+		PreviousRevision: scope.previousRevision,
+	}); err != nil {
+		return fmt.Errorf("store placement observation: %w", err)
 	}
+
 	if err := qtx.NotifyDeploymentActivity(ctx, deploymentID.String()); err != nil {
 		return fmt.Errorf("notify activity: %w", err)
 	}
-	return nil
-}
-
-// seedRollout fills a revision's empty snapshot with the replicas and replica count the placement's
-// previous revision last reported, so its first report records only what changed since.
-func seedRollout(
-	ctx context.Context,
-	qtx *genDb.Queries,
-	snapshot *rolloutSnapshot,
-	placementID string,
-	revision int64,
-) error {
-	data, err := qtx.GetPreviousPlacementRollout(
-		ctx,
-		genDb.GetPreviousPlacementRolloutParams{PlacementID: placementID, Revision: revision},
-	)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil
-	}
-	if err != nil {
-		return fmt.Errorf("read previous rollout: %w", err)
-	}
-	var seed rolloutSnapshot
-	if err := json.Unmarshal(data, &seed); err != nil {
-		return fmt.Errorf("decode previous rollout snapshot: %w", err)
-	}
-	snapshot.Replicas, snapshot.DesiredReplicas, snapshot.Started = seed.Replicas, seed.DesiredReplicas, seed.Started
 	return nil
 }
 
@@ -345,7 +313,13 @@ func capturePlacementRollout(
 	} else if err != nil {
 		return genDb.Deployment{}, fmt.Errorf("read reported deployment placement: %w", err)
 	}
-	scope := activityScope{clusterID: &clusterID, region: placement.Region, revision: report.GetObservedRevision()}
+	scope := activityScope{
+		clusterID:        &clusterID,
+		region:           placement.Region,
+		revision:         report.GetObservedRevision(),
+		previousRevision: placement.PreviousRevision,
+		previousRollout:  placement.PreviousRollout,
+	}
 	if err := ingestRollout(ctx, qtx, id, scope, report); err != nil {
 		return genDb.Deployment{}, err
 	}
@@ -383,9 +357,11 @@ func validRolloutReport(ctx context.Context, report *agentv1.PlacementStatus) bo
 // activityScope is what activity entries are about: one region's placement revision, or the
 // whole deployment when clusterID is nil.
 type activityScope struct {
-	clusterID *uuid.UUID
-	region    string
-	revision  int64
+	clusterID        *uuid.UUID
+	region           string
+	revision         int64
+	previousRevision int64
+	previousRollout  []byte
 }
 
 func writeDeploymentActivity(

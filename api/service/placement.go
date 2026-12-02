@@ -20,6 +20,32 @@ func placeApplication(
 	qtx *genDb.Queries,
 	params genDb.UpsertPlacementParams,
 ) error {
+	previous, err := qtx.ListDisplacedDeployments(ctx, genDb.ListDisplacedDeploymentsParams{
+		ResourceID:       params.ResourceID,
+		EnvironmentID:    params.EnvironmentID,
+		Region:           params.Region,
+		NextDeploymentID: params.DeploymentID,
+	})
+	if err != nil {
+		return err
+	}
+	regional, err := qtx.ListOtherRegionPlacements(ctx, genDb.ListOtherRegionPlacementsParams{
+		ResourceID:    params.ResourceID,
+		EnvironmentID: params.EnvironmentID,
+		ClusterID:     params.ClusterID,
+		Region:        params.Region,
+	})
+	if err != nil {
+		return err
+	}
+	for _, oldCluster := range regional {
+		if finishErr := qtx.FinishPlacementRegions(ctx, genDb.FinishPlacementRegionsParams{
+			ResourceID: params.ResourceID, EnvironmentID: params.EnvironmentID, ClusterID: oldCluster,
+			NextDeploymentID: params.DeploymentID,
+		}); finishErr != nil {
+			return finishErr
+		}
+	}
 	retired, err := qtx.RetireOtherRegionPlacements(ctx, genDb.RetireOtherRegionPlacementsParams{
 		ResourceID:    params.ResourceID,
 		EnvironmentID: params.EnvironmentID,
@@ -36,18 +62,27 @@ func placeApplication(
 	if notifyErr := notifyRemovedPlacements(ctx, qtx, params.ResourceID, removed); notifyErr != nil {
 		return notifyErr
 	}
-	previous, readErr := qtx.GetResourceEnvironmentPlacement(ctx, genDb.GetResourceEnvironmentPlacementParams{
+	existing, readErr := qtx.GetResourceEnvironmentPlacement(ctx, genDb.GetResourceEnvironmentPlacementParams{
 		ResourceID: params.ResourceID, EnvironmentID: params.EnvironmentID, ClusterID: params.ClusterID,
 	})
 	if readErr != nil && !errors.Is(readErr, pgx.ErrNoRows) {
 		return fmt.Errorf("read placement restart time: %w", readErr)
 	}
-	if previous.RestartedAt != nil {
-		params.RestartTime = placementRestartTime(*previous.RestartedAt)
+	if existing.RestartedAt != nil {
+		params.RestartTime = placementRestartTime(*existing.RestartedAt)
+	}
+	if finishErr := qtx.FinishPlacementRegions(ctx, genDb.FinishPlacementRegionsParams{
+		ResourceID: params.ResourceID, EnvironmentID: params.EnvironmentID, ClusterID: params.ClusterID,
+		NextDeploymentID: params.DeploymentID,
+	}); finishErr != nil {
+		return finishErr
 	}
 	placement, err := qtx.UpsertPlacement(ctx, params)
 	if err != nil {
 		return fmt.Errorf("upsert placement: %w", err)
+	}
+	if err := finishDisplaced(ctx, qtx, previous, params.DeploymentID); err != nil {
+		return err
 	}
 	window := genDb.OpenPlacementWindowParams{
 		ResourceID:    params.ResourceID,
@@ -71,6 +106,11 @@ func placeApplication(
 }
 
 func removePlacement(ctx context.Context, qtx *genDb.Queries, resourceID, environmentID, clusterID uuid.UUID) error {
+	if finishErr := qtx.FinishPlacementRegions(ctx, genDb.FinishPlacementRegionsParams{
+		ResourceID: resourceID, EnvironmentID: environmentID, ClusterID: clusterID,
+	}); finishErr != nil {
+		return finishErr
+	}
 	removed, err := qtx.MarkPlacementDeleted(ctx, genDb.MarkPlacementDeletedParams{
 		ResourceID:    resourceID,
 		EnvironmentID: environmentID,
@@ -177,13 +217,43 @@ func rewritePlacement(
 	if err != nil {
 		return fmt.Errorf("encode placement %s: %w", placement.ID, err)
 	}
-	return placeApplication(ctx, qtx, genDb.UpsertPlacementParams{
-		ResourceID:    placement.ResourceID,
-		ClusterID:     placement.ClusterID,
-		Region:        placement.Region,
-		DeploymentID:  placement.DeploymentID,
-		DesiredSpec:   desired,
-		EnvironmentID: placement.EnvironmentID,
-		SecretEnv:     placement.SecretEnv,
-	})
+	return storePlacementSpec(ctx, qtx, placement, desired)
+}
+
+func storePlacementSpec(ctx context.Context, qtx *genDb.Queries, placement genDb.Placement, desired []byte) error {
+	revision, err := qtx.RewritePlacementSpec(
+		ctx,
+		genDb.RewritePlacementSpecParams{ID: placement.ID, ClusterID: placement.ClusterID, DesiredSpec: desired},
+	)
+	if err != nil {
+		return fmt.Errorf("rewrite placement: %w", err)
+	}
+	if err := notifyCluster(ctx, qtx, placement.ClusterID); err != nil {
+		return err
+	}
+	slog.InfoContext(ctx, "placement updated", "placement_id", placement.ID, "revision", revision,
+		"cluster_id", placement.ClusterID, "resource_id", placement.ResourceID)
+	return nil
+}
+
+func finishDisplaced(
+	ctx context.Context,
+	qtx *genDb.Queries,
+	previous []genDb.Deployment,
+	nextDeploymentID *uuid.UUID,
+) error {
+	for _, before := range previous {
+		change, err := finishDeploymentTransition(ctx, qtx, before)
+		if err != nil {
+			return err
+		}
+		supersededWithoutCancel := change.Status == genDb.DeploymentStatusCanceled && before.CanceledByAuditID == nil &&
+			nextDeploymentID != nil
+		if supersededWithoutCancel {
+			if err := recordSupersededCancel(ctx, qtx, before.ID, *nextDeploymentID); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }

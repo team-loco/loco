@@ -555,8 +555,8 @@ WITH a AS (
     INSERT INTO resources (workspace_id, slug, name, type, description, created_by)
     VALUES ($1, 'svc', 'svc', 'service', '', $2) RETURNING id
 ), d AS (
-    INSERT INTO deployments (resource_id, status, environment_id, spec, spec_version, trigger, requested_by_audit_id)
-    SELECT r.id, 'deploying', e.id, '{}', 1, 'deploy', a.id FROM r, e, a RETURNING id
+    INSERT INTO deployment_requests (resource_id, environment_id, spec, spec_version, trigger,
+    requested_by_audit_id) SELECT r.id, e.id, '{}', 1, 'deploy', a.id FROM r, e, a RETURNING id
 )
 SELECT r.id, d.id FROM r, d`, f.workspaceID, f.userID).Scan(&resourceID, &deploymentID); err != nil {
 		t.Fatal(err)

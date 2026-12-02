@@ -75,7 +75,7 @@ func TestScaleResourceWithAnUnreadableStoredSpecIsAServerFailure(t *testing.T) {
 		t.Fatalf("create deployment: %v", err)
 	}
 	f.finishRollouts(t)
-	corrupt := `UPDATE deployments SET spec = '{"notAField": 1}' WHERE resource_id = $1`
+	corrupt := `UPDATE deployment_requests SET spec = '{"notAField": 1}' WHERE resource_id = $1`
 	if _, err := f.pool.Exec(t.Context(), corrupt, f.resourceID); err != nil {
 		t.Fatal(err)
 	}

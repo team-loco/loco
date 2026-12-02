@@ -3,6 +3,7 @@ package service
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"maps"
 	"slices"
 	"testing"
@@ -15,6 +16,7 @@ import (
 	"github.com/team-loco/loco/api/pkg/converter"
 	agentv1 "github.com/team-loco/loco/gen/go/loco/agent/v1"
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
+	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
 	loco "github.com/team-loco/loco/k8sapi/v1alpha1"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
@@ -66,7 +68,10 @@ func TestDeploymentWaitsForBuild(t *testing.T) {
 			if got := f.deploymentStatus(t, id); got != genDb.DeploymentStatusBuilding {
 				t.Fatalf("status=%s", got)
 			}
-			if n := f.count(t, `SELECT count(*) FROM placements WHERE resource_id=$1`); n != 0 {
+			if n := f.count(
+				t,
+				`SELECT count(*) FROM placements WHERE resource_id=$1 AND desired_spec IS NOT NULL`,
+			); n != 0 {
 				t.Fatalf("placements=%d", n)
 			}
 			if initial == genDb.BuildStatusAwaitingUpload {
@@ -257,7 +262,10 @@ func TestDeploymentBuildOutcomes(t *testing.T) {
 			if canceled && canceledBy.GetId() != f.userID.String() {
 				t.Fatalf("deployment canceled by %v, want the user who canceled its build", canceledBy)
 			}
-			if n := f.count(t, `SELECT count(*) FROM placements WHERE resource_id=$1`); n != 0 {
+			if n := f.count(
+				t,
+				`SELECT count(*) FROM placements WHERE resource_id=$1 AND desired_spec IS NOT NULL`,
+			); n != 0 {
 				t.Fatalf("placements=%d", n)
 			}
 		})
@@ -588,5 +596,279 @@ func TestCreateDeploymentRejectsARepeatedRegion(t *testing.T) {
 	req.Regions = []string{testRegion}
 	if err := protovalidate.Validate(req); err != nil {
 		t.Fatalf("a request naming each region once failed validation: %v", err)
+	}
+}
+
+func TestDeleteAcknowledgementKeepsAReplacementWaitingForItsBuild(t *testing.T) {
+	t.Parallel()
+	f := newBuildFixture(t)
+	first, err := createTestDeployment(t, f.deployFixture, sameRegionSpec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.cancelDeployment(t, first.GetDeploymentId()); err != nil {
+		t.Fatal(err)
+	}
+	deleted := f.placement(t, f.clusterID)
+	buildID := f.queued(t)
+	replacement := deployBuild(t, f, buildID)
+	server := f.agentServer()
+	server.recordApplied(f.ctx, f.clusterID, applied(deleted.ID, deleted.DesiredRevision))
+	if got := f.deploymentStatus(t, replacement); got != genDb.DeploymentStatusBuilding {
+		t.Fatalf("deletion ACK lost the pending replacement: %s", got)
+	}
+	report := buildStatus(buildID, agentv1.BuildPhase_BUILD_PHASE_SUCCEEDED)
+	report.ImageDigest = testImageDigest
+	if err := server.recordBuildStatus(f.ctx, f.clusterID, uuid.MustParse(buildID), report); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.deploymentStatus(t, replacement); got != genDb.DeploymentStatusDeploying {
+		t.Fatalf("built replacement status = %s", got)
+	}
+	sent := f.sendPending(t, server)
+	if len(sent) != 1 || sent[0].GetApply() == nil {
+		t.Fatalf("replacement applications = %v", sent)
+	}
+}
+
+func TestPlacementEditsKeepAPendingBuild(t *testing.T) {
+	t.Parallel()
+	for _, edit := range []string{"add domain", "rename slug", "restart service"} {
+		t.Run(edit, func(t *testing.T) {
+			t.Parallel()
+			f := newBuildFixture(t)
+			serving := imageService()
+			serving.Port = new(int32(8080))
+			if _, err := createDeploymentWith(t, f.deployFixture, sameRegionSpec, serving); err != nil {
+				t.Fatal(err)
+			}
+			f.finishRollouts(t)
+			buildID := f.queued(t)
+			response, err := deployService(t, f.deployFixture, &deploymentv1.ServiceDeploymentSpec{
+				Port:  new(int32(8080)),
+				Build: &deploymentv1.BuildSource{Type: buildSourceTypeDockerfile, BuildId: &buildID},
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			pending := uuid.MustParse(response.GetDeploymentId())
+			switch edit {
+			case "add domain":
+				if err := newDomainClient(t, f.deployFixture).add(testDomain); err != nil {
+					t.Fatal(err)
+				}
+			case "restart service":
+				if err := restartResource(t, f.deployFixture, f.envID, "", genDb.ScopeWrite); err != nil {
+					t.Fatal(err)
+				}
+			default:
+				request := &resourcev1.UpdateResourceRequest{Slug: new(testNewSlug)}
+				if err := updateKeys(t, f.deployFixture, request); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if got := f.deploymentStatus(t, pending); got != genDb.DeploymentStatusBuilding {
+				t.Fatalf("edited placement lost pending build: %s", got)
+			}
+			f.succeed(t, buildID)
+			if got := f.deploymentStatus(t, pending); got != genDb.DeploymentStatusDeploying {
+				t.Fatalf("built deployment: %s", got)
+			}
+			placed := f.placement(t, f.clusterID)
+			if placed.DeploymentID == nil || *placed.DeploymentID != pending {
+				t.Fatalf("placement = %+v", placed)
+			}
+		})
+	}
+}
+
+func TestDeletingAPendingDeploymentPreventsItsBuildFromRestoringIt(t *testing.T) {
+	t.Parallel()
+	f := newBuildFixture(t)
+	buildID := f.queued(t)
+	pending := deployBuild(t, f, buildID)
+	server, ctx := f.deploymentWriter(t)
+	if _, err := server.DeleteDeployment(
+		ctx,
+		&deploymentv1.DeleteDeploymentRequest{DeploymentId: pending.String()},
+	); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.deploymentStatus(t, pending); got != genDb.DeploymentStatusCanceled {
+		t.Fatalf("deleted deployment: %s", got)
+	}
+	f.succeed(t, buildID)
+	if got := f.deploymentStatus(t, pending); got != genDb.DeploymentStatusCanceled {
+		t.Fatalf("build restored deleted deployment: %s", got)
+	}
+	for _, message := range f.sendPending(t, f.agentServer()) {
+		if message.GetApply() != nil {
+			t.Fatalf("deleted deployment sent an application: %v", message)
+		}
+	}
+}
+
+func TestPendingBuildFinishKeepsAnUnacknowledgedDeletion(t *testing.T) {
+	t.Parallel()
+	for _, outcome := range []string{"build failure", "deployment cancel"} {
+		t.Run(outcome, func(t *testing.T) {
+			t.Parallel()
+			f := newBuildFixture(t)
+			first, err := createTestDeployment(t, f.deployFixture, sameRegionSpec)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := f.cancelDeployment(t, first.GetDeploymentId()); err != nil {
+				t.Fatal(err)
+			}
+			deleted := f.placement(t, f.clusterID)
+			buildID := f.queued(t)
+			pending := deployBuild(t, f, buildID)
+			if outcome == "build failure" {
+				report := buildStatus(buildID, agentv1.BuildPhase_BUILD_PHASE_FAILED)
+				if err := f.agentServer().
+					recordBuildStatus(f.ctx, f.clusterID, uuid.MustParse(buildID), report); err != nil {
+					t.Fatal(err)
+				}
+			} else if err := f.cancelDeployment(t, pending.String()); err != nil {
+				t.Fatal(err)
+			}
+			sent := f.sendPending(t, f.agentServer())
+			if len(sent) != 1 || sent[0].GetDelete().GetPlacementId() != deleted.ID.String() {
+				t.Fatalf("lost outstanding deletion: %v", sent)
+			}
+			f.agentServer().recordApplied(f.ctx, f.clusterID, applied(deleted.ID, deleted.DesiredRevision))
+			if got := f.count(t, "SELECT count(*) FROM placements WHERE resource_id=$1"); got != 0 {
+				t.Fatalf("acknowledged tombstones = %d", got)
+			}
+		})
+	}
+}
+
+func TestReplacingAPendingRegionKeepsItsHistoryOnAnotherWorker(t *testing.T) {
+	t.Parallel()
+	for _, waitingForDelete := range []bool{false, true} {
+		t.Run(fmt.Sprintf("unacknowledged_delete=%v", waitingForDelete), func(t *testing.T) {
+			t.Parallel()
+			f := newBuildFixture(t)
+			var deleted genDb.Placement
+			if waitingForDelete {
+				first, err := createTestDeployment(t, f.deployFixture, sameRegionSpec)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := f.cancelDeployment(t, first.GetDeploymentId()); err != nil {
+					t.Fatal(err)
+				}
+				deleted = f.placement(t, f.clusterID)
+			}
+			buildID := f.queued(t)
+			pending := deployBuild(t, f, buildID)
+			if _, err := f.pool.Exec(
+				t.Context(),
+				"UPDATE clusters SET is_active=false WHERE id=$1",
+				f.clusterID,
+			); err != nil {
+				t.Fatal(err)
+			}
+			replacement, err := deployService(t, f.deployFixture, imageService())
+			if err != nil {
+				t.Fatal(err)
+			}
+			if p := f.placement(t, f.otherCluster); p.DeploymentID.String() != replacement.GetDeploymentId() {
+				t.Fatalf("replacement = %+v", p)
+			}
+			history := f.getDeployment(t, pending.String()).GetPlacements()
+			if len(history) != 1 || history[0].GetStatus() != deploymentv1.PlacementStatus_PLACEMENT_STATUS_CANCELED {
+				t.Fatalf("pending region history = %v", history)
+			}
+			if status := f.row(t, buildID).Status; status != genDb.BuildStatusCanceled {
+				t.Fatalf("superseded build = %s", status)
+			}
+			if waitingForDelete {
+				retired := f.placement(t, f.clusterID)
+				if !retired.DesiredDeleted || retired.DesiredRevision != deleted.DesiredRevision {
+					t.Fatalf("changed outstanding deletion: before=%+v after=%+v", deleted, retired)
+				}
+				f.agentServer().recordApplied(f.ctx, f.clusterID, applied(deleted.ID, deleted.DesiredRevision))
+				if n := f.count(t, "SELECT count(*) FROM placements WHERE resource_id=$1 AND desired_deleted"); n != 0 {
+					t.Fatalf("acknowledged tombstones=%d", n)
+				}
+			}
+		})
+	}
+}
+
+func TestReplacingAPendingBuildOnAnotherWorkerKeepsTheNewBuild(t *testing.T) {
+	t.Parallel()
+	f := newBuildFixture(t)
+	olderBuild := f.queued(t)
+	older := deployBuild(t, f, olderBuild)
+	if _, err := f.pool.Exec(t.Context(), "UPDATE clusters SET is_active=false WHERE id=$1", f.clusterID); err != nil {
+		t.Fatal(err)
+	}
+	newerBuild := olderBuild
+	response, err := deployService(t, f.deployFixture, &deploymentv1.ServiceDeploymentSpec{
+		Build: &deploymentv1.BuildSource{Type: buildSourceTypeDockerfile, BuildId: &newerBuild},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	newer := uuid.MustParse(response.GetDeploymentId())
+	if p := f.placement(t, f.otherCluster); p.PendingDeploymentID == nil || *p.PendingDeploymentID != newer {
+		t.Fatalf("replacement pending placement = %+v", p)
+	}
+	if got := f.deploymentStatus(t, older); got != genDb.DeploymentStatusCanceled {
+		t.Fatalf("older pending deployment = %s", got)
+	}
+	if got := f.row(t, olderBuild).Status; got != genDb.BuildStatusQueued {
+		t.Fatalf("older build = %s", got)
+	}
+	f.succeed(t, newerBuild)
+	if p := f.placement(t, f.otherCluster); p.DeploymentID == nil || *p.DeploymentID != newer {
+		t.Fatalf("replacement placement = %+v", p)
+	}
+}
+
+func TestDeletionAcknowledgementClearsTheOldPlacementsRuntimeFacts(t *testing.T) {
+	t.Parallel()
+	f := newBuildFixture(t)
+	first, err := createTestDeployment(t, f.deployFixture, sameRegionSpec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = f.cancelDeployment(t, first.GetDeploymentId()); err != nil {
+		t.Fatal(err)
+	}
+	deleted := f.placement(t, f.clusterID)
+	const oldFacts = `UPDATE placements SET region_transition_to='RESOURCE_STATUS_UNAVAILABLE',
+ region_transition_at=NOW(),status_updated_at=NOW(),problem_reason='old failure',restarted_at=NOW(),
+ cron_next_run_at=NOW(),cron_held_deployment_ids=ARRAY[$2::uuid] WHERE id=$1`
+	if _, err = f.pool.Exec(t.Context(), oldFacts, deleted.ID, first.GetDeploymentId()); err != nil {
+		t.Fatal(err)
+	}
+	buildID := f.queued(t)
+	deployBuild(t, f, buildID)
+	f.agentServer().recordApplied(f.ctx, f.clusterID, applied(deleted.ID, deleted.DesiredRevision))
+	retained := f.placement(t, f.clusterID)
+	if retained.RegionTransitionTo != "" || retained.ProblemReason != "" {
+		t.Fatalf("old diagnostic facts retained: %+v", retained)
+	}
+	if retained.RegionTransitionAt != nil || retained.StatusUpdatedAt != nil {
+		t.Fatalf("old transition times retained: %+v", retained)
+	}
+	if retained.RestartedAt != nil || retained.CronNextRunAt != nil {
+		t.Fatalf("old runtime times retained: %+v", retained)
+	}
+	if len(retained.CronHeldDeploymentIds) != 0 {
+		t.Fatalf("old cron references retained: %v", retained.CronHeldDeploymentIds)
+	}
+	f.succeed(t, buildID)
+	payload, err := decodePlacement(f.placement(t, f.clusterID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if payload.AppSpec.RestartedAt != "" {
+		t.Fatalf("replacement inherited restart time %q", payload.AppSpec.RestartedAt)
 	}
 }

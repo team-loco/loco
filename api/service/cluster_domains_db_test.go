@@ -199,8 +199,11 @@ func TestCreateResourceDomainNeedsTheDomainOnTheClusterThatRunsIt(t *testing.T) 
 	if err != nil {
 		t.Fatalf("deploy to c2: %v", err)
 	}
-	if _, updateErr := f.pool.Exec(t.Context(),
-		`UPDATE deployments SET spec = '{"platform":"linux/amd64","port":8080}' WHERE id = $1`, id); updateErr != nil {
+	if _, updateErr := f.pool.Exec(
+		t.Context(),
+		`UPDATE deployment_requests SET spec = spec || '{"platform":"linux/amd64","port":8080}' WHERE id = $1`,
+		id,
+	); updateErr != nil {
 		t.Fatal(updateErr)
 	}
 	f.setClusterDomains(t, f.otherCluster)

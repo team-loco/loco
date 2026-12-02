@@ -252,7 +252,7 @@ def history(browser):
     base = f"/org/{org_id}/wks/{workspace_id}"
     sql(
         state,
-        f"UPDATE cluster_heartbeats SET last_heartbeat=NOW() WHERE cluster_id IN (SELECT dp.cluster_id FROM deployment_placements dp JOIN deployments d ON d.id=dp.deployment_id WHERE d.resource_id='{data['resource']}');",
+        f"UPDATE cluster_heartbeats SET last_heartbeat=NOW() WHERE cluster_id IN (SELECT dp.cluster_id FROM deployment_regions dp JOIN deployments d ON d.id=dp.deployment_id WHERE d.resource_id='{data['resource']}');",
     )
     sql(
         state,
@@ -693,23 +693,29 @@ def progress(browser):
         completed = (
             "NULL" if status in ("building", "deploying", "running") else "NOW()"
         )
-        image_sql = "''"
-        if status != "building":
-            image_sql = "concat_ws('@', concat_ws(':', image_repository, NULLIF(image_tag, '')), NULLIF(image_digest, ''))"
+        pending = f"'{p['current']}'" if status == "building" else "NULL"
+        reported = p["previous"] if building else p["current"]
+        observed_snapshot = old_snapshot if building else snapshot
+        phase_status = "running" if building else status
+        region_started = "NULL"
+        if building:
+            region_started = "NOW()-INTERVAL '1 hour'"
+        elif status == "running":
+            region_started = "NOW()"
+        region_completed = "NULL" if building else completed
+        finished_sql = ""
+        if status == "canceled":
+            finished_sql = f"INSERT INTO deployment_region_results(deployment_id,cluster_id,region,outcome,completed_at,snapshot) VALUES('{p['current']}','{p['cluster']}','us-ca-1','canceled',NOW(),{evidence.sql_literal(json.dumps(snapshot))}) ON CONFLICT(deployment_id,region) DO UPDATE SET outcome='canceled',snapshot=EXCLUDED.snapshot,completed_at=NOW();"
         sql(
             state,
             f"""BEGIN;
         UPDATE cluster_heartbeats SET last_heartbeat=NOW() WHERE cluster_id='{p["cluster"]}';
-        UPDATE deployments SET status='{status}',updated_at=NOW(),completed_at={completed} WHERE id='{p["current"]}';
-        UPDATE deployment_placements SET status='{"pending" if status == "building" else status}',image={image_sql},started_at={"NOW()" if status == "running" else "NULL"},completed_at={completed},updated_at=NOW()
-        FROM deployments WHERE deployments.id=deployment_placements.deployment_id AND deployment_id='{p["current"]}';
-        UPDATE placements SET deployment_id='{p["previous"] if building else p["current"]}',desired_revision={1 if building else 2},observed_revision={1 if building else 2},ready_replicas={ready_count},status_updated_at=NOW() WHERE resource_id='{p["resource"]}';
-        INSERT INTO deployment_rollouts(deployment_id,cluster_id,revision,snapshot)
-        VALUES('{p["previous"]}','{p["cluster"]}',1,{evidence.sql_literal(json.dumps(old_snapshot))})
-        ON CONFLICT(deployment_id,cluster_id,revision) DO NOTHING;
-        INSERT INTO deployment_rollouts(deployment_id,cluster_id,revision,snapshot)
-        VALUES('{p["current"]}','{p["cluster"]}',2,{evidence.sql_literal(json.dumps(snapshot))})
-        ON CONFLICT(deployment_id,cluster_id,revision) DO UPDATE SET snapshot=EXCLUDED.snapshot;
+        UPDATE deployment_requests SET updated_at=NOW(),completed_at={completed} WHERE id='{p["current"]}';
+        UPDATE placements SET deployment_id='{reported}',pending_deployment_id={pending},status='{phase_status}',deployed=false,started_at={region_started},completed_at={region_completed},desired_revision={1 if building else 2},observed_revision={1 if building else 2},ready_replicas={ready_count},status_updated_at=NOW(),reported_deployment_id='{reported}',rollout={evidence.sql_literal(json.dumps(observed_snapshot))} WHERE resource_id='{p["resource"]}';
+        INSERT INTO deployment_region_results(deployment_id,cluster_id,region,outcome,deployed,started_at,revision,snapshot)
+        VALUES('{p["previous"]}','{p["cluster"]}','us-ca-1','running',true,NOW()-INTERVAL '1 hour',1,{evidence.sql_literal(json.dumps(old_snapshot))})
+        ON CONFLICT(deployment_id,region) DO NOTHING;
+        {finished_sql}
         INSERT INTO deployment_activity(deployment_id,seq,revision,at,severity,replica_name,message,cluster_id,region) VALUES {activity};
         COMMIT;""",
         )
@@ -810,7 +816,7 @@ jsonb_build_object('region','us-ca-1'));""",
     phase("failed")
     sql(
         state,
-        f"UPDATE deployments SET updated_at=NOW()-INTERVAL '10 minutes',completed_at=NOW()-INTERVAL '10 minutes' WHERE id='{p['current']}';",
+        f"UPDATE deployment_requests SET updated_at=NOW()-INTERVAL '10 minutes',completed_at=NOW()-INTERVAL '10 minutes' WHERE id='{p['current']}';",
     )
     incident = page.locator('section[aria-labelledby="incident-title"]')
     # A later cluster outage must not be replaced by this stale deployment problem.
@@ -844,7 +850,7 @@ jsonb_build_object('region','us-ca-1'));""",
         + evidence.user_audit_sql(
             cancel_audit, owner["id"], action="deployment.cancel_requested"
         )
-        + f"UPDATE deployments SET canceled_by_audit_id='{cancel_audit}' WHERE id='{p['current']}';COMMIT;",
+        + f"UPDATE deployment_requests SET canceled_by_audit_id='{cancel_audit}' WHERE id='{p['current']}';COMMIT;",
     )
     page.goto(state["ui_url"] + path)
     canceled = page.get_by_role("region", name="Deploy canceled", exact=True)
@@ -852,7 +858,7 @@ jsonb_build_object('region','us-ca-1'));""",
     expect(canceled.get_by_text("Canceled by Olivia Owner", exact=True)).to_be_visible()
     sql(
         state,
-        f"UPDATE deployments SET canceled_by_audit_id=NULL WHERE id='{p['current']}';",
+        f"UPDATE deployment_requests SET canceled_by_audit_id=NULL WHERE id='{p['current']}';",
     )
     phase("running")
     page.reload()
@@ -921,10 +927,12 @@ jsonb_build_object('region','us-ca-1'));""",
     sql(
         state,
         f"""BEGIN;
-    UPDATE deployment_placements SET status='running',started_at=NOW()-INTERVAL '30 seconds' WHERE deployment_id='{rollout}' AND region='us-ca-1';
-    UPDATE deployment_placements SET status='deploying',started_at=NULL WHERE deployment_id='{rollout}' AND region='us-va-1';
-    UPDATE deployment_placements SET status='superseded',superseded_by='{rollout}',completed_at=NOW() WHERE deployment_id='{before}' AND region='us-ca-1';
-    UPDATE placements SET deployment_id='{rollout}',desired_revision=2,observed_revision=2 WHERE resource_id='{cancel_resource}';
+    INSERT INTO deployment_region_results(deployment_id,cluster_id,region,outcome,deployed,started_at,revision,snapshot)
+    SELECT deployment_id,cluster_id,region,'running',true,NOW()-INTERVAL '1 hour',desired_revision,rollout FROM placements WHERE resource_id='{cancel_resource}'
+    ON CONFLICT(deployment_id,region) DO NOTHING;
+    UPDATE placements SET deployment_id='{rollout}',status=CASE WHEN region='us-ca-1' THEN 'running'::placement_status ELSE 'deploying'::placement_status END,
+        started_at=CASE WHEN region='us-ca-1' THEN NOW()-INTERVAL '30 seconds' ELSE NULL END,
+        desired_revision=2,observed_revision=2 WHERE resource_id='{cancel_resource}';
     COMMIT;""",
     )
     context, page, errors = open_page(browser, state=state)

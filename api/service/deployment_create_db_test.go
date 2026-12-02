@@ -162,7 +162,7 @@ func TestCreateDeploymentWithoutADomainHasNoRoute(t *testing.T) {
 		t.Fatalf("create deployment: %v", err)
 	}
 
-	if n := f.count(t, `SELECT count(*) FROM live_deployment_placements WHERE resource_id = $1`); n != 1 {
+	if n := f.count(t, `SELECT count(*) FROM live_regions WHERE resource_id = $1`); n != 1 {
 		t.Fatalf("%d live deployments, want 1", n)
 	}
 	service := desiredPayload(t, f).AppSpec.ServiceSpec

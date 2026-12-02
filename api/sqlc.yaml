@@ -68,3 +68,26 @@ sql:
           - column: "alerts.labels"
             go_type:
               type: "map[string]string"
+
+          - column: "deployment_requests.plain_env"
+            go_type:
+              type: "map[string]string"
+          - column: "deployment_requests.secret_env"
+            go_type:
+              type: "map[string]string"
+          - column: "deployment_regions.status"
+            go_type:
+              type: "PlacementStatus"
+          - column: "deployment_regions.completed_at"
+            go_type:
+              import: "time"
+              type: "Time"
+              pointer: true
+          - column: "deployment_regions.superseded_by"
+            go_type:
+              import: "github.com/google/uuid"
+              type: "UUID"
+              pointer: true
+          - column: "live_regions.status"
+            go_type:
+              type: "PlacementStatus"

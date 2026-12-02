@@ -99,9 +99,21 @@ func (q *Queries) ClosePlacementWindow(ctx context.Context, arg ClosePlacementWi
 	return err
 }
 
-const deleteAppliedPlacement = `-- name: DeleteAppliedPlacement :execrows
-DELETE FROM placements
-WHERE id = $1 AND cluster_id = $2 AND desired_revision = $3 AND desired_deleted
+const deleteAppliedPlacement = `-- name: DeleteAppliedPlacement :one
+WITH retained AS (
+    UPDATE placements p SET deployment_id = NULL, reported_deployment_id = NULL, rollout = '{}',
+        ready_replicas = 0, observed_revision = 0, applied_revision = desired_revision, desired_deleted = false,
+        region_transition_to = '', region_transition_at = NULL, status_updated_at = NULL, problem_reason = '',
+        restarted_at = NULL, cron_next_run_at = NULL, cron_held_deployment_ids = '{}',
+        status = 'deploying', deployed = false, placed_at = NULL, started_at = NULL, completed_at = NULL
+    WHERE p.id = $1 AND p.cluster_id = $2 AND p.desired_revision = $3
+      AND p.desired_deleted AND p.pending_deployment_id IS NOT NULL RETURNING p.id
+), removed AS (
+    DELETE FROM placements p WHERE p.id = $1 AND p.cluster_id = $2
+      AND p.desired_revision = $3 AND p.desired_deleted AND p.pending_deployment_id IS NULL
+    RETURNING p.id
+)
+SELECT (SELECT count(*) FROM retained) + (SELECT count(*) FROM removed)::bigint
 `
 
 type DeleteAppliedPlacementParams struct {
@@ -110,12 +122,11 @@ type DeleteAppliedPlacementParams struct {
 	DesiredRevision int64     `json:"desiredRevision"`
 }
 
-func (q *Queries) DeleteAppliedPlacement(ctx context.Context, arg DeleteAppliedPlacementParams) (int64, error) {
-	result, err := q.db.Exec(ctx, deleteAppliedPlacement, arg.ID, arg.ClusterID, arg.DesiredRevision)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
+func (q *Queries) DeleteAppliedPlacement(ctx context.Context, arg DeleteAppliedPlacementParams) (int32, error) {
+	row := q.db.QueryRow(ctx, deleteAppliedPlacement, arg.ID, arg.ClusterID, arg.DesiredRevision)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
 }
 
 const deleteExpiredPlacementWindows = `-- name: DeleteExpiredPlacementWindows :execrows
@@ -157,7 +168,7 @@ func (q *Queries) GetPlacementTraceparent(ctx context.Context, id uuid.UUID) (*s
 }
 
 const getResourceEnvironmentPlacement = `-- name: GetResourceEnvironmentPlacement :one
-SELECT id, resource_id, cluster_id, region, deployment_id, environment_id, secret_env, desired_revision, desired_spec, desired_deleted, restarted_at, applied_revision, applied_error, retry_after, apply_attempts, apply_failed, observed_revision, ready_replicas, problem_reason, status_updated_at, region_status, region_status_since, cron_next_run_at, cron_held_deployment_ids, created_at, updated_at FROM placements
+SELECT id, resource_id, cluster_id, region, deployment_id, pending_deployment_id, status, deployed, placed_at, started_at, completed_at, capacity_holds, reported_deployment_id, rollout, environment_id, secret_env, desired_revision, desired_spec, desired_deleted, restarted_at, applied_revision, applied_error, retry_after, apply_attempts, apply_failed, observed_revision, ready_replicas, problem_reason, status_updated_at, region_transition_to, region_transition_at, cron_next_run_at, cron_held_deployment_ids, created_at, updated_at FROM placements
 WHERE resource_id = $1 AND environment_id = $2 AND cluster_id = $3
 `
 
@@ -176,6 +187,15 @@ func (q *Queries) GetResourceEnvironmentPlacement(ctx context.Context, arg GetRe
 		&i.ClusterID,
 		&i.Region,
 		&i.DeploymentID,
+		&i.PendingDeploymentID,
+		&i.Status,
+		&i.Deployed,
+		&i.PlacedAt,
+		&i.StartedAt,
+		&i.CompletedAt,
+		&i.CapacityHolds,
+		&i.ReportedDeploymentID,
+		&i.Rollout,
 		&i.EnvironmentID,
 		&i.SecretEnv,
 		&i.DesiredRevision,
@@ -191,8 +211,8 @@ func (q *Queries) GetResourceEnvironmentPlacement(ctx context.Context, arg GetRe
 		&i.ReadyReplicas,
 		&i.ProblemReason,
 		&i.StatusUpdatedAt,
-		&i.RegionStatus,
-		&i.RegionStatusSince,
+		&i.RegionTransitionTo,
+		&i.RegionTransitionAt,
 		&i.CronNextRunAt,
 		&i.CronHeldDeploymentIds,
 		&i.CreatedAt,
@@ -295,7 +315,7 @@ SELECT id, desired_revision, desired_deleted, applied_revision, apply_failed,
        (apply_failed OR COALESCE(retry_after > NOW(), false))::boolean AS send_held,
        resource_suspended(placements.resource_id)::boolean AS suspended
 FROM placements
-WHERE cluster_id = $1
+WHERE cluster_id = $1 AND (desired_deleted OR desired_spec IS NOT NULL)
 `
 
 type ListClusterPlacementRevisionsRow struct {
@@ -394,10 +414,49 @@ func (q *Queries) ListClusterPlacementWindows(ctx context.Context, arg ListClust
 	return items, nil
 }
 
+const listOtherRegionPlacements = `-- name: ListOtherRegionPlacements :many
+SELECT cluster_id FROM placements
+WHERE resource_id = $1 AND environment_id = $2
+  AND region = $3 AND cluster_id <> $4
+  AND (NOT desired_deleted OR pending_deployment_id IS NOT NULL)
+`
+
+type ListOtherRegionPlacementsParams struct {
+	ResourceID    uuid.UUID `json:"resourceId"`
+	EnvironmentID uuid.UUID `json:"environmentId"`
+	Region        string    `json:"region"`
+	ClusterID     uuid.UUID `json:"clusterId"`
+}
+
+func (q *Queries) ListOtherRegionPlacements(ctx context.Context, arg ListOtherRegionPlacementsParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, listOtherRegionPlacements,
+		arg.ResourceID,
+		arg.EnvironmentID,
+		arg.Region,
+		arg.ClusterID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var cluster_id uuid.UUID
+		if err := rows.Scan(&cluster_id); err != nil {
+			return nil, err
+		}
+		items = append(items, cluster_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listPendingPlacements = `-- name: ListPendingPlacements :many
 SELECT id, desired_revision FROM placements
 WHERE cluster_id = $1 AND applied_revision < desired_revision
-  AND NOT apply_failed
+  AND NOT apply_failed AND (desired_deleted OR desired_spec IS NOT NULL)
   AND (retry_after IS NULL OR retry_after <= NOW())
 ORDER BY updated_at, id
 `
@@ -428,13 +487,13 @@ func (q *Queries) ListPendingPlacements(ctx context.Context, clusterID uuid.UUID
 }
 
 const listPlacementsByIDs = `-- name: ListPlacementsByIDs :many
-SELECT placements.id, placements.resource_id, placements.cluster_id, placements.region, placements.deployment_id, placements.environment_id, placements.secret_env, placements.desired_revision, placements.desired_spec, placements.desired_deleted, placements.restarted_at, placements.applied_revision, placements.applied_error, placements.retry_after, placements.apply_attempts, placements.apply_failed, placements.observed_revision, placements.ready_replicas, placements.problem_reason, placements.status_updated_at, placements.region_status, placements.region_status_since, placements.cron_next_run_at, placements.cron_held_deployment_ids, placements.created_at, placements.updated_at,
+SELECT placements.id, placements.resource_id, placements.cluster_id, placements.region, placements.deployment_id, placements.pending_deployment_id, placements.status, placements.deployed, placements.placed_at, placements.started_at, placements.completed_at, placements.capacity_holds, placements.reported_deployment_id, placements.rollout, placements.environment_id, placements.secret_env, placements.desired_revision, placements.desired_spec, placements.desired_deleted, placements.restarted_at, placements.applied_revision, placements.applied_error, placements.retry_after, placements.apply_attempts, placements.apply_failed, placements.observed_revision, placements.ready_replicas, placements.problem_reason, placements.status_updated_at, placements.region_transition_to, placements.region_transition_at, placements.cron_next_run_at, placements.cron_held_deployment_ids, placements.created_at, placements.updated_at,
        resource_suspended(placements.resource_id)::boolean AS suspended,
        COALESCE((SELECT d.traceparent FROM deployments d WHERE d.id = placements.deployment_id), '')::text
          AS traceparent
 FROM placements
 WHERE cluster_id = $1 AND id = ANY($2::uuid[])
-  AND NOT apply_failed
+  AND NOT apply_failed AND (desired_deleted OR desired_spec IS NOT NULL)
   AND (retry_after IS NULL OR retry_after <= NOW())
 `
 
@@ -464,6 +523,15 @@ func (q *Queries) ListPlacementsByIDs(ctx context.Context, arg ListPlacementsByI
 			&i.Placement.ClusterID,
 			&i.Placement.Region,
 			&i.Placement.DeploymentID,
+			&i.Placement.PendingDeploymentID,
+			&i.Placement.Status,
+			&i.Placement.Deployed,
+			&i.Placement.PlacedAt,
+			&i.Placement.StartedAt,
+			&i.Placement.CompletedAt,
+			&i.Placement.CapacityHolds,
+			&i.Placement.ReportedDeploymentID,
+			&i.Placement.Rollout,
 			&i.Placement.EnvironmentID,
 			&i.Placement.SecretEnv,
 			&i.Placement.DesiredRevision,
@@ -479,8 +547,8 @@ func (q *Queries) ListPlacementsByIDs(ctx context.Context, arg ListPlacementsByI
 			&i.Placement.ReadyReplicas,
 			&i.Placement.ProblemReason,
 			&i.Placement.StatusUpdatedAt,
-			&i.Placement.RegionStatus,
-			&i.Placement.RegionStatusSince,
+			&i.Placement.RegionTransitionTo,
+			&i.Placement.RegionTransitionAt,
 			&i.Placement.CronNextRunAt,
 			&i.Placement.CronHeldDeploymentIds,
 			&i.Placement.CreatedAt,
@@ -499,8 +567,8 @@ func (q *Queries) ListPlacementsByIDs(ctx context.Context, arg ListPlacementsByI
 }
 
 const listResourceEnvironmentPlacements = `-- name: ListResourceEnvironmentPlacements :many
-SELECT id, resource_id, cluster_id, region, deployment_id, environment_id, secret_env, desired_revision, desired_spec, desired_deleted, restarted_at, applied_revision, applied_error, retry_after, apply_attempts, apply_failed, observed_revision, ready_replicas, problem_reason, status_updated_at, region_status, region_status_since, cron_next_run_at, cron_held_deployment_ids, created_at, updated_at FROM placements
-WHERE resource_id = $1 AND environment_id = $2 AND NOT desired_deleted
+SELECT id, resource_id, cluster_id, region, deployment_id, pending_deployment_id, status, deployed, placed_at, started_at, completed_at, capacity_holds, reported_deployment_id, rollout, environment_id, secret_env, desired_revision, desired_spec, desired_deleted, restarted_at, applied_revision, applied_error, retry_after, apply_attempts, apply_failed, observed_revision, ready_replicas, problem_reason, status_updated_at, region_transition_to, region_transition_at, cron_next_run_at, cron_held_deployment_ids, created_at, updated_at FROM placements
+WHERE resource_id = $1 AND environment_id = $2 AND NOT desired_deleted AND desired_spec IS NOT NULL
 ORDER BY id
 FOR UPDATE
 `
@@ -525,6 +593,15 @@ func (q *Queries) ListResourceEnvironmentPlacements(ctx context.Context, arg Lis
 			&i.ClusterID,
 			&i.Region,
 			&i.DeploymentID,
+			&i.PendingDeploymentID,
+			&i.Status,
+			&i.Deployed,
+			&i.PlacedAt,
+			&i.StartedAt,
+			&i.CompletedAt,
+			&i.CapacityHolds,
+			&i.ReportedDeploymentID,
+			&i.Rollout,
 			&i.EnvironmentID,
 			&i.SecretEnv,
 			&i.DesiredRevision,
@@ -540,8 +617,8 @@ func (q *Queries) ListResourceEnvironmentPlacements(ctx context.Context, arg Lis
 			&i.ReadyReplicas,
 			&i.ProblemReason,
 			&i.StatusUpdatedAt,
-			&i.RegionStatus,
-			&i.RegionStatusSince,
+			&i.RegionTransitionTo,
+			&i.RegionTransitionAt,
 			&i.CronNextRunAt,
 			&i.CronHeldDeploymentIds,
 			&i.CreatedAt,
@@ -596,13 +673,14 @@ const markPlacementDeleted = `-- name: MarkPlacementDeleted :many
 UPDATE placements
 SET desired_deleted = true,
     desired_spec = NULL,
-    desired_revision = desired_revision + 1,
+    pending_deployment_id = NULL,
+    desired_revision = desired_revision + CASE WHEN desired_deleted THEN 0 ELSE 1 END,
     applied_error = NULL,
     retry_after = NULL,
     apply_attempts = 0,
     apply_failed = false,
     updated_at = NOW()
-WHERE resource_id = $1 AND environment_id = $2 AND cluster_id = $3 AND NOT desired_deleted
+WHERE resource_id = $1 AND environment_id = $2 AND cluster_id = $3 AND (NOT desired_deleted OR pending_deployment_id IS NOT NULL)
 RETURNING id, cluster_id, desired_revision
 `
 
@@ -642,13 +720,14 @@ const markResourcePlacementsDeleted = `-- name: MarkResourcePlacementsDeleted :m
 UPDATE placements
 SET desired_deleted = true,
     desired_spec = NULL,
-    desired_revision = desired_revision + 1,
+    pending_deployment_id = NULL,
+    desired_revision = desired_revision + CASE WHEN desired_deleted THEN 0 ELSE 1 END,
     applied_error = NULL,
     retry_after = NULL,
     apply_attempts = 0,
     apply_failed = false,
     updated_at = NOW()
-WHERE resource_id = $1 AND NOT desired_deleted
+WHERE resource_id = $1 AND (NOT desired_deleted OR pending_deployment_id IS NOT NULL)
 RETURNING id, cluster_id, desired_revision
 `
 
@@ -682,7 +761,7 @@ const nextPlacementRetry = `-- name: NextPlacementRetry :one
 SELECT CEIL(EXTRACT(EPOCH FROM retry_after - NOW()) * 1000)::bigint AS wait_ms
 FROM placements
 WHERE cluster_id = $1 AND applied_revision < desired_revision
-  AND NOT apply_failed
+  AND NOT apply_failed AND (desired_deleted OR desired_spec IS NOT NULL)
   AND retry_after > NOW()
 ORDER BY retry_after
 LIMIT 1
@@ -726,6 +805,7 @@ WITH restarted AS (
     UPDATE placements
     SET desired_revision = desired_revision + 1,
         restarted_at = NOW(),
+        status = 'deploying', deployed = false, completed_at = NULL,
         desired_spec = jsonb_set(desired_spec, '{app_spec,restartedAt}',
             to_jsonb($1::text)),
         applied_error = NULL,
@@ -736,13 +816,8 @@ WITH restarted AS (
     WHERE placements.resource_id = $2
       AND placements.environment_id = $3
       AND ($4::text = '' OR placements.region = $4)
-      AND NOT desired_deleted
+      AND NOT desired_deleted AND desired_spec IS NOT NULL
     RETURNING cluster_id, deployment_id
-), deploying AS (
-    UPDATE deployment_placements dp
-    SET status = 'deploying', deployed = false, completed_at = NULL, updated_at = NOW()
-    FROM restarted
-    WHERE dp.deployment_id = restarted.deployment_id AND dp.cluster_id = restarted.cluster_id
 )
 SELECT cluster_id, deployment_id FROM restarted
 `
@@ -796,7 +871,7 @@ FROM resources r
 JOIN workspaces w ON w.id = r.workspace_id
 WHERE placements.resource_id = r.id
   AND w.org_id = $1
-  AND NOT placements.desired_deleted
+  AND NOT placements.desired_deleted AND placements.desired_spec IS NOT NULL
 RETURNING placements.id, placements.cluster_id, placements.desired_revision
 `
 
@@ -827,11 +902,11 @@ func (q *Queries) ResumeOrgPlacements(ctx context.Context, orgID uuid.UUID) ([]R
 }
 
 const retireOtherRegionPlacements = `-- name: RetireOtherRegionPlacements :many
-UPDATE placements SET desired_deleted = true, desired_spec = NULL,
- desired_revision = desired_revision + 1, applied_error = NULL, retry_after = NULL,
+UPDATE placements SET desired_deleted = true, desired_spec = NULL, pending_deployment_id = NULL,
+ desired_revision = desired_revision + CASE WHEN desired_deleted THEN 0 ELSE 1 END, applied_error = NULL, retry_after = NULL,
  apply_attempts = 0, apply_failed = false, updated_at = NOW()
 WHERE resource_id = $1 AND environment_id = $2
- AND region = $3 AND cluster_id <> $4 AND NOT desired_deleted
+ AND region = $3 AND cluster_id <> $4 AND (NOT desired_deleted OR pending_deployment_id IS NOT NULL)
 RETURNING id, cluster_id, desired_revision
 `
 
@@ -871,6 +946,26 @@ func (q *Queries) RetireOtherRegionPlacements(ctx context.Context, arg RetireOth
 		return nil, err
 	}
 	return items, nil
+}
+
+const rewritePlacementSpec = `-- name: RewritePlacementSpec :one
+UPDATE placements SET desired_spec = $1, desired_revision = desired_revision + 1,
+    applied_error = NULL, retry_after = NULL, apply_attempts = 0, apply_failed = false, updated_at = NOW()
+WHERE id = $2 AND cluster_id = $3
+RETURNING desired_revision
+`
+
+type RewritePlacementSpecParams struct {
+	DesiredSpec []byte    `json:"desiredSpec"`
+	ID          uuid.UUID `json:"id"`
+	ClusterID   uuid.UUID `json:"clusterId"`
+}
+
+func (q *Queries) RewritePlacementSpec(ctx context.Context, arg RewritePlacementSpecParams) (int64, error) {
+	row := q.db.QueryRow(ctx, rewritePlacementSpec, arg.DesiredSpec, arg.ID, arg.ClusterID)
+	var desired_revision int64
+	err := row.Scan(&desired_revision)
+	return desired_revision, err
 }
 
 const setPlacementApplyError = `-- name: SetPlacementApplyError :one
@@ -945,7 +1040,7 @@ FROM resources r
 JOIN workspaces w ON w.id = r.workspace_id
 WHERE placements.resource_id = r.id
   AND w.org_id = $1
-  AND NOT placements.desired_deleted
+  AND NOT placements.desired_deleted AND placements.desired_spec IS NOT NULL
 RETURNING placements.id, placements.cluster_id, placements.desired_revision
 `
 
@@ -976,39 +1071,50 @@ func (q *Queries) SuspendOrgPlacements(ctx context.Context, orgID uuid.UUID) ([]
 }
 
 const updatePlacementStatus = `-- name: UpdatePlacementStatus :one
+WITH previous AS MATERIALIZED (
+    SELECT p.id, p.observed_revision,
+           CASE WHEN p.reported_deployment_id IS NOT NULL THEN p.rollout ELSE '{}'::jsonb END AS rollout,
+           NOT p.desired_deleted AND NOT resource_suspended(p.resource_id) AS accepts_reports,
+           $1::bigint BETWEEN p.observed_revision AND p.desired_revision AS revision_in_range,
+           ($1::bigint <> p.observed_revision
+            OR p.reported_deployment_id IS NULL
+            OR p.reported_deployment_id = COALESCE($3::uuid,p.deployment_id)) AS same_attribution
+    FROM placements p WHERE p.id = $4 AND p.cluster_id = $5 FOR UPDATE
+), accepted AS (
+    SELECT id, observed_revision, rollout, accepts_reports, revision_in_range, same_attribution FROM previous WHERE accepts_reports AND revision_in_range AND same_attribution
+)
 UPDATE placements
-SET observed_revision = $1,
-    ready_replicas = $2,
-    status_updated_at = NOW(),
-    updated_at = NOW()
-WHERE id = $3
-  AND cluster_id = $4
-  AND NOT desired_deleted
-  AND NOT resource_suspended(placements.resource_id)
-  AND $1::bigint >= observed_revision
-  AND $1::bigint <= desired_revision
-RETURNING deployment_id, desired_revision, resource_id, environment_id, region
+SET observed_revision = $1, ready_replicas = $2,
+    status_updated_at = NOW(), updated_at = NOW()
+FROM accepted
+WHERE placements.id = accepted.id
+RETURNING deployment_id, desired_revision, resource_id, environment_id, region,
+          accepted.observed_revision AS previous_revision, accepted.rollout AS previous_rollout
 `
 
 type UpdatePlacementStatusParams struct {
-	ObservedRevision int64     `json:"observedRevision"`
-	ReadyReplicas    int32     `json:"readyReplicas"`
-	ID               uuid.UUID `json:"id"`
-	ClusterID        uuid.UUID `json:"clusterId"`
+	ObservedRevision     int64      `json:"observedRevision"`
+	ReadyReplicas        int32      `json:"readyReplicas"`
+	ReportedDeploymentID *uuid.UUID `json:"reportedDeploymentId"`
+	ID                   uuid.UUID  `json:"id"`
+	ClusterID            uuid.UUID  `json:"clusterId"`
 }
 
 type UpdatePlacementStatusRow struct {
-	DeploymentID    *uuid.UUID `json:"deploymentId"`
-	DesiredRevision int64      `json:"desiredRevision"`
-	ResourceID      uuid.UUID  `json:"resourceId"`
-	EnvironmentID   uuid.UUID  `json:"environmentId"`
-	Region          string     `json:"region"`
+	DeploymentID     *uuid.UUID `json:"deploymentId"`
+	DesiredRevision  int64      `json:"desiredRevision"`
+	ResourceID       uuid.UUID  `json:"resourceId"`
+	EnvironmentID    uuid.UUID  `json:"environmentId"`
+	Region           string     `json:"region"`
+	PreviousRevision int64      `json:"previousRevision"`
+	PreviousRollout  []byte     `json:"previousRollout"`
 }
 
 func (q *Queries) UpdatePlacementStatus(ctx context.Context, arg UpdatePlacementStatusParams) (UpdatePlacementStatusRow, error) {
 	row := q.db.QueryRow(ctx, updatePlacementStatus,
 		arg.ObservedRevision,
 		arg.ReadyReplicas,
+		arg.ReportedDeploymentID,
 		arg.ID,
 		arg.ClusterID,
 	)
@@ -1019,15 +1125,24 @@ func (q *Queries) UpdatePlacementStatus(ctx context.Context, arg UpdatePlacement
 		&i.ResourceID,
 		&i.EnvironmentID,
 		&i.Region,
+		&i.PreviousRevision,
+		&i.PreviousRollout,
 	)
 	return i, err
 }
 
 const upsertPlacement = `-- name: UpsertPlacement :one
-INSERT INTO placements (resource_id, cluster_id, region, deployment_id, desired_spec, environment_id, secret_env)
-VALUES ($1, $2, $3, $4, $5, $6, $7)
+INSERT INTO placements (resource_id, cluster_id, region, deployment_id, desired_spec, environment_id, secret_env, placed_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, clock_timestamp())
 ON CONFLICT (resource_id, environment_id, cluster_id) DO UPDATE
 SET region = EXCLUDED.region,
+    status = COALESCE((SELECT outcome FROM deployment_region_results r
+        WHERE r.deployment_id = EXCLUDED.deployment_id AND r.region = EXCLUDED.region),'deploying'),
+    deployed = COALESCE((SELECT deployed FROM deployment_region_results r
+        WHERE r.deployment_id = EXCLUDED.deployment_id AND r.region = EXCLUDED.region),false),
+    started_at = (SELECT started_at FROM deployment_region_results r
+        WHERE r.deployment_id = EXCLUDED.deployment_id AND r.region = EXCLUDED.region),
+    completed_at = NULL, placed_at = clock_timestamp(), pending_deployment_id = NULL,
     deployment_id = EXCLUDED.deployment_id,
     desired_spec = CASE WHEN placements.restarted_at IS NULL THEN EXCLUDED.desired_spec
         ELSE jsonb_set(EXCLUDED.desired_spec, '{app_spec,restartedAt}',

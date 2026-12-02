@@ -157,8 +157,8 @@ var unstartedStatuses = []genDb.PlacementStatus{
 }
 
 // finishedPlacements are the regions that already run the deployment and keep it on a cancel.
-func finishedPlacements(placements []genDb.DeploymentPlacement) []genDb.DeploymentPlacement {
-	var finished []genDb.DeploymentPlacement
+func finishedPlacements(placements []genDb.DeploymentRegion) []genDb.DeploymentRegion {
+	var finished []genDb.DeploymentRegion
 	for _, placement := range placements {
 		if placement.StartedAt != nil && slices.Contains(placementLiveStatuses, placement.Status) {
 			finished = append(finished, placement)
@@ -201,13 +201,18 @@ func (s *DeploymentServer) cancelDeployment(
 		if !slices.Contains(unstartedStatuses, placement.Status) {
 			continue
 		}
-		if _, setErr := qtx.SetDeploymentPlacementStatus(ctx, genDb.SetDeploymentPlacementStatusParams{
-			Status:       genDb.PlacementStatusCanceled,
-			DeploymentID: deploymentID,
-			ClusterID:    placement.ClusterID,
-			FromStatuses: placementStatusNames(unstartedStatuses...),
+		if placement.Status == genDb.PlacementStatusPending {
+			if finishErr := qtx.FinishPendingRegion(ctx, genDb.FinishPendingRegionParams{
+				DeploymentID: &deploymentID, ClusterID: placement.ClusterID,
+				Outcome: genDb.PlacementStatusCanceled, Snapshot: []byte("{}"),
+			}); finishErr != nil {
+				return nil, finishErr
+			}
+		} else if _, setErr := qtx.SetPlacementPhase(ctx, genDb.SetPlacementPhaseParams{
+			Status: genDb.PlacementStatusCanceled, DeploymentID: deploymentID,
+			ClusterID: placement.ClusterID, FromStatuses: placementStatusNames(unstartedStatuses...),
 		}); setErr != nil {
-			return nil, fmt.Errorf("cancel placement in %s: %w", placement.Region, setErr)
+			return nil, setErr
 		}
 		if placement.Status != genDb.PlacementStatusPending {
 			if revertErr := revertPlacement(ctx, qtx, render, deployment, placement); revertErr != nil {
@@ -228,7 +233,7 @@ func (s *DeploymentServer) cancelDeployment(
 	if cancelErr := cancelUnusedBuild(ctx, qtx, deployment, canceledBy); cancelErr != nil {
 		return nil, cancelErr
 	}
-	if _, recomputeErr := recomputeDeploymentStatus(ctx, qtx, deploymentID); recomputeErr != nil {
+	if _, recomputeErr := finishDeploymentTransition(ctx, qtx, deployment); recomputeErr != nil {
 		return nil, fmt.Errorf("recompute canceled deployment: %w", recomputeErr)
 	}
 	rollbacks := []uuid.UUID{}
@@ -280,7 +285,7 @@ func rollbackFinishedRegions(
 	render placementRenderer,
 	counts *limits.Effective,
 	canceled genDb.Deployment,
-	finished []genDb.DeploymentPlacement,
+	finished []genDb.DeploymentRegion,
 ) ([]uuid.UUID, error) {
 	var previousIDs []uuid.UUID
 	previous := map[uuid.UUID]genDb.Deployment{}
@@ -408,7 +413,7 @@ func revertPlacement(
 	qtx *genDb.Queries,
 	render placementRenderer,
 	canceled genDb.Deployment,
-	placement genDb.DeploymentPlacement,
+	placement genDb.DeploymentRegion,
 ) error {
 	live, err := qtx.GetResourceEnvironmentPlacement(ctx, genDb.GetResourceEnvironmentPlacementParams{
 		ResourceID: canceled.ResourceID, EnvironmentID: canceled.EnvironmentID, ClusterID: placement.ClusterID,

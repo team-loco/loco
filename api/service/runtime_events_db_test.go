@@ -260,7 +260,8 @@ func TestRuntimeEventsDuringRollout(t *testing.T) {
 			}
 			if _, updateErr := f.pool.Exec(
 				t.Context(),
-				`UPDATE deployments SET status=$2 WHERE id=$1`,
+				`UPDATE placements SET status=CASE WHEN $2::text='building' THEN 'pending'::placement_status ELSE
+    $2::text::placement_status END WHERE deployment_id=$1`,
 				id,
 				status,
 			); updateErr != nil {

@@ -116,7 +116,7 @@ func TestCronDeployPlacesAScheduleWithItsDefaults(t *testing.T) {
 	if spec.Resources.CPU != testRegionCPU || spec.Container.Image == "" {
 		t.Fatalf("cron spec = %+v, want the region's size and a pinned image", spec)
 	}
-	if n := f.count(t, `SELECT count(*) FROM deployment_placements dp JOIN deployments d ON d.id = dp.deployment_id
+	if n := f.count(t, `SELECT count(*) FROM deployment_regions dp JOIN deployments d ON d.id = dp.deployment_id
 WHERE d.resource_id = $1 AND dp.desired_replicas = 1`); n != 1 {
 		t.Fatalf("placements of one replica = %d, want 1", n)
 	}
@@ -404,12 +404,12 @@ func TestPauseReachesThePlacedVersionWhileANewerOneBuilds(t *testing.T) {
 	placed := f.placement(t, f.clusterID)
 	if _, err := f.pool.Exec(f.ctx, `
 WITH newer AS (
-    INSERT INTO deployments (resource_id, status, environment_id, spec, spec_version, trigger, requested_by_audit_id)
-    SELECT resource_id, 'building', environment_id, spec, spec_version, 'deploy', requested_by_audit_id
-    FROM deployments WHERE id = $1 RETURNING id
+    INSERT INTO deployment_requests (resource_id, environment_id, spec, spec_version, trigger,
+    requested_by_audit_id) SELECT resource_id, environment_id, spec, spec_version, 'deploy',
+    requested_by_audit_id FROM deployments WHERE id = $1 RETURNING id
 )
-INSERT INTO deployment_placements (deployment_id, cluster_id, region, desired_replicas, status, image)
-SELECT id, $2, $3, 1, 'pending', '' FROM newer`, *placed.DeploymentID, f.clusterID, testRegion); err != nil {
+INSERT INTO deployment_region_results (deployment_id, cluster_id, region, outcome) SELECT id, $2, $3,
+    'pending' FROM newer`, *placed.DeploymentID, f.clusterID, testRegion); err != nil {
 		t.Fatalf("queue a newer version behind its build: %v", err)
 	}
 	if _, err := f.resources.SetCronPaused(f.ctx, &resourcev1.SetCronPausedRequest{

@@ -51,8 +51,11 @@ func newAllocationFixture(t *testing.T) *resourceListFixture {
 		deployment := f.deployResource(t, name, f.clusterID, f.envID, testRegion, 1)
 		f.size(t, deployment, testRegion, size[0], size[1])
 	}
-	f.exec(t, `UPDATE deployment_placements SET desired_replicas = 0
-		WHERE deployment_id IN (SELECT id FROM deployments WHERE resource_id = $1)`, f.ids["idle"])
+	f.exec(
+		t,
+		`UPDATE deployment_requests SET spec=jsonb_set(spec,'{regions,us-ca-1,minReplicas}','0') WHERE resource_id=$1`,
+		f.ids["idle"],
+	)
 
 	west := f.deployResource(t, "wide", f.clusterID, f.envID, testRegion, 2)
 	f.size(t, west, testRegion, "250m", sizeGiB)
@@ -73,7 +76,7 @@ func newAllocationFixture(t *testing.T) *resourceListFixture {
 // size sets a region's CPU and memory in a deployment's spec.
 func (f *resourceListFixture) size(t *testing.T, deployment uuid.UUID, region, cpu, memory string) {
 	t.Helper()
-	f.exec(t, `UPDATE deployments SET spec = jsonb_set(spec, ARRAY['regions', $2::text],
+	f.exec(t, `UPDATE deployment_requests SET spec = jsonb_set(spec, ARRAY['regions', $2::text],
 		  COALESCE(spec->'regions'->$2::text, '{}') || jsonb_build_object('cpu', $3::text, 'memory', $4::text))
 		WHERE id = $1`, deployment, region, cpu, memory)
 }

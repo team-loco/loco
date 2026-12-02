@@ -184,9 +184,8 @@ def report_replicas():
         )
         snapshot = {"placementId": placement, "replicas": snapshots[region]}
         statements.append(
-            "INSERT INTO deployment_rollouts(deployment_id,cluster_id,revision,snapshot) "
-            f"VALUES('{deployment}','{cluster}',1,{evidence.sql_literal(json.dumps(snapshot))}) "
-            "ON CONFLICT(deployment_id,cluster_id,revision) DO UPDATE SET snapshot=EXCLUDED.snapshot;"
+            f"UPDATE placements SET rollout={evidence.sql_literal(json.dumps(snapshot))},reported_deployment_id='{deployment}' "
+            f"WHERE deployment_id='{deployment}' AND cluster_id='{cluster}';"
         )
     sql(state, "BEGIN;\n" + "\n".join(statements) + "\nCOMMIT;")
 
@@ -216,9 +215,8 @@ def report_scaled():
     snapshot = {"placementId": placement, "replicas": replicas}
     sql(
         state,
-        "INSERT INTO deployment_rollouts(deployment_id,cluster_id,revision,snapshot) "
-        f"VALUES('{deployment}','{cluster}',1,{evidence.sql_literal(json.dumps(snapshot))}) "
-        "ON CONFLICT(deployment_id,cluster_id,revision) DO UPDATE SET snapshot=EXCLUDED.snapshot;",
+        f"UPDATE placements SET rollout={evidence.sql_literal(json.dumps(snapshot))},reported_deployment_id='{deployment}' "
+        f"WHERE deployment_id='{deployment}' AND cluster_id='{cluster}';",
     )
 
 

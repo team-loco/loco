@@ -9,7 +9,7 @@ import (
 	genDb "github.com/team-loco/loco/api/gen/db"
 )
 
-func TestRecomputeDeploymentStatusAggregatesPlacements(t *testing.T) {
+func TestDeploymentStatusAggregatesRegionsOnRead(t *testing.T) {
 	t.Parallel()
 	const (
 		pending    = genDb.PlacementStatusPending
@@ -51,14 +51,9 @@ func TestRecomputeDeploymentStatusAggregatesPlacements(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			for i, cluster := range []genDb.CreateDeploymentPlacementParams{
-				{ClusterID: f.clusterID, Region: testRegion},
-				{ClusterID: f.otherCluster, Region: otherRegion},
-			} {
-				cluster.DeploymentID, cluster.DesiredReplicas, cluster.Status = id, 1, tt.placements[i]
-				if err = f.queries.CreateDeploymentPlacement(t.Context(), cluster); err != nil {
-					t.Fatal(err)
-				}
+			for i, cluster := range []uuid.UUID{f.clusterID, f.otherCluster} {
+				region := []string{testRegion, otherRegion}[i]
+				seedDeploymentRegion(t, f, id, cluster, region, tt.placements[i])
 			}
 			if tt.canceledBy {
 				if err = f.queries.SetDeploymentCanceledBy(t.Context(), genDb.SetDeploymentCanceledByParams{
@@ -67,21 +62,12 @@ func TestRecomputeDeploymentStatusAggregatesPlacements(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			status, err := f.queries.RecomputeDeploymentStatus(t.Context(), id)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if status.PreviousStatus != genDb.DeploymentStatusDeploying || status.Status != tt.want {
-				t.Fatalf("status = %s from %s, want %s", status.Status, status.PreviousStatus, tt.want)
-			}
 			row, err := f.queries.GetDeploymentByID(t.Context(), id)
 			if err != nil {
 				t.Fatal(err)
 			}
-			terminal := tt.want == genDb.DeploymentStatusFailed || tt.want == genDb.DeploymentStatusCanceled ||
-				tt.want == genDb.DeploymentStatusSuperseded
-			if (row.CompletedAt != nil) != terminal {
-				t.Fatalf("completed at = %v for %s", row.CompletedAt, tt.want)
+			if row.Status != tt.want {
+				t.Fatalf("read status = %s, want %s", row.Status, tt.want)
 			}
 		})
 	}
@@ -97,12 +83,7 @@ func TestConcurrentRegionReportsAggregateBothPlacements(t *testing.T) {
 	clusters := []uuid.UUID{f.clusterID, f.otherCluster}
 	regions := map[uuid.UUID]string{f.clusterID: testRegion, f.otherCluster: statusSecondRegion}
 	for _, cluster := range clusters {
-		if err := f.queries.CreateDeploymentPlacement(t.Context(), genDb.CreateDeploymentPlacementParams{
-			DeploymentID: id, ClusterID: cluster, Region: regions[cluster], DesiredReplicas: 1,
-			Status: genDb.PlacementStatusDeploying,
-		}); err != nil {
-			t.Fatal(err)
-		}
+		seedDeploymentRegion(t, f, id, cluster, regions[cluster], genDb.PlacementStatusDeploying)
 	}
 	var updated, wg sync.WaitGroup
 	updated.Add(len(clusters))
@@ -111,7 +92,7 @@ func TestConcurrentRegionReportsAggregateBothPlacements(t *testing.T) {
 		wg.Go(func() {
 			errs <- pgx.BeginFunc(t.Context(), f.pool, func(tx pgx.Tx) error {
 				qtx := genDb.New(tx)
-				_, err := qtx.SetDeploymentPlacementStatus(t.Context(), genDb.SetDeploymentPlacementStatusParams{
+				_, err := qtx.SetPlacementPhase(t.Context(), genDb.SetPlacementPhaseParams{
 					Status: genDb.PlacementStatusRunning, DeploymentID: id, ClusterID: cluster,
 					FromStatuses: placementStatusNames(genDb.PlacementStatusDeploying),
 				})
@@ -120,8 +101,7 @@ func TestConcurrentRegionReportsAggregateBothPlacements(t *testing.T) {
 				if err != nil {
 					return err
 				}
-				_, err = recomputeDeploymentStatus(t.Context(), qtx, id)
-				return err
+				return nil
 			})
 		})
 	}
@@ -134,5 +114,70 @@ func TestConcurrentRegionReportsAggregateBothPlacements(t *testing.T) {
 	}
 	if got := f.deploymentStatus(t, id); got != genDb.DeploymentStatusRunning {
 		t.Fatalf("status = %s after both regions ran, want running", got)
+	}
+}
+
+// seedDeploymentRegion supplies the current facts or a finished outcome for aggregate truth tables.
+func seedDeploymentRegion(
+	t *testing.T,
+	f *deployFixture,
+	deploymentID, clusterID uuid.UUID,
+	region string,
+	status genDb.PlacementStatus,
+) {
+	t.Helper()
+	if _, err := f.pool.Exec(t.Context(), `UPDATE deployment_requests SET spec = jsonb_set(spec,'{regions}',
+		COALESCE(spec->'regions','{}') || jsonb_build_object($2::text,jsonb_build_object('minReplicas',1))) WHERE id=$1
+`, deploymentID, region); err != nil {
+		t.Fatal(err)
+	}
+	if status == genDb.PlacementStatusPending {
+		if err := f.queries.ReserveBuildPlacement(
+			t.Context(),
+			genDb.ReserveBuildPlacementParams{DeploymentID: deploymentID, ClusterID: clusterID, Region: region},
+		); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+	if status == genDb.PlacementStatusCanceled || status == genDb.PlacementStatusSuperseded {
+		if _, err := f.pool.Exec(
+			t.Context(),
+			`INSERT INTO deployment_region_results(deployment_id,region,cluster_id,outcome,deployed,revision,snapshot,
+    completed_at)
+		VALUES ($1,$2,$3,$4,false,1,'{}',NOW())`,
+			deploymentID,
+			region,
+			clusterID,
+			status,
+		); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+	if _, err := f.queries.UpsertPlacement(
+		t.Context(),
+		genDb.UpsertPlacementParams{
+			ResourceID:    f.resourceID,
+			EnvironmentID: f.envID,
+			ClusterID:     clusterID,
+			Region:        region,
+			DeploymentID:  &deploymentID,
+			SecretEnv:     map[string]string{},
+			DesiredSpec:   []byte(`{"app_spec":{}}`),
+		},
+	); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.queries.SetPlacementPhase(
+		t.Context(),
+		genDb.SetPlacementPhaseParams{
+			DeploymentID: deploymentID,
+			ClusterID:    clusterID,
+			Status:       status,
+			FromStatuses: placementStatusNames(placementLiveStatuses...),
+		},
+	); err != nil {
+		t.Fatal(err)
 	}
 }

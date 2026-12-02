@@ -286,7 +286,7 @@ VALUES(ARRAY['linux/amd64'], 'extra',$1,'kind',true,false) RETURNING id`
 	if err := updateResourceRegions(t, f, targets, revision); err != nil {
 		t.Fatal(err)
 	}
-	if after := f.count(t, `SELECT count(*) FROM live_deployment_placements WHERE resource_id=$1`); after != 3 {
+	if after := f.count(t, `SELECT count(*) FROM live_regions WHERE resource_id=$1`); after != 3 {
 		t.Fatalf("active deployments = %d", after)
 	}
 	if after := testResourceConfiguration(
@@ -361,12 +361,12 @@ func TestRegionUpdateUsesActiveRuntimeAndPreservesItsCommit(t *testing.T) {
 		t.Fatal(err)
 	}
 	sha := strings.Repeat("a", 40)
-	retire := `UPDATE deployments SET image_repository = 'stale.example.com/retired:old', image_digest = ''
-WHERE resource_id = $1 AND id NOT IN (SELECT deployment_id FROM live_deployment_placements WHERE resource_id = $1)`
+	retire := `UPDATE deployment_requests SET image_repository = 'stale.example.com/retired:old', image_digest = ''
+WHERE resource_id = $1 AND id NOT IN (SELECT deployment_id FROM live_regions WHERE resource_id = $1)`
 	if _, err = f.pool.Exec(t.Context(), retire, f.resourceID); err != nil {
 		t.Fatal(err)
 	}
-	commit := `UPDATE deployments SET commit_sha = $2, commit_dirty = true WHERE id = $1`
+	commit := `UPDATE deployment_requests SET commit_sha = $2, commit_dirty = true WHERE id = $1`
 	if _, err = f.pool.Exec(t.Context(), commit, before.ID, sha); err != nil {
 		t.Fatal(err)
 	}

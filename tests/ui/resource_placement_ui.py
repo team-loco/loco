@@ -174,7 +174,7 @@ with session(out) as browser:
     assert (
         sql(
             state,
-            f"SELECT count(*) FROM live_deployment_placements WHERE resource_id='{resource}' AND environment_id='{production}' AND region='us-va-1';",
+            f"SELECT count(*) FROM live_regions WHERE resource_id='{resource}' AND environment_id='{production}' AND region='us-va-1';",
         )
         == "1"
     )
@@ -223,7 +223,7 @@ with session(out) as browser:
     assert (
         sql(
             state,
-            f"SELECT count(*) FROM live_deployment_placements WHERE resource_id='{resource}' AND environment_id='{production}' AND region='us-ca-1';",
+            f"SELECT count(*) FROM live_regions WHERE resource_id='{resource}' AND environment_id='{production}' AND region='us-ca-1';",
         )
         == "0"
     )
@@ -267,7 +267,7 @@ with session(out) as browser:
     assert (
         sql(
             state,
-            f"SELECT count(*) FROM live_deployment_placements WHERE resource_id='{resource}' AND environment_id='{production}' AND region='us-va-1';",
+            f"SELECT count(*) FROM live_regions WHERE resource_id='{resource}' AND environment_id='{production}' AND region='us-va-1';",
         )
         == "0"
     )

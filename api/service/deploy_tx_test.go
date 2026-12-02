@@ -149,7 +149,6 @@ func (f *deployFixture) paramsFor(clusterID uuid.UUID) testDeploymentParams {
 		PlainEnv:           map[string]string{},
 		SecretEnv:          map[string]string{},
 		Trigger:            genDb.DeploymentTriggerDeploy,
-		Status:             genDb.DeploymentStatusDeploying,
 		ClusterID:          clusterID,
 		Region:             testRegion,
 		Replicas:           1,
@@ -305,7 +304,7 @@ func TestConcurrentDeploysLeaveOneActiveDeploymentAndPlacement(t *testing.T) {
 		t.Errorf("deploy: %v", err)
 	}
 
-	if n := f.count(t, `SELECT count(*) FROM live_deployment_placements WHERE resource_id = $1`); n != 1 {
+	if n := f.count(t, `SELECT count(*) FROM live_regions WHERE resource_id = $1`); n != 1 {
 		t.Fatalf("%d live deployment placements, want 1", n)
 	}
 	if n := f.count(t, `SELECT count(*) FROM deployments WHERE resource_id = $1`); n != deploys {
@@ -319,7 +318,7 @@ func TestConcurrentDeploysLeaveOneActiveDeploymentAndPlacement(t *testing.T) {
 		t.Fatalf("desired revision = %d, want %d", p.DesiredRevision, deploys)
 	}
 	var active uuid.UUID
-	err := f.pool.QueryRow(ctx, `SELECT deployment_id FROM live_deployment_placements WHERE resource_id = $1`,
+	err := f.pool.QueryRow(ctx, `SELECT deployment_id FROM live_regions WHERE resource_id = $1`,
 		f.resourceID).Scan(&active)
 	if err != nil {
 		t.Fatalf("active deployment: %v", err)

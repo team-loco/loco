@@ -253,7 +253,7 @@ WHERE c.image_deleted_at IS NULL
                OR k.cache_digest IN (c.image_digest, c.cache_digest))
       )
       AND NOT EXISTS (
-        SELECT 1 FROM deployments d
+        SELECT 1 FROM deployment_requests d
         JOIN referenced_deployments used ON used.id = d.id
         WHERE d.resource_id = c.resource_id
           AND d.image_repository = c.image_repository
@@ -329,7 +329,7 @@ WHERE b.id IN (
     OFFSET sqlc.arg(keep)::int
 )
   AND b.status IN ('succeeded', 'failed', 'canceled')
-  AND NOT EXISTS (SELECT 1 FROM deployments d WHERE d.build_id = b.id)
+  AND NOT EXISTS (SELECT 1 FROM deployment_requests d WHERE d.build_id = b.id)
   AND b.source_deleted_at IS NOT NULL
   AND (b.status <> 'succeeded' OR b.image_deleted_at IS NOT NULL);
 

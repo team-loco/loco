@@ -1,26 +1,23 @@
--- name: OpenRollout :exec
-INSERT INTO deployment_rollouts(deployment_id, cluster_id, revision)
-VALUES ($1, $2, $3) ON CONFLICT DO NOTHING;
-
--- name: LockRollout :one
-SELECT snapshot FROM deployment_rollouts
-WHERE deployment_id = $1 AND cluster_id = $2 AND revision = $3 FOR UPDATE;
-
--- name: GetPreviousPlacementRollout :one
-SELECT snapshot FROM deployment_rollouts
-WHERE snapshot->>'placementId' = sqlc.arg(placement_id)::text AND revision < sqlc.arg(revision)
-ORDER BY revision DESC LIMIT 1;
-
 -- name: AllocateActivitySeq :one
-UPDATE deployments SET activity_seq = activity_seq + sqlc.arg(count)::bigint
+UPDATE deployment_requests SET activity_seq = activity_seq + sqlc.arg(count)::bigint
 WHERE id = sqlc.arg(deployment_id) RETURNING activity_seq;
 
 -- name: InsertDeploymentActivity :exec
 INSERT INTO deployment_activity(deployment_id, seq, revision, at, severity, replica_uid, replica_name, message, cluster_id, region)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10);
 
--- name: StoreRollout :exec
-UPDATE deployment_rollouts SET snapshot = $4 WHERE deployment_id = $1 AND cluster_id = $2 AND revision = $3;
+-- name: StorePlacementObservation :exec
+-- A report switches attribution only after freezing the outgoing version's last report.
+WITH finished_report AS (
+    UPDATE deployment_region_results r SET snapshot = p.rollout, revision = sqlc.arg(previous_revision)::bigint
+    FROM placements p
+    WHERE p.id = sqlc.arg(id) AND p.cluster_id = sqlc.arg(cluster_id)
+      AND p.reported_deployment_id = r.deployment_id AND p.cluster_id = r.cluster_id AND p.region = r.region
+      AND p.reported_deployment_id IS DISTINCT FROM sqlc.narg(deployment_id)::uuid
+      AND r.outcome IN ('deploying','running','degraded','crashed','canceled')
+)
+UPDATE placements SET rollout = sqlc.arg(snapshot), reported_deployment_id = sqlc.narg(deployment_id)
+WHERE placements.id = sqlc.arg(id) AND placements.cluster_id = sqlc.arg(cluster_id);
 
 -- name: NotifyDeploymentActivity :exec
 SELECT pg_notify('deployment_activity', sqlc.arg(deployment_id)::text);
