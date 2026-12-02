@@ -418,6 +418,8 @@ def history(browser):
     expect(source_link).to_be_focused()
     page.get_by_title("Switch environment", exact=True).click()
     page.get_by_role("menuitem", name="staging", exact=True).click()
+    expect(page).to_have_url(re.compile(r"[?&]env=staging"))
+    expect(page.get_by_role("menu")).to_have_count(0)
     section.get_by_role("tab", name=re.compile(r"^Builds")).click()
     expect(section.get_by_role("tab", name=re.compile(r"^Builds$"))).to_be_visible()
     section.get_by_role(
