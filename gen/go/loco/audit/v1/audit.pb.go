@@ -633,7 +633,11 @@ type ListAuditRequest struct {
 	ActorId string `protobuf:"bytes,15,opt,name=actor_id,json=actorId,proto3" json:"actor_id,omitempty"`
 	// Only records of principals of this type: user, api_token or system. Loco itself is the
 	// system principal, which has no ID.
-	ActorType     string `protobuf:"bytes,16,opt,name=actor_type,json=actorType,proto3" json:"actor_type,omitempty"`
+	ActorType string `protobuf:"bytes,16,opt,name=actor_type,json=actorType,proto3" json:"actor_type,omitempty"`
+	// Only records of the request with this ID.
+	RequestId string `protobuf:"bytes,17,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
+	// Only records about the target with this ID.
+	TargetId      string `protobuf:"bytes,18,opt,name=target_id,json=targetId,proto3" json:"target_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -766,6 +770,20 @@ func (x *ListAuditRequest) GetActorType() string {
 	return ""
 }
 
+func (x *ListAuditRequest) GetRequestId() string {
+	if x != nil {
+		return x.RequestId
+	}
+	return ""
+}
+
+func (x *ListAuditRequest) GetTargetId() string {
+	if x != nil {
+		return x.TargetId
+	}
+	return ""
+}
+
 type ListAuditResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Newest first.
@@ -840,7 +858,7 @@ func (x *ListAuditResponse) GetStreamCursor() string {
 	return ""
 }
 
-// StreamAuditRequest takes ListAuditRequest's scope, time range, actions and actor, and its authorization.
+// StreamAuditRequest takes ListAuditRequest's scope, time range, actions, actor, request ID and target, and its authorization.
 type StreamAuditRequest struct {
 	state            protoimpl.MessageState `protogen:"open.v1"`
 	Cursor           string                 `protobuf:"bytes,1,opt,name=cursor,proto3" json:"cursor,omitempty"`
@@ -854,6 +872,8 @@ type StreamAuditRequest struct {
 	Actions          []string               `protobuf:"bytes,10,rep,name=actions,proto3" json:"actions,omitempty"`
 	ActorId          string                 `protobuf:"bytes,11,opt,name=actor_id,json=actorId,proto3" json:"actor_id,omitempty"`
 	ActorType        string                 `protobuf:"bytes,12,opt,name=actor_type,json=actorType,proto3" json:"actor_type,omitempty"`
+	RequestId        string                 `protobuf:"bytes,13,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
+	TargetId         string                 `protobuf:"bytes,14,opt,name=target_id,json=targetId,proto3" json:"target_id,omitempty"`
 	unknownFields    protoimpl.UnknownFields
 	sizeCache        protoimpl.SizeCache
 }
@@ -961,6 +981,20 @@ func (x *StreamAuditRequest) GetActorId() string {
 func (x *StreamAuditRequest) GetActorType() string {
 	if x != nil {
 		return x.ActorType
+	}
+	return ""
+}
+
+func (x *StreamAuditRequest) GetRequestId() string {
+	if x != nil {
+		return x.RequestId
+	}
+	return ""
+}
+
+func (x *StreamAuditRequest) GetTargetId() string {
+	if x != nil {
+		return x.TargetId
 	}
 	return ""
 }
@@ -1081,7 +1115,7 @@ const file_loco_audit_v1_audit_proto_rawDesc = "" +
 	"occurredAt\x1aQ\n" +
 	"\fChangesEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12+\n" +
-	"\x05value\x18\x02 \x01(\v2\x15.loco.audit.v1.ChangeR\x05value:\x028\x01\"\xc5\x05\n" +
+	"\x05value\x18\x02 \x01(\v2\x15.loco.audit.v1.ChangeR\x05value:\x028\x01\"\x98\x06\n" +
 	"\x10ListAuditRequest\x12\"\n" +
 	"\x06org_id\x18\x01 \x01(\tB\v\xbaH\b\xd8\x01\x01r\x03\xb0\x01\x01R\x05orgId\x12+\n" +
 	"\x11installation_only\x18\x02 \x01(\bR\x10installationOnly\x12&\n" +
@@ -1101,14 +1135,17 @@ const file_loco_audit_v1_audit_proto_rawDesc = "" +
 	"\fafter_cursor\x18\x0e \x01(\tB\a\xbaH\x04r\x02\x18@R\vafterCursor\x12&\n" +
 	"\bactor_id\x18\x0f \x01(\tB\v\xbaH\b\xd8\x01\x01r\x03\xb0\x01\x01R\aactorId\x12@\n" +
 	"\n" +
-	"actor_type\x18\x10 \x01(\tB!\xbaH\x1e\xd8\x01\x01r\x19R\x04userR\tapi_tokenR\x06systemR\tactorTypeJ\x04\b\n" +
+	"actor_type\x18\x10 \x01(\tB!\xbaH\x1e\xd8\x01\x01r\x19R\x04userR\tapi_tokenR\x06systemR\tactorType\x12'\n" +
+	"\n" +
+	"request_id\x18\x11 \x01(\tB\b\xbaH\x05r\x03\x18\x80\x01R\trequestId\x12(\n" +
+	"\ttarget_id\x18\x12 \x01(\tB\v\xbaH\b\xd8\x01\x01r\x03\xb0\x01\x01R\btargetIdJ\x04\b\n" +
 	"\x10\vJ\x04\b\r\x10\x0eR\x05queryR\x0einclude_facets\"\xc5\x01\n" +
 	"\x11ListAuditResponse\x124\n" +
 	"\arecords\x18\x01 \x03(\v2\x1a.loco.audit.v1.AuditRecordR\arecords\x12&\n" +
 	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\x12\x1f\n" +
 	"\vtotal_count\x18\x03 \x01(\x05R\n" +
 	"totalCount\x12#\n" +
-	"\rstream_cursor\x18\x05 \x01(\tR\fstreamCursorJ\x04\b\x04\x10\x05R\x06facets\"\xa5\x04\n" +
+	"\rstream_cursor\x18\x05 \x01(\tR\fstreamCursorJ\x04\b\x04\x10\x05R\x06facets\"\xf8\x04\n" +
 	"\x12StreamAuditRequest\x12\x1f\n" +
 	"\x06cursor\x18\x01 \x01(\tB\a\xbaH\x04r\x02\x18@R\x06cursor\x12\"\n" +
 	"\x06org_id\x18\x02 \x01(\tB\v\xbaH\b\xd8\x01\x01r\x03\xb0\x01\x01R\x05orgId\x12+\n" +
@@ -1124,7 +1161,10 @@ const file_loco_audit_v1_audit_proto_rawDesc = "" +
 	" \x03(\tB\b\xbaH\x05\x92\x01\x02\x10dR\aactions\x12&\n" +
 	"\bactor_id\x18\v \x01(\tB\v\xbaH\b\xd8\x01\x01r\x03\xb0\x01\x01R\aactorId\x12@\n" +
 	"\n" +
-	"actor_type\x18\f \x01(\tB!\xbaH\x1e\xd8\x01\x01r\x19R\x04userR\tapi_tokenR\x06systemR\tactorTypeJ\x04\b\t\x10\n" +
+	"actor_type\x18\f \x01(\tB!\xbaH\x1e\xd8\x01\x01r\x19R\x04userR\tapi_tokenR\x06systemR\tactorType\x12'\n" +
+	"\n" +
+	"request_id\x18\r \x01(\tB\b\xbaH\x05r\x03\x18\x80\x01R\trequestId\x12(\n" +
+	"\ttarget_id\x18\x0e \x01(\tB\v\xbaH\b\xd8\x01\x01r\x03\xb0\x01\x01R\btargetIdJ\x04\b\t\x10\n" +
 	"R\x05query\"c\n" +
 	"\x13StreamAuditResponse\x124\n" +
 	"\arecords\x18\x01 \x03(\v2\x1a.loco.audit.v1.AuditRecordR\arecords\x12\x16\n" +

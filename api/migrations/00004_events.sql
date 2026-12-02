@@ -141,7 +141,7 @@ CREATE INDEX audit_log_denied_idx ON audit_log (principal_id, action, occurred_a
 CREATE FUNCTION audit_matching(
     p_org_id UUID, p_installation_only BOOLEAN, p_actions TEXT[], p_workspace_id UUID, p_resource_id UUID,
     p_environment_id UUID, p_actor_id UUID, p_actor_type TEXT, p_start_time TIMESTAMPTZ, p_end_time TIMESTAMPTZ,
-    p_before_seq BIGINT, p_after_position BIGINT
+    p_before_seq BIGINT, p_after_position BIGINT, p_request_id TEXT, p_target_id UUID
 ) RETURNS SETOF audit_log AS $$
     SELECT a.* FROM audit_log a
     WHERE (p_org_id IS NULL OR a.org_id = p_org_id)
@@ -156,6 +156,8 @@ CREATE FUNCTION audit_matching(
         AND (p_end_time IS NULL OR a.occurred_at < p_end_time)
         AND (p_before_seq IS NULL OR a.seq < p_before_seq)
         AND (p_after_position IS NULL OR a.stream_position > p_after_position)
+        AND (p_request_id IS NULL OR a.request_id = p_request_id)
+        AND (p_target_id IS NULL OR a.target_id = p_target_id)
 $$ LANGUAGE sql STABLE;
 -- +goose StatementEnd
 
@@ -470,7 +472,7 @@ ALTER TABLE deployments DROP CONSTRAINT IF EXISTS deployments_requested_by_audit
     DROP CONSTRAINT IF EXISTS deployments_canceled_by_audit_fk;
 ALTER TABLE builds DROP CONSTRAINT IF EXISTS builds_requested_by_audit_fk,
     DROP CONSTRAINT IF EXISTS builds_canceled_by_audit_fk;
-DROP FUNCTION IF EXISTS audit_matching(UUID, BOOLEAN, TEXT[], UUID, UUID, UUID, UUID, TEXT, TIMESTAMPTZ, TIMESTAMPTZ, BIGINT, BIGINT);
+DROP FUNCTION IF EXISTS audit_matching(UUID, BOOLEAN, TEXT[], UUID, UUID, UUID, UUID, TEXT, TIMESTAMPTZ, TIMESTAMPTZ, BIGINT, BIGINT, TEXT, UUID);
 DROP TABLE IF EXISTS audit_log;
 DROP TABLE IF EXISTS events;
 DROP SEQUENCE IF EXISTS record_seq;

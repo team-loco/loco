@@ -162,6 +162,13 @@ message ListAuditRequest {
       ]
     }
   ];
+  // Only records of the request with this ID.
+  string request_id = 17 [(buf.validate.field).string.max_len = 128];
+  // Only records about the target with this ID.
+  string target_id = 18 [
+    (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE,
+    (buf.validate.field).string.uuid = true
+  ];
 }
 
 message ListAuditResponse {
@@ -179,7 +186,7 @@ message ListAuditResponse {
   string stream_cursor = 5;
 }
 
-// StreamAuditRequest takes ListAuditRequest's scope, time range, actions and actor, and its authorization.
+// StreamAuditRequest takes ListAuditRequest's scope, time range, actions, actor, request ID and target, and its authorization.
 message StreamAuditRequest {
   reserved 9;
   reserved "query";
@@ -217,6 +224,11 @@ message StreamAuditRequest {
         "system"
       ]
     }
+  ];
+  string request_id = 13 [(buf.validate.field).string.max_len = 128];
+  string target_id = 14 [
+    (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE,
+    (buf.validate.field).string.uuid = true
   ];
 }
 

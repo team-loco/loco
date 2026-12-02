@@ -22,6 +22,8 @@ When the API refuses a state-changing call for lack of permission, it writes a `
 | `start_time`, `end_time` | Records from the start (inclusive) to the end (exclusive) of the time they occurred. |
 | `actions` | Records of these actions, such as `secret.set`, at most 100. |
 | `actor_id` | The records one user or API token acted in. |
+| `request_id` | The records of one request, by the request ID a record shows. |
+| `target_id` | The records about one target, by its ID. |
 | `actor_type` | The records of principals of one type: `user`, `api_token` or `system`; any other value is `InvalidArgument`. |
 
 `include_total_count` sets `total_count`, exact up to 10,000.

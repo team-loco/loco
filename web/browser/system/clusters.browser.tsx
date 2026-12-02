@@ -303,6 +303,10 @@ test("cluster audit and runtime events merge newest first with actor attribution
 		await expect.element(entries.nth(i)).toMatchTextContent(title);
 		await expect.element(entries.nth(i)).toMatchTextContent(actor);
 	}
+	const audit = page.getByRole("region", { name: "Events", exact: true }).getByRole("link", { name: "Audit log" });
+	const href = new URL(audit.element().getAttribute("href")!, location.origin);
+	expect(href.pathname).toBe("/system/audit");
+	expect(href.searchParams.get("target")).toBe(clusterId);
 });
 
 test("node source failures preserve agent capacity and management with a retry", async () => {

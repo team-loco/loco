@@ -97,7 +97,7 @@ func (s *AuditServer) StreamAudit(
 		OrgId: req.GetOrgId(), InstallationOnly: req.GetInstallationOnly(), WorkspaceId: req.GetWorkspaceId(),
 		ResourceId: req.GetResourceId(), EnvironmentId: req.GetEnvironmentId(), StartTime: req.GetStartTime(),
 		EndTime: req.GetEndTime(), Actions: req.GetActions(), ActorId: req.GetActorId(),
-		ActorType: req.GetActorType(),
+		ActorType: req.GetActorType(), RequestId: req.GetRequestId(), TargetId: req.GetTargetId(),
 	}
 	query, err := s.auditQuery(ctx, scoped)
 	if err != nil {
@@ -169,13 +169,14 @@ func (s *AuditServer) auditQuery(ctx context.Context, req *auditv1.ListAuditRequ
 	}
 	query := audit.Query{
 		OrgID: orgID, InstallationOnly: req.GetInstallationOnly(), Actions: req.GetActions(),
-		ActorType: req.GetActorType(),
+		ActorType: req.GetActorType(), RequestID: req.GetRequestId(),
 	}
 	for _, scope := range []struct {
 		field, raw string
 		into       **uuid.UUID
 	}{
 		{"actor_id", req.GetActorId(), &query.ActorID},
+		{"target_id", req.GetTargetId(), &query.TargetID},
 		{"workspace_id", req.GetWorkspaceId(), &query.WorkspaceID},
 		{"resource_id", req.GetResourceId(), &query.ResourceID},
 		{"environment_id", req.GetEnvironmentId(), &query.EnvironmentID},

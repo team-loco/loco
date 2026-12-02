@@ -19,17 +19,24 @@ import (
 )
 
 // actorRecords are the IDs of three audit records in the fixture's organization: two by users, one by Loco.
+const notAnID = "not-an-id"
+
 type actorRecords struct {
 	ada, obrien               uuid.UUID
 	secret, member, restarted string
+	// secretTarget is the target of the secret record, and secretRequest its request ID.
+	secretTarget  uuid.UUID
+	secretRequest string
 }
 
 func seedActorRecords(t *testing.T, f *eventFixture) actorRecords {
 	t.Helper()
 	orgID := uuid.MustParse(f.orgID)
 	r := actorRecords{
-		ada:    uuid.MustParse("00000000-0000-4000-8000-000000000001"),
-		obrien: uuid.MustParse("00000000-0000-4000-8000-000000000002"),
+		ada:           uuid.MustParse("00000000-0000-4000-8000-000000000001"),
+		obrien:        uuid.MustParse("00000000-0000-4000-8000-000000000002"),
+		secretTarget:  uuid.MustParse("00000000-0000-4000-8000-000000000003"),
+		secretRequest: "request-for-the-secret",
 	}
 	insert := func(p genDb.InsertAuditRecordParams) string {
 		p.OrgID, p.Outcome, p.Changes = &orgID, genDb.AuditOutcomeSucceeded, []byte(`{}`)
@@ -47,6 +54,7 @@ func seedActorRecords(t *testing.T, f *eventFixture) actorRecords {
 	r.secret = insert(genDb.InsertAuditRecordParams{
 		Action: audit.SecretSet, PrincipalType: genDb.PrincipalTypeUser, PrincipalID: &r.ada,
 		PrincipalName: "Ada Lovelace", PrincipalEmail: "ada@acme.test", Data: []byte(`{}`),
+		TargetType: new("secret"), TargetID: &r.secretTarget, RequestID: &r.secretRequest,
 	})
 	r.member = insert(genDb.InsertAuditRecordParams{
 		Action: audit.MemberAdded, PrincipalType: genDb.PrincipalTypeUser, PrincipalID: &r.obrien,
@@ -73,6 +81,8 @@ type actorCase struct {
 	actorID   string
 	actorType string
 	actions   []string
+	requestID string
+	targetID  string
 	want      []string
 }
 
@@ -87,11 +97,16 @@ func actorCases(r actorRecords) []actorCase {
 		{name: "user type", actorType: user, want: []string{r.secret, r.member}},
 		{name: "principal ID and type", actorID: r.ada.String(), actorType: user, want: []string{r.secret}},
 		{name: "principal ID and other type", actorID: r.ada.String(), actorType: system},
+		{name: "request ID", requestID: r.secretRequest, want: []string{r.secret}},
+		{name: "unknown request ID", requestID: "no-such-request"},
+		{name: "target ID", targetID: r.secretTarget.String(), want: []string{r.secret}},
+		{name: "unknown target ID", targetID: uuid.NewString()},
+		{name: "target ID and other actor", targetID: r.secretTarget.String(), actorID: r.obrien.String()},
 		{name: "type and action", actorType: user, actions: []string{audit.MemberAdded}, want: []string{r.member}},
 	}
 }
 
-func TestListAuditActor(t *testing.T) {
+func TestListAuditFilters(t *testing.T) {
 	t.Parallel()
 	f := newEventFixture(t)
 	r := seedActorRecords(t, f)
@@ -99,7 +114,7 @@ func TestListAuditActor(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			res, err := f.audit.ListAudit(f.owner, &auditv1.ListAuditRequest{
 				OrgId: f.orgID, ActorId: tc.actorID, ActorType: tc.actorType, Actions: tc.actions,
-				IncludeTotalCount: true,
+				RequestId: tc.requestID, TargetId: tc.targetID, IncludeTotalCount: true,
 			})
 			if err != nil {
 				t.Fatal(err)
@@ -114,12 +129,33 @@ func TestListAuditActor(t *testing.T) {
 	}
 }
 
-func TestListAuditActorIDMustBeAUUID(t *testing.T) {
+func TestListAuditIDsMustBeUUIDs(t *testing.T) {
 	t.Parallel()
 	f := newEventFixture(t)
 	_, err := f.audit.ListAudit(f.owner, &auditv1.ListAuditRequest{OrgId: f.orgID, ActorId: "Alice"})
 	if connect.CodeOf(err) != connect.CodeInvalidArgument {
 		t.Fatalf("ListAudit with actor_id Alice = %v, want InvalidArgument", err)
+	}
+	_, err = f.audit.ListAudit(f.owner, &auditv1.ListAuditRequest{OrgId: f.orgID, TargetId: notAnID})
+	if connect.CodeOf(err) != connect.CodeInvalidArgument {
+		t.Fatalf("ListAudit with target_id not-an-id = %v, want InvalidArgument", err)
+	}
+}
+
+func TestAuditRequestFiltersAreValidated(t *testing.T) {
+	t.Parallel()
+	if err := protovalidate.Validate(&auditv1.ListAuditRequest{TargetId: notAnID}); err == nil {
+		t.Error("target_id not-an-id accepted by ListAuditRequest")
+	}
+	if err := protovalidate.Validate(&auditv1.StreamAuditRequest{TargetId: notAnID}); err == nil {
+		t.Error("target_id not-an-id accepted by StreamAuditRequest")
+	}
+	long := string(make([]byte, 129))
+	if err := protovalidate.Validate(&auditv1.ListAuditRequest{RequestId: long}); err == nil {
+		t.Error("a 129-byte request_id accepted by ListAuditRequest")
+	}
+	if err := protovalidate.Validate(&auditv1.StreamAuditRequest{RequestId: long}); err == nil {
+		t.Error("a 129-byte request_id accepted by StreamAuditRequest")
 	}
 }
 
@@ -141,7 +177,7 @@ func TestAuditActorTypeIsAPrincipalType(t *testing.T) {
 	}
 }
 
-func TestStreamAuditActor(t *testing.T) {
+func TestStreamAuditFilters(t *testing.T) {
 	t.Parallel()
 	f := newEventFixture(t)
 	f.audit.poll = 10 * time.Millisecond
@@ -164,6 +200,7 @@ func TestStreamAuditActor(t *testing.T) {
 			defer cancel()
 			stream, err := client.StreamAudit(ctx, &auditv1.StreamAuditRequest{
 				OrgId: f.orgID, ActorId: tc.actorID, ActorType: tc.actorType,
+				RequestId: tc.requestID, TargetId: tc.targetID,
 			})
 			if err != nil {
 				t.Fatal(err)

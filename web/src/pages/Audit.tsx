@@ -2,7 +2,16 @@ import { createConnectQueryKey, useQuery, useTransport } from "@connectrpc/conne
 import { listAudit } from "@gen/loco/audit/v1/audit-AuditService_connectquery";
 import { getWorkspace } from "@gen/loco/workspace/v1/workspace-WorkspaceService_connectquery";
 import { useQueryClient, useQuery as useTanstackQuery } from "@tanstack/react-query";
-import { BoxIcon, BuildingIcon, GitBranchIcon, PlayIcon, PauseIcon, ServerIcon } from "lucide-react";
+import {
+	BoxIcon,
+	BuildingIcon,
+	CrosshairIcon,
+	GitBranchIcon,
+	HashIcon,
+	PlayIcon,
+	PauseIcon,
+	ServerIcon,
+} from "lucide-react";
 import { useEffect, useState } from "react";
 import {
 	parseAsArrayOf,
@@ -67,6 +76,8 @@ const AUDIT_PARAMS = {
 	to: msParser,
 	types: parseAsArrayOf(parseAsStringLiteral(AUDIT_EVENT_TYPES)).withDefault([]),
 	actor: parseAsString.withDefault(""),
+	request: parseAsString.withDefault(""),
+	target: parseAsString.withDefault(""),
 	size: parseAsNumberLiteral(PAGE_SIZES).withDefault(PAGE_SIZES[0]),
 	res: parseAsString.withDefault(""),
 	env: parseAsString.withDefault(""),
@@ -88,7 +99,7 @@ export function Audit({ system = false }: { system?: boolean }) {
 	const [openedAt, setOpenedAt] = useState(Date.now);
 	const now = useNow(NOW_TICK_MS).getTime();
 
-	const { types, actor, size } = params;
+	const { types, actor, request, target, size } = params;
 	const range = RANGES.find((r) => r.value === params.range) ?? DEFAULT_RANGE;
 	const { from, to } = params;
 	const custom = from !== null && to !== null && to > from;
@@ -144,6 +155,8 @@ export function Audit({ system = false }: { system?: boolean }) {
 		environmentId,
 		size,
 		actor,
+		request,
+		target,
 		installationOnly,
 	]);
 	const stack = params.before;
@@ -158,6 +171,8 @@ export function Audit({ system = false }: { system?: boolean }) {
 		environmentId,
 		actions: types,
 		...actorFilter(actor),
+		requestId: request,
+		targetId: target,
 		installationOnly,
 		pageSize: size,
 		startTime: msToTimestamp(custom ? from : openedAt - range.ms),
@@ -254,7 +269,7 @@ export function Audit({ system = false }: { system?: boolean }) {
 		void setParams({ event: rows[index]?.event.id ?? null });
 	};
 
-	const toolbarFiltered = actor !== "" || types.length > 0;
+	const toolbarFiltered = actor !== "" || request !== "" || target !== "" || types.length > 0;
 	const orgScoped = (system && orgId !== "") || installationOnly;
 	const resourceScoped = resourceId !== "" || environmentId !== "";
 	const anyFilter = toolbarFiltered || orgScoped || resourceScoped;
@@ -398,6 +413,30 @@ export function Audit({ system = false }: { system?: boolean }) {
 								/>
 							</>
 						)}
+						{request !== "" && (
+							<ToggleChip
+								variant="button"
+								pressed
+								onPressedChange={() => {
+									setFilters({ request: null, event: null });
+								}}
+							>
+								<HashIcon />
+								Request {formatShortId(request)}
+							</ToggleChip>
+						)}
+						{target !== "" && (
+							<ToggleChip
+								variant="button"
+								pressed
+								onPressedChange={() => {
+									setFilters({ target: null, event: null });
+								}}
+							>
+								<CrosshairIcon />
+								Target {formatShortId(target)}
+							</ToggleChip>
+						)}
 						<ActorFilter
 							items={[...actors.values()]}
 							value={actor}
@@ -452,6 +491,8 @@ export function Audit({ system = false }: { system?: boolean }) {
 											res: null,
 											env: null,
 											actor: null,
+											request: null,
+											target: null,
 											event: null,
 										});
 									}}

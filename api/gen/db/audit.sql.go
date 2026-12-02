@@ -19,9 +19,10 @@ SELECT count(*) FROM (
     $1::uuid, $2::bool, $3::text[],
     $4::uuid, $5::uuid, $6::uuid,
     $7::uuid, $8::text, $9::timestamptz,
-    $10::timestamptz, $11::bigint, $12::bigint
+    $10::timestamptz, $11::bigint, $12::bigint,
+    $13::text, $14::uuid
 )
-    LIMIT $13
+    LIMIT $15
 ) capped
 `
 
@@ -38,6 +39,8 @@ type CountAuditRecordsParams struct {
 	EndTime          *time.Time `json:"endTime"`
 	BeforeSeq        *int64     `json:"beforeSeq"`
 	AfterPosition    *int64     `json:"afterPosition"`
+	RequestID        *string    `json:"requestId"`
+	TargetID         *uuid.UUID `json:"targetId"`
 	RowLimit         int32      `json:"rowLimit"`
 }
 
@@ -56,6 +59,8 @@ func (q *Queries) CountAuditRecords(ctx context.Context, arg CountAuditRecordsPa
 		arg.EndTime,
 		arg.BeforeSeq,
 		arg.AfterPosition,
+		arg.RequestID,
+		arg.TargetID,
 		arg.RowLimit,
 	)
 	var count int64
@@ -284,11 +289,12 @@ FROM audit_matching(
     $1::uuid, $2::bool, $3::text[],
     $4::uuid, $5::uuid, $6::uuid,
     $7::uuid, $8::text, $9::timestamptz,
-    $10::timestamptz, $11::bigint, $12::bigint
+    $10::timestamptz, $11::bigint, $12::bigint,
+    $13::text, $14::uuid
 ) a
 LEFT JOIN organizations o ON o.id = a.org_id
 ORDER BY a.seq DESC
-LIMIT $13
+LIMIT $15
 `
 
 type ListAuditRecordsParams struct {
@@ -304,6 +310,8 @@ type ListAuditRecordsParams struct {
 	EndTime          *time.Time `json:"endTime"`
 	BeforeSeq        *int64     `json:"beforeSeq"`
 	AfterPosition    *int64     `json:"afterPosition"`
+	RequestID        *string    `json:"requestId"`
+	TargetID         *uuid.UUID `json:"targetId"`
 	RowLimit         int32      `json:"rowLimit"`
 }
 
@@ -358,6 +366,8 @@ func (q *Queries) ListAuditRecords(ctx context.Context, arg ListAuditRecordsPara
 		arg.EndTime,
 		arg.BeforeSeq,
 		arg.AfterPosition,
+		arg.RequestID,
+		arg.TargetID,
 		arg.RowLimit,
 	)
 	if err != nil {
@@ -532,11 +542,12 @@ FROM audit_matching(
     $1::uuid, $2::bool, $3::text[],
     $4::uuid, $5::uuid, $6::uuid,
     $7::uuid, $8::text, $9::timestamptz,
-    $10::timestamptz, $11::bigint, $12::bigint
+    $10::timestamptz, $11::bigint, $12::bigint,
+    $13::text, $14::uuid
 ) a
 LEFT JOIN organizations o ON o.id = a.org_id
 ORDER BY a.stream_position
-LIMIT $13
+LIMIT $15
 `
 
 type StreamAuditRecordsParams struct {
@@ -552,6 +563,8 @@ type StreamAuditRecordsParams struct {
 	EndTime          *time.Time `json:"endTime"`
 	BeforeSeq        *int64     `json:"beforeSeq"`
 	AfterPosition    *int64     `json:"afterPosition"`
+	RequestID        *string    `json:"requestId"`
+	TargetID         *uuid.UUID `json:"targetId"`
 	RowLimit         int32      `json:"rowLimit"`
 }
 
@@ -605,6 +618,8 @@ func (q *Queries) StreamAuditRecords(ctx context.Context, arg StreamAuditRecords
 		arg.EndTime,
 		arg.BeforeSeq,
 		arg.AfterPosition,
+		arg.RequestID,
+		arg.TargetID,
 		arg.RowLimit,
 	)
 	if err != nil {

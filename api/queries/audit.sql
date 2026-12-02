@@ -52,7 +52,8 @@ FROM audit_matching(
     sqlc.narg('org_id')::uuid, sqlc.arg('installation_only')::bool, sqlc.arg('actions')::text[],
     sqlc.narg('workspace_id')::uuid, sqlc.narg('resource_id')::uuid, sqlc.narg('environment_id')::uuid,
     sqlc.narg('actor_id')::uuid, sqlc.narg('actor_type')::text, sqlc.narg('start_time')::timestamptz,
-    sqlc.narg('end_time')::timestamptz, sqlc.narg('before_seq')::bigint, sqlc.narg('after_position')::bigint
+    sqlc.narg('end_time')::timestamptz, sqlc.narg('before_seq')::bigint, sqlc.narg('after_position')::bigint,
+    sqlc.narg('request_id')::text, sqlc.narg('target_id')::uuid
 ) a
 LEFT JOIN organizations o ON o.id = a.org_id
 ORDER BY a.seq DESC
@@ -65,7 +66,8 @@ FROM audit_matching(
     sqlc.narg('org_id')::uuid, sqlc.arg('installation_only')::bool, sqlc.arg('actions')::text[],
     sqlc.narg('workspace_id')::uuid, sqlc.narg('resource_id')::uuid, sqlc.narg('environment_id')::uuid,
     sqlc.narg('actor_id')::uuid, sqlc.narg('actor_type')::text, sqlc.narg('start_time')::timestamptz,
-    sqlc.narg('end_time')::timestamptz, sqlc.narg('before_seq')::bigint, sqlc.narg('after_position')::bigint
+    sqlc.narg('end_time')::timestamptz, sqlc.narg('before_seq')::bigint, sqlc.narg('after_position')::bigint,
+    sqlc.narg('request_id')::text, sqlc.narg('target_id')::uuid
 ) a
 LEFT JOIN organizations o ON o.id = a.org_id
 ORDER BY a.stream_position
@@ -78,7 +80,8 @@ SELECT count(*) FROM (
     sqlc.narg('org_id')::uuid, sqlc.arg('installation_only')::bool, sqlc.arg('actions')::text[],
     sqlc.narg('workspace_id')::uuid, sqlc.narg('resource_id')::uuid, sqlc.narg('environment_id')::uuid,
     sqlc.narg('actor_id')::uuid, sqlc.narg('actor_type')::text, sqlc.narg('start_time')::timestamptz,
-    sqlc.narg('end_time')::timestamptz, sqlc.narg('before_seq')::bigint, sqlc.narg('after_position')::bigint
+    sqlc.narg('end_time')::timestamptz, sqlc.narg('before_seq')::bigint, sqlc.narg('after_position')::bigint,
+    sqlc.narg('request_id')::text, sqlc.narg('target_id')::uuid
 )
     LIMIT sqlc.arg('row_limit')
 ) capped;

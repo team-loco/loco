@@ -234,6 +234,48 @@ test("an actor in the link that is not an ID is explained and cleared", async ()
 	await expect.poll(() => new URLSearchParams(router.state.location.search).has("actor")).toBe(false);
 });
 
+test("request and target filters from a link are sent, shown and cleared", async () => {
+	const id = "00000000-0000-4000-8000-000000000042";
+	const { api, router } = await setup(auditApi(), `?request=req-9&target=${id}`);
+	await expect
+		.poll(() => api.requests(AuditService, "listAudit").some((r) => r.requestId === "req-9" && r.targetId === id))
+		.toBe(true);
+	const request = page.getByRole("button", { name: /^Request / });
+	const target = page.getByRole("button", { name: /^Target / });
+	await expect.element(request).toHaveAttribute("aria-pressed", "true");
+	await request.click();
+	await target.click();
+	await expect
+		.poll(
+			() =>
+				api.requests(AuditService, "listAudit").at(-1)?.requestId === "" &&
+				api.requests(AuditService, "listAudit").at(-1)?.targetId === "",
+		)
+		.toBe(true);
+	const params = new URLSearchParams(router.state.location.search);
+	expect(params.has("request") || params.has("target")).toBe(false);
+});
+
+test("a target in the link that is not an ID is explained and cleared", async () => {
+	const api = auditApi().on(AuditService, {
+		listAudit: (request) => {
+			if (request.targetId === "web")
+				throw new ConnectError("Invalid filters", Code.InvalidArgument, undefined, [
+					{
+						desc: BadRequestSchema,
+						value: create(BadRequestSchema, {
+							fieldViolations: [{ field: "target_id", description: "must be a valid UUID" }],
+						}),
+					},
+				]);
+			return { records };
+		},
+	});
+	await setup(api, "?target=web");
+	await page.getByRole("alert").getByRole("button", { name: "Clear target filter", exact: true }).click();
+	await expect.element(table()).toBeVisible();
+});
+
 test("invalid link filters explain each removal and retain the valid type", async () => {
 	const { api, router } = await setup(
 		auditApi(),

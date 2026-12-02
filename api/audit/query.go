@@ -18,8 +18,11 @@ type Query struct {
 	ResourceID       *uuid.UUID
 	EnvironmentID    *uuid.UUID
 	// ActorID keeps the records of one principal; ActorType, when set, those of principals of one type.
-	ActorID    *uuid.UUID
-	ActorType  string
+	ActorID   *uuid.UUID
+	ActorType string
+	// RequestID keeps the records of one request; TargetID those about one target.
+	RequestID  string
+	TargetID   *uuid.UUID
 	Start, End *time.Time
 	// BeforeSeq, when positive, selects records with a lower seq.
 	BeforeSeq     int64
@@ -57,14 +60,17 @@ func Count(ctx context.Context, queries genDb.Querier, q Query) (int64, error) {
 func (q Query) params() genDb.ListAuditRecordsParams {
 	params := genDb.ListAuditRecordsParams{
 		InstallationOnly: q.InstallationOnly, Actions: q.Actions, WorkspaceID: q.WorkspaceID,
-		ResourceID: q.ResourceID, EnvironmentID: q.EnvironmentID, ActorID: q.ActorID, StartTime: q.Start,
-		EndTime: q.End, AfterPosition: q.AfterPosition, RowLimit: q.Limit,
+		ResourceID: q.ResourceID, EnvironmentID: q.EnvironmentID, ActorID: q.ActorID,
+		TargetID: q.TargetID, StartTime: q.Start, EndTime: q.End, AfterPosition: q.AfterPosition, RowLimit: q.Limit,
 	}
 	if q.OrgID != uuid.Nil {
 		params.OrgID = &q.OrgID
 	}
 	if q.ActorType != "" {
 		params.ActorType = &q.ActorType
+	}
+	if q.RequestID != "" {
+		params.RequestID = &q.RequestID
 	}
 	if q.BeforeSeq > 0 {
 		params.BeforeSeq = &q.BeforeSeq

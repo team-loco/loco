@@ -11479,6 +11479,18 @@
               "system"
             ],
             "description": "Only records of principals of this type: user, api_token or system. Loco itself is the\n system principal, which has no ID."
+          },
+          "requestId": {
+            "type": "string",
+            "title": "request_id",
+            "maxLength": 128,
+            "description": "Only records of the request with this ID."
+          },
+          "targetId": {
+            "type": "string",
+            "title": "target_id",
+            "format": "uuid",
+            "description": "Only records about the target with this ID."
           }
         },
         "title": "ListAuditRequest",
@@ -11647,11 +11659,21 @@
               "api_token",
               "system"
             ]
+          },
+          "requestId": {
+            "type": "string",
+            "title": "request_id",
+            "maxLength": 128
+          },
+          "targetId": {
+            "type": "string",
+            "title": "target_id",
+            "format": "uuid"
           }
         },
         "title": "StreamAuditRequest",
         "additionalProperties": false,
-        "description": "StreamAuditRequest takes ListAuditRequest's scope, time range, actions and actor, and its authorization."
+        "description": "StreamAuditRequest takes ListAuditRequest's scope, time range, actions, actor, request ID and target, and its authorization."
       },
       "loco.audit.v1.StreamAuditResponse": {
         "type": "object",

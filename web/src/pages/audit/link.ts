@@ -70,7 +70,21 @@ export const AUDIT_FILTER_FIXES = new Map<
 	{
 		label: string;
 		params: Partial<
-			Record<"range" | "from" | "to" | "size" | "before" | "res" | "env" | "org" | "installation" | "actor", null>
+			Record<
+				| "range"
+				| "from"
+				| "to"
+				| "size"
+				| "before"
+				| "res"
+				| "env"
+				| "org"
+				| "installation"
+				| "actor"
+				| "request"
+				| "target",
+				null
+			>
 		>;
 	}
 >([
@@ -81,6 +95,8 @@ export const AUDIT_FILTER_FIXES = new Map<
 	["org_id", { label: "Clear organization filter", params: { org: null } }],
 	["installation_only", { label: "Clear installation filter", params: { installation: null } }],
 	["actor_id", { label: "Clear actor filter", params: { actor: null } }],
+	["request_id", { label: "Clear request filter", params: { request: null } }],
+	["target_id", { label: "Clear target filter", params: { target: null } }],
 	["resource_id", { label: "Clear resource filter", params: { res: null } }],
 	["environment_id", { label: "Clear environment filter", params: { env: null } }],
 ]);
