@@ -105,9 +105,7 @@ type placementView struct {
 	Observed     json.RawMessage       `json:"observed"`
 }
 
-// withObservabilityDefaults fills the observability settings a client reads from a stored spec. A
-// spec saved before a setting existed has none, and the stored snapshot keeps that so a redeploy
-// still inherits the resource's value.
+// withObservabilityDefaults fills unset observability settings with the API defaults for clients.
 func withObservabilityDefaults(spec *deploymentv1.DeploymentSpec) {
 	switch v := spec.GetSpec().(type) {
 	case *deploymentv1.DeploymentSpec_Service:
