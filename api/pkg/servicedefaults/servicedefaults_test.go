@@ -78,10 +78,10 @@ func TestValidateRejectsInvalidDefaults(t *testing.T) {
 	}
 }
 
-func applicationFor(d Defaults) *locoControllerV1.ApplicationSpec {
+func applicationFor(d Defaults) *locoControllerV1.PlacementSpec {
 	health := d.Health()
 	policy := d.FailurePolicy(nil, nil, nil)
-	return &locoControllerV1.ApplicationSpec{
+	return &locoControllerV1.PlacementSpec{
 		ResourceID:    "resource",
 		EnvironmentID: "environment",
 		WorkspaceID:   "workspace",

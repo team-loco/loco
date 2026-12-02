@@ -23,19 +23,19 @@ const (
 )
 
 func telemetrySecretFixture(
-	t *testing.T, app *locov1alpha1.Application, name string,
-) (*ApplicationReconciler, *corev1.Secret, *int) {
+	t *testing.T, app *locov1alpha1.Placement, name string,
+) (*PlacementReconciler, *corev1.Secret, *int) {
 	t.Helper()
 	applied := 0
 	stage := &corev1.Secret{
-		Name: "env-telemetry", Namespace: app.Namespace,
+		Name: "env-telemetry", Namespace: testNamespace,
 		Labels: map[string]string{
 			locov1alpha1.KeyPlacementID:       testStagedPlacementID,
 			locov1alpha1.KeyPlacementRevision: "1",
 		},
 		Data: map[string][]byte{name: []byte(testSecretTelemetryValue)},
 	}
-	app.Annotations = map[string]string{locov1alpha1.KeyPlacementID: testStagedPlacementID}
+	app.Spec.PlacementID = testStagedPlacementID
 	app.Spec.ServiceSpec.Deployment.EnvSecretRef = &locov1alpha1.EnvSecretRef{Name: stage.Name, Revision: 1}
 	scheme := runtime.NewScheme()
 	if err := corev1.AddToScheme(scheme); err != nil {
@@ -48,16 +48,16 @@ func telemetrySecretFixture(
 		},
 	}
 	kube := fake.NewClientBuilder().WithScheme(scheme).WithObjects(stage).WithInterceptorFuncs(funcs).Build()
-	return &ApplicationReconciler{
-		Client:                   kube,
-		APIReader:                kube,
-		Gateway:                  testGateway,
-		WorkspaceNamespacePrefix: testWorkspaceNamespacePrefix,
+	return &PlacementReconciler{
+		Client:        kube,
+		APIReader:     kube,
+		Gateway:       testGateway,
+		LocoNamespace: testNamespace,
 	}, stage, &applied
 }
 
 func mountTelemetryDeployment(
-	t *testing.T, r *ApplicationReconciler, app *locov1alpha1.Application,
+	t *testing.T, r *PlacementReconciler, app *locov1alpha1.Placement,
 ) *appsv1ac.DeploymentApplyConfiguration {
 	t.Helper()
 	mount, err := r.ensureEnvSecret(t.Context(), app)
@@ -85,7 +85,7 @@ func mountTelemetryDeployment(
 func TestMountedSecretReplacesOnlyItsOpenTelemetryDefault(t *testing.T) {
 	for _, name := range injectedOpenTelemetryVars {
 		t.Run(name, func(t *testing.T) {
-			app := telemetryTestApplication()
+			app := telemetryTestPlacement()
 			r, _, _ := telemetrySecretFixture(t, app, name)
 			dep := mountTelemetryDeployment(t, r, app)
 			for _, injected := range injectedOpenTelemetryVars {
@@ -100,7 +100,7 @@ func TestMountedSecretReplacesOnlyItsOpenTelemetryDefault(t *testing.T) {
 }
 
 func TestUnrelatedTelemetrySecretKeepsEveryDefault(t *testing.T) {
-	app := telemetryTestApplication()
+	app := telemetryTestPlacement()
 	r, _, _ := telemetrySecretFixture(t, app, "OTEL_LOG_LEVEL")
 	dep := mountTelemetryDeployment(t, r, app)
 	requireEnv(t, dep, envOTLPEndpoint, testCollectorEndpoint)
@@ -111,20 +111,20 @@ func TestUnrelatedTelemetrySecretKeepsEveryDefault(t *testing.T) {
 }
 
 func TestMountedTelemetrySecretsKeepPlainAndLocoPrecedence(t *testing.T) {
-	app := telemetryTestApplication()
+	app := telemetryTestPlacement()
 	app.Spec.ServiceSpec.Deployment.Env[envOTelServiceName] = userEnvValue
 	r, _, _ := telemetrySecretFixture(t, app, envOTelServiceName)
 	dep := mountTelemetryDeployment(t, r, app)
 	requireSingleEnv(t, dep, envOTelServiceName, userEnvValue)
 
-	app = telemetryTestApplication()
+	app = telemetryTestPlacement()
 	r, _, _ = telemetrySecretFixture(t, app, "LOCO_DEPLOYMENT_ID")
 	dep = mountTelemetryDeployment(t, r, app)
 	requireSingleEnv(t, dep, "LOCO_DEPLOYMENT_ID", testDeploymentID)
 }
 
 func TestStagedSecretAheadOfTheReferencedRevisionIsPending(t *testing.T) {
-	app := telemetryTestApplication()
+	app := telemetryTestPlacement()
 	r, stage, _ := telemetrySecretFixture(t, app, envOTelServiceName)
 	stage.Labels[locov1alpha1.KeyPlacementRevision] = "2"
 	if err := r.Update(t.Context(), stage); err != nil {
@@ -139,9 +139,9 @@ func TestStagedSecretAheadOfTheReferencedRevisionIsPending(t *testing.T) {
 }
 
 func TestStagedSecretOfAnotherPlacementIsNotCopied(t *testing.T) {
-	app := telemetryTestApplication()
+	app := telemetryTestPlacement()
 	r, stage, applied := telemetrySecretFixture(t, app, envOTelServiceName)
-	stage.Labels[locov1alpha1.KeyPlacementID] = "p2"
+	stage.Labels[locov1alpha1.KeyPlacementID] = "other-placement"
 	if err := r.Update(t.Context(), stage); err != nil {
 		t.Fatal(err)
 	}

@@ -16,7 +16,7 @@ Self-hosting runs Loco's control plane and worker software on operator-managed K
 | Gateway and cert-manager | Routing and certificates |
 | Flux | Reconcile the versioned platform bundle and per-cluster configuration |
 
-The control-plane chart is `charts/loco-control-plane`; the worker chart is `charts/loco-worker`. The platform bundle pins charts, CRDs and images by digest. Use its `./control-plane`, `./worker` or `./all` entry point, and add `./postgres-operator` for the bundled PostgreSQL. Customer workloads continue through the API, agent and `Application` resources.
+The control-plane chart is `charts/loco-control-plane`; the worker chart is `charts/loco-worker`. The platform bundle pins charts, CRDs and images by digest. Use its `./control-plane`, `./worker` or `./all` entry point, and add `./postgres-operator` for the bundled PostgreSQL. Customer workloads continue through the API, agent and `Placement` resources.
 
 ## Application worker requirements
 

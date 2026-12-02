@@ -10,16 +10,15 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	appsv1ac "k8s.io/client-go/applyconfigurations/apps/v1"
 	autoscalingv2ac "k8s.io/client-go/applyconfigurations/autoscaling/v2"
-	metav1ac "k8s.io/client-go/applyconfigurations/meta/v1"
 	"k8s.io/utils/ptr"
 
 	"github.com/team-loco/loco/controller/internal/managed"
 	locov1alpha1 "github.com/team-loco/loco/k8sapi/v1alpha1"
 )
 
-func (r *ApplicationReconciler) ensureAutoscaler(
+func (r *PlacementReconciler) ensureAutoscaler(
 	ctx context.Context,
-	app *locov1alpha1.Application,
+	app *locov1alpha1.Placement,
 	deployment *appsv1ac.DeploymentApplyConfiguration,
 ) error {
 	name := *deployment.Name
@@ -49,17 +48,9 @@ func (r *ApplicationReconciler) ensureAutoscaler(
 		WithMinReplicas(resources.Replicas.Min).
 		WithMaxReplicas(resources.Replicas.Max).
 		WithMetrics(cpu)
-	// Applications live in the control namespace, so the same-namespace Deployment owns the HPA.
-	owner := metav1ac.OwnerReference().
-		WithAPIVersion(appsv1.SchemeGroupVersion.String()).
-		WithKind("Deployment").
-		WithName(name).
-		WithUID(*deployment.UID).
-		WithController(true)
 	hpa := autoscalingv2ac.HorizontalPodAutoscaler(name, namespace).
 		WithLabels(managedLabels(app)).
-		WithAnnotations(ownerAnnotations(app)).
-		WithOwnerReferences(owner).
+		WithOwnerReferences(placementOwner(app)).
 		WithSpec(spec)
 	if err := r.Apply(ctx, hpa, managed.ApplyOptions()...); err != nil {
 		return fmt.Errorf("apply autoscaler %s/%s: %w", namespace, name, err)

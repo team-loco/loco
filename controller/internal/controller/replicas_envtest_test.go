@@ -27,18 +27,19 @@ var _ = Describe("Replica rollout reports", func() {
 		app := workspaceApp("replica-report", "replica-report")
 		app.Spec.WorkspaceID = "replica-report"
 		app.Spec.EnvironmentID = "replica-report"
+		app.Namespace = loco.EnvironmentNamespace(testWorkspaceNamespacePrefix, app.Spec.EnvironmentID)
 		app.Annotations = map[string]string{loco.KeyPlacementRevision: "2"}
 		app.Status.ObservedPlacementRevision = 2
 		ns := &corev1.Namespace{Name: testEnvironmentNamespace(app)}
 		Expect(k8sClient.Create(ctx, ns)).To(Succeed())
 		DeferCleanup(func() { Expect(k8sClient.Delete(ctx, ns)).To(Succeed()) })
-		r := &ApplicationReconciler{
-			Client:                   k8sClient,
-			APIReader:                k8sClient,
-			WorkspaceNamespacePrefix: testWorkspaceNamespacePrefix,
-			Telemetry:                testTelemetry(),
-			MinReadySeconds:          testMinReadySeconds,
-			DrainSeconds:             testDrainSeconds,
+		r := &PlacementReconciler{
+			Client:    k8sClient,
+			APIReader: k8sClient,
+
+			Telemetry:       testTelemetry(),
+			MinReadySeconds: testMinReadySeconds,
+			DrainSeconds:    testDrainSeconds,
 		}
 		_, err := r.ensureDeployment(ctx, app, envSecretMount{})
 		Expect(err).NotTo(HaveOccurred())
@@ -56,7 +57,7 @@ var _ = Describe("Replica rollout reports", func() {
 		}
 		stored := &appsv1.Deployment{}
 		Expect(k8sClient.Get(ctx, client.ObjectKey{Namespace: ns.Name, Name: testAppName(app)}, stored)).To(Succeed())
-		dep := appsv1ac.Deployment(stored.Name, stored.Namespace).
+		dep := appsv1ac.Deployment(stored.Name, stored.Namespace).WithUID(stored.UID).
 			WithGeneration(stored.Generation).
 			WithSpec(appsv1ac.DeploymentSpec().
 				WithReplicas(2)).
@@ -93,23 +94,23 @@ var _ = Describe("Pull event watch", func() {
 			Metrics:    metricsserver.Options{BindAddress: disabledListener}, HealthProbeBindAddress: disabledListener,
 		})
 		Expect(err).NotTo(HaveOccurred())
-		r := &ApplicationReconciler{Client: mgr.GetClient(), APIReader: mgr.GetAPIReader(), Scheme: mgr.GetScheme(),
-			LocoNamespace: testNamespace, Gateway: testGateway, WorkspaceNamespacePrefix: testWorkspaceNamespacePrefix,
-			Telemetry: testTelemetry()}
+		r := &PlacementReconciler{Client: mgr.GetClient(), APIReader: mgr.GetAPIReader(), Scheme: mgr.GetScheme(),
+			LocoNamespace: testNamespace, Gateway: testGateway, Telemetry: testTelemetry()}
 		Expect(r.SetupWithManager(mgr)).To(Succeed())
 		managerCtx, stop := context.WithCancel(ctx)
 		done := make(chan error, 1)
 		go func() { done <- mgr.Start(managerCtx) }()
 		DeferCleanup(func() { stop(); Eventually(done, routeManagerWait).Should(Receive(BeNil())) })
 		Expect(mgr.GetCache().WaitForCacheSync(managerCtx)).To(BeTrue())
-		app := isolationTestApplication("ws-pull-watch", "pull-watch")
+		app := isolationTestPlacement("ws-pull-watch", "pull-watch")
 		app.Annotations = map[string]string{loco.KeyPlacementRevision: "1"}
+		Expect(ensureTestNamespace(ctx, k8sClient, app)).To(Succeed())
 		Expect(k8sClient.Create(ctx, app)).To(Succeed())
 		Expect(ensureTestNamespace(ctx, k8sClient, app)).To(Succeed())
-		seed := &ApplicationReconciler{
-			Client:                   k8sClient,
-			WorkspaceNamespacePrefix: testWorkspaceNamespacePrefix,
-			Telemetry:                testTelemetry(),
+		seed := &PlacementReconciler{
+			Client: k8sClient,
+
+			Telemetry: testTelemetry(),
 		}
 		_, err = seed.ensureDeployment(ctx, app, envSecretMount{})
 		Expect(err).NotTo(HaveOccurred())
@@ -198,13 +199,14 @@ var _ = Describe("Pull event watch", func() {
 
 var _ = Describe("Replica exits", func() {
 	It("reports the restart count, start time and last exit after a container restarts", func() {
-		r := &ApplicationReconciler{
-			Gateway: testGateway, WorkspaceNamespacePrefix: testWorkspaceNamespacePrefix, Client: k8sClient,
+		r := &PlacementReconciler{
+			Gateway: testGateway, Client: k8sClient,
 			APIReader: k8sClient, Scheme: k8sClient.Scheme(), LocoNamespace: testNamespace, Telemetry: testTelemetry(),
 		}
-		app := isolationTestApplication(stuckWorkspace, "exits")
+		app := isolationTestPlacement(stuckWorkspace, "exits")
 		app.Spec.ServiceSpec.Routing = nil
 		app.Annotations = map[string]string{loco.KeyPlacementRevision: "1"}
+		Expect(ensureTestNamespace(ctx, k8sClient, app)).To(Succeed())
 		Expect(k8sClient.Create(ctx, app)).To(Succeed())
 		reconcileStuckApp(r, app)
 

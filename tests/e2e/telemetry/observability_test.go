@@ -97,7 +97,7 @@ func TestObservability(t *testing.T) {
 		Services: map[string]locofile.Service{unreadyApp: unready},
 	})
 	w.MustLoco(t, unreadyDir, "deploy", "--yes")
-	application, err := p.Application(t.Context(), resourceID, w.EnvironmentID)
+	application, err := p.Placement(t.Context(), resourceID, w.EnvironmentID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -606,7 +606,7 @@ type observed struct {
 	file           locofile.File
 	host           string
 	resourceID     string
-	tenant         v1alpha1.ApplicationSpec
+	tenant         v1alpha1.PlacementSpec
 	own, other     *rpc.Clients
 	traceID        string
 	clientSpan     string

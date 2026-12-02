@@ -25,7 +25,7 @@ type deletedReplica struct {
 	at  time.Time
 }
 
-func (r *ApplicationReconciler) recordDeletedPod(key types.NamespacedName, pod *corev1.Pod, now time.Time) {
+func (r *PlacementReconciler) recordDeletedPod(key types.NamespacedName, pod *corev1.Pod, now time.Time) {
 	r.deletedMu.Lock()
 	defer r.deletedMu.Unlock()
 	if r.deletedPods == nil {
@@ -36,7 +36,7 @@ func (r *ApplicationReconciler) recordDeletedPod(key types.NamespacedName, pod *
 	}
 	r.deletedPods[key][pod.UID] = deletedReplica{pod.DeepCopy(), now}
 }
-func (r *ApplicationReconciler) deletedReplicas(key types.NamespacedName, now time.Time) []corev1.Pod {
+func (r *PlacementReconciler) deletedReplicas(key types.NamespacedName, now time.Time) []corev1.Pod {
 	r.deletedMu.Lock()
 	defer r.deletedMu.Unlock()
 	r.pruneDeletedPods(key, now)
@@ -54,7 +54,7 @@ func (r *ApplicationReconciler) deletedReplicas(key types.NamespacedName, now ti
 }
 
 // pruneDeletedPods requires deletedMu to be held.
-func (r *ApplicationReconciler) pruneDeletedPods(key types.NamespacedName, now time.Time) {
+func (r *PlacementReconciler) pruneDeletedPods(key types.NamespacedName, now time.Time) {
 	records := r.deletedPods[key]
 	for uid, pod := range records {
 		if now.Sub(pod.at) >= deletedPodRetention {
@@ -99,9 +99,9 @@ func replicaProblem(
 	return best
 }
 
-func (r *ApplicationReconciler) observeReplicas(
+func (r *PlacementReconciler) observeReplicas(
 	ctx context.Context,
-	app *locov1alpha1.Application,
+	app *locov1alpha1.Placement,
 	dep *appsv1ac.DeploymentApplyConfiguration,
 	now time.Time,
 ) (observationDeadline, error) {
@@ -113,23 +113,17 @@ func (r *ApplicationReconciler) observeReplicas(
 	if err != nil {
 		return observationDeadline{}, err
 	}
-	pods := make(map[types.UID]corev1.Pod)
-	for _, pod := range r.deletedReplicas(client.ObjectKeyFromObject(app), now) {
-		pods[pod.UID] = pod
-	}
-	deleted := make(map[types.UID]bool)
-	for uid := range pods {
-		deleted[uid] = true
-	}
-	for _, pod := range listed {
-		delete(deleted, pod.UID)
-		pods[pod.UID] = pod
-	}
-	policy := app.Spec.ServiceSpec.RestartPolicy
 	previous := app.Status.Rollout
 	if previous == nil {
 		previous = &locov1alpha1.RolloutStatus{}
 	}
+	pods, deleted := mergeRolloutPods(
+		r.deletedReplicas(client.ObjectKeyFromObject(app), now),
+		listed,
+		previous.Replicas,
+		revisions,
+	)
+	policy := app.Spec.ServiceSpec.RestartPolicy
 	rollout := &locov1alpha1.RolloutStatus{
 		DesiredReplicas: ptr.Deref(dep.Spec.Replicas, 0),
 		Available:       rolloutAvailable(dep, app),
@@ -299,7 +293,7 @@ func observeDeadline(
 
 // observeHealth marks an available rollout healthy once no current replica restarted within
 // HealthyAfter, and its settled revision proven once every current replica has also served that long.
-func (r *ApplicationReconciler) observeHealth(
+func (r *PlacementReconciler) observeHealth(
 	rollout *locov1alpha1.RolloutStatus,
 	current []observedReplica,
 	revision int64,
@@ -395,8 +389,8 @@ type observationDeadline struct {
 	reason string
 }
 
-func (r *ApplicationReconciler) nextObservation(
-	app *locov1alpha1.Application,
+func (r *PlacementReconciler) nextObservation(
+	app *locov1alpha1.Placement,
 	current []observedReplica,
 	now time.Time,
 ) observationDeadline {
@@ -448,4 +442,46 @@ func (r *ApplicationReconciler) nextObservation(
 		}
 	}
 	return next
+}
+
+// knownRolloutPod excludes a predecessor's Pods after a Placement name is reused.
+func knownRolloutPod(pod *corev1.Pod, revisions map[types.UID]int64, observed map[types.UID]bool) bool {
+	if observed[pod.UID] {
+		return true
+	}
+	owner := metav1.GetControllerOf(pod)
+	if owner == nil {
+		return false
+	}
+	_, known := revisions[owner.UID]
+	return known
+}
+
+// mergeRolloutPods keeps retained and cached Pods within this Placement's observed lineage.
+func mergeRolloutPods(
+	retained, listed []corev1.Pod,
+	replicas []locov1alpha1.ReplicaStatus,
+	revisions map[types.UID]int64,
+) (map[types.UID]corev1.Pod, map[types.UID]bool) {
+	observed := make(map[types.UID]bool, len(replicas))
+	for _, replica := range replicas {
+		observed[types.UID(replica.UID)] = true
+	}
+	pods := make(map[types.UID]corev1.Pod)
+	for _, pod := range retained {
+		if knownRolloutPod(&pod, revisions, observed) {
+			pods[pod.UID] = pod
+		}
+	}
+	deleted := make(map[types.UID]bool)
+	for uid := range pods {
+		deleted[uid] = true
+	}
+	for _, pod := range listed {
+		delete(deleted, pod.UID)
+		if knownRolloutPod(&pod, revisions, observed) {
+			pods[pod.UID] = pod
+		}
+	}
+	return pods, deleted
 }

@@ -13,9 +13,9 @@ import (
 	locoControllerV1 "github.com/team-loco/loco/k8sapi/v1alpha1"
 )
 
-var errPlacementApplicationMissing = errors.New("placement application spec is missing")
+var errPlacementSpecMissing = errors.New("placement spec is missing")
 
-func placeApplication(
+func placePlacement(
 	ctx context.Context,
 	qtx *genDb.Queries,
 	params genDb.UpsertPlacementParams,
@@ -201,7 +201,7 @@ func decodePlacement(placement genDb.Placement) (locoControllerV1.PlacementPaylo
 		return payload, fmt.Errorf("decode placement %s: %w", placement.ID, err)
 	}
 	if payload.AppSpec == nil {
-		return payload, fmt.Errorf("placement %s: %w", placement.ID, errPlacementApplicationMissing)
+		return payload, fmt.Errorf("placement %s: %w", placement.ID, errPlacementSpecMissing)
 	}
 	return payload, nil
 }

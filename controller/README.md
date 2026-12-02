@@ -1,6 +1,6 @@
 # controller
 
-Kubernetes operator with an Application reconciler and a Build reconciler. Select one with `--reconciler=application|build`.
+Kubernetes operator with a Placement reconciler and a Build reconciler. Select one with `--reconciler=placement|build`.
 
 Generate CRDs, RBAC and deepcopy code: `mise run controller:gen`
 

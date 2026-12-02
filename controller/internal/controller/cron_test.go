@@ -39,8 +39,9 @@ func TestAddMissedRecordsEachTickAndKeepsTheNewest(t *testing.T) {
 }
 
 func TestCronJobNamesFitKubernetesLimits(t *testing.T) {
-	app := &locov1alpha1.Application{
-		Spec: locov1alpha1.ApplicationSpec{ResourceID: "019a6f3e-8c2b-7d41-9e5f-3b2a1c0d9e8f"},
+	app := &locov1alpha1.Placement{
+		Spec: locov1alpha1.PlacementSpec{
+			PlacementID: testPlacementID, ResourceID: "019a6f3e-8c2b-7d41-9e5f-3b2a1c0d9e8f"},
 	}
 	far := time.Date(2099, time.December, 31, 23, 59, 0, 0, time.UTC)
 	for _, name := range []string{cronJobName(app, far), manualJobName(app, "019a6f3e-8c2b-7d41-9e5f-3b2a1c0d9e90")} {
@@ -55,18 +56,19 @@ func TestCronJobNamesFitKubernetesLimits(t *testing.T) {
 }
 
 func TestPruneSavedMissedRejectsInvalidAcknowledgement(t *testing.T) {
-	app := &locov1alpha1.Application{
+	app := &locov1alpha1.Placement{
 		Annotations: map[string]string{locov1alpha1.AnnotationCronMissedSavedThrough: "bad-ack"},
-		Spec: locov1alpha1.ApplicationSpec{
-			Type:     locov1alpha1.ResourceTypeCron,
-			CronSpec: &locov1alpha1.CronSpec{Schedule: "*/5 * * * *", Suspend: true},
+		Spec: locov1alpha1.PlacementSpec{
+			PlacementID: testPlacementID,
+			Type:        locov1alpha1.ResourceTypeCron,
+			CronSpec:    &locov1alpha1.CronSpec{Schedule: "*/5 * * * *", Suspend: true},
 		},
 	}
 	app.Status.Cron = &locov1alpha1.CronStatus{Missed: []locov1alpha1.CronMissedTick{
 		{At: metav1.NewTime(tick(5))}, {At: metav1.NewTime(tick(10))},
 	}}
 	original := app.DeepCopy()
-	r := &ApplicationReconciler{
+	r := &PlacementReconciler{
 		Client: fake.NewClientBuilder().Build(),
 		Clock:  testingclock.NewFakePassiveClock(tick(20)),
 	}
@@ -81,6 +83,6 @@ func TestPruneSavedMissedRejectsInvalidAcknowledgement(t *testing.T) {
 		t.Fatalf("cron cursor did not advance: %+v", app.Status.Cron.LastTick)
 	}
 	if !reflect.DeepEqual(app.Status.Cron.Missed, original.Status.Cron.Missed) {
-		t.Fatalf("invalid acknowledgement changed the Application: %+v", app.Status.Cron)
+		t.Fatalf("invalid acknowledgement changed the Placement: %+v", app.Status.Cron)
 	}
 }

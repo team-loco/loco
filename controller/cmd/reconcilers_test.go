@@ -19,24 +19,23 @@ import (
 )
 
 const (
-	testLocoNamespace   = "loco-system"
-	testGateway         = "eg"
-	testWorkspacePrefix = "loco-ws-"
-	testPullSecretName  = "registry-pull"
-	keyPushSecretName   = "pushSecretName"
-	testPushSecretName  = "registry-push"
+	testLocoNamespace  = "loco-system"
+	testGateway        = "eg"
+	testPullSecretName = "registry-pull"
+	keyPushSecretName  = "pushSecretName"
+	testPushSecretName = "registry-push"
 )
 
-func testApplicationConfig() operatorConfig {
+func testPlacementConfig() operatorConfig {
 	return operatorConfig{
-		LocoNamespace:            testLocoNamespace,
-		PullSecretName:           testPullSecretName,
-		Gateway:                  testGateway,
-		WorkspaceNamespacePrefix: testWorkspacePrefix,
-		Telemetry:                testTelemetry(),
-		MinReadySeconds:          new(int32(10)),
-		DrainSeconds:             new(int32(7)),
-		HealthyAfterSeconds:      new(int32(300)),
+		LocoNamespace:  testLocoNamespace,
+		PullSecretName: testPullSecretName,
+		Gateway:        testGateway,
+
+		Telemetry:           testTelemetry(),
+		MinReadySeconds:     new(int32(10)),
+		DrainSeconds:        new(int32(7)),
+		HealthyAfterSeconds: new(int32(300)),
 	}
 }
 
@@ -59,8 +58,8 @@ func cachedTypes(options cache.Options) []string {
 	return names
 }
 
-func TestApplicationReconcilerCachesNoBuildObjects(t *testing.T) {
-	setup, err := selectReconciler(reconcilerApplication, testApplicationConfig())
+func TestPlacementReconcilerCachesNoBuildObjects(t *testing.T) {
+	setup, err := selectReconciler(reconcilerPlacement, testPlacementConfig())
 	if err != nil {
 		t.Fatalf("selectReconciler: %v", err)
 	}
@@ -79,7 +78,7 @@ func TestApplicationReconcilerCachesNoBuildObjects(t *testing.T) {
 			}
 		}
 	}
-	if setup.leaderElectionID != applicationLeaderElectionID {
+	if setup.leaderElectionID != placementLeaderElectionID {
 		t.Errorf("leader election id = %q", setup.leaderElectionID)
 	}
 }
@@ -107,7 +106,7 @@ func TestBuildReconcilerCachesOnlyBuildObjectsInTheBuildNamespace(t *testing.T) 
 			t.Errorf("%T is cached in %v, want only builds-test", obj, byObject.Namespaces)
 		}
 	}
-	if setup.leaderElectionID == applicationLeaderElectionID {
+	if setup.leaderElectionID == placementLeaderElectionID {
 		t.Errorf("build reconciler shares the application leader election id")
 	}
 }
@@ -130,38 +129,33 @@ func TestBuildReconcilerRequiresTheChartBuildConfig(t *testing.T) {
 	}
 }
 
-func TestApplicationReconcilerRequiresItsSettings(t *testing.T) {
-	withoutGateway := testApplicationConfig()
+func TestPlacementReconcilerRequiresItsSettings(t *testing.T) {
+	withoutGateway := testPlacementConfig()
 	withoutGateway.Gateway = ""
-	if _, err := selectReconciler(reconcilerApplication, withoutGateway); !errors.Is(err, errGatewayMissing) {
+	if _, err := selectReconciler(reconcilerPlacement, withoutGateway); !errors.Is(err, errGatewayMissing) {
 		t.Errorf("without a gateway: err = %v, want %v", err, errGatewayMissing)
 	}
-	withoutPrefix := testApplicationConfig()
-	withoutPrefix.WorkspaceNamespacePrefix = ""
-	if _, err := selectReconciler(reconcilerApplication, withoutPrefix); !errors.Is(err, errWorkspacePrefixMissing) {
-		t.Errorf("without a workspace prefix: err = %v, want %v", err, errWorkspacePrefixMissing)
-	}
-	withoutDrain := testApplicationConfig()
+	withoutDrain := testPlacementConfig()
 	withoutDrain.DrainSeconds = nil
-	if _, err := selectReconciler(reconcilerApplication, withoutDrain); !errors.Is(err, errDrainSecondsMissing) {
+	if _, err := selectReconciler(reconcilerPlacement, withoutDrain); !errors.Is(err, errDrainSecondsMissing) {
 		t.Errorf("without drain seconds: err = %v, want %v", err, errDrainSecondsMissing)
 	}
-	withoutHealthyAfter := testApplicationConfig()
+	withoutHealthyAfter := testPlacementConfig()
 	withoutHealthyAfter.HealthyAfterSeconds = nil
-	if _, err := selectReconciler(reconcilerApplication, withoutHealthyAfter); !errors.Is(err, errHealthyAfterMissing) {
+	if _, err := selectReconciler(reconcilerPlacement, withoutHealthyAfter); !errors.Is(err, errHealthyAfterMissing) {
 		t.Errorf("without healthy after seconds: err = %v, want %v", err, errHealthyAfterMissing)
 	}
-	withoutMinReady := testApplicationConfig()
+	withoutMinReady := testPlacementConfig()
 	withoutMinReady.MinReadySeconds = nil
-	if _, err := selectReconciler(reconcilerApplication, withoutMinReady); !errors.Is(err, errMinReadySecondsMissing) {
+	if _, err := selectReconciler(reconcilerPlacement, withoutMinReady); !errors.Is(err, errMinReadySecondsMissing) {
 		t.Errorf("without min ready seconds: err = %v, want %v", err, errMinReadySecondsMissing)
 	}
 }
 
 func TestRegistryTokenModeRejectsTheStaticRegistrySecrets(t *testing.T) {
-	application := testApplicationConfig()
+	application := testPlacementConfig()
 	application.RegistryTokenMode = true
-	if _, err := selectReconciler(reconcilerApplication, application); !errors.Is(err, errStaticSecretInTokenMode) {
+	if _, err := selectReconciler(reconcilerPlacement, application); !errors.Is(err, errStaticSecretInTokenMode) {
 		t.Errorf("application with a pull secret: err = %v, want %v", err, errStaticSecretInTokenMode)
 	}
 
@@ -192,10 +186,10 @@ func TestRegistryTokenModeRejectsTheStaticRegistrySecrets(t *testing.T) {
 }
 
 func TestRegistryTokenModeStartsWithoutStaticRegistrySecrets(t *testing.T) {
-	application := testApplicationConfig()
+	application := testPlacementConfig()
 	application.PullSecretName = ""
 	application.RegistryTokenMode = true
-	if _, err := selectReconciler(reconcilerApplication, application); err != nil {
+	if _, err := selectReconciler(reconcilerPlacement, application); err != nil {
 		t.Errorf("application: %v", err)
 	}
 	rawBuildConfig, err := buildstest.ChartConfigJSON(nil)
@@ -209,15 +203,15 @@ func TestRegistryTokenModeStartsWithoutStaticRegistrySecrets(t *testing.T) {
 }
 
 func TestRegistrySecretsRequireTheLocoNamespace(t *testing.T) {
-	withoutNamespace := testApplicationConfig()
+	withoutNamespace := testPlacementConfig()
 	withoutNamespace.LocoNamespace = ""
-	if _, err := selectReconciler(reconcilerApplication, withoutNamespace); !errors.Is(err, errNoLocoNamespace) {
+	if _, err := selectReconciler(reconcilerPlacement, withoutNamespace); !errors.Is(err, errNoLocoNamespace) {
 		t.Errorf("application with a pull secret: err = %v, want %v", err, errNoLocoNamespace)
 	}
 	tokenMode := withoutNamespace
 	tokenMode.PullSecretName = ""
 	tokenMode.RegistryTokenMode = true
-	if _, err := selectReconciler(reconcilerApplication, tokenMode); !errors.Is(err, errNoLocoNamespace) {
+	if _, err := selectReconciler(reconcilerPlacement, tokenMode); !errors.Is(err, errNoLocoNamespace) {
 		t.Errorf("application in token mode: err = %v, want %v", err, errNoLocoNamespace)
 	}
 

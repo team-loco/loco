@@ -11,8 +11,9 @@ func (w *Watcher) AttachMissed(sink func(*agentv1.JobMissedReport)) func() {
 	return w.missed.Attach(sink)
 }
 
-func (w *Watcher) observeMissed(placementID string, status *locoControllerV1.CronStatus) {
-	report := cronwatch.MissedReport(placementID, status)
+func (w *Watcher) observeMissed(app *locoControllerV1.Placement) {
+	placementID := app.Spec.PlacementID
+	report := cronwatch.MissedReport(app)
 	if report == nil {
 		w.missed.Forget(placementID)
 		return

@@ -158,7 +158,7 @@ func TestKeptEnvironmentsFollowClusterPlacementGrace(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := withTx(ctx, f.pool, func(qtx *genDb.Queries) error {
-		return placeApplication(ctx, qtx, genDb.UpsertPlacementParams{
+		return placePlacement(ctx, qtx, genDb.UpsertPlacementParams{
 			ResourceID: f.resourceID, EnvironmentID: staging, ClusterID: f.clusterID,
 			Region: testRegion, DesiredSpec: []byte(`{"app_spec":{}}`), SecretEnv: map[string]string{},
 		})

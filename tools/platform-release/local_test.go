@@ -200,12 +200,12 @@ func TestVersionChecksRejectStaleCRDs(t *testing.T) {
 	)
 	stale, err = tool.unbumped("origin/main")
 	require.NoError(t, err)
-	require.Equal(t, []string{"loco-applications-crd"}, stale)
+	require.Equal(t, []string{"loco-placements-crd"}, stale)
 	require.NoError(
 		t,
 		os.WriteFile(
 			filepath.Join(tool.root, crdVersions),
-			encoded(object{applicationsName: "0.1.1", buildsName: fixtureVersion, gatewayName: fixtureVersion}),
+			encoded(object{placementsName: "0.1.1", buildsName: fixtureVersion, gatewayName: fixtureVersion}),
 			0o644,
 		),
 	)
@@ -232,7 +232,7 @@ func TestProtectedCRDHasIndependentOwnership(t *testing.T) {
 		os.WriteFile(filepath.Join(tool.root, crdSources[0].path), []byte(`apiVersion: apiextensions.k8s.io/v1
 kind: CustomResourceDefinition
 metadata:
-  name: applications.infra.loco.io
+  name: placements.infra.loco.io
   annotations:
     existing: retained
 spec:

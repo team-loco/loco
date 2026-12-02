@@ -166,7 +166,7 @@ func observationPod(started time.Time, ready bool) *corev1.Pod {
 
 func observationFixture(
 	pod *corev1.Pod,
-) (*ApplicationReconciler, *loco.Application, *appsv1ac.DeploymentApplyConfiguration) {
+) (*PlacementReconciler, *loco.Placement, *appsv1ac.DeploymentApplyConfiguration) {
 	app := workspaceApp("timed-observation", "timed-observation")
 	app.Annotations = map[string]string{loco.KeyPlacementRevision: "2"}
 	app.Status.ObservedPlacementRevision = 2
@@ -174,8 +174,8 @@ func observationFixture(
 	pod.Labels = map[string]string{labelApp: testAppName(app)}
 	set := ownedAtRevision(app, pod, "2")
 	kube := fake.NewClientBuilder().WithScheme(scheme.Scheme).WithObjects(pod, set).Build()
-	r := &ApplicationReconciler{Client: kube, APIReader: kube, WorkspaceNamespacePrefix: testWorkspaceNamespacePrefix}
-	dep := appsv1ac.Deployment(testAppName(app), pod.Namespace).WithGeneration(1).
+	r := &PlacementReconciler{Client: kube, APIReader: kube}
+	dep := appsv1ac.Deployment(testAppName(app), pod.Namespace).WithUID(testDeploymentUID(app)).WithGeneration(1).
 		WithSpec(appsv1ac.DeploymentSpec().WithReplicas(1)).
 		WithStatus(appsv1ac.DeploymentStatus().WithObservedGeneration(1).WithReplicas(1).
 			WithUpdatedReplicas(1).WithReadyReplicas(1).WithAvailableReplicas(1))

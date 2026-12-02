@@ -13,10 +13,10 @@ var _ = Describe("Container command", func() {
 		app := workspaceApp("command", "command")
 		app.Spec.EnvironmentID = "env-command"
 		namespace := &corev1.Namespace{Name: testEnvironmentNamespace(app)}
-		Expect(k8sClient.Create(ctx, namespace)).To(Succeed())
+		Expect(client.IgnoreAlreadyExists(k8sClient.Create(ctx, namespace))).To(Succeed())
 		DeferCleanup(func() { Expect(k8sClient.Delete(ctx, namespace)).To(Succeed()) })
-		r := &ApplicationReconciler{
-			Client: k8sClient, WorkspaceNamespacePrefix: testWorkspaceNamespacePrefix, Telemetry: testTelemetry(),
+		r := &PlacementReconciler{
+			Client: k8sClient, Telemetry: testTelemetry(),
 		}
 		key := client.ObjectKey{Namespace: namespace.Name, Name: testAppName(app)}
 		container := func() corev1.Container {
@@ -40,8 +40,8 @@ var _ = Describe("Container command", func() {
 		Expect(container().Args).To(BeEmpty())
 	})
 
-	It("rejects an empty command entry at the Application API boundary", func() {
-		app := isolationTestApplication("ws-command-reject", "command-reject")
+	It("rejects an empty command entry at the Placement API boundary", func() {
+		app := isolationTestPlacement("ws-command-reject", "command-reject")
 		app.Spec.ServiceSpec.Deployment.Command = []string{"/bin/sh", ""}
 		err := k8sClient.Create(ctx, app)
 		Expect(err).To(HaveOccurred())

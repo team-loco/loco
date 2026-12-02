@@ -17,7 +17,7 @@ import (
 
 const stopWorkspace = "ws-stop"
 
-func appDeployment(app *locov1alpha1.Application) *appsv1.Deployment {
+func appDeployment(app *locov1alpha1.Placement) *appsv1.Deployment {
 	dep := &appsv1.Deployment{}
 	key := client.ObjectKey{Namespace: testEnvironmentNamespace(app), Name: testAppName(app)}
 	Expect(k8sClient.Get(ctx, key, dep)).To(Succeed())
@@ -27,15 +27,21 @@ func appDeployment(app *locov1alpha1.Application) *appsv1.Deployment {
 // createReplicaSet stands in for the Deployment controller, which envtest does not run, with a
 // ReplicaSet the controller recorded at the revision. Its template differs from the Deployment's, as
 // an earlier revision's would, so the controller leaves the recorded revision alone.
-func createReplicaSet(app *locov1alpha1.Application, name, revision string, replicas int32) *appsv1.ReplicaSet {
+func createReplicaSet(app *locov1alpha1.Placement, name, revision string, replicas int32) *appsv1.ReplicaSet {
 	GinkgoHelper()
 	dep := appDeployment(app)
 	template := *dep.Spec.Template.DeepCopy()
+	if template.Annotations == nil {
+		template.Annotations = map[string]string{}
+	}
 	template.Annotations["test.loco.io/revision"] = revision
 	set := &appsv1.ReplicaSet{
 		Name:      name,
 		Namespace: dep.Namespace,
 		Labels:    template.Labels,
+		OwnerReferences: []metav1.OwnerReference{
+			*metav1.NewControllerRef(dep, appsv1.SchemeGroupVersion.WithKind("Deployment")),
+		},
 		Annotations: map[string]string{
 			annotationDeploymentRevision:      revision,
 			locov1alpha1.KeyPlacementRevision: revision,
@@ -71,7 +77,7 @@ func setRestarted(pod *corev1.Pod, restarts int32) {
 }
 
 // restartTo restarts the pod's container once per reconcile until it has restarted restarts times.
-func restartTo(r *ApplicationReconciler, app *locov1alpha1.Application, pod *corev1.Pod, restarts int32) {
+func restartTo(r *PlacementReconciler, app *locov1alpha1.Placement, pod *corev1.Pod, restarts int32) {
 	GinkgoHelper()
 	for count := int32(1); count <= restarts; count++ {
 		setRestarted(pod, count)
@@ -79,46 +85,47 @@ func restartTo(r *ApplicationReconciler, app *locov1alpha1.Application, pod *cor
 	}
 }
 
-// staleApplications serves the Application as a lagging informer cache would: the copy it holds.
-type staleApplications struct {
+// stalePlacements serves the Placement as a lagging informer cache would: the copy it holds.
+type stalePlacements struct {
 	client.Client
-	app *locov1alpha1.Application
+	app *locov1alpha1.Placement
 }
 
-func (c staleApplications) Get(
+func (c stalePlacements) Get(
 	ctx context.Context,
 	key client.ObjectKey,
 	obj client.Object,
 	opts ...client.GetOption,
 ) error {
-	if app, ok := obj.(*locov1alpha1.Application); ok && key == client.ObjectKeyFromObject(c.app) {
+	if app, ok := obj.(*locov1alpha1.Placement); ok && key == client.ObjectKeyFromObject(c.app) {
 		c.app.DeepCopyInto(app)
 		return nil
 	}
 	return c.Client.Get(ctx, key, obj, opts...)
 }
 
-var _ = Describe("Application whose replica used up its restart budget", func() {
-	var r *ApplicationReconciler
+var _ = Describe("Placement whose replica used up its restart budget", func() {
+	var r *PlacementReconciler
 
 	BeforeEach(func() {
-		r = &ApplicationReconciler{
-			Gateway:                  testGateway,
-			WorkspaceNamespacePrefix: testWorkspaceNamespacePrefix,
-			Client:                   k8sClient,
-			APIReader:                k8sClient,
-			Scheme:                   k8sClient.Scheme(),
-			LocoNamespace:            testNamespace,
-			Telemetry:                testTelemetry(),
-			HealthyAfter:             testHealthyAfter,
+		r = &PlacementReconciler{
+			Gateway: testGateway,
+
+			Client:        k8sClient,
+			APIReader:     k8sClient,
+			Scheme:        k8sClient.Scheme(),
+			LocoNamespace: testNamespace,
+			Telemetry:     testTelemetry(),
+			HealthyAfter:  testHealthyAfter,
 		}
 	})
 
 	It("empties the new revision and keeps the previous one serving during a rollout", func() {
-		app := isolationTestApplication(stopWorkspace, "stop-rollout")
+		app := isolationTestPlacement(stopWorkspace, "stop-rollout")
 		app.Spec.ServiceSpec.Routing = nil
 		app.Spec.ServiceSpec.Resources.Replicas = locov1alpha1.ReplicasSpec{Min: 2, Max: 2}
 		app.Annotations = map[string]string{locov1alpha1.KeyPlacementRevision: "2"}
+		Expect(ensureTestNamespace(ctx, k8sClient, app)).To(Succeed())
 		Expect(k8sClient.Create(ctx, app)).To(Succeed())
 		reconcileStuckApp(r, app)
 		previous := createReplicaSet(app, "stop-rollout-previous", "1", 2)
@@ -161,10 +168,11 @@ var _ = Describe("Application whose replica used up its restart budget", func() 
 			{"stop-never", locov1alpha1.RestartPolicySpec{Mode: locov1alpha1.RestartNever}, 0},
 			{"stop-on-failure", locov1alpha1.RestartPolicySpec{Mode: locov1alpha1.RestartOnFailure, MaxRestarts: 3}, 3},
 		} {
-			app := isolationTestApplication(stopWorkspace, tt.name)
+			app := isolationTestPlacement(stopWorkspace, tt.name)
 			app.Spec.ServiceSpec.Routing = nil
 			app.Spec.ServiceSpec.RestartPolicy = tt.policy
 			app.Annotations = map[string]string{locov1alpha1.KeyPlacementRevision: "2"}
+			Expect(ensureTestNamespace(ctx, k8sClient, app)).To(Succeed())
 			Expect(k8sClient.Create(ctx, app)).To(Succeed())
 			reconcileStuckApp(r, app)
 			previous := createReplicaSet(app, tt.name+"-previous", "1", 1)
@@ -181,11 +189,12 @@ var _ = Describe("Application whose replica used up its restart budget", func() 
 		}
 	})
 
-	It("keeps the stop when a reconcile starts from a cached Application older than the stop", func() {
-		app := isolationTestApplication(stopWorkspace, "stop-stale")
+	It("keeps the stop when a reconcile starts from a cached Placement older than the stop", func() {
+		app := isolationTestPlacement(stopWorkspace, "stop-stale")
 		app.Spec.ServiceSpec.Routing = nil
 		app.Spec.ServiceSpec.Resources.Replicas = locov1alpha1.ReplicasSpec{Min: 2, Max: 2}
 		app.Annotations = map[string]string{locov1alpha1.KeyPlacementRevision: "2"}
+		Expect(ensureTestNamespace(ctx, k8sClient, app)).To(Succeed())
 		Expect(k8sClient.Create(ctx, app)).To(Succeed())
 		reconcileStuckApp(r, app)
 		createReplicaSet(app, "stop-stale-previous", "1", 2)
@@ -200,15 +209,15 @@ var _ = Describe("Application whose replica used up its restart budget", func() 
 
 		By("reconciling once the stopped revision's pod is gone, from a cache that predates the stop")
 		Expect(k8sClient.Delete(ctx, pod)).To(Succeed())
-		lagging := &ApplicationReconciler{
-			Gateway:                  testGateway,
-			WorkspaceNamespacePrefix: testWorkspaceNamespacePrefix,
-			Client:                   staleApplications{Client: k8sClient, app: stale},
-			APIReader:                k8sClient,
-			Scheme:                   k8sClient.Scheme(),
-			LocoNamespace:            testNamespace,
-			Telemetry:                testTelemetry(),
-			HealthyAfter:             testHealthyAfter,
+		lagging := &PlacementReconciler{
+			Gateway: testGateway,
+
+			Client:        stalePlacements{Client: k8sClient, app: stale},
+			APIReader:     k8sClient,
+			Scheme:        k8sClient.Scheme(),
+			LocoNamespace: testNamespace,
+			Telemetry:     testTelemetry(),
+			HealthyAfter:  testHealthyAfter,
 		}
 		_, err := lagging.Reconcile(ctx, reconcile.Request{NamespacedName: client.ObjectKeyFromObject(app)})
 		Expect(err).NotTo(HaveOccurred())
@@ -217,10 +226,11 @@ var _ = Describe("Application whose replica used up its restart budget", func() 
 	})
 
 	It("brings the previous revision back when a new one fails after its rollout finished", func() {
-		app := isolationTestApplication(stopWorkspace, "stop-late")
+		app := isolationTestPlacement(stopWorkspace, "stop-late")
 		app.Spec.ServiceSpec.Routing = nil
 		app.Spec.ServiceSpec.Resources.Replicas = locov1alpha1.ReplicasSpec{Min: 2, Max: 2}
 		app.Annotations = map[string]string{locov1alpha1.KeyPlacementRevision: "2"}
+		Expect(ensureTestNamespace(ctx, k8sClient, app)).To(Succeed())
 		Expect(k8sClient.Create(ctx, app)).To(Succeed())
 		reconcileStuckApp(r, app)
 		previous := createReplicaSet(app, "stop-late-previous", "1", 0)
@@ -240,10 +250,11 @@ var _ = Describe("Application whose replica used up its restart budget", func() 
 	})
 
 	It("brings back a proven ReplicaSet that a later revision with its template took over", func() {
-		app := isolationTestApplication(stopWorkspace, "stop-taken-over")
+		app := isolationTestPlacement(stopWorkspace, "stop-taken-over")
 		app.Spec.ServiceSpec.Routing = nil
 		app.Spec.ServiceSpec.Resources.Replicas = locov1alpha1.ReplicasSpec{Min: 2, Max: 2}
 		app.Annotations = map[string]string{locov1alpha1.KeyPlacementRevision: "2"}
+		Expect(ensureTestNamespace(ctx, k8sClient, app)).To(Succeed())
 		Expect(k8sClient.Create(ctx, app)).To(Succeed())
 		reconcileStuckApp(r, app)
 		proven, _ := templateReplicaSet(app, "proven")
@@ -271,10 +282,11 @@ var _ = Describe("Application whose replica used up its restart budget", func() 
 	})
 
 	It("never brings back an earlier revision that did not prove itself", func() {
-		app := isolationTestApplication(stopWorkspace, "stop-unproven")
+		app := isolationTestPlacement(stopWorkspace, "stop-unproven")
 		app.Spec.ServiceSpec.Routing = nil
 		app.Spec.ServiceSpec.Resources.Replicas = locov1alpha1.ReplicasSpec{Min: 2, Max: 2}
 		app.Annotations = map[string]string{locov1alpha1.KeyPlacementRevision: "2"}
+		Expect(ensureTestNamespace(ctx, k8sClient, app)).To(Succeed())
 		Expect(k8sClient.Create(ctx, app)).To(Succeed())
 		reconcileStuckApp(r, app)
 		previous := createReplicaSet(app, "stop-unproven-previous", "1", 0)
@@ -290,10 +302,11 @@ var _ = Describe("Application whose replica used up its restart budget", func() 
 	})
 
 	It("keeps a healthy first deployment running when a replica uses up its restarts", func() {
-		app := isolationTestApplication(stopWorkspace, "stop-first")
+		app := isolationTestPlacement(stopWorkspace, "stop-first")
 		app.Spec.ServiceSpec.Routing = nil
 		app.Spec.ServiceSpec.Resources.Replicas = locov1alpha1.ReplicasSpec{Min: 2, Max: 2}
 		app.Annotations = map[string]string{locov1alpha1.KeyPlacementRevision: "2"}
+		Expect(ensureTestNamespace(ctx, k8sClient, app)).To(Succeed())
 		Expect(k8sClient.Create(ctx, app)).To(Succeed())
 		reconcileStuckApp(r, app)
 		current := createReplicaSet(app, "stop-first-current", "2", 2)
@@ -311,10 +324,11 @@ var _ = Describe("Application whose replica used up its restart budget", func() 
 	})
 
 	It("keeps a deployed revision running when a replica uses up its restarts", func() {
-		app := isolationTestApplication(stopWorkspace, "stop-steady")
+		app := isolationTestPlacement(stopWorkspace, "stop-steady")
 		app.Spec.ServiceSpec.Routing = nil
 		app.Spec.ServiceSpec.Resources.Replicas = locov1alpha1.ReplicasSpec{Min: 2, Max: 2}
 		app.Annotations = map[string]string{locov1alpha1.KeyPlacementRevision: "2"}
+		Expect(ensureTestNamespace(ctx, k8sClient, app)).To(Succeed())
 		Expect(k8sClient.Create(ctx, app)).To(Succeed())
 		reconcileStuckApp(r, app)
 		current := createReplicaSet(app, "stop-steady-current", "2", 2)

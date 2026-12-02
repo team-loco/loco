@@ -77,7 +77,7 @@ func deployThenStick(t *testing.T, app string) *stuckDeploy {
 	platform.WriteLocoFile(t, dir, file)
 	w.MustLoco(t, dir, "deploy", "--yes", "--wait")
 	c := &stuckDeploy{
-		w: w, dir: dir, app: app, workload: locov1alpha1.WorkloadName(w.ResourceID(t, app)),
+		w: w, dir: dir, app: app, workload: locov1alpha1.PlacementName(w.ResourceID(t, app)),
 		previous: regionStatus(t, w, app).GetDeploymentId(),
 	}
 	c.serving = runningPods(appPods(t, w, c.selector()), "first")

@@ -84,8 +84,8 @@ func TestSyncReceivesPendingWorkWhileSendingItsInitialInventory(t *testing.T) {
 	cfg.BuildQueueSize = 4
 	// This test exercises transport startup. Zero reconcile workers prevent application writes.
 	a := &Agent{cfg: cfg, client: agentv1connect.NewAgentServiceClient(connect.NewClient(transport)),
-		watcher: watcher, crons: cronwatch.New(nil, testAgentNamespace), builds: buildwatch.Disabled{},
-		inspector: cluster.NewInspector(fake.NewClientset(), "loco-system", "loco-controller"),
+		watcher: watcher, crons: cronwatch.New(nil), builds: buildwatch.Disabled{},
+		inspector: cluster.NewInspector(fake.NewClientset(), testAgentNamespace, "loco-controller"),
 		domains:   testDomains(t), heartbeatInterval: time.Hour}
 	done := make(chan struct{})
 	var syncErr error
@@ -111,16 +111,17 @@ func TestSyncReceivesPendingWorkWhileSendingItsInitialInventory(t *testing.T) {
 	}
 }
 
-// bootstrapWatcher uses the real watcher with synthetic Application list/watch responses.
+// bootstrapWatcher uses the real watcher with synthetic Placement list/watch responses.
 func bootstrapWatcher(t *testing.T, ctx context.Context, count int) *appwatch.Watcher {
 	t.Helper()
 	version := locov1.GroupVersion.String()
-	apps := &locov1.ApplicationList{
-		APIVersion: version, Kind: "ApplicationList", ResourceVersion: "1",
+	apps := &locov1.PlacementList{
+		APIVersion: version, Kind: "PlacementList", ResourceVersion: "1",
 	}
 	for i := range count {
-		apps.Items = append(apps.Items, locov1.Application{
-			Status: locov1.ApplicationStatus{ObservedDeploymentID: fmt.Sprintf("00000000-0000-0000-0000-%012d", i)},
+		apps.Items = append(apps.Items, locov1.Placement{
+			Spec:   locov1.PlacementSpec{PlacementID: fmt.Sprintf("00000000-0000-0000-0000-%012d", i)},
+			Status: locov1.PlacementStatus{ObservedDeploymentID: fmt.Sprintf("00000000-0000-0000-0000-%012d", i)},
 			Name:   fmt.Sprintf("app-%d", i), Namespace: testAgentNamespace, Annotations: map[string]string{
 				locov1.KeyPlacementID: fmt.Sprintf(
 					"00000000-0000-0000-0000-%012d",
@@ -155,12 +156,12 @@ func bootstrapWatcher(t *testing.T, ctx context.Context, count int) *appwatch.Wa
 			response = &metav1.APIResourceList{
 				GroupVersion: version,
 				APIResources: []metav1.APIResource{
-					{Name: "applications", Kind: "Application", Namespaced: true, Verbs: []string{"list", "watch"}},
+					{Name: "placements", Kind: "Placement", Namespaced: true, Verbs: []string{"list", "watch"}},
 				},
 			}
 		case "/api/v1/namespaces/" + testAgentNamespace + "/secrets":
 			response = &corev1.SecretList{APIVersion: "v1", Kind: "SecretList"}
-		case "/apis/" + version + "/namespaces/" + testAgentNamespace + "/applications":
+		case "/apis/" + version + "/placements":
 			switch {
 			case r.URL.Query().Get("sendInitialEvents") == "true":
 				w.WriteHeader(http.StatusBadRequest)

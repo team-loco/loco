@@ -2,7 +2,6 @@ package controller
 
 import (
 	"context"
-	"fmt"
 	"time"
 
 	"go.opentelemetry.io/otel"
@@ -25,10 +24,17 @@ import (
 var _ = Describe("Time-driven rollout transitions", func() {
 	It("proves a serving revision without waiting for another Pod event", func() {
 		app := deadlineApp("quiet-proof", 1)
+		Expect(ensureTestNamespace(ctx, k8sClient, app)).To(Succeed())
 		Expect(k8sClient.Create(ctx, app)).To(Succeed())
-		seed := &ApplicationReconciler{Client: k8sClient, APIReader: k8sClient, Scheme: k8sClient.Scheme(),
-			LocoNamespace: testNamespace, Gateway: testGateway, WorkspaceNamespacePrefix: testWorkspaceNamespacePrefix,
-			Telemetry: testTelemetry(), HealthyAfter: 8 * time.Second}
+		seed := &PlacementReconciler{
+			Client:        k8sClient,
+			APIReader:     k8sClient,
+			Scheme:        k8sClient.Scheme(),
+			LocoNamespace: testNamespace,
+			Gateway:       testGateway,
+			Telemetry:     testTelemetry(),
+			HealthyAfter:  8 * time.Second,
+		}
 		reconcileStuckApp(seed, app)
 		pod := serveReplica(app, "quiet-proof-pod")
 		setDeploymentCounts(app, 1, 1)
@@ -51,10 +57,6 @@ var _ = Describe("Time-driven rollout transitions", func() {
 		}, 12*time.Second, routeManagerPoll).Should(Succeed())
 		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(pod), pod)).To(Succeed())
 		Expect(pod.ResourceVersion).To(Equal(originalPodVersion), "Pod updates must not mask a missing timer")
-		fmt.Fprintln(
-			GinkgoWriter,
-			"synthetic unchanged serving Pod: revision became proven and healthy at its qualification deadline",
-		)
 		result, err := seed.Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKeyFromObject(app)})
 		Expect(err).NotTo(HaveOccurred())
 		Expect(result.RequeueAfter).To(BeZero(), "completed transition must leave no periodic rollout polling")
@@ -63,10 +65,17 @@ var _ = Describe("Time-driven rollout transitions", func() {
 
 	It("stops an unschedulable revision at its recorded deadline without another Pod event", func() {
 		app := deadlineApp("quiet-timeout", 1)
+		Expect(ensureTestNamespace(ctx, k8sClient, app)).To(Succeed())
 		Expect(k8sClient.Create(ctx, app)).To(Succeed())
-		seed := &ApplicationReconciler{Client: k8sClient, APIReader: k8sClient, Scheme: k8sClient.Scheme(),
-			LocoNamespace: testNamespace, Gateway: testGateway, WorkspaceNamespacePrefix: testWorkspaceNamespacePrefix,
-			Telemetry: testTelemetry(), HealthyAfter: testHealthyAfter}
+		seed := &PlacementReconciler{
+			Client:        k8sClient,
+			APIReader:     k8sClient,
+			Scheme:        k8sClient.Scheme(),
+			LocoNamespace: testNamespace,
+			Gateway:       testGateway,
+			Telemetry:     testTelemetry(),
+			HealthyAfter:  testHealthyAfter,
+		}
 		reconcileStuckApp(seed, app)
 		pod := createReplica(app, "quiet-timeout-pod")
 		setUnschedulable(pod)
@@ -94,12 +103,6 @@ var _ = Describe("Time-driven rollout transitions", func() {
 		Expect(*deployment.Spec.Replicas).To(BeZero())
 		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(pod), pod)).To(Succeed())
 		Expect(pod.ResourceVersion).To(Equal(originalPodVersion))
-		fmt.Fprintf(
-			GinkgoWriter,
-			"synthetic unchanged unschedulable Pod: reason=%s deployment paused with zero replicas; deadline lateness=%s\n",
-			app.Status.Rollout.Stopped.Reason,
-			time.Since(deadline),
-		)
 		result, err := seed.Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKeyFromObject(app)})
 		Expect(err).NotTo(HaveOccurred())
 		Expect(result.RequeueAfter).To(BeZero(), "completed transition must leave no periodic rollout polling")
@@ -107,7 +110,7 @@ var _ = Describe("Time-driven rollout transitions", func() {
 	})
 })
 
-func startObservationManager(seed *ApplicationReconciler, app *loco.Application) (*tracetest.SpanRecorder, float64) {
+func startObservationManager(seed *PlacementReconciler, app *loco.Placement) (*tracetest.SpanRecorder, float64) {
 	recorder := tracetest.NewSpanRecorder()
 	previous := otel.GetTracerProvider()
 	provider := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(recorder))
@@ -116,7 +119,7 @@ func startObservationManager(seed *ApplicationReconciler, app *loco.Application)
 	GinkgoHelper()
 	cacheOptions := CacheOptions(testNamespace, "", false)
 	cacheOptions.DefaultNamespaces = map[string]cache.Config{testNamespace: {}, testEnvironmentNamespace(app): {}}
-	cacheOptions.ByObject[&loco.Application{}] = cache.ByObject{
+	cacheOptions.ByObject[&loco.Placement{}] = cache.ByObject{
 		Field: fields.OneTermEqualSelector("metadata.name", app.Name),
 	}
 	mgr, err := ctrl.NewManager(
@@ -132,15 +135,15 @@ func startObservationManager(seed *ApplicationReconciler, app *loco.Application)
 		},
 	)
 	Expect(err).NotTo(HaveOccurred())
-	r := ApplicationReconciler{
-		Client:                   mgr.GetClient(),
-		APIReader:                mgr.GetAPIReader(),
-		Scheme:                   mgr.GetScheme(),
-		LocoNamespace:            seed.LocoNamespace,
-		Gateway:                  seed.Gateway,
-		WorkspaceNamespacePrefix: seed.WorkspaceNamespacePrefix,
-		Telemetry:                seed.Telemetry,
-		HealthyAfter:             seed.HealthyAfter,
+	r := PlacementReconciler{
+		Client:        mgr.GetClient(),
+		APIReader:     mgr.GetAPIReader(),
+		Scheme:        mgr.GetScheme(),
+		LocoNamespace: seed.LocoNamespace,
+		Gateway:       seed.Gateway,
+
+		Telemetry:    seed.Telemetry,
+		HealthyAfter: seed.HealthyAfter,
 	}
 	Expect(r.SetupWithManager(mgr)).To(Succeed())
 	queuedBefore, _, err := environmentControllerWork()

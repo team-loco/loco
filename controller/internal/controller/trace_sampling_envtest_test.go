@@ -11,16 +11,16 @@ import (
 )
 
 var _ = Describe("Gateway trace sampling", func() {
-	It("samples the app route at the app's rate and removes the policy with the route and the app", func() {
-		reconciler := &ApplicationReconciler{
-			Gateway:                  testGateway,
-			WorkspaceNamespacePrefix: testWorkspaceNamespacePrefix,
-			Client:                   k8sClient,
-			APIReader:                k8sClient,
-			Scheme:                   scheme.Scheme,
-			LocoNamespace:            testLocoNamespace,
+	It("samples the app route at the app's rate and removes the policy when routing is disabled", func() {
+		reconciler := &PlacementReconciler{
+			Gateway: testGateway,
+
+			Client:        k8sClient,
+			APIReader:     k8sClient,
+			Scheme:        scheme.Scheme,
+			LocoNamespace: testLocoNamespace,
 		}
-		app := isolationTestApplication("ws-sampling", "sampling")
+		app := isolationTestPlacement("ws-sampling", "sampling")
 		app.Spec.ServiceSpec.Deployment.Observability.TraceSampling = 25
 		Expect(ensureTestNamespace(ctx, k8sClient, app)).To(Succeed())
 		key := client.ObjectKey{Namespace: testEnvironmentNamespace(app), Name: getRouteName(app)}
@@ -45,11 +45,6 @@ var _ = Describe("Gateway trace sampling", func() {
 
 		app.Spec.ServiceSpec.Routing = nil
 		Expect(reconciler.ensureHTTPRoute(ctx, app)).To(Succeed())
-		Expect(policyGone()).To(BeTrue())
-
-		app.Spec.ServiceSpec.Routing = testRouting()
-		Expect(reconciler.ensureHTTPRoute(ctx, app)).To(Succeed())
-		Expect(reconciler.deleteAppObjects(ctx, app)).To(Succeed())
 		Expect(policyGone()).To(BeTrue())
 	})
 })

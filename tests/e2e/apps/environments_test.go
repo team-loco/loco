@@ -57,16 +57,16 @@ func TestEnvironmentsShareAClusterWithIndependentWorkloads(t *testing.T) {
 		w.MustLoco(t, dir, "deploy", "--env", environment, "--yes", "--wait")
 	}
 	id := w.ResourceID(t, app)
-	productionApp, err := p.Application(t.Context(), id, w.EnvironmentID)
+	productionApp, err := p.Placement(t.Context(), id, w.EnvironmentID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	previewApp, err := p.Application(t.Context(), id, previewID)
+	previewApp, err := p.Placement(t.Context(), id, previewID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if productionApp.UID == previewApp.UID || productionApp.Name == previewApp.Name {
-		t.Fatal("environments share an Application identity")
+	if productionApp.UID == previewApp.UID || productionApp.Namespace == previewApp.Namespace {
+		t.Fatal("environments share a Placement identity")
 	}
 	var placementEnvironments int
 	if queryErr := p.DB.QueryRow(t.Context(), `SELECT count(DISTINCT environment_id) FROM placements
@@ -75,7 +75,7 @@ WHERE resource_id=$1 AND cluster_id=$2 AND NOT desired_deleted`, id, p.ClusterID
 		placementEnvironments != 2 {
 		t.Fatalf("same-cluster placements=%d: %v", placementEnvironments, queryErr)
 	}
-	workload := loco.WorkloadName(id)
+	workload := loco.PlacementName(id)
 	deployment := func(namespace string) appsv1.Deployment {
 		t.Helper()
 		var result appsv1.Deployment
@@ -159,10 +159,16 @@ WHERE resource_id=$1 AND cluster_id=$2 AND NOT desired_deleted`, id, p.ClusterID
 		2*time.Minute,
 		"preview Deployment/ReplicaSet/Pod garbage collection",
 		func(ctx context.Context) error {
-			if exists, lookupErr := p.Exists(ctx, "-n", p.Namespace, "application", previewApp.Name); lookupErr != nil {
+			if exists, lookupErr := p.Exists(
+				ctx,
+				"-n",
+				previewNamespace,
+				"placements",
+				previewApp.Name,
+			); lookupErr != nil {
 				return lookupErr
 			} else if exists {
-				return fmt.Errorf("preview Application %s remains", previewApp.Name)
+				return fmt.Errorf("preview Placement %s remains", previewApp.Name)
 			}
 			for _, kind := range []string{
 				"deployments", "replicasets", corev1.ResourcePods.String(), corev1.ResourceSecrets.String(),
@@ -192,7 +198,7 @@ WHERE resource_id=$1 AND cluster_id=$2 AND NOT desired_deleted`, id, p.ClusterID
 		!bytes.Equal(after.Data[secretKey], productionCopy.Data[secretKey]) {
 		t.Fatal("preview deletion changed the production copied Secret")
 	}
-	remaining, err := p.Application(t.Context(), id, w.EnvironmentID)
+	remaining, err := p.Placement(t.Context(), id, w.EnvironmentID)
 	if err != nil || remaining.UID != productionApp.UID {
 		t.Fatalf("production Application changed: %v %v", remaining, err)
 	}

@@ -5,36 +5,29 @@ import "strconv"
 const (
 	KeyPlacementID       = "loco.io/placement-id"
 	KeyPlacementRevision = "loco.io/placement-revision"
-
-	envSecretNamePrefix = "env-"
 )
 
 // PlacementPayload is the desired application the API stores on a placement and the agent applies.
 // +kubebuilder:object:generate=false
 type PlacementPayload struct {
-	AppSpec *ApplicationSpec `json:"app_spec"`
+	AppSpec *PlacementSpec `json:"app_spec"`
 }
 
-// EnvSecretName is the name of the Secret in the agent's namespace that holds a placement's secret values.
-func EnvSecretName(placementID string) string {
-	return envSecretNamePrefix + placementID
-}
-
-// EnvSecretRevision reads the placement revision label of a staging Secret.
+// EnvSecretRevision reads the placement revision label of an env Secret.
 func EnvSecretRevision(labels map[string]string) (int64, bool) {
 	return revisionOf(labels, KeyPlacementRevision)
 }
 
-func (a *Application) PlacementID() string {
-	return a.GetAnnotations()[KeyPlacementID]
+func (a *Placement) PlacementID() string {
+	return a.Spec.PlacementID
 }
 
-func (a *Application) PlacementRevision() (int64, bool) {
+func (a *Placement) PlacementRevision() (int64, bool) {
 	return revisionOf(a.GetAnnotations(), KeyPlacementRevision)
 }
 
-// Placement reads the placement annotations; ok is false unless both are present.
-func (a *Application) Placement() (id string, revision int64, ok bool) {
+// Placement reads the control-plane ID and revision; ok is false unless both are present.
+func (a *Placement) Placement() (id string, revision int64, ok bool) {
 	id = a.PlacementID()
 	if id == "" {
 		return "", 0, false
@@ -57,3 +50,11 @@ func revisionOf(values map[string]string, key string) (int64, bool) {
 	}
 	return revision, true
 }
+
+// PlacementEnvSecretName keeps each revision's values available to its workloads.
+func PlacementEnvSecretName(spec *PlacementSpec, revision int64) string {
+	return PlacementName(spec.ResourceID) + "-env-r" + strconv.FormatInt(revision, 10)
+}
+
+// StagedEnvSecretName addresses the agent's copy of a placement's current values.
+func StagedEnvSecretName(placementID string) string { return "env-" + placementID }

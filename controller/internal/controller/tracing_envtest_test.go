@@ -1,6 +1,10 @@
 package controller
 
 import (
+	"bytes"
+	"encoding/json"
+	"log/slog"
+
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 	"go.opentelemetry.io/otel"
@@ -16,11 +20,17 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 
 	"github.com/team-loco/loco/controller/internal/tracing"
+	"github.com/team-loco/loco/internal/otelsetup"
 	locov1alpha1 "github.com/team-loco/loco/k8sapi/v1alpha1"
 )
 
-var _ = Describe("Application reconcile tracing", func() {
+var _ = Describe("Placement reconcile tracing", func() {
 	It("records the reconcile, its steps and their API calls, failing only the step that failed", func() {
+		var output bytes.Buffer
+		previousLogger := slog.Default()
+		slog.SetDefault(slog.New(otelsetup.LogHandler(slog.NewJSONHandler(&output, nil), nil)))
+		DeferCleanup(func() { slog.SetDefault(previousLogger) })
+
 		recorder := tracetest.NewSpanRecorder()
 		previous := otel.GetTracerProvider()
 		otel.SetTracerProvider(sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(recorder)))
@@ -31,12 +41,14 @@ var _ = Describe("Application reconcile tracing", func() {
 		tracedClient, err := client.New(tracedConfig, client.Options{Scheme: k8sClient.Scheme()})
 		Expect(err).NotTo(HaveOccurred())
 
-		app := isolationTestApplication("ws-traced", "traced")
+		app := isolationTestPlacement("ws-traced", "traced")
+		app.Spec.PlacementID = "p-traced"
 		app.Annotations = map[string]string{
 			locov1alpha1.KeyPlacementID: "p-traced",
 			locov1alpha1.KeyTraceparent: "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
 		}
 		app.Spec.ServiceSpec.Deployment.EnvSecretRef = &locov1alpha1.EnvSecretRef{Name: "env-traced", Revision: 1}
+		Expect(ensureTestNamespace(ctx, k8sClient, app)).To(Succeed())
 		Expect(k8sClient.Create(ctx, app)).To(Succeed())
 		staged := &corev1.Secret{
 			Name: "env-traced", Namespace: testNamespace,
@@ -45,13 +57,13 @@ var _ = Describe("Application reconcile tracing", func() {
 				locov1alpha1.KeyPlacementRevision: "1",
 			},
 		}
-		r := &ApplicationReconciler{
-			Client:                   tracedClient,
-			APIReader:                tracedClient,
-			Scheme:                   k8sClient.Scheme(),
-			Telemetry:                testTelemetry(),
-			Gateway:                  testGateway,
-			WorkspaceNamespacePrefix: testWorkspaceNamespacePrefix,
+		r := &PlacementReconciler{
+			Client:        tracedClient,
+			APIReader:     tracedClient,
+			Scheme:        k8sClient.Scheme(),
+			Telemetry:     testTelemetry(),
+			Gateway:       testGateway,
+			LocoNamespace: testNamespace,
 		}
 		req := reconcile.Request{NamespacedName: client.ObjectKeyFromObject(app)}
 		DeferCleanup(func() {
@@ -95,6 +107,13 @@ var _ = Describe("Application reconcile tracing", func() {
 		Expect(children).To(HaveKey(finalizerSpan))
 		Expect(children).To(HaveKey(namespaceSpan))
 		Expect(children).To(HaveKey(statusSpan))
+		status := children[statusSpan]
+		Expect(status.Name()).To(Equal("placement.status"))
+		var diagnostic map[string]any
+		Expect(json.Unmarshal(bytes.TrimSpace(output.Bytes()), &diagnostic)).To(Succeed())
+		Expect(diagnostic["resource"]).To(Equal(app.Spec.ResourceID))
+		Expect(diagnostic["trace_id"]).To(Equal(status.SpanContext().TraceID().String()))
+		Expect(diagnostic["span_id"]).To(Equal(status.SpanContext().SpanID().String()))
 		Expect(children).NotTo(HaveKey(deploymentSpan))
 		Expect(children).To(HaveKey(envSecretSpan))
 		Expect(children[envSecretSpan].Status().Code).To(Equal(codes.Error))

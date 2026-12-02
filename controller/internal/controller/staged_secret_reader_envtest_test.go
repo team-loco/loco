@@ -21,7 +21,8 @@ var _ = Describe("Staged environment secret reads", func() {
 		app := workspaceApp("stage-reader", "stage-reader")
 		app.Spec.WorkspaceID = "staged-reader-cache"
 		app.Spec.EnvironmentID = "staged-reader-cache"
-		app.Namespace = testNamespace
+		app.Namespace = locov1alpha1.EnvironmentNamespace(testWorkspaceNamespacePrefix, app.Spec.EnvironmentID)
+		Expect(ensureTestNamespace(ctx, k8sClient, app)).To(Succeed())
 		stage := &corev1.Secret{
 			Name:      "env-staged-reader",
 			Namespace: testNamespace,
@@ -34,9 +35,9 @@ var _ = Describe("Staged environment secret reads", func() {
 		Expect(k8sClient.Create(ctx, stage)).To(Succeed())
 		DeferCleanup(func() { Expect(k8sClient.Delete(ctx, stage)).To(Succeed()) })
 		namespace := &corev1.Namespace{Name: testEnvironmentNamespace(app)}
-		Expect(k8sClient.Create(ctx, namespace)).To(Succeed())
+		Expect(client.IgnoreAlreadyExists(k8sClient.Create(ctx, namespace))).To(Succeed())
 		DeferCleanup(func() { Expect(k8sClient.Delete(ctx, namespace)).To(Succeed()) })
-		app.Annotations = map[string]string{locov1alpha1.KeyPlacementID: testStagedPlacementID}
+		app.Spec.PlacementID = testStagedPlacementID
 		app.Spec.ServiceSpec.Deployment.EnvSecretRef = &locov1alpha1.EnvSecretRef{Name: stage.Name, Revision: 1}
 		filtered, err := cache.New(cfg, CacheOptions(testNamespace, "registry-filtered-reader", false))
 		Expect(err).NotTo(HaveOccurred())
@@ -53,18 +54,21 @@ var _ = Describe("Staged environment secret reads", func() {
 			client.Options{Scheme: k8sClient.Scheme(), Cache: &client.CacheOptions{Reader: filtered}},
 		)
 		Expect(err).NotTo(HaveOccurred())
-		r := &ApplicationReconciler{
-			Client:                   cached,
-			APIReader:                k8sClient,
-			Gateway:                  testGateway,
-			WorkspaceNamespacePrefix: testWorkspaceNamespacePrefix,
+		r := &PlacementReconciler{
+			Client:        cached,
+			APIReader:     k8sClient,
+			Gateway:       testGateway,
+			LocoNamespace: testNamespace,
 		}
 		mount, err := r.ensureEnvSecret(ctx, app)
 		Expect(err).NotTo(HaveOccurred())
 		Expect(mount.Mounted).To(BeTrue())
 		first := mount.Checksum
 		target := &corev1.Secret{}
-		targetKey := client.ObjectKey{Namespace: namespace.Name, Name: getEnvSecretName(app)}
+		targetKey := client.ObjectKey{
+			Namespace: namespace.Name,
+			Name:      locov1alpha1.PlacementEnvSecretName(&app.Spec, 1),
+		}
 		Expect(k8sClient.Get(ctx, targetKey, target)).To(Succeed())
 		Expect(target.Data).To(Equal(stage.Data))
 		stage.Labels[locov1alpha1.KeyPlacementRevision] = "2"
@@ -74,6 +78,7 @@ var _ = Describe("Staged environment secret reads", func() {
 		mount, err = r.ensureEnvSecret(ctx, app)
 		Expect(err).NotTo(HaveOccurred())
 		Expect(mount.Checksum).NotTo(Equal(first))
+		targetKey.Name = locov1alpha1.PlacementEnvSecretName(&app.Spec, 2)
 		Expect(k8sClient.Get(ctx, targetKey, target)).To(Succeed())
 		Expect(target.Data).To(Equal(stage.Data))
 	})

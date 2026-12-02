@@ -16,7 +16,7 @@ User authentication accepts configured OIDC issuers through `AUTH_ISSUERS`, incl
 
 ## Networking and certificates
 
-Worker clusters require a CNI that enforces NetworkPolicy. The Application controller creates workloads, Services, HTTPRoutes and workspace network policies. Envoy Gateway implements Gateway API routing and TLS termination; cert-manager issues certificates using the installation's configured issuer. CRDs are installed separately from the Loco charts. The [self-hosting guide](content/operations/self-hosting.md) owns the supported Kubernetes range and upgrade rules.
+Worker clusters require a CNI that enforces NetworkPolicy. The Placement controller creates workloads, Services, HTTPRoutes and workspace network policies. Envoy Gateway implements Gateway API routing and TLS termination; cert-manager issues certificates using the installation's configured issuer. CRDs are installed separately from the Loco charts. The [self-hosting guide](content/operations/self-hosting.md) owns the supported Kubernetes range and upgrade rules.
 
 ## Telemetry and dashboard
 

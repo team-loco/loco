@@ -13,9 +13,9 @@ import (
 
 func TestConfiguredFrameworkLoggerWritesItsDiagnostic(t *testing.T) {
 	if os.Getenv("LOCO_TEST_FRAMEWORK_LOG") == "1" {
-		logger := ctrl.Log.WithName("application")
+		logger := ctrl.Log.WithName("placement")
 		configureLogging(os.Stdout, slog.LevelInfo)
-		logger.Info("manager ready", "controller", "application")
+		logger.Info("manager ready", "controller", "placement")
 		os.Exit(0)
 	}
 	executable, err := os.Executable()
@@ -35,7 +35,7 @@ func TestConfiguredFrameworkLoggerWritesItsDiagnostic(t *testing.T) {
 	if err := json.Unmarshal(output, &record); err != nil {
 		t.Fatal(err)
 	}
-	if record["msg"] != "manager ready" || record["controller"] != "application" {
+	if record["msg"] != "manager ready" || record["controller"] != "placement" {
 		t.Fatalf("framework diagnostic missing from stdout: %s", output)
 	}
 }

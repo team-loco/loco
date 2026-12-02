@@ -23,8 +23,8 @@ const (
 	disabledListener = "0"
 )
 
-var _ = Describe("Application manager cron jobs", func() {
-	It("schedules a cron Application with a reconciler built without a clock", func() {
+var _ = Describe("Placement manager cron jobs", func() {
+	It("schedules a cron Placement with a reconciler built without a clock", func() {
 		f := newCronFixture("manager-clock", "*/5 * * * *")
 		mgr, err := ctrl.NewManager(cfg, ctrl.Options{
 			Scheme:                 k8sClient.Scheme(),
@@ -34,14 +34,14 @@ var _ = Describe("Application manager cron jobs", func() {
 			HealthProbeBindAddress: disabledListener,
 		})
 		Expect(err).NotTo(HaveOccurred())
-		r := &ApplicationReconciler{
-			Client:                   mgr.GetClient(),
-			APIReader:                mgr.GetAPIReader(),
-			Scheme:                   mgr.GetScheme(),
-			LocoNamespace:            testNamespace,
-			Gateway:                  testGateway,
-			WorkspaceNamespacePrefix: testWorkspaceNamespacePrefix,
-			Telemetry:                testTelemetry(),
+		r := &PlacementReconciler{
+			Client:        mgr.GetClient(),
+			APIReader:     mgr.GetAPIReader(),
+			Scheme:        mgr.GetScheme(),
+			LocoNamespace: testNamespace,
+			Gateway:       testGateway,
+
+			Telemetry: testTelemetry(),
 		}
 		Expect(r.SetupWithManager(mgr)).To(Succeed())
 		managerCtx, stop := context.WithCancel(ctx)
@@ -62,7 +62,7 @@ var _ = Describe("Application manager cron jobs", func() {
 	})
 })
 
-var _ = Describe("Application manager HTTPRoutes", func() {
+var _ = Describe("Placement manager HTTPRoutes", func() {
 	It("recreates a deleted route and corrects route drift", func() {
 		mgr, err := ctrl.NewManager(cfg, ctrl.Options{
 			Scheme:                 k8sClient.Scheme(),
@@ -71,30 +71,31 @@ var _ = Describe("Application manager HTTPRoutes", func() {
 			HealthProbeBindAddress: disabledListener,
 		})
 		Expect(err).NotTo(HaveOccurred())
-		r := &ApplicationReconciler{
-			Client:                   mgr.GetClient(),
-			APIReader:                mgr.GetAPIReader(),
-			Scheme:                   mgr.GetScheme(),
-			LocoNamespace:            testNamespace,
-			Gateway:                  testGateway,
-			WorkspaceNamespacePrefix: testWorkspaceNamespacePrefix,
-			Telemetry:                testTelemetry(),
+		r := &PlacementReconciler{
+			Client:        mgr.GetClient(),
+			APIReader:     mgr.GetAPIReader(),
+			Scheme:        mgr.GetScheme(),
+			LocoNamespace: testNamespace,
+			Gateway:       testGateway,
+
+			Telemetry: testTelemetry(),
 		}
 		Expect(r.SetupWithManager(mgr)).To(Succeed())
 
-		app := isolationTestApplication("ws-route-watch", "route-watch")
+		app := isolationTestPlacement("ws-route-watch", "route-watch")
 		namespace := testEnvironmentNamespace(app)
 		app.Annotations = map[string]string{locov1alpha1.KeyPlacementRevision: "1"}
+		Expect(ensureTestNamespace(ctx, k8sClient, app)).To(Succeed())
 		Expect(k8sClient.Create(ctx, app)).To(Succeed())
 		Expect(ensureTestNamespace(ctx, k8sClient, app)).To(Succeed())
-		seed := &ApplicationReconciler{
-			Client:                   k8sClient,
-			APIReader:                k8sClient,
-			Scheme:                   r.Scheme,
-			LocoNamespace:            r.LocoNamespace,
-			Gateway:                  r.Gateway,
-			WorkspaceNamespacePrefix: r.WorkspaceNamespacePrefix,
-			Telemetry:                r.Telemetry,
+		seed := &PlacementReconciler{
+			Client:        k8sClient,
+			APIReader:     k8sClient,
+			Scheme:        r.Scheme,
+			LocoNamespace: r.LocoNamespace,
+			Gateway:       r.Gateway,
+
+			Telemetry: r.Telemetry,
 		}
 		// Seed the watched Services before the manager starts so their create events cannot repair a route.
 		Expect(seed.ensureService(ctx, app)).To(Succeed())
@@ -152,10 +153,10 @@ var _ = Describe("Application manager HTTPRoutes", func() {
 
 		// Even matching owner annotations do not put another controller's routes in our cache.
 		unrelated := &v1Gateway.HTTPRoute{
-			Name:        "unrelated",
-			Namespace:   namespace,
-			Annotations: ownerAnnotations(app),
-			Spec:        *route.Spec.DeepCopy(),
+			Name:            "unrelated",
+			Namespace:       namespace,
+			OwnerReferences: testOwnerReferences(app),
+			Spec:            *route.Spec.DeepCopy(),
 		}
 		Expect(k8sClient.Create(ctx, unrelated)).To(Succeed())
 		Eventually(func(g Gomega) {

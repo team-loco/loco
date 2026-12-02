@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"log/slog"
 
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+
 	egv1a1 "github.com/envoyproxy/gateway/api/v1alpha1"
 	"k8s.io/apimachinery/pkg/api/meta"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
@@ -20,8 +22,8 @@ import (
 const kindHTTPRoute = "HTTPRoute"
 
 // ensureTraceSampling applies the gateway policy that samples the app route's new traces at the app's rate.
-func (r *ApplicationReconciler) ensureTraceSampling(ctx context.Context, app *locov1alpha1.Application) error {
-	policy := traceSamplingPolicy(app, r.environmentNamespace(app))
+func (r *PlacementReconciler) ensureTraceSampling(ctx context.Context, app *locov1alpha1.Placement) error {
+	policy := traceSamplingPolicy(app, app.Namespace)
 	object, err := runtime.DefaultUnstructuredConverter.ToUnstructured(policy)
 	if err != nil {
 		return fmt.Errorf("convert BackendTrafficPolicy: %w", err)
@@ -39,7 +41,7 @@ func (r *ApplicationReconciler) ensureTraceSampling(ctx context.Context, app *lo
 	return nil
 }
 
-func traceSamplingPolicy(app *locov1alpha1.Application, namespace string) *egv1a1.BackendTrafficPolicy {
+func traceSamplingPolicy(app *locov1alpha1.Placement, namespace string) *egv1a1.BackendTrafficPolicy {
 	routeName := getRouteName(app)
 	target := v1Gateway.LocalPolicyTargetReferenceWithSectionName{
 		Group: v1Gateway.GroupName,
@@ -51,12 +53,14 @@ func traceSamplingPolicy(app *locov1alpha1.Application, namespace string) *egv1a
 		Denominator: ptr.To[int32](tracePercentBase),
 	}
 	return &egv1a1.BackendTrafficPolicy{
-		APIVersion:  egv1a1.GroupVersion.String(),
-		Kind:        egv1a1.KindBackendTrafficPolicy,
-		Name:        routeName,
-		Namespace:   namespace,
-		Labels:      managedLabels(app),
-		Annotations: ownerAnnotations(app),
+		APIVersion: egv1a1.GroupVersion.String(),
+		Kind:       egv1a1.KindBackendTrafficPolicy,
+		Name:       routeName,
+		Namespace:  namespace,
+		Labels:     managedLabels(app),
+		OwnerReferences: []metav1.OwnerReference{
+			*metav1.NewControllerRef(app, locov1alpha1.GroupVersion.WithKind("Placement")),
+		},
 		Spec: egv1a1.BackendTrafficPolicySpec{
 			TargetRefs: []v1Gateway.LocalPolicyTargetReferenceWithSectionName{target},
 			Telemetry:  &egv1a1.BackendTelemetry{Tracing: &egv1a1.Tracing{SamplingFraction: sampling}},

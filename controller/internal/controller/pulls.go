@@ -46,7 +46,7 @@ type podEvent struct {
 	readinessFailedAt metav1.Time
 }
 
-func (r *ApplicationReconciler) applicationForPodEvent(ctx context.Context, obj client.Object) []reconcile.Request {
+func (r *PlacementReconciler) placementForPodEvent(ctx context.Context, obj client.Object) []reconcile.Request {
 	e, ok := obj.(*eventsv1.Event)
 	if !ok {
 		return nil
@@ -88,7 +88,7 @@ func (r *ApplicationReconciler) applicationForPodEvent(ctx context.Context, obj 
 	if pod.UID != e.Regarding.UID {
 		return nil
 	}
-	requests := applicationForObject(ctx, pod)
+	requests := placementForObject(ctx, pod)
 	if len(requests) == 0 {
 		return nil
 	}
@@ -145,16 +145,16 @@ func eventTime(e *eventsv1.Event) metav1.Time {
 	return metav1.NewTime(at)
 }
 
-func (r *ApplicationReconciler) listRolloutPods(
+func (r *PlacementReconciler) listRolloutPods(
 	ctx context.Context,
-	app *loco.Application,
+	app *loco.Placement,
 ) ([]corev1.Pod, map[types.UID]podEvent, error) {
 	// Serialize the list with event updates so pruning cannot discard a newer observation.
 	r.podEventsMu.Lock()
 	defer r.podEventsMu.Unlock()
 	var listed corev1.PodList
-	if err := r.List(ctx, &listed, client.InNamespace(r.environmentNamespace(app)),
-		client.MatchingLabels{labelApp: loco.WorkloadName(app.Spec.ResourceID)}); err != nil {
+	if err := r.List(ctx, &listed, client.InNamespace(app.Namespace),
+		client.MatchingLabels{labelApp: loco.PlacementName(app.Spec.ResourceID)}); err != nil {
 		return nil, nil, fmt.Errorf("list rollout replicas: %w", err)
 	}
 	application := client.ObjectKeyFromObject(app)

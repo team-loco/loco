@@ -21,7 +21,9 @@ import (
 	locov1alpha1 "github.com/team-loco/loco/k8sapi/v1alpha1"
 )
 
-var _ = Describe("Application reconcile", func() {
+const convergePlacementID = "p-converge"
+
+var _ = Describe("Placement reconcile", func() {
 	It("defaults SDK injection on and sampling to every trace, and preserves an explicit opt-out", func() {
 		for _, tc := range []struct {
 			name     string
@@ -32,12 +34,12 @@ var _ = Describe("Application reconcile", func() {
 			{name: "injection-empty", settings: map[string]any{}, want: true},
 			{name: "injection-disabled", settings: map[string]any{"injectOtel": false}},
 		} {
-			app := testApplication()
+			app := testPlacement()
 			app.Name, app.Namespace = tc.name, testNamespace
 			obj, err := runtime.DefaultUnstructuredConverter.ToUnstructured(app)
 			Expect(err).NotTo(HaveOccurred())
 			raw := &unstructured.Unstructured{Object: obj}
-			raw.SetGroupVersionKind(locov1alpha1.GroupVersion.WithKind("Application"))
+			raw.SetGroupVersionKind(locov1alpha1.GroupVersion.WithKind("Placement"))
 			unstructured.RemoveNestedField(raw.Object, "spec", "serviceSpec", "deployment", "observability")
 			if tc.settings != nil {
 				Expect(unstructured.SetNestedMap(raw.Object, tc.settings,
@@ -51,7 +53,7 @@ var _ = Describe("Application reconcile", func() {
 		}
 	})
 
-	It("converges without rewriting unchanged objects and cleans up on delete", func() {
+	It("converges without rewriting unchanged objects and releases its finalizer on delete", func() {
 		pullSecretName := testPullSecretName
 		pullSecret := &corev1.Secret{
 			Name: pullSecretName, Namespace: testNamespace,
@@ -61,10 +63,11 @@ var _ = Describe("Application reconcile", func() {
 		Expect(k8sClient.Create(ctx, pullSecret)).To(Succeed())
 
 		const convergeName = "converge"
-		app := &locov1alpha1.Application{
-			Name: convergeName, Namespace: testNamespace,
-			Annotations: map[string]string{locov1alpha1.KeyPlacementID: "p-converge"},
-			Spec: locov1alpha1.ApplicationSpec{
+		app := &locov1alpha1.Placement{
+			Name: "resource-" + convergeName, Namespace: testWorkspaceNamespacePrefix + "env-ws",
+			Annotations: map[string]string{locov1alpha1.KeyPlacementID: convergePlacementID},
+			Spec: locov1alpha1.PlacementSpec{
+				PlacementID:   convergePlacementID,
 				Disk:          testDisk,
 				Type:          testAppType,
 				Region:        testRegion,
@@ -87,19 +90,20 @@ var _ = Describe("Application reconcile", func() {
 				},
 			},
 		}
+		Expect(ensureTestNamespace(ctx, k8sClient, app)).To(Succeed())
 		Expect(k8sClient.Create(ctx, app)).To(Succeed())
 		podNamespace := &corev1.Namespace{Name: testEnvironmentNamespace(app)}
-		Expect(k8sClient.Create(ctx, podNamespace)).To(Succeed())
+		Expect(client.IgnoreAlreadyExists(k8sClient.Create(ctx, podNamespace))).To(Succeed())
 
-		r := &ApplicationReconciler{
-			Gateway:                  testGateway,
-			WorkspaceNamespacePrefix: testWorkspaceNamespacePrefix,
-			Client:                   k8sClient,
-			APIReader:                k8sClient,
-			Scheme:                   k8sClient.Scheme(),
-			LocoNamespace:            testNamespace,
-			Telemetry:                testTelemetry(),
-			PullSecretName:           pullSecretName,
+		r := &PlacementReconciler{
+			Gateway: testGateway,
+
+			Client:         k8sClient,
+			APIReader:      k8sClient,
+			Scheme:         k8sClient.Scheme(),
+			LocoNamespace:  testNamespace,
+			Telemetry:      testTelemetry(),
+			PullSecretName: pullSecretName,
 		}
 		appKey := client.ObjectKeyFromObject(app)
 		req := reconcile.Request{NamespacedName: appKey}
@@ -107,7 +111,7 @@ var _ = Describe("Application reconcile", func() {
 			Namespace: testEnvironmentNamespace(app),
 			Name:      testAppName(app),
 		}
-		envSecretName := getEnvSecretName(app)
+		envSecretName := locov1alpha1.PlacementEnvSecretName(&app.Spec, 2)
 		envKey := client.ObjectKey{Namespace: depKey.Namespace, Name: envSecretName}
 		imageKey := client.ObjectKey{Namespace: depKey.Namespace, Name: workspacePullSecretName}
 
@@ -123,7 +127,7 @@ var _ = Describe("Application reconcile", func() {
 		staged := &corev1.Secret{
 			Name: "env-converge", Namespace: testNamespace,
 			Labels: map[string]string{
-				locov1alpha1.KeyPlacementID:       "p-converge",
+				locov1alpha1.KeyPlacementID:       convergePlacementID,
 				locov1alpha1.KeyPlacementRevision: "1",
 			},
 			Data: map[string][]byte{"DATABASE_URL": []byte("postgres://old")},
@@ -173,7 +177,7 @@ var _ = Describe("Application reconcile", func() {
 		Expect(imageSecret.Data).To(Equal(pullSecret.Data))
 		Expect(imageSecret.Labels).To(HaveKeyWithValue(locolabels.LabelManagedBy, locolabels.ControllerManagedBy))
 		Expect(imageSecret.Labels).To(HaveKeyWithValue(locolabels.LabelWorkspaceID, app.Spec.WorkspaceID))
-		Expect(imageSecret.Annotations).NotTo(HaveKey(locolabels.AnnotationApplicationName))
+		Expect(imageSecret.OwnerReferences).To(BeEmpty())
 		sa := &corev1.ServiceAccount{}
 		Expect(k8sClient.Get(ctx, depKey, sa)).To(Succeed())
 		Expect(sa.ImagePullSecrets).To(ConsistOf(corev1.LocalObjectReference{Name: workspacePullSecretName}))
@@ -194,20 +198,27 @@ var _ = Describe("Application reconcile", func() {
 		Expect(k8sClient.Get(ctx, appKey, app)).To(Succeed())
 		Expect(app.ResourceVersion).To(Equal(appVersion))
 
+		previous := staged
+		staged = staged.DeepCopy()
+		staged.Name = "env-converge-next"
+		staged.ResourceVersion, staged.UID = "", ""
 		staged.Labels[locov1alpha1.KeyPlacementRevision] = "3"
 		staged.Data["DATABASE_URL"] = []byte("postgres://next")
-		Expect(k8sClient.Update(ctx, staged)).To(Succeed())
+		Expect(k8sClient.Create(ctx, staged)).To(Succeed())
+		// The old reference cannot satisfy the newly requested revision.
+		Expect(k8sClient.Get(ctx, appKey, app)).To(Succeed())
+		app.Spec.ServiceSpec.Deployment.EnvSecretRef.Revision = 3
+		Expect(k8sClient.Update(ctx, app)).To(Succeed())
 		result, err = r.Reconcile(ctx, req)
 		Expect(err).NotTo(HaveOccurred())
 		Expect(result.RequeueAfter).To(Equal(envSecretRequeue))
-		Expect(k8sClient.Get(ctx, envKey, envSecret)).To(Succeed())
-		Expect(envSecret.Data).To(HaveKeyWithValue("DATABASE_URL", []byte("postgres://new")),
-			"the env Secret was copied ahead of the Application's reference")
+		envKey.Name = locov1alpha1.PlacementEnvSecretName(&app.Spec, 3)
+		Expect(apierrors.IsNotFound(k8sClient.Get(ctx, envKey, envSecret))).To(BeTrue())
 		Expect(k8sClient.Get(ctx, depKey, dep)).To(Succeed())
 		Expect(dep.Spec.Template.Annotations).To(HaveKeyWithValue(locolabels.AnnotationEnvSecretChecksum, checksum))
 
 		Expect(k8sClient.Get(ctx, appKey, app)).To(Succeed())
-		app.Spec.ServiceSpec.Deployment.EnvSecretRef.Revision = 3
+		app.Spec.ServiceSpec.Deployment.EnvSecretRef.Name = staged.Name
 		Expect(k8sClient.Update(ctx, app)).To(Succeed())
 		_, err = r.Reconcile(ctx, req)
 		Expect(err).NotTo(HaveOccurred())
@@ -217,11 +228,7 @@ var _ = Describe("Application reconcile", func() {
 		next := dep.Spec.Template.Annotations[locolabels.AnnotationEnvSecretChecksum]
 		Expect(next).NotTo(Or(BeEmpty(), Equal(checksum)), "new secret values left the pod template alone")
 
-		staged.Labels[locov1alpha1.KeyPlacementRevision] = "4"
 		Expect(k8sClient.Update(ctx, staged)).To(Succeed())
-		Expect(k8sClient.Get(ctx, appKey, app)).To(Succeed())
-		app.Spec.ServiceSpec.Deployment.EnvSecretRef.Revision = 4
-		Expect(k8sClient.Update(ctx, app)).To(Succeed())
 		generation := dep.Generation
 		_, err = r.Reconcile(ctx, req)
 		Expect(err).NotTo(HaveOccurred())
@@ -250,12 +257,14 @@ var _ = Describe("Application reconcile", func() {
 		_, err = r.Reconcile(ctx, req)
 		Expect(err).NotTo(HaveOccurred())
 		err = k8sClient.Get(ctx, envKey, envSecret)
-		Expect(apierrors.IsNotFound(err)).To(BeTrue(), "the env Secret outlived its reference")
+		Expect(err).NotTo(HaveOccurred())
+		Expect(metav1.IsControlledBy(envSecret, app)).To(BeTrue())
 		Expect(k8sClient.Get(ctx, depKey, dep)).To(Succeed())
 		Expect(dep.Spec.Template.Spec.Containers[0].EnvFrom).To(BeEmpty())
 		Expect(dep.Spec.Template.Annotations).NotTo(HaveKey(locolabels.AnnotationEnvSecretChecksum))
 
 		Expect(k8sClient.Delete(ctx, staged)).To(Succeed())
+		Expect(k8sClient.Delete(ctx, previous)).To(Succeed())
 		Expect(k8sClient.Delete(ctx, app)).To(Succeed())
 		_, err = r.Reconcile(ctx, req)
 		Expect(err).NotTo(HaveOccurred())
@@ -272,22 +281,24 @@ var _ = Describe("Application reconcile", func() {
 		}
 		Expect(k8sClient.Create(ctx, pullSecret)).To(Succeed())
 
-		first := isolationTestApplication("ws-shared-pull", "shared-pull-first")
-		second := isolationTestApplication("ws-shared-pull", "shared-pull-second")
+		first := isolationTestPlacement("ws-shared-pull", "shared-pull-first")
+		second := isolationTestPlacement("ws-shared-pull", "shared-pull-second")
 		first.Spec.ServiceSpec.Routing = nil
 		second.Spec.ServiceSpec.Routing = nil
+		Expect(ensureTestNamespace(ctx, k8sClient, first)).To(Succeed())
 		Expect(k8sClient.Create(ctx, first)).To(Succeed())
+		Expect(ensureTestNamespace(ctx, k8sClient, second)).To(Succeed())
 		Expect(k8sClient.Create(ctx, second)).To(Succeed())
 
-		r := &ApplicationReconciler{
-			Gateway:                  testGateway,
-			WorkspaceNamespacePrefix: testWorkspaceNamespacePrefix,
-			Client:                   k8sClient,
-			APIReader:                k8sClient,
-			Scheme:                   k8sClient.Scheme(),
-			LocoNamespace:            testNamespace,
-			Telemetry:                testTelemetry(),
-			PullSecretName:           pullSecret.Name,
+		r := &PlacementReconciler{
+			Gateway: testGateway,
+
+			Client:         k8sClient,
+			APIReader:      k8sClient,
+			Scheme:         k8sClient.Scheme(),
+			LocoNamespace:  testNamespace,
+			Telemetry:      testTelemetry(),
+			PullSecretName: pullSecret.Name,
 		}
 		firstKey := client.ObjectKeyFromObject(first)
 		secondKey := client.ObjectKeyFromObject(second)
@@ -325,7 +336,7 @@ var _ = Describe("Application reconcile", func() {
 		rotated := []byte(`{"auths":{"registry.example.com":{}}}`)
 		pullSecret.Data = map[string][]byte{corev1.DockerConfigJsonKey: rotated}
 		Expect(k8sClient.Update(ctx, pullSecret)).To(Succeed())
-		requests := r.applicationPerEnvironment(ctx, pullSecret)
+		requests := r.placementPerEnvironment(ctx, pullSecret)
 		var workspaceRequests []reconcile.Request
 		for _, req := range requests {
 			if req == firstReq || req == secondReq {
@@ -363,25 +374,26 @@ var _ = Describe("Application reconcile", func() {
 	})
 
 	It("copies the agent's workspace pull secret in registry token mode", func() {
-		app := isolationTestApplication("ws-token-pull", "token-pull")
+		app := isolationTestPlacement("ws-token-pull", "token-pull")
 		app.Spec.ServiceSpec.Routing = nil
-		sibling := isolationTestApplication("ws-token-pull", "token-pull-sibling")
+		sibling := isolationTestPlacement("ws-token-pull", "token-pull-sibling")
 		sibling.Spec.ServiceSpec.Routing = nil
-		elsewhere := isolationTestApplication("ws-token-elsewhere", "token-pull-elsewhere")
+		elsewhere := isolationTestPlacement("ws-token-elsewhere", "token-pull-elsewhere")
 		elsewhere.Spec.ServiceSpec.Routing = nil
-		for _, created := range []*locov1alpha1.Application{app, sibling, elsewhere} {
+		for _, created := range []*locov1alpha1.Placement{app, sibling, elsewhere} {
+			Expect(ensureTestNamespace(ctx, k8sClient, created)).To(Succeed())
 			Expect(k8sClient.Create(ctx, created)).To(Succeed())
 		}
 
-		r := &ApplicationReconciler{
-			Gateway:                  testGateway,
-			WorkspaceNamespacePrefix: testWorkspaceNamespacePrefix,
-			Client:                   k8sClient,
-			APIReader:                k8sClient,
-			Scheme:                   k8sClient.Scheme(),
-			LocoNamespace:            testNamespace,
-			Telemetry:                testTelemetry(),
-			RegistryTokenMode:        true,
+		r := &PlacementReconciler{
+			Gateway: testGateway,
+
+			Client:            k8sClient,
+			APIReader:         k8sClient,
+			Scheme:            k8sClient.Scheme(),
+			LocoNamespace:     testNamespace,
+			Telemetry:         testTelemetry(),
+			RegistryTokenMode: true,
 		}
 		appKey := client.ObjectKeyFromObject(app)
 		req := reconcile.Request{NamespacedName: appKey}
@@ -408,7 +420,7 @@ var _ = Describe("Application reconcile", func() {
 		Expect(k8sClient.Create(ctx, source)).To(Succeed())
 		Expect(r.isPullSecret(source)).To(BeTrue())
 		siblingReq := reconcile.Request{NamespacedName: client.ObjectKeyFromObject(sibling)}
-		Expect(r.applicationsForPullSecret(ctx, source)).To(ConsistOf(req, siblingReq))
+		Expect(r.placementsForPullSecret(ctx, source)).To(ConsistOf(req, siblingReq))
 
 		_, err = r.Reconcile(ctx, req)
 		Expect(err).NotTo(HaveOccurred())
@@ -436,7 +448,7 @@ var _ = Describe("Application reconcile", func() {
 		Expect(k8sClient.Get(ctx, copyKey, copied)).To(Succeed())
 		Expect(copied.Data).To(HaveKeyWithValue(corev1.DockerConfigJsonKey, renewed))
 
-		for _, created := range []*locov1alpha1.Application{app, sibling, elsewhere} {
+		for _, created := range []*locov1alpha1.Placement{app, sibling, elsewhere} {
 			Expect(k8sClient.Delete(ctx, created)).To(Succeed())
 			createdReq := reconcile.Request{NamespacedName: client.ObjectKeyFromObject(created)}
 			_, err = r.Reconcile(ctx, createdReq)
@@ -445,8 +457,9 @@ var _ = Describe("Application reconcile", func() {
 	})
 
 	It("adds the app name label to a deployment created without it and keeps its selector", func() {
-		app := isolationTestApplication("ws-name-label", "name-label")
+		app := isolationTestPlacement("ws-name-label", "name-label")
 		app.Spec.ServiceSpec.Routing = nil
+		Expect(ensureTestNamespace(ctx, k8sClient, app)).To(Succeed())
 		Expect(k8sClient.Create(ctx, app)).To(Succeed())
 		Expect(ensureTestNamespace(ctx, k8sClient, app)).To(Succeed())
 
@@ -461,15 +474,15 @@ var _ = Describe("Application reconcile", func() {
 		delete(previous.Spec.Template.Labels, labelAppKubernetesName)
 		Expect(k8sClient.Apply(ctx, previous, managed.ApplyOptions()...)).To(Succeed())
 
-		r := &ApplicationReconciler{
-			Client:                   k8sClient,
-			APIReader:                k8sClient,
-			Scheme:                   k8sClient.Scheme(),
-			Telemetry:                testTelemetry(),
-			Gateway:                  testGateway,
-			WorkspaceNamespacePrefix: testWorkspaceNamespacePrefix,
-			MinReadySeconds:          testMinReadySeconds,
-			DrainSeconds:             testDrainSeconds,
+		r := &PlacementReconciler{
+			Client:    k8sClient,
+			APIReader: k8sClient,
+			Scheme:    k8sClient.Scheme(),
+			Telemetry: testTelemetry(),
+			Gateway:   testGateway,
+
+			MinReadySeconds: testMinReadySeconds,
+			DrainSeconds:    testDrainSeconds,
 		}
 		appKey := client.ObjectKeyFromObject(app)
 		req := reconcile.Request{NamespacedName: appKey}
@@ -495,19 +508,20 @@ var _ = Describe("Application reconcile", func() {
 	})
 
 	It("lets a system variable win over a plain env entry of the same name", func() {
-		app := isolationTestApplication("ws-system-env", "system-env")
+		app := isolationTestPlacement("ws-system-env", "system-env")
 		app.Spec.ServiceSpec.Routing = nil
 		app.Spec.ServiceSpec.Deployment.Env = map[string]string{envRegion: "user-value", "A": "1"}
+		Expect(ensureTestNamespace(ctx, k8sClient, app)).To(Succeed())
 		Expect(k8sClient.Create(ctx, app)).To(Succeed())
 
-		r := &ApplicationReconciler{
-			Gateway:                  testGateway,
-			WorkspaceNamespacePrefix: testWorkspaceNamespacePrefix,
-			Client:                   k8sClient,
-			APIReader:                k8sClient,
-			Scheme:                   k8sClient.Scheme(),
-			LocoNamespace:            testNamespace,
-			Telemetry:                testTelemetry(),
+		r := &PlacementReconciler{
+			Gateway: testGateway,
+
+			Client:        k8sClient,
+			APIReader:     k8sClient,
+			Scheme:        k8sClient.Scheme(),
+			LocoNamespace: testNamespace,
+			Telemetry:     testTelemetry(),
 		}
 		appKey := client.ObjectKeyFromObject(app)
 		req := reconcile.Request{NamespacedName: appKey}
@@ -535,22 +549,23 @@ var _ = Describe("Application reconcile", func() {
 	})
 
 	It("marks an invalid spec failed and still lets it be deleted", func() {
-		app := &locov1alpha1.Application{
+		app := &locov1alpha1.Placement{
 			Name:       "invalid",
 			Namespace:  testNamespace,
 			Finalizers: []string{locov1alpha1.FinalizerAppResourcesCleanup},
-			Spec: locov1alpha1.ApplicationSpec{Type: testAppType, Region: testRegion, ResourceID: "invalid",
+			Spec: locov1alpha1.PlacementSpec{
+				PlacementID: convergePlacementID, Type: testAppType, Region: testRegion, ResourceID: "invalid",
 				Disk: testDisk, WorkspaceID: "ws", EnvironmentID: "env-invalid"},
 		}
+		Expect(ensureTestNamespace(ctx, k8sClient, app)).To(Succeed())
 		Expect(k8sClient.Create(ctx, app)).To(Succeed())
 
-		r := &ApplicationReconciler{
-			Client:                   k8sClient,
-			APIReader:                k8sClient,
-			Scheme:                   k8sClient.Scheme(),
-			Telemetry:                testTelemetry(),
-			Gateway:                  testGateway,
-			WorkspaceNamespacePrefix: testWorkspaceNamespacePrefix,
+		r := &PlacementReconciler{
+			Client:    k8sClient,
+			APIReader: k8sClient,
+			Scheme:    k8sClient.Scheme(),
+			Telemetry: testTelemetry(),
+			Gateway:   testGateway,
 		}
 		appKey := client.ObjectKeyFromObject(app)
 		req := reconcile.Request{NamespacedName: appKey}
@@ -567,33 +582,37 @@ var _ = Describe("Application reconcile", func() {
 		err = k8sClient.Get(ctx, appKey, app)
 		Expect(apierrors.IsNotFound(err)).To(BeTrue())
 	})
-	It("retains the workspace namespace after the last Application is deleted", func() {
+	It("retains the workspace namespace after the last Placement is deleted", func() {
 		cases := map[string]map[string]string{
 			"ws-ns-unmanaged": nil,
 			"ws-ns-managed":   managed.Labels(),
 		}
 		for workspaceID, labels := range cases {
-			app := &locov1alpha1.Application{
+			app := &locov1alpha1.Placement{
 				Name:       "ns-guard-" + workspaceID,
-				Namespace:  testNamespace,
+				Namespace:  testWorkspaceNamespacePrefix + workspaceID,
 				Finalizers: []string{locov1alpha1.FinalizerAppResourcesCleanup},
-				Spec: locov1alpha1.ApplicationSpec{
-					Disk: testDisk,
-					Type: testAppType, Region: testRegion, ResourceID: workspaceID, WorkspaceID: workspaceID,
+				Spec: locov1alpha1.PlacementSpec{
+					PlacementID: convergePlacementID,
+					Disk:        testDisk,
+					Type:        testAppType, Region: testRegion, ResourceID: workspaceID, WorkspaceID: workspaceID,
 					EnvironmentID: workspaceID,
 				},
 			}
+			Expect(ensureTestNamespace(ctx, k8sClient, app)).To(Succeed())
 			Expect(k8sClient.Create(ctx, app)).To(Succeed())
 			nsKey := client.ObjectKey{Name: testEnvironmentNamespace(app)}
-			Expect(k8sClient.Create(ctx, &corev1.Namespace{Name: nsKey.Name, Labels: labels})).To(Succeed())
+			namespace := &corev1.Namespace{}
+			Expect(k8sClient.Get(ctx, nsKey, namespace)).To(Succeed())
+			namespace.Labels = labels
+			Expect(k8sClient.Update(ctx, namespace)).To(Succeed())
 
-			r := &ApplicationReconciler{
-				Client:                   k8sClient,
-				APIReader:                k8sClient,
-				Scheme:                   k8sClient.Scheme(),
-				Telemetry:                testTelemetry(),
-				Gateway:                  testGateway,
-				WorkspaceNamespacePrefix: testWorkspaceNamespacePrefix,
+			r := &PlacementReconciler{
+				Client:    k8sClient,
+				APIReader: k8sClient,
+				Scheme:    k8sClient.Scheme(),
+				Telemetry: testTelemetry(),
+				Gateway:   testGateway,
 			}
 			appKey := client.ObjectKeyFromObject(app)
 			Expect(k8sClient.Delete(ctx, app)).To(Succeed())
@@ -607,7 +626,8 @@ var _ = Describe("Application reconcile", func() {
 		}
 	})
 	It("refuses a status patch built from a stale copy", func() {
-		app := isolationTestApplication("ws-stale-status", "stale-status")
+		app := isolationTestPlacement("ws-stale-status", "stale-status")
+		Expect(ensureTestNamespace(ctx, k8sClient, app)).To(Succeed())
 		Expect(k8sClient.Create(ctx, app)).To(Succeed())
 		stale := app.DeepCopy()
 		rolledOut := metav1.NewTime(time.Date(2026, time.January, 2, 3, 4, 5, 0, time.UTC))
@@ -619,7 +639,7 @@ var _ = Describe("Application reconcile", func() {
 		}
 		Expect(k8sClient.Status().Update(ctx, app)).To(Succeed())
 
-		r := &ApplicationReconciler{Client: k8sClient}
+		r := &PlacementReconciler{Client: k8sClient}
 		restamped := stale.DeepCopy()
 		restamped.Status.Rollout = &locov1alpha1.RolloutStatus{Available: true}
 		err := r.patchStatus(ctx, restamped, stale)
@@ -629,8 +649,9 @@ var _ = Describe("Application reconcile", func() {
 		Expect(app.Status.Rollout.Replicas[0].StateSince.Time).To(BeTemporally("==", rolledOut.Time))
 		Expect(k8sClient.Delete(ctx, app)).To(Succeed())
 	})
-	It("rejects an Application without the values the controller requires", func() {
-		valid := isolationTestApplication("ws-required", "required-valid")
+	It("rejects a Placement without the values the controller requires", func() {
+		valid := isolationTestPlacement("ws-required", "required-valid")
+		Expect(ensureTestNamespace(ctx, k8sClient, valid)).To(Succeed())
 		Expect(k8sClient.Create(ctx, valid)).To(Succeed())
 		Expect(k8sClient.Delete(ctx, valid)).To(Succeed())
 
@@ -646,13 +667,13 @@ var _ = Describe("Application reconcile", func() {
 			"health interval": func(spec *locov1alpha1.ServiceSpec) { spec.Deployment.HealthCheck.Interval = 0 },
 		}
 		for name, unset := range missing {
-			app := isolationTestApplication("ws-required", "required-missing")
+			app := isolationTestPlacement("ws-required", "required-missing")
 			app.Spec.ServiceSpec.Deployment.HealthCheck = &locov1alpha1.HealthCheckSpec{
 				Path: "/health", Interval: 5, Timeout: 2, FailThreshold: 3,
 			}
 			unset(app.Spec.ServiceSpec)
 			err := k8sClient.Create(ctx, app)
-			Expect(apierrors.IsInvalid(err)).To(BeTrue(), "creating an Application without %s returned %v", name, err)
+			Expect(apierrors.IsInvalid(err)).To(BeTrue(), "creating a Placement without %s returned %v", name, err)
 		}
 	})
 })

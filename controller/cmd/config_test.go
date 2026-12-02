@@ -58,10 +58,9 @@ func TestOperatorConfigEnablesTracingAndMetricsWithTheirOTLPEndpoints(t *testing
 func TestOperatorConfigReadsTheGatewayAndWorkspacePrefix(t *testing.T) {
 	t.Setenv(envRegistryAuth, locov1alpha1.RegistryAuthStatic)
 	t.Setenv(envGateway, "edge")
-	t.Setenv(envWorkspacePrefix, "tenant-")
 	operator := newOperatorConfig()
-	if operator.Gateway != "edge" || operator.WorkspaceNamespacePrefix != "tenant-" {
-		t.Errorf("gateway = %q, workspace prefix = %q", operator.Gateway, operator.WorkspaceNamespacePrefix)
+	if operator.Gateway != "edge" {
+		t.Errorf("gateway = %q", operator.Gateway)
 	}
 }
 

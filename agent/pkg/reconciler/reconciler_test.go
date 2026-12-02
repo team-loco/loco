@@ -41,20 +41,23 @@ func newKubeApplier(t *testing.T) *kubeApplier {
 		t.Fatal(err)
 	}
 	k := &kubeApplier{}
-	k.kube = fake.NewClientBuilder().WithScheme(scheme).WithInterceptorFuncs(interceptor.Funcs{
-		Apply: func(
-			ctx context.Context,
-			c client.WithWatch,
-			obj runtime.ApplyConfiguration,
-			opts ...client.ApplyOption,
-		) error {
-			if err := k.apply(); err != nil {
-				return err
-			}
-			return c.Apply(ctx, obj, opts...)
-		},
-	}).Build()
-	k.Applier = applier.NewWithClient(k.kube, testNamespace, nil)
+	k.kube = fake.NewClientBuilder().
+		WithScheme(scheme).
+		WithInterceptorFuncs(interceptor.Funcs{
+			Apply: func(
+				ctx context.Context,
+				c client.WithWatch,
+				obj runtime.ApplyConfiguration,
+				opts ...client.ApplyOption,
+			) error {
+				if err := k.apply(); err != nil {
+					return err
+				}
+				return c.Apply(ctx, obj, opts...)
+			},
+		}).
+		Build()
+	k.Applier = applier.NewWithClient(k.kube, "loco-system", testNamespacePrefix, nil)
 	return k
 }
 
@@ -80,14 +83,14 @@ func (k *kubeApplier) apply() error {
 
 func (k *kubeApplier) appliedRevision(t *testing.T) int64 {
 	t.Helper()
-	app := &locov1alpha1.Application{}
-	key := client.ObjectKey{Namespace: testNamespace, Name: testApplicationName}
+	app := &locov1alpha1.Placement{}
+	key := client.ObjectKey{Namespace: testNamespace, Name: testPlacementName}
 	if err := k.kube.Get(t.Context(), key, app); err != nil {
-		t.Fatalf("get Application: %v", err)
+		t.Fatalf("get Placement: %v", err)
 	}
 	revision, ok := app.PlacementRevision()
 	if !ok {
-		t.Fatalf("Application %s records no placement", testApplicationName)
+		t.Fatalf("Placement %s records no placement", testPlacementName)
 	}
 	return revision
 }
@@ -141,8 +144,9 @@ func run(t *testing.T, rec *Reconciler) {
 const (
 	testPlacementID     = "p1"
 	testResourceID      = "r"
-	testApplicationName = "placement-" + testPlacementID
-	testNamespace       = "loco-system"
+	testPlacementName   = "resource-" + testResourceID
+	testNamespacePrefix = "loco-ws-"
+	testNamespace       = testNamespacePrefix + "env-test"
 	testAppType         = "SERVICE"
 	testRetryDelay      = time.Millisecond
 	testRetryTimeout    = 500 * time.Millisecond
@@ -155,12 +159,18 @@ func testConfig(workers int) Config {
 
 func placement(t *testing.T, revision int64) applier.Placement {
 	t.Helper()
-	spec := &locov1alpha1.ApplicationSpec{Type: testAppType, ResourceID: testResourceID, EnvironmentID: "env-test"}
+	spec := &locov1alpha1.PlacementSpec{Type: testAppType, ResourceID: testResourceID, EnvironmentID: "env-test"}
 	payload, err := json.Marshal(locov1alpha1.PlacementPayload{AppSpec: spec})
 	if err != nil {
 		t.Fatal(err)
 	}
-	return applier.Placement{ID: testPlacementID, Revision: revision, ResourceID: testResourceID, Application: payload}
+	return applier.Placement{
+		ID:            testPlacementID,
+		Revision:      revision,
+		ResourceID:    testResourceID,
+		EnvironmentID: "env-test",
+		Application:   payload,
+	}
 }
 
 func work(t *testing.T, revision int64) Work {
@@ -195,7 +205,7 @@ func TestTransientErrorsAreRetriedAndReportedOnce(t *testing.T) {
 	resource := schema.GroupResource{Group: testGroup, Resource: testResource}
 	timeout := apierrors.NewServerTimeout(resource, "patch", 1)
 	ka := newKubeApplier(t)
-	ka.errs = []error{timeout, timeout}
+	ka.errs = []error{timeout, applier.ErrPlacementDeleting}
 	r := newReports()
 	rec := New(ka.Applier, r.report, testConfig(1))
 	rec.Submit(work(t, 1))

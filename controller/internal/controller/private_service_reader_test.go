@@ -31,23 +31,21 @@ func TestPrivateServiceLifecycleReadsBypassTheCache(t *testing.T) {
 	app.UID = "app-uid"
 	app.Spec.Slug = testPrivateHTTPName
 	labels := map[string]string{
-		locolabels.LabelPrivateServiceOwner: string(app.UID),
-		locolabels.LabelManagedBy:           locolabels.ControllerManagedBy,
-		managed.LabelComponent:              componentPrivateService,
+		locolabels.LabelManagedBy: locolabels.ControllerManagedBy,
+		managed.LabelComponent:    componentPrivateService,
 	}
 	old := &corev1.Service{
-		Name:        "old-cart",
-		Namespace:   testEnvironmentNamespace(app),
-		UID:         "old-alias-uid",
-		Labels:      labels,
-		Annotations: ownerAnnotations(app),
+		Name:            "old-cart",
+		Namespace:       testEnvironmentNamespace(app),
+		UID:             "old-alias-uid",
+		Labels:          labels,
+		OwnerReferences: testOwnerReferences(app),
 	}
 	base := fake.NewClientBuilder().WithScheme(workspaceTestScheme(t)).WithObjects(old).Build()
-	r := &ApplicationReconciler{
-		Client:                   stalePrivateServiceCache{base},
-		APIReader:                base,
-		Gateway:                  testGateway,
-		WorkspaceNamespacePrefix: testWorkspaceNamespacePrefix,
+	r := &PlacementReconciler{
+		Client:    stalePrivateServiceCache{base},
+		APIReader: base,
+		Gateway:   testGateway,
 	}
 	if err := r.ensurePrivateService(context.Background(), app); err != nil {
 		t.Fatal(err)

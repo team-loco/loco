@@ -806,7 +806,7 @@ func (s *DeploymentServer) ListDeployments(
 	return &deploymentv1.ListDeploymentsResponse{Deployments: deployments, NextPageToken: token, TotalCount: total}, nil
 }
 
-// DeleteDeployment takes a deployment out of service and removes its Application.
+// DeleteDeployment takes a deployment out of service and removes its Placements.
 func (s *DeploymentServer) DeleteDeployment(
 	ctx context.Context,
 	req *deploymentv1.DeleteDeploymentRequest,

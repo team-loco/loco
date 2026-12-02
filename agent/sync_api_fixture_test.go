@@ -53,17 +53,20 @@ func TestSyncAgainstRealAPIBacklog(t *testing.T) {
 		t.Fatal(err)
 	}
 	inventorySeen := make(chan struct{}, 1)
-	clusterClient := fakeclient.NewClientBuilder().WithScheme(scheme).WithInterceptorFuncs(interceptor.Funcs{
-		List: func(ctx context.Context, c client.WithWatch, list client.ObjectList, opts ...client.ListOption) error {
-			if _, ok := list.(*corev1.NamespaceList); ok {
-				select {
-				case inventorySeen <- struct{}{}:
-				default:
+	clusterClient := fakeclient.NewClientBuilder().
+		WithScheme(scheme).
+		WithInterceptorFuncs(interceptor.Funcs{
+			List: func(ctx context.Context, c client.WithWatch, list client.ObjectList, opts ...client.ListOption) error {
+				if _, ok := list.(*corev1.NamespaceList); ok {
+					select {
+					case inventorySeen <- struct{}{}:
+					default:
+					}
 				}
-			}
-			return c.List(ctx, list, opts...)
-		},
-	}).Build()
+				return c.List(ctx, list, opts...)
+			},
+		}).
+		Build()
 	cfg := testConfig()
 	cfg.Role = clusterv1.ClusterRole_CLUSTER_ROLE_ALL
 	cfg.InventoryInterval = time.Hour
@@ -78,12 +81,12 @@ func TestSyncAgainstRealAPIBacklog(t *testing.T) {
 			connect.NewClient(connecthttp.NewTransport(httpClient, endpoint)),
 		),
 		watcher: watcher,
-		crons:   cronwatch.New(clusterClient, testAgentNamespace),
+		crons:   cronwatch.New(clusterClient),
 		builds:  buildwatch.Disabled{},
-		applier: applier.NewWithClient(clusterClient, testAgentNamespace, nil),
+		applier: applier.NewWithClient(clusterClient, testAgentNamespace, testAgentNamespace, nil),
 		inspector: cluster.NewInspector(
 			fake.NewClientset(),
-			"loco-system",
+			testAgentNamespace,
 			"loco-controller",
 		),
 		domains:           testDomains(t),

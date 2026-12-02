@@ -422,9 +422,10 @@ func placementMessage(
 		return &agentv1.SyncResponse{
 			Message: &agentv1.SyncResponse_Delete{
 				Delete: &agentv1.Delete{
-					PlacementId: placementID,
-					Revision:    placement.DesiredRevision,
-					ResourceId:  resourceID,
+					EnvironmentId: placement.EnvironmentID.String(),
+					PlacementId:   placementID,
+					Revision:      placement.DesiredRevision,
+					ResourceId:    resourceID,
 				},
 			},
 		}

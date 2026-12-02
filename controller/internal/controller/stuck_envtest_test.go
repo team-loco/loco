@@ -22,7 +22,7 @@ const (
 	kubeletCrashMessage  = "back-off 5m0s restarting failed container"
 )
 
-func reconcileStuckApp(r *ApplicationReconciler, app *locov1alpha1.Application) {
+func reconcileStuckApp(r *PlacementReconciler, app *locov1alpha1.Placement) {
 	key := client.ObjectKeyFromObject(app)
 	req := reconcile.Request{NamespacedName: key}
 	_, err := r.Reconcile(ctx, req)
@@ -30,15 +30,15 @@ func reconcileStuckApp(r *ApplicationReconciler, app *locov1alpha1.Application) 
 	Expect(k8sClient.Get(ctx, key, app)).To(Succeed())
 }
 
-// createReplica creates a pod of the Application's placement revision.
-func createReplica(app *locov1alpha1.Application, name string) *corev1.Pod {
+// createReplica creates a pod of the Placement's placement revision.
+func createReplica(app *locov1alpha1.Placement, name string) *corev1.Pod {
 	GinkgoHelper()
 	return createReplicaAt(app, name, testImage, app.Annotations[locov1alpha1.KeyPlacementRevision])
 }
 
 // createReplicaAt creates a pod under a ReplicaSet recorded at the revision, creating that ReplicaSet
 // when none exists.
-func createReplicaAt(app *locov1alpha1.Application, name, image, revision string) *corev1.Pod {
+func createReplicaAt(app *locov1alpha1.Placement, name, image, revision string) *corev1.Pod {
 	GinkgoHelper()
 	dep := appDeployment(app)
 	var sets appsv1.ReplicaSetList
@@ -85,23 +85,24 @@ func setWaiting(pod *corev1.Pod, reason, message string) {
 	setContainerState(pod, corev1.PodPending, state)
 }
 
-var _ = Describe("Application with replicas that cannot start", func() {
-	var r *ApplicationReconciler
+var _ = Describe("Placement with replicas that cannot start", func() {
+	var r *PlacementReconciler
 
 	BeforeEach(func() {
-		r = &ApplicationReconciler{
-			Gateway:                  testGateway,
-			WorkspaceNamespacePrefix: testWorkspaceNamespacePrefix,
-			Client:                   k8sClient,
-			APIReader:                k8sClient,
-			Scheme:                   k8sClient.Scheme(),
-			LocoNamespace:            testNamespace,
-			Telemetry:                testTelemetry(),
+		r = &PlacementReconciler{
+			Gateway: testGateway,
+
+			Client:        k8sClient,
+			APIReader:     k8sClient,
+			Scheme:        k8sClient.Scheme(),
+			LocoNamespace: testNamespace,
+			Telemetry:     testTelemetry(),
 		}
 	})
 
 	It("keeps a config error retryable before the deploy deadline", func() {
 		app := deadlineApp("config-recovery", 1)
+		Expect(ensureTestNamespace(ctx, k8sClient, app)).To(Succeed())
 		Expect(k8sClient.Create(ctx, app)).To(Succeed())
 		reconcileStuckApp(r, app)
 		pod := createReplica(app, "config-recovery-replica")
@@ -124,10 +125,11 @@ var _ = Describe("Application with replicas that cannot start", func() {
 	})
 
 	It("stops invalid image names while preserving the previous version", func() {
-		app := isolationTestApplication(stuckWorkspace, "invalid-image")
+		app := isolationTestPlacement(stuckWorkspace, "invalid-image")
 		app.Spec.ServiceSpec.Routing = nil
 		app.Spec.ServiceSpec.RestartPolicy = locov1alpha1.RestartPolicySpec{Mode: locov1alpha1.RestartAlways}
 		app.Annotations = map[string]string{locov1alpha1.KeyPlacementRevision: "2"}
+		Expect(ensureTestNamespace(ctx, k8sClient, app)).To(Succeed())
 		Expect(k8sClient.Create(ctx, app)).To(Succeed())
 		reconcileStuckApp(r, app)
 		previous := createReplicaSet(app, "invalid-image-previous", "1", 1)
@@ -152,9 +154,10 @@ var _ = Describe("Application with replicas that cannot start", func() {
 	})
 
 	It("reports image pull problems for the current revision", func() {
-		app := isolationTestApplication(stuckWorkspace, "pull")
+		app := isolationTestPlacement(stuckWorkspace, "pull")
 		app.Spec.ServiceSpec.Routing = nil
 		app.Annotations = map[string]string{locov1alpha1.KeyPlacementRevision: "2"}
+		Expect(ensureTestNamespace(ctx, k8sClient, app)).To(Succeed())
 		Expect(k8sClient.Create(ctx, app)).To(Succeed())
 		reconcileStuckApp(r, app)
 
@@ -176,12 +179,12 @@ var _ = Describe("Application with replicas that cannot start", func() {
 		reconcileStuckApp(r, app)
 		Expect(app.Status.Rollout.Available).To(BeFalse())
 		Expect(app.Status.Rollout.Problem).To(BeNil())
-
 	})
 	It("reports another replica's startup failure while an image pull retries", func() {
-		app := isolationTestApplication(stuckWorkspace, "mixed-pull")
+		app := isolationTestPlacement(stuckWorkspace, "mixed-pull")
 		app.Spec.ServiceSpec.Routing = nil
 		app.Annotations = map[string]string{locov1alpha1.KeyPlacementRevision: "2"}
+		Expect(ensureTestNamespace(ctx, k8sClient, app)).To(Succeed())
 		Expect(k8sClient.Create(ctx, app)).To(Succeed())
 		reconcileStuckApp(r, app)
 
@@ -199,9 +202,10 @@ var _ = Describe("Application with replicas that cannot start", func() {
 	})
 
 	It("fails an unschedulable replica and resumes when scheduling succeeds", func() {
-		app := isolationTestApplication(stuckWorkspace, "schedule")
+		app := isolationTestPlacement(stuckWorkspace, "schedule")
 		app.Spec.ServiceSpec.Routing = nil
 		app.Annotations = map[string]string{locov1alpha1.KeyPlacementRevision: "2"}
+		Expect(ensureTestNamespace(ctx, k8sClient, app)).To(Succeed())
 		Expect(k8sClient.Create(ctx, app)).To(Succeed())
 		reconcileStuckApp(r, app)
 		pod := createReplica(app, "schedule-current")
@@ -224,9 +228,10 @@ var _ = Describe("Application with replicas that cannot start", func() {
 	})
 
 	It("persists public runtime conditions and clears them on recovery", func() {
-		app := isolationTestApplication(stuckWorkspace, "runtime")
+		app := isolationTestPlacement(stuckWorkspace, "runtime")
 		app.Spec.ServiceSpec.Routing = nil
 		app.Annotations = map[string]string{locov1alpha1.KeyPlacementRevision: "2"}
+		Expect(ensureTestNamespace(ctx, k8sClient, app)).To(Succeed())
 		Expect(k8sClient.Create(ctx, app)).To(Succeed())
 		reconcileStuckApp(r, app)
 		pod := createReplica(app, "runtime-current")

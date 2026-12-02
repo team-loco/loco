@@ -79,7 +79,7 @@ app.kubernetes.io/name: loco-build-controller
 {{- if has .Values.cluster.role (list "apps" "all") }}true{{ end }}
 {{- end }}
 
-{{- /* The agent reports cluster health from this controller: the Application controller, or the build controller on a builds-only cluster. */ -}}
+{{- /* The agent reports cluster health from this controller: the Placement controller, or the build controller on a builds-only cluster. */ -}}
 {{- define "loco-worker.healthController" -}}
 {{- if include "loco-worker.runsApps" . }}{{ .Values.controller.name }}{{ else }}loco-build-controller{{ end }}
 {{- end }}

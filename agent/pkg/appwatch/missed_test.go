@@ -15,8 +15,8 @@ import (
 
 var testTick = time.Date(2026, 11, 29, 3, 0, 0, 0, time.UTC)
 
-func cronApp(missed ...locoControllerV1.CronMissedTick) *locoControllerV1.Application {
-	a := app(locoControllerV1.ApplicationName(testPlacementID), testPlacementID, "1")
+func cronApp(missed ...locoControllerV1.CronMissedTick) *locoControllerV1.Placement {
+	a := app(locoControllerV1.PlacementName(testResourceID), testPlacementID, "1")
 	a.Spec.Type = locoControllerV1.ResourceTypeCron
 	a.Spec.CronSpec = &locoControllerV1.CronSpec{Schedule: "* * * * *"}
 	a.Status.Cron = &locoControllerV1.CronStatus{NextTick: &metav1.Time{Time: testTick}, Missed: missed}
@@ -24,7 +24,7 @@ func cronApp(missed ...locoControllerV1.CronMissedTick) *locoControllerV1.Applic
 }
 
 func TestCronStatusReportsTheNextRunAndTheHeldMissedTicks(t *testing.T) {
-	w := newWatcher(nil, testNamespace)
+	w := newWatcher(nil, testAgentNamespace)
 	var statuses []*agentv1.PlacementStatus
 	var missed []*agentv1.JobMissedReport
 	w.Attach(func(s *agentv1.PlacementStatus) { statuses = append(statuses, s) })

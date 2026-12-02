@@ -10,10 +10,6 @@ metadata:
   name: {{ .Release.Name }}-agent
   namespace: {{ .Release.Namespace }}
 rules:
-  # Permissions for managing Application CRDs in the namespace
-  - apiGroups: ["infra.loco.io"]
-    resources: ["applications"]
-    verbs: ["create", "get", "list", "watch", "update", "patch", "delete"]
   - apiGroups: [""]
     resources: ["secrets"]
     verbs: ["create", "get", "list", "update", "delete"]
@@ -51,10 +47,13 @@ kind: ClusterRole
 metadata:
   name: {{ .Release.Name }}-agent
 rules:
+  # Permissions for managing Placements
+  - apiGroups: ["infra.loco.io"]
+    resources: ["placements"]
+    verbs: ["create", "get", "list", "watch", "update", "patch", "delete"]
   - apiGroups: [""]
     resources: ["namespaces"]
-    resourceNames: ["kube-system"]
-    verbs: ["get"]
+    verbs: ["get", "create"]
   - apiGroups: [""]
     resources: ["namespaces"]
     verbs: ["list", "delete"]

@@ -105,7 +105,7 @@ func main() {
 		}
 	}
 
-	kubeApplier, err := applier.New(restConfig, cfg.Namespace, pullSecrets)
+	kubeApplier, err := applier.New(restConfig, cfg.Namespace, cfg.WorkspaceNamespacePrefix, pullSecrets)
 	if err != nil {
 		slog.Error("failed to create kubernetes applier", "error", err)
 		os.Exit(1)
@@ -157,11 +157,11 @@ func main() {
 
 	watcher, err := appwatch.Start(ctx, restConfig, cfg.Namespace)
 	if err != nil {
-		slog.Error("failed to watch Applications", "error", err)
+		slog.Error("failed to watch Placements", "error", err)
 		os.Exit(1)
 	}
 
-	crons, err := cronwatch.Start(ctx, restConfig, cfg.Namespace)
+	crons, err := cronwatch.Start(ctx, restConfig)
 	if err != nil {
 		slog.Error("failed to watch cron Jobs", "error", err)
 		os.Exit(1)
@@ -276,7 +276,6 @@ func (a *Agent) Run(ctx context.Context) error {
 	if a.pullSecrets != nil {
 		go a.pullSecrets.Run(ctx)
 	}
-	go a.sweepEnvSecrets(ctx)
 	go a.crons.Run(ctx, a.cfg.InventoryInterval)
 
 	errCh := make(chan error, agentLoops)

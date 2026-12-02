@@ -115,6 +115,7 @@ func TestPlacementMessage(t *testing.T) {
 	placement := genDb.Placement{
 		ID:              uuid.New(),
 		ResourceID:      uuid.New(),
+		EnvironmentID:   uuid.New(),
 		DesiredRevision: 7,
 		DesiredSpec:     []byte(`{"resource_id":"x"}`),
 	}
@@ -135,7 +136,7 @@ func TestPlacementMessage(t *testing.T) {
 		t.Fatal("deleted placement did not produce a Delete")
 	}
 	if del.GetPlacementId() != placement.ID.String() || del.GetRevision() != 7 ||
-		del.GetResourceId() != placement.ResourceID.String() {
+		del.GetResourceId() != placement.ResourceID.String() || del.GetEnvironmentId() != placement.EnvironmentID.String() {
 		t.Fatalf("delete = %v", del)
 	}
 }

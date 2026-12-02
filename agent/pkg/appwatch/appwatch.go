@@ -38,8 +38,8 @@ func Start(ctx context.Context, cfg *rest.Config, namespace string) (*Watcher, e
 		ctx,
 		cfg,
 		scheme,
-		kube.Namespace(namespace),
-		&locoControllerV1.Application{},
+		nil,
+		&locoControllerV1.Placement{},
 		w.observe,
 		w.forget,
 	)
@@ -50,7 +50,7 @@ func Start(ctx context.Context, cfg *rest.Config, namespace string) (*Watcher, e
 	return w, nil
 }
 
-// Wait blocks until ctx ends or the Application watch stops for good, and returns why.
+// Wait blocks until ctx ends or the Placement watch stops for good, and returns why.
 func (w *Watcher) Wait(ctx context.Context) error {
 	return w.cache.Wait(ctx)
 }
@@ -83,7 +83,7 @@ func (w *Watcher) Attach(sink func(*agentv1.PlacementStatus)) func() {
 
 const inventoryPageSize = 500
 
-// inventoryListTimeout bounds one inventory's paged Application list and Secret read.
+// inventoryListTimeout bounds one inventory's paged Placement list and staging Secret list.
 const inventoryListTimeout = 2 * time.Minute
 
 type inventoryPlacement struct {
@@ -93,20 +93,17 @@ type inventoryPlacement struct {
 	envSecretRevision int64
 }
 
-// inventory lists the placement revision of every Application. An Application that references a
-// staging Secret not yet labeled with the referenced revision is reported with EnvSecretPending,
-// so the API resends an Apply that stopped between its two writes instead of recording it as
-// applied, and can still advance past a revision the cluster holds ahead of the database.
+// inventory marks interrupted staging writes pending so the API retries the Apply.
 func (w *Watcher) inventory(ctx context.Context) (*agentv1.Inventory, error) {
 	ctx, cancel := context.WithTimeout(ctx, inventoryListTimeout)
 	defer cancel()
 	var placements []inventoryPlacement
 	continuation := ""
 	for {
-		var apps locoControllerV1.ApplicationList
-		if err := w.reader.List(ctx, &apps, client.InNamespace(w.namespace),
+		var apps locoControllerV1.PlacementList
+		if err := w.reader.List(ctx, &apps,
 			client.Limit(inventoryPageSize), client.Continue(continuation)); err != nil {
-			return nil, fmt.Errorf("failed to list Applications: %w", err)
+			return nil, fmt.Errorf("failed to list Placements: %w", err)
 		}
 		for i := range apps.Items {
 			app := &apps.Items[i]
@@ -128,9 +125,20 @@ func (w *Watcher) inventory(ctx context.Context) (*agentv1.Inventory, error) {
 			break
 		}
 	}
-	staged, err := w.stagedRevisions(ctx)
-	if err != nil {
-		return nil, err
+	var secrets corev1.SecretList
+	if err := w.reader.List(
+		ctx,
+		&secrets,
+		client.InNamespace(w.namespace),
+		client.HasLabels{locoControllerV1.KeyPlacementID},
+	); err != nil {
+		return nil, fmt.Errorf("list staged env Secrets: %w", err)
+	}
+	staged := make(map[string]int64, len(secrets.Items))
+	for _, secret := range secrets.Items {
+		if revision, ok := locoControllerV1.EnvSecretRevision(secret.Labels); ok {
+			staged[secret.Name] = revision
+		}
 	}
 	entries := make([]*agentv1.InventoryEntry, 0, len(placements))
 	for _, placement := range placements {
@@ -142,22 +150,6 @@ func (w *Watcher) inventory(ctx context.Context) (*agentv1.Inventory, error) {
 	return &agentv1.Inventory{Entries: entries}, nil
 }
 
-func (w *Watcher) stagedRevisions(ctx context.Context) (map[string]int64, error) {
-	var secrets corev1.SecretList
-	hasPlacement := client.HasLabels{locoControllerV1.KeyPlacementID}
-	if err := w.reader.List(ctx, &secrets, client.InNamespace(w.namespace), hasPlacement); err != nil {
-		return nil, fmt.Errorf("failed to list env Secrets: %w", err)
-	}
-	revisions := make(map[string]int64, len(secrets.Items))
-	for i := range secrets.Items {
-		revision, ok := locoControllerV1.EnvSecretRevision(secrets.Items[i].Labels)
-		if ok {
-			revisions[secrets.Items[i].Name] = revision
-		}
-	}
-	return revisions, nil
-}
-
 func envSecretStaged(name string, revision int64, staged map[string]int64) bool {
 	if name == "" {
 		return true
@@ -166,7 +158,7 @@ func envSecretStaged(name string, revision int64, staged map[string]int64) bool 
 	return ok && stagedRevision == revision
 }
 
-func (w *Watcher) observe(app *locoControllerV1.Application) {
+func (w *Watcher) observe(app *locoControllerV1.Placement) {
 	placementID, _, ok := app.Placement()
 	if !ok {
 		return
@@ -182,7 +174,7 @@ func (w *Watcher) observe(app *locoControllerV1.Application) {
 		if cron := app.Status.Cron; cron != nil && cron.NextTick != nil {
 			status.Job.NextRunAt = timestamppb.New(cron.NextTick.Time)
 		}
-		w.observeMissed(placementID, app.Status.Cron)
+		w.observeMissed(app)
 	}
 	if rollout := app.Status.Rollout; rollout != nil {
 		status.DesiredReplicas = rollout.DesiredReplicas
@@ -296,7 +288,7 @@ func replicaRestart(restart locoControllerV1.ReplicaRestart) *deploymentv1.Repli
 	}
 }
 
-func (w *Watcher) forget(app *locoControllerV1.Application) {
+func (w *Watcher) forget(app *locoControllerV1.Placement) {
 	placementID, _, ok := app.Placement()
 	if !ok {
 		return

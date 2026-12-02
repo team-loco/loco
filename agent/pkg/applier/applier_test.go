@@ -17,11 +17,13 @@ import (
 const testPlatform = "linux/amd64"
 
 const (
-	testNamespace     = "loco-system"
-	testResourceID    = "abc"
-	testEnvironmentID = "env-test"
-	testAppType       = "SERVICE"
-	testImage         = "ghcr.io/team-loco/app:v1"
+	testAgentNamespace  = "loco-system"
+	testNamespacePrefix = "loco-ws-"
+	testNamespace       = testNamespacePrefix + testEnvironmentID
+	testResourceID      = "abc"
+	testEnvironmentID   = "env-test"
+	testAppType         = "SERVICE"
+	testImage           = "ghcr.io/team-loco/app:v1"
 )
 
 func newTestApplier(t *testing.T, existing ...client.Object) *Applier {
@@ -30,15 +32,22 @@ func newTestApplier(t *testing.T, existing ...client.Object) *Applier {
 	if err != nil {
 		t.Fatal(err)
 	}
-	c := fake.NewClientBuilder().WithScheme(scheme).WithObjects(existing...).Build()
-	return &Applier{client: c, namespace: testNamespace}
+	c := fake.NewClientBuilder().
+		WithScheme(scheme).
+		WithObjects(existing...).
+		Build()
+	return &Applier{
+		client:          c,
+		namespacePrefix: testNamespacePrefix,
+		namespace:       testAgentNamespace,
+	}
 }
 
 func application(t *testing.T) []byte {
 	t.Helper()
 	return marshalPayload(
 		t,
-		&locoControllerV1.ApplicationSpec{
+		&locoControllerV1.PlacementSpec{
 			Type:          testAppType,
 			ResourceID:    testResourceID,
 			EnvironmentID: testEnvironmentID,
@@ -48,7 +57,7 @@ func application(t *testing.T) []byte {
 
 func serviceApplication(t *testing.T) []byte {
 	t.Helper()
-	return marshalPayload(t, &locoControllerV1.ApplicationSpec{
+	return marshalPayload(t, &locoControllerV1.PlacementSpec{
 		Type:          testAppType,
 		ResourceID:    testResourceID,
 		EnvironmentID: testEnvironmentID,
@@ -62,7 +71,7 @@ func serviceApplication(t *testing.T) []byte {
 	})
 }
 
-func marshalPayload(t *testing.T, spec *locoControllerV1.ApplicationSpec) []byte {
+func marshalPayload(t *testing.T, spec *locoControllerV1.PlacementSpec) []byte {
 	t.Helper()
 	payload, err := json.Marshal(locoControllerV1.PlacementPayload{AppSpec: spec})
 	if err != nil {
@@ -73,19 +82,31 @@ func marshalPayload(t *testing.T, spec *locoControllerV1.ApplicationSpec) []byte
 
 func (a *Applier) envSecret(t *testing.T) (*corev1.Secret, error) {
 	t.Helper()
+	app, err := a.live(t)
+	if err != nil {
+		return nil, err
+	}
+	ref := app.Spec.Container().EnvSecretRef
+	if ref == nil {
+		return nil, apierrors.NewNotFound(corev1.Resource("secrets"), "")
+	}
 	secret := &corev1.Secret{}
-	key := client.ObjectKey{Namespace: testNamespace, Name: locoControllerV1.EnvSecretName(testPlacementID)}
-	err := a.client.Get(context.Background(), key, secret)
+	key := client.ObjectKey{
+		Namespace: testAgentNamespace,
+		Name:      ref.Name,
+	}
+	err = a.client.Get(context.Background(), key, secret)
 	return secret, err
 }
 
-func TestApplyPlacementWritesTheEnvSecretOwnedByTheApplication(t *testing.T) {
+func TestApplyPlacementStagesItsEnvSecretInTheAgentNamespace(t *testing.T) {
 	ctx := context.Background()
-	existing := &locoControllerV1.Application{
-		Name:      locoControllerV1.ApplicationName(testPlacementID),
+	existing := &locoControllerV1.Placement{
+		Name:      locoControllerV1.PlacementName(testResourceID),
 		Namespace: testNamespace,
 		UID:       "app-uid",
-		Spec: locoControllerV1.ApplicationSpec{
+		Spec: locoControllerV1.PlacementSpec{
+			PlacementID:   testPlacementID,
 			Type:          testAppType,
 			ResourceID:    testResourceID,
 			EnvironmentID: testEnvironmentID,
@@ -102,14 +123,14 @@ func TestApplyPlacementWritesTheEnvSecretOwnedByTheApplication(t *testing.T) {
 	}
 	app, err := a.live(t)
 	if err != nil {
-		t.Fatalf("get Application: %v", err)
+		t.Fatalf("get Placement: %v", err)
 	}
 	ref := app.Spec.ServiceSpec.Deployment.EnvSecretRef
 	if ref == nil || ref.Name != "env-p1" || ref.Revision != 2 {
 		t.Fatalf("envSecretRef = %+v, want env-p1 at revision 2", ref)
 	}
 	if app.Spec.ServiceSpec.Deployment.Env != nil {
-		t.Fatalf("the Application carries env values: %v", app.Spec.ServiceSpec.Deployment.Env)
+		t.Fatalf("the Placement carries env values: %v", app.Spec.ServiceSpec.Deployment.Env)
 	}
 	secret, err := a.envSecret(t)
 	if err != nil {
@@ -122,9 +143,8 @@ func TestApplyPlacementWritesTheEnvSecretOwnedByTheApplication(t *testing.T) {
 		secret.Labels[locoControllerV1.KeyPlacementRevision] != "2" {
 		t.Fatalf("env Secret labels = %v, want placement p1 at revision 2", secret.Labels)
 	}
-	if len(secret.OwnerReferences) != 1 || secret.OwnerReferences[0].Kind != applicationKind ||
-		secret.OwnerReferences[0].Name != app.Name || secret.OwnerReferences[0].UID != existing.UID {
-		t.Fatalf("env Secret owners = %+v, want the Application %s (%s)", secret.OwnerReferences, app.Name, app.UID)
+	if len(secret.OwnerReferences) != 0 || secret.Namespace != testAgentNamespace {
+		t.Fatalf("staged Secret metadata = %+v", secret.ObjectMeta)
 	}
 
 	withoutSecret := placement(t, "p1", 3)
@@ -137,7 +157,7 @@ func TestApplyPlacementWritesTheEnvSecretOwnedByTheApplication(t *testing.T) {
 	}
 	app, err = a.live(t)
 	if err != nil {
-		t.Fatalf("get Application: %v", err)
+		t.Fatalf("get Placement: %v", err)
 	}
 	if app.Spec.ServiceSpec.Deployment.EnvSecretRef != nil {
 		t.Fatalf("envSecretRef = %+v after a placement without secrets", app.Spec.ServiceSpec.Deployment.EnvSecretRef)
@@ -147,17 +167,18 @@ func TestApplyPlacementWritesTheEnvSecretOwnedByTheApplication(t *testing.T) {
 func placement(t *testing.T, id string, revision int64) Placement {
 	t.Helper()
 	return Placement{
-		ID:          id,
-		Revision:    revision,
-		ResourceID:  testResourceID,
-		Application: application(t),
+		ID:            id,
+		EnvironmentID: testEnvironmentID,
+		Revision:      revision,
+		ResourceID:    testResourceID,
+		Application:   application(t),
 	}
 }
 
-func (a *Applier) live(t *testing.T) (*locoControllerV1.Application, error) {
+func (a *Applier) live(t *testing.T) (*locoControllerV1.Placement, error) {
 	t.Helper()
-	app := &locoControllerV1.Application{}
-	key := client.ObjectKey{Namespace: testNamespace, Name: locoControllerV1.ApplicationName(testPlacementID)}
+	app := &locoControllerV1.Placement{}
+	key := client.ObjectKey{Namespace: testNamespace, Name: locoControllerV1.PlacementName(testResourceID)}
 	err := a.client.Get(context.Background(), key, app)
 	return app, err
 }
@@ -171,7 +192,7 @@ func TestApplyPlacementRecordsRevisionAndRejectsOlderOnes(t *testing.T) {
 	}
 	app, err := a.live(t)
 	if err != nil {
-		t.Fatalf("get applied Application: %v", err)
+		t.Fatalf("get applied Placement: %v", err)
 	}
 	id, revision, ok := app.Placement()
 	if !ok || id != "p1" || revision != 2 {
@@ -193,7 +214,7 @@ func TestApplyPlacementRecordsRevisionAndRejectsOlderOnes(t *testing.T) {
 	}
 	app, err = a.live(t)
 	if err != nil {
-		t.Fatalf("get Application: %v", err)
+		t.Fatalf("get Placement: %v", err)
 	}
 	if _, revision, _ := app.Placement(); revision != 3 {
 		t.Fatalf("revision = %d, want 3", revision)
@@ -212,7 +233,7 @@ func TestApplyPlacementAnnotatesTheTraceOfItsRevision(t *testing.T) {
 	}
 	app, err := a.live(t)
 	if err != nil {
-		t.Fatalf("get Application: %v", err)
+		t.Fatalf("get Placement: %v", err)
 	}
 	if got := app.Annotations[locoControllerV1.KeyTraceparent]; got != traceparent {
 		t.Fatalf("traceparent annotation = %q, want %q", got, traceparent)
@@ -223,7 +244,7 @@ func TestApplyPlacementAnnotatesTheTraceOfItsRevision(t *testing.T) {
 	}
 	app, err = a.live(t)
 	if err != nil {
-		t.Fatalf("get Application: %v", err)
+		t.Fatalf("get Placement: %v", err)
 	}
 	if got, ok := app.Annotations[locoControllerV1.KeyTraceparent]; ok {
 		t.Fatalf("untraced revision kept traceparent annotation %q", got)
@@ -243,29 +264,29 @@ func TestDeletePlacementOnlyDeletesItsOwnApplication(t *testing.T) {
 		t.Fatalf("delete another placement: %v", err)
 	}
 	if _, err := a.live(t); err != nil {
-		t.Fatalf("Application owned by p1 was deleted for p0: %v", err)
+		t.Fatalf("Placement owned by p1 was deleted for p0: %v", err)
 	}
 
-	if err := a.DeletePlacement(ctx, placement(t, "p1", 2)); err != nil {
-		t.Fatalf("delete: %v", err)
+	if err := a.DeletePlacement(ctx, placement(t, "p1", 2)); err != nil && !errors.Is(err, ErrPlacementDeleting) {
+		t.Fatalf("delete request = %v, want cleanup pending until the next read", err)
 	}
 	if _, err := a.live(t); !apierrors.IsNotFound(err) {
-		t.Fatalf("Application still present after delete, err = %v", err)
+		t.Fatalf("Placement still present after delete, err = %v", err)
 	}
 
 	if err := a.DeletePlacement(ctx, placement(t, "p1", 2)); err != nil {
-		t.Fatalf("delete missing Application: %v", err)
+		t.Fatalf("delete missing Placement: %v", err)
 	}
 }
 
 func TestDeletePlacementKeepsAnApplicationOfTheSameNameItDoesNotOwn(t *testing.T) {
 	ctx := context.Background()
 	a := newTestApplier(t)
-	app := &locoControllerV1.Application{}
-	app.Name = locoControllerV1.ApplicationName(testPlacementID)
+	app := &locoControllerV1.Placement{}
+	app.Name = locoControllerV1.PlacementName(testResourceID)
 	app.Namespace = testNamespace
 	if err := a.client.Create(ctx, app); err != nil {
-		t.Fatalf("create Application: %v", err)
+		t.Fatalf("create Placement: %v", err)
 	}
 	owners := map[string]map[string]string{
 		"no placement annotations": nil,
@@ -277,13 +298,13 @@ func TestDeletePlacementKeepsAnApplicationOfTheSameNameItDoesNotOwn(t *testing.T
 	for name, annotations := range owners {
 		app.Annotations = annotations
 		if err := a.client.Update(ctx, app); err != nil {
-			t.Fatalf("%s: update Application: %v", name, err)
+			t.Fatalf("%s: update Placement: %v", name, err)
 		}
 		if err := a.DeletePlacement(ctx, placement(t, testPlacementID, 9)); err != nil {
 			t.Fatalf("%s: delete: %v", name, err)
 		}
 		if _, err := a.live(t); err != nil {
-			t.Fatalf("%s: the Application was deleted: %v", name, err)
+			t.Fatalf("%s: the Placement was deleted: %v", name, err)
 		}
 	}
 }
@@ -300,7 +321,7 @@ func TestDeletePlacementRejectsStaleRevision(t *testing.T) {
 		t.Fatalf("delete revision 3 after 5: err = %v, want ErrStaleRevision", err)
 	}
 	if _, getErr := a.live(t); getErr != nil {
-		t.Fatalf("a stale delete removed the Application: %v", getErr)
+		t.Fatalf("a stale delete removed the Placement: %v", getErr)
 	}
 }
 
@@ -346,7 +367,7 @@ func TestInvalidPlacementsAreMarked(t *testing.T) {
 func TestApplyPlacementPreservesLogicalServiceName(t *testing.T) {
 	a := newTestApplier(t)
 	p := placement(t, testPlacementID, 1)
-	spec := &locoControllerV1.ApplicationSpec{
+	spec := &locoControllerV1.PlacementSpec{
 		Type:          testAppType,
 		ResourceID:    testResourceID,
 		EnvironmentID: testEnvironmentID,
@@ -378,59 +399,47 @@ func TestApplyPlacementPreservesLogicalServiceName(t *testing.T) {
 	}
 }
 
-func TestPlacementsOfOneResourceHaveIndependentApplications(t *testing.T) {
+func TestPlacementsOfOneResourceHaveIndependentPlacements(t *testing.T) {
 	const productionID = "production"
 	a := newTestApplier(t)
 	for _, id := range []string{productionID, "staging"} {
 		p := placement(t, id, 1)
 		p.Application = marshalPayload(
 			t,
-			&locoControllerV1.ApplicationSpec{Type: testAppType, ResourceID: testResourceID, EnvironmentID: id},
+			&locoControllerV1.PlacementSpec{Type: testAppType, ResourceID: testResourceID, EnvironmentID: id},
 		)
 		if err := a.ApplyPlacement(t.Context(), p); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if err := a.DeletePlacement(t.Context(), placement(t, "staging", 2)); err != nil {
+	deletion := placement(t, "staging", 2)
+	deletion.EnvironmentID = "staging"
+	if err := a.DeletePlacement(t.Context(), deletion); err != nil && !errors.Is(err, ErrPlacementDeleting) {
+		t.Fatalf("delete request = %v, want cleanup pending", err)
+	}
+	if err := a.DeletePlacement(t.Context(), deletion); err != nil {
 		t.Fatal(err)
 	}
-	production := &locoControllerV1.Application{}
+	staging := &locoControllerV1.Placement{}
+	stagingKey := client.ObjectKey{
+		Namespace: testNamespacePrefix + "staging",
+		Name:      locoControllerV1.PlacementName(testResourceID),
+	}
+	if err := a.client.Get(t.Context(), stagingKey, staging); !apierrors.IsNotFound(err) {
+		t.Fatalf("staging Placement remains: %v", err)
+	}
+	production := &locoControllerV1.Placement{}
 	if err := a.client.Get(
 		t.Context(),
-		client.ObjectKey{Namespace: testNamespace, Name: locoControllerV1.ApplicationName(productionID)},
+		client.ObjectKey{
+			Namespace: testNamespacePrefix + productionID,
+			Name:      locoControllerV1.PlacementName(testResourceID),
+		},
 		production,
 	); err != nil {
 		t.Fatal(err)
 	}
 	if production.Spec.EnvironmentID != productionID {
 		t.Fatalf("production environment = %q", production.Spec.EnvironmentID)
-	}
-}
-
-func TestChangedEnvironmentCannotOverwriteAPlacementsSecret(t *testing.T) {
-	app := appliedApplication(1, true)
-	a := newTestApplier(t, app, stagedSecret(testPlacementID, 1, "production"))
-	p := placement(t, testPlacementID, 2)
-	p.Application = marshalPayload(
-		t,
-		&locoControllerV1.ApplicationSpec{
-			Type:          testAppType,
-			ResourceID:    testResourceID,
-			EnvironmentID: "different-environment",
-			ServiceSpec: &locoControllerV1.ServiceSpec{
-				Deployment: &locoControllerV1.ServiceDeploymentSpec{Image: testImage},
-			},
-		},
-	)
-	p.EnvSecret = &EnvSecret{Revision: 2, Data: map[string][]byte{databaseURLName: []byte("staging")}}
-	if err := a.ApplyPlacement(t.Context(), p); !errors.Is(err, ErrInvalidPayload) {
-		t.Fatalf("retarget error = %v", err)
-	}
-	secret, err := a.envSecret(t)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if string(secret.Data[databaseURLName]) != "production" {
-		t.Fatalf("secret = %q", secret.Data[databaseURLName])
 	}
 }

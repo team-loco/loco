@@ -24,6 +24,7 @@ const (
 	envKeySecret                = "LOCO_AGENT_KEY_SECRET" //nolint:gosec
 	envAssertionLifetime        = "LOCO_ASSERTION_LIFETIME"
 	envKubeconfig               = "KUBECONFIG"
+	envWorkspaceNamespacePrefix = "LOCO_WORKSPACE_NAMESPACE_PREFIX"
 	envNamespace                = "LOCO_NAMESPACE"
 	envControllerDeployment     = "LOCO_CONTROLLER_DEPLOYMENT"
 	envBuildNamespace           = "LOCO_BUILD_NAMESPACE"
@@ -86,6 +87,7 @@ type Config struct {
 	AgentVersion             string
 	Kubeconfig               string
 	Namespace                string
+	WorkspaceNamespacePrefix string
 	ControllerDeployment     string
 	BuildNamespace           string
 	Role                     clusterv1.ClusterRole
@@ -149,14 +151,15 @@ func parseAgentConfig(getenv func(string) string, agentVersion string) (*Config,
 		return nil, errors.New("LOCO_JOIN_TOKEN and LOCO_JOIN_TOKEN_FILE are mutually exclusive")
 	}
 	required := map[string]*string{
-		envControlPlaneURL:      &cfg.ControlPlaneURL,
-		envKeySecret:            &cfg.KeySecret,
-		envNamespace:            &cfg.Namespace,
-		envControllerDeployment: &cfg.ControllerDeployment,
-		envBuildNamespace:       &cfg.BuildNamespace,
-		envGateway:              &cfg.Gateway,
-		envRegion:               &cfg.Region,
-		envProbeAddress:         &cfg.ProbeAddress,
+		envControlPlaneURL:          &cfg.ControlPlaneURL,
+		envKeySecret:                &cfg.KeySecret,
+		envWorkspaceNamespacePrefix: &cfg.WorkspaceNamespacePrefix,
+		envNamespace:                &cfg.Namespace,
+		envControllerDeployment:     &cfg.ControllerDeployment,
+		envBuildNamespace:           &cfg.BuildNamespace,
+		envGateway:                  &cfg.Gateway,
+		envRegion:                   &cfg.Region,
+		envProbeAddress:             &cfg.ProbeAddress,
 	}
 	for name, field := range required {
 		value, err := requireEnv(getenv, name)

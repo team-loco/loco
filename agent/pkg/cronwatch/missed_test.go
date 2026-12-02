@@ -21,7 +21,7 @@ import (
 
 var errMetadataUnavailable = errors.New("metadata write unavailable")
 
-func TestMissedAcknowledgementRetriesMetadataWrite(t *testing.T) {
+func TestMissedAcknowledgementFindsTheEnvironmentPlacementAndRetries(t *testing.T) {
 	saved := locoControllerV1.CronMissedTick{
 		At:     metav1.NewTime(testTick),
 		Reason: locoControllerV1.CronMissedClusterDown,
@@ -37,8 +37,12 @@ func TestMissedAcknowledgementRetriesMetadataWrite(t *testing.T) {
 	}
 	failures := 1
 	c := fake.NewClientBuilder().WithScheme(scheme).WithObjects(app).
-		WithStatusSubresource(&locoControllerV1.Application{}).
+		WithStatusSubresource(&locoControllerV1.Placement{}).
 		WithInterceptorFuncs(interceptor.Funcs{
+			List: func(context.Context, client.WithWatch, client.ObjectList, ...client.ListOption) error {
+				t.Fatal("missed acknowledgement listed placements")
+				return nil
+			},
 			SubResourcePatch: func(
 				_ context.Context, _ client.Client, sub string, _ client.Object,
 				_ client.Patch, _ ...client.SubResourcePatchOption,
@@ -57,11 +61,13 @@ func TestMissedAcknowledgementRetriesMetadataWrite(t *testing.T) {
 				return cl.Patch(ctx, obj, patch, opts...)
 			},
 		}).Build()
-	w := New(c, testAgentNamespace)
+	w := New(c)
 
-	w.AcknowledgeMissed(&agentv1.JobMissedAck{
-		PlacementId: testPlacementID, Ticks: []*agentv1.JobMissedTick{{ScheduledAt: timestamppb.New(testTick)}},
-	})
+	w.AcknowledgeMissed(
+		&agentv1.JobMissedAck{PlacementNamespace: testJobNamespace, PlacementName: cronApp(testTick).Name,
+			PlacementId: testPlacementID, Ticks: []*agentv1.JobMissedTick{{ScheduledAt: timestamppb.New(testTick)}},
+		},
+	)
 	w.clearMissed(t.Context())
 	if got := heldMissed(t, c); len(got) != 2 {
 		t.Fatalf("missed after a failed write = %+v, want both ticks", got)
@@ -71,7 +77,7 @@ func TestMissedAcknowledgementRetriesMetadataWrite(t *testing.T) {
 	if got := heldMissed(t, c); len(got) != 2 {
 		t.Fatalf("status missed ticks = %+v, want both ticks", got)
 	}
-	live := &locoControllerV1.Application{}
+	live := &locoControllerV1.Placement{}
 	key := client.ObjectKeyFromObject(app)
 	if err := c.Get(t.Context(), key, live); err != nil {
 		t.Fatal(err)
@@ -91,14 +97,14 @@ func TestMissedAcknowledgementPreservesConcurrentMetadata(t *testing.T) {
 	}
 	conflicted := false
 	c := fake.NewClientBuilder().WithScheme(scheme).WithObjects(app).
-		WithStatusSubresource(&locoControllerV1.Application{}).
+		WithStatusSubresource(&locoControllerV1.Placement{}).
 		WithInterceptorFuncs(interceptor.Funcs{
 			Patch: func(
 				ctx context.Context, cl client.WithWatch, obj client.Object, patch client.Patch,
 				opts ...client.PatchOption,
 			) error {
 				if !conflicted {
-					live := &locoControllerV1.Application{}
+					live := &locoControllerV1.Placement{}
 					if err := cl.Get(ctx, client.ObjectKeyFromObject(obj), live); err != nil {
 						return err
 					}
@@ -121,15 +127,15 @@ func TestMissedAcknowledgementPreservesConcurrentMetadata(t *testing.T) {
 				return cl.Patch(ctx, obj, patch, opts...)
 			},
 		}).Build()
-	w := New(c, testAgentNamespace)
+	w := New(c)
 	w.AcknowledgeMissed(
-		&agentv1.JobMissedAck{
+		&agentv1.JobMissedAck{PlacementNamespace: testJobNamespace, PlacementName: cronApp(testTick).Name,
 			PlacementId: testPlacementID,
 			Ticks:       []*agentv1.JobMissedTick{{ScheduledAt: timestamppb.New(testTick)}},
 		},
 	)
 	w.clearMissed(t.Context())
-	live := &locoControllerV1.Application{}
+	live := &locoControllerV1.Placement{}
 	if err := c.Get(t.Context(), client.ObjectKeyFromObject(app), live); err != nil {
 		t.Fatal(err)
 	}
@@ -147,8 +153,8 @@ func TestMissedAcknowledgementPreservesConcurrentMetadata(t *testing.T) {
 
 func heldMissed(t *testing.T, c client.Client) []locoControllerV1.CronMissedTick {
 	t.Helper()
-	live := &locoControllerV1.Application{}
-	key := client.ObjectKey{Namespace: testAgentNamespace, Name: locoControllerV1.ApplicationName(testPlacementID)}
+	live := &locoControllerV1.Placement{}
+	key := client.ObjectKey{Namespace: testJobNamespace, Name: locoControllerV1.PlacementName(testResourceID)}
 	if err := c.Get(context.Background(), key, live); err != nil {
 		t.Fatal(err)
 	}

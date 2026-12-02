@@ -3,6 +3,7 @@ package controller
 import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
+	locov1alpha1 "github.com/team-loco/loco/k8sapi/v1alpha1"
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/util/intstr"
@@ -15,16 +16,17 @@ var _ = Describe("Rollout", func() {
 		// Envtest never finishes deleting a namespace, so this spec needs its own.
 		app.Spec.WorkspaceID = "rollout"
 		app.Spec.EnvironmentID = "rollout"
+		app.Namespace = locov1alpha1.EnvironmentNamespace(testWorkspaceNamespacePrefix, app.Spec.EnvironmentID)
 		namespace := &corev1.Namespace{}
 		namespace.Name = testEnvironmentNamespace(app)
-		Expect(k8sClient.Create(ctx, namespace)).To(Succeed())
+		Expect(client.IgnoreAlreadyExists(k8sClient.Create(ctx, namespace))).To(Succeed())
 		DeferCleanup(func() { Expect(k8sClient.Delete(ctx, namespace)).To(Succeed()) })
-		r := &ApplicationReconciler{
-			Client:                   k8sClient,
-			WorkspaceNamespacePrefix: testWorkspaceNamespacePrefix,
-			Telemetry:                testTelemetry(),
-			MinReadySeconds:          testMinReadySeconds,
-			DrainSeconds:             testDrainSeconds,
+		r := &PlacementReconciler{
+			Client: k8sClient,
+
+			Telemetry:       testTelemetry(),
+			MinReadySeconds: testMinReadySeconds,
+			DrainSeconds:    testDrainSeconds,
 		}
 		_, err := r.ensureDeployment(ctx, app, envSecretMount{})
 		Expect(err).NotTo(HaveOccurred())
@@ -53,17 +55,18 @@ var _ = Describe("Rollout", func() {
 		app := workspaceApp("rollout-worker", "rollout-worker")
 		app.Spec.WorkspaceID = "rollout-worker"
 		app.Spec.EnvironmentID = "rollout-worker"
+		app.Namespace = locov1alpha1.EnvironmentNamespace(testWorkspaceNamespacePrefix, app.Spec.EnvironmentID)
 		app.Spec.ServiceSpec.Deployment.Port = nil
 		namespace := &corev1.Namespace{}
 		namespace.Name = testEnvironmentNamespace(app)
-		Expect(k8sClient.Create(ctx, namespace)).To(Succeed())
+		Expect(client.IgnoreAlreadyExists(k8sClient.Create(ctx, namespace))).To(Succeed())
 		DeferCleanup(func() { Expect(k8sClient.Delete(ctx, namespace)).To(Succeed()) })
-		r := &ApplicationReconciler{
-			Client:                   k8sClient,
-			WorkspaceNamespacePrefix: testWorkspaceNamespacePrefix,
-			Telemetry:                testTelemetry(),
-			MinReadySeconds:          testMinReadySeconds,
-			DrainSeconds:             testDrainSeconds,
+		r := &PlacementReconciler{
+			Client: k8sClient,
+
+			Telemetry:       testTelemetry(),
+			MinReadySeconds: testMinReadySeconds,
+			DrainSeconds:    testDrainSeconds,
 		}
 		_, err := r.ensureDeployment(ctx, app, envSecretMount{})
 		Expect(err).NotTo(HaveOccurred())

@@ -127,8 +127,8 @@ func (w *Workspace) logRuntime(tb testing.TB) {
 	w.p.LogWorkspaceRuntime(tb, w.Namespace)
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(tb.Context()), workspaceRuntimeLogTimeout)
 	defer cancel()
-	var applications v1alpha1.ApplicationList
-	if err := w.p.Get(ctx, &applications, "-n", locoNamespace, "applications",
+	var applications v1alpha1.PlacementList
+	if err := w.p.Get(ctx, &applications, "-A", "placements",
 		"-l", labels.LabelEnvironmentID+"="+w.EnvironmentID); err != nil {
 		tb.Logf("list the workspace's Applications: %v", err)
 		return
@@ -241,16 +241,16 @@ func IsNotFound(err error) bool {
 	return connect.CodeOf(err) == connect.CodeNotFound
 }
 
-// Application returns the Application of a resource in one environment.
-func (p *Platform) Application(ctx context.Context, resourceID, environmentID string) (*v1alpha1.Application, error) {
-	var applications v1alpha1.ApplicationList
+// Placement returns the Placement of a resource in one environment.
+func (p *Platform) Placement(ctx context.Context, resourceID, environmentID string) (*v1alpha1.Placement, error) {
+	var applications v1alpha1.PlacementList
 	selector := "loco.io/resource-id=" + resourceID + ",loco.io/environment-id=" + environmentID
-	if err := p.Get(ctx, &applications, "-n", locoNamespace, "applications", "-l", selector); err != nil {
+	if err := p.Get(ctx, &applications, "-A", "placements", "-l", selector); err != nil {
 		return nil, err
 	}
 	if len(applications.Items) != 1 {
 		return nil, fmt.Errorf(
-			"resource %s environment %s has %d Applications",
+			"resource %s environment %s has %d Placements",
 			resourceID,
 			environmentID,
 			len(applications.Items),

@@ -337,9 +337,10 @@ func submitPlacement(ctx context.Context, rec *reconciler.Reconciler, msg *agent
 		)
 		rec.Submit(reconciler.Work{
 			Placement: applier.Placement{
-				ID:         m.Delete.GetPlacementId(),
-				Revision:   m.Delete.GetRevision(),
-				ResourceID: m.Delete.GetResourceId(),
+				ID:            m.Delete.GetPlacementId(),
+				EnvironmentID: m.Delete.GetEnvironmentId(),
+				Revision:      m.Delete.GetRevision(),
+				ResourceID:    m.Delete.GetResourceId(),
 			},
 			Delete: true,
 		})

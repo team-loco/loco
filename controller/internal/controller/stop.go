@@ -15,8 +15,8 @@ import (
 	loco "github.com/team-loco/loco/k8sapi/v1alpha1"
 )
 
-// stoppedRevision is the stop recorded for the Application's current placement revision.
-func stoppedRevision(app *loco.Application) *loco.StoppedRevision {
+// stoppedRevision is the stop recorded for the Placement's current placement revision.
+func stoppedRevision(app *loco.Placement) *loco.StoppedRevision {
 	revision, ok := app.PlacementRevision()
 	if !ok || app.Status.Rollout == nil || app.Status.Rollout.Stopped == nil ||
 		app.Status.Rollout.Stopped.PlacementRevision != revision {
@@ -108,7 +108,7 @@ const annotationDeploymentRevision = "deployment.kubernetes.io/revision"
 // stoppedReplicaSets lists the Deployment's ReplicaSets of the stopped revision and the one that
 // serves in its place: the newest ReplicaSet of another revision that still has replicas, else the
 // proven revision's. It is nil when neither exists.
-func (r *ApplicationReconciler) stoppedReplicaSets(
+func (r *PlacementReconciler) stoppedReplicaSets(
 	ctx context.Context,
 	namespace, name string,
 	stopped *loco.StoppedRevision,
@@ -150,7 +150,7 @@ func deploymentRevision(set *appsv1.ReplicaSet) int64 {
 // scale sets each ReplicaSet's desired replicas. With the stopped revision's ReplicaSets empty and
 // the previous one scaled up, the paused Deployment has one active ReplicaSet, keeps it at the
 // full count and leaves the empty ones alone.
-func (r *ApplicationReconciler) scale(ctx context.Context, sets []appsv1.ReplicaSet, replicas int32) error {
+func (r *PlacementReconciler) scale(ctx context.Context, sets []appsv1.ReplicaSet, replicas int32) error {
 	for i := range sets {
 		set := &sets[i]
 		if ptr.Deref(set.Spec.Replicas, 0) == replicas {

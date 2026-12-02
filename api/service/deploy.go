@@ -130,7 +130,7 @@ func createDeployment(
 			if renderErr != nil {
 				return uuid.UUID{}, fmt.Errorf("%w: %w", errDesiredSpec, renderErr)
 			}
-			if placeErr := placeApplication(ctx, qtx, genDb.UpsertPlacementParams{
+			if placeErr := placePlacement(ctx, qtx, genDb.UpsertPlacementParams{
 				ResourceID:    params.ResourceID,
 				ClusterID:     target.clusterID,
 				Region:        target.region,
@@ -363,7 +363,7 @@ func retireDeployment(ctx context.Context, qtx *genDb.Queries, res genDb.Resourc
 	})
 }
 
-// placementRenderer renders the Application a deployment's placement carries in one region.
+// placementRenderer renders the Placement spec a deployment carries in one region.
 type placementRenderer struct {
 	resource        genDb.Resource
 	organizationID  uuid.UUID
@@ -418,13 +418,13 @@ func (r placementRenderer) payload(
 	deploymentID uuid.UUID,
 	region string,
 ) ([]byte, error) {
-	appSpec, err := r.applicationSpec(spec, region, deploymentID)
+	appSpec, err := r.placementSpec(spec, region, deploymentID)
 	if err != nil {
-		return nil, fmt.Errorf("failed to build application spec: %w", err)
+		return nil, fmt.Errorf("failed to build Placement spec: %w", err)
 	}
 	payload, err := json.Marshal(locoControllerV1.PlacementPayload{AppSpec: appSpec})
 	if err != nil {
-		return nil, fmt.Errorf("failed to marshal application payload: %w", err)
+		return nil, fmt.Errorf("failed to marshal Placement payload: %w", err)
 	}
 	return payload, nil
 }
@@ -449,13 +449,13 @@ func environmentHostname(
 	return hostname, nil
 }
 
-// applicationSpec builds the ApplicationSpec a placement carries to the controller.
-func (r placementRenderer) applicationSpec(
+// placementSpec builds the PlacementSpec a placement carries to the controller.
+func (r placementRenderer) placementSpec(
 	deploymentSpec *deploymentv1.DeploymentSpec,
 	region string,
 	deploymentID uuid.UUID,
-) (*locoControllerV1.ApplicationSpec, error) {
-	appSpec := &locoControllerV1.ApplicationSpec{
+) (*locoControllerV1.PlacementSpec, error) {
+	appSpec := &locoControllerV1.PlacementSpec{
 		ResourceID:      r.resource.ID.String(),
 		Slug:            r.resource.Slug,
 		OrganizationID:  r.organizationID.String(),
@@ -547,7 +547,7 @@ func placeDeployment(
 	if err != nil {
 		return err
 	}
-	return placeApplication(ctx, qtx, genDb.UpsertPlacementParams{
+	return placePlacement(ctx, qtx, genDb.UpsertPlacementParams{
 		ResourceID: deployment.ResourceID, EnvironmentID: deployment.EnvironmentID, Region: target.region,
 		ClusterID: target.clusterID, DeploymentID: &deployment.ID, SecretEnv: deployment.SecretEnv,
 		DesiredSpec: payload,

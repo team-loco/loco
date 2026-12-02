@@ -124,7 +124,7 @@ rules:
 - apiGroups:
   - infra.loco.io
   resources:
-  - applications
+  - placements
   verbs:
   - create
   - delete
@@ -136,13 +136,13 @@ rules:
 - apiGroups:
   - infra.loco.io
   resources:
-  - applications/finalizers
+  - placements/finalizers
   verbs:
   - update
 - apiGroups:
   - infra.loco.io
   resources:
-  - applications/status
+  - placements/status
   verbs:
   - get
   - patch

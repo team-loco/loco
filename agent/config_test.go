@@ -16,6 +16,7 @@ import (
 )
 
 const (
+	testAgentNamespace   = "loco-system"
 	testControlPlaneURL  = "https://api.loco.test"
 	testAgentVersion     = "sha-test"
 	testIngestSecret     = "loco-otlp-exporter" //nolint:gosec
@@ -28,7 +29,9 @@ func agentEnv() map[string]string {
 		envControlPlaneURL:          testControlPlaneURL,
 		envKeySecret:                "agent-identity",
 		envAssertionLifetime:        "90s",
-		envNamespace:                "loco-system",
+		envWorkspaceNamespacePrefix: "loco-ws-",
+		envNamespace:                testAgentNamespace,
+
 		envControllerDeployment:     "loco-controller",
 		envBuildNamespace:           "loco-builds",
 		envClusterRole:              "apps",
@@ -79,7 +82,8 @@ func TestParseAgentConfigReadsTheEnvironment(t *testing.T) {
 		KeySecret:                "agent-identity",
 		AssertionLifetime:        90 * time.Second,
 		AgentVersion:             testAgentVersion,
-		Namespace:                "loco-system",
+		Namespace:                testAgentNamespace,
+		WorkspaceNamespacePrefix: "loco-ws-",
 		ControllerDeployment:     "loco-controller",
 		BuildNamespace:           "loco-builds",
 		Role:                     clusterv1.ClusterRole_CLUSTER_ROLE_APPS,

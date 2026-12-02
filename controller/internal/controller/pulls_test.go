@@ -21,19 +21,19 @@ import (
 func TestPullEvents(t *testing.T) {
 	app := workspaceApp("pulls", "pulls")
 	pod := &corev1.Pod{UID: "pod", Name: "pod", Namespace: testEnvironmentNamespace(app),
-		Labels: map[string]string{labelApp: testAppName(app)}, Annotations: ownerAnnotations(app)}
+		Labels: map[string]string{labelApp: testAppName(app)}, OwnerReferences: testOwnerReferences(app)}
 	other := pod.DeepCopy()
 	other.Name, other.UID = "second-pod", "second-pod"
-	other.Annotations = ownerAnnotations(workspaceApp("second-pod", "second-pod"))
+	other.OwnerReferences = testOwnerReferences(workspaceApp("second-pod", "second-pod"))
 	kube := fake.NewClientBuilder().
 		WithScheme(workspaceTestScheme(t)).
 		WithObjects(pod, other, &corev1.Namespace{Name: pod.Namespace, Labels: environmentNamespaceLabels(app)}).
 		Build()
-	r := &ApplicationReconciler{Client: kube, APIReader: kube, WorkspaceNamespacePrefix: testWorkspaceNamespacePrefix}
+	r := &PlacementReconciler{Client: kube, APIReader: kube}
 	now := time.Now().Truncate(time.Microsecond)
 	e := &eventsv1.Event{Namespace: pod.Namespace, Reason: pullReasonPulling, EventTime: metav1.NewMicroTime(now),
 		Regarding: corev1.ObjectReference{Kind: podKind, Name: pod.Name, Namespace: pod.Namespace, UID: pod.UID}}
-	if got := r.applicationForPodEvent(
+	if got := r.placementForPodEvent(
 		t.Context(),
 		e,
 	); len(got) != 1 ||
@@ -42,14 +42,14 @@ func TestPullEvents(t *testing.T) {
 	}
 	e.EventTime = metav1.NewMicroTime(now.Add(-time.Second))
 	e.Reason = pullReasonFailed
-	r.applicationForPodEvent(t.Context(), e)
+	r.placementForPodEvent(t.Context(), e)
 	if got := r.podEvents[client.ObjectKeyFromObject(app)][0]; got.pull != pullReasonPulling {
 		t.Fatalf("older replaced newest: %+v", got)
 	}
 	e.Reason = pullReasonPulled
 	e.Note = "Successfully pulled image in 2s. Image size: 42 bytes."
 	e.Series = &eventsv1.EventSeries{LastObservedTime: metav1.NewMicroTime(now.Add(time.Second)), Count: 2}
-	r.applicationForPodEvent(t.Context(), e)
+	r.placementForPodEvent(t.Context(), e)
 	if got := r.podEvents[client.ObjectKeyFromObject(app)][0]; got.pull != pullReasonPulled ||
 		!got.pulledAt.Time.Equal(e.Series.LastObservedTime.Time) {
 		t.Fatalf("series update = %+v", got)
@@ -62,13 +62,15 @@ func TestPullEvents(t *testing.T) {
 	} {
 		ignored := e.DeepCopy()
 		change(ignored)
-		if got := r.applicationForPodEvent(t.Context(), ignored); len(got) != 0 {
+		if got := r.placementForPodEvent(t.Context(), ignored); len(got) != 0 {
 			t.Fatalf("accepted event: %+v", ignored)
 		}
 	}
 	e.Regarding.Name, e.Regarding.UID = other.Name, other.UID
-	r.applicationForPodEvent(t.Context(), e)
-	dep := appsv1ac.Deployment(testAppName(app), pod.Namespace).WithSpec(appsv1ac.DeploymentSpec().WithReplicas(1))
+	r.placementForPodEvent(t.Context(), e)
+	dep := appsv1ac.Deployment(testAppName(app), pod.Namespace).
+		WithUID(testDeploymentUID(app)).
+		WithSpec(appsv1ac.DeploymentSpec().WithReplicas(1))
 	if err := r.Delete(t.Context(), pod); err != nil {
 		t.Fatal(err)
 	}
@@ -83,7 +85,7 @@ func TestPullEvents(t *testing.T) {
 	}
 	q := workqueue.NewTypedRateLimitingQueue(workqueue.DefaultTypedControllerRateLimiter[reconcile.Request]())
 	defer q.ShutDown()
-	h := r.podHandler(handler.EnqueueRequestsFromMapFunc(applicationForObject))
+	h := r.podHandler(handler.EnqueueRequestsFromMapFunc(placementForObject))
 	h.Delete(t.Context(), event.DeleteEvent{Object: other, DeleteStateUnknown: true}, q)
 	if len(r.podEvents) != 0 {
 		t.Fatal("deleted pod retained")
@@ -118,7 +120,7 @@ func TestReadinessProbeFailureIsTheProblemDetail(t *testing.T) {
 	}
 	app.Annotations = map[string]string{loco.KeyPlacementRevision: "1"}
 	pod := &corev1.Pod{UID: "readiness-uid", Name: "readiness-replica", Namespace: testEnvironmentNamespace(app),
-		Labels: map[string]string{labelApp: testAppName(app)}, Annotations: ownerAnnotations(app),
+		Labels: map[string]string{labelApp: testAppName(app)}, OwnerReferences: testOwnerReferences(app),
 		Spec: corev1.PodSpec{Containers: []corev1.Container{{Name: "web", ReadinessProbe: &corev1.Probe{
 			PeriodSeconds: 10, FailureThreshold: 3,
 		}}}},
@@ -131,14 +133,16 @@ func TestReadinessProbeFailureIsTheProblemDetail(t *testing.T) {
 				State: corev1.ContainerState{Running: &corev1.ContainerStateRunning{StartedAt: started}}}},
 		}}
 	set := ownedAtRevision(app, pod, "1")
-	r := &ApplicationReconciler{
+	r := &PlacementReconciler{
 		Client: fake.NewClientBuilder().WithScheme(workspaceTestScheme(t)).WithObjects(
 			set, pod, &corev1.Namespace{Name: pod.Namespace, Labels: environmentNamespaceLabels(app)},
 		).Build(),
-		WorkspaceNamespacePrefix: testWorkspaceNamespacePrefix,
-		HealthyAfter:             testHealthyAfter,
+
+		HealthyAfter: testHealthyAfter,
 	}
-	dep := appsv1ac.Deployment(testAppName(app), pod.Namespace).WithSpec(appsv1ac.DeploymentSpec().WithReplicas(1))
+	dep := appsv1ac.Deployment(testAppName(app), pod.Namespace).
+		WithUID(testDeploymentUID(app)).
+		WithSpec(appsv1ac.DeploymentSpec().WithReplicas(1))
 	// detail returns the rollout problem's detail and the replica's detail.
 	detail := func() (string, string) {
 		t.Helper()
@@ -159,20 +163,20 @@ func TestReadinessProbeFailureIsTheProblemDetail(t *testing.T) {
 
 	timedOut := `Readiness probe failed: Get "http://10.0.0.7:8080/healthz": context deadline exceeded`
 	stale := unhealthy(timedOut, started.Add(-time.Minute))
-	r.applicationForPodEvent(t.Context(), stale)
+	r.placementForPodEvent(t.Context(), stale)
 	got, replica := detail()
 	if got != "Health check GET :8080/healthz failed" || replica != detailWaitingForReadiness {
 		t.Fatalf("details with only a failure from before the start = %q, %q", got, replica)
 	}
 	refused := `Readiness probe failed: Get "http://10.0.0.7:8080/healthz": ` +
 		"dial tcp 10.0.0.7:8080: connect: connection refused"
-	if got := r.applicationForPodEvent(t.Context(), unhealthy(refused, now.Add(-time.Minute))); len(got) != 1 {
+	if got := r.placementForPodEvent(t.Context(), unhealthy(refused, now.Add(-time.Minute))); len(got) != 1 {
 		t.Fatalf("readiness event requests = %v", got)
 	}
 	liveness := unhealthy("Liveness probe failed: HTTP probe failed with statuscode: 500", now)
-	r.applicationForPodEvent(t.Context(), liveness)
+	r.placementForPodEvent(t.Context(), liveness)
 	older := unhealthy("Readiness probe failed: HTTP probe failed with statuscode: 503", now.Add(-2*time.Minute))
-	r.applicationForPodEvent(t.Context(), older)
+	r.placementForPodEvent(t.Context(), older)
 	want := "Health check GET :8080/healthz failed: connection refused"
 	if got, replica = detail(); got != want || replica != want {
 		t.Fatalf("details = %q, %q, want %q", got, replica, want)

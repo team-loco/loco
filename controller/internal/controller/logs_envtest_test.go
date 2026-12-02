@@ -19,10 +19,11 @@ var _ = Describe("Persisted rollout diagnostics", func() {
 		previousLogger := slog.Default()
 		slog.SetDefault(slog.New(slog.NewJSONHandler(&output, nil)))
 		DeferCleanup(func() { slog.SetDefault(previousLogger) })
-		app := isolationTestApplication("ws-diagnostic", "diagnostic")
+		app := isolationTestPlacement("ws-diagnostic", "diagnostic")
+		Expect(ensureTestNamespace(ctx, k8sClient, app)).To(Succeed())
 		Expect(k8sClient.Create(ctx, app)).To(Succeed())
 		DeferCleanup(func() { Expect(k8sClient.Delete(ctx, app)).To(Succeed()) })
-		r := &ApplicationReconciler{Client: k8sClient}
+		r := &PlacementReconciler{Client: k8sClient}
 		before := app.DeepCopy()
 		app.Status.Rollout = &loco.RolloutStatus{Problem: &loco.Problem{
 			Reason: loco.ProblemHealthCheckFailing, Detail: "Health check GET :8080/ failed: connection refused",

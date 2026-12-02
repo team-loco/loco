@@ -34,8 +34,8 @@ func (r *recordingIssuer) IssuePullCredential(
 	req *registryv1.IssuePullCredentialRequest,
 ) (*registryv1.IssuePullCredentialResponse, error) {
 	r.workspaces = append(r.workspaces, req.GetWorkspaceId())
-	app := &locoControllerV1.Application{}
-	key := client.ObjectKey{Namespace: testNamespace, Name: locoControllerV1.ApplicationName(testPlacementID)}
+	app := &locoControllerV1.Placement{}
+	key := client.ObjectKey{Namespace: testNamespace, Name: locoControllerV1.PlacementName(testResourceID)}
 	if err := r.client.Get(ctx, key, app); !apierrors.IsNotFound(err) {
 		r.appExisted = true
 	}
@@ -64,7 +64,7 @@ func newTokenModeApplier(t *testing.T, refuse bool) (*Applier, *recordingIssuer)
 func workspacePlacement(t *testing.T, workspaceID string) Placement {
 	t.Helper()
 	p := placement(t, testPlacementID, 1)
-	p.Application = marshalPayload(t, &locoControllerV1.ApplicationSpec{
+	p.Application = marshalPayload(t, &locoControllerV1.PlacementSpec{
 		Type:          testAppType,
 		ResourceID:    testResourceID,
 		EnvironmentID: testEnvironmentID,
@@ -83,10 +83,10 @@ func TestTheFirstPlacementOfAWorkspaceWritesItsPullSecretBeforeTheApplication(t 
 		t.Fatalf("ensured workspaces = %v, want [%s]", issuer.workspaces, testWorkspaceID)
 	}
 	if issuer.appExisted {
-		t.Fatal("the Application existed before its workspace's pull Secret was written")
+		t.Fatal("the Placement existed before its workspace's pull Secret was written")
 	}
 	if _, err := a.live(t); err != nil {
-		t.Fatalf("get Application: %v", err)
+		t.Fatalf("get Placement: %v", err)
 	}
 	secret := &corev1.Secret{}
 	key := client.ObjectKey{Namespace: testNamespace, Name: locoControllerV1.RegistryPullSecretName(testWorkspaceID)}
@@ -107,7 +107,7 @@ func TestAPullCredentialFailureFailsTheApplyAndLeavesNoApplication(t *testing.T)
 		t.Fatalf("apply error = %v, want the issue error", err)
 	}
 	if _, getErr := a.live(t); !apierrors.IsNotFound(getErr) {
-		t.Fatalf("Application after a failed issue: err = %v, want not found", getErr)
+		t.Fatalf("Placement after a failed issue: err = %v, want not found", getErr)
 	}
 }
 

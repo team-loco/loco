@@ -54,14 +54,14 @@ tests:
           path: rules
           content: {apiGroups: [""], resources: [nodes, pods], verbs: [list, watch]}
         template: templates/agent-rbac.yaml
-        documentSelector: {path: kind, value: ClusterRole}
-  - it: can inventory and delete workspace namespaces
+        documentIndex: 3
+  - it: can create, inventory and delete environment namespaces
     asserts:
       - contains:
           path: rules
-          content: {apiGroups: [""], resources: [namespaces], verbs: [list, delete]}
+          content: {apiGroups: [""], resources: [namespaces], verbs: [get, create]}
         template: templates/agent-rbac.yaml
-        documentSelector: {path: kind, value: ClusterRole}
+        documentIndex: 3
   - it: reports the chart's region
     set:
       global.region: us-ca-1
@@ -381,7 +381,7 @@ tests:
           path: rules
           content: {apiGroups: [""], resources: [secrets], verbs: [create, get, list, update, delete]}
         template: templates/agent-rbac.yaml
-        documentSelector: {path: kind, value: Role}
+        documentIndex: 1
 
   - it: rejects an unknown registry auth mode
     set:
@@ -403,3 +403,28 @@ tests:
       - equal:
           path: spec.template.metadata.labels["app.kubernetes.io/name"]
           value: loco-agent
+
+
+  - it: confines the agent Secret permissions to the release namespace
+    template: templates/agent-rbac.yaml
+    documentIndex: 1
+    asserts:
+      - equal:
+          path: metadata.namespace
+          value: loco-system
+      - contains:
+          path: rules
+          content: {apiGroups: [""], resources: [secrets], verbs: [create, get, list, update, delete]}
+
+  - it: grants only the agent cluster operations required for placement lifecycle
+    template: templates/agent-rbac.yaml
+    documentIndex: 3
+    asserts:
+      - equal:
+          path: rules
+          value:
+            - {apiGroups: [infra.loco.io], resources: [placements], verbs: [create, get, list, watch, update, patch, delete]}
+            - {apiGroups: [""], resources: [namespaces], verbs: [get, create]}
+            - {apiGroups: [""], resources: [namespaces], verbs: [list, delete]}
+            - {apiGroups: [""], resources: [nodes, pods], verbs: [list, watch]}
+            - {apiGroups: [batch], resources: [jobs], verbs: [get, list, watch, patch]}

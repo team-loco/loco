@@ -15,15 +15,15 @@ import (
 
 const (
 	testGroup    = "infra.loco.io"
-	testResource = "applications"
+	testResource = "placements"
 )
 
 func TestIsRetryable(t *testing.T) {
 	resource := schema.GroupResource{Group: testGroup, Resource: testResource}
 	conflictReason := errors.New("modified")
 	conflict := apierrors.NewConflict(resource, "resource-1", conflictReason)
-	wrappedConflict := fmt.Errorf("failed to apply Application: %w", conflict)
-	kind := schema.GroupKind{Group: testGroup, Kind: "Application"}
+	wrappedConflict := fmt.Errorf("failed to apply Placement: %w", conflict)
+	kind := schema.GroupKind{Group: testGroup, Kind: "Placement"}
 	invalid := apierrors.NewInvalid(kind, "resource-1", nil)
 	serverTimeout := apierrors.NewServerTimeout(resource, "patch", 1)
 	tooMany := apierrors.NewTooManyRequests("slow down", 1)
@@ -34,7 +34,7 @@ func TestIsRetryable(t *testing.T) {
 	plain := errors.New("boom")
 	dialErr := errors.New("connection refused")
 	netErr := &net.OpError{Op: "dial", Net: "tcp", Err: dialErr}
-	wrappedNetErr := fmt.Errorf("failed to apply Application: %w", netErr)
+	wrappedNetErr := fmt.Errorf("failed to apply Placement: %w", netErr)
 	badPayload := fmt.Errorf("%w: deploy payload is nil", applier.ErrInvalidPayload)
 	rpcUnavailable := connect.NewError(connect.CodeUnavailable, "control plane unavailable")
 	wrappedRPCUnavailable := fmt.Errorf("registry pull Secret: %w", rpcUnavailable)

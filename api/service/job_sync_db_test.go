@@ -255,7 +255,12 @@ func TestJobRunHistoryKeepsTheNewestRuns(t *testing.T) {
 
 func (f *runReportFixture) recordMissed(t *testing.T, ticks ...*agentv1.JobMissedTick) {
 	t.Helper()
-	report := &agentv1.JobMissedReport{PlacementId: f.placementID.String(), Ticks: ticks}
+	report := &agentv1.JobMissedReport{
+		PlacementNamespace: "loco-ws-env-test",
+		PlacementName:      "resource-job",
+		PlacementId:        f.placementID.String(),
+		Ticks:              ticks,
+	}
 	if err := f.server.recordJobMissed(context.Background(), f.clusterID, f.generation, report); err != nil {
 		t.Fatalf("record missed: %v", err)
 	}
@@ -451,9 +456,14 @@ func TestJobReportsFromAReplacedStreamAreNotAcked(t *testing.T) {
 	); err == nil {
 		t.Fatal("a run report from a replaced stream was acked")
 	}
-	missed := &agentv1.JobMissedReport{PlacementId: f.placementID.String(), Ticks: []*agentv1.JobMissedTick{
-		missedTick(time.Now(), deploymentv1.JobMissedReason_JOB_MISSED_REASON_CLUSTER_DOWN, ""),
-	}}
+	missed := &agentv1.JobMissedReport{
+		PlacementNamespace: "loco-ws-env-test",
+		PlacementName:      "resource-job",
+		PlacementId:        f.placementID.String(),
+		Ticks: []*agentv1.JobMissedTick{
+			missedTick(time.Now(), deploymentv1.JobMissedReason_JOB_MISSED_REASON_CLUSTER_DOWN, ""),
+		},
+	}
 	if err := f.server.recordJobMissed(ctx, f.clusterID, f.generation, missed); err == nil {
 		t.Fatal("a missed report from a replaced stream was acked")
 	}
@@ -579,5 +589,51 @@ VALUES ($1, $2, $3, 'us-va-1', $4, 'schedule', $5, $5, 'succeeded')`,
 	}
 	if got := f.regionStatus(t); got != resourcev1.ResourceStatus_RESOURCE_STATUS_DEGRADED {
 		t.Fatalf("region status after another region's runs pruned history = %s, want its failure kept", got)
+	}
+}
+
+func TestMissedReportAcknowledgesTheEnvironmentPlacement(t *testing.T) {
+	t.Parallel()
+	f := newRunReportFixture(t)
+	report := &agentv1.JobMissedReport{
+		PlacementId:        f.placementID.String(),
+		PlacementNamespace: "loco-ws-test-environment",
+		PlacementName:      "resource-test",
+		Ticks: []*agentv1.JobMissedTick{
+			missedTick(
+				time.Now().Truncate(time.Minute),
+				deploymentv1.JobMissedReason_JOB_MISSED_REASON_CLUSTER_DOWN,
+				"",
+			),
+		},
+	}
+	var ack *agentv1.JobMissedAck
+	session := newSyncSession(
+		f.server,
+		f.clusterID,
+		func(response *agentv1.SyncResponse) error { ack = response.GetJobMissedAck(); return nil },
+	)
+	session.generation = f.generation
+	settle, err := session.applyJobMissed(t.Context(), report)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ack != nil {
+		t.Fatal("acknowledgement preceded settlement")
+	}
+	if settle == nil {
+		t.Fatal("missing settlement")
+	}
+	if err := settle(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if ack.GetPlacementId() != report.GetPlacementId() ||
+		ack.GetPlacementNamespace() != report.GetPlacementNamespace() ||
+		ack.GetPlacementName() != report.GetPlacementName() {
+		t.Fatalf("acknowledgement lost placement address: %+v", ack)
+	}
+	if len(ack.GetTicks()) != 1 ||
+		!ack.GetTicks()[0].GetScheduledAt().AsTime().Equal(report.GetTicks()[0].GetScheduledAt().AsTime()) {
+		t.Fatalf("acknowledged ticks = %v", ack.GetTicks())
 	}
 }

@@ -191,7 +191,7 @@ func TestRestartAfterText(t *testing.T) {
 }
 
 func TestHealthWaitsForQuietReplicas(t *testing.T) {
-	r := &ApplicationReconciler{HealthyAfter: testHealthyAfter}
+	r := &PlacementReconciler{HealthyAfter: testHealthyAfter}
 	now := replicaTestNow
 	restartedAt := metav1.NewTime(now.Add(-2 * time.Minute))
 	restarted := observedReplica{status: loco.ReplicaStatus{LastRestart: &loco.ReplicaRestart{At: restartedAt}}}
@@ -224,7 +224,7 @@ func TestHealthWaitsForQuietReplicas(t *testing.T) {
 }
 
 func TestRevisionIsProvenOnceEveryReplicaServedForTheHealthWindow(t *testing.T) {
-	r := &ApplicationReconciler{HealthyAfter: testHealthyAfter}
+	r := &PlacementReconciler{HealthyAfter: testHealthyAfter}
 	now := replicaTestNow
 	serving := func(since time.Duration) observedReplica {
 		at := metav1.NewTime(now.Add(-since))
@@ -285,11 +285,10 @@ func TestObserveReplicasStopsTheRevisionPastTheBudget(t *testing.T) {
 	pod.Labels = map[string]string{labelApp: testAppName(app)}
 	set := ownedAtRevision(app, pod, "2")
 	client := fake.NewClientBuilder().WithScheme(workspaceTestScheme(t)).WithObjects(pod, set).Build()
-	r := &ApplicationReconciler{
-		Client: client, APIReader: client, WorkspaceNamespacePrefix: testWorkspaceNamespacePrefix,
-		HealthyAfter: testHealthyAfter,
+	r := &PlacementReconciler{
+		Client: client, APIReader: client, HealthyAfter: testHealthyAfter,
 	}
-	dep := appsv1ac.Deployment(testAppName(app), pod.Namespace).WithGeneration(1).
+	dep := appsv1ac.Deployment(testAppName(app), pod.Namespace).WithUID(testDeploymentUID(app)).WithGeneration(1).
 		WithSpec(appsv1ac.DeploymentSpec().WithReplicas(1)).
 		WithStatus(appsv1ac.DeploymentStatus().WithObservedGeneration(1).
 			WithReplicas(1).WithUpdatedReplicas(1).WithReadyReplicas(1).WithAvailableReplicas(1))
@@ -349,18 +348,20 @@ func TestLivenessKillEventMakesTheRestartAHealthCheck(t *testing.T) {
 	pod := restartedPod(1, corev1.ContainerStateTerminated{ExitCode: 137, FinishedAt: metav1.NewTime(now)})
 	pod.UID, pod.Name, pod.Namespace = "liveness-uid", "liveness-replica", testEnvironmentNamespace(app)
 	pod.Labels = map[string]string{labelApp: testAppName(app)}
-	pod.Annotations = ownerAnnotations(app)
+	pod.OwnerReferences = testOwnerReferences(app)
 	kube := fake.NewClientBuilder().WithScheme(workspaceTestScheme(t)).WithObjects(
 		pod, ownedAtRevision(app, pod, "1"),
 		&corev1.Namespace{Name: pod.Namespace, Labels: environmentNamespaceLabels(app)},
 	).Build()
-	r := &ApplicationReconciler{
-		Client:                   kube,
-		APIReader:                kube,
-		WorkspaceNamespacePrefix: testWorkspaceNamespacePrefix,
-		HealthyAfter:             testHealthyAfter,
+	r := &PlacementReconciler{
+		Client:    kube,
+		APIReader: kube,
+
+		HealthyAfter: testHealthyAfter,
 	}
-	dep := appsv1ac.Deployment(testAppName(app), pod.Namespace).WithSpec(appsv1ac.DeploymentSpec().WithReplicas(1))
+	dep := appsv1ac.Deployment(testAppName(app), pod.Namespace).
+		WithUID(testDeploymentUID(app)).
+		WithSpec(appsv1ac.DeploymentSpec().WithReplicas(1))
 	if _, err := r.observeReplicas(context.Background(), app, dep, now); err != nil {
 		t.Fatal(err)
 	}
@@ -372,13 +373,13 @@ func TestLivenessKillEventMakesTheRestartAHealthCheck(t *testing.T) {
 		Note:      "Container app failed liveness probe, will be restarted",
 		Regarding: corev1.ObjectReference{Kind: podKind, Name: pod.Name, Namespace: pod.Namespace, UID: pod.UID},
 	}
-	if got := r.applicationForPodEvent(context.Background(), kill); len(got) != 1 {
+	if got := r.placementForPodEvent(context.Background(), kill); len(got) != 1 {
 		t.Fatalf("kill event requests = %v", got)
 	}
 	stopping := kill.DeepCopy()
 	stopping.Note = "Stopping container app"
 	stopping.EventTime = metav1.NewMicroTime(now)
-	if got := r.applicationForPodEvent(context.Background(), stopping); len(got) != 0 {
+	if got := r.placementForPodEvent(context.Background(), stopping); len(got) != 0 {
 		t.Fatalf("a deletion's Killing event was recorded: %v", got)
 	}
 	if _, err := r.observeReplicas(context.Background(), app, dep, now); err != nil {

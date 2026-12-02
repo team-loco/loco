@@ -74,7 +74,7 @@ func testConfig() *Config {
 }
 
 func TestSendHeartbeatsEnqueuesOneAtOnceAndOneEveryInterval(t *testing.T) {
-	inspector := cluster.NewInspector(fake.NewClientset(), "loco-system", "loco-controller")
+	inspector := cluster.NewInspector(fake.NewClientset(), testAgentNamespace, "loco-controller")
 	a := &Agent{
 		inspector:         inspector,
 		domains:           testDomains(t),

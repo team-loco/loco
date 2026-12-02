@@ -212,6 +212,8 @@ message JobMissedReport {
     min_items: 1
     max_items: 288
   }];
+  string placement_namespace = 3 [(buf.validate.field).string.min_len = 1];
+  string placement_name = 4 [(buf.validate.field).string.min_len = 1];
 }
 
 // JobMissedTick is one scheduled time that started no run.
@@ -304,6 +306,8 @@ message JobRunAck {
 message JobMissedAck {
   string placement_id = 1;
   repeated JobMissedTick ticks = 2;
+  string placement_namespace = 3;
+  string placement_name = 4;
 }
 
 message Apply {
@@ -316,13 +320,14 @@ message Apply {
   string traceparent = 6 [(buf.validate.field).string.max_len = 256];
 }
 
-// EnvSecret carries the secret values a placement declares, beside the Application that never holds them.
+// EnvSecret carries the secret values a placement declares, beside the Placement that never holds them.
 message EnvSecret {
   int64 revision = 1;
   map<string, bytes> data = 2;
 }
 
 message Delete {
+  string environment_id = 4;
   string placement_id = 1;
   int64 revision = 2;
   string resource_id = 3;
