@@ -25,7 +25,7 @@ const (
 	KindImport
 )
 
-// Service is a service or cron job as the environment runs it. Partial is empty when no file owns it.
+// Service is a service or job as the environment runs it. Partial is empty when no file owns it.
 // Built is true when a succeeded build exists for it, RunningRegions are the regions where it
 // has an active deployment in the environment, and Elsewhere is true when another environment
 // of the workspace has one. A service the file dropped is deleted only from the environment
@@ -33,7 +33,7 @@ const (
 // operation here.
 type Service struct {
 	Name           string
-	Cron           bool
+	Job            bool
 	Partial        string
 	Built          bool
 	RunningRegions []string
@@ -52,9 +52,9 @@ type ImageResult struct {
 	Err    error
 }
 
-// Input is everything the planner needs. Services and Crons are the file's services and cron
+// Input is everything the planner needs. Services and Jobs are the file's services and job
 // jobs resolved for the environment, Disabled the names of both the environment turns off, true
-// for a cron job, FileEnvironments the
+// for a job, FileEnvironments the
 // environment names the file mentions, Environments the
 // names that exist in the workspace, Clusters the cluster a deployment to each region lands on,
 // References the environment's secrets and the workspace's resources the variables refer to,
@@ -64,7 +64,7 @@ type ImageResult struct {
 type Input struct {
 	Partial          string
 	Services         map[string]locofile.Service
-	Crons            map[string]locofile.Cron
+	Jobs             map[string]locofile.Job
 	Disabled         map[string]bool
 	FileEnvironments []string
 	Environments     []string
@@ -94,7 +94,7 @@ type Operation struct {
 	Destructive bool
 	NeedsDeploy bool
 	Desired     State
-	Cron        bool
+	Job         bool
 }
 
 // Error is one reason the plan cannot be applied.
@@ -117,7 +117,7 @@ type Plan struct {
 
 // Compute builds the plan. It returns an error only when the input violates its contract.
 func Compute(in Input) (Plan, error) {
-	plan := Plan{Desired: make(map[string]State, len(in.Services)+len(in.Crons))}
+	plan := Plan{Desired: make(map[string]State, len(in.Services)+len(in.Jobs))}
 	plan.Errors = append(plan.Errors, unknownEnvironments(in)...)
 
 	live := make(map[string]Service, len(in.Live))
@@ -132,11 +132,11 @@ func Compute(in Input) (Plan, error) {
 		}
 		plan.Errors = append(plan.Errors, stateErrs...)
 		plan.Desired[name] = desired
-		isService := desired.Cron == nil
+		isService := desired.Job == nil
 
 		current, exists := live[name]
 		switch {
-		case exists && current.Cron == isService:
+		case exists && current.Job == isService:
 			plan.Errors = append(plan.Errors, Error{Service: name, Err: kindChanged(current)})
 		case !exists:
 			plan.Operations = append(plan.Operations, Operation{
@@ -145,7 +145,7 @@ func Compute(in Input) (Plan, error) {
 				Changes:     diff(nil, &desired),
 				NeedsDeploy: desired.Image == "",
 				Desired:     desired,
-				Cron:        !isService,
+				Job:         !isService,
 			})
 		case current.Partial == in.Partial:
 			op := Update(current, desired)
@@ -160,7 +160,7 @@ func Compute(in Input) (Plan, error) {
 				Destructive: stopsRunningRegion(current, desired),
 				NeedsDeploy: needsBuild(current, desired),
 				Desired:     desired,
-				Cron:        current.Cron,
+				Job:         current.Job,
 			})
 		default:
 			owned := fmt.Errorf("%w: %s", ErrOwnedByOtherPartial, current.Partial)
@@ -173,7 +173,7 @@ func Compute(in Input) (Plan, error) {
 		if !exists || !current.Running() {
 			continue
 		}
-		if current.Cron != in.Disabled[name] {
+		if current.Job != in.Disabled[name] {
 			plan.Errors = append(plan.Errors, Error{Service: name, Err: kindChanged(current)})
 			continue
 		}
@@ -191,7 +191,7 @@ func Compute(in Input) (Plan, error) {
 			Service:     name,
 			Changes:     []Change{disabledChange},
 			Destructive: true,
-			Cron:        current.Cron,
+			Job:         current.Job,
 		})
 	}
 
@@ -211,7 +211,7 @@ func Compute(in Input) (Plan, error) {
 		}
 		plan.Operations = append(
 			plan.Operations,
-			Operation{Kind: KindDelete, Service: name, Destructive: true, Cron: service.Cron},
+			Operation{Kind: KindDelete, Service: name, Destructive: true, Job: service.Job},
 		)
 	}
 	slices.SortFunc(plan.Operations, func(a, b Operation) int {
@@ -235,7 +235,7 @@ func resolveReferences(in Input, plan *Plan) []Error {
 		env.Resources = make(map[string]varref.Target, len(plan.Desired))
 	}
 	for name, desired := range plan.Desired {
-		if desired.Cron == nil {
+		if desired.Job == nil {
 			env.Resources[name] = referenceTarget(desired)
 		}
 	}
@@ -283,12 +283,12 @@ func unknownEnvironments(in Input) []Error {
 	return errs
 }
 
-// declaredState is a service or cron job of the file as the apply would write it, with the
+// declaredState is a service or job of the file as the apply would write it, with the
 // errors that stop it.
 func declaredState(name string, in Input) (State, []Error, error) {
 	service, isService := in.Services[name]
-	cron := in.Crons[name]
-	image := cron.Image
+	job := in.Jobs[name]
+	image := job.Image
 	if isService {
 		image = service.Image
 	}
@@ -301,23 +301,23 @@ func declaredState(name string, in Input) (State, []Error, error) {
 	if isService {
 		desired = fileState(service, pinned, in.Defaults)
 	} else {
-		desired = cronFileState(cron, pinned)
-		errs = append(errs, validateSchedule(name, desired.Cron, in.Defaults.CronMinInterval, in.Now)...)
+		desired = jobFileState(job, pinned)
+		errs = append(errs, validateSchedule(name, desired.Job, in.Defaults.JobMinInterval, in.Now)...)
 	}
 	return desired, append(errs, ValidateState(name, desired, in.Clusters)...), nil
 }
 
-// declaredNames returns, sorted, the names of the file's services and cron jobs.
+// declaredNames returns, sorted, the names of the file's services and jobs.
 func declaredNames(in Input) []string {
 	names := slices.Collect(maps.Keys(in.Services))
-	names = slices.AppendSeq(names, maps.Keys(in.Crons))
+	names = slices.AppendSeq(names, maps.Keys(in.Jobs))
 	slices.Sort(names)
 	return names
 }
 
 func kindChanged(current Service) error {
-	if current.Cron {
-		return fmt.Errorf("%w: %s is a cron job", ErrKindChanged, current.Name)
+	if current.Job {
+		return fmt.Errorf("%w: %s is a job", ErrKindChanged, current.Name)
 	}
 	return fmt.Errorf("%w: %s is a service", ErrKindChanged, current.Name)
 }
@@ -384,7 +384,7 @@ func Update(current Service, desired State) Operation {
 		Destructive: stopsRunningRegion(current, desired),
 		NeedsDeploy: needsBuild(current, desired),
 		Desired:     desired,
-		Cron:        current.Cron,
+		Job:         current.Job,
 	}
 }
 

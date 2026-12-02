@@ -12,7 +12,7 @@ type File struct {
 	Version  int                `json:"version"`
 	Partial  string             `json:"partial"`
 	Services map[string]Service `json:"services,omitempty"`
-	Crons    map[string]Cron    `json:"crons,omitempty"`
+	Jobs     map[string]Job     `json:"jobs,omitempty"`
 
 	raw map[string]any
 }

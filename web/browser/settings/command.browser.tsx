@@ -1,7 +1,7 @@
 import { create } from "@bufbuild/protobuf";
 import { expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
-import { DeploymentService, CronDeploymentSpecSchema } from "@gen/loco/deployment/v1/deployment_pb";
+import { DeploymentService, JobDeploymentSpecSchema } from "@gen/loco/deployment/v1/deployment_pb";
 import { ResourceType, ResourceSpecSchema } from "@gen/loco/resource/v1/resource_pb";
 import {
 	DIGEST,
@@ -104,15 +104,15 @@ test("the saved command and arguments open through the resource page's spec acti
 	await expect.element(dialog).not.toBeInTheDocument();
 });
 
-test("cron settings use stored image command defaults without creating overrides", async () => {
+test("job settings use stored image command defaults without creating overrides", async () => {
 	const fixture = settingsFixture();
-	fixture.state.resource.type = ResourceType.CRON;
+	fixture.state.resource.type = ResourceType.JOB;
 	const configuration = fixture.state.resource.environments[0];
 	const spec = fixture.state.deployments[0]?.spec;
-	if (configuration === undefined || spec?.spec.case !== "service") throw new Error("Missing cron fixture");
+	if (configuration === undefined || spec?.spec.case !== "service") throw new Error("Missing job fixture");
 	configuration.spec = create(ResourceSpecSchema, {
 		spec: {
-			case: "cron",
+			case: "job",
 			value: {
 				schedule: "0 3 * * *",
 				timeoutSeconds: 300,
@@ -122,11 +122,11 @@ test("cron settings use stored image command defaults without creating overrides
 		},
 	});
 	const build = spec.spec.value.build;
-	if (build === undefined) throw new Error("Missing cron image fixture");
+	if (build === undefined) throw new Error("Missing job image fixture");
 	build.image = "registry.example.com/backup:1";
 	spec.spec = {
-		case: "cron",
-		value: create(CronDeploymentSpecSchema, {
+		case: "job",
+		value: create(JobDeploymentSpecSchema, {
 			build,
 			schedule: "0 3 * * *",
 			timeoutSeconds: 300,

@@ -337,21 +337,21 @@ func rollbackRegions(
 	if lockErr := lockPinnedBuildImage(ctx, qtx, deploymentBuild(spec)); lockErr != nil {
 		return uuid.Nil, lockErr
 	}
-	service, cron := spec.GetService(), spec.GetCron()
+	service, job := spec.GetService(), spec.GetJob()
 	regions := make(map[string]*deploymentv1.RegionDeploymentTarget, len(targets))
 	for _, target := range targets {
 		regions[target.region] = service.GetRegions()[target.region]
-		if cron != nil {
-			regions[target.region] = cron.GetRegions()[target.region]
+		if job != nil {
+			regions[target.region] = job.GetRegions()[target.region]
 		}
 	}
-	if cron != nil {
-		cron.Regions = regions
+	if job != nil {
+		job.Regions = regions
 		config, configErr := resourceEnvironment(ctx, qtx, canceled.ResourceID, canceled.EnvironmentID)
 		if configErr != nil {
 			return uuid.Nil, configErr
 		}
-		if settingsErr := recordCronVersionSettings(ctx, qtx, config, cron); settingsErr != nil {
+		if settingsErr := recordJobVersionSettings(ctx, qtx, config, job); settingsErr != nil {
 			return uuid.Nil, settingsErr
 		}
 	} else {
@@ -369,7 +369,7 @@ func rollbackRegions(
 			SourceDeploymentID: &previous.ID,
 		},
 		service:  service,
-		cron:     cron,
+		job:      job,
 		resolved: storedResolution(previous),
 		targets:  targets,
 		render:   render.payload,

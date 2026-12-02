@@ -14,18 +14,18 @@ import (
 
 var (
 	errNoScaleFlags = errors.New(
-		"at least one of --replicas, --cpu, or --memory must be provided; a cron job takes only --cpu and --memory",
+		"at least one of --replicas, --cpu, or --memory must be provided; a job takes only --cpu and --memory",
 	)
 	errReplicasTooLow = errors.New("replicas must be >= 1")
-	errScaleCron      = errors.New("is a cron job and runs one run at a time; set only --cpu or --memory")
+	errScaleJob       = errors.New("is a job and runs one run at a time; set only --cpu or --memory")
 )
 
 func newScaleCmd() *cobra.Command {
 	var region string
 	cmd := &cobra.Command{
 		Use:   "scale <name>",
-		Short: "Scale a service's or cron job's resources in one environment",
-		Long: `Scale a service's replicas, CPU, or memory in one environment. A cron job runs one run at a
+		Short: "Scale a service's or job's resources in one environment",
+		Long: `Scale a service's replicas, CPU, or memory in one environment. A job runs one run at a
 time in a region, so it takes only --cpu and --memory: the size of each run.
 
 --env or LOCO_ENV names the environment; a workspace with a single environment uses it.
@@ -77,12 +77,12 @@ Examples:
 			if err != nil {
 				return err
 			}
-			if cmdutil.IsCron(resource) && replicas != -1 {
-				return fmt.Errorf("%s %w", name, errScaleCron)
+			if cmdutil.IsJob(resource) && replicas != -1 {
+				return fmt.Errorf("%s %w", name, errScaleJob)
 			}
 			kind := "service"
-			if cmdutil.IsCron(resource) {
-				kind = "cron job"
+			if cmdutil.IsJob(resource) {
+				kind = "job"
 			}
 			slog.Debug("scaling service", "resource_id", resource.GetId(), "name", name, "environment", env.GetSlug())
 

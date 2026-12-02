@@ -20,7 +20,7 @@ type Watcher struct {
 	reader    client.Reader
 	namespace string
 	feed      *kube.Feed[*agentv1.PlacementStatus]
-	missed    *kube.Feed[*agentv1.CronMissedReport]
+	missed    *kube.Feed[*agentv1.JobMissedReport]
 	cache     *kube.Cache
 }
 
@@ -60,7 +60,7 @@ func newWatcher(reader client.Reader, namespace string) *Watcher {
 		reader:    reader,
 		namespace: namespace,
 		feed:      kube.NewFeed[*agentv1.PlacementStatus](),
-		missed:    kube.NewFeed[*agentv1.CronMissedReport](),
+		missed:    kube.NewFeed[*agentv1.JobMissedReport](),
 	}
 }
 
@@ -178,9 +178,9 @@ func (w *Watcher) observe(app *locoControllerV1.Application) {
 		ReadyReplicas:    app.Status.ReadyReplicas,
 	}
 	if app.Spec.Type == locoControllerV1.ResourceTypeCron {
-		status.Cron = &agentv1.CronPlacementStatus{}
+		status.Job = &agentv1.JobPlacementStatus{}
 		if cron := app.Status.Cron; cron != nil && cron.NextTick != nil {
-			status.Cron.NextRunAt = timestamppb.New(cron.NextTick.Time)
+			status.Job.NextRunAt = timestamppb.New(cron.NextTick.Time)
 		}
 		w.observeMissed(placementID, app.Status.Cron)
 	}

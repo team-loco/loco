@@ -91,8 +91,8 @@ const (
 	defaultApplyRetryDelay    = int32(5 * time.Minute / time.Second)
 	defaultMaxRestarts        = 2
 	defaultDeployTimeout      = int32(10 * time.Minute / time.Second)
-	defaultCronTimeout        = int32(time.Hour / time.Second)
-	defaultCronMinInterval    = int32(5 * time.Minute / time.Second)
+	defaultJobTimeout         = int32(time.Hour / time.Second)
+	defaultJobMinInterval     = int32(5 * time.Minute / time.Second)
 	defaultSchemaURL          = "https://loco.build/schemas/loco.v1.json"
 
 	defaultRegistryScheme            = "https://"
@@ -703,8 +703,8 @@ func newServiceDefaults() servicedefaults.Defaults {
 		HealthStartupGracePeriod: envconfig.Int32("LOCO_DEFAULT_HEALTH_STARTUP_GRACE_PERIOD", defaultHealthGracePeriod),
 		MaxRestarts:              positiveInt32Env("LOCO_DEFAULT_MAX_RESTARTS", defaultMaxRestarts),
 		DeployTimeout:            positiveInt32Env("LOCO_DEFAULT_DEPLOY_TIMEOUT", defaultDeployTimeout),
-		CronTimeout:              positiveInt32Env("LOCO_DEFAULT_CRON_TIMEOUT", defaultCronTimeout),
-		CronMinInterval:          positiveInt32Env("LOCO_CRON_MIN_INTERVAL", defaultCronMinInterval),
+		JobTimeout:               positiveInt32Env("LOCO_DEFAULT_JOB_TIMEOUT", defaultJobTimeout),
+		JobMinInterval:           positiveInt32Env("LOCO_JOB_MIN_INTERVAL", defaultJobMinInterval),
 	}
 	if err := defaults.Validate(); err != nil {
 		panic(fmt.Errorf("%w: %w", errInvalidServiceDefault, err))

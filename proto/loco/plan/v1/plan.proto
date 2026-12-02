@@ -143,7 +143,7 @@ message PlanOperation {
   bool destructive = 4;
   // needs_deploy marks a source service with no build: apply cannot start it until loco deploy runs.
   bool needs_deploy = 5;
-  // RESOURCE_TYPE_SERVICE or RESOURCE_TYPE_CRON: the kind of resource the operation acts on.
+  // RESOURCE_TYPE_SERVICE or RESOURCE_TYPE_JOB: the kind of resource the operation acts on.
   loco.resource.v1.ResourceType type = 6;
 }
 

@@ -59,11 +59,11 @@ func validateCmdFunc(path string) error {
 	fmt.Printf("%s %s is valid\n", style.Render("✓"), path)
 	fmt.Printf("Partial: %s\n", file.Partial)
 	fmt.Printf("Services: %s\n", strings.Join(slices.Sorted(maps.Keys(file.Services)), ", "))
-	if len(file.Crons) > 0 {
-		fmt.Printf("Crons: %s\n", strings.Join(slices.Sorted(maps.Keys(file.Crons)), ", "))
+	if len(file.Jobs) > 0 {
+		fmt.Printf("Jobs: %s\n", strings.Join(slices.Sorted(maps.Keys(file.Jobs)), ", "))
 	}
 	environments := append([]string{""}, locofile.EnvironmentNames(file)...)
-	return warnMultiRegionCrons(os.Stderr, file, environments)
+	return warnMultiRegionJobs(os.Stderr, file, environments)
 }
 
 // validateAgainstSchema reports each schema violation on its own line, prefixed with the

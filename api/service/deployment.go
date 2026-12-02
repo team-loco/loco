@@ -110,8 +110,8 @@ func withObservabilityDefaults(spec *deploymentv1.DeploymentSpec) {
 	switch v := spec.GetSpec().(type) {
 	case *deploymentv1.DeploymentSpec_Service:
 		v.Service.Observability = observabilityconfig.Resolve(nil, v.Service.GetObservability()).Proto()
-	case *deploymentv1.DeploymentSpec_Cron:
-		v.Cron.Observability = observabilityconfig.Resolve(nil, v.Cron.GetObservability()).Proto()
+	case *deploymentv1.DeploymentSpec_Job:
+		v.Job.Observability = observabilityconfig.Resolve(nil, v.Job.GetObservability()).Proto()
 	}
 }
 
@@ -307,8 +307,8 @@ func (s *DeploymentServer) CreateDeployment(
 	if err != nil {
 		return nil, err
 	}
-	if resource.Type == genDb.ResourceTypeCron {
-		return s.createCronDeployment(ctx, req, resource, env, trigger, source)
+	if resource.Type == genDb.ResourceTypeJob {
+		return s.createJobDeployment(ctx, req, resource, env, trigger, source)
 	}
 
 	input, err := s.loadDeploymentInput(ctx, req, source, resource)

@@ -35,8 +35,8 @@ func validate(file *File) error {
 	case !IsDNSLabel(file.Partial):
 		errs = append(errs, &FieldError{Path: keyPartial, Err: ErrInvalidName})
 	}
-	if file.Services == nil && file.Crons == nil {
-		errs = append(errs, &FieldError{Path: keyServices + " or " + keyCrons, Err: ErrNothingDeclared})
+	if file.Services == nil && file.Jobs == nil {
+		errs = append(errs, &FieldError{Path: keyServices + " or " + keyJobs, Err: ErrNothingDeclared})
 	}
 
 	for _, name := range sortedKeys(file.Services) {
@@ -50,16 +50,16 @@ func validate(file *File) error {
 			errs = append(errs, validateOverride(servicePath(name, keyEnvironments, env), override)...)
 		}
 	}
-	for _, name := range sortedKeys(file.Crons) {
-		cron := file.Crons[name]
-		path := entryPath(keyCrons, name)
+	for _, name := range sortedKeys(file.Jobs) {
+		job := file.Jobs[name]
+		path := entryPath(keyJobs, name)
 		if !IsDNSLabel(name) {
 			errs = append(errs, &FieldError{Path: path, Err: ErrInvalidName})
 		}
 		if _, taken := file.Services[name]; taken {
 			errs = append(errs, &FieldError{Path: path, Err: ErrNameTaken})
 		}
-		errs = append(errs, validateCron(path, cron)...)
+		errs = append(errs, validateJob(path, job)...)
 	}
 	if len(errs) > 0 {
 		return errors.Join(errs...)
@@ -69,7 +69,7 @@ func validate(file *File) error {
 		if _, err := Resolve(file, env); err != nil {
 			errs = append(errs, err)
 		}
-		if _, err := ResolveCrons(file, env); err != nil {
+		if _, err := ResolveJobs(file, env); err != nil {
 			errs = append(errs, err)
 		}
 	}
@@ -180,8 +180,8 @@ func EnvironmentNames(file *File) []string {
 			names[env] = struct{}{}
 		}
 	}
-	for _, cron := range file.Crons {
-		for env := range cron.Environments {
+	for _, job := range file.Jobs {
+		for env := range job.Environments {
 			names[env] = struct{}{}
 		}
 	}

@@ -79,7 +79,7 @@ export const FIELDS: FieldDef[] = [
 	{ key: "level", label: "Level", views: ["logs"], negate: ["logs"] },
 	{ key: "replica", label: "Replica", views: ["logs"], negate: ["logs"] },
 	{ key: "build", label: "Build ID", views: ["logs"], negate: ["logs"], scope: "workspace" },
-	{ key: "run", label: "Cron run ID", views: ["logs"], negate: ["logs"], scope: "workspace" },
+	{ key: "run", label: "Job run ID", views: ["logs"], negate: ["logs"], scope: "workspace" },
 	{ key: "region", label: "Region", views: REGION_VIEWS, negate: REGION_VIEWS },
 	{ key: "method", label: "HTTP method", views: ["logs"], negate: ["logs"] },
 	{ key: "severity", label: "Severity", views: ["events"], negate: ["events"] },

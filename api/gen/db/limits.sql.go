@@ -95,7 +95,7 @@ func (q *Queries) CountWorkspaceResources(ctx context.Context, workspaceID uuid.
 }
 
 const getOrgLimitOverrides = `-- name: GetOrgLimitOverrides :one
-SELECT org_id, workspaces_per_org, members_per_org, invitations_per_org, environments_per_workspace, resources_per_workspace, webhooks_per_workspace, tokens_per_entity, secrets_per_environment, deployment_history, build_history, log_retention_days, trace_retention_days, metric_retention_days, expired_token_retention_days, cron_run_history, reason, updated_by, updated_at FROM org_limit_overrides WHERE org_id = $1
+SELECT org_id, workspaces_per_org, members_per_org, invitations_per_org, environments_per_workspace, resources_per_workspace, webhooks_per_workspace, tokens_per_entity, secrets_per_environment, deployment_history, build_history, log_retention_days, trace_retention_days, metric_retention_days, expired_token_retention_days, job_run_history, reason, updated_by, updated_at FROM org_limit_overrides WHERE org_id = $1
 `
 
 func (q *Queries) GetOrgLimitOverrides(ctx context.Context, orgID uuid.UUID) (OrgLimitOverride, error) {
@@ -117,7 +117,7 @@ func (q *Queries) GetOrgLimitOverrides(ctx context.Context, orgID uuid.UUID) (Or
 		&i.TraceRetentionDays,
 		&i.MetricRetentionDays,
 		&i.ExpiredTokenRetentionDays,
-		&i.CronRunHistory,
+		&i.JobRunHistory,
 		&i.Reason,
 		&i.UpdatedBy,
 		&i.UpdatedAt,
@@ -192,7 +192,7 @@ INSERT INTO org_limit_overrides (
     trace_retention_days,
     metric_retention_days,
     expired_token_retention_days,
-    cron_run_history,
+    job_run_history,
     reason,
     updated_by
 )
@@ -231,11 +231,11 @@ ON CONFLICT (org_id) DO UPDATE SET
     trace_retention_days = EXCLUDED.trace_retention_days,
     metric_retention_days = EXCLUDED.metric_retention_days,
     expired_token_retention_days = EXCLUDED.expired_token_retention_days,
-    cron_run_history = EXCLUDED.cron_run_history,
+    job_run_history = EXCLUDED.job_run_history,
     reason = EXCLUDED.reason,
     updated_by = EXCLUDED.updated_by,
     updated_at = NOW()
-RETURNING org_id, workspaces_per_org, members_per_org, invitations_per_org, environments_per_workspace, resources_per_workspace, webhooks_per_workspace, tokens_per_entity, secrets_per_environment, deployment_history, build_history, log_retention_days, trace_retention_days, metric_retention_days, expired_token_retention_days, cron_run_history, reason, updated_by, updated_at
+RETURNING org_id, workspaces_per_org, members_per_org, invitations_per_org, environments_per_workspace, resources_per_workspace, webhooks_per_workspace, tokens_per_entity, secrets_per_environment, deployment_history, build_history, log_retention_days, trace_retention_days, metric_retention_days, expired_token_retention_days, job_run_history, reason, updated_by, updated_at
 `
 
 type UpsertOrgLimitOverridesParams struct {
@@ -254,7 +254,7 @@ type UpsertOrgLimitOverridesParams struct {
 	TraceRetentionDays        *int32     `json:"traceRetentionDays"`
 	MetricRetentionDays       *int32     `json:"metricRetentionDays"`
 	ExpiredTokenRetentionDays *int32     `json:"expiredTokenRetentionDays"`
-	CronRunHistory            *int32     `json:"cronRunHistory"`
+	JobRunHistory             *int32     `json:"jobRunHistory"`
 	Reason                    string     `json:"reason"`
 	UpdatedBy                 *uuid.UUID `json:"updatedBy"`
 }
@@ -276,7 +276,7 @@ func (q *Queries) UpsertOrgLimitOverrides(ctx context.Context, arg UpsertOrgLimi
 		arg.TraceRetentionDays,
 		arg.MetricRetentionDays,
 		arg.ExpiredTokenRetentionDays,
-		arg.CronRunHistory,
+		arg.JobRunHistory,
 		arg.Reason,
 		arg.UpdatedBy,
 	)
@@ -297,7 +297,7 @@ func (q *Queries) UpsertOrgLimitOverrides(ctx context.Context, arg UpsertOrgLimi
 		&i.TraceRetentionDays,
 		&i.MetricRetentionDays,
 		&i.ExpiredTokenRetentionDays,
-		&i.CronRunHistory,
+		&i.JobRunHistory,
 		&i.Reason,
 		&i.UpdatedBy,
 		&i.UpdatedAt,

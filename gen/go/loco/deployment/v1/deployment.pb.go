@@ -859,9 +859,9 @@ func (x *ServiceRouting) GetIdleTimeout() int32 {
 	return 0
 }
 
-// CronDeploymentSpec is the deployment specification for CRON type resources: one version of the
+// JobDeploymentSpec is the deployment specification for JOB type resources: one version of the
 // job, its container and its schedule together.
-type CronDeploymentSpec struct {
+type JobDeploymentSpec struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	Build *BuildSource           `protobuf:"bytes,1,opt,name=build,proto3" json:"build,omitempty"`
 	// The variables each run gets, written and resolved like ServiceDeploymentSpec.env.
@@ -874,7 +874,7 @@ type CronDeploymentSpec struct {
 	Platform string `protobuf:"bytes,5,opt,name=platform,proto3" json:"platform,omitempty"`
 	// Defaults to the environment configuration when omitted; stored in the deployment snapshot.
 	Observability *ObservabilityConfig `protobuf:"bytes,6,opt,name=observability,proto3" json:"observability,omitempty"`
-	// The CPU and memory of a run in each region, keyed by region name; a cron job has no replicas
+	// The CPU and memory of a run in each region, keyed by region name; a job has no replicas
 	// or autoscaling. Each region runs the schedule on its own, so a job in two regions runs twice
 	// per scheduled time. In a request, an entry overrides the environment's region target; the
 	// stored snapshot carries every target region filled in.
@@ -893,20 +893,20 @@ type CronDeploymentSpec struct {
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *CronDeploymentSpec) Reset() {
-	*x = CronDeploymentSpec{}
+func (x *JobDeploymentSpec) Reset() {
+	*x = JobDeploymentSpec{}
 	mi := &file_loco_deployment_v1_deployment_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *CronDeploymentSpec) String() string {
+func (x *JobDeploymentSpec) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*CronDeploymentSpec) ProtoMessage() {}
+func (*JobDeploymentSpec) ProtoMessage() {}
 
-func (x *CronDeploymentSpec) ProtoReflect() protoreflect.Message {
+func (x *JobDeploymentSpec) ProtoReflect() protoreflect.Message {
 	mi := &file_loco_deployment_v1_deployment_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -918,82 +918,82 @@ func (x *CronDeploymentSpec) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use CronDeploymentSpec.ProtoReflect.Descriptor instead.
-func (*CronDeploymentSpec) Descriptor() ([]byte, []int) {
+// Deprecated: Use JobDeploymentSpec.ProtoReflect.Descriptor instead.
+func (*JobDeploymentSpec) Descriptor() ([]byte, []int) {
 	return file_loco_deployment_v1_deployment_proto_rawDescGZIP(), []int{7}
 }
 
-func (x *CronDeploymentSpec) GetBuild() *BuildSource {
+func (x *JobDeploymentSpec) GetBuild() *BuildSource {
 	if x != nil {
 		return x.Build
 	}
 	return nil
 }
 
-func (x *CronDeploymentSpec) GetEnv() map[string]string {
+func (x *JobDeploymentSpec) GetEnv() map[string]string {
 	if x != nil {
 		return x.Env
 	}
 	return nil
 }
 
-func (x *CronDeploymentSpec) GetCommand() []string {
+func (x *JobDeploymentSpec) GetCommand() []string {
 	if x != nil {
 		return x.Command
 	}
 	return nil
 }
 
-func (x *CronDeploymentSpec) GetArgs() []string {
+func (x *JobDeploymentSpec) GetArgs() []string {
 	if x != nil {
 		return x.Args
 	}
 	return nil
 }
 
-func (x *CronDeploymentSpec) GetPlatform() string {
+func (x *JobDeploymentSpec) GetPlatform() string {
 	if x != nil {
 		return x.Platform
 	}
 	return ""
 }
 
-func (x *CronDeploymentSpec) GetObservability() *ObservabilityConfig {
+func (x *JobDeploymentSpec) GetObservability() *ObservabilityConfig {
 	if x != nil {
 		return x.Observability
 	}
 	return nil
 }
 
-func (x *CronDeploymentSpec) GetRegions() map[string]*RegionDeploymentTarget {
+func (x *JobDeploymentSpec) GetRegions() map[string]*RegionDeploymentTarget {
 	if x != nil {
 		return x.Regions
 	}
 	return nil
 }
 
-func (x *CronDeploymentSpec) GetSchedule() string {
+func (x *JobDeploymentSpec) GetSchedule() string {
 	if x != nil {
 		return x.Schedule
 	}
 	return ""
 }
 
-func (x *CronDeploymentSpec) GetTimeZone() string {
+func (x *JobDeploymentSpec) GetTimeZone() string {
 	if x != nil {
 		return x.TimeZone
 	}
 	return ""
 }
 
-func (x *CronDeploymentSpec) GetTimeoutSeconds() int32 {
+func (x *JobDeploymentSpec) GetTimeoutSeconds() int32 {
 	if x != nil && x.TimeoutSeconds != nil {
 		return *x.TimeoutSeconds
 	}
 	return 0
 }
 
-func (x *CronDeploymentSpec) GetRetries() int32 {
+func (x *JobDeploymentSpec) GetRetries() int32 {
 	if x != nil && x.Retries != nil {
 		return *x.Retries
 	}
@@ -1007,7 +1007,7 @@ type DeploymentSpec struct {
 	// Types that are valid to be assigned to Spec:
 	//
 	//	*DeploymentSpec_Service
-	//	*DeploymentSpec_Cron
+	//	*DeploymentSpec_Job
 	Spec          isDeploymentSpec_Spec `protobuf_oneof:"spec"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -1059,10 +1059,10 @@ func (x *DeploymentSpec) GetService() *ServiceDeploymentSpec {
 	return nil
 }
 
-func (x *DeploymentSpec) GetCron() *CronDeploymentSpec {
+func (x *DeploymentSpec) GetJob() *JobDeploymentSpec {
 	if x != nil {
-		if x, ok := x.Spec.(*DeploymentSpec_Cron); ok {
-			return x.Cron
+		if x, ok := x.Spec.(*DeploymentSpec_Job); ok {
+			return x.Job
 		}
 	}
 	return nil
@@ -1076,13 +1076,13 @@ type DeploymentSpec_Service struct {
 	Service *ServiceDeploymentSpec `protobuf:"bytes,1,opt,name=service,proto3,oneof"`
 }
 
-type DeploymentSpec_Cron struct {
-	Cron *CronDeploymentSpec `protobuf:"bytes,2,opt,name=cron,proto3,oneof"`
+type DeploymentSpec_Job struct {
+	Job *JobDeploymentSpec `protobuf:"bytes,2,opt,name=job,proto3,oneof"`
 }
 
 func (*DeploymentSpec_Service) isDeploymentSpec_Spec() {}
 
-func (*DeploymentSpec_Cron) isDeploymentSpec_Spec() {}
+func (*DeploymentSpec_Job) isDeploymentSpec_Spec() {}
 
 // Deployment is one rollout request for a resource in an environment. It fans out to one
 // placement per target region; the status aggregates the placements.
@@ -3481,15 +3481,15 @@ const file_loco_deployment_v1_deployment_proto_rawDesc = "" +
 	"\x0eServiceRouting\x12\x1f\n" +
 	"\vpath_prefix\x18\x01 \x01(\tR\n" +
 	"pathPrefix\x12!\n" +
-	"\fidle_timeout\x18\x02 \x01(\x05R\vidleTimeout\"\x89\x06\n" +
-	"\x12CronDeploymentSpec\x12=\n" +
-	"\x05build\x18\x01 \x01(\v2\x1f.loco.deployment.v1.BuildSourceB\x06\xbaH\x03\xc8\x01\x01R\x05build\x12A\n" +
-	"\x03env\x18\x02 \x03(\v2/.loco.deployment.v1.CronDeploymentSpec.EnvEntryR\x03env\x12(\n" +
+	"\fidle_timeout\x18\x02 \x01(\x05R\vidleTimeout\"\x86\x06\n" +
+	"\x11JobDeploymentSpec\x12=\n" +
+	"\x05build\x18\x01 \x01(\v2\x1f.loco.deployment.v1.BuildSourceB\x06\xbaH\x03\xc8\x01\x01R\x05build\x12@\n" +
+	"\x03env\x18\x02 \x03(\v2..loco.deployment.v1.JobDeploymentSpec.EnvEntryR\x03env\x12(\n" +
 	"\acommand\x18\x03 \x03(\tB\x0e\xbaH\v\x92\x01\b\x10d\"\x04r\x02\x10\x01R\acommand\x12\x1c\n" +
 	"\x04args\x18\x04 \x03(\tB\b\xbaH\x05\x92\x01\x02\x10dR\x04args\x12\x1a\n" +
 	"\bplatform\x18\x05 \x01(\tR\bplatform\x12M\n" +
-	"\robservability\x18\x06 \x01(\v2'.loco.deployment.v1.ObservabilityConfigR\robservability\x12M\n" +
-	"\aregions\x18\a \x03(\v23.loco.deployment.v1.CronDeploymentSpec.RegionsEntryR\aregions\x12$\n" +
+	"\robservability\x18\x06 \x01(\v2'.loco.deployment.v1.ObservabilityConfigR\robservability\x12L\n" +
+	"\aregions\x18\a \x03(\v22.loco.deployment.v1.JobDeploymentSpec.RegionsEntryR\aregions\x12$\n" +
 	"\bschedule\x18\b \x01(\tB\b\xbaH\x05r\x03\x18\x80\x01R\bschedule\x12$\n" +
 	"\ttime_zone\x18\t \x01(\tB\a\xbaH\x04r\x02\x18@R\btimeZone\x129\n" +
 	"\x0ftimeout_seconds\x18\n" +
@@ -3503,10 +3503,10 @@ const file_loco_deployment_v1_deployment_proto_rawDesc = "" +
 	"\x05value\x18\x02 \x01(\v2*.loco.deployment.v1.RegionDeploymentTargetR\x05value:\x028\x01B\x12\n" +
 	"\x10_timeout_secondsB\n" +
 	"\n" +
-	"\b_retries\"\x9d\x01\n" +
+	"\b_retries\"\x9a\x01\n" +
 	"\x0eDeploymentSpec\x12E\n" +
-	"\aservice\x18\x01 \x01(\v2).loco.deployment.v1.ServiceDeploymentSpecH\x00R\aservice\x12<\n" +
-	"\x04cron\x18\x02 \x01(\v2&.loco.deployment.v1.CronDeploymentSpecH\x00R\x04cronB\x06\n" +
+	"\aservice\x18\x01 \x01(\v2).loco.deployment.v1.ServiceDeploymentSpecH\x00R\aservice\x129\n" +
+	"\x03job\x18\x02 \x01(\v2%.loco.deployment.v1.JobDeploymentSpecH\x00R\x03jobB\x06\n" +
 	"\x04spec\"\xe3\b\n" +
 	"\n" +
 	"Deployment\x12\x0e\n" +
@@ -3803,7 +3803,7 @@ var file_loco_deployment_v1_deployment_proto_goTypes = []any{
 	(*ServiceDeploymentSpec)(nil),             // 9: loco.deployment.v1.ServiceDeploymentSpec
 	(*RegionDeploymentTarget)(nil),            // 10: loco.deployment.v1.RegionDeploymentTarget
 	(*ServiceRouting)(nil),                    // 11: loco.deployment.v1.ServiceRouting
-	(*CronDeploymentSpec)(nil),                // 12: loco.deployment.v1.CronDeploymentSpec
+	(*JobDeploymentSpec)(nil),                 // 12: loco.deployment.v1.JobDeploymentSpec
 	(*DeploymentSpec)(nil),                    // 13: loco.deployment.v1.DeploymentSpec
 	(*Deployment)(nil),                        // 14: loco.deployment.v1.Deployment
 	(*DeploymentPlacement)(nil),               // 15: loco.deployment.v1.DeploymentPlacement
@@ -3838,8 +3838,8 @@ var file_loco_deployment_v1_deployment_proto_goTypes = []any{
 	(*SourceCommit)(nil),                      // 44: loco.deployment.v1.SourceCommit
 	nil,                                       // 45: loco.deployment.v1.ServiceDeploymentSpec.EnvEntry
 	nil,                                       // 46: loco.deployment.v1.ServiceDeploymentSpec.RegionsEntry
-	nil,                                       // 47: loco.deployment.v1.CronDeploymentSpec.EnvEntry
-	nil,                                       // 48: loco.deployment.v1.CronDeploymentSpec.RegionsEntry
+	nil,                                       // 47: loco.deployment.v1.JobDeploymentSpec.EnvEntry
+	nil,                                       // 48: loco.deployment.v1.JobDeploymentSpec.RegionsEntry
 	(*timestamppb.Timestamp)(nil),             // 49: google.protobuf.Timestamp
 	(*v1.PrincipalSnapshot)(nil),              // 50: loco.audit.v1.PrincipalSnapshot
 }
@@ -3852,12 +3852,12 @@ var file_loco_deployment_v1_deployment_proto_depIdxs = []int32{
 	46, // 5: loco.deployment.v1.ServiceDeploymentSpec.regions:type_name -> loco.deployment.v1.ServiceDeploymentSpec.RegionsEntry
 	28, // 6: loco.deployment.v1.ServiceDeploymentSpec.failure_policy:type_name -> loco.deployment.v1.FailurePolicy
 	6,  // 7: loco.deployment.v1.RegionDeploymentTarget.scalers:type_name -> loco.deployment.v1.Scalers
-	7,  // 8: loco.deployment.v1.CronDeploymentSpec.build:type_name -> loco.deployment.v1.BuildSource
-	47, // 9: loco.deployment.v1.CronDeploymentSpec.env:type_name -> loco.deployment.v1.CronDeploymentSpec.EnvEntry
-	8,  // 10: loco.deployment.v1.CronDeploymentSpec.observability:type_name -> loco.deployment.v1.ObservabilityConfig
-	48, // 11: loco.deployment.v1.CronDeploymentSpec.regions:type_name -> loco.deployment.v1.CronDeploymentSpec.RegionsEntry
+	7,  // 8: loco.deployment.v1.JobDeploymentSpec.build:type_name -> loco.deployment.v1.BuildSource
+	47, // 9: loco.deployment.v1.JobDeploymentSpec.env:type_name -> loco.deployment.v1.JobDeploymentSpec.EnvEntry
+	8,  // 10: loco.deployment.v1.JobDeploymentSpec.observability:type_name -> loco.deployment.v1.ObservabilityConfig
+	48, // 11: loco.deployment.v1.JobDeploymentSpec.regions:type_name -> loco.deployment.v1.JobDeploymentSpec.RegionsEntry
 	9,  // 12: loco.deployment.v1.DeploymentSpec.service:type_name -> loco.deployment.v1.ServiceDeploymentSpec
-	12, // 13: loco.deployment.v1.DeploymentSpec.cron:type_name -> loco.deployment.v1.CronDeploymentSpec
+	12, // 13: loco.deployment.v1.DeploymentSpec.job:type_name -> loco.deployment.v1.JobDeploymentSpec
 	0,  // 14: loco.deployment.v1.Deployment.status:type_name -> loco.deployment.v1.DeploymentStatus
 	49, // 15: loco.deployment.v1.Deployment.created_at:type_name -> google.protobuf.Timestamp
 	49, // 16: loco.deployment.v1.Deployment.started_at:type_name -> google.protobuf.Timestamp
@@ -3911,7 +3911,7 @@ var file_loco_deployment_v1_deployment_proto_depIdxs = []int32{
 	41, // 64: loco.deployment.v1.GetDeploymentCancelImpactResponse.finished_regions:type_name -> loco.deployment.v1.FinishedRegion
 	14, // 65: loco.deployment.v1.FinishedRegion.previous:type_name -> loco.deployment.v1.Deployment
 	10, // 66: loco.deployment.v1.ServiceDeploymentSpec.RegionsEntry.value:type_name -> loco.deployment.v1.RegionDeploymentTarget
-	10, // 67: loco.deployment.v1.CronDeploymentSpec.RegionsEntry.value:type_name -> loco.deployment.v1.RegionDeploymentTarget
+	10, // 67: loco.deployment.v1.JobDeploymentSpec.RegionsEntry.value:type_name -> loco.deployment.v1.RegionDeploymentTarget
 	16, // 68: loco.deployment.v1.DeploymentService.CreateDeployment:input_type -> loco.deployment.v1.CreateDeploymentRequest
 	18, // 69: loco.deployment.v1.DeploymentService.GetDeployment:input_type -> loco.deployment.v1.GetDeploymentRequest
 	20, // 70: loco.deployment.v1.DeploymentService.ListDeployments:input_type -> loco.deployment.v1.ListDeploymentsRequest
@@ -3950,7 +3950,7 @@ func file_loco_deployment_v1_deployment_proto_init() {
 	file_loco_deployment_v1_deployment_proto_msgTypes[7].OneofWrappers = []any{}
 	file_loco_deployment_v1_deployment_proto_msgTypes[8].OneofWrappers = []any{
 		(*DeploymentSpec_Service)(nil),
-		(*DeploymentSpec_Cron)(nil),
+		(*DeploymentSpec_Job)(nil),
 	}
 	file_loco_deployment_v1_deployment_proto_msgTypes[9].OneofWrappers = []any{}
 	file_loco_deployment_v1_deployment_proto_msgTypes[10].OneofWrappers = []any{}

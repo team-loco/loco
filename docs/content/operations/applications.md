@@ -11,7 +11,7 @@ loco resource logs --help
 loco resource events --help
 ```
 
-`loco resource` also includes `scale`, `restart`, `cancel`, and `destroy`, and `runs`, `run`, `pause` and `resume` for [cron jobs](#cron-jobs); `loco secret` manages an environment's secrets. Inspect an operation's help before changing resources or removing an application.
+`loco resource` also includes `scale`, `restart`, `cancel`, and `destroy`, and `runs`, `run`, `pause` and `resume` for [jobs](#jobs); `loco secret` manages an environment's secrets. Inspect an operation's help before changing resources or removing an application.
 
 `loco resource logs --query` prints only the lines that match a [log query](../reference/log-queries.md), such as `loco resource logs api --query '@level:error -@path:/healthz'`.
 
@@ -69,11 +69,11 @@ loco resource restart web --env staging --region us-ca-1
 
 The dashboard's **Restart all replicas** action restarts the environment selected in the breadcrumb. The event history records the request as `resource.restarted`.
 
-## Cron jobs
+## Jobs
 
-A [cron job](../deployment/loco-yaml.md#cron-jobs) has runs instead of replicas. Each run is one Kubernetes Job in one region, and a run with retries has one attempt per try. Every command below takes `--env` or `LOCO_ENV` like scale.
+A [job](../deployment/loco-yaml.md#jobs) has runs instead of replicas. Each run is one Kubernetes Job in one region, and a run with retries has one attempt per try. Every command below takes `--env` or `LOCO_ENV` like scale.
 
-`loco resource status` on a cron job shows its schedule, time zone, timeout, retries and whether it is paused, then for each region the next scheduled time, the last finished run and the run going now, then the newest runs. A scheduled time that started no run is a run with the result `missed` and a reason: the cluster was down, the previous run was still going (with that run's ID), too many finished runs waited to be saved, or the schedule changed. A paused job records no missed runs; a pause the cluster's controller never saw, because it was down for the whole pause, can still record the paused times as missed with the reason cluster down. Missed runs count toward the organization's cron run history limit like other runs, and `loco resource runs --status missed` lists only them. The next scheduled time is not a promise: a time can still be missed. A region's status is `Paused` while the job is paused, `Degraded` when its newest finished run failed or timed out, and `Healthy` when it succeeded or no run has finished yet.
+`loco resource status` on a job shows its schedule, time zone, timeout, retries and whether it is paused, then for each region the next scheduled time, the last finished run and the run going now, then the newest runs. A scheduled time that started no run is a run with the result `missed` and a reason: the cluster was down, the previous run was still going (with that run's ID), too many finished runs waited to be saved, or the schedule changed. A paused job records no missed runs; a pause the cluster's controller never saw, because it was down for the whole pause, can still record the paused times as missed with the reason cluster down. Missed runs count toward the organization's job run history limit like other runs, and `loco resource runs --status missed` lists only them. The next scheduled time is not a promise: a time can still be missed. A region's status is `Paused` while the job is paused, `Degraded` when its newest finished run failed or timed out, and `Healthy` when it succeeded or no run has finished yet.
 
 ```sh
 loco resource status nightly-backup --env production
@@ -95,11 +95,11 @@ loco resource logs nightly-backup --run 0199b6c4-5d1e-7f00-8000-000000000001
 
 `pause` stops scheduled runs in one environment without recording the scheduled times as missed; a run already going finishes. `resume` starts the schedule again without running the times it missed. `cancel --run` stops a pending or running run; a running run shows `canceled` once its cluster has stopped it, and a run that already ended stays as it is. `logs --run` prints the logs of every attempt of one run, from a minute before it started to a minute after it ended: the lines the log query `@run:<run ID>` selects. A run that has not started yet has no logs.
 
-`restart` refuses a cron job, and `scale` refuses `--replicas` on one; `--cpu` and `--memory` change the size of its runs.
+`restart` refuses a job, and `scale` refuses `--replicas` on one; `--cpu` and `--memory` change the size of its runs.
 
 ## Secrets
 
-`loco secret` manages the secrets of one environment; `--env` or `LOCO_ENV` selects it. Any service in the environment reads a secret through a variable that refers to it as `${{ secrets.NAME }}`; see [Variables and secrets](../deployment/loco-yaml.md#variables-and-secrets). `push` sends every `KEY=VALUE` line of a `.env` file (or stdin) in one call, `set` takes assignments on the command line, `unset` removes names and `list` shows names, versions, the services that read each one and who set it. No command prints a value, and `$NAME` in a `.env` file stays literal. Saving secrets leaves running replicas unchanged. Services get new values on their next deploy or restart. Cron jobs get them on their next run after a deploy, settings change, Run now, pause or resume. `set` and `push` name the resources whose latest deployment reads a changed value. They print `loco resource restart` for each service and `loco resource run` for each cron job, grouped by kind. `unset` refuses a name that the latest deployment of a service reads, and names those services; remove the reference and deploy them first. Setting, pushing and removing secrets needs write access to the workspace, and deploying a service whose variables read a secret needs read access to the workspace.
+`loco secret` manages the secrets of one environment; `--env` or `LOCO_ENV` selects it. Any service in the environment reads a secret through a variable that refers to it as `${{ secrets.NAME }}`; see [Variables and secrets](../deployment/loco-yaml.md#variables-and-secrets). `push` sends every `KEY=VALUE` line of a `.env` file (or stdin) in one call, `set` takes assignments on the command line, `unset` removes names and `list` shows names, versions, the services that read each one and who set it. No command prints a value, and `$NAME` in a `.env` file stays literal. Saving secrets leaves running replicas unchanged. Services get new values on their next deploy or restart. Jobs get them on their next run after a deploy, settings change, Run now, pause or resume. `set` and `push` name the resources whose latest deployment reads a changed value. They print `loco resource restart` for each service and `loco resource run` for each job, grouped by kind. `unset` refuses a name that the latest deployment of a service reads, and names those services; remove the reference and deploy them first. Setting, pushing and removing secrets needs write access to the workspace, and deploying a service whose variables read a secret needs read access to the workspace.
 
 ```sh
 loco secret push --env production .env
@@ -159,7 +159,7 @@ services:
 Loco applies the rate in two places:
 
 - The gateway decides whether to trace each request that reaches a public service from the internet, and passes that decision to the application in the `traceparent` header. When the caller already sends a `traceparent`, the gateway follows the caller's decision.
-- With `injectOtel` on, Loco sets `OTEL_TRACES_SAMPLER` to `parentbased_traceidratio` and `OTEL_TRACES_SAMPLER_ARG` to the rate. The SDK follows the parent's decision for traced requests and samples new root traces, such as those from private services, cron jobs and app-to-app calls, at the same rate.
+- With `injectOtel` on, Loco sets `OTEL_TRACES_SAMPLER` to `parentbased_traceidratio` and `OTEL_TRACES_SAMPLER_ARG` to the rate. The SDK follows the parent's decision for traced requests and samples new root traces, such as those from private services, jobs and app-to-app calls, at the same rate.
 
 Setting `OTEL_TRACES_SAMPLER` or `OTEL_TRACES_SAMPLER_ARG` under `env` replaces Loco's value for the SDK; the gateway keeps the resource's rate. Check your SDK's configuration support and any sampler set in application code, which overrides the environment.
 
@@ -172,7 +172,7 @@ Container stdout and stderr records keep their original message. When a record h
 
 The collector drops empty lines and joins a multi-line entry into one record: lines that start with whitespace, Java `Caused by:` lines and the lines of a Go panic or goroutine trace continue the line before them. A Go panic therefore arrives as one `FATAL` record that holds its whole stack trace.
 
-A stderr line that names no level is `ERROR`; one that names a level, such as `INFO`, keeps it. Other lines with malformed JSON, an unknown level or no recognized level remain unclassified and appear as INFO in the dashboard. A word such as “warning” inside an ordinary message does not set its severity. Structured OTLP logs retain the severity supplied by the application SDK. When a replica exports logs over OTLP, the logs view shows those records and hides the replica's stdout lines, which repeat them; its stderr lines, where crashes are printed, stay visible. A cron job run keeps its stdout lines too, since its SDK can exit before it exports the last ones.
+A stderr line that names no level is `ERROR`; one that names a level, such as `INFO`, keeps it. Other lines with malformed JSON, an unknown level or no recognized level remain unclassified and appear as INFO in the dashboard. A word such as “warning” inside an ordinary message does not set its severity. Structured OTLP logs retain the severity supplied by the application SDK. When a replica exports logs over OTLP, the logs view shows those records and hides the replica's stdout lines, which repeat them; its stderr lines, where crashes are printed, stay visible. A job run keeps its stdout lines too, since its SDK can exit before it exports the last ones.
 
 ## Public, private and worker applications
 

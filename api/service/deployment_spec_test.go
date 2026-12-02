@@ -53,8 +53,8 @@ func testServiceDefaults() servicedefaults.Defaults {
 		HealthStartupGracePeriod: 0,
 		MaxRestarts:              5,
 		DeployTimeout:            600,
-		CronTimeout:              3600,
-		CronMinInterval:          300,
+		JobTimeout:               3600,
+		JobMinInterval:           300,
 	}
 }
 

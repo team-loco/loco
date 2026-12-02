@@ -52,7 +52,7 @@ test("workspace allocation sorting resets paging and resource search preserves w
 		.on(ResourceService, {
 			listWorkspaceResources: (request) => ({
 				resources:
-					request.query || request.type === ResourceType.CRON
+					request.query || request.type === ResourceType.JOB
 						? []
 						: [
 								{

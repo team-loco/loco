@@ -333,7 +333,7 @@ export function DeploymentsSection({
 	nowMs,
 	runs,
 }: {
-	/** A cron job's runs, shown as the first tab and the one open by default. */
+	/** A job's runs, shown as the first tab and the one open by default. */
 	runs?: React.ReactNode;
 	resourceId: string;
 	resourceName: string;

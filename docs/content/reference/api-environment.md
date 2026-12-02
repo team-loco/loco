@@ -215,7 +215,7 @@ The API fills these into a service that leaves the field out. See [loco.yaml](..
 | --- | --- |
 | `LOCO_DEFAULT_CPU` | `100m` |
 | `LOCO_DEFAULT_MEMORY` | `256Mi` |
-| `LOCO_DEFAULT_DISK` | `128Mi` (see below; no service or cron job can set it) |
+| `LOCO_DEFAULT_DISK` | `128Mi` (see below; no service or job can set it) |
 | `LOCO_DEFAULT_MIN_REPLICAS` | `1` |
 | `LOCO_DEFAULT_MAX_REPLICAS` | `1` |
 | `LOCO_DEFAULT_CPU_TARGET` | `70` (percent) |
@@ -228,10 +228,10 @@ The API fills these into a service that leaves the field out. See [loco.yaml](..
 | `LOCO_DEFAULT_HEALTH_STARTUP_GRACE_PERIOD` | `0` (seconds) |
 | `LOCO_DEFAULT_MAX_RESTARTS` | `2` (1 to 5, under the default `on-failure` restart policy) |
 | `LOCO_DEFAULT_DEPLOY_TIMEOUT` | `600` (seconds, 60 to 3600) |
-| `LOCO_DEFAULT_CRON_TIMEOUT` | `3600` (seconds a cron job's run may take, retries included, 1 to 86400) |
-| `LOCO_CRON_MIN_INTERVAL` | `300` (seconds, at least 60; the shortest gap a cron job's schedule may leave between two scheduled times) |
+| `LOCO_DEFAULT_JOB_TIMEOUT` | `3600` (seconds a job's run may take, retries included, 1 to 86400) |
+| `LOCO_JOB_MIN_INTERVAL` | `300` (seconds, at least 60; the shortest gap a job's schedule may leave between two scheduled times) |
 
-`LOCO_DEFAULT_DISK`, `128Mi` by default, is the local disk every service and cron container requests and is evicted past. No service or cron job can set it.
+`LOCO_DEFAULT_DISK`, `128Mi` by default, is the local disk every service and job container requests and is evicted past. No service or job can set it.
 
 ## Count limits
 
@@ -255,4 +255,4 @@ The API fills these into a service that leaves the field out. See [loco.yaml](..
 | `LOCO_LIMIT_METRIC_RETENTION_DAYS` | `365` |
 | `LOCO_LIMIT_EXPIRED_TOKEN_RETENTION_DAYS` | `30` |
 | `LOCO_LIMIT_SERVICES_PER_FILE` | `100` |
-| `LOCO_LIMIT_CRON_RUN_HISTORY` | `1000` |
+| `LOCO_LIMIT_JOB_RUN_HISTORY` | `1000` |

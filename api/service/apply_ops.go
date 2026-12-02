@@ -102,8 +102,8 @@ func (a *applier) create(ctx context.Context, qtx *genDb.Queries, op configplan.
 		return err
 	}
 	resourceType := genDb.ResourceTypeService
-	if op.Desired.Cron != nil {
-		resourceType = genDb.ResourceTypeCron
+	if op.Desired.Job != nil {
+		resourceType = genDb.ResourceTypeJob
 	}
 	resourceID, err := qtx.CreateResource(ctx, genDb.CreateResourceParams{
 		WorkspaceID: a.env.WorkspaceID,
@@ -129,7 +129,7 @@ func (a *applier) create(ctx context.Context, qtx *genDb.Queries, op configplan.
 	}); configErr != nil {
 		return fmt.Errorf("create resource environment: %w", configErr)
 	}
-	if op.Desired.Cron == nil {
+	if op.Desired.Job == nil {
 		if deployErr := setDeployPolicy(ctx, qtx, resourceID, a.env.ID, op.Desired.Deploy); deployErr != nil {
 			return deployErr
 		}
@@ -316,8 +316,8 @@ func (a *applier) deploy(
 		targets:  targets,
 		render:   render.payload,
 	}
-	if state.Cron != nil {
-		version.cron, err = a.cronVersion(res, config, state, regions, build)
+	if state.Job != nil {
+		version.job, err = a.jobVersion(res, config, state, regions, build)
 	} else {
 		version.service, err = a.serviceVersion(config, state, regions, build)
 	}
@@ -473,11 +473,11 @@ func deploymentSpecJSON(spec proto.Message) ([]byte, error) {
 	return specJSON, nil
 }
 
-// resourceSpecJSON is the environment configuration of a service or cron job as stored.
+// resourceSpecJSON is the environment configuration of a service or job as stored.
 func resourceSpecJSON(state configplan.State) ([]byte, error) {
 	var spec proto.Message = serviceSpecFor(state)
-	if state.Cron != nil {
-		spec = cronSpecFor(state)
+	if state.Job != nil {
+		spec = jobSpecFor(state)
 	}
 	specJSON, err := protojson.Marshal(spec)
 	if err != nil {

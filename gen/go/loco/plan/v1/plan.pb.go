@@ -542,7 +542,7 @@ type PlanOperation struct {
 	Destructive bool `protobuf:"varint,4,opt,name=destructive,proto3" json:"destructive,omitempty"`
 	// needs_deploy marks a source service with no build: apply cannot start it until loco deploy runs.
 	NeedsDeploy bool `protobuf:"varint,5,opt,name=needs_deploy,json=needsDeploy,proto3" json:"needs_deploy,omitempty"`
-	// RESOURCE_TYPE_SERVICE or RESOURCE_TYPE_CRON: the kind of resource the operation acts on.
+	// RESOURCE_TYPE_SERVICE or RESOURCE_TYPE_JOB: the kind of resource the operation acts on.
 	Type          v11.ResourceType `protobuf:"varint,6,opt,name=type,proto3,enum=loco.resource.v1.ResourceType" json:"type,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

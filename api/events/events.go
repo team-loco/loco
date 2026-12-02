@@ -36,8 +36,8 @@ const (
 	ClusterSilent        = "cluster.silent"
 	ClusterRecovered     = "cluster.recovered"
 	ClusterHealthChanged = "cluster.health_changed"
-	CronRunFailed        = "cron.run.failed"
-	CronRunMissed        = "cron.run.missed"
+	JobRunFailed         = "job.run.failed"
+	JobRunMissed         = "job.run.missed"
 	AlertFiring          = "alert.firing"
 	AlertResolved        = "alert.resolved"
 )
@@ -61,8 +61,8 @@ var Types = []string{
 	ClusterSilent,
 	ClusterRecovered,
 	ClusterHealthChanged,
-	CronRunFailed,
-	CronRunMissed,
+	JobRunFailed,
+	JobRunMissed,
 	AlertFiring,
 	AlertResolved,
 }
@@ -100,7 +100,7 @@ const (
 	SubjectCluster     = "cluster"
 	SubjectWebhook     = "webhook"
 	SubjectInvitation  = "invitation"
-	SubjectCronRun     = "cron_run"
+	SubjectJobRun      = "job_run"
 	SubjectAlert       = "alert"
 )
 

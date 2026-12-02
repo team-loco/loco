@@ -3,7 +3,7 @@ import {
 	DeploymentTrigger,
 	PlacementStatus,
 	type BuildSource,
-	type CronDeploymentSpec,
+	type JobDeploymentSpec,
 	type Deployment,
 	type DeploymentPlacement,
 	type DeploymentSpec,
@@ -26,14 +26,14 @@ export function getServiceSpec(deployment: Deployment): ServiceDeploymentSpec | 
 	return undefined;
 }
 
-export function getCronSpec(deployment: Deployment): CronDeploymentSpec | undefined {
+export function getJobSpec(deployment: Deployment): JobDeploymentSpec | undefined {
 	const spec = deployment.spec?.spec;
-	return spec?.case === "cron" ? spec.value : undefined;
+	return spec?.case === "job" ? spec.value : undefined;
 }
 
-/** The sizing of a region of a service or cron spec; without a region, the first region's. */
+/** The sizing of a region of a service or job spec; without a region, the first region's. */
 export function regionTarget(
-	spec: ServiceDeploymentSpec | CronDeploymentSpec | undefined,
+	spec: ServiceDeploymentSpec | JobDeploymentSpec | undefined,
 	region?: string,
 ): RegionDeploymentTarget | undefined {
 	if (spec === undefined) return undefined;
@@ -96,7 +96,7 @@ export function placementPhase(status: PlacementStatus): DeploymentStatus {
 
 /** The build identity shared by full deployments and list summaries. */
 export function deploymentBuild(d: Deployment): BuildSource | undefined {
-	return d.build ?? getServiceSpec(d)?.build ?? getCronSpec(d)?.build;
+	return d.build ?? getServiceSpec(d)?.build ?? getJobSpec(d)?.build;
 }
 
 export function deploymentImage(d: Deployment): string {

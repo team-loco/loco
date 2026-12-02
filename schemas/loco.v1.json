@@ -2,11 +2,11 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://loco.build/schemas/loco.v1.json",
   "$defs": {
-    "Cron": {
+    "Job": {
       "properties": {
         "dockerfile": {
           "type": "string",
-          "description": "Dockerfile path relative to context. A cron job without image is built from the uploaded source.",
+          "description": "Dockerfile path relative to context. A job without image is built from the uploaded source.",
           "default": "Dockerfile"
         },
         "context": {
@@ -71,14 +71,14 @@
         },
         "regions": {
           "additionalProperties": {
-            "$ref": "#/$defs/CronRegion"
+            "$ref": "#/$defs/JobRegion"
           },
           "type": "object",
-          "description": "Regions the cron job runs in keyed by region name. At least one. Each region runs the schedule on its own, so a job in two regions runs twice per scheduled time."
+          "description": "Regions the job runs in keyed by region name. At least one. Each region runs the schedule on its own, so a job in two regions runs twice per scheduled time."
         },
         "environments": {
           "additionalProperties": {
-            "$ref": "#/$defs/CronOverride"
+            "$ref": "#/$defs/JobOverride"
           },
           "type": "object",
           "description": "Per-environment overrides keyed by environment name."
@@ -94,7 +94,7 @@
       "additionalProperties": false,
       "type": "object"
     },
-    "CronRegion": {
+    "JobRegion": {
       "properties": {
         "cpu": {
           "type": "string",
@@ -110,11 +110,11 @@
       "additionalProperties": false,
       "type": "object"
     },
-    "CronOverride": {
+    "JobOverride": {
       "properties": {
         "enabled": {
           "type": "boolean",
-          "description": "false excludes the cron job from this environment."
+          "description": "false excludes the job from this environment."
         },
         "dockerfile": {
           "type": [
@@ -147,7 +147,7 @@
             "null"
           ],
           "maxItems": 100,
-          "description": "Replaces the cron job's command."
+          "description": "Replaces the job's command."
         },
         "args": {
           "items": {
@@ -158,7 +158,7 @@
             "null"
           ],
           "maxItems": 100,
-          "description": "Replaces the cron job's args."
+          "description": "Replaces the job's args."
         },
         "schedule": {
           "type": [
@@ -167,7 +167,7 @@
           ],
           "minLength": 1,
           "maxLength": 128,
-          "description": "Replaces the cron job's schedule."
+          "description": "Replaces the job's schedule."
         },
         "timezone": {
           "type": [
@@ -175,7 +175,7 @@
             "null"
           ],
           "maxLength": 64,
-          "description": "Replaces the cron job's time zone."
+          "description": "Replaces the job's time zone."
         },
         "timeout": {
           "type": [
@@ -184,7 +184,7 @@
           ],
           "minimum": 1,
           "maximum": 86400,
-          "description": "Replaces the cron job's timeout in seconds."
+          "description": "Replaces the job's timeout in seconds."
         },
         "retries": {
           "type": [
@@ -193,14 +193,14 @@
           ],
           "minimum": 0,
           "maximum": 5,
-          "description": "Replaces the cron job's retries."
+          "description": "Replaces the job's retries."
         },
         "paused": {
           "type": [
             "boolean",
             "null"
           ],
-          "description": "Pauses or resumes the cron job in this environment."
+          "description": "Pauses or resumes the job in this environment."
         },
         "env": {
           "additionalProperties": {
@@ -219,7 +219,7 @@
           "additionalProperties": {
             "anyOf": [
               {
-                "$ref": "#/$defs/OverrideCronRegion"
+                "$ref": "#/$defs/OverrideJobRegion"
               },
               {
                 "type": "null"
@@ -247,7 +247,7 @@
       "additionalProperties": false,
       "type": "object"
     },
-    "OverrideCronRegion": {
+    "OverrideJobRegion": {
       "properties": {
         "cpu": {
           "type": [
@@ -840,16 +840,16 @@
       "type": "object",
       "description": "Services keyed by name, a DNS label that is also the private hostname. The name is the identity: renaming is a delete and a create. A file without services runs none."
     },
-    "crons": {
+    "jobs": {
       "additionalProperties": {
-        "$ref": "#/$defs/Cron"
+        "$ref": "#/$defs/Job"
       },
       "propertyNames": {
         "maxLength": 63,
         "pattern": "^[a-z]([-a-z0-9]*[a-z0-9])?$"
       },
       "type": "object",
-      "description": "Cron jobs keyed by name, a DNS label no service uses. The name is the identity: renaming is a delete and a create. A file without crons runs none."
+      "description": "Jobs keyed by name, a DNS label no service uses. The name is the identity: renaming is a delete and a create. A file without jobs runs none."
     }
   },
   "additionalProperties": false,
@@ -863,9 +863,9 @@
       "required": ["services"]
     },
     {
-      "required": ["crons"]
+      "required": ["jobs"]
     }
   ],
   "title": "loco.yaml",
-  "description": "Services and cron jobs a Loco workspace runs, with per-environment overrides."
+  "description": "Services and jobs a Loco workspace runs, with per-environment overrides."
 }

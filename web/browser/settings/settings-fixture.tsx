@@ -218,7 +218,7 @@ export async function renderResource(
 			}),
 		})
 		.on(ResourceService, {
-			queryCronActivity: () => ({}),
+			queryJobActivity: () => ({}),
 		})
 		.on(DomainService, { listAppDomains: () => ({ appDomains: [] }) })
 		.on(EventService, { listEvents: () => ({ events: [] }) })

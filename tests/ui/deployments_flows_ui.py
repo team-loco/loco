@@ -21,7 +21,7 @@ from harness import (
 from playwright.sync_api import expect
 
 parser = argparse.ArgumentParser(
-    description="Deployment journeys on the resource page: stored history and builds, rollout progress, cron and service creation"
+    description="Deployment journeys on the resource page: stored history and builds, rollout progress, job and service creation"
 )
 parser.add_argument("--state")
 parser.add_argument("--keep", action="store_true")
@@ -971,7 +971,7 @@ jsonb_build_object('region','us-ca-1'));""",
     )
 
 
-def cron(browser):
+def job(browser):
     workspace = state["workspaces"]["acme/shared"]
     org = state["orgs"]["acme"]["id"]
     suffix = uuid.uuid4().hex[:6]
@@ -998,8 +998,8 @@ def cron(browser):
     context, page, errors = open_page(browser, "owner", state=state)
     page.goto(base + "/resources?env=production")
     page.get_by_role("button", name="New resource", exact=True).click()
-    page.get_by_role("menuitem", name="New cron job", exact=True).click()
-    dialog = page.get_by_role("dialog", name="New cron job", exact=True)
+    page.get_by_role("menuitem", name="New job", exact=True).click()
+    dialog = page.get_by_role("dialog", name="New job", exact=True)
     dialog.get_by_role("textbox", name="Container image", exact=True).fill(image)
     dialog.get_by_role("textbox", name="Name", exact=True).fill(name)
     schedule = dialog.get_by_role("textbox", name="Schedule", exact=True)
@@ -1011,25 +1011,25 @@ def cron(browser):
             page,
             "CreateResource",
             lambda body: (
-                body.get("name") == name and body.get("type") == "RESOURCE_TYPE_CRON"
+                body.get("name") == name and body.get("type") == "RESOURCE_TYPE_JOB"
             ),
         ) as created,
         expect_rpc(
-            page, "CreateDeployment", lambda body: "cron" in body.get("spec", {})
+            page, "CreateDeployment", lambda body: "job" in body.get("spec", {})
         ) as deployed,
     ):
-        dialog.get_by_role("button", name="Create cron job", exact=True).click()
-    cron = created.value.request.post_data_json["spec"]["cron"]
-    assert cron["schedule"] == "0 3 * * *", cron
-    assert list(cron["regions"]) == ["us-ca-1"], cron
+        dialog.get_by_role("button", name="Create job", exact=True).click()
+    job = created.value.request.post_data_json["spec"]["job"]
+    assert job["schedule"] == "0 3 * * *", job
+    assert list(job["regions"]) == ["us-ca-1"], job
 
     expect(page).to_have_url(re.compile(r"/resource/[0-9a-f-]+\?env=production$"))
     resource = urlparse(page.url).path.rsplit("/", 1)[-1]
-    assert sql(state, f"SELECT type FROM resources WHERE id='{resource}';") == "cron"
+    assert sql(state, f"SELECT type FROM resources WHERE id='{resource}';") == "job"
     expect(page.get_by_role("heading", level=1)).to_have_text(name)
     expect(page.get_by_role("button", name="Run now", exact=True)).to_be_visible()
     expect(page.get_by_text("At 03:00", exact=True)).to_be_visible()
-    expect(page.get_by_text("Cron", exact=True)).to_be_visible()
+    expect(page.get_by_text("Job", exact=True)).to_be_visible()
     deployment_id = deployed.value.json()["deploymentId"]
     assert (
         sql(
@@ -1041,19 +1041,19 @@ def cron(browser):
     page.reload()
     expect(page.get_by_role("heading", level=1)).to_have_text(name)
     expect(page.get_by_text("At 03:00", exact=True)).to_be_visible()
-    # The dashboard lists the job in its Crons section, and the resources page tags it.
+    # The dashboard lists the job in its Jobs section, and the resources page tags it.
     page.goto(base + "?env=production")
-    crons = page.get_by_role("table", name="Crons")
-    expect(crons.get_by_role("row").filter(has_text=name)).to_be_visible()
-    expect(crons.get_by_role("row").filter(has_text="At 03:00")).to_be_visible()
+    jobs = page.get_by_role("table", name="Jobs")
+    expect(jobs.get_by_role("row").filter(has_text=name)).to_be_visible()
+    expect(jobs.get_by_role("row").filter(has_text="At 03:00")).to_be_visible()
     page.goto(base + "/resources?env=production&q=" + name)
     expect(
-        page.get_by_role("row").filter(has_text=name).get_by_text("Cron", exact=True)
+        page.get_by_role("row").filter(has_text=name).get_by_text("Job", exact=True)
     ).to_be_visible()
     assert not errors, errors
     context.close()
 
-    print("PASS: create, deploy and reload a cron job through the real API")
+    print("PASS: create, deploy and reload a job through the real API")
 
 
 def service(browser):
@@ -1397,5 +1397,5 @@ def service(browser):
 with session(out) as browser:
     history(browser)
     progress(browser)
-    cron(browser)
+    job(browser)
     service(browser)

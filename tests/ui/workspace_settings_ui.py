@@ -76,7 +76,7 @@ with session(out) as browser:
     history = [
         "Deployments",
         "Builds",
-        "Cron runs",
+        "Job runs",
         "Build images",
         "Events and webhook deliveries",
         "Logs",

@@ -487,10 +487,10 @@ func (ss *syncSession) apply(ctx context.Context, msg *agentv1.SyncRequest) (set
 		return ss.retryAfterFailedApply(m.Applied), nil
 	case *agentv1.SyncRequest_BuildStatus:
 		return ss.applyBuildStatus(ctx, m.BuildStatus)
-	case *agentv1.SyncRequest_CronRun:
-		return ss.applyCronRun(ctx, m.CronRun)
-	case *agentv1.SyncRequest_CronMissed:
-		return ss.applyCronMissed(ctx, m.CronMissed)
+	case *agentv1.SyncRequest_JobRun:
+		return ss.applyJobRun(ctx, m.JobRun)
+	case *agentv1.SyncRequest_JobMissed:
+		return ss.applyJobMissed(ctx, m.JobMissed)
 	default:
 		slog.WarnContext(ctx, "ignoring empty sync message", "cluster_id", ss.clusterID)
 		return nil, nil
@@ -653,7 +653,7 @@ func (ss *syncSession) recordPlacementInventory(
 		}
 	}
 
-	if err := ss.recordCronHeldDeployments(ctx, observed); err != nil {
+	if err := ss.recordJobHeldDeployments(ctx, observed); err != nil {
 		return nil, nil, err
 	}
 	slog.InfoContext(ctx, "inventory reconciled",
@@ -877,11 +877,11 @@ func (s *AgentServer) recordStatus(
 		if updateErr != nil {
 			return fmt.Errorf("update placement status: %w", updateErr)
 		}
-		if cron := status.GetCron(); cron != nil {
-			if setErr := qtx.SetPlacementCronNextRun(ctx, genDb.SetPlacementCronNextRunParams{
-				ID: placementID, ClusterID: clusterID, NextRunAt: optionalTime(cron.GetNextRunAt()),
+		if job := status.GetJob(); job != nil {
+			if setErr := qtx.SetPlacementJobNextRun(ctx, genDb.SetPlacementJobNextRunParams{
+				ID: placementID, ClusterID: clusterID, NextRunAt: optionalTime(job.GetNextRunAt()),
 			}); setErr != nil {
-				return fmt.Errorf("set next cron run: %w", setErr)
+				return fmt.Errorf("set next job run: %w", setErr)
 			}
 		}
 		if reportErr := s.applyPlacementReport(ctx, qtx, clusterID, placementID, status, row); reportErr != nil {
@@ -909,9 +909,9 @@ func (*AgentServer) applyPlacementReport(
 	row genDb.UpdatePlacementStatusRow,
 ) error {
 	reason := status.GetProblem().GetReason()
-	// A revision without a problem has not recovered until it serves; a cron job's runs report
+	// A revision without a problem has not recovered until it serves; a job's runs report
 	// their own failures.
-	currentService := status.GetCron() == nil && status.GetObservedRevision() == row.DesiredRevision
+	currentService := status.GetJob() == nil && status.GetObservedRevision() == row.DesiredRevision
 	if currentService && (reason != "" || status.GetAvailable()) {
 		changed, changeErr := qtx.ChangePlacementProblemReason(ctx, genDb.ChangePlacementProblemReasonParams{
 			ID: placementID, Reason: reason,

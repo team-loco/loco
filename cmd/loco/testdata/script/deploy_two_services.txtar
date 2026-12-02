@@ -23,8 +23,8 @@ fakeapi built web build/Dockerfile api
 fakeapi called GetResource 'Bearer test-token'
 
 # a service the file does not run in the environment cannot be named.
-! exec loco deploy cron --yes
-stderr 'does not run the service or cron job in this environment'
+! exec loco deploy job --yes
+stderr 'does not run the service or job in this environment'
 
 -- home/.loco/credentials.json --
 {"Host":"${LOCO_HOST}","ExpiresAt":"2099-01-01T00:00:00Z","Token":"test-token","RefreshToken":""}
@@ -49,8 +49,8 @@ services:
     image: ghcr.io/acme/worker:1
     regions:
       us-ca-1: { cpu: 100m, memory: 256Mi, replicas: { min: 1, max: 1 } }
-  cron:
-    image: ghcr.io/acme/cron:1
+  job:
+    image: ghcr.io/acme/job:1
     regions:
       us-ca-1: { cpu: 100m, memory: 256Mi, replicas: { min: 1, max: 1 } }
     environments:

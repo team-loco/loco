@@ -6,12 +6,12 @@ import (
 	"maps"
 )
 
-// OverrideImage returns the file with the service or cron job called name running image in
+// OverrideImage returns the file with the service or job called name running image in
 // environment, in place of a source build.
 func OverrideImage(file *File, name, environment, image string) ([]byte, error) {
 	section := keyServices
-	if _, isCron := file.Crons[name]; isCron {
-		section = keyCrons
+	if _, isJob := file.Jobs[name]; isJob {
+		section = keyJobs
 	}
 	entries, err := rawEntries(file, section)
 	if err != nil {

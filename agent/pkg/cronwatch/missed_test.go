@@ -59,8 +59,8 @@ func TestMissedAcknowledgementRetriesMetadataWrite(t *testing.T) {
 		}).Build()
 	w := New(c, testAgentNamespace)
 
-	w.AcknowledgeMissed(&agentv1.CronMissedAck{
-		PlacementId: testPlacementID, Ticks: []*agentv1.CronMissedTick{{ScheduledAt: timestamppb.New(testTick)}},
+	w.AcknowledgeMissed(&agentv1.JobMissedAck{
+		PlacementId: testPlacementID, Ticks: []*agentv1.JobMissedTick{{ScheduledAt: timestamppb.New(testTick)}},
 	})
 	w.clearMissed(t.Context())
 	if got := heldMissed(t, c); len(got) != 2 {
@@ -123,9 +123,9 @@ func TestMissedAcknowledgementPreservesConcurrentMetadata(t *testing.T) {
 		}).Build()
 	w := New(c, testAgentNamespace)
 	w.AcknowledgeMissed(
-		&agentv1.CronMissedAck{
+		&agentv1.JobMissedAck{
 			PlacementId: testPlacementID,
-			Ticks:       []*agentv1.CronMissedTick{{ScheduledAt: timestamppb.New(testTick)}},
+			Ticks:       []*agentv1.JobMissedTick{{ScheduledAt: timestamppb.New(testTick)}},
 		},
 	)
 	w.clearMissed(t.Context())

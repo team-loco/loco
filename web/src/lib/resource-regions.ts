@@ -19,7 +19,7 @@ export function configuredRegions(resource: Resource, environmentId?: string): s
 	);
 	const names = configs.flatMap((config) => {
 		const spec = config.spec?.spec;
-		if (spec?.case !== "service" && spec?.case !== "cron") return [];
+		if (spec?.case !== "service" && spec?.case !== "job") return [];
 		return Object.entries(spec.value.regions)
 			.filter(([, target]) => target.enabled)
 			.map(([name]) => name);

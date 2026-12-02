@@ -15,10 +15,10 @@ import { useDrafts } from "@/hooks/useDrafts";
 import { useEnvironments } from "@/hooks/useEnvironment";
 import { useNow } from "@/hooks/useNow";
 import { usePollingWorkspaceResources } from "@/hooks/useWorkspaceDeployments";
-import { DRAFT_PARAM, newCronPath, newResourcePath, resourcePath, settingsPath } from "@/lib/routes";
+import { DRAFT_PARAM, newJobPath, newResourcePath, resourcePath, settingsPath } from "@/lib/routes";
 import { EmptyWorkspace } from "@/pages/dashboard/EmptyWorkspace";
 import { RecentDeployments } from "@/pages/dashboard/RecentDeployments";
-import { CronsSection } from "@/pages/dashboard/CronsSection";
+import { JobsSection } from "@/pages/dashboard/JobsSection";
 import { draftItems } from "@/pages/dashboard/resource-rows";
 import { ResourcesTable } from "@/pages/dashboard/ResourcesTable";
 import { Totals } from "@/pages/dashboard/Totals";
@@ -121,7 +121,7 @@ export function Dashboard() {
 						actions={
 							<NewResourceMenu
 								serviceHref={newResourcePath(orgId, workspaceId, { env: active.slug })}
-								cronHref={newCronPath(orgId, workspaceId, { env: active.slug })}
+								jobHref={newJobPath(orgId, workspaceId, { env: active.slug })}
 								disabled={false}
 							/>
 						}
@@ -144,7 +144,7 @@ export function Dashboard() {
 						nowMs={nowMs}
 						hrefFor={hrefFor}
 					/>
-					<CronsSection
+					<JobsSection
 						key={active.id}
 						orgId={orgId}
 						workspaceId={workspaceId}

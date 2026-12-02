@@ -6,8 +6,8 @@ import "buf/validate/validate.proto";
 import "google/protobuf/duration.proto";
 import "google/protobuf/timestamp.proto";
 import "loco/cluster/v1/cluster.proto";
-import "loco/deployment/v1/cron.proto";
 import "loco/deployment/v1/deployment.proto";
+import "loco/deployment/v1/job.proto";
 
 option go_package = "github.com/team-loco/loco/gen/go/loco/agent/v1;agentv1";
 
@@ -62,8 +62,8 @@ message SyncRequest {
     PlacementStatus status = 3;
     BuildStatus build_status = 4;
     Heartbeat heartbeat = 5;
-    CronRunReport cron_run = 7;
-    CronMissedReport cron_missed = 8;
+    JobRunReport job_run = 7;
+    JobMissedReport job_missed = 8;
   }
 }
 
@@ -82,9 +82,9 @@ message InventoryEntry {
   string placement_id = 1;
   int64 revision = 2;
   bool env_secret_pending = 3;
-  // The deployments of a cron placement that a Job still holding its run-report finalizer runs;
+  // The deployments of a job placement that a Job still holding its run-report finalizer runs;
   // the control plane keeps them while they are listed.
-  repeated string cron_deployment_ids = 4 [(buf.validate.field).repeated = {
+  repeated string job_deployment_ids = 4 [(buf.validate.field).repeated = {
     max_items: 100
     items: {
       string: {uuid: true}
@@ -146,22 +146,22 @@ message PlacementStatus {
   google.protobuf.Timestamp healthy_at = 16;
   // Set when the controller stopped the observed revision.
   StoppedRevision stopped = 17;
-  // Set once the observed revision became healthy with every replica available. For a cron job:
+  // Set once the observed revision became healthy with every replica available. For a job:
   // set once the controller accepted the observed revision's schedule.
   bool deployed = 20;
-  // Set for a cron job.
-  CronPlacementStatus cron = 21;
+  // Set for a job.
+  JobPlacementStatus job = 21;
 }
 
-// CronPlacementStatus is the schedule state the controller reports for a cron placement.
-message CronPlacementStatus {
+// JobPlacementStatus is the schedule state the controller reports for a job placement.
+message JobPlacementStatus {
   // The next scheduled time; unset while suspended.
   google.protobuf.Timestamp next_run_at = 1;
 }
 
-// CronRunReport is the state of one cron Job. The agent sends it when the Job starts and when it
-// finishes, and again after a reconnect for every Job that still holds its run-report finalizer.
-message CronRunReport {
+// JobRunReport is the state of a job run's Kubernetes Job. The agent sends it when the Job starts
+// or finishes, and after reconnecting for every Job that still holds its run-report finalizer.
+message JobRunReport {
   string placement_id = 1 [(buf.validate.field).string.uuid = true];
   // The Job's UID: the run's identity on the cluster.
   string job_uid = 2 [(buf.validate.field).string.min_len = 1];
@@ -177,7 +177,7 @@ message CronRunReport {
   google.protobuf.Timestamp scheduled_at = 6 [(buf.validate.field).required = true];
   // RUNNING while the Job runs; once every pod ended and the controller recorded the result,
   // SUCCEEDED, FAILED, TIMED_OUT or CANCELED.
-  loco.deployment.v1.CronRunOutcome outcome = 7 [(buf.validate.field).enum = {
+  loco.deployment.v1.JobRunOutcome outcome = 7 [(buf.validate.field).enum = {
     in: [
       2,
       3,
@@ -190,11 +190,11 @@ message CronRunReport {
   google.protobuf.Timestamp finished_at = 9;
   string message = 10 [(buf.validate.field).string.max_len = 1024];
   // Every pod the Job ran so far, oldest first.
-  repeated CronRunAttemptReport attempts = 11 [(buf.validate.field).repeated.max_items = 16];
+  repeated JobRunAttemptReport attempts = 11 [(buf.validate.field).repeated.max_items = 16];
 }
 
-// CronRunAttemptReport is one pod of a cron Job.
-message CronRunAttemptReport {
+// JobRunAttemptReport is one pod of a job run.
+message JobRunAttemptReport {
   string pod_uid = 1 [(buf.validate.field).string.min_len = 1];
   string pod_name = 2 [(buf.validate.field).string.min_len = 1];
   google.protobuf.Timestamp started_at = 3;
@@ -203,21 +203,21 @@ message CronRunAttemptReport {
   string reason = 6 [(buf.validate.field).string.max_len = 256];
 }
 
-// CronMissedReport carries the missed ticks a cron placement holds in its status. The control
+// JobMissedReport carries the missed ticks a job placement holds in its status. The control
 // plane records each scheduled time once per placement; a time reported again is skipped.
-message CronMissedReport {
+message JobMissedReport {
   string placement_id = 1 [(buf.validate.field).string.uuid = true];
-  // At most a day of ticks at the shortest schedule interval; cronMissedLimit in the controller matches it.
-  repeated CronMissedTick ticks = 2 [(buf.validate.field).repeated = {
+  // At most a day of ticks at the shortest schedule interval; jobMissedLimit in the controller matches it.
+  repeated JobMissedTick ticks = 2 [(buf.validate.field).repeated = {
     min_items: 1
     max_items: 288
   }];
 }
 
-// CronMissedTick is one scheduled time that started no run.
-message CronMissedTick {
+// JobMissedTick is one scheduled time that started no run.
+message JobMissedTick {
   google.protobuf.Timestamp scheduled_at = 1 [(buf.validate.field).required = true];
-  loco.deployment.v1.CronMissedReason reason = 2 [(buf.validate.field).enum = {
+  loco.deployment.v1.JobMissedReason reason = 2 [(buf.validate.field).enum = {
     defined_only: true
     not_in: [0]
   }];
@@ -265,8 +265,8 @@ message SyncResponse {
     StartBuild start_build = 3;
     CancelBuild cancel_build = 4;
     KeepWorkspaces keep_workspaces = 6;
-    CronRunAck cron_run_ack = 7;
-    CronMissedAck cron_missed_ack = 8;
+    JobRunAck job_run_ack = 7;
+    JobMissedAck job_missed_ack = 8;
   }
   reserved 5;
   reserved "delete_workspace";
@@ -289,21 +289,21 @@ message KeepWorkspaces {
   }
 }
 
-// CronRunAck confirms the control plane committed a CronRunReport. The agent releases a Job only
+// JobRunAck confirms the control plane committed a JobRunReport. The agent releases a Job only
 // on an ack with a terminal outcome.
-message CronRunAck {
+message JobRunAck {
   string job_uid = 1;
   // The outcome the control plane holds for the run after the commit: the reported one, the
   // terminal one it already held, or CANCELED when the run's resource or placement is gone and the
   // report was dropped.
-  loco.deployment.v1.CronRunOutcome outcome = 2;
+  loco.deployment.v1.JobRunOutcome outcome = 2;
 }
 
-// CronMissedAck confirms the control plane saved the ticks of a CronMissedReport, echoed as
+// JobMissedAck confirms the control plane saved the ticks of a JobMissedReport, echoed as
 // reported; the agent drops them from the placement's status.
-message CronMissedAck {
+message JobMissedAck {
   string placement_id = 1;
-  repeated CronMissedTick ticks = 2;
+  repeated JobMissedTick ticks = 2;
 }
 
 message Apply {

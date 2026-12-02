@@ -361,8 +361,8 @@ type SyncRequest struct {
 	//	*SyncRequest_Status
 	//	*SyncRequest_BuildStatus
 	//	*SyncRequest_Heartbeat
-	//	*SyncRequest_CronRun
-	//	*SyncRequest_CronMissed
+	//	*SyncRequest_JobRun
+	//	*SyncRequest_JobMissed
 	Message       isSyncRequest_Message `protobuf_oneof:"message"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -450,19 +450,19 @@ func (x *SyncRequest) GetHeartbeat() *Heartbeat {
 	return nil
 }
 
-func (x *SyncRequest) GetCronRun() *CronRunReport {
+func (x *SyncRequest) GetJobRun() *JobRunReport {
 	if x != nil {
-		if x, ok := x.Message.(*SyncRequest_CronRun); ok {
-			return x.CronRun
+		if x, ok := x.Message.(*SyncRequest_JobRun); ok {
+			return x.JobRun
 		}
 	}
 	return nil
 }
 
-func (x *SyncRequest) GetCronMissed() *CronMissedReport {
+func (x *SyncRequest) GetJobMissed() *JobMissedReport {
 	if x != nil {
-		if x, ok := x.Message.(*SyncRequest_CronMissed); ok {
-			return x.CronMissed
+		if x, ok := x.Message.(*SyncRequest_JobMissed); ok {
+			return x.JobMissed
 		}
 	}
 	return nil
@@ -492,12 +492,12 @@ type SyncRequest_Heartbeat struct {
 	Heartbeat *Heartbeat `protobuf:"bytes,5,opt,name=heartbeat,proto3,oneof"`
 }
 
-type SyncRequest_CronRun struct {
-	CronRun *CronRunReport `protobuf:"bytes,7,opt,name=cron_run,json=cronRun,proto3,oneof"`
+type SyncRequest_JobRun struct {
+	JobRun *JobRunReport `protobuf:"bytes,7,opt,name=job_run,json=jobRun,proto3,oneof"`
 }
 
-type SyncRequest_CronMissed struct {
-	CronMissed *CronMissedReport `protobuf:"bytes,8,opt,name=cron_missed,json=cronMissed,proto3,oneof"`
+type SyncRequest_JobMissed struct {
+	JobMissed *JobMissedReport `protobuf:"bytes,8,opt,name=job_missed,json=jobMissed,proto3,oneof"`
 }
 
 func (*SyncRequest_InventoryChunk) isSyncRequest_Message() {}
@@ -510,9 +510,9 @@ func (*SyncRequest_BuildStatus) isSyncRequest_Message() {}
 
 func (*SyncRequest_Heartbeat) isSyncRequest_Message() {}
 
-func (*SyncRequest_CronRun) isSyncRequest_Message() {}
+func (*SyncRequest_JobRun) isSyncRequest_Message() {}
 
-func (*SyncRequest_CronMissed) isSyncRequest_Message() {}
+func (*SyncRequest_JobMissed) isSyncRequest_Message() {}
 
 type Inventory struct {
 	state   protoimpl.MessageState `protogen:"open.v1"`
@@ -589,11 +589,11 @@ type InventoryEntry struct {
 	PlacementId      string                 `protobuf:"bytes,1,opt,name=placement_id,json=placementId,proto3" json:"placement_id,omitempty"`
 	Revision         int64                  `protobuf:"varint,2,opt,name=revision,proto3" json:"revision,omitempty"`
 	EnvSecretPending bool                   `protobuf:"varint,3,opt,name=env_secret_pending,json=envSecretPending,proto3" json:"env_secret_pending,omitempty"`
-	// The deployments of a cron placement that a Job still holding its run-report finalizer runs;
+	// The deployments of a job placement that a Job still holding its run-report finalizer runs;
 	// the control plane keeps them while they are listed.
-	CronDeploymentIds []string `protobuf:"bytes,4,rep,name=cron_deployment_ids,json=cronDeploymentIds,proto3" json:"cron_deployment_ids,omitempty"`
-	unknownFields     protoimpl.UnknownFields
-	sizeCache         protoimpl.SizeCache
+	JobDeploymentIds []string `protobuf:"bytes,4,rep,name=job_deployment_ids,json=jobDeploymentIds,proto3" json:"job_deployment_ids,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *InventoryEntry) Reset() {
@@ -647,9 +647,9 @@ func (x *InventoryEntry) GetEnvSecretPending() bool {
 	return false
 }
 
-func (x *InventoryEntry) GetCronDeploymentIds() []string {
+func (x *InventoryEntry) GetJobDeploymentIds() []string {
 	if x != nil {
-		return x.CronDeploymentIds
+		return x.JobDeploymentIds
 	}
 	return nil
 }
@@ -892,11 +892,11 @@ type PlacementStatus struct {
 	HealthyAt *timestamppb.Timestamp `protobuf:"bytes,16,opt,name=healthy_at,json=healthyAt,proto3" json:"healthy_at,omitempty"`
 	// Set when the controller stopped the observed revision.
 	Stopped *StoppedRevision `protobuf:"bytes,17,opt,name=stopped,proto3" json:"stopped,omitempty"`
-	// Set once the observed revision became healthy with every replica available. For a cron job:
+	// Set once the observed revision became healthy with every replica available. For a job:
 	// set once the controller accepted the observed revision's schedule.
 	Deployed bool `protobuf:"varint,20,opt,name=deployed,proto3" json:"deployed,omitempty"`
-	// Set for a cron job.
-	Cron          *CronPlacementStatus `protobuf:"bytes,21,opt,name=cron,proto3" json:"cron,omitempty"`
+	// Set for a job.
+	Job           *JobPlacementStatus `protobuf:"bytes,21,opt,name=job,proto3" json:"job,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1015,15 +1015,15 @@ func (x *PlacementStatus) GetDeployed() bool {
 	return false
 }
 
-func (x *PlacementStatus) GetCron() *CronPlacementStatus {
+func (x *PlacementStatus) GetJob() *JobPlacementStatus {
 	if x != nil {
-		return x.Cron
+		return x.Job
 	}
 	return nil
 }
 
-// CronPlacementStatus is the schedule state the controller reports for a cron placement.
-type CronPlacementStatus struct {
+// JobPlacementStatus is the schedule state the controller reports for a job placement.
+type JobPlacementStatus struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The next scheduled time; unset while suspended.
 	NextRunAt     *timestamppb.Timestamp `protobuf:"bytes,1,opt,name=next_run_at,json=nextRunAt,proto3" json:"next_run_at,omitempty"`
@@ -1031,20 +1031,20 @@ type CronPlacementStatus struct {
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *CronPlacementStatus) Reset() {
-	*x = CronPlacementStatus{}
+func (x *JobPlacementStatus) Reset() {
+	*x = JobPlacementStatus{}
 	mi := &file_loco_agent_v1_agent_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *CronPlacementStatus) String() string {
+func (x *JobPlacementStatus) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*CronPlacementStatus) ProtoMessage() {}
+func (*JobPlacementStatus) ProtoMessage() {}
 
-func (x *CronPlacementStatus) ProtoReflect() protoreflect.Message {
+func (x *JobPlacementStatus) ProtoReflect() protoreflect.Message {
 	mi := &file_loco_agent_v1_agent_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -1056,21 +1056,21 @@ func (x *CronPlacementStatus) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use CronPlacementStatus.ProtoReflect.Descriptor instead.
-func (*CronPlacementStatus) Descriptor() ([]byte, []int) {
+// Deprecated: Use JobPlacementStatus.ProtoReflect.Descriptor instead.
+func (*JobPlacementStatus) Descriptor() ([]byte, []int) {
 	return file_loco_agent_v1_agent_proto_rawDescGZIP(), []int{10}
 }
 
-func (x *CronPlacementStatus) GetNextRunAt() *timestamppb.Timestamp {
+func (x *JobPlacementStatus) GetNextRunAt() *timestamppb.Timestamp {
 	if x != nil {
 		return x.NextRunAt
 	}
 	return nil
 }
 
-// CronRunReport is the state of one cron Job. The agent sends it when the Job starts and when it
-// finishes, and again after a reconnect for every Job that still holds its run-report finalizer.
-type CronRunReport struct {
+// JobRunReport is the state of a job run's Kubernetes Job. The agent sends it when the Job starts
+// or finishes, and after reconnecting for every Job that still holds its run-report finalizer.
+type JobRunReport struct {
 	state       protoimpl.MessageState `protogen:"open.v1"`
 	PlacementId string                 `protobuf:"bytes,1,opt,name=placement_id,json=placementId,proto3" json:"placement_id,omitempty"`
 	// The Job's UID: the run's identity on the cluster.
@@ -1084,30 +1084,30 @@ type CronRunReport struct {
 	ScheduledAt *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=scheduled_at,json=scheduledAt,proto3" json:"scheduled_at,omitempty"`
 	// RUNNING while the Job runs; once every pod ended and the controller recorded the result,
 	// SUCCEEDED, FAILED, TIMED_OUT or CANCELED.
-	Outcome    v11.CronRunOutcome     `protobuf:"varint,7,opt,name=outcome,proto3,enum=loco.deployment.v1.CronRunOutcome" json:"outcome,omitempty"`
+	Outcome    v11.JobRunOutcome      `protobuf:"varint,7,opt,name=outcome,proto3,enum=loco.deployment.v1.JobRunOutcome" json:"outcome,omitempty"`
 	StartedAt  *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=started_at,json=startedAt,proto3" json:"started_at,omitempty"`
 	FinishedAt *timestamppb.Timestamp `protobuf:"bytes,9,opt,name=finished_at,json=finishedAt,proto3" json:"finished_at,omitempty"`
 	Message    string                 `protobuf:"bytes,10,opt,name=message,proto3" json:"message,omitempty"`
 	// Every pod the Job ran so far, oldest first.
-	Attempts      []*CronRunAttemptReport `protobuf:"bytes,11,rep,name=attempts,proto3" json:"attempts,omitempty"`
+	Attempts      []*JobRunAttemptReport `protobuf:"bytes,11,rep,name=attempts,proto3" json:"attempts,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *CronRunReport) Reset() {
-	*x = CronRunReport{}
+func (x *JobRunReport) Reset() {
+	*x = JobRunReport{}
 	mi := &file_loco_agent_v1_agent_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *CronRunReport) String() string {
+func (x *JobRunReport) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*CronRunReport) ProtoMessage() {}
+func (*JobRunReport) ProtoMessage() {}
 
-func (x *CronRunReport) ProtoReflect() protoreflect.Message {
+func (x *JobRunReport) ProtoReflect() protoreflect.Message {
 	mi := &file_loco_agent_v1_agent_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -1119,90 +1119,90 @@ func (x *CronRunReport) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use CronRunReport.ProtoReflect.Descriptor instead.
-func (*CronRunReport) Descriptor() ([]byte, []int) {
+// Deprecated: Use JobRunReport.ProtoReflect.Descriptor instead.
+func (*JobRunReport) Descriptor() ([]byte, []int) {
 	return file_loco_agent_v1_agent_proto_rawDescGZIP(), []int{11}
 }
 
-func (x *CronRunReport) GetPlacementId() string {
+func (x *JobRunReport) GetPlacementId() string {
 	if x != nil {
 		return x.PlacementId
 	}
 	return ""
 }
 
-func (x *CronRunReport) GetJobUid() string {
+func (x *JobRunReport) GetJobUid() string {
 	if x != nil {
 		return x.JobUid
 	}
 	return ""
 }
 
-func (x *CronRunReport) GetJobName() string {
+func (x *JobRunReport) GetJobName() string {
 	if x != nil {
 		return x.JobName
 	}
 	return ""
 }
 
-func (x *CronRunReport) GetRunId() string {
+func (x *JobRunReport) GetRunId() string {
 	if x != nil {
 		return x.RunId
 	}
 	return ""
 }
 
-func (x *CronRunReport) GetDeploymentId() string {
+func (x *JobRunReport) GetDeploymentId() string {
 	if x != nil {
 		return x.DeploymentId
 	}
 	return ""
 }
 
-func (x *CronRunReport) GetScheduledAt() *timestamppb.Timestamp {
+func (x *JobRunReport) GetScheduledAt() *timestamppb.Timestamp {
 	if x != nil {
 		return x.ScheduledAt
 	}
 	return nil
 }
 
-func (x *CronRunReport) GetOutcome() v11.CronRunOutcome {
+func (x *JobRunReport) GetOutcome() v11.JobRunOutcome {
 	if x != nil {
 		return x.Outcome
 	}
-	return v11.CronRunOutcome(0)
+	return v11.JobRunOutcome(0)
 }
 
-func (x *CronRunReport) GetStartedAt() *timestamppb.Timestamp {
+func (x *JobRunReport) GetStartedAt() *timestamppb.Timestamp {
 	if x != nil {
 		return x.StartedAt
 	}
 	return nil
 }
 
-func (x *CronRunReport) GetFinishedAt() *timestamppb.Timestamp {
+func (x *JobRunReport) GetFinishedAt() *timestamppb.Timestamp {
 	if x != nil {
 		return x.FinishedAt
 	}
 	return nil
 }
 
-func (x *CronRunReport) GetMessage() string {
+func (x *JobRunReport) GetMessage() string {
 	if x != nil {
 		return x.Message
 	}
 	return ""
 }
 
-func (x *CronRunReport) GetAttempts() []*CronRunAttemptReport {
+func (x *JobRunReport) GetAttempts() []*JobRunAttemptReport {
 	if x != nil {
 		return x.Attempts
 	}
 	return nil
 }
 
-// CronRunAttemptReport is one pod of a cron Job.
-type CronRunAttemptReport struct {
+// JobRunAttemptReport is one pod of a job run.
+type JobRunAttemptReport struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	PodUid        string                 `protobuf:"bytes,1,opt,name=pod_uid,json=podUid,proto3" json:"pod_uid,omitempty"`
 	PodName       string                 `protobuf:"bytes,2,opt,name=pod_name,json=podName,proto3" json:"pod_name,omitempty"`
@@ -1214,20 +1214,20 @@ type CronRunAttemptReport struct {
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *CronRunAttemptReport) Reset() {
-	*x = CronRunAttemptReport{}
+func (x *JobRunAttemptReport) Reset() {
+	*x = JobRunAttemptReport{}
 	mi := &file_loco_agent_v1_agent_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *CronRunAttemptReport) String() string {
+func (x *JobRunAttemptReport) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*CronRunAttemptReport) ProtoMessage() {}
+func (*JobRunAttemptReport) ProtoMessage() {}
 
-func (x *CronRunAttemptReport) ProtoReflect() protoreflect.Message {
+func (x *JobRunAttemptReport) ProtoReflect() protoreflect.Message {
 	mi := &file_loco_agent_v1_agent_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -1239,78 +1239,78 @@ func (x *CronRunAttemptReport) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use CronRunAttemptReport.ProtoReflect.Descriptor instead.
-func (*CronRunAttemptReport) Descriptor() ([]byte, []int) {
+// Deprecated: Use JobRunAttemptReport.ProtoReflect.Descriptor instead.
+func (*JobRunAttemptReport) Descriptor() ([]byte, []int) {
 	return file_loco_agent_v1_agent_proto_rawDescGZIP(), []int{12}
 }
 
-func (x *CronRunAttemptReport) GetPodUid() string {
+func (x *JobRunAttemptReport) GetPodUid() string {
 	if x != nil {
 		return x.PodUid
 	}
 	return ""
 }
 
-func (x *CronRunAttemptReport) GetPodName() string {
+func (x *JobRunAttemptReport) GetPodName() string {
 	if x != nil {
 		return x.PodName
 	}
 	return ""
 }
 
-func (x *CronRunAttemptReport) GetStartedAt() *timestamppb.Timestamp {
+func (x *JobRunAttemptReport) GetStartedAt() *timestamppb.Timestamp {
 	if x != nil {
 		return x.StartedAt
 	}
 	return nil
 }
 
-func (x *CronRunAttemptReport) GetFinishedAt() *timestamppb.Timestamp {
+func (x *JobRunAttemptReport) GetFinishedAt() *timestamppb.Timestamp {
 	if x != nil {
 		return x.FinishedAt
 	}
 	return nil
 }
 
-func (x *CronRunAttemptReport) GetExitCode() int32 {
+func (x *JobRunAttemptReport) GetExitCode() int32 {
 	if x != nil && x.ExitCode != nil {
 		return *x.ExitCode
 	}
 	return 0
 }
 
-func (x *CronRunAttemptReport) GetReason() string {
+func (x *JobRunAttemptReport) GetReason() string {
 	if x != nil {
 		return x.Reason
 	}
 	return ""
 }
 
-// CronMissedReport carries the missed ticks a cron placement holds in its status. The control
+// JobMissedReport carries the missed ticks a job placement holds in its status. The control
 // plane records each scheduled time once per placement; a time reported again is skipped.
-type CronMissedReport struct {
+type JobMissedReport struct {
 	state       protoimpl.MessageState `protogen:"open.v1"`
 	PlacementId string                 `protobuf:"bytes,1,opt,name=placement_id,json=placementId,proto3" json:"placement_id,omitempty"`
-	// At most a day of ticks at the shortest schedule interval; cronMissedLimit in the controller matches it.
-	Ticks         []*CronMissedTick `protobuf:"bytes,2,rep,name=ticks,proto3" json:"ticks,omitempty"`
+	// At most a day of ticks at the shortest schedule interval; jobMissedLimit in the controller matches it.
+	Ticks         []*JobMissedTick `protobuf:"bytes,2,rep,name=ticks,proto3" json:"ticks,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *CronMissedReport) Reset() {
-	*x = CronMissedReport{}
+func (x *JobMissedReport) Reset() {
+	*x = JobMissedReport{}
 	mi := &file_loco_agent_v1_agent_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *CronMissedReport) String() string {
+func (x *JobMissedReport) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*CronMissedReport) ProtoMessage() {}
+func (*JobMissedReport) ProtoMessage() {}
 
-func (x *CronMissedReport) ProtoReflect() protoreflect.Message {
+func (x *JobMissedReport) ProtoReflect() protoreflect.Message {
 	mi := &file_loco_agent_v1_agent_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -1322,50 +1322,50 @@ func (x *CronMissedReport) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use CronMissedReport.ProtoReflect.Descriptor instead.
-func (*CronMissedReport) Descriptor() ([]byte, []int) {
+// Deprecated: Use JobMissedReport.ProtoReflect.Descriptor instead.
+func (*JobMissedReport) Descriptor() ([]byte, []int) {
 	return file_loco_agent_v1_agent_proto_rawDescGZIP(), []int{13}
 }
 
-func (x *CronMissedReport) GetPlacementId() string {
+func (x *JobMissedReport) GetPlacementId() string {
 	if x != nil {
 		return x.PlacementId
 	}
 	return ""
 }
 
-func (x *CronMissedReport) GetTicks() []*CronMissedTick {
+func (x *JobMissedReport) GetTicks() []*JobMissedTick {
 	if x != nil {
 		return x.Ticks
 	}
 	return nil
 }
 
-// CronMissedTick is one scheduled time that started no run.
-type CronMissedTick struct {
+// JobMissedTick is one scheduled time that started no run.
+type JobMissedTick struct {
 	state       protoimpl.MessageState `protogen:"open.v1"`
 	ScheduledAt *timestamppb.Timestamp `protobuf:"bytes,1,opt,name=scheduled_at,json=scheduledAt,proto3" json:"scheduled_at,omitempty"`
-	Reason      v11.CronMissedReason   `protobuf:"varint,2,opt,name=reason,proto3,enum=loco.deployment.v1.CronMissedReason" json:"reason,omitempty"`
+	Reason      v11.JobMissedReason    `protobuf:"varint,2,opt,name=reason,proto3,enum=loco.deployment.v1.JobMissedReason" json:"reason,omitempty"`
 	// The Job of the run still going at a still-running tick; empty for other reasons.
 	BlockedByJobName string `protobuf:"bytes,3,opt,name=blocked_by_job_name,json=blockedByJobName,proto3" json:"blocked_by_job_name,omitempty"`
 	unknownFields    protoimpl.UnknownFields
 	sizeCache        protoimpl.SizeCache
 }
 
-func (x *CronMissedTick) Reset() {
-	*x = CronMissedTick{}
+func (x *JobMissedTick) Reset() {
+	*x = JobMissedTick{}
 	mi := &file_loco_agent_v1_agent_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *CronMissedTick) String() string {
+func (x *JobMissedTick) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*CronMissedTick) ProtoMessage() {}
+func (*JobMissedTick) ProtoMessage() {}
 
-func (x *CronMissedTick) ProtoReflect() protoreflect.Message {
+func (x *JobMissedTick) ProtoReflect() protoreflect.Message {
 	mi := &file_loco_agent_v1_agent_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -1377,26 +1377,26 @@ func (x *CronMissedTick) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use CronMissedTick.ProtoReflect.Descriptor instead.
-func (*CronMissedTick) Descriptor() ([]byte, []int) {
+// Deprecated: Use JobMissedTick.ProtoReflect.Descriptor instead.
+func (*JobMissedTick) Descriptor() ([]byte, []int) {
 	return file_loco_agent_v1_agent_proto_rawDescGZIP(), []int{14}
 }
 
-func (x *CronMissedTick) GetScheduledAt() *timestamppb.Timestamp {
+func (x *JobMissedTick) GetScheduledAt() *timestamppb.Timestamp {
 	if x != nil {
 		return x.ScheduledAt
 	}
 	return nil
 }
 
-func (x *CronMissedTick) GetReason() v11.CronMissedReason {
+func (x *JobMissedTick) GetReason() v11.JobMissedReason {
 	if x != nil {
 		return x.Reason
 	}
-	return v11.CronMissedReason(0)
+	return v11.JobMissedReason(0)
 }
 
-func (x *CronMissedTick) GetBlockedByJobName() string {
+func (x *JobMissedTick) GetBlockedByJobName() string {
 	if x != nil {
 		return x.BlockedByJobName
 	}
@@ -1576,8 +1576,8 @@ type SyncResponse struct {
 	//	*SyncResponse_StartBuild
 	//	*SyncResponse_CancelBuild
 	//	*SyncResponse_KeepWorkspaces
-	//	*SyncResponse_CronRunAck
-	//	*SyncResponse_CronMissedAck
+	//	*SyncResponse_JobRunAck
+	//	*SyncResponse_JobMissedAck
 	Message       isSyncResponse_Message `protobuf_oneof:"message"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -1665,19 +1665,19 @@ func (x *SyncResponse) GetKeepWorkspaces() *KeepWorkspaces {
 	return nil
 }
 
-func (x *SyncResponse) GetCronRunAck() *CronRunAck {
+func (x *SyncResponse) GetJobRunAck() *JobRunAck {
 	if x != nil {
-		if x, ok := x.Message.(*SyncResponse_CronRunAck); ok {
-			return x.CronRunAck
+		if x, ok := x.Message.(*SyncResponse_JobRunAck); ok {
+			return x.JobRunAck
 		}
 	}
 	return nil
 }
 
-func (x *SyncResponse) GetCronMissedAck() *CronMissedAck {
+func (x *SyncResponse) GetJobMissedAck() *JobMissedAck {
 	if x != nil {
-		if x, ok := x.Message.(*SyncResponse_CronMissedAck); ok {
-			return x.CronMissedAck
+		if x, ok := x.Message.(*SyncResponse_JobMissedAck); ok {
+			return x.JobMissedAck
 		}
 	}
 	return nil
@@ -1707,12 +1707,12 @@ type SyncResponse_KeepWorkspaces struct {
 	KeepWorkspaces *KeepWorkspaces `protobuf:"bytes,6,opt,name=keep_workspaces,json=keepWorkspaces,proto3,oneof"`
 }
 
-type SyncResponse_CronRunAck struct {
-	CronRunAck *CronRunAck `protobuf:"bytes,7,opt,name=cron_run_ack,json=cronRunAck,proto3,oneof"`
+type SyncResponse_JobRunAck struct {
+	JobRunAck *JobRunAck `protobuf:"bytes,7,opt,name=job_run_ack,json=jobRunAck,proto3,oneof"`
 }
 
-type SyncResponse_CronMissedAck struct {
-	CronMissedAck *CronMissedAck `protobuf:"bytes,8,opt,name=cron_missed_ack,json=cronMissedAck,proto3,oneof"`
+type SyncResponse_JobMissedAck struct {
+	JobMissedAck *JobMissedAck `protobuf:"bytes,8,opt,name=job_missed_ack,json=jobMissedAck,proto3,oneof"`
 }
 
 func (*SyncResponse_Apply) isSyncResponse_Message() {}
@@ -1725,9 +1725,9 @@ func (*SyncResponse_CancelBuild) isSyncResponse_Message() {}
 
 func (*SyncResponse_KeepWorkspaces) isSyncResponse_Message() {}
 
-func (*SyncResponse_CronRunAck) isSyncResponse_Message() {}
+func (*SyncResponse_JobRunAck) isSyncResponse_Message() {}
 
-func (*SyncResponse_CronMissedAck) isSyncResponse_Message() {}
+func (*SyncResponse_JobMissedAck) isSyncResponse_Message() {}
 
 // KeepWorkspaces is the complete set of workspace environments the cluster keeps.
 type KeepWorkspaces struct {
@@ -1783,33 +1783,33 @@ func (x *KeepWorkspaces) GetOrphanPlacementIds() []string {
 	return nil
 }
 
-// CronRunAck confirms the control plane committed a CronRunReport. The agent releases a Job only
+// JobRunAck confirms the control plane committed a JobRunReport. The agent releases a Job only
 // on an ack with a terminal outcome.
-type CronRunAck struct {
+type JobRunAck struct {
 	state  protoimpl.MessageState `protogen:"open.v1"`
 	JobUid string                 `protobuf:"bytes,1,opt,name=job_uid,json=jobUid,proto3" json:"job_uid,omitempty"`
 	// The outcome the control plane holds for the run after the commit: the reported one, the
 	// terminal one it already held, or CANCELED when the run's resource or placement is gone and the
 	// report was dropped.
-	Outcome       v11.CronRunOutcome `protobuf:"varint,2,opt,name=outcome,proto3,enum=loco.deployment.v1.CronRunOutcome" json:"outcome,omitempty"`
+	Outcome       v11.JobRunOutcome `protobuf:"varint,2,opt,name=outcome,proto3,enum=loco.deployment.v1.JobRunOutcome" json:"outcome,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *CronRunAck) Reset() {
-	*x = CronRunAck{}
+func (x *JobRunAck) Reset() {
+	*x = JobRunAck{}
 	mi := &file_loco_agent_v1_agent_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *CronRunAck) String() string {
+func (x *JobRunAck) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*CronRunAck) ProtoMessage() {}
+func (*JobRunAck) ProtoMessage() {}
 
-func (x *CronRunAck) ProtoReflect() protoreflect.Message {
+func (x *JobRunAck) ProtoReflect() protoreflect.Message {
 	mi := &file_loco_agent_v1_agent_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -1821,49 +1821,49 @@ func (x *CronRunAck) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use CronRunAck.ProtoReflect.Descriptor instead.
-func (*CronRunAck) Descriptor() ([]byte, []int) {
+// Deprecated: Use JobRunAck.ProtoReflect.Descriptor instead.
+func (*JobRunAck) Descriptor() ([]byte, []int) {
 	return file_loco_agent_v1_agent_proto_rawDescGZIP(), []int{19}
 }
 
-func (x *CronRunAck) GetJobUid() string {
+func (x *JobRunAck) GetJobUid() string {
 	if x != nil {
 		return x.JobUid
 	}
 	return ""
 }
 
-func (x *CronRunAck) GetOutcome() v11.CronRunOutcome {
+func (x *JobRunAck) GetOutcome() v11.JobRunOutcome {
 	if x != nil {
 		return x.Outcome
 	}
-	return v11.CronRunOutcome(0)
+	return v11.JobRunOutcome(0)
 }
 
-// CronMissedAck confirms the control plane saved the ticks of a CronMissedReport, echoed as
+// JobMissedAck confirms the control plane saved the ticks of a JobMissedReport, echoed as
 // reported; the agent drops them from the placement's status.
-type CronMissedAck struct {
+type JobMissedAck struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	PlacementId   string                 `protobuf:"bytes,1,opt,name=placement_id,json=placementId,proto3" json:"placement_id,omitempty"`
-	Ticks         []*CronMissedTick      `protobuf:"bytes,2,rep,name=ticks,proto3" json:"ticks,omitempty"`
+	Ticks         []*JobMissedTick       `protobuf:"bytes,2,rep,name=ticks,proto3" json:"ticks,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *CronMissedAck) Reset() {
-	*x = CronMissedAck{}
+func (x *JobMissedAck) Reset() {
+	*x = JobMissedAck{}
 	mi := &file_loco_agent_v1_agent_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *CronMissedAck) String() string {
+func (x *JobMissedAck) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*CronMissedAck) ProtoMessage() {}
+func (*JobMissedAck) ProtoMessage() {}
 
-func (x *CronMissedAck) ProtoReflect() protoreflect.Message {
+func (x *JobMissedAck) ProtoReflect() protoreflect.Message {
 	mi := &file_loco_agent_v1_agent_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -1875,19 +1875,19 @@ func (x *CronMissedAck) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use CronMissedAck.ProtoReflect.Descriptor instead.
-func (*CronMissedAck) Descriptor() ([]byte, []int) {
+// Deprecated: Use JobMissedAck.ProtoReflect.Descriptor instead.
+func (*JobMissedAck) Descriptor() ([]byte, []int) {
 	return file_loco_agent_v1_agent_proto_rawDescGZIP(), []int{20}
 }
 
-func (x *CronMissedAck) GetPlacementId() string {
+func (x *JobMissedAck) GetPlacementId() string {
 	if x != nil {
 		return x.PlacementId
 	}
 	return ""
 }
 
-func (x *CronMissedAck) GetTicks() []*CronMissedTick {
+func (x *JobMissedAck) GetTicks() []*JobMissedTick {
 	if x != nil {
 		return x.Ticks
 	}
@@ -2666,7 +2666,7 @@ var File_loco_agent_v1_agent_proto protoreflect.FileDescriptor
 
 const file_loco_agent_v1_agent_proto_rawDesc = "" +
 	"\n" +
-	"\x19loco/agent/v1/agent.proto\x12\rloco.agent.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1egoogle/protobuf/duration.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x1dloco/cluster/v1/cluster.proto\x1a\x1dloco/deployment/v1/cron.proto\x1a#loco/deployment/v1/deployment.proto\"\x95\x03\n" +
+	"\x19loco/agent/v1/agent.proto\x12\rloco.agent.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1egoogle/protobuf/duration.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x1dloco/cluster/v1/cluster.proto\x1a#loco/deployment/v1/deployment.proto\x1a\x1cloco/deployment/v1/job.proto\"\x95\x03\n" +
 	"\x0fRegisterRequest\x12#\n" +
 	"\ragent_version\x18\x01 \x01(\tR\fagentVersion\x128\n" +
 	"\bcapacity\x18\x02 \x01(\v2\x1c.loco.agent.v1.AgentCapacityR\bcapacity\x12<\n" +
@@ -2689,27 +2689,27 @@ const file_loco_agent_v1_agent_proto_rawDesc = "" +
 	"\x10RegisterResponse\x12\x1d\n" +
 	"\n" +
 	"cluster_id\x18\x01 \x01(\tR\tclusterId\x12H\n" +
-	"\x12heartbeat_interval\x18\x02 \x01(\v2\x19.google.protobuf.DurationR\x11heartbeatInterval\"\xd6\x03\n" +
+	"\x12heartbeat_interval\x18\x02 \x01(\v2\x19.google.protobuf.DurationR\x11heartbeatInterval\"\xd0\x03\n" +
 	"\vSyncRequest\x12C\n" +
 	"\x0finventory_chunk\x18\x06 \x01(\v2\x18.loco.agent.v1.InventoryH\x00R\x0einventoryChunk\x122\n" +
 	"\aapplied\x18\x02 \x01(\v2\x16.loco.agent.v1.AppliedH\x00R\aapplied\x128\n" +
 	"\x06status\x18\x03 \x01(\v2\x1e.loco.agent.v1.PlacementStatusH\x00R\x06status\x12?\n" +
 	"\fbuild_status\x18\x04 \x01(\v2\x1a.loco.agent.v1.BuildStatusH\x00R\vbuildStatus\x128\n" +
-	"\theartbeat\x18\x05 \x01(\v2\x18.loco.agent.v1.HeartbeatH\x00R\theartbeat\x129\n" +
-	"\bcron_run\x18\a \x01(\v2\x1c.loco.agent.v1.CronRunReportH\x00R\acronRun\x12B\n" +
-	"\vcron_missed\x18\b \x01(\v2\x1f.loco.agent.v1.CronMissedReportH\x00R\n" +
-	"cronMissedB\t\n" +
+	"\theartbeat\x18\x05 \x01(\v2\x18.loco.agent.v1.HeartbeatH\x00R\theartbeat\x126\n" +
+	"\ajob_run\x18\a \x01(\v2\x1b.loco.agent.v1.JobRunReportH\x00R\x06jobRun\x12?\n" +
+	"\n" +
+	"job_missed\x18\b \x01(\v2\x1e.loco.agent.v1.JobMissedReportH\x00R\tjobMissedB\t\n" +
 	"\amessageJ\x04\b\x01\x10\x02R\tinventory\"\xde\x01\n" +
 	"\tInventory\x127\n" +
 	"\aentries\x18\x01 \x03(\v2\x1d.loco.agent.v1.InventoryEntryR\aentries\x125\n" +
 	"\x06builds\x18\x02 \x03(\v2\x1d.loco.agent.v1.InventoryBuildR\x06builds\x12\x1a\n" +
 	"\bcomplete\x18\x04 \x01(\bR\bcomplete\x120\n" +
-	"\x14build_start_sequence\x18\x05 \x01(\x04R\x12buildStartSequenceJ\x04\b\x03\x10\x04R\rworkspace_ids\"\xbe\x01\n" +
+	"\x14build_start_sequence\x18\x05 \x01(\x04R\x12buildStartSequenceJ\x04\b\x03\x10\x04R\rworkspace_ids\"\xbc\x01\n" +
 	"\x0eInventoryEntry\x12!\n" +
 	"\fplacement_id\x18\x01 \x01(\tR\vplacementId\x12\x1a\n" +
 	"\brevision\x18\x02 \x01(\x03R\brevision\x12,\n" +
-	"\x12env_secret_pending\x18\x03 \x01(\bR\x10envSecretPending\x12?\n" +
-	"\x13cron_deployment_ids\x18\x04 \x03(\tB\x0f\xbaH\f\x92\x01\t\x10d\"\x05r\x03\xb0\x01\x01R\x11cronDeploymentIds\"p\n" +
+	"\x12env_secret_pending\x18\x03 \x01(\bR\x10envSecretPending\x12=\n" +
+	"\x12job_deployment_ids\x18\x04 \x03(\tB\x0f\xbaH\f\x92\x01\t\x10d\"\x05r\x03\xb0\x01\x01R\x10jobDeploymentIds\"p\n" +
 	"\x0eInventoryBuild\x12#\n" +
 	"\bbuild_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\abuildId\x129\n" +
 	"\x05phase\x18\x02 \x01(\x0e2\x19.loco.agent.v1.BuildPhaseB\b\xbaH\x05\x82\x01\x02\x10\x01R\x05phase\"\xab\x03\n" +
@@ -2729,7 +2729,7 @@ const file_loco_agent_v1_agent_proto_rawDesc = "" +
 	"\fplacement_id\x18\x01 \x01(\tR\vplacementId\x12\x1a\n" +
 	"\brevision\x18\x02 \x01(\x03R\brevision\x12\x14\n" +
 	"\x05error\x18\x03 \x01(\tR\x05error\x12\x1a\n" +
-	"\bretrying\x18\x04 \x01(\bR\bretrying\"\xec\x04\n" +
+	"\bretrying\x18\x04 \x01(\bR\bretrying\"\xe9\x04\n" +
 	"\x0fPlacementStatus\x12!\n" +
 	"\fplacement_id\x18\x01 \x01(\tR\vplacementId\x12+\n" +
 	"\x11observed_revision\x18\x02 \x01(\x03R\x10observedRevision\x12%\n" +
@@ -2744,27 +2744,27 @@ const file_loco_agent_v1_agent_proto_rawDesc = "" +
 	"\n" +
 	"healthy_at\x18\x10 \x01(\v2\x1a.google.protobuf.TimestampR\thealthyAt\x128\n" +
 	"\astopped\x18\x11 \x01(\v2\x1e.loco.agent.v1.StoppedRevisionR\astopped\x12\x1a\n" +
-	"\bdeployed\x18\x14 \x01(\bR\bdeployed\x126\n" +
-	"\x04cron\x18\x15 \x01(\v2\".loco.agent.v1.CronPlacementStatusR\x04cronJ\x04\b\v\x10\fJ\x04\b\x12\x10\x13J\x04\b\x13\x10\x14R\x0efailure_policy\"Q\n" +
-	"\x13CronPlacementStatus\x12:\n" +
-	"\vnext_run_at\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\tnextRunAt\"\xd3\x04\n" +
-	"\rCronRunReport\x12+\n" +
+	"\bdeployed\x18\x14 \x01(\bR\bdeployed\x123\n" +
+	"\x03job\x18\x15 \x01(\v2!.loco.agent.v1.JobPlacementStatusR\x03jobJ\x04\b\v\x10\fJ\x04\b\x12\x10\x13J\x04\b\x13\x10\x14R\x0efailure_policy\"P\n" +
+	"\x12JobPlacementStatus\x12:\n" +
+	"\vnext_run_at\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\tnextRunAt\"\xd0\x04\n" +
+	"\fJobRunReport\x12+\n" +
 	"\fplacement_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\vplacementId\x12 \n" +
 	"\ajob_uid\x18\x02 \x01(\tB\a\xbaH\x04r\x02\x10\x01R\x06jobUid\x12\"\n" +
 	"\bjob_name\x18\x03 \x01(\tB\a\xbaH\x04r\x02\x10\x01R\ajobName\x12\"\n" +
 	"\x06run_id\x18\x04 \x01(\tB\v\xbaH\b\xd8\x01\x01r\x03\xb0\x01\x01R\x05runId\x12-\n" +
 	"\rdeployment_id\x18\x05 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\fdeploymentId\x12E\n" +
-	"\fscheduled_at\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampB\x06\xbaH\x03\xc8\x01\x01R\vscheduledAt\x12N\n" +
-	"\aoutcome\x18\a \x01(\x0e2\".loco.deployment.v1.CronRunOutcomeB\x10\xbaH\r\x82\x01\n" +
+	"\fscheduled_at\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampB\x06\xbaH\x03\xc8\x01\x01R\vscheduledAt\x12M\n" +
+	"\aoutcome\x18\a \x01(\x0e2!.loco.deployment.v1.JobRunOutcomeB\x10\xbaH\r\x82\x01\n" +
 	"\x18\x02\x18\x03\x18\x04\x18\x05\x18\x06R\aoutcome\x129\n" +
 	"\n" +
 	"started_at\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\tstartedAt\x12;\n" +
 	"\vfinished_at\x18\t \x01(\v2\x1a.google.protobuf.TimestampR\n" +
 	"finishedAt\x12\"\n" +
 	"\amessage\x18\n" +
-	" \x01(\tB\b\xbaH\x05r\x03\x18\x80\bR\amessage\x12I\n" +
-	"\battempts\x18\v \x03(\v2#.loco.agent.v1.CronRunAttemptReportB\b\xbaH\x05\x92\x01\x02\x10\x10R\battempts\"\xa6\x02\n" +
-	"\x14CronRunAttemptReport\x12 \n" +
+	" \x01(\tB\b\xbaH\x05r\x03\x18\x80\bR\amessage\x12H\n" +
+	"\battempts\x18\v \x03(\v2\".loco.agent.v1.JobRunAttemptReportB\b\xbaH\x05\x92\x01\x02\x10\x10R\battempts\"\xa5\x02\n" +
+	"\x13JobRunAttemptReport\x12 \n" +
 	"\apod_uid\x18\x01 \x01(\tB\a\xbaH\x04r\x02\x10\x01R\x06podUid\x12\"\n" +
 	"\bpod_name\x18\x02 \x01(\tB\a\xbaH\x04r\x02\x10\x01R\apodName\x129\n" +
 	"\n" +
@@ -2774,13 +2774,13 @@ const file_loco_agent_v1_agent_proto_rawDesc = "" +
 	"\texit_code\x18\x05 \x01(\x05H\x00R\bexitCode\x88\x01\x01\x12 \n" +
 	"\x06reason\x18\x06 \x01(\tB\b\xbaH\x05r\x03\x18\x80\x02R\x06reasonB\f\n" +
 	"\n" +
-	"_exit_code\"\x81\x01\n" +
-	"\x10CronMissedReport\x12+\n" +
-	"\fplacement_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\vplacementId\x12@\n" +
-	"\x05ticks\x18\x02 \x03(\v2\x1d.loco.agent.v1.CronMissedTickB\v\xbaH\b\x92\x01\x05\b\x01\x10\xa0\x02R\x05ticks\"\xd9\x01\n" +
-	"\x0eCronMissedTick\x12E\n" +
-	"\fscheduled_at\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampB\x06\xbaH\x03\xc8\x01\x01R\vscheduledAt\x12H\n" +
-	"\x06reason\x18\x02 \x01(\x0e2$.loco.deployment.v1.CronMissedReasonB\n" +
+	"_exit_code\"\x7f\n" +
+	"\x0fJobMissedReport\x12+\n" +
+	"\fplacement_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\vplacementId\x12?\n" +
+	"\x05ticks\x18\x02 \x03(\v2\x1c.loco.agent.v1.JobMissedTickB\v\xbaH\b\x92\x01\x05\b\x01\x10\xa0\x02R\x05ticks\"\xd7\x01\n" +
+	"\rJobMissedTick\x12E\n" +
+	"\fscheduled_at\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampB\x06\xbaH\x03\xc8\x01\x01R\vscheduledAt\x12G\n" +
+	"\x06reason\x18\x02 \x01(\x0e2#.loco.deployment.v1.JobMissedReasonB\n" +
 	"\xbaH\a\x82\x01\x04\x10\x01 \x00R\x06reason\x126\n" +
 	"\x13blocked_by_job_name\x18\x03 \x01(\tB\a\xbaH\x04r\x02\x18?R\x10blockedByJobName\"\xc5\x02\n" +
 	"\x0fStoppedRevision\x12-\n" +
@@ -2795,17 +2795,16 @@ const file_loco_agent_v1_agent_proto_rawDesc = "" +
 	"\x06reason\x18\x01 \x01(\tR\x06reason\x12!\n" +
 	"\freplica_name\x18\x02 \x01(\tR\vreplicaName\x12 \n" +
 	"\x06detail\x18\x03 \x01(\tB\b\xbaH\x05r\x03\x18\x80\bR\x06detail\x120\n" +
-	"\x05since\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\x05since\"\xe0\x03\n" +
+	"\x05since\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\x05since\"\xda\x03\n" +
 	"\fSyncResponse\x12,\n" +
 	"\x05apply\x18\x01 \x01(\v2\x14.loco.agent.v1.ApplyH\x00R\x05apply\x12/\n" +
 	"\x06delete\x18\x02 \x01(\v2\x15.loco.agent.v1.DeleteH\x00R\x06delete\x12<\n" +
 	"\vstart_build\x18\x03 \x01(\v2\x19.loco.agent.v1.StartBuildH\x00R\n" +
 	"startBuild\x12?\n" +
 	"\fcancel_build\x18\x04 \x01(\v2\x1a.loco.agent.v1.CancelBuildH\x00R\vcancelBuild\x12H\n" +
-	"\x0fkeep_workspaces\x18\x06 \x01(\v2\x1d.loco.agent.v1.KeepWorkspacesH\x00R\x0ekeepWorkspaces\x12=\n" +
-	"\fcron_run_ack\x18\a \x01(\v2\x19.loco.agent.v1.CronRunAckH\x00R\n" +
-	"cronRunAck\x12F\n" +
-	"\x0fcron_missed_ack\x18\b \x01(\v2\x1c.loco.agent.v1.CronMissedAckH\x00R\rcronMissedAckB\t\n" +
+	"\x0fkeep_workspaces\x18\x06 \x01(\v2\x1d.loco.agent.v1.KeepWorkspacesH\x00R\x0ekeepWorkspaces\x12:\n" +
+	"\vjob_run_ack\x18\a \x01(\v2\x18.loco.agent.v1.JobRunAckH\x00R\tjobRunAck\x12C\n" +
+	"\x0ejob_missed_ack\x18\b \x01(\v2\x1b.loco.agent.v1.JobMissedAckH\x00R\fjobMissedAckB\t\n" +
 	"\amessageJ\x04\b\x05\x10\x06R\x10delete_workspace\"\x90\x02\n" +
 	"\x0eKeepWorkspaces\x12M\n" +
 	"\fenvironments\x18\x01 \x03(\v2).loco.agent.v1.KeepWorkspaces.EnvironmentR\fenvironments\x12B\n" +
@@ -2813,14 +2812,13 @@ const file_loco_agent_v1_agent_proto_rawDesc = "" +
 	"\x10\xe8\a\"\x05r\x03\xb0\x01\x01R\x12orphanPlacementIds\x1ak\n" +
 	"\vEnvironment\x12+\n" +
 	"\fworkspace_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\vworkspaceId\x12/\n" +
-	"\x0eenvironment_id\x18\x02 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\renvironmentId\"c\n" +
-	"\n" +
-	"CronRunAck\x12\x17\n" +
-	"\ajob_uid\x18\x01 \x01(\tR\x06jobUid\x12<\n" +
-	"\aoutcome\x18\x02 \x01(\x0e2\".loco.deployment.v1.CronRunOutcomeR\aoutcome\"g\n" +
-	"\rCronMissedAck\x12!\n" +
-	"\fplacement_id\x18\x01 \x01(\tR\vplacementId\x123\n" +
-	"\x05ticks\x18\x02 \x03(\v2\x1d.loco.agent.v1.CronMissedTickR\x05ticks\"\xee\x01\n" +
+	"\x0eenvironment_id\x18\x02 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\renvironmentId\"a\n" +
+	"\tJobRunAck\x12\x17\n" +
+	"\ajob_uid\x18\x01 \x01(\tR\x06jobUid\x12;\n" +
+	"\aoutcome\x18\x02 \x01(\x0e2!.loco.deployment.v1.JobRunOutcomeR\aoutcome\"e\n" +
+	"\fJobMissedAck\x12!\n" +
+	"\fplacement_id\x18\x01 \x01(\tR\vplacementId\x122\n" +
+	"\x05ticks\x18\x02 \x03(\v2\x1c.loco.agent.v1.JobMissedTickR\x05ticks\"\xee\x01\n" +
 	"\x05Apply\x12!\n" +
 	"\fplacement_id\x18\x01 \x01(\tR\vplacementId\x12\x1a\n" +
 	"\brevision\x18\x02 \x01(\x03R\brevision\x12\x1f\n" +
@@ -2935,17 +2933,17 @@ var file_loco_agent_v1_agent_proto_goTypes = []any{
 	(*BuildStatus)(nil),                // 9: loco.agent.v1.BuildStatus
 	(*Applied)(nil),                    // 10: loco.agent.v1.Applied
 	(*PlacementStatus)(nil),            // 11: loco.agent.v1.PlacementStatus
-	(*CronPlacementStatus)(nil),        // 12: loco.agent.v1.CronPlacementStatus
-	(*CronRunReport)(nil),              // 13: loco.agent.v1.CronRunReport
-	(*CronRunAttemptReport)(nil),       // 14: loco.agent.v1.CronRunAttemptReport
-	(*CronMissedReport)(nil),           // 15: loco.agent.v1.CronMissedReport
-	(*CronMissedTick)(nil),             // 16: loco.agent.v1.CronMissedTick
+	(*JobPlacementStatus)(nil),         // 12: loco.agent.v1.JobPlacementStatus
+	(*JobRunReport)(nil),               // 13: loco.agent.v1.JobRunReport
+	(*JobRunAttemptReport)(nil),        // 14: loco.agent.v1.JobRunAttemptReport
+	(*JobMissedReport)(nil),            // 15: loco.agent.v1.JobMissedReport
+	(*JobMissedTick)(nil),              // 16: loco.agent.v1.JobMissedTick
 	(*StoppedRevision)(nil),            // 17: loco.agent.v1.StoppedRevision
 	(*ProblemReport)(nil),              // 18: loco.agent.v1.ProblemReport
 	(*SyncResponse)(nil),               // 19: loco.agent.v1.SyncResponse
 	(*KeepWorkspaces)(nil),             // 20: loco.agent.v1.KeepWorkspaces
-	(*CronRunAck)(nil),                 // 21: loco.agent.v1.CronRunAck
-	(*CronMissedAck)(nil),              // 22: loco.agent.v1.CronMissedAck
+	(*JobRunAck)(nil),                  // 21: loco.agent.v1.JobRunAck
+	(*JobMissedAck)(nil),               // 22: loco.agent.v1.JobMissedAck
 	(*Apply)(nil),                      // 23: loco.agent.v1.Apply
 	(*EnvSecret)(nil),                  // 24: loco.agent.v1.EnvSecret
 	(*Delete)(nil),                     // 25: loco.agent.v1.Delete
@@ -2961,8 +2959,8 @@ var file_loco_agent_v1_agent_proto_goTypes = []any{
 	(*durationpb.Duration)(nil),        // 35: google.protobuf.Duration
 	(*timestamppb.Timestamp)(nil),      // 36: google.protobuf.Timestamp
 	(*v11.Replica)(nil),                // 37: loco.deployment.v1.Replica
-	(v11.CronRunOutcome)(0),            // 38: loco.deployment.v1.CronRunOutcome
-	(v11.CronMissedReason)(0),          // 39: loco.deployment.v1.CronMissedReason
+	(v11.JobRunOutcome)(0),             // 38: loco.deployment.v1.JobRunOutcome
+	(v11.JobMissedReason)(0),           // 39: loco.deployment.v1.JobMissedReason
 	(*v11.ReplicaRestart)(nil),         // 40: loco.deployment.v1.ReplicaRestart
 }
 var file_loco_agent_v1_agent_proto_depIdxs = []int32{
@@ -2975,8 +2973,8 @@ var file_loco_agent_v1_agent_proto_depIdxs = []int32{
 	11, // 6: loco.agent.v1.SyncRequest.status:type_name -> loco.agent.v1.PlacementStatus
 	9,  // 7: loco.agent.v1.SyncRequest.build_status:type_name -> loco.agent.v1.BuildStatus
 	28, // 8: loco.agent.v1.SyncRequest.heartbeat:type_name -> loco.agent.v1.Heartbeat
-	13, // 9: loco.agent.v1.SyncRequest.cron_run:type_name -> loco.agent.v1.CronRunReport
-	15, // 10: loco.agent.v1.SyncRequest.cron_missed:type_name -> loco.agent.v1.CronMissedReport
+	13, // 9: loco.agent.v1.SyncRequest.job_run:type_name -> loco.agent.v1.JobRunReport
+	15, // 10: loco.agent.v1.SyncRequest.job_missed:type_name -> loco.agent.v1.JobMissedReport
 	7,  // 11: loco.agent.v1.Inventory.entries:type_name -> loco.agent.v1.InventoryEntry
 	8,  // 12: loco.agent.v1.Inventory.builds:type_name -> loco.agent.v1.InventoryBuild
 	0,  // 13: loco.agent.v1.InventoryBuild.phase:type_name -> loco.agent.v1.BuildPhase
@@ -2987,18 +2985,18 @@ var file_loco_agent_v1_agent_proto_depIdxs = []int32{
 	18, // 18: loco.agent.v1.PlacementStatus.problem:type_name -> loco.agent.v1.ProblemReport
 	36, // 19: loco.agent.v1.PlacementStatus.healthy_at:type_name -> google.protobuf.Timestamp
 	17, // 20: loco.agent.v1.PlacementStatus.stopped:type_name -> loco.agent.v1.StoppedRevision
-	12, // 21: loco.agent.v1.PlacementStatus.cron:type_name -> loco.agent.v1.CronPlacementStatus
-	36, // 22: loco.agent.v1.CronPlacementStatus.next_run_at:type_name -> google.protobuf.Timestamp
-	36, // 23: loco.agent.v1.CronRunReport.scheduled_at:type_name -> google.protobuf.Timestamp
-	38, // 24: loco.agent.v1.CronRunReport.outcome:type_name -> loco.deployment.v1.CronRunOutcome
-	36, // 25: loco.agent.v1.CronRunReport.started_at:type_name -> google.protobuf.Timestamp
-	36, // 26: loco.agent.v1.CronRunReport.finished_at:type_name -> google.protobuf.Timestamp
-	14, // 27: loco.agent.v1.CronRunReport.attempts:type_name -> loco.agent.v1.CronRunAttemptReport
-	36, // 28: loco.agent.v1.CronRunAttemptReport.started_at:type_name -> google.protobuf.Timestamp
-	36, // 29: loco.agent.v1.CronRunAttemptReport.finished_at:type_name -> google.protobuf.Timestamp
-	16, // 30: loco.agent.v1.CronMissedReport.ticks:type_name -> loco.agent.v1.CronMissedTick
-	36, // 31: loco.agent.v1.CronMissedTick.scheduled_at:type_name -> google.protobuf.Timestamp
-	39, // 32: loco.agent.v1.CronMissedTick.reason:type_name -> loco.deployment.v1.CronMissedReason
+	12, // 21: loco.agent.v1.PlacementStatus.job:type_name -> loco.agent.v1.JobPlacementStatus
+	36, // 22: loco.agent.v1.JobPlacementStatus.next_run_at:type_name -> google.protobuf.Timestamp
+	36, // 23: loco.agent.v1.JobRunReport.scheduled_at:type_name -> google.protobuf.Timestamp
+	38, // 24: loco.agent.v1.JobRunReport.outcome:type_name -> loco.deployment.v1.JobRunOutcome
+	36, // 25: loco.agent.v1.JobRunReport.started_at:type_name -> google.protobuf.Timestamp
+	36, // 26: loco.agent.v1.JobRunReport.finished_at:type_name -> google.protobuf.Timestamp
+	14, // 27: loco.agent.v1.JobRunReport.attempts:type_name -> loco.agent.v1.JobRunAttemptReport
+	36, // 28: loco.agent.v1.JobRunAttemptReport.started_at:type_name -> google.protobuf.Timestamp
+	36, // 29: loco.agent.v1.JobRunAttemptReport.finished_at:type_name -> google.protobuf.Timestamp
+	16, // 30: loco.agent.v1.JobMissedReport.ticks:type_name -> loco.agent.v1.JobMissedTick
+	36, // 31: loco.agent.v1.JobMissedTick.scheduled_at:type_name -> google.protobuf.Timestamp
+	39, // 32: loco.agent.v1.JobMissedTick.reason:type_name -> loco.deployment.v1.JobMissedReason
 	1,  // 33: loco.agent.v1.StoppedRevision.reason:type_name -> loco.agent.v1.StopReason
 	40, // 34: loco.agent.v1.StoppedRevision.last_restart:type_name -> loco.deployment.v1.ReplicaRestart
 	36, // 35: loco.agent.v1.StoppedRevision.at:type_name -> google.protobuf.Timestamp
@@ -3008,11 +3006,11 @@ var file_loco_agent_v1_agent_proto_depIdxs = []int32{
 	26, // 39: loco.agent.v1.SyncResponse.start_build:type_name -> loco.agent.v1.StartBuild
 	27, // 40: loco.agent.v1.SyncResponse.cancel_build:type_name -> loco.agent.v1.CancelBuild
 	20, // 41: loco.agent.v1.SyncResponse.keep_workspaces:type_name -> loco.agent.v1.KeepWorkspaces
-	21, // 42: loco.agent.v1.SyncResponse.cron_run_ack:type_name -> loco.agent.v1.CronRunAck
-	22, // 43: loco.agent.v1.SyncResponse.cron_missed_ack:type_name -> loco.agent.v1.CronMissedAck
+	21, // 42: loco.agent.v1.SyncResponse.job_run_ack:type_name -> loco.agent.v1.JobRunAck
+	22, // 43: loco.agent.v1.SyncResponse.job_missed_ack:type_name -> loco.agent.v1.JobMissedAck
 	32, // 44: loco.agent.v1.KeepWorkspaces.environments:type_name -> loco.agent.v1.KeepWorkspaces.Environment
-	38, // 45: loco.agent.v1.CronRunAck.outcome:type_name -> loco.deployment.v1.CronRunOutcome
-	16, // 46: loco.agent.v1.CronMissedAck.ticks:type_name -> loco.agent.v1.CronMissedTick
+	38, // 45: loco.agent.v1.JobRunAck.outcome:type_name -> loco.deployment.v1.JobRunOutcome
+	16, // 46: loco.agent.v1.JobMissedAck.ticks:type_name -> loco.agent.v1.JobMissedTick
 	24, // 47: loco.agent.v1.Apply.env_secret:type_name -> loco.agent.v1.EnvSecret
 	33, // 48: loco.agent.v1.EnvSecret.data:type_name -> loco.agent.v1.EnvSecret.DataEntry
 	29, // 49: loco.agent.v1.Heartbeat.capacity:type_name -> loco.agent.v1.AgentCapacity
@@ -3042,8 +3040,8 @@ func file_loco_agent_v1_agent_proto_init() {
 		(*SyncRequest_Status)(nil),
 		(*SyncRequest_BuildStatus)(nil),
 		(*SyncRequest_Heartbeat)(nil),
-		(*SyncRequest_CronRun)(nil),
-		(*SyncRequest_CronMissed)(nil),
+		(*SyncRequest_JobRun)(nil),
+		(*SyncRequest_JobMissed)(nil),
 	}
 	file_loco_agent_v1_agent_proto_msgTypes[12].OneofWrappers = []any{}
 	file_loco_agent_v1_agent_proto_msgTypes[17].OneofWrappers = []any{
@@ -3052,8 +3050,8 @@ func file_loco_agent_v1_agent_proto_init() {
 		(*SyncResponse_StartBuild)(nil),
 		(*SyncResponse_CancelBuild)(nil),
 		(*SyncResponse_KeepWorkspaces)(nil),
-		(*SyncResponse_CronRunAck)(nil),
-		(*SyncResponse_CronMissedAck)(nil),
+		(*SyncResponse_JobRunAck)(nil),
+		(*SyncResponse_JobMissedAck)(nil),
 	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{

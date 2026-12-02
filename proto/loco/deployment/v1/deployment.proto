@@ -190,9 +190,9 @@ message ServiceRouting {
   int32 idle_timeout = 2;
 }
 
-// CronDeploymentSpec is the deployment specification for CRON type resources: one version of the
+// JobDeploymentSpec is the deployment specification for JOB type resources: one version of the
 // job, its container and its schedule together.
-message CronDeploymentSpec {
+message JobDeploymentSpec {
   BuildSource build = 1 [(buf.validate.field).required = true];
   // The variables each run gets, written and resolved like ServiceDeploymentSpec.env.
   map<string, string> env = 2;
@@ -209,7 +209,7 @@ message CronDeploymentSpec {
   string platform = 5;
   // Defaults to the environment configuration when omitted; stored in the deployment snapshot.
   ObservabilityConfig observability = 6;
-  // The CPU and memory of a run in each region, keyed by region name; a cron job has no replicas
+  // The CPU and memory of a run in each region, keyed by region name; a job has no replicas
   // or autoscaling. Each region runs the schedule on its own, so a job in two regions runs twice
   // per scheduled time. In a request, an entry overrides the environment's region target; the
   // stored snapshot carries every target region filled in.
@@ -237,7 +237,7 @@ message CronDeploymentSpec {
 message DeploymentSpec {
   oneof spec {
     ServiceDeploymentSpec service = 1;
-    CronDeploymentSpec cron = 2;
+    JobDeploymentSpec job = 2;
   }
 }
 

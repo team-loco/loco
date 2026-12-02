@@ -501,13 +501,13 @@ func (q *Queries) ListOrgResources(ctx context.Context, arg ListOrgResourcesPara
 }
 
 const listRegionStatusesForResources = `-- name: ListRegionStatusesForResources :many
-SELECT s.resource_id, s.environment_id, s.environment_slug, s.region, s.cluster_id, s.deployment_id, s.placement_status, s.desired_replicas, s.problem, s.placed, s.placed_deployment_id, s.ready_replicas, s.status_updated_at, s.region_transition_to, s.region_transition_at, s.replicas, s.last_heartbeat, s.health_status, s.cron_state, s.cron_next_run_at, s.unserved_domains, s.status_cause, s.status, s.last_good_deployment_id,
+SELECT s.resource_id, s.environment_id, s.environment_slug, s.region, s.cluster_id, s.deployment_id, s.placement_status, s.desired_replicas, s.problem, s.placed, s.placed_deployment_id, s.ready_replicas, s.status_updated_at, s.region_transition_to, s.region_transition_at, s.replicas, s.last_heartbeat, s.health_status, s.job_state, s.job_next_run_at, s.unserved_domains, s.status_cause, s.status, s.last_good_deployment_id,
        environment_status(array_agg(s.status) OVER (PARTITION BY s.resource_id, s.environment_id))::text
            AS environment_status
 FROM (
-    SELECT i.resource_id, i.environment_id, i.environment_slug, i.region, i.cluster_id, i.deployment_id, i.placement_status, i.desired_replicas, i.problem, i.placed, i.placed_deployment_id, i.ready_replicas, i.status_updated_at, i.region_transition_to, i.region_transition_at, i.replicas, i.last_heartbeat, i.health_status, i.cron_state, i.cron_next_run_at, i.unserved_domains,
+    SELECT i.resource_id, i.environment_id, i.environment_slug, i.region, i.cluster_id, i.deployment_id, i.placement_status, i.desired_replicas, i.problem, i.placed, i.placed_deployment_id, i.ready_replicas, i.status_updated_at, i.region_transition_to, i.region_transition_at, i.replicas, i.last_heartbeat, i.health_status, i.job_state, i.job_next_run_at, i.unserved_domains,
            c.cause AS status_cause,
-           region_status(c.cause, i.ready_replicas, i.desired_replicas, i.placement_status, i.cron_state)::text AS status,
+           region_status(c.cause, i.ready_replicas, i.desired_replicas, i.placement_status, i.job_state)::text AS status,
            COALESCE((SELECT d.id::text FROM deployments d
             WHERE d.resource_id = i.resource_id
               AND d.environment_id = i.environment_id
@@ -553,8 +553,8 @@ type ListRegionStatusesForResourcesRow struct {
 	Replicas             []byte          `json:"replicas"`
 	LastHeartbeat        *time.Time      `json:"lastHeartbeat"`
 	HealthStatus         *string         `json:"healthStatus"`
-	CronState            string          `json:"cronState"`
-	CronNextRunAt        *time.Time      `json:"cronNextRunAt"`
+	JobState             string          `json:"jobState"`
+	JobNextRunAt         *time.Time      `json:"jobNextRunAt"`
 	UnservedDomains      []string        `json:"unservedDomains"`
 	StatusCause          string          `json:"statusCause"`
 	Status               string          `json:"status"`
@@ -590,8 +590,8 @@ func (q *Queries) ListRegionStatusesForResources(ctx context.Context, arg ListRe
 			&i.Replicas,
 			&i.LastHeartbeat,
 			&i.HealthStatus,
-			&i.CronState,
-			&i.CronNextRunAt,
+			&i.JobState,
+			&i.JobNextRunAt,
 			&i.UnservedDomains,
 			&i.StatusCause,
 			&i.Status,
@@ -648,7 +648,7 @@ func (q *Queries) ListResourcesByIDs(ctx context.Context, ids []uuid.UUID) ([]Re
 const listWorkspacePlannedResources = `-- name: ListWorkspacePlannedResources :many
 SELECT r.id, r.workspace_id, r.slug, r.name, r.type, r.description, r.partial, r.created_by, r.created_at, r.updated_at
 FROM resources r
-WHERE r.workspace_id = $1 AND r.type IN ('service', 'cron')
+WHERE r.workspace_id = $1 AND r.type IN ('service', 'job')
 ORDER BY r.slug ASC
 `
 

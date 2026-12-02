@@ -24,7 +24,7 @@ const (
 
 func TestSchemaSizeBoundsMatchResourceValidation(t *testing.T) {
 	compiler := schemaCompiler(t)
-	for _, def := range []string{"Region", "OverrideRegion", "CronRegion", "OverrideCronRegion"} {
+	for _, def := range []string{"Region", "OverrideRegion", "JobRegion", "OverrideJobRegion"} {
 		t.Run(def, func(t *testing.T) {
 			cpuSchema := compileProperty(t, compiler, def, "cpu")
 			for millis := range 2 * locoControllerV1.MaxCPUMillis {

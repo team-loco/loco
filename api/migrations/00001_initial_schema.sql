@@ -65,7 +65,7 @@ CREATE TABLE
         trace_retention_days INT CHECK (trace_retention_days > 0),
         metric_retention_days INT CHECK (metric_retention_days > 0),
         expired_token_retention_days INT,
-        cron_run_history INT CHECK (cron_run_history > 0),
+        job_run_history INT CHECK (job_run_history > 0),
         reason TEXT NOT NULL,
         updated_by UUID REFERENCES users (id) ON DELETE SET NULL,
         updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW ()

@@ -38,8 +38,8 @@ type placementTarget struct {
 type newDeployment struct {
 	params  genDb.CreateDeploymentParams
 	service *deploymentv1.ServiceDeploymentSpec
-	// cron is set in place of service for a cron job.
-	cron     *deploymentv1.CronDeploymentSpec
+	// job is set in place of service for a job.
+	job      *deploymentv1.JobDeploymentSpec
 	resolved varref.Resolved
 	targets  []placementTarget
 	render   func(spec *deploymentv1.DeploymentSpec, deploymentID uuid.UUID, region string) ([]byte, error)
@@ -183,39 +183,39 @@ func createDeployment(
 }
 
 func (d newDeployment) spec() *deploymentv1.DeploymentSpec {
-	if d.cron != nil {
-		return &deploymentv1.DeploymentSpec{Spec: &deploymentv1.DeploymentSpec_Cron{Cron: d.cron}}
+	if d.job != nil {
+		return &deploymentv1.DeploymentSpec{Spec: &deploymentv1.DeploymentSpec_Job{Job: d.job}}
 	}
 	return &deploymentv1.DeploymentSpec{Spec: &deploymentv1.DeploymentSpec_Service{Service: d.service}}
 }
 
 func (d newDeployment) specJSON() ([]byte, error) {
-	if d.cron != nil {
-		return deploymentSpecJSON(d.cron)
+	if d.job != nil {
+		return deploymentSpecJSON(d.job)
 	}
 	return deploymentSpecJSON(d.service)
 }
 
 func (d newDeployment) build() *deploymentv1.BuildSource {
-	if d.cron != nil {
-		return d.cron.GetBuild()
+	if d.job != nil {
+		return d.job.GetBuild()
 	}
 	return d.service.GetBuild()
 }
 
 func (d newDeployment) platform() string {
-	if d.cron != nil {
-		return d.cron.GetPlatform()
+	if d.job != nil {
+		return d.job.GetPlatform()
 	}
 	return d.service.GetPlatform()
 }
 
-// region is the sizing a region of the deployment runs with; a cron job runs one replica at a time.
+// region is the sizing a region of the deployment runs with; a job runs one replica at a time.
 func (d newDeployment) region(name string) *deploymentv1.RegionDeploymentTarget {
-	if d.cron == nil {
+	if d.job == nil {
 		return d.service.GetRegions()[name]
 	}
-	target := d.cron.GetRegions()[name]
+	target := d.job.GetRegions()[name]
 	one := int32(1)
 	return &deploymentv1.RegionDeploymentTarget{
 		Cpu: target.Cpu, Memory: target.Memory, MinReplicas: &one, MaxReplicas: &one,
@@ -371,9 +371,9 @@ type placementRenderer struct {
 	environmentID   uuid.UUID
 	environmentName string
 	defaults        servicedefaults.Defaults
-	// cronPaused and cronRuns are a cron job's pause and, by region, the runs its placements carry.
-	cronPaused bool
-	cronRuns   map[string]cronDesired
+	// jobPaused and jobRuns are a job's pause and, by region, the runs its placements carry.
+	jobPaused bool
+	jobRuns   map[string]jobDesired
 }
 
 // newPlacementRenderer reads what rendering a resource's placements in an environment needs.
@@ -404,8 +404,8 @@ func newPlacementRenderer(
 		environmentName: env.Slug,
 		defaults:        defaults,
 	}
-	if resource.Type == genDb.ResourceTypeCron {
-		render.cronPaused, render.cronRuns, err = loadCronDesired(ctx, qtx, resource, env.ID)
+	if resource.Type == genDb.ResourceTypeJob {
+		render.jobPaused, render.jobRuns, err = loadJobDesired(ctx, qtx, resource, env.ID)
 		if err != nil {
 			return placementRenderer{}, err
 		}
@@ -493,18 +493,18 @@ func (r placementRenderer) applicationSpec(
 		appSpec.ServiceSpec.RestartPolicy = policy.Restart
 		appSpec.ServiceSpec.DeployTimeoutSeconds = policy.DeployTimeoutSeconds
 
-	case genDb.ResourceTypeCron:
+	case genDb.ResourceTypeJob:
 		appSpec.Type = locoControllerV1.ResourceTypeCron
-		cronSpec, err := converter.ProtoToCronSpec(deploymentSpec.GetCron(), region)
+		jobSpec, err := converter.ProtoToJobSpec(deploymentSpec.GetJob(), region)
 		if err != nil {
 			return nil, &invalidSpecError{err: err}
 		}
-		desired := r.cronRuns[region]
-		cronSpec.Suspend = r.cronPaused
-		cronSpec.ManualRuns = desired.manualRuns
-		cronSpec.CancelRunIDs = desired.cancelRunIDs
-		cronSpec.CancelJobUIDs = desired.cancelJobUIDs
-		appSpec.CronSpec = cronSpec
+		desired := r.jobRuns[region]
+		jobSpec.Suspend = r.jobPaused
+		jobSpec.ManualRuns = desired.manualRuns
+		jobSpec.CancelRunIDs = desired.cancelRunIDs
+		jobSpec.CancelJobUIDs = desired.cancelJobUIDs
+		appSpec.CronSpec = jobSpec
 
 	default:
 		return nil, fmt.Errorf("unknown resource type: %s", r.resource.Type)

@@ -1,0 +1,556 @@
+import { useMutation, useTransport } from "@connectrpc/connect-query";
+import { useQuery as useTanstackQuery, useQueryClient } from "@tanstack/react-query";
+import {
+	ArrowLeftIcon,
+	CalendarIcon,
+	ClockIcon,
+	EllipsisIcon,
+	PauseIcon,
+	PlayIcon,
+	ScrollTextIcon,
+	Settings2Icon,
+	Trash2Icon,
+} from "lucide-react";
+import { parseAsString, parseAsStringLiteral, useQueryStates } from "nuqs";
+import { useState } from "react";
+import { Link, useNavigate } from "react-router";
+import type { Build } from "@gen/loco/build/v1/build_pb";
+import { createDeployment } from "@gen/loco/deployment/v1/deployment-DeploymentService_connectquery";
+import { DeploymentTrigger, type Deployment } from "@gen/loco/deployment/v1/deployment_pb";
+import { deleteResource } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
+import { Scope } from "@gen/loco/token/v1/token_pb";
+import type { Resource } from "@gen/loco/resource/v1/resource_pb";
+
+import { DeleteResourceDialog } from "@/components/DeleteResourceDialog";
+import { Button } from "@/components/design/Button";
+import { Dialog } from "@/components/design/Dialog";
+import {
+	DropdownMenu,
+	DropdownMenuContent,
+	DropdownMenuItem,
+	DropdownMenuSeparator,
+	DropdownMenuTrigger,
+} from "@/components/design/DropdownMenu";
+import { withCode } from "@/components/design/InlineCode";
+import { EmptyState } from "@/components/design/EmptyState";
+import { Page } from "@/components/design/Page";
+import { ToggleChip } from "@/components/design/ToggleChip";
+import { Notice } from "@/components/design/Notice";
+import { ResourceStatusBadge, StatusBadge } from "@/components/design/StatusBadge";
+import { useOrgWorkspace } from "@/context/ContextProvider";
+import { NEEDS_ADMIN, NEEDS_WRITE, scopeLevel, useMyScopes } from "@/hooks/useMyScopes";
+import { useNow } from "@/hooks/useNow";
+import { useWidth } from "@/hooks/useWidth";
+import { workspaceResourcesKey, workspaceResourcesOptions } from "@/hooks/workspace-resources";
+import { configuredJob, describeSchedule } from "@/lib/job";
+import { deploymentImage, deploymentRegions, getJobSpec, principalLabel } from "@/lib/deployment-utils";
+import { windowValues } from "@/lib/obs-time";
+import { toastConnectError } from "@/lib/error-handler";
+import { shortImageRef } from "@/lib/image";
+import { useEnvironments } from "@/hooks/useEnvironment";
+import { environmentStatus } from "@/lib/resource-status";
+import { buildLogsPath, observabilityPath, resourcesPath, withEnv } from "@/lib/routes";
+import { formatDateTime, maybeTsMs } from "@/lib/time";
+import { toast } from "@/lib/toast";
+import { useTimePreferences } from "@/lib/useTimePreferences";
+import { DeploymentsSection } from "@/pages/resource/DeploymentsSection";
+import { RollbackDialogContent } from "@/pages/resource/Dialogs";
+import { buildRegions, rollbackChoices, specChoices, type RegionView } from "@/pages/resource/model";
+import { createDeployments } from "@/pages/resource/redeploy";
+import { Switcher } from "@/pages/resource/ResourceHeader";
+import { SpecDialogContent } from "@/pages/resource/SpecDialog";
+
+import { BUCKETS, RANGES, DEFAULT_RANGE } from "./chart";
+import { JobChart } from "./JobChart";
+import { JobIncident } from "./JobIncident";
+import { JobRegions } from "./JobRegions";
+import { JobSchedule } from "./JobSchedule";
+import { relativeLabel, runLogQuery } from "./runs";
+import { JOB_STATE_STYLE, jobBadge, jobSnapshot, jobState } from "./state";
+import { JobRuns, RUN_PARAMS } from "./JobRuns";
+import { RunNowDialog } from "./RunNowDialog";
+import { JobTimeZoneContext } from "./useJobTime";
+import { JobRunSheet } from "./JobRunSheet";
+import { JobSettingsView } from "./JobSettings";
+import { useJobActions } from "./useJobActions";
+import { useJobActivity } from "./useJobActivity";
+
+const CLOCK_TICK_MS = 30_000;
+
+type Modal =
+	| { kind: "spec"; deploymentId: string; compareId: string | null; shown: Deployment[] }
+	| { kind: "rollback"; target: Deployment; current: Deployment | undefined }
+	| { kind: "delete" };
+
+/** The page of a job: its schedule, runs and deployments in one environment. */
+export function JobPage({
+	resource,
+	environmentId,
+	deployments,
+	currentDeployments,
+	refresh,
+}: {
+	resource: Resource;
+	environmentId: string | undefined;
+	deployments: Deployment[];
+	currentDeployments: Deployment[];
+	refresh: () => Promise<void>;
+}) {
+	const { activeOrgId, activeWorkspaceId } = useOrgWorkspace();
+	const navigate = useNavigate();
+	const transport = useTransport();
+	const queryClient = useQueryClient();
+	const nowMs = useNow(CLOCK_TICK_MS).getTime();
+	const pref = useTimePreferences();
+	const [titleWidth, measureTitle] = useWidth();
+	const { resourceLevel } = useMyScopes();
+	const [{ run: runId, env, tab, runs: runsRange }, setParams] = useQueryStates({
+		run: RUN_PARAMS.run,
+		env: parseAsString,
+		tab: parseAsStringLiteral(["overview", "settings"] as const).withDefault("overview"),
+		runs: parseAsStringLiteral(RANGES.map((r) => r.value)),
+	});
+	const [modal, setModal] = useState<Modal | null>(null);
+	const [settingsOpened, setSettingsOpened] = useState(tab === "settings");
+	if (tab === "settings" && !settingsOpened) setSettingsOpened(true);
+	const envId = environmentId ?? "";
+	const actions = useJobActions(resource.id, envId, resource.name);
+	const deploy = useMutation(createDeployment);
+	const del = useMutation(deleteResource, {
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({ queryKey: workspaceResourcesKey(transport, resource.workspaceId) });
+		},
+	});
+	const resourcesQuery = useTanstackQuery({
+		...workspaceResourcesOptions(transport, activeWorkspaceId ?? "", "workspace"),
+		enabled: activeWorkspaceId !== null,
+		refetchOnMount: false,
+	});
+
+	const hasWs = activeOrgId !== null && activeWorkspaceId !== null;
+	const environment = environmentStatus(resource, environmentId);
+	const { environments } = useEnvironments();
+	const [runOpen, setRunOpen] = useState(false);
+	const [runIds, setRunIds] = useState<readonly string[]>([]);
+	const envName = environments.find((e) => e.id === environmentId)?.name;
+	const config = configuredJob(resource, envId);
+	const paused = config?.paused === true;
+	const regions: RegionView[] = buildRegions(resource, deployments, envId, environment, currentDeployments);
+	const version = [...regions.map((r) => r.current), ...deployments]
+		.map((d) => (d === undefined ? undefined : getJobSpec(d)))
+		.find((spec) => spec !== undefined);
+	const running = regions.find((r) => r.current !== undefined)?.current ?? deployments[0];
+	const runningImage = running === undefined ? "" : deploymentImage(running);
+	const level = hasWs ? resourceLevel(activeOrgId, activeWorkspaceId, resource.id) : 0;
+	const canWrite = level >= scopeLevel(Scope.WRITE);
+	const canDelete = level >= scopeLevel(Scope.ADMIN);
+	const envParam: Record<string, string> = env === null ? {} : { env };
+	const logsLink = (query: string | null, window: { from: number; to: number } | null = null): string | undefined =>
+		hasWs
+			? observabilityPath(activeOrgId, activeWorkspaceId, "logs", {
+					...envParam,
+					r: [resource.slug],
+					q: query,
+					...(window === null ? {} : windowValues({ kind: "absolute", ...window })),
+				})
+			: undefined;
+	const runLogsLink = (id: string, from: number, to: number) => logsLink(runLogQuery(id), { from, to });
+	const buildLogsHref = (buildId: string, build?: Build) =>
+		hasWs ? buildLogsPath(activeOrgId, activeWorkspaceId, buildId, build) : undefined;
+	const switcher = hasWs
+		? (resourcesQuery.data?.resources ?? []).map((r) => ({
+				id: r.id,
+				name: r.name,
+				description: r.description ?? "",
+				status: environmentStatus(r, environmentId)?.status,
+			}))
+		: [];
+	const regionNames = regions.map((r) => r.name);
+	const specDeployments = specChoices(modal?.kind === "spec" ? modal.shown : [], [], regions);
+	const rollbackOptions = (target: Deployment) => rollbackChoices(target, regions, specDeployments);
+
+	const handleRollback = async (target: Deployment) => {
+		if (!canWrite) return;
+		const failures = await createDeployments(
+			deploy.mutateAsync,
+			resource.id,
+			[{ deployment: target, regions: deploymentRegions(target) }],
+			DeploymentTrigger.ROLLBACK,
+		);
+		setModal(null);
+		await refresh();
+		if (failures.length > 0) toast.error(failures.join("\n"));
+		else toast.info(withCode`Rolling back ${resource.name}`);
+	};
+	const handleDelete = async () => {
+		try {
+			await del.mutateAsync({ resourceId: resource.id });
+			toast.success(withCode`Deleted ${resource.name}`);
+			setModal(null);
+			if (hasWs) void navigate(withEnv(resourcesPath(activeOrgId, activeWorkspaceId), env));
+		} catch (err) {
+			toastConnectError(err, "Failed to delete resource");
+		}
+	};
+
+	const canAct = canWrite && !actions.pending && environmentId !== undefined;
+	const writeHint = canWrite ? undefined : NEEDS_WRITE;
+	const snapshot = jobSnapshot(environment);
+	const chartRange = runsRange ?? DEFAULT_RANGE;
+	const rangeMs = RANGES.find((r) => r.value === chartRange)?.ms ?? 0;
+	const { query: activityQuery, startMs } = useJobActivity({
+		environmentId: envId,
+		resourceIds: [resource.id],
+		windowMs: rangeMs,
+		bucketCount: BUCKETS[chartRange],
+		nowMs,
+	});
+	const activity = activityQuery.data?.jobs.find((c) => c.resourceId === resource.id);
+	const last = activity?.lastFinishedRun ?? snapshot.last;
+	const upcoming = (activity?.nextRuns ?? []).map((t) => maybeTsMs(t) ?? 0);
+	const state = jobState(paused, snapshot.actives, last);
+	const failed = state === "failing" ? last : undefined;
+	const configured = Object.entries(config?.regions ?? {})
+		.filter(([, target]) => target.enabled)
+		.map(([name]) => name);
+	const schedule = config?.schedule ?? version?.schedule ?? "";
+	const timeZone = (config?.timeZone ?? version?.timeZone ?? "") || "UTC";
+	const nextLabel = upcoming[0] === undefined ? "" : formatDateTime(upcoming[0], false, false, { ...pref, timeZone });
+	const pausedBy = activity?.pause?.pausedBy;
+	const pausedAt = maybeTsMs(activity?.pause?.pausedAt);
+	const badge = jobBadge(environment?.status, state);
+	const changeSchedule = () => {
+		void setParams({ tab: "settings" }, { history: "push" }).then(() => {
+			requestAnimationFrame(() => document.getElementById("set-schedule")?.scrollIntoView());
+		});
+	};
+	const page = (
+		<Page className="gap-5">
+			<div className="flex flex-wrap items-start justify-between gap-4">
+				<div className="flex min-w-0 grow basis-64 flex-col gap-2">
+					<div className="flex flex-wrap items-center gap-3">
+						<div className="flex items-center gap-1">
+							<h1
+								ref={measureTitle}
+								className="m-0 text-[28px] leading-[1.15] font-normal tracking-[-0.03em] break-all"
+							>
+								{resource.name}
+							</h1>
+							<Switcher items={switcher} currentId={resource.id} offset={titleWidth + 4} />
+						</div>
+						<span
+							data-slot="job-type"
+							className="inline-flex h-6 items-center gap-[5px] rounded-[5px] px-2 text-[12.5px] text-fg2 shadow-[inset_0_0_0_1px_var(--line2)] [&_svg]:size-3.5 [&_svg]:text-fg3"
+						>
+							<ClockIcon />
+							Job
+						</span>
+						{badge === "health" && <ResourceStatusBadge status={environment?.status} />}
+						{badge === "run" && <StatusBadge {...JOB_STATE_STYLE[state]} />}
+					</div>
+					{(resource.description ?? "") !== "" && <p className="m-0 text-[13.5px] text-fg2">{resource.description}</p>}
+					{tab === "settings" && schedule !== "" && (
+						<span className="text-[14px] text-fg2">
+							{describeSchedule(schedule)} <span className="text-fg3">({timeZone})</span>
+						</span>
+					)}
+				</div>
+				<div className="flex max-w-full shrink-0 flex-wrap items-center gap-2">
+					<Button
+						variant="outline"
+						size="sm"
+						disabled={!canAct}
+						title={writeHint}
+						onClick={() => {
+							setRunOpen(true);
+						}}
+					>
+						<PlayIcon />
+						Run now
+					</Button>
+					<ToggleChip
+						variant="button"
+						className="h-7.5 px-2.5 text-[12.5px]"
+						pressed={tab === "settings"}
+						onPressedChange={(pressed) => {
+							void setParams({ tab: pressed ? "settings" : null }, { history: "push" });
+						}}
+					>
+						<Settings2Icon />
+						Resource settings
+					</ToggleChip>
+					<DropdownMenu>
+						<DropdownMenuTrigger render={<Button variant="outline" size="icon" aria-label="More actions" />}>
+							<EllipsisIcon />
+						</DropdownMenuTrigger>
+						<DropdownMenuContent align="end" className="w-auto min-w-[200px] rounded-lg p-1">
+							<DropdownMenuItem disabled={!canAct} title={writeHint} onClick={() => void actions.setPaused(!paused)}>
+								{paused ? <PlayIcon className="text-fg3" /> : <PauseIcon className="text-fg3" />}
+								{paused ? "Resume schedule" : "Pause schedule"}
+							</DropdownMenuItem>
+							<DropdownMenuItem disabled={environmentId === undefined} onClick={changeSchedule}>
+								<CalendarIcon className="text-fg3" />
+								Change schedule
+							</DropdownMenuItem>
+							<DropdownMenuItem disabled={logsLink(null) === undefined} render={<Link to={logsLink(null) ?? ""} />}>
+								<ScrollTextIcon className="text-fg3" />
+								Logs
+							</DropdownMenuItem>
+							<DropdownMenuSeparator />
+							<DropdownMenuItem
+								variant="destructive"
+								disabled={!canDelete}
+								title={canDelete ? undefined : NEEDS_ADMIN}
+								onClick={() => {
+									setModal({ kind: "delete" });
+								}}
+							>
+								<Trash2Icon />
+								Delete resource
+							</DropdownMenuItem>
+						</DropdownMenuContent>
+					</DropdownMenu>
+				</div>
+			</div>
+
+			{tab === "settings" && (
+				<div className="flex items-center gap-3 border-b border-line pb-3.5">
+					<Button
+						variant="outline"
+						size="sm"
+						onClick={() => {
+							void setParams({ tab: null }, { history: "push" });
+						}}
+					>
+						<ArrowLeftIcon />
+						Overview
+					</Button>
+					<span className="text-[13px] text-fg3">
+						Settings for {resource.name}
+						{envName === undefined ? "" : ` in ${envName}`}
+					</span>
+				</div>
+			)}
+			{tab === "settings" && environmentId === undefined && (
+				<EmptyState title="No environment">Choose an environment to edit this job's settings.</EmptyState>
+			)}
+			{environmentId !== undefined && settingsOpened && (
+				<div hidden={tab !== "settings"}>
+					<JobSettingsView
+						resource={resource}
+						environmentId={environmentId}
+						config={config}
+						version={version}
+						image={runningImage}
+						build={version?.build}
+						canWrite={canWrite}
+						canDelete={canDelete}
+						onDelete={() => {
+							setModal({ kind: "delete" });
+						}}
+						onSaved={refresh}
+						nextMs={upcoming}
+						nowMs={nowMs}
+					/>
+				</div>
+			)}
+			{tab !== "settings" && (
+				<>
+					{environmentId !== undefined && (
+						<>
+							{paused && (
+								<Notice
+									tone="info"
+									action={
+										<Button
+											variant="outline"
+											size="sm"
+											disabled={!canAct}
+											title={writeHint}
+											onClick={() => void actions.setPaused(false)}
+										>
+											Resume schedule
+										</Button>
+									}
+								>
+									Schedule paused
+									{pausedBy === undefined ? "" : ` by ${principalLabel(pausedBy)}`}
+									{pausedAt === undefined ? "" : ` ${relativeLabel(pausedAt, nowMs)}`}. No runs start until you resume
+									it. Run now still works.
+								</Notice>
+							)}
+							{snapshot.actives.map((run) => (
+								<JobIncident
+									key={run.id}
+									run={run}
+									kind="running"
+									showRegion={configured.length > 1}
+									nowMs={nowMs}
+									canWrite={canWrite}
+									canceling={actions.pending}
+									onOpenRun={(id) => void setParams({ run: id })}
+									onCancel={(id) => void actions.cancelRun(id)}
+								/>
+							))}
+							{snapshot.actives.length === 0 && failed !== undefined && (
+								<JobIncident
+									run={failed}
+									kind="failed"
+									showRegion={configured.length > 1}
+									nowMs={nowMs}
+									canWrite={canWrite}
+									canceling={actions.pending}
+									onOpenRun={(id) => void setParams({ run: id })}
+									onCancel={(id) => void actions.cancelRun(id)}
+								/>
+							)}
+							<JobSchedule
+								schedule={schedule}
+								timeZone={timeZone}
+								image={runningImage === "" ? "" : shortImageRef(runningImage)}
+								imageTitle={runningImage}
+								command={[...(version?.command ?? []), ...(version?.args ?? [])].join(" ")}
+								regions={configured}
+								paused={paused}
+								last={last}
+								upcoming={upcoming}
+								nowMs={nowMs}
+								onChange={changeSchedule}
+								onOpenRun={(id) => void setParams({ run: id })}
+							/>
+							<JobRegions
+								regions={snapshot.regions}
+								paused={paused}
+								nowMs={nowMs}
+								onOpenRun={(id) => void setParams({ run: id })}
+							/>
+							<JobChart
+								activity={activity}
+								loading={activityQuery.isPending}
+								error={activityQuery.error}
+								onRetry={activityQuery.refetch}
+								range={chartRange}
+								onRange={(next) => void setParams({ runs: next })}
+								startMs={startMs}
+								selectedRunId={runId}
+								firstRun={nextLabel}
+								onOpenRun={(id) => void setParams({ run: id })}
+							/>
+						</>
+					)}
+					<DeploymentsSection
+						runs={
+							environmentId === undefined ? undefined : (
+								<JobRuns
+									onLoaded={setRunIds}
+									resourceId={resource.id}
+									environmentId={envId}
+									regions={regionNames}
+									nowMs={nowMs}
+								/>
+							)
+						}
+						resourceName={resource.name}
+						environmentId={environmentId}
+						nowMs={nowMs}
+						resourceId={resource.id}
+						workspaceId={resource.workspaceId}
+						regions={regions}
+						buildLogsHref={buildLogsHref}
+						canWrite={canWrite}
+						onRollback={(target, current) => {
+							if (canWrite) setModal({ kind: "rollback", target, current });
+						}}
+						onViewSpec={(dep, shown) => {
+							setModal({ kind: "spec", deploymentId: dep.id, compareId: null, shown: [dep, ...shown] });
+						}}
+						onCompareSpec={(from, to) => {
+							setModal({ kind: "spec", deploymentId: from.id, compareId: to.id, shown: [from, to] });
+						}}
+					/>
+				</>
+			)}
+			{runOpen && (
+				<RunNowDialog
+					name={resource.name}
+					regions={configured}
+					pending={actions.pending}
+					onClose={() => {
+						setRunOpen(false);
+					}}
+					onConfirm={(selected) => {
+						setRunOpen(false);
+						void actions.runNow(selected);
+					}}
+				/>
+			)}
+			<JobRunSheet
+				runIds={runIds}
+				timeZone={timeZone === "UTC" ? "" : timeZone}
+				imageOf={(deploymentId) => {
+					const dep = deployments.find((d) => d.id === deploymentId);
+					return dep === undefined ? "" : deploymentImage(dep);
+				}}
+				onRunAgain={() => {
+					setRunOpen(true);
+				}}
+				runId={runId}
+				resourceId={resource.id}
+				workspaceId={resource.workspaceId}
+				environmentId={envId}
+				nowMs={nowMs}
+				canWrite={canWrite}
+				canceling={actions.pending}
+				logsHref={runLogsLink}
+				onCancel={(id) => void actions.cancelRun(id)}
+				onOpenRun={(id) => void setParams({ run: id })}
+				onClose={() => void setParams({ run: null })}
+			/>
+			<Dialog
+				open={modal !== null && modal.kind !== "delete"}
+				onOpenChange={(open: boolean) => {
+					if (!open) setModal(null);
+				}}
+			>
+				{modal?.kind === "spec" && (
+					<SpecDialogContent
+						resourceName={resource.name}
+						deployments={specDeployments}
+						deploymentId={modal.deploymentId}
+						compareId={modal.compareId}
+						onChange={(deploymentId, compareId) => {
+							setModal({ ...modal, deploymentId, compareId });
+						}}
+					/>
+				)}
+				{modal?.kind === "rollback" && (
+					<RollbackDialogContent
+						resourceName={resource.name}
+						target={modal.target}
+						current={modal.current}
+						options={rollbackOptions(modal.target)}
+						onTarget={(target) => {
+							setModal({ ...modal, target });
+						}}
+						pending={deploy.isPending}
+						onConfirm={() => void handleRollback(modal.target)}
+					/>
+				)}
+			</Dialog>
+			<DeleteResourceDialog
+				open={modal?.kind === "delete"}
+				onOpenChange={(open) => {
+					if (!open) setModal(null);
+				}}
+				resource={resource}
+				confirmLabel={`Delete ${resource.name}`}
+				asQuestion={false}
+				pending={del.isPending}
+				onConfirm={() => {
+					void handleDelete();
+				}}
+			/>
+		</Page>
+	);
+	return <JobTimeZoneContext value={timeZone}>{page}</JobTimeZoneContext>;
+}

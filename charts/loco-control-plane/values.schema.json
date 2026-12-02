@@ -93,22 +93,6 @@
               "maximum": 100,
               "minimum": 1
             },
-            "cronMinInterval": {
-              "type": [
-                "integer",
-                "null"
-              ],
-              "maximum": 2147483647,
-              "minimum": 60
-            },
-            "cronTimeout": {
-              "type": [
-                "integer",
-                "null"
-              ],
-              "maximum": 86400,
-              "minimum": 1
-            },
             "deployTimeout": {
               "type": [
                 "integer",
@@ -163,6 +147,22 @@
                 "null"
               ],
               "maximum": 2147483647,
+              "minimum": 1
+            },
+            "jobMinInterval": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "maximum": 2147483647,
+              "minimum": 60
+            },
+            "jobTimeout": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "maximum": 86400,
               "minimum": 1
             },
             "maxReplicas": {
@@ -258,14 +258,6 @@
               "maximum": 2147483647,
               "minimum": 1
             },
-            "cronRunHistory": {
-              "type": [
-                "integer",
-                "null"
-              ],
-              "maximum": 2147483647,
-              "minimum": 1
-            },
             "deploymentHistory": {
               "type": [
                 "integer",
@@ -291,6 +283,14 @@
               "minimum": 1
             },
             "invitationsPerOrg": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "maximum": 2147483647,
+              "minimum": 1
+            },
+            "jobRunHistory": {
               "type": [
                 "integer",
                 "null"

@@ -2,7 +2,7 @@ apiVersion: v2
 name: loco-control-plane
 description: Helm chart for the regional Loco dashboard, API, observability proxy, OpenBao and ClickHouse
 type: application
-version: 0.12.51
+version: 0.12.52
 dependencies:
     - name: opentelemetry-collector
       version: 0.178.2
