@@ -407,8 +407,9 @@ CREATE TABLE
         CHECK (desired_spec IS NULL OR desired_revision > 0)
     );
 
+-- A build-only reservation has no application spec and cannot occupy a live application slot.
 CREATE UNIQUE INDEX idx_placements_live_region ON placements (resource_id, environment_id, region)
-WHERE NOT desired_deleted;
+WHERE NOT desired_deleted AND desired_spec IS NOT NULL;
 
 -- One run of a cron job in one region. A scheduled run is known by its Job's UID; a Run now
 -- request waits as pending, without one, until its cluster starts the Job.
