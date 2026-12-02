@@ -248,7 +248,7 @@ func claimPassed(app *locoControllerV1.Placement, job *batchv1.Job) bool {
 		started := slices.Contains(status.StartedManualRuns, runID)
 		return started || !slices.Contains(app.Spec.JobSpec.ManualRuns, runID)
 	}
-	if app.Spec.JobSpec.Schedule == "" {
+	if app.Spec.JobSpec.Manual() {
 		return true
 	}
 	scheduledAt, err := scheduledAt(job)

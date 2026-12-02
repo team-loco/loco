@@ -203,7 +203,7 @@ func nextJobRuns(schedules []placedSchedule, now time.Time) ([]time.Time, error)
 	horizon := now.Add(nextJobRunsHorizon)
 	var times []time.Time
 	for _, placed := range schedules {
-		if placed.Schedule == "" {
+		if (&locov1alpha1.JobSpec{Schedule: placed.Schedule}).Manual() {
 			continue
 		}
 		schedule, err := locov1alpha1.ParseCronSchedule(placed.Schedule, placed.TimeZone)

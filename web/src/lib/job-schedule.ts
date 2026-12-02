@@ -1,3 +1,4 @@
+import { isManualJob } from "@/lib/job";
 export type SchedulePreset = "manual" | "every" | "hourly" | "daily" | "weekly" | "custom";
 
 /** The pieces a preset schedule is built from; each is the text of one input. */
@@ -34,7 +35,7 @@ const pad = (n: string) => n.padStart(2, "0");
 /** The preset an expression is an instance of, with the values it sets; any other expression is custom. */
 export function parseSchedule(schedule: string): ScheduleParts {
 	const text = schedule.trim();
-	if (text === "") return { ...DEFAULTS, preset: "manual" };
+	if (isManualJob(text)) return { ...DEFAULTS, preset: "manual" };
 	const every = EVERY_RE.exec(text);
 	if (every !== null) return { ...DEFAULTS, preset: "every", every: every[1] ?? DEFAULTS.every };
 	const hourly = HOURLY_RE.exec(text);

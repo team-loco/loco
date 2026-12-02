@@ -11,7 +11,14 @@ import {
 import { EnvironmentSchema, EnvironmentService } from "@gen/loco/environment/v1/environment_pb";
 import { EventService } from "@gen/loco/event/v1/event_pb";
 import { OrgService } from "@gen/loco/org/v1/org_pb";
-import { ResourceSchema, ResourceService, ResourceType, RegionAvailability } from "@gen/loco/resource/v1/resource_pb";
+import {
+	EnvironmentStatusSchema,
+	ResourceSchema,
+	ResourceService,
+	ResourceType,
+	ResourceStatus,
+	RegionAvailability,
+} from "@gen/loco/resource/v1/resource_pb";
 import { SecretService } from "@gen/loco/secret/v1/secret_pb";
 import { EntityType, Scope, TokenService } from "@gen/loco/token/v1/token_pb";
 import { UserService } from "@gen/loco/user/v1/user_pb";
@@ -228,10 +235,14 @@ test("a missed run names its blocker and Run now and Pause send the selected job
 
 test("a manual Job displays Manual and queues Run now", async () => {
 	const api = jobApi();
-	const manual = create(ResourceSchema, resource);
+	const manual = create(ResourceSchema, {
+		...resource,
+		environmentStatuses: [create(EnvironmentStatusSchema, { environmentId: env.id, status: ResourceStatus.PAUSED })],
+	});
 	const config = manual.environments[0]?.spec?.spec;
 	if (config?.case !== "job") throw new Error("missing job configuration");
 	config.value.schedule = "";
+	config.value.paused = true;
 	const version = create(DeploymentSchema, deployment);
 	if (version.spec?.spec.case !== "job") throw new Error("missing job version");
 	version.spec.spec.value.schedule = "";
@@ -254,6 +265,12 @@ test("a manual Job displays Manual and queues Run now", async () => {
 	});
 	await expect.element(page.getByText("Manual", { exact: true }).first()).toBeVisible();
 	await expect.element(page.getByText("Next run", { exact: true })).not.toBeInTheDocument();
+	await expect.element(page.getByText("Schedule paused", { exact: false })).not.toBeInTheDocument();
+	await expect.element(page.getByText("Paused", { exact: true })).not.toBeInTheDocument();
+	await page.getByRole("button", { name: "More actions", exact: true }).click();
+	await expect.element(page.getByRole("menuitem", { name: "Pause schedule", exact: true })).not.toBeInTheDocument();
+	await expect.element(page.getByRole("menuitem", { name: "Resume schedule", exact: true })).not.toBeInTheDocument();
+	await userEvent.keyboard("{Escape}");
 	await page.getByRole("button", { name: "Run now", exact: true }).click();
 	await page.getByRole("alertdialog").getByRole("button", { name: "Run now", exact: true }).click();
 	expect(triggered).toBe(true);

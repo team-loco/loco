@@ -25,6 +25,11 @@ type Job struct {
 	Environments  map[string]JobOverride `json:"environments,omitempty"`
 }
 
+// Manual reports whether runs start only on request.
+func (job Job) Manual() bool {
+	return job.Schedule == ""
+}
+
 // JobOverride is the part of a job that one environment changes.
 type JobOverride struct {
 	Observability *Observability       `json:"observability,omitempty"`

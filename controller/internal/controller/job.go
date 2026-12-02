@@ -58,7 +58,7 @@ func (r *PlacementReconciler) reconcileJob(
 ) (ctrl.Result, error) {
 	spec := app.Spec.JobSpec
 	var schedule locov1alpha1.CronSchedule
-	if spec.Schedule != "" {
+	if !spec.Manual() {
 		parsed, err := locov1alpha1.ParseCronSchedule(spec.Schedule, spec.TimeZone)
 		if err != nil {
 			return ctrl.Result{}, reconcile.TerminalError(err)
@@ -101,7 +101,7 @@ func (r *PlacementReconciler) reconcileJob(
 	})
 	var next time.Time
 	status.NextTick = nil
-	if spec.Schedule != "" {
+	if !spec.Manual() {
 		next = schedule.Next(laterOf(now, status.LastTick.Time))
 		if !spec.Suspend {
 			status.NextTick = &metav1.Time{Time: next}
@@ -188,7 +188,7 @@ func (c *jobRun) settle(ctx context.Context) error {
 		}
 		return nil
 	}
-	if claim.RunID == "" && c.app.Spec.JobSpec.Schedule == "" {
+	if claim.RunID == "" && c.app.Spec.JobSpec.Manual() {
 		status.ActiveRun = nil
 		return nil
 	}
@@ -219,7 +219,8 @@ func (c *jobRun) settle(ctx context.Context) error {
 // advance moves the cursor over the ticks due since LastTick and returns the one to start, if any.
 func (c *jobRun) advance(backlogged bool) time.Time {
 	spec, status := c.app.Spec.JobSpec, c.app.Status.Job
-	if spec.Schedule == "" {
+	if spec.Manual() {
+		c.replaceSchedule()
 		status.Schedule, status.TimeZone = "", ""
 		status.LastTick = nil
 		return time.Time{}

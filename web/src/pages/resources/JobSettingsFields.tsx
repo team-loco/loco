@@ -7,7 +7,7 @@ import { Input } from "@/components/design/Input";
 import { Notice } from "@/components/design/Notice";
 import { RegionCard, RegionCards } from "@/components/design/RegionCards";
 import { SliderValue, StepSlider, stepLabel } from "@/components/design/StepSlider";
-import { MULTI_REGION_NOTE, TIME_ZONES, describeSchedule } from "@/lib/job";
+import { isManualJob, MULTI_REGION_NOTE, TIME_ZONES, describeSchedule } from "@/lib/job";
 import { runsInSeveralRegions, type JobSettings, type JobSettingsErrors } from "@/lib/job-form";
 import { DrawerSection } from "./NewService";
 import { cpuWith, memoryWith, type SizeOptions } from "@/lib/sizing";
@@ -149,7 +149,7 @@ export function JobSettingsFields({
 	const zoneListId = useId();
 	const words = errors.schedule === undefined ? describeSchedule(value.schedule) : "";
 	let hint = words;
-	if (value.schedule.trim() === "") hint = "Leave empty to run only on request.";
+	if (isManualJob(value.schedule.trim())) hint = "Leave empty to run only on request.";
 	else if (words === value.schedule.trim()) hint = "Five fields: minute, hour, day of month, month, day of week.";
 	return (
 		<div className="flex flex-col gap-6">

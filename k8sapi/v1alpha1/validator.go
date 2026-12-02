@@ -145,7 +145,7 @@ func (spec *JobSpec) Validate() error {
 	if err := validateScheduleTimeZone(spec.TimeZone); err != nil {
 		return err
 	}
-	if spec.Schedule != "" {
+	if !spec.Manual() {
 		if _, err := ParseCronSchedule(spec.Schedule, spec.TimeZone); err != nil {
 			return err
 		}

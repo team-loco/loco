@@ -63,6 +63,11 @@ type JobSpec struct {
 	CancelJobUIDs []string `json:"cancelJobUids,omitempty"`
 }
 
+// Manual reports whether runs start only on request.
+func (spec *JobSpec) Manual() bool {
+	return spec.Schedule == ""
+}
+
 // The contract between the controller's run Jobs and the agent that reports them.
 const (
 	// AnnotationJobMissedSavedThrough is the latest missed tick the control plane has saved.

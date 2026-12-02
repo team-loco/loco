@@ -42,7 +42,7 @@ import { NEEDS_ADMIN, NEEDS_WRITE, scopeLevel, useMyScopes } from "@/hooks/useMy
 import { useNow } from "@/hooks/useNow";
 import { useWidth } from "@/hooks/useWidth";
 import { workspaceResourcesKey, workspaceResourcesOptions } from "@/hooks/workspace-resources";
-import { configuredJob, describeSchedule } from "@/lib/job";
+import { isManualJob, configuredJob, describeSchedule } from "@/lib/job";
 import { deploymentImage, deploymentRegions, getJobSpec, principalLabel } from "@/lib/deployment-utils";
 import { windowValues } from "@/lib/obs-time";
 import { toastConnectError } from "@/lib/error-handler";
@@ -134,7 +134,6 @@ export function JobPage({
 	const [runIds, setRunIds] = useState<readonly string[]>([]);
 	const envName = environments.find((e) => e.id === environmentId)?.name;
 	const config = configuredJob(resource, envId);
-	const paused = config?.paused === true;
 	const regions: RegionView[] = buildRegions(resource, deployments, envId, environment, currentDeployments);
 	const version = [...regions.map((r) => r.current), ...deployments]
 		.map((d) => (d === undefined ? undefined : getJobSpec(d)))
@@ -212,13 +211,14 @@ export function JobPage({
 		.filter(([, target]) => target.enabled)
 		.map(([name]) => name);
 	const schedule = config?.schedule ?? version?.schedule ?? "";
+	const paused = !isManualJob(schedule) && config?.paused === true;
 	const state = jobState(paused, snapshot.actives, last, schedule);
 	const failed = state === "failing" ? last : undefined;
 	const timeZone = (config?.timeZone ?? version?.timeZone ?? "") || "UTC";
 	const nextLabel = upcoming[0] === undefined ? "" : formatDateTime(upcoming[0], false, false, { ...pref, timeZone });
 	const pausedBy = activity?.pause?.pausedBy;
 	const pausedAt = maybeTsMs(activity?.pause?.pausedAt);
-	const badge = jobBadge(environment?.status, state);
+	const badge = jobBadge(environment?.status, state, schedule);
 	const changeSchedule = () => {
 		void setParams({ tab: "settings" }, { history: "push" }).then(() => {
 			requestAnimationFrame(() => document.getElementById("set-schedule")?.scrollIntoView());
@@ -249,7 +249,7 @@ export function JobPage({
 						{badge === "run" && <StatusBadge {...JOB_STATE_STYLE[state]} />}
 					</div>
 					{(resource.description ?? "") !== "" && <p className="m-0 text-[13.5px] text-fg2">{resource.description}</p>}
-					{tab === "settings" && schedule !== "" && (
+					{tab === "settings" && !isManualJob(schedule) && (
 						<span className="text-[14px] text-fg2">
 							{describeSchedule(schedule)} <span className="text-fg3">({timeZone})</span>
 						</span>
@@ -284,10 +284,12 @@ export function JobPage({
 							<EllipsisIcon />
 						</DropdownMenuTrigger>
 						<DropdownMenuContent align="end" className="w-auto min-w-[200px] rounded-lg p-1">
-							<DropdownMenuItem disabled={!canAct} title={writeHint} onClick={() => void actions.setPaused(!paused)}>
-								{paused ? <PlayIcon className="text-fg3" /> : <PauseIcon className="text-fg3" />}
-								{paused ? "Resume schedule" : "Pause schedule"}
-							</DropdownMenuItem>
+							{!isManualJob(schedule) && (
+								<DropdownMenuItem disabled={!canAct} title={writeHint} onClick={() => void actions.setPaused(!paused)}>
+									{paused ? <PlayIcon className="text-fg3" /> : <PauseIcon className="text-fg3" />}
+									{paused ? "Resume schedule" : "Pause schedule"}
+								</DropdownMenuItem>
+							)}
 							<DropdownMenuItem disabled={environmentId === undefined} onClick={changeSchedule}>
 								<CalendarIcon className="text-fg3" />
 								Change schedule
@@ -358,7 +360,7 @@ export function JobPage({
 				<>
 					{environmentId !== undefined && (
 						<>
-							{paused && (
+							{paused && !isManualJob(schedule) && (
 								<Notice
 									tone="info"
 									action={
@@ -434,7 +436,7 @@ export function JobPage({
 								startMs={startMs}
 								selectedRunId={runId}
 								firstRun={nextLabel}
-								manual={schedule === ""}
+								manual={isManualJob(schedule)}
 								onOpenRun={(id) => void setParams({ run: id })}
 							/>
 						</>

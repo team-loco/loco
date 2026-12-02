@@ -1,9 +1,10 @@
+import { cn } from "@/lib/utils";
 import { PauseIcon } from "lucide-react";
 import type { JobRun } from "@gen/loco/deployment/v1/job_pb";
 
 import { Notice } from "@/components/design/Notice";
 import { Button } from "@/components/design/Button";
-import { MULTI_REGION_NOTE, describeSchedule } from "@/lib/job";
+import { isManualJob, MULTI_REGION_NOTE, describeSchedule } from "@/lib/job";
 import { runsInSeveralRegions } from "@/lib/job-form";
 import { maybeTsMs } from "@/lib/time";
 import { useJobTimePreferences } from "./useJobTime";
@@ -70,7 +71,11 @@ export function JobSchedule({
 		<section
 			data-slot="job-schedule"
 			aria-labelledby="job-schedule-title"
-			className={`grid min-w-0 overflow-hidden rounded-card bg-panel ${schedule === "" ? "grid-cols-1" : "grid-cols-[minmax(0,1fr)_minmax(260px,340px)] max-[900px]:grid-cols-1"}`}
+			className={cn(
+				"grid min-w-0 overflow-hidden rounded-card bg-panel",
+				isManualJob(schedule) && "grid-cols-1",
+				!isManualJob(schedule) && "grid-cols-[minmax(0,1fr)_minmax(260px,340px)] max-[900px]:grid-cols-1",
+			)}
 		>
 			<div className="flex min-w-0 flex-col gap-3 px-[22px] pt-[18px] pb-[22px]">
 				<div className="flex items-center justify-between">
@@ -86,7 +91,7 @@ export function JobSchedule({
 						<div className="text-[26px] leading-[1.2] font-normal tracking-[-0.02em]">
 							{plain === schedule ? "Custom schedule" : plain}
 						</div>
-						{schedule !== "" && (
+						{!isManualJob(schedule) && (
 							<div className="flex flex-wrap gap-1.5">
 								<span
 									data-slot="job-chip"
@@ -148,7 +153,7 @@ export function JobSchedule({
 					</Notice>
 				)}
 			</div>
-			{schedule !== "" && (
+			{!isManualJob(schedule) && (
 				<div
 					data-slot="job-next"
 					className="flex min-w-0 flex-col gap-2.5 border-l border-line bg-[color-mix(in_oklch,var(--panel)_45%,var(--bg))] px-[22px] pt-[18px] pb-5 max-[900px]:border-t max-[900px]:border-l-0"
