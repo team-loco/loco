@@ -325,6 +325,7 @@ WHERE p.id = $1;
 
 -- name: GetRestartTime :one
 SELECT NOW()::timestamptz AS restarted_at;
+
 -- name: ListOtherRegionPlacements :many
 SELECT cluster_id FROM placements
 WHERE resource_id = sqlc.arg(resource_id) AND environment_id = sqlc.arg(environment_id)

@@ -72,7 +72,6 @@ func placeApplication(
 		params.RestartTime = placementRestartTime(*existing.RestartedAt)
 	}
 	if finishErr := qtx.FinishPlacementRegions(ctx, genDb.FinishPlacementRegionsParams{
-
 		ResourceID: params.ResourceID, EnvironmentID: params.EnvironmentID, ClusterID: params.ClusterID,
 		NextDeploymentID: params.DeploymentID, FinishCurrent: true,
 	}); finishErr != nil {

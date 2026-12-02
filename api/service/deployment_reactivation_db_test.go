@@ -22,7 +22,6 @@ func TestHistoryUsesTheLastReportAfterCancelReactivatesADeployment(t *testing.T)
 		status.Replicas = []*deploymentv1.Replica{{Uid: uid, Name: uid, DeploymentId: status.GetDeploymentId(),
 			PlacementRevision: status.GetObservedRevision(), Ready: true, State: string(loco.ReplicaServing)}}
 		f.agentServer().recordStatus(t.Context(), f.clusterID, 0, status)
-
 	}
 	report("original-pod")
 	second, err := deployService(t, f, imageService())
