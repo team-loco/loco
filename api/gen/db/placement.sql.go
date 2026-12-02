@@ -900,10 +900,10 @@ func (q *Queries) ResumeOrgPlacements(ctx context.Context, orgID uuid.UUID) ([]R
 
 const retireOtherRegionPlacements = `-- name: RetireOtherRegionPlacements :many
 UPDATE placements SET desired_deleted = true, desired_spec = NULL, pending_deployment_id = NULL,
- desired_revision = desired_revision + 1, applied_error = NULL, retry_after = NULL,
+ desired_revision = desired_revision + CASE WHEN desired_deleted THEN 0 ELSE 1 END, applied_error = NULL, retry_after = NULL,
  apply_attempts = 0, apply_failed = false, updated_at = NOW()
 WHERE resource_id = $1 AND environment_id = $2
- AND region = $3 AND cluster_id <> $4 AND NOT desired_deleted
+ AND region = $3 AND cluster_id <> $4 AND (NOT desired_deleted OR pending_deployment_id IS NOT NULL)
 RETURNING id, cluster_id, desired_revision
 `
 

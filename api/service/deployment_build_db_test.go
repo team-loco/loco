@@ -3,6 +3,7 @@ package service
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"maps"
 	"slices"
 	"testing"
@@ -746,24 +747,54 @@ func TestPendingBuildFinishKeepsAnUnacknowledgedDeletion(t *testing.T) {
 
 func TestReplacingAPendingRegionKeepsItsHistoryOnAnotherWorker(t *testing.T) {
 	t.Parallel()
-	f := newBuildFixture(t)
-	buildID := f.queued(t)
-	pending := deployBuild(t, f, buildID)
-	if _, err := f.pool.Exec(t.Context(), "UPDATE clusters SET is_active=false WHERE id=$1", f.clusterID); err != nil {
-		t.Fatal(err)
-	}
-	replacement, err := deployService(t, f.deployFixture, imageService())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if p := f.placement(t, f.otherCluster); p.DeploymentID.String() != replacement.GetDeploymentId() {
-		t.Fatalf("replacement = %+v", p)
-	}
-	history := f.getDeployment(t, pending.String()).GetPlacements()
-	if len(history) != 1 || history[0].GetStatus() != deploymentv1.PlacementStatus_PLACEMENT_STATUS_CANCELED {
-		t.Fatalf("pending region history = %v", history)
-	}
-	if status := f.row(t, buildID).Status; status != genDb.BuildStatusCanceled {
-		t.Fatalf("superseded build = %s", status)
+	for _, waitingForDelete := range []bool{false, true} {
+		t.Run(fmt.Sprintf("unacknowledged_delete=%v", waitingForDelete), func(t *testing.T) {
+			t.Parallel()
+			f := newBuildFixture(t)
+			var deleted genDb.Placement
+			if waitingForDelete {
+				first, err := createTestDeployment(t, f.deployFixture, sameRegionSpec)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := f.cancelDeployment(t, first.GetDeploymentId()); err != nil {
+					t.Fatal(err)
+				}
+				deleted = f.placement(t, f.clusterID)
+			}
+			buildID := f.queued(t)
+			pending := deployBuild(t, f, buildID)
+			if _, err := f.pool.Exec(
+				t.Context(),
+				"UPDATE clusters SET is_active=false WHERE id=$1",
+				f.clusterID,
+			); err != nil {
+				t.Fatal(err)
+			}
+			replacement, err := deployService(t, f.deployFixture, imageService())
+			if err != nil {
+				t.Fatal(err)
+			}
+			if p := f.placement(t, f.otherCluster); p.DeploymentID.String() != replacement.GetDeploymentId() {
+				t.Fatalf("replacement = %+v", p)
+			}
+			history := f.getDeployment(t, pending.String()).GetPlacements()
+			if len(history) != 1 || history[0].GetStatus() != deploymentv1.PlacementStatus_PLACEMENT_STATUS_CANCELED {
+				t.Fatalf("pending region history = %v", history)
+			}
+			if status := f.row(t, buildID).Status; status != genDb.BuildStatusCanceled {
+				t.Fatalf("superseded build = %s", status)
+			}
+			if waitingForDelete {
+				retired := f.placement(t, f.clusterID)
+				if !retired.DesiredDeleted || retired.DesiredRevision != deleted.DesiredRevision {
+					t.Fatalf("changed outstanding deletion: before=%+v after=%+v", deleted, retired)
+				}
+				f.agentServer().recordApplied(f.ctx, f.clusterID, applied(deleted.ID, deleted.DesiredRevision))
+				if n := f.count(t, "SELECT count(*) FROM placements WHERE resource_id=$1 AND desired_deleted"); n != 0 {
+					t.Fatalf("acknowledged tombstones=%d", n)
+				}
+			}
+		})
 	}
 }

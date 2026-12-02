@@ -262,7 +262,7 @@ WITH finished AS (
       AND current.id = p.deployment_id AND previous.id = r.deployment_id
       AND previous.resource_id = current.resource_id AND previous.environment_id = current.environment_id
       AND (previous.created_at,previous.id) < (current.created_at,current.id)
-      AND r.cluster_id = p.cluster_id AND r.region = p.region AND r.started_at IS NOT NULL
+      AND r.region = p.region AND r.started_at IS NOT NULL
       AND r.outcome IN ('deploying','running','degraded','crashed')
       AND NOT EXISTS (SELECT 1 FROM placements active WHERE active.deployment_id = r.deployment_id
                       AND active.region = r.region AND NOT active.desired_deleted)

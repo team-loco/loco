@@ -309,10 +309,10 @@ SELECT cluster_id, deployment_id FROM restarted;
 
 -- name: RetireOtherRegionPlacements :many
 UPDATE placements SET desired_deleted = true, desired_spec = NULL, pending_deployment_id = NULL,
- desired_revision = desired_revision + 1, applied_error = NULL, retry_after = NULL,
+ desired_revision = desired_revision + CASE WHEN desired_deleted THEN 0 ELSE 1 END, applied_error = NULL, retry_after = NULL,
  apply_attempts = 0, apply_failed = false, updated_at = NOW()
 WHERE resource_id = sqlc.arg(resource_id) AND environment_id = sqlc.arg(environment_id)
- AND region = sqlc.arg(region) AND cluster_id <> sqlc.arg(cluster_id) AND NOT desired_deleted
+ AND region = sqlc.arg(region) AND cluster_id <> sqlc.arg(cluster_id) AND (NOT desired_deleted OR pending_deployment_id IS NOT NULL)
 RETURNING id, cluster_id, desired_revision;
 
 -- name: GetPlacementTraceparent :one
