@@ -1,8 +1,17 @@
 -- name: UpsertPlacement :one
-INSERT INTO placements (resource_id, cluster_id, region, deployment_id, desired_spec, environment_id, secret_env)
-VALUES ($1, $2, $3, $4, $5, $6, $7)
+INSERT INTO placements (resource_id, cluster_id, region, deployment_id, desired_spec, environment_id, secret_env, placed_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, clock_timestamp())
 ON CONFLICT (resource_id, environment_id, cluster_id) DO UPDATE
 SET region = EXCLUDED.region,
+    status = CASE WHEN placements.deployment_id = EXCLUDED.deployment_id THEN placements.status
+        ELSE COALESCE((SELECT outcome FROM deployment_region_results r WHERE r.deployment_id = EXCLUDED.deployment_id AND r.region = EXCLUDED.region),'deploying') END,
+    deployed = CASE WHEN placements.deployment_id = EXCLUDED.deployment_id THEN placements.deployed
+        ELSE COALESCE((SELECT deployed FROM deployment_region_results r WHERE r.deployment_id = EXCLUDED.deployment_id AND r.region = EXCLUDED.region),false) END,
+    started_at = CASE WHEN placements.deployment_id = EXCLUDED.deployment_id THEN placements.started_at
+        ELSE (SELECT started_at FROM deployment_region_results r WHERE r.deployment_id = EXCLUDED.deployment_id AND r.region = EXCLUDED.region) END,
+    completed_at = NULL,
+    placed_at = CASE WHEN placements.deployment_id = EXCLUDED.deployment_id THEN placements.placed_at ELSE clock_timestamp() END,
+    pending_deployment_id = NULL,
     deployment_id = EXCLUDED.deployment_id,
     desired_spec = CASE WHEN placements.restarted_at IS NULL THEN EXCLUDED.desired_spec
         ELSE jsonb_set(EXCLUDED.desired_spec, '{app_spec,restartedAt}',
@@ -50,7 +59,7 @@ WHERE resource_id = $1 AND environment_id = $2 AND cluster_id = $3;
 -- name: ListPendingPlacements :many
 SELECT id, desired_revision FROM placements
 WHERE cluster_id = $1 AND applied_revision < desired_revision
-  AND NOT apply_failed
+  AND NOT apply_failed AND (desired_deleted OR desired_spec IS NOT NULL)
   AND (retry_after IS NULL OR retry_after <= NOW())
 ORDER BY updated_at, id;
 
@@ -58,7 +67,7 @@ ORDER BY updated_at, id;
 SELECT CEIL(EXTRACT(EPOCH FROM retry_after - NOW()) * 1000)::bigint AS wait_ms
 FROM placements
 WHERE cluster_id = $1 AND applied_revision < desired_revision
-  AND NOT apply_failed
+  AND NOT apply_failed AND (desired_deleted OR desired_spec IS NOT NULL)
   AND retry_after > NOW()
 ORDER BY retry_after
 LIMIT 1;
@@ -68,7 +77,7 @@ SELECT id, desired_revision, desired_deleted, applied_revision, apply_failed,
        (apply_failed OR COALESCE(retry_after > NOW(), false))::boolean AS send_held,
        resource_suspended(placements.resource_id)::boolean AS suspended
 FROM placements
-WHERE cluster_id = $1;
+WHERE cluster_id = $1 AND (desired_deleted OR desired_spec IS NOT NULL);
 
 -- name: ListPlacementsByIDs :many
 SELECT sqlc.embed(placements),
@@ -77,7 +86,7 @@ SELECT sqlc.embed(placements),
          AS traceparent
 FROM placements
 WHERE cluster_id = $1 AND id = ANY(sqlc.arg(ids)::uuid[])
-  AND NOT apply_failed
+  AND NOT apply_failed AND (desired_deleted OR desired_spec IS NOT NULL)
   AND (retry_after IS NULL OR retry_after <= NOW());
 
 -- name: MarkPlacementApplied :exec
@@ -111,9 +120,18 @@ WHERE placements.id = policy.id
 RETURNING placements.deployment_id, placements.desired_deleted, placements.apply_failed,
           resource_suspended(placements.resource_id)::boolean AS suspended;
 
--- name: DeleteAppliedPlacement :execrows
-DELETE FROM placements
-WHERE id = $1 AND cluster_id = $2 AND desired_revision = $3 AND desired_deleted;
+-- name: DeleteAppliedPlacement :one
+WITH retained AS (
+    UPDATE placements p SET deployment_id = NULL, reported_deployment_id = NULL, rollout = '{}',
+        ready_replicas = 0, observed_revision = 0, applied_revision = desired_revision, desired_deleted = false
+    WHERE p.id = sqlc.arg(id) AND p.cluster_id = sqlc.arg(cluster_id) AND p.desired_revision = sqlc.arg(desired_revision)
+      AND p.desired_deleted AND p.pending_deployment_id IS NOT NULL RETURNING p.id
+), removed AS (
+    DELETE FROM placements p WHERE p.id = sqlc.arg(id) AND p.cluster_id = sqlc.arg(cluster_id)
+      AND p.desired_revision = sqlc.arg(desired_revision) AND p.desired_deleted AND p.pending_deployment_id IS NULL
+    RETURNING p.id
+)
+SELECT (SELECT count(*) FROM retained) + (SELECT count(*) FROM removed)::bigint;
 
 -- name: AdvancePlacementPastRevision :one
 UPDATE placements
@@ -130,18 +148,25 @@ WHERE id = sqlc.arg(id)
 RETURNING desired_revision;
 
 -- name: UpdatePlacementStatus :one
+WITH previous AS MATERIALIZED (
+    SELECT id, observed_revision FROM placements WHERE placements.id = sqlc.arg(id) AND placements.cluster_id = sqlc.arg(cluster_id) FOR UPDATE
+)
 UPDATE placements
 SET observed_revision = sqlc.arg(observed_revision),
     ready_replicas = sqlc.arg(ready_replicas),
     status_updated_at = NOW(),
     updated_at = NOW()
-WHERE id = sqlc.arg(id)
-  AND cluster_id = sqlc.arg(cluster_id)
+FROM previous
+WHERE placements.id = previous.id AND placements.id = sqlc.arg(id)
+  AND placements.cluster_id = sqlc.arg(cluster_id)
   AND NOT desired_deleted
   AND NOT resource_suspended(placements.resource_id)
-  AND sqlc.arg(observed_revision)::bigint >= observed_revision
+  AND sqlc.arg(observed_revision)::bigint >= placements.observed_revision
   AND sqlc.arg(observed_revision)::bigint <= desired_revision
-RETURNING deployment_id, desired_revision, resource_id, environment_id, region;
+  AND (sqlc.arg(observed_revision)::bigint <> placements.observed_revision
+       OR placements.reported_deployment_id IS NULL
+       OR placements.reported_deployment_id = COALESCE(sqlc.narg(reported_deployment_id)::uuid,placements.deployment_id))
+RETURNING deployment_id, desired_revision, resource_id, environment_id, region, previous.observed_revision AS previous_revision;
 
 -- name: NotifyClusterPlacements :exec
 SELECT pg_notify('placements', sqlc.arg(cluster_id)::text);
@@ -157,7 +182,7 @@ SELECT sync_generation FROM clusters WHERE id = $1 AND removed_at IS NULL;
 
 -- name: ListResourceEnvironmentPlacements :many
 SELECT * FROM placements
-WHERE resource_id = $1 AND environment_id = $2 AND NOT desired_deleted
+WHERE resource_id = $1 AND environment_id = $2 AND NOT desired_deleted AND desired_spec IS NOT NULL
 ORDER BY id
 FOR UPDATE;
 
@@ -174,7 +199,7 @@ FROM resources r
 JOIN workspaces w ON w.id = r.workspace_id
 WHERE placements.resource_id = r.id
   AND w.org_id = $1
-  AND NOT placements.desired_deleted
+  AND NOT placements.desired_deleted AND placements.desired_spec IS NOT NULL
 RETURNING placements.id, placements.cluster_id, placements.desired_revision;
 
 -- name: ResumeOrgPlacements :many
@@ -189,7 +214,7 @@ FROM resources r
 JOIN workspaces w ON w.id = r.workspace_id
 WHERE placements.resource_id = r.id
   AND w.org_id = $1
-  AND NOT placements.desired_deleted
+  AND NOT placements.desired_deleted AND placements.desired_spec IS NOT NULL
 RETURNING placements.id, placements.cluster_id, placements.desired_revision;
 -- name: OpenPlacementWindow :exec
 INSERT INTO placement_windows (resource_id, environment_id, cluster_id, workspace_id)
@@ -266,6 +291,7 @@ WITH restarted AS (
     UPDATE placements
     SET desired_revision = desired_revision + 1,
         restarted_at = NOW(),
+        status = 'deploying', deployed = false, completed_at = NULL,
         desired_spec = jsonb_set(desired_spec, '{app_spec,restartedAt}',
             to_jsonb(sqlc.arg(restart_time)::text)),
         applied_error = NULL,
@@ -276,13 +302,8 @@ WITH restarted AS (
     WHERE placements.resource_id = sqlc.arg(resource_id)
       AND placements.environment_id = sqlc.arg(environment_id)
       AND (sqlc.arg(region)::text = '' OR placements.region = sqlc.arg(region))
-      AND NOT desired_deleted
+      AND NOT desired_deleted AND desired_spec IS NOT NULL
     RETURNING cluster_id, deployment_id
-), deploying AS (
-    UPDATE deployment_placements dp
-    SET status = 'deploying', deployed = false, completed_at = NULL, updated_at = NOW()
-    FROM restarted
-    WHERE dp.deployment_id = restarted.deployment_id AND dp.cluster_id = restarted.cluster_id
 )
 SELECT cluster_id, deployment_id FROM restarted;
 

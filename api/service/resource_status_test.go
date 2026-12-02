@@ -237,6 +237,7 @@ func TestRegionStatus(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			row := tt.row()
+			row.RegionStatusTimes = []byte(`{}`)
 			got, err := regionStatus(row)
 			if err != nil {
 				t.Fatalf("regionStatus: %v", err)

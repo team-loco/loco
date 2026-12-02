@@ -184,7 +184,10 @@ func regionStatus(row genDb.ListRegionStatusesForResourcesRow) (*resourcev1.Regi
 	} else if region.Message, err = regionMessage(row, status); err != nil {
 		return nil, err
 	}
-	region.StatusSince = statusSince(row, status)
+	region.StatusSince, err = statusSince(row, status)
+	if err != nil {
+		return nil, err
+	}
 	return region, nil
 }
 
@@ -216,17 +219,37 @@ func servingDeployment(replicas []*deploymentv1.Replica, live string) string {
 	return serving
 }
 
-// statusSince is when the region entered status: the time recordRegionStatuses stamped, or the
-// last report when the stamp belongs to another status.
-func statusSince(row genDb.ListRegionStatusesForResourcesRow, status resourcev1.ResourceStatus) *timestamppb.Timestamp {
-	since := row.StatusUpdatedAt
-	if row.StoredStatus == status.String() && row.RegionStatusSince != nil {
-		since = row.RegionStatusSince
+// The timestamps retain observed transition facts. Status itself always comes from the read projection.
+func latestRegionTransition(data []byte) (string, *time.Time, error) {
+	var times map[string]time.Time
+	if err := json.Unmarshal(data, &times); err != nil {
+		return "", nil, fmt.Errorf("decode status transition times: %w", err)
 	}
-	if since == nil {
-		return nil
+	var status string
+	var latest *time.Time
+	for name, at := range times {
+		if latest == nil || at.After(*latest) {
+			status, latest = name, new(at)
+		}
 	}
-	return timestamppb.New(*since)
+	return status, latest, nil
+}
+
+func statusSince(
+	row genDb.ListRegionStatusesForResourcesRow,
+	status resourcev1.ResourceStatus,
+) (*timestamppb.Timestamp, error) {
+	observed, at, err := latestRegionTransition(row.RegionStatusTimes)
+	if err != nil {
+		return nil, err
+	}
+	if observed != status.String() {
+		at = row.StatusUpdatedAt
+	}
+	if at == nil {
+		return nil, nil
+	}
+	return timestamppb.New(*at), nil
 }
 
 // recordRegionStatuses stamps the time each region of a resource entered its current status.
@@ -249,10 +272,14 @@ func recordRegionStatuses(
 			return fmt.Errorf("resource %s region %s: %w", row.ResourceID, row.Region, regionErr)
 		}
 		status := region.GetStatus().String()
-		if status == row.StoredStatus {
+		observed, _, err := latestRegionTransition(row.RegionStatusTimes)
+		if err != nil {
+			return err
+		}
+		if status == observed {
 			continue
 		}
-		if setErr := q.SetPlacementRegionStatus(ctx, genDb.SetPlacementRegionStatusParams{
+		if setErr := q.SetRegionStatusTime(ctx, genDb.SetRegionStatusTimeParams{
 			ResourceID:    row.ResourceID,
 			EnvironmentID: row.EnvironmentID,
 			ClusterID:     row.ClusterID,

@@ -66,7 +66,10 @@ func TestDeploymentWaitsForBuild(t *testing.T) {
 			if got := f.deploymentStatus(t, id); got != genDb.DeploymentStatusBuilding {
 				t.Fatalf("status=%s", got)
 			}
-			if n := f.count(t, `SELECT count(*) FROM placements WHERE resource_id=$1`); n != 0 {
+			if n := f.count(
+				t,
+				`SELECT count(*) FROM placements WHERE resource_id=$1 AND desired_spec IS NOT NULL`,
+			); n != 0 {
 				t.Fatalf("placements=%d", n)
 			}
 			if initial == genDb.BuildStatusAwaitingUpload {
@@ -257,7 +260,10 @@ func TestDeploymentBuildOutcomes(t *testing.T) {
 			if canceled && canceledBy.GetId() != f.userID.String() {
 				t.Fatalf("deployment canceled by %v, want the user who canceled its build", canceledBy)
 			}
-			if n := f.count(t, `SELECT count(*) FROM placements WHERE resource_id=$1`); n != 0 {
+			if n := f.count(
+				t,
+				`SELECT count(*) FROM placements WHERE resource_id=$1 AND desired_spec IS NOT NULL`,
+			); n != 0 {
 				t.Fatalf("placements=%d", n)
 			}
 		})
@@ -588,5 +594,37 @@ func TestCreateDeploymentRejectsARepeatedRegion(t *testing.T) {
 	req.Regions = []string{testRegion}
 	if err := protovalidate.Validate(req); err != nil {
 		t.Fatalf("a request naming each region once failed validation: %v", err)
+	}
+}
+
+func TestDeleteAcknowledgementKeepsAReplacementWaitingForItsBuild(t *testing.T) {
+	t.Parallel()
+	f := newBuildFixture(t)
+	first, err := createTestDeployment(t, f.deployFixture, sameRegionSpec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.cancelDeployment(t, first.GetDeploymentId()); err != nil {
+		t.Fatal(err)
+	}
+	deleted := f.placement(t, f.clusterID)
+	buildID := f.queued(t)
+	replacement := deployBuild(t, f, buildID)
+	server := f.agentServer()
+	server.recordApplied(f.ctx, f.clusterID, applied(deleted.ID, deleted.DesiredRevision))
+	if got := f.deploymentStatus(t, replacement); got != genDb.DeploymentStatusBuilding {
+		t.Fatalf("deletion ACK lost the pending replacement: %s", got)
+	}
+	report := buildStatus(buildID, agentv1.BuildPhase_BUILD_PHASE_SUCCEEDED)
+	report.ImageDigest = testImageDigest
+	if err := server.recordBuildStatus(f.ctx, f.clusterID, uuid.MustParse(buildID), report); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.deploymentStatus(t, replacement); got != genDb.DeploymentStatusDeploying {
+		t.Fatalf("built replacement status = %s", got)
+	}
+	sent := f.sendPending(t, server)
+	if len(sent) != 1 || sent[0].GetApply() == nil {
+		t.Fatalf("replacement applications = %v", sent)
 	}
 }

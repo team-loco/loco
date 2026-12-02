@@ -58,7 +58,7 @@ func TestFinishingABuildWaitsForTheResourceLockOfANewDeployment(t *testing.T) {
 				t.Fatal(err)
 			}
 			if _, err = gate.Exec(
-				ctx, `UPDATE deployment_placements SET updated_at = NOW() WHERE deployment_id = $1`, deploymentID,
+				ctx, `UPDATE placements SET updated_at = NOW() WHERE deployment_id = $1`, deploymentID,
 			); err != nil {
 				t.Fatal(err)
 			}

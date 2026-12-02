@@ -370,7 +370,7 @@ func (q *Queries) ListEnvironmentAllocation(ctx context.Context, arg ListEnviron
 }
 
 const listLatestResourceDeployments = `-- name: ListLatestResourceDeployments :many
-SELECT DISTINCT ON (environment_id) id, resource_id, status, environment_id, spec, build_id, image_repository, image_digest, image_tag, spec_version, trigger, source_deployment_id, requested_by_audit_id, canceled_by_audit_id, commit_sha, commit_dirty, plain_env, secret_env, activity_seq, traceparent, ready, created_at, started_at, completed_at, updated_at FROM deployments
+SELECT DISTINCT ON (environment_id) id, resource_id, environment_id, spec, build_id, image_repository, image_digest, image_tag, spec_version, trigger, source_deployment_id, requested_by_audit_id, canceled_by_audit_id, commit_sha, commit_dirty, plain_env, secret_env, activity_seq, traceparent, created_at, started_at, completed_at, updated_at, status, ready FROM deployments
 WHERE resource_id = $1
 ORDER BY environment_id, created_at DESC, id DESC
 `
@@ -387,7 +387,6 @@ func (q *Queries) ListLatestResourceDeployments(ctx context.Context, resourceID 
 		if err := rows.Scan(
 			&i.ID,
 			&i.ResourceID,
-			&i.Status,
 			&i.EnvironmentID,
 			&i.Spec,
 			&i.BuildID,
@@ -405,11 +404,12 @@ func (q *Queries) ListLatestResourceDeployments(ctx context.Context, resourceID 
 			&i.SecretEnv,
 			&i.ActivitySeq,
 			&i.Traceparent,
-			&i.Ready,
 			&i.CreatedAt,
 			&i.StartedAt,
 			&i.CompletedAt,
 			&i.UpdatedAt,
+			&i.Status,
+			&i.Ready,
 		); err != nil {
 			return nil, err
 		}
@@ -501,15 +501,15 @@ func (q *Queries) ListOrgResources(ctx context.Context, arg ListOrgResourcesPara
 }
 
 const listRegionStatusesForResources = `-- name: ListRegionStatusesForResources :many
-SELECT s.resource_id, s.environment_id, s.environment_slug, s.region, s.cluster_id, s.deployment_id, s.placement_status, s.desired_replicas, s.problem, s.placed, s.placed_deployment_id, s.ready_replicas, s.status_updated_at, s.stored_status, s.region_status_since, s.replicas, s.last_heartbeat, s.health_status, s.cron_state, s.cron_next_run_at, s.unserved_domains, s.status_cause, s.status, s.last_good_deployment_id,
+SELECT s.resource_id, s.environment_id, s.environment_slug, s.region, s.cluster_id, s.deployment_id, s.placement_status, s.desired_replicas, s.problem, s.placed, s.placed_deployment_id, s.ready_replicas, s.status_updated_at, s.region_status_times, s.replicas, s.last_heartbeat, s.health_status, s.cron_state, s.cron_next_run_at, s.unserved_domains, s.status_cause, s.status, s.last_good_deployment_id,
        environment_status(array_agg(s.status) OVER (PARTITION BY s.resource_id, s.environment_id))::text
            AS environment_status
 FROM (
-    SELECT i.resource_id, i.environment_id, i.environment_slug, i.region, i.cluster_id, i.deployment_id, i.placement_status, i.desired_replicas, i.problem, i.placed, i.placed_deployment_id, i.ready_replicas, i.status_updated_at, i.stored_status, i.region_status_since, i.replicas, i.last_heartbeat, i.health_status, i.cron_state, i.cron_next_run_at, i.unserved_domains,
+    SELECT i.resource_id, i.environment_id, i.environment_slug, i.region, i.cluster_id, i.deployment_id, i.placement_status, i.desired_replicas, i.problem, i.placed, i.placed_deployment_id, i.ready_replicas, i.status_updated_at, i.region_status_times, i.replicas, i.last_heartbeat, i.health_status, i.cron_state, i.cron_next_run_at, i.unserved_domains,
            c.cause AS status_cause,
            region_status(c.cause, i.ready_replicas, i.desired_replicas, i.placement_status, i.cron_state)::text AS status,
            COALESCE((SELECT d.id::text FROM deployments d
-            JOIN deployment_placements dp ON dp.deployment_id = d.id AND dp.region = i.region
+            JOIN deployment_regions dp ON dp.deployment_id = d.id AND dp.region = i.region
             WHERE d.resource_id = i.resource_id
               AND d.environment_id = i.environment_id
               AND d.id <> i.deployment_id
@@ -547,8 +547,7 @@ type ListRegionStatusesForResourcesRow struct {
 	PlacedDeploymentID   *uuid.UUID      `json:"placedDeploymentId"`
 	ReadyReplicas        int32           `json:"readyReplicas"`
 	StatusUpdatedAt      *time.Time      `json:"statusUpdatedAt"`
-	StoredStatus         string          `json:"storedStatus"`
-	RegionStatusSince    *time.Time      `json:"regionStatusSince"`
+	RegionStatusTimes    []byte          `json:"regionStatusTimes"`
 	Replicas             []byte          `json:"replicas"`
 	LastHeartbeat        *time.Time      `json:"lastHeartbeat"`
 	HealthStatus         *string         `json:"healthStatus"`
@@ -584,8 +583,7 @@ func (q *Queries) ListRegionStatusesForResources(ctx context.Context, arg ListRe
 			&i.PlacedDeploymentID,
 			&i.ReadyReplicas,
 			&i.StatusUpdatedAt,
-			&i.StoredStatus,
-			&i.RegionStatusSince,
+			&i.RegionStatusTimes,
 			&i.Replicas,
 			&i.LastHeartbeat,
 			&i.HealthStatus,
@@ -740,25 +738,22 @@ func (q *Queries) LockResources(ctx context.Context, ids []uuid.UUID) ([]uuid.UU
 	return items, nil
 }
 
-const setPlacementRegionStatus = `-- name: SetPlacementRegionStatus :exec
+const setRegionStatusTime = `-- name: SetRegionStatusTime :exec
 UPDATE placements
-SET region_status = $1, region_status_since = NOW()
-WHERE resource_id = $2
-  AND environment_id = $3
-  AND cluster_id = $4
-  AND NOT desired_deleted
-  AND region_status <> $1
+SET region_status_times = jsonb_set(region_status_times, ARRAY[$1::text], to_jsonb(clock_timestamp()))
+WHERE resource_id = $2 AND environment_id = $3
+  AND cluster_id = $4 AND NOT desired_deleted
 `
 
-type SetPlacementRegionStatusParams struct {
+type SetRegionStatusTimeParams struct {
 	RegionStatus  string    `json:"regionStatus"`
 	ResourceID    uuid.UUID `json:"resourceId"`
 	EnvironmentID uuid.UUID `json:"environmentId"`
 	ClusterID     uuid.UUID `json:"clusterId"`
 }
 
-func (q *Queries) SetPlacementRegionStatus(ctx context.Context, arg SetPlacementRegionStatusParams) error {
-	_, err := q.db.Exec(ctx, setPlacementRegionStatus,
+func (q *Queries) SetRegionStatusTime(ctx context.Context, arg SetRegionStatusTimeParams) error {
+	_, err := q.db.Exec(ctx, setRegionStatusTime,
 		arg.RegionStatus,
 		arg.ResourceID,
 		arg.EnvironmentID,

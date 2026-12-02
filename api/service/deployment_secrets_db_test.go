@@ -87,8 +87,8 @@ func TestScaleKeepsTheResolvedVariablesOfTheDeployment(t *testing.T) {
 	}
 	plain := map[string]string{apiURLName: "http://api:8080"}
 	secretEnv := secretEnvOf([]string{databaseURLName})
-	setEnv := `UPDATE deployments SET plain_env = $2, secret_env = $3
-WHERE id IN (SELECT deployment_id FROM live_deployment_placements WHERE resource_id = $1)`
+	setEnv := `UPDATE deployment_requests SET plain_env = $2, secret_env = $3
+WHERE id IN (SELECT deployment_id FROM live_regions WHERE resource_id = $1)`
 	if _, err := f.pool.Exec(ctx, setEnv, f.resourceID, plain, secretEnv); err != nil {
 		t.Fatalf("set resolved variables: %v", err)
 	}
@@ -121,7 +121,7 @@ func TestFirstDeploymentDoesNotInheritAnotherEnvironmentsValues(t *testing.T) {
 	}
 	if _, err := f.pool.Exec(
 		t.Context(),
-		`UPDATE deployments SET secret_env = $2 WHERE resource_id = $1`,
+		`UPDATE deployment_requests SET secret_env = $2 WHERE resource_id = $1`,
 		f.resourceID,
 		secretEnvOf([]string{databaseURLName}),
 	); err != nil {

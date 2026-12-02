@@ -163,7 +163,7 @@ WHERE id = sqlc.arg(id);
 SELECT p.id, 'placement'::text AS kind FROM placements p
 WHERE p.cluster_id = $1
 UNION ALL
-SELECT l.deployment_id, 'deployment'::text AS kind FROM live_deployment_placements l
+SELECT l.deployment_id, 'deployment'::text AS kind FROM live_regions l
 WHERE l.cluster_id = $1
 UNION ALL
 SELECT b.id, 'build'::text AS kind FROM builds b
@@ -197,7 +197,7 @@ SELECT l.deployment_id AS id, 'deployment'::text AS kind, l.resource_id, r.name 
        COALESCE(NULLIF(rr.problem->>'detail', ''), p.applied_error, '')::text AS message,
        COALESCE(rr.problem->>'reason', p.problem_reason, '')::text AS problem_reason,
        COALESCE(rr.unserved_domains, ARRAY[]::text[]) AS unserved_domains, COALESCE(p.status_updated_at, d.created_at)::timestamptz AS updated_at
-FROM live_deployment_placements l
+FROM live_regions l
 JOIN deployments d ON d.id = l.deployment_id
 JOIN resources r ON r.id = l.resource_id
 JOIN workspaces w ON w.id = r.workspace_id
@@ -227,7 +227,7 @@ WITH related AS (
      WHERE es.subject_type = 'cluster' AND es.subject_id = sqlc.arg(cluster_id)
      ORDER BY es.seq DESC LIMIT 20)
     UNION
-    SELECT recent.seq FROM deployment_placements dp
+    SELECT recent.seq FROM deployment_regions dp
     CROSS JOIN LATERAL (
         SELECT ed.seq FROM events ed WHERE ed.deployment_id = dp.deployment_id ORDER BY ed.seq DESC LIMIT 20
     ) recent
@@ -256,15 +256,18 @@ SELECT capacity_reported_at, capacity_nodes FROM cluster_heartbeats WHERE cluste
 -- The room admitted to the cluster that a capacity report taken at reported_at cannot show: live placements
 -- handed to the cluster after it, or still waiting for their build. canceled_by names the resource and
 -- environment whose next deploy cancels a placement that never started.
-SELECT dp.admitted_replicas, dp.admitted_cpu_millicores, dp.admitted_memory_bytes,
-       COALESCE(d.spec->>'platform', '')::text AS platform,
-       (CASE WHEN dp.started_at IS NULL THEN d.resource_id::text || '/' || d.environment_id::text ELSE '' END)::text
-           AS canceled_by
-FROM deployment_placements dp
-JOIN deployments d ON d.id = dp.deployment_id
-WHERE dp.cluster_id = sqlc.arg(cluster_id) AND dp.admitted_replicas > 0
-  AND dp.status NOT IN ('canceled', 'superseded', 'failed')
-  AND (dp.placed_at IS NULL OR dp.placed_at > sqlc.arg(reported_at)::timestamptz);
+WITH holds AS (
+    SELECT p.cluster_id, p.region, h.value AS hold
+    FROM placements p CROSS JOIN LATERAL jsonb_array_elements(p.capacity_holds) AS h(value)
+    WHERE p.cluster_id = sqlc.arg(cluster_id)
+)
+SELECT (h.hold->>'replicas')::int AS admitted_replicas, (h.hold->>'cpu')::bigint AS admitted_cpu_millicores,
+       (h.hold->>'memory')::bigint AS admitted_memory_bytes, COALESCE(d.spec->>'platform','')::text AS platform,
+       (CASE WHEN r.started_at IS NULL THEN d.resource_id::text || '/' || d.environment_id::text ELSE '' END)::text AS canceled_by
+FROM holds h JOIN deployment_requests d ON d.id = (h.hold->>'deploymentId')::uuid
+JOIN deployment_regions r ON r.deployment_id = d.id AND r.region = h.region
+WHERE (h.hold->>'replicas')::int > 0 AND r.status NOT IN ('canceled','superseded','failed')
+  AND ((h.hold->>'placedAt')::timestamptz IS NULL OR (h.hold->>'placedAt')::timestamptz > sqlc.arg(reported_at)::timestamptz);
 
 -- name: ListReportedNodes :many
 -- The nodes the clusters' agents listed in their latest capacity reports, and when each last became Ready.

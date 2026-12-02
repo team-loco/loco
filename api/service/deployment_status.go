@@ -53,26 +53,60 @@ func placementStatusNames(statuses ...genDb.PlacementStatus) []string {
 	return names
 }
 
-// recomputeDeploymentStatus locks a deployment, then stores the aggregate of its placements as
-// committed when the lock is granted, and records deployment.ready when the deployment turns ready.
-func recomputeDeploymentStatus(
+// A transition compares two read projections under the resource lock. Only timestamps and
+// events are written; neither the aggregate status nor readiness is cached.
+type deploymentStatusChange struct {
+	PreviousStatus  genDb.DeploymentStatus
+	Status          genDb.DeploymentStatus
+	PreviouslyReady bool
+	Ready           bool
+}
+
+func terminalDeployment(status genDb.DeploymentStatus) bool {
+	switch status {
+	case genDb.DeploymentStatusFailed, genDb.DeploymentStatusCanceled, genDb.DeploymentStatusSuperseded:
+		return true
+	default:
+		return false
+	}
+}
+
+func finishDeploymentTransition(
 	ctx context.Context,
 	qtx *genDb.Queries,
-	id uuid.UUID,
-) (genDb.RecomputeDeploymentStatusRow, error) {
-	if err := qtx.LockDeployment(ctx, id); err != nil {
-		return genDb.RecomputeDeploymentStatusRow{}, fmt.Errorf("lock deployment %s: %w", id, err)
-	}
-	status, err := qtx.RecomputeDeploymentStatus(ctx, id)
+	before genDb.Deployment,
+) (deploymentStatusChange, error) {
+	after, err := qtx.GetDeploymentByID(ctx, before.ID)
 	if err != nil {
-		return genDb.RecomputeDeploymentStatusRow{}, fmt.Errorf("recompute deployment %s: %w", id, err)
+		return deploymentStatusChange{}, fmt.Errorf("read deployment transition: %w", err)
 	}
-	if status.Ready && !status.PreviouslyReady {
-		if err := recordDeploymentEvent(ctx, qtx, id, events.DeploymentReady, status, transitionCause{}); err != nil {
-			return genDb.RecomputeDeploymentStatusRow{}, err
+	change := deploymentStatusChange{
+		PreviousStatus:  before.Status,
+		Status:          after.Status,
+		PreviouslyReady: before.Ready,
+		Ready:           after.Ready,
+	}
+	if err := qtx.RecordDeploymentTimes(ctx, genDb.RecordDeploymentTimesParams{
+		ID:       before.ID,
+		Ready:    after.Ready,
+		Terminal: terminalDeployment(after.Status),
+		Changed:  after.Status != before.Status,
+	}); err != nil {
+		return change, fmt.Errorf("record deployment times: %w", err)
+	}
+	if change.Ready && !change.PreviouslyReady {
+		if err := recordDeploymentEvent(
+			ctx,
+			qtx,
+			before.ID,
+			events.DeploymentReady,
+			change,
+			transitionCause{},
+		); err != nil {
+			return change, err
 		}
 	}
-	return status, nil
+	return change, nil
 }
 
 // liveDeployment is the deployment one region of a resource's environment runs or is about to

@@ -59,13 +59,14 @@ func TestDeploymentTimestampsFollowClusterReports(t *testing.T) {
 	if got := read(); got.CompletedAt != nil || !got.StartedAt.Equal(*running.StartedAt) {
 		t.Fatalf("recovered timestamps=%+v", got)
 	}
+	beforeRestart := read()
 	if _, err := f.queries.RestartResourcePlacements(
 		ctx,
 		genDb.RestartResourcePlacementsParams{ResourceID: f.resourceID, EnvironmentID: f.envID},
 	); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := recomputeDeploymentStatus(ctx, f.queries, id); err != nil {
+	if _, err := finishDeploymentTransition(ctx, f.queries, beforeRestart); err != nil {
 		t.Fatal(err)
 	}
 	if got := read(); got.Status != genDb.DeploymentStatusDeploying {
@@ -120,14 +121,14 @@ func TestReplacingDeploymentsFinalizesTimestamps(t *testing.T) {
 			}[status]
 			if _, err = f.pool.Exec(
 				ctx,
-				"UPDATE deployments SET status=$2, started_at=$3, completed_at=$4 WHERE id=$1",
-				previous, status, started, completed,
+				"UPDATE deployment_requests SET started_at=$2, completed_at=$3 WHERE id=$1",
+				previous, started, completed,
 			); err != nil {
 				t.Fatal(err)
 			}
 			if _, err = f.pool.Exec(
 				ctx,
-				"UPDATE deployment_placements SET status=$2, started_at=$3, completed_at=$4 WHERE deployment_id=$1",
+				"UPDATE placements SET status=$2, started_at=$3, completed_at=$4 WHERE deployment_id=$1",
 				previous, placementStatus, started, completed,
 			); err != nil {
 				t.Fatal(err)

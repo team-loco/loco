@@ -176,17 +176,16 @@ func (f *sweepFixture) canceledWithFailingDeletes(t *testing.T, failures int) uu
 // buildingDeployment inserts a deployment waiting for build, with one pending placement.
 func (f *sweepFixture) buildingDeployment(t *testing.T, build uuid.UUID) uuid.UUID {
 	t.Helper()
-	spec := fmt.Sprintf(`{"build":{"type":"dockerfile","buildId":%q}}`, build)
+	spec := fmt.Sprintf(`{"build":{"type":"dockerfile","buildId":%q},"regions":{"us-ca-1":{"minReplicas":1}}}`, build)
 	var id uuid.UUID
 	err := f.pool.QueryRow(f.ctx, `
 WITH d AS (
-    INSERT INTO deployments (requested_by_audit_id, resource_id, status, trigger, spec, spec_version,
-                             environment_id, build_id)
-    VALUES ($5, $1, 'building', 'deploy', $3, 1, $4, $6)
+    INSERT INTO deployment_requests (requested_by_audit_id, resource_id, trigger, spec, spec_version,
+    environment_id, build_id) VALUES ($5, $1, 'deploy', $3, 1, $4, $6)
     RETURNING id
 ), dp AS (
-    INSERT INTO deployment_placements (deployment_id, cluster_id, region, desired_replicas, status, image)
-    SELECT id, $2, 'us-ca-1', 1, 'pending', '' FROM d
+    INSERT INTO placements(resource_id,environment_id,cluster_id,region,pending_deployment_id,
+    desired_revision) SELECT $1,$4,$2,'us-ca-1',id,0 FROM d
 )
 SELECT id FROM d`, f.resourceID, f.clusterID, []byte(spec), f.envID, f.requestedBy, build).Scan(&id)
 	if err != nil {

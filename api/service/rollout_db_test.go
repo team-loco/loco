@@ -127,17 +127,11 @@ func TestRolloutActivityReports(t *testing.T) {
 		t.Fatal(err)
 	}
 	rows.Close()
-	if _, err := f.pool.Exec(ctx, `DELETE FROM deployments WHERE id=$1`, id); err != nil {
+	if _, err := f.pool.Exec(ctx, `DELETE FROM deployment_requests WHERE id=$1`, id); err != nil {
 		t.Fatal(err)
 	}
 	if activityRows(t, f, id) != 0 {
 		t.Fatal("activity did not cascade")
-	}
-	var count int
-	if err := f.pool.QueryRow(ctx, `SELECT count(*) FROM deployment_rollouts WHERE deployment_id=$1`, id).
-		Scan(&count); err != nil ||
-		count != 0 {
-		t.Fatalf("rollout cascade %d %v", count, err)
 	}
 }
 
@@ -158,15 +152,16 @@ func TestRolloutConcurrentSequences(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	placement := f.placement(t, f.clusterID)
 	var wg sync.WaitGroup
 	errs := make(chan error, 2)
 	for _, revision := range []int64{2, 3} {
 		wg.Go(func() {
 			errs <- withTx(t.Context(), f.pool, func(qtx *genDb.Queries) error {
 				report := &agentv1.PlacementStatus{
-					ObservedRevision: revision,
-					DesiredReplicas:  1,
-					Replicas:         []*deploymentv1.Replica{{Uid: uuid.NewString(), State: "Serving", PlacementRevision: revision}},
+					PlacementId: placement.ID.String(), ObservedRevision: revision,
+					DesiredReplicas: 1,
+					Replicas:        []*deploymentv1.Replica{{Uid: uuid.NewString(), State: "Serving", PlacementRevision: revision}},
 				}
 				scope := activityScope{clusterID: &f.clusterID, region: testRegion, revision: revision}
 				return ingestRollout(t.Context(), qtx, id, scope, report)
@@ -208,12 +203,12 @@ func TestRolloutActivityLimit(t *testing.T) {
 	); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.pool.Exec(ctx, `UPDATE deployments SET activity_seq=499 WHERE id=$1`, id); err != nil {
+	if _, err := f.pool.Exec(ctx, `UPDATE deployment_requests SET activity_seq=499 WHERE id=$1`, id); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := f.pool.Exec(
 		ctx,
-		`INSERT INTO deployment_rollouts(deployment_id,cluster_id,revision,snapshot) VALUES ($1,$2,$3,'{"count":499}')`,
+		`UPDATE placements SET rollout='{"count":499}',observed_revision=$3 WHERE deployment_id=$1 AND cluster_id=$2`,
 		id,
 		f.clusterID,
 		p.DesiredRevision,
@@ -286,17 +281,9 @@ func TestRolloutSnapshotNotifications(t *testing.T) {
 	if got := activityRows(t, f, id); got != 1 {
 		t.Fatalf("detail change wrote %d activity rows", got)
 	}
-	var before, after string
-	query := `SELECT xmin::text FROM deployment_rollouts WHERE deployment_id=$1`
-	if err := f.pool.QueryRow(ctx, query, id).Scan(&before); err != nil {
-		t.Fatal(err)
-	}
 	f.agentServer().recordStatus(ctx, f.clusterID, 0, report)
-	if err := f.pool.QueryRow(ctx, query, id).Scan(&after); err != nil {
-		t.Fatal(err)
-	}
-	if before != after {
-		t.Fatalf("equal replay rewrote snapshot: %s -> %s", before, after)
+	if got := activityRows(t, f, id); got != 1 {
+		t.Fatalf("equal report duplicated activity: %d", got)
 	}
 }
 

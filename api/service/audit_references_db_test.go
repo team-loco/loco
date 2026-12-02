@@ -34,7 +34,7 @@ WHERE id = $1 RETURNING requested_by_audit_id`, build).Scan(&buildRequest); err 
 	}
 	deployment := f.seedDeployment(t, f.clusterID, testRegion, "superseded", "5 days")
 	deploymentRequest := dbtest.AuditRecord(t, f.pool, audit.DeploymentRequested)
-	if _, err := f.pool.Exec(t.Context(), `UPDATE deployments SET requested_by_audit_id = $2 WHERE id = $1`,
+	if _, err := f.pool.Exec(t.Context(), `UPDATE deployment_requests SET requested_by_audit_id = $2 WHERE id = $1`,
 		deployment, deploymentRequest); err != nil {
 		t.Fatal(err)
 	}

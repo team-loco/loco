@@ -92,8 +92,8 @@ func TestADeployThatFitsIsAdmitted(t *testing.T) {
 	var replicas int32
 	var cpu, memory int64
 	if err := f.pool.QueryRow(t.Context(), `
-SELECT admitted_replicas, admitted_cpu_millicores, admitted_memory_bytes FROM deployment_placements dp
-JOIN deployments d ON d.id = dp.deployment_id WHERE d.resource_id = $1`, f.resourceID).
+SELECT (h->>'replicas')::int, (h->>'cpu')::bigint, (h->>'memory')::bigint
+FROM placements p CROSS JOIN LATERAL jsonb_array_elements(p.capacity_holds) h WHERE p.resource_id=$1`, f.resourceID).
 		Scan(&replicas, &cpu, &memory); err != nil {
 		t.Fatal(err)
 	}

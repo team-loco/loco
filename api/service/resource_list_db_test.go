@@ -76,28 +76,28 @@ func newResourceListFixture(t *testing.T) *resourceListFixture {
 
 	svc := f.deployResource(t, listSvc, f.clusterID, f.envID, testRegion, 1)
 	f.reportReplicas(t, f.ids[listSvc], f.envID, f.clusterID, servingReplica("svc-a", "node-1", start))
-	f.exec(t, `UPDATE deployments SET started_at = $2, spec = jsonb_set(spec, ARRAY['regions', $3],
+	f.exec(t, `UPDATE deployment_requests SET started_at = $2, spec = jsonb_set(spec, ARRAY['regions', $3],
 		  spec->'regions'->$3 || '{"cpu":"4","memory":"256Mi"}') WHERE id = $1`, svc, start.Add(time.Hour), testRegion)
 
 	alphaProd := f.deployResource(t, listAlpha, f.regionCluster, f.envID, statusSecondRegion, statusTwoReplicas)
 	f.reportReplicas(t, f.ids[listAlpha], f.envID, f.regionCluster, servingReplica("alpha-a", "node-1", start))
 	alphaStaging := f.deployResource(t, listAlpha, f.stagingCluster, f.stagingID, testRegion, 1)
 	f.reportReplicas(t, f.ids[listAlpha], f.stagingID, f.stagingCluster, servingReplica("alpha-s", "node-2", start))
-	f.exec(t, "UPDATE deployments SET started_at = $2 WHERE id = $1", alphaProd, start.Add(2*time.Hour))
-	f.exec(t, `UPDATE deployments SET started_at = $2, image_repository = split_part('`+listImage+`', '@', 1),
+	f.exec(t, "UPDATE deployment_requests SET started_at = $2 WHERE id = $1", alphaProd, start.Add(2*time.Hour))
+	f.exec(t, `UPDATE deployment_requests SET started_at = $2, image_repository = split_part('`+listImage+`', '@', 1),
  image_digest = split_part('`+listImage+`', '@', 2)
 		WHERE id = $1`, alphaStaging, start.Add(3*time.Hour))
 
 	beta := f.deployResource(t, listBeta, f.stagingCluster, f.stagingID, testRegion, 3)
-	f.exec(t, "UPDATE deployments SET started_at = $2 WHERE id = $1", beta, start.Add(4*time.Hour))
+	f.exec(t, "UPDATE deployment_requests SET started_at = $2 WHERE id = $1", beta, start.Add(4*time.Hour))
 	f.exec(t, `
 INSERT INTO resource_domains (resource_id, environment_id, domain, domain_source, subdomain_label, app_domain)
 		VALUES ($1, $2, 'beta.example.test', 'app', 'beta', 'example.test')`, f.ids[listBeta], f.stagingID)
 
 	epsilon := f.deployResource(t, listEpsilon, f.clusterID, f.envID, testRegion, 1)
-	f.exec(t, "UPDATE deployment_placements SET status = 'canceled' WHERE deployment_id = $1", epsilon)
+	f.exec(t, "UPDATE placements SET status = 'canceled' WHERE deployment_id = $1", epsilon)
 	f.exec(t, "UPDATE placements SET desired_deleted = true WHERE deployment_id = $1", epsilon)
-	f.exec(t, "UPDATE deployments SET started_at = $2 WHERE id = $1", epsilon, start.Add(5*time.Hour))
+	f.exec(t, "UPDATE deployment_requests SET started_at = $2 WHERE id = $1", epsilon, start.Add(5*time.Hour))
 	return f
 }
 
@@ -676,7 +676,7 @@ func TestWorkspaceAttentionCountDoesNotLoadEveryResource(t *testing.T) {
 	req.IncludeAttentionCount = true
 	f.exec(
 		t,
-		"UPDATE deployment_placements p SET status='failed' FROM deployments d WHERE p.deployment_id=d.id "+
+		"UPDATE placements p SET status='failed' FROM deployments d WHERE p.deployment_id=d.id "+
 			"AND d.resource_id=$1 AND d.environment_id=$2",
 		f.ids[listSvc],
 		f.envID,

@@ -361,7 +361,8 @@ func TestApplyDeploysUnfinishedBuildAndReplacesBuildingDeployment(t *testing.T) 
 		t.Fatalf("building=%d canceled=%d", building, canceled)
 	}
 	var placements int
-	if err := f.pool.QueryRow(t.Context(), `SELECT count(*) FROM placements`).Scan(&placements); err != nil {
+	if err := f.pool.QueryRow(t.Context(), `SELECT count(*) FROM placements WHERE desired_spec IS NOT NULL`).
+		Scan(&placements); err != nil {
 		t.Fatal(err)
 	}
 	if placements != 0 {

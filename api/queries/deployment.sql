@@ -1,16 +1,74 @@
 -- Deployment queries
 
 -- name: CreateDeployment :one
-INSERT INTO deployments (resource_id, status, spec, spec_version, environment_id, plain_env, secret_env, requested_by_audit_id, commit_sha, commit_dirty, trigger, source_deployment_id, traceparent, build_id, image_repository, image_digest, image_tag)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, sqlc.narg(traceparent), sqlc.narg(build_id), sqlc.arg(image_repository), sqlc.arg(image_digest), sqlc.arg(image_tag))
-RETURNING id;
+INSERT INTO deployment_requests (resource_id, spec, spec_version, environment_id, plain_env, secret_env, requested_by_audit_id, commit_sha, commit_dirty, trigger, source_deployment_id, traceparent, build_id, image_repository, image_digest, image_tag)
+VALUES (sqlc.arg(resource_id), sqlc.arg(spec), sqlc.arg(spec_version), sqlc.arg(environment_id), sqlc.arg(plain_env), sqlc.arg(secret_env), sqlc.arg(requested_by_audit_id), sqlc.narg(commit_sha), sqlc.arg(commit_dirty), sqlc.arg(trigger), sqlc.narg(source_deployment_id), sqlc.narg(traceparent), sqlc.narg(build_id), sqlc.arg(image_repository), sqlc.arg(image_digest), sqlc.arg(image_tag)) RETURNING id;
 
--- name: CreateDeploymentPlacement :exec
-INSERT INTO deployment_placements (
-    deployment_id, cluster_id, region, desired_replicas, status, image,
-    admitted_replicas, admitted_cpu_millicores, admitted_memory_bytes, placed_at
+-- name: ReserveBuildPlacement :exec
+INSERT INTO placements (resource_id, environment_id, cluster_id, region, pending_deployment_id, desired_revision)
+SELECT d.resource_id, d.environment_id, sqlc.arg(cluster_id), sqlc.arg(region), d.id, 0
+FROM deployment_requests d WHERE d.id = sqlc.arg(deployment_id)
+ON CONFLICT (resource_id, environment_id, cluster_id) DO UPDATE
+SET pending_deployment_id = EXCLUDED.pending_deployment_id, updated_at = NOW();
+
+-- name: AdmitPlacement :exec
+UPDATE placements p
+SET capacity_holds = COALESCE((
+        SELECT jsonb_agg(h.value) FROM jsonb_array_elements(p.capacity_holds) AS h(value)
+        JOIN deployment_regions r ON r.deployment_id = (h.value->>'deploymentId')::uuid AND r.region = p.region
+        WHERE r.status NOT IN ('canceled','superseded','failed')
+          AND ((h.value->>'placedAt')::timestamptz IS NULL OR (h.value->>'placedAt')::timestamptz > (
+              SELECT capacity_reported_at FROM cluster_heartbeats WHERE cluster_id = p.cluster_id))
+    ), '[]'::jsonb) || jsonb_build_array(jsonb_build_object(
+        'deploymentId', sqlc.arg(deployment_id)::uuid,
+        'replicas', sqlc.arg(admitted_replicas)::int,
+        'cpu', sqlc.arg(admitted_cpu_millicores)::bigint,
+        'memory', sqlc.arg(admitted_memory_bytes)::bigint,
+        'placedAt', CASE WHEN p.pending_deployment_id = sqlc.arg(deployment_id) THEN NULL ELSE p.placed_at END))
+WHERE p.cluster_id = sqlc.arg(cluster_id) AND (p.deployment_id = sqlc.arg(deployment_id) OR p.pending_deployment_id = sqlc.arg(deployment_id));
+
+-- name: FinishPlacementRegions :many
+WITH current AS (
+    INSERT INTO deployment_region_results (deployment_id, cluster_id, region, outcome, deployed, placed_at, started_at, completed_at, revision, snapshot, superseded_by)
+    SELECT p.deployment_id, p.cluster_id, p.region,
+           CASE WHEN p.started_at IS NULL AND p.status IN ('pending','deploying','running','degraded','crashed') THEN 'canceled'::placement_status ELSE p.status END,
+           p.deployed, p.placed_at, p.started_at,
+           CASE WHEN p.started_at IS NULL THEN COALESCE(p.completed_at,NOW()) ELSE p.completed_at END,
+           p.desired_revision,
+           CASE WHEN p.reported_deployment_id = p.deployment_id THEN p.rollout ELSE '{}'::jsonb END,
+           CASE WHEN p.started_at IS NULL AND p.status IN ('pending','deploying','running','degraded','crashed') THEN sqlc.narg(next_deployment_id)::uuid ELSE NULL END
+    FROM placements p WHERE p.resource_id = sqlc.arg(resource_id) AND p.environment_id = sqlc.arg(environment_id)
+      AND p.cluster_id = sqlc.arg(cluster_id) AND p.deployment_id IS NOT NULL
+      AND p.deployment_id IS DISTINCT FROM sqlc.narg(next_deployment_id)::uuid AND sqlc.arg(finish_current)::boolean
+    ON CONFLICT (deployment_id,region) DO UPDATE SET outcome = EXCLUDED.outcome, deployed = EXCLUDED.deployed,
+       placed_at = EXCLUDED.placed_at, started_at = EXCLUDED.started_at, completed_at = EXCLUDED.completed_at,
+       revision = EXCLUDED.revision, snapshot = EXCLUDED.snapshot, cluster_id = EXCLUDED.cluster_id, superseded_by = EXCLUDED.superseded_by
+    RETURNING deployment_id
+), pending AS (
+    INSERT INTO deployment_region_results (deployment_id, cluster_id, region, outcome, deployed, completed_at, revision, snapshot, superseded_by)
+    SELECT p.pending_deployment_id, p.cluster_id, p.region, 'canceled', false, NOW(), 0, '{}', sqlc.narg(next_deployment_id)::uuid
+    FROM placements p WHERE p.resource_id = sqlc.arg(resource_id) AND p.environment_id = sqlc.arg(environment_id)
+      AND p.cluster_id = sqlc.arg(cluster_id) AND p.pending_deployment_id IS NOT NULL
+      AND p.pending_deployment_id IS DISTINCT FROM sqlc.narg(next_deployment_id)::uuid
+    ON CONFLICT (deployment_id,region) DO UPDATE SET outcome = EXCLUDED.outcome, completed_at = EXCLUDED.completed_at,
+       snapshot = EXCLUDED.snapshot, cluster_id = EXCLUDED.cluster_id, superseded_by = EXCLUDED.superseded_by
+    RETURNING deployment_id
 )
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, CASE WHEN $5::placement_status = 'pending' THEN NULL ELSE clock_timestamp() END);
+SELECT deployment_id FROM current UNION SELECT deployment_id FROM pending;
+
+-- name: FinishPendingRegion :exec
+WITH finished AS (
+    INSERT INTO deployment_region_results (deployment_id, cluster_id, region, outcome, deployed, completed_at, revision, snapshot)
+    SELECT p.pending_deployment_id, p.cluster_id, p.region, sqlc.arg(outcome)::placement_status, false, NOW(), 0, sqlc.arg(snapshot)::jsonb
+    FROM placements p WHERE p.pending_deployment_id = sqlc.arg(deployment_id) AND p.cluster_id = sqlc.arg(cluster_id)
+    ON CONFLICT (deployment_id,region) DO UPDATE SET outcome = EXCLUDED.outcome, completed_at = EXCLUDED.completed_at, snapshot = EXCLUDED.snapshot
+)
+, unused AS (
+    DELETE FROM placements p WHERE p.pending_deployment_id = sqlc.arg(deployment_id)
+      AND p.cluster_id = sqlc.arg(cluster_id) AND p.desired_spec IS NULL
+)
+UPDATE placements p SET pending_deployment_id = NULL WHERE p.pending_deployment_id = sqlc.arg(deployment_id)
+  AND p.cluster_id = sqlc.arg(cluster_id) AND p.desired_spec IS NOT NULL;
 
 -- name: ListRunningPlacements :many
 -- The placement each resource of the environment runs on each cluster: the newest one handed to the cluster
@@ -19,11 +77,11 @@ VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, CASE WHEN $5::placement_status = 'pe
 SELECT DISTINCT ON (d.resource_id, dp.cluster_id) d.resource_id, dp.cluster_id, dp.desired_replicas,
        COALESCE(p.ready_replicas, 0)::int AS ready_replicas,
        COALESCE((observed.snapshot->>'desiredReplicas')::int, 0)::int AS observed_desired_replicas
-FROM deployment_placements dp
+FROM deployment_regions dp
 JOIN deployments d ON d.id = dp.deployment_id
 LEFT JOIN placements p ON p.resource_id = d.resource_id AND p.environment_id = d.environment_id
     AND p.cluster_id = dp.cluster_id AND NOT p.desired_deleted
-LEFT JOIN observed_placement_rollouts observed ON observed.placement_id = p.id
+LEFT JOIN placement_observations observed ON observed.placement_id = p.id
 WHERE d.environment_id = $1 AND dp.placed_at IS NOT NULL AND dp.started_at IS NOT NULL
   AND dp.status NOT IN ('canceled', 'superseded', 'failed')
 ORDER BY d.resource_id, dp.cluster_id, dp.placed_at DESC;
@@ -33,11 +91,11 @@ ORDER BY d.resource_id, dp.cluster_id, dp.placed_at DESC;
 SELECT * FROM deployments WHERE id = $1;
 
 -- name: ListDeploymentPlacements :many
-SELECT * FROM deployment_placements WHERE deployment_id = $1 ORDER BY region, cluster_id;
+SELECT * FROM deployment_regions WHERE deployment_id = $1 ORDER BY region, cluster_id;
 
 -- name: ListResourceDeployments :many
 SELECT sqlc.embed(d), r.type AS resource_type, r.name AS resource_name,
-       deployment_placements_json(d.id)::jsonb AS placements,
+       deployment_regions_json(d.id)::jsonb AS placements,
        rb.principal AS requested_by,
        cb.principal AS canceled_by,
        COALESCE(b.git_commit_message, '')::text AS commit_message
@@ -67,7 +125,7 @@ LIMIT sqlc.arg('page_size');
 
 -- name: ListEnvironmentDeployments :many
 SELECT sqlc.embed(d), r.type AS resource_type, r.name AS resource_name,
-       deployment_placements_json(d.id)::jsonb AS placements,
+       deployment_regions_json(d.id)::jsonb AS placements,
        rb.principal AS requested_by,
        cb.principal AS canceled_by,
        COALESCE(b.git_commit_message, '')::text AS commit_message
@@ -169,7 +227,7 @@ ORDER BY t.group_id, t.bucket;
 
 -- name: GetDeploymentView :one
 SELECT sqlc.embed(d), r.type AS resource_type, r.name AS resource_name,
-       deployment_placements_json(d.id)::jsonb AS placements,
+       deployment_regions_json(d.id)::jsonb AS placements,
        rb.principal AS requested_by,
        cb.principal AS canceled_by,
        COALESCE(b.git_commit_message, '')::text AS commit_message
@@ -185,102 +243,53 @@ SELECT resource_id FROM deployments WHERE id = $1;
 
 -- name: ListLiveDeploymentsForResource :many
 SELECT sqlc.embed(d), l.cluster_id, l.region, l.desired_replicas, l.status AS placement_status
-FROM live_deployment_placements l
+FROM live_regions l
 JOIN deployments d ON d.id = l.deployment_id
 WHERE l.resource_id = $1
 ORDER BY l.environment_id, d.created_at DESC, d.id DESC, l.region, l.cluster_id;
 
 -- name: ListLiveDeploymentsForEnvironment :many
 SELECT sqlc.embed(d), l.cluster_id, l.region, l.desired_replicas, l.status AS placement_status
-FROM live_deployment_placements l
+FROM live_regions l
 JOIN deployments d ON d.id = l.deployment_id
 WHERE l.environment_id = $1
 ORDER BY l.resource_id, d.created_at DESC, d.id DESC, l.region, l.cluster_id;
 
 -- name: GetLiveDeploymentForRegion :one
 SELECT sqlc.embed(d), l.cluster_id, l.region, l.desired_replicas, l.status AS placement_status
-FROM live_deployment_placements l
+FROM live_regions l
 JOIN deployments d ON d.id = l.deployment_id
 WHERE l.resource_id = $1 AND l.environment_id = $2 AND l.region = $3
 ORDER BY d.created_at DESC, d.id DESC
 LIMIT 1;
 
 -- name: ListResourcesRunningOutsideEnvironment :many
-SELECT DISTINCT resource_id FROM live_deployment_placements
+SELECT DISTINCT resource_id FROM live_regions
 WHERE resource_id = ANY(sqlc.arg(resource_ids)::uuid[])
   AND environment_id <> sqlc.arg(environment_id);
 
--- name: SetDeploymentPlacementStatus :execrows
-UPDATE deployment_placements
-SET status = sqlc.arg(status),
-    completed_at = CASE
-        WHEN sqlc.arg(status)::placement_status IN ('failed', 'canceled', 'superseded') THEN COALESCE(completed_at, NOW())
-        ELSE NULL
-    END,
+-- name: SetPlacementPhase :execrows
+UPDATE placements SET status = sqlc.arg(status),
+    completed_at = CASE WHEN sqlc.arg(status)::placement_status IN ('failed','canceled','superseded') THEN COALESCE(completed_at,NOW()) ELSE NULL END,
     updated_at = NOW()
-WHERE deployment_id = sqlc.arg(deployment_id)
-  AND cluster_id = sqlc.arg(cluster_id)
+WHERE deployment_id = sqlc.arg(deployment_id)::uuid AND cluster_id = sqlc.arg(cluster_id)
   AND status::text = ANY(sqlc.arg(from_statuses)::text[]);
 
--- name: DeployDeploymentPlacement :execrows
--- Records that a running placement's current revision became healthy with every replica available.
-UPDATE deployment_placements
-SET deployed = true, started_at = COALESCE(started_at, NOW()), updated_at = NOW()
-WHERE deployment_id = sqlc.arg(deployment_id)
-  AND cluster_id = sqlc.arg(cluster_id)
-  AND status = 'running'
-  AND NOT deployed;
+-- name: MarkPlacementDeployed :execrows
+UPDATE placements SET deployed = true, started_at = COALESCE(started_at,NOW()), updated_at = NOW()
+WHERE deployment_id = sqlc.arg(deployment_id)::uuid AND cluster_id = sqlc.arg(cluster_id) AND status = 'running' AND NOT deployed;
 
--- name: SupersedePlacements :many
--- Retires the older deployments' placements in the cluster's region: one that never ran is canceled,
--- one that ran is superseded. Without include_started only the never-started ones change. The
--- placement the cluster still runs stays until the deployment is placed there.
-UPDATE deployment_placements old
-SET status = CASE WHEN old.started_at IS NULL THEN 'canceled' ELSE 'superseded' END::placement_status,
-    superseded_by = current.id,
-    completed_at = NOW(),
-    updated_at = NOW()
-FROM deployments current, deployments previous
-WHERE current.id = sqlc.arg(deployment_id)
-  AND previous.id = old.deployment_id
-  AND old.region = (
-      SELECT target.region FROM deployment_placements target
-      WHERE target.deployment_id = current.id AND target.cluster_id = sqlc.arg(cluster_id)
-  )
-  AND previous.resource_id = current.resource_id
-  AND previous.environment_id = current.environment_id
-  AND (previous.created_at, previous.id) < (current.created_at, current.id)
-  AND old.status IN ('pending', 'deploying', 'running', 'degraded', 'crashed')
-  AND (sqlc.arg(include_started)::bool OR old.started_at IS NULL)
-  AND NOT EXISTS (
-      SELECT 1 FROM placements p
-      WHERE p.resource_id = current.resource_id AND p.environment_id = current.environment_id
-        AND p.cluster_id = old.cluster_id AND p.deployment_id = old.deployment_id AND NOT p.desired_deleted
-  )
-RETURNING old.deployment_id;
+-- name: ListSupersededRegionDeployments :many
+SELECT DISTINCT r.deployment_id FROM deployment_regions r
+JOIN deployment_requests d ON d.id = r.deployment_id
+WHERE r.superseded_by = sqlc.arg(deployment_id)::uuid AND r.status IN ('canceled','superseded') AND d.canceled_by_audit_id IS NULL AND d.completed_at IS NULL;
 
--- name: RecomputeDeploymentStatus :one
-WITH previous AS (
-    SELECT locked.id, locked.status, locked.ready FROM deployments locked WHERE locked.id = $1 FOR UPDATE
-), next AS (
-    SELECT status, status IN ('running', 'degraded') AND NOT EXISTS (
-        SELECT 1 FROM deployment_placements dp
-        WHERE dp.deployment_id = $1 AND dp.status IN ('running', 'degraded') AND NOT dp.deployed
-    ) AS ready
-    FROM (SELECT deployment_status_from_placements($1) AS status) s
-)
-UPDATE deployments d
-SET status = next.status,
-    ready = next.ready,
-    started_at = CASE WHEN next.ready THEN COALESCE(d.started_at, NOW()) ELSE d.started_at END,
-    completed_at = CASE
-        WHEN next.status IN ('failed', 'canceled', 'superseded') THEN COALESCE(d.completed_at, NOW())
-        ELSE NULL
-    END,
-    updated_at = CASE WHEN next.status <> previous.status THEN NOW() ELSE d.updated_at END
-FROM previous, next
-WHERE d.id = previous.id
-RETURNING previous.status AS previous_status, d.status, previous.ready AS previously_ready, d.ready;
+-- name: RecordDeploymentTimes :exec
+UPDATE deployment_requests d
+SET started_at = CASE WHEN sqlc.arg(ready)::boolean THEN COALESCE(d.started_at,NOW()) ELSE d.started_at END,
+    completed_at = CASE WHEN sqlc.arg(terminal)::boolean THEN COALESCE(d.completed_at,NOW()) ELSE NULL END,
+    updated_at = CASE WHEN sqlc.arg(changed)::boolean THEN NOW() ELSE d.updated_at END
+WHERE d.id = sqlc.arg(id);
 
 -- name: GetDeploymentEvent :one
 SELECT d.resource_id, d.environment_id, d.build_id, r.name AS resource_name, r.type AS resource_type
@@ -291,14 +300,14 @@ WHERE d.id = $1;
 -- name: PruneDeploymentHistory :execrows
 -- Deletes the resource's deployments in the environment past the newest keep, except unfinished
 -- ones, those a region still runs or reports, and those an unfinished or held cron Job runs.
-DELETE FROM deployments d
+DELETE FROM deployment_requests d
 WHERE d.id IN (
     SELECT old.id FROM deployments old
     WHERE old.resource_id = sqlc.arg(resource_id) AND old.environment_id = sqlc.arg(environment_id)
     ORDER BY old.created_at DESC, old.id DESC
     OFFSET sqlc.arg(keep)::int
 )
-  AND d.status IN ('superseded', 'failed', 'canceled')
+  AND (SELECT status FROM deployments WHERE id = d.id) IN ('superseded', 'failed', 'canceled')
   AND NOT EXISTS (SELECT 1 FROM referenced_deployments used WHERE used.id = d.id);
 
 -- name: LockPlacementResource :one
@@ -309,26 +318,29 @@ WHERE p.id = $1 AND p.cluster_id = $2 FOR UPDATE OF r;
 SELECT * FROM deployments
 WHERE build_id = sqlc.arg(build_id)::uuid
  AND status = 'building'
-ORDER BY id FOR UPDATE;
+ORDER BY id;
 
 -- name: SetDeploymentBuildImage :exec
-WITH placed AS (
-    UPDATE deployment_placements SET image = sqlc.arg(image)::text, placed_at = clock_timestamp(), updated_at = NOW()
-    WHERE deployment_id = sqlc.arg(id) AND status = 'pending'
+WITH holds AS (
+    UPDATE placements p SET capacity_holds = (
+        SELECT COALESCE(jsonb_agg(CASE WHEN (h.value->>'deploymentId')::uuid = sqlc.arg(id)
+            THEN jsonb_set(h.value,'{placedAt}',to_jsonb(p.placed_at)) ELSE h.value END),'[]')
+        FROM jsonb_array_elements(p.capacity_holds) AS h(value))
+    WHERE p.deployment_id = sqlc.arg(id)
 )
-UPDATE deployments SET image_digest = sqlc.arg(image_digest), image_tag = ''
-WHERE id = sqlc.arg(id) AND image_digest = '';
+UPDATE deployment_requests d SET image_digest = sqlc.arg(image_digest), image_tag = ''
+WHERE d.id = sqlc.arg(id) AND d.image_digest = '';
 
 -- name: GetDeploymentPlacement :one
-SELECT * FROM deployment_placements WHERE deployment_id = $1 AND cluster_id = $2;
+SELECT * FROM deployment_regions WHERE deployment_id = $1 AND cluster_id = $2;
 
 -- name: LockDeployment :exec
-SELECT id FROM deployments WHERE id = $1 FOR UPDATE;
+SELECT id FROM deployment_requests WHERE id = $1 FOR UPDATE;
 
 -- name: PreviousRunningDeploymentForCluster :one
 -- The newest deployment older than the given one whose placement on the cluster ran and still
 -- serves, including one a restart rolls again.
-SELECT previous.* FROM deployment_placements dp
+SELECT previous.* FROM deployment_regions dp
 JOIN deployments previous ON previous.id = dp.deployment_id
 JOIN deployments current ON current.id = sqlc.arg(deployment_id)
 WHERE dp.cluster_id = sqlc.arg(cluster_id)
@@ -343,7 +355,7 @@ LIMIT 1;
 -- name: PreviousLiveDeploymentForCluster :one
 -- The newest deployment older than the given one whose placement on the cluster served and did
 -- not fail.
-SELECT previous.* FROM deployment_placements dp
+SELECT previous.* FROM deployment_regions dp
 JOIN deployments previous ON previous.id = dp.deployment_id
 JOIN deployments current ON current.id = sqlc.arg(deployment_id)
 WHERE dp.cluster_id = sqlc.arg(cluster_id)
@@ -356,7 +368,7 @@ ORDER BY previous.created_at DESC, previous.id DESC
 LIMIT 1;
 
 -- name: SetDeploymentCanceledBy :exec
-UPDATE deployments SET canceled_by_audit_id = sqlc.arg(canceled_by_audit_id)::uuid
+UPDATE deployment_requests SET canceled_by_audit_id = sqlc.arg(canceled_by_audit_id)::uuid
 WHERE id = sqlc.arg(id);
 
 -- name: BuildUsedByOtherDeployments :one
@@ -366,3 +378,11 @@ SELECT EXISTS (
       AND status IN ('building', 'deploying')
       AND id <> sqlc.arg(deployment_id)
 );
+
+-- name: RecordRegionFinish :exec
+INSERT INTO deployment_region_results(deployment_id,cluster_id,region,outcome,deployed,placed_at,started_at,completed_at,revision,snapshot)
+SELECT r.deployment_id,r.cluster_id,r.region,r.status,r.deployed,r.placed_at,r.started_at,r.completed_at,r.revision,r.snapshot
+FROM deployment_regions r WHERE r.deployment_id=sqlc.arg(deployment_id)::uuid AND r.cluster_id=sqlc.arg(cluster_id)::uuid
+ON CONFLICT(deployment_id,region) DO UPDATE SET outcome=EXCLUDED.outcome,deployed=EXCLUDED.deployed,
+    placed_at=EXCLUDED.placed_at,started_at=EXCLUDED.started_at,completed_at=EXCLUDED.completed_at,
+    revision=EXCLUDED.revision,snapshot=EXCLUDED.snapshot,superseded_by=NULL;

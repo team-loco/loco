@@ -13,7 +13,7 @@ import (
 )
 
 const allocateActivitySeq = `-- name: AllocateActivitySeq :one
-UPDATE deployments SET activity_seq = activity_seq + $1::bigint
+UPDATE deployment_requests SET activity_seq = activity_seq + $1::bigint
 WHERE id = $2 RETURNING activity_seq
 `
 
@@ -29,22 +29,26 @@ func (q *Queries) AllocateActivitySeq(ctx context.Context, arg AllocateActivityS
 	return activity_seq, err
 }
 
-const getPreviousPlacementRollout = `-- name: GetPreviousPlacementRollout :one
-SELECT snapshot FROM deployment_rollouts
-WHERE snapshot->>'placementId' = $1::text AND revision < $2
-ORDER BY revision DESC LIMIT 1
+const getPlacementObservation = `-- name: GetPlacementObservation :one
+SELECT CASE WHEN reported_deployment_id IS NOT NULL THEN rollout ELSE '{}'::jsonb END AS rollout, observed_revision FROM placements
+WHERE id = $1 AND cluster_id = $2 FOR UPDATE
 `
 
-type GetPreviousPlacementRolloutParams struct {
-	PlacementID string `json:"placementId"`
-	Revision    int64  `json:"revision"`
+type GetPlacementObservationParams struct {
+	ID        uuid.UUID `json:"id"`
+	ClusterID uuid.UUID `json:"clusterId"`
 }
 
-func (q *Queries) GetPreviousPlacementRollout(ctx context.Context, arg GetPreviousPlacementRolloutParams) ([]byte, error) {
-	row := q.db.QueryRow(ctx, getPreviousPlacementRollout, arg.PlacementID, arg.Revision)
-	var snapshot []byte
-	err := row.Scan(&snapshot)
-	return snapshot, err
+type GetPlacementObservationRow struct {
+	Rollout          []byte `json:"rollout"`
+	ObservedRevision int64  `json:"observedRevision"`
+}
+
+func (q *Queries) GetPlacementObservation(ctx context.Context, arg GetPlacementObservationParams) (GetPlacementObservationRow, error) {
+	row := q.db.QueryRow(ctx, getPlacementObservation, arg.ID, arg.ClusterID)
+	var i GetPlacementObservationRow
+	err := row.Scan(&i.Rollout, &i.ObservedRevision)
+	return i, err
 }
 
 const insertDeploymentActivity = `-- name: InsertDeploymentActivity :exec
@@ -123,24 +127,6 @@ func (q *Queries) ListDeploymentActivity(ctx context.Context, arg ListDeployment
 	return items, nil
 }
 
-const lockRollout = `-- name: LockRollout :one
-SELECT snapshot FROM deployment_rollouts
-WHERE deployment_id = $1 AND cluster_id = $2 AND revision = $3 FOR UPDATE
-`
-
-type LockRolloutParams struct {
-	DeploymentID uuid.UUID `json:"deploymentId"`
-	ClusterID    uuid.UUID `json:"clusterId"`
-	Revision     int64     `json:"revision"`
-}
-
-func (q *Queries) LockRollout(ctx context.Context, arg LockRolloutParams) ([]byte, error) {
-	row := q.db.QueryRow(ctx, lockRollout, arg.DeploymentID, arg.ClusterID, arg.Revision)
-	var snapshot []byte
-	err := row.Scan(&snapshot)
-	return snapshot, err
-}
-
 const notifyDeploymentActivity = `-- name: NotifyDeploymentActivity :exec
 SELECT pg_notify('deployment_activity', $1::text)
 `
@@ -150,39 +136,24 @@ func (q *Queries) NotifyDeploymentActivity(ctx context.Context, deploymentID str
 	return err
 }
 
-const openRollout = `-- name: OpenRollout :exec
-INSERT INTO deployment_rollouts(deployment_id, cluster_id, revision)
-VALUES ($1, $2, $3) ON CONFLICT DO NOTHING
+const storePlacementObservation = `-- name: StorePlacementObservation :exec
+UPDATE placements SET rollout = $1, reported_deployment_id = $2
+WHERE id = $3 AND cluster_id = $4
 `
 
-type OpenRolloutParams struct {
-	DeploymentID uuid.UUID `json:"deploymentId"`
-	ClusterID    uuid.UUID `json:"clusterId"`
-	Revision     int64     `json:"revision"`
+type StorePlacementObservationParams struct {
+	Snapshot     []byte     `json:"snapshot"`
+	DeploymentID *uuid.UUID `json:"deploymentId"`
+	ID           uuid.UUID  `json:"id"`
+	ClusterID    uuid.UUID  `json:"clusterId"`
 }
 
-func (q *Queries) OpenRollout(ctx context.Context, arg OpenRolloutParams) error {
-	_, err := q.db.Exec(ctx, openRollout, arg.DeploymentID, arg.ClusterID, arg.Revision)
-	return err
-}
-
-const storeRollout = `-- name: StoreRollout :exec
-UPDATE deployment_rollouts SET snapshot = $4 WHERE deployment_id = $1 AND cluster_id = $2 AND revision = $3
-`
-
-type StoreRolloutParams struct {
-	DeploymentID uuid.UUID `json:"deploymentId"`
-	ClusterID    uuid.UUID `json:"clusterId"`
-	Revision     int64     `json:"revision"`
-	Snapshot     []byte    `json:"snapshot"`
-}
-
-func (q *Queries) StoreRollout(ctx context.Context, arg StoreRolloutParams) error {
-	_, err := q.db.Exec(ctx, storeRollout,
-		arg.DeploymentID,
-		arg.ClusterID,
-		arg.Revision,
+func (q *Queries) StorePlacementObservation(ctx context.Context, arg StorePlacementObservationParams) error {
+	_, err := q.db.Exec(ctx, storePlacementObservation,
 		arg.Snapshot,
+		arg.DeploymentID,
+		arg.ID,
+		arg.ClusterID,
 	)
 	return err
 }

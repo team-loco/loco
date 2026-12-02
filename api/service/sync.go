@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -855,11 +856,20 @@ func (s *AgentServer) recordStatus(
 		if current != generation {
 			return nil
 		}
+		var reportedID *uuid.UUID
+		if status.GetDeploymentId() != "" {
+			id, parseErr := uuid.Parse(status.GetDeploymentId())
+			if parseErr != nil {
+				return fmt.Errorf("reported deployment id: %w", parseErr)
+			}
+			reportedID = &id
+		}
 		row, updateErr := qtx.UpdatePlacementStatus(ctx, genDb.UpdatePlacementStatusParams{
-			ObservedRevision: status.GetObservedRevision(),
-			ReadyReplicas:    status.GetReadyReplicas(),
-			ID:               placementID,
-			ClusterID:        clusterID,
+			ObservedRevision:     status.GetObservedRevision(),
+			ReportedDeploymentID: reportedID,
+			ReadyReplicas:        status.GetReadyReplicas(),
+			ID:                   placementID,
+			ClusterID:            clusterID,
 		})
 		if errors.Is(updateErr, pgx.ErrNoRows) {
 			return nil
@@ -939,7 +949,16 @@ func (*AgentServer) applyPlacementReport(
 	// Older agents report only current-revision rollout context.
 	if status.GetDeploymentId() == "" &&
 		(row.DeploymentID == nil || status.GetObservedRevision() != row.DesiredRevision) {
-		return nil
+		// An unattributed older report cannot retain the previous report's deployment attribution.
+		data, err := json.Marshal(rolloutSnapshot{PlacementID: status.GetPlacementId(),
+			Replicas: status.GetReplicas(), Problem: status.GetProblem(), DesiredReplicas: status.GetDesiredReplicas()})
+		if err != nil {
+			return err
+		}
+		return qtx.StorePlacementObservation(
+			ctx,
+			genDb.StorePlacementObservationParams{ID: placementID, ClusterID: clusterID, Snapshot: data},
+		)
 	}
 	deployment, captureErr := capturePlacementRollout(ctx, qtx, clusterID, row, status)
 	if captureErr != nil {
@@ -949,36 +968,68 @@ func (*AgentServer) applyPlacementReport(
 		status.GetObservedRevision() != row.DesiredRevision {
 		return nil
 	}
+	return advanceReportedPlacement(ctx, qtx, clusterID, deployment.ID, status)
+}
+
+func advanceReportedPlacement(
+	ctx context.Context, qtx *genDb.Queries, clusterID, deploymentID uuid.UUID,
+	status *agentv1.PlacementStatus,
+) error {
 	placement, getErr := qtx.GetDeploymentPlacement(ctx, genDb.GetDeploymentPlacementParams{
-		DeploymentID: deployment.ID, ClusterID: clusterID,
+		DeploymentID: deploymentID, ClusterID: clusterID,
 	})
 	if getErr != nil {
 		return fmt.Errorf("read deployment placement: %w", getErr)
 	}
+	before, getErr := qtx.GetDeploymentByID(ctx, deploymentID)
+	if getErr != nil {
+		return getErr
+	}
 	next := nextPlacementStatus(placement.Status, status)
-	if next != placement.Status {
-		if transitionErr := advancePlacementStatus(
-			ctx, qtx, deployment.ID, clusterID, next, placementStatusNames(placement.Status),
-			reportCause(status),
-		); transitionErr != nil {
-			return transitionErr
+	changed := next != placement.Status
+	if changed {
+		if _, err := qtx.SetPlacementPhase(ctx, genDb.SetPlacementPhaseParams{
+			Status:       next,
+			DeploymentID: deploymentID,
+			ClusterID:    clusterID,
+			FromStatuses: placementStatusNames(placement.Status),
+		}); err != nil {
+			return err
 		}
 	}
-	if next != genDb.PlacementStatusRunning || !status.GetDeployed() {
-		return nil
-	}
-	deployed, deployErr := qtx.DeployDeploymentPlacement(ctx, genDb.DeployDeploymentPlacementParams{
-		DeploymentID: deployment.ID, ClusterID: clusterID,
-	})
-	if deployErr != nil {
-		return fmt.Errorf("record placement deployed: %w", deployErr)
-	}
-	if deployed > 0 {
-		if recordErr := recordDeploymentStatus(ctx, qtx, deployment.ID, reportCause(status)); recordErr != nil {
-			return recordErr
+	var deployed int64
+	var err error
+	if next == genDb.PlacementStatusRunning && status.GetDeployed() {
+		deployed, err = qtx.MarkPlacementDeployed(
+			ctx,
+			genDb.MarkPlacementDeployedParams{DeploymentID: deploymentID, ClusterID: clusterID},
+		)
+		if err != nil {
+			return fmt.Errorf("record region deployed: %w", err)
 		}
 	}
-	return supersedePlacements(ctx, qtx, deployment.ID, clusterID, true)
+	finished := changed && next == genDb.PlacementStatusFailed
+	runningDeployed := next == genDb.PlacementStatusRunning && status.GetDeployed()
+	if deployed > 0 || (changed && runningDeployed) {
+		finished = true
+	}
+	if finished {
+		if err := qtx.RecordRegionFinish(
+			ctx,
+			genDb.RecordRegionFinishParams{DeploymentID: deploymentID, ClusterID: clusterID},
+		); err != nil {
+			return fmt.Errorf("record region finish: %w", err)
+		}
+	}
+	if changed || deployed > 0 {
+		if err := recordDeploymentStatus(ctx, qtx, before, reportCause(status)); err != nil {
+			return err
+		}
+	}
+	if runningDeployed {
+		return finalizeSupersededDeployments(ctx, qtx, deploymentID)
+	}
+	return nil
 }
 
 // transitionCause is why a placement moved: the message events carry and, when the controller
@@ -1013,7 +1064,11 @@ func advancePlacementStatus(
 	from []string,
 	cause transitionCause,
 ) error {
-	changed, err := qtx.SetDeploymentPlacementStatus(ctx, genDb.SetDeploymentPlacementStatusParams{
+	before, err := qtx.GetDeploymentByID(ctx, deploymentID)
+	if err != nil {
+		return fmt.Errorf("read placement transition: %w", err)
+	}
+	changed, err := qtx.SetPlacementPhase(ctx, genDb.SetPlacementPhaseParams{
 		Status: status, DeploymentID: deploymentID, ClusterID: clusterID, FromStatuses: from,
 	})
 	if err != nil {
@@ -1022,11 +1077,19 @@ func advancePlacementStatus(
 	if changed == 0 {
 		return nil
 	}
-	return recordDeploymentStatus(ctx, qtx, deploymentID, cause)
+	if status == genDb.PlacementStatusFailed {
+		if err := qtx.RecordRegionFinish(
+			ctx,
+			genDb.RecordRegionFinishParams{DeploymentID: deploymentID, ClusterID: clusterID},
+		); err != nil {
+			return err
+		}
+	}
+	return recordDeploymentStatus(ctx, qtx, before, cause)
 }
 
 // deploymentStatusEvent is the failure event a deployment's aggregate transition records, if any.
-func deploymentStatusEvent(row genDb.RecomputeDeploymentStatusRow) (string, bool) {
+func deploymentStatusEvent(row deploymentStatusChange) (string, bool) {
 	if row.Status == row.PreviousStatus {
 		return "", false
 	}
@@ -1045,10 +1108,11 @@ func deploymentStatusEvent(row genDb.RecomputeDeploymentStatusRow) (string, bool
 func recordDeploymentStatus(
 	ctx context.Context,
 	qtx *genDb.Queries,
-	id uuid.UUID,
+	before genDb.Deployment,
 	cause transitionCause,
 ) error {
-	status, err := recomputeDeploymentStatus(ctx, qtx, id)
+	id := before.ID
+	status, err := finishDeploymentTransition(ctx, qtx, before)
 	if err != nil {
 		return fmt.Errorf("recompute deployment status: %w", err)
 	}
@@ -1065,7 +1129,7 @@ func recordDeploymentEvent(
 	qtx *genDb.Queries,
 	id uuid.UUID,
 	kind string,
-	status genDb.RecomputeDeploymentStatusRow,
+	status deploymentStatusChange,
 	cause transitionCause,
 ) error {
 	d, err := qtx.GetDeploymentEvent(ctx, id)

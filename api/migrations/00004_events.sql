@@ -240,13 +240,13 @@ ALTER TABLE builds
 CREATE INDEX builds_requested_by_audit_idx ON builds (requested_by_audit_id);
 CREATE INDEX builds_canceled_by_audit_idx ON builds (canceled_by_audit_id) WHERE canceled_by_audit_id IS NOT NULL;
 
-ALTER TABLE deployments
+ALTER TABLE deployment_requests
     ADD CONSTRAINT deployments_requested_by_audit_fk FOREIGN KEY (requested_by_audit_id)
         REFERENCES audit_log (id) ON DELETE RESTRICT DEFERRABLE INITIALLY DEFERRED,
     ADD CONSTRAINT deployments_canceled_by_audit_fk FOREIGN KEY (canceled_by_audit_id)
         REFERENCES audit_log (id) ON DELETE RESTRICT DEFERRABLE INITIALLY DEFERRED;
-CREATE INDEX deployments_requested_by_audit_idx ON deployments (requested_by_audit_id);
-CREATE INDEX deployments_canceled_by_audit_idx ON deployments (canceled_by_audit_id) WHERE canceled_by_audit_id IS NOT NULL;
+CREATE INDEX deployments_requested_by_audit_idx ON deployment_requests (requested_by_audit_id);
+CREATE INDEX deployments_canceled_by_audit_idx ON deployment_requests (canceled_by_audit_id) WHERE canceled_by_audit_id IS NOT NULL;
 
 ALTER TABLE resource_environments
     ADD CONSTRAINT resource_environments_cron_paused_audit_fk FOREIGN KEY (cron_paused_audit_id)
@@ -513,7 +513,8 @@ ALTER TABLE secrets DROP CONSTRAINT IF EXISTS secrets_created_by_audit_fk,
 DROP INDEX IF EXISTS deployments_requested_by_audit_idx, deployments_canceled_by_audit_idx,
     builds_requested_by_audit_idx, builds_canceled_by_audit_idx, resource_environments_cron_paused_audit_idx,
     secrets_created_by_audit_idx, secrets_updated_by_audit_idx;
-ALTER TABLE deployments DROP CONSTRAINT IF EXISTS deployments_requested_by_audit_fk,
+ALTER TABLE deployment_requests DROP CONSTRAINT IF EXISTS deployments_requested_by_audit_fk,
+
     DROP CONSTRAINT IF EXISTS deployments_canceled_by_audit_fk;
 ALTER TABLE builds DROP CONSTRAINT IF EXISTS builds_requested_by_audit_fk,
     DROP CONSTRAINT IF EXISTS builds_canceled_by_audit_fk;

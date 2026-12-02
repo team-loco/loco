@@ -21,20 +21,23 @@ func (f *deployFixture) seedDeployment(
 	if status == string(genDb.DeploymentStatusBuilding) {
 		placement = string(genDb.PlacementStatusPending)
 	}
-	if err := f.pool.QueryRow(t.Context(), `
-WITH d AS (
-    INSERT INTO deployments (resource_id, status, environment_id, spec, spec_version, trigger,
-                             requested_by_audit_id, started_at, created_at)
-    VALUES ($1, $4, $6, '{}', 1, 'deploy', $8, NOW(), NOW() - $7::interval)
-    RETURNING id
-), dp AS (
-    INSERT INTO deployment_placements (deployment_id, cluster_id, region, desired_replicas, status, image)
-    SELECT id, $2, $3, 1, $5, '' FROM d
-)
-SELECT id FROM d`, f.resourceID, clusterID, region, status, placement, f.envID, age, f.requestedBy).
-		Scan(&id); err != nil {
-		t.Fatalf("seed deployment: %v", err)
+	if err := f.pool.QueryRow(t.Context(), `INSERT INTO deployment_requests
+		(resource_id,environment_id,spec,spec_version,trigger,requested_by_audit_id,started_at,created_at)
+		VALUES ($1,$2,jsonb_build_object('regions',jsonb_build_object($3::text,jsonb_build_object('minReplicas',
+    1))),1,'deploy',$4,
+		CASE WHEN $5::text IN ('running','superseded') THEN NOW()-$6::interval ELSE NULL END,NOW()-$6::interval)
+		RETURNING id`, f.resourceID, f.envID, region, f.requestedBy, status, age).Scan(&id); err != nil {
+		t.Fatal(err)
 	}
+	if _, err := f.pool.Exec(t.Context(), `INSERT INTO deployment_region_results
+		(deployment_id,cluster_id,region,outcome,deployed,started_at,completed_at,revision,snapshot)
+		VALUES ($1,$2,$3,$4::text::placement_status,false,CASE WHEN $4::text IN ('running','superseded') THEN
+    NOW()-$5::interval ELSE NULL END,
+		CASE WHEN $4::text IN ('failed','canceled','superseded') THEN NOW()-$5::interval ELSE NULL END,1,'{}')
+`, id, clusterID, region, placement, age); err != nil {
+		t.Fatal(err)
+	}
+
 	return id
 }
 
@@ -58,7 +61,8 @@ func TestDeploymentHistoryKeepsActiveUnfinishedAndPlacedDeployments(t *testing.T
 	running := f.seedDeployment(t, f.otherCluster, "us-va-1", "running", "2 days")
 	if _, err := f.pool.Exec(t.Context(), `
 INSERT INTO placements (resource_id, cluster_id, region, deployment_id, environment_id, desired_spec)
-VALUES ($1, $2, $3, $4, $5, '{}')`, f.resourceID, f.otherCluster, testRegion, placed, f.envID); err != nil {
+VALUES ($1, $2, $3, $4, $5, '{}')
+`, f.resourceID, f.otherCluster, testRegion, placed, f.envID); err != nil {
 		t.Fatalf("seed placement: %v", err)
 	}
 

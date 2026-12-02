@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/team-loco/loco/api/audit"
 	"github.com/team-loco/loco/api/authz/actions"
@@ -65,6 +66,14 @@ func (s *ResourceServer) RestartResource(
 		restartedAt, timeErr := qtx.GetRestartTime(ctx)
 		if timeErr != nil {
 			return fmt.Errorf("read restart time: %w", timeErr)
+	}
+		before, readErr := qtx.ListLiveDeploymentsForResource(ctx, resourceID)
+		if readErr != nil {
+			return readErr
+		}
+		previous := make(map[uuid.UUID]genDb.Deployment)
+		for _, row := range before {
+			previous[row.Deployment.ID] = row.Deployment
 		}
 		// The restart time reaches the pod template, so it rolls replicas without changing the
 		// deployment ID.
@@ -90,7 +99,11 @@ func (s *ResourceServer) RestartResource(
 			if restarted.DeploymentID == nil {
 				continue
 			}
-			if _, recomputeErr := recomputeDeploymentStatus(ctx, qtx, *restarted.DeploymentID); recomputeErr != nil {
+			if _, recomputeErr := finishDeploymentTransition(
+				ctx,
+				qtx,
+				previous[*restarted.DeploymentID],
+			); recomputeErr != nil {
 				return fmt.Errorf("recompute restarted deployment: %w", recomputeErr)
 			}
 		}

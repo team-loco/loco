@@ -276,10 +276,9 @@ CREATE TYPE deployment_method AS ENUM ('api_token', 'cli', 'web');
 
 -- One rollout request for a resource in an environment; its placements fan it out per region.
 CREATE TABLE
-    deployments (
+    deployment_requests (
         id UUID PRIMARY KEY DEFAULT uuidv7 (),
         resource_id UUID NOT NULL REFERENCES resources (id) ON DELETE CASCADE,
-        status deployment_status NOT NULL,
         environment_id UUID NOT NULL REFERENCES environments (id),
         spec JSONB NOT NULL,
         build_id UUID,
@@ -288,7 +287,7 @@ CREATE TABLE
         image_tag TEXT NOT NULL DEFAULT '',
         spec_version INT NOT NULL,
         trigger deployment_trigger NOT NULL,
-        source_deployment_id UUID REFERENCES deployments (id) ON DELETE SET NULL,
+        source_deployment_id UUID REFERENCES deployment_requests (id) ON DELETE SET NULL,
         requested_by_audit_id UUID NOT NULL,
         canceled_by_audit_id UUID,
         commit_sha TEXT,
@@ -300,9 +299,7 @@ CREATE TABLE
         activity_seq BIGINT NOT NULL DEFAULT 0,
         -- the W3C trace context of the request that created the deployment
         traceparent TEXT,
-        -- serving, with every serving placement's current revision deployed
-        ready BOOLEAN NOT NULL DEFAULT false,
-        -- insert time, which orders the deployments of a resource
+        -- insert time, which orders the deployment_requests of a resource
         created_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp (),
         -- when the deployment first became ready
         started_at TIMESTAMPTZ,
@@ -310,87 +307,39 @@ CREATE TABLE
         updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW ()
     );
 
-CREATE INDEX idx_deployments_status_created_at ON deployments (status, created_at DESC);
 
-CREATE INDEX IF NOT EXISTS idx_deployments_resource_created_id_desc ON deployments (resource_id, created_at DESC, id DESC);
+CREATE INDEX IF NOT EXISTS idx_deployment_requests_resource_created_id_desc ON deployment_requests (resource_id, created_at DESC, id DESC);
 
-CREATE INDEX idx_deployments_environment_created_id_desc ON deployments (environment_id, created_at DESC, id DESC);
+CREATE INDEX idx_deployment_requests_environment_created_id_desc ON deployment_requests (environment_id, created_at DESC, id DESC);
 
-CREATE INDEX idx_deployments_resource_environment_created_id_desc ON deployments (resource_id, environment_id, created_at DESC, id DESC);
+CREATE INDEX idx_deployment_requests_resource_environment_created_id_desc ON deployment_requests (resource_id, environment_id, created_at DESC, id DESC);
 
-CREATE INDEX idx_deployments_build_id ON deployments (build_id);
+CREATE INDEX idx_deployment_requests_build_id ON deployment_requests (build_id);
 
-CREATE INDEX idx_deployments_image ON deployments (resource_id, image_repository, image_digest);
+CREATE INDEX idx_deployment_requests_image ON deployment_requests (resource_id, image_repository, image_digest);
 
-CREATE INDEX idx_deployments_source_deployment_id ON deployments (source_deployment_id);
+CREATE INDEX idx_deployment_requests_source_deployment_id ON deployment_requests (source_deployment_id);
 
--- One region of a deployment.
-CREATE TABLE
-    deployment_placements (
-        deployment_id UUID NOT NULL REFERENCES deployments (id) ON DELETE CASCADE,
-        cluster_id UUID NOT NULL REFERENCES clusters (id) ON DELETE RESTRICT,
-        region TEXT NOT NULL,
-        desired_replicas INT NOT NULL,
-        -- the replicas the API admitted to the cluster's free room, and the size of each
-        admitted_replicas INT NOT NULL DEFAULT 0,
-        admitted_cpu_millicores BIGINT NOT NULL DEFAULT 0,
-        admitted_memory_bytes BIGINT NOT NULL DEFAULT 0,
-        -- when the API handed the placement to its cluster; NULL while it waits for its build
-        placed_at TIMESTAMPTZ,
-        status placement_status NOT NULL,
-        -- '' while the build runs
-        image TEXT NOT NULL,
-        superseded_by UUID REFERENCES deployments (id) ON DELETE SET NULL,
-        -- the current revision became healthy with every replica available
-        deployed BOOLEAN NOT NULL DEFAULT false,
-        -- when the placement was first deployed
-        started_at TIMESTAMPTZ,
-        completed_at TIMESTAMPTZ,
-        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW (),
-        PRIMARY KEY (deployment_id, cluster_id)
-    );
-
-CREATE INDEX idx_deployment_placements_cluster_id ON deployment_placements (cluster_id);
-
-CREATE INDEX idx_deployment_placements_superseded_by ON deployment_placements (superseded_by);
-
--- +goose StatementBegin
--- The aggregate status of a deployment: canceled when a cancel was requested or every placement
--- was canceled, building while every placement waits for the build, then the worst placement.
-CREATE FUNCTION deployment_status_from_placements (deployment UUID) RETURNS deployment_status LANGUAGE sql STABLE AS $$
-    SELECT CASE
-        WHEN d.canceled_by_audit_id IS NOT NULL OR NOT EXISTS (
-            SELECT 1 FROM deployment_placements dp
-            WHERE dp.deployment_id = d.id AND dp.status <> 'canceled') THEN 'canceled'
-        WHEN bool_and(dp.status = 'pending') THEN 'building'
-        WHEN bool_or(dp.status = 'failed') THEN 'failed'
-        WHEN bool_or(dp.status = 'crashed') THEN 'crashed'
-        WHEN bool_or(dp.status IN ('pending', 'deploying')) THEN 'deploying'
-        WHEN bool_or(dp.status = 'degraded') THEN 'degraded'
-        WHEN bool_or(dp.status = 'running') THEN 'running'
-        ELSE 'superseded'
-    END::deployment_status
-    FROM deployments d
-    LEFT JOIN deployment_placements dp ON dp.deployment_id = d.id AND dp.status <> 'canceled'
-    WHERE d.id = deployment
-    GROUP BY d.id
-$$;
--- +goose StatementEnd
-
-CREATE TABLE deployment_rollouts (
-    deployment_id UUID NOT NULL REFERENCES deployments (id) ON DELETE CASCADE,
-    cluster_id UUID NOT NULL,
-    revision BIGINT NOT NULL,
+-- A region's last finish. Reactivation replaces this row at its next finish.
+CREATE TABLE deployment_region_results (
+    deployment_id UUID NOT NULL REFERENCES deployment_requests(id) ON DELETE CASCADE,
+    region TEXT NOT NULL,
+    cluster_id UUID NOT NULL REFERENCES clusters(id) ON DELETE RESTRICT,
+    outcome placement_status NOT NULL,
+    superseded_by UUID REFERENCES deployment_requests(id) ON DELETE SET NULL,
+    deployed BOOLEAN NOT NULL DEFAULT false,
+    placed_at TIMESTAMPTZ,
+    started_at TIMESTAMPTZ,
+    completed_at TIMESTAMPTZ,
+    revision BIGINT NOT NULL DEFAULT 0,
     snapshot JSONB NOT NULL DEFAULT '{}',
-    PRIMARY KEY (deployment_id, cluster_id, revision),
-    FOREIGN KEY (deployment_id, cluster_id) REFERENCES deployment_placements (deployment_id, cluster_id) ON DELETE CASCADE
+    PRIMARY KEY (deployment_id, region)
 );
-
-CREATE UNIQUE INDEX uniq_rollout_placement_revision
-ON deployment_rollouts ((snapshot->>'placementId'), revision);
+CREATE INDEX deployment_region_results_cluster ON deployment_region_results(cluster_id);
+CREATE INDEX deployment_region_results_replacement ON deployment_region_results(superseded_by);
 
 CREATE TABLE deployment_activity (
-    deployment_id UUID NOT NULL REFERENCES deployments (id) ON DELETE CASCADE,
+    deployment_id UUID NOT NULL REFERENCES deployment_requests (id) ON DELETE CASCADE,
     seq BIGINT NOT NULL,
     revision BIGINT NOT NULL,
     at TIMESTAMPTZ NOT NULL,
@@ -412,11 +361,25 @@ CREATE TABLE
         resource_id UUID NOT NULL,
         cluster_id UUID NOT NULL REFERENCES clusters (id) ON DELETE CASCADE,
         region TEXT NOT NULL,
-        deployment_id UUID REFERENCES deployments (id) ON DELETE SET NULL,
+        deployment_id UUID REFERENCES deployment_requests (id) ON DELETE SET NULL,
+        pending_deployment_id UUID REFERENCES deployment_requests(id) ON DELETE SET NULL,
+        -- Only placements own current region state; results freeze its last finish.
+        status placement_status NOT NULL DEFAULT 'deploying',
+        deployed BOOLEAN NOT NULL DEFAULT false,
+        placed_at TIMESTAMPTZ,
+        started_at TIMESTAMPTZ,
+        completed_at TIMESTAMPTZ,
+        -- Unaccounted admissions survive replacement until the cluster's capacity report includes them.
+        capacity_holds JSONB NOT NULL DEFAULT '[]',
+        reported_deployment_id UUID REFERENCES deployment_requests(id) ON DELETE SET NULL,
+        rollout JSONB NOT NULL DEFAULT '{}',
         environment_id UUID NOT NULL,
         -- variables whose templates reference secrets, rendered when the placement is sent
         secret_env JSONB NOT NULL DEFAULT '{}',
-        desired_revision BIGINT NOT NULL DEFAULT 1 CHECK (desired_revision > 0),
+        -- desired_revision identifies persisted intent, applied_revision its acknowledged apply,
+        -- observed_revision the latest accepted cluster observation; none identifies a deployment.
+        -- Zero desired_revision means a first build has not produced cluster intent yet.
+        desired_revision BIGINT NOT NULL DEFAULT 1 CHECK (desired_revision >= 0),
         desired_spec JSONB,
         desired_deleted BOOLEAN NOT NULL DEFAULT false,
         -- the last restart, sent with every revision so deploys and cancels keep the restarted replicas
@@ -430,8 +393,8 @@ CREATE TABLE
         ready_replicas INT NOT NULL DEFAULT 0,
         problem_reason TEXT NOT NULL DEFAULT '',
         status_updated_at TIMESTAMPTZ,
-        region_status TEXT NOT NULL DEFAULT '',
-        region_status_since TIMESTAMPTZ,
+        -- Last observed transition time for each resource status; never used to choose its current status.
+        region_status_times JSONB NOT NULL DEFAULT '{}',
         -- a cron placement's next scheduled time, as the cluster last reported it
         cron_next_run_at TIMESTAMPTZ,
         -- the deployments a cron Job still held on the cluster runs, as its last inventory listed them
@@ -439,7 +402,8 @@ CREATE TABLE
         created_at TIMESTAMPTZ NOT NULL DEFAULT NOW (),
         updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW (),
         UNIQUE (resource_id, environment_id, cluster_id),
-        CHECK (desired_deleted OR desired_spec IS NOT NULL)
+        CHECK (desired_deleted OR desired_spec IS NOT NULL OR pending_deployment_id IS NOT NULL),
+        CHECK (desired_spec IS NULL OR desired_revision > 0)
     );
 
 CREATE UNIQUE INDEX idx_placements_live_region ON placements (resource_id, environment_id, region)
@@ -455,7 +419,7 @@ CREATE TABLE
         cluster_id UUID NOT NULL REFERENCES clusters (id) ON DELETE CASCADE,
         region TEXT NOT NULL,
         -- the version the run executes; NULL for a pending run until its Job starts
-        deployment_id UUID REFERENCES deployments (id) ON DELETE SET NULL,
+        deployment_id UUID REFERENCES deployment_requests (id) ON DELETE SET NULL,
         job_uid TEXT UNIQUE,
         job_name TEXT NOT NULL DEFAULT '',
         trigger cron_run_trigger NOT NULL,
@@ -517,6 +481,65 @@ CREATE TABLE
         PRIMARY KEY (run_id, pod_uid)
     );
 
+-- A deployment's regional state is its current placement, pending build, or last result.
+CREATE VIEW deployment_regions AS
+WITH inputs AS (
+    SELECT r.deployment_id, r.cluster_id, r.region, r.outcome AS status, r.deployed,
+           r.placed_at, r.started_at, r.completed_at, r.revision, r.snapshot, r.superseded_by AS replacement, 0 AS priority
+    FROM deployment_region_results r
+    UNION ALL
+    SELECT p.deployment_id, p.cluster_id, p.region, p.status, p.deployed,
+           p.placed_at, p.started_at, p.completed_at, p.desired_revision,
+           CASE WHEN p.reported_deployment_id = p.deployment_id THEN p.rollout ELSE '{}'::jsonb END, NULL::uuid, 1
+    FROM placements p WHERE p.deployment_id IS NOT NULL AND NOT p.desired_deleted
+    UNION ALL
+    SELECT p.pending_deployment_id, p.cluster_id, p.region, 'pending'::placement_status, false,
+           NULL::timestamptz, NULL::timestamptz, NULL::timestamptz, 0::bigint, '{}'::jsonb, NULL::uuid, 2
+    FROM placements p WHERE p.pending_deployment_id IS NOT NULL
+), chosen AS NOT MATERIALIZED (
+    SELECT DISTINCT ON (deployment_id, region) * FROM inputs
+    ORDER BY deployment_id, region, priority DESC
+)
+SELECT i.deployment_id, i.cluster_id, i.region,
+       CASE WHEN resource.type = 'cron' THEN 1 ELSE (d.spec->'regions'->i.region->>'minReplicas')::int END::int AS desired_replicas,
+       CASE WHEN i.priority = 0 AND i.status IN ('running','degraded','crashed') AND newer.id IS NOT NULL
+            THEN 'superseded'::placement_status ELSE i.status END::placement_status AS status,
+       i.deployed, i.placed_at, i.started_at,
+       CASE WHEN i.priority = 0 AND i.status IN ('running','degraded','crashed') AND newer.id IS NOT NULL
+            THEN newer.started_at ELSE i.completed_at END AS completed_at,
+       CASE WHEN i.priority = 0 AND i.status IN ('running','degraded','crashed') AND newer.id IS NOT NULL
+            THEN newer.id ELSE i.replacement END AS superseded_by,
+       concat_ws('@', concat_ws(':', d.image_repository, NULLIF(d.image_tag,'')), NULLIF(d.image_digest,''))::text AS image,
+       i.revision, i.snapshot
+FROM chosen i JOIN deployment_requests d ON d.id = i.deployment_id
+JOIN resources resource ON resource.id = d.resource_id
+LEFT JOIN LATERAL (
+    SELECT next.id, n.started_at FROM deployment_requests next
+    JOIN chosen n ON n.deployment_id = next.id AND n.region = i.region
+    WHERE next.resource_id = d.resource_id AND next.environment_id = d.environment_id
+      AND (next.created_at,next.id) > (d.created_at,d.id) AND n.started_at IS NOT NULL
+    ORDER BY next.created_at,next.id LIMIT 1
+) newer ON true;
+
+CREATE VIEW deployments AS
+SELECT d.*, state.status,
+       (state.status IN ('running','degraded') AND NOT EXISTS (
+           SELECT 1 FROM deployment_regions r WHERE r.deployment_id = d.id
+           AND r.status IN ('running','degraded') AND NOT r.deployed))::boolean AS ready
+FROM deployment_requests d
+CROSS JOIN LATERAL (
+    SELECT CASE
+        WHEN d.canceled_by_audit_id IS NOT NULL OR count(*) FILTER (WHERE r.status <> 'canceled') = 0 THEN 'canceled'
+        WHEN bool_and(r.status = 'pending') FILTER (WHERE r.status <> 'canceled') THEN 'building'
+        WHEN bool_or(r.status = 'failed') THEN 'failed'
+        WHEN bool_or(r.status = 'crashed') THEN 'crashed'
+        WHEN bool_or(r.status IN ('pending','deploying')) THEN 'deploying'
+        WHEN bool_or(r.status = 'degraded') THEN 'degraded'
+        WHEN bool_or(r.status = 'running') THEN 'running'
+        ELSE 'superseded' END::deployment_status AS status
+    FROM deployment_regions r WHERE r.deployment_id = d.id
+) state;
+
 -- +goose StatementBegin
 CREATE FUNCTION resource_suspended (resource UUID) RETURNS BOOLEAN LANGUAGE sql STABLE AS $$
     SELECT EXISTS (
@@ -530,29 +553,24 @@ $$;
 
 -- Retain exact observation context through pending revisions and deletion ACKs.
 -- Only the read projection invalidates readiness while paused or awaiting a resumed report.
-CREATE VIEW observed_placement_rollouts AS
+CREATE VIEW placement_observations AS
 SELECT p.id AS placement_id, p.resource_id, p.environment_id, p.cluster_id, p.region,
-       reported.id AS reported_deployment_id, ro.snapshot,
+       p.reported_deployment_id, p.rollout AS snapshot,
        CASE WHEN NOT resource_suspended(p.resource_id)
           AND (p.observed_revision = p.desired_revision OR p.ready_replicas > 0)
-         THEN COALESCE(ro.snapshot->'replicas', '[]'::jsonb)
+         THEN COALESCE(p.rollout->'replicas', '[]'::jsonb)
          ELSE '[]'::jsonb END AS replicas
-FROM placements p
-JOIN deployments reported ON reported.resource_id = p.resource_id
-    AND reported.environment_id = p.environment_id
-JOIN deployment_rollouts ro ON ro.deployment_id = reported.id AND ro.cluster_id = p.cluster_id
-    AND ro.revision = p.observed_revision
-    AND ro.snapshot->>'placementId' = p.id::text;
+FROM placements p WHERE p.reported_deployment_id IS NOT NULL;
 
 -- Deployments still needed by pending placements, cluster observations or unfinished cron work.
 CREATE VIEW referenced_deployments AS
 SELECT d.id FROM deployments d
-WHERE EXISTS (SELECT 1 FROM deployment_placements dp WHERE dp.deployment_id = d.id AND dp.status = 'pending')
+WHERE EXISTS (SELECT 1 FROM deployment_regions dp WHERE dp.deployment_id = d.id AND dp.status = 'pending')
    OR EXISTS (SELECT 1 FROM placements p WHERE p.deployment_id = d.id)
    OR EXISTS (SELECT 1 FROM placements p WHERE d.id = ANY(p.cron_held_deployment_ids))
    OR EXISTS (SELECT 1 FROM cron_runs cr WHERE cr.deployment_id = d.id AND cr.outcome IN ('pending', 'running'))
    OR EXISTS (
-       SELECT 1 FROM observed_placement_rollouts ro
+       SELECT 1 FROM placement_observations ro
        WHERE ro.resource_id = d.resource_id AND ro.environment_id = d.environment_id
          AND (ro.reported_deployment_id = d.id OR EXISTS (
              SELECT 1 FROM jsonb_array_elements(COALESCE(ro.snapshot->'replicas', '[]'::jsonb)) replica
@@ -562,10 +580,10 @@ WHERE EXISTS (SELECT 1 FROM deployment_placements dp WHERE dp.deployment_id = d.
 
 -- The deployment each region of a resource's environment runs or is about to run: the
 -- placement's deployment, or a newer one still waiting for its build.
-CREATE VIEW live_deployment_placements AS
+CREATE VIEW live_regions AS
 SELECT DISTINCT ON (d.resource_id, d.environment_id, dp.cluster_id)
        d.id AS deployment_id, d.resource_id, d.environment_id, dp.cluster_id, dp.region, dp.desired_replicas, dp.status
-FROM deployment_placements dp
+FROM deployment_regions dp
 JOIN deployments d ON d.id = dp.deployment_id
 WHERE dp.status = 'pending' OR EXISTS (
     SELECT 1 FROM placements p
@@ -583,16 +601,13 @@ SELECT l.resource_id,
        l.deployment_id,
        l.status AS placement_status,
        l.desired_replicas,
-       COALESCE((SELECT ro.snapshot->'problem' FROM deployment_rollouts ro
-                 WHERE ro.deployment_id = l.deployment_id AND ro.cluster_id = l.cluster_id
-                 ORDER BY revision DESC LIMIT 1), 'null'::jsonb)::jsonb AS problem,
+       COALESCE((SELECT r.snapshot->'problem' FROM deployment_regions r WHERE r.deployment_id = l.deployment_id AND r.cluster_id = l.cluster_id), 'null'::jsonb)::jsonb AS problem,
        (p.id IS NOT NULL)::boolean AS placed,
        p.deployment_id AS placed_deployment_id,
        COALESCE(p.ready_replicas, 0)::int AS ready_replicas,
        p.status_updated_at,
-       COALESCE(p.region_status, '')::text AS stored_status,
-       p.region_status_since,
-       COALESCE((SELECT ro.replicas FROM observed_placement_rollouts ro WHERE ro.placement_id = p.id),
+       COALESCE(p.region_status_times, '{}'::jsonb)::jsonb AS region_status_times,
+       COALESCE((SELECT ro.replicas FROM placement_observations ro WHERE ro.placement_id = p.id),
                 '[]'::jsonb)::jsonb AS replicas,
        h.last_heartbeat,
        h.health_status,
@@ -613,7 +628,7 @@ SELECT l.resource_id,
              AND NOT (rd.app_domain = ANY(c.domains))
            ORDER BY rd.domain
        )::text[] AS unserved_domains
-FROM live_deployment_placements l
+FROM live_regions l
 JOIN resources r ON r.id = l.resource_id
 JOIN environments e ON e.id = l.environment_id
 JOIN clusters c ON c.id = l.cluster_id
@@ -727,7 +742,7 @@ $$;
 -- The placements of a deployment as the API returns them, ordered by region. A live placement is
 -- one the region runs or is building, and reports the replicas the region's clusters last
 -- reported, which include the previous version's while it rolls out.
-CREATE FUNCTION deployment_placements_json (deployment UUID) RETURNS JSONB LANGUAGE sql STABLE AS $$
+CREATE FUNCTION deployment_regions_json (deployment UUID) RETURNS JSONB LANGUAGE sql STABLE AS $$
     SELECT COALESCE(jsonb_agg(jsonb_build_object(
         'clusterId', dp.cluster_id,
         'region', dp.region,
@@ -739,30 +754,25 @@ CREATE FUNCTION deployment_placements_json (deployment UUID) RETURNS JSONB LANGU
         'supersededBy', dp.superseded_by,
         'previousDeploymentId', (
             SELECT older.id FROM deployments older
-            JOIN deployment_placements odp ON odp.deployment_id = older.id
+            JOIN deployment_regions odp ON odp.deployment_id = older.id
             WHERE older.resource_id = d.resource_id AND older.environment_id = d.environment_id
               AND odp.region = dp.region AND (older.created_at, older.id) < (d.created_at, d.id)
             ORDER BY older.created_at DESC, older.id DESC LIMIT 1),
         'live', l.live,
-        'currentRevision', CASE WHEN p.deployment_id = dp.deployment_id THEN p.desired_revision ELSE COALESCE((
-            SELECT max(ro.revision) FROM deployment_rollouts ro
-            WHERE ro.deployment_id = dp.deployment_id AND ro.cluster_id = dp.cluster_id), 0) END,
-        'rollout', COALESCE((
-            SELECT ro.snapshot FROM deployment_rollouts ro
-            WHERE ro.deployment_id = dp.deployment_id AND ro.cluster_id = dp.cluster_id
-            ORDER BY ro.revision DESC LIMIT 1), '{}'::jsonb),
+        'currentRevision', dp.revision,
+        'rollout', dp.snapshot,
         'observed', CASE WHEN NOT l.live THEN '[]'::jsonb ELSE COALESCE((
             SELECT jsonb_path_query_array(jsonb_agg(o.replicas ORDER BY o.placement_id), '$[*][*]')
-            FROM observed_placement_rollouts o
+            FROM placement_observations o
             WHERE o.resource_id = d.resource_id AND o.environment_id = d.environment_id
               AND o.region = dp.region), '[]'::jsonb) END
     ) ORDER BY dp.region, dp.cluster_id), '[]'::jsonb)
-    FROM deployment_placements dp
+    FROM deployment_regions dp
     JOIN deployments d ON d.id = dp.deployment_id
     LEFT JOIN placements p ON p.resource_id = d.resource_id AND p.environment_id = d.environment_id
         AND p.cluster_id = dp.cluster_id AND NOT p.desired_deleted
     CROSS JOIN LATERAL (SELECT EXISTS (
-        SELECT 1 FROM live_deployment_placements l
+        SELECT 1 FROM live_regions l
         WHERE l.resource_id = d.resource_id AND l.environment_id = d.environment_id
           AND l.cluster_id = dp.cluster_id AND l.deployment_id = dp.deployment_id) AS live) l
     WHERE dp.deployment_id = deployment
@@ -776,6 +786,8 @@ WHERE
 CREATE INDEX idx_placements_cluster_id ON placements (cluster_id);
 
 CREATE INDEX idx_placements_deployment_id ON placements (deployment_id);
+CREATE INDEX idx_placements_pending_deployment_id ON placements(pending_deployment_id);
+CREATE INDEX idx_placements_reported_deployment_id ON placements(reported_deployment_id);
 
 CREATE TABLE
     placement_windows (
@@ -837,7 +849,7 @@ CREATE TABLE
         )
     );
 
-ALTER TABLE deployments ADD CONSTRAINT deployments_build_id_fkey FOREIGN KEY (build_id) REFERENCES builds (id);
+ALTER TABLE deployment_requests ADD CONSTRAINT deployments_build_id_fkey FOREIGN KEY (build_id) REFERENCES builds (id);
 
 CREATE INDEX idx_builds_resource_created_at ON builds (resource_id, created_at DESC);
 
@@ -901,7 +913,7 @@ END;
 $$ LANGUAGE plpgsql;
 -- +goose StatementEnd
 
-CREATE TRIGGER deployment_change AFTER INSERT OR UPDATE ON deployments
+CREATE TRIGGER deployment_change AFTER INSERT OR UPDATE ON deployment_requests
 FOR EACH ROW EXECUTE FUNCTION notify_deployment_change();
 
 -- +goose StatementBegin
@@ -913,12 +925,24 @@ END;
 $$ LANGUAGE plpgsql;
 -- +goose StatementEnd
 
-CREATE TRIGGER deployment_placement_change AFTER INSERT OR UPDATE ON deployment_placements
+CREATE TRIGGER deployment_placement_change AFTER INSERT OR UPDATE ON deployment_region_results
 FOR EACH ROW EXECUTE FUNCTION notify_deployment_placement_change();
+
+-- +goose StatementBegin
+CREATE FUNCTION notify_placement_change() RETURNS trigger AS $$
+BEGIN
+  IF NEW.deployment_id IS NOT NULL THEN PERFORM pg_notify('deployment_activity', NEW.deployment_id::text); END IF;
+  IF NEW.pending_deployment_id IS NOT NULL THEN PERFORM pg_notify('deployment_activity', NEW.pending_deployment_id::text); END IF;
+  RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+-- +goose StatementEnd
+CREATE TRIGGER placement_change AFTER INSERT OR UPDATE OF deployment_id, pending_deployment_id, status, deployed, desired_revision, rollout ON placements
+FOR EACH ROW EXECUTE FUNCTION notify_placement_change();
 
 -- +goose Down
 DROP TABLE IF EXISTS registry_credentials;
-DROP FUNCTION IF EXISTS deployment_placements_json;
+DROP FUNCTION IF EXISTS deployment_regions_json;
 DROP FUNCTION IF EXISTS memory_bytes;
 DROP FUNCTION IF EXISTS cpu_millicores;
 DROP FUNCTION IF EXISTS quantity_value;
@@ -927,22 +951,26 @@ DROP FUNCTION IF EXISTS region_status;
 DROP FUNCTION IF EXISTS cron_region_status;
 DROP FUNCTION IF EXISTS region_status_cause;
 DROP VIEW IF EXISTS resource_region_inputs;
-DROP VIEW IF EXISTS live_deployment_placements;
+DROP VIEW IF EXISTS live_regions;
 DROP VIEW IF EXISTS referenced_deployments;
-DROP VIEW IF EXISTS observed_placement_rollouts;
+DROP VIEW IF EXISTS placement_observations;
 DROP FUNCTION IF EXISTS resource_suspended;
 DROP TABLE IF EXISTS placement_windows;
 DROP TABLE IF EXISTS cron_run_attempts;
 DROP TABLE IF EXISTS cron_runs;
+DROP VIEW IF EXISTS deployments;
+DROP VIEW IF EXISTS deployment_regions;
 DROP TABLE IF EXISTS placements;
 DROP TABLE IF EXISTS deployment_activity;
-DROP TABLE IF EXISTS deployment_rollouts;
-DROP FUNCTION IF EXISTS deployment_status_from_placements;
-DROP TABLE IF EXISTS deployment_placements;
-DROP TABLE IF EXISTS deployments;
+DROP VIEW IF EXISTS deployments;
+DROP VIEW IF EXISTS deployment_regions;
+
+DROP TABLE IF EXISTS deployment_region_results;
+DROP TABLE IF EXISTS deployment_requests;
 DROP TABLE IF EXISTS builds;
 DROP FUNCTION IF EXISTS notify_deployment_placement_change;
 DROP FUNCTION IF EXISTS notify_deployment_change;
+DROP FUNCTION IF EXISTS notify_placement_change;
 DROP TYPE IF EXISTS deployment_trigger;
 DROP TYPE IF EXISTS placement_status;
 DROP TYPE IF EXISTS deployment_method;

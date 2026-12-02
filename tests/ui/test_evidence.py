@@ -594,7 +594,9 @@ def test_deployment_build_is_seeded_and_named_by_the_spec(monkeypatch):
     }
     evidence.seed_deployments(state, "r", [deployment])
     [build] = [s for s in statements if s.startswith("INSERT INTO builds(")]
-    [inserted] = [s for s in statements if s.startswith("INSERT INTO deployments(")]
+    [inserted] = [
+        s for s in statements if s.startswith("INSERT INTO deployment_requests(")
+    ]
     build_id = re.search(r"VALUES\('([0-9a-f-]{36})'", build).group(1)
     assert f'"buildId": "{build_id}"' in inserted
     [audit] = [s for s in statements if s.startswith("INSERT INTO audit_log(")]

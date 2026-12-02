@@ -41,7 +41,7 @@ with session(out) as browser:
     # A deployment event while the drawer is closed toasts what changed, with a link to the resource.
     sql(
         state,
-        f"""UPDATE deployments SET created_at=NOW(),updated_at=NOW() WHERE id=(SELECT id FROM deployments WHERE resource_id='{resource}' ORDER BY created_at DESC LIMIT 1);
+        f"""UPDATE deployment_requests SET created_at=NOW(),updated_at=NOW() WHERE id=(SELECT id FROM deployments WHERE resource_id='{resource}' ORDER BY created_at DESC LIMIT 1);
 INSERT INTO events(type,org_id,workspace_id,resource_id,environment_id,producer_type,subject_type,request_id,data,occurred_at)
 VALUES('deployment.ready','{org}','{workspace}','{resource}','{environment}','agent','deployment','req-activity-toast',
 jsonb_build_object('environmentId','{environment}'),NOW());""",
@@ -61,7 +61,7 @@ jsonb_build_object('environmentId','{environment}'),NOW());""",
     # A deploy that started before the page loaded and fails after it still toasts, until dismissed.
     sql(
         state,
-        f"""UPDATE deployments SET status='failed',updated_at=NOW() WHERE id=(SELECT id FROM deployments WHERE resource_id='{other}' ORDER BY created_at DESC LIMIT 1);
+        f"""UPDATE placements SET status='failed',completed_at=NOW() WHERE resource_id='{other}'; UPDATE deployment_requests SET updated_at=NOW() WHERE resource_id='{other}';
 INSERT INTO events(type,org_id,workspace_id,resource_id,environment_id,producer_type,subject_type,request_id,data,occurred_at)
 VALUES('deployment.failed','{org}','{workspace}','{other}','{environment}','agent','deployment','req-activity-failed',
 jsonb_build_object('environmentId','{environment}'),NOW());""",
@@ -71,7 +71,7 @@ jsonb_build_object('environmentId','{environment}'),NOW());""",
     # A deployment created an hour before the page loaded that runs out of memory toasts from its degraded event.
     sql(
         state,
-        f"""UPDATE deployments SET created_at=NOW()-INTERVAL '1 hour',updated_at=NOW()-INTERVAL '1 hour' WHERE resource_id='{old}';
+        f"""UPDATE deployment_requests SET created_at=NOW()-INTERVAL '1 hour',updated_at=NOW()-INTERVAL '1 hour' WHERE resource_id='{old}';
 INSERT INTO events(type,org_id,workspace_id,resource_id,environment_id,deployment_id,producer_type,subject_type,request_id,reason,message,data,occurred_at)
 SELECT 'resource.degraded','{org}','{workspace}','{old}','{environment}',id,'agent','resource','req-activity-degraded','out_of_memory','The service ran out of memory.',
 jsonb_build_object('region','us-ca-1','environmentId','{environment}'),NOW()

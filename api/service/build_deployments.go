@@ -92,26 +92,33 @@ func updateBuildingDeployments(
 			genDb.BuildStatusCanceled:  genDb.PlacementStatusCanceled,
 		}[build.Status]
 		if build.Status == genDb.BuildStatusSucceeded {
-			if err := placeBuiltDeployment(ctx, qtx, deployment, placements, build, defaults); err != nil {
-				return err
+			if placeErr := placeBuiltDeployment(ctx, qtx, deployment, placements, build, defaults); placeErr != nil {
+				return placeErr
 			}
 		}
-		for _, placement := range placements {
-			if placement.Status != genDb.PlacementStatusPending {
-				continue
-			}
-			if build.Status == genDb.BuildStatusFailed {
-				if err := storeBuildProblem(ctx, qtx, deployment.ID, placement.ClusterID, build); err != nil {
-					return err
+		if build.Status != genDb.BuildStatusSucceeded {
+			for _, placement := range placements {
+				if placement.Status != genDb.PlacementStatusPending {
+					continue
 				}
-			}
-			if _, err := qtx.SetDeploymentPlacementStatus(ctx, genDb.SetDeploymentPlacementStatusParams{
-				Status:       status,
-				DeploymentID: deployment.ID,
-				ClusterID:    placement.ClusterID,
-				FromStatuses: placementStatusNames(genDb.PlacementStatusPending),
-			}); err != nil {
-				return fmt.Errorf("advance building placement: %w", err)
+				payload := []byte("{}")
+				if build.Status == genDb.BuildStatusFailed {
+					payload, err = json.Marshal(rolloutSnapshot{Problem: &agentv1.ProblemReport{
+						Reason: string(
+							loco.ProblemBuildFailed,
+						),
+						Detail: build.Message,
+						Since:  optionalTimestamp(build.FinishedAt),
+					}})
+					if err != nil {
+						return err
+					}
+				}
+				if err := qtx.FinishPendingRegion(ctx, genDb.FinishPendingRegionParams{
+					DeploymentID: &deployment.ID, ClusterID: placement.ClusterID, Outcome: status, Snapshot: payload,
+				}); err != nil {
+					return fmt.Errorf("finish build region: %w", err)
+				}
 			}
 		}
 		if build.CanceledByAuditID != nil {
@@ -125,43 +132,18 @@ func updateBuildingDeployments(
 		if build.Status == genDb.BuildStatusFailed {
 			cause.reason = string(loco.ProblemBuildFailed)
 		}
-		if err := recordDeploymentStatus(ctx, qtx, deployment.ID, cause); err != nil {
+		if err := recordDeploymentStatus(ctx, qtx, deployment, cause); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func storeBuildProblem(
-	ctx context.Context,
-	qtx *genDb.Queries,
-	deploymentID, clusterID uuid.UUID,
-	build genDb.Build,
-) error {
-	snapshot, err := json.Marshal(rolloutSnapshot{Problem: &agentv1.ProblemReport{
-		Reason: string(loco.ProblemBuildFailed),
-		Detail: build.Message,
-		Since:  optionalTimestamp(build.FinishedAt),
-	}})
-	if err != nil {
-		return fmt.Errorf("encode build problem: %w", err)
-	}
-	if err := qtx.OpenRollout(
-		ctx,
-		genDb.OpenRolloutParams{DeploymentID: deploymentID, ClusterID: clusterID},
-	); err != nil {
-		return fmt.Errorf("open build rollout: %w", err)
-	}
-	return qtx.StoreRollout(ctx, genDb.StoreRolloutParams{
-		DeploymentID: deploymentID, ClusterID: clusterID, Snapshot: snapshot,
-	})
-}
-
 func placeBuiltDeployment(
 	ctx context.Context,
 	qtx *genDb.Queries,
 	deployment genDb.Deployment,
-	placements []genDb.DeploymentPlacement,
+	placements []genDb.DeploymentRegion,
 	build genDb.Build,
 	defaults servicedefaults.Defaults,
 ) error {
@@ -187,12 +169,12 @@ func placeBuiltDeployment(
 		if err := placeDeployment(ctx, qtx, render, deployment, target, spec); err != nil {
 			return err
 		}
-		if err := supersedePlacements(ctx, qtx, deployment.ID, placement.ClusterID, false); err != nil {
+		if err := finalizeSupersededDeployments(ctx, qtx, deployment.ID); err != nil {
 			return err
 		}
 	}
 	return qtx.SetDeploymentBuildImage(ctx, genDb.SetDeploymentBuildImageParams{
-		ID: deployment.ID, Image: image,
+		ID:          deployment.ID,
 		ImageDigest: *build.ImageDigest,
 	})
 }

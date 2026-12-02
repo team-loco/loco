@@ -61,10 +61,25 @@ func (f bucketsFixture) seed(
 		t.Fatal(err)
 	}
 	_, err = f.pool.Exec(t.Context(), `
-UPDATE deployments
-SET created_at = $2, status = $3, image_repository = $4
-WHERE id = $1`, id, createdAt, status, image)
+UPDATE deployment_requests
+SET created_at = $2, image_repository = $3
+WHERE id = $1`, id, createdAt, image)
 	if err != nil {
+		t.Fatal(err)
+	}
+	phase := string(status)
+	if status == genDb.DeploymentStatusBuilding {
+		phase = string(genDb.PlacementStatusPending)
+	}
+	if _, err := f.pool.Exec(
+		t.Context(),
+		`INSERT INTO deployment_region_results(deployment_id,region,cluster_id,outcome)
+		VALUES($1,$2,$3,$4)`,
+		id,
+		testRegion,
+		f.clusterID,
+		phase,
+	); err != nil {
 		t.Fatal(err)
 	}
 	return id
@@ -357,7 +372,7 @@ func TestListDeploymentsFiltersByBuild(t *testing.T) {
 	redeploy := f.seed(t, f.resourceID, genDb.DeploymentStatusRunning, bucketsBase.Add(3*time.Minute), "nginx:1")
 	for _, id := range []uuid.UUID{first, redeploy} {
 		_, err := f.pool.Exec(t.Context(),
-			`UPDATE deployments SET build_id = $2 WHERE id = $1`,
+			`UPDATE deployment_requests SET build_id = $2 WHERE id = $1`,
 			id, build.String())
 		if err != nil {
 			t.Fatal(err)

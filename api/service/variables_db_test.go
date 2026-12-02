@@ -358,7 +358,7 @@ func TestReplayKeepsSecretAuthorizationAfterReferencedVariableBecomesPlain(t *te
 		t.Fatal("denied replay created a deployment")
 	}
 	// The current dependency can no longer resolve; the replay still uses its captured bindings.
-	if _, err = f.pool.Exec(t.Context(), `UPDATE deployments
+	if _, err = f.pool.Exec(t.Context(), `UPDATE deployment_requests
 		SET spec = jsonb_set(spec, '{env}', $2::jsonb) WHERE resource_id = $1`,
 		api, `{"DB_HOST":"${{secrets.MISSING}}"}`); err != nil {
 		t.Fatal(err)

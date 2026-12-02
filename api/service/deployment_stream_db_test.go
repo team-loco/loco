@@ -113,7 +113,7 @@ func TestDeploymentStreamHistoryResumeAndNotifications(t *testing.T) {
 	started := time.Now()
 	if _, err = f.pool.Exec(
 		t.Context(),
-		`UPDATE deployments SET status='crashed' WHERE id=$1`,
+		`UPDATE placements SET status='crashed' WHERE deployment_id=$1`,
 		id,
 	); err != nil {
 		t.Fatal(err)
@@ -129,7 +129,11 @@ func TestDeploymentStreamHistoryResumeAndNotifications(t *testing.T) {
 		len(event.GetActivity()) != 0 {
 		t.Fatalf("crashed report=%v", event)
 	}
-	if _, err = f.pool.Exec(t.Context(), `UPDATE deployments SET status='running' WHERE id=$1`, id); err != nil {
+	if _, err = f.pool.Exec(
+		t.Context(),
+		`UPDATE placements SET status='running' WHERE deployment_id=$1`,
+		id,
+	); err != nil {
 		t.Fatal(err)
 	}
 	event, err = stream.Receive()
@@ -160,7 +164,7 @@ func TestDeploymentStreamTerminalStatuses(t *testing.T) {
 			}
 			if _, err = f.pool.Exec(
 				t.Context(),
-				`UPDATE deployments SET status=$2 WHERE id=$1`,
+				`UPDATE placements SET status=$2::text::placement_status WHERE deployment_id=$1`,
 				uuid.MustParse(created.GetDeploymentId()),
 				status,
 			); err != nil {
@@ -216,8 +220,7 @@ func TestDeploymentStreamFollowsFailedDeploymentRecovery(t *testing.T) {
 	}
 	id := uuid.MustParse(created.GetDeploymentId())
 	for _, statement := range []string{
-		`UPDATE deployment_placements SET status='failed' WHERE deployment_id=$1`,
-		`UPDATE deployments SET status='failed' WHERE id=$1`,
+		`UPDATE placements SET status='failed' WHERE deployment_id=$1`,
 	} {
 		if _, err = f.pool.Exec(t.Context(), statement, id); err != nil {
 			t.Fatal(err)

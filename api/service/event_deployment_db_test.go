@@ -46,10 +46,9 @@ func observeDeploymentEvents(t *testing.T, f *scopedAuditFixture) uuid.UUID {
 			t.Fatal(err)
 		}
 		if err := f.pool.QueryRow(t.Context(), `
-INSERT INTO deployments (resource_id, status, environment_id, spec, spec_version,
-                         trigger, requested_by_audit_id, build_id)
-VALUES ($1, 'deploying', $2, jsonb_build_object('build', jsonb_build_object('buildId', $3::text)),
-        1, 'deploy', $4, $3::uuid)
+INSERT INTO deployment_requests (resource_id, environment_id, spec, spec_version, trigger,
+    requested_by_audit_id, build_id) VALUES ($1, $2, jsonb_build_object('build', jsonb_build_object('buildId',
+    $3::text)), 1, 'deploy', $4, $3::uuid)
 RETURNING id`, f.resourceID, envID, buildID, auditID).Scan(&deployed[i]); err != nil {
 			t.Fatal(err)
 		}

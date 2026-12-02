@@ -80,7 +80,7 @@ FROM (
            c.cause AS status_cause,
            region_status(c.cause, i.ready_replicas, i.desired_replicas, i.placement_status, i.cron_state)::text AS status,
            COALESCE((SELECT d.id::text FROM deployments d
-            JOIN deployment_placements dp ON dp.deployment_id = d.id AND dp.region = i.region
+            JOIN deployment_regions dp ON dp.deployment_id = d.id AND dp.region = i.region
             WHERE d.resource_id = i.resource_id
               AND d.environment_id = i.environment_id
               AND d.id <> i.deployment_id
@@ -153,14 +153,11 @@ SELECT r.id, r.slug
 FROM resources r
 WHERE r.workspace_id = $1;
 
--- name: SetPlacementRegionStatus :exec
+-- name: SetRegionStatusTime :exec
 UPDATE placements
-SET region_status = sqlc.arg(region_status), region_status_since = NOW()
-WHERE resource_id = sqlc.arg(resource_id)
-  AND environment_id = sqlc.arg(environment_id)
-  AND cluster_id = sqlc.arg(cluster_id)
-  AND NOT desired_deleted
-  AND region_status <> sqlc.arg(region_status);
+SET region_status_times = jsonb_set(region_status_times, ARRAY[sqlc.arg(region_status)::text], to_jsonb(clock_timestamp()))
+WHERE resource_id = sqlc.arg(resource_id) AND environment_id = sqlc.arg(environment_id)
+  AND cluster_id = sqlc.arg(cluster_id) AND NOT desired_deleted;
 
 -- name: ListOrgResources :many
 SELECT r.id, r.name, r.slug, r.type, r.created_at, w.id AS workspace_id, w.name AS workspace_name

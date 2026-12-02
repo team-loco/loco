@@ -38,7 +38,7 @@ func newCronFixture(t *testing.T) *cronFixture {
 	f := job.deployFixture
 	ctx := context.Background()
 	placement := f.placement(t, f.clusterID)
-	if _, err := f.pool.Exec(ctx, `UPDATE deployment_placements SET status = 'running', deployed = true
+	if _, err := f.pool.Exec(ctx, `UPDATE placements SET status = 'running', deployed = true
 WHERE deployment_id = $1`, *placement.DeploymentID); err != nil {
 		t.Fatalf("accept the version: %v", err)
 	}
@@ -396,7 +396,8 @@ func TestAReplayedMissedReportSkipsATimePrunedAtATieWithAnotherRegion(t *testing
 	f.recordMissed(t, ticks...)
 	for _, tk := range ticks {
 		if _, err := f.pool.Exec(ctx, `
-INSERT INTO cron_runs (resource_id, environment_id, cluster_id, region, trigger, scheduled_at, outcome, missed_reason)
+INSERT INTO cron_runs (resource_id, environment_id, cluster_id, region, trigger, scheduled_at, outcome,
+    missed_reason)
 VALUES ($1, $2, $3, 'us-va-1', 'schedule', $4, 'missed', 'cluster_down')`,
 			f.resourceID, f.envID, f.otherCluster, tk.GetScheduledAt().AsTime()); err != nil {
 			t.Fatalf("record another region's missed run: %v", err)
@@ -523,13 +524,17 @@ func (f *cronFixture) supersedeVersion(t *testing.T) {
 	t.Helper()
 	if _, err := f.pool.Exec(context.Background(), `
 WITH newer AS (
-    INSERT INTO deployments (resource_id, status, environment_id, spec, spec_version, trigger, requested_by_audit_id)
-    SELECT resource_id, 'running', environment_id, spec, spec_version, 'deploy', requested_by_audit_id
-    FROM deployments WHERE id = $1 RETURNING id
+    INSERT INTO deployment_requests (resource_id, environment_id, spec, spec_version, trigger,
+    requested_by_audit_id) SELECT resource_id, environment_id, spec, spec_version, 'deploy',
+    requested_by_audit_id FROM deployments WHERE id = $1 RETURNING id
 ), superseded AS (
-    UPDATE deployments SET status = 'superseded' WHERE id = $1
+    INSERT INTO deployment_region_results(deployment_id,region,cluster_id,outcome,deployed,started_at,
+    revision,snapshot)
+    SELECT deployment_id,region,cluster_id,'running',true,COALESCE(started_at,NOW()),desired_revision,rollout
+    FROM placements WHERE deployment_id=$1
 )
-UPDATE placements SET deployment_id = (SELECT id FROM newer) WHERE deployment_id = $1`, f.deploymentID); err != nil {
+UPDATE placements SET deployment_id = (SELECT id FROM newer),status='running',deployed=true,started_at=NOW()
+    WHERE deployment_id = $1`, f.deploymentID); err != nil {
 		t.Fatalf("supersede the version: %v", err)
 	}
 }

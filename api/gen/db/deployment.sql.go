@@ -12,6 +12,42 @@ import (
 	"github.com/google/uuid"
 )
 
+const admitPlacement = `-- name: AdmitPlacement :exec
+UPDATE placements p
+SET capacity_holds = COALESCE((
+        SELECT jsonb_agg(h.value) FROM jsonb_array_elements(p.capacity_holds) AS h(value)
+        JOIN deployment_regions r ON r.deployment_id = (h.value->>'deploymentId')::uuid AND r.region = p.region
+        WHERE r.status NOT IN ('canceled','superseded','failed')
+          AND ((h.value->>'placedAt')::timestamptz IS NULL OR (h.value->>'placedAt')::timestamptz > (
+              SELECT capacity_reported_at FROM cluster_heartbeats WHERE cluster_id = p.cluster_id))
+    ), '[]'::jsonb) || jsonb_build_array(jsonb_build_object(
+        'deploymentId', $1::uuid,
+        'replicas', $2::int,
+        'cpu', $3::bigint,
+        'memory', $4::bigint,
+        'placedAt', CASE WHEN p.pending_deployment_id = $1 THEN NULL ELSE p.placed_at END))
+WHERE p.cluster_id = $5 AND (p.deployment_id = $1 OR p.pending_deployment_id = $1)
+`
+
+type AdmitPlacementParams struct {
+	DeploymentID          uuid.UUID `json:"deploymentId"`
+	AdmittedReplicas      int32     `json:"admittedReplicas"`
+	AdmittedCpuMillicores int64     `json:"admittedCpuMillicores"`
+	AdmittedMemoryBytes   int64     `json:"admittedMemoryBytes"`
+	ClusterID             uuid.UUID `json:"clusterId"`
+}
+
+func (q *Queries) AdmitPlacement(ctx context.Context, arg AdmitPlacementParams) error {
+	_, err := q.db.Exec(ctx, admitPlacement,
+		arg.DeploymentID,
+		arg.AdmittedReplicas,
+		arg.AdmittedCpuMillicores,
+		arg.AdmittedMemoryBytes,
+		arg.ClusterID,
+	)
+	return err
+}
+
 const buildUsedByOtherDeployments = `-- name: BuildUsedByOtherDeployments :one
 SELECT EXISTS (
     SELECT 1 FROM deployments
@@ -90,14 +126,12 @@ func (q *Queries) CountDeployments(ctx context.Context, arg CountDeploymentsPara
 
 const createDeployment = `-- name: CreateDeployment :one
 
-INSERT INTO deployments (resource_id, status, spec, spec_version, environment_id, plain_env, secret_env, requested_by_audit_id, commit_sha, commit_dirty, trigger, source_deployment_id, traceparent, build_id, image_repository, image_digest, image_tag)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
-RETURNING id
+INSERT INTO deployment_requests (resource_id, spec, spec_version, environment_id, plain_env, secret_env, requested_by_audit_id, commit_sha, commit_dirty, trigger, source_deployment_id, traceparent, build_id, image_repository, image_digest, image_tag)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16) RETURNING id
 `
 
 type CreateDeploymentParams struct {
 	ResourceID         uuid.UUID         `json:"resourceId"`
-	Status             DeploymentStatus  `json:"status"`
 	Spec               []byte            `json:"spec"`
 	SpecVersion        int32             `json:"specVersion"`
 	EnvironmentID      uuid.UUID         `json:"environmentId"`
@@ -119,7 +153,6 @@ type CreateDeploymentParams struct {
 func (q *Queries) CreateDeployment(ctx context.Context, arg CreateDeploymentParams) (uuid.UUID, error) {
 	row := q.db.QueryRow(ctx, createDeployment,
 		arg.ResourceID,
-		arg.Status,
 		arg.Spec,
 		arg.SpecVersion,
 		arg.EnvironmentID,
@@ -141,66 +174,104 @@ func (q *Queries) CreateDeployment(ctx context.Context, arg CreateDeploymentPara
 	return id, err
 }
 
-const createDeploymentPlacement = `-- name: CreateDeploymentPlacement :exec
-INSERT INTO deployment_placements (
-    deployment_id, cluster_id, region, desired_replicas, status, image,
-    admitted_replicas, admitted_cpu_millicores, admitted_memory_bytes, placed_at
+const finishPendingRegion = `-- name: FinishPendingRegion :exec
+WITH finished AS (
+    INSERT INTO deployment_region_results (deployment_id, cluster_id, region, outcome, deployed, completed_at, revision, snapshot)
+    SELECT p.pending_deployment_id, p.cluster_id, p.region, $3::placement_status, false, NOW(), 0, $4::jsonb
+    FROM placements p WHERE p.pending_deployment_id = $1 AND p.cluster_id = $2
+    ON CONFLICT (deployment_id,region) DO UPDATE SET outcome = EXCLUDED.outcome, completed_at = EXCLUDED.completed_at, snapshot = EXCLUDED.snapshot
 )
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, CASE WHEN $5::placement_status = 'pending' THEN NULL ELSE clock_timestamp() END)
+, unused AS (
+    DELETE FROM placements p WHERE p.pending_deployment_id = $1
+      AND p.cluster_id = $2 AND p.desired_spec IS NULL
+)
+UPDATE placements p SET pending_deployment_id = NULL WHERE p.pending_deployment_id = $1
+  AND p.cluster_id = $2 AND p.desired_spec IS NOT NULL
 `
 
-type CreateDeploymentPlacementParams struct {
-	DeploymentID          uuid.UUID       `json:"deploymentId"`
-	ClusterID             uuid.UUID       `json:"clusterId"`
-	Region                string          `json:"region"`
-	DesiredReplicas       int32           `json:"desiredReplicas"`
-	Status                PlacementStatus `json:"status"`
-	Image                 string          `json:"image"`
-	AdmittedReplicas      int32           `json:"admittedReplicas"`
-	AdmittedCpuMillicores int64           `json:"admittedCpuMillicores"`
-	AdmittedMemoryBytes   int64           `json:"admittedMemoryBytes"`
+type FinishPendingRegionParams struct {
+	DeploymentID *uuid.UUID      `json:"deploymentId"`
+	ClusterID    uuid.UUID       `json:"clusterId"`
+	Outcome      PlacementStatus `json:"outcome"`
+	Snapshot     []byte          `json:"snapshot"`
 }
 
-func (q *Queries) CreateDeploymentPlacement(ctx context.Context, arg CreateDeploymentPlacementParams) error {
-	_, err := q.db.Exec(ctx, createDeploymentPlacement,
+func (q *Queries) FinishPendingRegion(ctx context.Context, arg FinishPendingRegionParams) error {
+	_, err := q.db.Exec(ctx, finishPendingRegion,
 		arg.DeploymentID,
 		arg.ClusterID,
-		arg.Region,
-		arg.DesiredReplicas,
-		arg.Status,
-		arg.Image,
-		arg.AdmittedReplicas,
-		arg.AdmittedCpuMillicores,
-		arg.AdmittedMemoryBytes,
+		arg.Outcome,
+		arg.Snapshot,
 	)
 	return err
 }
 
-const deployDeploymentPlacement = `-- name: DeployDeploymentPlacement :execrows
-UPDATE deployment_placements
-SET deployed = true, started_at = COALESCE(started_at, NOW()), updated_at = NOW()
-WHERE deployment_id = $1
-  AND cluster_id = $2
-  AND status = 'running'
-  AND NOT deployed
+const finishPlacementRegions = `-- name: FinishPlacementRegions :many
+WITH current AS (
+    INSERT INTO deployment_region_results (deployment_id, cluster_id, region, outcome, deployed, placed_at, started_at, completed_at, revision, snapshot, superseded_by)
+    SELECT p.deployment_id, p.cluster_id, p.region,
+           CASE WHEN p.started_at IS NULL AND p.status IN ('pending','deploying','running','degraded','crashed') THEN 'canceled'::placement_status ELSE p.status END,
+           p.deployed, p.placed_at, p.started_at,
+           CASE WHEN p.started_at IS NULL THEN COALESCE(p.completed_at,NOW()) ELSE p.completed_at END,
+           p.desired_revision,
+           CASE WHEN p.reported_deployment_id = p.deployment_id THEN p.rollout ELSE '{}'::jsonb END,
+           CASE WHEN p.started_at IS NULL AND p.status IN ('pending','deploying','running','degraded','crashed') THEN $1::uuid ELSE NULL END
+    FROM placements p WHERE p.resource_id = $2 AND p.environment_id = $3
+      AND p.cluster_id = $4 AND p.deployment_id IS NOT NULL
+      AND p.deployment_id IS DISTINCT FROM $1::uuid AND $5::boolean
+    ON CONFLICT (deployment_id,region) DO UPDATE SET outcome = EXCLUDED.outcome, deployed = EXCLUDED.deployed,
+       placed_at = EXCLUDED.placed_at, started_at = EXCLUDED.started_at, completed_at = EXCLUDED.completed_at,
+       revision = EXCLUDED.revision, snapshot = EXCLUDED.snapshot, cluster_id = EXCLUDED.cluster_id, superseded_by = EXCLUDED.superseded_by
+    RETURNING deployment_id
+), pending AS (
+    INSERT INTO deployment_region_results (deployment_id, cluster_id, region, outcome, deployed, completed_at, revision, snapshot, superseded_by)
+    SELECT p.pending_deployment_id, p.cluster_id, p.region, 'canceled', false, NOW(), 0, '{}', $1::uuid
+    FROM placements p WHERE p.resource_id = $2 AND p.environment_id = $3
+      AND p.cluster_id = $4 AND p.pending_deployment_id IS NOT NULL
+      AND p.pending_deployment_id IS DISTINCT FROM $1::uuid
+    ON CONFLICT (deployment_id,region) DO UPDATE SET outcome = EXCLUDED.outcome, completed_at = EXCLUDED.completed_at,
+       snapshot = EXCLUDED.snapshot, cluster_id = EXCLUDED.cluster_id, superseded_by = EXCLUDED.superseded_by
+    RETURNING deployment_id
+)
+SELECT deployment_id FROM current UNION SELECT deployment_id FROM pending
 `
 
-type DeployDeploymentPlacementParams struct {
-	DeploymentID uuid.UUID `json:"deploymentId"`
-	ClusterID    uuid.UUID `json:"clusterId"`
+type FinishPlacementRegionsParams struct {
+	NextDeploymentID *uuid.UUID `json:"nextDeploymentId"`
+	ResourceID       uuid.UUID  `json:"resourceId"`
+	EnvironmentID    uuid.UUID  `json:"environmentId"`
+	ClusterID        uuid.UUID  `json:"clusterId"`
+	FinishCurrent    bool       `json:"finishCurrent"`
 }
 
-// Records that a running placement's current revision became healthy with every replica available.
-func (q *Queries) DeployDeploymentPlacement(ctx context.Context, arg DeployDeploymentPlacementParams) (int64, error) {
-	result, err := q.db.Exec(ctx, deployDeploymentPlacement, arg.DeploymentID, arg.ClusterID)
+func (q *Queries) FinishPlacementRegions(ctx context.Context, arg FinishPlacementRegionsParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, finishPlacementRegions,
+		arg.NextDeploymentID,
+		arg.ResourceID,
+		arg.EnvironmentID,
+		arg.ClusterID,
+		arg.FinishCurrent,
+	)
 	if err != nil {
-		return 0, err
+		return nil, err
 	}
-	return result.RowsAffected(), nil
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var deployment_id uuid.UUID
+		if err := rows.Scan(&deployment_id); err != nil {
+			return nil, err
+		}
+		items = append(items, deployment_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const getDeploymentByID = `-- name: GetDeploymentByID :one
-SELECT id, resource_id, status, environment_id, spec, build_id, image_repository, image_digest, image_tag, spec_version, trigger, source_deployment_id, requested_by_audit_id, canceled_by_audit_id, commit_sha, commit_dirty, plain_env, secret_env, activity_seq, traceparent, ready, created_at, started_at, completed_at, updated_at FROM deployments WHERE id = $1
+SELECT id, resource_id, environment_id, spec, build_id, image_repository, image_digest, image_tag, spec_version, trigger, source_deployment_id, requested_by_audit_id, canceled_by_audit_id, commit_sha, commit_dirty, plain_env, secret_env, activity_seq, traceparent, created_at, started_at, completed_at, updated_at, status, ready FROM deployments WHERE id = $1
 `
 
 func (q *Queries) GetDeploymentByID(ctx context.Context, id uuid.UUID) (Deployment, error) {
@@ -209,7 +280,6 @@ func (q *Queries) GetDeploymentByID(ctx context.Context, id uuid.UUID) (Deployme
 	err := row.Scan(
 		&i.ID,
 		&i.ResourceID,
-		&i.Status,
 		&i.EnvironmentID,
 		&i.Spec,
 		&i.BuildID,
@@ -227,11 +297,12 @@ func (q *Queries) GetDeploymentByID(ctx context.Context, id uuid.UUID) (Deployme
 		&i.SecretEnv,
 		&i.ActivitySeq,
 		&i.Traceparent,
-		&i.Ready,
 		&i.CreatedAt,
 		&i.StartedAt,
 		&i.CompletedAt,
 		&i.UpdatedAt,
+		&i.Status,
+		&i.Ready,
 	)
 	return i, err
 }
@@ -265,7 +336,7 @@ func (q *Queries) GetDeploymentEvent(ctx context.Context, id uuid.UUID) (GetDepl
 }
 
 const getDeploymentPlacement = `-- name: GetDeploymentPlacement :one
-SELECT deployment_id, cluster_id, region, desired_replicas, admitted_replicas, admitted_cpu_millicores, admitted_memory_bytes, placed_at, status, image, superseded_by, deployed, started_at, completed_at, updated_at FROM deployment_placements WHERE deployment_id = $1 AND cluster_id = $2
+SELECT deployment_id, cluster_id, region, desired_replicas, status, deployed, placed_at, started_at, completed_at, superseded_by, image, revision, snapshot FROM deployment_regions WHERE deployment_id = $1 AND cluster_id = $2
 `
 
 type GetDeploymentPlacementParams struct {
@@ -273,25 +344,23 @@ type GetDeploymentPlacementParams struct {
 	ClusterID    uuid.UUID `json:"clusterId"`
 }
 
-func (q *Queries) GetDeploymentPlacement(ctx context.Context, arg GetDeploymentPlacementParams) (DeploymentPlacement, error) {
+func (q *Queries) GetDeploymentPlacement(ctx context.Context, arg GetDeploymentPlacementParams) (DeploymentRegion, error) {
 	row := q.db.QueryRow(ctx, getDeploymentPlacement, arg.DeploymentID, arg.ClusterID)
-	var i DeploymentPlacement
+	var i DeploymentRegion
 	err := row.Scan(
 		&i.DeploymentID,
 		&i.ClusterID,
 		&i.Region,
 		&i.DesiredReplicas,
-		&i.AdmittedReplicas,
-		&i.AdmittedCpuMillicores,
-		&i.AdmittedMemoryBytes,
-		&i.PlacedAt,
 		&i.Status,
-		&i.Image,
-		&i.SupersededBy,
 		&i.Deployed,
+		&i.PlacedAt,
 		&i.StartedAt,
 		&i.CompletedAt,
-		&i.UpdatedAt,
+		&i.SupersededBy,
+		&i.Image,
+		&i.Revision,
+		&i.Snapshot,
 	)
 	return i, err
 }
@@ -308,8 +377,8 @@ func (q *Queries) GetDeploymentResourceID(ctx context.Context, id uuid.UUID) (uu
 }
 
 const getDeploymentView = `-- name: GetDeploymentView :one
-SELECT d.id, d.resource_id, d.status, d.environment_id, d.spec, d.build_id, d.image_repository, d.image_digest, d.image_tag, d.spec_version, d.trigger, d.source_deployment_id, d.requested_by_audit_id, d.canceled_by_audit_id, d.commit_sha, d.commit_dirty, d.plain_env, d.secret_env, d.activity_seq, d.traceparent, d.ready, d.created_at, d.started_at, d.completed_at, d.updated_at, r.type AS resource_type, r.name AS resource_name,
-       deployment_placements_json(d.id)::jsonb AS placements,
+SELECT d.id, d.resource_id, d.environment_id, d.spec, d.build_id, d.image_repository, d.image_digest, d.image_tag, d.spec_version, d.trigger, d.source_deployment_id, d.requested_by_audit_id, d.canceled_by_audit_id, d.commit_sha, d.commit_dirty, d.plain_env, d.secret_env, d.activity_seq, d.traceparent, d.created_at, d.started_at, d.completed_at, d.updated_at, d.status, d.ready, r.type AS resource_type, r.name AS resource_name,
+       deployment_regions_json(d.id)::jsonb AS placements,
        rb.principal AS requested_by,
        cb.principal AS canceled_by,
        COALESCE(b.git_commit_message, '')::text AS commit_message
@@ -337,7 +406,6 @@ func (q *Queries) GetDeploymentView(ctx context.Context, id uuid.UUID) (GetDeplo
 	err := row.Scan(
 		&i.Deployment.ID,
 		&i.Deployment.ResourceID,
-		&i.Deployment.Status,
 		&i.Deployment.EnvironmentID,
 		&i.Deployment.Spec,
 		&i.Deployment.BuildID,
@@ -355,11 +423,12 @@ func (q *Queries) GetDeploymentView(ctx context.Context, id uuid.UUID) (GetDeplo
 		&i.Deployment.SecretEnv,
 		&i.Deployment.ActivitySeq,
 		&i.Deployment.Traceparent,
-		&i.Deployment.Ready,
 		&i.Deployment.CreatedAt,
 		&i.Deployment.StartedAt,
 		&i.Deployment.CompletedAt,
 		&i.Deployment.UpdatedAt,
+		&i.Deployment.Status,
+		&i.Deployment.Ready,
 		&i.ResourceType,
 		&i.ResourceName,
 		&i.Placements,
@@ -371,8 +440,8 @@ func (q *Queries) GetDeploymentView(ctx context.Context, id uuid.UUID) (GetDeplo
 }
 
 const getLiveDeploymentForRegion = `-- name: GetLiveDeploymentForRegion :one
-SELECT d.id, d.resource_id, d.status, d.environment_id, d.spec, d.build_id, d.image_repository, d.image_digest, d.image_tag, d.spec_version, d.trigger, d.source_deployment_id, d.requested_by_audit_id, d.canceled_by_audit_id, d.commit_sha, d.commit_dirty, d.plain_env, d.secret_env, d.activity_seq, d.traceparent, d.ready, d.created_at, d.started_at, d.completed_at, d.updated_at, l.cluster_id, l.region, l.desired_replicas, l.status AS placement_status
-FROM live_deployment_placements l
+SELECT d.id, d.resource_id, d.environment_id, d.spec, d.build_id, d.image_repository, d.image_digest, d.image_tag, d.spec_version, d.trigger, d.source_deployment_id, d.requested_by_audit_id, d.canceled_by_audit_id, d.commit_sha, d.commit_dirty, d.plain_env, d.secret_env, d.activity_seq, d.traceparent, d.created_at, d.started_at, d.completed_at, d.updated_at, d.status, d.ready, l.cluster_id, l.region, l.desired_replicas, l.status AS placement_status
+FROM live_regions l
 JOIN deployments d ON d.id = l.deployment_id
 WHERE l.resource_id = $1 AND l.environment_id = $2 AND l.region = $3
 ORDER BY d.created_at DESC, d.id DESC
@@ -399,7 +468,6 @@ func (q *Queries) GetLiveDeploymentForRegion(ctx context.Context, arg GetLiveDep
 	err := row.Scan(
 		&i.Deployment.ID,
 		&i.Deployment.ResourceID,
-		&i.Deployment.Status,
 		&i.Deployment.EnvironmentID,
 		&i.Deployment.Spec,
 		&i.Deployment.BuildID,
@@ -417,11 +485,12 @@ func (q *Queries) GetLiveDeploymentForRegion(ctx context.Context, arg GetLiveDep
 		&i.Deployment.SecretEnv,
 		&i.Deployment.ActivitySeq,
 		&i.Deployment.Traceparent,
-		&i.Deployment.Ready,
 		&i.Deployment.CreatedAt,
 		&i.Deployment.StartedAt,
 		&i.Deployment.CompletedAt,
 		&i.Deployment.UpdatedAt,
+		&i.Deployment.Status,
+		&i.Deployment.Ready,
 		&i.ClusterID,
 		&i.Region,
 		&i.DesiredReplicas,
@@ -431,10 +500,10 @@ func (q *Queries) GetLiveDeploymentForRegion(ctx context.Context, arg GetLiveDep
 }
 
 const listBuildingDeployments = `-- name: ListBuildingDeployments :many
-SELECT id, resource_id, status, environment_id, spec, build_id, image_repository, image_digest, image_tag, spec_version, trigger, source_deployment_id, requested_by_audit_id, canceled_by_audit_id, commit_sha, commit_dirty, plain_env, secret_env, activity_seq, traceparent, ready, created_at, started_at, completed_at, updated_at FROM deployments
+SELECT id, resource_id, environment_id, spec, build_id, image_repository, image_digest, image_tag, spec_version, trigger, source_deployment_id, requested_by_audit_id, canceled_by_audit_id, commit_sha, commit_dirty, plain_env, secret_env, activity_seq, traceparent, created_at, started_at, completed_at, updated_at, status, ready FROM deployments
 WHERE build_id = $1::uuid
  AND status = 'building'
-ORDER BY id FOR UPDATE
+ORDER BY id
 `
 
 func (q *Queries) ListBuildingDeployments(ctx context.Context, buildID uuid.UUID) ([]Deployment, error) {
@@ -449,7 +518,6 @@ func (q *Queries) ListBuildingDeployments(ctx context.Context, buildID uuid.UUID
 		if err := rows.Scan(
 			&i.ID,
 			&i.ResourceID,
-			&i.Status,
 			&i.EnvironmentID,
 			&i.Spec,
 			&i.BuildID,
@@ -467,11 +535,12 @@ func (q *Queries) ListBuildingDeployments(ctx context.Context, buildID uuid.UUID
 			&i.SecretEnv,
 			&i.ActivitySeq,
 			&i.Traceparent,
-			&i.Ready,
 			&i.CreatedAt,
 			&i.StartedAt,
 			&i.CompletedAt,
 			&i.UpdatedAt,
+			&i.Status,
+			&i.Ready,
 		); err != nil {
 			return nil, err
 		}
@@ -484,34 +553,32 @@ func (q *Queries) ListBuildingDeployments(ctx context.Context, buildID uuid.UUID
 }
 
 const listDeploymentPlacements = `-- name: ListDeploymentPlacements :many
-SELECT deployment_id, cluster_id, region, desired_replicas, admitted_replicas, admitted_cpu_millicores, admitted_memory_bytes, placed_at, status, image, superseded_by, deployed, started_at, completed_at, updated_at FROM deployment_placements WHERE deployment_id = $1 ORDER BY region, cluster_id
+SELECT deployment_id, cluster_id, region, desired_replicas, status, deployed, placed_at, started_at, completed_at, superseded_by, image, revision, snapshot FROM deployment_regions WHERE deployment_id = $1 ORDER BY region, cluster_id
 `
 
-func (q *Queries) ListDeploymentPlacements(ctx context.Context, deploymentID uuid.UUID) ([]DeploymentPlacement, error) {
+func (q *Queries) ListDeploymentPlacements(ctx context.Context, deploymentID uuid.UUID) ([]DeploymentRegion, error) {
 	rows, err := q.db.Query(ctx, listDeploymentPlacements, deploymentID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []DeploymentPlacement
+	var items []DeploymentRegion
 	for rows.Next() {
-		var i DeploymentPlacement
+		var i DeploymentRegion
 		if err := rows.Scan(
 			&i.DeploymentID,
 			&i.ClusterID,
 			&i.Region,
 			&i.DesiredReplicas,
-			&i.AdmittedReplicas,
-			&i.AdmittedCpuMillicores,
-			&i.AdmittedMemoryBytes,
-			&i.PlacedAt,
 			&i.Status,
-			&i.Image,
-			&i.SupersededBy,
 			&i.Deployed,
+			&i.PlacedAt,
 			&i.StartedAt,
 			&i.CompletedAt,
-			&i.UpdatedAt,
+			&i.SupersededBy,
+			&i.Image,
+			&i.Revision,
+			&i.Snapshot,
 		); err != nil {
 			return nil, err
 		}
@@ -524,8 +591,8 @@ func (q *Queries) ListDeploymentPlacements(ctx context.Context, deploymentID uui
 }
 
 const listEnvironmentDeployments = `-- name: ListEnvironmentDeployments :many
-SELECT d.id, d.resource_id, d.status, d.environment_id, d.spec, d.build_id, d.image_repository, d.image_digest, d.image_tag, d.spec_version, d.trigger, d.source_deployment_id, d.requested_by_audit_id, d.canceled_by_audit_id, d.commit_sha, d.commit_dirty, d.plain_env, d.secret_env, d.activity_seq, d.traceparent, d.ready, d.created_at, d.started_at, d.completed_at, d.updated_at, r.type AS resource_type, r.name AS resource_name,
-       deployment_placements_json(d.id)::jsonb AS placements,
+SELECT d.id, d.resource_id, d.environment_id, d.spec, d.build_id, d.image_repository, d.image_digest, d.image_tag, d.spec_version, d.trigger, d.source_deployment_id, d.requested_by_audit_id, d.canceled_by_audit_id, d.commit_sha, d.commit_dirty, d.plain_env, d.secret_env, d.activity_seq, d.traceparent, d.created_at, d.started_at, d.completed_at, d.updated_at, d.status, d.ready, r.type AS resource_type, r.name AS resource_name,
+       deployment_regions_json(d.id)::jsonb AS placements,
        rb.principal AS requested_by,
        cb.principal AS canceled_by,
        COALESCE(b.git_commit_message, '')::text AS commit_message
@@ -606,7 +673,6 @@ func (q *Queries) ListEnvironmentDeployments(ctx context.Context, arg ListEnviro
 		if err := rows.Scan(
 			&i.Deployment.ID,
 			&i.Deployment.ResourceID,
-			&i.Deployment.Status,
 			&i.Deployment.EnvironmentID,
 			&i.Deployment.Spec,
 			&i.Deployment.BuildID,
@@ -624,11 +690,12 @@ func (q *Queries) ListEnvironmentDeployments(ctx context.Context, arg ListEnviro
 			&i.Deployment.SecretEnv,
 			&i.Deployment.ActivitySeq,
 			&i.Deployment.Traceparent,
-			&i.Deployment.Ready,
 			&i.Deployment.CreatedAt,
 			&i.Deployment.StartedAt,
 			&i.Deployment.CompletedAt,
 			&i.Deployment.UpdatedAt,
+			&i.Deployment.Status,
+			&i.Deployment.Ready,
 			&i.ResourceType,
 			&i.ResourceName,
 			&i.Placements,
@@ -647,8 +714,8 @@ func (q *Queries) ListEnvironmentDeployments(ctx context.Context, arg ListEnviro
 }
 
 const listLiveDeploymentsForEnvironment = `-- name: ListLiveDeploymentsForEnvironment :many
-SELECT d.id, d.resource_id, d.status, d.environment_id, d.spec, d.build_id, d.image_repository, d.image_digest, d.image_tag, d.spec_version, d.trigger, d.source_deployment_id, d.requested_by_audit_id, d.canceled_by_audit_id, d.commit_sha, d.commit_dirty, d.plain_env, d.secret_env, d.activity_seq, d.traceparent, d.ready, d.created_at, d.started_at, d.completed_at, d.updated_at, l.cluster_id, l.region, l.desired_replicas, l.status AS placement_status
-FROM live_deployment_placements l
+SELECT d.id, d.resource_id, d.environment_id, d.spec, d.build_id, d.image_repository, d.image_digest, d.image_tag, d.spec_version, d.trigger, d.source_deployment_id, d.requested_by_audit_id, d.canceled_by_audit_id, d.commit_sha, d.commit_dirty, d.plain_env, d.secret_env, d.activity_seq, d.traceparent, d.created_at, d.started_at, d.completed_at, d.updated_at, d.status, d.ready, l.cluster_id, l.region, l.desired_replicas, l.status AS placement_status
+FROM live_regions l
 JOIN deployments d ON d.id = l.deployment_id
 WHERE l.environment_id = $1
 ORDER BY l.resource_id, d.created_at DESC, d.id DESC, l.region, l.cluster_id
@@ -674,7 +741,6 @@ func (q *Queries) ListLiveDeploymentsForEnvironment(ctx context.Context, environ
 		if err := rows.Scan(
 			&i.Deployment.ID,
 			&i.Deployment.ResourceID,
-			&i.Deployment.Status,
 			&i.Deployment.EnvironmentID,
 			&i.Deployment.Spec,
 			&i.Deployment.BuildID,
@@ -692,11 +758,12 @@ func (q *Queries) ListLiveDeploymentsForEnvironment(ctx context.Context, environ
 			&i.Deployment.SecretEnv,
 			&i.Deployment.ActivitySeq,
 			&i.Deployment.Traceparent,
-			&i.Deployment.Ready,
 			&i.Deployment.CreatedAt,
 			&i.Deployment.StartedAt,
 			&i.Deployment.CompletedAt,
 			&i.Deployment.UpdatedAt,
+			&i.Deployment.Status,
+			&i.Deployment.Ready,
 			&i.ClusterID,
 			&i.Region,
 			&i.DesiredReplicas,
@@ -713,8 +780,8 @@ func (q *Queries) ListLiveDeploymentsForEnvironment(ctx context.Context, environ
 }
 
 const listLiveDeploymentsForResource = `-- name: ListLiveDeploymentsForResource :many
-SELECT d.id, d.resource_id, d.status, d.environment_id, d.spec, d.build_id, d.image_repository, d.image_digest, d.image_tag, d.spec_version, d.trigger, d.source_deployment_id, d.requested_by_audit_id, d.canceled_by_audit_id, d.commit_sha, d.commit_dirty, d.plain_env, d.secret_env, d.activity_seq, d.traceparent, d.ready, d.created_at, d.started_at, d.completed_at, d.updated_at, l.cluster_id, l.region, l.desired_replicas, l.status AS placement_status
-FROM live_deployment_placements l
+SELECT d.id, d.resource_id, d.environment_id, d.spec, d.build_id, d.image_repository, d.image_digest, d.image_tag, d.spec_version, d.trigger, d.source_deployment_id, d.requested_by_audit_id, d.canceled_by_audit_id, d.commit_sha, d.commit_dirty, d.plain_env, d.secret_env, d.activity_seq, d.traceparent, d.created_at, d.started_at, d.completed_at, d.updated_at, d.status, d.ready, l.cluster_id, l.region, l.desired_replicas, l.status AS placement_status
+FROM live_regions l
 JOIN deployments d ON d.id = l.deployment_id
 WHERE l.resource_id = $1
 ORDER BY l.environment_id, d.created_at DESC, d.id DESC, l.region, l.cluster_id
@@ -740,7 +807,6 @@ func (q *Queries) ListLiveDeploymentsForResource(ctx context.Context, resourceID
 		if err := rows.Scan(
 			&i.Deployment.ID,
 			&i.Deployment.ResourceID,
-			&i.Deployment.Status,
 			&i.Deployment.EnvironmentID,
 			&i.Deployment.Spec,
 			&i.Deployment.BuildID,
@@ -758,11 +824,12 @@ func (q *Queries) ListLiveDeploymentsForResource(ctx context.Context, resourceID
 			&i.Deployment.SecretEnv,
 			&i.Deployment.ActivitySeq,
 			&i.Deployment.Traceparent,
-			&i.Deployment.Ready,
 			&i.Deployment.CreatedAt,
 			&i.Deployment.StartedAt,
 			&i.Deployment.CompletedAt,
 			&i.Deployment.UpdatedAt,
+			&i.Deployment.Status,
+			&i.Deployment.Ready,
 			&i.ClusterID,
 			&i.Region,
 			&i.DesiredReplicas,
@@ -779,8 +846,8 @@ func (q *Queries) ListLiveDeploymentsForResource(ctx context.Context, resourceID
 }
 
 const listResourceDeployments = `-- name: ListResourceDeployments :many
-SELECT d.id, d.resource_id, d.status, d.environment_id, d.spec, d.build_id, d.image_repository, d.image_digest, d.image_tag, d.spec_version, d.trigger, d.source_deployment_id, d.requested_by_audit_id, d.canceled_by_audit_id, d.commit_sha, d.commit_dirty, d.plain_env, d.secret_env, d.activity_seq, d.traceparent, d.ready, d.created_at, d.started_at, d.completed_at, d.updated_at, r.type AS resource_type, r.name AS resource_name,
-       deployment_placements_json(d.id)::jsonb AS placements,
+SELECT d.id, d.resource_id, d.environment_id, d.spec, d.build_id, d.image_repository, d.image_digest, d.image_tag, d.spec_version, d.trigger, d.source_deployment_id, d.requested_by_audit_id, d.canceled_by_audit_id, d.commit_sha, d.commit_dirty, d.plain_env, d.secret_env, d.activity_seq, d.traceparent, d.created_at, d.started_at, d.completed_at, d.updated_at, d.status, d.ready, r.type AS resource_type, r.name AS resource_name,
+       deployment_regions_json(d.id)::jsonb AS placements,
        rb.principal AS requested_by,
        cb.principal AS canceled_by,
        COALESCE(b.git_commit_message, '')::text AS commit_message
@@ -861,7 +928,6 @@ func (q *Queries) ListResourceDeployments(ctx context.Context, arg ListResourceD
 		if err := rows.Scan(
 			&i.Deployment.ID,
 			&i.Deployment.ResourceID,
-			&i.Deployment.Status,
 			&i.Deployment.EnvironmentID,
 			&i.Deployment.Spec,
 			&i.Deployment.BuildID,
@@ -879,11 +945,12 @@ func (q *Queries) ListResourceDeployments(ctx context.Context, arg ListResourceD
 			&i.Deployment.SecretEnv,
 			&i.Deployment.ActivitySeq,
 			&i.Deployment.Traceparent,
-			&i.Deployment.Ready,
 			&i.Deployment.CreatedAt,
 			&i.Deployment.StartedAt,
 			&i.Deployment.CompletedAt,
 			&i.Deployment.UpdatedAt,
+			&i.Deployment.Status,
+			&i.Deployment.Ready,
 			&i.ResourceType,
 			&i.ResourceName,
 			&i.Placements,
@@ -902,7 +969,7 @@ func (q *Queries) ListResourceDeployments(ctx context.Context, arg ListResourceD
 }
 
 const listResourcesRunningOutsideEnvironment = `-- name: ListResourcesRunningOutsideEnvironment :many
-SELECT DISTINCT resource_id FROM live_deployment_placements
+SELECT DISTINCT resource_id FROM live_regions
 WHERE resource_id = ANY($1::uuid[])
   AND environment_id <> $2
 `
@@ -936,11 +1003,11 @@ const listRunningPlacements = `-- name: ListRunningPlacements :many
 SELECT DISTINCT ON (d.resource_id, dp.cluster_id) d.resource_id, dp.cluster_id, dp.desired_replicas,
        COALESCE(p.ready_replicas, 0)::int AS ready_replicas,
        COALESCE((observed.snapshot->>'desiredReplicas')::int, 0)::int AS observed_desired_replicas
-FROM deployment_placements dp
+FROM deployment_regions dp
 JOIN deployments d ON d.id = dp.deployment_id
 LEFT JOIN placements p ON p.resource_id = d.resource_id AND p.environment_id = d.environment_id
     AND p.cluster_id = dp.cluster_id AND NOT p.desired_deleted
-LEFT JOIN observed_placement_rollouts observed ON observed.placement_id = p.id
+LEFT JOIN placement_observations observed ON observed.placement_id = p.id
 WHERE d.environment_id = $1 AND dp.placed_at IS NOT NULL AND dp.started_at IS NOT NULL
   AND dp.status NOT IN ('canceled', 'superseded', 'failed')
 ORDER BY d.resource_id, dp.cluster_id, dp.placed_at DESC
@@ -983,8 +1050,34 @@ func (q *Queries) ListRunningPlacements(ctx context.Context, environmentID uuid.
 	return items, nil
 }
 
+const listSupersededRegionDeployments = `-- name: ListSupersededRegionDeployments :many
+SELECT DISTINCT r.deployment_id FROM deployment_regions r
+JOIN deployment_requests d ON d.id = r.deployment_id
+WHERE r.superseded_by = $1::uuid AND r.status IN ('canceled','superseded') AND d.canceled_by_audit_id IS NULL AND d.completed_at IS NULL
+`
+
+func (q *Queries) ListSupersededRegionDeployments(ctx context.Context, deploymentID uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, listSupersededRegionDeployments, deploymentID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var deployment_id uuid.UUID
+		if err := rows.Scan(&deployment_id); err != nil {
+			return nil, err
+		}
+		items = append(items, deployment_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockDeployment = `-- name: LockDeployment :exec
-SELECT id FROM deployments WHERE id = $1 FOR UPDATE
+SELECT id FROM deployment_requests WHERE id = $1 FOR UPDATE
 `
 
 func (q *Queries) LockDeployment(ctx context.Context, id uuid.UUID) error {
@@ -1009,8 +1102,26 @@ func (q *Queries) LockPlacementResource(ctx context.Context, arg LockPlacementRe
 	return id, err
 }
 
+const markPlacementDeployed = `-- name: MarkPlacementDeployed :execrows
+UPDATE placements SET deployed = true, started_at = COALESCE(started_at,NOW()), updated_at = NOW()
+WHERE deployment_id = $1::uuid AND cluster_id = $2 AND status = 'running' AND NOT deployed
+`
+
+type MarkPlacementDeployedParams struct {
+	DeploymentID uuid.UUID `json:"deploymentId"`
+	ClusterID    uuid.UUID `json:"clusterId"`
+}
+
+func (q *Queries) MarkPlacementDeployed(ctx context.Context, arg MarkPlacementDeployedParams) (int64, error) {
+	result, err := q.db.Exec(ctx, markPlacementDeployed, arg.DeploymentID, arg.ClusterID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const previousLiveDeploymentForCluster = `-- name: PreviousLiveDeploymentForCluster :one
-SELECT previous.id, previous.resource_id, previous.status, previous.environment_id, previous.spec, previous.build_id, previous.image_repository, previous.image_digest, previous.image_tag, previous.spec_version, previous.trigger, previous.source_deployment_id, previous.requested_by_audit_id, previous.canceled_by_audit_id, previous.commit_sha, previous.commit_dirty, previous.plain_env, previous.secret_env, previous.activity_seq, previous.traceparent, previous.ready, previous.created_at, previous.started_at, previous.completed_at, previous.updated_at FROM deployment_placements dp
+SELECT previous.id, previous.resource_id, previous.environment_id, previous.spec, previous.build_id, previous.image_repository, previous.image_digest, previous.image_tag, previous.spec_version, previous.trigger, previous.source_deployment_id, previous.requested_by_audit_id, previous.canceled_by_audit_id, previous.commit_sha, previous.commit_dirty, previous.plain_env, previous.secret_env, previous.activity_seq, previous.traceparent, previous.created_at, previous.started_at, previous.completed_at, previous.updated_at, previous.status, previous.ready FROM deployment_regions dp
 JOIN deployments previous ON previous.id = dp.deployment_id
 JOIN deployments current ON current.id = $1
 WHERE dp.cluster_id = $2
@@ -1036,7 +1147,6 @@ func (q *Queries) PreviousLiveDeploymentForCluster(ctx context.Context, arg Prev
 	err := row.Scan(
 		&i.ID,
 		&i.ResourceID,
-		&i.Status,
 		&i.EnvironmentID,
 		&i.Spec,
 		&i.BuildID,
@@ -1054,17 +1164,18 @@ func (q *Queries) PreviousLiveDeploymentForCluster(ctx context.Context, arg Prev
 		&i.SecretEnv,
 		&i.ActivitySeq,
 		&i.Traceparent,
-		&i.Ready,
 		&i.CreatedAt,
 		&i.StartedAt,
 		&i.CompletedAt,
 		&i.UpdatedAt,
+		&i.Status,
+		&i.Ready,
 	)
 	return i, err
 }
 
 const previousRunningDeploymentForCluster = `-- name: PreviousRunningDeploymentForCluster :one
-SELECT previous.id, previous.resource_id, previous.status, previous.environment_id, previous.spec, previous.build_id, previous.image_repository, previous.image_digest, previous.image_tag, previous.spec_version, previous.trigger, previous.source_deployment_id, previous.requested_by_audit_id, previous.canceled_by_audit_id, previous.commit_sha, previous.commit_dirty, previous.plain_env, previous.secret_env, previous.activity_seq, previous.traceparent, previous.ready, previous.created_at, previous.started_at, previous.completed_at, previous.updated_at FROM deployment_placements dp
+SELECT previous.id, previous.resource_id, previous.environment_id, previous.spec, previous.build_id, previous.image_repository, previous.image_digest, previous.image_tag, previous.spec_version, previous.trigger, previous.source_deployment_id, previous.requested_by_audit_id, previous.canceled_by_audit_id, previous.commit_sha, previous.commit_dirty, previous.plain_env, previous.secret_env, previous.activity_seq, previous.traceparent, previous.created_at, previous.started_at, previous.completed_at, previous.updated_at, previous.status, previous.ready FROM deployment_regions dp
 JOIN deployments previous ON previous.id = dp.deployment_id
 JOIN deployments current ON current.id = $1
 WHERE dp.cluster_id = $2
@@ -1090,7 +1201,6 @@ func (q *Queries) PreviousRunningDeploymentForCluster(ctx context.Context, arg P
 	err := row.Scan(
 		&i.ID,
 		&i.ResourceID,
-		&i.Status,
 		&i.EnvironmentID,
 		&i.Spec,
 		&i.BuildID,
@@ -1108,24 +1218,25 @@ func (q *Queries) PreviousRunningDeploymentForCluster(ctx context.Context, arg P
 		&i.SecretEnv,
 		&i.ActivitySeq,
 		&i.Traceparent,
-		&i.Ready,
 		&i.CreatedAt,
 		&i.StartedAt,
 		&i.CompletedAt,
 		&i.UpdatedAt,
+		&i.Status,
+		&i.Ready,
 	)
 	return i, err
 }
 
 const pruneDeploymentHistory = `-- name: PruneDeploymentHistory :execrows
-DELETE FROM deployments d
+DELETE FROM deployment_requests d
 WHERE d.id IN (
     SELECT old.id FROM deployments old
     WHERE old.resource_id = $1 AND old.environment_id = $2
     ORDER BY old.created_at DESC, old.id DESC
     OFFSET $3::int
 )
-  AND d.status IN ('superseded', 'failed', 'canceled')
+  AND (SELECT status FROM deployments WHERE id = d.id) IN ('superseded', 'failed', 'canceled')
   AND NOT EXISTS (SELECT 1 FROM referenced_deployments used WHERE used.id = d.id)
 `
 
@@ -1277,71 +1388,93 @@ func (q *Queries) QueryDeploymentBuckets(ctx context.Context, arg QueryDeploymen
 	return items, nil
 }
 
-const recomputeDeploymentStatus = `-- name: RecomputeDeploymentStatus :one
-WITH previous AS (
-    SELECT locked.id, locked.status, locked.ready FROM deployments locked WHERE locked.id = $1 FOR UPDATE
-), next AS (
-    SELECT status, status IN ('running', 'degraded') AND NOT EXISTS (
-        SELECT 1 FROM deployment_placements dp
-        WHERE dp.deployment_id = $1 AND dp.status IN ('running', 'degraded') AND NOT dp.deployed
-    ) AS ready
-    FROM (SELECT deployment_status_from_placements($1) AS status) s
-)
-UPDATE deployments d
-SET status = next.status,
-    ready = next.ready,
-    started_at = CASE WHEN next.ready THEN COALESCE(d.started_at, NOW()) ELSE d.started_at END,
-    completed_at = CASE
-        WHEN next.status IN ('failed', 'canceled', 'superseded') THEN COALESCE(d.completed_at, NOW())
-        ELSE NULL
-    END,
-    updated_at = CASE WHEN next.status <> previous.status THEN NOW() ELSE d.updated_at END
-FROM previous, next
-WHERE d.id = previous.id
-RETURNING previous.status AS previous_status, d.status, previous.ready AS previously_ready, d.ready
+const recordDeploymentTimes = `-- name: RecordDeploymentTimes :exec
+UPDATE deployment_requests d
+SET started_at = CASE WHEN $1::boolean THEN COALESCE(d.started_at,NOW()) ELSE d.started_at END,
+    completed_at = CASE WHEN $2::boolean THEN COALESCE(d.completed_at,NOW()) ELSE NULL END,
+    updated_at = CASE WHEN $3::boolean THEN NOW() ELSE d.updated_at END
+WHERE d.id = $4
 `
 
-type RecomputeDeploymentStatusRow struct {
-	PreviousStatus  DeploymentStatus `json:"previousStatus"`
-	Status          DeploymentStatus `json:"status"`
-	PreviouslyReady bool             `json:"previouslyReady"`
-	Ready           bool             `json:"ready"`
+type RecordDeploymentTimesParams struct {
+	Ready    bool      `json:"ready"`
+	Terminal bool      `json:"terminal"`
+	Changed  bool      `json:"changed"`
+	ID       uuid.UUID `json:"id"`
 }
 
-func (q *Queries) RecomputeDeploymentStatus(ctx context.Context, id uuid.UUID) (RecomputeDeploymentStatusRow, error) {
-	row := q.db.QueryRow(ctx, recomputeDeploymentStatus, id)
-	var i RecomputeDeploymentStatusRow
-	err := row.Scan(
-		&i.PreviousStatus,
-		&i.Status,
-		&i.PreviouslyReady,
-		&i.Ready,
+func (q *Queries) RecordDeploymentTimes(ctx context.Context, arg RecordDeploymentTimesParams) error {
+	_, err := q.db.Exec(ctx, recordDeploymentTimes,
+		arg.Ready,
+		arg.Terminal,
+		arg.Changed,
+		arg.ID,
 	)
-	return i, err
+	return err
+}
+
+const recordRegionFinish = `-- name: RecordRegionFinish :exec
+INSERT INTO deployment_region_results(deployment_id,cluster_id,region,outcome,deployed,placed_at,started_at,completed_at,revision,snapshot)
+SELECT r.deployment_id,r.cluster_id,r.region,r.status,r.deployed,r.placed_at,r.started_at,r.completed_at,r.revision,r.snapshot
+FROM deployment_regions r WHERE r.deployment_id=$1::uuid AND r.cluster_id=$2::uuid
+ON CONFLICT(deployment_id,region) DO UPDATE SET outcome=EXCLUDED.outcome,deployed=EXCLUDED.deployed,
+    placed_at=EXCLUDED.placed_at,started_at=EXCLUDED.started_at,completed_at=EXCLUDED.completed_at,
+    revision=EXCLUDED.revision,snapshot=EXCLUDED.snapshot,superseded_by=NULL
+`
+
+type RecordRegionFinishParams struct {
+	DeploymentID uuid.UUID `json:"deploymentId"`
+	ClusterID    uuid.UUID `json:"clusterId"`
+}
+
+func (q *Queries) RecordRegionFinish(ctx context.Context, arg RecordRegionFinishParams) error {
+	_, err := q.db.Exec(ctx, recordRegionFinish, arg.DeploymentID, arg.ClusterID)
+	return err
+}
+
+const reserveBuildPlacement = `-- name: ReserveBuildPlacement :exec
+INSERT INTO placements (resource_id, environment_id, cluster_id, region, pending_deployment_id, desired_revision)
+SELECT d.resource_id, d.environment_id, $1, $2, d.id, 0
+FROM deployment_requests d WHERE d.id = $3
+ON CONFLICT (resource_id, environment_id, cluster_id) DO UPDATE
+SET pending_deployment_id = EXCLUDED.pending_deployment_id, updated_at = NOW()
+`
+
+type ReserveBuildPlacementParams struct {
+	ClusterID    uuid.UUID `json:"clusterId"`
+	Region       string    `json:"region"`
+	DeploymentID uuid.UUID `json:"deploymentId"`
+}
+
+func (q *Queries) ReserveBuildPlacement(ctx context.Context, arg ReserveBuildPlacementParams) error {
+	_, err := q.db.Exec(ctx, reserveBuildPlacement, arg.ClusterID, arg.Region, arg.DeploymentID)
+	return err
 }
 
 const setDeploymentBuildImage = `-- name: SetDeploymentBuildImage :exec
-WITH placed AS (
-    UPDATE deployment_placements SET image = $3::text, placed_at = clock_timestamp(), updated_at = NOW()
-    WHERE deployment_id = $2 AND status = 'pending'
+WITH holds AS (
+    UPDATE placements p SET capacity_holds = (
+        SELECT COALESCE(jsonb_agg(CASE WHEN (h.value->>'deploymentId')::uuid = $2
+            THEN jsonb_set(h.value,'{placedAt}',to_jsonb(p.placed_at)) ELSE h.value END),'[]')
+        FROM jsonb_array_elements(p.capacity_holds) AS h(value))
+    WHERE p.deployment_id = $2
 )
-UPDATE deployments SET image_digest = $1, image_tag = ''
-WHERE id = $2 AND image_digest = ''
+UPDATE deployment_requests d SET image_digest = $1, image_tag = ''
+WHERE d.id = $2 AND d.image_digest = ''
 `
 
 type SetDeploymentBuildImageParams struct {
 	ImageDigest string    `json:"imageDigest"`
 	ID          uuid.UUID `json:"id"`
-	Image       string    `json:"image"`
 }
 
 func (q *Queries) SetDeploymentBuildImage(ctx context.Context, arg SetDeploymentBuildImageParams) error {
-	_, err := q.db.Exec(ctx, setDeploymentBuildImage, arg.ImageDigest, arg.ID, arg.Image)
+	_, err := q.db.Exec(ctx, setDeploymentBuildImage, arg.ImageDigest, arg.ID)
 	return err
 }
 
 const setDeploymentCanceledBy = `-- name: SetDeploymentCanceledBy :exec
-UPDATE deployments SET canceled_by_audit_id = $1::uuid
+UPDATE deployment_requests SET canceled_by_audit_id = $1::uuid
 WHERE id = $2
 `
 
@@ -1355,28 +1488,23 @@ func (q *Queries) SetDeploymentCanceledBy(ctx context.Context, arg SetDeployment
 	return err
 }
 
-const setDeploymentPlacementStatus = `-- name: SetDeploymentPlacementStatus :execrows
-UPDATE deployment_placements
-SET status = $1,
-    completed_at = CASE
-        WHEN $1::placement_status IN ('failed', 'canceled', 'superseded') THEN COALESCE(completed_at, NOW())
-        ELSE NULL
-    END,
+const setPlacementPhase = `-- name: SetPlacementPhase :execrows
+UPDATE placements SET status = $1,
+    completed_at = CASE WHEN $1::placement_status IN ('failed','canceled','superseded') THEN COALESCE(completed_at,NOW()) ELSE NULL END,
     updated_at = NOW()
-WHERE deployment_id = $2
-  AND cluster_id = $3
+WHERE deployment_id = $2::uuid AND cluster_id = $3
   AND status::text = ANY($4::text[])
 `
 
-type SetDeploymentPlacementStatusParams struct {
+type SetPlacementPhaseParams struct {
 	Status       PlacementStatus `json:"status"`
 	DeploymentID uuid.UUID       `json:"deploymentId"`
 	ClusterID    uuid.UUID       `json:"clusterId"`
 	FromStatuses []string        `json:"fromStatuses"`
 }
 
-func (q *Queries) SetDeploymentPlacementStatus(ctx context.Context, arg SetDeploymentPlacementStatusParams) (int64, error) {
-	result, err := q.db.Exec(ctx, setDeploymentPlacementStatus,
+func (q *Queries) SetPlacementPhase(ctx context.Context, arg SetPlacementPhaseParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setPlacementPhase,
 		arg.Status,
 		arg.DeploymentID,
 		arg.ClusterID,
@@ -1386,59 +1514,4 @@ func (q *Queries) SetDeploymentPlacementStatus(ctx context.Context, arg SetDeplo
 		return 0, err
 	}
 	return result.RowsAffected(), nil
-}
-
-const supersedePlacements = `-- name: SupersedePlacements :many
-UPDATE deployment_placements old
-SET status = CASE WHEN old.started_at IS NULL THEN 'canceled' ELSE 'superseded' END::placement_status,
-    superseded_by = current.id,
-    completed_at = NOW(),
-    updated_at = NOW()
-FROM deployments current, deployments previous
-WHERE current.id = $1
-  AND previous.id = old.deployment_id
-  AND old.region = (
-      SELECT target.region FROM deployment_placements target
-      WHERE target.deployment_id = current.id AND target.cluster_id = $2
-  )
-  AND previous.resource_id = current.resource_id
-  AND previous.environment_id = current.environment_id
-  AND (previous.created_at, previous.id) < (current.created_at, current.id)
-  AND old.status IN ('pending', 'deploying', 'running', 'degraded', 'crashed')
-  AND ($3::bool OR old.started_at IS NULL)
-  AND NOT EXISTS (
-      SELECT 1 FROM placements p
-      WHERE p.resource_id = current.resource_id AND p.environment_id = current.environment_id
-        AND p.cluster_id = old.cluster_id AND p.deployment_id = old.deployment_id AND NOT p.desired_deleted
-  )
-RETURNING old.deployment_id
-`
-
-type SupersedePlacementsParams struct {
-	DeploymentID   uuid.UUID `json:"deploymentId"`
-	ClusterID      uuid.UUID `json:"clusterId"`
-	IncludeStarted bool      `json:"includeStarted"`
-}
-
-// Retires the older deployments' placements in the cluster's region: one that never ran is canceled,
-// one that ran is superseded. Without include_started only the never-started ones change. The
-// placement the cluster still runs stays until the deployment is placed there.
-func (q *Queries) SupersedePlacements(ctx context.Context, arg SupersedePlacementsParams) ([]uuid.UUID, error) {
-	rows, err := q.db.Query(ctx, supersedePlacements, arg.DeploymentID, arg.ClusterID, arg.IncludeStarted)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []uuid.UUID
-	for rows.Next() {
-		var deployment_id uuid.UUID
-		if err := rows.Scan(&deployment_id); err != nil {
-			return nil, err
-		}
-		items = append(items, deployment_id)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
 }

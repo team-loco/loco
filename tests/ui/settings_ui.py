@@ -249,12 +249,12 @@ with session(out) as browser:
         )[f"acme/shared/{name}"]
         sql(
             state,
-            f"UPDATE deployments SET commit_sha='{source_commit['sha']}', commit_dirty=true WHERE resource_id='{resource}';",
+            f"UPDATE deployment_requests SET commit_sha='{source_commit['sha']}', commit_dirty=true WHERE resource_id='{resource}';",
         )
         return resource
 
     resource = resource_fixture()
-    live = f"SELECT deployment_id FROM live_deployment_placements WHERE resource_id='{resource}'"
+    live = f"SELECT deployment_id FROM live_regions WHERE resource_id='{resource}'"
     context, page, errors = open_page(browser, state=state)
     page.goto(
         state["ui_url"]

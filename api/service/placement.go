@@ -20,6 +20,51 @@ func placeApplication(
 	qtx *genDb.Queries,
 	params genDb.UpsertPlacementParams,
 ) error {
+	var previous []genDb.Deployment
+	existing, err := qtx.GetResourceEnvironmentPlacement(ctx, genDb.GetResourceEnvironmentPlacementParams{
+		ResourceID: params.ResourceID, EnvironmentID: params.EnvironmentID, ClusterID: params.ClusterID,
+	})
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return err
+	}
+	if err == nil {
+		for _, id := range []*uuid.UUID{existing.DeploymentID, existing.PendingDeploymentID} {
+			if id == nil || (params.DeploymentID != nil && *id == *params.DeploymentID) {
+				continue
+			}
+			before, getErr := qtx.GetDeploymentByID(ctx, *id)
+			if getErr != nil {
+				return getErr
+			}
+			if existing.Status != genDb.PlacementStatusCanceled {
+				previous = append(previous, before)
+			}
+		}
+	}
+	regional, err := qtx.ListResourceEnvironmentPlacements(
+		ctx,
+		genDb.ListResourceEnvironmentPlacementsParams{
+			ResourceID:    params.ResourceID,
+			EnvironmentID: params.EnvironmentID,
+		},
+	)
+	if err != nil {
+		return err
+	}
+	for _, old := range regional {
+		if old.Region != params.Region || old.ClusterID == params.ClusterID {
+			continue
+		}
+		if finishErr := finishPlacementRegions(ctx, qtx, genDb.FinishPlacementRegionsParams{
+			ResourceID:       params.ResourceID,
+			EnvironmentID:    params.EnvironmentID,
+			ClusterID:        old.ClusterID,
+			NextDeploymentID: params.DeploymentID,
+			FinishCurrent:    true,
+		}); finishErr != nil {
+			return finishErr
+		}
+	}
 	retired, err := qtx.RetireOtherRegionPlacements(ctx, genDb.RetireOtherRegionPlacementsParams{
 		ResourceID:    params.ResourceID,
 		EnvironmentID: params.EnvironmentID,
@@ -36,18 +81,41 @@ func placeApplication(
 	if notifyErr := notifyRemovedPlacements(ctx, qtx, params.ResourceID, removed); notifyErr != nil {
 		return notifyErr
 	}
-	previous, readErr := qtx.GetResourceEnvironmentPlacement(ctx, genDb.GetResourceEnvironmentPlacementParams{
+	existing, readErr := qtx.GetResourceEnvironmentPlacement(ctx, genDb.GetResourceEnvironmentPlacementParams{
 		ResourceID: params.ResourceID, EnvironmentID: params.EnvironmentID, ClusterID: params.ClusterID,
 	})
 	if readErr != nil && !errors.Is(readErr, pgx.ErrNoRows) {
 		return fmt.Errorf("read placement restart time: %w", readErr)
 	}
-	if previous.RestartedAt != nil {
-		params.RestartTime = placementRestartTime(*previous.RestartedAt)
+	if existing.RestartedAt != nil {
+		params.RestartTime = placementRestartTime(*existing.RestartedAt)
+	}
+	if finishErr := finishPlacementRegions(ctx, qtx, genDb.FinishPlacementRegionsParams{
+		ResourceID: params.ResourceID, EnvironmentID: params.EnvironmentID, ClusterID: params.ClusterID,
+		NextDeploymentID: params.DeploymentID, FinishCurrent: true,
+	}); finishErr != nil {
+		return finishErr
 	}
 	placement, err := qtx.UpsertPlacement(ctx, params)
 	if err != nil {
 		return fmt.Errorf("upsert placement: %w", err)
+	}
+	for _, before := range previous {
+		change, err := finishDeploymentTransition(ctx, qtx, before)
+		if err != nil {
+			return err
+		}
+		if change.Status == genDb.DeploymentStatusCanceled && before.CanceledByAuditID == nil &&
+			params.DeploymentID != nil {
+			if err := recordSupersededCancel(ctx, qtx, before.ID, *params.DeploymentID); err != nil {
+				return err
+			}
+		}
+	}
+	if params.DeploymentID != nil {
+		if err := qtx.NotifyDeploymentActivity(ctx, params.DeploymentID.String()); err != nil {
+			return err
+		}
 	}
 	window := genDb.OpenPlacementWindowParams{
 		ResourceID:    params.ResourceID,
@@ -71,6 +139,11 @@ func placeApplication(
 }
 
 func removePlacement(ctx context.Context, qtx *genDb.Queries, resourceID, environmentID, clusterID uuid.UUID) error {
+	if finishErr := finishPlacementRegions(ctx, qtx, genDb.FinishPlacementRegionsParams{
+		ResourceID: resourceID, EnvironmentID: environmentID, ClusterID: clusterID, FinishCurrent: true,
+	}); finishErr != nil {
+		return finishErr
+	}
 	removed, err := qtx.MarkPlacementDeleted(ctx, genDb.MarkPlacementDeletedParams{
 		ResourceID:    resourceID,
 		EnvironmentID: environmentID,
@@ -186,4 +259,17 @@ func rewritePlacement(
 		EnvironmentID: placement.EnvironmentID,
 		SecretEnv:     placement.SecretEnv,
 	})
+}
+
+func finishPlacementRegions(ctx context.Context, qtx *genDb.Queries, params genDb.FinishPlacementRegionsParams) error {
+	ids, err := qtx.FinishPlacementRegions(ctx, params)
+	if err != nil {
+		return fmt.Errorf("finish placement regions: %w", err)
+	}
+	for _, id := range ids {
+		if err := qtx.NotifyDeploymentActivity(ctx, id.String()); err != nil {
+			return err
+		}
+	}
+	return nil
 }
