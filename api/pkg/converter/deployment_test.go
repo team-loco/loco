@@ -3,6 +3,7 @@ package converter
 import (
 	"testing"
 
+	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/pkg/servicedefaults"
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
 	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
@@ -158,4 +159,57 @@ func TestTraceSamplingReachesTheApplicationFromTheResource(t *testing.T) {
 	if got := ProtoToServiceDeploymentSpec(merged).Observability.TraceSampling; got != 25 {
 		t.Fatalf("application trace sampling = %d, want the resource's 25", got)
 	}
+}
+
+func TestDeserializeDeploymentSpecServesObservabilityDefaults(t *testing.T) {
+	tests := []struct {
+		name          string
+		resourceType  genDb.ResourceType
+		stored        string
+		injectOtel    bool
+		traceSampling int32
+		observe       func(*deploymentv1.DeploymentSpec) *deploymentv1.ObservabilityConfig
+	}{
+		{"service without observability", genDb.ResourceTypeService, `{}`, true, 100, serviceObservability},
+		{
+			"service stored before trace sampling",
+			genDb.ResourceTypeService,
+			`{"observability":{"injectOtel":false}}`,
+			false, 100, serviceObservability,
+		},
+		{
+			"service with a stored rate",
+			genDb.ResourceTypeService,
+			`{"observability":{"traceSampling":10}}`,
+			true, 10, serviceObservability,
+		},
+		{
+			"cron stored before trace sampling",
+			genDb.ResourceTypeCron,
+			`{"observability":{"injectOtel":false}}`,
+			false, 100,
+			func(spec *deploymentv1.DeploymentSpec) *deploymentv1.ObservabilityConfig {
+				return spec.GetCron().GetObservability()
+			},
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			spec, err := DeserializeDeploymentSpec([]byte(tc.stored), tc.resourceType)
+			if err != nil {
+				t.Fatalf("DeserializeDeploymentSpec: %v", err)
+			}
+			got := tc.observe(spec)
+			if got.InjectOtel == nil || got.GetInjectOtel() != tc.injectOtel {
+				t.Errorf("inject_otel = %v, want %v", got.InjectOtel, tc.injectOtel)
+			}
+			if got.TraceSampling == nil || got.GetTraceSampling() != tc.traceSampling {
+				t.Errorf("trace_sampling = %v, want %d", got.TraceSampling, tc.traceSampling)
+			}
+		})
+	}
+}
+
+func serviceObservability(spec *deploymentv1.DeploymentSpec) *deploymentv1.ObservabilityConfig {
+	return spec.GetService().GetObservability()
 }
