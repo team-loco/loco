@@ -130,6 +130,7 @@ test("settings mounting during navigation preserves the destination URL", async 
 			callback();
 		});
 	});
+	history.replaceState(null, "", `${base}/settings`);
 	await routes(api, `${base}/settings?scope=workspace`);
 	const link = page.getByRole("link", { name: "Audit log", exact: true });
 	await expect.element(link).toBeVisible();
@@ -453,6 +454,7 @@ for (const color of ["neobrutal", "catppuccin"] as const) {
 }
 
 test("settings without a scope normalize the URL to the workspace", async () => {
+	history.replaceState(null, "", `${base}/settings`);
 	const { router } = await renderConsole(<Settings />, {
 		api: fixture(),
 		route: `${base}/settings`,

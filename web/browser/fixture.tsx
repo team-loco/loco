@@ -154,7 +154,7 @@ export async function renderApp(
 		queryClient.clear();
 	});
 	const url = new URL(route, location.origin);
-	history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`);
+	history.replaceState(null, "", `${location.pathname}${url.search}${url.hash}`);
 	const router = createMemoryRouter(
 		(typeof path === "string" ? [path] : path).map((pattern) => ({
 			path: pattern,
