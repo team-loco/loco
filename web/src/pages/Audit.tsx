@@ -269,7 +269,8 @@ export function Audit({ system = false }: { system?: boolean }) {
 		void setParams({ event: rows[index]?.event.id ?? null });
 	};
 
-	const toolbarFiltered = actor !== "" || request !== "" || target !== "" || types.length > 0;
+	const idFiltered = [actor, request, target].some((v) => v !== "");
+	const toolbarFiltered = idFiltered || types.length > 0;
 	const orgScoped = (system && orgId !== "") || installationOnly;
 	const resourceScoped = resourceId !== "" || environmentId !== "";
 	const anyFilter = toolbarFiltered || orgScoped || resourceScoped;
