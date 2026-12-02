@@ -5,6 +5,7 @@ import { listDeployments } from "@gen/loco/deployment/v1/deployment-DeploymentSe
 import { DeploymentStatus, type Deployment } from "@gen/loco/deployment/v1/deployment_pb";
 import { getResource, listWorkspaceResources } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
 import type { Resource } from "@gen/loco/resource/v1/resource_pb";
+import type { Environment } from "@gen/loco/environment/v1/environment_pb";
 import { keepPreviousData, useQueries, useQueryClient, useQuery } from "@tanstack/react-query";
 import { RotateCwIcon, XIcon, ScrollTextIcon } from "lucide-react";
 import { withCode } from "@/components/design/InlineCode";
@@ -25,7 +26,6 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/design/ToggleGroup";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/design/Tooltip";
 import { useAuth } from "@/auth/AuthProvider";
 import { useOrgWorkspace } from "@/context/ContextProvider";
-import { useEnvironments } from "@/hooks/useEnvironment";
 import { useNow } from "@/hooks/useNow";
 import { useWorkspaceEvents } from "@/hooks/useWorkspaceEvents";
 import { ACTIVITY_EVENT_TYPES } from "@/lib/runtime-events";
@@ -348,7 +348,7 @@ function DeployCard({
 	);
 }
 
-export function AlertsDrawer() {
+export function AlertsDrawer({ environment: active }: { environment: Environment }) {
 	const transport = useTransport();
 	const queryClient = useQueryClient();
 	// The drawer is open while the page's address carries the activity parameter, whose value names the resource it shows.
@@ -357,7 +357,6 @@ export function AlertsDrawer() {
 	const [level, setLevel] = useQueryState("activity-level", LEVEL_PARSER);
 	const [openedAtMs, setOpenedAtMs] = useState(0);
 	const { activeOrgId, activeWorkspaceId } = useOrgWorkspace();
-	const { active } = useEnvironments();
 	const [shown, setShown] = useState(ACTIVITY_PAGE);
 	const nowMs = useNow(CLOCK_TICK_MS).getTime();
 	// When the drawer started watching this environment: the event stream starts here, deployments that last
@@ -373,8 +372,8 @@ export function AlertsDrawer() {
 	const viewerId = useAuth().user?.id ?? "";
 	const attention = useConnectQuery(
 		listWorkspaceResources,
-		{ workspaceId: activeWorkspaceId ?? "", environmentId: active?.id ?? "", pageSize: 1, includeAttentionCount: true },
-		{ enabled: activeWorkspaceId !== null && active !== undefined, refetchInterval: IDLE_POLL_MS },
+		{ workspaceId: activeWorkspaceId ?? "", environmentId: active.id, pageSize: 1, includeAttentionCount: true },
+		{ enabled: activeWorkspaceId !== null, refetchInterval: IDLE_POLL_MS },
 	);
 
 	// While the drawer is open it shows these changes, so no toasts show.
@@ -386,7 +385,7 @@ export function AlertsDrawer() {
 			});
 	};
 	const showDeploymentToasts = useEffectEvent(show);
-	const heard = useDeployEvents(activeOrgId, activeWorkspaceId, active?.id, watchedSinceMs, (events) => {
+	const heard = useDeployEvents(activeOrgId, activeWorkspaceId, active.id, watchedSinceMs, (events) => {
 		void Promise.allSettled(
 			events
 				.filter((event) => event.type === "resource.degraded")
@@ -409,13 +408,13 @@ export function AlertsDrawer() {
 		listDeployments,
 		{
 			workspaceId: activeWorkspaceId ?? "",
-			environmentId: active?.id ?? "",
+			environmentId: active.id,
 			startTime: timestampFromMs(sinceMs),
 			pageSize: 50,
 		},
 		{
 			// Closed, the drawer reads deployments only after a deployment event, and polls only while one is in flight.
-			enabled: (open || heard) && activeWorkspaceId !== null && active !== undefined,
+			enabled: (open || heard) && activeWorkspaceId !== null,
 			placeholderData: keepPreviousData,
 			refetchInterval: (q) =>
 				(q.state.data?.deployments ?? []).some((d) => isInFlight(d.status)) ? POLL_MS : open ? IDLE_POLL_MS : false,
@@ -445,7 +444,7 @@ export function AlertsDrawer() {
 		showDeploymentToasts(toasts);
 	}, [fresh, resourceList, watchedSinceMs, viewerId]);
 
-	if (activeOrgId === null || activeWorkspaceId === null || active === undefined) return null;
+	if (activeOrgId === null || activeWorkspaceId === null) return null;
 
 	const byId = new Map(drawerResources.map((r) => [r.id, r]));
 	// Placeholder rows from an earlier opening can belong to another environment.

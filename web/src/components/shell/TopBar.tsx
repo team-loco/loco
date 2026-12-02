@@ -20,7 +20,9 @@ export function TopBar() {
 			{!system && <CommandMenu />}
 			{/* Each environment gets its own activity drawer, which starts watching for deploys when it mounts. */}
 			<div className="flex justify-end min-[761px]:flex-1 min-[761px]:basis-0">
-				{!system && <AlertsDrawer key={`${activeWorkspaceId ?? ""}/${active?.id ?? ""}`} />}
+				{!system && active !== undefined && (
+					<AlertsDrawer key={`${activeWorkspaceId ?? ""}/${active.id}`} environment={active} />
+				)}
 			</div>
 		</header>
 	);
