@@ -240,13 +240,21 @@ func targetRegions(targets []placementTarget) []string {
 	return regions
 }
 
-// supersedePlacements retires the older placements on the cluster that the deployment replaces
-// and recomputes their deployments' status.
+// finalizeSupersededDeployments saves regional finish facts and their aggregate transition events.
 func finalizeSupersededDeployments(
 	ctx context.Context,
 	qtx *genDb.Queries,
 	deploymentID uuid.UUID,
 ) error {
+	finished, err := qtx.FinishReplacedRegions(ctx, deploymentID)
+	if err != nil {
+		return fmt.Errorf("finish replaced regions: %w", err)
+	}
+	for _, before := range finished {
+		if _, transitionErr := finishDeploymentTransition(ctx, qtx, before); transitionErr != nil {
+			return transitionErr
+		}
+	}
 	retired, err := qtx.ListSupersededRegionDeployments(ctx, deploymentID)
 	if err != nil {
 		return fmt.Errorf("read superseded regions: %w", err)

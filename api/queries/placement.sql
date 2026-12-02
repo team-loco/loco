@@ -3,16 +3,13 @@ INSERT INTO placements (resource_id, cluster_id, region, deployment_id, desired_
 VALUES ($1, $2, $3, $4, $5, $6, $7, clock_timestamp())
 ON CONFLICT (resource_id, environment_id, cluster_id) DO UPDATE
 SET region = EXCLUDED.region,
-    status = CASE WHEN placements.deployment_id = EXCLUDED.deployment_id THEN placements.status
-        ELSE COALESCE((SELECT outcome FROM deployment_region_results r WHERE r.deployment_id = EXCLUDED.deployment_id AND r.region = EXCLUDED.region),'deploying') END,
-    deployed = CASE WHEN placements.deployment_id = EXCLUDED.deployment_id THEN placements.deployed
-        ELSE COALESCE((SELECT deployed FROM deployment_region_results r WHERE r.deployment_id = EXCLUDED.deployment_id AND r.region = EXCLUDED.region),false) END,
-    started_at = CASE WHEN placements.deployment_id = EXCLUDED.deployment_id THEN placements.started_at
-        ELSE (SELECT started_at FROM deployment_region_results r WHERE r.deployment_id = EXCLUDED.deployment_id AND r.region = EXCLUDED.region) END,
-    completed_at = CASE WHEN placements.deployment_id = EXCLUDED.deployment_id THEN placements.completed_at ELSE NULL END,
-    placed_at = CASE WHEN placements.deployment_id = EXCLUDED.deployment_id THEN placements.placed_at ELSE clock_timestamp() END,
-    pending_deployment_id = CASE WHEN placements.deployment_id = EXCLUDED.deployment_id
-        THEN placements.pending_deployment_id ELSE NULL END,
+    status = COALESCE((SELECT outcome FROM deployment_region_results r
+        WHERE r.deployment_id = EXCLUDED.deployment_id AND r.region = EXCLUDED.region),'deploying'),
+    deployed = COALESCE((SELECT deployed FROM deployment_region_results r
+        WHERE r.deployment_id = EXCLUDED.deployment_id AND r.region = EXCLUDED.region),false),
+    started_at = (SELECT started_at FROM deployment_region_results r
+        WHERE r.deployment_id = EXCLUDED.deployment_id AND r.region = EXCLUDED.region),
+    completed_at = NULL, placed_at = clock_timestamp(), pending_deployment_id = NULL,
     deployment_id = EXCLUDED.deployment_id,
     desired_spec = CASE WHEN placements.restarted_at IS NULL THEN EXCLUDED.desired_spec
         ELSE jsonb_set(EXCLUDED.desired_spec, '{app_spec,restartedAt}',
@@ -331,3 +328,9 @@ SELECT cluster_id FROM placements
 WHERE resource_id = sqlc.arg(resource_id) AND environment_id = sqlc.arg(environment_id)
   AND region = sqlc.arg(region) AND cluster_id <> sqlc.arg(cluster_id)
   AND (NOT desired_deleted OR pending_deployment_id IS NOT NULL);
+
+-- name: RewritePlacementSpec :one
+UPDATE placements SET desired_spec = sqlc.arg(desired_spec), desired_revision = desired_revision + 1,
+    applied_error = NULL, retry_after = NULL, apply_attempts = 0, apply_failed = false, updated_at = NOW()
+WHERE id = sqlc.arg(id) AND cluster_id = sqlc.arg(cluster_id)
+RETURNING desired_revision;

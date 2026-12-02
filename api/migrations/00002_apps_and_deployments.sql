@@ -486,8 +486,13 @@ CREATE TABLE
 CREATE VIEW deployment_regions AS
 WITH inputs AS (
     SELECT r.deployment_id, r.cluster_id, r.region, r.outcome AS status, r.deployed,
-           r.placed_at, r.started_at, r.completed_at, r.revision, r.snapshot, r.superseded_by AS replacement, 0 AS priority
+           r.placed_at, r.started_at, r.completed_at,
+           COALESCE(report.observed_revision,r.revision) AS revision,
+           COALESCE(report.rollout,r.snapshot) AS snapshot, r.superseded_by AS replacement, 0 AS priority
     FROM deployment_region_results r
+    LEFT JOIN placements report ON report.reported_deployment_id = r.deployment_id
+      AND report.cluster_id = r.cluster_id AND report.region = r.region
+      AND r.outcome IN ('deploying','running','degraded','crashed')
     UNION ALL
     SELECT p.deployment_id, p.cluster_id, p.region, p.status, p.deployed,
            p.placed_at, p.started_at, p.completed_at, p.desired_revision,
@@ -503,25 +508,12 @@ WITH inputs AS (
 )
 SELECT i.deployment_id, i.cluster_id, i.region,
        CASE WHEN resource.type = 'cron' THEN 1 ELSE (d.spec->'regions'->i.region->>'minReplicas')::int END::int AS desired_replicas,
-       CASE WHEN i.priority = 0 AND i.status IN ('deploying','running','degraded','crashed') AND newer.id IS NOT NULL
-            THEN 'superseded'::placement_status ELSE i.status END::placement_status AS status,
-       i.deployed, i.placed_at, i.started_at,
-       CASE WHEN i.priority = 0 AND i.status IN ('deploying','running','degraded','crashed') AND newer.id IS NOT NULL
-            THEN newer.started_at ELSE i.completed_at END AS completed_at,
-       CASE WHEN i.priority = 0 AND i.status IN ('deploying','running','degraded','crashed') AND newer.id IS NOT NULL
-            THEN newer.id ELSE i.replacement END AS superseded_by,
+       i.status::placement_status AS status,
+       i.deployed, i.placed_at, i.started_at, i.completed_at, i.replacement AS superseded_by,
        concat_ws('@', concat_ws(':', d.image_repository, NULLIF(d.image_tag,'')), NULLIF(d.image_digest,''))::text AS image,
        i.revision, i.snapshot
 FROM chosen i JOIN deployment_requests d ON d.id = i.deployment_id
-JOIN resources resource ON resource.id = d.resource_id
-LEFT JOIN LATERAL (
-    SELECT next.id, n.started_at FROM deployment_requests next
-    JOIN chosen n ON n.deployment_id = next.id AND n.region = i.region
-    WHERE i.priority = 0 AND i.status IN ('deploying','running','degraded','crashed')
-      AND next.resource_id = d.resource_id AND next.environment_id = d.environment_id
-      AND (next.created_at,next.id) > (d.created_at,d.id) AND n.started_at IS NOT NULL
-    ORDER BY next.created_at,next.id LIMIT 1
-) newer ON true;
+JOIN resources resource ON resource.id = d.resource_id;
 
 CREATE VIEW deployments AS
 SELECT d.*, state.status,

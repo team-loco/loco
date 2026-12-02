@@ -11,8 +11,17 @@ SELECT CASE WHEN reported_deployment_id IS NOT NULL THEN rollout ELSE '{}'::json
 WHERE id = sqlc.arg(id) AND cluster_id = sqlc.arg(cluster_id) FOR UPDATE;
 
 -- name: StorePlacementObservation :exec
-UPDATE placements SET rollout = sqlc.arg(snapshot), reported_deployment_id = sqlc.arg(deployment_id)
-WHERE id = sqlc.arg(id) AND cluster_id = sqlc.arg(cluster_id);
+-- A report switches attribution only after freezing the outgoing version's last report.
+WITH finished_report AS (
+    UPDATE deployment_region_results r SET snapshot = p.rollout, revision = sqlc.arg(previous_revision)::bigint
+    FROM placements p
+    WHERE p.id = sqlc.arg(id) AND p.cluster_id = sqlc.arg(cluster_id)
+      AND p.reported_deployment_id = r.deployment_id AND p.cluster_id = r.cluster_id AND p.region = r.region
+      AND p.reported_deployment_id IS DISTINCT FROM sqlc.narg(deployment_id)::uuid
+      AND r.outcome IN ('deploying','running','degraded','crashed')
+)
+UPDATE placements SET rollout = sqlc.arg(snapshot), reported_deployment_id = sqlc.narg(deployment_id)
+WHERE placements.id = sqlc.arg(id) AND placements.cluster_id = sqlc.arg(cluster_id);
 
 -- name: NotifyDeploymentActivity :exec
 SELECT pg_notify('deployment_activity', sqlc.arg(deployment_id)::text);

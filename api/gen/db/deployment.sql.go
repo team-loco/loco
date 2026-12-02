@@ -218,17 +218,18 @@ WITH current AS (
            CASE WHEN p.started_at IS NULL AND p.status IN ('pending','deploying','running','degraded','crashed') THEN $1::uuid ELSE NULL END
     FROM placements p WHERE p.resource_id = $2 AND p.environment_id = $3
       AND p.cluster_id = $4 AND p.deployment_id IS NOT NULL
-      AND p.deployment_id IS DISTINCT FROM $1::uuid AND $5::boolean
+      AND $5::boolean
     ON CONFLICT (deployment_id,region) DO UPDATE SET outcome = EXCLUDED.outcome, deployed = EXCLUDED.deployed,
        placed_at = EXCLUDED.placed_at, started_at = EXCLUDED.started_at, completed_at = EXCLUDED.completed_at,
-       revision = EXCLUDED.revision, snapshot = EXCLUDED.snapshot, cluster_id = EXCLUDED.cluster_id, superseded_by = EXCLUDED.superseded_by
+       revision = CASE WHEN EXCLUDED.snapshot = '{}'::jsonb THEN deployment_region_results.revision ELSE EXCLUDED.revision END,
+       snapshot = CASE WHEN EXCLUDED.snapshot = '{}'::jsonb THEN deployment_region_results.snapshot ELSE EXCLUDED.snapshot END,
+       cluster_id = EXCLUDED.cluster_id, superseded_by = EXCLUDED.superseded_by
 )
     INSERT INTO deployment_region_results (deployment_id, cluster_id, region, outcome, deployed, completed_at, revision, snapshot, superseded_by)
     SELECT p.pending_deployment_id, p.cluster_id, p.region, 'canceled', false, NOW(), 0, '{}', $1::uuid
     FROM placements p WHERE p.resource_id = $2 AND p.environment_id = $3
       AND p.cluster_id = $4 AND p.pending_deployment_id IS NOT NULL
       AND p.pending_deployment_id IS DISTINCT FROM $1::uuid
-      AND ($1::uuid IS NULL OR p.deployment_id IS DISTINCT FROM $1::uuid)
     ON CONFLICT (deployment_id,region) DO UPDATE SET outcome = EXCLUDED.outcome, completed_at = EXCLUDED.completed_at,
        snapshot = EXCLUDED.snapshot, cluster_id = EXCLUDED.cluster_id, superseded_by = EXCLUDED.superseded_by
 `
@@ -250,6 +251,72 @@ func (q *Queries) FinishPlacementRegions(ctx context.Context, arg FinishPlacemen
 		arg.FinishCurrent,
 	)
 	return err
+}
+
+const finishReplacedRegions = `-- name: FinishReplacedRegions :many
+WITH finished AS (
+    UPDATE deployment_region_results r
+    SET outcome = 'superseded', completed_at = p.started_at, superseded_by = p.deployment_id
+    FROM placements p, deployment_requests current, deployment_requests previous
+    WHERE p.deployment_id = $1::uuid AND p.deployed AND NOT p.desired_deleted
+      AND current.id = p.deployment_id AND previous.id = r.deployment_id
+      AND previous.resource_id = current.resource_id AND previous.environment_id = current.environment_id
+      AND (previous.created_at,previous.id) < (current.created_at,current.id)
+      AND r.cluster_id = p.cluster_id AND r.region = p.region AND r.started_at IS NOT NULL
+      AND r.outcome IN ('deploying','running','degraded','crashed')
+      AND NOT EXISTS (SELECT 1 FROM placements active WHERE active.deployment_id = r.deployment_id
+                      AND active.region = r.region AND NOT active.desired_deleted)
+    RETURNING r.deployment_id
+)
+SELECT d.id, d.resource_id, d.environment_id, d.spec, d.build_id, d.image_repository, d.image_digest, d.image_tag, d.spec_version, d.trigger, d.source_deployment_id, d.requested_by_audit_id, d.canceled_by_audit_id, d.commit_sha, d.commit_dirty, d.plain_env, d.secret_env, d.activity_seq, d.traceparent, d.created_at, d.started_at, d.completed_at, d.updated_at, d.status, d.ready FROM deployments d WHERE d.id IN (SELECT deployment_id FROM finished)
+`
+
+// The returned deployment projections precede this statement's writes. The next statement sees
+// the saved regional finishes, so aggregate transition events compare the two under the resource lock.
+func (q *Queries) FinishReplacedRegions(ctx context.Context, deploymentID uuid.UUID) ([]Deployment, error) {
+	rows, err := q.db.Query(ctx, finishReplacedRegions, deploymentID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Deployment
+	for rows.Next() {
+		var i Deployment
+		if err := rows.Scan(
+			&i.ID,
+			&i.ResourceID,
+			&i.EnvironmentID,
+			&i.Spec,
+			&i.BuildID,
+			&i.ImageRepository,
+			&i.ImageDigest,
+			&i.ImageTag,
+			&i.SpecVersion,
+			&i.Trigger,
+			&i.SourceDeploymentID,
+			&i.RequestedByAuditID,
+			&i.CanceledByAuditID,
+			&i.CommitSha,
+			&i.CommitDirty,
+			&i.PlainEnv,
+			&i.SecretEnv,
+			&i.ActivitySeq,
+			&i.Traceparent,
+			&i.CreatedAt,
+			&i.StartedAt,
+			&i.CompletedAt,
+			&i.UpdatedAt,
+			&i.Status,
+			&i.Ready,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const getDeploymentByID = `-- name: GetDeploymentByID :one
@@ -561,6 +628,75 @@ func (q *Queries) ListDeploymentPlacements(ctx context.Context, deploymentID uui
 			&i.Image,
 			&i.Revision,
 			&i.Snapshot,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listDisplacedDeployments = `-- name: ListDisplacedDeployments :many
+SELECT d.id, d.resource_id, d.environment_id, d.spec, d.build_id, d.image_repository, d.image_digest, d.image_tag, d.spec_version, d.trigger, d.source_deployment_id, d.requested_by_audit_id, d.canceled_by_audit_id, d.commit_sha, d.commit_dirty, d.plain_env, d.secret_env, d.activity_seq, d.traceparent, d.created_at, d.started_at, d.completed_at, d.updated_at, d.status, d.ready FROM deployments d
+WHERE d.id IN (
+    SELECT p.deployment_id FROM placements p
+    WHERE p.resource_id = $1 AND p.environment_id = $2 AND p.region = $3
+    UNION
+    SELECT p.pending_deployment_id FROM placements p
+    WHERE p.resource_id = $1 AND p.environment_id = $2 AND p.region = $3
+) AND d.id IS DISTINCT FROM $4::uuid AND d.status <> 'canceled'
+`
+
+type ListDisplacedDeploymentsParams struct {
+	ResourceID       uuid.UUID  `json:"resourceId"`
+	EnvironmentID    uuid.UUID  `json:"environmentId"`
+	Region           string     `json:"region"`
+	NextDeploymentID *uuid.UUID `json:"nextDeploymentId"`
+}
+
+func (q *Queries) ListDisplacedDeployments(ctx context.Context, arg ListDisplacedDeploymentsParams) ([]Deployment, error) {
+	rows, err := q.db.Query(ctx, listDisplacedDeployments,
+		arg.ResourceID,
+		arg.EnvironmentID,
+		arg.Region,
+		arg.NextDeploymentID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Deployment
+	for rows.Next() {
+		var i Deployment
+		if err := rows.Scan(
+			&i.ID,
+			&i.ResourceID,
+			&i.EnvironmentID,
+			&i.Spec,
+			&i.BuildID,
+			&i.ImageRepository,
+			&i.ImageDigest,
+			&i.ImageTag,
+			&i.SpecVersion,
+			&i.Trigger,
+			&i.SourceDeploymentID,
+			&i.RequestedByAuditID,
+			&i.CanceledByAuditID,
+			&i.CommitSha,
+			&i.CommitDirty,
+			&i.PlainEnv,
+			&i.SecretEnv,
+			&i.ActivitySeq,
+			&i.Traceparent,
+			&i.CreatedAt,
+			&i.StartedAt,
+			&i.CompletedAt,
+			&i.UpdatedAt,
+			&i.Status,
+			&i.Ready,
 		); err != nil {
 			return nil, err
 		}
@@ -1097,7 +1233,8 @@ func (q *Queries) ListRunningPlacements(ctx context.Context, environmentID uuid.
 const listSupersededRegionDeployments = `-- name: ListSupersededRegionDeployments :many
 SELECT DISTINCT r.deployment_id FROM deployment_regions r
 JOIN deployment_requests d ON d.id = r.deployment_id
-WHERE r.superseded_by = $1::uuid AND r.status IN ('canceled','superseded') AND d.canceled_by_audit_id IS NULL AND d.completed_at IS NULL
+WHERE r.superseded_by = $1::uuid AND r.status = 'canceled'
+  AND d.canceled_by_audit_id IS NULL AND (SELECT status FROM deployments WHERE id=d.id) = 'canceled'
 `
 
 func (q *Queries) ListSupersededRegionDeployments(ctx context.Context, deploymentID uuid.UUID) ([]uuid.UUID, error) {
@@ -1459,11 +1596,15 @@ func (q *Queries) RecordDeploymentTimes(ctx context.Context, arg RecordDeploymen
 
 const recordRegionFinish = `-- name: RecordRegionFinish :exec
 INSERT INTO deployment_region_results(deployment_id,cluster_id,region,outcome,deployed,placed_at,started_at,completed_at,revision,snapshot)
-SELECT r.deployment_id,r.cluster_id,r.region,r.status,r.deployed,r.placed_at,r.started_at,r.completed_at,r.revision,r.snapshot
-FROM deployment_regions r WHERE r.deployment_id=$1::uuid AND r.cluster_id=$2::uuid
+SELECT p.deployment_id,p.cluster_id,p.region,p.status,p.deployed,p.placed_at,p.started_at,p.completed_at,p.desired_revision,
+       CASE WHEN p.reported_deployment_id=p.deployment_id THEN p.rollout ELSE '{}'::jsonb END
+FROM placements p WHERE p.deployment_id=$1::uuid AND p.cluster_id=$2::uuid
+  AND NOT p.desired_deleted
 ON CONFLICT(deployment_id,region) DO UPDATE SET outcome=EXCLUDED.outcome,deployed=EXCLUDED.deployed,
     placed_at=EXCLUDED.placed_at,started_at=EXCLUDED.started_at,completed_at=EXCLUDED.completed_at,
     revision=EXCLUDED.revision,snapshot=EXCLUDED.snapshot,superseded_by=NULL
+WHERE deployment_region_results.revision <> EXCLUDED.revision
+   OR deployment_region_results.outcome <> EXCLUDED.outcome
 `
 
 type RecordRegionFinishParams struct {

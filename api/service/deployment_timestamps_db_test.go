@@ -4,6 +4,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
+
 	genDb "github.com/team-loco/loco/api/gen/db"
 	agentv1 "github.com/team-loco/loco/gen/go/loco/agent/v1"
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
@@ -221,5 +223,58 @@ func TestReplacingAStartedDeploymentDuringRestartSupersedesIt(t *testing.T) {
 	}
 	if previous.GetCompletedAt() == nil {
 		t.Fatal("superseded deployment has no finish time")
+	}
+}
+
+func TestPruningAReplacementKeepsTheEarlierRegionsFinishTime(t *testing.T) {
+	t.Parallel()
+	f := newDeployFixture(t)
+	f.addRegionCluster(t)
+	seedDeployment(t, f, domainsTwoRegionSpec)
+	first, err := deployRequest(t, f, &deploymentv1.CreateDeploymentRequest{
+		ResourceId: f.resourceID.String(), EnvironmentId: f.envID.String(),
+		Spec: &deploymentv1.DeploymentSpec{Spec: &deploymentv1.DeploymentSpec_Service{Service: imageService()}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.finishRollouts(t)
+	replaceEast := func() string {
+		t.Helper()
+		next, err := deployRequest(
+			t,
+			f,
+			&deploymentv1.CreateDeploymentRequest{
+				ResourceId:    f.resourceID.String(),
+				EnvironmentId: f.envID.String(),
+				Spec: &deploymentv1.DeploymentSpec{
+					Spec: &deploymentv1.DeploymentSpec_Service{Service: imageService()},
+				},
+			},
+		)
+		if err != nil {
+			t.Fatal(err)
+		}
+		f.reportPlacement(t, f.placement(t, f.clusterID), true)
+		return next.GetDeploymentId()
+	}
+	middle := replaceEast()
+	finish := f.getDeployment(t, first.GetDeploymentId()).GetPlacements()[0].GetCompletedAt()
+	if finish == nil {
+		t.Fatal("replaced region has no finish time")
+	}
+	replaceEast()
+	if _, err := f.queries.PruneDeploymentHistory(
+		t.Context(),
+		genDb.PruneDeploymentHistoryParams{ResourceID: f.resourceID, EnvironmentID: f.envID, Keep: 1},
+	); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.queries.GetDeploymentByID(t.Context(), uuid.MustParse(middle)); err == nil {
+		t.Fatal("middle deployment was not pruned")
+	}
+	after := f.getDeployment(t, first.GetDeploymentId()).GetPlacements()[0].GetCompletedAt()
+	if after == nil || !after.AsTime().Equal(finish.AsTime()) {
+		t.Fatalf("pruning changed regional finish: before=%v after=%v", finish, after)
 	}
 }

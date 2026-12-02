@@ -945,6 +945,26 @@ func (q *Queries) RetireOtherRegionPlacements(ctx context.Context, arg RetireOth
 	return items, nil
 }
 
+const rewritePlacementSpec = `-- name: RewritePlacementSpec :one
+UPDATE placements SET desired_spec = $1, desired_revision = desired_revision + 1,
+    applied_error = NULL, retry_after = NULL, apply_attempts = 0, apply_failed = false, updated_at = NOW()
+WHERE id = $2 AND cluster_id = $3
+RETURNING desired_revision
+`
+
+type RewritePlacementSpecParams struct {
+	DesiredSpec []byte    `json:"desiredSpec"`
+	ID          uuid.UUID `json:"id"`
+	ClusterID   uuid.UUID `json:"clusterId"`
+}
+
+func (q *Queries) RewritePlacementSpec(ctx context.Context, arg RewritePlacementSpecParams) (int64, error) {
+	row := q.db.QueryRow(ctx, rewritePlacementSpec, arg.DesiredSpec, arg.ID, arg.ClusterID)
+	var desired_revision int64
+	err := row.Scan(&desired_revision)
+	return desired_revision, err
+}
+
 const setPlacementApplyError = `-- name: SetPlacementApplyError :one
 WITH policy AS (
     SELECT p.id,
@@ -1111,16 +1131,13 @@ INSERT INTO placements (resource_id, cluster_id, region, deployment_id, desired_
 VALUES ($1, $2, $3, $4, $5, $6, $7, clock_timestamp())
 ON CONFLICT (resource_id, environment_id, cluster_id) DO UPDATE
 SET region = EXCLUDED.region,
-    status = CASE WHEN placements.deployment_id = EXCLUDED.deployment_id THEN placements.status
-        ELSE COALESCE((SELECT outcome FROM deployment_region_results r WHERE r.deployment_id = EXCLUDED.deployment_id AND r.region = EXCLUDED.region),'deploying') END,
-    deployed = CASE WHEN placements.deployment_id = EXCLUDED.deployment_id THEN placements.deployed
-        ELSE COALESCE((SELECT deployed FROM deployment_region_results r WHERE r.deployment_id = EXCLUDED.deployment_id AND r.region = EXCLUDED.region),false) END,
-    started_at = CASE WHEN placements.deployment_id = EXCLUDED.deployment_id THEN placements.started_at
-        ELSE (SELECT started_at FROM deployment_region_results r WHERE r.deployment_id = EXCLUDED.deployment_id AND r.region = EXCLUDED.region) END,
-    completed_at = CASE WHEN placements.deployment_id = EXCLUDED.deployment_id THEN placements.completed_at ELSE NULL END,
-    placed_at = CASE WHEN placements.deployment_id = EXCLUDED.deployment_id THEN placements.placed_at ELSE clock_timestamp() END,
-    pending_deployment_id = CASE WHEN placements.deployment_id = EXCLUDED.deployment_id
-        THEN placements.pending_deployment_id ELSE NULL END,
+    status = COALESCE((SELECT outcome FROM deployment_region_results r
+        WHERE r.deployment_id = EXCLUDED.deployment_id AND r.region = EXCLUDED.region),'deploying'),
+    deployed = COALESCE((SELECT deployed FROM deployment_region_results r
+        WHERE r.deployment_id = EXCLUDED.deployment_id AND r.region = EXCLUDED.region),false),
+    started_at = (SELECT started_at FROM deployment_region_results r
+        WHERE r.deployment_id = EXCLUDED.deployment_id AND r.region = EXCLUDED.region),
+    completed_at = NULL, placed_at = clock_timestamp(), pending_deployment_id = NULL,
     deployment_id = EXCLUDED.deployment_id,
     desired_spec = CASE WHEN placements.restarted_at IS NULL THEN EXCLUDED.desired_spec
         ELSE jsonb_set(EXCLUDED.desired_spec, '{app_spec,restartedAt}',

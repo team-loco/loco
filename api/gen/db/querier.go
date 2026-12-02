@@ -142,6 +142,9 @@ type Querier interface {
 	FinishBuild(ctx context.Context, arg FinishBuildParams) (FinishBuildRow, error)
 	FinishPendingRegion(ctx context.Context, arg FinishPendingRegionParams) error
 	FinishPlacementRegions(ctx context.Context, arg FinishPlacementRegionsParams) error
+	// The returned deployment projections precede this statement's writes. The next statement sees
+	// the saved regional finishes, so aggregate transition events compare the two under the resource lock.
+	FinishReplacedRegions(ctx context.Context, deploymentID uuid.UUID) ([]Deployment, error)
 	// Ends the Run now requests a removed placement never started; its cluster no longer runs them.
 	FinishUnstartedCronRuns(ctx context.Context, placementID uuid.UUID) error
 	FinishWebhookDelivery(ctx context.Context, arg FinishWebhookDeliveryParams) (int64, error)
@@ -293,6 +296,7 @@ type Querier interface {
 	ListDeletableBuildImages(ctx context.Context, arg ListDeletableBuildImagesParams) ([]ListDeletableBuildImagesRow, error)
 	ListDeploymentActivity(ctx context.Context, arg ListDeploymentActivityParams) ([]DeploymentActivity, error)
 	ListDeploymentPlacements(ctx context.Context, deploymentID uuid.UUID) ([]DeploymentRegion, error)
+	ListDisplacedDeployments(ctx context.Context, arg ListDisplacedDeploymentsParams) ([]Deployment, error)
 	ListEligibleClusters(ctx context.Context, arg ListEligibleClustersParams) ([]ListEligibleClustersRow, error)
 	// The six largest allocations of the workspace's resources in the environment, each row carrying
 	// the totals and count over every resource with an allocation. A resource's allocation sums, over
@@ -495,6 +499,7 @@ type Querier interface {
 	RevokeExpiredInvitations(ctx context.Context, arg RevokeExpiredInvitationsParams) ([]Invitation, error)
 	RevokeInvitation(ctx context.Context, id uuid.UUID) (Invitation, error)
 	RewrapEnvironmentKey(ctx context.Context, arg RewrapEnvironmentKeyParams) (int64, error)
+	RewritePlacementSpec(ctx context.Context, arg RewritePlacementSpecParams) (int64, error)
 	RotateSessionToken(ctx context.Context, arg RotateSessionTokenParams) (int64, error)
 	RotateWorkspaceWebhookSecret(ctx context.Context, arg RotateWorkspaceWebhookSecretParams) (Webhook, error)
 	// Entries sharing a started_at belong to one started sign-in.
@@ -519,6 +524,7 @@ type Querier interface {
 	// be stored again.
 	StartAuthStates(ctx context.Context, arg StartAuthStatesParams) (int64, error)
 	StartBuildImageDeletion(ctx context.Context, id uuid.UUID) error
+	// A report switches attribution only after freezing the outgoing version's last report.
 	StorePlacementObservation(ctx context.Context, arg StorePlacementObservationParams) error
 	// The records audit_matching selects, in stream order.
 	StreamAuditRecords(ctx context.Context, arg StreamAuditRecordsParams) ([]StreamAuditRecordsRow, error)

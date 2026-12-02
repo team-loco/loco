@@ -39,17 +39,18 @@ WITH current AS (
            CASE WHEN p.started_at IS NULL AND p.status IN ('pending','deploying','running','degraded','crashed') THEN sqlc.narg(next_deployment_id)::uuid ELSE NULL END
     FROM placements p WHERE p.resource_id = sqlc.arg(resource_id) AND p.environment_id = sqlc.arg(environment_id)
       AND p.cluster_id = sqlc.arg(cluster_id) AND p.deployment_id IS NOT NULL
-      AND p.deployment_id IS DISTINCT FROM sqlc.narg(next_deployment_id)::uuid AND sqlc.arg(finish_current)::boolean
+      AND sqlc.arg(finish_current)::boolean
     ON CONFLICT (deployment_id,region) DO UPDATE SET outcome = EXCLUDED.outcome, deployed = EXCLUDED.deployed,
        placed_at = EXCLUDED.placed_at, started_at = EXCLUDED.started_at, completed_at = EXCLUDED.completed_at,
-       revision = EXCLUDED.revision, snapshot = EXCLUDED.snapshot, cluster_id = EXCLUDED.cluster_id, superseded_by = EXCLUDED.superseded_by
+       revision = CASE WHEN EXCLUDED.snapshot = '{}'::jsonb THEN deployment_region_results.revision ELSE EXCLUDED.revision END,
+       snapshot = CASE WHEN EXCLUDED.snapshot = '{}'::jsonb THEN deployment_region_results.snapshot ELSE EXCLUDED.snapshot END,
+       cluster_id = EXCLUDED.cluster_id, superseded_by = EXCLUDED.superseded_by
 )
     INSERT INTO deployment_region_results (deployment_id, cluster_id, region, outcome, deployed, completed_at, revision, snapshot, superseded_by)
     SELECT p.pending_deployment_id, p.cluster_id, p.region, 'canceled', false, NOW(), 0, '{}', sqlc.narg(next_deployment_id)::uuid
     FROM placements p WHERE p.resource_id = sqlc.arg(resource_id) AND p.environment_id = sqlc.arg(environment_id)
       AND p.cluster_id = sqlc.arg(cluster_id) AND p.pending_deployment_id IS NOT NULL
       AND p.pending_deployment_id IS DISTINCT FROM sqlc.narg(next_deployment_id)::uuid
-      AND (sqlc.narg(next_deployment_id)::uuid IS NULL OR p.deployment_id IS DISTINCT FROM sqlc.narg(next_deployment_id)::uuid)
     ON CONFLICT (deployment_id,region) DO UPDATE SET outcome = EXCLUDED.outcome, completed_at = EXCLUDED.completed_at,
        snapshot = EXCLUDED.snapshot, cluster_id = EXCLUDED.cluster_id, superseded_by = EXCLUDED.superseded_by
 ;
@@ -280,7 +281,8 @@ WHERE deployment_id = sqlc.arg(deployment_id)::uuid AND cluster_id = sqlc.arg(cl
 -- name: ListSupersededRegionDeployments :many
 SELECT DISTINCT r.deployment_id FROM deployment_regions r
 JOIN deployment_requests d ON d.id = r.deployment_id
-WHERE r.superseded_by = sqlc.arg(deployment_id)::uuid AND r.status IN ('canceled','superseded') AND d.canceled_by_audit_id IS NULL AND d.completed_at IS NULL;
+WHERE r.superseded_by = sqlc.arg(deployment_id)::uuid AND r.status = 'canceled'
+  AND d.canceled_by_audit_id IS NULL AND (SELECT status FROM deployments WHERE id=d.id) = 'canceled';
 
 -- name: RecordDeploymentTimes :exec
 UPDATE deployment_requests d
@@ -379,11 +381,15 @@ SELECT EXISTS (
 
 -- name: RecordRegionFinish :exec
 INSERT INTO deployment_region_results(deployment_id,cluster_id,region,outcome,deployed,placed_at,started_at,completed_at,revision,snapshot)
-SELECT r.deployment_id,r.cluster_id,r.region,r.status,r.deployed,r.placed_at,r.started_at,r.completed_at,r.revision,r.snapshot
-FROM deployment_regions r WHERE r.deployment_id=sqlc.arg(deployment_id)::uuid AND r.cluster_id=sqlc.arg(cluster_id)::uuid
+SELECT p.deployment_id,p.cluster_id,p.region,p.status,p.deployed,p.placed_at,p.started_at,p.completed_at,p.desired_revision,
+       CASE WHEN p.reported_deployment_id=p.deployment_id THEN p.rollout ELSE '{}'::jsonb END
+FROM placements p WHERE p.deployment_id=sqlc.arg(deployment_id)::uuid AND p.cluster_id=sqlc.arg(cluster_id)::uuid
+  AND NOT p.desired_deleted
 ON CONFLICT(deployment_id,region) DO UPDATE SET outcome=EXCLUDED.outcome,deployed=EXCLUDED.deployed,
     placed_at=EXCLUDED.placed_at,started_at=EXCLUDED.started_at,completed_at=EXCLUDED.completed_at,
-    revision=EXCLUDED.revision,snapshot=EXCLUDED.snapshot,superseded_by=NULL;
+    revision=EXCLUDED.revision,snapshot=EXCLUDED.snapshot,superseded_by=NULL
+WHERE deployment_region_results.revision <> EXCLUDED.revision
+   OR deployment_region_results.outcome <> EXCLUDED.outcome;
 
 -- name: ListPlacedDeploymentsForRestart :many
 SELECT d.* FROM deployments d
@@ -393,3 +399,32 @@ WHERE EXISTS (
       AND (sqlc.arg(region)::text = '' OR p.region = sqlc.arg(region))
       AND NOT p.desired_deleted AND p.desired_spec IS NOT NULL
 );
+
+-- name: FinishReplacedRegions :many
+-- The returned deployment projections precede this statement's writes. The next statement sees
+-- the saved regional finishes, so aggregate transition events compare the two under the resource lock.
+WITH finished AS (
+    UPDATE deployment_region_results r
+    SET outcome = 'superseded', completed_at = p.started_at, superseded_by = p.deployment_id
+    FROM placements p, deployment_requests current, deployment_requests previous
+    WHERE p.deployment_id = sqlc.arg(deployment_id)::uuid AND p.deployed AND NOT p.desired_deleted
+      AND current.id = p.deployment_id AND previous.id = r.deployment_id
+      AND previous.resource_id = current.resource_id AND previous.environment_id = current.environment_id
+      AND (previous.created_at,previous.id) < (current.created_at,current.id)
+      AND r.cluster_id = p.cluster_id AND r.region = p.region AND r.started_at IS NOT NULL
+      AND r.outcome IN ('deploying','running','degraded','crashed')
+      AND NOT EXISTS (SELECT 1 FROM placements active WHERE active.deployment_id = r.deployment_id
+                      AND active.region = r.region AND NOT active.desired_deleted)
+    RETURNING r.deployment_id
+)
+SELECT d.* FROM deployments d WHERE d.id IN (SELECT deployment_id FROM finished);
+
+-- name: ListDisplacedDeployments :many
+SELECT d.* FROM deployments d
+WHERE d.id IN (
+    SELECT p.deployment_id FROM placements p
+    WHERE p.resource_id = sqlc.arg(resource_id) AND p.environment_id = sqlc.arg(environment_id) AND p.region = sqlc.arg(region)
+    UNION
+    SELECT p.pending_deployment_id FROM placements p
+    WHERE p.resource_id = sqlc.arg(resource_id) AND p.environment_id = sqlc.arg(environment_id) AND p.region = sqlc.arg(region)
+) AND d.id IS DISTINCT FROM sqlc.narg(next_deployment_id)::uuid AND d.status <> 'canceled';

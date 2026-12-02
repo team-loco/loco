@@ -20,26 +20,14 @@ func placeApplication(
 	qtx *genDb.Queries,
 	params genDb.UpsertPlacementParams,
 ) error {
-	var previous []genDb.Deployment
-	existing, err := qtx.GetResourceEnvironmentPlacement(ctx, genDb.GetResourceEnvironmentPlacementParams{
-		ResourceID: params.ResourceID, EnvironmentID: params.EnvironmentID, ClusterID: params.ClusterID,
+	previous, err := qtx.ListDisplacedDeployments(ctx, genDb.ListDisplacedDeploymentsParams{
+		ResourceID:       params.ResourceID,
+		EnvironmentID:    params.EnvironmentID,
+		Region:           params.Region,
+		NextDeploymentID: params.DeploymentID,
 	})
-	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+	if err != nil {
 		return err
-	}
-	if err == nil {
-		for _, id := range []*uuid.UUID{existing.DeploymentID, existing.PendingDeploymentID} {
-			if id == nil || (params.DeploymentID != nil && *id == *params.DeploymentID) {
-				continue
-			}
-			before, getErr := qtx.GetDeploymentByID(ctx, *id)
-			if getErr != nil {
-				return getErr
-			}
-			if existing.Status != genDb.PlacementStatusCanceled {
-				previous = append(previous, before)
-			}
-		}
 	}
 	regional, err := qtx.ListOtherRegionPlacements(ctx, genDb.ListOtherRegionPlacementsParams{
 		ResourceID:    params.ResourceID,
@@ -239,13 +227,21 @@ func rewritePlacement(
 	if err != nil {
 		return fmt.Errorf("encode placement %s: %w", placement.ID, err)
 	}
-	return placeApplication(ctx, qtx, genDb.UpsertPlacementParams{
-		ResourceID:    placement.ResourceID,
-		ClusterID:     placement.ClusterID,
-		Region:        placement.Region,
-		DeploymentID:  placement.DeploymentID,
-		DesiredSpec:   desired,
-		EnvironmentID: placement.EnvironmentID,
-		SecretEnv:     placement.SecretEnv,
-	})
+	return storePlacementSpec(ctx, qtx, placement, desired)
+}
+
+func storePlacementSpec(ctx context.Context, qtx *genDb.Queries, placement genDb.Placement, desired []byte) error {
+	revision, err := qtx.RewritePlacementSpec(
+		ctx,
+		genDb.RewritePlacementSpecParams{ID: placement.ID, ClusterID: placement.ClusterID, DesiredSpec: desired},
+	)
+	if err != nil {
+		return fmt.Errorf("rewrite placement: %w", err)
+	}
+	if err := notifyCluster(ctx, qtx, placement.ClusterID); err != nil {
+		return err
+	}
+	slog.InfoContext(ctx, "placement updated", "placement_id", placement.ID, "revision", revision,
+		"cluster_id", placement.ClusterID, "resource_id", placement.ResourceID)
+	return nil
 }

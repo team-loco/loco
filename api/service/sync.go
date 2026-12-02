@@ -957,7 +957,12 @@ func (*AgentServer) applyPlacementReport(
 		}
 		return qtx.StorePlacementObservation(
 			ctx,
-			genDb.StorePlacementObservationParams{ID: placementID, ClusterID: clusterID, Snapshot: data},
+			genDb.StorePlacementObservationParams{
+				ID:               placementID,
+				ClusterID:        clusterID,
+				Snapshot:         data,
+				PreviousRevision: row.PreviousRevision,
+			},
 		)
 	}
 	deployment, captureErr := capturePlacementRollout(ctx, qtx, clusterID, row, status)
@@ -1010,7 +1015,7 @@ func advanceReportedPlacement(
 	}
 	finished := changed && next == genDb.PlacementStatusFailed
 	runningDeployed := next == genDb.PlacementStatusRunning && status.GetDeployed()
-	if deployed > 0 || (changed && runningDeployed) {
+	if runningDeployed {
 		finished = true
 	}
 	if finished {

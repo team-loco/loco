@@ -273,7 +273,11 @@ func ingestRollout(
 		return fmt.Errorf("encode rollout snapshot: %w", encodeErr)
 	}
 	if err := qtx.StorePlacementObservation(ctx, genDb.StorePlacementObservationParams{
-		ID: placementID, ClusterID: clusterID, DeploymentID: &deploymentID, Snapshot: data,
+		ID:               placementID,
+		ClusterID:        clusterID,
+		DeploymentID:     &deploymentID,
+		Snapshot:         data,
+		PreviousRevision: scope.previousRevision,
 	}); err != nil {
 		return fmt.Errorf("store placement observation: %w", err)
 	}

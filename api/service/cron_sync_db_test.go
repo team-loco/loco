@@ -529,8 +529,9 @@ WITH newer AS (
     requested_by_audit_id FROM deployments WHERE id = $1 RETURNING id
 ), superseded AS (
     INSERT INTO deployment_region_results(deployment_id,region,cluster_id,outcome,deployed,started_at,
-    revision,snapshot)
-    SELECT deployment_id,region,cluster_id,'running',true,COALESCE(started_at,NOW()),desired_revision,rollout
+    revision,snapshot,completed_at,superseded_by)
+    SELECT deployment_id,region,cluster_id,'superseded',true,COALESCE(started_at,NOW()),desired_revision,rollout,
+    NOW(),(SELECT id FROM newer)
     FROM placements WHERE deployment_id=$1
 )
 UPDATE placements SET deployment_id = (SELECT id FROM newer),status='running',deployed=true,started_at=NOW()

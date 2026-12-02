@@ -137,23 +137,34 @@ func (q *Queries) NotifyDeploymentActivity(ctx context.Context, deploymentID str
 }
 
 const storePlacementObservation = `-- name: StorePlacementObservation :exec
+WITH finished_report AS (
+    UPDATE deployment_region_results r SET snapshot = p.rollout, revision = $5::bigint
+    FROM placements p
+    WHERE p.id = $3 AND p.cluster_id = $4
+      AND p.reported_deployment_id = r.deployment_id AND p.cluster_id = r.cluster_id AND p.region = r.region
+      AND p.reported_deployment_id IS DISTINCT FROM $2::uuid
+      AND r.outcome IN ('deploying','running','degraded','crashed')
+)
 UPDATE placements SET rollout = $1, reported_deployment_id = $2
-WHERE id = $3 AND cluster_id = $4
+WHERE placements.id = $3 AND placements.cluster_id = $4
 `
 
 type StorePlacementObservationParams struct {
-	Snapshot     []byte     `json:"snapshot"`
-	DeploymentID *uuid.UUID `json:"deploymentId"`
-	ID           uuid.UUID  `json:"id"`
-	ClusterID    uuid.UUID  `json:"clusterId"`
+	Snapshot         []byte     `json:"snapshot"`
+	DeploymentID     *uuid.UUID `json:"deploymentId"`
+	ID               uuid.UUID  `json:"id"`
+	ClusterID        uuid.UUID  `json:"clusterId"`
+	PreviousRevision int64      `json:"previousRevision"`
 }
 
+// A report switches attribution only after freezing the outgoing version's last report.
 func (q *Queries) StorePlacementObservation(ctx context.Context, arg StorePlacementObservationParams) error {
 	_, err := q.db.Exec(ctx, storePlacementObservation,
 		arg.Snapshot,
 		arg.DeploymentID,
 		arg.ID,
 		arg.ClusterID,
+		arg.PreviousRevision,
 	)
 	return err
 }
