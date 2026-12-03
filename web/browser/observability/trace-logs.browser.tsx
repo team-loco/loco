@@ -33,9 +33,11 @@ test("trace logs load once, keep nanosecond offsets, link hover and marker selec
 	for (const span of spans) span.resourceId = "res-1";
 	const { router } = await renderTraces(api, `&trace=${traceId}`);
 	await expect.element(drawer()).toBeVisible();
+	await drawer().getByRole("button", { name: "More for this trace" }).click();
 	await expect
-		.element(drawer().getByRole("link", { name: "checkout (frontend-proxy)", exact: true }))
+		.element(page.getByRole("menuitem", { name: "Open checkout Resource page", exact: true }))
 		.toHaveAttribute("href", "/org/org-1/wks/ws-1/resource/res-1");
+	await userEvent.keyboard("{Escape}");
 	const logs = drawer().getByRole("region", { name: "Logs in this trace" });
 	const payment = logs.getByRole("button", { name: "Open log: Payment request failed" });
 	await expect.element(payment).toBeVisible();
