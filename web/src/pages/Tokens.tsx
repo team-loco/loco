@@ -30,7 +30,6 @@ import { DOCS_URL } from "./splash/links";
 import { CreateTokenDrawer } from "./tokens/CreateTokenDrawer";
 import type { CreateDraft } from "./tokens/CreateTokenDrawer";
 import { ownerIcon } from "./tokens/icons";
-import { TokensArt } from "./tokens/TokensArt";
 import { heldLevel, matchesQuery, OWNER_KEYS, OWNER_TITLE, tokenGrants, tokenStatus } from "./tokens/model";
 import type { OwnerKey } from "./tokens/model";
 import type { AccessItem } from "./tokens/AccessPicker";
@@ -173,7 +172,7 @@ export function Tokens() {
 		}
 		if (firstRunEmpty) {
 			return (
-				<EmptyHero art={<TokensArt />} title={intro.title} subtitle={intro.body} className="rounded-none">
+				<EmptyHero title={intro.title} subtitle={intro.body} className="rounded-none">
 					<span className="flex flex-wrap justify-center gap-2">
 						<LimitedAction reason={createBlocked}>{newTokenButton}</LimitedAction>
 						<DocsButton href={TOKEN_DOCS} />

@@ -10,7 +10,7 @@ export function EmptyHero({
 	className,
 	role,
 }: {
-	art: ReactNode;
+	art?: ReactNode;
 	title: ReactNode;
 	subtitle?: ReactNode;
 	children?: ReactNode;

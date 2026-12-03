@@ -4,32 +4,11 @@ import { Link, useLocation } from "react-router";
 
 import { PageTitle } from "@/components/PageTitle";
 import { Button } from "@/components/design/Button";
-import { ART_SOFT, ART_STRONG, ClusterArt } from "@/components/design/ClusterArt";
 import { EmptyHero } from "@/components/design/EmptyHero";
 import { LocoLogo } from "@/components/design/LocoLogo";
 import { useOrgWorkspace } from "@/context/ContextProvider";
 import { PageNotFound } from "@/lib/not-found";
 import { workspacePath } from "@/lib/routes";
-
-function NotFoundArt() {
-	return (
-		<ClusterArt>
-			<rect x={142} y={26} width={82} height={11} rx={5.5} fill="var(--panel)" stroke="var(--line2)" />
-			<circle cx={148.5} cy={31.5} r={1.6} fill={ART_STRONG} />
-			<rect x={153} y={30} width={44} height={3} rx={1.5} fill={ART_SOFT} />
-			<path
-				d="M183 37 C183 50 160 46 160 58 C160 66 172 66 176 70"
-				fill="none"
-				stroke={ART_STRONG}
-				strokeDasharray="2 2"
-			/>
-			<rect x={178} y={62} width={44} height={30} rx={4} fill="none" stroke={ART_STRONG} strokeDasharray="3 2.5" />
-			<text x={200} y={81} textAnchor="middle" fontFamily="var(--font-mono)" fontSize={10} fill={ART_STRONG}>
-				404
-			</text>
-		</ClusterArt>
-	);
-}
 
 function DashboardLink({
 	unknownWorkspace,
@@ -91,12 +70,7 @@ export function NotFound({
 			</header>
 			<div className="flex flex-1 items-center justify-center px-4 pb-14">
 				<EmptyHero
-					art={
-						<>
-							<NotFoundArt />
-							{!isStatic && <MissingPath />}
-						</>
-					}
+					art={!isStatic && <MissingPath />}
 					title="Page not found"
 					className="w-full max-w-[560px] bg-transparent py-10"
 				>

@@ -36,7 +36,6 @@ import { NewWebhookDialog } from "./NewWebhookDialog";
 import { WebhookDrawer } from "./WebhookDrawer";
 import { formatDay } from "../settings/parts";
 import { DOCS_URL } from "../splash/links";
-import { WebhooksArt } from "./WebhooksArt";
 import { DELIVERY_TICKS, eventsSummary, hasPending, refreshDeliveries, tickStrip, type Tick } from "./webhooks";
 import { InlineCode } from "@/components/design/InlineCode";
 
@@ -151,7 +150,6 @@ export function WebhooksPage({
 			/>
 			{query.data !== undefined && webhooks.length === 0 ? (
 				<EmptyHero
-					art={<WebhooksArt />}
 					title="No webhooks yet"
 					subtitle={
 						<>
