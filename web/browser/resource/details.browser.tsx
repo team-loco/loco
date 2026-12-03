@@ -78,9 +78,9 @@ test("historical metric values use the current limits and range controls update 
 	await queryClient.invalidateQueries();
 	await expect.element(page.getByText("0.05 vCPU", { exact: true })).toBeVisible();
 	expect(new URLSearchParams(router.state.location.search).get("range")).toBeNull();
-	await page.getByRole("group", { name: "Time range" }).getByRole("button", { name: "6h", exact: true }).click();
+	await page.getByRole("group", { name: "Time range" }).getByRole("button", { name: "7d", exact: true }).click();
 	await expect.element(page.getByText("0.05 vCPU", { exact: true })).toBeVisible();
-	expect(new URLSearchParams(router.state.location.search).get("range")).toBe("6h");
+	expect(new URLSearchParams(router.state.location.search).get("range")).toBe("7d");
 	for (const [name, limit, labels] of [
 		["CPU: average", "limit 0.5 vCPU", ["0", "0.125", "0.25", "0.375", "0.5"]],
 		["Memory: average", "limit 512 Mi", ["0", "128", "256", "384", "512"]],
