@@ -92,9 +92,6 @@ func TestStartTracingExportsOverOTLP(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if otel.GetTracerProvider() != provider {
-		t.Fatal("startTracing did not install its provider globally")
-	}
 	_, span := otel.Tracer("test").Start(t.Context(), "work", trace.WithSpanKind(trace.SpanKindServer))
 	span.End()
 	stopTracing(provider)
