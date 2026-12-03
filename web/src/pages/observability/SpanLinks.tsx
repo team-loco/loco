@@ -25,7 +25,7 @@ export function SpanLinks({
 		<div className="flex min-w-0 flex-col gap-4">
 			{span.links.length > 0 && (
 				<section aria-label="Span links" className="min-w-0">
-					<LinkHeading>Links to</LinkHeading>
+					<h5 className="m-0 pb-1.5 text-[12.5px] font-normal text-fg3">Links to</h5>
 					<ol className="m-0 flex list-none flex-col gap-3 p-0">
 						{span.links.map((link, index) => (
 							<li key={`${index.toString()}:${link.spanId}`} className="min-w-0">
@@ -57,7 +57,7 @@ export function SpanLinks({
 			)}
 			{linkedFrom.length > 0 && (
 				<section aria-label="Linked from" className="min-w-0">
-					<LinkHeading>Linked from</LinkHeading>
+					<h5 className="m-0 pb-1.5 text-[12.5px] font-normal text-fg3">Linked from</h5>
 					<ol className="m-0 flex list-none flex-col gap-3 p-0">
 						{linkedFrom.map((link) => (
 							<li key={`${link.traceId}:${link.spanId}`} className="min-w-0">
@@ -86,10 +86,6 @@ export function SpanLinks({
 			)}
 		</div>
 	);
-}
-
-function LinkHeading({ children }: { children: ReactNode }) {
-	return <h5 className="m-0 pb-1.5 text-[12.5px] font-normal text-fg3">{children}</h5>;
 }
 
 function LinkCard({ target, title, children }: { target: string | null; title: ReactNode; children: ReactNode }) {
