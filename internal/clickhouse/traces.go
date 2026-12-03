@@ -150,7 +150,8 @@ func buildLinkedFromQuery(
 		"TraceId != "+b.str(traceID),
 		"Timestamp >= fromUnixTimestamp64Nano("+b.num(start.UnixNano())+")",
 	)
-	query := "SELECT LinkSpanId, TraceId, SpanId, SpanName, ServiceName, Timestamp, Duration, StatusCode " +
+	// DISTINCT folds a span that links to the same target more than once into one row.
+	query := "SELECT DISTINCT LinkSpanId, TraceId, SpanId, SpanName, ServiceName, Timestamp, Duration, StatusCode " +
 		"FROM otel_traces ARRAY JOIN `Links.TraceId` AS LinkTraceId, `Links.SpanId` AS LinkSpanId " +
 		"WHERE " + strings.Join(where, " AND ") +
 		" ORDER BY Timestamp ASC, TraceId ASC, SpanId ASC, LinkSpanId ASC" +

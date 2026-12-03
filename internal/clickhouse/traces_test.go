@@ -197,10 +197,10 @@ func TestGetTraceLookupRetainsRecentSpansOfLongTraces(t *testing.T) {
 const linkingStatus = "Error"
 
 type linkedSpan struct {
-	at                  time.Duration
-	trace, span         string
-	workspace           string
-	linkTrace, linkSpan []string
+	at                     time.Duration
+	trace, span            string
+	workspace, environment string
+	linkTrace, linkSpan    []string
 }
 
 func insertLinkedSpans(t *testing.T, f *queryFixture, spans []linkedSpan) {
@@ -217,7 +217,7 @@ func insertLinkedSpans(t *testing.T, f *queryFixture, spans []linkedSpan) {
 		if err := batch.Append(
 			f.start.Add(span.at), span.trace, span.span, "placement.reconcile", "loco-controller",
 			uint64(time.Millisecond), linkingStatus,
-			tenantAttributes(span.workspace, testEnvironmentID, testResourceID),
+			tenantAttributes(span.workspace, span.environment, testResourceID),
 			span.linkTrace, span.linkSpan,
 			make([]string, len(span.linkTrace)), make([]map[string]string, len(span.linkTrace)),
 		); err != nil {
@@ -232,31 +232,48 @@ func insertLinkedSpans(t *testing.T, f *queryFixture, spans []linkedSpan) {
 func TestGetTraceReturnsSpansLinkingToIt(t *testing.T) {
 	f := newQueryFixture(t)
 	const rootSpan, childSpan, linkingSpan = "aaaaaaaaaaaaaaaa", "bbbbbbbbbbbbbbbb", "cccccccccccccccc"
+	const otherEnvironmentSpan = "eeeeeeeeeeeeeeee"
+	ws, env := testWorkspaceID, testEnvironmentID
+	toRoot := []string{rootSpan}
 	insertLinkedSpans(t, f, []linkedSpan{
-		{time.Minute, knownTraceID, rootSpan, testWorkspaceID, nil, nil},
-		{time.Minute, knownTraceID, childSpan, testWorkspaceID, []string{knownTraceID}, []string{rootSpan}},
+		{30 * time.Second, fmt.Sprintf("%032x", 2), "ffffffffffffffff", ws, env, []string{knownTraceID}, toRoot},
+		{time.Minute, knownTraceID, rootSpan, ws, env, nil, nil},
+		{time.Minute, knownTraceID, childSpan, ws, env, []string{knownTraceID}, toRoot},
 		{
-			2 * time.Minute, otherTraceID, linkingSpan, testWorkspaceID,
-			[]string{fmt.Sprintf("%032x", 1), knownTraceID}, []string{rootSpan, childSpan},
+			2 * time.Minute, otherTraceID, linkingSpan, ws, env,
+			[]string{fmt.Sprintf("%032x", 1), knownTraceID, knownTraceID}, []string{rootSpan, childSpan, childSpan},
 		},
+		{2 * time.Minute, otherTraceID, "dddddddddddddddd", testOtherWorkspaceID, env, []string{knownTraceID}, toRoot},
 		{
-			2 * time.Minute, otherTraceID, "dddddddddddddddd", testOtherWorkspaceID,
-			[]string{knownTraceID}, []string{rootSpan},
+			3 * time.Minute, otherTraceID, otherEnvironmentSpan, ws, testOtherEnvironmentID,
+			[]string{knownTraceID}, toRoot,
 		},
 	})
-	get := func() *observabilityv1.GetTraceResponse {
+	get := func(environment string) *observabilityv1.GetTraceResponse {
 		t.Helper()
 		response, err := f.client.GetTrace(t.Context(), &observabilityv1.GetTraceRequest{
-			Scope: &observabilityv1.TraceScope{WorkspaceId: testWorkspaceID}, TraceId: knownTraceID,
+			Scope:   &observabilityv1.TraceScope{WorkspaceId: ws, EnvironmentId: environment},
+			TraceId: knownTraceID,
 		})
 		if err != nil {
 			t.Fatal(err)
 		}
 		return response
 	}
-	response := get()
+	spanIDs := func(response *observabilityv1.GetTraceResponse) []string {
+		ids := make([]string, 0, len(response.GetLinkedFrom()))
+		for _, backlink := range response.GetLinkedFrom() {
+			ids = append(ids, backlink.GetSpanId())
+		}
+		return ids
+	}
+	// The workspace scope sees the other environment's span; the span before the trace started is never read.
+	if ids := spanIDs(get("")); !slices.Equal(ids, []string{linkingSpan, otherEnvironmentSpan}) {
+		t.Errorf("workspace linked from = %v", ids)
+	}
+	response := get(env)
 	if len(response.GetLinkedFrom()) != 1 || response.GetLinkedFromTruncated() {
-		t.Fatalf("linked from = %v, truncated %v; want only the other trace's span in the workspace",
+		t.Fatalf("linked from = %v, truncated %v; want only the other trace's span in the environment",
 			response.GetLinkedFrom(), response.GetLinkedFromTruncated())
 	}
 	backlink := response.GetLinkedFrom()[0]
@@ -271,11 +288,11 @@ func TestGetTraceReturnsSpansLinkingToIt(t *testing.T) {
 	for i := range many {
 		many[i] = linkedSpan{
 			3*time.Minute + time.Duration(i)*time.Second, fmt.Sprintf("%032x", i+2), fmt.Sprintf("%016x", i),
-			testWorkspaceID, []string{knownTraceID}, []string{rootSpan},
+			ws, env, []string{knownTraceID}, toRoot,
 		}
 	}
 	insertLinkedSpans(t, f, many)
-	response = get()
+	response = get(env)
 	backlinks := response.GetLinkedFrom()
 	if len(backlinks) != linkedFromLimit || !response.GetLinkedFromTruncated() ||
 		backlinks[0].GetSpanId() != linkingSpan ||
