@@ -68,8 +68,8 @@ func newProxy(cfg *config.Config, lock *migrationlock.Lock, proxyVersion string)
 	})
 	mux.HandleFunc("/readyz", func(w http.ResponseWriter, r *http.Request) {
 		if err := ingest.ready(r.Context()); err != nil {
-			w.WriteHeader(http.StatusServiceUnavailable)
-			fmt.Fprintln(w, err)
+			slog.WarnContext(r.Context(), "ingest readiness check failed", "error", err)
+			http.Error(w, "ingest unavailable", http.StatusServiceUnavailable)
 			return
 		}
 		w.WriteHeader(http.StatusOK)

@@ -172,6 +172,21 @@ func TestReadyzUnavailableUntilMigrationsSucceed(t *testing.T) {
 	}
 }
 
+func TestReadyzKeepsConnectionErrorsPrivate(t *testing.T) {
+	cfg := testConfig(unreachableMigrator, unreachableMigrator, proxyDatabase, testRetryBudget)
+	p, err := newProxy(cfg, lockFor(cfg), testVersion)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(p.close)
+	p.ingest.started.Store(true)
+	response := httptest.NewRecorder()
+	p.server.Handler.ServeHTTP(response, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/readyz", nil))
+	if response.Code != http.StatusServiceUnavailable || response.Body.String() != "ingest unavailable\n" {
+		t.Fatalf("readiness = %d %q, want 503 with a public failure message", response.Code, response.Body.String())
+	}
+}
+
 func TestServesProbesWhileMigrating(t *testing.T) {
 	ln := silentListener(t)
 	cfg := testConfig("clickhouse://"+ln.Addr().String(), unreachableMigrator, proxyDatabase, testRetryBudget)
