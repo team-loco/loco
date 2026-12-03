@@ -16,23 +16,21 @@ function snapshot() {
 		},
 		top: Array.from({ length: 12 }, (_, index) => ({
 			id: `workspace-${index}`,
-			name: `Workspace ${index}`,
-			kind: "workspace",
+			name: `env-${index}`,
+			kind: "namespace",
 			cpuMillicores: 1000n,
 			memoryBytes: 1000n,
 		})),
-		remainder: { id: "other", name: "Other", kind: "other", cpuMillicores: 35000n, memoryBytes: 35000n },
-		system: { id: "system", name: "System", kind: "system", cpuMillicores: 3000n, memoryBytes: 3000n },
+		remainder: { id: "other", name: "Other", kind: "other", cpuMillicores: 38000n, memoryBytes: 38000n },
 	});
 }
 
 describe("node reservation map", () => {
-	test("keeps the full server remainder and explicit system reservations in a 15-tile proportional map", () => {
+	test("keeps the full server remainder and available capacity in a 14-tile proportional map", () => {
 		const data = snapshot();
 		const tiles = allocationTiles(data);
-		expect(tiles).toHaveLength(15);
-		expect(tiles.find((tile) => tile.consumer?.kind === "other")?.value).toBe(35000);
-		expect(tiles.find((tile) => tile.consumer?.kind === "system")?.value).toBe(3000);
+		expect(tiles).toHaveLength(14);
+		expect(tiles.find((tile) => tile.consumer?.kind === "other")?.value).toBe(38000);
 		expect(tiles.find((tile) => tile.available)?.value).toBe(50000);
 		const rects = allocationRects(tiles);
 		const total = tiles.reduce((sum, tile) => sum + tile.value, 0);
@@ -49,12 +47,12 @@ describe("node reservation map", () => {
 			}
 		}
 	});
-	test("keeps opaque workspace names distinct from system, remainder and available tiles", () => {
+	test("keeps opaque consumer IDs distinct from remainder and available tiles", () => {
 		const data = snapshot();
-		for (const [index, id] of ["system", "other", "available"].entries()) data.top[index]!.id = id;
+		for (const [index, id] of ["other", "available"].entries()) data.top[index]!.id = id;
 		const tiles = allocationTiles(data);
 		expect(new Set(tiles.map((tile) => tile.id)).size).toBe(tiles.length);
-		expect(tiles.filter((tile) => tile.consumer?.kind === "workspace")).toHaveLength(12);
+		expect(tiles.filter((tile) => tile.consumer?.kind === "namespace")).toHaveLength(12);
 	});
 	test("does not infer available capacity from missing or stale sources", () => {
 		for (const state of ["missing", "stale-requests", "stale-capacity"]) {
@@ -76,7 +74,6 @@ describe("node reservation map", () => {
 		const data = snapshot();
 		data.memory = true;
 		data.workspaceId = "workspace-0";
-		data.system = undefined;
 		data.remainder = undefined;
 		data.top = [{ ...data.top[0]!, kind: "resource", cpuMillicores: 9000n, memoryBytes: 2000n }];
 		expect(allocationTiles(data).map((tile) => tile.value)).toEqual([2000]);

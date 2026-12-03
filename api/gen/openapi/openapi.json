@@ -12485,7 +12485,7 @@
           "id": {
             "type": "string",
             "title": "id",
-            "description": "Workspace ID in workspace scope; resource ID in resource scope. System/Other use literal IDs."
+            "description": "Namespace at the node level; resource ID in a workspace, empty for pods without one. Other uses a literal ID."
           },
           "name": {
             "type": "string",
@@ -12506,7 +12506,7 @@
           "kind": {
             "type": "string",
             "title": "kind",
-            "description": "workspace, resource, system, or other. Resource reservations include workspace-scoped builds."
+            "description": "namespace, resource, or other. Resource reservations include workspace-scoped builds;\n namespaces count builds where they run. A namespace with a workspace_id opens its resources."
           },
           "cpuMillicores": {
             "type": "string",
@@ -13037,10 +13037,6 @@
           },
           "remainder": {
             "title": "remainder",
-            "$ref": "#/components/schemas/loco.cluster.v1.AllocationConsumer"
-          },
-          "system": {
-            "title": "system",
             "$ref": "#/components/schemas/loco.cluster.v1.AllocationConsumer"
           },
           "consumers": {

@@ -1,6 +1,7 @@
 package service
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -22,9 +23,8 @@ import (
 
 const clusterNodePage = 10
 
-const allocationKindWorkspace = "workspace"
 const allocationKindResource = "resource"
-const allocationKindSystem = "system"
+const allocationKindNamespace = "namespace"
 
 func (s *ClusterAdminServer) allocationRead(ctx context.Context, req proto.Message) error {
 	if err := authorizeSystem(ctx, s.authz, actions.ListClusters); err != nil {
@@ -138,8 +138,7 @@ func (s *ClusterAdminServer) GetNodeAllocations(
 	if err != nil {
 		return nil, err
 	}
-	reserved := len(page.Top) > 0 || page.System != nil
-	if !native && !reserved {
+	if !native && len(page.Top) == 0 {
 		return nil, connect.NewError(connect.CodeNotFound, "node not found in telemetry")
 	}
 	node.RequestedCPU, node.RequestedMemory, node.Resources = page.NodeCPU, page.NodeMemory, page.NodeResources
@@ -152,9 +151,6 @@ func (s *ClusterAdminServer) GetNodeAllocations(
 		TotalCount:    int32(page.Total),
 	}
 	listed := append(append([]ch.CapacityTotals{}, page.Top...), page.Consumers...)
-	if page.System != nil {
-		listed = append(listed, *page.System)
-	}
 	consumers, err := s.allocationConsumers(ctx, listed, workspace)
 	if err != nil {
 		return nil, err
@@ -165,10 +161,7 @@ func (s *ClusterAdminServer) GetNodeAllocations(
 		}
 	}
 	out.Top = consumers[:len(page.Top)]
-	out.Consumers = consumers[len(page.Top) : len(page.Top)+len(page.Consumers)]
-	if page.System != nil {
-		out.System = consumers[len(consumers)-1]
-	}
+	out.Consumers = consumers[len(page.Top):]
 	if page.Remainder != nil {
 		out.Remainder = &clusterv1.AllocationConsumer{
 			Id:            "other",
@@ -185,22 +178,13 @@ func (s *ClusterAdminServer) GetNodeAllocations(
 
 const consumerPage = 10
 
-// matchingConsumers resolves a search to the IDs whose names match it; nil without a search.
+// matchingConsumers resolves a search to the IDs of the workspace's resources whose names match it.
+// It is nil without a search and at the node level, where the search matches namespace names.
 func (s *ClusterAdminServer) matchingConsumers(ctx context.Context, workspace, query string) ([]string, error) {
-	if query == "" {
+	if query == "" || workspace == "" {
 		return nil, nil
 	}
 	ids := []string{}
-	if workspace == "" {
-		rows, err := s.queries.ListAllocationWorkspaces(ctx, genDb.ListAllocationWorkspacesParams{Query: query})
-		if err != nil {
-			return nil, err
-		}
-		for _, row := range rows {
-			ids = append(ids, row.ID.String())
-		}
-		return ids, nil
-	}
 	// Resources of an opaque, non-UUID workspace have no names to match.
 	if workspaceID, parseErr := uuid.Parse(workspace); parseErr == nil {
 		rows, err := s.queries.ListAllocationResources(
@@ -271,7 +255,6 @@ func (s *ClusterAdminServer) allocationConsumers(
 			return nil, err
 		}
 		for _, r := range rows {
-			names[r.ID.String()] = r.Name
 			orgIDs[r.ID.String()] = r.OrgID.String()
 			orgNames[r.OrgID.String()] = r.OrgName
 		}
@@ -290,27 +273,19 @@ func (s *ClusterAdminServer) allocationConsumers(
 	}
 	out := make([]*clusterv1.AllocationConsumer, 0, len(totals))
 	for _, r := range totals {
-		id, kind := r.Workspace, allocationKindWorkspace
+		// key is the record that carries the row's organization: a namespace's workspace, or a resource.
+		key, kind, name := r.Workspace, allocationKindNamespace, r.Resource
 		if workspace != "" {
-			id, kind = r.Resource, allocationKindResource
+			key, kind = r.Resource, allocationKindResource
+			name = cmp.Or(names[key], key, "No resource")
 		}
-		_, resourceExists := names[id]
-		name := names[id]
-		if name == "" {
-			name = id
-		}
-		if id == "" {
-			id, name, kind = allocationKindSystem, "System", allocationKindSystem
-		}
-		orgID := r.Organization
-		if canonical := orgIDs[id]; canonical != "" {
-			orgID = canonical
-		}
+		_, recorded := names[key]
+		orgID := cmp.Or(orgIDs[key], r.Organization)
 		_, orgExists := orgNames[orgID]
 		out = append(
 			out,
 			&clusterv1.AllocationConsumer{
-				Id:                    id,
+				Id:                    r.Resource,
 				Name:                  name,
 				Kind:                  kind,
 				OrgId:                 orgID,
@@ -320,7 +295,7 @@ func (s *ClusterAdminServer) allocationConsumers(
 				MemoryBytes:           r.Memory + r.BuildMemory,
 				ResourceCount:         r.Resources,
 				Pods:                  r.Pods,
-				ResourceLinkAvailable: kind == allocationKindResource && resourceExists,
+				ResourceLinkAvailable: kind == allocationKindResource && recorded,
 				OrgLinkAvailable:      orgExists,
 			},
 		)

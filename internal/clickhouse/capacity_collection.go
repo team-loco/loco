@@ -81,7 +81,7 @@ func (c *Client) CapacityNodeNative(ctx context.Context, cluster, name string) (
 	return NodeCapacity{Name: name, Stale: true}, false, nil
 }
 
-// CapacityConsumerQuery selects one page of a node's workspaces, or of one workspace's resources.
+// CapacityConsumerQuery selects one page of a node's namespaces, or of one workspace's resources.
 type CapacityConsumerQuery struct {
 	Node, Workspace string
 	Memory          bool
@@ -93,14 +93,15 @@ type CapacityConsumerQuery struct {
 }
 
 // CapacityConsumerPage ranks consumers by the selected metric. Top holds the largest
-// TopConsumers; Remainder sums the rest; System holds pods outside any consumer.
+// TopConsumers; Remainder sums the rest. A consumer's Resource holds its namespace, or in a
+// workspace its resource, empty for pods without one.
 type CapacityConsumerPage struct {
-	Top               []CapacityTotals
-	Remainder, System *CapacityTotals
-	RemainderMembers  int
-	Consumers         []CapacityTotals
-	Total             int
-	// Every reservation on the node, including system pods.
+	Top              []CapacityTotals
+	Remainder        *CapacityTotals
+	RemainderMembers int
+	Consumers        []CapacityTotals
+	Total            int
+	// Every reservation on the node.
 	NodeCPU, NodeMemory int64
 	NodeResources       int32
 }
@@ -118,11 +119,9 @@ func (c *Client) CapacityConsumers(
 	defer cancel()
 	// Resources aggregate across the whole node, so the node's totals stay whole-node;
 	// the selected workspace scopes only the consumers.
-	scope := CapacityScope{Group: CapacityByWorkspace, Node: q.Node}
-	key := "workspace"
+	scope := CapacityScope{Group: CapacityByNamespace, Node: q.Node}
 	if q.Workspace != "" {
-		scope = CapacityScope{Group: CapacityByResource, Node: q.Node}
-		key = ResourceField
+		scope.Group = CapacityByResource
 	}
 	totals, totalArgs, err := capacityTotalsQuery(scope)
 	if err != nil {
@@ -138,7 +137,8 @@ func (c *Client) CapacityConsumers(
 	}
 	// One aggregation ranks every consumer. Window totals carry the remainder, the match
 	// count and the node's totals on every returned row, so an empty page keeps them.
-	query := `SELECT id,organization,workspace,cpu,memory,pods,resources,system,top,
+	// The build namespace has no workspace; its resources count in their workspace's namespace.
+	query := `SELECT id,organization,workspace,cpu,memory,pods,resources,top,
  hit AND matched_position BETWEEN ? AND ? AS on_page,matched,
  rest_cpu,rest_memory,rest_pods,rest_resources,rest_members,node_cpu,node_memory,node_resources
 FROM (
@@ -152,18 +152,17 @@ FROM (
   toInt64(countIf(remainder) OVER ()) AS rest_members,
   sum(cpu) OVER () AS node_cpu,sum(memory) OVER () AS node_memory,sum(resources) OVER () AS node_resources
  FROM (
-  SELECT *,consumer AND (NOT ? OR rank>?) AS listed,consumer AND rank>? AS remainder,
-   consumer AND rank<=? AS top,scoped AND id='' AS system
+  SELECT *,consumer AND (NOT ? OR rank>?) AS listed,consumer AND rank>? AS remainder,consumer AND rank<=? AS top
   FROM (
-   SELECT ` + key + ` AS id,organization,workspace,runtime_cpu+build_cpu AS cpu,
-    runtime_memory+build_memory AS memory,toInt64(pod_count) AS pods,toInt64(resource_count) AS resources,
-    (?='' OR workspace=?) AS scoped,scoped AND id!='' AS consumer,
+   SELECT resource AS id,organization,workspace,runtime_cpu+build_cpu AS cpu,
+    runtime_memory+build_memory AS memory,toInt64(pod_count) AS pods,
+    toInt64(if(workspace='',0,resource_count)) AS resources,(?='' OR workspace=?) AS consumer,
     row_number() OVER (PARTITION BY consumer ORDER BY ` + metric + ` DESC,id) AS rank
    FROM (` + totals + `)
   )
  )
 )
-WHERE system OR top OR on_page
+WHERE top OR on_page
 ORDER BY consumer DESC,rank`
 	matches := q.Matches
 	if matches == nil {
@@ -183,12 +182,11 @@ ORDER BY consumer DESC,rank`
 	defer rows.Close()
 	page := CapacityConsumerPage{}
 	for rows.Next() {
-		var id string
 		var row, rest CapacityTotals
 		var pods, resources, restPods, restResources, restMembers, matched, nodeResources int64
-		var system, top, onPage bool
-		if err = rows.Scan(&id, &row.Organization, &row.Workspace, &row.CPU, &row.Memory, &pods, &resources,
-			&system, &top, &onPage, &matched, &rest.CPU, &rest.Memory, &restPods, &restResources, &restMembers,
+		var top, onPage bool
+		if err = rows.Scan(&row.Resource, &row.Organization, &row.Workspace, &row.CPU, &row.Memory, &pods,
+			&resources, &top, &onPage, &matched, &rest.CPU, &rest.Memory, &restPods, &restResources, &restMembers,
 			&page.NodeCPU, &page.NodeMemory, &nodeResources); err != nil {
 			return CapacityConsumerPage{}, err
 		}
@@ -197,14 +195,6 @@ ORDER BY consumer DESC,rank`
 		page.Total, page.NodeResources = int(matched), int32(nodeResources)
 		if restMembers > 0 {
 			page.Remainder, page.RemainderMembers = &rest, int(restMembers)
-		}
-		if key == ResourceField {
-			row.Resource = id
-		} else {
-			row.Workspace = id
-		}
-		if system {
-			page.System = new(row)
 		}
 		if top {
 			page.Top = append(page.Top, row)

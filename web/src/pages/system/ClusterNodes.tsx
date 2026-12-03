@@ -83,6 +83,11 @@ function nodeColumns(known: boolean): DataColumn<NodeCapacity>[] {
 	];
 }
 
+// A namespace a workspace runs in opens that workspace's resources on the node.
+function opensWorkspace(consumer: AllocationConsumer): boolean {
+	return consumer.kind === "namespace" && consumer.workspaceId !== "";
+}
+
 function consumerColumns(
 	workspace: string,
 	choose: (id: string) => void,
@@ -91,7 +96,7 @@ function consumerColumns(
 	return [
 		{
 			id: "name",
-			header: workspace === "" ? "Workspace" : "Resource",
+			header: workspace === "" ? "Namespace" : "Resource",
 			size: 160,
 			minSize: 120,
 			meta: { primary: true, grow: true },
@@ -104,12 +109,12 @@ function consumerColumns(
 							className="font-mono text-[12.5px]"
 						/>
 					);
-				if (original.kind !== "workspace") return <CellText text={original.name} />;
+				if (!opensWorkspace(original)) return <CellText text={original.name} />;
 				return (
 					<Button
 						variant="plain-link"
 						onClick={() => {
-							choose(original.id);
+							choose(original.workspaceId);
 						}}
 					>
 						{original.name}
@@ -201,7 +206,7 @@ function AllocationMap({
 					"[container-type:size] absolute block min-w-0 overflow-hidden rounded-[3px] text-left text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring hover:shadow-[inset_0_0_0_1px_var(--fg)]";
 				const consumer = tile.consumer;
 				let render = <div style={style} className={className} aria-label={label} />;
-				if (consumer?.kind === "workspace")
+				if (consumer !== undefined && opensWorkspace(consumer))
 					render = (
 						<button
 							type="button"
@@ -209,7 +214,7 @@ function AllocationMap({
 							className={className}
 							aria-label={`Inspect ${label}`}
 							onClick={() => {
-								choose(consumer.id);
+								choose(consumer.workspaceId);
 							}}
 						/>
 					);
@@ -518,7 +523,7 @@ export function ClusterNodes({ clusterId }: { clusterId: string }) {
 									choose("");
 								}}
 							>
-								All workspaces
+								All namespaces
 							</Button>
 							{params.workspace !== "" && (
 								<>
@@ -554,7 +559,7 @@ export function ClusterNodes({ clusterId }: { clusterId: string }) {
 				<div className="border-t border-line" id="node-consumers" aria-busy={inspector.isFetching}>
 					<div className="flex flex-wrap items-center justify-between gap-3 px-5 py-3">
 						<h3 className="m-0 text-[13px] font-medium">
-							{params.workspace === "" ? "Workspaces" : "Resources"} on {node?.name ?? selected}
+							{params.workspace === "" ? "Namespaces" : "Resources"} on {node?.name ?? selected}
 							{data !== undefined && (
 								<span className="ml-2 font-mono text-[11.5px] font-normal text-fg3">
 									{data.totalCount.toLocaleString()}
