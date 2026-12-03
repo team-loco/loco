@@ -137,6 +137,7 @@ func TestControlPlane(t *testing.T) {
 		{"the registry sends clients to the API for tokens", cp.checkRegistry},
 		{"OpenBao keeps its keys across an upgrade", cp.checkUpgrade},
 		{"a snapshot restores into a reinstalled OpenBao", cp.checkRestore},
+		{"sessions survive a database crash", cp.checkSessionRecovery},
 		{"the API issues ingest tokens the ingest proxy takes", cp.checkIngest},
 		{"the API retries only requests that never reached a replica", cp.checkFailover},
 	} {

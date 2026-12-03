@@ -57,6 +57,8 @@ The `loco-control-plane` chart sets some of these from typed values and passes t
 | `LOCO_MAX_STREAMS` | `500` | Log tails, event streams and deployment watches one API instance holds open; it refuses more with `ResourceExhausted`. The chart sets it from `api.streams.maxPerReplica`. |
 | `LOCO_MAX_CALLER_STREAMS` | `50` | Streams one caller holds open on one API instance; it refuses more with `ResourceExhausted`. The chart sets it from `api.streams.maxPerCaller`. |
 
+Completed CLI and dashboard sessions, including refresh-token replay records, are written to the PostgreSQL write-ahead log. Unexpired sessions survive database crash recovery and replication to a standby.
+
 ### Sign-ins in progress
 
 A dashboard sign-in, `loco login` and `loco login --device` keep their state in PostgreSQL between requests, so any API replica can finish a sign-in another one started. A dashboard sign-in stays open for 5 minutes and a device sign-in for 10, until it finishes. At most 1,000 sign-ins are in progress at once; starting one more drops the oldest, which then has to start again. The table holding them is not written to the write-ahead log, so sign-ins in progress are lost if the database restarts after a crash or fails over; users start them again.
