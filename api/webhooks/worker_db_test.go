@@ -141,7 +141,7 @@ func newFixture(t *testing.T) *fixture {
 	return &fixture{
 		pool:        pool,
 		queries:     q,
-		provider:    newKeyProvider(t),
+		provider:    newKeyProvider(t, transittest.New(t)),
 		userID:      user.ID,
 		orgID:       org.ID,
 		workspaceID: workspace,
@@ -150,9 +150,9 @@ func newFixture(t *testing.T) *fixture {
 }
 
 // newKeyProvider returns the provider the API runs with, against a fake Transit server.
-func newKeyProvider(t *testing.T) *secretkeys.DEKCache {
+func newKeyProvider(t *testing.T, fake *transittest.Fake) *secretkeys.DEKCache {
 	t.Helper()
-	server := transittest.New(t).Server()
+	server := fake.Server()
 	client, err := transit.New(t.Context(), transit.Config{
 		Address:        server.URL,
 		Mount:          transittest.Mount,
@@ -809,40 +809,30 @@ func TestDeliveriesCarryThePreviousSecretUntilItExpires(t *testing.T) {
 	}
 }
 
-// unavailableProvider seals through the wrapped provider but cannot unwrap, like a sealed Transit.
-type unavailableProvider struct {
-	secretkeys.Provider
-}
-
-var errProviderDown = errors.New("transit is unavailable")
-
-func (unavailableProvider) Unwrap(context.Context, secretkeys.WrappedKey, []byte) ([]byte, error) {
-	return nil, errProviderDown
-}
-
-func TestDeliveriesWaitOutAKeyProviderOutage(t *testing.T) {
+func TestSigningKeyFailuresUseDeliveryRetries(t *testing.T) {
 	f := newFixture(t)
-	hook, secret := f.webhook(t, f.workspaceID)
-	r := newReceiver(t, secret)
-	f.setURL(t, hook.ID, r.srv.URL)
+	hook, _ := f.webhook(t, f.workspaceID)
 	f.record(t, f.workspaceID, events.BuildFailed)
-	down := f.worker(unavailableProvider{f.provider}, true)
+	fake := transittest.New(t)
+	provider := newKeyProvider(t, fake)
+	fake.FailRequests(len(testConfig.RetryDelays) + 1)
+	worker := f.worker(provider.Provider, true)
 
-	for range len(testConfig.RetryDelays) + 2 {
-		f.deliverDue(t.Context(), t, down)
+	for attempt := 1; attempt <= len(testConfig.RetryDelays)+1; attempt++ {
+		f.deliverDue(t.Context(), t, worker)
+		row := f.deliveries(t, hook.ID)[0]
+		wantStatus := webhooks.StatusPending
+		if attempt > len(testConfig.RetryDelays) {
+			wantStatus = webhooks.StatusFailed
+		}
+		if row.Status != wantStatus || row.Attempts != int32(attempt) || row.LastError == nil ||
+			*row.LastError != webhooks.ErrSecretUnusable.Error() {
+			t.Fatalf("attempt %d: status=%s attempts=%d error=%v", attempt, row.Status, row.Attempts, row.LastError)
+		}
+		t.Logf("provider HTTP 503: attempt=%d status=%s error=%s", attempt, row.Status, *row.LastError)
 	}
-	row := f.deliveries(t, hook.ID)[0]
-	if row.Status != webhooks.StatusPending || row.Attempts != 0 || row.LastError == nil ||
-		strings.Contains(*row.LastError, errProviderDown.Error()) || time.Until(row.NextAttemptAt) <= 0 {
-		t.Fatalf("delivery during the outage = %+v", row)
-	}
-	if got := len(r.types()); got != 0 {
-		t.Fatalf("receiver got %d deliveries during the outage", got)
-	}
-
-	f.deliverDue(t.Context(), t, f.worker(f.provider, true))
-	if row = f.deliveries(t, hook.ID)[0]; row.Status != webhooks.StatusSucceeded || row.Attempts != 1 {
-		t.Fatalf("delivery after the outage = %+v", row)
+	if state, _ := f.jobState(t, hook.ID); state != rivertype.JobStateCancelled {
+		t.Fatalf("job after giving up = %s, want canceled", state)
 	}
 }
 

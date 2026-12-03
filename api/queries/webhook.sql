@@ -123,12 +123,6 @@ SET status = sqlc.arg('status'),
     attempts = sqlc.arg('attempts')
 WHERE id = sqlc.arg('id') AND status = 'pending';
 
--- name: PostponeWebhookDelivery :exec
-UPDATE webhook_deliveries
-SET last_error = sqlc.arg('last_error'),
-    next_attempt_at = sqlc.arg('next_attempt_at')
-WHERE id = sqlc.arg('id');
-
 -- name: LockInstallWebhooks :exec
 SELECT pg_advisory_xact_lock(sqlc.arg(lock_key)::bigint);
 

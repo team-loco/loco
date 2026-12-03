@@ -17,7 +17,6 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
@@ -167,9 +166,6 @@ type Client struct {
 	token     string
 	expiresAt time.Time
 
-	rejected   chan struct{}
-	rejections atomic.Int32
-
 	// lease is the login New made, which Renew starts from.
 	lease tokenLease
 }
@@ -231,7 +227,6 @@ func newClient(cfg Config) (*Client, error) {
 	if cfg.Auth == AuthKubernetes {
 		kubernetes := cfg.Kubernetes
 		transit.kubernetes = &kubernetes
-		transit.rejected = make(chan struct{}, 1)
 	}
 	return transit, nil
 }
@@ -319,16 +314,10 @@ func (t *Client) send(ctx context.Context, method, path, token string, body, out
 	defer func() { _ = response.Body.Close() }()
 	limited := io.LimitReader(response.Body, maxResponseBytes)
 	if response.StatusCode == http.StatusForbidden {
-		if token != "" {
-			t.tokenRejected()
-		}
 		return fmt.Errorf("%w: %w", ErrPermissionDenied, readStatus(response.StatusCode, limited))
 	}
 	if response.StatusCode < http.StatusOK || response.StatusCode >= http.StatusMultipleChoices {
 		return fmt.Errorf("%w: %w", ErrRequest, readStatus(response.StatusCode, limited))
-	}
-	if token != "" {
-		t.rejections.Store(0)
 	}
 	if out == nil {
 		return nil

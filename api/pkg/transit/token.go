@@ -15,7 +15,6 @@ const (
 	lookupSelfPath         = "auth/token/lookup-self"
 	renewSelfPath          = "auth/token/renew-self"
 	shortTokenRenewDivisor = 2
-	rejectionBackoffFactor = 2
 	tokenRefreshSpan       = "transit.refresh_token"
 )
 
@@ -89,35 +88,6 @@ func (t *Client) renewalDelay(ttl time.Duration) time.Duration {
 	return ttl / shortTokenRenewDivisor
 }
 
-func (t *Client) tokenRejected() {
-	if t.rejected == nil {
-		return
-	}
-	select {
-	case t.rejected <- struct{}{}:
-	default:
-	}
-}
-
-func (t *Client) rejectionBackoff() time.Duration {
-	rejections := t.rejections.Add(1)
-	backoff := t.renewRetry
-	for range rejections - 1 {
-		if backoff >= t.renewMargin {
-			break
-		}
-		backoff *= rejectionBackoffFactor
-	}
-	return min(backoff, t.renewMargin)
-}
-
-func (t *Client) drainRejections() {
-	select {
-	case <-t.rejected:
-	default:
-	}
-}
-
 // logIn makes the first token lookup, with token auth, or the first login, with Kubernetes
 // auth, and stores the lease. While Transit is unreachable or answers with a server error it
 // retries every renewRetry until ctx is done. With Kubernetes auth it also retries a refused
@@ -161,11 +131,7 @@ func isUnavailable(err error) bool {
 	return errors.Is(err, ErrRequest)
 }
 
-// renewToken keeps the token of lease valid until ctx is done. With token auth it renews
-// the token renewMargin before each expiry, and stops when the token has no TTL or can no
-// longer be renewed. With Kubernetes auth it logs in again renewMargin before each expiry,
-// or after rejectionBackoff when the server rejects the token. A failed renewal or login is
-// logged and retried every renewRetry.
+// renewToken refreshes the lease before expiry and retries failures every renewRetry.
 func (t *Client) renewToken(ctx context.Context, lease tokenLease) {
 	refresh := t.renewTokenOnce
 	if t.kubernetes != nil {
@@ -174,7 +140,7 @@ func (t *Client) renewToken(ctx context.Context, lease tokenLease) {
 	for t.renews(ctx, lease) {
 		delay := t.renewalDelay(lease.ttl)
 		for {
-			if !t.waitToRefresh(ctx, delay) {
+			if !sleepContext(ctx, delay) {
 				return
 			}
 			next, err := tracedRefresh(ctx, refresh)
@@ -198,24 +164,6 @@ func (t *Client) renews(ctx context.Context, lease tokenLease) bool {
 		slog.WarnContext(ctx, "transit token is not renewable", "expiresAt", t.tokenExpiry())
 		return false
 	}
-	return true
-}
-
-func (t *Client) waitToRefresh(ctx context.Context, delay time.Duration) bool {
-	timer := time.NewTimer(delay)
-	defer timer.Stop()
-	select {
-	case <-ctx.Done():
-		return false
-	case <-timer.C:
-	case <-t.rejected:
-		backoff := t.rejectionBackoff()
-		slog.WarnContext(ctx, "transit rejected the token; logging in again", "in", backoff)
-		if !sleepContext(ctx, backoff) {
-			return false
-		}
-	}
-	t.drainRejections()
 	return true
 }
 

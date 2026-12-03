@@ -6,7 +6,6 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
-	"time"
 
 	"github.com/team-loco/loco/api/pkg/transit/transittest"
 )
@@ -89,39 +88,5 @@ func TestTransitLogsInAgainWithTheRotatedTokenBeforeExpiry(t *testing.T) {
 	}
 	if _, _, err := testKey(transit).Encrypt(context.Background(), testPlaintext(t), testContext); err != nil {
 		t.Fatalf("encrypt after the rotated login: %v", err)
-	}
-}
-
-func TestTransitLogsInAgainWhenTheServerRejectsItsToken(t *testing.T) {
-	fake := transittest.New(t)
-	fake.SetToken(time.Hour, false)
-	transit, _ := newKubernetesClient(t, fake)
-	startRenewal(t, transit)
-	ctx := context.Background()
-	if _, _, err := testKey(transit).Encrypt(ctx, testPlaintext(t), testContext); err != nil {
-		t.Fatalf("encrypt: %v", err)
-	}
-
-	fake.ForgetToken()
-	if _, _, err := testKey(transit).Encrypt(ctx, testPlaintext(t), testContext); !errors.Is(err, ErrPermissionDenied) {
-		t.Fatalf("encrypt with a forgotten token: err = %v, want ErrPermissionDenied", err)
-	}
-	waitFor(t, "a login after the rejection", func() bool { return transit.currentToken() == fake.CurrentToken() })
-	if _, _, err := testKey(transit).Encrypt(ctx, testPlaintext(t), testContext); err != nil {
-		t.Fatalf("encrypt after logging in again: %v", err)
-	}
-}
-
-func TestTransitBacksOffRepeatedRejections(t *testing.T) {
-	transit := &Client{renewRetry: time.Second, renewMargin: 5 * time.Second}
-	want := []time.Duration{time.Second, 2 * time.Second, 4 * time.Second, 5 * time.Second, 5 * time.Second}
-	for i, backoff := range want {
-		if got := transit.rejectionBackoff(); got != backoff {
-			t.Fatalf("backoff %d = %v, want %v", i, got, backoff)
-		}
-	}
-	transit.rejections.Store(0)
-	if got := transit.rejectionBackoff(); got != time.Second {
-		t.Fatalf("backoff after an accepted request = %v, want %v", got, time.Second)
 	}
 }

@@ -557,24 +557,6 @@ func (q *Queries) LockWorkspaceWebhook(ctx context.Context, arg LockWorkspaceWeb
 	return i, err
 }
 
-const postponeWebhookDelivery = `-- name: PostponeWebhookDelivery :exec
-UPDATE webhook_deliveries
-SET last_error = $1,
-    next_attempt_at = $2
-WHERE id = $3
-`
-
-type PostponeWebhookDeliveryParams struct {
-	LastError     *string   `json:"lastError"`
-	NextAttemptAt time.Time `json:"nextAttemptAt"`
-	ID            uuid.UUID `json:"id"`
-}
-
-func (q *Queries) PostponeWebhookDelivery(ctx context.Context, arg PostponeWebhookDeliveryParams) error {
-	_, err := q.db.Exec(ctx, postponeWebhookDelivery, arg.LastError, arg.NextAttemptAt, arg.ID)
-	return err
-}
-
 const requeueWebhookDelivery = `-- name: RequeueWebhookDelivery :exec
 UPDATE webhook_deliveries
 SET status = 'pending', attempts = 0, next_attempt_at = NOW(), delivered_at = NULL, last_error = NULL

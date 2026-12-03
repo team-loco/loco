@@ -46,9 +46,6 @@ const (
 	deliveryStatusAttr    = "loco.webhook.status"
 
 	errRecordDeleted = "the event or audit record was deleted before delivery"
-
-	// Stored on a delivery instead of the provider's error, which can name internal hosts.
-	keyUnavailableMessage = "the secret key provider is unavailable; the delivery will be retried"
 )
 
 var (
@@ -238,7 +235,7 @@ func (w *Worker) Work(ctx context.Context, job *river.Job[Args]) error {
 		return w.failMissingRecord(ctx, id, attempt)
 	case err != nil:
 		tracing.End(span, err)
-		return w.retryLater(ctx, id, fmt.Errorf("load the delivery: %w", err))
+		return fmt.Errorf("load the delivery: %w", err)
 	case row.Status != StatusPending:
 		// River runs a job again when it stopped before River recorded the delivery's outcome.
 		tracing.End(span, nil)
@@ -251,23 +248,18 @@ func (w *Worker) Work(ctx context.Context, job *river.Job[Args]) error {
 	tracing.Link(span, row.Traceparent)
 	secrets, err := w.signingSecrets(ctx, row)
 	var sendErr error
-	switch {
-	case err == nil:
-		sendErr = w.send(ctx, id, row, secrets)
-	case errors.Is(err, secretkeys.ErrDecrypt):
+	if err != nil {
 		slog.ErrorContext(ctx, "failed to open a webhook signing secret", "deliveryId", id, "error", err)
 		sendErr = ErrSecretUnusable
-	default:
-		span.SetAttributes(attribute.String(deliveryStatusAttr, StatusPending))
-		tracing.End(span, err)
-		return w.postpone(ctx, id, err)
+	} else {
+		sendErr = w.send(ctx, id, row, secrets)
 	}
 	outcome := w.outcome(id, attempt, sendErr)
 	span.SetAttributes(attribute.String(deliveryStatusAttr, outcome.Status))
 	tracing.End(span, sendErr)
 	recorded, err := w.queries.FinishWebhookDelivery(context.WithoutCancel(ctx), outcome)
 	if err != nil {
-		return w.retryLater(ctx, id, fmt.Errorf("record the delivery: %w", err))
+		return fmt.Errorf("record the delivery: %w", err)
 	}
 	if recorded == 0 {
 		return nil
@@ -323,7 +315,7 @@ func (w *Worker) failMissingRecord(ctx context.Context, id uuid.UUID, attempt in
 		NextAttemptAt: w.now(),
 	})
 	if err != nil {
-		return w.retryLater(ctx, id, fmt.Errorf("record the delivery: %w", err))
+		return fmt.Errorf("record the delivery: %w", err)
 	}
 	if recorded == 0 {
 		return nil
@@ -339,22 +331,6 @@ func (w *Worker) signingSecrets(ctx context.Context, row genDb.GetWebhookDeliver
 	}
 	key := secretkeys.WrappedKey{Provider: row.Provider, KeyID: row.KekID, Bytes: row.WrappedDek}
 	return OpenSecrets(ctx, w.provider, row.WebhookID, key, sealed...)
-}
-
-// postpone records that the key provider is unavailable on the delivery and retries it later.
-func (w *Worker) postpone(ctx context.Context, id uuid.UUID, cause error) error {
-	err := w.queries.PostponeWebhookDelivery(context.WithoutCancel(ctx), genDb.PostponeWebhookDeliveryParams{
-		ID:            id,
-		LastError:     new(keyUnavailableMessage),
-		NextAttemptAt: w.now().Add(w.cfg.RetryDelays[0]),
-	})
-	return w.retryLater(ctx, id, errors.Join(fmt.Errorf("open the signing secret: %w", cause), err))
-}
-
-// retryLater snoozes the job without using an attempt, so an outage of any length leaves every retry intact.
-func (w *Worker) retryLater(ctx context.Context, id uuid.UUID, cause error) error {
-	slog.WarnContext(ctx, "webhook delivery postponed", "deliveryId", id, "error", cause)
-	return river.JobSnooze(w.cfg.RetryDelays[0])
 }
 
 func (w *Worker) send(
