@@ -97,7 +97,7 @@ test("deployment-card failure copies its scope and retries without losing resour
 	}
 });
 
-test("an empty environment uses its display name and links to external documentation", async () => {
+test("an empty environment omits its label and keeps the creation environment and documentation link", async () => {
 	const api = dashboardApi()
 		.on(EnvironmentService, {
 			listEnvironments: () => ({
@@ -118,9 +118,11 @@ test("an empty environment uses its display name and links to external documenta
 	await expect.element(page.getByRole("heading", { name: "No resources", exact: true })).toBeVisible();
 	const section = page.getByRole("heading", { name: "No resources", exact: true }).element().closest("section");
 	if (section === null) throw new Error("Empty state has no section");
-	await expect.element(page.elementLocator(section).getByText("Staging", { exact: true })).toBeVisible();
+	await expect.element(page.elementLocator(section).getByText("Staging", { exact: true })).not.toBeInTheDocument();
 	await expect
 		.element(page.getByRole("link", { name: "Read the docs", exact: true }))
 		.toHaveAttribute("target", "_blank");
+	const create = page.getByRole("link", { name: "New resource", exact: true }).element();
+	expect(new URL(create.getAttribute("href") ?? "", location.origin).searchParams.get("env")).toBe("staging");
 	expect(new URLSearchParams(router.state.location.search).get("env")).toBe("staging");
 });
