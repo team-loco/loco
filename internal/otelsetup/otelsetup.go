@@ -35,7 +35,7 @@ func Start(ctx context.Context, serviceName, version string) (*sdktrace.TracerPr
 		sdktrace.WithResource(res),
 		sdktrace.WithSampler(Sampler()),
 	)
-	otel.SetTracerProvider(provider)
+	otel.SetTracerProvider(cancellationProvider{TracerProvider: provider})
 	otel.SetTextMapPropagator(autoprop.NewTextMapPropagator())
 	return provider, nil
 }

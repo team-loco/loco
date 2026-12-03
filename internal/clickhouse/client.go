@@ -1,6 +1,7 @@
 package clickhouse
 
 import (
+	"context"
 	"fmt"
 	"log/slog"
 	"time"
@@ -39,4 +40,9 @@ func (c *Client) Close() {
 	if err := c.conn.Close(); err != nil {
 		slog.Error("failed to close clickhouse connection", "error", err)
 	}
+}
+
+func (c *Client) queryContext(ctx context.Context) (context.Context, context.CancelFunc) {
+	return context.WithTimeoutCause(ctx, c.queryTimeout,
+		fmt.Errorf("ClickHouse query exceeded %s: %w", c.queryTimeout, context.DeadlineExceeded))
 }

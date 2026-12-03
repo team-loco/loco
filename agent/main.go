@@ -138,8 +138,8 @@ func main() {
 	identities := identity.NewStore(clientset, cfg.Namespace, cfg.KeySecret)
 	meter := noop.NewMeterProvider().Meter(meterName)
 
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
+	ctx, cancel := context.WithCancelCause(context.Background())
+	defer cancel(fmt.Errorf("agent stopped: %w", context.Canceled))
 
 	var ready atomic.Bool
 	go serve(ctx, "probes", cfg.ProbeAddress, probeHandler(&ready))
@@ -229,9 +229,9 @@ func main() {
 	sigChan := make(chan os.Signal, 1)
 	signal.Notify(sigChan, os.Interrupt, syscall.SIGTERM)
 	go func() {
-		<-sigChan
-		slog.Info("shutdown signal received")
-		cancel()
+		sig := <-sigChan
+		slog.Info("shutdown signal received", "signal", sig)
+		cancel(fmt.Errorf("agent shutting down after %s: %w", sig, context.Canceled))
 	}()
 
 	ready.Store(true)
@@ -319,7 +319,8 @@ func serve(ctx context.Context, name, address string, handler http.Handler) {
 	server := &http.Server{Addr: address, Handler: handler, ReadHeaderTimeout: serverHeaderTimeout}
 	go func() {
 		<-ctx.Done()
-		shutdown, cancel := context.WithTimeout(context.WithoutCancel(ctx), serverHeaderTimeout)
+		shutdown, cancel := context.WithTimeoutCause(context.WithoutCancel(ctx), serverHeaderTimeout,
+			fmt.Errorf("agent HTTP server shutdown exceeded %s: %w", serverHeaderTimeout, context.DeadlineExceeded))
 		defer cancel()
 		if err := server.Shutdown(shutdown); err != nil {
 			slog.WarnContext(ctx, "stop "+name+" server", "error", err)

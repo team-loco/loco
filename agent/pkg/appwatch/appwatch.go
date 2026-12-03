@@ -95,7 +95,8 @@ type inventoryPlacement struct {
 
 // inventory marks interrupted staging writes pending so the API retries the Apply.
 func (w *Watcher) inventory(ctx context.Context) (*agentv1.Inventory, error) {
-	ctx, cancel := context.WithTimeout(ctx, inventoryListTimeout)
+	ctx, cancel := context.WithTimeoutCause(ctx, inventoryListTimeout,
+		fmt.Errorf("placement inventory listing exceeded %s: %w", inventoryListTimeout, context.DeadlineExceeded))
 	defer cancel()
 	var placements []inventoryPlacement
 	continuation := ""

@@ -104,7 +104,8 @@ func logStartup(logger *slog.Logger, cfg *config.Config, proxyVersion string) {
 }
 
 func (p *proxy) shutdown() error {
-	shutdownCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
+	shutdownCtx, cancel := context.WithTimeoutCause(context.Background(), shutdownTimeout,
+		fmt.Errorf("ingest server shutdown exceeded %s: %w", shutdownTimeout, context.DeadlineExceeded))
 	defer cancel()
 	var err error
 	if p.tracing != nil {

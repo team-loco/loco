@@ -58,7 +58,8 @@ func (r *Resolver) Resolve(ctx context.Context, ref name.Reference) (Result, err
 }
 
 func (r *Resolver) resolve(ctx context.Context, ref name.Reference) (Result, error) {
-	ctx, cancel := context.WithTimeout(ctx, r.timeout)
+	ctx, cancel := context.WithTimeoutCause(ctx, r.timeout,
+		fmt.Errorf("image resolution exceeded %s: %w", r.timeout, context.DeadlineExceeded))
 	defer cancel()
 
 	auth := remote.WithAuth(authn.Anonymous)

@@ -48,7 +48,8 @@ func RecordDenied(ctx context.Context, pool *pgxpool.Pool, err error) error {
 	a := deniedAction(name, refused)
 	who := requestPrincipal(p)
 	// The record outlives the request: a client that disconnects after its refusal is still recorded.
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), deniedWriteTimeout)
+	ctx, cancel := context.WithTimeoutCause(context.WithoutCancel(ctx), deniedWriteTimeout,
+		fmt.Errorf("recording denied request exceeded %s: %w", deniedWriteTimeout, context.DeadlineExceeded))
 	defer cancel()
 	return pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
 		q := genDb.New(tx)

@@ -92,7 +92,7 @@ func (l *Lock) WithLock(ctx context.Context, fn func(context.Context) error) err
 		l.renew(runCtx, conn, leaseEnd, cancel)
 	}()
 	result := fn(runCtx)
-	cancel(nil)
+	cancel(fmt.Errorf("migration callback returned; lease renewer stopped: %w", context.Canceled))
 	<-renewed
 	// A lost lease has expired or belongs to another holder, so there is no row of ours to delete.
 	if errors.Is(context.Cause(runCtx), ErrLockLost) {

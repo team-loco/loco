@@ -685,7 +685,8 @@ func newServer(ac *APIConfig, mux *http.ServeMux) *http.Server {
 // connections still open.
 func shutdown(server, pprofServer *http.Server, drainTimeout time.Duration) error {
 	ctx := context.Background()
-	drainCtx, cancel := context.WithTimeout(ctx, drainTimeout)
+	drainCtx, cancel := context.WithTimeoutCause(ctx, drainTimeout,
+		fmt.Errorf("API request draining exceeded %s: %w", drainTimeout, context.DeadlineExceeded))
 	defer cancel()
 
 	if pprofServer != nil {

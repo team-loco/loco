@@ -253,7 +253,8 @@ func (w *Watcher) list(ctx context.Context, reader client.Reader) ([]locoControl
 }
 
 func (w *Watcher) inventory(ctx context.Context) ([]*agentv1.InventoryBuild, error) {
-	ctx, cancel := context.WithTimeout(ctx, w.inventoryTimeout)
+	ctx, cancel := context.WithTimeoutCause(ctx, w.inventoryTimeout,
+		fmt.Errorf("build inventory listing exceeded %s: %w", w.inventoryTimeout, context.DeadlineExceeded))
 	defer cancel()
 	builds, err := w.list(ctx, w.client)
 	if err != nil {

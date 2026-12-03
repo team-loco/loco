@@ -32,7 +32,7 @@ const syncReportQueue = 1024
 
 type syncStream = agentv1connect.AgentServiceSyncServerStream
 
-func (s *AgentServer) Sync(ctx context.Context, stream syncStream) error {
+func (s *AgentServer) Sync(ctx context.Context, stream syncStream) (result error) {
 	info, _ := connect.CallInfoForServerContext(ctx)
 	cluster, err := s.clusters.Authenticate(ctx, info.RequestHeader().Get("Authorization"))
 	if err != nil {
@@ -57,8 +57,14 @@ func (s *AgentServer) Sync(ctx context.Context, stream syncStream) error {
 
 	slog.InfoContext(ctx, "sync stream opened", "cluster_id", cluster.ID, "generation", generation)
 
-	recvCtx, cancel := context.WithCancel(ctx)
-	defer cancel()
+	recvCtx, cancel := context.WithCancelCause(ctx)
+	defer func() {
+		cause := fmt.Errorf("agent sync stream completed: %w", context.Canceled)
+		if result != nil {
+			cause = fmt.Errorf("agent sync stream ended: %w: %w", result, context.Canceled)
+		}
+		cancel(cause)
+	}()
 	send := func(msg *agentv1.SyncResponse) error {
 		sendCtx, span := s.responseSpan(ctx, cluster.ID, msg)
 		err := s.checkSyncGeneration(sendCtx, cluster.ID, generation)
@@ -73,10 +79,16 @@ func (s *AgentServer) Sync(ctx context.Context, stream syncStream) error {
 	recvErr := make(chan error, 1)
 	go session.receiveReports(recvCtx, stream, recvErr)
 	// A stream that ends drops its queued reports; the agent's next stream replays its statuses and inventory.
-	reportCtx, dropReports := context.WithCancel(ctx)
+	reportCtx, dropReports := context.WithCancelCause(recvCtx)
 	var reports sync.WaitGroup
 	defer reports.Wait()
-	defer dropReports()
+	defer func() {
+		cause := fmt.Errorf("agent sync stream completed; queued reports discarded: %w", context.Canceled)
+		if result != nil {
+			cause = fmt.Errorf("agent sync stream ended; queued reports discarded: %w: %w", result, context.Canceled)
+		}
+		dropReports(cause)
+	}()
 	reports.Go(func() { session.applyReports(reportCtx) })
 
 	poll := time.NewTicker(s.notifier.PollInterval())

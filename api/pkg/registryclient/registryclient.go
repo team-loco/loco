@@ -165,7 +165,8 @@ func isNotFound(err error) bool {
 func (c *Client) DeleteManifest(ctx context.Context, path, digest string) (err error) {
 	ctx, span := tracing.Start(ctx, deleteManifestSpan, attribute.String(repositoryAttr, path))
 	defer func() { tracing.End(span, err) }()
-	ctx, cancel := context.WithTimeout(ctx, c.timeout)
+	ctx, cancel := context.WithTimeoutCause(ctx, c.timeout,
+		fmt.Errorf("registry request exceeded %s: %w", c.timeout, context.DeadlineExceeded))
 	defer cancel()
 	repo, err := c.repository(path)
 	if err != nil {
@@ -186,7 +187,8 @@ func (c *Client) DeleteManifest(ctx context.Context, path, digest string) (err e
 func (c *Client) Repositories(ctx context.Context, after string, limit int) (_ []string, err error) {
 	ctx, span := tracing.Start(ctx, listRepositoriesSpan)
 	defer func() { tracing.End(span, err) }()
-	ctx, cancel := context.WithTimeout(ctx, c.timeout)
+	ctx, cancel := context.WithTimeoutCause(ctx, c.timeout,
+		fmt.Errorf("registry request exceeded %s: %w", c.timeout, context.DeadlineExceeded))
 	defer cancel()
 	access := repositoryAccess(registrytoken.CatalogRepository, registrytoken.ActionPull)
 	opts, err := c.options(ctx, access)
@@ -203,7 +205,8 @@ func (c *Client) Repositories(ctx context.Context, after string, limit int) (_ [
 func (c *Client) Tags(ctx context.Context, path string) (_ []string, err error) {
 	ctx, span := tracing.Start(ctx, listTagsSpan, attribute.String(repositoryAttr, path))
 	defer func() { tracing.End(span, err) }()
-	ctx, cancel := context.WithTimeout(ctx, c.timeout)
+	ctx, cancel := context.WithTimeoutCause(ctx, c.timeout,
+		fmt.Errorf("registry request exceeded %s: %w", c.timeout, context.DeadlineExceeded))
 	defer cancel()
 	repo, err := c.repository(path)
 	if err != nil {
@@ -234,7 +237,8 @@ func (c *Client) TagDigest(ctx context.Context, path, tag string) (_ string, err
 		}
 		tracing.End(span, failure)
 	}()
-	ctx, cancel := context.WithTimeout(ctx, c.timeout)
+	ctx, cancel := context.WithTimeoutCause(ctx, c.timeout,
+		fmt.Errorf("registry request exceeded %s: %w", c.timeout, context.DeadlineExceeded))
 	defer cancel()
 	repo, err := c.repository(path)
 	if err != nil {

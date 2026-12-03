@@ -35,7 +35,7 @@ const healthQuery = `SELECT
 
 // Health reads the disks, parts, merges and failed inserts of the server the client reaches.
 func (c *Client) Health(ctx context.Context) (Health, error) {
-	ctx, cancel := context.WithTimeout(ctx, c.queryTimeout)
+	ctx, cancel := c.queryContext(ctx)
 	defer cancel()
 	var (
 		health Health

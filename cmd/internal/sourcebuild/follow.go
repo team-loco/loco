@@ -84,8 +84,8 @@ func (f *Follower) GetBuild(ctx context.Context, buildID string) (*buildv1.Build
 }
 
 func (f *Follower) Follow(ctx context.Context, build *buildv1.Build, workspaceID string) (*buildv1.Build, error) {
-	logCtx, stopLogs := context.WithCancel(ctx)
-	defer stopLogs()
+	logCtx, stopLogs := context.WithCancelCause(ctx)
+	defer stopLogs(fmt.Errorf("build log follower stopped: %w", context.Canceled))
 	var logsDone chan struct{}
 	startLogs := func(current *buildv1.Build) {
 		if logsDone != nil || current.GetClusterId() == "" {
@@ -97,8 +97,8 @@ func (f *Follower) Follow(ctx context.Context, build *buildv1.Build, workspaceID
 			f.streamLogs(logCtx, current, workspaceID)
 		}()
 	}
-	waitLogs := func() {
-		stopLogs()
+	waitLogs := func(cause error) {
+		stopLogs(cause)
 		if logsDone != nil {
 			<-logsDone
 		}
@@ -123,17 +123,17 @@ func (f *Follower) Follow(ctx context.Context, build *buildv1.Build, workspaceID
 	for !Finished(lastStatus) {
 		select {
 		case <-ctx.Done():
-			waitLogs()
+			waitLogs(context.Cause(ctx))
 			return build, f.detach(build)
 		case <-ticker.C:
 		}
 		next, err := f.GetBuild(ctx, buildID)
 		if ctx.Err() != nil {
-			waitLogs()
+			waitLogs(context.Cause(ctx))
 			return build, f.detach(build)
 		}
 		if err != nil {
-			waitLogs()
+			waitLogs(fmt.Errorf("build polling failed: %w: %w", err, context.Canceled))
 			return build, err
 		}
 		build = next
@@ -150,7 +150,7 @@ func (f *Follower) Follow(ctx context.Context, build *buildv1.Build, workspaceID
 		}
 		drain.Stop()
 	}
-	waitLogs()
+	waitLogs(fmt.Errorf("build %s reached %s; log drain ended: %w", buildID, lastStatus, context.Canceled))
 	return build, nil
 }
 

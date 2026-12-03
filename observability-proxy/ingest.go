@@ -115,7 +115,15 @@ func openConn(cfg *config.Config, maxConns int) (driver.Conn, error) {
 // the writer. The retry budget covers waiting for the lock as well as the migrations.
 func (s *ingestServer) start(ctx context.Context, cfg *config.Config) error {
 	schema := migrations.Config{DSN: cfg.ClickHouseMigratorURL, Database: cfg.ClickHouseDB}
-	budgetCtx, cancel := context.WithTimeout(ctx, cfg.MigrationRetryBudget)
+	budgetCtx, cancel := context.WithTimeoutCause(
+		ctx,
+		cfg.MigrationRetryBudget,
+		fmt.Errorf(
+			"telemetry schema initialization exceeded %s: %w",
+			cfg.MigrationRetryBudget,
+			context.DeadlineExceeded,
+		),
+	)
 	defer cancel()
 	err := s.lock.WithLock(budgetCtx, func(lockCtx context.Context) error {
 		return migrations.UpWithRetry(lockCtx, schema, cfg.MigrationRetryInterval)

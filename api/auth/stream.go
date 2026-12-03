@@ -3,6 +3,7 @@ package auth
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"time"
 
@@ -12,6 +13,7 @@ import (
 
 	"github.com/team-loco/loco/api/pkg/tracing"
 	"github.com/team-loco/loco/api/reqctx"
+	"github.com/team-loco/loco/internal/otelsetup"
 )
 
 const streamRecheckSpan = "stream.recheck"
@@ -58,8 +60,17 @@ func GuardStream(
 		stream := ctx
 		ctx, span := tracing.StartLinked(ctx, streamRecheckSpan, spanOpts...)
 		defer func() { tracing.EndLive(stream, span, err) }()
-		ctx, cancel := context.WithTimeout(ctx, validation.config.Timeout)
+		ctx, cancel := context.WithTimeoutCause(
+			ctx,
+			validation.config.Timeout,
+			fmt.Errorf(
+				"stream credential validation exceeded %s: %w",
+				validation.config.Timeout,
+				context.DeadlineExceeded,
+			),
+		)
 		defer cancel()
+		defer otelsetup.RecordCancellationCause(ctx)
 		principal, err := validation.read(ctx)
 		if err == nil {
 			err = authorize(reqctx.WithPrincipal(ctx, principal))
@@ -102,7 +113,8 @@ func GuardStream(
 		}
 	}()
 	stop := func() error {
-		cancel(nil)
+		cancel(fmt.Errorf("stream handler completed; credential monitoring stopped: %w", context.Canceled))
+		otelsetup.RecordCancellationCause(ctx)
 		<-done
 		return failure
 	}

@@ -243,7 +243,8 @@ func (s *ImageSweeper) deleteUnusedManifest(
 			return nil
 		}
 		// A short deadline bounds how long a build's success waits for the registry.
-		deleteCtx, cancel := context.WithTimeout(ctx, manifestDeleteTimeout)
+		deleteCtx, cancel := context.WithTimeoutCause(ctx, manifestDeleteTimeout,
+			fmt.Errorf("registry manifest deletion exceeded %s: %w", manifestDeleteTimeout, context.DeadlineExceeded))
 		defer cancel()
 		if err := s.registry.DeleteManifest(deleteCtx, path, digest); err != nil {
 			return err

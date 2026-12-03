@@ -41,7 +41,8 @@ func (c *cappedReader) Read(p []byte) (int, error) {
 }
 
 func Fetch(ctx context.Context, source Download, dest string, limits Limits) error {
-	ctx, cancel := context.WithTimeout(ctx, source.Timeout)
+	ctx, cancel := context.WithTimeoutCause(ctx, source.Timeout,
+		fmt.Errorf("source download exceeded %s: %w", source.Timeout, context.DeadlineExceeded))
 	defer cancel()
 	maxDownload := source.MaxBytes
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, source.URL, nil)

@@ -3,9 +3,12 @@ package db
 import (
 	"context"
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"os"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -13,14 +16,20 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/codes"
 	"go.opentelemetry.io/otel/metric"
 	"go.opentelemetry.io/otel/metric/noop"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
+	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 	"go.opentelemetry.io/otel/trace"
 
+	"github.com/team-loco/loco/api/auth"
 	"github.com/team-loco/loco/api/db/dbtest"
 	"github.com/team-loco/loco/api/pkg/tracingtest"
+	"github.com/team-loco/loco/api/reqctx"
+	"github.com/team-loco/loco/internal/otelsetup"
 )
 
 func newTestPool(t *testing.T, databaseURL string, meters metric.MeterProvider) *pgxpool.Pool {
@@ -231,4 +240,129 @@ func TestTransactionPool(t *testing.T) {
 		"25 held clients used %d PostgreSQL backends; prepared transactions and query timeouts passed",
 		len(pids),
 	)
+}
+
+func cancellationTestPool(t *testing.T) (*pgxpool.Pool, *tracetest.SpanRecorder) {
+	t.Helper()
+	databaseURL := os.Getenv("LOCO_TEST_DATABASE_URL")
+	if databaseURL == "" {
+		t.Skip("LOCO_TEST_DATABASE_URL not set")
+	}
+	collector := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	}))
+	t.Cleanup(collector.Close)
+	t.Setenv("OTEL_EXPORTER_OTLP_TRACES_ENDPOINT", collector.URL)
+	previous, propagator := otel.GetTracerProvider(), otel.GetTextMapPropagator()
+	t.Cleanup(func() {
+		otel.SetTracerProvider(previous)
+		otel.SetTextMapPropagator(propagator)
+	})
+	provider, err := otelsetup.Start(t.Context(), "cancellation-test", "test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if stopErr := otelsetup.Stop(provider); stopErr != nil {
+			t.Error(stopErr)
+		}
+	})
+	recorder := tracetest.NewSpanRecorder()
+	provider.RegisterSpanProcessor(recorder)
+	return newTestPool(t, databaseURL, noop.NewMeterProvider()), recorder
+}
+
+func TestPoolRecordsCancellationCause(t *testing.T) {
+	pool, recorder := cancellationTestPool(t)
+	conn, err := pool.Acquire(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Release()
+	ctx, cancel := context.WithCancelCause(t.Context())
+	ctx, parent := otel.Tracer("test").Start(ctx, "apply report")
+	defer parent.End()
+	cause := errors.New("agent sync stream ended: connection replaced")
+	cancel(cause)
+	_, err = conn.Exec(ctx, Named("CanceledReport", "SELECT 1"))
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("query error = %v, want context cancellation", err)
+	}
+	for _, span := range recorder.Ended() {
+		if span.Name() != "query CanceledReport" {
+			continue
+		}
+		if span.Status().Code != codes.Error {
+			t.Fatalf("status = %v, want error", span.Status())
+		}
+		var message string
+		for _, event := range span.Events() {
+			for _, attr := range event.Attributes {
+				if attr.Key == "exception.message" {
+					message = attr.Value.AsString()
+				}
+			}
+		}
+		if !strings.Contains(message, cause.Error()) {
+			t.Fatalf("exception.message = %q, want the sync stream reason", message)
+		}
+		t.Logf("pgx error: %v; span: %s; exception.message: %s", err, span.Name(), message)
+		return
+	}
+	t.Fatal("the canceled query recorded no span")
+}
+
+func TestStreamRecheckPoolAcquireRecordsWhyMonitoringStopped(t *testing.T) {
+	pool, recorder := cancellationTestPool(t)
+	for range pool.Config().MaxConns {
+		conn, err := pool.Acquire(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(conn.Release)
+	}
+	started := make(chan struct{})
+	var checks atomic.Int32
+	ctx := auth.WithStreamValidation(t.Context(), auth.StreamConfig{Interval: time.Millisecond, Timeout: time.Hour},
+		func(ctx context.Context) (reqctx.Principal, error) {
+			switch checks.Add(1) {
+			case 1:
+				return reqctx.Principal{}, nil
+			case 2:
+				close(started)
+			}
+			conn, err := pool.Acquire(ctx)
+			if conn != nil {
+				conn.Release()
+			}
+			return reqctx.Principal{}, err
+		})
+	_, stop, err := auth.GuardStream(ctx, func(context.Context) error { return nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if stopErr := stop(); stopErr != nil {
+			t.Error(stopErr)
+		}
+	})
+	select {
+	case <-started:
+	case <-time.After(5 * time.Second):
+		t.Fatal("credential recheck did not start")
+	}
+	if err := stop(); err != nil {
+		t.Fatalf("normal monitor stop returned an error: %v", err)
+	}
+	for _, span := range recorder.Ended() {
+		if span.Name() != "pool.acquire" {
+			continue
+		}
+		if !strings.Contains(span.Status().Description, "credential monitoring stopped") {
+			t.Fatalf("pool.acquire status = %+v, want the monitor stop reason", span.Status())
+		}
+		t.Logf("pool.acquire status: %s", span.Status().Description)
+		return
+	}
+	t.Fatal("credential recheck recorded no pool.acquire span")
 }

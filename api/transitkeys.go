@@ -30,7 +30,8 @@ func newTransitKeys(
 	ingestKey string,
 	registryKey *transit.PinnedKey,
 ) (transitKeys, error) {
-	startup, cancel := context.WithTimeout(ctx, cfg.StartupTimeout)
+	startup, cancel := context.WithTimeoutCause(ctx, cfg.StartupTimeout,
+		fmt.Errorf("transit key initialization exceeded %s: %w", cfg.StartupTimeout, context.DeadlineExceeded))
 	defer cancel()
 	client, err := transit.New(startup, cfg)
 	if err != nil {
