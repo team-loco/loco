@@ -179,7 +179,8 @@ func checkNodeConsumerMembership(
 	}
 	owned := [3]string{top[1].GetId(), top[1].GetWorkspaceId(), top[1].GetWorkspaceName()}
 	ownedWant := [3]string{busiestNamespace, workspaces[30].String(), "allocation-30"}
-	if owned != ownedWant || top[1].GetName() != busiestNamespace {
+	namedNamespace := top[1].GetName() == busiestNamespace && top[1].GetKind() == "namespace"
+	if owned != ownedWant || !namedNamespace {
 		t.Fatalf("workspace namespace: %v", top[1])
 	}
 	if detail.GetRemainder().GetCpuMillicores() != 210 {

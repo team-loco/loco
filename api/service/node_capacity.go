@@ -246,8 +246,8 @@ func (s *ClusterAdminServer) allocationConsumers(
 			}
 		}
 	}
-	// names holds workspace names at the node level and resource names in a workspace.
 	names := map[string]string{}
+	workspaceNames := map[string]string{}
 	orgNames := map[string]string{}
 	orgIDs := map[string]string{}
 	if workspace == "" {
@@ -256,7 +256,7 @@ func (s *ClusterAdminServer) allocationConsumers(
 			return nil, err
 		}
 		for _, r := range rows {
-			names[r.ID.String()] = r.Name
+			workspaceNames[r.ID.String()] = r.Name
 			orgIDs[r.ID.String()] = r.OrgID.String()
 			orgNames[r.OrgID.String()] = r.OrgName
 		}
@@ -291,7 +291,7 @@ func (s *ClusterAdminServer) allocationConsumers(
 				OrgId:                 orgID,
 				OrgName:               orgNames[orgID],
 				WorkspaceId:           r.Workspace,
-				WorkspaceName:         names[r.Workspace],
+				WorkspaceName:         workspaceNames[r.Workspace],
 				CpuMillicores:         r.CPU + r.BuildCPU,
 				MemoryBytes:           r.Memory + r.BuildMemory,
 				ResourceCount:         r.Resources,
