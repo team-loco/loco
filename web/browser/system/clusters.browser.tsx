@@ -397,12 +397,12 @@ test("large node and consumer inventories stay bounded and stale reservations re
 	await expect.element(page.getByRole("row", { name: "Inspect node-0010", exact: true })).toBeVisible();
 	await page.getByRole("textbox", { name: "Find a node", exact: true }).fill("node-0999");
 	await page.getByRole("row", { name: "Inspect node-0999", exact: true }).click();
-	await expect.poll(() => document.querySelector('[data-slot="allocation-treemap"]')?.children.length).toBe(14);
+	await expect.poll(() => document.querySelector('[data-slot="allocation-treemap"]')?.children.length).toBe(13);
 	await page.getByRole("button", { name: /^Inspect Other:/ }).click();
 	await expect.poll(() => api.requests(ClusterAdminService, "getNodeAllocations").at(-1)?.remainderOnly).toBe(true);
 	await page.getByRole("textbox", { name: "Search node consumers", exact: true }).fill("0999");
 	const consumers = page.getByRole("table", { name: "Node consumers", exact: true });
-	await expect.element(consumers.getByRole("button", { name: "Workspace 0999", exact: true })).toBeVisible();
+	await expect.element(consumers.getByRole("button", { name: "env-0999", exact: true })).toBeVisible();
 	await expect.element(consumers.getByRole("row")).toHaveLength(2);
 });
 
@@ -421,12 +421,12 @@ test("failed reservation searches keep correction controls and recover to resour
 	await search.fill("rejected-search");
 	await expect.element(page.getByText("Node reservations unavailable", { exact: true })).toBeVisible();
 	await expect.element(search).toBeEnabled();
-	await expect.element(page.getByRole("button", { name: "All workspaces", exact: true })).toBeVisible();
+	await expect.element(page.getByRole("button", { name: "All namespaces", exact: true })).toBeVisible();
 	await search.fill("0999");
 	await expect
 		.element(page.getByRole("table", { name: "Node consumers", exact: true }).getByRole("row"))
 		.toHaveLength(2);
-	await page.getByRole("button", { name: /^Inspect Workspace 0000:/ }).click();
+	await page.getByRole("button", { name: /^Inspect env-0000:/ }).click();
 	const link = page.getByRole("link", { name: "Resource 0", exact: true });
 	await expect.element(link).toHaveAttribute("href", "/org/org-1/wks/wks-1/resource/res-0");
 	await link.click();

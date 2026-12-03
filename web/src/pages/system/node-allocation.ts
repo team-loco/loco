@@ -15,7 +15,6 @@ export function allocationValue(consumer: AllocationConsumer, memory: boolean): 
 export function allocationTiles(response: GetNodeAllocationsResponse): AllocationTile[] {
 	const consumers = [...response.top];
 	if (response.remainder !== undefined) consumers.push(response.remainder);
-	if (response.system !== undefined) consumers.push(response.system);
 	const tiles: AllocationTile[] = consumers.map((consumer) => ({
 		id: `${consumer.kind}:${consumer.id}`,
 		name: consumer.name,

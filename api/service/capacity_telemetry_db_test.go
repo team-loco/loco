@@ -46,13 +46,17 @@ func TestCapacityTelemetryPagesRankedConsumersAndPinsTheirCollection(t *testing.
 			reservationPod{
 				node:      reservationNode,
 				workspace: workspaces[i].String(),
+				namespace: fmt.Sprintf("env-%02d", i),
 				resource:  uuid.NewString(),
 				cpu:       int64(i + 1),
 				memory:    int64(31-i) * mebibyte,
 			},
 		)
 	}
-	pods = append(pods, reservationPod{node: reservationNode, cpu: 100, memory: 200 * mebibyte})
+	pods = append(
+		pods,
+		reservationPod{node: reservationNode, namespace: kubeSystemNamespace, cpu: 100, memory: 200 * mebibyte},
+	)
 	for i := range 11 {
 		pods = append(pods, reservationPod{node: fmt.Sprintf("system-node-%02d", i), cpu: 1, memory: mebibyte})
 	}
@@ -135,7 +139,7 @@ func TestCapacityTelemetryPagesRankedConsumersAndPinsTheirCollection(t *testing.
 	}
 	sampleRetained := pinned.GetSample().GetId() == listed.GetSample().GetId() &&
 		pinned.GetNode().GetCpuMillicoresRequested() == 596
-	if !sampleRetained || pinned.GetRemainder().GetCpuMillicores() != 190 {
+	if !sampleRetained || pinned.GetRemainder().GetCpuMillicores() != 210 {
 		t.Fatalf("t2 publication replaced t1 inspector: %v", pinned)
 	}
 	_, err = server.ListClusterNodes(
@@ -146,6 +150,11 @@ func TestCapacityTelemetryPagesRankedConsumersAndPinsTheirCollection(t *testing.
 		t.Fatalf("tenant node read = %v", err)
 	}
 }
+
+const kubeSystemNamespace = "kube-system"
+
+// busiestNamespace holds the workspace with the most CPU in the consumer test.
+const busiestNamespace = "env-30"
 
 func checkNodeConsumerMembership(
 	t *testing.T,
@@ -159,13 +168,21 @@ func checkNodeConsumerMembership(
 		t.Fatal(err)
 	}
 	consumersBounded := len(detail.GetTop()) == 12 && len(detail.GetConsumers()) == 10
-	if !consumersBounded || detail.GetTotalCount() != 31 {
+	if !consumersBounded || detail.GetTotalCount() != 32 {
 		t.Fatalf("bounded consumer reads: %v", detail)
 	}
-	cpuRanked := detail.GetTop()[0].GetId() == workspaces[30].String() &&
-		detail.GetRemainder().GetCpuMillicores() == 190
-	if !cpuRanked || detail.GetSystem().GetCpuMillicores() != 100 {
-		t.Fatalf("top/remainder/system: %v", detail)
+	// System pods and workspaces rank together as namespaces.
+	top := detail.GetTop()
+	system := [4]any{top[0].GetId(), top[0].GetName(), top[0].GetKind(), top[0].GetCpuMillicores()}
+	if system != [4]any{kubeSystemNamespace, kubeSystemNamespace, "namespace", int64(100)} {
+		t.Fatalf("system namespace: %v", top[0])
+	}
+	owned := [4]any{top[1].GetId(), top[1].GetName(), top[1].GetKind(), top[1].GetWorkspaceId()}
+	if owned != [4]any{busiestNamespace, busiestNamespace, "namespace", workspaces[30].String()} {
+		t.Fatalf("workspace namespace: %v", top[1])
+	}
+	if detail.GetRemainder().GetCpuMillicores() != 210 {
+		t.Fatalf("remainder: %v", detail)
 	}
 	req.RemainderOnly = true
 	req.Page = 1
@@ -173,12 +190,12 @@ func checkNodeConsumerMembership(
 	if err != nil {
 		t.Fatal(err)
 	}
-	remainderPageBounded := rest.GetTotalCount() == 19 && len(rest.GetConsumers()) == 9
-	if !remainderPageBounded || rest.GetConsumers()[0].GetId() != workspaces[8].String() {
+	remainderPageBounded := rest.GetTotalCount() == 20 && len(rest.GetConsumers()) == 10
+	if !remainderPageBounded || rest.GetConsumers()[0].GetWorkspaceId() != workspaces[9].String() {
 		t.Fatalf("exact Other page: %v", rest)
 	}
 	req.Page = 0
-	req.Query = "allocation-30"
+	req.Query = "ENV-30"
 	excluded, err := server.GetNodeAllocations(systemAdminContext(t), req)
 	if err != nil {
 		t.Fatal(err)
@@ -191,8 +208,8 @@ func checkNodeConsumerMembership(
 	if err != nil {
 		t.Fatal(err)
 	}
-	memoryMemberCorrect := memory.GetTotalCount() == 1 && memory.GetConsumers()[0].GetId() == workspaces[30].String()
-	if !memoryMemberCorrect || memory.GetRemainder().GetMemoryBytes() != 190*mebibyte {
+	memoryMemberCorrect := memory.GetTotalCount() == 1 && memory.GetConsumers()[0].GetId() == busiestNamespace
+	if !memoryMemberCorrect || memory.GetRemainder().GetMemoryBytes() != 210*mebibyte {
 		t.Fatalf("memory Other membership/search: %v", memory)
 	}
 	scoped := &clusterv1.GetNodeAllocationsRequest{
@@ -444,8 +461,8 @@ func checkNodePages(t *testing.T, server *ClusterAdminServer, cluster string) {
 }
 
 type reservationPod struct {
-	node, workspace, resource, environment, build string
-	cpu, memory                                   int64
+	node, workspace, resource, environment, build, namespace string
+	cpu, memory                                              int64
 }
 
 // Synthetic points enter real ClickHouse storage; these tests exercise service scope,
@@ -473,6 +490,7 @@ func publishReservationPods(t *testing.T, client *ch.Client, cluster uuid.UUID, 
 			capacitymetrics.Resource:    pod.resource,
 			capacitymetrics.Environment: pod.environment,
 			capacitymetrics.Build:       pod.build,
+			capacitymetrics.Namespace:   pod.namespace,
 		}
 		if err = batch.Append(attrs, capacitymetrics.CPU, labels, at, float64(pod.cpu)/1000); err != nil {
 			t.Fatal(err)

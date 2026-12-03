@@ -17,8 +17,8 @@ export const capacityNode = (name: string) => ({
 export function capacityApi(api: FakeApi) {
 	const consumer = (i: number, workspace = "") => ({
 		id: workspace ? `res-${i}` : `ws-${i}`,
-		name: workspace ? `Resource ${i}` : `Workspace ${String(i).padStart(4, "0")}`,
-		kind: workspace ? "resource" : "workspace",
+		name: workspace ? `Resource ${i}` : `env-${String(i).padStart(4, "0")}`,
+		kind: workspace ? "resource" : "namespace",
 		orgId: "org-1",
 		orgName: "Synthetic organization",
 		orgLinkAvailable: true,
@@ -50,7 +50,6 @@ export function capacityApi(api: FakeApi) {
 				sample: { id: request.sampleId, reportedAt: stamp(), stale: request.clusterId === "cluster-1" },
 				top: top.map((_, i) => consumer(i, request.workspaceId)),
 				remainder: { id: "other", name: "Other", kind: "other", cpuMillicores: 988n, memoryBytes: 1976n * 1024n ** 2n },
-				system: request.workspaceId ? undefined : { id: "system", name: "System", kind: "system", cpuMillicores: 500n },
 				consumers: indices
 					.slice(request.page * 10, request.page * 10 + 10)
 					.map((i) => consumer(i, request.workspaceId)),

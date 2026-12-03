@@ -41,6 +41,9 @@ const (
 	CapacityByNode      CapacityGroup = "node"
 	CapacityByWorkspace CapacityGroup = "workspace"
 	CapacityByResource  CapacityGroup = ResourceField
+	// CapacityByNamespace puts the namespace in the resource column, with the workspace its
+	// runtime pods belong to. Build pods count in the namespace they run in.
+	CapacityByNamespace CapacityGroup = "namespace"
 )
 
 type CapacityScope struct {
@@ -103,6 +106,7 @@ func (c *Client) capacityTotals(
 // capacityTotalsQuery aggregates the pods of the cohorts in the capacity_cohorts external table.
 func capacityTotalsQuery(scope CapacityScope) (string, []any, error) {
 	var dimensions string
+	groups := "cluster,node,workspace,resource"
 	switch scope.Group {
 	case CapacityByNode:
 		dimensions = "cluster,node,'' AS organization,'' AS workspace,'' AS resource"
@@ -110,6 +114,10 @@ func capacityTotalsQuery(scope CapacityScope) (string, []any, error) {
 		dimensions = "'' AS cluster,'' AS node,any(organization) AS organization,workspace,'' AS resource"
 	case CapacityByResource:
 		dimensions = "'' AS cluster,'' AS node,any(organization) AS organization,workspace,resource"
+	case CapacityByNamespace:
+		dimensions = "'' AS cluster,'' AS node,anyIf(pods.organization,build='') AS organization," +
+			"anyIf(pods.workspace,build='') AS workspace,namespace AS resource"
+		groups = "namespace"
 	default:
 		return "", nil, errors.New("invalid capacity grouping")
 	}
@@ -143,6 +151,7 @@ func capacityTotalsQuery(scope CapacityScope) (string, []any, error) {
 any(Attributes['organization_id']) AS organization,
  any(Attributes['workspace_id']) AS workspace,any(Attributes['resource_id']) AS resource,
  any(Attributes['environment_id']) AS environment,any(Attributes['build_id']) AS build,
+ any(Attributes['namespace']) AS namespace,
  maxIf(Value,MetricName='` + capacitymetrics.CPU + `') AS cpu,
  maxIf(Value,MetricName='` + capacitymetrics.Memory + `') AS memory
  FROM otel_metrics_gauge WHERE ` + capacityCohortFilter + `
@@ -152,7 +161,7 @@ any(Attributes['organization_id']) AS organization,
  toInt64(round(sumIf(cpu,build!='')*1000)) AS build_cpu,toInt64(sumIf(memory,build!='')) AS build_memory,
  toInt32(count()) AS pod_count,
  toInt32(uniqExactIf(tuple(pods.workspace,pods.resource),pods.workspace!='' AND pods.resource!='')) AS resource_count
-FROM pods GROUP BY cluster,node,workspace,resource`
+FROM pods GROUP BY ` + groups
 	// Each runtime dimension uses the same environment predicate.
 	args = append(args, scope.Environment, scope.Environment)
 	return query, args, nil

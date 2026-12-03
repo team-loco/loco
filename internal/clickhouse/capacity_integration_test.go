@@ -157,7 +157,7 @@ VALUES (?,?,?,fromUnixTimestamp64Milli(?),?)`,
 	}
 }
 
-func TestWorkspaceDrillDownKeepsWholeNodeTotals(t *testing.T) {
+func TestNodeConsumersGroupByNamespaceAndKeepWholeNodeTotals(t *testing.T) {
 	t.Parallel()
 	f := newQueryFixture(t)
 	const cluster, source = "drill-cluster", "drill-source"
@@ -176,10 +176,17 @@ func TestWorkspaceDrillDownKeepsWholeNodeTotals(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	const envA, kubeSystem = "env-a", "kube-system"
 	pods := []struct {
-		workspace, resource string
-		cpu                 float64
-	}{{testWorkspaceID, testResourceID, 0.3}, {testOtherWorkspaceID, "other-resource", 0.7}, {"", "", 0.1}}
+		workspace, resource, namespace, build string
+		cpu                                   float64
+	}{
+		{testWorkspaceID, testResourceID, envA, "", 0.3},
+		{testWorkspaceID, "", envA, "", 0.05},
+		{testOtherWorkspaceID, "other-resource", "env-b", "", 0.7},
+		{testWorkspaceID, testResourceID, "loco-builds", "build-1", 0.2},
+		{"", "", kubeSystem, "", 0.1},
+	}
 	insert(capacitymetrics.Pods, float64(len(pods)), map[string]string{capacitymetrics.Source: source})
 	for i, pod := range pods {
 		labels := map[string]string{
@@ -188,6 +195,8 @@ func TestWorkspaceDrillDownKeepsWholeNodeTotals(t *testing.T) {
 			capacitymetrics.Node:      capacityTestNodeA,
 			capacitymetrics.Workspace: pod.workspace,
 			capacitymetrics.Resource:  pod.resource,
+			capacitymetrics.Namespace: pod.namespace,
+			capacitymetrics.Build:     pod.build,
 		}
 		insert(capacitymetrics.CPU, pod.cpu, labels)
 		insert(capacitymetrics.Memory, 1<<20, labels)
@@ -204,12 +213,45 @@ func TestWorkspaceDrillDownKeepsWholeNodeTotals(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if page.NodeCPU != 1100 {
+	if page.NodeCPU != 1350 {
 		t.Fatalf("node total followed the workspace filter: %+v", page)
 	}
-	if len(page.Top) != 1 || page.Top[0].CPU != 300 {
-		t.Fatalf("workspace consumers: %+v", page)
+	// The workspace's pods without a resource form their own unnamed consumer.
+	if got := consumerKeys(page.Top); got != fmt.Sprint([][2]any{{testResourceID, 500}, {"", 50}}) {
+		t.Fatalf("workspace consumers: %s", got)
 	}
+	page, err = f.client.CapacityConsumers(
+		t.Context(),
+		*sample,
+		CapacityConsumerQuery{Node: capacityTestNodeA, Limit: 10},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Builds count in the namespace they run in, which belongs to no workspace.
+	namespaces := fmt.Sprint([][2]any{{"env-b", 700}, {envA, 350}, {"loco-builds", 200}, {kubeSystem, 100}})
+	if got := consumerKeys(page.Top); got != namespaces || page.NodeResources != 2 {
+		t.Fatalf("node namespaces: %s %+v", got, page)
+	}
+	if page.Top[1].Workspace != testWorkspaceID || page.Top[2].Workspace != "" {
+		t.Fatalf("namespace workspaces: %+v", page.Top)
+	}
+	query := CapacityConsumerQuery{Node: capacityTestNodeA, Limit: 10, Search: "KUBE"}
+	page, err = f.client.CapacityConsumers(t.Context(), *sample, query)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if page.Total != 1 || page.Consumers[0].Resource != kubeSystem {
+		t.Fatalf("namespace search: %+v", page)
+	}
+}
+
+func consumerKeys(rows []CapacityTotals) string {
+	keys := make([][2]any, 0, len(rows))
+	for _, row := range rows {
+		keys = append(keys, [2]any{row.Resource, row.CPU})
+	}
+	return fmt.Sprint(keys)
 }
 
 func TestNodeCapacityRetainsMissingDimensionsAndOwnFreshness(t *testing.T) {

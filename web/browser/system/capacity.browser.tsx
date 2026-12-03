@@ -99,14 +99,16 @@ test("a small treemap cell shows its workload name", async () => {
 				{
 					id: "w1",
 					name: "product-catalog",
-					kind: "workspace",
+					kind: "namespace",
+					workspaceId: "w",
 					cpuMillicores: 50000n,
 					memoryBytes: 50000n,
 				},
 				{
 					id: "w2",
 					name: "cart",
-					kind: "workspace",
+					kind: "namespace",
+					workspaceId: "w",
 					cpuMillicores: 6000n,
 					memoryBytes: 6000n,
 				},
@@ -133,10 +135,11 @@ test("a small treemap cell shows its workload name", async () => {
 test("a short wide treemap tile shows its whole name or none of it", async () => {
 	await page.viewport(1280, 900);
 	const sample = { id: "source:1000", stale: false };
-	const workspace = (id: string, cpuMillicores: bigint) => ({
+	const namespace = (id: string, cpuMillicores: bigint) => ({
 		id,
 		name: id,
-		kind: "workspace",
+		kind: "namespace",
+		workspaceId: id,
 		cpuMillicores,
 	});
 	const api = baseApi().on(ClusterAdminService, {
@@ -144,7 +147,7 @@ test("a short wide treemap tile shows its whole name or none of it", async () =>
 		getNodeAllocations: () => ({
 			sample,
 			node: { name: "node-a", ready: true },
-			top: [workspace("catalog", 70000n), workspace("cart", 27000n), workspace("default", 3000n)],
+			top: [namespace("catalog", 70000n), namespace("cart", 27000n), namespace("default", 3000n)],
 		}),
 	});
 	await renderConsole(<ClusterNodes clusterId="c1" />, {
@@ -171,4 +174,39 @@ test("a short wide treemap tile shows its whole name or none of it", async () =>
 	} finally {
 		root.style.fontSize = before;
 	}
+});
+
+test("a workspace's namespace drills into its resources and other namespaces stay plain", async () => {
+	await page.viewport(1280, 900);
+	const sample = { id: "source:1000", stale: false };
+	const node = { name: "node-a", ready: true };
+	const namespaces = [
+		{ id: "env-a", name: "env-a", kind: "namespace", workspaceId: "w1", cpuMillicores: 2000n },
+		{ id: "kube-system", name: "kube-system", kind: "namespace", cpuMillicores: 1000n },
+	];
+	const unassigned = { id: "", name: "No resource", kind: "resource", workspaceId: "w1", cpuMillicores: 500n };
+	const api = baseApi().on(ClusterAdminService, {
+		listClusterNodes: () => ({ totalCount: 1, sample, nodes: [node] }),
+		getNodeAllocations: ({ workspaceId }) =>
+			workspaceId === ""
+				? { sample, node, top: namespaces, consumers: namespaces, totalCount: 2 }
+				: { sample, node, workspaceId, top: [unassigned], consumers: [unassigned], totalCount: 1 },
+	});
+	await renderConsole(<ClusterNodes clusterId="c1" />, {
+		api,
+		route: "/system/clusters/c1",
+		path: "/system/clusters/c1",
+	});
+	await expect.element(page.getByRole("heading", { name: /^Namespaces on node-a/ })).toBeVisible();
+	await expect.element(page.getByLabelText(/^kube-system:/)).toBeVisible();
+	await expect.element(page.getByRole("button", { name: /^Inspect kube-system:/ })).not.toBeInTheDocument();
+	const table = page.getByRole("table", { name: "Node consumers", exact: true });
+	await expect.element(table.getByRole("button", { name: "env-a", exact: true })).toBeVisible();
+	await expect.element(table.getByRole("button", { name: "kube-system", exact: true })).not.toBeInTheDocument();
+	await page.getByRole("button", { name: /^Inspect env-a:/ }).click();
+	await expect.element(page.getByRole("heading", { name: /^Resources on node-a/ })).toBeVisible();
+	expect(api.requests(ClusterAdminService, "getNodeAllocations").at(-1)?.workspaceId).toBe("w1");
+	expect(new URLSearchParams(location.search).get("workspace")).toBe("w1");
+	await expect.element(page.getByLabelText(/^No resource:/)).toBeVisible();
+	await expect.element(page.getByRole("button", { name: /^Inspect No resource:/ })).not.toBeInTheDocument();
 });
