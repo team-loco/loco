@@ -249,6 +249,7 @@ test("a manual Job displays Manual and queues Run now", async () => {
 	let triggered = false;
 	api.on(ResourceService, {
 		getResource: () => ({ resource: manual }),
+		listJobRuns: () => ({ runs: [] }),
 		triggerJobRun: () => {
 			triggered = true;
 			return {};
@@ -264,6 +265,7 @@ test("a manual Job displays Manual and queues Run now", async () => {
 		path: "/org/:orgId/wks/:workspaceId/resource/:resourceId",
 	});
 	await expect.element(page.getByText("Manual", { exact: true }).first()).toBeVisible();
+	await expect.element(page.getByText("A run appears here when you press Run now.", { exact: true })).toBeVisible();
 	await expect.element(page.getByText("Next run", { exact: true })).not.toBeInTheDocument();
 	await expect.element(page.getByText("Schedule paused", { exact: false })).not.toBeInTheDocument();
 	await expect.element(page.getByText("Paused", { exact: true })).not.toBeInTheDocument();

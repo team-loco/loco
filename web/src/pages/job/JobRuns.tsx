@@ -20,6 +20,7 @@ import { FilterMenu } from "@/components/design/FilterMenu";
 import { Pager } from "@/components/design/Pager";
 import { Section } from "@/components/design/Page";
 import { ToggleGroup, ToggleGroupItem } from "@/components/design/ToggleGroup";
+import { isManualJob } from "@/lib/job";
 import { useLayout } from "@/lib/layout";
 import { formatShortId, cn } from "@/lib/utils";
 import { useShownPage } from "@/hooks/useTokenPage";
@@ -175,6 +176,7 @@ export function JobRuns({
 	resourceId,
 	environmentId,
 	regions,
+	schedule,
 	nowMs,
 	onLoaded,
 }: {
@@ -183,6 +185,7 @@ export function JobRuns({
 	resourceId: string;
 	environmentId: string;
 	regions: readonly string[];
+	schedule: string;
 	nowMs: number;
 }) {
 	const pref = useJobTimePreferences();
@@ -257,6 +260,10 @@ export function JobRuns({
 			)}
 		</>
 	);
+	const emptyDescription = isManualJob(schedule)
+		? "A run appears here when you press Run now."
+		: "A run appears here when the schedule fires or you press Run now.";
+
 	return (
 		<Section filters={filters}>
 			{listed.error === null ? (
@@ -269,9 +276,7 @@ export function JobRuns({
 						rowAction="navigate"
 						empty={
 							<EmptyState icon={<SearchXIcon />} title={filtered ? "No runs match" : "No runs yet"}>
-								{filtered
-									? "Try another result or region."
-									: "A run appears here when the schedule fires or you press Run now."}
+								{filtered ? "Try another result or region." : emptyDescription}
 							</EmptyState>
 						}
 					/>

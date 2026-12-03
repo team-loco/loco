@@ -447,6 +447,7 @@ export function JobPage({
 								<JobRuns
 									onLoaded={setRunIds}
 									resourceId={resource.id}
+									schedule={schedule}
 									environmentId={envId}
 									regions={regionNames}
 									nowMs={nowMs}
