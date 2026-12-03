@@ -75,19 +75,31 @@ func TestOnlyCRDLayerPrunesItsPerCRDKustomizations(t *testing.T) {
 	manifest, _, namespace := bundleFixture(t)
 	files, err := buildBundle(manifest, namespace)
 	require.NoError(t, err)
-	spec := func(name string) map[string]any {
-		var item struct {
-			Spec map[string]any `json:"spec"`
+	type item struct {
+		APIVersion string         `json:"apiVersion"`
+		Kind       string         `json:"kind"`
+		Spec       map[string]any `json:"spec"`
+	}
+	read := func(name string) item {
+		var got item
+		require.NoError(t, json.Unmarshal(files[name], &got), name)
+		return got
+	}
+	require.Equal(t, true, read("worker/crds.yaml").Spec["prune"])
+	require.Equal(t, false, read("worker/namespaces.yaml").Spec["prune"])
+	perCRD := 0
+	for name := range files {
+		if !strings.HasPrefix(name, "layers/crds/") || name == "layers/crds/kustomization.yaml" {
+			continue
 		}
-		require.NoError(t, json.Unmarshal(files[name], &item))
-		return item.Spec
+		got := read(name)
+		require.Contains(t, []string{"OCIRepository", "Kustomization"}, got.Kind, name)
+		if got.Kind == "Kustomization" {
+			perCRD++
+			require.Equal(t, false, got.Spec["prune"], name)
+		}
 	}
-	require.Equal(t, true, spec("worker/crds.yaml")["prune"])
-	require.Equal(t, false, spec("worker/namespaces.yaml")["prune"])
-	for _, name := range []string{"placements", "builds", "gateway"} {
-		file := "layers/crds/loco-" + name + "-crd-kustomization.yaml"
-		require.Equal(t, false, spec(file)["prune"], name)
-	}
+	require.Equal(t, 3, perCRD)
 }
 
 func TestBundleRevisionIncludesArtifactsAndImages(t *testing.T) {
