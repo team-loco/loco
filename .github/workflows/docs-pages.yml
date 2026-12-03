@@ -45,7 +45,7 @@ jobs:
       id-token: write
     environment:
       name: github-pages
-      url: ${{ steps.retry.outputs.page_url || steps.deployment.outputs.page_url }}
+      url: ${{ steps.deployment.outputs.page_url }}
     env:
       MISE_ENABLE_TOOLS: bun
     steps:
@@ -61,21 +61,5 @@ jobs:
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
           path: docs/site
-      # The artifact service can return an empty listing immediately after upload.
       - id: deployment
-        continue-on-error: true
-        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
-
-      # Once a deployment has been created, report its failure rather than redeploying.
-      - name: Fail if the deployment did not complete
-        if: steps.deployment.outcome == 'failure' && steps.deployment.outputs.page_url != ''
-        run: exit 1
-
-      - name: Wait before retrying deployment
-        if: steps.deployment.outcome == 'failure'
-        run: sleep 10
-
-      - name: Retry deployment
-        id: retry
-        if: steps.deployment.outcome == 'failure'
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

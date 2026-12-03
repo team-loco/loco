@@ -84,7 +84,7 @@ runs:
       env:
         MISE_GITHUB_TOKEN: ${{ github.token }}
       run: |
-        bash .github/retry.sh mise install --locked
+        mise install --locked
         mise env --dotenv | sed '/^PATH=/d' >> "$GITHUB_ENV"
         mise env --paths | tac >> "$GITHUB_PATH"
 

@@ -112,19 +112,7 @@ jobs:
           subject-digest: ${{ steps.platform.outputs.digest }}
           push-to-registry: true
 
-      # Install separately so a transient release download can retry without
-      # repeating the scan or allowing a missing SBOM through attestation.
       - name: Install Syft
-        id: syft
-        continue-on-error: true
-        uses: anchore/sbom-action/download-syft@66cbf4bc1f1c0d2edc94016e65bc221b6bb0ad6c # v0.24.3
-
-      - name: Wait before retrying Syft installation
-        if: steps.syft.outcome == 'failure'
-        run: sleep 10
-
-      - name: Retry Syft installation
-        if: steps.syft.outcome == 'failure'
         uses: anchore/sbom-action/download-syft@66cbf4bc1f1c0d2edc94016e65bc221b6bb0ad6c # v0.24.3
 
       - name: Generate platform SBOM
@@ -161,16 +149,6 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Attest verified image index
-        id: attest
-        continue-on-error: true
-        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
-        with:
-          subject-name: ${{ env.REGISTRY }}/${{ inputs.image_name }}
-          subject-digest: ${{ needs.publish.outputs.digest }}
-          push-to-registry: true
-
-      - name: Retry image index attestation
-        if: steps.attest.outcome == 'failure'
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-name: ${{ env.REGISTRY }}/${{ inputs.image_name }}

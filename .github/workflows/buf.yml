@@ -65,7 +65,7 @@ jobs:
       - name: Move to the current head of the branch
         if: github.event_name == 'push'
         run: |
-          bash .github/retry.sh git fetch --no-tags --depth=1 origin "$GITHUB_REF"
+          git fetch --no-tags --depth=1 origin "$GITHUB_REF"
           git reset --hard FETCH_HEAD
           head=$(git rev-parse HEAD)
           if [ "$head" != "$GITHUB_SHA" ]; then
@@ -100,7 +100,7 @@ jobs:
         if: steps.labels.outputs.breaking == 'true'
         env:
           BASE_SHA: ${{ steps.base.outputs.sha }}
-        run: bash .github/retry.sh git fetch --no-tags --depth=1 origin "$BASE_SHA"
+        run: git fetch --no-tags --depth=1 origin "$BASE_SHA"
 
       - uses: bufbuild/buf-action@37ac33d8960807670a6e9719080e885197b09cc6 # v1.7.0
         with:
@@ -117,8 +117,8 @@ jobs:
           BASE_SHA: ${{ steps.base.outputs.sha }}
         run: |
           set -euo pipefail
-          tag=$(bash .github/retry.sh git ls-remote --tags --refs --sort=v:refname origin 'v*' | tail -1 | cut -d/ -f3)
-          bash .github/retry.sh git fetch --no-tags --depth=1 origin "refs/tags/${tag}:refs/tags/${tag}"
+          tag=$(git ls-remote --tags --refs --sort=v:refname origin 'v*' | tail -1 | cut -d/ -f3)
+          git fetch --no-tags --depth=1 origin "refs/tags/${tag}:refs/tags/${tag}"
           breaks() {
             local rc=0
             buf breaking "$@" --against ".git#tag=${tag}" --error-format json > "$RUNNER_TEMP/breaks.json" || rc=$?
