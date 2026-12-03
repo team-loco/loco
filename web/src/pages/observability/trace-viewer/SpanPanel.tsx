@@ -55,11 +55,9 @@ export function SpanPanel({
 	const stack = selected.events.find((event) => event.attributes["exception.stacktrace"])?.attributes[
 		"exception.stacktrace"
 	];
-	const tabNames = [
-		...ATTRIBUTE_TABS.slice(0, 1),
-		...(selected.links.length > 0 ? ["Links"] : []),
-		...ATTRIBUTE_TABS.slice(1),
-	];
+	const linkedFrom = trace.linkedFrom.filter((link) => link.targetSpanId === selected.spanId);
+	const hasLinks = selected.links.length > 0 || linkedFrom.length > 0;
+	const tabNames = [...ATTRIBUTE_TABS.slice(0, 1), ...(hasLinks ? ["Links"] : []), ...ATTRIBUTE_TABS.slice(1)];
 	const parent = trace.spans.find((span) => span.spanId === selected.parentSpanId);
 	const share =
 		trace.duration === 0n ? 100 : Math.round((Number(selected.durationNanos) / Number(trace.duration)) * 100);
@@ -192,7 +190,7 @@ export function SpanPanel({
 						))}
 					</TabsList>
 					<TabsContent value="Links" className="pt-2">
-						<SpanLinks span={selected} />
+						<SpanLinks span={selected} linkedFrom={linkedFrom} truncated={trace.linkedFromTruncated} />
 					</TabsContent>
 					{ATTRIBUTE_TABS.map((tab) => (
 						<TabsContent key={tab} value={tab} className="pt-2">

@@ -1,6 +1,10 @@
 import { create } from "@bufbuild/protobuf";
 import { Code, ConnectError } from "@connectrpc/connect";
-import { ObservabilityService, TraceSpanSchema } from "@gen/loco/observability/v1/observability_pb";
+import {
+	ObservabilityService,
+	TraceSpanBacklinkSchema,
+	TraceSpanSchema,
+} from "@gen/loco/observability/v1/observability_pb";
 import { WorkspaceService } from "@gen/loco/workspace/v1/workspace_pb";
 import { afterEach, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
@@ -18,6 +22,7 @@ import {
 	gatewayName,
 	gatewayTraceSpans,
 	traceRow,
+	traceSpans,
 } from "./trace-fixture";
 
 const failing = () => flame().getByRole("button", { name: /^payment POST \/payments\/authorize, .*error$/ });
@@ -235,6 +240,43 @@ test("span links select within a trace and open another trace with zoom reset", 
 	await expect
 		.element(attributes().getByRole("tab", { name: "Links", exact: true }))
 		.toHaveAttribute("aria-selected", "true");
+});
+
+test("lists the spans of other traces that link to a span and opens one", async () => {
+	const spans = traceSpans();
+	const { api } = traceApi(spans, {
+		linkedFrom: [
+			create(TraceSpanBacklinkSchema, {
+				targetSpanId: spans[0]!.spanId,
+				traceId: linkedTrace,
+				spanId: linkedSpan,
+				name: "placement.reconcile",
+				serviceName: "loco-controller",
+				startTime: spans[0]!.startTime,
+				durationNanos: 12_000_000n,
+				statusCode: "Error",
+			}),
+		],
+		linkedFromTruncated: true,
+	});
+	const { router } = await renderTraces(api, `&trace=${traceId}`);
+	await drawer().getByRole("button", { name: "3+ linked spans", exact: true }).click();
+	await expect.poll(() => new URLSearchParams(router.state.location.search).get("span")).toBe(spans[0]!.spanId);
+	await expect
+		.element(attributes().getByRole("tab", { name: "Links", exact: true }))
+		.toHaveAttribute("aria-selected", "true");
+	await expect.element(drawer().getByRole("region", { name: "Span links" })).not.toBeInTheDocument();
+	const linkedFrom = drawer().getByRole("region", { name: "Linked from" });
+	await expect.element(linkedFrom.getByRole("listitem")).toHaveLength(1);
+	for (const text of ["placement.reconcile", "loco-controller", "12ms", "Error"])
+		await expect.element(linkedFrom.getByText(text, { exact: true })).toBeVisible();
+	await expect
+		.element(linkedFrom.getByText("Only the earliest spans that link to this trace are shown.", { exact: true }))
+		.toBeVisible();
+	await linkedFrom.getByRole("link").click();
+	await expect.element(page.getByRole("dialog", { name: "Linked product lookup", exact: true })).toBeVisible();
+	await expect.poll(() => router.state.location.search).toContain(`span=${linkedSpan}`);
+	expect(api.requests(ObservabilityService, "getTrace").at(-1)?.traceId).toBe(linkedTrace);
 });
 
 for (const [action, query] of [

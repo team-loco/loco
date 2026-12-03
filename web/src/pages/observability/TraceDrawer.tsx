@@ -101,7 +101,8 @@ function TraceView({
 	// The span detail tab belongs to one span; selecting another opens its Attributes.
 	const [spanTab, setSpanTab] = useState({ spanId: "", tab: "Attributes" });
 	const openLinks = () => {
-		const span = trace?.spans.find((s) => s.links.length > 0);
+		const targets = new Set(trace?.linkedFrom.map((link) => link.targetSpanId));
+		const span = trace?.spans.find((s) => s.links.length > 0 || targets.has(s.spanId));
 		if (span === undefined) return;
 		select(span);
 		setSpanTab({ spanId: span.spanId, tab: "Links" });

@@ -1,5 +1,5 @@
 import type { Timestamp } from "@bufbuild/protobuf/wkt";
-import type { TraceSpan } from "@gen/loco/observability/v1/observability_pb";
+import type { GetTraceResponse, TraceSpan, TraceSpanBacklink } from "@gen/loco/observability/v1/observability_pb";
 
 const NANOS_PER_SECOND = 1_000_000_000n;
 const NANOS_PER_MS = 1_000_000n;
@@ -41,13 +41,13 @@ export function durationLabel(nanos: bigint): string {
 	return `${String(nanos)}ns`;
 }
 
-export function spanError(span: TraceSpan): boolean {
+export function spanError(span: Pick<TraceSpan, "statusCode">): boolean {
 	return span.statusCode === "Error" || span.statusCode === "STATUS_CODE_ERROR" || span.statusCode === "2";
 }
 
 export type SpanStatus = "Error" | "OK" | "Unset";
 
-export function spanStatus(span: TraceSpan): SpanStatus {
+export function spanStatus(span: Pick<TraceSpan, "statusCode">): SpanStatus {
 	if (spanError(span)) return "Error";
 	return ["ok", "status_code_ok", "1"].includes(span.statusCode.toLowerCase()) ? "OK" : "Unset";
 }
@@ -81,9 +81,19 @@ export interface TraceSummary {
 	duration: bigint;
 	services: number;
 	errors: number;
+	/** Spans of other traces that link to this trace's spans. */
+	linkedFrom: TraceSpanBacklink[];
+	/** More spans link to this trace than linkedFrom holds. */
+	linkedFromTruncated: boolean;
 }
 
-export function summarizeTraces(spans: TraceSpan[]): TraceSummary[] {
+export function summarizeTraces(
+	spans: TraceSpan[],
+	{ linkedFrom, linkedFromTruncated }: Pick<GetTraceResponse, "linkedFrom" | "linkedFromTruncated"> = {
+		linkedFrom: [],
+		linkedFromTruncated: false,
+	},
+): TraceSummary[] {
 	const groups = new Map<string, TraceSpan[]>();
 	for (const span of uniqueSpans(spans)) {
 		const group = groups.get(span.traceId) ?? [];
@@ -109,6 +119,8 @@ export function summarizeTraces(spans: TraceSpan[]): TraceSummary[] {
 			duration: end - start,
 			services: new Set(group.map((span) => span.serviceName)).size,
 			errors: group.filter(spanError).length,
+			linkedFrom,
+			linkedFromTruncated,
 		};
 	});
 }
