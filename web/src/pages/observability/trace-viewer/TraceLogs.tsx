@@ -6,7 +6,7 @@ import { ColumnResizeHandle } from "@/components/design/ColumnResizeHandle";
 import { layoutNumber, useLayout } from "@/lib/layout";
 import { descendantIds, type Zoom } from "../flame";
 import type { LogRow } from "../rows";
-import type { TraceSummary } from "../traces";
+import type { Backlinks, TraceSummary } from "../traces";
 import { TracePlot } from "./TracePlot";
 import { TraceLogPanel } from "./TraceLogPanel";
 import { SpanPanel } from "./SpanPanel";
@@ -16,6 +16,7 @@ const parseDetailsWidth = layoutNumber(400, 0, Number.POSITIVE_INFINITY);
 
 export function TraceLogs({
 	trace,
+	backlinks,
 	selected,
 	missing,
 	select,
@@ -27,6 +28,7 @@ export function TraceLogs({
 	onSpanTab,
 }: {
 	trace: TraceSummary;
+	backlinks: Backlinks;
 	selected: TraceSpan;
 	missing: boolean;
 	select: (span: TraceSpan) => void;
@@ -158,6 +160,7 @@ export function TraceLogs({
 				<div className="h-full border-t border-line bg-panel px-5 pt-4 pb-6 min-[1100px]:overflow-auto min-[1100px]:border-t-0 min-[1100px]:border-l">
 					<SpanPanel
 						trace={trace}
+						backlinks={backlinks}
 						selected={selected}
 						missing={missing}
 						select={select}

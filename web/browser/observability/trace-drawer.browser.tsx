@@ -279,6 +279,32 @@ test("lists the spans of other traces that link to a span and opens one", async 
 	expect(api.requests(ObservabilityService, "getTrace").at(-1)?.traceId).toBe(linkedTrace);
 });
 
+test("a span with links both ways lists each kind and the header counts only shown links", async () => {
+	const spans = traceSpans();
+	const backlink = (targetSpanId: string, spanId: string) =>
+		create(TraceSpanBacklinkSchema, {
+			targetSpanId,
+			traceId: linkedTrace,
+			spanId,
+			name: "placement.reconcile",
+			serviceName: "loco-controller",
+			startTime: spans[11]!.startTime,
+		});
+	const { api } = traceApi(spans, {
+		linkedFrom: [backlink(spans[11]!.spanId, linkedSpan), backlink("9".repeat(16), "8".repeat(16))],
+	});
+	const { router } = await renderTraces(api, `&trace=${traceId}`);
+	await drawer().getByRole("button", { name: "3 linked spans", exact: true }).click();
+	await expect.poll(() => new URLSearchParams(router.state.location.search).get("span")).toBe(spans[11]!.spanId);
+	const outgoing = drawer().getByRole("region", { name: "Span links" });
+	await expect.element(outgoing.getByRole("heading", { name: "Links to", exact: true })).toBeVisible();
+	await expect.element(outgoing.getByRole("listitem")).toHaveLength(2);
+	const incoming = drawer().getByRole("region", { name: "Linked from" });
+	await expect.element(incoming.getByRole("heading", { name: "Linked from", exact: true })).toBeVisible();
+	await expect.element(incoming.getByRole("listitem")).toHaveLength(1);
+	await expect.element(incoming.getByText("placement.reconcile", { exact: true })).toBeVisible();
+});
+
 for (const [action, query] of [
 	["Only", "@http.response.status_code:504"],
 	["Hide", "-@http.response.status_code:504"],

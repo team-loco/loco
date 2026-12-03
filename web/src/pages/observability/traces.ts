@@ -1,5 +1,5 @@
 import type { Timestamp } from "@bufbuild/protobuf/wkt";
-import type { GetTraceResponse, TraceSpan, TraceSpanBacklink } from "@gen/loco/observability/v1/observability_pb";
+import type { GetTraceResponse, TraceSpan } from "@gen/loco/observability/v1/observability_pb";
 
 const NANOS_PER_SECOND = 1_000_000_000n;
 const NANOS_PER_MS = 1_000_000n;
@@ -81,19 +81,12 @@ export interface TraceSummary {
 	duration: bigint;
 	services: number;
 	errors: number;
-	/** Spans of other traces that link to this trace's spans. */
-	linkedFrom: TraceSpanBacklink[];
-	/** More spans link to this trace than linkedFrom holds. */
-	linkedFromTruncated: boolean;
 }
 
-export function summarizeTraces(
-	spans: TraceSpan[],
-	{ linkedFrom, linkedFromTruncated }: Pick<GetTraceResponse, "linkedFrom" | "linkedFromTruncated"> = {
-		linkedFrom: [],
-		linkedFromTruncated: false,
-	},
-): TraceSummary[] {
+/** The spans of other traces that link to an open trace, and whether the API capped them. */
+export type Backlinks = Pick<GetTraceResponse, "linkedFrom" | "linkedFromTruncated">;
+
+export function summarizeTraces(spans: TraceSpan[]): TraceSummary[] {
 	const groups = new Map<string, TraceSpan[]>();
 	for (const span of uniqueSpans(spans)) {
 		const group = groups.get(span.traceId) ?? [];
@@ -119,8 +112,6 @@ export function summarizeTraces(
 			duration: end - start,
 			services: new Set(group.map((span) => span.serviceName)).size,
 			errors: group.filter(spanError).length,
-			linkedFrom,
-			linkedFromTruncated,
 		};
 	});
 }
