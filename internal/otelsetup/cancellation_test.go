@@ -14,7 +14,10 @@ import (
 	"go.opentelemetry.io/otel/codes"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
+	"go.opentelemetry.io/otel/trace"
 )
+
+const exceptionMessageKey = "exception.message"
 
 func TestStartRecordsKnownCancellationCauses(t *testing.T) {
 	collector := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -59,7 +62,7 @@ func TestStartRecordsKnownCancellationCauses(t *testing.T) {
 	var message string
 	for _, event := range ended[0].Events() {
 		for _, attr := range event.Attributes {
-			if attr.Key == "exception.message" {
+			if attr.Key == exceptionMessageKey {
 				message = attr.Value.AsString()
 			}
 		}
@@ -132,7 +135,7 @@ func TestCancellationTracingPreservesErrorSemantics(t *testing.T) {
 			}
 			var message string
 			for _, attr := range ended.Events()[0].Attributes {
-				if attr.Key == "exception.message" {
+				if attr.Key == exceptionMessageKey {
 					message = attr.Value.AsString()
 				}
 			}
@@ -203,5 +206,38 @@ func TestChildCancellationIsNotAttributedToALiveHTTPRequest(t *testing.T) {
 	span.End()
 	if status := recorder.Ended()[0].Status(); status.Description != context.Canceled.Error() {
 		t.Fatalf("child cancellation = %+v, want no invented request cancellation", status)
+	}
+}
+
+func TestCancellationTracingPreservesPanicRecording(t *testing.T) {
+	recorder := tracetest.NewSpanRecorder()
+	provider := cancellationProvider{sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(recorder))}
+	var recovered any
+	func() {
+		defer func() { recovered = recover() }()
+		_, span := provider.Tracer("test").Start(t.Context(), "panicking handler")
+		defer span.End(trace.WithStackTrace(true))
+		panic("handler panic")
+	}()
+	if recovered != "handler panic" {
+		t.Fatalf("recovered = %v, want the original panic", recovered)
+	}
+	ended := recorder.Ended()
+	if len(ended) != 1 {
+		t.Fatalf("ended spans = %d, want 1", len(ended))
+	}
+	var message, stack string
+	for _, event := range ended[0].Events() {
+		for _, attr := range event.Attributes {
+			switch attr.Key {
+			case exceptionMessageKey:
+				message = attr.Value.AsString()
+			case "exception.stacktrace":
+				stack = attr.Value.AsString()
+			}
+		}
+	}
+	if message != "handler panic" || stack == "" {
+		t.Fatalf("panic exception = %q, stack = %q, want the panic and stack", message, stack)
 	}
 }

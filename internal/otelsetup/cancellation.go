@@ -57,8 +57,12 @@ func (s cancellationSpan) SetStatus(code codes.Code, description string) {
 }
 
 func (s cancellationSpan) End(opts ...trace.SpanEndOption) {
+	defer s.Span.End(opts...)
 	RecordCancellationCause(s.ctx)
-	s.Span.End(opts...)
+	// Re-panic through the deferred SDK End so its panic recording remains effective.
+	if recovered := recover(); recovered != nil {
+		panic(recovered)
+	}
 }
 
 func cancellationCause(ctx context.Context) error {
