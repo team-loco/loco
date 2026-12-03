@@ -49,7 +49,10 @@ func NewPool(ctx context.Context, config Config, meters metric.MeterProvider) (*
 			return nil, fmt.Errorf("parse database pool address: %w", addressErr)
 		}
 		number, portErr := strconv.ParseUint(port, 10, 16)
-		if portErr != nil || number == 0 || host == "" {
+		if portErr != nil {
+			return nil, fmt.Errorf("invalid database pool address %q: %w", config.PoolAddress, portErr)
+		}
+		if number == 0 || host == "" {
 			return nil, fmt.Errorf("invalid database pool address %q", config.PoolAddress)
 		}
 		// PgBouncer 1.26.1 cannot safely track different statement_timeout startup
