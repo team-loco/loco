@@ -60,6 +60,7 @@ spec:
   podSelector:
     matchLabels:
       cnpg.io/cluster: {{ $cluster }}
+      cnpg.io/podRole: instance
   policyTypes:
     - Ingress
   ingress:

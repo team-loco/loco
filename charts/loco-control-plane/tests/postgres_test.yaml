@@ -109,11 +109,11 @@ tests:
     set:
       postgres.enabled: true
     template: templates/postgres.yaml
-    documentSelector: {path: spec.podSelector.matchLabels, value: {cnpg.io/cluster: loco-control-plane-postgres}}
+    documentSelector: {path: spec.podSelector.matchLabels, value: {cnpg.io/cluster: loco-control-plane-postgres, cnpg.io/podRole: instance}}
     asserts:
       - equal:
           path: spec.podSelector.matchLabels
-          value: {cnpg.io/cluster: loco-control-plane-postgres}
+          value: {cnpg.io/cluster: loco-control-plane-postgres, cnpg.io/podRole: instance}
       - equal:
           path: spec.ingress
           value:
@@ -133,7 +133,7 @@ tests:
       postgres.clients:
         - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: sign-in}}
     template: templates/postgres.yaml
-    documentSelector: {path: spec.podSelector.matchLabels, value: {cnpg.io/cluster: loco-control-plane-postgres}}
+    documentSelector: {path: spec.podSelector.matchLabels, value: {cnpg.io/cluster: loco-control-plane-postgres, cnpg.io/podRole: instance}}
     asserts:
       - contains:
           path: spec.ingress[0].from
@@ -201,3 +201,21 @@ tests:
     asserts:
       - failedTemplate:
           errorMessage: api.env.DATABASE_POOL_ADDRESS cannot be set while postgres.pooler.enabled is true
+
+  - it: admits only the API and operator to the pooler even when other database clients are allowed
+    set:
+      postgres.enabled: true
+      postgres.clients:
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: sign-in}}
+    template: templates/postgres.yaml
+    documentSelector:
+      path: spec.podSelector.matchLabels
+      value: {cnpg.io/poolerName: loco-control-plane-postgres-pooler}
+    asserts:
+      - equal:
+          path: spec.ingress
+          value:
+            - from:
+                - podSelector: {matchLabels: {app: loco-control-plane-api}}
+                - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: cnpg-system}}
+              ports: [{protocol: TCP, port: 5432}]
