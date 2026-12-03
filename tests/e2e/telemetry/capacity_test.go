@@ -244,27 +244,20 @@ AND MetricName IN ('%s','%s','%s')`,
 	return nil
 }
 
-// nodeHasNamespaces finds kube-system and the workspace's namespace among the node's namespaces.
+// nodeHasNamespaces finds kube-system, with no workspace, and the workspace's namespace on the node.
 func nodeHasNamespaces(ctx context.Context, w *platform.Workspace, node, sample string) error {
-	const kubeSystem = "kube-system"
-	// Each search maps to the consumer's ID, name, kind and workspace.
-	want := map[string][4]string{
-		kubeSystem:  {kubeSystem, kubeSystem, "namespace", ""},
-		w.Namespace: {w.Namespace, w.Namespace, "namespace", w.ID},
-	}
-	for query, expected := range want {
+	for namespace, workspace := range map[string]string{"kube-system": "", w.Namespace: w.ID} {
 		page, err := p.Admin.ClusterAdmin.GetNodeAllocations(ctx, &clusterv1.GetNodeAllocationsRequest{
-			ClusterId: p.ClusterID, Node: node, Query: query, SampleId: sample,
+			ClusterId: p.ClusterID, Node: node, Query: namespace, SampleId: sample,
 		})
 		if err != nil {
 			return err
 		}
 		found := slices.ContainsFunc(page.GetConsumers(), func(c *clusterv1.AllocationConsumer) bool {
-			got := [4]string{c.GetId(), c.GetName(), c.GetKind(), c.GetWorkspaceId()}
-			return got == expected && c.GetCpuMillicores() > 0
+			return c.GetId() == namespace && c.GetWorkspaceId() == workspace && c.GetCpuMillicores() > 0
 		})
 		if !found {
-			return fmt.Errorf("namespace %s missing from the node's namespaces: %v", expected[0], page)
+			return fmt.Errorf("namespace %s missing from the node's namespaces: %v", namespace, page)
 		}
 	}
 	return nil

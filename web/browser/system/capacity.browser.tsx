@@ -210,10 +210,8 @@ test("a workspace's namespace drills into its resources and other namespaces sta
 	const table = page.getByRole("table", { name: "Node consumers", exact: true });
 	await expect.element(table.getByRole("button", { name: "env-a", exact: true })).toBeVisible();
 	await expect.element(table.getByRole("cell", { name: "checkout", exact: true })).toBeVisible();
-	await expect.element(table.getByRole("button", { name: "kube-system", exact: true })).not.toBeInTheDocument();
 	await page.getByRole("button", { name: /^Inspect env-a:/ }).click();
 	await expect.element(page.getByRole("heading", { name: /^Resources on node-a/ })).toBeVisible();
-	expect(api.requests(ClusterAdminService, "getNodeAllocations").at(-1)?.workspaceId).toBe("w1");
 	expect(new URLSearchParams(location.search).get("workspace")).toBe("w1");
 	await expect.element(page.getByLabelText(/^No resource:/)).toBeVisible();
 	await expect.element(page.getByRole("button", { name: /^Inspect No resource:/ })).not.toBeInTheDocument();

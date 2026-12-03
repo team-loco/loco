@@ -296,7 +296,7 @@ func (s *ClusterAdminServer) allocationConsumers(
 				MemoryBytes:           r.Memory + r.BuildMemory,
 				ResourceCount:         r.Resources,
 				Pods:                  r.Pods,
-				ResourceLinkAvailable: kind == allocationKindResource && recorded,
+				ResourceLinkAvailable: recorded,
 				OrgLinkAvailable:      orgExists,
 			},
 		)
