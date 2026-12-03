@@ -12,11 +12,16 @@ export interface ChartMarker {
 	tip: string;
 }
 
-export const METRIC_RANGES = ["1h", "6h", "24h"] as const;
+export const METRIC_RANGES = ["1h", "6h", "24h", "7d"] as const;
 
 export type MetricRange = (typeof METRIC_RANGES)[number];
 
-export const RANGE_MS: Record<MetricRange, number> = { "1h": 3_600_000, "6h": 21_600_000, "24h": 86_400_000 };
+export const RANGE_MS: Record<MetricRange, number> = {
+	"1h": 3_600_000,
+	"6h": 21_600_000,
+	"24h": 86_400_000,
+	"7d": 604_800_000,
+};
 
 /** A chart marker per bucket of deployments, at their mean creation time, naming a lone one by its version. */
 export function deploymentMarkers(buckets: readonly DeploymentBucket[], nowMs: number): ChartMarker[] {
