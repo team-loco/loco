@@ -811,10 +811,12 @@ func TestDeliveriesCarryThePreviousSecretUntilItExpires(t *testing.T) {
 
 func TestSigningKeyFailuresUseDeliveryRetries(t *testing.T) {
 	f := newFixture(t)
-	hook, _ := f.webhook(t, f.workspaceID)
-	f.record(t, f.workspaceID, events.BuildFailed)
 	fake := transittest.New(t)
 	provider := newKeyProvider(t, fake)
+	f.provider = provider
+	hook, secret := f.webhook(t, f.workspaceID)
+	f.setURL(t, hook.ID, newReceiver(t, secret).srv.URL)
+	f.record(t, f.workspaceID, events.BuildFailed)
 	fake.FailRequests(len(testConfig.RetryDelays) + 1)
 	worker := f.worker(provider.Provider, true)
 
