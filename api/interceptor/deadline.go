@@ -7,6 +7,7 @@ import (
 
 	"connectrpc.com/connect/v2"
 
+	"github.com/team-loco/loco/internal/contextcause"
 	"github.com/team-loco/loco/internal/otelsetup"
 )
 
@@ -23,8 +24,7 @@ func (i *deadlineInterceptor) Interceptor() connect.ServerInterceptor {
 	return func(next connect.ServerFunc) connect.ServerFunc {
 		return func(ctx context.Context, spec connect.Spec, stream connect.ServerStream) error {
 			if spec.StreamType == connect.StreamTypeUnary {
-				unaryCtx, cancel := context.WithTimeoutCause(ctx, i.unaryTimeout,
-					fmt.Errorf("RPC %s exceeded %s: %w", spec.Procedure, i.unaryTimeout, context.DeadlineExceeded))
+				unaryCtx, cancel := contextcause.WithTimeout(ctx, i.unaryTimeout, "RPC "+spec.Procedure)
 				defer cancel()
 				defer otelsetup.RecordCancellationCause(unaryCtx)
 				return next(unaryCtx, spec, stream)

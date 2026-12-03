@@ -6,6 +6,7 @@ import (
 	"compress/gzip"
 	"context"
 	"errors"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -282,6 +283,13 @@ func TestFetchStopsAtTimeout(t *testing.T) {
 	err := Fetch(t.Context(), source, t.TempDir(), Limits{})
 	if !errors.Is(err, context.DeadlineExceeded) {
 		t.Errorf("Fetch past the timeout = %v, want context.DeadlineExceeded", err)
+	}
+	var timeout net.Error
+	if !errors.As(err, &timeout) || !timeout.Timeout() {
+		t.Errorf("Fetch past the timeout = %v, want net.Error.Timeout", err)
+	}
+	if !strings.Contains(err.Error(), "source download exceeded") {
+		t.Errorf("Fetch past the timeout = %v, want the operation's reason", err)
 	}
 }
 

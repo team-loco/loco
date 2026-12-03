@@ -7,6 +7,7 @@ import (
 
 	"github.com/team-loco/loco/api/pkg/secretkeys"
 	"github.com/team-loco/loco/api/pkg/transit"
+	"github.com/team-loco/loco/internal/contextcause"
 )
 
 type transitKeys struct {
@@ -30,8 +31,7 @@ func newTransitKeys(
 	ingestKey string,
 	registryKey *transit.PinnedKey,
 ) (transitKeys, error) {
-	startup, cancel := context.WithTimeoutCause(ctx, cfg.StartupTimeout,
-		fmt.Errorf("transit key initialization exceeded %s: %w", cfg.StartupTimeout, context.DeadlineExceeded))
+	startup, cancel := contextcause.WithTimeout(ctx, cfg.StartupTimeout, "transit key initialization")
 	defer cancel()
 	client, err := transit.New(startup, cfg)
 	if err != nil {

@@ -35,6 +35,7 @@ import (
 	"github.com/team-loco/loco/gen/go/loco/ingest/v1/ingestv1connect"
 	"github.com/team-loco/loco/gen/go/loco/registry/v1/registryv1connect"
 	"github.com/team-loco/loco/internal/capacitymetrics"
+	"github.com/team-loco/loco/internal/contextcause"
 	"github.com/team-loco/loco/internal/otelsetup"
 )
 
@@ -319,8 +320,11 @@ func serve(ctx context.Context, name, address string, handler http.Handler) {
 	server := &http.Server{Addr: address, Handler: handler, ReadHeaderTimeout: serverHeaderTimeout}
 	go func() {
 		<-ctx.Done()
-		shutdown, cancel := context.WithTimeoutCause(context.WithoutCancel(ctx), serverHeaderTimeout,
-			fmt.Errorf("agent HTTP server shutdown exceeded %s: %w", serverHeaderTimeout, context.DeadlineExceeded))
+		shutdown, cancel := contextcause.WithTimeout(
+			context.WithoutCancel(ctx),
+			serverHeaderTimeout,
+			"agent HTTP server shutdown",
+		)
 		defer cancel()
 		if err := server.Shutdown(shutdown); err != nil {
 			slog.WarnContext(ctx, "stop "+name+" server", "error", err)

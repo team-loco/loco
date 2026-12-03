@@ -15,6 +15,7 @@ import (
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/pkg/advisorylock"
 	"github.com/team-loco/loco/api/reqctx"
+	"github.com/team-loco/loco/internal/contextcause"
 )
 
 // deniedWriteTimeout bounds writing a denied record once the request that was refused has ended.
@@ -48,8 +49,7 @@ func RecordDenied(ctx context.Context, pool *pgxpool.Pool, err error) error {
 	a := deniedAction(name, refused)
 	who := requestPrincipal(p)
 	// The record outlives the request: a client that disconnects after its refusal is still recorded.
-	ctx, cancel := context.WithTimeoutCause(context.WithoutCancel(ctx), deniedWriteTimeout,
-		fmt.Errorf("recording denied request exceeded %s: %w", deniedWriteTimeout, context.DeadlineExceeded))
+	ctx, cancel := contextcause.WithTimeout(context.WithoutCancel(ctx), deniedWriteTimeout, "recording denied request")
 	defer cancel()
 	return pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
 		q := genDb.New(tx)

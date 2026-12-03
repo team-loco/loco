@@ -8,6 +8,8 @@ import (
 
 	"github.com/ClickHouse/clickhouse-go/v2"
 	"github.com/ClickHouse/clickhouse-go/v2/lib/driver"
+
+	"github.com/team-loco/loco/internal/contextcause"
 )
 
 type Client struct {
@@ -43,6 +45,5 @@ func (c *Client) Close() {
 }
 
 func (c *Client) queryContext(ctx context.Context) (context.Context, context.CancelFunc) {
-	return context.WithTimeoutCause(ctx, c.queryTimeout,
-		fmt.Errorf("ClickHouse query exceeded %s: %w", c.queryTimeout, context.DeadlineExceeded))
+	return contextcause.WithTimeout(ctx, c.queryTimeout, "ClickHouse query")
 }

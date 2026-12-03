@@ -13,6 +13,7 @@ import (
 
 	"github.com/team-loco/loco/api/pkg/tracing"
 	"github.com/team-loco/loco/api/reqctx"
+	"github.com/team-loco/loco/internal/contextcause"
 	"github.com/team-loco/loco/internal/otelsetup"
 )
 
@@ -60,15 +61,7 @@ func GuardStream(
 		stream := ctx
 		ctx, span := tracing.StartLinked(ctx, streamRecheckSpan, spanOpts...)
 		defer func() { tracing.EndLive(stream, span, err) }()
-		ctx, cancel := context.WithTimeoutCause(
-			ctx,
-			validation.config.Timeout,
-			fmt.Errorf(
-				"stream credential validation exceeded %s: %w",
-				validation.config.Timeout,
-				context.DeadlineExceeded,
-			),
-		)
+		ctx, cancel := contextcause.WithTimeout(ctx, validation.config.Timeout, "stream credential validation")
 		defer cancel()
 		defer otelsetup.RecordCancellationCause(ctx)
 		principal, err := validation.read(ctx)

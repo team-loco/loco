@@ -9,6 +9,8 @@ import (
 	"net/http"
 	"os"
 	"time"
+
+	"github.com/team-loco/loco/internal/contextcause"
 )
 
 type Download struct {
@@ -41,8 +43,7 @@ func (c *cappedReader) Read(p []byte) (int, error) {
 }
 
 func Fetch(ctx context.Context, source Download, dest string, limits Limits) error {
-	ctx, cancel := context.WithTimeoutCause(ctx, source.Timeout,
-		fmt.Errorf("source download exceeded %s: %w", source.Timeout, context.DeadlineExceeded))
+	ctx, cancel := contextcause.WithTimeout(ctx, source.Timeout, "source download")
 	defer cancel()
 	maxDownload := source.MaxBytes
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, source.URL, nil)

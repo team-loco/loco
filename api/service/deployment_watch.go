@@ -19,6 +19,7 @@ import (
 	agentv1 "github.com/team-loco/loco/gen/go/loco/agent/v1"
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
 	"github.com/team-loco/loco/gen/go/loco/deployment/v1/deploymentv1connect"
+	"github.com/team-loco/loco/internal/contextcause"
 	"github.com/team-loco/loco/internal/otelsetup"
 	loco "github.com/team-loco/loco/k8sapi/v1alpha1"
 )
@@ -49,15 +50,7 @@ func (s *DeploymentServer) WatchDeployment(
 			err = authErr
 		}
 	}()
-	ctx, cancel := context.WithTimeoutCause(
-		ctx,
-		watchDeploymentMaxDuration,
-		fmt.Errorf(
-			"deployment watch reached its maximum duration of %s: %w",
-			watchDeploymentMaxDuration,
-			context.DeadlineExceeded,
-		),
-	)
+	ctx, cancel := contextcause.WithTimeout(ctx, watchDeploymentMaxDuration, "deployment watch maximum duration")
 	defer cancel()
 	defer otelsetup.RecordCancellationCause(ctx)
 	listener := s.notifier.Listen(id)

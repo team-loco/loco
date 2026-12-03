@@ -20,6 +20,7 @@ import (
 	"github.com/team-loco/loco/agent/pkg/kube"
 	"github.com/team-loco/loco/agent/pkg/registrycred"
 	agentv1 "github.com/team-loco/loco/gen/go/loco/agent/v1"
+	"github.com/team-loco/loco/internal/contextcause"
 	locolabels "github.com/team-loco/loco/k8sapi/labels"
 	locoControllerV1 "github.com/team-loco/loco/k8sapi/v1alpha1"
 )
@@ -253,8 +254,7 @@ func (w *Watcher) list(ctx context.Context, reader client.Reader) ([]locoControl
 }
 
 func (w *Watcher) inventory(ctx context.Context) ([]*agentv1.InventoryBuild, error) {
-	ctx, cancel := context.WithTimeoutCause(ctx, w.inventoryTimeout,
-		fmt.Errorf("build inventory listing exceeded %s: %w", w.inventoryTimeout, context.DeadlineExceeded))
+	ctx, cancel := contextcause.WithTimeout(ctx, w.inventoryTimeout, "build inventory listing")
 	defer cancel()
 	builds, err := w.list(ctx, w.client)
 	if err != nil {

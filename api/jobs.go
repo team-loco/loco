@@ -18,7 +18,6 @@ import (
 	"github.com/riverqueue/rivercontrib/otelriver"
 	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
-	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 
 	"github.com/team-loco/loco/api/purge"
 	"github.com/team-loco/loco/api/webhooks"
@@ -27,20 +26,15 @@ import (
 	"github.com/team-loco/loco/internal/otelsetup"
 )
 
-// telemetry is the API's tracer, meter provider and store metrics exporter, each nil while turned off.
+// telemetry is the API's meter provider and store metrics exporter, each nil while turned off.
 type telemetry struct {
-	tracer *sdktrace.TracerProvider
 	meter  *sdkmetric.MeterProvider
 	stores *otelsetup.SharedMetrics
 }
 
-// riverMiddleware traces and measures every job on the API's providers, or on the global ones,
-// which do nothing, while tracing or metrics are off.
+// riverMiddleware traces jobs through the global provider and measures them on the API's meter provider.
 func (t telemetry) riverMiddleware() *otelriver.Middleware {
 	cfg := &otelriver.MiddlewareConfig{}
-	if t.tracer != nil {
-		cfg.TracerProvider = t.tracer
-	}
 	if t.meter != nil {
 		cfg.MeterProvider = t.meter
 	}
@@ -57,12 +51,8 @@ const (
 )
 
 // purgeTransport traces each purge call on the API's tracer provider and sends its trace context.
-func (t telemetry) purgeTransport() http.RoundTripper {
-	var options []otelhttp.Option
-	if t.tracer != nil {
-		options = append(options, otelhttp.WithTracerProvider(t.tracer))
-	}
-	return otelhttp.NewTransport(http.DefaultTransport, options...)
+func purgeTransport() http.RoundTripper {
+	return otelhttp.NewTransport(http.DefaultTransport)
 }
 
 // newJobs returns the River client that runs workers' jobs, the periodic jobs and the telemetry purges, and
@@ -82,7 +72,7 @@ func newJobs(
 			"LOCO_OBS_PROXY_URL is not set; deleting resources, workspaces and organizations keeps their telemetry",
 		)
 	} else {
-		httpClient := &http.Client{Timeout: purgeRequestTimeout, Transport: otel.purgeTransport()}
+		httpClient := &http.Client{Timeout: purgeRequestTimeout, Transport: purgeTransport()}
 		transport := connecthttp.NewTransport(httpClient, cfg.URL)
 		proxy := telemetryv1connect.NewTelemetryServiceClient(connect.NewClient(transport))
 		river.AddWorker(workers, purge.NewWorker(proxy, signer))

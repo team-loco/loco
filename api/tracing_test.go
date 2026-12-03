@@ -1,14 +1,19 @@
 package main
 
 import (
+	"context"
+	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strings"
 	"sync/atomic"
 	"testing"
 
 	"connectrpc.com/connect/v2"
 	"connectrpc.com/connect/v2/connecthttp"
+	"github.com/riverqueue/river/rivertype"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/metric"
 	"go.opentelemetry.io/otel/metric/noop"
@@ -92,7 +97,43 @@ func TestStartTracingExportsOverOTLP(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, span := otel.Tracer("test").Start(t.Context(), "work", trace.WithSpanKind(trace.SpanKindServer))
+	recorder := tracetest.NewSpanRecorder()
+	provider.RegisterSpanProcessor(recorder)
+	ctx, span := otel.Tracer("test").Start(t.Context(), "work", trace.WithSpanKind(trace.SpanKindServer))
+	ctx, cancel := context.WithCancelCause(ctx)
+	cancel(fmt.Errorf("job stopped during API shutdown: %w", context.Canceled))
+	err = (telemetry{}).riverMiddleware().Work(ctx, &rivertype.JobRow{Kind: "purge"},
+		func(ctx context.Context) error { return ctx.Err() })
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("job error = %v, want cancellation", err)
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, collector.URL, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	response, err := purgeTransport().RoundTrip(req)
+	if response != nil {
+		if closeErr := response.Body.Close(); closeErr != nil {
+			t.Fatal(closeErr)
+		}
+	}
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("purge HTTP error = %v, want cancellation", err)
+	}
+	for _, name := range []string{"river.work", "HTTP GET"} {
+		found := false
+		for _, recorded := range recorder.Ended() {
+			if recorded.Name() == name {
+				found = true
+				if !strings.Contains(recorded.Status().Description, "job stopped during API shutdown") {
+					t.Errorf("%s status = %+v, want the shutdown reason", name, recorded.Status())
+				}
+			}
+		}
+		if !found {
+			t.Errorf("%s recorded no span", name)
+		}
+	}
 	span.End()
 	stopTracing(provider)
 	if exported.Load() == 0 {

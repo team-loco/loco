@@ -18,6 +18,7 @@ import (
 	"github.com/team-loco/loco/api/events"
 	genDb "github.com/team-loco/loco/api/gen/db"
 	chClient "github.com/team-loco/loco/internal/clickhouse"
+	"github.com/team-loco/loco/internal/contextcause"
 )
 
 const (
@@ -109,8 +110,11 @@ func (e *Evaluator) Evaluate(ctx context.Context, now time.Time) error {
 		return err
 	}
 	results := e.evaluate(ctx, evaluation{now: now, clusters: clusters})
-	applyCtx, cancel := context.WithTimeoutCause(context.WithoutCancel(ctx), e.cfg.ApplyTimeout,
-		fmt.Errorf("recording alert evaluation exceeded %s: %w", e.cfg.ApplyTimeout, context.DeadlineExceeded))
+	applyCtx, cancel := contextcause.WithTimeout(
+		context.WithoutCancel(ctx),
+		e.cfg.ApplyTimeout,
+		"recording alert evaluation",
+	)
 	defer cancel()
 	err = pgx.BeginFunc(applyCtx, e.pool, func(tx pgx.Tx) error {
 		return e.apply(applyCtx, genDb.New(tx), results, now)
@@ -138,8 +142,7 @@ func (e *Evaluator) evaluate(ctx context.Context, ev evaluation) []result {
 	var wg sync.WaitGroup
 	for i, r := range e.rules {
 		wg.Go(func() {
-			ruleCtx, cancel := context.WithTimeoutCause(ctx, e.cfg.RuleTimeout,
-				fmt.Errorf("alert rule evaluation exceeded %s: %w", e.cfg.RuleTimeout, context.DeadlineExceeded))
+			ruleCtx, cancel := contextcause.WithTimeout(ctx, e.cfg.RuleTimeout, "alert rule evaluation")
 			defer cancel()
 			samples, err := r.eval(ruleCtx, ev)
 			if err != nil {

@@ -21,6 +21,7 @@ import (
 
 	"github.com/team-loco/loco/internal/buildinfo"
 	"github.com/team-loco/loco/internal/clickhouse/migrationlock"
+	"github.com/team-loco/loco/internal/contextcause"
 	"github.com/team-loco/loco/internal/otelsetup"
 	"github.com/team-loco/loco/observability-proxy/pkg/config"
 )
@@ -104,8 +105,7 @@ func logStartup(logger *slog.Logger, cfg *config.Config, proxyVersion string) {
 }
 
 func (p *proxy) shutdown() error {
-	shutdownCtx, cancel := context.WithTimeoutCause(context.Background(), shutdownTimeout,
-		fmt.Errorf("ingest server shutdown exceeded %s: %w", shutdownTimeout, context.DeadlineExceeded))
+	shutdownCtx, cancel := contextcause.WithTimeout(context.Background(), shutdownTimeout, "ingest server shutdown")
 	defer cancel()
 	var err error
 	if p.tracing != nil {

@@ -13,6 +13,7 @@ import (
 	"github.com/google/go-containerregistry/pkg/name"
 	v1 "github.com/google/go-containerregistry/pkg/v1"
 	"github.com/google/go-containerregistry/pkg/v1/remote"
+	"github.com/team-loco/loco/internal/contextcause"
 	"github.com/team-loco/loco/internal/workloadplatform"
 	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 	"go.opentelemetry.io/otel/attribute"
@@ -58,8 +59,7 @@ func (r *Resolver) Resolve(ctx context.Context, ref name.Reference) (Result, err
 }
 
 func (r *Resolver) resolve(ctx context.Context, ref name.Reference) (Result, error) {
-	ctx, cancel := context.WithTimeoutCause(ctx, r.timeout,
-		fmt.Errorf("image resolution exceeded %s: %w", r.timeout, context.DeadlineExceeded))
+	ctx, cancel := contextcause.WithTimeout(ctx, r.timeout, "image resolution")
 	defer cancel()
 
 	auth := remote.WithAuth(authn.Anonymous)
