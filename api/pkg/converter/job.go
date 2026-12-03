@@ -13,12 +13,12 @@ import (
 
 // ProtoToJobSpec converts one region of a job deployment snapshot to the controller's JobSpec,
 // without the pause and runs the environment adds.
-func ProtoToJobSpec(spec *deploymentv1.JobDeploymentSpec, region string) (*locoControllerV1.CronSpec, error) {
+func ProtoToJobSpec(spec *deploymentv1.JobDeploymentSpec, region string) (*locoControllerV1.JobSpec, error) {
 	target, ok := spec.GetRegions()[region]
 	if !ok {
 		return nil, fmt.Errorf("%w: %s", ErrRegionNotFound, region)
 	}
-	return &locoControllerV1.CronSpec{
+	return &locoControllerV1.JobSpec{
 		Container: locoControllerV1.ContainerSpec{
 			Platform:      spec.GetPlatform(),
 			Observability: controllerObservability(spec.GetObservability()),
@@ -69,6 +69,10 @@ func MergeJobDeploymentSpec(
 	if request.Retries != nil {
 		retries = request.GetRetries()
 	}
+	schedule := config.GetSchedule()
+	if request.Schedule != nil {
+		schedule = request.GetSchedule()
+	}
 	merged := &deploymentv1.JobDeploymentSpec{
 		Build:          request.GetBuild(),
 		Env:            request.GetEnv(),
@@ -77,7 +81,7 @@ func MergeJobDeploymentSpec(
 		Platform:       servicedefaults.FirstSet(request.GetPlatform(), string(defaults.TargetPlatform)),
 		Observability:  observabilityconfig.Resolve(config.GetObservability(), request.GetObservability()).Proto(),
 		Regions:        targets,
-		Schedule:       servicedefaults.FirstSet(request.GetSchedule(), config.GetSchedule()),
+		Schedule:       &schedule,
 		TimeZone:       servicedefaults.FirstSet(request.GetTimeZone(), config.GetTimeZone(), JobTimeZoneUTC),
 		TimeoutSeconds: &timeout,
 		Retries:        &retries,

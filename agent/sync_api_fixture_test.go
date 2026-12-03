@@ -15,7 +15,7 @@ import (
 	"github.com/team-loco/loco/agent/pkg/applier"
 	"github.com/team-loco/loco/agent/pkg/buildwatch"
 	"github.com/team-loco/loco/agent/pkg/cluster"
-	"github.com/team-loco/loco/agent/pkg/cronwatch"
+	"github.com/team-loco/loco/agent/pkg/jobwatch"
 	"github.com/team-loco/loco/agent/pkg/kube"
 	"github.com/team-loco/loco/gen/go/loco/agent/v1/agentv1connect"
 	clusterv1 "github.com/team-loco/loco/gen/go/loco/cluster/v1"
@@ -81,7 +81,7 @@ func TestSyncAgainstRealAPIBacklog(t *testing.T) {
 			connect.NewClient(connecthttp.NewTransport(httpClient, endpoint)),
 		),
 		watcher: watcher,
-		crons:   cronwatch.New(clusterClient),
+		jobs:    jobwatch.New(clusterClient),
 		builds:  buildwatch.Disabled{},
 		applier: applier.NewWithClient(clusterClient, testAgentNamespace, testAgentNamespace, nil),
 		inspector: cluster.NewInspector(

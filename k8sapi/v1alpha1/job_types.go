@@ -2,11 +2,11 @@ package v1alpha1
 
 import metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
-// ResourceTypeCron is the Type of a Placement that runs its container on a schedule.
-const ResourceTypeCron = "CRON"
+// ResourceTypeJob is the Type of a Placement that runs its container to completion.
+const ResourceTypeJob = "JOB"
 
-// CronSpec runs the container as one Kubernetes Job per scheduled tick or manual run.
-type CronSpec struct {
+// JobSpec runs the container as one Kubernetes Job per scheduled tick or manual run.
+type JobSpec struct {
 	// +required
 	Container ContainerSpec `json:"container"`
 
@@ -14,11 +14,10 @@ type CronSpec struct {
 	Resources ContainerResources `json:"resources"`
 
 	// Schedule is a five-field cron expression or one of @yearly, @annually, @monthly, @weekly,
-	// @daily, @midnight and @hourly.
-	// +required
-	// +kubebuilder:validation:MinLength=1
+	// @daily, @midnight and @hourly. Empty runs only on request.
+	// +optional
 	// +kubebuilder:validation:MaxLength=256
-	Schedule string `json:"schedule"`
+	Schedule string `json:"schedule,omitempty"`
 
 	// TimeZone is the IANA zone the schedule is read in; empty means UTC.
 	// +optional
@@ -64,39 +63,44 @@ type CronSpec struct {
 	CancelJobUIDs []string `json:"cancelJobUids,omitempty"`
 }
 
-// The contract between the controller's cron Jobs and the agent that reports them.
+// Manual reports whether runs start only on request.
+func (spec *JobSpec) Manual() bool {
+	return spec.Schedule == ""
+}
+
+// The contract between the controller's run Jobs and the agent that reports them.
 const (
-	// AnnotationCronMissedSavedThrough is the latest missed tick the control plane has saved.
-	AnnotationCronMissedSavedThrough = "loco.io/missed-saved-through"
-	// FinalizerCronRunReport holds a cron Job until the control plane has saved its result.
-	FinalizerCronRunReport = "loco.io/run-report"
-	// LabelCronRunID is the manual run a Job serves; scheduled Jobs have none.
-	LabelCronRunID = "loco.io/run-id"
-	// AnnotationCronScheduledAt is the RFC 3339 tick of a scheduled Job, or when a manual Job was claimed.
-	AnnotationCronScheduledAt = "loco.io/scheduled-at"
-	// AnnotationCronAttempts is the JSON list of CronAttempt the Job's ended pods recorded.
-	AnnotationCronAttempts = "loco.io/attempts"
-	// AnnotationCronOutcome is the Job's CronOutcome, set once the run is final.
-	AnnotationCronOutcome = "loco.io/outcome"
+	// AnnotationJobMissedSavedThrough is the latest missed tick the control plane has saved.
+	AnnotationJobMissedSavedThrough = "loco.io/job-missed-saved-through"
+	// FinalizerJobRunReport holds a run Job until the control plane has saved its result.
+	FinalizerJobRunReport = "loco.io/job-run-report"
+	// LabelJobRunID is the manual run a Job serves; scheduled Jobs have none.
+	LabelJobRunID = "loco.io/job-run-id"
+	// AnnotationJobScheduledAt is the RFC 3339 tick of a scheduled Job, or when a manual Job was claimed.
+	AnnotationJobScheduledAt = "loco.io/job-scheduled-at"
+	// AnnotationJobAttempts is the JSON list of JobAttempt the Job's ended pods recorded.
+	AnnotationJobAttempts = "loco.io/job-attempts"
+	// AnnotationJobOutcome is the Job's JobOutcome, set once the run is final.
+	AnnotationJobOutcome = "loco.io/job-outcome"
 	// AnnotationDeploymentID is the deployment whose version the Job runs.
 	AnnotationDeploymentID = "loco.io/deployment-id"
 )
 
-// CronOutcome is how a cron run ended.
-type CronOutcome string
+// JobOutcome is how a job run ended.
+type JobOutcome string
 
 const (
-	CronSucceeded CronOutcome = "Succeeded"
-	CronFailed    CronOutcome = "Failed"
-	// CronTimedOut is a run stopped at its whole-run time limit.
-	CronTimedOut CronOutcome = "TimedOut"
-	// CronCanceled is a run the controller stopped on request or on the Placement's deletion.
-	CronCanceled CronOutcome = "Canceled"
+	JobSucceeded JobOutcome = "Succeeded"
+	JobFailed    JobOutcome = "Failed"
+	// JobTimedOut is a run stopped at its whole-run time limit.
+	JobTimedOut JobOutcome = "TimedOut"
+	// JobCanceled is a run the controller stopped on request or on the Placement's deletion.
+	JobCanceled JobOutcome = "Canceled"
 )
 
-// CronAttempt is one ended pod of a cron Job.
+// JobAttempt is one ended pod of a run Job.
 // +kubebuilder:object:generate=false
-type CronAttempt struct {
+type JobAttempt struct {
 	PodUID     string       `json:"podUid"`
 	PodName    string       `json:"podName"`
 	StartedAt  *metav1.Time `json:"startedAt,omitempty"`
@@ -105,34 +109,34 @@ type CronAttempt struct {
 	Reason     string       `json:"reason,omitempty"`
 }
 
-// CronMissedReason is why a scheduled tick started no run.
+// JobMissedReason is why a scheduled tick started no run.
 // +kubebuilder:validation:Enum=ClusterDown;StillRunning;Backlog;ScheduleChanged
-type CronMissedReason string
+type JobMissedReason string
 
 const (
-	// CronMissedClusterDown is a tick the controller reached too late to start.
-	CronMissedClusterDown CronMissedReason = "ClusterDown"
-	// CronMissedStillRunning is a tick that landed while another run of the job was active.
-	CronMissedStillRunning CronMissedReason = "StillRunning"
-	// CronMissedBacklog is a tick skipped while too many finished runs waited to be reported.
-	CronMissedBacklog CronMissedReason = "Backlog"
-	// CronMissedScheduleChanged is a tick of a schedule a newer one replaced before it ran.
-	CronMissedScheduleChanged CronMissedReason = "ScheduleChanged"
+	// JobMissedClusterDown is a tick the controller reached too late to start.
+	JobMissedClusterDown JobMissedReason = "ClusterDown"
+	// JobMissedStillRunning is a tick that landed while another run of the job was active.
+	JobMissedStillRunning JobMissedReason = "StillRunning"
+	// JobMissedBacklog is a tick skipped while too many finished runs waited to be reported.
+	JobMissedBacklog JobMissedReason = "Backlog"
+	// JobMissedScheduleChanged is a tick of a schedule a newer one replaced before it ran.
+	JobMissedScheduleChanged JobMissedReason = "ScheduleChanged"
 )
 
-// CronMissedTick is one scheduled tick that started no run.
-type CronMissedTick struct {
+// JobMissedTick is one scheduled tick that started no run.
+type JobMissedTick struct {
 	// +required
 	At metav1.Time `json:"at"`
 	// +required
-	Reason CronMissedReason `json:"reason"`
+	Reason JobMissedReason `json:"reason"`
 	// BlockedBy is the Job of the run still going at a StillRunning tick.
 	// +optional
 	BlockedBy string `json:"blockedBy,omitempty"`
 }
 
-// CronRunRef names the one run of a cron job that holds the active claim.
-type CronRunRef struct {
+// JobRunRef names the one run of a job that holds the active claim.
+type JobRunRef struct {
 	// +required
 	JobName string `json:"jobName"`
 	// ScheduledAt is the tick of a scheduled run, or when the controller claimed a manual run.
@@ -143,8 +147,8 @@ type CronRunRef struct {
 	RunID string `json:"runId,omitempty"`
 }
 
-// CronStatus is the controller's schedule cursor and run claim for a cron Placement.
-type CronStatus struct {
+// JobStatus is the controller's schedule cursor and run claim for a job Placement.
+type JobStatus struct {
 	// Schedule and TimeZone are the schedule LastTick belongs to.
 	Schedule string `json:"schedule,omitempty"`
 	TimeZone string `json:"timeZone,omitempty"`
@@ -153,11 +157,11 @@ type CronStatus struct {
 	// NextTick is the next scheduled tick; unset while suspended.
 	NextTick *metav1.Time `json:"nextTick,omitempty"`
 	// ActiveRun holds the one-run claim; a scheduled run whose ScheduledAt is after LastTick is still being created.
-	ActiveRun *CronRunRef `json:"activeRun,omitempty"`
+	ActiveRun *JobRunRef `json:"activeRun,omitempty"`
 	// StartedManualRuns are the ManualRuns ids already turned into Jobs.
 	// +listType=set
 	StartedManualRuns []string `json:"startedManualRuns,omitempty"`
 	// Missed holds the missed ticks the control plane has not acknowledged, oldest first.
 	// +kubebuilder:validation:MaxItems=288
-	Missed []CronMissedTick `json:"missed,omitempty"`
+	Missed []JobMissedTick `json:"missed,omitempty"`
 }

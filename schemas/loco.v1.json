@@ -37,9 +37,8 @@
         },
         "schedule": {
           "type": "string",
-          "minLength": 1,
           "maxLength": 128,
-          "description": "When a run starts: five cron fields (minute, hour, day of month, month, day of week) such as \"0 3 * * *\", or @yearly, @monthly, @weekly, @daily or @hourly. Scheduled times must be at least 5 minutes apart unless the installation sets another minimum."
+          "description": "When a run starts: five cron fields (minute, hour, day of month, month, day of week) such as \"0 3 * * *\", or @yearly, @monthly, @weekly, @daily or @hourly. Scheduled times must be at least 5 minutes apart unless the installation sets another minimum. Omit to run only on request."
         },
         "timezone": {
           "type": "string",
@@ -88,9 +87,7 @@
           "description": "Automatic OpenTelemetry SDK environment configuration, enabled by default."
         }
       },
-      "required": [
-        "schedule"
-      ],
+      "required": [],
       "additionalProperties": false,
       "type": "object"
     },
@@ -165,7 +162,6 @@
             "string",
             "null"
           ],
-          "minLength": 1,
           "maxLength": 128,
           "description": "Replaces the job's schedule."
         },
@@ -278,7 +274,9 @@
           "description": "Average CPU utilization percent to hold."
         }
       },
-      "required": ["cpuTarget"],
+      "required": [
+        "cpuTarget"
+      ],
       "additionalProperties": false,
       "type": "object"
     },
@@ -768,9 +766,15 @@
         }
       },
       "dependentRequired": {
-        "domains": ["port"],
-        "health": ["port"],
-        "routing": ["port"]
+        "domains": [
+          "port"
+        ],
+        "health": [
+          "port"
+        ],
+        "routing": [
+          "port"
+        ]
       },
       "additionalProperties": false,
       "type": "object"
@@ -860,10 +864,14 @@
   ],
   "anyOf": [
     {
-      "required": ["services"]
+      "required": [
+        "services"
+      ]
     },
     {
-      "required": ["jobs"]
+      "required": [
+        "jobs"
+      ]
     }
   ],
   "title": "loco.yaml",

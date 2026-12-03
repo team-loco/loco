@@ -76,7 +76,7 @@ func (f *jobFixture) activity(t *testing.T, region string, buckets int32) *resou
 
 func TestJobActivityCountsEveryRunOfTheWindow(t *testing.T) {
 	t.Parallel()
-	f := newJobFixture(t)
+	f := newJobFixture(t, testJobSchedule)
 	succeeded := f.insertRuns(
 		t,
 		f.clusterID,
@@ -191,7 +191,7 @@ WHERE id = $1`, succeeded[7]); err != nil {
 
 func TestJobActivityBucketMedianIsTheMiddleFinishedRun(t *testing.T) {
 	t.Parallel()
-	f := newJobFixture(t)
+	f := newJobFixture(t, testJobSchedule)
 	for i, took := range []time.Duration{time.Minute, 2 * time.Minute, 10 * time.Minute} {
 		at := activityStart.Add(time.Duration(i) * 10 * time.Minute)
 		f.insertRuns(t, f.clusterID, testRegion, "succeeded", at, 0, 1, took)
@@ -213,7 +213,7 @@ func TestJobActivityBucketMedianIsTheMiddleFinishedRun(t *testing.T) {
 
 func TestJobActivityBucketWithOnlyARunningRunUsesItsDuration(t *testing.T) {
 	t.Parallel()
-	f := newJobFixture(t)
+	f := newJobFixture(t, testJobSchedule)
 	running := f.insertRuns(t, f.clusterID, testRegion, "running", activityStart.Add(5*time.Hour), 0, 1, 0)
 	unfinish := `UPDATE job_runs SET finished_at = NULL WHERE id = $1`
 	if _, err := f.pool.Exec(t.Context(), unfinish, running[0]); err != nil {
@@ -233,7 +233,7 @@ func TestJobActivityBucketWithOnlyARunningRunUsesItsDuration(t *testing.T) {
 
 func TestJobActivityLeavesOutJobsTheCallerCannotRead(t *testing.T) {
 	t.Parallel()
-	f := newJobFixture(t)
+	f := newJobFixture(t, testJobSchedule)
 	query := func(scopes ...genDb.EntityScope) []*resourcev1.JobActivity {
 		t.Helper()
 		ctx := reqctx.WithPrincipal(t.Context(), reqctx.Principal{
@@ -276,7 +276,7 @@ func TestJobActivityLeavesOutJobsTheCallerCannotRead(t *testing.T) {
 
 func TestJobActivityNamesWhoPausedTheJob(t *testing.T) {
 	t.Parallel()
-	f := newJobFixture(t)
+	f := newJobFixture(t, testJobSchedule)
 	setPaused := func(paused bool) {
 		t.Helper()
 		if _, err := f.resources.SetJobPaused(f.ctx, &resourcev1.SetJobPausedRequest{
@@ -316,7 +316,7 @@ func TestJobActivityNamesWhoPausedTheJob(t *testing.T) {
 
 func TestJobActivityNextRunsFollowTheRegionsPlacedSchedule(t *testing.T) {
 	t.Parallel()
-	f := newJobFixture(t)
+	f := newJobFixture(t, testJobSchedule)
 	if _, err := f.pool.Exec(t.Context(), `
 WITH daily AS (
     INSERT INTO deployment_requests (id, resource_id, environment_id, spec, spec_version, trigger,

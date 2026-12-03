@@ -18,7 +18,7 @@ describe("parseSchedule", () => {
 
 describe("buildSchedule", () => {
 	test("round-trips the presets", () => {
-		for (const expr of ["*/10 * * * *", "5 * * * *", "0 2 * * *", "30 14 * * 5"]) {
+		for (const expr of ["", "*/10 * * * *", "5 * * * *", "0 2 * * *", "30 14 * * 5"]) {
 			expect(buildSchedule(parseSchedule(expr))).toBe(expr);
 		}
 	});

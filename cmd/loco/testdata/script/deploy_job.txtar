@@ -1,16 +1,19 @@
 # loco deploy builds a source job like a source service, says when it runs, and warns
 # when it runs in more than one region.
 fakeapi resource backup
+fakeapi resource manual-backup
 fakeapi plan plan.json
 cd repo
 exec loco deploy --yes
 stdout '^Building backup from Dockerfile in backup$'
 stdout '^backup runs on schedule "0 3 \* \* \*" in America/New_York\.$'
+stdout '^manual-backup runs only on request\.$'
+! stdout 'manual-backup runs on schedule'
 stderr '(?i)Warning: job backup runs in 2 regions \(us-ca-1, us-va-1\)'
 fakeapi built backup Dockerfile backup
 
 exec loco infra validate
-stdout '^Jobs: backup$'
+stdout '^Jobs: backup, manual-backup$'
 stderr '(?i)Warning: job backup runs in 2 regions'
 
 -- home/.loco/credentials.json --
@@ -33,6 +36,11 @@ jobs:
     regions:
       us-ca-1: { cpu: 100m, memory: 256Mi }
       us-va-1: { cpu: 100m, memory: 256Mi }
+  manual-backup:
+    context: backup
+    timezone: America/New_York
+    regions:
+      us-ca-1: { cpu: 100m, memory: 256Mi }
 -- repo/backup/Dockerfile --
 FROM scratch
 COPY backup.sh /
@@ -42,6 +50,7 @@ echo backup
 {
   "revision": "7",
   "operations": [
-    {"kind": "PLAN_OPERATION_KIND_UPDATE", "service": "backup", "needsDeploy": true}
+    {"kind": "PLAN_OPERATION_KIND_UPDATE", "service": "backup", "needsDeploy": true},
+    {"kind": "PLAN_OPERATION_KIND_UPDATE", "service": "manual-backup", "needsDeploy": true}
   ]
 }

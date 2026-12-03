@@ -28,7 +28,7 @@ const (
 `
 )
 
-func (f *deployFixture) jobPayload(t *testing.T, res genDb.Resource) *locoControllerV1.CronSpec {
+func (f *deployFixture) jobPayload(t *testing.T, res genDb.Resource) *locoControllerV1.JobSpec {
 	t.Helper()
 	placement, err := f.queries.GetResourceEnvironmentPlacement(context.Background(),
 		genDb.GetResourceEnvironmentPlacementParams{EnvironmentID: f.envID, ResourceID: res.ID, ClusterID: f.clusterID})
@@ -39,10 +39,10 @@ func (f *deployFixture) jobPayload(t *testing.T, res genDb.Resource) *locoContro
 	if decodeErr := json.Unmarshal(placement.DesiredSpec, &payload); decodeErr != nil {
 		t.Fatalf("decode desired spec: %v", decodeErr)
 	}
-	if payload.AppSpec.CronSpec == nil {
+	if payload.AppSpec.JobSpec == nil {
 		t.Fatalf("placement = %+v, want a job spec", payload.AppSpec)
 	}
-	return payload.AppSpec.CronSpec
+	return payload.AppSpec.JobSpec
 }
 
 func TestApplyCreatesAJobAndDeploysItsSchedule(t *testing.T) {
@@ -62,7 +62,7 @@ func TestApplyCreatesAJobAndDeploysItsSchedule(t *testing.T) {
 		t.Fatalf("resource = %+v found %v, want a job owned by %s", res, found, planPartial)
 	}
 	job := f.jobPayload(t, res)
-	want := locoControllerV1.CronSpec{
+	want := locoControllerV1.JobSpec{
 		Container: job.Container, Resources: job.Resources, Retries: job.Retries,
 		Schedule: "0 3 * * *", TimeZone: converter.JobTimeZoneUTC, TimeoutSeconds: testServiceDefaults().JobTimeout,
 	}

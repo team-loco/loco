@@ -1,4 +1,5 @@
-export type SchedulePreset = "every" | "hourly" | "daily" | "weekly" | "custom";
+import { isManualJob } from "@/lib/job";
+export type SchedulePreset = "manual" | "every" | "hourly" | "daily" | "weekly" | "custom";
 
 /** The pieces a preset schedule is built from; each is the text of one input. */
 export interface ScheduleParts {
@@ -14,6 +15,7 @@ export interface ScheduleParts {
 }
 
 export const SCHEDULE_PRESETS: { value: SchedulePreset; label: string }[] = [
+	{ value: "manual", label: "Manual" },
 	{ value: "every", label: "Every few minutes" },
 	{ value: "hourly", label: "Hourly" },
 	{ value: "daily", label: "Daily" },
@@ -33,6 +35,7 @@ const pad = (n: string) => n.padStart(2, "0");
 /** The preset an expression is an instance of, with the values it sets; any other expression is custom. */
 export function parseSchedule(schedule: string): ScheduleParts {
 	const text = schedule.trim();
+	if (isManualJob(text)) return { ...DEFAULTS, preset: "manual" };
 	const every = EVERY_RE.exec(text);
 	if (every !== null) return { ...DEFAULTS, preset: "every", every: every[1] ?? DEFAULTS.every };
 	const hourly = HOURLY_RE.exec(text);
@@ -55,6 +58,8 @@ export function buildSchedule(parts: ScheduleParts): string | undefined {
 	const [hour = "", minute = ""] = parts.time.split(":");
 	const at = `${String(Number(minute))} ${String(Number(hour))}`;
 	switch (parts.preset) {
+		case "manual":
+			return "";
 		case "every":
 			return `*/${parts.every} * * * *`;
 		case "hourly":

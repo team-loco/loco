@@ -24,16 +24,16 @@ func TestContainerReadsTheTypedSpec(t *testing.T) {
 }
 
 func TestContainerFollowsType(t *testing.T) {
-	cron := &CronSpec{Container: ContainerSpec{Image: "job:v1"}}
+	job := &JobSpec{Container: ContainerSpec{Image: "job:v1"}}
 	stray := &ServiceSpec{Deployment: &ServiceDeploymentSpec{Image: "app:v1"}}
-	spec := PlacementSpec{Type: ResourceTypeCron, CronSpec: cron, ServiceSpec: stray}
-	if got := spec.Container(); got != &cron.Container {
-		t.Fatalf("Container() = %+v, want the cron container", got)
+	spec := PlacementSpec{Type: ResourceTypeJob, JobSpec: job, ServiceSpec: stray}
+	if got := spec.Container(); got != &job.Container {
+		t.Fatalf("Container() = %+v, want the job container", got)
 	}
-	if got := (&PlacementSpec{Type: ResourceTypeCron}).Container(); got != nil {
-		t.Errorf("Container() without a cron spec = %+v, want nil", got)
+	if got := (&PlacementSpec{Type: ResourceTypeJob}).Container(); got != nil {
+		t.Errorf("Container() without a job spec = %+v, want nil", got)
 	}
-	if got := (&PlacementSpec{Type: "BATCH", CronSpec: cron}).Container(); got != nil {
+	if got := (&PlacementSpec{Type: "BATCH", JobSpec: job}).Container(); got != nil {
 		t.Errorf("Container() of an unknown type = %+v, want nil", got)
 	}
 }

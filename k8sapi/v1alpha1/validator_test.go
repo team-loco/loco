@@ -14,8 +14,8 @@ const (
 	testDisk     = "128Mi"
 )
 
-func validCron() *CronSpec {
-	return &CronSpec{
+func validJob() *JobSpec {
+	return &JobSpec{
 		Container:      ContainerSpec{Platform: testPlatform, Image: "ghcr.io/team-loco/job:v1"},
 		Resources:      ContainerResources{CPU: strconv.Itoa(MinCPUMillis) + "m", Memory: "64Mi"},
 		Schedule:       "0 3 * * *",
@@ -24,44 +24,45 @@ func validCron() *CronSpec {
 	}
 }
 
-func TestCronApplicationValidate(t *testing.T) {
+func TestJobApplicationValidate(t *testing.T) {
 	spec := PlacementSpec{
-		ResourceID: "cron-resource", WorkspaceID: "cron-workspace", EnvironmentID: "env",
-		Type: ResourceTypeCron, Disk: testDisk, CronSpec: validCron(),
+		ResourceID: "job-resource", WorkspaceID: "job-workspace", EnvironmentID: "env",
+		Type: ResourceTypeJob, Disk: testDisk, JobSpec: validJob(),
 	}
 	if err := spec.Validate(); err != nil {
-		t.Fatalf("valid cron rejected: %v", err)
+		t.Fatalf("valid job rejected: %v", err)
 	}
 	invalid := map[string]func(*PlacementSpec){
-		"no cron spec":     func(s *PlacementSpec) { s.CronSpec = nil },
+		"no job spec":      func(s *PlacementSpec) { s.JobSpec = nil },
 		"service spec too": func(s *PlacementSpec) { s.ServiceSpec = &ServiceSpec{} },
-		"cron spec on service": func(s *PlacementSpec) {
+		"job spec on service": func(s *PlacementSpec) {
 			s.Type = ResourceTypeService
 			s.ServiceSpec = &ServiceSpec{}
 		},
-		"no image":              func(s *PlacementSpec) { s.CronSpec.Container.Image = "" },
-		"no cpu":                func(s *PlacementSpec) { s.CronSpec.Resources.CPU = "" },
-		"memory over limit":     func(s *PlacementSpec) { s.CronSpec.Resources.Memory = "64Gi" },
-		"bad schedule":          func(s *PlacementSpec) { s.CronSpec.Schedule = "every night" },
-		"bad time zone":         func(s *PlacementSpec) { s.CronSpec.TimeZone = "Berlin" },
-		"zero timeout":          func(s *PlacementSpec) { s.CronSpec.TimeoutSeconds = 0 },
-		"timeout over a day":    func(s *PlacementSpec) { s.CronSpec.TimeoutSeconds = MaxCronTimeoutSeconds + 1 },
-		"negative retries":      func(s *PlacementSpec) { s.CronSpec.Retries = -1 },
-		"too many retries":      func(s *PlacementSpec) { s.CronSpec.Retries = MaxCronRetries + 1 },
-		"empty manual run":      func(s *PlacementSpec) { s.CronSpec.ManualRuns = []string{""} },
-		"too many manual runs":  func(s *PlacementSpec) { s.CronSpec.ManualRuns = make([]string, MaxCronManualRuns+1) },
-		"run id not a label":    func(s *PlacementSpec) { s.CronSpec.ManualRuns = []string{"run/1"} },
-		"cancel id not a label": func(s *PlacementSpec) { s.CronSpec.CancelRunIDs = []string{"run/1"} },
+		"no image":              func(s *PlacementSpec) { s.JobSpec.Container.Image = "" },
+		"no cpu":                func(s *PlacementSpec) { s.JobSpec.Resources.CPU = "" },
+		"memory over limit":     func(s *PlacementSpec) { s.JobSpec.Resources.Memory = "64Gi" },
+		"bad schedule":          func(s *PlacementSpec) { s.JobSpec.Schedule = "every night" },
+		"bad time zone":         func(s *PlacementSpec) { s.JobSpec.TimeZone = "Berlin" },
+		"manual bad time zone":  func(s *PlacementSpec) { s.JobSpec.Schedule = ""; s.JobSpec.TimeZone = "Berlin" },
+		"zero timeout":          func(s *PlacementSpec) { s.JobSpec.TimeoutSeconds = 0 },
+		"timeout over a day":    func(s *PlacementSpec) { s.JobSpec.TimeoutSeconds = MaxJobTimeoutSeconds + 1 },
+		"negative retries":      func(s *PlacementSpec) { s.JobSpec.Retries = -1 },
+		"too many retries":      func(s *PlacementSpec) { s.JobSpec.Retries = MaxJobRetries + 1 },
+		"empty manual run":      func(s *PlacementSpec) { s.JobSpec.ManualRuns = []string{""} },
+		"too many manual runs":  func(s *PlacementSpec) { s.JobSpec.ManualRuns = make([]string, MaxJobManualRuns+1) },
+		"run id not a label":    func(s *PlacementSpec) { s.JobSpec.ManualRuns = []string{"run/1"} },
+		"cancel id not a label": func(s *PlacementSpec) { s.JobSpec.CancelRunIDs = []string{"run/1"} },
 		"too many run cancels": func(s *PlacementSpec) {
-			s.CronSpec.CancelRunIDs = make([]string, MaxCronManualRuns+1)
+			s.JobSpec.CancelRunIDs = make([]string, MaxJobManualRuns+1)
 		},
-		"empty cancel":     func(s *PlacementSpec) { s.CronSpec.CancelJobUIDs = []string{""} },
-		"too many cancels": func(s *PlacementSpec) { s.CronSpec.CancelJobUIDs = make([]string, MaxCronCancelJobs+1) },
+		"empty cancel":     func(s *PlacementSpec) { s.JobSpec.CancelJobUIDs = []string{""} },
+		"too many cancels": func(s *PlacementSpec) { s.JobSpec.CancelJobUIDs = make([]string, MaxJobCancelJobs+1) },
 	}
 	for name, change := range invalid {
 		t.Run(name, func(t *testing.T) {
 			candidate := spec
-			candidate.CronSpec = validCron()
+			candidate.JobSpec = validJob()
 			change(&candidate)
 			if err := candidate.Validate(); err == nil {
 				t.Errorf("%s accepted", name)
@@ -276,8 +277,8 @@ func TestAutoscalingValidation(t *testing.T) {
 func TestApplicationRequiresPositiveDisk(t *testing.T) {
 	for _, disk := range []string{"", "0", "-1Mi", "plenty"} {
 		spec := PlacementSpec{
-			ResourceID: "cron-resource", WorkspaceID: "cron-workspace", EnvironmentID: "env",
-			Type: ResourceTypeCron, Disk: disk, CronSpec: validCron(),
+			ResourceID: "job-resource", WorkspaceID: "job-workspace", EnvironmentID: "env",
+			Type: ResourceTypeJob, Disk: disk, JobSpec: validJob(),
 		}
 		if err := spec.Validate(); !errors.Is(err, errDiskNotPositive) {
 			t.Errorf("disk %q: error = %v, want %v", disk, err, errDiskNotPositive)
@@ -375,5 +376,13 @@ func TestHealthCheckTimeoutStaysBelowTheInterval(t *testing.T) {
 				t.Errorf("error %q does not name the timeout and the interval", err)
 			}
 		})
+	}
+}
+
+func TestManualJobValidate(t *testing.T) {
+	spec := validJob()
+	spec.Schedule = ""
+	if err := spec.Validate(); err != nil {
+		t.Fatalf("manual job rejected: %v", err)
 	}
 }

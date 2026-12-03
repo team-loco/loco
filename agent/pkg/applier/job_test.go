@@ -16,13 +16,13 @@ const (
 	testRunB = "run-b"
 )
 
-func cronApplication(t *testing.T, manualRuns, cancels []string) []byte {
+func jobApplication(t *testing.T, manualRuns, cancels []string) []byte {
 	t.Helper()
 	return marshalPayload(t, &locoControllerV1.PlacementSpec{
-		Type:          locoControllerV1.ResourceTypeCron,
+		Type:          locoControllerV1.ResourceTypeJob,
 		ResourceID:    testResourceID,
 		EnvironmentID: testEnvironmentID,
-		CronSpec: &locoControllerV1.CronSpec{
+		JobSpec: &locoControllerV1.JobSpec{
 			Container:      locoControllerV1.ContainerSpec{Platform: testPlatform, Image: testImage},
 			Schedule:       "*/5 * * * *",
 			TimeoutSeconds: 3600,
@@ -32,11 +32,11 @@ func cronApplication(t *testing.T, manualRuns, cancels []string) []byte {
 	})
 }
 
-func TestACronPlacementCarriesItsRunRequestsAndKeepsItsEnvSecret(t *testing.T) {
+func TestAJobPlacementCarriesItsRunRequestsAndKeepsItsEnvSecret(t *testing.T) {
 	ctx := context.Background()
 	a := newTestApplier(t)
 	first := placement(t, testPlacementID, 2)
-	first.Application = cronApplication(t, []string{testRunA, testRunB}, []string{"job-a"})
+	first.Application = jobApplication(t, []string{testRunA, testRunB}, []string{"job-a"})
 	first.EnvSecret = &EnvSecret{Revision: 2, Data: map[string][]byte{"TOKEN": []byte("value")}}
 	if err := a.ApplyPlacement(ctx, first); err != nil {
 		t.Fatalf("apply: %v", err)
@@ -45,10 +45,10 @@ func TestACronPlacementCarriesItsRunRequestsAndKeepsItsEnvSecret(t *testing.T) {
 	if err != nil {
 		t.Fatalf("get Placement: %v", err)
 	}
-	spec := app.Spec.CronSpec
+	spec := app.Spec.JobSpec
 	if spec == nil || !slices.Equal(spec.ManualRuns, []string{testRunA, testRunB}) ||
 		!slices.Equal(spec.CancelJobUIDs, []string{"job-a"}) {
-		t.Fatalf("cron spec = %+v, want both run requests and the cancel", spec)
+		t.Fatalf("job spec = %+v, want both run requests and the cancel", spec)
 	}
 	if ref := spec.Container.EnvSecretRef; ref == nil || ref.Revision != 2 {
 		t.Fatalf("envSecretRef = %+v, want revision 2", ref)
@@ -58,6 +58,6 @@ func TestACronPlacementCarriesItsRunRequestsAndKeepsItsEnvSecret(t *testing.T) {
 		client.ObjectKey{Namespace: testAgentNamespace, Name: spec.Container.EnvSecretRef.Name},
 		&corev1.Secret{},
 	); err != nil {
-		t.Fatalf("get the env Secret a cron Placement references: %v", err)
+		t.Fatalf("get the env Secret a job Placement references: %v", err)
 	}
 }

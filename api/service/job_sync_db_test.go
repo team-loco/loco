@@ -34,7 +34,7 @@ type runReportFixture struct {
 
 func newRunReportFixture(t *testing.T) *runReportFixture {
 	t.Helper()
-	job := newJobFixture(t)
+	job := newJobFixture(t, testJobSchedule)
 	f := job.deployFixture
 	ctx := context.Background()
 	placement := f.placement(t, f.clusterID)

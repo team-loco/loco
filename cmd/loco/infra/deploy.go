@@ -407,6 +407,10 @@ func writeReachability(w io.Writer, resolved resolvedFile) error {
 	var b strings.Builder
 	for _, name := range slices.Sorted(maps.Keys(resolved.jobs)) {
 		job := resolved.jobs[name]
+		if job.Manual() {
+			fmt.Fprintf(&b, "%s runs only on request.\n", name)
+			continue
+		}
 		fmt.Fprintf(&b, "%s runs on schedule %q", name, job.Schedule)
 		if job.Timezone != "" {
 			fmt.Fprintf(&b, " in %s", job.Timezone)

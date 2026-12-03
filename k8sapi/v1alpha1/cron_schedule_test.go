@@ -152,3 +152,16 @@ func TestValidateCronScheduleEnforcesTheMinimumInterval(t *testing.T) {
 		t.Errorf("unparsable schedule error = %v, want a parse error", err)
 	}
 }
+
+func TestManualScheduleValidatesTimeZone(t *testing.T) {
+	for _, zone := range []string{"", "UTC", "Europe/Berlin"} {
+		if err := ValidateCronSchedule("", zone, time.Minute, time.Now()); err != nil {
+			t.Fatalf("zone %q: %v", zone, err)
+		}
+	}
+	for _, zone := range []string{"Local", "Not/AZone"} {
+		if err := ValidateCronSchedule("", zone, time.Minute, time.Now()); err == nil {
+			t.Fatalf("zone %q accepted", zone)
+		}
+	}
+}

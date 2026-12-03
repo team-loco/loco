@@ -24,13 +24,14 @@ const valid: JobSettings = {
 };
 
 describe("jobSettingsErrors", () => {
-	test("accepts a complete form", () => {
+	test("accepts scheduled and manual forms", () => {
 		expect(jobSettingsErrors(valid, limits)).toEqual({});
+		expect(jobSettingsErrors({ ...valid, schedule: "" }, limits)).toEqual({});
 	});
 
 	test("names each field that is wrong", () => {
 		const errors = jobSettingsErrors(
-			{ ...valid, schedule: "", regions: [], retries: "9", timeoutSeconds: "0" },
+			{ ...valid, schedule: "0 3 * *", regions: [], retries: "9", timeoutSeconds: "0" },
 			limits,
 		);
 		expect(Object.keys(errors).toSorted()).toEqual(["regions", "retries", "schedule", "timeoutSeconds"]);

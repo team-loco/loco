@@ -337,7 +337,6 @@ func TestSchemaRejectsWhatParseRejectsForJobs(t *testing.T) {
 	schema := compileSchema(t)
 	files := map[string]string{
 		"neither services nor jobs": "version: 1\npartial: api\n",
-		"job without schedule":      strings.Replace(jobFile, "    schedule: \"0 3 * * *\"\n", "", 1),
 		"job with replicas": strings.Replace(jobFile, "{ cpu: 100m, memory: 256Mi }",
 			"{ cpu: 100m, memory: 256Mi, replicas: { min: 1, max: 1 } }", 1),
 		"job with a port": strings.Replace(jobFile, "    regions:", "    port: 8080\n    regions:", 1),

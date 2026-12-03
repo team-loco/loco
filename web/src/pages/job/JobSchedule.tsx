@@ -1,9 +1,10 @@
+import { cn } from "@/lib/utils";
 import { PauseIcon } from "lucide-react";
 import type { JobRun } from "@gen/loco/deployment/v1/job_pb";
 
 import { Notice } from "@/components/design/Notice";
 import { Button } from "@/components/design/Button";
-import { MULTI_REGION_NOTE, describeSchedule } from "@/lib/job";
+import { isManualJob, MULTI_REGION_NOTE, describeSchedule } from "@/lib/job";
 import { runsInSeveralRegions } from "@/lib/job-form";
 import { maybeTsMs } from "@/lib/time";
 import { useJobTimePreferences } from "./useJobTime";
@@ -70,7 +71,11 @@ export function JobSchedule({
 		<section
 			data-slot="job-schedule"
 			aria-labelledby="job-schedule-title"
-			className="grid min-w-0 grid-cols-[minmax(0,1fr)_minmax(260px,340px)] overflow-hidden rounded-card bg-panel max-[900px]:grid-cols-1"
+			className={cn(
+				"grid min-w-0 overflow-hidden rounded-card bg-panel",
+				isManualJob(schedule) && "grid-cols-1",
+				!isManualJob(schedule) && "grid-cols-[minmax(0,1fr)_minmax(260px,340px)] max-[900px]:grid-cols-1",
+			)}
 		>
 			<div className="flex min-w-0 flex-col gap-3 px-[22px] pt-[18px] pb-[22px]">
 				<div className="flex items-center justify-between">
@@ -86,20 +91,22 @@ export function JobSchedule({
 						<div className="text-[26px] leading-[1.2] font-normal tracking-[-0.02em]">
 							{plain === schedule ? "Custom schedule" : plain}
 						</div>
-						<div className="flex flex-wrap gap-1.5">
-							<span
-								data-slot="job-chip"
-								className="inline-flex h-6 items-center rounded-md bg-background px-[9px] font-mono text-[12.5px] text-fg2 shadow-[inset_0_0_0_1px_var(--line)]"
-							>
-								{schedule}
-							</span>
-							<span
-								data-slot="job-chip"
-								className="inline-flex h-6 items-center rounded-md bg-background px-[9px] text-[12.5px] text-fg2 shadow-[inset_0_0_0_1px_var(--line)]"
-							>
-								{timeZone}
-							</span>
-						</div>
+						{!isManualJob(schedule) && (
+							<div className="flex flex-wrap gap-1.5">
+								<span
+									data-slot="job-chip"
+									className="inline-flex h-6 items-center rounded-md bg-background px-[9px] font-mono text-[12.5px] text-fg2 shadow-[inset_0_0_0_1px_var(--line)]"
+								>
+									{schedule}
+								</span>
+								<span
+									data-slot="job-chip"
+									className="inline-flex h-6 items-center rounded-md bg-background px-[9px] text-[12.5px] text-fg2 shadow-[inset_0_0_0_1px_var(--line)]"
+								>
+									{timeZone}
+								</span>
+							</div>
+						)}
 					</div>
 					{last !== undefined && (
 						<button
@@ -146,41 +153,43 @@ export function JobSchedule({
 					</Notice>
 				)}
 			</div>
-			<div
-				data-slot="job-next"
-				className="flex min-w-0 flex-col gap-2.5 border-l border-line bg-[color-mix(in_oklch,var(--panel)_45%,var(--bg))] px-[22px] pt-[18px] pb-5 max-[900px]:border-t max-[900px]:border-l-0"
-			>
-				<Label>Next run</Label>
-				{paused ? (
-					<div className="flex flex-col gap-0.5">
-						<span className="flex items-center gap-1.5 text-[20px] text-fg3">
-							<PauseIcon className="size-4" />
-							Paused
-						</span>
-						<span className="text-[12.5px] text-fg3">Resume the schedule to plan runs again.</span>
-					</div>
-				) : nextMs === undefined ? (
-					<span className="text-[13px] text-fg3">No time reported yet.</span>
-				) : (
-					<>
+			{!isManualJob(schedule) && (
+				<div
+					data-slot="job-next"
+					className="flex min-w-0 flex-col gap-2.5 border-l border-line bg-[color-mix(in_oklch,var(--panel)_45%,var(--bg))] px-[22px] pt-[18px] pb-5 max-[900px]:border-t max-[900px]:border-l-0"
+				>
+					<Label>Next run</Label>
+					{paused ? (
 						<div className="flex flex-col gap-0.5">
-							<span className="font-mono text-[20px] tracking-[-0.01em]">{when(nextMs)}</span>
-							<span className="text-[12.5px] text-fg3">{preciseRelativeLabel(nextMs, nowMs)}</span>
+							<span className="flex items-center gap-1.5 text-[20px] text-fg3">
+								<PauseIcon className="size-4" />
+								Paused
+							</span>
+							<span className="text-[12.5px] text-fg3">Resume the schedule to plan runs again.</span>
 						</div>
-						{later.length > 0 && (
-							<div className="mt-1 flex flex-col border-t border-line pt-2.5" data-slot="job-then">
-								<Label>Then</Label>
-								{later.slice(0, THEN_COUNT).map((t) => (
-									<div key={t} className="flex h-[26px] items-center justify-between gap-2.5 text-[12.5px]">
-										<span className="font-mono">{when(t)}</span>
-										<span className="text-fg3">{preciseRelativeLabel(t, nowMs)}</span>
-									</div>
-								))}
+					) : nextMs === undefined ? (
+						<span className="text-[13px] text-fg3">No time reported yet.</span>
+					) : (
+						<>
+							<div className="flex flex-col gap-0.5">
+								<span className="font-mono text-[20px] tracking-[-0.01em]">{when(nextMs)}</span>
+								<span className="text-[12.5px] text-fg3">{preciseRelativeLabel(nextMs, nowMs)}</span>
 							</div>
-						)}
-					</>
-				)}
-			</div>
+							{later.length > 0 && (
+								<div className="mt-1 flex flex-col border-t border-line pt-2.5" data-slot="job-then">
+									<Label>Then</Label>
+									{later.slice(0, THEN_COUNT).map((t) => (
+										<div key={t} className="flex h-[26px] items-center justify-between gap-2.5 text-[12.5px]">
+											<span className="font-mono">{when(t)}</span>
+											<span className="text-fg3">{preciseRelativeLabel(t, nowMs)}</span>
+										</div>
+									))}
+								</div>
+							)}
+						</>
+					)}
+				</div>
+			)}
 		</section>
 	);
 }

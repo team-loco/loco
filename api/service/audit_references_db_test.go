@@ -94,7 +94,7 @@ func TestAuditRetentionCannotDeleteAReferencedRecord(t *testing.T) {
 
 func TestAuditRetentionKeepsTheJobPauseRecord(t *testing.T) {
 	t.Parallel()
-	f := newJobFixture(t)
+	f := newJobFixture(t, testJobSchedule)
 	if _, err := f.resources.SetJobPaused(f.ctx, &resourcev1.SetJobPausedRequest{
 		ResourceId: f.resourceID.String(), EnvironmentId: f.envID.String(), Paused: true,
 	}); err != nil {

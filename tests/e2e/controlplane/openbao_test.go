@@ -91,7 +91,7 @@ func (cp *controlPlane) checkUpgrade(t *testing.T) {
 	}
 }
 
-// checkRestore restores a snapshot the CronJob uploaded into a reinstalled OpenBao, and checks that
+// checkRestore restores a snapshot the RunJob uploaded into a reinstalled OpenBao, and checks that
 // the API logs in again and reads the environment key it wrapped before the snapshot.
 //
 //nolint:thelper // a step of TestControlPlane

@@ -1,3 +1,4 @@
+import { isManualJob } from "@/lib/job";
 import { JobRunOutcome, type JobRun } from "@gen/loco/deployment/v1/job_pb";
 import { ResourceStatus, type EnvironmentStatus } from "@gen/loco/resource/v1/resource_pb";
 
@@ -5,9 +6,10 @@ import type { StatusStyle } from "@/components/design/StatusBadge";
 import { maybeTsMs } from "@/lib/time";
 
 /** What a job is doing now. A job that waits for its next time is scheduled. */
-export type JobState = "running" | "failing" | "paused" | "scheduled";
+export type JobState = "running" | "failing" | "paused" | "scheduled" | "manual";
 
 export const JOB_STATE_STYLE: Record<JobState, StatusStyle> = {
+	manual: { label: "Manual", glyph: "ok" },
 	scheduled: { label: "Scheduled", glyph: "ok" },
 	running: { label: "Running", glyph: "spin" },
 	failing: { label: "Failing", glyph: "err" },
@@ -55,14 +57,25 @@ const HEALTH_SAID_BY: Partial<Record<ResourceStatus, JobState>> = {
 };
 
 /** The one status badge of a job: the run state when it says what the health says, the health otherwise. A healthy job shows the run state once it is not waiting for its next time. */
-export function jobBadge(health: ResourceStatus | undefined, state: JobState): "run" | "health" | "none" {
+export function jobBadge(
+	health: ResourceStatus | undefined,
+	state: JobState,
+	schedule: string,
+): "run" | "health" | "none" {
+	if (isManualJob(schedule) && health === ResourceStatus.PAUSED) return "run";
 	if (health === ResourceStatus.HEALTHY) return state === "scheduled" ? "none" : "run";
 	return health !== undefined && HEALTH_SAID_BY[health] === state ? "run" : "health";
 }
 
-export function jobState(paused: boolean, actives: readonly JobRun[], last: JobRun | undefined): JobState {
-	if (paused) return "paused";
+export function jobState(
+	paused: boolean,
+	actives: readonly JobRun[],
+	last: JobRun | undefined,
+	schedule: string,
+): JobState {
+	const manual = isManualJob(schedule);
+	if (!manual && paused) return "paused";
 	if (actives.length > 0) return "running";
 	if (last?.outcome === JobRunOutcome.FAILED || last?.outcome === JobRunOutcome.TIMED_OUT) return "failing";
-	return "scheduled";
+	return manual ? "manual" : "scheduled";
 }

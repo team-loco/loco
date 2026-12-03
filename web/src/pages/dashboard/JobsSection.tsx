@@ -12,7 +12,7 @@ import { ErrorState } from "@/components/design/ErrorState";
 import { Section } from "@/components/design/Page";
 import { StatusBadge } from "@/components/design/StatusBadge";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/design/Tooltip";
-import { configuredJob, describeSchedule } from "@/lib/job";
+import { isManualJob, configuredJob, describeSchedule } from "@/lib/job";
 import { principalLabel } from "@/lib/deployment-utils";
 import { environmentStatus } from "@/lib/resource-status";
 import { resourcePath, resourcesPath } from "@/lib/routes";
@@ -120,7 +120,10 @@ function columns(
 	nowMs: number,
 	pref: ReturnType<typeof useTimePreferences>,
 ): DataColumn<Resource>[] {
-	const pausedOf = (resource: Resource) => configuredJob(resource, environmentId)?.paused === true;
+	const pausedOf = (resource: Resource) => {
+		const job = configuredJob(resource, environmentId);
+		return job?.paused === true && !isManualJob(job.schedule);
+	};
 	const lastOf = (resource: Resource) =>
 		activities.get(resource.id)?.lastFinishedRun ?? jobSnapshot(environmentStatus(resource, environmentId)).last;
 	return [
@@ -132,7 +135,16 @@ function columns(
 			cell: ({ row }) => {
 				const snap = jobSnapshot(environmentStatus(row.original, environmentId));
 				return (
-					<StatusBadge {...JOB_STATE_STYLE[jobState(pausedOf(row.original), snap.actives, lastOf(row.original))]} />
+					<StatusBadge
+						{...JOB_STATE_STYLE[
+							jobState(
+								pausedOf(row.original),
+								snap.actives,
+								lastOf(row.original),
+								configuredJob(row.original, environmentId)?.schedule ?? "",
+							)
+						]}
+					/>
 				);
 			},
 		},
@@ -149,7 +161,7 @@ function columns(
 					<div className="flex min-w-0 flex-col gap-0.5">
 						<CellText text={row.original.name} className="text-[14.5px] font-medium text-foreground" />
 						<CellText
-							text={schedule === "" ? "" : `${describeSchedule(schedule)}, ${tz}`}
+							text={isManualJob(schedule) ? "" : `${describeSchedule(schedule)}, ${tz}`}
 							className="text-[12px] text-fg3"
 						/>
 					</div>

@@ -21,6 +21,14 @@ fakeapi log-query '@run:00000000-0000-7000-8000-000000000901 (timeout)'
 ! exec loco resource logs backup --run 00000000-0000-7000-8000-000000000901 --since 1h
 stderr '(?i)none of the others can be'
 
+fakeapi job-manual
+exec loco resource status backup
+stdout 'Schedule: Manual · retries 1'
+! stdout 'Schedule: Manual \(America/New_York\)'
+exec loco resource run backup
+stdout 'Queued run'
+fakeapi job-triggered ''
+
 -- home/.loco/credentials.json --
 {"Host":"${LOCO_HOST}","ExpiresAt":"2099-01-01T00:00:00Z","Token":"test-token","RefreshToken":""}
 -- home/.loco/config.yaml --

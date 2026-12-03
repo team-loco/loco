@@ -9,6 +9,8 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/team-loco/loco/internal/locofile"
+
 	"charm.land/lipgloss/v2"
 	"github.com/team-loco/loco/cmd/internal/ui"
 	"github.com/team-loco/loco/cmd/loco/cmdutil"
@@ -67,8 +69,13 @@ func renderJobStatus(
 }
 
 func scheduleLine(spec *resourcev1.JobSpec) string {
-	line := "Schedule: " + spec.GetSchedule()
-	if zone := spec.GetTimeZone(); zone != "" {
+	schedule := spec.GetSchedule()
+	manual := (locofile.Job{Schedule: schedule}).Manual()
+	if manual {
+		schedule = "Manual"
+	}
+	line := "Schedule: " + schedule
+	if zone := spec.GetTimeZone(); zone != "" && !manual {
 		line += " (" + zone + ")"
 	}
 	if spec.TimeoutSeconds != nil {

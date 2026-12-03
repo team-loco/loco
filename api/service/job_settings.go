@@ -240,7 +240,7 @@ func jobVersionWithSettings(
 ) (*deploymentv1.JobDeploymentSpec, error) {
 	container := proto.CloneOf(version)
 	container.Regions = nil
-	container.Schedule, container.TimeZone = "", ""
+	container.Schedule, container.TimeZone = nil, ""
 	container.TimeoutSeconds, container.Retries = nil, nil
 	return converter.MergeJobDeploymentSpec(settings, container, regions, defaults)
 }

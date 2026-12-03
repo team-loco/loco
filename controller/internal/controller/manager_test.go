@@ -23,9 +23,9 @@ const (
 	disabledListener = "0"
 )
 
-var _ = Describe("Placement manager cron jobs", func() {
-	It("schedules a cron Placement with a reconciler built without a clock", func() {
-		f := newCronFixture("manager-clock", "*/5 * * * *")
+var _ = Describe("Placement manager jobs", func() {
+	It("schedules a job Placement with a reconciler built without a clock", func() {
+		f := newJobFixture("manager-clock", "*/5 * * * *")
 		mgr, err := ctrl.NewManager(cfg, ctrl.Options{
 			Scheme:                 k8sClient.Scheme(),
 			Cache:                  CacheOptions(testNamespace, "", false),
@@ -55,9 +55,9 @@ var _ = Describe("Placement manager cron jobs", func() {
 		key := client.ObjectKeyFromObject(f.app)
 		Eventually(func(g Gomega) {
 			g.Expect(k8sClient.Get(ctx, key, f.app)).To(Succeed())
-			g.Expect(f.app.Status.Cron).NotTo(BeNil())
-			g.Expect(f.app.Status.Cron.NextTick).NotTo(BeNil())
-			g.Expect(f.app.Status.Cron.NextTick.Time).To(BeTemporally(">", time.Now()))
+			g.Expect(f.app.Status.Job).NotTo(BeNil())
+			g.Expect(f.app.Status.Job.NextTick).NotTo(BeNil())
+			g.Expect(f.app.Status.Job.NextTick.Time).To(BeTemporally(">", time.Now()))
 		}, routeManagerWait, routeManagerPoll).Should(Succeed())
 	})
 })

@@ -1,19 +1,19 @@
 package appwatch
 
 import (
-	"github.com/team-loco/loco/agent/pkg/cronwatch"
+	"github.com/team-loco/loco/agent/pkg/jobwatch"
 	agentv1 "github.com/team-loco/loco/gen/go/loco/agent/v1"
 	locoControllerV1 "github.com/team-loco/loco/k8sapi/v1alpha1"
 )
 
-// AttachMissed replays every cron placement's held missed ticks to sink and forwards later changes.
+// AttachMissed replays every job placement's held missed ticks to sink and forwards later changes.
 func (w *Watcher) AttachMissed(sink func(*agentv1.JobMissedReport)) func() {
 	return w.missed.Attach(sink)
 }
 
 func (w *Watcher) observeMissed(app *locoControllerV1.Placement) {
 	placementID := app.Spec.PlacementID
-	report := cronwatch.MissedReport(app)
+	report := jobwatch.MissedReport(app)
 	if report == nil {
 		w.missed.Forget(placementID)
 		return

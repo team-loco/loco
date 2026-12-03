@@ -1,4 +1,4 @@
-package cronwatch
+package jobwatch
 
 import (
 	"context"
@@ -33,22 +33,22 @@ const (
 
 var testTick = time.Date(2026, 11, 29, 3, 0, 0, 0, time.UTC)
 
-func cronApp(lastTick time.Time) *locoControllerV1.Placement {
+func jobApp(lastTick time.Time) *locoControllerV1.Placement {
 	return &locoControllerV1.Placement{
 		Name:      locoControllerV1.PlacementName(testResourceID),
-		UID:       "cron-owner",
+		UID:       "job-owner",
 		Namespace: testJobNamespace,
 		Spec: locoControllerV1.PlacementSpec{PlacementID: testPlacementID,
-			Type:     locoControllerV1.ResourceTypeCron,
-			CronSpec: &locoControllerV1.CronSpec{Schedule: "0 3 * * *"},
+			Type:    locoControllerV1.ResourceTypeJob,
+			JobSpec: &locoControllerV1.JobSpec{Schedule: "0 3 * * *"},
 		},
 		Status: locoControllerV1.PlacementStatus{
-			Cron: &locoControllerV1.CronStatus{LastTick: &metav1.Time{Time: lastTick}},
+			Job: &locoControllerV1.JobStatus{LastTick: &metav1.Time{Time: lastTick}},
 		},
 	}
 }
 
-func cronJob(runID string, outcome locoControllerV1.CronOutcome) *batchv1.Job {
+func runJob(runID string, outcome locoControllerV1.JobOutcome) *batchv1.Job {
 	job := &batchv1.Job{
 		Name:      "resource-abc-29405700",
 		Namespace: testJobNamespace,
@@ -58,20 +58,20 @@ func cronJob(runID string, outcome locoControllerV1.CronOutcome) *batchv1.Job {
 			locoControllerV1.KeyPlacementID: testPlacementID,
 		},
 		OwnerReferences: []metav1.OwnerReference{
-			*metav1.NewControllerRef(cronApp(testTick), locoControllerV1.GroupVersion.WithKind("Placement")),
+			*metav1.NewControllerRef(jobApp(testTick), locoControllerV1.GroupVersion.WithKind("Placement")),
 		},
 		Annotations: map[string]string{
-			locoControllerV1.AnnotationCronScheduledAt: testTick.Format(time.RFC3339),
-			locoControllerV1.AnnotationDeploymentID:    testDeploymentID,
+			locoControllerV1.AnnotationJobScheduledAt: testTick.Format(time.RFC3339),
+			locoControllerV1.AnnotationDeploymentID:   testDeploymentID,
 		},
-		Finalizers: []string{locoControllerV1.FinalizerCronRunReport},
+		Finalizers: []string{locoControllerV1.FinalizerJobRunReport},
 		Status:     batchv1.JobStatus{StartTime: &metav1.Time{Time: testTick.Add(time.Second)}},
 	}
 	if runID != "" {
-		job.Labels[locoControllerV1.LabelCronRunID] = runID
+		job.Labels[locoControllerV1.LabelJobRunID] = runID
 	}
 	if outcome != "" {
-		job.Annotations[locoControllerV1.AnnotationCronOutcome] = string(outcome)
+		job.Annotations[locoControllerV1.AnnotationJobOutcome] = string(outcome)
 	}
 	return job
 }
@@ -92,7 +92,7 @@ func holdsFinalizer(t *testing.T, c client.Client, job *batchv1.Job) bool {
 	if err := c.Get(context.Background(), client.ObjectKeyFromObject(job), live); err != nil {
 		t.Fatal(err)
 	}
-	return controllerutil.ContainsFinalizer(live, locoControllerV1.FinalizerCronRunReport)
+	return controllerutil.ContainsFinalizer(live, locoControllerV1.FinalizerJobRunReport)
 }
 
 func ack(outcome deploymentv1.JobRunOutcome) *agentv1.JobRunAck {
@@ -100,16 +100,16 @@ func ack(outcome deploymentv1.JobRunOutcome) *agentv1.JobRunAck {
 }
 
 func TestReportDescribesAFinishedRunFromTheControllersRecord(t *testing.T) {
-	job := cronJob("", locoControllerV1.CronFailed)
+	job := runJob("", locoControllerV1.JobFailed)
 	ended := metav1.NewTime(testTick.Add(time.Minute))
-	attempts, err := json.Marshal([]locoControllerV1.CronAttempt{{
+	attempts, err := json.Marshal([]locoControllerV1.JobAttempt{{
 		PodUID: "pod-a", PodName: "pod-a-name", StartedAt: job.Status.StartTime, FinishedAt: &ended,
 		ExitCode: new(int32(3)), Reason: "Error",
 	}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	job.Annotations[locoControllerV1.AnnotationCronAttempts] = string(attempts)
+	job.Annotations[locoControllerV1.AnnotationJobAttempts] = string(attempts)
 	job.Status.Conditions = []batchv1.JobCondition{{
 		Type: batchv1.JobFailed, Status: corev1.ConditionTrue, LastTransitionTime: ended,
 		Message: "Job has reached the specified backoff limit",
@@ -140,7 +140,7 @@ func TestReportOfARunningJobHasNoEnd(t *testing.T) {
 	var reports []*agentv1.JobRunReport
 	w.Attach(func(r *agentv1.JobRunReport) { reports = append(reports, r) })
 
-	w.observe(cronJob(testRunID, ""))
+	w.observe(runJob(testRunID, ""))
 
 	if len(reports) != 1 || reports[0].GetOutcome() != deploymentv1.JobRunOutcome_JOB_RUN_OUTCOME_RUNNING ||
 		reports[0].GetFinishedAt() != nil || reports[0].GetRunId() != testRunID {
@@ -150,8 +150,8 @@ func TestReportOfARunningJobHasNoEnd(t *testing.T) {
 
 func TestReconnectReplaysOnlyJobsThatHoldTheFinalizer(t *testing.T) {
 	w, _ := newTestWatcher(t)
-	held := cronJob("", "")
-	released := cronJob("", locoControllerV1.CronSucceeded)
+	held := runJob("", "")
+	released := runJob("", locoControllerV1.JobSucceeded)
 	released.UID = "released"
 	released.Finalizers = nil
 	w.observe(held)
@@ -166,8 +166,8 @@ func TestReconnectReplaysOnlyJobsThatHoldTheFinalizer(t *testing.T) {
 }
 
 func TestFinalizerComesOffOnlyAfterATerminalAck(t *testing.T) {
-	job := cronJob("", locoControllerV1.CronSucceeded)
-	w, c := newTestWatcher(t, job, cronApp(testTick))
+	job := runJob("", locoControllerV1.JobSucceeded)
+	w, c := newTestWatcher(t, job, jobApp(testTick))
 	w.observe(job)
 
 	w.Acknowledge(ack(deploymentv1.JobRunOutcome_JOB_RUN_OUTCOME_RUNNING))
@@ -191,26 +191,35 @@ func TestFinalizerWaitsForTheControllerToMovePastTheClaim(t *testing.T) {
 	}{
 		"scheduled run whose tick is ahead of the cursor": {
 			pending: func(app *locoControllerV1.Placement) {
-				app.Status.Cron.LastTick = &metav1.Time{Time: testTick.Add(-time.Hour)}
+				app.Status.Job.LastTick = &metav1.Time{Time: testTick.Add(-time.Hour)}
 			},
 			passed: func(app *locoControllerV1.Placement) {
-				app.Status.Cron.LastTick = &metav1.Time{Time: testTick}
+				app.Status.Job.LastTick = &metav1.Time{Time: testTick}
+			},
+		},
+		"scheduled run whose schedule is removed": {
+			pending: func(app *locoControllerV1.Placement) {
+				app.Status.Job.LastTick = &metav1.Time{Time: testTick.Add(-time.Hour)}
+			},
+			passed: func(app *locoControllerV1.Placement) {
+				app.Spec.JobSpec.Schedule = ""
+				app.Status.Job.LastTick = nil
 			},
 		},
 		"manual run not yet recorded as started": {
 			runID: testRunID,
 			pending: func(app *locoControllerV1.Placement) {
-				app.Spec.CronSpec.ManualRuns = []string{testRunID}
+				app.Spec.JobSpec.ManualRuns = []string{testRunID}
 			},
 			passed: func(app *locoControllerV1.Placement) {
-				app.Status.Cron.StartedManualRuns = []string{testRunID}
+				app.Status.Job.StartedManualRuns = []string{testRunID}
 			},
 		},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
-			job := cronJob(tc.runID, locoControllerV1.CronSucceeded)
-			app := cronApp(testTick)
+			job := runJob(tc.runID, locoControllerV1.JobSucceeded)
+			app := jobApp(testTick)
 			tc.pending(app)
 			w, c := newTestWatcher(t, job, app)
 			w.observe(job)
@@ -238,7 +247,7 @@ func TestFinalizerWaitsForTheControllerToMovePastTheClaim(t *testing.T) {
 }
 
 func TestFinalizerComesOffWhenTheApplicationIsGone(t *testing.T) {
-	job := cronJob("", locoControllerV1.CronCanceled)
+	job := runJob("", locoControllerV1.JobCanceled)
 	w, c := newTestWatcher(t, job)
 	w.observe(job)
 
@@ -252,7 +261,7 @@ func TestFinalizerComesOffWhenTheApplicationIsGone(t *testing.T) {
 
 func TestHeldDeploymentsListTheVersionsOfUnreleasedJobs(t *testing.T) {
 	w, _ := newTestWatcher(t)
-	job := cronJob("", "")
+	job := runJob("", "")
 	w.observe(job)
 	if got := w.HeldDeployments()[testPlacementID]; len(got) != 1 || got[0] != testDeploymentID {
 		t.Fatalf("held deployments = %v, want %s", got, testDeploymentID)

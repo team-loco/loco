@@ -24,9 +24,9 @@ import (
 	"github.com/team-loco/loco/agent/pkg/appwatch"
 	"github.com/team-loco/loco/agent/pkg/buildwatch"
 	"github.com/team-loco/loco/agent/pkg/cluster"
-	"github.com/team-loco/loco/agent/pkg/cronwatch"
 	"github.com/team-loco/loco/agent/pkg/domains"
 	"github.com/team-loco/loco/agent/pkg/identity"
+	"github.com/team-loco/loco/agent/pkg/jobwatch"
 	"github.com/team-loco/loco/agent/pkg/kube"
 	"github.com/team-loco/loco/agent/pkg/registrycred"
 	"github.com/team-loco/loco/agent/pkg/telemetrytoken"
@@ -161,9 +161,9 @@ func main() {
 		os.Exit(1)
 	}
 
-	crons, err := cronwatch.Start(ctx, restConfig)
+	jobs, err := jobwatch.Start(ctx, restConfig)
 	if err != nil {
-		slog.Error("failed to watch cron Jobs", "error", err)
+		slog.Error("failed to watch run Jobs", "error", err)
 		os.Exit(1)
 	}
 
@@ -215,7 +215,7 @@ func main() {
 		identities:  identities,
 		credentials: credentials,
 		watcher:     watcher,
-		crons:       crons,
+		jobs:        jobs,
 		builds:      builds,
 		ingest:      telemetryTokens,
 		pullSecrets: pullSecrets,
@@ -259,7 +259,7 @@ type Agent struct {
 	identities        *identity.Store
 	credentials       *identity.Credentials
 	watcher           *appwatch.Watcher
-	crons             *cronwatch.Watcher
+	jobs              *jobwatch.Watcher
 	builds            buildRunner
 	heartbeatInterval time.Duration
 	ingest            *telemetrytoken.Renewer
@@ -276,7 +276,7 @@ func (a *Agent) Run(ctx context.Context) error {
 	if a.pullSecrets != nil {
 		go a.pullSecrets.Run(ctx)
 	}
-	go a.crons.Run(ctx, a.cfg.InventoryInterval)
+	go a.jobs.Run(ctx, a.cfg.InventoryInterval)
 
 	errCh := make(chan error, agentLoops)
 
@@ -299,7 +299,7 @@ func (a *Agent) Run(ctx context.Context) error {
 	}()
 
 	go func() {
-		errCh <- a.crons.Wait(ctx)
+		errCh <- a.jobs.Wait(ctx)
 	}()
 
 	go func() {

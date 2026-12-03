@@ -10,8 +10,10 @@ import (
 )
 
 const (
-	testCPU    = "100m"
-	testMemory = "256Mi"
+	testJobProduction = "production"
+	testJobStaging    = "staging"
+	testCPU           = "100m"
+	testMemory        = "256Mi"
 )
 
 const jobFile = `version: 1
@@ -42,7 +44,7 @@ func TestParseJobs(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, file.Services)
 
-	production, err := ResolveJobs(file, "production")
+	production, err := ResolveJobs(file, testJobProduction)
 	require.NoError(t, err)
 	backup := production["nightly-backup"]
 	assert.Equal(t, "0 3 * * *", backup.Schedule)
@@ -53,7 +55,7 @@ func TestParseJobs(t *testing.T) {
 	assert.Equal(t, []string{"/app/backup", "--all"}, backup.Command)
 	assert.Equal(t, JobRegion{CPU: testCPU, Memory: testMemory}, backup.Regions[testRegion])
 
-	staging, err := ResolveJobs(file, "staging")
+	staging, err := ResolveJobs(file, testJobStaging)
 	require.NoError(t, err)
 	assert.Equal(t, "0 */6 * * *", staging["nightly-backup"].Schedule)
 	assert.True(t, staging["nightly-backup"].Paused)
@@ -76,18 +78,6 @@ func TestParseRejectsJobs(t *testing.T) {
 		err  error
 		path string
 	}{
-		{
-			name: "no schedule",
-			yaml: strings.Replace(jobFile, "    schedule: \"0 3 * * *\"\n", "", 1),
-			err:  ErrScheduleRequired,
-			path: "jobs.nightly-backup.schedule",
-		},
-		{
-			name: "override removes the schedule",
-			yaml: strings.Replace(jobFile, "schedule: \"0 */6 * * *\"", "schedule: null", 1),
-			err:  ErrScheduleRequired,
-			path: "jobs.nightly-backup (environment staging).schedule",
-		},
 		{
 			name: "replicas on a region",
 			yaml: strings.Replace(jobFile, "{ cpu: 100m, memory: 256Mi }",
@@ -179,4 +169,22 @@ func TestOverrideImageOfAJob(t *testing.T) {
 	services, err := Resolve(overridden, "production")
 	require.NoError(t, err)
 	assert.Equal(t, "ghcr.io/acme/api:1", services["api"].Image)
+}
+
+func TestManualJob(t *testing.T) {
+	for _, file := range []string{
+		strings.Replace(jobFile, "    schedule: \"0 3 * * *\"\n", "", 1),
+		strings.Replace(jobFile, "schedule: \"0 */6 * * *\"", "schedule: null", 1),
+	} {
+		parsed, err := Parse([]byte(file))
+		require.NoError(t, err)
+		require.NoError(t, validateAgainstSchema(t, compileSchema(t), file))
+		env := testJobProduction
+		if strings.Contains(file, "schedule: null") {
+			env = testJobStaging
+		}
+		jobs, err := ResolveJobs(parsed, env)
+		require.NoError(t, err)
+		assert.Empty(t, jobs["nightly-backup"].Schedule)
+	}
 }

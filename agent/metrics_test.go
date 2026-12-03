@@ -19,7 +19,7 @@ import (
 	"github.com/team-loco/loco/agent/pkg/applier"
 	"github.com/team-loco/loco/agent/pkg/buildwatch"
 	"github.com/team-loco/loco/agent/pkg/cluster"
-	"github.com/team-loco/loco/agent/pkg/cronwatch"
+	"github.com/team-loco/loco/agent/pkg/jobwatch"
 	"github.com/team-loco/loco/agent/pkg/kube"
 	agentv1 "github.com/team-loco/loco/gen/go/loco/agent/v1"
 	"github.com/team-loco/loco/gen/go/loco/agent/v1/agentv1connect"
@@ -146,7 +146,7 @@ func syncAgent(t *testing.T, client agentv1connect.AgentServiceClient, placement
 		cfg:               cfg,
 		client:            client,
 		watcher:           bootstrapWatcher(t, t.Context(), placements),
-		crons:             cronwatch.New(clusterClient),
+		jobs:              jobwatch.New(clusterClient),
 		builds:            buildwatch.Disabled{},
 		applier:           applier.NewWithClient(clusterClient, testAgentNamespace, testAgentNamespace, nil),
 		inspector:         cluster.NewInspector(fake.NewClientset(), testAgentNamespace, "loco-controller"),

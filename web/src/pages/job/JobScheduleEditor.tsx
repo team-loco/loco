@@ -3,7 +3,7 @@ import { useId, useState } from "react";
 import { Field } from "@/components/design/Field";
 import { Input } from "@/components/design/Input";
 import { ToggleGroup, ToggleGroupItem } from "@/components/design/ToggleGroup";
-import { TIME_ZONES, describeSchedule } from "@/lib/job";
+import { isManualJob, TIME_ZONES, describeSchedule } from "@/lib/job";
 import { buildSchedule, parseSchedule, SCHEDULE_PRESETS, type ScheduleParts } from "@/lib/job-schedule";
 import type { JobSettings, JobSettingsErrors } from "@/lib/job-form";
 import { formatDateTime } from "@/lib/time";
@@ -159,7 +159,7 @@ export function JobScheduleEditor({
 						placeholder="UTC"
 						autoComplete="off"
 						spellCheck={false}
-						disabled={disabled}
+						disabled={disabled || parts.preset === "manual"}
 						onChange={(e) => {
 							onChange({ timeZone: e.target.value });
 						}}
@@ -173,18 +173,20 @@ export function JobScheduleEditor({
 			</div>
 			<div className="flex flex-col gap-1.5 rounded-lg bg-panel2 px-4 py-3.5 text-[13px]">
 				<span className="text-[14px]">
-					{words === "" ? "Not a valid schedule" : words} <span className="text-fg3">({zone})</span>
+					{words === "" ? "Not a valid schedule" : words}{" "}
+					{!isManualJob(value.schedule) && <span className="text-fg3">({zone})</span>}
 				</span>
 				<span className="font-mono text-[12px] text-fg3">{value.schedule.trim()}</span>
-				{unchanged ? (
-					nextMs.slice(0, 3).map((ms) => (
-						<span key={ms} className="font-mono text-[12px]">
-							Next: {formatDateTime(ms, false, false, pref)}, {relativeLabel(ms, nowMs)}
-						</span>
-					))
-				) : (
-					<span className="text-[12.5px] text-fg3">Next times appear after saving.</span>
-				)}
+				{!isManualJob(value.schedule) &&
+					(unchanged ? (
+						nextMs.slice(0, 3).map((ms) => (
+							<span key={ms} className="font-mono text-[12px]">
+								Next: {formatDateTime(ms, false, false, pref)}, {relativeLabel(ms, nowMs)}
+							</span>
+						))
+					) : (
+						<span className="text-[12.5px] text-fg3">Next times appear after saving.</span>
+					))}
 			</div>
 		</div>
 	);
