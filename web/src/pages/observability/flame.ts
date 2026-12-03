@@ -1,6 +1,6 @@
 import type { TraceSpan } from "@gen/loco/observability/v1/observability_pb";
 
-import { traceResourceKey } from "./trace-service";
+import { traceServiceKey } from "./trace-service";
 import { spanError, spanStart, spanTree, type TraceSummary } from "./traces";
 
 export const MIN_BLOCK = 0.0025;
@@ -111,12 +111,12 @@ export interface ServiceShare {
 	share: number;
 }
 
-/** Splits the trace duration among resources: each instant belongs to the latest-started span running then. */
+/** Splits the trace duration among services: each instant belongs to the latest-started span running then. */
 export function serviceShares(trace: TraceSummary): ServiceShare[] {
 	const byStart = trace.spans.toSorted((a, b) =>
 		spanStart(a) < spanStart(b) ? -1 : spanStart(a) > spanStart(b) ? 1 : 0,
 	);
-	const totals = new Map<string, bigint>(trace.spans.map((span) => [traceResourceKey(span), 0n]));
+	const totals = new Map<string, bigint>(trace.spans.map((span) => [traceServiceKey(span), 0n]));
 	let active: { key: string; start: bigint; end: bigint }[] = [];
 	let at = trace.start;
 	let next = 0;
@@ -138,7 +138,7 @@ export function serviceShares(trace: TraceSummary): ServiceShare[] {
 		if (nextStart !== undefined && (nextEnd === undefined || nextStart <= nextEnd)) {
 			credit(nextStart);
 			for (let span = byStart[next]; span !== undefined && spanStart(span) === nextStart; span = byStart[++next]) {
-				active.push({ key: traceResourceKey(span), start: nextStart, end: nextStart + span.durationNanos });
+				active.push({ key: traceServiceKey(span), start: nextStart, end: nextStart + span.durationNanos });
 			}
 		} else if (nextEnd !== undefined) {
 			credit(nextEnd);

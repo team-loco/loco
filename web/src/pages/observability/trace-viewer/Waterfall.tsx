@@ -8,7 +8,7 @@ import { layoutNumber, useLayout } from "@/lib/layout";
 import { cn } from "@/lib/utils";
 import { descendantIds, lineage, zoomTo, type Zoom } from "../flame";
 import { durationLabel, spanStart, spanError, spanErrorText, type TraceSummary } from "../traces";
-import { traceResourceKey } from "../trace-service";
+import { traceServiceKey } from "../trace-service";
 import { useTraceResources } from "./TraceColors";
 import { offsetTicks } from "./plot";
 import { SpanTipTrigger } from "./SpanTip";
@@ -135,7 +135,7 @@ export function Waterfall({
 							"tv-waterfall-row flex h-[30px] items-stretch border-b border-line last:border-0",
 							selected.spanId === span.spanId && "bg-panel2",
 							!related.has(span.spanId) && "opacity-45",
-							highlight !== null && traceResourceKey(span) !== highlight && "opacity-30",
+							highlight !== null && traceServiceKey(span) !== highlight && "opacity-30",
 							linkedSpan === span.spanId && "ring-2 ring-inset ring-info",
 						)}
 					>

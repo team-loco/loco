@@ -151,15 +151,22 @@ test("expands the resource ranking and clears a pinned resource", async () => {
 	await expect.element(payment).toHaveAttribute("aria-pressed", "false");
 });
 
-test("shows the gateway's spans as their own resource, apart from the app they route to", async () => {
-	const { api } = traceApi(gatewayTraceSpans());
+test("separates logical services on one resource and the gateway in the trace ranking", async () => {
+	const spans = gatewayTraceSpans();
+	const { api } = traceApi(spans);
 	await renderTraces(api, `&trace=${traceId}`);
 	const dialog = page.getByRole("dialog", { name: "POST", exact: true });
 	const labels = dialog
 		.getByRole("group", { name: "Time spent per resource" })
 		.getByRole("button")
 		.filter({ hasText: /\(<?\d+%\)/ });
-	await expect.element(labels).toHaveLength(2);
+	await dialog.getByRole("button", { name: /^\+\d+ more/ }).click();
+	await expect.element(labels).toHaveLength(new Set(spans.map((span) => span.serviceName)).size);
+	await expect.element(labels.filter({ hasText: /^checkout \(cart\)/ })).toBeVisible();
+	const payment = labels.filter({ hasText: /^checkout \(payment\)/ });
+	await payment.click();
+	await expect.element(payment).toHaveAttribute("aria-pressed", "true");
+	await expect.element(labels.filter({ hasText: /^checkout \(cart\)/ })).toHaveAttribute("aria-pressed", "false");
 	await expect.element(labels.filter({ hasText: new RegExp(`^${gatewayName}\\d`) })).toBeVisible();
 	await expect.element(labels.filter({ hasText: /^checkout \(frontend-proxy\)/ })).toBeVisible();
 	const flameGraph = dialog.getByRole("region", { name: "Flame graph" });

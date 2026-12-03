@@ -1,7 +1,7 @@
 import type { SetTraceZoom } from "./useTraceZoom";
 import { useRef, type KeyboardEvent } from "react";
 import { type Zoom } from "../flame";
-import { traceResourceKey } from "../trace-service";
+import { traceServiceKey } from "../trace-service";
 import { useTraceResources } from "./TraceColors";
 import { cn } from "@/lib/utils";
 import { boundedZoom } from "./plot";
@@ -89,7 +89,7 @@ export function Minimap({ zoom, onZoom, highlight }: { zoom: Zoom; onZoom: SetTr
 							key={b.span.spanId}
 							className={cn(
 								"pointer-events-none absolute rounded-[1px]",
-								highlight !== null && traceResourceKey(b.span) !== highlight ? "opacity-15" : "opacity-80",
+								highlight !== null && traceServiceKey(b.span) !== highlight ? "opacity-15" : "opacity-80",
 							)}
 							style={{
 								left: `${String(b.left * 100)}%`,

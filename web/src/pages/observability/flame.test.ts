@@ -14,6 +14,7 @@ import {
 	zoomTo,
 } from "./flame";
 import { spanStart, summarizeTraces } from "./traces";
+import { traceServiceKey } from "./trace-service";
 
 const span = (id: string, parent: string, startNanos: number, duration: bigint, extra = {}) =>
 	create(TraceSpanSchema, {
@@ -68,7 +69,7 @@ describe("flame graph details", () => {
 		expect(selfTime(trace(), root)).toBe(300n);
 		expect(selfTime(trace(), api)).toBe(300n);
 		const shares = serviceShares(trace());
-		expect(shares.find((s) => s.key === "api")?.nanos).toBe(600n);
+		expect(shares.find((s) => s.key === traceServiceKey(api))?.nanos).toBe(600n);
 		expect(shares.reduce((sum, s) => sum + s.share, 0)).toBeCloseTo(1);
 	});
 
@@ -184,7 +185,7 @@ test("ranks distinct resources separately when service names match", () => {
 	const summary = summarizeTraces(spans)[0];
 	if (summary === undefined) throw new Error("Missing trace");
 	expect(serviceShares(summary)).toHaveLength(2);
-	expect(serviceShares(summary).find((s) => s.key === "resource-two")?.nanos).toBe(200n);
+	expect(serviceShares(summary).find((s) => s.key === traceServiceKey(spans[1]!))?.nanos).toBe(200n);
 });
 
 test("zero-duration spans reserve separate clickable rows", () => {
@@ -213,4 +214,16 @@ test("parallel resources share the trace duration without exceeding it", () => {
 	const shares = serviceShares(summary);
 	expect(shares.reduce((sum, s) => sum + s.nanos, 0n)).toBe(10n);
 	expect(shares.reduce((sum, s) => sum + s.share, 0)).toBeCloseTo(1);
+});
+
+test("ranks logical services within one deployed resource separately", () => {
+	const spans = [
+		span("frontend", "", 0, 300n, { resourceId: "hotrod", serviceName: "frontend" }),
+		span("customer", "frontend", 1, 99n, { resourceId: "hotrod", serviceName: "customer" }),
+		span("driver", "frontend", 100, 200n, { resourceId: "hotrod", serviceName: "driver" }),
+	];
+	const shares = serviceShares(summaryOf(spans));
+	expect(shares).toHaveLength(3);
+	expect(shares.find((share) => share.key === traceServiceKey(spans[1]!))?.nanos).toBe(99n);
+	expect(shares.find((share) => share.key === traceServiceKey(spans[2]!))?.nanos).toBe(200n);
 });

@@ -9,7 +9,7 @@ import { AnchoredSpanTip, type SpanTipEntry } from "./SpanTip";
 
 import { MIN_BLOCK, zoomLayout, lineage, zoomTo, type Zoom } from "../flame";
 
-import { traceResourceKey } from "../trace-service";
+import { traceServiceKey } from "../trace-service";
 import { useTraceResources } from "./TraceColors";
 import { offsetTicks } from "./plot";
 import { durationLabel, spanError, spanErrorText, type TraceSummary } from "../traces";
@@ -126,7 +126,7 @@ export function FlameGraph({
 								"tv-span-bar @container absolute min-w-0 overflow-hidden rounded-[3px] p-0 text-left text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
 								err && "text-bad-fg",
 								!related.has(b.span.spanId) && "opacity-45",
-								highlight !== null && traceResourceKey(b.span) !== highlight && "opacity-20",
+								highlight !== null && traceServiceKey(b.span) !== highlight && "opacity-20",
 								on && "shadow-[inset_0_0_0_1.5px_var(--fg)]",
 								linkedSpan === b.span.spanId && "ring-2 ring-info",
 							)}

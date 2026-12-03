@@ -32,7 +32,7 @@ import { cn } from "@/lib/utils";
 import { useObs } from "../context";
 import { useTraceResources } from "./TraceColors";
 import { durationLabel, spanError, type IncomingLinks, type TraceSummary } from "../traces";
-import { traceIdentity, traceResourceKey, traceServiceLabel } from "../trace-service";
+import { traceIdentity, traceServiceKey, traceServiceLabel } from "../trace-service";
 import { traceJson } from "./trace-json";
 import { InlineCode } from "@/components/design/InlineCode";
 
@@ -69,7 +69,7 @@ export function TraceHeader({
 		trace === undefined
 			? []
 			: shares.map((share) => {
-					const spans = trace.spans.filter((span) => traceResourceKey(span) === share.key);
+					const spans = trace.spans.filter((span) => traceServiceKey(span) === share.key);
 					const first = spans[0];
 					if (first === undefined) throw new Error("Trace resource has no spans");
 					const slug = resourceById.get(first.resourceId)?.slug;
