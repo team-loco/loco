@@ -561,7 +561,8 @@
               "minimum": 1
             },
             "targetCPU": {
-              "type": "string"
+              "type": "string",
+              "pattern": "^[0-9]+(\\.[0-9]+)?m?$"
             }
           },
           "additionalProperties": false
@@ -730,7 +731,8 @@
                   "minimum": 1
                 },
                 "targetCPU": {
-                  "type": "string"
+                  "type": "string",
+                  "pattern": "^[0-9]+(\\.[0-9]+)?m?$"
                 }
               },
               "additionalProperties": false
