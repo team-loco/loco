@@ -55,6 +55,9 @@ func TestDesiredDeploymentProbesReadiness(t *testing.T) {
 					readiness.TCPSocket.Port.IntVal != *app.Spec.ServiceSpec.Deployment.Port {
 					t.Errorf("readiness probe = %+v, want a TCP check on the service port", readiness)
 				}
+				if readiness.PeriodSeconds == nil || *readiness.PeriodSeconds != listeningProbePeriodSeconds {
+					t.Errorf("readiness period is not %ds", listeningProbePeriodSeconds)
+				}
 				return
 			}
 			for _, probe := range []*corev1ac.ProbeApplyConfiguration{container.LivenessProbe, container.ReadinessProbe} {

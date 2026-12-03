@@ -709,9 +709,14 @@ func healthProbe(hc *locov1alpha1.HealthCheckSpec, port int32) *corev1ac.ProbeAp
 		WithFailureThreshold(hc.FailThreshold)
 }
 
+// listeningProbePeriodSeconds sends traffic to a new replica within a second of its port opening.
+const listeningProbePeriodSeconds = 1
+
 func listeningProbe(port int32) *corev1ac.ProbeApplyConfiguration {
 	probePort := intstr.FromInt32(port)
-	return corev1ac.Probe().WithTCPSocket(corev1ac.TCPSocketAction().WithPort(probePort))
+	return corev1ac.Probe().
+		WithTCPSocket(corev1ac.TCPSocketAction().WithPort(probePort)).
+		WithPeriodSeconds(listeningProbePeriodSeconds)
 }
 
 func desiredDeployment(
