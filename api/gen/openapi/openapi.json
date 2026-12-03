@@ -12536,6 +12536,11 @@
           "orgLinkAvailable": {
             "type": "boolean",
             "title": "org_link_available"
+          },
+          "workspaceName": {
+            "type": "string",
+            "title": "workspace_name",
+            "description": "Name of the workspace a node-level namespace belongs to; empty for other namespaces."
           }
         },
         "title": "AllocationConsumer",

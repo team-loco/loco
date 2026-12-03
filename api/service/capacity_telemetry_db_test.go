@@ -177,8 +177,9 @@ func checkNodeConsumerMembership(
 	if system != [4]any{kubeSystemNamespace, kubeSystemNamespace, "namespace", int64(100)} {
 		t.Fatalf("system namespace: %v", top[0])
 	}
-	owned := [4]any{top[1].GetId(), top[1].GetName(), top[1].GetKind(), top[1].GetWorkspaceId()}
-	if owned != [4]any{busiestNamespace, busiestNamespace, "namespace", workspaces[30].String()} {
+	owned := [3]string{top[1].GetId(), top[1].GetWorkspaceId(), top[1].GetWorkspaceName()}
+	ownedWant := [3]string{busiestNamespace, workspaces[30].String(), "allocation-30"}
+	if owned != ownedWant || top[1].GetName() != busiestNamespace {
 		t.Fatalf("workspace namespace: %v", top[1])
 	}
 	if detail.GetRemainder().GetCpuMillicores() != 210 {

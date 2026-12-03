@@ -246,6 +246,7 @@ func (s *ClusterAdminServer) allocationConsumers(
 			}
 		}
 	}
+	// names holds workspace names at the node level and resource names in a workspace.
 	names := map[string]string{}
 	orgNames := map[string]string{}
 	orgIDs := map[string]string{}
@@ -255,6 +256,7 @@ func (s *ClusterAdminServer) allocationConsumers(
 			return nil, err
 		}
 		for _, r := range rows {
+			names[r.ID.String()] = r.Name
 			orgIDs[r.ID.String()] = r.OrgID.String()
 			orgNames[r.OrgID.String()] = r.OrgName
 		}
@@ -268,19 +270,17 @@ func (s *ClusterAdminServer) allocationConsumers(
 		}
 		for _, r := range rows {
 			names[r.ID.String()] = r.Name
-			orgIDs[r.ID.String()] = r.OrgID.String()
+			orgIDs[workspace] = r.OrgID.String()
 		}
 	}
 	out := make([]*clusterv1.AllocationConsumer, 0, len(totals))
 	for _, r := range totals {
-		// key is the record that carries the row's organization: a namespace's workspace, or a resource.
-		key, kind, name := r.Workspace, allocationKindNamespace, r.Resource
+		kind, name := allocationKindNamespace, r.Resource
 		if workspace != "" {
-			key, kind = r.Resource, allocationKindResource
-			name = cmp.Or(names[key], key, "No resource")
+			kind, name = allocationKindResource, cmp.Or(names[r.Resource], r.Resource, "No resource")
 		}
-		_, recorded := names[key]
-		orgID := cmp.Or(orgIDs[key], r.Organization)
+		_, recorded := names[r.Resource]
+		orgID := cmp.Or(orgIDs[r.Workspace], r.Organization)
 		_, orgExists := orgNames[orgID]
 		out = append(
 			out,
@@ -291,6 +291,7 @@ func (s *ClusterAdminServer) allocationConsumers(
 				OrgId:                 orgID,
 				OrgName:               orgNames[orgID],
 				WorkspaceId:           r.Workspace,
+				WorkspaceName:         names[r.Workspace],
 				CpuMillicores:         r.CPU + r.BuildCPU,
 				MemoryBytes:           r.Memory + r.BuildMemory,
 				ResourceCount:         r.Resources,
