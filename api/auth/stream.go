@@ -107,7 +107,6 @@ func GuardStream(
 	}()
 	stop := func() error {
 		cancel(fmt.Errorf("stream handler completed; credential monitoring stopped: %w", context.Canceled))
-		otelsetup.RecordCancellationCause(ctx)
 		<-done
 		return failure
 	}
