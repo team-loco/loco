@@ -273,6 +273,7 @@ gateway:
     # @schema minimum: 1
     maxReplicas: 6
     # Average CPU per pod that adds a replica.
+    # @schema pattern: ^[0-9]+(\.[0-9]+)?m?$
     targetCPU: 140m
   # Envoy's container in the gateway's Envoy Deployment.
   # @schema skipProperties
@@ -327,6 +328,7 @@ obsProxy:
       # @schema minimum: 1
       maxReplicas: 6
       # Average CPU per pod that adds a replica.
+      # @schema pattern: ^[0-9]+(\.[0-9]+)?m?$
       targetCPU: 70m
     # @schema skipProperties
     resources:

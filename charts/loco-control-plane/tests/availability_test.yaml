@@ -133,3 +133,11 @@ tests:
           value: 1
       - notExists:
           path: spec.provider.kubernetes.envoyHpa
+
+  - it: rejects an autoscaler CPU target that is not a CPU quantity
+    template: templates/scaling.yaml
+    set:
+      obsProxy.ingest.autoscaling.targetCPU: ""
+    asserts:
+      - failedTemplate:
+          errorPattern: "/obsProxy/ingest/autoscaling/targetCPU': '' does not match pattern"
