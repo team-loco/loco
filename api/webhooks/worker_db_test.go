@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/riverqueue/river"
 	"github.com/riverqueue/river/riverdriver/riverpgxv5"
@@ -835,6 +836,70 @@ func TestSigningKeyFailuresUseDeliveryRetries(t *testing.T) {
 	}
 	if state, _ := f.jobState(t, hook.ID); state != rivertype.JobStateCancelled {
 		t.Fatalf("job after giving up = %s, want canceled", state)
+	}
+}
+
+func TestDatabaseErrorsSnoozeDeliveries(t *testing.T) {
+	for _, stage := range []string{"load", "record"} {
+		t.Run(stage, func(t *testing.T) {
+			f := newFixture(t)
+			hook, _ := f.webhook(t, f.workspaceID)
+			tx, err := f.pool.Begin(t.Context())
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() {
+				rollbackErr := tx.Rollback(context.Background())
+				if rollbackErr != nil && !errors.Is(rollbackErr, pgx.ErrTxClosed) {
+					t.Errorf("clean up delivery transaction: %v", rollbackErr)
+				}
+			})
+			rollback := func() {
+				if rollbackErr := tx.Rollback(t.Context()); rollbackErr != nil {
+					t.Errorf("roll back delivery transaction: %v", rollbackErr)
+				}
+			}
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				rollback()
+				w.WriteHeader(http.StatusNoContent)
+			}))
+			t.Cleanup(server.Close)
+			f.setURL(t, hook.ID, server.URL)
+			f.record(t, f.workspaceID, events.BuildFailed)
+			id := f.deliveries(t, hook.ID)[0].ID
+			if stage == "load" {
+				rollback()
+			}
+			f.queries = genDb.New(tx)
+			err = f.worker(f.provider, true).Work(t.Context(), &river.Job[webhooks.Args]{
+				JobRow: &rivertype.JobRow{Attempt: 1}, Args: webhooks.Args{DeliveryID: id},
+			})
+			snooze, ok := errors.AsType[*river.JobSnoozeError](err)
+			if !ok || snooze.Duration != testConfig.RetryDelays[0] {
+				t.Fatalf("database failure during %s = %v, want a delivery snooze", stage, err)
+			}
+		})
+	}
+}
+
+func TestProviderPermissionErrorsUseAnAttempt(t *testing.T) {
+	f := newFixture(t)
+	fake := transittest.New(t)
+	provider := newKeyProvider(t, fake)
+	f.provider = provider
+	hook, _ := f.webhook(t, f.workspaceID)
+	fake.ForgetToken()
+	key := secretkeys.WrappedKey{Provider: hook.Provider, KeyID: hook.KekID, Bytes: hook.WrappedDek}
+	_, err := webhooks.OpenSecrets(t.Context(), provider.Provider, hook.ID, key, hook.Secret)
+	if !errors.Is(err, transit.ErrPermissionDenied) || errors.Is(err, secretkeys.ErrDecrypt) {
+		t.Fatalf("open secret = %v, want a provider permission error without ErrDecrypt", err)
+	}
+	f.record(t, f.workspaceID, events.BuildFailed)
+	f.deliverDue(t.Context(), t, f.worker(provider.Provider, true))
+	row := f.deliveries(t, hook.ID)[0]
+	if row.Status != webhooks.StatusPending || row.Attempts != 1 || row.LastError == nil ||
+		*row.LastError != webhooks.ErrSecretUnusable.Error() {
+		t.Fatalf("delivery with a provider permission error = %+v", row)
 	}
 }
 

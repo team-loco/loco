@@ -153,7 +153,7 @@ At startup the API looks its token up, with token auth, or logs in, with Kuberne
 
 ### Token renewal
 
-With Kubernetes auth the API logs in again `LOCO_SECRETS_TRANSIT_RENEW_MARGIN` before each token expires, or at half its TTL when the TTL is shorter than the margin, reading the ServiceAccount token file each time. When the server rejects its token, after a snapshot restore for example, it logs `transit rejected the token; logging in again` and logs in again after `LOCO_SECRETS_TRANSIT_RENEW_RETRY`, doubling the wait for each further rejection up to `LOCO_SECRETS_TRANSIT_RENEW_MARGIN`. A failed login is logged as `failed to refresh the transit token` and retried every `LOCO_SECRETS_TRANSIT_RENEW_RETRY`.
+With Kubernetes auth the API logs in again `LOCO_SECRETS_TRANSIT_RENEW_MARGIN` before each token expires, or at half its TTL when the TTL is shorter than the margin, reading the ServiceAccount token file each time. A failed login is logged as `failed to refresh the transit token` and retried every `LOCO_SECRETS_TRANSIT_RENEW_RETRY`.
 
 With token auth the API renews its token `LOCO_SECRETS_TRANSIT_RENEW_MARGIN` before each expiry, or at half its TTL when the TTL is shorter than the margin. A failed renewal is logged as `failed to refresh the transit token` and retried every `LOCO_SECRETS_TRANSIT_RENEW_RETRY` until it succeeds. A token without a TTL is not renewed. Once the token has expired, every secret operation fails with `transit token has expired` until the API restarts with a new token.
 
@@ -161,7 +161,7 @@ With token auth the API renews its token `LOCO_SECRETS_TRANSIT_RENEW_MARGIN` bef
 
 The API keeps each unwrapped data key in memory for `LOCO_SECRETS_TRANSIT_CACHE_TTL`, so delivering secrets to clusters keeps working through a Transit outage shorter than that. Setting the first secret of an environment, or any secret in an environment whose data key is not cached, fails with `Unavailable` until the server is back. A shorter TTL bounds how long a data key stays in API memory; a longer one rides out longer outages.
 
-Each webhook delivery opens the webhook's signing secrets with its data key, through the same cache. While Transit is unreachable and that key is not cached, the delivery stays pending, uses none of its attempts and is retried after the first `WEBHOOK_RETRY_DELAYS` delay. Creating a webhook fails with `Unavailable`, as does rotating a secret whose data key is not cached, and the API stops at startup when it cannot seal the `INSTALL_WEBHOOKS` secrets.
+Each webhook delivery opens the webhook's signing secrets with its data key, through the same cache. When the signing secret cannot be opened, including when Transit is unreachable and the data key is not cached, the delivery uses an attempt and follows `WEBHOOK_RETRY_DELAYS`. It fails after all attempts are used. Creating a webhook fails with `Unavailable`, as does rotating a secret whose data key is not cached, and the API stops at startup when it cannot seal the `INSTALL_WEBHOOKS` secrets.
 
 ### Rotation
 

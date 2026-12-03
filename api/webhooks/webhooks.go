@@ -60,7 +60,6 @@ var (
 type Config struct {
 	RequestTimeout time.Duration
 	// RetryDelays[n] is the wait after failed attempt n+1; the delivery fails after len(RetryDelays)+1 attempts.
-	// A delivery whose signing secret the key provider cannot open waits RetryDelays[0] without using an attempt.
 	RetryDelays []time.Duration
 }
 
@@ -235,7 +234,7 @@ func (w *Worker) Work(ctx context.Context, job *river.Job[Args]) error {
 		return w.failMissingRecord(ctx, id, attempt)
 	case err != nil:
 		tracing.End(span, err)
-		return fmt.Errorf("load the delivery: %w", err)
+		return w.retryLater(ctx, id, fmt.Errorf("load the delivery: %w", err))
 	case row.Status != StatusPending:
 		// River runs a job again when it stopped before River recorded the delivery's outcome.
 		tracing.End(span, nil)
@@ -259,7 +258,7 @@ func (w *Worker) Work(ctx context.Context, job *river.Job[Args]) error {
 	tracing.End(span, sendErr)
 	recorded, err := w.queries.FinishWebhookDelivery(context.WithoutCancel(ctx), outcome)
 	if err != nil {
-		return fmt.Errorf("record the delivery: %w", err)
+		return w.retryLater(ctx, id, fmt.Errorf("record the delivery: %w", err))
 	}
 	if recorded == 0 {
 		return nil
@@ -315,7 +314,7 @@ func (w *Worker) failMissingRecord(ctx context.Context, id uuid.UUID, attempt in
 		NextAttemptAt: w.now(),
 	})
 	if err != nil {
-		return fmt.Errorf("record the delivery: %w", err)
+		return w.retryLater(ctx, id, fmt.Errorf("record the delivery: %w", err))
 	}
 	if recorded == 0 {
 		return nil
@@ -331,6 +330,12 @@ func (w *Worker) signingSecrets(ctx context.Context, row genDb.GetWebhookDeliver
 	}
 	key := secretkeys.WrappedKey{Provider: row.Provider, KeyID: row.KekID, Bytes: row.WrappedDek}
 	return OpenSecrets(ctx, w.provider, row.WebhookID, key, sealed...)
+}
+
+// retryLater preserves the delivery's attempts while its database is unavailable.
+func (w *Worker) retryLater(ctx context.Context, id uuid.UUID, cause error) error {
+	slog.WarnContext(ctx, "webhook delivery postponed", "deliveryId", id, "error", cause)
+	return river.JobSnooze(w.cfg.RetryDelays[0])
 }
 
 func (w *Worker) send(
