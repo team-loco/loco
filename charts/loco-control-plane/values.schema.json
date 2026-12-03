@@ -560,9 +560,8 @@
               "type": "integer",
               "minimum": 1
             },
-            "targetCPUUtilizationPercentage": {
-              "type": "integer",
-              "minimum": 1
+            "targetCPU": {
+              "type": "string"
             }
           },
           "additionalProperties": false
@@ -730,9 +729,8 @@
                   "type": "integer",
                   "minimum": 1
                 },
-                "targetCPUUtilizationPercentage": {
-                  "type": "integer",
-                  "minimum": 1
+                "targetCPU": {
+                  "type": "string"
                 }
               },
               "additionalProperties": false

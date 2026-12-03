@@ -103,13 +103,13 @@ tests:
           path: spec.provider.kubernetes.envoyService
           value: {type: NodePort, externalTrafficPolicy: Cluster}
 
-  - it: reserves Envoy's measured CPU and bounds its memory without a CPU limit
+  - it: reserves Envoy's CPU and bounds its memory without a CPU limit
     template: templates/gateway.yaml
     documentSelector: {path: kind, value: EnvoyProxy}
     asserts:
       - equal:
           path: spec.provider.kubernetes.envoyDeployment.container.resources
-          value: {requests: {cpu: 200m, memory: 256Mi}, limits: {memory: 1Gi}}
+          value: {requests: {cpu: 100m, memory: 256Mi}, limits: {memory: 1Gi}}
 
   - it: serves HTTPS on 443 from the TLS Secret the values name
     set:

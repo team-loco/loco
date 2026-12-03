@@ -176,7 +176,7 @@ api:
   # @schema skipProperties
   resources:
     requests:
-      cpu: 400m
+      cpu: 100m
       memory: 256Mi
     limits:
       cpu: "2"
@@ -272,14 +272,13 @@ gateway:
     minReplicas: 2
     # @schema minimum: 1
     maxReplicas: 6
-    # Percent of the CPU request.
-    # @schema minimum: 1
-    targetCPUUtilizationPercentage: 70
+    # Average CPU per pod that adds a replica.
+    targetCPU: 140m
   # Envoy's container in the gateway's Envoy Deployment.
   # @schema skipProperties
   resources:
     requests:
-      cpu: 200m
+      cpu: 100m
       memory: 256Mi
     limits:
       memory: 1Gi
@@ -327,9 +326,8 @@ obsProxy:
       minReplicas: 2
       # @schema minimum: 1
       maxReplicas: 6
-      # Percent of the CPU request.
-      # @schema minimum: 1
-      targetCPUUtilizationPercentage: 70
+      # Average CPU per pod that adds a replica.
+      targetCPU: 70m
     # @schema skipProperties
     resources:
       requests:
@@ -372,7 +370,7 @@ postgres:
   # @schema skipProperties
   resources:
     requests:
-      cpu: 250m
+      cpu: 100m
       memory: 512Mi
     limits:
       memory: 1Gi
@@ -711,7 +709,7 @@ nodeCollector:
     allowPrivilegeEscalation: false
     capabilities: {drop: [ALL]}
   resources:
-    requests: {cpu: 200m, memory: 256Mi}
+    requests: {cpu: 100m, memory: 256Mi}
     limits: {cpu: "2", memory: 512Mi}
   tolerations: [{operator: Exists}]
   presets:
@@ -886,7 +884,7 @@ clusterCollector:
     allowPrivilegeEscalation: false
     capabilities: {drop: [ALL]}
   resources:
-    requests: {cpu: 150m, memory: 256Mi}
+    requests: {cpu: 100m, memory: 256Mi}
     limits: {cpu: "2", memory: 512Mi}
   statefulset:
     volumeClaimTemplates:

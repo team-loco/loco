@@ -33,7 +33,7 @@ tests:
             maxReplicas: 6
             metrics:
               - type: Resource
-                resource: {name: cpu, target: {type: Utilization, averageUtilization: 70}}
+                resource: {name: cpu, target: {type: AverageValue, averageValue: 70m}}
         template: templates/scaling.yaml
         documentSelector: {path: kind, value: HorizontalPodAutoscaler}
 
@@ -106,7 +106,7 @@ tests:
             maxReplicas: 6
             metrics:
               - type: Resource
-                resource: {name: cpu, target: {type: Utilization, averageUtilization: 70}}
+                resource: {name: cpu, target: {type: AverageValue, averageValue: 140m}}
       - equal:
           path: spec.provider.kubernetes.envoyPDB
           value: {maxUnavailable: 1}
