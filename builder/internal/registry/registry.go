@@ -91,7 +91,7 @@ func (c *Client) remoteOptions(repo name.Repository, action string) ([]remote.Op
 		scopes:    []string{repo.Scope(action)},
 		now:       c.now,
 	}
-	return append(options, remote.WithTransport(tokens)), nil
+	return append(options, remote.WithTransport(tokens), remote.WithRetryBackoff(transport.Backoff{Steps: 1})), nil
 }
 
 func (c *Client) nameOptions() []name.Option {

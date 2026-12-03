@@ -38,25 +38,26 @@ type issuedToken struct {
 }
 
 type fakeRegistry struct {
-	t        *testing.T
-	inner    http.Handler
-	host     string
-	basic    bool
-	mu       sync.Mutex
-	clock    time.Time
-	key      int
-	tokens   map[string]issuedToken
-	scope    string
-	refuse   int
-	realm    string
-	body     any
-	revoked  bool
-	rejected int
-	exchange int
-	pingFail int
-	pings    int
-	redirect string
-	afterReq func(*fakeRegistry, *http.Request)
+	t         *testing.T
+	inner     http.Handler
+	host      string
+	basic     bool
+	mu        sync.Mutex
+	clock     time.Time
+	key       int
+	tokens    map[string]issuedToken
+	scope     string
+	refuse    int
+	realm     string
+	body      any
+	truncated bool
+	revoked   bool
+	rejected  int
+	exchange  int
+	pingFail  int
+	pings     int
+	redirect  string
+	afterReq  func(*fakeRegistry, *http.Request)
 }
 
 func newFakeRegistry(t *testing.T, basic bool) *fakeRegistry {
@@ -215,6 +216,14 @@ func (f *fakeRegistry) serveToken(w http.ResponseWriter, r *http.Request) {
 		f.t.Errorf("token request service=%q scope=%q, want %q %q",
 			query.Get("service"), query.Get("scope"), testService, f.scope)
 		w.WriteHeader(http.StatusForbidden)
+		return
+	}
+	if f.truncated {
+		w.Header().Set("Content-Length", "100")
+		_, err := io.WriteString(w, "{")
+		if err != nil {
+			f.t.Errorf("write truncated token: %v", err)
+		}
 		return
 	}
 	if f.body != nil {
@@ -402,6 +411,22 @@ func TestExchangeErrorClassification(t *testing.T) {
 				t.Errorf("exchanges = %d, want %d", fake.exchange, tt.wantExchanges)
 			}
 		})
+	}
+}
+
+func TestPushFailsOnTruncatedToken(t *testing.T) {
+	fake := newFakeRegistry(t, false)
+	fake.truncated = true
+	client := fake.client(t)
+	dir, _ := imageLayout(t)
+
+	_, err := client.PushLayout(dir, fake.host+"/"+testRepository+":build-1", false)
+	if !errors.Is(err, errExchangeFailed) || !errors.Is(err, io.ErrUnexpectedEOF) {
+		t.Fatalf("PushLayout = %v, want token exchange with unexpected EOF", err)
+	}
+	// The insecure registry handshake probes both HTTPS and HTTP.
+	if fake.exchange != 2 {
+		t.Errorf("exchanges = %d, want 2", fake.exchange)
 	}
 }
 
