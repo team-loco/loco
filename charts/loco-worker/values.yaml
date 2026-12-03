@@ -313,7 +313,7 @@ controller:
 
   # Seconds a new application replica must stay ready before a rollout replaces an old one.
   # @schema type: integer; minimum: 0
-  minReadySeconds: 10
+  minReadySeconds: 5
 
   # Seconds a terminating application keeps listening while routing removes its endpoint.
   # @schema type: integer; minimum: 1; maximum: 2147483647
