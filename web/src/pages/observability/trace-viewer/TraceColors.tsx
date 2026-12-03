@@ -1,7 +1,7 @@
 import { createContext, use, useMemo, type ReactNode } from "react";
 import type { TraceSpan } from "@gen/loco/observability/v1/observability_pb";
 import { childrenOf, serviceShares, spanSelfTimes, traceLayout, type ServiceShare } from "../flame";
-import { traceColors, traceResourceKey } from "../trace-service";
+import { traceColors, traceServiceKey } from "../trace-service";
 import { spanTree } from "../traces";
 import type { TraceSummary } from "../traces";
 
@@ -37,7 +37,7 @@ export function TraceColors({ trace, children }: { trace: TraceSummary | undefin
 				return time;
 			},
 			color: (span: Pick<TraceSpan, "resourceId" | "serviceName" | "resourceAttributes">) => {
-				const color = colors.get(traceResourceKey(span));
+				const color = colors.get(traceServiceKey(span));
 				if (color === undefined) throw new Error("Span resource is missing from its trace");
 				return color;
 			},

@@ -25,8 +25,8 @@ export function traceServiceLabel(span: IdentitySpan, resourceName?: string): st
 	return service === undefined ? name : `${name} (${service})`;
 }
 
-export function traceResourceKey(span: IdentitySpan): string {
-	return span.resourceAttributes?.[PLATFORM_COMPONENT] ?? (span.resourceId || span.serviceName);
+export function traceServiceKey(span: IdentitySpan): string {
+	return span.resourceAttributes?.[PLATFORM_COMPONENT] ?? JSON.stringify([span.resourceId, span.serviceName]);
 }
 
 export function traceColors(keys: string[]): Map<string, string> {
