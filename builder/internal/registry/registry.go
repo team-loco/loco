@@ -47,7 +47,6 @@ type Client struct {
 	ping     http.RoundTripper
 	exchange http.RoundTripper
 	now      func() time.Time
-	sleep    func(context.Context, time.Duration) error
 	options  []remote.Option
 }
 
@@ -62,7 +61,6 @@ func New(ctx context.Context, insecure bool) *Client {
 		ping:     transport.NewUserAgent(retrying, userAgent),
 		exchange: transport.NewUserAgent(remote.DefaultTransport, userAgent),
 		now:      time.Now,
-		sleep:    sleepContext,
 		options: []remote.Option{
 			remote.WithContext(ctx),
 			remote.WithUserAgent(userAgent),
@@ -92,7 +90,6 @@ func (c *Client) remoteOptions(repo name.Repository, action string) ([]remote.Op
 		auth:      auth,
 		scopes:    []string{repo.Scope(action)},
 		now:       c.now,
-		sleep:     c.sleep,
 	}
 	return append(options, remote.WithTransport(tokens)), nil
 }

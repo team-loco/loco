@@ -4,8 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
-	"net"
 	"net/http"
 	"sync"
 	"time"
@@ -18,8 +16,6 @@ import (
 const (
 	tokenRenewDivisor    = 2
 	defaultTokenLifetime = 60 * time.Second
-	maxTokenAttempts     = 5
-	firstRetryDelay      = time.Second
 )
 
 var (
@@ -36,12 +32,10 @@ type tokenTransport struct {
 	auth      authn.Authenticator
 	scopes    []string
 	now       func() time.Time
-	sleep     func(context.Context, time.Duration) error
 
 	mu      sync.Mutex
 	token   string
 	renewAt time.Time
-	failed  error
 }
 
 func (t *tokenTransport) RoundTrip(req *http.Request) (*http.Response, error) {
@@ -69,12 +63,8 @@ func (t *tokenTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 		if closeErr := resp.Body.Close(); closeErr != nil {
 			return nil, fmt.Errorf("close rejected response: %w", closeErr)
 		}
-		if attempt == maxTokenAttempts {
+		if attempt == 2 {
 			return nil, fmt.Errorf("%s: %w after %d attempts", t.registry, errTokenRejected, attempt)
-		}
-		delay := retryDelay(attempt)
-		if err := t.sleep(ctx, delay); err != nil {
-			return nil, err
 		}
 	}
 }
@@ -82,45 +72,24 @@ func (t *tokenTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 func (t *tokenTransport) current(ctx context.Context) (string, error) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	if t.failed != nil {
-		return "", t.failed
-	}
 	if t.token != "" && t.now().Before(t.renewAt) {
 		return t.token, nil
 	}
-	var err error
-	for attempt := 1; attempt <= maxTokenAttempts; attempt++ {
-		if attempt > 1 {
-			delay := retryDelay(attempt - 1)
-			if sleepErr := t.sleep(ctx, delay); sleepErr != nil {
-				return "", sleepErr
-			}
-		}
-		issued := t.now()
-		var tok *transport.Token
-		tok, err = transport.Exchange(ctx, t.registry, t.auth, t.exchange, t.scopes, t.challenge)
-		if err == nil {
-			t.token = tok.Token
-			if t.token == "" {
-				t.token = tok.AccessToken
-			}
-			lifetime := tokenLifetime(tok)
-			t.renewAt = issued.Add(lifetime / tokenRenewDivisor)
-			return t.token, nil
-		}
-		realm := t.challenge.Parameters["realm"]
+	issued := t.now()
+	tok, err := transport.Exchange(ctx, t.registry, t.auth, t.exchange, t.scopes, t.challenge)
+	if err != nil {
+		kind := errExchangeFailed
 		if CredentialRejected(err) {
-			t.failed = fmt.Errorf("%w for %s at %s: %w", errCredentialRejected, t.registry, realm, err)
-			return "", t.failed
+			kind = errCredentialRejected
 		}
-		if !transient(err) {
-			t.failed = fmt.Errorf("%w for %s at %s: %w", errExchangeFailed, t.registry, realm, err)
-			return "", t.failed
-		}
+		return "", fmt.Errorf("%w for %s at %s: %w", kind, t.registry, t.challenge.Parameters["realm"], err)
 	}
-	t.failed = fmt.Errorf("%w for %s at %s after %d attempts: %w",
-		errExchangeFailed, t.registry, t.challenge.Parameters["realm"], maxTokenAttempts, err)
-	return "", t.failed
+	t.token = tok.Token
+	if t.token == "" {
+		t.token = tok.AccessToken
+	}
+	t.renewAt = issued.Add(tokenLifetime(tok) / tokenRenewDivisor)
+	return t.token, nil
 }
 
 func (t *tokenTransport) discard(token string) {
@@ -137,14 +106,6 @@ func closeUnsent(req *http.Request, attempt int, err error) error {
 	}
 	closeErr := req.Body.Close()
 	return errors.Join(err, closeErr)
-}
-
-func transient(err error) bool {
-	if terr, ok := errors.AsType[*transport.Error](err); ok {
-		return terr.StatusCode == http.StatusTooManyRequests || terr.StatusCode >= http.StatusInternalServerError
-	}
-	_, network := errors.AsType[net.Error](err)
-	return network || errors.Is(err, io.ErrUnexpectedEOF)
 }
 
 func withToken(req *http.Request, token string, attempt int) (*http.Request, error) {
@@ -169,19 +130,4 @@ func tokenLifetime(tok *transport.Token) time.Duration {
 		return defaultTokenLifetime
 	}
 	return time.Duration(tok.ExpiresIn) * time.Second
-}
-
-func retryDelay(attempt int) time.Duration {
-	return firstRetryDelay << (attempt - 1)
-}
-
-func sleepContext(ctx context.Context, d time.Duration) error {
-	timer := time.NewTimer(d)
-	defer timer.Stop()
-	select {
-	case <-ctx.Done():
-		return ctx.Err()
-	case <-timer.C:
-		return nil
-	}
 }

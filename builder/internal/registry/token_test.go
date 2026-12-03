@@ -1,7 +1,6 @@
 package registry
 
 import (
-	"context"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -12,7 +11,6 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -104,20 +102,33 @@ func (f *fakeRegistry) now() time.Time {
 	return f.clock
 }
 
-func (f *fakeRegistry) client(t *testing.T, options ...remote.Option) (*Client, *[]time.Duration) {
+func (f *fakeRegistry) client(t *testing.T, options ...remote.Option) *Client {
 	t.Helper()
 	client := New(t.Context(), true)
 	client.now = f.now
-	var mu sync.Mutex
-	var delays []time.Duration
-	client.sleep = func(_ context.Context, d time.Duration) error {
-		mu.Lock()
-		defer mu.Unlock()
-		delays = append(delays, d)
-		return nil
-	}
 	client.options = append(client.options, options...)
-	return client, &delays
+	return client
+}
+
+func (f *fakeRegistry) transport(t *testing.T) *tokenTransport {
+	t.Helper()
+	reg, err := name.NewRegistry(f.host, name.Insecure)
+	if err != nil {
+		t.Fatal(err)
+	}
+	challenge, err := transport.Ping(t.Context(), reg, http.DefaultTransport)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return &tokenTransport{
+		inner:     http.DefaultTransport,
+		exchange:  http.DefaultTransport,
+		registry:  reg,
+		challenge: challenge,
+		auth:      &authn.Basic{Username: testUsername, Password: testPassword},
+		scopes:    []string{f.scope},
+		now:       f.now,
+	}
 }
 
 func (f *fakeRegistry) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -236,7 +247,7 @@ func TestPushRenewsTokenBeforeExpiry(t *testing.T) {
 			f.clock = f.clock.Add(step)
 		}
 	}
-	client, delays := fake.client(t, remote.WithJobs(1))
+	client := fake.client(t, remote.WithJobs(1))
 	dir, _ := imageLayout(t)
 
 	if _, err := client.PushLayout(dir, fake.host+"/"+testRepository+":build-1", false); err != nil {
@@ -252,9 +263,6 @@ func TestPushRenewsTokenBeforeExpiry(t *testing.T) {
 	if fake.rejected != 0 {
 		t.Errorf("registry rejected %d expired tokens, want none", fake.rejected)
 	}
-	if len(*delays) != 0 {
-		t.Errorf("backed off %v, want no retries", *delays)
-	}
 }
 
 func TestPushRecoversFromKeySwap(t *testing.T) {
@@ -264,7 +272,7 @@ func TestPushRecoversFromKeySwap(t *testing.T) {
 			f.key++
 		}
 	}
-	client, delays := fake.client(t, remote.WithJobs(1))
+	client := fake.client(t, remote.WithJobs(1))
 	dir, _ := imageLayout(t)
 
 	if _, err := client.PushLayout(dir, fake.host+"/"+testRepository+":build-1", false); err != nil {
@@ -277,9 +285,6 @@ func TestPushRecoversFromKeySwap(t *testing.T) {
 	if fake.exchange != 2 {
 		t.Errorf("exchanges = %d, want 2", fake.exchange)
 	}
-	if want := []time.Duration{firstRetryDelay}; !slices.Equal(*delays, want) {
-		t.Errorf("backed off %v, want %v", *delays, want)
-	}
 }
 
 func TestRefusingRealmFailsAtOnce(t *testing.T) {
@@ -287,12 +292,14 @@ func TestRefusingRealmFailsAtOnce(t *testing.T) {
 		t.Run(http.StatusText(status), func(t *testing.T) {
 			fake := newFakeRegistry(t, false)
 			fake.refuse = status
-			client, delays := fake.client(t)
-			dir, _ := imageLayout(t)
+			tokens := fake.transport(t)
 
-			_, err := client.PushLayout(dir, fake.host+"/"+testRepository+":build-1", false)
+			_, err := tokens.current(t.Context())
+			if !CredentialRejected(err) {
+				t.Fatalf("credential rejection classification = false: %v", err)
+			}
 			if !errors.Is(err, errCredentialRejected) {
-				t.Fatalf("PushLayout = %v, want errCredentialRejected", err)
+				t.Fatalf("token exchange = %v, want errCredentialRejected", err)
 			}
 			if !strings.Contains(err.Error(), fake.host) {
 				t.Errorf("error %q does not name the registry %s", err, fake.host)
@@ -300,39 +307,14 @@ func TestRefusingRealmFailsAtOnce(t *testing.T) {
 			if fake.exchange != 1 {
 				t.Errorf("exchanges = %d, want 1", fake.exchange)
 			}
-			if len(*delays) != 0 {
-				t.Errorf("backed off %v, want no retries", *delays)
-			}
 		})
 	}
 }
 
-func TestUnavailableRealmStopsAfterBound(t *testing.T) {
-	fake := newFakeRegistry(t, false)
-	fake.refuse = http.StatusServiceUnavailable
-	client, delays := fake.client(t)
-	dir, _ := imageLayout(t)
-
-	_, err := client.PushLayout(dir, fake.host+"/"+testRepository+":build-1", false)
-	if !errors.Is(err, errExchangeFailed) {
-		t.Fatalf("PushLayout = %v, want errExchangeFailed", err)
-	}
-	if !strings.Contains(err.Error(), fake.host) {
-		t.Errorf("error %q does not name the registry %s", err, fake.host)
-	}
-	if fake.exchange != maxTokenAttempts {
-		t.Errorf("exchanges = %d, want %d", fake.exchange, maxTokenAttempts)
-	}
-	want := []time.Duration{time.Second, 2 * time.Second, 4 * time.Second, 8 * time.Second}
-	if !slices.Equal(*delays, want) {
-		t.Errorf("backed off %v, want %v", *delays, want)
-	}
-}
-
-func TestRejectedTokensStopAfterBound(t *testing.T) {
+func TestRejectedTokensFailAfterReplay(t *testing.T) {
 	fake := newFakeRegistry(t, false)
 	fake.revoked = true
-	client, delays := fake.client(t)
+	client := fake.client(t)
 	dir, _ := imageLayout(t)
 
 	_, err := client.PushLayout(dir, fake.host+"/"+testRepository+":build-1", false)
@@ -342,17 +324,15 @@ func TestRejectedTokensStopAfterBound(t *testing.T) {
 	if !strings.Contains(err.Error(), fake.host) {
 		t.Errorf("error %q does not name the registry %s", err, fake.host)
 	}
-	if fake.rejected != maxTokenAttempts {
-		t.Errorf("registry rejected %d tokens, want %d", fake.rejected, maxTokenAttempts)
-	}
-	if len(*delays) != maxTokenAttempts-1 {
-		t.Errorf("backed off %v, want %d delays", *delays, maxTokenAttempts-1)
+	t.Logf("rejected tokens = %d, token exchanges = %d, error = %v", fake.rejected, fake.exchange, err)
+	if fake.rejected != 2 || fake.exchange != 2 {
+		t.Errorf("rejected tokens = %d, exchanges = %d, want 2 each", fake.rejected, fake.exchange)
 	}
 }
 
 func TestBasicChallengeUsesKeychain(t *testing.T) {
 	fake := newFakeRegistry(t, true)
-	client, _ := fake.client(t)
+	client := fake.client(t)
 	dir, _ := imageLayout(t)
 
 	if _, err := client.PushLayout(dir, fake.host+"/"+testRepository+":build-1", false); err != nil {
@@ -371,7 +351,7 @@ func TestParallelPushRenewsTokens(t *testing.T) {
 			f.clock = f.clock.Add(step)
 		}
 	}
-	client, _ := fake.client(t)
+	client := fake.client(t)
 	dir, _ := imageLayout(t)
 
 	if _, err := client.PushLayout(dir, fake.host+"/"+testRepository+":build-1", false); err != nil {
@@ -385,13 +365,15 @@ func TestParallelPushRenewsTokens(t *testing.T) {
 	}
 }
 
-func TestPermanentExchangeErrorFailsAtOnce(t *testing.T) {
+func TestExchangeErrorClassification(t *testing.T) {
 	tests := []struct {
 		name          string
 		realm         string
 		body          any
 		wantExchanges int
+		status        int
 	}{
+		{name: "unavailable token service", status: http.StatusServiceUnavailable, wantExchanges: 1},
 		{name: "private realm address", realm: "http://10.0.0.1/token", wantExchanges: 0},
 		{name: "no token in response", body: map[string]any{}, wantExchanges: 1},
 		{name: "response is not a token object", body: "not a token", wantExchanges: 1},
@@ -403,21 +385,21 @@ func TestPermanentExchangeErrorFailsAtOnce(t *testing.T) {
 				fake.realm = tt.realm
 			}
 			fake.body = tt.body
-			client, delays := fake.client(t)
-			dir, _ := imageLayout(t)
+			fake.refuse = tt.status
+			tokens := fake.transport(t)
 
-			_, err := client.PushLayout(dir, fake.host+"/"+testRepository+":build-1", false)
+			_, err := tokens.current(t.Context())
+			if CredentialRejected(err) {
+				t.Fatalf("exchange error classified as rejected credential: %v", err)
+			}
 			if !errors.Is(err, errExchangeFailed) {
-				t.Fatalf("PushLayout = %v, want errExchangeFailed", err)
+				t.Fatalf("token exchange = %v, want errExchangeFailed", err)
 			}
 			if !strings.Contains(err.Error(), fake.host) {
 				t.Errorf("error %q does not name the registry %s", err, fake.host)
 			}
 			if fake.exchange != tt.wantExchanges {
 				t.Errorf("exchanges = %d, want %d", fake.exchange, tt.wantExchanges)
-			}
-			if len(*delays) != 0 {
-				t.Errorf("backed off %v, want no retries", *delays)
 			}
 		})
 	}
@@ -426,7 +408,7 @@ func TestPermanentExchangeErrorFailsAtOnce(t *testing.T) {
 func TestPingRetriesTransientFailure(t *testing.T) {
 	fake := newFakeRegistry(t, false)
 	fake.pingFail = 1
-	client, _ := fake.client(t)
+	client := fake.client(t)
 	dir, _ := imageLayout(t)
 
 	if _, err := client.PushLayout(dir, fake.host+"/"+testRepository+":build-1", false); err != nil {
@@ -450,24 +432,7 @@ func (b *trackedBody) Close() error {
 func TestRoundTripClosesBodyOnError(t *testing.T) {
 	fake := newFakeRegistry(t, false)
 	fake.refuse = http.StatusUnauthorized
-	reg, err := name.NewRegistry(fake.host, name.Insecure)
-	if err != nil {
-		t.Fatal(err)
-	}
-	challenge, err := transport.Ping(t.Context(), reg, http.DefaultTransport)
-	if err != nil {
-		t.Fatal(err)
-	}
-	tokens := &tokenTransport{
-		inner:     http.DefaultTransport,
-		exchange:  http.DefaultTransport,
-		registry:  reg,
-		challenge: challenge,
-		auth:      authn.Anonymous,
-		scopes:    []string{fake.scope},
-		now:       fake.now,
-		sleep:     func(context.Context, time.Duration) error { return nil },
-	}
+	tokens := fake.transport(t)
 	body := &trackedBody{Reader: strings.NewReader("manifest")}
 	req, err := http.NewRequestWithContext(t.Context(), http.MethodPut, "http://"+fake.host+"/v2/", body)
 	if err != nil {
@@ -495,7 +460,7 @@ func TestBlobRedirectDropsAuthorization(t *testing.T) {
 		fake.inner.ServeHTTP(w, r)
 	}))
 	t.Cleanup(bucket.Close)
-	client, _ := fake.client(t)
+	client := fake.client(t)
 	dir, _ := imageLayout(t)
 	digest, err := client.PushLayout(dir, fake.host+"/"+testRepository+":buildcache-1", true)
 	if err != nil {
