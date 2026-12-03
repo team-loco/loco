@@ -31,7 +31,7 @@ import { resourcePath } from "@/lib/routes";
 import { cn } from "@/lib/utils";
 import { useObs } from "../context";
 import { useTraceResources } from "./TraceColors";
-import { durationLabel, spanError, type TraceSummary } from "../traces";
+import { durationLabel, spanError, type IncomingLinks, type TraceSummary } from "../traces";
 import { traceIdentity, traceResourceKey, traceServiceLabel } from "../trace-service";
 import { traceJson } from "./trace-json";
 import { InlineCode } from "@/components/design/InlineCode";
@@ -45,6 +45,7 @@ export function TraceHeader({
 	pinned,
 	onHover,
 	onPin,
+	incoming,
 	onLinks,
 }: {
 	trace: TraceSummary | undefined;
@@ -55,6 +56,7 @@ export function TraceHeader({
 	pinned: string | null;
 	onHover: (service: string | null) => void;
 	onPin: (service: string | null) => void;
+	incoming: IncomingLinks;
 	onLinks: () => void;
 }) {
 	const timePref = useTimePreferences();
@@ -103,7 +105,8 @@ export function TraceHeader({
 	const resource = trace === undefined ? undefined : resourceById.get(trace.root.resourceId);
 	const rootIdentity = trace === undefined ? undefined : traceIdentity(trace.root, resource?.slug);
 	const start = trace === undefined ? 0 : Number(trace.start / 1_000_000n);
-	const linkCount = trace === undefined ? 0 : trace.spans.reduce((n, span) => n + span.links.length, 0);
+	const linkCount =
+		trace === undefined ? 0 : trace.spans.reduce((n, span) => n + span.links.length, incoming.linkedFrom.length);
 	const download = () => {
 		if (trace === undefined) return;
 		const url = URL.createObjectURL(new Blob([traceJson(trace.spans)], { type: "application/json" }));
@@ -195,7 +198,8 @@ export function TraceHeader({
 									onClick={onLinks}
 								>
 									<LinkIcon />
-									{linkCount} linked {linkCount === 1 ? "span" : "spans"}
+									{linkCount}
+									{incoming.linkedFromTruncated && "+"} linked {linkCount === 1 ? "span" : "spans"}
 								</Button>
 							)}
 							{arriving && <span role="status">Spans may still be arriving</span>}

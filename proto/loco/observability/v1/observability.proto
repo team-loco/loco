@@ -557,6 +557,22 @@ message GetTraceRequest {
 
 message GetTraceResponse {
   repeated TraceSpan spans = 1;
+  // Spans of other traces in the scope that link to this trace's spans, earliest first; at most 100.
+  repeated TraceLinkedFrom linked_from = 2;
+  // More spans link to this trace than linked_from holds.
+  bool linked_from_truncated = 3;
+}
+
+// TraceLinkedFrom is a span of another trace that links to target_span_id in this trace.
+message TraceLinkedFrom {
+  string target_span_id = 1;
+  string trace_id = 2;
+  string span_id = 3;
+  string name = 4;
+  string service_name = 5;
+  google.protobuf.Timestamp start_time = 6;
+  uint64 duration_nanos = 7;
+  string status_code = 8;
 }
 
 // TraceOrder is what ListTraces sorts by. Ties sort by trace ID, ascending.

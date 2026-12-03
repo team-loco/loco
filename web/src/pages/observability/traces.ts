@@ -1,5 +1,5 @@
 import type { Timestamp } from "@bufbuild/protobuf/wkt";
-import type { TraceSpan } from "@gen/loco/observability/v1/observability_pb";
+import type { GetTraceResponse, TraceSpan } from "@gen/loco/observability/v1/observability_pb";
 
 const NANOS_PER_SECOND = 1_000_000_000n;
 const NANOS_PER_MS = 1_000_000n;
@@ -41,13 +41,13 @@ export function durationLabel(nanos: bigint): string {
 	return `${String(nanos)}ns`;
 }
 
-export function spanError(span: TraceSpan): boolean {
+export function spanError(span: Pick<TraceSpan, "statusCode">): boolean {
 	return span.statusCode === "Error" || span.statusCode === "STATUS_CODE_ERROR" || span.statusCode === "2";
 }
 
 export type SpanStatus = "Error" | "OK" | "Unset";
 
-export function spanStatus(span: TraceSpan): SpanStatus {
+export function spanStatus(span: Pick<TraceSpan, "statusCode">): SpanStatus {
 	if (spanError(span)) return "Error";
 	return ["ok", "status_code_ok", "1"].includes(span.statusCode.toLowerCase()) ? "OK" : "Unset";
 }
@@ -82,6 +82,9 @@ export interface TraceSummary {
 	services: number;
 	errors: number;
 }
+
+/** The spans of other traces that link to an open trace, and whether the API capped them. */
+export type IncomingLinks = Pick<GetTraceResponse, "linkedFrom" | "linkedFromTruncated">;
 
 export function summarizeTraces(spans: TraceSpan[]): TraceSummary[] {
 	const groups = new Map<string, TraceSpan[]>();

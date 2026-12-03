@@ -35,6 +35,10 @@ func (c *Client) GetTrace(
 	if count == 0 {
 		return &observabilityv1.GetTraceResponse{}, nil
 	}
+	linkedFrom, truncated, err := c.linkedFrom(ctx, req, start)
+	if err != nil {
+		return nil, err
+	}
 	// The lookup stores whole seconds, so include the fractional part of its final second.
 	args = append(args, start.UnixNano(), end.Add(time.Second).UnixNano())
 	rows, err := c.query(ctx, "GetTrace", query, args...)
@@ -42,7 +46,7 @@ func (c *Client) GetTrace(
 		return nil, fmt.Errorf("clickhouse trace query: %w", err)
 	}
 	defer rows.Close()
-	response := &observabilityv1.GetTraceResponse{}
+	response := &observabilityv1.GetTraceResponse{LinkedFrom: linkedFrom, LinkedFromTruncated: truncated}
 	for rows.Next() {
 		span := &observabilityv1.TraceSpan{}
 		var timestamp time.Time
@@ -87,6 +91,73 @@ func (c *Client) GetTrace(
 		return nil, fmt.Errorf("trace rows iteration: %w", err)
 	}
 	return response, nil
+}
+
+// linkedFromLimit caps GetTraceResponse.linked_from, as the proto documents.
+const linkedFromLimit = 100
+
+// linkedFrom returns the first linkedFromLimit spans of other traces that link to the trace, and
+// whether more exist. A link points back in time, so only spans from the trace's start on can hold one.
+func (c *Client) linkedFrom(
+	ctx context.Context,
+	req *observabilityv1.GetTraceRequest,
+	start time.Time,
+) ([]*observabilityv1.TraceLinkedFrom, bool, error) {
+	query, args := buildLinkedFromQuery(req, start, c.queryTimeout)
+	rows, err := c.query(ctx, "GetTraceLinkedFrom", query, args...)
+	if err != nil {
+		return nil, false, fmt.Errorf("clickhouse linked-from query: %w", err)
+	}
+	defer rows.Close()
+	var linkedFrom []*observabilityv1.TraceLinkedFrom
+	for rows.Next() {
+		span := &observabilityv1.TraceLinkedFrom{}
+		var timestamp time.Time
+		if err := rows.Scan(
+			&span.TargetSpanId,
+			&span.TraceId,
+			&span.SpanId,
+			&span.Name,
+			&span.ServiceName,
+			&timestamp,
+			&span.DurationNanos,
+			&span.StatusCode,
+		); err != nil {
+			return nil, false, fmt.Errorf("scan linking span: %w", err)
+		}
+		span.StartTime = timestamppb.New(timestamp)
+		linkedFrom = append(linkedFrom, span)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, false, fmt.Errorf("linked-from rows iteration: %w", err)
+	}
+	if len(linkedFrom) > linkedFromLimit {
+		return linkedFrom[:linkedFromLimit], true, nil
+	}
+	return linkedFrom, false, nil
+}
+
+func buildLinkedFromQuery(
+	req *observabilityv1.GetTraceRequest,
+	start time.Time,
+	timeout time.Duration,
+) (string, []any) {
+	b := &positionalBinder{}
+	traceID := req.GetTraceId()
+	where := append(traceScope(req.GetScope(), b),
+		"has(`Links.TraceId`, "+b.str(traceID)+")",
+		"LinkTraceId = "+b.str(traceID),
+		"TraceId != "+b.str(traceID),
+		"Timestamp >= fromUnixTimestamp64Nano("+b.num(start.UnixNano())+")",
+	)
+	// DISTINCT folds a span that links to the same target more than once into one row.
+	query := "SELECT DISTINCT LinkSpanId, TraceId, SpanId, SpanName, ServiceName, Timestamp, Duration, StatusCode " +
+		"FROM otel_traces ARRAY JOIN `Links.TraceId` AS LinkTraceId, `Links.SpanId` AS LinkSpanId " +
+		"WHERE " + strings.Join(where, " AND ") +
+		" ORDER BY Timestamp ASC, TraceId ASC, SpanId ASC, LinkSpanId ASC" +
+		" LIMIT " + b.num(linkedFromLimit+1) +
+		fmt.Sprintf(" SETTINGS max_execution_time = %d", int(timeout.Seconds()))
+	return query, b.args
 }
 
 func buildGetTraceQueries(req *observabilityv1.GetTraceRequest, timeout time.Duration) (string, string, []any) {

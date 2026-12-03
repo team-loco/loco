@@ -7,6 +7,7 @@ import {
 	ObservabilityService,
 	TraceSpanSchema,
 	TraceStatus,
+	type GetTraceResponse,
 	type TraceSpan,
 } from "@gen/loco/observability/v1/observability_pb";
 import { ResourceService } from "@gen/loco/resource/v1/resource_pb";
@@ -148,7 +149,10 @@ export function gatewayTraceSpans(): TraceSpan[] {
 	return [gateway("f1", "", "POST", -2, 431), gateway("f2", "f1", "POST upstream", -1, 429), ...app];
 }
 
-export function traceApi(spans = traceSpans()) {
+export function traceApi(
+	spans = traceSpans(),
+	incoming: Partial<Pick<GetTraceResponse, "linkedFrom" | "linkedFromTruncated">> = {},
+) {
 	const summaries = [
 		rootName,
 		"GET /api/products",
@@ -200,6 +204,7 @@ export function traceApi(spans = traceSpans()) {
 				total: { traceCount: 7n, errorCount: 1n, p50DurationNanos: 42_000_000n, p95DurationNanos: 360_000_000n },
 			}),
 			getTrace: (req) => ({
+				...(req.traceId === linkedTrace ? {} : incoming),
 				spans:
 					req.traceId === linkedTrace
 						? [
