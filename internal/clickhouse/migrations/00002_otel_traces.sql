@@ -36,6 +36,7 @@ CREATE TABLE IF NOT EXISTS ${DATABASE}.otel_traces
     `SpanAttributeItems` Array(String) ALIAS arrayMap((arr) -> concat(arr.1, '=', arr.2), SpanAttributes::Array(Tuple(String, String))),
     INDEX idx_organization_id OrganizationId TYPE text(tokenizer = 'array'),
     INDEX idx_trace_id TraceId TYPE text(tokenizer = 'array'),
+    INDEX idx_link_trace_id `Links.TraceId` TYPE text(tokenizer = 'array'),
     INDEX idx_res_attr_key mapKeys(ResourceAttributes) TYPE text(tokenizer = 'array'),
     INDEX idx_res_attr_items ResourceAttributeItems TYPE text(tokenizer = 'array'),
     INDEX idx_span_attr_key mapKeys(SpanAttributes) TYPE text(tokenizer = 'array'),

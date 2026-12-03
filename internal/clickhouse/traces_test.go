@@ -193,3 +193,93 @@ func TestGetTraceLookupRetainsRecentSpansOfLongTraces(t *testing.T) {
 		t.Fatalf("lookup expired before its recent span: %v", response)
 	}
 }
+
+const linkingStatus = "Error"
+
+type linkedSpan struct {
+	at                  time.Duration
+	trace, span         string
+	workspace           string
+	linkTrace, linkSpan []string
+}
+
+func insertLinkedSpans(t *testing.T, f *queryFixture, spans []linkedSpan) {
+	t.Helper()
+	batch, err := f.conn.PrepareBatch(
+		t.Context(),
+		"INSERT INTO otel_traces (Timestamp, TraceId, SpanId, SpanName, ServiceName, Duration, StatusCode, "+
+			"ResourceAttributes, Links.TraceId, Links.SpanId, Links.TraceState, Links.Attributes)",
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, span := range spans {
+		if err := batch.Append(
+			f.start.Add(span.at), span.trace, span.span, "placement.reconcile", "loco-controller",
+			uint64(time.Millisecond), linkingStatus,
+			tenantAttributes(span.workspace, testEnvironmentID, testResourceID),
+			span.linkTrace, span.linkSpan,
+			make([]string, len(span.linkTrace)), make([]map[string]string, len(span.linkTrace)),
+		); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := batch.Send(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestGetTraceReturnsSpansLinkingToIt(t *testing.T) {
+	f := newQueryFixture(t)
+	const rootSpan, childSpan, linkingSpan = "aaaaaaaaaaaaaaaa", "bbbbbbbbbbbbbbbb", "cccccccccccccccc"
+	insertLinkedSpans(t, f, []linkedSpan{
+		{time.Minute, knownTraceID, rootSpan, testWorkspaceID, nil, nil},
+		{time.Minute, knownTraceID, childSpan, testWorkspaceID, []string{knownTraceID}, []string{rootSpan}},
+		{
+			2 * time.Minute, otherTraceID, linkingSpan, testWorkspaceID,
+			[]string{fmt.Sprintf("%032x", 1), knownTraceID}, []string{rootSpan, childSpan},
+		},
+		{
+			2 * time.Minute, otherTraceID, "dddddddddddddddd", testOtherWorkspaceID,
+			[]string{knownTraceID}, []string{rootSpan},
+		},
+	})
+	get := func() *observabilityv1.GetTraceResponse {
+		t.Helper()
+		response, err := f.client.GetTrace(t.Context(), &observabilityv1.GetTraceRequest{
+			Scope: &observabilityv1.TraceScope{WorkspaceId: testWorkspaceID}, TraceId: knownTraceID,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return response
+	}
+	response := get()
+	if len(response.GetLinkedFrom()) != 1 || response.GetLinkedFromTruncated() {
+		t.Fatalf("linked from = %v, truncated %v; want only the other trace's span in the workspace",
+			response.GetLinkedFrom(), response.GetLinkedFromTruncated())
+	}
+	backlink := response.GetLinkedFrom()[0]
+	if backlink.GetTargetSpanId() != childSpan || backlink.GetTraceId() != otherTraceID ||
+		backlink.GetSpanId() != linkingSpan || backlink.GetName() != "placement.reconcile" ||
+		backlink.GetServiceName() != "loco-controller" || backlink.GetDurationNanos() != uint64(time.Millisecond) ||
+		backlink.GetStatusCode() != linkingStatus || !backlink.GetStartTime().AsTime().Equal(f.start.Add(2*time.Minute)) {
+		t.Errorf("linked from = %v", backlink)
+	}
+
+	many := make([]linkedSpan, linkedFromLimit)
+	for i := range many {
+		many[i] = linkedSpan{
+			3*time.Minute + time.Duration(i)*time.Second, fmt.Sprintf("%032x", i+2), fmt.Sprintf("%016x", i),
+			testWorkspaceID, []string{knownTraceID}, []string{rootSpan},
+		}
+	}
+	insertLinkedSpans(t, f, many)
+	response = get()
+	backlinks := response.GetLinkedFrom()
+	if len(backlinks) != linkedFromLimit || !response.GetLinkedFromTruncated() ||
+		backlinks[0].GetSpanId() != linkingSpan ||
+		backlinks[linkedFromLimit-1].GetSpanId() != fmt.Sprintf("%016x", linkedFromLimit-2) {
+		t.Errorf("capped linked from: %d spans, truncated %v", len(backlinks), response.GetLinkedFromTruncated())
+	}
+}
