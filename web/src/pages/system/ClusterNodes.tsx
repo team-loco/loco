@@ -160,10 +160,12 @@ function NodeReady({ node }: { node: NodeCapacity }) {
 	return <StatusBadge glyph="ok" label="Ready" />;
 }
 
-// A tile shows its name only where it fits: flat when wide and tall enough, vertical when narrow and tall.
-const NAME_HORIZONTAL = "[@container(min-width:36px)_and_(min-height:14px)]:block";
+// A tile shows its name only where its whole line fits inside the padding: flat when wide and tall
+// enough, vertical when narrow and tall. Padding is in rem and the line in px, matching the classes below.
+const NAME_HORIZONTAL =
+	"[@container(36px<=width<65px)_and_(height>=calc(0.25rem_+_11px))]:block [@container(width>=65px)_and_(height>=calc(0.75rem_+_12.65px))]:block";
 const NAME_VERTICAL =
-	"[@container(min-width:14px)_and_(max-width:35px)_and_(min-height:36px)]:block [@container(min-width:14px)_and_(max-width:35px)]:[writing-mode:vertical-rl]";
+	"[@container(calc(0.25rem_+_11px)<=width<36px)_and_(height>=36px)]:block [@container(width<36px)]:[writing-mode:vertical-rl]";
 
 function AllocationMap({
 	data,

@@ -129,3 +129,46 @@ test("a small treemap cell shows its workload name", async () => {
 	const name = tile.getByText("cart", { exact: true });
 	await expect.element(name).toBeVisible();
 });
+
+test("a short wide treemap tile shows its whole name or none of it", async () => {
+	await page.viewport(1280, 900);
+	const sample = { id: "source:1000", stale: false };
+	const workspace = (id: string, cpuMillicores: bigint) => ({
+		id,
+		name: id,
+		kind: "workspace",
+		cpuMillicores,
+	});
+	const api = baseApi().on(ClusterAdminService, {
+		listClusterNodes: () => ({ totalCount: 1, sample, nodes: [{ name: "node-a", ready: true }] }),
+		getNodeAllocations: () => ({
+			sample,
+			node: { name: "node-a", ready: true },
+			top: [workspace("catalog", 70000n), workspace("cart", 27000n), workspace("default", 3000n)],
+		}),
+	});
+	await renderConsole(<ClusterNodes clusterId="c1" />, {
+		api,
+		route: "/system/clusters/c1",
+		path: "/system/clusters/c1",
+	});
+	await expect.poll(() => document.querySelector('[data-slot="allocation-treemap"]')?.children.length).toBe(3);
+	const tile = page.getByRole("button", { name: /^Inspect default:/ }).element();
+	const name = tile.querySelector<HTMLElement>(":scope > span > span:first-child")!;
+	const root = document.documentElement;
+	const before = root.style.fontSize;
+	const shown = () => getComputedStyle(name).display !== "none";
+	const clipped = () =>
+		name.getBoundingClientRect().height < Number.parseFloat(getComputedStyle(name).lineHeight) - 0.1;
+	try {
+		for (const fontSize of ["16px", "20px"]) {
+			root.style.fontSize = fontSize;
+			expect(tile.getBoundingClientRect().height, fontSize).toBeLessThan(30);
+			expect(shown() && clipped(), fontSize).toBe(false);
+		}
+		root.style.fontSize = "16px";
+		expect(shown()).toBe(true);
+	} finally {
+		root.style.fontSize = before;
+	}
+});
