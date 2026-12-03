@@ -14,7 +14,7 @@ import { useObs } from "../context";
 import { queryKeyReason, quoteValue, withToken } from "../query";
 import { SpanLinks } from "../SpanLinks";
 import { failingSpan } from "../flame";
-import { durationLabel, spanError, spanStart, spanStatus, type Backlinks, type TraceSummary } from "../traces";
+import { durationLabel, spanError, spanStart, spanStatus, type IncomingLinks, type TraceSummary } from "../traces";
 import { useTraceResources } from "./TraceColors";
 import { attributeGroups, spanAttributes, ATTRIBUTE_TABS } from "./attributes";
 
@@ -22,7 +22,7 @@ type DetailFilter = { key: string; value: string };
 
 export function SpanPanel({
 	trace,
-	backlinks,
+	incoming,
 	selected,
 	missing,
 	select,
@@ -31,7 +31,7 @@ export function SpanPanel({
 	onTab,
 }: {
 	trace: TraceSummary;
-	backlinks: Backlinks;
+	incoming: IncomingLinks;
 	selected: TraceSpan;
 	missing: boolean;
 	select: (span: TraceSpan) => void;
@@ -57,7 +57,7 @@ export function SpanPanel({
 	const stack = selected.events.find((event) => event.attributes["exception.stacktrace"])?.attributes[
 		"exception.stacktrace"
 	];
-	const linkedFrom = backlinks.linkedFrom.filter((link) => link.targetSpanId === selected.spanId);
+	const linkedFrom = incoming.linkedFrom.filter((link) => link.targetSpanId === selected.spanId);
 	const hasLinks = selected.links.length > 0 || linkedFrom.length > 0;
 	const tabNames = [...ATTRIBUTE_TABS.slice(0, 1), ...(hasLinks ? ["Links"] : []), ...ATTRIBUTE_TABS.slice(1)];
 	const parent = trace.spans.find((span) => span.spanId === selected.parentSpanId);
@@ -192,7 +192,7 @@ export function SpanPanel({
 						))}
 					</TabsList>
 					<TabsContent value="Links" className="pt-2">
-						<SpanLinks span={selected} linkedFrom={linkedFrom} truncated={backlinks.linkedFromTruncated} />
+						<SpanLinks span={selected} linkedFrom={linkedFrom} truncated={incoming.linkedFromTruncated} />
 					</TabsContent>
 					{ATTRIBUTE_TABS.map((tab) => (
 						<TabsContent key={tab} value={tab} className="pt-2">

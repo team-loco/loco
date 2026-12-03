@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import type { TraceSpan, TraceSpanBacklink } from "@gen/loco/observability/v1/observability_pb";
+import type { TraceSpan, TraceLinkedFrom } from "@gen/loco/observability/v1/observability_pb";
 import { Link, useLocation } from "react-router";
 
 import { Badge } from "@/components/design/Badge";
@@ -16,7 +16,7 @@ export function SpanLinks({
 	truncated,
 }: {
 	span: TraceSpan;
-	linkedFrom: TraceSpanBacklink[];
+	linkedFrom: TraceLinkedFrom[];
 	truncated: boolean;
 }) {
 	const { search } = useLocation();

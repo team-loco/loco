@@ -262,8 +262,8 @@ func TestGetTraceReturnsSpansLinkingToIt(t *testing.T) {
 	}
 	spanIDs := func(response *observabilityv1.GetTraceResponse) []string {
 		ids := make([]string, 0, len(response.GetLinkedFrom()))
-		for _, backlink := range response.GetLinkedFrom() {
-			ids = append(ids, backlink.GetSpanId())
+		for _, linking := range response.GetLinkedFrom() {
+			ids = append(ids, linking.GetSpanId())
 		}
 		return ids
 	}
@@ -276,12 +276,12 @@ func TestGetTraceReturnsSpansLinkingToIt(t *testing.T) {
 		t.Fatalf("linked from = %v, truncated %v; want only the other trace's span in the environment",
 			response.GetLinkedFrom(), response.GetLinkedFromTruncated())
 	}
-	backlink := response.GetLinkedFrom()[0]
-	if backlink.GetTargetSpanId() != childSpan || backlink.GetTraceId() != otherTraceID ||
-		backlink.GetSpanId() != linkingSpan || backlink.GetName() != "placement.reconcile" ||
-		backlink.GetServiceName() != "loco-controller" || backlink.GetDurationNanos() != uint64(time.Millisecond) ||
-		backlink.GetStatusCode() != linkingStatus || !backlink.GetStartTime().AsTime().Equal(f.start.Add(2*time.Minute)) {
-		t.Errorf("linked from = %v", backlink)
+	linking := response.GetLinkedFrom()[0]
+	if linking.GetTargetSpanId() != childSpan || linking.GetTraceId() != otherTraceID ||
+		linking.GetSpanId() != linkingSpan || linking.GetName() != "placement.reconcile" ||
+		linking.GetServiceName() != "loco-controller" || linking.GetDurationNanos() != uint64(time.Millisecond) ||
+		linking.GetStatusCode() != linkingStatus || !linking.GetStartTime().AsTime().Equal(f.start.Add(2*time.Minute)) {
+		t.Errorf("linked from = %v", linking)
 	}
 
 	many := make([]linkedSpan, linkedFromLimit)
@@ -293,10 +293,10 @@ func TestGetTraceReturnsSpansLinkingToIt(t *testing.T) {
 	}
 	insertLinkedSpans(t, f, many)
 	response = get(env)
-	backlinks := response.GetLinkedFrom()
-	if len(backlinks) != linkedFromLimit || !response.GetLinkedFromTruncated() ||
-		backlinks[0].GetSpanId() != linkingSpan ||
-		backlinks[linkedFromLimit-1].GetSpanId() != fmt.Sprintf("%016x", linkedFromLimit-2) {
-		t.Errorf("capped linked from: %d spans, truncated %v", len(backlinks), response.GetLinkedFromTruncated())
+	linkedFrom := response.GetLinkedFrom()
+	if len(linkedFrom) != linkedFromLimit || !response.GetLinkedFromTruncated() ||
+		linkedFrom[0].GetSpanId() != linkingSpan ||
+		linkedFrom[linkedFromLimit-1].GetSpanId() != fmt.Sprintf("%016x", linkedFromLimit-2) {
+		t.Errorf("capped linked from: %d spans, truncated %v", len(linkedFrom), response.GetLinkedFromTruncated())
 	}
 }

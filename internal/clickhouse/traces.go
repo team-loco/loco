@@ -102,39 +102,39 @@ func (c *Client) linkedFrom(
 	ctx context.Context,
 	req *observabilityv1.GetTraceRequest,
 	start time.Time,
-) ([]*observabilityv1.TraceSpanBacklink, bool, error) {
+) ([]*observabilityv1.TraceLinkedFrom, bool, error) {
 	query, args := buildLinkedFromQuery(req, start, c.queryTimeout)
 	rows, err := c.query(ctx, "GetTraceLinkedFrom", query, args...)
 	if err != nil {
 		return nil, false, fmt.Errorf("clickhouse linked-from query: %w", err)
 	}
 	defer rows.Close()
-	var backlinks []*observabilityv1.TraceSpanBacklink
+	var linkedFrom []*observabilityv1.TraceLinkedFrom
 	for rows.Next() {
-		backlink := &observabilityv1.TraceSpanBacklink{}
+		span := &observabilityv1.TraceLinkedFrom{}
 		var timestamp time.Time
 		if err := rows.Scan(
-			&backlink.TargetSpanId,
-			&backlink.TraceId,
-			&backlink.SpanId,
-			&backlink.Name,
-			&backlink.ServiceName,
+			&span.TargetSpanId,
+			&span.TraceId,
+			&span.SpanId,
+			&span.Name,
+			&span.ServiceName,
 			&timestamp,
-			&backlink.DurationNanos,
-			&backlink.StatusCode,
+			&span.DurationNanos,
+			&span.StatusCode,
 		); err != nil {
 			return nil, false, fmt.Errorf("scan linking span: %w", err)
 		}
-		backlink.StartTime = timestamppb.New(timestamp)
-		backlinks = append(backlinks, backlink)
+		span.StartTime = timestamppb.New(timestamp)
+		linkedFrom = append(linkedFrom, span)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, false, fmt.Errorf("linked-from rows iteration: %w", err)
 	}
-	if len(backlinks) > linkedFromLimit {
-		return backlinks[:linkedFromLimit], true, nil
+	if len(linkedFrom) > linkedFromLimit {
+		return linkedFrom[:linkedFromLimit], true, nil
 	}
-	return backlinks, false, nil
+	return linkedFrom, false, nil
 }
 
 func buildLinkedFromQuery(

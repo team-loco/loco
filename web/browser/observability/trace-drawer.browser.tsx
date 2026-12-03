@@ -2,7 +2,7 @@ import { create } from "@bufbuild/protobuf";
 import { Code, ConnectError } from "@connectrpc/connect";
 import {
 	ObservabilityService,
-	TraceSpanBacklinkSchema,
+	TraceLinkedFromSchema,
 	TraceSpanSchema,
 } from "@gen/loco/observability/v1/observability_pb";
 import { WorkspaceService } from "@gen/loco/workspace/v1/workspace_pb";
@@ -246,7 +246,7 @@ test("lists the spans of other traces that link to a span and opens one", async 
 	const spans = traceSpans();
 	const { api } = traceApi(spans, {
 		linkedFrom: [
-			create(TraceSpanBacklinkSchema, {
+			create(TraceLinkedFromSchema, {
 				targetSpanId: spans[0]!.spanId,
 				traceId: linkedTrace,
 				spanId: linkedSpan,
@@ -281,8 +281,8 @@ test("lists the spans of other traces that link to a span and opens one", async 
 
 test("a span with links both ways lists each kind and the header counts only shown links", async () => {
 	const spans = traceSpans();
-	const backlink = (targetSpanId: string, spanId: string) =>
-		create(TraceSpanBacklinkSchema, {
+	const linkingSpan = (targetSpanId: string, spanId: string) =>
+		create(TraceLinkedFromSchema, {
 			targetSpanId,
 			traceId: linkedTrace,
 			spanId,
@@ -291,7 +291,7 @@ test("a span with links both ways lists each kind and the header counts only sho
 			startTime: spans[11]!.startTime,
 		});
 	const { api } = traceApi(spans, {
-		linkedFrom: [backlink(spans[11]!.spanId, linkedSpan), backlink("9".repeat(16), "8".repeat(16))],
+		linkedFrom: [linkingSpan(spans[11]!.spanId, linkedSpan), linkingSpan("9".repeat(16), "8".repeat(16))],
 	});
 	const { router } = await renderTraces(api, `&trace=${traceId}`);
 	await drawer().getByRole("button", { name: "3 linked spans", exact: true }).click();

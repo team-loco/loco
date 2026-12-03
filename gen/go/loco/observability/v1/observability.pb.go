@@ -2342,7 +2342,7 @@ type GetTraceResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	Spans []*TraceSpan           `protobuf:"bytes,1,rep,name=spans,proto3" json:"spans,omitempty"`
 	// Spans of other traces in the scope that link to this trace's spans, earliest first; at most 100.
-	LinkedFrom []*TraceSpanBacklink `protobuf:"bytes,2,rep,name=linked_from,json=linkedFrom,proto3" json:"linked_from,omitempty"`
+	LinkedFrom []*TraceLinkedFrom `protobuf:"bytes,2,rep,name=linked_from,json=linkedFrom,proto3" json:"linked_from,omitempty"`
 	// More spans link to this trace than linked_from holds.
 	LinkedFromTruncated bool `protobuf:"varint,3,opt,name=linked_from_truncated,json=linkedFromTruncated,proto3" json:"linked_from_truncated,omitempty"`
 	unknownFields       protoimpl.UnknownFields
@@ -2386,7 +2386,7 @@ func (x *GetTraceResponse) GetSpans() []*TraceSpan {
 	return nil
 }
 
-func (x *GetTraceResponse) GetLinkedFrom() []*TraceSpanBacklink {
+func (x *GetTraceResponse) GetLinkedFrom() []*TraceLinkedFrom {
 	if x != nil {
 		return x.LinkedFrom
 	}
@@ -2400,8 +2400,8 @@ func (x *GetTraceResponse) GetLinkedFromTruncated() bool {
 	return false
 }
 
-// TraceSpanBacklink is a span of another trace that links to target_span_id in this trace.
-type TraceSpanBacklink struct {
+// TraceLinkedFrom is a span of another trace that links to target_span_id in this trace.
+type TraceLinkedFrom struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	TargetSpanId  string                 `protobuf:"bytes,1,opt,name=target_span_id,json=targetSpanId,proto3" json:"target_span_id,omitempty"`
 	TraceId       string                 `protobuf:"bytes,2,opt,name=trace_id,json=traceId,proto3" json:"trace_id,omitempty"`
@@ -2415,20 +2415,20 @@ type TraceSpanBacklink struct {
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *TraceSpanBacklink) Reset() {
-	*x = TraceSpanBacklink{}
+func (x *TraceLinkedFrom) Reset() {
+	*x = TraceLinkedFrom{}
 	mi := &file_loco_observability_v1_observability_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *TraceSpanBacklink) String() string {
+func (x *TraceLinkedFrom) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*TraceSpanBacklink) ProtoMessage() {}
+func (*TraceLinkedFrom) ProtoMessage() {}
 
-func (x *TraceSpanBacklink) ProtoReflect() protoreflect.Message {
+func (x *TraceLinkedFrom) ProtoReflect() protoreflect.Message {
 	mi := &file_loco_observability_v1_observability_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -2440,61 +2440,61 @@ func (x *TraceSpanBacklink) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use TraceSpanBacklink.ProtoReflect.Descriptor instead.
-func (*TraceSpanBacklink) Descriptor() ([]byte, []int) {
+// Deprecated: Use TraceLinkedFrom.ProtoReflect.Descriptor instead.
+func (*TraceLinkedFrom) Descriptor() ([]byte, []int) {
 	return file_loco_observability_v1_observability_proto_rawDescGZIP(), []int{25}
 }
 
-func (x *TraceSpanBacklink) GetTargetSpanId() string {
+func (x *TraceLinkedFrom) GetTargetSpanId() string {
 	if x != nil {
 		return x.TargetSpanId
 	}
 	return ""
 }
 
-func (x *TraceSpanBacklink) GetTraceId() string {
+func (x *TraceLinkedFrom) GetTraceId() string {
 	if x != nil {
 		return x.TraceId
 	}
 	return ""
 }
 
-func (x *TraceSpanBacklink) GetSpanId() string {
+func (x *TraceLinkedFrom) GetSpanId() string {
 	if x != nil {
 		return x.SpanId
 	}
 	return ""
 }
 
-func (x *TraceSpanBacklink) GetName() string {
+func (x *TraceLinkedFrom) GetName() string {
 	if x != nil {
 		return x.Name
 	}
 	return ""
 }
 
-func (x *TraceSpanBacklink) GetServiceName() string {
+func (x *TraceLinkedFrom) GetServiceName() string {
 	if x != nil {
 		return x.ServiceName
 	}
 	return ""
 }
 
-func (x *TraceSpanBacklink) GetStartTime() *timestamppb.Timestamp {
+func (x *TraceLinkedFrom) GetStartTime() *timestamppb.Timestamp {
 	if x != nil {
 		return x.StartTime
 	}
 	return nil
 }
 
-func (x *TraceSpanBacklink) GetDurationNanos() uint64 {
+func (x *TraceLinkedFrom) GetDurationNanos() uint64 {
 	if x != nil {
 		return x.DurationNanos
 	}
 	return 0
 }
 
-func (x *TraceSpanBacklink) GetStatusCode() string {
+func (x *TraceLinkedFrom) GetStatusCode() string {
 	if x != nil {
 		return x.StatusCode
 	}
@@ -3157,13 +3157,13 @@ const file_loco_observability_v1_observability_proto_rawDesc = "" +
 	"\x12p95_duration_nanos\x18\x05 \x01(\x04R\x10p95DurationNanos\"\xa6\x01\n" +
 	"\x0fGetTraceRequest\x12?\n" +
 	"\x05scope\x18\x01 \x01(\v2!.loco.observability.v1.TraceScopeB\x06\xbaH\x03\xc8\x01\x01R\x05scope\x12R\n" +
-	"\btrace_id\x18\x02 \x01(\tB7\xbaH4r22\x0e^[0-9a-f]{32}$Z 00000000000000000000000000000000R\atraceId\"\xc9\x01\n" +
+	"\btrace_id\x18\x02 \x01(\tB7\xbaH4r22\x0e^[0-9a-f]{32}$Z 00000000000000000000000000000000R\atraceId\"\xc7\x01\n" +
 	"\x10GetTraceResponse\x126\n" +
-	"\x05spans\x18\x01 \x03(\v2 .loco.observability.v1.TraceSpanR\x05spans\x12I\n" +
-	"\vlinked_from\x18\x02 \x03(\v2(.loco.observability.v1.TraceSpanBacklinkR\n" +
+	"\x05spans\x18\x01 \x03(\v2 .loco.observability.v1.TraceSpanR\x05spans\x12G\n" +
+	"\vlinked_from\x18\x02 \x03(\v2&.loco.observability.v1.TraceLinkedFromR\n" +
 	"linkedFrom\x122\n" +
-	"\x15linked_from_truncated\x18\x03 \x01(\bR\x13linkedFromTruncated\"\xa7\x02\n" +
-	"\x11TraceSpanBacklink\x12$\n" +
+	"\x15linked_from_truncated\x18\x03 \x01(\bR\x13linkedFromTruncated\"\xa5\x02\n" +
+	"\x0fTraceLinkedFrom\x12$\n" +
 	"\x0etarget_span_id\x18\x01 \x01(\tR\ftargetSpanId\x12\x19\n" +
 	"\btrace_id\x18\x02 \x01(\tR\atraceId\x12\x17\n" +
 	"\aspan_id\x18\x03 \x01(\tR\x06spanId\x12\x12\n" +
@@ -3328,7 +3328,7 @@ var file_loco_observability_v1_observability_proto_goTypes = []any{
 	(*TraceBucket)(nil),                 // 28: loco.observability.v1.TraceBucket
 	(*GetTraceRequest)(nil),             // 29: loco.observability.v1.GetTraceRequest
 	(*GetTraceResponse)(nil),            // 30: loco.observability.v1.GetTraceResponse
-	(*TraceSpanBacklink)(nil),           // 31: loco.observability.v1.TraceSpanBacklink
+	(*TraceLinkedFrom)(nil),             // 31: loco.observability.v1.TraceLinkedFrom
 	(*TraceSummary)(nil),                // 32: loco.observability.v1.TraceSummary
 	(*TraceSpan)(nil),                   // 33: loco.observability.v1.TraceSpan
 	(*TraceSpanEvent)(nil),              // 34: loco.observability.v1.TraceSpanEvent
@@ -3388,8 +3388,8 @@ var file_loco_observability_v1_observability_proto_depIdxs = []int32{
 	44, // 41: loco.observability.v1.TraceBucket.start_time:type_name -> google.protobuf.Timestamp
 	23, // 42: loco.observability.v1.GetTraceRequest.scope:type_name -> loco.observability.v1.TraceScope
 	33, // 43: loco.observability.v1.GetTraceResponse.spans:type_name -> loco.observability.v1.TraceSpan
-	31, // 44: loco.observability.v1.GetTraceResponse.linked_from:type_name -> loco.observability.v1.TraceSpanBacklink
-	44, // 45: loco.observability.v1.TraceSpanBacklink.start_time:type_name -> google.protobuf.Timestamp
+	31, // 44: loco.observability.v1.GetTraceResponse.linked_from:type_name -> loco.observability.v1.TraceLinkedFrom
+	44, // 45: loco.observability.v1.TraceLinkedFrom.start_time:type_name -> google.protobuf.Timestamp
 	44, // 46: loco.observability.v1.TraceSummary.start_time:type_name -> google.protobuf.Timestamp
 	5,  // 47: loco.observability.v1.TraceSummary.status:type_name -> loco.observability.v1.TraceStatus
 	44, // 48: loco.observability.v1.TraceSpan.start_time:type_name -> google.protobuf.Timestamp

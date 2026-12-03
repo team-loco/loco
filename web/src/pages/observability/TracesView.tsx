@@ -351,7 +351,7 @@ function TraceSession({
 				open={openId !== ""}
 				traceId={shownId}
 				trace={openTrace}
-				backlinks={detail.data}
+				incoming={detail.data}
 				arriving={spansMayArrive(detailSpans, detail.dataUpdatedAt)}
 				loading={detail.isLoading}
 				error={detail.error}

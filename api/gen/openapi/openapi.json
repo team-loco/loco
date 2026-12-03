@@ -16899,7 +16899,7 @@
           "linkedFrom": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/loco.observability.v1.TraceSpanBacklink"
+              "$ref": "#/components/schemas/loco.observability.v1.TraceLinkedFrom"
             },
             "title": "linked_from",
             "description": "Spans of other traces in the scope that link to this trace's spans, earliest first; at most 100."
@@ -17841,6 +17841,47 @@
         "additionalProperties": false,
         "description": "TraceBucket summarizes the traces that start within one bucket. Durations are the\n TraceSummary.duration_nanos of those traces."
       },
+      "loco.observability.v1.TraceLinkedFrom": {
+        "type": "object",
+        "properties": {
+          "targetSpanId": {
+            "type": "string",
+            "title": "target_span_id"
+          },
+          "traceId": {
+            "type": "string",
+            "title": "trace_id"
+          },
+          "spanId": {
+            "type": "string",
+            "title": "span_id"
+          },
+          "name": {
+            "type": "string",
+            "title": "name"
+          },
+          "serviceName": {
+            "type": "string",
+            "title": "service_name"
+          },
+          "startTime": {
+            "title": "start_time",
+            "$ref": "#/components/schemas/google.protobuf.Timestamp"
+          },
+          "durationNanos": {
+            "type": "string",
+            "title": "duration_nanos",
+            "format": "int64"
+          },
+          "statusCode": {
+            "type": "string",
+            "title": "status_code"
+          }
+        },
+        "title": "TraceLinkedFrom",
+        "additionalProperties": false,
+        "description": "TraceLinkedFrom is a span of another trace that links to target_span_id in this trace."
+      },
       "loco.observability.v1.TraceOrder": {
         "type": "string",
         "title": "TraceOrder",
@@ -17985,47 +18026,6 @@
         },
         "title": "TraceSpan",
         "additionalProperties": false
-      },
-      "loco.observability.v1.TraceSpanBacklink": {
-        "type": "object",
-        "properties": {
-          "targetSpanId": {
-            "type": "string",
-            "title": "target_span_id"
-          },
-          "traceId": {
-            "type": "string",
-            "title": "trace_id"
-          },
-          "spanId": {
-            "type": "string",
-            "title": "span_id"
-          },
-          "name": {
-            "type": "string",
-            "title": "name"
-          },
-          "serviceName": {
-            "type": "string",
-            "title": "service_name"
-          },
-          "startTime": {
-            "title": "start_time",
-            "$ref": "#/components/schemas/google.protobuf.Timestamp"
-          },
-          "durationNanos": {
-            "type": "string",
-            "title": "duration_nanos",
-            "format": "int64"
-          },
-          "statusCode": {
-            "type": "string",
-            "title": "status_code"
-          }
-        },
-        "title": "TraceSpanBacklink",
-        "additionalProperties": false,
-        "description": "TraceSpanBacklink is a span of another trace that links to target_span_id in this trace."
       },
       "loco.observability.v1.TraceSpanEvent": {
         "type": "object",
