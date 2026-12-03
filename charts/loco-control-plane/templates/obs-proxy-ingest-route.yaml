@@ -17,4 +17,12 @@ spec:
       backendRefs:
         - name: {{ .Release.Name }}-obs-proxy-ingest
           port: {{ .Values.obsProxy.ingest.httpPort }}
+    - matches:
+        - path:
+            type: Exact
+            value: /readyz
+          method: GET
+      backendRefs:
+        - name: {{ .Release.Name }}-obs-proxy-ingest
+          port: {{ .Values.obsProxy.ingest.port }}
 {{- end }}

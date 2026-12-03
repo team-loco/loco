@@ -155,10 +155,12 @@ tests:
         template: templates/ui.yaml
         documentSelector: {path: kind, value: HTTPRoute}
 
-  - it: publishes ingest at its hostname through the Gateway
+  - it: publishes OTLP and exact GET readiness at the ingest hostname
     set:
       platformTelemetry.enabled: false
       obsProxy.ingest.hostname: ingest.region.test
+      obsProxy.ingest.port: 18080
+      obsProxy.ingest.httpPort: 14318
     asserts:
       - contains:
           path: spec.listeners
@@ -174,7 +176,9 @@ tests:
           path: spec.rules
           value:
             - matches: [{path: {type: PathPrefix, value: /v1/}}]
-              backendRefs: [{name: loco-control-plane-obs-proxy-ingest, port: 4318}]
+              backendRefs: [{name: loco-control-plane-obs-proxy-ingest, port: 14318}]
+            - matches: [{path: {type: Exact, value: /readyz}, method: GET}]
+              backendRefs: [{name: loco-control-plane-obs-proxy-ingest, port: 18080}]
         template: templates/obs-proxy-ingest-route.yaml
       - equal:
           path: spec.ingress[1].from[0].namespaceSelector.matchLabels
@@ -182,7 +186,7 @@ tests:
         template: templates/obs-proxy-ingest-network-policy.yaml
       - equal:
           path: spec.ingress[1].ports
-          value: [{protocol: TCP, port: 4318}]
+          value: [{protocol: TCP, port: 14318}, {protocol: TCP, port: 18080}]
         template: templates/obs-proxy-ingest-network-policy.yaml
 
   - it: does not publish ingest without a hostname
