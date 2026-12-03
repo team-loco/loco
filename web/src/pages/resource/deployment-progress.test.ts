@@ -144,13 +144,12 @@ test("stopping countdown uses the reported interval and clamps clock skew and ex
 		stateSince: timestampFromMs(10000),
 		stateDeadline: timestampFromMs(40000),
 	});
-	expect(stoppingCountdown(replica, 25000)).toEqual({ seconds: 15, percent: 50 });
-	expect(stoppingCountdown(replica, 0)).toEqual({ seconds: 30, percent: 100 });
-	expect(stoppingCountdown(replica, 50000)).toEqual({ seconds: 0, percent: 0 });
-	expect(stoppingCountdown({ ...replica, stateSince: undefined }, 25000)).toEqual({ seconds: 15, percent: undefined });
+	expect(stoppingCountdown(replica, 25000)).toEqual({ seconds: 15 });
+	expect(stoppingCountdown(replica, 0)).toEqual({ seconds: 30 });
+	expect(stoppingCountdown(replica, 50000)).toEqual({ seconds: 0 });
+	expect(stoppingCountdown({ ...replica, stateSince: undefined }, 25000)).toEqual({ seconds: 15 });
 	expect(stoppingCountdown({ ...replica, stateDeadline: timestampFromMs(10000) }, 25000)).toEqual({
 		seconds: 0,
-		percent: 0,
 	});
 	expect(stoppingCountdown({ ...replica, stateDeadline: undefined }, 25000)).toBeUndefined();
 	expect(stoppingCountdown({ ...replica, state: "Stopped" }, 25000)).toBeUndefined();

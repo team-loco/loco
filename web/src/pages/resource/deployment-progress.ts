@@ -105,7 +105,6 @@ export function stoppingCountdown(replica: Replica, nowMs: number) {
 	const remaining = Math.max(0, Math.min(deadline - nowMs, duration ?? Infinity));
 	return {
 		seconds: Math.ceil(remaining / 1000),
-		percent: duration === undefined ? undefined : duration === 0 ? 0 : (remaining / duration) * 100,
 	};
 }
 

@@ -52,11 +52,10 @@ test("deploy replicas expose starting, serving and draining state with a live co
 	await expect.element(previous.getByRole("listitem")).toHaveLength(2);
 	for (const text of ["Serving", "Stopping"])
 		await expect.element(previous.getByText(text, { exact: true })).toBeVisible();
-	const countdown = previous.getByRole("progressbar", { name: "progress-old-2 stopping time remaining", exact: true });
-	await expect.element(countdown).toBeVisible();
-	const before = countdown.element().getAttribute("aria-valuenow");
+	await expect.element(previous.getByRole("progressbar")).not.toBeInTheDocument();
+	await expect.element(previous.getByText("50s left", { exact: true })).toBeVisible();
 	await vi.advanceTimersByTimeAsync(2000);
-	await expect.element(countdown).not.toHaveAttribute("aria-valuenow", before!);
+	await expect.element(previous.getByText("48s left", { exact: true })).toBeVisible();
 });
 
 test("failed rollout diagnostics keep surviving replicas, compare and historical replica/build log links", async () => {

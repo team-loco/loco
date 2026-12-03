@@ -5,7 +5,7 @@ import { Link } from "react-router";
 import { Badge, type BadgeTone } from "@/components/design/Badge";
 import { Button } from "@/components/design/Button";
 import { CopyId } from "@/components/design/CopyId";
-import { Progress } from "@/components/design/Progress";
+import { StatusGlyph } from "@/components/design/StatusGlyph";
 import { useNow } from "@/hooks/useNow";
 import { useQueryLogs } from "@/hooks/useQueryLogs";
 import { deploymentProblem, placementIn } from "@/lib/deployment-utils";
@@ -245,23 +245,17 @@ export function ReplicaGroups({ deployment, region }: { deployment: Deployment; 
 												{replica.node || "Node pending"}
 											</span>
 											<Badge size="sm" tone={state.tone}>
+												{replica.state === "Stopping" && <StatusGlyph glyph="spin" className="size-3 text-warn" />}
 												{state.label}
 											</Badge>
+											{countdown !== undefined && (
+												<span className="font-mono text-[11px] text-fg3">{countdown.seconds}s left</span>
+											)}
 										</div>
 										{replica.detail !== "" && (
 											<p className="m-0 whitespace-pre-wrap text-[12px] text-fg2 [overflow-wrap:anywhere]">
 												{replica.detail}
 											</p>
-										)}
-										{countdown !== undefined && (
-											<div className="flex max-w-64 items-center gap-2">
-												<Progress
-													aria-label={`${replica.name} stopping time remaining`}
-													value={countdown.percent ?? null}
-													className="flex-1 [&_[data-slot=progress-track]]:h-1 [&_[data-slot=progress-indicator]]:bg-warn [&_[data-slot=progress-indicator]]:motion-reduce:transition-none"
-												/>
-												<span className="shrink-0 font-mono text-[11px] text-fg3">{countdown.seconds}s left</span>
-											</div>
 										)}
 									</li>
 								);
