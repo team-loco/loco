@@ -365,3 +365,11 @@ tests:
     asserts:
       - notExists:
           path: spec.telemetry.tracing
+
+  - it: rejects a gateway autoscaler CPU target that is not a CPU quantity
+    template: templates/gateway.yaml
+    set:
+      gateway.autoscaling.targetCPU: abc
+    asserts:
+      - failedTemplate:
+          errorPattern: "/gateway/autoscaling/targetCPU': 'abc' does not match pattern"
