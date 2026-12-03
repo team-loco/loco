@@ -70,6 +70,38 @@ func TestCRDDriftChecksKeepSourcePollingAndFailureRetriesResponsive(t *testing.T
 	}
 }
 
+func TestOnlyCRDLayerPrunesItsPerCRDKustomizations(t *testing.T) {
+	t.Parallel()
+	manifest, _, namespace := bundleFixture(t)
+	files, err := buildBundle(manifest, namespace)
+	require.NoError(t, err)
+	type item struct {
+		APIVersion string         `json:"apiVersion"`
+		Kind       string         `json:"kind"`
+		Spec       map[string]any `json:"spec"`
+	}
+	read := func(name string) item {
+		var got item
+		require.NoError(t, json.Unmarshal(files[name], &got), name)
+		return got
+	}
+	require.Equal(t, true, read("worker/crds.yaml").Spec["prune"])
+	require.Equal(t, false, read("worker/namespaces.yaml").Spec["prune"])
+	perCRD := 0
+	for name := range files {
+		if !strings.HasPrefix(name, "layers/crds/") || name == "layers/crds/kustomization.yaml" {
+			continue
+		}
+		got := read(name)
+		require.Contains(t, []string{"OCIRepository", "Kustomization"}, got.Kind, name)
+		if got.Kind == "Kustomization" {
+			perCRD++
+			require.Equal(t, false, got.Spec["prune"], name)
+		}
+	}
+	require.Equal(t, 3, perCRD)
+}
+
 func TestBundleRevisionIncludesArtifactsAndImages(t *testing.T) {
 	t.Parallel()
 	for _, field := range []string{artifactsName, "images"} {

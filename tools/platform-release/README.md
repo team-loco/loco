@@ -61,7 +61,7 @@ Point an `OCIRepository` named `platform-bundle` in `flux-system` at the `platfo
 | Layer | Dependencies |
 |---|---|
 | `loco-namespaces` | None; creates namespaces and the `platform-reconciler` service account and cluster binding |
-| `loco-crds` | Namespaces; retains CRDs and checks the expected artifact revision |
+| `loco-crds` | Namespaces; retains CRDs, removes the Kustomizations and sources of retired CRDs and checks the expected artifact revision |
 | `loco-infra` | CRDs; installs cert-manager and Envoy Gateway as separate releases |
 | `loco-control-plane` | Infrastructure and operator-owned `loco-cluster-config` |
 | `loco-worker` | Infrastructure and operator-owned `loco-cluster-config` |
@@ -69,7 +69,7 @@ Point an `OCIRepository` named `platform-bundle` in `flux-system` at the `platfo
 
 The namespace layer uses Flux's bootstrap permissions to create the reconciler identity. The other layers use that service account. The operator's `loco-cluster-config` Kustomization depends on `loco-namespaces`, decrypts standalone Secrets and can install an issuer. Each internal dependency checks the bundle content revision, observed generation and Ready condition, including during uncommitted local builds from one commit.
 
-Each Helm release accepts an optional `<release>-values` ConfigMap and `<release>-secrets` Secret, with a `values.yaml` key. Values sources are operator-owned; credentials belong in standalone Secrets referenced by name. Bundle values pin Loco images and disable the gateway subchart in the worker release. Envoy Gateway runs separately in `GatewayNamespace` mode. CRD Kustomizations disable pruning; each Loco CRD also carries prune protection.
+Each Helm release accepts an optional `<release>-values` ConfigMap and `<release>-secrets` Secret, with a `values.yaml` key. Values sources are operator-owned; credentials belong in standalone Secrets referenced by name. Bundle values pin Loco images and disable the gateway subchart in the worker release. Envoy Gateway runs separately in `GatewayNamespace` mode. The `loco-crds` layer prunes, so when a release stops shipping a CRD the upgrade removes that CRD's Kustomization and `OCIRepository`. The CRD and its objects stay: each per-CRD Kustomization disables pruning, so deleting it deletes nothing it applied, and each CRD also carries prune protection.
 
 CRD Kustomizations check for drift every hour, reducing repeated schema validation by the Kubernetes API server. Failed reconciliations retry every five minutes. Their OCI sources still poll every five minutes; Flux handles source revision and Kustomization spec changes immediately, outside the drift interval. Manual changes to installed CRDs can therefore persist for up to an hour before automatic correction.
 
