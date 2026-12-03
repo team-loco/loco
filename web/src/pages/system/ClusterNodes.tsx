@@ -139,6 +139,18 @@ function consumerColumns(
 					/>
 				),
 		},
+		...(workspace === ""
+			? [
+					{
+						id: "workspace",
+						header: "Workspace",
+						size: 130,
+						minSize: 90,
+						meta: { hideOnMobile: true },
+						cell: ({ row: { original } }) => <CellText text={original.workspaceName || "—"} />,
+					} satisfies DataColumn<AllocationConsumer>,
+				]
+			: []),
 		{
 			id: "resources",
 			header: "Resources",
@@ -205,6 +217,7 @@ function AllocationMap({
 				const className =
 					"[container-type:size] absolute block min-w-0 overflow-hidden rounded-[3px] text-left text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring hover:shadow-[inset_0_0_0_1px_var(--fg)]";
 				const consumer = tile.consumer;
+				const title = consumer?.workspaceName ? `${tile.name} (${consumer.workspaceName})` : tile.name;
 				let render = <div style={style} className={className} aria-label={label} />;
 				if (consumer !== undefined && opensWorkspace(consumer))
 					render = (
@@ -238,7 +251,7 @@ function AllocationMap({
 						/>
 					);
 				return (
-					<SpanTipTrigger key={tile.id} entries={[{ title: tile.name, color, meta: label }]} render={render}>
+					<SpanTipTrigger key={tile.id} entries={[{ title, color, meta: label }]} render={render}>
 						<span className="flex h-full flex-col justify-between gap-0.5 overflow-hidden p-0.5 @[65px]:px-2 @[65px]:py-1.5">
 							<span
 								className={cn(

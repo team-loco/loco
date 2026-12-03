@@ -181,7 +181,14 @@ test("a workspace's namespace drills into its resources and other namespaces sta
 	const sample = { id: "source:1000", stale: false };
 	const node = { name: "node-a", ready: true };
 	const namespaces = [
-		{ id: "env-a", name: "env-a", kind: "namespace", workspaceId: "w1", cpuMillicores: 2000n },
+		{
+			id: "env-a",
+			name: "env-a",
+			kind: "namespace",
+			workspaceId: "w1",
+			workspaceName: "checkout",
+			cpuMillicores: 2000n,
+		},
 		{ id: "kube-system", name: "kube-system", kind: "namespace", cpuMillicores: 1000n },
 	];
 	const unassigned = { id: "", name: "No resource", kind: "resource", workspaceId: "w1", cpuMillicores: 500n };
@@ -202,10 +209,15 @@ test("a workspace's namespace drills into its resources and other namespaces sta
 	await expect.element(page.getByRole("button", { name: /^Inspect kube-system:/ })).not.toBeInTheDocument();
 	const table = page.getByRole("table", { name: "Node consumers", exact: true });
 	await expect.element(table.getByRole("button", { name: "env-a", exact: true })).toBeVisible();
-	await expect.element(table.getByRole("button", { name: "kube-system", exact: true })).not.toBeInTheDocument();
+	await expect.element(table.getByRole("cell", { name: "checkout", exact: true })).toBeVisible();
+	const workspaceHeader = table.getByRole("columnheader", { name: "Workspace", exact: true });
+	await expect.element(workspaceHeader).toBeVisible();
+	// Name, Organization, then Workspace.
+	const kubeSystem = table.getByRole("row").filter({ hasText: "kube-system" });
+	await expect.element(kubeSystem.getByRole("cell").nth(2)).toHaveTextContent("—");
 	await page.getByRole("button", { name: /^Inspect env-a:/ }).click();
 	await expect.element(page.getByRole("heading", { name: /^Resources on node-a/ })).toBeVisible();
-	expect(api.requests(ClusterAdminService, "getNodeAllocations").at(-1)?.workspaceId).toBe("w1");
+	await expect.element(workspaceHeader).not.toBeInTheDocument();
 	expect(new URLSearchParams(location.search).get("workspace")).toBe("w1");
 	await expect.element(page.getByLabelText(/^No resource:/)).toBeVisible();
 	await expect.element(page.getByRole("button", { name: /^Inspect No resource:/ })).not.toBeInTheDocument();

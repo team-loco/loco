@@ -2421,8 +2421,10 @@ type AllocationConsumer struct {
 	// Links require an authoritative metadata record, independent of opaque CRD identities.
 	ResourceLinkAvailable bool `protobuf:"varint,11,opt,name=resource_link_available,json=resourceLinkAvailable,proto3" json:"resource_link_available,omitempty"`
 	OrgLinkAvailable      bool `protobuf:"varint,12,opt,name=org_link_available,json=orgLinkAvailable,proto3" json:"org_link_available,omitempty"`
-	unknownFields         protoimpl.UnknownFields
-	sizeCache             protoimpl.SizeCache
+	// Name of the workspace a node-level namespace belongs to; empty for other namespaces.
+	WorkspaceName string `protobuf:"bytes,13,opt,name=workspace_name,json=workspaceName,proto3" json:"workspace_name,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *AllocationConsumer) Reset() {
@@ -2537,6 +2539,13 @@ func (x *AllocationConsumer) GetOrgLinkAvailable() bool {
 		return x.OrgLinkAvailable
 	}
 	return false
+}
+
+func (x *AllocationConsumer) GetWorkspaceName() string {
+	if x != nil {
+		return x.WorkspaceName
+	}
+	return ""
 }
 
 type GetNodeAllocationsRequest struct {
@@ -3178,7 +3187,7 @@ const file_loco_cluster_v1_cluster_proto_rawDesc = "" +
 	"\x15stale_collector_count\x18\x03 \x01(\x05R\x13staleCollectorCount\x12)\n" +
 	"\x10stale_collectors\x18\x04 \x03(\tR\x0fstaleCollectors\x12,\n" +
 	"\x12missing_node_count\x18\x05 \x01(\x05R\x10missingNodeCount\x12#\n" +
-	"\rmissing_nodes\x18\x06 \x03(\tR\fmissingNodes\"\x8c\x03\n" +
+	"\rmissing_nodes\x18\x06 \x03(\tR\fmissingNodes\"\xb3\x03\n" +
 	"\x12AllocationConsumer\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x15\n" +
@@ -3192,7 +3201,8 @@ const file_loco_cluster_v1_cluster_proto_rawDesc = "" +
 	"\x04pods\x18\n" +
 	" \x01(\x05R\x04pods\x126\n" +
 	"\x17resource_link_available\x18\v \x01(\bR\x15resourceLinkAvailable\x12,\n" +
-	"\x12org_link_available\x18\f \x01(\bR\x10orgLinkAvailable\"\xbc\x02\n" +
+	"\x12org_link_available\x18\f \x01(\bR\x10orgLinkAvailable\x12%\n" +
+	"\x0eworkspace_name\x18\r \x01(\tR\rworkspaceName\"\xbc\x02\n" +
 	"\x19GetNodeAllocationsRequest\x12'\n" +
 	"\n" +
 	"cluster_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\tclusterId\x12\x1e\n" +

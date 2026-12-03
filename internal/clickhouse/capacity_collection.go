@@ -137,7 +137,7 @@ func (c *Client) CapacityConsumers(
 	}
 	// One aggregation ranks every consumer. Window totals carry the remainder, the match
 	// count and the node's totals on every returned row, so an empty page keeps them.
-	// The build namespace has no workspace; its resources count in their workspace's namespace.
+	// Namespaces without a workspace count no resources.
 	query := `SELECT id,organization,workspace,cpu,memory,pods,resources,top,
  hit AND matched_position BETWEEN ? AND ? AS on_page,matched,
  rest_cpu,rest_memory,rest_pods,rest_resources,rest_members,node_cpu,node_memory,node_resources
