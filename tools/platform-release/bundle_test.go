@@ -70,6 +70,26 @@ func TestCRDDriftChecksKeepSourcePollingAndFailureRetriesResponsive(t *testing.T
 	}
 }
 
+func TestOnlyCRDLayerPrunesItsPerCRDKustomizations(t *testing.T) {
+	t.Parallel()
+	manifest, _, namespace := bundleFixture(t)
+	files, err := buildBundle(manifest, namespace)
+	require.NoError(t, err)
+	spec := func(name string) map[string]any {
+		var item struct {
+			Spec map[string]any `json:"spec"`
+		}
+		require.NoError(t, json.Unmarshal(files[name], &item))
+		return item.Spec
+	}
+	require.Equal(t, true, spec("worker/crds.yaml")["prune"])
+	require.Equal(t, false, spec("worker/namespaces.yaml")["prune"])
+	for _, name := range []string{"placements", "builds", "gateway"} {
+		file := "layers/crds/loco-" + name + "-crd-kustomization.yaml"
+		require.Equal(t, false, spec(file)["prune"], name)
+	}
+}
+
 func TestBundleRevisionIncludesArtifactsAndImages(t *testing.T) {
 	t.Parallel()
 	for _, field := range []string{artifactsName, "images"} {

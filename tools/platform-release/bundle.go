@@ -357,7 +357,7 @@ func buildBundle(manifest releaseManifest, ns object) (releaseFiles, error) {
 			fieldInterval: "5m",
 			"sourceRef":   object{fieldKind: kindOCIRepository, fieldName: "platform-bundle"},
 			"path":        "./layers/" + entry.name,
-			"prune":       entry.name != namespacesLayer && entry.name != crdsName,
+			"prune":       entry.name != namespacesLayer,
 			"wait":        true,
 			"timeout":     "10m",
 			"postBuild":   object{"substitute": object{"PLATFORM_RELEASE": revision}},
