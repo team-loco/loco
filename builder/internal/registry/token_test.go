@@ -54,8 +54,6 @@ type fakeRegistry struct {
 	revoked   bool
 	rejected  int
 	exchange  int
-	pingFail  int
-	pings     int
 	redirect  string
 	afterReq  func(*fakeRegistry, *http.Request)
 }
@@ -137,7 +135,7 @@ func (f *fakeRegistry) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		f.serveToken(w, r)
 		return
 	}
-	if f.failPing(w, r) || !f.authorized(w, r) {
+	if !f.authorized(w, r) {
 		return
 	}
 	if f.redirect != "" && r.Method == http.MethodGet && strings.Contains(r.URL.Path, "/blobs/") {
@@ -151,20 +149,6 @@ func (f *fakeRegistry) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		f.afterReq(f, r)
 		f.mu.Unlock()
 	}
-}
-
-func (f *fakeRegistry) failPing(w http.ResponseWriter, r *http.Request) bool {
-	if r.URL.Path != "/v2/" || r.Header.Get("Authorization") != "" {
-		return false
-	}
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.pings++
-	if f.pings > f.pingFail {
-		return false
-	}
-	w.WriteHeader(http.StatusServiceUnavailable)
-	return true
 }
 
 func (f *fakeRegistry) authorized(w http.ResponseWriter, r *http.Request) bool {
@@ -427,20 +411,6 @@ func TestPushFailsOnTruncatedToken(t *testing.T) {
 	// The insecure registry handshake probes both HTTPS and HTTP.
 	if fake.exchange != 2 {
 		t.Errorf("exchanges = %d, want 2", fake.exchange)
-	}
-}
-
-func TestPingRetriesTransientFailure(t *testing.T) {
-	fake := newFakeRegistry(t, false)
-	fake.pingFail = 1
-	client := fake.client(t)
-	dir, _ := imageLayout(t)
-
-	if _, err := client.PushLayout(dir, fake.host+"/"+testRepository+":build-1", false); err != nil {
-		t.Fatalf("PushLayout: %v", err)
-	}
-	if fake.pings < 2 {
-		t.Errorf("pings = %d, want the failed ping repeated", fake.pings)
 	}
 }
 

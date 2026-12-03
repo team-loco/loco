@@ -25,15 +25,6 @@ const (
 	bearerScheme  = "bearer"
 )
 
-var transientStatusCodes = []int{
-	http.StatusRequestTimeout,
-	http.StatusTooManyRequests,
-	http.StatusInternalServerError,
-	http.StatusBadGateway,
-	http.StatusServiceUnavailable,
-	http.StatusGatewayTimeout,
-}
-
 var (
 	ErrTagExists     = errors.New("tag already exists")
 	ErrCacheTooLarge = errors.New("cache is too large")
@@ -51,19 +42,18 @@ type Client struct {
 }
 
 func New(ctx context.Context, insecure bool) *Client {
-	retryCodes := transport.WithRetryStatusCodes(transientStatusCodes...)
-	retrying := transport.NewRetry(remote.DefaultTransport, retryCodes)
 	return &Client{
 		ctx:      ctx,
 		insecure: insecure,
 		keychain: authn.DefaultKeychain,
 		base:     remote.DefaultTransport,
-		ping:     transport.NewUserAgent(retrying, userAgent),
+		ping:     transport.NewUserAgent(remote.DefaultTransport, userAgent),
 		exchange: transport.NewUserAgent(remote.DefaultTransport, userAgent),
 		now:      time.Now,
 		options: []remote.Option{
 			remote.WithContext(ctx),
 			remote.WithUserAgent(userAgent),
+			remote.WithRetryBackoff(transport.Backoff{Steps: 1}),
 		},
 	}
 }
@@ -91,7 +81,7 @@ func (c *Client) remoteOptions(repo name.Repository, action string) ([]remote.Op
 		scopes:    []string{repo.Scope(action)},
 		now:       c.now,
 	}
-	return append(options, remote.WithTransport(tokens), remote.WithRetryBackoff(transport.Backoff{Steps: 1})), nil
+	return append(options, remote.WithTransport(tokens)), nil
 }
 
 func (c *Client) nameOptions() []name.Option {

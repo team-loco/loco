@@ -15,6 +15,7 @@ import (
 
 const (
 	tokenRenewDivisor    = 2
+	maxTokenAttempts     = 2
 	defaultTokenLifetime = 60 * time.Second
 )
 
@@ -63,7 +64,7 @@ func (t *tokenTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 		if closeErr := resp.Body.Close(); closeErr != nil {
 			return nil, fmt.Errorf("close rejected response: %w", closeErr)
 		}
-		if attempt == 2 {
+		if attempt == maxTokenAttempts {
 			return nil, fmt.Errorf("%s: %w after %d attempts", t.registry, errTokenRejected, attempt)
 		}
 	}
