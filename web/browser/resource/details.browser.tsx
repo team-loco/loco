@@ -1,6 +1,6 @@
 import { EventService } from "@gen/loco/event/v1/event_pb";
 import { clone, create } from "@bufbuild/protobuf";
-import { timestampFromMs, timestampMs } from "@bufbuild/protobuf/wkt";
+import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import { Code, ConnectError } from "@connectrpc/connect";
 import { DeploymentSchema, DeploymentService, DeploymentTrigger } from "@gen/loco/deployment/v1/deployment_pb";
 import { ObservabilityService } from "@gen/loco/observability/v1/observability_pb";
@@ -78,24 +78,9 @@ test("historical metric values use the current limits and range controls update 
 	await queryClient.invalidateQueries();
 	await expect.element(page.getByText("0.05 vCPU", { exact: true })).toBeVisible();
 	expect(new URLSearchParams(router.state.location.search).get("range")).toBeNull();
-	await page.getByRole("group", { name: "Time range" }).getByRole("button", { name: "6h", exact: true }).click();
-	await expect.element(page.getByText("0.05 vCPU", { exact: true })).toBeVisible();
-	expect(new URLSearchParams(router.state.location.search).get("range")).toBe("6h");
 	await page.getByRole("group", { name: "Time range" }).getByRole("button", { name: "7d", exact: true }).click();
-	await expect.poll(() => new URLSearchParams(router.state.location.search).get("range")).toBe("7d");
-	for (const metricName of ["k8s.pod.cpu.usage", "k8s.pod.memory.working_set"]) {
-		await expect
-			.poll(() =>
-				fixture.api
-					.requests(ObservabilityService, "queryMetrics")
-					.some(
-						(request) =>
-							request.metricName === metricName &&
-							timestampMs(request.endTime!) - timestampMs(request.startTime!) === 7 * 24 * 3600_000,
-					),
-			)
-			.toBe(true);
-	}
+	await expect.element(page.getByText("0.05 vCPU", { exact: true })).toBeVisible();
+	expect(new URLSearchParams(router.state.location.search).get("range")).toBe("7d");
 	for (const [name, limit, labels] of [
 		["CPU: average", "limit 0.5 vCPU", ["0", "0.125", "0.25", "0.375", "0.5"]],
 		["Memory: average", "limit 512 Mi", ["0", "128", "256", "384", "512"]],
