@@ -376,6 +376,23 @@ postgres:
       memory: 512Mi
     limits:
       memory: 1Gi
+  # Transaction pooling for ordinary API queries. Migrations and LISTEN remain direct.
+  # @schema additionalProperties: false
+  pooler:
+    enabled: true
+    image: ghcr.io/cloudnative-pg/pgbouncer:1.26.1@sha256:9f648625e11f67f5171f1edd31648c7d02a1a4a5e1b8adf7d4a9db30dce8c22b
+    # @schema minimum: 1
+    instances: 2
+    # Maximum PostgreSQL backends per PgBouncer instance, for the API database.
+    # @schema minimum: 1
+    maxConnections: 5
+    # @schema skipProperties
+    resources:
+      requests:
+        cpu: 25m
+        memory: 32Mi
+      limits:
+        memory: 128Mi
   # Databases for other services on the same cluster, each owned by a login role whose password is
   # in passwordSecret, an existing kubernetes.io/basic-auth Secret in the release namespace.
   # @schema item: object; itemRequired: [name, owner, passwordSecret]; itemProperties: {name: {type: string, pattern: "^[a-z_][a-z0-9_]*$"}, owner: {type: string, pattern: "^[a-z_][a-z0-9_]*$"}, createRole: {type: boolean}, passwordSecret: {type: string, minLength: 1}}

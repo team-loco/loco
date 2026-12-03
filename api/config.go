@@ -500,6 +500,7 @@ func newDatabaseConfig() db.Config {
 	maxConns := positiveInt32Env("DATABASE_MAX_CONNS", defaultDatabaseMaxConns)
 	cfg := db.Config{
 		URL:              envconfig.String("DATABASE_URL", ""),
+		PoolAddress:      envconfig.String("DATABASE_POOL_ADDRESS", ""),
 		MaxConns:         maxConns,
 		MinConns:         nonNegativeInt32Env("DATABASE_MIN_CONNS", min(defaultDatabaseMinConns, maxConns)),
 		StatementTimeout: envconfig.PositiveDuration("DATABASE_STATEMENT_TIMEOUT", defaultDatabaseStatementTimeout),

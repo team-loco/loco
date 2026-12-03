@@ -195,7 +195,12 @@ func run() (err error) {
 		return err
 	}
 	defer pool.Close()
-	if err = migrations.UpRiver(context.Background(), pool); err != nil {
+	sessionPool, err := db.NewSessionPool(context.Background(), ac.DatabaseListenConfig)
+	if err != nil {
+		return err
+	}
+	defer sessionPool.Close()
+	if err = migrations.UpRiver(context.Background(), sessionPool); err != nil {
 		return err
 	}
 
@@ -214,7 +219,7 @@ func run() (err error) {
 		defer clickhouse.Close()
 	}
 
-	d, err := newDeps(ctx, ac, pool, clickhouse, telemetry{
+	d, err := newDeps(ctx, ac, pool, sessionPool, clickhouse, telemetry{
 		tracer: tracerProvider,
 		meter:  meterProvider,
 		stores: storeMetrics,
@@ -317,6 +322,7 @@ func newDeps(
 	ctx context.Context,
 	ac *APIConfig,
 	pool *pgxpool.Pool,
+	sessionPool *pgxpool.Pool,
 	clickhouse *chClient.Client,
 	otel telemetry,
 ) (*deps, error) {
@@ -452,7 +458,9 @@ func newDeps(
 		queries, secretKeyProvider, ac.Webhooks, workspaceWebhookClient, installWebhookClient,
 	))
 	schedules := periodic.schedule(workers, ac)
-	jobs, purges, err := newJobs(ac.Purge, ac.ShutdownDrainTimeout, pool, transitKeys.Ingest, otel, workers, schedules)
+	jobs, purges, err := newJobs(
+		ac.Purge, ac.ShutdownDrainTimeout, pool, sessionPool, transitKeys.Ingest, otel, workers, schedules,
+	)
 	if err != nil {
 		return nil, err
 	}

@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/riverqueue/river"
+	"github.com/riverqueue/river/riverdriver"
 	"github.com/riverqueue/river/riverdriver/riverpgxv5"
 	"github.com/riverqueue/river/rivertype"
 	"github.com/riverqueue/rivercontrib/otelriver"
@@ -70,6 +71,7 @@ func newJobs(
 	cfg PurgeConfig,
 	softStopTimeout time.Duration,
 	pool *pgxpool.Pool,
+	sessionPool *pgxpool.Pool,
 	signer ingesttoken.Signer,
 	otel telemetry,
 	workers *river.Workers,
@@ -85,7 +87,8 @@ func newJobs(
 		proxy := telemetryv1connect.NewTelemetryServiceClient(connect.NewClient(transport))
 		river.AddWorker(workers, purge.NewWorker(proxy, signer))
 	}
-	client, err := river.NewClient(riverpgxv5.New(pool), &river.Config{
+	driver := &jobDriver{Driver: riverpgxv5.New(pool), sessions: riverpgxv5.New(sessionPool)}
+	client, err := river.NewClient(driver, &river.Config{
 		Logger:       slog.Default(),
 		Middleware:   []rivertype.Middleware{otel.riverMiddleware()},
 		PeriodicJobs: periodic,
@@ -113,4 +116,14 @@ func stopJobs(client *river.Client[pgx.Tx]) {
 	if err := client.Stop(context.Background()); err != nil {
 		slog.Error("failed to stop the job queue", "error", err)
 	}
+}
+
+// jobDriver keeps River's SQL on the transaction pool and its LISTEN session direct.
+type jobDriver struct {
+	*riverpgxv5.Driver
+	sessions *riverpgxv5.Driver
+}
+
+func (d *jobDriver) GetListener(params *riverdriver.GetListenenerParams) riverdriver.Listener {
+	return d.sessions.GetListener(params)
 }
