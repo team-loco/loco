@@ -32,7 +32,6 @@ import { referenceOf } from "@/pages/resource/variables";
 import { DOCS_URL } from "@/pages/splash/links";
 
 import { ImportDialog, SecretDialog } from "./SecretDialogs";
-import { SecretsArt } from "./SecretsArt";
 import { deleteBlocked, deleteBody, matchesSearch, setterLabel } from "./secrets";
 import { InlineCode, withCode } from "@/components/design/InlineCode";
 
@@ -171,11 +170,7 @@ export function SecretsPage({
 							band
 							empty={
 								secrets.length === 0 ? (
-									<EmptyHero
-										art={<SecretsArt environment={environmentName} />}
-										title={withCode`No secrets in ${environmentName}`}
-										className="rounded-none"
-									>
+									<EmptyHero title={withCode`No secrets in ${environmentName}`} className="rounded-none">
 										<div className="mt-1.5 flex flex-wrap justify-center gap-2">
 											{canWrite && (
 												<Button onClick={openNew}>
