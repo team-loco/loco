@@ -26,7 +26,7 @@ def flatten(values):
     return {item["key"]: item["value"].get("stringValue") for item in values}
 
 
-# Each signal: the attribute Envoy names the upstream cluster in, the payload wrapping
+# Each signal: Envoy's trusted route attribute, the payload wrapping
 # one record per resource, and the records the file exporter wrote, with their resource.
 SIGNALS = {
     "traces": (
@@ -60,7 +60,7 @@ SIGNALS = {
         ],
     ),
     "logs": (
-        "upstream_cluster",
+        "route_name",
         lambda resource, record: {
             "resourceLogs": [
                 {
@@ -142,9 +142,10 @@ def route_records(request, worker_relays, tmp_path_factory):
             }
         },
     }
-    record = attributes(
-        {**FORGED, cluster: f"httproute/{namespace()}/resource-resource-a-route/rule/0"}
-    )
+    route = f"httproute/{namespace()}/resource-resource-a-route/rule/0"
+    if signal == "logs":
+        route += "/match/0/app_example_com"
+    record = attributes({**FORGED, cluster: route})
     directory = tmp_path_factory.mktemp(signal)
     with run_collector(directory, config, "workload-collector") as collector:
         for resource in ({GATEWAY_LABEL: "loco"}, {"service.name": "dependency"}):
