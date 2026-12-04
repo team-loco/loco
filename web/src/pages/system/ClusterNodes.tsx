@@ -362,6 +362,7 @@ export function ClusterNodes({ clusterId }: { clusterId: string }) {
 		},
 	);
 	const data = inspector.data;
+	const hasChartScope = data?.node !== undefined || (nodes.data?.nodes.length ?? 0) > 0;
 	const node = data?.node;
 	const choose = (id: string) => {
 		void setParams({
@@ -560,14 +561,14 @@ export function ClusterNodes({ clusterId }: { clusterId: string }) {
 							}}
 						/>
 					)}
-					{selected !== "" && (
-						<div className="mt-4">
-							<div className="mb-2 text-[12px] text-fg2">Usage · {selected} · 1h</div>
-							<NodeRuntimeSignals clusterId={clusterId} nodeName={selected} />
-						</div>
-					)}
 				</div>
 			</div>
+			{hasChartScope && (
+				<div className="px-4 pb-2">
+					<NodeRuntimeSignals clusterId={clusterId} nodeName={selected} />
+				</div>
+			)}
+
 			{selected !== "" && sample !== undefined && (
 				<div className="border-t border-line" id="node-consumers" aria-busy={inspector.isFetching}>
 					<div className="flex flex-wrap items-center justify-between gap-3 px-5 py-3">

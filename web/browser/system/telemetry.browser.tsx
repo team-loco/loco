@@ -219,12 +219,7 @@ test("system logs filter components and carry the range and filter to applicable
 	await expect.element(page.getByRole("region", { name: "Open streams", exact: true })).toBeVisible();
 	await expect.poll(() => api.requests(ObservabilityAdminService, "queryMetrics").length).toBeGreaterThan(0);
 	const stores = /^loco\.(clickhouse|postgres)\./;
-	const perCluster = new Set([
-		"k8s.deployment.available",
-		"k8s.pod.cpu.limit.current",
-		"k8s.pod.memory.limit.current",
-		"pgxpool.max_connections",
-	]);
+	const perCluster = new Set(["k8s.deployment.available", "pgxpool.max_connections"]);
 	for (const request of api.requests(ObservabilityAdminService, "queryMetrics")) {
 		expect(request.attributes["component"]).toBe("loco-api");
 		expect(request.metricName).not.toContain("controller");
@@ -309,17 +304,20 @@ test("clearing a cluster filter restores every metric group", async () => {
 	await expect.element(page.getByRole("region", { name: "Reconciles", exact: true })).toHaveLength(2);
 });
 
-test("every component draws its summed memory limit dashed", async () => {
-	await setup(metricsRoute);
-	// Every component's pods, the proxy's two-container pod among them, draw their summed limit dashed.
-	const memory = page.getByRole("region", { name: "Memory vs limit", exact: true });
-	await expect.element(memory).toHaveLength(5);
-	for (const chart of memory.all()) {
-		const dashed = () =>
-			[...chart.element().querySelectorAll(".recharts-line-curve")].filter(
-				(line) => (line.getAttribute("stroke-dasharray") ?? "") !== "",
-			);
-		await expect.poll(() => dashed().length).toBe(1);
+test("each component compares usage with requests and limits for the same pods", async () => {
+	const { api } = await setup(metricsRoute);
+	await expect.element(page.getByRole("region", { name: "Memory vs limit", exact: true })).toHaveLength(5);
+	const requests = api.requests(ObservabilityService, "queryMetrics");
+	for (const component of ["loco-api", "loco-obs-proxy", "loco-controller", "loco-build-controller", "loco-ui"]) {
+		const componentRequests = requests.filter((request) => request.attributes["component"] === component);
+		for (const metricName of [
+			"k8s.pod.memory.working_set",
+			"k8s.pod.memory.request.current",
+			"k8s.pod.memory.limit.current",
+		]) {
+			const request = componentRequests.find((item) => item.metricName === metricName);
+			expect(request?.groupBy).toBe(MetricGroup.POD);
+		}
 	}
 });
 

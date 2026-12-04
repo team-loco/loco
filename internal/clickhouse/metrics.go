@@ -11,6 +11,7 @@ import (
 
 	observabilityv1 "github.com/team-loco/loco/gen/go/loco/observability/v1"
 	"google.golang.org/protobuf/proto"
+	"github.com/team-loco/loco/internal/capacitymetrics"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
@@ -267,13 +268,20 @@ var (
 	podMemory = podUsage{"k8s.pod.memory.working_set", "k8s.container.memory_limit"}
 )
 
+const podLimitColumn = "PodLimit"
+
 // podLimitMetrics maps each pod limit metric to its usage and the value it takes from Value and PodLimit.
 var podLimitMetrics = map[string]struct {
 	podUsage
 	value string
 }{
-	"k8s.pod.cpu.limit.current":        {podCPU, "PodLimit"},
-	"k8s.pod.memory.limit.current":     {podMemory, "PodLimit"},
+	"k8s.pod.cpu.request.current": {podUsage{"k8s.pod.cpu.usage", "k8s.container.cpu_request"}, podLimitColumn},
+	"k8s.pod.memory.request.current": {
+		podUsage{"k8s.pod.memory.working_set", "k8s.container.memory_request"},
+		podLimitColumn,
+	},
+	"k8s.pod.cpu.limit.current":        {podCPU, podLimitColumn},
+	"k8s.pod.memory.limit.current":     {podMemory, podLimitColumn},
 	"k8s.pod.cpu.limit.utilization":    {podCPU, "Value / PodLimit"},
 	"k8s.pod.memory.limit.utilization": {podMemory, "Value / PodLimit"},
 }
@@ -320,11 +328,11 @@ func metricsFilters(req *MetricsQuery, b binder) []string {
 	whereParts := metricsScope(req, b)
 	for _, key := range slices.Sorted(maps.Keys(req.GetAttributes())) {
 		whereParts = append(whereParts,
-			metricAttribute(req.GetWorkspaceId(), key, b)+" = "+b.str(req.GetAttributes()[key]))
+			metricAttribute(req.GetWorkspaceId(), req.GetMetricName(), key, b)+" = "+b.str(req.GetAttributes()[key]))
 	}
 	for _, match := range req.GetAttributeIn() {
 		// Positional arguments bind in the order the SQL names them: the key, then its values.
-		column := metricAttribute(req.GetWorkspaceId(), match.GetKey(), b)
+		column := metricAttribute(req.GetWorkspaceId(), req.GetMetricName(), match.GetKey(), b)
 		values := make([]string, 0, len(match.GetValues()))
 		for _, value := range match.GetValues() {
 			values = append(values, b.str(value))
@@ -405,6 +413,13 @@ func labelGroup(
 	}
 }
 
+// Reservation collectors attach changing sample IDs to each point. Only pod identity
+// separates streams; the sample ID must not split one pod into several contributors.
+var podMetricSources = map[string]struct{ pointIdentity, nodeAttribute string }{
+	capacitymetrics.CPU:    {"map('pod_uid', Attributes['pod_uid'])", capacitymetrics.Node},
+	capacitymetrics.Memory: {"map('pod_uid', Attributes['pod_uid'])", capacitymetrics.Node},
+}
+
 // Each pod counts by the share of the bucket it reported in, measured against the resource's most
 // complete pod, so usage neither grows with scrape frequency nor doubles while a rollout overlaps pods.
 func sumPodMetricsQuery(req *MetricsQuery, timeout time.Duration) (string, []any) {
@@ -417,17 +432,24 @@ func sumPodMetricsQuery(req *MetricsQuery, timeout time.Duration) (string, []any
 	if req.GetCombineResources() {
 		resource = "''"
 	}
+	pointIdentity := "mapSort(Attributes)"
+	if source, ok := podMetricSources[req.GetMetricName()]; ok {
+		pointIdentity = source.pointIdentity
+	}
 	query := fmt.Sprintf(
 		`SELECT %s AS GroupResource, CAST([], 'Array(String)') AS SeriesGroup, false AS Rest, Region, bucket,
  sum(usage), 'gauge', toInt32(0), false
  FROM (SELECT ResourceId, Region, bucket, sum(total) / max(samples) AS usage
  FROM (SELECT ResourceId, ResourceAttributes['k8s.pod.uid'] AS uid,
- ResourceAttributes['k8s.pod.name'] AS name, %s AS Region,
+ ResourceAttributes['k8s.pod.name'] AS name,
+ ResourceAttributes['k8s.node.name'] AS node, ResourceAttributes['k8s.container.name'] AS container,
+ %s AS point_attributes, %s AS Region,
  toStartOfInterval(TimeUnix, INTERVAL %d SECOND) AS bucket, sum(Value) AS total, count() AS samples
- FROM otel_metrics_gauge WHERE %s GROUP BY ResourceId, uid, name, Region, bucket)
+ FROM otel_metrics_gauge WHERE %s GROUP BY ResourceId, uid, name, node, container, point_attributes, Region, bucket)
  GROUP BY ResourceId, Region, bucket)
  GROUP BY GroupResource, Region, bucket ORDER BY GroupResource, Region, bucket SETTINGS max_execution_time = %d`,
 		resource,
+		pointIdentity,
 		metricRegionColumn(req),
 		req.GetIntervalSeconds(),
 		strings.Join(filters, " AND "),

@@ -2,6 +2,7 @@ package clickhouse
 
 import (
 	"cmp"
+	"math"
 	"strconv"
 	"strings"
 	"testing"
@@ -237,6 +238,23 @@ func TestInstallationPodLimitsSumEachPodsContainers(t *testing.T) {
 		systemSample{cluster: clusterB, pod: podC, container: proxyContainer, at: start, value: 300},
 		systemSample{cluster: clusterB, pod: podC, container: gatewayContainer, at: start, value: 300},
 	)
+	f.insertSystemSamples(t, "k8s.container.cpu_request", false,
+		systemSample{cluster: clusterA, pod: podA, container: proxyContainer, at: start, value: 0.2},
+		systemSample{cluster: clusterA, pod: podA, container: gatewayContainer, at: start, value: 0.1},
+	)
+	assertPodValues(
+		t,
+		f.groupValues(
+			t,
+			"k8s.pod.cpu.request.current",
+			maxAggregation,
+			observabilityv1.MetricGroup_METRIC_GROUP_POD,
+			7,
+			start,
+			end,
+		),
+		map[string]float64{clusterA + "/" + podA: 0.3},
+	)
 	cluster := observabilityv1.MetricGroup_METRIC_GROUP_CLUSTER
 	assertPodValues(t,
 		f.groupValues(t, "k8s.pod.memory.limit.current", maxAggregation, cluster, 7, start, end),
@@ -419,4 +437,69 @@ func TestInstallationHistogramsSplitByGroupAndKeepTopGroups(t *testing.T) {
 		clusterA + "/" + "web-x": 20.0 / 60,
 		restGroup:                14.0 / 60,
 	})
+}
+
+func TestReservationUsageFiltersItsReportedNodeAndSumsEveryPod(t *testing.T) {
+	f := newQueryFixture(t)
+	at := f.start.Truncate(time.Minute)
+	for _, sample := range []struct {
+		node, pod string
+		value     float64
+	}{{"a", "service-pod", 0.2}, {"a", "processor", 0.3}, {"b", "background", 0.8}} {
+		attrs := map[string]string{
+			workspaceAttributeKey: systemtenant.WorkspaceID,
+			retentionAttributeKey: "1",
+			clusterAttribute:      clusterA,
+		}
+		for i := range 4 {
+			source := "before-restart"
+			if i >= 2 {
+				source = "after-restart"
+			}
+			point := map[string]string{"node": sample.node, "pod_uid": sample.pod, "source_id": source}
+			if err := f.conn.Exec(
+				t.Context(),
+				"INSERT INTO otel_metrics_gauge (ResourceAttributes,Attributes,MetricName,TimeUnix,Value) VALUES (?,?,?,?,?)",
+				attrs,
+				point,
+				"loco_pod_cpu_request_cores",
+				at.Add(time.Duration(i)*10*time.Second),
+				sample.value,
+			); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	req := &observabilityv1.QueryMetricsRequest{
+		WorkspaceId:     systemtenant.WorkspaceID,
+		Installation:    true,
+		MetricName:      "loco_pod_cpu_request_cores",
+		Aggregation:     avgAggregation,
+		SumPods:         true,
+		IntervalSeconds: 60,
+		StartTime: timestamppb.New(
+			at,
+		),
+		EndTime:    timestamppb.New(at.Add(time.Minute)),
+		Attributes: map[string]string{"cluster": clusterA},
+	}
+	for _, check := range []struct {
+		node string
+		want float64
+	}{{"", 1.3}, {"a", 0.5}} {
+		if check.node != "" {
+			req.Attributes["node"] = check.node
+		}
+		series, err := f.client.QueryMetrics(t.Context(), req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(series) != 1 || len(series[0].GetPoints()) != 1 {
+			t.Fatalf("node %q series=%v", check.node, series)
+		}
+		got := series[0].GetPoints()[0].GetValue()
+		if math.Abs(got-check.want) > 1e-9 {
+			t.Fatalf("node %q request=%g, want %g", check.node, got, check.want)
+		}
+	}
 }

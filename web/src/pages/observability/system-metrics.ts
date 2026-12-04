@@ -23,7 +23,8 @@ export interface SystemChart {
 	/** Splits the lines by this instead of the group's split. */
 	split?: SystemSplit;
 	/** A metric drawn dashed, one line per cluster, as the ceiling the lines rise to. */
-	ceiling?: { metric: string; name: string };
+	ceiling?: { metric: string; name: string; split?: SystemSplit };
+	request?: { metric: string; name: string };
 }
 
 /** What a group's charts draw a line for: each worker cluster or each pod. */
@@ -94,9 +95,10 @@ export const CPU_VS_LIMIT: SystemChart = {
 	metric: "k8s.pod.cpu.usage",
 	aggregation: "avg",
 	unit: " vCPU",
-	noun: "in use, dashed limit",
+	noun: "usage / requested / limit",
 	format: (value) => formatCpu(value * 1000),
-	ceiling: { metric: "k8s.pod.cpu.limit.current", name: "Limit" },
+	ceiling: { metric: "k8s.pod.cpu.limit.current", name: "Limit", split: MetricGroup.POD },
+	request: { metric: "k8s.pod.cpu.request.current", name: "Requested" },
 };
 
 export const MEMORY_VS_LIMIT: SystemChart = {
@@ -105,10 +107,11 @@ export const MEMORY_VS_LIMIT: SystemChart = {
 	metric: "k8s.pod.memory.working_set",
 	aggregation: "avg",
 	unit: " Mi",
-	noun: "working set, dashed limit",
+	noun: "working set / requested / limit",
 	format: formatMemory,
 	scale: 1 / MEBIBYTE,
-	ceiling: { metric: "k8s.pod.memory.limit.current", name: "Limit" },
+	ceiling: { metric: "k8s.pod.memory.limit.current", name: "Limit", split: MetricGroup.POD },
+	request: { metric: "k8s.pod.memory.request.current", name: "Requested" },
 };
 
 /** OpenTelemetry's server-fault status codes for an RPC server; every other code is the caller's doing. */
@@ -294,7 +297,7 @@ export const SYSTEM_GROUPS: SystemGroup[] = [
 	},
 ];
 
-/** One request a chart sends per scope: its own metric, or its ceiling, named after the ceiling. */
+/** One request a chart sends per scope: its usage, request, or limit. */
 export interface SystemQuery {
 	metric: string;
 	aggregation: SystemChart["aggregation"];
@@ -303,7 +306,7 @@ export interface SystemQuery {
 	ceiling: string | null;
 }
 
-/** The requests a chart in group sends: its metric, then the ceiling the metric rises to, per cluster. */
+/** The requests a chart in group sends: its usage, request and limit, grouped by the same identity. */
 export function chartQueries(chart: SystemChart, group: SystemGroup): SystemQuery[] {
 	const own = {
 		metric: chart.metric,
@@ -312,9 +315,24 @@ export function chartQueries(chart: SystemChart, group: SystemGroup): SystemQuer
 		split: chart.split ?? group.split,
 		ceiling: null,
 	};
-	if (chart.ceiling === undefined) return [own];
-	const { metric, name } = chart.ceiling;
-	return [own, { metric, aggregation: "max", attributeIn: [], split: MetricGroup.CLUSTER, ceiling: name }];
+	const bounds: SystemQuery[] = [];
+	if (chart.request !== undefined)
+		bounds.push({
+			metric: chart.request.metric,
+			aggregation: "max",
+			attributeIn: [],
+			split: own.split,
+			ceiling: chart.request.name,
+		});
+	if (chart.ceiling !== undefined)
+		bounds.push({
+			metric: chart.ceiling.metric,
+			aggregation: "max",
+			attributeIn: [],
+			split: chart.ceiling.split ?? MetricGroup.CLUSTER,
+			ceiling: chart.ceiling.name,
+		});
+	return [own, ...bounds];
 }
 
 /** The groups the @component terms of a metrics query leave; the collectors' group has no component to name. */

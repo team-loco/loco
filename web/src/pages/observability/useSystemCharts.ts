@@ -67,13 +67,15 @@ export function useSystemCharts(
 				name: query.ceiling === null ? name : `${name} · ${query.ceiling}`,
 				series,
 				dashed: query.ceiling !== null,
+				dash: query.ceiling === "Requested" ? "3 3" : "8 4",
 			}));
 		});
-		return lines.map(({ key, name, series, dashed }) => ({
+		return lines.map(({ key, name, series, dashed, dash }) => ({
 			key,
 			name,
 			color: seriesColor(lineColor(key)),
 			dashed,
+			dash: dashed ? dash : "",
 			limits: [],
 			points: series.points.flatMap((p) => {
 				const t = maybeTsMs(p.timestamp);
