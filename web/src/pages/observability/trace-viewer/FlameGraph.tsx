@@ -44,9 +44,9 @@ export function FlameGraph({
 	const { blocks, depth } = useMemo(() => zoomLayout(layout, zoom), [layout, zoom]);
 	const related = useMemo(() => lineage(trace, selected.spanId), [trace, selected.spanId]);
 	const ticks = offsetTicks(trace.duration, zoom);
-	// The tooltip belongs to the hovered bar’s zoom layout; zooming dismisses that anchor.
-	const [tip, setTip] = useState<{ anchor: HTMLElement; zoom: Zoom } | null>(null);
-	const anchor = tip?.anchor ?? null;
+	// The tooltip belongs to the hovered bar's zoom layout; zooming dismisses that anchor.
+	const [tip, setTip] = useState<{ anchor: HTMLElement; layout: typeof blocks } | null>(null);
+	const anchor = tip?.layout === blocks ? tip.anchor : null;
 	const [open, setOpen] = useState(false);
 	const tipId = useId();
 	const tipBlock = anchor === null ? undefined : blocks.find((b) => b.span.spanId === anchor.dataset["spanId"]);
@@ -64,7 +64,7 @@ export function FlameGraph({
 	const showTip = (target: EventTarget) => {
 		const bar = spanBar(target);
 		if (bar === null) return;
-		setTip({ anchor: bar, zoom });
+		setTip({ anchor: bar, layout: blocks });
 		setOpen(true);
 	};
 	const hideTip = (next: EventTarget | null) => {
@@ -148,7 +148,7 @@ export function FlameGraph({
 						</button>
 					);
 				})}
-				{tip?.zoom === zoom && (
+				{anchor !== null && (
 					<AnchoredSpanTip
 						id={tipId}
 						open={open && tipBlock !== undefined}
