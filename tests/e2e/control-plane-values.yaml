@@ -38,6 +38,7 @@ api:
     auth: token
   env:
     APP_ENV: PRODUCTION
+    WEB_URL: http://app.e2e.test.local
     ORG_LINKS: '[{"label":"Support","url":"https://support.e2e.test.local/orgs/{orgId}"}]'
 obsProxy:
   image:

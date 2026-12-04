@@ -109,6 +109,7 @@ For optional static UI audits, configure `sourceRoots` for the relevant frontend
   affects, against a kept platform (`mise run e2e <shard> <test> --keep`, then rerun with
   `--skip-build`); the PR's CI is the from-scratch run. A setup failure is a harness bug to log and fix, not a reason to
   loop reruns.
+- For a compile-only test check, use `go test -c -o <scratch-path>`. `go test -run '^$'` still runs `TestMain` and can start a platform.
 
 ## Dependencies and Configuration
 
