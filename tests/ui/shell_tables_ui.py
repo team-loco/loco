@@ -124,9 +124,12 @@ def ordering(page):
     ):
         page.goto(base + "/resources?env=production")
     table = resources_table(page)
-    expect(
-        table.get_by_role("columnheader", name="Staging EU West", exact=True)
-    ).to_be_visible()
+    staging = table.get_by_role("columnheader", name="Staging EU West", exact=True)
+    expect(staging).to_have_count(0)
+    table.get_by_role("button", name="Add a column", exact=True).click()
+    page.get_by_role("menuitemcheckbox", name="Staging EU West", exact=True).click()
+    page.keyboard.press("Escape")
+    expect(staging).to_be_visible()
     expect(table.get_by_role("checkbox")).to_have_count(0)
     expect(
         table.get_by_role("columnheader", name="Production", exact=True)
@@ -143,7 +146,7 @@ with session(repo / "tests/ui/out/shell-tables") as browser:
             body.get("environmentScoped") is True
             and body.get("environmentId") == production_id()
             and body.get("orderBy") == "RESOURCE_ORDER_STATUS"
-            and body.get("pageSize") == 25
+            and body.get("pageSize") == 10
         ),
     ):
         page.goto(base + "?env=production")

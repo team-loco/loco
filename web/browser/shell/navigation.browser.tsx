@@ -217,7 +217,9 @@ test("shortcut help opens from commands, the account menu and ?, and leaves typi
 	await userEvent.keyboard("{Escape}");
 	await expect.element(shortcuts).not.toBeInTheDocument();
 	await page.getByRole("button").filter({ hasText: "Olivia Owner" }).click();
-	await page.getByRole("menuitem", { name: "Keyboard shortcuts", exact: true }).click();
+	const shortcutsAction = page.getByRole("menuitem", { name: "Keyboard shortcuts", exact: true });
+	await expect.element(shortcutsAction.getByText("?", { exact: true })).toBeVisible();
+	await shortcutsAction.click();
 	await expect.element(shortcuts).toBeVisible();
 	await shortcuts.getByRole("button", { name: "Close", exact: true }).click();
 	await page.getByRole("heading", { name: "Resources", exact: true }).click();

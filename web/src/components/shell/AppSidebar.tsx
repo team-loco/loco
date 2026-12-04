@@ -380,7 +380,9 @@ function MenuLink({
 			className={menuItem}
 		>
 			{children}
-			<span className="flex text-fg3 [&_svg]:size-[17px]">{icon}</span>
+			<span aria-hidden className="flex text-fg3 [&_svg]:size-[17px]">
+				{icon}
+			</span>
 		</DropdownMenuItem>
 	);
 }

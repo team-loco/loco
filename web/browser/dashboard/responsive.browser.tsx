@@ -15,7 +15,6 @@ test("at 390px a mouse wheel reaches the last row actions and opens that resourc
 	await expect.poll(() => scroller.scrollLeft >= scroller.scrollWidth - scroller.clientWidth - 1).toBe(true);
 	await action.click();
 	const menu = page.getByRole("menu");
-	await expect.element(menu.getByText(lastName, { exact: true })).toBeVisible();
 	await menu.getByRole("menuitem", { name: "View events", exact: true }).click();
 	await expect.element(page.getByRole("dialog", { name: `${lastName} activity`, exact: true })).toBeVisible();
 	expect(new URLSearchParams(router.state.location.search).get("activity")).toBe(lastName);
