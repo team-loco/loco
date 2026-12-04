@@ -193,6 +193,15 @@ func TestClusterEventHistoryKeepsDeploymentReportsInTheirCluster(t *testing.T) {
 		if readErr != nil {
 			t.Fatal(readErr)
 		}
+		preview, previewErr := f.queries.ListClusterEvents(t.Context(), &cluster)
+		if previewErr != nil {
+			t.Fatal(previewErr)
+		}
+		for _, row := range preview {
+			if row.Event.Type == events.ResourceDegraded && row.Event.Message != cluster.String() {
+				t.Fatalf("preview leaked another cluster: %v", row)
+			}
+		}
 		if len(entries) != 1 || entries[0].Message != cluster.String() {
 			t.Fatalf("cluster %s got reports %v", cluster, entries)
 		}

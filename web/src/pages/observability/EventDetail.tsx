@@ -1,7 +1,7 @@
 import { ChevronDownIcon, ChevronUpIcon, PlusIcon, WebhookIcon, XIcon } from "lucide-react";
 import type { KeyboardEventHandler } from "react";
 import { Scope } from "@gen/loco/token/v1/token_pb";
-import { Link } from "react-router";
+import { Link, useParams } from "react-router";
 
 import { Button } from "@/components/design/Button";
 import { CopyId } from "@/components/design/CopyId";
@@ -15,16 +15,16 @@ import { useEnvironments } from "@/hooks/useEnvironment";
 import { useHeldWhileClosed } from "@/hooks/useHeldWhileClosed";
 import { scopeLevel, useMyScopes } from "@/hooks/useMyScopes";
 import { useNow } from "@/hooks/useNow";
-import { aroundWindow } from "@/lib/obs-time";
+import { aroundWindow, windowValues } from "@/lib/obs-time";
 import { cn, formatShortId } from "@/lib/utils";
-import { auditPath, resourcePath, webhooksPath } from "@/lib/routes";
+import { auditPath, resourcePath, webhooksPath, observabilityPath, systemObservabilityPath } from "@/lib/routes";
 import { agoLabel, formatFullTime } from "@/lib/time";
 import { useTimePreferences } from "@/lib/useTimePreferences";
 
 import { useObs } from "./context";
 import { PlainCode } from "./shared";
 import { eventDataLabel, eventJson, eventValue, producerText, severityStyle, type EventItem } from "./events";
-import { quoteValue, withToken } from "./query";
+import { quoteValue, withToken, queryStr } from "./query";
 
 export function EventIcon({ item }: { item: EventItem }) {
 	return (
@@ -60,16 +60,33 @@ export function EventDetail({ item, onKeyDown, ...nav }: Props) {
 }
 
 function EventBody({ item, onPrev, onNext, onClose }: Omit<Props, "item" | "onKeyDown"> & { item: EventItem }) {
-	const { orgId, workspaceId, tokens, text, setQuery, goTo, installation } = useObs();
+	const { orgId, workspaceId, tokens, text, setQuery, installation } = useObs();
 	const { environments } = useEnvironments(!installation);
 	const scopes = useMyScopes();
-	const admin = scopes.workspaceLevel(orgId, workspaceId) >= scopeLevel(Scope.ADMIN);
+	const { clusterId = "" } = useParams();
+	const eventOrg = item.event.orgId || orgId;
+	const eventWorkspace = item.event.workspaceId || workspaceId;
+	const tenantScope = eventOrg !== "" && eventWorkspace !== "";
+	const admin = tenantScope && scopes.workspaceLevel(eventOrg, eventWorkspace) >= scopeLevel(Scope.ADMIN);
 	const pref = useTimePreferences();
 	const now = useNow();
 	const [copied, copy] = useCopy();
 	const raw = eventJson(item);
 	const envSlug = environments.find((e) => e.id === item.environmentId)?.slug ?? null;
 	const environment = envSlug ?? item.environmentId;
+	const diagnosticPath = (view: "logs" | "metrics") => {
+		const link = { ...windowValues(aroundWindow(item.ts, now.getTime())), at: item.ts };
+		if (tenantScope)
+			return observabilityPath(eventOrg, eventWorkspace, view, {
+				...link,
+				env: environment,
+				r: item.resourceId === "" ? [] : [item.resourceId],
+			});
+		let cluster = clusterId;
+		if (cluster === "" && item.event.subjectType === "cluster") cluster = item.event.subjectId;
+		const q = cluster === "" ? "" : queryStr([{ neg: false, key: "cluster", value: quoteValue(cluster) }], "");
+		return systemObservabilityPath(view, { ...link, q });
+	};
 	const fields: { key: string; value: string; shown?: string; filter: boolean; href?: string }[] = [
 		{ key: "type", value: item.type, filter: true },
 		{ key: "resource", value: item.resourceName, filter: true },
@@ -173,17 +190,8 @@ function EventBody({ item, onPrev, onNext, onClose }: Omit<Props, "item" | "onKe
 						</DropdownMenuItem>
 						<DropdownMenuSeparator />
 						{(["logs", "metrics"] as const).map((view) => (
-							<DropdownMenuItem
-								key={view}
-								onClick={() => {
-									goTo(view, {
-										range: aroundWindow(item.ts, Date.now()),
-										tokens: [{ neg: false, key: "resource", value: item.resourceName }],
-										focusTs: item.ts,
-									});
-								}}
-							>
-								{view === "logs" ? "Logs" : "Metrics"} around this event
+							<DropdownMenuItem key={view} render={<Link to={diagnosticPath(view)} />}>
+								{view === "logs" ? "View logs" : "View metrics"}
 							</DropdownMenuItem>
 						))}
 						{item.resourceId !== "" && (
@@ -224,7 +232,7 @@ function EventBody({ item, onPrev, onNext, onClose }: Omit<Props, "item" | "onKe
 							className="ml-auto"
 							variant="outline"
 							nativeButton={false}
-							render={<Link to={webhooksPath(orgId, workspaceId, item.type)} />}
+							render={<Link to={webhooksPath(eventOrg, eventWorkspace, item.type)} />}
 							title={`Get a webhook for every ${item.type}`}
 						>
 							<WebhookIcon />

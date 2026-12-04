@@ -445,17 +445,23 @@ func TestReservationUsageFiltersItsReportedNodeAndSumsEveryPod(t *testing.T) {
 			retentionAttributeKey: "1",
 			clusterAttribute:      clusterA,
 		}
-		point := map[string]string{"node": sample.node, "pod_uid": sample.pod}
-		if err := f.conn.Exec(
-			t.Context(),
-			"INSERT INTO otel_metrics_gauge (ResourceAttributes,Attributes,MetricName,TimeUnix,Value) VALUES (?,?,?,?,?)",
-			attrs,
-			point,
-			"loco_pod_cpu_request_cores",
-			at,
-			sample.value,
-		); err != nil {
-			t.Fatal(err)
+		for i := range 4 {
+			source := "before-restart"
+			if i >= 2 {
+				source = "after-restart"
+			}
+			point := map[string]string{"node": sample.node, "pod_uid": sample.pod, "source_id": source}
+			if err := f.conn.Exec(
+				t.Context(),
+				"INSERT INTO otel_metrics_gauge (ResourceAttributes,Attributes,MetricName,TimeUnix,Value) VALUES (?,?,?,?,?)",
+				attrs,
+				point,
+				"loco_pod_cpu_request_cores",
+				at.Add(time.Duration(i)*10*time.Second),
+				sample.value,
+			); err != nil {
+				t.Fatal(err)
+			}
 		}
 	}
 	req := &observabilityv1.QueryMetricsRequest{

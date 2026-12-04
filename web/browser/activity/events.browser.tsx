@@ -111,11 +111,11 @@ test("long diagnostics wrap, raw events scroll, clipboard actions preserve data 
 	expect(href.pathname).toBe(`${base}/webhooks`);
 	expect(Object.fromEntries(href.searchParams)).toEqual({ new: "1", types: "resource.degraded" });
 	await drawer().getByRole("button", { name: "Event actions", exact: true }).click();
-	for (const name of ["Logs around this event", "Metrics around this event"])
+	for (const name of ["View logs", "View metrics"])
 		await expect.element(page.getByRole("menuitem", { name, exact: true })).toBeVisible();
 	await expect
 		.element(page.getByRole("menuitem", { name: "Open resource", exact: true }))
-		.toHaveAttribute("href", `${base}/resource/res-1`);
+		.toHaveAttribute("href", `${base}/resource/res-1?env=production`);
 	const audit = new URL(
 		page.getByRole("menuitem", { name: "Open in audit log", exact: true }).element().getAttribute("href")!,
 		location.origin,

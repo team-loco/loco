@@ -83,9 +83,10 @@ func TestNativeHistogramPercentilesKeepOuterBucketBoundaries(t *testing.T) {
 			positiveCounts, zeroCount, want = []uint64{}, 20, 0
 		}
 		if err := f.conn.Exec(t.Context(), `INSERT INTO otel_metrics_exponential_histogram
- (ResourceAttributes,MetricName,TimeUnix,Scale,PositiveBucketCounts,
+ (ResourceAttributes,MetricName,StartTimeUnix,TimeUnix,Scale,PositiveBucketCounts,
  NegativeBucketCounts,ZeroCount,Count,AggregationTemporality)
- VALUES (?,?,?,0,?,?,?,20,1)`, attrs, metric, start, positiveCounts, negativeCounts, zeroCount); err != nil {
+ VALUES (?,?,?,?,0,?,?,?,20,1)`,
+			attrs, metric, start, start.Add(30*time.Second), positiveCounts, negativeCounts, zeroCount); err != nil {
 			t.Fatal(err)
 		}
 		req := metricsRequest(start, start.Add(time.Minute))

@@ -599,11 +599,9 @@ export function ClusterNodes({ clusterId }: { clusterId: string }) {
 					)}
 				</div>
 			</div>
-			{(nodes.data?.nodes.length ?? 0) > 0 && (
-				<div className="px-4 pb-2">
-					<NodeRuntimeSignals clusterId={clusterId} nodeName={selected} />
-				</div>
-			)}
+			<div className="px-4 pb-2">
+				<NodeRuntimeSignals clusterId={clusterId} nodeName={selected} />
+			</div>
 
 			{sample !== undefined && (
 				<div className="border-t border-line" id="node-consumers" aria-busy={inspector.isFetching}>

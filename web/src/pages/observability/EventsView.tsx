@@ -81,7 +81,8 @@ export function EventsView({ clusterId = "" }: { clusterId?: string }) {
 	const deploymentId = liveTokens("events", tokens, "deployment")[0]?.value ?? "";
 	// A deployment fixes the scope: its events keep their own environments and types.
 	const followsDeployment = deploymentId !== "";
-	const readEnvironmentId = followsDeployment ? "" : (environment?.id ?? "");
+	const allEventEnvironments = followsDeployment || installation;
+	const readEnvironmentId = allEventEnvironments ? "" : (environment?.id ?? "");
 	const types = followsDeployment || installation ? [] : ENVIRONMENT_EVENT_TYPES;
 	const base = {
 		orgId,

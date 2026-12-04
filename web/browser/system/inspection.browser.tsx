@@ -3,7 +3,7 @@ import { ClusterAdminService } from "@gen/loco/cluster/v1/cluster_pb";
 import { ObservabilityService } from "@gen/loco/observability/v1/observability_pb";
 import { EventService } from "@gen/loco/event/v1/event_pb";
 import { expect, test } from "vitest";
-import { page } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 import { ClusterNodes } from "@/pages/system/ClusterNodes";
 import { SystemClusterEvents } from "@/pages/system/ClusterEvents";
 import { SystemTime } from "@/pages/system/shared";
@@ -30,8 +30,8 @@ export function inspectionApi() {
 	return systemApi()
 		.on(ClusterAdminService, {
 			listClusters: () => ({ clusters: [{ id: clusterId, name: "staging-us-ca-1", region: "us-ca-1" }] }),
-			listClusterNodes: () => ({
-				nodes: [node("node-a"), node("node-b")],
+			listClusterNodes: (request) => ({
+				nodes: request.query === "missing" ? [] : [node("node-a"), node("node-b")],
 				totalCount: 2,
 				sample: { id: "sample:1", reportedAt: timestampFromMs(at) },
 			}),
@@ -111,6 +111,10 @@ test("cluster inspection starts across nodes, drills into system pods and sorts 
 			return Number(request?.endTime?.seconds ?? 0n) - Number(request?.startTime?.seconds ?? 0n);
 		})
 		.toBe(4 * 3600);
+	await page.getByRole("table", { name: "Nodes", exact: true }).getByRole("row").filter({ hasText: "node-a" }).click();
+	await page.getByRole("textbox", { name: "Find a node", exact: true }).fill("missing");
+	await expect.poll(() => api.requests(ClusterAdminService, "listClusterNodes").at(-1)?.query).toBe("missing");
+	await expect.element(page.getByRole("button", { name: /Past 4 hours/ })).toBeVisible();
 });
 
 test("system dates respect the viewer's local 12-hour preference", async () => {
@@ -156,6 +160,15 @@ test("cluster event history shares searchable filters and the event detail drawe
 	expect(api.requests(EventService, "listEvents").at(-1)?.clusterId).toBe(clusterId);
 	await table.getByRole("row").filter({ hasText: "Degraded in us-ca-1" }).click();
 	await expect.element(page.getByRole("dialog")).toMatchTextContent("upstream_unavailable");
+	await page.getByRole("button", { name: "Event actions", exact: true }).click();
+	await expect.element(page.getByRole("menuitem", { name: "Open resource", exact: true })).not.toBeInTheDocument();
+	const logs = new URL(
+		page.getByRole("menuitem", { name: "View logs", exact: true }).element().getAttribute("href")!,
+		location.origin,
+	);
+	expect(logs.pathname).toBe("/system/logs");
+	expect(logs.searchParams.get("q")).toBe(`@cluster:${clusterId}`);
+	await userEvent.keyboard("{Escape}");
 	await page.getByRole("button", { name: "Close event", exact: true }).click();
 	await page.getByRole("textbox", { name: "Search events", exact: true }).fill("absent");
 	await expect.poll(() => api.requests(EventService, "listEvents").at(-1)?.filter?.query).toBe("absent");
@@ -197,4 +210,38 @@ test("cluster event resource actions keep the event's tenant and environment", a
 	await expect
 		.element(page.getByRole("menuitem", { name: "Open resource", exact: true }))
 		.toHaveAttribute("href", "/org/org-event/wks/workspace-event/resource/resource-event?env=environment-event");
+	const diagnostic = new URL(
+		page.getByRole("menuitem", { name: "View logs", exact: true }).element().getAttribute("href")!,
+		location.origin,
+	);
+	expect(diagnostic.pathname).toBe("/org/org-event/wks/workspace-event/observability");
+	expect(diagnostic.searchParams.get("env")).toBe("environment-event");
+	expect(diagnostic.searchParams.get("r")).toBe("resource-event");
+});
+
+test("cached workspace environments do not narrow cluster event history or streams", async () => {
+	const api = inspectionApi().on(EventService, {
+		listEvents: () => ({
+			events: [
+				{ id: "cached-scope", title: "Cluster recovered", type: "cluster.recovered", occurredAt: timestampFromMs(at) },
+			],
+			totalCount: 1,
+		}),
+		async *streamEvents() {},
+	});
+	const { queryClient } = await renderConsole(<SystemClusterEvents />, {
+		api,
+		route: `/system/clusters/${clusterId}/events`,
+		path: "/system/clusters/:clusterId/events",
+	});
+	const cached = queryClient
+		.getQueryCache()
+		.getAll()
+		.find((query) => (query.queryKey[1] as { methodName?: string }).methodName === "ListEnvironments");
+	expect(cached).toBeDefined();
+	queryClient.setQueryData(cached!.queryKey, { environments: [{ id: "cached-workspace-env", slug: "old" }] });
+	await page.getByRole("textbox", { name: "Search events", exact: true }).fill("cache-check");
+	await expect.poll(() => api.requests(EventService, "listEvents").at(-1)?.filter?.query).toBe("cache-check");
+	for (const request of api.requests(EventService, "listEvents")) expect(request.environmentId).toBe("");
+	for (const request of api.requests(EventService, "streamEvents")) expect(request.environmentId).toBe("");
 });

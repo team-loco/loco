@@ -10,6 +10,7 @@ import (
 	"time"
 
 	observabilityv1 "github.com/team-loco/loco/gen/go/loco/observability/v1"
+	"github.com/team-loco/loco/internal/capacitymetrics"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
@@ -405,6 +406,10 @@ func sumPodMetricsQuery(req *observabilityv1.QueryMetricsRequest, timeout time.D
 	if req.GetCombineResources() {
 		resource = "''"
 	}
+	pointIdentity := "mapSort(Attributes)"
+	if req.GetMetricName() == capacitymetrics.CPU || req.GetMetricName() == capacitymetrics.Memory {
+		pointIdentity = "map('pod_uid', Attributes['pod_uid'])"
+	}
 	query := fmt.Sprintf(
 		`SELECT %s AS GroupResource, CAST([], 'Array(String)') AS SeriesGroup, false AS Rest, Region, bucket,
  sum(usage), 'gauge', toInt32(0), false
@@ -412,12 +417,13 @@ func sumPodMetricsQuery(req *observabilityv1.QueryMetricsRequest, timeout time.D
  FROM (SELECT ResourceId, ResourceAttributes['k8s.pod.uid'] AS uid,
  ResourceAttributes['k8s.pod.name'] AS name,
  ResourceAttributes['k8s.node.name'] AS node, ResourceAttributes['k8s.container.name'] AS container,
- mapSort(Attributes) AS point_attributes, %s AS Region,
+ %s AS point_attributes, %s AS Region,
  toStartOfInterval(TimeUnix, INTERVAL %d SECOND) AS bucket, sum(Value) AS total, count() AS samples
  FROM otel_metrics_gauge WHERE %s GROUP BY ResourceId, uid, name, node, container, point_attributes, Region, bucket)
  GROUP BY ResourceId, Region, bucket)
  GROUP BY GroupResource, Region, bucket ORDER BY GroupResource, Region, bucket SETTINGS max_execution_time = %d`,
 		resource,
+		pointIdentity,
 		metricRegionColumn(req),
 		req.GetIntervalSeconds(),
 		strings.Join(filters, " AND "),
