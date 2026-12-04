@@ -27,6 +27,8 @@ The `loco-control-plane` chart sets some of these from typed values and passes t
 
 ## Database
 
+The API's client connection pool connects directly to PostgreSQL unless `DATABASE_POOL_ADDRESS` is set. For external PostgreSQL, this variable is unset by default and PgBouncer is optional. The bundled PostgreSQL chart enables PgBouncer and supplies this variable by default; set `postgres.pooler.enabled: false` to disable its pooler. See [PostgreSQL connection pooling](installation.md#postgresql-connection-pooling) for configuration examples.
+
 | Variable | Default | Effect |
 | --- | --- | --- |
 | `DATABASE_URL` | required | PostgreSQL connection string. Startup migrations run over it, so use a direct connection. |
