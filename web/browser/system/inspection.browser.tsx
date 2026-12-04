@@ -294,3 +294,32 @@ test("cached workspace environments do not narrow cluster event history or strea
 	for (const request of api.requests(EventService, "listEvents")) expect(request.environmentId).toBe("");
 	for (const request of api.requests(EventService, "streamEvents")) expect(request.environmentId).toBe("");
 });
+
+test("live cluster arrivals refresh rows and counts with omitted default query fields", async () => {
+	const api = inspectionApi();
+	const entries = [
+		{ id: "initial", title: "Cluster recovered", type: "cluster.recovered", occurredAt: timestampFromMs(at) },
+	];
+	const arrival = api.hold<{ events: typeof entries; cursor: string }>();
+	const keepOpen = api.hold<{ events: typeof entries; cursor: string }>();
+	api.on(EventService, {
+		listEvents: () => ({ events: [...entries], totalCount: entries.length, streamCursor: "initial-cursor" }),
+		async *streamEvents() {
+			yield await arrival.response;
+			yield await keepOpen.response;
+		},
+	});
+	await renderConsole(<SystemClusterEvents />, {
+		api,
+		route: `/system/clusters/${clusterId}/events`,
+		path: "/system/clusters/:clusterId/events",
+	});
+	const all = page.getByRole("region", { name: "Events", exact: true }).getByRole("button", { name: /^All/ });
+	await expect.element(all).toMatchTextContent("1");
+	await expect.poll(() => api.requests(EventService, "streamEvents").length).toBeGreaterThan(0);
+	const next = { id: "arrived", title: "Cluster degraded", type: "cluster.degraded", occurredAt: timestampFromMs(at) };
+	entries.push(next);
+	arrival.release({ events: [next], cursor: "arrival-cursor" });
+	await expect.element(all).toMatchTextContent("2");
+	await expect.element(page.getByRole("table", { name: "Events", exact: true })).toMatchTextContent("Cluster degraded");
+});
