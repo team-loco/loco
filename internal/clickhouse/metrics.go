@@ -10,6 +10,8 @@ import (
 	"time"
 
 	observabilityv1 "github.com/team-loco/loco/gen/go/loco/observability/v1"
+	"github.com/team-loco/loco/internal/capacitymetrics"
+	"github.com/team-loco/loco/internal/systemtenant"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
@@ -182,7 +184,7 @@ func buildMetricsQuery(req *MetricsQuery, queryTimeout time.Duration) (string, [
 	}
 	series := resourceColumn + ", " + groupColumn(req) + " AS SeriesGroup, " + metricRegionColumn(req) + " AS Region"
 	if isPodLimit {
-		series += ", ResourceAttributes['k8s.pod.uid'] AS PodUID"
+		series += ", ClusterId, ResourceAttributes['k8s.pod.uid'] AS PodUID"
 	}
 	source := fmt.Sprintf(
 		"SELECT %s, TimeUnix, Value, 'gauge' AS MetricType, toInt32(0) AS AggregationTemporality, false AS IsMonotonic "+
@@ -199,10 +201,17 @@ func buildMetricsQuery(req *MetricsQuery, queryTimeout time.Duration) (string, [
 	}
 	// The WHERE clause appears once per table of the UNION.
 	args := slices.Concat(b.args, b.args)
+	rankingSource, rankingArgs := source, args
 	if isPodLimit {
-		limits, limitArgs := podLimitsQuery(req, podLimit.limit)
+		var limits string
+		var limitArgs []any
+		if _, reservation := podMetricSources[podLimit.limit]; reservation {
+			limits, limitArgs = podRequestsQuery(req, podLimit.limit)
+		} else {
+			limits, limitArgs = podLimitsQuery(req, podLimit.limit)
+		}
 		source = fmt.Sprintf(
-			"SELECT * REPLACE (%s AS Value) FROM (%s) AS Usage INNER JOIN (%s) AS Limits USING PodUID",
+			"SELECT * REPLACE (%s AS Value) FROM (%s) AS Usage INNER JOIN (%s) AS Limits USING (ClusterId, PodUID)",
 			podLimit.value,
 			source,
 			limits,
@@ -210,8 +219,17 @@ func buildMetricsQuery(req *MetricsQuery, queryTimeout time.Duration) (string, [
 		args = append(args, limitArgs...)
 	}
 	if req.GetTopGroups() > 0 {
-		// The source appears twice: once to rank the groups, once to aggregate them.
-		return topGroupsQuery(req, resource, source, queryTimeout), slices.Concat(args, args)
+		// Pod comparisons all select the same groups from usage, before ceilings can
+		// change their ranking or drop pods with no limit. Other metrics keep their own rank.
+		podComparison := req.GetGroupBy() == observabilityv1.MetricGroup_METRIC_GROUP_POD &&
+			(metric == podCPU.usage || metric == podMemory.usage)
+		if isPodLimit && podLimit.value != podLimitColumn {
+			podComparison = false
+		}
+		if !podComparison {
+			rankingSource, rankingArgs = source, args
+		}
+		return topGroupsQuery(req, resource, source, rankingSource, queryTimeout), slices.Concat(rankingArgs, args)
 	}
 	query := fmt.Sprintf(
 		"SELECT %s AS GroupResource, SeriesGroup, false AS Rest, Region, "+
@@ -232,11 +250,11 @@ func buildMetricsQuery(req *MetricsQuery, queryTimeout time.Duration) (string, [
 // min, then aggregates each bucket with every group past top_groups merged into one rest group.
 func topGroupsQuery(
 	req *MetricsQuery,
-	resource, source string,
+	resource, source, rankingSource string,
 	queryTimeout time.Duration,
 ) string {
 	aggFunc := aggregationFunctions[req.GetAggregation()]
-	rank := aggFunc + "(Value) DESC"
+	rank := aggregationFunctions[req.GetAggregation()] + "(Value) DESC"
 	if req.GetAggregation() == minAggregation {
 		// A group that stayed low for most of the range outranks one that dipped once.
 		rank = "avg(Value) ASC"
@@ -245,7 +263,7 @@ func topGroupsQuery(
 		`SELECT %[1]s AS GroupResource, if(Kept, SeriesGroup, CAST([], 'Array(String)')) AS Grp, NOT Kept AS Rest, Region,
  toStartOfInterval(TimeUnix, INTERVAL %[2]d SECOND) AS bucket, %[3]s(Value) AS agg_value,
  MetricType, AggregationTemporality, IsMonotonic
- FROM (SELECT *, SeriesGroup IN (SELECT SeriesGroup FROM (%[4]s) GROUP BY SeriesGroup
+ FROM (SELECT *, SeriesGroup IN (SELECT SeriesGroup FROM (%[8]s) GROUP BY SeriesGroup
  ORDER BY %[5]s, SeriesGroup LIMIT %[6]d) AS Kept FROM (%[4]s))
  GROUP BY GroupResource, Grp, Rest, Region, bucket, MetricType, AggregationTemporality, IsMonotonic
  ORDER BY GroupResource, Grp, Rest, Region, bucket SETTINGS max_execution_time = %[7]d`,
@@ -256,10 +274,11 @@ func topGroupsQuery(
 		rank,
 		req.GetTopGroups(),
 		int(queryTimeout.Seconds()),
+		rankingSource,
 	)
 }
 
-// podUsage is the usage a pod limit metric is read at and the container limit it sums per pod.
+// podUsage associates a virtual pod ceiling with its usage and source metric.
 type podUsage struct{ usage, limit string }
 
 var (
@@ -267,18 +286,25 @@ var (
 	podMemory = podUsage{"k8s.pod.memory.working_set", "k8s.container.memory_limit"}
 )
 
+const podLimitColumn = "PodLimit"
+
 // podLimitMetrics maps each pod limit metric to its usage and the value it takes from Value and PodLimit.
 var podLimitMetrics = map[string]struct {
 	podUsage
 	value string
 }{
-	"k8s.pod.cpu.limit.current":        {podCPU, "PodLimit"},
-	"k8s.pod.memory.limit.current":     {podMemory, "PodLimit"},
+	"k8s.pod.cpu.request.current": {podUsage{"k8s.pod.cpu.usage", capacitymetrics.CPU}, podLimitColumn},
+	"k8s.pod.memory.request.current": {
+		podUsage{"k8s.pod.memory.working_set", capacitymetrics.Memory},
+		podLimitColumn,
+	},
+	"k8s.pod.cpu.limit.current":        {podCPU, podLimitColumn},
+	"k8s.pod.memory.limit.current":     {podMemory, podLimitColumn},
 	"k8s.pod.cpu.limit.utilization":    {podCPU, "Value / PodLimit"},
 	"k8s.pod.memory.limit.utilization": {podMemory, "Value / PodLimit"},
 }
 
-// IsPodLimitMetric reports whether the metric is a pod's summed container limit or its usage as a share of it.
+// IsPodLimitMetric reports whether the metric is a virtual pod request, limit or limit utilization.
 func IsPodLimitMetric(metric string) bool {
 	_, ok := podLimitMetrics[metric]
 	return ok
@@ -296,12 +322,29 @@ func podLimitsQuery(req *MetricsQuery, limitMetric string) (string, []any) {
 		filters,
 		metricSamples(limitMetric, start, req.GetEndTime().AsTime(), b)...)
 	return fmt.Sprintf(
-		`SELECT PodUID, sum(ContainerLimit) AS PodLimit
- FROM (SELECT ResourceAttributes['k8s.pod.uid'] AS PodUID, ResourceAttributes['k8s.container.name'] AS Container,
- argMax(Value, TimeUnix) AS ContainerLimit FROM otel_metrics_gauge WHERE %s GROUP BY PodUID, Container)
- GROUP BY PodUID HAVING PodLimit > 0`,
+		`SELECT ClusterId, PodUID, sum(ContainerLimit) AS PodLimit
+ FROM (SELECT ClusterId, ResourceAttributes['k8s.pod.uid'] AS PodUID,
+ ResourceAttributes['k8s.container.name'] AS Container,
+ argMax(Value, TimeUnix) AS ContainerLimit FROM otel_metrics_gauge WHERE %s GROUP BY ClusterId, PodUID, Container)
+ GROUP BY ClusterId, PodUID HAVING PodLimit > 0`,
 		strings.Join(filters, " AND "),
 	), b.args
+}
+
+// Reservation gauges belong to the system tenant and describe the reported pod,
+// not the agent that exported them. Usage supplies all user scope and grouping.
+func podRequestsQuery(req *MetricsQuery, metric string) (string, []any) {
+	b := &positionalBinder{}
+	filters := []string{workspaceColumn + " = " + b.str(systemtenant.WorkspaceID)}
+	if req.GetWorkspaceId() != systemtenant.WorkspaceID {
+		filters = append(filters, "Attributes['workspace_id'] = "+b.str(req.GetWorkspaceId()))
+	}
+	filters = append(
+		filters,
+		metricSamples(metric, req.GetStartTime().AsTime().Add(-limitLookback), req.GetEndTime().AsTime(), b)...)
+	return fmt.Sprintf(`SELECT ClusterId, %s AS PodUID,
+ argMax(Value, TimeUnix) AS PodLimit FROM otel_metrics_gauge WHERE %s
+ GROUP BY ClusterId, PodUID`, podMetricSources[metric].identity, strings.Join(filters, " AND ")), b.args
 }
 
 // metricSamples selects the recorded samples of one metric in [start, end].
@@ -320,11 +363,11 @@ func metricsFilters(req *MetricsQuery, b binder) []string {
 	whereParts := metricsScope(req, b)
 	for _, key := range slices.Sorted(maps.Keys(req.GetAttributes())) {
 		whereParts = append(whereParts,
-			metricAttribute(req.GetWorkspaceId(), key, b)+" = "+b.str(req.GetAttributes()[key]))
+			metricAttribute(req.GetWorkspaceId(), req.GetMetricName(), key, b)+" = "+b.str(req.GetAttributes()[key]))
 	}
 	for _, match := range req.GetAttributeIn() {
 		// Positional arguments bind in the order the SQL names them: the key, then its values.
-		column := metricAttribute(req.GetWorkspaceId(), match.GetKey(), b)
+		column := metricAttribute(req.GetWorkspaceId(), req.GetMetricName(), match.GetKey(), b)
 		values := make([]string, 0, len(match.GetValues()))
 		for _, value := range match.GetValues() {
 			values = append(values, b.str(value))
@@ -405,6 +448,13 @@ func labelGroup(
 	}
 }
 
+// Reservation points describe the reported pod, not the exporting agent. Exporter
+// metadata and source IDs must not split one pod into several contributors.
+var podMetricSources = map[string]struct{ identity, nodeAttribute string }{
+	capacitymetrics.CPU:    {"Attributes['pod_uid']", capacitymetrics.Node},
+	capacitymetrics.Memory: {"Attributes['pod_uid']", capacitymetrics.Node},
+}
+
 // Each pod counts by the share of the bucket it reported in, measured against the resource's most
 // complete pod, so usage neither grows with scrape frequency nor doubles while a rollout overlaps pods.
 func sumPodMetricsQuery(req *MetricsQuery, timeout time.Duration) (string, []any) {
@@ -417,17 +467,22 @@ func sumPodMetricsQuery(req *MetricsQuery, timeout time.Duration) (string, []any
 	if req.GetCombineResources() {
 		resource = "''"
 	}
+	identity := "tuple(ClusterId, ResourceAttributes['k8s.pod.uid'], ResourceAttributes['k8s.pod.name'], " +
+		"ResourceAttributes['k8s.node.name'], ResourceAttributes['k8s.container.name'], mapSort(Attributes))"
+	if source, ok := podMetricSources[req.GetMetricName()]; ok {
+		identity = "tuple(ClusterId, " + source.identity + ")"
+	}
 	query := fmt.Sprintf(
 		`SELECT %s AS GroupResource, CAST([], 'Array(String)') AS SeriesGroup, false AS Rest, Region, bucket,
  sum(usage), 'gauge', toInt32(0), false
  FROM (SELECT ResourceId, Region, bucket, sum(total) / max(samples) AS usage
- FROM (SELECT ResourceId, ResourceAttributes['k8s.pod.uid'] AS uid,
- ResourceAttributes['k8s.pod.name'] AS name, %s AS Region,
+ FROM (SELECT ResourceId, %s AS identity, %s AS Region,
  toStartOfInterval(TimeUnix, INTERVAL %d SECOND) AS bucket, sum(Value) AS total, count() AS samples
- FROM otel_metrics_gauge WHERE %s GROUP BY ResourceId, uid, name, Region, bucket)
+ FROM otel_metrics_gauge WHERE %s GROUP BY ResourceId, identity, Region, bucket)
  GROUP BY ResourceId, Region, bucket)
  GROUP BY GroupResource, Region, bucket ORDER BY GroupResource, Region, bucket SETTINGS max_execution_time = %d`,
 		resource,
+		identity,
 		metricRegionColumn(req),
 		req.GetIntervalSeconds(),
 		strings.Join(filters, " AND "),

@@ -1,4 +1,6 @@
 import { ObservabilityAdminService } from "@gen/loco/admin/v1/observability_pb";
+import { useEffect, useEffectEvent, useRef } from "react";
+import { useQueries, useQueryClient } from "@tanstack/react-query";
 import { createClient, type Transport } from "@connectrpc/connect";
 import { createConnectQueryKey } from "@connectrpc/connect-query";
 import { MetricGroup, ObservabilityService } from "@gen/loco/observability/v1/observability_pb";
@@ -15,6 +17,7 @@ interface UseQueryMetricsOptions {
 	resourceIds: string[];
 	spanMs: number;
 	endMs?: number | undefined;
+	liveEndMs?: number;
 	metricName: string;
 	environmentId: string;
 	region?: string;
@@ -39,6 +42,7 @@ export function metricsQueryOptions(
 		resourceIds,
 		spanMs,
 		endMs,
+		liveEndMs,
 		metricName,
 		environmentId,
 		region = "",
@@ -89,7 +93,7 @@ export function metricsQueryOptions(
 			endMs ?? null,
 		],
 		queryFn: async ({ signal }: { signal: AbortSignal }) => {
-			const end = endMs ?? Date.now();
+			const end = endMs ?? liveEndMs ?? Date.now();
 			const response = await createClient(service, transport).queryMetrics(
 				{
 					...input,
@@ -102,6 +106,29 @@ export function metricsQueryOptions(
 		},
 		enabled: enabled && scopeReady({ workspaceId, environmentId, installation }),
 		staleTime: REFRESH_MS,
-		refetchInterval: endMs === undefined ? REFRESH_MS : (false as const),
+		refetchInterval: endMs === undefined && liveEndMs === undefined ? REFRESH_MS : (false as const),
 	};
+}
+
+/** Advances related live queries together while keeping their successful data in the same scope cache. */
+export function useMetricQueries(transport: Transport, options: UseQueryMetricsOptions[], liveEndMs: number) {
+	const queryClient = useQueryClient();
+	const queries = options.map((option) => metricsQueryOptions(transport, { ...option, liveEndMs }));
+	const results = useQueries({ queries });
+	const previousRef = useRef(liveEndMs);
+	const refresh = useEffectEvent(() => {
+		queries.forEach((query, index) => {
+			if (query.enabled && options[index]?.endMs === undefined) {
+				void queryClient
+					.cancelQueries({ queryKey: query.queryKey, exact: true })
+					.then(async () => await results[index]?.refetch());
+			}
+		});
+	});
+	useEffect(() => {
+		if (previousRef.current === liveEndMs) return;
+		previousRef.current = liveEndMs;
+		refresh();
+	}, [liveEndMs]);
+	return results;
 }

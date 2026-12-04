@@ -86,16 +86,18 @@ test("the cluster list opens the control plane's read-only page, built from its 
 	await expect.element(page.getByRole("region", { name: "Collector queue fill", exact: true })).toBeVisible();
 
 	const metrics = api.requests(ObservabilityAdminService, "queryMetrics");
-	expect(metrics.map((request) => request.metricName)).toEqual(
-		expect.arrayContaining([
-			"k8s.pod.cpu.usage",
-			"k8s.pod.memory.limit.current",
-			"k8s.container.restarts",
-			"otelcol_exporter_queue_size",
-			"otelcol_exporter_queue_capacity",
-			"k8s.node.cpu.usage",
-		]),
-	);
+	await expect
+		.poll(() => api.requests(ObservabilityAdminService, "queryMetrics").map((request) => request.metricName))
+		.toEqual(
+			expect.arrayContaining([
+				"k8s.pod.cpu.usage",
+				"k8s.pod.memory.limit.current",
+				"k8s.container.restarts",
+				"otelcol_exporter_queue_size",
+				"otelcol_exporter_queue_capacity",
+				"k8s.node.cpu.usage",
+			]),
+		);
 	for (const request of metrics) expect(request.attributes["cluster"]).toBe("control-plane");
 	for (const name of ["Pause", "Remove", "Issue join token"])
 		await expect.element(page.getByRole("button", { name, exact: true })).not.toBeInTheDocument();
