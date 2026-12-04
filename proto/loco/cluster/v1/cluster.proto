@@ -353,10 +353,8 @@ message AllocationConsumer {
 }
 message GetNodeAllocationsRequest {
   string cluster_id = 1 [(buf.validate.field).string.uuid = true];
-  string node = 2 [(buf.validate.field).string = {
-    min_len: 1
-    max_len: 253
-  }];
+  // Empty aggregates every node in the cluster.
+  string node = 2 [(buf.validate.field).string.max_len = 253];
   string workspace_id = 3 [
     (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE,
     (buf.validate.field).string.max_len = 63
@@ -373,6 +371,20 @@ message GetNodeAllocationsRequest {
     min_len: 1
     max_len: 200
   }];
+  // Empty lists namespaces; set to inspect the pods of any namespace.
+  string namespace = 9 [(buf.validate.field).string.max_len = 63];
+  // Ordering of the consumer table; the treemap always keeps the largest reservations.
+  string sort = 10 [(buf.validate.field).string = {
+    in: [
+      "",
+      "name",
+      "cpu",
+      "memory",
+      "pods",
+      "resources"
+    ]
+  }];
+  bool ascending = 11;
 }
 message GetNodeAllocationsResponse {
   loco.capacity.v1.AllocationSample sample = 1;
@@ -385,6 +397,7 @@ message GetNodeAllocationsResponse {
   string workspace_id = 9;
   string workspace_name = 10;
   bool remainder_only = 11;
+  string namespace = 12;
 }
 message ListWorkspaceAllocationsRequest {
   string org_id = 1 [(buf.validate.field).string.uuid = true];

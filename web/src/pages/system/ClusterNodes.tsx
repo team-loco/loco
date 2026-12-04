@@ -3,6 +3,7 @@ import { useQuery } from "@connectrpc/connect-query";
 import { getNodeAllocations, listClusterNodes } from "@gen/loco/cluster/v1/cluster-ClusterAdminService_connectquery";
 import type { AllocationConsumer, GetNodeAllocationsResponse, NodeCapacity } from "@gen/loco/cluster/v1/cluster_pb";
 import { keepPreviousData } from "@tanstack/react-query";
+import { functionalUpdate } from "@tanstack/react-table";
 import { useShownPage } from "@/hooks/useTokenPage";
 import { parseAsBoolean, parseAsString, parseAsStringLiteral, useQueryStates } from "nuqs";
 import { Link } from "react-router";
@@ -33,6 +34,9 @@ const PAGE_SIZE = 10;
 const CONSUMER_QUERY_LIMIT = 200;
 const PARAMS = {
 	node: parseAsString.withDefault(""),
+	namespace: parseAsString.withDefault(""),
+	sort: parseAsStringLiteral(["name", "cpu", "memory", "pods", "resources"]),
+	ascending: parseAsBoolean.withDefault(false),
 	workspace: parseAsString.withDefault(""),
 	metric: parseAsStringLiteral(["cpu", "memory"]).withDefault("cpu"),
 	nodeQ: parseAsString.withDefault(""),
@@ -84,19 +88,28 @@ function nodeColumns(known: boolean): DataColumn<NodeCapacity>[] {
 }
 
 // A namespace a workspace runs in opens that workspace's resources on the node.
-function opensWorkspace(consumer: AllocationConsumer): boolean {
-	return consumer.kind === "namespace" && consumer.workspaceId !== "";
+function opensNamespace(consumer: AllocationConsumer): boolean {
+	return consumer.kind === "namespace";
+}
+
+function consumerTitle(namespace: string, workspace: string, plural = true): string {
+	if (workspace !== "") return plural ? "Resources" : "Resource";
+	if (namespace !== "") return plural ? "Pods" : "Pod";
+	return plural ? "Namespaces" : "Namespace";
 }
 
 function consumerColumns(
+	namespace: string,
 	workspace: string,
-	choose: (id: string) => void,
+	choose: (id: string, workspaceId?: string) => void,
 	selectedMemory: boolean,
 ): DataColumn<AllocationConsumer>[] {
-	return [
+	const columns: DataColumn<AllocationConsumer>[] = [
 		{
 			id: "name",
-			header: workspace === "" ? "Namespace" : "Resource",
+			accessorFn: (consumer) => consumer.name,
+			enableSorting: true,
+			header: consumerTitle(namespace, workspace, false),
 			size: 160,
 			minSize: 120,
 			meta: { primary: true, grow: true },
@@ -109,12 +122,12 @@ function consumerColumns(
 							className="font-mono text-[12.5px]"
 						/>
 					);
-				if (!opensWorkspace(original)) return <CellText text={original.name} />;
+				if (!opensNamespace(original)) return <CellText text={original.name} />;
 				return (
 					<Button
 						variant="plain-link"
 						onClick={() => {
-							choose(original.workspaceId);
+							choose(original.id, original.workspaceId);
 						}}
 					>
 						{original.name}
@@ -139,7 +152,7 @@ function consumerColumns(
 					/>
 				),
 		},
-		...(workspace === ""
+		...(namespace === "" && workspace === ""
 			? [
 					{
 						id: "workspace",
@@ -153,6 +166,8 @@ function consumerColumns(
 			: []),
 		{
 			id: "resources",
+			accessorFn: (consumer) => consumer.resourceCount,
+			enableSorting: true,
 			header: "Resources",
 			size: 110,
 			minSize: 100,
@@ -161,6 +176,8 @@ function consumerColumns(
 		},
 		...([false, true] as const).map((memory): DataColumn<AllocationConsumer> => ({
 			id: memory ? "memory" : "cpu",
+			accessorFn: (consumer) => (memory ? consumer.memoryBytes : consumer.cpuMillicores),
+			enableSorting: true,
 			header: memory ? "Reserved memory" : "Reserved CPU",
 			size: 145,
 			minSize: 105,
@@ -169,6 +186,8 @@ function consumerColumns(
 				allocationQuantity(memory ? original.memoryBytes : original.cpuMillicores, memory),
 		})),
 	];
+	if (namespace !== "") return columns.filter((column) => column.id !== "org" && column.id !== "resources");
+	return columns;
 }
 
 function NodeReady({ node }: { node: NodeCapacity }) {
@@ -190,7 +209,7 @@ function AllocationMap({
 	onOthers,
 }: {
 	data: GetNodeAllocationsResponse;
-	choose: (id: string) => void;
+	choose: (id: string, workspaceId?: string) => void;
 	onOthers: () => void;
 }) {
 	const tiles = allocationTiles(data);
@@ -201,7 +220,7 @@ function AllocationMap({
 	return (
 		<div
 			className="relative h-[270px] overflow-hidden rounded-[3px] bg-background"
-			aria-label="Selected node reservation treemap"
+			aria-label="Reservation treemap"
 			data-slot="allocation-treemap"
 		>
 			{rects.map((tile, index) => {
@@ -219,7 +238,7 @@ function AllocationMap({
 				const consumer = tile.consumer;
 				const title = consumer?.workspaceName ? `${tile.name} (${consumer.workspaceName})` : tile.name;
 				let render = <div style={style} className={className} aria-label={label} />;
-				if (consumer !== undefined && opensWorkspace(consumer))
+				if (consumer !== undefined && opensNamespace(consumer))
 					render = (
 						<button
 							type="button"
@@ -227,7 +246,7 @@ function AllocationMap({
 							className={className}
 							aria-label={`Inspect ${label}`}
 							onClick={() => {
-								choose(consumer.workspaceId);
+								choose(consumer.id, consumer.workspaceId);
 							}}
 						/>
 					);
@@ -319,6 +338,7 @@ function AllocationPager({
 
 export function ClusterNodes({ clusterId }: { clusterId: string }) {
 	const [params, setParams] = useQueryStates(PARAMS, { history: "replace" });
+	const consumerSort = params.sort ?? params.metric;
 	const nodes = useQuery(
 		listClusterNodes,
 		{
@@ -329,8 +349,7 @@ export function ClusterNodes({ clusterId }: { clusterId: string }) {
 		},
 		{ refetchInterval: 30_000, placeholderData: keepPreviousData },
 	);
-	const firstNode = nodes.data?.nodes[0]?.name ?? "";
-	const selected = params.node === "" ? firstNode : params.node;
+	const selected = params.node;
 	const sample = nodes.data?.sample;
 	const listed = nodes.data?.nodes.find((n) => n.name === selected);
 	// A cluster whose agent reports no reservations, such as the control plane, lists its nodes alone.
@@ -342,6 +361,9 @@ export function ClusterNodes({ clusterId }: { clusterId: string }) {
 			node: selected,
 			sampleId: sample?.id ?? "",
 			workspaceId: params.workspace,
+			namespace: params.namespace,
+			sort: consumerSort,
+			ascending: params.ascending,
 			memory: params.metric === "memory",
 			query: params.consumerQ,
 			page: params.consumersPage,
@@ -350,23 +372,20 @@ export function ClusterNodes({ clusterId }: { clusterId: string }) {
 		{
 			// Polling keeps the selected node's capacity and freshness current, even off the list page.
 			refetchInterval: 30_000,
-			enabled: selected !== "" && sample !== undefined,
-			placeholderData: (previous) => {
-				const nodeMatches = previous?.node?.name === selected;
-				const filterMatches =
-					previous?.workspaceId === params.workspace && previous.memory === (params.metric === "memory");
-				const scopeMatches = nodeMatches && filterMatches;
-				const sampleMatches = previous?.sample?.id === sample?.id;
-				return scopeMatches && sampleMatches ? previous : undefined;
-			},
+			enabled: sample !== undefined,
 		},
 	);
 	const data = inspector.data;
 	const hasChartScope = selected !== "";
 	const node = data?.node;
-	const choose = (id: string) => {
+	const consumerPods =
+		(data?.top.reduce((sum, consumer) => sum + consumer.pods, 0) ?? 0) + (data?.remainder?.pods ?? 0);
+	const choose = (id: string, workspaceId = "") => {
 		void setParams({
-			workspace: id,
+			namespace: workspaceId === "" ? id : "",
+			workspace: workspaceId,
+			sort: null,
+			ascending: false,
 			consumersPage: 0,
 			consumerQ: "",
 			others: false,
@@ -377,10 +396,18 @@ export function ClusterNodes({ clusterId }: { clusterId: string }) {
 		columns: nodeColumns(sample !== undefined && !sample.stale).filter((c) => !unreserved || c.id === "name"),
 		getRowId: (item) => item.name,
 	});
+	const sorting = [{ id: consumerSort, desc: !params.ascending }];
 	const consumerTable = useDataTable("node-consumers", {
 		data: data?.consumers ?? [],
-		columns: consumerColumns(data?.workspaceId ?? params.workspace, choose, params.metric === "memory"),
+		columns: consumerColumns(params.namespace, params.workspace, choose, params.metric === "memory"),
 		getRowId: (item) => item.id,
+		manualSorting: true,
+		state: { sorting },
+		onSortingChange: (updater) => {
+			const next = functionalUpdate(updater, sorting)[0];
+			const sort = PARAMS.sort.parse(next?.id ?? "");
+			if (sort !== null) void setParams({ sort, ascending: !next?.desc, consumersPage: 0 });
+		},
 	});
 	const changedSample = inspector.error instanceof ConnectError && inspector.error.code === Code.Aborted;
 	const retryInspector = async () => {
@@ -421,7 +448,23 @@ export function ClusterNodes({ clusterId }: { clusterId: string }) {
 			)}
 			<div className="grid min-w-0 grid-cols-1 xl:grid-cols-[minmax(300px,0.8fr)_minmax(0,1.2fr)]">
 				<div className="min-w-0 border-b border-line xl:border-r xl:border-b-0">
-					<div className="p-3">
+					<div className="flex flex-col gap-2 p-3">
+						<Button
+							variant={selected === "" ? "outline" : "ghost"}
+							size="sm"
+							onClick={() => {
+								void setParams({
+									node: "",
+									namespace: "",
+									workspace: "",
+									consumerQ: "",
+									others: false,
+									consumersPage: 0,
+								});
+							}}
+						>
+							All nodes
+						</Button>
 						<SearchInput
 							aria-label="Find a node"
 							placeholder="Find a node"
@@ -452,6 +495,7 @@ export function ClusterNodes({ clusterId }: { clusterId: string }) {
 						onRowClick={({ original }) => {
 							void setParams({
 								node: original.name,
+								namespace: "",
 								workspace: "",
 								consumersPage: 0,
 								consumerQ: "",
@@ -489,11 +533,9 @@ export function ClusterNodes({ clusterId }: { clusterId: string }) {
 					{data !== undefined && node !== undefined && (
 						<>
 							<div className="mb-3 flex flex-wrap items-center gap-3">
-								<h3 className="m-0 font-mono text-[13px] font-medium">{node.name}</h3>
-								<NodeReady node={node} />
-								<span className="ml-auto font-mono text-[11.5px] text-fg3">
-									{node.resourceCount.toLocaleString()} resources
-								</span>
+								<h3 className="m-0 font-mono text-[13px] font-medium">{node.name || "All nodes"}</h3>
+								{selected !== "" && <NodeReady node={node} />}
+								<span className="ml-auto font-mono text-[11.5px] text-fg3">{consumerPods.toLocaleString()} pods</span>
 							</div>
 							<div className="mb-2 flex flex-wrap gap-x-5 gap-y-1 font-mono text-[12px]">
 								<span>
@@ -529,7 +571,7 @@ export function ClusterNodes({ clusterId }: { clusterId: string }) {
 							</div>
 						</>
 					)}
-					{selected !== "" && sample !== undefined && (
+					{sample !== undefined && (
 						<div className="mb-3 flex min-h-7 flex-wrap items-center gap-2 text-[12px]">
 							<Button
 								variant="plain-link"
@@ -539,10 +581,10 @@ export function ClusterNodes({ clusterId }: { clusterId: string }) {
 							>
 								All namespaces
 							</Button>
-							{params.workspace !== "" && (
+							{(params.namespace !== "" || params.workspace !== "") && (
 								<>
 									<span className="text-fg3">/</span>
-									<span className="font-mono">{data?.workspaceName ?? params.workspace}</span>
+									<span className="font-mono">{params.namespace || (data?.workspaceName ?? params.workspace)}</span>
 								</>
 							)}
 						</div>
@@ -569,11 +611,11 @@ export function ClusterNodes({ clusterId }: { clusterId: string }) {
 				</div>
 			)}
 
-			{selected !== "" && sample !== undefined && (
+			{sample !== undefined && (
 				<div className="border-t border-line" id="node-consumers" aria-busy={inspector.isFetching}>
 					<div className="flex flex-wrap items-center justify-between gap-3 px-5 py-3">
 						<h3 className="m-0 text-[13px] font-medium">
-							{params.workspace === "" ? "Namespaces" : "Resources"} on {node?.name ?? selected}
+							{consumerTitle(params.namespace, params.workspace)} · {selected || "All nodes"}
 							{data !== undefined && (
 								<span className="ml-2 font-mono text-[11.5px] font-normal text-fg3">
 									{data.totalCount.toLocaleString()}
@@ -595,7 +637,7 @@ export function ClusterNodes({ clusterId }: { clusterId: string }) {
 							)}
 							<SearchInput
 								className="w-56 max-sm:w-full"
-								aria-label="Search node consumers"
+								aria-label="Search reservations"
 								placeholder="Find reservations"
 								maxLength={CONSUMER_QUERY_LIMIT}
 								value={params.consumerQ}
@@ -615,7 +657,7 @@ export function ClusterNodes({ clusterId }: { clusterId: string }) {
 						<>
 							<DataTable
 								table={consumerTable}
-								label="Node consumers"
+								label="Reservations"
 
 								empty={<p className="m-0 px-5 py-5 text-[13px] text-fg3">No reservations match</p>}
 							/>
