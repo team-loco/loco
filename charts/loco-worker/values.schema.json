@@ -484,6 +484,9 @@
                 "response_flags": {
                   "type": "string"
                 },
+                "route_name": {
+                  "type": "string"
+                },
                 "trace_id": {
                   "type": "string"
                 },
