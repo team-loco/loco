@@ -122,8 +122,8 @@ test("parsed JSON preserves large integers, copies both forms and restores the p
 });
 
 for (const body of ["plain text log", "malformed JSON log"])
-	test(`${body} offers no parsed JSON toggle`, async () => {
+	test(`${body} explains why parsed JSON is unavailable`, async () => {
 		await setup();
 		await openLog(body);
-		await expect.element(detail().getByRole("button", { name: "Parsed JSON", exact: true })).not.toBeInTheDocument();
+		await expect.element(detail().getByRole("button", { name: "Parsed JSON", exact: true })).toBeDisabled();
 	});

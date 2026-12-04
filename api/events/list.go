@@ -13,6 +13,7 @@ import (
 // OrgID every event, or with InstallationOnly the ones that belong to no organization.
 type Query struct {
 	OrgID            uuid.UUID
+	ClusterID        *uuid.UUID
 	InstallationOnly bool
 	WorkspaceID      *uuid.UUID
 	ResourceID       *uuid.UUID
@@ -41,6 +42,7 @@ type Filter struct {
 	Types, Severities, Regions, Reasons, Producers, Resources []string
 	// RequestID keeps the events of one request; empty keeps every event.
 	RequestID string
+	Query     string
 }
 
 // Entry is a stored event with the dashboard's labels for it.
@@ -63,7 +65,24 @@ func List(ctx context.Context, db genDb.DBTX, q Query) ([]Entry, error) {
 	queries := genDb.New(db)
 	params := q.params()
 	var rows []genDb.ListEventsRow
-	if q.Stream {
+	switch {
+	case q.ClusterID != nil && q.Stream:
+		streamed, err := queries.StreamScopedClusterEvents(ctx, genDb.StreamScopedClusterEventsParams(params))
+		if err != nil {
+			return nil, err
+		}
+		for _, row := range streamed {
+			rows = append(rows, genDb.ListEventsRow(row))
+		}
+	case q.ClusterID != nil:
+		scoped, err := queries.ListScopedClusterEvents(ctx, genDb.ListScopedClusterEventsParams(params))
+		if err != nil {
+			return nil, err
+		}
+		for _, row := range scoped {
+			rows = append(rows, genDb.ListEventsRow(row))
+		}
+	case q.Stream:
 		streamed, err := queries.StreamEvents(ctx, genDb.StreamEventsParams(params))
 		if err != nil {
 			return nil, err
@@ -71,7 +90,7 @@ func List(ctx context.Context, db genDb.DBTX, q Query) ([]Entry, error) {
 		for _, row := range streamed {
 			rows = append(rows, genDb.ListEventsRow(row))
 		}
-	} else {
+	default:
 		var err error
 		if rows, err = queries.ListEvents(ctx, params); err != nil {
 			return nil, err
@@ -96,12 +115,18 @@ func List(ctx context.Context, db genDb.DBTX, q Query) ([]Entry, error) {
 
 // Count counts the events q selects, at most q.Limit of them.
 func Count(ctx context.Context, db genDb.DBTX, q Query) (int64, error) {
-	return genDb.New(db).CountEvents(ctx, genDb.CountEventsParams(q.params()))
+	queries := genDb.New(db)
+	if q.ClusterID != nil {
+		return queries.CountScopedClusterEvents(ctx, genDb.CountScopedClusterEventsParams(q.params()))
+	}
+	return queries.CountEvents(ctx, genDb.CountEventsParams(q.params()))
 }
 
 func (q Query) params() genDb.ListEventsParams {
 	p := genDb.ListEventsParams{
 		Types:         q.Types,
+		ClusterID:     q.ClusterID,
+		Query:         q.Filter.Query,
 		WorkspaceID:   q.WorkspaceID,
 		ResourceID:    q.ResourceID,
 		ResourceIds:   q.ResourceIDs,
@@ -145,14 +170,29 @@ type Facet struct {
 // Facets counts each facet key's values over the newest q.Limit events q selects, ignoring q.Filter.
 func Facets(ctx context.Context, db genDb.DBTX, q Query) ([]Facet, error) {
 	p := q.params()
-	rows, err := genDb.New(db).CountEventFacets(ctx, genDb.CountEventFacetsParams{
+	params := genDb.CountEventFacetsParams{
+		ClusterID: p.ClusterID, Query: p.Query,
 		OrgID: p.OrgID, InstallationOnly: p.InstallationOnly, Types: p.Types, WorkspaceID: p.WorkspaceID,
 		ResourceID: p.ResourceID, ResourceIds: p.ResourceIds, ResourcesOnly: p.ResourcesOnly,
 		EnvironmentID: p.EnvironmentID, DeploymentID: p.DeploymentID, StartTime: p.StartTime,
 		EndTime: p.EndTime, AfterPosition: p.AfterPosition, BeforeSeq: p.BeforeSeq, RowLimit: p.RowLimit,
-	})
-	if err != nil {
-		return nil, err
+	}
+	queries := genDb.New(db)
+	var rows []genDb.CountEventFacetsRow
+	if q.ClusterID != nil {
+		scoped, err := queries.CountScopedClusterEventFacets(ctx, genDb.CountScopedClusterEventFacetsParams(params))
+		if err != nil {
+			return nil, err
+		}
+		for _, row := range scoped {
+			rows = append(rows, genDb.CountEventFacetsRow(row))
+		}
+	} else {
+		var err error
+		rows, err = queries.CountEventFacets(ctx, params)
+		if err != nil {
+			return nil, err
+		}
 	}
 	out := make([]Facet, len(rows))
 	for i, row := range rows {

@@ -60,9 +60,10 @@ export function EventDetail({ item, onKeyDown, ...nav }: Props) {
 }
 
 function EventBody({ item, onPrev, onNext, onClose }: Omit<Props, "item" | "onKeyDown"> & { item: EventItem }) {
-	const { orgId, workspaceId, tokens, setQuery, goTo } = useObs();
+	const { orgId, workspaceId, tokens, text, setQuery, goTo, installation } = useObs();
 	const { environments } = useEnvironments();
-	const admin = useMyScopes().workspaceLevel(orgId, workspaceId) >= scopeLevel(Scope.ADMIN);
+	const scopes = useMyScopes();
+	const admin = scopes.workspaceLevel(orgId, workspaceId) >= scopeLevel(Scope.ADMIN);
 	const pref = useTimePreferences();
 	const now = useNow();
 	const [copied, copy] = useCopy();
@@ -79,7 +80,9 @@ function EventBody({ item, onPrev, onNext, onClose }: Omit<Props, "item" | "onKe
 			key: "deployment",
 			value: formatShortId(item.event.deploymentId),
 			filter: false,
-			href: resourcePath(orgId, workspaceId, item.resourceId, { env: envSlug }),
+			href: resourcePath(item.event.orgId || orgId, item.event.workspaceId || workspaceId, item.resourceId, {
+				env: envSlug,
+			}),
 		},
 		{
 			key: "producer",
@@ -112,7 +115,7 @@ function EventBody({ item, onPrev, onNext, onClose }: Omit<Props, "item" | "onKe
 			})),
 	].filter((field) => field.value !== "");
 	const filter = (key: string, value: string) => {
-		setQuery(withToken(tokens, { key, value: quoteValue(value), neg: false }), "");
+		setQuery(withToken(tokens, { key, value: quoteValue(value), neg: false }), text);
 	};
 	return (
 		<>
@@ -145,7 +148,11 @@ function EventBody({ item, onPrev, onNext, onClose }: Omit<Props, "item" | "onKe
 					<RowMenu label="Event actions">
 						{item.event.requestId !== "" && (
 							<DropdownMenuItem
-								render={<Link to={`${auditPath(orgId)}?${new URLSearchParams({ request: item.event.requestId })}`} />}
+								render={
+									<Link
+										to={`${installation ? "/system/audit" : auditPath(orgId)}?${new URLSearchParams({ request: item.event.requestId })}`}
+									/>
+								}
 							>
 								Open in audit log
 							</DropdownMenuItem>

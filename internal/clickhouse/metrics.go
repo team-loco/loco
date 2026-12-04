@@ -248,13 +248,20 @@ var (
 	podMemory = podUsage{"k8s.pod.memory.working_set", "k8s.container.memory_limit"}
 )
 
+const podLimitColumn = "PodLimit"
+
 // podLimitMetrics maps each pod limit metric to its usage and the value it takes from Value and PodLimit.
 var podLimitMetrics = map[string]struct {
 	podUsage
 	value string
 }{
-	"k8s.pod.cpu.limit.current":        {podCPU, "PodLimit"},
-	"k8s.pod.memory.limit.current":     {podMemory, "PodLimit"},
+	"k8s.pod.cpu.request.current": {podUsage{"k8s.pod.cpu.usage", "k8s.container.cpu_request"}, podLimitColumn},
+	"k8s.pod.memory.request.current": {
+		podUsage{"k8s.pod.memory.working_set", "k8s.container.memory_request"},
+		podLimitColumn,
+	},
+	"k8s.pod.cpu.limit.current":        {podCPU, podLimitColumn},
+	"k8s.pod.memory.limit.current":     {podMemory, podLimitColumn},
 	"k8s.pod.cpu.limit.utilization":    {podCPU, "Value / PodLimit"},
 	"k8s.pod.memory.limit.utilization": {podMemory, "Value / PodLimit"},
 }
@@ -301,11 +308,11 @@ func metricsFilters(req *observabilityv1.QueryMetricsRequest, b binder) []string
 	whereParts := metricsScope(req, b)
 	for _, key := range slices.Sorted(maps.Keys(req.GetAttributes())) {
 		whereParts = append(whereParts,
-			metricAttribute(req.GetWorkspaceId(), key, b)+" = "+b.str(req.GetAttributes()[key]))
+			metricAttribute(req, key, b)+" = "+b.str(req.GetAttributes()[key]))
 	}
 	for _, match := range req.GetAttributeIn() {
 		// Positional arguments bind in the order the SQL names them: the key, then its values.
-		column := metricAttribute(req.GetWorkspaceId(), match.GetKey(), b)
+		column := metricAttribute(req, match.GetKey(), b)
 		values := make([]string, 0, len(match.GetValues()))
 		for _, value := range match.GetValues() {
 			values = append(values, b.str(value))
@@ -403,9 +410,11 @@ func sumPodMetricsQuery(req *observabilityv1.QueryMetricsRequest, timeout time.D
  sum(usage), 'gauge', toInt32(0), false
  FROM (SELECT ResourceId, Region, bucket, sum(total) / max(samples) AS usage
  FROM (SELECT ResourceId, ResourceAttributes['k8s.pod.uid'] AS uid,
- ResourceAttributes['k8s.pod.name'] AS name, %s AS Region,
+ ResourceAttributes['k8s.pod.name'] AS name,
+ ResourceAttributes['k8s.node.name'] AS node, ResourceAttributes['k8s.container.name'] AS container,
+ mapSort(Attributes) AS point_attributes, %s AS Region,
  toStartOfInterval(TimeUnix, INTERVAL %d SECOND) AS bucket, sum(Value) AS total, count() AS samples
- FROM otel_metrics_gauge WHERE %s GROUP BY ResourceId, uid, name, Region, bucket)
+ FROM otel_metrics_gauge WHERE %s GROUP BY ResourceId, uid, name, node, container, point_attributes, Region, bucket)
  GROUP BY ResourceId, Region, bucket)
  GROUP BY GroupResource, Region, bucket ORDER BY GroupResource, Region, bucket SETTINGS max_execution_time = %d`,
 		resource,

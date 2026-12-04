@@ -25,10 +25,10 @@ var (
 	// monotonicSums rate a counter's value.
 	monotonicSums = trafficSource{table: "otel_metrics_sum", values: "[Value]", bounds: noBounds, filter: "IsMonotonic"}
 	// histogramCounts rate how many observations a histogram took.
-	histogramCounts = trafficSource{table: "otel_metrics_histogram", values: "[toFloat64(Count)]", bounds: noBounds}
+	histogramCounts = trafficSource{table: histogramTables, values: "[toFloat64(Count)]", bounds: noBounds}
 	// histogramBuckets take percentiles of a histogram's observations.
 	histogramBuckets = trafficSource{
-		table:     "otel_metrics_histogram",
+		table:     histogramTables,
 		values:    "arrayMap(x -> toFloat64(x), BucketCounts)",
 		bounds:    "ExplicitBounds",
 		histogram: true,
@@ -166,14 +166,23 @@ func trafficStages(
 	if req.GetCombineResources() {
 		resource = "''"
 	}
+	nativeIdentity, nativeColumns := "", ""
+	if source.table == histogramTables {
+		nativeIdentity = ", Native"
+		if source.histogram {
+			nativeColumns = ", Native, Scale, ZeroCount, PositiveOffset, PositiveBucketCounts," +
+				" NegativeOffset, NegativeBucketCounts"
+		}
+	}
 	columns := fmt.Sprintf(
-		"%s AS Resource, %s AS SeriesGroup, %s AS Region, "+
+		"%[1]s AS Resource, %[2]s AS SeriesGroup, %[3]s AS Region, "+
 			"sipHash128(mapSort(ResourceAttributes), ScopeName, ScopeVersion, "+
-			"mapSort(ScopeAttributes), mapSort(Attributes), AggregationTemporality) AS Stream, "+
+			"mapSort(ScopeAttributes), mapSort(Attributes), AggregationTemporality%[6]s) AS Stream, "+
 			"toUnixTimestamp64Nano(StartTimeUnix) AS SampleStart, toUnixTimestamp64Nano(TimeUnix) AS SampleEnd, "+
-			"AggregationTemporality AS Temporality, %s AS Counts, %s AS Bounds",
-		resource, groupColumn(req), metricRegionColumn(req), source.values, source.bounds,
+			"AggregationTemporality AS Temporality, %[4]s AS Counts, %[5]s AS Bounds",
+		resource, groupColumn(req), metricRegionColumn(req), source.values, source.bounds, nativeIdentity,
 	)
+	columns += nativeColumns
 	// A cumulative stream's first sample in range counts from its latest sample one collection interval before.
 	samples := fmt.Sprintf(`%[6]s_samples AS (SELECT * FROM (SELECT %[1]s FROM %[2]s WHERE %[3]s
  AND TimeUnix >= fromUnixTimestamp64Nano(%[4]d) AND TimeUnix <= fromUnixTimestamp64Nano(%[5]d)
@@ -182,6 +191,10 @@ func trafficStages(
  AND TimeUnix >= fromUnixTimestamp64Nano(%[7]d) AND TimeUnix < fromUnixTimestamp64Nano(%[4]d)
  ORDER BY TimeUnix DESC LIMIT 1 BY Stream)) WHERE %[8]s)`,
 		columns, source.table, where, start, end, name, start-limitLookback.Nanoseconds(), kept)
+	if source.table == histogramTables && source.histogram {
+		_, body, _ := strings.Cut(samples, " AS ")
+		samples = nativeHistogramSamples(name, body)
+	}
 	// Envoy's first delta starts at its creation in microseconds; a cumulative resets on a lower count or a new start.
 	increments := fmt.Sprintf(`%[1]s_increments AS (SELECT Resource, SeriesGroup, Region, SampleEnd, Bounds,
  arrayResize(PreviousCounts, length(Counts)) AS Previous,

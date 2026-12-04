@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 
 	"buf.build/go/protovalidate"
 	"connectrpc.com/connect/v2"
@@ -121,12 +122,21 @@ func (s *ClusterAdminServer) GetNodeAllocations(
 	if err != nil {
 		return nil, err
 	}
+	if req.GetNode() == "" {
+		node, native, err = s.clickhouse.CapacityClusterNative(ctx, sample.Cluster)
+		if err != nil {
+			return nil, err
+		}
+	}
 	matches, err := s.matchingConsumers(ctx, workspace, req.GetQuery())
 	if err != nil {
 		return nil, err
 	}
 	page, err := s.clickhouse.CapacityConsumers(ctx, sample, ch.CapacityConsumerQuery{
 		Node:          req.GetNode(),
+		Namespace:     req.GetNamespace(),
+		Sort:          req.GetSort(),
+		Ascending:     req.GetAscending(),
 		Workspace:     workspace,
 		Memory:        req.GetMemory(),
 		RemainderOnly: req.GetRemainderOnly(),
@@ -146,6 +156,7 @@ func (s *ClusterAdminServer) GetNodeAllocations(
 		Sample:        capacitySample(&sample),
 		Node:          clusterNodeResponse(&sample, []ch.NodeCapacity{node}).GetNodes()[0],
 		Memory:        req.GetMemory(),
+		Namespace:     req.GetNamespace(),
 		WorkspaceId:   workspace,
 		RemainderOnly: req.GetRemainderOnly(),
 		TotalCount:    int32(page.Total),
@@ -158,6 +169,13 @@ func (s *ClusterAdminServer) GetNodeAllocations(
 	if workspace != "" {
 		if err = s.nameWorkspace(ctx, out, consumers); err != nil {
 			return nil, err
+		}
+	}
+	if req.GetNamespace() != "" {
+		for _, consumer := range consumers {
+			consumer.Kind = "pod"
+			consumer.Name = strings.TrimPrefix(consumer.GetId(), req.GetNamespace()+"/")
+			consumer.ResourceLinkAvailable = false
 		}
 	}
 	out.Top = consumers[:len(page.Top)]

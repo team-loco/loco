@@ -5,6 +5,7 @@ import (
 
 	observabilityv1 "github.com/team-loco/loco/gen/go/loco/observability/v1"
 
+	"github.com/team-loco/loco/internal/capacitymetrics"
 	"github.com/team-loco/loco/internal/logquery"
 	"github.com/team-loco/loco/internal/systemtenant"
 )
@@ -22,6 +23,8 @@ type seriesGroup struct {
 	attribute, column string
 }
 
+const nodeFilter = "node"
+
 var (
 	componentGroup = seriesGroup{componentAttribute, "ServiceName"}
 	clusterGroup   = seriesGroup{clusterAttribute, "ClusterId"}
@@ -34,7 +37,7 @@ var (
 var systemFields = map[string]seriesGroup{
 	"component": componentGroup,
 	"cluster":   clusterGroup,
-	"node":      nodeGroup,
+	nodeFilter:  nodeGroup,
 }
 
 // metricGroups maps each installation metric group to the identities that name its series.
@@ -87,9 +90,15 @@ func systemTerms(terms []logquery.Expr) []logquery.Expr {
 
 // metricAttribute is the column expression a metrics request's attribute key filters: the data
 // point's own attribute, or an identity column in the system scope.
-func metricAttribute(workspaceID, key string, b binder) string {
-	if group, ok := systemFields[key]; ok && workspaceID == systemtenant.WorkspaceID {
-		return group.column
+func metricAttribute(req *observabilityv1.QueryMetricsRequest, key string, b binder) string {
+	if req.GetWorkspaceId() == systemtenant.WorkspaceID {
+		reservations := req.GetMetricName() == capacitymetrics.CPU || req.GetMetricName() == capacitymetrics.Memory
+		if reservations && key == nodeFilter {
+			return "Attributes[" + b.str(capacitymetrics.Node) + "]"
+		}
+		if group, ok := systemFields[key]; ok {
+			return group.column
+		}
 	}
 	return "Attributes[" + b.str(key) + "]"
 }

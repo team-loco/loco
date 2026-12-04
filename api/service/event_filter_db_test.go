@@ -147,3 +147,21 @@ func TestEventTimeBoundsAtEveryScope(t *testing.T) {
 		}
 	}
 }
+
+func TestClusterEventHistoryRequiresSystemRead(t *testing.T) {
+	t.Parallel()
+	f := newScopedAuditFixture(t)
+	cluster := uuid.New()
+	req := &eventv1.ListEventsRequest{
+		OrgId:     f.orgID,
+		ClusterId: cluster.String(),
+		Filter:    &eventv1.EventFilter{Query: "registry"},
+	}
+	if _, err := f.events.ListEvents(f.owner, req); codeOf(err) != connect.CodePermissionDenied {
+		t.Fatalf("organization owner read cluster events: %v", err)
+	}
+	req.OrgId = ""
+	if _, err := f.events.ListEvents(systemAdminContext(t), req); err != nil {
+		t.Fatalf("system admin read: %v", err)
+	}
+}

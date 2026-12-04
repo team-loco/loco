@@ -237,6 +237,11 @@ func narrowsBelowOrganization(req *eventv1.ListEventsRequest) bool {
 // organization's events and the installation's, which needs system read; so does the whole log
 // of one organization, for a caller who is not its admin. Streams use the same authorization.
 func (s *EventServer) authorizeListScope(ctx context.Context, req *eventv1.ListEventsRequest) (eventScope, error) {
+	if req.GetClusterId() != "" {
+		if err := authorizeSystem(ctx, s.authz, actions.ListInstallationEvents); err != nil {
+			return eventScope{}, err
+		}
+	}
 	if req.GetOrgId() == "" {
 		if narrowsBelowOrganization(req) {
 			return eventScope{}, connect.NewError(
@@ -398,7 +403,7 @@ func (s *EventServer) StreamEvents(
 		EnvironmentId: req.GetEnvironmentId(), InstallationOnly: req.GetInstallationOnly(),
 		StartTime: req.GetStartTime(), EndTime: req.GetEndTime(), Filter: req.GetFilter(),
 		Types: req.GetTypes(), ReadableResources: req.GetReadableResources(), ResourceIds: req.GetResourceIds(),
-		DeploymentId: req.GetDeploymentId(),
+		DeploymentId: req.GetDeploymentId(), ClusterId: req.GetClusterId(),
 	}
 	if err = validateEventRange(scoped); err != nil {
 		return err
@@ -520,6 +525,13 @@ func eventQuery(req *eventv1.ListEventsRequest, scope eventScope) (events.Query,
 		OrgID: scope.orgID, InstallationOnly: req.GetInstallationOnly(), Types: req.GetTypes(),
 		Filter: eventFilter(req.GetFilter()),
 	}
+	if req.GetClusterId() != "" {
+		id, err := parseID("cluster_id", req.GetClusterId())
+		if err != nil {
+			return events.Query{}, err
+		}
+		query.ClusterID = &id
+	}
 	if req.GetAfterCursor() != "" {
 		position, err := decodeEventPosition(req.GetAfterCursor())
 		if err != nil || position < 0 {
@@ -565,6 +577,6 @@ func eventQuery(req *eventv1.ListEventsRequest, scope eventScope) (events.Query,
 func eventFilter(f *eventv1.EventFilter) events.Filter {
 	return events.Filter{
 		Types: f.GetTypes(), Severities: f.GetSeverities(), Regions: f.GetRegions(), Reasons: f.GetReasons(),
-		Producers: f.GetProducers(), Resources: f.GetResources(), RequestID: f.GetRequestId(),
+		Producers: f.GetProducers(), Resources: f.GetResources(), RequestID: f.GetRequestId(), Query: f.GetQuery(),
 	}
 }

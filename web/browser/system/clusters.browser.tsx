@@ -50,6 +50,7 @@ function clusterApi(scope = Scope.ADMIN) {
 		.on(TokenService, { getScopes: () => ({ scopes: [{ entityType: EntityType.SYSTEM, scope }] }) })
 		.on(ConfigService, {
 			getConfig: () => ({
+				systemRetentionDays: 7,
 				serviceDefaults: {
 					cpu: "100m",
 					memory: "128Mi",
@@ -261,7 +262,7 @@ test("operations retry preserves failure diagnostics and opens build logs at the
 	expect(href.searchParams.get("q")).toBe("@build:build-1");
 	expect(href.searchParams.get("at")).toBe(String(failureAt));
 	await expect.element(page.getByText("No events", { exact: true })).toBeVisible();
-	await expect.element(page.getByText("No data", { exact: true })).toHaveLength(2);
+	await expect.element(page.getByText("No data in this range", { exact: true })).toHaveLength(2);
 });
 
 test("cluster audit and runtime events merge newest first with actor attribution", async () => {
@@ -303,10 +304,9 @@ test("cluster audit and runtime events merge newest first with actor attribution
 		await expect.element(entries.nth(i)).toMatchTextContent(title);
 		await expect.element(entries.nth(i)).toMatchTextContent(actor);
 	}
-	const audit = page.getByRole("region", { name: "Events", exact: true }).getByRole("link", { name: "Audit log" });
+	const audit = page.getByRole("region", { name: "Events", exact: true }).getByRole("link", { name: "View events" });
 	const href = new URL(audit.element().getAttribute("href")!, location.origin);
-	expect(href.pathname).toBe("/system/audit");
-	expect(href.searchParams.get("target")).toBe(clusterId);
+	expect(href.pathname).toBe(`/system/clusters/${clusterId}/events`);
 });
 
 test("node source failures preserve agent capacity and management with a retry", async () => {
@@ -357,7 +357,7 @@ test("node and cluster transitions clear previous usage while sending installati
 				api.requests(ObservabilityService, "queryMetrics").filter((r) => r.attributes["cluster"] === "cluster-1")
 					.length,
 		)
-		.toBe(2);
+		.toBe(6);
 	await expect
 		.poll(() => signals().flatMap((signal) => [...signal.querySelectorAll('[data-slot="skeleton"]')]).length)
 		.toBe(2);
@@ -369,8 +369,15 @@ test("node and cluster transitions clear previous usage while sending installati
 			resourceIds: [],
 			aggregation: "avg",
 		});
-		expect(["k8s.node.cpu.usage", "k8s.node.memory.working_set"]).toContain(request.metricName);
-		expect(Object.keys(request.attributes).toSorted()).toEqual(["cluster", "node"]);
+		expect([
+			"k8s.node.cpu.usage",
+			"k8s.node.memory.working_set",
+			"loco_pod_cpu_request_cores",
+			"k8s.node.allocatable_cpu",
+			"loco_pod_memory_request_bytes",
+			"k8s.node.allocatable_memory",
+		]).toContain(request.metricName);
+		expect(request.attributes["cluster"]).toBeTruthy();
 	}
 	expect(api.requests(ObservabilityService, "queryMetrics").some((r) => r.attributes["node"] === "node-0001")).toBe(
 		true,
@@ -386,7 +393,7 @@ test("node and cluster transitions clear previous usage while sending installati
 	for (const request of api.requests(ClusterAdminService, "getNodeAllocations"))
 		expect(request.sampleId).toBe(`sample:${request.clusterId}`);
 	held.release({});
-	await expect.element(page.getByText("No data", { exact: true })).toHaveLength(2);
+	await expect.element(page.getByText("No data in this range", { exact: true })).toHaveLength(2);
 });
 
 test("large node and consumer inventories stay bounded and stale reservations retain every group", async () => {
@@ -400,8 +407,8 @@ test("large node and consumer inventories stay bounded and stale reservations re
 	await expect.poll(() => document.querySelector('[data-slot="allocation-treemap"]')?.children.length).toBe(13);
 	await page.getByRole("button", { name: /^Inspect Other:/ }).click();
 	await expect.poll(() => api.requests(ClusterAdminService, "getNodeAllocations").at(-1)?.remainderOnly).toBe(true);
-	await page.getByRole("textbox", { name: "Search node consumers", exact: true }).fill("0999");
-	const consumers = page.getByRole("table", { name: "Node consumers", exact: true });
+	await page.getByRole("textbox", { name: "Search reservations", exact: true }).fill("0999");
+	const consumers = page.getByRole("table", { name: "Reservations", exact: true });
 	await expect.element(consumers.getByRole("button", { name: "env-0999", exact: true })).toBeVisible();
 	await expect.element(consumers.getByRole("row")).toHaveLength(2);
 });
@@ -416,16 +423,14 @@ test("failed reservation searches keep correction controls and recover to resour
 		},
 	});
 	const { router } = await setup(api, detail);
-	const search = page.getByRole("textbox", { name: "Search node consumers", exact: true });
+	const search = page.getByRole("textbox", { name: "Search reservations", exact: true });
 	await expect.element(search).toHaveAttribute("maxlength", "200");
 	await search.fill("rejected-search");
 	await expect.element(page.getByText("Node reservations unavailable", { exact: true })).toBeVisible();
 	await expect.element(search).toBeEnabled();
 	await expect.element(page.getByRole("button", { name: "All namespaces", exact: true })).toBeVisible();
 	await search.fill("0999");
-	await expect
-		.element(page.getByRole("table", { name: "Node consumers", exact: true }).getByRole("row"))
-		.toHaveLength(2);
+	await expect.element(page.getByRole("table", { name: "Reservations", exact: true }).getByRole("row")).toHaveLength(2);
 	await page.getByRole("button", { name: /^Inspect env-0000:/ }).click();
 	const link = page.getByRole("link", { name: "Resource 0", exact: true });
 	await expect.element(link).toHaveAttribute("href", "/org/org-1/wks/wks-1/resource/res-0");
@@ -439,14 +444,14 @@ test("native usage loads before reservations have ever reported", async () => {
 		listClusterNodes: () => ({ nodes: [{ name: "node-without-sample", ready: true }], totalCount: 1 }),
 	});
 	await setup(api, detail);
-	await expect.element(page.getByRole("heading", { name: "CPU usage", exact: true })).toBeVisible();
+	await expect.element(page.getByRole("heading", { name: "CPU", exact: true })).toBeVisible();
 	await expect
 		.poll(() => document.querySelectorAll('[aria-label="CPU over time"],[aria-label="Memory over time"]').length)
 		.toBe(2);
 	await expect.poll(() => api.requests(ObservabilityService, "queryMetrics").length).toBeGreaterThanOrEqual(2);
 	expect(api.requests(ClusterAdminService, "getNodeAllocations")).toHaveLength(0);
 	for (const request of api.requests(ObservabilityService, "queryMetrics"))
-		expect(request.attributes).toEqual({ cluster: clusterId, node: "node-without-sample" });
+		expect(request.attributes).toEqual({ cluster: clusterId });
 });
 
 test("the pinned inspector refreshes a node even after it is paged off the list", async () => {

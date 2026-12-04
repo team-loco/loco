@@ -236,11 +236,15 @@ export function QueryInput({ state, valueCounts, sampledKeys, onOpenChange }: Qu
 			) : key === "resource" && res !== undefined ? (
 				<Dot size={8} color={res.color} />
 			) : undefined;
+		const namedCluster = key === "cluster" && label !== undefined;
+		let hint = label ?? "";
+		if (label === undefined && c > 0) hint = formatCount(c);
+		if (namedCluster) hint = v;
 		return {
 			key: `v:${key}:${v}`,
 			icon,
-			main: `${neg ? "-" : ""}@${key}:${value}`,
-			hint: label ?? (c > 0 ? formatCount(c) : ""),
+			main: `${neg ? "-" : ""}@${key}:${namedCluster ? quoteValue(label) : value}`,
+			hint,
 			apply: () => {
 				addToken({ neg, key, value });
 			},

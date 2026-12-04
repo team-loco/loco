@@ -55,6 +55,10 @@ type Querier interface {
 	CountOrgWorkspaces(ctx context.Context, orgID uuid.UUID) (int64, error)
 	CountOrgsCreatedBy(ctx context.Context, createdBy *uuid.UUID) (int64, error)
 	CountOrgsForUser(ctx context.Context, arg CountOrgsForUserParams) (int64, error)
+	// The events per value of each facet key, over the newest row_limit events the scope selects.
+	CountScopedClusterEventFacets(ctx context.Context, arg CountScopedClusterEventFacetsParams) ([]CountScopedClusterEventFacetsRow, error)
+	// Counts the events events_matching selects, at most row_limit of them.
+	CountScopedClusterEvents(ctx context.Context, arg CountScopedClusterEventsParams) (int64, error)
 	CountSecrets(ctx context.Context, environmentID uuid.UUID) (int64, error)
 	CountUnfinishedManualJobRuns(ctx context.Context, arg CountUnfinishedManualJobRunsParams) (int64, error)
 	CountUsers(ctx context.Context, arg CountUsersParams) (int64, error)
@@ -347,6 +351,10 @@ type Querier interface {
 	// that has been deployed and is still live, with its reported ready and desired replica counts. A deploy
 	// cancels a placement that was never deployed, so its replicas are not counted as running.
 	ListRunningPlacements(ctx context.Context, environmentID uuid.UUID) ([]ListRunningPlacementsRow, error)
+	// Cluster reads enumerate related IDs before loading or searching each event. OFFSET 0 in
+	// the lateral lookup keeps a generic prepared plan from scanning unrelated history.
+	// The events events_matching selects, newest first.
+	ListScopedClusterEvents(ctx context.Context, arg ListScopedClusterEventsParams) ([]ListScopedClusterEventsRow, error)
 	ListSecretCiphertexts(ctx context.Context, arg ListSecretCiphertextsParams) ([]ListSecretCiphertextsRow, error)
 	ListSecretSizes(ctx context.Context, environmentID uuid.UUID) ([]ListSecretSizesRow, error)
 	// Who last set each secret: the user, or the entity that owns the token that set it.
@@ -528,6 +536,8 @@ type Querier interface {
 	StreamAuditRecords(ctx context.Context, arg StreamAuditRecordsParams) ([]StreamAuditRecordsRow, error)
 	// The events events_matching selects, in stream order.
 	StreamEvents(ctx context.Context, arg StreamEventsParams) ([]StreamEventsRow, error)
+	// The events events_matching selects, in stream order.
+	StreamScopedClusterEvents(ctx context.Context, arg StreamScopedClusterEventsParams) ([]StreamScopedClusterEventsRow, error)
 	SuspendOrg(ctx context.Context, arg SuspendOrgParams) (Organization, error)
 	SuspendOrgPlacements(ctx context.Context, orgID uuid.UUID) ([]SuspendOrgPlacementsRow, error)
 	TakeAuthState(ctx context.Context, key string) (TakeAuthStateRow, error)

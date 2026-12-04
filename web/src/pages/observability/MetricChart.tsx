@@ -164,7 +164,7 @@ function MetricTooltip({
 	const shown = items.slice(0, TOOLTIP_ROWS);
 	const more = items.length - shown.length;
 	return (
-		<div className="min-w-[200px] rounded-lg border border-line bg-background px-2.5 py-2 text-[12px] shadow-popover">
+		<div className="w-max min-w-[200px] max-w-[min(480px,100%)] rounded-lg border border-line bg-background px-2.5 py-2 text-[12px] shadow-popover">
 			<div className="mb-1.5 flex items-center justify-between gap-3 font-mono text-[11px] whitespace-nowrap text-fg3">
 				<span>{fmtTs(t, false, timePref)}</span>
 				<span>{unit ?? "% of limit"}</span>
@@ -173,10 +173,10 @@ function MetricTooltip({
 				<div
 					key={s.key}
 					data-tooltip-row
-					className={cn("flex h-5 items-center gap-2 whitespace-nowrap", highlight === s.key && "font-medium")}
+					className={cn("flex items-start gap-2 py-0.5", highlight === s.key && "font-medium")}
 				>
-					<span className="size-2 shrink-0 rounded-[2px]" style={{ background: s.color }} />
-					<span className="max-w-[160px] flex-1 truncate text-fg2">{s.name}</span>
+					<span className="mt-1 size-2 shrink-0 rounded-[2px]" style={{ background: s.color }} />
+					<span className="min-w-0 flex-1 text-fg2 [overflow-wrap:anywhere]">{s.name}</span>
 					{unit === undefined ? (
 						<>
 							<span className="shrink-0 font-mono tabular-nums">
@@ -373,6 +373,8 @@ export function MetricChart({
 							/>
 							{pin === null && (
 								<ChartTooltip
+									position={{ x: 0 }}
+									wrapperStyle={{ maxWidth: "100%" }}
 									cursor={{ stroke: "var(--fg4)", strokeWidth: 1 }}
 									content={<MetricTooltip byT={byT} series={series} fmt={fmt} highlight={highlightKey} unit={unit} />}
 								/>

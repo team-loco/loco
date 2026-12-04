@@ -78,6 +78,8 @@ message EventFilter {
   repeated string resources = 6 [(buf.validate.field).repeated.max_items = 100];
   // The ID of the request that caused the event; empty keeps every event.
   string request_id = 7 [(buf.validate.field).string.max_len = 128];
+  // Case-insensitive search of the event title, message, reason and data.
+  string query = 8 [(buf.validate.field).string.max_len = 200];
 }
 
 message ListEventsRequest {
@@ -133,6 +135,11 @@ message ListEventsRequest {
   string after_cursor = 20 [(buf.validate.field).string.max_len = 64];
   // Only events of this deployment. Authorized by the scope the other fields name.
   string deployment_id = 21 [
+    (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE,
+    (buf.validate.field).string.uuid = true
+  ];
+  // Only events about this cluster or the work it runs; requires system read.
+  string cluster_id = 22 [
     (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE,
     (buf.validate.field).string.uuid = true
   ];
@@ -200,6 +207,10 @@ message StreamEventsRequest {
   }];
   // Only events of this deployment. Authorized by the scope the other fields name.
   string deployment_id = 21 [
+    (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE,
+    (buf.validate.field).string.uuid = true
+  ];
+  string cluster_id = 22 [
     (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE,
     (buf.validate.field).string.uuid = true
   ];

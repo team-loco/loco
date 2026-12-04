@@ -13,12 +13,7 @@ import { useMyScopes } from "@/hooks/useMyScopes";
 import { useNow } from "@/hooks/useNow";
 import { workspaceResourcesOptions } from "@/hooks/workspace-resources";
 import { useEnvironments } from "@/hooks/useEnvironment";
-import {
-	observabilityPath,
-	systemObservabilityPath,
-	type ObservabilityView,
-	type SystemObservabilityView,
-} from "@/lib/routes";
+import { observabilityPath, systemObservabilityPath, type ObservabilityView } from "@/lib/routes";
 import { configuredRegions } from "@/lib/resource-regions";
 
 import { liveTokens, narrow, QUERY_PARSERS, queryStr, queryValues, toQuery, type Token } from "./query";
@@ -123,9 +118,9 @@ function useObsParams(view: ObservabilityView, orgId: string | null, workspaceId
 	const queryMaxMs = useTelemetryRetention(signal, orgId, workspaceId);
 	const retentionMs = useEventsRetention() ?? EVENTS_MAX_MS;
 	const parsed = toQuery(params);
-	// The Events view filters by value only; a bookmarked URL's free text and negated terms do not apply.
+	// The event API searches text but does not support negated value filters.
 	const tokens = view === "events" ? parsed.tokens.filter((t) => !t.neg) : parsed.tokens;
-	const text = view === "events" ? "" : parsed.text;
+	const text = parsed.text;
 	const followsDeployment = view === "events" && liveTokens("events", tokens, "deployment").length > 0;
 	let maxMs = queryMaxMs;
 	if (view === "events") maxMs = followsDeployment ? retentionMs : EVENTS_MAX_MS;
@@ -243,7 +238,7 @@ export function ObsProvider({
 }
 
 /** The provider for Loco's own telemetry: no workspace, environment or resources. */
-export function InstallationObsProvider({ view, children }: { view: SystemObservabilityView; children: ReactNode }) {
+export function InstallationObsProvider({ view, children }: { view: ObservabilityView; children: ReactNode }) {
 	const navigate = useNavigate();
 	const shared = useObsParams(view, null, null);
 	if (shared === undefined) return <Skeleton className="h-64 w-full" />;

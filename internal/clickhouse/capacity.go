@@ -44,6 +44,7 @@ const (
 	// CapacityByNamespace puts the namespace in the resource column, with the workspace its
 	// runtime pods belong to. Build pods count in the namespace they run in.
 	CapacityByNamespace CapacityGroup = "namespace"
+	CapacityByPod       CapacityGroup = "pod"
 )
 
 type CapacityScope struct {
@@ -114,6 +115,10 @@ func capacityTotalsQuery(scope CapacityScope) (string, []any, error) {
 		dimensions = "'' AS cluster,'' AS node,any(organization) AS organization,workspace,'' AS resource"
 	case CapacityByResource:
 		dimensions = "'' AS cluster,'' AS node,any(organization) AS organization,workspace,resource"
+	case CapacityByPod:
+		dimensions = `'' AS cluster,'' AS node,any(organization) AS organization,any(workspace) AS workspace,
+ concat(any(namespace),'/',any(pod_name)) AS resource`
+		groups = "pod"
 	case CapacityByNamespace:
 		dimensions = "'' AS cluster,'' AS node,anyIf(pods.organization,build='') AS organization," +
 			"anyIf(pods.workspace,build='') AS workspace,namespace AS resource"
@@ -151,7 +156,7 @@ func capacityTotalsQuery(scope CapacityScope) (string, []any, error) {
 any(Attributes['organization_id']) AS organization,
  any(Attributes['workspace_id']) AS workspace,any(Attributes['resource_id']) AS resource,
  any(Attributes['environment_id']) AS environment,any(Attributes['build_id']) AS build,
- any(Attributes['namespace']) AS namespace,
+ any(Attributes['namespace']) AS namespace,any(Attributes['pod']) AS pod_name,
  maxIf(Value,MetricName='` + capacitymetrics.CPU + `') AS cpu,
  maxIf(Value,MetricName='` + capacitymetrics.Memory + `') AS memory
  FROM otel_metrics_gauge WHERE ` + capacityCohortFilter + `
@@ -269,8 +274,12 @@ type NodeCapacity struct {
 
 // nodeCapacities reads the named nodes' native capacity in one cluster, keyed by node name.
 func (c *Client) nodeCapacities(ctx context.Context, cluster string, names []string) (map[string]NodeCapacity, error) {
-	if len(names) == 0 {
+	if names != nil && len(names) == 0 {
 		return map[string]NodeCapacity{}, nil
+	}
+	all := names == nil
+	if all {
+		names = []string{}
 	}
 	rows, err := c.query(
 		ctx,
@@ -278,13 +287,14 @@ func (c *Client) nodeCapacities(ctx context.Context, cluster string, names []str
 		`SELECT NodeName,MetricName,
  argMax(Value,TimeUnix),max(TimeUnix),argMax(CollectionInterval,TimeUnix)
  FROM otel_metrics_gauge WHERE WorkspaceId=? AND ClusterId=?
- AND NodeName!='' AND has(?,NodeName)
+ AND NodeName!='' AND (? OR has(?,NodeName))
  AND MetricName IN (`+nativeNodeMetrics+`)
  AND bitAnd(Flags,1)=0
 GROUP BY ClusterId,NodeName,MetricName
 HAVING max(TimeUnix)>=?`,
 		systemtenant.WorkspaceID,
 		cluster,
+		all,
 		names,
 		time.Now().Add(-CapacityLookback),
 	)

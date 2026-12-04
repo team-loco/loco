@@ -166,3 +166,47 @@ func TestQueryMetricsDividesUsageByThePodLimit(t *testing.T) {
 		t.Fatalf("series = %v, want one point of 0.45, the highest share of any pod", series)
 	}
 }
+
+func TestSummedContainerRequestsPreserveAllContainersAndNodes(t *testing.T) {
+	f := newQueryFixture(t)
+	start := f.start.Truncate(time.Minute)
+	for _, item := range []struct {
+		node, container string
+		value           float64
+	}{
+		{"a", "frontend", 0.25}, {"a", "helper", 0.1}, {"b", "frontend", 0.5},
+	} {
+		attrs := tenantAttributes(testWorkspaceID, testEnvironmentID, testResourceID)
+		attrs[regionAttribute] = testRegion
+		attrs["k8s.node.name"] = item.node
+		attrs["k8s.pod.uid"] = "pod-" + item.node
+		attrs["k8s.container.name"] = item.container
+		for _, at := range []time.Time{start, start.Add(10 * time.Second)} {
+			if err := f.conn.Exec(
+				t.Context(),
+				"INSERT INTO otel_metrics_gauge (ResourceAttributes,MetricName,TimeUnix,Value) VALUES (?,?,?,?)",
+				attrs,
+				"k8s.container.cpu_request",
+				at,
+				item.value,
+			); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	req := metricsRequest(start, start.Add(time.Minute))
+	req.MetricName = "k8s.container.cpu_request"
+	req.SumPods = true
+	req.Aggregation = avgAggregation
+	req.IntervalSeconds = 60
+	series, err := f.client.QueryMetrics(t.Context(), req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(series) != 1 || len(series[0].GetPoints()) != 1 {
+		t.Fatalf("summed requests=%v", series)
+	}
+	if got := series[0].GetPoints()[0].GetValue(); math.Abs(got-0.85) > 1e-9 {
+		t.Fatalf("request=%g, want 0.85", got)
+	}
+}

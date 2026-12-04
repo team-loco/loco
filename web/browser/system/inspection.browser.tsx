@@ -1,0 +1,162 @@
+import { timestampFromMs } from "@bufbuild/protobuf/wkt";
+import { ClusterAdminService } from "@gen/loco/cluster/v1/cluster_pb";
+import { ObservabilityService } from "@gen/loco/observability/v1/observability_pb";
+import { EventService } from "@gen/loco/event/v1/event_pb";
+import { expect, test } from "vitest";
+import { page } from "vitest/browser";
+import { ClusterNodes } from "@/pages/system/ClusterNodes";
+import { SystemClusterEvents } from "@/pages/system/ClusterEvents";
+import { SystemTime } from "@/pages/system/shared";
+import { renderConsole } from "../fixture";
+import { systemApi } from "./system-fixture";
+
+const clusterId = "00000000-0000-4000-8000-000000000001";
+const at = Date.now();
+const consumers = [
+	{ id: "loco-system", name: "loco-system", kind: "namespace", cpuMillicores: 700n, memoryBytes: 1024n ** 3n, pods: 3 },
+	{ id: "loco-obs", name: "loco-obs", kind: "namespace", cpuMillicores: 300n, memoryBytes: 2n * 1024n ** 3n, pods: 2 },
+];
+const node = (name: string) => ({
+	name,
+	ready: true,
+	cpuMillicoresAllocatable: 4000n,
+	memoryBytesAllocatable: 8n * 1024n ** 3n,
+	cpuMillicoresRequested: 1000n,
+	memoryBytesRequested: 3n * 1024n ** 3n,
+	capacityReportedAt: timestampFromMs(at),
+});
+
+export function inspectionApi() {
+	return systemApi()
+		.on(ClusterAdminService, {
+			listClusters: () => ({ clusters: [{ id: clusterId, name: "staging-us-ca-1", region: "us-ca-1" }] }),
+			listClusterNodes: () => ({
+				nodes: [node("node-a"), node("node-b")],
+				totalCount: 2,
+				sample: { id: "sample:1", reportedAt: timestampFromMs(at) },
+			}),
+			getNodeAllocations: (request) => {
+				let rows =
+					request.namespace === ""
+						? consumers
+						: [
+								{
+									id: "loco-controller-a",
+									name: "loco-controller-a",
+									kind: "pod",
+									cpuMillicores: 500n,
+									memoryBytes: 512n * 1024n ** 2n,
+									pods: 1,
+								},
+								{
+									id: "loco-controller-b",
+									name: "loco-controller-b",
+									kind: "pod",
+									cpuMillicores: 200n,
+									memoryBytes: 512n * 1024n ** 2n,
+									pods: 1,
+								},
+							];
+				rows = rows.filter((row) => row.name.includes(request.query));
+				if (request.sort === "name")
+					rows = rows.toSorted((a, b) => a.name.localeCompare(b.name) * (request.ascending ? 1 : -1));
+				return {
+					node: node(request.node),
+					sample: { id: request.sampleId, reportedAt: timestampFromMs(at) },
+					top: rows,
+					consumers: rows,
+					totalCount: rows.length,
+					namespace: request.namespace,
+					memory: request.memory,
+				};
+			},
+		})
+		.on(ObservabilityService, {
+			queryMetrics: (request) => ({
+				series: [
+					{
+						points: Array.from({ length: 13 }, (_, i) => ({
+							timestamp: timestampFromMs(at - (12 - i) * 300_000),
+							value: request.metricName.includes("memory") ? 1024 ** 3 : 0.25 + i * 0.03,
+						})),
+					},
+				],
+			}),
+		});
+}
+
+test("cluster inspection starts across nodes, drills into system pods and sorts on the server", async () => {
+	const api = inspectionApi();
+	await page.viewport(1440, 1000);
+	await renderConsole(<ClusterNodes clusterId={clusterId} />, { api, route: `/system/clusters/${clusterId}` });
+	const table = page.getByRole("table", { name: "Reservations", exact: true });
+	await expect.element(table.getByRole("button", { name: "loco-system", exact: true })).toBeVisible();
+	expect(api.requests(ClusterAdminService, "getNodeAllocations").at(-1)?.node).toBe("");
+	await table.getByRole("button", { name: "loco-system", exact: true }).click();
+	await expect.element(table).toMatchTextContent("loco-controller-a");
+	expect(api.requests(ClusterAdminService, "getNodeAllocations").at(-1)?.namespace).toBe("loco-system");
+	await table.getByRole("columnheader", { name: "Pod", exact: true }).getByRole("button").click();
+	await expect.poll(() => api.requests(ClusterAdminService, "getNodeAllocations").at(-1)?.sort).toBe("name");
+	await page.getByRole("textbox", { name: "Search reservations", exact: true }).fill("controller-b");
+	await expect.element(table).not.toMatchTextContent("loco-controller-a");
+	await expect.element(table).toMatchTextContent("loco-controller-b");
+	const requests = api.requests(ObservabilityService, "queryMetrics");
+	for (const metricName of ["k8s.node.cpu.usage", "loco_pod_cpu_request_cores", "k8s.node.allocatable_cpu"])
+		expect(requests.find((request) => request.metricName === metricName)?.sumPods).toBe(true);
+	await page.getByRole("button", { name: /Past hour/ }).click();
+	await page.getByRole("button", { name: /Past 4 hours/ }).click();
+	await expect
+		.poll(() => {
+			const request = api.requests(ObservabilityService, "queryMetrics").at(-1);
+			return Number(request?.endTime?.seconds ?? 0n) - Number(request?.startTime?.seconds ?? 0n);
+		})
+		.toBe(4 * 3600);
+});
+
+test("system dates respect the viewer's local 12-hour preference", async () => {
+	localStorage.setItem("loco-tz", "local");
+	localStorage.setItem("loco-clock", "12");
+	const date = new Date(2026, 11, 3, 23, 51);
+	await renderConsole(<SystemTime ts={timestampFromMs(date.getTime())} />, { api: systemApi(), route: "/system" });
+	await expect.element(page.getByRole("main")).toMatchTextContent("11:51:00 PM");
+});
+
+test("cluster event history shares searchable filters and the event detail drawer", async () => {
+	const api = inspectionApi().on(EventService, {
+		listEvents: (request) => ({
+			events: request.filter?.query.includes("absent")
+				? []
+				: [
+						{
+							id: "event-1",
+							type: "cluster.degraded",
+							title: "Degraded in us-ca-1",
+							severity: "error",
+							region: "us-ca-1",
+							message: "Upstream registry returned HTTP 503",
+							reason: "upstream_unavailable",
+							subjectType: "cluster",
+							subjectId: clusterId,
+							occurredAt: timestampFromMs(at),
+							producer: { type: "agent", id: clusterId },
+						},
+					],
+			totalCount: 1,
+			facets: [],
+		}),
+		async *streamEvents() {},
+	});
+	await renderConsole(<SystemClusterEvents />, {
+		api,
+		route: `/system/clusters/${clusterId}/events?live=0`,
+		path: "/system/clusters/:clusterId/events",
+	});
+	const table = page.getByRole("table", { name: "Events", exact: true });
+	await expect.element(table).toMatchTextContent("Upstream registry returned HTTP 503");
+	expect(api.requests(EventService, "listEvents").at(-1)?.clusterId).toBe(clusterId);
+	await table.getByRole("row").filter({ hasText: "Degraded in us-ca-1" }).click();
+	await expect.element(page.getByRole("dialog")).toMatchTextContent("upstream_unavailable");
+	await page.getByRole("button", { name: "Close event", exact: true }).click();
+	await page.getByRole("textbox", { name: "Search events", exact: true }).fill("absent");
+	await expect.poll(() => api.requests(EventService, "listEvents").at(-1)?.filter?.query).toBe("absent");
+});

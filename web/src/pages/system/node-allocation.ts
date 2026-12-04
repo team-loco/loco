@@ -22,7 +22,8 @@ export function allocationTiles(response: GetNodeAllocationsResponse): Allocatio
 		consumer,
 	}));
 	const node = response.node;
-	if (node !== undefined && response.workspaceId === "") {
+	const namespaces = response.workspaceId === "" && response.namespace === "";
+	if (node !== undefined && namespaces) {
 		const allocatable = response.memory ? node.memoryBytesAllocatable : node.cpuMillicoresAllocatable;
 		const requested = response.memory ? node.memoryBytesRequested : node.cpuMillicoresRequested;
 		const reservationsCurrent = response.sample !== undefined && !response.sample.stale;

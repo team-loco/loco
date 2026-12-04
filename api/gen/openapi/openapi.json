@@ -12984,7 +12984,7 @@
             "type": "string",
             "title": "node",
             "maxLength": 253,
-            "minLength": 1
+            "description": "Empty aggregates every node in the cluster."
           },
           "workspaceId": {
             "type": "string",
@@ -13017,6 +13017,29 @@
             "maxLength": 200,
             "minLength": 1,
             "description": "Pins the inspector to the node list collection. An unavailable collection returns Aborted."
+          },
+          "namespace": {
+            "type": "string",
+            "title": "namespace",
+            "maxLength": 63,
+            "description": "Empty lists namespaces; set to inspect the pods of any namespace."
+          },
+          "sort": {
+            "type": "string",
+            "title": "sort",
+            "enum": [
+              "",
+              "name",
+              "cpu",
+              "memory",
+              "pods",
+              "resources"
+            ],
+            "description": "Ordering of the consumer table; the treemap always keeps the largest reservations."
+          },
+          "ascending": {
+            "type": "boolean",
+            "title": "ascending"
           }
         },
         "title": "GetNodeAllocationsRequest",
@@ -13071,6 +13094,10 @@
           "remainderOnly": {
             "type": "boolean",
             "title": "remainder_only"
+          },
+          "namespace": {
+            "type": "string",
+            "title": "namespace"
           }
         },
         "title": "GetNodeAllocationsResponse",
@@ -16441,6 +16468,12 @@
             "title": "request_id",
             "maxLength": 128,
             "description": "The ID of the request that caused the event; empty keeps every event."
+          },
+          "query": {
+            "type": "string",
+            "title": "query",
+            "maxLength": 200,
+            "description": "Case-insensitive search of the event title, message, reason and data."
           }
         },
         "title": "EventFilter",
@@ -16548,6 +16581,12 @@
             "title": "deployment_id",
             "format": "uuid",
             "description": "Only events of this deployment. Authorized by the scope the other fields name."
+          },
+          "clusterId": {
+            "type": "string",
+            "title": "cluster_id",
+            "format": "uuid",
+            "description": "Only events about this cluster or the work it runs; requires system read."
           }
         },
         "title": "ListEventsRequest",
@@ -16682,6 +16721,11 @@
             "title": "deployment_id",
             "format": "uuid",
             "description": "Only events of this deployment. Authorized by the scope the other fields name."
+          },
+          "clusterId": {
+            "type": "string",
+            "title": "cluster_id",
+            "format": "uuid"
           }
         },
         "title": "StreamEventsRequest",
