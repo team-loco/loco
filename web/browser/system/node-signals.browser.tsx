@@ -1,7 +1,7 @@
 import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import { ClusterAdminService } from "@gen/loco/cluster/v1/cluster_pb";
 import { ObservabilityService } from "@gen/loco/observability/v1/observability_pb";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { page } from "vitest/browser";
 import { ClusterNodes } from "@/pages/system/ClusterNodes";
 import { renderConsole } from "../fixture";
@@ -10,6 +10,7 @@ import { systemApi } from "./system-fixture";
 const clusterId = "00000000-0000-4000-8000-000000000001";
 
 test.each([true, false])("node usage survives node search with reservation sample %s", async (hasSample) => {
+	vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
 	const now = Date.now();
 	const node = { name: "node-a", ready: true, cpuMillicoresAllocatable: 4000n };
 	const api = systemApi()
@@ -27,8 +28,28 @@ test.each([true, false])("node usage survives node search with reservation sampl
 	await renderConsole(<ClusterNodes clusterId={clusterId} />, { api, route: `/system/clusters/${clusterId}` });
 	await expect.element(page.getByRole("heading", { name: "CPU", exact: true })).toBeVisible();
 	await expect.poll(() => api.requests(ObservabilityService, "queryMetrics").length).toBe(6);
+	const assertSharedWindow = () => {
+		const requests = api.requests(ObservabilityService, "queryMetrics").slice(-6);
+		expect(requests).toHaveLength(6);
+		expect(
+			new Set(
+				requests.map((request) =>
+					JSON.stringify([request.startTime, request.endTime], (_, value: unknown) =>
+						typeof value === "bigint" ? value.toString() : value,
+					),
+				),
+			).size,
+		).toBe(1);
+	};
+	assertSharedWindow();
+	const previousEnd = api.requests(ObservabilityService, "queryMetrics").at(-1)?.endTime;
+	await vi.advanceTimersByTimeAsync(60_000);
+	await expect.poll(() => api.requests(ObservabilityService, "queryMetrics").length).toBeGreaterThanOrEqual(12);
+	assertSharedWindow();
+	expect(api.requests(ObservabilityService, "queryMetrics").at(-1)?.endTime).not.toEqual(previousEnd);
 	const cpu = api
 		.requests(ObservabilityService, "queryMetrics")
+		.slice(-6)
 		.filter((request) => request.metricName.includes("cpu"));
 	expect(cpu.map((request) => request.metricName).toSorted()).toEqual([
 		"k8s.node.allocatable_cpu",

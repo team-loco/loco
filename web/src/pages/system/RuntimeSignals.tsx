@@ -49,15 +49,16 @@ function Signal({
 	nodeName,
 	signal,
 	range,
+	endMs,
 }: {
 	clusterId: string;
 	nodeName: string;
 	signal: (typeof SIGNALS)[number];
 	range: TimeWindow;
+	endMs: number;
 }) {
 	const transport = useTransport();
-	const now = useNow(60_000).getTime();
-	const { from, to } = resolveWindow(range, now);
+	const { from, to } = resolveWindow(range, endMs);
 	const lines = [
 		{ metric: signal.usage, name: "Usage", dash: "" },
 		{ metric: signal.requested, name: "Requested", dash: "3 3" },
@@ -71,7 +72,7 @@ function Signal({
 				resourceIds: [],
 				environmentId: "",
 				spanMs: windowSpan(range),
-				endMs: range.kind === "absolute" ? range.to : undefined,
+				endMs: to,
 				metricName: metric,
 				aggregation: "avg",
 				sumPods: true,
@@ -150,6 +151,7 @@ function Signal({
 }
 
 export function NodeRuntimeSignals({ clusterId, nodeName }: { clusterId: string; nodeName: string }) {
+	const now = useNow(60_000).getTime();
 	const [params, setParams] = useQueryStates(WINDOW_PARSERS, { history: "replace" });
 	const maxMs = useTelemetryRetention("metricDays", null, null);
 	if (maxMs === undefined) return <Skeleton className="h-60 w-full" />;
@@ -169,7 +171,14 @@ export function NodeRuntimeSignals({ clusterId, nodeName }: { clusterId: string;
 			</div>
 			<div className="grid grid-cols-1 gap-x-5 lg:grid-cols-2">
 				{SIGNALS.map((signal) => (
-					<Signal key={signal.title} clusterId={clusterId} nodeName={nodeName} signal={signal} range={range} />
+					<Signal
+						key={signal.title}
+						clusterId={clusterId}
+						nodeName={nodeName}
+						signal={signal}
+						range={range}
+						endMs={now}
+					/>
 				))}
 			</div>
 		</div>
