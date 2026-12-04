@@ -659,7 +659,7 @@ func TestCapacityTelemetrySortsResourceNamesBeforePaging(t *testing.T) {
 	slices.SortFunc(ids, func(a, b uuid.UUID) int { return strings.Compare(a.String(), b.String()) })
 	for i, id := range ids {
 		if _, err := f.pool.Exec(t.Context(), "UPDATE resources SET name=$2 WHERE id=$1",
-			id, fmt.Sprintf("sort-%02d", len(ids)-1-i)); err != nil {
+			id, fmt.Sprintf("Alpha-%02d", len(ids)-1-i)); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -690,17 +690,29 @@ func TestCapacityTelemetrySortsResourceNamesBeforePaging(t *testing.T) {
 				names = append(names, consumer.GetName())
 			}
 		}
-		expected := make([]string, 1, len(names)+1)
-		expected[0] = noResourceName
+		expected := make([]string, 0, 13)
 		for i := range 12 {
-			expected = append(expected, fmt.Sprintf("sort-%02d", i))
+			expected = append(expected, fmt.Sprintf("Alpha-%02d", i))
 		}
+		expected = append(expected, noResourceName)
 		if !ascending {
 			slices.Reverse(expected)
 		}
 		if !slices.Equal(names, expected) {
 			t.Fatalf("resource pages=%v, want %v", names, expected)
 		}
+	}
+
+	response, err := server.GetNodeAllocations(ctx, &clusterv1.GetNodeAllocationsRequest{
+		ClusterId: f.clusterID.String(), SampleId: nodes.GetSample().GetId(), WorkspaceId: workspace.String(),
+		Query: noResourceName,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if response.GetTotalCount() != 1 || len(response.GetConsumers()) != 1 ||
+		response.GetConsumers()[0].GetName() != noResourceName {
+		t.Fatalf("search No resource=%v", response)
 	}
 }
 
