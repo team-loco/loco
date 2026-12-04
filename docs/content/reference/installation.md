@@ -41,9 +41,31 @@ The repository has `releases/control-plane.yaml`, staging and production worker 
 
 ### Bundled PostgreSQL
 
-`--postgres` runs the API database on a CloudNativePG cluster in the control-plane namespace instead of an operator-supplied `DATABASE_URL`. It adds the Flux Kustomization `loco-postgres` to `bases/control-plane/loco.yaml`, which applies the bundle's `./postgres-operator` entry point: the CloudNativePG operator in `cnpg-system`. `loco-cluster-config` then waits for `loco-postgres-operator`, so the control-plane release starts after the operator's CRDs and webhooks exist. It also sets `postgres.enabled: true` in the control-plane base values. The bundled database includes two PgBouncer transaction poolers for ordinary API queries; migrations and notification listeners stay direct. Leave `DATABASE_URL` out of the API environment file; the API reads it from the cluster's `loco-control-plane-postgres-app` Secret.
+`--postgres` runs the API database on a CloudNativePG cluster in the control-plane namespace instead of an operator-supplied `DATABASE_URL`. It adds the Flux Kustomization `loco-postgres` to `bases/control-plane/loco.yaml`, which applies the bundle's `./postgres-operator` entry point: the CloudNativePG operator in `cnpg-system`. `loco-cluster-config` then waits for `loco-postgres-operator`, so the control-plane release starts after the operator's CRDs and webhooks exist. It also sets `postgres.enabled: true` in the control-plane base values. Leave `DATABASE_URL` out of the API environment file; the API reads it from the cluster's `loco-control-plane-postgres-app` Secret.
 
 The cluster runs two instances on 10Gi volumes of the default StorageClass. Set `postgres.instances`, `postgres.storage` and `postgres.resources` in the control-plane values to change them. The bundled PostgreSQL has no backups yet; back it up yourself, for example with `pg_dump`. The [control-plane chart README](https://github.com/team-loco/loco/blob/main/charts/loco-control-plane/README.md#bundled-postgresql) describes extra databases for other services. Without `--postgres`, add the same Kustomization, dependency and value to an existing repository to switch to the bundled database; the new database starts empty.
+
+### PostgreSQL connection pooling
+
+PgBouncer is optional. The API maintains its own client connection pool whether or not PgBouncer is used.
+
+| PostgreSQL setup | PgBouncer default | Configuration |
+| --- | --- | --- |
+| Bundled database (`postgres.enabled: true`) | Enabled, with two pooler replicas | Set `postgres.pooler.enabled: false` to disable the bundled pooler. |
+| External database (`postgres.enabled: false`, the default) | Disabled; the API connects directly | Set `DATABASE_POOL_ADDRESS` to an existing pooler's `host:port` to opt in. |
+
+To use the bundled database without PgBouncer, set these control-plane values:
+
+```yaml
+postgres:
+  enabled: true
+  pooler:
+    enabled: false
+```
+
+Leave `DATABASE_POOL_ADDRESS` unset for direct connections. The chart supplies it automatically while the bundled pooler is enabled. For an external pooler, set it in the API environment, for example `DATABASE_POOL_ADDRESS=pgbouncer.database.svc.cluster.local:5432`, and keep `DATABASE_URL` pointed at PostgreSQL directly.
+
+Only ordinary API queries use the transaction pooler. Startup migrations and notification listeners always use direct connections. See [database environment settings](api-environment.md#database) for pool sizes, prepared statements and query timeouts.
 
 ### Bundled registry
 
