@@ -44,6 +44,8 @@ export function ColumnPicker({
 	label = "Add a column",
 }: ColumnPickerProps) {
 	const [attribute, setAttribute] = useState("");
+	// Matches ListTracesRequest.attribute_keys in observability.proto.
+	const attributeTooLong = new TextEncoder().encode(attribute.trim()).length > 256;
 	return (
 		<Popover>
 			<PopoverTrigger render={<Button variant="ghost" size="icon-xs" aria-label={label} title={label} />}>
@@ -70,34 +72,40 @@ export function ColumnPicker({
 				})}
 				{onAddAttribute !== undefined && (
 					<form
-						className="mt-1 flex gap-1 border-t border-line pt-2"
+						className="mt-1 flex flex-wrap gap-1 border-t border-line pt-2"
 						onSubmit={(event) => {
 							event.preventDefault();
 							const key = attribute.trim();
-							if (key === "") return;
+							if (key === "" || attributeTooLong) return;
 							onAddAttribute(key);
 							setAttribute("");
 						}}
 					>
 						<Input
 							aria-label="Attribute key"
+							aria-invalid={attributeTooLong}
 							placeholder="Attribute key…"
 							value={attribute}
 							maxLength={256}
 							onChange={(event) => {
 								setAttribute(event.target.value);
 							}}
-							className="min-w-0 font-mono text-xs"
+							className="min-w-0 flex-1 font-mono text-xs"
 						/>
 						<Button
 							type="submit"
 							variant="ghost"
 							size="icon-sm"
 							aria-label="Add attribute column"
-							disabled={attribute.trim() === ""}
+							disabled={attribute.trim() === "" || attributeTooLong}
 						>
 							<PlusIcon />
 						</Button>
+						{attributeTooLong && (
+							<p role="alert" className="m-0 w-full px-1 text-xs text-bad-fg">
+								Attribute keys must be 256 bytes or fewer.
+							</p>
+						)}
 					</form>
 				)}
 			</PopoverContent>

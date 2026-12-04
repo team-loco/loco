@@ -554,7 +554,14 @@ test("trace columns accept arbitrary root attributes and retain selection in the
 	await picker.click();
 	await page.getByRole("checkbox", { name: "Duration", exact: true }).click();
 	await expect.element(page.getByRole("columnheader", { name: "Duration", exact: true })).not.toBeInTheDocument();
+	await page.getByRole("textbox", { name: "Attribute key", exact: true }).fill("界".repeat(100));
+	await expect.element(page.getByRole("alert")).toMatchTextContent("Attribute keys must be 256 bytes or fewer.");
+	await expect.element(page.getByRole("button", { name: "Add attribute column", exact: true })).toBeDisabled();
+	expect(api.requests(ObservabilityService, "listTraces").at(-1)?.attributeKeys).toEqual([]);
 	await page.getByRole("textbox", { name: "Attribute key", exact: true }).fill("tenant.id");
+	await expect
+		.element(page.getByText("Attribute keys must be 256 bytes or fewer.", { exact: true }))
+		.not.toBeInTheDocument();
 	await page.getByRole("button", { name: "Add attribute column", exact: true }).click();
 	await userEvent.keyboard("{Escape}");
 	await expect.element(page.getByRole("columnheader", { name: "tenant.id", exact: true })).toBeVisible();
