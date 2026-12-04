@@ -918,8 +918,13 @@ func TestInstallWebhookLifecycle(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if validateErr := webhooksig.ValidateSecret(created.GetSecret()); validateErr != nil {
-		t.Fatal(validateErr)
+	if _, signErr := webhooksig.Sign(
+		created.GetSecret(),
+		created.GetWebhook().GetId(),
+		time.Now(),
+		nil,
+	); signErr != nil {
+		t.Fatal(signErr)
 	}
 	id := created.GetWebhook().GetId()
 	stored, err := a.queries.GetWebhook(
