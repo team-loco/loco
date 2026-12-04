@@ -4,6 +4,7 @@ import { ObservabilityAdminService } from "@gen/loco/admin/v1/observability_pb";
 import { expect, test, vi } from "vitest";
 import { page } from "vitest/browser";
 import { ClusterNodes } from "@/pages/system/ClusterNodes";
+import { tsMs } from "@/lib/time";
 import { renderConsole } from "../fixture";
 import { systemApi } from "./system-fixture";
 
@@ -83,7 +84,6 @@ test.each([true, false])("node usage survives node search with reservation sampl
 
 test("a slow initial metric restarts with the shared window on the next minute", async () => {
 	vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
-	const now = Date.now();
 	const api = systemApi();
 	const initial = api.hold<void>();
 	let first = true;
@@ -104,6 +104,7 @@ test("a slow initial metric restarts with the shared window on the next minute",
 	});
 	await renderConsole(<ClusterNodes clusterId={clusterId} />, { api, route: `/system/clusters/${clusterId}` });
 	await expect.poll(() => api.requests(ObservabilityAdminService, "queryMetrics").length).toBe(6);
+	const initialEnd = tsMs(api.requests(ObservabilityAdminService, "queryMetrics")[0]?.endTime);
 	await vi.advanceTimersByTimeAsync(60_000);
 	await expect
 		.poll(
@@ -114,8 +115,7 @@ test("a slow initial metric restarts with the shared window on the next minute",
 		.toBe(2);
 	const current = api.requests(ObservabilityAdminService, "queryMetrics").slice(-6);
 	expect(current).toHaveLength(6);
-	for (const request of current)
-		expect(Number(request.endTime?.seconds) * 1000 + (request.endTime?.nanos ?? 0) / 1e6).toBe(now + 60_000);
+	for (const request of current) expect(tsMs(request.endTime)).toBe(initialEnd + 60_000);
 	await expect.poll(() => document.querySelectorAll(".recharts-line-dot").length).toBe(6);
 	initial.release();
 });
