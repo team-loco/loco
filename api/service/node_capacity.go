@@ -26,6 +26,7 @@ const clusterNodePage = 10
 
 const allocationKindResource = "resource"
 const allocationKindNamespace = "namespace"
+const noResourceName = "No resource"
 
 func (s *ClusterAdminServer) allocationRead(ctx context.Context, req proto.Message) error {
 	if err := authorizeSystem(ctx, s.authz, actions.ListClusters); err != nil {
@@ -121,7 +122,7 @@ func (s *ClusterAdminServer) GetNodeAllocations(
 	var node ch.NodeCapacity
 	var native bool
 	if req.GetNode() == "" {
-		node, native, err = s.clickhouse.CapacityClusterNative(ctx, sample.Cluster)
+		node, native, err = s.clickhouse.CapacityClusterNative(ctx, sample)
 	} else {
 		node, native, err = s.clickhouse.CapacityNodeNative(ctx, sample.Cluster, req.GetNode())
 	}
@@ -134,6 +135,7 @@ func (s *ClusterAdminServer) GetNodeAllocations(
 	}
 	var nameIDs, names []string
 	if req.GetSort() == updateNameField && workspace != "" {
+		nameIDs, names = []string{""}, []string{noResourceName}
 		if workspaceID, parseErr := uuid.Parse(workspace); parseErr == nil {
 			rows, readErr := s.queries.ListAllocationResources(ctx,
 				genDb.ListAllocationResourcesParams{WorkspaceID: &workspaceID})
@@ -218,6 +220,9 @@ func (s *ClusterAdminServer) matchingConsumers(ctx context.Context, workspace, q
 		return nil, nil
 	}
 	ids := []string{}
+	if strings.Contains(strings.ToLower(noResourceName), strings.ToLower(query)) {
+		ids = append(ids, "")
+	}
 	// Resources of an opaque, non-UUID workspace have no names to match.
 	if workspaceID, parseErr := uuid.Parse(workspace); parseErr == nil {
 		rows, err := s.queries.ListAllocationResources(
@@ -310,7 +315,7 @@ func (s *ClusterAdminServer) allocationConsumers(
 	for _, r := range totals {
 		kind, name := allocationKindNamespace, r.Resource
 		if workspace != "" {
-			kind, name = allocationKindResource, cmp.Or(names[r.Resource], r.Resource, "No resource")
+			kind, name = allocationKindResource, cmp.Or(names[r.Resource], r.Resource, noResourceName)
 		}
 		_, recorded := names[r.Resource]
 		orgID := cmp.Or(orgIDs[r.Workspace], r.Organization)

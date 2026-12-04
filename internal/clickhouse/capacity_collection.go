@@ -232,13 +232,24 @@ ORDER BY consumer DESC,matched_position`
 }
 
 // CapacityClusterNative sums each node's most recent native allocatable capacity.
-func (c *Client) CapacityClusterNative(ctx context.Context, cluster string) (NodeCapacity, bool, error) {
-	nodes, err := c.nodeCapacities(ctx, cluster, nil)
+func (c *Client) CapacityClusterNative(ctx context.Context, sample CapacitySample) (NodeCapacity, bool, error) {
+	nodes, err := c.nodeCapacities(ctx, sample.Cluster, nil)
 	if err != nil {
 		return NodeCapacity{}, false, err
 	}
 	if len(nodes) == 0 {
 		return NodeCapacity{Stale: true}, false, nil
+	}
+	// A native collector can miss a node that the complete reservation sample still contains.
+	// Such a partial denominator must not be presented as the cluster's capacity.
+	reserved, err := c.CapacityTotals(ctx, sample, CapacityScope{Group: CapacityByNode})
+	if err != nil {
+		return NodeCapacity{}, false, err
+	}
+	for _, row := range reserved {
+		if _, ok := nodes[row.Node]; !ok {
+			nodes[row.Node] = NodeCapacity{Name: row.Node, Stale: true}
+		}
 	}
 	var cpu, memory int64
 	out := NodeCapacity{CPU: &cpu, Memory: &memory}
@@ -254,6 +265,12 @@ func (c *Client) CapacityClusterNative(ctx context.Context, cluster string) (Nod
 			memory += *node.Memory
 		}
 		out.Stale = out.Stale || node.Stale
+		if node.CPU == nil || node.Memory == nil {
+			out.Stale = true
+		}
+		if node.At.IsZero() {
+			continue
+		}
 		if out.At.IsZero() || node.At.Before(out.At) {
 			out.At = node.At
 		}

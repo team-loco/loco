@@ -3,6 +3,7 @@ package service
 import (
 	"errors"
 	"fmt"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -21,6 +22,8 @@ import (
 )
 
 const reservationNode = "allocation-node"
+
+const reservationSampleInterval = "60s"
 
 func TestCapacityTelemetryPagesRankedConsumersAndPinsTheirCollection(t *testing.T) {
 	t.Parallel()
@@ -475,7 +478,7 @@ func publishReservationPods(t *testing.T, client *ch.Client, cluster uuid.UUID, 
 		workspaceAttribute:       systemtenant.WorkspaceID,
 		retentionAttribute:       "1",
 		"loco.cluster.id":        cluster.String(),
-		capacitymetrics.Interval: "60s",
+		capacitymetrics.Interval: reservationSampleInterval,
 	}
 	batch, err := client.Conn().
 		PrepareBatch(t.Context(), "INSERT INTO otel_metrics_gauge (ResourceAttributes,MetricName,Attributes,TimeUnix,Value)")
@@ -545,7 +548,7 @@ func TestControlPlaneNodesListFromTheirNativeCapacity(t *testing.T) {
 			retentionAttribute:       "1",
 			syncClusterIDAttr:        row.cluster,
 			nodeAttribute:            row.node,
-			capacitymetrics.Interval: "60s",
+			capacitymetrics.Interval: reservationSampleInterval,
 		}
 		if err = batch.Append(attrs, row.metric, at, row.value); err != nil {
 			t.Fatal(err)
@@ -660,6 +663,10 @@ func TestCapacityTelemetrySortsResourceNamesBeforePaging(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	pods = append(
+		pods,
+		reservationPod{node: reservationNode, workspace: workspace.String(), namespace: "sort-reservations", cpu: 20},
+	)
 	publishReservationPods(t, client, f.clusterID, time.Now().UTC().Truncate(time.Millisecond).Add(-time.Minute), pods)
 	cfg := testAgentConfig()
 	server := NewClusterAdminServer(f.pool, f.queries, cfg.JoinTokenTTL, cfg.JoinTokenMaxTTL,
@@ -683,17 +690,125 @@ func TestCapacityTelemetrySortsResourceNamesBeforePaging(t *testing.T) {
 				names = append(names, consumer.GetName())
 			}
 		}
-		if len(names) != 12 {
-			t.Fatalf("resource pages=%v", names)
+		expected := make([]string, 1, len(names)+1)
+		expected[0] = noResourceName
+		for i := range 12 {
+			expected = append(expected, fmt.Sprintf("sort-%02d", i))
 		}
-		for i, name := range names {
-			index := i
-			if !ascending {
-				index = 11 - i
-			}
-			if want := fmt.Sprintf("sort-%02d", index); name != want {
-				t.Fatalf("resource pages=%v, position %d want %s", names, i, want)
-			}
+		if !ascending {
+			slices.Reverse(expected)
 		}
+		if !slices.Equal(names, expected) {
+			t.Fatalf("resource pages=%v, want %v", names, expected)
+		}
+	}
+}
+
+func TestCapacityTelemetryClusterNativeRequiresEveryReservedNode(t *testing.T) {
+	const nativeA, nativeB = "native-a", "native-b"
+	for _, tc := range []struct {
+		name                  string
+		second, memory, stale bool
+		cpu, bytes            *int64
+	}{
+		{"complete", true, true, false, new(int64(6000)), new(int64(6 * 1024 * mebibyte))},
+		{"missing node", false, false, false, nil, nil},
+		{"missing memory", true, false, false, new(int64(6000)), nil},
+		{"stale member", true, true, true, new(int64(6000)), new(int64(6 * 1024 * mebibyte))},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			f := newDeployFixture(t)
+			client := newTestClickHouse(t)
+			at := time.Now().UTC().Truncate(time.Millisecond).Add(-time.Minute)
+			publishReservationPods(t, client, f.clusterID, at, []reservationPod{
+				{node: nativeA, namespace: "loco-system", cpu: 100, memory: mebibyte},
+				{node: nativeB, namespace: "loco-obs", cpu: 200, memory: 2 * mebibyte},
+			})
+			batch, err := client.Conn().
+				PrepareBatch(t.Context(), "INSERT INTO otel_metrics_gauge (ResourceAttributes,MetricName,TimeUnix,Value)")
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, name := range []string{nativeA, nativeB} {
+				if name == nativeB && !tc.second {
+					continue
+				}
+				stamp := at
+				if name == nativeB && tc.stale {
+					stamp = at.Add(-3 * time.Minute)
+				}
+				attrs := map[string]string{
+					workspaceAttribute:       systemtenant.WorkspaceID,
+					retentionAttribute:       "1",
+					syncClusterIDAttr:        f.clusterID.String(),
+					nodeAttribute:            name,
+					capacitymetrics.Interval: reservationSampleInterval,
+				}
+				cpu, memory := float64(4), float64(4*1024*mebibyte)
+				if name == nativeB {
+					cpu, memory = 2, float64(2*1024*mebibyte)
+				}
+				if err = batch.Append(attrs, "k8s.node.allocatable_cpu", stamp, cpu); err != nil {
+					t.Fatal(err)
+				}
+				if name == nativeA || tc.memory {
+					if err = batch.Append(attrs, "k8s.node.allocatable_memory", stamp, memory); err != nil {
+						t.Fatal(err)
+					}
+				}
+			}
+			if err = batch.Send(); err != nil {
+				t.Fatal(err)
+			}
+			cfg := testAgentConfig()
+			server := NewClusterAdminServer(
+				f.pool,
+				f.queries,
+				cfg.JoinTokenTTL,
+				cfg.JoinTokenMaxTTL,
+				testHeartbeatInterval,
+				client,
+			)
+			nodes, err := server.ListClusterNodes(
+				systemAdminContext(t),
+				&clusterv1.ListClusterNodesRequest{ClusterId: f.clusterID.String()},
+			)
+			if err != nil {
+				t.Fatal(err)
+			}
+			response, err := server.GetNodeAllocations(
+				systemAdminContext(t),
+				&clusterv1.GetNodeAllocationsRequest{
+					ClusterId: f.clusterID.String(),
+					SampleId:  nodes.GetSample().GetId(),
+				},
+			)
+			if err != nil {
+				t.Fatal(err)
+			}
+			node := response.GetNode()
+			if !reflect.DeepEqual(node.CpuMillicoresAllocatable, tc.cpu) ||
+				!reflect.DeepEqual(node.MemoryBytesAllocatable, tc.bytes) {
+				t.Fatalf("capacity=%v, want CPU %v memory %v", node, tc.cpu, tc.bytes)
+			}
+			incomplete := !tc.second || !tc.memory
+			if want := tc.stale || incomplete; node.GetCapacityStale() != want {
+				t.Fatalf("capacity stale=%v, want %v", node.GetCapacityStale(), want)
+			}
+			if node.GetCpuMillicoresRequested() != 300 {
+				t.Fatalf("reserved CPU=%d, want both nodes' 300m", node.GetCpuMillicoresRequested())
+			}
+			t.Logf(
+				"%s: allocatable CPU=%dm (known=%v), memory=%d bytes (known=%v), stale=%v; requests=%dm",
+				tc.name,
+				node.GetCpuMillicoresAllocatable(),
+				node.CpuMillicoresAllocatable != nil,
+				node.GetMemoryBytesAllocatable(),
+				node.MemoryBytesAllocatable != nil,
+				node.GetCapacityStale(),
+				node.GetCpuMillicoresRequested(),
+			)
+		})
 	}
 }
