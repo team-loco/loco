@@ -50,7 +50,17 @@ message WebhookDelivery {
 }
 
 message CreateWebhookRequest {
-  string workspace_id = 1 [(buf.validate.field).string.uuid = true];
+  option (buf.validate.message).cel = {
+    id: "webhook.scope"
+    message: "set either workspace_id or installation"
+    expression: "this.installation != (this.workspace_id != '')"
+  };
+  // Installation-wide webhooks require system:admin, including reads.
+  bool installation = 101;
+  string workspace_id = 1 [
+    (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE,
+    (buf.validate.field).string.uuid = true
+  ];
   string url = 2 [(buf.validate.field).string = {
     uri: true
     max_len: 2048
@@ -74,7 +84,17 @@ message CreateWebhookResponse {
 }
 
 message ListWebhooksRequest {
-  string workspace_id = 1 [(buf.validate.field).string.uuid = true];
+  option (buf.validate.message).cel = {
+    id: "webhook.scope"
+    message: "set either workspace_id or installation"
+    expression: "this.installation != (this.workspace_id != '')"
+  };
+  // Installation-wide webhooks require system:admin, including reads.
+  bool installation = 2;
+  string workspace_id = 1 [
+    (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE,
+    (buf.validate.field).string.uuid = true
+  ];
 }
 
 message ListWebhooksResponse {
@@ -82,7 +102,17 @@ message ListWebhooksResponse {
 }
 
 message UpdateWebhookRequest {
-  string workspace_id = 1 [(buf.validate.field).string.uuid = true];
+  option (buf.validate.message).cel = {
+    id: "webhook.scope"
+    message: "set either workspace_id or installation"
+    expression: "this.installation != (this.workspace_id != '')"
+  };
+  // Installation-wide webhooks require system:admin, including reads.
+  bool installation = 101;
+  string workspace_id = 1 [
+    (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE,
+    (buf.validate.field).string.uuid = true
+  ];
   string webhook_id = 2 [(buf.validate.field).string.uuid = true];
   string url = 3 [(buf.validate.field).string = {
     uri: true
@@ -107,7 +137,17 @@ message UpdateWebhookResponse {
 }
 
 message RotateWebhookSecretRequest {
-  string workspace_id = 1 [(buf.validate.field).string.uuid = true];
+  option (buf.validate.message).cel = {
+    id: "webhook.scope"
+    message: "set either workspace_id or installation"
+    expression: "this.installation != (this.workspace_id != '')"
+  };
+  // Installation-wide webhooks require system:admin, including reads.
+  bool installation = 4;
+  string workspace_id = 1 [
+    (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE,
+    (buf.validate.field).string.uuid = true
+  ];
   string webhook_id = 2 [(buf.validate.field).string.uuid = true];
   // At most seven days; zero stops signing with the replaced secret at once.
   int32 grace_period_seconds = 3 [(buf.validate.field).int32 = {
@@ -122,7 +162,17 @@ message RotateWebhookSecretResponse {
 }
 
 message DeleteWebhookRequest {
-  string workspace_id = 1 [(buf.validate.field).string.uuid = true];
+  option (buf.validate.message).cel = {
+    id: "webhook.scope"
+    message: "set either workspace_id or installation"
+    expression: "this.installation != (this.workspace_id != '')"
+  };
+  // Installation-wide webhooks require system:admin, including reads.
+  bool installation = 3;
+  string workspace_id = 1 [
+    (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE,
+    (buf.validate.field).string.uuid = true
+  ];
   string webhook_id = 2 [(buf.validate.field).string.uuid = true];
 }
 
@@ -130,7 +180,17 @@ message DeleteWebhookResponse {}
 
 // ListWebhookDeliveriesRequest lists a webhook's deliveries, newest first.
 message ListWebhookDeliveriesRequest {
-  string workspace_id = 1 [(buf.validate.field).string.uuid = true];
+  option (buf.validate.message).cel = {
+    id: "webhook.scope"
+    message: "set either workspace_id or installation"
+    expression: "this.installation != (this.workspace_id != '')"
+  };
+  // Installation-wide webhooks require system:admin, including reads.
+  bool installation = 8;
+  string workspace_id = 1 [
+    (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE,
+    (buf.validate.field).string.uuid = true
+  ];
   string webhook_id = 2 [(buf.validate.field).string.uuid = true];
   int32 page_size = 3 [(buf.validate.field).int32 = {
     gte: 0
@@ -168,7 +228,17 @@ message ListWebhookDeliveriesResponse {
 }
 
 message RedeliverWebhookDeliveryRequest {
-  string workspace_id = 1 [(buf.validate.field).string.uuid = true];
+  option (buf.validate.message).cel = {
+    id: "webhook.scope"
+    message: "set either workspace_id or installation"
+    expression: "this.installation != (this.workspace_id != '')"
+  };
+  // Installation-wide webhooks require system:admin, including reads.
+  bool installation = 4;
+  string workspace_id = 1 [
+    (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE,
+    (buf.validate.field).string.uuid = true
+  ];
   string webhook_id = 2 [(buf.validate.field).string.uuid = true];
   string delivery_id = 3 [(buf.validate.field).string.uuid = true];
 }
@@ -176,7 +246,17 @@ message RedeliverWebhookDeliveryRequest {
 message RedeliverWebhookDeliveryResponse {}
 
 message SendTestEventRequest {
-  string workspace_id = 1 [(buf.validate.field).string.uuid = true];
+  option (buf.validate.message).cel = {
+    id: "webhook.scope"
+    message: "set either workspace_id or installation"
+    expression: "this.installation != (this.workspace_id != '')"
+  };
+  // Installation-wide webhooks require system:admin, including reads.
+  bool installation = 3;
+  string workspace_id = 1 [
+    (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE,
+    (buf.validate.field).string.uuid = true
+  ];
   string webhook_id = 2 [(buf.validate.field).string.uuid = true];
 }
 

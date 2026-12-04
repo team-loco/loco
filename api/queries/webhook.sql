@@ -1,7 +1,7 @@
--- name: CreateWorkspaceWebhook :one
+-- name: CreateWebhook :one
 INSERT INTO webhooks (id, kind, workspace_id, name, url, provider, kek_id, wrapped_dek, secret, event_types, created_by)
 VALUES (
-    sqlc.arg('id'), 'workspace', sqlc.arg('workspace_id')::uuid, sqlc.arg('name'), sqlc.arg('url'),
+    sqlc.arg('id'), sqlc.arg('kind')::webhook_kind, sqlc.narg('workspace_id')::uuid, sqlc.arg('name'), sqlc.arg('url'),
     sqlc.arg('provider'), sqlc.arg('kek_id'), sqlc.arg('wrapped_dek'), sqlc.arg('secret'),
     sqlc.arg('event_types'), sqlc.narg('created_by')
 )
@@ -12,37 +12,40 @@ SELECT * FROM webhooks
 WHERE kind = 'workspace' AND workspace_id = sqlc.arg('workspace_id')::uuid
 ORDER BY created_at;
 
+-- name: ListInstallWebhooks :many
+SELECT * FROM webhooks WHERE kind = 'install' ORDER BY created_at;
+
 -- name: CountWorkspaceWebhooks :one
 SELECT count(*) FROM webhooks WHERE kind = 'workspace' AND workspace_id = sqlc.arg('workspace_id')::uuid;
 
--- name: LockWorkspaceWebhook :one
+-- name: LockWebhook :one
 SELECT * FROM webhooks
-WHERE id = sqlc.arg('id') AND kind = 'workspace' AND workspace_id = sqlc.arg('workspace_id')::uuid
+WHERE id = sqlc.arg('id') AND kind = sqlc.arg('kind')::webhook_kind AND workspace_id IS NOT DISTINCT FROM sqlc.narg('workspace_id')::uuid
 FOR UPDATE;
 
--- name: GetWorkspaceWebhook :one
+-- name: GetWebhook :one
 SELECT * FROM webhooks
-WHERE id = sqlc.arg('id') AND kind = 'workspace' AND workspace_id = sqlc.arg('workspace_id')::uuid;
+WHERE id = sqlc.arg('id') AND kind = sqlc.arg('kind')::webhook_kind AND workspace_id IS NOT DISTINCT FROM sqlc.narg('workspace_id')::uuid;
 
--- name: UpdateWorkspaceWebhook :one
+-- name: UpdateWebhook :one
 UPDATE webhooks
 SET name = sqlc.arg('name'), url = sqlc.arg('url'), event_types = sqlc.arg('event_types')
-WHERE id = sqlc.arg('id') AND kind = 'workspace' AND workspace_id = sqlc.arg('workspace_id')::uuid
+WHERE id = sqlc.arg('id') AND kind = sqlc.arg('kind')::webhook_kind AND workspace_id IS NOT DISTINCT FROM sqlc.narg('workspace_id')::uuid
 RETURNING *;
 
--- name: RotateWorkspaceWebhookSecret :one
+-- name: RotateWebhookSecret :one
 UPDATE webhooks
 SET previous_secret = CASE WHEN sqlc.arg('grace_seconds')::int > 0 THEN secret END,
     previous_secret_expires_at = CASE
         WHEN sqlc.arg('grace_seconds')::int > 0 THEN NOW() + make_interval(secs => sqlc.arg('grace_seconds')::int)
     END,
     secret = sqlc.arg('secret')
-WHERE id = sqlc.arg('id') AND kind = 'workspace' AND workspace_id = sqlc.arg('workspace_id')::uuid
+WHERE id = sqlc.arg('id') AND kind = sqlc.arg('kind')::webhook_kind AND workspace_id IS NOT DISTINCT FROM sqlc.narg('workspace_id')::uuid
 RETURNING *;
 
--- name: DeleteWorkspaceWebhook :execrows
+-- name: DeleteWebhook :execrows
 DELETE FROM webhooks
-WHERE id = sqlc.arg('id') AND kind = 'workspace' AND workspace_id = sqlc.arg('workspace_id')::uuid;
+WHERE id = sqlc.arg('id') AND kind = sqlc.arg('kind')::webhook_kind AND workspace_id IS NOT DISTINCT FROM sqlc.narg('workspace_id')::uuid;
 
 -- name: ListWebhookDeliveries :many
 SELECT d.id, d.status, d.attempts, d.next_attempt_at, d.last_error, d.created_at, d.delivered_at,
@@ -128,30 +131,6 @@ UPDATE webhook_deliveries
 SET last_error = sqlc.arg('last_error'),
     next_attempt_at = sqlc.arg('next_attempt_at')
 WHERE id = sqlc.arg('id');
-
--- name: LockInstallWebhooks :exec
-SELECT pg_advisory_xact_lock(sqlc.arg(lock_key)::bigint);
-
--- name: ListInstallWebhookIDs :many
-SELECT id, url FROM webhooks WHERE kind = 'install';
-
--- name: UpsertInstallWebhook :exec
-INSERT INTO webhooks (id, kind, url, provider, kek_id, wrapped_dek, secret, event_types)
-VALUES (
-    sqlc.arg('id'), 'install', sqlc.arg('url'),
-    sqlc.arg('provider'), sqlc.arg('kek_id'), sqlc.arg('wrapped_dek'), sqlc.arg('secret'),
-    sqlc.arg('event_types')
-)
-ON CONFLICT (url) WHERE kind = 'install'
-DO UPDATE SET provider = EXCLUDED.provider,
-              kek_id = EXCLUDED.kek_id,
-              wrapped_dek = EXCLUDED.wrapped_dek,
-              secret = EXCLUDED.secret,
-              event_types = EXCLUDED.event_types;
-
--- name: DeleteInstallWebhooksExcept :execrows
-DELETE FROM webhooks
-WHERE kind = 'install' AND NOT (url = ANY(sqlc.arg('urls')::text[]));
 
 -- name: DeleteWebhookDeliveriesBefore :execrows
 DELETE FROM webhook_deliveries

@@ -22526,6 +22526,11 @@
       "loco.webhook.v1.CreateWebhookRequest": {
         "type": "object",
         "properties": {
+          "installation": {
+            "type": "boolean",
+            "title": "installation",
+            "description": "Installation-wide webhooks require system:admin, including reads."
+          },
           "workspaceId": {
             "type": "string",
             "title": "workspace_id",
@@ -22555,7 +22560,8 @@
           }
         },
         "title": "CreateWebhookRequest",
-        "additionalProperties": false
+        "additionalProperties": false,
+        "description": "webhook.scope // set either workspace_id or installation\n"
       },
       "loco.webhook.v1.CreateWebhookResponse": {
         "type": "object",
@@ -22575,6 +22581,11 @@
       "loco.webhook.v1.DeleteWebhookRequest": {
         "type": "object",
         "properties": {
+          "installation": {
+            "type": "boolean",
+            "title": "installation",
+            "description": "Installation-wide webhooks require system:admin, including reads."
+          },
           "workspaceId": {
             "type": "string",
             "title": "workspace_id",
@@ -22587,7 +22598,8 @@
           }
         },
         "title": "DeleteWebhookRequest",
-        "additionalProperties": false
+        "additionalProperties": false,
+        "description": "webhook.scope // set either workspace_id or installation\n"
       },
       "loco.webhook.v1.DeleteWebhookResponse": {
         "type": "object",
@@ -22597,6 +22609,11 @@
       "loco.webhook.v1.ListWebhookDeliveriesRequest": {
         "type": "object",
         "properties": {
+          "installation": {
+            "type": "boolean",
+            "title": "installation",
+            "description": "Installation-wide webhooks require system:admin, including reads."
+          },
           "workspaceId": {
             "type": "string",
             "title": "workspace_id",
@@ -22641,7 +22658,7 @@
         },
         "title": "ListWebhookDeliveriesRequest",
         "additionalProperties": false,
-        "description": "ListWebhookDeliveriesRequest lists a webhook's deliveries, newest first."
+        "description": "ListWebhookDeliveriesRequest lists a webhook's deliveries, newest first.\nwebhook.scope // set either workspace_id or installation\n"
       },
       "loco.webhook.v1.ListWebhookDeliveriesResponse": {
         "type": "object",
@@ -22684,6 +22701,11 @@
       "loco.webhook.v1.ListWebhooksRequest": {
         "type": "object",
         "properties": {
+          "installation": {
+            "type": "boolean",
+            "title": "installation",
+            "description": "Installation-wide webhooks require system:admin, including reads."
+          },
           "workspaceId": {
             "type": "string",
             "title": "workspace_id",
@@ -22691,7 +22713,8 @@
           }
         },
         "title": "ListWebhooksRequest",
-        "additionalProperties": false
+        "additionalProperties": false,
+        "description": "webhook.scope // set either workspace_id or installation\n"
       },
       "loco.webhook.v1.ListWebhooksResponse": {
         "type": "object",
@@ -22710,6 +22733,11 @@
       "loco.webhook.v1.RedeliverWebhookDeliveryRequest": {
         "type": "object",
         "properties": {
+          "installation": {
+            "type": "boolean",
+            "title": "installation",
+            "description": "Installation-wide webhooks require system:admin, including reads."
+          },
           "workspaceId": {
             "type": "string",
             "title": "workspace_id",
@@ -22727,7 +22755,8 @@
           }
         },
         "title": "RedeliverWebhookDeliveryRequest",
-        "additionalProperties": false
+        "additionalProperties": false,
+        "description": "webhook.scope // set either workspace_id or installation\n"
       },
       "loco.webhook.v1.RedeliverWebhookDeliveryResponse": {
         "type": "object",
@@ -22737,6 +22766,11 @@
       "loco.webhook.v1.RotateWebhookSecretRequest": {
         "type": "object",
         "properties": {
+          "installation": {
+            "type": "boolean",
+            "title": "installation",
+            "description": "Installation-wide webhooks require system:admin, including reads."
+          },
           "workspaceId": {
             "type": "string",
             "title": "workspace_id",
@@ -22757,7 +22791,8 @@
           }
         },
         "title": "RotateWebhookSecretRequest",
-        "additionalProperties": false
+        "additionalProperties": false,
+        "description": "webhook.scope // set either workspace_id or installation\n"
       },
       "loco.webhook.v1.RotateWebhookSecretResponse": {
         "type": "object",
@@ -22777,6 +22812,11 @@
       "loco.webhook.v1.SendTestEventRequest": {
         "type": "object",
         "properties": {
+          "installation": {
+            "type": "boolean",
+            "title": "installation",
+            "description": "Installation-wide webhooks require system:admin, including reads."
+          },
           "workspaceId": {
             "type": "string",
             "title": "workspace_id",
@@ -22789,7 +22829,8 @@
           }
         },
         "title": "SendTestEventRequest",
-        "additionalProperties": false
+        "additionalProperties": false,
+        "description": "webhook.scope // set either workspace_id or installation\n"
       },
       "loco.webhook.v1.SendTestEventResponse": {
         "type": "object",
@@ -22799,6 +22840,11 @@
       "loco.webhook.v1.UpdateWebhookRequest": {
         "type": "object",
         "properties": {
+          "installation": {
+            "type": "boolean",
+            "title": "installation",
+            "description": "Installation-wide webhooks require system:admin, including reads."
+          },
           "workspaceId": {
             "type": "string",
             "title": "workspace_id",
@@ -22834,7 +22880,8 @@
           }
         },
         "title": "UpdateWebhookRequest",
-        "additionalProperties": false
+        "additionalProperties": false,
+        "description": "webhook.scope // set either workspace_id or installation\n"
       },
       "loco.webhook.v1.UpdateWebhookResponse": {
         "type": "object",

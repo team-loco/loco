@@ -266,7 +266,7 @@ func TestWorkspaceWebhookAPIHidesInstallWebhooks(t *testing.T) {
 	if err != nil {
 		t.Fatalf("secret: %v", err)
 	}
-	if syncErr := webhooks.SyncInstallWebhooks(t.Context(), f.pool, f.provider, []webhooks.InstallWebhook{
+	if syncErr := dbtest.SeedInstallWebhooks(t.Context(), f.pool, f.provider, []dbtest.Webhook{
 		{URL: installURL, Secret: secret, EventTypes: []string{}},
 	}); syncErr != nil {
 		t.Fatalf("sync: %v", syncErr)
@@ -596,7 +596,7 @@ func TestSendTestEventReachesOnlyItsWebhook(t *testing.T) {
 	if err != nil {
 		t.Fatalf("secret: %v", err)
 	}
-	if syncErr := webhooks.SyncInstallWebhooks(t.Context(), f.pool, f.provider, []webhooks.InstallWebhook{
+	if syncErr := dbtest.SeedInstallWebhooks(t.Context(), f.pool, f.provider, []dbtest.Webhook{
 		{URL: installURL, Secret: secret, EventTypes: []string{}},
 	}); syncErr != nil {
 		t.Fatalf("sync: %v", syncErr)
@@ -666,8 +666,12 @@ func TestRotateWebhookSecretKeepsThePreviousSecretForTheGracePeriod(t *testing.T
 	}
 	stored := func() genDb.Webhook {
 		t.Helper()
-		row, getErr := f.queries.GetWorkspaceWebhook(t.Context(), genDb.GetWorkspaceWebhookParams{
-			ID: uuid.MustParse(hookID), WorkspaceID: uuid.MustParse(f.workspaceID),
+		row, getErr := f.queries.GetWebhook(t.Context(), genDb.GetWebhookParams{
+			ID: uuid.MustParse(
+				hookID,
+			),
+			Kind:        genDb.WebhookKindWorkspace,
+			WorkspaceID: new(uuid.MustParse(f.workspaceID)),
 		})
 		if getErr != nil {
 			t.Fatalf("get: %v", getErr)
@@ -807,5 +811,230 @@ func TestWebhookSubscriptionsAcceptEventTypesAndAuditActionsOnly(t *testing.T) {
 	}
 	if got := updated.GetWebhook().GetEventTypes(); !slices.Equal(got, []string{audit.ResourceScaled}) {
 		t.Fatalf("event types = %v", got)
+	}
+}
+
+func TestInstallWebhooksRequireSystemAdmin(t *testing.T) {
+	t.Parallel()
+	a, admin := newSystemRoleAPI(t)
+	reader := a.signUp(t, configReaderSubject)
+	member := a.signUp(t, "workspace-admin")
+	server := NewWebhookServer(a.pool, a.queries, newTestKeyProvider(t, "k1"), false, limits.Defaults())
+	created, err := server.CreateWebhook(
+		scoped(t, a.queries, admin.id),
+		&webhookv1.CreateWebhookRequest{Installation: true, Url: installURL},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := created.GetWebhook().GetId()
+	callers := map[string]context.Context{
+		"system reader": scoped(t, a.queries, reader.id),
+		"ordinary user": scoped(t, a.queries, member.id),
+	}
+	for name, caller := range callers {
+		t.Run(name, func(t *testing.T) {
+			calls := []func() error{
+				func() error {
+					_, err := server.CreateWebhook(
+						caller,
+						&webhookv1.CreateWebhookRequest{Installation: true, Url: receiverURL},
+					)
+					return err
+				},
+				func() error {
+					_, err := server.ListWebhooks(caller, &webhookv1.ListWebhooksRequest{Installation: true})
+					return err
+				},
+				func() error {
+					_, err := server.UpdateWebhook(
+						caller,
+						&webhookv1.UpdateWebhookRequest{Installation: true, WebhookId: id, Url: receiverURL},
+					)
+					return err
+				},
+				func() error {
+					_, err := server.DeleteWebhook(
+						caller,
+						&webhookv1.DeleteWebhookRequest{Installation: true, WebhookId: id},
+					)
+					return err
+				},
+				func() error {
+					_, err := server.RotateWebhookSecret(
+						caller,
+						&webhookv1.RotateWebhookSecretRequest{Installation: true, WebhookId: id},
+					)
+					return err
+				},
+				func() error {
+					_, err := server.ListWebhookDeliveries(
+						caller,
+						&webhookv1.ListWebhookDeliveriesRequest{Installation: true, WebhookId: id},
+					)
+					return err
+				},
+				func() error {
+					_, err := server.SendTestEvent(
+						caller,
+						&webhookv1.SendTestEventRequest{Installation: true, WebhookId: id},
+					)
+					return err
+				},
+				func() error {
+					_, err := server.RedeliverWebhookDelivery(
+						caller,
+						&webhookv1.RedeliverWebhookDeliveryRequest{
+							Installation: true,
+							WebhookId:    id,
+							DeliveryId:   uuid.NewString(),
+						},
+					)
+					return err
+				},
+			}
+			for i, call := range calls {
+				if err := call(); codeOf(err) != connect.CodePermissionDenied {
+					t.Errorf("call %d = %v, want PermissionDenied", i, err)
+				}
+			}
+		})
+	}
+}
+
+func TestInstallWebhookLifecycle(t *testing.T) {
+	const allAlerts = "All alerts"
+	t.Parallel()
+	a, admin := newSystemRoleAPI(t)
+	ctx := scoped(t, a.queries, admin.id)
+	provider := newTestKeyProvider(t, "k1")
+	server := NewWebhookServer(a.pool, a.queries, provider, false, limits.Defaults())
+	created, err := server.CreateWebhook(ctx, &webhookv1.CreateWebhookRequest{
+		Installation: true,
+		Name:         "Cluster alerts",
+		Url:          "http://receiver.internal/events",
+		EventTypes:   []string{events.ClusterRecovered},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if validateErr := webhooksig.ValidateSecret(created.GetSecret()); validateErr != nil {
+		t.Fatal(validateErr)
+	}
+	id := created.GetWebhook().GetId()
+	stored, err := a.queries.GetWebhook(
+		ctx,
+		genDb.GetWebhookParams{ID: uuid.MustParse(id), Kind: genDb.WebhookKindInstall},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stored.WorkspaceID != nil || string(stored.Secret) == created.GetSecret() {
+		t.Fatal("installation secret or owner stored incorrectly")
+	}
+	opened, err := webhooks.OpenSecrets(
+		ctx,
+		provider,
+		stored.ID,
+		secretkeys.WrappedKey{Provider: stored.Provider, KeyID: stored.KekID, Bytes: stored.WrappedDek},
+		stored.Secret,
+	)
+	if err != nil || len(opened) != 1 || opened[0] != created.GetSecret() {
+		t.Fatalf("sealed secret did not round trip: %v", err)
+	}
+	if _, operationErr := server.CreateWebhook(
+		ctx,
+		&webhookv1.CreateWebhookRequest{Installation: true, Url: stored.Url},
+	); codeOf(
+		operationErr,
+	) != connect.CodeAlreadyExists {
+		t.Fatalf("duplicate URL = %v", operationErr)
+	}
+	if _, operationErr := server.ListWebhooks(
+		ctx,
+		&webhookv1.ListWebhooksRequest{Installation: true, WorkspaceId: uuid.NewString()},
+	); codeOf(
+		operationErr,
+	) != connect.CodeInvalidArgument {
+		t.Fatalf("ambiguous scope = %v", operationErr)
+	}
+	// A workspace webhook is invisible even to a system admin when targeting the installation.
+	tenant := seedTenant(t, a.pool, a.queries, "workspace-owner@corp.test", "workspace-org")
+	workspace, err := a.queries.CreateWebhook(
+		ctx,
+		genDb.CreateWebhookParams{
+			ID:          uuid.New(),
+			Kind:        genDb.WebhookKindWorkspace,
+			WorkspaceID: new(tenant.workspace(t, "shared")),
+			Url:         receiverURL,
+			Provider:    stored.Provider,
+			KekID:       stored.KekID,
+			WrappedDek:  stored.WrappedDek,
+			Secret:      stored.Secret,
+			EventTypes:  []string{},
+		},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, crossErr := server.DeleteWebhook(
+		ctx,
+		&webhookv1.DeleteWebhookRequest{Installation: true, WebhookId: workspace.ID.String()},
+	); codeOf(
+		crossErr,
+	) != connect.CodeNotFound {
+		t.Fatalf("cross-scope delete = %v", crossErr)
+	}
+	updated, err := server.UpdateWebhook(
+		ctx,
+		&webhookv1.UpdateWebhookRequest{
+			Installation: true,
+			WebhookId:    id,
+			Name:         allAlerts,
+			Url:          installURL,
+			EventTypes:   []string{events.AlertFiring},
+		},
+	)
+	if err != nil || updated.GetWebhook().GetName() != allAlerts {
+		t.Fatalf("update = %v (%v)", updated, err)
+	}
+	rotated, err := server.RotateWebhookSecret(
+		ctx,
+		&webhookv1.RotateWebhookSecretRequest{Installation: true, WebhookId: id, GracePeriodSeconds: 3600},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rotated.GetSecret() == created.GetSecret() || rotated.GetWebhook().GetPreviousSecretExpiresAt() == nil {
+		t.Fatal("rotation did not replace the secret with a grace period")
+	}
+	if _, operationErr := server.SendTestEvent(
+		ctx,
+		&webhookv1.SendTestEventRequest{Installation: true, WebhookId: id},
+	); operationErr != nil {
+		t.Fatal(operationErr)
+	}
+	deliveries, err := server.ListWebhookDeliveries(
+		ctx,
+		&webhookv1.ListWebhookDeliveriesRequest{Installation: true, WebhookId: id, IncludeTotalCount: true},
+	)
+	if err != nil || len(deliveries.GetDeliveries()) != 1 ||
+		deliveries.GetDeliveries()[0].GetEventType() != audit.WebhookTest {
+		t.Fatalf("test deliveries = %v (%v)", deliveries, err)
+	}
+	if _, operationErr := server.DeleteWebhook(
+		ctx,
+		&webhookv1.DeleteWebhookRequest{Installation: true, WebhookId: id},
+	); operationErr != nil {
+		t.Fatal(operationErr)
+	}
+	listed, err := server.ListWebhooks(ctx, &webhookv1.ListWebhooksRequest{Installation: true})
+	if err != nil || len(listed.GetWebhooks()) != 0 {
+		t.Fatalf("list after delete = %v (%v)", listed, err)
+	}
+	for _, record := range dbtest.AuditRecords(t, a.pool) {
+		if strings.HasPrefix(record.Action, "webhook") && record.WorkspaceID != nil {
+			t.Fatalf("installation action acquired workspace scope: %s", record.Action)
+		}
 	}
 }

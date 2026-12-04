@@ -177,7 +177,6 @@ A dashboard sign-in, `loco login` and `loco login --device` keep their state in 
 | --- | --- | --- |
 | `EVENTS_RETENTION` | `2160h` | How long operational events are kept. |
 | `AUDIT_RETENTION` | `8760h` | How long audit records are kept. The API refuses to start when it is shorter than `EVENTS_RETENTION`. A record is deleted only after this time and only when nothing references it. |
-| `INSTALL_WEBHOOKS` | empty | JSON array of install webhooks. See [webhooks](../operations/webhooks.md). |
 | `WEBHOOK_TIMEOUT` | `10s` | Limit on each delivery attempt. |
 | `WEBHOOK_RETRY_DELAYS` | `30s,2m,10m,1h,6h,24h` | Comma-separated waits between delivery attempts. |
 | `WEBHOOK_ALLOW_PRIVATE_NETWORKS` | `false` | Allow workspace webhooks to use `http` URLs and deliver to private, loopback and link-local addresses. |

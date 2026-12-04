@@ -48,16 +48,13 @@ const (
 	testRegistryUser    = "api"
 	testRegistryPass    = "secret"
 	retentionEnv        = "EVENTS_RETENTION"
-	installHooksEnv     = "INSTALL_WEBHOOKS"
 	webhookTimeoutEnv   = "WEBHOOK_TIMEOUT"
 	webhookRetryEnv     = "WEBHOOK_RETRY_DELAYS"
 	orgLinksEnv         = "ORG_LINKS"
 	authIssuersEnv      = "AUTH_ISSUERS"
 	testIssuer          = "https://issuer.loco.test"
-	testHookURL         = "https://hooks.loco.test/events"
 	testHTTPHookURL     = "http://hooks.loco.test/events"
 	testDatabaseURL     = "postgres://db.loco.test:5432/loco"
-	testHookSecret      = "whsec_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
 	transitAddrEnv      = "LOCO_SECRETS_TRANSIT_ADDR"
 	transitMountEnv     = "LOCO_SECRETS_TRANSIT_MOUNT"
 	transitKeyEnv       = "LOCO_SECRETS_TRANSIT_KEY"
@@ -333,21 +330,6 @@ func TestNewAPIConfigReadsWebhookDelivery(t *testing.T) {
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("webhooks = %+v, want %+v", got, want)
-	}
-}
-
-func TestNewAPIConfigReadsInstallWebhooks(t *testing.T) {
-	clearAPIConfigEnv(t)
-	hooks := `[{"url":"` + testHookURL + `","secret":"` + testHookSecret + `","eventTypes":["deployment.ready"]}]`
-	t.Setenv(installHooksEnv, hooks)
-	ac := newAPIConfig()
-	if len(ac.InstallWebhooks) != 1 {
-		t.Fatalf("install webhooks = %+v, want one", ac.InstallWebhooks)
-	}
-	hook := ac.InstallWebhooks[0]
-	wantTypes := []string{"deployment.ready"}
-	if hook.URL != testHookURL || hook.Secret != testHookSecret || !slices.Equal(hook.EventTypes, wantTypes) {
-		t.Errorf("install webhook = %+v", hook)
 	}
 }
 
@@ -680,12 +662,6 @@ func TestNewAPIConfigPanicsOnInvalidConfig(t *testing.T) {
 		},
 		{"zero observability limit", map[string]string{maxLimitEnv: "0"}, envconfig.ErrNotPositive},
 		{"zero system retention", map[string]string{systemRetentionEnv: "0"}, envconfig.ErrNotPositive},
-		{"malformed install webhooks", map[string]string{installHooksEnv: "{"}, errInvalidInstallWebhooks},
-		{
-			"install webhook without a secret",
-			map[string]string{installHooksEnv: `[{"url":"` + testHookURL + `"}]`},
-			errInvalidInstallWebhooks,
-		},
 		{
 			"org link with an unknown placeholder",
 			map[string]string{orgLinksEnv: `[{"label":"Support","url":"https://support.loco.test/{userId}"}]`},

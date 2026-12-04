@@ -17,6 +17,7 @@ import (
 
 	authv1 "github.com/team-loco/loco/gen/go/loco/auth/v1"
 	userv1 "github.com/team-loco/loco/gen/go/loco/user/v1"
+	webhookv1 "github.com/team-loco/loco/gen/go/loco/webhook/v1"
 	"github.com/team-loco/loco/internal/bearer"
 	"github.com/team-loco/loco/internal/rpc"
 )
@@ -63,6 +64,16 @@ func (p *Platform) signIn(ctx context.Context) error {
 	p.userSession = user
 	p.UserToken = user.Token
 	p.Admin = rpc.ForHost(p.APIURL, admin.Token)
+	hook, err := p.Admin.Webhook.CreateWebhook(ctx, &webhookv1.CreateWebhookRequest{
+		Installation: true, Url: p.Webhook.srv.URL, EventTypes: []string{"build.failed", "alert.firing"},
+	})
+	if err != nil {
+		return fmt.Errorf("create installation webhook: %w", err)
+	}
+	p.Webhook.mu.Lock()
+	p.Webhook.secret = hook.GetSecret()
+	p.Webhook.mu.Unlock()
+
 	p.User = rpc.ForHost(p.APIURL, user.Token)
 	me, err := p.User.User.WhoAmI(ctx, &userv1.WhoAmIRequest{})
 	if err != nil {

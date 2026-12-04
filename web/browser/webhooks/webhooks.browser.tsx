@@ -12,6 +12,7 @@ import { Toaster } from "@/components/design/Sonner";
 import { TooltipProvider } from "@/components/design/Tooltip";
 import { ThemeContext } from "@/lib/theme-context";
 import { toast } from "@/lib/toast";
+import { SystemWebhooks } from "@/pages/system/Webhooks";
 import { Webhooks } from "@/pages/Webhooks";
 import { FakeApi, renderApp, staticTheme } from "../fixture";
 
@@ -75,7 +76,7 @@ function fixture(empty = false) {
 	return { api, state, response };
 }
 
-async function setup(f = fixture(), query = "") {
+async function setup(f = fixture(), query = "", system = false) {
 	await page.viewport(1280, 900);
 	onTestFinished(() => {
 		toast.dismiss();
@@ -87,12 +88,16 @@ async function setup(f = fixture(), query = "") {
 			<ContextProvider>
 				<ThemeContext value={staticTheme}>
 					<TooltipProvider>
-						<Webhooks />
+						{system ? <SystemWebhooks /> : <Webhooks />}
 						<Toaster />
 					</TooltipProvider>
 				</ThemeContext>
 			</ContextProvider>,
-			{ api: f.api, route: base + query, path: "/org/:orgId/wks/:workspaceId/webhooks" },
+			{
+				api: f.api,
+				route: (system ? "/system/webhooks" : base) + query,
+				path: system ? "/system/webhooks" : "/org/:orgId/wks/:workspaceId/webhooks",
+			},
 		)),
 	};
 }
@@ -164,7 +169,7 @@ test("drawer groups selected events by type and preserves full event names", asy
 		["Domains", ["domain.created", "domain.deleted"]],
 		["Builds", ["build.failed"]],
 		["Workspace", ["webhook.test"]],
-		["Other", ["invitation.created"]],
+		["Organizations", ["invitation.created"]],
 	] as const) {
 		const list = drawer().getByRole("list", { name: `${group} events`, exact: true });
 		await expect.element(list.getByRole("listitem")).toHaveLength(types.length);
@@ -391,4 +396,34 @@ test("slash focuses page search and allows immediate typing", async () => {
 	await expect.element(search).toHaveValue("checkout");
 	await userEvent.keyboard("/");
 	await expect.element(search).toHaveValue("checkout/");
+});
+
+test("system admins create installation webhooks and see the signing secret once", async () => {
+	const { api } = await setup(fixture(true), "", true);
+	await page.getByRole("button", { name: "New webhook", exact: true }).first().click();
+	const dialog = page.getByRole("dialog");
+	await expect.element(dialog).toMatchTextContent("New webhook in this installation");
+	await dialog.getByRole("textbox", { name: "Endpoint URL", exact: true }).fill("http://notifier.internal/events");
+	await dialog.getByRole("button", { name: "Choose events", exact: true }).click();
+	await dialog.getByRole("button", { name: "Show installation alerts events" }).click();
+	await dialog.getByRole("checkbox", { name: "alert.firing", exact: true }).click();
+	await dialog.getByRole("button", { name: "Create webhook", exact: true }).click();
+	await expect.element(page.getByRole("dialog", { name: "Signing secret", exact: true })).toBeVisible();
+	expect(api.requests(WebhookService, "createWebhook").at(-1)).toMatchObject({
+		installation: true,
+		workspaceId: "",
+		url: "http://notifier.internal/events",
+		eventTypes: ["alert.firing"],
+	});
+	expect(api.requests(WebhookService, "listWebhooks").at(-1)).toMatchObject({ installation: true, workspaceId: "" });
+	await page.getByRole("button", { name: "Done", exact: true }).click();
+	await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
+});
+
+test("system readers cannot read installation webhook configuration", async () => {
+	const f = fixture();
+	f.api.on(TokenService, { getScopes: () => ({ scopes: [{ entityType: EntityType.SYSTEM, scope: Scope.READ }] }) });
+	const view = await setup(f, "", true);
+	await expect.poll(() => view.router.state.location.pathname).toBe("/system");
+	expect(f.api.requests(WebhookService, "listWebhooks")).toHaveLength(0);
 });

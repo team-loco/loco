@@ -7,7 +7,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import { pluralize } from "@/lib/format";
 import { agoLabel, maybeTsMs, shortDurationLabel, tsMs } from "@/lib/time";
 
-import { WEBHOOK_EVENT_TYPES } from "../settings/audit-events";
+import { INSTALLATION_WEBHOOK_EVENT_TYPES, WEBHOOK_EVENT_TYPES } from "../settings/audit-events";
 
 export const DELIVERY_TICKS = 24;
 
@@ -33,7 +33,10 @@ export function deliveryLabel(d: WebhookDelivery): string {
 /** Every cached delivery list, in the table's rows and in the drawer. */
 export async function refreshDeliveries(client: QueryClient): Promise<void> {
 	await client.invalidateQueries({
-		queryKey: createConnectQueryKey({ schema: listWebhookDeliveries, cardinality: undefined }),
+		queryKey: createConnectQueryKey({
+			schema: listWebhookDeliveries,
+			cardinality: undefined,
+		}),
 	});
 }
 
@@ -52,7 +55,11 @@ export function tickStrip(newestFirst: readonly WebhookDelivery[]): TickMark[] {
 	return newestFirst
 		.slice(0, DELIVERY_TICKS)
 		.toReversed()
-		.map((d) => ({ id: d.id, tick: deliveryTick(d), tip: `${d.eventType}, ${deliveryLabel(d)}` }));
+		.map((d) => ({
+			id: d.id,
+			tick: deliveryTick(d),
+			tip: `${d.eventType}, ${deliveryLabel(d)}`,
+		}));
 }
 
 export function deliveryWhen(d: WebhookDelivery, nowMs: number): string {
@@ -83,8 +90,11 @@ export function deliveryDetail(d: WebhookDelivery): string | null {
 	return `${d.lastError}, ${pluralize(d.attempts, "attempt")}`;
 }
 
-export function isHttpsUrl(value: string): boolean {
-	return URL.canParse(value) && new URL(value).protocol === "https:";
+export function isWebhookUrl(value: string, installation = false): boolean {
+	if (!URL.canParse(value)) return false;
+	const url = new URL(value);
+	if (url.username !== "" || url.password !== "") return false;
+	return url.protocol === "https:" || (installation && url.protocol === "http:");
 }
 
 export function isUrlRejection(error: unknown): boolean {
@@ -99,6 +109,14 @@ const RUNTIME_ALERTS: ReadonlySet<string> = new Set(["resource.degraded", "resou
 
 const GROUPS: readonly { label: string; subjects: readonly string[] }[] = [
 	{ label: "Runtime alerts", subjects: ["runtime"] },
+	{ label: "Installation alerts", subjects: ["alert"] },
+	{ label: "Clusters", subjects: ["cluster"] },
+	{ label: "Organizations", subjects: ["org", "org_member", "invitation"] },
+	{
+		label: "Users and sessions",
+		subjects: ["user", "session", "user_sessions", "cli_login"],
+	},
+	{ label: "System roles", subjects: ["system_role"] },
 	{ label: "Deployments", subjects: ["deployment"] },
 	{ label: "Builds", subjects: ["build"] },
 	{ label: "Resources", subjects: ["resource"] },
@@ -129,8 +147,11 @@ export function chosenLabel(selected: number, total: number): string {
 	return selected === 0 ? "None chosen yet" : `${selected.toString()} of ${pluralize(total, "event")}`;
 }
 
-export function webhookEventGroups(types: readonly string[] = WEBHOOK_EVENT_TYPES): EventGroup[] {
-	return groupWebhookEvents(types.filter((t) => t !== "webhook.test" && !ORGANIZATION_SUBJECTS.has(subjectOf(t))));
+export function webhookEventGroups(types?: readonly string[], installation = false): EventGroup[] {
+	const available = types ?? (installation ? INSTALLATION_WEBHOOK_EVENT_TYPES : WEBHOOK_EVENT_TYPES);
+	return groupWebhookEvents(
+		available.filter((t) => t !== "webhook.test" && (installation || !ORGANIZATION_SUBJECTS.has(subjectOf(t)))),
+	);
 }
 
 export function groupWebhookEvents(types: readonly string[]): EventGroup[] {

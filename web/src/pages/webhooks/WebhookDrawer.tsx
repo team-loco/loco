@@ -126,7 +126,14 @@ function WebhookDetail({
 	const queryClient = useQueryClient();
 	const { query, nextPageToken, total, counts } = useTokenPage(
 		listWebhookDeliveries,
-		{ workspaceId, webhookId: webhook.id, status: "", failing: filter === FAILING, pageSize: size },
+		{
+			workspaceId,
+			installation: workspaceId === "",
+			webhookId: webhook.id,
+			status: "",
+			failing: filter === FAILING,
+			pageSize: size,
+		},
 		tokens,
 		{ refetchInterval: 15_000, placeholderData: keepPreviousData },
 	);
@@ -138,7 +145,10 @@ function WebhookDetail({
 	const refresh = () => {
 		void refreshDeliveries(queryClient);
 		void queryClient.invalidateQueries({
-			queryKey: createConnectQueryKey({ schema: listWebhooks, cardinality: "finite" }),
+			queryKey: createConnectQueryKey({
+				schema: listWebhooks,
+				cardinality: "finite",
+			}),
 		});
 	};
 	const redeliver = useMutation(redeliverWebhookDelivery, {
@@ -265,7 +275,12 @@ function WebhookDetail({
 					onRedeliver={(deliveryId) => {
 						const eventType = loaded.find((d) => d.id === deliveryId)?.eventType ?? "event";
 						redeliver.mutate(
-							{ workspaceId, webhookId: webhook.id, deliveryId },
+							{
+								workspaceId,
+								installation: workspaceId === "",
+								webhookId: webhook.id,
+								deliveryId,
+							},
 							{
 								onSuccess: () => {
 									toast.success(withCode`Redelivering ${eventType}`);

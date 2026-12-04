@@ -13,7 +13,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file loco/webhook/v1/webhook.proto.
  */
 export const file_loco_webhook_v1_webhook: GenFile = /*@__PURE__*/
-  fileDesc("Ch1sb2NvL3dlYmhvb2svdjEvd2ViaG9vay5wcm90bxIPbG9jby53ZWJob29rLnYxIrUBCgdXZWJob29rEgoKAmlkGAEgASgJEgsKA3VybBgCIAEoCRITCgtldmVudF90eXBlcxgDIAMoCRIuCgpjcmVhdGVkX2F0GAQgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBI+ChpwcmV2aW91c19zZWNyZXRfZXhwaXJlc19hdBgFIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASDAoEbmFtZRgGIAEoCSKQAgoPV2ViaG9va0RlbGl2ZXJ5EgoKAmlkGAEgASgJEhAKCGV2ZW50X2lkGAIgASgJEhIKCmV2ZW50X3R5cGUYAyABKAkSDgoGc3RhdHVzGAQgASgJEhAKCGF0dGVtcHRzGAUgASgFEhIKCmxhc3RfZXJyb3IYBiABKAkSLgoKY3JlYXRlZF9hdBgHIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASMAoMZGVsaXZlcmVkX2F0GAggASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIzCg9uZXh0X2F0dGVtcHRfYXQYCSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIo4BChRDcmVhdGVXZWJob29rUmVxdWVzdBIeCgx3b3Jrc3BhY2VfaWQYASABKAlCCLpIBXIDsAEBEhgKA3VybBgCIAEoCUILukgIcgYYgBCIAQESJQoLZXZlbnRfdHlwZXMYAyADKAlCELpIDZIBChBkIgZyBBABGGQSFQoEbmFtZRgEIAEoCUIHukgEcgIYZCJSChVDcmVhdGVXZWJob29rUmVzcG9uc2USKQoHd2ViaG9vaxgBIAEoCzIYLmxvY28ud2ViaG9vay52MS5XZWJob29rEg4KBnNlY3JldBgCIAEoCSI1ChNMaXN0V2ViaG9va3NSZXF1ZXN0Eh4KDHdvcmtzcGFjZV9pZBgBIAEoCUIIukgFcgOwAQEiQgoUTGlzdFdlYmhvb2tzUmVzcG9uc2USKgoId2ViaG9va3MYASADKAsyGC5sb2NvLndlYmhvb2sudjEuV2ViaG9vayKsAQoUVXBkYXRlV2ViaG9va1JlcXVlc3QSHgoMd29ya3NwYWNlX2lkGAEgASgJQgi6SAVyA7ABARIcCgp3ZWJob29rX2lkGAIgASgJQgi6SAVyA7ABARIYCgN1cmwYAyABKAlCC7pICHIGGIAQiAEBEiUKC2V2ZW50X3R5cGVzGAQgAygJQhC6SA2SAQoQZCIGcgQQARhkEhUKBG5hbWUYBSABKAlCB7pIBHICGGQiQgoVVXBkYXRlV2ViaG9va1Jlc3BvbnNlEikKB3dlYmhvb2sYASABKAsyGC5sb2NvLndlYmhvb2sudjEuV2ViaG9vayKFAQoaUm90YXRlV2ViaG9va1NlY3JldFJlcXVlc3QSHgoMd29ya3NwYWNlX2lkGAEgASgJQgi6SAVyA7ABARIcCgp3ZWJob29rX2lkGAIgASgJQgi6SAVyA7ABARIpChRncmFjZV9wZXJpb2Rfc2Vjb25kcxgDIAEoBUILukgIGgYYgPUkKAAiWAobUm90YXRlV2ViaG9va1NlY3JldFJlc3BvbnNlEikKB3dlYmhvb2sYASABKAsyGC5sb2NvLndlYmhvb2sudjEuV2ViaG9vaxIOCgZzZWNyZXQYAiABKAkiVAoURGVsZXRlV2ViaG9va1JlcXVlc3QSHgoMd29ya3NwYWNlX2lkGAEgASgJQgi6SAVyA7ABARIcCgp3ZWJob29rX2lkGAIgASgJQgi6SAVyA7ABASIXChVEZWxldGVXZWJob29rUmVzcG9uc2Ui8wEKHExpc3RXZWJob29rRGVsaXZlcmllc1JlcXVlc3QSHgoMd29ya3NwYWNlX2lkGAEgASgJQgi6SAVyA7ABARIcCgp3ZWJob29rX2lkGAIgASgJQgi6SAVyA7ABARIdCglwYWdlX3NpemUYAyABKAVCCrpIBxoFGMgBKAASEgoKcGFnZV90b2tlbhgEIAEoCRI0CgZzdGF0dXMYBSABKAlCJLpIIdgBAXIcUgdwZW5kaW5nUglzdWNjZWVkZWRSBmZhaWxlZBIPCgdmYWlsaW5nGAYgASgIEhsKE2luY2x1ZGVfdG90YWxfY291bnQYByABKAgirQEKHUxpc3RXZWJob29rRGVsaXZlcmllc1Jlc3BvbnNlEjQKCmRlbGl2ZXJpZXMYASADKAsyIC5sb2NvLndlYmhvb2sudjEuV2ViaG9va0RlbGl2ZXJ5EhcKD25leHRfcGFnZV90b2tlbhgCIAEoCRITCgt0b3RhbF9jb3VudBgDIAEoBRIRCglhbGxfY291bnQYBCABKAUSFQoNZmFpbGluZ19jb3VudBgFIAEoBSJ+Ch9SZWRlbGl2ZXJXZWJob29rRGVsaXZlcnlSZXF1ZXN0Eh4KDHdvcmtzcGFjZV9pZBgBIAEoCUIIukgFcgOwAQESHAoKd2ViaG9va19pZBgCIAEoCUIIukgFcgOwAQESHQoLZGVsaXZlcnlfaWQYAyABKAlCCLpIBXIDsAEBIiIKIFJlZGVsaXZlcldlYmhvb2tEZWxpdmVyeVJlc3BvbnNlIlQKFFNlbmRUZXN0RXZlbnRSZXF1ZXN0Eh4KDHdvcmtzcGFjZV9pZBgBIAEoCUIIukgFcgOwAQESHAoKd2ViaG9va19pZBgCIAEoCUIIukgFcgOwAQEiFwoVU2VuZFRlc3RFdmVudFJlc3BvbnNlMtgGCg5XZWJob29rU2VydmljZRJeCg1DcmVhdGVXZWJob29rEiUubG9jby53ZWJob29rLnYxLkNyZWF0ZVdlYmhvb2tSZXF1ZXN0GiYubG9jby53ZWJob29rLnYxLkNyZWF0ZVdlYmhvb2tSZXNwb25zZRJbCgxMaXN0V2ViaG9va3MSJC5sb2NvLndlYmhvb2sudjEuTGlzdFdlYmhvb2tzUmVxdWVzdBolLmxvY28ud2ViaG9vay52MS5MaXN0V2ViaG9va3NSZXNwb25zZRJeCg1VcGRhdGVXZWJob29rEiUubG9jby53ZWJob29rLnYxLlVwZGF0ZVdlYmhvb2tSZXF1ZXN0GiYubG9jby53ZWJob29rLnYxLlVwZGF0ZVdlYmhvb2tSZXNwb25zZRJeCg1EZWxldGVXZWJob29rEiUubG9jby53ZWJob29rLnYxLkRlbGV0ZVdlYmhvb2tSZXF1ZXN0GiYubG9jby53ZWJob29rLnYxLkRlbGV0ZVdlYmhvb2tSZXNwb25zZRJwChNSb3RhdGVXZWJob29rU2VjcmV0EisubG9jby53ZWJob29rLnYxLlJvdGF0ZVdlYmhvb2tTZWNyZXRSZXF1ZXN0GiwubG9jby53ZWJob29rLnYxLlJvdGF0ZVdlYmhvb2tTZWNyZXRSZXNwb25zZRJ2ChVMaXN0V2ViaG9va0RlbGl2ZXJpZXMSLS5sb2NvLndlYmhvb2sudjEuTGlzdFdlYmhvb2tEZWxpdmVyaWVzUmVxdWVzdBouLmxvY28ud2ViaG9vay52MS5MaXN0V2ViaG9va0RlbGl2ZXJpZXNSZXNwb25zZRJ/ChhSZWRlbGl2ZXJXZWJob29rRGVsaXZlcnkSMC5sb2NvLndlYmhvb2sudjEuUmVkZWxpdmVyV2ViaG9va0RlbGl2ZXJ5UmVxdWVzdBoxLmxvY28ud2ViaG9vay52MS5SZWRlbGl2ZXJXZWJob29rRGVsaXZlcnlSZXNwb25zZRJeCg1TZW5kVGVzdEV2ZW50EiUubG9jby53ZWJob29rLnYxLlNlbmRUZXN0RXZlbnRSZXF1ZXN0GiYubG9jby53ZWJob29rLnYxLlNlbmRUZXN0RXZlbnRSZXNwb25zZUI8WjpnaXRodWIuY29tL3RlYW0tbG9jby9sb2NvL2dlbi9nby9sb2NvL3dlYmhvb2svdjE7d2ViaG9va3YxYgZwcm90bzM", [file_buf_validate_validate, file_google_protobuf_timestamp]);
+  fileDesc("Ch1sb2NvL3dlYmhvb2svdjEvd2ViaG9vay5wcm90bxIPbG9jby53ZWJob29rLnYxIrUBCgdXZWJob29rEgoKAmlkGAEgASgJEgsKA3VybBgCIAEoCRITCgtldmVudF90eXBlcxgDIAMoCRIuCgpjcmVhdGVkX2F0GAQgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBI+ChpwcmV2aW91c19zZWNyZXRfZXhwaXJlc19hdBgFIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASDAoEbmFtZRgGIAEoCSKQAgoPV2ViaG9va0RlbGl2ZXJ5EgoKAmlkGAEgASgJEhAKCGV2ZW50X2lkGAIgASgJEhIKCmV2ZW50X3R5cGUYAyABKAkSDgoGc3RhdHVzGAQgASgJEhAKCGF0dGVtcHRzGAUgASgFEhIKCmxhc3RfZXJyb3IYBiABKAkSLgoKY3JlYXRlZF9hdBgHIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASMAoMZGVsaXZlcmVkX2F0GAggASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIzCg9uZXh0X2F0dGVtcHRfYXQYCSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIpYCChRDcmVhdGVXZWJob29rUmVxdWVzdBIUCgxpbnN0YWxsYXRpb24YZSABKAgSIQoMd29ya3NwYWNlX2lkGAEgASgJQgu6SAjYAQFyA7ABARIYCgN1cmwYAiABKAlCC7pICHIGGIAQiAEBEiUKC2V2ZW50X3R5cGVzGAMgAygJQhC6SA2SAQoQZCIGcgQQARhkEhUKBG5hbWUYBCABKAlCB7pIBHICGGQ6bbpIahpoCg13ZWJob29rLnNjb3BlEidzZXQgZWl0aGVyIHdvcmtzcGFjZV9pZCBvciBpbnN0YWxsYXRpb24aLnRoaXMuaW5zdGFsbGF0aW9uICE9ICh0aGlzLndvcmtzcGFjZV9pZCAhPSAnJykiUgoVQ3JlYXRlV2ViaG9va1Jlc3BvbnNlEikKB3dlYmhvb2sYASABKAsyGC5sb2NvLndlYmhvb2sudjEuV2ViaG9vaxIOCgZzZWNyZXQYAiABKAkivQEKE0xpc3RXZWJob29rc1JlcXVlc3QSFAoMaW5zdGFsbGF0aW9uGAIgASgIEiEKDHdvcmtzcGFjZV9pZBgBIAEoCUILukgI2AEBcgOwAQE6bbpIahpoCg13ZWJob29rLnNjb3BlEidzZXQgZWl0aGVyIHdvcmtzcGFjZV9pZCBvciBpbnN0YWxsYXRpb24aLnRoaXMuaW5zdGFsbGF0aW9uICE9ICh0aGlzLndvcmtzcGFjZV9pZCAhPSAnJykiQgoUTGlzdFdlYmhvb2tzUmVzcG9uc2USKgoId2ViaG9va3MYASADKAsyGC5sb2NvLndlYmhvb2sudjEuV2ViaG9vayK0AgoUVXBkYXRlV2ViaG9va1JlcXVlc3QSFAoMaW5zdGFsbGF0aW9uGGUgASgIEiEKDHdvcmtzcGFjZV9pZBgBIAEoCUILukgI2AEBcgOwAQESHAoKd2ViaG9va19pZBgCIAEoCUIIukgFcgOwAQESGAoDdXJsGAMgASgJQgu6SAhyBhiAEIgBARIlCgtldmVudF90eXBlcxgEIAMoCUIQukgNkgEKEGQiBnIEEAEYZBIVCgRuYW1lGAUgASgJQge6SARyAhhkOm26SGoaaAoNd2ViaG9vay5zY29wZRInc2V0IGVpdGhlciB3b3Jrc3BhY2VfaWQgb3IgaW5zdGFsbGF0aW9uGi50aGlzLmluc3RhbGxhdGlvbiAhPSAodGhpcy53b3Jrc3BhY2VfaWQgIT0gJycpIkIKFVVwZGF0ZVdlYmhvb2tSZXNwb25zZRIpCgd3ZWJob29rGAEgASgLMhgubG9jby53ZWJob29rLnYxLldlYmhvb2sijQIKGlJvdGF0ZVdlYmhvb2tTZWNyZXRSZXF1ZXN0EhQKDGluc3RhbGxhdGlvbhgEIAEoCBIhCgx3b3Jrc3BhY2VfaWQYASABKAlCC7pICNgBAXIDsAEBEhwKCndlYmhvb2tfaWQYAiABKAlCCLpIBXIDsAEBEikKFGdyYWNlX3BlcmlvZF9zZWNvbmRzGAMgASgFQgu6SAgaBhiA9SQoADptukhqGmgKDXdlYmhvb2suc2NvcGUSJ3NldCBlaXRoZXIgd29ya3NwYWNlX2lkIG9yIGluc3RhbGxhdGlvbhoudGhpcy5pbnN0YWxsYXRpb24gIT0gKHRoaXMud29ya3NwYWNlX2lkICE9ICcnKSJYChtSb3RhdGVXZWJob29rU2VjcmV0UmVzcG9uc2USKQoHd2ViaG9vaxgBIAEoCzIYLmxvY28ud2ViaG9vay52MS5XZWJob29rEg4KBnNlY3JldBgCIAEoCSLcAQoURGVsZXRlV2ViaG9va1JlcXVlc3QSFAoMaW5zdGFsbGF0aW9uGAMgASgIEiEKDHdvcmtzcGFjZV9pZBgBIAEoCUILukgI2AEBcgOwAQESHAoKd2ViaG9va19pZBgCIAEoCUIIukgFcgOwAQE6bbpIahpoCg13ZWJob29rLnNjb3BlEidzZXQgZWl0aGVyIHdvcmtzcGFjZV9pZCBvciBpbnN0YWxsYXRpb24aLnRoaXMuaW5zdGFsbGF0aW9uICE9ICh0aGlzLndvcmtzcGFjZV9pZCAhPSAnJykiFwoVRGVsZXRlV2ViaG9va1Jlc3BvbnNlIvsCChxMaXN0V2ViaG9va0RlbGl2ZXJpZXNSZXF1ZXN0EhQKDGluc3RhbGxhdGlvbhgIIAEoCBIhCgx3b3Jrc3BhY2VfaWQYASABKAlCC7pICNgBAXIDsAEBEhwKCndlYmhvb2tfaWQYAiABKAlCCLpIBXIDsAEBEh0KCXBhZ2Vfc2l6ZRgDIAEoBUIKukgHGgUYyAEoABISCgpwYWdlX3Rva2VuGAQgASgJEjQKBnN0YXR1cxgFIAEoCUIkukgh2AEBchxSB3BlbmRpbmdSCXN1Y2NlZWRlZFIGZmFpbGVkEg8KB2ZhaWxpbmcYBiABKAgSGwoTaW5jbHVkZV90b3RhbF9jb3VudBgHIAEoCDptukhqGmgKDXdlYmhvb2suc2NvcGUSJ3NldCBlaXRoZXIgd29ya3NwYWNlX2lkIG9yIGluc3RhbGxhdGlvbhoudGhpcy5pbnN0YWxsYXRpb24gIT0gKHRoaXMud29ya3NwYWNlX2lkICE9ICcnKSKtAQodTGlzdFdlYmhvb2tEZWxpdmVyaWVzUmVzcG9uc2USNAoKZGVsaXZlcmllcxgBIAMoCzIgLmxvY28ud2ViaG9vay52MS5XZWJob29rRGVsaXZlcnkSFwoPbmV4dF9wYWdlX3Rva2VuGAIgASgJEhMKC3RvdGFsX2NvdW50GAMgASgFEhEKCWFsbF9jb3VudBgEIAEoBRIVCg1mYWlsaW5nX2NvdW50GAUgASgFIoYCCh9SZWRlbGl2ZXJXZWJob29rRGVsaXZlcnlSZXF1ZXN0EhQKDGluc3RhbGxhdGlvbhgEIAEoCBIhCgx3b3Jrc3BhY2VfaWQYASABKAlCC7pICNgBAXIDsAEBEhwKCndlYmhvb2tfaWQYAiABKAlCCLpIBXIDsAEBEh0KC2RlbGl2ZXJ5X2lkGAMgASgJQgi6SAVyA7ABATptukhqGmgKDXdlYmhvb2suc2NvcGUSJ3NldCBlaXRoZXIgd29ya3NwYWNlX2lkIG9yIGluc3RhbGxhdGlvbhoudGhpcy5pbnN0YWxsYXRpb24gIT0gKHRoaXMud29ya3NwYWNlX2lkICE9ICcnKSIiCiBSZWRlbGl2ZXJXZWJob29rRGVsaXZlcnlSZXNwb25zZSLcAQoUU2VuZFRlc3RFdmVudFJlcXVlc3QSFAoMaW5zdGFsbGF0aW9uGAMgASgIEiEKDHdvcmtzcGFjZV9pZBgBIAEoCUILukgI2AEBcgOwAQESHAoKd2ViaG9va19pZBgCIAEoCUIIukgFcgOwAQE6bbpIahpoCg13ZWJob29rLnNjb3BlEidzZXQgZWl0aGVyIHdvcmtzcGFjZV9pZCBvciBpbnN0YWxsYXRpb24aLnRoaXMuaW5zdGFsbGF0aW9uICE9ICh0aGlzLndvcmtzcGFjZV9pZCAhPSAnJykiFwoVU2VuZFRlc3RFdmVudFJlc3BvbnNlMtgGCg5XZWJob29rU2VydmljZRJeCg1DcmVhdGVXZWJob29rEiUubG9jby53ZWJob29rLnYxLkNyZWF0ZVdlYmhvb2tSZXF1ZXN0GiYubG9jby53ZWJob29rLnYxLkNyZWF0ZVdlYmhvb2tSZXNwb25zZRJbCgxMaXN0V2ViaG9va3MSJC5sb2NvLndlYmhvb2sudjEuTGlzdFdlYmhvb2tzUmVxdWVzdBolLmxvY28ud2ViaG9vay52MS5MaXN0V2ViaG9va3NSZXNwb25zZRJeCg1VcGRhdGVXZWJob29rEiUubG9jby53ZWJob29rLnYxLlVwZGF0ZVdlYmhvb2tSZXF1ZXN0GiYubG9jby53ZWJob29rLnYxLlVwZGF0ZVdlYmhvb2tSZXNwb25zZRJeCg1EZWxldGVXZWJob29rEiUubG9jby53ZWJob29rLnYxLkRlbGV0ZVdlYmhvb2tSZXF1ZXN0GiYubG9jby53ZWJob29rLnYxLkRlbGV0ZVdlYmhvb2tSZXNwb25zZRJwChNSb3RhdGVXZWJob29rU2VjcmV0EisubG9jby53ZWJob29rLnYxLlJvdGF0ZVdlYmhvb2tTZWNyZXRSZXF1ZXN0GiwubG9jby53ZWJob29rLnYxLlJvdGF0ZVdlYmhvb2tTZWNyZXRSZXNwb25zZRJ2ChVMaXN0V2ViaG9va0RlbGl2ZXJpZXMSLS5sb2NvLndlYmhvb2sudjEuTGlzdFdlYmhvb2tEZWxpdmVyaWVzUmVxdWVzdBouLmxvY28ud2ViaG9vay52MS5MaXN0V2ViaG9va0RlbGl2ZXJpZXNSZXNwb25zZRJ/ChhSZWRlbGl2ZXJXZWJob29rRGVsaXZlcnkSMC5sb2NvLndlYmhvb2sudjEuUmVkZWxpdmVyV2ViaG9va0RlbGl2ZXJ5UmVxdWVzdBoxLmxvY28ud2ViaG9vay52MS5SZWRlbGl2ZXJXZWJob29rRGVsaXZlcnlSZXNwb25zZRJeCg1TZW5kVGVzdEV2ZW50EiUubG9jby53ZWJob29rLnYxLlNlbmRUZXN0RXZlbnRSZXF1ZXN0GiYubG9jby53ZWJob29rLnYxLlNlbmRUZXN0RXZlbnRSZXNwb25zZUI8WjpnaXRodWIuY29tL3RlYW0tbG9jby9sb2NvL2dlbi9nby9sb2NvL3dlYmhvb2svdjE7d2ViaG9va3YxYgZwcm90bzM", [file_buf_validate_validate, file_google_protobuf_timestamp]);
 
 /**
  * @generated from message loco.webhook.v1.Webhook
@@ -212,6 +212,13 @@ export const WebhookDeliverySchema: GenMessage<WebhookDelivery, {jsonType: Webho
  */
 export type CreateWebhookRequest = Message<"loco.webhook.v1.CreateWebhookRequest"> & {
   /**
+   * Installation-wide webhooks require system:admin, including reads.
+   *
+   * @generated from field: bool installation = 101;
+   */
+  installation: boolean;
+
+  /**
    * @generated from field: string workspace_id = 1;
    */
   workspaceId: string;
@@ -238,6 +245,13 @@ export type CreateWebhookRequest = Message<"loco.webhook.v1.CreateWebhookRequest
  * @generated from message loco.webhook.v1.CreateWebhookRequest
  */
 export type CreateWebhookRequestJson = {
+  /**
+   * Installation-wide webhooks require system:admin, including reads.
+   *
+   * @generated from field: bool installation = 101;
+   */
+  installation?: boolean;
+
   /**
    * @generated from field: string workspace_id = 1;
    */
@@ -310,6 +324,13 @@ export const CreateWebhookResponseSchema: GenMessage<CreateWebhookResponse, {jso
  */
 export type ListWebhooksRequest = Message<"loco.webhook.v1.ListWebhooksRequest"> & {
   /**
+   * Installation-wide webhooks require system:admin, including reads.
+   *
+   * @generated from field: bool installation = 2;
+   */
+  installation: boolean;
+
+  /**
    * @generated from field: string workspace_id = 1;
    */
   workspaceId: string;
@@ -319,6 +340,13 @@ export type ListWebhooksRequest = Message<"loco.webhook.v1.ListWebhooksRequest">
  * @generated from message loco.webhook.v1.ListWebhooksRequest
  */
 export type ListWebhooksRequestJson = {
+  /**
+   * Installation-wide webhooks require system:admin, including reads.
+   *
+   * @generated from field: bool installation = 2;
+   */
+  installation?: boolean;
+
   /**
    * @generated from field: string workspace_id = 1;
    */
@@ -364,6 +392,13 @@ export const ListWebhooksResponseSchema: GenMessage<ListWebhooksResponse, {jsonT
  */
 export type UpdateWebhookRequest = Message<"loco.webhook.v1.UpdateWebhookRequest"> & {
   /**
+   * Installation-wide webhooks require system:admin, including reads.
+   *
+   * @generated from field: bool installation = 101;
+   */
+  installation: boolean;
+
+  /**
    * @generated from field: string workspace_id = 1;
    */
   workspaceId: string;
@@ -397,6 +432,13 @@ export type UpdateWebhookRequest = Message<"loco.webhook.v1.UpdateWebhookRequest
  * @generated from message loco.webhook.v1.UpdateWebhookRequest
  */
 export type UpdateWebhookRequestJson = {
+  /**
+   * Installation-wide webhooks require system:admin, including reads.
+   *
+   * @generated from field: bool installation = 101;
+   */
+  installation?: boolean;
+
   /**
    * @generated from field: string workspace_id = 1;
    */
@@ -466,6 +508,13 @@ export const UpdateWebhookResponseSchema: GenMessage<UpdateWebhookResponse, {jso
  */
 export type RotateWebhookSecretRequest = Message<"loco.webhook.v1.RotateWebhookSecretRequest"> & {
   /**
+   * Installation-wide webhooks require system:admin, including reads.
+   *
+   * @generated from field: bool installation = 4;
+   */
+  installation: boolean;
+
+  /**
    * @generated from field: string workspace_id = 1;
    */
   workspaceId: string;
@@ -487,6 +536,13 @@ export type RotateWebhookSecretRequest = Message<"loco.webhook.v1.RotateWebhookS
  * @generated from message loco.webhook.v1.RotateWebhookSecretRequest
  */
 export type RotateWebhookSecretRequestJson = {
+  /**
+   * Installation-wide webhooks require system:admin, including reads.
+   *
+   * @generated from field: bool installation = 4;
+   */
+  installation?: boolean;
+
   /**
    * @generated from field: string workspace_id = 1;
    */
@@ -554,6 +610,13 @@ export const RotateWebhookSecretResponseSchema: GenMessage<RotateWebhookSecretRe
  */
 export type DeleteWebhookRequest = Message<"loco.webhook.v1.DeleteWebhookRequest"> & {
   /**
+   * Installation-wide webhooks require system:admin, including reads.
+   *
+   * @generated from field: bool installation = 3;
+   */
+  installation: boolean;
+
+  /**
    * @generated from field: string workspace_id = 1;
    */
   workspaceId: string;
@@ -568,6 +631,13 @@ export type DeleteWebhookRequest = Message<"loco.webhook.v1.DeleteWebhookRequest
  * @generated from message loco.webhook.v1.DeleteWebhookRequest
  */
 export type DeleteWebhookRequestJson = {
+  /**
+   * Installation-wide webhooks require system:admin, including reads.
+   *
+   * @generated from field: bool installation = 3;
+   */
+  installation?: boolean;
+
   /**
    * @generated from field: string workspace_id = 1;
    */
@@ -611,6 +681,13 @@ export const DeleteWebhookResponseSchema: GenMessage<DeleteWebhookResponse, {jso
  * @generated from message loco.webhook.v1.ListWebhookDeliveriesRequest
  */
 export type ListWebhookDeliveriesRequest = Message<"loco.webhook.v1.ListWebhookDeliveriesRequest"> & {
+  /**
+   * Installation-wide webhooks require system:admin, including reads.
+   *
+   * @generated from field: bool installation = 8;
+   */
+  installation: boolean;
+
   /**
    * @generated from field: string workspace_id = 1;
    */
@@ -659,6 +736,13 @@ export type ListWebhookDeliveriesRequest = Message<"loco.webhook.v1.ListWebhookD
  * @generated from message loco.webhook.v1.ListWebhookDeliveriesRequest
  */
 export type ListWebhookDeliveriesRequestJson = {
+  /**
+   * Installation-wide webhooks require system:admin, including reads.
+   *
+   * @generated from field: bool installation = 8;
+   */
+  installation?: boolean;
+
   /**
    * @generated from field: string workspace_id = 1;
    */
@@ -802,6 +886,13 @@ export const ListWebhookDeliveriesResponseSchema: GenMessage<ListWebhookDeliveri
  */
 export type RedeliverWebhookDeliveryRequest = Message<"loco.webhook.v1.RedeliverWebhookDeliveryRequest"> & {
   /**
+   * Installation-wide webhooks require system:admin, including reads.
+   *
+   * @generated from field: bool installation = 4;
+   */
+  installation: boolean;
+
+  /**
    * @generated from field: string workspace_id = 1;
    */
   workspaceId: string;
@@ -821,6 +912,13 @@ export type RedeliverWebhookDeliveryRequest = Message<"loco.webhook.v1.Redeliver
  * @generated from message loco.webhook.v1.RedeliverWebhookDeliveryRequest
  */
 export type RedeliverWebhookDeliveryRequestJson = {
+  /**
+   * Installation-wide webhooks require system:admin, including reads.
+   *
+   * @generated from field: bool installation = 4;
+   */
+  installation?: boolean;
+
   /**
    * @generated from field: string workspace_id = 1;
    */
@@ -868,6 +966,13 @@ export const RedeliverWebhookDeliveryResponseSchema: GenMessage<RedeliverWebhook
  */
 export type SendTestEventRequest = Message<"loco.webhook.v1.SendTestEventRequest"> & {
   /**
+   * Installation-wide webhooks require system:admin, including reads.
+   *
+   * @generated from field: bool installation = 3;
+   */
+  installation: boolean;
+
+  /**
    * @generated from field: string workspace_id = 1;
    */
   workspaceId: string;
@@ -882,6 +987,13 @@ export type SendTestEventRequest = Message<"loco.webhook.v1.SendTestEventRequest
  * @generated from message loco.webhook.v1.SendTestEventRequest
  */
 export type SendTestEventRequestJson = {
+  /**
+   * Installation-wide webhooks require system:admin, including reads.
+   *
+   * @generated from field: bool installation = 3;
+   */
+  installation?: boolean;
+
   /**
    * @generated from field: string workspace_id = 1;
    */

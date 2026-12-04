@@ -12,12 +12,17 @@ import {
 	OPERATORS_PATH,
 	ORGS_PATH,
 	SYSTEM_AUDIT_PATH,
+	SYSTEM_WEBHOOKS_PATH,
 	SYSTEM_PATH,
 	SYSTEM_VIEW_TITLE,
 	USERS_PATH,
 } from "@/lib/system";
 
-const PEOPLE_PAGES: Record<string, string> = { [OPERATORS_PATH]: "Operators", [USERS_PATH]: "Users" };
+const PEOPLE_PAGES: Record<string, string> = {
+	[OPERATORS_PATH]: "Operators",
+	[USERS_PATH]: "Users",
+	[SYSTEM_WEBHOOKS_PATH]: "Webhooks",
+};
 
 const CRUMB = "flex h-6.5 items-center rounded-[5px] px-1.5 font-mono text-[12.5px] whitespace-nowrap";
 

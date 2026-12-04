@@ -265,15 +265,15 @@ func (f *fixture) webhook(t *testing.T, workspace uuid.UUID, types ...string) (g
 	if err != nil {
 		t.Fatalf("seal: %v", err)
 	}
-	w, err := f.queries.CreateWorkspaceWebhook(t.Context(), genDb.CreateWorkspaceWebhookParams{
-		ID:          id,
-		WorkspaceID: workspace,
-		Url:         "https://placeholder.test",
-		Provider:    key.Provider,
-		KekID:       key.KeyID,
-		WrappedDek:  key.Bytes,
-		Secret:      sealed,
-		EventTypes:  types,
+	w, err := f.queries.CreateWebhook(t.Context(), genDb.CreateWebhookParams{
+		ID:   id,
+		Kind: genDb.WebhookKindWorkspace, WorkspaceID: new(workspace),
+		Url:        "https://placeholder.test",
+		Provider:   key.Provider,
+		KekID:      key.KeyID,
+		WrappedDek: key.Bytes,
+		Secret:     sealed,
+		EventTypes: types,
 	})
 	if err != nil {
 		t.Fatalf("webhook: %v", err)
@@ -729,8 +729,12 @@ func TestDeliveriesCarryThePreviousSecretUntilItExpires(t *testing.T) {
 	if err != nil {
 		t.Fatalf("seal: %v", err)
 	}
-	if _, err = f.queries.RotateWorkspaceWebhookSecret(t.Context(), genDb.RotateWorkspaceWebhookSecretParams{
-		ID: hook.ID, WorkspaceID: f.workspaceID, Secret: sealed, GraceSeconds: 3600,
+	if _, err = f.queries.RotateWebhookSecret(t.Context(), genDb.RotateWebhookSecretParams{
+		ID:           hook.ID,
+		Kind:         genDb.WebhookKindWorkspace,
+		WorkspaceID:  new(f.workspaceID),
+		Secret:       sealed,
+		GraceSeconds: 3600,
 	}); err != nil {
 		t.Fatalf("rotate: %v", err)
 	}

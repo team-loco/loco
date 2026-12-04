@@ -291,6 +291,7 @@ var (
 		entityType: db.EntityTypeWorkspace,
 		scope:      db.ScopeAdmin,
 	}
+	ManageInstallWebhooks   = Action{entityType: db.EntityTypeSystem, scope: db.ScopeAdmin}
 	ManageWorkspaceWebhooks = Action{
 		entityType: db.EntityTypeWorkspace,
 		scope:      db.ScopeAdmin,

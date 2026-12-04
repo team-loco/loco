@@ -60,7 +60,10 @@ export function WebhooksPage({
 }) {
 	const searchRef = useSearchShortcut();
 	const queryClient = useQueryClient();
-	const query = useQuery(listWebhooks, { workspaceId });
+	const query = useQuery(listWebhooks, {
+		workspaceId,
+		installation: workspaceId === "",
+	});
 	const limits = useOrgLimits(orgId);
 	const remove = useMutation(deleteWebhook);
 	const [{ new: creating, types, hook: openId }, setParams] = useQueryStates({
@@ -82,11 +85,15 @@ export function WebhooksPage({
 		`${w.name} ${w.url} ${w.eventTypes.join(" ")}`.toLowerCase().includes(search.toLowerCase()),
 	);
 	const opened = webhooks.find((w) => w.id === openId) ?? null;
-	const listKey = createConnectQueryKey({ schema: listWebhooks, input: { workspaceId }, cardinality: "finite" });
+	const listKey = createConnectQueryKey({
+		schema: listWebhooks,
+		input: { workspaceId, installation: workspaceId === "" },
+		cardinality: "finite",
+	});
 
 	const confirmDelete = (webhook: Webhook) => {
 		remove.mutate(
-			{ workspaceId, webhookId: webhook.id },
+			{ workspaceId, installation: workspaceId === "", webhookId: webhook.id },
 			{
 				onSuccess: () => {
 					toast.success("Deleted webhook");
@@ -118,7 +125,7 @@ export function WebhooksPage({
 	});
 
 	const usage =
-		query.data === undefined
+		query.data === undefined || workspaceId === ""
 			? null
 			: limitUsage(webhooks.length, limits?.webhooksPerWorkspace, "webhooks", "workspace");
 	const createBlocked = limitReason(usage);
@@ -154,8 +161,7 @@ export function WebhooksPage({
 					subtitle={
 						<>
 							Loco sends a signed <InlineCode>POST</InlineCode> to your URL when something happens in{" "}
-							<InlineCode>{workspaceName}</InlineCode>, such as a build finishing, a resource scaling or a secret
-							changing.
+							<InlineCode>{workspaceName}</InlineCode>.
 						</>
 					}
 				>
@@ -309,7 +315,11 @@ function webhookColumns({
 			header: "Events",
 			size: 130,
 			minSize: 90,
-			meta: { hideOnMobile: true, fit: true, cellClassName: "text-[12.5px] whitespace-nowrap text-fg2" },
+			meta: {
+				hideOnMobile: true,
+				fit: true,
+				cellClassName: "text-[12.5px] whitespace-nowrap text-fg2",
+			},
 			cell: ({ row: { original: webhook } }) => <CellText text={eventsSummary(webhook.eventTypes)} />,
 		},
 		{
@@ -324,7 +334,11 @@ function webhookColumns({
 			header: "Created",
 			size: 130,
 			minSize: 90,
-			meta: { hideOnMobile: true, fit: true, cellClassName: "font-mono text-[12px] whitespace-nowrap text-fg3" },
+			meta: {
+				hideOnMobile: true,
+				fit: true,
+				cellClassName: "font-mono text-[12px] whitespace-nowrap text-fg3",
+			},
 			cell: ({ row: { original: webhook } }) => <Created webhook={webhook} />,
 		},
 		{

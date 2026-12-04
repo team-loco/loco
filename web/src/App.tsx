@@ -57,6 +57,7 @@ const Audit = lazy(async () => ({ default: (await pageImporters.Audit()).Audit }
 const Tokens = lazy(async () => ({ default: (await pageImporters.Tokens()).Tokens }));
 const Organizations = lazy(async () => ({ default: (await pageImporters.Organizations()).Organizations }));
 const PersonalSettings = lazy(async () => ({ default: (await pageImporters.Settings()).PersonalSettings }));
+const SystemWebhooks = lazy(async () => ({ default: (await pageImporters.System()).SystemWebhooks }));
 const SystemOverview = lazy(async () => ({ default: (await pageImporters.System()).SystemOverview }));
 const SystemClusters = lazy(async () => ({ default: (await pageImporters.System()).SystemClusters }));
 const SystemClusterDetail = lazy(async () => ({ default: (await pageImporters.System()).SystemClusterDetail }));
@@ -220,6 +221,15 @@ export function AppRoutes() {
 					<Route path="/org/:orgId/settings" element={<OrgRedirect to="settings" />} />
 
 					<Route path="/system">
+						<Route
+							path="webhooks"
+							element={
+								<>
+									<PageTitle title="Webhooks" />
+									<SystemWebhooks />
+								</>
+							}
+						/>
 						<Route
 							path="audit"
 							element={

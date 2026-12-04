@@ -218,10 +218,12 @@ func (x *WebhookDelivery) GetNextAttemptAt() *timestamppb.Timestamp {
 }
 
 type CreateWebhookRequest struct {
-	state       protoimpl.MessageState `protogen:"open.v1"`
-	WorkspaceId string                 `protobuf:"bytes,1,opt,name=workspace_id,json=workspaceId,proto3" json:"workspace_id,omitempty"`
-	Url         string                 `protobuf:"bytes,2,opt,name=url,proto3" json:"url,omitempty"`
-	EventTypes  []string               `protobuf:"bytes,3,rep,name=event_types,json=eventTypes,proto3" json:"event_types,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Installation-wide webhooks require system:admin, including reads.
+	Installation bool     `protobuf:"varint,101,opt,name=installation,proto3" json:"installation,omitempty"`
+	WorkspaceId  string   `protobuf:"bytes,1,opt,name=workspace_id,json=workspaceId,proto3" json:"workspace_id,omitempty"`
+	Url          string   `protobuf:"bytes,2,opt,name=url,proto3" json:"url,omitempty"`
+	EventTypes   []string `protobuf:"bytes,3,rep,name=event_types,json=eventTypes,proto3" json:"event_types,omitempty"`
 	// An optional label shown in the webhook list.
 	Name          string `protobuf:"bytes,4,opt,name=name,proto3" json:"name,omitempty"`
 	unknownFields protoimpl.UnknownFields
@@ -256,6 +258,13 @@ func (x *CreateWebhookRequest) ProtoReflect() protoreflect.Message {
 // Deprecated: Use CreateWebhookRequest.ProtoReflect.Descriptor instead.
 func (*CreateWebhookRequest) Descriptor() ([]byte, []int) {
 	return file_loco_webhook_v1_webhook_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *CreateWebhookRequest) GetInstallation() bool {
+	if x != nil {
+		return x.Installation
+	}
+	return false
 }
 
 func (x *CreateWebhookRequest) GetWorkspaceId() string {
@@ -339,8 +348,10 @@ func (x *CreateWebhookResponse) GetSecret() string {
 }
 
 type ListWebhooksRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	WorkspaceId   string                 `protobuf:"bytes,1,opt,name=workspace_id,json=workspaceId,proto3" json:"workspace_id,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Installation-wide webhooks require system:admin, including reads.
+	Installation  bool   `protobuf:"varint,2,opt,name=installation,proto3" json:"installation,omitempty"`
+	WorkspaceId   string `protobuf:"bytes,1,opt,name=workspace_id,json=workspaceId,proto3" json:"workspace_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -373,6 +384,13 @@ func (x *ListWebhooksRequest) ProtoReflect() protoreflect.Message {
 // Deprecated: Use ListWebhooksRequest.ProtoReflect.Descriptor instead.
 func (*ListWebhooksRequest) Descriptor() ([]byte, []int) {
 	return file_loco_webhook_v1_webhook_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *ListWebhooksRequest) GetInstallation() bool {
+	if x != nil {
+		return x.Installation
+	}
+	return false
 }
 
 func (x *ListWebhooksRequest) GetWorkspaceId() string {
@@ -427,10 +445,12 @@ func (x *ListWebhooksResponse) GetWebhooks() []*Webhook {
 }
 
 type UpdateWebhookRequest struct {
-	state       protoimpl.MessageState `protogen:"open.v1"`
-	WorkspaceId string                 `protobuf:"bytes,1,opt,name=workspace_id,json=workspaceId,proto3" json:"workspace_id,omitempty"`
-	WebhookId   string                 `protobuf:"bytes,2,opt,name=webhook_id,json=webhookId,proto3" json:"webhook_id,omitempty"`
-	Url         string                 `protobuf:"bytes,3,opt,name=url,proto3" json:"url,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Installation-wide webhooks require system:admin, including reads.
+	Installation bool   `protobuf:"varint,101,opt,name=installation,proto3" json:"installation,omitempty"`
+	WorkspaceId  string `protobuf:"bytes,1,opt,name=workspace_id,json=workspaceId,proto3" json:"workspace_id,omitempty"`
+	WebhookId    string `protobuf:"bytes,2,opt,name=webhook_id,json=webhookId,proto3" json:"webhook_id,omitempty"`
+	Url          string `protobuf:"bytes,3,opt,name=url,proto3" json:"url,omitempty"`
 	// An empty list subscribes the webhook to every event.
 	EventTypes []string `protobuf:"bytes,4,rep,name=event_types,json=eventTypes,proto3" json:"event_types,omitempty"`
 	// An empty name clears the label.
@@ -467,6 +487,13 @@ func (x *UpdateWebhookRequest) ProtoReflect() protoreflect.Message {
 // Deprecated: Use UpdateWebhookRequest.ProtoReflect.Descriptor instead.
 func (*UpdateWebhookRequest) Descriptor() ([]byte, []int) {
 	return file_loco_webhook_v1_webhook_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *UpdateWebhookRequest) GetInstallation() bool {
+	if x != nil {
+		return x.Installation
+	}
+	return false
 }
 
 func (x *UpdateWebhookRequest) GetWorkspaceId() string {
@@ -549,9 +576,11 @@ func (x *UpdateWebhookResponse) GetWebhook() *Webhook {
 }
 
 type RotateWebhookSecretRequest struct {
-	state       protoimpl.MessageState `protogen:"open.v1"`
-	WorkspaceId string                 `protobuf:"bytes,1,opt,name=workspace_id,json=workspaceId,proto3" json:"workspace_id,omitempty"`
-	WebhookId   string                 `protobuf:"bytes,2,opt,name=webhook_id,json=webhookId,proto3" json:"webhook_id,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Installation-wide webhooks require system:admin, including reads.
+	Installation bool   `protobuf:"varint,4,opt,name=installation,proto3" json:"installation,omitempty"`
+	WorkspaceId  string `protobuf:"bytes,1,opt,name=workspace_id,json=workspaceId,proto3" json:"workspace_id,omitempty"`
+	WebhookId    string `protobuf:"bytes,2,opt,name=webhook_id,json=webhookId,proto3" json:"webhook_id,omitempty"`
 	// At most seven days; zero stops signing with the replaced secret at once.
 	GracePeriodSeconds int32 `protobuf:"varint,3,opt,name=grace_period_seconds,json=gracePeriodSeconds,proto3" json:"grace_period_seconds,omitempty"`
 	unknownFields      protoimpl.UnknownFields
@@ -586,6 +615,13 @@ func (x *RotateWebhookSecretRequest) ProtoReflect() protoreflect.Message {
 // Deprecated: Use RotateWebhookSecretRequest.ProtoReflect.Descriptor instead.
 func (*RotateWebhookSecretRequest) Descriptor() ([]byte, []int) {
 	return file_loco_webhook_v1_webhook_proto_rawDescGZIP(), []int{8}
+}
+
+func (x *RotateWebhookSecretRequest) GetInstallation() bool {
+	if x != nil {
+		return x.Installation
+	}
+	return false
 }
 
 func (x *RotateWebhookSecretRequest) GetWorkspaceId() string {
@@ -662,9 +698,11 @@ func (x *RotateWebhookSecretResponse) GetSecret() string {
 }
 
 type DeleteWebhookRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	WorkspaceId   string                 `protobuf:"bytes,1,opt,name=workspace_id,json=workspaceId,proto3" json:"workspace_id,omitempty"`
-	WebhookId     string                 `protobuf:"bytes,2,opt,name=webhook_id,json=webhookId,proto3" json:"webhook_id,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Installation-wide webhooks require system:admin, including reads.
+	Installation  bool   `protobuf:"varint,3,opt,name=installation,proto3" json:"installation,omitempty"`
+	WorkspaceId   string `protobuf:"bytes,1,opt,name=workspace_id,json=workspaceId,proto3" json:"workspace_id,omitempty"`
+	WebhookId     string `protobuf:"bytes,2,opt,name=webhook_id,json=webhookId,proto3" json:"webhook_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -697,6 +735,13 @@ func (x *DeleteWebhookRequest) ProtoReflect() protoreflect.Message {
 // Deprecated: Use DeleteWebhookRequest.ProtoReflect.Descriptor instead.
 func (*DeleteWebhookRequest) Descriptor() ([]byte, []int) {
 	return file_loco_webhook_v1_webhook_proto_rawDescGZIP(), []int{10}
+}
+
+func (x *DeleteWebhookRequest) GetInstallation() bool {
+	if x != nil {
+		return x.Installation
+	}
+	return false
 }
 
 func (x *DeleteWebhookRequest) GetWorkspaceId() string {
@@ -751,11 +796,13 @@ func (*DeleteWebhookResponse) Descriptor() ([]byte, []int) {
 
 // ListWebhookDeliveriesRequest lists a webhook's deliveries, newest first.
 type ListWebhookDeliveriesRequest struct {
-	state       protoimpl.MessageState `protogen:"open.v1"`
-	WorkspaceId string                 `protobuf:"bytes,1,opt,name=workspace_id,json=workspaceId,proto3" json:"workspace_id,omitempty"`
-	WebhookId   string                 `protobuf:"bytes,2,opt,name=webhook_id,json=webhookId,proto3" json:"webhook_id,omitempty"`
-	PageSize    int32                  `protobuf:"varint,3,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"`
-	PageToken   string                 `protobuf:"bytes,4,opt,name=page_token,json=pageToken,proto3" json:"page_token,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Installation-wide webhooks require system:admin, including reads.
+	Installation bool   `protobuf:"varint,8,opt,name=installation,proto3" json:"installation,omitempty"`
+	WorkspaceId  string `protobuf:"bytes,1,opt,name=workspace_id,json=workspaceId,proto3" json:"workspace_id,omitempty"`
+	WebhookId    string `protobuf:"bytes,2,opt,name=webhook_id,json=webhookId,proto3" json:"webhook_id,omitempty"`
+	PageSize     int32  `protobuf:"varint,3,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"`
+	PageToken    string `protobuf:"bytes,4,opt,name=page_token,json=pageToken,proto3" json:"page_token,omitempty"`
 	// Only deliveries with this status; empty lists every status.
 	Status string `protobuf:"bytes,5,opt,name=status,proto3" json:"status,omitempty"`
 	// Failed deliveries and pending retries with a recorded error; combines with status.
@@ -794,6 +841,13 @@ func (x *ListWebhookDeliveriesRequest) ProtoReflect() protoreflect.Message {
 // Deprecated: Use ListWebhookDeliveriesRequest.ProtoReflect.Descriptor instead.
 func (*ListWebhookDeliveriesRequest) Descriptor() ([]byte, []int) {
 	return file_loco_webhook_v1_webhook_proto_rawDescGZIP(), []int{12}
+}
+
+func (x *ListWebhookDeliveriesRequest) GetInstallation() bool {
+	if x != nil {
+		return x.Installation
+	}
+	return false
 }
 
 func (x *ListWebhookDeliveriesRequest) GetWorkspaceId() string {
@@ -927,10 +981,12 @@ func (x *ListWebhookDeliveriesResponse) GetFailingCount() int32 {
 }
 
 type RedeliverWebhookDeliveryRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	WorkspaceId   string                 `protobuf:"bytes,1,opt,name=workspace_id,json=workspaceId,proto3" json:"workspace_id,omitempty"`
-	WebhookId     string                 `protobuf:"bytes,2,opt,name=webhook_id,json=webhookId,proto3" json:"webhook_id,omitempty"`
-	DeliveryId    string                 `protobuf:"bytes,3,opt,name=delivery_id,json=deliveryId,proto3" json:"delivery_id,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Installation-wide webhooks require system:admin, including reads.
+	Installation  bool   `protobuf:"varint,4,opt,name=installation,proto3" json:"installation,omitempty"`
+	WorkspaceId   string `protobuf:"bytes,1,opt,name=workspace_id,json=workspaceId,proto3" json:"workspace_id,omitempty"`
+	WebhookId     string `protobuf:"bytes,2,opt,name=webhook_id,json=webhookId,proto3" json:"webhook_id,omitempty"`
+	DeliveryId    string `protobuf:"bytes,3,opt,name=delivery_id,json=deliveryId,proto3" json:"delivery_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -963,6 +1019,13 @@ func (x *RedeliverWebhookDeliveryRequest) ProtoReflect() protoreflect.Message {
 // Deprecated: Use RedeliverWebhookDeliveryRequest.ProtoReflect.Descriptor instead.
 func (*RedeliverWebhookDeliveryRequest) Descriptor() ([]byte, []int) {
 	return file_loco_webhook_v1_webhook_proto_rawDescGZIP(), []int{14}
+}
+
+func (x *RedeliverWebhookDeliveryRequest) GetInstallation() bool {
+	if x != nil {
+		return x.Installation
+	}
+	return false
 }
 
 func (x *RedeliverWebhookDeliveryRequest) GetWorkspaceId() string {
@@ -1023,9 +1086,11 @@ func (*RedeliverWebhookDeliveryResponse) Descriptor() ([]byte, []int) {
 }
 
 type SendTestEventRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	WorkspaceId   string                 `protobuf:"bytes,1,opt,name=workspace_id,json=workspaceId,proto3" json:"workspace_id,omitempty"`
-	WebhookId     string                 `protobuf:"bytes,2,opt,name=webhook_id,json=webhookId,proto3" json:"webhook_id,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Installation-wide webhooks require system:admin, including reads.
+	Installation  bool   `protobuf:"varint,3,opt,name=installation,proto3" json:"installation,omitempty"`
+	WorkspaceId   string `protobuf:"bytes,1,opt,name=workspace_id,json=workspaceId,proto3" json:"workspace_id,omitempty"`
+	WebhookId     string `protobuf:"bytes,2,opt,name=webhook_id,json=webhookId,proto3" json:"webhook_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1058,6 +1123,13 @@ func (x *SendTestEventRequest) ProtoReflect() protoreflect.Message {
 // Deprecated: Use SendTestEventRequest.ProtoReflect.Descriptor instead.
 func (*SendTestEventRequest) Descriptor() ([]byte, []int) {
 	return file_loco_webhook_v1_webhook_proto_rawDescGZIP(), []int{16}
+}
+
+func (x *SendTestEventRequest) GetInstallation() bool {
+	if x != nil {
+		return x.Installation
+	}
+	return false
 }
 
 func (x *SendTestEventRequest) GetWorkspaceId() string {
@@ -1136,47 +1208,58 @@ const file_loco_webhook_v1_webhook_proto_rawDesc = "" +
 	"\n" +
 	"created_at\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x12=\n" +
 	"\fdelivered_at\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\vdeliveredAt\x12B\n" +
-	"\x0fnext_attempt_at\x18\t \x01(\v2\x1a.google.protobuf.TimestampR\rnextAttemptAt\"\xb2\x01\n" +
-	"\x14CreateWebhookRequest\x12+\n" +
-	"\fworkspace_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\vworkspaceId\x12\x1d\n" +
+	"\x0fnext_attempt_at\x18\t \x01(\v2\x1a.google.protobuf.TimestampR\rnextAttemptAt\"\xc8\x02\n" +
+	"\x14CreateWebhookRequest\x12\"\n" +
+	"\finstallation\x18e \x01(\bR\finstallation\x12.\n" +
+	"\fworkspace_id\x18\x01 \x01(\tB\v\xbaH\b\xd8\x01\x01r\x03\xb0\x01\x01R\vworkspaceId\x12\x1d\n" +
 	"\x03url\x18\x02 \x01(\tB\v\xbaH\br\x06\x18\x80\x10\x88\x01\x01R\x03url\x121\n" +
 	"\vevent_types\x18\x03 \x03(\tB\x10\xbaH\r\x92\x01\n" +
 	"\x10d\"\x06r\x04\x10\x01\x18dR\n" +
 	"eventTypes\x12\x1b\n" +
-	"\x04name\x18\x04 \x01(\tB\a\xbaH\x04r\x02\x18dR\x04name\"c\n" +
+	"\x04name\x18\x04 \x01(\tB\a\xbaH\x04r\x02\x18dR\x04name:m\xbaHj\x1ah\n" +
+	"\rwebhook.scope\x12'set either workspace_id or installation\x1a.this.installation != (this.workspace_id != '')\"c\n" +
 	"\x15CreateWebhookResponse\x122\n" +
 	"\awebhook\x18\x01 \x01(\v2\x18.loco.webhook.v1.WebhookR\awebhook\x12\x16\n" +
-	"\x06secret\x18\x02 \x01(\tR\x06secret\"B\n" +
-	"\x13ListWebhooksRequest\x12+\n" +
-	"\fworkspace_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\vworkspaceId\"L\n" +
+	"\x06secret\x18\x02 \x01(\tR\x06secret\"\xd8\x01\n" +
+	"\x13ListWebhooksRequest\x12\"\n" +
+	"\finstallation\x18\x02 \x01(\bR\finstallation\x12.\n" +
+	"\fworkspace_id\x18\x01 \x01(\tB\v\xbaH\b\xd8\x01\x01r\x03\xb0\x01\x01R\vworkspaceId:m\xbaHj\x1ah\n" +
+	"\rwebhook.scope\x12'set either workspace_id or installation\x1a.this.installation != (this.workspace_id != '')\"L\n" +
 	"\x14ListWebhooksResponse\x124\n" +
-	"\bwebhooks\x18\x01 \x03(\v2\x18.loco.webhook.v1.WebhookR\bwebhooks\"\xdb\x01\n" +
-	"\x14UpdateWebhookRequest\x12+\n" +
-	"\fworkspace_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\vworkspaceId\x12'\n" +
+	"\bwebhooks\x18\x01 \x03(\v2\x18.loco.webhook.v1.WebhookR\bwebhooks\"\xf1\x02\n" +
+	"\x14UpdateWebhookRequest\x12\"\n" +
+	"\finstallation\x18e \x01(\bR\finstallation\x12.\n" +
+	"\fworkspace_id\x18\x01 \x01(\tB\v\xbaH\b\xd8\x01\x01r\x03\xb0\x01\x01R\vworkspaceId\x12'\n" +
 	"\n" +
 	"webhook_id\x18\x02 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\twebhookId\x12\x1d\n" +
 	"\x03url\x18\x03 \x01(\tB\v\xbaH\br\x06\x18\x80\x10\x88\x01\x01R\x03url\x121\n" +
 	"\vevent_types\x18\x04 \x03(\tB\x10\xbaH\r\x92\x01\n" +
 	"\x10d\"\x06r\x04\x10\x01\x18dR\n" +
 	"eventTypes\x12\x1b\n" +
-	"\x04name\x18\x05 \x01(\tB\a\xbaH\x04r\x02\x18dR\x04name\"K\n" +
+	"\x04name\x18\x05 \x01(\tB\a\xbaH\x04r\x02\x18dR\x04name:m\xbaHj\x1ah\n" +
+	"\rwebhook.scope\x12'set either workspace_id or installation\x1a.this.installation != (this.workspace_id != '')\"K\n" +
 	"\x15UpdateWebhookResponse\x122\n" +
-	"\awebhook\x18\x01 \x01(\v2\x18.loco.webhook.v1.WebhookR\awebhook\"\xb1\x01\n" +
-	"\x1aRotateWebhookSecretRequest\x12+\n" +
-	"\fworkspace_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\vworkspaceId\x12'\n" +
+	"\awebhook\x18\x01 \x01(\v2\x18.loco.webhook.v1.WebhookR\awebhook\"\xc7\x02\n" +
+	"\x1aRotateWebhookSecretRequest\x12\"\n" +
+	"\finstallation\x18\x04 \x01(\bR\finstallation\x12.\n" +
+	"\fworkspace_id\x18\x01 \x01(\tB\v\xbaH\b\xd8\x01\x01r\x03\xb0\x01\x01R\vworkspaceId\x12'\n" +
 	"\n" +
 	"webhook_id\x18\x02 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\twebhookId\x12=\n" +
-	"\x14grace_period_seconds\x18\x03 \x01(\x05B\v\xbaH\b\x1a\x06\x18\x80\xf5$(\x00R\x12gracePeriodSeconds\"i\n" +
+	"\x14grace_period_seconds\x18\x03 \x01(\x05B\v\xbaH\b\x1a\x06\x18\x80\xf5$(\x00R\x12gracePeriodSeconds:m\xbaHj\x1ah\n" +
+	"\rwebhook.scope\x12'set either workspace_id or installation\x1a.this.installation != (this.workspace_id != '')\"i\n" +
 	"\x1bRotateWebhookSecretResponse\x122\n" +
 	"\awebhook\x18\x01 \x01(\v2\x18.loco.webhook.v1.WebhookR\awebhook\x12\x16\n" +
-	"\x06secret\x18\x02 \x01(\tR\x06secret\"l\n" +
-	"\x14DeleteWebhookRequest\x12+\n" +
-	"\fworkspace_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\vworkspaceId\x12'\n" +
+	"\x06secret\x18\x02 \x01(\tR\x06secret\"\x82\x02\n" +
+	"\x14DeleteWebhookRequest\x12\"\n" +
+	"\finstallation\x18\x03 \x01(\bR\finstallation\x12.\n" +
+	"\fworkspace_id\x18\x01 \x01(\tB\v\xbaH\b\xd8\x01\x01r\x03\xb0\x01\x01R\vworkspaceId\x12'\n" +
 	"\n" +
-	"webhook_id\x18\x02 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\twebhookId\"\x17\n" +
-	"\x15DeleteWebhookResponse\"\xc4\x02\n" +
-	"\x1cListWebhookDeliveriesRequest\x12+\n" +
-	"\fworkspace_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\vworkspaceId\x12'\n" +
+	"webhook_id\x18\x02 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\twebhookId:m\xbaHj\x1ah\n" +
+	"\rwebhook.scope\x12'set either workspace_id or installation\x1a.this.installation != (this.workspace_id != '')\"\x17\n" +
+	"\x15DeleteWebhookResponse\"\xda\x03\n" +
+	"\x1cListWebhookDeliveriesRequest\x12\"\n" +
+	"\finstallation\x18\b \x01(\bR\finstallation\x12.\n" +
+	"\fworkspace_id\x18\x01 \x01(\tB\v\xbaH\b\xd8\x01\x01r\x03\xb0\x01\x01R\vworkspaceId\x12'\n" +
 	"\n" +
 	"webhook_id\x18\x02 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\twebhookId\x12'\n" +
 	"\tpage_size\x18\x03 \x01(\x05B\n" +
@@ -1185,7 +1268,8 @@ const file_loco_webhook_v1_webhook_proto_rawDesc = "" +
 	"page_token\x18\x04 \x01(\tR\tpageToken\x12<\n" +
 	"\x06status\x18\x05 \x01(\tB$\xbaH!\xd8\x01\x01r\x1cR\apendingR\tsucceededR\x06failedR\x06status\x12\x18\n" +
 	"\afailing\x18\x06 \x01(\bR\afailing\x12.\n" +
-	"\x13include_total_count\x18\a \x01(\bR\x11includeTotalCount\"\xec\x01\n" +
+	"\x13include_total_count\x18\a \x01(\bR\x11includeTotalCount:m\xbaHj\x1ah\n" +
+	"\rwebhook.scope\x12'set either workspace_id or installation\x1a.this.installation != (this.workspace_id != '')\"\xec\x01\n" +
 	"\x1dListWebhookDeliveriesResponse\x12@\n" +
 	"\n" +
 	"deliveries\x18\x01 \x03(\v2 .loco.webhook.v1.WebhookDeliveryR\n" +
@@ -1194,18 +1278,22 @@ const file_loco_webhook_v1_webhook_proto_rawDesc = "" +
 	"\vtotal_count\x18\x03 \x01(\x05R\n" +
 	"totalCount\x12\x1b\n" +
 	"\tall_count\x18\x04 \x01(\x05R\ballCount\x12#\n" +
-	"\rfailing_count\x18\x05 \x01(\x05R\ffailingCount\"\xa2\x01\n" +
-	"\x1fRedeliverWebhookDeliveryRequest\x12+\n" +
-	"\fworkspace_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\vworkspaceId\x12'\n" +
+	"\rfailing_count\x18\x05 \x01(\x05R\ffailingCount\"\xb8\x02\n" +
+	"\x1fRedeliverWebhookDeliveryRequest\x12\"\n" +
+	"\finstallation\x18\x04 \x01(\bR\finstallation\x12.\n" +
+	"\fworkspace_id\x18\x01 \x01(\tB\v\xbaH\b\xd8\x01\x01r\x03\xb0\x01\x01R\vworkspaceId\x12'\n" +
 	"\n" +
 	"webhook_id\x18\x02 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\twebhookId\x12)\n" +
 	"\vdelivery_id\x18\x03 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\n" +
-	"deliveryId\"\"\n" +
-	" RedeliverWebhookDeliveryResponse\"l\n" +
-	"\x14SendTestEventRequest\x12+\n" +
-	"\fworkspace_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\vworkspaceId\x12'\n" +
+	"deliveryId:m\xbaHj\x1ah\n" +
+	"\rwebhook.scope\x12'set either workspace_id or installation\x1a.this.installation != (this.workspace_id != '')\"\"\n" +
+	" RedeliverWebhookDeliveryResponse\"\x82\x02\n" +
+	"\x14SendTestEventRequest\x12\"\n" +
+	"\finstallation\x18\x03 \x01(\bR\finstallation\x12.\n" +
+	"\fworkspace_id\x18\x01 \x01(\tB\v\xbaH\b\xd8\x01\x01r\x03\xb0\x01\x01R\vworkspaceId\x12'\n" +
 	"\n" +
-	"webhook_id\x18\x02 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\twebhookId\"\x17\n" +
+	"webhook_id\x18\x02 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\twebhookId:m\xbaHj\x1ah\n" +
+	"\rwebhook.scope\x12'set either workspace_id or installation\x1a.this.installation != (this.workspace_id != '')\"\x17\n" +
 	"\x15SendTestEventResponse2\xd8\x06\n" +
 	"\x0eWebhookService\x12^\n" +
 	"\rCreateWebhook\x12%.loco.webhook.v1.CreateWebhookRequest\x1a&.loco.webhook.v1.CreateWebhookResponse\x12[\n" +

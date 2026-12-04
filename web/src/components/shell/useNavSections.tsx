@@ -30,6 +30,7 @@ import {
 	OPERATORS_PATH,
 	ORGS_PATH,
 	SYSTEM_AUDIT_PATH,
+	SYSTEM_WEBHOOKS_PATH,
 	SYSTEM_PATH,
 	USERS_PATH,
 } from "@/lib/system";
@@ -62,7 +63,11 @@ export interface NavSection {
 	pages: NavPage[];
 }
 
-const OBSERVABILITY_PAGES: { view: ObservabilityView; name: string; icon: ReactNode }[] = [
+const OBSERVABILITY_PAGES: {
+	view: ObservabilityView;
+	name: string;
+	icon: ReactNode;
+}[] = [
 	{ view: "logs", name: "Logs", icon: <ScrollTextIcon /> },
 	{ view: "metrics", name: "Metrics", icon: <ChartLineIcon /> },
 	{ view: "traces", name: "Traces", icon: <WaypointsIcon /> },
@@ -137,6 +142,13 @@ function systemSections(pathname: string, search: string, installationAudit: boo
 						label: "Activity",
 						pages: [
 							{
+								name: "Webhooks",
+								icon: <WebhookIcon />,
+								keywords: "system installation notifications deliveries",
+								to: SYSTEM_WEBHOOKS_PATH,
+								active: atPath(pathname, SYSTEM_WEBHOOKS_PATH),
+							},
+							{
 								name: "Audit log",
 								icon: <HistoryIcon />,
 								keywords: "system events activity history changes operators",
@@ -160,7 +172,12 @@ function systemSections(pathname: string, search: string, installationAudit: boo
 								to: systemObservabilityPath(
 									page.view,
 									current !== undefined && current !== page.view
-										? { range, from, to, q: carriedQuery(page.view, carriedTokens, true) }
+										? {
+												range,
+												from,
+												to,
+												q: carriedQuery(page.view, carriedTokens, true),
+											}
 										: {},
 								),
 								active: current === page.view,
@@ -220,7 +237,11 @@ export function useNavSections(): NavSection[] {
 							activeWorkspaceId,
 							page.view,
 							onObs && view !== page.view
-								? { ...envParams, ...carried, q: carriedQuery(page.view, carriedTokens) }
+								? {
+										...envParams,
+										...carried,
+										q: carriedQuery(page.view, carriedTokens),
+									}
 								: envParams,
 						)
 					: undefined,
