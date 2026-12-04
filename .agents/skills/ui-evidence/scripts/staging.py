@@ -46,7 +46,7 @@ def main():
                     page.route(
                         r["url"], fulfill(json.dumps(r["json"]), r.get("status", 200))
                     )
-                page.goto(base + "/")
+                page.goto(base + "/dashboard")
                 page.wait_for_url(WORKSPACE, timeout=30_000)
                 workspace = WORKSPACE.search(page.url).group(0)
                 page.goto(base + shot["path"].replace("{workspace}", workspace))
