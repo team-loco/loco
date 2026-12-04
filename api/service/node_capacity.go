@@ -118,15 +118,15 @@ func (s *ClusterAdminServer) GetNodeAllocations(
 	if err != nil {
 		return nil, err
 	}
-	node, native, err := s.clickhouse.CapacityNodeNative(ctx, sample.Cluster, req.GetNode())
-	if err != nil {
-		return nil, err
-	}
+	var node ch.NodeCapacity
+	var native bool
 	if req.GetNode() == "" {
 		node, native, err = s.clickhouse.CapacityClusterNative(ctx, sample.Cluster)
-		if err != nil {
-			return nil, err
-		}
+	} else {
+		node, native, err = s.clickhouse.CapacityNodeNative(ctx, sample.Cluster, req.GetNode())
+	}
+	if err != nil {
+		return nil, err
 	}
 	matches, err := s.matchingConsumers(ctx, workspace, req.GetQuery())
 	if err != nil {
