@@ -457,9 +457,8 @@ func TestReservationUsageFiltersItsReportedNodeAndSumsEveryPod(t *testing.T) {
 			}
 		}
 	}
-	req := &observabilityv1.QueryMetricsRequest{
+	req := &MetricsQuery{QueryMetricsRequest: &observabilityv1.QueryMetricsRequest{
 		WorkspaceId:     systemtenant.WorkspaceID,
-		Installation:    true,
 		MetricName:      "loco_pod_cpu_request_cores",
 		Aggregation:     avgAggregation,
 		SumPods:         true,
@@ -469,7 +468,7 @@ func TestReservationUsageFiltersItsReportedNodeAndSumsEveryPod(t *testing.T) {
 		),
 		EndTime:    timestamppb.New(at.Add(time.Minute)),
 		Attributes: map[string]string{"cluster": clusterA},
-	}
+	}}
 	for _, check := range []struct {
 		node string
 		want float64

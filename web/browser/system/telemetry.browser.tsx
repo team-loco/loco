@@ -307,7 +307,7 @@ test("clearing a cluster filter restores every metric group", async () => {
 test("each component compares usage with requests and limits for the same pods", async () => {
 	const { api } = await setup(metricsRoute);
 	await expect.element(page.getByRole("region", { name: "Memory vs limit", exact: true })).toHaveLength(5);
-	const requests = api.requests(ObservabilityService, "queryMetrics");
+	const requests = api.requests(ObservabilityAdminService, "queryMetrics");
 	for (const component of ["loco-api", "loco-obs-proxy", "loco-controller", "loco-build-controller", "loco-ui"]) {
 		const componentRequests = requests.filter((request) => request.attributes["component"] === component);
 		for (const metricName of [
@@ -459,20 +459,22 @@ test("system metric comparisons retain successful lines during a shared-window r
 	};
 	const api = systemApi();
 	const refreshed = api.hold<typeof response>();
-	api.on(ObservabilityService, { queryMetrics: async () => (hold ? await refreshed.response : response) });
+	api.on(ObservabilityAdminService, { queryMetrics: async () => (hold ? await refreshed.response : response) });
 	await renderConsole(<SystemObservability view="metrics" />, {
 		api,
 		route: "/system/metrics?range=1h&q=%40component%3Aloco-controller",
 	});
 	const cpu = page.getByRole("region", { name: "CPU vs limit", exact: true });
 	await expect.poll(() => cpu.element().querySelectorAll(".recharts-line-curve").length).toBe(3);
-	const count = api.requests(ObservabilityService, "queryMetrics").length;
+	const count = api.requests(ObservabilityAdminService, "queryMetrics").length;
 	hold = true;
 	await vi.advanceTimersByTimeAsync(60_000);
-	await expect.poll(() => api.requests(ObservabilityService, "queryMetrics").length).toBeGreaterThanOrEqual(count * 2);
+	await expect
+		.poll(() => api.requests(ObservabilityAdminService, "queryMetrics").length)
+		.toBeGreaterThanOrEqual(count * 2);
 	await expect.poll(() => cpu.element().querySelectorAll(".recharts-line-curve").length).toBe(3);
 	const ends = api
-		.requests(ObservabilityService, "queryMetrics")
+		.requests(ObservabilityAdminService, "queryMetrics")
 		.slice(count)
 		.map((request) => `${String(request.endTime?.seconds)}/${String(request.endTime?.nanos)}`);
 	expect(new Set(ends).size).toBe(1);

@@ -10,9 +10,9 @@ import (
 	"time"
 
 	observabilityv1 "github.com/team-loco/loco/gen/go/loco/observability/v1"
-	"google.golang.org/protobuf/proto"
 	"github.com/team-loco/loco/internal/capacitymetrics"
 	"github.com/team-loco/loco/internal/systemtenant"
+	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
@@ -333,7 +333,7 @@ func podLimitsQuery(req *MetricsQuery, limitMetric string) (string, []any) {
 
 // Reservation gauges belong to the system tenant and describe the reported pod,
 // not the agent that exported them. Usage supplies all user scope and grouping.
-func podRequestsQuery(req *observabilityv1.QueryMetricsRequest, metric string) (string, []any) {
+func podRequestsQuery(req *MetricsQuery, metric string) (string, []any) {
 	b := &positionalBinder{}
 	filters := []string{workspaceColumn + " = " + b.str(systemtenant.WorkspaceID)}
 	if req.GetWorkspaceId() != systemtenant.WorkspaceID {

@@ -1,6 +1,6 @@
 import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import { ClusterAdminService } from "@gen/loco/cluster/v1/cluster_pb";
-import { ObservabilityService } from "@gen/loco/observability/v1/observability_pb";
+import { ObservabilityAdminService } from "@gen/loco/admin/v1/observability_pb";
 import { expect, test, vi } from "vitest";
 import { page } from "vitest/browser";
 import { ClusterNodes } from "@/pages/system/ClusterNodes";
@@ -26,14 +26,14 @@ test.each([true, false])("node usage survives node search with reservation sampl
 			}),
 			getNodeAllocations: () => ({ node, sample: { id: "sample:1" } }),
 		})
-		.on(ObservabilityService, {
+		.on(ObservabilityAdminService, {
 			queryMetrics: async () => (holdRefresh ? await refreshed.response : response),
 		});
 	await renderConsole(<ClusterNodes clusterId={clusterId} />, { api, route: `/system/clusters/${clusterId}` });
 	await expect.element(page.getByRole("heading", { name: "CPU", exact: true })).toBeVisible();
-	await expect.poll(() => api.requests(ObservabilityService, "queryMetrics").length).toBe(6);
+	await expect.poll(() => api.requests(ObservabilityAdminService, "queryMetrics").length).toBe(6);
 	const assertSharedWindow = () => {
-		const requests = api.requests(ObservabilityService, "queryMetrics").slice(-6);
+		const requests = api.requests(ObservabilityAdminService, "queryMetrics").slice(-6);
 		expect(requests).toHaveLength(6);
 		expect(
 			new Set(
@@ -46,16 +46,16 @@ test.each([true, false])("node usage survives node search with reservation sampl
 		).toBe(1);
 	};
 	assertSharedWindow();
-	const previousEnd = api.requests(ObservabilityService, "queryMetrics").at(-1)?.endTime;
+	const previousEnd = api.requests(ObservabilityAdminService, "queryMetrics").at(-1)?.endTime;
 	holdRefresh = true;
 	await vi.advanceTimersByTimeAsync(60_000);
-	await expect.poll(() => api.requests(ObservabilityService, "queryMetrics").length).toBeGreaterThanOrEqual(12);
+	await expect.poll(() => api.requests(ObservabilityAdminService, "queryMetrics").length).toBeGreaterThanOrEqual(12);
 	assertSharedWindow();
-	expect(api.requests(ObservabilityService, "queryMetrics").at(-1)?.endTime).not.toEqual(previousEnd);
+	expect(api.requests(ObservabilityAdminService, "queryMetrics").at(-1)?.endTime).not.toEqual(previousEnd);
 	await expect.poll(() => document.querySelectorAll(".recharts-line-dot").length).toBe(6);
 	refreshed.release(response);
 	const cpu = api
-		.requests(ObservabilityService, "queryMetrics")
+		.requests(ObservabilityAdminService, "queryMetrics")
 		.slice(-6)
 		.filter((request) => request.metricName.includes("cpu"));
 	expect(cpu.map((request) => request.metricName).toSorted()).toEqual([
@@ -68,7 +68,7 @@ test.each([true, false])("node usage survives node search with reservation sampl
 	await page.getByRole("button", { name: /Past 4 hours/ }).click();
 	await expect
 		.poll(() => {
-			const request = api.requests(ObservabilityService, "queryMetrics").at(-1);
+			const request = api.requests(ObservabilityAdminService, "queryMetrics").at(-1);
 			return Number(request?.endTime?.seconds ?? 0n) - Number(request?.startTime?.seconds ?? 0n);
 		})
 		.toBe(4 * 3600);
@@ -93,7 +93,7 @@ test("a slow initial metric restarts with the shared window on the next minute",
 			totalCount: 1,
 		}),
 	});
-	api.on(ObservabilityService, {
+	api.on(ObservabilityAdminService, {
 		queryMetrics: async (request) => {
 			if (request.metricName === "k8s.node.cpu.usage" && first) {
 				first = false;
@@ -103,15 +103,16 @@ test("a slow initial metric restarts with the shared window on the next minute",
 		},
 	});
 	await renderConsole(<ClusterNodes clusterId={clusterId} />, { api, route: `/system/clusters/${clusterId}` });
-	await expect.poll(() => api.requests(ObservabilityService, "queryMetrics").length).toBe(6);
+	await expect.poll(() => api.requests(ObservabilityAdminService, "queryMetrics").length).toBe(6);
 	await vi.advanceTimersByTimeAsync(60_000);
 	await expect
 		.poll(
 			() =>
-				api.requests(ObservabilityService, "queryMetrics").filter((r) => r.metricName === "k8s.node.cpu.usage").length,
+				api.requests(ObservabilityAdminService, "queryMetrics").filter((r) => r.metricName === "k8s.node.cpu.usage")
+					.length,
 		)
 		.toBe(2);
-	const current = api.requests(ObservabilityService, "queryMetrics").slice(-6);
+	const current = api.requests(ObservabilityAdminService, "queryMetrics").slice(-6);
 	expect(current).toHaveLength(6);
 	for (const request of current)
 		expect(Number(request.endTime?.seconds) * 1000 + (request.endTime?.nanos ?? 0) / 1e6).toBe(now + 60_000);
