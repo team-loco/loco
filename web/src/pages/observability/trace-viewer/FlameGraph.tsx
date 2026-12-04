@@ -44,8 +44,9 @@ export function FlameGraph({
 	const { blocks, depth } = useMemo(() => zoomLayout(layout, zoom), [layout, zoom]);
 	const related = useMemo(() => lineage(trace, selected.spanId), [trace, selected.spanId]);
 	const ticks = offsetTicks(trace.duration, zoom);
-	// The tooltip keeps its last bar while closed, so it fades out in place.
-	const [anchor, setAnchor] = useState<HTMLElement | null>(null);
+	// The tooltip belongs to the hovered bar’s zoom layout; zooming dismisses that anchor.
+	const [tip, setTip] = useState<{ anchor: HTMLElement; zoom: Zoom } | null>(null);
+	const anchor = tip?.anchor ?? null;
 	const [open, setOpen] = useState(false);
 	const tipId = useId();
 	const tipBlock = anchor === null ? undefined : blocks.find((b) => b.span.spanId === anchor.dataset["spanId"]);
@@ -63,7 +64,7 @@ export function FlameGraph({
 	const showTip = (target: EventTarget) => {
 		const bar = spanBar(target);
 		if (bar === null) return;
-		setAnchor(bar);
+		setTip({ anchor: bar, zoom });
 		setOpen(true);
 	};
 	const hideTip = (next: EventTarget | null) => {
@@ -147,15 +148,17 @@ export function FlameGraph({
 						</button>
 					);
 				})}
-				<AnchoredSpanTip
-					id={tipId}
-					open={open && tipBlock !== undefined}
-					onClose={() => {
-						setOpen(false);
-					}}
-					anchor={anchor}
-					entries={tipEntries}
-				/>
+				{tip?.zoom === zoom && (
+					<AnchoredSpanTip
+						id={tipId}
+						open={open && tipBlock !== undefined}
+						onClose={() => {
+							setOpen(false);
+						}}
+						anchor={anchor}
+						entries={tipEntries}
+					/>
+				)}
 			</div>
 		</section>
 	);

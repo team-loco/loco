@@ -254,11 +254,9 @@ def verify(state):
     with session(repo / "tests/ui/out/active-sessions") as browser:
         context, page, errors = open_page(browser, state=state, narrow=True)
         page.goto(state["ui_url"] + "/profile")
-        sessions = page.get_by_role("list", name="Active sessions", exact=True)
-        current = sessions.get_by_role("listitem").first
-        cli_row = sessions.get_by_role("listitem").filter(
-            has_text="Loco CLI on build-box"
-        )
+        sessions = page.get_by_role("table", name="Active sessions", exact=True)
+        current = sessions.get_by_role("row").filter(has_text="This browser")
+        cli_row = sessions.get_by_role("row").filter(has_text="Loco CLI on build-box")
         expect(cli_row).to_be_visible()
         sign_out = sessions.get_by_role(
             "button", name="Sign out Loco CLI on build-box session"

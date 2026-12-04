@@ -1,6 +1,6 @@
 import { create } from "@bufbuild/protobuf";
 import { TraceSpanSchema } from "@gen/loco/observability/v1/observability_pb";
-import { expect, test } from "vitest";
+import { expect, test, onTestFinished } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { renderTraces, rootName, stamp, traceApi, traceId, drawer, flame, traceRow } from "./trace-fixture";
 
@@ -73,6 +73,16 @@ test("bottom panel drag reports its rendered height, reaches the minimum, and le
 });
 
 test("pointer brushing, wheel zoom, minimap movement and reset work in both trace views", async () => {
+	const resizeErrors: string[] = [];
+	const onError = (event: ErrorEvent) => {
+		if (event.message.includes("ResizeObserver")) {
+			resizeErrors.push(event.message);
+		}
+	};
+	window.addEventListener("error", onError);
+	onTestFinished(() => {
+		window.removeEventListener("error", onError);
+	});
 	await page.viewport(1280, 800);
 	const { api } = traceApi();
 	await renderTraces(api, `&trace=${traceId}`);
@@ -115,6 +125,9 @@ test("pointer brushing, wheel zoom, minimap movement and reset work in both trac
 		await expect.element(overview).not.toHaveAttribute("aria-valuetext", before!);
 		await drawer().getByRole("button", { name: "Reset zoom", exact: true }).click();
 	}
+	await new Promise(requestAnimationFrame);
+	await new Promise(requestAnimationFrame);
+	expect(resizeErrors).toEqual([]);
 });
 
 test("concurrent spans remain individually clickable and resource time is not double counted", async () => {

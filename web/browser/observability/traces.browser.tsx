@@ -512,11 +512,15 @@ test("trace names expose their HTTP path source and label gateway traces without
 					platformComponents: ["loco-gateway"],
 				},
 				{ ...summaries[1]!, rootSpanName: "checkout", httpPath: "/checkout", httpPathSource: "url.path" },
+				{ ...summaries[2]!, rootSpanName: "GET", httpPath: "/unknown", httpPathSource: "" },
 			],
 		}),
 	});
 	const { router } = await renderTraces(api);
-	const gateway = page.getByRole("row", { name: "Open trace GET", exact: true });
+	const unknown = page.getByRole("row", { name: "Open trace GET", exact: true }).filter({ hasText: "/unknown" });
+	await expect.element(unknown.getByText("GET /unknown", { exact: true })).toBeVisible();
+	await expect.element(unknown.getByRole("button", { name: "GET /unknown", exact: true })).not.toBeInTheDocument();
+	const gateway = page.getByRole("row", { name: "Open trace GET", exact: true }).filter({ hasText: "/cart/:id" });
 	await expect.element(gateway.getByText("Loco gateway", { exact: true })).toBeVisible();
 	await gateway.getByText("GET /cart/:id", { exact: true }).hover();
 	await expect.element(page.getByRole("tooltip")).toHaveTextContent("Path from http.route. The span is called GET.");

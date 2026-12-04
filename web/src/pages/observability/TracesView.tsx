@@ -524,6 +524,7 @@ function TraceOperation({ trace, onOpen }: { trace: TraceSummary; onOpen: (id: s
 	const name = rootSpanName || "Unnamed span";
 	const expanded = httpPath !== "" && !rootSpanName.includes(httpPath);
 	const label = expanded ? `${name} ${httpPath}` : name;
+	const annotated = expanded && httpPathSource !== "";
 	return (
 		<div className="flex min-w-0 items-center gap-2">
 			{platformComponents.map((component) => (
@@ -535,7 +536,7 @@ function TraceOperation({ trace, onOpen }: { trace: TraceSummary; onOpen: (id: s
 					{component === "loco-gateway" ? "Loco gateway" : component}
 				</span>
 			))}
-			{expanded ? (
+			{annotated ? (
 				<Tooltip>
 					<TooltipTrigger
 						render={
