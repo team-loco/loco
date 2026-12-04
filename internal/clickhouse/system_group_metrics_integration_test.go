@@ -9,6 +9,7 @@ import (
 	"time"
 
 	observabilityv1 "github.com/team-loco/loco/gen/go/loco/observability/v1"
+	"github.com/team-loco/loco/internal/capacitymetrics"
 	"github.com/team-loco/loco/internal/systemtenant"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
@@ -20,6 +21,7 @@ const (
 	clusterC  = "cluster-c"
 	clusterD  = "cluster-d"
 	podC      = "web-c"
+	podD      = "pod-d"
 	nodeA     = "node-a"
 	nodeB     = "node-b"
 	// apiComponent is the API's service.name.
@@ -238,23 +240,6 @@ func TestInstallationPodLimitsSumEachPodsContainers(t *testing.T) {
 		systemSample{cluster: clusterB, pod: podC, container: proxyContainer, at: start, value: 300},
 		systemSample{cluster: clusterB, pod: podC, container: gatewayContainer, at: start, value: 300},
 	)
-	f.insertSystemSamples(t, "k8s.container.cpu_request", false,
-		systemSample{cluster: clusterA, pod: podA, container: proxyContainer, at: start, value: 0.2},
-		systemSample{cluster: clusterA, pod: podA, container: gatewayContainer, at: start, value: 0.1},
-	)
-	assertPodValues(
-		t,
-		f.groupValues(
-			t,
-			"k8s.pod.cpu.request.current",
-			maxAggregation,
-			observabilityv1.MetricGroup_METRIC_GROUP_POD,
-			7,
-			start,
-			end,
-		),
-		map[string]float64{clusterA + "/" + podA: 0.3},
-	)
 	cluster := observabilityv1.MetricGroup_METRIC_GROUP_CLUSTER
 	assertPodValues(t,
 		f.groupValues(t, "k8s.pod.memory.limit.current", maxAggregation, cluster, 7, start, end),
@@ -273,8 +258,8 @@ func TestInstallationGaugesKeepTopGroupsAndFoldTheRest(t *testing.T) {
 		systemSample{cluster: clusterB, pod: podB, at: start, value: 3},
 		systemSample{cluster: clusterB, pod: podB, at: start.Add(time.Minute), value: 3},
 		systemSample{cluster: clusterC, pod: podC, at: start, value: 6},
-		systemSample{cluster: clusterD, pod: "pod-d", at: start, value: 2},
-		systemSample{cluster: clusterD, pod: "pod-d", at: start.Add(time.Minute), value: 10},
+		systemSample{cluster: clusterD, pod: podD, at: start, value: 2},
+		systemSample{cluster: clusterD, pod: podD, at: start.Add(time.Minute), value: 10},
 	)
 	cluster := observabilityv1.MetricGroup_METRIC_GROUP_CLUSTER
 	// Ranked by the aggregate over the range: avg d=6, c=6, b=3, a=1; max d=10, c=6, b=3, a=1.
@@ -456,6 +441,8 @@ func TestReservationUsageFiltersItsReportedNodeAndSumsEveryPod(t *testing.T) {
 			if i >= 2 {
 				source = "after-restart"
 			}
+			attrs[podUIDAttribute] = "exporter-" + source
+			attrs[nodeAttribute] = "exporter-node"
 			point := map[string]string{"node": sample.node, "pod_uid": sample.pod, "source_id": source}
 			if err := f.conn.Exec(
 				t.Context(),
@@ -501,5 +488,87 @@ func TestReservationUsageFiltersItsReportedNodeAndSumsEveryPod(t *testing.T) {
 		if math.Abs(got-check.want) > 1e-9 {
 			t.Fatalf("node %q request=%g, want %g", check.node, got, check.want)
 		}
+	}
+}
+
+// Reservations are point attributes on the system collector, not resource attributes
+// of the application pod. Deliberately omit the application name from the resource.
+func (f *queryFixture) insertReservation(t *testing.T, metric, cluster, uid string, at time.Time, value float64) {
+	t.Helper()
+	attrs := map[string]string{workspaceAttributeKey: systemtenant.WorkspaceID, clusterAttribute: cluster,
+		retentionAttributeKey: strconv.Itoa(testRetentionDays)}
+	point := map[string]string{capacitymetrics.PodUID: uid, capacitymetrics.Node: nodeA}
+	if err := f.conn.Exec(t.Context(),
+		"INSERT INTO otel_metrics_gauge (ResourceAttributes,Attributes,MetricName,TimeUnix,Value) VALUES (?,?,?,?,?)",
+		attrs, point, metric, at, value); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestPodComparisonsShareUsageRankingAndEffectiveReservations(t *testing.T) {
+	for _, metric := range []struct{ usage, request, limit, reservation string }{
+		{"k8s.pod.cpu.usage", "k8s.pod.cpu.request.current", "k8s.container.cpu_limit", capacitymetrics.CPU},
+		{
+			"k8s.pod.memory.working_set", "k8s.pod.memory.request.current",
+			"k8s.container.memory_limit", capacitymetrics.Memory,
+		},
+	} {
+		t.Run(metric.usage, func(t *testing.T) {
+			f := newQueryFixture(t)
+			start, end := f.singleBucket()
+			pods := []string{podA, podB, podC, "pod-d"}
+			for i, usage := range []float64{10, 8, 12, 1} {
+				f.insertSystemSamples(
+					t,
+					metric.usage,
+					false,
+					systemSample{cluster: clusterA, pod: pods[i], at: start, value: usage},
+				)
+				// The first pod has no limit; it must still occupy a selected usage slot.
+				if i > 0 {
+					f.insertSystemSamples(
+						t,
+						metric.limit,
+						false,
+						systemSample{cluster: clusterA, pod: pods[i], container: appContainer,
+							at: start, value: []float64{0, 1, 100, 200}[i]},
+					)
+				}
+				f.insertReservation(t, metric.reservation, clusterA, pods[i], start, []float64{0.55, 0, 20, 30}[i])
+			}
+			// This pod peaks above the selected pods, but its average usage ranks below them.
+			// Comparison lines share the same aggregation and rank their groups by usage.
+			f.insertSystemSamples(
+				t,
+				metric.usage,
+				false,
+				systemSample{cluster: clusterA, pod: podC, at: start.Add(time.Minute), value: 0},
+			)
+			// Same UID in another cluster and an unrelated UID must not change a pod's ceiling.
+			f.insertReservation(t, metric.reservation, clusterB, podB, start, 999)
+			f.insertReservation(t, metric.reservation, clusterA, "other-uid", start, 999)
+			f.insertSystemSamples(
+				t,
+				metric.limit,
+				false,
+				systemSample{cluster: clusterB, pod: podB, container: appContainer, at: start, value: 999},
+			)
+			// Container requests are intentionally different from effective pod reservations.
+			containerRequest := strings.Replace(metric.limit, "_limit", "_request", 1)
+			f.insertSystemSamples(t, containerRequest, false,
+				systemSample{cluster: clusterA, pod: podA, container: appContainer, at: start, value: 0.1},
+				systemSample{cluster: clusterA, pod: podA, container: "init", at: start, value: 0.5})
+			group := observabilityv1.MetricGroup_METRIC_GROUP_POD
+			assertPodValues(t, f.groupValues(t, metric.usage, avgAggregation, group, 2, start, end),
+				map[string]float64{clusterA + "/" + podA: 10, clusterA + "/" + podB: 8, restGroup: 13.0 / 3})
+			assertPodValues(t, f.groupValues(t, metric.request, avgAggregation, group, 2, start, end),
+				map[string]float64{clusterA + "/" + podA: 0.55, clusterA + "/" + podB: 0, restGroup: 70.0 / 3})
+			// A custom maximum query retains its documented maximum-based ranking.
+			assertPodValues(t, f.groupValues(t, metric.request, maxAggregation, group, 2, start, end),
+				map[string]float64{clusterA + "/" + podA: 0.55, clusterA + "/" + podC: 20, restGroup: 30})
+			currentLimit := strings.Replace(metric.request, ".request.", ".limit.", 1)
+			assertPodValues(t, f.groupValues(t, currentLimit, avgAggregation, group, 2, start, end),
+				map[string]float64{clusterA + "/" + podB: 1, restGroup: 400.0 / 3})
+		})
 	}
 }

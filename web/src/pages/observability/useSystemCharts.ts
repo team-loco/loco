@@ -1,6 +1,7 @@
 import { useTransport } from "@connectrpc/connect-query";
 import { useQueries } from "@tanstack/react-query";
 
+import { useNow } from "@/hooks/useNow";
 import { metricsQueryOptions } from "@/hooks/useQueryMetrics";
 import { maybeTsMs } from "@/lib/time";
 
@@ -31,6 +32,8 @@ export function useSystemCharts(
 	clusterNames: ReadonlyMap<string, string>,
 ) {
 	const transport = useTransport();
+	const now = useNow(60_000).getTime();
+	const queryEnd = endMs ?? now;
 	const requests = charts.flatMap(({ group, chart }, index) =>
 		chartQueries(chart, group).flatMap((query, q) => scoped.map((scope) => ({ index, q, group, scope, query }))),
 	);
@@ -42,7 +45,7 @@ export function useSystemCharts(
 				environmentId: "",
 				resourceIds: [],
 				spanMs,
-				endMs,
+				endMs: queryEnd,
 				metricName: query.metric,
 				aggregation: query.aggregation,
 				regions: scope.regions,

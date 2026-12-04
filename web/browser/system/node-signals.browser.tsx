@@ -9,7 +9,7 @@ import { systemApi } from "./system-fixture";
 
 const clusterId = "00000000-0000-4000-8000-000000000001";
 
-test("node usage compares requests and capacity across the chosen range and survives node search", async () => {
+test.each([true, false])("node usage survives node search with reservation sample %s", async (hasSample) => {
 	const now = Date.now();
 	const node = { name: "node-a", ready: true, cpuMillicoresAllocatable: 4000n };
 	const api = systemApi()
@@ -17,7 +17,7 @@ test("node usage compares requests and capacity across the chosen range and surv
 			listClusterNodes: (request) => ({
 				nodes: request.query === "missing" ? [] : [node],
 				totalCount: 1,
-				sample: { id: "sample:1" },
+				sample: hasSample ? { id: "sample:1" } : undefined,
 			}),
 			getNodeAllocations: () => ({ node, sample: { id: "sample:1" } }),
 		})
@@ -48,4 +48,7 @@ test("node usage compares requests and capacity across the chosen range and surv
 	await page.getByRole("textbox", { name: "Find a node", exact: true }).fill("missing");
 	await expect.poll(() => api.requests(ClusterAdminService, "listClusterNodes").at(-1)?.query).toBe("missing");
 	await expect.element(page.getByRole("button", { name: /Past 4 hours/ })).toBeVisible();
+	await expect.element(page.getByLabelText("Usage for node-a")).toBeVisible();
+	await expect.element(page.getByText("No nodes match", { exact: true })).toBeVisible();
+	expect(api.requests(ClusterAdminService, "getNodeAllocations").length > 0).toBe(hasSample);
 });

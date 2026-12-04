@@ -317,6 +317,8 @@ test("each component compares usage with requests and limits for the same pods",
 		]) {
 			const request = componentRequests.find((item) => item.metricName === metricName);
 			expect(request?.groupBy).toBe(MetricGroup.POD);
+			expect(request?.startTime).toEqual(componentRequests[0]?.startTime);
+			expect(request?.endTime).toEqual(componentRequests[0]?.endTime);
 		}
 	}
 });

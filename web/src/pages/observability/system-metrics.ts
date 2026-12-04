@@ -319,7 +319,7 @@ export function chartQueries(chart: SystemChart, group: SystemGroup): SystemQuer
 	if (chart.request !== undefined)
 		bounds.push({
 			metric: chart.request.metric,
-			aggregation: "max",
+			aggregation: own.aggregation,
 			attributeIn: [],
 			split: own.split,
 			ceiling: chart.request.name,
@@ -327,7 +327,7 @@ export function chartQueries(chart: SystemChart, group: SystemGroup): SystemQuer
 	if (chart.ceiling !== undefined)
 		bounds.push({
 			metric: chart.ceiling.metric,
-			aggregation: "max",
+			aggregation: own.aggregation,
 			attributeIn: [],
 			split: chart.ceiling.split ?? MetricGroup.CLUSTER,
 			ceiling: chart.ceiling.name,

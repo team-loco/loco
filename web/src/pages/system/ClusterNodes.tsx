@@ -362,7 +362,7 @@ export function ClusterNodes({ clusterId }: { clusterId: string }) {
 		},
 	);
 	const data = inspector.data;
-	const hasChartScope = data?.node !== undefined || (nodes.data?.nodes.length ?? 0) > 0;
+	const hasChartScope = selected !== "";
 	const node = data?.node;
 	const choose = (id: string) => {
 		void setParams({
