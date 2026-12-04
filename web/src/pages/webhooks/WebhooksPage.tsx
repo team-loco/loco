@@ -161,7 +161,7 @@ export function WebhooksPage({
 					subtitle={
 						<>
 							Loco sends a signed <InlineCode>POST</InlineCode> to your URL when something happens in{" "}
-							<InlineCode>{workspaceName}</InlineCode>.
+							{workspaceId === "" ? "this installation" : <InlineCode>{workspaceName}</InlineCode>}.
 						</>
 					}
 				>

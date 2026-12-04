@@ -402,7 +402,7 @@ test("system admins create installation webhooks and see the signing secret once
 	const { api } = await setup(fixture(true), "", true);
 	await page.getByRole("button", { name: "New webhook", exact: true }).first().click();
 	const dialog = page.getByRole("dialog");
-	await expect.element(dialog).toMatchTextContent("New webhook in this installation");
+	await expect.element(dialog).toMatchTextContent("New installation webhook");
 	await dialog.getByRole("textbox", { name: "Endpoint URL", exact: true }).fill("http://notifier.internal/events");
 	await dialog.getByRole("button", { name: "Choose events", exact: true }).click();
 	await dialog.getByRole("button", { name: "Show installation alerts events" }).click();

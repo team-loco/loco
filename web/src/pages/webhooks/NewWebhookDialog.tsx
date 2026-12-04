@@ -56,6 +56,18 @@ export function NewWebhookDialog({
 		setSecret(null);
 		onClose();
 	};
+	let title = <>Edit webhook</>;
+	if (secret !== null) title = <>Signing secret</>;
+	else if (webhook === undefined) {
+		title =
+			workspaceId === "" ? (
+				<>New installation webhook</>
+			) : (
+				<>
+					New webhook in <InlineCode>{workspaceName}</InlineCode>
+				</>
+			);
+	}
 	return (
 		<Dialog
 			open={open}
@@ -66,17 +78,7 @@ export function NewWebhookDialog({
 		>
 			{open && (
 				<DialogContent
-					title={
-						secret !== null ? (
-							"Signing secret"
-						) : webhook === undefined ? (
-							<>
-								New webhook in <InlineCode>{workspaceName}</InlineCode>
-							</>
-						) : (
-							"Edit webhook"
-						)
-					}
+					title={title}
 					className={secret === null ? "w-[560px]" : undefined}
 					showCloseButton={secret === null}
 					initialFocus={nameRef}
