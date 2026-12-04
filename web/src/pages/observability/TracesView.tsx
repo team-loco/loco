@@ -1,4 +1,5 @@
 import { listTraces as listAdminTraces } from "@gen/loco/admin/v1/observability-ObservabilityAdminService_connectquery";
+import { attributeGroup } from "@/lib/attribute-groups";
 import { useListNavigation } from "@/hooks/useListNavigation";
 import { useTimePreferences } from "@/lib/useTimePreferences";
 import { listTraces } from "@gen/loco/observability/v1/observability-ObservabilityService_connectquery";
@@ -104,7 +105,8 @@ function TraceSession({
 	} = useObs();
 	const [params, setParams] = useQueryStates(TRACES_PARAMS);
 	const [includeAttributeKeys, setIncludeAttributeKeys] = useState(false);
-	const attributeKeys = params.traceCols
+	const visibleColumns = [...new Set(params.traceCols)];
+	const attributeKeys = visibleColumns
 		.filter((key) => key.startsWith(ATTRIBUTE_PREFIX))
 		.map((key) => key.slice(ATTRIBUTE_PREFIX.length));
 	const resetPage = useCallback(() => {
@@ -337,9 +339,9 @@ function TraceSession({
 				<TraceList
 					columnsLoading={includeAttributeKeys && browse.isFetching}
 					onPickerOpen={setIncludeAttributeKeys}
-					visibleColumns={params.traceCols}
+					visibleColumns={visibleColumns}
 					onColumns={(traceCols) => {
-						void setParams({ traceCols }, { history: "replace" });
+						void setParams({ traceCols: [...new Set(traceCols)] }, { history: "replace" });
 					}}
 					traces={traces}
 					loading={loading}
@@ -482,11 +484,11 @@ function traceColumns({
 	];
 }
 
-function traceAttributeColumn(id: string): DataColumn<TraceSummary> {
+function traceAttributeColumn(id: string, label: string): DataColumn<TraceSummary> {
 	const key = id.slice(ATTRIBUTE_PREFIX.length);
 	return {
 		id,
-		header: key,
+		header: label,
 		size: 190,
 		meta: { fit: true, fitMax: 190 },
 		enableSorting: false,
@@ -549,9 +551,13 @@ function TraceList({
 			),
 		]),
 	].toSorted();
+	const attributeLabel = (key: string): string => {
+		const matchesColumn = standard.some((column) => String(column.header).toLowerCase() === key.toLowerCase());
+		return matchesColumn ? `${key} (attribute)` : key;
+	};
 	const columns = [
 		...standard.filter((column) => column.id === "span" || visibleColumns.includes(column.id)),
-		...custom.map(traceAttributeColumn),
+		...custom.map((id) => traceAttributeColumn(id, attributeLabel(id.slice(ATTRIBUTE_PREFIX.length)))),
 	];
 	const table = useDataTable("traces", {
 		columnPicker: {
@@ -562,11 +568,16 @@ function TraceList({
 			options: [
 				...standard
 					.filter((column) => column.id !== "span")
-					.map((column) => ({ key: column.id, label: String(column.header) })),
+					.map((column) => ({
+						key: column.id,
+						label: String(column.header),
+						group: "Columns",
+					})),
 				...available.map((key) => ({
 					key,
-					label: key.slice(ATTRIBUTE_PREFIX.length),
+					label: attributeLabel(key.slice(ATTRIBUTE_PREFIX.length)),
 					attributeKey: key.slice(ATTRIBUTE_PREFIX.length),
+					group: attributeGroup(key.slice(ATTRIBUTE_PREFIX.length)),
 					mono: true,
 					disabled: !custom.includes(key) && custom.length >= 32,
 				})),
