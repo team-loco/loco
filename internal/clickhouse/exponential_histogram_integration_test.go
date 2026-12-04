@@ -10,8 +10,8 @@ func TestNativeHistogramRatesAndLatencySurviveLayoutChanges(t *testing.T) {
 	f := newQueryFixture(t)
 	start := f.start.Truncate(time.Minute)
 	attrs := tenantAttributes(testWorkspaceID, testEnvironmentID, testResourceID)
-	attrs["k8s.pod.uid"] = "controller-a"
 	attrs[regionAttribute] = testRegion
+	attrs["k8s.pod.uid"] = "controller-a"
 	for _, sample := range []struct {
 		at            time.Time
 		scale, offset int32
@@ -36,7 +36,7 @@ func TestNativeHistogramRatesAndLatencySurviveLayoutChanges(t *testing.T) {
 		aggregation string
 		want        float64
 	}{
-		{"rate", 11.0 / 60}, {"p50", 2.625}, {"p99", 3.9725},
+		{"rate", 11.0 / 60}, {medianAggregation, 2.625}, {"p99", 3.9725},
 	} {
 		req.Aggregation = check.aggregation
 		series, err := f.client.QueryMetrics(t.Context(), req)
@@ -71,6 +71,7 @@ func TestNativeHistogramPercentilesKeepOuterBucketBoundaries(t *testing.T) {
 	f := newQueryFixture(t)
 	start := f.start.Truncate(time.Minute)
 	attrs := tenantAttributes(testWorkspaceID, testEnvironmentID, testResourceID)
+	attrs[regionAttribute] = testRegion
 	for _, side := range []string{"positive", "negative", "zero"} {
 		positiveCounts, negativeCounts := []uint64{20}, []uint64{}
 		metric, want := side+"_native", 1.5
@@ -90,7 +91,7 @@ func TestNativeHistogramPercentilesKeepOuterBucketBoundaries(t *testing.T) {
 			t.Fatal(err)
 		}
 		req := metricsRequest(start, start.Add(time.Minute))
-		req.MetricName, req.Aggregation, req.IntervalSeconds = metric, "p50", 60
+		req.MetricName, req.Aggregation, req.IntervalSeconds = metric, medianAggregation, 60
 		series, err := f.client.QueryMetrics(t.Context(), req)
 		if err != nil {
 			t.Fatal(err)
@@ -99,4 +100,39 @@ func TestNativeHistogramPercentilesKeepOuterBucketBoundaries(t *testing.T) {
 			t.Fatalf("%s median=%v, want %g within the first populated bucket", metric, series, want)
 		}
 	}
+}
+
+func TestHistogramZeroPointMassDoesNotFlattenFiniteNegativeBuckets(t *testing.T) {
+	f := newQueryFixture(t)
+	start := f.start.Truncate(time.Minute)
+	end := start.Add(30 * time.Second)
+	attrs := tenantAttributes(testWorkspaceID, testEnvironmentID, testResourceID)
+	attrs[regionAttribute] = testRegion
+	const metric = "zero_mass"
+	if err := f.conn.Exec(t.Context(), `INSERT INTO otel_metrics_histogram
+ (ResourceAttributes,MetricName,StartTimeUnix,TimeUnix,ExplicitBounds,BucketCounts,Count,AggregationTemporality)
+ VALUES (?,?,?,?,[-1,0],[0,20,0],20,1)`, attrs, metric, start, end); err != nil {
+		t.Fatal(err)
+	}
+	req := metricsRequest(start, start.Add(time.Minute))
+	req.MetricName, req.Aggregation, req.IntervalSeconds = metric, medianAggregation, 60
+	check := func(want float64) {
+		t.Helper()
+		series, err := f.client.QueryMetrics(t.Context(), req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(series) != 1 || len(series[0].GetPoints()) != 1 || series[0].GetPoints()[0].GetValue() != want {
+			t.Fatalf("%s zero-bound estimate=%v, want %g", req.GetAggregation(), series, want)
+		}
+	}
+	check(-0.5)
+	if err := f.conn.Exec(t.Context(), `INSERT INTO otel_metrics_exponential_histogram
+ (ResourceAttributes,MetricName,StartTimeUnix,TimeUnix,Scale,ZeroCount,Count,AggregationTemporality)
+ VALUES (?,?,?,?,0,10,10,1)`, attrs, metric, start, end); err != nil {
+		t.Fatal(err)
+	}
+	check(-0.25)
+	req.Aggregation = "p95"
+	check(0)
 }

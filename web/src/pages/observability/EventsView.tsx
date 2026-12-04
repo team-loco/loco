@@ -394,7 +394,11 @@ function useEventStream({
 			queryKey: createConnectQueryKey({ schema: listEvents, cardinality: "finite" }),
 			predicate: (q) => {
 				const input = (q.queryKey[1] as { input?: Partial<ListEventsRequest> } | undefined)?.input;
-				return input?.clusterId === clusterId && (input.pageSize === 1) === counts;
+				return (
+					(input?.clusterId ?? "") === clusterId &&
+					input?.readableResources === !installation &&
+					(input.pageSize === 1) === counts
+				);
 			},
 		});
 	};

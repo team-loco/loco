@@ -71,6 +71,7 @@ test("the cluster list opens the control plane's read-only page, built from its 
 	expect(router.state.location.pathname).toBe("/system/clusters/control-plane");
 
 	await expect.element(page.getByRole("heading", { level: 1, name: "Control plane" })).toBeVisible();
+	await page.getByRole("row", { name: "Inspect cp-node-1", exact: true }).click();
 	await expect.element(page.getByText("Ready", { exact: true })).toBeVisible();
 	expect(api.requests(ClusterAdminService, "listClusterNodes")[0]?.clusterId).toBe("control-plane");
 	await expect.element(page.getByRole("group", { name: "Node allocation metric" })).not.toBeInTheDocument();

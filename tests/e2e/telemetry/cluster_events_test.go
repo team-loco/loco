@@ -25,7 +25,7 @@ func TestClusterEventHistorySearchAndSystemRead(t *testing.T) {
 	})
 	w.MustLoco(t, dir, "deploy", "--yes", "--wait")
 	resource := w.ResourceID(t, name)
-	web := p.Clients(p.ProviderToken(t, name+"@test.local"))
+	web := p.Clients(p.ProviderToken(t, "cluster-events-reader@test.local"))
 	code, err := platform.ApproveCLILogin(t.Context(), web)
 	if err != nil {
 		t.Fatal(err)

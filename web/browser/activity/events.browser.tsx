@@ -260,3 +260,24 @@ test("a bookmarked free-text or negated query does not apply", async () => {
 	expect(api.requests(EventService, "listEvents").every((r) => (r.filter?.reasons.length ?? 0) === 0)).toBe(true);
 	await expect.element(page.getByRole("button", { name: "Reason", exact: true })).toBeVisible();
 });
+
+test("a live workspace event refreshes severity counts even when the cluster key is omitted", async () => {
+	const api = eventsApi();
+	const arrival = api.hold<{ events: typeof events; cursor: string }>();
+	const keepOpen = api.hold<{ events: typeof events; cursor: string }>();
+	let count = 5;
+	api.on(EventService, {
+		listEvents: () => ({ events, totalCount: count, streamCursor: "cursor-before" }),
+		async *streamEvents() {
+			yield await arrival.response;
+			yield await keepOpen.response;
+		},
+	});
+	await setup(api, "");
+	const all = region().getByRole("button", { name: /^All/ });
+	await expect.element(all).toMatchTextContent("5");
+	await expect.poll(() => api.requests(EventService, "streamEvents").length).toBeGreaterThan(0);
+	count = 6;
+	arrival.release({ events: [events[0]!], cursor: "cursor-after" });
+	await expect.element(all).toMatchTextContent("6");
+});

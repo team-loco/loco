@@ -174,8 +174,8 @@ func TestClusterEventHistoryKeepsDeploymentReportsInTheirCluster(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err = f.pool.Exec(t.Context(), `INSERT INTO placements
- (resource_id,environment_id,cluster_id,region,deployment_id)
- VALUES ($1,$2,$3,'us-ca-1',$4)`, f.resourceID, f.envID, f.otherCluster, deployment); err != nil {
+ (resource_id,environment_id,cluster_id,region,deployment_id,desired_deleted)
+ VALUES ($1,$2,$3,'us-ca-1',$4,true)`, f.resourceID, f.envID, f.otherCluster, deployment); err != nil {
 		t.Fatal(err)
 	}
 	for _, cluster := range []uuid.UUID{f.clusterID, f.otherCluster} {

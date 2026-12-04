@@ -1,3 +1,4 @@
+-- +goose NO TRANSACTION
 -- +goose Up
 ALTER TABLE ${DATABASE}.otel_metrics_exponential_histogram
     ADD COLUMN IF NOT EXISTS ClusterId LowCardinality(String) MATERIALIZED if(ResourceAttributes['loco.cluster.id'] = 'control-plane' AND Attributes['loco.cluster.id'] != '', Attributes['loco.cluster.id'], ResourceAttributes['loco.cluster.id']),

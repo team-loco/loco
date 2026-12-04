@@ -363,9 +363,9 @@ VALUES ('linux/amd64', $1, $2, $3, 'failed', 'upload', $4, 10, 'Dockerfile',
 	} {
 		rows, err := f.pool.Query(
 			t.Context(),
-			`INSERT INTO events(type, producer_type, subject_type, subject_id, deployment_id)
-SELECT $1, 'agent', $2, $3, $4 FROM generate_series(1, 15) RETURNING seq`,
-			subject.event, subject.kind, subject.id, subject.deployment,
+			`INSERT INTO events(type, producer_type, producer_id, subject_type, subject_id, deployment_id)
+SELECT $1, 'agent', $5, $2, $3, $4 FROM generate_series(1, 15) RETURNING seq`,
+			subject.event, subject.kind, subject.id, subject.deployment, f.clusterID,
 		)
 		if err != nil {
 			t.Fatal(err)

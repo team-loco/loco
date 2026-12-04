@@ -645,12 +645,22 @@ func TestCapacityTelemetrySortsResourceNamesBeforePaging(t *testing.T) {
 	client := newTestClickHouse(t)
 	workspace := f.tenant.workspace(t, "sort-reservations")
 	pods := make([]reservationPod, 0, 12)
+	ids := make([]uuid.UUID, 0, 12)
 	for i := range 12 {
-		resource := f.tenant.resource(t, workspace, fmt.Sprintf("sort-%02d", i), &resourcev1.ServiceSpec{})
+		resource := f.tenant.resource(t, workspace, fmt.Sprintf("sort-seed-%02d", i), &resourcev1.ServiceSpec{})
+		ids = append(ids, resource)
 		pods = append(pods, reservationPod{node: reservationNode, workspace: workspace.String(),
 			resource: resource.String(), namespace: "sort-reservations", cpu: int64(i + 1)})
 	}
-	publishReservationPods(t, client, f.clusterID, time.Now().Add(-time.Minute), pods)
+	// Oppose display-name order to ID order so UUID sorting cannot accidentally pass.
+	slices.SortFunc(ids, func(a, b uuid.UUID) int { return strings.Compare(a.String(), b.String()) })
+	for i, id := range ids {
+		if _, err := f.pool.Exec(t.Context(), "UPDATE resources SET name=$2 WHERE id=$1",
+			id, fmt.Sprintf("sort-%02d", len(ids)-1-i)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	publishReservationPods(t, client, f.clusterID, time.Now().UTC().Truncate(time.Millisecond).Add(-time.Minute), pods)
 	cfg := testAgentConfig()
 	server := NewClusterAdminServer(f.pool, f.queries, cfg.JoinTokenTTL, cfg.JoinTokenMaxTTL,
 		testHeartbeatInterval, client)
