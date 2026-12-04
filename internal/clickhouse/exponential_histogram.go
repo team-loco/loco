@@ -20,13 +20,20 @@ const histogramTables = `(SELECT
  FROM otel_metrics_exponential_histogram)`
 
 // nativeHistogramSamples normalizes only the samples already selected by the request,
-// including its cumulative baseline. A shared scale and extent keep a growing or
-// downscaled native histogram from looking like a reset. Empty buckets remain zero.
+// including its cumulative baseline. Shared edges at the coarsest input scale
+// preserve cumulative subtraction without expanding the empty space between streams.
 func nativeHistogramSamples(name, samples string) string {
 	bucketCounts := func(side string) string {
 		return fmt.Sprintf(`arrayMap(i -> arraySum(arrayMap((n,j) ->
  if(toInt64(floor((%[1]sOffset + toInt64(j) - 1) * exp2(CommonScale - Scale))) = i, n, toUInt64(0)),
  %[1]sBucketCounts, arrayEnumerate(%[1]sBucketCounts))), %[1]sIndices)`, side)
+	}
+	edges := func(side string) string {
+		return fmt.Sprintf(`arraySort(groupUniqArrayArray(arrayConcat(
+ arrayMap(j -> toInt64(floor((%[1]sOffset + toInt64(j) - 1) * exp2(CommonScale-Scale))),
+ arrayEnumerate(%[1]sBucketCounts)),
+ arrayMap(j -> toInt64(floor((%[1]sOffset + toInt64(j) - 1) * exp2(CommonScale-Scale))) + 1,
+ arrayEnumerate(%[1]sBucketCounts)))) OVER w) AS %[1]sEdges`, side)
 	}
 	return fmt.Sprintf(`%[1]s_raw AS %[2]s,
 %[1]s_samples AS (SELECT * EXCEPT(Counts, Bounds),
@@ -36,19 +43,12 @@ func nativeHistogramSamples(name, samples string) string {
  if(Native, arrayConcat([-exp2(NegativeEnd * exp2(-CommonScale))],
  arrayMap(i -> -exp2(i * exp2(-CommonScale)), arrayReverse(NegativeIndices)),
  [toFloat64(0), exp2(PositiveBegin * exp2(-CommonScale))],
- arrayMap(i -> exp2((i+1) * exp2(-CommonScale)), PositiveIndices)), Bounds) AS Bounds
- FROM (SELECT *, range(PositiveBegin, PositiveEnd) AS PositiveIndices,
- range(NegativeBegin, NegativeEnd) AS NegativeIndices
- FROM (SELECT *,
- toInt64(minIf(floor(PositiveOffset * exp2(CommonScale-Scale)),
- notEmpty(PositiveBucketCounts)) OVER w) AS PositiveBegin,
- toInt64(maxIf(ceil((PositiveOffset+length(PositiveBucketCounts)) * exp2(CommonScale-Scale)),
- notEmpty(PositiveBucketCounts)) OVER w) AS PositiveEnd,
- toInt64(minIf(floor(NegativeOffset * exp2(CommonScale-Scale)),
- notEmpty(NegativeBucketCounts)) OVER w) AS NegativeBegin,
- toInt64(maxIf(ceil((NegativeOffset+length(NegativeBucketCounts)) * exp2(CommonScale-Scale)),
- notEmpty(NegativeBucketCounts)) OVER w) AS NegativeEnd
+ arrayMap(i -> exp2(i * exp2(-CommonScale)), arrayPopFront(PositiveEdges))), Bounds) AS Bounds
+ FROM (SELECT *, arrayPopBack(PositiveEdges) AS PositiveIndices,
+ arrayPopBack(NegativeEdges) AS NegativeIndices,
+ PositiveEdges[1] AS PositiveBegin, NegativeEdges[-1] AS NegativeEnd
+ FROM (SELECT *, %[5]s, %[6]s
  FROM (SELECT *, min(Scale) OVER (PARTITION BY Resource, SeriesGroup, Region, Native) AS CommonScale FROM %[1]s_raw)
  WINDOW w AS (PARTITION BY Resource, SeriesGroup, Region, Native))))`,
-		name, samples, bucketCounts("Negative"), bucketCounts("Positive"))
+		name, samples, bucketCounts("Negative"), bucketCounts("Positive"), edges("Negative"), edges("Positive"))
 }

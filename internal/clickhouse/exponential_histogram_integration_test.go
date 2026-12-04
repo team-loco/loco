@@ -1,7 +1,10 @@
 package clickhouse
 
 import (
+	"fmt"
 	"math"
+	"strconv"
+	"strings"
 	"testing"
 	"time"
 )
@@ -135,7 +138,7 @@ func TestHistogramZeroPointMassDoesNotFlattenFiniteNegativeBuckets(t *testing.T)
 		t.Fatal(err)
 	}
 	check(-0.25)
-	req.Aggregation = "p95"
+	req.Aggregation = trafficQuantile
 	check(0)
 }
 
@@ -183,6 +186,84 @@ func TestNativeHistogramPercentilesCombineDisjointStreams(t *testing.T) {
 		t.Logf("disjoint native streams %s = %g, want %g", check.aggregation, got, check.want)
 		if math.IsNaN(got) || math.IsInf(got, 0) || math.Abs(got-check.want) > 1e-8 {
 			t.Fatalf("%s = %g, want %g", check.aggregation, got, check.want)
+		}
+	}
+}
+
+func TestNativeHistogramSparseHighResolutionStreams(t *testing.T) {
+	for _, cumulative := range []bool{false, true} {
+		for _, negative := range []bool{false, true} {
+			t.Run(fmt.Sprintf("cumulative=%t/negative=%t", cumulative, negative), func(t *testing.T) {
+				f := newQueryFixture(t)
+				start := f.start.Truncate(time.Minute)
+				const metric = "sparse_native"
+				for _, offset := range []int32{0, 1048576} {
+					attrs := tenantAttributes(testWorkspaceID, testEnvironmentID, testResourceID)
+					attrs[regionAttribute] = testRegion
+					attrs["k8s.pod.uid"] = strconv.FormatInt(int64(offset), 10)
+					insert := func(sampleStart, at time.Time, count uint64, temporality int32) {
+						t.Helper()
+						positiveCounts, negativeCounts := []uint64{count}, []uint64{}
+						if negative {
+							positiveCounts, negativeCounts = negativeCounts, positiveCounts
+						}
+						if err := f.conn.Exec(t.Context(), `INSERT INTO otel_metrics_exponential_histogram
+ (ResourceAttributes,MetricName,StartTimeUnix,TimeUnix,Scale,PositiveOffset,PositiveBucketCounts,
+ NegativeOffset,NegativeBucketCounts,Count,AggregationTemporality)
+ VALUES (?,?,?,?,20,?,?,?,?,?,?)`, attrs, metric, sampleStart, at,
+							offset, positiveCounts, offset, negativeCounts, count, temporality); err != nil {
+							t.Fatal(err)
+						}
+					}
+					if cumulative {
+						insert(start.Add(-time.Hour), start, 10, 2)
+						insert(start.Add(-time.Hour), start.Add(time.Minute), 30, 2)
+					} else {
+						insert(start, start.Add(time.Minute), 20, 1)
+					}
+				}
+				req := metricsRequest(start, start.Add(time.Minute))
+				req.MetricName, req.IntervalSeconds = metric, 60
+				width := math.Exp2(1.0/1048576) - 1
+				wants := []float64{1 + width, 2 + 1.8*width, 2 + 1.96*width}
+				if negative {
+					wants = []float64{-2, -1 - 0.1*width, -1 - 0.02*width}
+				}
+				for i, aggregation := range []string{medianAggregation, trafficQuantile, "p99", "rate"} {
+					req.Aggregation = aggregation
+					want := 40.0 / 60
+					if i < len(wants) {
+						want = wants[i]
+					}
+					before := time.Now()
+					series, err := f.client.QueryMetrics(t.Context(), req)
+					if err != nil {
+						t.Fatal(err)
+					}
+					if len(series) != 1 || len(series[0].GetPoints()) != 1 {
+						t.Fatalf("%s: %v", aggregation, series)
+					}
+					got := series[0].GetPoints()[0].GetValue()
+					t.Logf("%s = %.12g, want %.12g (%s)", aggregation, got, want, time.Since(before))
+					if math.IsNaN(got) || math.IsInf(got, 0) || math.Abs(got-want) > 1e-10 {
+						t.Fatalf("%s = %.12g, want %.12g", aggregation, got, want)
+					}
+				}
+				// Check bucket mass through normalization and cumulative subtraction, not just Count rates.
+				stages := trafficStages("traffic", req, histogramBuckets, "MetricName = '"+metric+"'", "true")
+				query := "WITH " + strings.Join(stages, ",\n") +
+					fmt.Sprintf(
+						" SELECT sum(Total) FROM traffic_totals SETTINGS max_execution_time = %d",
+						int(testQueryTimeout.Seconds()),
+					)
+				var count float64
+				if err := f.conn.QueryRow(t.Context(), query).Scan(&count); err != nil {
+					t.Fatal(err)
+				}
+				if count != 40 {
+					t.Fatalf("normalized observation count = %g, want 40", count)
+				}
+			})
 		}
 	}
 }
