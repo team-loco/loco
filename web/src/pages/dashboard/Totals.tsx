@@ -408,7 +408,7 @@ function TrafficCard({
 			return { id, name, amount, label: spec.format(amount), href: live ? hrefFor(id) : undefined };
 		})
 		.toSorted((a, b) => b.amount - a.amount || a.name.localeCompare(b.name));
-	const comparison = change === undefined ? `No prior ${range} data to compare` : `${change} vs prior ${range}`;
+	const comparison = change === undefined ? "" : `${change} vs prior ${range}`;
 	const warn = spec.warnOnRise && total !== undefined && total > 0;
 	return (
 		<StatCard
@@ -433,7 +433,11 @@ function TrafficCard({
 					</PopoverContent>
 				</Popover>
 			}
-			ariaLabel={state === "loading" ? `${spec.label}: loading` : `${spec.label}: ${shown}, ${comparison}`}
+			ariaLabel={
+				state === "loading"
+					? `${spec.label}: loading`
+					: `${spec.label}: ${[shown, comparison].filter(Boolean).join(", ")}`
+			}
 			breakdown={
 				state === "ready" && names !== undefined && rows.length > 0 && total !== undefined ? (
 					<Breakdown rows={rows} total={total} format={spec.format} moreHref={moreHref} noun="public resource" />
@@ -452,7 +456,7 @@ function TrafficCard({
 					</span>
 					<span
 						className={cn(
-							"truncate font-mono text-[11.5px]",
+							"min-h-lh truncate font-mono text-[11.5px]",
 							spec.warnOnRise && change?.startsWith("↑") === true ? "text-warn" : "text-fg3",
 						)}
 						title={comparison}
