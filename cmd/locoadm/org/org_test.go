@@ -16,6 +16,7 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/team-loco/loco/cmd/internal/clitest"
+	"github.com/team-loco/loco/gen/go/loco/admin/v1/adminv1connect"
 	configv1 "github.com/team-loco/loco/gen/go/loco/config/v1"
 	orgv1 "github.com/team-loco/loco/gen/go/loco/org/v1"
 	"github.com/team-loco/loco/gen/go/loco/org/v1/orgv1connect"
@@ -31,6 +32,7 @@ const (
 )
 
 type fakeOrgs struct {
+	adminv1connect.UnimplementedOrgAdminServiceHandler
 	orgv1connect.UnimplementedOrgServiceHandler
 	sets  []*adminv1.SetOrgLimitsRequest
 	lists []*adminv1.ListOrgsRequest
@@ -59,6 +61,7 @@ func runOrgCmd(t *testing.T, fake *fakeOrgs, args ...string) (string, error) {
 	t.Helper()
 	clitest.Session(t, func(server *connect.Server) {
 		orgv1connect.RegisterOrgServiceHandler(server, fake)
+		adminv1connect.RegisterOrgAdminServiceHandler(server, fake)
 	})
 	cmd := BuildOrgCmd()
 	output := new(bytes.Buffer)

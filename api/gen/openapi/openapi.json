@@ -13642,6 +13642,12 @@
         "properties": {
           "orgId": {
             "type": "string",
+            "not": {
+              "type": "string",
+              "enum": [
+                "00000000-0000-0000-0000-000000000000"
+              ]
+            },
             "title": "org_id",
             "format": "uuid",
             "description": "The organization whose audit records to read."
@@ -18666,6 +18672,12 @@
         "properties": {
           "orgId": {
             "type": "string",
+            "not": {
+              "type": "string",
+              "enum": [
+                "00000000-0000-0000-0000-000000000000"
+              ]
+            },
             "title": "org_id",
             "format": "uuid",
             "description": "The organization whose events to read."

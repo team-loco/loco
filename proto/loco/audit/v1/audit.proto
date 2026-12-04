@@ -110,7 +110,10 @@ message ListAuditRequest {
   reserved 10, 13;
   reserved "query", "include_facets";
   // The organization whose audit records to read.
-  string org_id = 1 [(buf.validate.field).string.uuid = true];
+  string org_id = 1 [
+    (buf.validate.field).string.uuid = true,
+    (buf.validate.field).string.not_in = "00000000-0000-0000-0000-000000000000"
+  ];
   // next_page_token from the previous page; empty for the newest records.
   string page_token = 3 [(buf.validate.field).string.max_len = 64];
   int32 page_size = 4 [(buf.validate.field).int32 = {

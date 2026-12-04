@@ -10,6 +10,7 @@ import (
 
 	"connectrpc.com/connect/v2"
 	"github.com/team-loco/loco/cmd/internal/clitest"
+	"github.com/team-loco/loco/gen/go/loco/admin/v1/adminv1connect"
 	userv1 "github.com/team-loco/loco/gen/go/loco/user/v1"
 	"github.com/team-loco/loco/gen/go/loco/user/v1/userv1connect"
 	"google.golang.org/protobuf/types/known/timestamppb"
@@ -18,6 +19,7 @@ import (
 const targetEmail = "dev@acme.test"
 
 type fakeUsers struct {
+	adminv1connect.UnimplementedUserAdminServiceHandler
 	userv1connect.UnimplementedUserServiceHandler
 	t        *testing.T
 	session  string
@@ -61,6 +63,7 @@ func runUserCmd(t *testing.T, fake *fakeUsers, args ...string) string {
 	fake.t = t
 	fake.session = clitest.Session(t, func(server *connect.Server) {
 		userv1connect.RegisterUserServiceHandler(server, fake)
+		adminv1connect.RegisterUserAdminServiceHandler(server, fake)
 	})
 	cmd := BuildUserCmd()
 	output := new(bytes.Buffer)

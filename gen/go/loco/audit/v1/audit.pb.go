@@ -1098,9 +1098,9 @@ const file_loco_audit_v1_audit_proto_rawDesc = "" +
 	"occurredAt\x1aQ\n" +
 	"\fChangesEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12+\n" +
-	"\x05value\x18\x02 \x01(\v2\x15.loco.audit.v1.ChangeR\x05value:\x028\x01\"\xe8\x05\n" +
-	"\x10ListAuditRequest\x12\x1f\n" +
-	"\x06org_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\x05orgId\x12&\n" +
+	"\x05value\x18\x02 \x01(\v2\x15.loco.audit.v1.ChangeR\x05value:\x028\x01\"\x8e\x06\n" +
+	"\x10ListAuditRequest\x12E\n" +
+	"\x06org_id\x18\x01 \x01(\tB.\xbaH+r)Z$00000000-0000-0000-0000-000000000000\xb0\x01\x01R\x05orgId\x12&\n" +
 	"\n" +
 	"page_token\x18\x03 \x01(\tB\a\xbaH\x04r\x02\x18@R\tpageToken\x12'\n" +
 	"\tpage_size\x18\x04 \x01(\x05B\n" +

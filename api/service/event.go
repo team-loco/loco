@@ -267,6 +267,9 @@ func (s *EventServer) authorizeListScope(
 	if err != nil {
 		return eventScope{}, err
 	}
+	if orgID == uuid.Nil {
+		return eventScope{}, fieldError("org_id", "organization ID must not be nil", "")
+	}
 	if req.GetResourceId() != "" {
 		if len(req.GetResourceIds()) > 0 {
 			return eventScope{}, connect.NewError(

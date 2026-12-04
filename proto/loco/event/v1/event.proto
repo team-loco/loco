@@ -82,7 +82,10 @@ message EventFilter {
 
 message ListEventsRequest {
   // The organization whose events to read.
-  string org_id = 1 [(buf.validate.field).string.uuid = true];
+  string org_id = 1 [
+    (buf.validate.field).string.uuid = true,
+    (buf.validate.field).string.not_in = "00000000-0000-0000-0000-000000000000"
+  ];
   // next_page_token from the previous page; empty for the newest events.
   string page_token = 2 [(buf.validate.field).string.max_len = 64];
   int32 page_size = 4 [(buf.validate.field).int32 = {

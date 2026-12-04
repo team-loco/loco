@@ -233,6 +233,9 @@ func (s *AuditServer) authorizeAudit(ctx context.Context, req *auditv1.ListAudit
 	if err != nil {
 		return uuid.Nil, err
 	}
+	if orgID == uuid.Nil {
+		return uuid.Nil, fieldError("org_id", "organization ID must not be nil", "")
+	}
 	orgErr := authorize(ctx, s.authz, actions.ListOrgAudit, orgID)
 	if orgErr != nil && authorizeSystem(ctx, s.authz, actions.ListInstallationAudit) != nil {
 		return uuid.Nil, orgErr
