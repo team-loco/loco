@@ -63,23 +63,49 @@ function attributes(row: LogRow): Attribute[] {
 	const list: Attribute[] = [
 		...(row.workload
 			? []
-			: [{ key: owner, value: row.resourceName, filter: field(owner, row.resourceName), column: owner }]),
+			: [
+					{
+						key: owner,
+						value: row.resourceName,
+						filter: field(owner, row.resourceName),
+						column: owner,
+					},
+				]),
 		...(row.installation
 			? [{ key: "cluster", value: cluster, filter: field("cluster", cluster), column: "cluster" }]
 			: []),
 		{ key: "replica", value: row.replica, filter: field("replica", row.pod), column: "replica" },
 		{ key: "region", value: row.region, filter: field("region", row.region), column: "region" },
 		{ key: "level", value: row.level, filter: field("level", row.level), column: "level" },
-		{ key: "source", value: e.scopeName, filter: "The OpenTelemetry instrumentation scope", column: "source" },
-		{ key: "source version", value: e.scopeVersion, filter: "The OpenTelemetry instrumentation scope version" },
+		{
+			key: "source",
+			value: e.scopeName,
+			filter: "The OpenTelemetry instrumentation scope",
+			column: "source",
+		},
+		{
+			key: "source version",
+			value: e.scopeVersion,
+			filter: "The OpenTelemetry instrumentation scope version",
+		},
 	];
 	const extra = new Map<string, Attribute>();
 	for (const [key, value] of Object.entries({ ...e.resourceAttributes, ...e.logAttributes })) {
 		if (key === "k8s.pod.name" || key === "loco.region") continue;
 		if (row.installation && (key === COMPONENT_ATTRIBUTE || key === CLUSTER_ATTRIBUTE)) continue;
-		extra.set(key, { key, value, filter: queryKeyReason(key, "logs") ?? field(key, value), column: key });
+		extra.set(key, {
+			key,
+			value,
+			filter: queryKeyReason(key, "logs") ?? field(key, value),
+			column: key,
+		});
 	}
-	const trace: Attribute = { key: "trace", value: e.traceId, filter: field("trace", e.traceId), column: "trace" };
+	const trace: Attribute = {
+		key: "trace",
+		value: e.traceId,
+		filter: field("trace", e.traceId),
+		column: "trace",
+	};
 	const template: Attribute[] =
 		row.message === e.body ? [] : [{ key: "template", value: e.body, filter: "Search the message text instead" }];
 	return [...list, ...extra.values(), ...template, trace].filter((a) => a.value !== "");
@@ -114,7 +140,7 @@ export function LogDetail({
 	const { parsedJson: preferParsedJson, setParsedJson } = useLogPreferences();
 	const [view, setView] = useStoredValue("loco:log-drawer-view", "attributes");
 	const [wrapJson, setWrapJson] = useStoredValue("loco:log-drawer-json-wrap", "on");
-	const showJson = view === "json";
+	const showJson = row.json === null && view === "json";
 	const [copied, copy] = useCopy();
 	const style = levelStyle(row.level);
 	const e = row.entry;
@@ -227,7 +253,11 @@ export function LogDetail({
 										goTo("metrics", {
 											range: aroundWindow(row.ts, Date.now()),
 											tokens: [
-												{ neg: false, key: row.installation ? "component" : "resource", value: row.resourceName },
+												{
+													neg: false,
+													key: row.installation ? "component" : "resource",
+													value: row.resourceName,
+												},
 											],
 											focusTs: row.ts,
 										});
@@ -292,17 +322,21 @@ export function LogDetail({
 				)}
 				<div className={cn("flex flex-col gap-2", showJson && "min-h-[160px] flex-1")}>
 					<div className="flex shrink-0 items-center gap-2">
-						<ToggleGroup
-							variant="segmented"
-							aria-label="Detail view"
-							value={[view]}
-							onValueChange={(v: string[]) => {
-								if (v[0] !== undefined) setView(v[0]);
-							}}
-						>
-							<ToggleGroupItem value="attributes">Attributes</ToggleGroupItem>
-							<ToggleGroupItem value="json">JSON</ToggleGroupItem>
-						</ToggleGroup>
+						{row.json === null ? (
+							<ToggleGroup
+								variant="segmented"
+								aria-label="Detail view"
+								value={[view]}
+								onValueChange={(v: string[]) => {
+									if (v[0] !== undefined) setView(v[0]);
+								}}
+							>
+								<ToggleGroupItem value="attributes">Attributes</ToggleGroupItem>
+								<ToggleGroupItem value="json">JSON</ToggleGroupItem>
+							</ToggleGroup>
+						) : (
+							<h3 className="m-0 text-[13px] font-medium">Attributes</h3>
+						)}
 						<span className="flex-1" />
 						{showJson && (
 							<ToggleChip

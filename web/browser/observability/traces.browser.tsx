@@ -537,3 +537,32 @@ test("trace names expose their HTTP path source and label gateway traces without
 	await name.click();
 	expect(new URLSearchParams(router.state.location.search).get("trace")).toBe(summaries[0]!.traceId);
 });
+
+test("trace columns accept arbitrary root attributes and retain selection in the URL", async () => {
+	const { api, summaries } = traceApi();
+	api.on(ObservabilityService, {
+		listTraces: (request) => ({
+			summaries: summaries.map((summary) => ({
+				...summary,
+				attributes: request.attributeKeys.includes("tenant.id") ? { "tenant.id": "acme" } : {},
+			})),
+		}),
+	});
+	const { router } = await renderTraces(api);
+	await expect.element(traceRow()).toBeVisible();
+	const picker = page.getByRole("button", { name: "Add a column", exact: true });
+	await picker.click();
+	await page.getByRole("checkbox", { name: "Duration", exact: true }).click();
+	await expect.element(page.getByRole("columnheader", { name: "Duration", exact: true })).not.toBeInTheDocument();
+	await page.getByRole("textbox", { name: "Attribute key", exact: true }).fill("tenant.id");
+	await page.getByRole("button", { name: "Add attribute column", exact: true }).click();
+	await userEvent.keyboard("{Escape}");
+	await expect.element(page.getByRole("columnheader", { name: "tenant.id", exact: true })).toBeVisible();
+	await expect.element(traceRow()).toMatchTextContent("acme");
+	expect(api.requests(ObservabilityService, "listTraces").at(-1)?.attributeKeys).toEqual(["tenant.id"]);
+	expect(new URLSearchParams(router.state.location.search).get("traceCols")).toContain("attr:tenant.id");
+	await picker.click();
+	await page.getByRole("checkbox", { name: "tenant.id", exact: true }).click();
+	await userEvent.keyboard("{Escape}");
+	await expect.element(page.getByRole("columnheader", { name: "tenant.id", exact: true })).not.toBeInTheDocument();
+});

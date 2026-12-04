@@ -1,6 +1,8 @@
+import { useState } from "react";
 import { PlusIcon, XIcon } from "lucide-react";
 
 import { Button } from "@/components/design/Button";
+import { Input } from "@/components/design/Input";
 import { Checkbox } from "@/components/design/Checkbox";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/design/Popover";
 import { cn } from "@/lib/utils";
@@ -30,10 +32,18 @@ export interface ColumnPickerProps {
 	options: ColumnOption[];
 	onColumns: (next: string[]) => void;
 	label?: string;
+	onAddAttribute?: (key: string) => void;
 }
 
 /** A plus button that opens a checklist of the columns a table can add. */
-export function ColumnPicker({ columns, options, onColumns, label = "Add a column" }: ColumnPickerProps) {
+export function ColumnPicker({
+	columns,
+	options,
+	onColumns,
+	onAddAttribute,
+	label = "Add a column",
+}: ColumnPickerProps) {
+	const [attribute, setAttribute] = useState("");
 	return (
 		<Popover>
 			<PopoverTrigger render={<Button variant="ghost" size="icon-xs" aria-label={label} title={label} />}>
@@ -58,6 +68,38 @@ export function ColumnPicker({ columns, options, onColumns, label = "Add a colum
 						</label>
 					);
 				})}
+				{onAddAttribute !== undefined && (
+					<form
+						className="mt-1 flex gap-1 border-t border-line pt-2"
+						onSubmit={(event) => {
+							event.preventDefault();
+							const key = attribute.trim();
+							if (key === "") return;
+							onAddAttribute(key);
+							setAttribute("");
+						}}
+					>
+						<Input
+							aria-label="Attribute key"
+							placeholder="Attribute key…"
+							value={attribute}
+							maxLength={256}
+							onChange={(event) => {
+								setAttribute(event.target.value);
+							}}
+							className="min-w-0 font-mono text-xs"
+						/>
+						<Button
+							type="submit"
+							variant="ghost"
+							size="icon-sm"
+							aria-label="Add attribute column"
+							disabled={attribute.trim() === ""}
+						>
+							<PlusIcon />
+						</Button>
+					</form>
+				)}
 			</PopoverContent>
 		</Popover>
 	);

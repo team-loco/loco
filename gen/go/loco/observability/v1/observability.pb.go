@@ -1848,8 +1848,10 @@ type ListTracesRequest struct {
 	Descending bool       `protobuf:"varint,11,opt,name=descending,proto3" json:"descending,omitempty"`
 	// Sets total_count in the response.
 	IncludeTotalCount bool `protobuf:"varint,13,opt,name=include_total_count,json=includeTotalCount,proto3" json:"include_total_count,omitempty"`
-	unknownFields     protoimpl.UnknownFields
-	sizeCache         protoimpl.SizeCache
+	// Root-span attribute keys to return as columns. Span attributes take precedence over resource attributes.
+	AttributeKeys []string `protobuf:"bytes,14,rep,name=attribute_keys,json=attributeKeys,proto3" json:"attribute_keys,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ListTracesRequest) Reset() {
@@ -1943,6 +1945,13 @@ func (x *ListTracesRequest) GetIncludeTotalCount() bool {
 		return x.IncludeTotalCount
 	}
 	return false
+}
+
+func (x *ListTracesRequest) GetAttributeKeys() []string {
+	if x != nil {
+		return x.AttributeKeys
+	}
+	return nil
 }
 
 type ListTracesResponse struct {
@@ -2451,8 +2460,10 @@ type TraceSummary struct {
 	PlatformComponents []string `protobuf:"bytes,11,rep,name=platform_components,json=platformComponents,proto3" json:"platform_components,omitempty"`
 	// The root span attribute used for http_path: http.route or url.path.
 	HttpPathSource string `protobuf:"bytes,12,opt,name=http_path_source,json=httpPathSource,proto3" json:"http_path_source,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// Requested attributes of the root span; missing keys are omitted.
+	Attributes    map[string]string `protobuf:"bytes,13,rep,name=attributes,proto3" json:"attributes,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *TraceSummary) Reset() {
@@ -2567,6 +2578,13 @@ func (x *TraceSummary) GetHttpPathSource() string {
 		return x.HttpPathSource
 	}
 	return ""
+}
+
+func (x *TraceSummary) GetAttributes() map[string]string {
+	if x != nil {
+		return x.Attributes
+	}
+	return nil
 }
 
 type TraceSpan struct {
@@ -3045,7 +3063,7 @@ const file_loco_observability_v1_observability_proto_rawDesc = "" +
 	"\fworkspace_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\vworkspaceId\x120\n" +
 	"\fresource_ids\x18\x02 \x03(\tB\r\xbaH\n" +
 	"\x92\x01\a\"\x05r\x03\xb0\x01\x01R\vresourceIds\x122\n" +
-	"\x0eenvironment_id\x18\x03 \x01(\tB\v\xbaH\b\xd8\x01\x01r\x03\xb0\x01\x01R\renvironmentId\"\xc9\x04\n" +
+	"\x0eenvironment_id\x18\x03 \x01(\tB\v\xbaH\b\xd8\x01\x01r\x03\xb0\x01\x01R\renvironmentId\"\x85\x05\n" +
 	"\x11ListTracesRequest\x12?\n" +
 	"\x05scope\x18\x01 \x01(\v2!.loco.observability.v1.TraceScopeB\x06\xbaH\x03\xc8\x01\x01R\x05scope\x12A\n" +
 	"\n" +
@@ -3061,7 +3079,8 @@ const file_loco_observability_v1_observability_proto_rawDesc = "" +
 	"\n" +
 	"descending\x18\v \x01(\bR\n" +
 	"descending\x12.\n" +
-	"\x13include_total_count\x18\r \x01(\bR\x11includeTotalCount:q\xbaHn\x1al\n" +
+	"\x13include_total_count\x18\r \x01(\bR\x11includeTotalCount\x12:\n" +
+	"\x0eattribute_keys\x18\x0e \x03(\tB\x13\xbaH\x10\x92\x01\r\x10 \x18\x01\"\ar\x05\x10\x01(\x80\x02R\rattributeKeys:q\xbaHn\x1al\n" +
 	"\x18time_range.start_lte_end\x12.start_time must be before or equal to end_time\x1a this.start_time <= this.end_time\"\xa0\x01\n" +
 	"\x12ListTracesResponse\x12A\n" +
 	"\tsummaries\x18\x01 \x03(\v2#.loco.observability.v1.TraceSummaryR\tsummaries\x12\x1f\n" +
@@ -3106,7 +3125,7 @@ const file_loco_observability_v1_observability_proto_rawDesc = "" +
 	"start_time\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\tstartTime\x12%\n" +
 	"\x0eduration_nanos\x18\a \x01(\x04R\rdurationNanos\x12\x1f\n" +
 	"\vstatus_code\x18\b \x01(\tR\n" +
-	"statusCode\"\xf2\x03\n" +
+	"statusCode\"\x86\x05\n" +
 	"\fTraceSummary\x12\x19\n" +
 	"\btrace_id\x18\x01 \x01(\tR\atraceId\x12$\n" +
 	"\x0eroot_span_name\x18\x02 \x01(\tR\frootSpanName\x12!\n" +
@@ -3123,7 +3142,13 @@ const file_loco_observability_v1_observability_proto_rawDesc = "" +
 	"\thttp_path\x18\n" +
 	" \x01(\tR\bhttpPath\x12/\n" +
 	"\x13platform_components\x18\v \x03(\tR\x12platformComponents\x12(\n" +
-	"\x10http_path_source\x18\f \x01(\tR\x0ehttpPathSource\"\xd8\a\n" +
+	"\x10http_path_source\x18\f \x01(\tR\x0ehttpPathSource\x12S\n" +
+	"\n" +
+	"attributes\x18\r \x03(\v23.loco.observability.v1.TraceSummary.AttributesEntryR\n" +
+	"attributes\x1a=\n" +
+	"\x0fAttributesEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xd8\a\n" +
 	"\tTraceSpan\x12\x19\n" +
 	"\btrace_id\x18\x01 \x01(\tR\atraceId\x12\x17\n" +
 	"\aspan_id\x18\x02 \x01(\tR\x06spanId\x12$\n" +
@@ -3230,7 +3255,7 @@ func file_loco_observability_v1_observability_proto_rawDescGZIP() []byte {
 }
 
 var file_loco_observability_v1_observability_proto_enumTypes = make([]protoimpl.EnumInfo, 6)
-var file_loco_observability_v1_observability_proto_msgTypes = make([]protoimpl.MessageInfo, 38)
+var file_loco_observability_v1_observability_proto_msgTypes = make([]protoimpl.MessageInfo, 39)
 var file_loco_observability_v1_observability_proto_goTypes = []any{
 	(LogBucketGroup)(0),                 // 0: loco.observability.v1.LogBucketGroup
 	(LogLevel)(0),                       // 1: loco.observability.v1.LogLevel
@@ -3272,89 +3297,91 @@ var file_loco_observability_v1_observability_proto_goTypes = []any{
 	nil,                                 // 37: loco.observability.v1.LogEntry.LogAttributesEntry
 	nil,                                 // 38: loco.observability.v1.QueryMetricsRequest.AttributesEntry
 	nil,                                 // 39: loco.observability.v1.MetricSeries.LabelsEntry
-	nil,                                 // 40: loco.observability.v1.TraceSpan.ResourceAttributesEntry
-	nil,                                 // 41: loco.observability.v1.TraceSpan.SpanAttributesEntry
-	nil,                                 // 42: loco.observability.v1.TraceSpanEvent.AttributesEntry
-	nil,                                 // 43: loco.observability.v1.TraceSpanLink.AttributesEntry
-	(*timestamppb.Timestamp)(nil),       // 44: google.protobuf.Timestamp
+	nil,                                 // 40: loco.observability.v1.TraceSummary.AttributesEntry
+	nil,                                 // 41: loco.observability.v1.TraceSpan.ResourceAttributesEntry
+	nil,                                 // 42: loco.observability.v1.TraceSpan.SpanAttributesEntry
+	nil,                                 // 43: loco.observability.v1.TraceSpanEvent.AttributesEntry
+	nil,                                 // 44: loco.observability.v1.TraceSpanLink.AttributesEntry
+	(*timestamppb.Timestamp)(nil),       // 45: google.protobuf.Timestamp
 }
 var file_loco_observability_v1_observability_proto_depIdxs = []int32{
-	44, // 0: loco.observability.v1.QueryLogBucketsRequest.start_time:type_name -> google.protobuf.Timestamp
-	44, // 1: loco.observability.v1.QueryLogBucketsRequest.end_time:type_name -> google.protobuf.Timestamp
+	45, // 0: loco.observability.v1.QueryLogBucketsRequest.start_time:type_name -> google.protobuf.Timestamp
+	45, // 1: loco.observability.v1.QueryLogBucketsRequest.end_time:type_name -> google.protobuf.Timestamp
 	0,  // 2: loco.observability.v1.QueryLogBucketsRequest.group_by:type_name -> loco.observability.v1.LogBucketGroup
 	8,  // 3: loco.observability.v1.QueryLogBucketsResponse.buckets:type_name -> loco.observability.v1.LogBucket
-	44, // 4: loco.observability.v1.LogBucket.start_time:type_name -> google.protobuf.Timestamp
+	45, // 4: loco.observability.v1.LogBucket.start_time:type_name -> google.protobuf.Timestamp
 	1,  // 5: loco.observability.v1.LogBucket.level:type_name -> loco.observability.v1.LogLevel
-	44, // 6: loco.observability.v1.QueryLogsRequest.start_time:type_name -> google.protobuf.Timestamp
-	44, // 7: loco.observability.v1.QueryLogsRequest.end_time:type_name -> google.protobuf.Timestamp
+	45, // 6: loco.observability.v1.QueryLogsRequest.start_time:type_name -> google.protobuf.Timestamp
+	45, // 7: loco.observability.v1.QueryLogsRequest.end_time:type_name -> google.protobuf.Timestamp
 	2,  // 8: loco.observability.v1.QueryLogsRequest.order:type_name -> loco.observability.v1.LogOrder
 	11, // 9: loco.observability.v1.QueryLogsResponse.entries:type_name -> loco.observability.v1.LogEntry
-	44, // 10: loco.observability.v1.LogEntry.timestamp:type_name -> google.protobuf.Timestamp
+	45, // 10: loco.observability.v1.LogEntry.timestamp:type_name -> google.protobuf.Timestamp
 	1,  // 11: loco.observability.v1.LogEntry.level:type_name -> loco.observability.v1.LogLevel
 	36, // 12: loco.observability.v1.LogEntry.resource_attributes:type_name -> loco.observability.v1.LogEntry.ResourceAttributesEntry
 	37, // 13: loco.observability.v1.LogEntry.log_attributes:type_name -> loco.observability.v1.LogEntry.LogAttributesEntry
-	44, // 14: loco.observability.v1.TailLogsRequest.start_time:type_name -> google.protobuf.Timestamp
+	45, // 14: loco.observability.v1.TailLogsRequest.start_time:type_name -> google.protobuf.Timestamp
 	11, // 15: loco.observability.v1.TailLogsResponse.entry:type_name -> loco.observability.v1.LogEntry
 	14, // 16: loco.observability.v1.TailLogsResponse.heartbeat:type_name -> loco.observability.v1.Heartbeat
-	44, // 17: loco.observability.v1.Heartbeat.timestamp:type_name -> google.protobuf.Timestamp
-	44, // 18: loco.observability.v1.QueryMetricsRequest.start_time:type_name -> google.protobuf.Timestamp
-	44, // 19: loco.observability.v1.QueryMetricsRequest.end_time:type_name -> google.protobuf.Timestamp
+	45, // 17: loco.observability.v1.Heartbeat.timestamp:type_name -> google.protobuf.Timestamp
+	45, // 18: loco.observability.v1.QueryMetricsRequest.start_time:type_name -> google.protobuf.Timestamp
+	45, // 19: loco.observability.v1.QueryMetricsRequest.end_time:type_name -> google.protobuf.Timestamp
 	38, // 20: loco.observability.v1.QueryMetricsRequest.attributes:type_name -> loco.observability.v1.QueryMetricsRequest.AttributesEntry
 	16, // 21: loco.observability.v1.QueryMetricsRequest.attribute_in:type_name -> loco.observability.v1.AttributeIn
 	18, // 22: loco.observability.v1.QueryMetricsResponse.series:type_name -> loco.observability.v1.MetricSeries
 	39, // 23: loco.observability.v1.MetricSeries.labels:type_name -> loco.observability.v1.MetricSeries.LabelsEntry
 	19, // 24: loco.observability.v1.MetricSeries.points:type_name -> loco.observability.v1.MetricPoint
-	44, // 25: loco.observability.v1.MetricPoint.timestamp:type_name -> google.protobuf.Timestamp
-	44, // 26: loco.observability.v1.QueryRequestMetricsRequest.start_time:type_name -> google.protobuf.Timestamp
-	44, // 27: loco.observability.v1.QueryRequestMetricsRequest.end_time:type_name -> google.protobuf.Timestamp
+	45, // 25: loco.observability.v1.MetricPoint.timestamp:type_name -> google.protobuf.Timestamp
+	45, // 26: loco.observability.v1.QueryRequestMetricsRequest.start_time:type_name -> google.protobuf.Timestamp
+	45, // 27: loco.observability.v1.QueryRequestMetricsRequest.end_time:type_name -> google.protobuf.Timestamp
 	22, // 28: loco.observability.v1.QueryRequestMetricsResponse.buckets:type_name -> loco.observability.v1.RequestMetricBucket
-	44, // 29: loco.observability.v1.RequestMetricBucket.timestamp:type_name -> google.protobuf.Timestamp
+	45, // 29: loco.observability.v1.RequestMetricBucket.timestamp:type_name -> google.protobuf.Timestamp
 	23, // 30: loco.observability.v1.ListTracesRequest.scope:type_name -> loco.observability.v1.TraceScope
-	44, // 31: loco.observability.v1.ListTracesRequest.start_time:type_name -> google.protobuf.Timestamp
-	44, // 32: loco.observability.v1.ListTracesRequest.end_time:type_name -> google.protobuf.Timestamp
+	45, // 31: loco.observability.v1.ListTracesRequest.start_time:type_name -> google.protobuf.Timestamp
+	45, // 32: loco.observability.v1.ListTracesRequest.end_time:type_name -> google.protobuf.Timestamp
 	4,  // 33: loco.observability.v1.ListTracesRequest.order_by:type_name -> loco.observability.v1.TraceOrder
 	32, // 34: loco.observability.v1.ListTracesResponse.summaries:type_name -> loco.observability.v1.TraceSummary
 	23, // 35: loco.observability.v1.QueryTraceBucketsRequest.scope:type_name -> loco.observability.v1.TraceScope
-	44, // 36: loco.observability.v1.QueryTraceBucketsRequest.start_time:type_name -> google.protobuf.Timestamp
-	44, // 37: loco.observability.v1.QueryTraceBucketsRequest.end_time:type_name -> google.protobuf.Timestamp
+	45, // 36: loco.observability.v1.QueryTraceBucketsRequest.start_time:type_name -> google.protobuf.Timestamp
+	45, // 37: loco.observability.v1.QueryTraceBucketsRequest.end_time:type_name -> google.protobuf.Timestamp
 	28, // 38: loco.observability.v1.QueryTraceBucketsResponse.buckets:type_name -> loco.observability.v1.TraceBucket
 	28, // 39: loco.observability.v1.QueryTraceBucketsResponse.total:type_name -> loco.observability.v1.TraceBucket
-	44, // 40: loco.observability.v1.TraceBucket.start_time:type_name -> google.protobuf.Timestamp
+	45, // 40: loco.observability.v1.TraceBucket.start_time:type_name -> google.protobuf.Timestamp
 	23, // 41: loco.observability.v1.GetTraceRequest.scope:type_name -> loco.observability.v1.TraceScope
 	33, // 42: loco.observability.v1.GetTraceResponse.spans:type_name -> loco.observability.v1.TraceSpan
 	31, // 43: loco.observability.v1.GetTraceResponse.linked_from:type_name -> loco.observability.v1.TraceLinkedFrom
-	44, // 44: loco.observability.v1.TraceLinkedFrom.start_time:type_name -> google.protobuf.Timestamp
-	44, // 45: loco.observability.v1.TraceSummary.start_time:type_name -> google.protobuf.Timestamp
+	45, // 44: loco.observability.v1.TraceLinkedFrom.start_time:type_name -> google.protobuf.Timestamp
+	45, // 45: loco.observability.v1.TraceSummary.start_time:type_name -> google.protobuf.Timestamp
 	5,  // 46: loco.observability.v1.TraceSummary.status:type_name -> loco.observability.v1.TraceStatus
-	44, // 47: loco.observability.v1.TraceSpan.start_time:type_name -> google.protobuf.Timestamp
-	40, // 48: loco.observability.v1.TraceSpan.resource_attributes:type_name -> loco.observability.v1.TraceSpan.ResourceAttributesEntry
-	41, // 49: loco.observability.v1.TraceSpan.span_attributes:type_name -> loco.observability.v1.TraceSpan.SpanAttributesEntry
-	34, // 50: loco.observability.v1.TraceSpan.events:type_name -> loco.observability.v1.TraceSpanEvent
-	35, // 51: loco.observability.v1.TraceSpan.links:type_name -> loco.observability.v1.TraceSpanLink
-	44, // 52: loco.observability.v1.TraceSpanEvent.timestamp:type_name -> google.protobuf.Timestamp
-	42, // 53: loco.observability.v1.TraceSpanEvent.attributes:type_name -> loco.observability.v1.TraceSpanEvent.AttributesEntry
-	43, // 54: loco.observability.v1.TraceSpanLink.attributes:type_name -> loco.observability.v1.TraceSpanLink.AttributesEntry
-	9,  // 55: loco.observability.v1.ObservabilityService.QueryLogs:input_type -> loco.observability.v1.QueryLogsRequest
-	6,  // 56: loco.observability.v1.ObservabilityService.QueryLogBuckets:input_type -> loco.observability.v1.QueryLogBucketsRequest
-	12, // 57: loco.observability.v1.ObservabilityService.TailLogs:input_type -> loco.observability.v1.TailLogsRequest
-	15, // 58: loco.observability.v1.ObservabilityService.QueryMetrics:input_type -> loco.observability.v1.QueryMetricsRequest
-	20, // 59: loco.observability.v1.ObservabilityService.QueryRequestMetrics:input_type -> loco.observability.v1.QueryRequestMetricsRequest
-	24, // 60: loco.observability.v1.ObservabilityService.ListTraces:input_type -> loco.observability.v1.ListTracesRequest
-	26, // 61: loco.observability.v1.ObservabilityService.QueryTraceBuckets:input_type -> loco.observability.v1.QueryTraceBucketsRequest
-	29, // 62: loco.observability.v1.ObservabilityService.GetTrace:input_type -> loco.observability.v1.GetTraceRequest
-	10, // 63: loco.observability.v1.ObservabilityService.QueryLogs:output_type -> loco.observability.v1.QueryLogsResponse
-	7,  // 64: loco.observability.v1.ObservabilityService.QueryLogBuckets:output_type -> loco.observability.v1.QueryLogBucketsResponse
-	13, // 65: loco.observability.v1.ObservabilityService.TailLogs:output_type -> loco.observability.v1.TailLogsResponse
-	17, // 66: loco.observability.v1.ObservabilityService.QueryMetrics:output_type -> loco.observability.v1.QueryMetricsResponse
-	21, // 67: loco.observability.v1.ObservabilityService.QueryRequestMetrics:output_type -> loco.observability.v1.QueryRequestMetricsResponse
-	25, // 68: loco.observability.v1.ObservabilityService.ListTraces:output_type -> loco.observability.v1.ListTracesResponse
-	27, // 69: loco.observability.v1.ObservabilityService.QueryTraceBuckets:output_type -> loco.observability.v1.QueryTraceBucketsResponse
-	30, // 70: loco.observability.v1.ObservabilityService.GetTrace:output_type -> loco.observability.v1.GetTraceResponse
-	63, // [63:71] is the sub-list for method output_type
-	55, // [55:63] is the sub-list for method input_type
-	55, // [55:55] is the sub-list for extension type_name
-	55, // [55:55] is the sub-list for extension extendee
-	0,  // [0:55] is the sub-list for field type_name
+	40, // 47: loco.observability.v1.TraceSummary.attributes:type_name -> loco.observability.v1.TraceSummary.AttributesEntry
+	45, // 48: loco.observability.v1.TraceSpan.start_time:type_name -> google.protobuf.Timestamp
+	41, // 49: loco.observability.v1.TraceSpan.resource_attributes:type_name -> loco.observability.v1.TraceSpan.ResourceAttributesEntry
+	42, // 50: loco.observability.v1.TraceSpan.span_attributes:type_name -> loco.observability.v1.TraceSpan.SpanAttributesEntry
+	34, // 51: loco.observability.v1.TraceSpan.events:type_name -> loco.observability.v1.TraceSpanEvent
+	35, // 52: loco.observability.v1.TraceSpan.links:type_name -> loco.observability.v1.TraceSpanLink
+	45, // 53: loco.observability.v1.TraceSpanEvent.timestamp:type_name -> google.protobuf.Timestamp
+	43, // 54: loco.observability.v1.TraceSpanEvent.attributes:type_name -> loco.observability.v1.TraceSpanEvent.AttributesEntry
+	44, // 55: loco.observability.v1.TraceSpanLink.attributes:type_name -> loco.observability.v1.TraceSpanLink.AttributesEntry
+	9,  // 56: loco.observability.v1.ObservabilityService.QueryLogs:input_type -> loco.observability.v1.QueryLogsRequest
+	6,  // 57: loco.observability.v1.ObservabilityService.QueryLogBuckets:input_type -> loco.observability.v1.QueryLogBucketsRequest
+	12, // 58: loco.observability.v1.ObservabilityService.TailLogs:input_type -> loco.observability.v1.TailLogsRequest
+	15, // 59: loco.observability.v1.ObservabilityService.QueryMetrics:input_type -> loco.observability.v1.QueryMetricsRequest
+	20, // 60: loco.observability.v1.ObservabilityService.QueryRequestMetrics:input_type -> loco.observability.v1.QueryRequestMetricsRequest
+	24, // 61: loco.observability.v1.ObservabilityService.ListTraces:input_type -> loco.observability.v1.ListTracesRequest
+	26, // 62: loco.observability.v1.ObservabilityService.QueryTraceBuckets:input_type -> loco.observability.v1.QueryTraceBucketsRequest
+	29, // 63: loco.observability.v1.ObservabilityService.GetTrace:input_type -> loco.observability.v1.GetTraceRequest
+	10, // 64: loco.observability.v1.ObservabilityService.QueryLogs:output_type -> loco.observability.v1.QueryLogsResponse
+	7,  // 65: loco.observability.v1.ObservabilityService.QueryLogBuckets:output_type -> loco.observability.v1.QueryLogBucketsResponse
+	13, // 66: loco.observability.v1.ObservabilityService.TailLogs:output_type -> loco.observability.v1.TailLogsResponse
+	17, // 67: loco.observability.v1.ObservabilityService.QueryMetrics:output_type -> loco.observability.v1.QueryMetricsResponse
+	21, // 68: loco.observability.v1.ObservabilityService.QueryRequestMetrics:output_type -> loco.observability.v1.QueryRequestMetricsResponse
+	25, // 69: loco.observability.v1.ObservabilityService.ListTraces:output_type -> loco.observability.v1.ListTracesResponse
+	27, // 70: loco.observability.v1.ObservabilityService.QueryTraceBuckets:output_type -> loco.observability.v1.QueryTraceBucketsResponse
+	30, // 71: loco.observability.v1.ObservabilityService.GetTrace:output_type -> loco.observability.v1.GetTraceResponse
+	64, // [64:72] is the sub-list for method output_type
+	56, // [56:64] is the sub-list for method input_type
+	56, // [56:56] is the sub-list for extension type_name
+	56, // [56:56] is the sub-list for extension extendee
+	0,  // [0:56] is the sub-list for field type_name
 }
 
 func init() { file_loco_observability_v1_observability_proto_init() }
@@ -3372,7 +3399,7 @@ func file_loco_observability_v1_observability_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_loco_observability_v1_observability_proto_rawDesc), len(file_loco_observability_v1_observability_proto_rawDesc)),
 			NumEnums:      6,
-			NumMessages:   38,
+			NumMessages:   39,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

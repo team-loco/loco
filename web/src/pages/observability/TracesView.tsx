@@ -6,7 +6,7 @@ import { TraceOrder, TraceStatus, type TraceSummary } from "@gen/loco/observabil
 import { type ReactNode, useCallback, useState } from "react";
 import { functionalUpdate } from "@tanstack/react-table";
 import { GlobeIcon, ZoomOutIcon } from "lucide-react";
-import { parseAsString, parseAsStringLiteral, useQueryStates } from "nuqs";
+import { parseAsArrayOf, parseAsString, parseAsStringLiteral, useQueryStates } from "nuqs";
 
 import { Button } from "@/components/design/Button";
 import { CellText, type DataColumn, DataTable, useDataTable } from "@/components/design/DataTable";
@@ -45,7 +45,10 @@ import { TRACE_ID_PATTERN, durationLabel, spansMayArrive, summarizeTraces, times
 const SORT_IDS = ["duration", "operation", "resource", "status", "spans"] as const;
 const DEFAULT_PAGE_SIZE = 25;
 // Page tokens sit in the obs view's page parameter, which query and range changes clear.
+const DEFAULT_TRACE_COLUMNS = ["when", "resource", "status", "duration", "spans"];
+const ATTRIBUTE_PREFIX = "attr:";
 const TRACES_PARAMS = {
+	traceCols: parseAsArrayOf(parseAsString).withDefault(DEFAULT_TRACE_COLUMNS),
 	page: pageTokensParser,
 	size: pagingParsers(PAGE_SIZES, DEFAULT_PAGE_SIZE).size,
 	...WINDOW_PARSERS,
@@ -100,6 +103,9 @@ function TraceSession({
 		refreshedAt,
 	} = useObs();
 	const [params, setParams] = useQueryStates(TRACES_PARAMS);
+	const attributeKeys = params.traceCols
+		.filter((key) => key.startsWith(ATTRIBUTE_PREFIX))
+		.map((key) => key.slice(ATTRIBUTE_PREFIX.length));
 	const resetPage = useCallback(() => {
 		void setParams({ page: null }, { history: "replace" });
 	}, [setParams]);
@@ -126,8 +132,14 @@ function TraceSession({
 		query,
 	};
 	const listed = useTokenPage(
-		installation ? listAdminTraces : listTraces,
-		{ ...request, pageSize: params.size, orderBy, descending: !ascending },
+        installation ? listAdminTraces : listTraces,
+        {
+            ...request,
+            attributeKeys,
+            pageSize: params.size,
+            orderBy,
+            descending: !ascending,
+        },
 		params.page,
 		{ enabled: scopeReady && runnable, staleTime: Infinity },
 		null,
@@ -220,7 +232,12 @@ function TraceSession({
 		setZoomPrev(null);
 		void setParams({ ...windowValues(zoomPrev), page: null });
 	};
-	const sorting = [{ id: params.sort === "operation" ? "span" : (params.sort ?? START_TIME), desc: !ascending }];
+	const sorting = [
+		{
+			id: params.sort === "operation" ? "span" : (params.sort ?? START_TIME),
+			desc: !ascending,
+		},
+	];
 	const onSorting = (next: { id: string; desc: boolean }) => {
 		const id = next.id === "span" ? "operation" : next.id;
 		void setParams({
@@ -316,6 +333,10 @@ function TraceSession({
 					</ToggleGroup>
 				</div>
 				<TraceList
+					visibleColumns={params.traceCols}
+					onColumns={(traceCols) => {
+						void setParams({ traceCols }, { history: "replace" });
+					}}
 					traces={traces}
 					loading={loading}
 					openId={openId}
@@ -457,7 +478,21 @@ function traceColumns({
 	];
 }
 
+function traceAttributeColumn(id: string): DataColumn<TraceSummary> {
+	const key = id.slice(ATTRIBUTE_PREFIX.length);
+	return {
+		id,
+		header: key,
+		size: 190,
+		meta: { fit: true, fitMax: 190 },
+		enableSorting: false,
+		cell: ({ row }) => <CellText text={row.original.attributes[key] ?? "—"} className="font-mono" />,
+	};
+}
+
 function TraceList({
+	visibleColumns,
+	onColumns,
 	traces,
 	loading,
 	openId,
@@ -472,6 +507,8 @@ function TraceList({
 	onWidths,
 	empty,
 }: {
+	visibleColumns: string[];
+	onColumns: (next: string[]) => void;
 	traces: TraceSummary[];
 	loading: boolean;
 	openId: string;
@@ -486,9 +523,39 @@ function TraceList({
 	onWidths: (next: ColumnWidths) => void;
 	empty: ReactNode;
 }) {
-	const columns = traceColumns({ crossesDay, today, resourceName, resourceHeader, onOpen });
+	const standard = traceColumns({
+		crossesDay,
+		today,
+		resourceName,
+		resourceHeader,
+		onOpen,
+	});
+	const custom = visibleColumns.filter((key) => key.startsWith(ATTRIBUTE_PREFIX));
+	const columns = [
+		...standard.filter((column) => column.id === "span" || visibleColumns.includes(column.id)),
+		...custom.map(traceAttributeColumn),
+	];
 	const table = useDataTable("traces", {
-		columns,
+		columnPicker: {
+			columns: visibleColumns,
+			onColumns,
+			options: [
+				...standard
+					.filter((column) => column.id !== "span")
+					.map((column) => ({ key: column.id, label: String(column.header) })),
+				...custom.map((key) => ({
+					key,
+					label: key.slice(ATTRIBUTE_PREFIX.length),
+					mono: true,
+				})),
+			],
+			onAddAttribute: (key) => {
+				const id = ATTRIBUTE_PREFIX + key;
+				if (visibleColumns.includes(id) || custom.length >= 32) return;
+				onColumns([...visibleColumns, id]);
+			},
+		},
+		columns: columns.map((column) => ({ ...column, enableHiding: false })),
 		data: traces,
 		getRowId: (t) => t.traceId,
 		manualSorting: true,

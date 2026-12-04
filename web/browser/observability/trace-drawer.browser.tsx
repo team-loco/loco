@@ -230,6 +230,9 @@ test("span links select within a trace and open another trace with zoom reset", 
 	const links = drawer().getByRole("region", { name: "Span links" });
 	await expect.element(links.getByRole("listitem")).toHaveLength(2);
 	await expect.element(links).toMatchTextContent("link.reason");
+	await expect.element(links.getByRole("link").first()).toMatchTextContent(spans[5]!.name);
+	await expect.element(links.getByRole("link").nth(1)).toMatchTextContent("Linked product lookup");
+	await expect.element(links.getByRole("link").nth(1)).toMatchTextContent(spans[5]!.serviceName);
 	await links.getByRole("link").first().click();
 	await expect.poll(() => router.state.location.search).toContain(`span=${spans[5]!.spanId}`);
 	await linking.dblClick();
