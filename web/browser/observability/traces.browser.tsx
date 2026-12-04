@@ -613,6 +613,12 @@ test("trace columns accept arbitrary root attributes and retain selection in the
 	await page.getByRole("option", { name: "tenant.id", exact: true }).click();
 	await userEvent.keyboard("{Escape}");
 	await expect.element(page.getByRole("columnheader", { name: "tenant.id", exact: true })).not.toBeInTheDocument();
+	await picker.click();
+	await page.getByRole("combobox", { name: "Search columns", exact: true }).fill("Duration");
+	await page.getByRole("option", { name: "Add “Duration”", exact: true }).click();
+	await userEvent.keyboard("{Escape}");
+	expect(api.requests(ObservabilityService, "listTraces").at(-1)?.attributeKeys).toEqual(["Duration"]);
+	await expect.element(page.getByRole("columnheader", { name: "Duration", exact: true })).toBeVisible();
 });
 
 test("attribute autocomplete waits for nearby keys before offering a new column", async () => {

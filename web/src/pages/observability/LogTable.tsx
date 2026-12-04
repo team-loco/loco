@@ -24,7 +24,6 @@ import { LogRowMenu } from "./LogRowMenu";
 import { WORKLOAD_TITLE, type LogRow } from "./rows";
 
 const TIME_KEY = "time";
-const FIXED_COLUMN_IDS = new Set([TIME_KEY, "message", "actions"]);
 
 const LOG_SKELETON = (
 	<div className="grid w-full grid-cols-[112px_92px_130px_minmax(0,1fr)] items-center gap-3">
@@ -57,7 +56,7 @@ function logColumns({
 			cell: ({ row }) => <TimeCell row={row.original} dated={dated} />,
 		},
 		...columns.map((c): DataColumn<LogRow> => ({
-			id: FIXED_COLUMN_IDS.has(c) ? `attribute:${c}` : c,
+			id: `attribute:${c}`,
 			header: () => (
 				<>
 					<span className="truncate">{columnLabel(c)}</span>
@@ -136,6 +135,7 @@ export function LogTable({
 			},
 			options: choices.map((key) => ({
 				key,
+				attributeKey: key,
 				label: columnLabel(key),
 				mono: !pickable.includes(key),
 			})),
