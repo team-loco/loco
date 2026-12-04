@@ -14,7 +14,7 @@
 	--fg2: #33505a;
 	--fg3: #546970;
 	--fg4: #93a1a1;
-	--btn: #073642;
+	--btn: var(--brand);
 	--btn-fg: #fdf6e3;
 	--brand: #186ba0;
 	--ok: #6b7d00;

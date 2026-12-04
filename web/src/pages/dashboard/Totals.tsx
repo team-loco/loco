@@ -561,7 +561,7 @@ export function Totals({
 		{ refetchInterval: ALLOCATION_POLL_MS },
 	);
 	const metricsHref = observabilityPath(orgId, workspaceId, "metrics", { env: envName, range: spanMs });
-	const sizeHref = `${resourcesPath(orgId, workspaceId)}?${new URLSearchParams({ env: envName, sort: "size.desc" }).toString()}`;
+	const resourcesHref = `${resourcesPath(orgId, workspaceId)}?${new URLSearchParams({ env: envName }).toString()}`;
 	return (
 		<Section
 			title="Overview"
@@ -630,7 +630,7 @@ export function Totals({
 					value={allocation.data}
 					failed={allocation.error !== null}
 					hrefFor={hrefFor}
-					moreHref={sizeHref}
+					moreHref={resourcesHref}
 				/>
 			</section>
 		</Section>

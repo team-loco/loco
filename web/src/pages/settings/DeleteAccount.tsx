@@ -21,7 +21,7 @@ import { SettingsCard } from "./parts";
 import { withCode } from "@/components/design/InlineCode";
 
 const SURVIVING_TOKENS =
-	"Organization, workspace and resource tokens you issued keep working after you delete your account. Revoke unused tokens or arrange a handover with their administrators.";
+	"Tokens issued (except personal tokens) keep working after you delete your account. Revoke unused tokens or arrange a handover with their administrators.";
 const TOKEN_PAGE_SIZE = 10;
 
 export function DeleteAccount({ user }: { user: User }) {

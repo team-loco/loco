@@ -58,8 +58,6 @@ export interface EnvCell {
 export interface ResourceRow {
 	resource: Resource;
 	cells: Map<string, EnvCell>;
-	cpuMilli: number;
-	memMi: number;
 	replicas: { min: number; max: number } | null;
 	address: string | null;
 	image: string;
@@ -153,8 +151,6 @@ export function buildRows(
 		return {
 			resource,
 			cells,
-			cpuMilli: parseCpuMilli(size?.cpu ?? ""),
-			memMi: parseMemMi(size?.memory ?? ""),
 			replicas: minReplicas === undefined || maxReplicas === undefined ? null : { min: minReplicas, max: maxReplicas },
 			address: environmentDomain(resource, activeEnvironmentId),
 			image: latest === undefined ? "" : imageName(deploymentImage(latest)),
@@ -177,8 +173,6 @@ export function draftRows(
 			environmentId,
 			regions: draftRegions(draft, regions, defaultRegion),
 			cells: new Map(),
-			cpuMilli: parseCpuMilli(size?.cpu ?? ""),
-			memMi: parseMemMi(size?.memory ?? ""),
 			replicas: size === undefined ? null : { min: size.replicas, max: size.replicas },
 			address: null,
 			image: imageName(draft.image),

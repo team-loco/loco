@@ -125,7 +125,7 @@ export function DashboardRowMenu({
 
 	return (
 		<>
-			<ResourceRowMenu resource={resource} workspaceId={workspaceId} title={resource.name}>
+			<ResourceRowMenu resource={resource} workspaceId={workspaceId}>
 				<DropdownMenuItem onClick={() => void navigate(logsPath)}>
 					<ScrollTextIcon className="text-fg3" />
 					View logs

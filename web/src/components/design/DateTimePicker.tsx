@@ -1,4 +1,4 @@
-import { formatHourMinute, parseClockInput } from "@/lib/time";
+import { formatHourMinute, formatMonthDayYear, parseClockInput } from "@/lib/time";
 import { useTimePreferences } from "@/lib/useTimePreferences";
 import { useState } from "react";
 import { CalendarIcon } from "lucide-react";
@@ -23,16 +23,18 @@ export function DateTimePicker({
 	const [day = "", time = ""] = value.split("T");
 	const parsed = new Date(`${day}T00:00`);
 	const selected = Number.isNaN(parsed.getTime()) ? undefined : parsed;
+	const dateLabel =
+		selected === undefined ? "Choose date" : formatMonthDayYear(parsed.getTime(), { zone: "local", clock: "24" });
 	return (
 		<div className="flex min-w-0 items-center gap-1.5">
 			<Popover open={open} onOpenChange={setOpen}>
 				<PopoverTrigger
 					render={<Button variant="outline" size="sm" />}
 					aria-label={`${label} date`}
-					className="min-w-0 flex-1 justify-start font-mono"
+					className="min-w-0 flex-1 justify-start"
 				>
 					<CalendarIcon />
-					{day || "Choose date"}
+					{dateLabel}
 				</PopoverTrigger>
 				<PopoverContent align="start" className="w-auto max-w-[calc(100vw-24px)] p-2" aria-label={`${label} calendar`}>
 					<Calendar
@@ -85,7 +87,7 @@ function ClockInput({
 			onBlur={() => {
 				if (!invalid) setDraft(null);
 			}}
-			className="h-8 w-[116px] shrink-0 font-mono"
+			className="h-8 w-[116px] shrink-0"
 		/>
 	);
 }

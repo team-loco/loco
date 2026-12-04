@@ -145,12 +145,10 @@ describe("buildRows", () => {
 		expect(cellSummary(cell)).toBe("2/3, us-va-1 +1");
 		expect(row?.cells.has("e-stg")).toBe(false);
 		expect(row?.image).toBe("ghcr.io/acme/api");
-		expect(row?.cpuMilli).toBe(500);
-		expect(row?.memMi).toBe(1024);
 		expect(row === undefined ? null : replicasLabel(row)).toBe("1–3");
 	});
 
-	test("size and replicas follow the active environment's running deployment", () => {
+	test("replicas follow the active environment's running deployment", () => {
 		const api = resource("api", [
 			{
 				env: "e-prod",
@@ -169,28 +167,9 @@ describe("buildRows", () => {
 			},
 		});
 		const [inProd] = buildRows([api], [[scaled]], envs, "e-prod");
-		expect(inProd?.cpuMilli).toBe(500);
-		expect(inProd?.memMi).toBe(512);
 		expect(inProd === undefined ? null : replicasLabel(inProd)).toBe("2");
 		const [inStaging] = buildRows([api], [[scaled]], envs, "e-stg");
-		expect(inStaging?.memMi).toBe(1024);
 		expect(inStaging === undefined ? null : replicasLabel(inStaging)).toBe("1–3");
-	});
-
-	test("an all-environment size uses the largest environment without changing selected-environment values", () => {
-		const api = resource("api");
-		const production = api.environments.find((configuration) => configuration.environmentId === "e-prod")!;
-		const stagingConfiguration = api.environments.find((configuration) => configuration.environmentId === "e-stg")!;
-		if (production.spec?.spec.case !== "service" || stagingConfiguration.spec?.spec.case !== "service")
-			throw new Error("missing fixture configuration");
-		production.spec.spec.value.regions["us-va-1"]!.cpu = "1";
-		production.spec.spec.value.regions["us-va-1"]!.memory = "2Gi";
-		stagingConfiguration.spec.spec.value.regions["us-va-1"]!.cpu = "250m";
-		stagingConfiguration.spec.spec.value.regions["us-va-1"]!.memory = "256Mi";
-		const [all] = buildRows([api], [[]], envs, undefined);
-		expect([all?.cpuMilli, all?.memMi]).toEqual([1000, 2048]);
-		const [selected] = buildRows([api], [[]], envs, "e-stg");
-		expect([selected?.cpuMilli, selected?.memMi]).toEqual([250, 256]);
 	});
 
 	test("an environment with no reported regions says no region", () => {
@@ -209,7 +188,7 @@ describe("buildRows", () => {
 describe("sort", () => {
 	const rows = buildRows([resource("a"), resource("b")], [[], []], envs, undefined);
 
-	test("size and created sort descending on the first click and every other column ascending", () => {
+	test("created sorts descending on the first click and every other column ascending", () => {
 		const first = withTable(rows, { id: "name", desc: false }, (table) =>
 			table
 				.getAllLeafColumns()
@@ -220,7 +199,6 @@ describe("sort", () => {
 			name: "asc",
 			"env-production": "asc",
 			"env-staging": "asc",
-			size: "desc",
 			created: "desc",
 		});
 	});
@@ -232,8 +210,8 @@ describe("draft rows", () => {
 
 	test("take sizing from the draft's edits, then the service defaults", () => {
 		const [web, api] = drafts;
-		expect([web?.cpuMilli, web?.memMi, web?.replicas]).toEqual([2000, 1024, { min: 3, max: 3 }]);
-		expect([api?.cpuMilli, api?.replicas]).toEqual([500, { min: 1, max: 1 }]);
+		expect(web?.replicas).toEqual({ min: 3, max: 3 });
+		expect(api?.replicas).toEqual({ min: 1, max: 1 });
 		expect(draftRows([draft("x")], "e-prod", undefined, [], "")[0]?.replicas).toBeNull();
 		expect(api?.image).toBe("ghcr.io/acme/api");
 	});
@@ -261,15 +239,14 @@ describe("linkEnvironment", () => {
 describe("URL state", () => {
 	const shown = {
 		"env-production": true,
-		"env-staging": true,
-		size: true,
+		"env-staging": false,
 		"reserved-cpu": true,
 		"reserved-memory": true,
-		replicas: false,
+		replicas: true,
 		cost: true,
 		address: false,
 		image: false,
-		created: false,
+		created: true,
 	};
 	const parsers = tableParsers(columns);
 	const load = createLoader(parsers, { urlKeys: FILTER_URL_KEYS });
@@ -291,10 +268,12 @@ describe("URL state", () => {
 			sort: { id: "created", desc: true },
 			page: ["t1", "t2"],
 			size: 50 as const,
-			cols: { ...shown, "env-production": false, size: false, cost: false, image: true },
+			cols: { ...shown, "env-production": false, "env-staging": true, cost: false, image: true },
 		};
 		const written = serialize(state);
-		expect(new URLSearchParams(written).get("cols")).toBe("env-staging,reserved-cpu,reserved-memory,image");
+		expect(new URLSearchParams(written).get("cols")).toBe(
+			"env-staging,reserved-cpu,reserved-memory,replicas,image,created",
+		);
 		expect(load(written)).toEqual(state);
 	});
 
@@ -304,7 +283,7 @@ describe("URL state", () => {
 		expect(state.sort.id).toBe("env-production");
 		expect(state.size).toBe(25);
 		expect(state.page).toEqual([]);
-		expect(Object.entries(state.cols).filter(([, on]) => on)).toEqual([["size", true]]);
+		expect(Object.entries(state.cols).filter(([, on]) => on)).toEqual([]);
 	});
 
 	test("an empty column list hides every optional column", () => {

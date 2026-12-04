@@ -10,7 +10,7 @@ export function LogsSection() {
 	const labelId = useId();
 	const descriptionId = useId();
 	return (
-		<SettingsSection title="Logs" meta="saved in this browser">
+		<SettingsSection title="Logs" meta="saved in browser">
 			<SettingsCard className="flex items-center justify-between gap-4 px-5 py-[18px]">
 				<span className="flex min-w-0 flex-col gap-0.5">
 					<span id={labelId} className="text-[13px] font-medium">

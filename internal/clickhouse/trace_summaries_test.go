@@ -18,6 +18,7 @@ import (
 const summaryService = "summary-web"
 const summaryHTTPStatus = "http.response.status_code"
 const summaryRootSpan = "root"
+const summaryCheckoutPath = "/checkout"
 
 func TestTraceSummaryPageIncludesLateRootAndChildren(t *testing.T) {
 	f := newQueryFixture(t)
@@ -133,7 +134,7 @@ func TestTraceSummaries(t *testing.T) {
 	if root.GetHttpPath() != "/cart" {
 		t.Fatalf("root route must take precedence over its path and the child's route: %v", root)
 	}
-	if result.GetSummaries()[0].GetHttpPath() != "/checkout" || result.GetSummaries()[1].GetHttpPath() != "" {
+	if result.GetSummaries()[0].GetHttpPath() != summaryCheckoutPath || result.GetSummaries()[1].GetHttpPath() != "" {
 		t.Fatalf("URL path fallback or absent HTTP path: %v", result)
 	}
 	if root.GetTraceId() != fmt.Sprintf("%032x", 1) || root.GetRootSpanName() != "GET /cart" ||
@@ -411,7 +412,7 @@ func newTraceSummaryFixture(t *testing.T) (*queryFixture, *observabilityv1.ListT
 			testWorkerResourceID,
 			time.Second,
 			3 * time.Second,
-			map[string]string{"user.id": "42", "http.route": "/child", summaryHTTPStatus: "404"},
+			map[string]string{"user.id": "42", httpRouteAttribute: "/child", summaryHTTPStatus: "404"},
 		},
 		{
 			1,
@@ -425,7 +426,7 @@ func newTraceSummaryFixture(t *testing.T) (*queryFixture, *observabilityv1.ListT
 			testResourceID,
 			0,
 			2 * time.Second,
-			map[string]string{summaryHTTPStatus: "500", "http.route": "/cart", "url.path": "/cart/42"},
+			map[string]string{summaryHTTPStatus: "500", httpRouteAttribute: "/cart", urlPathAttribute: "/cart/42"},
 		},
 		{
 			2,
@@ -439,7 +440,7 @@ func newTraceSummaryFixture(t *testing.T) (*queryFixture, *observabilityv1.ListT
 			testResourceID,
 			time.Second,
 			time.Second,
-			map[string]string{"user.id": "7", summaryHTTPStatus: "200", "url.path": "/checkout"},
+			map[string]string{"user.id": "7", summaryHTTPStatus: "200", urlPathAttribute: summaryCheckoutPath},
 		},
 		{
 			3,
@@ -527,4 +528,66 @@ func queryTraceSummaries(
 		t.Fatal(err)
 	}
 	return result
+}
+
+func TestTraceSummarySource(t *testing.T) {
+	const gateway = "loco-gateway"
+	const appTrace = "app-root"
+	f := newQueryFixture(t)
+	for _, span := range []struct {
+		trace, id, parent, name, component string
+		attributes                         map[string]string
+	}{
+		{
+			trace: "gateway-root", id: summaryRootSpan, name: "GET", component: gateway,
+			attributes: map[string]string{httpRouteAttribute: "/cart/:id", urlPathAttribute: "/cart/42"},
+		},
+		{
+			trace: appTrace, id: summaryRootSpan, name: "checkout",
+			attributes: map[string]string{urlPathAttribute: summaryCheckoutPath},
+		},
+		{
+			trace: appTrace, id: "gateway-child", parent: summaryRootSpan, name: "GET upstream", component: gateway,
+			attributes: map[string]string{httpRouteAttribute: "/child"},
+		},
+		{trace: appTrace, id: "gateway-sibling", parent: summaryRootSpan, name: "POST upstream", component: gateway},
+		{trace: "plain", id: summaryRootSpan, name: "background work"},
+	} {
+		resource := tenantAttributes(testWorkspaceID, testEnvironmentID, testResourceID)
+		if span.component != "" {
+			resource[platformComponentAttribute] = span.component
+		}
+		if err := f.conn.Exec(t.Context(), "INSERT INTO otel_traces "+
+			"(Timestamp, TraceId, SpanId, ParentSpanId, SpanName, ResourceAttributes, SpanAttributes) "+
+			"VALUES (?, ?, ?, ?, ?, ?, ?)",
+			f.start, span.trace, span.id, span.parent, span.name, resource, span.attributes); err != nil {
+			t.Fatal(err)
+		}
+	}
+	req := &observabilityv1.ListTracesRequest{
+		Scope:     &observabilityv1.TraceScope{WorkspaceId: testWorkspaceID},
+		StartTime: timestamppb.New(f.start),
+		EndTime:   timestamppb.New(f.end),
+	}
+	got := queryTraceSummaries(t, f, req, TraceFilter{}, testFullPage).GetSummaries()
+	if len(got) != 3 {
+		t.Fatalf("summaries = %v", got)
+	}
+	type source struct{ name, component, path, attribute string }
+	want := map[string]source{
+		"gateway-root": {"GET", gateway, "/cart/:id", httpRouteAttribute},
+		appTrace:       {"checkout", gateway, summaryCheckoutPath, urlPathAttribute},
+		"plain":        {"background work", "", "", ""},
+	}
+	for _, summary := range got {
+		actual := source{
+			summary.GetRootSpanName(),
+			strings.Join(summary.GetPlatformComponents(), ","),
+			summary.GetHttpPath(),
+			summary.GetHttpPathSource(),
+		}
+		if actual != want[summary.GetTraceId()] {
+			t.Fatalf("trace %s: source = %+v, want %+v", summary.GetTraceId(), actual, want[summary.GetTraceId()])
+		}
+	}
 }

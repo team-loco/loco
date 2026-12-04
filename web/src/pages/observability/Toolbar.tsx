@@ -2,10 +2,20 @@ import { TimeZoneControl } from "@/components/design/TimeZoneControl";
 import { timeZoneLabel } from "@/lib/time";
 import { useTimePreferences } from "@/lib/useTimePreferences";
 import { useId, useState, type ComponentProps } from "react";
-import { ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, ClockIcon, PauseIcon, PlayIcon } from "lucide-react";
+import {
+	CheckIcon,
+	ChevronDownIcon,
+	ChevronLeftIcon,
+	ChevronRightIcon,
+	ClockIcon,
+	CornerDownLeftIcon,
+	PauseIcon,
+	PlayIcon,
+} from "lucide-react";
 
 import { DateTimePicker } from "@/components/design/DateTimePicker";
 import { Button } from "@/components/design/Button";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/design/Tabs";
 import { Input } from "@/components/design/Input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/design/Popover";
 import { ToggleChip } from "@/components/design/ToggleChip";
@@ -19,7 +29,6 @@ import {
 	presetsWithin,
 	resolveWindow,
 	shiftWindow,
-	spanExamples,
 	spanLabel,
 	toLocalInput,
 	type TimeWindow,
@@ -51,6 +60,9 @@ export function TimeRangePicker({
 	const pref = useTimePreferences();
 	const [openedAt] = useState(Date.now);
 	const [open, setOpen] = useState(false);
+	const [tab, setTab] = useState("relative");
+	const [displayOpen, setDisplayOpen] = useState(false);
+	const displayId = useId();
 	const [text, setText] = useState("");
 	const [from, setFrom] = useState({ text: "", ms: Number.NaN });
 	const [to, setTo] = useState({ text: "", ms: Number.NaN });
@@ -61,6 +73,7 @@ export function TimeRangePicker({
 
 	const onOpenChange = (next: boolean) => {
 		if (next) {
+			setTab(range.kind === "absolute" ? "custom" : "relative");
 			const bounds = resolveWindow(range, Date.now());
 			setFrom({ text: toLocalInput(bounds.from, pref), ms: bounds.from });
 			setTo({ text: toLocalInput(bounds.to, pref), ms: bounds.to });
@@ -134,114 +147,161 @@ export function TimeRangePicker({
 					</span>
 					<ChevronDownIcon className="size-3.5 text-fg3" />
 				</PopoverTrigger>
-				<PopoverContent align="end" aria-label="Time range" className="w-[340px] gap-2.5 p-3">
-					{live !== undefined && <LiveButton {...live} className="w-full justify-start" />}
-					<Input
-						autoFocus
-						value={text}
-						onChange={(e) => {
-							setText(e.target.value);
-							setTextError(null);
-						}}
-						onKeyDown={(e) => {
-							if (e.key === "Enter") {
-								e.preventDefault();
-								applyText();
-							}
-						}}
-						aria-label="Type a time range"
-						aria-invalid={textError !== null}
-						aria-describedby={textError === null ? undefined : textErrorId}
-						placeholder={`Date range, like ${spanExamples(maxMs)}`}
-						className="font-mono"
-					/>
-					{textError !== null && (
-						<span id={textErrorId} role="alert" className="-mt-1 text-[12px] text-bad-fg">
-							{textError}
-						</span>
-					)}
-					<ToggleGroup
-						aria-label="Presets"
-						value={range.kind === "relative" ? [String(range.spanMs)] : []}
-						onValueChange={(values) => {
-							const [value] = values;
-							if (value !== undefined) pick(Number(value));
-							else if (range.kind === "relative") pick(range.spanMs);
-						}}
-						className="grid grid-cols-2 gap-0.5"
-					>
-						{(presets ?? presetsWithin(maxMs)).map((ms) => (
-							<ToggleGroupItem
-								key={ms}
-								value={String(ms)}
-								className="h-8 justify-start gap-2.5 rounded-sm px-2 text-[13px] font-normal hover:bg-panel aria-pressed:bg-panel2"
+				<PopoverContent align="end" aria-label="Time range" className="w-[340px] max-w-[calc(100vw-24px)] gap-4 p-4">
+					<Tabs value={tab} onValueChange={setTab}>
+						<div className="flex items-center gap-3">
+							<TabsList variant="segmented" aria-label="Range type" className="flex-1">
+								<TabsTrigger value="relative" className="flex-1">
+									Relative
+								</TabsTrigger>
+								<TabsTrigger value="custom" className="flex-1">
+									Custom
+								</TabsTrigger>
+							</TabsList>
+							{live !== undefined && <LiveButton {...live} />}
+						</div>
+						<TabsContent value="relative" className="mt-4 flex flex-col gap-3">
+							<div className="relative">
+								<Input
+									autoFocus
+									value={text}
+									onChange={(e) => {
+										setText(e.target.value);
+										setTextError(null);
+									}}
+									onKeyDown={(e) => {
+										if (e.key === "Enter") {
+											e.preventDefault();
+											applyText();
+										}
+									}}
+									aria-label="Type a time range"
+									aria-invalid={textError !== null}
+									aria-describedby={textError === null ? undefined : textErrorId}
+									placeholder="Enter a duration…"
+									className="pr-9 font-mono"
+								/>
+								<Button
+									variant="ghost"
+									size="icon-xs"
+									className="absolute top-1 right-1"
+									aria-label="Apply duration"
+									onClick={applyText}
+								>
+									<CornerDownLeftIcon />
+								</Button>
+							</div>
+							{textError !== null && (
+								<span id={textErrorId} role="alert" className="text-[12px] text-bad-fg">
+									{textError}
+								</span>
+							)}
+							<ToggleGroup
+								aria-label="Presets"
+								value={range.kind === "relative" ? [String(range.spanMs)] : []}
+								onValueChange={(values) => {
+									const [value] = values;
+									if (value !== undefined) pick(Number(value));
+									else if (range.kind === "relative") pick(range.spanMs);
+								}}
+								className="grid grid-cols-4 gap-2"
 							>
-								<span className="w-8 font-mono text-[11.5px] text-fg3">{formatSpan(ms)}</span>
-								{spanLabel(ms)}
-							</ToggleGroupItem>
-						))}
-					</ToggleGroup>
-					<p className="m-0 text-[12px] text-fg3">Ranges up to {limit}.</p>
-					<div className="h-px bg-line" />
-					<span className="text-[12.5px] text-fg3">Custom range</span>
-					<div className="grid grid-cols-[40px_minmax(0,1fr)] items-center gap-2 text-[12px] text-fg3">
-						<span>From</span>
-						<DateTimePicker
-							label="From"
-							value={from.text}
-							onChange={(value) => {
-								setFrom({ text: value, ms: fromLocalInput(value, pref) });
-								setCustomError(null);
+								{(presets ?? presetsWithin(maxMs)).map((ms) => (
+									<ToggleGroupItem
+										key={ms}
+										value={String(ms)}
+										aria-label={spanLabel(ms)}
+										className="h-8 gap-1 rounded-control border border-line2 text-[13px] font-normal aria-pressed:bg-panel2"
+									>
+										{formatSpan(ms)}
+										{range.kind === "relative" && range.spanMs === ms && <CheckIcon className="size-3" />}
+									</ToggleGroupItem>
+								))}
+							</ToggleGroup>
+						</TabsContent>
+						<TabsContent value="custom" className="mt-4 flex flex-col gap-4 border-t border-line pt-4">
+							<div className="flex flex-col gap-2">
+								<span className="text-[12.5px] text-fg3">From</span>
+								<DateTimePicker
+									label="From"
+									value={from.text}
+									onChange={(value) => {
+										setFrom({ text: value, ms: fromLocalInput(value, pref) });
+										setCustomError(null);
+									}}
+								/>
+							</div>
+							<div className="flex flex-col gap-2">
+								<span className="text-[12.5px] text-fg3">To</span>
+								<DateTimePicker
+									label="To"
+									value={to.text}
+									onChange={(value) => {
+										setTo({ text: value, ms: fromLocalInput(value, pref) });
+										setCustomError(null);
+									}}
+								/>
+							</div>
+							{customError !== null && (
+								<span role="alert" className="text-[12px] text-bad-fg">
+									{customError}
+								</span>
+							)}
+							<Button size="sm" className="self-end" onClick={applyCustom}>
+								Apply
+							</Button>
+						</TabsContent>
+					</Tabs>
+					<div className="border-t border-line pt-3">
+						<button
+							type="button"
+							aria-expanded={displayOpen}
+							aria-controls={displayId}
+							onClick={() => {
+								setDisplayOpen((value) => !value);
 							}}
-						/>
-					</div>
-					<div className="grid grid-cols-[40px_minmax(0,1fr)] items-center gap-2 text-[12px] text-fg3">
-						<span>To</span>
-						<DateTimePicker
-							label="To"
-							value={to.text}
-							onChange={(value) => {
-								setTo({ text: value, ms: fromLocalInput(value, pref) });
-								setCustomError(null);
-							}}
-						/>
-					</div>
-					<div className="flex items-center gap-2">
-						{customError !== null && (
-							<span role="alert" className="text-[12px] text-bad-fg">
-								{customError}
-							</span>
-						)}
-						<span className="flex-1" />
-						<Button size="sm" onClick={applyCustom}>
-							Apply
-						</Button>
-					</div>
-					<div className="flex items-center justify-between gap-2 border-t border-line pt-2.5">
-						<span className="text-[12.5px] font-medium">Time zone</span>
-						<TimeZoneControl
-							short
-							onChange={(zone) => {
-								const next = { ...pref, zone };
-								if (Number.isFinite(from.ms)) setFrom({ ...from, text: toLocalInput(from.ms, next) });
-								if (Number.isFinite(to.ms)) setTo({ ...to, text: toLocalInput(to.ms, next) });
-							}}
-						/>
-					</div>
-					<div className="flex items-center justify-between gap-2">
-						<span className="text-[12.5px] font-medium">Clock</span>
-						<ToggleGroup
-							variant="segmented"
-							aria-label="Clock"
-							value={[pref.clock]}
-							onValueChange={(values) => {
-								const value = values[0];
-								if (value === "24" || value === "12") pref.setClock(value);
-							}}
+							className="flex w-full items-center justify-between gap-2 text-[13px]"
 						>
-							<ToggleGroupItem value="24">24-hour</ToggleGroupItem>
-							<ToggleGroupItem value="12">12-hour</ToggleGroupItem>
-						</ToggleGroup>
+							<span className="font-medium">Time display</span>
+							<span className="flex items-center gap-2 text-[12px] text-fg3">
+								{!displayOpen && (
+									<>
+										{pref.zone === "utc" ? "UTC" : `Local (${timeZoneLabel(openedAt, pref)})`} · {pref.clock}-hour
+									</>
+								)}
+								<ChevronDownIcon className={displayOpen ? "size-3.5 rotate-180" : "size-3.5"} />
+							</span>
+						</button>
+						{displayOpen && (
+							<div id={displayId} className="mt-3 flex flex-col gap-3">
+								<div className="flex items-center justify-between gap-2">
+									<span className="text-[12.5px] text-fg3">Time zone</span>
+									<TimeZoneControl
+										short
+										onChange={(zone) => {
+											const next = { ...pref, zone };
+											if (Number.isFinite(from.ms)) setFrom({ ...from, text: toLocalInput(from.ms, next) });
+											if (Number.isFinite(to.ms)) setTo({ ...to, text: toLocalInput(to.ms, next) });
+										}}
+									/>
+								</div>
+								<div className="flex items-center justify-between gap-2">
+									<span className="text-[12.5px] text-fg3">Clock</span>
+									<ToggleGroup
+										variant="segmented"
+										aria-label="Clock"
+										value={[pref.clock]}
+										onValueChange={(values) => {
+											const value = values[0];
+											if (value === "24" || value === "12") pref.setClock(value);
+										}}
+									>
+										<ToggleGroupItem value="24">24-hour</ToggleGroupItem>
+										<ToggleGroupItem value="12">12-hour</ToggleGroupItem>
+									</ToggleGroup>
+								</div>
+							</div>
+						)}
 					</div>
 				</PopoverContent>
 			</Popover>

@@ -1,7 +1,6 @@
 import { useQuery } from "@connectrpc/connect-query";
 import {
 	BookOpenIcon,
-	KeyboardIcon,
 	Building2Icon,
 	ChevronsUpDownIcon,
 	KeyRoundIcon,
@@ -293,7 +292,7 @@ export function AppSidebar() {
 						)}
 						<MenuSeparator />
 						<MenuGroup>
-							<MenuLink icon={<KeyboardIcon />} onClick={openShortcuts}>
+							<MenuLink icon={<span className="font-mono text-[12px]">?</span>} onClick={openShortcuts}>
 								Keyboard shortcuts
 							</MenuLink>
 							<ExternalMenuLink icon={<BookOpenIcon />} href="https://github.com/team-loco/loco">

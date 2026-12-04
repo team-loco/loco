@@ -123,7 +123,6 @@ export function PersonalTab({
 						<KeyRoundIcon className="size-4 shrink-0 text-fg3" />
 						<span className="flex min-w-0 flex-1 flex-col gap-0.5">
 							<span className="text-[13.5px] font-medium">Personal access tokens</span>
-							<span className="text-[12.5px] text-fg3">Tokens that act as you, for the CLI and scripts.</span>
 						</span>
 						<span
 							aria-hidden="true"

@@ -115,7 +115,7 @@ test("a cancelled restart sends nothing and reopening it at once restarts once",
 	expect(sent[0]?.commit).toBeUndefined();
 });
 
-test("the dashboard row menu identifies its resource, confirms restart with a toast and navigates to scaling", async () => {
+test("the dashboard row menu confirms restart with a toast and navigates to scaling", async () => {
 	const { api, router } = await setup(
 		"dashboard",
 		desktop,
@@ -124,7 +124,6 @@ test("the dashboard row menu identifies its resource, confirms restart with a to
 	const action = resourcesTable().getByRole("button", { name: `Actions for ${longName}`, exact: true });
 	await action.click();
 	const menu = page.getByRole("menu");
-	await expect.element(menu.getByText(longName, { exact: true })).toBeVisible();
 	await expect.element(menu.getByRole("separator")).toHaveLength(2);
 	await expect.element(menu.getByRole("menuitem")).toHaveLength(6);
 	for (const [index, name] of [

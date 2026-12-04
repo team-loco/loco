@@ -19,6 +19,11 @@ test("the dashboard bounds history and bucket queries and shows resource-relativ
 		)
 		.toBe(true);
 	expect(api.requests(DeploymentService, "queryDeploymentBuckets").some((r) => r.bucketCount === 1)).toBe(true);
+	expect(
+		api
+			.requests(ResourceService, "listWorkspaceResources")
+			.some((request) => request.environmentScoped && request.pageSize === 10),
+	).toBe(true);
 	const listed = api.requests(DeploymentService, "listDeployments");
 	expect(listed.length).toBeGreaterThan(0);
 	for (const request of listed) {

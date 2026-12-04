@@ -22,7 +22,7 @@ const views = {
 		table: "Resources",
 		ready: longName,
 		keyboard: "Resource",
-		drag: "Configured size",
+		drag: "CPU",
 		key: "ArrowLeft",
 	},
 	dashboard: {
@@ -227,11 +227,10 @@ for (const view of Object.keys(views) as View[]) {
 	});
 }
 
-async function rowMenu(table: ReturnType<typeof page.getByRole>, name: string, location: () => string, titled = true) {
+async function rowMenu(table: ReturnType<typeof page.getByRole>, name: string, location: () => string) {
 	const before = location();
 	await table.getByRole("button", { name: `Actions for ${name}`, exact: true }).click();
 	await expect.element(page.getByRole("menu")).toBeVisible();
-	if (titled) await expect.element(page.getByRole("menu").getByText(name, { exact: true })).toBeVisible();
 	expect(location()).toBe(before);
 	await userEvent.keyboard("{Escape}");
 	await expect.element(page.getByRole("menu")).not.toBeInTheDocument();
@@ -256,7 +255,7 @@ async function onTop(locator: ReturnType<typeof page.getByRole>) {
 test("resource columns, creators and pinned controls remain reachable while the table scrolls and its row navigates", async () => {
 	const { router } = await setup("resources");
 	const table = tableFor("resources");
-	await expect.element(table.getByRole("columnheader", { name: "Staging EU West", exact: true })).toBeVisible();
+	await expect.element(table.getByRole("columnheader", { name: "Production", exact: true })).toBeVisible();
 	await expect.element(table.getByRole("checkbox")).not.toBeInTheDocument();
 	const long = table.getByRole("link", { name: longName, exact: true });
 	if (long.element().scrollWidth > long.element().clientWidth) {
@@ -314,7 +313,6 @@ for (const view of [
 				table,
 				"beta",
 				() => router.state.location.pathname + router.state.location.search + router.state.location.hash,
-				false,
 			);
 		if (view === "audit") {
 			expect(table.element().querySelector("tbody tr[data-group]")?.textContent).toBe("Today");
@@ -490,7 +488,7 @@ for (const view of ["dashboard", "resources"] as const) {
 		await page.viewport(390, 844);
 		const table = tableFor(view);
 		const picker = table.getByRole("button", { name: "Add a column", exact: true });
-		const label = view === "dashboard" ? "Region" : "Configured size";
+		const label = view === "dashboard" ? "Region" : "CPU";
 		const location = router.state.location.pathname;
 		await onTop(picker);
 		await picker.click();
@@ -511,7 +509,7 @@ for (const view of (Object.keys(views) as View[]).filter((candidate) => candidat
 	test(`${view}: the shared column picker keeps a column choice after remount`, async () => {
 		let rendered = await setup(view);
 		let label = views[view].keyboard as string;
-		if (view === "resources") label = "Configured size";
+		if (view === "resources") label = "CPU";
 		if (view === "builds") label = "Time";
 		const picker = () => tableFor(view).getByRole("button", { name: "Add a column", exact: true });
 		await expect.element(picker()).toBeVisible();

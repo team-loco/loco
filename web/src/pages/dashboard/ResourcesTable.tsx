@@ -66,7 +66,7 @@ import {
 } from "./resource-rows";
 import { envResource, type EnvResource } from "./useDashboardData";
 
-const PAGE_SIZE = 25;
+const PAGE_SIZE = 10;
 const MAX_PIPS = 12;
 const ROW_BUCKETS = 6;
 
@@ -456,7 +456,7 @@ export function ResourcesTable({
 	const pageResources = listed.query.data?.resources ?? [];
 	const current = useCurrentDeployments(pageResources, environmentId);
 	const serverRows = draftsOnly ? [] : pageResources.map((r, i) => envResource(r, current[i] ?? [], environmentId));
-	const data: DashboardItem[] = [...serverRows, ...(state.page.length === 0 ? shownItems : [])];
+	const data: DashboardItem[] = [...serverRows, ...(state.page.length === 0 ? shownItems : [])].slice(0, PAGE_SIZE);
 	const pageIds = serverRows.map((r) => r.resource.id);
 	const deployBuckets = useConnectQuery(
 		queryDeploymentBuckets,
@@ -552,7 +552,6 @@ export function ResourcesTable({
 			<FilterMenu
 				label="Region"
 				icon={<GlobeIcon />}
-				mono
 				value={filter.region}
 				options={regionOptions}
 				onChange={(region) => {

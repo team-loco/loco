@@ -61,34 +61,9 @@ test("dashboard: name sorting sends descending order", async () => {
 		.toMatchObject({ orderBy: ResourceOrder.NAME, descending: true });
 });
 
-test("resources: configured size sorting replaces the active sort", async () => {
+test("resources: the default Created column sends descending creation order", async () => {
 	const result = await renderShell(`${base}/resources?env=production`, shellApi());
 	const table = page.getByRole("table", { name: "Resources", exact: true });
-	const size = page.getByRole("button", { name: "Configured size", exact: true });
-	await expect.element(size).toBeVisible();
-	size.element().focus();
-	await userEvent.keyboard("{Enter}");
-	await expect
-		.element(table.getByRole("columnheader").filter({ has: size }))
-		.toHaveAttribute("aria-sort", "descending");
-	await expect
-		.poll(() =>
-			result.api
-				.requests(ResourceService, "listWorkspaceResources")
-				.findLast((request) => request.orderBy !== ResourceOrder.UNSPECIFIED),
-		)
-		.toMatchObject({ orderBy: ResourceOrder.SIZE, descending: true });
-	expect(table.element().querySelectorAll("th[aria-sort]")).toHaveLength(1);
-});
-
-test("resources: an added Created column sends descending creation order", async () => {
-	const result = await renderShell(`${base}/resources?env=production`, shellApi());
-	const table = page.getByRole("table", { name: "Resources", exact: true });
-	await table.getByRole("button", { name: "Add a column", exact: true }).click();
-	const created = page.getByRole("menuitemcheckbox", { name: "Created", exact: true });
-	await created.click();
-	await expect.element(created).toHaveAttribute("aria-checked", "true");
-	await userEvent.keyboard("{Escape}");
 	const button = page.getByRole("button", { name: "Created", exact: true });
 	button.element().focus();
 	await userEvent.keyboard("{Enter}");

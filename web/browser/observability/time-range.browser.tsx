@@ -18,6 +18,9 @@ test("12/24-hour and local/UTC inputs convert the repeated DST hour and retain t
 	await openRange();
 	const from = picker().getByRole("textbox", { name: "From time", exact: true });
 	await expect.poll(() => (from.element() as HTMLInputElement).value).toMatch(/\d+:\d{2} (AM|PM)/);
+	await picker()
+		.getByRole("button", { name: /^Time display/ })
+		.click();
 	const zone = picker().getByRole("group", { name: "Time zone", exact: true });
 	await zone.getByRole("button", { name: "UTC", exact: true }).click();
 	await expect.element(from).toHaveValue("6:30 AM");
@@ -39,6 +42,7 @@ test("12/24-hour and local/UTC inputs convert the repeated DST hour and retain t
 test("calendar Escape restores the date trigger and keyboard selection changes its day without closing the range dialog", async () => {
 	await renderControls();
 	await openRange();
+	await picker().getByRole("tab", { name: "Custom", exact: true }).click();
 	const trigger = picker().getByRole("button", { name: "From date", exact: true });
 	trigger.element().focus();
 	await userEvent.keyboard(" ");
@@ -64,6 +68,7 @@ test("calendar Escape restores the date trigger and keyboard selection changes i
 test("a future end date cannot be applied", async () => {
 	const { router } = await renderControls();
 	await openRange();
+	await picker().getByRole("tab", { name: "Custom", exact: true }).click();
 	await picker().getByRole("button", { name: "To date", exact: true }).click();
 	const calendar = page.getByRole("dialog", { name: "To calendar", exact: true });
 	calendar
@@ -82,7 +87,7 @@ test("an invalid typed range blocks application and correcting it clears the err
 	await renderControls();
 	await openRange();
 	const typed = picker().getByRole("textbox", { name: "Type a time range", exact: true });
-	await expect.poll(() => typed.element().getAttribute("placeholder")).toMatch(/^Date range, like 15m, 6h/);
+	await expect.poll(() => typed.element().getAttribute("placeholder")).toBe("Enter a duration…");
 	await typed.fill("soon");
 	await userEvent.keyboard("{Enter}");
 	await expect.element(picker().getByRole("alert")).toHaveLength(1);

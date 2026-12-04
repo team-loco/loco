@@ -187,7 +187,6 @@ export function ResourceTable({
 			<FilterMenu
 				label="Region"
 				icon={<GlobeIcon />}
-				mono
 				value={filter.region}
 				options={regionOptions}
 				onChange={(region) => {

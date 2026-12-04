@@ -8,6 +8,8 @@ import { ConfigService } from "@gen/loco/config/v1/config_pb";
 import { OrgService } from "@gen/loco/org/v1/org_pb";
 import { TokenService, EntityType } from "@gen/loco/token/v1/token_pb";
 import { UserService, UserSchema, SessionKind } from "@gen/loco/user/v1/user_pb";
+import { toast } from "@/lib/toast";
+import { ActiveSessions } from "@/pages/settings/ActiveSessions";
 import { DeleteAccount } from "@/pages/settings/DeleteAccount";
 import { PersonalSettings } from "@/pages/Settings";
 import { FakeApi, renderConsole } from "../fixture";
@@ -105,7 +107,7 @@ test("email confirmation gates deletion, cancellation restores focus, and admini
 	await deleteButton().click();
 	const dialog = page.getByRole("alertdialog", { name: "Delete your account", exact: true });
 	const confirm = dialog.getByRole("button", { name: "Delete account", exact: true });
-	await expect.element(dialog).toMatchTextContent("tokens you issued keep working");
+	await expect.element(dialog).toMatchTextContent("Tokens issued (except personal tokens) keep working");
 	await expect.element(confirm).toBeDisabled();
 	await dialog.getByRole("textbox").fill("someone@acme.test");
 	await expect.element(confirm).toBeDisabled();
@@ -174,17 +176,23 @@ test("active sessions retry reads, label devices and allow retrying a failed inl
 	await expect.element(page.getByText("Session list unavailable.", { exact: true })).toBeVisible();
 	failed = false;
 	await page.getByRole("button", { name: "Retry", exact: true }).click();
-	const sessions = page.getByRole("list", { name: "Active sessions", exact: true });
-	await expect.element(sessions.getByRole("listitem")).toHaveLength(2);
+	const sessions = page.getByRole("table", { name: "Active sessions", exact: true });
+	await expect.element(sessions.getByRole("row").filter({ has: page.getByRole("cell") })).toHaveLength(2);
 	await expect.element(page.getByText("2", { exact: true })).toBeVisible();
-	const current = sessions.getByRole("listitem").first();
+	const current = sessions
+		.getByRole("row")
+		.filter({ has: page.getByRole("cell") })
+		.first();
 	await expect.element(current.getByText("Chrome on macOS", { exact: true })).toBeVisible();
 	await expect.element(current.getByText("This browser", { exact: true })).toBeVisible();
-	await expect.element(current.getByText("Active now", { exact: true })).toBeVisible();
-	const cli = sessions.getByRole("listitem").filter({ hasText: "Loco CLI on build-box" });
+	await expect.element(current.getByText("just now", { exact: true })).toBeVisible();
+	const cli = sessions
+		.getByRole("row")
+		.filter({ has: page.getByRole("cell") })
+		.filter({ hasText: "Loco CLI on build-box" });
 	await expect.element(cli).toMatchTextContent("macOS arm64, v1.2.3, 203.0.113.9");
-	await expect.element(cli.getByText("Active 1h ago", { exact: true })).toBeVisible();
-	await expect.element(cli).toMatchTextContent("Signed in ");
+	await expect.element(cli.getByText("1h ago", { exact: true })).toBeVisible();
+	await expect.element(sessions.getByRole("columnheader", { name: "Signed in" })).toBeVisible();
 	const signOut = cli.getByRole("button", { name: "Sign out Loco CLI on build-box session" });
 	await signOut.click();
 	const confirmation = cli.getByRole("group", { name: "Confirm sign out" });
@@ -212,16 +220,62 @@ test("disabling toasts keeps copying and local feedback while enabling them rest
 		copy.mockRestore();
 	});
 	await setup(<PersonalSettings />);
-	const toasts = page.getByRole("switch", { name: "Toasts", exact: true });
+	const toasts = page.getByRole("switch", { name: "Show toast notifications", exact: true });
 	const copyId = page.getByTitle("Copy ID", { exact: true });
+	toast.error("Existing error", { duration: Infinity });
+	await expect.element(page.getByText("Existing error", { exact: true })).toBeVisible();
 	await toasts.click();
+	await expect.element(page.getByText("Existing error", { exact: true })).not.toBeInTheDocument();
 	await expect.element(toasts).not.toBeChecked();
+	toast.error("Hidden error", { duration: Infinity });
+	toast.warning("Hidden warning", { action: { label: "Retry", onClick() {} } });
+	await expect.element(page.getByText("Hidden error", { exact: true })).not.toBeInTheDocument();
+	await expect.element(page.getByText("Hidden warning", { exact: true })).not.toBeInTheDocument();
 	await copyId.click();
 	expect(copy).toHaveBeenLastCalledWith(user.id);
 	await expect.element(page.getByTitle("Copied", { exact: true })).toBeVisible();
 	await expect.element(page.getByText("Copied ID", { exact: true })).not.toBeInTheDocument();
 	await toasts.click();
 	await expect.element(page.getByText("Toasts are on", { exact: true })).toBeVisible();
+	toast.error("Visible error");
+	await expect.element(page.getByText("Visible error", { exact: true })).toBeVisible();
 	await copyId.click();
 	await expect.element(page.getByText("Copied ID", { exact: true })).toBeVisible();
+});
+
+test("active session times remain reachable beside pinned device and action columns on a phone", async () => {
+	await page.viewport(390, 900);
+	onTestFinished(async () => {
+		await page.viewport(1280, 720);
+	});
+	const now = Date.now();
+	const api = accountApi().on(UserService, {
+		listSessions: () => ({
+			sessions: [
+				{
+					id: "current",
+					kind: SessionKind.WEB,
+					current: true,
+					userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X) Chrome/135.0.0.0",
+					ipAddress: "203.0.113.9",
+					lastUsedAt: timestampFromMs(now - 3_600_000),
+					createdAt: timestampFromMs(now - 86_400_000),
+				},
+			],
+		}),
+	});
+	await setup(<ActiveSessions />, api);
+	const table = page.getByRole("table", { name: "Active sessions", exact: true });
+	const used = table.getByText("1h ago", { exact: true });
+	await expect.element(used).toBeVisible();
+	used.element().scrollIntoView({ inline: "center", block: "nearest" });
+	await expect
+		.poll(() => {
+			const node = used.element();
+			const box = node.getBoundingClientRect();
+			return node.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
+		})
+		.toBe(true);
+	expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(window.innerWidth);
+	await expect.element(table.getByRole("button", { name: "Log out", exact: true })).toBeVisible();
 });

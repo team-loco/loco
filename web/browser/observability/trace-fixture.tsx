@@ -165,6 +165,7 @@ export function traceApi(
 		traceId: index === 0 ? traceId : (index + 100).toString(16).padStart(32, "0"),
 		rootSpanName: name,
 		httpPath: index === 6 ? "/quote" : "",
+		httpPathSource: index === 6 ? "http.route" : "",
 		serviceName: spans[0]!.serviceName,
 		startTime: spans[0]!.startTime,
 		durationNanos: 427_600_000n,

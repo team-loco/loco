@@ -99,7 +99,9 @@ with session(repo / "tests/ui/out/account-deletion") as browser:
     delete.click()
     dialog = page.get_by_role("alertdialog", name="Delete your account", exact=True)
     expect(
-        dialog.get_by_text(re.compile("tokens you issued keep working"))
+        dialog.get_by_text(
+            re.compile(r"Tokens issued \(except personal tokens\) keep working")
+        )
     ).to_be_visible()
     confirm = dialog.get_by_role("button", name="Delete account", exact=True)
     dialog.get_by_role("textbox").fill(state["users"]["departing"]["email"])

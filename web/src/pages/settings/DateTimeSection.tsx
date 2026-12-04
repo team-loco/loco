@@ -10,7 +10,7 @@ export function DateTimeSection() {
 	const { clock, setClock } = pref;
 	const [now, setNow] = useState(Date.now);
 	return (
-		<SettingsSection title="Date and time" meta="saved in this browser">
+		<SettingsSection title="Date and time" meta="saved in browser">
 			<SettingsCard className="flex flex-col gap-4 px-5 py-[18px]">
 				<div className="flex flex-col gap-2">
 					<span className="text-[13px] font-medium">Time zone</span>

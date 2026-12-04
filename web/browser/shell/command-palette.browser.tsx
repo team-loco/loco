@@ -231,3 +231,21 @@ test("keyboard selection opens workspace Logs without a resource filter", async 
 	expect(params.get("view")).toBe("logs");
 	expect(params.has("r")).toBe(false);
 });
+
+test("resources stay out of the default commands and Go to resource opens a searchable nested list", async () => {
+	const { router } = await setup();
+	const query = await openPalette();
+	await expect.element(results().getByRole("option", { name: "product-catalog", exact: true })).not.toBeInTheDocument();
+	await results().getByRole("option", { name: "Go to resource…", exact: true }).click();
+	const resourceQuery = palette().getByRole("combobox", { name: "Search resources", exact: true });
+	await expect.element(resourceQuery).toHaveFocus();
+	await expect.element(results().getByRole("option")).toHaveLength(resources.length);
+	await userEvent.keyboard("{Escape}");
+	await expect.element(query).toHaveFocus();
+	await results().getByRole("option", { name: "Go to resource…", exact: true }).click();
+	await resourceQuery.fill("catalog");
+	await results().getByRole("option", { name: "product-catalog", exact: true }).click();
+	expect(router.state.location.pathname).toBe(`${base}/resource/${catalogId}`);
+	expect(new URLSearchParams(router.state.location.search).get("env")).toBe("production");
+	await expect.element(palette()).not.toBeInTheDocument();
+});
