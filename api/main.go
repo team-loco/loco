@@ -580,11 +580,11 @@ func newRPCServers(
 ) (base, authenticated *connect.Server, err error) {
 	deadlineInterceptor := interceptor.NewDeadlineInterceptor(ctx, ac.RPCTimeout)
 	errorInterceptor := interceptor.NewErrorInterceptor()
-	tracingInterceptor, err := newTracingInterceptor()
+	streamTracing, err := newStreamingTracingInterceptor()
 	if err != nil {
 		return nil, nil, err
 	}
-	metricsInterceptor, err := newMetricsInterceptor(meters)
+	unaryTelemetry, err := newUnaryTelemetryInterceptor(meters)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -593,11 +593,11 @@ func newRPCServers(
 		return nil, nil, err
 	}
 	base = connect.NewServer(
-		tracingInterceptor, metricsInterceptor, deadlineInterceptor.Interceptor(), errorInterceptor,
+		streamTracing, unaryTelemetry, deadlineInterceptor.Interceptor(), errorInterceptor,
 	)
 	authenticated = connect.NewServer(
-		tracingInterceptor,
-		metricsInterceptor,
+		streamTracing,
+		unaryTelemetry,
 		deadlineInterceptor.Interceptor(),
 		errorInterceptor,
 		interceptor.NewContextInterceptor(ac.TrustedProxyHops).Interceptor(),

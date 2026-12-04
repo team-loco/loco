@@ -58,8 +58,8 @@ func traceHTTPRequest(r *http.Request) bool {
 	}
 }
 
-func traceRPC(_ context.Context, spec connect.Spec) bool {
-	return spec.Procedure != agentv1connect.AgentServiceSyncProcedure
+func traceStreamingRPC(_ context.Context, spec connect.Spec) bool {
+	return spec.StreamType != connect.StreamTypeUnary && spec.Procedure != agentv1connect.AgentServiceSyncProcedure
 }
 
 // untrustedCaller starts every request's trace in the API and links it to the caller's span.
@@ -78,10 +78,10 @@ func withServerTracing(next http.Handler) http.Handler {
 	})
 }
 
-func newTracingInterceptor() (connect.ServerInterceptor, error) {
+func newStreamingTracingInterceptor() (connect.ServerInterceptor, error) {
 	tracingInterceptor, err := otelconnect.NewServerInterceptor(
 		otelconnect.WithoutMetrics(),
-		otelconnect.WithFilter(traceRPC),
+		otelconnect.WithFilter(traceStreamingRPC),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("tracing interceptor: %w", err)

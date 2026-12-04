@@ -13,8 +13,11 @@ import (
 
 	"connectrpc.com/connect/v2"
 	"connectrpc.com/connect/v2/connecthttp"
+	"github.com/exaring/otelpgx"
+	"github.com/jackc/pgx/v5"
 	"github.com/riverqueue/river/rivertype"
 	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/metric"
 	"go.opentelemetry.io/otel/metric/noop"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
@@ -27,6 +30,8 @@ import (
 	"github.com/team-loco/loco/gen/go/loco/agent/v1/agentv1connect"
 	configv1 "github.com/team-loco/loco/gen/go/loco/config/v1"
 	"github.com/team-loco/loco/gen/go/loco/config/v1/configv1connect"
+	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
+	"github.com/team-loco/loco/gen/go/loco/deployment/v1/deploymentv1connect"
 	"github.com/team-loco/loco/internal/otelsetup"
 )
 
@@ -145,20 +150,69 @@ type tracedAgent struct {
 	agentv1connect.UnimplementedAgentServiceHandler
 }
 
-func newTracedServer(t *testing.T, meters metric.MeterProvider) *httptest.Server {
+type queryTracedConfig struct {
+	configv1connect.UnimplementedConfigServiceHandler
+	tracer *otelpgx.Tracer
+}
+
+func (s *queryTracedConfig) GetConfig(
+	ctx context.Context, _ *configv1.GetConfigRequest,
+) (*configv1.GetConfigResponse, error) {
+	trace.SpanFromContext(ctx).SetAttributes(attribute.Bool("handler.reached", true))
+	// Exercise pgx's real tracing callbacks without executing a database query.
+	queryCtx := s.tracer.TraceQueryStart(ctx, nil, pgx.TraceQueryStartData{SQL: "SELECT 1"})
+	s.tracer.TraceQueryEnd(queryCtx, nil, pgx.TraceQueryEndData{})
+	return &configv1.GetConfigResponse{}, nil
+}
+
+func TestUnaryRPCRetainsRecordingSpanForDatabaseTracing(t *testing.T) {
+	recorder := recordGlobalSpans(t)
+	srv := newTracedServer(t, noop.NewMeterProvider(), &queryTracedConfig{tracer: otelpgx.NewTracer()})
+	transport := connecthttp.NewTransport(srv.Client(), srv.URL)
+	client := configv1connect.NewConfigServiceClient(connect.NewClient(transport))
+	if _, err := client.GetConfig(t.Context(), &configv1.GetConfigRequest{}); err != nil {
+		t.Fatal(err)
+	}
+	var rpcSpan, querySpan sdktrace.ReadOnlySpan
+	for _, span := range recorder.Ended() {
+		switch span.Name() {
+		case configv1connect.ConfigServiceGetConfigProcedure[1:]:
+			rpcSpan = span
+		case "SELECT":
+			querySpan = span
+		}
+	}
+	if rpcSpan == nil || querySpan == nil {
+		t.Fatalf("recorded spans = %v, want the RPC and its database query", spanNames(recorder.Ended()))
+	}
+	if !slices.Contains(rpcSpan.Attributes(), attribute.Bool("handler.reached", true)) {
+		t.Errorf("RPC span lost the handler's attributes: %v", rpcSpan.Attributes())
+	}
+	if querySpan.Parent().SpanID() != rpcSpan.SpanContext().SpanID() {
+		t.Errorf("database query parent = %s, want RPC %s", querySpan.Parent().SpanID(), rpcSpan.SpanContext().SpanID())
+	}
+	t.Logf("Recorded handler attributes and database query under RPC: %v", spanNames(recorder.Ended()))
+}
+
+func newTracedServer(
+	t *testing.T, meters metric.MeterProvider, config configv1connect.ConfigServiceHandler,
+) *httptest.Server {
 	t.Helper()
-	tracingInterceptor, err := newTracingInterceptor()
+	streamTracing, err := newStreamingTracingInterceptor()
 	if err != nil {
 		t.Fatal(err)
 	}
-	metricsInterceptor, err := newMetricsInterceptor(meters)
+	unaryTelemetry, err := newUnaryTelemetryInterceptor(meters)
 	if err != nil {
 		t.Fatal(err)
 	}
-	base := connect.NewServer(tracingInterceptor, metricsInterceptor)
-	authenticated := connect.NewServer(tracingInterceptor, metricsInterceptor)
-	configv1connect.RegisterConfigServiceHandler(base, &publicConfig{})
+	base := connect.NewServer(streamTracing, unaryTelemetry)
+	authenticated := connect.NewServer(streamTracing, unaryTelemetry)
+	configv1connect.RegisterConfigServiceHandler(base, config)
 	agentv1connect.RegisterAgentServiceHandler(base, &tracedAgent{})
+	deploymentv1connect.RegisterDeploymentServiceHandler(
+		authenticated, deploymentv1connect.UnimplementedDeploymentServiceHandler{},
+	)
 	mux := http.NewServeMux()
 	mux.HandleFunc(rootPath, func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
 	mux.HandleFunc(livePath, liveHandler)
@@ -174,7 +228,7 @@ func newTracedServer(t *testing.T, meters metric.MeterProvider) *httptest.Server
 
 func TestRPCSpanStartsItsOwnTraceAndLinksTheCaller(t *testing.T) {
 	recorder := recordGlobalSpans(t)
-	srv := newTracedServer(t, noop.NewMeterProvider())
+	srv := newTracedServer(t, noop.NewMeterProvider(), &publicConfig{})
 	transport := connecthttp.NewTransport(srv.Client(), srv.URL)
 	client := configv1connect.NewConfigServiceClient(connect.NewClient(transport))
 	ctx, info := connect.NewClientContext(t.Context())
@@ -212,7 +266,7 @@ func TestRPCSpanStartsItsOwnTraceAndLinksTheCaller(t *testing.T) {
 
 func TestUntracedRoutesRecordNoSpans(t *testing.T) {
 	recorder := recordGlobalSpans(t)
-	srv := newTracedServer(t, noop.NewMeterProvider())
+	srv := newTracedServer(t, noop.NewMeterProvider(), &publicConfig{})
 	for _, path := range []string{rootPath, livePath, readyPath, healthPath} {
 		req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, srv.URL+path, nil)
 		if err != nil {
@@ -271,8 +325,9 @@ func TestOutboundHTTPClientPropagatesTraceContext(t *testing.T) {
 }
 
 func TestOnlyUnaryRPCsRecordCallDuration(t *testing.T) {
+	recorder := recordGlobalSpans(t)
 	reader := sdkmetric.NewManualReader()
-	srv := newTracedServer(t, sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader)))
+	srv := newTracedServer(t, sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader)), &publicConfig{})
 	transport := connecthttp.NewTransport(srv.Client(), srv.URL)
 	client := configv1connect.NewConfigServiceClient(connect.NewClient(transport))
 	if _, err := client.GetConfig(t.Context(), &configv1.GetConfigRequest{}); err != nil {
@@ -290,6 +345,21 @@ func TestOnlyUnaryRPCsRecordCallDuration(t *testing.T) {
 	}
 	if closeErr := stream.Close(); closeErr != nil {
 		t.Fatal(closeErr)
+	}
+	watch, err := deploymentv1connect.NewDeploymentServiceClient(connect.NewClient(transport)).
+		WatchDeployment(t.Context(), &deploymentv1.WatchDeploymentRequest{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, recvErr := watch.Receive(); connect.CodeOf(recvErr) != connect.CodeUnimplemented {
+		t.Fatalf("watch error = %v, want the handler's unimplemented error", recvErr)
+	}
+	if closeErr := watch.Close(); closeErr != nil {
+		t.Fatal(closeErr)
+	}
+	watchName := deploymentv1connect.DeploymentServiceWatchDeploymentProcedure[1:]
+	if !slices.Contains(spanNames(recorder.Ended()), watchName) {
+		t.Errorf("recorded spans = %v, want the streaming RPC %s", spanNames(recorder.Ended()), watchName)
 	}
 
 	var collected metricdata.ResourceMetrics
