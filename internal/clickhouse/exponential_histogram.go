@@ -31,9 +31,12 @@ func nativeHistogramSamples(name, samples string) string {
 	return fmt.Sprintf(`%[1]s_raw AS %[2]s,
 %[1]s_samples AS (SELECT * EXCEPT(Counts, Bounds),
  if(Native, arrayMap(n -> toFloat64(n),
- arrayConcat(arrayReverse(%[3]s), [ZeroCount], %[4]s, [toUInt64(0)])), Counts) AS Counts,
- if(Native, arrayConcat(arrayMap(i -> -exp2(i * exp2(-CommonScale)), arrayReverse(NegativeIndices)),
- [toFloat64(0)], arrayMap(i -> exp2((i+1) * exp2(-CommonScale)), PositiveIndices)), Bounds) AS Bounds
+ arrayConcat([toUInt64(0)], arrayReverse(%[3]s),
+ [toUInt64(0), ZeroCount, toUInt64(0)], %[4]s, [toUInt64(0)])), Counts) AS Counts,
+ if(Native, arrayConcat([-exp2(NegativeEnd * exp2(-CommonScale))],
+ arrayMap(i -> -exp2(i * exp2(-CommonScale)), arrayReverse(NegativeIndices)),
+ [toFloat64(0), toFloat64(0), exp2(PositiveBegin * exp2(-CommonScale))],
+ arrayMap(i -> exp2((i+1) * exp2(-CommonScale)), PositiveIndices)), Bounds) AS Bounds
  FROM (SELECT *, range(PositiveBegin, PositiveEnd) AS PositiveIndices,
  range(NegativeBegin, NegativeEnd) AS NegativeIndices
  FROM (SELECT *,

@@ -40,13 +40,14 @@ $$ LANGUAGE sql STABLE;
 -- +goose StatementEnd
 
 -- +goose StatementBegin
-CREATE FUNCTION cluster_event_sequences(p_cluster_id UUID) RETURNS TABLE(seq BIGINT) AS $$
+CREATE FUNCTION cluster_event_sequences(p_cluster_id UUID) RETURNS SETOF BIGINT AS $$
     (SELECT seq FROM events WHERE subject_type = 'cluster' AND subject_id = p_cluster_id ORDER BY seq DESC)
     UNION
     (SELECT seq FROM events WHERE producer_id = p_cluster_id ORDER BY seq DESC)
     UNION
     SELECT de.seq FROM deployment_regions dp JOIN events de ON de.deployment_id = dp.deployment_id
         WHERE dp.cluster_id = p_cluster_id
+          AND (de.producer_type <> 'agent' OR de.producer_id = p_cluster_id)
     UNION
     SELECT be.seq FROM builds b JOIN events be ON be.subject_type = 'build' AND be.subject_id = b.id
         WHERE b.cluster_id = p_cluster_id

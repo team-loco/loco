@@ -132,10 +132,25 @@ func (s *ClusterAdminServer) GetNodeAllocations(
 	if err != nil {
 		return nil, err
 	}
+	var nameIDs, names []string
+	if req.GetSort() == updateNameField && workspace != "" {
+		if workspaceID, parseErr := uuid.Parse(workspace); parseErr == nil {
+			rows, readErr := s.queries.ListAllocationResources(ctx,
+				genDb.ListAllocationResourcesParams{WorkspaceID: &workspaceID})
+			if readErr != nil {
+				return nil, readErr
+			}
+			for _, row := range rows {
+				nameIDs = append(nameIDs, row.ID.String())
+				names = append(names, row.Name)
+			}
+		}
+	}
 	page, err := s.clickhouse.CapacityConsumers(ctx, sample, ch.CapacityConsumerQuery{
-		Node:          req.GetNode(),
-		Namespace:     req.GetNamespace(),
-		Sort:          req.GetSort(),
+		Node:      req.GetNode(),
+		Namespace: req.GetNamespace(),
+		Sort:      req.GetSort(),
+		NameIDs:   nameIDs, Names: names,
 		Ascending:     req.GetAscending(),
 		Workspace:     workspace,
 		Memory:        req.GetMemory(),

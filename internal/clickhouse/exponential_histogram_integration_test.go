@@ -66,3 +66,36 @@ func TestNativeHistogramRatesAndLatencySurviveLayoutChanges(t *testing.T) {
 		t.Fatalf("other workspace saw native latency: %v", series)
 	}
 }
+
+func TestNativeHistogramPercentilesKeepOuterBucketBoundaries(t *testing.T) {
+	f := newQueryFixture(t)
+	start := f.start.Truncate(time.Minute)
+	attrs := tenantAttributes(testWorkspaceID, testEnvironmentID, testResourceID)
+	for _, side := range []string{"positive", "negative", "zero"} {
+		positiveCounts, negativeCounts := []uint64{20}, []uint64{}
+		metric, want := side+"_native", 1.5
+		var zeroCount uint64
+		if side == "negative" {
+			want = -1.5
+			positiveCounts, negativeCounts = negativeCounts, positiveCounts
+		}
+		if side == "zero" {
+			positiveCounts, zeroCount, want = []uint64{}, 20, 0
+		}
+		if err := f.conn.Exec(t.Context(), `INSERT INTO otel_metrics_exponential_histogram
+ (ResourceAttributes,MetricName,TimeUnix,Scale,PositiveBucketCounts,
+ NegativeBucketCounts,ZeroCount,Count,AggregationTemporality)
+ VALUES (?,?,?,0,?,?,?,20,1)`, attrs, metric, start, positiveCounts, negativeCounts, zeroCount); err != nil {
+			t.Fatal(err)
+		}
+		req := metricsRequest(start, start.Add(time.Minute))
+		req.MetricName, req.Aggregation, req.IntervalSeconds = metric, "p50", 60
+		series, err := f.client.QueryMetrics(t.Context(), req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(series) != 1 || len(series[0].GetPoints()) != 1 || series[0].GetPoints()[0].GetValue() != want {
+			t.Fatalf("%s median=%v, want %g within the first populated bucket", metric, series, want)
+		}
+	}
+}

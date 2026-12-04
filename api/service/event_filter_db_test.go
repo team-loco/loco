@@ -165,3 +165,36 @@ func TestClusterEventHistoryRequiresSystemRead(t *testing.T) {
 		t.Fatalf("system admin read: %v", err)
 	}
 }
+
+func TestClusterEventHistoryKeepsDeploymentReportsInTheirCluster(t *testing.T) {
+	t.Parallel()
+	f := newDeployFixture(t)
+	deployment, err := f.deploy(t.Context(), staticSpec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = f.pool.Exec(t.Context(), `INSERT INTO placements
+ (resource_id,environment_id,cluster_id,region,deployment_id)
+ VALUES ($1,$2,$3,'us-ca-1',$4)`, f.resourceID, f.envID, f.otherCluster, deployment); err != nil {
+		t.Fatal(err)
+	}
+	for _, cluster := range []uuid.UUID{f.clusterID, f.otherCluster} {
+		if _, err = f.queries.InsertEvent(t.Context(), genDb.InsertEventParams{
+			Type: events.ResourceDegraded, DeploymentID: &deployment, ProducerType: genDb.ProducerTypeAgent,
+			ProducerID: &cluster, Data: []byte(`{}`), Message: cluster.String(),
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, cluster := range []uuid.UUID{f.clusterID, f.otherCluster} {
+		entries, readErr := events.List(t.Context(), f.pool, events.Query{
+			ClusterID: &cluster, Limit: 100, Filter: events.Filter{Types: []string{events.ResourceDegraded}},
+		})
+		if readErr != nil {
+			t.Fatal(readErr)
+		}
+		if len(entries) != 1 || entries[0].Message != cluster.String() {
+			t.Fatalf("cluster %s got reports %v", cluster, entries)
+		}
+	}
+}

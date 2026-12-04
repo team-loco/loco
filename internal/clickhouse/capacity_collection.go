@@ -85,6 +85,7 @@ func (c *Client) CapacityNodeNative(ctx context.Context, cluster, name string) (
 type CapacityConsumerQuery struct {
 	Node, Workspace, Namespace string
 	Sort                       string
+	NameIDs, Names             []string
 	Ascending                  bool
 	Memory                     bool
 	RemainderOnly              bool
@@ -141,12 +142,17 @@ func (c *Client) CapacityConsumers(
 		metric = PodMemory
 	}
 	order := metric + " DESC,id"
+	var nameArgs []any
 	if q.Sort != "" {
 		column := map[string]string{
 			"name": "id", PodCPU: PodCPU, PodMemory: PodMemory, "pods": "pods", "resources": "resources",
 		}[q.Sort]
 		if column == "" {
 			return CapacityConsumerPage{}, errors.New("invalid consumer sort")
+		}
+		if q.Sort == "name" && len(q.NameIDs) > 0 {
+			column = "transform(id,?,?,id)"
+			nameArgs = []any{q.NameIDs, q.Names}
 		}
 		order = column + " DESC,id"
 		if q.Ascending {
@@ -188,12 +194,12 @@ ORDER BY consumer DESC,matched_position`
 		matches = []string{}
 	}
 	// Placeholders in the order they appear in the query text.
-	args := append([]any{
-		q.Offset + 1, q.Offset + q.Limit,
-		q.Search != "", matches, q.Search,
+	args := append([]any{q.Offset + 1, q.Offset + q.Limit, q.Search != "", matches, q.Search}, nameArgs...)
+	args = append(args, []any{
 		q.RemainderOnly, TopConsumers, TopConsumers, TopConsumers,
 		q.Workspace, q.Workspace, q.Namespace, q.Namespace,
-	}, totalArgs...)
+	}...)
+	args = append(args, totalArgs...)
 	rows, err := c.query(cohorts, "CapacityConsumers", query, args...)
 	if err != nil {
 		return CapacityConsumerPage{}, fmt.Errorf("rank node consumers: %w", err)

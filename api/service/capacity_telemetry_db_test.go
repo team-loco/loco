@@ -638,3 +638,52 @@ func TestCapacityTelemetryClusterNamespacesAndPods(t *testing.T) {
 		t.Fatalf("node scope=%v", node)
 	}
 }
+
+func TestCapacityTelemetrySortsResourceNamesBeforePaging(t *testing.T) {
+	t.Parallel()
+	f := newDeployFixture(t)
+	client := newTestClickHouse(t)
+	workspace := f.tenant.workspace(t, "sort-reservations")
+	pods := make([]reservationPod, 0, 12)
+	for i := range 12 {
+		resource := f.tenant.resource(t, workspace, fmt.Sprintf("sort-%02d", i), &resourcev1.ServiceSpec{})
+		pods = append(pods, reservationPod{node: reservationNode, workspace: workspace.String(),
+			resource: resource.String(), namespace: "sort-reservations", cpu: int64(i + 1)})
+	}
+	publishReservationPods(t, client, f.clusterID, time.Now().Add(-time.Minute), pods)
+	cfg := testAgentConfig()
+	server := NewClusterAdminServer(f.pool, f.queries, cfg.JoinTokenTTL, cfg.JoinTokenMaxTTL,
+		testHeartbeatInterval, client)
+	ctx := systemAdminContext(t)
+	nodes, err := server.ListClusterNodes(ctx, &clusterv1.ListClusterNodesRequest{ClusterId: f.clusterID.String()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, ascending := range []bool{true, false} {
+		var names []string
+		for page := range 2 {
+			response, readErr := server.GetNodeAllocations(ctx, &clusterv1.GetNodeAllocationsRequest{
+				ClusterId: f.clusterID.String(), SampleId: nodes.GetSample().GetId(), WorkspaceId: workspace.String(),
+				Sort: updateNameField, Ascending: ascending, Page: int32(page),
+			})
+			if readErr != nil {
+				t.Fatal(readErr)
+			}
+			for _, consumer := range response.GetConsumers() {
+				names = append(names, consumer.GetName())
+			}
+		}
+		if len(names) != 12 {
+			t.Fatalf("resource pages=%v", names)
+		}
+		for i, name := range names {
+			index := i
+			if !ascending {
+				index = 11 - i
+			}
+			if want := fmt.Sprintf("sort-%02d", index); name != want {
+				t.Fatalf("resource pages=%v, position %d want %s", names, i, want)
+			}
+		}
+	}
+}

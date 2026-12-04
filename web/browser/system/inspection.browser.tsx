@@ -160,3 +160,41 @@ test("cluster event history shares searchable filters and the event detail drawe
 	await page.getByRole("textbox", { name: "Search events", exact: true }).fill("absent");
 	await expect.poll(() => api.requests(EventService, "listEvents").at(-1)?.filter?.query).toBe("absent");
 });
+
+test("cluster event resource actions keep the event's tenant and environment", async () => {
+	const api = inspectionApi().on(EventService, {
+		listEvents: () => ({
+			events: [
+				{
+					id: "resource-event",
+					type: "resource.degraded",
+					title: "Resource degraded",
+					severity: "error",
+					orgId: "org-event",
+					workspaceId: "workspace-event",
+					resourceId: "resource-event",
+					environmentId: "environment-event",
+					occurredAt: timestampFromMs(at),
+					data: { resource_name: "frontend" },
+					producer: { type: "agent", id: clusterId },
+				},
+			],
+			totalCount: 1,
+		}),
+		async *streamEvents() {},
+	});
+	await renderConsole(<SystemClusterEvents />, {
+		api,
+		route: `/system/clusters/${clusterId}/events?live=0`,
+		path: "/system/clusters/:clusterId/events",
+	});
+	await page
+		.getByRole("table", { name: "Events", exact: true })
+		.getByRole("row")
+		.filter({ hasText: "Resource degraded" })
+		.click();
+	await page.getByRole("button", { name: "Event actions", exact: true }).click();
+	await expect
+		.element(page.getByRole("menuitem", { name: "Open resource", exact: true }))
+		.toHaveAttribute("href", "/org/org-event/wks/workspace-event/resource/resource-event?env=environment-event");
+});

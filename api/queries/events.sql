@@ -144,7 +144,7 @@ ORDER BY f.key, count(*) DESC, f.value;
 -- the lateral lookup keeps a generic prepared plan from scanning unrelated history.
 -- name: ListScopedClusterEvents :many
 -- The events events_matching selects, newest first.
-WITH related(seq) AS (SELECT * FROM cluster_event_sequences(sqlc.narg('cluster_id')::uuid))
+WITH related(seq) AS (SELECT cluster_event_sequences FROM cluster_event_sequences(sqlc.narg('cluster_id')::uuid))
 SELECT e.*, event_title(e.type, e.data) AS title, event_severity(e.type, e.data) AS severity,
     event_region(e.data) AS region, COALESCE(o.name, '')::text AS org_name, ip.principal AS initiator
 FROM related
@@ -166,7 +166,7 @@ LIMIT sqlc.arg('row_limit');
 
 -- name: StreamScopedClusterEvents :many
 -- The events events_matching selects, in stream order.
-WITH related(seq) AS (SELECT * FROM cluster_event_sequences(sqlc.narg('cluster_id')::uuid))
+WITH related(seq) AS (SELECT cluster_event_sequences FROM cluster_event_sequences(sqlc.narg('cluster_id')::uuid))
 SELECT e.*, event_title(e.type, e.data) AS title, event_severity(e.type, e.data) AS severity,
     event_region(e.data) AS region, COALESCE(o.name, '')::text AS org_name, ip.principal AS initiator
 FROM related
@@ -188,7 +188,7 @@ LIMIT sqlc.arg('row_limit');
 
 -- name: CountScopedClusterEvents :one
 -- Counts the events events_matching selects, at most row_limit of them.
-WITH related(seq) AS (SELECT * FROM cluster_event_sequences(sqlc.narg('cluster_id')::uuid))
+WITH related(seq) AS (SELECT cluster_event_sequences FROM cluster_event_sequences(sqlc.narg('cluster_id')::uuid))
 SELECT count(*) FROM (
     SELECT 1 FROM related
 CROSS JOIN LATERAL (SELECT * FROM events_matching(
@@ -205,7 +205,7 @@ CROSS JOIN LATERAL (SELECT * FROM events_matching(
 
 -- name: CountScopedClusterEventFacets :many
 -- The events per value of each facet key, over the newest row_limit events the scope selects.
-WITH related(seq) AS (SELECT * FROM cluster_event_sequences(sqlc.narg('cluster_id')::uuid))
+WITH related(seq) AS (SELECT cluster_event_sequences FROM cluster_event_sequences(sqlc.narg('cluster_id')::uuid))
 SELECT f.key::text AS key, f.value::text AS value, count(*) AS events
 FROM (
     SELECT e.type, e.data, e.reason, e.producer_type, rn.name AS resource_name

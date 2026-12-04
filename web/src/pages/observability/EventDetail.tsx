@@ -61,7 +61,7 @@ export function EventDetail({ item, onKeyDown, ...nav }: Props) {
 
 function EventBody({ item, onPrev, onNext, onClose }: Omit<Props, "item" | "onKeyDown"> & { item: EventItem }) {
 	const { orgId, workspaceId, tokens, text, setQuery, goTo, installation } = useObs();
-	const { environments } = useEnvironments();
+	const { environments } = useEnvironments(!installation);
 	const scopes = useMyScopes();
 	const admin = scopes.workspaceLevel(orgId, workspaceId) >= scopeLevel(Scope.ADMIN);
 	const pref = useTimePreferences();
@@ -81,7 +81,7 @@ function EventBody({ item, onPrev, onNext, onClose }: Omit<Props, "item" | "onKe
 			value: formatShortId(item.event.deploymentId),
 			filter: false,
 			href: resourcePath(item.event.orgId || orgId, item.event.workspaceId || workspaceId, item.resourceId, {
-				env: envSlug,
+				env: envSlug ?? item.environmentId,
 			}),
 		},
 		{
@@ -186,9 +186,22 @@ function EventBody({ item, onPrev, onNext, onClose }: Omit<Props, "item" | "onKe
 								{view === "logs" ? "Logs" : "Metrics"} around this event
 							</DropdownMenuItem>
 						))}
-						<DropdownMenuItem render={<Link to={resourcePath(orgId, workspaceId, item.resourceId)} />}>
-							Open resource
-						</DropdownMenuItem>
+						{item.resourceId !== "" && (
+							<DropdownMenuItem
+								render={
+									<Link
+										to={resourcePath(
+											item.event.orgId || orgId,
+											item.event.workspaceId || workspaceId,
+											item.resourceId,
+											{ env: envSlug ?? item.environmentId },
+										)}
+									/>
+								}
+							>
+								Open resource
+							</DropdownMenuItem>
+						)}
 					</RowMenu>
 					<Button
 						variant="ghost"

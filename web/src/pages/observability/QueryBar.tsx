@@ -526,8 +526,12 @@ export function QueryInput({ state, valueCounts, sampledKeys, onOpenChange }: Qu
 									{g.items.map((s) => (
 										<ComboboxItem key={s.key} value={s}>
 											{s.icon !== undefined && <span className="flex text-fg3">{s.icon}</span>}
-											<span className="min-w-0 flex-1 truncate font-mono">{s.main}</span>
-											<span className="text-[12px] whitespace-nowrap text-fg3">{s.hint}</span>
+											<span className="min-w-0 flex-1 font-mono whitespace-normal [overflow-wrap:anywhere]">
+												{s.main}
+											</span>
+											<span className="max-w-[40%] shrink-0 truncate text-[12px] text-fg3" title={s.hint}>
+												{s.hint}
+											</span>
 											{s.remove !== undefined && (
 												<Button
 													variant="ghost"
