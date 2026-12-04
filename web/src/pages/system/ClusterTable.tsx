@@ -8,7 +8,8 @@ import { Badge } from "@/components/design/Badge";
 import { CellText, DataTable, useDataTable, type DataColumn } from "@/components/design/DataTable";
 import { useNow } from "@/hooks/useNow";
 import { getErrorMessage } from "@/lib/error-handler";
-import { agoLabel, maybeTsMs } from "@/lib/time";
+import { useTimePreferences } from "@/lib/useTimePreferences";
+import { agoLabel, formatFullTime, maybeTsMs } from "@/lib/time";
 import { agentBehind, clusterPath, CONTROL_PLANE, ROLE_LABEL, type ClusterState } from "@/lib/system";
 
 import { CapacityCell } from "./Capacity";
@@ -32,6 +33,7 @@ export function LastTelemetry({
 	error: ConnectError | null;
 }) {
 	const now = useNow(NOW_TICK_MS).getTime();
+	const pref = useTimePreferences();
 	if (error !== null) {
 		return (
 			<span className="text-bad-fg" title={getErrorMessage(error)}>
@@ -44,7 +46,7 @@ export function LastTelemetry({
 	if (ms === undefined) return <span className="text-fg3">Never</span>;
 	return (
 		<span className="flex min-w-0 items-center gap-2">
-			<time dateTime={new Date(ms).toISOString()} title={new Date(ms).toISOString()} className="text-[13px]">
+			<time dateTime={new Date(ms).toISOString()} title={formatFullTime(ms, false, pref)} className="text-[13px]">
 				{agoLabel(ms, now)}
 			</time>
 			{freshness.stale && (
