@@ -1,3 +1,4 @@
+import { attributeGroup } from "@/lib/attribute-groups";
 import { useTimePreferences } from "@/lib/useTimePreferences";
 import { functionalUpdate } from "@tanstack/react-table";
 import type { ReactNode } from "react";
@@ -136,6 +137,7 @@ export function LogTable({
 			options: choices.map((key) => ({
 				key,
 				attributeKey: key,
+				group: pickable.includes(key) ? "Columns" : attributeGroup(key),
 				label: columnLabel(key),
 				mono: !pickable.includes(key),
 			})),

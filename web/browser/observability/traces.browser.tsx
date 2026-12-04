@@ -544,7 +544,7 @@ test("trace columns accept arbitrary root attributes and retain selection in the
 		listTraces: (request) => ({
 			summaries: summaries.map((summary) => ({
 				availableAttributeKeys: request.includeAttributeKeys
-					? ["tenant.id", "http.request.method", "http.response.status_code"]
+					? ["tenant.id", "http.request.method", "http.response.status_code", "db.system", "Duration"]
 					: [],
 				...summary,
 				attributes: request.attributeKeys.includes("tenant.id") ? { "tenant.id": "acme" } : {},
@@ -556,6 +556,8 @@ test("trace columns accept arbitrary root attributes and retain selection in the
 	const picker = page.getByRole("button", { name: "Add a column", exact: true });
 	await picker.click();
 	await page.getByRole("combobox", { name: "Search columns", exact: true }).fill("http.");
+	await expect.element(page.getByRole("group", { name: "HTTP", exact: true })).toBeVisible();
+	await expect.element(page.getByRole("group", { name: "Database", exact: true })).not.toBeInTheDocument();
 	await expect.element(page.getByRole("option", { name: "http.request.method", exact: true })).toBeVisible();
 	await expect.element(page.getByRole("option", { name: "http.response.status_code", exact: true })).toBeVisible();
 	await expect.element(page.getByRole("option", { name: "Duration", exact: true })).not.toBeInTheDocument();
@@ -615,10 +617,16 @@ test("trace columns accept arbitrary root attributes and retain selection in the
 	await expect.element(page.getByRole("columnheader", { name: "tenant.id", exact: true })).not.toBeInTheDocument();
 	await picker.click();
 	await page.getByRole("combobox", { name: "Search columns", exact: true }).fill("Duration");
-	await page.getByRole("option", { name: "Add “Duration”", exact: true }).click();
+	await expect.element(page.getByRole("option", { name: "Add “Duration”", exact: true })).not.toBeInTheDocument();
+	await page.getByRole("option", { name: "Duration (attribute)", exact: true }).click();
 	await userEvent.keyboard("{Escape}");
 	expect(api.requests(ObservabilityService, "listTraces").at(-1)?.attributeKeys).toEqual(["Duration"]);
-	await expect.element(page.getByRole("columnheader", { name: "Duration", exact: true })).toBeVisible();
+	await expect.element(page.getByRole("columnheader", { name: "Duration (attribute)", exact: true })).toHaveLength(1);
+	await picker.click();
+	await page.getByRole("combobox", { name: "Search columns", exact: true }).fill("Duration");
+	await expect.element(page.getByRole("option", { name: "Add “Duration”", exact: true })).not.toBeInTheDocument();
+	await userEvent.keyboard("{Escape}");
+	await expect.element(page.getByRole("columnheader", { name: "Duration (attribute)", exact: true })).toHaveLength(1);
 });
 
 test("attribute autocomplete waits for nearby keys before offering a new column", async () => {

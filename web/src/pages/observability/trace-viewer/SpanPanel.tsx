@@ -16,7 +16,8 @@ import { SpanLinks } from "../SpanLinks";
 import { failingSpan } from "../flame";
 import { durationLabel, spanError, spanStart, spanStatus, type IncomingLinks, type TraceSummary } from "../traces";
 import { useTraceResources } from "./TraceColors";
-import { attributeGroups, spanAttributes, ATTRIBUTE_TABS } from "./attributes";
+import { attributeGroups } from "@/lib/attribute-groups";
+import { spanAttributes, ATTRIBUTE_TABS } from "./attributes";
 
 type DetailFilter = { key: string; value: string };
 
@@ -42,7 +43,10 @@ export function SpanPanel({
 	const timePref = useTimePreferences();
 	const { color, selfTime } = useTraceResources();
 	const { tokens, text, setQuery, installation, resourceById } = useObs();
-	const [, setOpen] = useQueryStates({ trace: parseAsString, span: parseAsString });
+	const [, setOpen] = useQueryStates({
+		trace: parseAsString,
+		span: parseAsString,
+	});
 	// Filtering closes the drawer so the trace list shows the result.
 	const filter = (neg: boolean, key: string, value: string) => {
 		setQuery(withToken(tokens, { neg, key, value: quoteValue(value) }), text);
